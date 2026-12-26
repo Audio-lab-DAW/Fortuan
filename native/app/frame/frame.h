@@ -39,7 +39,8 @@ class AppFrame {
   void begin();
   // After the first frame is possible: crash offer, session restore or the start screen.
   void showStartup();
-  std::string openFirst;  // a song the app was started with: opened when the start is done
+  // a song the system asks for (a double-click in Finder, Explorer or Files): at once, or when the start is done
+  void openFromSystem(const std::string& path);
   // Clean quit: saves settings and session, tells the crash guard. Safe to call twice.
   void shutdown();
 
@@ -111,6 +112,8 @@ class AppFrame {
   bool offerUpdate();           // opens the Updates window; false = not now
   double fUpdateLook = -1;
   bool fStarting = false;       // the splash is up: no look for updates yet
+  bool fStarted = false;        // the last song is back (or a fresh one is there)
+  std::vector<std::string> fOpenFirst;  // openFromSystem before that
   bool fOffer = false;          // a new version was found at a bad moment: its window is still to come
   ui::View* fClock = nullptr;
   void followDay(bool now);     // the theme of the half the computer is in; now = also when it did not change

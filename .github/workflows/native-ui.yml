@@ -806,6 +806,9 @@ jobs:
             F=$(ls -t ~/Library/Logs/DiagnosticReports/Fortuan*Native*.ips 2>/dev/null | head -1); [ -z "$F" ] || head -c 6000 "$F"; exit 1;; esac
           W=$(cat nui-out/window/window.json 2>/dev/null || echo "no window on this machine"); echo "window: $W"
           { echo "### Mac window"; echo; echo '```'; echo "$W"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: A song opens with a double-click (GitHub's Macs only)
+        if: runner.environment == 'github-hosted'
+        run: tools/native-app/mac/test_open_song.sh "nui-out/Fortuan Native.app" tools/test-songs/Fractals_remake.421
       - name: Package
         run: |
           ditto -c -k --keepParent "nui-out/Fortuan Native.app" Fortuan-Native-mac-universal.zip

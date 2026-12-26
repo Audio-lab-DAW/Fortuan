@@ -1109,7 +1109,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       const std::wstring path((const wchar_t*)c->lpData, c->cbData / sizeof(wchar_t));
       if (IsIconic(h)) ShowWindow(h, SW_RESTORE);
       SetForegroundWindow(h);
-      w->core->openSong(toUtf8(path.c_str()));  // c_str: up to the first end mark
+      w->core->frame().openFromSystem(toUtf8(path.c_str()));  // c_str: up to the first end mark
       return TRUE;
     }
     case WM_DROPFILES: {
@@ -1268,7 +1268,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   ww.menusChanged();  // own keys
   ww.settingsDir();
   if (!bench.empty()) ww.core->bench().start(bench, benchTrace, benchQuit);
-  if (!song.empty() && ww.installed) ww.core->openSong(toUtf8(song));
+  if (!song.empty() && ww.installed) ww.core->frame().openFromSystem(toUtf8(song));
   DragAcceptFiles(ww.hwnd, TRUE);
   BOOL dark = TRUE;
   DwmSetWindowAttribute(ww.hwnd, 20 /*DWMWA_USE_IMMERSIVE_DARK_MODE*/, &dark, sizeof(dark));

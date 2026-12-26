@@ -236,6 +236,11 @@ bool AppFrame::themePicture(const std::string& path) {
   return true;
 }
 
+void AppFrame::openFromSystem(const std::string& path) {
+  if (!fStarted) fOpenFirst.push_back(path);
+  else if (openProject) openProject(path);
+}
+
 void AppFrame::showStartup() {
   if (fCrashed) {
     std::string body = "Fortuan did not close properly last time.";
@@ -269,7 +274,9 @@ void AppFrame::showStartup() {
     return true;
   };
   auto after = [this, reopened] {
-    if (!openFirst.empty() && openProject && !fSafe) { openProject(std::exchange(openFirst, {})); *reopened = true; }
+    fStarted = true;
+    if (openProject && !fSafe)
+      for (const std::string& p : std::exchange(fOpenFirst, {})) { openProject(p); *reopened = true; }
     if (!*reopened && (prefs.flag("general.startScreen") || (noSong && noSong())) && !fSafe) cmds.run("file.start");
     fStarting = false;
     checkUpdatesQuietly();

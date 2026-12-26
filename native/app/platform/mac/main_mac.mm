@@ -1037,6 +1037,16 @@ static SEL editInSheet(fn::Command c) {
   }
   return YES;
 }
+// a song from Finder: a double-click, Open With, or dropped on the Dock icon. At a start this comes before the first frame.
+- (void)application:(NSApplication*)a openFiles:(NSArray<NSString*>*)files {
+  const bool can = _main && _main->core && _main->installed;
+  if (can) {
+    for (NSString* f in files) _main->core->frame().openFromSystem(f.fileSystemRepresentation);
+    if (_main->window.miniaturized) [_main->window deminiaturize:nil];
+    [_main->window makeKeyAndOrderFront:nil];
+  }
+  [a replyToOpenOrPrint:can ? NSApplicationDelegateReplySuccess : NSApplicationDelegateReplyFailure];
+}
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication*)a { return YES; }
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication*)a {
   // log out, restart and shut down say so in the event that asks the app to end: nothing may hold them up
