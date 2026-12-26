@@ -34,8 +34,13 @@ class No(Exception): pass
 
 def fetch(url, limit, want=None, say=''):
     if not url.startswith('https://'): raise No('Not a safe address')
+    ask = urllib.request.Request(url, headers={'User-Agent': 'fetch/1'})
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'fetch/1'}), timeout=30) as r:
+        try: r = urllib.request.urlopen(ask, timeout=30)
+        except OSError as e:   # no network yet: is there a cable?
+            if getattr(e, 'code', 0) or subprocess.run(['sudo', '-n', os.path.dirname(os.path.abspath(__file__)) + '/share', 'net'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode: raise
+            r = urllib.request.urlopen(ask, timeout=30)
+        with r:
             out, h, all_, t = tempfile.TemporaryFile(), hashlib.sha256(), int(r.headers.get('Content-Length') or 0), 0
             if all_ > limit: raise No('The file is too large')
             while b := r.read(1 << 18):

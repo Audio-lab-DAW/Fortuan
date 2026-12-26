@@ -110,6 +110,8 @@ if grep -q 'fortuan.check=files' /proc/cmdline; then
   me() { runuser -u fortuan -- env HOME=/home/fortuan "$@"; }
   told() { cat /run/fortuan/drives/*.json 2>/dev/null; }
   until [ -s /run/user/1000/standin.json ]; do sleep 1; done
+  # the shared part gets its exFAT here, as "install" makes it: this disk counts in 4096 bytes, and mkfs has to see that
+  x=/dev/disk/by-partlabel/FORTUANSWAP; [ -e $x ] && { mkfs.exfat -q -L FORTUANSWAP $x; udevadm trigger --settle $x; systemctl restart "fortuan-drive@$(basename "$(realpath $x)").service"; }
   for _ in $(seq 60); do told | grep -q '"name": "TOUR"' && told | grep -q '"name": "Apple"' && told | grep -q 'Shared with' && break; sleep 1; done; sleep 3
   told | sed 's/}{/}\n{/g' | while IFS= read -r l; do out "LOG drive: $l"; done
   say drives "$(ls /run/fortuan/drives | wc -l)_$(ls /media | tr -cs 'A-Za-z0-9\n' _ | sort | paste -sd_ -)"
@@ -126,8 +128,7 @@ if grep -q 'fortuan.check=files' /proc/cmdline; then
   me sudo -n $L/drives eject "$(basename "$d")" > /dev/null; say eject "$?"; say ejected "$([ -e /media/TOUR ] || echo gone)"
   say pull now; for _ in $(seq 120); do [ -e /media/Apple ] || break; sleep 1; done; say pulled "$([ -e /media/Apple ] || told | grep -q Apple || echo gone)"
   # another computer
-  for _ in $(seq 60); do ip -4 addr show scope global | grep -q inet && break; sleep 1; done
-  r=$(me sudo -n $L/share on 2>&1); say share "$?"; out "LOG share: $r"
+  r=$(me sudo -n $L/share on 2>&1); say share "$?"; out "LOG share: $r $(nmcli -t device 2>&1 | paste -sd' ')"
   j=/run/fortuan/share.json; say password "$(jq -r .password $j)"; say page "$(jq -r .page $j | sed 's,.*/,,')"; say share-ready yes
   for _ in $(seq 300); do [ -e /home/fortuan/Songs/off.421 ] && break; sleep 1; done
   say arrived "$(cat /home/fortuan/Songs/off.421 | tr -d '\n')"; say owner "$(stat -c %U /home/fortuan/Songs/off.421)"

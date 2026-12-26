@@ -392,9 +392,6 @@ if 'files' in do and not a.deb:
     import urllib.request, zipfile
     t = f'{out}/drive'; port = 20000 + os.getpid() % 20000
     with zipfile.ZipFile(t + '.zip', 'w') as z: z.write('/bin/true', 'Tone.vst3/Contents/x86_64-linux/Tone.so'); z.writestr('Mac.vst3/Contents/MacOS/Mac', b'\xcf\xfa\xed\xfe')
-    def exfat(path, mb, label, files):   # mkfs, then the files through a FUSE-less way: exFAT has no mtools, so they go in by the kernel where it can
-        with open(path, 'wb') as f: f.truncate(mb << 20)
-        subprocess.run(['mkfs.exfat', '-q', '-L', label, path], check=True, stdout=subprocess.DEVNULL)
     def usb(path, parts):
         """A USB disk with these parts: [(type, file)]."""
         at = 1 << 20; rows = ''
@@ -417,9 +414,9 @@ if 'files' in do and not a.deb:
         subprocess.run(['mkfs.hfsplus', '-v', 'Apple', t + '.hfs'], check=True, stdout=subprocess.DEVNULL)
         usb(f'{out}/apple.img', [('48465300-0000-11AA-AA11-00306543ECAC', t + '.hfs')]); outside.append((f'{out}/apple.img', 'apple'))
     if a.apfs: shutil.copy(a.apfs, f'{out}/newmac.img'); outside.append((f'{out}/newmac.img', 'newmac'))
-    fat(t + '.efi', 300, 'EFI', {}); fat(t + '.win', 300, 'BOOTCAMP', {'secret.421': b'x'}); exfat(t + '.swap', 300, 'FORTUANSWAP', {})
-    mac_disk(f'{out}/inside.img', 2, [(300, ESP, 'EFI System Partition', t + '.efi'), (300, DATA, 'BOOTCAMP', t + '.win'), (300, DATA, 'FORTUANSWAP', t + '.swap')])
-    for x in ('efi', 'win', 'swap'): os.remove(f'{t}.{x}')
+    fat(t + '.efi', 300, 'EFI', {}); fat(t + '.win', 300, 'BOOTCAMP', {'secret.421': b'x'})   # the shared part is formatted by the check itself
+    mac_disk(f'{out}/inside.img', 2, [(300, ESP, 'EFI System Partition', t + '.efi'), (300, DATA, 'BOOTCAMP', t + '.win'), (300, DATA, 'FORTUANSWAP', None)])
+    for x in ('efi', 'win'): os.remove(f'{t}.{x}')
     m = Machine('files', check='fortuan.check=files' + (' fortuan.net=1' if a.net else ''), inside=[(f'{out}/inside.img', 'mac')], outside=outside,
                 net=f'user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:{port}-:445,hostfwd=tcp:127.0.0.1:{port + 1}-:8080')
     try:

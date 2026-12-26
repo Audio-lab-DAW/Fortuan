@@ -1,6 +1,7 @@
 #!/usr/bin/python3 -I
 """Fortuan OS in another Mac's Finder, and a page for any phone (Files > Other Mac or phone). Off at every start.
    share on     needs a network; writes what to show into /run/fortuan/share.json
+   share net    a network cable is used (it is left alone until something asks for a network, like Wi-Fi)
    share off
 Finder: Samba, and Avahi so that the name shows up by itself. Phone: phone-page beside this file. Both see only the ready-made
 folders (they are bound into an empty place), run beside everything else at the lowest pace, and end with "off"."""
@@ -58,6 +59,33 @@ def address():
     return ''
 
 
+def read(path):
+    try:
+        with open(path) as f: return f.read().strip()
+    except OSError: return ''
+
+
+def cable(x):   # a network socket, also one on USB; not Wi-Fi, and never the line to the Mac's own T1 chip
+    at = f'/sys/class/net/{x}'
+    if read(at + '/type') != '1' or not os.path.exists(at + '/device') or os.path.exists(at + '/phy80211'): return False
+    p = os.path.realpath(at + '/device')
+    while len(p) > 5:
+        if read(p + '/idVendor') == '05ac': return read(p + '/idProduct') == '1402'   # Apple: only its USB network adapter
+        p = os.path.dirname(p)
+    return True
+
+
+def net():
+    if address(): return True
+    for x in filter(cable, sorted(os.listdir('/sys/class/net'))):
+        run('nmcli', 'device', 'set', x, 'managed', 'yes')
+        for _ in range(3):   # it takes a moment until the card is up and sees its cable
+            time.sleep(1); r = run('nmcli', '--wait', '20', 'device', 'connect', x)
+            if not r.returncode and address(): return True
+        print(r.stdout.strip(), file=sys.stderr)
+    return False
+
+
 def kept():
     try:
         with open(KEEP) as f: j = json.load(f)
@@ -76,7 +104,7 @@ def off():
 
 
 def on():
-    at = address()
+    net(); at = address()
     if not at: sys.exit('This computer is on no network. Switch on Wi-Fi: power button, More')
     off()
     password, code = kept(), ''.join(secrets.choice('abcdefghjkmnpqrstuvwxyz23456789') for _ in range(6))
@@ -107,4 +135,4 @@ def on():
     os.replace(RUN + '/share.json.new', RUN + '/share.json')
 
 
-{'on': on, 'off': off}.get(sys.argv[1] if len(sys.argv) == 2 else '', lambda: sys.exit('share on|off'))()
+{'on': on, 'off': off, 'net': lambda: sys.exit(not net())}.get(sys.argv[1] if len(sys.argv) == 2 else '', lambda: sys.exit('share on|off|net'))()

@@ -31,6 +31,7 @@ Setting `os.second` = the drive's id. After four quiet seconds in Songs, or when
 `Fortuan second copy/Songs` on it. Nothing is deleted there. Never in Live or while recording.
 
 ## Another Mac, a phone (os/share.cpp)
+A network cable is used only once sharing or the shelf asks for a network (`share net`), like Wi-Fi; the line to the Mac's T1 chip is never touched.
 `share on` starts Samba (SMB3, one user, a password kept for this computer) with Avahi, and `phone-page` on port 8080: an address
 with six random letters that takes files and shows nothing. Both see only the five folders, at the lowest priority. Off at every
 start, and Live switches it off.
