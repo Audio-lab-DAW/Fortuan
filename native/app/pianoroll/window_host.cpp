@@ -67,7 +67,7 @@ SkPaint edgeP(SkColor c, float w) {
 void PianoRoll::buildWindow() {
   fWinTab = add<WinTab>("Notes", [this] { close(); }, [this] { return winMenu(); }, true);
   fWinTab->shut->tip = "Close note editor (Esc)";
-  fInClipBtn = fWinTab->addTool({"In clip", nullptr, [this] { setHost(true); }, "Edit these notes inside the clip in the arrangement, lined up with the other clips"});
+  fInClipBtn = fWinTab->addTool({"In clip", nullptr, [this] { setHost(true); }, "Edit these notes right in the clip, beside the other clips"});
   fWinTab->leadIn(this);
   fWinTab->setHidden(true);
   fWinTab->lead->setHidden(true);

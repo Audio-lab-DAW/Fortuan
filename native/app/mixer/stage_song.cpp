@@ -92,8 +92,8 @@ const char* placeName(int p) {
   return n[std::clamp(p, 0, kPlaces - 1)];
 }
 const char* placeTip(int p) {
-  static const char* const n[kPlaces] = {"Every sound in front of you where its pan points, louder ones nearer", "The sounds stand on all sides of you", "The drums in the middle, the others beside and behind them, all in front of you",
-                                         "All sounds side by side along the front wall", "The sounds at the sides and in the corners, the middle free for kick and bass"};
+  static const char* const n[kPlaces] = {"Every sound in front of you at its pan, louder ones nearer", "The sounds stand on all sides of you", "Drums in the middle, the others beside and behind, all in front of you",
+                                         "All sounds side by side along the front wall", "Sounds at the sides and in the corners, middle free for kick and bass"};
   return n[std::clamp(p, 0, kPlaces - 1)];
 }
 

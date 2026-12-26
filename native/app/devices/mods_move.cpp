@@ -146,7 +146,7 @@ struct ModulatorsView::Side {
     r->row().gap(4).alignItems(1);
     if (v->fIn) {
       auto* b = r->add<Button>("\xEF\xBC\x8B Add an output  " + std::to_string(R.size()) + " of " + std::to_string(most));
-      b->tip = "Click here, then click any knob in the devices, also one of another modulator";
+      b->tip = "Click here, then any knob in the devices, also another modulator's";
       b->onClick = [v = v, b] { if (v->onMap) v->onMap(b); };
     }
     auto* c = r->add<Button>(std::string("Move a knob ") + kArrow);
@@ -217,7 +217,7 @@ void ModulatorsView::buildWeather() {
     r->wrap();
     auto* t = r->add<Button>(syn ? "In time" : "Free (Hz)", [this, syn] { setP("syn", Value::boolean(!syn)); later(); });
     t->setOn(syn);
-    t->tip = "In time: a low passes in a note length, and every bar of the song always has the same weather. Free: a speed in Hz";
+    t->tip = "In time: a low passes in a note length, and each bar always has the same weather. Free: a speed in Hz";
     const int sky = song::wtSky(P);
     auto go = [this](int k) { return [this, k] { setP("sky", Value::num(k)); later(); }; };
     r->add<Button>("\xE2\x80\xB9", go((sky + al::weather::SKIES - 2) % al::weather::SKIES + 1))->tip = "Sky before";
@@ -252,8 +252,8 @@ void ModulatorsView::buildWeather() {
     auto* b = r->add<Button>("Loose", [this, lo] { setP("lo", Value::boolean(!lo)); later(); });
     b->setOn(lo);
     auto* w = r->add<Button>("Drops as notes", [this] { if (rainNotes) rainNotes(std::string(fMods.at((size_t)fSel).get("id").str())); });
-    w->tip = "Writes the drops into a new clip on this track, in the song's key: over the loop when it is on, else four bars from the playhead";
-    b->tip = "Drops fall a little after the grid, never twice the same way, but the same each time the song plays";
+    w->tip = "Writes the drops into a new clip in the song's key: over the loop if on, else four bars from the playhead";
+    b->tip = "Drops fall slightly after the grid, but the same each time the song plays";
   } else {
     s.outputs("No outputs yet. Add one, then click any knob in the devices. That knob then follows the weather.", song::kVmOutputs, true, [&](View* row, size_t i) {
       const int at = song::wtOut(m, i).at;
@@ -306,13 +306,13 @@ void ModulatorsView::buildWeb() {
     s.dials({{syn ? "sync" : "hz", "Swing", "how long the net takes to swing out and back once"},
              {"sw", nullptr, "how many times it swings until it rests"},
              {"ho", nullptr, "how much a knot pulls its neighbours along. At 0 every knot swings alone"},
-             {"wi", nullptr, "a wind from the left that keeps the net moving while the song plays"},
+             {"wi", nullptr, "a wind from the left keeps the net moving during playback"},
              {"amt", nullptr, "how far all its knobs move"}});
     View* r = s.row();
     r->wrap();
     auto* t = r->add<Button>(syn ? "In time" : "Free (Hz)", [this, syn] { setP("syn", Value::boolean(!syn)); later(); });
     t->setOn(syn);
-    t->tip = "In time: a swing is a note length, and every bar of the song always moves the same. Free: a speed in Hz";
+    t->tip = "In time: a swing is a note length, and each bar always moves the same. Free: a speed in Hz";
     const int kind = song::wbKind(P);
     s.list(r, song::kWbNets[kind].name, "What net is tied like", [this, kind] {
       std::vector<Choice> o;
@@ -444,7 +444,7 @@ void ModulatorsView::buildMorph() {
   box->gap(5).grow(1).shrink(1);
   Side s{this, m, P, "morph", colorOf(m), box};
   View* top = s.row();
-  s.list(top, "Fill pad", "Five dots at once: from the device's own presets, or variations of the sound as it is now", [this, id] {
+  s.list(top, "Fill pad", "Five dots at once: from the device's presets, or variations of this sound", [this, id] {
     std::vector<Choice> o;
     for (auto& [key, name, tip] : song::mpFills())
       o.push_back({name, tip, [this, id, key = key] { if (editTrack) editTrack("Fill Morph pad", [=](const Value& T, int t) { return song::mpFill(T, t, id, key); }); }, false});
@@ -461,7 +461,7 @@ void ModulatorsView::buildMorph() {
       for (auto [x, y] : {std::pair<double, double>{.12, .85}, {.88, .85}, {.88, .15}, {.12, .15}, {.5, .5}}) if (room(x, y) > room(bx, by) + 1e-9) { bx = x; by = y; }
     keep(-1, bx, by, f.x(), f.y());
   });
-  k->tip = "The device as it sounds now becomes a dot. Turn its dials, press here again, and the finger glides between the two";
+  k->tip = "This sound becomes a dot. Turn the dials, press again, and the finger glides between the two";
   if (!fIn) {
     top->add<Button>("Remove", [this] { removeSelected(); })->tip = "Remove this modulator";
     top->add<View>()->grow(1);

@@ -95,7 +95,7 @@ void SigilField::setDrawing(char w) {
   fGrab = -1;
   fPen = false;
   fLine.clear();
-  tip = w ? "Draw a shape in one line. Drag a point to move it, double-click the line to add a point, double-click a point to remove it"
+  tip = w ? "Draw a shape in one line. Drag a point to move it. Double-click the line to add one, a point to remove it"
           : "The shape and the dots that travel on it. Every numbered dot is one knob it moves";
   invalidate();
 }

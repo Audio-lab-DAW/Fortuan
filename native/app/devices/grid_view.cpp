@@ -323,7 +323,7 @@ GridView::GridView(GridHost host, bool big, GridLook look) : fHost(std::move(hos
   add->tint = 0xff3ecf8e;
   add->onClick = [this, add, below] { addMenu(below(add), false, {0, 0}); };
   put(add, -1, 8, 74, -1);
-  auto* ed = this->add<IconWord>(kBig, "Editor", "Big editor: opens the Grid in its own large window. While it is open this view is a map of the patch. Click again to close it.",
+  auto* ed = this->add<IconWord>(kBig, "Editor", "Big editor: the Grid in its own large window. Meanwhile this view is a map. Click again to close it.",
                                  [this] { if (fHost.bigEditor) fHost.bigEditor(); });
   fEditor = ed;
   put(ed, -1, 8, 32, -1);
@@ -678,7 +678,7 @@ void GridView::help(SkPoint win) {
 #else
                    "Ctrl-scroll or pinch to zoom."},
 #endif
-      {"Add / remove", "Right-click empty space to add a module, a module to duplicate or delete it."},
+      {"Add / remove", "Right-click empty space to add a module, or a module to duplicate or delete it."},
       {"Test note", "Click empty space to hear a test note."}};
   ui::Window* W = window();
   if (!W) return;

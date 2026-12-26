@@ -34,8 +34,8 @@ constexpr ScopeInfo kScopeInfo[PicView::kScopes] = {
     {"dots", "Dots", "Every moment is a dot. Up is the middle, the sides are left and right. Red dots are out of phase"},
     {"outline", "Outline", "The same picture as one calm shape"},
     {"rays", "Rays", "A ray for each direction: its length is how loud it is there"},
-    {"cross", "Cross", "The classic scope. A thin upright line is mono, a round cloud is wide, a flat one is trouble in mono"},
-    {"bar", "Bar", "The simplest: the mark is where it sits, the bar is how wide it is. Under it: in phase or not"},
+    {"cross", "Cross", "The classic scope. Thin upright line: mono. Round cloud: wide. Flat: trouble in mono"},
+    {"bar", "Bar", "The simplest. Mark: position. Bar: width. Below: in phase or not"},
     {"curve", "Curve", "How much sound there is at each place from left to right. Outside the two marks it is out of phase"},
     {"time", "Over time", "The curve as a moving strip, so you see a sound travel"},
     {"pitch", "By pitch", "Low notes left, high notes right. The taller the shape, the wider that pitch is. Lows should stay thin"}};

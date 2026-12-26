@@ -195,8 +195,7 @@ class PicturesCard : public frame::Card {
     fGo = r->add<Button>("Take missing pictures", [] {
       if (auto* k = PicKeeper::current()) { if (k->taking()) k->stopTaking(); else k->takeAll(); }
     });
-    fGo->tip = "Opens each plug-in without a picture for a few seconds, out of sight and in a process of its own, and pictures its window. "
-               "A plug-in may show a question of its own meanwhile. It waits while a song plays";
+    fGo->tip = "Opens each plug-in without a picture for a few seconds, out of sight, and pictures its window. Some may show a question meanwhile. It waits while a song plays";
     fNet = add<Label>("", 1, Label::Mut);
     fNet->lines(2);
     if (auto* k = PicKeeper::current()) k->onProgress = [this] { sync(); };
@@ -212,7 +211,7 @@ class PicturesCard : public frame::Card {
     std::string t;
     if (k && k->taking()) t = std::to_string(std::min(k->taken() + 1, k->toTake())) + " of " + std::to_string(k->toTake()) + "  \xC2\xB7  " + k->takingName();
     else {
-      t = "Every plug-in shows a logo: its own, or the mark of what it does in its maker's colour. ";
+      t = "Every plug-in shows a logo: its own, or a mark in its maker's colour. ";
       t += n == 1 ? "1 also has a picture of its window." : std::to_string(n) + " also have a picture of their window.";
       if (miss) t += " The others get one the first time you open their window";
     }

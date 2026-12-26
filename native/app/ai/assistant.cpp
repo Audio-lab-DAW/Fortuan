@@ -246,8 +246,7 @@ void Assistant::send(const std::string& text) {
     std::string a = local;
     if (a.empty())
       a = !fHttp ? "This build has no network, so only the built-in checks answer here. Try one of the suggestions below."
-                 : "Add an API key in the assistant's settings (or pick Ollama, free on this computer) and I can do more. "
-                   "Without one I answer with the built-in checks: try one of the suggestions below.";
+                 : "Add an API key in the assistant's settings (or pick Ollama, free on this computer) and I can do more. Until then I answer with built-in checks: try a suggestion below.";
     fMsgs.push_back({"assistant", a});
     fSkill = skill;
     fAsked = text;

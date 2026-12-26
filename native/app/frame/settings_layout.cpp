@@ -252,7 +252,7 @@ class LayoutMini : public View {
     const std::string n = blockName(h.key);
     switch (h.what) {
       case Top: return "Top bar stays at top";
-      case Block: return h.key == "map" ? "Drag: move the Map above or under the tracks, or to their left or right end" : "Drag: move the " + n + " up or down";
+      case Block: return h.key == "map" ? "Drag: move the Map above, below or beside the tracks" : "Drag: move the " + n + " up or down";
       case Up: return canStep(h.key, -1) ? "Move the " + n + " one place up" : "The " + n + " is at the top already";
       case Down: return canStep(h.key, 1) ? "Move the " + n + " one place down" : "The " + n + " is at the bottom already";
       case Eye: return fP.flag("layout.map") ? "Hide Map" : "Show Map";

@@ -514,7 +514,7 @@ std::string PictureView::hintAt(SkPoint p) const {
   int part = 0;
   if (pads::hitPart(SkSize::Make(bounds().width(), bounds().height()), p, part) < 0) return {};
   if (part == 1) return "Click: mute or unmute this pad";
-  if (part >= 2 && onPadSwap) return "Click: swap this pad for the next similar sound · The left arrow, or Shift click: one step back · Right-click: the most similar sounds, lock, all pads";
+  if (part >= 2 && onPadSwap) return "Click: next similar sound · Left arrow or Shift-click: one step back · Right-click: most similar sounds, lock, all pads";
   return onPadSwap ? "Click: play this pad and show its dials · Right-click: similar sounds, lock" : "Click: play this pad and show its dials";
 }
 
@@ -1720,7 +1720,7 @@ void DevicePanel::build() {
   auto* rail = add<DeviceRail>(fS.pad >= 0 ? "Kick in " + pads::noteName(fS.pad) : fD.name, fractal ? kFractalBlue : fD.color, &fS.on, fS.pad >= 0 ? "" : fxBrief(fD.type));
   rail->width(kRailW).alignItems(1).padding(5, 0).gap(2);
   fRail = rail;
-  if (!fS.inst && fHost && fHost->drag) rail->tip = "Double-click: fold or open. Alt + double-click: all devices. Drag to move this device along the chain, or onto another track's header or Mixer strip. Alt or Shift: a copy. Cmd / Ctrl or Shift + click: pick several, to group them";
+  if (!fS.inst && fHost && fHost->drag) rail->tip = "Double-click: fold or open. Alt + double-click: all devices. Drag: move it along the chain, or onto another track's header or Mixer strip. Alt or Shift: a copy. Cmd / Ctrl or Shift + click: pick several, to group them";
   else if (fHost && fHost->delay) rail->tip = "Double-click: fold or open. Alt + double-click: all devices. Right-click: menu";
   rail->tipFirst = [this, rail] {
     const std::string late = fHost && fHost->delay && fS.pad < 0 ? fHost->delay(fS.id) : "";
@@ -1744,7 +1744,7 @@ void DevicePanel::build() {
   if (fHost && fHost->placed) fPower->setHidden(true);  // Electrum switches both places together
   if (!fD.inst && !fD.midi && fS.pad < 0 && fHost && fHost->difference) {
     fDiffBtn = rail->add<IconButton>(IconButton::Difference, [this] { fHost->difference(fS.id); },
-                                     "Difference: hear only what this effect changes, what it adds and what it takes away. Click again for the song. It is never saved or exported");
+                                     "Difference: hear only what this effect adds and takes away. Click again for the song. Never saved or exported");
     fDiffBtn->width(22).height(20);
     fDiffBtn->on = fHost->differs && fHost->differs(fS.id);
   }
@@ -1770,7 +1770,7 @@ void DevicePanel::build() {
   if (fHost && fHost->change) {
     auto* ch = rail->add<IconButton>(IconButton::Change, [this] { fHost->change(fS.id); },
                                      std::string("Change: try other ") + (fS.inst ? "instruments on this track" : "effects in this place of the chain") +
-                                         ". One click swaps it, a double-click keeps it, Escape brings this one back.");
+                                         ". Click swaps it, double-click keeps it, Escape brings this one back.");
     ch->width(22).height(20);
     fChangeBtn = ch;
   }
@@ -1869,7 +1869,7 @@ void DevicePanel::build() {
     openPresets(pb->winRect());
     if (View* w = window() ? window()->topLayer() : nullptr) { KeyEvent e; e.key = k; w->key(e); }
   };
-  pb->tip = "Presets: click, then the arrow keys play them live (scroll to step, right-click for the list)";
+  pb->tip = "Presets: click, then play them live with arrow keys (scroll: step, right-click: list)";
   pb->width(132).shrink(0);  // the same size for every preset (Ilja, 22 Dec 2026); a longer name ends in dots, the wheel shows it whole
   pb->label()->shrink(1);
   pb->label()->scrolls = 4;  // a name: the layout check lets it end in dots
@@ -1887,9 +1887,9 @@ void DevicePanel::build() {
   if (similarButton(fD, fS) && fHost && fHost->similar) {  // similar sounds (native/app/similar)
     const bool kit = fD.type == "drums", smp = fD.type == "sampler" || fD.type == "emit" || fD.type == "vgrain";
     auto* sim = top->add<IconButton>(IconButton::Similar, [] {},
-                                     kit ? "Similar sounds: swap every pad for a sound like the one it has (the arrows go back and on, right-click for more; locked pads stay)"
-                                         : smp ? "Similar sound: swap the sample for one of your samples that sounds like it (the arrows go back and on, right-click for the list)"
-                                               : "Similar sound: swap to the preset that sounds most like this one (the arrows go back and on, right-click for the list)");
+                                     kit ? "Similar sounds: swap every pad for a similar sound (arrows: back and on, right-click: more; locked pads stay)"
+                                         : smp ? "Similar sound: swap in one of your samples that sounds like it (arrows: back and on, right-click: list)"
+                                               : "Similar sound: swap to the most similar preset (arrows: back and on, right-click: list)");
     sim->onClick = [this, sim] { fHost->similar("inst", sim->dir, {sim->winRect().left(), sim->winRect().bottom() + 2}); };
     sim->onRight = [this, sim] { fHost->similar("menu", 0, {sim->winRect().left(), sim->winRect().bottom() + 2}); };
     sim->cmd = "similar.next";
@@ -1913,7 +1913,7 @@ void DevicePanel::build() {
     const bool out = fHost->floating && fHost->floating(fS.id);
     auto* pin = topRow->add<IconButton>(IconButton::Pin, [this, out] { out ? fHost->unfloat(fS.id) : fHost->floatDevice(fS.id); },
                                       out ? "Unpin: put this device back in the device panel"
-                                          : "Pin: show this device in its own window over the arrangement, so you can watch and change it while you work on other tracks");
+                                          : "Pin: keep this device in its own window over the arrangement while you work on other tracks");
     pin->width(22).height(20);
     pin->on = out;
     pin->lit = fD.color;
@@ -1927,7 +1927,7 @@ void DevicePanel::build() {
   if (fD.type == "duck" && fHost && fHost->openDuck) {
     auto* b = topRow->add<Button>("Window", [this] { fHost->openDuck(fS.id); });
     b->shrink(0);
-    b->tip = "Open the sidechain window: every setting with the live picture, and it stays while you work on other tracks";
+    b->tip = "Sidechain window: every setting with a live picture. It stays while you work on other tracks";
   }
   for (int i = 0; i < (int)fD.tabs.size() && fD.tabs.size() > 1; ++i) {
     auto* b = fTabsBar->add<Button>(fD.tabs[i].name, [this, i] { selectTab(i); });
@@ -2590,7 +2590,7 @@ Button* DevicePanel::voiceButton(VoiceAsk what) const {
 
 void DevicePanel::buildVoice(View* row) {
   if (fD.type == "sing") {
-    addVoice(row, VoiceAsk::Listen, "Listen", "Turn the microphone on and play this track's instrument with your voice, or by beatboxing with Mode at Drums. The input comes from Settings > Audio. Use headphones");
+    addVoice(row, VoiceAsk::Listen, "Listen", "Play this track's instrument with your voice, or by beatboxing with Mode at Drums. The input comes from Settings > Audio. Use headphones");
     return;
   }
   if (fD.type == "vxsyn") {
@@ -2598,7 +2598,7 @@ void DevicePanel::buildVoice(View* row) {
     return;
   }
   addVoice(row, VoiceAsk::Listen, "Listen", "Turn the microphone on and play the kit by beatboxing. The input comes from Settings > Audio. Use headphones");
-  addVoice(row, VoiceAsk::Target, "Plays this kit", "Which sounds the hits play: this kit's own pads, or another instrument track (a Drum kit, say). The take is written on that track");
+  addVoice(row, VoiceAsk::Target, "Plays this kit", "What the hits play: this kit's pads, or another instrument track (a Drum kit, say). The take goes onto that track");
   addVoice(row, VoiceAsk::Teach, "Teach kick", "Teach this pad your own sound: make it 8 times into the microphone. Kept for you in every project");
   addVoice(row, VoiceAsk::Forget, "Forget pad", "Forget what this pad learned");
   addVoice(row, VoiceAsk::ForgetAll, "Forget all", "Forget every pad's taught sounds");
@@ -2608,12 +2608,12 @@ void DevicePanel::buildMic(View* page) {
   View* sec = page->add<View>();
   sec->gap(4).width(196).shrink(0);
   sec->add<Label>("Microphone", 1, Label::Mut, 600);
-  addVoice(sec, VoiceAsk::Input, "System default", "The input Fortuan listens to and records from (the same as in Settings > Audio)");
+  addVoice(sec, VoiceAsk::Input, "System default", "The input Fortuan hears and records (as in Settings > Audio)");
   addVoice(sec, VoiceAsk::Channel, "Channel: 1 and 2", "Which channel of the input: a microphone on input 1 is channel 1");
   View* row = sec->add<View>();
   row->row().gap(4);
   addVoice(row, VoiceAsk::Test, "Test", "Opens the input for 8 seconds and shows its level");
-  addVoice(row, VoiceAsk::Listen, "Microphone on", "What you sing, hum or play into the microphone plays Cortex. Notes play it too. Click to switch the microphone off or on");
+  addVoice(row, VoiceAsk::Listen, "Microphone on", "What you sing, hum or play into the microphone plays Cortex. Notes do too. Click: microphone on or off");
   fMicLevel = sec->add<MicLevel>();
   fMicLevel->height(8).alignSelf(3);
   fMicLine = sec->add<Label>("", 0, Label::Mut);
@@ -2714,7 +2714,7 @@ void DevicePanel::buildPen() {
     m[1]->onClick = [pick] { pick(true); };
   }
   auto* draw = add(PicSwitch::Pencil, "Draw", fD.type == "kick" ? "Draw: draw the curve on the picture. Without it, drag the dots"
-                                                                   : "Draw: draw anything from left to right on the picture and it is played as you draw. Without it, drag the dots and lines");
+                                                                   : "Draw: draw from left to right on the picture and hear it as you draw. Off: drag dots and lines");
   draw->onClick = [this, draw] {
     draw->on = !draw->on;
     fPic->ui().draw = draw->on;

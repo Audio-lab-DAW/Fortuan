@@ -28,7 +28,7 @@ const std::vector<Lesson>& lessons() {
   static const std::vector<Lesson> L = {
       // ---- First steps
       {"play", "Play pads", Note, 0, Note, {
-          {S::Pads, {}, "Play five different pads", "Every lit pad fits the key of your song, so you can't play a wrong note. The coloured ones are its root note.", kAll, 5},
+          {S::Pads, {}, "Play five different pads", "Every lit pad fits your song's key, so no note is wrong. The coloured ones are its root.", kAll, 5},
           {S::Press, {"octup"}, "Press Octave Up", "The pads play higher. The number that rolls in is the octave you are in."},
           {S::Press, {"octdn"}, "Press Octave Down", "And back."}}},
       {"where", "Find your way", Help, 0, None, {
@@ -90,7 +90,7 @@ const std::vector<Lesson>& lessons() {
           {S::Pads, {}, "Press a step in the four upper rows", "One pad is a sixteenth note. Press it again and it is gone.", kTop4, 1},
           {S::PadTurn, {"enc0"}, "Hold a step and turn the first dial", "How strong this one step is. Dial 2: how long, dial 3: earlier or later.", kTop4}}},
       {"record", "Record", Rec, 2, None, {
-          {S::Press, {"rec"}, "Press Record", "4 3 2 1 runs over the pads when the count-in is on. Then play something."},
+          {S::Press, {"rec"}, "Press Record", "With the count-in on, 4 3 2 1 runs over the pads. Then play something."},
           {S::Press, {"play"}, "Press Play: stop", ""},
           {S::Press, {"undo"}, "Press Undo: take is gone", "Or keep it, then skip this step."}}},
       {"mem2", "From memory: rhythm", Lock, 2, Note, {
@@ -107,7 +107,7 @@ const std::vector<Lesson>& lessons() {
           {S::HoldTurn, {"dup", "encT"}, "Hold Duplicate and turn the left dial, then let go", "The number on the pads is how many copies you get."},
           {S::Press, {"undo"}, "Press Undo: copies are gone", ""}}},
       {"loop", "Loop a few bars", Loop, 3, None, {
-          {S::HoldPad, {"shift", "play"}, "Hold Shift and Play, press the first bar", "One pad is one bar of the song. Hold the first bar and press the last one for a longer loop.", kAll}}},
+          {S::HoldPad, {"shift", "play"}, "Hold Shift and Play, press the first bar", "One pad is one bar. Hold the first bar and press the last for a longer loop.", kAll}}},
       {"second", "Second jobs", Lock, 3, None, {
           {S::Hold, {"shift"}, "Hold Shift and look at buttons", "Only the ones with a second job stay lit."},
           {S::Hold, {"clip"}, "Hold Clip", "The notes of your clip run over the pads."}}},
@@ -120,14 +120,14 @@ const std::vector<Lesson>& lessons() {
           {S::Pads, {}, "Play a chord, then press pads of the white row", "Bass, 7, 9, Sus, two inversions, Strum. The chord you hold changes at once.", kTools, 2},
           {S::Turn, {"enc0"}, "Turn first dial: Spice", "From plain to rich. Dial 2: how wide, 3: strum, 4: bass.", 0, 8}}},
       {"hands", "Hands free", Lock, 4, Chord, {
-          {S::Pads, {}, "Press yellow pad: Hold", "The next chord goes on when you let go, so both hands play the melody.", kHoldPad, 1},
+          {S::Pads, {}, "Press yellow pad: Hold", "The next chord starts when you let go, so both hands can play melody.", kHoldPad, 1},
           {S::Pads, {}, "Play a chord and let go", "", kTop2, 1},
           {S::Strip, {"strip"}, "Slide a finger over touch strip", "You strum chord like a guitar."},
           {S::Pads, {}, "Press yellow pad: it stops", "", kHoldPad, 1}}},
       {"prog", "Chords that play themselves", Session, 4, Chord, {
           {S::PadPads, {}, "Hold the yellow pad, tap four chords, let go", "They play one after the other, a bar each. The next one blinks before it comes.", kTop2, 4, 47},
           {S::Pads, {}, "Play a melody over them", "Bright columns move with every chord.", kLow5, 5},
-          {S::Pads, {}, "Press yellow pad: they stop", "Hold it a moment without a chord and Fortuan picks four for you.", kHoldPad, 1}}},
+          {S::Pads, {}, "Press yellow pad: they stop", "Hold it a moment without a chord: Fortuan picks four for you.", kHoldPad, 1}}},
       // ---- Live
       {"parts", "Play your parts", Session, 5, None, {
           {S::Press, {"session"}, "Press Session: Live", "Every row is a track, every column a part of your song."},
@@ -140,7 +140,7 @@ const std::vector<Lesson>& lessons() {
           {S::Turn, {"enc0"}, "Turn first dial", "It moves what you chose for this part. You choose it in this window under Live setup.", 0, 4}}},
       // ---- Make it yours
       {"light", "Light check", Accent, 6, None, {
-          {S::Light, {}, "Two pads light: press brighter one", "About a minute. Then Fortuan knows how many steps of brightness you can see on your Push."}}}};
+          {S::Light, {}, "Two pads light: press brighter one", "About a minute. It finds how many steps of brightness you can see on your Push."}}}};
   return L;
 }
 

@@ -48,7 +48,7 @@ constexpr int kShapeN = 7;
 const char* kLoops[] = {"Once", "Loop", "Loop, no sustain"};
 const char* kRestart[] = {"With song", "On every note", "Free", "With part"};
 constexpr int kRestartN = 4, kWithPart = 3;
-const char* kRestartTip = "Where it starts over. With the part: at the start of each part of the song, and in Live each time the part comes round";
+const char* kRestartTip = "Where it starts over. With the part: at every song part, and in Live each time it comes round";
 // Ramp: a saw that rises once over the part and falls back at its start; not a shape of its own in the song
 bool isRamp(const Value& p) { return p.get("sh").isNum() && p.get("sh").num() == 2 && p.get("rt").isNum() && p.get("rt").num() == kWithPart && p.get("sync").isNum() && p.get("sync").num() == 0; }
 constexpr int kPassMost = 32;
@@ -798,7 +798,7 @@ void ModulatorsView::rebuild() {
     const int cur = song::modKeyed(m);
     auto* b = top->add<Button>((cur == 2 ? "In key: chords" : "In key") + std::string("  \xE2\x96\xBE"));
     b->setOn(cur != 0);
-    b->tip = "The pitch it moves goes from note to note of the song and never stands between them";
+    b->tip = "The pitch steps from note to note of the song, never between";
     menuOf(b, [this, ticked, cur] {
       static const char* subs[] = {"", "Every note of the key. Without a key in the song: every semitone", "Only the notes of the chord that plays in the chord lane"};
       std::vector<ui::MenuItem> o;
@@ -865,7 +865,7 @@ void ModulatorsView::rebuild() {
     top->add<Button>("Stand alone", [this] {
       put(fm::objWithout(song::modReal(fMods, fMods.at((size_t)fSel)), fm::key("from")));
       later();
-    })->tip = "Stop following: it keeps the settings it has now and gets dials of its own";
+    })->tip = "Stop following: keeps its settings and gets its own dials";
   } else if (ty == "lfo") {
     bool syn = flag(P, "syn", true);
     if (syn) syncDial();
@@ -911,14 +911,14 @@ void ModulatorsView::rebuild() {
     dial("n", "Up to", 2, kPassMost, 4, false, [](double v) { return std::to_string((int)std::lround(v)) + "\xC3\x97"; });
     dial("amt", "Amount", 0, 1, 1, false, pct);
     static const char* modes[] = {"Then it stays", "Then it starts again"};
-    pick("mode", modes, 2, 0, "What happens after the last step. It goes up one step each time the part of the song comes round in Live, and back to nothing with the next part");
+    pick("mode", modes, 2, 0, "After the last step. It goes up a step each time the part comes round in Live, and back to nothing with the next part");
   } else if (ty == "env") {
     dial("a", "Attack", 1, 4000, 10, true, ms);
     dial("d", "Decay", 1, 4000, 200, true, ms);
     dial("s", "Sustain", 0, 1, .6, false, pct);
     dial("r", "Release", 1, 8000, 300, true, ms);
     dial("amt", "Amount", 0, 1, 1, false, pct);
-    pick("loop", kLoops, 3, 0, "Loop: attack, decay and release again and again while the note is held. Loop, no sustain: attack, then decay down to nothing, again and again");
+    pick("loop", kLoops, 3, 0, "Loop: attack, decay and release repeat while the note is held. Loop, no sustain: only attack and decay repeat, down to nothing");
   } else if (ty == "prs") {
     dial("sm", "Smooth", 1, 500, 30, true, ms);
     dial("amt", "Amount", 0, 1, 1, false, pct);
@@ -1060,7 +1060,7 @@ void ModulatorsView::buildVector() {
   seg("tab", "o", "Outputs", !particles, "Knobs it moves");
   seg("tab", "p", "Particles", particles, "The knobs for the movement of the particles");
   if (particles) {
-    seg("mot", "f", "Forces", !flow, "The particles pull and push each other and are pulled to the middle");
+    seg("mot", "f", "Forces", !flow, "Particles pull and push each other, and are pulled to the middle");
     seg("mot", "w", "Flow", flow, "A slowly changing stream carries particles");
   }
   if (!fIn) {
@@ -1119,7 +1119,7 @@ void ModulatorsView::buildVector() {
     View* row = list->add<View>();
     row->row().gap(3).alignItems(1);
     auto* pt = row->add<Button>(std::to_string(out.pt + 1) + " \xE2\x96\xBE");
-    pt->tip = "Which particle this output follows. The numbers are shown in the picture. If there are fewer particles than this number, the last one is used";
+    pt->tip = "Which particle this output follows, by its number in the picture. With fewer particles, the last one is used";
     pt->label()->colorFn = [pc](const Theme&) { return pc; };
     pt->label()->refresh();
     pt->width(36);
@@ -1341,7 +1341,7 @@ void ModulatorsView::buildSigil() {
     dials({{syn ? "sync" : "hz", "how long the dot takes for one lap"},
            {"turn", syn ? "how many times the whole shape turns in 4 bars" : "how many times the whole shape turns in 8 seconds"},
            {"re", "the dot waits at every corner, then hurries to the next one"},
-           {"sk", "the dot wanders off its line, never twice the same way, but the same each time the song plays"},
+           {"sk", "the dot wanders off its line, but the same way each time the song plays"},
            {"ph", "where on the shape the dot starts"},
            {"pu", "loud sounds push the dot forward"},
            {"amt", "how far all its knobs move"}});
@@ -1349,7 +1349,7 @@ void ModulatorsView::buildSigil() {
     r->wrap();
     auto* s = r->add<Button>(syn ? "In time" : "Free (Hz)", [this, syn] { setP("syn", Value::boolean(!syn)); later(); });
     s->setOn(syn);
-    s->tip = "In time: a lap is a note length, and every bar of the song always sounds the same. Free: a speed in Hz";
+    s->tip = "In time: a lap is a note length, and each bar always sounds the same. Free: a speed in Hz";
     const std::string dir(P.get("dir").str());
     list(r, dir == "b" ? "Backward" : dir == "p" ? "Back and forth" : "Forward", "Which way dot travels", [set, dir] {
       return std::vector<Item>{{"Forward", "", set("dir", Value::str("f")), dir != "b" && dir != "p"}, {"Backward", "", set("dir", Value::str("b")), dir == "b"}, {"Back and forth", "", set("dir", Value::str("p")), dir == "p"}};
@@ -1390,7 +1390,7 @@ void ModulatorsView::buildSigil() {
     for (char w : {'a', 'b'}) {
       if (w == 'b' && song::sgShapeName(P, 'b').empty()) continue;
       auto* b = pens->add<PicSwitch>(PicSwitch::Pencil, w == 'b' ? "Draw second" : "Draw",
-                                     w == 'b' ? "Draw second: draw the shape that Morph goes to in the picture, or move its points" : "Draw your own shape in the picture, or move its points");
+                                     w == 'b' ? "Draw second: draw the shape Morph goes to, or move its points" : "Draw your own shape in the picture, or move its points");
       b->on = fDraw == w;
       b->onClick = [this, w] { fDraw = fDraw == w ? 0 : w; later(); };
     }
@@ -1453,7 +1453,7 @@ void ModulatorsView::buildSigil() {
       row->row().gap(4).alignItems(1);
       if (fIn) {
         auto* b = row->add<Button>("\xEF\xBC\x8B Add an output  " + std::to_string(R.size()) + " of 8");
-        b->tip = "Click here, then click any knob in the devices, also one of another modulator";
+        b->tip = "Click here, then any knob in the devices, also another modulator's";
         b->onClick = [this, b] { if (onMap) onMap(b); };
       }
       auto* c = row->add<Button>("Move a knob  \xE2\x96\xBE");

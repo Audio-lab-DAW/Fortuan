@@ -13,7 +13,7 @@ namespace {
 constexpr struct { ArrangeScreen::AutoRec mode; const char *name, *sub; } kModes[] = {
     {ArrangeScreen::AutoRec::Write, "Write", "Writes while you move a control. When you stop moving, the old line plays again."},
     {ArrangeScreen::AutoRec::Touch, "Touch", "Writes while your hand is on the control. On release it glides back to the old line."},
-    {ArrangeScreen::AutoRec::Latch, "Latch", "Starts when you move a control and keeps writing its last value until playback stops."}};
+    {ArrangeScreen::AutoRec::Latch, "Latch", "Starts when you move a control, then keeps its last value until playback stops."}};
 constexpr struct { int ms; const char *name, *chip; } kGlides[] = {{0, "Off (jump back)", "Off"}, {100, "100 ms", "100 ms"}, {250, "250 ms", "250 ms"}, {500, "500 ms", "500 ms"}, {1000, "1 second", "1 s"}};
 
 MenuItem head(std::string l) { MenuItem m; m.label = std::move(l); m.head = true; return m; }
@@ -136,7 +136,7 @@ std::vector<MenuItem> ArrangeScreen::lanesMenuItems(int ti, SkPoint listAt) {
   v.push_back(item("Clear automation on this track\xE2\x80\xA6", at([this, id](int i) {
     if (!window()) return;
     openDialog(*window(), "Remove all automation on \xE2\x80\x9C" + fSong->tracks[i].name + "\xE2\x80\x9D?",
-               "Every parameter lane and clip envelope of this track is deleted, so nothing on it is automated any more. Only Undo brings it back.", {"Cancel", "Remove all"}, [this, id](int b) {
+               "Deletes every parameter lane and clip envelope of this track. Only Undo brings them back.", {"Cancel", "Remove all"}, [this, id](int b) {
       const int k = fSong ? fSong->trackIndex(id) : -1;
       if (b == 1 && k >= 0 && fSong->clearAutomation(k)) { edited(true); autoChanged(); }
     });

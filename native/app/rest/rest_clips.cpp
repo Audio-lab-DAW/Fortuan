@@ -421,7 +421,7 @@ bool autoRange(AppCore& app, const std::string& shape) {
   song::Song* S = songOf(app);
   double a, b;
   if (!S) { needSong(app); return false; }
-  if (!workRange(app, a, b)) { app.ui().notify("Turn the loop on over the range (or select clips), then draw automation over it", 2); return false; }
+  if (!workRange(app, a, b)) { app.ui().notify("Loop the range (or select clips), then draw automation over it", 2); return false; }
   std::string key;
   const int t = A->selTrack;
   if (paramLane(app, t, key) < 0) return false;
@@ -609,9 +609,9 @@ void installClips(AppCore& app, Reg& C) {
     ap->ui().notify(S->autoStays() ? "Automation is locked to the song: it stays in place when clips move." : "Automation follows the clips: it moves, copies and pastes with them.", 0);
   }, [ap] { song::Song* S = songOf(*ap); return S && S->autoStays(); });
   C("clip.dragCopy", "Duplicate clips: start dragging with Shift held", "Edit", "copy drag shift alt duplicate",
-    [ap] { ap->ui().notify("Shift-drag (or Alt-drag) a clip to copy it; Shift+Cmd/Ctrl-drag makes a linked copy.", 0); });
+    [ap] { ap->ui().notify("Shift-drag (or Alt-drag) copies a clip; Shift+Cmd/Ctrl-drag makes a linked copy.", 0); });
   C("clip.marquee", "Select clips with a rectangle", "Edit", "marquee box select rectangle",
-    [ap] { ap->ui().notify("Drag on an empty part of the arrangement (or right-drag anywhere) to select the clips in the box.", 0); });
+    [ap] { ap->ui().notify("Drag on empty space (or right-drag anywhere) to select clips in the box.", 0); });
   C("clip.dropToAudio", "Drop, copy or paste a MIDI clip on an audio track: it is bounced to audio", "Edit", "bounce midi audio render",
     [ap] {
       ui::ArrangeScreen* a = ap->arrangement();
@@ -620,7 +620,7 @@ void installClips(AppCore& app, Reg& C) {
       int dst = a->selTrack >= 0 && a->selTrack < (int)S->tracks.size() && S->tracks[a->selTrack].kind == "audio" ? a->selTrack : -1;
       int n = 0;
       for (auto& id : a->selected()) n += bounceClipToAudio(*ap, id, dst) ? 1 : 0;
-      if (!n) ap->ui().notify("Select a MIDI clip to bounce; drag a MIDI clip onto an audio track to do the same.", 0);
+      if (!n) ap->ui().notify("Select a MIDI clip to bounce, or drag it onto an audio track.", 0);
     });
   A->onMidiOnAudio = [ap](const std::string& clipId, int dst, double beat) { bounceClipToAudio(*ap, clipId, dst, beat); };
   A->onStretched = [ap](const std::vector<std::string>& ids) { warpFit(*ap, ids); };

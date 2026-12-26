@@ -265,7 +265,7 @@ std::string ArrHeaders::helpAt(SkPoint p, SkRect* area) const {
   auto in = [&](const SkRect& r) { if (!r.makeOutset(1, 1).contains(p.x(), p.y())) return false; *area = r; return true; };
   if (in(masterRect(6))) return "+ Audio|Adds an audio track.";
   if (in(masterRect(7))) return "+ Instrument|Adds an instrument track.";
-  if (in(masterRect(8))) return "Write|Records the movements of every track's controls as automation while the song plays.";
+  if (in(masterRect(8))) return "Write|Records every track's control moves as automation while the song plays.";
   if (in(masterRect(9))) return "Lanes|Opens or closes the automation lanes of every track.";
   if (in(masterRect(1))) return "Master volume|Drag it. Double-click for 0 dB.";
   if (in(masterRect(2))) return "Master effects|Shows the effects of the whole mix in the devices area. Click again to go back to the track.";
@@ -275,9 +275,9 @@ std::string ArrHeaders::helpAt(SkPoint p, SkRect* area) const {
   static const char* what[7] = {
       "Mute|Silences this track.",
       "Solo|Only soloed tracks are heard. Click again to bring everything back.",
-      "Record arm|Armed tracks record what you play or what comes into the audio input when you press Record.",
+      "Record arm|Armed tracks record your playing or the audio input when you press Record.",
       "Devices|Shows this track's instrument and effects.",
-      "Automation read|Lets the automation lanes of this track move its controls during playback.",
+      "Automation read|Lets this track's automation move its controls.",
       "Automation write|Records your movements of this track's controls as automation.",
       "Automation lanes|Opens or closes this track's automation lanes."};
   for (int t = 0; t < (int)S->tracks.size(); ++t) {
@@ -297,10 +297,10 @@ std::string ArrHeaders::helpAt(SkPoint p, SkRect* area) const {
     for (int b = 0; b < 7; ++b) if (in(buttonRect(t, b))) return what[b];
     if (in(volRect(t))) return "Track volume|Drag sideways, or click and type. Double-click for 0 dB.";
     if (in(panRect(t))) return "Pan|Drag to move the track left or right. Double-click for the centre.";
-    if (in(meterRect(t))) return "Level|How loud the track is. The small arrow shows the last peak. A red mark at the top: it went over 0 dB. Click it away, with Alt on every track.";
+    if (in(meterRect(t))) return "Level|How loud the track is. Small arrow: the last peak. Red mark on top: it went over 0 dB. Click it away, with Alt on every track.";
     if (in(iconRect(t))) return "Instrument|The track's instrument. Click it to see its devices.";
     *area = row;
-    return S->tracks[t].name + "|The track's header. Click it to pick the track, double-click the name to change it, drag it to another place. Right-click for more.";
+    return S->tracks[t].name + "|The track's header. Click: select it. Double-click the name: change it. Drag: move it. Right-click for more.";
   }
   return {};
 }
@@ -317,7 +317,7 @@ std::string ArrTimeline::helpAt(SkPoint p, SkRect* area) const {
            (c.midi ? "Double-click to edit its notes. " : "Double-click to edit its warp and gain. ") +
            "Drag to move it, drag its edges to resize it. Right-click for more.";
   }
-  return "Arrangement|Your clips on a timeline, one row per track. Drag clips to move them. Double-click an empty spot of a track to make a clip.";
+  return "Arrangement|Your clips on a timeline, one row per track. Drag clips to move them. Double-click an empty spot to make a clip.";
 }
 
 std::string ArrRuler::helpAt(SkPoint, SkRect*) const {
@@ -325,7 +325,7 @@ std::string ArrRuler::helpAt(SkPoint, SkRect*) const {
 }
 
 std::string ArrOverview::helpAt(SkPoint, SkRect*) const {
-  return "Song overview|The whole song at a glance. Drag the frame to move, pull its edges to zoom. Click a part's name to see it.";
+  return "Song overview|The whole song at a glance. Drag the frame to move, its edges to zoom. Click a part's name to see it.";
 }
 
 std::string MixerStrip::helpAt(SkPoint p, SkRect* area) const {
@@ -343,7 +343,7 @@ std::string MixerStrip::helpAt(SkPoint p, SkRect* area) const {
       *area = faderRect();
       if (slim()) return "Volume|Drag up or down. A click shows this channel large.";
       return "Volume|Drag fader. Double-click for 0 dB.";
-    case Impact_: *area = impactRect(); return "Performance impact|How much of the processor this channel needs, and the device in it that needs the most. Click it for the whole list.";
+    case Impact_: *area = impactRect(); return "Performance impact|This channel's processor load and its heaviest device. Click it for the whole list.";
     case Mute: return "Mute|Silences this track.";
     case Solo: return "Solo|Only soloed tracks are heard. Click again to bring everything back.";
     case Grip: return "Strip width|Drag to make the strip wider or narrower.";

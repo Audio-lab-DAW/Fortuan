@@ -75,7 +75,7 @@ class RenameBox : public Box {
     fNumbers = add<Button>("Numbers behind name", [this] { fPlan.numbers = !fPlan.numbers; fNumbers->setOn(fPlan.numbers); show(); });
     fNumbers->setOn(true);
     fNumbers->alignSelf(0);
-    fNumbers->tip = "Vocal 1, Vocal 2 … A name that ends in a number goes on from there";
+    fNumbers->tip = "Vocal 1, Vocal 2 … Names ending in a number count on from there";
     fFind = add<TextField>("", "Find", 290);
     fWith = add<TextField>("", "Replace with (nothing takes it out)", 290);
     fSays = add<Label>("", 1, Label::Lab);

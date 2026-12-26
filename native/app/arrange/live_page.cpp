@@ -81,7 +81,7 @@ void ArrangeScreen::toLive(const std::string& clipId) {
   edited(false);
   if (window())
     window()->notify("Copied " + (n == 1 ? std::string("1 clip") : std::to_string(n) + " clips") + " to Live, page " + fSong->livePages[fSong->liveCur].title() +
-                         (past ? ". What runs past the page end is kept, but silent until the page is longer." : ""), 0);
+                         (past ? ". Anything past the page end is kept, but silent until the page is longer." : ""), 0);
 }
 
 // ---- the timeline

@@ -72,7 +72,7 @@ SkColor weatherColor(int v) {
 WeatherField::WeatherField(float h) {
   screen = true;
   width(widthFor(h)).height(h);
-  tip = "Left the sky now: drag the cross to listen at another place. Right the forecast: drag it sideways to bring a storm earlier or later";
+  tip = "Left, the sky now: drag the cross to listen elsewhere. Right, the forecast: drag sideways to move a storm in time";
 }
 
 void WeatherField::setMod(const Value& m) {

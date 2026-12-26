@@ -249,7 +249,7 @@ void PianoRoll::pickBehind(const std::string& id) {
       meets |= o.start < till && o.start + o.len > from;
     }
     if (!meets) {  // it would be drawn where it plays: outside this clip
-      if (window()) window()->notify("That clip plays at another time than this one, so there is nothing to show behind the notes.", 0);
+      if (window()) window()->notify("That clip plays at another time, so nothing shows behind the notes.", 0);
       return;
     }
     for (const std::string& k : ids) if (!edits(k)) behind.insert(k);

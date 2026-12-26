@@ -225,7 +225,7 @@ Cursor PresetWheel::cursorAt(SkPoint local, uint32_t) const {
 }
 
 std::string PresetWheel::hintAt(SkPoint) const {
-  return "Up and Down play the presets live · Left and Right play the next group · Click a group to see its presets · Click a preset to load it · Esc puts the old sound back";
+  return "Up and Down: play presets live · Left and Right: next group · Click a group: see its presets · Click a preset: load it · Esc: old sound back";
 }
 
 void PresetWheel::hoverChanged() {

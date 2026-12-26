@@ -196,8 +196,8 @@ class SoundList : public View {
     const int r = p.y() < 0 ? -1 : (int)(p.y() / kRow);
     if (r < 0 || r >= (int)fS.size()) return "";
     if (area) *area = rowBox(r);
-    return here(r) ? "Click to hear it. Drag it onto a track, or double-click to add it to the selected track at the playhead"
-                   : "Drag it onto a track: Fortuan gets it from Splice for one credit and places it there. The headphones at the right open it on splice.com, where you can hear it first";
+    return here(r) ? "Click to hear it. Drag it onto a track, or double-click to add it at the playhead"
+                   : "Drag it onto a track: Fortuan gets it from Splice for one credit. The headphones open it on splice.com, where you can hear it first";
   }
   std::string describe() const override { return "splice sounds"; }
 
@@ -243,13 +243,13 @@ SplicePage::SplicePage(Client& c, PageHost host) : fC(c), fHost(std::move(host))
   fBLoop = kind->add<FaceButton>(FaceButton::Choice, "", "Loops", pick("loop"));
   fBShot = kind->add<FaceButton>(FaceButton::Choice, "", "One-shots", pick("oneshot"));
   fBTempo = bar->add<FaceButton>(FaceButton::Tick, "clock", "At song tempo", [this] { fBTempo->setOn(!fBTempo->on()); searchNow(); });
-  fBTempo->tip = "Only loops that are at most 3 BPM away from your song's tempo";
+  fBTempo->tip = "Only loops within 3 BPM of your song's tempo";
   fBListen = bar->add<FaceButton>(FaceButton::Tick, "speaker", "Listen on click", [this] {
     if (fHost.setListen) fHost.setListen(!(fHost.listen && fHost.listen()));
     if (fHost.hush && !(fHost.listen && fHost.listen())) fHost.hush();
     light();
   });
-  fBListen->tip = "One click plays a sound that is on this computer, also while your song plays";
+  fBListen->tip = "One click plays sounds on this computer, also while your song plays";
   fBMenu = bar->add<FaceButton>(FaceButton::Drop, "", "Options", [this] { options(); });
 
   fGate = add<View>();
@@ -385,9 +385,8 @@ void SplicePage::light() {
   fBSign->setHidden(!fC.available());
   fBSign->setText(fC.signingIn() ? "Cancel" : "Sign in to Splice");
   fGateText->setText(!fC.available() ? "This version of Fortuan cannot reach Splice. The sounds you already have are under On this computer."
-                     : fC.signingIn() ? "Sign in on the page that opened in your web browser, then come back here."
-                     : (fErr.empty() ? std::string() : fErr + ".\n") + "You sign in on splice.com in your web browser. Fortuan never sees your password.\n"
-                       "Searching is free. A sound you don't have yet costs one credit and needs a Splice plan.");
+                     : fC.signingIn() ? "Sign in on the page in your web browser, then come back."
+                     : (fErr.empty() ? std::string() : fErr + ".\n") + "You sign in on splice.com in your web browser. Fortuan never sees your password.\nSearching is free. A new sound costs one credit and needs a Splice plan.");
   relayout();
 }
 
@@ -590,7 +589,7 @@ void SplicePage::picked() {
   const int r = fList->selected();
   std::string t;
   if (!fBusy.empty()) t = fBusy;
-  else if (r >= 0) t = fList->sounds()[(size_t)r].name + kDot + (fList->here(r) ? "Drag it onto a track, or double-click to add it at the playhead." : "Drag it onto a track to get it for one credit. The headphones let you hear it on splice.com first.");
+  else if (r >= 0) t = fList->sounds()[(size_t)r].name + kDot + (fList->here(r) ? "Drag it onto a track, or double-click to add it at playhead." : "Drag it onto a track to get it for one credit. The headphones let you hear it on splice.com first.");
   else if (fWhere == Shop && !fHead.empty()) t = fHead;
   else if (fWhere == Here) t = count((int)fList->sounds().size()) + (fList->sounds().size() == 1 ? " sound" : " sounds") + " from Splice. Drag one onto a track.";
   else t = "Drag a sound onto a track. Right-click it for sounds like it.";

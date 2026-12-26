@@ -999,9 +999,9 @@ std::string recordProblem(const std::string& answer) {
   const std::string e = ok ? j.get("error") : answer;
   auto has = [&](const char* w) { return e.find(w) != std::string::npos; };
 #ifdef _WIN32
-  const char* privacy = "Turn it on in Windows Settings > Privacy & security > Microphone, then press Record again.";
+  const char* privacy = "Allow it in Windows Settings > Privacy & security > Microphone, then press Record again.";
 #else
-  const char* privacy = "Turn Fortuan on in System Settings > Privacy & Security > Microphone, then start Fortuan again.";
+  const char* privacy = "Allow Fortuan in System Settings > Privacy & Security > Microphone, then start Fortuan again.";
 #endif
   if (has("microphone asked")) return "macOS asks if Fortuan may use the microphone. Allow it, then press Record again.";
   if (has("microphone refused") || has("0x80070005")) return std::string("Fortuan is not allowed to use the microphone. ") + privacy;

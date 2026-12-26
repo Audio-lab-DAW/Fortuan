@@ -87,7 +87,7 @@ void ModulatorsView::buildTide() {
     return o;
   });
   for (auto [v, name, tip] : {std::tuple<const char*, const char*, const char*>{"o", "Outputs", "The knobs it moves, a float for each"},
-                              {"w", "Water", "How waves run"}, {"s", "Stones", "Notes or a sound throw stones in, and their rings move the knobs"}}) {
+                              {"w", "Water", "How waves run"}, {"s", "Stones", "Notes or a sound throw stones in, and the rings move the knobs"}}) {
     auto* b = top->add<Button>(name, set("tab", Value::str(v)));
     b->setOn(tab == v);
     b->tip = tip;
@@ -150,7 +150,7 @@ void ModulatorsView::buildTide() {
     dials({{syn ? "sync" : "hz", "how long the water takes until it is back where it was"},
            {"wa", "how many crests lie between the banks. One: a wave passes the floats one after the other"},
            {"ri", "smaller, faster waves on top"},
-           {"de", "in deep water long waves overtake short ones, so the shape keeps changing"},
+           {"de", "in deep water long waves overtake short ones, so the shape changes"},
            {"re", "the banks throw the waves back. All the way up it only rises and falls"},
            {"lv", "lifts or lowers all the water"},
            {"ph", "where the water starts"},
@@ -160,7 +160,7 @@ void ModulatorsView::buildTide() {
     r->wrap();
     auto* s = r->add<Button>(syn ? "In time" : "Free (Hz)", [this, syn] { setP("syn", Value::boolean(!syn)); later(); });
     s->setOn(syn);
-    s->tip = "In time: a wave is a note length, and every bar of the song always has the same water. Free: a speed in Hz";
+    s->tip = "In time: a wave is a note length, and each bar always has the same water. Free: a speed in Hz";
     const bool left = P.get("dir").str() == "l";
     list(r, left ? "To left" : "To right", "Which way waves run", [set, left] {
       return std::vector<Item>{{"To right", "", set("dir", Value::str("r")), !left}, {"To left", "", set("dir", Value::str("l")), left}};
@@ -232,7 +232,7 @@ void ModulatorsView::buildTide() {
     else {
       if (fIn) {
         auto* b = row->add<Button>("\xEF\xBC\x8B Add an output  " + std::to_string(R.size()) + " of 8");
-        b->tip = "Click here, then click any knob in the devices, also one of another modulator";
+        b->tip = "Click here, then any knob in the devices, also another modulator's";
         b->onClick = [this, b] { if (onMap) onMap(b); };
       }
       auto* c = row->add<Button>("Move a knob  \xE2\x96\xBE");
@@ -242,7 +242,7 @@ void ModulatorsView::buildTide() {
     const bool key = num(P, "key", 0) != 0;
     auto* k = row->add<Button>("In key", [this, key] { setP("key", Value::boolean(!key)); later(); });
     k->setOn(key);
-    k->tip = "Pitch and frequency knobs move in steps of the song's scale, counted from where the knob stands. The song needs a key";
+    k->tip = "Pitch and frequency knobs move in steps of the song's scale, from where they stand. The song needs a key";
   }
   tideNow();
 }

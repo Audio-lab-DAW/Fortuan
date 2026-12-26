@@ -136,9 +136,9 @@ void CtlPanel::rebuild() {
   bar->add<Button>("Push editor", [this] {
       for (View* l : window()->layers()) if (l->describe() == "Push editor" && window()->again(l)) return;
       fC.openPushEditor();
-    })->tip = "Choose what each button of the Push 1 does and how it lights";
+    })->tip = "What each Push 1 button does and how it lights";
   bar->add<Button>(h.stopped() ? "Start controllers" : "Stop all controllers", [&h] { h.stopAll(!h.stopped()); })->tip =
-      "Switch all MIDI controllers off (nothing is read or sent), also after a restart; press again to start them";
+      "Switch all MIDI controllers off, also after a restart. Press again to start them";
 
   // ---- how new links behave
   // everything under the buttons scrolls when the window is too low for it
@@ -224,11 +224,9 @@ void CtlPanel::devices() {
     }
     const std::string profile = d->s ? d->s->profile() : "";
     if (profile == "mcu" || profile == "hui")
-      fIn->add<Label>("Faders: levels of 8 tracks and the master. Knobs: pan; Plug-in: the selected device. Rec, Solo, Mute, Select per track; Bank and "
-                 "Channel move the 8 tracks; transport, the wheel (Shift: bars), Undo (Shift: redo), Save; arrows: track and device.", 1, Label::Mut)->lines(3);
+      fIn->add<Label>("Faders: levels of 8 tracks and the master. Knobs: pan. Plug-in: the selected device. Per track: Rec, Solo, Mute, Select. Bank and Channel move the 8 tracks. Transport, wheel (Shift: bars), Undo (Shift: redo), Save. Arrows: track and device.", 1, Label::Mut)->lines(3);
     else if (profile == "grid")
-      fIn->add<Label>("8 tracks across, the parts of the song down. A pad or the button on its right plays that part in Live, the arrows move the grid. "
-                 "Launchpad: Keys and Drums play notes. APC: faders on the 8 levels, Shift and track buttons 5, 6, 8: volume, pan, the selected device.", 1, Label::Mut)->lines(3);
+      fIn->add<Label>("8 tracks across, song parts down. A pad or the button on its right plays that part in Live. Arrows move the grid. Launchpad: Keys and Drums play notes. APC: faders on the 8 levels. Shift and track buttons 5, 6, 8: volume, pan, the selected device.", 1, Label::Mut)->lines(3);
     if (!d->halt.empty()) {
       fHalt = d->halt == "loop" ? "Stopped: what Fortuan sent came straight back (a MIDI loop). Turn the device on again to retry."
                                 : "Stopped: it sent far too many messages. Turn the device on again to retry.";
@@ -285,7 +283,7 @@ void CtlPanel::templates() {
           if (h.say) h.say(n ? std::to_string(n) + " controls of " + dev + " now work in Fortuan." : "Nothing new to link: those messages are linked already.");
         })->tip = "Link this controller with template now";
       row->add<Button>("Set up by moving", [&T, dev, chosen] { T.guide(dev, chosen); })->tip =
-          "Move each knob, fader, pad and button of the template in turn, so Fortuan learns what your controller sends";
+          "Move each knob, fader, pad and button in turn, so Fortuan learns what it sends";
     }
     if (!on.empty()) row->add<Button>("Remove", [&T, dev] { T.remove(dev); })->tip = "Delete links this template made";
     if (fSaving == dev) {
@@ -295,7 +293,7 @@ void CtlPanel::templates() {
       row->add<Button>("Save", save);
       row->add<Button>("Cancel", [this] { fSaving.clear(); changed(); });
     } else {
-      row->add<Button>("Save as my template", [this, dev] { fSaving = dev; changed(); })->tip = "Keep every link of this device, to use again or on another controller";
+      row->add<Button>("Save as my template", [this, dev] { fSaving = dev; changed(); })->tip = "Keep all links of this device, to use again or elsewhere";
     }
     if (t && t->user) row->add<Button>("Delete template", [this, &T, chosen, dev] { fTpl.erase(dev); T.erase(chosen); })->tip = "Links it made stay";
     fIn->add<Label>(t ? t->info + (on == t->id ? " In use." : "") : "No known template for this controller: try \"Any controller\" and set it up by moving.", 1, Label::Mut)->lines(2);

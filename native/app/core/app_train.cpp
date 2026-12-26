@@ -52,7 +52,7 @@ void AppCore::wireTraining() {
     song::Song* s = fArr->song();
     const int t = s && s == fTrainSong ? s->trackIndex(track) : -1;
     if (t < 0 || t >= (int)s->tracks.size() || str(s->value().get("tracks").at((size_t)t).get("inst").get("preset")) != "cortex") {
-      if (final) fUi.notify("Cortex: " + m.name + " is ready. Its track is not open, so pick it in the list of Model A.", 1);
+      if (final) fUi.notify("Cortex: " + m.name + " is ready. Its track is not open, so pick it under Model A.", 1);
       return;
     }
     fDevices->flush();

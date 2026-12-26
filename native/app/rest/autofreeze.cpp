@@ -28,8 +28,7 @@ std::string AutoFreeze::folder() { return (std::filesystem::path(renderDir()) / 
 bool AutoFreeze::on() const { return fApp.frame().prefs.flag(kSetting); }
 
 std::string AutoFreeze::hint() const {
-  const std::string what = "While nothing plays, tracks that need a lot of processor power and that nobody edits are recorded, and play from the recording. "
-                           "Touch a track and it plays itself again. The song stays the same; uses up to " + std::to_string(kMemoryMB) + " MB of memory";
+  const std::string what = "While nothing plays, heavy tracks nobody edits are recorded and play from the recording. Touch a track and it plays itself again. The song stays the same. Uses up to " + std::to_string(kMemoryMB) + " MB of memory";
   if (!on()) return what;
   if (fRunning) return what + ". Recording a track now…";
   return what + (fFrozen == 0 ? ". No track plays from a recording now" : fFrozen == 1 ? ". 1 track plays from a recording now" : ". " + std::to_string(fFrozen) + " tracks play from a recording now");

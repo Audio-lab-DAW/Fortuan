@@ -27,7 +27,7 @@ const std::vector<DeviceFamily>& families() {
           {"sat", "Three bands", "Low, mid and high driven apart"}}},
       {"Multiband", false, {
           {"ott", "OTT", "Three bands squashed from above and below at once"},
-          {"mband", "Three compressors", "A compressor of its own for the lows, the mids and the highs, or for middle and sides"}}},
+          {"mband", "Three compressors", "A compressor each for lows, mids and highs, or middle and sides"}}},
       {"Echo", false, {
           {"delay", "Clean", "Repeats that stay as they are"},
           {"tdelay", "Tape", "Repeats that wobble and wear like tape"},
@@ -37,10 +37,10 @@ const std::vector<DeviceFamily>& families() {
           {"reverb", "Room", "Simple room"},
           {"hall", "Hall", "A big hall with movement and shimmer", "mode", "hall"},
           {"hall", "Plate", "A dense metal plate", "mode", "plate"},
-          {"conv", "Real spaces", "Eight spaces as a real room answers, or your own recording of one"},
-          {"kstone", "In key", "A big reverb that keeps only the notes of the song key or the chord"}}},
+          {"conv", "Real spaces", "Eight spaces that answer like a real room, or your own recording"},
+          {"kstone", "In key", "A big reverb that keeps only notes of the key or chord"}}},
       {"Step FX", false, {
-          {"pcard", "Punch card", "Holes in a card: back, reverse, half speed, octave up, roll, silence, one on top of the other"},
+          {"pcard", "Punch card", "Holes in a card: back, reverse, half speed, octave up, roll, silence, layered"},
           {"ftsf", "Steps", "An effect per step of bar"},
           {"tstop", "Tape Stop", "Tape stop, half speed, reverse and stutter"}}},
       {"Meter", false, {

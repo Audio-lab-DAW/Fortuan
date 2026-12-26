@@ -63,7 +63,7 @@ SkColor particleColor(int i) {  // the web app's hsl(165 + 47 i, 85 %, 66 %)
 VectorField::VectorField(float side) : fSide(side) {
   screen = true;
   width(20 + side + 6).height(side + 24);
-  tip = "The particle field. Every numbered dot is a particle. Drag the ends of the two bars to set how far the particles may move left to right and bottom to top";
+  tip = "The particle field. Every numbered dot is a particle. Drag the bars' ends to limit how far they move";
   fTrail.assign((kTrail + 1) * kNS, Dot{});
 }
 
@@ -269,7 +269,7 @@ DepthBar::DepthBar(std::string name, float d, SkColor col) : fName(std::move(nam
   defaultValue = .5f + .35f / 2;
   height(20).grow(1).shrink(1);
   cursor = Cursor::SizeH;
-  tip = fName + ". Drag sideways to set how far it moves the control, double-click to flip the direction";
+  tip = fName + ". Drag sideways: how far it moves the control. Double-click: flip direction";
 }
 
 void DepthBar::setNow(double v, bool two) {

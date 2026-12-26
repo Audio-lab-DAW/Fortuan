@@ -125,7 +125,7 @@ std::vector<GainNote> gainNotes(const std::string& track, const std::vector<Step
   if (quiet >= 0) {
     const std::string to = name(into(quiet));
     out.push_back({GainNote::Quiet, "quiet into " + to + ": peaks at " + dbfs(st[quiet].peak),
-                   to + " reacts to level and hardly does anything this quiet. Turn up what comes before it, and the fader down by the same.", st[quiet].peak});
+                   to + " reacts to level and does little this quiet. Turn up what comes before it, and the fader down by the same.", st[quiet].peak});
   }
   if (st[fd].peak > -139 && st[fd].peak < -40)
     out.push_back({GainNote::Low, "barely heard: peaks at " + dbfs(st[fd].peak) + " after its fader",

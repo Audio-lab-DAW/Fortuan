@@ -179,7 +179,7 @@ NoteField::NoteField(NoteBoxes* b, What w) : TextField("", kFieldName[w], 80), w
       "The lowest selected note: type a name (C#5) or +2, -12; the others move with it",
       "Where the first selected note starts: bar.beat.sixteenth, or +1/8 to move them all",
       "How long the selected notes are: 1/8, 3/16, 1/8T, 2 bars, or +1/16 to make each longer",
-      "How hard the selected notes play, 1 to 127, or +10, -10 for each of them", "Clip's name"};
+      "How hard selected notes play: 1 to 127, or +10, -10 for each", "Clip's name"};
   tip = kTips[w];
   onEnter = [this](const std::string&) { done(); fB->roll()->canvas()->focus(); };
 }
@@ -257,7 +257,7 @@ NoteBoxes::NoteBoxes(PianoRoll* r, Host h) : fR(r), fHost(h) {
   if (h == Track) {
     key = make(Ic::Keys, "No key", true, false, [this] { fR->keyMenu(under(key)); }, "The song's key: rows outside it are darker, notes outside it get a mark");
     lock = make(Ic::Lock, "Scale lock", false, true, [this] { fR->scaleLock = !fR->scaleLock; fR->refreshBar(); }, "Scale lock: the keyboard piano plays only notes of the key");
-    chord = make(Ic::Chord, "Chords", true, true, [this] { openMenu(*window(), fR->chordItems(), under(chord)); }, "Chords: Draw and Paint write a whole chord, or one key of the keyboard piano plays one");
+    chord = make(Ic::Chord, "Chords", true, true, [this] { openMenu(*window(), fR->chordItems(), under(chord)); }, "Chords: Draw, Paint or one key of the keyboard piano gives a whole chord");
     foldKey = make(Ic::Fold, "Fold", false, false, [this] { fR->setFold(!fR->foldOn()); }, "Fold: only the rows of the key and the rows that hold notes. Right-click: which rows");
     foldKey->onRightClick = [this] { openMenu(*window(), fR->foldItems(), under(foldKey)); };
     foldKey->cmd = "note.fold";

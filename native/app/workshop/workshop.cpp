@@ -244,7 +244,7 @@ class WorkshopView : public ui::Box {
     outset = 16;
     auto* head = add<ui::View>();
     head->row().alignItems(1).gap(10);
-    head->add<ui::Label>("Every command by its id. Keys you give here work like the shortcut list; macros chain commands and run as one undo step; My toolbar puts buttons in the top bar.", 2, ui::Label::Mut)->grow().shrink(1);
+    head->add<ui::Label>("Every command by its id. Keys set here work like the shortcut list. Macros chain commands as one undo step. My toolbar puts buttons in the top bar.", 2, ui::Label::Mut)->grow().shrink(1);
     ui::addWinTab(this, head, "Workshop · Commands", [this] { later([this] { window()->closeLayer(this); }); });
     auto* body = add<ui::View>();
     body->row().gap(14).grow();
@@ -330,7 +330,7 @@ class WorkshopView : public ui::Box {
   }
   static bool toolbarHas(const std::string& id) { auto t = toolbar(); return std::find(t.begin(), t.end(), id) != t.end(); }
   void askKey(const std::string& id) {
-    ask("Key for \"" + id + "\"", ownKey(id), "Like Shift+T or Mod+Alt+K (Mod = Cmd on Mac, Ctrl elsewhere); empty takes the key away", [this, id](std::string t) {
+    ask("Key for \"" + id + "\"", ownKey(id), "Like Shift+T or Mod+Alt+K (Mod = Cmd on Mac, Ctrl elsewhere). Empty: no key", [this, id](std::string t) {
       std::string why, lost;
       if (setKey(id, t, &why, &lost)) msg(trim(t).empty() ? "Key taken away." : "Key set." + (lost.empty() ? "" : " \"" + lost + "\" lost this key."));
       else msg(why);

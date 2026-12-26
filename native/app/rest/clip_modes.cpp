@@ -135,7 +135,7 @@ SliceBar::SliceBar(AppCore& app, ArrangeScreen* s) : InClipBar(app, s) {
     if (window()) openMenu(*window(), std::move(items), {r.left(), r.bottom() + 4});
   };
   auto item = [](std::string l, bool on, std::function<void()> f) { MenuItem m; m.label = std::move(l); m.check = true; m.checked = on; m.run = std::move(f); return m; };
-  fBy = pill("Cut at: Hits", true, "Where the clip is cut. Click a slice to hear it; double-click adds a cut, drag moves one, a double-click or Alt-click on one removes it", nullptr);
+  fBy = pill("Cut at: Hits", true, "Where the clip is cut. Click a slice: hear it. Double-click: add or remove a cut. Drag: move it. Alt-click: remove it", nullptr);
   fBy->onClick = [this, list, item] {
     std::vector<MenuItem> m;
     for (auto [k, l] : {std::pair{"hits", "Hits"}, {"grid", "Beat grid"}, {"equal", "Equal parts"}}) m.push_back(item(l, fK.mode == k, [this, k = std::string(k)] { fK.mode = k; find(); }));

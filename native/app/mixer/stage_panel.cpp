@@ -407,16 +407,16 @@ std::string StagePanel::helpAt(SkPoint p, SkRect* area) const {
   if (w != Nothing) *area = fR[w];
   switch (w) {
     case SpaceOn: return "Space|Puts song into a room.";
-    case In: return "In the room|On, the sound is heard from its place in the room. Off, it stays dry, with its pan. Kick and bass are often better dry.";
-    case Follow: return "Fader moves it|On, a quieter sound stands further away and a louder one nearer, and dragging it nearer makes it louder: 6 dB for half the distance.";
-    case DrawB: return "Draw a path|Draw a line on the floor and the sound walks along it with the song. It becomes automation in the arrangement.";
+    case In: return "In the room|On: heard from its place in the room. Off: dry, with its pan. Often better for kick and bass.";
+    case Follow: return "Fader moves it|Quieter sounds stand further away, louder ones nearer. Dragging works the same: half the distance is 6 dB louder.";
+    case DrawB: return "Draw a path|Draw a line on the floor and the sound walks along it. It becomes automation.";
     case RecB: return "Record|Drag the sound while the song plays: its move becomes automation.";
     case ClearB: return "Clear|Takes the sound's move out of the song. It stands still again.";
     case BarsB: return "Length|How many bars one way along a drawn path takes.";
     case RepeatSw: return "Repeat|On, the path is walked again and again. Off, once.";
     case Phones: return "Headphones|The room as two ears hear it. Best on headphones only.";
     case Speakers: return "Speakers|The room for two loudspeakers.";
-    default: return "Place|Where the picked sound stands, how it moves, and the room it is in.";
+    default: return "Place|Where the picked sound stands, how it moves, and its room.";
   }
 }
 

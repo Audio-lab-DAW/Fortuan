@@ -1220,7 +1220,7 @@ void ArrangeScreen::buildTopBar() {
   smp->onFn = smp->isOpen = [this] { return cmdOn && cmdOn("view.browser"); };
   smp->first = true;
   smp->grow();
-  smp->tip = "Browser: instruments, effects, every preset, your samples, the Stash, your favourites and colour tags. Drop a clip here to put it in the Stash";
+  smp->tip = "Browser: instruments, effects, presets, samples, the Stash, favourites and colour tags. Drop a clip here to stash it";
   auto* tabs = bar->add<TabStrip>(this);
   fTabStrip = tabs;
   fName = tabs->set({{"No song open", false}}, 0);
@@ -1414,7 +1414,7 @@ void ArrangeScreen::buildFloats() {
   snapB->first = true;
   snapB->chevron = true;
   snapB->grow();
-  snapB->tip = "Snap: what clips, loop edges, the playhead and automation lock to when you drag. Click to choose, right-click: on or off. A dot means clips also stick to other clip edges. Alt while dragging places freely";
+  snapB->tip = "Snap: what clips, loop edges, playhead and automation lock to. Click: choose. Right-click: on or off. A dot: clips also stick to clip edges. Alt while dragging: free";
   snapB->extra = [this](SkCanvas* c, const Ctx&, const SkRect& b) {
     if (snapOpt.edges && snapStep() > 0) c->drawCircle(b.right() - 6, b.top() + 5, 2, fillP(pageC(0xff4cc9f0)));
   };
@@ -1476,7 +1476,7 @@ void ArrangeScreen::buildFloats() {
   fol->ink = 0xffc9ccd4;
   fol->onInk = 0xff6aa8ff;
   fol->onFn = [this] { return follow && !followRests(); };
-  fol->tip = "Follow: the view goes with the playhead. Move the view while the song plays and it waits; a click brings it back. Right-click: how it follows";
+  fol->tip = "Follow: the view goes with the playhead. Move the view and it waits; click to bring it back. Right-click: how it follows";
   fol->onRightClick = [this, fol] { SkRect r = fol->winRect(); followMenu({r.left(), r.bottom() + 2}); };
   barControl("top.archive", "Archive button", arch, 40, false, arch, true);
   if (liveParts) {
@@ -1595,8 +1595,8 @@ void ArrangeScreen::buildBottom() {
   runs(kb->win, "view.keyboard", "Keyboard piano window");
   fLocL = bar->add<LocatorLcd>(this, false);
   fLocR = bar->add<LocatorLcd>(this, true);
-  fLocL->tip = "Loop start, and the part of the song it is in. Drag up or down: whole bars. Right-click: loop a part of the song";
-  fLocR->tip = "Loop end, and the part of the song it is in. Drag up or down: whole bars. Right-click: loop a part of the song";
+  fLocL->tip = "Loop start, and its song part. Drag up or down: whole bars. Right-click: loop a part of the song";
+  fLocR->tip = "Loop end, and its song part. Drag up or down: whole bars. Right-click: loop a part of the song";
   for (LocatorLcd* l : {fLocL, fLocR}) { l->height(32); l->onMenu = [this, l](SkPoint at) { partsMenu(l, at); }; }
   // transport: Play and Stop are one button (pick TR6), a little wider than its neighbours
   WebGroup* gt = group(136);
@@ -1637,7 +1637,7 @@ void ArrangeScreen::buildBottom() {
   tset(recB, 32, 0xffff5a5a);
   recB->onFn = [this] { return cmdOn && cmdOn("transport.record"); };
   recB->cmd = "transport.record";
-  recB->tip = "Record: onto the armed tracks, or the selected one. With the loop on, every pass becomes a take. Right-click: punch, quantize, takes, record what this computer plays";
+  recB->tip = "Record: onto the armed tracks, or the selected one. With the loop on, every pass is a take. Right-click: punch, quantize, takes, this computer's sound";
   recB->onRightClick = [this, recB] { recordMenu(recB); };
   fRecordB = recB;
   // tempo with the metronome in it (pick BP5), position, time
@@ -1660,7 +1660,7 @@ void ArrangeScreen::buildBottom() {
     fSong->endGesture();
     fTempo->setValue(tempoShown(fBeat));
   };
-  fTempo->tip = "Tempo. Under the pointer: − and + go to the next whole BPM; drag the whole number or the small decimals, or double-click to type. Right-click: tap tempo, tempo changes, time signature, skip a part";
+  fTempo->tip = "Tempo. − and +: next whole BPM. Drag the whole number or the decimals, or double-click to type. Right-click: tap tempo, tempo changes, time signature, skip a part";
   tempo->onMenu = [this](SkPoint) {
     std::vector<MenuItem> m;
     if (fSong) {
@@ -1725,7 +1725,7 @@ void ArrangeScreen::buildBottom() {
   // the automation that plays now, with a red ring at its end: ready. A red dot and "Writing": every control moved while the
   // song plays is written down, and while that happens the dot is a red pen (Ilja, 25 Dec 2026)
   ar->tinted = true;
-  ar->tip = "Record automation. When on, moving any control while the song plays writes a lane for it on its track. Right-click: Write, Touch or Latch, and the glide back time";
+  ar->tip = "Record automation: moving a control while the song plays writes a lane for it. Right-click: Write, Touch or Latch, and glide back time";
   ar->onRightClick = [this, ar] {
     std::vector<MenuItem> items = autoMenuItems();
     addControlItems(items, "track.recordAutomation");
@@ -1773,13 +1773,13 @@ void ArrangeScreen::buildBottom() {
   lb->ground = WebButton::Well;
   lb->grow();
   fCpu = bar->add<CpuMeter>();
-  fCpu->tip = "CPU: how much of its time 421Thalamus needs to make the sound. Near 100 % the sound breaks up. Click for the CPU and frame box; the arrow, or a right-click, for the heaviest tracks and every setting that matters for it";
+  fCpu->tip = "CPU: how busy 421Thalamus is. Near 100 % sound breaks up. Click: CPU and frame box. Arrow or right-click: the heaviest tracks and related settings";
   fCpu->onClick = [this] { if (runCmd) runCmd("view.cpu"); };
   lb->menuMark = fCpu->menuMark = false;  // plain text on the bar: no corner marks beside it, the tips name the right-click
   fCpu->onRightClick = fCpu->onArrow = [this] { cpuMenu(); };
   // MIDI In / Out Display: there while a MIDI device is on (AppCore says so), its switch is view.midiio
   fMidiLights = bar->add<MidiLights>();
-  fMidiLights->tip = "MIDI In / Out: a light when a keyboard or controller sends something, and when Fortuan sends MIDI to a control surface or as clock. Click for Controllers and MIDI mappings";
+  fMidiLights->tip = "MIDI In / Out: lights when MIDI comes in or goes out. Click: Controllers and MIDI mappings";
   fMidiLights->onClick = [this] { if (runCmd) runCmd("ctl.mappings"); };
   // ---- the second row (pick SH5): it comes up beside the bar's middle while the pointer rests on its grip, and stays after
   // a click on the grip. It holds what a narrow window has no room for and, as a Settings choice, the three switches below.
@@ -1804,12 +1804,12 @@ void ArrangeScreen::buildBottom() {
   fSpecBtn = sp;
   sp->first = true;
   sp->onFn = [this] { return analysers.isOpen(); };
-  sp->tip = "Spectrum: a see-through spectrum of the master (and the selected track) that floats over everything. Also in the Map's menu";
+  sp->tip = "Spectrum: a see-through spectrum of the master (and selected track) over everything. Also in the Map's menu";
   fBolt = gs->add<BoltButton>("Low latency", nullptr);
   auto* lat = dress(fBolt, 64);
   fLatBtn = lat;
   lat->menuMark = false;  // its name takes the corner; the tip tells of the right-click
-  lat->tip = "Low latency mode, for playing live: the arrangement is drawn simply, meters are never slowed. Right-click: when it acts, the buffer size, and reduced latency when monitoring";
+  lat->tip = "Low latency mode, for playing live: a simpler arrangement, meters at full speed. Right-click: when it acts, buffer size, reduced latency when monitoring";
   lat->onClick = [this] { setLatency(latency == 0 ? 2 : 0); };
   lat->onRightClick = [this, lat] {
     std::vector<MenuItem> items = latencyMenu();
@@ -1821,7 +1821,7 @@ void ArrangeScreen::buildBottom() {
     fLiveBtn = lv;
     lv->menuMark = false;
     lv->cmd = "live.on";
-    lv->tip = "Live: the part you are in goes round until you choose another one, with a click on it or its number key. Right-click: when a part takes over, and what the screen does";
+    lv->tip = "Live: this part goes round until you choose another, by click or number key. Right-click: when a part takes over, and what the screen does";
     lv->onRightClick = [this, lv] {
       std::vector<MenuItem> items = liveItems();
       addControlItems(items, "transport.live");

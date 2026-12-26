@@ -270,18 +270,18 @@ void installA(AppCore& app, Reg& C) {
   tog("midi.mpe", "MPE input on or off", "Edit", "mpe polyphonic expression", "midi.mpe", false,
       "MPE input is on: every finger bends and presses its own note (channels 2 to 16)", "MPE input is off");
   tog("view.midiio", "MIDI In / Out display on or off", "View", "midi in out activity display", "view.midiio", true,
-      "MIDI In / Out display is on: two small lights in the transport bar while a MIDI device is on", "MIDI In / Out display is off");
+      "MIDI In / Out display is on: two lights in the transport bar while a MIDI device is on", "MIDI In / Out display is off");
   tog("rec.midiTakes", "Loop recording of notes: take lanes or one take", "Edit", "takes loop overdub comp", "midi.takesOverdub", false,
       "Loop recording of notes: every pass goes into one take (overdub)", "Loop recording of notes: every pass becomes its own take lane");
   // core/app_settings.cpp tells the engine
   tog("mx.dualPath", "Reduced latency on or off", "Edit", "reduced latency when monitoring low delay live play sing record dual path", "audio.lowMonitor", true,
-      "Reduced latency is on: the track you play or sing on answers as fast as it can", "Reduced latency is off: the track you play or sing on waits for the slowest track");
+      "Reduced latency is on: the track you play or sing on answers at once", "Reduced latency is off: the track you play or sing on waits for the slowest track");
   tog("view.autozoom", "Auto track zoom (selected track opens tall)", "View", "zoom track height tall selected", "arrange.autozoom", false,
       "Auto track zoom is on: the selected track opens tall", "Auto track zoom is off", [A](bool on) { A->setAutoZoom(on); });
   A->setAutoZoom(P.flag("arrange.autozoom"));
   // task RST-A: the tempo lane and the clock's format
   tog("view.tempoLane", "Tempo and time signature lane", "View", "tempo changes map bpm meter signature", "arrange.tempoLane", false,
-      "Tempo lane: double-click to add a tempo change, drag the dots, right-click for time signatures.", "Tempo lane is hidden", [A](bool on) { A->setTempoLane(on); });
+      "Tempo lane: double-click for a tempo change, drag the dots, right-click for time signatures.", "Tempo lane is hidden", [A](bool on) { A->setTempoLane(on); });
   A->setTempoLane(P.flag("arrange.tempoLane"));
   A->onTempoLane = [A, pp, ap](bool on) { if (pp->flag("arrange.tempoLane") != on) ap->frame().cmds.run("view.tempoLane"); else A->setTempoLane(on); };
   A->onClockFormat = [pp](const std::string& f) { pp->set("arrange.clock", Json(f)); };

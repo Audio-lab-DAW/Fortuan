@@ -2350,7 +2350,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
   if (!S->liveOn && !fS->recording() && !fS->recordingAudio && std::none_of(S->tracks.begin(), S->tracks.end(), [](const song::Track& t) { return !t.clips.empty(); })) {
     const SkRect room = SkRect::MakeLTRB(std::max(0.f, xOf(0)), 0, bounds().width(), std::min(bounds().height(), fS->masterTop() - v.y0));
     const float end = fS->fRowY[S->tracks.size()] - v.y0;
-    const std::string say = S->tracks.empty() ? "Right-click here to add a track" : "Double-click an instrument track to make a clip, or drop a sound on a track";
+    const std::string say = S->tracks.empty() ? "Right-click here to add a track" : "Double-click an instrument track for a clip, or drop a sound on a track";
     if (emptyLine(c, x, say, room, end + 40) || emptyLine(c, x, say, room, room.centerY())) emptyHint = say;
   }
   // the Automation editor on a lane: what is above and under it a little darker, in the same way

@@ -374,7 +374,7 @@ void ArrangeScreen::rangeMenu(SkPoint at) {
       edited(false);
     });
   });
-  kid("Delete this time (closes gap)", [this, a, b] { if (fSong->editTime(1, a, b)) { setRange({}); edited(true); } }, true);
+  kid("Delete this time", [this, a, b] { if (fSong->editTime(1, a, b)) { setRange({}); edited(true); } }, true);
   items.push_back(std::move(all));
   openMenu(*window(), std::move(items), at);
 }
@@ -527,7 +527,7 @@ void ArrTimeline::slipDrop() {
   if (!fSlipRange && !fStretchSel) fS->select(S->chainOf(fClipId), false);
   fS->edited(true);
   if (s.from.empty() && window())
-    window()->notify(fSlipRange ? "There is nothing to slip in this range." : "This clip plays its whole recording. Make it shorter, or select a part of it, and there is room to slip.", 0);
+    window()->notify(fSlipRange ? "There is nothing to slip in this range." : "This clip plays its whole recording. Shorten it or select a part, and there is room to slip.", 0);
 }
 
 bool ArrTimeline::rangeDrag(const PointerEvent& e, SkPoint p) {

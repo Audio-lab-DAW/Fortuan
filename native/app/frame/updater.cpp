@@ -273,7 +273,7 @@ void Updater::verify() {
     const auto p = std::filesystem::u8path(file);
     std::string hex, why, payload;
     if ((double)std::filesystem::file_size(p, ec) != man.size || ec) why = "The downloaded file has the wrong size, so it was not used.";
-    else if (!sha256File(file, &hex) || hex != man.sha256) why = "The downloaded file did not pass the check, so it was not used.";
+    else if (!sha256File(file, &hex) || hex != man.sha256) why = "The downloaded file failed the check, so it was not used.";
     else if (prepare && !prepare(file, man, &payload, &why) && why.empty()) why = "Update could not be unpacked.";
     if (!why.empty() || prepare) std::filesystem::remove(p, ec);  // refused, or unpacked: the zip is not needed any more
     return [this, why, payload] {
@@ -621,7 +621,7 @@ class UpdateView : public Box {
     else if (st != Updater::Listed) b = "The list of older versions could not be reached. Are you online?";
     else if (fU.older().empty()) b += "There is no older version to go back to yet.";
     else if (const std::string why = fU.whyNot(); !why.empty()) b = why;
-    else b += "Pick the one you want back. It takes the place of this one, so there is only ever one Fortuan. A song you saved in " + fU.current() +
+    else b += "Pick the version you want back. It replaces this one, so there is only ever one Fortuan. A song you saved in " + fU.current() +
               " may not open completely in it.";
     fTitle->setText("Revert to older version");
     fBody->setText(b);

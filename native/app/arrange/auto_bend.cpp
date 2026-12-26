@@ -37,7 +37,7 @@ std::string BendBand::hintAt(SkPoint p) const {
   int side = 0;
   const int i = hit(p, &side);
   if (i >= 0 && side) return "Bend \xC2\xB7 Drag: how wide it reaches";
-  if (i >= 0) return "Bend \xC2\xB7 Drag: move it, up or down bends the line \xC2\xB7 Wheel: wider or narrower \xC2\xB7 Right-click: its kind \xC2\xB7 Double-click: gone";
+  if (i >= 0) return "Bend \xC2\xB7 Drag: move or bend the line \xC2\xB7 Wheel: wider or narrower \xC2\xB7 Right-click: its kind \xC2\xB7 Double-click: remove";
   return "Bend \xC2\xB7 Click: a dot that pulls the line above up or down there";
 }
 Cursor BendBand::cursorAt(SkPoint p, uint32_t) const {

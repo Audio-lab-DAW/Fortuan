@@ -181,7 +181,7 @@ void installPitch(AppCore& app, Reg& C) {
       int ti, ci;
       if (S->findClip(id, ti, ci) && !S->tracks[ti].clips[ci].midi) { B->open(id); return; }
     }
-    ap->ui().notify("Click an audio clip: its sung or played notes show on the clip, drag them up or down to retune", 0);
+    ap->ui().notify("Click an audio clip to show its notes, then drag them to retune", 0);
   }, [ap] { return ap->arrangement()->tool == ui::ArrangeScreen::Tool::Pitch; });
 }
 

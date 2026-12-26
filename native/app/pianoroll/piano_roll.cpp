@@ -29,16 +29,16 @@ namespace {
 const char* PianoRoll::toolTip(Tool t) {
   static const char* kToolTip[] = {
     "Select: click, drag to move, edges resize, drag empty space for a box",
-    "Draw: click to add a note, keep dragging to place it; drag its edge for the length",
+    "Draw: click to add a note, keep dragging to place it, drag its edge to resize it",
     "Paint: drag to paint notes one step each",
     "Velocity: drag a note up or down to change how hard it plays",
     "Erase: click or drag over notes to remove them",
-    "Slice: drag a line across notes to cut them where it crosses (Alt = to the grid)",
+    "Slice: drag a line across notes to cut them there (Alt = to the grid)",
     "Mute: click or drag over notes to mute or unmute them",
     "Hand: drag to move view",
     "Zoom: click to zoom in (Alt = out), drag a box to zoom to it",
     "Listen: drag over the notes to hear them",
-    "Slide: draw into a note for a scoop, out of it for a fall, or on to the next note (Shift = between the rows)"};
+    "Slide: draw into a note (scoop), out of it (fall) or on to the next (Shift = between the rows)"};
   return kToolTip[(int)t];
 }
 namespace {
@@ -723,7 +723,7 @@ std::vector<MenuItem> PianoRoll::pianoItems() {
   { MenuItem m; m.label = "Scale lock (keys play only notes of the key)"; m.check = true; m.checked = scaleLock; m.run = [this] { scaleLock = !scaleLock; refreshBar(); }; items.push_back(m); }
   { MenuItem m; m.label = "Chords (one key plays a chord of the key)"; m.check = true; m.checked = chords; m.run = [this] { chords = !chords; if (chords) chordMatch = false; refreshBar(); }; items.push_back(m); }
   MenuItem cm; cm.label = "Chord Match";
-  { MenuItem m; m.label = "On (A S D F G H J K chords, W E T Y U O P notes that fit)"; m.check = true; m.checked = chordMatch;
+  { MenuItem m; m.label = "On (A S D F G H J K chords, W E T Y U O P fitting notes)"; m.check = true; m.checked = chordMatch;
     m.run = [this] { chordMatch = !chordMatch; keysOn = chordMatch; if (chordMatch) { chords = false; if (scale <= 0) scale = 1; } refreshBar(); fCanvas->invalidate(); }; cm.kids.push_back(m); }
   cm.kids.push_back({"-"});
   const auto& CS = pr::chordSets();

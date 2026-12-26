@@ -22,7 +22,7 @@ class VoiceSheet : public Sheet {
     View* o = line("One track");
     fVoice = o->add<ui::Button>("Per voice", [this] { fHow.drums = false; show(); });
     fDrum = o->add<ui::Button>("Per drum", [this] { fHow.drums = true; show(); });
-    fVoice->tip = "The highest note of each chord on the first track, the lowest on the last";
+    fVoice->tip = "Each chord's highest note on the first track, its lowest on the last";
     fDrum->tip = "Every key on a track of its own";
     song::VoiceSplit v;
     fMost = song::voicePlan(*S, fIds, v).most;

@@ -438,11 +438,11 @@ class RefWin : public Sheet {
       ui::openMenu(ap->ui(), items, {w.left(), w.bottom() + 2});
     });
     fTarget = tb;
-    tb->tip = "Every reference is turned up or down to this loudness, so you judge the sound and not the volume";
+    tb->tip = "Plays every reference at this loudness, so you judge sound, not volume";
     fState = top->add<ui::Label>(state(), 1, ui::Label::Mut);
     fState->lines(1).grow().shrink(1);
-    top->add<ui::Button>("Match loudness", [this] { MixStore::of(fApp).look(); match(); })->tip = "Measure the mix as it is now and match the references to it";
-    top->add<ui::Button>("Loudest 8 bars", [ap] { ap->frame().cmds.run("ref.loopLoud"); })->tip = "Loop the loudest 8 bars and cue each reference at its loudest part";
+    top->add<ui::Button>("Match loudness", [this] { MixStore::of(fApp).look(); match(); })->tip = "Measure the mix now and match the references to it";
+    top->add<ui::Button>("Loudest 8 bars", [ap] { ap->frame().cmds.run("ref.loopLoud"); })->tip = "Loop the loudest 8 bars, each reference at its loudest part";
 
     ui::View* mix = rowOf(body);
     auto* mb = mix->add<ui::Button>("Mix", [ap] { select(*ap, -1, false); });
@@ -481,7 +481,7 @@ class RefWin : public Sheet {
       auto* tr = w->add<ui::NumberField>(q.get("trim").isNum() ? q.get("trim").num() : 0, -12, 12, "", 1);
       tr->step = 0.5;
       tr->width(62);
-      tr->tip = "Fine trim on top of the match, for taste (reset to 0 to stay matched)";
+      tr->tip = "Fine trim on top of the match (0 = stay matched)";
       tr->onChange = [ap, i](double v) { setRef(*ap, i, "trim", Value::num(v)); if (run().act == i) level(*ap); };
       auto* at = w->add<ui::Button>(cue ? "Cue" : "Same place", [ap, i, cue] {
         setRef(*ap, i, "at", Value::str(cue ? "pos" : "cue"));
@@ -489,7 +489,7 @@ class RefWin : public Sheet {
         refresh();
       });
       at->width(96);
-      at->tip = "Where the reference starts when you flip to it: the same place as the song, or its own cue (a drop, say)";
+      at->tip = "Where the reference starts: the same place as the song, or its own cue (a drop, say)";
       auto* rm = w->add<ui::Button>("\xE2\x9C\x95", [ap, i] { remove(*ap, i); });
       rm->width(26);
       rm->tip = "Remove this reference";
@@ -508,9 +508,9 @@ class RefWin : public Sheet {
       u->add<ui::Button>("Cue = now", [ap, i] {
         const double p = refPosition(*ap);
         if (run().act == i && p >= 0) { run().msg.clear(); setRef(*ap, i, "cue", Value::num(std::round(p * 10) / 10)); setRef(*ap, i, "at", Value::str("cue")); }
-        else run().msg = "Play the song and flip to this reference, then press Cue = now at the moment you want.";
+        else run().msg = "Play the song, flip to this reference, then press Cue = now where you want it.";
         refresh();
-      })->tip = "While this reference plays, press to take the place it is at now";
+      })->tip = "While this reference plays: press to cue it here";
     }
     if (!r.msg.empty()) body->add<ui::Label>(r.msg, 1, ui::Label::Mut)->lines(2);
 
@@ -532,7 +532,7 @@ class RefWin : public Sheet {
       b->tip = k ? "The average of all your references: your own target" : "Reference you listen to";
     }
     ui::View* foot = rowOf(body);
-    foot->add<ui::Label>("Up to eight. Shift+X flips between the mix and the last reference, at the same place in the song.", 1, ui::Label::Mut)->lines(2).grow().shrink(1);
+    foot->add<ui::Label>("Up to eight. Shift+X flips between the mix and the last reference, at the same place.", 1, ui::Label::Mut)->lines(2).grow().shrink(1);
     foot->add<ui::Button>("Add reference\xE2\x80\xA6", [ap] { add(*ap); })->tip = "Choose one or more audio files (WAV, FLAC or MP3)";
     ui::View* line = rowOf(body);
     line->add<ui::Toggle>(fApp.arrangement()->mapPanel()->refLine, [ap](bool) { ap->frame().cmds.run("ref.line"); })->tip = "Off: Map shows your mix alone";
@@ -876,7 +876,7 @@ void installRefs(AppCore& app, Reg& C) {
     ap->ui().notify(std::string("Listening: ") + kModeNames[r.mode] + (r.mode ? " (only what you hear; exports are untouched)" : ""), 0);
     refresh();
   });
-  C("ref.loopLoud", "Loop the loudest 8 bars (and cue each reference at its loudest part)", "Transport", "loudest loop reference chorus drop", [ap] { loopLoud(*ap); });
+  C("ref.loopLoud", "Loop the loudest 8 bars (each reference at its loudest part)", "Transport", "loudest loop reference chorus drop", [ap] { loopLoud(*ap); });
   C("ref.add", "Load a reference song\xE2\x80\xA6", "View", "reference add load wav flac", [ap] { if (!songOf(*ap)) return needSong(*ap); RefWin::add(*ap); });
   C("ref.remove", "Remove reference", "View", "reference remove delete", [ap] {
     song::Song* S = songOf(*ap);

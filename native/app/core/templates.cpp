@@ -310,7 +310,7 @@ void save(AppCore& app, const std::string& typed, bool clips) {
     if (!clips && (setup.writeAudio(tmp, err), !copySounds(*s, setup, setup.value(), err))) { app.ui().notify("Template could not be saved: " + err, 3); return; }
     if (!(clips ? s : &setup)->saveCopy(str(folder(app) / u8(name + ".421")), err, false)) { app.ui().notify("Template could not be saved: " + err, 3); return; }
     offer(app);
-    app.ui().notify("Saved template “" + name + "”. It is in New project and on the Start screen; right-click it there to use it for every new song", 1);
+    app.ui().notify("Saved template “" + name + "”. Find it in New project and on the Start screen. Right-click it there to use it for every new song", 1);
   };
   std::error_code ec;
   if (!fs::exists(folder(app) / u8(name + ".421"), ec)) { write(); return; }
@@ -379,7 +379,7 @@ void install(AppCore& app) {
     if (!s || s->empty()) { ap->ui().notify("Open a song first", 0); return; }
     ui::askText(ap->ui(), "Save this song as a template", s->path.empty() ? "My template" : s->name, [ap](const std::string& n) {
       if (n.empty()) return;
-      ui::openDialog(ap->ui(), "What goes into template?", "Most templates keep the tracks, instruments, effects, routing and mixer, and start without clips.",
+      ui::openDialog(ap->ui(), "What goes into template?", "Most templates keep tracks, instruments, effects, routing and mixer, without clips.",
                      {"Cancel", "Everything, with clips", "Tracks, devices and mixer"}, [ap, n](int i) { if (i > 0) save(*ap, n, i == 1); });
     });
   });

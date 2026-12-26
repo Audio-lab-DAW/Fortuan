@@ -33,7 +33,7 @@ DiceWindow::DiceWindow() : Box(Box::Panel, 6, true) {
   fFar = row->add<Slider>(150);
   fFar->grow();
   fFar->setLook(Slider::Text, "How far");
-  fFar->tip = "How far a roll goes: on the left a few dials move a little and the sound stays a cousin, on the right it becomes a stranger";
+  fFar->tip = "How far a roll goes. Left: a few dials move a little. Right: a completely different sound";
   fFar->onChange = [this](float v) { howFar() = v; sync(); };
   fSays = add<Label>("", 1, Label::Mut);
   fLocks = add<View>();

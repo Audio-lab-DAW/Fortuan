@@ -228,7 +228,7 @@ void AppFrame::showStartup() {
   if (fCrashed) {
     std::string body = "Fortuan did not close properly last time.";
     if (fSafe) body += " It has happened " + std::to_string(guard.consecutiveCrashes()) + " times in a row, so it started in safe mode: the default look and no plug-ins.";
-    else body += " You can start normally, or in safe mode with the default look and no plug-ins.";
+    else body += " Start normally, or in safe mode: default look, no plug-ins.";
     openDialog(fWin, "Start in safe mode?", body, {"Safe mode", "Start normally"}, [this](int i) {
       if (i == 0) { fSafe = true; notices.post("Safe mode: default look, plug-ins off", 2, Notices::Loud); }
       else { fSafe = false; applyLook(); }

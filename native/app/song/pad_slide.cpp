@@ -97,7 +97,7 @@ ui::MenuItem padSlideItem(const Value& track, std::function<void(const Value&)> 
   const double amount = now.amount ? now.amount : kAmount;
   m.label = "Slide on pads";
   m.value = now.dial ? now.dial->label : "Off";
-  m.tip = "A finger that slides up or down its pad moves this dial, for its own note only. For a Push 3, Seaboard or LinnStrument with MPE Input on, and for the notes' Pad slide lane";
+  m.tip = "Sliding a finger up or down its pad moves this dial, for its own note only. For a Push 3, Seaboard or LinnStrument with MPE Input on, and the notes' Pad slide lane";
   ui::MenuItem head{"Finger on its pad moves"};
   head.head = true;
   m.kids.push_back(std::move(head));
@@ -126,7 +126,7 @@ ui::MenuItem padSlideItem(const Value& track, std::function<void(const Value&)> 
     k.check = true;
     k.checked = now.dial && std::lround(amount * 100) == p;
     k.disabled = !now.dial;
-    k.tip = p < 0 ? "Turned over: up on the pad turns the dial down" : "How much of its way the dial goes from the middle of the pad to its edge";
+    k.tip = p < 0 ? "Turned over: up on the pad turns the dial down" : "How far the dial goes from pad middle to edge";
     far1.kids.push_back(std::move(k));
   }
   m.kids.push_back(std::move(far1));

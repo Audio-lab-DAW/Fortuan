@@ -181,7 +181,7 @@ std::string SliceCuts::make(AppCore& app, bool pads, bool clipToo) {
   app.arrangement()->edited(true);
   app.arrangement()->selectTrack(t);
   return std::string(pads ? "Drum kit" : "Sampler") + " made with " + std::to_string(L.size()) + " slices" +
-                (pads && all > 16 ? "; the first 16 went to the pads, use the Sampler for more" : "") +
+                (pads && all > 16 ? "; the first 16 went to pads, use Sampler for more" : "") +
                 (!pads && all > L.size() ? " (one per key; the shortest of the " + std::to_string(all) + " were joined)" : "") + ". Undo takes it back.";
 }
 

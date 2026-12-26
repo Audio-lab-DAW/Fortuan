@@ -700,7 +700,7 @@ void installSetCommands(AppCore& app) {
   C("clip.octUp", "Transpose the selected MIDI clips up an octave", "Edit", "transpose pitch up octave", S([ap](Screen* a, Song* s) { transposeClips(ap, a, s, 12); }));
   C("clip.octDown", "Transpose the selected MIDI clips down an octave", "Edit", "transpose pitch down octave", S([ap](Screen* a, Song* s) { transposeClips(ap, a, s, -12); }));
   C("clip.loop", "Loop the clip: repeat it up to the next clip, or take the repeats away", "Edit", "loop region repeat fill", S([ap](Screen* a, Song* s) { loopClips(ap, a, s); }));
-  C("clip.splitLoop", "Split the clips at the edges of the range, else of the loop", "Edit", "split locators loop marquee", S([ap](Screen* a, Song* s) {
+  C("clip.splitLoop", "Split clips at the edges of the range, or of the loop", "Edit", "split locators loop marquee", S([ap](Screen* a, Song* s) {
       double lo, hi;
       std::set<int> ts;
       if (a->timeRange(lo, hi)) { const auto r = a->rangeSel().tracks; ts.insert(r.begin(), r.end()); }
