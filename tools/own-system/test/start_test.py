@@ -418,7 +418,7 @@ if 'files' in do and not a.deb:
     mac_disk(f'{out}/inside.img', 2, [(300, ESP, 'EFI System Partition', t + '.efi'), (300, DATA, 'BOOTCAMP', t + '.win'), (300, DATA, 'FORTUANSWAP', None)])
     for x in ('efi', 'win'): os.remove(f'{t}.{x}')
     m = Machine('files', check='fortuan.check=files' + (' fortuan.net=1' if a.net else ''), inside=[(f'{out}/inside.img', 'mac')], outside=outside,
-                net=f'user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:{port}-:445,hostfwd=tcp:127.0.0.1:{port + 1}-:8080')
+                net=f'user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:{port}-:445,hostfwd=tcp:127.0.0.1:{port + 1}-:8080', size=12 if a.net else 4)   # Windows plug-ins want 3 GB of room
     try:
         end = time.time() + (900 if a.net else 200) * (1 if kvm else 6); said = {}; pulled = shared = False; got = ''; sent = ''
         while time.time() < end and m.p.poll() is None:
