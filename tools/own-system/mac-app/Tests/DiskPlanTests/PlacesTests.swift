@@ -1,0 +1,156 @@
+import XCTest
+@testable import DiskPlan
+
+/// A 2017 MacBook Pro as it comes: a 512 GB disk with its start part and one APFS container, macOS running from it.
+func macbook() -> Inventory {
+  var i = Inventory()
+  i.model = theModel; i.onCharger = true; i.backupRunning = false; i.encrypting = false
+  i.bootContainer = "disk1"; i.bootMinimum = 280 * gigabyte
+  i.disks = [
+    Disk(id: "disk0", name: "APPLE SSD SM0512L", size: 500_277_792_768, scheme: "GUID_partition_scheme", isInside: true, isVirtual: false, isWritable: true, isUSB: false, isFailing: false, parts: [
+      Part(id: "disk0s1", content: "EFI", name: "EFI", size: 314_572_800, uuid: "E"), Part(id: "disk0s2", content: "Apple_APFS", name: "", size: 499_963_174_912, uuid: "A")]),
+    Disk(id: "disk1", name: "AppleAPFSMedia", size: 499_963_174_912, scheme: "", isInside: true, isVirtual: true, isWritable: true, isUSB: false, isFailing: false, parts: []),
+  ]
+  i.containers = [Container(id: "disk1", stores: ["disk0s2"], size: 499_963_174_912, free: 237 * gigabyte, volumes: [
+    Volume(id: "disk1s1", name: "Macintosh HD", roles: ["System"], used: 15 * gigabyte), Volume(id: "disk1s2", name: "Data", roles: ["Data"], used: 240 * gigabyte)])]
+  return i
+}
+func usb(_ id: String = "disk4", _ size: Int64 = 32 * gigabyte, name: String = "SanDisk Ultra", parts: [Part]? = nil) -> Disk {
+  Disk(id: id, name: name, size: size, scheme: "GUID_partition_scheme", isInside: false, isVirtual: false, isWritable: true, isUSB: true, isFailing: false,
+       parts: parts ?? [Part(id: id + "s1", content: "Microsoft Basic Data", name: "PHOTOS", size: size - gigabyte, uuid: "P" + id)])
+}
+func beside(_ i: Inventory) -> Place { places(i)[0] }
+
+final class PlacesTests: XCTestCase {
+  func testBesideMacOS() throws {
+    let i = macbook(), p = beside(i)
+    XCTAssertNil(p.no)
+    XCTAssertEqual(p.target, "disk0")
+    XCTAssertEqual(p.most, 212 * gigabyte)  // 237 free, 25 stay
+    XCTAssertEqual(try besideCommand(i, p, size: 64 * gigabyte, starts: false), ["apfs", "resizeContainer", "disk0s2", "435963174912b", "FAT32", "FORTUAN", "0b"])
+    XCTAssertEqual(try besideCommand(i, p, size: 64 * gigabyte, starts: true), ["apfs", "resizeContainer", "disk0s2", "435963174912b", "FAT32", "FORTUANMAC", "2000000000b", "FAT32", "FORTUAN", "0b"])
+    for bad in [0, -1, 11 * gigabyte, 213 * gigabyte, Int64.max] as [Int64] { XCTAssertThrowsError(try besideCommand(i, p, size: bad, starts: false), "\(bad)") }
+    XCTAssertThrowsError(try besideCommand(i, p, size: 13 * gigabyte, starts: true))  // 11 GB would be left for Fortuan
+  }
+
+  func testDiskutilsOwnLimitCounts() {
+    var i = macbook(); i.bootMinimum = 480 * gigabyte
+    XCTAssertEqual(beside(i).most, 19 * gigabyte)
+    i.bootMinimum = 490 * gigabyte; XCTAssertNotNil(beside(i).no)
+    i.bootMinimum = nil; XCTAssertNotNil(beside(i).no)
+    i = macbook(); i.containers[0].free = 36 * gigabyte; XCTAssertNotNil(beside(i).no)
+  }
+
+  /// Everything unusual about the inside disk is a no, and nothing can be run then.
+  func testInsideDiskIsRefused() {
+    let cases: [(String, (inout Inventory) -> Void)] = [
+      ("another Mac", { $0.model = "MacBookPro15,1" }), ("no model", { $0.model = "" }), ("battery", { $0.onCharger = false }),
+      ("backup runs", { $0.backupRunning = true }), ("backup not known", { $0.backupRunning = nil }),
+      ("FileVault works", { $0.encrypting = true }), ("FileVault not known", { $0.encrypting = nil }),
+      ("no boot container", { $0.bootContainer = nil }), ("boot container is not listed", { $0.bootContainer = "disk9" }),
+      ("Fusion", { $0.containers[0].stores = ["disk0s2", "disk2s2"] }), ("no store", { $0.containers[0].stores = [] }),
+      ("runs from outside", { $0.disks[0].isInside = false }), ("inside not known", { $0.disks[0].isInside = nil }),
+      ("a disk image", { $0.disks[0].isVirtual = true }), ("virtual not known", { $0.disks[0].isVirtual = nil }),
+      ("read only", { $0.disks[0].isWritable = false }), ("old list of parts", { $0.disks[0].scheme = "FDisk_partition_scheme" }), ("failing", { $0.disks[0].isFailing = true }),
+      ("no start part", { $0.disks[0].parts.removeFirst() }), ("start part elsewhere", { $0.disks[0].parts.reverse() }),
+      ("Boot Camp", { $0.disks[0].parts.append(Part(id: "disk0s3", content: "Microsoft Basic Data", name: "BOOTCAMP", size: 60 * gigabyte, uuid: "W")) }),
+      ("Windows' own part", { $0.disks[0].parts.append(Part(id: "disk0s3", content: "Windows Recovery", name: "", size: gigabyte, uuid: "W")) }),
+      ("a second container behind", { $0.disks[0].parts.append(Part(id: "disk0s3", content: "Apple_APFS", name: "", size: 60 * gigabyte, uuid: "B")) }),
+      ("Fortuan is there", { $0.disks[0].parts.append(Part(id: "disk0s3", content: "Microsoft Basic Data", name: "FORTUAN", size: 60 * gigabyte, uuid: "F")) }),
+      ("two disks claim the part", { $0.disks.append($0.disks[0]) }),
+    ]
+    for (what, change) in cases {
+      var i = macbook(); change(&i)
+      let p = beside(i)
+      XCTAssertNotNil(p.no, what)
+      XCTAssertThrowsError(try besideCommand(i, p, size: 64 * gigabyte, starts: false), what)
+      var forced = p; forced.no = nil; forced.most = 400 * gigabyte   // even a place without its no does not get past insideDisk
+      if case .failure = insideDisk(i) { XCTAssertThrowsError(try besideCommand(i, forced, size: 64 * gigabyte, starts: false), what) }
+    }
+  }
+
+  func testThePartOfBefore() {
+    var i = macbook()
+    i.disks[0].parts.append(Part(id: "disk0s3", content: "Microsoft Basic Data", name: "FORTUAN", size: 60 * gigabyte, uuid: "F"))
+    XCTAssertEqual(places(i).map { $0.kind }, [.beside, .part]); XCTAssertNil(places(i)[1].no)
+    i.disks[0].parts[2].size = 11 * gigabyte; XCTAssertNotNil(places(i)[1].no)
+    i.disks[0].parts[2].size = 60 * gigabyte; i.disks[0].parts[2].content = "Apple_HFS"; XCTAssertNotNil(places(i)[1].no)
+    i.disks[0].parts[2].content = "Microsoft Basic Data"
+    i.disks[0].parts.insert(Part(id: "disk0s4", content: "EFI", name: "FORTUANMAC", size: 2 * gigabyte, uuid: "S"), at: 2)
+    XCTAssertFalse(places(i).contains { $0.kind == .part && $0.no == nil })
+  }
+
+  func testOutsideDisks() {
+    var i = macbook()
+    i.disks += [usb(), usb("disk5", 1000 * gigabyte, name: "Samsung T7")]
+    let p = places(i)
+    XCTAssertEqual(p.map { $0.target }, ["disk0", "disk4", "disk5"])
+    XCTAssertEqual(p.map { $0.kind }, [.beside, .stick, .disk])
+    XCTAssertEqual(p[1].loses, ["PHOTOS"]); XCTAssertEqual(p[2].note, "Outside disk, 1 TB, gets erased")
+    XCTAssertTrue(p.allSatisfy { $0.no == nil })
+  }
+
+  /// An inside disk is never in the list of whole disks, and a second one neither.
+  func testInsideDisksAreNeverErased() {
+    var i = macbook()
+    var second = usb("disk2"); second.isInside = true
+    var unknown = usb("disk3"); unknown.isInside = nil
+    i.disks += [second, unknown]
+    XCTAssertEqual(places(i).map { $0.target }, ["disk0"])
+    XCTAssertTrue(places(i).allSatisfy { $0.kind == .beside })
+  }
+
+  func testOutsideDisksThatAreRefused() {
+    func check(_ what: String, _ change: (inout Inventory) -> Void) {
+      var i = macbook(); i.disks.append(usb()); change(&i)
+      let p = places(i).first { $0.target == "disk4" }
+      XCTAssertNotNil(p, what); XCTAssertNotNil(p?.no, what)
+    }
+    func box(_ v: [Volume], stores: [String] = ["disk4s1"]) -> Container { Container(id: "disk6", stores: stores, size: 30 * gigabyte, free: 0, volumes: v) }
+    check("runs from it") { $0.containers.append(box([])); $0.bootContainer = "disk6" }
+    check("Time Machine, by its role") { $0.containers.append(box([Volume(id: "disk6s1", name: "x", roles: ["Backup"], used: 0)])) }
+    check("Time Machine, by its name") { $0.backupVolumes = ["PHOTOS"] }
+    check("Time Machine, by its place") { $0.backupVolumes = ["/Volumes/PHOTOS"] }
+    check("another macOS") { $0.containers.append(box([Volume(id: "disk6s1", name: "Mac", roles: ["System"], used: 0)])) }
+    check("half of a Fusion Drive") { $0.containers.append(box([], stores: ["disk4s1", "disk7s1"])) }
+    check("RAID") { $0.disks[2].parts[0].content = "Apple_RAID" }
+    check("Thunderbolt") { $0.disks[2].isUSB = false }
+    check("locked") { $0.disks[2].isWritable = false }
+    check("lock not known") { $0.disks[2].isWritable = nil }
+    check("failing") { $0.disks[2].isFailing = true }
+    check("too small") { $0.disks[2].size = 2 * gigabyte }
+  }
+
+  func testTheSealSeesEveryChange() {
+    var i = macbook(); i.disks.append(usb())
+    let b = beside(i), s = places(i)[1], one = seal(i, b, size: 64 * gigabyte), two = seal(i, s, size: 0)
+    XCTAssertFalse(one.isEmpty); XCTAssertFalse(two.isEmpty)
+    XCTAssertEqual(one, seal(i, b, size: 64 * gigabyte)); XCTAssertNotEqual(one, seal(i, b, size: 65 * gigabyte))
+    for change in [{ $0.name = "Other" }, { $0.size += 512 }, { $0.parts[0].name = "FAMILY" }, { $0.parts[0].uuid = "Q" }, { $0.parts = [] }, { $0.isInside = true }] as [(inout Disk) -> Void] {
+      var j = i; change(&j.disks[2]); XCTAssertNotEqual(two, seal(j, s, size: 0))
+    }
+    XCTAssertEqual(seal(i, Place(kind: .stick, target: "disk8", name: "", note: ""), size: 0), "")
+  }
+
+  func after(_ i: Inventory, starts: Bool) -> Inventory {
+    var j = i
+    j.disks[0].parts[1].size -= 64 * gigabyte; j.containers[0].size -= 64 * gigabyte
+    if starts { j.disks[0].parts.append(Part(id: "disk0s3", content: "Microsoft Basic Data", name: "FORTUANMAC", size: 2 * gigabyte, uuid: "S")) }
+    j.disks[0].parts.append(Part(id: starts ? "disk0s4" : "disk0s3", content: "Microsoft Basic Data", name: "FORTUAN", size: (starts ? 62 : 64) * gigabyte - 134_217_728, uuid: "F"))
+    return j
+  }
+  func testLookingAfterwards() {
+    let i = macbook(), p = beside(i)
+    for s in [false, true] {
+      let good = after(i, starts: s)
+      XCTAssertEqual(besideProblems(before: i, after: good, p, size: 64 * gigabyte, starts: s), [])
+      XCTAssertNotEqual(besideProblems(before: i, after: good, p, size: 64 * gigabyte, starts: !s), [])
+      XCTAssertNotEqual(besideProblems(before: i, after: i, p, size: 64 * gigabyte, starts: s), [])
+      let wrong: [(inout Inventory) -> Void] = [
+        { $0.disks[0].parts[0].size += 512 }, { $0.disks[0].parts.remove(at: 0) }, { $0.disks[0].parts[1].size -= 5 * gigabyte }, { $0.disks[0].parts[1].id = "disk0s9" },
+        { $0.containers[0].volumes.removeLast() }, { $0.bootContainer = "disk3" }, { $0.disks[0].parts.removeLast() }, { $0.disks[0].parts[2].content = "Apple_APFS" }, { $0.disks.removeFirst() },
+      ]
+      for (n, w) in wrong.enumerated() { var j = good; w(&j); XCTAssertNotEqual(besideProblems(before: i, after: j, p, size: 64 * gigabyte, starts: s), [], "\(n)") }
+    }
+  }
+}
