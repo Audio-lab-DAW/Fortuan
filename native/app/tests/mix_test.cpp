@@ -372,11 +372,11 @@ int main(int argc, char** argv) {
   A->selectTrack(ht);
   if (rest::Sheet* w = win("ni.levelJourney", "niJour", "old-journey")) {
     ui::Button* f = btn(w, "Follow selection");
-    check(f && f->on() && says(w, S->tracks[ht].name), "the journey shows the selected track and follows it");
+    check(f && f->on() && says(w, S->tracks[ht].name), "the journey shows the Selected track and follows it");
     const int other = S->trackIndex(own[3]);
     A->selectTrack(other);
     run(0.2);
-    check(says(w, S->tracks[other].name), "another track is selected: its journey");
+    check(says(w, S->tracks[other].name), "another track is Selected: its journey");
     w->close();
   }
   if (rest::Sheet* w = win("ni.monoLoss", "niMono", "old-mono")) {
@@ -397,7 +397,7 @@ int main(int argc, char** argv) {
     R.run("edit.undo");
   }
   if (rest::Sheet* w = win("ni.freqMap", "niMap", "old-map")) {
-    check(btn(w, "Layer: All tracks ▾") && btn(w, "Colours: Auto ▾"), "frequency map: Layer and Colours");
+    check(btn(w, "Layer: All Tracks ▾") && btn(w, "Colours: Auto ▾"), "frequency map: Layer and Colours");
     w->close();
   }
   rename(own[0], kName);
@@ -405,7 +405,7 @@ int main(int argc, char** argv) {
   for (auto& t : S->tracks) if (t.id != own[0] && t.id != own[1]) for (auto* w : {"ick", "ass", "ub", "808"}) if (t.name.find(w) != std::string::npos) { rename(t.id, "Other"); break; }
   A->edited(true);
   if (rest::Sheet* w = win("ni.kickBass", "niKB", "old-kick")) {
-    check(btn(w, "At playhead") && btn(w, "‹") && btn(w, "›") && btn(w, "Play this bar"), "kick and bass lab: the bar buttons and Play this bar");
+    check(btn(w, "At Playhead") && btn(w, "‹") && btn(w, "›") && btn(w, "Play this bar"), "kick and bass lab: the bar buttons and Play this bar");
     check(says(w, "Kick note") && says(w, "Clash") && says(w, "Gap") && says(w, "Key"), "its four read-outs");
     w->close();
   }

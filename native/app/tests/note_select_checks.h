@@ -17,12 +17,12 @@ void pickChecks(Check& check) {
   using P = pr::PickBy;
   using V = std::vector<int>;
   const auto beat = [](double b) { return std::fabs(b - std::round(b)) < .09; };
-  check(pr::pickNotes(ns, all, P::Top) == V{2, 3}, "Top notes: the highest where it starts, a held note over it counts");
-  check(pr::pickNotes(ns, all, P::Low) == V{0, 3, 4, 6}, "Lowest notes");
+  check(pr::pickNotes(ns, all, P::Top) == V{2, 3}, "Top Notes: the highest where it starts, a held note over it counts");
+  check(pr::pickNotes(ns, all, P::Low) == V{0, 3, 4, 6}, "Lowest Notes");
   check(pr::pickNotes(ns, all, P::Second) == V{3, 6}, "Every second: a chord counts as one");
   check(pr::pickNotes(ns, all, P::Louder, .65) == V{2, 3, 6} && pr::pickNotes(ns, all, P::Louder) == V{2, 3, 6}, "Louder than a number, or than their average");
   check(pr::pickNotes(ns, all, P::OffBeats, -1, beat) == V{3, 6}, "Off-beats: a chord played a little late is still on the beat");
-  check(pr::pickNotes(ns, {6}, P::SamePitch) == V{0, 6}, "Same pitch: every note of the clip on it");
+  check(pr::pickNotes(ns, {6}, P::SamePitch) == V{0, 6}, "Same Pitch: every note of the clip on it");
   check(pr::pickNotes(ns, {0, 1}, P::Top) == V{1}, "only among the notes it is given");
   check(pr::pickNotes(ns, {}, P::Top).empty() && pr::pickNotes({}, {}, P::Louder).empty(), "nothing given, nothing picked");
 }
@@ -69,7 +69,7 @@ void noteSelectChecks(T t) {
 
   // ---- when there is a box
   fresh(ns);
-  check(C->handles().size() == 8 && B->shown(), "a box with eight handles stands around the selected notes, its bar over it (" + std::to_string(C->handles().size()) + ")");
+  check(C->handles().size() == 8 && B->shown(), "a box with eight handles stands around the Selected Notes, its bar over it (" + std::to_string(C->handles().size()) + ")");
   {
     const SkRect b = B->barRect(), box = C->boxRect().makeOffset(org().left(), org().top());
     check(b.bottom() < box.top() && b.left() >= org().left() + C->KEYW && b.right() <= org().right(), "the bar is over the box, right of the keys");
@@ -91,7 +91,7 @@ void noteSelectChecks(T t) {
   pull(H::HRight, 3 * 60 + 3, 0);  // three beats are twelve steps: twice the span
   check(is(R->notes[1].s, z + 2) && is(R->notes[2].s, z + 3) && is(R->notes[4].s, z + 4) && is(R->notes[0].l, 1) && is(R->notes[4].l, 1.8), "the right side pulled to twice the time: every start on the grid again (" + times() + ")");
   check(undos() == u + 1, "one undo step");
-  check(R->selCount() == 4, "the notes stay selected");
+  check(R->selCount() == 4, "the notes stay Selected");
   back();
   check(is(R->notes[1].s, z + 1) && is(R->notes[3].l, .9), "undone");
   fresh(ns);
@@ -192,10 +192,10 @@ void noteSelectChecks(T t) {
   // ---- Pick notes
   fresh(ns);
   R->pickNotes(pr::PickBy::Louder, 64 / 127.);
-  check(R->selCount() == 2 && R->sel[0] && R->sel[2], "Pick notes: louder than 64, among the selected ones");
+  check(R->selCount() == 2 && R->sel[0] && R->sel[2], "Pick Notes: louder than 64, among the Selected ones");
   R->selectIdx({}, false);
   R->pickNotes(pr::PickBy::OffBeats);
-  check(R->selCount() == 1 && R->sel[2], "off-beats, among all when nothing is selected");
+  check(R->selCount() == 1 && R->sel[2], "off-beats, among all when nothing is Selected");
   fresh(ns);
   tap(B->dots);
   settle(0.2);
@@ -219,7 +219,7 @@ void noteSelectChecks(T t) {
   const float y0 = C->y0;
   const SkPoint p1 = over(1);
   for (int i = 0; i < 3; ++i) wheel(p1, 48);
-  check(std::fabs(R->notes[1].s - (z + 1 + 3 * R->fineStep())) < 1e-6 && std::fabs(R->notes[0].s - (z + 3 * R->fineStep())) < 1e-6 && C->y0 == y0, "the wheel on a selected note moves the selection later in fine steps, off the grid");
+  check(std::fabs(R->notes[1].s - (z + 1 + 3 * R->fineStep())) < 1e-6 && std::fabs(R->notes[0].s - (z + 3 * R->fineStep())) < 1e-6 && C->y0 == y0, "the wheel on a Selected Note moves the selection later in fine steps, off the grid");
   wheel(p1, -48);
   rest();
   check(undos() == u + 1 && std::fabs(R->notes[1].s - (z + 1 + 2 * R->fineStep())) < 1e-6, "and back; all of it is one undo step");
@@ -232,7 +232,7 @@ void noteSelectChecks(T t) {
   back();
   R->selectIdx({0, 1}, false);
   wheel(over(3), 48);
-  check(C->y0 != y0 && is(R->notes[3].s, z + 2), "over a note that is not selected the wheel scrolls");
+  check(C->y0 != y0 && is(R->notes[3].s, z + 2), "over a note that is not Selected the wheel scrolls");
   wheel(over(1), 48);
   check(is(R->notes[1].s, z + 1), "and a scroll under way does not turn into a nudge");
   rest();

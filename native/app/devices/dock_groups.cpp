@@ -351,8 +351,8 @@ void DevicesDock::foldItems(std::vector<ui::MenuItem>& v, const std::vector<std:
     v.push_back({open ? "Fold" : "Unfold", [this, ids, open] { foldDevices(ids, open, ids[0]); }, "=view.foldDevice"});
   }
   if (n < 2) return;
-  if (folded < n) v.push_back({"Fold all", [this] { foldDevices({}, true); }, folded ? "" : "=view.foldDevices"});
-  if (folded) v.push_back({"Unfold all", [this] { foldDevices({}, false); }, folded == n ? "=view.foldDevices" : ""});
+  if (folded < n) v.push_back({"Fold All", [this] { foldDevices({}, true); }, folded ? "" : "=view.foldDevices"});
+  if (folded) v.push_back({"Unfold All", [this] { foldDevices({}, false); }, folded == n ? "=view.foldDevices" : ""});
 }
 
 // ------------------------------------------------------------------------------------------------- menus
@@ -366,11 +366,11 @@ std::vector<ui::MenuItem> DevicesDock::pickedMenu() {
   bool some = false;
   for (auto& g : fGroups) for (auto& k : g.ids) some = some || in(ids, k);
   if (some) v.push_back({"Ungroup", [this] { ungroupPicked(); }, "=track.ungroup"});
-  if (saveChain) v.push_back({"Save in your library\xE2\x80\xA6", [this, ids] { keepInLibrary(ids); }});
+  if (saveChain) v.push_back({"Save in Your Library\xE2\x80\xA6", [this, ids] { keepInLibrary(ids); }});
   foldItems(v, ids);
   v.push_back({"-"});
   const bool on = song::fxAnyOn(list(trackValue().get("fx")), ids);
-  v.push_back({on ? "Turn off" : "Turn on", [this, ids, on] { switchDevices(ids, !on); }, "=edit.deactivate"});
+  v.push_back({on ? "Turn Off" : "Turn On", [this, ids, on] { switchDevices(ids, !on); }, "=edit.deactivate"});
   v.push_back({"Copy", [this, ids] { copyDevices(ids); }, "=edit.copy"});
   v.push_back({"Duplicate", [this, ids] { duplicateDevices(ids); }, "=clip.duplicate"});
   v.push_back({"-"});
@@ -389,19 +389,19 @@ std::vector<ui::MenuItem> DevicesDock::groupMenu(const std::string& id) {
   ui::MenuItem head{g->name + " \xC2\xB7 " + many(ids.size())};
   head.head = true;
   v.push_back(std::move(head));
-  if (saveChain) v.push_back({"Save in your library\xE2\x80\xA6", [this, id] { fHost.saveGroup(id); }});
+  if (saveChain) v.push_back({"Save in Your Library\xE2\x80\xA6", [this, id] { fHost.saveGroup(id); }});
   v.push_back({"Rename\xE2\x80\xA6", [this, id] { renameGroup(id); }, "=edit.rename"});
-  v.push_back({g->folded ? "Show its devices" : "Fold", [this, id] { foldGroup(id); }});
+  v.push_back({g->folded ? "Show Its Devices" : "Fold", [this, id] { foldGroup(id); }});
   v.push_back({"Ungroup", [this, id] { ungroup(id); }, "=track.ungroup"});
   v.push_back({"-"});
-  v.push_back({g->on ? "Turn off" : "Turn on", [this, ids, on = g->on] { switchDevices(ids, !on); }, "=edit.deactivate"});
+  v.push_back({g->on ? "Turn Off" : "Turn On", [this, ids, on = g->on] { switchDevices(ids, !on); }, "=edit.deactivate"});
   v.push_back({"Copy", [this, ids] { copyDevices(ids); }, "=edit.copy"});
-  ui::MenuItem paste{"Paste after this", [this, ids] { pasteDevices(ids.back()); }, "=edit.paste"};
+  ui::MenuItem paste{"Paste After This", [this, ids] { pasteDevices(ids.back()); }, "=edit.paste"};
   paste.disabled = devicesClip().empty();
   v.push_back(std::move(paste));
   v.push_back({"Duplicate", [this, ids] { duplicateDevices(ids); }, "=clip.duplicate"});
   v.push_back({"-"});
-  ui::MenuItem del{"Delete group and its devices", [this, ids] { deleteDevices(ids); }, "=edit.delete"};
+  ui::MenuItem del{"Delete Group and Its Devices", [this, ids] { deleteDevices(ids); }, "=edit.delete"};
   del.danger = true;
   v.push_back(std::move(del));
   return v;
@@ -415,7 +415,7 @@ std::vector<ui::MenuItem> DevicesDock::withGroup(std::vector<ui::MenuItem> v, co
   for (auto& k : fGroups) if (in(k.ids, id)) g = &k;
   if (!g) more.push_back({"Group", [this, id] { pick({id}); groupPicked(); }, "=track.group"});
   else {
-    more.push_back({"Take out of " + g->name, [this, id] {
+    more.push_back({"Take Out of " + g->name, [this, id] {
       editFx([&](std::vector<fm::Value>& xs) {  // behind the others: it can't stay between them
         int at = -1, last = -1;
         for (size_t i = 0; i < xs.size(); ++i) if (idOf(xs[i]) == id) at = (int)i;
@@ -432,7 +432,7 @@ std::vector<ui::MenuItem> DevicesDock::withGroup(std::vector<ui::MenuItem> v, co
     }});
     more.push_back({"Ungroup", [this, k = g->id] { ungroup(k); }, "=track.ungroup"});
   }
-  if (saveChain) more.push_back({"Save in your library\xE2\x80\xA6", [this, id] { keepInLibrary({id}); }});
+  if (saveChain) more.push_back({"Save in Your Library\xE2\x80\xA6", [this, id] { keepInLibrary({id}); }});
   size_t at = v.size();
   while (at > 0 && v[at - 1].label != "-") --at;
   if (at) --at;

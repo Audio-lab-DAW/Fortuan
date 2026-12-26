@@ -205,7 +205,7 @@ int main(int argc, char** argv) {
     check(same(c.off, 6) && same(c.early, 3) && same(c.dur, 5), "three seconds wait before its start (off " + num(c.off) + ", early " + num(c.early) + ", file " + num(c.dur) + " s)");
   }
   check(steps() == u0 + 1, "one undo step");
-  check(A->sel.count(id) == 1, "the new clip is selected, so its early sound shows");
+  check(A->sel.count(id) == 1, "the new clip is Selected, so its early sound shows");
   const double at = clips(mic)[0].start;
   A->view().ppb = 40;
   A->view().x0 = 88;
@@ -405,7 +405,7 @@ int main(int argc, char** argv) {
   A->selectTrack(S->trackIndex(kept));
   fr.cmds.run("fx.difference");
   settle(0.1);
-  check(D->differs(kept, "d1") && lit("d1"), "the command: the selected track's last effect");
+  check(D->differs(kept, "d1") && lit("d1"), "the command: the Selected track's last effect");
   fr.cmds.run("fx.difference");
   settle(0.1);
   check(isOff(), "and again: the song");

@@ -719,7 +719,7 @@ void ArrMapPanel::common(std::vector<MenuItem>& v, char id) {
   v.push_back({"-"});
   v.push_back(mapSwitch("Black and white", grey(id), [this, id] { setGrey(id, !grey(id)); }));
   MenuItem p;
-  p.label = "Map's pictures";
+  p.label = "Map's Pictures";
   for (char k : fOrder) {
     MenuItem m = mapSwitch(pane(k)->name(), shows(k), [this, k] { show(k, !shows(k)); });
     m.keep = true;
@@ -729,8 +729,8 @@ void ArrMapPanel::common(std::vector<MenuItem>& v, char id) {
   bool all = true;
   for (const char* k = kOrder; *k; ++k) all = all && grey(*k);
   p.kids.push_back(mapSwitch("All in black and white", all, [this, all] { for (const char* k = kOrder; *k; ++k) setGrey(*k, !all); }));
-  p.kids.push_back({"Normal sizes", [this] { normalSizes(); }});
-  p.kids.push_back({"Normal order", [this] { setOrder(kNormal); keep(); }});
+  p.kids.push_back({"Normal Sizes", [this] { normalSizes(); }});
+  p.kids.push_back({"Normal Order", [this] { setOrder(kNormal); keep(); }});
   v.push_back(std::move(p));
 }
 
@@ -753,8 +753,8 @@ void ArrMapPanel::songMenu(SkPoint at) {
       sync(true);
     }, s.sub));
   v.push_back({"-"});
-  v.push_back({"Whole song in view, and back", [this] { fS->fitSongToggle(); }});
-  v.push_back({"Where it clipped\u2026", [this] { if (fS->runCmd) fS->runCmd("mix.whereClipped"); }});
+  v.push_back({"Whole Song in View, and Back", [this] { fS->fitSongToggle(); }});
+  v.push_back({"Where It Clipped\u2026", [this] { if (fS->runCmd) fS->runCmd("mix.whereClipped"); }});
   common(v, 'O');
   v.push_back({"-"});
   for (MenuItem& m : fS->viz.menu()) v.push_back(std::move(m));  // the Visualizer, Spectrum over everything
@@ -779,7 +779,7 @@ void ArrMapPanel::waveMenu(SkPoint at) {
   v.push_back(mapSwitch("Red marks where it clips", w->clipMarks, flip(&MapWave::clipMarks)));
   v.push_back(mapSwitch("Follow playhead", w->follow, [this] { fWaveV->setFollow(!fWaveV->follow); sync(true); }));
   v.push_back({"-"});
-  v.push_back({"Normal zoom", [this] { fWaveV->zoom = 1; sync(true); }});
+  v.push_back({"Normal Zoom", [this] { fWaveV->zoom = 1; sync(true); }});
   common(v, 'W');
   openMenu(*window(), std::move(v), at);
 }
@@ -817,10 +817,10 @@ void ArrMapPanel::levelMenu(SkPoint at) {
   v.push_back(pick("Look", fLevels->style, MapLevels::kStyles, MapLevels::styleName, [this](int i) { fLevels->style = (MapLevels::Style)i; sync(true); }));
   withSubs(v.back(), MapLevels::styleSub);
   MenuItem t;
-  t.label = "Target loudness";
+  t.label = "Target Loudness";
   t.kids = fS->loud.targetMenu();
   v.push_back(std::move(t));
-  v.push_back({"Start measuring again", [this] { fS->loud.reset(); fLevels->clear(); }});
+  v.push_back({"Start Measuring Again", [this] { fS->loud.reset(); fLevels->clear(); }});
   common(v, 'L');
   openMenu(*window(), std::move(v), at);
 }

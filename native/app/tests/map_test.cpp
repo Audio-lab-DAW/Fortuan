@@ -808,7 +808,7 @@ int main(int argc, char** argv) {
     menuOf(M, 'W');
     entry("Move Map");
     window("menu-move");
-    entry("Several Maps at once");
+    entry("Several Maps at Once");
     away();
     settle(1);
     check(P.flag("layout.mapSeveral") && A->maps().size() == 2 && A->mapAt(MapSide::Left), "switched on in the menu, a second Map stands on the other side");

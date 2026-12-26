@@ -178,12 +178,12 @@ void phraseChecks() {
     check(r.phrase("keys", e + 1).size() == 6, "Capture now takes the last phrase (6 notes)");
     // by hand: split inside the first, join again, join the two
     const PlayedNote* ninth = r.note(P[0].notes[8]);
-    check(r.cutAt("keys", ninth->c0 - 0.01) && r.phrases("keys").size() == 3 && r.phrases("keys")[1].notes.size() == 8, "Split here: 8 + 8 + 6");
+    check(r.cutAt("keys", ninth->c0 - 0.01) && r.phrases("keys").size() == 3 && r.phrases("keys")[1].notes.size() == 8, "Split Here: 8 + 8 + 6");
     check(!r.cutAt("keys", ninth->c0 - 0.01), "a split where a phrase starts already changes nothing");
     check(r.joinBefore(ninth->id) && r.phrases("keys").size() == 2, "Join with the phrase before: 16 + 6 again");
     check(r.joinBefore(P[1].id()) && r.phrases("keys").size() == 1 && r.phrases("keys")[0].notes.size() == 22, "the two joined by hand: one phrase of 22");
     r.forgetNotes(P[0].notes);
-    check(r.notes().size() == 6 && r.phrases("keys").size() == 1, "Forget this phrase: its 16 notes leave the ring");
+    check(r.notes().size() == 6 && r.phrases("keys").size() == 1, "Forget This Phrase: its 16 notes leave the ring");
   }
   {  // slow playing: a short chord every 2.6 s is one phrase (the pause grows with the spacing); a held note bridges
     CaptureRing r;
@@ -440,7 +440,7 @@ void songChecks() {
   check(h.waiting() == 5, "5 notes waiting");
   std::string msg = h.captureNow();
   check(S->tracks[0].clips.size() == 1 && S->tracks[0].clips[0].notes.size() == 5 && S->tracks[0].clips[0].start == 8 && S->tracks[0].clips[0].midi,
-        "Capture MIDI now: a MIDI clip with 5 notes on Keys (played there) at bar 3 (the playhead's bar): " + msg);
+        "Capture MIDI Now: a MIDI clip with 5 notes on Keys (played there) at bar 3 (the playhead's bar): " + msg);
   check(S->undoLabel() == "Capture MIDI", "one undo step 'Capture MIDI'");
   check(h.waiting() == 0, "nothing waits after the capture");
   S->undo();
@@ -448,7 +448,7 @@ void songChecks() {
   // played on the audio track: it goes to the selected instrument track
   h.noteOn("vox", 50, 1); now += 1; h.noteOff("vox", 50);
   h.captureNow();
-  check(S->tracks[1].clips.size() == 1, "notes played on an audio track go to the selected instrument track (Bass)");
+  check(S->tracks[1].clips.size() == 1, "notes played on an audio track go to the Selected instrument track (Bass)");
   // chord lane: write, read back, chordAt
   check(writeChordLane(*S, {{4, 4, 7, "maj"}, {0, 4, 0, "maj"}, {8, 4, 9, "min"}}), "chord lane written");
   auto L = readChordLane(*S);
@@ -793,13 +793,13 @@ void windowChecks(const std::string& out) {
     mouseAt(PointerEvent::Up, cut, 1, 0, 1);
     rig.settle();
     ui::View* menu = rig.win().topLayer();
-    ui::View* split = menu ? findText(menu, "Split here") : nullptr;
-    check(split && findText(menu, "Listen") && findText(menu, "Join with phrase before") && findText(menu, "Forget this phrase"), "right-click on a clip: Listen, Keep, Join, Split here, Forget");
+    ui::View* split = menu ? findText(menu, "Split Here") : nullptr;
+    check(split && findText(menu, "Listen") && findText(menu, "Join with Phrase Before") && findText(menu, "Forget This Phrase"), "right-click on a clip: Listen, Keep, Join, Split Here, Forget");
     check(menu && findText(menu, "About 120 bpm") && findText(menu, "Not used: as played, at song's 120 bpm"), "and the tempo found in it: About 120 bpm, or not used");
     rig.shot("capture-phrase-menu");
     if (split) rig.click({split->winRect().centerX(), split->winRect().centerY()});
     for (int i = 0; i < 4; ++i) rig.settle();
-    check(phrasesOf("keys").size() == 3 && phrasesOf("keys")[0].notes.size() == 6 && clips().size() == 4, "Split here at 3 s: the first phrase ends before it (6 + 6 + 16), one clip more");
+    check(phrasesOf("keys").size() == 3 && phrasesOf("keys")[0].notes.size() == 6 && clips().size() == 4, "Split Here at 3 s: the first phrase ends before it (6 + 6 + 16), one clip more");
     check(h.ring.joinBefore(phrasesOf("keys")[1].id()) && phrasesOf("keys").size() == 2, "joined again");
     h.changed();
     for (int i = 0; i < 4; ++i) rig.settle();
@@ -818,7 +818,7 @@ void windowChecks(const std::string& out) {
   check(keep && keep->enabled(), "the button says Keep this part");
   if (keep) rig.click({keep->winRect().centerX(), keep->winRect().centerY()});
   check(S->tracks[0].clips.size() == 1 && S->tracks[0].clips[0].notes.size() == 8,
-        "it places those 8 notes as a clip (got " + std::to_string(S->tracks[0].clips.empty() ? 0 : S->tracks[0].clips[0].notes.size()) + ")");
+        "it places those 8 notes as a Clip (got " + std::to_string(S->tracks[0].clips.empty() ? 0 : S->tracks[0].clips[0].notes.size()) + ")");
   // Alt draws a part in one go, on a clip that was not chosen; a long pause changes nothing on the shelf
   clk = 1500;
   for (int i = 0; i < 4; ++i) rig.settle();
@@ -1019,7 +1019,7 @@ void windowChecks(const std::string& out) {
     rig.settle();
     check(S->tracks.size() == tracks + 1 && S->tracks[1].name == "Captured mix" && S->tracks[1].clips.size() == 1 && S->tracks[1].clips[0].name == "Mix · 0:12" &&
               std::fabs(S->tracks[1].clips[0].start - 4) < 1e-6 && std::fabs(S->tracks[1].clips[0].len * 60 / S->bpm - 12) < 0.15 && A->selTrack == 1,
-          "Keep: a clip on a new track under the selected one, at the cursor while the song stands");
+          "Keep: a clip on a new track under the Selected one, at the cursor while the song stands");
     check((int)S->store().undoSteps().size() == undo0 + 1 && S->undoLabel() == "Capture sound", "one undo step");
     // a part drawn with Alt, dragged onto that audio track
     pull(at(30), at(34), kAlt);

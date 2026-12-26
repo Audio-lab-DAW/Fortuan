@@ -477,7 +477,7 @@ int main(int argc, char** argv) {
     click(b.centerX(), b.centerY());
     settle(0.2);
     for (const auto& row : app.ui().topLayer()->children())
-      if (row->describe() == "Output volume\xE2\x80\xA6") { const SkRect q = row->winRect(); click(q.centerX(), q.centerY()); break; }
+      if (row->describe() == "Output Volume\xE2\x80\xA6") { const SkRect q = row->winRect(); click(q.centerX(), q.centerY()); break; }
     settle(0.2);
     ui::View* sl = M->volumeSlider();
     check(sl != nullptr, "Output volume in the Show menu opens it");
@@ -1153,7 +1153,7 @@ int main(int argc, char** argv) {
       check(M->opts.scope == PV::Rays, "and the Settings page's choice reaches the Mixer");
       app.frame().prefs.set("mixer.stereoPicture", frame::Json(std::string("cross")));
       settle(0.2);
-      check(M->opts.scope == PV::Cross && item(M->picLookItems(-1, true), "Stereo picture").kids.size() == 8, "the same drop-down stands under the colours and the look");
+      check(M->opts.scope == PV::Cross && item(M->picLookItems(-1, true), "Stereo Picture").kids.size() == 8, "the same drop-down stands under the colours and the look");
       app.frame().prefs.set("mixer.picture", frame::Json(std::string("5")));  // a setting of an earlier version: Level meters
       settle(0.2);
       check(M->opts.picture && MO::picLive(M->opts.pic) == MO::kWave, "a picture that is gone in the settings: the Wave stands in its place");
@@ -1253,14 +1253,14 @@ int main(int argc, char** argv) {
       settle(0.1);
       return there;
     };
-    check(show("Level meters") && M->opts.meters, "Level meters in the Show menu shows them");
+    check(show("Level Meters") && M->opts.meters, "Level Meters in the Show menu shows them");
     app.key({true, false, Key::Space, 0});
     check(A->playing() && M->opts.meters, "Space right after that click plays the song");
     for (int i = 0; i < 30; ++i) frame();
     shot("mixer-level-meters");
     app.key({true, false, Key::Space, 0});
     check(!A->playing() && M->opts.meters, "Space again stops the song");
-    check(show("Level meters") && !M->opts.meters, "the same entry again: back to the faders");
+    check(show("Level Meters") && !M->opts.meters, "the same entry again: back to the faders");
   }
   settle(0.5);
   M->opts.meters = true;
@@ -1287,11 +1287,11 @@ int main(int argc, char** argv) {
       return std::make_tuple(in, lo, hi, same);
     };
     auto [in, lo, hi, same] = inView();
-    check((in || lo == 36) && hi - lo < 1.5f, "Level meters: every channel is in view and as wide as the others (" + std::to_string(lo) + ")");
-    check(same, "Level meters: all bars start at the same height, the Master's too");
+    check((in || lo == 36) && hi - lo < 1.5f, "Level Meters: every channel is in view and as wide as the others (" + std::to_string(lo) + ")");
+    check(same, "Level Meters: all bars start at the same height, the Master's too");
     ui::MixerStrip* q = M->strips()[0];
-    check(q->meterView()->frame().height() > q->frame().height() * 0.5f, "Level meters: the bars take more than half of the channel's height");
-    check(q->average() > 0.05f && q->average() < M->peakOf(S->tracks[0].id), "Level meters: the average is measured and below the peak");
+    check(q->meterView()->frame().height() > q->frame().height() * 0.5f, "Level Meters: the bars take more than half of the channel's height");
+    check(q->average() > 0.05f && q->average() < M->peakOf(S->tracks[0].id), "Level Meters: the average is measured and below the peak");
     const int d0 = q->readsDrawn;
     playMs.clear();
     playShare.clear();
@@ -1301,21 +1301,21 @@ int main(int argc, char** argv) {
     double sum = 0;
     for (double v : playMs) sum += v;
     std::printf("level meters: %.2f ms a second of playing\n", sum);
-    check(q->readsDrawn - d0 <= 5, "Level meters: the numbers change at most four times a second");
+    check(q->readsDrawn - d0 <= 5, "Level Meters: the numbers change at most four times a second");
     const float before = M->peakOf(S->tracks[0].id);
     const SkRect wr = q->winRect(), pk = q->peakRect(), vr = q->volumeRect();
-    check(!pk.isEmpty() && !vr.isEmpty() && !q->averageRect().isEmpty(), "Level meters: peak, average and volume are shown");
+    check(!pk.isEmpty() && !vr.isEmpty() && !q->averageRect().isEmpty(), "Level Meters: peak, average and volume are shown");
     app.key({true, false, Key::Space, 0});
     settle(1);
     click(wr.left() + pk.centerX(), wr.top() + pk.centerY());
-    check(before > 0 && M->peakOf(S->tracks[0].id) == 0, "Level meters: a click on the peak starts it again");
+    check(before > 0 && M->peakOf(S->tracks[0].id) == 0, "Level Meters: a click on the peak starts it again");
     const double vol = S->tracks[0].vol;
     const float vx = wr.left() + vr.centerX(), vy = wr.top() + vr.centerY();
     app.pointer({PointerEvent::Down, vx, vy, 0, 1, 0});
-    check(S->tracks[0].vol == vol, "Level meters: a press on the volume changes nothing");
+    check(S->tracks[0].vol == vol, "Level Meters: a press on the volume changes nothing");
     app.pointer({PointerEvent::Move, vx, vy + 25, 0, 1, 0});
     app.pointer({PointerEvent::Up, vx, vy + 25, 0, 1, 0});
-    check(S->tracks[0].vol < vol, "Level meters: dragging the volume number down turns the channel down");
+    check(S->tracks[0].vol < vol, "Level Meters: dragging the volume number down turns the channel down");
     S->undo();
     settle(0.3);
     const float w0 = M->panelWidth();
@@ -1329,14 +1329,14 @@ int main(int argc, char** argv) {
     app.key({true, false, Key::Space, 0});
     for (int i = 0; i < 40; ++i) frame();
     auto [inB, loB, hiB, sameB] = inView();
-    check(inA && inB && sameA && sameB && hiA - loA < 1.5f && hiB - loB < 1.5f && loB > loA + 10, "Level meters: a wider window makes the channels wider (" + std::to_string(loA) + ", " + std::to_string(loB) + ")");
+    check(inA && inB && sameA && sameB && hiA - loA < 1.5f && hiB - loB < 1.5f && loB > loA + 10, "Level Meters: a wider window makes the channels wider (" + std::to_string(loA) + ", " + std::to_string(loB) + ")");
     shot("mixer-level-meters-wide");
     app.key({true, false, Key::Space, 0});
     for (int i : folded) S->setFold(i, false);
     A->edited(false);
     M->setPanelWidth(420);
     settle(0.2);
-    { auto [in3, lo3, hi3, s3] = inView(); check(lo3 >= 36 && s3 && hi3 - lo3 < 1.5f, "Level meters: a narrow window keeps every channel readable"); }
+    { auto [in3, lo3, hi3, s3] = inView(); check(lo3 >= 36 && s3 && hi3 - lo3 < 1.5f, "Level Meters: a narrow window keeps every channel readable"); }
     app.key({true, false, Key::Space, 0});
     for (int i = 0; i < 30; ++i) frame();
     shot("mixer-level-meters-narrow");
@@ -1415,7 +1415,7 @@ int main(int argc, char** argv) {
     check(!ui::MeterView::holdPeaks, "Mixer menu: hold peaks off");
     tap("Hold peaks");
     tap("Big meters");
-    check(M->opts.meters, "Mixer menu: the Level meters view");
+    check(M->opts.meters, "Mixer menu: the Level Meters view");
     tap("Big meters");
     tap("Strip width drop-down");
     check(in(menu, "Reset widths"), "Mixer menu: has Reset widths");
@@ -1447,7 +1447,7 @@ int main(int argc, char** argv) {
     tap("Headroom guard");
     check(M->guardOn() != guard, "Mixer menu: headroom guard");
     tap("Headroom guard");
-    for (const char* t : {"Fit to headroom", "Mono loss map", "Routing map", "VCA faders", "All settings…"}) check(in(menu, t), std::string("Mixer menu: has ") + t);
+    for (const char* t : {"Fit to headroom", "Mono loss map", "Routing map", "VCA faders", "All Settings…"}) check(in(menu, t), std::string("Mixer menu: has ") + t);
     tap("Listen drop-down");
     for (const char* t : {"Mono", "Dim", "Swap L/R"}) check(in(menu, t), std::string("Mixer menu: has ") + t);
     {  // where the names stand, and the looks of the effect tiles: in the Mixer at once, and kept in the settings
@@ -1489,7 +1489,7 @@ int main(int argc, char** argv) {
     if (ui::View* reset = in(app.ui().topLayer(), "Look")) { const SkRect q = reset->winRect(); click(q.centerX(), q.centerY()); settle(0.1); }
     if (ui::View* grid = in(app.ui().topLayer(), "More lines")) { const SkRect q = grid->winRect(); click(q.centerX(), q.centerY()); settle(0.1); }
     check(M->opts.stGrid && app.ui().topLayer() == menu, "Mixer menu: a look chosen there, and the menu is still open");
-    tap("Stereo picture in pan drop-down");
+    tap("Stereo Picture in pan drop-down");
     tap("By pitch");
     check(M->opts.scope == ui::PicView::Pitch && app.frame().prefs.text("mixer.stereoPicture") == "pitch", "Mixer menu: a stereo picture");
     tap("Tools drop-down");
@@ -1542,7 +1542,7 @@ int main(int argc, char** argv) {
       tap("Fader and level drop-down");
       check(in(menu, "Number cap") && in(menu, "Two arrows") && menu->winRect().height() > r0.height() + 100 && menu->winRect().left() == r0.left() && whole() && covered() < 1, "Mixer menu: the fader designs open as pictures with names, and it grows where it stands");
       shot("mixer-menu-faders");
-      tap("Stereo picture in pan drop-down");
+      tap("Stereo Picture in pan drop-down");
       check(!in(menu, "Number cap") && in(menu, "By pitch"), "Mixer menu: the stereo pictures open, the fader designs close");
       shot("mixer-menu-scopes");
       tap("Picture over effects drop-down");
@@ -1563,7 +1563,7 @@ int main(int argc, char** argv) {
       const auto apply0 = M->presets.apply;
       M->presets.apply = [&](const std::string& n) { put = n; };
       tap("Wide pad");
-      check(put == "Wide pad", "Mixer menu: a click puts it on the selected channel");
+      check(put == "Wide pad", "Mixer menu: a click puts it on the Selected channel");
       M->presets.names = names0;
       M->presets.apply = apply0;
       tap("Channel presets drop-down");
@@ -2164,9 +2164,9 @@ int main(int argc, char** argv) {
         app.pointer({PointerEvent::Up, z.x(), z.y(), 0, 1, mods});
         settle(0.05);
       };
-      check(M->isSelected(2) && !M->isSelected(1) && A->trackShown(2), "the selected channel is the arrangement's selected track");
+      check(M->isSelected(2) && !M->isSelected(1) && A->trackShown(2), "the Selected channel is the arrangement's Selected track");
       name(2);
-      check(!M->isSelected(2) && A->noTrackSelected() && !A->trackShown(2) && A->selTrack == 2, "a click on the only selected channel deselects it, in the arrangement too");
+      check(!M->isSelected(2) && A->noTrackSelected() && !A->trackShown(2) && A->selTrack == 2, "a click on the only Selected channel deselects it, in the arrangement too");
       name(2);
       check(M->isSelected(2) && A->trackShown(2), "the next click selects it again");
       name(1);
@@ -2255,12 +2255,12 @@ int main(int argc, char** argv) {
         settle(0.1);
       }
       name(2, kShift);
-      check(M->isSelected(1) && !M->isSelected(2) && M->linked() == 0 && M->linkedMark()->hidden(), "Shift and a click on a selected one takes it away again");
+      check(M->isSelected(1) && !M->isSelected(2) && M->linked() == 0 && M->linkedMark()->hidden(), "Shift and a click on a Selected one takes it away again");
       A->setTrackSel({S->tracks[1].id, S->tracks[4].id});  // as Cmd and a click on a track header does
       settle(0.05);
-      check(M->isSelected(4) && M->isSelected(1) && M->linked() == 2, "tracks selected in the arrangement are the selected channels");
+      check(M->isSelected(4) && M->isSelected(1) && M->linked() == 2, "tracks Selected in the arrangement are the Selected channels");
       name(2);
-      check(M->isSelected(2) && !M->isSelected(1) && !M->isSelected(4) && A->trackSel.empty(), "a plain click leaves one channel selected");
+      check(M->isSelected(2) && !M->isSelected(1) && !M->isSelected(4) && A->trackSel.empty(), "a plain click leaves one channel Selected");
       // the column: the average is drawn solid and never above the level; the range line follows
       ui::MeterView* mv = st(1)->meterView();
       mv->setAverage(0.7f, 0.2f);
@@ -2464,11 +2464,11 @@ int main(int argc, char** argv) {
     // the menus
     p = at(st(2), st(2)->fxRect(1));
     click(p.x(), p.y(), 1, 1);
-    check(pickItem("Copy device"), "the effect's menu has Copy device");
+    check(pickItem("Copy Device"), "the effect's menu has Copy Device");
     closeMenus();
     p = at(st(1), st(1)->fxRect(0));
     click(p.x(), p.y(), 1, 1);
-    check(pickItem("Paste after this") && S->tracks[1].fx.size() == b0 + 1 && S->tracks[1].fx[1].type == S->tracks[2].fx[1].type, "Paste after this puts it behind the effect");
+    check(pickItem("Paste After This") && S->tracks[1].fx.size() == b0 + 1 && S->tracks[1].fx[1].type == S->tracks[2].fx[1].type, "Paste After This puts it behind the effect");
     closeMenus();
     click(p.x(), p.y(), 1, 1);
     check(pickItem("Duplicate") && S->tracks[1].fx.size() == b0 + 2 && S->tracks[1].fx[1].type == S->tracks[1].fx[0].type, "Duplicate");
@@ -2543,7 +2543,7 @@ int main(int argc, char** argv) {
       settle(0.3);
       const double was = level();
       hold(true);
-      check(std::fabs(level() - 0.8) < 1e-6 && A->throwing() == rid, "held: the selected track sends into it at 80 %");
+      check(std::fabs(level() - 0.8) < 1e-6 && A->throwing() == rid, "held: the Selected track sends into it at 80 %");
       shot("mixer-throw");
       hold(false);
       check(level() == was && lane().empty() && A->throwing().empty(), "let go: as before, and nothing written while stopped");
@@ -2584,7 +2584,7 @@ int main(int argc, char** argv) {
     S->removeSend(2, ret);
     bool still = false;
     for (auto& [k, v] : S->tracks[2].sends) still |= k == ret;
-    check(!still, "Remove send");
+    check(!still, "Remove Send");
     S->undo(); S->undo();
     A->edited(true);
     settle(0.2);
@@ -2592,7 +2592,7 @@ int main(int argc, char** argv) {
     S->setOut(1, S->tracks[2].id);
     check(S->outLoops(2, S->tracks[1].id) && !S->outLoops(1, S->tracks[2].id), "an output that would make a loop is seen");
     S->undo();
-    check(S->groupTrack(2) && S->tracks[2].kind == "group" && S->tracks[3].grp == S->tracks[2].id, "Put in a new group");
+    check(S->groupTrack(2) && S->tracks[2].kind == "group" && S->tracks[3].grp == S->tracks[2].id, "Put in a New Group");
     S->undo();
     A->edited(true);
     settle(0.2);
@@ -2737,7 +2737,7 @@ int main(int argc, char** argv) {
       M->open(true);
       settle(0.2);
       const bool opened = moves(pic);
-      check(before && meters && shown && other && opened, std::string("picture ") + ui::MixerPanel::picName(pic) + " moves on after Level meters, Picture off, another picture and closing (" +
+      check(before && meters && shown && other && opened, std::string("picture ") + ui::MixerPanel::picName(pic) + " moves on after Level Meters, Picture off, another picture and closing (" +
             std::to_string(before) + std::to_string(meters) + std::to_string(shown) + std::to_string(other) + std::to_string(opened) + ")");
     }
     M->opts = keep;

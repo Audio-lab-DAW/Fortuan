@@ -136,7 +136,7 @@ int main(int argc, char** argv) {
     shot("1-opening");
     settle(0.5);
     E = A->autoEd;
-    check(E && E->range() == R::Lane && close(E->r0, 0) && close(E->r1, 64), "nothing selected: it starts with the whole lane");
+    check(E && E->range() == R::Lane && close(E->r0, 0) && close(E->r1, 64), "nothing Selected: it starts with the whole lane");
     if (!E) return 1;
     shot("2-open");
     const double part = (X(E->r1) - X(E->r0)) / A->timelineWidth();
@@ -564,10 +564,10 @@ int main(int argc, char** argv) {
     E->goBack();
     frame();
     check(E->clipId() == ids[0] && close(E->offset, 0.2) && close(ev(0, 2), 0.7), "Back to the clip brings them back");
-    check(E->setRange(R::Lane), "Whole lane");
+    check(E->setRange(R::Lane), "Whole Lane");
     E->apply();
     frame();
-    check(close(ev(0, 2), 0.7) && close(ev(1, 2), 0.7), "Whole lane: every clip (" + num(ev(1, 2)) + ")");
+    check(close(ev(0, 2), 0.7) && close(ev(1, 2), 0.7), "Whole Lane: every clip (" + num(ev(1, 2)) + ")");
     E->setRange(R::Clip);
     E->apply();
     check(close(ev(0, 2), 0.7) && close(ev(1, 2), 0.5), "back to the clip: the other one is as it was");

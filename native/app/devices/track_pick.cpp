@@ -65,7 +65,7 @@ std::vector<ui::MenuItem> trackPickItems(const Value& tracks, const std::string&
   }
   if (!current.empty() && trackName(tracks, current).empty()) row("Missing track", current);
   if (items.size() == 2) {
-    ui::MenuItem none{"No other track to listen to"};
+    ui::MenuItem none{"No Other Track to Listen To"};
     none.disabled = true;
     items.push_back(std::move(none));
   }
@@ -91,7 +91,7 @@ std::vector<ui::MenuItem> noteTrackItems(const Value& tracks, const std::string&
   }
   if (!current.empty() && trackName(tracks, current).empty()) row("Missing track", current);
   if (items.size() == 2) {
-    ui::MenuItem none{"No other track plays notes"};
+    ui::MenuItem none{"No Other Track Plays Notes"};
     none.disabled = true;
     items.push_back(std::move(none));
   }

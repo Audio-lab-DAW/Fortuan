@@ -262,12 +262,12 @@ int main(int argc, char** argv) {
   // ---- its menu
   a.click(mid(a.page()->tileRect(id)), 1);
   a.png("menu.png");
-  ui::View* back = a.find("Put back where it was");
-  check(back && a.find("Rename\xE2\x80\xA6") && a.find("Delete") && a.find("Listen") && a.find("Put at playhead"), "right-click: Listen, Put at the playhead, Put back, Rename, Delete");
+  ui::View* back = a.find("Put Back Where It Was");
+  check(back && a.find("Rename\xE2\x80\xA6") && a.find("Delete") && a.find("Listen") && a.find("Put at Playhead"), "right-click: Listen, Put at the playhead, Put back, Rename, Delete");
   if (back) a.click(mid(back->winRect()));
   there = false;
   for (auto& k : S->tracks[(size_t)inst].clips) there |= k.name == "Bass line" && k.start == 16;
-  check(there && S->shelf.size() == 2, "Put back where it was: at bar 5 of its own track");
+  check(there && S->shelf.size() == 2, "Put Back Where It Was: at bar 5 of its own track");
   check(S->renameStashed(idOf("Loop"), "Break"), "a stashed clip can be renamed");
   A->edited(false);
   a.settle(0.2);

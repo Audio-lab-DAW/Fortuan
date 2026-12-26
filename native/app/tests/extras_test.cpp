@@ -529,7 +529,7 @@ void testPictureControls(const std::string& out) {
     for (auto* id : {"comp", "eq", "gate", "reverb"}) a.click(twin(id, true));
     to({5, 5});
     a.settle(0.8);
-    check(!C("comp")->hidden() && C("comp")->spots().empty() && !C("comp")->onPicture(), "parameters hidden: a clean picture (Hover reveal)");
+    check(!C("comp")->hidden() && C("comp")->spots().empty() && !C("comp")->onPicture(), "parameters hidden: a clean picture (Hover Reveal)");
     check(C("eq")->onPicture() && !spot("eq", "more").isEmpty(), "the Pro EQ starts with On the picture");
     a.png("pic-rest.png");
     const long rest = a.frames;
@@ -580,7 +580,7 @@ void testPictureControls(const std::string& out) {
     a.click(twin("comp", true), 1);
     a.png("pic-menu.png");
     const size_t undo = a.song()->history().undoSteps().size();
-    check(a.pick("On picture"), "right click on the button, On the picture");
+    check(a.pick("On Picture"), "right click on the button, On the picture");
     to({5, 5});
     a.settle(0.8);
     a.png("pic-on.png");
@@ -606,9 +606,9 @@ void testPictureControls(const std::string& out) {
     // a click between the chips goes to the picture
     // (the Gate has grab points of its own since fx_pics2.cpp, so its knobs have places; the Meter only shows what it hears)
     a.click(twin("measure", true), 1);
-    check(a.pick("On picture") && !C("measure")->onPicture(), "a device without places shows Hover reveal until then");
+    check(a.pick("On Picture") && !C("measure")->onPicture(), "a device without places shows Hover Reveal until then");
     a.click(twin("gate", true), 1);
-    check(a.pick("On picture") && C("gate")->onPicture() && !spot("gate", "thr").isEmpty(), "a picture's own grab points are places too: the Gate's threshold stands beside its dot");
+    check(a.pick("On Picture") && C("gate")->onPicture() && !spot("gate", "thr").isEmpty(), "a picture's own grab points are places too: the Gate's threshold stands beside its dot");
     {  // the dot itself is taken with the mouse, through the chips' layer; a press beside it takes the nearest dot along
       auto* G = P("gate")->picture();
       const SkRect w = G->winRect();
@@ -1246,14 +1246,14 @@ void testFloating(const std::string& out) {
         a.settle(0.4);
         check(!A->phFx.actOpen && A->phFx.act == 0, "they go when the pointer leaves");
         a.click({x, y}, 1);
-        bool menu = a.find("Split here") && a.find("New song part here") && a.find("Loop starts here") && a.find("Loop ends here") && a.find("Marker") && a.find("Playhead settings…");
+        bool menu = a.find("Split Here") && a.find("New song part here") && a.find("Loop starts here") && a.find("Loop ends here") && a.find("Marker") && a.find("Playhead Settings…");
         a.png("playhead-menu.png");
         a.app->key({true, false, Key::Escape, 0});
         a.settle(0.3);
         a.click({x, R.bottom() + 90}, 1);  // on its line in the tracks
-        menu = menu && a.find("Split here") && a.find("Playhead settings…");
+        menu = menu && a.find("Split Here") && a.find("Playhead Settings…");
         check(menu, "a right-click on the playhead, in the ruler or on its line, has the quick actions by name and its settings");
-        check(a.pick("Playhead settings…") && (a.settle(0.6), a.find("Playhead picture") != nullptr), "Playhead settings… opens Settings on the page with the small playhead");
+        check(a.pick("Playhead Settings…") && (a.settle(0.6), a.find("Playhead picture") != nullptr), "Playhead Settings… opens Settings on the page with the small playhead");
         a.png("playhead-settings.png");
         while (!W.layers().empty()) { const size_t n = W.layers().size(); a.app->key({true, false, Key::Escape, 0}); a.settle(0.3); if (W.layers().size() == n) break; }
         mv(700, 500);
@@ -1538,11 +1538,11 @@ void testFold(const std::string& out) {
   const SkRect r = C->panel("a3")->winRect(), c = C->winRect();
   check(folded() == "ffffo" && r.right() <= c.right() + 1 && r.left() >= c.left() - 1, "fold: a device that opens stands whole in the window");
   a.deviceMenu("a3");
-  check(a.find("Fold") && a.find("Fold all") && a.find("Unfold all"), "fold: the menu folds this one, folds all and opens all");
+  check(a.find("Fold") && a.find("Fold All") && a.find("Unfold All"), "fold: the menu folds this one, folds all and opens all");
   a.png("fold-menu.png");
-  a.pick("Unfold all");
+  a.pick("Unfold All");
   a.settle(0.6);
-  check(folded() == "ooooo", "fold: Unfold all");
+  check(folded() == "ooooo", "fold: Unfold All");
   C->reveal("");
   a.settle();
   a.deviceMenu("inst");
@@ -1619,9 +1619,9 @@ void testChainScroll(const std::string& out) {
   a.settle();
   wheel();
   a.deviceMenu("c3");
-  a.pick("Copy device");
+  a.pick("Copy Device");
   a.deviceMenu("c3");
-  a.pick("Paste after this");
+  a.pick("Paste After This");
   a.settle(0.6);
   const std::string added = C->spots().back().id;
   check(C->spots().size() == 6 && cut(added) < 1, "an effect that is added comes into view as a whole");
@@ -2144,30 +2144,30 @@ void testSigil(const std::string& out, const std::string& file) {
   check(num("sync") < sync0, "Speed turned up: a lap is shorter (" + std::to_string(sync0) + " to " + std::to_string(num("sync")) + " beats)");
   auto noteLength = [&](const char* key, const char* kind, const char* name) {
     a.click(E()->dial(key)->winRect().center(), 1);
-    check(a.find("Show automation") && a.find("Modulate with") && a.find("Note length"), std::string("the menu of ") + key + " has its lane, the modulators and the note lengths");
-    for (const char* w : {"Note length", kind}) if (auto* v = a.find(w)) { const SkPoint c = v->winRect().center(); a.app->pointer({PointerEvent::Move, c.x(), c.y()}); a.settle(.6); }
+    check(a.find("Show Automation") && a.find("Modulate With") && a.find("Note Length"), std::string("the menu of ") + key + " has its lane, the modulators and the note lengths");
+    for (const char* w : {"Note Length", kind}) if (auto* v = a.find(w)) { const SkPoint c = v->winRect().center(); a.app->pointer({PointerEvent::Move, c.x(), c.y()}); a.settle(.6); }
     a.png(std::string("sigil-note-") + key + ".png");
     a.pick(name);
     a.settle(.5);
   };
   noteLength("sync", "Dotted", "1/4 dotted");
   check(!mod().get("p").get("syn").boolean() && std::fabs(num("hz") - 4 / 3.0) < 1e-6 && E()->dial("hz") && E()->dial("hz")->format(E()->dial("hz")->value()) == "1/4D", "a lap of a dotted quarter, which its own list does not have, is held in Hz and reads 1/4D");
-  noteLength("hz", "Note length", "1/2");
+  noteLength("hz", "Note Length", "1/2");
   check(mod().get("p").get("syn").boolean() && num("sync") == 2 && E()->dial("sync"), "a lap of 1/2 is its own time again");
   turn("re", 60);
   check(num("re") > .1, "it waits at the corners");
   // ---- a dial of the Sigil is a knob: its menu, its lane, another modulator on it
   a.click(E()->dial("turn")->winRect().center(), 1);
   a.png("sigil-dial-menu.png");
-  check(a.find("Show automation") && a.find("Back to default"), "right click on one of its dials opens a knob's menu");
-  a.pick("Show automation");
+  check(a.find("Show Automation") && a.find("Back to Default"), "right click on one of its dials opens a knob's menu");
+  a.pick("Show Automation");
   const std::string sid(mod().get("id").str()), lane = "p:m:ta:" + sid + ":turn";
   bool shown = false;
   for (auto& l : a.song()->tracks[0].lanes) shown = shown || l.key == lane;
-  check(shown, "Show automation opens its lane");
+  check(shown, "Show Automation opens its lane");
   a.settle(1);
   a.click(E()->dial("turn")->winRect().center(), 1);
-  if (auto* v = a.find("Modulate with")) { const SkPoint c = v->winRect().center(); a.app->pointer({PointerEvent::Move, c.x(), c.y()}); a.settle(.6); }
+  if (auto* v = a.find("Modulate With")) { const SkPoint c = v->winRect().center(); a.app->pointer({PointerEvent::Move, c.x(), c.y()}); a.settle(.6); }
   a.png("sigil-dial-mods.png");
   a.pick("New LFO");
   check(mods().size() == 2 && mods().at(1).get("type").str() == "lfo" && mods().at(1).get("routes").at(0).get("pid").str() == "m:ta:" + sid + ":turn", "a new LFO moves its Turn");
@@ -2700,7 +2700,7 @@ void testMorph(const std::string& out, const std::string& file) {
   a.settle(.5);
   a.png("morph-five.png");
   press({at(.12, .15)}, 1, 1);
-  check(a.find("Store this sound here") && a.find("Rename"), "right click on a dot has its menu");
+  check(a.find("Store This Sound Here") && a.find("Rename"), "right click on a dot has its menu");
   a.pick("Remove");
   check(dots().size() == 4, "Remove takes the dot away");
 }
@@ -2854,7 +2854,7 @@ void testWeb(const std::string& out, const std::string& file) {
   hit(E(), "Who plucks it");
   hit(E(), "Who plucks net besides your hand");
   a.png("web-who.png");
-  a.pick("A sound plucks");
+  a.pick("A Sound Plucks");
   check(mod().get("p").get("by").str() == "s" && in(E(), "Track whose hits pluck net"), "a sound plucks it, its track can be chosen");
   a.settle(1);
   a.png("web-plucks.png");
@@ -2952,19 +2952,19 @@ int main(int argc, char** argv) {
     // ---- right click on an effect
     a.deviceMenu("f1");
     a.png("effect-menu.png");
-    check(a.find("Copy device") && a.find("Turn off") && a.find("Delete"), "right click on an effect opens its menu");
-    a.pick("Turn off");
+    check(a.find("Copy Device") && a.find("Turn Off") && a.find("Delete"), "right click on an effect opens its menu");
+    a.pick("Turn Off");
     check(!a.fx(0).at(0).get("on").boolean(), "Turn off switches this effect off in the song");
     a.deviceMenu("f1");
-    a.pick("Turn on");
+    a.pick("Turn On");
     check(a.fx(0).at(0).get("on").boolean(), "Turn on switches it back on");
     a.deviceMenu("f1");
-    a.pick("Copy device");
+    a.pick("Copy Device");
     a.app->arrangement()->selectTrack(1);
     a.settle();
     a.deviceMenu("g1");
-    a.pick("Paste after this");
-    check(a.fx(1).size() == 2 && a.param(1, 1, "freq").num() == 800 && a.fx(1).at(1).get("id").str() != "f1", "Copy, then Paste after this on another track: the settings come along, with an id of its own");
+    a.pick("Paste After This");
+    check(a.fx(1).size() == 2 && a.param(1, 1, "freq").num() == 800 && a.fx(1).at(1).get("id").str() != "f1", "Copy, then Paste After This on another track: the settings come along, with an id of its own");
     D->chain()->panel("g1")->showParams(false);  // room for the second one in this window
     a.settle();
     a.deviceMenu(std::string(a.fx(1).at(1).get("id").str()));
@@ -3172,14 +3172,14 @@ int main(int argc, char** argv) {
       check(press(under(F1()->remotesView(), "\xEF\xBC\x8B", 0)) && F1()->remotes().size() == 2 && F1()->remotePage() == 1 && !F1()->remoteDial(0), "+ adds an empty page and shows it");
       a.settle(0.5);
       rightClick(under(F1()->remotesView(), "2", 0));
-      check(a.pick("Rename page\xE2\x80\xA6"), "right-click a page: Rename");
+      check(a.pick("Rename Page\xE2\x80\xA6"), "right-click a page: Rename");
       a.type("Live");
       a.app->key({true, false, Key::Enter, 0});
       a.settle(0.8);
       check(F1()->remotes()[1].name == "Live", "it has its new name");
       check(a.song()->save(out + "/remotes.421", err), "saved " + err);
       rightClick(under(F1()->remotesView(), "2", 0));
-      check(a.pick("Remove page") && (a.settle(0.8), F1()->remotes().size() == 1 && F1()->remotePage() == 0 && F1()->remoteDial(0)), "Remove page");
+      check(a.pick("Remove Page") && (a.settle(0.8), F1()->remotes().size() == 1 && F1()->remotePage() == 0 && F1()->remoteDial(0)), "Remove Page");
       check(press(railButton("f1", "Hide Remote Controls")) && !F1()->remotesOpen() && !F1()->picture()->hidden() && std::fabs(F1()->winRect().width() - w0) < 1, "the button closes them, the picture is back");
       {
         App b(out + "/again", out + "/remotes.421");
@@ -3216,7 +3216,7 @@ int main(int argc, char** argv) {
     check(p && a.param(1, 0, "freq").num() == 3000, "the other track's filter has its own settings");
     ui::openMenu(a.app->ui(), p->presetMenu(), {p->winRect().left(), 60});
     a.settle();
-    a.pick("My presets");
+    a.pick("My Presets");
     a.pick("Dark room");
     check(a.param(1, 0, "freq").num() == 800, "picking it on another track sets it");
   }
@@ -3265,7 +3265,7 @@ int main(int argc, char** argv) {
     A->selectTrack(1);
     a.settle();
     W = D->floatWindow("ta", "f1");
-    check(W && D->trackId() == "tb", "it stays when another track is selected");
+    check(W && D->trackId() == "tb", "it stays when another track is Selected");
     const double bass = a.param(1, 0, "freq").num();
     SkPoint c = dialAt(W->panel(), "freq");
     drag(c, {c.x(), c.y() - 24});
@@ -3356,9 +3356,9 @@ int main(int argc, char** argv) {
     check(D->macros()->hidden(), "a track without macros shows none");
     D->devicesMenu();
     a.settle();
-    a.pick("Add macros");
+    a.pick("Add Macros");
     M* m = D->macros();
-    check(!m->hidden() && m->items() == 4 && m->design(), "Devices, Add macros: four dials, ready to design");
+    check(!m->hidden() && m->items() == 4 && m->design(), "Devices, Add Macros: four dials, ready to design");
     a.png("macros-design.png");
     auto spot = [&](M::Part p, int i = -1, float fx = .5f, float fy = .5f) {
       SkRect w = m->winRect(), r = m->rect({p, i});
@@ -3536,7 +3536,7 @@ int main(int argc, char** argv) {
     if (gEngine <= 0) check(A->engine().lastParams.find("\"sl\":48,\"pl\":\"s\"") != std::string::npos && A->engine().lastParams.find("\"dr\":-10") != std::string::npos, "and the engine hears them while a dot moves");
     // a box selects several, dragging one moves all, the buttons act on all
     drag(at(150, 12), at(4000, -12));
-    check(P()->picture()->eq()->sel == std::set<int>({1, 2}) && button("2 bands selected"), "a box over the graph selects the bands in it");
+    check(P()->picture()->eq()->sel == std::set<int>({1, 2}) && button("2 bands Selected"), "a box over the graph selects the bands in it");
     a.png("eq-box.png");
     const double f1 = band(1).get("f").num(), f2 = band(2).get("f").num();
     drag(dot(1), {dot(1).x() + 28, dot(1).y()});
@@ -3558,15 +3558,15 @@ int main(int argc, char** argv) {
     twice(at(6000, -8));
     check(a.param(0, 0, "bands").size() == 5 && std::fabs(band(4).get("g").num() + 8) < .6 && band(4).get("t").str() == "peaking", "on the empty graph it adds one");
     a.click(dot(4), 1);
-    check(a.find("Make dynamic") && a.find("Side only") && a.find("Delete band"), "right-click on a dot: the band's menu");
+    check(a.find("Make Dynamic") && a.find("Side only") && a.find("Delete Band"), "right-click on a dot: the band's menu");
     a.png("eq-band-menu.png");
-    a.pick("Make dynamic");
+    a.pick("Make Dynamic");
     a.settle(0.5);
-    check(band(4).get("dyn").boolean() && P()->dial("band.th"), "Make dynamic");
+    check(band(4).get("dyn").boolean() && P()->dial("band.th"), "Make Dynamic");
     a.click(dot(4), 1);
-    a.pick("Delete band");
+    a.pick("Delete Band");
     a.settle(0.5);
-    check(a.param(0, 0, "bands").size() == 4, "Delete band");
+    check(a.param(0, 0, "bands").size() == 4, "Delete Band");
     a.click(dot(2));
     push("Solo");
     check(band(2).get("solo").boolean(), "Solo");
@@ -3602,7 +3602,7 @@ int main(int argc, char** argv) {
 
     a.click(at(40, 18), 1);
     a.png("eq-graph-menu.png");
-    check(a.find("Add band") && a.find("Tilt, dB an octave"), "right-click on the empty graph: Add band and the analyser's settings");
+    check(a.find("Add Band") && a.find("Tilt, dB an octave"), "right-click on the empty graph: Add band and the analyser's settings");
     a.app->key({true, false, Key::Escape, 0});
     a.settle();
     // the live spectrum
@@ -4101,7 +4101,7 @@ int main(int argc, char** argv) {
       auto* P = a.dock()->chain()->panel("inst");
       ui::openMenu(a.app->ui(), P->presetMenu(), {P->winRect().left(), 60});
       a.settle();
-      a.pick("My presets");
+      a.pick("My Presets");
       a.pick("Tight snare");
       kept = std::string(inst(a).get("buf").str());
       const auto it = a.song()->audio.find(kept);

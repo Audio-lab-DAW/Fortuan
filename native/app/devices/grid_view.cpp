@@ -620,7 +620,7 @@ void GridView::moduleMenu(int m, SkPoint win, int ctl) {
     if (n >= 0) fSel = q.mods[n].id;
     edit(q, "g");
   }});
-  ui::MenuItem del{"Delete module", [this, id] {
+  ui::MenuItem del{"Delete Module", [this, id] {
     Patch q = patch();
     const int i = q.find(id);
     if (i < 0) return;

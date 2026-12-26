@@ -507,16 +507,16 @@ std::vector<MenuItem> ArrangeScreen::moreItems(int i) {
   }
   v.push_back({"-"});
   MenuItem notes;
-  notes.label = "In note editor";
+  notes.label = "In Note Editor";
   notes.kids = noteToolItems(m, [change](const std::string& id) { change([id](std::vector<MouseTool>& a, size_t k) { a[k].note = id; }); });
   v.push_back(std::move(notes));
   MenuItem set;
-  set.label = "Mouse tools…";
+  set.label = "Mouse Tools…";
   set.sub = "Add or reassign";
   set.run = [this] { if (runCmd) runCmd("tool.more"); };
   v.push_back(std::move(set));
   MenuItem gone;
-  gone.label = "Remove this tool";
+  gone.label = "Remove This Tool";
   gone.run = [change] { change([](std::vector<MouseTool>& a, size_t k) { a.erase(a.begin() + (long)k); }); };
   v.push_back(std::move(gone));
   return v;
@@ -531,7 +531,7 @@ void ArrangeScreen::moreMenu(int k, View* at) {
     head(triggerName(fMore[(size_t)k].on));
     for (MenuItem& m : moreItems(k)) v.push_back(std::move(m));
   } else {  // all that share it, each with its own menu beside it
-    head("On this button");
+    head("On This Button");
     for (int i = 1; i < (int)fMore.size(); ++i) {
       MenuItem m;
       m.label = triggerName(fMore[(size_t)i].on);

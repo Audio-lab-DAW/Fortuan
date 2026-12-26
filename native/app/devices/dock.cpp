@@ -615,11 +615,11 @@ void DevicesDock::devicesMenu() {
     items.push_back(m);
   }
   if (fTrack >= 0 && !onMaster() && !trackValue().get("macro").isObj()) {
-    ui::MenuItem m{"Add macros", [this] { addMacros(); }};
+    ui::MenuItem m{"Add Macros", [this] { addMacros(); }};
     m.sub = "One control moves many knobs";
     items.push_back(m);
   }
-  ui::MenuItem tr{"Show devices of"};
+  ui::MenuItem tr{"Show Devices Of"};
   for (size_t i = 0; i < fTracks.size(); ++i) {
     std::string n(fTracks.at(i).get("name").str());
     ui::MenuItem m{n.empty() ? "Track " + std::to_string(i + 1) : n, [this, i] { showClip(false); setTrack((int)i); }};
@@ -706,11 +706,11 @@ std::vector<ui::MenuItem> DevicesDock::effectMenu(const std::string& id) {
   };
   const fm::Value on = f.get("on");
   const bool isOn = !(on.isBool() && !on.boolean());
-  items.push_back({isOn ? "Turn off" : "Turn on", [this, at, isOn] {
+  items.push_back({isOn ? "Turn Off" : "Turn On", [this, at, isOn] {
     editFx([&](std::vector<fm::Value>& xs) { if (int i = at(xs); i >= 0) xs[(size_t)i] = fm::objWith(xs[(size_t)i], fm::key("on"), fm::Value::boolean(!isOn)); });
   }});
   if (const DeviceDef* d = Catalog::get().fx(std::string(f.get("type").str())); difference && isOn && !(d && d->midi)) {
-    ui::MenuItem m{"Difference: hear only what it changes", [this, id] { listenDifference(id); }};
+    ui::MenuItem m{"Difference: Hear Only What It Changes", [this, id] { listenDifference(id); }};
     m.check = true;
     m.checked = differs(trackId(), id);
     items.push_back(std::move(m));
@@ -720,8 +720,8 @@ std::vector<ui::MenuItem> DevicesDock::effectMenu(const std::string& id) {
     m.kids = std::move(modes);
     items.push_back(std::move(m));
   }
-  if (f.get("type").str() == "duck") items.push_back({"Open sidechain window", [this, id] { openDuck(trackId(), id); }});
-  ui::MenuItem copy{"Copy device", [this, id] {
+  if (f.get("type").str() == "duck") items.push_back({"Open Sidechain Window", [this, id] { openDuck(trackId(), id); }});
+  ui::MenuItem copy{"Copy Device", [this, id] {
     flush();
     const fm::Value v = deviceValue(id);
     if (!v.isObj()) return;
@@ -730,7 +730,7 @@ std::vector<ui::MenuItem> DevicesDock::effectMenu(const std::string& id) {
   }};
   copy.sub = "With all its settings";
   items.push_back(std::move(copy));
-  ui::MenuItem paste{"Paste after this", [this, at] {
+  ui::MenuItem paste{"Paste After This", [this, at] {
     editFx([&](std::vector<fm::Value>& xs) { if (int i = at(xs); i >= 0) { xs.insert(xs.begin() + i + 1, cloneFx(deviceClip())); song::fxSettle(xs, (size_t)i + 1, 1); } });
   }};
   paste.disabled = !deviceClip().isObj();
@@ -740,7 +740,7 @@ std::vector<ui::MenuItem> DevicesDock::effectMenu(const std::string& id) {
   }});
   const std::string kind(trackValue().get("kind").str());
   if (freezeUpTo && kind != "group" && kind != "return" && !trackValue().get("frz").isObj() && cur() >= 0) {
-    ui::MenuItem z{"Freeze to here", [this, id] { flush(); if (fTrack >= 0) freezeUpTo(fTrack, id); }};
+    ui::MenuItem z{"Freeze to Here", [this, id] { flush(); if (fTrack >= 0) freezeUpTo(fTrack, id); }};
     z.sub = "Later effects stay live";
     items.push_back(std::move(z));
   }
@@ -801,9 +801,9 @@ std::vector<ui::MenuItem> DevicesDock::areaMenu(const std::string& id) {
   ui::MenuItem head{"Devices \xC2\xB7 " + std::string(trackValue().get("name").str())};
   head.head = true;
   items.push_back(std::move(head));
-  items.push_back({"Add effect\xE2\x80\xA6", [this, at = window()->pointerPos()] { quickAdd(at); }});
+  items.push_back({"Add Effect\xE2\x80\xA6", [this, at = window()->pointerPos()] { quickAdd(at); }});
   const auto& clip = devicesClip();
-  ui::MenuItem paste{clip.size() > 1 ? "Paste " + std::to_string(clip.size()) + " devices" : "Paste device", [this] { pasteDevices(""); }};
+  ui::MenuItem paste{clip.size() > 1 ? "Paste " + std::to_string(clip.size()) + " Devices" : "Paste Device", [this] { pasteDevices(""); }};
   paste.disabled = clip.empty();
   paste.sub = clip.empty() ? "Copy a device first" : clip.size() == 1 ? fxTitle(clip[0]) : "";
   items.push_back(std::move(paste));
@@ -1344,10 +1344,10 @@ void DevicesDock::updateLooks(double beat) {
 // the lane and the modulators of a dial
 void DevicesDock::knobMenuMoving(std::vector<ui::MenuItem>& items, const DeviceState& s, const std::string& pid) {
   const ui::DialLook L = look ? look(pid) : ui::DialLook();
-  if (showLane) items.push_back({"Show automation", [this, pid] { showLane(pid); }});
-  if (L.lane && laneOff) items.push_back({L.on ? "Automation off" : "Automation on", [this, pid, off = L.on] { laneOff(pid, off); }});
+  if (showLane) items.push_back({"Show Automation", [this, pid] { showLane(pid); }});
+  if (L.lane && laneOff) items.push_back({L.on ? "Automation Off" : "Automation On", [this, pid, off = L.on] { laneOff(pid, off); }});
   // every modulator of the track with a tick when it moves this knob, then a new one
-  ui::MenuItem mod{"Modulate with"};
+  ui::MenuItem mod{"Modulate With"};
   auto open = [this, id = s.id] {
     if (cur() != fTrack && selectTrack) selectTrack(cur());  // from a device's own window: its track shows in the dock
     if (fMods->hidden() || fModsFor != id) openModulators(id);
@@ -1389,7 +1389,7 @@ void DevicesDock::knobMenu(const DeviceState& s, const std::string& key, SkPoint
   }
   if (dp && s.id == "inst" && s.pad < 0 && key == glideDial(dp->def())) {
     const bool on = deviceValue("inst").get("gkey").num() >= .5;
-    ui::MenuItem m{"Glide in steps of key", [this, on] {
+    ui::MenuItem m{"Glide in Steps of Key", [this, on] {
       const fm::Value v = instNow();
       if (v.isObj()) putDevice("inst", on ? fm::objWithout(v, fm::key("gkey")) : fm::objWith(v, fm::key("gkey"), fm::Value::num(1)), "");
     }};
@@ -1402,13 +1402,13 @@ void DevicesDock::knobMenu(const DeviceState& s, const std::string& key, SkPoint
       std::any_of(slides.begin(), slides.end(), [&](const ParamDef* q) { return q->k == key; })) {
     const song::PadSlide now = song::padSlide(trackValue());
     const bool on = now.dial && now.dial->k == key;
-    ui::MenuItem m{"Slide on pads moves this", [this, key, on, a = now.amount ? now.amount : 0.5] { setPadSlide(song::padSlideValue(on ? "-" : key, a)); }};
+    ui::MenuItem m{"Slide on Pads Moves This", [this, key, on, a = now.amount ? now.amount : 0.5] { setPadSlide(song::padSlideValue(on ? "-" : key, a)); }};
     m.check = true;
     m.checked = on;
     m.tip = "A finger that slides up or down its pad (Push 3, Seaboard, LinnStrument) moves this dial, for its own note only";
     items.push_back(std::move(m));
   }
-  items.push_back({"Back to default", [this, id = s.id, key, band] {
+  items.push_back({"Back to Default", [this, id = s.id, key, band] {
     DevicePanel* p = panelOf(id);
     const ParamDef* q = !p ? nullptr : band ? &eqBandParam(key) : p->def().param(key);
     if (q) p->setValue(key, q->def);
@@ -1425,9 +1425,9 @@ void DevicesDock::modMenu(const std::string& pid, SkPoint at, std::vector<ui::Me
   if (own < 0) return;
   std::vector<ui::MenuItem> items;
   const ui::DialLook L = look ? look(pid) : ui::DialLook();
-  if (showLane) items.push_back({"Show automation", [this, pid] { showLane(pid); }});
-  if (L.lane && laneOff) items.push_back({L.on ? "Automation off" : "Automation on", [this, pid, off = L.on] { laneOff(pid, off); }});
-  ui::MenuItem mod{"Modulate with"};
+  if (showLane) items.push_back({"Show Automation", [this, pid] { showLane(pid); }});
+  if (L.lane && laneOff) items.push_back({L.on ? "Automation Off" : "Automation On", [this, pid, off = L.on] { laneOff(pid, off); }});
+  ui::MenuItem mod{"Modulate With"};
   // the list again when it is clicked: the song can change under an open menu
   auto link = [this, pid](const std::string& by, const std::string& type, const std::string& device) {
     const fm::Value M = trackValue().get("mods");
@@ -1466,7 +1466,7 @@ void DevicesDock::modMenu(const std::string& pid, SkPoint at, std::vector<ui::Me
   if (knobItems) knobItems(pid, items);
   for (ui::MenuItem& m : more) items.push_back(std::move(m));  // a note length for a dial that counts time
   items.push_back({"-"});
-  items.push_back({"Back to default", [this, mid, key] {
+  items.push_back({"Back to Default", [this, mid, key] {
     const fm::Value M = trackValue().get("mods");
     const int i = song::modIndex(M, mid);
     const song::ModDial* q = i < 0 ? nullptr : song::modDial(std::string(M.at((size_t)i).get("type").str()), key);

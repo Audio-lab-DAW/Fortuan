@@ -281,7 +281,7 @@ inline void mixerSignChecks(MixRig& R) {
     for (int i = 0; i < 10; ++i) R.frame();
     int any = 0;
     for (ui::MixerStrip* s : M->strips()) for (int j = 0; j < 6; ++j) any += s->signView(j) != nullptr;
-    check(!any, "the Level meters view shows no effects, so no signs");
+    check(!any, "the Level Meters view shows no effects, so no signs");
     M->opts.meters = false;
     M->optsChanged();
     for (int i = 0; i < 10; ++i) R.frame();

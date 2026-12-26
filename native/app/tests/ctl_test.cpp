@@ -285,7 +285,7 @@ void mpeChecks(const std::string& out) {
 
   P.set("midi.mpe", frame::Json(true));
   hub.appChanged();
-  check(model.voices == std::vector<int>{0}, "MPE on: the selected track gets voices for the fingers");
+  check(model.voices == std::vector<int>{0}, "MPE on: the Selected track gets voices for the fingers");
   model.notes.clear();
   bendTo(1, 0, 48);
   msg({0x91, 60, 100});
@@ -332,7 +332,7 @@ void mpeChecks(const std::string& out) {
   model.sel = 2;
   hub.appChanged();
   msg({0x82, 64, 0});
-  check(model.fingers.back().kind == "off" && model.fingers.back().t == 0, "another track selected while a key is held: the note ends where it began");
+  check(model.fingers.back().kind == "off" && model.fingers.back().t == 0, "another track Selected while a key is held: the note ends where it began");
   check(model.voices == std::vector<int>{2}, "the new track gets the voices");
   msg({0x93, 67, 90});
   P.set("midi.mpe", frame::Json(false));
@@ -472,7 +472,7 @@ int main(int argc, char** argv) {
   }
   m.inject("in:p1", {0x90, 36, 100});
   check(!model.notes.empty() && model.notes.back().on && model.notes.back().p == 36 && model.notes.back().t == 0,
-        "pad press plays C1 on the selected instrument track");
+        "pad press plays C1 on the Selected instrument track");
   check(hueAt(p, 0) == pic::hue::Green && at(p, 0) == 12, "a hit pad flashes green at full light");
   advance(.15);
   check(at(p, 0) == 7, "and stays lit while it is held" + grid(p));
@@ -839,7 +839,7 @@ int main(int argc, char** argv) {
   m.inject("in:p1", {0xB0, p1::Row2 + 1, 127});
   check(model.sel == 1 && p->mode() == Push1::Mode::Drum, "lower row selects the drum kit: Drum mode");
   advance(1);
-  check(hueAt(p, 1) == 0xff9a30 && at(p, 1) == 3 && at(p, 0) == 7 && at(p, 3) == 0, "kit pads in their type colours (the selected one brighter, empty dark)" + grid(p));
+  check(hueAt(p, 1) == 0xff9a30 && at(p, 1) == 3 && at(p, 0) == 7 && at(p, 3) == 0, "kit pads in their type colours (the Selected one brighter, empty dark)" + grid(p));
   model.notes.clear();
   m.inject("in:p1", {0x90, 37, 90});
   check(!model.notes.empty() && model.notes.back().p == 37 && model.notes.back().t == 1, "drum pad 2 plays note 37 on the kit");
@@ -857,7 +857,7 @@ int main(int argc, char** argv) {
   check(!model.stepOn.count({1, 37, 0}) && at(p, 56) == 2, "step lane: a second tap removes the step");
   m.inject("in:p1", {0x90, 36, 100});
   m.inject("in:p1", {0x80, 36, 0});
-  check(at(p, 56) == 2 && at(p, 63) == 1, "step lane follows the selected pad (kick has no steps)");
+  check(at(p, 56) == 2 && at(p, 63) == 1, "step lane follows the Selected pad (kick has no steps)");
   {
     auto tap = [&](int c) { m.inject("in:p1", {0xB0, (uint8_t)c, 127}); m.inject("in:p1", {0xB0, (uint8_t)c, 0}); };
     auto shifted = [&](int c) { m.inject("in:p1", {0xB0, p1::Shift, 127}); tap(c); m.inject("in:p1", {0xB0, p1::Shift, 0}); };
@@ -908,10 +908,10 @@ int main(int argc, char** argv) {
     tap(p1::Device);
     check(has(lcd(p, 0), "Cutoff") && p->page() == Push1::Page::Device, "Device goes back too");
     tap(p1::User);
-    check(!model.ran.empty() && model.ran.back() == "ctl.learn", "User: MIDI learn");
+    check(!model.ran.empty() && model.ran.back() == "ctl.learn", "User: MIDI Learn");
     hub.maps().learnMode(true);
     hub.appChanged();
-    check(has(raw(p, 0), "MIDI learn") && has(raw(p, 1), "Click a knob"), "the display says how MIDI learn works");
+    check(has(raw(p, 0), "MIDI Learn") && has(raw(p, 1), "Click a knob"), "the display says how MIDI Learn works");
     hub.maps().learnOne("hd:t0");
     hub.maps().learnMode(true);
     const size_t ran = model.ran.size(), maps = hub.maps().all().size();
@@ -939,7 +939,7 @@ int main(int argc, char** argv) {
     shifted(p1::Clip);
     check(p->page() == Push1::Page::Device && model.done == 1, "again: back");
     shifted(p1::Master);
-    check(p->page() == Push1::Page::Master && model.master && has(lcd(p, 3), "Bank 1/2"), "Shift + Master: the Master's knobs, selected in the app");
+    check(p->page() == Push1::Page::Master && model.master && has(lcd(p, 3), "Bank 1/2"), "Shift + Master: the Master's knobs, Selected in the app");
     m.inject("in:p1", {0xB0, 71, 4});
     check(model.vals.count("ms") == 1, "knob 1: the master volume");
     tap(p1::PgR);
@@ -1046,7 +1046,7 @@ int main(int argc, char** argv) {
   advance(2);
   check(p->button(p1::Undo) == p1::kFull && !p->glows(p1::Undo) && p->button(p1::Double) == p1::kFull, "a button you can use is at full brightness");
   check(p->glows(p1::Device) && !p->glows(p1::Volume), "what is on glows");
-  check(p->button(p1::Row2 + 1) == p1::colorOf(0xff5a3c) && p->glows(p1::Row2) && !p->glows(p1::Row2 + 1), "lower row: track colours, the selected one glows");
+  check(p->button(p1::Row2 + 1) == p1::colorOf(0xff5a3c) && p->glows(p1::Row2) && !p->glows(p1::Row2 + 1), "lower row: track colours, the Selected one glows");
   {
     const size_t sent0 = m.sent.size();
     std::set<int> lv;
@@ -1156,11 +1156,11 @@ int main(int argc, char** argv) {
   check(hub.find("Keystation 49") && hub.find("Keystation 49")->on, "a keyboard turns on by itself (generic)");
   model.notes.clear();
   m.inject("in:kb", {0x90, 60, 64});
-  check(!model.notes.empty() && model.notes.back().p == 60, "keyboard keys play the selected track");
+  check(!model.notes.empty() && model.notes.back().p == 60, "keyboard keys play the Selected track");
   model.vals["fx:t0:0:Drive"] = 0.4;
   hub.maps().learnOne("fx:t0:0:Drive");
   m.inject("in:kb", {0xB0, 21, 5});
-  check(hub.maps().all().size() == 1 && !hub.maps().learnOn(), "MIDI learn: the next control moved is bound");
+  check(hub.maps().all().size() == 1 && !hub.maps().learnOn(), "MIDI Learn: the next control moved is bound");
   for (int v : {40, 60, 90, 127}) m.inject("in:kb", {0xB0, 21, (uint8_t)v});
   check(std::fabs(model.vals["fx:t0:0:Drive"] - 1.0) < 1e-6, "the learned knob moves Drive");
 

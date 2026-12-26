@@ -609,7 +609,7 @@ void VoiceIn::ask(const std::string& track, VoiceAsk what, SkPoint at) {
         if (listens(track)) sendKit(track);
         if (onChange) onChange(track);
       };
-      std::vector<MenuItem> items = {tick("Plays this kit", cur.empty(), [pick] { pick(""); })};
+      std::vector<MenuItem> items = {tick("Plays This Kit", cur.empty(), [pick] { pick(""); })};
       for (int i = 0; i < (int)s->tracks.size(); ++i) {
         const std::string id = s->tracks[(size_t)i].id;
         if (i == ti || !instOf(*s, i).isObj()) continue;

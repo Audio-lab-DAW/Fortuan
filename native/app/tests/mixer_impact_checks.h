@@ -105,9 +105,9 @@ inline void mixerImpactChecks(MixRig& R) {
   ui::CpuMeter* cpu = A->cpuMeter();
   auto arrow = [&] { const SkPoint p = at(cpu, cpu->arrowRect()); R.click(p.x(), p.y(), 1, 0); R.settle(0.2); return app.ui().topLayer(); };
   ui::View* menu = arrow();
-  check(menu && find(menu, "CPU: 41%") && find(menu, "Heaviest tracks") && find(menu, S->tracks[(size_t)a].name), "the arrow beside CPU opens a menu with the load and the heaviest tracks");
+  check(menu && find(menu, "CPU: 41%") && find(menu, "Heaviest Tracks") && find(menu, S->tracks[(size_t)a].name), "the arrow beside CPU opens a menu with the load and the heaviest tracks");
   bool every = menu != nullptr;
-  for (const char* n : {"Performance impact in Mixer", "Buffer", "Processing threads", "Low latency mode", "Freeze heavy tracks", "Frame limit", "Mixer levels", "Lightest look", "CPU and frame box", "CPU per track", "Performance settings"})
+  for (const char* n : {"Performance impact in Mixer", "Buffer", "Processing threads", "Low Latency Mode", "Freeze heavy tracks", "Frame limit", "Mixer levels", "Lightest look", "CPU and frame box", "CPU per track", "Performance settings"})
     if (!find(menu, n)) { every = false; std::printf("     missing: %s\n", n); }
   check(every, "and every setting that matters for it");
   pic("impact-cpu-menu", nullptr);
@@ -119,7 +119,7 @@ inline void mixerImpactChecks(MixRig& R) {
     const SkPoint p = at(cpu, SkRect::MakeXYWH(4, 4, 20, 20));
     R.click(p.x(), p.y(), 1, 1);
     R.settle(0.2);
-    check(app.ui().topLayer() && find(app.ui().topLayer(), "Heaviest tracks"), "a right-click on the number opens the same menu");
+    check(app.ui().topLayer() && find(app.ui().topLayer(), "Heaviest Tracks"), "a right-click on the number opens the same menu");
     closeAll();
   }
 
@@ -169,11 +169,11 @@ inline void mixerImpactChecks(MixRig& R) {
   M->selectOnly(a);
   R.settle(0.3);
   menu = open(st(a));
-  check(menu && find(menu, S->tracks[(size_t)a].name + ": ") && find(menu, "Clips, volume, pan and sends") && find(menu, "Freeze this track"), "a click lists what is in the channel, and offers to freeze it");
+  check(menu && find(menu, S->tracks[(size_t)a].name + ": ") && find(menu, "Clips, Volume, Pan and Sends") && find(menu, "Freeze this track"), "a click lists what is in the channel, and offers to freeze it");
   pic("impact-menu", M);
   closeAll();
   menu = open(M->master());
-  check(menu && find(menu, "Sound engine: 41%") && find(menu, "Heaviest tracks"), "on the Master: the whole load and the heaviest tracks");
+  check(menu && find(menu, "Sound engine: 41%") && find(menu, "Heaviest Tracks"), "on the Master: the whole load and the heaviest tracks");
   closeAll();
 
   // ---- the Master warns of gaps
@@ -199,7 +199,7 @@ inline void mixerImpactChecks(MixRig& R) {
   M->opts.meters = true;
   M->optsChanged();
   R.settle(1);
-  check(!st(a)->impactRect().isEmpty() && st(a)->impactShown().heat == 2, "the Level meters view has it too");
+  check(!st(a)->impactRect().isEmpty() && st(a)->impactShown().heat == 2, "the Level Meters view has it too");
   pic("impact-levels", M);
   M->opts.meters = false;
   M->setView(ui::MixerOpts::kFocus);

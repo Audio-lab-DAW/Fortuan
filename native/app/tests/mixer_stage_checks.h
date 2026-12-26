@@ -72,7 +72,7 @@ inline void mixerStageChecks(MixRig& R) {
   R.settle(0.3);
   auto shown = [&] { std::vector<int> v; for (ui::MixerStrip* s : M->strips()) if (!s->hidden()) v.push_back(s->track()); return v; };
   check(M->stageView() && !P->hidden() && !Q->hidden(), "a click on it opens the Stage: the room and the panel show");
-  check(shown() == std::vector<int>{a} && P->picked() == a, "beside the room stands the selected channel alone, as a whole strip");
+  check(shown() == std::vector<int>{a} && P->picked() == a, "beside the room stands the Selected channel alone, as a whole strip");
   check(P->winRect().right() <= M->strips()[(size_t)a]->winRect().left() + 0.5f && M->strips()[(size_t)a]->winRect().right() <= Q->winRect().left() + 0.5f && Q->winRect().right() <= M->master()->winRect().left() + 0.5f,
         "room, channel, panel and Master stand side by side");
   int returns = 0, groups = 0;
@@ -487,7 +487,7 @@ inline void mixerStageChecks(MixRig& R) {
     M->opts.meters = true;
     M->optsChanged();
     R.settle(0.2);
-    check(P->hidden() && !P->testing(), "so do the Level meters over it");
+    check(P->hidden() && !P->testing(), "so do the Level Meters over it");
     M->opts.meters = false;
     M->optsChanged();
     R.settle(0.2);

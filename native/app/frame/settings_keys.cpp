@@ -203,7 +203,7 @@ class KeyLine : public View {
       m.run = [this, q] { act(q); };
       return m;
     };
-    openMenu(*window(), {item(fKeys.empty() ? "Give it a key…" : "Change key…", Change, false), item("Take key away", Off, fKeys.empty()), item("Put back to default", Back, !fChanged)}, at);
+    openMenu(*window(), {item(fKeys.empty() ? "Give It a Key…" : "Change Key…", Change, false), item("Take Key Away", Off, fKeys.empty()), item("Put Back to Default", Back, !fChanged)}, at);
   }
   void tell(bool in) {
     if (!fL.say()) return;
@@ -607,7 +607,7 @@ class KeysPage : public View {
     std::vector<ui::MenuItem> items;
     for (const CommandDef* c : on(k, m)) {
       ui::MenuItem a, b;
-      a.label = "Change key of “" + c->title + "”…";
+      a.label = "Change Key of “" + c->title + "”…";
       a.disabled = b.disabled = !fReg.ownKey;
       a.run = [this, id = c->id, k] { fList->later([this, id, k] { fList->findKey(k, 0, true); fList->waitFor(id); }); };
       b.label = "Take key away from “" + c->title + "”";
@@ -617,7 +617,7 @@ class KeysPage : public View {
     }
     if (items.empty()) {
       ui::MenuItem f;
-      f.label = "Nothing is on " + Registry::shortcutText(k, m) + ". It is free";
+      f.label = "Nothing Is on " + Registry::shortcutText(k, m) + ". It is free";
       f.disabled = true;
       items.push_back(std::move(f));
     }

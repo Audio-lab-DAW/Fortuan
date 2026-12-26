@@ -451,11 +451,11 @@ std::vector<MenuItem> PianoRoll::foldItems() {
 // ---- menus
 std::vector<MenuItem> PianoRoll::chordItems() {
   MenuItem head;
-  head.label = "Draw and Paint write";
+  head.label = "Draw and Paint Write";
   head.head = true;
   std::vector<MenuItem> it{head};
   for (MenuItem& m : stampItems()) it.push_back(std::move(m));
-  head.label = "Keyboard piano";
+  head.label = "Keyboard Piano";
   it.push_back(head);
   for (MenuItem& m : pianoItems()) it.push_back(std::move(m));
   return it;
@@ -491,14 +491,14 @@ std::vector<MenuItem> PianoRoll::moreItems() {
     it.push_back(s);
   }
   if (f >= 2) {
-    it.push_back({"Capture what you just played", [this] { capture(); }});
+    it.push_back({"Capture What You Just Played", [this] { capture(); }});
     it.push_back(pickItem("Step input", fStepIn, [this] { setStepIn(!fStepIn); }));
-    it.push_back({"Capture settings…", [this] { captureMenu(under(fBar->more)); }});
+    it.push_back({"Capture Settings…", [this] { captureMenu(under(fBar->more)); }});
     it.push_back(pickItem("Hear notes while you draw", noteSound, [this] { noteSound = !noteSound; refreshBar(); }));
   }
   if (!slotClip) {
     MenuItem v;
-    v.label = "Clip version: " + versionNow();
+    v.label = "Clip Version: " + versionNow();
     v.kids = versionItems();
     it.push_back(std::move(v));
   }
@@ -516,7 +516,7 @@ std::vector<MenuItem> PianoRoll::moreItems() {
   }
   if (none || !fTrackBoxes->has(NoteBoxes::Selected)) {
     line();
-    it.push_back({"Pitch, start, length and velocity…", [this] { openNumbers(); }});
+    it.push_back({"Pitch, Start, Length and Velocity…", [this] { openNumbers(); }});
   }
   if (none || !fTrackBoxes->has(NoteBoxes::NoteTools)) {
     line();

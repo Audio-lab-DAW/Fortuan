@@ -97,8 +97,8 @@ void PianoRoll::chordPick(SkPoint at, int i) {
   const pr::Key7 k = laneKey7();
   auto change = [this, i, c](auto f) { return [this, i, c, f] { pr::LaneChord n = c; f(n); setLaneChord(i, n, "Change chord"); }; };
   std::vector<MenuItem> it, row;
-  it.push_back(head(pr::chordName(c.r, c.q) + " · bar " + barNo(c.b) + " · " + pr::roman(k, c)));
-  it.push_back(head("Chords of key (" + keyName() + ")"));
+  it.push_back(head(pr::chordName(c.r, c.q) + " · Bar " + barNo(c.b) + " · " + pr::roman(k, c)));
+  it.push_back(head("Chords of Key (" + keyName() + ")"));
   for (int d = 1; d <= 7; ++d) {
     const pr::LaneChord x = pr::degree(k, d);
     row.push_back(lit(pr::chordName(x.r, x.q), x.r == c.r && x.q == c.q, change([x](pr::LaneChord& n) { n.r = x.r; n.q = x.q; })));
@@ -123,23 +123,23 @@ void PianoRoll::chordPick(SkPoint at, int i) {
     std::string name;
     const pr::Lane set = chordSetNow(name);
     for (const auto& x : set) row.push_back(lit(pr::chordName(x.r, x.q), x.r == c.r && x.q == c.q, change([x](pr::LaneChord& n) { n.r = x.r; n.q = x.q; })));
-    if (!row.empty()) { it.push_back(head("From chord set “" + name + "”")); it.push_back(chips("Chord set", std::move(row))); row.clear(); }
+    if (!row.empty()) { it.push_back(head("From Chord Set “" + name + "”")); it.push_back(chips("Chord set", std::move(row))); row.clear(); }
   }
   it.push_back(head("Length"));
   for (auto [l, n] : std::vector<std::pair<double, const char*>>{{1, "1 beat"}, {2, "2 beats"}, {4, "1 bar"}, {8, "2 bars"}, {16, "4 bars"}})
     row.push_back(lit(n, std::fabs(l - c.l) < 1e-6, change([l = l](pr::LaneChord& x) { x.l = l; })));
   it.push_back(chips("Length", std::move(row)));
   it.push_back({"-"});
-  it.push_back(item("Duplicate after it", [this, i] { duplicateChord(i); }));
-  it.push_back(item("Split in half", [this, i] { splitChord(i); }));
+  it.push_back(item("Duplicate After It", [this, i] { duplicateChord(i); }));
+  it.push_back(item("Split in Half", [this, i] { splitChord(i); }));
   it.back().disabled = c.l < 0.5;
-  it.push_back(item("Chord window…", [this] { openChords(); }));
+  it.push_back(item("Chord Window…", [this] { openChords(); }));
   it.back().sub = "Chord strip, progressions";
-  MenuItem more = item("Chord lane", nullptr);
+  MenuItem more = item("Chord Lane", nullptr);
   more.kids = laneItems(at, c.b);
   it.push_back(more);
   it.push_back({"-"});
-  MenuItem del = item("Delete chord", [this, i] { deleteChord(i); });
+  MenuItem del = item("Delete Chord", [this, i] { deleteChord(i); });
   del.shortcut = "⌫";
   del.danger = true;
   it.push_back(del);
@@ -152,8 +152,8 @@ std::vector<MenuItem> PianoRoll::laneItems(SkPoint at, double sb) {
   double a, e;
   fillRange(sb, a, e);
   const pr::Key7 k = laneKey7();
-  it.push_back(item("Add a chord here", [this, at, sb] { const int i = addChord(sb); if (i >= 0) chordPick(at, i); }));
-  MenuItem fill = item("Fill a progression", nullptr);
+  it.push_back(item("Add a Chord Here", [this, at, sb] { const int i = addChord(sb); if (i >= 0) chordPick(at, i); }));
+  MenuItem fill = item("Fill a Progression", nullptr);
   fill.sub = (S->loopOn && a == S->loopA ? std::string("Over loop") : std::to_string((int)std::lround((e - a) / 4)) + " bars from bar " + barNo(a)) + ", in " + keyName();
   for (bool sev : {false, true}) {
     if (sev) fill.kids.push_back({"-"});
@@ -170,14 +170,14 @@ std::vector<MenuItem> PianoRoll::laneItems(SkPoint at, double sb) {
     pr::Lane set = chordSetNow(name);
     if (set.size() > 4) set.resize(4);
     for (const auto& c : set) list += pr::chordName(c.r, c.q) + " ";
-    if (!set.empty()) { it.push_back(item("Fill from chord set “" + name + "”", [this, a, e, set, name] { fillProgression(a, e, set, name); })); it.back().sub = list + "one per bar"; }
+    if (!set.empty()) { it.push_back(item("Fill From Chord Set “" + name + "”", [this, a, e, set, name] { fillProgression(a, e, set, name); })); it.back().sub = list + "one per bar"; }
   }
-  it.push_back(item("Chords from this clip", [this] { chordsFromClip(); }));
+  it.push_back(item("Chords From This Clip", [this] { chordsFromClip(); }));
   it.back().disabled = clipId.empty();
-  it.push_back(item("Fit notes to chord lane", [this] { fitToLane(); }));
+  it.push_back(item("Fit Notes to Chord Lane", [this] { fitToLane(); }));
   it.back().disabled = lane.empty() || clipId.empty();
   it.push_back({"-"});
-  MenuItem nf = item("New track that follows", nullptr);
+  MenuItem nf = item("New Track That Follows", nullptr);
   nf.sub = "Chord lane alone";
   nf.disabled = !newInstrument;
   struct F { const char *m, *inst, *name, *sub; };
@@ -187,14 +187,14 @@ std::vector<MenuItem> PianoRoll::laneItems(SkPoint at, double sb) {
     nf.kids.back().sub = f.sub;
   }
   it.push_back(nf);
-  it.push_back(item("Chord window…", [this] { openChords(); }));
-  it.push_back(item("Chord sets…", [this] { runCommand("browser.chords"); }));
+  it.push_back(item("Chord Window…", [this] { openChords(); }));
+  it.push_back(item("Chord Sets…", [this] { runCommand("browser.chords"); }));
   it.back().sub = "Your saved sets of chords";
   it.push_back({"-"});
-  it.push_back(item("Clear all chords", [this] { writeLane({}, "Clear chord lane"); }));
+  it.push_back(item("Clear All Chords", [this] { writeLane({}, "Clear chord lane"); }));
   it.back().danger = true;
   it.back().disabled = S->chords().empty();
-  it.push_back(item(fS->chordRow && !fS->chordRow->hidden() ? "Hide chord lane" : "Show chord lane", [this] { showChordRow(!fS->chordRow || fS->chordRow->hidden()); }));
+  it.push_back(item(fS->chordRow && !fS->chordRow->hidden() ? "Hide Chord Lane" : "Show Chord Lane", [this] { showChordRow(!fS->chordRow || fS->chordRow->hidden()); }));
   return it;
 }
 
@@ -204,7 +204,7 @@ void PianoRoll::chordMenu(SkPoint at, double sb) {
   lane = S->chords();
   if (const int i = pr::laneAt(lane, sb); i >= 0) { chordPick(at, i); return; }
   std::vector<MenuItem> it = laneItems(at, sb);
-  it.insert(it.begin(), head("Chord lane"));
+  it.insert(it.begin(), head("Chord Lane"));
   openMenu(*window(), it, at);
 }
 

@@ -118,7 +118,7 @@ int midiAppChecks(const std::string& out) {
   check(L->hidden() && P.text("ui.hide.transport.midi") == "1", "View > MIDI In / Out Display off: gone from the bar");
   A->hideControl("transport.midi", false);
   frames(10);
-  check(!L->hidden() && P.flag("view.midiio"), "brought back with the bar's own Show again: the menu's switch is on too");
+  check(!L->hidden() && P.flag("view.midiio"), "brought back with the bar's own Show Again: the menu's switch is on too");
   A->hideControl("transport.midi", true);
   frames(10);
   check(L->hidden() && !P.flag("view.midiio"), "and hidden there: off in the menu");
@@ -149,7 +149,7 @@ int midiAppChecks(const std::string& out) {
   check(voices() == 0, "MPE off: the scene is as before");
   R.run("midi.mpe");
   frames(10);
-  check(voices() == 8, "MPE Input on: the selected instrument track has a voice for each finger, no other track");
+  check(voices() == 8, "MPE Input on: the Selected instrument track has a voice for each finger, no other track");
   std::vector<std::string> heard;
   A->onPlayedExpr = [&](const std::string& t, int p, char kind, float v, double) { heard.push_back(t + (kind == 'b' ? " bend " : kind == 's' ? " slide " : " press ") + std::to_string(p) + " " + std::to_string((int)std::lround(v * 100))); };
   m.inject("in:roli", {0x91, 60, 100});

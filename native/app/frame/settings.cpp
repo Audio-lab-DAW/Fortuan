@@ -446,7 +446,7 @@ class RowView : public View {
   }
   void backMenu(SkPoint at) {
     ui::MenuItem m;
-    m.label = "Put back to default";
+    m.label = "Put Back to Default";
     m.disabled = !hasValue(fRow) || fPrefs.isDefault(fRow.id);
     m.run = [this] { fPrefs.reset(fRow.id); };
     openMenu(*window(), {m}, at);

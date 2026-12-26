@@ -316,7 +316,7 @@ int pushAppChecks(const std::string& out) {
   press(p1::Select);
   check(S->tracks.size() == nT + 1, "Select adds the instrument as a track");
   const int t = A->selTrack;
-  check(S->trackValue(t).get("inst").isObj(), "and the new track is selected");
+  check(S->trackValue(t).get("inst").isObj(), "and the new track is Selected");
   press(AddFx);
   press(p1::Select);
   check(S->trackValue(t).get("fx").size() == 1, "Add Effect puts an effect on it");
@@ -649,7 +649,7 @@ int pushAppChecks(const std::string& out) {
 
     // MIDI learn
     press(p1::User);
-    check(app->controllers()->hub().maps().learnOn() && has(p->lcd()[0], "MIDI learn"), "User: MIDI learn");
+    check(app->controllers()->hub().maps().learnOn() && has(p->lcd()[0], "MIDI Learn"), "User: MIDI Learn");
     press(p1::User);
     check(!app->controllers()->hub().maps().learnOn() && app->controllers()->hub().maps().all().empty(), "User again: off, nothing learned");
     press(Row2 + 1);

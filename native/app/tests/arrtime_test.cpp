@@ -387,7 +387,7 @@ int main(int argc, char** argv) {
     click(P(R->sectionRect(1), 0.5f));
     press(Key::Enter);
     type("Second");
-    check(A->song()->sections[1].name == "Second" && A->selectedSection() == 1, "Enter renames the selected section (" + A->song()->sections[1].name + ")");
+    check(A->song()->sections[1].name == "Second" && A->selectedSection() == 1, "Enter renames the Selected section (" + A->song()->sections[1].name + ")");
     // the commands
     A->locate(0);
     A->selectSection(-1);
@@ -1156,7 +1156,7 @@ int main(int argc, char** argv) {
     press1(X(16), mid, kPrimary);
     word("Hook");
     key(Key::Enter);
-    check(kept() == "Hook:8-24 ", "the same loop again: renamed, not kept twice; the old name was selected (" + kept() + ")");
+    check(kept() == "Hook:8-24 ", "the same loop again: renamed, not kept twice; the old name was Selected (" + kept() + ")");
     // the old functions of the loop
     press1(X(16), mid);
     const bool off = !A->song()->loopOn;
@@ -1205,15 +1205,15 @@ int main(int argc, char** argv) {
     key(Key::Enter);
     check(kept() == "Verse:8-24 Fill:60-64 ", "Rename (" + kept() + ")");
     menu();
-    choose("Loop it");
-    check(A->song()->loopOn && eq(A->song()->loopA, 8), "Loop it");
+    choose("Loop It");
+    check(A->song()->loopOn && eq(A->song()->loopA, 8), "Loop It");
     A->loopRange(32, 48);
     const size_t had = A->song()->sections.size();
     menu();
-    choose("Make section");
+    choose("Make Section");
     {
       const int i = A->song()->sectionAt(9);
-      check(i >= 0 && A->song()->sections[i].name == "Verse" && eq(A->song()->sections[i].start, 8) && eq(A->song()->sections[i].len, 16), "Make section");
+      check(i >= 0 && A->song()->sections[i].name == "Verse" && eq(A->song()->sections[i].start, 8) && eq(A->song()->sections[i].len, 16), "Make Section");
       bool apart = true;
       const auto& L = A->song()->sections;
       for (size_t k = 0; k + 1 < L.size(); ++k) apart = apart && L[k].start + L[k].len <= L[k + 1].start + 1e-6;
@@ -1247,7 +1247,7 @@ int main(int argc, char** argv) {
       check(order && L.size() == A->song()->sections.size() + A->song()->markers.size() + 2, "every section, marker and kept loop, by position (" + std::to_string(L.size()) + ")");
       const song::Section& s0 = A->song()->sections[0];
       const auto first = std::find_if(L.begin(), L.end(), [](const ui::Place& p) { return p.kind == ui::Place::Section; });
-      check(first != L.end() && first->name == s0.name && first->bars == "1 to " + std::to_string((int)std::lround(s0.len / 4) + 1) && first->what == std::to_string((int)std::lround(s0.len / 4)) + " bars", "a section's row says its bars (" + first->bars + ", " + first->what + ", " + first->time + ")");
+      check(first != L.end() && first->name == s0.name && first->bars == "1 to " + std::to_string((int)std::lround(s0.len / 4) + 1) && first->what == std::to_string((int)std::lround(s0.len / 4)) + " Bars", "a section's row says its bars (" + first->bars + ", " + first->what + ", " + first->time + ")");
       check(mk >= 0 && L[mk].bars == "11" && L[mk].what == "marker" && lp >= 0 && L[lp].bars == "3 to 7" && L[lp].what == "loop", "so do a marker and a kept loop");
       move(list->rowRect(std::max(lp, 0)).centerX(), list->rowRect(std::max(lp, 0)).centerY());
       settle();
@@ -1278,7 +1278,7 @@ int main(int argc, char** argv) {
       if (list) {
         const SkRect r = list->rowRect(std::max(lp, 0));
         press1(r.centerX(), r.centerY(), 0, 1);
-        check(find("Make section") != nullptr, "a right-click on a row has its menu");
+        check(find("Make Section") != nullptr, "a right-click on a row has its menu");
       }
       choose("Remove");
       check(kept() == "Fill:60-64 ", "Remove (" + kept() + ")");

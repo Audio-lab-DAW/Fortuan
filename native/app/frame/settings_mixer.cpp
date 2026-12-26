@@ -38,7 +38,7 @@ class MixerPage : public View {
     b.menu = [this](const std::string& part, SkPoint at) {
       const std::string id = part == "pic.on" ? "mixer.picture" : part;
       ui::MenuItem m;
-      m.label = "Put back to default";
+      m.label = "Put Back to Default";
       m.disabled = fP.isDefault(id);
       m.run = [&p = fP, id] { p.reset(id); };
       openMenu(*window(), {m}, at);

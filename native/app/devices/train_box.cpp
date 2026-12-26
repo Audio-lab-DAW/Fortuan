@@ -67,7 +67,7 @@ TrainBox::TrainBox(Host h) : fHost(std::move(h)) {
     std::vector<ui::MenuItem> items;
     const TrainLive* v = fHost.live ? fHost.live() : nullptr;
     for (int m : trainMinutes()) {
-      ui::MenuItem i{std::to_string(m) + " minutes", [this, m] { ask(TrainAsk::Minutes, std::to_string(m)); }};
+      ui::MenuItem i{std::to_string(m) + " Minutes", [this, m] { ask(TrainAsk::Minutes, std::to_string(m)); }};
       i.check = true;
       i.checked = v && v->minutes == m;
       items.push_back(std::move(i));
@@ -112,8 +112,8 @@ void TrainBox::addMenu() {
   if (fHost.song) own = fHost.song();
   if (own.empty() || !window()) { ask(TrainAsk::AddFiles); return; }
   std::vector<ui::MenuItem> items;
-  items.push_back({"Choose files\xE2\x80\xA6", [this] { ask(TrainAsk::AddFiles); }});
-  ui::MenuItem head{"Recordings of this song"};
+  items.push_back({"Choose Files\xE2\x80\xA6", [this] { ask(TrainAsk::AddFiles); }});
+  ui::MenuItem head{"Recordings of This Song"};
   head.head = true;
   items.push_back(std::move(head));
   for (auto& [id, text] : own) items.push_back({text, [this, id = id] { ask(TrainAsk::AddSong, id); }});

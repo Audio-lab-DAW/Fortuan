@@ -263,7 +263,7 @@ void DevicePanel::remoteMenu(int slot, SkPoint at) {
   ui::MenuItem head{"Dial " + std::to_string(slot + 1) + (q ? " \xC2\xB7 " + q->label : "")};
   head.head = true;
   items.push_back(std::move(head));
-  items.push_back({q ? "Map to another dial\xE2\x80\xA6" : "Map to a dial\xE2\x80\xA6", on([slot](DevicePanel& p) { if (p.fRcMap != slot) p.mapRemote(slot); })});
+  items.push_back({q ? "Map to Another Dial\xE2\x80\xA6" : "Map to a Dial\xE2\x80\xA6", on([slot](DevicePanel& p) { if (p.fRcMap != slot) p.mapRemote(slot); })});
   if (q && fD.type != "vst3") {
     const bool band = key.rfind("band.", 0) == 0;
     std::function<void()> stop;
@@ -287,13 +287,13 @@ void DevicePanel::remotePageMenu(int page, SkPoint at) {
   ui::MenuItem head{name};
   head.head = true;
   items.push_back(std::move(head));
-  if (fHost->askName) items.push_back({"Rename page\xE2\x80\xA6", [h = fHost, edit, page, name] {
+  if (fHost->askName) items.push_back({"Rename Page\xE2\x80\xA6", [h = fHost, edit, page, name] {
     h->askName("Name of this page", name, [edit, page, name](const std::string& to) {
       if (to.empty() || to == name) return;
       edit([&](DevicePanel& p) { p.editRemotes([&](std::vector<RemotePage>& P) { if (page < (int)P.size()) P[(size_t)page].name = to; }); });
     });
   }});
-  if (pages.size() > 1) items.push_back({"Remove page", [edit, page] {
+  if (pages.size() > 1) items.push_back({"Remove Page", [edit, page] {
     edit([&](DevicePanel& p) {
       p.mapRemote(-1);
       p.editRemotes([&](std::vector<RemotePage>& P) { if (page < (int)P.size() && P.size() > 1) P.erase(P.begin() + page); });

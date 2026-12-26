@@ -907,7 +907,7 @@ int main(int argc, char** argv) {
     auto rules = ui::slotRules(A, tid[1], sceneId, [&] { A->edited(false); });
     std::string names;
     for (auto& m : rules) names += m.label + "|";
-    check(names == "A click on it|When it starts|Launch quantise|After it has played|Otherwise, by chance|Loop length|", "the rules of a clip: " + names);
+    check(names == "A Click on It|When It Starts|Launch Quantise|After It Has Played|Otherwise, by Chance|Loop Length|", "the rules of a clip: " + names);
     rules[0].kids[1].run();
     check(S->ses.slot(tid[1], sceneId)->press == "hold", "a click plays while held");
     ui::slotRules(A, tid[1], sceneId, [&] { A->edited(false); })[0].kids[2].run();

@@ -183,7 +183,7 @@ int pushWindowChecks(const std::string& out) {
     p->goPage(pic::Note);
     app->controllers()->hub().model().setMetronome(false);
     frames(3);
-    check(!app->controllers()->hub().maps().learnOn(), "another page ends MIDI learn");
+    check(!app->controllers()->hub().maps().learnOn(), "another page ends MIDI Learn");
   }
   // a knob and the wheel
   p->goPage(pic::Device);

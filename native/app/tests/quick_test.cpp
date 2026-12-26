@@ -279,7 +279,7 @@ void testChop(Rig& R) {
   R.at(PointerEvent::Move, R.x(20), R.y(0) - 42);
   R.at(PointerEvent::Up, R.x(20), R.y(0) - 42);
   R.app->modifiers(0);  // Command is let go first, as on a Mac
-  check(R.even(0, 0, 2, 4) && R.even(1, 4, 1.5, 4) && A->chopN == 0, "Chop: dragging up does the same, for all selected clips, and letting go of Command ends it");
+  check(R.even(0, 0, 2, 4) && R.even(1, 4, 1.5, 4) && A->chopN == 0, "Chop: dragging up does the same, for all Selected clips, and letting go of Command ends it");
   R.up(Key::E);
   R.tap(Key::Z, kPrimary);
   check(R.song() == was, "Chop: and one undo again");
@@ -326,7 +326,7 @@ void testChop(Rig& R) {
   const std::vector<song::Song::ENote> ns = R.S->clipNotes("m1");
   int half = 0;
   for (auto& k : ns) half += k.p == 57 && same(k.l, .5);
-  check(ns.size() == 6 && half == 4 && R.S->tracks[1].clips.size() == 1, "Chop: selected notes in the note editor, the clip stays whole (" + std::to_string(ns.size()) + " notes)");
+  check(ns.size() == 6 && half == 4 && R.S->tracks[1].clips.size() == 1, "Chop: Selected Notes in the note editor, the clip stays whole (" + std::to_string(ns.size()) + " notes)");
   R.tap(Key::Z, kPrimary);
   check(R.song() == was, "Chop: one undo for the notes");
   P->close();

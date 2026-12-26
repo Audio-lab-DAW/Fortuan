@@ -336,18 +336,18 @@ void ArrangeScreen::rangeMenu(SkPoint at) {
   if (more.empty()) {
     items.push_back({"-"});
     MenuItem h;
-    h.label = "Transform (handles)";
+    h.label = "Transform (Handles)";
     h.shortcut = "=range.transform|⌘T";
     h.check = true;
     h.checked = fRangeBox->on();
     h.run = [this] { fRangeBox->toggle(); };
     items.push_back(std::move(h));
     MenuItem side;
-    side.label = "A pulled side";
+    side.label = "A Pulled Side";
     side.kids = fRangeBox->sideItems();
     items.push_back(std::move(side));
     MenuItem m;
-    m.label = fRangeBox->curvesOnly() ? "Scale, tilt or stretch curve" : "Stronger, weaker, tilt";
+    m.label = fRangeBox->curvesOnly() ? "Scale, Tilt or Stretch Curve" : "Stronger, Weaker, Tilt";
     m.kids = curveItems();
     items.push_back(std::move(m));
     add("Backwards", [this] { fRangeBox->turnTime(); }, "=range.backwards");
@@ -361,7 +361,7 @@ void ArrangeScreen::rangeMenu(SkPoint at) {
   }
   items.push_back({"-"});
   MenuItem all;
-  all.label = "On every track";
+  all.label = "On Every Track";
   auto kid = [&](const char* l, std::function<void()> f, bool danger = false) { MenuItem m; m.label = l; m.run = std::move(f); m.danger = danger; all.kids.push_back(std::move(m)); };
   kid("Cut this time", [this] { if (runCmd) runCmd("time.cut"); });
   kid("Copy this time", [this] { if (runCmd) runCmd("time.copy"); });

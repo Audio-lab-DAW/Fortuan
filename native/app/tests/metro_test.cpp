@@ -395,7 +395,7 @@ int main(int argc, char** argv) {
       r.frames(20);
       r.png(out + "/5-tempo-menu.png", SkRect::MakeLTRB(mr.left() - 200, mr.top() - 10, mr.right() + 200, A->transportRow()->winRect().bottom()));
       const double tapped = taps(row, 4, 500);
-      check(std::fabs(S->bpm - tapped) < 8 && S->bpm == std::round(S->bpm), "its first row is Tap tempo: four clicks half a second apart set about 120 BPM (" + std::to_string(S->bpm) + ", tapped " + std::to_string(tapped) + ")");
+      check(std::fabs(S->bpm - tapped) < 8 && S->bpm == std::round(S->bpm), "its first row is Tap Tempo: four clicks half a second apart set about 120 BPM (" + std::to_string(S->bpm) + ", tapped " + std::to_string(tapped) + ")");
       check(std::fabs(A->tempoField()->value() - S->bpm) < 1e-6, "the number in the bar shows the tapped tempo at once (" + std::to_string(A->tempoField()->value()) + ")");
       { const auto ls = r.app->ui().layers(); check(std::find(ls.begin(), ls.end(), menu) != ls.end(), "and the menu stays open for the next tap"); }
       r.png(out + "/6-tempo-menu-tapped.png", SkRect::MakeLTRB(mr.left() - 200, mr.top() - 60, mr.right() + 200, A->transportRow()->winRect().bottom() + 4));

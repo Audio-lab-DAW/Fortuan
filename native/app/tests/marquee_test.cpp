@@ -431,12 +431,12 @@ int main(int argc, char** argv) {
   fresh();
   A->select({midi}, false); frame();
   key1(Key::T, kPrimary);
-  check(box.on() && box.shown() && about(A->range.a, O, 1e-6) && about(A->range.b, O + 16, 1e-6) && A->range.top == rowM && A->selected().empty() && S->tracks.size() == many, "Cmd+T on a selected clip: the handles stand around it");
+  check(box.on() && box.shown() && about(A->range.a, O, 1e-6) && about(A->range.b, O + 16, 1e-6) && A->range.top == rowM && A->selected().empty() && S->tracks.size() == many, "Cmd+T on a Selected clip: the handles stand around it");
   shot("around-clip");
   A->setRange({});
   key1(Key::T, kPrimary);
   S = A->song();
-  check(S->tracks.size() == many + 1, "with nothing drawn and nothing selected it is a new audio track");
+  check(S->tracks.size() == many + 1, "with nothing drawn and nothing Selected it is a new audio track");
   A->undo(); frame();
   S = A->song();
 

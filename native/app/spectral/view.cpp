@@ -938,8 +938,8 @@ void EditorBox::songChanged() {
 void EditorBox::viewMenu() {
   std::vector<ui::MenuItem> m;
   auto item = [&](const std::string& n, bool on, std::function<void()> run) { ui::MenuItem i; i.label = n; i.check = true; i.checked = on; i.run = std::move(run); m.push_back(std::move(i)); };
-  item("Log frequency", !look().linear, [this] { look().linear = false; fWantRender = true; soon(); });
-  item("Linear frequency", look().linear, [this] { look().linear = true; fWantRender = true; soon(); });
+  item("Log Frequency", !look().linear, [this] { look().linear = false; fWantRender = true; soon(); });
+  item("Linear Frequency", look().linear, [this] { look().linear = true; fWantRender = true; soon(); });
   m.push_back({"-"});
   for (double d : {-60., -80., -100., -120.}) item(fmt("Quietest level \u2212%.0f dB", -d), look().floorDb == d, [this, d] { look().floorDb = d; fWantRender = true; soon(); });
   const SkRect r = fSpecBtn->winRect();

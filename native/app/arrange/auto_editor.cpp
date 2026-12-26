@@ -917,7 +917,7 @@ void AutoEditor::rangeMenu(SkPoint at) {
   }
   m.push_back({"-"});
   MenuItem z;
-  z.label = "Zoom to range";
+  z.label = "Zoom to Range";
   z.run = [this] { if (View::alive(this)) lookAt(); };
   m.push_back(std::move(z));
   openMenu(*window(), std::move(m), at);

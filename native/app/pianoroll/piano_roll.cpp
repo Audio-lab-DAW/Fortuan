@@ -565,22 +565,22 @@ std::string PianoRoll::capture() {
 
 void PianoRoll::captureMenu(SkPoint at) {
   std::vector<MenuItem> items;
-  items.push_back({"Capture MIDI now", [this] { capture(); }});
+  items.push_back({"Capture MIDI Now", [this] { capture(); }});
   items.push_back({"-"});
-  MenuItem g; g.label = "A phrase ends after a silence of";
-  for (double s : {4.0, 10.0, 30.0}) { MenuItem m; m.label = std::to_string((int)s) + " seconds"; m.check = true; m.checked = capGap == s; m.run = [this, s] { capGap = s; }; g.kids.push_back(m); }
+  MenuItem g; g.label = "A Phrase Ends After a Silence Of";
+  for (double s : {4.0, 10.0, 30.0}) { MenuItem m; m.label = std::to_string((int)s) + " Seconds"; m.check = true; m.checked = capGap == s; m.run = [this, s] { capGap = s; }; g.kids.push_back(m); }
   items.push_back(g);
-  MenuItem q; q.label = "Quantize capture";
+  MenuItem q; q.label = "Quantize Capture";
   for (auto [l, v] : std::vector<std::pair<const char*, int>>{{"Off: keep my timing", 0}, {"1/16 notes", 16}, {"1/8 notes", 8}, {"1/4 notes", 4}}) {
     MenuItem m; m.label = l; m.check = true; m.checked = capQuant == v; m.run = [this, v = v] { capQuant = v; }; q.kids.push_back(m);
   }
   items.push_back(q);
-  MenuItem pl; pl.label = "Place it";
-  { MenuItem m; m.label = "Where I played it (when the song was running)"; m.check = true; m.checked = capWherePlayed; m.run = [this] { capWherePlayed = true; }; pl.kids.push_back(m); }
-  { MenuItem m; m.label = "At playhead"; m.check = true; m.checked = !capWherePlayed; m.run = [this] { capWherePlayed = false; }; pl.kids.push_back(m); }
+  MenuItem pl; pl.label = "Place It";
+  { MenuItem m; m.label = "Where I Played It (When the Song Was Running)"; m.check = true; m.checked = capWherePlayed; m.run = [this] { capWherePlayed = true; }; pl.kids.push_back(m); }
+  { MenuItem m; m.label = "At Playhead"; m.check = true; m.checked = !capWherePlayed; m.run = [this] { capWherePlayed = false; }; pl.kids.push_back(m); }
   items.push_back(pl);
   items.push_back({"-"});
-  items.push_back({"Forget notes played so far", [this] { played.clear(); refreshBar(); }});
+  items.push_back({"Forget Notes Played So Far", [this] { played.clear(); refreshBar(); }});
   openMenu(*window(), items, at);
 }
 
@@ -598,7 +598,7 @@ void PianoRoll::ghostMenu(SkPoint at) {
     m.run = [this, id] { if (!ghostTracks.erase(id)) ghostTracks.insert(id); refreshBar(); fCanvas->invalidate(); };
     items.push_back(m);
   }
-  if (items.empty()) { MenuItem m; m.label = "No other instrument tracks"; m.disabled = true; items.push_back(m); }
+  if (items.empty()) { MenuItem m; m.label = "No Other Instrument Tracks"; m.disabled = true; items.push_back(m); }
   else { items.push_back({"-"}); items.push_back({"None", [this] { ghostTracks.clear(); refreshBar(); fCanvas->invalidate(); }}); }
   openMenu(*window(), items, at);
 }
@@ -702,12 +702,12 @@ std::vector<MenuItem> PianoRoll::keyItems() {
   items.push_back(h);
   const auto& S = pr::scales();
   for (size_t i = 0; i < S.size(); ++i) {
-    MenuItem m; m.label = i == 0 ? "No key (chromatic)" : S[i].name; m.check = true; m.checked = scale == (int)i;
+    MenuItem m; m.label = i == 0 ? "No Key (Chromatic)" : S[i].name; m.check = true; m.checked = scale == (int)i;
     m.run = [this, i] { scale = (int)i; refreshBar(); fCanvas->invalidate(); keyPicked(); };
     items.push_back(m);
   }
   items.push_back({"-"});
-  items.push_back({"Fit selected notes into key", [this] {
+  items.push_back({"Fit Selected Notes Into Key", [this] {
     if (scale <= 0) return;
     std::vector<int> s = selected();
     if (s.empty()) for (size_t i = 0; i < notes.size(); ++i) s.push_back((int)i);
@@ -720,10 +720,10 @@ std::vector<MenuItem> PianoRoll::keyItems() {
 // the keyboard piano: one key plays a chord, scale lock, Chord Match
 std::vector<MenuItem> PianoRoll::pianoItems() {
   std::vector<MenuItem> items;
-  { MenuItem m; m.label = "Scale lock (keys play only notes of the key)"; m.check = true; m.checked = scaleLock; m.run = [this] { scaleLock = !scaleLock; refreshBar(); }; items.push_back(m); }
-  { MenuItem m; m.label = "Chords (one key plays a chord of the key)"; m.check = true; m.checked = chords; m.run = [this] { chords = !chords; if (chords) chordMatch = false; refreshBar(); }; items.push_back(m); }
+  { MenuItem m; m.label = "Scale Lock (Keys Play Only Notes of the Key)"; m.check = true; m.checked = scaleLock; m.run = [this] { scaleLock = !scaleLock; refreshBar(); }; items.push_back(m); }
+  { MenuItem m; m.label = "Chords (One Key Plays a Chord of the Key)"; m.check = true; m.checked = chords; m.run = [this] { chords = !chords; if (chords) chordMatch = false; refreshBar(); }; items.push_back(m); }
   MenuItem cm; cm.label = "Chord Match";
-  { MenuItem m; m.label = "On (A S D F G H J K chords, W E T Y U O P notes that fit)"; m.check = true; m.checked = chordMatch;
+  { MenuItem m; m.label = "On (A S D F G H J K Chords, W E T Y U O P Notes That Fit)"; m.check = true; m.checked = chordMatch;
     m.run = [this] { chordMatch = !chordMatch; keysOn = chordMatch; if (chordMatch) { chords = false; if (scale <= 0) scale = 1; } refreshBar(); fCanvas->invalidate(); }; cm.kids.push_back(m); }
   cm.kids.push_back({"-"});
   const auto& CS = pr::chordSets();
@@ -738,7 +738,7 @@ std::vector<MenuItem> PianoRoll::pianoItems() {
 
 void PianoRoll::keyMenu(SkPoint at) {
   std::vector<MenuItem> items = keyItems();
-  MenuItem kp; kp.label = "Keyboard piano";
+  MenuItem kp; kp.label = "Keyboard Piano";
   kp.kids = pianoItems();
   items.push_back(kp);
   openMenu(*window(), items, at);

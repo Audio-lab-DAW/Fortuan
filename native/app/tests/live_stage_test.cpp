@@ -460,7 +460,7 @@ void screen(const std::string& out, const std::string& theme) {
   check(S->partMacros(B)[0].name == "Dark", "its name is typed there");
   a.key(Key::Escape);
   a.settle(0.2);
-  check(A->mapping() < 0 && !a.find("Mapping") && ui::stageOf(A), "Esc: done, the Stage window stays");
+  check(A->mapping() < 0 && !a.find("Mapping") && ui::stageOf(A), "Esc: done, the Stage Window stays");
 
   // ---- turning
   const auto macro = [&](int m) { return S->partMacros(B)[(size_t)m]; };

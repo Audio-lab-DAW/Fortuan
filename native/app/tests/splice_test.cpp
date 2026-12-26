@@ -506,7 +506,7 @@ void whole(const std::string& out) {
 
   // ---- what goes with it
   a.click(a.at(0), 1);
-  check(a.pick("Goes with this"), "the menu has Goes with this");
+  check(a.pick("Goes with This"), "the menu has Goes with This");
   a.read();
   check(P->sounds().size() == 2 && P->sounds()[0].fits == "+2 semitones", "sounds that go with it");
   a.png("09-goes-with.png");

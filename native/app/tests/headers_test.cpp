@@ -160,7 +160,7 @@ int main(int argc, char** argv) {
     ArrCorner* corner = A->corner();
     check(corner->button(0).left() == 0 && A->archiveButton()->winRect().left() - corner->winRect().left() < 128, "no Controls button over the tracks: the small buttons start at the left");
     const ArrangeScreen::TrackMenu m = A->trackMenuFill(ti, 0, false, {300, 300});
-    const std::string l = "Track controls…";
+    const std::string l = "Track Controls…";
     check(m.end.size() > 2 && m.end[0].label == l && m.end[1].label == "-" && std::none_of(m.top.begin(), m.top.end(), [&](const auto& i) { return i.label == l; }), "the track menu has " + l + " low down, over Archive and Delete");
     if (!m.end.empty() && m.end[0].run) { auto f = m.end[0].run; f(); }
     settle();
@@ -299,12 +299,12 @@ int main(int argc, char** argv) {
   press(HdrWindow::Per);
   const size_t steps = S->history().undoSteps().size();
   drag(at(HpMute), sq(6, 3));
-  check(S->tracks[ti].hczd.isObj() && A->hdr.norm.classic() && !A->hdrGrid(other) && A->hdrGrid(ti), "Per track: only the selected track changes");
+  check(S->tracks[ti].hczd.isObj() && A->hdr.norm.classic() && !A->hdrGrid(other) && A->hdrGrid(ti), "Per Track: only the Selected track changes");
   check(S->history().undoSteps().size() == steps + 1, "... as one undo step");
   shot("10-per-track");
   A->selectTrack(other);
   settle();
-  check(A->hdrEdited(false).classic(), "the window follows the selected track");
+  check(A->hdrEdited(false).classic(), "the window follows the Selected track");
   A->selectTrack(ti);
   settle();
   const std::string saved = out + "/own.421";
@@ -759,11 +759,11 @@ int main(int argc, char** argv) {
         const auto runs = hd->selectedRuns();
         check(runs.size() == 2 && runs[0].first == row[0] && runs[0].last == row[1] && runs[1].first == row[3] && runs[1].last == row[3], "neighbours share one frame, a track that stands apart has its own");
         const float sx = S->tracks[row[3]].depth * 14.f + 2.5f, sy = A->rowTop(row[3]) - A->view().y0 + 36;
-        check(like(px(hd, {sx, sy}), SK_ColorWHITE) && !like(px(hd, {sx, A->rowTop(row[2]) - A->view().y0 + 36}), SK_ColorWHITE), "a selected track has a white number strip, the others have not");
+        check(like(px(hd, {sx, sy}), SK_ColorWHITE) && !like(px(hd, {sx, A->rowTop(row[2]) - A->view().y0 + 36}), SK_ColorWHITE), "a Selected track has a white number strip, the others have not");
         check(!hd->swelling(), "the light on the selection has settled: nothing moves any more");
         shot("flat-several");
         A->setTrackSel({});
-        check(hd->selectedRuns().size() == 1, "one selected track, one frame");
+        check(hd->selectedRuns().size() == 1, "one Selected track, one frame");
         check(A->outputOf(row[0]) == (S->tracks[row[0]].grp.empty() ? "Master" : S->tracks[S->trackIndex(S->tracks[row[0]].grp)].name), "a track says where it goes");
         settle(0.4);
         const SkRect s = hd->stripRect(row[1]);
@@ -917,7 +917,7 @@ int main(int argc, char** argv) {
     A->setTrackSel({S->tracks[f].id, S->tracks[f + 1].id});
     with(f + 3, 1, kPrimary);
     click(btn(f, 1));
-    check(row("solo") == "xx..0", "on one of several selected tracks: all of them, the others off: " + row("solo"));
+    check(row("solo") == "xx..0", "on one of several Selected Tracks: all of them, the others off: " + row("solo"));
     A->clearSolos();
     A->setTrackSel({});
     A->selectTrack(f);
@@ -941,7 +941,7 @@ int main(int argc, char** argv) {
     check(row("solo") == "xx..0", "held and moved on: these two only: " + row("solo"));
     app->frame().cmds.run("track.soloOnly");
     settle();
-    check(row("solo") == "x...0", "the command: only the selected track");
+    check(row("solo") == "x...0", "the command: only the Selected track");
     app->frame().cmds.run("track.soloOnly");
     settle();
     check(row("solo") == "xx..0", "... and back");
@@ -967,11 +967,11 @@ int main(int argc, char** argv) {
     st = steps();
     pe(PointerEvent::Down, v);
     for (int i = 1; i <= 5; ++i) pe(PointerEvent::Move, {v.x() - 4 * i, v.y()});
-    check(vol(1) < 0.39 && std::fabs(vol(1) / 0.4 - vol(0) / 0.8) < 1e-3, "one volume dragged: the other selected ones follow in the hand, by the same dB");
+    check(vol(1) < 0.39 && std::fabs(vol(1) / 0.4 - vol(0) / 0.8) < 1e-3, "one volume dragged: the other Selected ones follow in the hand, by the same dB");
     shot("several-volume");
     pe(PointerEvent::Up, {v.x() - 20, v.y()});
     settle();
-    check(vol(0) < 0.79 && std::fabs(vol(1) / 0.4 - vol(0) / 0.8) < 1e-3 && vol(2) == 0 && vol(3) == 0.5, "... and stay there; the track that is not selected stands still");
+    check(vol(0) < 0.79 && std::fabs(vol(1) / 0.4 - vol(0) / 0.8) < 1e-3 && vol(2) == 0 && vol(3) == 0.5, "... and stay there; the track that is not Selected stands still");
     check(steps() == st + 1, "one undo step (" + std::to_string(steps() - st) + ")");
     undo();
     check(vol(0) == 0.8 && vol(1) == 0.4, "one undo brings them back");

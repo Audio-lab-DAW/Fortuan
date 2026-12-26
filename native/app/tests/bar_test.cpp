@@ -588,7 +588,7 @@ int main(int argc, char** argv) {
       const auto* k = A->findControl(id);
       check(k && k->off && A->controlHidden(*k) && k->view->hidden(), std::string("not on the bar as built: ") + id);
     }
-    check(!view("transport.latency")->hidden(), "Low latency mode stays on the bar");
+    check(!view("transport.latency")->hidden(), "Low Latency Mode stays on the bar");
     floats("1920 wide");
     r.png(out + "/capture-floats-1920.png", around(A->transportRow(), 0));
     // an order saved before that day has Capture on the left and the two on the right: it changes neither
@@ -654,7 +654,7 @@ int main(int argc, char** argv) {
       r.frames(20);
       ui::View* menu = r.app->ui().topLayer();
       const std::vector<std::string> L = menuLabels();
-      for (const char* n : {"Low latency mode", "Buffer size, in samples", "Reduced latency when monitoring", "Audio settings…"})
+      for (const char* n : {"Low Latency Mode", "Buffer size, in samples", "Reduced latency when monitoring", "Audio settings…"})
         check(std::count(L.begin(), L.end(), n) >= 1, std::string("right-click on Low latency: ") + n);
       r.png(out + "/low-latency-menu.png", menu ? around(menu, 10) : SkRect::MakeWH(1920, 1080));
       r.png(out + "/low-latency-menu-window.png");
@@ -776,8 +776,8 @@ int main(int argc, char** argv) {
     check(B->isles().size() == 3, "an empty island is not there (" + std::to_string(B->isles().size()) + ")");
     api.resetAll();
     r.frames(30);
-    check(prefs.isDefault("ui.order.transport") && isle("transport.keyboard") == 2 && isle("transport.loudness") == 1 && left("transport.keyboard") < left("transport.performance") && K->grows() && B->isles().size() == 4, "Bring all back: every part on its island again");
-    check(view("transport.spectrum")->hidden(), "and the Spectrum is off the bar again");
+    check(prefs.isDefault("ui.order.transport") && isle("transport.keyboard") == 2 && isle("transport.loudness") == 1 && left("transport.keyboard") < left("transport.performance") && K->grows() && B->isles().size() == 4, "Bring All Back: every part on its island again");
+    check(view("transport.spectrum")->hidden(), "and the Spectrum is Off the Bar again");
     bothOnBar(true);
   }
   {  // Settings > Look > Customise the buttons: the transport bar island by island, with Left / Centre / Right
@@ -1239,7 +1239,7 @@ int main(int argc, char** argv) {
   }
   {  // Low latency mode: off by default, in the pill's menu, a blue dot on the pill
     ui::SettingsMark* K = A->settingsMark();
-    check(A->latency == 0 && K->lowLatency && K->lowLatency() == 0, "Low latency mode is off by default: no dot");
+    check(A->latency == 0 && K->lowLatency && K->lowLatency() == 0, "Low Latency Mode is off by default: no dot");
     r.png(out + "/pill-plain.png", around(K, 8));
     A->setLatency(2);
     r.frames(10);
@@ -1249,8 +1249,8 @@ int main(int argc, char** argv) {
     r.frames(20);
     r.png(out + "/pill-menu.png");
     bool found = false;
-    for (const std::string& t : menuLabels()) found = found || t.rfind("Low latency mode", 0) == 0;
-    check(found, "the pill's right-click menu has Low latency mode");
+    for (const std::string& t : menuLabels()) found = found || t.rfind("Low Latency Mode", 0) == 0;
+    check(found, "the pill's right-click menu has Low Latency Mode");
     closeMenus();
     r.frames(10);
     A->setLatency(0);
@@ -1452,7 +1452,7 @@ int main(int argc, char** argv) {
     r.press(mid(K), 1);
     r.frames(20);
     bool found = false;
-    for (const std::string& t : menuLabels()) found = found || t == "Spectrum overlay";
+    for (const std::string& t : menuLabels()) found = found || t == "Spectrum Overlay";
     check(found, "its right-click menu has the Spectrum");
     closeMenus();
     r.frames(10);
@@ -1505,7 +1505,7 @@ int main(int argc, char** argv) {
     r.press(mid(C), 1);
     r.frames(20);
     bool found = false;
-    for (const std::string& t : menuLabels()) found = found || t == "Spectrum overlay";
+    for (const std::string& t : menuLabels()) found = found || t == "Spectrum Overlay";
     check(found, "its right-click opens the Map's menu");
     closeMenus();
     if (!was) { A->showMap(false); r.frames(20); }

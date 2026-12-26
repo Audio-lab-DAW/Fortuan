@@ -476,11 +476,11 @@ int main(int argc, char** argv) {
           for (auto& m : ed->sizes()) for (auto& k : m.kids) if (k.label == label) return k.run;
           return {};
         };
-        check(kid("125") && kid("Scales it") && !ed->dragZooms(), "editor: the gear has scales, and a choice for the corner where the plug-in can have more room");
+        check(kid("125") && kid("Scales It") && !ed->dragZooms(), "editor: the gear has scales, and a choice for the corner where the plug-in can have more room");
         kid("125")();
         r.settle(3);
         check(std::fabs(ed->zoom() - 1.25) < 0.001 && ed->hole().width() == 625, "editor: 125 % from the gear");
-        kid("Scales it")();
+        kid("Scales It")();
         SkRect c = ed->winRect();
         const int sizes = countLines("\"size\"");
         r.drag({c.right() - 4, c.bottom() - 4}, {c.right() - 4 + 125, c.bottom() - 4 + 10});
@@ -491,7 +491,7 @@ int main(int argc, char** argv) {
         r.settle(3);
         r.shot("editor-gear");
         r.win().closeLayer(r.win().layers().back());
-        kid("Gives more room")();
+        kid("Gives More Room")();
         ed->setZoom(1);
         r.settle(3);
         // where a layer lies over the plug-in, the plug-in's own window lets the app show
@@ -897,7 +897,7 @@ int main(int argc, char** argv) {
     if (View* add = pw ? r.find(pw, "Add") : nullptr) r.click(add);  // the first of the list: Alpha EQ
     r.settle();
     r.shot("added");
-    check(S().value().get("tracks").at(0).get("fx").size() == 2 && key(fx(0, 1)) != k1 && !key(fx(0, 1)).empty(), "plug-ins window: Add puts one on the selected track");
+    check(S().value().get("tracks").at(0).get("fx").size() == 2 && key(fx(0, 1)) != k1 && !key(fx(0, 1)).empty(), "plug-ins window: Add puts one on the Selected track");
     if (pw) r.win().closeLayer(pw);
 
     // Settings > Plug-ins
@@ -1154,7 +1154,7 @@ int main(int argc, char** argv) {
     // selection
     r.app->arrangement()->sel = {"c2"};
     r.settle(30);
-    check(lastLine("\"action\":\"select\"").find("c2") != std::string::npos, "selection: another selected clip of the track is shown in the plug-in");
+    check(lastLine("\"action\":\"select\"").find("c2") != std::string::npos, "selection: another Selected clip of the track is shown in the plug-in");
     const int sels = countLines("\"action\":\"select\"");
     r.settle(60);
     check(countLines("\"action\":\"select\"") == sels, "selection: said once");

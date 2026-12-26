@@ -564,7 +564,7 @@ void screen(const std::string& out, const std::string& theme) {
   A->selectTrack(0);
   a.run("live.stage");
   ui::LiveStage* W = ui::stageOf(A);
-  if (!W) { check(false, "the Stage window opens"); return; }
+  if (!W) { check(false, "the Stage Window opens"); return; }
   a.app->ui().standLayer(W, {380, 30}, false);
   a.settle(0.2);
   const int B = S->partById("B");
@@ -578,7 +578,7 @@ void screen(const std::string& out, const std::string& theme) {
   a.settle(0.2);
   a.click(mid(W->mixButton()->winRect()));
   a.png("mix-menu.png");
-  ui::View* q = a.find("Store mix in this part");
+  ui::View* q = a.find("Store Mix in This Part");
   check(q != nullptr, "Own mix: its menu");
   if (q) a.click(mid(q->winRect()));
   check(!S->partMix(B).snap.empty() && eq(S->partMix(B).snap.at("t:t1:vol"), song::gainPos(S->tracks[0].vol)), "the mix is stored (" + std::to_string(S->partMix(B).snap.size()) + " knobs)");

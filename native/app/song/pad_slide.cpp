@@ -95,10 +95,10 @@ ui::MenuItem padSlideItem(const Value& track, std::function<void(const Value&)> 
   if (dials.empty()) return m;
   const PadSlide now = padSlide(track);
   const double amount = now.amount ? now.amount : kAmount;
-  m.label = "Slide on pads";
+  m.label = "Slide on Pads";
   m.value = now.dial ? now.dial->label : "Off";
   m.tip = "A finger that slides up or down its pad moves this dial, for its own note only. For a Push 3, Seaboard or LinnStrument with MPE Input on, and for the notes' Pad slide lane";
-  ui::MenuItem head{"Finger on its pad moves"};
+  ui::MenuItem head{"Finger on Its Pad Moves"};
   head.head = true;
   m.kids.push_back(std::move(head));
   auto dial = [&](const dev::ParamDef* q) {
@@ -119,7 +119,7 @@ ui::MenuItem padSlideItem(const Value& track, std::function<void(const Value&)> 
   off.checked = !now.dial;
   m.kids.push_back(std::move(off));
   m.kids.push_back({"-"});
-  ui::MenuItem far1{"How far"};
+  ui::MenuItem far1{"How Far"};
   far1.chips = true;
   for (int p : {-100, -50, 25, 50, 100}) {
     ui::MenuItem k{std::to_string(p) + "%", [set, p, key = now.dial ? now.dial->k : std::string("-")] { set(padSlideValue(key, p / 100.0)); }};

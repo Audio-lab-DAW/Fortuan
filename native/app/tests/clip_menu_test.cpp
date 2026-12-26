@@ -292,15 +292,15 @@ void testMenus(Rig& R) {
   R.A->select({"m1"}, false);
   R.menu("m1");
   if (R.app->ui().layers().empty()) { check(false, "a right-click on the clip opens its menu"); return; }
-  sameList(labels(R.app->ui().layers().back()), {"Notes · MIDI clip", "[Rename]", "[Duplicate]", "[Split]", "[Mute]", "[Delete]", "Lock", "Rotate what is in it", "Open in piano roll", "Make step sequencer clip",
-    "Chords from this clip → chord lane", "Make tempo follow this clip…", "Duplicate as linked copy", "Link with its 1 copy", "Quantize notes (1/16)", "Groove", "Transpose +1 octave", "Transpose −1 octave", "Join with next clip", "Bounce to audio",
-    "Export as MIDI file…", "Pitch bend range: 2 semitones", "Copy", "Cut", "Paste at playhead", "Stash", "Automation editor…", "Lock automation to song", "Show envelope"}, "the MIDI clip's menu has every old entry in the old order");
+  sameList(labels(R.app->ui().layers().back()), {"Notes · MIDI clip", "[Rename]", "[Duplicate]", "[Split]", "[Mute]", "[Delete]", "Lock", "Rotate what is in it", "Open in piano roll", "Make Step Sequencer Clip",
+    "Chords From This Clip → chord lane", "Make tempo follow this clip…", "Duplicate as linked copy", "Link with its 1 copy", "Quantize notes (1/16)", "Groove", "Transpose +1 octave", "Transpose −1 octave", "Join with next clip", "Bounce to audio",
+    "Export as MIDI file…", "Pitch bend range: 2 semitones", "Copy", "Cut", "Paste at playhead", "Stash", "Automation editor…", "Lock automation to song", "Show Envelope"}, "the MIDI clip's menu has every old entry in the old order");
   R.shot("menu_midi");
   R.A->select({"c1"}, false);
   R.menu("c1");
-  sameList(labels(R.app->ui().layers().back()), {"Loop · audio clip", "[Rename]", "[Duplicate]", "[Split]", "[Mute]", "[Delete]", "Lock", "Rotate what is in it", "Chords from this clip → chord lane", "Duplicate as linked copy",
-    "Warp", "Warp markers and quantize", "Groove", "Make tempo follow this clip…", "Line up with lead…", "Split into stems…", "Convert to MIDI…", "Slice…", "Find similar samples", "Edit audio", "Consolidate", "Bounce in place", "Pitch on clip", "Normalize", "Reverse",
-    "Remove fades", "Short fades at edges", "Crossfade with next clip", "Crossfade (linear)", "Join with next clip", "Reset clip gain", "Copy", "Cut", "Paste at playhead", "Stash", "Automation editor…", "Lock automation to song", "Show envelope"},
+  sameList(labels(R.app->ui().layers().back()), {"Loop · audio clip", "[Rename]", "[Duplicate]", "[Split]", "[Mute]", "[Delete]", "Lock", "Rotate what is in it", "Chords From This Clip → chord lane", "Duplicate as linked copy",
+    "Warp", "Warp markers and quantize", "Groove", "Make tempo follow this clip…", "Line up with lead…", "Split into stems…", "Convert to MIDI…", "Slice…", "Find similar samples", "Edit Audio", "Consolidate", "Bounce in Place", "Pitch on clip", "Normalize", "Reverse",
+    "Remove fades", "Short fades at edges", "Crossfade with next clip", "Crossfade (linear)", "Join with next clip", "Reset clip gain", "Copy", "Cut", "Paste at playhead", "Stash", "Automation editor…", "Lock automation to song", "Show Envelope"},
     "the audio clip's menu has every old entry in the old order");
   R.shot("menu_audio");
   auto open = [&](const char* list, const char* pic) {
@@ -310,15 +310,15 @@ void testMenus(Rig& R) {
     if (pic) R.shot(pic);
     return labels(R.app->ui().layers().back());
   };
-  sameList(open("Warp markers and quantize", "menu_warp"), {"Warp in arrangement", "Reset warp markers", "Warp mode", "[Auto]", "[Beats]", "[Complex]", "[Re-Pitch]", "[Tones]", "[Texture]", "[Smooth]",
-    "Find hits (warp markers on transients)", "Quantize audio: pull the hits onto the grid", "[1/4]", "[1/8]", "[1/16]", "[1/32]", "[1/4 · 50%]", "[1/8 · 50%]", "[1/16 · 50%]"}, "the Warp list");
-  sameList(open("Edit audio", "menu_edit"), {"Remove silence…", "Split at hits", "Crop", "Crop to clip", "Crop to selection"}, "the Edit audio list");
+  sameList(open("Warp markers and quantize", "menu_warp"), {"Warp in arrangement", "Reset warp markers", "Warp Mode", "[Auto]", "[Beats]", "[Complex]", "[Re-Pitch]", "[Tones]", "[Texture]", "[Smooth]",
+    "Find hits (warp markers on transients)", "Quantize Audio: Pull the Hits Onto the Grid", "[1/4]", "[1/8]", "[1/16]", "[1/32]", "[1/4 · 50%]", "[1/8 · 50%]", "[1/16 · 50%]"}, "the Warp list");
+  sameList(open("Edit Audio", "menu_edit"), {"Remove silence…", "Split at hits", "Crop", "Crop to clip", "Crop to selection"}, "the Edit Audio list");
   sameList(open("Normalize", nullptr), {"Peak to −1 dBFS", "Peak to 0 dBFS", "Peak to −3 dBFS", "Peak to −6 dBFS"}, "the Normalize list");
   // no label wraps onto a second line: every row is one line high
   R.menu("m1");
   bool one = true;
-  for (auto& r : R.app->ui().layers().back()->children()) if (r->describe() == "Make step sequencer clip") for (auto& k : r->children()) one &= k->bounds().height() < 22 && k->bounds().width() > 100;
-  check(one, "\"Make step sequencer clip\" is on one line");
+  for (auto& r : R.app->ui().layers().back()->children()) if (r->describe() == "Make Step Sequencer Clip") for (auto& k : r->children()) one &= k->bounds().height() < 22 && k->bounds().width() > 100;
+  check(one, "\"Make Step Sequencer Clip\" is on one line");
 }
 
 double peak(song::Song* S, const std::string& buf) {
@@ -367,7 +367,7 @@ void testJoin(Rig& R) {
     R.settle();
     const song::Clip* c = R.clip("m1");
     check(S->tracks[2].clips.size() == 1 && c && c->start == 0 && std::fabs(c->len - 12) < 1e-6 && hears("m1") == want, "one clip of 12 beats, every note where it was");
-    check(steps() == n + 1 && R.A->selected() == std::vector<std::string>{"m1"}, "one undo step, and the clip is selected");
+    check(steps() == n + 1 && R.A->selected() == std::vector<std::string>{"m1"}, "one undo step, and the clip is Selected");
     R.shot("joined_midi");
     S->undo(); R.A->edited(true); R.settle();
     check(S->tracks[2].clips.size() == 2, "undo brings both back"); }
@@ -489,11 +489,11 @@ void testMidi(Rig& R) {
   check(R.val("m1").get("pbr").num() == 7, "Pitch bend range: 2 becomes 7");
   R.menu("m1");
   check(R.findTop("Pitch bend range: 7 semitones"), "and the menu says so");
-  R.run("m1", "Chords from this clip → chord lane");
+  R.run("m1", "Chords From This Clip → chord lane");
   R.until([&] { return S->value().get("chords").size() > 0; }, 5);
-  check(S->value().get("chords").size() == 1, "Chords from this clip: one chord for its bar, on the chord lane (" + std::to_string(S->value().get("chords").size()) + ")");
-  R.run("m1", "Make step sequencer clip");
-  check(R.val("m1").get("steps").isObj() || R.val("m1").get("seq").isObj() || R.val("m1").get("step").isObj(), "Make step sequencer clip: " + fm::json::toText(R.val("m1")).substr(0, 200));
+  check(S->value().get("chords").size() == 1, "Chords From This Clip: one chord for its bar, on the chord lane (" + std::to_string(S->value().get("chords").size()) + ")");
+  R.run("m1", "Make Step Sequencer Clip");
+  check(R.val("m1").get("steps").isObj() || R.val("m1").get("seq").isObj() || R.val("m1").get("step").isObj(), "Make Step Sequencer Clip: " + fm::json::toText(R.val("m1")).substr(0, 200));
   R.fresh();
   R.run("m1", "Export as MIDI file…");
   bool mid = false;
@@ -506,8 +506,8 @@ void testMidi(Rig& R) {
   R.settle();
   R.closeAll();
   R.fresh();
-  R.run("m1", "Show envelope > Envelope: Volume");
-  check(!S->tracks[2].lanes.empty(), "Show envelope: Volume");
+  R.run("m1", "Show Envelope > Envelope: Volume");
+  check(!S->tracks[2].lanes.empty(), "Show Envelope: Volume");
   R.run("m1", "Open in piano roll");
   R.settle(.6);
   R.shot("open_piano_roll");
@@ -564,14 +564,14 @@ void testAudio(Rig& R) {
   R.A->setTool(ui::ArrangeScreen::Tool::Pointer);
   for (auto [l, k] : {std::pair{"Complex", "cx"}, {"Tones", "ton"}, {"Texture", "tex"}, {"Re-Pitch", "pitch"}, {"Beats", "beats"}}) {
     R.run("c1", std::string("Warp markers and quantize > ") + l);
-    check(R.clip("c1")->warpMode == k, std::string("Warp mode ") + l);
+    check(R.clip("c1")->warpMode == k, std::string("Warp Mode ") + l);
     if (std::string(k) == "cx") {
       R.run("c1", "Warp markers and quantize > High");
       check(R.val("c1").get("warp").get("q").isStr() && R.clip("c1")->warpQ == "h", "Complex quality High");
     }
   }
   R.run("c1", "Warp markers and quantize > Auto");
-  check(R.val("c1").get("warp").get("au").isNum(), "Warp mode Auto");
+  check(R.val("c1").get("warp").get("au").isNum(), "Warp Mode Auto");
   R.run("c1", "Warp markers and quantize > Find hits (warp markers on transients)");
   check(R.clip("c1")->warp.size() >= 8, "Find the hits: " + std::to_string(R.clip("c1")->warp.size()) + " markers");
   R.run("c1", "Warp markers and quantize > Reset warp markers");
@@ -625,18 +625,18 @@ void testAudio(Rig& R) {
   R.run("c1", "Remove fades");
   check(R.clip("c1")->fo == 0, "Remove fades");
   R.fresh();
-  R.run("c3", "Edit audio > Crop to clip");
+  R.run("c3", "Edit Audio > Crop to clip");
   R.settle();
   check(R.clip("c3")->off == 0 && R.clip("c3")->dur < 2.1 && R.val("c3").get("buf").str() != "b1", "Crop to clip: new audio of 2 s");
   S->setLoop(true, 2, 4);
-  R.run("c1", "Edit audio > Crop to selection");
+  R.run("c1", "Edit Audio > Crop to selection");
   R.settle();
   check(std::fabs(R.clip("c1")->start - 2) < 1e-6 && std::fabs(R.clip("c1")->len - 2) < 1e-6, "Crop to selection: only the loop range is left");
   R.fresh();
-  R.run("c1", "Edit audio > Split at hits");
-  check(S->tracks[0].clips.size() >= 8, "Split at hits: " + std::to_string(S->tracks[0].clips.size()) + " clips");
+  R.run("c1", "Edit Audio > Split at hits");
+  check(S->tracks[0].clips.size() >= 8, "Split at hits: " + std::to_string(S->tracks[0].clips.size()) + " Clips");
   R.fresh();
-  R.run("c1", "Edit audio > Remove silence…");
+  R.run("c1", "Edit Audio > Remove silence…");
   check(R.findTop("Remove silence"), "Remove silence opens");
   R.fresh();
   R.A->select({"c1", "c3"}, false);
@@ -645,10 +645,10 @@ void testAudio(Rig& R) {
   R.settle();
   check(S->tracks[0].clips.size() == 1 && std::fabs(S->tracks[0].clips[0].len - 12) < .01, "Consolidate: one clip of 12 beats");
   R.fresh();
-  R.run("c1", "Bounce in place");
+  R.run("c1", "Bounce in Place");
   R.wait();
   R.settle();
-  check(S->tracks.size() == 4 && S->tracks[1].kind == "audio" && S->tracks[1].clips.size() == 1 && R.clip("c1")->mute, "Bounce in place: new audio on a track right below, the original muted");
+  check(S->tracks.size() == 4 && S->tracks[1].kind == "audio" && S->tracks[1].clips.size() == 1 && R.clip("c1")->mute, "Bounce in Place: new audio on a track right below, the original muted");
   check(R.find(R.app->ui().root(), S->tracks[1].clips[0].name + " on " + S->tracks[1].name) != nullptr, "and the dock below shows the new clip");
   if (gEngine && S->tracks.size() == 4) {
     const double p = peak(S, S->tracks[1].clips[0].buf), q = peak(S, "b1");
@@ -674,7 +674,7 @@ void testAudio(Rig& R) {
     wait(); wait(); wait();
     check(S->tracks.size() == 6 && S->tracks[1].name == "Beat (bounced)" && S->tracks[3].name == "Tune (bounced)" && S->tracks[5].name == "Pluck (bounced)", "⌘B bounces the picked clips of three tracks, each onto a new track below its own");
     check(R.clip("c1")->mute && R.clip("c2")->mute && R.clip("m1")->mute && !R.clip("c3")->mute, "the originals are muted, the others play on");
-    check(R.A->selected().size() == 3 && steps() == n + 1, "the new clips are selected, one undo step");
+    check(R.A->selected().size() == 3 && steps() == n + 1, "the new clips are Selected, one undo step");
     if (gEngine && S->tracks.size() == 6) check(peak(S, S->tracks[5].clips[0].buf) > .01, "the MIDI clip is heard in its bounce");
     S->undo(); R.A->edited(true); R.settle();
     check(S->tracks.size() == 3 && !R.clip("c1")->mute, "undo takes it all back"); }
@@ -689,7 +689,7 @@ void testAudio(Rig& R) {
     R.shot("menu_paste_audio");
     R.click("Paste as audio");
     wait();
-    check(S->tracks.size() == 3 && S->tracks[1].clips.size() == n + 1 && !R.clip("m1")->mute, "Paste as audio: the copied notes land as audio on the selected audio track");
+    check(S->tracks.size() == 3 && S->tracks[1].clips.size() == n + 1 && !R.clip("m1")->mute, "Paste as audio: the copied notes land as audio on the Selected audio track");
     bool at = false;
     for (auto& c : S->tracks[1].clips) at = at || (std::fabs(c.start - 24) < 1e-6 && !c.midi && c.len > 3.9);
     check(at, "at the playhead, at least as long as the notes"); }
@@ -699,7 +699,7 @@ void testAudio(Rig& R) {
   R.app->key({true, false, Key::B, kPrimary});
   wait();
   R.until([&] { return S->tracks.size() == 4; }, 20);
-  check(S->tracks.size() == 4 && S->tracks[1].name == "Beat (bounced)" && S->tracks[0].mute, "⌘B with no clip picked bounces the selected track");
+  check(S->tracks.size() == 4 && S->tracks[1].name == "Beat (bounced)" && S->tracks[0].mute, "⌘B with no clip picked bounces the Selected track");
   R.fresh();
   { std::string g;
     S->groupTracks({0, 1}, &g);
@@ -715,7 +715,7 @@ void testAudio(Rig& R) {
     check(made > S->trackIndex(g) && S->tracks[S->trackIndex(g)].mute && S->tracks[made].clips.size() == 1, "a group is bounced to one clip on a track below it, and muted");
     if (gEngine && made >= 0) check(peak(S, S->tracks[made].clips[0].buf) > .05, "with its tracks' sound"); }
   R.fresh();
-  R.run("c4", "Chords from this clip → chord lane");
+  R.run("c4", "Chords From This Clip → chord lane");
   R.until([&] { return S->value().get("chords").size() > 0; }, 10);
   {
     const Value ch = S->value().get("chords");
@@ -751,7 +751,7 @@ void testStems(Rig& R) {
       auto* t = static_cast<ui::Toggle*>(R.findTop(std::string("lane ") + n)->parent()->children()[0].get());
       if (t->on() != (want.count(n) > 0)) { t->setOn(!t->on()); t->onChange(t->on()); }
     }
-    auto* b = static_cast<ui::Button*>(R.findTop(want.size() == 1 ? "Add 1 track" : "Add " + std::to_string(want.size()) + " tracks"));
+    auto* b = static_cast<ui::Button*>(R.findTop(want.size() == 1 ? "Add 1 track" : "Add " + std::to_string(want.size()) + " Tracks"));
     check(b != nullptr, "the add button counts " + std::to_string(want.size()));
     if (b) b->onClick();
     R.settle();
@@ -1000,7 +1000,7 @@ void testEditor(Rig& R) {
   R.A->loopNow(on, a, b);
   check(on && a == 0 && b == 8 && !S->loopOn, "the loop is on the clip, the song's own loop stays as it was");
   std::string all;
-  for (const char* t : {"Tune", "Split into stems", "Convert to MIDI", "Slice", "Find similar samples", "Edit audio", "Bounce in place", "Normalize", "Reverse", "Warp"}) {
+  for (const char* t : {"Tune", "Split into stems", "Convert to MIDI", "Slice", "Find similar samples", "Edit Audio", "Bounce in Place", "Normalize", "Reverse", "Warp"}) {
     ui::View* v = Rig::find(B, t);
     if (!v || v->winRect().right() > B->winRect().right() || v->winRect().left() < B->winRect().left()) all += std::string(t) + " ";
   }
@@ -1023,9 +1023,9 @@ void testEditor(Rig& R) {
   press("Normalize");
   check(std::fabs(20 * std::log10(peak(S, R.clip("c2")->buf)) + R.clip("c2")->gain + 1) < .2, "Normalize on the bar: -1 dB");
   press("Normalize", 1);
-  check(R.findTop("Normalize: loudest peak to") && R.click("Peak to −3 dBFS") && std::fabs(20 * std::log10(peak(S, R.clip("c2")->buf)) + R.clip("c2")->gain + 3) < .2, "its right-click: other levels");
-  press("Edit audio");
-  check(R.findTop("Remove silence…"), "Edit audio shows its list");
+  check(R.findTop("Normalize: Loudest Peak To") && R.click("Peak to −3 dBFS") && std::fabs(20 * std::log10(peak(S, R.clip("c2")->buf)) + R.clip("c2")->gain + 3) < .2, "its right-click: other levels");
+  press("Edit Audio");
+  check(R.findTop("Remove silence…"), "Edit Audio shows its list");
   R.shot("editor_edit");
   R.app->ui().closeLayersAbove(nullptr);
   R.settle();
@@ -1046,10 +1046,10 @@ void testEditor(Rig& R) {
   R.clickAt(p.x(), p.y());
   R.settle();
   check(B->clipId() == "c3", "a click on another audio clip goes on with that one");
-  press("Bounce in place");
+  press("Bounce in Place");
   R.wait();
   R.settle();
-  check(S->tracks.size() == 4 && B->clipId() == S->tracks[1].clips[0].id, "Bounce in place on the bar, and the bounce is open now");
+  check(S->tracks.size() == 4 && B->clipId() == S->tracks[1].clips[0].id, "Bounce in Place on the bar, and the bounce is open now");
   press("Warp");
   check(B->clipId().empty() && R.A->tool == ui::ArrangeScreen::Tool::Warp, "Warp on the bar opens the warp view");
   R.A->setTool(ui::ArrangeScreen::Tool::Pointer);
@@ -1107,7 +1107,7 @@ void testWarpTools(Rig& R) {
   R.clickAt(x(3), y, 1);
   R.settle(.1);
   R.shot("warp_marker_menu");
-  check(R.click("Delete this warp marker"), "a right-click on a marker offers to delete it");
+  check(R.click("Delete This Warp Marker"), "a right-click on a marker offers to delete it");
   R.settle();
   gone("and does");
   R.clickAt((x(3) + x(4)) / 2, y);
@@ -1170,7 +1170,7 @@ void testWarpLive(Rig& R) {
   bool said = true;
   const float left = slider(1)->winRect().left();
   drag(1, {.55, 1, .8, 0, .6}, [&](double) { n.push_back(hitsOn("c1")); said &= text("Hit markers").find("· " + std::to_string(n.back())) != std::string::npos; said &= slider(1)->winRect().left() == left; });
-  check(n[1] >= n[0] && n[3] < n[0] && n[4] > n[3] && n[0] > 3, "Sensitivity live, up and down: " + std::to_string(n[0]) + ", " + std::to_string(n[1]) + ", " + std::to_string(n[3]) + ", " + std::to_string(n[4]) + " hits");
+  check(n[1] >= n[0] && n[3] < n[0] && n[4] > n[3] && n[0] > 3, "Sensitivity live, up and down: " + std::to_string(n[0]) + ", " + std::to_string(n[1]) + ", " + std::to_string(n[3]) + ", " + std::to_string(n[4]) + " Hits");
   check(said, "the button counts them while it slides, the slider stays in its place: " + text("Hit markers"));
   check(steps() == before + 1, "one slide is one undo step");
   R.shot("warp_live_sens");
@@ -1376,7 +1376,7 @@ void testWarpLive(Rig& R) {
   R.S->unlinkWarps({"c2"});
   R.A->edited();
   R.settle();
-  check(B->clips().size() == 1 && R.clip("c1")->wg.empty() == false && R.clip("c2")->wg.empty(), "Unlink this clip");
+  check(B->clips().size() == 1 && R.clip("c1")->wg.empty() == false && R.clip("c2")->wg.empty(), "Unlink This Clip");
   const double stay = pts("c1")[2].b;
   B->clearAll();
   check(pts("c2").size() == 2 && pts("c1").size() > 2 && pts("c1")[2].b == stay, "alone again: the other keeps its markers");
@@ -1803,7 +1803,7 @@ void testStretch(Rig& R) {
   auto ns = R.S->clipNotes("m1");
   check(same(R.clip("m1")->len, 8) && R.clip("m1")->start == 0 && ns.size() == 6 && same(ns[0].l, 3.8) && same(ns[3].s, 4.1) && same(ns[3].l, 3), "Shift and drag on a MIDI clip's end: twice as long, and its notes with it");
   check(R.S->history().undoSteps().back().label == "Stretch clips", "the step is called Stretch clips");
-  check(R.A->sel == std::set<std::string>{"m1"}, "the stretched clip is the selected one");
+  check(R.A->sel == std::set<std::string>{"m1"}, "the stretched clip is the Selected one");
   undo();
   check(fm::json::toText(R.S->value()) == was, "one undo step puts it back");
   drag(edge("m2", true, true), 2, kShift);
@@ -1856,9 +1856,9 @@ void testStretch(Rig& R) {
   // several at once: a block. The loop's halves c1 and c3, and the tune
   R.A->select({"c1", "c2", "c3"}, false);
   drag(edge("c3", false), 12, kShift);
-  check(same(R.clip("c1")->len, 16) && same(R.clip("c3")->start, 16) && same(R.clip("c3")->len, 8) && same(R.clip("c3")->off, 4) && same(R.clip("c2")->len, 16), "several selected clips stretch as one block and stay together");
+  check(same(R.clip("c1")->len, 16) && same(R.clip("c3")->start, 16) && same(R.clip("c3")->len, 8) && same(R.clip("c3")->off, 4) && same(R.clip("c2")->len, 16), "several Selected clips stretch as one block and stay together");
   check(R.clip("c1")->warpMode == "beats", "a beat gets Beats by itself (" + R.clip("c1")->warpMode + ")");
-  check(R.A->sel.size() == 3, "they stay selected");
+  check(R.A->sel.size() == 3, "they stay Selected");
   R.shot("stretch_block");
   undo();
   check(fm::json::toText(R.S->value()) == was, "one undo step for all of them");
@@ -1914,7 +1914,7 @@ void testSlip(Rig& R) {
   const song::Clip* c = R.clip("m1");
   check(c->start == 0 && same(c->len, 4) && same(c->off, -1) && R.S->clipNotes("m1").size() == 6, "Shift+Alt-drag on a MIDI clip: its notes play a beat later, the clip stays (" + std::to_string(c->off) + ")");
   check(R.S->history().undoSteps().back().label == "Slip clips", "the step is called Slip clips");
-  check(R.A->sel == std::set<std::string>{"m1"}, "the slipped clip is the selected one");
+  check(R.A->sel == std::set<std::string>{"m1"}, "the slipped clip is the Selected one");
   R.shot("slip_midi");
   drag(at(2, 2.5), -2, kSlip);
   check(same(R.clip("m1")->off, 1) && !R.A->pianoRoll()->isOpen(), "and back past where it was; a second quick drag opens nothing");
@@ -1932,7 +1932,7 @@ void testSlip(Rig& R) {
   undo();
   R.A->select({"m1", "m2"}, false);
   drag(at(2, 2.5), -1, kSlip);
-  check(same(R.clip("m1")->off, 1) && same(R.clip("m2")->off, 1) && R.A->sel.size() == 2, "all selected clips slip together");
+  check(same(R.clip("m1")->off, 1) && same(R.clip("m2")->off, 1) && R.A->sel.size() == 2, "all Selected clips slip together");
   undo();
   check(song() == was, "in one undo step");
 
@@ -2325,7 +2325,7 @@ void testMoves(Rig& R) {
   R.A->select({"c3", "m2"}, false);
   SkPoint q = edge("c3", true);
   R.at(PointerEvent::Move, q.x(), q.y());
-  check(R.A->timeline()->hintAt({q.x() - R.A->timeline()->winRect().left(), q.y() - R.A->timeline()->winRect().top()}).find("all selected clips") != std::string::npos, "the hint says the edge counts for all selected clips");
+  check(R.A->timeline()->hintAt({q.x() - R.A->timeline()->winRect().left(), q.y() - R.A->timeline()->winRect().top()}).find("all Selected clips") != std::string::npos, "the hint says the edge counts for all Selected clips");
   drag(q, {q.x() + 1 * beat, q.y()}, 0);
   check(same(len("c3"), 5) && same(len("m2"), 5), "the right edge of both clips moves by a beat");
   back("both edges");
@@ -2780,7 +2780,7 @@ void testVersions(Rig& R) {
   R.A->setTrackSel({"t1", "t3"});
   const size_t steps = R.S->history().undoSteps().size();
   R.A->useVersion(0, 0);
-  check(T(0).version == 0 && T(2).version == 0 && R.S->history().undoSteps().size() == steps + 1, "with several tracks selected all of them switch, in one undo step");
+  check(T(0).version == 0 && T(2).version == 0 && R.S->history().undoSteps().size() == steps + 1, "with several tracks Selected all of them switch, in one undo step");
   R.A->setTrackSel({});
   check(R.S->noVersions(-1) != nullptr && !R.S->addVersion(-1, false), "no track, no version");
 }
@@ -2836,7 +2836,7 @@ void testClipInfo(Rig& R) {
     const auto lit = strip(id, true);
     int dark = 0;
     for (const SkColor q : lit) dark += q != lit.front();
-    check(dark > marks + 20, id + ": a selected clip shows it too");
+    check(dark > marks + 20, id + ": a Selected clip shows it too");
   }
   R.A->select({}, false);
   R.shot("clip-info");

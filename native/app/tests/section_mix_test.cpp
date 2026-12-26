@@ -399,7 +399,7 @@ void screenSide(const std::string& out) {
   check(app.ui().layers().size() == L0 + 1, "a right-click on the section opens its menu");
   shot("1-menu");
   app.ui().closeLayersAbove(nullptr);
-  check(items(1)[0].label == "Use this mix here", "with Use this mix here");
+  check(items(1)[0].label == "Use This Mix Here", "with Use This Mix Here");
   items(1)[0].run();
   settle();
   song::Song* S = A->song();
@@ -411,9 +411,9 @@ void screenSide(const std::string& out) {
   auto drag = [&](int t, float dy) { const SkPoint c = fader(t); down(c.x(), c.y()); move(c.x(), c.y() + dy / 2); settle(0.1); move(c.x(), c.y() + dy); settle(0.1); up(c.x(), c.y() + dy); settle(); };
   A->locate(10);
   settle();
-  check(items(1)[0].label == "Mix of this section", "a section with its own mix needs no second one");
+  check(items(1)[0].label == "Mix of This Section", "a section with its own mix needs no second one");
   A->tieMix(2, S->sectionMix(1));
-  check(items(1)[0].label == "Give it a copy of its own", "two sections with one mix: a copy is offered");
+  check(items(1)[0].label == "Give It a Copy of Its Own", "two sections with one mix: a copy is offered");
   A->undo();
   settle();
   S = A->song();

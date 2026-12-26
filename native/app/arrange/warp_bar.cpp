@@ -358,17 +358,17 @@ void WarpBar::syncSnap() {
 
 void WarpBar::snapMenu() {
   std::vector<MenuItem> items;
-  MenuItem h; h.label = "Snap while dragging a marker"; h.disabled = true; items.push_back(h);
+  MenuItem h; h.label = "Snap While Dragging a Marker"; h.disabled = true; items.push_back(h);
   for (auto [v, n] : kSnaps) {
     MenuItem m; m.label = n; m.check = true; m.checked = fS->wzSnap == v;
     m.run = [this, v = std::string(v)] { fS->wzSnap = v; fGridSnap = true; fit(); place(); fS->timeline()->invalidate(); if (fS->onWarpPrefs) fS->onWarpPrefs(); };
     items.push_back(m);
   }
   items.push_back({"-"});
-  MenuItem hi; hi.label = "Also snap to hits on other tracks"; hi.check = true; hi.checked = fS->wzSnapHits;
+  MenuItem hi; hi.label = "Also Snap to Hits on Other Tracks"; hi.check = true; hi.checked = fS->wzSnapHits;
   hi.run = [this] { fS->wzSnapHits = !fS->wzSnapHits; if (fS->onWarpPrefs) fS->onWarpPrefs(); };
   items.push_back(hi);
-  MenuItem n; n.label = "Hold Cmd or Alt while dragging: no snap"; n.disabled = true; items.push_back(n);
+  MenuItem n; n.label = "Hold Cmd or Alt While Dragging: No Snap"; n.disabled = true; items.push_back(n);
   SkRect r = fSnap->winRect();
   if (window()) openMenu(*window(), items, {r.left(), r.bottom() + 4});
 }
@@ -452,7 +452,7 @@ void WarpBar::quantizeMenu() {
     m.run = [this] { fS->onGroove(); };
     items.push_back(m);
   }
-  MenuItem h; h.label = "Off puts the markers back where they were"; h.disabled = true;
+  MenuItem h; h.label = "Off Puts the Markers Back Where They Were"; h.disabled = true;
   items.push_back({"-"});
   items.push_back(h);
   const SkRect r = fQ->winRect();
@@ -463,8 +463,8 @@ void WarpBar::linkMenu() {
   song::Song* S = fS->song();
   if (!S || !window()) return;
   std::vector<MenuItem> items;
-  MenuItem h; h.label = "Warped together: a marker moves in all of them"; h.disabled = true; items.push_back(h);
-  MenuItem h2; h2.label = "Take hits from:"; h2.disabled = true; items.push_back(h2);
+  MenuItem h; h.label = "Warped Together: a Marker Moves in All of Them"; h.disabled = true; items.push_back(h);
+  MenuItem h2; h2.label = "Take Hits From:"; h2.disabled = true; items.push_back(h2);
   bool ref = false;
   std::vector<MenuItem> each;
   std::string star;
@@ -473,19 +473,19 @@ void WarpBar::linkMenu() {
     if (!S->findClip(id, a, b)) continue;
     const bool r = S->tracks[a].clips[b].wgRef;
     if (r) { ref = true; star = id; }
-    MenuItem m; m.label = S->tracks[a].name + "  ·  only this one"; m.check = true; m.checked = r;
+    MenuItem m; m.label = S->tracks[a].name + "  ·  Only This One"; m.check = true; m.checked = r;
     m.run = [this, id, r] { if (!r && fS->song()->starWarp(id)) fS->edited(); };
     each.push_back(m);
   }
-  MenuItem all; all.label = "All of them"; all.check = true; all.checked = !ref;
+  MenuItem all; all.label = "All of Them"; all.check = true; all.checked = !ref;
   all.run = [this, star] { if (!star.empty() && fS->song()->starWarp(star)) fS->edited(); };
   items.push_back(all);
   for (MenuItem& m : each) items.push_back(m);
   items.push_back({"-"});
-  MenuItem u; u.label = "Unlink this clip";
+  MenuItem u; u.label = "Unlink This Clip";
   u.run = [this] { if (fS->song()->unlinkWarps({fId})) fS->edited(); };
   items.push_back(u);
-  MenuItem ua; ua.label = "Unlink all";
+  MenuItem ua; ua.label = "Unlink All";
   ua.run = [this] { if (fS->song()->unlinkWarps(fIds)) fS->edited(); };
   items.push_back(ua);
   const SkRect r = fLink->winRect();

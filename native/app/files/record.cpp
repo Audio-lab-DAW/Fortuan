@@ -176,9 +176,9 @@ void FileServices::armMenu(int ti, SkPoint at) {
     m.label = label; m.check = true; m.checked = on; m.run = std::move(run);
     return m;
   };
-  items.push_back(tick("Record on this track", fArr->armed(id), [this, id] { fArr->pressFlag(ui::ArrangeScreen::Flag::Arm, {fArr->song()->trackIndex(id)}); }));
-  { MenuItem m; m.label = "Record on this track only"; m.run = [this, id] { fArr->disarmAll(); fArr->arm(id, true); }; items.push_back(m); }
-  { MenuItem m; m.label = "Record on no track"; m.disabled = fArr->armedTracks().empty(); m.run = [this] { fArr->disarmAll(); }; items.push_back(m); }
+  items.push_back(tick("Record on This Track", fArr->armed(id), [this, id] { fArr->pressFlag(ui::ArrangeScreen::Flag::Arm, {fArr->song()->trackIndex(id)}); }));
+  { MenuItem m; m.label = "Record on This Track Only"; m.run = [this, id] { fArr->disarmAll(); fArr->arm(id, true); }; items.push_back(m); }
+  { MenuItem m; m.label = "Record on No Track"; m.disabled = fArr->armedTracks().empty(); m.run = [this] { fArr->disarmAll(); }; items.push_back(m); }
   items.push_back({"-"});
   const std::string voice = VoiceIn::kind(*s, ti);
   if (audio || !voice.empty()) {
@@ -188,21 +188,21 @@ void FileServices::armMenu(int ti, SkPoint at) {
     items.push_back(in);
   }
   if (!voice.empty() && fVoice)
-    items.push_back(tick(voice == "cortex" ? "Microphone: sing or hum to play it" : "Listen: play it with microphone", fVoice->listens(id), [this, id] { fVoice->listen(id, !fVoice->listens(id)); }));
+    items.push_back(tick(voice == "cortex" ? "Microphone: Sing or Hum to Play It" : "Listen: Play It with Microphone", fVoice->listens(id), [this, id] { fVoice->listen(id, !fVoice->listens(id)); }));
   if (audio) {
     MenuItem k;
-    k.label = "Capture audio"; k.disabled = !fArr->armed(id) || !earlySeconds(); k.run = [this] { keepPlayed(); };
+    k.label = "Capture Audio"; k.disabled = !fArr->armed(id) || !earlySeconds(); k.run = [this] { keepPlayed(); };
     items.push_back(k);
     MenuItem mon;
-    mon.label = "Hear input (monitoring)";
+    mon.label = "Hear Input (Monitoring)";
     const std::string m = monitoring(ti);
     mon.kids = {tick("Off", m.empty(), [this, ti] { setMonitoring(ti, ""); }),
-                tick("Auto: while this track is armed or records", m == "auto", [this, ti] { setMonitoring(ti, "auto"); }),
-                tick("In: always", m == "in", [this, ti] { setMonitoring(ti, "in"); })};
+                tick("Auto: While This Track Is Armed or Records", m == "auto", [this, ti] { setMonitoring(ti, "auto"); }),
+                tick("In: Always", m == "in", [this, ti] { setMonitoring(ti, "in"); })};
     items.push_back(mon);
   }
   if (!audio) {
-    items.push_back(tick("Quantize while recording", fFrame.prefs.flag("midi.recQuantize"), [this] { fFrame.cmds.run("rec.quantize"); }));
+    items.push_back(tick("Quantize While Recording", fFrame.prefs.flag("midi.recQuantize"), [this] { fFrame.cmds.run("rec.quantize"); }));
   }
   ui::openMenu(fWin, items, at);
 }
@@ -231,7 +231,7 @@ void FileServices::monitorMenu(int ti, SkPoint at) {
   const int now = monitorButton(ti);
   if (now < 0) return;
   std::vector<MenuItem> v;
-  { MenuItem h; h.label = "Input monitoring of " + fArr->song()->tracks[(size_t)ti].name; h.head = true; v.push_back(h); }
+  { MenuItem h; h.label = "Input Monitoring of " + fArr->song()->tracks[(size_t)ti].name; h.head = true; v.push_back(h); }
   auto add = [&](const char* label, const char* sub, int k, const char* mode) {
     MenuItem m;
     m.label = label; m.sub = sub; m.check = true; m.checked = now == k;
@@ -273,7 +273,7 @@ void FileServices::installRecord() {
   };
   fArr->takeMenuExtra = [this](std::vector<MenuItem>& out) {
     MenuItem m;
-    m.label = "Loop recording of notes: one take lane per pass";
+    m.label = "Loop Recording of Notes: One Take Lane per Pass";
     m.check = true;
     m.checked = !fFrame.prefs.flag("midi.takesOverdub");
     m.run = [this] { fFrame.cmds.run("rec.midiTakes"); };
@@ -341,25 +341,25 @@ void FileServices::installRecord() {
         m.label = label; m.check = true; m.checked = on; m.run = [this, cmd] { fFrame.cmds.run(cmd); };
         items.push_back(m);
       };
-      tick("Punch in and out: only between the locators", fFrame.prefs.flag("rec.punch"), "rec.punch");
-      tick("Fixed length: stop recording by itself", fFrame.prefs.flag("rec.fixed"), "rec.fixed");
-      tick("Quantize notes while recording", fFrame.prefs.flag("midi.recQuantize"), "rec.quantize");
-      tick("Loop recording of notes: one take lane per pass", !fFrame.prefs.flag("midi.takesOverdub"), "rec.midiTakes");
+      tick("Punch in and Out: Only Between the Locators", fFrame.prefs.flag("rec.punch"), "rec.punch");
+      tick("Fixed Length: Stop Recording by Itself", fFrame.prefs.flag("rec.fixed"), "rec.fixed");
+      tick("Quantize Notes While Recording", fFrame.prefs.flag("midi.recQuantize"), "rec.quantize");
+      tick("Loop Recording of Notes: One Take Lane per Pass", !fFrame.prefs.flag("midi.takesOverdub"), "rec.midiTakes");
       items.push_back({"-"});
       if (partsLive) {
-        { MenuItem h; h.label = "Record while Live is on"; h.head = true; items.push_back(h); }
+        { MenuItem h; h.label = "Record While Live Is On"; h.head = true; items.push_back(h); }
         const std::string to = fFrame.prefs.text("live.recordTo");
-        tick("Layers when a track is armed, else a new song", to.empty() || to == "auto", "live.recordTo.auto");
-        tick("Always a new song, with the armed tracks in it", to == "song", "live.recordTo.song");
-        tick("Always layers into part that plays", to == "part", "live.recordTo.part");
-        { MenuItem m; m.label = "Make a song of what was just played"; m.disabled = fArr->liveLog.log.empty(); m.run = [this] { fFrame.cmds.run("live.keep"); }; items.push_back(m); }
+        tick("Layers When a Track Is Armed, Else a New Song", to.empty() || to == "auto", "live.recordTo.auto");
+        tick("Always a New Song, with the Armed Tracks in It", to == "song", "live.recordTo.song");
+        tick("Always Layers Into Part That Plays", to == "part", "live.recordTo.part");
+        { MenuItem m; m.label = "Make a Song of What Was Just Played"; m.disabled = fArr->liveLog.log.empty(); m.run = [this] { fFrame.cmds.run("live.keep"); }; items.push_back(m); }
         items.push_back({"-"});
       }
       MenuItem k;
-      k.label = "Capture audio"; k.sub = "Last seconds of armed tracks"; k.disabled = armedInputs().empty() || !earlySeconds(); k.run = [this] { keepPlayed(); };
+      k.label = "Capture Audio"; k.sub = "Last seconds of armed tracks"; k.disabled = armedInputs().empty() || !earlySeconds(); k.run = [this] { keepPlayed(); };
       items.push_back(k);
       MenuItem d;
-      d.label = "Disarm all tracks"; d.disabled = fArr->armedTracks().empty(); d.run = [this] { fArr->disarmAll(); };
+      d.label = "Disarm All Tracks"; d.disabled = fArr->armedTracks().empty(); d.run = [this] { fArr->disarmAll(); };
       items.push_back(d);
       ui::openMenu(fWin, items, fArr->recordMenuAt());
     });

@@ -739,13 +739,13 @@ std::vector<MenuItem> AnalyserView::menu() {
   std::vector<MenuItem> o{title("Modules")};
   for (auto& [k, on] : fS.mods) o.push_back(choice(moduleOf(k).name, on, [this, k = k] { toggleModule(k); }));
   o.push_back(line());
-  MenuItem v; v.label = "Colours and spectrum height"; v.kids = viewMenu();
-  MenuItem d; d.label = "Where analyser sits"; d.kids = dockMenu();
+  MenuItem v; v.label = "Colours and Spectrum Height"; v.kids = viewMenu();
+  MenuItem d; d.label = "Where Analyser Sits"; d.kids = dockMenu();
   o.push_back(std::move(v));
   o.push_back(std::move(d));
-  o.push_back(choice("Peak line on spectrum", fS.hold, [this] { fS.hold = !fS.hold; fPeak.clear(); fA.changed(false); fBuild = true; animate(); }));
-  MenuItem r; r.label = "Start loudness measurement again"; r.run = [this] { fA.loud.reset(); };
-  MenuItem x; x.label = "Close analyser"; x.run = [this] { fA.close(fId); };
+  o.push_back(choice("Peak Line on Spectrum", fS.hold, [this] { fS.hold = !fS.hold; fPeak.clear(); fA.changed(false); fBuild = true; animate(); }));
+  MenuItem r; r.label = "Start Loudness Measurement Again"; r.run = [this] { fA.loud.reset(); };
+  MenuItem x; x.label = "Close Analyser"; x.run = [this] { fA.close(fId); };
   o.push_back(std::move(r));
   o.push_back(line());
   o.push_back(std::move(x));

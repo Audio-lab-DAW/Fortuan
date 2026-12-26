@@ -742,7 +742,7 @@ bool PitchBar::join() {
 std::vector<MenuItem> PitchBar::vibratoMenu() {
   std::vector<MenuItem> M;
   MenuItem h;
-  h.label = fSel.empty() ? "Vibrato of every note" : "Vibrato of picked notes";
+  h.label = fSel.empty() ? "Vibrato of Every Note" : "Vibrato of Picked Notes";
   h.head = true;
   M.push_back(h);
   const std::vector<int> L = targets();

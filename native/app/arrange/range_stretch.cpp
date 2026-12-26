@@ -59,7 +59,7 @@ void ArrangeScreen::askRangeStretch() {
 
 void ArrangeScreen::stretchMenu(std::vector<MenuItem>& out) {
   MenuItem m;
-  m.label = "Stretch what is inside";
+  m.label = "Stretch What Is Inside";
   auto kid = [&](const char* l, std::function<void()> f, const char* sc) { MenuItem q; q.label = l; q.run = std::move(f); q.shortcut = sc; m.kids.push_back(std::move(q)); };
   kid("Half as long", [this] { rangeStretch(0.5); }, "=range.stretchHalf");
   kid("Twice as long", [this] { rangeStretch(2); }, "=range.stretchTwice");

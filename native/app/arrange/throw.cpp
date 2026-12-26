@@ -95,7 +95,7 @@ std::vector<MenuItem> ArrangeScreen::throwMenu() {
   std::vector<MenuItem> o;
   MenuItem h;
   h.head = true;
-  h.label = "Throw level";
+  h.label = "Throw Level";
   o.push_back(h);
   for (double v : {.25, .5, .8, 1.}) {
     MenuItem m;
@@ -105,10 +105,10 @@ std::vector<MenuItem> ArrangeScreen::throwMenu() {
     m.run = [this, v] { throwLevel = v; if (onThrowOpts) onThrowOpts(); };
     o.push_back(std::move(m));
   }
-  h.label = "While song plays";
+  h.label = "While Song Plays";
   o.push_back(h);
   MenuItem w;
-  w.label = "Write throw as automation";
+  w.label = "Write Throw as Automation";
   w.check = true;
   w.checked = throwWrite;
   w.run = [this] { throwWrite = !throwWrite; if (onThrowOpts) onThrowOpts(); };

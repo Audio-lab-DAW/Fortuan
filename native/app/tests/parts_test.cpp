@@ -398,7 +398,7 @@ void commands(const std::string& dir) {
   check(name() == "C" && A->beatNow() >= S->sideFrom, "and plays");
   A->selectTrack(1);
   r.cmd("live.hold");
-  check(L.held("t2"), "live.hold: the selected track");
+  check(L.held("t2"), "live.hold: the Selected track");
   r.cmd("live.next");
   r.run(2.2);
   check(name() == "A" && L.held("t2"), "live.next goes round to A, the track stays held");

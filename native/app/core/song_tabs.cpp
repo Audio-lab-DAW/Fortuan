@@ -472,7 +472,7 @@ void AppCore::tabMenu(int i, float x, float y) {
   auto on = [this, i](std::function<void()> f) { return [this, i, f = std::move(f)] { if (switchTab(i)) f(); }; };
   auto run = [this, on](const char* id) { return on([this, id] { fFrame->cmds.run(id); }); };
   ui::MenuItem save{"Save", run("project.save"), "=project.save"}, as{"Save as…", run("project.saveAs"), "=file.saveAs"}, open{"Open project…", run("file.open"), "=file.open"};
-  ui::MenuItem others{"Close other tabs", [this, i] { closeOthers(i); }};
+  ui::MenuItem others{"Close Other Tabs", [this, i] { closeOthers(i); }};
   others.disabled = fTabs.size() < 2;
   std::vector<ui::MenuItem> m = {save, as,
                                  {"Save a copy as…", on([this] { saveACopy(); })},

@@ -404,13 +404,13 @@ std::vector<MenuItem> PianoRoll::pickItems() {
     return m;
   };
   MenuItem head, loud;
-  head.label = "Pick notes";
+  head.label = "Pick Notes";
   head.head = true;
   loud.label = "Louder than";
   loud.disabled = notes.empty();
-  loud.kids.push_back(act("Their average", P::Louder));
+  loud.kids.push_back(act("Their Average", P::Louder));
   for (int v : {32, 48, 64, 80, 96, 112}) loud.kids.push_back(act(std::to_string(v).c_str(), P::Louder, v / 127.0));
-  std::vector<MenuItem> it = {head, act("Top notes", P::Top), act("Lowest notes", P::Low), act("Every second note", P::Second), loud, act("Off-beats", P::OffBeats), act("Same pitch", P::SamePitch)};
+  std::vector<MenuItem> it = {head, act("Top Notes", P::Top), act("Lowest Notes", P::Low), act("Every Second Note", P::Second), loud, act("Off-beats", P::OffBeats), act("Same Pitch", P::SamePitch)};
   it.back().disabled = !selCount();
   return it;
 }

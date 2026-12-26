@@ -741,7 +741,7 @@ ClipsView::ClipsView(ClipsHost* h) : fH(h) {
     std::vector<MenuItem> items;
     for (int n : {4, 8, 16, 32}) {
       MenuItem m;
-      m.label = "Each scene " + std::to_string(n) + " bars";
+      m.label = "Each Scene " + std::to_string(n) + " Bars";
       m.run = [this, n] { fH->hLayOutScenes(n); };
       items.push_back(std::move(m));
     }
@@ -755,7 +755,7 @@ ClipsView::ClipsView(ClipsHost* h) : fH(h) {
     std::vector<MenuItem> items;
     for (int b : {0, 1, 2, 4, 8}) {
       MenuItem m;
-      m.label = b ? std::to_string(b) + (b == 1 ? " bar" : " bars") : "Open: click the slot again to end it";
+      m.label = b ? std::to_string(b) + (b == 1 ? " bar" : " bars") : "Open: Click the Slot Again to End It";
       m.check = true;
       m.checked = fH->hSlotRec().bars == b;
       m.run = [this, b] { fH->hSlotRec().bars = b; fH->hPref("clips.recordBars", std::to_string(b)); refresh(); };
@@ -814,7 +814,7 @@ LiveView::LiveView(ClipsHost* h) : fH(h) {
   fTwice->onRightClick = [this] {
     if (!fH->hWindow() || !fH->hSong()) return;
     MenuItem d;
-    d.label = "Double page (copy its clips into the new half)";
+    d.label = "Double Page (Copy Its Clips Into the New Half)";
     d.disabled = fH->hSong()->livePages[fH->hSong()->liveCur].bars * 2 > 64;
     d.run = [this] { doublePage(); };
     openMenu(*fH->hWindow(), {d}, SkPoint{fTwice->winRect().left(), fTwice->winRect().bottom() + 2});

@@ -875,7 +875,7 @@ std::vector<MenuItem> KeyPiano::scaleMenu() {
   m.push_back(tickd("Chromatic: keys stay, notes outside are dimmed", !cfg.inKey, [this] { cfg.inKey = false; cfg.lock = true; changed(); }));
   m.push_back(tickd("Fixed: lowest key stays on C", cfg.fixed, [this] { cfg.fixed = !cfg.fixed; changed(); }));
   m.push_back(sep());
-  MenuItem r = item("Root", nullptr), s = item("Scale", nullptr), k = item(mode == 0 ? "Key rows in Piano" : "Key rows in QWERTY", nullptr);
+  MenuItem r = item("Root", nullptr), s = item("Scale", nullptr), k = item(mode == 0 ? "Key Rows in Piano" : "Key Rows in QWERTY", nullptr);
   static const int fifths[] = {0, 7, 2, 9, 4, 11, 5, 10, 3, 8, 1, 6};
   for (int n : fifths) r.kids.push_back(tickd(kNN[n], cfg.root == n, [this, n] { cfg.root = n; cfg.lock = true; changed(); }));
   for (int i = 0; i < (int)kp::scales().size(); ++i) s.kids.push_back(tickd(kp::scales()[i].name, cfg.scale == i, [this, i] { cfg.scale = i; cfg.lock = true; changed(); }));

@@ -138,10 +138,10 @@ int main(int argc, char** argv) {
     {
       const size_t n = S->tracks.size();
       const auto e = A->emptyMenuFill();
-      check(e.size() == 4 && e[0].label == "Add audio track" && e[1].label == "Add instrument track…" && e[3].label == "Song overview", "under the tracks: the web app's three entries");
+      check(e.size() == 4 && e[0].label == "Add Audio Track" && e[1].label == "Add Instrument Track…" && e[3].label == "Song Overview", "under the tracks: the web app's three entries");
       e[0].run();
       settle();
-      check(S->tracks.size() == n + 1 && S->tracks.back().kind == "audio" && S->tracks.back().grp.empty() && A->selTrack == (int)n, "Add audio track: at the end, in no group");
+      check(S->tracks.size() == n + 1 && S->tracks.back().kind == "audio" && S->tracks.back().grp.empty() && A->selTrack == (int)n, "Add Audio Track: at the end, in no group");
       const auto e2 = A->emptyMenuFill();
       e2[1].run();
       settle();
@@ -164,14 +164,14 @@ int main(int argc, char** argv) {
       for (auto& m : v) if (k < want.size() && m.label == want[k]) ++k;
       check(k == want.size(), what + ": every entry in the old order" + (k < want.size() ? " (missing or out of place: " + want[k] + ")" : ""));
     };
-    order(inst, {S->tracks[inst].name + " · instrument track", "Rename…", "Colour", "Change instrument…", "Add MIDI clip", "Add step sequencer clip here", "Follow chord lane", "Mute", "Solo",
-                 "Duplicate track", "Spectrum overlay", "Freeze track…", "Bounce to audio track", "Add audio track below", "Add instrument track below…", "Export track as MIDI file…", "Groups, returns and sends", "Track controls…", "Archive track", "Delete track…"}, "instrument track");
-    order(aud, {S->tracks[aud].name + " · audio track", "Rename…", "Colour", "Import audio…", "Record computer audio", "Mute", "Solo", "Duplicate track", "Spectrum overlay", "Freeze track…",
-                "Bounce to audio track", "Add audio track below", "Add instrument track below…", "Groups, returns and sends", "Track controls…", "Archive track", "Delete track…"}, "audio track");
-    order(grp, {S->tracks[grp].name + " · group", "Rename…", "Colour", "Import audio…", "Mute", "Solo", "Duplicate track", "Spectrum overlay", "Freeze track…", "Bounce to audio track", "Add audio track below",
-                "Add instrument track below…", "Groups, returns and sends", S->tracks[grp].fold ? "Unfold group" : "Fold group", "Ungroup", "Track controls…", "Archive group (with its tracks)", "Delete group (with its tracks)…"}, "group");
-    order(ret, {S->tracks[ret].name + " · return track", "Rename…", "Colour", "Import audio…", "Mute", "Solo", "Duplicate track", "Spectrum overlay", "Freeze track…", "Bounce to audio track", "Add audio track below",
-                "Add instrument track below…", "Routing", "Add another return", "Track controls…", "Archive track", "Delete track…"}, "return");
+    order(inst, {S->tracks[inst].name + " · instrument track", "Rename…", "Colour", "Change Instrument…", "Add MIDI Clip", "Add Step Sequencer Clip Here", "Follow Chord Lane", "Mute", "Solo",
+                 "Duplicate Track", "Spectrum Overlay", "Freeze Track…", "Bounce to Audio Track", "Add Audio Track Below", "Add Instrument Track Below…", "Export Track as MIDI File…", "Groups, Returns and Sends", "Track Controls…", "Archive Track", "Delete Track…"}, "instrument track");
+    order(aud, {S->tracks[aud].name + " · audio track", "Rename…", "Colour", "Import Audio…", "Record Computer Audio", "Mute", "Solo", "Duplicate Track", "Spectrum Overlay", "Freeze Track…",
+                "Bounce to Audio Track", "Add Audio Track Below", "Add Instrument Track Below…", "Groups, Returns and Sends", "Track Controls…", "Archive Track", "Delete Track…"}, "audio track");
+    order(grp, {S->tracks[grp].name + " · group", "Rename…", "Colour", "Import Audio…", "Mute", "Solo", "Duplicate Track", "Spectrum Overlay", "Freeze Track…", "Bounce to Audio Track", "Add Audio Track Below",
+                "Add Instrument Track Below…", "Groups, Returns and Sends", S->tracks[grp].fold ? "Unfold Group" : "Fold Group", "Ungroup", "Track Controls…", "Archive Group (With Its Tracks)", "Delete Group (With Its Tracks)…"}, "group");
+    order(ret, {S->tracks[ret].name + " · return track", "Rename…", "Colour", "Import Audio…", "Mute", "Solo", "Duplicate Track", "Spectrum Overlay", "Freeze Track…", "Bounce to Audio Track", "Add Audio Track Below",
+                "Add Instrument Track Below…", "Routing", "Add Another Return", "Track Controls…", "Archive Track", "Delete Track…"}, "return");
     // on the screen: a right-click on a header, and on an empty part of a row
     {
       const SkRect h = A->headers()->winRect();
@@ -204,22 +204,22 @@ int main(int argc, char** argv) {
 
     // clips
     size_t clips = S->tracks[inst].clips.size();
-    run(inst, "Add MIDI clip", false, 402.5);
-    check(S->tracks[inst].clips.size() == clips + 1 && std::any_of(S->tracks[inst].clips.begin(), S->tracks[inst].clips.end(), [](const song::Clip& c) { return c.start == 400 && c.len == 16; }), "Add MIDI clip: four bars from the bar of the click");
-    run(inst, "Add step sequencer clip here", false, 433);
-    check(std::any_of(S->tracks[inst].clips.begin(), S->tracks[inst].clips.end(), [](const song::Clip& c) { return c.start == 432; }), "Add step sequencer clip here");
+    run(inst, "Add MIDI Clip", false, 402.5);
+    check(S->tracks[inst].clips.size() == clips + 1 && std::any_of(S->tracks[inst].clips.begin(), S->tracks[inst].clips.end(), [](const song::Clip& c) { return c.start == 400 && c.len == 16; }), "Add MIDI Clip: four bars from the bar of the click");
+    run(inst, "Add Step Sequencer Clip Here", false, 433);
+    check(std::any_of(S->tracks[inst].clips.begin(), S->tracks[inst].clips.end(), [](const song::Clip& c) { return c.start == 432; }), "Add Step Sequencer Clip Here");
     A->undo(); A->undo(); A->undo();
     settle();
     while (S->tracks[inst].clips.size() > clips && A->undo()) {}
-    run(aud, "Import audio…");  // nothing chosen
+    run(aud, "Import Audio…");  // nothing chosen
     host.openThese = {wav};
-    run(aud, "Import audio…", false, 200);
+    run(aud, "Import Audio…", false, 200);
     check(std::any_of(S->tracks[T(aid)].clips.begin(), S->tracks[T(aid)].clips.end(), [](const song::Clip& c) { return !c.midi && c.start == 200; }), "Import audio puts the file on this track at the click");
-    run(inst, "Change instrument…");
+    run(inst, "Change Instrument…");
     check(app->devicesDock()->browserOpen() && A->selTrack == inst, "Change instrument opens the browser for this track");
     app->devicesDock()->closeBrowser();
     host.saveTo = out + "/lead";
-    run(inst, "Export track as MIDI file…");
+    run(inst, "Export Track as MIDI File…");
     {
       std::ifstream f(out + "/lead.mid", std::ios::binary);
       const std::string b((std::istreambuf_iterator<char>(f)), {});
@@ -232,20 +232,20 @@ int main(int argc, char** argv) {
     S->showLane(inst, "p:t:" + iid + ":vol", true);
     { song::Pt a, b; a.b = 0; a.v = 0.2; b.b = 8; b.v = 0.9; S->setPoints(inst, "p:t:" + iid + ":vol", "", {a, b}, false); }
     size_t n = S->tracks.size(), st = steps();
-    run(inst, "Duplicate track");
+    run(inst, "Duplicate Track");
     {
       const song::Track &o = S->tracks[inst], &c = S->tracks[inst + 1];
       bool own = c.id != o.id && c.clips.size() == o.clips.size() && c.fx.size() == o.fx.size();
       for (size_t i = 0; own && i < c.clips.size(); ++i) own = c.clips[i].id != o.clips[i].id && c.clips[i].start == o.clips[i].start;
       for (size_t i = 0; own && i < c.fx.size(); ++i) own = c.fx[i].id != o.fx[i].id && c.fx[i].type == o.fx[i].type;
-      check(S->tracks.size() == n + 1 && own && c.name == "Lead one copy" && c.grp == o.grp && steps() == st + 1, "Duplicate track: under it, with its own clips and effects, one undo step");
+      check(S->tracks.size() == n + 1 && own && c.name == "Lead one copy" && c.grp == o.grp && steps() == st + 1, "Duplicate Track: under it, with its own clips and effects, one undo step");
       auto p = S->pauto.find("t:" + c.id + ":vol");
       check(p != S->pauto.end() && p->second.size() == 2 && c.lanes.size() == o.lanes.size() && c.lanes.back().key == "p:t:" + c.id + ":vol", "the copy has its own automation");
       A->undo();
     }
     n = S->tracks.size();
     const size_t members = S->trackBlock(T(gid)).size();
-    run(T(gid), "Duplicate track");
+    run(T(gid), "Duplicate Track");
     check(S->tracks.size() == n + members && S->tracks[A->selTrack].group && S->trackBlock(A->selTrack).size() == members, "Duplicate on a group copies its tracks too");
     A->undo();
     settle();
@@ -253,12 +253,12 @@ int main(int argc, char** argv) {
 
     // groups, sends, returns
     const std::string g0 = S->tracks[inst].grp, g0name = S->tracks[T(g0)].name;
-    run(T(iid), "Take out of " + g0name);
-    check(S->tracks[T(iid)].grp == S->tracks[T(g0)].grp, "Take out of group");
-    run(T(iid), "Move into " + g0name);
-    check(S->tracks[T(iid)].grp == g0 && T(iid) == S->trackBlock(T(g0)).back(), "Move into the group: its last track");
-    run(T(aid), "Put in a new group");
-    check(S->tracks[T(aid)].grp == S->tracks[A->selTrack].id && S->tracks[A->selTrack].group, "Put in a new group");
+    run(T(iid), "Take Out of " + g0name);
+    check(S->tracks[T(iid)].grp == S->tracks[T(g0)].grp, "Take Out of group");
+    run(T(iid), "Move Into " + g0name);
+    check(S->tracks[T(iid)].grp == g0 && T(iid) == S->trackBlock(T(g0)).back(), "Move Into the group: its last track");
+    run(T(aid), "Put in a New Group");
+    check(S->tracks[T(aid)].grp == S->tracks[A->selTrack].id && S->tracks[A->selTrack].group, "Put in a New Group");
     run(A->selTrack, "Ungroup");
     check(S->tracks[T(aid)].grp.empty(), "Ungroup: the track stays");
     const std::string rname = S->tracks[T(rid)].name;
@@ -269,22 +269,22 @@ int main(int argc, char** argv) {
     run(T(aid), "Stop sending to " + rname);
     check(sends(aid, rid) == 0, "Stop sending to it");
     n = S->tracks.size();
-    run(T(aid), "New reverb return, send this track");
-    check(S->tracks.size() == n + 1 && S->tracks.back().kind == "return" && S->tracks.back().fx.size() == 1 && S->tracks.back().fx[0].type == "reverb" && sends(aid, S->tracks.back().id) == 0.5, "New reverb return, send this track");
-    run(T(aid), "New delay return, send this track");
-    check(S->tracks.size() == n + 2 && S->tracks.back().fx[0].type == "delay", "New delay return, send this track");
-    run(T(rid), "Add another return");
-    check(S->tracks.size() == n + 3 && S->tracks.back().fx.empty(), "Add another return");
+    run(T(aid), "New Reverb Return, Send This Track");
+    check(S->tracks.size() == n + 1 && S->tracks.back().kind == "return" && S->tracks.back().fx.size() == 1 && S->tracks.back().fx[0].type == "reverb" && sends(aid, S->tracks.back().id) == 0.5, "New Reverb Return, Send This Track");
+    run(T(aid), "New Delay Return, Send This Track");
+    check(S->tracks.size() == n + 2 && S->tracks.back().fx[0].type == "delay", "New Delay Return, Send This Track");
+    run(T(rid), "Add Another Return");
+    check(S->tracks.size() == n + 3 && S->tracks.back().fx.empty(), "Add Another Return");
     A->undo(); A->undo(); A->undo();
     settle();
     const bool fold = S->tracks[T(gid)].fold;
-    run(T(gid), fold ? "Unfold group" : "Fold group");
-    check(S->tracks[T(gid)].fold != fold, "Fold group");
-    if (!fold) run(T(gid), "Unfold group");
-    run(T(aid), "Add audio track below");
-    check(S->tracks[T(aid) + 1].kind == "audio" && S->tracks[T(aid) + 1].clips.empty(), "Add audio track below");
+    run(T(gid), fold ? "Unfold Group" : "Fold Group");
+    check(S->tracks[T(gid)].fold != fold, "Fold Group");
+    if (!fold) run(T(gid), "Unfold Group");
+    run(T(aid), "Add Audio Track Below");
+    check(S->tracks[T(aid) + 1].kind == "audio" && S->tracks[T(aid) + 1].clips.empty(), "Add Audio Track Below");
     A->undo();
-    run(T(aid), "Add instrument track below…");  // asks which one first
+    run(T(aid), "Add Instrument Track Below…");  // asks which one first
     {
       auto* br = app->devicesDock()->browser();
       settle();
@@ -301,12 +301,12 @@ int main(int argc, char** argv) {
 
     // archive and delete
     n = S->tracks.size();
-    run(T(aid), "Archive track");
-    check(S->tracks.size() == n - 1 && !S->arch.empty(), "Archive track");
+    run(T(aid), "Archive Track");
+    check(S->tracks.size() == n - 1 && !S->arch.empty(), "Archive Track");
     A->undo();
     A->showRow(T(aid));
     settle();
-    run(T(aid), "Delete track…");  // it holds clips: a small question beside the track first
+    run(T(aid), "Delete Track…");  // it holds clips: a small question beside the track first
     {
       ui::View* q = app->ui().topLayer();
       const SkRect at = A->trackSpot(T(aid));
@@ -318,7 +318,7 @@ int main(int argc, char** argv) {
       settle();
       check(S->tracks.size() == n && T(aid) >= 0, "Escape keeps the track");
     }
-    run(T(aid), "Delete track…");
+    run(T(aid), "Delete Track…");
     app->key({true, false, Key::Enter, 0});
     settle();
     check(S->tracks.size() == n - 1 && T(aid) < 0, "Delete track");
@@ -352,14 +352,14 @@ int main(int argc, char** argv) {
       check(A->severalTracks(f + 1) == std::vector<int>({f, f + 1, f + 2, f + 3}), "Shift-click selects up to there");
       shot("several");
       auto v = menu(f + 1);
-      check(v[0].label == "4 tracks selected" && find(v, "Only " + S->tracks[f + 1].name + "…") && find(v, "Clear selection") && !find(v, "Rename…"), "their menu works on all of them");
+      check(v[0].label == "4 tracks Selected" && find(v, "Only " + S->tracks[f + 1].name + "…") && find(v, "Clear Selection") && !find(v, "Rename…"), "their menu works on all of them");
       st = steps();
       run(f + 1, "Mute 4 tracks");
       check(S->tracks[f].mute && S->tracks[f + 1].mute && S->tracks[f + 2].mute && S->tracks[f + 3].mute && steps() == st + 1, "Mute 4 tracks, one undo step");
       A->undo();
       n = S->tracks.size();
       run(f + 1, "Duplicate 4 tracks");
-      check(S->tracks.size() == n + 4 && A->trackSel.size() == 4, "Duplicate 4 tracks: the copies are selected");
+      check(S->tracks.size() == n + 4 && A->trackSel.size() == 4, "Duplicate 4 tracks: the copies are Selected");
       st = steps();
       for (int i = 0; i < (int)S->tracks.size(); ++i) if (A->trackSel.count(S->tracks[i].id)) { run(i, "Delete 4 tracks\u2026"); break; }
       app->key({true, false, Key::Enter, 0});  // one question for all of them
@@ -410,7 +410,7 @@ int main(int argc, char** argv) {
     const files::Pcm live = render(fz, Song::Render::Post);
     check(live.frames() > 48000 && rms(live) > 1e-4, "the track sounds (" + std::to_string(rms(live)) + ")");
 #endif
-    run(fz, "Freeze track…");
+    run(fz, "Freeze Track…");
     shot("freeze-question");
     check(app->ui().layers().size() >= 1 && !cmds::freezing(), "Freeze asks: with or without the effects");
     app->key({true, false, Key::Enter, 0});  // With effects
@@ -442,9 +442,9 @@ int main(int argc, char** argv) {
       Song Q;
       check(Q.open(f, err) && Q.tracks[fz].frozen && Q.audio.count(Q.tracks[fz].clips[0].buf), "a frozen track is frozen after opening the file again");
       auto v = menu(fz);
-      check(find(v, "Unfreeze track") && find(v, "Bounce to audio track")->disabled && find(v, "Add MIDI clip")->disabled, "its menu: Unfreeze, no notes, no bounce");
+      check(find(v, "Unfreeze Track") && find(v, "Bounce to Audio Track")->disabled && find(v, "Add MIDI Clip")->disabled, "its menu: Unfreeze, no notes, no bounce");
     }
-    run(fz, "Unfreeze track");
+    run(fz, "Unfreeze Track");
     check(fm::json::toText(S->trackValue(fz)) == wasText, "Unfreeze: exactly the track it was");
     check(cmds::freezeTracks(*app, {fz}, Song::Render::Pre) && wait([&] { return S->tracks[fz].frozen; }, 60) && S->tracks[fz].fx.size() == was.get("fx").size(), "without effects: they stay live");
 #ifdef FN_WITH_ENGINE
@@ -465,7 +465,7 @@ int main(int argc, char** argv) {
 #ifdef FN_WITH_ENGINE
       const files::Pcm all = render(fz, Song::Render::Post);
 #endif
-      check(cmds::freezeUpTo(*app, fz, "up1") && wait([&] { return S->tracks[fz].frozen; }, 60) && S->tracks[fz].fx.size() == 1 && S->tracks[fz].fx[0].type == "util", "Freeze to here: the effect after it stays live");
+      check(cmds::freezeUpTo(*app, fz, "up1") && wait([&] { return S->tracks[fz].frozen; }, 60) && S->tracks[fz].fx.size() == 1 && S->tracks[fz].fx[0].type == "util", "Freeze to Here: the effect after it stays live");
 #ifdef FN_WITH_ENGINE
       { const double d = diffDb(all, render(fz, Song::Render::Post)); check(d < -25, "and the track sounds the same (" + std::to_string(d) + " dB)"); }
 #endif
@@ -484,7 +484,7 @@ int main(int argc, char** argv) {
       settle();
     }
     n = S->tracks.size();
-    run(fz, "Bounce to audio track");
+    run(fz, "Bounce to Audio Track");
     check(wait([&] { return S->tracks.size() == n + 1; }, 60), "Bounce makes a track");
     settle();
     check(S->tracks[fz].mute && S->tracks[fz + 1].kind == "audio" && S->tracks[fz + 1].name == "Lead one (bounced)" && S->tracks[fz + 1].vol == S->tracks[fz].vol && S->tracks[fz + 1].grp == S->tracks[fz].grp, "under the original, which is muted, at the same level, in the same group");
@@ -514,7 +514,7 @@ int main(int argc, char** argv) {
       B->master.update(*S);
       int lit = 0;
       for (int i = 0; i < B->master.cells(); ++i) lit += B->master.lufs(i) > -48;
-      check(B->master.cells() > 100 && lit > B->master.cells() / 3, "the Master lane shows the song before it was played (" + std::to_string(lit) + " of " + std::to_string(B->master.cells()) + " cells)");
+      check(B->master.cells() > 100 && lit > B->master.cells() / 3, "the Master Lane Shows the song before it was played (" + std::to_string(lit) + " of " + std::to_string(B->master.cells()) + " cells)");
       auto open = [&] {
         const SkRect h = B->headers()->winRect(), r = B->headers()->masterRect(4);
         app->pointer({PointerEvent::Move, h.left() + r.centerX(), h.top() + r.centerY()});
@@ -583,7 +583,7 @@ int main(int argc, char** argv) {
       B->stop();
       settle();
       B->master.clearHeard();
-      check(B->master.count(MM::Heard) == 0, "Clear live loudness");
+      check(B->master.count(MM::Heard) == 0, "Clear Live Loudness");
       B->setMasterScale(1);
       B->view().y0 = 0;
       B->viewChanged();
@@ -591,8 +591,8 @@ int main(int argc, char** argv) {
     }
 
     // ---- the spectrum overlay
-    run(T(aid), "Spectrum overlay");
-    check(rest::openSpectra().size() == 1, "Spectrum overlay opens");
+    run(T(aid), "Spectrum Overlay");
+    check(rest::openSpectra().size() == 1, "Spectrum Overlay opens");
     if (rest::openSpectra().size() == 1) {
       rest::SpectrumOverlay* o = rest::openSpectra()[0];
       settle();

@@ -1019,17 +1019,17 @@ std::vector<ui::MenuItem> EditorFrame::sizes() {
   }
   out.push_back(std::move(row));
   if (const double z = window() ? std::clamp((double)window()->zoom(), 0.5, 3.0) : 1; std::fabs(z - 1) > 0.01) {
-    ui::MenuItem m{"As big as interface, " + pct(z), [this, z] { setZoom(z); }};
+    ui::MenuItem m{"As Big as Interface, " + pct(z), [this, z] { setZoom(z); }};
     m.check = true;
     m.checked = std::fabs(z - fZoom) < 0.005;
     out.push_back(std::move(m));
   }
   if (fRoom) {
-    out.push_back(head("Dragging corner"));
+    out.push_back(head("Dragging Corner"));
     ui::MenuItem two;
     two.chips = true;
     for (bool zooms : {false, true}) {
-      ui::MenuItem m{zooms ? "Scales it" : "Gives more room", [this, zooms] { setDragZooms(zooms); }};
+      ui::MenuItem m{zooms ? "Scales It" : "Gives More Room", [this, zooms] { setDragZooms(zooms); }};
       m.check = true;
       m.checked = fDragZooms == zooms;
       m.tip = zooms ? "Whole plug-in gets bigger or smaller" : "The plug-in decides: most show more, some zoom";

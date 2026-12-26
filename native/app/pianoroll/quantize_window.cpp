@@ -315,7 +315,7 @@ class QuantizeWindow : public Box {
         m.run = [this, id = id] { fR->q.src = 2; fR->q.tk = id; fE.moved(); };
         items.push_back(m);
       }
-      if (items.empty()) { MenuItem m; m.label = "No other track with notes"; m.disabled = true; items.push_back(m); }
+      if (items.empty()) { MenuItem m; m.label = "No Other Track with Notes"; m.disabled = true; items.push_back(m); }
       menu(fSrc[2], items);
     })->drop();
     fSrc[2]->tip = "Starts go to the hits of another track's notes (a start with no hit within half a grid step uses the grid)";

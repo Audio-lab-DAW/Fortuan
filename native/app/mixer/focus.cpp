@@ -1070,12 +1070,12 @@ void MixerPanel::sendMenu(int track, const std::string& ret, SkPoint at) {
   const bool pre = sendPre(S->tracks[(size_t)track], ret);
   auto item = [&](const char* label, bool on, std::function<void()> run) { MenuItem m; m.label = label; m.check = true; m.checked = on; m.run = std::move(run); return m; };
   MenuItem x;
-  x.label = "Remove send";
+  x.label = "Remove Send";
   x.danger = true;
   x.disabled = sendLevel(S->tracks[(size_t)track], ret) <= 0;
   x.run = [this, track, ret] { song()->removeSend(track, ret); commit(true); };
-  lastLayer = openMenu(*window(), {item("Before fader (pre)", pre, [this, track, ret] { song()->setSendPre(track, ret, true); commit(true); }),
-                                   item("After fader (post)", !pre, [this, track, ret] { song()->setSendPre(track, ret, false); commit(true); }), {"-"}, x}, at);
+  lastLayer = openMenu(*window(), {item("Before Fader (Pre)", pre, [this, track, ret] { song()->setSendPre(track, ret, true); commit(true); }),
+                                   item("After Fader (Post)", !pre, [this, track, ret] { song()->setSendPre(track, ret, false); commit(true); }), {"-"}, x}, at);
 }
 
 }  // namespace fn::ui

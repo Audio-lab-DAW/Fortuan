@@ -195,7 +195,7 @@ int main(int argc, char** argv) {
   png("table.png");
   check(panel() && panel()->dial("ap") && !find("group Body") && find("group Table"), "with a table: its wave and its place, nothing of a recorded sound");
   block("A source", kCast);
-  check(find("From a sound\xE2\x80\xA6") != nullptr && casts().size() == 0, "Cast with none in the song: the list opens");
+  check(find("From a Sound\xE2\x80\xA6") != nullptr && casts().size() == 0, "Cast with none in the song: the list opens");
   png("cast-list-empty.png");
   shut();
   check(find("group Table") != nullptr, "and the table stays until there is one");
@@ -257,7 +257,7 @@ int main(int argc, char** argv) {
   check(std::fabs(inst(0).get("bl").num() - .8) < 1e-9 && std::fabs(inst(0).get("al").num() - .8) < 1e-9, "B was down at 0: it is up now");
   png("cast-b.png");
   clickOn("Voice \xE2\x96\xBE");
-  check(find("Pluck") && find("From a sound\xE2\x80\xA6"), "its list has the song's casts");
+  check(find("Pluck") && find("From a Sound\xE2\x80\xA6"), "its list has the song's casts");
   png("cast-list.png");
   clickOn("Pluck");
   check(cast::playing(inst(0), 1) == number(0), "another one picked from the list");
@@ -437,10 +437,10 @@ int main(int argc, char** argv) {
     D->castAsk("t2", 0, "blend");
     settle(.12);
     clickOn("Choose \xE2\x96\xBE");
-    ui::View* from = find("From a sound\xE2\x80\xA6");
+    ui::View* from = find("From a Sound\xE2\x80\xA6");
     check(from != nullptr, "a sound can come from a file");
     if (from) { const SkRect r = from->winRect(); app->pointer({PointerEvent::Move, r.centerX(), r.centerY()}); settle(.5); }
-    clickOn("Load a file\xE2\x80\xA6");
+    clickOn("Load a File\xE2\x80\xA6");
     for (int i = 0; i < 400 && casts().size() < 7; ++i) settle(.02);
     ready();
     check(casts().size() == 7 && casts().at(5).get("name").str() == "Reed" && cast::playing(inst(1)) == number(6) && number(6) > number(5), "it is listened to and blended");

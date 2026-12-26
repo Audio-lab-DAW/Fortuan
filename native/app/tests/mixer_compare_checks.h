@@ -437,7 +437,7 @@ inline void mixerCompareChecks(MixRig& R) {
       std::string all;
       std::function<void(const ui::View*)> walk = [&](const ui::View* v) { all += v->describe() + "|"; for (auto& k : v->children()) walk(k.get()); };
       if (app.ui().topLayer()) walk(app.ui().topLayer());
-      check(all.find("Reference songs") != std::string::npos && all.find("Reference line in Map") != std::string::npos, "a right-click on Ref has the reference songs and the thin line in the Map");
+      check(all.find("Reference Songs") != std::string::npos && all.find("Reference Line in Map") != std::string::npos, "a right-click on Ref has the reference songs and the thin line in the Map");
     }
     closeAll();
     tapView(M->refButton());
@@ -670,7 +670,7 @@ inline void mixerCompareChecks(MixRig& R) {
     check(std::fabs(st(1)->stripW() - std::max(134.f, w1)) < 0.5f && st(2)->stripW() == w2, "it stands 134 wide, the others keep their width (" + num(st(1)->stripW()) + ")");
     check(st(1)->picRect().height() > ph + 20 && std::fabs(st(1)->picRect().height() - 108) < 12.5f, "its picture is large (" + num(ph) + " to " + num(st(1)->picRect().height()) + " high)");
     check(std::fabs(st(1)->faderRect().width() - fw) < 0.5f, "its level does not get fat (" + num(st(1)->faderRect().width()) + " for " + num(fw) + ")");
-    check(A->selTrack == 1 && M->isSelected(1), "an opened channel is selected like any other");
+    check(A->selTrack == 1 && M->isSelected(1), "an opened channel is Selected like any other");
     check(M->winRect().width() >= winW - 0.5f, "the window makes room for it");
     R.shot("mixer-open-picture");
     p = at(st(3), st(3)->picRect());
@@ -784,7 +784,7 @@ inline void mixerCompareChecks(MixRig& R) {
     M->opts.meters = true;
     M->optsChanged();
     R.settle(0.2);
-    check(M->openTrack() < 0, "the Level meters view opens nothing");
+    check(M->openTrack() < 0, "the Level Meters view opens nothing");
     M->opts.meters = false;
     M->optsChanged();
     M->openSection(-1, MP::kSecNone);

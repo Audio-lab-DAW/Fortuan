@@ -110,7 +110,7 @@ int main(int argc, char** argv) {
   const size_t clips0 = S->tracks[0].clips.size();
   press(Key::D, kPrimary | kAlt);
   settle(0.2);
-  check(S->tracks[0].clips.size() == clips0 + 1, "Mod+Alt+D duplicates the selected clip");
+  check(S->tracks[0].clips.size() == clips0 + 1, "Mod+Alt+D duplicates the Selected clip");
   // a clash: the other command loses its key and gets it back when the own key goes
   const frame::CommandDef* taken = nullptr;
   for (auto& c : R.all()) if (c.key != Key::Unknown && c.id != "clip.duplicate" && c.where.empty()) { taken = &c; break; }

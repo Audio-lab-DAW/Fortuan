@@ -210,7 +210,7 @@ void AppCore::openNewSong() {
     for (auto& t : own) {
       Card* c = card(to, t);
       c->onMenu = [this, b, t](SkPoint at) {
-        ui::MenuItem del{"Delete template…", [this, b, t] { fUi.closeLayer(b); fFrame->removeTemplate(t.key); }};
+        ui::MenuItem del{"Delete Template…", [this, b, t] { fUi.closeLayer(b); fFrame->removeTemplate(t.key); }};
         del.danger = true;
         ui::openMenu(fUi, {del}, at);
       };

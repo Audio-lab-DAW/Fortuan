@@ -62,16 +62,16 @@ double PianoRoll::nearestHit(double b) const {
 
 MenuItem PianoRoll::hitsItem() {
   MenuItem m;
-  m.label = "Snap to hits of";
+  m.label = "Snap to Hits Of";
   m.tip = "Notes lock to where another track's notes start, instead of the grid";
   const std::string now = snapTrack();
-  m.kids.push_back(choice("No track: grid", now.empty(), [this] { setSnapTrack({}); }));
+  m.kids.push_back(choice("No Track: Grid", now.empty(), [this] { setSnapTrack({}); }));
   m.kids.push_back({"-"});
   for (const auto& [id, name] : hitTracks()) m.kids.push_back(choice(name, id == now, [this, id = id] { setSnapTrack(id); }));
   if (m.kids.size() == 2) {
     m.kids.pop_back();
     MenuItem no;
-    no.label = "No other track has notes";
+    no.label = "No Other Track Has Notes";
     no.disabled = true;
     m.kids.push_back(no);
   }
@@ -208,7 +208,7 @@ std::vector<MenuItem> PianoRoll::versionItems() {
   };
   for (const std::string& v : all) it.push_back(choice("Version " + v, v == now, [this, S, v, now, after] { if (v != now) { S->useClipVersion(clipId, v); after(); } }));
   it.push_back({"-"});
-  MenuItem more{"New version from " + now, [this, S, after] { S->newClipVersion(clipId); after(); }}, less{"Delete version " + now, [this, S, now, after] { S->dropClipVersion(clipId, now); after(); }};
+  MenuItem more{"New Version From " + now, [this, S, after] { S->newClipVersion(clipId); after(); }}, less{"Delete version " + now, [this, S, now, after] { S->dropClipVersion(clipId, now); after(); }};
   more.tip = "A copy of these notes to change; the old ones stay as version " + now;
   more.disabled = all.size() >= 26;
   less.disabled = all.size() < 2;

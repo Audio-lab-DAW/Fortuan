@@ -297,7 +297,7 @@ int main(int argc, char** argv) {
   check(mods().size() == 8 && mods().at(7).get("id").str() != mods().at(6).get("id").str(), "Duplicate");
   click(win({L("filt").box.centerX(), L("filt").box.top() + 8}), 1);
   settle(0.1);
-  clickOn("Delete module");
+  clickOn("Delete Module");
   ready();
   check(mods().size() == 7 && cables() == 2, "Delete takes its cables with it (" + std::to_string(cables()) + ")");
   app->arrangement()->undo();

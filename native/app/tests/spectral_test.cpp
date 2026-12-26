@@ -333,7 +333,7 @@ void testWindow(const std::string& out) {
   frame::Registry& R = app->frame().cmds;
   for (const char* id : {"audio.spectral", "audio.spectralDelete", "audio.spectralExtract", "audio.spectralHeal"})
     check(R.find(id) != nullptr, std::string("command registered by the app: ") + id);
-  check(!R.find("audio.spectral")->enabled(), "audio.spectral is off with no audio clip selected (no song)");
+  check(!R.find("audio.spectral")->enabled(), "audio.spectral is off with no audio clip Selected (no song)");
 
   FakeModel m;
   auto x = noise(-50, 3, 8);
@@ -424,7 +424,7 @@ void testWindow(const std::string& out) {
   check(press("Heal") && edits().size() == 3 && edits()[2].op == "heal", "Box, then Heal");
   drag({at(1.5, 3500), at(2.0, 3500)});
   check(edits().size() == 3 && std::fabs(edits()[2].t0 - sec2b(1.55)) < sec2b(.02) && std::fabs(edits()[2].f0 - 2000) < 60, "an edit in the picture moves with a drag");
-  check(editorHasSelection(ed) && press("Erase") && edits().size() == 3 && edits()[2].op == "erase", "a selected edit takes another action, no new one");
+  check(editorHasSelection(ed) && press("Erase") && edits().size() == 3 && edits()[2].op == "erase", "a Selected edit takes another action, no new one");
   shot("spectrum-edits");
   drag({at(1.6, 3000), at(1.9, 3800)}, kShift);
   check(press("Listen \u25b6") && m.previews == 2, "Shift selects on top of an edit; Listen under the selection plays it");
@@ -438,7 +438,7 @@ void testWindow(const std::string& out) {
   drag({at(2.0, 3500)});
   auto key = [&](Key k) { KeyEvent e; e.key = k; app->key(e); settle(0.1); };
   key(Key::Delete);
-  check(edits().size() == 2, "Delete removes the selected edit");
+  check(edits().size() == 2, "Delete removes the Selected edit");
   drag({at(2.3, 5000), at(2.6, 9000)});
   key(Key::Escape);
   check(currentEditor() && !editorHasSelection(ed), "Esc drops the selection first");

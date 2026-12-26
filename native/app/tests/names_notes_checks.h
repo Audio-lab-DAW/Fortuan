@@ -34,7 +34,7 @@ void testRenameMany(Rig& R) {
   R.A->setTrackSel({"t1", "t2", "t3"});
   const int n0 = stepsOf(R);
   press(R, Key::R, kPrimary);
-  check(R.findTop("Rename 3 tracks") != nullptr, "Rename with three tracks selected opens the window for all of them");
+  check(R.findTop("Rename 3 tracks") != nullptr, "Rename with three tracks Selected opens the window for all of them");
   typeText(R, "Vocal");
   check(R.A->shownName("t2", "Tune") == "Vocal 2" && R.S->tracks[1].name == "Tune", "while typing the headers show the new names and the song is untouched");
   R.shot("rename_tracks");
@@ -72,7 +72,7 @@ void testRenameMany(Rig& R) {
 
 void testNoteMarks(Rig& R) {
   R.fresh();
-  R.run("c2", "Add a note…");
+  R.run("c2", "Add a Note…");
   check(R.findTop("Note on Tune") != nullptr, "Add a note opens a field for it");
   typeText(R, "too loud here?");
   R.app->key({true, false, Key::Enter, 0});
@@ -117,7 +117,7 @@ void testNoteMarks(Rig& R) {
   R.A->select({"c2"}, false);
   const std::vector<std::string> copy = R.S->duplicateClips({"c2"});
   check(copy.size() == 1 && R.clip(copy[0]) && R.clip(copy[0])->note == "too loud here?", "a copy of the clip has the note");
-  R.run("c2", "Edit note…");
+  R.run("c2", "Edit Note…");
   R.click("Remove");
   R.settle(.1);
   check(R.clip("c2")->note.empty() && R.S->clipValue("c2").get("note").isNull(), "Remove takes it away");
@@ -272,7 +272,7 @@ void testAgain(Rig& R) {
   const int p0 = R.S->clipNotes("m1")[0].p, p1 = R.S->clipNotes("m1")[1].p;
   R.app->key({true, false, Key::R, kAlt});
   R.settle(.1);
-  check(R.S->clipNotes("m1")[0].p == p0 + 2 && R.S->clipNotes("m1")[1].p == p1, "with notes selected: only those");
+  check(R.S->clipNotes("m1")[0].p == p0 + 2 && R.S->clipNotes("m1")[1].p == p1, "with notes Selected: only those");
   A->pianoRoll()->close();
   R.settle(.2);
   // tracks

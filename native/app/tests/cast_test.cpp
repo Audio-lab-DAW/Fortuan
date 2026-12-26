@@ -372,7 +372,7 @@ int main(int argc, char** argv) {
     tool("shuffle", [&](cast::Cast& c) { cast::shuffle(c, all, 4); }, [&](const cast::Cast& c) { cast::Cast d = V; cast::shuffle(d, all, 4); return farthest(c, d) == 0 && farthest(c, V) > .01; });
     cast::Cast none = V;
     for (auto f : {cast::normalise, cast::lineUp, cast::oddOnly, cast::halve, cast::reverse}) f(none, {}), f(none, {-4, 99});
-    check(farthest(none, V) < 1e-9, "cycles: nothing selected, nothing changed");
+    check(farthest(none, V) < 1e-9, "cycles: nothing Selected, nothing changed");
   }
 
   // ---- the song: one undo step, the file, the scene, the sound

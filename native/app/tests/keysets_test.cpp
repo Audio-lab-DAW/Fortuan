@@ -539,7 +539,7 @@ void testFunctions(Rig& r) {
     for (int i = 0; i < 6 && r.app->ui().topLayer(); ++i) r.app->ui().closeLayer(r.app->ui().topLayer());
   }
   if (A->playing()) A->stop();
-  check(true, "Functions: all " + std::to_string(ids.size()) + " commands of the sets run with nothing selected");
+  check(true, "Functions: all " + std::to_string(ids.size()) + " commands of the sets run with nothing Selected");
 }
 
 // ---------------------------------------------------------------------------------------------------- Settings, the window, typing

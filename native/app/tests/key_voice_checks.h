@@ -179,7 +179,7 @@ void testVoices(Rig& R) {
     check(high.size() == 2 && high[0].p == 64 && high[1].p == 60, "High plays the top notes");
   }
   check(R.clip("m1")->mute && R.clip("m2")->mute && steps() == s0 + 1 && S->undoLabel() == "Split into tracks", "the first clips are muted, all in one undo step");
-  check(R.A->selected().size() == 6, "the new clips are selected");
+  check(R.A->selected().size() == 6, "the new clips are Selected");
   R.shot("split_voices_done");
   S->undo(); R.A->edited(true); R.settle();
   check(fm::equal(S->value(), before), "one Undo takes all of it back");

@@ -315,7 +315,7 @@ void saving(G& a) {
   a.selectTrack(1);
   const int r = a.row("Warm echo");
   if (r >= 0) a.click(a.at(a.B()->list()->row(r)), 0, 2);
-  check(a.fx(1) == "[comp delay]", "a double-click adds the chain to the selected track, as a group: " + a.fx(1));
+  check(a.fx(1) == "[comp delay]", "a double-click adds the chain to the Selected track, as a group: " + a.fx(1));
   const Value F = a.track(1).get("fx");
   check(F.size() == 2 && F.at(0).get("id").str() != "e2" && !F.at(1).get("on").boolean() && song::fxTag(F.at(0)).name == "Warm echo", "with new ids, its settings and its name");
   a.png("11-added.png");

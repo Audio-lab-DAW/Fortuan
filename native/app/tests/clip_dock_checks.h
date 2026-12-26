@@ -68,7 +68,7 @@ void testDock(Rig& R) {
   };
   auto cd = [&](const std::string& id, const char* k) { return R.val(id).get("cd").get(k); };
 
-  check(!K->clipShown() && !look("Clip"), "no clip selected: the track's devices, no switch");
+  check(!K->clipShown() && !look("Clip"), "no clip Selected: the track's devices, no switch");
   pick("c2");
   check(K->clipShown() && row->clipId() == "c2" && !row->hidden(), "a click on an audio clip shows its own devices in the dock");
   check(look("Clip") && look("Track") && look("Tune on Tune"), "the bar has Clip | Track and says which clip");
@@ -97,7 +97,7 @@ void testDock(Rig& R) {
   check(look("Fade in: slow start"), "the Fades tab has the four shapes");
   R.shot("dock_fades");
   press("Audio Clip", "Warp");
-  press("Audio Clip", "Warp off");
+  press("Audio Clip", "Warp Off");
   R.until([&] { return R.clip("c2")->warpOn; }, 5);
   check(R.clip("c2")->warpOn, "Warp off / on turns warp on");
   ready();

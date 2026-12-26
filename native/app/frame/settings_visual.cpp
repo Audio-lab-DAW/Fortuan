@@ -198,7 +198,7 @@ class ThemeDrop : public View {
     if (e.kind == PointerEvent::Up && std::exchange(fDown, false) && bounds().contains(p.x(), p.y())) {
       if (e.button == 1) {
         ui::MenuItem m;
-        m.label = "Put back to default";
+        m.label = "Put Back to Default";
         m.disabled = fP.isDefault("look.theme");
         m.run = [&q = fP] { q.reset("look.theme"); };
         const SkRect r = winRect();

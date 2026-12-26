@@ -357,7 +357,7 @@ void whole(const std::string& out) {
 
     // ---- its menu: the list, lock
     a.click(a.padAt(2, 0), 1);
-    check(a.find("Next similar sound") && a.find("Lock this pad") && a.find("Swap all pads for similar sounds"), "a right click on a pad opens the swap menu");
+    check(a.find("Next similar sound") && a.find("Lock This Pad") && a.find("Swap all pads for similar sounds"), "a right click on a pad opens the swap menu");
     a.png("03-pad-menu.png");
     int rows = 0;
     std::string third;
@@ -386,9 +386,9 @@ void whole(const std::string& out) {
     a.settle(0.4);
     check(txt(a.pad(1, 2).get("name")) == "Snare", "and brings it back");
     a.click(a.padAt(5, 0), 1);
-    a.pick("Lock this pad");
+    a.pick("Lock This Pad");
     a.settle(0.3);
-    check(a.pad(1, 5).get("lock").isBool() && a.pad(1, 5).get("lock").boolean() && F->swap.locked(5), "Lock this pad locks pad 6 (Low tom)");
+    check(a.pad(1, 5).get("lock").isBool() && a.pad(1, 5).get("lock").boolean() && F->swap.locked(5), "Lock This Pad locks pad 6 (Low tom)");
 
     // ---- the whole kit
     ui::View* pill = a.inApp("Similar sounds: swap every pad for a sound like the one it has (the arrows go back and on, right-click for more; locked pads stay)");
@@ -471,7 +471,7 @@ void whole(const std::string& out) {
     P = a.dock()->instPanel();
     check(P && P->state().preset == pre0 && sim::instKey(a.track(2).get("inst")) == sim::instKey(inst0), "Back to the First Sound: the first preset again");
     if (pill) a.click({pill->winRect().centerX(), pill->winRect().centerY()}, 1);
-    check(a.find("Most similar") != nullptr, "its menu lists the most similar presets");
+    check(a.find("Most Similar") != nullptr, "its menu lists the most similar presets");
     a.png("07-preset-menu.png");
     { KeyEvent k; k.key = Key::Escape; k.down = true; a.app->key(k); }
     a.settle(0.3);
@@ -561,7 +561,7 @@ void whole(const std::string& out) {
     undo0 = a.song()->history().undoSteps().size();
     had = F->swap.swaps;
     cmds.run("similar.next");
-    check(a.swapped(had), "Swap for the Next Similar Sound works on the selected audio clip");
+    check(a.swapped(had), "Swap for the Next Similar Sound works on the Selected audio clip");
     const song::Clip c1 = a.song()->tracks[4].clips[0];
     std::printf("     clip kick-2 -> %s   %s\n", c1.name.c_str(), a.note().c_str());
     check(c1.buf != cbuf0 && starts(c1.name, "kick-") && c1.name != "kick-2" && c1.id == clip, "the clip plays another kick of the library: " + c1.name);

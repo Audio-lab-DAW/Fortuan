@@ -524,15 +524,15 @@ void DevicePanel::eqBandMenu(int i, SkPoint at) {
   pick("Mid only", b.pl == "m", [](Band& x) { x.pl = "m"; });
   pick("Side only", b.pl == "s", [](Band& x) { x.pl = "s"; });
   items.push_back({"-"});
-  if (eqHasGain(b)) act(b.dyn ? "Make static" : "Make dynamic", [](Band& x) { x.dyn = !x.dyn; });
-  items.push_back({b.solo ? "Unsolo" : "Solo band", [this, i] {
+  if (eqHasGain(b)) act(b.dyn ? "Make Static" : "Make Dynamic", [](Band& x) { x.dyn = !x.dyn; });
+  items.push_back({b.solo ? "Unsolo" : "Solo Band", [this, i] {
     const bool on = !fS.bands[i].solo;
     for (auto& x : fS.bands) x.solo = false;
     fPic->eq()->sel = {i};
     eqEdit([&](Band& x) { x.solo = on; });
   }});
-  act(b.on ? "Bypass band" : "Enable band", [](Band& x) { x.on = !x.on; });
-  ui::MenuItem del{"Delete band", [this, i] { fPic->eq()->sel = {i}; eqRemove(); }};
+  act(b.on ? "Bypass Band" : "Enable Band", [](Band& x) { x.on = !x.on; });
+  ui::MenuItem del{"Delete Band", [this, i] { fPic->eq()->sel = {i}; eqRemove(); }};
   del.danger = true;
   items.push_back(del);
   openMenu(*window(), items, at);
@@ -575,7 +575,7 @@ std::vector<ui::MenuItem> DevicePanel::eqDisplayItems() {
   chips("Range", {{"60", "60 dB"}, {"90", "90 dB"}, {"120", "120 dB"}}, std::to_string(d.range), view("rng"));
   chips("Peak line", {{"off", "Off"}, {"hold", "Hold"}, {"freeze", "Freeze"}}, d.peak, view("pk"));
   chips("Gain range of graph", {{"6", "6 dB"}, {"12", "12 dB"}, {"24", "24 dB"}, {"30", "30 dB"}}, std::to_string(d.gain), view("gr"));
-  items.push_back({"Reset peak line", [this] { fPic->eq()->resetPeak(); fPic->invalidate(); }});
+  items.push_back({"Reset Peak Line", [this] { fPic->eq()->resetPeak(); fPic->invalidate(); }});
   return items;
 }
 
@@ -587,12 +587,12 @@ void DevicePanel::eqDisplayMenu() {
 void DevicePanel::eqGraphMenu(SkPoint at, double hz, double db) {
   std::vector<ui::MenuItem> items;
   ui::MenuItem h;
-  h.label = "Add band";
+  h.label = "Add Band";
   h.head = true;
   items.push_back(h);
   for (size_t i = 0; i < kBandTypes.size(); i += 4) {  // two rows of four, as the web app's grid
     ui::MenuItem row;
-    row.label = "Add band";
+    row.label = "Add Band";
     row.chips = true;
     for (size_t k = i; k < std::min(kBandTypes.size(), i + 4); ++k) {
       ui::MenuItem m{bandTypeName(kBandTypes[k]), [this, t = kBandTypes[k], hz, db] { fPic->addBand(hz, db, t); }};

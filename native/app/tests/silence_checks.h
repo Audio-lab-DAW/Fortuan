@@ -146,9 +146,9 @@ void testSilence() {
   const size_t steps = S->history().undoSteps().size();
   auto open = [&] { A->select({"c2"}, false); const bool ok = cmds.run("clip.stripSilence"); R.settle(); return ok && R.findAny("Remove silence") && A->clipWork; };
   auto tile = [&](const char* n) { ui::View* t = R.findAny(n); if (t) R.click(t); R.settle(.3); return t != nullptr; };
-  check(open(), "Remove silence opens for the selected clip");
+  check(open(), "Remove silence opens for the Selected clip");
   check(C.size() == 2 && S->history().undoSteps().size() == steps + 1, "It is live: the clip is already cut in the song");
-  check(A->selected().size() == 2, "and its parts are selected");
+  check(A->selected().size() == 2, "and its parts are Selected");
   ui::View* pic = R.findAny("remove silence picture");
   check(pic != nullptr, "The window shows a pause");
   if (!pic) return;

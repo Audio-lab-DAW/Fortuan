@@ -69,7 +69,7 @@ void severalClipsChecks(T t) {
     click(w.left() + r.centerX(), w.top() + r.centerY(), 0, 0, 1);
     click(w.left() + r.centerX(), w.top() + r.centerY(), 0, 0, 2);
   }
-  check(R->isOpen() && R->parts.size() == 2 && R->clipId == a && R->edits(b), "a double-click on one of two selected clips opens both");
+  check(R->isOpen() && R->parts.size() == 2 && R->clipId == a && R->edits(b), "a double-click on one of two Selected clips opens both");
   check(A->picMoving(), "they come together in an animation");
   settle(0.1);
   shot("several-1-moving");
@@ -87,7 +87,7 @@ void severalClipsChecks(T t) {
   check(R->notes.size() == 6 && std::none_of(R->notes.begin(), R->notes.end(), [](const pr::Note& q) { return q.s < 0; }), "the notes of both are there");
   int st = steps();
   pickAll();
-  check(R->partsText() == "2 clips · 6 notes selected", R->partsText());
+  check(R->partsText() == "2 clips · 6 notes Selected", R->partsText());
   shot("several-2-open");
   key(Key::Up);
   check(S->clipNotes(a)[0].p == 61 && S->clipNotes(b)[0].p == 49 && steps() == st + 1, "one selection serves both: the arrow key moves the notes of both, one undo step");
@@ -105,7 +105,7 @@ void severalClipsChecks(T t) {
     frame();
     const SkRect q = k->noteRect(R->notes[(size_t)i]);
     drag(w.left() + q.centerX(), w.top() + q.centerY(), w.left() + q.centerX() + k->ppb, w.top() + q.centerY());
-    check(same(starts(a), {1, 2, 3.1}) && same(starts(b), {1, 5, 7}), "a drag moves the selected notes of both clips");
+    check(same(starts(a), {1, 2, 3.1}) && same(starts(b), {1, 5, 7}), "a drag moves the Selected Notes of both clips");
     check(steps() == st + 1, "and is one undo step");
     A->undo(); settle(0.1);
     check(same(starts(a), {0, 1, 2.1}) && same(starts(b), {0, 4, 6}), "undo");

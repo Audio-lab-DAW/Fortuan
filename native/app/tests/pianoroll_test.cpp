@@ -71,7 +71,7 @@ void opsChecks() {
   check(approx(q[0].s, 0.25) && approx(q[1].s, 1.0), "quantize 1/16 pulls starts onto the grid");
   check(approx(q[0].l, 0.2) && approx(q[0].qo, 0.02), "lengths stay, the played offset is remembered (qo)");
   auto back = pr::played(q, {});
-  check(approx(back[0].s, 0.27) && approx(back[1].s, 1.12) && back[0].qo == 0, "Back to played timing restores the starts");
+  check(approx(back[0].s, 0.27) && approx(back[1].s, 1.12) && back[0].qo == 0, "Back to Played Timing restores the starts");
   // strength 50 %
   o.str = 50;
   q = pr::quantize(ns, {}, o, 0.25);
@@ -79,7 +79,7 @@ void opsChecks() {
   o.str = 100;
   // only the chosen notes
   q = pr::quantize(ns, {1}, o, 0.25);
-  check(approx(q[0].s, 0.27) && approx(q[1].s, 1.0), "only the selected notes move");
+  check(approx(q[0].s, 0.27) && approx(q[1].s, 1.0), "only the Selected Notes move");
   // swing 75 % on 1/8: the off step sits half a step late
   pr::QOpts s8; s8.g = 8; s8.sw = 75;
   q = pr::quantize({mk(0.7, 0.2, 60), mk(1.05, 0.2, 60)}, {}, s8, 0.25);
@@ -1131,7 +1131,7 @@ int main(int argc, char** argv) {
     }
     int n0 = eng.notesOn, f0 = eng.notesOff;
     key(Key::Z);
-    check(eng.notesOn == n0 + 1 && K->lit() == std::vector<int>({36}), "Z plays C1 on the selected track");
+    check(eng.notesOn == n0 + 1 && K->lit() == std::vector<int>({36}), "Z plays C1 on the Selected track");
     keyUp(Key::Z);
     check(eng.notesOff == f0 + 1 && K->lit().empty(), "letting go ends it");
     app.key({true, false, Key::A, 0, 14}); frame();  // a French keyboard: the key at Q's place types A
@@ -1391,10 +1391,10 @@ int main(int argc, char** argv) {
   // Cmd+C, Delete, Cmd+V
   key(Key::C, kPrimary);
   key(Key::Delete);
-  check(S->clipNotes(cid).size() == n0, "Delete removes the selected notes");
+  check(S->clipNotes(cid).size() == n0, "Delete removes the Selected Notes");
   A->locate(R->clipStart + 4);
   key(Key::V, kPrimary);
-  check(S->clipNotes(cid).size() == n0 + 3 && R->selCount() == 3, "Cmd+V pastes them at the playhead, selected");
+  check(S->clipNotes(cid).size() == n0 + 3 && R->selCount() == 3, "Cmd+V pastes them at the playhead, Selected");
   key(Key::Up);
   check(findP(P + 2).size() == 2, "Up transposes the selection a semitone");
   key(Key::D, kPrimary);
@@ -1550,10 +1550,10 @@ int main(int argc, char** argv) {
     R->opts.erase = 2;
     a = at(z + 1.2, P);
     click(a.x(), a.y());
-    check(now2().size() == 2, "Erase, only selected notes: an unselected note stays");
+    check(now2().size() == 2, "Erase, only Selected Notes: an unselected note stays");
     R->selectIdx({0}, false);
     click(a.x(), a.y());
-    check(now2().size() == 1, "Erase, only selected notes: a selected note goes");
+    check(now2().size() == 1, "Erase, only Selected Notes: a Selected Note goes");
     put({mk(z + 1, 1, P), mk(z + 1, 1, P + 4), mk(z + 3, 1, P)});
     R->setTool(T::Mute);
     R->opts.muteChord = true;
@@ -1565,7 +1565,7 @@ int main(int argc, char** argv) {
     R->opts.paintStep = 0.5;
     a = at(z + 1, P); b = at(z + 2.9, P);
     drag(a.x(), a.y(), b.x() - 6, b.y());
-    { auto v = now2(); check(v.size() == 4 && approx(v[1].s - v[0].s, 0.5), "Paint: one note per 1/8 (" + std::to_string(v.size()) + ")"); }
+    { auto v = now2(); check(v.size() == 4 && approx(v[1].s - v[0].s, 0.5), "Paint: One Note Per 1/8 (" + std::to_string(v.size()) + ")"); }
     put({});
     R->setTool(T::Draw);
     R->opts.stamp = 1;
@@ -1594,7 +1594,7 @@ int main(int argc, char** argv) {
     const auto on1 = A->engine().notesOn;
     shot("listen");
     release(a.x(), a.y());
-    check(on1 == on0 + 2 && A->engine().notesOff >= off0 + 2 && now2().size() == 2, "Listen: hears both notes under the pointer, then stops them");
+    check(on1 == on0 + 2 && A->engine().notesOff >= off0 + 2 && now2().size() == 2, "Listen: Hears both notes under the pointer, then stops them");
     // nudge
     put({mk(z + 1.1, 1, P), mk(z + 2.1, 1, P)});
     R->selectAll();
@@ -1605,7 +1605,7 @@ int main(int argc, char** argv) {
     check(approx(now2()[0].s, z + 1.25 - 1 / 16.0), "fine nudge: a 1/64 note");
     R->selectIdx({0}, false);
     R->selectSamePitch();
-    check(R->selCount() == 2, "Same pitch selects every note of that pitch");
+    check(R->selCount() == 2, "Same Pitch selects every note of that pitch");
     // ---- the second row: Feel, Chance, Slide, Live quantize, controller lane, heights
     {
       auto btn = [&](const std::string& name) -> ui::View* {  // a button of the open windows or the bar by its text
@@ -1878,7 +1878,7 @@ int main(int argc, char** argv) {
         check(!R->winFilled() && approx(R->winRect().width(), w3.width(), 1) && approx(R->winRect().top(), w3.top(), 1), "again brings its size and place back");
         R->setWin(SkRect::MakeEmpty(), true);
         settle(0.1);
-        check(approx(R->winRect().left(), w0.left(), 1) && approx(R->winRect().width(), w0.width(), 1), "Back to its first place");
+        check(approx(R->winRect().left(), w0.left(), 1) && approx(R->winRect().width(), w0.width(), 1), "Back to Its First Place");
       }
       frame();
       // velocity lane: double-click = the default velocity
@@ -1925,7 +1925,7 @@ int main(int argc, char** argv) {
     C->focus();
     key(Key::Q);
     auto qn = findP(P + 5);
-    check(qn.size() == 2 && approx(qn[0].s, R->clipOff + 0.25) && approx(qn[1].s, R->clipOff + 1.5), "Q quantizes the selected notes to 1/16" + (qn.size() == 2 ? " (" + std::to_string(qn[0].s - R->clipOff) + ", " + std::to_string(qn[1].s - R->clipOff) + ")" : " n=" + std::to_string(qn.size())));
+    check(qn.size() == 2 && approx(qn[0].s, R->clipOff + 0.25) && approx(qn[1].s, R->clipOff + 1.5), "Q quantizes the Selected Notes to 1/16" + (qn.size() == 2 ? " (" + std::to_string(qn[0].s - R->clipOff) + ", " + std::to_string(qn[1].s - R->clipOff) + ")" : " n=" + std::to_string(qn.size())));
     {  // the quantize controls in the second row: always there, live, the same thing as the panel
       auto bit = [&](ui::View* bar, const std::string& name) -> ui::View* {
         for (auto& v : bar->children()) if (!v->hidden() && (v->describe() == name || (v->describe() == "Slider" && static_cast<ui::Slider*>(v.get())->name() == name))) return v.get();
@@ -2102,7 +2102,7 @@ int main(int argc, char** argv) {
     R->q.g = 0;
     R->backToPlayed();
     qn = findP(P + 5);
-    check(approx(qn[0].s, R->clipOff + 0.27) && approx(qn[1].s, R->clipOff + 1.53), "Back to played timing puts them back");
+    check(approx(qn[0].s, R->clipOff + 0.27) && approx(qn[1].s, R->clipOff + 1.53), "Back to Played Timing puts them back");
     app.ui().closeLayer(R->quantizeWindow());
     R->quantizeWindowClosed();
     frame();
@@ -2130,7 +2130,7 @@ int main(int argc, char** argv) {
   {
     int found = R->chordsFromClip();
     frame();
-    check(found > 0 && !S->chords().empty() && R->lane.size() == S->chords().size(), "Chords from this clip fills the chord lane (" + std::to_string(found) + ")");
+    check(found > 0 && !S->chords().empty() && R->lane.size() == S->chords().size(), "Chords From This Clip fills the chord lane (" + std::to_string(found) + ")");
     check(C->chordsDrawn > 0, "the chord lane draws its chords (" + std::to_string(C->chordsDrawn) + ")");
     shot("pianoroll-chord-lane");
     size_t layers = app.ui().layers().size();
@@ -2196,8 +2196,8 @@ int main(int argc, char** argv) {
     double last = sn2[1].raw.get("nex").get("ps").at(2).at(1).num();
     check(approx(last, 3, 0.26), "Shift-drag with the Velocity tool draws a slide of 3 semitones (" + std::to_string(last) + ")");
     R->clearExpr(R->selected());
-    R->commit("Clear slide and pressure");
-    check(!findP(P + 5)[0].raw.get("nex").isObj(), "Clear slide and pressure");
+    R->commit("Clear Slide and Pressure");
+    check(!findP(P + 5)[0].raw.get("nex").isObj(), "Clear Slide and Pressure");
     R->setTool(ui::PianoRoll::Tool::Select);
     // ghost notes: the Bass track behind the Pad
     for (auto& t : S->tracks)
@@ -2635,7 +2635,7 @@ int main(int argc, char** argv) {
       shot("arrangement-chord-row");
       std::vector<ui::MenuItem> items;
       R->trackMenuMore(pad, items);
-      check(runItem(items, "Follow chord lane", "Chords"), "track menu: Follow the chord lane > Chords");
+      check(runItem(items, "Follow Chord Lane", "Chords"), "track menu: Follow the chord lane > Chords");
       settle(0.1);
       std::string fid = std::string(S->trackValue(pad).get("chf").get("cid").str());
       check(!fid.empty() && S->clipNotes(fid).size() == 12 && S->clipValue(fid).get("clnG").boolean(), "the follow track gets a clip with the lane's chords (12 notes)");
@@ -2655,10 +2655,10 @@ int main(int argc, char** argv) {
       check(S->trackValue(pad).get("chf").get("p").boolean() && S->clipNotes(fid).size() == 11, "a hand-edited follow clip pauses following");
       items.clear();
       R->trackMenuMore(pad, items);
-      check(runItem(items, "Follow chord lane", "Rebuild") && S->clipNotes(fid).size() == 12, "Rebuild writes it again");
+      check(runItem(items, "Follow Chord Lane", "Rebuild") && S->clipNotes(fid).size() == 12, "Rebuild writes it again");
       items.clear();
       R->trackMenuMore(pad, items);
-      check(runItem(items, "Follow chord lane", "Off") && !S->trackValue(pad).get("chf").isObj(), "Follow off");
+      check(runItem(items, "Follow Chord Lane", "Off") && !S->trackValue(pad).get("chf").isObj(), "Follow off");
       // right-click on the chord row opens the chord menu
       size_t layers = app.ui().layers().size();
       SkRect rw = row->winRect();
@@ -2713,7 +2713,7 @@ int main(int argc, char** argv) {
       key(Key::Escape);
       S->loopOn = false;
       std::vector<ui::MenuItem> li = R->laneItems({200, 200}, 16);
-      check(runItem(li, "Fill a progression", "Pop: I V vi IV"), "the lane's menu fills a progression");
+      check(runItem(li, "Fill a Progression", "Pop: I V vi IV"), "the lane's menu fills a progression");
       check(S->chords().size() == 11 && str().find("C@16+4 G@20+4 Am@24+4 F@28+4 C@32+4") != std::string::npos, "8 bars of it from the clicked bar: " + str());
       shot("chord-lane-progression");
 
@@ -2743,7 +2743,7 @@ int main(int argc, char** argv) {
 
       // Follow: a new track plays the lane; then its own notes fitted
       std::vector<ui::MenuItem> l2 = R->laneItems({200, 200}, 0);
-      check(runItem(l2, "New track that follows", "Bass"), "New track that follows > Bass");
+      check(runItem(l2, "New Track That Follows", "Bass"), "New Track That Follows > Bass");
       settle(0.2);
       const int ft = A->selTrack;
       check(S->tracks.size() == nt + 1 && S->tracks[(size_t)ft].name == "Bass" && S->tracks[(size_t)ft].clips.size() == 1 && S->clipNotes(S->tracks[(size_t)ft].clips[0].id).size() == 4, "it plays the four roots");
@@ -2821,21 +2821,21 @@ int main(int argc, char** argv) {
         });
         std::vector<ui::MenuItem> cm;
         R->clipMenuMore(ac.id, cm);
-        check(runItem(cm, "Cut loop recording into takes"), "clip menu: Cut the loop recording into takes");
+        check(runItem(cm, "Cut Loop Recording Into Takes"), "clip menu: Cut the loop recording into takes");
         pr::Takes T = pr::takesFrom(S->trackValue(ati).get("tk"));
         int comp = 0;
         for (auto& c : S->tracks[ati].clips) if (S->clipValue(c.id).get("ltTk").str() == T.id) ++comp;
         check(T.P.size() >= 3 && comp == 1, "the track has its takes (" + std::to_string(T.P.size()) + ") and plays one comp clip");
         std::vector<ui::MenuItem> tm;
         R->trackMenuMore(ati, tm);
-        check(runItem(tm, "Takes", "Use take 2"), "track menu: Takes > Use take 2");
+        check(runItem(tm, "Takes", "Use Take 2"), "track menu: Takes > Use Take 2");
         T = pr::takesFrom(S->trackValue(ati).get("tk"));
         bool off = false;
         for (auto& c : S->tracks[ati].clips) if (S->clipValue(c.id).get("ltTk").str() == T.id) off = approx(c.off, T.L, 1e-3);
         check(T.comp.size() == 1 && T.comp[0].k == T.P[1].k && off, "the comp clip now plays take 2's audio");
         tm.clear();
         R->trackMenuMore(ati, tm);
-        check(runItem(tm, "Takes", "Keep comp") && !S->trackValue(ati).get("tk").isObj(), "Keep comp, drop takes");
+        check(runItem(tm, "Takes", "Keep comp") && !S->trackValue(ati).get("tk").isObj(), "Keep Comp, Drop Takes");
         settle(0.2);
       }
     }

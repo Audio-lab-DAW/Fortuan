@@ -259,7 +259,7 @@ void testSettings(const std::string& out) {
     check(!r.fr().prefs.flag("general.tooltips"), "Settings: clicking a switch writes the setting");
     if (tg) r.click(tg, 1, 1);
     for (int i = 0; i < 20; ++i) r.frame();
-    View* back = r.findAny("Put back to default");
+    View* back = r.findAny("Put Back to Default");
     check(back != nullptr, "Settings: a right-click on a changed switch offers its default");
     if (back) r.click(back);
     for (int i = 0; i < 20; ++i) r.frame();

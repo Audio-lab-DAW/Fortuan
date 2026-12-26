@@ -772,10 +772,10 @@ void SampleBrowser::rowMenu(const std::string& path, SkPoint at) {
   ui::MenuItem col{"Colour", nullptr};
   col.kids = colours;
   if (tagMenu) {
-    col.label = "Colour tags";
+    col.label = "Colour Tags";
     col.kids = tagMenu(s);
   }
-  ui::MenuItem fav{s.fav ? "Remove from favourites" : "Add to favourites", [this, path, f = s.fav] { fLib.setFav(path, !f); marked(); }};
+  ui::MenuItem fav{s.fav ? "Remove From Favourites" : "Add to Favourites", [this, path, f = s.fav] { fLib.setFav(path, !f); marked(); }};
   std::vector<ui::MenuItem> items = {
       {"Find similar", [this, path] { showSimilar(path); }},
       {"Find similar, same kind only", [this, path] { showSimilar(path, true); }},

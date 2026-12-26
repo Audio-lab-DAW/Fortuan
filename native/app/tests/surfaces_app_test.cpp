@@ -110,7 +110,7 @@ int surfacesAppChecks(const std::string& out) {
   A->selectTrack(other);
   frames(2);
   auto dev = hub.follow().device();
-  check(dev.i >= 0 && !dev.ids.empty() && !dev.all[dev.i].track, "the knobs are on the selected track's device (" + dev.name() + ")");
+  check(dev.i >= 0 && !dev.ids.empty() && !dev.all[dev.i].track, "the knobs are on the Selected track's device (" + dev.name() + ")");
   const std::string id0 = dev.ids[0];
   for (int v : {60, 30, 0, 90, 127, 80, 40}) send("MPK mini 3", {0xB0, 70, (uint8_t)v});
   check(std::fabs(A->knobNow(id0) - 40 / 127.) < .05, "knob 1 moves its first parameter");

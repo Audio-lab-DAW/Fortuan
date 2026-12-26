@@ -889,11 +889,11 @@ int main(int argc, char** argv) {
         std::sort(w.begin(), w.end());
         return A->engine().liveIds == w;
       };
-      check(live({2}), "the armed and selected track is live");
+      check(live({2}), "the armed and Selected track is live");
       A->selectTrack(4);
       check(live({2, 4}), "selecting another track: both are live");
       clickAt(A->headers()->buttonRect(2, 2));
-      check(A->armedTracks().empty() && live({2}), "disarmed: only the selected track is live");
+      check(A->armedTracks().empty() && live({2}), "disarmed: only the Selected track is live");
       A->selectTrack(4);
       check(live({4}), "the selection moves on: the old track is not live any more");
       A->selectTrack(2);
@@ -1243,9 +1243,9 @@ int main(int argc, char** argv) {
     };
     menuOf("transport.logo");
     std::string gone;
-    for (const char* e : {"Save", "Save as…", "Open project…", "Quick export: mixdown", "Quick export: stems", "Export settings…", "MIDI learn", "Controllers…",
+    for (const char* e : {"Save", "Save as…", "Open project…", "Quick export: mixdown", "Quick export: stems", "Export settings…", "MIDI Learn", "Controllers…",
                           "Kick and bass lab…", "Level journey…", "Mono loss…", "High-pass hints…", "Gain staging…", "Undo", "Stop all sound (panic)", "Restart",
-                          "Song overview", "Interface and DAC…", "Workshop…", "Settings…", "Customise transport bar"})
+                          "Song Overview", "Interface and DAC…", "Workshop…", "Settings…", "Customise Transport Bar"})
       if (!row(e)) gone += std::string(e) + "; ";
     check(gone.empty(), "the logo's right-click menu has the old entries" + (gone.empty() ? "" : " (missing: " + gone + ")"));
     shot("menu-logo");
@@ -1256,7 +1256,7 @@ int main(int argc, char** argv) {
     menuOf("transport.logo");
     check(choose("Interface and DAC…") && !app.ui().layers().empty(), "Interface and DAC opens Settings");
     menuOf("transport.record");
-    check(row("Record computer audio") && choose("Song plays while recording computer audio") && app.frame().prefs.flag("rec.computer.song"),
+    check(row("Record Computer Audio") && choose("Song plays while recording computer audio") && app.frame().prefs.flag("rec.computer.song"),
           "Record's menu: the song can play along with a computer recording");
     app.frame().prefs.reset("rec.computer.song");
     menuOf("transport.play");
@@ -1270,7 +1270,7 @@ int main(int argc, char** argv) {
     A->stop();
     frame();
     check(kept && !host.awake, "while the song plays the display and the computer stay awake, until it stops");
-    check(most > 0.4f && least < 0.1f, "the Play button flashes on the beat");
+    check(most > 0.4f && least < 0.1f, "the Play Button Flashes on the beat");
     menuOf("transport.play");
     choose("No flash");
     A->locate(0);
@@ -1370,19 +1370,19 @@ int main(int argc, char** argv) {
       check(!A->tutorial() && S->loopOn == loop0, "Escape ends it");
     }
     menuOf("transport.tempo");
-    check(row("Customise transport bar") && choose("Hide the tempo box"), "the tempo box has its menu");
+    check(row("Customise Transport Bar") && choose("Hide the tempo box"), "the tempo box has its menu");
     settle(0.2);
-    check(A->tempoField()->hidden(), "Hide takes the tempo box off the bar");
+    check(A->tempoField()->hidden(), "Hide takes the tempo box Off the Bar");
     const float gw = A->findControl("transport.home")->group->bounds().width();
     A->hideControl("transport.loop", true);
     settle(0.2);
     check(A->findControl("transport.home")->group->bounds().width() < gw - 20, "a hidden button leaves no hole in its group");
     shot("bar-hidden");
     menuOf("transport.logo");
-    choose("Show again");
+    choose("Show Again");
     rows.clear();
     walk(app.ui().layers().back());
-    check(choose("The tempo box") && !A->tempoField()->hidden(), "Show again in the logo's menu brings a hidden control back");
+    check(choose("The tempo box") && !A->tempoField()->hidden(), "Show Again in the logo's menu brings a hidden control back");
     app.frame().prefs.reset("ui.hide.transport.loop");
     settle(0.2);
     check(!A->tempoField()->hidden() && A->findControl("transport.home")->group->bounds().width() == gw, "putting them back restores the bar");
@@ -1591,7 +1591,7 @@ int main(int argc, char** argv) {
       int l = W, r = 0, u = H, d = 0;
       for (size_t i = 0; i < again.size() && i < asBuilt.size(); ++i)
         if (again[i] != asBuilt[i]) { ++off; const int px = (int)(i % W), py = (int)(i / W); l = std::min(l, px); r = std::max(r, px); u = std::min(u, py); d = std::max(d, py); }
-      check(none && x("transport.home") == home0 && x("transport.clock") == clock0, "Bring all back: every button in its old place");
+      check(none && x("transport.home") == home0 && x("transport.clock") == clock0, "Bring All Back: every button in its old place");
       check(off < again.size() / 500, "  and the picture is the same again (" + std::to_string(off) + " pixels differ, " + std::to_string(l) + "," + std::to_string(u) + " to " + std::to_string(r) + "," + std::to_string(d) + ")");
     }
   }
@@ -1842,7 +1842,7 @@ int main(int argc, char** argv) {
       check(at(r.right() - 3, r.top() + 6).clipId != at(r.right() + 5, r.top() + 6).clipId, "between two clips that touch the pointer reaches both corners");
       for (const std::string& id : {p, q}) {
         A->select({id}, false);
-        check(at(r.right() - 5, r.top() + 6).clipId == p && at(r.right() + 6, r.top() + 6).clipId == q, "and the selected clip takes nothing from its neighbour");
+        check(at(r.right() - 5, r.top() + 6).clipId == p && at(r.right() + 6, r.top() + 6).clipId == q, "and the Selected clip takes nothing from its neighbour");
       }
       A->select({}, false);
       A->view() = v0;
@@ -1878,7 +1878,7 @@ int main(int argc, char** argv) {
     ch = chainIds();
     const song::Clip* f = clipOf(ch[0]);
     check(ch.size() == 4 && f->start == 8 && std::fabs(f->len - 8) < .01 && std::fabs(f->off - clipOf(ch[1])->off - 16) < .01, "the left end pulls out repeats to the left, the new one cut in step (" + std::to_string(ch.size()) + " repeats)");
-    check(A->sel.size() == 4, "and the whole chain is selected");
+    check(A->sel.size() == 4, "and the whole chain is Selected");
     e = win(ch[0]);
     drag(e.left() + 2, e.top() + 8, e.left() + 2 + 20 * 8, e.top() + 8);
     ch = chainIds();
@@ -2209,7 +2209,7 @@ int main(int argc, char** argv) {
   // arrow keys nudge the selection (a grid step that follows the zoom)
   A->select({pid}, false);
   app.key({true, false, Key::Right, 0});
-  check(clipOf(pid)->start > 0.2, "Right nudges the selected clip later (" + std::to_string(clipOf(pid)->start) + ")");
+  check(clipOf(pid)->start > 0.2, "Right nudges the Selected clip later (" + std::to_string(clipOf(pid)->start) + ")");
   app.key({true, false, Key::Z, kPrimary});
   {  // the waves' low / mid / high tint
     std::vector<float> x(48000 * 3);
@@ -2220,7 +2220,7 @@ int main(int argc, char** argv) {
   }
   // fades on an audio clip: drag the fade-in dot (on an audio track the test adds: the .audiolab has no recordings)
   {
-    fm::Tx t = S->store().begin("Add audio track");
+    fm::Tx t = S->store().begin("Add Audio Track");
     fm::Value tr, cl;
     std::string err;
     fm::json::read(R"({"id":"tstaud01","kind":"audio","name":"Vocals","color":"#e07a5f","clips":[{"id":"aud1","name":"Vocal","start":0,"len":16,"off":0,"dur":20,"buf":"b1"}]})", tr, err);
@@ -2302,7 +2302,7 @@ int main(int argc, char** argv) {
   size_t nt = S->tracks.size();
   check(S->archiveTrack(S->trackIndex("bh1h8qgo")) && S->tracks.size() == nt - 1 && S->arch.size() == 1, "Archive takes the track out into S.arch");
   A->edited();
-  check(S->restoreArchive(S->arch[0].id) && S->tracks.size() == nt && S->trackIndex("bh1h8qgo") == 25 && S->arch.empty(), "Bring back puts it where it was");
+  check(S->restoreArchive(S->arch[0].id) && S->tracks.size() == nt && S->trackIndex("bh1h8qgo") == 25 && S->arch.empty(), "Bring Back puts it where it was");
   A->edited();
   // automation: a volume lane on the Pad, drawn with the pencil
   A->view().y0 = A->rowTop(pad) - 120;
@@ -2916,7 +2916,7 @@ int main(int argc, char** argv) {
       A->scrollBy(w.start - A->view().x0 - 2, A->rowTop(wt) - A->view().y0 - 60);
       const auto off = pic();
       P.set("look.waveScale", frame::Json(true));
-      check(differ(pic(), off) > 0, "Scale bars on waveforms: on the selected audio clip");
+      check(differ(pic(), off) > 0, "Scale bars on waveforms: on the Selected audio clip");
       shot("look-wave-scale");
       P.reset("look.waveScale");
       check(differ(pic(), off) == 0, "Scale bars on waveforms: off again");

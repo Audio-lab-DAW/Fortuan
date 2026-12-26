@@ -676,7 +676,7 @@ int main(int argc, char** argv) {
     for (auto& t : s.tracks) if (!t.bus && !t.clips.empty()) { id = t.id; break; }
     e->liveTracks({id, id});
     std::this_thread::sleep_for(std::chrono::milliseconds(400));
-    need(num(e->statusJson(), "\"liveNodes\":") >= 1, "the selected track moves to the short buffer while playing");
+    need(num(e->statusJson(), "\"liveNodes\":") >= 1, "the Selected track moves to the short buffer while playing");
     need(e->liveSent == 1, "the list is sent once");
     e->liveTracks({id});
     need(e->liveSent == 1, "the same list is not sent again");

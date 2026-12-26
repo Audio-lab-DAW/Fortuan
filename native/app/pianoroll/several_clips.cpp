@@ -438,7 +438,7 @@ bool ClipTabs::pointer(const PointerEvent& e, SkPoint p) {
   const PianoRoll::Tab t = fTabs[(size_t)i];
   if (e.button == 1) {
     std::vector<MenuItem> m;
-    MenuItem too{t.edited ? "Show it as a ghost" : "Edit it too", [this, t] { fR->joinClip(t.clipId); }}, only{"Edit only this clip", [this, t] { fR->onlyClip(t.clipId); }},
+    MenuItem too{t.edited ? "Show It as a Ghost" : "Edit It Too", [this, t] { fR->joinClip(t.clipId); }}, only{"Edit only this clip", [this, t] { fR->onlyClip(t.clipId); }},
         away{"Take this tab away", [this, t] { fR->dropTab(t.clipId); }};
     too.disabled = t.edited && fR->parts.size() < 2;
     away.disabled = too.disabled;

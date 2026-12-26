@@ -111,7 +111,7 @@ void ArrangeScreen::toggleHdrWindow() {
 HdrWindow::HdrWindow(ArrangeScreen* s) : fS(s) {
   width(kW).height(full());
   addWinTab(this, nullptr, "Track controls", [this] { run(Close); }, [this] {
-    MenuItem per{"Per track", [this] { run(Per); }}, reset{"Reset to default", [this] { run(Reset); }};
+    MenuItem per{"Per Track", [this] { run(Per); }}, reset{"Reset to default", [this] { run(Reset); }};
     per.check = true;
     per.checked = fS->hdrPerTrack;
     return std::vector<MenuItem>{per, reset};

@@ -176,7 +176,7 @@ int main(int argc, char** argv) {
     else
       for (auto& t : S->tracks) for (auto& c : t.clips) if (c.buf.rfind("bnc", 0) == 0) bounced = c.buf;
     check(n == 1 && !bounced.empty() && bounced.rfind("bnc", 0) == 0 && S->audio.count(bounced) && S->audio[bounced].enc == "flac",
-          "Bounce in place: the new buffer " + bounced + " is audio of the song (a FLAC part at the next save)");
+          "Bounce in Place: the new buffer " + bounced + " is audio of the song (a FLAC part at the next save)");
     check(S->wavPath(bounced).rfind(S->audioDir(), 0) == 0, "and its WAV is in the song's audio folder, where the engine reads");
   }
 

@@ -52,13 +52,13 @@ void ArrangeScreen::setAutoGlide(double ms) {
 
 // the Record automation button of the top bar
 std::vector<MenuItem> ArrangeScreen::autoMenuItems() {
-  std::vector<MenuItem> v{head("Automation record mode")};
+  std::vector<MenuItem> v{head("Automation Record Mode")};
   for (const auto& k : kModes) {
     v.push_back(item(k.name, [this, m = k.mode] { setAutoMode(m); }, k.sub));
     v.back().check = true;
     v.back().checked = autoMode == k.mode;
   }
-  v.push_back(head("Glide back after Touch"));
+  v.push_back(head("Glide Back After Touch"));
   for (const auto& g : kGlides) {
     v.push_back(item(g.name, [this, ms = g.ms] { setAutoGlide(ms); }));
     v.back().check = true;
@@ -84,8 +84,8 @@ std::vector<MenuItem> ArrangeScreen::lanesMenuItems(int ti, SkPoint listAt) {
   auto flag = [this, at](const char* key, bool on) { return at([this, key, on](int i) { fSong->setTrackFlag(i, key, on); edited(false); autoChanged(); }); };
 
   v.push_back(head("Automation \xC2\xB7 " + t.name));
-  v.push_back(item("Add automation lane\xE2\x80\xA6", at([this, listAt](int i) { openLaneList(this, i, listAt); }), "Search this track's controls. Same as the + at the top right of its lanes."));
-  v.push_back(head("Show lanes"));
+  v.push_back(item("Add Automation Lane\xE2\x80\xA6", at([this, listAt](int i) { openLaneList(this, i, listAt); }), "Search this track's controls. Same as the + at the top right of its lanes."));
+  v.push_back(head("Show Lanes"));
   std::vector<std::string> last;  // the lanes that were open before
   { const fm::Value L = fSong->value().get("tracks").at((size_t)ti).get("lanesPrev"); for (size_t i = 0; i < L.size(); ++i) last.push_back(std::string(L.at(i).str())); }
   v.push_back(chips("Show lanes", {
@@ -93,12 +93,12 @@ std::vector<MenuItem> ArrangeScreen::lanesMenuItems(int ti, SkPoint listAt) {
       chip("Last open", false, lanes(last), last.empty() || !open.empty()),
       chip("No empty", false, lanes(kept), kept.size() == open.size()),
       chip("None", false, lanes({}), open.empty())}));
-  v.push_back(head("This track"));
+  v.push_back(head("This Track"));
   v.push_back(chips("This track", {
       chip("Read", t.read, at([this](int i) { fSong->setTrackFlag(i, "read", !fSong->tracks[i].read); edited(true); autoChanged(); })),
       chip("Record", t.autoArm, flag("autoArm", !t.autoArm)),
       chip("Clip write", t.clipWrite, flag("aw", !t.clipWrite))}));
-  v.push_back(item(off ? "Turn all open lanes on" : "Turn all open lanes off", at([this, on = off > 0](int i) {
+  v.push_back(item(off ? "Turn All Open Lanes On" : "Turn All Open Lanes Off", at([this, on = off > 0](int i) {
     std::vector<std::string> k;
     for (const song::Lane& l : fSong->tracks[i].lanes) if (l.take < 0) k.push_back(l.key);
     const size_t steps = fSong->history().undoSteps().size();
@@ -115,25 +115,25 @@ std::vector<MenuItem> ArrangeScreen::lanesMenuItems(int ti, SkPoint listAt) {
   for (const std::vector<std::string>* L : {(const std::vector<std::string>*)&open, &used}) for (const std::string& k : *L) if (ed.empty() && dots(k) > 1) ed = k;
   std::string edName;
   if (!ed.empty()) if (const song::Knob k = song::findKnob(fSong->shown().get("tracks"), song::laneKnob(ed.substr(2)))) edName = k.name();
-  v.push_back(item("Automation editor\xE2\x80\xA6", at([this, ed](int i) {
+  v.push_back(item("Automation Editor\xE2\x80\xA6", at([this, ed](int i) {
     if (fSong->showLane(i, ed, true)) edited(false);
     for (size_t l = 0; l < fSong->tracks[i].lanes.size(); ++l) if (fSong->tracks[i].lanes[l].key == ed) { openAutoEditor(i, (int)l, ""); return; }
   }), ed.empty() ? "Needs a parameter lane with dots" : "Shapes, waves and Simplify for " + edName, ed.empty()));
   v.push_back(item("-", {}));
-  v.push_back(head("Record mode (all tracks)"));
+  v.push_back(head("Record Mode (All Tracks)"));
   std::vector<MenuItem> m;
   for (const auto& k : kModes) m.push_back(chip(k.name, autoMode == k.mode, [this, r = k.mode] { setAutoMode(r); }));
   v.push_back(chips("Record mode (all tracks)", std::move(m)));
-  v.push_back(head("Glide back after Touch"));
+  v.push_back(head("Glide Back After Touch"));
   m.clear();
   for (const auto& g : kGlides) m.push_back(chip(g.chip, std::lround(autoGlideMs) == g.ms, [this, ms = g.ms] { setAutoGlide(ms); }));
   v.push_back(chips("Glide back after Touch", std::move(m)));
-  v.push_back(item("Simplify recorded moves", [this] { autoSimplify = !autoSimplify; if (onAutoPrefs) onAutoPrefs(); }, "Fewer dots, bent lines, after you record a knob"));
+  v.push_back(item("Simplify Recorded Moves", [this] { autoSimplify = !autoSimplify; if (onAutoPrefs) onAutoPrefs(); }, "Fewer dots, bent lines, after you record a knob"));
   v.back().check = true;
   v.back().checked = autoSimplify;
   v.back().keep = true;
   v.push_back(item("-", {}));
-  v.push_back(item("Clear automation on this track\xE2\x80\xA6", at([this, id](int i) {
+  v.push_back(item("Clear Automation on This Track\xE2\x80\xA6", at([this, id](int i) {
     if (!window()) return;
     openDialog(*window(), "Remove all automation on \xE2\x80\x9C" + fSong->tracks[i].name + "\xE2\x80\x9D?",
                "Every parameter lane and clip envelope of this track is deleted, so nothing on it is automated any more. Only Undo brings it back.", {"Cancel", "Remove all"}, [this, id](int b) {

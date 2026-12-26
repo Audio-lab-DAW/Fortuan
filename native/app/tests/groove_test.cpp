@@ -404,7 +404,7 @@ void windowAndMenu(Rig& R) {
   R.shot("2-extracted");
   R.A->select({"bass"}, false);
   R.settle(.1);
-  check(R.click("Drum loop"), "with the bass selected, a click on the groove");
+  check(R.click("Drum loop"), "with the bass Selected, a click on the groove");
   check(R.clip("bass")->groove && is(R.notes("bass")[1].s, .25 + (.24 + .016) * .25, .012) && is(R.notes("bass")[0].s, 0), "puts it on the bass");
   R.shot("3-on-bass");
   const auto now = R.notes("bass");
@@ -418,7 +418,7 @@ void windowAndMenu(Rig& R) {
   R.A->select({"bass", "loop", "hats"}, false);
   R.settle(.1);
   R.shot("6-three-clips");
-  check(R.click("Take it off") && !R.clip("bass")->groove && !R.clip("loop")->groove, "Take it off, for all selected clips");
+  check(R.click("Take it off") && !R.clip("bass")->groove && !R.clip("loop")->groove, "Take it off, for all Selected clips");
   R.S->undo();
   R.A->edited(true);
   R.settle(.1);
@@ -446,7 +446,7 @@ void windowAndMenu(Rig& R) {
   // several clips from the menu
   R.A->select({"hats", "keys"}, false);
   R.settle(.1);
-  check(R.menu("keys", "Groove > Ready-made > Laid back snare") && R.clip("hats")->groove && R.clip("keys")->groove, "from the menu on both selected clips");
+  check(R.menu("keys", "Groove > Ready-made > Laid back snare") && R.clip("hats")->groove && R.clip("keys")->groove, "from the menu on both Selected clips");
   R.shot("7-arrangement");
   check(R.menu("keys", "Groove > Take groove off") && !R.clip("keys")->groove, "and off again from the menu");
   // the song keeps it

@@ -118,10 +118,10 @@ void CtlPanel::rebuild() {
   head->add<Label>(h.status(), 1, Label::Mut)->grow().shrink(1);
   ui::addWinTab(this, head, "Controllers and MIDI", {}, [this] {
     Hub& h = fC.hub();
-    MenuItem learn{"MIDI learn", [this] { Maps& m = fC.hub().maps(); m.learnMode(!m.learnOn()); }};
+    MenuItem learn{"MIDI Learn", [this] { Maps& m = fC.hub().maps(); m.learnMode(!m.learnOn()); }};
     learn.check = true;
     learn.checked = h.maps().learnOn();
-    MenuItem stop{"Stop all controllers", [this] { Hub& h = fC.hub(); h.stopAll(!h.stopped()); }};
+    MenuItem stop{"Stop All Controllers", [this] { Hub& h = fC.hub(); h.stopAll(!h.stopped()); }};
     stop.check = true;
     stop.checked = h.stopped();
     return std::vector<MenuItem>{{"Push window", [this] { fC.openPush(); }}, {"Push editor", [this] { fC.openPushEditor(); }}, {"-"}, learn, stop};
@@ -167,7 +167,7 @@ void CtlPanel::rebuild() {
   menuButton(fresh, song ? "Kept in this project" : "Kept for every project", [this, prefs, song] {
     std::vector<MenuItem> v;
     for (int i = 0; i < 2; ++i) {
-      MenuItem m{i ? "Kept in this project" : "Kept for every project", [this, prefs, i] { if (prefs) prefs->set("midi.keep", i ? "project" : "global"); changed(); }};
+      MenuItem m{i ? "Kept in This Project" : "Kept for Every Project", [this, prefs, i] { if (prefs) prefs->set("midi.keep", i ? "project" : "global"); changed(); }};
       m.check = true;
       m.checked = song == (i == 1);
       v.push_back(m);
@@ -204,7 +204,7 @@ void CtlPanel::devices() {
         if (as.empty() ? id == (looks.empty() ? "generic" : looks) : id == as) now = (as.empty() ? now : "") + label;
       menuButton(row, now, [&h, name, as, kinds] {
         std::vector<MenuItem> v;
-        MenuItem a{"Automatic, by its name", [&h, name] { h.setWorksAs(name, ""); }};
+        MenuItem a{"Automatic, by Its Name", [&h, name] { h.setWorksAs(name, ""); }};
         a.check = true;
         a.checked = as.empty();
         v.push_back(a);
@@ -325,8 +325,8 @@ void CtlPanel::links() {
       v.push_back(m);
     };
     item("All", "");
-    item("This project", "p");
-    item("Every project", "g");
+    item("This Project", "p");
+    item("Every Project", "g");
     std::set<std::string> devs;
     for (auto& m : fC.hub().maps().all())
       if (m.dev != "*") devs.insert(m.dev);

@@ -134,7 +134,7 @@ std::vector<MenuItem> ArrangeScreen::sectionMixItems(int i) {
   const std::string now = fSong->sectionMix(i);
   MenuItem a;
   const bool shared = !now.empty() && now == fSong->shownMix();
-  a.label = now.empty() ? "Use this mix here" : shared ? "Give it a copy of its own" : "Use mix that shows now instead";
+  a.label = now.empty() ? "Use This Mix Here" : shared ? "Give It a Copy of Its Own" : "Use Mix That Shows Now Instead";
   a.sub = shared ? "Other sections play with this mix too" : "Volume, pan, sends, Mute and effects as they are now, only in this section";
   a.shortcut = "=arr.secMix";
   a.icon = fadersIcon;
@@ -142,11 +142,11 @@ std::vector<MenuItem> ArrangeScreen::sectionMixItems(int i) {
   if (!ownMix(i)) o.push_back(std::move(a));
   const fm::Value L = fSong->value().get("snaps");
   MenuItem m;
-  m.label = "Mix of this section";
+  m.label = "Mix of This Section";
   m.icon = fadersIcon;
   {
     MenuItem k;
-    k.label = "Song's own";
+    k.label = "Song's Own";
     k.check = true;
     k.checked = now.empty();
     k.run = [this, i] { tieMix(i, ""); };
@@ -164,7 +164,7 @@ std::vector<MenuItem> ArrangeScreen::sectionMixItems(int i) {
   o.push_back(std::move(m));
   if (!fSong->mixesOn() && now.empty()) return o;
   MenuItem f;
-  f.label = "Fade between mixes";
+  f.label = "Fade Between Mixes";
   static constexpr std::pair<const char*, double> kFades[] = {{"Off", 0}, {"1/16 bar", 1 / 16.0}, {"1/8 bar", 1 / 8.0}, {"1/4 bar", 1 / 4.0}, {"1/2 bar", 1 / 2.0}, {"1 bar", 1}};
   for (auto [name, bars] : kFades) {
     MenuItem k;

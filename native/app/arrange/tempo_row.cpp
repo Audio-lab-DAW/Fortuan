@@ -61,7 +61,7 @@ std::vector<MenuItem> signatureItems(ArrangeScreen* s, double beat) {
   const song::SigMap& G = s->song()->sigs;
   const double b = G.nearestBar(beat);
   const song::SigMap::Pos at = G.pos(b + 1e-6);
-  v.push_back(head("Time signature from bar " + std::to_string(at.bar + 1)));
+  v.push_back(head("Time Signature From Bar " + std::to_string(at.bar + 1)));
   static const int kinds[][2] = {{4, 4}, {3, 4}, {2, 4}, {5, 4}, {6, 8}, {7, 8}, {9, 8}, {12, 8}, {5, 8}, {7, 4}};
   for (auto& q : kinds) {
     const int n = q[0], d = q[1];
@@ -182,10 +182,10 @@ bool ArrTempoRow::pointer(const PointerEvent& e, SkPoint p) {
         invalidate();
         const song::TempoPt q = S->tempo.pts[(size_t)dot];
         const bool next = dot + 1 < (int)S->tempo.pts.size();
-        m.push_back(head("Tempo change · " + bpmText(q.bpm) + " BPM"));
-        m.push_back(item("Set tempo…", [this, dot] { askBpm(fS, dot); }));
+        m.push_back(head("Tempo Change · " + bpmText(q.bpm) + " BPM"));
+        m.push_back(item("Set Tempo…", [this, dot] { askBpm(fS, dot); }));
         for (bool ramp : {false, true}) {
-          MenuItem r = item(ramp ? "Glide to next tempo" : "Jump to next tempo", [this, dot, ramp] {
+          MenuItem r = item(ramp ? "Glide to Next Tempo" : "Jump to Next Tempo", [this, dot, ramp] {
             auto L = pointsOf(fS);
             if (dot >= (int)L.size()) return;
             L[(size_t)dot].ramp = ramp;
@@ -200,7 +200,7 @@ bool ArrTempoRow::pointer(const PointerEvent& e, SkPoint p) {
         for (auto& i : signatureItems(fS, q.b)) m.push_back(std::move(i));
         if (dot > 0) {
           m.push_back(line());
-          MenuItem d = item("Delete this tempo change", [this, dot] {
+          MenuItem d = item("Delete This Tempo Change", [this, dot] {
             auto L = pointsOf(fS);
             if (dot >= (int)L.size()) return;
             L.erase(L.begin() + dot);
@@ -213,13 +213,13 @@ bool ArrTempoRow::pointer(const PointerEvent& e, SkPoint p) {
       } else {
         const double sb = tag >= 0 ? S->sigs.list[(size_t)tag].b : b;
         if (tag < 0) {
-          m.push_back(item("Add a tempo change here", [this, b] { fS->addTempoChange(fS->snapBeat(b, false)); }));
+          m.push_back(item("Add a Tempo Change Here", [this, b] { fS->addTempoChange(fS->snapBeat(b, false)); }));
           m.push_back(line());
         }
         for (auto& i : signatureItems(fS, sb)) m.push_back(std::move(i));
         m.push_back(line());
         if (tag > 0) {
-          MenuItem d = item("Delete this time signature change", [this, tag] {
+          MenuItem d = item("Delete This Time Signature Change", [this, tag] {
             auto L = fS->song()->sigs.list;
             if (tag >= (int)L.size()) return;
             L.erase(L.begin() + tag);
@@ -228,7 +228,7 @@ bool ArrTempoRow::pointer(const PointerEvent& e, SkPoint p) {
           d.danger = true;
           m.push_back(std::move(d));
         }
-        if (tag < 0) m.push_back(item("Hide tempo lane", [this] { fS->showTempoLane(false); }));
+        if (tag < 0) m.push_back(item("Hide Tempo Lane", [this] { fS->showTempoLane(false); }));
       }
       openMenu(*window(), std::move(m), at);
       return true;
@@ -357,9 +357,9 @@ std::vector<MenuItem> ArrangeScreen::tempoItems(double beat) {
   std::vector<MenuItem> v;
   if (!fSong) return v;
   const bool on = !fTempoRow->hidden();
-  v.push_back(item(on ? "Hide tempo and time signature lane" : "Show tempo and time signature lane", [this, on] { showTempoLane(!on); }));
-  v.push_back(item("Add a tempo change at playhead", [this, beat] { addTempoChange(snapBeat(beat, false)); }));
-  MenuItem s = item("Time signature", nullptr);
+  v.push_back(item(on ? "Hide Tempo and Time Signature Lane" : "Show Tempo and Time Signature Lane", [this, on] { showTempoLane(!on); }));
+  v.push_back(item("Add a Tempo Change at Playhead", [this, beat] { addTempoChange(snapBeat(beat, false)); }));
+  MenuItem s = item("Time Signature", nullptr);
   s.kids = signatureItems(this, beat);
   v.push_back(std::move(s));
   return v;
@@ -369,17 +369,17 @@ std::vector<MenuItem> ArrangeScreen::skipItems() {
   std::vector<MenuItem> v;
   if (!fSong) return v;
   if (fSong->skipB > fSong->skipA) {
-    v.push_back(item("Loop this part instead", [this] {
+    v.push_back(item("Loop This Part Instead", [this] {
       const double a = fSong->skipA, b = fSong->skipB;
       setSkip(0, 0);
       fSong->setLoop(true, a, b);
       fEngine->setLoop(true, a, b);
       edited(false);
     }));
-    v.push_back(item("Stop skipping it", [this] { setSkip(0, 0); }));
+    v.push_back(item("Stop Skipping It", [this] { setSkip(0, 0); }));
   }
   if (fSong->loopB > fSong->loopA)
-    v.push_back(item("Skip this range when playing", [this] {
+    v.push_back(item("Skip This Range When Playing", [this] {
       const double a = fSong->loopA, b = fSong->loopB;
       if (fSong->loopOn) toggleLoop();  // the range is left out now, not repeated
       setSkip(a, b);

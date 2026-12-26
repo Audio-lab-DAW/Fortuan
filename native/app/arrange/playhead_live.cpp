@@ -131,12 +131,12 @@ void ArrangeScreen::playheadMenu(SkPoint at) {
     if (i == 3) m.disabled = fBeat <= 1e-6;
     items.push_back(std::move(m));
   }
-  { MenuItem m; m.label = "New marker here"; m.run = [this] { addMarkerAt(fBeat); }; items.push_back(std::move(m)); }
+  { MenuItem m; m.label = "New Marker Here"; m.run = [this] { addMarkerAt(fBeat); }; items.push_back(std::move(m)); }
   items.push_back({"-"});
-  { MenuItem m; m.label = "Go to song's start"; m.run = [this] { home(); }; items.push_back(std::move(m)); }
-  { MenuItem m; m.label = "Show playhead"; m.tip = "Moves the view to where the playhead is"; m.run = [this] { jumpToPlayhead(); }; items.push_back(std::move(m)); }
+  { MenuItem m; m.label = "Go to Song's Start"; m.run = [this] { home(); }; items.push_back(std::move(m)); }
+  { MenuItem m; m.label = "Show Playhead"; m.tip = "Moves the view to where the playhead is"; m.run = [this] { jumpToPlayhead(); }; items.push_back(std::move(m)); }
   items.push_back({"-"});
-  { MenuItem m; m.label = "View follows"; m.kids = followItems(); items.push_back(std::move(m)); }
+  { MenuItem m; m.label = "View Follows"; m.kids = followItems(); items.push_back(std::move(m)); }
   if (onPlayheadSet) {
     MenuItem mk;
     mk.label = "Marker";
@@ -152,7 +152,7 @@ void ArrangeScreen::playheadMenu(SkPoint at) {
     items.push_back(std::move(mk));
     if (phLook.head == "flag") {
       MenuItem fl;
-      fl.label = "Flag says";
+      fl.label = "Flag Says";
       static const std::pair<const char*, const char*> kInfo[] = {{"bar", "Bar and beat"}, {"time", "Time"}, {"both", "Bar and time"}, {"part", "Part of song"}, {"tempo", "Tempo"}, {"left", "Bars to go"}};
       for (auto& [id, name] : kInfo) {
         MenuItem k;
@@ -175,7 +175,7 @@ void ArrangeScreen::playheadMenu(SkPoint at) {
     };
     items.push_back(std::move(col));
   }
-  if (onPlayheadLook) { MenuItem look; look.label = "Playhead settings…"; look.run = [this] { onPlayheadLook(); }; items.push_back(std::move(look)); }
+  if (onPlayheadLook) { MenuItem look; look.label = "Playhead Settings…"; look.run = [this] { onPlayheadLook(); }; items.push_back(std::move(look)); }
   openMenu(*window(), items, at);
 }
 

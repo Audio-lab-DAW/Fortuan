@@ -675,7 +675,7 @@ Menu warpMenu(AppCore* ap, const std::string& id) {
   Menu m;
   m.add("Warp in arrangement", [ap, id] { openWarp(*ap, id); }, "Open the warp view inside the clip: drag the hits, quantize, find hits", "W");
   m.add("Reset warp markers", [ap, id] { warpReset(*ap, id); }, "Only first and last marker stay").disabled = !on;
-  m.head("Warp mode");
+  m.head("Warp Mode");
   std::vector<MenuItem> modes{chip("Auto", au, [ap, id] { warpAuto(*ap, id); })};
   for (auto [k, l] : {std::pair{"beats", "Beats"}, {"cx", "Complex"}, {"pitch", "Re-Pitch"}, {"ton", "Tones"}, {"tex", "Texture"}, {"", "Smooth"}})
     modes.push_back(chip(l, on && !au && mode == k, [ap, A, id, k = std::string(k)] {
@@ -684,7 +684,7 @@ Menu warpMenu(AppCore* ap, const std::string& id) {
     }));
   m.row(modes).tip = "Auto = Beats for drums, Complex for everything else";
   if (on && mode == "cx") {
-    m.head("Complex quality (render time, nothing while playing)");
+    m.head("Complex Quality (Render Time, Nothing While Playing)");
     std::vector<MenuItem> q;
     for (auto [k, l] : {std::pair{"l", "Light"}, {"", "Normal"}, {"h", "High"}})
       q.push_back(chip(l, c.warpQ == k, [ap, A, id, k = std::string(k)] {
@@ -694,7 +694,7 @@ Menu warpMenu(AppCore* ap, const std::string& id) {
     m.row(q);
   }
   m.add("Find hits (warp markers on transients)", [ap, id] { warpToHits(*ap, id); }, "A marker on every hit, nothing moves yet");
-  m.head("Quantize audio: pull the hits onto the grid");
+  m.head("Quantize Audio: Pull the Hits Onto the Grid");
   for (double str : {1.0, .5}) {
     std::vector<MenuItem> g;
     for (auto [l, b] : {std::pair{"1/4", 1.0}, {"1/8", .5}, {"1/16", .25}, {"1/32", .125}})
@@ -969,7 +969,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
     }, "Click to switch 2 · 7 · 12 · 24");
   }
   clipboardEntries(m, ap, id);
-  for (auto& k : own) if (k.label == "Envelopes") { MenuItem e = k; e.label = "Show envelope"; for (auto& x : e.kids) x.label = "Envelope: " + x.label; m.items.push_back(e); }
+  for (auto& k : own) if (k.label == "Envelopes") { MenuItem e = k; e.label = "Show Envelope"; for (auto& x : e.kids) x.label = "Envelope: " + x.label; m.items.push_back(e); }
   drop(own, "Envelopes");
   // what the native app added, after the old entries
   own.erase(std::remove_if(own.begin(), own.end(), [](auto& k) { return k.label == "-"; }), own.end());

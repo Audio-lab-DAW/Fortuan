@@ -44,9 +44,9 @@ AudioBar::AudioBar(ArrangeScreen* s) : fS(s) {
   cmd("Find similar samples", "Find similar samples", "Sounds in your library that sound like this");
   sep();
   PicPill* e = pill("Edit audio", true, "Remove silence, split at hits, crop");
-  e->onClick = [this, e] { act("Edit audio", e, true); };
+  e->onClick = [this, e] { act("Edit Audio", e, true); };
   PicPill* b = pill("Bounce in place", false, "Through the track's devices, to a new track");
-  b->onClick = [this, b] { fBounceFrom = fS->song() ? fS->song()->tracks.size() : 0; act("Bounce in place", b); };
+  b->onClick = [this, b] { fBounceFrom = fS->song() ? fS->song()->tracks.size() : 0; act("Bounce in Place", b); };
   PicPill* n = pill("Normalize", false, "Peak to −1 dBFS (clip gain); right-click for other levels");
   n->onClick = [this, n] { act("Normalize", n, false, 0); };
   n->onRightClick = [this, n] { act("Normalize", n, true); };
@@ -78,7 +78,7 @@ void AudioBar::act(const std::string& entry, Button* at, bool list, int kid) {
   for (MenuItem& m : entries()) {
     if (m.label != entry) continue;
     if (list) {
-      if (entry == "Normalize") { MenuItem h; h.label = "Normalize: loudest peak to"; h.head = true; m.kids.insert(m.kids.begin(), h); }
+      if (entry == "Normalize") { MenuItem h; h.label = "Normalize: Loudest Peak To"; h.head = true; m.kids.insert(m.kids.begin(), h); }
       const SkRect r = at->winRect();
       openMenu(*window(), m.kids, {r.left(), r.bottom() + 4});
     } else if (kid >= 0) {

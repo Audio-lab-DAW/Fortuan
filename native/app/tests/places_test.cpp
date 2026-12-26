@@ -304,7 +304,7 @@ void whole(const std::string& out) {
   }
   a.arr()->selectTrack(2);
   a.click(a.at(a.row("snare 10")), 0, 2);
-  check(a.song()->tracks[2].clips.size() == 2, "a double-click adds the sound to the selected track at the playhead");
+  check(a.song()->tracks[2].clips.size() == 2, "a double-click adds the sound to the Selected track at the playhead");
 
   // ---- a song folds open into its tracks
   a.fold("Drums");
@@ -336,7 +336,7 @@ void whole(const std::string& out) {
           "with its instrument, both effects, its level and its clips with their notes");
     check(text(v.get("id")) != "b1" && text(v.get("clips").at(0).get("id")) != "c1", "under new ids");
     check(v.get("sends").get("rh").tag() == Value::Num && std::fabs(v.get("sends").get("rh").num() - 0.5) < 1e-6 && v.get("sends").size() == 1, "its send goes to this song's return of the same name");
-    check(a.arr()->selTrack == 1, "and it is the selected track");
+    check(a.arr()->selTrack == 1, "and it is the Selected track");
   }
   a.png("06-track-came.png");
   check(a.song()->undo() && a.names() == before, "one undo takes the track away again");
@@ -365,9 +365,9 @@ void whole(const std::string& out) {
 
   // ---- the whole song, by its menu and by a double-click on a track
   a.click(a.at(a.row("Night Drive")), 1);
-  check(a.find("Add all its tracks to this song") != nullptr && a.find("Open this song") != nullptr, "a song's menu: add all its tracks, open it");
+  check(a.find("Add All Its Tracks to This Song") != nullptr && a.find("Open This Song") != nullptr, "a song's menu: add all its tracks, open it");
   a.png("08-song-menu.png");
-  a.pick("Add all its tracks to this song");
+  a.pick("Add All Its Tracks to This Song");
   {
     const auto& T = a.song()->tracks;
     int returns = 0;
@@ -379,7 +379,7 @@ void whole(const std::string& out) {
   a.settle();
   a.arr()->selectTrack(0);
   a.click(a.at(a.row("Kick", FilesPage::Track)), 0, 2);
-  check(a.song()->tracks[1].name == "Kick" && a.song()->tracks[1].grp.empty(), "a double-click on a track adds it under the selected track, without its group: " + a.names());
+  check(a.song()->tracks[1].name == "Kick" && a.song()->tracks[1].grp.empty(), "a double-click on a track adds it under the Selected track, without its group: " + a.names());
 
   // ---- the samples of the library are dragged the same way, out of the Samples tab
   a.app->samples()->lib.addFolder((disk / "Vocals").string());

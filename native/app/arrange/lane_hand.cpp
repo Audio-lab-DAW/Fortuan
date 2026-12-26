@@ -1153,17 +1153,17 @@ void LaneHand::shapeMenu(const Line& l, const Place& P, int seg, SkPoint at) {
   items.push_back({"-"});
   if (l == fSelLine && !dots().empty()) {
     MenuItem rnd;
-    rnd.label = "Random range of selected dots";
+    rnd.label = "Random Range of Selected Dots";
     rnd.kids = randomItems();
     items.push_back(std::move(rnd));
-    if (dots().size() > 1) { MenuItem b; b.label = "Box around selected dots"; b.run = [this] { boxSelected(); }; items.push_back(std::move(b)); }
+    if (dots().size() > 1) { MenuItem b; b.label = "Box Around Selected Dots"; b.run = [this] { boxSelected(); }; items.push_back(std::move(b)); }
   }
   MenuItem ed;
-  ed.label = "Automation editor\xE2\x80\xA6";
+  ed.label = "Automation Editor\xE2\x80\xA6";
   ed.run = [S, ti = P.track, li = P.lane, id = l.clip] { S->openAutoEditor(ti, li, id); };
   items.push_back(ed);
   MenuItem lane;
-  lane.label = "Whole lane";
+  lane.label = "Whole Lane";
   lane.kids = fS->laneMenuItems(P.track, P.lane);
   items.push_back(lane);
   openMenu(*fT->window(), std::move(items), at);
@@ -1244,7 +1244,7 @@ void LaneHand::envMenu(const EnvSel& s, const Place& P, SkPoint at) {
   });
   items.push_back({"-"});
   MenuItem lane;
-  lane.label = "Whole lane";
+  lane.label = "Whole Lane";
   lane.kids = fS->laneMenuItems(P.track, P.lane);
   items.push_back(lane);
   openMenu(*fT->window(), std::move(items), at);

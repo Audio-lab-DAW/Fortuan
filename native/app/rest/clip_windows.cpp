@@ -151,7 +151,7 @@ class MidiBounce : public Sheet {
       std::vector<MenuItem> m;
       for (auto& t : songOf(fApp)->tracks) if (t.kind == "audio") { MenuItem i; i.label = t.name; i.run = [this, id = t.id] { place(id); }; m.push_back(i); }
       if (!m.empty()) m.push_back({"-"});
-      MenuItem n; n.label = "A new audio track below " + fTrackName; n.run = [this] { place(""); };
+      MenuItem n; n.label = "A New Audio Track Below " + fTrackName; n.run = [this] { place(""); };
       m.push_back(n);
       const SkRect q = fPick->winRect();
       ui::openMenu(*window(), m, {q.left(), q.bottom() + 4});

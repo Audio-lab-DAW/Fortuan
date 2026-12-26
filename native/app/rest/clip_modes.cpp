@@ -146,7 +146,7 @@ SliceBar::SliceBar(AppCore& app, ArrangeScreen* s) : InClipBar(app, s) {
     std::vector<MenuItem> m;
     if (fK.mode == "grid") {
       for (auto [g, l] : {std::pair{.25, "1/16"}, {.5, "1/8"}, {1.0, "1/4"}, {2.0, "1/2"}, {4.0, "1 bar"}}) m.push_back(item(l, fK.grid == g, [this, g = g] { fK.grid = g; find(); }));
-    } else for (int n : {2, 3, 4, 6, 8, 12, 16, 24, 32, 64}) m.push_back(item(std::to_string(n) + " parts", fK.parts == n, [this, n] { fK.parts = n; find(); }));
+    } else for (int n : {2, 3, 4, 6, 8, 12, 16, 24, 32, 64}) m.push_back(item(std::to_string(n) + " Parts", fK.parts == n, [this, n] { fK.parts = n; find(); }));
     list(fEvery, m);
   };
   pill("Find again", false, "Find the cuts again (your edits are replaced)", [this] { find(); });

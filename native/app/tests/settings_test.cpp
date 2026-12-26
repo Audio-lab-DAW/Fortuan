@@ -186,7 +186,7 @@ void testSchema(const std::string& out) {
   // sample rows of every tab from the parity list (tab, label)
   const char* want[][2] = {
       {"general", "Notifications"}, {"general", "Interface size"}, {"general", "Fewer animations"}, {"audio", "Output device"},
-      {"midi", "Count-in length"}, {"midi", "Click during count-in"}, {"midi", "Sound buffer keeps"}, {"midi", "Place it"},
+      {"midi", "Count-in length"}, {"midi", "Click during count-in"}, {"midi", "Sound buffer keeps"}, {"midi", "Place It"},
       {"mixer", "Loudness and peak"}, {"mixer", "Picture"}, {"mixer", "New sends are"},
       {"arrange", "Zoom speed"}, {"arrange", "Sideways"}, {"arrange", "Trackpad pinch zooms"},
       {"project", "Keep backups"}, {"project", "Time Machine snapshots"},
@@ -807,7 +807,7 @@ void testAskSave(const std::string& out) {
     a.switchTab(0);
     r.settle(0.05);
     r.click(r.find(r.win().root(), "tab • One") ? r.find(r.win().root(), "tab • One") : r.find(r.win().root(), "tab One"), 1);
-    press("Close other tabs");
+    press("Close Other Tabs");
     r.shot("ask-two");
     check(r.findAny("Save all") && a.tabCount() == 3, "Close other tabs: one question for both");
     r.host.saveTo = {""};
@@ -1269,7 +1269,7 @@ void testTemplates(const std::string& out) {
       A->onTrackPresets(0, {300, 120});
       r.settle(0.2);
       r.shot("track-presets-empty");
-      check(r.findAny("No track presets yet") != nullptr, "The menu says when there are none");
+      check(r.findAny("No Track Presets Yet") != nullptr, "The menu says when there are none");
       r.closeAll();
       const std::string own = r.host.settingsDir() + "/User Library/Tracks/My kick.421";
       fs::create_directories(fs::path(own).parent_path());
@@ -1841,7 +1841,7 @@ void testWindows(const std::string& out) {
       }
     }
     {
-      View* row = r.findAny("Stereo picture");
+      View* row = r.findAny("Stereo Picture");
       View* drop = row ? r.find(row, "Cross  ▾") : nullptr;
       check(P.text("mixer.stereoPicture") == "cross" && drop != nullptr, "Mixer page: Stereo picture is a drop-down that says Cross");
       if (drop) {
@@ -2335,7 +2335,7 @@ void testPages(const std::string& out) {
     check(r.fr().prefs.flag("general.fullScreen"), "A click on the line turns the switch");
     r.click(tile, 1);
     r.settle(0.3);
-    View* back = r.findAny("Put back to default");
+    View* back = r.findAny("Put Back to Default");
     check(back != nullptr, "A right-click offers the default");
     if (back) r.click(back);
     r.settle(0.3);

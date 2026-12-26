@@ -20,7 +20,7 @@ void testNoteLengths(const std::string& out) {
       if (k.label == "1/8") { marked = k.checked && k.value == s.format(.25); k.run(); }
       if (k.label == "1/128" || k.label == "2 bars") fits = false;  // 15.6 ms and 4 s: outside 0.02 to 2 s
     }
-    check(m.label == "Note length" && marked && got == .5 && fits, "the menu: only what the dial can reach, each with its number, a tick at the one in use");
+    check(m.label == "Note Length" && marked && got == .5 && fits, "the menu: only what the dial can reach, each with its number, a tick at the one in use");
     check(dev::noteMenu(pct, 0, [](double) {}, nullptr).label.empty(), "no such row on a percent dial");
     int dials = 0, odd = 0;
     std::string first;
@@ -68,8 +68,8 @@ void testNoteLengths(const std::string& out) {
   check(dial("d1", "time") != nullptr, "the Echo delay's Time shows");
   if (!dial("d1", "time")) return;
   menu(dial("d1", "time"));
-  check(a.find("Note length") != nullptr, "right-click on Time: Note length");
-  if (ui::View* n = a.find("Note length")) { const SkRect r = n->winRect(); a.app->pointer({PointerEvent::Move, r.centerX(), r.centerY()}); a.settle(.5); }
+  check(a.find("Note Length") != nullptr, "right-click on Time: Note Length");
+  if (ui::View* n = a.find("Note Length")) { const SkRect r = n->winRect(); a.app->pointer({PointerEvent::Move, r.centerX(), r.centerY()}); a.settle(.5); }
   a.png("note-length-menu.png");
   if (ui::View* n = a.find("Dotted")) { const SkRect r = n->winRect(); a.app->pointer({PointerEvent::Move, r.centerX(), r.centerY()}); a.settle(.5); }
   a.png("note-length-dotted.png");
@@ -114,9 +114,9 @@ void testNoteLengths(const std::string& out) {
 
   // letting go: the menu, the hand, a preset
   menu(dial("d1", "time"));
-  if (ui::View* n = a.find("Note length")) { const SkRect r = n->winRect(); a.app->pointer({PointerEvent::Move, r.centerX(), r.centerY()}); a.settle(.5); }
+  if (ui::View* n = a.find("Note Length")) { const SkRect r = n->winRect(); a.app->pointer({PointerEvent::Move, r.centerX(), r.centerY()}); a.settle(.5); }
   a.png("note-length-held.png");
-  check(a.pick("Follow tempo"), "the menu's tick can be taken off");
+  check(a.pick("Follow Tempo"), "the menu's tick can be taken off");
   a.settle(.8);
   check(!a.fx(0).at(0).get("noteLen").find("time") && is(a.param(0, 0, "time"), .375) && reads("d1", "time") != "1/8D", "the number stays and is shown (" + reads("d1", "time") + ")");
   bpm(140);
@@ -165,7 +165,7 @@ void testNoteLengths(const std::string& out) {
     a.settle(.6);
     ui::Dial* r = P("c1")->remoteDial(0);
     check(r && r->format(r->value()) == "1/16", "a Remote Control reads the note too");
-    if (r) { menu(r); check(a.find("Note length") != nullptr, "and has the menu"); a.app->key({true, false, Key::Escape, 0}); a.settle(.2); }
+    if (r) { menu(r); check(a.find("Note Length") != nullptr, "and has the menu"); a.app->key({true, false, Key::Escape, 0}); a.settle(.2); }
     P("c1")->showRemotes(false);
     a.settle(.4);
   }

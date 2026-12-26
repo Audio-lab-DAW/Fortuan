@@ -118,11 +118,11 @@ int main(int argc, char** argv) {
   check(A->mapPanel()->shows('O') != ov, "The song picture in the Map hides / shows");
   R.run("view.mapOverview");
   R.run("view.overview");
-  check(A->songOverview()->isOpen(), "Song overview opens");
+  check(A->songOverview()->isOpen(), "Song Overview opens");
   R.run("view.overview");
   check(!A->songOverview()->isOpen(), "and closes");
   for (int i = 0; i < 3; ++i) { R.run("transport.tapTempo"); std::this_thread::sleep_for(std::chrono::milliseconds(500)); }
-  check(std::fabs(S->bpm - 120) < 8, "Tap tempo: taps half a second apart set about 120 BPM (" + std::to_string(S->bpm) + ")");
+  check(std::fabs(S->bpm - 120) < 8, "Tap Tempo: taps half a second apart set about 120 BPM (" + std::to_string(S->bpm) + ")");
   // metronome: the setting and the click line for the engine
   R.run("transport.metronome");
   check(P.flag("midi.metronome"), "Metronome on (setting)");
@@ -178,7 +178,7 @@ int main(int argc, char** argv) {
   int ti, ci;
   S->findClip(midi, ti, ci);
   const double ms = S->tracks[ti].clips[ci].start, ml = S->tracks[ti].clips[ci].len;
-  check(S->loopOn && std::fabs(S->loopA - ms) < 1e-9 && std::fabs(S->loopB - (ms + ml)) < 1e-9, "Loop selected clips");
+  check(S->loopOn && std::fabs(S->loopA - ms) < 1e-9 && std::fabs(S->loopB - (ms + ml)) < 1e-9, "Loop Selected clips");
   // a later clip on any track, to watch it move
   std::string later;
   double laterStart = 0;
@@ -224,7 +224,7 @@ int main(int argc, char** argv) {
   R.run("clip.mute");
   S = A->song();
   S->findClip(midi, ti, ci);
-  check(S->tracks[ti].clips[ci].mute != mu, "Mute selected clip");
+  check(S->tracks[ti].clips[ci].mute != mu, "Mute Selected clip");
   R.run("clip.mute");
   {
     auto ns = S->clipNotes(midi);
@@ -234,7 +234,7 @@ int main(int argc, char** argv) {
     R.run("clip.quantize16");
     bool grid = true;
     for (auto& n : A->song()->clipNotes(midi)) grid = grid && std::fabs(n.s * 4 - std::round(n.s * 4)) < 1e-6;
-    check(grid, "Quantize the selected clip (1/16): every note on the grid");
+    check(grid, "Quantize the Selected clip (1/16): every note on the grid");
   }
   R.run("clip.nudge");
   S = A->song();
@@ -254,14 +254,14 @@ int main(int argc, char** argv) {
   S = A->song();
   int g = -1;
   for (int i = 0; i < (int)S->tracks.size(); ++i) if (S->tracks[i].group && S->tracks[i].name.rfind("Group ", 0) == 0) g = i;  // "Group 3", numbered as in the web app
-  check(S->tracks.size() == nt + 1 && g >= 0 && g + 1 < (int)S->tracks.size() && S->tracks[g + 1].grp == S->tracks[g].id, "Group the selected track: a group track holds it");
+  check(S->tracks.size() == nt + 1 && g >= 0 && g + 1 < (int)S->tracks.size() && S->tracks[g + 1].grp == S->tracks[g].id, "Group the Selected track: a group track holds it");
   A->selectTrack(g);
   R.run("track.ungroup");
   S = A->song();
   check(S->tracks.size() == nt, "Ungroup takes the group away, its tracks stay");
   R.run("track.newAudio");
   S = A->song();
-  check(S->tracks.size() == nt + 1 && S->tracks[A->selTrack].kind == "audio", "New audio track after the selected one");
+  check(S->tracks.size() == nt + 1 && S->tracks[A->selTrack].kind == "audio", "New audio track after the Selected one");
   R.run("inst.latt.add");
   S = A->song();
   {
@@ -271,17 +271,17 @@ int main(int argc, char** argv) {
   const size_t fx0 = S->tracks[A->selTrack].fx.size();
   R.run("fx.prism.add");
   S = A->song();
-  check(S->tracks[A->selTrack].fx.size() == fx0 + 1 && S->tracks[A->selTrack].fx.back().type == "prism", "Add Prism to selected track");
+  check(S->tracks[A->selTrack].fx.size() == fx0 + 1 && S->tracks[A->selTrack].fx.back().type == "prism", "Add Prism to Selected track");
   R.run("fx.fila.add");
   S = A->song();
   {
     std::string sc = S->sceneJson(48000, "");
-    check(S->tracks[A->selTrack].fx.back().type == "fila" && sc.find("\"type\":\"fila\"") != std::string::npos, "Add Filament to the selected track: it is in the engine's scene");
+    check(S->tracks[A->selTrack].fx.back().type == "fila" && sc.find("\"type\":\"fila\"") != std::string::npos, "Add Filament to the Selected track: it is in the engine's scene");
   }
   R.run("inst.cortex.add");  // the analysis stage's command, now with the devices bridge
   check(A->song()->tracks.size() == nt + 3, "Add a Cortex track (the older command now adds the track)");
   R.run("track.solo");
-  check(A->song()->tracks[A->selTrack].solo, "Solo selected track");
+  check(A->song()->tracks[A->selTrack].solo, "Solo Selected track");
   R.run("track.solo");
 
   // launcher

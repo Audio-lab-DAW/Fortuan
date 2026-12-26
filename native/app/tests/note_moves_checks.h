@@ -19,7 +19,7 @@ void moveChecks(Check& check) {
   {  // ---- arpeggiate
     V n = chord; C s(3, 1);
     check(pr::arpeggiate(n, s, {}) == 1 && rows(n) == I{60, 64, 67, 60} && is(sorted(n)[3].s, .75) && is(sorted(n)[3].l, .25), "Arpeggiate up: sixteenths as long as the chord");
-    check(s == C(4, 1), "the new notes are selected");
+    check(s == C(4, 1), "the new notes are Selected");
     n = chord; s.assign(3, 1);
     pr::arpeggiate(n, s, {pr::Arp::Down, .25, 50});
     check(rows(n) == I{67, 64, 60, 67} && is(n[0].l, .125), "down, half as long");
@@ -30,7 +30,7 @@ void moveChecks(Check& check) {
     pr::arpeggiate(n, s, {pr::Arp::Played, .25, 100});
     check(rows(n)[0] == 67 && rows(n)[1] == 60 && rows(n)[2] == 64, "as played: in the order they start");
     n = {mk(0, 4, 60, .5), mk(0, 4, 64, .5), mk(1, 1, 62, .5), mk(1, 1, 65, .5), mk(3, 1, 72, .5)}; s = {1, 1, 1, 1, 0};
-    check(pr::arpeggiate(n, s, {pr::Arp::Up, .5, 100}) == 2 && rows(n) == I{60, 64, 62, 65, 72} && std::count(s.begin(), s.end(), 1) == 4, "a chord plays until the next one; what is not selected stays");
+    check(pr::arpeggiate(n, s, {pr::Arp::Up, .5, 100}) == 2 && rows(n) == I{60, 64, 62, 65, 72} && std::count(s.begin(), s.end(), 1) == 4, "a chord plays until the next one; what is not Selected stays");
     n = {mk(0, 1, 60, .5), mk(1, 1, 64, .5)}; s.assign(2, 1);
     check(pr::arpeggiate(n, s, {}) == 0 && n.size() == 2, "notes one after the other are no chord");
   }
@@ -58,7 +58,7 @@ void moveChecks(Check& check) {
     check(rows(n) == rows(line) && v == std::multiset<double>{.2, .4, .6, .8} && l == std::multiset<double>{.25, .5, .75, 1}, "velocities and lengths change places, pitches stay");
     n = line;
     pr::shuffle(n, {1, 1, 0, 0}, {1, 0, 0});
-    check(rows(n) == I{62, 60, 64, 65}, "only the selected ones");
+    check(rows(n) == I{62, 60, 64, 65}, "only the Selected ones");
     bool clean = true;
     for (unsigned k = 1; k <= 30; ++k) {
       V c = {mk(0, 1, 60, .5), mk(0, 1, 64, .5), mk(1, 1, 60, .5), mk(1, 1, 64, .5)};
@@ -97,7 +97,7 @@ void moveChecks(Check& check) {
   {  // ---- flam
     V n = {mk(1, .5, 38, .8), mk(2, .5, 38, .8)}; C s = {1, 0};
     check(pr::flam(n, s, {2, 30, 50, 0}, 120, 0) == 0 && n.size() == 4 && is(n[2].s, 1 - .06) && is(n[3].s, 1 - .12) && is(n[2].v, .4) && n[3].v < n[2].v && is(n[2].s + n[2].l, 1), "Flam: two soft notes 30 ms apart before the hit, at 120 bpm");
-    check(s == C{1, 0, 1, 1}, "they are selected with it");
+    check(s == C{1, 0, 1, 1}, "they are Selected with it");
     n = {mk(0, .5, 38, .8), mk(.5, .5, 38, .8)}; s = {1, 1};
     check(pr::flam(n, s, {1, 30, 50, 0}, 120, 0) == 1 && n.size() == 3 && n[0].l < .5 && is(n[0].l, .44), "no room before the clip's start; the note before it makes room");
     n = {mk(1, .5, 60, .8)}; s = {1};
@@ -157,7 +157,7 @@ void noteMovesChecks(T t) {
   shot("moves-velocity");
   release(p.x(), p.y() - 20, 0, both);
   settle(0.05);
-  check(is(R->notes[0].v, .5 + 20 / 127., 2e-3) && is(R->notes[1].v, .6 + 20 / 127., 2e-3) && is(R->notes[2].v, .7, 2e-3), "Cmd + Option and up on a selected note: all selected are 20 louder (" + std::to_string(R->notes[1].v * 127) + ")");
+  check(is(R->notes[0].v, .5 + 20 / 127., 2e-3) && is(R->notes[1].v, .6 + 20 / 127., 2e-3) && is(R->notes[2].v, .7, 2e-3), "Cmd + Option and up on a Selected Note: all Selected are 20 louder (" + std::to_string(R->notes[1].v * 127) + ")");
   check(undos() == u + 1 && R->notes.size() == 4 && is(R->notes[1].s, z + 1) && R->notes[1].p == 64, "one undo step; nothing copied, nothing moved");
   undo();
   check(is(R->notes[1].v, .6, 2e-3), "undone");
@@ -191,7 +191,7 @@ void noteMovesChecks(T t) {
   type("100");
   key(Key::Enter);
   settle(0.05);
-  check(is(R->notes[0].v, 100 / 127., 2e-3) && is(R->notes[2].v, 100 / 127., 2e-3) && is(R->notes[1].v, .6, 2e-3) && undos() == u + 1, "Cmd + Option + V, 100, Enter: the selected notes have velocity 100");
+  check(is(R->notes[0].v, 100 / 127., 2e-3) && is(R->notes[2].v, 100 / 127., 2e-3) && is(R->notes[1].v, .6, 2e-3) && undos() == u + 1, "Cmd + Option + V, 100, Enter: the Selected Notes have velocity 100");
   check(C->focused(), "and the keys go to the notes again");
   key(Key::V, both);
   type("+10");
@@ -204,7 +204,7 @@ void noteMovesChecks(T t) {
   check(is(R->notes[0].v, 110 / 127., 2e-3) && C->focused(), "300 is none; Escape leaves it");
   R->selectIdx({}, false);
   key(Key::V, both);
-  check(C->focused(), "nothing selected: no box");
+  check(C->focused(), "nothing Selected: no box");
 
   // ---- 20: arpeggiate
   fresh(chords, {0, 1, 2, 3, 4});
@@ -219,7 +219,7 @@ void noteMovesChecks(T t) {
   undo();
   check(R->notes.size() == 8 && R->selCount() == 8 && is(R->moves().arp.step, .25), "undo: the notes and the setting of before");
   undo();
-  check(R->notes.size() == 5 && R->selCount() == 5, "undo again: the chords, selected");
+  check(R->notes.size() == 5 && R->selCount() == 5, "undo again: the chords, Selected");
   R->moves().arp.order = pr::Arp::Down;
   R->moves().apply(true);
   check(R->notes.size() == 8 && R->notes[0].p == 67, "and on from there");
@@ -287,7 +287,7 @@ void noteMovesChecks(T t) {
   cmds.run("note.flam");
   settle(0.1);
   shot("moves-flam");
-  check(open() && R->notes.size() == 6 && R->selCount() == 4 && undos() == u + 1, "Flam: a small note before each selected note");
+  check(open() && R->notes.size() == 6 && R->selCount() == 4 && undos() == u + 1, "Flam: a small note before each Selected Note");
   R->moves().flam.count = 3;
   R->moves().apply(true);
   check(R->notes.size() == 10, "three each, not on top of the first ones");

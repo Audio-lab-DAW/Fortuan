@@ -132,7 +132,7 @@ int learnAppChecks(const std::string& out) {
   // ---- learn by clicking
   app->frame().cmds.run("ctl.learn");
   frames(3);
-  check(maps.learnOn(), "MIDI learn turns on from its command");
+  check(maps.learnOn(), "MIDI Learn turns on from its command");
   const double before = knob(vol0);
   const SkPoint pv = spot(vol0);
   check(pv.x() > 0 && knobAt(win, pv) == vol0, "the volume box in a track header is known as that track's volume");
@@ -152,7 +152,7 @@ int learnAppChecks(const std::string& out) {
     e.down = true;
     win.key(e);
     frames(2);
-    check(!maps.learnOn() && !win.pressFilter, "Escape ends MIDI learn");
+    check(!maps.learnOn() && !win.pressFilter, "Escape ends MIDI Learn");
   }
 
   // ---- pick up: nothing jumps
@@ -336,7 +336,7 @@ int learnAppChecks(const std::string& out) {
   app->frame().cmds.run("ctl.stopAll");
   const double st = knob(vol0);
   cc(21, 3);
-  check(hub.stopped() && !hub.find("Knobs")->on && knob(vol0) == st && app->frame().prefs.get("midi.stopAll").boolean(), "Stop all controllers: nothing gets in, remembered");
+  check(hub.stopped() && !hub.find("Knobs")->on && knob(vol0) == st && app->frame().prefs.get("midi.stopAll").boolean(), "Stop All Controllers: nothing gets in, remembered");
   app->frame().cmds.run("ctl.stopAll");
   check(!hub.stopped() && hub.find("Knobs")->on, "and they start again");
   frames(3);

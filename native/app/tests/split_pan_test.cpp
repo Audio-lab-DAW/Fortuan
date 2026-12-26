@@ -213,7 +213,7 @@ void appChecks(const std::string& out, const std::string& songPath) {
   R.shot("2-header", SkRect::MakeXYWH(0, 60, 720, 420));
   R.click({hdr().centerX(), hdr().centerY()}, 1);
   R.shot("3-menu-split", SkRect::MakeXYWH(0, 60, 720, 420));
-  check(R.menu("Swap left and right") && T().panL == .4 && T().panR == -.6, "Swap left and right");
+  check(R.menu("Swap Left and Right") && T().panL == .4 && T().panR == -.6, "Swap Left and Right");
   R.shot("4-swapped", SkRect::MakeXYWH(0, 60, 720, 420));
   R.click({hdr().centerX(), hdr().centerY()}, 1);
   check(R.menu("Automation lane: left channel") && std::any_of(T().lanes.begin(), T().lanes.end(), [&](const song::Lane& l) { return l.key == "p:t:" + T().id + ":panl" && l.label == "Pan left channel"; }), "a lane for the left channel, with its name");
@@ -272,7 +272,7 @@ void appChecks(const std::string& out, const std::string& songPath) {
   A->setTrackSel({T().id, S->tracks[(size_t)two].id});
   A->splitPan(ti, false);
   const bool one = steps([&] { A->splitPan(ti, true); });
-  check(one && T().split && S->tracks[(size_t)two].split, "two selected channels are split together, one undo step");
+  check(one && T().split && S->tracks[(size_t)two].split, "two Selected channels are split together, one undo step");
   A->splitPan(ti, false);
   check(!T().split && !S->tracks[(size_t)two].split, "and together back");
   A->setTrackSel({});

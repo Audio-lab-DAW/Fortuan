@@ -219,7 +219,7 @@ void ArrangeScreen::addControlItems(std::vector<MenuItem>& items, const std::str
   } else {
     items.push_back(line());
   }
-  if (!barPictures(id).empty()) items.push_back(entry("Change picture…", [this, id] { if (const BarControl* b = findControl(id); b && b->view) choosePicture(id, b->view->winRect()); }));
+  if (!barPictures(id).empty()) items.push_back(entry("Change Picture…", [this, id] { if (const BarControl* b = findControl(id); b && b->view) choosePicture(id, b->view->winRect()); }));
   MenuItem h = entry("Hide the " + k->name, [this, id] { hideControl(id, true); });
   h.disabled = k->keep;
   items.push_back(h);
@@ -227,7 +227,7 @@ void ArrangeScreen::addControlItems(std::vector<MenuItem>& items, const std::str
   for (const View* v = k->view; v; v = v->parent()) onTop |= v == fTopBar;
   if (homeBar(id) == 2) items.push_back(entry("Customise the " + k->name + "…", [this, id] { customiseControl(id); }));
   // one entry for the whole bar (Ilja, 26 Dec 2026): another name, another place and the saved bars are in there
-  else items.push_back(entry(onTop ? "Customise top row" : "Customise transport bar", [this] { moveButtons(); }));
+  else items.push_back(entry(onTop ? "Customise Top Row" : "Customise Transport Bar", [this] { moveButtons(); }));
 }
 
 // A right-click on a part without a menu of its own goes straight to customising the whole bar (Ilja, 26 Dec 2026). The row
@@ -263,11 +263,11 @@ void ArrangeScreen::cpuMenu() {
   if (!fCpu || !window()) return;
   std::vector<MenuItem> v;
   const int all = fCpu->value();
-  v.push_back(head(all < 0 ? "CPU: nothing measured yet" : "CPU: " + std::to_string(all) + "% busy making the sound"));
+  v.push_back(head(all < 0 ? "CPU: Nothing Measured Yet" : "CPU: " + std::to_string(all) + "% busy making the sound"));
   if (fSong && fMixer) {
     fMixer->impact.step(window()->now(), true);
     std::vector<MenuItem> h = fMixer->heaviestItems(3);
-    if (!h.empty()) v.push_back(head("Heaviest tracks"));
+    if (!h.empty()) v.push_back(head("Heaviest Tracks"));
     for (MenuItem& m : h) v.push_back(std::move(m));
     if (!h.empty()) v.push_back(line());
   }
@@ -283,7 +283,7 @@ void ArrangeScreen::cpuMenu() {
   v.push_back(line());
   setting("Buffer", "audio.buffer");
   setting("Processing threads", "audio.threads");
-  MenuItem l = entry("Low latency mode", {});
+  MenuItem l = entry("Low Latency Mode", {});
   l.kids = latencyItems();
   for (const MenuItem& k : l.kids) if (k.checked) l.value = k.label;
   v.push_back(std::move(l));
@@ -303,7 +303,7 @@ void ArrangeScreen::cpuMenu() {
 // Right-click on the Low latency button (Ilja, 25 Dec 2026): everything that decides the delay, in one place. The buffer sizes
 // and the switch are the rows of Settings > Audio; they leave the menu open, so both can be set in one go.
 std::vector<MenuItem> ArrangeScreen::latencyMenu() {
-  std::vector<MenuItem> v{head("Low latency mode")};
+  std::vector<MenuItem> v{head("Low Latency Mode")};
   for (MenuItem& m : latencyItems()) v.push_back(std::move(m));
   if (!prefItem) return v;
   MenuItem sizes = prefItem("audio.buffer", "Buffer size, in samples");
@@ -323,7 +323,7 @@ std::vector<MenuItem> ArrangeScreen::latencyMenu() {
 }
 
 void ArrangeScreen::logoMenu(View* at) {
-  std::vector<MenuItem> v{head("Quick actions")};
+  std::vector<MenuItem> v{head("Quick Actions")};
   addCmd(v, "Save", "project.save", "=project.save");
   addCmd(v, "Save as…", "project.saveAs", "=file.saveAs");
   addCmd(v, "Save a copy as…", "project.saveCopy");
@@ -365,12 +365,12 @@ void ArrangeScreen::logoMenu(View* at) {
   addCmd(v, "Song overview", "view.overview", "=view.overview");
   state("Performance mode", "xlt.toggle");
   {  // Low latency mode lives here; the pill shows a blue dot while it is on (Ilja, 23 Dec 2026)
-    MenuItem l = entry(latency == 0 ? "Low latency mode: off" : latency == 1 ? "Low latency mode: auto" : "Low latency mode: on", [this] { setLatency(latency == 0 ? 2 : 0); });
+    MenuItem l = entry(latency == 0 ? "Low Latency Mode: Off" : latency == 1 ? "Low Latency Mode: Auto" : "Low Latency Mode: On", [this] { setLatency(latency == 0 ? 2 : 0); });
     l.sub = "Simpler drawing while playing";
     l.check = true;
     l.checked = latency != 0;
     v.push_back(l);
-    MenuItem when = entry("Low latency mode acts", {});
+    MenuItem when = entry("Low Latency Mode Acts", {});
     when.kids = latencyItems();
     v.push_back(when);
   }
@@ -379,7 +379,7 @@ void ArrangeScreen::logoMenu(View* at) {
   addCmd(v, "Workshop…", "view.commandsTab");
   addCmd(v, "Settings…", "app.settings");
   addControlItems(v, "transport.logo");
-  MenuItem back = entry("Show again", {});
+  MenuItem back = entry("Show Again", {});
   for (auto& k : fBarControls)
     if (!k.gone && controlHidden(k)) back.kids.push_back(entry("The " + k.name, [this, id = k.id] { hideControl(id, false); }));
   if (!back.kids.empty()) v.push_back(back);
@@ -388,7 +388,7 @@ void ArrangeScreen::logoMenu(View* at) {
 }
 
 void ArrangeScreen::playMenu(View* at) {
-  std::vector<MenuItem> v{head("Play button flash")};
+  std::vector<MenuItem> v{head("Play Button Flash")};
   const std::string now = pref ? pref("transport.flash") : "";
   auto pick = [&](const char* label, const char* id) {
     MenuItem m = entry(label, [this, id = std::string(id)] { if (setPref) setPref("transport.flash", id); setFlash(id); });
@@ -418,7 +418,7 @@ void ArrangeScreen::recordMenu(View* at) {
     addCmd(v, name, id);
     if (v.size() > n) { v.back().check = true; v.back().checked = cmdOn && cmdOn(id); }
     if (std::string(id) == "rec.fixed" && setPref) {
-      MenuItem len = entry("Fixed length", {});
+      MenuItem len = entry("Fixed Length", {});
       const std::string now = pref ? pref("rec.fixedBars") : "";
       for (int b : {1, 2, 4, 8, 16, 32}) {
         MenuItem m = entry(std::to_string(b) + (b == 1 ? " bar" : " bars"), [this, b] {
@@ -433,7 +433,7 @@ void ArrangeScreen::recordMenu(View* at) {
     }
   }
   MenuItem d;
-  d.label = "Disarm all tracks";
+  d.label = "Disarm All Tracks";
   d.disabled = armedTracks().empty();
   d.run = [this] { disarmAll(); };
   v.push_back(d);

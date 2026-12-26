@@ -527,7 +527,7 @@ class GenerateWindow : public ui::Box {
     for (auto& p : presets().a) {
       const Json* st = p.find("state");
       if (!st || gen::kindOf(gen::fromJson(*st, gen::State())) != k) continue;
-      if (!head) { ui::MenuItem m; m.label = "My presets"; m.head = head = true; items.push_back(std::move(m)); }
+      if (!head) { ui::MenuItem m; m.label = "My Presets"; m.head = head = true; items.push_back(std::move(m)); }
       const std::string n = p.get("name");
       items.push_back(entry(n, S.mine == n, [this, n] { loadPreset(n); }));
     }
@@ -566,7 +566,7 @@ class GenerateWindow : public ui::Box {
     const Json own = presets();
     if (!own.a.empty()) {
       ui::MenuItem mine, del;
-      mine.label = "My presets";
+      mine.label = "My Presets";
       del.label = "Delete a preset";
       for (auto& p : own.a) {
         const std::string n = p.get("name");

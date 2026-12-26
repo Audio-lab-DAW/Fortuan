@@ -282,8 +282,8 @@ LoudWindow::LoudWindow(LoudModel& m, bool pinned, std::function<void()> onSpectr
     addWinTab(this, head, "Master loudness", {}, [this] {
       std::vector<MenuItem> m = fM.targetMenu();
       m.push_back({"-"});
-      m.push_back({"Pin: stays open, as see-through glass", [this] { pin(true); }});
-      m.push_back({"Start integrated measurement again", [this] { fM.reset(); }});
+      m.push_back({"Pin: Stays Open, as See-through Glass", [this] { pin(true); }});
+      m.push_back({"Start Integrated Measurement Again", [this] { fM.reset(); }});
       return m;
     });
   if (pinned) return;

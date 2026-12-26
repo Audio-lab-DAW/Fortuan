@@ -512,7 +512,7 @@ void LiveStage::partItems(SkPoint at) {
   song::Song* S = fS->song();
   if (!S || !window()) return;
   S->nameParts();
-  std::vector<MenuItem> v{choice("Part that plays", fPin.empty(), [this] { setPart(""); }), {"-"}};
+  std::vector<MenuItem> v{choice("Part That Plays", fPin.empty(), [this] { setPart(""); }), {"-"}};
   for (int i : S->partOrder()) {
     const song::Section& s = S->sections[(size_t)i];
     const auto M = S->partMacros(i);
@@ -522,7 +522,7 @@ void LiveStage::partItems(SkPoint at) {
     if (n) v.back().value = std::to_string(n);
   }
   v.push_back({"-"});
-  MenuItem all = entry("Copy these macros to every part", [this] {
+  MenuItem all = entry("Copy These Macros to Every Part", [this] {
     copyHands(fS, part());
     hands();
   }, "then change the values in each part");
@@ -594,7 +594,7 @@ void openHandMenu(ArrangeScreen* fS, int p, int m, SkPoint at) {
   if (p < 0 || !fS->window()) return;
   const std::string id = fS->song()->sections[(size_t)p].id;
   std::vector<MenuItem> v;
-  v.push_back(entry("Name, knobs and ranges…", [fS, id, m] { if (const int i = fS->song()->partById(id); i >= 0 && fS->mapping() != m) fS->mapPartHand(i, m); }));
+  v.push_back(entry("Name, Knobs and Ranges…", [fS, id, m] { if (const int i = fS->song()->partById(id); i >= 0 && fS->mapping() != m) fS->mapPartHand(i, m); }));
   if (m < song::kPartMacros) {
     const double r = fS->partHand(p, m).r;
     MenuItem q = entry("Chance", {});
@@ -607,7 +607,7 @@ void openHandMenu(ArrangeScreen* fS, int p, int m, SkPoint at) {
       x.r = w;
       fS->editPartHand(i, m, x, "Chance of a macro");
     }));
-    MenuItem head = entry("Chance: another place each round", {});
+    MenuItem head = entry("Chance: Another Place Each Round", {});
     head.head = true;
     v.push_back(std::move(head));
     v.push_back(std::move(q));

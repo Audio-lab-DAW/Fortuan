@@ -44,7 +44,7 @@ ClipBar::ClipBar(ArrangeScreen* s) : Box(Box::Panel2, 8, true), fS(s) {
       items.push_back(o);
     }
     items.push_back({"-"});
-    MenuItem off; off.label = "Warp off"; off.run = [this] { setWarp(false); };
+    MenuItem off; off.label = "Warp Off"; off.run = [this] { setWarp(false); };
     items.push_back(off);
     SkRect r = fMode->winRect();
     if (window()) openMenu(*window(), items, {r.left(), r.bottom() + 2});

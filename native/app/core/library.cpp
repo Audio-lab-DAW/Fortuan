@@ -203,7 +203,7 @@ void install(AppCore& app) {
   L.menu = [ap](const dev::BrowseItem& it) {
     std::vector<ui::MenuItem> v;
     v.push_back({"Rename…", [ap, f = it.path] { rename(*ap, f); }});
-    v.push_back({"Show its folder in Files", [ap, f = it.path] {
+    v.push_back({"Show Its Folder in Files", [ap, f = it.path] {
       ap->showBrowserTab(dev::BrowserDrawer::Files);
       if (auto* P = ap->filesPage()) P->showPlace(str(u8(f).parent_path()));
     }});

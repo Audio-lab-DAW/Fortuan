@@ -1385,9 +1385,9 @@ std::vector<MenuItem> ArrangeScreen::followItems() {
   mode("Look ahead", "lead");
   mode("Page by page", "page");
   mode("Push at edge", "edge");
-  MenuItem off; off.label = "Don't follow"; off.check = true; off.checked = !follow; off.run = [this] { setFollow(false); }; items.push_back(off);
+  MenuItem off; off.label = "Don't Follow"; off.check = true; off.checked = !follow; off.run = [this] { setFollow(false); }; items.push_back(off);
   MenuItem sep; sep.label = "-"; items.push_back(sep);
-  MenuItem res; res.label = "Follow again after 3 s"; res.check = true; res.checked = followResume;
+  MenuItem res; res.label = "Follow Again After 3 S"; res.check = true; res.checked = followResume;
   res.run = [this] { followResume = !followResume; fFollowHeld = false; if (onFollowChanged) onFollowChanged(); };
   items.push_back(res);
   return items;
@@ -1395,10 +1395,10 @@ std::vector<MenuItem> ArrangeScreen::followItems() {
 void ArrangeScreen::followMenu(SkPoint at) {  // the Follow button's menu
   if (!window()) return;
   std::vector<MenuItem> items;
-  MenuItem head; head.label = "Follow playhead"; head.disabled = true; items.push_back(head);
+  MenuItem head; head.label = "Follow Playhead"; head.disabled = true; items.push_back(head);
   for (MenuItem& m : followItems()) items.push_back(std::move(m));
-  MenuItem jump; jump.label = "Jump to playhead"; jump.run = [this] { jumpToPlayhead(); }; items.push_back(jump);
-  if (onPlayheadLook) { MenuItem look; look.label = "Playhead settings…"; look.run = [this] { onPlayheadLook(); }; items.push_back(look); }
+  MenuItem jump; jump.label = "Jump to Playhead"; jump.run = [this] { jumpToPlayhead(); }; items.push_back(jump);
+  if (onPlayheadLook) { MenuItem look; look.label = "Playhead Settings…"; look.run = [this] { onPlayheadLook(); }; items.push_back(look); }
   openMenu(*window(), items, at);
 }
 void ArrangeScreen::phKick() { if (fRuler) fRuler->animate(); }

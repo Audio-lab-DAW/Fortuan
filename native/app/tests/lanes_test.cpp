@@ -356,14 +356,14 @@ int main(int argc, char** argv) {
     drag(X(16), Y(0.8), X(20), Y(0.7));
     auto p = pts();
     check(about(p[1].b, 20) && about(p[2].b, 28) && about(p[1].v, 0.7) && about(p[2].v, 0.1), "selected dots move together " + say(p));
-    check(hand.dots().size() == 2 && steps() == s0 + 1, "they stay selected; one undo step");
+    check(hand.dots().size() == 2 && steps() == s0 + 1, "they stay Selected; one undo step");
     drag(X(20), Y(0.7), X(48), Y(0.7), 0, kShift);
     p = pts();
     check(p.size() == 6 && about(p[4].b, 48) && about(p[5].b, 56), "Shift-drag copies them " + say(p));
     key1(Key::Left);
     check(about(pts()[4].b, 47), "the arrow keys nudge by a grid step (" + n2(pts()[4].b) + ")");
     key1(Key::Delete);
-    check(pts().size() == 4 && hand.dots().empty(), "Delete takes the selected dots away");
+    check(pts().size() == 4 && hand.dots().empty(), "Delete takes the Selected dots away");
     drag(X(17), Y(0.95), X(30), Y(0.02), 1);
     check(hand.dots().size() == 2, "a right-drag box selects the dots inside it (" + std::to_string(hand.dots().size()) + ")");
     shot("dots");
@@ -382,7 +382,7 @@ int main(int argc, char** argv) {
       click(X(40), Y(0.6), 1);
       const auto rest = pts();
       check(rest.size() == was.size() - 1 && std::none_of(rest.begin(), rest.end(), [&](const Pt& q) { return about(q.b, 40); }) && !hand.any() && !app.ui().topLayer(),
-            "a right-click on a dot takes it away at once " + say(pts()) + (hand.any() ? "something is selected " : "") + (app.ui().topLayer() ? app.ui().topLayer()->describe() : "") + " (" + std::to_string(app.ui().layers().size()) + " layers)");
+            "a right-click on a dot takes it away at once " + say(pts()) + (hand.any() ? "something is Selected " : "") + (app.ui().topLayer() ? app.ui().topLayer()->describe() : "") + " (" + std::to_string(app.ui().layers().size()) + " layers)");
       check(steps() == s1 + 1, "that is one undo step");
       A->undo();
       check(pts().size() == was.size(), "undo brings the dot back");
@@ -480,7 +480,7 @@ int main(int argc, char** argv) {
     drag(X(36), bar(), X(4), bar(), 0, kAlt);
     P = pieces();
     check(P.size() == 2 && cl(c1).envL.count("vol") && cl(c2).envL.count("vol"), "Alt-drag copies it");
-    check(hand.envs().size() == 1 && hand.envs().begin()->clip == c1, "the copy is selected");
+    check(hand.envs().size() == 1 && hand.envs().begin()->clip == c1, "the copy is Selected");
     drag(X(8), bar(), X(8), bar());
     click(X(40), bar(), 0, kShift);
     check(hand.envs().size() == 2, "Shift-click adds an envelope to the selection");
@@ -508,7 +508,7 @@ int main(int argc, char** argv) {
     auto menu = [&](const char* what) { click(X(14), E(0.98), 1); pick(what); };
     click(X(14), bar());
     double v0 = play(c1, 10);
-    menu("Flip upside down");
+    menu("Flip Upside Down");
     check(about(play(c1, 10), 1 - v0), "Flip turns it upside down (" + n2(v0) + " to " + n2(play(c1, 10)) + ")");
     A->undo();
     const double a1 = play(c1, 8), a2 = play(c1, 20);
@@ -526,7 +526,7 @@ int main(int argc, char** argv) {
     drag(X(66), E(0.5), X(10), E(0.4), 1);
     check(hand.envs().size() == 2, "a right-drag box from outside selects whole envelopes (" + std::to_string(hand.envs().size()) + ")");
     key1(Key::Delete);
-    check(pieces().empty(), "Delete takes the selected envelopes away");
+    check(pieces().empty(), "Delete takes the Selected envelopes away");
     A->undo();
     check(pieces().size() == 2, "undo brings them back");
     // saved and opened again
@@ -637,7 +637,7 @@ int main(int argc, char** argv) {
       }
       return false;
     };
-    const std::string want = "#Automation \xC2\xB7 " + track().name + "|Add automation lane\xE2\x80\xA6|#Show lanes|#This track|Turn all open lanes off|Automation editor\xE2\x80\xA6|-|#Record mode (all tracks)|#Glide back after Touch|Simplify recorded moves|-|Clear automation on this track\xE2\x80\xA6|";
+    const std::string want = "#Automation \xC2\xB7 " + track().name + "|Add Automation Lane\xE2\x80\xA6|#Show Lanes|#This Track|Turn All Open Lanes Off|Automation Editor\xE2\x80\xA6|-|#Record Mode (All Tracks)|#Glide Back After Touch|Simplify Recorded Moves|-|Clear Automation On This Track\xE2\x80\xA6|";
     check(labels(menu()) == want, "the lanes button's menu has the old entries in the old order " + labels(menu()));
     const SkRect hw = A->headers()->winRect(), lb = A->headers()->buttonRect(pad, 6);
     click(hw.left() + lb.centerX(), hw.top() + lb.centerY(), 1);
@@ -645,20 +645,20 @@ int main(int argc, char** argv) {
     check(app.ui().topLayer() && app.ui().layers().size() >= 1, "a right-click on the lanes button opens it");
     shot("lanes-menu");
     key1(Key::Escape);
-    check(pick("Show lanes", "None") && track().lanes.empty(), "None hides the lanes");
+    check(pick("Show Lanes", "None") && track().lanes.empty(), "None hides the lanes");
     settle(0.2);
     shot("folded");
     A->timeline()->hand().foldTrack(S->trackIndex(tid));
-    check(pick("Show lanes", "Last open") && !track().lanes.empty(), "Last open brings them back");
-    check(pick("Show lanes", "No empty"), "No empty hides the lanes without points");
+    check(pick("Show Lanes", "Last open") && !track().lanes.empty(), "Last open brings them back");
+    check(pick("Show Lanes", "No empty"), "No empty hides the lanes without points");
     const auto used = S->drawnLanes(S->trackIndex(tid));
     for (const song::Lane& l : track().lanes) check(std::find(used.begin(), used.end(), l.key) != used.end(), "  " + l.key + " has points");
-    check(pick("Show lanes", "In use") && track().lanes.size() == used.size(), "In use shows every lane with points");
+    check(pick("Show Lanes", "In use") && track().lanes.size() == used.size(), "In use shows every lane with points");
     const std::string on = S->autoListJson();
-    check(on.find("\"pts\":[") != std::string::npos && pick("This track", "Read") && !track().read && S->autoListJson().size() < on.size(), "Read off: the engine gets no lanes of this track");
-    check(pick("This track", "Read") && track().read && S->autoListJson() == on, "Read on: they are back");
-    check(pick("Turn all open lanes off", "") && track().lanes[0].off && pick("Turn all open lanes on", "") && !track().lanes[0].off, "all open lanes go off and on");
-    check(pick("This track", "Record") && track().autoArm && pick("This track", "Record") && !track().autoArm, "Record is the track's pencil");
+    check(on.find("\"pts\":[") != std::string::npos && pick("This Track", "Read") && !track().read && S->autoListJson().size() < on.size(), "Read off: the engine gets no lanes of this track");
+    check(pick("This Track", "Read") && track().read && S->autoListJson() == on, "Read on: they are back");
+    check(pick("Turn All Open Lanes Off", "") && track().lanes[0].off && pick("Turn All Open Lanes On", "") && !track().lanes[0].off, "all open lanes go off and on");
+    check(pick("This Track", "Record") && track().autoArm && pick("This Track", "Record") && !track().autoArm, "Record is the track's pencil");
     check(pick("Automation editor", "") && A->autoEd, "the Automation editor opens");
     key1(Key::Escape);
     check(!A->autoEd, "Escape closes it");
@@ -683,26 +683,26 @@ int main(int argc, char** argv) {
       settle(0.2);
       return std::pair<double, double>(moved, let);
     };
-    check(pick("Record mode (all tracks)", "Write") && A->autoMode == R::Write, "Write is a mode of its own");
+    check(pick("Record Mode (All Tracks)", "Write") && A->autoMode == R::Write, "Write is a mode of its own");
     A->setAutoRec(A->autoMode);
     auto w = take();
     check(about(lineAt(w.first - 0.06), 0.9, 0.02) && about(lineAt(w.first + 0.3), 0.2, 0.02), "Write: the old line plays again when the knob rests " + say(S->pauto[pid]));
-    check(pick("Record mode (all tracks)", "Touch") && A->autoRec == R::Touch && pick("Glide back after Touch", "1 s"), "Touch, 1 s");
+    check(pick("Record Mode (All Tracks)", "Touch") && A->autoRec == R::Touch && pick("Glide Back After Touch", "1 s"), "Touch, 1 s");
     w = take();
     const double g = S->bpm / 60;
     check(about(lineAt(w.second - 0.05), 0.9, 0.02) && about(lineAt(w.second + g / 2), 0.55, 0.05) && about(lineAt(w.second + g + 0.1), 0.2, 0.02), "Touch: held, then back over 1 s " + say(S->pauto[pid]));
-    check(pick("Glide back after Touch", "Off") && A->autoGlideMs == 0, "the glide can be off");
+    check(pick("Glide Back After Touch", "Off") && A->autoGlideMs == 0, "the glide can be off");
     w = take();
     check(about(lineAt(w.second + 0.1), 0.2, 0.02), "then it jumps back");
-    check(pick("Record mode (all tracks)", "Latch"), "Latch");
+    check(pick("Record Mode (All Tracks)", "Latch"), "Latch");
     w = take();
     check(about(lineAt(w.second + g / 2), 0.9, 0.02), "Latch: writes on until Stop");
     A->setAutoRec(R::Off);
     const bool simp = A->autoSimplify;
-    check(pick("Simplify recorded moves", "") && A->autoSimplify != simp && pick("Simplify recorded moves", "") && A->autoSimplify == simp, "Simplify turns off and on");
+    check(pick("Simplify Recorded Moves", "") && A->autoSimplify != simp && pick("Simplify Recorded Moves", "") && A->autoSimplify == simp, "Simplify turns off and on");
     // Clip write: a pan move goes into the clip's envelope, the knob has its own value back
     const double pan = track().pan;
-    check(pick("This track", "Clip write") && track().clipWrite, "Clip write on");
+    check(pick("This Track", "Clip write") && track().clipWrite, "Clip write on");
     A->play(2);
     settle(0.1);
     A->touchParam(pad, "pan", 0.5, 0);
@@ -714,7 +714,7 @@ int main(int argc, char** argv) {
     const auto pe = S->tracks[pad].clips[0].env.count("pan") ? S->tracks[pad].clips[0].env.at("pan") : std::vector<song::Pt>{};
     check(pe.size() > 1 && about(pe[0].v, 0.5, 0.03) && about(song::ptsAt(pe, end - S->tracks[pad].clips[0].start - 0.02, -1), 0.8, 0.03) && track().pan == pan, "a pan move is in the clip, the knob is back at its own value " + say(pe));
     check(lane("pan") >= 0, "and its lane is open");
-    pick("This track", "Clip write");
+    pick("This Track", "Clip write");
     // Clear asks first
     check(pick("Clear automation on this track", "") && !S->drawnLanes(pad).empty() && app.ui().topLayer(), "Clear asks first");
     settle(0.1);
@@ -726,7 +726,7 @@ int main(int argc, char** argv) {
     check(!S->drawnLanes(pad).empty(), "one undo brings it back");
     // the Record automation button
     const std::string top = labels(A->autoMenuItems());
-    check(top == "#Automation record mode|Write|Touch|Latch|#Glide back after Touch|Off (jump back)|100 ms|250 ms|500 ms|1 second|", "the Record automation button's menu " + top);
+    check(top == "#Automation Record Mode|Write|Touch|Latch|#Glide Back After Touch|Off (jump back)|100 ms|250 ms|500 ms|1 second|", "the Record automation button's menu " + top);
   }
   // ================================================================ the box around a piece of a curve (arrange/lane_box.cpp)
   {
@@ -815,7 +815,7 @@ int main(int argc, char** argv) {
     set(hill);
     click(X(8), Y(0.4));
     click(X(16), Y(0.4), 0, kShift);
-    check(hand.boxSelected() && about(A->range.a, 8, 0.001) && about(A->range.b, 16, 0.001) && !hand.boxRect().isEmpty(), "Box around selected dots");
+    check(hand.boxSelected() && about(A->range.a, 8, 0.001) && about(A->range.b, 16, 0.001) && !hand.boxRect().isEmpty(), "Box Around Selected Dots");
     A->setRange({});
     shut();
   }
@@ -827,7 +827,7 @@ int main(int argc, char** argv) {
     const size_t n = steps();
     drag(X(8), Y(0.5), X(8), Y(0.5) - 0.2f * 92, 0, kPrimary | kAlt);
     check(pts().size() == 3 && about(pts()[1].r, 0.2) && about(pts()[1].v, 0.5, 0.001) && about(pts()[1].b, 8, 0.001) && steps() == n + 1, "Cmd+Option-drag on a dot: a random range, the dot stays, one undo step (" + n2(pts()[1].r) + ")");
-    check(hand.dots() == std::vector<int>{1}, "the dot stays selected");
+    check(hand.dots() == std::vector<int>{1}, "the dot stays Selected");
     settle(0.2);
     shot("random");
     A->undo();
@@ -836,7 +836,7 @@ int main(int argc, char** argv) {
     click(X(16), Y(0.5), 0, kShift);
     check(app.frame().cmds.run("auto.random"), "the command opens its menu");
     pick("\xC2\xB1" "25 %");
-    check(about(pts()[1].r, 0.25, 0.001) && about(pts()[2].r, 0.25, 0.001) && pts()[0].r == 0, "from the menu: both selected dots");
+    check(about(pts()[1].r, 0.25, 0.001) && about(pts()[2].r, 0.25, 0.001) && pts()[0].r == 0, "from the menu: both Selected dots");
     // saved with the dot
     { std::string err; const std::string f = out + "/random.421";
       auto kept = S->path; check(S->save(f, err), "saved " + err); S->path = kept;

@@ -199,7 +199,7 @@ void BendBand::menu(int dot, SkPoint at) {
   m.push_back(std::move(x));
   if (all().size() > 1) {
     MenuItem a;
-    a.label = "Remove all bends";
+    a.label = "Remove All Bends";
     a.danger = true;
     a.run = [this] { if (View::alive(this)) { all().clear(); fPick = -1; moved(true); } };
     m.push_back(std::move(a));

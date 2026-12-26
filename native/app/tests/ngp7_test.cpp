@@ -209,7 +209,7 @@ int main(int argc, char** argv) {
   A->selectTrack(0);
   const float h0 = A->rowHeight(0);
   R.run("view.autozoom");
-  check(A->autoZoom && A->rowHeight(0) > h0 * 2, "Auto track zoom: the selected track opens tall");
+  check(A->autoZoom && A->rowHeight(0) > h0 * 2, "Auto track zoom: the Selected track opens tall");
   R.run("view.autozoom");
   check(!A->autoZoom && A->rowHeight(0) == h0, "and back");
   R.run("mx.dualPath");
@@ -303,7 +303,7 @@ int main(int argc, char** argv) {
   ui::PianoRoll* pr = A->pianoRoll();
   pr->selectAll(true);
   int n = rest::setNoteChance(*app, 0.5, 1, "", 1);
-  check(n > 0 && S->clipNotes(midi)[0].raw.get("ch").num() == 0.5, "Chance 50 % on the selected notes (" + std::to_string(n) + ")");
+  check(n > 0 && S->clipNotes(midi)[0].raw.get("ch").num() == 0.5, "Chance 50 % on the Selected Notes (" + std::to_string(n) + ")");
   rest::setNoteChance(*app, 1, 3, "", 2);
   check(S->clipNotes(midi)[0].raw.get("rt").num() == 3 && S->clipNotes(midi)[0].raw.get("ch").num() == 0.5, "Ratchet x3 keeps the chance");
   rest::setNoteExpr(*app, "up", 2, "in", 0.7);

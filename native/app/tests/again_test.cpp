@@ -206,7 +206,7 @@ int main(int argc, char** argv) {
     if (!other.empty()) {
       A->select({other}, false);
       R.tap("view.pianoRoll");
-      check(A->pianoRoll()->isOpen() && A->pianoRoll()->clipId == other, "with another clip selected the note editor shows that one");
+      check(A->pianoRoll()->isOpen() && A->pianoRoll()->clipId == other, "with another clip Selected the note editor shows that one");
     }
     R.tap("view.pianoRoll");
     r.settle(0.3);

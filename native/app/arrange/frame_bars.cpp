@@ -1569,7 +1569,7 @@ void ArrangeScreen::buildBottom() {
   cap->tip = "Capture: the notes you just played, ready to become a clip. Right-click: what you played before, and the button's picture and place";
   cap->onRightClick = [this, cap] {
     MenuItem h;
-    h.label = "What you played before…";
+    h.label = "What You Played Before…";
     h.run = [this] { if (runCmd) runCmd("capture.history"); };
     std::vector<MenuItem> m{h};
     addControlItems(m, "transport.capture");
@@ -1667,7 +1667,7 @@ void ArrangeScreen::buildBottom() {
       // Tap tempo, the simple way (Ilja, 24 Dec 2026): the row stays open and every click on it is a tap; the tempo
       // beside it shows what the taps gave. No window of its own. The metronome's menu has the same as a pad.
       MenuItem tap;
-      tap.label = "Tap tempo";
+      tap.label = "Tap Tempo";
       tap.sub = "Click in time";
       tap.keep = true;
       tap.shortcut = "=transport.tapTempo";
@@ -1686,7 +1686,7 @@ void ArrangeScreen::buildBottom() {
   fClock->onMenu = [this](SkPoint at) {
     std::vector<MenuItem> m;
     MenuItem h;
-    h.label = "Time clock shows";
+    h.label = "Time Clock Shows";
     h.disabled = true;
     m.push_back(h);
     static const char* const kinds[][2] = {{"hms", "Hours, minutes, seconds.milliseconds"}, {"ms", "Minutes and seconds.milliseconds"}, {"tc", "Timecode, 30 frames a second"}};
@@ -1964,7 +1964,7 @@ void ArrangeScreen::buildBottom() {
   // "let's have the spectrum button in the Map's menu" (Ilja, 23 Dec 2026)
   viz.panelItems = [this](std::vector<MenuItem>& o) {
     MenuItem m;
-    m.label = "Spectrum overlay";
+    m.label = "Spectrum Overlay";
     m.sub = "Master and selected track";
     m.check = true;
     m.checked = analysers.isOpen();
@@ -2063,7 +2063,7 @@ void ArrangeScreen::partsMenu(LocatorLcd* l, SkPoint at) {
   std::vector<MenuItem> m;
   if (fSong && !fSong->sections.empty()) {
     MenuItem h;
-    h.label = "Loop a part of song";
+    h.label = "Loop a Part of Song";
     h.head = true;
     m.push_back(h);
     std::vector<int> order(fSong->sections.size());
@@ -2092,9 +2092,9 @@ void ArrangeScreen::partsMenu(LocatorLcd* l, SkPoint at) {
       m.push_back(std::move(k));
     }
   }
-  m.push_back({"Keep loop…", [this] { nameLoop(); }, "=loop.keep"});
+  m.push_back({"Keep Loop…", [this] { nameLoop(); }, "=loop.keep"});
   MenuItem row;
-  row.label = "Song parts";
+  row.label = "Song Parts";
   row.sub = "Name and colour intro, drop, break";
   row.check = true;
   row.checked = cmdOn && cmdOn("view.sections");

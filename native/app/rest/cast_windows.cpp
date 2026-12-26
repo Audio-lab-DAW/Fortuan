@@ -784,10 +784,10 @@ class BlendSheet : public CastSheet {
       own.kids.push_back(std::move(kind));
     }
     m.push_back(std::move(own));
-    ui::MenuItem from{"From a sound\xE2\x80\xA6", {}};
+    ui::MenuItem from{"From a Sound\xE2\x80\xA6", {}};
     if (auto& samples = fApp.devicesDock()->samples)
       for (auto& [id, name] : samples()) from.kids.push_back({name, [this, i, id = id] { CastSource s; s.audio = id; listen(i, std::move(s)); }});
-    from.kids.push_back({"Load a file\xE2\x80\xA6", [this, i] {
+    from.kids.push_back({"Load a File\xE2\x80\xA6", [this, i] {
       fApp.host().openFileDialog([i, id = fTrack](std::vector<std::string> p) {  // the dialog can outlive the window
         auto* w = static_cast<BlendSheet*>(findSheet(kBlend));
         if (!w || w->fTrack != id || p.empty()) return;

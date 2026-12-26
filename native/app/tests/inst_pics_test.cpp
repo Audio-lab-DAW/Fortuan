@@ -914,7 +914,7 @@ int main(int argc, char** argv) {
       check(p->ownNames().size() == 1 && p->presetText() == "Mine", "wheel: it is kept (" + p->presetText() + ")");
       p->openPresets(SkRect::MakeXYWH(pr.left() + 60, pr.top() + 10, 90, 20));
       settle(0.2);
-      check(wheel() && wheel()->group() == "My presets", "wheel: under My presets");
+      check(wheel() && wheel()->group() == "My Presets", "wheel: under My Presets");
       png("wheel-own.png");
       tap(Key::Right);
       tap(Key::Down);

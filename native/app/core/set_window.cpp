@@ -206,20 +206,20 @@ class SetView : public ui::View {
     v.push_back(head);
     if (h.part >= 0) {
       const std::string id = s.parts[(size_t)h.part].id;
-      v.push_back(entry("Play this part", with([this, id](int i) { fS.play(i, id); })));
-      ui::MenuItem f = entry("Start song with this part", with([this, id](int i) { fS.startWith(i, id); }));
+      v.push_back(entry("Play This Part", with([this, id](int i) { fS.play(i, id); })));
+      ui::MenuItem f = entry("Start Song with This Part", with([this, id](int i) { fS.startWith(i, id); }));
       f.check = true;
       f.checked = s.from == id || (s.from.empty() && h.part == 0);
       v.push_back(f);
     } else {
-      v.push_back(entry("Play it", with([this](int i) { fS.play(i); })));
+      v.push_back(entry("Play It", with([this](int i) { fS.play(i); })));
       ui::MenuItem o = entry("Auto-advance", with([this](int i) { fS.setOnward(i, !fS.songs()[(size_t)i].onward); }), "Next song follows by itself");
       o.onOff = true;
       o.checked = s.onward;
       v.push_back(o);
-      v.push_back(entry("Open it in a tab", with([this, path = s.path](int) { fA.openSong(path); }), "to change something in it"));
+      v.push_back(entry("Open It in a Tab", with([this, path = s.path](int) { fA.openSong(path); }), "to change something in it"));
       v.push_back({"-"});
-      v.push_back(entry("Remove from set", with([this](int i) { fS.remove(i); }), "File stays"));
+      v.push_back(entry("Remove From Set", with([this](int i) { fS.remove(i); }), "File stays"));
     }
     ui::openMenu(*window(), std::move(v), at);
   }
@@ -287,9 +287,9 @@ class SetSheet : public rest::Sheet {
       v.push_back(std::move(m));
     }
     v.push_back({"-"});
-    v.push_back({"New set…", [this, s] { ui::askText(fA.ui(), "New set", "Set " + std::to_string(s->names().size() + 1), [s](const std::string& n) { if (!n.empty()) s->newSet(n); }); }});
+    v.push_back({"New Set…", [this, s] { ui::askText(fA.ui(), "New set", "Set " + std::to_string(s->names().size() + 1), [s](const std::string& n) { if (!n.empty()) s->newSet(n); }); }});
     v.push_back({"Rename…", [this, s] { ui::askText(fA.ui(), "Rename set", s->names()[(size_t)s->set()], [s](const std::string& n) { s->renameSet(n); }); }});
-    ui::MenuItem d{"Delete this set", [this, s] {
+    ui::MenuItem d{"Delete This Set", [this, s] {
       ui::openDialog(fA.ui(), "Delete “" + s->names()[(size_t)s->set()] + "”?", "Only the list goes. The songs stay where they are.", {"Cancel", "Delete"}, [s](int i) { if (i == 1) s->removeSet(); });
     }};
     d.danger = true;

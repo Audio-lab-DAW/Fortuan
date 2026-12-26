@@ -125,14 +125,14 @@ class SongRows : public Rows {
     // the set may change while the menu is open
     auto with = [S, i, path = s.path](std::function<void(int)> f) { return [S, i, path, f] { if (i < (int)S->songs().size() && S->songs()[(size_t)i].path == path) f(i); }; };
     std::vector<ui::MenuItem> v{head(s.name)};
-    v.push_back({"Open it here to prepare it", with([a = &fA](int k) { if (a->setList().now() != k) a->openSong(a->setList().songs()[(size_t)k].path); })});
+    v.push_back({"Open It Here to Prepare It", with([a = &fA](int k) { if (a->setList().now() != k) a->openSong(a->setList().songs()[(size_t)k].path); })});
     ui::MenuItem o{"Auto-advance", with([S](int k) { S->setOnward(k, !S->songs()[(size_t)k].onward); })};
     o.onOff = true;
     o.checked = s.onward;
     o.sub = "Next song follows by itself";
     v.push_back(std::move(o));
     if (s.parts.size() > 1) {
-      ui::MenuItem from{"Starts with", {}};
+      ui::MenuItem from{"Starts With", {}};
       for (size_t k = 0; k < s.parts.size(); ++k) {
         ui::MenuItem m{s.parts[k].name, with([S, id = s.parts[k].id](int j) { S->startWith(j, id); })};
         m.check = true;
@@ -142,7 +142,7 @@ class SongRows : public Rows {
       v.push_back(std::move(from));
     }
     v.push_back({"-"});
-    ui::MenuItem rm{"Remove from set", with([S](int k) { S->remove(k); })};
+    ui::MenuItem rm{"Remove From Set", with([S](int k) { S->remove(k); })};
     rm.sub = "File stays";
     v.push_back(std::move(rm));
     ui::openMenu(*window(), std::move(v), at);
@@ -362,9 +362,9 @@ void LiveSetup::sets(SkPoint at) {
     v.push_back(std::move(m));
   }
   v.push_back({"-"});
-  v.push_back({"New set\u2026", [this, s] { ui::askText(fA.ui(), "New set", "Set " + std::to_string(s->names().size() + 1), [s](const std::string& n) { if (!n.empty()) s->newSet(n); }); }});
+  v.push_back({"New Set\u2026", [this, s] { ui::askText(fA.ui(), "New set", "Set " + std::to_string(s->names().size() + 1), [s](const std::string& n) { if (!n.empty()) s->newSet(n); }); }});
   v.push_back({"Rename\u2026", [this, s] { ui::askText(fA.ui(), "Rename set", s->names()[(size_t)s->set()], [s](const std::string& n) { s->renameSet(n); }); }});
-  v.push_back({"Set list window", [this] { fA.frame().cmds.run("set.list"); }});
+  v.push_back({"Set List Window", [this] { fA.frame().cmds.run("set.list"); }});
   ui::openMenu(*window(), std::move(v), at);
 }
 

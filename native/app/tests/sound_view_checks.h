@@ -214,9 +214,9 @@ void viewChecks(const fs::path& root, const std::string& theme) {
     check(P->lastMessage.find("Preview Honk short") == 0, "a double-click plays it: " + P->lastMessage);
     a.settle(0.8);
     a.press("sample Honk short", 1);
-    check(a.find("Find similar") && a.find("Add to favourites"), "a right-click opens its menu");
+    check(a.find("Find similar") && a.find("Add to Favourites"), "a right-click opens its menu");
     a.png("8-menu.png");
-    a.press("Add to favourites");
+    a.press("Add to Favourites");
     a.settle(0.3);
     Sample honk;
     check(sampleNamed(F->lib, "Honk short", &honk) && honk.fav && shown(P) == both, "a star from it, and the list stays: " + shown(P));

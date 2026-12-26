@@ -400,7 +400,7 @@ void testSongCache() {
   silenceOnSong(*model, S0);
   // Bounce in place, Consolidate
   setCd(*model, "c3", {{"pol", Value::boolean(true)}}, "Polarity");
-  check(bounce(*model, {"c3"}, d, BounceOpts{}) == 1, "Bounce in place: one clip");
+  check(bounce(*model, {"c3"}, d, BounceOpts{}) == 1, "Bounce in Place: one clip");
   Value c3 = model->clip("c3");
   check(c3.isObj() && !c3.get("cd").isObj() && !c3.get("fi").isNum() && S0->peaks.count(std::string(c3.get("buf").str())), "Bounce: new audio, devices and fades baked in, a waveform for it");
   std::vector<std::string> two;
@@ -518,9 +518,9 @@ void testApp() {
   std::vector<ui::MenuItem> items;
   A->clipMenuExtra("c1", items);
   bool hasDev = false;
-  for (auto& m : items) if (m.label == "Audio Clip device…") hasDev = true;
-  check(hasDev, "Clip right-click: Audio Clip device… and Edit audio entries");
-  check(cmds.run("clip.device"), "Command: the panel opens for the selected audio clip");
+  for (auto& m : items) if (m.label == "Audio Clip Device…") hasDev = true;
+  check(hasDev, "Clip right-click: Audio Clip Device… and Edit Audio entries");
+  check(cmds.run("clip.device"), "Command: the panel opens for the Selected audio clip");
   R.settle();
   std::shared_ptr<ClipFx> F = lastInstalled().lock();
   check(F && F->panel() && R.findAny("Audio Clip device"), "Panel: shown");
@@ -638,7 +638,7 @@ void testApp() {
     A->song()->setClipEdges("c1", c->start + 1, 2, false);
     A->edited(true);
     R.settle();
-    check(cmds.run("audio.spectral") && spectral::currentEditor(), "Spectrum: opens for the selected clip");
+    check(cmds.run("audio.spectral") && spectral::currentEditor(), "Spectrum: opens for the Selected clip");
     spectral::SpectralEditor* E = spectral::currentEditor();
     spectral::editorFlush(E);
     R.settle();

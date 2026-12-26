@@ -635,7 +635,7 @@ int main(int argc, char** argv) {
     check(state(ids[0]) == 1 && state(ids[1]) == 1, "they stay recordings while the song plays");
     A->selectTrack(S.trackIndex(ids[0]));
     r.run(0.4);
-    check(state(ids[0]) != 1 && state(ids[1]) == 1, "a selected track goes back to itself, the other one does not");
+    check(state(ids[0]) != 1 && state(ids[1]) == 1, "a Selected track goes back to itself, the other one does not");
     A->stop();
     A->selectTrack(other);
     check(r.until(20, [&] { return state(ids[0]) == 1; }), "left alone again: it is a recording again");

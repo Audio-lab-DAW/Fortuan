@@ -282,10 +282,10 @@ void PushEditor::rebuild() {
   top->add<Button>("Load a file", [this] { loadFile(); })->tip = "Also a file saved by the Push 1 editor of the old app";
   ui::addWinTab(this, head, "Push editor", {}, [this] {
     PushMap& map = fC.hub().pushMap();
-    MenuItem mine{"Use my settings", [this] { PushMap& m = fC.hub().pushMap(); m.setOn(!m.on()); }};
+    MenuItem mine{"Use My Settings", [this] { PushMap& m = fC.hub().pushMap(); m.setOn(!m.on()); }};
     mine.check = true;
     mine.checked = map.on();
-    MenuItem play{"Play it", [this] { fPlay = !fPlay; changed(); }};
+    MenuItem play{"Play It", [this] { fPlay = !fPlay; changed(); }};
     play.check = true;
     play.checked = fPlay;
     return std::vector<MenuItem>{mine, play, {"-"}, {"Save to a file", [this] { saveFile(); }}, {"Load a file", [this] { loadFile(); }}, {"-"},
@@ -350,7 +350,7 @@ void PushEditor::side(View* v) {
       i.checked = here && e.action == a;
       return i;
     };
-    std::vector<MenuItem> m = {item("Nothing (dark)", "none")};
+    std::vector<MenuItem> m = {item("Nothing (Dark)", "none")};
     std::vector<std::string> groups;
     for (auto& a : pushActions())
       if (*a.group && std::find(groups.begin(), groups.end(), a.group) == groups.end()) groups.push_back(a.group);
@@ -365,7 +365,7 @@ void PushEditor::side(View* v) {
       }
       if (!sub.kids.empty()) m.push_back(sub);
     }
-    MenuItem cmds{"App commands", {}};
+    MenuItem cmds{"App Commands", {}};
     for (auto& g : fC.frame().cmds.groups()) {
       MenuItem sub{g, {}};
       for (auto& d : fC.frame().cmds.all())

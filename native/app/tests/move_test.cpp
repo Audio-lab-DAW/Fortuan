@@ -188,7 +188,7 @@ int main(int argc, char** argv) {
   check(m->dragging() && !m->ghostRect().isEmpty(), "a dragged part shows where it lands");
   r.send(PointerEvent::Move, {clock.right() + 60, clock.centerY() - 90});
   r.frames(20);
-  check(m->ghostRect().isEmpty(), "  not while it is off the bar");
+  check(m->ghostRect().isEmpty(), "  not while it is Off the Bar");
   r.send(PointerEvent::Move, {clock.right() + 6, clock.centerY()});
   r.frames(30);
   r.png(out + "/dragging.png");
@@ -314,8 +314,8 @@ int main(int argc, char** argv) {
       bool entry = false;
       std::function<void(const ui::View*)> walk = [&](const ui::View* v) {
         const std::string t = v->describe();
-        entry |= t == "Customise transport bar" || t == "Customise top row" || t == "Button on bar";
-        if (t.rfind("Customise the ", 0) == 0 && t != "Customise transport bar" && t != "Customise top row" && t != "Customise buttons…") odd.push_back(t);
+        entry |= t == "Customise Transport Bar" || t == "Customise Top Row" || t == "Button on bar";
+        if (t.rfind("Customise the ", 0) == 0 && t != "Customise Transport Bar" && t != "Customise Top Row" && t != "Customise buttons…") odd.push_back(t);
         for (auto& c : v->children()) walk(c.get());
       };
       for (ui::View* l : r.app->ui().layers()) walk(l);

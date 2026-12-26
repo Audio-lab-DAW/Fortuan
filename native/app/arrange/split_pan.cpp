@@ -217,7 +217,7 @@ std::vector<MenuItem> ArrangeScreen::panItems(int ti) {
   };
   std::vector<MenuItem> v;
   MenuItem h;
-  h.label = all.size() > 1 ? "Pan \xC2\xB7 " + std::to_string(all.size()) + " tracks" : "Pan \xC2\xB7 " + t.name;
+  h.label = all.size() > 1 ? "Pan \xC2\xB7 " + std::to_string(all.size()) + " Tracks" : "Pan \xC2\xB7 " + t.name;
   h.head = true;
   v.push_back(h);
   auto mode = [&](const char* label, const char* sub, bool on) {
@@ -232,9 +232,9 @@ std::vector<MenuItem> ArrangeScreen::panItems(int ti) {
   mode("Stereo pan", "One place for whole sound", false);
   mode("Split stereo pan", "Left and right each in a place", true);
   v.push_back({"-"});
-  if (split) v.push_back({"Swap left and right", [each] { each("Swap left and right", [](auto& a, bool) { if (a.on) std::swap(a.l, a.r); }); }});
-  if (split) v.push_back({"Both to one place", [each] { each("Pan to one place", [](auto& a, bool) { if (a.on) a.l = a.r = (a.l + a.r) / 2; }); }});
-  v.push_back({"Reset pan", [each] { each("Reset pan", [](auto& a, bool ruled) { a.l = -1; a.r = 1; if (!ruled) a.pan = 0; }); }});
+  if (split) v.push_back({"Swap Left and Right", [each] { each("Swap left and right", [](auto& a, bool) { if (a.on) std::swap(a.l, a.r); }); }});
+  if (split) v.push_back({"Both to One Place", [each] { each("Pan to one place", [](auto& a, bool) { if (a.on) a.l = a.r = (a.l + a.r) / 2; }); }});
+  v.push_back({"Reset Pan", [each] { each("Reset pan", [](auto& a, bool ruled) { a.l = -1; a.r = 1; if (!ruled) a.pan = 0; }); }});
   if (all.size() == 1) {
     v.push_back({"-"});
     auto lane = [&](const char* label, const char* key) {

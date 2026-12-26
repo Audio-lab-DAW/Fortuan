@@ -6,7 +6,8 @@ For every text the app shows: menus, buttons, window titles, hints, tooltips, no
 - No needless "the": "Customise transport bar", "Add to selected track", "At playhead".
   Keep it only where the sentence needs it: "the same", "the others", "in the room".
 - No long sentences. One idea per sentence, about 12 words at most. Cut what the screen already shows.
-- A button or menu row: verb and object, 1 to 3 words: "Delete clip". Sentence case, no full stop.
+- A button or menu row: verb and object, 1 to 3 words: "Delete Clip". No full stop.
+- Menu entries and headings: Every Word With a Capital (not a, an, the, and, or, of, in, on, to, at, by, for, with, as, per, unless first or last). Grey lines, tooltips and buttons: sentence case. Names the user typed stay as typed. `tools/native-app/check_capitals.py` lists offenders, `--fix` rewrites them.
 - "…" only when a window follows.
 - A menu row's second line only where the name alone is unclear: about 8 words at most, says what happens,
   does not repeat the name.

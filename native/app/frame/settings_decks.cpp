@@ -330,7 +330,7 @@ class DeckPage : public View {
       for (int i = 1; i <= layout().pages; ++i) k.push_back(choice("page:" + std::to_string(i), control, press));
       v.push_back(folder("Pages of keys", std::move(k)));
     }
-    v.push_back({"Every command…", [this, control, press] { everything(control, press); }});
+    v.push_back({"Every Command…", [this, control, press] { everything(control, press); }});
     return v;
   }
   std::vector<Item> itemsFor(int control) {
@@ -366,7 +366,7 @@ class DeckPage : public View {
     } else for (Item& m : keyItems(control, false)) v.push_back(std::move(m));
     if (!now.empty()) {
       v.push_back({"-", {}});
-      v.push_back({"Take it away", [this, control] { give(control, false, ""); }});
+      v.push_back({"Take It Away", [this, control] { give(control, false, ""); }});
     }
     return v;
   }

@@ -183,7 +183,7 @@ void testKeys(Rig& r) {
   // the same key does its other job in the note editor only
   A->select({"c1"}, false);
   r.key(Key::E);
-  check(A->pianoRoll()->isOpen(), "Keys: E opens the note editor on the selected clip, with nothing focused too");
+  check(A->pianoRoll()->isOpen(), "Keys: E opens the note editor on the Selected clip, with nothing focused too");
   A->pianoRoll()->focus();
   r.key(Key::Num3);
   check(A->pianoRoll()->tool == ui::PianoRoll::Tool::Draw, "Keys: 3 picks the Draw tool in the note editor (Bitwig's pen)");
@@ -269,7 +269,7 @@ void testPalette(Rig& r) {
   r.key(Key::Escape);
   for (auto& f : R.findThings("limiter")) if (f.kind.rfind("Effect", 0) == 0) { f.run(); break; }
   r.settle();
-  check(A->song()->tracks[1].fx.size() == fx + 1, "Palette: finds a device and adds it to the selected track");
+  check(A->song()->tracks[1].fx.size() == fx + 1, "Palette: finds a device and adds it to the Selected track");
   bool setting = false;
   for (auto& f : R.findThings("interface size")) if (f.kind.rfind("Setting", 0) == 0) { f.run(); setting = true; break; }
   r.settle();
@@ -429,7 +429,7 @@ void testDawKeys(Rig& r) {
   const bool moved = tr == 1;
   r.key(Key::Up, kAlt);
   A->song()->findClip("c2", tr, ci);
-  check(moved && tr == 0, "DAW keys: Alt+Down and Alt+Up move the selected clip to the track below and above");
+  check(moved && tr == 0, "DAW keys: Alt+Down and Alt+Up move the Selected clip to the track below and above");
   // Alt + Left / Right: the playhead goes from hit to hit of the audio clip (Live: the transients)
   A->select({}, false);
   A->selectTrack(2);
@@ -454,10 +454,10 @@ void testDawKeys(Rig& r) {
         "DAW keys: Alt+Shift+Left and Right select from hit to hit on that track");
   // Cmd+L loops the selection; with nothing selected it switches the loop
   r.key(Key::L, kPrimary);
-  check(A->song()->loopOn && is(A->song()->loopA, 10) && is(A->song()->loopB, 13), "DAW keys: Cmd/Ctrl+L loops the selected time");
+  check(A->song()->loopOn && is(A->song()->loopA, 10) && is(A->song()->loopB, 13), "DAW keys: Cmd/Ctrl+L loops the Selected time");
   r.key(Key::Escape);
   r.key(Key::L, kPrimary);
-  check(!A->song()->loopOn, "DAW keys: Cmd/Ctrl+L with nothing selected switches the loop off");
+  check(!A->song()->loopOn, "DAW keys: Cmd/Ctrl+L with nothing Selected switches the loop off");
   r.key(Key::L, kPrimary | kShift);
   check(A->timeRange(ra, rb) && is(ra, 10) && is(rb, 13), "DAW keys: Cmd/Ctrl+Shift+L selects what is in the loop");
   // Z zooms to the selection, X goes back
@@ -487,17 +487,17 @@ void testDawKeys(Rig& r) {
   A->setRange({});
   A->select({"a1", "a2"}, false);
   r.key(Key::Backspace, kPrimary | kAlt);
-  check(clip("a1")->fi == 0 && clip("a2")->fo == 0, "DAW keys: Cmd/Ctrl+Alt+Backspace deletes the fades of the selected clips");
+  check(clip("a1")->fi == 0 && clip("a2")->fo == 0, "DAW keys: Cmd/Ctrl+Alt+Backspace deletes the fades of the Selected clips");
   A->select({"a1"}, false);
   r.key(Key::F, kPrimary | kAlt);
-  check(clip("a1")->fi > 0 && clip("a1")->fo > 0, "DAW keys: a selected clip gets a short fade at both ends");
+  check(clip("a1")->fi > 0 && clip("a1")->fo > 0, "DAW keys: a Selected clip gets a short fade at both ends");
   r.key(Key::Z, kPrimary);
   // 0 deactivates, Cmd+E with a range splits at its edges, Cmd+Shift+J crops
   A->select({"a1"}, false);
   r.key(Key::Num0);
   const bool off = clip("a1")->mute;
   r.key(Key::Num0);
-  check(off && !clip("a1")->mute, "DAW keys: 0 deactivates the selected clip and switches it on again");
+  check(off && !clip("a1")->mute, "DAW keys: 0 deactivates the Selected clip and switches it on again");
   A->select({}, false);
   const size_t n2 = A->song()->tracks[2].clips.size();
   A->setRange({10, 13, "t2|", "t2|"});
@@ -559,7 +559,7 @@ void testDawKeys(Rig& r) {
   r.key(Key::U);
   const bool lanes = !A->song()->tracks[0].lanes.empty();
   r.key(Key::U);
-  check(lanes && A->song()->tracks[0].lanes.empty(), "DAW keys: U unfolds and folds the selected track's automation lanes");
+  check(lanes && A->song()->tracks[0].lanes.empty(), "DAW keys: U unfolds and folds the Selected track's automation lanes");
   r.key(Key::A);
   const bool all = A->allLanesOn();
   r.key(Key::A);
@@ -604,7 +604,7 @@ void testDawKeys(Rig& r) {
       r.app->key({true, false, k, m, (uint8_t)p}); r.app->key({false, false, k, m, (uint8_t)p}); } r.frame(); };
     for (int mode = 0; mode < 3; ++mode) { K->mode = mode; all(); }
     K->mode = 0;
-    check(ran.empty() && K->active() && K->lit().empty(), "Keyboard piano on: no letter, number or sign runs a shortcut, also those without a note" + (ran.empty() ? "" : ": " + ran[0]));
+    check(ran.empty() && K->active() && K->lit().empty(), "Keyboard Piano on: no letter, number or sign runs a shortcut, also those without a note" + (ran.empty() ? "" : ": " + ran[0]));
     int n = eng.notesOn;
     tap(Key::M);
     check(K->active() && eng.notesOn == n + 1, "M is a note then");
@@ -674,7 +674,7 @@ void testDawKeys(Rig& r) {
   P->selectAll(false);
   P->selectIdx({1}, false);
   r.key(Key::U, kPrimary);
-  check(std::fabs(P->notes[1].s - 1.0) < 1e-6, "DAW keys: Cmd/Ctrl+U quantizes the selected notes");
+  check(std::fabs(P->notes[1].s - 1.0) < 1e-6, "DAW keys: Cmd/Ctrl+U quantizes the Selected Notes");
   r.key(Key::Z, kPrimary);
   r.settle();
   P->focus();
@@ -697,12 +697,12 @@ void testDawKeys(Rig& r) {
   const bool louder = P->notes[0].v > v0 + 0.001;
   r.key(Key::Down, kPrimary);
   r.key(Key::Down, kPrimary);
-  check(louder && P->notes[0].v < v0 - 0.001, "DAW keys: Cmd/Ctrl+Up and Down make the selected notes louder and softer");
+  check(louder && P->notes[0].v < v0 - 0.001, "DAW keys: Cmd/Ctrl+Up and Down make the Selected Notes louder and softer");
   r.key(Key::Num0);
   r.settle();
   bool muted = false;
   for (const song::Clip& c : A->song()->tracks[0].clips) if (c.id == "c1") muted = !c.notes.empty();
-  check(muted, "DAW keys: 0 in the note editor works on the selected notes, not on the clip");
+  check(muted, "DAW keys: 0 in the note editor works on the Selected Notes, not on the clip");
   check(clip("c1") && !clip("c1")->mute, "DAW keys: and the clip itself stays on");
   const double g0 = P->snap;
   r.key(Key::Num1, kPrimary);

@@ -782,7 +782,7 @@ std::vector<MenuItem> grooveMenu(AppCore* ap, const std::string& id, const std::
   add(m, "Extract groove", [ap, id] { extractGroove(*ap, id); }, "Reads how early, late, loud and soft this clip plays, to put it on other clips");
   add(m, "Groove window…", [ap] { openGroove(*ap); }, "All grooves, and a picture of what the groove did to the clip");
   m.push_back({"-"});
-  MenuItem h; h.label = sel.size() > 1 ? "Put on " + std::to_string(sel.size()) + " clips" : "Put on this clip"; h.head = true;
+  MenuItem h; h.label = sel.size() > 1 ? "Put on " + std::to_string(sel.size()) + " Clips" : "Put on This Clip"; h.head = true;
   m.push_back(h);
   std::vector<Groove> own = S->ownGrooves();
   std::reverse(own.begin(), own.end());

@@ -222,7 +222,7 @@ View* openStart(Window& w, const std::vector<std::string>& recent, StartActions 
     if (tc.key.rfind("my:", 0) == 0 && a.remove) r->onMenu = [a, win, b, tc, cur, notes](SkPoint p) {
       std::vector<ui::MenuItem> m;
       if (tc.key.rfind("my:", 0) == 0 && a.remove) {
-        ui::MenuItem del{"Delete template…", [a, win, b, tc] { win->closeLayer(b); a.remove(tc.key); }};
+        ui::MenuItem del{"Delete Template…", [a, win, b, tc] { win->closeLayer(b); a.remove(tc.key); }};
         del.danger = true;
         m.push_back(std::move(del));
       }

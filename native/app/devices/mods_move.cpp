@@ -321,7 +321,7 @@ void ModulatorsView::buildWeb() {
     });
     s.list(r, std::to_string(n) + " knots", "How many knots net has", [this, n] {
       std::vector<Choice> o;
-      for (int k = 3; k <= al::web::MOST; ++k) o.push_back({std::to_string(k) + " knots", "", [this, k] { setP("num", Value::num(k)); later(); }, k == n});
+      for (int k = 3; k <= al::web::MOST; ++k) o.push_back({std::to_string(k) + " Knots", "", [this, k] { setP("num", Value::num(k)); later(); }, k == n});
       return o;
     });
   } else if (tab == "p") {
@@ -343,8 +343,8 @@ void ModulatorsView::buildWeb() {
     s.list(r, word, "Who plucks net besides your hand", [with, by, pg] {
       std::vector<Choice> o{{"Only hand", "", with("g", 0), by == "g" && pg <= 0}};
       for (auto& [name, b] : kPlucks) o.push_back({name, "", with("g", b), by == "g" && std::fabs(b - pg) < 1e-6});
-      o.push_back({"Notes pluck", "Every note on this track", with("n", 0), by == "n"});
-      o.push_back({"A sound plucks", "Every hit of a track, a kick for example", with("s", 0), by == "s"});
+      o.push_back({"Notes Pluck", "Every note on this track", with("n", 0), by == "n"});
+      o.push_back({"A Sound Plucks", "Every hit of a track, a kick for example", with("s", 0), by == "s"});
       return o;
     });
     const int pk = std::clamp((int)std::lround(num(P, "pk", -1)), -1, n - 1);
@@ -429,9 +429,9 @@ void ModulatorsView::buildMorph() {
     if (k < 0) {
       double x, y;
       fMorph->toPad(at, x, y);
-      o.push_back({"Keep this sound as a dot here", [=] { keep(-1, x, y, f.x(), f.y()); }});
+      o.push_back({"Keep This Sound as a Dot Here", [=] { keep(-1, x, y, f.x(), f.y()); }});
     } else {
-      o.push_back({"Store this sound here", [=] { keep(k, 0, 0, f.x(), f.y()); }});
+      o.push_back({"Store This Sound Here", [=] { keep(k, 0, 0, f.x(), f.y()); }});
       o.push_back({"Rename", [=] { rename(k); }});
       ui::MenuItem d{"Remove", [=] { drop(k); }};
       d.danger = true;

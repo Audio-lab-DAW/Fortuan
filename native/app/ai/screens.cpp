@@ -309,7 +309,7 @@ class AssistantView : public Panel {
     fUndo->tip = "Undo last answer's changes";
     head()->add<Button>("Clear", [this] { fAi.assistant.clear(); });
     own = [this] {
-      ui::MenuItem set{"Assistant settings", [this] { fSettings->setHidden(!fSettings->hidden()); relayout(); }};
+      ui::MenuItem set{"Assistant Settings", [this] { fSettings->setHidden(!fSettings->hidden()); relayout(); }};
       set.check = true;
       set.checked = !fSettings->hidden();
       return std::vector<ui::MenuItem>{set, {"Undo last answer's changes", [this] { fAi.assistant.undoLast(); }}, {"Clear conversation", [this] { fAi.assistant.clear(); }},

@@ -51,9 +51,9 @@ void PianoRoll::closeKitGroup(int g, bool on) {
 
 std::vector<MenuItem> PianoRoll::kitItems() {
   auto tick = [](const std::string& l, bool on, std::function<void()> f) { MenuItem m; m.label = l; m.check = true; m.checked = on; m.run = std::move(f); return m; };
-  std::vector<MenuItem> it = {tick("Every pad", !padsHide, [this] { setFoldMode(0); }), tick("Only pads with notes", padsHide, [this] { setFoldMode(1); })};
+  std::vector<MenuItem> it = {tick("Every Pad", !padsHide, [this] { setFoldMode(0); }), tick("Only Pads with Notes", padsHide, [this] { setFoldMode(1); })};
   MenuItem h;
-  h.label = "Open groups";
+  h.label = "Open Groups";
   h.head = true;
   it.push_back(h);
   for (int g = (int)pr::KitGroup::Other; g >= 0; --g)

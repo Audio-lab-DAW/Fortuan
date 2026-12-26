@@ -181,7 +181,7 @@ void visual(Rig& r, ui::ArrangeScreen* A, const std::string& out) {
   const double before = drawMs(r, 120);
   r.press(onMap, 1);
   r.png(out + "/viz-map-menu.png");
-  pick("Visualizer window");
+  pick("Visualizer Window");
   check(V.panel() && P.flag("layout.viz"), "a right-click on the Map opens its window");
   if (!V.panel()) return;
   check(A->engine().spectrumIds == "@master", "only the master is measured");
@@ -213,8 +213,8 @@ void visual(Rig& r, ui::ArrangeScreen* A, const std::string& out) {
   w0 = V.panel()->winRect();
   r.press({w0.left() + 200, w0.top() + 100}, 1);
   r.png(out + "/viz-menu.png");
-  pick("Peak hold");
-  check(!V.state().hold, "Peak hold off");
+  pick("Peak Hold");
+  check(!V.state().hold, "Peak Hold off");
   V.set([](ui::VizState& s) { s.map = "magma"; s.range = 60; s.hold = true; });
   r.frames(30);
   r.png(out + "/viz-magma.png");
@@ -253,7 +253,7 @@ void analyser(Rig& r, ui::ArrangeScreen* A, const std::string& out) {
   const double before = drawMs(r, 120);
   pressSpectrum(r, A);
   ui::AnalyserView* v = N.view("main");
-  check(v && N.list().size() == 1 && N.list()[0]->src == std::vector<std::string>({"@master", track}), "it opens the master and the selected track");
+  check(v && N.list().size() == 1 && N.list()[0]->src == std::vector<std::string>({"@master", track}), "it opens the master and the Selected track");
   if (!v) return;
   ui::AnaState& s = *N.list()[0];
   r.frames(60);
@@ -524,8 +524,8 @@ int main(int argc, char** argv) {
   r.frames(10);
   // the loudness window opens the analyser
   r.press(mid(B));
-  r.press(mid(find(L.window, "Spectrum overlay")));
-  check(!L.window && A->analysers.isOpen(), "Spectrum overlay closes the loudness window and opens the analyser");
+  r.press(mid(find(L.window, "Spectrum Overlay")));
+  check(!L.window && A->analysers.isOpen(), "Spectrum Overlay closes the loudness window and opens the analyser");
   pressSpectrum(r, A);
   check(!A->analysers.isOpen() && !A->analysers.view("main") && A->engine().spectrumIds.empty(), "the Spectrum button closes it, and the engine stops reporting");
   visual(r, A, out);

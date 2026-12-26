@@ -245,7 +245,7 @@ void ArrangeScreen::mapPlaceItems(std::vector<MenuItem>& v, ArrMapPanel* m) {
   }
   to.kids.push_back({"-"});
   MenuItem more;
-  more.label = "Several Maps at once";
+  more.label = "Several Maps at Once";
   more.sub = "each with its own pictures and settings";
   more.check = true;
   more.checked = fSeveral;
@@ -256,7 +256,7 @@ void ArrangeScreen::mapPlaceItems(std::vector<MenuItem>& v, ArrMapPanel* m) {
     add.label = "Add a Map";
     for (MapSide s : kMapSides) if (!mapAt(s)) add.kids.push_back(sideItem(s, [this, s] { addMap(s); }));
     if (!add.kids.empty()) to.kids.push_back(std::move(add));
-    if (m != fMap) to.kids.push_back({"Remove this Map", [this, m] { removeMap(m); }});
+    if (m != fMap) to.kids.push_back({"Remove This Map", [this, m] { removeMap(m); }});
   }
   v.push_back(std::move(to));
   MenuItem hide;

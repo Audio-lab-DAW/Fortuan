@@ -856,9 +856,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fDevices->knobItems = [this](const std::string& pid, std::vector<ui::MenuItem>& items) {
     fArr->partKnobItems(pid, items);
     ctl::Maps& maps = fCtl->hub().maps();
-    items.push_back({"MIDI learn", [&maps, pid] { maps.learnOne(pid); }});
+    items.push_back({"MIDI Learn", [&maps, pid] { maps.learnOne(pid); }});
     if (const ctl::Mapping* m = maps.of(pid))
-      items.push_back({"Remove link to " + ctl::Maps::messageName(*m), [&maps, pid] { maps.unmap(pid); }});
+      items.push_back({"Remove Link to " + ctl::Maps::messageName(*m), [&maps, pid] { maps.unmap(pid); }});
   };
   setDecks(startup ? decks::makeDeckSystem() : nullptr);
   fArr->onHeard = [this] { fDevices->invalidate(); };

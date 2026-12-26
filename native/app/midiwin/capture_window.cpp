@@ -575,8 +575,8 @@ class NoteShelf : public Shelf {
     };
     head((chosen.size() > 1 && mine ? std::to_string(chosen.size()) + " phrases · " : "") + noteCount(take.size()));
     item("Listen", [hp, take] { hp->sound.stopHear(); hp->listen(take); });
-    item("Keep where I played it", [hp, win, take, track] { win->notify(hp->place(take, false, track), 1); });
-    item("Keep at playhead", [hp, win, take, track] { win->notify(hp->place(take, true, track), 1); });
+    item("Keep Where I Played It", [hp, win, take, track] { win->notify(hp->place(take, false, track), 1); });
+    item("Keep at Playhead", [hp, win, take, track] { win->notify(hp->place(take, true, track), 1); });
     // task CPT: played with the song stopped and a beat was found: which tempo it counts as
     if (const Hub::Tempo T = fH.tempoOf(take); T.free && T.found) {
       const double found = T.pick == Hub::Beat::Half ? T.bpm * 2 : T.pick == Hub::Beat::Double ? T.bpm / 2 : T.bpm;
@@ -590,7 +590,7 @@ class NoteShelf : public Shelf {
         m.push_back(std::move(i));
       };
       m.push_back({"-"});
-      head(T.blank ? "The tempo you played: the song takes it" : "The tempo you played: laid onto the song's beat");
+      head(T.blank ? "The Tempo You Played: the Song Takes It" : "The Tempo You Played: Laid Onto the Song's Beat");
       tempo(Hub::Beat::Auto, "About " + whole(found) + " bpm");
       if (T.blank && found / 2 >= 30) tempo(Hub::Beat::Half, "Half: " + whole(found / 2) + " bpm");
       if (T.blank && found * 2 <= 300) tempo(Hub::Beat::Double, "Twice: " + whole(found * 2) + " bpm");
@@ -600,11 +600,11 @@ class NoteShelf : public Shelf {
     bool before = false, canCut = false;  // a phrase of this track lies before it; a note of it starts after the pointer
     for (const Phrase& P : fPh) if (P.track == track && P.c0 < k.a) before = true;
     for (uint64_t id : notesOf({k.id}, NAN, NAN)) if (const PlayedNote* n = fH.ring.note(id)) canCut = canCut || (n->c0 >= clock && id != k.id);
-    item("Join with phrase before", [hp, id = k.id] { if (hp->ring.joinBefore(id)) hp->changed(); }, !before);
-    item("Split here", [hp, track, clock] { if (hp->ring.cutAt(track, clock)) hp->changed(); }, !canCut);
+    item("Join with Phrase Before", [hp, id = k.id] { if (hp->ring.joinBefore(id)) hp->changed(); }, !before);
+    item("Split Here", [hp, track, clock] { if (hp->ring.cutAt(track, clock)) hp->changed(); }, !canCut);
     m.push_back({"-"});
     ui::MenuItem fg;
-    fg.label = mine && chosen.size() > 1 ? "Forget these phrases" : mine ? "Forget this part" : "Forget this phrase";
+    fg.label = mine && chosen.size() > 1 ? "Forget These Phrases" : mine ? "Forget This Part" : "Forget This Phrase";
     fg.danger = true;
     fg.run = [hp, take] { hp->forgetNotes(take); };
     m.push_back(fg);
@@ -778,8 +778,8 @@ class SoundShelf : public Shelf {
       m.push_back(std::move(i));
     };
     item("Listen", [hp, a, b] { hp->stopListen(); hp->sound.hear(a, b); });
-    item("Keep " + clockText(b - a) + " as a clip", [hp, a, b] { hp->sound.keep(a, b); });
-    item("Keep all sound, " + clockText(fH.sound.now() - fH.sound.oldest()), [hp] { hp->sound.keep(hp->sound.oldest(), hp->sound.now()); });
+    item("Keep " + clockText(b - a) + " as a Clip", [hp, a, b] { hp->sound.keep(a, b); });
+    item("Keep All Sound, " + clockText(fH.sound.now() - fH.sound.oldest()), [hp] { hp->sound.keep(hp->sound.oldest(), hp->sound.now()); });
     openMenu(*window(), std::move(m), at);
   }
 

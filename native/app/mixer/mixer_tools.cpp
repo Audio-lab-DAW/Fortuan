@@ -485,7 +485,7 @@ View* MixerPanel::openSnapshots() {
     };
     tick("Levels", &gSnap.lv, "Fader of each track and master");
     tick("Pan", &gSnap.pn, "Pan of each track");
-    tick("Mute and solo", &gSnap.ms, "Mute and solo buttons");
+    tick("Mute and Solo", &gSnap.ms, "Mute and solo buttons");
     tick("Sends", &gSnap.sd, "Send amounts and before or after the fader");
     tick("Inserts", &gSnap.fx, "Every insert: its switch and all its settings");
     Value L = snaps();

@@ -578,7 +578,7 @@ static void generateTests(const fs::path& root, const std::string& out) {
   auto c2 = cn;
   for (auto& c : changes()) { auto x = cn; check(change(x, {}, c.id, 0, 4, .25, 60, t.key, 3) == 4, std::string("Change: ") + c.name); }
   change(c2, {1}, "up", 0, 4, .25, 60, t.key, 1);
-  check(c2[1].p == 73 && c2[0].p == 60, "Change works on the selected notes only");
+  check(c2[1].p == 73 && c2[0].p == 60, "Change works on the Selected Notes only");
 
   // ---- the window, on a song
   Rig r((root / "gen-state").string(), out);

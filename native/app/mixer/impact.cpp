@@ -150,7 +150,7 @@ void MixerPanel::impactMenu(int track, SkPoint at) {
     items.push_back(headed(all < 0 ? "Sound engine: nothing measured yet" : "Sound engine: " + std::to_string(all) + "% busy"));
     if (impact.lately()) {
       MenuItem g;
-      g.label = std::to_string(impact.lately()) + (impact.lately() == 1 ? " gap" : " gaps") + " in the sound just now";
+      g.label = std::to_string(impact.lately()) + (impact.lately() == 1 ? " gap" : " gaps") + " in the Sound Just Now";
       g.sub = "Freeze a track or raise buffer";
       g.disabled = true;
       items.push_back(std::move(g));
@@ -193,7 +193,7 @@ void MixerPanel::impactMenu(int track, SkPoint at) {
   }
   if (!ms && l && all.size() == 1) {
     MenuItem m;
-    m.label = "Clips, volume, pan and sends";
+    m.label = "Clips, Volume, Pan and Sends";
     m.value = Impact::text(l->rest);
     m.disabled = true;
     items.push_back(std::move(m));
@@ -202,19 +202,19 @@ void MixerPanel::impactMenu(int track, SkPoint at) {
   if (!ms && freeze && S->tracks[(size_t)track].kind != "return") {
     const bool on = S->tracks[(size_t)track].frozen;
     MenuItem m;
-    m.label = on ? "Unfreeze this track" : all.size() > 1 || S->tracks[(size_t)track].group ? "Freeze group's tracks\xE2\x80\xA6" : "Freeze this track\xE2\x80\xA6";
+    m.label = on ? "Unfreeze This Track" : all.size() > 1 || S->tracks[(size_t)track].group ? "Freeze Group's Tracks\xE2\x80\xA6" : "Freeze This Track\xE2\x80\xA6";
     m.sub = on ? "It plays live and can be edited again" : "It plays a recording and needs almost nothing";
     m.run = [this, id, on] { if (const int t = song() ? song()->trackIndex(id) : -1; t >= 0) freeze(t, !on); };
     items.push_back(std::move(m));
   }
   if (runCmd) {
     MenuItem m;
-    m.label = "Performance settings\xE2\x80\xA6";
+    m.label = "Performance Settings\xE2\x80\xA6";
     m.run = [this] { runCmd("settings.performance"); };
     items.push_back(std::move(m));
   }
   MenuItem off;
-  off.label = "Hide performance impact";
+  off.label = "Hide Performance Impact";
   off.run = [this] { opts.impact = false; optsChanged(); };
   items.push_back(std::move(off));
   lastLayer = openMenu(*window(), std::move(items), at);

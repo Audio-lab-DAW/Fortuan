@@ -700,7 +700,7 @@ class MousePage : public View {
       write(all);
     });
     v.push_back(std::move(n));
-    v.push_back({"Take tool away", [this, on] { remove(on); }});
+    v.push_back({"Take Tool Away", [this, on] { remove(on); }});
   }
 
   std::vector<Item> itemsFor(const MouseTrigger& on, int b, bool fresh) {
@@ -720,7 +720,7 @@ class MousePage : public View {
     if (has || b > 1) v.push_back({"-", {}});
     if (has) ownItems(v, on);
     if (b > 1)
-      v.push_back({fresh ? "It is another one in picture…" : "This is another button of my mouse…", [this, c = on.button] {
+      v.push_back({fresh ? "It Is Another One in Picture…" : "This Is Another Button of My Mouse…", [this, c = on.button] {
         fAsk = c;
         say("Click the button in the picture that you pressed");
         redraw();

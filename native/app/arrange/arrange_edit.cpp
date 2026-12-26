@@ -417,7 +417,7 @@ std::vector<MenuItem> ArrangeScreen::laneItems(int ti) {
   }
   if (devFx == -2 && !sends.kids.empty()) out.push_back(sends);
   if (!fSong->sections.empty()) {  // the same knobs' Live lanes, those that have an open lane or a line of their own
-    MenuItem live{"Live automation"};
+    MenuItem live{"Live Automation"};
     for (const song::Knob& k : song::knobsOf(fSong->shown().get("tracks"), ti)) {
       const std::string key = "p:" + song::kLiveLane + k.pid;
       const auto L = fSong->pauto.find(key.substr(2));
@@ -632,19 +632,19 @@ void ArrangeScreen::selectAll() {
 void ArrangeScreen::archiveMenu(SkPoint at) {
   if (!fSong || !window()) return;
   std::vector<MenuItem> items;
-  if (fSong->arch.empty()) { MenuItem m; m.label = "Nothing archived"; m.disabled = true; items.push_back(m); }
+  if (fSong->arch.empty()) { MenuItem m; m.label = "Nothing Archived"; m.disabled = true; items.push_back(m); }
   for (const song::ArchEntry& e : fSong->arch) {
     MenuItem m;
     m.label = (e.kind == "auto" ? "Automation: " : "") + e.label;
     std::string id = e.id;
-    MenuItem back; back.label = "Bring back"; back.run = [this, id] { if (fSong->restoreArchive(id)) edited(); };
-    MenuItem del; del.label = "Delete for good"; del.danger = true; del.run = [this, id] { if (fSong->dropArchive(id)) edited(false); };
+    MenuItem back; back.label = "Bring Back"; back.run = [this, id] { if (fSong->restoreArchive(id)) edited(); };
+    MenuItem del; del.label = "Delete for Good"; del.danger = true; del.run = [this, id] { if (fSong->dropArchive(id)) edited(false); };
     m.kids = {back, del};
     items.push_back(m);
   }
   if (fSong->arch.size() > 1) {
     items.push_back({"-"});
-    MenuItem all; all.label = "Bring all back";
+    MenuItem all; all.label = "Bring All Back";
     all.run = [this] { std::vector<std::string> ids; for (auto& e : fSong->arch) ids.push_back(e.id); for (auto& id : ids) fSong->restoreArchive(id); edited(); };
     items.push_back(all);
   }
@@ -706,7 +706,7 @@ void ArrangeScreen::trackMenu(int ti, SkPoint at, double beat, bool single) {
       return m;
     };
     MenuItem lanes;
-    lanes.label = "Automation lanes";
+    lanes.label = "Automation Lanes";
     lanes.kids = laneItems(ti);
     for (MenuItem m : {MenuItem{"-"}, laneItem("Clip envelope: Volume", "vol"), laneItem("Clip envelope: Pan", "pan"),
                        laneItem("Clip envelope: Filter cutoff", "cut"), laneItem("Clip envelope: Resonance", "res")}) lanes.kids.push_back(m);
@@ -714,7 +714,7 @@ void ArrangeScreen::trackMenu(int ti, SkPoint at, double beat, bool single) {
     items.push_back(lanes);
     if (!t.bus && !t.group) {
       MenuItem v;
-      v.label = t.versions.empty() ? "Track versions" : "Track versions (" + std::to_string(t.versions.size()) + ")";
+      v.label = t.versions.empty() ? "Track Versions" : "Track Versions (" + std::to_string(t.versions.size()) + ")";
       versionsMenu(ti, v.kids);
       items.push_back(std::move(v));
     }
@@ -725,8 +725,8 @@ void ArrangeScreen::trackMenu(int ti, SkPoint at, double beat, bool single) {
         if (std::none_of(items.begin(), items.end(), [&](const MenuItem& o) { return o.label == m.label; })) items.push_back(std::move(m));
     }
   }
-  if (!tm.several && onTrackPresets) items.push_back({"Track presets…", [this, ti, at] { onTrackPresets(ti, at); }});
-  if (!tm.several && onChannelPresets) items.push_back({"Channel presets…", [this, ti, at] { onChannelPresets(ti, at); }});
+  if (!tm.several && onTrackPresets) items.push_back({"Track Presets…", [this, ti, at] { onTrackPresets(ti, at); }});
+  if (!tm.several && onChannelPresets) items.push_back({"Channel Presets…", [this, ti, at] { onChannelPresets(ti, at); }});
   if (!tm.end.empty()) items.push_back({"-"});
   for (MenuItem& m : tm.end) items.push_back(std::move(m));
   openMenu(*window(), items, at);
@@ -752,7 +752,7 @@ void ArrangeScreen::clipMenu(const std::string& id, SkPoint at, double marker) {
     MenuItem m;
     int ti, ci;
     const bool many = tool == Tool::Warp && warpPicks.size() > 1 && fSong->findClip(id, ti, ci) && warpPicked(fSong->tracks[ti].clips[ci], marker);
-    m.label = many ? "Delete the " + std::to_string(warpPicks.size()) + " picked warp markers" : "Delete this warp marker";
+    m.label = many ? "Delete the " + std::to_string(warpPicks.size()) + " Picked Warp Markers" : "Delete This Warp Marker";
     m.run = [this, id, marker, many] { if (many) deletePickedWarp(); else deleteWarpMarker(id, marker); };
     items.push_back({"-"});
     items.push_back(m);
@@ -800,8 +800,8 @@ std::vector<MenuItem> ArrangeScreen::clipItems(const std::string& id) {
     items.push_back({"-"});
     std::string cid = id;
     MenuItem wm; wm.label = "Warp";
-    { MenuItem o; o.label = "Open warp view (inside clip)"; o.run = [this, cid] { if (warpRun(cid).size() < 2) select({cid}, false); openWarpView(cid); }; wm.kids.push_back(o); }
-    { MenuItem o; o.label = "Warp on"; o.check = true; o.checked = c.warpOn; o.run = [this, cid, on = !c.warpOn] { if (fSong->setWarp(cid, on, nullptr, false)) edited(); }; wm.kids.push_back(o); }
+    { MenuItem o; o.label = "Open Warp View (Inside Clip)"; o.run = [this, cid] { if (warpRun(cid).size() < 2) select({cid}, false); openWarpView(cid); }; wm.kids.push_back(o); }
+    { MenuItem o; o.label = "Warp On"; o.check = true; o.checked = c.warpOn; o.run = [this, cid, on = !c.warpOn] { if (fSong->setWarp(cid, on, nullptr, false)) edited(); }; wm.kids.push_back(o); }
     wm.kids.push_back({"-"});
     for (auto [m, l] : std::vector<std::pair<std::string, std::string>>{{"", "Smooth"}, {"beats", "Beats"}, {"pitch", "Re-Pitch"}, {"cx", "Complex"}}) {
       MenuItem o; o.label = l; o.check = true; o.checked = c.warpOn && (c.warpMode == m || (m.empty() && c.warpMode == "smooth"));
@@ -903,7 +903,7 @@ std::vector<MenuItem> ArrangeScreen::laneMenuItems(int ti, int li) {
     const SkRect wr = fHeaders->winRect(), r = fHeaders->laneButton(ti, 0, -1);
     openLaneList(this, ti, {wr.left() + r.right(), wr.top() + r.bottom() + 3});
   });
-  { MenuItem m; m.label = "Add a lane"; m.kids = laneItems(ti); items.push_back(m); }
+  { MenuItem m; m.label = "Add a Lane"; m.kids = laneItems(ti); items.push_back(m); }
   add("Hide lane (keeps automation)", [this, ti, L] { if (fSong->showLane(ti, L.key, false)) edited(false); });
   items.push_back({"-"});
   if (!L.liveOnly) add("Archive automation", [this, ti, L] { if (fSong->removeLane(ti, L.key, true)) { edited(false); autoChanged(); } });
@@ -956,8 +956,8 @@ void ArrangeScreen::laneRemoveAsk(int ti, int li, SkPoint at) {
   else for (const song::Clip& c : fSong->tracks[ti].clips) if (c.env.count(L.key)) empty = false;
   if (empty) { if (fSong->removeLane(ti, L.key, false)) edited(false); return; }  // an empty lane just closes
   std::vector<MenuItem> items;
-  MenuItem a; a.label = "Archive automation"; a.run = [this, ti, L] { if (fSong->removeLane(ti, L.key, true)) { edited(false); autoChanged(); } };
-  MenuItem r; r.label = "Remove automation"; r.danger = true; r.run = [this, ti, L] { if (fSong->removeLane(ti, L.key, false)) { edited(false); autoChanged(); } };
+  MenuItem a; a.label = "Archive Automation"; a.run = [this, ti, L] { if (fSong->removeLane(ti, L.key, true)) { edited(false); autoChanged(); } };
+  MenuItem r; r.label = "Remove Automation"; r.danger = true; r.run = [this, ti, L] { if (fSong->removeLane(ti, L.key, false)) { edited(false); autoChanged(); } };
   MenuItem c; c.label = "Cancel"; c.run = [] {};
   if (L.liveOnly) items = {r, {"-"}, c};
   else items = {a, r, {"-"}, c};
@@ -3921,7 +3921,7 @@ void ArrangeScreen::masterMenu(SkPoint at) {
   auto head = [&](const char* l) { MenuItem m; m.label = l; m.head = true; v.push_back(m); };
   auto look = [this](int view, bool beats) { setMasterView(view, beats); if (onMasterLook) onMasterLook(); };
   auto cmd = [this](const char* id) { return [this, id = std::string(id)] { if (onCommand) onCommand(id); }; };
-  head("Master lane shows");
+  head("Master Lane Shows");
   const char* const names[] = {"Loudness map", "Waveform", "Colour waveform (low · mid · high)", "Outline waveform"};
   for (int i = 0; i < MasterMap::ViewCount; ++i) {
     MenuItem m;
@@ -3932,9 +3932,9 @@ void ArrangeScreen::masterMenu(SkPoint at) {
     v.push_back(m);
   }
   v.push_back({"-"});
-  head("Grid and analysis");
+  head("Grid and Analysis");
   MenuItem b;
-  b.label = "Beat and bar lines";
+  b.label = "Beat and Bar Lines";
   b.check = true;
   b.checked = master.beats;
   b.run = [this, look] { look(master.view, !master.beats); };
@@ -3945,12 +3945,12 @@ void ArrangeScreen::masterMenu(SkPoint at) {
   a.disabled = mapRendering;
   a.run = [this] { drawMapNow(); };
   v.push_back(a);
-  v.push_back({"Clear live loudness", [this] { master.clearHeard(); redrawOverviews(); fTimeline->invalidate(); }});
-  v.push_back({"Reset height", [this] { setMasterScale(1); if (onMasterLook) onMasterLook(); }});
+  v.push_back({"Clear Live Loudness", [this] { master.clearHeard(); redrawOverviews(); fTimeline->invalidate(); }});
+  v.push_back({"Reset Height", [this] { setMasterScale(1); if (onMasterLook) onMasterLook(); }});
   v.push_back({"-"});
-  head("Reference song");
+  head("Reference Song");
   MenuItem r;
-  r.label = "Reference tracks…";
+  r.label = "Reference Tracks…";
   r.sub = "Several, loudness matched";
   r.run = cmd("ref.panel");
   v.push_back(r);
@@ -3958,7 +3958,7 @@ void ArrangeScreen::masterMenu(SkPoint at) {
   const fm::Value refs = fSong ? fSong->value().get("refs") : fm::Value();
   const size_t n = refs.size();
   MenuItem o;
-  o.label = "Reference on";
+  o.label = "Reference On";
   o.check = true;
   o.checked = refIsOn && refIsOn();
   o.disabled = !n;
@@ -3966,14 +3966,14 @@ void ArrangeScreen::masterMenu(SkPoint at) {
   o.run = cmd("ref.flip");
   v.push_back(o);
   MenuItem l;
-  l.label = "Reference line in Map";
+  l.label = "Reference Line in Map";
   l.sub = "Its spectrum behind yours";
   l.check = true;
   l.checked = fMap && fMap->refLine;
   l.run = cmd("ref.line");
   v.push_back(l);
   MenuItem x;
-  x.label = "Remove reference";
+  x.label = "Remove Reference";
   x.danger = true;
   x.disabled = !n;
   x.run = cmd("ref.remove");

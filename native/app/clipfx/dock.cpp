@@ -490,7 +490,7 @@ class Builder {
             d->cd(k, "Clip preset");
           }));
       M.push_back({"-"});
-      M.push_back({"Save as preset\u2026", [d] {
+      M.push_back({"Save as Preset\u2026", [d] {
         const ClipJob& j = d->job();
         Builder b(*d);
         frame::Json& L = b.kept("clip");
@@ -591,10 +591,10 @@ class Builder {
       std::vector<ui::MenuItem> M;
       auto head = [&](const char* t) { ui::MenuItem m{t}; m.head = true; M.push_back(m); };
       auto it = [&](const char* n, double g, double a) { M.push_back({n, [d, g, a] { if (d->hooks().quantize) d->hooks().quantize(d->clipId(), g, a); }}); };
-      head("Quantize: pull hits onto grid");
+      head("Quantize: Pull Hits Onto Grid");
       it("1/4", 1, 1); it("1/8", .5, 1); it("1/16", .25, 1); it("1/32", .125, 1);
       M.push_back({"-"});
-      head("Halfway (keeps some feel)");
+      head("Halfway (Keeps Some Feel)");
       it("1/8 · 50%", .5, .5); it("1/16 · 50%", .25, .5);
       return M;
     });
@@ -1025,7 +1025,7 @@ class Builder {
       for (auto& p : fxPresets()) M.push_back(choice(p.name, now == p.name, [d, preset, &p] { chain(d, preset(p), p.tail, p.name, "Clip FX preset"); }));
       if (const auto* L = d->fKept.find("fx")) for (auto& o : L->a) M.push_back(choice(o.get("n"), now == o.get("n"), [d, own, o] { chain(d, own(o), o.getNum("tail"), o.get("n"), "Clip FX preset"); }));
       M.push_back({"-"});
-      ui::MenuItem s{"Save as preset\u2026", [d] {
+      ui::MenuItem s{"Save as Preset\u2026", [d] {
         Builder b(*d);
         frame::Json& L = b.kept("fx");
         frame::Json o = frame::Json::object();
@@ -1080,7 +1080,7 @@ class Builder {
             setLine(d, g, "Gain line preset");
           }});
       M.push_back({"-"});
-      M.push_back({"Save as preset\u2026", [d] {
+      M.push_back({"Save as Preset\u2026", [d] {
         Builder b(*d);
         frame::Json& L = b.kept("gl");
         frame::Json o = frame::Json::object(), p = frame::Json::array();

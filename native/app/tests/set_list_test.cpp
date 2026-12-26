@@ -312,7 +312,7 @@ int main(int argc, char** argv) {
   };
   auto seen = [&] {
     std::string t;
-    for (const SetSong& x : set.songs()) t += " [" + x.name + ", " + std::to_string(x.bpm) + ", " + std::to_string(x.parts.size()) + " parts" + (x.missing ? ", missing]" : "]");
+    for (const SetSong& x : set.songs()) t += " [" + x.name + ", " + std::to_string(x.bpm) + ", " + std::to_string(x.parts.size()) + " Parts" + (x.missing ? ", missing]" : "]");
     return t;
   };
 

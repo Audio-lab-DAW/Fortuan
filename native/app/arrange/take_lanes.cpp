@@ -124,7 +124,7 @@ void ArrangeScreen::takesMenu(int ti, std::vector<MenuItem>& out) {
     const pr::Takes& T = sets[0];
     for (size_t j = 0; j < T.P.size(); ++j) {
       MenuItem x;
-      x.label = "Use take " + std::to_string(j + 1) + " (all of it)";
+      x.label = "Use Take " + std::to_string(j + 1) + " (All of It)";
       x.check = true;
       x.checked = T.comp.size() == 1 && T.comp[0].k == T.P[j].k;
       x.run = [this, ti, id = T.id, k = T.P[j].k] { if (takes::use(*fSong, ti, id, k)) edited(); };
@@ -134,11 +134,11 @@ void ArrangeScreen::takesMenu(int ti, std::vector<MenuItem>& out) {
   }
   MenuItem sh;
   const bool on = takes::shown(*fSong, ti);
-  sh.label = on ? "Hide take lanes" : "Show take lanes";
+  sh.label = on ? "Hide Take Lanes" : "Show Take Lanes";
   sh.run = [this, ti, on] { if (takes::show(*fSong, ti, !on)) edited(false); };
   tk.kids.push_back(sh);
   MenuItem fl;
-  fl.label = "Keep comp, drop takes";
+  fl.label = "Keep Comp, Drop Takes";
   fl.run = [this, ti] { if (takes::flatten(*fSong, ti)) edited(); };
   tk.kids.push_back(fl);
   out.push_back(tk);

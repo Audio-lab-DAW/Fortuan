@@ -484,7 +484,7 @@ void testApp(Rig& R) {
   const size_t steps = R.steps();
   for (int i = 0; i < 5; ++i) d.turn(2, -1);
   R.settle(.8);
-  check(R.S->tracks[0].vol < v0 - .01 && R.steps() == steps + 1, "App: a dial turns the volume of the selected track, one undo step for the whole turn (" + std::to_string(v0) + " to " + std::to_string(R.S->tracks[0].vol) + ", " + std::to_string(R.steps() - steps) + " steps)");
+  check(R.S->tracks[0].vol < v0 - .01 && R.steps() == steps + 1, "App: a dial turns the volume of the Selected track, one undo step for the whole turn (" + std::to_string(v0) + " to " + std::to_string(R.S->tracks[0].vol) + ", " + std::to_string(R.steps() - steps) + " steps)");
   const double ppb = R.A->view().ppb;
   d.turn(1, 3);
   R.settle(.5);

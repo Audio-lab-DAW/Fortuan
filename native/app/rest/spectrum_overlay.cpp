@@ -278,7 +278,7 @@ bool SpectrumOverlay::pointer(const PointerEvent& e, SkPoint p) {
     if (part(Add).contains(p.x(), p.y())) {
       std::vector<ui::MenuItem> m;
       ui::MenuItem h;
-      h.label = "Compare with";
+      h.label = "Compare With";
       h.head = true;
       m.push_back(h);
       std::vector<std::string> ids = {"@master"};

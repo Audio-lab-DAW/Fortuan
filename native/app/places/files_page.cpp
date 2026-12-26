@@ -379,27 +379,27 @@ class FileTree : public View {
     std::vector<ui::MenuItem> m;
     if (n.kind == FilesPage::Folder) {
       if (tree) m.push_back({n.open ? "Fold it shut" : "Fold it open", fold});
-      m.push_back({"Show only this folder", [this, dir] { if (onShow) onShow(dir); }});
+      m.push_back({"Show Only This Folder", [this, dir] { if (onShow) onShow(dir); }});
       m.push_back({"-"});
-      m.push_back({"Pin it to places", [this, dir] { if (onPin) onPin(dir); }});
-      if (fHost.toSamples) m.push_back({"Add it to my samples", [this, dir] { fHost.toSamples(dir); }});
+      m.push_back({"Pin It to Places", [this, dir] { if (onPin) onPin(dir); }});
+      if (fHost.toSamples) m.push_back({"Add It to My Samples", [this, dir] { fHost.toSamples(dir); }});
       m.back().tip = "The sample library listens to every sound in it, so Find similar and Fits this song know them";
       m.push_back({"-"});
-      m.push_back({"Look again", [this] { again(); }});
+      m.push_back({"Look Again", [this] { again(); }});
     } else if (n.kind == FilesPage::Audio) {
       m.push_back({"Listen", [this, p = n.path] { hear(p); }});
-      m.push_back({"Add it to selected track", [this, p = n.path] { if (fHost.addAudio) fHost.addAudio(p); }});
+      m.push_back({"Add It to Selected Track", [this, p = n.path] { if (fHost.addAudio) fHost.addAudio(p); }});
       m.back().tip = "At the playhead. Or drag it onto any track";
       m.push_back({"-"});
-      m.push_back({"Show its folder", [this, dir] { if (onShow) onShow(dir); }});
+      m.push_back({"Show Its Folder", [this, dir] { if (onShow) onShow(dir); }});
     } else if (n.kind == FilesPage::Song) {
       if (tree) m.push_back({n.open ? "Fold it shut" : "Fold it open: its tracks", fold});
-      m.push_back({"Add all its tracks to this song", [this, p = n.path] { if (fHost.addTracks) fHost.addTracks(p, {}); }});
+      m.push_back({"Add All Its Tracks to This Song", [this, p = n.path] { if (fHost.addTracks) fHost.addTracks(p, {}); }});
       m.push_back({"-"});
-      m.push_back({"Open this song", [this, p = n.path] { if (fHost.openSong) fHost.openSong(p); }});
-      m.push_back({"Show its folder", [this, dir] { if (onShow) onShow(dir); }});
+      m.push_back({"Open This Song", [this, p = n.path] { if (fHost.openSong) fHost.openSong(p); }});
+      m.push_back({"Show Its Folder", [this, dir] { if (onShow) onShow(dir); }});
     } else {
-      m.push_back({n.group ? "Add this group with its tracks" : "Add this track to this song", [this, p = n.path, id = n.id] { if (fHost.addTracks) fHost.addTracks(p, {id}); }});
+      m.push_back({n.group ? "Add This Group with Its Tracks" : "Add This Track to This Song", [this, p = n.path, id = n.id] { if (fHost.addTracks) fHost.addTracks(p, {id}); }});
       m.back().tip = "Under the selected track, with its devices, clips and automation. Or drag it between your tracks";
     }
     openMenu(*window(), std::move(m), at);
@@ -934,9 +934,9 @@ FilesPage::FilesPage(Scanner& scan, FilesHost host) : fScan(scan), fHost(std::mo
     if (!window() || p.path.empty()) return;
     std::vector<ui::MenuItem> m;
     const bool pinned = std::find(fPins.begin(), fPins.end(), p.path) != fPins.end();
-    if (p.group == 2) m.push_back({"Take it off places", [this, d = p.path] { unpin(d); }});
-    else if (!pinned) m.push_back({"Pin it to places", [this, d = p.path] { pin(d); }});
-    if (fHost.toSamples && p.group != 3) m.push_back({"Add it to my samples", [this, d = p.path] { fHost.toSamples(d); makePlaces(); }});
+    if (p.group == 2) m.push_back({"Take It Off Places", [this, d = p.path] { unpin(d); }});
+    else if (!pinned) m.push_back({"Pin It to Places", [this, d = p.path] { pin(d); }});
+    if (fHost.toSamples && p.group != 3) m.push_back({"Add It to My Samples", [this, d = p.path] { fHost.toSamples(d); makePlaces(); }});
     if (!m.empty()) openMenu(*window(), std::move(m), at);
   };
   auto fills = [](View* v) { v->grow(1); YGNodeStyleSetFlexBasis(v->node(), 0); };

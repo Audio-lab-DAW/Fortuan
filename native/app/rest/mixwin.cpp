@@ -586,7 +586,7 @@ class MapWin : public MixWin {
     const bool byGroup = fCol == 2 || (fCol == 0 && own.size() > 12);
     choice(top, "Layer: " + (li < 0 ? std::string("All tracks") : S->tracks[li].name), [this] {
       song::Song* S = songOf(fApp);
-      std::vector<ui::MenuItem> m{item("All tracks", fLayer.empty(), [this] { fLayer.clear(); refill(); })};
+      std::vector<ui::MenuItem> m{item("All Tracks", fLayer.empty(), [this] { fLayer.clear(); refill(); })};
       for (auto& t : S->tracks) if (t.group || (!t.bus && !t.clips.empty())) { const std::string id = t.id; m.push_back(item(t.name + (t.group ? " (group)" : ""), fLayer == id, [this, id] { fLayer = id; refill(); })); }
       return m;
     })->tip = "Show every track, or one track or group glowing over the rest";
@@ -789,7 +789,7 @@ class LabWin : public MixWin {
     auto pick = [&](const char* what, int cur, std::string* id) {
       choice(top, std::string(what) + ": " + (cur < 0 ? "none" : S.tracks[cur].name), [this, id, cur] {
         song::Song* S = songOf(fApp);
-        std::vector<ui::MenuItem> m{item("Find it by itself", id->empty(), [this, id] { id->clear(); refill(); })};
+        std::vector<ui::MenuItem> m{item("Find It by Itself", id->empty(), [this, id] { id->clear(); refill(); })};
         for (size_t i = 0; i < S->tracks.size(); ++i) {
           const auto& t = S->tracks[i];
           if (isBus(t) || t.clips.empty()) continue;

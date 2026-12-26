@@ -518,7 +518,7 @@ std::vector<MenuItem> CableLane::connectItems(int a, int b) {
   if (B.kind == "return" && A.kind != "return") {
     Cable have{Cable::Send, a, b};
     for (auto& [r, lv] : A.sends) if (r == B.id) have.level = lv;
-    if (have.level > 0) it.push_back({"Change send to " + B.name + "…", [this, have] { openCable(have, {-1, -1}); }});
+    if (have.level > 0) it.push_back({"Change Send to " + B.name + "…", [this, have] { openCable(have, {-1, -1}); }});
     else it.push_back({"Send to " + B.name, [P, a, B] {
       song::Song* s = P->song();
       s->label("Send to " + B.name);
@@ -545,7 +545,7 @@ std::vector<MenuItem> CableLane::connectItems(int a, int b) {
   for (size_t j = 0; j < M.size(); ++j) {
     if (M.at(j).get("type").str() != "side") continue;
     const bool cur = M.at(j).get("p").get("src").str() == A.id;
-    MenuItem m{"Modulator " + std::to_string(j + 1) + " (sidechain follower) follows " + A.name};
+    MenuItem m{"Modulator " + std::to_string(j + 1) + " (Sidechain Follower) Follows " + A.name};
     m.check = true;
     m.checked = m.disabled = cur;
     m.run = [edit, j, A] {
@@ -563,7 +563,7 @@ std::vector<MenuItem> CableLane::connectItems(int a, int b) {
     if (ty != "side" && !dev::hasSidechain(ty)) continue;
     const FxInfo* fi = fxInfo(ty);
     const bool cur = sourceOf(F.at(j)) == A.id;
-    MenuItem m{std::string(fi ? fi->name : "Effect") + " in slot " + std::to_string(j + 1) + (ty == "side" ? ": mark " + A.name + " as its source" : " listens to " + A.name)};
+    MenuItem m{std::string(fi ? fi->name : "Effect") + " in Slot " + std::to_string(j + 1) + (ty == "side" ? ": mark " + A.name + " as its source" : " listens to " + A.name)};
     m.check = true;
     m.checked = cur;
     m.disabled = cur || (ty != "side" && loops);
@@ -576,7 +576,7 @@ std::vector<MenuItem> CableLane::connectItems(int a, int b) {
     };
     it.push_back(m);
   }
-  it.push_back({"New sidechain follower that ducks " + B.name, [edit, A, B] {
+  it.push_back({"New Sidechain Follower That Ducks " + B.name, [edit, A, B] {
     edit("Duck " + B.name + " with " + A.name, [A, B](Value& t) {
       Value mo = dev::newModulator("side");
       fm::ObjBuilder r;
@@ -589,7 +589,7 @@ std::vector<MenuItem> CableLane::connectItems(int a, int b) {
       return true;
     }, true);
   }});
-  it.push_back({"Add a Sidechain effect to " + B.name, [P, edit, A, b] {
+  it.push_back({"Add a Sidechain Effect to " + B.name, [P, edit, A, b] {
     const FxInfo* fi = fxInfo("side");
     if (!fi) return;
     P->song()->label("Add Sidechain");

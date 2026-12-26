@@ -2595,7 +2595,7 @@ int main(int argc, char** argv) {
           const fm::Value s0 = newFx(si, "s1"), ch = withP(s0, "harm", fm::Value::str("chord"));
           const fm::Value plain = sceneP(s0, kE), lane = sceneP(ch, kE), none = sceneP(ch, "none");
           check(plain.get("km").num() == 2741 && plain.get("kr").num() == 4 && plain.get("tn").str() == "a" && !plain.find("hcl"), "Sing: the engine gets the song's key and the track's name");
-          check(lane.get("hcl").str() == "8,4,2180;0,4,529;4,2,1173" && lane.get("hc").num() == 2180, "Sing: with the Chord lane harmony it gets the chords, a ninth too: " + std::string(lane.get("hcl").str()));
+          check(lane.get("hcl").str() == "8,4,2180;0,4,529;4,2,1173" && lane.get("hc").num() == 2180, "Sing: with the Chord Lane harmony it gets the chords, a ninth too: " + std::string(lane.get("hcl").str()));
           check(none.get("km").num() == 0 && none.get("kr").num() == 0, "Sing: a song without a key leaves it free");
           setPicKey(-1, "");
         }
@@ -2913,7 +2913,7 @@ int main(int argc, char** argv) {
     se.x = pic.left() + pic.width() * 0.5f; se.y = pic.top() + pic.height() * 0.8f; se.dy = 50;
     double q0 = p->state().bands[n].q;
     r.win.scroll(se);
-    check(p->state().bands[n].q > q0, "eq: wheel changes the selected band's width");
+    check(p->state().bands[n].q > q0, "eq: wheel changes the Selected band's width");
     r.png(out + "/eq.png", SkIRect::MakeWH(1200, 260));
     check(bandsChanged >= 3, "eq: changes reach the host");
   }
@@ -3521,8 +3521,8 @@ int main(int argc, char** argv) {
     auto labels = [](const std::vector<ui::MenuItem>& L) { std::string o; for (auto& m : L) o += m.label + (m.disabled || m.head ? "#;" : ";"); return o; };
     auto pick = [&](std::vector<ui::MenuItem> L, const std::string& starts) { for (auto& m : L) if (m.run && m.label.rfind(starts, 0) == 0) { m.run(); break; } r.settle(); };
     deviceClip() = fm::Value();
-    check(labels(dock->effectMenu("e1")) == "Pro EQ \xC2\xB7 Bass#;Turn off;Copy device;Paste after this#;Duplicate;-;Fold;Fold all;-;Group;-;Delete;", "effect menu: every entry, in order (" + labels(dock->effectMenu("e1")) + ")");
-    check(labels(dock->areaMenu()) == "Devices \xC2\xB7 Bass#;Add effect\xE2\x80\xA6;Paste device#;Slide on pads;Dice\xE2\x80\xA6;-;Fold all;", "area menu: every entry, in order (" + labels(dock->areaMenu()) + ")");
+    check(labels(dock->effectMenu("e1")) == "Pro EQ \xC2\xB7 Bass#;Turn off;Copy Device;Paste After This#;Duplicate;-;Fold;Fold all;-;Group;-;Delete;", "effect menu: every entry, in order (" + labels(dock->effectMenu("e1")) + ")");
+    check(labels(dock->areaMenu()) == "Devices \xC2\xB7 Bass#;Add Effect\xE2\x80\xA6;Paste Device#;Slide on Pads;Dice\xE2\x80\xA6;-;Fold all;", "area menu: every entry, in order (" + labels(dock->areaMenu()) + ")");
     PointerEvent rc;
     SkRect pr = dock->chain()->panel("c1")->picture()->winRect();
     rc.x = pr.left() + 30; rc.y = pr.bottom() - 20; rc.button = 1; rc.kind = PointerEvent::Down;
@@ -3532,16 +3532,16 @@ int main(int argc, char** argv) {
     check(r.win.topLayer() != nullptr, "effect menu: a right click on the device opens it");
     r.win.closeLayersAbove(nullptr);
     r.settle();
-    pick(dock->effectMenu("e1"), "Turn off");
+    pick(dock->effectMenu("e1"), "Turn Off");
     check(!fxv(2).get("on").boolean() && labels(dock->effectMenu("e1")).find("Turn on;") != std::string::npos, "effect menu: Turn off");
-    pick(dock->effectMenu("e1"), "Copy device");
-    pick(dock->effectMenu("c1"), "Paste after this");
-    check(tracks.at(0).get("fx").size() == 4 && fxv(1).get("type").str() == "eq" && fxv(1).get("id").str() != "e1" && fxv(1).get("p").get("bands").at(0).get("f").num() == 300 && !fxv(1).get("on").boolean(), "effect menu: Copy, then Paste after this, with every setting");
+    pick(dock->effectMenu("e1"), "Copy Device");
+    pick(dock->effectMenu("c1"), "Paste After This");
+    check(tracks.at(0).get("fx").size() == 4 && fxv(1).get("type").str() == "eq" && fxv(1).get("id").str() != "e1" && fxv(1).get("p").get("bands").at(0).get("f").num() == 300 && !fxv(1).get("on").boolean(), "effect menu: Copy, then Paste After This, with every setting");
     pick(dock->effectMenu("c1"), "Duplicate");
     check(tracks.at(0).get("fx").size() == 5 && fxv(1).get("type").str() == "comp" && fxv(1).get("id").str() != "c1" && fxv(1).get("p").get("sc").get("src").str() == "k", "effect menu: Duplicate");
     pick(dock->effectMenu(std::string(fxv(1).get("id").str())), "Delete");
     check(tracks.at(0).get("fx").size() == 4 && fxv(1).get("type").str() == "eq", "effect menu: Delete");
-    pick(dock->areaMenu(), "Paste device");
+    pick(dock->areaMenu(), "Paste Device");
     check(tracks.at(0).get("fx").size() == 5 && fxv(4).get("type").str() == "eq", "area menu: Paste puts it at the end");
     pick(dock->areaMenu(), "Add effect");
     check(dock->quickWindow() && !dock->quickWindow()->list()->at(0)->def->inst, "area menu: Add effect opens the small search for effects");
@@ -3571,7 +3571,7 @@ int main(int argc, char** argv) {
       r.png(out + "/dice-locked.png");
       r.win.closeLayersAbove(nullptr);
       r.settle();
-      auto slide = [&](const std::string& starts) { for (auto& m : dock->areaMenu()) if (m.label == "Slide on pads") for (auto& k : m.kids) if (k.run && k.label.rfind(starts, 0) == 0) { auto f = k.run; f(); break; } r.settle(); };
+      auto slide = [&](const std::string& starts) { for (auto& m : dock->areaMenu()) if (m.label == "Slide on Pads") for (auto& k : m.kids) if (k.run && k.label.rfind(starts, 0) == 0) { auto f = k.run; f(); break; } r.settle(); };
       slide("Resonance");
       check(tracks.at(0).get("slide").get("k").str() == "res", "pad slide: another dial is chosen in the menu");
       slide("Nothing");

@@ -369,7 +369,7 @@ BrowserDrawer::BrowserDrawer() {
       m.push_back(std::move(i));
     }
     m.push_back({"-"});
-    m.push_back({"All columns as they were", [this] { BrowseLook l = fLook; l.off = 0; std::fill(std::begin(l.wide), std::end(l.wide), 0.f); change(l); }});
+    m.push_back({"All Columns as They Were", [this] { BrowseLook l = fLook; l.off = 0; std::fill(std::begin(l.wide), std::end(l.wide), 0.f); change(l); }});
     openMenu(*window(), std::move(m), at);
   };
   fList->onClick = [this](int i, int clicks) {
@@ -446,14 +446,14 @@ std::vector<ui::MenuItem> BrowserDrawer::ownItems() {  // the pill's gear, the p
     m.push_back(std::move(i));
   };
   if (canSide && canSide() && onWide) {
-    tick("Beside song", fSlim, [this] { onWide(false); });
-    tick("Wide, over devices", !fSlim && !fFloating, [this] { onWide(true); });
+    tick("Beside Song", fSlim, [this] { onWide(false); });
+    tick("Wide, Over Devices", !fSlim && !fFloating, [this] { onWide(true); });
   }
-  if (onFloat) tick("A window of its own", fFloating, [this] { onFloat(!fFloating); });
+  if (onFloat) tick("A Window of Its Own", fFloating, [this] { onFloat(!fFloating); });
   if (!m.empty()) m.push_back({"-"});
   if (fSlim) {
     tick("Pictures", fLook.view == BrowseView::Pictures, [this] { setView(fLook.view == BrowseView::Pictures ? BrowseView::Overview : BrowseView::Pictures); });
-    tick("No groups", !fGroups, [this] { setGroups(!fGroups); });
+    tick("No Groups", !fGroups, [this] { setGroups(!fGroups); });
     return m;
   }
   for (int v = 0; v < 5; ++v) tick(browseViewName(kBrowseViews[v]), fLook.view == kBrowseViews[v], [this, v] { setView(kBrowseViews[v]); });
@@ -661,7 +661,7 @@ void BrowserDrawer::sortMenu() {
     items.push_back(std::move(m));
   }
   items.push_back({"-"});
-  ui::MenuItem b{"The other way round", [this] { setSort(fSort == Usual ? Name : fSort, !fBack); }};
+  ui::MenuItem b{"The Other Way Round", [this] { setSort(fSort == Usual ? Name : fSort, !fBack); }};
   b.check = true;
   b.checked = fBack;
   items.push_back(std::move(b));
@@ -2031,7 +2031,7 @@ std::vector<ui::MenuItem> BrowserDrawer::tagItems(unsigned now, std::function<vo
     m.icon = [i](SkCanvas* c, SkPoint o, SkColor) { drawTagDot(c, o, 5, kTagColors[i - 1], true); };
     items.push_back(std::move(m));
   }
-  if (now) { items.push_back({"-"}); items.push_back({"No tags", [put] { put(0); }}); }
+  if (now) { items.push_back({"-"}); items.push_back({"No Tags", [put] { put(0); }}); }
   return items;
 }
 
@@ -2043,7 +2043,7 @@ void BrowserDrawer::itemMenu(BrowseItem it, SkPoint at) {
   if (!window()) return;
   std::vector<ui::MenuItem> items;
   const bool also = !fAskOn && !changing() && it.def && it.kind != BrowseItem::Sound && it.kind != BrowseItem::Saved;
-  items.push_back({fAskOn ? "Add a track with it" : changing() ? "Keep this one" : it.kind == BrowseItem::Sound ? "Put on selected track" : it.group == "Tracks" ? "Add to song" : "Add to selected track", [this, it, also] {
+  items.push_back({fAskOn ? "Add a Track with It" : changing() ? "Keep This One" : it.kind == BrowseItem::Sound ? "Put on Selected Track" : it.group == "Tracks" ? "Add to Song" : "Add to Selected Track", [this, it, also] {
     if (!also || !onAlso) { useItem(it, true); return; }
     used(*it.def);  // one more beside what was tried, the Browser stays
     onAlso(*it.def, it.kind == BrowseItem::Preset ? it.preset : "");
@@ -2051,10 +2051,10 @@ void BrowserDrawer::itemMenu(BrowseItem it, SkPoint at) {
   if (it.kind == BrowseItem::Sound ? (bool)sounds.hear : it.kind != BrowseItem::Saved && it.def->inst && onHear && (!it.def->plug() || !it.preset.empty()))
     items.push_back({"Listen", [this, it] { if (it.kind == BrowseItem::Sound) sounds.hear(it.path); else onHear(*it.def, it.preset); }});
   items.push_back({"-"});
-  ui::MenuItem f{it.fav ? "Take out of Favourites" : "Add to Favourites", [this, it] { favItem(it, !it.fav); }};
+  ui::MenuItem f{it.fav ? "Take Out of Favourites" : "Add to Favourites", [this, it] { favItem(it, !it.fav); }};
   f.icon = [on = it.fav](SkCanvas* c, SkPoint o, SkColor) { drawBrowserStar(c, o, 6, 0xffffd166, on); };
   items.push_back(std::move(f));
-  ui::MenuItem head{"Colour tags"};
+  ui::MenuItem head{"Colour Tags"};
   head.head = true;
   items.push_back(head);
   for (auto& m : tagItems(tagsOf(it), [this, it](unsigned t) { tagItem(it, t); })) items.push_back(std::move(m));
@@ -2065,7 +2065,7 @@ void BrowserDrawer::itemMenu(BrowseItem it, SkPoint at) {
   for (auto& m : more) items.push_back(std::move(m));
   if (it.kind == BrowseItem::Preset && fTab != Presets) {
     items.push_back({"-"});
-    items.push_back({"Show all presets of " + it.def->name, [this, d = it.def] {
+    items.push_back({"Show All Presets of " + it.def->name, [this, d = it.def] {
       fKind = d->inst ? 1 : 2;
       fDevOn = markOf(*d);
       fGroupOn.clear();
@@ -2074,7 +2074,7 @@ void BrowserDrawer::itemMenu(BrowseItem it, SkPoint at) {
     }});
   } else if (it.kind == BrowseItem::Device && presetCount(*it.def)) {
     items.push_back({"-"});
-    items.push_back({"Show its presets", [this, d = it.def] {
+    items.push_back({"Show Its Presets", [this, d = it.def] {
       fKind = d->inst ? 1 : 2;
       fDevOn = markOf(*d);
       fGroupOn.clear();
@@ -2090,9 +2090,9 @@ void BrowserDrawer::tagMenu(int tag, View* near_) {
   if (!window()) return;
   std::vector<ui::MenuItem> items;
   items.push_back({"Rename", [this, tag] { fTagTabs[tag - 1]->rename(); }});
-  if (fTags.named(tag)) items.push_back({"Call it " + std::string(kTagColorNames[tag - 1]) + " again", [this, tag] { fTagTabs[tag - 1]->onName(""); }});
+  if (fTags.named(tag)) items.push_back({"Call It " + std::string(kTagColorNames[tag - 1]) + " Again", [this, tag] { fTagTabs[tag - 1]->onName(""); }});
   if (const int n = fTags.count(tag) + (sounds.count ? sounds.count(false, tag) : 0)) {
-    ui::MenuItem del{"Take this tag off " + std::to_string(n) + (n == 1 ? " thing\xE2\x80\xA6" : " things\xE2\x80\xA6"), [this, tag, r = near_->winRect()] {
+    ui::MenuItem del{"Take This Tag Off " + std::to_string(n) + (n == 1 ? " thing\xE2\x80\xA6" : " things\xE2\x80\xA6"), [this, tag, r = near_->winRect()] {
       openAsk(*window(), r, "Take " + fTags.name(tag) + " off everything?", "What has it stays in the Browser, only this colour goes.", {"Cancel", "Take off"}, [this, tag](int b) {
         if (b != 1) return;
         if (sounds.clearTag) sounds.clearTag(tag);

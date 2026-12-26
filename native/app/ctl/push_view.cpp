@@ -495,11 +495,11 @@ void PushView::build() {
   View* top = add<View>();
   top->row().alignItems(1).height(ui::WinTab::kH);
   ui::addWinTab(this, top, "Push 1", {}, [this] {
-    MenuItem p{"Practise without a Push", [this] { hub().practise(!hub().practising()); }};
+    MenuItem p{"Practise Without a Push", [this] { hub().practise(!hub().practising()); }};
     p.check = true;
     p.checked = hub().practising();
     p.disabled = hub().push() && !hub().practising();
-    MenuItem light{"Light check", [this] { learn("light"); }};
+    MenuItem light{"Light Check", [this] { learn("light"); }};
     return std::vector<MenuItem>{{"Push editor: what buttons do", [this] { fC.openPushEditor(); }}, light, p, {"-"}, {"Controllers and MIDI", [this] { fC.openWindow(); }}};
   });
   fWhere = add<PushWhere>(*this);

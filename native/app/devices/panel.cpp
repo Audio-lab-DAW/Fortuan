@@ -1066,7 +1066,7 @@ std::vector<ui::MenuItem> DevicePanel::presetMenu() {
   const auto own = ownNames();
   const int n = (int)fD.presets.size();
   if (!own.empty()) {
-    ui::MenuItem mine{"My presets"};
+    ui::MenuItem mine{"My Presets"};
     for (int k = 0; k < (int)own.size(); ++k) mine.kids.push_back(row(own[k], kOwnPreset + own[k], n + k));
     items.push_back(std::move(mine));
     if (n) items.push_back({"-"});
@@ -1084,7 +1084,7 @@ std::vector<ui::MenuItem> DevicePanel::presetMenu() {
     items[g].kids.push_back(row(p.name, p.id, i));
   }
   std::vector<ui::MenuItem> low = ownMenu();
-  if (items.empty() && low.empty()) items.push_back(ui::MenuItem{"No presets yet", nullptr, "", false, false, false, true});
+  if (items.empty() && low.empty()) items.push_back(ui::MenuItem{"No Presets Yet", nullptr, "", false, false, false, true});
   if (!items.empty() && !low.empty()) items.push_back({"-"});
   for (auto& m : low) items.push_back(std::move(m));
   return items;
@@ -1131,8 +1131,8 @@ std::vector<ui::MenuItem> DevicePanel::ownMenu() {
   };
   const bool have = fromOwn();
   const std::string q = "\xE2\x80\x9C" + fOwnLast + "\xE2\x80\x9D";
-  if (have && fS.preset != kOwnPreset + fOwnLast) items.push_back({"Save changes to " + q, [this] { ownSave(std::string(fOwnLast)); }});
-  items.push_back({"Save as my preset\xE2\x80\xA6", [ask, first = have ? fOwnLast : fD.name] { ask("Name of your preset", first, &DevicePanel::ownSave); }});
+  if (have && fS.preset != kOwnPreset + fOwnLast) items.push_back({"Save Changes to " + q, [this] { ownSave(std::string(fOwnLast)); }});
+  items.push_back({"Save as My Preset\xE2\x80\xA6", [ask, first = have ? fOwnLast : fD.name] { ask("Name of your preset", first, &DevicePanel::ownSave); }});
   if (have) {
     items.push_back({"Rename " + q + "\xE2\x80\xA6", [ask, first = fOwnLast] { ask("New name", first, &DevicePanel::ownRename); }});
     ui::MenuItem del{"Delete " + q, [this, nm = fOwnLast] {
@@ -2233,7 +2233,7 @@ void DevicePanel::castMenu(const ChoiceDef* ch, SkPoint at) {
       own.kids.push_back(std::move(kind));
     }
     items.push_back(std::move(own));
-    ui::MenuItem from{"From a sound\xE2\x80\xA6", {}};
+    ui::MenuItem from{"From a Sound\xE2\x80\xA6", {}};
     if (fHost->samples) for (auto& [id, name] : fHost->samples()) from.kids.push_back({name, ask("audio:" + id)});
     from.kids.push_back({"Load a file\xE2\x80\xA6", ask("file")});
     from.tip = std::string("Listens to a recorded sound and makes a ") + cast::kShownName + " of it: its waves, its pitch curve, its level curve and its attack";
@@ -2268,7 +2268,7 @@ void DevicePanel::soundsMenu(const ChoiceDef* ch, SkPoint at) {
     emit("c:" + ch->k);
   };
   std::vector<ui::MenuItem> items;
-  if (fHost && fHost->loadSample) items.push_back({"Load a file\xE2\x80\xA6", [this, put, has] {
+  if (fHost && fHost->loadSample) items.push_back({"Load a File\xE2\x80\xA6", [this, put, has] {
     fHost->loadSample([put, has](const std::string& id) { if (id.empty()) return; auto v = has; if (std::find(v.begin(), v.end(), id) == v.end()) v.push_back(id); put(v); });
   }});
   if (fHost && fHost->samples) {
@@ -2282,7 +2282,7 @@ void DevicePanel::soundsMenu(const ChoiceDef* ch, SkPoint at) {
       items.push_back(std::move(m));
     }
   }
-  if (!has.empty()) { items.push_back(ui::MenuItem{"-"}); items.push_back({"Take all out", [put] { put({}); }}); }
+  if (!has.empty()) { items.push_back(ui::MenuItem{"-"}); items.push_back({"Take All Out", [put] { put({}); }}); }
   if (!items.empty()) openMenu(*window(), std::move(items), at);
 }
 
@@ -2737,21 +2737,21 @@ std::vector<ui::MenuItem> DevicePanel::pictureMenu() {
   ui::MenuItem head{fD.name};
   head.head = true;
   items.push_back(head);
-  ui::MenuItem open{fShowPar ? "Hide parameters" : "Show parameters", [this] { showParams(!fShowPar); }};
+  ui::MenuItem open{fShowPar ? "Hide Parameters" : "Show Parameters", [this] { showParams(!fShowPar); }};
   open.sub = "Same as a click on the right half";
   items.push_back(open);
   items.push_back({"-"});
-  ui::MenuItem when{"When parameters are hidden"};
+  ui::MenuItem when{"When Parameters Are Hidden"};
   when.head = true;
   items.push_back(when);
   const std::string kept = fHost && fHost->picView ? fHost->picView(fS.id) : "";
   const bool ready = PicControls::ready(*this), onPic = kept.empty() ? fD.type == "eq" : kept == "picture";
-  ui::MenuItem hover{"Hover reveal", [this] { setPicMode("hover"); }};
+  ui::MenuItem hover{"Hover Reveal", [this] { setPicMode("hover"); }};
   hover.sub = "Controls show on hover";
   hover.check = true;
   hover.checked = !onPic;
   items.push_back(hover);
-  ui::MenuItem pic{"On picture", [this] { setPicMode("picture"); }};
+  ui::MenuItem pic{"On Picture", [this] { setPicMode("picture"); }};
   pic.sub = ready ? "Each control sits at the part of the picture it changes" : "Not ready on this device yet: it shows hover reveal until then";
   pic.check = true;
   pic.checked = onPic;
@@ -2782,7 +2782,7 @@ void DevicePanel::sidechainMenu(const SkPoint* at) {
   auto items = notes && fHost->noteTracks ? fHost->noteTracks(fS.keySrc, true, pick) : fHost->sidechainMenu(fS, pick);
   if (!fS.keySrc.empty() && !notes) {
     items.push_back(ui::MenuItem{"-"});
-    ui::MenuItem m{"Listen before its fader and mute", [this, set] { set(fS.keySrc, !fS.keyPre); }};
+    ui::MenuItem m{"Listen Before Its Fader and Mute", [this, set] { set(fS.keySrc, !fS.keyPre); }};
     m.check = true;
     m.checked = fS.keyPre;
     items.push_back(m);

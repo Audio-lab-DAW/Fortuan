@@ -175,7 +175,7 @@ std::vector<ui::MenuItem> SimilarFeature::menuFor(const std::vector<Target>& ts,
     add("Previous similar sound", [this, t] { swap.step({t}, -1); }, "One step back towards the pad's first sound");
     add(first.empty() ? "Back to first sound" : "Back to first sound: " + first, [this, t] { swap.first({t}); }, "The sound this pad had before the swaps", first.empty());
     add("Keep this as first sound", [this, t] { swap.keep({t}); }, "Similar sounds are counted from the sound the pad has now");
-    ui::MenuItem lock{"Lock this pad", [this, pad] { swap.lock(pad, !swap.locked(pad)); }};
+    ui::MenuItem lock{"Lock This Pad", [this, pad] { swap.lock(pad, !swap.locked(pad)); }};
     lock.check = true;
     lock.checked = swap.locked(pad);
     lock.tip = "A locked pad keeps its sound when all pads are swapped";
@@ -183,7 +183,7 @@ std::vector<ui::MenuItem> SimilarFeature::menuFor(const std::vector<Target>& ts,
     bool pending = false;
     const std::vector<Shown> rows = swap.list(t, kListRows, &pending);
     if (!rows.empty() || pending) {
-      ui::MenuItem head{pending && rows.empty() ? "Fortuan is listening to the sounds, open this again in a moment" : "Most similar"};
+      ui::MenuItem head{pending && rows.empty() ? "Fortuan Is Listening to the Sounds, Open This Again in a Moment" : "Most Similar"};
       head.head = true;
       items.push_back(std::move(head));
       for (auto& r : rows) {
@@ -214,7 +214,7 @@ std::vector<ui::MenuItem> SimilarFeature::menuFor(const std::vector<Target>& ts,
     bool pending = false;
     const std::vector<Shown> rows = swap.list(t0, kListRows, &pending);
     if (!rows.empty() || pending) {
-      ui::MenuItem head{pending && rows.empty() ? "Fortuan is listening to the sounds, open this again in a moment" : "Most similar"};
+      ui::MenuItem head{pending && rows.empty() ? "Fortuan Is Listening to the Sounds, Open This Again in a Moment" : "Most Similar"};
       head.head = true;
       items.push_back(std::move(head));
       for (auto& r : rows) {

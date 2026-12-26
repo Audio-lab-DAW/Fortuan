@@ -407,7 +407,7 @@ std::vector<ui::MenuItem> ModulatorsView::targets() {
   }
   if (!items.empty() && !more.empty()) items.push_back({"-"});
   for (auto& m : more) items.push_back(std::move(m));
-  if (items.empty()) items.push_back(ui::MenuItem{"No knobs", nullptr, "", false, false, false, true});
+  if (items.empty()) items.push_back(ui::MenuItem{"No Knobs", nullptr, "", false, false, false, true});
   return items;
 }
 
@@ -425,7 +425,7 @@ std::vector<ui::MenuItem> ModulatorsView::sources() {
     found = found || m.checked;
     items.push_back(m);
   }
-  ui::MenuItem self{"This track", [this] { setP("src", Value::str("")); later(); }};
+  ui::MenuItem self{"This Track", [this] { setP("src", Value::str("")); later(); }};
   self.check = true;
   self.checked = !found;
   items.insert(items.begin(), self);
@@ -733,7 +733,7 @@ void ModulatorsView::rebuild() {
       if (std::string_view(k) == "sh") {
         const bool ramp = isRamp(fMods.at((size_t)fSel).get("p"));
         if (ramp) for (ui::MenuItem& q : items) q.checked = false;
-        ui::MenuItem m{"Ramp over part", [this] {
+        ui::MenuItem m{"Ramp Over Part", [this] {
           Value v = fMods.at((size_t)fSel), q = v.get("p");
           const std::pair<const char*, Value> set[] = {{"sh", Value::num(2)}, {"rt", Value::num(kWithPart)}, {"sync", Value::num(0)}, {"syn", Value::boolean(true)}, {"uni", Value::boolean(true)}, {"ph", Value::num(0)}};
           for (auto& [k2, x] : set) q = fm::objWith(q, fm::key(k2), x);

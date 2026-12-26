@@ -305,7 +305,7 @@ void noteCanvasChecks(T t) {
     const auto a = std::chrono::steady_clock::now();
     for (int i = 0; i < 5; ++i) { C->invalidate(); frame(); }
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count() / 5;
-    std::printf("  4000 notes, 250 selected: %.1f ms a frame (CPU renderer)\n", ms);
+    std::printf("  4000 notes, 250 Selected: %.1f ms a frame (CPU renderer)\n", ms);
     check(ms < 250, "4000 notes with 250 lights paint in reasonable time");
     shot("canvas-many");
   }

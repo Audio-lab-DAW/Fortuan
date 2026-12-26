@@ -408,17 +408,17 @@ bool StepGrid::pointer(const PointerEvent& e, SkPoint p) {
       pr::Step cur = *q;
       auto set = [this, r, i](pr::Step s) { fR->steps.set(r, i, &s); fR->stepsChanged("Edit step"); };
       MenuItem ac; ac.label = "Accent"; ac.check = true; ac.checked = cur.ac; ac.run = [set, cur] { auto s = cur; s.ac = !s.ac; set(s); };
-      MenuItem sl; sl.label = "Slide (holds into next step)"; sl.check = true; sl.checked = cur.sl; sl.run = [set, cur] { auto s = cur; s.sl = !s.sl; set(s); };
+      MenuItem sl; sl.label = "Slide (Holds Into Next Step)"; sl.check = true; sl.checked = cur.sl; sl.run = [set, cur] { auto s = cur; s.sl = !s.sl; set(s); };
       items.push_back(ac);
       items.push_back(sl);
       MenuItem ch; ch.label = "Chance";
       for (int pc : {100, 75, 50, 25}) { MenuItem m; m.label = std::to_string(pc) + " %"; m.check = true; m.checked = std::fabs(cur.ch * 100 - pc) < 0.5; m.run = [set, cur, pc] { auto s = cur; s.ch = pc / 100.0; set(s); }; ch.kids.push_back(m); }
       items.push_back(ch);
       MenuItem rt; rt.label = "Ratchet";
-      for (int k = 1; k <= 4; ++k) { MenuItem m; m.label = k == 1 ? "1 hit" : std::to_string(k) + " hits"; m.check = true; m.checked = cur.rt == k; m.run = [set, cur, k] { auto s = cur; s.rt = k; set(s); }; rt.kids.push_back(m); }
+      for (int k = 1; k <= 4; ++k) { MenuItem m; m.label = k == 1 ? "1 hit" : std::to_string(k) + " Hits"; m.check = true; m.checked = cur.rt == k; m.run = [set, cur, k] { auto s = cur; s.rt = k; set(s); }; rt.kids.push_back(m); }
       items.push_back(rt);
       items.push_back({"-"});
-      MenuItem del; del.label = "Clear this step"; del.run = [this, r, i] { fR->steps.set(r, i, nullptr); fR->stepsChanged("Clear step"); };
+      MenuItem del; del.label = "Clear This Step"; del.run = [this, r, i] { fR->steps.set(r, i, nullptr); fR->stepsChanged("Clear step"); };
       items.push_back(del);
       openMenu(*window(), items, {winRect().left() + p.x(), winRect().top() + p.y()});
       return true;
@@ -747,7 +747,7 @@ void PianoRoll::trackMenuMore(int ti, std::vector<MenuItem>& out, double beat) {
   Value tv = S->trackValue(ti);
   const bool inst = !t.group && !t.bus && t.kind != "audio";
   if (inst) {
-    MenuItem st; st.label = "Add step sequencer clip here";
+    MenuItem st; st.label = "Add Step Sequencer Clip Here";
     st.run = [this, ti, beat] {
       song::Song* S = fS->song();
       const double at = S->sigs.pos(beat < 0 ? std::max(0.0, fS->cursor()) : beat).start;
@@ -767,7 +767,7 @@ void PianoRoll::trackMenuMore(int ti, std::vector<MenuItem>& out, double beat) {
     // follow the chord lane (t.chf)
     pr::Follow f = pr::followFrom(tv.get("chf"));
     const bool on = tv.get("chf").isObj();
-    MenuItem fo; fo.label = "Follow chord lane";
+    MenuItem fo; fo.label = "Follow Chord Lane";
     auto setF = [this, ti](std::optional<pr::Follow> nf, const char* label) {
       song::Song* S = fS->song();
       if (!nf) { leaveFollow(ti, label); fS->timeline()->dropPictures(); fS->edited(true); refreshChords(); return; }
@@ -793,8 +793,8 @@ void PianoRoll::trackMenuMore(int ti, std::vector<MenuItem>& out, double beat) {
     MenuItem oc; oc.label = "Octave"; oc.disabled = !on;
     for (int o = 1; o <= 5; ++o) { MenuItem x; x.label = noteName(pr::followC(f, o)); x.check = true; x.checked = on && f.o == o; x.run = [setF, f, o] { pr::Follow g = f; g.o = o; setF(g, "Follow octave"); }; oc.kids.push_back(x); }
     fo.kids.push_back(oc);
-    MenuItem rb; rb.label = f.p ? "Rebuild (paused: edited by hand)" : "Rebuild"; rb.disabled = !on;
-    MenuItem fw; fw.label = "All settings…"; fw.sub = "Rhythm, bass, arpeggio, voicing";
+    MenuItem rb; rb.label = f.p ? "Rebuild (Paused: Edited by Hand)" : "Rebuild"; rb.disabled = !on;
+    MenuItem fw; fw.label = "All Settings…"; fw.sub = "Rhythm, bass, arpeggio, voicing";
     fw.run = [this, ti] { openFollow(ti); };
     rb.run = [setF, f] { pr::Follow g = f; g.p = false; setF(g, "Rebuild follow clip"); };
     fo.kids.push_back(rb);
@@ -802,7 +802,7 @@ void PianoRoll::trackMenuMore(int ti, std::vector<MenuItem>& out, double beat) {
     out.push_back(fo);
   }
   fS->takesMenu(ti, out);
-  MenuItem cr; cr.label = "Show chord lane"; cr.check = true; cr.checked = !fS->chordRow->hidden();
+  MenuItem cr; cr.label = "Show Chord Lane"; cr.check = true; cr.checked = !fS->chordRow->hidden();
   cr.run = [this] { showChordRow(fS->chordRow->hidden()); };
   out.push_back(cr);
 }
@@ -814,7 +814,7 @@ void PianoRoll::clipMenuMore(const std::string& id, std::vector<MenuItem>& out) 
   Value cv = S->clipValue(id);
   const song::Clip& c = S->tracks[ti].clips[ci];
   if (c.midi && !cv.get("steps").isObj()) {
-    MenuItem m; m.label = "Make step sequencer clip";
+    MenuItem m; m.label = "Make Step Sequencer Clip";
     m.run = [this, id] {
       song::Song* S = fS->song();
       pr::Steps s = pr::stepsFromNotes(S->clipNotes(id), 16, 0.25);
@@ -827,14 +827,14 @@ void PianoRoll::clipMenuMore(const std::string& id, std::vector<MenuItem>& out) 
     out.push_back(m);
   }
   if (cv.get("steps").isObj()) {
-    MenuItem m; m.label = "Make a normal clip (keep notes)";
+    MenuItem m; m.label = "Make a Normal Clip (Keep Notes)";
     m.run = [this, id] { fS->song()->editClip(id, "Make a normal clip", [](Value& c) { c = without(c, "steps"); return true; }); if (clipId == id) { stepClip = false; loadNotes(); } fS->edited(); };
     out.push_back(m);
   }
   // a loop recording (clip.ltLoop {a, L, o, n}, written by the recorder) becomes take lanes
   Value lp = cv.get("ltLoop");
   if (!c.midi && lp.isObj()) {
-    MenuItem m; m.label = "Cut loop recording into takes";
+    MenuItem m; m.label = "Cut Loop Recording Into Takes";
     m.run = [this, id, ti] {
       song::Song* S = fS->song();
       const Value lp = S->clipValue(id).get("ltLoop");

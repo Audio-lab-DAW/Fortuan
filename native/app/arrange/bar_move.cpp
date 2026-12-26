@@ -274,7 +274,7 @@ void BarMover::shelf() {
       q->menu = [this, name = name] {
         std::vector<MenuItem> m;
         MenuItem again, away;
-        again.label = "Save the bar as it is now under this name";
+        again.label = "Save the Bar as It Is Now Under This Name";
         again.run = [this, name] { const std::string s = fS->barState(); fS->saveBar(name, s.empty() ? "-" : s); shelf(); invalidate(); };
         away.label = "Delete “" + name + "”";
         away.run = [this, name] { fS->saveBar(name, ""); shelf(); invalidate(); };
@@ -607,12 +607,12 @@ void BarMover::partMenu(const std::string& id, SkPoint at) {
   h.label = q->name;
   h.head = true;
   m.push_back(h);
-  if (!barPictures(id).empty()) { MenuItem i; i.label = "Change picture…"; i.run = [this, id] { pictures(id); }; m.push_back(std::move(i)); }
+  if (!barPictures(id).empty()) { MenuItem i; i.label = "Change Picture…"; i.run = [this, id] { pictures(id); }; m.push_back(std::move(i)); }
   const BarControl* k = fS->findControl(id);
   if (k && k->rename) { MenuItem i; i.label = "Rename…"; i.run = [this, id] { fS->askControlName(id); fFresh = true; animate(); }; m.push_back(std::move(i)); }
   MenuItem i;
   const std::vector<std::string> ids = in(fSel, id) ? fSel : std::vector<std::string>{id};
-  i.label = ids.size() > 1 ? "Take these " + std::to_string(ids.size()) + " off the bar" : "Remove from bar";
+  i.label = ids.size() > 1 ? "Take These " + std::to_string(ids.size()) + " Off the Bar" : "Remove From Bar";
   i.disabled = q->keeps && ids.size() < 2;
   if (i.disabled) i.sub = "Always stays";
   i.run = [this, ids] { takeOff(ids); };

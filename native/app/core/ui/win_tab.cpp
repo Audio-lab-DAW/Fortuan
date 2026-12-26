@@ -628,12 +628,12 @@ std::vector<MenuItem> WinTab::menu() {
   Window* w = window();
   View* top = layer();
   if (w && top) {
-    MenuItem back{"Back to its first place", [w, top] { w->homeLayer(top); }};
+    MenuItem back{"Back to Its First Place", [w, top] { w->homeLayer(top); }};
     back.disabled = !w->layerMoved(top);
     m.push_back(std::move(back));
     std::vector<View*> rest;
     for (View* l : w->layers()) if (l != top && winTabOf(l)) rest.push_back(l);
-    MenuItem others{"Close the other windows", [w, rest] {
+    MenuItem others{"Close the Other Windows", [w, rest] {
       for (View* l : rest) if (w->hasLayer(l)) if (WinTab* t = winTabOf(l)) t->close();  // each by its own way out
     }};
     others.disabled = rest.empty();

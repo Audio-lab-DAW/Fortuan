@@ -246,8 +246,8 @@ class StashGrid : public View {
       h.head = true;
       m.push_back(h);
       m.push_back({hear.id == id ? "Stop" : "Listen", [P, id] { P->listen(id); }});
-      m.push_back({"Put at playhead", [P, id] { P->toPlayhead(id); }});
-      m.push_back({"Put back where it was", [P, id] { P->putBack(id); }});
+      m.push_back({"Put at Playhead", [P, id] { P->toPlayhead(id); }});
+      m.push_back({"Put Back Where It Was", [P, id] { P->putBack(id); }});
       const bool home = fS->song()->stashHome(id);
       m.back().disabled = !home;
       m.back().tip = home ? "On its own track, at bar " + fS->song()->sigs.bar(p->at) : p->home ? "Its track is gone. Drag it onto another one" : "An older version kept this clip without its place. Drag it onto a track";

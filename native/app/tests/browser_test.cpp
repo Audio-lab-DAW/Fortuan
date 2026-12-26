@@ -192,7 +192,7 @@ void views(App& a) {
   check(L->selected() == 3 && B->preview()->shown().has && B->preview()->shown().it.name == L->at(3)->name && !B->preview()->hidden(), "a click shows it in the preview: " + B->preview()->shown().it.name);
   check(!B->preview()->shown().about.empty(), "with what it does");
   a.png("40-list.png");
-  a.press("No groups");
+  a.press("No Groups");
   head(3);
   check(B->sort() == BrowserDrawer::Count && L->at(0)->def->presets.size() >= L->at(1)->def->presets.size() && L->at(0)->def->presets.size() > L->at(40)->def->presets.size(), "a click on Presets: the most first, " + std::to_string(L->at(0)->def->presets.size()));
   head(3);
@@ -218,7 +218,7 @@ void views(App& a) {
     a.settle();
     check(std::fabs(L->cols.slots(L->bounds().width())[1].w - was - 40) < 2, "a column is dragged wider");
   }
-  a.press("No groups");
+  a.press("No Groups");
   B->setSort(BrowserDrawer::Usual);
   a.settle();
   {  // a heading folds
@@ -320,10 +320,10 @@ void looks(App& a) {
   auto sorted = [&](const std::vector<std::string>& v) { for (size_t i = 1; i < v.size(); ++i) if (low(v[i]) < low(v[i - 1])) return false; return !v.empty(); };
   a.press("Effects");
   const auto usual = names();
-  a.press("No groups");
+  a.press("No Groups");
   a.settle();
   auto flat = names();
-  check(flat.size() == usual.size() && sorted(flat) && flat != usual, "No groups: all " + std::to_string(flat.size()) + " effects in one list by name");
+  check(flat.size() == usual.size() && sorted(flat) && flat != usual, "No Groups: all " + std::to_string(flat.size()) + " effects in one list by name");
   check(!a.in(B, "group MIDI") && a.in(B, "group All effects"), "with one heading");
   a.png("20-effects-no-groups.png");
   auto size = [&](float z) { dev::BrowseLook l = B->look(); l.size = z; B->change(l); a.settle(); };  // the slider
@@ -332,7 +332,7 @@ void looks(App& a) {
   a.settle();
   check(B->visibleCards()[0]->bounds().height() > 60 && !a.dock()->chain()->parent()->hidden(), "small pictures, the devices stay in view");
   a.png("21-effects-small.png");
-  a.press("No groups");
+  a.press("No Groups");
   size(124);
   check(B->visibleCards()[0]->bounds().height() > 90 && a.dock()->chain()->parent()->hidden(), "large pictures take the devices' place");
   a.png("22-effects-large.png");
@@ -352,7 +352,7 @@ void looks(App& a) {
   for (auto& g : B->list()->sections()) for (auto& i : g.items) kinds.insert((int)i.kind);
   check(kinds.size() == 3 && B->list()->count() > 2400, "All: devices, presets and samples together, " + std::to_string(B->list()->count()));
   a.png("25-all.png");
-  a.press("No groups");
+  a.press("No Groups");
   a.settle();
   check(B->list()->sections().size() == 1, "All without groups is one single list");
   a.press("Sort");
@@ -376,9 +376,9 @@ void looks(App& a) {
   check(pill && pill->shut && pill->gear, "the Browser has the pill of every window");
   if (!pill) return;
   a.click({pill->gear->winRect().centerX(), pill->gear->winRect().centerY()});
-  check(a.find("A window of its own") != nullptr, "its gear: a window of its own, the views");
+  check(a.find("A Window of Its Own") != nullptr, "its gear: a window of its own, the views");
   a.png("28-pill-menu.png");
-  a.pick("A window of its own");
+  a.pick("A Window of Its Own");
   a.settle();
   ui::View* w = a.dock()->browserWindow();
   check(w && a.dock()->browserOpen() && a.dock()->browserFloats() && a.app->ui().hasLayer(w) && !a.dock()->chain()->parent()->hidden(), "now it is a window over the app, the devices stay");
@@ -634,7 +634,7 @@ void whole(const std::string& out) {
   b.B()->setQuery("");
   // taking a tag away takes it off everything
   b.press(b.B()->tags().name(6), 1);
-  b.pick("Take this tag off 3 things\xE2\x80\xA6");
+  b.pick("Take This Tag Off 3 things\xE2\x80\xA6");
   b.png("15-remove-tag.png");
   b.pick("Take off");
   b.settle(.3);
@@ -783,7 +783,7 @@ void side(const std::string& out) {
     a.press("Wide");
     a.settle();
     check(names() == "All Instruments Effects Presets Library Samples Files Splice Stash", "so has the wide drawer: " + names());
-    a.press("Beside song");
+    a.press("Beside Song");
     a.settle();
     at(p.width() + 80);
     B->showTab(BrowserDrawer::Effects);
@@ -811,7 +811,7 @@ void side(const std::string& out) {
   a.settle();
   check(D->browserShows() && !D->browserAside() && B->winRect().width() > 1200 && std::fabs(head().left() - head0.left()) < 1, "its arrows make it as wide as the window, over the devices");
   a.png("44-wide.png");
-  a.press("Beside song");
+  a.press("Beside Song");
   a.settle();
   check(D->browserAside() && std::fabs(B->winRect().width() - p.width() - 80) < 3, "and back beside the song, at its width");
   // ---- the Mixer and the devices

@@ -692,7 +692,7 @@ int MixerStrip::panKind() const {
 
 void MixerStrip::targetMenu() {
   std::vector<MenuItem> items;
-  MenuItem hd{"Loudness target"};
+  MenuItem hd{"Loudness Target"};
   hd.head = true;
   items.push_back(hd);
   for (const LoudTarget& T : loudTargets()) {
@@ -787,7 +787,7 @@ bool MixerStrip::hiddenFxMenu(SkPoint at) {
   }
   items.push_back({"-"});
   MenuItem ad;
-  ad.label = "Add effect\xE2\x80\xA6";
+  ad.label = "Add Effect\xE2\x80\xA6";
   ad.run = [P, tr, at] { P->openAddEffect(tr, at); };
   items.push_back(std::move(ad));
   P->lastLayer = openMenu(*window(), std::move(items), at);
@@ -837,7 +837,7 @@ void MixerStrip::fxMenu(int slot, SkPoint at) {
 void MixerStrip::faderMenu(SkPoint at) {
   MixerPanel* P = fP;
   MenuItem head;
-  head.label = "Fader and meter design (every channel)";
+  head.label = "Fader and Meter Design (Every Channel)";
   head.head = true;
   std::vector<MenuItem> items{head};
   for (MenuItem& m : P->faderItems()) items.push_back(std::move(m));
@@ -982,7 +982,7 @@ std::vector<MenuItem> MixerPanel::picLookItems(int track, bool all) {
   }
   {
     MenuItem st;
-    st.label = "Stereo picture";
+    st.label = "Stereo Picture";
     st.sub = std::string(PicView::scopeName(opts.scope)) + ": in every pan screen, and large as the Stereoscope";
     st.icon = [this, k = opts.scope](SkCanvas* c, SkPoint at, SkColor) { menuLook(c, at, "scope." + std::to_string(k)); };
     st.kids = scopeItems();
@@ -992,7 +992,7 @@ std::vector<MenuItem> MixerPanel::picLookItems(int track, bool all) {
   const int n = S->ownPictures();
   if (all) {
     MenuItem r;
-    r.label = n ? "Reset " + std::to_string(n) + (n == 1 ? " channel" : " channels") : "Reset channels";
+    r.label = n ? "Reset " + std::to_string(n) + (n == 1 ? " channel" : " channels") : "Reset Channels";
     r.sub = "They follow Mixer again";
     r.disabled = !n;
     r.run = [this] { song()->clearPictures(); commit(false); optsChanged(); };
@@ -1001,13 +1001,13 @@ std::vector<MenuItem> MixerPanel::picLookItems(int track, bool all) {
   }
   if (cur >= 0) {
     MenuItem e;
-    e.label = "All channels";
+    e.label = "All Channels";
     e.sub = "Replaces own choices";
     e.run = [this, cur] { opts.pic = cur; opts.picture = true; song()->clearPictures(); commit(false); optsChanged(); };
     items.push_back(e);
   }
   MenuItem l;
-  l.label = track < 0 ? "No picture on Master" : "Like Mixer";
+  l.label = track < 0 ? "No Picture on Master" : "Like Mixer";
   l.sub = track < 0 ? "" : "Follows picture chosen for every channel";
   l.disabled = picOf(own) < 0;
   l.run = [this, track] { song()->setPicture(track, ""); commit(false); optsChanged(); };
@@ -1131,7 +1131,7 @@ std::vector<MenuItem> MixerPanel::outputItems(int tr) {
     m.run = [P, tr, v] { P->song()->setOut(tr, v); P->commit(true); };
     items.push_back(m);
   };
-  item(t->grp.empty() ? "Default (Master)" : "Default (its group)", "");
+  item(t->grp.empty() ? "Default (Master)" : "Default (Its Group)", "");
   item("Master", "master");
   // groups and returns, then the tracks in a list of their own (a track plays through its devices: for resampling)
   MenuItem tracks;
@@ -1150,7 +1150,7 @@ std::vector<MenuItem> MixerPanel::outputItems(int tr) {
   if (!tracks.kids.empty()) { items.push_back({"-"}); items.push_back(tracks); }
   if (t->kind != "return") {
     items.push_back({"-"});
-    MenuItem ng; ng.label = "Put in a new group";
+    MenuItem ng; ng.label = "Put in a New Group";
     ng.run = [P, tr] { if (P->song()->groupTrack(tr)) P->screen()->edited(true); };
     items.push_back(ng);
     for (MenuItem& nr : P->newReturnItems(tr)) items.push_back(std::move(nr));
@@ -1204,8 +1204,8 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
         if (fxClipboard().isObj()) {
           MixerPanel* P = fP;
           const int tr = fTrack;
-          MenuItem ps; ps.label = "Paste device"; ps.run = [P, tr] { P->song()->insertFx(tr, fxClipboard()); P->commit(true); };
-          MenuItem ad; ad.label = "Add effect…"; ad.run = [P, tr, at] { P->openAddEffect(tr, at); };
+          MenuItem ps; ps.label = "Paste Device"; ps.run = [P, tr] { P->song()->insertFx(tr, fxClipboard()); P->commit(true); };
+          MenuItem ad; ad.label = "Add Effect…"; ad.run = [P, tr, at] { P->openAddEffect(tr, at); };
           fP->lastLayer = openMenu(*window(), {ps, ad}, at);
         } else fP->openAddEffect(fTrack, at);
       }
@@ -1216,11 +1216,11 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
           bool pre = sendPre(*trk(), rid);
           MixerPanel* P = fP;
           int tr = fTrack;
-          MenuItem a; a.label = "Before fader (pre)"; a.check = true; a.checked = pre;
+          MenuItem a; a.label = "Before Fader (Pre)"; a.check = true; a.checked = pre;
           a.run = [P, tr, rid] { P->song()->setSendPre(tr, rid, true); P->commit(true); };
-          MenuItem b; b.label = "After fader (post)"; b.check = true; b.checked = !pre;
+          MenuItem b; b.label = "After Fader (Post)"; b.check = true; b.checked = !pre;
           b.run = [P, tr, rid] { P->song()->setSendPre(tr, rid, false); P->commit(true); };
-          MenuItem x; x.label = "Remove send"; x.danger = true; x.disabled = sendLevel(*trk(), rid) <= 0;
+          MenuItem x; x.label = "Remove Send"; x.danger = true; x.disabled = sendLevel(*trk(), rid) <= 0;
           x.run = [P, tr, rid] { P->song()->removeSend(tr, rid); P->commit(true); };
           fP->lastLayer = openMenu(*window(), {a, b, {"-"}, x}, at);
         }
@@ -1838,7 +1838,7 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
     ref.say = "Hear reference song";
     ref.also = [this] {
       MenuItem line;
-      line.label = "Reference line in Map";
+      line.label = "Reference Line in Map";
       line.sub = "Its spectrum behind yours";
       line.check = true;
       line.checked = fS->mapPanel() && fS->mapPanel()->refLine;
@@ -1867,7 +1867,7 @@ std::vector<MenuItem> MixerPanel::showItems() {
   MenuItem pic{std::string("Picture: ") + (opts.picture ? picName(opts.pic) : "None"), [this, under] { openPictures(-2, under()); }};
   pic.tip = "What every channel shows over its effects. A right-click on one channel's picture gives it its own.";
   m.push_back(std::move(pic));
-  MenuItem lev{"Level meters", [this] { opts.meters = !opts.meters; optsChanged(); }};
+  MenuItem lev{"Level Meters", [this] { opts.meters = !opts.meters; optsChanged(); }};
   lev.check = true;
   lev.checked = opts.meters;
   lev.tip = "Every channel's level, peak and average, and the loudness of the mix";
@@ -1877,7 +1877,7 @@ std::vector<MenuItem> MixerPanel::showItems() {
   cab.checked = opts.cables && !wideView();
   cab.tip = "The sends, group outputs and sidechains as cables under the channels. Drag from the dot under a channel to make a new one.";
   m.push_back(std::move(cab));
-  MenuItem vol{"Output volume\xE2\x80\xA6", [this] { openVolume(); }};
+  MenuItem vol{"Output Volume\xE2\x80\xA6", [this] { openVolume(); }};
   vol.tip = "How loud your speakers or headphones are";
   m.push_back(std::move(vol));
   MenuItem his{"History\xE2\x80\xA6", [this, under] { openHistory(under()); }};
@@ -1906,7 +1906,7 @@ std::vector<MenuItem> MixerPanel::newReturnItems(int tr) {
   std::vector<MenuItem> items;
   MixerPanel* P = this;
   for (const char* ty : {"reverb", "delay"}) {
-    MenuItem nr; nr.label = std::string("New ") + ty + " return, send this track";
+    MenuItem nr; nr.label = std::string("New ") + ty + " Return, Send This Track";
     nr.run = [P, tr, ty] {
       const FxInfo* f = fxInfo(ty);
       if (!f) return;

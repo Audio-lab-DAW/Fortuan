@@ -286,14 +286,14 @@ std::vector<MenuItem> ArrangeScreen::partMixItems(int part) {
   const song::PartMix& P = fSong->partMix(part);
   const size_t n = P.snap.size() + P.mutes.size();
   auto with = [this, id = fSong->sections[(size_t)part].id](std::function<void(int)> f) { return [this, id, f] { if (const int k = fSong ? fSong->partById(id) : -1; k >= 0) f(k); }; };
-  MenuItem all{n ? "Store mix again" : "Store mix in this part", with([this](int k) { storePartMix(k); })};
+  MenuItem all{n ? "Store Mix Again" : "Store Mix in This Part", with([this](int k) { storePartMix(k); })};
   all.sub = "Levels, pans, sends, mutes";
   v.push_back(std::move(all));
-  MenuItem some{"Choose what to store…", with([this](int k) { mapPartHand(k, kMixKey); })};
+  MenuItem some{"Choose What to Store…", with([this](int k) { mapPartHand(k, kMixKey); })};
   if (n) some.value = std::to_string(n);
   some.sub = "Click a knob or fader";
   v.push_back(std::move(some));
-  if (n) v.push_back({"Forget its mix", with([this](int k) {
+  if (n) v.push_back({"Forget Its Mix", with([this](int k) {
     const song::PartMix& P = fSong->partMix(k);
     std::vector<std::string> out;
     for (const auto& [id, x] : P.snap) out.push_back(id);
@@ -317,7 +317,7 @@ void ArrangeScreen::partKnobItems(const std::string& pid, std::vector<MenuItem>&
     m.kids.push_back(std::move(q));
   }
   if (fSong->trackIndex(song::pidTrack(pid)) >= 0) {
-    MenuItem q{"Live automation", [this, pid] { showKnobLane(pid, true); }};
+    MenuItem q{"Live Automation", [this, pid] { showKnobLane(pid, true); }};
     q.sub = "One line per part, Live only";
     m.kids.push_back(std::move(q));
   }

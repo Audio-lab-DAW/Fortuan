@@ -553,13 +553,13 @@ void PianoRoll::laneMenu(SkPoint at) {
   std::vector<std::string> all = {"pb"};
   for (int i = 0; i < 128; ++i) all.push_back(std::to_string(i));
   bool any = false;
-  for (const auto& k : all) if (used(k)) { if (!any) it.push_back(head("Used in this clip")); any = true; it.push_back(row(k)); }
+  for (const auto& k : all) if (used(k)) { if (!any) it.push_back(head("Used in This Clip")); any = true; it.push_back(row(k)); }
   if (any) it.push_back({"-"});
   it.push_back(head("Common"));
   for (const auto& k : pr::ccCommon()) it.push_back(row(k));
   it.push_back({"-"});
   MenuItem a;
-  a.label = "All controllers";
+  a.label = "All Controllers";
   for (int g = 0; g < 128; g += 16) {
     MenuItem m;
     m.label = "CC " + std::to_string(g) + " to " + std::to_string(g + 15);
@@ -570,7 +570,7 @@ void PianoRoll::laneMenu(SkPoint at) {
   if (!noteLane() && !ccPts.empty()) {
     it.push_back({"-"});
     MenuItem m;
-    m.label = "Clear this lane";
+    m.label = "Clear This Lane";
     m.danger = true;
     m.run = [this] { ccPts.clear(); commitLane(); };
     it.push_back(m);

@@ -75,12 +75,12 @@ void PianoRoll::buildWindow() {
 
 std::vector<MenuItem> PianoRoll::winMenu() {
   std::vector<MenuItem> m;
-  if (!slotClip) m.push_back({"Edit inside clip", [this] { setHost(true); }});
-  MenuItem fill{"Fill arrangement", [this] { fillWindow(!fFilled); }};
+  if (!slotClip) m.push_back({"Edit Inside Clip", [this] { setHost(true); }});
+  MenuItem fill{"Fill Arrangement", [this] { fillWindow(!fFilled); }};
   fill.check = true;
   fill.checked = fFilled;
   m.push_back(std::move(fill));
-  MenuItem home{"Back to its first place", [this] { fFilled = fWinOut = false; setWin(SkRect::MakeEmpty(), true); }};
+  MenuItem home{"Back to Its First Place", [this] { fFilled = fWinOut = false; setWin(SkRect::MakeEmpty(), true); }};
   home.disabled = win.isEmpty() && !fFilled;
   m.push_back(std::move(home));
   return m;

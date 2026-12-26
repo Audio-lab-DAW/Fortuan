@@ -189,7 +189,7 @@ int main(int argc, char** argv) {
   check(A->masterSelected() && shown(), "a click on the Master row selects it");
   A->selectTrack(0);
   settle();
-  check(!A->masterSelected() && D->track() == 0 && D->chain()->panel("f1"), "the track that was selected before can be selected again");
+  check(!A->masterSelected() && D->track() == 0 && D->chain()->panel("f1"), "the track that was Selected before can be Selected again");
 
   // the Mixer's Master strip
   A->toggleMixer();

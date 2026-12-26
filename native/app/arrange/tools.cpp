@@ -67,7 +67,7 @@ void ArrangeScreen::loadTools() {
 
 void ArrangeScreen::toolItems(std::vector<MenuItem>& items, bool right) {
   MenuItem h;
-  h.label = right ? "Right-click tool" : "Left-click tool";
+  h.label = right ? "Right-click Tool" : "Left-click Tool";
   h.head = true;
   items.push_back(h);
   auto add = [&](const ToolInfo& i) {
@@ -94,7 +94,7 @@ void ArrangeScreen::toolItems(std::vector<MenuItem>& items, bool right) {
   if (!runCmd) return;
   items.push_back({"-"});
   MenuItem more;
-  more.label = "More mouse tools…";
+  more.label = "More Mouse Tools…";
   more.sub = "On a held key or other button";
   more.run = [this] { runCmd("tool.more"); };
   items.push_back(more);

@@ -86,7 +86,7 @@ inline void lowClipChecks(fn::AppCore& app, const std::string& out, double& now,
   away();
   shot("low-selected");
   const SkColor line = pm.getColor(int((r.left() + 12) * 2), int((r.top() + 1.25f) * 2)), body = pm.getColor(int((r.left() + 12) * 2), int((r.bottom() - 3) * 2));
-  check((int)SkColorGetG(line) > (int)SkColorGetG(body) + 40 && light() > before - 15, "a selected low clip has a light line on top, and its name reads");
+  check((int)SkColorGetG(line) > (int)SkColorGetG(body) + 40 && light() > before - 15, "a Selected low clip has a light line on top, and its name reads");
   A->sel.clear();
   A->edited(false);
   // ---- thin automation lanes: the name is whole, in the middle of its row

@@ -302,7 +302,7 @@ void DeviceMods::map(const std::string& id, View* from) {
 void DeviceMods::addMenu(View* from) {
   if (!window()) return;
   std::vector<ui::MenuItem> items;
-  ui::MenuItem head{"Add a modulator"};
+  ui::MenuItem head{"Add a Modulator"};
   head.head = true;
   items.push_back(std::move(head));
   // the panel is looked up again: the song can change while the menu is open

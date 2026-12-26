@@ -857,7 +857,7 @@ void TrackStrip::menu(Part p, SkPoint at) {
   if (p == Gain) {
     for (bool front : {true, false}) {
       ui::MenuItem m;
-      m.label = front ? "Before devices" : "After devices";
+      m.label = front ? "Before Devices" : "After Devices";
       m.sub = front ? "How hard track drives them" : "A second volume, as in older songs";
       m.check = true;
       m.checked = fFront == front;
@@ -868,7 +868,7 @@ void TrackStrip::menu(Part p, SkPoint at) {
   }
   if (p == BassMono) {
     ui::MenuItem head;
-    head.label = "Bass mono below";
+    head.label = "Bass Mono Below";
     head.head = true;
     v.push_back(std::move(head));
     for (int f : {50, 80, 100, 120, 150, 200, 300, 500}) {
@@ -893,14 +893,14 @@ void TrackStrip::menu(Part p, SkPoint at) {
     const SendRow s = fSends[(size_t)i];
     for (bool pre : {false, true}) {
       ui::MenuItem m;
-      m.label = pre ? "Before fader (pre)" : "After fader (post)";
+      m.label = pre ? "Before Fader (Pre)" : "After Fader (Post)";
       m.check = true;
       m.checked = s.pre == pre;
       m.run = [this, id = s.id, pre] { if (onSendPre) onSendPre(id, pre); };
       v.push_back(std::move(m));
     }
     if (fSends.size() > (size_t)sends() || rect(Send1).isEmpty()) {  // the song's other returns, one of them can stand here
-      ui::MenuItem more{"Show another send"};
+      ui::MenuItem more{"Show Another Send"};
       for (size_t k = 0; k < fSends.size(); ++k) {
         if ((int)k == i || (k < 2 && !rect((Part)(Send0 + k)).isEmpty())) continue;
         more.kids.push_back({fSends[k].name, [this, id = fSends[k].id] {
@@ -911,17 +911,17 @@ void TrackStrip::menu(Part p, SkPoint at) {
       }
       if (!more.kids.empty()) v.push_back(std::move(more));
     }
-    if (onNewSend) v.push_back({"New return…", [this, at] { onNewSend(at); }});
-    ui::MenuItem off{"Remove send", [this, id = s.id] { if (onSendOff) onSendOff(id); }};
+    if (onNewSend) v.push_back({"New Return…", [this, at] { onNewSend(at); }});
+    ui::MenuItem off{"Remove Send", [this, id = s.id] { if (onSendOff) onSendOff(id); }};
     off.danger = true;
     off.disabled = s.level <= 0;
     v.push_back(std::move(off));
     v.push_back({"-"});
   }
-  if (!numberRect(p == Fader ? Readout : p).isEmpty()) v.push_back({"Type a number…", [this, p] { type(p == Fader ? Readout : p); }});
-  v.push_back({"Copy value", [this, p] { if (window()) window()->host().setClipboardText(textOf(p)); }});
-  v.push_back({"Paste a value", [this, p] { if (window() && !take(p, window()->host().clipboardText()) && say) say("There is no number to paste"); }});
-  v.push_back({"Back to default", [this, p] { setValue(p, defaultOf(p), 3); }});
+  if (!numberRect(p == Fader ? Readout : p).isEmpty()) v.push_back({"Type a Number…", [this, p] { type(p == Fader ? Readout : p); }});
+  v.push_back({"Copy Value", [this, p] { if (window()) window()->host().setClipboardText(textOf(p)); }});
+  v.push_back({"Paste a Value", [this, p] { if (window() && !take(p, window()->host().clipboardText()) && say) say("There is no number to paste"); }});
+  v.push_back({"Back to Default", [this, p] { setValue(p, defaultOf(p), 3); }});
   if (onMenu) onMenu(pidOf(p), std::move(v), at);
   else openMenu(*window(), std::move(v), at);
 }

@@ -81,7 +81,7 @@ inline void noteBarsChecks(const NoteBarsRig& t) {
   t.settle(.4);
   put();
   ui::NoteBoxes* B = R->boxes();
-  check(B->field(NoteField::Pitch)->value() == "C3 … G#3" && B->field(NoteField::Length)->value() == "1/16", "the boxes show the range of the selected notes: " + B->field(NoteField::Pitch)->value());
+  check(B->field(NoteField::Pitch)->value() == "C3 … G#3" && B->field(NoteField::Length)->value() == "1/16", "the boxes show the range of the Selected Notes: " + B->field(NoteField::Pitch)->value());
   uint64_t seq = S->store().seq();
   type(NoteField::Pitch, "D3", Key::Enter);
   check(R->notes.size() == 3 && R->notes[0].p == 62 && R->notes[2].p == 70, "a typed pitch moves all of them, the lowest goes there");

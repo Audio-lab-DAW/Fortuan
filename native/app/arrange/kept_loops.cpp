@@ -149,9 +149,9 @@ void ArrangeScreen::keptMenu(const std::string& id, SkPoint at) {
   std::vector<MenuItem> v;
   v.push_back({fSong->loops[(size_t)i].name});
   v.back().head = true;
-  v.push_back({"Loop it", [this, id] { loopKept(id); }});
+  v.push_back({"Loop It", [this, id] { loopKept(id); }});
   v.push_back({"Rename…", [this, id] { renameKept(id); }});
-  v.push_back({"Make section", [this, id] {
+  v.push_back({"Make Section", [this, id] {
     if (!fSong || fSong->sectionFromLoop(id) < 0) return;
     needSectionRow();
     edited(false);

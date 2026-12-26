@@ -85,7 +85,7 @@ inline void mixerFocusChecks(MixRig& R) {
     ui::MixerStrip* m = M->master();
     check(m->parent() == M->stripsArea() && m->winRect().top() >= last - 0.1f && !m->faderRect().isEmpty() && !m->toolRect(ui::MixerStrip::Mono).isEmpty(), "the Master is the last row");
   }
-  check(P->track() == 1, "the panel shows the selected channel");
+  check(P->track() == 1, "the panel shows the Selected channel");
 
   // ------------------------------------------------------------------------------------------ choosing a channel
   int vis[3] = {-1, -1, -1}, nv = 0;
@@ -114,7 +114,7 @@ inline void mixerFocusChecks(MixRig& R) {
   }
   M->selectOnly(-1);
   R.settle(0.1);
-  check(P->track() == -1 && P->effects() == (int)S->masterFx.size() && !P->dial("width"), "the Master selected: the panel shows the Master, without sends, pan and note");
+  check(P->track() == -1 && P->effects() == (int)S->masterFx.size() && !P->dial("width"), "the Master Selected: the panel shows the Master, without sends, pan and note");
   R.shot("mixer-focus-master");
   for (size_t i = 0; i < S->tracks.size(); ++i) if (S->tracks[i].kind == "group") { M->selectOnly((int)i); R.settle(0.1); check(P->track() == (int)i, "a group can be shown too"); R.shot("mixer-focus-group"); break; }
 
@@ -313,7 +313,7 @@ inline void mixerFocusChecks(MixRig& R) {
     R.settle(0.2);
     check(P->winRect().height() >= p0, "with the groups folded the panel grows into the free room (" + num(p0) + " to " + num(P->winRect().height()) + ")");
     frameOk("groups folded");
-    check(P->track() == k, "and still shows the selected channel, also inside a folded group");
+    check(P->track() == k, "and still shows the Selected channel, also inside a folded group");
     R.shot("mixer-focus-wide");
     for (int i : folded) S->setFold(i, false);
     M->songChanged();
@@ -402,7 +402,7 @@ inline void mixerFocusChecks(MixRig& R) {
   M->opts.meters = true;
   M->optsChanged();
   R.settle(0.2);
-  check(P->hidden() && M->view() == -1, "Level meters stands over the view");
+  check(P->hidden() && M->view() == -1, "Level Meters stands over the view");
   tapView(M->viewButton(MO::kFocus));
   check(!M->opts.meters && M->focusView() && !P->hidden(), "and a click on Focus leaves it");
   while (S->history().undoSteps().size() > undo0) S->undo();

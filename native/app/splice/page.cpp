@@ -532,15 +532,15 @@ void SplicePage::menu(int row, SkPoint at) {
   std::vector<ui::MenuItem> m;
   if (!path.empty()) {
     m.push_back({"Listen", [this, path] { hear(path); }});
-    m.push_back({"Add it to selected track", [this, path] { if (fHost.addAudio) fHost.addAudio(path); }});
+    m.push_back({"Add It to Selected Track", [this, path] { if (fHost.addAudio) fHost.addAudio(path); }});
   } else {
-    m.push_back({"Get it (1 credit)", [this, s, at] { buy(s, at, {}); }});
+    m.push_back({"Get It (1 Credit)", [this, s, at] { buy(s, at, {}); }});
   }
-  if (!s.link.empty()) m.push_back({path.empty() ? "Hear it on splice.com" : "Show it on splice.com", [this, s] { web(s); }});
+  if (!s.link.empty()) m.push_back({path.empty() ? "Hear It on Splice.com" : "Show It on Splice.com", [this, s] { web(s); }});
   if (!s.uuid.empty() && fC.signedIn()) {
     m.push_back({"-"});
-    m.push_back({"Sounds like this", [this, s] { one(s, false); }});
-    m.push_back({"Goes with this", [this, s] { one(s, true); }});
+    m.push_back({"Sounds Like This", [this, s] { one(s, false); }});
+    m.push_back({"Goes with This", [this, s] { one(s, true); }});
   }
   openMenu(*window(), std::move(m), at);
 }
@@ -548,12 +548,12 @@ void SplicePage::menu(int row, SkPoint at) {
 void SplicePage::options() {
   if (!window()) return;
   std::vector<ui::MenuItem> m;
-  ui::MenuItem askIt{"Ask before using a credit", [this] { fAskFirst = !fAskFirst; save(); }};
+  ui::MenuItem askIt{"Ask Before Using a Credit", [this] { fAskFirst = !fAskFirst; save(); }};
   askIt.check = true;
   askIt.checked = fAskFirst;
   m.push_back(askIt);
   m.push_back({"-"});
-  m.push_back({"Choose your Splice folder\xE2\x80\xA6", [this] {
+  m.push_back({"Choose Your Splice Folder\xE2\x80\xA6", [this] {
     if (fHost.pickFolder) fHost.pickFolder([this](const std::string& d) {
       if (d.empty()) return;
       fFolder = d;
@@ -563,10 +563,10 @@ void SplicePage::options() {
     });
   }});
   m.back().tip = "The folder the Splice app saves to. Now: " + (fC.folder().empty() ? std::string("none") : fC.folder());
-  m.push_back({"Look for new sounds", [this] { shown(); }});
+  m.push_back({"Look for New Sounds", [this] { shown(); }});
   if (fC.signedIn()) {
     m.push_back({"-"});
-    m.push_back({"Sign out of Splice", [this] { fC.signOut(); fErr.clear(); fFound.clear(); fHead.clear(); ++fNo; fSearching = false; save(); show(fWhere); }});
+    m.push_back({"Sign Out of Splice", [this] { fC.signOut(); fErr.clear(); fFound.clear(); fHead.clear(); ++fNo; fSearching = false; save(); show(fWhere); }});
   }
   const SkRect r = fBMenu->winRect();
   openMenu(*window(), std::move(m), {r.left(), r.bottom() + 2});

@@ -189,14 +189,14 @@ std::vector<MenuItem> ArrangeScreen::liveItems() {
     v.push_back(std::move(l));
   }
   if (hasCmd && hasCmd("set.list")) {
-    v.push_back(entry("Set list…", [this] { if (runCmd) runCmd("set.list"); }, "several songs in a row, without a gap"));
+    v.push_back(entry("Set List…", [this] { if (runCmd) runCmd("set.list"); }, "several songs in a row, without a gap"));
     v.back().shortcut = "=set.list";
   }
   if (!stageWin) {
-    v.push_back(entry("Stage window", [this] { openStage(this); }, "large buttons, the countdown, and macros for every part"));
+    v.push_back(entry("Stage Window", [this] { openStage(this); }, "large buttons, the countdown, and macros for every part"));
     v.back().shortcut = "=live.stage";
   }
-  if (fPartPlay.anyHeld()) v.push_back(entry("Let go of every held track", [this] { fPartPlay.releaseAll(); }));
+  if (fPartPlay.anyHeld()) v.push_back(entry("Let Go of Every Held Track", [this] { fPartPlay.releaseAll(); }));
   return v;
 }
 
@@ -204,7 +204,7 @@ void ArrangeScreen::liveMenu(SkPoint at) {
   if (!window() || !fSong) return;
   std::vector<MenuItem> v = liveItems();
   v.push_back({"-"});
-  v.push_back(entry(fPartPlay.on() ? "Switch Live off" : "Switch Live on", [this] { if (runCmd) runCmd("live.on"); }));
+  v.push_back(entry(fPartPlay.on() ? "Switch Live Off" : "Switch Live On", [this] { if (runCmd) runCmd("live.on"); }));
   v.back().shortcut = "=live.on";
   openMenu(*window(), std::move(v), at);
 }
@@ -212,10 +212,10 @@ void ArrangeScreen::liveMenu(SkPoint at) {
 void ArrangeScreen::newPartMenu(SkPoint at) {
   if (!window() || !fSong) return;
   std::vector<MenuItem> v{headRow("New empty part")};
-  for (int n : {4, 8, 16}) v.push_back(entry(std::to_string(n) + " bars", [this, n] { if (runCmd) runCmd("live.new." + std::to_string(n)); }));
+  for (int n : {4, 8, 16}) v.push_back(entry(std::to_string(n) + " Bars", [this, n] { if (runCmd) runCmd("live.new." + std::to_string(n)); }));
   v.push_back({"-"});
   const int i = fPartPlay.on() ? fSong->partById(fPartPlay.part()) : fSong->sectionAt(fCursor);
-  MenuItem c = entry(i >= 0 ? "Copy \"" + fSong->sections[(size_t)i].name + "\"" : "Copy playing part", [this] { if (runCmd) runCmd("live.copy"); }, "with its clips, to change without touching the song");
+  MenuItem c = entry(i >= 0 ? "Copy \"" + fSong->sections[(size_t)i].name + "\"" : "Copy Playing Part", [this] { if (runCmd) runCmd("live.copy"); }, "with its clips, to change without touching the song");
   c.disabled = i < 0;
   v.push_back(std::move(c));
   openMenu(*window(), std::move(v), at);
@@ -227,7 +227,7 @@ void ArrangeScreen::partMenu(int i, SkPoint at) {
   // the menu may stay open while the song changes: every entry looks its part up again
   auto with = [this, id = s.id](std::function<void(int)> f) { return [this, id, f] { if (const int k = fSong ? fSong->partById(id) : -1; k >= 0) f(k); }; };
   std::vector<MenuItem> v{headRow(s.name)};
-  v.push_back(entry(fPartPlay.waiting() == s.id ? "Don't take over" : "Play this part", with([this](int k) { playPart(k); })));
+  v.push_back(entry(fPartPlay.waiting() == s.id ? "Don't Take Over" : "Play This Part", with([this](int k) { playPart(k); })));
   v.push_back({"-"});
   v.push_back(headRow("It plays"));
   auto rule = [&](const char* label, int n) { v.push_back(choice(label, s.times == n, with([this, n](int k) { if (fSong->setPartRule(k, n, n && fSong->sections[(size_t)k].thenStop)) edited(false); }))); };
@@ -240,7 +240,7 @@ void ArrangeScreen::partMenu(int i, SkPoint at) {
     v.push_back(headRow("Then"));
     MenuItem then = entry("Then", {});
     then.chips = true;
-    for (bool stop : {false, true}) then.kids.push_back(choice(stop ? "Stop" : "Next part", s.thenStop == stop, with([this, stop](int k) { if (fSong->setPartRule(k, fSong->sections[(size_t)k].times, stop)) edited(false); })));
+    for (bool stop : {false, true}) then.kids.push_back(choice(stop ? "Stop" : "Next Part", s.thenStop == stop, with([this, stop](int k) { if (fSong->setPartRule(k, fSong->sections[(size_t)k].times, stop)) edited(false); })));
     v.push_back(std::move(then));
   }
   v.push_back({"-"});
@@ -254,16 +254,16 @@ void ArrangeScreen::partMenu(int i, SkPoint at) {
   col.pick = [this, id = s.id](SkColor n) { if (const int k = fSong->partById(id); k >= 0 && fSong->setSections({{k, -1, 0, "", n}}, "Part colour")) edited(false); };
   v.push_back(std::move(col));
   v.push_back(headRow("Length, in bars"));
-  MenuItem len = entry("Length, in bars", {});
+  MenuItem len = entry("Length, in Bars", {});
   len.chips = true;
   const double bar = std::max(0.25, fSong->sigs.pos(s.start + 1e-6).len);
   for (int n : {1, 2, 4, 8, 16, 32})
     len.kids.push_back(choice(std::to_string(n), std::fabs(s.len - n * bar) < 1e-6, with([this, n, bar](int k) { if (fSong->setPartLength(k, n * bar)) edited(true); })));
   v.push_back(std::move(len));
   v.push_back({"-"});
-  v.push_back(entry("Copy beside song", with([this](int k) { if (fSong->copyBeside(k) >= 0) edited(true); }), "a version to change without touching the song"));
-  if (s.side) v.push_back(entry("Put it at the end of the song", with([this](int k) { if (fSong->sideIntoSong(k, fSong->sigs.barEnd(fSong->endBeat))) edited(true); }), "or drag it down to where it belongs"));
-  MenuItem rm = entry(s.side ? "Remove, with its clips" : "Remove part's name", with([this, side = s.side](int k) { if (fSong->removePart(k)) edited(side); }), s.side ? "" : "the music stays where it is");
+  v.push_back(entry("Copy Beside Song", with([this](int k) { if (fSong->copyBeside(k) >= 0) edited(true); }), "a version to change without touching the song"));
+  if (s.side) v.push_back(entry("Put It at the End of the Song", with([this](int k) { if (fSong->sideIntoSong(k, fSong->sigs.barEnd(fSong->endBeat))) edited(true); }), "or drag it down to where it belongs"));
+  MenuItem rm = entry(s.side ? "Remove, with Its Clips" : "Remove Part's Name", with([this, side = s.side](int k) { if (fSong->removePart(k)) edited(side); }), s.side ? "" : "the music stays where it is");
   rm.danger = s.side;
   v.push_back(std::move(rm));
   openMenu(*window(), std::move(v), at);

@@ -494,7 +494,7 @@ void channelMenu(AppCore& app, int track, float x, float y) {
   const std::string id = S->tracks[track].id;
   const auto names = namesIn(channelDir(app));
   for (auto& n : names) items.push_back({n, [ap, id, n] { applyTo(*ap, ap->arrangement()->song()->trackIndex(id), n); }});
-  if (names.empty()) { ui::MenuItem none{"No channel presets yet"}; none.disabled = true; items.push_back(std::move(none)); }
+  if (names.empty()) { ui::MenuItem none{"No Channel Presets Yet"}; none.disabled = true; items.push_back(std::move(none)); }
   items.push_back({"-"});
   items.push_back({"Save “" + S->tracks[track].name + "” as a channel preset…", [ap, id] { saveFrom(*ap, ap->arrangement()->song()->trackIndex(id)); }});
   if (!names.empty()) {
@@ -580,7 +580,7 @@ void trackMenu(AppCore& app, int track, float x, float y) {
   std::vector<ui::MenuItem> items;
   const auto names = namesIn(dir);
   for (auto& n : names) items.push_back({n, [ap, f = dir / u8(n + ".421")] { add(*ap, str(f)); }});
-  if (names.empty()) { ui::MenuItem none{"No track presets yet"}; none.disabled = true; items.push_back(std::move(none)); }
+  if (names.empty()) { ui::MenuItem none{"No Track Presets Yet"}; none.disabled = true; items.push_back(std::move(none)); }
   song::Song* S = app.arrangement()->song();
   items.push_back({"-"});
   if (S && track >= 0 && track < (int)S->tracks.size()) {

@@ -528,7 +528,7 @@ std::vector<MenuItem> PianoRoll::lengthItems() {
   for (const pr::Note& n : notes) if (n.s >= clipOff - 1e-6) z = std::max(z, n.s + n.l - clipOff);
   int fit = 1;
   while (fit < 4096 && end(fit) < z - 1e-4) ++fit;
-  MenuItem f{"As long as its notes (" + pr::barsName(fit) + ")", [this, len = end(fit)] { setClipLen(len); }};
+  MenuItem f{"As Long as Its Notes (" + pr::barsName(fit) + ")", [this, len = end(fit)] { setClipLen(len); }};
   f.disabled = z <= 0;
   it.push_back(std::move(f));
   return it;

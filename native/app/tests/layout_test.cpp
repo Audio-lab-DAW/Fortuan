@@ -85,7 +85,7 @@ void controls(const std::string& out) {
   }
   win.setRoot(std::move(r));
   std::vector<ui::MenuItem> items;
-  for (const char* t : {"Cut", "Make step sequencer clip", "Warp", "Convert to the project's own tempo and key"}) items.push_back(ui::MenuItem{t});
+  for (const char* t : {"Cut", "Make Step Sequencer Clip", "Warp", "Convert to the project's own tempo and key"}) items.push_back(ui::MenuItem{t});
   items[1].shortcut = "Ctrl+Shift+E";
   items[2].kids = {ui::MenuItem{"A submenu row that is longer than its menu"}, ui::MenuItem{"Off"}};
   View* menu = openMenu(win, items, {330, 10});

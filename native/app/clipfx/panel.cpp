@@ -789,8 +789,8 @@ void ClipFx::menuItems(const std::string& id, std::vector<ui::MenuItem>& items) 
   Value c = fM->clip(id);
   if (!c.isObj() || c.get("notes").isArr()) return;
   items.push_back({"-"});
-  ui::MenuItem dev; dev.label = "Audio Clip device…"; dev.run = [this, id] { openPanel(id); }; items.push_back(dev);
-  ui::MenuItem ed; ed.label = "Edit audio";
+  ui::MenuItem dev; dev.label = "Audio Clip Device…"; dev.run = [this, id] { openPanel(id); }; items.push_back(dev);
+  ui::MenuItem ed; ed.label = "Edit Audio";
   auto kid = [&](const std::string& l, std::function<void()> f) { ui::MenuItem m; m.label = l; m.run = std::move(f); ed.kids.push_back(m); };
   kid("Remove silence…", [this, id] { openStrip(id); });
   kid("Bounce in place…", [this, id] { auto s = fM->selection(); if (s.empty()) s = {id}; openBounce(s, false); });

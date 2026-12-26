@@ -42,20 +42,20 @@ std::vector<MenuItem> slotRules(ClipsHost* H, const std::string& tid, const std:
   auto set = [=](const char* key, fm::Value v) { if (H->hSong()->setSlotKey(tid, sid, key, std::move(v))) changed(); };
 
   MenuItem click;
-  click.label = "A click on it";
+  click.label = "A Click on It";
   const std::string press = S->ses.pressOf(tid, sid);
   for (auto [id, name] : {std::pair<const char*, const char*>{"tog", "Starts and stops"}, {"hold", "Plays while held"}, {"re", "Restarts it"}})
     click.kids.push_back(pick(name, press == id, [=, m = std::string(id)] { if (H->hSong()->setSlotPress(tid, sid, m)) changed(); }));
   out.push_back(click);
 
   MenuItem start;
-  start.label = "When it starts";
+  start.label = "When It Starts";
   for (auto [id, name] : {std::pair<const char*, const char*>{"", "Goes on where the clip before it was"}, {"start", "From its beginning"}, {"sync", "As if it had played since bar 1"}})
     start.kids.push_back(pick(name, c->takeOver == id, [=, v = std::string(id)] { set("lg", v.empty() ? fm::Value() : fm::Value::str(v)); }));
   out.push_back(start);
 
   MenuItem quant;
-  quant.label = "Launch quantise";
+  quant.label = "Launch Quantise";
   for (double q : {song::SlotClip::kGlobalQ, 0.0, -1.0, 1.0, 2.0, 4.0}) {
     const bool all = q == song::SlotClip::kGlobalQ;
     quant.kids.push_back(pick(all ? std::string("As all clips (") + quantLabel(S->ses.q) + ")" : quantLabel(q), c->q == q, [=] { set("q", all ? fm::Value() : fm::Value::num(q)); }));
@@ -69,7 +69,7 @@ std::vector<MenuItem> slotRules(ClipsHost* H, const std::string& tid, const std:
   static const std::pair<const char*, const char*> kThen[] = {{"", "Keeps looping"}, {"next", "Next loop of this track"}, {"prev", "Previous loop of this track"},
                                                               {"rand", "Any loop of this track"}, {"other", "Another loop of this track"}, {"again", "Starts again"}, {"stop", "Stops"}};
   MenuItem after;
-  after.label = "After it has played";
+  after.label = "After It Has Played";
   for (auto [id, name] : kThen)
     after.kids.push_back(pick(name, then == id, [=, a = std::string(id)] { follow(a, a.empty() ? "" : orThen, chance, n); }));
   after.kids.push_back({"-"});
@@ -81,7 +81,7 @@ std::vector<MenuItem> slotRules(ClipsHost* H, const std::string& tid, const std:
   out.push_back(after);
 
   MenuItem other;
-  other.label = "Otherwise, by chance";
+  other.label = "Otherwise, by Chance";
   other.disabled = then.empty() && orThen.empty();
   for (auto [id, name] : kThen)
     other.kids.push_back(pick(name, orThen == id, [=, b = std::string(id)] { follow(then, b, chance >= 100 && !b.empty() ? 50 : chance, n); }));
@@ -91,7 +91,7 @@ std::vector<MenuItem> slotRules(ClipsHost* H, const std::string& tid, const std:
   out.push_back(other);
 
   MenuItem len;
-  len.label = "Loop length";
+  len.label = "Loop Length";
   const double bar = S->barBeats();
   std::vector<double> L = {1, 2};
   for (int b : {1, 2, 4, 8}) if (b * bar > 2 + 1e-6) L.push_back(b * bar);
