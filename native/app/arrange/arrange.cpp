@@ -159,9 +159,9 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fHear(std::
   fHeaders->grow();
   fHeaders->setGlass("tracks", true);
   analysers.left = docked->add<View>();
-  fMapSlot[0] = docked->add<View>();  // a Map left of the tracks, right of the Browser
+  fMapSlot[0] = docked->add<View>();  // a Map left of the tracks; the Browser stands outside of either
   for (View* v : fMapSlot) { v->shrink(0); YGNodeStyleSetMaxWidthPercent(v->node(), 60); }
-  fSideV = docked->add<SideRoom>();  // the Browser, left of all of it (sideRoom)
+  fSideV = docked->add<SideRoom>();  // the Browser, left or right of all of it (setSideRoom)
   fSideV->shrink(0).width(0).setHidden(true);
   buildFloats();  // what floats over the arrangement above the first track (frame_bars.cpp)
   fSongOv = body->add<SongOverview>(this);  // over the headers and the timeline while it is open

@@ -148,7 +148,8 @@ the Browser keeps the one it had. Who had every window as glass before gets thes
   only where the panes stand, at half size on a Retina screen. It follows a scroll in every frame, small changes 20 times a second.
 - `glassKeeps` (the devices, the bar): a finished picture of all that stands on the glass, so a scroll behind it paints no control.
 - A glass window over the main view shows these parts as they look (its picture is taken with them in it).
-- The Browser as glass stands in `SideOver` (app_core.cpp), over the tracks and the devices, down to the transport bar, and slides in.
+- The Browser's panel as glass stands in `SideOver` (app_core.cpp), left or right over the tracks and the devices, down to the transport
+  bar, and slides in from its side.
   Nothing moves aside for it but the Mixer, which would hide it. Solid it stands beside the song as before.
 - Lightest look: none of it, all solid (`ui::glassPart()` asks for that too).
 

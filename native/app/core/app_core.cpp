@@ -119,8 +119,9 @@ class SideOver : public ui::View {
     width(r.width()).height(r.height());
     relayout();
   }
-  void come(ui::View* glass) {  // from outside the window to its place
+  void come(ui::View* glass, bool right) {  // from outside the window, on its side, to its place
     fGlass = glass;
+    fRight = right;
     fIn.w.jump(0); fIn.to = 0;
     fIn.aim(1, 0.17);
     move(0);
@@ -135,11 +136,12 @@ class SideOver : public ui::View {
  private:
   void move(double t) {
     const float v = fIn.at(t);
-    scrollOff.fX = -std::round((1 - v) * fAt.width());
+    scrollOff.fX = (fRight ? 1 : -1) * std::round((1 - v) * fAt.width());
     if (fGlass && ui::View::alive(fGlass)) fGlass->slides = v < 1;
     invalidate();
   }
   SkRect fAt = SkRect::MakeEmpty();
+  bool fRight = false;
   ui::Glide fIn;
   ui::View* fGlass = nullptr;
 };
@@ -577,7 +579,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   auto* sideOver = root->add<SideOver>();
   fSideOver = sideOver;
   fDevices->sideHost = [this]() -> ui::View* { return ui::glassPart("browser") ? fSideOver : fArr->sideRoom(); };
+  fDevices->sideArea = [this] { return fArr->sideRoom()->parent()->winRect(); };
   fDevices->onSide = [this] { placeSide(); };
+  fUi.onLayerMove = [this](ui::View* v, SkPoint at, bool done) { fDevices->browserMoved(v, at, done); };
   fArr->onSamples = [this] {
     if (fDevices->browserShows()) { fDevices->closeBrowser(); return; }
     browserRoom();
@@ -635,7 +639,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   br->saveLook = [this](const std::string& t) { fFrame->prefs.set("browser.look", frame::Json(t)); };
   fDevices->setBrowserFloat(fFrame->prefs.text("browser.float"));
   fDevices->saveBrowserFloat = [this](const std::string& t) { fFrame->prefs.set("browser.float", frame::Json(t)); };
-  fFrame->prefs.define("browser.place", frame::Json(std::string()));  // beside the song or wide, and its width
+  fFrame->prefs.define("browser.place", frame::Json(std::string()));  // left or right of the song, and its width
   fDevices->setBrowserPlace(fFrame->prefs.text("browser.place"));
   fDevices->saveBrowserPlace = [this](const std::string& t) { fFrame->prefs.set("browser.place", frame::Json(t)); };
   br->onHear = [this](const dev::DeviceDef& d, const std::string& preset) { rest::hearPreset(*this, d, fDevices->freshDevice(d, preset, false)); };
@@ -1743,7 +1747,6 @@ void AppCore::showDevices(bool on) {
   fDevicesOn = on;
   if (on) fDevices->setFolded(false);
   fDevices->setHidden(!on || fArr->hidden());
-  if (fDevices->mapIsAside()) placeMap();
   fUi.invalidateAll();
 }
 
@@ -1753,7 +1756,6 @@ void AppCore::showArrangement(bool on) {
   if (fArrBottom) fArrBottom->setHidden(!on);
   if (fOver) fOver->setHidden(!on);
   fDevices->setHidden(!on || !fDevicesOn);
-  if (fDevices->mapIsAside()) placeMap();
   if (fGalleryRoot) fGalleryRoot->setHidden(on || fNoSong);
   fUi.invalidateAll();
 }
@@ -1810,7 +1812,7 @@ bool AppCore::newDefault() {
   return true;
 }
 
-// the Browser needs the devices only when it opens over them: beside the song it stands on its own
+// the Browser needs the devices only when it opens over them: beside the song and as a window it stands on its own
 void AppCore::browserRoom() {
   const bool aside = fDevices->browserStandsAside();
   if (aside ? !fArr->hidden() : !fDevices->hidden()) return;
@@ -1819,13 +1821,14 @@ void AppCore::browserRoom() {
   showArrangement(true);
 }
 
-// The Browser beside the song (Ilja, 25 Dec 2026, BR2): the tracks, the devices and the Mixer move over by its width.
-// It reaches down to the transport bar, so the devices stand right of it.
+// The Browser beside the song (Ilja, 25 Dec 2026, BR2; left or right, 26 Dec): the tracks, the devices and the Mixer move over by its width.
+// It reaches down to the transport bar, so the devices stand beside it.
 void AppCore::placeSide() {
   if (!fArr || !fOver) return;
   const float w = !fArr->hidden() ? fDevices->sideWidth() : 0;
+  const bool right = fDevices->browserRight();
   const bool over = ui::glassPart("browser");  // glass: over the song, which stays where it is
-  fArr->setSideRoom(over ? 0 : w);
+  fArr->setSideRoom(over ? 0 : w, right);
   bool beside = w > 0 && fDevices->parent() == fArrBottom && !fDevices->hidden();
   if (beside)  // the first in the foot, or the panel would end above what stands over them
     for (auto& k : fArrBottom->children()) {
@@ -1833,26 +1836,30 @@ void AppCore::placeSide() {
       if (!k->hidden() && k->frame().height() > 0) beside = false;
     }
   const float in = beside && !over ? w / fArrBottom->fitScale() : 0;
-  if (in != fSideIn) {
+  const bool turned = right != fSideRight;
+  fSideRight = right;
+  if (in != fSideIn || turned) {
     fSideIn = in;
-    YGNodeStyleSetMargin(fDevices->node(), YGEdgeLeft, in);
+    YGNodeStyleSetMargin(fDevices->node(), YGEdgeLeft, right ? 0 : in);
+    YGNodeStyleSetMargin(fDevices->node(), YGEdgeRight, right ? in : 0);
     fDevices->relayout();
   }
-  if (w != fSideW) {
+  if (w != fSideW || turned) {
     fSideW = w;
-    YGNodeStyleSetPosition(fOver->node(), YGEdgeLeft, w);
+    YGNodeStyleSetPosition(fOver->node(), YGEdgeLeft, right ? 0 : w);
+    YGNodeStyleSetPosition(fOver->node(), YGEdgeRight, right ? w : 0);
     fOver->relayout();
     fUi.invalidateAll();
   }
   if (over && w > 0) {
     const SkRect at = fArr->sideRoom()->parent()->winRect();
     const float h = std::floor(at.height() + (beside ? fDevices->frame().height() * fArrBottom->fitScale() : 0));
-    static_cast<SideOver*>(fSideOver)->place(SkRect::MakeXYWH(at.left(), at.top(), w, h));
+    static_cast<SideOver*>(fSideOver)->place(SkRect::MakeXYWH(right ? at.right() - w : at.left(), at.top(), w, h));
     fDevices->setSideHeight(h);
   }
-  if (fSideOver->hidden() != !(over && w > 0)) {
+  if (fSideOver->hidden() != !(over && w > 0) || (turned && over && w > 0)) {
     fSideOver->setHidden(!(over && w > 0));
-    if (over && w > 0) static_cast<SideOver*>(fSideOver)->come(fDevices->browser());
+    if (over && w > 0) static_cast<SideOver*>(fSideOver)->come(fDevices->browser(), right);
   }
   if (!over && w > 0) fDevices->setSideHeight(std::floor(fArr->sideRoom()->frame().height() + (beside ? fDevices->frame().height() * fArrBottom->fitScale() : 0)));
 }
@@ -1873,6 +1880,10 @@ void AppCore::browserSounds() {
   auto page = std::make_unique<smp::SampleBrowser>(F->lib, F->sampleHost, true, &F->sound);
   smp::SampleBrowser* P = page.get();
   P->onMarks = [B] { B->marksChanged(); };
+  F->onFolder = [this, B, P](const std::string& dir, bool open) {
+    if (open && !(fDevices->browserShows() && B->tab() == dev::BrowserDrawer::Samples)) showBrowserTab(dev::BrowserDrawer::Samples);
+    P->showFolder(dir);
+  };
   auto color = [](int tag) { return tag ? dev::kTagColors[tag - 1] : 0u; };
   auto bits = [color](const smp::Sample& s) {
     unsigned b = 0;

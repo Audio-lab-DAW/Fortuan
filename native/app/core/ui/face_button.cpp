@@ -18,7 +18,6 @@ FaceButton::FaceButton(Face f, const std::string& pic, const std::string& text, 
     : Button(text, std::move(click)), fFace(f), fPic(!pic.empty()), fBare(text.empty()), fG(glyphNamed(pic)), fCol(col), fSaid(name) {
   if (fBare) { fLabel->setHidden(true); padding(0); width(28); }
   if (fPic) shrink(0);
-  if (f == Tab) outset = std::max(outset, 5.f);  // its line stands under it
   fLabel->colorFn = [this](const Theme& t) { return ink(t); };
   room();
 }
@@ -76,10 +75,11 @@ SkColor FaceButton::ink(const Theme& t) const {
 void FaceButton::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
   const Theme& t = x.th;
-  const float cx = fBare || fBrief ? b.centerX() : fTight > 0 ? 12 + std::max(0.f, (fTight - const_cast<FaceButton*>(this)->tightWidth()) / 2) : 16.f;
+  const float cx = fBare || fBrief ? b.centerX() - (lists ? 5 : 0) : fTight > 0 ? 12 + std::max(0.f, (fTight - const_cast<FaceButton*>(this)->tightWidth()) / 2) : 16.f;
   if (!flatNow()) {
     Button::paint(c, x);
     if (fPic) picture(c, {cx, b.centerY()}, !enabled() ? t.dis : fOn ? SK_ColorWHITE : fCol ? mix(fCol, t.btnInk, 0.8f) : t.btnInk);
+    if (lists && (fBare || fBrief)) drawListArrow(c, {b.right() - 7, b.centerY() + 0.5f}, withAlpha(ink(t), 0.72f));
     return;
   }
   const bool hot = hovered() && enabled(), down = fPressed && hovered();
@@ -91,7 +91,13 @@ void FaceButton::paint(SkCanvas* c, const Ctx& x) {
   lit.ready();
   switch (fFace) {
     case Tab:
-      if (hot && !fOn) box(c, b, rad, withAlpha(t.ink, down ? 0.1f : 0.06f));
+      if (fOn) {
+        box(c, b, rad, t.strip);
+        SkPaint p = solid(withAlpha(t.ink, 0.14f));
+        p.setStyle(SkPaint::kStroke_Style);
+        p.setStrokeWidth(1);
+        c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad), p);
+      } else if (hot) box(c, b, rad, withAlpha(t.ink, down ? 0.1f : 0.06f));
       break;
     case Choice:
       if (fOn) box(c, b.makeInset(2, 2), t.radius, hot ? mix(t.accentFill, SK_ColorWHITE, 0.92f) : t.accentFill);
@@ -118,6 +124,7 @@ void FaceButton::paint(SkCanvas* c, const Ctx& x) {
     case Key: break;
   }
   if (fPic) picture(c, {cx, b.centerY()}, fCol && enabled() ? fCol : fG.solid && enabled() ? t.ink : ink(t));  // (a logo keeps its own white)
+  if (lists && (fBare || fBrief)) drawListArrow(c, {b.right() - 7, b.centerY() + 0.5f}, withAlpha(ink(t), 0.72f));
   if (fFace == Drop && !fBrief) {
     const float ax = b.right() - 12, ay = b.centerY() + 1.5f;
     SkPathBuilder a;
@@ -129,11 +136,6 @@ void FaceButton::paint(SkCanvas* c, const Ctx& x) {
     p.setStrokeWidth(1.4f);
     c->drawPath(a.detach(), p);
   }
-}
-
-void FaceButton::paintOver(SkCanvas* c, const Ctx& x) {
-  Button::paintOver(c, x);
-  if (flatNow() && fFace == Tab && fOn) c->drawRect(SkRect::MakeLTRB(0, bounds().bottom() + kTabLine - 1, bounds().right(), bounds().bottom() + kTabLine + 1), solid(x.th.accent));
 }
 
 void ChoiceBox::paint(SkCanvas* c, const Ctx& x) {

@@ -356,6 +356,9 @@ class LinuxWindow : public fn::Host {
     static constexpr SDL_DialogFileFilter kinds[] = {{"All files", "*"}, {"Fortuan songs", "421"}};
     SDL_ShowOpenFileDialog(answered, new Asked{std::move(done), this}, win, kinds, 2, nullptr, true);
   }
+  void openFolderDialog(std::function<void(std::string)> done) override {
+    SDL_ShowOpenFolderDialog(answered, new Asked{[done = std::move(done)](std::vector<std::string> v) { done(v.empty() ? "" : v[0]); }, this}, win, nullptr, false);
+  }
   void saveFileDialog(const std::string& suggested, std::function<void(std::string)> done) override {
     std::string at = suggested;
     if (at.find('/') == std::string::npos)

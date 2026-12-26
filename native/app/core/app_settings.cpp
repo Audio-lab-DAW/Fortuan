@@ -147,10 +147,7 @@ void AppCore::applyRates() {
 }
 
 void AppCore::placeMap() {
-  if (!fArrBottom) return;
-  const bool aside = fDevices->mapIsAside() && !fDevices->hidden(), foot = fArr->mapDock().side == ui::MapSide::Bottom;
-  fArr->showMap(fFrame->prefs.flag("layout.map") && !(aside && foot));
-  fArr->otherAside(aside && !foot);
+  if (fArrBottom) fArr->showMap(fFrame->prefs.flag("layout.map"));
 }
 
 // The Map's side and the order of the rows say the same: over the tracks, or under them. `sideFirst`: the side was chosen
@@ -223,15 +220,7 @@ void AppCore::wireSettings() {
   if (fArrBottom) fArr->placeMap(ui::mapSideOf(p.text("layout.mapSide")));  // first: the others stand on the sides it leaves
   fArr->setOtherMaps(p.text("map.others"));
   applyLayout();
-  fDevices->mapRoom = [this] {
-    ui::ArrMapPanel* m = fArr->mapAt(ui::MapSide::Bottom);
-    return m && fArr->mapShown(m) ? m->frame().height() : 0.f;
-  };
-  fDevices->onMapAside = [this] { placeMap(); };
-  fArr->onMapShown = [this](bool on) {
-    if (on) fDevices->mapBack();
-    fFrame->prefs.set("layout.map", frame::Json(on));
-  };
+  fArr->onMapShown = [this](bool on) { fFrame->prefs.set("layout.map", frame::Json(on)); };
   fArr->onMapSide = [this](ui::MapSide s) { fFrame->prefs.set("layout.mapSide", frame::Json(std::string(ui::mapSideId(s)))); };
   fArr->onSeveralMaps = [this](bool on) { fFrame->prefs.set("layout.mapSeveral", frame::Json(on)); };
   fArr->onOtherMaps = [this] { fFrame->prefs.set("map.others", frame::Json(fArr->otherMaps())); };

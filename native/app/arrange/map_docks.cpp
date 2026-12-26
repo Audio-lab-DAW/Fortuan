@@ -110,14 +110,8 @@ void ArrangeScreen::placeOthers() {
     if (d->home || d->slide) dockMap(*d, !hid && d->slide);
     View* to = d->map->parent();
     if (std::unique_ptr<View> own = to->takeChild(d->map)) to->addChild(std::move(own));
-    showDock(*d, d->on && !(fOthersAside && d->side == MapSide::Bottom));
+    showDock(*d, d->on);
   }
-}
-
-void ArrangeScreen::otherAside(bool on) {
-  if (on == fOthersAside) return;
-  fOthersAside = on;
-  placeOthers();
 }
 
 void ArrangeScreen::moveMap(ArrMapPanel* m, MapSide s) {
@@ -158,7 +152,7 @@ bool ArrangeScreen::addMap(MapSide s) {
   listMaps();
   d->map->songChanged();
   d->map->refChanged();
-  showDock(*d, !(fOthersAside && s == MapSide::Bottom));
+  showDock(*d, true);
   if (onOtherMaps) onOtherMaps();
   return true;
 }
