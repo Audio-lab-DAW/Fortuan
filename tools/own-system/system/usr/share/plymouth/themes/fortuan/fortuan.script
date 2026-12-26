@@ -21,7 +21,7 @@ for (i = 0; i < 16; i++) {
   sign[i] = put(sized("sign" + i + ".png", 45, 88), midx + ((i - row * 8) * 45 - 180) * u, midy + (82 - (1 - row) * 252) * u, 2);   // 26 above the logo, 26 below it
   sign[i].SetOpacity(0.1);
 }
-global.lines = 0; global.at = 0; global.creep = 0; global.ready = 0; global.shown = 0; global.lit = 0; global.time = 0;
+global.line[0] = 0; global.lines = 0; global.at = 0; global.creep = 0; global.ready = 0; global.shown = 0; global.lit = 0; global.time = 0;
 font = "DejaVu Sans Mono " + Math.Int(8.5 * u);
 
 fun message(text) {
@@ -30,14 +30,14 @@ fun message(text) {
   if (cut == 0) return;
   name = text.SubString(0, cut); what = text.SubString(cut + 1, n);
   if (name == "fortuan") global.ready = 1;
-  for (i = 0; i < global.lines; i++) { line[i].y -= 17 * u; line[i].a.SetY(Math.Int(line[i].y)); line[i].b.SetY(Math.Int(line[i].y)); line[i].c.SetY(Math.Int(line[i].y)); }
+  for (i = 0; i < global.lines; i++) { global.line[i].y -= 17 * u; global.line[i].a.SetY(Math.Int(global.line[i].y)); global.line[i].b.SetY(Math.Int(global.line[i].y)); global.line[i].c.SetY(Math.Int(global.line[i].y)); }
   k = global.lines; global.lines++;
   tenth = Math.Int(global.time * 10); second = Math.Int(tenth / 10);
-  line[k].y = Window.GetY() + high - 40 * u;
+  global.line[k].y = Window.GetY() + high - 40 * u;
   x = Window.GetX() + 26 * u;
-  line[k].a = put(Image.Text(second + "." + (tenth - second * 10), 0.5, 0.54, 0.72, 0.4, font), x, line[k].y, 4);
-  line[k].b = put(Image.Text(name, 0.66, 0.7, 0.88, 0.62, font), x + 44 * u, line[k].y, 4);
-  line[k].c = put(Image.Text(what, 0.5, 0.54, 0.72, 0.62, font), x + 128 * u, line[k].y, 4);
+  global.line[k].a = put(Image.Text(second + "." + (tenth - second * 10), 0.5, 0.54, 0.72, 0.4, font), x, global.line[k].y, 4);
+  global.line[k].b = put(Image.Text(name, 0.66, 0.7, 0.88, 0.62, font), x + 44 * u, global.line[k].y, 4);
+  global.line[k].c = put(Image.Text(what, 0.5, 0.54, 0.72, 0.62, font), x + 128 * u, global.line[k].y, 4);
   global.creep = 0;
 }
 Plymouth.SetDisplayMessageFunction(message);

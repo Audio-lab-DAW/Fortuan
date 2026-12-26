@@ -58,6 +58,10 @@ wpasupplicant
 systemd-timesyncd
 libcurl4t64
 ca-certificates
+# Updates
+curl
+jq
+xz-utils
 # What Fortuan opens when it is there
 libxcursor1
 libxi6

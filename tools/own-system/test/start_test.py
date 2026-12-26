@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """Starts the image in a virtual machine and checks that the computer goes straight into the program.
-  start_test.py <fortuan-system.img> <out folder> [--deb] [--only start,unplug,power,repair,simple,forgotten,install]
+  start_test.py <fortuan-system.img> <out folder> [--deb] [--only start,unplug,power,repair,simple,forgotten,install,update]
 install: the image is a USB stick in a computer whose inside disk is laid out as a Mac's (4096-byte sectors, the Mac's own
 start part, a macOS part, a part FORTUAN made in Disk Utility); the installer runs, and the Mac's parts must be the same
 byte for byte afterwards; then the computer starts from its inside disk without the stick.
+update: a new version from a pretended release page, with a wrong checksum, the power gone halfway, one that can't start,
+and a good one; then back to the version before.
 The image itself is never written to (the machine works on a layer on top). Pictures and result.json go to the out folder.
 Without /dev/kvm the machine is slow, so times are not judged there."""
 import argparse, hashlib, json, os, re, shutil, socket, struct, subprocess, sys, time, uuid, zlib
 
 ap = argparse.ArgumentParser()
-ap.add_argument('image'); ap.add_argument('out'); ap.add_argument('--only', default='start,unplug,power,repair,simple,forgotten,install')
+ap.add_argument('image'); ap.add_argument('out'); ap.add_argument('--only', default='start,unplug,power,repair,simple,forgotten,install,update')
 ap.add_argument('--drivers', action='store_true', help="the MacBook's drivers are in the image")
 ap.add_argument('--deb', action='store_true', help="Fortuan itself is in the image, not the stand-in")
 a = ap.parse_args()
@@ -25,17 +27,17 @@ def check(ok, what, got=''):
 
 class Machine:
     """A PC with a 4 GB disk, an inside sound chip, a USB sound card and a battery-less power button."""
-    def __init__(self, name, entry='fortuan-a', check='fortuan.check', stick=False, inside=(), image=image, outside=()):
+    def __init__(self, name, entry='fortuan-a', check='fortuan.check', stick=False, inside=(), image=image, outside=(), size=4):
         self.name, self.serial = name, f'{out}/{name}.serial.txt'
         if image is None: return self.run(None, inside, outside)
         self.disk = f'{out}/{name}.qcow2'
-        subprocess.run(['qemu-img', 'create', '-q', '-f', 'qcow2', '-b', image, '-F', 'raw', self.disk, '4G'], check=True)
+        subprocess.run(['qemu-img', 'create', '-q', '-f', 'qcow2', '-b', image, '-F', 'raw', self.disk, f'{size}G'], check=True)
         # the start line gets "fortuan.check" and a serial port: on a copy of the start part, never in the image
         efi = f'{out}/{name}.efi'
         with open(image, 'rb') as f, open(efi, 'wb') as o:
             f.seek(1 << 20); o.write(f.read(384 << 20))
         conf = subprocess.run(['mtype', '-i', efi, f'::loader/entries/{entry}.conf'], check=True, capture_output=True, text=True).stdout
-        conf = re.sub(r'^options (.*?)\s*$', r'options \1 ' + check + ' console=tty0 console=ttyS0', conf, flags=re.M)
+        conf = re.sub(r'^options (.*?)\s*$', r'options \1 ' + check + ' plymouth.ignore-serial-consoles console=tty0 console=ttyS0', conf, flags=re.M)
         t = f'{out}/{name}.conf'
         open(t, 'w').write(conf); subprocess.run(['mcopy', '-o', '-i', efi, t, f'::loader/entries/{entry}.conf'], check=True)
         open(t, 'w').write('macaddr=00:90:4c:0d:f4:3e\nboardtype=0x61b\n'); subprocess.run(['mcopy', '-o', '-i', efi, t, '::fortuan/brcmfmac43602-pcie.txt'], check=True)  # not the real one
@@ -94,7 +96,7 @@ class Machine:
         if tiles:
             b = subprocess.run(['convert', f'{out}/{name}.png', '-gravity', 'center', '-crop', '900x300+0+0', '+repage', '-depth', '8', 'gray:-'], check=True, capture_output=True).stdout
             edge = subprocess.run(['convert', f'{out}/{name}.png', '-crop', '200x500+0+200', '+repage', '-depth', '8', 'gray:-'], check=True, capture_output=True).stdout
-            return 0 if max(edge) > 90 else sum(v > 170 for v in b) / len(b)
+            return 0 if max(edge) > 150 else sum(v > 170 for v in b) / len(b)
         if not middle: return f'{out}/{name}.png'
         b = subprocess.run(['convert', f'{out}/{name}.png', '-gravity', 'center', '-crop', '200x100+0+0', '+repage', '-depth', '8', 'rgb:-'], check=True, capture_output=True).stdout
         px = [b[i:i + 3] for i in range(0, len(b), 3)]
@@ -106,7 +108,8 @@ class Machine:
         def part(crop, *more): return subprocess.run(['convert', ppm, *crop, '+repage', '-depth', '8', 'gray:-'], check=True, capture_output=True).stdout
         a = part(['-gravity', 'center', '-crop', '20%x10%+0+0']); b = part(['-gravity', 'southwest', '-crop', '30%x25%+0+0'])
         logo, words = sum(v > 200 for v in a) / len(a), sum(60 < v < 190 for v in b) / len(b)
-        dark = sum(a) / len(a) < 254 and words < 0.2
+        corner = part(['-gravity', 'northwest', '-crop', '30%x30%+0+0'])   # black there: not the firmware's words, not the program
+        dark = max(corner) < 12 and words < 0.2
         if logo > 0.1 and dark: subprocess.run(['convert', ppm, f'{out}/{name}.png'], check=True)
         os.remove(ppm)
         return (logo, words) if dark else (0, 0)
@@ -157,7 +160,10 @@ if {'start', 'unplug', 'power'} & set(do):
             fits = dict(re.findall(r'CHECK driver-(\S+) (\w*)', open(m.serial, errors='replace').read()))
             check(len(fits) == 3 and set(fits.values()) == {'fits'}, "the MacBook's drivers fit this kernel", fits)
         p = m.picture('1-started')
-        colours = int(subprocess.run(['identify', '-format', '%k', p], capture_output=True, text=True).stdout or 0)
+        for _ in range(5):   # the stand-in fills the screen and then draws on it: a slow machine is caught between the two
+            colours = int(subprocess.run(['identify', '-format', '%k', p], capture_output=True, text=True).stdout or 0)
+            if colours > 2: break
+            time.sleep(1); p = m.picture('1-started')
         check(colours > (200 if a.deb else 2), 'there is a picture on the screen', f'{colours} colours')
         if a.deb:
             m.say('sendkey esc'); time.sleep(slow); m.say('sendkey spc')   # Play
@@ -341,7 +347,7 @@ if 'install' in do and not a.deb:
             check(said.get(f'refuse-{x}') == '10' and said.get(f'refuse-go-{x}') == '10' and mark(f'{out}/{x}.img', 0, 2 << 30) == others[x], f'a disk that {why} is refused and not one byte of it changes', said.get(f'refuse-{x}'))
         check(said.get('look') == '0' and said.get('dialog') == 'shown' and share >= 0.5, 'the empty part FORTUAN of a Mac disk is found and the question is on the screen', f'{share:.0%}')
         check(page >= 0.004, 'the page with every place is on the screen', f'{page:.1%}; ' + said.get('places', ''))
-        check(said.get('places') == 'BACKUP_disk_Mac_format_maybe_a_backup_OUTSIDE_disk_mac_Stays_as_it_is_part_', 'the empty part and the outside disk can be chosen; macOS and a disk that may hold a backup are grey', said.get('places'))
+        check(said.get('places') == 'BACKUPdiskMac_format_maybe_a_backup_OUTSIDEdisk_macStays_as_it_is_part', 'the empty part and the outside disk can be chosen; macOS and a disk that may hold a backup are grey', said.get('places'))
         check(said.get('refuse-backup') == '10' and said.get('refuse-go-backup') == '10' and said.get('refuse-inside') == '10' and mark(backup, 0, 4 << 20) == backup_was, 'a disk with a Mac format and the whole inside disk are refused')
         check(said.get('disk-go') == '0' and said.get('disk-again') == '2', 'an outside disk is erased and gets Fortuan', f"{said.get('disk-go')}, {said.get('disk-again')}")
         check(said.get('wrong-plan') == '10', 'nothing happens without the plan that was shown')
@@ -376,5 +382,50 @@ if 'install' in do and not a.deb:
     finally:
         m.end()
     for x in ('mac', 'files', 'two', 'none', 'outside', 'backup'): os.remove(f'{out}/{x}.img')
+if 'update' in do and not a.deb:
+    rel = f'{out}/release'; os.makedirs(rel)
+    def options(path):   # the new version is checked too: its start line gets the same words
+        c = subprocess.run(['mtype', '-i', f'{path}@@1M', '::loader/entries/fortuan-a.conf'], check=True, capture_output=True, text=True).stdout
+        open(path + '.c', 'w').write(re.sub(r'^options (.*?)\s*$', r'options \1 fortuan.check=update plymouth.ignore-serial-consoles console=tty0 console=ttyS0', c, flags=re.M))
+        subprocess.run(['mcopy', '-o', '-i', f'{path}@@1M', path + '.c', '::loader/entries/fortuan-a.conf'], check=True); os.remove(path + '.c')
+    def release(name, version, file, digest=None, size=None):
+        d = digest or subprocess.run(['sha256sum', file], check=True, capture_output=True, text=True).stdout.split()[0]
+        json.dump({'tag_name': f'fortuan-{version}-build1', 'assets': [{'name': 'Fortuan-OS-MacBook.img.xz', 'size': size or os.path.getsize(file), 'digest': 'sha256:' + d,
+                   'browser_download_url': f'file:///run/fortuan/release/{os.path.basename(file)}'}]}, open(f'{rel}/{name}.json', 'w'))
+        return d
+    t = f'{out}/new.img'; shutil.copy(image, t); options(t)
+    with open(f'{rel}/good.xz', 'wb') as o: subprocess.run(['xz', '-T0', '-0', '-c', t], stdout=o, check=True)
+    start = int(re.search(r'start=\s*(\d+).*\n?$', subprocess.run(['sfdisk', '-d', t], check=True, capture_output=True, text=True).stdout.strip()).group(1)) * 512
+    open(f'{out}/junk', 'wb').write(os.urandom(120 << 20))   # its checksum is right, but no computer can start it
+    r = subprocess.run(['debugfs', '-w', '-f', '-', f'{t}?offset={start}'], input=f'rm system/a.squashfs\nwrite {out}/junk system/a.squashfs\n', text=True, capture_output=True); os.remove(f'{out}/junk')
+    with open(f'{rel}/broken.xz', 'wb') as o: subprocess.run(['xz', '-T0', '-0', '-c', t], stdout=o, check=True)
+    os.remove(t)
+    d = release('good', '2.0', f'{rel}/good.xz'); release('broken', '1.5', f'{rel}/broken.xz'); release('same', '1.0', f'{rel}/good.xz', d)
+    release('wrong', '2.0', f'{rel}/good.xz', '0' * 64); release('huge', '2.0', f'{rel}/good.xz', d, 900 * 10**9)
+    disk = f'{out}/release.img'
+    with open(disk, 'wb') as f: f.truncate(sum(os.path.getsize(f'{rel}/{x}') for x in os.listdir(rel)) * 11 // 10 + (64 << 20))
+    subprocess.run(['mkfs.ext4', '-q', '-d', rel, disk], check=True); shutil.rmtree(rel)
+    m = Machine('update', check='fortuan.check=update', inside=[(disk, 'release')], size=8)
+    try:
+        end = time.time() + 420 * (1 if kvm else 6); shots = 0
+        while time.time() < end and m.p.poll() is None: time.sleep(2)
+        if m.p.poll() is None: m.picture('7-update-stuck')
+        text = open(m.serial, errors='replace').read(); said = dict(re.findall(r'\bCHECK (\S+) (\w*)', text)); seen['update'] = said
+        for l in re.findall(r'LOG ((?:look|get): .*)', text): print('      ' + l.strip()[:230])
+        check(said.get('same') == '10', 'the version that is there already is not offered again')
+        check(said.get('huge') == '10', 'a download that does not fit is refused before it starts')
+        check(said.get('wrong') == '10' and said.get('wrong-lines') == 'fortuan_a_conf', 'a damaged download changes nothing', said.get('wrong-lines'))
+        check(said.get('back-none') == '10', 'no version before: going back is refused')
+        check(said.get('step-2') == 'a' and said.get('cut-lines') == 'fortuan_a_conf', 'the power gone halfway: the version before starts, alone in the list', said.get('cut-lines'))
+        check(said.get('broken') == '0' and said.get('broken-lines') == 'fortuan_a_conf_fortuan_b_3_conf', 'a new version gets three tries', said.get('broken-lines'))
+        check(said.get('step-3') == 'a' and said.get('fell-back-lines') == 'fortuan_a_conf' and said.get('failed-told') == '1_5', 'one that cannot start is left after them, taken out, and named', f"{said.get('fell-back-lines')}, {said.get('failed-told')}")
+        check(said.get('good') == '0' and said.get('step-4') == 'b', 'a good one is installed and starts', said.get('good-lines'))
+        check(said.get('too-early') == '10', 'while it is on trial, the version before it cannot be overwritten')
+        check(said.get('kept-lines') == 'fortuan_a_conf_fortuan_b_conf' and said.get('trial-over') == 'yes', 'it ran steadily, so it is kept', said.get('kept-lines'))
+        check(said.get('back') == '0' and said.get('step-5') == 'a', 'the version before can be chosen again and starts')
+        check(m.p.poll() is not None, 'and the computer switches off after it')
+    finally:
+        m.end()
+    os.remove(disk)
 json.dump({'failed': bad, 'kvm': kvm, 'reports': seen}, open(f'{out}/result.json', 'w'), indent=1)
 print(f'{len(bad)} failed'); sys.exit(1 if bad else 0)

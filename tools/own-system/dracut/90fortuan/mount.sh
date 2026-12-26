@@ -20,7 +20,7 @@ keep() {  # <name in data/> <place in the system> <mode>
 }
 say() { command -v plymouth > /dev/null && plymouth display-message --text="$1|$2" 2>/dev/null; }   # the start screen's faint lines
 say system "Fortuan OS $(sed 's/ .*//' "$F/system/etc/fortuan-system/version" 2>/dev/null), kernel $(uname -r)"
-say disk "checked, $(df -h "$D" | awk 'NR == 2 { sub("G", " GB", $4); print $4 }') free"
+say disk "checked, $(df -k "$D" | awk 'NR == 2 { printf "%.1f GB", $4 / 1048576 }') free"
 keep home /home 0755
 [ -d "$D/data/home/fortuan" ] || { mkdir -p "$D/data/home/fortuan"; chown 1000:1000 "$D/data/home/fortuan"; chmod 0750 "$D/data/home/fortuan"; }
 keep wifi /etc/NetworkManager/system-connections 0700

@@ -261,19 +261,23 @@ fi
 mount -t ext4 -o noatime "$po" $T || fail 30 "Fortuan's part does not open."
 mount -t vfat "$ps" $S || fail 30 "The start part does not open."
 mkdir -p $T/system $T/data
-src=/run/fortuan/disk/system/a.squashfs; big=$(stat -c %s $src)
+slot=$(sed -n 's/.*fortuan\.system=\([ab]\).*/\1/p' /proc/cmdline); [ -n "$slot" ] || slot=a   # an updated stick runs its place b
+src=/run/fortuan/disk/system/$slot.squashfs; big=$(stat -c %s $src)
 say "Copying the system"
 cp $src $T/system/a.new & c=$!
 while kill -0 $c 2>/dev/null; do pct $((10 + $(stat -c %s $T/system/a.new 2>/dev/null || echo 0) * 55 / big)); sleep 1; done
 wait $c || fail 30 "The system could not be copied."
 sync; say "Comparing the copy with the stick"; pct 68
 cmp -s $src $T/system/a.new || fail 30 "The copy of the system is not the same as on the stick."
-mv $T/system/a.new $T/system/a.squashfs
+mv $T/system/a.new $T/system/a.squashfs; rm -f /run/fortuan/install/to/system/b.squashfs
 say "Copying the start files"; pct 80
 id=$(f PARTUUID "$po")
 [ -n "$id" ] || fail 30 "Fortuan's part has no name to start from."
 rm -rf $S/EFI.new $S/fortuan.new $S/loader.new
-( cd $F && for x in EFI fortuan loader; do cp -r "$x" "$S/$x.new" || exit 1; done ) || fail 30 "The start files could not be copied."
+mkdir -p $S/fortuan.new/a && cp -r $F/EFI $S/EFI.new && cp -r $F/loader $S/loader.new && cp $F/fortuan/$slot/linux $F/fortuan/$slot/initrd $S/fortuan.new/a/ || fail 30 "The start files could not be copied."
+# one start line, for place a, kept for good: no tries to count
+one=$(ls $F/loader/entries/fortuan-$slot.conf $F/loader/entries/fortuan-$slot+*.conf 2>/dev/null | head -1)
+sed "s,/fortuan/$slot/,/fortuan/a/,; s/fortuan\.system=$slot/fortuan.system=a/; s/ rd.shell=0 rd.emergency=reboot panic=10//" "$one" > $W/line && rm -f /run/fortuan/install/start/loader.new/entries/fortuan-[ab].conf /run/fortuan/install/start/loader.new/entries/fortuan-[ab]+*.conf && cp $W/line $S/loader.new/entries/fortuan-a.conf || fail 30 "The start line could not be written."
 for e in $S/loader.new/entries/*.conf; do sed -i "s/fortuan\.disk=[0-9A-Fa-f-]*/fortuan.disk=$id/" "$e"; done
 grep -q "fortuan.disk=$id" $S/loader.new/entries/fortuan-a.conf || fail 30 "The start line could not be written."
 for x in EFI fortuan loader; do rm -rf "$S/$x"; mv "$S/$x.new" "$S/$x"; done

@@ -24,14 +24,23 @@ again() {   # Fortuan saves and ends (it gets 10 s, then it is ended), and the s
 }
 L=/usr/lib/fortuan-system
 stick() { [ "$(lsblk -dno TRAN "/dev/$(lsblk -no PKNAME "$(findmnt -no SOURCE /run/fortuan/disk)")" 2>/dev/null)" = usb ]; }
+spare() { local o=b; grep -q fortuan.system=b /proc/cmdline && o=a; [ -s /run/fortuan/disk/system/$o.squashfs ]; }
+back() {
+  local why
+  zenity --question --no-markup --width=520 --title="Previous Version" --ok-label="Restart" --cancel-label="Cancel" --text="Go back to the version before this one? Songs and settings stay." || return
+  if why=$(sudo -n "$L/update" back); then systemctl reboot; else zenity --error --no-markup --text="$(echo "$why" | sed -n 's/^WHY=//p')"; fi
+}
 macos() { lsblk -lno PARTTYPE,TRAN 2>/dev/null | grep -qi -e 7c3457ef-0000-11aa-aa11-00306543ecac -e 48465300-0000-11aa-aa11-00306543ecac; }
 more() {
-  local tiles=(--title More --tile "wifi|wifi|Wi-Fi||w")
+  local tiles=(--title More --tile "wifi|wifi|Wi-Fi||w" --tile "update|down|Update Fortuan||u")
   stick && tiles+=(--tile "install|part|Install Fortuan||i")
   tiles+=(--tile "stage|check|Stage Check, 2 Minutes||s" --tile "about|about|About||a")
+  spare && tiles+=(--tile "back|restart|Previous Version||p")
   case "$("$L/fortuan-power" "${tiles[@]}" --small "back|Back")" in
     wifi) wifi ;;
     install) "$L/install-ask" ;;
+    update) "$L/update-ask" ;;
+    back) back ;;
     stage) "$L/stage-check" ask ;;
     about) zenity --info --no-markup --width=640 --title="About" --text="$("$L/report" about)" ;;
   esac
@@ -48,6 +57,8 @@ Your songs are safe. Restarting may help." --tile "open|open|Try Again||o") ;;
   macos && ask+=(--tile "macos|mac|Restart in macOS||m")
   ask+=(--tile "off|off|Shut Down||s" "${small[@]}" --small "more|More")
   [ "$why" = button ] && ask+=(--small "cancel|Cancel")
+  f=$(cat /run/fortuan/disk/data/update/failed 2>/dev/null) && [ "$why" = button ] && ask+=(--text "Fortuan $f did not start here.
+You have the version before it.")
   case "$("$L/fortuan-power" "${ask[@]}" --status "$("$L/report" health | paste -sd'|' - | sed 's/|/   ·   /g')")" in
     off) systemctl poweroff; exit 0 ;;
     restart) systemctl reboot; exit 0 ;;

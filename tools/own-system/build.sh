@@ -71,9 +71,12 @@ echo LANG=C.UTF-8 > "$R/etc/default/locale"
 chroot "$R" systemctl mask -q sleep.target suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target \
   systemd-suspend.service systemd-hibernate.service systemd-hybrid-sleep.service systemd-suspend-then-hibernate.service \
   apt-daily.timer apt-daily-upgrade.timer dpkg-db-backup.timer man-db.timer motd-news.timer e2scrub_all.timer fstrim.timer \
-  systemd-boot-random-seed.service systemd-pstore.service getty@tty1.service NetworkManager-wait-online.service systemd-networkd-wait-online.service 2>/dev/null
-chroot "$R" systemctl enable -q fortuan-starting.service fortuan-session.service fortuan-prepare.service fortuan-report.service fortuan-check.service fortuan-wifi.service NetworkManager.service systemd-timesyncd.service
+  plymouth-quit.service plymouth-quit-wait.service systemd-boot-random-seed.service systemd-pstore.service getty@tty1.service NetworkManager-wait-online.service systemd-networkd-wait-online.service 2>/dev/null
+chroot "$R" systemctl enable -q fortuan-good.service fortuan-starting.service fortuan-session.service fortuan-prepare.service fortuan-report.service fortuan-check.service fortuan-wifi.service NetworkManager.service systemd-timesyncd.service
 chroot "$R" systemctl set-default -q multi-user.target
+# the first moments take the theme from this alternative, not from plymouthd.conf: without it they show a plain spinner
+T=/usr/share/plymouth/themes; chroot "$R" update-alternatives --quiet --install $T/default.plymouth default.plymouth $T/fortuan/fortuan.plymouth 900
+chroot "$R" update-alternatives --quiet --set default.plymouth $T/fortuan/fortuan.plymouth
 chroot "$R" dracut --quiet --force --no-hostonly --no-hostonly-cmdline --kver "$KVER" --zstd --add "fortuan plymouth" ${early:+--force-drivers "$early"} \
   --omit "network network-manager nfs iscsi nbd fcoe multipath mdraid dmraid dm lvm crypt btrfs lunmask nvdimm resume tpm2-tss systemd-cryptsetup systemd-hibernate-resume kernel-network-modules qemu-net ssh-client cifs biosdevname memstrack" \
   /boot/initrd.fortuan
@@ -98,9 +101,9 @@ touch "$D/data/grow"   # a stick of any size: the last part grows once, at the f
 echo "== the start menu"
 ID=$(cat /proc/sys/kernel/random/uuid)
 # hidden; the space bar held while starting shows it
-printf 'default fortuan-a.conf\ntimeout 0\neditor no\nconsole-mode keep\n' > "$E/loader/loader.conf"
+printf 'default fortuan-[ab].conf\ntimeout 0\neditor no\nconsole-mode keep\n' > "$E/loader/loader.conf"
 entry() {  # <file> <name> <more>
-  printf 'title %s\nlinux /fortuan/a/linux\ninitrd /fortuan/a/initrd\noptions fortuan.disk=%s fortuan.system=a systemd.gpt_auto=no nohibernate usbcore.autosuspend=-1 nowatchdog consoleblank=0 efi_pstore.pstore_disable=1 firmware_class.path=/run/fortuan/disk/data/firmware %s\n' "$2" "$ID" "$3" > "$E/loader/entries/$1.conf"
+  printf 'title %s\nsort-key fortuan\nversion 1\nlinux /fortuan/a/linux\ninitrd /fortuan/a/initrd\noptions fortuan.disk=%s fortuan.system=a systemd.gpt_auto=no nohibernate usbcore.autosuspend=-1 nowatchdog consoleblank=0 efi_pstore.pstore_disable=1 firmware_class.path=/run/fortuan/disk/data/firmware %s\n' "$2" "$ID" "$3" > "$E/loader/entries/$1.conf"
 }
 entry fortuan-a "Fortuan" "quiet splash loglevel=3 rd.udev.log_level=3 vt.global_cursor_default=0"
 entry fortuan-text "Fortuan, showing what happens while it starts" "loglevel=6 systemd.show_status=1 vt.global_cursor_default=0"

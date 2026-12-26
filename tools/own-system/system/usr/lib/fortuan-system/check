@@ -12,7 +12,7 @@ for m in /usr/lib/modules/$(uname -r)/updates/*.ko; do
   n=$(basename "$m" .ko); modprobe "$n" && say "driver-$n" "$(modinfo -n "$n" | grep -q /updates/ && echo fits)"
 done
 own=$(lsblk -dno TRAN "/dev/$(lsblk -no PKNAME "$(findmnt -no SOURCE /run/fortuan/disk)")" 2>/dev/null)
-if grep -q 'fortuan.check=install' /proc/cmdline && [ "$own" = usb ]; then
+if grep -q 'fortuan.check=install' /proc/cmdline && [ -n "$(lsblk -dno SERIAL | grep -x mac)" ] && [ "$own" = usb ]; then
   # Started from a stick, with four inside disks named by their serial numbers: "mac" is a Mac's disk with an empty part
   # FORTUAN; "files" has files in that part, "two" has two such parts, "none" has none. Only "mac" may be installed to.
   x() { runuser -u fortuan -- env DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 "$@"; }
@@ -46,6 +46,38 @@ if grep -q 'fortuan.check=install' /proc/cmdline && [ "$own" = usb ]; then
   while IFS= read -r l; do out "LOG log: $l"; done < /run/fortuan/disk/data/install-log.txt
   while IFS= read -r l; do out "$l"; done < /run/fortuan/check.said   # once more, should a line have been lost
   say finished yes; sleep 2; systemctl poweroff; exit
+fi
+if grep -q 'fortuan.check=update' /proc/cmdline; then
+  # The disk with the serial number "release" holds what GitHub would: a good new version, one whose system file is
+  # damaged, and one whose checksum is wrong. Each start of the computer does the next step (data/step).
+  U=$L/update; N=/run/fortuan/disk/data/step; step=$(cat $N 2>/dev/null || echo 1)
+  mkdir -p /run/fortuan/update /run/fortuan/release; mount -o ro "$(lsblk -dnpo NAME,SERIAL | awk '$2 == "release" { print $1 }')" /run/fortuan/release
+  s=$(sed -n 's/.*fortuan\.system=\([ab]\).*/\1/p' /proc/cmdline); echo 1.0 > /run/fortuan/update/have
+  from() { echo "file:///run/fortuan/release/$1.json" > /run/fortuan/update/from; }
+  lines() { local p; p=$(lsblk -lnpo NAME,PARTLABEL | awk '$2 == "FORTUAN-START" { print $1 }'); mkdir -p /run/fortuan/look; mount -o ro "$p" /run/fortuan/look; (cd /run/fortuan/look/loader/entries && ls | grep -E '^fortuan-[ab][.+]' | tr '+.-' ___ | paste -sd_ -); umount /run/fortuan/look; }
+  get() { local r c; r=$($U get 2>&1); c=$?; echo "$r" | grep -vE '^[0-9]*$' | while IFS= read -r l; do out "LOG get: $l"; done; return $c; }
+  next() { echo "$1" > $N; sync; }
+  said() { while IFS= read -r l; do out "$l"; done < /run/fortuan/check.said; }
+  until [ -s /run/user/1000/standin.json ]; do sleep 1; done
+  say "step-$step" "$s"
+  case $step in
+    1) from same; $U look > /dev/null; say same "$?"
+       from good; $U look | while IFS= read -r l; do out "LOG look: $l"; done
+       from huge; get; say huge "$?"
+       from wrong; get; say wrong "$?"; say wrong-lines "$(lines)"
+       $U back > /dev/null; say back-none "$?"
+       from good; next 2; said; $U get > /dev/null 2>&1 &     # the power goes while the new system file is being written
+       until [ -s /run/fortuan/disk/system/b.new ]; do sleep 0.02; done; echo b > /proc/sysrq-trigger ;;
+    2) say cut-lines "$(lines)"; from broken; get; say broken "$?"; say broken-lines "$(lines)"; next 3; said; systemctl reboot ;;
+    3) for _ in $(seq 60); do [ -s /run/fortuan/disk/data/update/failed ] && break; sleep 1; done
+       say failed-told "$(tr . _ < /run/fortuan/disk/data/update/failed)"; say fell-back-lines "$(lines)"
+       from good; get; say good "$?"; say good-lines "$(lines)"; next 4; said; systemctl reboot ;;
+    4) from good; get; say too-early "$?"
+       for _ in $(seq 200); do case "$(lines)" in *b_conf*) break ;; esac; sleep 1; done; say kept-lines "$(lines)"; say trial-over "$([ -e /run/fortuan/disk/data/update/trial ] || echo yes)"
+       $U back > /dev/null; say back "$?"; next 5; said; systemctl reboot ;;
+    *) say finished yes; said; sleep 2; systemctl poweroff ;;
+  esac
+  exit
 fi
 if grep -q 'fortuan.check=forgotten' /proc/cmdline; then
   x() { runuser -u fortuan -- env DISPLAY=:0 "$@"; }
