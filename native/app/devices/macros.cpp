@@ -317,7 +317,7 @@ bool MacroPanel::pointer(const PointerEvent& e, SkPoint p) {
             : h.part == Design ? "Design: add, move, resize and link controls"
             : h.part == Remove ? "Remove macro device"
             : h.part == Add ? std::string("Add: ") + kKinds[h.i].name
-            : h.part == Link ? "Link: turn on, then move any control anywhere in Fortuan (other tracks, the Mixer, effects) to put it under this macro. Click again to stop"
+            : h.part == Link ? "Link: turn on, then move any control in Fortuan to put it under this macro. Click again to stop"
                              : "";
       invalidate();
     }

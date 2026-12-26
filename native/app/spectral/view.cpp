@@ -387,7 +387,7 @@ class EditorBox : public Box {
   void detailMenu();
   void refreshButtons() {
     for (Button* b : fSelBtns) b->setEnabled(has());
-    fSelLabel->setText(has() ? where(cur()) : "Select a sound in the picture (drag), then Heal, Attenuate or Erase. Shift adds a shape (or starts on top of an edit), Alt takes one away.");
+    fSelLabel->setText(has() ? where(cur()) : "Drag over a sound in the picture, then Heal, Attenuate or Erase. Shift adds a shape (or starts on top of an edit), Alt removes one.");
     fBefore->setOn(before());
     fAfter->setOn(!before());
     fDetail->setText("Detail " + std::to_string(fftSizeOf(fSp)) + " \u25be");

@@ -307,7 +307,7 @@ class QuantizeWindow : public Box {
       }
       menu(fSrc[1], items);
     })->drop();
-    fSrc[1]->tip = "Starts go to a groove of the pool (swing, MPC, feel), lined up with the song's bars";
+    fSrc[1]->tip = "Starts go to a groove of the pool (swing, MPC, feel), from the song's bars";
     fSrc[2] = top->add<Button>("Track", [this] {
       std::vector<MenuItem> items;
       for (auto& [id, name] : fR->hitTracks()) {
@@ -318,7 +318,7 @@ class QuantizeWindow : public Box {
       if (items.empty()) { MenuItem m; m.label = "No other track with notes"; m.disabled = true; items.push_back(m); }
       menu(fSrc[2], items);
     })->drop();
-    fSrc[2]->tip = "Starts go to the hits of another track's notes (a start with no hit within half a grid step uses the grid)";
+    fSrc[2]->tip = "Starts go to another track's notes (or to the grid if none is within half a step)";
     addWinTab(this, top, "Quantize", [this] { closeMe(); })->shut->tip = "Close. The notes stay as they are now";
     // ---- the picture
     fView = add<QuantView>(r);
@@ -327,7 +327,7 @@ class QuantizeWindow : public Box {
     // ---- strength
     Slider* s = fStrength = add<Slider>(kW - 2 * kPad);
     s->setLook(Slider::Flat, "Strength");
-    s->tip = "How far every note goes from where it was played (0 %) to its place on the grid (100 %)";
+    s->tip = "From as played (0 %) to on the grid (100 %)";
     s->defaultValue = 0;
     s->onChange = [this](float f) { fE.setStrength((int)std::lround(f * 100), false); };
     s->onDone = [this] { fE.edit(true); };
@@ -356,13 +356,13 @@ class QuantizeWindow : public Box {
     View* a = column(cols, "Timing");
     slider(a, "Swing", 50, 75, " %", &q.sw, 50, true, "Every second grid line comes later: 50 % is straight, 67 % a triplet shuffle. Or drag the arrows in the picture");
     slider(a, "Earlier / later", -50, 50, " ms", &q.push, 0, true, "Everything a little ahead of the beat, or behind it");
-    slider(a, "Leave close notes", 0, 90, " %", &q.rg, 0, true, "Notes this close to the grid stay where they are (the green zones in the picture)");
+    slider(a, "Leave close notes", 0, 90, " %", &q.rg, 0, true, "Notes this close to the grid stay put (green zones in the picture)");
     slider(a, "Looser off-beats", 0, 100, " %", &q.ob, 0, true, "Notes between beats move less");
     toggle(a, "Keep strums together", &q.ch, true, "Notes that start almost together move as one and keep their spread");
     fRec = a->add<TickLine>("Quantize while recording", [this] { fR->runCommand("rec.quantize"); refresh(); });
     fRec->tip = "New notes are quantized with these settings as you record them. Back to played undoes it";
     View* f = column(cols, "Feel");
-    slider(f, "Keep my feel", 0, 100, " %", &q.kf, 0, true, "Keeps how early or late you play on average, and takes out the wobble");
+    slider(f, "Keep my feel", 0, 100, " %", &q.kf, 0, true, "Keeps how early or late you play on average, without the wobble");
     slider(f, "Random timing", 0, 40, " ms", &q.hum, 0, true, "Every note a little off its place, each one differently");
     slider(f, "Random loudness", 0, 50, " %", &fE.len.loud, 0, false, "Every note a little louder or softer");
     fAccents = slider(f, "Groove accents", 0, 100, " %", &fE.len.accents, 0, false, "The loud and soft hits of the groove. Pick one at Quantize to: Groove");
@@ -397,7 +397,7 @@ class QuantizeWindow : public Box {
     fInfo->grow();
     fInfo->shrink(1);
     fRevert = bt->add<Button>("Revert", [this] { fE.revert(); });
-    fRevert->tip = "The notes go back to how they were when you opened this panel";
+    fRevert->tip = "The notes go back to when you opened this panel";
     fPlayed = bt->add<Button>("Back to played", [this] { fR->backToPlayed(); });
     fPlayed->tip = "Puts the notes back where they were played before they were quantized";
     Button* go = bt->add<Button>("Quantize", [this] { fE.all(); });
@@ -575,7 +575,7 @@ class QuantizeSheet : public Box {
     fView->height(112);
     fView->onSwing = [this](int v, bool done) { fR->q.sw = v; fE.moved(done); };
     fView->onView = [this] { picLines(fView, fR, fE); };
-    fStarts = slider("Starts", "How far every note goes from where it was played (0 %) to its place on the grid (100 %)", [this](float f) { fE.setStrength((int)std::lround(f * 100), false); });
+    fStarts = slider("Starts", "From as played (0 %) to on the grid (100 %)", [this](float f) { fE.setStrength((int)std::lround(f * 100), false); });
     fEnds = slider("Ends", "How far the ends of the notes go to the grid. 0 % leaves the lengths alone", [this](float f) {
       const int v = (int)std::lround(f * 100);
       fE.len.mode = v ? pr::QLen::Ends : pr::QLen::Keep;

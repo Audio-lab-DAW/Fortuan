@@ -79,7 +79,7 @@ constexpr Turn kTurns[] = {
     {"zoom", "Zoom in and out", "Zoom", "", "", "fit", "View", ""},
     {"scroll", "Scroll song", "Scroll", "", "", "swap", "View", ""},
     {"grid", "Finer or wider grid", "Grid", "grid.widen", "grid.narrow", "grid", "View", ""},
-    {"undo", "Undo and redo", "Undo", "edit.undo", "edit.redo", "back", "Edit", "To the left goes back in time, to the right comes back again"},
+    {"undo", "Undo and redo", "Undo", "edit.undo", "edit.redo", "back", "Edit", "Left goes back in time, right comes back again"},
     {"clipmove", "Move clip", "Move clip", "clip.left", "clip.right", "move", "Edit", ""},
     {"clipgain", "Clip gain", "Clip gain", "clip.gainDown", "clip.gainUp", "level", "Edit", ""},
     {"clippitch", "Transpose clip", "Transpose", "clip.semiDown", "clip.semiUp", "updown", "Edit", ""},
@@ -265,7 +265,7 @@ std::string Actions::name(const std::string& id) {
 }
 std::string Actions::what(const std::string& id) {
   if (const Turn* t = turnOf(id)) return t->what;
-  if (const ui::ToolInfo* t = toolOf(id)) return std::string(t->what) + ". Tap the key to take the tool, hold it to have it only that long";
+  if (const ui::ToolInfo* t = toolOf(id)) return std::string(t->what) + ". Tap the key to take the tool, hold it to borrow it";
   return {};
 }
 

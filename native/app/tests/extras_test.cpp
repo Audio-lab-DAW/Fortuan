@@ -2087,7 +2087,7 @@ void testSigil(const std::string& out, const std::string& file) {
   if (!E() || !E()->sigil()) return;
   a.settle(2);
   a.png("sigil-empty.png");
-  auto mapTo = [&](const char* key) { hit(E(), "Click here, then click any knob in the devices, also one of another modulator"); a.click(P()->dial(key)->winRect().center()); a.settle(); };
+  auto mapTo = [&](const char* key) { hit(E(), "Click here, then any knob in the devices, also another modulator's"); a.click(P()->dial(key)->winRect().center()); a.settle(); };
   mapTo("freq");
   mapTo("q");
   check(mod().get("routes").size() == 2 && mod().get("routes").at(0).get("at").str() == "x" && mod().get("routes").at(1).get("at").str() == "y", "the first output follows X, the second Y");
@@ -2135,9 +2135,9 @@ void testSigil(const std::string& out, const std::string& file) {
   hit(E(), "Which way dot travels");
   a.pick("Back and forth");
   check(mod().get("p").get("dir").str() == "p", "the dot goes back and forth");
-  hit(E(), "In time: a lap is a note length, and every bar of the song always sounds the same. Free: a speed in Hz");
+  hit(E(), "In time: a lap is a note length, and each bar always sounds the same. Free: a speed in Hz");
   check(!mod().get("p").get("syn").boolean() && E()->dial("hz") && !E()->dial("sync"), "Free has a speed in Hz");
-  hit(E(), "In time: a lap is a note length, and every bar of the song always sounds the same. Free: a speed in Hz");
+  hit(E(), "In time: a lap is a note length, and each bar always sounds the same. Free: a speed in Hz");
   auto turn = [&](const char* key, float by) { const SkPoint c = E()->dial(key)->winRect().center(); drag({c, {c.x(), c.y() - by / 2}, {c.x(), c.y() - by}}); };
   const double sync0 = num("sync");
   turn("sync", 30);
@@ -2277,7 +2277,7 @@ void testWeather(const std::string& out, const std::string& file) {
   auto W = [&] { return E()->weather(); };
   a.settle(2);
   a.png("weather-empty.png");
-  auto mapTo = [&](const char* key) { hit(E(), "Click here, then click any knob in the devices, also one of another modulator"); a.click(P()->dial(key)->winRect().center()); a.settle(); };
+  auto mapTo = [&](const char* key) { hit(E(), "Click here, then any knob in the devices, also another modulator's"); a.click(P()->dial(key)->winRect().center()); a.settle(); };
   mapTo("freq");
   mapTo("q");
   check(mod().get("routes").size() == 2 && mod().get("routes").at(0).get("at").str() == "wind" && mod().get("routes").at(1).get("at").str() == "warm", "the first output gets the wind, the second the warmth");
@@ -2357,7 +2357,7 @@ void testWeather(const std::string& out, const std::string& file) {
   check(num("sync") < s0, "Pace turned up: a low passes faster");
   hit(E(), "Next sky");
   check(num("sky") == 31, "the next sky");
-  hit(E(), "In time: a low passes in a note length, and every bar of the song always has the same weather. Free: a speed in Hz");
+  hit(E(), "In time: a low passes in a note length, and each bar always has the same weather. Free: a speed in Hz");
   check(E()->dial("hz") && !E()->dial("sync"), "Free has a speed in Hz");
   hit(E(), "Where it is listened to, and the single drops");
   a.settle(1);
@@ -2365,7 +2365,7 @@ void testWeather(const std::string& out, const std::string& file) {
   hit(E(), "Grid that single drops fall on");
   a.pick("1/8");
   check(num("dg") == .5, "drops on eighths");
-  hit(E(), "Drops fall a little after the grid, never twice the same way, but the same each time the song plays");
+  hit(E(), "Drops fall slightly after the grid, but the same each time the song plays");
   check(mod().get("p").get("lo").boolean(), "and a little loose");
   a.png("weather-drops.png");
   // the drops as notes: on an empty track over the loop
@@ -2454,7 +2454,7 @@ void testTide(const std::string& out, const std::string& file) {
   if (!E() || !E()->tide()) return;
   a.settle(2);
   a.png("tide-empty.png");
-  for (const char* key : {"freq", "q"}) { hit(E(), "Click here, then click any knob in the devices, also one of another modulator"); a.click(P()->dial(key)->winRect().center()); a.settle(); }
+  for (const char* key : {"freq", "q"}) { hit(E(), "Click here, then any knob in the devices, also another modulator's"); a.click(P()->dial(key)->winRect().center()); a.settle(); }
   const Value R = mod().get("routes");
   check(R.size() == 2 && R.at(0).get("at").str() == "h" && std::fabs(R.at(0).get("s").num() - R.at(1).get("s").num()) > .3, "two floats, far from each other");
   a.app->pointer({PointerEvent::Move, 900, 300});
@@ -2487,7 +2487,7 @@ void testTide(const std::string& out, const std::string& file) {
   hit(E(), song::kTmValues[0].tip);
   a.pick("Over line");
   check(mod().get("routes").at(0).get("at").str() == "o", "an output only follows what is over the line");
-  hit(E(), "Pitch and frequency knobs move in steps of the song's scale, counted from where the knob stands. The song needs a key");
+  hit(E(), "Pitch and frequency knobs move in steps of the song's scale, from where they stand. The song needs a key");
   check(mod().get("p").get("key").boolean(), "In key");
   a.png("tide-outputs.png");
   hit(E(), "How waves run");
@@ -2501,7 +2501,7 @@ void testTide(const std::string& out, const std::string& file) {
   hit(E(), "Which way waves run");
   a.pick("To left");
   check(mod().get("p").get("dir").str() == "l", "they run to the left");
-  hit(E(), "Notes or a sound throw stones in, and their rings move the knobs");
+  hit(E(), "Notes or a sound throw stones in, and the rings move the knobs");
   turn("st", 80);
   check(num("st") > .2, "stones");
   hit(E(), "What throws stones");
@@ -2557,7 +2557,7 @@ void testMovement(const std::string& out, const std::string& file) {
   };
   auto E = [&] { return P()->modsColumn()->controls(); };
   auto p = [&](size_t i) { return mods().at(i).get("p"); };
-  const std::string kTool = "Changes the wave before it moves the knobs. The faint line is the wave without it", kTool2 = "A second tool, after first one", kKey = "The pitch it moves goes from note to note of the song and never stands between them",
+  const std::string kTool = "Changes the wave before it moves the knobs. The faint line is the wave without it", kTool2 = "A second tool, after first one", kKey = "The pitch steps from note to note of the song, never between",
                     kCopy = "Makes a second modulator that follows this one, with one difference. Change this one and the copy changes too";
   auto fits = [&](const char* what) {  // nothing of the controls sticks out
     bool ok = true;
@@ -2625,7 +2625,7 @@ void testMovement(const std::string& out, const std::string& file) {
     a.settle(1);
     E()->addPid("f:ta:f1:freq");
     a.settle();
-    if (std::string(t) == "Envelope") { hit(E(), "Loop: attack, decay and release again and again while the note is held. Loop, no sustain: attack, then decay down to nothing, again and again"); a.pick("Loop"); }
+    if (std::string(t) == "Envelope") { hit(E(), "Loop: attack, decay and release repeat while the note is held. Loop, no sustain: only attack and decay repeat, down to nothing"); a.pick("Loop"); }
     else { hit(E(), kTool); a.pick(std::string(t) == "Steps" ? "Smooth" : "Ripple"); hit(E(), kTool2); a.pick("Mirror"); }
     a.settle(1);
     a.png("move-" + std::string(t) + ".png");
@@ -2691,7 +2691,7 @@ void testMorph(const std::string& out, const std::string& file) {
   check(std::fabs(dots().at(0).get("x").num() - .15) < .02 && std::fabs(num("px") - .5) < .02, "a dot is dragged, the finger stays");
   press({at(.15, .6)});
   check(std::fabs(num("px") - .15) < .02, "a click on a dot takes the finger there");
-  hit(E(), "Five dots at once: from the device's own presets, or variations of the sound as it is now");
+  hit(E(), "Five dots at once: from the device's presets, or variations of this sound");
   a.png("morph-menu.png");
   a.pick("Cousins");
   check(dots().size() == 5 && mod().get("routes").size() >= 2, "Fill the pad makes five dots");
@@ -2748,7 +2748,7 @@ void testWeb(const std::string& out, const std::string& file) {
   auto W = [&] { return E()->web(); };
   a.settle(2);
   a.png("web-empty.png");
-  auto mapTo = [&](const char* key) { hit(E(), "Click here, then click any knob in the devices, also one of another modulator"); a.click(P()->dial(key)->winRect().center()); a.settle(); };
+  auto mapTo = [&](const char* key) { hit(E(), "Click here, then any knob in the devices, also another modulator's"); a.click(P()->dial(key)->winRect().center()); a.settle(); };
   mapTo("freq");
   mapTo("q");
   check(mod().get("routes").size() == 2 && mod().get("routes").at(0).get("kn").num() == 1 && mod().get("routes").at(1).get("kn").num() == 2, "every output hangs on a knot of its own");
@@ -3938,7 +3938,7 @@ int main(int argc, char** argv) {
     check(song::isVm(mod()) && E() && E()->field(), "a Vector Map is added, its field and controls show");
     a.settle(2);
     a.png("vmap-empty.png");
-    auto mapTo = [&](const char* key) { hit(E(), "Click here, then click any knob in the devices"); a.click(P()->dial(key)->winRect().center()); a.settle(); };
+    auto mapTo = [&](const char* key) { hit(E(), "Click here, then any knob in the devices"); a.click(P()->dial(key)->winRect().center()); a.settle(); };
     mapTo("freq");
     mapTo("q");
     check(mod().get("routes").size() == 2 && mod().get("routes").at(0).get("at").str() == "x" && mod().get("routes").at(1).get("pt").num() == 1, "each new output follows the next particle");
@@ -3982,7 +3982,7 @@ int main(int argc, char** argv) {
     a.png("vmap-attr.png");
     a.pick("Distance");
     check(mod().get("routes").at(0).get("at").str() == "d" && A->knobLook("f:ta:f1:freq").mod.lo == 0, "Distance only pushes one way");
-    hit(E(), "Which particle this output follows. The numbers are shown in the picture. If there are fewer particles than this number, the last one is used");
+    hit(E(), "Which particle this output follows, by its number in the picture. With fewer particles, the last one is used");
     a.pick("Particle 3");
     check(mod().get("routes").at(0).get("pt").num() == 2, "the output follows particle 3");
     // its depth: drag, double-click

@@ -71,12 +71,12 @@ class RangeStrip : public View {
     alignSelf(3);
     shrink(0);
     clips = true;
-    tip = "The range that is worked on: drag it along, pull its ends, or draw a new one beside it";
+    tip = "The working range: drag it, pull its ends, or draw a new one";
   }
   std::string describe() const override { return "Range"; }
   std::string hintAt(SkPoint p) const override {
     const int k = fE->rangePart(p.x());
-    return k == 3 ? "Range \xC2\xB7 Drag: move it \xC2\xB7 On the playhead it stays with the playhead \xC2\xB7 Double-click: zoom to it \xC2\xB7 Right-click: other ranges \xC2\xB7 Alt: off the grid"
+    return k == 3 ? "Range \xC2\xB7 Drag: move it \xC2\xB7 On the playhead: follows it \xC2\xB7 Double-click: zoom to it \xC2\xB7 Right-click: other ranges \xC2\xB7 Alt: off the grid"
          : k ? "Range \xC2\xB7 Drag: longer or shorter \xC2\xB7 Alt: off the grid" : "Range \xC2\xB7 Drag: draw a new one here \xC2\xB7 Right-click: other ranges";
   }
   Cursor cursorAt(SkPoint p, uint32_t) const override {
@@ -306,7 +306,7 @@ AutoEditor::AutoEditor(ArrangeScreen* s, int track, int lane, const std::string&
   fRow->row().alignItems(1).gap(8).height(kRow).padding(0, kPad).shrink(0);
   fRow->fit(1);
   fRangeBtn = fRow->add<Button>("", [this] { const SkRect w = fRangeBtn->winRect(); rangeMenu({w.left(), w.bottom() + 2}); })->drop();
-  fRangeBtn->tip = "What is worked on: from the playhead, the clip, the loop, the whole lane, or where you put it on the lane";
+  fRangeBtn->tip = "What you work on: from the playhead, the clip, the loop, the whole lane, or your own range";
   fRow->add<Label>("Start", 2, Label::Lab)->oneLine();
   fStart = fRow->add<NumberField>(1, 1, 9999, "bar", 2);
   fStart->step = 1;

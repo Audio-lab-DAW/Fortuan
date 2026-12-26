@@ -48,20 +48,20 @@ std::vector<Template> builtIn() {
     return x;
   };
   return {
-      t("mpkmini", "Akai MPK mini", "Factory program: the 8 knobs (CC 70 to 77) move the selected device, the pads (channel 10, banks A and B from note 36) play the drum kit.",
+      t("mpkmini", "Akai MPK mini", "Factory program. 8 knobs (CC 70 to 77): the selected device. Pads (channel 10, banks A and B from note 36): the drum kit.",
         join({knobs({70, 71, 72, 73, 74, 75, 76, 77}), pads(16, 36)})),
-      t("minilab3", "Arturia MiniLab 3", "Factory settings: the 8 knobs move the selected device, the 4 faders the levels of 4 tracks, the pads (channel 10 from note 36) play the drum kit.",
+      t("minilab3", "Arturia MiniLab 3", "Factory settings. 8 knobs: the selected device. 4 faders: levels of 4 tracks. Pads (channel 10 from note 36): the drum kit.",
         join({knobs({74, 71, 76, 77, 93, 18, 19, 16}), faders(4, {82, 83, 85, 17}), pads(8, 36)})),
-      t("launchkey", "Novation Launchkey", "MIDI port, factory settings: the 8 knobs (CC 21 to 28) move the selected device, the pads in drum mode (channel 10 from note 36) play the drum kit. Faders and buttons: set up by moving.",
+      t("launchkey", "Novation Launchkey", "MIDI port, factory settings. 8 knobs (CC 21 to 28): the selected device. Pads in drum mode (channel 10 from note 36): the drum kit. Faders and buttons: set up by moving.",
         join({knobs({21, 22, 23, 24, 25, 26, 27, 28}), pads(16, 36), faders(8), master(), transport(), navigation()})),
       t("minilab2", "Arturia MiniLab mkII", "Set up by moving: 8 knobs for the selected device, 8 pads for the drum kit.", join({knobs(), pads(8)})),
-      t("keylab", "Arturia KeyLab", "Set up by moving: knobs for the selected device, faders for 8 track levels and the master, transport and navigation buttons. Play, Stop and Record that send transport messages (MMC) work without it.",
+      t("keylab", "Arturia KeyLab", "Set up by moving: knobs for the selected device, faders for 8 tracks and the master, transport and navigation buttons. Play, Stop and Record that send transport messages (MMC) need no set-up.",
         join({knobs(), faders(8), master(), pads(8), transport(), navigation()})),
       t("kontrol", "Komplete Kontrol (MIDI mode)", "In MIDI mode. Set up by moving: the 8 knobs for the selected device, transport and navigation buttons.",
         join({knobs(), transport(), navigation()})),
-      t("g88", "Any controller: 8 knobs and 8 faders", "Set up by moving: 8 knobs for the selected device, 8 faders for track levels, a master fader, transport and navigation buttons. Skip what your controller does not have.",
+      t("g88", "Any controller: 8 knobs and 8 faders", "Set up by moving: 8 knobs for the selected device, 8 track faders, a master fader, transport and navigation buttons. Skip what your controller lacks.",
         join({knobs(), faders(8), master(), transport(), navigation()})),
-      t("gpad", "Any pad controller: 16 pads and 8 knobs", "Pads on channel 10 from note 36 (the usual drum notes) play the drum kit; the knobs: set up by moving.",
+      t("gpad", "Any pad controller: 16 pads and 8 knobs", "Pads (channel 10 from note 36, the usual drum notes): the drum kit. Knobs: set up by moving.",
         join({pads(16, 36), knobs()})),
   };
 }

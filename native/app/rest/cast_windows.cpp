@@ -162,7 +162,7 @@ class CurveEdit : public View {
   CurveEdit(Kind kind, float h, Curve v, double attack, SkColor colour) : value(std::move(v)), fKind(kind), fAttack(attack), fColour(colour) {
     height(h);
     cursor = Cursor::Point;
-    tip = "Drag a point to move it, double-click to add one or take one away";
+    tip = "Drag a point to move it, double-click to add or remove one";
     range();
   }
   std::string describe() const override { return fKind == Pitch ? "pitch curve" : fKind == Level ? "level curve" : "mix over time"; }
@@ -576,7 +576,7 @@ class EditSheet : public CastSheet {
     fCount->tip = "What tools change";
     const int n = (int)which().size();
     button(row, "Normalize", "Every cycle as strong as the others", [this] { tool("Normalize cycles", cast::normalise); });
-    button(row, "Line up", "Turn the cycles so that all of them start with the fundamental at zero", [this] { tool("Line up cycles", cast::lineUp); });
+    button(row, "Line up", "Turn the cycles so each starts with its fundamental at zero", [this] { tool("Line up cycles", cast::lineUp); });
     button(row, "Odd only", "Keep only odd harmonics", [this] { tool("Odd harmonics only", cast::oddOnly); });
     button(row, "Even only", "Keep only even harmonics", [this] { tool("Even harmonics only", cast::evenOnly); });
     button(row, "No fundamental", "Take out lowest harmonic", [this] { tool("No fundamental", cast::noFundamental); });

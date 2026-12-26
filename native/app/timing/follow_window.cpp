@@ -37,8 +37,8 @@ class Follow : public rest::Sheet {
     fDouble = top->add<ui::Button>("Double speed", [this] { speed(2); });
     fDouble->tip = "A beat between every two: the song's tempo is twice as fast";
     fPic = body->add<Canvas>(kW, kTop + kWave + kCurve);
-    fPic->tip = "Click a beat to make it beat 1 of a bar. Drag a beat to where it belongs. Scroll to move along, with Cmd or Ctrl to zoom.";
-    fPic->hint = "Click a beat: beat 1 of a bar is here · Drag a beat: put it where it belongs · Scroll: move along · Mod+Scroll: zoom";
+    fPic->tip = "Click a beat to make it beat 1. Drag a beat to where it belongs. Scroll to move, with Cmd or Ctrl to zoom.";
+    fPic->hint = "Click a beat: make it beat 1 · Drag a beat: put it where it belongs · Scroll: move · Mod+Scroll: zoom";
     fPic->draw = [this](SkCanvas* c, const SkRect& r, const Ctx& x) { paintAll(c, r, x); };
     fPic->press = [this](const PointerEvent& e, SkPoint p) { return press(e, p); };
     fPic->wheel = [this](const ScrollEvent& e, SkPoint p) { return wheel(e, p); };
@@ -48,18 +48,18 @@ class Follow : public rest::Sheet {
     r->add<Pick>("Tempo changes", [] { return Pick::Items{{"beat", "On every beat"}, {"bar", "On every bar"}}; }, "beat", [this](const std::string& k) { fBars = k == "bar"; plan(); });
     fOthersRow = r->add<View>();
     fOthersRow->row().alignItems(1).gap(6);
-    fOthersRow->tip = "Audio clips that play at the same moment keep sounding as they do, like this clip. Off: they move with the song's beats.";
+    fOthersRow->tip = "Audio clips at the same time keep sounding as they do. Off: they move with the song's beats.";
     fOthers = fOthersRow->add<ui::Toggle>(true, [this](bool) { plan(); });
     fOthersText = fOthersRow->add<Label>("", 1, Label::Lab);
     fOthersText->lines(1);
     View* b = body->add<View>();
     b->row().alignItems(1).gap(6);
     fListen = b->add<ui::Button>("▶ Listen with clicks", [this] { listen(); });
-    fListen->tip = "The recording with a click on every beat, from where the picture starts";
+    fListen->tip = "The recording with a click on every beat, from the picture's start";
     b->add<View>()->grow();
     b->add<ui::Button>("Cancel", [this] { close(); });
     fKeep = b->add<ui::Button>("Keep", [this] { keep(); });
-    fKeep->tip = "Writes the tempo into the song; the clip keeps sounding as it was played";
+    fKeep->tip = "Writes the tempo into the song; the clip sounds as before";
     fKeep->setOn(true);
     ready(false);
   }
@@ -143,7 +143,7 @@ class Follow : public rest::Sheet {
     if (!std::isnan(one)) fOne = closest(one);
     if (fB.at.size() < 3) {
       fHead->setText("No beat found");
-      note->setText(fMidi ? "This clip has too few notes to follow a beat." : "There are too few clear hits or notes in this recording to follow a beat.");
+      note->setText(fMidi ? "This clip has too few notes to follow a beat." : "Too few clear hits or notes in this recording to follow a beat.");
       ready(false);
       fPlan = {};
       fPic->invalidate();
@@ -179,7 +179,7 @@ class Follow : public rest::Sheet {
       fHead->setText(s);
       std::string n = fB.found ? "" : "The beat is hard to hear in this one: check it with Listen, and drag beats that are wrong. ";
       n += "Beat 1 goes on bar " + S->sigs.bar(fPlan.one) + ".";
-      if (std::fabs(fPlan.shift) > .0005) { std::snprintf(s, sizeof s, " The clip moves %.2f s %s so that its beats fall on the bars.", std::fabs(fPlan.shift), fPlan.shift > 0 ? "later" : "earlier"); n += s; }
+      if (std::fabs(fPlan.shift) > .0005) { std::snprintf(s, sizeof s, " The clip moves %.2f s %s, so its beats fall on the bars.", std::fabs(fPlan.shift), fPlan.shift > 0 ? "later" : "earlier"); n += s; }
       note->setText(n);
     }
     fPic->invalidate();

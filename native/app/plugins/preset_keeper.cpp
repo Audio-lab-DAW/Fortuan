@@ -193,7 +193,7 @@ class PresetsCard : public frame::Card {
     else if (none) t += std::string(n ? "The other " : "The ") + std::to_string(none) + " plug-ins keep their presets to themselves: pick those in the plug-in's own window";
     fText->setText(t);
     fGo->setText(k->reading() ? "Stop" : "Read again");
-    fGo->tip = k->reading() ? "The rest is read after the next start" : "Lists the preset files and opens each plug-in once more, out of sight and in a process of its own. It waits while a song plays";
+    fGo->tip = k->reading() ? "The rest is read after the next start" : "Lists the preset files and opens each plug-in once more, out of sight. It waits while a song plays";
   }
   Label* fText;
   Button* fGo;

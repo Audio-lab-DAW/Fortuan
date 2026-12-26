@@ -24,7 +24,7 @@ TempoOrbit::TempoOrbit() {
   width(kW);
   height(kH);
   outset = 0;
-  tip = "Tempo orbit: the inner body goes round once per 4 bars, the outer once per 16. Drag to move it, right-click for more.";
+  tip = "Tempo orbit: inner body once per 4 bars, outer once per 16. Drag: move it. Right-click: more.";
   setHidden(true);
 }
 

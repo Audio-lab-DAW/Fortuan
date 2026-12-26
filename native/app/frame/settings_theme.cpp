@@ -365,7 +365,7 @@ class ThemePage : public View {
     const struct { S::Kind k; const char* name; const char* hint; } five[] = {
         {S::Bright, "Brightness", "from black to paper. The right half makes a light theme"},
         {S::Contrast, "Contrast", "how far panels, lines and writing stand apart"},
-        {S::Warm, "Warmth", "greys with a hint of blue at the left, of amber at the right"},
+        {S::Warm, "Warmth", "greys with a hint of blue left, of amber right"},
         {S::Colour, "Colour", "how vivid the track colours are. 100 shows them as they are in the song"},
         {S::Accent, "Accent", "the one colour of values and lit buttons"}};
     for (auto& f : five) fSliders.push_back(rows->add<S>(f.k, f.name, f.hint, get, set, back));

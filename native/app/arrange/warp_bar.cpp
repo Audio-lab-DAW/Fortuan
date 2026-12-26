@@ -51,7 +51,7 @@ WarpBar::WarpBar(ArrangeScreen* s) : fS(s) {
     if (window()) openMenu(*window(), items, {r.left(), r.bottom() + 4});
   };
   fLink = pill(Ic::None, "Linked: 2", true, [this] { linkMenu(); },
-               "These clips warp together: a marker moved in one moves at the same moment in all of them. Cmd-click a clip right above or below adds it or takes it out");
+               "These clips warp together: move a marker in one and it moves in all. Cmd-click a clip right above or below to add or remove it");
   fLink->setHidden(true);
   add<PicSep>();
   fSnap = pill(Ic::None, "Snap: Song grid", true, [this] { snapMenu(); }, "Snap while dragging a marker (hold Cmd or Alt: no snap)");
@@ -68,10 +68,10 @@ WarpBar::WarpBar(ArrangeScreen* s) : fS(s) {
   };
   fA = pill(Ic::None, "A", false, ab(false), "A: hear the clip as it was recorded");
   fB = pill(Ic::None, "B", false, ab(true), "B: hear clip warped");
-  pill(Ic::None, "A\xE2\x86\x92" "B", false, [this] { if (copyAB() && window()) window()->notify("B is a copy of A now, the clip as it was recorded: no markers moved. Cmd+Z brings them back.", 0); },
-       "Copy A into B: B starts again from the clip as it was recorded (undo with Cmd+Z)");
+  pill(Ic::None, "A\xE2\x86\x92" "B", false, [this] { if (copyAB() && window()) window()->notify("B is a copy of A now, without moved markers. Cmd+Z brings them back.", 0); },
+       "Copy A into B: B starts again from the recording (undo with Cmd+Z)");
   pill(Ic::None, "Reset", false, [this] { if (!reset() && window()) window()->notify("Nothing to reset: the clip is as it was when you opened the warp view.", 0); },
-       "Put the clip back to how it was when you opened the warp view (undo with Cmd+Z)");
+       "Put the clip back to when you opened the warp view (undo with Cmd+Z)");
   add<PicSep>();
   auto slide = [this](const char* name, float w, double v, const char* tip, void (WarpBar::*set)(double, bool)) {
     add<Label>(name, 1, Label::Mut)->width(w);
@@ -85,7 +85,7 @@ WarpBar::WarpBar(ArrangeScreen* s) : fS(s) {
     s->onDone = [this] { settled(); };
     return s;
   };
-  fAmount = slide("Amount", kAmountW, fS->wzAmount, "How far Quantize pulls the markers to the grid (100% = onto it). The markers follow while you slide", &WarpBar::setAmount);
+  fAmount = slide("Amount", kAmountW, fS->wzAmount, "How far Quantize pulls markers to the grid (100% = onto it). They follow while you slide", &WarpBar::setAmount);
   fSens = slide("Sensitivity", kSensW, fS->wzSens, "Higher finds quieter hits too. The hit markers follow while you slide", &WarpBar::setSensitivity);
   add<PicSep>();
   auto* x = static_cast<PicPill*>(pill(Ic::Close, "", false, [this] { fS->setTool(ArrangeScreen::Tool::Pointer); }, "Leave warp view (Shift+W)"));

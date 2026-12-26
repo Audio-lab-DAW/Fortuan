@@ -473,7 +473,7 @@ class ClipPanel : public Win {
       Value w = clip().get("warp");
       M().setClip(fId, {{"warp", fm::objWith(w.isObj() ? w : fm::emptyObj(), fm::key("mode"), Value::str(k == "smooth" ? "" : k))}}, "Warp mode");
     });
-    p->add<Label>("Warp markers are moved on the clip in the arrangement. Warp alone is rendered by the arrangement; with clip devices on, their render warps too.", 1, Label::Mut)->lines(2);
+    p->add<Label>("Move warp markers on the clip in the arrangement. The arrangement renders Warp alone; with clip devices on, their render warps too.", 1, Label::Mut)->lines(2);
   }
 
   SliceSet slices() const { return fFx.model().job(clip()).sl; }
@@ -700,8 +700,8 @@ class BounceWin : public Win {
   void sync() {
     fMode.set(fO.consolidate ? "cons" : "place");
     fLevel->setOn(fO.withLevel || fO.consolidate);
-    fInfo->setText(fO.consolidate ? "The clips of the track become one clip from the first start to the last end, with their devices, gain and fades."
-                                  : "Each clip becomes new audio with its clip devices baked in; the old settings go with Undo.");
+    fInfo->setText(fO.consolidate ? "The track's clips become one, first start to last end, with devices, gain and fades."
+                                  : "Each clip becomes new audio with its devices baked in. Undo brings the old settings back.");
   }
   std::string describe() const override { return "Bounce"; }
   std::shared_ptr<ClipFx> fKeep;
@@ -827,7 +827,7 @@ void ClipFx::setDrawing(bool on) {
   if (fDrawing == on) return;
   if (fGain.held()) { fGain.release(); fM->endGesture(); }
   fDrawing = on;
-  if (on) fM->notify("Gain line: click a clip\u2019s line to add a dot, drag dots, draw with a drag. Double-click or Alt-click removes a dot, Shift-drag the line bends it. Esc ends.", 0);
+  if (on) fM->notify("Gain line: click a clip\u2019s line to add a dot, drag dots, or drag to draw. Double-click or Alt-click removes a dot, Shift-drag the line bends it. Esc ends.", 0);
   if (onChanged) onChanged();
   if (repaintClip) repaintClip("");
 }

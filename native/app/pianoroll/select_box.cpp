@@ -74,7 +74,7 @@ SelectBar::SelectBar(PianoRoll* r) : fR(r) {
   adv->join = NoteKey::Right;
   strength = fBar->add<BarSlider>(104);
   strength->setLook(Slider::Flat, "Strength");
-  strength->tip = "How far the notes go from where they were played (0 %) to the grid (100 %). You hear it while you drag";
+  strength->tip = "From as played (0 %) to on the grid (100 %). You hear it while you drag";
   strength->defaultValue = 0;
   strength->onChange = [r](float v) { r->quant().setStrength((int)std::lround(v * 100), false); };
   strength->onDone = [r] { r->quant().edit(true); };

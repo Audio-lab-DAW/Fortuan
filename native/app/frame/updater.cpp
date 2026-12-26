@@ -187,8 +187,11 @@ void Updater::tryFeed(size_t i) {
   });
 }
 
-void Updater::download() {
-  if (fState == Available) start();
+void Updater::download(bool go) {
+  if (fState != Available) return;
+  stay();
+  fGoing = go;
+  start();
 }
 
 void Updater::measure() {
@@ -227,6 +230,7 @@ void Updater::revert(const Manifest& m) {
   if (fState == Checking || fState == Downloading || fState == Preparing || !m.valid) return;
   fMan = Manifest(m);
   fBack = true;
+  stay();
   fError.clear();
   start();
 }
@@ -236,6 +240,11 @@ void Updater::cancelRevert() {
   fBack = fArmed = false;
   fError.clear();
   set(Idle);
+}
+
+void Updater::arm() {
+  fArmed = true;
+  if (fBack && onRevert) onRevert(!fNewest.empty() ? fNewest : fCur + (fBuild ? " (build " + std::to_string(fBuild) + ")" : ""));
 }
 
 void Updater::disarm() {
@@ -273,7 +282,7 @@ void Updater::verify() {
     const auto p = std::filesystem::u8path(file);
     std::string hex, why, payload;
     if ((double)std::filesystem::file_size(p, ec) != man.size || ec) why = "The downloaded file has the wrong size, so it was not used.";
-    else if (!sha256File(file, &hex) || hex != man.sha256) why = "The downloaded file did not pass the check, so it was not used.";
+    else if (!sha256File(file, &hex) || hex != man.sha256) why = "The downloaded file failed the check, so it was not used.";
     else if (prepare && !prepare(file, man, &payload, &why) && why.empty()) why = "Update could not be unpacked.";
     if (!why.empty() || prepare) std::filesystem::remove(p, ec);  // refused, or unpacked: the zip is not needed any more
     return [this, why, payload] {
@@ -293,9 +302,10 @@ void Updater::installNow() {
     fError = fIO.notNow();
     if (!fError.empty()) { if (onChange) onChange(); return; }
   }
+  stay();  // asked once: when the app does not close after all, only another click tries again
+  if (onChange) onChange();
   if (fIO.beforeInstall) fIO.beforeInstall();
-  fArmed = true;
-  if (fBack && onRevert) onRevert(!fNewest.empty() ? fNewest : fCur + (fBuild ? " (build " + std::to_string(fBuild) + ")" : ""));
+  arm();
   if (fIO.quit) fIO.quit();
   else closing();
 }
@@ -520,7 +530,7 @@ class UpdateView : public Box {
     fOlder = row->add<Button>("Revert to older version…", [this] { showOlder(true); });
     row->add<View>()->grow();
     fLater = row->add<Button>("Later", [this] { later(); });
-    fGo = row->add<Button>("Update now", [this] { act(); });
+    fGo = row->add<Button>("Update and restart", [this] { act(); });
     fGo->setOn(true);
     fU.view = this;
     fU.onChange = [this] { refresh(); };
@@ -558,6 +568,7 @@ class UpdateView : public Box {
     if (fList && !fDirect) { showOlder(false); return; }
     if (fU.reverting()) fU.cancelRevert();
     else if (fU.state() == Updater::Available && fU.onLater) fU.onLater();
+    else if (fU.state() == Updater::Ready) fU.stay();
     window()->closeLayer(this);
   }
   void act() {
@@ -571,7 +582,7 @@ class UpdateView : public Box {
     }
     switch (fU.state()) {
       case Updater::Available:
-        if (fU.whyNot().empty()) fU.download();
+        if (fU.whyNot().empty()) fU.download(true);
         else {
           window()->host().setClipboardText(kDownloadPage);
           window()->notify("Address of download page copied", 1);
@@ -621,7 +632,7 @@ class UpdateView : public Box {
     else if (st != Updater::Listed) b = "The list of older versions could not be reached. Are you online?";
     else if (fU.older().empty()) b += "There is no older version to go back to yet.";
     else if (const std::string why = fU.whyNot(); !why.empty()) b = why;
-    else b += "Pick the one you want back. It takes the place of this one, so there is only ever one Fortuan. A song you saved in " + fU.current() +
+    else b += "Pick the version you want back. It replaces this one, so there is only ever one Fortuan. A song you saved in " + fU.current() +
               " may not open completely in it.";
     fTitle->setText("Revert to older version");
     fBody->setText(b);
@@ -683,7 +694,7 @@ class UpdateView : public Box {
     fPicked->setHidden(true);
     fGo->setHidden(false);
     const bool back = fU.reverting();
-    std::string t, b, g = "Update now", l = "Later";
+    std::string t, b, g = "Update and restart", l = "Later";
     const auto st = fU.state();
     switch (st) {
       case Updater::Idle: t = "Check for updates"; b = "See whether there is a newer Fortuan."; g = "Check now"; break;
@@ -695,16 +706,17 @@ class UpdateView : public Box {
         break;
       case Updater::Available: {
         t = "New update available";
-        b = "Fortuan " + fU.manifest().version + " is out.";
+        b = "Fortuan " + fU.manifest().version + " is out. One click downloads it and restarts Fortuan.";
         const std::string why = fU.whyNot();
         if (!why.empty()) { b = why; g = "Copy download address"; }
         break;
       }
       case Updater::Downloading:
         t = "Downloading " + fU.manifest().version + "… " + std::to_string((int)(fU.progress() * 100)) + " %";
-        b = "You can keep working."; g = "Downloading"; l = "Hide";
+        b = fU.going() ? "Fortuan restarts by itself when done. You can keep working." : "You can keep working.";
+        g = "Downloading"; l = "Hide";
         break;
-      case Updater::Preparing: t = "Checking download…"; b = "You can keep working."; g = "Checking"; l = "Hide"; break;
+      case Updater::Preparing: t = "Checking download…"; b = fU.going() ? "Fortuan restarts in a moment." : "You can keep working."; g = "Checking"; l = "Hide"; break;
       case Updater::Ready:
         t = (back ? "Ready to go back to " : "Ready to install ") + fU.manifest().version;
         b = !fU.error().empty() ? fU.error()
@@ -712,6 +724,7 @@ class UpdateView : public Box {
                    : "Fortuan closes, the new version takes its place and opens by itself. Nothing happens until you click.";
         g = back ? "Restart and go back" : "Restart and update";
         if (back) l = "Cancel";
+        if (fU.going()) { b = fU.wait().empty() ? "Fortuan restarts now." : fU.wait(); g = "Restart now"; }
         break;
       case Updater::Failed: t = back ? "Going back did not work" : "Update did not work"; b = fU.error() + "\nYour Fortuan was not changed."; g = "Try again"; l = "Close"; break;
     }

@@ -135,7 +135,7 @@ std::vector<MenuItem> ArrangeScreen::sectionMixItems(int i) {
   MenuItem a;
   const bool shared = !now.empty() && now == fSong->shownMix();
   a.label = now.empty() ? "Use this mix here" : shared ? "Give it a copy of its own" : "Use mix that shows now instead";
-  a.sub = shared ? "Other sections play with this mix too" : "Volume, pan, sends, Mute and effects as they are now, only in this section";
+  a.sub = shared ? "Other sections play with this mix too" : "Volume, pan, sends, Mute and effects, only in this section";
   a.shortcut = "=arr.secMix";
   a.icon = fadersIcon;
   a.run = [this, i] { useMixHere(i); };

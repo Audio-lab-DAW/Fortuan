@@ -2832,7 +2832,7 @@ int main(int argc, char** argv) {
       if (d->presets.size() > 2) {
         View* pbv = nullptr;
         std::function<void(View*)> find = [&](View* v) {
-          for (auto& k : v->children()) { if (!pbv && k->tip.find("scroll to step") != std::string::npos) pbv = k.get(); find(k.get()); }
+          for (auto& k : v->children()) { if (!pbv && k->tip.find("scroll: step") != std::string::npos) pbv = k.get(); find(k.get()); }
         };
         find(p);
         ScrollEvent se;

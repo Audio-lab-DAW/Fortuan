@@ -384,7 +384,7 @@ class FileTree : public View {
       m.push_back({"-"});
       m.push_back({"Pin it to places", [this, dir] { if (onPin) onPin(dir); }});
       if (fHost.toSamples) m.push_back({"Add it to my samples", [this, dir] { fHost.toSamples(dir); }});
-      m.back().tip = "The sample library listens to every sound in it, so Find similar and Fits this song know them";
+      m.back().tip = "Listens to every sound, so Find similar and Fits this song know them";
       m.push_back({"-"});
       m.push_back({"Look again", [this] { again(); }});
     } else if (n.kind == FilesPage::Audio) {
@@ -537,7 +537,7 @@ class FileTree : public View {
     if (area) *area = rowBox(r);
     const Node& n = fNodes[(size_t)fRows[(size_t)r].node];
     if (n.kind == FilesPage::Folder) return "Click the arrow or double-click to fold the folder open. Right-click: pin it, add it to your samples";
-    if (n.kind == FilesPage::Audio) return "Click to hear it. Drag it onto a track, or double-click to add it to the selected track at the playhead";
+    if (n.kind == FilesPage::Audio) return "Click to hear it. Drag it onto a track, or double-click to add it at the playhead";
     if (n.kind == FilesPage::Song) return "Fold the song open to see its tracks. Drag the song itself to bring all its tracks in";
     return "Drag the track between your tracks: it comes with its devices, clips and automation. Double-click adds it under the selected track";
   }
@@ -905,7 +905,7 @@ FilesPage::FilesPage(Scanner& scan, FilesHost host) : fScan(scan), fHost(std::mo
   fSearch = bar->add<TextField>("", "Search in this place", 220);
   YGNodeStyleSetFlexShrink(fSearch->node(), 1);
   YGNodeStyleSetMinWidth(fSearch->node(), 110);
-  fSearch->tip = "Folders, sounds and songs in this place and in every folder inside it, by name";
+  fSearch->tip = "Search folders, sounds and songs by name, here and below";
   fSearch->onChange = [this](const std::string& q) { setQuery(q); };
   fSearch->onEnter = [this](const std::string&) { if (fTree->selNode() < 0) fTree->select(0, true); fTree->use(fTree->rowOfNode(fTree->selNode())); };
   fListen = bar->add<GlyphButton>(FaceButton::Tick, "speaker", "Listen on click", [this] {
@@ -1001,7 +1001,7 @@ FilesPage::FilesPage(Scanner& scan, FilesHost host) : fScan(scan), fHost(std::mo
   fills(fCardScroll);
   fCards = fCardScroll->content()->add<dev::BrowseList>(&fPics);
   fCards->cols.marks = false;
-  fCards->help = "Click to see or hear it, double-click to go in or to use it. Drag a sound or a song onto the arrangement";
+  fCards->help = "Click to see or hear it, double-click to open or use it. Or drag it onto the arrangement";
   fCards->onDrag = drag;
   fCards->onClick = [this](int i, int clicks) { pickCard(i, clicks); };
   fCards->onMenu = [this](int i, SkPoint at) { fCards->select(i); const int n = fCards->at(i)->id; fTree->selectNode(n, false); fTree->menuOf(n, at, false); };
@@ -1480,8 +1480,8 @@ void FilesPage::status() {
   std::string t;
   if (!n) t = "Fold a song open to see its tracks. Drag a track or a sound onto the arrangement.";
   else if (n->kind == Folder) t = n->path;
-  else if (n->kind == Audio) t = n->name + " \xC2\xB7 " + n->info + " \xC2\xB7 Drag it onto a track, or double-click to add it at the playhead.";
-  else if (n->kind == Song) t = n->name + " \xC2\xB7 " + n->info + " \xC2\xB7 Fold it open for its tracks, or drag the whole song in.";
+  else if (n->kind == Audio) t = n->name + " \xC2\xB7 " + n->info + " \xC2\xB7 Drag it onto a track, or double-click to add it at playhead.";
+  else if (n->kind == Song) t = n->name + " \xC2\xB7 " + n->info + " \xC2\xB7 Unfold it for its tracks, or drag the whole song in.";
   else t = n->name + " \xC2\xB7 " + (n->group ? many(n->tracks - 1, "track", "tracks") + " in it \xC2\xB7 " : std::string()) + "from " + n->song +
            " \xC2\xB7 Drag it between your tracks. It comes with its devices, clips and automation.";
   fStatus->setText(t);

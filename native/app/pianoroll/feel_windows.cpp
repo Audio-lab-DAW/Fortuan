@@ -137,7 +137,7 @@ class FeelWindow : public NoteWindow {
       row->row().alignItems(1).gap(6);
       fInfo = row->add<Label>("", 1, Label::Mut);
       fInfo->grow();
-      row->add<Button>("Revert", [this] { revert(); })->tip = "The notes go back to how they were when you opened this window";
+      row->add<Button>("Revert", [this] { revert(); })->tip = "The notes go back to when you opened this window";
     } else fInfo = nullptr;
     refresh();
     relayout();
@@ -195,7 +195,7 @@ class FeelWindow : public NoteWindow {
     const unsigned mask = fR->scale > 0 ? pr::scales()[fR->scale].mask : 0xFFF;
     const auto cs = pr::keyChords(fR->root, mask);
     if (cs.empty()) {
-      fBody->add<Label>("Pick a key and a 7-note scale (major, minor, harmonic minor, dorian) in the bar to get its chords here.", 1, Label::Mut)->lines(3);
+      fBody->add<Label>("Pick a key and 7-note scale (major, minor, harmonic minor, dorian) above to get its chords.", 1, Label::Mut)->lines(3);
       return;
     }
     View* row = fBody->add<View>();
@@ -228,7 +228,7 @@ class FeelWindow : public NoteWindow {
     (void)oct;
     show(slider(fBody, "Strum", 0, 80, 1, " ms", "The chord's notes start one after the other", [](double v) { feelState().strum = v; }, {}), f.strum);
     fOct = fBody->add<Label>("Octave " + std::string(f.oct > 0 ? "+" : "") + std::to_string(f.oct), 1, Label::Mut);
-    fBody->add<Label>("Click a chord to add it at the playhead, as long as the last note you drew.", 1, Label::Mut)->lines(2);
+    fBody->add<Label>("Click a chord to add it at playhead, as long as your last note.", 1, Label::Mut)->lines(2);
   }
   void addChord(int i) {
     song::Song* S = fR->screen()->song();
@@ -266,7 +266,7 @@ class ChanceWindow : public NoteWindow {
     fBody = add<View>();
     fBody->gap(8);
     fCh = slider(fBody, "Chance", 0, 100, 5, "%",
-                 "How often the note plays: 100 % every time, 50 % about every other time. It is decided by the song's seed, so the song plays and exports the same each time.",
+                 "How often the note plays. 100 %: every time. 50 %: about every other time. The song's seed decides, so it plays and exports the same each time.",
                  [this](double v) { each([v](pr::Note& n) { pr::setChance(n, v / 100); }, "Note chance", false); }, [this] { fR->commitLive("Note chance", true); }, 62);
     View* rt = fBody->add<View>();
     rt->row().alignItems(1).gap(2);
@@ -395,9 +395,9 @@ class SlideWindow : public NoteWindow {
 const char* PianoRoll::winName(int w) { return w == WFeel ? "Feel" : w == WChance ? "Chance" : w == WSlide ? "Slide" : w == WSing ? "Sing" : w == WMoves ? "Note moves" : "Generate"; }
 const char* PianoRoll::winTip(int w) {
   return w == WFeel ? "Groove pool, humanize and the chords of the key"
-       : w == WChance ? "Make a note play only sometimes, as a roll of quick hits, or on certain passes of the loop"
+       : w == WChance ? "Play a note only sometimes, as a roll, or on certain loop passes"
        : w == WSlide ? "Glide the pitch and shape the loudness of the selected notes"
-       : w == WSing ? "Sing to notes: hum a melody or chord, or beatbox a rhythm, and it is written into this clip"
+       : w == WSing ? "Sing to notes: hum a melody or chord, or beatbox a rhythm, into this clip"
                     : "Make drums, melodies, chords and basses";
 }
 

@@ -276,7 +276,7 @@ const Fill kFills[] = {
     {"one", "One dial each", "Every corner turns other dials: the pad mixes them", .4, ""},
     {"tone", "Tone only", "Only dials for the tone: frequency, cutoff, colour, damping", .4, "freq|cut|tone|colo|damp|bright|tilt|high|low|reson|q|f"},
     {"time", "Time only", "Only dials for time: length, decay, delay, rate, size", .4, "time|decay|attack|release|rate|speed|size|length|delay|hold"},
-    {"mix", "Dry to wet", "From left to right more of the effect, upwards more of its strength", 1, "mix|wet|amount|drive|depth|feed|send"},
+    {"mix", "Dry to wet", "Right: more effect. Up: stronger", 1, "mix|wet|amount|drive|depth|feed|send"},
     {"up", "Bottom to top", "Every dial lower at the bottom and higher at the top", .3, ""},
     {"side", "Left and right", "Half of the dials go one way, the others the opposite way", .3, ""},
     {"home", "Back home", "The device's start settings in the corners, your sound in the middle", 0, ""}};

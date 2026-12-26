@@ -51,7 +51,7 @@ void spider(SkCanvas* c, SkPoint m, float s, float alpha) {
 WebField::WebField(float h) : fH(h) {
   screen = true;
   width(widthFor(h)).height(h);
-  tip = "Grab a knot, pull it and let go: the others follow and swing back. Click a knot to pluck it. While the song records automation, a pull is written with it";
+  tip = "Pull a knot and let go: the others follow and swing back. Click a knot to pluck it. Recording automation also writes your pulls";
 }
 SkPoint WebField::toView(double x, double y) const { return {fH * .75f + (float)(x - .5) * fH, fH * .5f - (float)(y - .5) * fH}; }
 

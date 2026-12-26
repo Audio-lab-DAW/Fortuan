@@ -192,8 +192,8 @@ const std::vector<Template>& builtinTemplates() {
       {"beat", "Beatmaking", "Drums, bass and music groups, vocal chops, FX, reverb and delay returns.", 128},
       {"band", "Band recording", "Drum mics, bass, guitars, keys and vocals in groups, metronome on.", 120},
       {"song", "Songwriter", "Vocal, guitar, piano, drums and bass with the song form marked out.", 100},
-      {"voice", "Podcast and voice", "Host and two guests with a voice chain, music and sound effects, a safe master.", 120},
-      {"mix", "Mix session", "Drum, bass, music and vocal buses for stems, three returns, a master chain.", 120},
+      {"voice", "Podcast and voice", "Host and two guests with voice chains, music, effects, a safe master.", 120},
+      {"mix", "Mix session", "Drum, bass, music and vocal buses, three returns, a master chain.", 120},
   };
   return t;
 }

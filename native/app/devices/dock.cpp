@@ -641,7 +641,7 @@ void DevicesDock::addMacros() {
   flush();
   setMacro(fTrack, macroNew(), false);
   fMacros->setDesign(true);
-  if (window()) window()->notify("Macros added. Click the link button on a control, then move any knob or fader to link it.");
+  if (window()) window()->notify("Macros added. Click the link button on one, then move any knob or fader to link it.");
 }
 
 // FX on / off: the track's effects are skipped, each device keeps its own switch (t.fxByp); one step, a new scene
@@ -806,7 +806,7 @@ std::vector<ui::MenuItem> DevicesDock::areaMenu(const std::string& id) {
   if (ui::MenuItem slide = song::padSlideItem(trackValue(), [this](const fm::Value& v) { setPadSlide(v); }); !slide.label.empty()) items.push_back(std::move(slide));
   if (const DevicePanel* p = panelOf("inst"); p && !diceGroups(p->def()).empty()) {
     ui::MenuItem m{"Dice\xE2\x80\xA6", [this] { openDice(); }};
-    m.tip = "Roll the dials of this instrument for a new sound, a close one or a strange one. What you like can be locked";
+    m.tip = "Roll this instrument's dials for a new sound, close or strange. Lock what you like";
     items.push_back(std::move(m));
   }
   foldItems(items, id.empty() ? std::vector<std::string>() : std::vector<std::string>{id});
@@ -1391,7 +1391,7 @@ void DevicesDock::knobMenu(const DeviceState& s, const std::string& key, SkPoint
     }};
     m.check = true;
     m.checked = on;
-    m.tip = "On its way to the next note the glide lands only on notes of the song's key: a quick run instead of a slide";
+    m.tip = "The glide lands only on notes of the song's key: a quick run, not a slide";
     items.push_back(std::move(m));
   }
   if (const auto slides = s.id == "inst" ? song::padSlideDials(trackValue()) : std::vector<const ParamDef*>();
@@ -1401,7 +1401,7 @@ void DevicesDock::knobMenu(const DeviceState& s, const std::string& key, SkPoint
     ui::MenuItem m{"Slide on pads moves this", [this, key, on, a = now.amount ? now.amount : 0.5] { setPadSlide(song::padSlideValue(on ? "-" : key, a)); }};
     m.check = true;
     m.checked = on;
-    m.tip = "A finger that slides up or down its pad (Push 3, Seaboard, LinnStrument) moves this dial, for its own note only";
+    m.tip = "Sliding a finger up or down its pad (Push 3, Seaboard, LinnStrument) moves this dial, for its own note only";
     items.push_back(std::move(m));
   }
   items.push_back({"Back to default", [this, id = s.id, key, band] {

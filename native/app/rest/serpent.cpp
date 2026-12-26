@@ -158,7 +158,7 @@ class SerpentSheet : public TrackSheet {
       z->setEnabled(at + 1 < L.size());
     }
     if (L.empty()) {
-      body->add<ui::Label>("Nothing yet. Put any effect in: a hall makes every lap a bigger room, a chorus a choir, a crusher eats the echoes up.", 2, ui::Label::Mut)->lines(2);
+      body->add<ui::Label>("Nothing yet. Put any effect in. Hall: a bigger room every lap. Chorus: a choir. Crusher: eats the echoes up.", 2, ui::Label::Mut)->lines(2);
       return;
     }
     if (const dev::DeviceDef* d = dev::Catalog::get().fx(std::string(L[at].get("type").str()))) fPanel = body->add<dev::DevicePanel>(*d, dev::stateOf(L[at], false), &fHost);

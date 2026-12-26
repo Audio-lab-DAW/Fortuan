@@ -600,7 +600,7 @@ void AnalyserView::build() {
   menuBtn(&kAdd, "Compare: add another source to spectrum", &AnalyserView::addMenu);
   btn("Peak", nullptr, 36, "Peak line on spectrum", [this] { fS.hold = !fS.hold; fPeak.clear(); fA.changed(false); fBuild = true; animate(); })->setOn(fS.hold);
   menuBtn(&kView, "Colours and spectrum height", &AnalyserView::viewMenu);
-  menuBtn(&kDock, "Where the analyser sits: a floating window, or a strip at the bottom, top, left or right of the main window", &AnalyserView::dockMenu);
+  menuBtn(&kDock, "Where the analyser sits: a floating window, or a strip along one side", &AnalyserView::dockMenu);
   if (!floating()) { btn("", &kClose, 24, "Close", closeIt); return; }
   btn("", &kPin, 24, "Pin: stays on top and opens again next time", pinned);
   addFloatPill(this, "Analyser", closeIt, [this] { return menu(); });  // floating above it: the small Analyser has no row

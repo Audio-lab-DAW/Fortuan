@@ -187,7 +187,7 @@ void fillBundle(AppCore& app, Sheet* sh) {
       else if (!out.empty()) ap->ui().notify("Bundle saved: " + fs::path(out).filename().string(), 1);
     });
   });
-  sh->note->setText("Notes are pinned to bars and saved in the song. The bundle is one ZIP: the song with all its audio, and the notes as text.");
+  sh->note->setText("Notes are pinned to bars and saved in the song. The bundle is one ZIP: the song, its audio and the notes as text.");
 }
 }  // namespace
 
@@ -466,8 +466,7 @@ void fillOsc(AppCore& app, Sheet* sh) {
   port->onChange = [ap](double v) { ap->frame().prefs.set("osc.port", Json(std::round(v))); };
   for (const char* l : {"/play  /stop  /record  /loop 0|1", "/tempo 128", "/track/1/volume 0..1   /track/1/mute 0|1   /track/1/solo 0|1"})
     sh->body->add<ui::Label>(l, 1, ui::Label::Ink)->table();  // addresses to type: code
-  sh->note->setText("Send OSC from a phone, a tablet or another program on the same network to this computer's address and port. "
-                    "Tracks count from 1 in the arrangement's order.");
+  sh->note->setText("Send OSC from a phone, tablet or program on the same network to this address and port. Tracks count from 1, in arrangement order.");
 }
 
 // ---------------------------------------------------------------- a device from a file
@@ -634,7 +633,7 @@ void installC(AppCore& app, Reg& C) {
     ui::ArrangeScreen* A = ap->arrangement();
     const bool on = A->tool != ui::ArrangeScreen::Tool::Warp;
     A->setTool(on ? ui::ArrangeScreen::Tool::Warp : ui::ArrangeScreen::Tool::Pointer);
-    ap->ui().notify(on ? "Warp tool (Shift+W): press an audio clip to warp it, drag to move a marker or set a new one" : "Pointer tool", 0);
+    ap->ui().notify(on ? "Warp tool (Shift+W): press an audio clip to warp it, drag to move or set a marker" : "Pointer tool", 0);
   }, [ap] { return ap->arrangement()->tool == ui::ArrangeScreen::Tool::Warp; });
 }
 

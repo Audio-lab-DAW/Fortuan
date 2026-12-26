@@ -1751,7 +1751,7 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
   // beside the name: the views, the one that shows is filled
   for (int v = 0; v < MixerOpts::kViews; ++v) {
     static constexpr float kWide[3] = {52, 42, 42};
-    static const char* const kTip[3] = {"Console: every channel with its picture, effects, output, pan and level", "Focus: thin channels, and the selected one large, with its picture, effects, sends and note",
+    static const char* const kTip[3] = {"Console: every channel with its picture, effects, output, pan and level", "Focus: thin channels, with the selected one large",
                                          "Stage: every channel in a room, where you hear it from. Drag them, choose the room, let them move"};
     TabTool t{MixerOpts::viewName(v)};
     t.wide = kWide[v];
@@ -1808,7 +1808,7 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
     show.goes = 3;
     show.say = "Show\xE2\x80\xA6";
     show.lit = [this] { return opts.meters || (opts.cables && !wideView()); };
-    show.tip = "Show: the picture on every channel, level meters, cables, the output volume and the Mixer's history";
+    show.tip = "Show: channel pictures, meters, cables, output volume and Mixer history";
     show.run = [this] {
       if (!window() || !fShowBtn) return;
       const SkRect r = toolRect(fShowBtn);
@@ -1836,7 +1836,7 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
     cmp.run = [this] { setCompare(!fCmpOpen); };
     cmp.goes = 9;
     cmp.say = "Compare A and B";
-    cmp.tip = "Compare: the two mixes side by side, with their loudness, Match loudness, Blind test and Switch on the bar";
+    cmp.tip = "Compare: two mixes side by side, with Match loudness and Blind test";
     fCmpBtn = tab->addEndTool(std::move(cmp));
     TabTool ref{"Ref"};
     ref.wide = 30;
@@ -1853,7 +1853,7 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
       line.run = [this] { if (runCmd) runCmd("ref.line"); };
       return std::vector<MenuItem>{{"Reference songs\xE2\x80\xA6", [this] { if (runCmd) runCmd("ref.panel"); }}, line};
     };
-    ref.tip = "Ref: hear your reference song in place of the mix, at the same loudness. Right-click: the reference songs.";
+    ref.tip = "Ref: hear your reference song at the same loudness. Right-click: reference songs.";
     auto also = ref.also;
     fRefBtn = tab->addEndTool(std::move(ref));
     fRefBtn->menuMark = false;
@@ -1883,7 +1883,7 @@ std::vector<MenuItem> MixerPanel::showItems() {
   MenuItem cab{"Cables", [this] { if (wideView()) { setView(MixerOpts::kConsole); setCables(true); } else setCables(!opts.cables); }};
   cab.check = true;
   cab.checked = opts.cables && !wideView();
-  cab.tip = "The sends, group outputs and sidechains as cables under the channels. Drag from the dot under a channel to make a new one.";
+  cab.tip = "Sends, group outputs and sidechains as cables under the channels. Drag from a channel's dot to make one.";
   m.push_back(std::move(cab));
   MenuItem vol{"Output volume\xE2\x80\xA6", [this] { openVolume(); }};
   vol.tip = "How loud your speakers or headphones are";

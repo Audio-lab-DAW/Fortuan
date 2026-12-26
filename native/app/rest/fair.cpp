@@ -144,7 +144,7 @@ void fairCompare(AppCore& app, int track, const std::string& fx) {
     std::snprintf(n, sizeof n, "%.1f dB", std::fabs(db));
     if (db != 0) ap->ui().notify(nm + " is off and " + tn + " is " + (db > 0 ? "lifted" : "lowered") + " by " + n + ", the level " + nm + " was adding. Switch " + nm + " on again to hear it as it is.", 0);
     else if (!ok) ap->ui().notify(nm + " is off. Its level could not be measured, so the track is not changed.", 2);
-    else ap->ui().notify(nm + " is off. There was no level to match here, so the track is not changed.", 0);
+    else ap->ui().notify(nm + " is off. There was no level to match, so the track stays as it is.", 0);
   });
 }
 
@@ -162,7 +162,7 @@ void installFair(AppCore& app, Reg& C) {
     if (t < 0 || t >= (int)S->tracks.size() || S->tracks[t].fx.empty()) { ap->ui().notify("The selected track has no effect to compare", 2); return; }
     fairCompare(*ap, t, S->tracks[t].fx.back().id);
   });
-  C("fx.difference", "Difference: hear only what the selected track's last effect changes, or the song again", "Edit", "delta difference listen effect only wet dry change adds takes away", [ap] {
+  C("fx.difference", "Difference: hear only what the last effect changes, or the song again", "Edit", "delta difference listen effect only wet dry change adds takes away", [ap] {
     song::Song* S = songOf(*ap);
     if (!S) return needSong(*ap);
     dev::DevicesDock* D = ap->devicesDock();

@@ -134,7 +134,7 @@ class Generic : public Surface {
       fMasterRange = 2;
       if (!fHub.mpe() && !fTold && fHub.say) {
         fTold = true;
-        fHub.say(fDev + " can bend every finger by itself. Turn on MPE Input in Settings › Record and MIDI to use it.");
+        fHub.say(fDev + " can bend every finger by itself. To use it, turn on MPE Input in Settings › Record and MIDI.");
       }
     } else return false;
     return fHub.mpe();

@@ -192,16 +192,16 @@ void addSectionHead(View* page, const std::string&, const std::string& title) { 
 
 std::string tabAbout(const std::string& tab) {
   static const std::map<std::string, std::string> m = {
-      {"general", "The size of everything, what happens when Fortuan starts, help, updates and your settings"},
+      {"general", "Size, start-up, help, updates and your settings"},
       {"look", "Colours of the whole app and what is drawn on it"},
-      {"layout", "Where the parts of the window sit, which of them show, and the buttons of the bars and tracks"},
+      {"layout", "Where the window's parts sit, which show, and their buttons"},
       {"keys", "Every command and its keys. Click a line, then press the new keys"},
       {"audio", "Sound card, recording input, setups and listening"},
       {"plugins", "Which plug-ins Fortuan finds, and where it looks"},
       {"midi", "Count-in and metronome, how recording works, capture, controllers"},
-      {"mixer", "Click a picture to choose it, a part of the channel to show or hide it. Right-click: back to the default"},
+      {"mixer", "Click a picture to choose it, a part of the channel to show or hide it. Right-click: default"},
       {"arrange", "Snap, zoom and scroll, the playhead, the mouse tools"},
-      {"project", "What a new song starts from, and copies that keep your songs safe"},
+      {"project", "What new songs start from, and automatic copies"},
       {"export", "The file you get when you export a song"},
       {"performance", "How much drawing and sound may cost"},
       {"developer", "Advanced tools and repair"},

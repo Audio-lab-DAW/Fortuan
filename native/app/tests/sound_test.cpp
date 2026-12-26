@@ -479,7 +479,7 @@ int main(int argc, char** argv) {
   check(r.until(5, [&] { return r.ask("{\"cmd\":\"running\"}").getNum("buffer") == 128; }), "Recommended settings: the card runs with them");
   for (int n : {32, 8192}) {  // the ends of the list (25 Dec 2026)
     P.set("audio.buffer", Json(std::to_string(n)));
-    check(r.until(5, [&] { return r.ask("{\"cmd\":\"running\"}").getNum("buffer") == n; }) && live["audio.buffer"].hint().rfind("Samples;", 0) == 0, "Buffer: the card runs with " + std::to_string(n));
+    check(r.until(5, [&] { return r.ask("{\"cmd\":\"running\"}").getNum("buffer") == n; }) && live["audio.buffer"].hint().rfind("Samples.", 0) == 0, "Buffer: the card runs with " + std::to_string(n));
   }
   {  // 8192 samples last 170 ms: between two buffers the playhead glides on, also round a loop
     song::Engine& e = r.app->arrangement()->engine();

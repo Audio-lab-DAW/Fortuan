@@ -487,12 +487,12 @@ class DeckPage : public View {
     std::string s = fSay;
     if (fFind) {
       const size_t n = fKeys.size();
-      s = !n ? "Keep the pointer over the picture and press every key of your pad once, in the order they lie: from the left to the right, row by row"
+      s = !n ? "With the pointer over the picture, press every key of your pad once, left to right, row by row"
              : (n == 1 ? std::string("1 key") : std::to_string(n) + " keys") + " so far. Press the next one, or choose “That's all of them”";
     } else if (s.empty()) {
       const std::string what = std::any_of(fModel->controls.begin(), fModel->controls.end(), [](auto& c) { return c.part == Part::Dial; }) ? "Press a key or turn a dial" : "Press a key";
       s = here() && here()->link ? what + " of your device, or click it here, and choose what it does. Or drag something onto it from below"
-          : padTypes()             ? "Press a key of your pad with the pointer over the picture, or click it here, and choose what it does"
+          : padTypes()             ? "Press a key of your pad, or click it here, and choose what it does"
                                  : "Click a key, and choose what it does. Or drag something onto it from below";
     }
     fLine->setText(s);
@@ -569,7 +569,7 @@ void DeckPage::build() {
   }
   else switch (dev->state) {
     case Decks::State::Open: said = "connected"; good = true; break;
-    case Decks::State::Program: said = "in use", more = "The " + fModel->program + " app is using it. Quit that app, also in the menu bar, and Fortuan takes over by itself"; break;
+    case Decks::State::Program: said = "in use", more = "The " + fModel->program + " app is using it. Quit that app, also in the menu bar, and Fortuan takes over"; break;
     case Decks::State::NotAllowed: said = "not allowed yet", more = "Your Mac has to allow it once: System Settings › Privacy & Security › Input Monitoring › Fortuan"; break;
     default: said = "in use", more = "Another app is using it. Quit that app and Fortuan takes over by itself";
   }
@@ -642,7 +642,7 @@ void DeckPage::build() {
     s->format = [](float v) { return std::to_string((int)std::lround(10 + v * 90)) + " %"; };
     s->onChange = [this](float v) { fP.set("deck.bright", Json(std::round(10 + v * 90))); };
   }
-  c->add<Label>("A tool on a key: tap it to take the tool, hold it to have it only that long. Works with Stream Deck, Loupedeck, Razer Stream Controller, Mirabox, Ajazz, Logitech MX Creative Console, TourBox, Contour Shuttle, X-keys and PowerMate. Any other pad that types keys can be found by pressing them, behind the “⋯”.", 1, Label::Mut)->lines(4);
+  c->add<Label>("A tool on a key: tap to take it, hold to borrow it. Works with Stream Deck, Loupedeck, Razer Stream Controller, Mirabox, Ajazz, Logitech MX Creative Console, TourBox, Contour Shuttle, X-keys and PowerMate. For any other pad that types keys: press them, behind the “⋯”.", 1, Label::Mut)->lines(4);
   tell();
   relayout();
 }

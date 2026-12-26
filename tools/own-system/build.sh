@@ -50,6 +50,18 @@ fi
 chroot "$R" useradd -u 1000 -M -d /home/fortuan -s /bin/bash -G audio,video,input,render fortuan
 [ -z "$DRIVERS" ] || chroot "$R" usermod -aG t1bridge fortuan
 echo fortuan > "$R/etc/hostname"; echo "127.0.0.1 localhost fortuan" > "$R/etc/hosts"
+# The system's own name. Ubuntu is a trademark, and this is a changed system: it only says what it was made from.
+rm -f "$R/etc/os-release"
+cat > "$R/usr/lib/os-release" <<O
+PRETTY_NAME="Fortuan OS"
+NAME="Fortuan OS"
+ID=fortuan
+ID_LIKE="ubuntu debian"
+VERSION_ID="${STAMP%% *}"
+HOME_URL="https://github.com/Fortuan-Audio/Fortuan"
+O
+ln -s ../usr/lib/os-release "$R/etc/os-release"
+rm -f "$R/etc/lsb-release" "$R/etc/issue" "$R/etc/issue.net" "$R/etc/legal"
 echo LANG=C.UTF-8 > "$R/etc/default/locale"
 : > "$R/etc/fstab"; : > "$R/etc/machine-id"
 # no sleep, whoever asks for it; nothing that wakes up by itself during a concert

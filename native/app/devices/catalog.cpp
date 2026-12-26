@@ -168,8 +168,8 @@ std::vector<const ParamDef*> DeviceDef::common() const {
   static const ParamDef gain{"og", "Gain", "dB", -24, 24, 0, false, true, false, "turns this device up or down, after everything it does"};
   static const ParamDef mix{"omx", "Mix", "%", 0, 100, 100, false, true, false, "how much of the untouched sound comes back in"};
   static const ParamDef second = [] { ParamDef q = gain; q.label = "Device gain"; return q; }();  // the Limiter and others have a Gain of their own
-  static const ParamDef low{"olc", "Effect low cut", "Hz", 20, 2000, 20, true, true, false, "cuts the bass of what this effect does, the untouched sound keeps its bass"};
-  static const ParamDef high{"ohc", "Effect high cut", "Hz", 1000, 20000, 20000, true, true, false, "cuts the treble of what this effect does, the untouched sound keeps its treble"};
+  static const ParamDef low{"olc", "Effect low cut", "Hz", 20, 2000, 20, true, true, false, "cuts the effect's bass, the untouched sound keeps its own"};
+  static const ParamDef high{"ohc", "Effect high cut", "Hz", 1000, 20000, 20000, true, true, false, "cuts the effect's treble, the untouched sound keeps its own"};
   if (midi) return {};
   const ParamDef* g = &gain;
   for (auto& p : params) if (p.k == "og") g = nullptr; else if (g && p.label == gain.label) g = &second;

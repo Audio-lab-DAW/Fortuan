@@ -68,7 +68,7 @@ void ArrangeScreen::learnMacro(int track, const std::string& item) {
   const std::string name(dev::macroItem(fSong->value().get("tracks").at((size_t)ti).get("macro"), off ? was : item).get("name").str());
   if (name.empty()) return;
   window()->notify(off ? "Stopped linking to " + name + "."
-                       : "Linking to " + name + ": move any knob or fader, on any track, in the Mixer or on an effect. Click the link button again when done.");
+                       : "Linking to " + name + ": move any knob or fader, on a track, in the Mixer or on an effect. Click the link button again when done.");
 }
 
 void ArrangeScreen::macroLearnTouch(const song::Knob& k, double n, int phase) {
@@ -99,7 +99,7 @@ void ArrangeScreen::macroLearnTouch(const song::Knob& k, double n, int phase) {
   fSong->setTrackDevices(ti, "macro", dev::macroWith(M, fLearn.item, [&](const Value& o) { return with(o, "routes", fm::makeArr(std::move(xs))); }), true);
   if (window())
     window()->notify(std::string(it.get("name").str()) + " is linked to " + k.name() + ". " +
-                     (add ? "Added as one more. Click the link button to finish." : "Move another control to link that one instead (hold Shift to add it), or click the link button to finish."), 1);
+                     (add ? "Added as one more. Click the link button to finish." : "Move another control to link that instead (Shift: add it), or click the link button to finish."), 1);
 }
 
 void ArrangeScreen::macroTouched(const song::Knob& k, double n, int phase) {

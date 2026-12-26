@@ -119,7 +119,7 @@ NoteBar::NoteBar(PianoRoll* r) : fR(r) {
   }
   capture = make(Tools, Ic::Mic, "Capture", false, true, [r] { r->capture(); }, "Capture what you just played as a new clip. Right-click: settings");
   capture->onRightClick = [this] { fR->captureMenu(under(capture)); };
-  step = make(Tools, Ic::Keys, "Step input", false, true, [r] { r->setStepIn(!r->stepIn()); }, "Step input: play a key, or type A to K, and the note goes in at the playhead, which steps on by the grid. Right arrow: a rest. Backspace: one step back");
+  step = make(Tools, Ic::Keys, "Step input", false, true, [r] { r->setStepIn(!r->stepIn()); }, "Step input: play a key, or type A to K. The note goes in at the playhead, which steps on by the grid. Right arrow: a rest. Backspace: one step back");
 
   snap = make(Grid, Ic::Magnet, "1/16", true, false, nullptr, "Snap: the grid for drawing, moving and quantizing");
   snap->onClick = [this] { openMenu(*window(), fR->snapItems(), under(snap)); };
@@ -129,13 +129,13 @@ NoteBar::NoteBar(PianoRoll* r) : fR(r) {
   key = make(Key, Ic::Keys, "No key", true, false, nullptr, "The song's key: rows outside it are darker, notes outside it get a mark");
   key->onClick = [this] { fR->keyMenu(under(key)); };
   lock = make(Key, Ic::Lock, "Scale lock", false, true, [r] { r->scaleLock = !r->scaleLock; r->refreshBar(); }, "Scale lock: the keyboard piano plays only notes of the key");
-  chord = make(Key, Ic::Chord, "Chords", true, true, nullptr, "Chords: Draw and Paint write a whole chord, or one key of the keyboard piano plays one");
+  chord = make(Key, Ic::Chord, "Chords", true, true, nullptr, "Chords: Draw, Paint or one key of the keyboard piano gives a whole chord");
   chord->onClick = [this] { openMenu(*window(), fR->chordItems(), under(chord)); };
   foldKey = make(Key, Ic::Fold, "Fold", false, true, [r] { r->setFold(!r->foldOn()); }, "Fold: only the rows of the key and the rows that hold notes. Right-click: which rows");
   foldKey->onRightClick = [this] { openMenu(*window(), fR->foldItems(), under(foldKey)); };
   foldKey->cmd = "note.fold";
 
-  quant = make(Timing, Ic::Quantize, "Quantize", false, false, [r] { r->quantize(); }, "Quantize the selected notes, or all, with the grid, strength and swing beside it. Right-click: another grid than Snap");
+  quant = make(Timing, Ic::Quantize, "Quantize", false, false, [r] { r->quantize(); }, "Quantize the selected notes, or all, by the grid, strength and swing beside it. Right-click: another grid than Snap");
   quant->cmd = "note.quantize";
   quant->join = NoteKey::Left;
   quant->onRightClick = [this] { openMenu(*window(), fR->gridItems(), under(quant)); };
@@ -151,7 +151,7 @@ NoteBar::NoteBar(PianoRoll* r) : fR(r) {
     fItems.push_back({s, Timing, w});
     return s;
   };
-  strength = slider("Strength", 118, "How far the notes go from where they were played (0 %) to the grid (100 %). You hear it while you drag");
+  strength = slider("Strength", 118, "From as played (0 %) to on the grid (100 %). You hear it while you drag");
   strength->onChange = [r](float v) { r->quant().setStrength((int)std::lround(v * 100), false); };
   swing = slider("Swing", 98, "Every second grid line comes later: 50 % is straight, 67 % a triplet shuffle");
   swing->format = [](float v) { return std::to_string(50 + (int)std::lround(v * 25)) + " %"; };
@@ -586,8 +586,8 @@ std::string PianoRoll::selText() const {
 // ---- the hint line at the window's foot: what the tool does, and which notes are selected
 std::string PianoRoll::toolHint() const {
   switch (tool) {
-    case Tool::Select: if (drums()) return "Drag: select · Drag a hit: move it · Wheel on a selected hit: nudge it · Shift: copy · Double-click: new hit";
-      return "Drag: select · Drag a note: move it · Wheel on a selected note: nudge it · Shift: copy · Double-click: new note, or a point on a note";
+    case Tool::Select: if (drums()) return "Drag: select · Drag a hit: move · Wheel on a selected hit: nudge · Shift: copy · Double-click: new hit";
+      return "Drag: select · Drag a note: move · Wheel on a selected note: nudge · Shift: copy · Double-click: new note, or a point on a note";
     case Tool::Draw: return "Click: new note · Alt: off the grid · Mod: select notes";
     case Tool::Paint: return "Drag: paint notes · Alt: off the grid · Mod: select notes";
     case Tool::Velocity: return "Drag up or down: how hard a note plays · Shift: slide · Alt: pressure";
@@ -597,7 +597,7 @@ std::string PianoRoll::toolHint() const {
     case Tool::Hand: return "Drag: move the view · Shift: select notes";
     case Tool::Zoom: return "Click: zoom in · Drag: zoom to a box · Alt: zoom out";
     case Tool::Listen: return "Drag over notes: hear them";
-    case Tool::Slide: return "Draw into a note or out of it: it slides · On to the next note: they join · Shift: between the rows";
+    case Tool::Slide: return "Draw into or out of a note: slide · On to the next note: join · Shift: between rows";
   }
   return {};
 }

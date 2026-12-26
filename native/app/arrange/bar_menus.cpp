@@ -193,7 +193,7 @@ void ArrangeScreen::customiseControl(const std::string& id) {
   if (k->rename) buttons.push_back("Rename…");
   std::string body = "The " + k->name + (name.empty() ? " is as it came." : " is named “" + name + "” now.") +
                      " You can give it another name" + (k->keep ? " (Fortuan always shows it, so it cannot be hidden)." : " or hide it.") +
-                     " A hidden one comes back from the Fortuan button's right-click menu, Show again.";
+                     " To bring one back: right-click the Fortuan button, Show again.";
   const std::string title = "Customise the " + k->name;
   openDialog(*window(), title, body, buttons, [this, id, buttons, hidden](int i) {
     if (i <= 0 || i >= (int)buttons.size()) return;

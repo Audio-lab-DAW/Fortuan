@@ -843,6 +843,9 @@ void Library::setSoundListener(std::shared_ptr<SoundListener> l, const std::stri
   if (read) {  // read without the lock: 100,000 samples are 60 MB
     std::string data;
     if (!soundPath().empty() && frame::readFile(soundPath(), &data)) unpackSounds(data, model, es);
+#if defined(_WIN32)
+    for (auto& e : es) e.path = U8(P8(e.path).make_preferred());  // spelled as fromJson spells the samples' own
+#endif
   }
   {
     std::lock_guard<std::mutex> g(fM);

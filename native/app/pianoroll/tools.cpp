@@ -47,7 +47,7 @@ void PianoRoll::setSnap(double v) {
 
 std::vector<MenuItem> PianoRoll::snapItems() {
   std::vector<MenuItem> it;
-  it.push_back(tickItem("Smart (follows zoom and notes)", smart, [this] { setSmart(true); }));
+  it.push_back(tickItem("Smart", smart, [this] { setSmart(true); }));
   for (auto [l, v] : snaps()) it.push_back(tickItem(l, !smart && same(snap, v), [this, v = v] { setSnap(v); }));
   it.push_back({"-"});
   it.push_back(hitsItem());
@@ -294,7 +294,7 @@ void PianoRoll::toolMenu(Tool t, SkPoint at) {
       items.push_back(fx);
       flip("Humanize velocity (each new note ±10%)", o.humanize);
       items.push_back({"-"});
-      flip("Hear notes while drawing (also for Paint)", o.hear);
+      flip("Hear notes while drawing", o.hear);
       break;
     }
     case Tool::Paint:

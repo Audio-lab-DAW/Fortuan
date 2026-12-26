@@ -264,7 +264,7 @@ std::string mixAnswer(AppCore& app, const std::string& kind) {
   auto s = st.latest();
   if (!s || !st.fresh()) {
     openMixCheck(app);
-    return "I am measuring every track after its effects now. Check my mix lists what I find, with Show me and Fix; ask again when it is done and I go through it with you.";
+    return "Measuring every track after its effects. Check my mix lists what I find, with Show me and Fix. Ask again when it is done.";
   }
   const auto tr = trackInfos(app);
   const int m = s->find("@master");
@@ -291,7 +291,7 @@ void installMix(AppCore& app, Reg& C) {
   C("ni.clashes", "Show clashes between tracks", "View", "masking clash frequency", [ap] { openMixCheck(*ap, "clash"); });
   C("ni.monoLoss", "Mono loss map (what each track loses in mono)", "View", "mono phase width", [ap] { openMonoLoss(*ap); });
   C("ni.hpHints", "High-pass hints (tracks with low end they do not need)", "View", "high pass low cut rumble", [ap] { openHighPass(*ap); });
-  C("mix.mfit", "Fit to headroom (the song's loudest moments and the tracks that make them)", "Mix", "headroom loudest peak fit limiter", [ap] { openMixCheck(*ap, "headroom"); });
+  C("mix.mfit", "Fit to headroom (the loudest moments and the tracks behind them)", "Mix", "headroom loudest peak fit limiter", [ap] { openMixCheck(*ap, "headroom"); });
   C("ni.levelJourney", "Level journey of the selected track (level after each device)", "View", "gain staging level device chain journey", [ap] { openJourney(*ap); });
   C("ni.freqMap", "Frequency map of whole song", "View", "frequency map masking spectrum tracks", [ap] { openFreqMap(*ap); });
   C("ni.kickBass", "Kick and bass lab (is the kick in tune with the bass?)", "View", "kick bass tune pitch low end lab", [ap] { openKickBass(*ap); });

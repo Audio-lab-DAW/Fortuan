@@ -101,7 +101,7 @@ void ArrTimeline::blendDrag(SkPoint p, bool free) {
     S->setBlend(q, fS->snapBeat(q.at + d, free), q.w / 2, q.w / 2, true);
   } else {
     if (q.w <= 0 && q.hi - q.at < 1 / 64.0 && q.at - q.lo < 1 / 64.0) {  // both recordings end at the border
-      if (!fBlendTold && window()) window()->notify("There is no sound past this border: the first clip plays its recording to the end, the second from its start. Shorten one of them first.", 0);
+      if (!fBlendTold && window()) window()->notify("No sound past this border: both recordings are used to their edge. Shorten one clip first.", 0);
       fBlendTold = true;
       return;
     }

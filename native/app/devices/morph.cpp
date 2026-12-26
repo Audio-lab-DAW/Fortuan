@@ -32,7 +32,7 @@ SkColor morphColor(int i) {
 MorphField::MorphField(float h) : fH(h) {
   screen = true;
   width(widthFor(h)).height(h);
-  tip = "Drag: the finger glides between the dots, and the device with it. Double-click: the sound as it is now becomes a dot there. Drag a dot to move it, right-click it for more";
+  tip = "Drag: the finger glides between the dots, and the device with it. Double-click: this sound becomes a dot. Drag a dot to move it, right-click it for more";
 }
 SkPoint MorphField::toView(double x, double y) const { return {kIn + (float)x * (widthFor(fH) - 2 * kIn), fH - kIn - (float)y * (fH - 2 * kIn)}; }
 void MorphField::toPad(SkPoint p, double& x, double& y) const {

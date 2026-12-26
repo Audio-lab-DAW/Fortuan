@@ -391,7 +391,7 @@ void whole(const std::string& out) {
     check(a.pad(1, 5).get("lock").isBool() && a.pad(1, 5).get("lock").boolean() && F->swap.locked(5), "Lock this pad locks pad 6 (Low tom)");
 
     // ---- the whole kit
-    ui::View* pill = a.inApp("Similar sounds: swap every pad for a sound like the one it has (the arrows go back and on, right-click for more; locked pads stay)");
+    ui::View* pill = a.inApp("Similar sounds: swap every pad for a similar sound (arrows: back and on, right-click: more; locked pads stay)");
     check(pill != nullptr, "the Drum kit has the similar button beside its presets");
     const Value before = a.track(1).get("inst").get("pads");
     undo0 = a.song()->history().undoSteps().size();
@@ -436,7 +436,7 @@ void whole(const std::string& out) {
     a.show(2);
     P = a.dock()->instPanel();
     check(P && P->def().type == "kick", "the Kick designer shows");
-    pill = a.inApp("Similar sound: swap to the preset that sounds most like this one (the arrows go back and on, right-click for the list)");
+    pill = a.inApp("Similar sound: swap to the most similar preset (arrows: back and on, right-click: list)");
     check(pill != nullptr, "it has the similar button beside its presets");
     const std::string pre0 = P ? P->state().preset : "";
     const Value inst0 = a.track(2).get("inst");
@@ -451,7 +451,7 @@ void whole(const std::string& out) {
     // the arrows beside the sign (Ilja, 25 Dec 2026): on, and back
     auto arrow = [&](int dir) {
       // the button itself: the hint line shows the same words while the pointer rests on it
-      pill = a.inApp("Similar sound: swap to the preset that sounds most like this one (the arrows go back and on, right-click for the list)", true);
+      pill = a.inApp("Similar sound: swap to the most similar preset (arrows: back and on, right-click: list)", true);
       const int n = F->swap.swaps;
       if (pill) a.click({pill->winRect().centerX() + dir * 13 * pill->winScale(), pill->winRect().centerY()});
       a.swapped(n);
@@ -531,7 +531,7 @@ void whole(const std::string& out) {
     a.show(3);
     P = a.dock()->instPanel();
     check(P && P->def().type == "sampler", "the Sampler shows");
-    pill = a.inApp("Similar sound: swap the sample for one of your samples that sounds like it (the arrows go back and on, right-click for the list)");
+    pill = a.inApp("Similar sound: swap in one of your samples that sounds like it (arrows: back and on, right-click: list)");
     check(pill != nullptr, "it has the similar button, for its sample");
     const std::string buf0 = txt(a.track(3).get("inst").get("buf"));
     had = F->swap.swaps;

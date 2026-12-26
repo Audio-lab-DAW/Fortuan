@@ -181,7 +181,7 @@ void LiveRow::paint(SkCanvas* c, const Ctx& x) {
   }
   c->restore();
   if (count() == 0) {
-    const std::string say = "No parts yet. Plus makes an empty one; or mark the parts of your song under the ruler";
+    const std::string say = "No parts yet. Plus makes an empty one, or mark song parts under the ruler";
     textAt(c, x, cutTo(x, say, 12, endX() - plus.right() - 12), plus.right() + 10, plus.centerY() + 4, 12, quiet(th));
   }
   {  // a new part
@@ -257,7 +257,7 @@ int LiveRow::partAt(SkPoint p) const {
 void LiveRow::setHot(int h) {
   if (h == fHot) return;
   fHot = h;
-  tip = h == -2 ? "A new empty part beside the song, or a copy of the one that plays. Only Live plays the parts beside the song"
+  tip = h == -2 ? "A new part beside the song: empty, or a copy of the playing one. Only Live plays these"
         : h == -4 ? "The next song of the set: it takes over like a part. Click again: it does not. Shift+N. Right-click: the set list"
         : h == -3 ? "Record what you play in Live as a new song" : "";
   invalidate();

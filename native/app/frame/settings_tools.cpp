@@ -179,7 +179,7 @@ class ToolsView : public Box {
     const std::vector<ControlRow> rows = api.rows();
     size_t n = 0;
     for (auto& r : rows) n += r.changed();
-    fAbout->setText("Every button of the two bars. A hidden one keeps its key and its command. The transport bar has a left, a centre and a right part: Left, Centre and Right put a button there. " + (n ? count(n, "button") + " changed." : std::string("All as they came.")));
+    fAbout->setText("Every button of both bars. Hidden ones keep their key and command. Left, Centre and Right place a button in the transport bar. " + (n ? count(n, "button") + " changed." : std::string("All as they came.")));
     bar("Pick one on screen", "Point at a button of the bars and click it", [this] { pick(fF, fHost); });
     if (n) bar("Bring all back", "Every button as it came: shown, with its own name, in its old place", [] { controlsApi().resetAll(); });
     if (!api.kinds.empty()) {
@@ -219,7 +219,7 @@ class ToolsView : public Box {
       }
       for (int d : {-1, 1}) {
         Button* m = b->add<Button>(d < 0 ? "←" : "→", [this, id = r.id, d] { later([id, d] { controlsApi().move(id, d); }); });
-        m->tip = d < 0 ? (r.island >= 0 ? "One place earlier; from the first place of the centre or the right to the part before it" : "One place earlier") : (r.island >= 0 ? "One place later; from the last place of the left or the centre to the part after it" : "One place later");
+        m->tip = d < 0 ? (r.island >= 0 ? "One place earlier, or from a part's first place to the part before" : "One place earlier") : (r.island >= 0 ? "One place later, or from a part's last place to the part after" : "One place later");
         m->setEnabled(d < 0 ? !r.first : !r.last);
       }
       Button* back = b->add<Button>("↺", [this, id = r.id] { later([id] { controlsApi().reset(id); }); });
@@ -257,7 +257,7 @@ class ToolsView : public Box {
 
   void backups(View* c) {
     const auto list = backupsOf().list();
-    fAbout->setText("Fortuan keeps the last 3 backups of every setting on this computer. A reset and a restore make one first. Your projects are not touched.");
+    fAbout->setText("Fortuan keeps the last 3 backups of every setting on this computer. Resetting or restoring makes one first. Your projects are not touched.");
     bar("Back up now", "A copy of every setting on this computer", [this] { command("settings.backupNow"); fill(); });
     bar("Open a file…", "You see what it changes before anything happens", [this] { command("customise.open"); });
     if (list.empty()) c->add<Label>("No backup yet", 2, Label::Mut);
@@ -378,7 +378,7 @@ void addSettingsTools(AppFrame& f, Host& host, Window& w) {
     });
   });
   add("customise.reset", "Reset my customisations…", "View", "defaults settings shortcuts", [&w, reset] {
-    openDialog(w, "Reset my customisations?", "Settings, your shortcuts, macros and toolbar go back to the defaults. A backup is kept first, and “Bring them back” undoes it. Your projects are not touched.",
+    openDialog(w, "Reset my customisations?", "Settings, shortcuts, macros and toolbar go back to the defaults. A backup is kept first; “Bring them back” undoes it. Your projects are not touched.",
                {"Cancel", "Reset my customisations"}, [reset](int i) { if (i == 1) reset(kReset, true); });
   });
   add("customise.bringBack", "Bring my customisations back", "View", "undo reset settings", [&f, &w, store] {
@@ -386,7 +386,7 @@ void addSettingsTools(AppFrame& f, Host& host, Window& w) {
     f.notices.post("No reset to undo", 0, Notices::Loud);
   });
   add("help.resetAll", "Reset every setting…", "Help", "defaults", [&w, reset] {
-    openDialog(w, "Reset every setting?", "All settings go back to their defaults. A backup is kept first (Workshop › Backups). Your projects and your keyboard shortcuts are not touched.",
+    openDialog(w, "Reset every setting?", "All settings go back to their defaults. A backup is kept first (Workshop › Backups). Projects and keyboard shortcuts are not touched.",
                {"Cancel", "Reset"}, [reset](int i) { if (i == 1) reset("before Reset every setting", false); });
   });
 }
