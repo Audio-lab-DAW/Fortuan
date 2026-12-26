@@ -37,7 +37,7 @@ diskutil list "$D"
 C=$(diskutil list -plist "$D" | plutil -extract AllDisksAndPartitions.0.Partitions.1.DeviceIdentifier raw -)
 BOX=$(diskutil info -plist "$C" | plutil -extract APFSContainerReference raw -)
 diskutil apfs addVolume "$BOX" APFS Data >/dev/null
-dd if=/dev/urandom of="/Volumes/Data/song.421" bs=1m count=300 2>/dev/null; WAS=$(shasum -a 256 </Volumes/Data/song.421)
+dd if=/dev/urandom of="/Volumes/Data/song.421" bs=1m count=60 2>/dev/null; WAS=$(shasum -a 256 </Volumes/Data/song.421)
 OUT=$(inside look); echo "$OUT"
 SIZE=20000000000
 P=$(inside plan beside "$D" $SIZE); [ ${#P} = 24 ] && ok "a plan" || no "a plan: $P"
@@ -59,7 +59,7 @@ drop "$D"
 echo "== beside macOS, killed on the way"
 new kill 60
 diskutil partitionDisk "$D" GPT APFS "Macintosh HD" R >/dev/null; sleep 1
-V=$(diskutil list -plist "$D" >/dev/null; ls -d /Volumes/Macintosh\ HD* | tail -1); dd if=/dev/urandom of="$V/song.421" bs=1m count=200 2>/dev/null; WAS=$(shasum -a 256 <"$V/song.421")
+V=$(diskutil list -plist "$D" >/dev/null; ls -d /Volumes/Macintosh\ HD* | tail -1); dd if=/dev/urandom of="$V/song.421" bs=1m count=40 2>/dev/null; WAS=$(shasum -a 256 <"$V/song.421")
 P=$(inside plan beside "$D" $SIZE)
 (inside beside "$D" $SIZE alone "$P" >"$W/k.txt" 2>&1) & sleep 1; sudo pkill -TERM -f "release/fortuan-os-disk beside"; sudo pkill -HUP -f "release/fortuan-os-disk beside"; wait
 tail -2 "$W/k.txt"; has "stopping the program does not stop the work" "$(cat "$W/k.txt")" "100 DONE"

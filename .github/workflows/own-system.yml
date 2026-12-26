@@ -9,6 +9,7 @@ on:
   push:
     paths:
       - 'tools/own-system/**'
+      - '!tools/own-system/mac-app/**'   # its own workflow
       - '.github/workflows/own-system.yml'
   workflow_dispatch:
     inputs:

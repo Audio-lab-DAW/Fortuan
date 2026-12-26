@@ -8,5 +8,6 @@ var targets: [Target] = [
 ]
 #if os(macOS)
 targets.append(.executableTarget(name: "fortuan-os-disk", dependencies: ["DiskPlan"]))  // the only part that writes
+targets.append(.executableTarget(name: "FortuanOSSetup", dependencies: ["DiskPlan"]))   // the window; changes nothing by itself
 #endif
 let package = Package(name: "FortuanOSSetup", platforms: [.macOS(.v12)], targets: targets)

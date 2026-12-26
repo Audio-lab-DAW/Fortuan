@@ -19,7 +19,7 @@ concurrency:
 jobs:
   mac:
     runs-on: macos-15-intel   # the MacBook is an Intel Mac too
-    timeout-minutes: 30
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: tools/own-system/mac-app
@@ -27,5 +27,8 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
       - name: The rules
         run: swift test
+      - name: The package and a picture of every page
+        run: test/package.sh
       - name: The program that writes, on disk images
+        if: ${{ !cancelled() }}
         run: test/disk_images.sh
