@@ -144,11 +144,11 @@ do {
     let sha = a[3].lowercased()
     guard sha.count == 64, sha.allSatisfy({ $0.isHexDigit }), let size = inv.disk(p.target)?.size, let one = inv.disk(p.target)?.plugged else { throw Reason(stringLiteral: "The checksum is missing.") }
     holdOn()
-    guard ask("/usr/sbin/diskutil", ["unmountDisk", p.target]) != nil else { throw Reason(stringLiteral: "Something on this disk is open. Close it and try again.") }
     do {
       try writeImage(URL(fileURLWithPath: a[2]), sha: sha, to: p.target, size: size, 
-                     check: { _ = try confirmed([.stick, .disk], a[1], 0, a[4]) }, same: { plugged(p.target) == one },
-                     free: { ask("/usr/sbin/diskutil", ["eraseDisk", "free", "EMPTY", "GPT", p.target]) != nil && ask("/usr/sbin/diskutil", ["unmountDisk", p.target]) != nil }, say: say)
+                     check: { _ = try confirmed([.stick, .disk], a[1], 0, a[4]) },
+                     unmount: { ask("/usr/sbin/diskutil", ["unmountDisk", p.target]) != nil }, same: { plugged(p.target) == one },
+                     free: { ask("/usr/sbin/diskutil", ["eraseDisk", "free", "EMPTY", "GPT", p.target]) != nil }, say: say)
     } catch {
       _ = ask("/usr/sbin/diskutil", ["mountDisk", p.target])  // as it was, if nothing was written yet
       throw error

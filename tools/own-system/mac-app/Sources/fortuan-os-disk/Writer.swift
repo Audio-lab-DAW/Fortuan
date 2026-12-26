@@ -113,8 +113,9 @@ final class RawDisk {
 
 /// `check` runs last before the disk is opened: is it still all as the person saw it? Opening it for writing makes macOS forget
 /// its parts, so from then on `same` asks only for the number the kernel gave it when it was plugged in.
+/// `unmount` comes after everything that can be wrong with the download, so such a mistake leaves the disk alone.
 /// `free` erases the list of parts with diskutil, for a disk that macOS holds on to although nothing on it is in use.
-func writeImage(_ image: URL, sha: String, to id: String, size: Int64, check: () throws -> Void, same: () -> Bool, free: () -> Bool, say: (String, Double) -> Void) throws {
+func writeImage(_ image: URL, sha: String, to id: String, size: Int64, check: () throws -> Void, unmount: () -> Bool, same: () -> Bool, free: () -> Bool, say: (String, Double) -> Void) throws {
   say("Checking the download", 0)
   guard try checksum(of: image) == sha else { throw Reason(stringLiteral: "The download is damaged. Nothing was changed.") }
 
@@ -122,17 +123,24 @@ func writeImage(_ image: URL, sha: String, to id: String, size: Int64, check: ()
   let buf = UnsafeMutablePointer<UInt8>.allocate(capacity: piece); defer { buf.deallocate() }
   var total: Int64 = 0
   let dry = try Unpacker(image)
-  while case let n = try dry.next(buf), n > 0 { total += Int64(n) }
+  do { while case let n = try dry.next(buf), n > 0 { total += Int64(n) } } catch let r as Reason { throw Reason(stringLiteral: r.text + " Nothing was changed.") }
   guard try dry.finish() == sha else { throw Reason(stringLiteral: "The download has changed. Nothing was changed.") }
   guard total > Int64(4 * piece), total % 512 == 0 else { throw Reason(stringLiteral: "This is not an image of Fortuan OS. Nothing was changed.") }
   guard total <= size else { throw Reason(stringLiteral: "Fortuan OS does not fit: \(gb(total)) needed. Nothing was changed.") }
 
   try check()
-  let disk: RawDisk
-  do { disk = try RawDisk(id) } catch let e as InUse {
-    guard e.code == EBUSY, same(), free(), same(), let d = try? RawDisk(id) else { throw Reason(stringLiteral: "Something on this disk is open. Close it, or plug the disk in again (\(e.code)).") }
-    disk = d
+  guard unmount() else { throw Reason(stringLiteral: "Something on this disk is open. Close it and try again. Nothing was changed.") }
+  var held: RawDisk?
+  do { held = try RawDisk(id) } catch let e as InUse {
+    guard same() else { throw Reason(stringLiteral: "This is another disk now. Nothing was changed.") }
+    guard free() else { throw Reason(stringLiteral: "macOS holds on to this disk (\(e.code)). Plug it in again, or erase it in Disk Utility first.") }
+    for turn in 0..<10 where held == nil && same() {
+      if turn > 0 { sleep(1) }
+      _ = unmount()
+      held = try? RawDisk(id)
+    }
   }
+  guard let disk = held else { throw Reason(stringLiteral: "The disk was erased, but macOS does not let go of it. Plug it in again and start over.") }
   let (count, block) = try disk.blocks()
   guard same(), count * block == size else { throw Reason(stringLiteral: "This is another disk now. Nothing was changed.") }
   guard block == 512 else { throw Reason(stringLiteral: "The MacBook cannot start from this disk (blocks of \(block) bytes). Nothing was changed.") }

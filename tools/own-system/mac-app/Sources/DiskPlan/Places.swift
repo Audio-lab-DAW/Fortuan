@@ -120,6 +120,7 @@ public func places(_ inv: Inventory, only: String? = nil) -> [Place] {
     else if !d.isUSB && d.isVirtual != true { it.no = "Only disks on USB work, not Thunderbolt." }
     else if d.isWritable != true { it.no = "It is locked, or read only." }
     else if d.isFailing { it.no = "It reports that it is failing." }
+    else if d.block != 512 { it.no = "The MacBook cannot start from it." }
     else if d.size < leastStick { it.no = "Too small: 4 GB at least." }
     out.append(it)
   }

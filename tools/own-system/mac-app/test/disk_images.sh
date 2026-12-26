@@ -63,7 +63,9 @@ new kill 60
 diskutil partitionDisk "$D" GPT APFS "Macintosh HD" R >/dev/null; sleep 1
 V=$(diskutil list -plist "$D" >/dev/null; ls -d /Volumes/Macintosh\ HD* | tail -1); dd if=/dev/urandom of="$V/song.421" bs=1m count=40 2>/dev/null; WAS=$(shasum -a 256 <"$V/song.421")
 P=$(inside plan beside "$D" $SIZE)
-(inside beside "$D" $SIZE alone "$P" >"$W/k.txt" 2>&1) & sleep 1; sudo pkill -TERM -f "release/fortuan-os-disk beside"; sudo pkill -HUP -f "release/fortuan-os-disk beside"; wait
+(inside beside "$D" $SIZE alone "$P" >"$W/k.txt" 2>&1) &
+for _ in $(seq 600); do grep -q "Making room" "$W/k.txt" && break; sleep 0.1; done; sudo pkill -TERM -f "release/fortuan-os-disk beside"; sudo pkill -HUP -f "release/fortuan-os-disk beside"; wait
+for _ in $(seq 300); do grep -q "DONE\|NO:" "$W/k.txt" && break; sleep 1; done  # sudo is gone, the program is not
 tail -2 "$W/k.txt"; has "stopping the program does not stop the work" "$(cat "$W/k.txt")" "100 DONE"
 is "the song is still there" "$(shasum -a 256 <"$V/song.421")" "$WAS"
 drop "$D"
@@ -71,9 +73,9 @@ drop "$D"
 echo "== a stick"
 IMG=${1:-}
 if [ -z "$IMG" ]; then
-  # 300 MB and a bit, with a list of parts of its own; packed by python, as macOS has no xz
-  hdiutil create -size 300m -fs FAT32 -layout GPTSPUD -volname FORTUANSTICK "$W/src" >/dev/null; hdiutil convert "$W/src.dmg" -format UDTO -o "$W/src" >/dev/null
-  dd if=/dev/urandom of="$W/noise" bs=1m count=40 2>/dev/null; cat "$W/noise" | dd of="$W/src.cdr" bs=1m seek=120 conv=notrunc 2>/dev/null
+  # 900 MB and a bit, with a list of parts of its own; packed by python, as macOS has no xz
+  hdiutil create -size 900m -fs FAT32 -layout GPTSPUD -volname FORTUANSTICK "$W/src" >/dev/null; hdiutil convert "$W/src.dmg" -format UDTO -o "$W/src" >/dev/null
+  dd if=/dev/urandom of="$W/noise" bs=1m count=400 2>/dev/null; cat "$W/noise" | dd of="$W/src.cdr" bs=1m seek=300 conv=notrunc 2>/dev/null
   IMG=$W/image.img.xz
   # as build.sh packs it: many blocks
   which xz || brew install -q xz; xz -T0 -2 --block-size=16MiB -c "$W/src.cdr" >"$IMG" || { echo "FAIL  no xz"; exit 1; }
@@ -84,13 +86,13 @@ new stick 8
 diskutil partitionDisk "$D" GPT ExFAT PHOTOS R >/dev/null; echo hello >/Volumes/PHOTOS/a.txt
 stick look
 K=$(stick look | plutil -extract places.1.kind raw - 2>/dev/null || echo stick); P=$(stick plan "$K" "$D" 0)
-B4=$(table "$D"); H4=$(sum "$D" 64)
+B4=$(table "$D")
 has "a wrong plan is refused" "$(stick write "$D" "$IMG" "$SHA" 000000000000000000000000)" "has changed since"
 has "a wrong checksum is refused" "$(stick write "$D" "$IMG" "${SHA//[0-9]/a}" "$P")" "damaged"
 head -c $(($(stat -f %z "$IMG") / 2)) "$IMG" >"$W/half.xz"
 has "half a download is refused" "$(stick write "$D" "$W/half.xz" "$(shasum -a 256 "$W/half.xz" | cut -d' ' -f1)" "$P")" "cut off\|damaged"
 has "the real program refuses the disk image" "$(sudo "$R" write "$D" "$IMG" "$SHA" "$P")" "not there any more\|has changed"
-is "and nothing has changed" "$(sum "$D" 64)$(table "$D")" "$H4$B4"
+is "and nothing has changed" "$(cat /Volumes/PHOTOS/a.txt)$(table "$D")" "hello$B4"
 exec 9</Volumes/PHOTOS/a.txt; has "a file in use is said" "$(stick write "$D" "$IMG" "$SHA" "$P")" "Something on this disk is open"; exec 9<&-
 time stick write "$D" "$IMG" "$SHA" "$P" >"$W/w.txt" 2>&1; tail -1 "$W/w.txt"; has "written" "$(cat "$W/w.txt")" "100 DONE"
 drop "$D"; D=$(hdiutil attach -nomount "$W/stick.sparseimage" | awk 'NR==1{print $1}'); D=${D#/dev/}; HELD+=("$D")
@@ -111,7 +113,7 @@ drop "$D"
 echo "== a stick pulled halfway, and one that is too small"
 new pull 8; diskutil partitionDisk "$D" GPT ExFAT PHOTOS R >/dev/null; P=$(stick plan "$K" "$D" 0)
 (stick write "$D" "$IMG" "$SHA" "$P" >"$W/p.txt" 2>&1) &
-for _ in $(seq 600); do grep -q "Writing Fortuan OS" "$W/p.txt" && break; sleep 0.05; done; hdiutil detach "$D" -force; wait
+for _ in $(seq 600); do grep -q "Erasing\|Writing Fortuan OS" "$W/p.txt" && break; sleep 0.05; done; hdiutil detach "$D" -force; wait
 tail -2 "$W/p.txt"
 if grep -q DONE "$W/p.txt"; then echo "note  it was done before it could be pulled"; else has "pulling it is said" "$(cat "$W/p.txt")" "NO:"
   D=$(hdiutil attach -nomount "$W/pull.sparseimage" | awk 'NR==1{print $1}'); D=${D#/dev/}; HELD+=("$D")

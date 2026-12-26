@@ -38,7 +38,7 @@ struct Row: View {
       .overlay(RoundedRectangle(cornerRadius: 9).stroke(on ? accent : grey(0x2e2f30)))
       .contentShape(Rectangle())
     }
-    .buttonStyle(.plain).disabled(place.no != nil).opacity(place.no == nil ? 1 : 0.5)
+    .buttonStyle(.plain).disabled(place.no != nil).opacity(place.no == nil ? 1 : 0.75)
     .accessibilityLabel("\(place.name). \(place.no ?? place.note)").accessibilityAddTraits(on ? .isSelected : [])
   }
 }
@@ -111,7 +111,7 @@ struct Window: View {
             block("Fortuan", w.size, accent, g.size.width * w.size / all)
           }
         }.frame(height: 64).padding(.vertical, 12)
-        Slider(value: $w.size, in: Double(leastPart / gigabyte)...max(Double(leastPart / gigabyte) + 1, w.most), step: 1).accessibilityLabel("Room for Fortuan OS in GB")
+        Slider(value: Binding(get: { w.size }, set: { w.size = $0.rounded(.down) }), in: Double(leastPart / gigabyte)...max(Double(leastPart / gigabyte) + 1, w.most)).accessibilityLabel("Room for Fortuan OS in GB")
         words("\(Int(w.size)) GB for Fortuan OS, your songs and samples.").padding(.top, 8)
       }
     case .ready:

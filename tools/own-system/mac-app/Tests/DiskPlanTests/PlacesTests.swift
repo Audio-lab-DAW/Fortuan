@@ -125,6 +125,8 @@ final class PlacesTests: XCTestCase {
     check("a Mac disk of the older format") { $0.disks[2].parts[0].content = "Apple_HFS" }
     check("the same without a list of parts") { $0.disks[2].parts = []; $0.disks[2].scheme = "Apple_HFS" }
     check("Time Machine without a list of parts") { $0.disks[2].parts = []; $0.disks[2].whole = "Backups"; $0.backupVolumes = ["Backups"] }
+    check("large blocks") { $0.disks[2].block = 4096 }
+    check("block size not known") { $0.disks[2].block = nil }
     check("not known to the kernel") { $0.disks[2].plugged = nil }
     check("too small") { $0.disks[2].size = 2 * gigabyte }
   }

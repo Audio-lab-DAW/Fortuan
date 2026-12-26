@@ -51,12 +51,13 @@ public struct Disk: Equatable {
   public var isUSB: Bool
   public var isFailing: Bool     // SMART
   public var plugged: UInt64?    // see plugged()
+  public var block: Int64?       // bytes in a block; the image is made for 512
   public var whole: String       // the volume on a disk without a list of parts
   public var parts: [Part]
 
-  public init(id: String, name: String, size: Int64, scheme: String, isInside: Bool?, isVirtual: Bool?, isWritable: Bool?, isUSB: Bool, isFailing: Bool, plugged: UInt64?, whole: String = "", parts: [Part]) {
+  public init(id: String, name: String, size: Int64, scheme: String, isInside: Bool?, isVirtual: Bool?, isWritable: Bool?, isUSB: Bool, isFailing: Bool, plugged: UInt64?, block: Int64? = 512, whole: String = "", parts: [Part]) {
     self.id = id; self.name = name; self.size = size; self.scheme = scheme; self.isInside = isInside; self.isVirtual = isVirtual
-    self.isWritable = isWritable; self.isUSB = isUSB; self.isFailing = isFailing; self.plugged = plugged; self.whole = whole; self.parts = parts
+    self.isWritable = isWritable; self.isUSB = isUSB; self.isFailing = isFailing; self.plugged = plugged; self.block = block; self.whole = whole; self.parts = parts
   }
 }
 
@@ -109,7 +110,7 @@ public func readInventory(_ ask: (String, [String]) -> Data?, plugged: (String) 
       id: id, name: (i["MediaName"] as? String ?? "").trimmingCharacters(in: .whitespaces), size: size, scheme: d["Content"] as? String ?? "",
       isInside: flag(i["Internal"]), isVirtual: kind == "Physical" ? false : kind == "Virtual" || i["BusProtocol"] as? String == "Disk Image" ? true : nil,
       isWritable: flag(i["WritableMedia"]), isUSB: i["BusProtocol"] as? String == "USB",
-      isFailing: (i["SMARTStatus"] as? String).map { $0.lowercased().contains("fail") } ?? false, plugged: plugged(id), whole: d["VolumeName"] as? String ?? "", parts: parts))
+      isFailing: (i["SMARTStatus"] as? String).map { $0.lowercased().contains("fail") } ?? false, plugged: plugged(id), block: int(i["DeviceBlockSize"]), whole: d["VolumeName"] as? String ?? "", parts: parts))
   }
 
   guard let apfs = ask(du, ["apfs", "list", "-plist"]).flatMap(dict), let cs = apfs["Containers"] as? [Dict] else { throw Unreadable(what: "the APFS containers") }
