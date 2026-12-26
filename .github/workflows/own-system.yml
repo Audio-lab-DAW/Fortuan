@@ -133,5 +133,5 @@ jobs:
         run: |
           set -euo pipefail
           [ "$TAG" != latest ] || TAG=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
-          gh release upload "$TAG" dist/Fortuan-OS-MacBook.img.xz --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$TAG" dist/Fortuan-OS-MacBook.img.xz dist/Fortuan-OS-MacBook.img.xz.sha256 --repo "$GITHUB_REPOSITORY" --clobber
           python3 tools/native-app/release_page.py --repo "$GITHUB_REPOSITORY" --tag "$TAG" | tee -a "$GITHUB_STEP_SUMMARY"
