@@ -702,6 +702,19 @@ void narrow(const std::string& out, const std::string& theirs) {
     S->refresh();
     a.settle();
     check(T->rowOf("Pack 2") < 0 && T->rowOf("Pack") >= 0, "a folder that leaves the library leaves the tree");
+    { smp::Sample o; const std::string other = (fs::path(a.host.pick) / "other.wav").string();
+      lib.addFolder(a.host.pick);
+      check(lib.get(other, &o) && !o.fav, "added again: no star it never had");
+      lib.setFav(other, true);
+      lib.removeFolder(a.host.pick);
+      smp::Library again;
+      again.fromJson(lib.toJson());
+      again.addFolder(a.host.pick);
+      check(again.get(other, &o) && o.fav, "its star is kept, also over a restart, and is back with the folder");
+      lib.addFolder(a.host.pick);
+      check(lib.get(other, &o) && o.fav, "and in this library too");
+      lib.removeFolder(a.host.pick);
+      a.settle(1); S->refresh(); a.settle(); }
     // ---- the same tree as Columns
     dev::BrowseLook l;
     l.view = dev::BrowseView::Columns;

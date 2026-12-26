@@ -551,7 +551,12 @@ int Library::addFolder(const std::string& given) {
     std::vector<Sample> fresh;  // (a picked folder may hold tens of thousands: each is looked up, not searched for)
     for (auto& s : found) {
       const auto had = at(s.path);
-      if (had == fS.end()) { fresh.push_back(std::move(s)); continue; }
+      if (had == fS.end()) {
+        const auto k = std::find_if(fKept.begin(), fKept.end(), [&](const Sample& x) { return x.path == s.path; });
+        if (k != fKept.end()) { s.fav = k->fav; s.color = k->color; s.more = k->more; s.tags = k->tags; fKept.erase(k); }  // it was here before
+        fresh.push_back(std::move(s));
+        continue;
+      }
       Sample& old = fS[(size_t)(had - fS.begin())];
       if (old.size != s.size || old.mtime != s.mtime) { old.size = s.size; old.mtime = s.mtime; old.a = Info(); old.snd.reset(); }
     }
@@ -568,7 +573,15 @@ void Library::removeFolder(const std::string& dir) {
   {
     std::lock_guard<std::mutex> g(fM);
     fFolders.erase(std::remove(fFolders.begin(), fFolders.end(), dir), fFolders.end());
+    for (auto& s : fS)
+      if (s.folder == dir && (s.fav || s.color || !s.more.empty() || !s.tags.empty())) {
+        Sample k;
+        k.path = s.path; k.fav = s.fav; k.color = s.color; k.more = s.more; k.tags = s.tags;
+        fKept.erase(std::remove_if(fKept.begin(), fKept.end(), [&](const Sample& x) { return x.path == k.path; }), fKept.end());
+        fKept.push_back(std::move(k));
+      }
     fS.erase(std::remove_if(fS.begin(), fS.end(), [&](const Sample& s) { return s.folder == dir; }), fS.end());
+    fDirtySave = true;
   }
   changed(true);
 }
@@ -1009,6 +1022,19 @@ frame::Json Library::toJson() const {
     S.push(o);
   }
   j.set("samples", S);
+  if (!fKept.empty()) {
+    frame::Json K = frame::Json::array();
+    for (auto& s : fKept) {
+      frame::Json o = frame::Json::object();
+      o.set("path", s.path);
+      if (s.fav) o.set("fav", true);
+      if (s.color) o.set("color", (double)s.color);
+      if (!s.more.empty()) { frame::Json m = frame::Json::array(); for (uint32_t c : s.more) m.push((double)c); o.set("colors", m); }
+      if (!s.tags.empty()) { frame::Json t = frame::Json::array(); for (auto& x : s.tags) t.push(x); o.set("tags", t); }
+      K.push(o);
+    }
+    j.set("kept", K);
+  }
   return j;
 }
 
@@ -1048,6 +1074,18 @@ void Library::fromJson(const frame::Json& j) {
       fS.push_back(std::move(s));
     }
   std::sort(fS.begin(), fS.end(), byPath);
+  fKept.clear();
+  if (auto* K = j.find("kept"))
+    for (auto& o : K->a) {
+      Sample s;
+      s.path = o.get("path");
+      if (s.path.empty()) continue;
+      if (auto* f = o.find("fav")) s.fav = f->boolean();
+      s.color = (uint32_t)o.getNum("color");
+      if (auto* m = o.find("colors")) for (auto& x : m->a) s.put((uint32_t)x.num(), true);
+      if (auto* t = o.find("tags")) for (auto& x : t->a) s.tags.push_back(x.str());
+      fKept.push_back(std::move(s));
+    }
   changed(true);
 }
 

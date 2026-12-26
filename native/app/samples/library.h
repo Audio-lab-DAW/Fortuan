@@ -188,6 +188,7 @@ class Library {
   mutable std::mutex fM;
   std::vector<std::string> fFolders;
   std::vector<Sample> fS;  // by path
+  std::vector<Sample> fKept;  // stars, colours and tags of sounds whose folder was removed: they come back with the folder
   std::atomic<uint64_t> fVersion{1}, fFilesVersion{1}, fSoundVersion{0};
   // idle listener
   std::thread fThread;
