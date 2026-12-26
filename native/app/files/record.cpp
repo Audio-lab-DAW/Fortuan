@@ -215,6 +215,11 @@ int FileServices::monitorButton(int ti) const {
   const std::string m = monitoring(ti);
   return m == "in" ? 2 : m == "auto" ? 1 : 0;
 }
+bool FileServices::monitorHeard(int ti) const {
+  const int m = monitorButton(ti);
+  if (m <= 0 || !recInput.empty()) return false;
+  return m == 2 || (fArr->armed(fArr->song()->tracks[(size_t)ti].id) && (!fArr->playing() || fArr->recordingAudio));
+}
 void FileServices::pickMonitor(int ti, const std::string& m) {
   song::Song* s = fArr ? fArr->song() : nullptr;
   if (!s || !onAudioTrack(ti)) return;
@@ -233,9 +238,9 @@ void FileServices::monitorMenu(int ti, SkPoint at) {
     m.run = [this, ti, mode] { pickMonitor(ti, mode); };
     v.push_back(m);
   };
+  add("Off", "Not heard (use direct monitoring)", 0, "");
   add("Auto", "Heard when armed and stopped or recording, the take on playback", 1, "auto");
   add("In", "Always heard through the track", 2, "in");
-  add("Off", "Not heard (use direct monitoring)", 0, "");
   ui::openMenu(fWin, v, at);
 }
 
@@ -251,6 +256,8 @@ void FileServices::installRecord() {
   fArr->monitorOf = [this](int t) { return monitorButton(t); };
   fArr->onMonitor = [this](int t) { const int m = monitorButton(t); if (m >= 0) pickMonitor(t, m == 0 ? "auto" : m == 1 ? "in" : ""); };
   fArr->onMonitorMenu = [this](int t, SkPoint at) { monitorMenu(t, at); };
+  fArr->monitorHears = [this](int t) { return monitorHeard(t); };
+  fArr->onMonitorPick = [this](int t, int m) { pickMonitor(t, m == 1 ? "auto" : m == 2 ? "in" : ""); };
   fArr->onArmMenu = [this](int t, SkPoint at) { armMenu(t, at); };
   fArr->inputOf = [this](int t) { return trackInput(t); };
   fArr->onInputMenu = [this](int t, SkPoint at) { ui::openMenu(fWin, inputItems(t), at); };
@@ -284,11 +291,11 @@ void FileServices::installRecord() {
     }
     if (on) fNotes.noteOn(track, p, v, beat, pass); else fNotes.noteOff(track, p, beat, pass);
   };
-  fArr->onPlayedExpr = [this](const std::string& track, int p, bool bend, float v, double age) {
+  fArr->onPlayedExpr = [this](const std::string& track, int p, char kind, float v, double age) {
     if (fRec != RecOn || std::find(fRecNotes.begin(), fRecNotes.end(), track) == fRecNotes.end()) return;
     auto* sink = midiwin::hub().sink;
     int pass = 0;
-    if (sink) { const double beat = sink->heard(age, &pass); fNotes.expr(track, p, bend, v, beat, pass); }
+    if (sink) { const double beat = sink->heard(age, &pass); fNotes.expr(track, p, kind, v, beat, pass); }
   };
   auto C = [this](const char* id, const char* title, const char* kw, std::function<void()> run, std::function<bool()> on = nullptr) {
     frame::CommandDef d;

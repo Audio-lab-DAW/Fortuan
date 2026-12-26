@@ -1,3 +1,55 @@
+v1.863 Tracks have their full colour now, with white writing and controls in darker shades of it. Selected tracks stand out with a white frame, a white number and a short soft light. Settings can show clips in full colour, too.
+v1.863 Closing a song or the app now asks whether to save. What you don't save stays 30 days in File > Unsaved songs.
+v1.863 Menus have a calmer look: a grey highlight, tick boxes, a cap for every key of a shortcut, and smaller grey explanations that wrap.
+v1.863 Press a button again to close what it opened: the assistant, Settings, Capture and nearly every other window, also by key and from the menu.
+v1.863 New synth Rosetta: two whole sounds in one note, sixteen kinds each, and one dial that melts one into the other.
+v1.863 New instrument Electrum: it melts any two of the app's instruments into one. The Grid has eleven new sound modules from Rosetta.
+v1.863 LFO, Random, Steps and Envelope can do more: ten tools that change the wave, five new LFO shapes, envelopes that loop, pitches that move in the song's key, and copies that follow another modulator.
+v1.863 Ballistic's matrix is a table you drag in, its LFOs have a workshop and run as fast as a tone, its envelopes can loop, and each note can have a phaser or a crusher. In Ballistic and Wavetable the unison voices can spread apart or play notes of the song's key.
+v1.863 The Filter has four new models: one dial from low-pass to notch, Crunch, Switched, and a plate that rings in the key of the song. The Auto Filter and the Grid have the one dial too, and the Utility has a Tone dial.
+v1.863 Slide a finger up a pad and only that note changes its tone. Every instrument has its two most important dials first on a Push, a glide can run through the notes of the key, and dice roll a new sound for any instrument.
+v1.863 The ? button opens a small menu with a search, "Point at things" and 14 tutorials that show in your own song where to click.
+v1.863 Draw a marquee and its handles are there at once: pull a side to stretch, a green diamond to slant, an orange one to squeeze, or an end of the blue band to change only the marquee.
+v1.863 The Map can stand at the bottom, at the top, or left or right of the tracks: right-click it and choose Move the Map.
+v1.863 Double-click a device's side strip to fold it, and again to open it. With Alt held, all devices fold.
+v1.863 With "Everything glass" on, the tracks, the devices, the channel strip, the transport bar and the Browser are glass too, and the Browser slides over the song.
+v1.863 A clip's name strip shows a small mark for notes or sound and one block per repeat. Its length and marks for changes show on the selected clip and under the pointer.
+v1.863 Song sections show their name and length in a slim strip, a click on one goes there, and a loop can be kept by name and found again in a list of all named places.
+v1.863 The Automation editor's controls stand in a compact box under the lane. Slide has a track with a handle, Timing, Size, Level and Tilt are small dials, and Flip and Reverse are buttons with their own signs.
+v1.863 Pinching on a trackpad works like a touch screen everywhere: spread two fingers to zoom in, bring them together to zoom out. Settings > Arrange > Zoom and scroll > Reverse the pinch turns it round.
+v1.863 Every button that opens a list shows the same small arrow after its words.
+v1.863 The keyboard piano is one button: click it and your computer's keys play notes, and a small button slides out beside it for the piano window.
+v1.863 A key with a mouse tool is held like a modifier, the tools of the middle and side buttons work on automation too, and nothing stays stuck.
+v1.863 In Settings > Shortcuts > Mouse tools, press any button of your mouse over the picture: it lights up with its name, and a second press opens its tools.
+v1.863 Typed search in the Samples tab can also find samples that sound like the words, whatever their file names. It is off until you turn it on.
+v1.863 After you pause, the levels, the analyser and the other moving pictures finish as smoothly as while the song plays.
+v1.863 Buttons that are on light up the buttons beside them in many places where that was missing.
+v1.863 The hieroglyphs in the app's icon all look at the cartouche, and two dinosaurs hide among them.
+v1.863 Fortuan runs on Linux, too: one download for every Linux, or a .deb or .rpm to install.
+v1.863 Tape Stop's pattern buttons stand right beside its picture.
+v1.862 Pressing Shift while the pointer was over the edge of a clip could close the app. That is fixed.
+v1.862 The app has a new icon: the cartouche with its gold end line over faint hieroglyphs.
+v1.862 The Mixer button is live: its three sliders stand where your faders stand, three small faders come up over it under the pointer, and the Mixer flows out of the button and back into it in a blink.
+v1.862 The Generate window is new. It sits under the notes, you hear every change at once, and it has drum steps you can click, a pad for busy and loose, takes you can go back to, and Before / After. Apply keeps it; closing without Apply puts the clip back.
+v1.862 The input monitor of a track is three tabs, Off, Auto and In, and lights up whenever you are hearing the input.
+v1.862 Right-click an empty place on the transport bar to customise it.
+v1.862 The Browser's tabs have new pictures, with Splice's own logo, and as you make the Browser wider the tabs get their names: Instruments and Effects first, then all of them.
+v1.862 The selected track is easier to see: a lighter header, a wider colour bar and a light band behind its clips.
+v1.862 While the keyboard piano is on, letters and numbers only play notes. Shift+M turns it off, and an advanced setting lets chosen shortcuts through.
+v1.862 + Add effect has a drawing on empty tracks, too, and in the row of a clip's effects.
+v1.862 Command+T on a marquee brings its handles on the Mac again.
+v1.862 In the Browser one click puts a device on the track at once and the next click swaps it. A double-click keeps it and closes the Browser, and going back to an earlier device brings its settings back.
+v1.862 Ballistic shows Wavetable A and Wavetable B beside each other, each with a Position and a Level slider. Slide along the numbers 1 to 16 to move through the waves.
+v1.862 While you turn a dial, the ticks under it are a real ruler: long ticks at round values such as 50 and 60, a shorter one at 55.
+v1.862 You can scroll the tracks down into empty space above them.
+v1.862 Lessons: "Do it for me" works on every step and in any song.
+v1.862 The Map's view box is a fine line on all four sides, the minutes stay readable under it, and you can grab its sides more easily.
+v1.862 + Add track stands in a faint box and opens into Audio and Instrument a little before the pointer reaches it, without anything jumping.
+v1.862 The theme sliders are easier to read, with calmer bars and a clearer handle.
+v1.862 Left and Right play the first preset of the next group at once, and the preset list has a real gear.
+v1.862 The Analyser's name, gear and X are no longer cut in half, and the playhead no longer runs over "Add note effect".
+v1.862 The level of a track shows its last peak with one small arrow, a red mark stays if it went over 0 dB until you click it or press Play, and the peak shows as a number under the pointer.
+v1.862 Draw and Reset of the Fractal, the Kick designer and Sigil are small buttons on the picture itself, right where you draw.
 v1.861 The Mixer is calmer: a column with an arrow as fader, the pan inside the stereo picture, flat Mute, Solo and Record buttons, a clear Master, and one Show button for the rest.
 v1.861 Focus in the Mixer now shows every channel as a row, with the panel of the selected channel underneath.
 v1.861 A new theme, Bright dark: lighter panels on a dark song area, and clips that stand out much more.

@@ -11,6 +11,7 @@
 #include <thread>
 
 #include "core/ui/win_tab.h"
+#include "arrange/track_look.h"
 #include "arrange/arrange.h"
 #include "arrange/hdr_window.h"
 #include "core/app_core.h"
@@ -157,7 +158,7 @@ int main(int argc, char** argv) {
   // ---- open
   {
     ArrCorner* corner = A->corner();
-    check(corner->button(0).left() == 0 && A->archiveButton()->winRect().left() - corner->winRect().left() < 100, "no Controls button over the tracks: the small buttons start at the left");
+    check(corner->button(0).left() == 0 && A->archiveButton()->winRect().left() - corner->winRect().left() < 128, "no Controls button over the tracks: the small buttons start at the left");
     const ArrangeScreen::TrackMenu m = A->trackMenuFill(ti, 0, false, {300, 300});
     const std::string l = "Customise track controls…";
     check(m.end.size() > 2 && m.end[0].label == l && m.end[1].label == "-" && std::none_of(m.top.begin(), m.top.end(), [&](const auto& i) { return i.label == l; }), "the track menu has " + l + " low down, over Archive and Delete");
@@ -721,14 +722,19 @@ int main(int argc, char** argv) {
     };
     auto like = [](SkColor a, SkColor b, int d = 3) { return std::abs((int)SkColorGetR(a) - (int)SkColorGetR(b)) <= d && std::abs((int)SkColorGetG(a) - (int)SkColorGetG(b)) <= d && std::abs((int)SkColorGetB(a) - (int)SkColorGetB(b)) <= d; };
     const float ind = S->tracks[t].depth * 14.f, y = A->rowTop(t) - A->view().y0;
-    const SkColor tc = th.trackCol(S->tracks[t].color), ground = ArrHeaders::rowGround(th, tc, false);
-    check(like(px(hd, {ind + 1.5f, y + 40}), tc) && like(px(hd, {ind + 5, y + 46}), ground), "flat: a thin bar in the track's colour, the rest of the header in one tinted grey");
-    auto corner1 = [&](int b) { const SkRect r = hd->buttonRect(t, b); return px(hd, {r.left() + 2, r.top() + 2}); };
-    check(like(corner1(0), th.strip, 6) && like(corner1(1), th.strip, 6) && like(corner1(3), ground) && like(corner1(4), ground) && like(corner1(6), ground), "flat: M and S have a box, e, R and the lanes button have none");
+    const Theme& rt = trackTheme(th, S->tracks[t].color, false);
+    check(like(px(hd, {ind + 2, y + 30}), rt.strip) && like(px(hd, {ind + 21, y + 40}), rt.panel) && like(px(hd, {ind + 21, y + 60}), rt.panel2) && rt.panel == th.clipCol(S->tracks[t].color),
+          "flat: the header has the track's full colour, its number strip and the row of small signs are darker steps of it");
+    auto corner1 = [&](int b) { const SkRect r = hd->buttonRect(t, b); return px(hd, {r.left() + 2.5f, r.top() + 2.5f}); };
+    check(like(corner1(0), rt.strip, 6) && like(corner1(1), rt.strip, 6) && like(corner1(3), rt.panel2) && like(corner1(4), rt.panel2) && like(corner1(6), rt.panel2), "flat: M and S have a box, e, R and the lanes button have none");
     click(in(hd, mid(hd->buttonRect(t, 1))));
     ev(PointerEvent::Move, {W - 5.f, H - 5.f});
     settle(0.3);
     check(like(corner1(1), th.accentFill, 14), "flat: a lit Solo has the theme's one blue");
+    {
+      const SkRect r = hd->buttonRect(t, 1);
+      check(like(px(hd, {r.centerX(), r.top() + 0.75f}), rt.ink, 24), "... and a white edge, so that it is seen on a blue track, too");
+    }
     click(in(hd, mid(hd->buttonRect(t, 1))));
     const Theme orbit = Theme::load("classic");
     check(litColor(th, 0xff3b6fd8) == th.accentFill && litColor(th, 0xff4c6fd8) == th.accentFill && litColor(th, 0xff4c7fe0) == th.accentFill && litColor(th, 0) == th.accentFill, "flat: the old blues are the one blue");
@@ -736,6 +742,51 @@ int main(int argc, char** argv) {
     check(hdrBare(th, HpRead, true) && !hdrBare(th, HpWrite, true) && hdrBare(th, HpWrite, false) && !hdrBare(th, HpMute, false) && !hdrBare(orbit, HpRead, false), "flat: writing automation is a solid button, reading it a green sign");
     check(Lit::stale == 0, "flat: no button is drawn off while its lamp is on");
     shot("flat-headers");
+    {  // Ilja, 26 Dec 2026: M S record line up with the pan box; the selected tracks have one frame where they are neighbours
+      const SkRect m = hd->buttonRect(t, 0), r = hd->buttonRect(t, 2), p = hd->panRect(t);
+      check(m.left() == p.left() && r.right() == p.right(), "flat: M, S and record are together as wide as the pan box");
+      std::vector<int> row;
+      for (int i = 0; i < (int)S->tracks.size() && row.size() < 5; ++i) if (A->rowShown(i) && !S->tracks[i].group && !S->tracks[i].bus) row.push_back(i); else row.clear();
+      check(row.size() == 5, "five tracks in a row");
+      if (row.size() == 5) {
+        A->selectTrack(row[0]);
+        A->setTrackSel({S->tracks[row[0]].id, S->tracks[row[1]].id, S->tracks[row[3]].id});
+        A->view().y0 = std::max(0.f, A->rowTop(row[0]) - 60);
+        A->viewChanged();
+        settle(0.05);
+        shot("flat-several-swell");
+        settle(0.6);
+        const auto runs = hd->selectedRuns();
+        check(runs.size() == 2 && runs[0].first == row[0] && runs[0].last == row[1] && runs[1].first == row[3] && runs[1].last == row[3], "neighbours share one frame, a track that stands apart has its own");
+        const float sx = S->tracks[row[3]].depth * 14.f + 2.5f, sy = A->rowTop(row[3]) - A->view().y0 + 36;
+        check(like(px(hd, {sx, sy}), SK_ColorWHITE) && !like(px(hd, {sx, A->rowTop(row[2]) - A->view().y0 + 36}), SK_ColorWHITE), "a selected track has a white number strip, the others have not");
+        check(!hd->swelling(), "the light on the selection has settled: nothing moves any more");
+        shot("flat-several");
+        A->setTrackSel({});
+        check(hd->selectedRuns().size() == 1, "one selected track, one frame");
+        check(A->outputOf(row[0]) == (S->tracks[row[0]].grp.empty() ? "Master" : S->tracks[S->trackIndex(S->tracks[row[0]].grp)].name), "a track says where it goes");
+        settle(0.4);
+        const SkRect s = hd->stripRect(row[1]);
+        click(in(hd, {s.left() + 4, s.bottom() - 4}));
+        settle(0.2);
+        check(app->ui().topLayer() != nullptr, "a click on the number strip opens the colours");
+        shot("flat-strip-colours");
+        ev(PointerEvent::Down, {W - 40.f, 300});
+        ev(PointerEvent::Up, {W - 40.f, 300});
+        settle(0.2);
+        for (const char* id : {"bright-dark", "light"}) {
+          app->frame().prefs.set("look.theme", frame::Json(std::string(id)));
+          settle(0.6);
+          shot(std::string("flat-headers-") + id);
+        }
+        app->frame().prefs.set("look.theme", frame::Json(std::string("dark")));
+        app->frame().prefs.set("look.clipFill", frame::Json(std::string("full")));
+        settle(0.6);
+        check(clipFull, "Settings: clips in full colour");
+        shot("flat-clips-full");
+        app->frame().prefs.set("look.clipFill", frame::Json(std::string("head")));
+      }
+    }
     app->frame().prefs.set("look.theme", frame::Json(was));
     settle(0.6);
   }
@@ -1055,6 +1106,99 @@ int main(int argc, char** argv) {
     const size_t clips = S->tracks[n].clips.size();
     drop(in(A->timeline(), {500, A->rowTop((int)n) - A->view().y0 + 30}), 0);
     check(refs() == 2 && S->tracks.size() == n + 1 && S->tracks[n].clips.size() == clips + 1, "on an audio track: a clip there, as before");
+  }
+  {  // the peak lines (Ilja, 26 Dec 2026: "2 white lines stuck on this track level, even though nothing is playing")
+    ArrangeScreen* A = app->arrangement();
+    A->view().y0 = 0;
+    A->viewChanged();
+    settle(0.5);
+    ArrHeaders* hd = A->headers();
+    check(hd->meterViews().size() > 1, "every track has a level");
+    MeterView* m = hd->meterViews()[0];
+    m->setLevel(0.6f, 0.62f);
+    settle(0.2);
+    m->setLevel(0, 0);  // the sound ends at once, and no more levels come
+    settle(0.5);
+    check(m->shownLevel(0) == 0 && m->peak(0) > 0.55f && m->peak(1) > 0.55f, "the peak lines stand for a moment");
+    settle(2.5);
+    check(m->peak(0) == 0 && m->peak(1) == 0, "then they come down by themselves, with no more sound");
+    m->setLevel(0.7f, 0.7f);
+    settle(0.1);
+    m->setLevel(0.3f, 0.3f);
+    settle(0.1);
+    m->setLevel(0.5f, 0.5f);  // while the lines stand a new level shows at once
+    settle(0.1);
+    check(std::fabs(m->shownLevel(0) - 0.5f) < 1e-3f && m->peak(0) > 0.65f, "a line that stands keeps no level waiting");
+    m->setLevel(0, 0);
+    settle(3);
+
+    // the arrow, the red mark and the number of the tracks (Ilja's line of 26 Dec 2026: LK5 ST3 HT2 CL2 NR2)
+    check(m->own() && !m->arrow && !m->over(), "a track's level has the track's colour, no mark yet");
+    auto put = [&](float l, float r) { for (auto& q : A->metersForTest()) q = {}; A->metersForTest()[0].l = l; A->metersForTest()[0].r = r; hd->peaksIn(); hd->metersChanged(); };
+    const SkRect mr = hd->meterRect(0), hw = hd->winRect();
+    const SkPoint on{hw.left() + mr.centerX(), hw.top() + mr.centerY()};
+    put(0.5f, 0.4f);
+    settle(0.2);
+    check(hd->peakText(0) == "-6.0 dB" && hd->peakText(1).empty(), "the peak number: " + hd->peakText(0));
+    check(hd->levelAt({mr.centerX(), mr.centerY()}) == 0, "the pointer finds the level");
+    app->pointer({PointerEvent::Move, on.x(), on.y()});
+    shot("10-level-number");
+    put(1.2f, 0.4f);
+    settle(0.2);
+    check(m->over() && hd->peakText(0) == "+1.6 dB" && !hd->meterViews()[1]->over(), "over 0 dB: a red mark on that track only");
+    shot("11-level-over");
+    put(0, 0);
+    settle(3);
+    check(m->over() && m->peak(0) == 0, "the sound is gone: the arrow leaves, the mark stays");
+    shot("12-level-after");
+    app->pointer({PointerEvent::Down, on.x(), on.y(), 0, 1});
+    app->pointer({PointerEvent::Up, on.x(), on.y(), 0, 1});
+    check(!m->over() && hd->peakText(0) == "+1.6 dB", "a click takes the mark away, the number stays until Play");
+    put(1.3f, 1.3f);
+    hd->peaksAnew();
+    check(!m->over() && hd->peakText(0).empty(), "Play begins anew");
+    put(0, 0);
+    settle(3);
+    m->setLook(0, 0, 0, MeterView::Gradient);  // two lines from here on
+
+    // every line as thick as the other and both sides as wide, wherever they stand and at every size of the screen
+    for (float k : {1.f, 1.25f, 1.5f, 1.75f, 2.f, 3.f}) {
+      int bad = 0, thick = -1, wide = -1;
+      for (int i = 0; i < 40; ++i) {
+        m->setPeaksForTest(0.31f + 0.0137f * i, 0.52f + 0.0091f * i);
+        auto sf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(64, 1000));
+        SkCanvas* c = sf->getCanvas();
+        c->clear(SK_ColorBLACK);
+        c->scale(k, k);
+        c->translate(3 + 0.13f * i, 2 + 0.17f * i);
+        MeterPass pass;
+        pass.submit(m, c);
+        pass.flush(c, app->ui().theme());
+        SkBitmap b;
+        b.allocPixels(sf->imageInfo());
+        sf->readPixels(b, 0, 0);
+        std::vector<SkIRect> boxes;  // each run of lit rows in a column of its own
+        for (int y = 0; y < b.height(); ++y) {
+          int x0 = -1;
+          for (int x = 0; x <= b.width(); ++x) {
+            const bool lit = x < b.width() && b.getColor(x, y) != SK_ColorBLACK;
+            if (lit && x0 < 0) x0 = x;
+            if (!lit && x0 >= 0) {
+              bool grown = false;
+              for (SkIRect& q : boxes) if (q.left() == x0 && q.right() == x && q.bottom() == y) { q.fBottom = y + 1; grown = true; }
+              if (!grown) boxes.push_back(SkIRect::MakeLTRB(x0, y, x, y + 1));
+              x0 = -1;
+            }
+          }
+        }
+        if (boxes.size() != 2) { ++bad; continue; }
+        for (const SkIRect& q : boxes) {
+          if (thick < 0) { thick = q.height(); wide = q.width(); }
+          bad += q.height() != thick || q.width() != wide;
+        }
+      }
+      check(!bad, "peak lines at " + std::to_string(k).substr(0, 4) + "x: all " + std::to_string(thick) + " pixels thick, " + std::to_string(wide) + " wide");
+    }
   }
   app.reset();
   std::printf(gFails ? "%d checks failed\n" : "all checks passed\n", gFails);

@@ -8,6 +8,7 @@
 
 #include "core/ui/theme.h"
 #include "include/core/SkCanvas.h"
+#include "include/core/SkPaint.h"
 
 namespace fn::ui {
 class ArrangeScreen;
@@ -45,9 +46,13 @@ float loopLabelAt(const LoopSpan& L, const LoopGlow& g, double beat, float own);
 
 // faint diagonal stripes beside the loop, light and dark equally wide; they go along with the song
 void drawLoopHatch(SkCanvas* c, const Theme& th, float left, float right, float top, float height, double beat0, double ppb);
+// what a number on the ruler is written with: beside a loop that is on the stripes go on through it, very faintly (Ilja, 26 Dec
+// 2026), a little lighter on a light stripe and a little darker between them. top to ppb as for drawLoopHatch
+SkPaint loopNumber(const LoopSpan& L, double beat, SkColor col, float top, float height, double beat0, double ppb);
 void drawLoopBand(SkCanvas* c, const Theme& th, const View* v, const LoopSpan& L, float top, float bottom, const LoopGlow& g);
 // only in an overlay: the part of the band that has been played. Numbers and flags under it stay as they are
 void drawLoopFill(SkCanvas* c, const Theme& th, View* v, const LoopSpan& L, double beat, float top, float bottom);
+void drawPlayed(SkCanvas* c, const Theme& th, View* v, const SkRect& r, SkColor col, float share);  // the same for any strip that fills as it plays
 void drawLoopLines(SkCanvas* c, const View* v, const LoopSpan& L, float top, float bottom);                     // the hairlines behind the clips
 void drawLoopReach(SkCanvas* c, const View* v, const LoopSpan& L, const LoopGlow& g, float top, float bottom);  // the lit end's line over them
 

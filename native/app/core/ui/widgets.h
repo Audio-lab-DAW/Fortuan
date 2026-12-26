@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "core/ui/anim.h"
+#include "core/ui/dial_ruler.h"
 #include "core/ui/view.h"
 
 namespace skia::textlayout { class Paragraph; }
@@ -80,7 +81,11 @@ SkColor quietFace(const Theme& t, bool hot = false);
 class Button : public View {
  public:
   Button(std::string text, std::function<void()> onClick = {});
-  void setText(const std::string& t) { fLabel->setText(t); }
+  void setText(const std::string& t);
+  // A button whose press opens a list shows one small arrow after its words (Ilja's pick DD2, 26 Dec 2026). It is
+  // drawn here, never typed: drop() switches it on, and a text that ends in " \u25BE" switches it on by itself (the
+  // sign is taken out of the shown words; describe() still gives the text as it was set).
+  Button* drop();
   void setOn(bool on) {
     if (on == fOn) return;
     if (on && glows) { fOutset = outset; outset = std::max(outset, 21.f); }  // room for the glow (Lit::kHalo)
@@ -100,14 +105,17 @@ class Button : public View {
   bool key(const KeyEvent& e) override;
   bool canFocus() const override { return true; }
   bool enterPresses() const override { return true; }
-  std::string describe() const override { return fLabel->text(); }
+  std::string describe() const override { return fSaid.empty() ? fLabel->text() : fSaid; }
   Label* label() const { return fLabel; }
 
  protected:
   Label* fLabel;
+  View* fArrow = nullptr;  // the room of the list arrow
+  std::string fSaid;       // the text as set, where it carried the arrow sign
   bool fPressed = false, fOn = false, fToggles = false;
   float fOutset = 3;
 };
+void drawListArrow(SkCanvas* c, SkPoint centre, SkColor ink);  // the one arrow of everything that opens a list
 
 // a tick box, 0 = empty .. 1 = ticked (a Toggle's box; the Mixer's small channel draws its own)
 void drawTick(SkCanvas* c, const Theme& t, const SkRect& r, float k, bool hot);
@@ -229,9 +237,14 @@ class Dial : public ValueView {
   std::string numberText() const override { return read(); }
   std::function<void()> onPress, onRelease;            // the hand takes it / lets go (moves in between come as onChange)
   std::function<void(SkPoint at)> onMenu;              // right click, window coordinates
-  // while the hand turns it: how far the value has moved since the press, written in the cap, and ticks that go by under
-  // the dial. Both only then: an automated or modulated dial costs nothing extra.
+  // while the hand turns it: how far the value has moved since the press, written in the cap, and a ruler that goes by
+  // under the dial (dial_ruler.h): its marks stand at round values, the value is at the needle in the middle. Both only
+  // then: an automated or modulated dial costs nothing extra.
   bool tick(double now) override;
+  bool slowText = false;  // `format` asks a plug-in: the ruler is made from fewer of its words
+  const std::vector<RulerMark>& ruler() const { return fRuler; }  // made when the hand begins to turn it
+  float rulerPoints() const { return fSize >= kLead ? 260.f : fSize >= kStd ? 120.f : 100.f; }  // the whole travel on the ruler
+  float rulerHalf() const { return fSize >= kLead ? 24.f : fSize >= kStd ? 16.f : 13.f; }       // how much of it shows, to each side
   void themeChanged() override;  // switched off (setEnabled): it fades to grey
   const std::string& turned() const { return fTurned; }
   static bool turnNumber;  // Settings > Look: that number
@@ -253,7 +266,8 @@ class Dial : public ValueView {
   std::string fFrom, fTurned;                          // the read-out at the press; the change since then
   float fTurn = 0;                                     // 0 away .. 1 there
   bool fTurning = false;
-  float fTickAt = 0, fTickLeft = 0, fTickV = 0;        // the ticks' place, how far they still have to go, the value they stand for
+  std::vector<RulerMark> fRuler;
+  float fTickLeft = 0, fTickV = 0;                     // how far the ruler still has to go (points), the value it goes to
   double fTurnT = 0;
   void takeShown() { fV = shown(); }                   // the hand goes on from where the lane had it
   DialLook fLook;
@@ -426,7 +440,7 @@ struct MenuItem {
   std::function<void()> preview;   // task WLP: arrow keys onto this row run it at once (hear presets live)
   std::function<void(bool on)> hover;  // the pointer or the arrow keys came onto this row (true) or left it (false, also when the menu closes)
   // task W1-C: what the web app's menus had
-  bool head = false;               // a heading: the label only
+  bool head = false;               // a heading: the label, and its `sub` in small lines under it
   std::string sub;                 // a small second line
   bool keep = false;               // the menu stays open; a check mark turns over
   bool chips = false;              // the kids are small buttons in this row (checked = lit)
@@ -441,6 +455,10 @@ struct MenuItem {
   std::string value;               // a read-out at the right end ("12%"), plain text
   float bar = -1;                  // 0..1: a thin bar under the words, to compare the rows of a list (-1 = none)
   SkColor barCol = 0;
+  // what is drawn at the right end before the shortcut (small chips), so wide; lit = the row is the blue one
+  float sideW = 0;
+  std::function<void(SkCanvas* c, const Ctx& x, const SkRect& r, bool lit)> side;
+  bool main = false;               // the one that counts among the checked ones: its row is tinted and its words are bold
 };
 // returns the menu layer. from = the open layer it belongs to: that one stays open (default: the window just pressed)
 View* openMenu(Window& w, std::vector<MenuItem> items, SkPoint at, View* from = nullptr);
