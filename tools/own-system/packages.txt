@@ -59,6 +59,7 @@ systemd-timesyncd
 libcurl4t64
 ca-certificates
 # Updates
+exfatprogs
 curl
 jq
 xz-utils

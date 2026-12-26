@@ -33,7 +33,8 @@ it holds anything in a Mac format (it may be a Time Machine backup) or something
 itself can also simply stay the computer: songs, settings and updates work on it.
 
 On the Mac's inside disk `fortuan-system/install` only writes to the part named FORTUAN, and only while it is empty. It makes two parts of it (a
-start part and Fortuan's own) by changing two lines of the disk's list of parts: FORTUAN's and one empty line. It refuses
+start part and Fortuan's own), and a third where it is 32 GB or more (`FORTUANSWAP`, 8 GB, exFAT, for copying songs between
+macOS and Fortuan), by changing two or three lines of the disk's list of parts: FORTUAN's and empty ones. It refuses
 when there is no such part, more than one, files in it, a Boot Camp disk, or a low battery. It never writes the Mac's own
 start part (the Touch Bar chip's software lives in `EFI/APPLE/EMBEDDEDOS`), macOS, or the Mac's start settings: the system
 mounts those settings read-only. It saves the list of parts first, compares all of it afterwards and puts the saved one

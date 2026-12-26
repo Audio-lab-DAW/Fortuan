@@ -72,8 +72,8 @@ if grep -q 'fortuan.check=update' /proc/cmdline; then
        from huge; get; say huge "$?"
        from wrong; get; say wrong "$?"; say wrong-lines "$(lines)"
        $U back > /dev/null; say back-none "$?"
-       from good; next 2; said; $U get > /dev/null 2>&1 &     # the power goes while the new system file is being written
-       until [ -s /run/fortuan/disk/system/b.new ]; do sleep 0.02; done; echo b > /proc/sysrq-trigger ;;
+       from good; next 2; said; get & g=$!     # the power goes while the new system file is being written
+       until [ -s /run/fortuan/disk/system/b.new ] || ! kill -0 $g 2>/dev/null; do sleep 0.02; done; [ -s /run/fortuan/disk/system/b.new ] && echo b > /proc/sysrq-trigger ;;
     2) say cut-lines "$(lines)"; from broken; get; say broken "$?"; say broken-lines "$(lines)"; next 3; said; systemctl reboot ;;
     3) for _ in $(seq 60); do [ -s /run/fortuan/disk/data/update/failed ] && break; sleep 1; done
        say failed-told "$(tr . _ < /run/fortuan/disk/data/update/failed)"; say fell-back-lines "$(lines)"

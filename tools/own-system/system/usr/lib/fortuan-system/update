@@ -21,9 +21,9 @@ have=$(dpkg-query -W -f='${Version}' fortuan 2>/dev/null); have=${have%%[-+~]*};
 
 start_part() {   # exactly the part this start came from: systemd-boot leaves its name; never another one
   local u p; u=$(tail -c +5 /sys/firmware/efi/efivars/LoaderDevicePartUUID-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f 2>/dev/null | tr -d '\000' | tr 'A-Z' 'a-z')
-  [ -n "$u" ] && p=$(readlink -f "/dev/disk/by-partuuid/$u") && [ -b "$p" ] || return 1
-  # it must be on the same disk as Fortuan's own part
-  [ "$(lsblk -no PKNAME "$p")" = "$(lsblk -no PKNAME "$(findmnt -no SOURCE $DISK)")" ] && echo "$p"
+  # looked for on the disk Fortuan's own part is on, and only there: an opened download or a second stick can carry the same id
+  [ -n "$u" ] && p=$(lsblk -lnpo NAME,PARTUUID "/dev/$(lsblk -no PKNAME "$(findmnt -no SOURCE $DISK)")" | awk -v u="$u" 'tolower($2) == u { print $1 }') || return 1
+  [ "$(echo "$p" | wc -l)" = 1 ] && [ -b "$p" ] && echo "$p"
 }
 S=$W/start; T=$DISK; I1=$W/image1; I2=$W/image2; loop=; busy=; E=$S/loader/entries
 tidy() { [ -z "$busy" ] || rm -f /run/fortuan/disk/data/update/image /run/fortuan/disk/system/"${other:?}".new; mountpoint -q $S && { sync; umount $S; }; umount $I1 $I2 2>/dev/null; [ -n "$loop" ] && losetup -d "$loop" 2>/dev/null; true; }
