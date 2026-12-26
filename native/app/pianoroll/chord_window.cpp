@@ -384,7 +384,7 @@ class ChordsWindow : public LaneWindow {
     drop(v, {"Octave 2", "Octave 3", "Octave 4", "Octave 5"}, [this] { return o().octave - 2; }, [this](int i) { o().octave = i + 2; }, "Octave of chords");
     View* w = add<View>();
     w->row().gap(6);
-    w->add<Button>("Into open clip", [this] { toClip(); })->tip = "Write the chords as notes into the clip open in the note editor. One undo step.";
+    w->add<Button>("Into open clip", [this] { toClip(); })->tip = "Write the chords as notes into the open clip. One undo step.";
     w->add<Button>("New chord track", [this] { toTrack(o().voicing == 3 ? 0 : o().voicing); })->tip = "Make a new instrument track with the chords";
     w->add<Button>("New bass track", [this] { toTrack(3); })->tip = "Make a new bass track that plays the chord roots";
     if (fR->chordSel < 0) fR->chordSel = 0;
@@ -525,7 +525,7 @@ class FollowWindow : public LaneWindow {
     fNote = add<Label>("", 1, Label::Mut);
     fNote->lines(3);
     fRebuild = add<Button>("Rebuild", [this] { change([](pr::Follow& f) { f.p = false; f.cid.clear(); }); });
-    fRebuild->tip = "Write its clip again from the chord lane; the clip you edited stays";
+    fRebuild->tip = "Write its clip again from the chord lane; your edited clip stays";
     refresh();
   }
   std::string describe() const override { return "follow"; }
@@ -547,8 +547,8 @@ class FollowWindow : public LaneWindow {
     for (auto& r : fRows) r.first->setHidden(fF.m.empty() || (" " + r.second + " ").find(" " + fF.m + " ") == std::string::npos);
     const bool paused = fF.p && !fF.m.empty() && fF.m != "fit";
     fRebuild->setHidden(!paused);
-    std::string n = fF.m.empty() ? "Pick how this track plays the chord lane. It writes its own clip and rewrites it whenever the chords change; nothing extra runs while playing."
-                  : fF.m == "fit" ? "Your MIDI clips on this track are moved onto the chord that plays; the notes you wrote are kept, so Off brings them back."
+    std::string n = fF.m.empty() ? "How this track plays the chord lane. Its clip is rewritten whenever the chords change; nothing extra runs while playing."
+                  : fF.m == "fit" ? "Your MIDI clips on this track move onto the playing chord. Your own notes are kept, so Off brings them back."
                   : paused ? "Paused: its clip was edited by hand." : "";
     if (!fF.m.empty() && S && S->chords().empty()) n += (n.empty() ? "" : " ") + std::string("The chord lane is empty: double-click it to add chords.");
     fNote->setText(n);

@@ -694,7 +694,7 @@ class RoutingMap : public View {
 View* MixerPanel::openRouting() {
   if (!window() || !song()) return nullptr;
   ToolWin w = makeWin(*window(), "Routing map", 740, nullptr);
-  w.body->add<Label>("Lines: where each track goes. Dashed: sends. Dotted amber: sidechains, the dot is the track that listens. Drag a track onto a group, a return or the Master to re-route it.", 1, Label::Lab)->width(720);
+  w.body->add<Label>("Lines: where each track goes. Dashed: sends. Dotted amber: sidechains, the dot is the track that listens. Drag a track onto a group, return or Master to re-route it.", 1, Label::Lab)->width(720);
   w.body->add<RoutingMap>(this);
   lastLayer = w.root;
   return w.root;

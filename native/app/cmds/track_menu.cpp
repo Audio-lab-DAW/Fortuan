@@ -139,7 +139,7 @@ void freezeNext(AppCore* ap, std::vector<std::string> ids, size_t i, Song::Rende
     if (!S) { --gBusy; ap->arrangement()->making(""); return; }
     std::string err = why, buf;
     if (ti < 0) { /* the track is gone */ }
-    else if (!was.same(Parts(S->trackValue(ti)))) ap->ui().notify(name + " was changed while it was being frozen, so it stays as it is.", 2);
+    else if (!was.same(Parts(S->trackValue(ti)))) ap->ui().notify(name + " changed while it was being frozen, so it stays as it is.", 2);
     else if (!t.pcm || (buf = S->addAudio(t.pcm->L, t.pcm->R, t.pcm->sr, err, std::move(t.flac))).empty() || !S->freezeTrack(ti, mode, buf, t.gainDb, upto))
       ap->ui().notify("Freezing " + name + " did not work (" + err + "). Nothing was changed.", 3);
     else {
@@ -229,8 +229,7 @@ bool freezeAsk(AppCore& app, const std::vector<int>& in) {
   for (int t : ts) ids.push_back(S->tracks[t].id);
   AppCore* ap = &app;
   ui::openDialog(app.ui(), one ? "Freeze " + S->tracks[ts[0]].name : "Freeze " + std::to_string(ts.size()) + " tracks",
-                 std::string(one ? "Track is" : "Each track is") + " recorded once and plays the recording, so it needs almost no computer power. The clips are locked until you unfreeze.\n\n"
-                 "With effects: lowest load, the effects are in the recording and locked too.\n\nWithout effects: the effects stay live, so you can keep turning their knobs.",
+                 std::string(one ? "Track is" : "Each track is") + " recorded once and plays the recording, so it needs almost no computer power. Clips are locked until you unfreeze.\n\nWith effects: lowest load, effects are recorded and locked too.\n\nWithout effects: they stay live, so you can keep turning their knobs.",
                  {"Cancel", "Without effects", "With effects"}, [ap, ids](int b) {
                    Song* S = songOf(*ap);
                    if (!S || b < 1) return;
@@ -496,7 +495,7 @@ struct Menu {
     v.push_back(item("Track controls…", [m = *this] {
       m.A()->hdrPerTrack = false;
       if (!m.A()->hdrWindow()) m.A()->toggleHdrWindow();
-    }, "All tracks at once; the switch at the top of the window is for one track only"));
+    }, "All tracks at once; the switch above is for one track"));
     v.push_back({"-"});
   }
 

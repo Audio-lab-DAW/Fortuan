@@ -408,7 +408,7 @@ bool StepGrid::pointer(const PointerEvent& e, SkPoint p) {
       pr::Step cur = *q;
       auto set = [this, r, i](pr::Step s) { fR->steps.set(r, i, &s); fR->stepsChanged("Edit step"); };
       MenuItem ac; ac.label = "Accent"; ac.check = true; ac.checked = cur.ac; ac.run = [set, cur] { auto s = cur; s.ac = !s.ac; set(s); };
-      MenuItem sl; sl.label = "Slide (holds into next step)"; sl.check = true; sl.checked = cur.sl; sl.run = [set, cur] { auto s = cur; s.sl = !s.sl; set(s); };
+      MenuItem sl; sl.label = "Slide"; sl.check = true; sl.checked = cur.sl; sl.run = [set, cur] { auto s = cur; s.sl = !s.sl; set(s); };
       items.push_back(ac);
       items.push_back(sl);
       MenuItem ch; ch.label = "Chance";
@@ -827,7 +827,7 @@ void PianoRoll::clipMenuMore(const std::string& id, std::vector<MenuItem>& out) 
     out.push_back(m);
   }
   if (cv.get("steps").isObj()) {
-    MenuItem m; m.label = "Make a normal clip (keep notes)";
+    MenuItem m; m.label = "Make a normal clip";
     m.run = [this, id] { fS->song()->editClip(id, "Make a normal clip", [](Value& c) { c = without(c, "steps"); return true; }); if (clipId == id) { stepClip = false; loadNotes(); } fS->edited(); };
     out.push_back(m);
   }

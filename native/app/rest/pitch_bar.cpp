@@ -68,17 +68,17 @@ PitchBar::PitchBar(AppCore& app, ArrangeScreen* s) : fApp(app), fS(s) {
   fWait = add<Label>("Finding notes…", 2, Label::Custom, 600);
   fWait->colorFn = [](const Theme& t) { return t.flat ? t.lab : kPillInk; };
   fWait->lines(1).shrink(0);
-  fPitchB = pill("Pitch", false, "Drag a note up or down to retune it, sideways to move it in time, its ends to make it shorter or longer (Alt = free)", [this] { setMode(Mode::Pitch); });
-  fSnapB = pill("Snap: C chromatic", true, "Pull notes onto the key (the note editor's key unless you pick one)", nullptr);
+  fPitchB = pill("Pitch", false, "Drag a note up or down to retune it, sideways to move it, its ends to resize it (Alt = free)", [this] { setMode(Mode::Pitch); });
+  fSnapB = pill("Snap: C chromatic", true, "Pull notes onto the key (the note editor's, unless you pick one)", nullptr);
   fSnapB->onClick = [this, list] { list(fSnapB, snapMenu()); };
-  fFlatB = pill("Flatten drift", false, "Takes the slow wandering out of the pitch inside each note (vibrato stays)", [this] { flatten(); });
+  fFlatB = pill("Flatten drift", false, "Takes slow pitch drift out of each note (vibrato stays)", [this] { flatten(); });
   fVibB = pill("Vibrato 100%", true, "How much of sung vibrato stays", nullptr);
   fVibB->onClick = [this, list] { list(fVibB, vibratoMenu()); };
-  fPenB = pill("Pen", false, "Draw the pitch line inside a note by hand (Alt + drag rubs it out)", [this] { setMode(Mode::Pen); });
-  fFormB = pill("Formant", false, "Drag a note up or down to change its voice colour (formant), pitch stays", [this] { setMode(Mode::Formant); });
+  fPenB = pill("Pen", false, "Draw the pitch line in a note by hand (Alt + drag erases)", [this] { setMode(Mode::Pen); });
+  fFormB = pill("Formant", false, "Drag a note up or down: voice colour (formant), pitch stays", [this] { setMode(Mode::Formant); });
   fGainB = pill("Note gain", false, "Drag a note up or down to change its loudness", [this] { setMode(Mode::Gain); });
   sep();
-  pill("Split", false, "Splits the picked note at the playhead (or in the middle); double-click a note does the same where you click", [this] { split(); });
+  pill("Split", false, "Splits the picked note at the playhead or in the middle. Double-click a note: splits it there", [this] { split(); });
   pill("Join", false, "Joins the picked notes that follow each other", [this] { join(); });
   sep();
   fAbB = pill("A/B", false, "Hear clip without pitch edits", [this] { ab(); });
@@ -221,7 +221,7 @@ void PitchBar::load(bool find, bool again) {
       fBusy = false;
       fA = A;
       if (!err.empty()) say("Can't read clip's audio: " + err);
-      else if (find && found.empty()) say("No sung or played notes found in this clip (the Pitch tool works on one voice or instrument at a time)");
+      else if (find && found.empty()) say("No sung or played notes found here (the Pitch tool needs one voice or instrument at a time)");
       else if (find) {
         fS->song()->editClip(id, again ? "Find notes again" : "Find notes", [&](Value& v) { v = peWithFound(v, found); return true; });
         fSel.clear();

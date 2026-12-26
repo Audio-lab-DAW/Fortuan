@@ -27,7 +27,7 @@ const char* MapWave::styleName(int s) {
   return n[std::clamp(s, 0, kStyles - 1)];
 }
 const char* MapWave::styleSub(int s) {
-  static const char* n[kStyles] = {"the peaks faint, the loudness solid and coloured by how loud it is", "the same from the foot up: twice as tall",
+  static const char* n[kStyles] = {"peaks faint, loudness solid and coloured by level", "the same from the foot up: twice as tall",
                                    "the same in one colour", "bass red, middle yellow, treble turquoise: kicks and hats stand apart",
                                    "the left side above, the right side below", "one line up and down, as before", "a thin line around the wave"};
   return n[std::clamp(s, 0, kStyles - 1)];
@@ -488,7 +488,7 @@ const char* MapSpectrum::styleName(int s) {
   return n[std::clamp(s, 0, kStyles - 1)];
 }
 const char* MapSpectrum::styleSub(int s) {
-  static const char* n[kStyles] = {"the line, in the range it moved in during the last 8 seconds", "only the line", "the line over a coloured ground",
+  static const char* n[kStyles] = {"the line, in its range over the last 8 seconds", "only the line", "the line over a coloured ground",
                                    "one bar for each third of an octave", "what both sides share, and what only one side has", "the last seconds as a moving picture"};
   return n[std::clamp(s, 0, kStyles - 1)];
 }

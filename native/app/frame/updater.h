@@ -2,8 +2,9 @@
 // Feed = fortuan-native-manifest.json of the newest release (tools/native-app/make_manifest.py): version, build, notes, and
 // url, size, sha256 per platform (top level = Apple Silicon, blocks `macx64` and `win`). The network, the worker thread and
 // the file work are injected (core/app_update.cpp connects them), so everything here runs headless:
-// check -> available -> download -> checked (size, sha256), unpacked, tried out -> ready -> install on the user's click.
-// Never restarts by itself: the window says "Restart and update", and only that click closes the app.
+// check -> available -> download -> checked (size, sha256), unpacked, tried out -> ready -> install.
+// One click does it all (Ilja, 26 Dec 2026): "Update and restart" downloads, and the app closes as soon as it may
+// (AppFrame::updateStep: never while it plays, records or exports, never in Live). Without that click nothing ever restarts.
 // Going back takes the same way with an older build out of older-versions.json (tools/native-app/keep_older.py).
 #pragma once
 #include <functional>
@@ -41,6 +42,7 @@ struct UpdateIO {
   std::function<double()> appSize;                       // worker thread: bytes of this copy of the app
   std::function<std::string()> whyNot;                   // "" = this copy of the app can be replaced
   std::function<std::string()> notNow;                   // "" = the app may close now ("Stop the recording first")
+  std::function<std::string()> waitFor;                  // "" = it may close by itself now; else what it waits for ("Restarts when song stops.")
   std::function<void()> beforeInstall;                   // keeps a version of the song
   std::function<void()> quit;                            // asks the app to close, the normal way
   std::function<void(const std::string& payload, const std::string& label)> install;  // the app is closing: start the swap
@@ -58,9 +60,15 @@ class Updater {
   bool fromCI() const { return fBuild > 0; }  // a copy built by hand does not look by itself
   // quiet = the app looks by itself: a failure says nothing, and onFound runs when there is something new
   void check(bool quiet = false);
-  void download();     // Available -> Downloading -> Preparing -> Ready
+  void download(bool go = false);  // Available -> Downloading -> Preparing -> Ready; go = and restart by itself then
+  bool going() const { return fGoing; }  // the user asked for the restart already
+  void stay() { fGoing = false; fWait.clear(); }  // Later: it stays ready, the next click installs it
+  std::string waitFor() const { return fIO.waitFor ? fIO.waitFor() : ""; }
+  void setWait(const std::string& s) { if (s != fWait) { fWait = s; if (onChange) onChange(); } }
+  const std::string& wait() const { return fWait; }  // what the restart waits for, for the window
   void installNow();   // Ready -> closes the app; the swap starts once it really closes (closing)
   bool armed() const { return fArmed; }  // the app was asked to close for an update
+  void arm();     // the swap runs when the app closes
   void disarm();  // the user did not want to close after all
   void closing();      // the app is closing for good
   // Revert to older version: the list (newest first, only what is older than this copy), then one of it instead of the newest
@@ -92,6 +100,7 @@ class Updater {
   std::function<void()> onChange;  // the window follows this
   std::function<void()> onFound;   // a quiet check found a new version
   std::function<void()> onReady;   // downloaded and checked (onChange runs too)
+  std::function<void()> onFail;    // a download that the user asked for did not work
   std::function<void()> onLater;   // the user said Later to a new version
   const void* view = nullptr;      // the open window (it owns onChange)
   // short "New since X" lines from the notes: one per release newer than the running version
@@ -100,14 +109,20 @@ class Updater {
 
  private:
   void set(State s) { fState = s; if (onChange) onChange(); }
-  void fail(const std::string& why) { fError = why; set(Failed); }
+  void fail(const std::string& why) {
+    const bool asked = fState == Downloading || fState == Preparing;
+    stay();
+    fError = why;
+    set(Failed);
+    if (asked && onFail) onFail();
+  }
   void tryFeed(size_t i);
   void start();
   void verify();
   bool fromOrigin(const std::string& url) const {
     return url.rfind(fOrigin, 0) == 0 || (!fOtherOrigin.empty() && url.rfind(fOtherOrigin, 0) == 0);
   }
-  std::string fCur, fPlat, fDir, fError, fFile, fPayload, fOrigin, fOtherOrigin, fOlderFeed, fNewest;
+  std::string fCur, fPlat, fDir, fError, fFile, fPayload, fWait, fOrigin, fOtherOrigin, fOlderFeed, fNewest;
   UpdateIO fIO;
   std::vector<std::string> fFeeds;
   Manifest fMan, fTop;
@@ -117,10 +132,10 @@ class Updater {
   int fBuild = 0;
   double fShare = 0, fAppSize = 0;
   bool fMeasured = false;
-  bool fQuiet = false, fArmed = false, fBack = false;
+  bool fQuiet = false, fArmed = false, fBack = false, fGoing = false;
 };
 
-// "Updates" window: New update available, three short bullets, Later / Update now, the list of older versions; progress; errors in plain words. Opens once.
+// "Updates" window: New update available, three short bullets, Later / Update and restart, the list of older versions; progress; errors in plain words. Opens once.
 // older = straight to the menu of older versions.
 ui::View* openUpdates(ui::Window& w, Updater& u, bool older = false);
 

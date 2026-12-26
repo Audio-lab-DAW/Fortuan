@@ -87,11 +87,11 @@ class Lit : public B {
 struct Result { Silence what; const char *name, *button, *step, *say; };
 const Result kResult[] = {
     {Silence::Cut, "Cut out", "Remove silence", "Remove silence", "Pauses are cut out. Every part stays where it was in the song."},
-    {Silence::Close, "Close gaps", "Remove silence", "Remove silence", "Pauses are cut out and the later parts move up to fill them."},
-    {Silence::Ends, "Trim ends", "Trim clip", "Trim silent ends", "Only the silence before the first sound and after the last one goes."},
-    {Silence::Split, "Only split", "Split clip", "Split at pauses", "Nothing is removed. The clip is cut at every pause, so you can move the parts yourself."},
+    {Silence::Close, "Close gaps", "Remove silence", "Remove silence", "Pauses are cut out and later parts move up."},
+    {Silence::Ends, "Trim ends", "Trim clip", "Trim silent ends", "Only silence before the first sound and after the last goes."},
+    {Silence::Split, "Only split", "Split clip", "Split at pauses", "Nothing is removed. The clip is cut at every pause, so you can move its parts."},
     {Silence::Quiet, "Turn down", "Turn down", "Turn pauses down", "The clip stays whole. The pauses get quieter, which sounds more natural than nothing at all."},
-    {Silence::Swap, "Only pauses", "Keep only pauses", "Keep only pauses", "The other way round: the sounds go and only the pauses stay, for room noise or bleed."},
+    {Silence::Swap, "Only pauses", "Keep only pauses", "Keep only pauses", "The other way round: only the pauses stay, for room noise or bleed."},
 };
 
 class Tile : public View {
@@ -360,7 +360,7 @@ SilenceWin::SilenceWin(ClipFx& fx, ArrangeScreen& arr, std::vector<Source> src)
     const SkRect r = fKind->winRect();
     openMenu(*window(), m, {r.left(), r.bottom() + 2}, this);
   })->drop();
-  fKind->tip = "What the recording is. Fortuan hears it by itself and sets everything up for it; choose another one here if it is wrong.";
+  fKind->tip = "What the recording is. Fortuan hears it and sets everything up. Choose another if it is wrong.";
   fSameRow = top->add<View>();
   fSameRow->row().alignItems(1).gap(6);
   // several microphones of one take: cut together, so they stay in step
@@ -385,7 +385,7 @@ SilenceWin::SilenceWin(ClipFx& fx, ArrangeScreen& arr, std::vector<Source> src)
   fThr = dial(Thr, Dial::kLead, 38, 14);
   fAuto = fStage->add<Button>("Auto", [this] { find(); put(Thr, lead().found); });
   fAuto->width(52);
-  fAuto->tip = "Finds the threshold by itself, between the quiet and the loud of the recording";
+  fAuto->tip = "Finds the threshold by itself, between quiet and loud";
   place(fAuto, 12, 92);
   fPost = dial(Post, Dial::kStd, P.left() + P.width() * .19f, 166);
   fPre = dial(Pre, Dial::kStd, P.left() + P.width() * .81f, 166);

@@ -200,7 +200,7 @@ class MidiBounce : public Sheet {
     const int t = A->trackAtY(p.y() - r.top() + A->view().y0);
     const double at = std::max(0.0, std::round((A->view().x0 + (p.x() - r.left()) / A->view().ppb) * 4) / 4);
     song::Song* S = songOf(fApp);
-    if (t >= 0 && S->tracks[t].kind != "audio") { fApp.ui().notify("Drop it on an audio track, or below the tracks for a new one", 1); return; }
+    if (t >= 0 && S->tracks[t].kind != "audio") { fApp.ui().notify("Drop it on an audio track, or below them for a new one", 1); return; }
     fStart = at;
     place(t >= 0 ? S->tracks[t].id : "");
   }

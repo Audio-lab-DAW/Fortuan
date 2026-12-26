@@ -98,9 +98,9 @@ void fillAlbum(AppCore& app, Sheet* sh) {
   bot->row().alignItems(1).gap(6);
   auto* one = bot->add<ui::Toggle>(P.flag("album.oneFile"), [ap](bool on) { ap->frame().prefs.set("album.oneFile", Json(on)); });
   (void)one;
-  bot->add<ui::Label>("One WAV with a cue sheet (CD); off = one WAV per song, gapless", 1, ui::Label::Lab)->grow();
+  bot->add<ui::Label>("One WAV with a cue sheet (CD). Off: one WAV per song, gapless", 1, ui::Label::Lab)->grow();
   bot->add<ui::Button>("Export album…", [ap] { ap->frame().cmds.run("album.export"); });
-  sh->note->setText("Gap: seconds of silence after the song; a negative gap crossfades into the next one.");
+  sh->note->setText("Gap: seconds of silence after the song. Negative: crossfade into the next one.");
 }
 
 void writeCue(const std::string& wav, const std::vector<std::pair<std::string, double>>& starts) {

@@ -108,7 +108,7 @@ SketchPicker::SketchPicker(const fm::Value& track, const Sketch* now) : fTrack(t
   fAbout = foot->add<Label>("", 1, Label::Lab);
   fAbout->shrink(1);
   foot->add<View>()->grow(1);
-  foot->add<Button>("Choose for me", [this] { if (onPick) onPick(""); })->tip = "The app picks one that fits the sound of the track and the song. It then stays";
+  foot->add<Button>("Choose for me", [this] { if (onPick) onPick(""); })->tip = "The app picks one that fits the track and song, then keeps it";
   show(now);
   fill();
 }

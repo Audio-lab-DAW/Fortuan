@@ -105,6 +105,9 @@ class AppFrame {
   ui::Window& fWin;
   Benchmark fBench;
   bool saidLater(const std::string& version) const;
+  void updateStep(double now);  // the restart that Update and restart asked for: now, in a few seconds, or once nothing is in its way
+  bool fUpdateWaited = false;   // it could not restart at once, so it says so for a few seconds first
+  double fUpdateAt = -1;        // when those are over (frame clock)
   bool offerUpdate();           // opens the Updates window; false = not now
   double fUpdateLook = -1;
   bool fStarting = false;       // the splash is up: no look for updates yet

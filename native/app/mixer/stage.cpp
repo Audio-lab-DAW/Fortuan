@@ -1319,14 +1319,14 @@ std::string StagePane::helpAt(SkPoint p, SkRect* area) const {
   const Hit h = hit(p);
   if (const SkRect r = h.what == Ball || h.what == TestBall || h.what < Ball ? partRect(h.what, h.i) : SkRect::MakeEmpty(); !r.isEmpty()) *area = r;
   switch (h.what) {
-    case SpaceSw: return "Space|Puts the song into a room: every sound is heard from where it stands, with the room's echoes. Off, the picture shows only pan and level.";
+    case SpaceSw: return "Space|Puts the song into a room, with its echoes. Off: the picture shows only pan and level.";
     case RoomB: return "Room|How large the room is. The sounds keep their place in it.";
-    case WallB: return "Walls|Wood is warm, concrete hard with a longer tail, curtains soft with a short tail, glass bright.";
+    case WallB: return "Walls|Wood: warm. Concrete: hard, longer tail. Curtains: soft, short tail. Glass: bright.";
     case PlaceB: return h.i >= 0 ? std::string(placeName(h.i)) + "|" + placeTip(h.i) + "." : std::string("Place|Ready-made placements for all sounds.");
-    case CamB: return "View|Outside shows the whole room, Inside is what you see standing in it, Top is a plan.";
+    case CamB: return "View|Outside: the whole room. Inside: what you see standing in it. Top: a plan.";
     case ZoomB: return "Zoom|Larger or smaller. The mouse wheel does it too.";
     case EchoSw: return "Echoes|Shows where the first echoes of the picked sound meet the walls.";
-    case TestB: case TestPick: case TestBall: return "Test sound|A sound of the room's own, to hear the room without your song. Drag its marker nearer or further away.";
+    case TestB: case TestPick: case TestBall: return "Test sound|Hear the room without your song. Drag the marker nearer or further away.";
     case RoundSw: return "Goes round|The test sound goes round you.";
     case Lane: return "Lanes|The picked sound's place over the loop or these bars. Click one to see it in the arrangement.";
     case Ball: return "Sound|A channel, where it is heard from. The circle round it is its level.";

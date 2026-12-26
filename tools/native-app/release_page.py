@@ -67,7 +67,7 @@ def text(repo, tag, version, names, notes, tail):
         rows.append('| **Linux**, 64-bit PC | ' + '<br>'.join(link(n) for n, _ in linux) + ' | ' + '<br>'.join(w[0].upper() + w[1:] for _, w in linux) + ' |')
     system = sorted(n for n in names if n.startswith('Fortuan-OS-'))
     if system:
-        rows.append('| **Fortuan OS**, the computer starts straight into Fortuan. For now: MacBook Pro 15-inch, 2017 | ' + '<br>'.join(link(n) for n in system) +
+        rows.append('| **Fortuan OS**, the computer starts straight into Fortuan. For now: MacBook Pro 15-inch, 2017. A test build | ' + '<br>'.join(link(n) for n in system) +
                     f' | [How to put it on the MacBook](https://github.com/{repo}/blob/main/tools/own-system/README.md) |')
     owner, name = repo.split('/')
     out = ['Fortuan is a free and open source DAW, in alpha.', '']

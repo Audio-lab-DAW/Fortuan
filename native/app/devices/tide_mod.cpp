@@ -55,7 +55,7 @@ template <class F> void surface(SkCanvas* c, const SkRect& r, SkColor col, float
 TideField::TideField(float w, float h) : fW(w), fH(h) {
   screen = true;
   width(w).height(h);
-  tip = "Every numbered float moves one knob. Drag a float to its place, or drag the water: sideways where it starts, up and down its level";
+  tip = "Every numbered float moves one knob. Drag a float to its place. Drag the water sideways: its start. Up and down: its level";
 }
 
 SkPoint TideField::toView(double u, double h) const {

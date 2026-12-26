@@ -49,7 +49,7 @@ void FileServices::syncEarly() {
     if (line.empty() || line != fEarlySent) return;
     bool ok = false;
     const Json j = Json::parse(a, &ok);
-    if (ok && j.get("why") == "bluetooth") fEarlyWhy = "A Bluetooth microphone is only opened while you record, so nothing from before is kept.";
+    if (ok && j.get("why") == "bluetooth") fEarlyWhy = "Bluetooth microphones only open while you record, so nothing from before is kept.";
     else if (const Json* o = j.find("ok"); !ok || !o || !o->boolean()) fEarlyWhy = "Input did not open. " + recordProblem("\"error\":" + quoted(j.get("error")));
   });
 }

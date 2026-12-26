@@ -397,7 +397,7 @@ KeyPiano::KeyPiano(ArrangeScreen* a) : fA(a) {
   fHead = h;
   h->row().alignItems(1).gap(5);
   fPower = h->add<Toggle>(true, [this](bool v) { setPlay(v); });
-  fPower->tip = "Keyboard piano: on = your keys play notes, off = they are shortcuts again and the window hides";
+  fPower->tip = "Keyboard piano. On: your keys play notes. Off: they are shortcuts again";
   fGrip = h->add<Grip>();
   fScale = h->add<Button>("Scale", [this] { cfg.lock = !cfg.lock; changed(); });
   fScale->tip = "Scale lock on / off: every key plays a note of the scale. The arrow and a right-click open its settings";
@@ -417,7 +417,7 @@ KeyPiano::KeyPiano(ArrangeScreen* a) : fA(a) {
   fUp = h->add<Button>("↑", [this] { octave = std::min(7, octave + 1); changed(); });
   fUp->tip = "One octave up (arrow up)";
   fMode[3] = h->add<IconText>("Push", &kPushIcon, [this] { mode = 3; fPadsPick = true; changed(); });
-  fMode[3]->tip = "Your pads as they are lit, the notes you play, and the clips in Session mode";
+  fMode[3]->tip = "Your pads as they are lit, your notes, and clips in Session mode";
   static const char* mn[3] = {"Piano", "QWERTY", "Pads"};
   static const Icon* mi[3] = {&kPianoIcon, &kQwertyIcon, &kPadsIcon};
   static const char* mt[3] = {"Piano keys with the letters that play them", "Your computer keyboard: which key plays which note", "Sixteen drum pads: Z X C V, A S D F, Q W E R, 1 2 3 4"};
@@ -437,7 +437,7 @@ KeyPiano::KeyPiano(ArrangeScreen* a) : fA(a) {
   }
   fCompact = h->add<IconText>("Compact", &kCompactIcon, [this] { compact = !compact; changed(); });
   fHide = h->add<IconText>("Hide", &kHideIcon, [this] { hide(); });
-  fHide->tip = "Hide the window. Your keys keep playing; the window button beside the keyboard button brings it back";
+  fHide->tip = "Hide the window. Your keys keep playing. The button beside the keyboard button brings it back";
   for (Button* b : {fScaleMore, fChordMore, fDown, fUp, fRows}) b->padding(0, 6);
   for (Button* b : {fScale, fScaleMore, fChord, fChordMore, fDown, fUp, fMode[0], fMode[1], fMode[2], fMode[3], fRows, fCompact, fHide}) {
     YGNodeStyleSetMinHeight(b->node(), kBtnH);

@@ -412,7 +412,7 @@ class GrooveWindow : public GrooveSheet {
     fFor = head->add<Label>("", 2, Label::Lab, 500);
     fFor->lines(1).grow().shrink(1);
     fRead = head->add<FaceButton>(FaceButton::Key, "", "Extract groove", [this] { if (const auto ids = targets(); !ids.empty()) extractGroove(fApp, ids[0]); });
-    fRead->tip = "Read the timing and accents of the selected clip, notes or audio, and keep them as a groove";
+    fRead->tip = "Keep the timing and accents of the selected clip as a groove";
     fList = body->add<ui::ScrollView>();
     fList->height(kList);
     fPic = body->add<Picture>(fApp);
@@ -436,7 +436,7 @@ class GrooveWindow : public GrooveSheet {
     ui::ChoiceBox* box = r->add<ui::ChoiceBox>(2.f);
     fBefore = box->add<FaceButton>(FaceButton::Choice, "", "Before", [this] { turn(true); });
     fAfter = box->add<FaceButton>(FaceButton::Choice, "", "After", [this] { turn(false); });
-    fBefore->tip = "See and hear the clip as it was; the groove stays on it";
+    fBefore->tip = "See and hear the clip without the groove; it stays on";
     fAfter->tip = "See and hear it with groove";
     fOff = r->add<FaceButton>(FaceButton::Key, "", "Take it off", [this] { takeGrooveOff(fApp, targets()); });
     note->setHidden(true);  // what it did is said above the sliders
@@ -583,7 +583,7 @@ class GrooveWindow : public GrooveSheet {
   }
 
   std::string words(int n, int on) const {
-    if (fPic->g.empty()) return !n ? "" : "Pick a groove: you hear it at once, and you can take it off again at any time.";
+    if (fPic->g.empty()) return !n ? "" : "Pick a groove: you hear it at once and can take it off any time.";
     const double ms = fPic->msPerBeat();
     if (!on) {
       std::string s = "\"" + fPic->g.name + "\": ";
@@ -779,8 +779,8 @@ std::vector<MenuItem> grooveMenu(AppCore* ap, const std::string& id, const std::
       i.checked = c->groove && c->groove->name == g.name && alike(*c->groove, g);
     }
   };
-  add(m, "Extract groove", [ap, id] { extractGroove(*ap, id); }, "Reads how early, late, loud and soft this clip plays, to put it on other clips");
-  add(m, "Groove window…", [ap] { openGroove(*ap); }, "All grooves, and a picture of what the groove did to the clip");
+  add(m, "Extract groove", [ap, id] { extractGroove(*ap, id); }, "Reads this clip's timing and accents, to put on other clips");
+  add(m, "Groove window…", [ap] { openGroove(*ap); }, "All grooves, and what the groove did to the clip");
   m.push_back({"-"});
   MenuItem h; h.label = sel.size() > 1 ? "Put on " + std::to_string(sel.size()) + " clips" : "Put on this clip"; h.head = true;
   m.push_back(h);

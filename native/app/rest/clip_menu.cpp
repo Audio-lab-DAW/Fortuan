@@ -341,7 +341,7 @@ std::string joinClips(song::Song& S, const std::string& ia, const std::string& i
     const double need = gap + ov;
     if (!a->warpOn) ea = std::clamp(S.tempo.unline(S.tempo.line(a->start) + full - a->off) - a->start - a->len, 0.0, need);
     if (ea < need - 1e-6 && !b->warpOn) eb = std::clamp(b->start - S.recStart(*b), 0.0, need - ea);
-    if (ea + eb < need - 1e-6 && ea + eb - gap < .02) return "There is no spare sound after the first clip or before the second to fade over";
+    if (ea + eb < need - 1e-6 && ea + eb - gap < .02) return "No spare sound after the first clip or before the second to fade over";
   }
   const double alen = a->len + ea, bst = b->start - eb, boff = b->warpOn ? b->off - eb : std::max(0.0, b->off - (S.tempo.line(b->start) - S.tempo.line(b->start - eb))), blen = b->len + eb, x = std::round((a->start + alen - bst) * 1e5) / 1e5;
   if (x < .0199) return "Nothing to fade over";
@@ -638,7 +638,7 @@ void castTo(AppCore& app, const std::string& id, const std::string& track, int o
 void castEntry(AppCore& app, const std::string& id, Menu& m) {
   AppCore* ap = &app;
   const std::string word = dev::cast::kShownName;
-  const char* tip = "Ballistic plays this sound over the keys, with its own pitch and level curves";
+  const char* tip = "Plays this sound over the keys, with its pitch and level curves";
   Menu kids;
   song::Song* S = songOf(app);
   for (size_t i = 0; S && i < S->tracks.size(); ++i) {
@@ -664,7 +664,7 @@ void drop(std::vector<MenuItem>& from, const std::string& label) {
   from.erase(std::remove_if(from.begin(), from.end(), [&](auto& m) { return m.label == label; }), from.end());
 }
 
-constexpr const char* kGrooveTip = "Take how this clip swings, put it on others, and see what it changed";
+constexpr const char* kGrooveTip = "Copy this clip's swing to others and see what changed";
 Menu warpMenu(AppCore* ap, const std::string& id) {
   song::Song* S = songOf(*ap);
   ui::ArrangeScreen* A = ap->arrangement();
@@ -684,7 +684,7 @@ Menu warpMenu(AppCore* ap, const std::string& id) {
     }));
   m.row(modes).tip = "Auto = Beats for drums, Complex for everything else";
   if (on && mode == "cx") {
-    m.head("Complex quality (render time, nothing while playing)");
+    m.head("Complex quality");
     std::vector<MenuItem> q;
     for (auto [k, l] : {std::pair{"l", "Light"}, {"", "Normal"}, {"h", "High"}})
       q.push_back(chip(l, c.warpQ == k, [ap, A, id, k = std::string(k)] {
@@ -693,7 +693,7 @@ Menu warpMenu(AppCore* ap, const std::string& id) {
       }));
     m.row(q);
   }
-  m.add("Find hits (warp markers on transients)", [ap, id] { warpToHits(*ap, id); }, "A marker on every hit, nothing moves yet");
+  m.add("Find hits", [ap, id] { warpToHits(*ap, id); }, "A marker on every hit, nothing moves yet");
   m.head("Quantize audio: pull the hits onto the grid");
   for (double str : {1.0, .5}) {
     std::vector<MenuItem> g;
@@ -808,7 +808,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
   if (!join.ids.empty()) {
     m.sep();
     m.add("Join " + std::to_string(join.ids.size()) + " clips" + (join.gaps ? " and fill the gaps" : join.tracks > 1 ? ", one on each track" : " into one"), [A] { A->glueSelection(); },
-          c.midi ? "One clip from the first to the last; every note stays where it is" : "One clip from the first to the last, with silence where there was nothing", "=clip.glue");
+          c.midi ? "One clip from first to last; every note stays where it is" : "One clip from first to last, with silence in the gaps", "=clip.glue");
   }
   auto joinNext = [&] {  // one clip picked
     if (!join.ids.empty()) return;
@@ -831,10 +831,10 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
   m.sep();
   if (c.midi) {
     take(own, "Open in piano roll", m);
-    if (!take(own, "Make step sequencer clip", m)) take(own, "Make a normal clip (keep notes)", m);
+    if (!take(own, "Make step sequencer clip", m)) take(own, "Make a normal clip", m);
   }
   m.add("Chords from this clip → chord lane", [ap, id] { chordsToLane(*ap, id); }, "Finds the chords and writes them on the chord lane");
-  if (c.midi) m.add("Make tempo follow this clip…", [ap, id] { timing::openFollow(*ap, id); }, "Finds the beats in what was played freely and puts the song's bars onto them; it sounds as before", "=clip.tempoFollow");
+  if (c.midi) m.add("Make tempo follow this clip…", [ap, id] { timing::openFollow(*ap, id); }, "Finds the beats of a free performance and moves the song's bars onto them", "=clip.tempoFollow");
   copyEntries(m, ap, id, own);
 
   if (!c.midi) {
@@ -848,15 +848,15 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
         if (A->tool == ui::ArrangeScreen::Tool::Warp) A->setTool(ui::ArrangeScreen::Tool::Pointer);
         if (S->setWarp(id, false, nullptr, false)) A->edited();
       } else openWarp(*ap, id);
-    }, run > 1 ? "One set of markers for all of them: a marker moved in one moves at the same moment in the others" : c.warpOn ? "Warp off: the clip plays at its own speed" : "Turn warp on and open the warp view inside the clip");
+    }, run > 1 ? "Shared markers: move one and it moves in all of them" : c.warpOn ? "Warp off: the clip plays at its own speed" : "Turn warp on and open the warp view inside the clip");
     w.icon = icon(I::Warp);
     w.onOff = true;
     w.checked = c.warpOn;
     drop(own, "Warp");
     m.sub("Warp markers and quantize", warpMenu(ap, id));
     m.sub("Groove", Menu{grooveMenu(ap, id, sel)}).tip = kGrooveTip;
-    m.add("Make tempo follow this clip…", [ap, id] { timing::openFollow(*ap, id); }, "Finds the beats in a free recording and puts the song's bars onto them; the clip stays as it was played", "=clip.tempoFollow");
-    m.add("Line up with lead…", [ap, id] { timing::openLineUp(*ap, id); }, "Moves the words of this clip onto the words of another track; the lead is not changed", "=clip.lineUp");
+    m.add("Make tempo follow this clip…", [ap, id] { timing::openFollow(*ap, id); }, "Finds the beats of a free recording and moves the song's bars onto them", "=clip.tempoFollow");
+    m.add("Line up with lead…", [ap, id] { timing::openLineUp(*ap, id); }, "Moves this clip's words onto the lead's; the lead stays as it is", "=clip.lineUp");
     m.sep();
     m.add("Split into stems…", [ap, id] {
       const song::Clip* c = clipOf(songOf(*ap), id);
@@ -869,7 +869,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
       else {
         int n = 0;
         for (const plug::Found& p : ap->plugins().list().plugins)
-          if (p.ara && p.fx && n++ < 6) m.add("Edit with " + p.name, [ap, id, p] { ap->araEdit(id, &p); }, "Puts it first on the track and opens this clip in it; its edits are saved with the song");
+          if (p.ara && p.fx && n++ < 6) m.add("Edit with " + p.name, [ap, id, p] { ap->araEdit(id, &p); }, "Adds it first on the track and opens this clip. Edits are saved with the song");
       }
     }
     m.add("Slice…", [ap, id] { openSlicer(*ap, id); }, "Cuts it into slices for drum pads or the Sampler");
@@ -879,7 +879,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
       smp::SamplesFeature* sf = ap->samples();
       auto b = c && sf ? sound(*ap, c->buf) : nullptr;
       if (!b) return;
-      if (!sf->lib.size()) { ap->frame().cmds.run("smp.panel"); ap->ui().notify("Add a sample folder first; then this finds the sounds closest to the clip", 0); return; }
+      if (!sf->lib.size()) { ap->frame().cmds.run("smp.panel"); ap->ui().notify("Add a sample folder first, then this finds the closest sounds", 0); return; }
       const clipfx::Buf u = b->slice((size_t)(c->off * 60 / S->bpm * b->sr), (size_t)std::min(60 * b->sr, S->tempo.span(c->start, c->start + c->len) * b->sr));
       background(*ap, [ap, sf, u, name = c->name]() -> std::function<void()> {
         smp::Pcm p;
@@ -913,7 +913,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
     int same = 0;
     for (auto& s : sel) { int t; const song::Clip* k = clipOf(S, s, &t); same += k && !k->midi && t == ti; }
     m.add("Consolidate", [ap, sel] { consolidateClips(*ap, sel); }, "The selected clips of the track become one, without the track's devices").disabled = same < 2;
-    m.add("Bounce in place", [ap, sel, id] { bounceInPlace(*ap, sel.empty() ? std::vector<std::string>{id} : sel); }, "New audio with the track's devices, on a track right below; the original is muted");
+    m.add("Bounce in place", [ap, sel, id] { bounceInPlace(*ap, sel.empty() ? std::vector<std::string>{id} : sel); }, "New audio with the track's devices, on a track below. The original is muted");
     m.add("Pitch on clip", [A, id] {
       if (A->toolGesture && !A->editingIn(id)) A->toolGesture(0, id, {}, {}, 0, 1);
     }, "Shows the notes that were sung or played: drag one to retune it");
@@ -974,7 +974,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
   // what the native app added, after the old entries
   own.erase(std::remove_if(own.begin(), own.end(), [](auto& k) { return k.label == "-"; }), own.end());
   if (!own.empty()) m.sep();
-  m.add(c.note.empty() ? "Add a note…" : "Edit note…", [A, id, at = ap->ui().pointerPos()] { A->noteMarks->edit(false, id, at); }, "A yellow corner on the clip shows there is one; it is saved with the song and goes with every copy", "=clip.note");
+  m.add(c.note.empty() ? "Add a note…" : "Edit note…", [A, id, at = ap->ui().pointerPos()] { A->noteMarks->edit(false, id, at); }, "Shown as a yellow corner. Saved with the song and with every copy", "=clip.note");
   for (auto& k : own) m.items.push_back(k);
   if (const song::Clip* k = clipOf(songOf(*ap), id); k && k->midi)
     m.add("Split into tracks…", [ap] { ap->frame().cmds.run("clip.splitVoices"); }, "Chords by voice, or a drum clip by drum: each on a new track with the same instrument", "=clip.splitVoices");
@@ -982,7 +982,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
   if (sim::SimilarFeature* sf = audioClip && !audioClip->midi ? ap->similar() : nullptr) {  // similar sounds: the clip's audio swapped for a sample that sounds like it
     Menu k;
     k.items = sf->clipItems(sel.empty() ? std::vector<std::string>{id} : sel);
-    if (!k.items.empty()) m.sub("Swap for a similar sample", k).tip = "Puts a sample of your folders that sounds like this clip in its place; Previous and Back to the first sound bring the old one back";
+    if (!k.items.empty()) m.sub("Swap for a similar sample", k).tip = "Swaps in a similar sample from your folders. Previous and Back to the first sound undo it";
   }
   if (audioClip && !audioClip->midi) castEntry(*ap, id, m);
   m.add("Paste as audio", [ap] { pasteAsAudio(*ap); }, "The copied clips as they sound, with their track's instrument and effects", "=edit.pasteAudio").disabled = A->clipboard().empty();

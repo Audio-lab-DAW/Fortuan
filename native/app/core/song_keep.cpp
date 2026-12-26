@@ -428,13 +428,19 @@ bool AppCore::mayQuit(bool system) {
     fFiles2->toggleRecord();
     return false;
   }
-  // a restart and an update bring every song back as it is, so there is nothing to ask
-  if (!system && asksToSave() && fFrame->restart == frame::AppFrame::NoRestart && !fFrame->updater.armed()) {
+  // a restart and an update bring every song back as it is, so there is nothing to ask (unless Settings say that no song comes back)
+  auto& up = fFrame->updater;
+  const bool update = up.armed(), back = fFrame->prefs.flag("general.restoreSession") && !fFrame->safeMode();
+  if (!system && asksToSave() && fFrame->restart == frame::AppFrame::NoRestart && !(update && back)) {
     if (fDevices) fDevices->flush();  // a dial moved a moment ago
     if (!fArr->playing()) settlePlugs();
     writeLiveTakes();
     if (std::vector<int> ask = unsavedTabs(); !ask.empty()) {
-      askSave(ask, [this, ask](bool saved) { leave(saved ? std::vector<int>() : ask); });
+      if (update) up.disarm();  // Cancel, here or in the file dialog: the app stays, and so does its version
+      askSave(ask, [this, ask, update](bool saved) {
+        if (update) fFrame->updater.arm();
+        leave(saved ? std::vector<int>() : ask);
+      });
       return false;
     }
   }

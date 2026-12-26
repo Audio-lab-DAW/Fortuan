@@ -372,8 +372,7 @@ class AssistantView : public Panel {
     const auto& m = fAi.assistant.messages();
     if (m.empty()) {
       fList->add<Bubble>("Hi, I'm axolotl.", Said::Answer);
-      fList->add<Bubble>("I measure and change your song: levels, clashes, mono, chords, beats, melodies, and every command in the app. "
-                         "Mix analysis only runs when you ask.", Said::Quiet);
+      fList->add<Bubble>("I measure and change your song: levels, clashes, mono, chords, beats, melodies and every command. Mix analysis only runs when you ask.", Said::Quiet);
     }
     for (auto& x : m) {
       if (x.role == "user") fList->add<Bubble>(x.text, Said::Mine)->alignSelf(2);
@@ -894,7 +893,7 @@ class VoiceView : public Panel {
     mk->row().gap(6).alignItems(1);
     mk->add<Button>("Make a voice from an example…", [this] {
       window()->host().openFileDialog([this](std::vector<std::string> p) { if (!p.empty()) make(p[0]); });
-    })->tip = "10 to 30 seconds of one person singing or talking (a WAV); the voice is kept for every song";
+    })->tip = "10 to 30 seconds of one person singing or talking (a WAV), kept for every song";
     addWork(this, fSign, fPhase, fBar);
     View* bot = add<View>();
     bot->row().gap(6).justify(2);

@@ -777,7 +777,7 @@ void testHints(Rig& r) {
   r.shot("hint-clip-shift");
   r.app->modifiers(0);
   at(in(T, {c.right() - 2, c.bottom() - 6}));
-  check(hint("length"), "Hints: a clip's lower edge changes its length");
+  check(hint("resize"), "Hints: a clip's lower edge changes its length");
   at(in(T, {c.right() - 2, c.top() + 20}));
   check(hint("repeat"), "Hints: a clip's top corner repeats it");
   // the song's setting row switches it off

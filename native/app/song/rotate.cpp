@@ -137,7 +137,7 @@ bool Song::openTurn(const std::vector<std::string>& ids, Turn& t) const {
       p.len = rep ? k.rgL : k.len;
       if (!k.midi) {
         const Value cd = p.was.get("cd");
-        if (cd.get("pe").isObj() || cd.get("sp").isObj() || cd.get("sl").isObj()) { t.why = "This clip has pitch edits, spectral edits or slices, which lie at places in its recording. Bounce it in place first, then rotate that."; continue; }
+        if (cd.get("pe").isObj() || cd.get("sp").isObj() || cd.get("sl").isObj()) { t.why = "This clip has pitch edits, spectral edits or slices at fixed places. Bounce it in place first, then rotate that."; continue; }
         if (k.buf.empty() || !audio.count(k.buf)) { t.why = "The recording of this clip is not in the song."; continue; }
       }
       if (p.len > 1e-3) t.parts.push_back(std::move(p));

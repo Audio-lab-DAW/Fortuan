@@ -311,7 +311,7 @@ void testMenus(Rig& R) {
     return labels(R.app->ui().layers().back());
   };
   sameList(open("Warp markers and quantize", "menu_warp"), {"Warp in arrangement", "Reset warp markers", "Warp mode", "[Auto]", "[Beats]", "[Complex]", "[Re-Pitch]", "[Tones]", "[Texture]", "[Smooth]",
-    "Find hits (warp markers on transients)", "Quantize audio: pull the hits onto the grid", "[1/4]", "[1/8]", "[1/16]", "[1/32]", "[1/4 · 50%]", "[1/8 · 50%]", "[1/16 · 50%]"}, "the Warp list");
+    "Find hits", "Quantize audio: pull the hits onto the grid", "[1/4]", "[1/8]", "[1/16]", "[1/32]", "[1/4 · 50%]", "[1/8 · 50%]", "[1/16 · 50%]"}, "the Warp list");
   sameList(open("Edit audio", "menu_edit"), {"Remove silence…", "Split at hits", "Crop", "Crop to clip", "Crop to selection"}, "the Edit audio list");
   sameList(open("Normalize", nullptr), {"Peak to −1 dBFS", "Peak to 0 dBFS", "Peak to −3 dBFS", "Peak to −6 dBFS"}, "the Normalize list");
   // no label wraps onto a second line: every row is one line high
@@ -572,7 +572,7 @@ void testAudio(Rig& R) {
   }
   R.run("c1", "Warp markers and quantize > Auto");
   check(R.val("c1").get("warp").get("au").isNum(), "Warp mode Auto");
-  R.run("c1", "Warp markers and quantize > Find hits (warp markers on transients)");
+  R.run("c1", "Warp markers and quantize > Find hits");
   check(R.clip("c1")->warp.size() >= 8, "Find the hits: " + std::to_string(R.clip("c1")->warp.size()) + " markers");
   R.run("c1", "Warp markers and quantize > Reset warp markers");
   check(R.clip("c1")->warp.size() == 2, "Reset warp markers");

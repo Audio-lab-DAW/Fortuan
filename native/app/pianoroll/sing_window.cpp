@@ -34,7 +34,7 @@ class LevelBar : public View {
 // the last four seconds: the pitch over the rows of the key, the note's name, the drum just heard
 class SingView : public View {
  public:
-  explicit SingView(const pr::Sing* s) : fS(s) { height(84); clips = true; tip = "What the microphone hears: the line is the pitch, the lighter rows are the notes of the key"; }
+  explicit SingView(const pr::Sing* s) : fS(s) { height(84); clips = true; tip = "What the microphone hears. Line: pitch. Lighter rows: notes of the key"; }
   void paint(SkCanvas* c, const Ctx& x) override {
     const float w = bounds().width(), h = bounds().height();
     c->drawRoundRect(bounds(), ctlCorner(5), ctlCorner(5), fillP(x.th.display));
@@ -100,10 +100,10 @@ class SingWindow : public Box {
     b->row().gap(6);
     fListen = b->add<Button>("Listen", [this] { fOn || fWait ? stop() : start(nullptr); });
     fListen->grow();
-    fListen->tip = "Turn the microphone on and hear the track's instrument follow your voice, without recording. Use headphones.";
+    fListen->tip = "Hear the track's instrument follow your voice, without recording. Use headphones.";
     fRec = b->add<Button>("● Record", [this] { record(); });
     fRec->grow();
-    fRec->tip = "Start the song (with the count-in and metronome you set) and write what you sing into this clip. Click again to stop.";
+    fRec->tip = "Start the song (with your count-in and metronome) and write what you sing into this clip. Click again to stop.";
     b->add<Button>("From a file…", [this] { fR->runCommand("note.sing"); })->tip = "Make notes from a recording you already have";
     fView = add<SingView>(&fSing);
     fHint = add<Label>("", 1, Label::Mut);
@@ -114,7 +114,7 @@ class SingWindow : public Box {
     settings();
     fTeach = add<View>();
     fTeach->gap(6);
-    fTeach->add<Label>("Make each sound four times to teach it (otherwise a standard guess is used):", 1, Label::Mut)->lines(2);
+    fTeach->add<Label>("Make each sound four times to teach it (or a standard guess is used):", 1, Label::Mut)->lines(2);
     View* t = fTeach->add<View>();
     t->row().gap(4);
     for (int k = 0; k < 3; ++k) {
@@ -284,7 +284,7 @@ class SingWindow : public Box {
     drop(line("Response", 'n'), {"Fast", "Balanced", "Steady"}, [&o] { return o.resp; }, [&o](int i) { o.resp = i; },
          "Fast reacts sooner but may flicker. Steady ignores wobbles and short slips.");
     drop(line("Chord", 'c'), std::vector<std::string>(pr::singChords().begin(), pr::singChords().end()), [&o] { return o.chord; }, [&o](int i) { o.chord = i; },
-         "Auto builds the triad that belongs to the key on the note you sing.");
+         "Auto builds the key's triad on the note you sing.");
     slider("Gate", 0, &o.gate, -70, -20, 1, " dB", "Sounds quieter than this are ignored");
     fMeasure = fRows.back().view->add<Button>("Measure", [this] { start([this] { fSing.measure(); refresh(); }); });
     fMeasure->tip = "Stay quiet for two seconds: the gate is set just above the noise of your room";

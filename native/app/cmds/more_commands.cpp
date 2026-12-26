@@ -491,7 +491,7 @@ void installMoreCommands(AppCore& app) {
     });
   };
   // with a range: at once, as long as the range. Without one the window asks how much (as in Live)
-  C("time.insert", "Insert silence (as long as the time range, else it asks how much)", "Edit", "insert time silence empty gap range", S([](ui::ArrangeScreen* a, song::Song* s) {
+  C("time.insert", "Insert silence (as long as the range, or asks how much)", "Edit", "insert time silence empty gap range", S([](ui::ArrangeScreen* a, song::Song* s) {
       double lo, hi;
       if (!a->timeRange(lo, hi)) { a->askSilence(); return; }
       if (s->editTime(0, lo, hi)) a->edited(true);
@@ -662,7 +662,7 @@ void installMoreCommands(AppCore& app) {
   };
   C("clip.newSteps", "New step sequencer clip", "Insert", "steps sequencer drum pattern", prItem(true, "Add step sequencer clip here"));
   C("clip.toSteps", "Make step sequencer clip", "Edit", "steps sequencer", prItem(false, "Make step sequencer clip"));
-  C("clip.toNotes", "Make normal MIDI clip", "Edit", "steps normal notes", prItem(false, "Make a normal clip (keep notes)"));
+  C("clip.toNotes", "Make normal MIDI clip", "Edit", "steps normal notes", prItem(false, "Make a normal clip"));
   C("clip.editSteps", "Edit steps of selected clip", "Edit", "steps edit", S([](ui::ArrangeScreen* a, song::Song*) {
       for (auto& id : a->selected()) if (a->openPianoRoll(id)) return;
       a->window()->notify("Select a step clip", 0);

@@ -299,7 +299,7 @@ void MixerStrip::paintImpact(SkCanvas* c, const Ctx& x) {
 std::string MixerStrip::impactHint() const {
   const song::Song* S = fP->song();
   if (!S) return {};
-  if (master()) return "CPU: how busy 421Thalamus is with the whole song; near 100% the sound breaks up \u00B7 Click: the heaviest tracks";
+  if (master()) return "CPU: how busy 421Thalamus is with this song; near 100% sound breaks up \u00B7 Click: the heaviest tracks";
   const Impact::Load* l = fP->impact.of(trk()->id);
   if (!l) return "CPU of this channel \u00B7 Play the song to measure it";
   if (fP->impactOf(fTrack).size() > 1) return "Channels of this group: " + Impact::text(fP->impactPct(fTrack)) + " of a processor core \u00B7 Click: each of them";

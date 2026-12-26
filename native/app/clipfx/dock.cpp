@@ -206,7 +206,7 @@ class ShapeButton : public Button {
 // "Rendered" / "Rendering…" with its light
 class RenderLamp : public View {
  public:
-  explicit RenderLamp(ClipDock& d) : fD(d) { height(18); tip = "Clip devices are rendered once in the background, so they cost nothing while the song plays"; }
+  explicit RenderLamp(ClipDock& d) : fD(d) { height(18); tip = "Clip devices are rendered once, so they cost nothing during playback"; }
   void paint(SkCanvas* c, const Ctx& x) override {
     const SkColor k = x.th.flat ? (fBusy ? x.th.warn : x.th.ok) : fBusy ? 0xfff5c84c : 0xff6fe0a0;
     c->drawCircle(4, 9, 3.5f, fillP(k));
@@ -230,7 +230,7 @@ struct RepParam { const char* key; const char* name; double lo, hi, step, def; c
 struct RepDev { const char* key; const char* title; const char* note; std::vector<RepParam> par; std::vector<RepPre> pre; };
 const std::vector<RepDev>& repairDevs() {
   static const std::vector<RepDev> D = {
-      {"click", "De-click", "Finds short clicks and pops and fills them from the sound on both sides.",
+      {"click", "De-click", "Finds clicks and pops and fills them from the sound around.",
        {{"s", "Sensitivity", 0, 100, 1, 55, "%"}, {"ml", "Max length", 1, 12, .5, 4, "ms"}},
        {{"Default", {{"s", 55}, {"ml", 4}}}, {"Gentle", {{"s", 35}, {"ml", 2}}}, {"Vinyl crackle", {{"s", 75}, {"ml", 6}}}}},
       {"hum", "De-hum", "",
@@ -243,7 +243,7 @@ const std::vector<RepDev>& repairDevs() {
       {"verb", "De-reverb", "Takes some of the room out of a recording: the tail that rings after each sound.",
        {{"a", "Amount", 0, 100, 1, 50, "%"}, {"t", "Room decay", .2, 4, .05, 1.2, "s"}, {"r", "Floor", 0, 30, 1, 12, "dB"}},
        {{"Default", {{"a", 50}, {"t", 1.2}, {"r", 12}}}, {"Small room", {{"a", 40}, {"t", .6}, {"r", 10}}}, {"Big hall", {{"a", 70}, {"t", 2.5}, {"r", 18}}}}},
-      {"ess", "De-ess", "Turns down sharp \u201cs\u201d and \u201ct\u201d sounds above the frequency when they go over the threshold.",
+      {"ess", "De-ess", "Turns down sharp \u201cs\u201d and \u201ct\u201d sounds above the frequency, over the threshold.",
        {{"f", "Frequency", 2000, 12000, 50, 6000, "Hz"}, {"th", "Threshold", -60, 0, 1, -30, "dB"}, {"r", "Reduce", 0, 24, .5, 8, "dB"}},
        {{"Default", {{"f", 6000}, {"th", -30}, {"r", 8}}}, {"Soft", {{"f", 7000}, {"th", -26}, {"r", 5}}}, {"Hard", {{"f", 5000}, {"th", -34}, {"r", 12}}}}}};
   return D;
@@ -575,7 +575,7 @@ class Builder {
     ClipDock* d = &D;
     View* r = line(s);
     button(r, J.warp.on ? "Warp on" : "Warp off", "Stretch the clip to the song tempo with warp markers", [d] { if (d->hooks().warp) d->hooks().warp(d->clipId()); })->setOn(J.warp.on);
-    if (!J.warp.on) { note(s, "Turn warp on to fit the clip to the song tempo, then move hits and markers on the clip."); return; }
+    if (!J.warp.on) { note(s, "Turn warp on to fit the clip to the tempo, then move hits and markers."); return; }
     for (auto& [k, name] : std::vector<std::pair<std::string, std::string>>{{"", "Smooth"}, {"beats", "Beats"}, {"pitch", "Re-Pitch"}, {"cx", "Complex"}}) {
       Button* b = button(r, name, "Warp mode", [d, k = k] { if (d->hooks().warpMode) d->hooks().warpMode(d->clipId(), k); });
       sync([d, b, k = k] { b->setOn(d->job().warp.mode == k || (k.empty() && d->job().warp.mode == "smooth")); });
@@ -598,7 +598,7 @@ class Builder {
       it("1/8 · 50%", .5, .5); it("1/16 · 50%", .25, .5);
       return M;
     });
-    note(s, "In the picture: drag a yellow marker to move it (Shift = no snap), double-click to add one on the nearest hit, right-click a marker to remove it.");
+    note(s, "Yellow marker: drag to move (Shift = no snap), right-click to remove. Double-click: add one on the nearest hit.");
   }
 
   double keptNum(const char* k, double def) { return D.fKept.getNum(k, def); }
@@ -695,7 +695,7 @@ class Builder {
         if (!*alive) return;
         const Value v = d->M().clip(id);
         if (!v.isObj()) return;
-        if (n.empty()) { d->M().notify("No sung or played notes found in this clip (the Pitch Editor works on one voice or instrument at a time)", 1); return; }
+        if (n.empty()) { d->M().notify("No sung or played notes found here (the Pitch Editor needs one voice or instrument at a time)", 1); return; }
         d->notes.clear();
         d->M().setClip(id, {{"cd", rest::peWithFound(v, n).get("cd")}}, "Find notes");
       };
@@ -728,7 +728,7 @@ class Builder {
     if (found(d).empty()) {
       Card* c = card("Pitch Editor");
       c->width(300);
-      note(c, "Shows the notes of a voice or a solo instrument as blobs you can drag to retune, with drift, vibrato, formant and gain per note.")->lines(4);
+      note(c, "Shows a voice or solo instrument as notes you can drag to retune. Drift, vibrato, formant and gain per note.")->lines(4);
       button(c, "Find notes", "", [d] { find(d); });
       return;
     }
@@ -762,7 +762,7 @@ class Builder {
       Label* l = note(s, "");
       sync([d, l] {
         l->setText((d->notes.empty() ? std::string("No note selected: the knobs change every note") : many((int)d->notes.size(), "note") + " selected") +
-                   ". Drag a note up or down (Alt = free), double-click to split, drag on empty space to select.");
+                   ". Drag a note up or down (Alt = free), double-click to split it, drag empty space to select.");
       });
       View* r = line(s, 8);
       dial(r, "Pitch", -12, 12, .01, 0, unit("%+.2f", "st"), first([](auto& n) { return n.d; }), [d](double v) { eachNote(d, "Retune notes", true, [v](auto& n) { n.d = std::fabs(v) < .02 ? 0 : v; }); });
@@ -799,11 +799,11 @@ class Builder {
     dial(a, "Amount", 0, 1, .01, 1, unit("%.2f", ""), [d] { return d->fKept.getNum("peAmt", 1); }, [d](double v) { d->fKept.set("peAmt", v); }, false);
     View* b = a->add<View>();
     b->row().gap(6).wrap().width(300);
-    button(b, "Snap to scale", "Moves each note to the nearest note of the key, by the Amount", [d] { const double q = d->fKept.getNum("peAmt", 1); eachNote(d, "Snap to key", false, [d, q](auto& n) { toScale(d, n, q); }); });
-    button(b, "Flatten drift", "Takes out the slow wandering of the pitch inside each note, by the Amount (vibrato stays)", [d] { const double q = d->fKept.getNum("peAmt", 1); eachNote(d, "Flatten drift", false, [q](auto& n) { n.dr = q; }); });
+    button(b, "Snap to scale", "Moves each note to the nearest one of the key, by the Amount", [d] { const double q = d->fKept.getNum("peAmt", 1); eachNote(d, "Snap to key", false, [d, q](auto& n) { toScale(d, n, q); }); });
+    button(b, "Flatten drift", "Takes slow pitch drift out of each note, by the Amount (vibrato stays)", [d] { const double q = d->fKept.getNum("peAmt", 1); eachNote(d, "Flatten drift", false, [q](auto& n) { n.dr = q; }); });
     button(b, "Join", "Joins the selected notes that follow each other", [d] { join(d); });
     button(b, "Reset", "The picked notes, or every note, as they were sung", [d] { eachNote(d, "Reset notes", false, [](auto& n) { rest::PeNote q; q.s = n.s; q.e = n.e; q.p = n.p; n = q; }); });
-    button(b, "Find again", "Finds the notes again (after trimming the clip); edits stay on the notes they overlap", [d] { find(d); });
+    button(b, "Find again", "Finds the notes again (after trimming the clip); edits stay where notes overlap", [d] { find(d); });
   }
 
   // ------------------------------------------------------------------------------------------- Repair
@@ -875,12 +875,12 @@ class Builder {
       sync([d, k, l] { l->setText(par(d, k, "f", 0) == 0 && d->measure() ? "Found " + std::to_string((int)d->measure()->hum) + " Hz" : ""); });
     } else if (k == "noise") {
       const bool has = rep(d, k).get("p").get("np").size() == 64;
-      button(b, "Learn noise", "Learn the noise from your selection in the Spectrum window, or from the quietest part of the clip", [d] { learn(d); })->setOn(has);
+      button(b, "Learn noise", "Learn the noise from your Spectrum selection, or the clip's quietest part", [d] { learn(d); })->setOn(has);
       if (has) button(b, "Auto", "Forget the learned print and find the noise by itself", [d, k] {
         const Value q = rep(d, k);
         setRep(d, k, with(q, "p", with(with(q.get("p"), "np", Value()), "nps", Value())), "Forget noise print");
       });
-      Button* x = button(b, "Hear noise only", "Hear only what De-noise takes away (switch off again to hear the clip)", [d, k] {
+      Button* x = button(b, "Hear noise only", "Hear only what De-noise takes away (again: hear the clip)", [d, k] {
         setPar(d, k, "dl", par(d, k, "dl", 0) != 0 ? Value() : N(1), "Hear noise only");
       });
       sync([d, k, x] { x->setOn(par(d, k, "dl", 0) != 0); });
@@ -929,7 +929,7 @@ class Builder {
     View* r = line(s);
     button(r, "Open spectral editor", "See the clip’s frequencies and paint sounds out", [d] { if (d->hooks().spectral) d->hooks().spectral(d->clipId()); })->setOn(true);
     button(r, "Clear edits", "", [d, sp] { d->cd({{"sp", with(sp(), "edits", Value())}}, "Clear spectral edits"); });
-    note(s, "Paint out a cough, a chair squeak or a phone ring: select it in the picture of the frequencies, then Heal, Attenuate or Erase. Every edit stays a shape you can switch off, move or delete.");
+    note(s, "Paint out a cough, chair squeak or phone ring: select it in the picture, then Heal, Attenuate or Erase. You can switch off, move or delete every edit.");
   }
   void repairTile() {
     ClipDock* d = &D;
@@ -1042,7 +1042,7 @@ class Builder {
     View* r = line(s);
     addButton(r);
     button(r, "Clear", "Take every effect off this clip", [d] { d->set(unring(d, with(d->val().get("cd"), "fx", Value())), "Clear Clip FX"); })->setEnabled(!J.fx.empty());
-    note(s, "Effects here belong to this clip only. They are rendered once into the clip, so they cost nothing while the song plays. Tail, Commit and Copy chain are on the Clip out tile.");
+    note(s, "These effects belong to this clip only. They are rendered once, so they cost nothing during playback. Tail, Commit and Copy chain are on the Clip out tile.");
   }
   // the device itself, as on a track
   void effect(size_t i) {
@@ -1096,7 +1096,7 @@ class Builder {
     tabs(top, "gain", {{"line", "Line"}, {"phr", "Phrases"}});
     View* r = line(s);
     if (D.tab("gain") == "line") {
-      Button* on = button(r, "Draw on clips", "Draw and move the gain line right on the clips in the arrangement", [d] { d->fx().setDrawing(!d->fx().drawing()); });
+      Button* on = button(r, "Draw on clips", "Draw and move the gain line right on the clips", [d] { d->fx().setDrawing(!d->fx().drawing()); });
       sync([d, on] { on->setOn(d->fx().drawing()); });
       Button* a = button(r, "Reset", "A flat line", [d] { setLine(d, {}, "Clear gain line"); });
       Button* b = button(r, "Copy to selected clips", "The other selected audio clips get the same line", [d] {
@@ -1114,7 +1114,7 @@ class Builder {
         d->M().notify("Gain line copied to " + many(n, "clip") + ".", 1);
       });
       sync([d, a, b] { a->setEnabled(!d->job().gl.empty()); b->setEnabled(!d->job().gl.empty() && d->audioSelection().size() > 1); });
-      note(s, "Click the line to add a dot, drag to move it, drag on empty space to draw. Double-click removes a dot, Shift-drag bends the line. It shapes the clip’s level before the track’s devices.");
+      note(s, "Click the line to add a dot, drag to move it, drag empty space to draw. Double-click removes a dot, Shift-drag bends the line. It shapes the clip’s level before the track’s devices.");
       return;
     }
     const bool fix = D.fKept.getNum("phFix", 0) != 0;
@@ -1127,7 +1127,7 @@ class Builder {
     if (fix) own("Target", "phDb", -24, 0, .5, -6, "%.1f", "dB");
     own("Strength", "phAmt", 0, 100, 1, 100, "%.0f", "%");
     own("Pause", "phGap", .125, 2, .125, .5, "%.2f", "beats");
-    button(line(s), "Even out phrases", "Finds the phrases (sound between pauses) and sets dots so each phrase gets the same level", [d] {
+    button(line(s), "Even out phrases", "Finds phrases (sound between pauses) and gives each the same level", [d] {
       const int n = phrases(d);
       d->M().notify(n ? "Evened out " + many(n, "phrase") + "." : "No phrases found in this clip.", 1);
     });
@@ -1193,8 +1193,8 @@ class Builder {
     if (!J.sl.on) {
       c->width(300);
       const bool was = D.val().get("cd").get("sl").isObj();
-      note(c, "Cut this clip into slices, then drag them into a new order, reverse, stutter, mute or re-pitch each one.");
-      button(c, was ? "Switch on" : "Slice it", "Cut the clip at its hits into pads you can reorder, reverse, repeat and re-pitch", [d, was] {
+      note(c, "Cut this clip into slices, then reorder, reverse, stutter, mute or re-pitch them.");
+      button(c, was ? "Switch on" : "Slice it", "Cut the clip at its hits into pads to reorder, reverse, repeat and re-pitch", [d, was] {
         SliceSet s = d->job().sl;
         if (!was) { s = SliceSet(); s.gr = .5; s.n = 8; s.amt = .5; }
         s.on = true;
@@ -1247,11 +1247,11 @@ class Builder {
       }
       Label* l = note(s, "");
       sync([d, l] {
-        l->setText(many((int)d->cuts().size(), "slice") + (d->job().sl.by == "hits" && !d->sound() ? " (finding the hits\u2026)" : "") + ". Drag pads to change the order; click a pad to hear it and edit it in Pad.");
+        l->setText(many((int)d->cuts().size(), "slice") + (d->job().sl.by == "hits" && !d->sound() ? " (finding the hits\u2026)" : "") + ". Drag pads to reorder them. Click a pad to hear it and edit it in Pad.");
       });
       View* b = line(s);
       button(b, "Reset order and edits", "", reset);
-      button(b, "To drum pads", "A drum track with one pad per slice and a clip that plays your order", [d] { d->fx().toDrumPads(d->clipId()); });
+      button(b, "To drum pads", "A drum track with a pad per slice and a clip playing your order", [d] { d->fx().toDrumPads(d->clipId()); });
       button(b, "To Sampler\u2026", "Open the Slice window: to drum pads or to the Sampler", [d] { if (d->hooks().slicer) d->hooks().slicer(d->clipId()); });
       button(b, "Switch off", "Hear the clip as it was (your slices are kept)", [d] { setSl(d, "Slices off", false, [](SliceSet& s) { s.on = false; }); });
       return;
@@ -1310,7 +1310,7 @@ class Builder {
       k.push_back({"cd", cd});
       d->set(k, "Clip FX tail", true);
     });
-    Button* ring = button(r, "Ring out", "Make the clip longer by the tail so delays and reverbs ring out past the end", [d] {
+    Button* ring = button(r, "Ring out", "Make the clip longer by the tail, so delays and reverbs ring out", [d] {
       const ClipJob& j = d->job();
       if (j.ring > 0) d->set(unring(d, d->val().get("cd")), "Ring out off");
       else if (j.tail > 0) d->set({{"len", N(j.len + j.tail)}, {"cd", with(d->val().get("cd"), "ring", N(j.tail))}}, "Ring out");

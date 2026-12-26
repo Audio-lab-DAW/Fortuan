@@ -256,7 +256,7 @@ void HdrWindow::run(Act a) {
     case SameAsAll: fS->hdrOwnClear(); break;
     case Normal: case Compact: fCompact = a == Compact; fKeys = -1; invalidate(); break;
     case Copy:
-      openDialog(*window(), "Copy Normal to Compact?", "Compact gets the same layout as Normal: the same buttons in the same places and sizes. The Compact layout you have now is replaced. You can still change Compact afterwards.",
+      openDialog(*window(), "Copy Normal to Compact?", "Compact gets Normal's layout: the same buttons, places and sizes. It replaces your Compact layout. You can still change it afterwards.",
                  {"Cancel", "Copy layout"}, [s = fS](int b) {
                    if (b != 1) return;
                    s->hdrCopyToCompact();

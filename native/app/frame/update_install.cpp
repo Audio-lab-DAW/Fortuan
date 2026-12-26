@@ -167,7 +167,7 @@ std::string whyNotReplaceable(const std::string& app) {
   if (app.empty() || !fs::exists(P(app), ec)) return "Fortuan cannot find its own files.";
 #if defined(__APPLE__)
   if (app.find("/AppTranslocation/") != std::string::npos)
-    return "macOS runs this copy from a protected place. Close Fortuan, move it to Applications in the Finder and open it from there.";
+    return "macOS runs this copy from a protected place. Close Fortuan, move it to Applications in the Finder, then open it there.";
   const fs::path dir = P(app).parent_path();
 #else
   const fs::path dir = P(app);

@@ -40,7 +40,7 @@ void SoundBuffer::listen(Source s) {
     const int m = microphone(true);
     if (m <= 0) {
       if (notify) notify(m < 0 ? "Fortuan is not allowed to use the microphone. Switch it on in the system's privacy settings, then choose Input again."
-                               : "Allow the microphone in the question on the screen, then choose Input again.", m < 0 ? 3 : 2);
+                               : "Allow the microphone when the system asks, then choose Input again.", m < 0 ? 3 : 2);
       return;
     }
   }

@@ -39,6 +39,20 @@ After that the Mac starts macOS as before. Fortuan starts with Option held, "EFI
 it becomes the one that starts by itself. A stick with a newer system offers "Update" there (songs stay).
 To take Fortuan away again: in macOS's Disk Utility remove its two parts with the minus button.
 
+## On the release page
+
+Run the workflow "Own system" by hand on `main` with `release_tag` (a tag, or `latest`): when every check has passed, it puts
+`Fortuan-OS-MacBook.img.xz` on that release and writes the page's table again. A new release needs a new run. It is a test
+build: Ilja chose on 26 December 2026 to publish it before its first start on a real MacBook.
+
+It is made from Ubuntu's packages, changed, and is not Ubuntu nor approved by Canonical; it calls itself Fortuan OS.
+Canonical's policy asks for more than another name (every package compiled again), which this is not: moving to Debian would settle that.
+
+Sources and licences: Fortuan is GPL-3.0-or-later, this repository. Everything from Ubuntu is unchanged, its sources are at
+snapshot.ubuntu.com at the moment in `versions.env`, and each package's licence is in the image under `/usr/share/doc`. The
+drivers are davidjo/snd_hda_macbookpro (GPL-2.0) and standardagents/t1bridge (MIT, its kernel modules GPL-2.0), at the commits
+in `versions.env`, built by `drivers/make.sh`. Nothing of Apple's or Broadcom's is in the image.
+
 ## What is in it
 
 | Part | What |

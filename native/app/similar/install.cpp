@@ -171,7 +171,7 @@ std::vector<ui::MenuItem> SimilarFeature::menuFor(const std::vector<Target>& ts,
     t.kind = Target::Pad;
     t.pad = pad;
     const std::string first = swap.firstName(t);
-    add("Next similar sound", [this, t] { swap.step({t}, 1); }, "Swap this pad for the next sound that is like its first sound");
+    add("Next similar sound", [this, t] { swap.step({t}, 1); }, "Swap this pad for the next sound like its first one");
     add("Previous similar sound", [this, t] { swap.step({t}, -1); }, "One step back towards the pad's first sound");
     add(first.empty() ? "Back to first sound" : "Back to first sound: " + first, [this, t] { swap.first({t}); }, "The sound this pad had before the swaps", first.empty());
     add("Keep this as first sound", [this, t] { swap.keep({t}); }, "Similar sounds are counted from the sound the pad has now");
@@ -197,8 +197,8 @@ std::vector<ui::MenuItem> SimilarFeature::menuFor(const std::vector<Target>& ts,
     items.push_back({"-", {}});
   }
   if (kit || pad >= 0) {
-    add("Swap all pads for similar sounds", [this] { swap.step(swap.pads(), 1); }, "Every pad that is not locked gets the next sound like its first sound: a new kit of the same kind");
-    add("All pads one step back", [this] { swap.step(swap.pads(), -1); }, "Every pad that is not locked goes one step back towards its first sound");
+    add("Swap all pads for similar sounds", [this] { swap.step(swap.pads(), 1); }, "Every unlocked pad gets the next sound like its first: a new, similar kit");
+    add("All pads one step back", [this] { swap.step(swap.pads(), -1); }, "Every unlocked pad goes one step back towards its first sound");
     add("All pads back to their first sounds", [this] { swap.first(swap.pads()); }, "The kit as it was before the swaps (locked pads stay)");
     if (pad < 0) add("Keep this kit as first sounds", [this] { swap.keep(swap.pads()); }, "Similar sounds are counted from the sounds the pads have now");
     return items;

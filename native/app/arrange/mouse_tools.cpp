@@ -205,17 +205,17 @@ std::string triggerName(const MouseTrigger& t) {
 }
 
 std::string triggerWas(const MouseTrigger& t, const std::string& command) {
-  if (isHoldKey(t.button)) return command.empty() ? "" : "Now: " + command + ". That goes while a tool is on the key";
-  if (t.button == 1) return t.mods ? "A right-drag with a key held draws a time range. That goes on clips while a tool is on these keys; the Marquee tool still does it" : "";
-  if (t.button == 2) return t.mods ? "" : "The middle button drags the view. That goes over the tracks while a tool is on it; dragging empty ground still does it";
+  if (isHoldKey(t.button)) return command.empty() ? "" : "Now: " + command + ". The tool replaces it";
+  if (t.button == 1) return t.mods ? "Replaces: right-drag with this key draws a time range on clips. The Marquee tool still does it" : "";
+  if (t.button == 2) return t.mods ? "" : "Replaces: middle button drags the view, over the tracks. Dragging empty ground still does it";
   if (t.button) return "";
   switch (t.mods) {
-    case kPrimary: return "It adds a clip to the selection. That goes while a tool is on it; Shift-click still does it";
-    case kAlt: return "A click with it cuts the clip there, and a drag is off the grid. Both go while a tool is on it; the Scissors still cut";
-    case kShift: return "A click with it adds to the selection, a drag copies the clip, and on an edge it stretches. All three go while a tool is on it";
-    case kShift | kPrimary: return "A drag with these makes a linked copy. That goes while a tool is on them; the clip's menu still does it";
-    case kShift | kAlt: return "A drag with these slips what is in the clip. That goes while a tool is on them";
-    case kShift | kAlt | kPrimary: return "A drag with these rotates what is in the clip. That goes while a tool is on them; the clip's menu still does it";
+    case kPrimary: return "Replaces: click adds a clip to the selection. Shift-click still does it";
+    case kAlt: return "Replaces: click cuts the clip, drag goes off the grid. The Scissors still cut";
+    case kShift: return "Replaces: click adds to the selection, drag copies the clip, dragging an edge stretches it";
+    case kShift | kPrimary: return "Replaces: drag makes a linked copy. The clip's menu still does it";
+    case kShift | kAlt: return "Replaces: drag slips what is in the clip";
+    case kShift | kAlt | kPrimary: return "Replaces: drag rotates what is in the clip. The clip's menu still does it";
     default: return "";
   }
 }

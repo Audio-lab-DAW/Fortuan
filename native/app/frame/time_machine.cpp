@@ -487,9 +487,7 @@ class TmWindow : public Box {
     DragBar* head = add<DragBar>(this);
     head->row().alignItems(1).gap(10).padding(10, 14);
     auto* q = head->add<Button>("?");
-    q->tip = "It saves itself: a dot appears a few seconds after you stop editing. Drag the timeline, use the slider or the "
-             "arrow keys, and the picture shows that moment. Go back and carry on: a fork grows from there, nothing is lost. "
-             "Enter goes back, 1 to 5 gives stars, H the heart.";
+    q->tip = "It saves itself: a dot appears seconds after you stop editing. Drag the timeline or use the arrow keys to see that moment. Go back and carry on: a fork grows from there, nothing is lost. Enter: go back. 1 to 5: stars. H: heart.";
     head->add<Label>(fH.name, 2, Label::Mut);
     head->add<View>()->grow();
     fState = head->add<Label>("", 1, Label::Mut);

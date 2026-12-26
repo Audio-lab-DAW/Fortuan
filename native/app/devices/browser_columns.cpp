@@ -426,7 +426,7 @@ std::string ColumnsView::helpAt(SkPoint p, SkRect* area) const {
   if (!hit(p, l, i)) return "";
   if (fCols[(size_t)l].nodes[(size_t)i].stay && arrow(l, i).contains(p.x(), p.y())) { if (area) *area = arrow(l, i); return "Show its presets"; }
   if (area) *area = row(l, i);
-  return !help.empty() ? help : "Click opens it and tries a device on the track, double-click keeps it. The arrow keys go up, down, in and out";
+  return !help.empty() ? help : "Click opens it and tries a device, double-click keeps it. Arrow keys go up, down, in and out";
 }
 
 }  // namespace fn::dev

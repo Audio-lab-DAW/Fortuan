@@ -1520,7 +1520,7 @@ PluginsWindow::PluginsWindow(PluginHost& host) : fH(host) {
   fScanBtn = bar->add<Button>("Scan again", [this] {
     fScanBtn->setText("Scanning…");
     fRadar->work(ui::Sign::Radar);
-    fInfo->setText("Each plug-in is opened in a separate helper, so a bad one cannot take the app down. This can take a minute.");
+    fInfo->setText("Each plug-in opens in a separate helper, so a bad one can't crash the app. This can take a minute.");
     fH.scan([this](const std::string& err) {
       fScanBtn->setText("Scan again");
       fRadar->rest();

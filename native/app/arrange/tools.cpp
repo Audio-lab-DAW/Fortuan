@@ -16,14 +16,14 @@ using Tool = ArrangeScreen::Tool;
 const std::vector<ToolInfo>& arrangeTools() {
   static const std::vector<ToolInfo> t{
       {Tool::Pointer, "pointer", "Pointer", "Select, move and resize, as usual"},
-      {Tool::Pencil, "pencil", "Pencil", "On an instrument track: click for a one-bar MIDI clip, drag for a longer one. Drag from a clip: copies, one after another"},
+      {Tool::Pencil, "pencil", "Pencil", "On an instrument track: click for a one-bar MIDI clip, drag for a longer one. From a clip: drag out copies"},
       {Tool::Scissors, "scissors", "Scissors", "Click a clip to cut it there"},
-      {Tool::Glue, "glue", "Glue", "Click a clip to join it with the next one, or slide over several clips"},
+      {Tool::Glue, "glue", "Glue", "Click a clip to join it with the next, or slide over several"},
       {Tool::Eraser, "eraser", "Eraser", "Click a clip to delete it"},
       {Tool::Mute, "mute", "Mute", "Click a clip to mute or unmute it"},
       {Tool::Fade, "fade", "Fade", "Drag on an audio clip: fade in on its first half, fade out on its second"},
       {Tool::Marquee, "marquee", "Marquee", "Drag over tracks and time. Double-click: the whole phrase. Then pull its handles"},
-      {Tool::Lasso, "lasso", "Lasso", "Draw a loose shape around notes or automation dots, then pull its handles"},
+      {Tool::Lasso, "lasso", "Lasso", "Draw a loose shape around notes or dots, then pull its handles"},
       {Tool::Warp, "warp", "Warp", "Drag hits of an audio clip"},
       {Tool::Pitch, "pitch", "Pitch", "Retune notes of an audio clip"},
       {Tool::Listen, "listen", "Listen", "Press on a clip: hear only that one. Drag on the ruler: hear the song under the pointer"},
@@ -103,8 +103,8 @@ void ArrangeScreen::toolItems(std::vector<MenuItem>& items, bool right) {
 void ArrangeScreen::dragModeMenu(View* at) {
   static const char* name[4] = {"Overlap", "No overlap", "X-fade", "Shuffle"};
   static const char* what[4] = {"Clips can lie on top of each other", "A dropped clip cuts away what is under it: no hidden layers",
-                                "Audio clips that overlap get a crossfade over the overlap; MIDI clips cut as in No overlap",
-                                "A dropped clip slides against the clip before it, later clips move along: no gaps, no overlaps"};
+                                "Overlapping audio clips get a crossfade; MIDI clips cut as in No overlap",
+                                "Dropped clips slide against the clip before, later ones move along: no gaps, no overlaps"};
   std::vector<MenuItem> items(1);
   items[0].label = "When a dropped clip lands on another";
   items[0].head = true;

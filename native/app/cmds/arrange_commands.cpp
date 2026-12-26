@@ -67,7 +67,7 @@ void installArrangeCommands(AppCore& app) {
       const int i = s->sectionAt(a->cursor());
       if (i < 0) a->window()->notify("No section at playhead", 0); else a->renameSection(i);
     }));
-  C("arr.secMix", "Mix of its own in the section at the playhead, as it is now", "Edit", "section mix snapshot own faders verse chorus drop volume different", S([](ui::ArrangeScreen* a, song::Song* s) {
+  C("arr.secMix", "The section at the playhead gets its own mix, as it is now", "Edit", "section mix snapshot own faders verse chorus drop volume different", S([](ui::ArrangeScreen* a, song::Song* s) {
       const int i = s->sectionAt(a->cursor());
       if (i < 0) a->window()->notify("No section at the playhead. Mark one under the ruler first", 0); else a->useMixHere(i);
     }));

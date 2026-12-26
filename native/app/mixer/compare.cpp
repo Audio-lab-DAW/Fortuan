@@ -199,7 +199,7 @@ class CompareBar : public View {
   std::string text() { lay(); return fLeft; }
 
   std::string differText(bool brief) const {
-    if (fP->blind()) return brief ? "Blind test" : "Blind test: 1 and 2 are your two mixes, in an order you do not know";
+    if (fP->blind()) return brief ? "Blind test" : "Blind test: 1 and 2 are your two mixes, in random order";
     if (const int w = fP->mixWaiting(); w >= 0) return fP->mixName(w) + " comes at the next bar";
     const int n = fP->mixDiffer();
     if (brief) return n ? std::to_string(n) + " differ" : "The same";
@@ -306,14 +306,14 @@ class CompareBar : public View {
       case Copy: return "Copy the mix that is on into the other one: both are the same again";
       case Match: {
         char t[160];
-        if (fP->matchOn() && !fP->matchCan()) std::snprintf(t, sizeof t, "Match loudness cannot turn anything down while Bit perfect is on (Settings, Audio)");
-        else if (fP->matchDb() < -0.04f && !fP->blind()) std::snprintf(t, sizeof t, "Match loudness: the mix that is on is the louder one and plays %.1f dB quieter, only while you listen", -fP->matchDb());
-        else std::snprintf(t, sizeof t, "Match loudness: the louder mix is turned down while you listen, so louder does not win. The song and exports stay as they are.");
+        if (fP->matchOn() && !fP->matchCan()) std::snprintf(t, sizeof t, "Match loudness can't turn anything down while Bit perfect is on (Settings, Audio)");
+        else if (fP->matchDb() < -0.04f && !fP->blind()) std::snprintf(t, sizeof t, "Match loudness: the louder mix is on and plays %.1f dB quieter while you listen", -fP->matchDb());
+        else std::snprintf(t, sizeof t, "Match loudness: turns the louder mix down, only while you listen. Song and exports stay as they are.");
         return t;
       }
-      case Blind: return "Blind test: A and B become 1 and 2 in an order you do not know, and the channels are covered. Switch it off to see which was which.";
+      case Blind: return "Blind test: A and B become 1 and 2, in random order, with the channels covered. Switch it off to see which was which.";
       case OnBar: return "Switch on the bar: while the song plays, a switch waits for the next bar line";
-      case Keep: return "Keep the mix that is on as a version (a snapshot in the Mixer's menu)";
+      case Keep: return "Keep this mix as a version (a snapshot in the Mixer's menu)";
       default: return {};
     }
   }
@@ -433,7 +433,7 @@ class BlindCover : public View {
     const SkColor ink = inkC(), lab = labC();
     const float cy = b.centerY();
     drawTxt(c, x, "Blind test", b.centerX(), cy - 16, 15, ink, b.width() - 20, true, false, true);
-    drawTxt(c, x, "1 and 2 on the pill are your two mixes, in an order you do not know.", b.centerX(), cy + 4, 11, lab, b.width() - 20, true);
+    drawTxt(c, x, "1 and 2 on the pill are your two mixes, in random order.", b.centerX(), cy + 4, 11, lab, b.width() - 20, true);
     drawTxt(c, x, "Listen, decide, then switch Blind test off: it tells you which was which.", b.centerX(), cy + 20, 11, lab, b.width() - 20, true);
   }
 };

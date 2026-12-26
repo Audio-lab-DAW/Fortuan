@@ -87,7 +87,7 @@ ShapesWindow::ShapesWindow(ArrangeScreen* s, AutoEditor* e) : Box(Box::Panel2, w
   r->row().alignItems(1).gap(8).height(kFoot - 8);
   field = r->add<TextField>("", "Save the range as a shape: its name", 300.f);
   field->onEnter = [this](const std::string&) { this->save(); };
-  r->add<Button>("Save", [this] { this->save(); })->tip = "Keeps the line in the range as a shape of your own, for every song";
+  r->add<Button>("Save", [this] { this->save(); })->tip = "Keeps the line in the range as your own shape";
   fill();
 }
 

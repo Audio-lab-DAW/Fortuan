@@ -641,23 +641,23 @@ ChannelMap::ChannelMap(MixBind b, bool master, float w, float tight) : fB(std::m
     fParts = {{"mixer.masterLoudness", "Loudness and peak", "loudness", "Short-term loudness in LUFS and the highest true peak", 22},
               {"mixer.masterTruePeak", "True peak", "truepeak", "The highest true peak, which is what streaming services check. Click it in the Mixer to reset", 22},
               {"mixer.masterTarget", "Loudness target", "target", "How far the mix is from the loudness target. Click it in the Mixer to choose another", 22},
-              {"mixer.masterCorrelation", "Stereo correlation", "correlation", "+1 is mono, 0 is very wide, below 0 can vanish in mono. Needs a tall Mixer", 22}};
+              {"mixer.masterCorrelation", "Stereo correlation", "correlation", "+1: mono. 0: very wide. Below 0 can vanish in mono. Needs a tall Mixer", 22}};
   else  // from top to bottom as they stand in a channel (pic.on is no setting of its own: mixer.picture is 0 without a picture)
     fParts = {{"mixer.channelNumber", "Channel number", "number", "The number in front of each channel name", 22},
               {"mixer.notes", "Notes", "notes", "A line beside each channel's name for a note to yourself. Click it in the Mixer to write", 17},
               {"pic.on", "Picture", "pic", "The picture of the sound over each channel's effects", 26},
-              {"mixer.clashMarks", "Clash marks", "clashmark", "On every picture: the number of the channel that fights this one for the same part of the sound", 18},
+              {"mixer.clashMarks", "Clash marks", "clashmark", "The number of the channel that fights this one for the same range", 18},
               {"mixer.showFx", "Effects", "fx", "The list of the instrument and effects on each channel", 39},
-              {"mixer.effectSigns", "Live effect signs", "signs", "A small bar on an effect while it works: orange turns the sound down, blue shapes or adds, yellow is drive, red is a clipper", 20},
+              {"mixer.effectSigns", "Live effect signs", "signs", "A small bar on an effect at work. Orange: turns down. Blue: shapes or adds. Yellow: drive. Red: clips", 20},
               {"mixer.showSends", "Sends", "sends", "Send amounts to return channels", 24},
               {"mixer.showOut", "Output", "out", "Where the channel goes: Master or a group", 20},
               {"mixer.showPan", "Pan and stereo picture", "pan", "The pan screen above the fader, with the stereo picture in it", 22},
               {"mixer.showPeak", "Highest peak", "peak", "A small number over each level. Click it to reset, Shift and click to reset all", 16},
               {"mixer.showScale", "dB scale", "scale", "Numbers beside fader", kMapZone},
-              {"mixer.showReduction", "Gain reduction", "reduction", "A thin orange bar beside the fader of a channel with a compressor, limiter, gate or ducker: how far it turns the sound down now", kMapZone},
+              {"mixer.showReduction", "Gain reduction", "reduction", "An orange bar beside the fader: how much compressors, limiters, gates and duckers turn the channel down now", kMapZone},
               {"mixer.showValue", "Volume number", "value", "The fader setting in dB under the fader", 17},
               {"mixer.showButtons", "Mute, solo, record", "buttons", "The buttons at the bottom of each channel", 21},
-              {"mixer.impact", "Performance impact", "impact", "How much of the processor each channel needs, which device in it needs the most, and a bar to compare the channels. Click it in the Mixer for the whole list", 22},
+              {"mixer.impact", "Performance impact", "impact", "Processor load per channel and its heaviest device. Click it in the Mixer for the whole list", 22},
               {"mixer.cables", "Cables", "cables", "Sends, group outputs and sidechains as cables under the channels. Drag from the dot under a channel to make a new one", 24}};
   float h = 2 * kMapPad + (master ? 14 : 0);
   for (auto& p : fParts) { p.h = std::round(p.h * tight); h += p.h; }

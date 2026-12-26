@@ -276,13 +276,12 @@ class ZonesSheet : public TrackSheet {
     map->onPress = [this](int p, int v, int k) { if (k >= 0) select(k); hear(p, v / 127.); };
     if (!fMsg.empty()) body->add<ui::Label>(fMsg, 1, ui::Label::Mut)->lines(2);
     if (zs.empty())
-      body->add<ui::Label>("No zones yet. Add samples: each plays on its own keys and velocities, and the same range twice takes turns (round robin). "
-                           "Note names follow piano roll (" + pr::noteName(60) + " is the note 60); in file names C" + std::to_string(kSampleMiddleC) + " is, as most sample packs write it.", 1, ui::Label::Mut)->lines(3);
+      body->add<ui::Label>("No zones yet. Add samples: each plays on its own keys and velocities. Samples on the same range take turns (round robin). Note names follow piano roll (" + pr::noteName(60) + " is the note 60); in file names C" + std::to_string(kSampleMiddleC) + " is, as most sample packs write it.", 1, ui::Label::Mut)->lines(3);
     else rows(zs, at);
     View* foot = body->add<View>();
     foot->row().alignItems(1).gap(8);
     auto btn = [&](const char* t, const char* tip, std::function<void()> f) { auto* b = foot->add<ui::Button>(t, std::move(f)); b->tip = tip; b->shrink(0); return b; };
-    btn("Add samples\xE2\x80\xA6", ("Add samples. A note name in the file name (C#3, or a MIDI number) sets the root; middle C is C" + std::to_string(kSampleMiddleC) + " there").c_str(), [this] {
+    btn("Add samples\xE2\x80\xA6", ("Add samples. A note name in the file name (C#3 or a MIDI number) sets the root. Middle C is C" + std::to_string(kSampleMiddleC) + " there").c_str(), [this] {
       fApp.host().openFileDialog([id = fTrack](std::vector<std::string> p) {  // the dialog can outlive the window
         auto* s = static_cast<ZonesSheet*>(findSheet("zones"));
         if (s && s->fTrack == id) s->addFiles(std::move(p));
@@ -400,7 +399,7 @@ class TablesSheet : public TrackSheet {
    public:
     Draw(TablesSheet* s, int kind) : fS(s), fKind(kind) {
       height(kind ? 120 : 190);
-      tip = kind ? "Drag to set the strength of each harmonic (the first 64 are shown)" : "Drag to draw the wave of this frame";
+      tip = kind ? "Drag to set the strength of each harmonic (first 64 shown)" : "Drag to draw the wave of this frame";
     }
     std::string describe() const override { return fKind ? "harmonics" : "wave"; }
     bool dragsLayer(SkPoint) const override { return false; }
@@ -570,7 +569,7 @@ class TablesSheet : public TrackSheet {
       const SkRect r = pick->winRect();
       openMenu(*window(), std::move(m), {r.left(), r.bottom() + 2});
     };
-    btn("Import audio\xE2\x80\xA6", "Import an audio file: a file of single cycles (256, 512, 1024 or 2048 samples each) becomes one frame per cycle; any other sound is cut into 16 snapshots along its length", [this] {
+    btn("Import audio\xE2\x80\xA6", "Import an audio file. Single cycles (256, 512, 1024 or 2048 samples each) become one frame per cycle. Any other sound is cut into 16 snapshots", [this] {
       fApp.host().openFileDialog([id = fTrack](std::vector<std::string> p) {  // the dialog can outlive the window
         auto* s = static_cast<TablesSheet*>(findSheet("tables"));
         if (s && s->fTrack == id && !p.empty()) s->import(p[0]);
