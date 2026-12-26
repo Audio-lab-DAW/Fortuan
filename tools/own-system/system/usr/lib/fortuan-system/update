@@ -49,10 +49,10 @@ look)
   newest; echo "NEW=$NEW"; echo "HAVE=$have"; echo "SIZE_MB=$((SIZE / 1000000))" ;;
 
 get)
+  [ -n "${GENTLE:-}" ] || GENTLE=1 exec nice -n 19 ionice -c 3 "$0" get   # Fortuan always comes first
   exec 9> $W/lock; flock -n 9 || no "An update is running already."
   open_start; [ -s $E/fortuan-$slot.conf ] || no "The version you have is still on trial. Try again in a few minutes."
   umount $S
-  renice -n 19 $$ > /dev/null; ionice -c 3 -p $$ 2>/dev/null   # Fortuan always comes first
   newest; mkdir -p $U; busy=1; X=$U/$SUM.xz
   for f in $U/*.xz $U/image; do [ "$f" = "$X" ] || [ ! -f "$f" ] || rm -f "${f:?}"; done   # what an earlier try left, but not this download
   # the download, the image, the new system: all of it has to fit, and the songs still need room
