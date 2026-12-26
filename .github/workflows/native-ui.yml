@@ -160,6 +160,11 @@ jobs:
           build/fortuan_native_play_test --plugins build/VST3/Release | tee plugins-e2e.txt
           build/fortuan_native_play_test --plugins build/CLAP | tee plugins-clap.txt
           build/fortuan_native_play_test --plugin-lanes build/CLAP | tee plugins-lanes.txt
+          # kept apart: the same sound, a killed process, back again; and the recordings that stand in
+          mkdir -p strict && cp -rL build/VST3/Release/al-strict-synth.vst3 strict/
+          build/fortuan_native_play_test --plugins-apart "$PWD/strict" | tee plugins-apart.txt
+          build/fortuan_native_standby_test --out nui-out/standby --plugins "$PWD/strict" | tee standby.txt
+          build/fortuan_native_standby_test --out nui-out/standby --again | tee -a standby.txt
           { echo "### Linux plug-ins"; echo; echo '```'; tail -1 plugins.txt; cat plugins-e2e.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: ARA (task ARA) - the app's ARA host and the linked engine with Celemony's test plug-in, which checks every call of the host
         env:
@@ -223,6 +228,7 @@ jobs:
           set -o pipefail
           build/fortuan_native_decks_test --out nui-out/decks | tee decks.txt
           build/fortuan_native_touchbar_test --out nui-out/touchbar | tee touchbar.txt
+          build/fortuan_native_os_test --out nui-out/os | tee os.txt   # Fortuan OS: files, drives, sharing
           { echo "### Linux macro devices"; echo; echo '```'; grep -v '^ok' decks.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: The clip's right-click menu, entry by entry, with 421Thalamus
         run: |

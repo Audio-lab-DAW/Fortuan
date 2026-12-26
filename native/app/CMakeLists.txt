@@ -669,6 +669,10 @@ if(NOT EMSCRIPTEN)
     # the assistant's listening skills on a song played by the real engine
     add_executable(fortuan_native_listen_test tests/listen_test.cpp)
     target_link_libraries(fortuan_native_listen_test PRIVATE fn_engine_check)
+    if(UNIX AND NOT APPLE)
+      add_executable(fortuan_native_standby_test tests/standby_test.cpp)  # recordings of plug-in tracks in the whole app
+      target_link_libraries(fortuan_native_standby_test PRIVATE fn_engine_check)
+    endif()
   endif()
   # task RST-A: tempo changes, time signatures, the skipped part (with the engine: heard at the right second)
   add_executable(fortuan_native_tempo_test tests/tempo_test.cpp)

@@ -225,7 +225,8 @@ notes played by hand have no recording. Groups, returns and the master have none
 
 ## Checks
 - `build/fortuan_native_play_test --plugins-apart build/VST3/Release` (Linux): the same sound as inside, a killed process, back,
-  gone, and the recording that takes over.
+  gone, and the recording that takes over. `build/fortuan_native_standby_test --out DIR --plugins FOLDER`, then `--again`: a
+  recording is made, saved, and heard where the plug-in is missing.
 - `build/fortuan_native_plug_pics_test --out DIR`: pretend plug-ins with every kind of picture, drawn to `plug-pics.png`;
   the kinds of 50 names, every mark, the logos from a pretend web, and a browser's worth of logo tiles in `plug-logos.png`.
 - `build/fortuan_native_plugins_test --out DIR` (fake engine answering like 421Thalamus; PNGs
