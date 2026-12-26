@@ -1153,7 +1153,7 @@ void ModulatorsView::buildVector() {
     row->row().gap(4).alignItems(1);
     if (fIn) {
       auto* b = row->add<Button>("\xEF\xBC\x8B Add an output  " + std::to_string(R.size()) + " of 8");
-      b->tip = "Click here, then click any knob in the devices";
+      b->tip = "Click here, then any knob in the devices";
       b->onClick = [this, b] { if (onMap) onMap(b); };
     }
     auto* c = row->add<Button>("Move a knob  \xE2\x96\xBE");
