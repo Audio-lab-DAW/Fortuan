@@ -106,7 +106,7 @@ add_library(fn_core STATIC
   frame/json.cpp frame/store.cpp frame/commands.cpp frame/settings.cpp frame/settings_look.cpp frame/settings_layout.cpp frame/settings_pics.cpp frame/settings_visual.cpp frame/settings_mixer.cpp frame/settings_schema.cpp frame/perf.cpp
   frame/settings_backup.cpp frame/settings_tools.cpp
   frame/updater.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp frame/splash.cpp frame/wall.cpp frame/axolotl.cpp frame/about.cpp frame/relaunch.cpp
-  frame/update_install.cpp core/app_update.cpp
+  frame/update_install.cpp frame/icon_refresh.cpp core/app_update.cpp
   frame/time_machine.cpp
   core/ui/materials.cpp
   song/song.cpp song/tempo.cpp song/edit.cpp song/env_layers.cpp song/auto_colours.cpp song/notes.cpp song/clip_versions.cpp song/ses.cpp song/launcher.cpp song/engine.cpp song/measure.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/knob_turn.cpp arrange/lane_hand.cpp arrange/lane_box.cpp arrange/lane_trim.cpp arrange/lane_list.cpp arrange/auto_menus.cpp arrange/arrange_clips.cpp arrange/map_box.cpp arrange/hands.cpp arrange/clip_tabs.cpp arrange/clip_name.cpp arrange/clip_info.cpp arrange/clip_groove.cpp arrange/track_drag.cpp arrange/many_tracks.cpp clips/clips.cpp arrange/auto_editor.cpp arrange/auto_room.cpp arrange/auto_tile.cpp arrange/auto_bend.cpp arrange/auto_shapes.cpp arrange/shapes_window.cpp arrange/silence.cpp arrange/clip_bar.cpp arrange/tempo_row.cpp arrange/warp_bar.cpp arrange/warp_bar_draw.cpp arrange/frame_bars.cpp arrange/live_icons.cpp arrange/live_moves.cpp arrange/settings_mark.cpp arrange/fortuan_logo.cpp arrange/loudness.cpp arrange/float_glass.cpp arrange/bar_menus.cpp mixer/mixer.cpp mixer/mixer_tools.cpp
@@ -172,10 +172,10 @@ if(APPLE AND NOT EMSCRIPTEN)
   target_sources(fn_core PRIVATE ai/net_mac.mm plugins/icon_mac.mm)
   set_source_files_properties(ai/net_mac.mm plugins/icon_mac.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
   target_link_libraries(fn_core PUBLIC "-framework AppKit" "-framework AudioToolbox")
-  target_link_libraries(fn_core PUBLIC "-framework Foundation" "-framework Security")
+  target_link_libraries(fn_core PUBLIC "-framework Foundation" "-framework Security" "-framework CoreServices")
 elseif(WIN32)
   target_sources(fn_core PRIVATE ai/net_win.cpp)
-  target_link_libraries(fn_core PUBLIC winhttp advapi32)
+  target_link_libraries(fn_core PUBLIC winhttp advapi32 ole32 shell32 uuid)
 else()
   target_sources(fn_core PRIVATE ai/net_none.cpp)
 endif()
@@ -293,6 +293,9 @@ else()
   set(_bundleid "com.fortuan.421.native")
 endif()
 # versions go through a header, not compiler flags: a new version then recompiles the few files that show it, not the app
+file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/res/icon/icon.ico" _iconid)  # which app icon this is (frame/icon_refresh.h)
+string(SUBSTRING "${_iconid}" 0 16 _iconid)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/res/icon/icon.ico")
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/cmake/fn_version.h.in" "${CMAKE_BINARY_DIR}/gen/fn_version.h" @ONLY)
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/cmake/fn_preview.h.in" "${CMAKE_BINARY_DIR}/gen/fn_preview.h" @ONLY)
 target_include_directories(fn_core PUBLIC "${CMAKE_BINARY_DIR}/gen")

@@ -8,6 +8,7 @@
 #include <fstream>
 #include <thread>
 
+#include "frame/icon_refresh.h"
 #include "frame/json.h"
 #include "frame/updater.h"
 
@@ -382,6 +383,7 @@ bool updateChild(int argc, const char* const* argv, int& code) {
     std::string err;
     const bool ok = swapFiles(swapList(payload, app), &err);
     writeResult(result, ok, label, err);
+    if (ok) refreshIcon(app, U(P(result).parent_path().parent_path()));  // the result lies in the settings folder's updates/
     openApp(app);  // the new one, or after a failure the old one, which is still whole
     code = ok ? 0 : 1;
     return true;
