@@ -9,9 +9,11 @@ $Out = (Resolve-Path $Out).Path
 $Installer = (Resolve-Path $Installer).Path
 $script:fails = 0
 function Check([string]$what, [bool]$ok) { if ($ok) { "ok    $what" } else { "FAIL  $what"; $script:fails++ } }
-function Run([string]$file, [string[]]$a, [int]$seconds = 300) {
+# the installer and the uninstaller each run from a copy in the temporary folder, under another name
+function Clear-Windows { Get-Process | Where-Object { $_.Name -match '^(Fortuan-Windows|unins\d|_unins|_iu|is-)' } | Stop-Process -Force -ErrorAction SilentlyContinue }
+function Run([string]$file, [string[]]$a, [int]$seconds = 90) {
   $p = Start-Process $file -ArgumentList $a -PassThru
-  if (-not $p.WaitForExit($seconds * 1000)) { $p.Kill(); return -999 }
+  if (-not $p.WaitForExit($seconds * 1000)) { $p.Kill(); Clear-Windows; return -999 }
   return $p.ExitCode
 }
 $app = Join-Path $env:LOCALAPPDATA "Programs\$Name"
@@ -21,7 +23,7 @@ $desk = Join-Path ([Environment]::GetFolderPath('Desktop')) "$Name.lnk"
 $unKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{1D1F54B1-8C46-4AAA-A85C-72A0E8ABECE4}_is1'
 $silent = '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-'
 
-"--- install"
+"$(Get-Date -Format HH:mm:ss) --- install"
 Check 'the installer ends with 0' ((Run $Installer ($silent + "/LOG=`"$Out\install.log`"")) -eq 0)
 Check "the program is in $app" (Test-Path $exe)
 Check 'no administrator was needed: nothing in Program Files' (-not (Test-Path (Join-Path $env:ProgramFiles $Name)))
@@ -36,19 +38,19 @@ Check 'Apps list: an icon and a way to remove it' ($un.DisplayIcon -and $un.Unin
 $cmd = (Get-ItemProperty 'HKCU:\Software\Classes\Fortuan.Song\shell\open\command' -ErrorAction SilentlyContinue).'(default)'
 Check 'a .421 opens with the installed program' ($cmd -eq "`"$exe`" `"%1`"")
 Check '.421 names Fortuan' ($null -ne (Get-ItemProperty 'HKCU:\Software\Classes\.421\OpenWithProgids' -ErrorAction SilentlyContinue).'Fortuan.Song')
-"--- the installed program runs"
+"$(Get-Date -Format HH:mm:ss) --- the installed program runs"
 $code = Run $exe @('--selftest', "$Out\gpu") 300
 Check "its own check passes (ended with $code)" ($code -eq 0 -and (Test-Path "$Out\gpu\summary.json"))
-"--- install again over it (an update by installer)"
+"$(Get-Date -Format HH:mm:ss) --- install again over it (an update by installer)"
 Set-Content (Join-Path $app 'added-by-an-update.txt') 'x'
 Check 'the installer ends with 0' ((Run $Installer ($silent + "/LOG=`"$Out\again.log`"")) -eq 0)
 Check 'still one entry in the Apps list' (@(Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' | Where-Object { (Get-ItemProperty $_.PSPath).DisplayName -eq $Name }).Count -eq 1)
-"--- without the two tick boxes"
+"$(Get-Date -Format HH:mm:ss) --- without the two tick boxes"
 Check 'the installer ends with 0' ((Run $Installer ($silent + '/DESKTOP=0' + '/SONGS=0')) -eq 0)
 Check 'the desktop shortcut of before stays (only Uninstall removes it)' (Test-Path $desk)
 
 if ($Line) {
-  "--- the line for PowerShell"
+  "$(Get-Date -Format HH:mm:ss) --- the line for PowerShell"
   Get-Content $Line -Raw | Invoke-Expression
   Check 'it installed Fortuan' (Test-Path $exe)
   Start-Sleep 5
@@ -58,7 +60,7 @@ if ($Line) {
 }
 
 if ($Shots) {
-  "--- pictures of the real installer"
+  "$(Get-Date -Format HH:mm:ss) --- pictures of the real installer"
   try {
     Add-Type -AssemblyName System.Windows.Forms, System.Drawing
     function Shot([string]$name) {
@@ -90,16 +92,19 @@ if ($Shots) {
     $null = $shell.AppActivate($p.Id); Start-Sleep 1
     [System.Windows.Forms.SendKeys]::SendWait('%i'); Start-Sleep 1; Shot '2-installing'
     Start-Sleep 25; Shot '3-done'; Crowded "*$Name*" 'the last page'
-    Get-Process | Where-Object { $_.Path -and ($_.Path -like "*Fortuan-Windows*" -or $_.Path -like "$env:TEMP\is-*") } | Stop-Process -Force -ErrorAction SilentlyContinue
+    Clear-Windows; Start-Sleep 2
     Start-Process (Join-Path $app 'unins000.exe')
     Start-Sleep 5; Shot '4-uninstall'; Crowded $Name 'the question of Uninstall'
     [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 3
+    $left = @(Get-Process | Where-Object { $_.Name -match '^(unins\d|_unins|_iu)' })
+    Check "Esc closes the question$(if ($left) { ': ' + ($left.Name -join ', ') + ' still runs' })" ($left.Count -eq 0)
+    Clear-Windows
     Check 'Cancel leaves Fortuan alone' (Test-Path $exe)
     "saved: $((Get-ChildItem $Out -Filter *.png).Name -join ', ')"
   } catch { "::warning::no pictures: $_" }
 }
 
-"--- remove"
+"$(Get-Date -Format HH:mm:ss) --- remove"
 $mine = Join-Path $env:APPDATA 'Fortuan Native'
 New-Item -ItemType Directory -Force "$mine\autosave" | Out-Null
 foreach ($f in 'settings.json', 'autosave\kept.421') { if (-not (Test-Path "$mine\$f")) { Set-Content "$mine\$f" '{}' } }
@@ -113,7 +118,7 @@ Check 'gone from the Apps list' (-not (Test-Path $unKey))
 Check '.421 no longer opens with it' (-not (Test-Path 'HKCU:\Software\Classes\Fortuan.Song'))
 Check 'the settings are gone, as the tick box says' (-not (Test-Path "$mine\settings.json"))
 Check 'unsaved songs stay' (Test-Path "$mine\autosave\kept.421")
-"--- once more, without the tick box"
+"$(Get-Date -Format HH:mm:ss) --- once more, without the tick box"
 $null = Run $Installer $silent; Set-Content "$mine\settings.json" '{}'; $null = Run $uninstaller $silent; Start-Sleep 3
 Check 'the program is gone and the settings stay' ((-not (Test-Path $app)) -and (Test-Path "$mine\settings.json"))
 "$script:fails failed"

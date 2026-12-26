@@ -31,6 +31,7 @@ jobs:
         shell: pwsh
         run: tools/native-app/windows/make_installer.ps1 -Zip dist/Fortuan-Native-windows-x64.zip -Out dist | Tee-Object -FilePath made.txt
       - name: Install it, look at the PC, run Fortuan, install over it, remove it
+        timeout-minutes: 9
         shell: pwsh
         run: |
           python tools/native-app/fill_lines.py --repo $env:GITHUB_REPOSITORY --tag $env:TAG --out lines dist/Fortuan-Windows.exe
