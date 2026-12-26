@@ -70,34 +70,56 @@ if ($Shots) {
       $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
       $bmp.Save("$Out\$name.png"); $g.Dispose(); $bmp.Dispose()
     }
-    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-    # Ilja, 26 Dec 2026: text on top of text must never happen in an installer. Looks at the real window's parts.
-    function Crowded([string]$title, [string]$page) {
-      $A = [System.Windows.Automation.AutomationElement]
-      $wins = $A::RootElement.FindAll('Children', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -like $title }
-      # Inno's own window of the same name has no size: the real one is the largest
-      $wins = @($wins | Sort-Object { $r = $_.Current.BoundingRectangle; if ($r.IsEmpty) { 0 } else { -$r.Width * $r.Height } })
-      foreach ($w in $wins) { '      window {0} "{1}" {2}' -f $w.Current.ClassName, $w.Current.Name, $w.Current.BoundingRectangle | Out-Host }
-      if (-not $wins) { Check "$page is on the screen" $false; return }
-      $parts = @($wins[0].FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object {
-        -not $_.Current.IsOffscreen -and $_.Current.BoundingRectangle.Width -gt 1 -and $_.Current.ControlType.ProgrammaticName -match 'Text|Button|CheckBox|Edit' -and
-        $_.FindFirst('Children', [System.Windows.Automation.Condition]::TrueCondition) -eq $null })
-      $frame = $wins[0].Current.BoundingRectangle; $bad = @()
-      foreach ($e in $parts) { $r = $e.Current.BoundingRectangle; "      {0,-9} {1,4},{2,4} {3,4}x{4,-3} {5}" -f ($e.Current.ControlType.ProgrammaticName -replace 'ControlType.', ''), ($r.X - $frame.X), ($r.Y - $frame.Y), $r.Width, $r.Height, $e.Current.Name | Out-Host; if (-not $frame.Contains($r)) { $bad += "outside: $($e.Current.Name)" } }
+    # Ilja, 26 Dec 2026: text on top of text must never happen in an installer. Looks at the real window's parts, by Windows'
+    # own list of them: UI Automation does not know Inno's controls.
+    Add-Type @"
+using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
+public static class Parts {
+  public struct R { public int L, T, Rt, B; }
+  public class P { public string Class, Text; public int X, Y, W, H; public bool Leaf; public IntPtr Handle; }
+  delegate bool Each(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Each f, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, Each f, IntPtr l);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint what);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out R r);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, StringBuilder l, uint flags, uint ms, out IntPtr got);
+  static P Of(IntPtr h) {
+    var c = new StringBuilder(256); GetClassName(h, c, 256);
+    var t = new StringBuilder(1024); IntPtr got; SendMessageTimeout(h, 0x000D, (IntPtr)1024, t, 2, 1000, out got);
+    R r; GetWindowRect(h, out r);
+    return new P { Class = c.ToString(), Text = t.ToString(), X = r.L, Y = r.T, W = r.Rt - r.L, H = r.B - r.T, Leaf = GetWindow(h, 5) == IntPtr.Zero, Handle = h };
+  }
+  public static List<P> Windows() { var l = new List<P>(); EnumWindows((h, x) => { if (IsWindowVisible(h)) l.Add(Of(h)); return true; }, IntPtr.Zero); return l; }
+  public static List<P> In(IntPtr top) { var l = new List<P>(); EnumChildWindows(top, (h, x) => { if (IsWindowVisible(h)) l.Add(Of(h)); return true; }, IntPtr.Zero); return l; }
+}
+"@
+    function Crowded([string]$class, [string]$page, [string[]]$words) {
+      $win = [Parts]::Windows() | Where-Object { $_.Class -eq $class } | Select-Object -First 1
+      if (-not $win) { Check "$page is on the screen" $false; return }
+      $parts = @([Parts]::In($win.Handle) | Where-Object { $_.Leaf -and $_.Text -and $_.W -gt 1 -and $_.H -gt 1 })
+      $bad = @()
+      foreach ($e in $parts) {
+        '      {0,-18} {1,4},{2,4} {3,4}x{4,-3} {5}' -f $e.Class, ($e.X - $win.X), ($e.Y - $win.Y), $e.W, $e.H, $e.Text | Out-Host
+        if ($e.X -lt $win.X -or $e.Y -lt $win.Y -or $e.X + $e.W -gt $win.X + $win.W -or $e.Y + $e.H -gt $win.Y + $win.H) { $bad += "outside: $($e.Text)" }
+      }
       for ($i = 0; $i -lt $parts.Count; $i++) { for ($j = $i + 1; $j -lt $parts.Count; $j++) {
-        $x = [System.Windows.Rect]::Intersect($parts[$i].Current.BoundingRectangle, $parts[$j].Current.BoundingRectangle)
-        if (-not $x.IsEmpty -and $x.Width -gt 2 -and $x.Height -gt 2) { $bad += "$($parts[$i].Current.Name) / $($parts[$j].Current.Name)" } } }
-      Check "$page`: $($parts.Count) parts, nothing on top of another$(if ($bad) { ': ' + ($bad -join '; ') })" ($parts.Count -gt 3 -and -not $bad)
+        $a = $parts[$i]; $b = $parts[$j]
+        $w = [Math]::Min($a.X + $a.W, $b.X + $b.W) - [Math]::Max($a.X, $b.X); $h = [Math]::Min($a.Y + $a.H, $b.Y + $b.H) - [Math]::Max($a.Y, $b.Y)
+        if ($w -gt 2 -and $h -gt 2) { $bad += "$($a.Text) / $($b.Text)" } } }
+      foreach ($t in $words) { if (-not ($parts | Where-Object { $_.Text.Replace('&', '') -like "*$t*" })) { $bad += "missing: $t" } }
+      Check "$page`: $($parts.Count) parts, nothing on top of another$(if ($bad) { ': ' + ($bad -join '; ') })" ($parts.Count -ge $words.Count -and -not $bad)
     }
     $p = Start-Process $Installer -ArgumentList '/SP-' -PassThru
-    Start-Sleep 6; Shot '1-welcome'; Crowded "*$Name*" 'the first page'
+    Start-Sleep 6; Shot '1-welcome'; Crowded 'TWizardForm' 'the first page' 'Folder', 'Browse', 'Shortcut on the desktop', 'Open songs', 'Licence', 'Install', 'Cancel'
     $shell = New-Object -ComObject WScript.Shell
     $null = $shell.AppActivate($p.Id); Start-Sleep 1
     [System.Windows.Forms.SendKeys]::SendWait('%i'); Start-Sleep 1; Shot '2-installing'
-    Start-Sleep 25; Shot '3-done'; Crowded "*$Name*" 'the last page'
+    Start-Sleep 25; Shot '3-done'; Crowded 'TWizardForm' 'the last page' 'is installed', 'Finish'
     Clear-Windows; Start-Sleep 2
     Start-Process (Join-Path $app 'unins000.exe')
-    Start-Sleep 5; Shot '4-uninstall'; Crowded $Name 'the question of Uninstall'
+    Start-Sleep 5; Shot '4-uninstall'; Crowded 'TSetupForm' 'the question of Uninstall' 'Remove', 'Also remove my settings', 'always stay', 'Cancel'
     [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 3
     $left = @(Get-Process | Where-Object { $_.Name -match '^(unins\d|_unins|_iu)' })
     Check "Esc closes the question$(if ($left) { ': ' + ($left.Name -join ', ') + ' still runs' })" ($left.Count -eq 0)
