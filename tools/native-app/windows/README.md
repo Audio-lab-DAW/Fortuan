@@ -23,5 +23,7 @@ Rules it keeps:
   copies never share the sound card.
 - Without a window: `Fortuan-Windows.exe /VERYSILENT /SUPPRESSMSGBOXES`, and `/TASKS=""` for no shortcut and no songs.
 
-Not done yet: the version in the Apps list stays the installed one after the app updates itself; the workflow
-`Installers` builds from the newest published zip and does not put the file on the release page.
+The workflow `Downloads` makes it from each published build's own zip, tries it, and puts it on the release; the
+workflow `Installers` does the same from the newest published zip, without the upload, when these files change.
+
+Not done yet: the version in the Apps list stays the installed one after the app updates itself.
