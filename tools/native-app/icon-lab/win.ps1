@@ -41,20 +41,11 @@ Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue; Start-Sleep 5
 if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer; Start-Sleep 6 }
 (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 5
 Shot '1-old'
-$env:FN_UPDATE_NO_START = 1
-Start-Process "$pay\Fortuan Native.exe" -ArgumentList '--update-finish', '999999', "`"$pay`"", "`"$app`"", "`"$PWD\work\r.json`"", 'x' -Wait
-Get-Content work\r.json; ''
-Start-Sleep 6; Shot '2-swapped'
-[S]::Path(0x2000, 0x1005, $exe, [IntPtr]::Zero)   # SHCNE_UPDATEITEM, SHCNF_PATHW | SHCNF_FLUSH
-[S]::Path(0x2000, 0x1005, "$([Environment]::GetFolderPath('Desktop'))\Fortuan.lnk", [IntPtr]::Zero)
-Start-Sleep 5; Shot '3-updateitem'
-[S]::SHChangeNotify(0x08000000, 0x1000, [IntPtr]::Zero, [IntPtr]::Zero)   # SHCNE_ASSOCCHANGED
-Start-Sleep 6; Shot '4-assocchanged'
-Start-Process ie4uinit.exe -ArgumentList '-show' -Wait; Start-Sleep 4; Shot '5-ie4uinit'
-[S]::Path(0x2000, 0x1005, $menu, [IntPtr]::Zero); (Get-Item $menu).LastWriteTime = Get-Date
-$pin = "$env:APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"; Get-ChildItem $pin -Recurse | Select-Object FullName | Out-String
-foreach ($f in Get-ChildItem $pin -Filter 'Fortuan*.lnk') { $l = $sh.CreateShortcut($f.FullName); $l.IconLocation = "$exe,0"; $l.Save(); [S]::Path(0x2000, 0x1005, $f.FullName, [IntPtr]::Zero) }
-[S]::SHChangeNotify(0x08000000, 0x1000, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 5; Shot '6-pin-written'
-Remove-Item env:FN_UPDATE_NO_START; Start-Process $exe; Start-Sleep 12; (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2; Shot '7-running'
-Stop-Process -Name 'Fortuan Native' -Force; Start-Sleep 3; Shot '8-closed'
-Stop-Process -Name explorer -Force; Start-Sleep 5; if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer; Start-Sleep 5 }; Start-Sleep 4; Shot '9-explorer-restarted'
+function Put([string]$from) { Copy-Item -Force "$from\Fortuan Native.exe" $app }
+$was = (Get-ChildItem work\old -Recurse -Filter 'Fortuan Native.exe').DirectoryName
+New-Item -ItemType Directory -Force work\set | Out-Null
+Put $pay; & work\tell.exe $app work\set; Start-Sleep 5; Shot '2-new-told'
+& work\tell.exe $app work\set
+Put $was; Set-Content work\set\icon-shown other; & work\tell.exe $app work\set; Start-Sleep 5; Shot '3-old-told'
+Put $pay; Set-Content work\set\icon-shown other; & work\tell.exe $app work\set; Start-Sleep 5; Shot '4-new-told-again'
+Get-ChildItem "$env:APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar" | ForEach-Object { $l = $sh.CreateShortcut($_.FullName); "$($_.Name) -> $($l.TargetPath) | $($l.IconLocation) | $($l.WorkingDirectory)" }

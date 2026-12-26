@@ -12,11 +12,17 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
         with:
-          sparse-checkout: tools/native-app/icon-lab
+          sparse-checkout: |
+            tools/native-app/icon-lab
+            native/app/frame
       - shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download older-versions --repo $env:GITHUB_REPOSITORY --pattern 'Fortuan-Native-1.861-*-windows-x64.zip' --output old.zip
           gh release download --repo $env:GITHUB_REPOSITORY --pattern Fortuan-Native-windows-x64.zip --output new.zip
+          mkdir work | Out-Null
+          Set-Content work/fn_version.h '#define FN_ICON_ID "0123456789abcdef"'
+          $vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath
+          cmd /c "`"$vs/VC/Auxiliary/Build/vcvars64.bat`" && cl /nologo /std:c++20 /EHsc /utf-8 /Iwork /Inative/app /Fowork/ /Fework/tell.exe tools/native-app/icon-lab/tell.cpp native/app/frame/icon_refresh.cpp native/app/frame/store.cpp native/app/frame/json.cpp ole32.lib shell32.lib uuid.lib"
           tools/native-app/icon-lab/win.ps1 -Old old.zip -New new.zip -Out out
