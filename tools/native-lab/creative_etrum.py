@@ -30,7 +30,7 @@ def half_choices(h):
     return [choice(h + 'pin', n + ' instrument', [('@pin', 'Resonant Matter')]), choice(h + 'pre', n + ' preset', [('@ppre', 'Hammered Dulcimer')]), choice(h + 'open', 'Open ' + n, [('@popen', '')])]
 
 
-# id, name, group, A (instrument, preset), B, settings
+# id, name, group, A (instrument, preset, settings of its own), B, settings
 P = [
     ('init', 'Default', 'Init', ('vfm', 'ep'), ('starl', 'warmroost'), dict(long=60, after=1.2, melt=35)),
     ('stringtobreath', 'String Turns to Breath', 'Pad', ('fila', 'bowedcello'), ('thrt', 'choirah'), dict(melt=15, long=70, after=2.5)),
@@ -48,6 +48,10 @@ P = [
     ('twofloors', 'Two Floors', 'Bass', ('sbass', 'warm'), ('meldo', 'jawbass'), dict(melt=38, way='split')),
     ('acidstring', 'Acid on a String', 'Bass', ('mlth', 'm_strbass'), ('acid', 'squelch'), dict(melt=50, hard=80)),
     ('donkgrowl', 'Donk Then Growl', 'Bass', ('fm6', 'm_donk'), ('topo', 'rosslergrowl'), dict(melt=80, way='start')),
+    # close variations of the one Ilja rated best (sound picker, round 46, 26 Dec 2026)
+    ('donkgrowldark', 'Donk Then Dark Growl', 'Bass', ('fm6', 'm_donk', dict(l2=45, l3=12)), ('topo', 'rosslergrowl', dict(cut=700, fenv=80, drive=60)), dict(melt=84, way='start')),
+    ('donkgrowlwild', 'Donk Then Wild Growl', 'Bass', ('fm6', 'm_donk', dict(l2=78, l3=30)), ('topo', 'rosslergrowl', dict(chaos=80, rip=60, res=62, cut=2600)), dict(melt=90, way='start')),
+    ('donkgrowlwood', 'Wood Donk Then Growl', 'Bass', ('fm6', 'n_organdonk'), ('topo', 'rosslergrowl'), dict(melt=72, way='start')),
     ('undertow', 'Undertow', 'Sub bass', ('sbass', 'pure'), ('starl', 'underflock'), dict(melt=35, way='split')),
     ('woodandglass', 'Wood and Glass', 'Pluck', ('perc', 'kalimba'), ('rmat', 'crystalpluck'), dict(melt=50, hard=60)),
     ('kotoecho', 'Koto with a Shadow', 'Pluck', ('pluck', 'koto'), ('bfly', 'glasswing'), dict(melt=45, way='split', aoct=0, boct=1, blev=-3)),
@@ -103,17 +107,19 @@ def norm(q, v):
     return (math.log(v / lo) / math.log(hi / lo) if log and lo > 0 and hi > 0 else (v - lo) / (hi - lo)) * 100
 
 
-def place(cat, lists, dials, t, pid):
-    """the settings of preset `pid` of instrument `t`, which dials the two main ones turn, and where those stand"""
+def place(cat, lists, dials, t, pid, own=None):
+    """the settings of preset `pid` of instrument `t` with `own` over them, which dials the two main ones turn, and where those stand"""
     d = next(d for d in cat['inst'] if d['type'] == t)
     body = next(p['p'] for p in lists[t]['list'] if p['id'] == pid)
+    assert not own or set(own) <= set(body), (t, own)
+    body = {**body, **(own or {})}
     known, m, at = {q['k']: q for q in d['p']}, [], []
     for k in dials[t]:
         q = known.get(k)
         lo, hi, start, _, log = (list(q['s']) + [0] * 5)[:5] if q else (0, 1, 0, '', 0)
         m.append({'k': k, 'lo': lo, 'hi': hi, 'log': 1 if log and lo > 0 and hi > 0 else 0})
         at.append(norm(q, body.get(k, start)) if q else 50)
-    return {'preset': t, **body, 'kp' if t == 'kick' else 'ipk': pid}, m, at
+    return {'preset': t, **body, **({} if own else {'kp' if t == 'kick' else 'ipk': pid})}, m, at   # (with settings of its own it is no longer that preset)
 
 
 def block(t, d, levels):
@@ -124,8 +130,8 @@ def block(t, d, levels):
         p = {**start, 'way': 'fade', **v, 'gain': levels.get(t, {}).get(pid, 0) or 0}
         for k, x in p.items():
             assert k == 'way' and x in ('fade', 'split', 'start', 'open') or known[k]['s'][0] <= x <= known[k]['s'][1], (pid, k, x)
-        for h, (ty, q) in (('a', a), ('b', b)):
-            p[h], p[h + 'm'], at = place(cat, lists, dials, ty, q)
+        for h, half_of in (('a', a), ('b', b)):
+            p[h], p[h + 'm'], at = place(cat, lists, dials, *half_of)
             p[h + '1'], p[h + '2'] = at
         out.append({'id': pid, 'name': name, 'g': group, 'p': p})
     assert len({p['id'] for p in out}) == len(out)
