@@ -1,4 +1,7 @@
 name: Icon lab
+concurrency:
+  group: icon-lab
+  cancel-in-progress: true
 on:
   push:
     branches: [icon-refresh-lab]
