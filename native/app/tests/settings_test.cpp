@@ -707,6 +707,26 @@ void testAskSave(const std::string& out) {
   fs::remove_all(dir);
   Closing C{dir};
   std::string err;
+  {
+    const std::string own = (fs::path(out) / "state" / "ask-update").string();
+    fs::remove_all(own);
+    {
+      Rig r(own, out);
+      auto* A = startApp(r);
+      A->song()->setBpm(141);
+      int swaps = 0;
+      UpdateIO io;
+      io.install = [&](const std::string&, const std::string&) { ++swaps; };
+      r.fr().updater.setIO(io);
+      r.fr().updater.arm();
+      r.fr().cmds.run("app.quit");
+      check(!r.asks() && r.host.quits == 1 && swaps == 1, "Update and restart with an unsaved song: no question, the app closes");
+    }
+    Rig r(own, out);
+    auto* A = startApp(r);
+    check(A->song() && A->song()->bpm == 141 && A->song()->dirty(), "And the new version opens it as it was, still unsaved");
+    r.fr().shutdown();
+  }
   const std::string one = dir + "/One.421", two = dir + "/Two.421", three = dir + "/Three.421";
   {
     Rig r(dir, out);
@@ -822,9 +842,24 @@ void testAskSave(const std::string& out) {
     check(!a.closeAsked() && r.asks() && r.host.quits == 0, "Quit with two unsaved songs: the question, the app still runs");
     press("Cancel");
     check(r.host.quits == 0 && !r.fr().down() && a.tabCount() == 3, "Cancel: the app goes on");
+    // an update brings the songs back by itself; it asks only when Settings say that none comes back
+    auto& up = r.fr().updater;
+    int swaps = 0;
+    UpdateIO io;
+    io.install = [&](const std::string&, const std::string&) { ++swaps; };
+    up.setIO(io);
+    r.fr().prefs.set("general.restoreSession", Json(false));
+    up.arm();
     r.fr().cmds.run("app.quit");
+    check(r.asks() && r.host.quits == 0, "An update while Reopen last song is off: it asks about unsaved songs first");
+    press("Cancel");
+    check(r.host.quits == 0 && !up.armed() && swaps == 0, "Cancel: no update, now or at the next Quit");
+    up.arm();
+    r.fr().cmds.run("app.quit");
+    r.fr().prefs.set("general.restoreSession", Json(true));
     press("Save all");
     check(r.host.quits == 1 && r.fr().down() && C.bpmOf(two) == 112 && C.bpmOf(three) == 120, "Save all: every song is in its file, then the app ends");
+    check(swaps == 1, "And the update takes its place");
     check(a.closeAsked(), "The system's own question after that: yes, end");
   }
   {
