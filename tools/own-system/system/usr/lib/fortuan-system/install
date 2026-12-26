@@ -103,6 +103,9 @@ if [ "$do" = first ]; then
   # it stopped halfway the last time: the part has our name and kind already, and nothing of the user's was ever in it
   [ "$(low "$(f PARTTYPE "$where")") $(f PARTLABEL "$where")" = "$LINUX Fortuan" ] && again=1
   [ -n "$again" ] || [ "$(low "$(f PARTTYPE "$where")")" = "$DATA" ] || no "The part the Mac app made for Fortuan is not as expected."
+  if [ -n "$again" ]; then   # ... unless a Fortuan has ever started from it: then there may be songs in it
+    mkdir -p $W/look; mount -t ext4 -o ro,noload "$where" $W/look 2>/dev/null && { used= ; [ -e $W/look/data/machine-id ] && used=1; umount $W/look; [ -z "$used" ] || no "Fortuan is on this disk already, maybe with songs. Nothing was changed. Use Update in its own menu."; }
+  fi
   target=$where; found=1; maconly=$disk
 elif [ -n "$where" ]; then
   for d in $(disks); do
