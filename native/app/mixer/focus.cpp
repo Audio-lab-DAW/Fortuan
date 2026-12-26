@@ -985,9 +985,9 @@ std::string FocusPane::helpAt(SkPoint p, SkRect* area) const {
   if (const SkRect r = rectOf(h); !r.isEmpty()) *area = r;
   switch (h.what) {
     case Pick: return std::string(MixerPanel::picName(picture())) + "|" + MixerPanel::picTip(picture());
-    case Place: return "Stereo and pan|Where the channel sits. Drag sideways for the pan, up and down for how wide it is.";
+    case Place: return "Stereo and pan|Where the channel sits. Drag sideways: pan. Up or down: width.";
     case Out: return "Output|Where this channel's sound goes: the Master, a group or a return.";
-    case FxDot: case FxHead: return "Effect|The dot switches it on and off. Click its name for its dials, double-click it to open the effect, drag it to move it.";
+    case FxDot: case FxHead: return "Effect|The dot switches it on or off. Click its name for its dials. Double-click opens it, drag moves it.";
     case Note: return "Note|A note to yourself about this channel.";
     default: return "Focus|The selected channel, large. Click another row to show that one.";
   }

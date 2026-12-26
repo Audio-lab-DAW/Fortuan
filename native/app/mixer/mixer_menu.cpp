@@ -173,7 +173,7 @@ class MixerMenu : public View {
     if (View* p = panel(Fader, a)) {
       addFaderTiles(p, fB, tileW(shape == Tall ? 5 : shape == Low ? 7 : 6, 4), true, true);
       View* levels = section(p, "Levels show");  // nine kinds of one setting, in two rows
-      const std::string kinds = "Both: peak and average. VU: the slow classic needle. PPM: quick up, slow down. K-14: both, with a mark where a good loudness sits. LUFS: loudness as streaming services measure it, over 0.4 or 3 seconds. True peak: also between samples";
+      const std::string kinds = "Both: peak and average. VU: slow classic needle. PPM: quick up, slow down. K-14: both, with a target mark. LUFS: streaming loudness over 0.4 or 3 seconds. True peak: also between samples";
       addSegments(levels, fB, "mixer.levelShows", {{"both", "Both"}, {"peak", "Peak"}, {"rms", "Average"}, {"vu", "VU"}, {"ppm", "PPM"}}, kinds);
       addSegments(levels, fB, "mixer.levelShows", {{"k14", "K-14"}, {"lufsfast", "LUFS fast"}, {"lufsslow", "LUFS slow"}, {"truepeak", "True peak"}}, kinds);
       addSegments(section(p, "dB numbers"), fB, "mixer.scaleNumbers", {{"faint", "Faint"}, {"small", "Small"}, {"marks", "With marks"}, {"three", "Only three"}}, "Numbers beside each level");
@@ -194,7 +194,7 @@ class MixerMenu : public View {
       addScopeTiles(p, fB, tileW(4));
       addSegments(section(p, "Pan"), fB, "mixer.panControl", {{"slider", "Line"}, {"under", "Slider"}, {"arc", "Arc"}, {"bar", "Bar"}, {"half", "Half dial"}, {"full", "Dial"}}, "Sideways: pan. Up and down: how wide the sound is");
       addSegments(section(p, "Ghost of a moving pan"), fB, "mixer.panGhost", {{"flat", "Flat"}, {"fading", "Fading"}, {"colour", "Colour"}, {"path", "Path"}, {"off", "Off"}},
-                  "A faint trace behind the pan while automation or a modulator moves it");
+                  "A faint trace behind the pan while automation or modulators move it");
     }
     if (View* p = panel(Pics, a)) pictures(p);
 
@@ -291,7 +291,7 @@ class MixerMenu : public View {
     }
     addPictureTiles(to, fB, "pic", tileW(5));
     fMore = to->add<Button>("Colours and look  ▾", [this] { more(); });
-    fMore->tip = "Colours of the picture, its lines and grids, and channels with a picture of their own";
+    fMore->tip = "Picture colours, lines, grids, and pictures per channel";
     fMore->alignSelf(0);
   }
 

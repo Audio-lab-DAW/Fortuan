@@ -184,7 +184,7 @@ namespace {
 class GainWin : public MixWin {
  public:
   explicit GainWin(AppCore& app) : MixWin(app, "Gain staging", 540, MixStore::Bars) {
-    note->setText("Each track on its own, measured in the background: peaks after its clips or instrument, after each device and after its fader. Hot means over -1 dBFS before the fader; quiet means under -30 dBFS into a compressor, drive or limiter, or under -40 dBFS after the fader.");
+    note->setText("Each track measured in the background: peaks after its clips or instrument, each device and its fader. Hot: over -1 dBFS before the fader. Quiet: under -30 dBFS into a compressor, drive or limiter, or under -40 dBFS after the fader.");
   }
   std::string found() override { return (fN ? std::to_string(fN) + " to look at, " : "nothing to fix, "); }
   void build() override {
@@ -201,11 +201,11 @@ class GainWin : public MixWin {
     const double pk = m >= 0 ? fHad->per[m].outPeakDb : -140;
     std::string lim;
     for (auto& f : songOf(fApp)->masterFx) if (f.on && (f.type.find("limit") != std::string::npos || f.type.find("clip") != std::string::npos || f.type.find("maxim") != std::string::npos)) { const auto* D = dev::Catalog::get().fx(f.type); lim = D ? D->name : f.type; }
-    if (pk > -1 && lim.empty()) rows.push_back({-1, {GainNote::Master, "peaks at " + fmt("%+.1f dBFS", pk) + (pk >= 0 ? ": it clips" : ": under 1 dB of headroom"), "Lower the loudest tracks, or all faders a little, so it peaks around -6 dBFS while you mix.", pk}});
+    if (pk > -1 && lim.empty()) rows.push_back({-1, {GainNote::Master, "peaks at " + fmt("%+.1f dBFS", pk) + (pk >= 0 ? ": it clips" : ": under 1 dB of headroom"), "Lower the loudest tracks, or all faders, to peak around -6 dBFS.", pk}});
     std::stable_sort(rows.begin(), rows.end(), [](const R& a, const R& b) { return a.n.kind != b.n.kind ? a.n.kind < b.n.kind : a.n.peak > b.n.peak; });
     fN = (int)rows.size();
     if (ks.empty()) quiet(l, "No track plays in this range. Move the playhead or set a loop over a part that plays.");
-    else if (rows.empty()) l->add<ui::Label>("Nothing to fix: every track enters its devices under -1 dBFS and comes out of its fader at a usable level.", 2, ui::Label::Custom)->setColor(kGood);
+    else if (rows.empty()) l->add<ui::Label>("Nothing to fix: every track enters its devices under -1 dBFS and leaves its fader at a usable level.", 2, ui::Label::Custom)->setColor(kGood);
     AppCore* ap = &fApp;
     for (auto& r : rows) {
       const std::string id = r.track >= 0 ? track(r.track).id : "";
@@ -284,7 +284,7 @@ class MonoGrid : public View {
 };
 class MonoWin : public MixWin {
  public:
-  explicit MonoWin(AppCore& app) : MixWin(app, "Mono loss", 640, MixStore::Bars) { note->setText("What each track loses when left and right are added up, as phones and many clubs do. Brighter means more of the track lies there."); }
+  explicit MonoWin(AppCore& app) : MixWin(app, "Mono loss", 640, MixStore::Bars) { note->setText("What each track loses in mono, as on phones and in many clubs. Brighter: more of the track lies there."); }
   void build() override {
     View* t = topRow();
     AppCore* ap = &fApp;
@@ -293,7 +293,7 @@ class MonoWin : public MixWin {
     hear->setOn(fApp.frame().prefs.flag("audio.monoCheck"));
     ui::Button* whole = t->add<ui::Button>("Whole song", [this] { setScope(fScope == MixStore::Bars ? MixStore::Whole : MixStore::Bars); });
     whole->setOn(fScope == MixStore::Whole);
-    whole->tip = "Measure the whole song, not only the loop or the 8 bars around the playhead";
+    whole->tip = "Measure the whole song, not only the loop or 8 bars around the playhead";
     againAndStatus(t);
     View* key = body->add<View>();
     key->row().gap(12);
@@ -314,7 +314,7 @@ class MonoWin : public MixWin {
       const Cancel& q = fPairs[i];
       const std::string a = track(q.a).id;
       Row* r = body->add<Row>([ap, a] { select(*ap, a); });
-      r->tip = "Often one of them has its polarity flipped, or is a copy a few milliseconds late. Click to select " + track(q.a).name;
+      r->tip = "Often one has flipped polarity, or is a copy a few milliseconds late. Click to select " + track(q.a).name;
       r->add<ui::Label>(track(q.a).name + " and " + track(q.b).name + " cancel at " + hzText(q.lo) + " to " + hzText(q.hi) + ": " + (q.mono <= -30 ? "they cancel out" : sdb(q.mono) + " together") + " in mono" +
                             (q.stereo <= -3 ? ", in stereo too (" + sdb(q.stereo) + ")" : ", fine in stereo"), 1, ui::Label::Custom)->setColor(q.mono <= -6 ? kBad : kWarn);
     }
@@ -329,7 +329,7 @@ class MonoWin : public MixWin {
 // ======================================================================= High-pass hints
 class HpWin : public MixWin {
  public:
-  explicit HpWin(AppCore& app) : MixWin(app, "High-pass hints", 560, MixStore::Whole) { note->setText("Tracks with notes: nothing under 0.6 times their lowest note is needed. Other tracks: nothing under 150 Hz. Kicks, basses and drum kits are left alone. Listen before and after: some sounds need their low end."); }
+  explicit HpWin(AppCore& app) : MixWin(app, "High-pass hints", 560, MixStore::Whole) { note->setText("Tracks with notes need nothing under 0.6 times their lowest note, others nothing under 150 Hz. Kicks, basses and drum kits are left alone. Listen before and after: some sounds need their low end."); }
   std::string found() override { return fN ? std::to_string(fN) + (fN > 1 ? " hints, " : " hint, ") : "all clean, "; }
   void build() override {
     View* t = topRow();
@@ -353,7 +353,7 @@ class HpWin : public MixWin {
       int low = 999;
       for (auto& c : T.clips) if (!c.mute) for (auto& q : c.notes) low = std::min(low, (int)q.p);
       double hz = 150;
-      std::string why = "a usual line for a sound that is not a kick or a bass";
+      std::string why = "a usual line for anything but kick and bass";
       if (low < 999) {
         hz = std::min(300.0, .6 * hzOf(low));
         why = "below its lowest note (" + noteText(low) + ", " + hzText(hzOf(low)) + ")";
@@ -595,7 +595,7 @@ class MapWin : public MixWin {
       std::vector<ui::MenuItem> m;
       for (int i = 0; i < 3; ++i) m.push_back(item(cn[i], fCol == i, [this, i] { fCol = i; refill(); }));
       return m;
-    })->tip = "Colour each spot by its track or by the group the track is in. Auto: by group when the song has more than 12 tracks";
+    })->tip = "Colour each spot by track or by group. Auto: by group above 12 tracks";
     againAndStatus(top);
     if (!fHad) return quiet(body, "Listening to the whole song. This runs in the background and stops when you press Play.");
     fPic = body->add<MapPic>(fApp, fHad);
@@ -754,11 +754,11 @@ class LabWin : public MixWin {
       if (col) l->setColor(col);
     };
     const double em = L.k.ok ? midiOf(L.k.endHz) : 0;
-    tile("Kick note", L.k.ok ? (L.k.exact ? noteText(em) : "≈ " + noteText(std::round(em))) + "  " + fmt("%.1f Hz", L.k.endHz) : "–", 0, "The note the kick settles on at the end of its pitch drop. Exact when read from the Kick designer or a drum pad, a range when measured from a sample");
+    tile("Kick note", L.k.ok ? (L.k.exact ? noteText(em) : "≈ " + noteText(std::round(em))) + "  " + fmt("%.1f Hz", L.k.endHz) : "–", 0, "The note the kick settles on. Exact from the Kick designer or a drum pad, a range when measured from a sample");
     tile("Key", L.keyName, 0, "The song's key: the piano roll's scale and root");
     const Lab::N* cl = nullptr;
     for (auto& n : L.notes) if (n.pair.state == Pair::Clash && (!cl || n.pair.beatHz < cl->pair.beatHz)) cl = &n;
-    tile("Clash", !L.k.ok || L.notes.empty() ? "–" : cl ? fmt("%.1f Hz", cl->pair.beatHz) + "  " + noteText(cl->p) : "none", !L.k.ok || L.notes.empty() ? 0 : cl ? kBad : kGood, "How fast the kick beats against a bass note one or two semitones away. Slow beating is heard as a wobble or a hole in the low end");
+    tile("Clash", !L.k.ok || L.notes.empty() ? "–" : cl ? fmt("%.1f Hz", cl->pair.beatHz) + "  " + noteText(cl->p) : "none", !L.k.ok || L.notes.empty() ? 0 : cl ? kBad : kGood, "How fast the kick beats against a bass note one or two semitones away. Slow beating sounds like a wobble or a hole in the low end");
     int gap = -1;
     for (auto& h : L.hits) if (h.gapMs >= 0 && (gap < 0 || h.gapMs < gap)) gap = h.gapMs;
     tile("Gap", gap < 0 ? "–" : std::to_string(gap) + " ms", 0, "The shortest time from a kick to the next bass note: the room the bass leaves for the kick");
@@ -771,7 +771,7 @@ class LabWin : public MixWin {
       fx->add<ui::Button>("Tune kick to " + noteText(to), [this, L, to, v] { tune(L, to, v); })->tip = "So the kick settles on the root of the key. One undo step";
     }
     if (const auto cs = octaveClips(*S, L); !cs.empty())
-      fx->add<ui::Button>("Bass down an octave", [this, cs] { octave(cs); })->tip = "Moves every note of the bass clips in this bar down 12 semitones, so the bass sits under the kick. One undo step";
+      fx->add<ui::Button>("Bass down an octave", [this, cs] { octave(cs); })->tip = "Moves this bar's bass notes down 12 semitones, under the kick. One undo step";
     fx->add<ui::Button>("Play this bar", [this] {
       ui::ArrangeScreen* A = fApp.arrangement();
       if (A->playing()) A->stop();
@@ -779,8 +779,8 @@ class LabWin : public MixWin {
       A->edited(true);
       A->play(fBar);
       fApp.ui().notify("Looping bar " + barsOf(fApp).bar(fBar) + ". The loop button turns it off.", 0);
-    })->tip = "Loops this bar and plays it, so you hear the kick and the bass together";
-    note->setText(L.k.exact ? "" : "This kick is measured from its sound, so its note is a range. A sample is tuned with its own pitch, so the lab does not change it.");
+    })->tip = "Loops this bar, so you hear kick and bass together";
+    note->setText(L.k.exact ? "" : "This kick is measured from its sound, so its note is a range. Tune a sample with its own pitch; the lab does not change it.");
   }
 
  private:
@@ -914,7 +914,7 @@ class LabWin : public MixWin {
       L.knobs = P.isArr();
       L.k = kickFromKnobs(num(k, "tune", r.tune) + L.tuneNow, num(k, "start", r.start), num(k, "sweep", r.sweep), num(k, "bend", r.bend), std::min(2.5, num(k, "len", r.len) * num(d, "dec", 1)), num(k, "tail", r.tail), "from the drum pad's settings");
     } else measured(S, L, hits);
-    if (!L.k.ok) { L.why = fWait.empty() ? "The kick is silent in this bar, or too short to read a pitch." : fWait; return L; }
+    if (!L.k.ok) { L.why = fWait.empty() ? "The kick is silent here, or too short to read a pitch." : fWait; return L; }
     for (auto& n : L.notes) n.pair = kickAgainst(L.k.endHz, hzOf(n.p));
     const double spb = 60 / std::max(1.0, S.tempo.bpmAt(fBar));
     for (double h : hits) {
@@ -1135,7 +1135,7 @@ class ClipWin : public MixWin {
       for (auto& p : w.parts) if (std::fabs(p.share) >= .005 && rows.size() < 8) rows.push_back({tr(p.track).name, tr(p.track).color, p.share});
       if (std::fabs(w.rest) >= .02) rows.push_back({"Sends, groups, master", 0xff8b8b97, w.rest});
       if (!rows.empty()) body->add<PeakBars>(rows);
-      if (!clip && w.truePeakDb > 0) body->add<ui::Label>("The samples stay under 0 dBFS, but the wave between them does not: a limiter with true peak catches that.", 1, ui::Label::Mut)->lines(2);
+      if (!clip && w.truePeakDb > 0) body->add<ui::Label>("Samples stay under 0 dBFS, but the wave between them does not. A true-peak limiter catches that.", 1, ui::Label::Mut)->lines(2);
       if (ti >= 0 && own > 0) { who = ti; lower = std::ceil((own + .5) * 10) / 10; }
       else if (clip && !w.parts.empty() && w.parts[0].share > 0) {
         who = S->trackIndex(fSnap->r.tracks[w.parts[0].track].id);
@@ -1163,7 +1163,7 @@ class ClipWin : public MixWin {
         fApp.arrangement()->edited(true);
         fApp.ui().notify("A limiter (ceiling -1 dB) is on the master now. Undo takes it away.", 1);
         refill();
-      })->tip = "Adds the Limiter at the end of the master's effects (no gain, ceiling -1 dB), or turns it on if it is there. One undo step";
+      })->tip = "Adds a Limiter last on the master (no gain, ceiling -1 dB), or turns it on. One undo step";
     fx->add<ui::Button>("Play moment", [this] {
       ui::ArrangeScreen* A = fApp.arrangement();
       const song::SigMap G = barsOf(fApp);

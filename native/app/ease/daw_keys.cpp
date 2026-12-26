@@ -112,7 +112,7 @@ void fadeCmd(AppCore* ap) {
     }
   }
   if (fades.empty() && joins.empty()) {
-    say(ap, "Fade: select audio clips, or draw a range over the start, the end or the join of audio clips");
+    say(ap, "Fade: select audio clips, or draw a range over their start, end or join");
     return;
   }
   const size_t steps = s->history().undoSteps().size();
@@ -621,7 +621,7 @@ void installDawCommands(AppCore& app) {
       if (ids.empty()) { say(ap, "Reverse: select an audio clip first"); return; }
       rest::reverseClips(*ap, ids);
     }));
-  C("clip.newMidi", "Insert an empty MIDI clip (the range, else one bar at the playhead)", "Edit", "insert new empty midi clip notes", S([ap](Screen* a, song::Song* s) {
+  C("clip.newMidi", "Insert an empty MIDI clip (the range, or one bar at playhead)", "Edit", "insert new empty midi clip notes", S([ap](Screen* a, song::Song* s) {
       int t = a->selTrack;
       double lo, hi;
       if (a->timeRange(lo, hi)) { if (auto rows = a->rangeRows(); !rows.empty()) t = rows.front().track; }
@@ -643,7 +643,7 @@ void installDawCommands(AppCore& app) {
   C("tool.pencil", "Draw (pencil) tool on / off", "Edit", "tool pencil draw mode pen", tool(T::Pencil), toolOn(T::Pencil));
   C("tool.eraser", "Eraser tool on / off", "Edit", "tool eraser delete rubber", tool(T::Eraser), toolOn(T::Eraser));
   C("tool.lasso", "Lasso tool on / off: a loose shape around notes or automation dots", "Edit", "tool lasso loose shape select notes dots transform", tool(T::Lasso), toolOn(T::Lasso));
-  C("tool.listen", "Listen tool on / off (hold Y: press on a clip to hear only it, drag on the ruler to scrub)", "Edit", "tool listen hear solo clip scrub audition ruler",
+  C("tool.listen", "Listen tool on / off (hold Y: press a clip to hear only it, drag the ruler to scrub)", "Edit", "tool listen hear solo clip scrub audition ruler",
     tool(T::Listen), toolOn(T::Listen));
   C("tool.fade", "Fade tool on / off", "Edit", "tool fade handles", tool(T::Fade), toolOn(T::Fade));
 

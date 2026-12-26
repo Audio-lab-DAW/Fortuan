@@ -62,7 +62,7 @@ double CornerValue::real() const {
 }
 
 std::string CornerValue::hintAt(SkPoint) const {
-  return fName == "Gain" ? "Gain: how loud this device comes out (\xE2\x88\x92" "24 to +24 dB). The line is its level. Drag up or down, double-click for 0 dB, right-click for more"
+  return fName == "Gain" ? "Gain: this device's output (\xE2\x88\x92" "24 to +24 dB). The line is its level. Drag up or down. Double-click: 0 dB. Right-click for more"
                          : "Mix: how much of the untouched sound comes back in. Drag up or down, double-click for 100 %, right-click for more";
 }
 
@@ -193,7 +193,7 @@ class DeviceCorner::Jump : public View {
     width(kJumpW).height(kH).shrink(0);
     cursor = Cursor::Point;
     setHidden(true);
-    tip = "This device makes the sound this much louder. Click to match: as loud as without it, so you judge the sound and not the loudness";
+    tip = "This device makes the sound this much louder. Click to match it, so you judge the sound, not the loudness";
   }
   void set(float dB) {
     const bool show = dB > (hidden() ? 6.f : 5.f);
@@ -253,7 +253,7 @@ TouchPicture::TouchPicture(SkColor color) : fColor(color) {
   cursor = Cursor::SizeH;
 }
 
-std::string TouchPicture::hintAt(SkPoint) const { return "The lit part is what the effect touches, from the bass on the left to the treble on the right. Drag its edges"; }
+std::string TouchPicture::hintAt(SkPoint) const { return "Lit: what the effect touches, bass on the left, treble on the right. Drag its edges"; }
 
 void TouchPicture::set(int part, double lo, double hi) {
   if (part == fPart && lo == fLo && hi == fHi) return;
@@ -337,7 +337,7 @@ std::string touchText(const DeviceState& s, const DeviceDef& d) {
   else if (highOn(hi)) t += " below " + H->format(hi);
   // an effect that adds a sound of its own and is all wet: the untouched sound is not there to come back
   const ParamDef* m = d.param("mix");
-  if (!part && m && (d.group == "Delay & space" || d.group == "Physical") && s.get(d, "mix") >= m->hi * 0.99) return t + ". Its Mix is 100 %, so there is no untouched sound beside it.";
+  if (!part && m && (d.group == "Delay & space" || d.group == "Physical") && s.get(d, "mix") >= m->hi * 0.99) return t + ". Its Mix is 100 %, so no untouched sound is left.";
   return t + ". The rest of the sound stays untouched.";
 }
 
@@ -394,7 +394,7 @@ CornerCard::CornerCard(DevicePanel& p, DeviceHost* host) : Box(Box::Panel, 6, tr
     View* b = rows->add<View>();
     b->row().gap(5);
     auto* m = b->add<Button>("Match level", [this] { if (DevicePanel* p = who()) p->matchLevel(); });
-    m->tip = "Sets the Gain so that the device is as loud as without it: you judge its sound and not its loudness";
+    m->tip = "Sets Gain so the device is as loud as without it: judge its sound, not its loudness";
     m->grow(1);
     fButtons.push_back({"match", m});
   }
@@ -429,7 +429,7 @@ CornerCard::CornerCard(DevicePanel& p, DeviceHost* host) : Box(Box::Panel, 6, tr
     fButtons.push_back({id, b});
   };
   if (fx && host->difference) button("diff", "Difference", "Hear only what this effect changes: its sound minus what went into it", [this] { fHost->difference(fId); sync(); });
-  if (fx && host->fair) button("compare", "Compare", "Switches the effect off and keeps the loudness, so you hear what it does to the sound. Again: switches it on", [this] { fHost->fair(fId); sync(); });
+  if (fx && host->fair) button("compare", "Compare", "Switches the effect off at the same loudness, to hear what it does. Again: on", [this] { fHost->fair(fId); sync(); });
   if (host->knobMenu && d.automates()) button("auto", "Automate", "A lane or a modulator for one of these", [this] {
     DevicePanel* p = who();
     if (!p || !window()) return;

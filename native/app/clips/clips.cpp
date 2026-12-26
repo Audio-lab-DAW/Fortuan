@@ -628,9 +628,9 @@ ClipBox::ClipBox(ClipsHost* h, ClipsCanvas* g) : Box(Box::Chrome), fH(h), fG(g) 
     press.push_back(b);
   }
   add<Label>("Start", 1, Label::Mut);
-  const std::vector<std::vector<const char*>> T = {{"", "Continue", "Takes over the place in the loop of the clip it replaces, so the groove carries on"},
+  const std::vector<std::vector<const char*>> T = {{"", "Continue", "Takes over the replaced clip's place in the loop, so the groove carries on"},
                                                    {"start", "From start", "Starts from its beginning at the launch point"},
-                                                   {"sync", "Synced", "Starts where it would be if it had been playing since bar 1"}};
+                                                   {"sync", "Synced", "Starts as if it had been playing since bar 1"}};
   for (auto& o : T) {
     const std::string k = o[0];
     Button* b = add<Button>(o[1], [this, k] { set("lg", k.empty() ? fm::Value() : fm::Value::str(k)); });
@@ -733,10 +733,10 @@ ClipsView::ClipsView(ClipsHost* h) : fH(h) {
     int n = fH->hSong()->scenesFromSections();
     if (n) fH->hEdited(false); else fH->hNotify("This song has no sections yet. Add sections, or use + Scene.", 0);
   })->tip = "One new scene per section of the song, with its clips";
-  bar->add<Button>("Capture", [this] { fH->hCommand("ses.capture"); })->tip = "A new scene from the clips selected in the arrangement, or the section at the playhead";
+  bar->add<Button>("Capture", [this] { fH->hCommand("ses.capture"); })->tip = "A new scene from the clips selected in the arrangement, or the current section";
   bar->add<Button>("Stop all", [this] { fH->hLauncher().stopAll(fH->hBeat()); fCanvas->invalidate(); })->tip = "Stop every launched clip";
   Button* lay = bar->add<Button>("Lay out as a song");  // task W1-C
-  lay->tip = "Every scene one after another in the arrangement, with a section for each";
+  lay->tip = "Every scene in a row in the arrangement, each with a section";
   lay->onClick = [this, lay] {
     std::vector<MenuItem> items;
     for (int n : {4, 8, 16, 32}) {
@@ -750,7 +750,7 @@ ClipsView::ClipsView(ClipsHost* h) : fH(h) {
   };
   bar->add<Button>("Back to arrangement", [this] { fH->hLauncher().backAll(fH->hBeat()); fCanvas->invalidate(); })->tip = "Every track plays its song clips again";
   fRec = bar->add<Button>("Record to song", [this] { fH->hCommand("ses.record"); fRec->setOn(fH->hCommandOn("ses.record")); });
-  fRec->tip = "While it is lit, every clip you launch is written into the arrangement when you stop";
+  fRec->tip = "While lit, every clip you launch is written into the arrangement";
   fLen = bar->add<Button>("Record: 4 bars", [this] {
     std::vector<MenuItem> items;
     for (int b : {0, 1, 2, 4, 8}) {
@@ -764,14 +764,14 @@ ClipsView::ClipsView(ClipsHost* h) : fH(h) {
     SkRect r = fLen->winRect();
     openMenu(*fH->hWindow(), items, {r.left(), r.bottom() + 2});
   })->drop();
-  fLen->tip = "How long a clip you record into an empty slot gets. Arm the track (its round record button), then click a red dot";
+  fLen->tip = "Length of clips recorded into empty slots. Arm the track (round record button), then click a red dot";
   fDub = bar->add<Button>("Overdub", [this] {
     SlotRec& r = fH->hSlotRec();
     r.overdub = !r.overdub;
     fH->hPref("clips.overdub", r.overdub ? "on" : "off");
     refresh();
   });
-  fDub->tip = "What you play on an armed track goes into the clip it is playing";
+  fDub->tip = "What you play on an armed track goes into its playing clip";
   bar->fit(1);
   auto canvas = std::make_unique<ClipsCanvas>(h);
   fBox = add<ClipBox>(h, canvas.get());
@@ -806,7 +806,7 @@ LiveView::LiveView(ClipsHost* h) : fH(h) {
   fHalf->tip = "Half as long (at the end of the pass while playing)";
   for (int b : {1, 2, 4, 8, 16, 32, 3, 6}) {
     Button* bt = bar->add<Button>(std::to_string(b), [this, b] { setBars(b); });
-    bt->tip = "Loop this many bars; while playing the change waits for the pass end";
+    bt->tip = "Loop this many bars; changes wait for the pass end";
     fLen.push_back({b, bt});
   }
   fTwice = bar->add<Button>("×2", [this] { stepBars(true); });
@@ -814,7 +814,7 @@ LiveView::LiveView(ClipsHost* h) : fH(h) {
   fTwice->onRightClick = [this] {
     if (!fH->hWindow() || !fH->hSong()) return;
     MenuItem d;
-    d.label = "Double page (copy its clips into the new half)";
+    d.label = "Double page with clips";
     d.disabled = fH->hSong()->livePages[fH->hSong()->liveCur].bars * 2 > 64;
     d.run = [this] { doublePage(); };
     openMenu(*fH->hWindow(), {d}, SkPoint{fTwice->winRect().left(), fTwice->winRect().bottom() + 2});
@@ -942,7 +942,7 @@ void LiveView::pageMenu() {
       if (fH->hSong()) { fH->hSong()->renameLivePage(n); fH->hEdited(false); refresh(); }
     });
   });
-  edit("Double page (copy its clips)", pl || S->livePages[S->liveCur].bars * 2 > 64, [this] { doublePage(); });
+  edit("Double page with clips", pl || S->livePages[S->liveCur].bars * 2 > 64, [this] { doublePage(); });
   bool some = false;
   for (const song::Track& t : S->tracks) some |= !t.bus && !t.clips.empty();
   edit("Make a scene of this page", !some, [this] {

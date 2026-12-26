@@ -143,7 +143,7 @@ void DuckGraph::draw(SkCanvas* c, const SkRect& r, const PicArgs& a, float right
 // ------------------------------------------------------------------------------------------------- the window
 class DuckWindow::Picture : public View {
  public:
-  explicit Picture(DuckWindow* w) : fW(w) { screen = true; height(132); tip = "Stopped: the shape of one duck after a hit. Playing: the trigger filled, how far the track ducks as a line, the trigger level dashed"; }
+  explicit Picture(DuckWindow* w) : fW(w) { screen = true; height(132); tip = "Stopped: the shape of one duck after a hit. Playing: the trigger filled, ducking as a line, the trigger level dashed"; }
   bool tick(double t) override {
     if (t - fDrawn < 1 / 31.0 || !window()->beat(t)) return true;  // at most 30 pictures a second, on the window's beat
     fDrawn = t;
@@ -231,8 +231,8 @@ DuckWindow::DuckWindow(const DeviceDef& d, DeviceState s, DeviceHost* host) : fD
   parts->row().gap(4);
   struct Part { const char *k, *name, *tip; };
   for (const Part& p : {Part{"all", "All", "Listen to all of trigger"}, Part{"low", "Lows", "Only its low end (kick, bass). Best for a kick"},
-                        Part{"band", "Band", "Only one band around the Focus frequency, for a voice or a snare"}, Part{"high", "Highs", "Only its top (hats, snare)"},
-                        Part{"spec", "Spectral", "32 bands: this track goes down only in the frequencies where the trigger plays, so a kick takes the bass out under itself and leaves the rest alone. Adds about 20 ms, which the other tracks wait for"}}) {
+                        Part{"band", "Band", "Only the band around Focus frequency, for a voice or snare"}, Part{"high", "Highs", "Only its top (hats, snare)"},
+                        Part{"spec", "Spectral", "32 bands: this track ducks only where the trigger plays, so a kick clears just its own bass. Adds about 20 ms, which other tracks wait for"}}) {
     const DeviceDef& D = fD;
     const ChoiceDef* ch = D.choice("fo");
     const bool have = ch && std::any_of(ch->opts.begin(), ch->opts.end(), [&](auto& o) { return o.first == p.k; });
@@ -246,7 +246,7 @@ DuckWindow::DuckWindow(const DeviceDef& d, DeviceState s, DeviceHost* host) : fD
   addDials(fFocus, {"ff"});
   if (d.choice("bd")) {
     fBand = fFocus->add<Button>("Only this band", [this] { set("bd", isOn(fS, "bd") ? "0" : "1"); });
-    fBand->tip = "On: only the band around the Focus frequency ducks, the rest of the track stays. Off: all of it ducks";
+    fBand->tip = "On: only the band around the Focus frequency ducks. Off: the whole track";
   }
   View* foot = add<View>();
   foot->row().gap(6);

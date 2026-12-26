@@ -148,7 +148,7 @@ void ArrangeScreen::refreshButtons() {
   fRedoBtn->tip = fSong->canRedo() ? "Redo " + fSong->redoLabel() : "Nothing to redo";
   if (const int off = fSong->lanesOff(); off != fLanesOff) {
     fLanesOff = off;
-    fBackBtn->tip = off ? "Back to automation: " + std::to_string(off) + (off == 1 ? " lane is" : " lanes are") + " off and will play again" : "Back to automation: lights up when a lane is off, for example after you moved its knob by hand";
+    fBackBtn->tip = off ? "Back to automation: " + std::to_string(off) + (off == 1 ? " lane is" : " lanes are") + " off and will play again" : "Back to automation: lights up when a lane is off, for example after you moved its knob";
     if (const BarControl* k = findControl("top.backToAutomation")) {
       const_cast<BarControl*>(k)->tip = fBackBtn->tip;
       if (k->named && pref) fBackBtn->tip = pref("ui.name." + k->id) + ". " + k->tip;  // a renamed button keeps its name in front
@@ -904,7 +904,7 @@ std::vector<MenuItem> ArrangeScreen::laneMenuItems(int ti, int li) {
     openLaneList(this, ti, {wr.left() + r.right(), wr.top() + r.bottom() + 3});
   });
   { MenuItem m; m.label = "Add a lane"; m.kids = laneItems(ti); items.push_back(m); }
-  add("Hide lane (keeps automation)", [this, ti, L] { if (fSong->showLane(ti, L.key, false)) edited(false); });
+  add("Hide lane", [this, ti, L] { if (fSong->showLane(ti, L.key, false)) edited(false); });
   items.push_back({"-"});
   if (!L.liveOnly) add("Archive automation", [this, ti, L] { if (fSong->removeLane(ti, L.key, true)) { edited(false); autoChanged(); } });
   add("Remove automation", [this, ti, L] { if (fSong->removeLane(ti, L.key, false)) { edited(false); autoChanged(); } }, true);
@@ -1387,7 +1387,7 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
           r.top = r.bottom = S->tracks[(size_t)t].id + "|" + (lane >= 0 ? S->tracks[(size_t)t].lanes[(size_t)lane].key : "");
           fS->setRange(r);
           fS->box()->drawn();
-        } else if (window()) window()->notify("It is silent here: double-click on a sound, a melody or a curve to take the whole phrase.", 0);
+        } else if (window()) window()->notify("Silent here: double-click a sound, melody or curve to take the whole phrase.", 0);
         return true;
       }
       fRangeAdd = (e.mods & kShift) && fS->addRange();  // Shift: one more beside the ranges there are
@@ -1531,7 +1531,7 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
         fG = G::WarpPiece;
         if (w.warp.size() < 3) {
           fG = G::None;
-          if (window()) window()->notify("Add a marker first (double-click), then hold Shift and drag between markers to slide that piece.", 0);
+          if (window()) window()->notify("Add a marker first (double-click), then Shift-drag between markers to slide that piece.", 0);
         }
         return true;
       }

@@ -96,6 +96,14 @@ void AppCore::wireUpdates() {
     if (fB1->running()) return "Wait until benchmark is done.";
     return "";
   };
+  io.waitFor = [this]() -> std::string {  // the restart that comes by itself after the download never cuts anything off
+    if (fFiles2->recording()) return "Restarts when recording stops.";
+    if (fB1->running()) return "Restarts when benchmark is done.";
+    if (fArr->playing()) return "Restarts when song stops.";
+    if (fArr->mode() == ui::ArrangeScreen::Mode::Live) return "Restarts when Live is closed.";
+    if (fFiles2->exporter() && fFiles2->exporter()->busy()) return "Restarts when export is done.";
+    return "";
+  };
   io.beforeInstall = [this] {
     const std::string s = fFrame->snapshotProject ? fFrame->snapshotProject() : "";
     if (!s.empty()) fFrame->timeMachine.add("Before update", s, (double)std::time(nullptr));

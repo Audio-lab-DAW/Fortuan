@@ -164,7 +164,7 @@ void SoundPage::setLive() {
   live("audio.checkDevice").hint = [this] {
     const Device* d = device(outputNow(), true);
     const std::string w = d ? trouble(*d, false) : "";
-    return w.empty() ? std::string("Says so once when the sound goes through Bluetooth, another program such as eqMac or BlackHole, or a headset in call mode, and offers a better output") : d->name + " " + w;
+    return w.empty() ? std::string("Tells you once when sound goes through Bluetooth, a program like eqMac or BlackHole, or a headset in call mode, and offers a better output") : d->name + " " + w;
   };
   live("audio.buffer").hint = [this] { return bufferText(); };
   live("audio.keepRate").hint = [this] { return rateText(); };
@@ -183,7 +183,7 @@ std::string SoundPage::measureHint() const {
   if (fMeasuring) return "Six short clicks play now…";
   if (!fTrouble.empty()) return fTrouble;
   if (!fMeasured.empty()) return fMeasured;
-  return "Plays six short clicks and listens for them: a cable from output to input is exact, a microphone close to the speaker works too";
+  return "Plays six short clicks and listens. Exact with a cable from output to input; a microphone near the speaker works too";
 }
 
 void SoundPage::changed(const std::string& id) {
@@ -494,7 +494,7 @@ void SoundPage::cameBack() {
 }
 
 std::string SoundPage::trouble(const Device& d, bool brief) {
-  if (d.rate > 0 && d.rate <= 16000) return brief ? "Headset in call mode: music loses its highs" : "runs at " + num(d.rate / 1000) + " kHz, the call mode of a headset while a program uses its microphone: music loses its highs";
+  if (d.rate > 0 && d.rate <= 16000) return brief ? "Headset in call mode: music loses its highs" : "runs at " + num(d.rate / 1000) + " kHz: a headset in call mode, because a program uses its microphone. Music loses its highs";
   if (bluetooth(d.transport, d.name)) return brief ? "Bluetooth output: about 150 ms delay" : "is Bluetooth, which adds about 150 ms or more";
   if (!d.pretend && passesOn(d.transport, d.name)) return brief ? "Sound goes through other software first" : "passes the sound through other software before it reaches a speaker";
   if (d.delayMs > 40) return brief ? "This output has " + num(d.delayMs, 0) + " ms of delay" : "reports " + num(d.delayMs, 0) + " ms of delay";
@@ -604,7 +604,7 @@ void SoundPage::event(const std::string& l) {
       fExtra = j.getNum("extraMs");
       fMeasured = "Out and back in: " + num(j.getNum("ms")) + " ms. The sound card reports " + num(j.getNum("deviceMs")) + " ms of it, so " + num(fExtra) + " ms is left for the recording delay";
     } else if (j.getNum("level") < 1e-4) {
-      fTrouble = "Nothing came in. Check the input device, its cable or microphone, and that this computer lets Fortuan use the microphone";
+      fTrouble = "Nothing came in. Check the input device, its cable or microphone, and Fortuan's microphone permission";
     } else {
       fTrouble = "Sound came in, but not the clicks (" + j.get("error") + "). Turn the output up or bring the microphone closer, and try again";
     }
@@ -712,7 +712,7 @@ std::string SoundPage::whatItIs() const {
 
 std::string SoundPage::tipsText() const {
   const DeviceProfile* p = known();
-  if (!p) return "This sound card is not in the list of known models, so general settings are used. You can choose one yourself";
+  if (!p) return "Unknown sound card, so general settings are used. You can choose a model yourself";
   std::string t = p->name + ".";
   const Device* d = device(outputNow(), true);
   if (d && d->rate > p->maxRate + 0.5) t += " It runs at " + num(d->rate / 1000) + " kHz, more than this model supports: choose another sample rate.";
@@ -735,7 +735,7 @@ std::string SoundPage::modeText() const {
 
 std::string SoundPage::recommendedText() const {
   return interfaceMode() ? "For Interface mode: a buffer of 128 samples, so you hear yourself with little delay"
-                         : "For DAC mode: a steady buffer of 1024 samples, and the sample rate follows the sound card";
+                         : "For DAC mode: a steady 1024 samples, at the sound card's sample rate";
 }
 
 void SoundPage::recommended() {
@@ -768,7 +768,7 @@ std::string SoundPage::rateText() const {
     t += " kHz. ";
   }
   if (d && !d->rateSettable) return t + "The computer's sound settings decide its rate, Fortuan can't change it here";
-  if (std::atof(fFrame.prefs.text("audio.sampleRate").c_str()) <= 0) return t + "Matters once you choose a sample rate above; now Fortuan follows the sound card";
+  if (std::atof(fFrame.prefs.text("audio.sampleRate").c_str()) <= 0) return t + "Only matters with a fixed sample rate above; now Fortuan follows the sound card";
   return t + "On: when another program changes the rate, Fortuan sets it back. Off: Fortuan follows the other program";
 }
 
@@ -864,7 +864,7 @@ std::string SoundPage::volumeText() const {
   const Device* d = device(outputNow(), true);
   if (!d) return "No output found";
   if (!d->volumeSettable) return d->name + " has a fixed level: the computer can't change it. Use the knob on the device";
-  if (bluetooth(d->transport, d->name)) return "Moves volume of " + d->name + " itself. Each change can drop a bit of sound on Bluetooth; the speaker button on the Mixer moves Fortuan's own level without that";
+  if (bluetooth(d->transport, d->name)) return "Moves volume of " + d->name + " itself. On Bluetooth each change can drop a bit of sound. The Mixer's speaker button moves only Fortuan's level";
   return "Moves volume of " + d->name + " itself, not the mix";
 }
 
@@ -873,7 +873,7 @@ std::string SoundPage::bitCheck(std::string* why) const {
   std::string no, fine;
   auto row = [&](bool ok, const std::string& t) { std::string& s = ok ? fine : no; s += (s.empty() ? "" : " ") + t; };
   const bool on = fFrame.prefs.flag("audio.bitPerfect");
-  row(on, on ? "Nothing is changed after master." : "Bit-perfect is off, so headroom and the limiter are on the way out (switch it on under Listening).");
+  row(on, on ? "Nothing is changed after master." : "Bit-perfect is off, so headroom and limiter are active (switch it on under Listening).");
   const double m = fArr.song() ? fArr.song()->masterDb : 0;
   row(std::fabs(m) < 0.005, std::fabs(m) < 0.005 ? "Master fader is at 0 dB." : "Master fader is at " + num(m) + " dB, set it to 0.");
   if (fNow.open && fNow.rate > 0) {

@@ -35,7 +35,7 @@ ClipBar::ClipBar(ArrangeScreen* s) : Box(Box::Panel2, 8, true), fS(s) {
     if (!id.empty()) fS->openWarpView(id);
   });
   fWarp->onRightClick = [this] { setWarp(!fWarp->on()); };
-  fWarp->tip = "Open the warp view on this clip; right-click turns warp on or off";
+  fWarp->tip = "Warp view of this clip. Right-click: warp on or off";
   fMode = add<Button>("Beats", [this] {
     std::vector<MenuItem> items;
     for (auto [m, l] : std::vector<std::pair<std::string, std::string>>{{"", "Smooth"}, {"beats", "Beats"}, {"pitch", "Re-Pitch"}, {"cx", "Complex"}}) {

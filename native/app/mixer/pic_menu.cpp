@@ -131,13 +131,13 @@ class PicMenu : public View {
       fMarks->setOn(fP->opts.clashMarks);
     });
     fMarks->setOn(fP->opts.clashMarks);
-    fMarks->tip = "On every picture: the number of the channel that fights this one for the same part of the sound, in red";
+    fMarks->tip = "The number of the channel that fights this one for the same range, in red";
     YGNodeStyleSetMargin(fMarks->node(), YGEdgeTop, 4);
     YGNodeStyleSetMargin(fMarks->node(), YGEdgeLeft, 8);
     View* foot = add<View>();
     foot->row().alignItems(1).gap(6);
     fLook = foot->add<Button>("Colours and look  \u25BE", [this] { more(false); });
-    fLook->tip = "Colours of the picture in use, its lines, and channels with a picture of their own";
+    fLook->tip = "Colours and lines of this picture, and pictures per channel";
     fScope = foot->add<Button>("", [this] { more(true); });
     fScope->tip = "The stereo picture: small in every pan screen, and large as the Stereoscope picture";
     foot->add<View>()->grow();

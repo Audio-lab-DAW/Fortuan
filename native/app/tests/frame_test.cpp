@@ -554,14 +554,109 @@ void testUpdater(const std::string& out) {
   check(r.findAny("• New window") != nullptr && r.findAny("• Older") == nullptr, "Updates window: short points, only what is newer than this version");
   check(r.findAny("Fortuan is 212 MB on this computer") != nullptr, "Updates window: the size of the app");
   check(r.fr().prefs.number("updates.checked") > 1.6e9, "The time of the last look is kept");
-  r.click(r.findAny("Update now"));
+  r.click(r.findAny("Update and restart"));
   r.settle(0.3);
-  check(r.findAny("Ready to install 99.5") != nullptr, "Updates window: Update now downloads, then offers the restart");
-  r.shot("updates-ready");
-  r.click(r.findAny("Restart and update"));
-  check(quits == 4, "Updates window: only Restart and update closes the app");
+  check(quits == 4, "Updates window: one click on Update and restart downloads and closes the app");
   r.closeAll();
   r.fr().shutdown();
+
+  {  // the same click with a download that takes a moment
+    std::string wait;
+    std::function<void()> arrive;
+    int closed = 0;
+    UpdateIO one = io;
+    one.waitFor = [&] { return wait; };
+    one.quit = [&] { ++closed; };
+    one.download = [&](const std::string&, const std::string& dest, std::function<void(double)> progress, UpdateIO::Done cb) {
+      progress(0.4);
+      arrive = [&, dest, cb] { std::ofstream(dest, std::ios::binary) << (corrupt ? "installer bytez" : payload); cb(true, ""); };
+    };
+    auto begin = [&](Rig& q) {
+      wait.clear();
+      closed = 0;
+      q.fr().updater.setIO(one);
+      q.fr().updater.setFeeds({"https://new-name/m.json"});
+      q.fr().updater.setOrigin("");
+      q.fr().updater.setBuild(1);
+      q.fr().cmds.run("help.checkUpdates");
+      q.settle(0.3);
+      q.click(q.findAny("Update and restart"));
+      q.settle(0.3);
+    };
+    {
+      Rig q(dirFor("updone"), out);
+      begin(q);
+      check(closed == 0 && q.findAny("Fortuan restarts by itself when done. You can keep working.") != nullptr, "One click: the window says that Fortuan restarts by itself");
+      q.shot("updates-one-click");
+      arrive();
+      check(closed == 1, "One click: with the window open it restarts as soon as the download is checked");
+      q.settle(8);
+      check(closed == 1 && !q.fr().updater.going(), "One click: it asks the app to close once; when it stays open, only another click tries again");
+      check(q.findAny("Restart and update") != nullptr, "One click: then the window offers the restart");
+      q.shot("updates-ready");
+      q.closeAll();
+      q.fr().shutdown();
+    }
+    {
+      Rig q(dirFor("updone2"), out);
+      begin(q);
+      wait = "Restarts when song stops.";
+      arrive();
+      q.settle(20);
+      check(closed == 0 && q.findAny(wait) != nullptr && q.findAny("Restart now") != nullptr, "One click: a song that plays is not cut off, the window says what it waits for");
+      q.shot("updates-waiting");
+      wait.clear();
+      q.settle(2);
+      check(closed == 0 && q.findAny("Restarts in a few seconds.") != nullptr, "One click: once the song stops there are a few seconds to say Later");
+      wait = "Restarts when song stops.";
+      q.settle(8);
+      check(closed == 0, "One click: the song plays again in those seconds: it waits again");
+      wait.clear();
+      q.settle(3);
+      check(closed == 0, "One click: and the seconds start over");
+      q.settle(5);
+      check(closed == 1, "One click: then it restarts by itself");
+      q.closeAll();
+      q.fr().shutdown();
+    }
+    {
+      Rig q(dirFor("updone3"), out);
+      begin(q);
+      q.click(q.findAny("Hide"));
+      q.settle(0.3);
+      q.fr().cmds.run("app.about");
+      q.settle(0.3);
+      arrive();
+      q.settle(10);
+      check(closed == 0 && q.findAny("updates") == nullptr, "One click, window hidden: it waits while another window is open");
+      q.closeAll();
+      q.settle(2.5);
+      check(closed == 0 && q.findAny("Restarts in a few seconds.") != nullptr, "One click, window hidden: the window comes back before the restart");
+      q.shot("updates-seconds");
+      q.click(q.findAny("Later"));
+      q.settle(20);
+      check(closed == 0 && q.fr().updater.state() == Updater::Ready, "One click: Later in those seconds stops the restart");
+      q.fr().cmds.run("help.checkUpdates");
+      q.settle(0.3);
+      q.click(q.findAny("Restart and update"));
+      check(closed == 1, "One click: after Later it is ready, and a click restarts at once");
+      q.closeAll();
+      q.fr().shutdown();
+    }
+    {
+      Rig q(dirFor("updone4"), out);
+      begin(q);
+      q.click(q.findAny("Hide"));
+      q.settle(0.3);
+      const size_t said = q.fr().notices.history().size();
+      corrupt = true;
+      arrive();
+      corrupt = false;
+      q.settle(8);
+      check(closed == 0 && !q.fr().updater.going() && q.fr().notices.history().size() > said, "One click, window hidden: a damaged download says so and never restarts");
+      q.fr().shutdown();
+    }
+  }
 
   {
     Json list = Json::object(), arr = Json::array();
@@ -632,7 +727,7 @@ void testUpdater(const std::string& out) {
     check(k.findAny("updates") == nullptr, "After going back that version does not come up by itself");
     k.fr().cmds.run("help.checkUpdates");
     k.settle(0.3);
-    check(k.findAny("Update now") != nullptr, "By hand it is still offered");
+    check(k.findAny("Update and restart") != nullptr, "By hand it is still offered");
     k.closeAll();
     k.fr().shutdown();
   }

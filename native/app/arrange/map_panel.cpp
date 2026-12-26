@@ -222,7 +222,7 @@ MapCorner::MapCorner(const Icon* icon, std::function<void()> click) : WebButton(
   YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
   YGNodeStyleSetPosition(node(), YGEdgeLeft, kIn);
   YGNodeStyleSetPosition(node(), YGEdgeBottom, kIn);
-  tip = "Spectrum: a see-through spectrum of the master (and the selected track) that floats over everything. Right-click: what the Map can show";
+  tip = "Spectrum: a see-through spectrum of the master (and selected track) over everything. Right-click: what the Map can show";
 }
 
 void MapCorner::paint(SkCanvas* c, const Ctx& x) {
@@ -355,7 +355,7 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
     auto both = [this](bool* other) { return [this, other] { if (!fSong->clipsOn && !fSong->soundOn) *other = true; sync(true); }; };
     p->chips->add<MapToggle>("Clips", &fSong->clipsOn, both(&fSong->soundOn), "Clips of every track");
     p->chips->add<MapToggle>("Sound", &fSong->soundOn, both(&fSong->clipsOn), "How loud the song is, under the clips. With the clips off the sound takes their place");
-    p->chips->add<MapToggle>("Auto", &fSong->autoOn, inv, "The automation, in its own strip at the foot (it shows once the song has some)");
+    p->chips->add<MapToggle>("Auto", &fSong->autoOn, inv, "A strip of automation at the foot (once the song has some)");
     p->onMenu = [this](SkPoint at) { songMenu(at); };
   }
   {  // the song's wave: scrolls with the playhead (task MWV)
@@ -371,7 +371,7 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
     p->chips->add<MapToggle>("Bars", &fWaveV->barLines, inv, "Bar lines and their numbers");
     p->chips->add<MapToggle>("Loud", &fWaveV->clipMarks, inv, "A red mark where the sound is too loud and clips");
     p->chips->add<MapToggle>("Follow", &fWaveV->follow, [this] { fWaveV->setFollow(fWaveV->follow); sync(true); },
-                             "Follow the playhead: the wave scrolls with it, also when you move it or jump back (off: the view stays put; drag to move it)");
+                             "Follow playhead: the wave scrolls with it, also when you move it (off: drag to move the view)");
   }
   {  // the spectrum: the curve, or the scrolling picture
     MapPane* p = pane('F');
@@ -389,7 +389,7 @@ ArrMapPanel::ArrMapPanel(ArrangeScreen* s) : fS(s) {
     choice(p->chips, [this] { return std::string(MapSpectrum::styleName(fSpecV->style)); },
            [this] { return pick("", fSpecV->style, MapSpectrum::kStyles, MapSpectrum::styleName, [this](int i) { fSpecV->style = (MapSpectrum::Style)i; sync(true); }).kids; }, "How spectrum is drawn");
     p->chips->add<MapToggle>("Grid", &fSpecV->grid, inv, "The frequency lines: 100 Hz, 1 kHz, 10 kHz");
-    p->chips->add<MapToggle>("Track", &trackSpec, inv, "The spectrum of the selected track, and of the tracks of selected clips, in its own colour");
+    p->chips->add<MapToggle>("Track", &trackSpec, inv, "Spectrum of the selected track and clips, in its own colour");
     p->chips->add<MapToggle>("Keys", &fSpecV->keys, inv, "A piano at the foot that names the strongest notes");
     p->onOver = [this](SkCanvas* c, const Ctx& x, const SkRect& b) {
       if (!fSpecV->grid || fSpecH->hidden()) return;
@@ -807,7 +807,7 @@ void ArrMapPanel::stereoMenu(SkPoint at) {
   withSubs(v.back(), MapStereo::styleSub);
   v.push_back({"-"});
   v.push_back(mapSwitch("Lines behind it", fStereo->grid, [this] { fStereo->grid = !fStereo->grid; sync(true); }));
-  v.push_back(mapSwitch("Do left and right agree", fStereo->agree, [this] { fStereo->agree = !fStereo->agree; sync(true); }, "+1 the same, 0 not related, \u22121 they cancel each other in mono"));
+  v.push_back(mapSwitch("Do left and right agree", fStereo->agree, [this] { fStereo->agree = !fStereo->agree; sync(true); }, "+1: the same. 0: not related. \u22121: they cancel each other in mono"));
   common(v, 'S');
   openMenu(*window(), std::move(v), at);
 }

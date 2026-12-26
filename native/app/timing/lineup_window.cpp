@@ -56,7 +56,7 @@ class Lineup : public rest::Sheet {
     fPct->mono().lines(1).width(44);
     b->add<View>()->grow();
     fListen = b->add<ui::Button>("▶ Both", [this] { listen(); });
-    fListen->tip = "The lead on the left, the second voice as it is in the song now on the right";
+    fListen->tip = "Left: the lead. Right: the second voice as it is now";
     b->add<ui::Button>("Close", [this] { close(); });
     fGo = b->add<ui::Button>("Line up", [this] { go(); });
     fGo->setOn(true);
@@ -212,7 +212,7 @@ class Lineup : public rest::Sheet {
     for (size_t i = 0; i < fList.size(); ++i) fNow[i] = S->clipValue(fList[i].id);
     fScreen->edited();
     fShown = fAmount;
-    note->setText("Lined up. How tight changes it further; Undo brings the clip back as it was.");
+    note->setText("Lined up. How tight changes it further; Undo brings the clip back.");
     fPic->invalidate();
   }
 
@@ -357,7 +357,7 @@ std::unique_ptr<rest::Sheet> lineUpWindow(ui::ArrangeScreen* a, const std::strin
     else if (t + d < n && plays(t + d)) lead = t + d;
   }
   if (lead < 0) { say(h, "No other audio plays at this moment: put the lead on a track of its own", 2); return nullptr; }
-  for (const std::string& s : ids) if (reversed(S->clipValue(s))) { say(h, "Turn Reverse off first: the words are matched in the recording as it was sung or played", 2); return nullptr; }
+  for (const std::string& s : ids) if (reversed(S->clipValue(s))) { say(h, "Turn Reverse off first: words are matched in the recording as it was", 2); return nullptr; }
   auto w = std::make_unique<Lineup>(a, ids, S->tracks[(size_t)lead].id, std::move(h));
   if (!w->load()) return nullptr;
   return w;

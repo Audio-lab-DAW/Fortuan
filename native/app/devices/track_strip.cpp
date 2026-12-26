@@ -1013,26 +1013,26 @@ bool TrackStrip::pointer(const PointerEvent& e, SkPoint p) {
         "Volume in dB. Drag, or click it to type a number",
         "Mute", "Solo", "Record (F9)",
         "Input monitor off: the input is not heard through this track. Right-click: pick from a list",
-        "Auto: the input is heard while the track is armed and stopped or recording. Lit when you are hearing it. Right-click: pick from a list",
+        "Auto: you hear the input while the track is armed and stopped or recording. Lit: you hear it now. Right-click: pick from a list",
         "In: the input is always heard through this track. Right-click: pick from a list",
-        "Pan. Drag sideways, double-click: the middle. The bright shape is the sound as it is now. Right-click: split it into a left and a right place",
-        "Width. Drag a side of the fan or the number: 0 % is mono, 100 % is as it was recorded, orange is wider than that. Double-click: 100 %",
-        "Bass mono: below this frequency left and right play the same bass, so the low end stays solid on a club system. Click: on / off. Drag: the frequency",
+        "Pan. Drag sideways. Double-click: the middle. Bright shape: the sound now. Right-click: separate left and right places",
+        "Width. Drag a side of the fan or the number. 0 %: mono. 100 %: as recorded. Orange: wider. Double-click: 100 %",
+        "Bass mono: below this frequency left and right play the same, for a solid low end in clubs. Click: on / off. Drag: the frequency",
         "What this track records",
         "Gain: how loud the track goes into its devices. Drag, Shift: fine. Double-click: 0 dB. Right-click: before or after the devices, automation",
-        "Auto gain: listens to three seconds of the track, then sets Gain so that the average sits at -18 dB and no peak goes over -6 dB. Click again to stop",
+        "Auto gain: listens for three seconds, then sets Gain to average -18 dB, with peaks at -6 dB at most. Click again to stop",
         "Phase: flips track's wave upside down",
         "Send: how much of the track goes to this return. Drag", "Send: how much of the track goes to this return. Drag",
         "Before the fader: the send stays as loud when you pull the volume down", "Before the fader: the send stays as loud when you pull the volume down",
-        "A return with a reverb or a delay, and this track sends to it",
-        "Dry: without the effects for a moment, to hear the difference (the instrument and note effects stay on)",
+        "A return with reverb or delay, fed by this track",
+        "Dry: without effects for a moment, to compare (instrument and note effects stay on)",
         "A: the first version of this track's devices. Drag it onto B to copy it there", "B: a second version of this track's devices, to compare. Drag it onto A to copy it there",
-        "Same loudness: Dry, A and B play equally loud, so you compare the sound and not the volume. It listens while a version plays. Only what you hear, an export stays as it is",
-        "How loud the whole song is over the last three seconds, and the target",
+        "Same loudness: Dry, A and B play equally loud, so you compare sound, not volume. It listens while a version plays. Exports stay as they are",
+        "Whole song's loudness over the last three seconds, and the target",
         "Hear song in mono", "Everything 20 dB quieter for a moment", "Left and right the other way round"};
     if (h != fHot) {
       fHot = h;
-      tip = h == None ? "" : fMaster && h == BassMono ? "Bass mono on the whole mix, before the Master's effects: below this frequency left and right play the same bass. Click: on / off. Drag: the frequency" : tips[h];
+      tip = h == None ? "" : fMaster && h == BassMono ? "Bass mono on the whole mix, before the Master's effects: below this frequency left and right play the same. Click: on / off. Drag: the frequency" : tips[h];
       if (h == Gain && !fFront) tip = "Gain, after the devices: a second volume, as in songs from before 1.859. Right-click: move it before the devices, automation";
       if (const int i = sendOf(h); i >= 0 && i < (int)fSends.size() && (h == Send0 || h == Send1)) tip = "Send to " + fSends[(size_t)i].name + ": how much of the track goes there. Drag, Shift: fine. Right-click: before or after the fader, other sends";
       if (h == Out) tip += ". Now: " + fOut;

@@ -317,7 +317,7 @@ bool CortexTrainer::update(Http* http, const std::string& dir, const std::string
   frame::Json cur = frame::Json::object();
   cur.set("dir", v);
   if (!ok || ec || !writeAll(dir + "/current.json", cur.dump()) || !ready(dir, platform, prog)) {
-    err = "the training helper could not be unpacked (it needs about 1 GB of free space)";
+    err = "the training helper could not be unpacked (needs about 1 GB free)";
     return false;
   }
   for (auto& e : fs::directory_iterator(P(dir), ec)) {  // the versions before it

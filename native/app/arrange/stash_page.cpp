@@ -201,7 +201,7 @@ class StashGrid : public View {
         mark(fHot);
         mark(fHot = i);
         cursor = i >= 0 ? Cursor::Point : Cursor::None;
-        tip = i < 0 ? "" : "Click to listen, double-click to put it at the playhead, or drag it onto a track";
+        tip = i < 0 ? "" : "Click to listen, double-click to put it at playhead, or drag it onto a track";
       }
       return false;
     }

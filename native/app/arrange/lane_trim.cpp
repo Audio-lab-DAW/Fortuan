@@ -294,7 +294,7 @@ void LaneHand::trimSay(SkCanvas* c, const Ctx& x, const std::string& t, float px
 
 std::string LaneHand::trimHint(int ti, int li, SkPoint p) const {
   switch (trimHit(ti, li, p).what) {
-    case TrimHit::Playhead: return "Drag up or down: set the value at the playhead, the whole line goes with it · Shift: fine";
+    case TrimHit::Playhead: return "Drag up or down: set the value at the playhead, the line follows · Shift: fine";
     case TrimHit::Dot: return "Trim dot · Drag: raise or lower the automation here · Double-click or right-click: delete it";
     case TrimHit::Trail: return "Trim line · Click: a dot · Drag up or down: raise or lower the automation here · Alt: the whole line";
     default: return {};

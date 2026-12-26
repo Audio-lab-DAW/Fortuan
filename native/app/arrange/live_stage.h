@@ -148,7 +148,7 @@ class StageFill : public View {
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void knobSpots(std::vector<KnobSpot>& out) const override { out.push_back({"lm:fill", bounds()}); }
-  std::string hintAt(SkPoint) const override { return "Hold: the Fill (key 0) · It lets go by itself when the next part takes over"; }
+  std::string hintAt(SkPoint) const override { return "Hold: the Fill (key 0) · Lets go when the next part takes over"; }
 
  private:
   ArrangeScreen* fS;

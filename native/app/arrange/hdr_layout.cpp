@@ -39,7 +39,7 @@ const Info kInfo[HpCount] = {
     {"out", "Output", "Choose master or a group"},
     {"sends", "Sends", "Send the track to a return, such as a shared reverb"},
     {"color", "Track colour", "Pick another colour"},
-    {"phase", "Invert phase", "Flip the polarity of the track, for example to fix a thin sounding double-miked drum"},
+    {"phase", "Invert phase", "Flip the track's polarity, for example to fix a thin double-miked drum"},
     {"mono", "Mono", "Sum track to mono"},
     {"mon", "Input monitor", "Hear what comes into an audio track while you record"},
 };

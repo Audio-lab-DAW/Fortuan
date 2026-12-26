@@ -20,8 +20,8 @@ void drawToolSign(SkCanvas* c, const std::string& id, SkPoint mid, SkColor ink);
 
 // the tools of everything that has steps (Step FX, Tape Stop, Step Sequencer, Arpeggiator): the first n move along and come back at the other
 // end, or all of them are made anew or go
-inline constexpr PicTool kEarlier = {"shl", "Earlier", "every step one place to the left, the first goes to the end"};
-inline constexpr PicTool kLater = {"shr", "Later", "every step one place to the right, the last goes to the start"};
+inline constexpr PicTool kEarlier = {"shl", "Earlier", "every step one place left, the first goes to the end"};
+inline constexpr PicTool kLater = {"shr", "Later", "every step one place right, the last goes to the start"};
 template <class T, class R> bool stepTool(std::vector<T>& st, const std::string& id, size_t n, const T& none, R random) {
   n = std::min(n, st.size());
   if (!n) return false;

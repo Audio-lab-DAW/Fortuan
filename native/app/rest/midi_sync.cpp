@@ -237,8 +237,8 @@ void fillSync(AppCore& app, Sheet* sh) {
     }
   }
   const int outs = (int)outNames(app).size();
-  sh->note->setText(outs ? std::to_string(outs) + " MIDI output" + (outs == 1 ? "" : "s") + ". The clock follows the song's tempo and its tempo changes; the time code the song's time."
-                         : "No MIDI outputs yet: connect a MIDI interface (the clock is ready and goes out as soon as one is there).");
+  sh->note->setText(outs ? std::to_string(outs) + " MIDI output" + (outs == 1 ? "" : "s") + ". The clock follows the song's tempo changes, the time code its time."
+                         : "No MIDI outputs yet. Connect a MIDI interface and the clock goes out.");
 }
 }  // namespace
 

@@ -278,7 +278,7 @@ BrowserDrawer::BrowserDrawer() {
   fl.name = "Own window";
   fl.icon = floatIcon;
   fl.run = [this] { if (onFloat) onFloat(!fFloating); };
-  fl.tip = "Make the Browser a window of its own (or drag it up by its pill)";
+  fl.tip = "Make Browser its own window (or drag its pill up)";
   fBFloat = fPill->addTool(std::move(fl));
   // ---- the search and what belongs to the tab
   View* tools = add<View>();
@@ -310,7 +310,7 @@ BrowserDrawer::BrowserDrawer() {
   fToolGap = tools->add<View>();
   fToolGap->grow(1);
   fBListen = tools->add<FaceButton>(FaceButton::Tick, "speaker", "Listen on click", [this] { setListen(!fListen); });
-  fBListen->tip = "One click plays an instrument's preset or a sample, while the song stands still. Your song stays as it is";
+  fBListen->tip = "One click plays a preset or sample while the song stands still. Your song stays as it is";
   fBSort = tools->add<FaceButton>(FaceButton::Drop, "sort", "Sort", [this] { sortMenu(); }, 0, "Sort");
   fBSort->tip = "The order: by name, last used, favourites, colour, kind or maker";
   fBGroups = tools->add<FaceButton>(FaceButton::Tick, "fill", "No groups", [this] { setGroups(!fGroups); });
@@ -1951,7 +1951,7 @@ void BrowserDrawer::rebuildList() {
       if (!k.items.empty()) S.push_back(std::move(k));
     }
     none = saved || own.size() ? "Nothing in your library with that name"
-                               : "Your library is empty. Press the floppy disk on a group of devices, or drag devices here by their name to save them";
+                               : "Your library is empty. Press the floppy disk on a device group, or drag devices here by their name";
   } else {
     const bool favs = fTab == Favourites, every = fTab == Everything;
     BrowseList::Section inst{"Instruments", 0xff7a8bff, {}}, fx{"Effects", 0xff4cc9f0, {}}, ip{"Instrument presets", 0xff7a8bff, {}}, fp{"Effect presets", 0xff4cc9f0, {}},
@@ -1971,8 +1971,8 @@ void BrowserDrawer::rebuildList() {
       for (auto& it : sounds.list(favs, fTag)) if (found(it)) snd.items.push_back(std::move(it));
     for (auto* s : every ? std::vector<BrowseList::Section*>{&inst, &fx, &lib, &ip, &fp, &snd} : std::vector<BrowseList::Section*>{&lib, &inst, &ip, &fx, &fp, &snd}) if (!s->items.empty()) S.push_back(std::move(*s));
     none = !fQuery.empty() ? "Nothing in here with that name"
-           : favs ? "No favourites yet. Click the star at the right end of a device, a preset or a sample"
-                  : "Nothing has tag " + fTags.name(fTag) + " yet. Click the dot beside a star, or right-click a device, a preset or a sample";
+           : favs ? "No favourites yet. Click the star beside a device, preset or sample"
+                  : "Nothing has tag " + fTags.name(fTag) + " yet. Click the dot beside a star, or right-click a device, preset or sample";
   }
   if (!fGroups && !S.empty() && !(deviceMode() && (!fGroup.empty() || fOnly == Recents))) {
     BrowseList::Section one{deviceMode() ? (fOnly == Plugins ? "All plug-ins" : fInst ? "All instruments" : "All effects") : fTab == Presets ? "All presets" : fTab == Everything ? "Everything" : fTab == Library ? "Your library" : fTab == Favourites ? "All favourites" : fTags.name(fTag),

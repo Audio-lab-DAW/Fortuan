@@ -36,10 +36,13 @@ tools/native-app/splash-wall/README.md. The turning axolotl of the earlier splas
 - **When it looks:** after the start (once the splash is gone) and when the app comes to the front, at most every 4 hours, never while the song plays, records or runs the
   benchmark; no timer. Settings > General > Look for new versions by itself turns that off. By hand: Help > Check for Updates, or Settings. A copy
   without a build number (built by hand) never looks by itself; self-tests, benchmark runs and tests have no `Host::appPath()` and no updater at all.
-- **What happens** (`core/app_update.cpp` connects `frame/updater.*`, `ai/net.h` and `frame/update_install.*`): Update now downloads into
+- **What happens** (`core/app_update.cpp` connects `frame/updater.*`, `ai/net.h` and `frame/update_install.*`): one click on Update and restart downloads into
   `<settings>/updates` on a worker, checks size and SHA-256, unpacks (Mac `ditto`, Windows `tar.exe`), checks the signature seal on the Mac, and
-  starts the new program once with `--update-probe`: it must say the manifest's version and build. Then the window offers "Restart and update".
-  Only that click closes the app, through the normal `app.quit`.
+  starts the new program once with `--update-probe`: it must say the manifest's version and build. Then the app restarts by itself, through the
+  normal `app.quit` (Ilja, 26 Dec 2026: one click, and the button says that it restarts). It never cuts anything off (`AppFrame::updateStep`): while the
+  song plays, a recording, the benchmark or an export runs, Live is open, or something else is open in the window, it waits and says for what. After
+  such a wait, or when the window was hidden, the window shows "Restarts in a few seconds." for 5 s with Later and Restart now. After Later the
+  download stays ready ("Restart and update"). Songs come back as they are, unsaved work too; with Reopen last song off it asks first.
 - **The swap:** when the app really closes, the NEW program is started from the unpacked folder with `--update-finish`. It waits until the old
   process is gone, copies the new files beside the old ones, renames them into place, and opens the app. Any failure puts the old files back and
   opens the old app. The next start tells the result once. On Windows only the package's own entries are replaced.

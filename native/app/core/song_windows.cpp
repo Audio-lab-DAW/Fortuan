@@ -198,7 +198,7 @@ void AppCore::openNewSong() {
   std::vector<frame::Template> own;
   if (fFrame->myTemplates) own = fFrame->myTemplates();
   if (own.empty()) {
-    b->add<Label>("No templates yet. Set up tracks, instruments, effects and routing the way you like to start, then save them as a template.", 1, Label::Mut)->lines(2);
+    b->add<Label>("No templates yet. Set up tracks, instruments, effects and routing, then save them as a template.", 1, Label::Mut)->lines(2);
   } else {
     View* to = nullptr;
     if (own.size() > 4) {

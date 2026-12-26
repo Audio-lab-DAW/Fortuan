@@ -85,9 +85,7 @@ void paintOver(const song::Song& s, SkCanvas* c, const SkRect& r, double x0, dou
 }
 
 // ---------------------------------------------------------------- the energy arc: its own lane under the ruler, as in the old app
-constexpr const char* kArcTip = "Energy arc: how much is going on over the song, from three things measured on every track: loudness (cyan), how many tracks play "
-    "(violet) and brightness (amber). Energy is a made-up blend of them: 55% loudness, 25% tracks playing, 20% brightness. Point at it to see the three apart, "
-    "click to move the playhead there, right-click to compare with a typical arc.";
+constexpr const char* kArcTip = "Energy arc: how much goes on over the song. Loudness (cyan), tracks playing (violet) and brightness (amber), blended 55, 25 and 20%. Point: see the three apart. Click: move the playhead. Right-click: compare with a typical arc.";
 constexpr SkColor kLoudC = 0xff4cc9f0, kCountC = 0xffb583ff, kBrightC = 0xffffb547;
 
 double pctOf(std::vector<double> v, double q) {
@@ -509,8 +507,7 @@ void openDrawArc(AppCore& app) {
     redraw(*ap);
   });
   r->add<ui::Button>("Measure again", [ap] { MixStore::of(*ap, MixStore::Arc).again(); });
-  sh->note->setText("Drag the energy you want over the song (amber). The song's measured energy is the blue line; in the energy lane under the "
-                    "ruler the parts that fall short of your line are marked red.");
+  sh->note->setText("Drag the energy you want over the song (amber). Blue: the measured energy. Red in the energy lane: parts below your line.");
   showArc(app, true);
 }
 
@@ -537,7 +534,7 @@ void fillPhrases(AppCore& app, Sheet* sh) {
     row->add<ui::Label>(std::string(c.ok ? "\xE2\x9C\x93 " : "\xE2\x9C\x97 ") + c.what, 2, c.ok ? ui::Label::Ink : ui::Label::Accent, 600);
     row->add<ui::Label>(c.why, 1, ui::Label::Mut);
   }
-  sh->note->setText("Phrase lines show on the arrangement while this window is open (every fourth one thicker).");
+  sh->note->setText("Phrase lines show while this window is open (every fourth one thicker).");
 }
 
 // ---------------------------------------------------------------- the build designer
@@ -599,7 +596,7 @@ bool buildIt(AppCore& app) {
   S->squashSince(before, "Build designer");
   A->edited(true);
   char m[96];
-  std::snprintf(m, sizeof m, "Build from bar %d to the drop at bar %d (one undo step)", (int)(a / 4) + 1, (int)(b / 4) + 1);
+  std::snprintf(m, sizeof m, "Build from bar %d to a drop at bar %d (one undo step)", (int)(a / 4) + 1, (int)(b / 4) + 1);
   app.ui().notify(m, 1);
   return true;
 }
@@ -676,7 +673,7 @@ void installViews(AppCore& app, Reg& C) {
     redraw(*ap);
   });
   C("arr.build", "Build designer…", "Arrange", "build riser roll snare swell drop", [ap] { openBuild(*ap); });
-  C("ni.energyArc", "Energy arc on / off (loudness, tracks playing and brightness over the song)", "View", "energy arc loudness intensity", [ap] {
+  C("ni.energyArc", "Energy arc on / off (loudness, tracks playing and brightness)", "View", "energy arc loudness intensity", [ap] {
     if (!songOf(*ap)) return needSong(*ap);
     showArc(*ap, !over().arc);
     ap->ui().notify(over().arc ? "Energy arc: loudness, tracks playing and brightness over the song. Point at it to see the three apart." : "Energy arc off", 0);

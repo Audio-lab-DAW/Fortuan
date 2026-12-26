@@ -27,11 +27,11 @@ const char* kSub[] = {"A repeating wave, in time or free", "Random values: steps
                       "Follows the level of another track (ducking, pumping)", "How hard a pad or key is pressed",
                       "Moving particles: up to 8 controls each follow one particle",
                       "A dot that travels along a shape, also one you draw: up to 8 controls follow it",
-                      "Water with floats: every wave lifts up to 8 controls, notes and hits throw stones in",
+                      "Water with floats: each wave lifts up to 8 controls, notes and hits throw stones in",
                       "A small sky with a forecast: wind, warmth, pressure and rain move up to 8 controls together",
                       "Knots on elastic threads: pull one and up to 16 controls swing together",
                       "Up to five settings of this device as dots on a pad: one finger glides between them",
-                      "Counts how often a part of the song has come round, up to the number you set"};
+                      "Counts how often a song part has come round, up to your number"};
 
 void face(SkCanvas* c, const SkRect& r, SkColor fill, SkColor line) {
   SkPaint p;

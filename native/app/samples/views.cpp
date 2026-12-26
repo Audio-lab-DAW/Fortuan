@@ -349,7 +349,7 @@ SampleBrowser::SampleBrowser(Library& lib, SampleHost& host, bool compact, Sound
     fCards = fCardScroll->content()->add<dev::BrowseList>(&fPics);
     fColumns = body->add<dev::ColumnsView>(&fPics);
     fColumns->grow(1);
-    fCards->help = fColumns->help = "Click to pick it, double-click to hear it, or drag it onto a track. The star makes it a favourite";
+    fCards->help = fColumns->help = "Click: select. Double-click: hear it. Or drag it onto a track. The star makes it a favourite";
     auto pick = [this](const std::string& path, int clicks) { focus(); select(path); if (clicks > 1) previewSelected(); };
     auto drag = [this](const dev::BrowseItem& it, int phase, SkPoint win) { if (Sample s; onDrag && fLib.get(it.path, &s)) onDrag(s, phase, win); };
     auto tags = [this](const dev::BrowseItem& it, SkPoint at) { if (Sample s; tagMenu && window() && fLib.get(it.path, &s)) openMenu(*window(), tagMenu(s), at); };
@@ -698,7 +698,7 @@ void SampleBrowser::footer() {
   const State s = fSound ? fSound->state() : State::Unavailable;
   const bool ready = s == State::Ready;
   fSearch->setPlaceholder(ready ? "Search name or sound\xE2\x80\xA6" : "Search name, tag, key, bright\xE2\x80\xA6");
-  fSearch->tip = ready ? "Search by name, tag, kind or key, or say what it sounds like (dog, car alarm, rain)"
+  fSearch->tip = ready ? "Search by name, tag, kind, key or sound (dog, car alarm, rain)"
                        : "Search samples by name, tag, kind, key or sound (bright, dark, short\xE2\x80\xA6)";
   const std::string line = soundLine();
   fMoves = todo > 0 || s == State::Downloading || s == State::Preparing || (ready && !line.empty());
@@ -1201,7 +1201,7 @@ class ClipLogPane : public View {
       if (p) fHost.why(*p);
       else if (auto L = fLog.newestFirst(); !L.empty()) fHost.why(L[0]);
     });
-    fWhy->tip = "What adds up at the place you clicked, or else at the newest one";
+    fWhy->tip = "What adds up where you clicked, or at the newest one";
     fClear = top->add<Button>("Clear", [this] { fLog.clear(); rebuild(); });
     fClear->tip = "Forget every place that clipped";
     fTop = top;

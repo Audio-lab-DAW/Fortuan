@@ -441,7 +441,7 @@ void DevicePanel::eqBands() {
     d->defaultValue = (float)q->toNorm(q->def);
     d->bipolar = q->lo < 0 && q->hi > 0;
     d->format = [q](float t) { return q->format(q->fromNorm(t)); };
-    d->tip = k == "band.dr" ? "How far the band moves when its own part of the sound gets loud" : k == "band.th" ? "Level it starts to react at" : q->label;
+    d->tip = k == "band.dr" ? "How far the band moves when its own range gets loud" : k == "band.th" ? "Level it starts to react at" : q->label;
     d->onChange = [this, q](float t) {
       if (fSyncing || fBand < 0) return;
       Band& b = fS.bands[fBand];

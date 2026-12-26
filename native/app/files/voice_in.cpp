@@ -631,7 +631,7 @@ void VoiceIn::ask(const std::string& track, VoiceAsk what, SkPoint at) {
           if (again) testEnds(track);
           fFrame.prefs.set("audio.input", Json(uid));
           if (again) test(track, true);
-          fWin.notify("Fortuan listens to and records from this input now (also in Settings > Audio).", 0);
+          fWin.notify("Fortuan listens to and records from this input (also in Settings > Audio).", 0);
           if (onChange) onChange(track);
         }));
       }
@@ -719,7 +719,7 @@ void VoiceIn::level(const std::string& track) {
       state(track, VoiceLive::Bad, "Only silence comes in: pick another input or channel");
       if (fSilent == 3) fF.syncMonitor(true);  // once more, from the start
 #ifdef __APPLE__
-      if (fSilent == 6) fWin.notify("The microphone gives only silence. If it is the right input: switch Fortuan off and on again in System Settings > Privacy & Security > Microphone, then start Fortuan again.", 3);
+      if (fSilent == 6) fWin.notify("The microphone gives only silence. If it is the right input: switch Fortuan off and on again in System Settings > Privacy & Security > Microphone, then restart Fortuan.", 3);
 #else
       if (fSilent == 6) fWin.notify("The microphone gives only silence. Pick another input or channel in Cortex.", 3);
 #endif

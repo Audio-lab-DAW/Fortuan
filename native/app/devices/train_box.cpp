@@ -54,7 +54,7 @@ TrainBox::TrainBox(Host h) : fHost(std::move(h)) {
   fList = left->add<ui::ScrollView>();
   fList->height(98).alignSelf(3);
   fAdd = left->add<Button>("Add recordings\xE2\x80\xA6", [this] { addMenu(); })->drop();
-  fAdd->tip = "Choose audio files or recordings of this song. You can also drop files here. One instrument or voice, one note at a time, 5 to 15 minutes in all";
+  fAdd->tip = "Choose audio files or recordings of this song, or drop files here. One instrument or voice, one note at a time, 5 to 15 minutes in all";
 
   View* right = add<View>();
   right->gap(5).width(kRight).shrink(0);
@@ -143,7 +143,7 @@ void TrainBox::fill() {
     x->shrink(0);
   }
   if (v->takes.empty()) {
-    auto* l = c->add<Label>("One instrument or one voice, one note at a time, 5 to 15 minutes in all. Drop audio files here or add them below.", 1, Label::Dis);
+    auto* l = c->add<Label>("One instrument or voice, one note at a time, 5 to 15 minutes in all. Drop audio files here or add them below.", 1, Label::Dis);
     l->width(kLeft - 12);
   }
   relayout();

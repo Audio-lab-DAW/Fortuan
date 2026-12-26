@@ -238,7 +238,7 @@ void drawLoudHistory(SkCanvas* c, const Ctx& x, const LoudModel& m, const SkRect
 LoudButton::LoudButton(LoudModel& m, std::function<void()> f) : WebButton("", nullptr, std::move(f)), fM(m), fAlive(m.alive) {
   m.button = this;
   onFn = [this] { return fM.window != nullptr; };
-  tip = "Master loudness: how loud the last 3 seconds were (LUFS). The dot is level with the mark on target, above it when louder, below it when quieter. Click: details and history. Right-click: the target";
+  tip = "Master loudness over the last 3 seconds (LUFS). Dot above the mark: louder than the target. Below: quieter. Click: details and history. Right-click: the target";
 }
 LoudButton::~LoudButton() { if (!fAlive.expired() && fM.button == this) fM.button = nullptr; }
 
@@ -342,7 +342,7 @@ void LoudWindow::numbers() {
     t = "Whole song so far measures " + fixed1(fM.I) + " LUFS, within 1 dB of " + trimmed(T.lufs) + ".";
   } else if (d > 0) {
     h = fixed1(d) + " dB louder than " + trimmed(T.lufs) + " LUFS.";
-    t = std::string(T.name) + " will turn it down by about that much, so extra limiting buys nothing there.";
+    t = std::string(T.name) + " will turn it down by about that much, so more limiting gains nothing there.";
   } else {
     h = fixed1(-d) + " dB quieter than " + trimmed(T.lufs) + " LUFS.";
     t = "Raise the level before the limiter, or accept that it plays quieter.";

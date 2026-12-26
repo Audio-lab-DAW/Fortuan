@@ -279,7 +279,7 @@ void PushEditor::rebuild() {
   play->setOn(fPlay);
   play->tip = "On: a click on the picture presses the Push's button or pad. Off: a click chooses it";
   top->add<Button>("Save to a file", [this] { saveFile(); });
-  top->add<Button>("Load a file", [this] { loadFile(); })->tip = "Also a file saved by the Push 1 editor of the old app";
+  top->add<Button>("Load a file", [this] { loadFile(); })->tip = "Also files from the old app's Push 1 editor";
   ui::addWinTab(this, head, "Push editor", {}, [this] {
     PushMap& map = fC.hub().pushMap();
     MenuItem mine{"Use my settings", [this] { PushMap& m = fC.hub().pushMap(); m.setOn(!m.on()); }};
@@ -312,7 +312,7 @@ void PushEditor::side(View* v) {
   PushMap& map = fC.hub().pushMap();
   v->add<Label>(c->label, 3, Label::Ink, 600);
   if (c->kind != PushControl::Button || c->id == "shift") {
-    v->add<Label>(c->kind == PushControl::Pad    ? "The pads play notes, drums, clips or chords. Hold Note on the Push for the Chord Match pads and their colours."
+    v->add<Label>(c->kind == PushControl::Pad    ? "Pads play notes, drums, clips or chords. Hold Note on the Push for Chord Match pads and colours."
                   : c->kind == PushControl::Knob ? "The knobs follow what the Push shows on its screen: a device, the volumes or the pans."
                   : c->kind == PushControl::Strip ? "Touch strip bends note."
                   : c->kind == PushControl::Screen ? "The screen shows what the knobs and buttons do now."

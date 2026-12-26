@@ -260,7 +260,7 @@ class AboutView : public View {
     fCopy = fAll->add<AboutButton>("Copy details", AboutButton::Face, [win, info] { win->host().setClipboardText(info); win->notify("Copied", 1); });
     fCopy->tip = "Copies the version, the system and the build, for a report";
     fUpd = add<AboutButton>("Check for updates", AboutButton::Main, [this, win, f = i.checkUpdates] { win->closeLayer(this); if (f) f(); });
-    fUpd->tip = "Looks for a newer Fortuan, shows what is new and installs it inside the app";
+    fUpd->tip = "Looks for a newer Fortuan, shows what is new and installs it";
     fX = add<AboutButton>("Close", AboutButton::Cross, [this, win] { win->closeLayer(this); });
     fX->tip = "Close (Esc)";
     fPic = add<AboutPicture>();  // last: what moves in it is drawn only where no later part of the window lies

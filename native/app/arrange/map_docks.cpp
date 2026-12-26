@@ -45,7 +45,7 @@ MapDock& ArrangeScreen::newDock(ArrMapPanel* m) {
   d.tabOwn = std::move(tab);
   d.tab->onClick = [this, &d] { toggleMap(d.map, true); };
   d.tab->onMenu = [this, &d](SkPoint at) { mapMenu(at, d.map); };
-  d.tab->tip = "Show or hide the Map: the song, its wave, the spectrum, the stereo picture and the levels. While the Map is only up under the pointer, a click keeps it. Its size: drag the Map's edge. Right-click: move it to another side of the window";
+  d.tab->tip = "Show or hide the Map: song, wave, spectrum, stereo picture and levels. While it only shows under the pointer, click to keep it. Drag its edge: size. Right-click: another side of the window";
   return d;
 }
 

@@ -84,7 +84,7 @@ class GenerateWindow : public ui::Box {
       d->tip = tip;
       return d;
     };
-    fKindD = drop("Make", "Drums, bass, a melody or chords; Follow listens to another clip; Edit changes the notes that are there", [this] { kindMenu(); });
+    fKindD = drop("Make", "Drums, bass, a melody or chords. Follow: listens to another clip. Edit: changes the notes that are there", [this] { kindMenu(); });
     fGenre = drop("Style", "Style: it sets everything below", [this] { genreMenu(); });
     fRole = drop("Sound", "What it is for, and your own presets", [this] { roleMenu(); });
     fKey = drop("Key", "The key: the note editor's, until you pick one here", [this] { keyMenu(); });
@@ -101,7 +101,7 @@ class GenerateWindow : public ui::Box {
     fTake->oneLine().center().width(84);
     fNext = fTakeRow->add<Button>("▶", [this] { go(1); });
     fNext->tip = "Next take";
-    fTakeRow->add<Button>("New take", [this] { newTake(); })->tip = "Another one with the same settings. The takes before it are kept, and so are drums you set by hand";
+    fTakeRow->add<Button>("New take", [this] { newTake(); })->tip = "Another one with the same settings. Earlier takes and drums set by hand are kept";
     fTakeRow->add<View>()->grow();
     fBarsLab = fTakeRow->add<Label>("Bars", 2, Label::Lab);
     fBars = fTakeRow->add<ui::NumberField>(4, 1, 64, "", 0);
@@ -242,7 +242,7 @@ class GenerateWindow : public ui::Box {
   View* length(View* g, std::function<double&()> v, std::function<double()> res, std::function<bool*()> tie, const char* longest = "Until next") {
     constexpr double kEnd = .95;
     auto at = [=] { bool* t = tie(); const double f = gen::lenTo(v(), res()); return (t && *t) || (!t && f > .999) ? 1.0 : std::min(f, 1.0) * kEnd; };
-    return slider(g, "Note length", "From a twentieth of a step; at the right end each note lasts until the next one", at,
+    return slider(g, "Note length", "From a twentieth of a step. Far right: each note lasts until the next", at,
                   [=](double f) {
                     const bool end = f > (1 + kEnd) / 2;
                     if (bool* t = tie()) *t = end;
@@ -309,7 +309,7 @@ class GenerateWindow : public ui::Box {
     whole(g, "Note", "Key it plays", [E]() -> int& { return E().pitch; }, 12, 96, [](int v) { return pr::noteName(v); });
   }
   void hits(View* g, std::function<gen::Eu&()> E, float width, std::function<void()> first = {}) {
-    View* r = slider(g, "Hits", "How many of the steps sound, spread as evenly as they can be", [E] { return E().steps > 0 ? (double)E().hits / E().steps : 0.0; },
+    View* r = slider(g, "Hits", "How many steps sound, spread as evenly as possible", [E] { return E().steps > 0 ? (double)E().hits / E().steps : 0.0; },
                      [E, first](double f) { if (first) first(); gen::setHits(E(), (int)std::lround(f * E().steps)); }, [E] { return std::to_string(E().hits); });
     r->width(width);
   }
@@ -389,7 +389,7 @@ class GenerateWindow : public ui::Box {
     choice(m, "Form", "Which bars repeat", {{"AABA", "A A B A"}, {"ABAB", "A B A B"}, {"AAAA", "One bar repeats"}, {"free", "Free, no repeats"}}, [M]() -> std::string& { return M().form; });
     length(m, [M]() -> double& { return M().len; }, [M] { return M().res; }, [] { return (bool*)nullptr; });
     View* r = grid(fRest[gen::Tune]);
-    whole(r, "Largest step", "How far the melody may move at once, in notes of the key", [M]() -> int& { return M().leap; }, 1, 8, [](int v) { return std::to_string(v); });
+    whole(r, "Largest step", "How far the melody may jump, in notes of the key", [M]() -> int& { return M().leap; }, 1, 8, [](int v) { return std::to_string(v); });
     number(r, "Step size", "How long one step is", stepSizes(), [M]() -> double& { return M().res; });
     whole(r, "Swing", "Delays every second step; 50% is straight", [M]() -> int& { return M().swing; }, 50, 75, pct);
     looseSlider(r);
@@ -412,7 +412,7 @@ class GenerateWindow : public ui::Box {
     choice(g, "Voicing", "How the notes of a chord are laid out", {{"lead", "Smooth changes"}, {"close", "Close"}, {"drop2", "Open (drop 2)"}, {"spread", "Wide"}}, [C]() -> std::string& { return C().voi; });
     number(g, "Each chord", "How long each chord lasts", chordBars(), [C]() -> double& { return C().bars; });
     looseSlider(g);
-    onOff(g, "Write song's chords", "Apply also writes the chords onto the song's chord lane, so other tracks can follow them", [C]() -> bool& { return C().song; });
+    onOff(g, "Write song's chords", "Apply also writes the chords to the song's chord lane, for other tracks", [C]() -> bool& { return C().song; });
     fChordLen = length(g, [C]() -> double& { return C().len; }, [] { return .25; }, [] { return (bool*)nullptr; }, "As chord");
   }
   void pageFollow() {
@@ -456,7 +456,7 @@ class GenerateWindow : public ui::Box {
   }
   void kindMenu() {
     static const char* T[] = {"A kit of five drums, each with its own steps", "A bass that follows chords", "Melodies, plucks, arpeggios and bass lines", "Chord progressions",
-                              "Listens to another clip and makes something that follows its key and chords", "Changes notes that are there: the selected ones, or the whole clip"};
+                              "Listens to another clip and follows its key and chords", "Changes notes that are there: the selected ones, or the whole clip"};
     std::vector<ui::MenuItem> items;
     for (int k = 0; k < gen::kKinds; ++k) {
       items.push_back(entry(kindName(k), gen::kindOf(S) == k, [this, k] { setKind((gen::Kind)k); }));
@@ -546,7 +546,7 @@ class GenerateWindow : public ui::Box {
     };
     put("Save MIDI file", "The notes as a file for another program", [this] { saveMidi(); });
     if (fAi.bridge.startLoop)
-      put("Start me a loop", "Drums, bass and chords in this style and key as new tracks, looped at the playhead. One undo", [this] {
+      put("Start me a loop", "Drums, bass and chords in this style and key as new tracks, looped at playhead. One undo", [this] {
         cancel();
         MusicKey k;
         k.root = fT.key.root;
@@ -557,7 +557,7 @@ class GenerateWindow : public ui::Box {
     ui::MenuItem line;
     line.label = "-";
     items.push_back(line);
-    put("Save as my preset…", "Keep these settings under a name of your own, in the Sound menu", [this] {
+    put("Save as my preset…", "Keep these settings under your own name, in the Sound menu", [this] {
       fName->setValue(S.mine);
       fNameRow->setHidden(false);
       window()->focus(fName);

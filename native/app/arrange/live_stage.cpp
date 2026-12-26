@@ -277,7 +277,7 @@ bool StageHolds::pointer(const PointerEvent& e, SkPoint p) {
 }
 void StageHolds::hoverChanged() { if (!hovered() && fHot >= 0) { fHot = -1; invalidate(); } }
 std::string StageHolds::hintAt(SkPoint p) const {
-  return at(p) < 0 ? std::string() : fS->livePlay().on() ? "Click: this track stays in its part while the others change, or lets go" : "Hold works while Live is on";
+  return at(p) < 0 ? std::string() : fS->livePlay().on() ? "Click: keep this track in its part while others change, or let go" : "Hold works while Live is on";
 }
 
 // ============================================================================================ the pad and the Fill key
@@ -381,12 +381,12 @@ LiveStage::LiveStage(ArrangeScreen* s) : Box(Box::Panel, 6, true), fS(s), fW(sW)
   bar->row().alignItems(1).gap(6).height(24);
   bar->add<Label>("Macros of", 2, Label::Lab)->oneLine();
   fPart = bar->add<Button>("", [this] { partItems(under(fPart)); })->drop();
-  fPart->tip = "Whose macros these are. They follow the part that plays, or stay on one so you can prepare it";
+  fPart->tip = "Whose macros these are. They follow the playing part, or stay on one so you can prepare it";
   bar->add<View>()->grow();
   fMix = bar->add<Button>("", [this] { if (window() && part() >= 0) openMenu(*window(), fS->partMixItems(part()), under(fMix)); })->drop();
-  fMix->tip = "Levels, pans, sends, Mutes and knobs this part holds. They come back whenever it plays in Live, and the song keeps its own";
+  fMix->tip = "Levels, pans, sends, Mutes and knobs this part holds. They return whenever Live plays it; the song keeps its own";
   fGlide = bar->add<Button>("", [this] { glideItems(under(fGlide)); })->drop();
-  fGlide->tip = "When this part takes over, its values are there at once or glide in over this time";
+  fGlide->tip = "This part's values jump in at once, or glide in over this time";
   View* low = add<View>();
   low->row().gap(8).height(kHands);
   View* dials = low->add<View>();
@@ -599,7 +599,7 @@ void openHandMenu(ArrangeScreen* fS, int p, int m, SkPoint at) {
     const double r = fS->partHand(p, m).r;
     MenuItem q = entry("Chance", {});
     q.chips = true;
-    q.tip = "Each time the part comes round, the macro stands somewhere else inside this range";
+    q.tip = "Each time the part comes round, the macro lands elsewhere in this range";
     for (const auto& [name, w] : {std::pair{"Off", 0.0}, {"±5 %", 0.05}, {"±10 %", 0.1}, {"±25 %", 0.25}, {"±50 %", 0.5}, {"All of it", 1.0}}) q.kids.push_back(choice(name, std::fabs(r - w) < 1e-6, [fS, m, id, w = w] {
       const int i = fS->song()->partById(id);
       if (i < 0) return;

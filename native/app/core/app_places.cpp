@@ -220,7 +220,7 @@ void AppCore::placesDrag(const places::Drag& d, int phase, SkPoint win) {
         song::Song* now = fArr ? fArr->song() : nullptr;
         const int t = now == S && !id.empty() ? now->trackIndex(id) : -1;
         if (now == S && (id.empty() || t >= 0)) placeSound(path, t, L.beat);
-        else fUi.notify("The sound is on this computer now. Its place in the song is gone, so drag it in again from the Splice tab", 0);
+        else fUi.notify("The sound is on this computer now, but not in the song. Drag it in again from the Splice tab", 0);
       });
     } else if (d.kind == places::Drag::Audio) placeSound(d.path, L.track, L.beat);
     else placeTracks(d.path, d.tracks, L.track);

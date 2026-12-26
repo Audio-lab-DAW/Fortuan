@@ -356,7 +356,7 @@ class MousePage : public View {
     if (!fMouse) return;
     if (b >= 0) window()->focus(fMouse);  // for Escape
     else fGive = Tool::Menu;
-    say(b >= 0 ? "Now press " + nameOf(b) + " on your mouse, once, with the pointer over the picture. If nothing happens, your mouse sends nothing for it: give it a key in the mouse's own program" : "");
+    say(b >= 0 ? "Now press " + nameOf(b) + " on your mouse once, with the pointer over the picture. If nothing happens, give it a key in the mouse's own program" : "");
     fMouse->invalidate();
   }
   // picture button b sends code c from now on; the two change places where another one had it
@@ -364,7 +364,7 @@ class MousePage : public View {
     const Tool give = fGive;
     learn(-1);
     if (c < 2 && b > 1) {
-      say(triggerName({0, c}) + " is the button you click with. Press another one, or give this one a key in your mouse's own program");
+      say(triggerName({0, c}) + " is your click button. Press another one, or give this one a key in the mouse's own program");
       return;
     }
     const int was = code(b), other = buttonOf(c);
@@ -387,7 +387,7 @@ class MousePage : public View {
     }
     fDragAt = toLocal(win);
     const Drop d = dropAt(win);
-    say(d.b >= 0 ? "Drop it on " + nameOf(d.b) : d.bit ? "Drop it here: " + triggerKeys(d.bit) + " and a click has this tool" : d.key != Key::Unknown ? (canHold(d.key) ? holdSays(d.key, t) : Registry::shortcutText(d.key, 0) + " keeps its own job. Drop it on a letter, a number, a sign or an F key") :
+    say(d.b >= 0 ? "Drop it on " + nameOf(d.b) : d.bit ? "Drop it here: " + triggerKeys(d.bit) + " and a click has this tool" : d.key != Key::Unknown ? (canHold(d.key) ? holdSays(d.key, t) : Registry::shortcutText(d.key, 0) + " keeps its own job. Drop it on a letter, number, sign or F key") :
         fDragOwn ? "Let go here to take the tool away" : "Drop it on a button of the mouse, or on a key");
     invalidate();
   }
@@ -420,7 +420,7 @@ class MousePage : public View {
 
   // on a key: it is a hold key, whatever else was held while the tool was dropped. One that comes from another place moves
   void drop(Tool t, Key key) {
-    if (!canHold(key)) { say(Registry::shortcutText(key, 0) + " keeps its own job: a tool can sit on a letter, a number, a sign or an F key"); return; }
+    if (!canHold(key)) { say(Registry::shortcutText(key, 0) + " keeps its own job. Tools can sit on a letter, number, sign or F key"); return; }
     if (fDragOwn && holdOf(key) == fDragFrom) { say(""); return; }
     if (fDragOwn) remove(fDragFrom);
     assign(holdOf(key), t);
@@ -561,7 +561,7 @@ class MousePage : public View {
     for (int b = 0; b < (int)sends.size(); ++b) fMap[b] = sends[(size_t)b];
     fMouse->setModel(m);
     const size_t n = fHeard.size();
-    say(!n ? "Fortuan doesn't know this mouse yet. Keep the pointer over the picture and press each of its buttons once: left, right, the wheel, then all the others"
+    say(!n ? "Fortuan doesn't know this mouse yet. With the pointer over the picture, press each button once: left, right, wheel, then the others"
            : (n == 1 ? std::string("1 button") : std::to_string(n) + " buttons") + " so far. Press the next one, or choose “That's all of them”");
   }
 
@@ -580,7 +580,7 @@ class MousePage : public View {
     if (!fLine) return;
     std::string s = fSay.empty() ? fSaid : fSay;
     if (s.empty() && fMods) s = "With " + triggerKeys(fMods) + " held the mouse has these tools. Press a button to see it, once more to choose its tool";
-    if (s.empty()) s = "Press a button over the mouse or the square to see which it is, once more for its tools. Or drag a tool onto it";
+    if (s.empty()) s = "Press a button over the mouse or the square to find it, again for its tools. Or drag a tool onto it";
     fLine->setText(s);
     fLine->setRole(fLearn >= 0 || fAsk >= 0 || fFind ? Label::Accent : Label::Lab);
   }
@@ -759,7 +759,7 @@ class MousePage : public View {
     if (Tool t; toolOfCommand(c, t)) {
       k.icon = [t](SkCanvas* cv, const SkRect& r, SkColor col) { drawToolIcon(cv, t, r, col); };
       k.color = tint();
-      k.tip = Registry::shortcutText(key, m) + ": " + toolInfo(t).name + ". Press it to take the tool, hold it to have it only that long";
+      k.tip = Registry::shortcutText(key, m) + ": " + toolInfo(t).name + ". Press it to take the tool, hold it to borrow it";
     } else if (c) k.tip = Registry::shortcutText(key, m) + ": " + c->title;
     return k;
   }
@@ -788,7 +788,7 @@ class MousePage : public View {
     h.head = true;
     if (!canHold(key)) {
       h.label = Registry::shortcutText(key, 0);
-      h.sub = "This key keeps its own job. A tool can sit on a letter, a number, a sign or an F key";
+      h.sub = "This key keeps its own job. Tools can sit on a letter, number, sign or F key";
       v.push_back(std::move(h));
       return v;
     }
@@ -913,8 +913,8 @@ void MousePage::build() {
 
   c = add<Card>();
   c->padding(10, 12).gap(4);
-  for (const std::string& s : std::vector<std::string>{"A tool on a key you hold, or on another button of the mouse, works on the clips and on the empty ground of the tracks, and in the note editor on the notes. The Marquee, the Lasso and the Listen tool work on automation lines too.",
-                        "With " + triggerKeys(kPrimary) + ", " + triggerKeys(kAlt) + " or " + triggerKeys(kShift) + " and a click, automation lines and a selected time range keep what these keys always do there.",
+  for (const std::string& s : std::vector<std::string>{"Tools on a held key or mouse button work on clips, on empty track space and on notes. The Marquee, the Lasso and the Listen tool work on automation lines too.",
+                        "With " + triggerKeys(kPrimary) + ", " + triggerKeys(kAlt) + " or " + triggerKeys(kShift) + " and a click, automation lines and a selected time range keep their usual use of these keys.",
                         "The bar over the tracks shows up to four tools. With more, the fourth button is the added tool you used last."})
     c->add<Label>(s, 1, Label::Mut)->lines(3);
   if (fFind) found(false);

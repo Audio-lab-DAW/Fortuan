@@ -38,7 +38,7 @@ class BigNumber : public ui::View {
   std::function<void(int, bool)> move;  // the value, and whether the hand is still on it
   std::function<void()> let;            // it let go
   Cursor cursorAt(SkPoint, uint32_t) const override { return Cursor::SizeV; }
-  std::string hintAt(SkPoint) const override { return "Drag up or right: the song higher · Down or left: lower · Double-click: back to 0 · Arrow keys: a half step"; }
+  std::string hintAt(SkPoint) const override { return "Drag up or right: higher · Down or left: lower · Double-click: 0 · Arrow keys: a half step"; }
   void paint(SkCanvas* c, const Ctx& x) override {
     SkPaint p;
     p.setAntiAlias(true);

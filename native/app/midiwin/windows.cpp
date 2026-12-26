@@ -733,7 +733,7 @@ std::vector<ui::MenuItem> captureItems(Window& w, Hub& h) {
   m.push_back(hi);
   m.push_back({"-"});
   m.push_back(head("A phrase ends"));
-  m.push_back(chk("Where I paused (found by itself)", h.ring.set.autoPhrases, [hp, setP] { hp->ring.set.autoPhrases = true; setP("midi.capPhrases", frame::Json("auto")); hp->changed(); }));
+  m.push_back(chk("Where I paused", h.ring.set.autoPhrases, [hp, setP] { hp->ring.set.autoPhrases = true; setP("midi.capPhrases", frame::Json("auto")); hp->changed(); }));
   for (double v : {4.0, 10.0, 30.0})
     m.push_back(chk("After a silence of " + std::to_string((int)v) + " seconds", !h.ring.set.autoPhrases && std::fabs(h.ring.set.gapSec - v) < 0.01, [hp, v, setP] {
       hp->ring.set.autoPhrases = false;
@@ -853,7 +853,7 @@ std::vector<ui::MenuItem> chordMatchItems(Window& w, Hub& h) {
   auto done = [hp] { hp->saveCmb(); hp->cmbChanged(); hp->repaintPush(); };
   std::vector<ui::MenuItem> m;
   ui::MenuItem nw;
-  nw.label = "New preset (filled from key)";
+  nw.label = "New preset";
   nw.run = [hp, done] {
     ChordSet s;
     s.name = "My preset " + std::to_string(hp->cm.own.size() + 1);

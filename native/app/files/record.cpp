@@ -366,7 +366,7 @@ void FileServices::installRecord() {
   C("rec.quantize", "Quantize notes while recording on or off", "record quantise input snap", [this] {
       const bool on = !fFrame.prefs.flag("midi.recQuantize");
       fFrame.prefs.set("midi.recQuantize", Json(on));
-      fWin.notify(on ? "New notes snap to the grid while you record (the piano roll's Quantize settings)" : "Notes are recorded as you play them", 0);
+      fWin.notify(on ? "New notes snap to the grid while recording (piano roll's Quantize settings)" : "Notes are recorded as you play them", 0);
     }, [this] { return fFrame.prefs.flag("midi.recQuantize"); });
 }
 
@@ -645,7 +645,7 @@ void FileServices::endRecord(int takes, int first, const std::string& err) {
   const std::string what = (takes ? count(takes, "take") : "") + (takes && notes ? " and " : "") + (notes ? count(notes, "note") : "");
   if (!err.empty() && !takes) fWin.notify((notes ? "Recorded " + what + ". " : "") + "Recording stopped. " + err, 3);
   else if (takes && !fSound) fWin.notify("Recorded " + what + ", but the input was silent. Check it in Settings > Audio, and the microphone's own switch.", 2);
-  else if (made > 1) fWin.notify("Recorded. Track has " + std::to_string(made) + " takes: drag across a take lane to use that part, click a lane to use all of it", 1);
+  else if (made > 1) fWin.notify("Recorded. Track has " + std::to_string(made) + " takes: drag across a take lane to use that part, click it for all of it", 1);
   else fWin.notify(what.empty() ? "Nothing was recorded" : "Recorded " + what + (fEarly > 0 ? ". The " + std::to_string((int)std::lround(std::max(1.0, fEarly))) + " s before you pressed Record are there too: pull the clip's left edge" : ""), what.empty() ? 2 : 1);
 }
 
