@@ -14,8 +14,8 @@ function Shot([string]$name) {
   $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
   $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
   $s = New-Object System.Drawing.Bitmap 700, 400; $h = [System.Drawing.Graphics]::FromImage($s); $h.Clear([System.Drawing.Color]::Gray)
-  $h.DrawImage($bmp, (New-Object System.Drawing.Rectangle 0,0,350,340), (New-Object System.Drawing.Rectangle 0,0,350,340), 'Pixel')
-  $h.DrawImage($bmp, (New-Object System.Drawing.Rectangle 0,345,700,50), (New-Object System.Drawing.Rectangle ([int]($b.Width/2-350)),($b.Height-50),700,50), 'Pixel')
+  $h.DrawImage($bmp, (New-Object System.Drawing.Rectangle 0,0,350,340), (New-Object System.Drawing.Rectangle 0,340,350,340), 'Pixel')
+  $h.InterpolationMode='NearestNeighbor'; $h.DrawImage($bmp, (New-Object System.Drawing.Rectangle 400,0,240,240), (New-Object System.Drawing.Rectangle ([int]($b.Width/2+111)),($b.Height-48),48,48), 'Pixel'); $h.DrawImage($bmp, (New-Object System.Drawing.Rectangle 0,345,700,50), (New-Object System.Drawing.Rectangle ([int]($b.Width/2-350)),($b.Height-50),700,50), 'Pixel')
   $m = New-Object System.IO.MemoryStream; $s.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg)
   "SHOT $name $([Convert]::ToBase64String($m.ToArray()))"
 }
@@ -50,4 +50,11 @@ Start-Sleep 6; Shot '2-swapped'
 Start-Sleep 5; Shot '3-updateitem'
 [S]::SHChangeNotify(0x08000000, 0x1000, [IntPtr]::Zero, [IntPtr]::Zero)   # SHCNE_ASSOCCHANGED
 Start-Sleep 6; Shot '4-assocchanged'
-Start-Process ie4uinit.exe -ArgumentList '-show' -Wait; Start-Sleep 5; Shot '5-ie4uinit'
+Start-Process ie4uinit.exe -ArgumentList '-show' -Wait; Start-Sleep 4; Shot '5-ie4uinit'
+[S]::Path(0x2000, 0x1005, $menu, [IntPtr]::Zero); (Get-Item $menu).LastWriteTime = Get-Date
+$pin = "$env:APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"; Get-ChildItem $pin -Recurse | Select-Object FullName | Out-String
+foreach ($f in Get-ChildItem $pin -Filter 'Fortuan*.lnk') { $l = $sh.CreateShortcut($f.FullName); $l.IconLocation = "$exe,0"; $l.Save(); [S]::Path(0x2000, 0x1005, $f.FullName, [IntPtr]::Zero) }
+[S]::SHChangeNotify(0x08000000, 0x1000, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 5; Shot '6-pin-written'
+Remove-Item env:FN_UPDATE_NO_START; Start-Process $exe; Start-Sleep 12; (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 2; Shot '7-running'
+Stop-Process -Name 'Fortuan Native' -Force; Start-Sleep 3; Shot '8-closed'
+Stop-Process -Name explorer -Force; Start-Sleep 5; if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer; Start-Sleep 5 }; Start-Sleep 4; Shot '9-explorer-restarted'
