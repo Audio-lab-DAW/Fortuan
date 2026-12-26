@@ -62,7 +62,7 @@ double CornerValue::real() const {
 }
 
 std::string CornerValue::hintAt(SkPoint) const {
-  return fName == "Gain" ? "Gain: this device's output (\xE2\x88\x9224 to +24 dB). The line is its level. Drag up or down. Double-click: 0 dB. Right-click for more"
+  return fName == "Gain" ? "Gain: this device's output (\xE2\x88\x92" "24 to +24 dB). The line is its level. Drag up or down. Double-click: 0 dB. Right-click for more"
                          : "Mix: how much of the untouched sound comes back in. Drag up or down, double-click for 100 %, right-click for more";
 }
 
