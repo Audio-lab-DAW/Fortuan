@@ -1,0 +1,22 @@
+name: Icon lab Windows
+on:
+  push:
+    branches: [icon-refresh-lab]
+    paths: ['tools/native-app/icon-lab/win.ps1']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+        with:
+          sparse-checkout: tools/native-app/icon-lab
+      - shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download older-versions --repo $env:GITHUB_REPOSITORY --pattern 'Fortuan-Native-1.861-*-windows-x64.zip' --output old.zip
+          gh release download --repo $env:GITHUB_REPOSITORY --pattern Fortuan-Native-windows-x64.zip --output new.zip
+          tools/native-app/icon-lab/win.ps1 -Old old.zip -New new.zip -Out out

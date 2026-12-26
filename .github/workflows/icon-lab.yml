@@ -5,6 +5,7 @@ concurrency:
 on:
   push:
     branches: [icon-refresh-lab]
+    paths: ["tools/native-app/icon-lab/dock.sh"]
 permissions:
   contents: read
 jobs:
