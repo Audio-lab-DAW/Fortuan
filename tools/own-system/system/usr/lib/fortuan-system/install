@@ -28,6 +28,7 @@ APFS=7c3457ef-0000-11aa-aa11-00306543ecac; HFS=48465300-0000-11aa-aa11-00306543e
 DATA=ebd0a0a2-b9e5-4433-87c0-68b6b72699c7; ESP=c12a7328-f81f-11d2-ba4b-00a0c93ec93b; LINUX=0fc63daf-8483-4772-8e79-3d69d8477de4
 . /usr/lib/fortuan-system/two-places
 START_MB=1024   # the start part: room for two systems' kernels
+SHARE_MB=8192   # a third part, exFAT, that macOS and Fortuan both read and write: only where the place is 32 GB or more
 MIN_GB=12       # the least that makes sense: two systems and some songs
 W=/run/fortuan/install; mkdir -p $W; chmod 700 $W
 do=${1:-look}; given=${2:-}; where=${3:-}
@@ -61,7 +62,9 @@ bring() { local x; for x in home wifi firmware settings.env; do [ -e "/run/fortu
 fits() {   # <bytes of Fortuan's place>: the system twice, the songs, and room to work
   local d s; d=$(bring | xargs -r -d '\n' du -sbxc | tail -1 | cut -f1); s=$(stat -c %s "/run/fortuan/disk/system/$slot.squashfs")
   need=$((${d:-0} * 21 / 20 + s * 2 + START_MB * 1048576 + 1000000000)); [ "$1" -ge "$need" ] || no "The songs of this stick don't fit there: Fortuan needs $(gb "$need") GB with them." "Too small for your songs"
+  share=0; [ "$1" -ge 32000000000 ] && [ "$1" -ge $((need + SHARE_MB * 1048576)) ] && share=$SHARE_MB; true
 }
+share=0
 slot=$(sed -n 's/.*fortuan\.system=\([ab]\).*/\1/p' /proc/cmdline); [ -n "$slot" ] || slot=a   # an updated stick runs its place b
 disks() { local d; for d in $(lsblk -dnpo NAME,TYPE | awk '$2 == "disk" { print $1 }'); do   # every disk but the one this runs from
   [ "$d" = "$owndisk" ] || { [ -n "${FORTUAN_INSTALL_ONLY:-}" ] && [ "$(f TRAN "$d")" != usb ] && [ "$d" != "$FORTUAN_INSTALL_ONLY" ]; } || echo "$d"; done; }
@@ -196,7 +199,7 @@ plan=$( { echo "$table"; echo "$mode $target $ss $total $(f SERIAL "$disk")"; } 
 if [ "$do" = look ]; then
   echo "MODE=$mode"; echo "DISK=$disk"; echo "DISK_NAME=$(f MODEL "$disk")"; echo "DISK_GB=$(gb "$(f SIZE "$disk")")"
   echo "TARGET=$target"; echo "TARGET_GB=$(gb "$size")"
-  echo "TARGET_NAME=$label"
+  echo "TARGET_NAME=$label"; [ "$share" = 0 ] || echo "SHARE_GB=$(gb $((share * 1048576)))"
   [ $mode = there ] && { echo "THERE=$there"; echo "MINE=$mine"; older "$mine" "$there" && echo "OLDER=yes"; }
   if [ $mode = disk ]; then   # every other disk stays
     for d in $(disks); do [ "$d" = "$disk" ] || [ "$(f SIZE "$d")" = 0 ] || echo "KEEP=$(hasmac "$d" && [ "$(f TRAN "$d")" != usb ] && echo "the MacBook's own disk, with macOS" || f MODEL "$d"), $(gb "$(f SIZE "$d")") GB"; done
@@ -245,8 +248,9 @@ if [ $mode = disk ]; then
   say "Erasing $label"; pct 4
   for p in $(parts "$disk"); do wipefs -q -a -f "$p" >> $LOG 2>&1; done
   wipefs -q -a -f "$disk" >> $LOG 2>&1
-  { echo "label: gpt"; echo "size=${START_MB}MiB, type=$ESP, name=FORTUAN-START"; echo "type=$LINUX, name=Fortuan"; } | sfdisk -q --wipe always --wipe-partitions always "$disk" >> $LOG 2>&1 || fail 30 "The outside disk could not be prepared. The MacBook's own disk is untouched."
-  udevadm settle; ps=$(node "$disk" 1); po=$(node "$disk" 2)
+  { echo "label: gpt"; echo "size=${START_MB}MiB, type=$ESP, name=FORTUAN-START"; if [ "$share" = 0 ]; then echo "type=$LINUX, name=Fortuan"; else
+      echo "size=$(( $(blockdev --getsize64 "$disk") / 1048576 - START_MB - share - 4 ))MiB, type=$LINUX, name=Fortuan"; echo "type=$DATA, name=FORTUANSWAP"; fi; } | sfdisk -q --wipe always --wipe-partitions always "$disk" >> $LOG 2>&1 || fail 30 "The outside disk could not be prepared. The MacBook's own disk is untouched."
+  udevadm settle; ps=$(node "$disk" 1); po=$(node "$disk" 2); px= ; [ "$share" = 0 ] || px=$(node "$disk" 3)
   for _ in $(seq 20); do [ -b "$ps" ] && [ -b "$po" ] && break; sleep 0.5; done
   [ -b "$ps" ] && [ -b "$po" ] && [ "$(f PARTLABEL "$po")" = Fortuan ] || fail 30 "The outside disk did not come back after erasing. Unplug it, plug it in and try again. The MacBook's own disk is untouched."
 elif [ $mode = first ]; then
@@ -277,7 +281,8 @@ elif [ $mode = install ]; then
   [ -e "$po" ] && fail 10 "The parts are numbered in a way this installer does not know."
   line=$(echo "$table" | grep "^$target : ")
   s=$(echo "$line" | sed -n 's/.*start= *\([0-9]*\).*/\1/p'); z=$(echo "$line" | sed -n 's/.*size= *\([0-9]*\).*/\1/p')
-  a=$((START_MB * 1048576 / ss))
+  a=$((START_MB * 1048576 / ss)); c=$((share * 1048576 / ss)); px= ; k=
+  if [ "$share" != 0 ]; then k=$((m + 1)); px=$(node "$disk" "$k"); [ -e "$px" ] && fail 10 "The parts are numbered in a way this installer does not know."; fi
   [ -n "$s" ] && [ -n "$z" ] && [ "$z" -gt $((a * 4)) ] || fail 10 "The part named $label could not be measured."
   # the list as it is, byte for byte, before anything: the sectors in front of the first part and behind the last
   dd if="$disk" of=$W/head.bin bs="$ss" count="$first" status=none
@@ -287,32 +292,35 @@ elif [ $mode = install ]; then
   back() {
     dd if=$W/head.bin of="$disk" bs="$ss" count="$first" conv=notrunc,fsync status=none
     dd if=$W/tail.bin of="$disk" bs="$ss" seek=$((last + 1)) conv=notrunc,fsync status=none
-    partx -u "$disk" 2>/dev/null; partx -d --nr "$m" "$disk" 2>/dev/null; udevadm settle
+    partx -u "$disk" 2>/dev/null; partx -d --nr "$m" "$disk" 2>/dev/null; [ -z "$k" ] || partx -d --nr "$k" "$disk" 2>/dev/null; udevadm settle
   }
   say "Making two parts out of $label"; pct 5
   ok=1
   echo "start=$s, size=$a, type=$ESP, name=FORTUAN-START, uuid=$(cat /proc/sys/kernel/random/uuid)" | sfdisk -q --no-reread --no-tell-kernel --wipe never -N "$n" "$disk" >> $LOG 2>&1 || ok=
-  [ -n "$ok" ] && { echo "start=$((s + a)), size=$((z - a)), type=$LINUX, name=Fortuan" | sfdisk -q --no-reread --no-tell-kernel --wipe never -N "$m" "$disk" >> $LOG 2>&1 || ok=; }
+  [ -n "$ok" ] && { echo "start=$((s + a)), size=$((z - a - c)), type=$LINUX, name=Fortuan" | sfdisk -q --no-reread --no-tell-kernel --wipe never -N "$m" "$disk" >> $LOG 2>&1 || ok=; }
+  [ -n "$ok" ] && [ -n "$k" ] && { echo "start=$((s + z - c)), size=$c, type=$DATA, name=FORTUANSWAP" | sfdisk -q --no-reread --no-tell-kernel --wipe never -N "$k" "$disk" >> $LOG 2>&1 || ok=; }
   sync
   entries > $W/entries.after
-  # only the line of FORTUAN and one line that was empty may differ
-  changed=$(diff $W/entries.before $W/entries.after | sed -n 's/^\([0-9]*\)c.*/\1/p; s/^\([0-9]*\),\([0-9]*\)c.*/\1-\2/p' | tr '\n' ' ')
-  empty=$(sed -n "${m}p" $W/entries.before | tr -d ' 0')
-  want="$n $m "; [ $((n + 1)) = "$m" ] && want="$n-$m "
+  # only the line of FORTUAN and one or two lines that were empty may differ
+  changed=$(awk 'NR == FNR { a[NR] = $0; next } a[FNR] != $0 { printf "%s ", FNR }' $W/entries.before $W/entries.after)
+  empty=$(sed -n "${m}p${k:+;${k}p}" $W/entries.before | tr -d ' 0\n')
+  want="$n $m ${k:+$k }"
   if [ -z "$ok" ] || [ "$changed" != "$want" ] || [ -n "$empty" ] || [ "$(wc -l < $W/entries.before)" != "$(wc -l < $W/entries.after)" ]; then
     back; fail 20 "The list of parts did not come out as planned (lines $changed). It was put back as it was. Nothing is changed."
   fi
-  partx -u "$disk" >> $LOG 2>&1; [ -e "$po" ] || partx -a --nr "$m" "$disk" >> $LOG 2>&1; udevadm settle
+  partx -u "$disk" >> $LOG 2>&1; [ -e "$po" ] || partx -a --nr "$m" "$disk" >> $LOG 2>&1; [ -z "$k" ] || [ -e "$px" ] || partx -a --nr "$k" "$disk" >> $LOG 2>&1; udevadm settle
   u=$((ss / 512))
   if [ "$(cat "/sys/class/block/${ps##*/}/start" 2>/dev/null)" != $((s * u)) ] || [ "$(cat "/sys/class/block/${ps##*/}/size" 2>/dev/null)" != $((a * u)) ] ||
-     [ "$(cat "/sys/class/block/${po##*/}/start" 2>/dev/null)" != $(((s + a) * u)) ] || [ "$(cat "/sys/class/block/${po##*/}/size" 2>/dev/null)" != $(((z - a) * u)) ]; then
-    back; fail 20 "The computer did not see the two new parts where they belong. The list of parts was put back as it was. Nothing is changed."
+     [ "$(cat "/sys/class/block/${po##*/}/start" 2>/dev/null)" != $(((s + a) * u)) ] || [ "$(cat "/sys/class/block/${po##*/}/size" 2>/dev/null)" != $(((z - a - c) * u)) ] ||
+     { [ -n "$k" ] && { [ "$(cat "/sys/class/block/${px##*/}/start" 2>/dev/null)" != $(((s + z - c) * u)) ] || [ "$(cat "/sys/class/block/${px##*/}/size" 2>/dev/null)" != $((c * u)) ]; }; }; then
+    back; fail 20 "The computer did not see the new parts where they belong. The list of parts was put back as it was. Nothing is changed."
   fi
 else
   ps=$have_start; po=$have_own
 fi
 
-# ---- the two parts get their contents: only $ps and $po are written from here on ----
+# ---- the new parts get their contents: only $ps, $po and $px (the shared one, if it was made just now) are written from here on ----
+: "${px:=}"
 T=$W/to; S=$W/start; F=$W/from; mkdir -p $T $S $F
 copying=
 done_() { [ -z "$copying" ] || rm -f "$copying"; umount $T $S $F 2>/dev/null; }
@@ -330,6 +338,7 @@ if [ "$do" != update ] && [ "$do" != first ]; then
   wipefs -q -a "$ps" "$po" >> $LOG 2>&1
   mkfs.vfat -F 32 -n FORTUANMAC "$ps" >> $LOG 2>&1 || fail 30 "The start part could not be prepared."
   mkfs.ext4 -q -F -L Fortuan -m 0 -E root_owner=0:0 "$po" >> $LOG 2>&1 || fail 30 "Fortuan's part could not be prepared."
+  if [ -n "$px" ]; then wipefs -q -a "$px" >> $LOG 2>&1; mkfs.exfat -q -L FORTUANSWAP "$px" >> $LOG 2>&1 || say "The shared part could not be prepared. Erase it in macOS's Disk Utility as ExFAT, name FORTUANSWAP"; fi
 fi
 mount -t ext4 -o noatime "$po" $T || fail 30 "Fortuan's part does not open."
 [ "$do" = first ] || mount -t vfat "$ps" $S || fail 30 "The start part does not open."

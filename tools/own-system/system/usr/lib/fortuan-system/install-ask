@@ -35,7 +35,7 @@ if [ $code != 0 ]; then
 Nothing was changed."
   exit 0
 fi
-plan=$(get PLAN); mode=$(get MODE); name=$(get TARGET_NAME); size=$(get TARGET_GB)
+plan=$(get PLAN); mode=$(get MODE); share=$(get SHARE_GB); share=${share:+$'\n'"$share GB of it become the part FORTUANSWAP: macOS and Fortuan both read and write it."}; name=$(get TARGET_NAME); size=$(get TARGET_GB)
 keep=$(get KEEP | sed 's/^/     /')
 typed() {   # <title> <text> <word>: only this word starts it
   local w; w=$(box --entry --title="$1" --text="$2
@@ -45,7 +45,7 @@ Type the word  $3  to start.") || return 1
 }
 case "$mode" in
 install)
-  box --question --title="Install Fortuan" --ok-label="Continue" --cancel-label="Cancel" --text="Written: the empty part $name ($size GB).
+  box --question --title="Install Fortuan" --ok-label="Continue" --cancel-label="Cancel" --text="Written: the empty part $name ($size GB).$share
 
 Stays as it is:
 $keep
@@ -55,7 +55,7 @@ Is your backup of the Mac finished? Is the charger plugged in?" || exit 0
   typed "Install Fortuan" "It takes about two minutes." install || exit 0
   what=go ;;
 disk)
-  box --question --title="Install Fortuan" --ok-label="Continue" --cancel-label="Cancel" --text="Erased: the whole outside disk $name ($size GB), with everything on it.
+  box --question --title="Install Fortuan" --ok-label="Continue" --cancel-label="Cancel" --text="Erased: the whole outside disk $name ($size GB), with everything on it.$share
 
 Stays as it is:
 $keep" || exit 0

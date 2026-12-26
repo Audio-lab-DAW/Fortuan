@@ -314,7 +314,7 @@ if 'install' in do and not a.deb:
     fat(t + '.small', 300, 'FORTUAN', {})
     two = [(300, ESP, 'EFI System Partition', t + '.efi'), (900, APFS, '', t + '.macos')]
     mac = f'{out}/mac.img'
-    where = mac_disk(mac, 16, two + [(None, DATA, '', t + '.fortuan')])
+    where = mac_disk(mac, 48, two + [(None, DATA, '', t + '.fortuan')])
     mac_disk(f'{out}/files.img', 2, two + [(None, DATA, '', t + '.files')])
     mac_disk(f'{out}/two.img', 2, two + [(300, DATA, '', t + '.small'), (None, DATA, 'FORTUAN', t + '.small')])
     mac_disk(f'{out}/none.img', 2, two)
@@ -363,7 +363,7 @@ if 'install' in do and not a.deb:
     check(mark(mac, 2 * SS, 256) == before[2], 'their two lines in the list of parts are the same, byte for byte')
     with open(mac, 'rb') as f: f.seek(2 * SS); rows = [f.read(128) for _ in range(128)]
     names = [r[56:].decode('utf-16-le').rstrip('\0') for r in rows if r[:16] != bytes(16)]
-    check(names[2:] == ['FORTUAN-START', 'Fortuan'] and len(names) == 4, "FORTUAN became a start part and Fortuan's own part", ', '.join(n or '(no name)' for n in names))
+    check(names[2:] == ['FORTUAN-START', 'Fortuan', 'FORTUANSWAP'], "FORTUAN became a start part, Fortuan's own part and the shared one", ', '.join(n or '(no name)' for n in names))
     m = Machine('installed', inside=[(mac, 'mac')], image=None)
     try:
         ok = lambda r: r.get('session') == 'active' and r.get('xorg') and (r.get('standin') or {}).get('frames', 0) > 60 and r['standin']['sound_open']
@@ -371,6 +371,7 @@ if 'install' in do and not a.deb:
         said = dict(re.findall(r'\bCHECK (\S+) (\w*)', open(m.serial, errors='replace').read()))
         check(bool(r) and ok(r) and said.get('started-from') == 'nvme', 'without the stick, the computer starts Fortuan from its inside disk', said.get('started-from'))
         check(said.get('song-kept') == 'yes', 'a song made on the stick came along')
+        check('FORTUANSWAP_exfat' in said.get('parts', ''), 'the part for macOS and Fortuan is there, as exFAT', said.get('parts'))
         check(r.get('slot') == 'b', 'the update went beside the version that was there', r.get('slot'))
         check(r.get('failed') == '', 'no service failed there', r.get('failed'))
         m.picture('5-from-the-inside-disk')
