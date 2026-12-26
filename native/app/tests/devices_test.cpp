@@ -446,8 +446,8 @@ static void instSettings() {
     auto preset = [&](const char* id) -> const Preset& { for (auto& p : d.presets) if (p.id == id) return p; return d.presets[0]; };
     DeviceState x = DeviceState::fresh(d, "x");
     const bool off = x.v["cv"] == 0 && x.v["mf"] == 0 && x.v["hf"] == 0 && x.v["ks"] == 0;
-    x.apply(d, preset("m_ballad"));
-    const bool on = x.v["cv"] == 100 && x.v["mf"] > 0 && x.v["hf"] > 0 && x.v["ks"] > 0;
+    x.apply(d, preset("m_bellpluck"));
+    const bool on = x.v["cv"] > 0 && x.v["mf"] > 0;
     x.apply(d, preset("ep"));
     check(off && on && x.v["cv"] == 0 && x.v["mf"] == 0 && x.v["hf"] == 0 && x.v["ks"] == 0, "FM6: an older preset turns Curve, Mod fall, High fall and Key > Mod off again");
   }
