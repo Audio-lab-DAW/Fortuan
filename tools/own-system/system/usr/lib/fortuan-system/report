@@ -49,19 +49,18 @@ about() {
   echo "Wi-Fi: $(nmcli radio wifi 2>/dev/null | sed 's/enabled/on/; s/disabled/off/')"
   echo "On for $(($(cut -d. -f1 /proc/uptime) / 60)) minutes"
 }
-health() {   # one line for the power button's menu
-  local b t n hot=0 s card
+health() {   # three short lines for the power button's menu
+  local b t n hot=0 card
   card=$(sed -n 's/.*playback.pcm "plughw:CARD=\([^,]*\),.*/\1/p' /run/fortuan/asound.conf 2>/dev/null)
-  if [ -z "$card" ]; then s="No sound card"
-  elif [ -e "/proc/asound/$card/usbid" ]; then s="Sound goes to the USB sound card ($(sed -n "s/^ *[0-9]* \[$card *\]: [^ ]* - //p" /proc/asound/cards))"
-  else s="Sound goes to the computer's own speakers"; fi
+  if [ -z "$card" ]; then echo "Sound: no sound card"
+  elif [ -e "/proc/asound/$card/usbid" ]; then echo "Sound: $(sed -n "s/^ *[0-9]* \[$card *\]: [^ ]* - //p" /proc/asound/cards)"
+  else echo "Sound: the computer's own speakers"; fi
   for b in /sys/class/power_supply/*; do
     [ "$(cat "$b/type" 2>/dev/null)" = Battery ] && [ ! -e "$b/scope" ] || continue
-    s="$s   ·   Battery $(cat "$b/capacity" 2>/dev/null) %$(grep -q Discharging "$b/status" 2>/dev/null && echo ', charger out')"; break
+    echo "Battery: $(cat "$b/capacity" 2>/dev/null) %$(grep -q Discharging "$b/status" 2>/dev/null && echo ', the charger is out')"; break
   done
   for t in /sys/class/thermal/thermal_zone*/temp /sys/class/hwmon/hwmon*/temp*_input; do [ -r "$t" ] && { n=$(cat "$t" 2>/dev/null || echo 0); [ "$n" -gt "$hot" ] && [ "$n" -lt 150000 ] && hot=$n; }; done
-  [ "$hot" -gt 0 ] && s="$s   ·   $((hot / 1000)) °C"
-  echo "$s"
+  [ "$hot" -gt 0 ] && echo "Heat: $((hot / 1000)) °C"
 }
 [ "${1:-}" = about ] && { about; exit; }
 [ "${1:-}" = health ] && { health; exit; }
