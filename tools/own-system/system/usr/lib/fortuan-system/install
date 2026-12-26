@@ -24,6 +24,7 @@
 #       30 it went wrong after the split or the erasing: every other part is untouched, trying again finishes it.
 set -u
 export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
+trap '' PIPE   # the window that shows how far it is may go away: the work goes on
 APFS=7c3457ef-0000-11aa-aa11-00306543ecac; HFS=48465300-0000-11aa-aa11-00306543ecac
 DATA=ebd0a0a2-b9e5-4433-87c0-68b6b72699c7; ESP=c12a7328-f81f-11d2-ba4b-00a0c93ec93b; LINUX=0fc63daf-8483-4772-8e79-3d69d8477de4
 . /usr/lib/fortuan-system/two-places
@@ -51,7 +52,7 @@ owndisk=/dev/$(f PKNAME "$ownpart")
 isapple() { case "$(low "$(f PARTTYPE "$1")")" in *-11aa-aa11-00306543ecac) true ;; *) case "$(f FSTYPE "$1")" in apfs|hfs|hfsplus) true ;; *) false ;; esac ;; esac; }
 parts() { lsblk -lnpo NAME,TYPE "$1" | awk '$2 == "part" { print $1 }'; }
 hasmac() { local p; isapple "$1" && return 0; for p in $(parts "$1"); do isapple "$p" && return 0; done; return 1; }
-blank() { [ "$(head -c 1048576 "$1" 2>/dev/null | tr -d '\000' | head -c 1 | wc -c)" = 0 ]; }
+blank() { [ "$(head -c 1048576 "$1" 2>/dev/null | tr -d '\000' 2>/dev/null | head -c 1 | wc -c)" = 0 ]; }
 unknown() {   # <disk>: something is on it that this system can't name (it may be encrypted)
   local p all; all=$(parts "$1")
   for p in $all; do case "$(f PARTLABEL "$p")" in FORTUAN-START|Fortuan) continue ;; esac; [ -n "$(f FSTYPE "$p")" ] || blank "$p" || return 0; done
@@ -100,12 +101,21 @@ if [ "$do" = first ]; then
   [ -b "$where" ] && [ "$where" != "$ownpart" ] && parts "$disk" | grep -qx -e "$where" || no "The part the Mac app made for Fortuan is not on this disk."
   [ "$(f TRAN "$disk")" != usb ] && hasmac "$disk" && [ "$(f PTTYPE "$disk")" = gpt ] || no "This is not the inside disk of a Mac."
   for p in "$ownpart" "$where"; do isapple "$p" && no "The part the Mac app made for Fortuan is not as expected."; done
-  # it stopped halfway the last time: the part has our name and kind already, and nothing of the user's was ever in it
-  [ "$(low "$(f PARTTYPE "$where")") $(f PARTLABEL "$where")" = "$LINUX Fortuan" ] && again=1
-  [ -n "$again" ] || [ "$(low "$(f PARTTYPE "$where")")" = "$DATA" ] || no "The part the Mac app made for Fortuan is not as expected."
-  if [ -n "$again" ]; then   # ... unless a Fortuan has ever started from it: then there may be songs in it
-    mkdir -p $W/look; mount -t ext4 -o ro,noload "$where" $W/look 2>/dev/null && { used= ; [ -e $W/look/data/machine-id ] && used=1; umount $W/look; [ -z "$used" ] || no "Fortuan is on this disk already, maybe with songs. Nothing was changed. Use Update in its own menu."; }
-  fi
+  # It may have stopped halfway the last time. Our kind on the part and still the empty FAT inside: it is looked through
+  # like the first time. Our kind and no file system: the formatting was cut off. Our kind and Fortuan's own file system:
+  # only if no Fortuan ever started from it (then there may be songs in it). What can't be opened counts as used.
+  ty=$(low "$(f PARTTYPE "$where")"); [ "$ty" = "$DATA" ] || [ "$ty" = "$LINUX" ] || no "The part the Mac app made for Fortuan is not as expected."
+  if [ "$ty" = "$LINUX" ]; then case "$(f FSTYPE "$where")" in
+    vfat|exfat) ;;
+    '') again=1 ;;
+    *) mkdir -p $W/look; used=1; if mount -t ext4 -o ro,noload "$where" $W/look 2>/dev/null; then [ -e $W/look/data/machine-id ] || used= ; umount $W/look; fi
+       [ -z "$used" ] || no "Fortuan is on this disk already, maybe with songs. Nothing was changed. If you never used it, remove its parts in macOS and make room again."
+       again=1 ;;
+  esac; fi
+  for p in $(parts "$disk"); do
+    [ "$p" = "$where" ] || [ "$p" = "$ownpart" ] && continue
+    case "$(f PARTLABEL "$p")" in FORTUAN-START|Fortuan) no "Another Fortuan is on this disk already. Nothing was changed. Start that one, or remove it in macOS's Disk Utility first." ;; esac
+  done
   target=$where; found=1; maconly=$disk
 elif [ -n "$where" ]; then
   for d in $(disks); do
@@ -181,7 +191,7 @@ elif [ -n "$target" ]; then
   # it must be empty: a part with somebody's files in it is never touched
   mkdir -p $W/look; modprobe -q nls_iso8859-1 nls_cp437 2>/dev/null
   mount -t "$fs" -o ro "$target" $W/look 2>/dev/null || no "The part named $label can't be opened. Erase it in Disk Utility with the format MS-DOS (FAT)." "Can't be opened"
-  files=$(find $W/look -mindepth 1 \( -name .fseventsd -o -name '.Spotlight-V100' -o -name .Trashes -o -name .TemporaryItems -o -name .DS_Store -o -name '._*' -o -name 'System Volume Information' \) -prune -o -print 2>/dev/null | head -3 | sed "s,^$W/look/,," | tr '\n' ',' | sed 's/,$//; s/,/, /g')
+  files=$(find $W/look -mindepth 1 \( -name .fseventsd -o -name '.Spotlight-V100' -o -name .DocumentRevisions-V100 -o -name .com.apple.timemachine.donotpresent -o -name .Trashes -o -name .TemporaryItems -o -name .DS_Store -o -name '._*' -o -name 'System Volume Information' \) -prune -o -print 2>/dev/null | head -3 | sed "s,^$W/look/,," | tr '\n' ',' | sed 's/,$//; s/,/, /g')
   umount $W/look
   [ -z "$files" ] || no "The part named $label holds files ($files). Fortuan only goes into an empty part: move the files away in macOS first." "Has files in it"
   [ "$size" -ge $((MIN_GB * 1000000000)) ] || no "The part named $label is $(gb "$size") GB. Make it at least $MIN_GB GB; 40 GB or more is better for songs." "Too small"
@@ -242,6 +252,7 @@ marks() {   # a mark of every part that stays: all of a small one, the first and
     else echo "$p $( { dd if="$p" bs=1M count=8 status=none; dd if="$p" bs=1M skip=$((z / 1048576 - 8)) status=none; } | sha256sum | cut -c1-32)"; fi
   done
 }
+halfway() { grep -q "fortuan.check=first" /proc/cmdline || return 0; echo "CHECK halfway-$ty yes" > /dev/ttyS0; sync; sleep 1; echo b > /proc/sysrq-trigger; sleep 9; }   # the check in the virtual machine: the power goes here
 fail() { say "$2"; cp $LOG /run/fortuan/disk/data/install-log.txt 2>/dev/null; echo "WHY=$2"; exit "$1"; }
 
 say "Looking at what stays as it is"; pct 2
@@ -258,14 +269,15 @@ if [ $mode = disk ]; then
   [ -b "$ps" ] && [ -b "$po" ] && [ "$(f PARTLABEL "$po")" = Fortuan ] || fail 30 "The outside disk did not come back after erasing. Unplug it, plug it in and try again. The MacBook's own disk is untouched."
 elif [ $mode = first ]; then
   # ---- the two parts are there: their kind and name change, not one number of where they are ----
+  mount -o remount,rw $from 2>/dev/null || no "The start part can't be written to. Nothing was changed."
   ps=$ownpart; po=$target; m=$(cat "/sys/class/block/${ps##*/}/partition")
   dd if="$disk" of=$W/head.bin bs="$ss" count="$first" status=none
   dd if="$disk" of=$W/tail.bin bs="$ss" skip=$((last + 1)) status=none
   where_() { sfdisk -d "$disk" 2>/dev/null | sed -n 's/^[^:]*: *start= *\([0-9]*\), size= *\([0-9]*\), type=\([^,]*\), uuid=\([^,]*\).*/\1 \2 \4/p'; }
   where_ > $W/where.before; entries > $W/entries.before; ok=1
   say "Giving Fortuan's parts their names"; pct 5
-  for x in "$m $ESP FORTUAN-START" "$n $LINUX Fortuan"; do read -r k t l <<< "$x"
-    sfdisk -q --no-reread --no-tell-kernel --part-type "$disk" "$k" "$t" >> $LOG 2>&1 && sfdisk -q --no-reread --no-tell-kernel --part-label "$disk" "$k" "$l" >> $LOG 2>&1 || ok=
+  for x in "$m $ESP FORTUAN-START" "$n $LINUX Fortuan"; do read -r k t l <<< "$x"   # kind and name in one step each
+    echo "type=$t, name=$l" | sfdisk -q --no-reread --no-tell-kernel --wipe never -N "$k" "$disk" >> $LOG 2>&1 || ok=
   done
   sync; entries > $W/entries.after; where_ > $W/where.after
   others() { sed "${m}d;${n}d" "$1"; }
@@ -275,6 +287,7 @@ elif [ $mode = first ]; then
     fail 20 "The list of parts did not come out as planned. It was put back as it was. Nothing is changed."
   fi
   udevadm trigger --settle "$ps" "$po" 2>/dev/null; udevadm settle
+  [ "$ty" = "$DATA" ] && halfway
 elif [ $mode = install ]; then
   # ---- one part becomes two ----
   ps=$(node "$disk" "$n")   # the start part keeps the number of the part it was
@@ -330,8 +343,9 @@ done_() { [ -z "$copying" ] || rm -f "$copying"; umount $T $S $F 2>/dev/null; }
 trap done_ EXIT
 modprobe -q nls_iso8859-1 nls_cp437 2>/dev/null
 if [ "$do" = first ]; then
-  S=$from; F=$from; mount -o remount,rw $from || fail 30 "The start part can't be written to."
+  S=$from; F=$from
   wipefs -q -a "$po" >> $LOG 2>&1
+  [ "$ty" = "$LINUX" ] && [ -z "$again" ] && halfway
   mkfs.ext4 -q -F -L Fortuan -m 0 -E root_owner=0:0 "$po" >> $LOG 2>&1 || fail 30 "Fortuan's part could not be prepared."
 else
   mount -t vfat -o ro "$(node "$owndisk" 1)" $F || fail 30 "The stick's start part does not open."
@@ -341,6 +355,8 @@ if [ "$do" != update ] && [ "$do" != first ]; then
   wipefs -q -a "$ps" "$po" >> $LOG 2>&1
   mkfs.vfat -F 32 -n FORTUANMAC "$ps" >> $LOG 2>&1 || fail 30 "The start part could not be prepared."
   mkfs.ext4 -q -F -L Fortuan -m 0 -E root_owner=0:0 "$po" >> $LOG 2>&1 || fail 30 "Fortuan's part could not be prepared."
+  # an earlier try may have stopped before the shared part was made ready
+  [ "$do" = again ] && for p in $(parts "$disk"); do [ "$(low "$(f PARTTYPE "$p")") $(f PARTLABEL "$p")" = "$DATA FORTUANSWAP" ] && [ -z "$(f FSTYPE "$p")" ] && blank "$p" && px=$p; done
   if [ -n "$px" ]; then wipefs -q -a "$px" >> $LOG 2>&1; mkfs.exfat -q -L FORTUANSWAP "$px" >> $LOG 2>&1 || say "The shared part could not be prepared. Erase it in macOS's Disk Utility as ExFAT, name FORTUANSWAP"; fi
 fi
 mount -t ext4 -o noatime "$po" $T || fail 30 "Fortuan's part does not open."
@@ -396,7 +412,7 @@ if [ $mode = install ] || [ $mode = first ]; then entries > $W/entries.now; cmp 
 { echo "Fortuan system, $do, $(date -u +%FT%TZ)"; echo "start part $ps, Fortuan's part $po ($id)"; echo "every other part as before: $same"; cat $W/marks.after; } >> $LOG
 cp $LOG $T/data/install-log.txt; cp $LOG /run/fortuan/disk/data/install-log.txt 2>/dev/null
 done_; trap - EXIT; sync
-[ $same = yes ] || { echo "WHY=Fortuan is installed, but a part of the disk that should have stayed as it was reads differently now. Start macOS and look at it before you go on."; exit 31; }
+[ $same = yes ] || { echo "OTHERS=changed"; echo "WHY=Fortuan is installed, but a part of the disk that should have stayed as it was reads differently now. Start macOS and look at it before you go on."; exit 31; }
 pct 100
 echo "DONE=$do"
 exit 0
