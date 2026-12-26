@@ -69,7 +69,8 @@ def outside(disk):
     return False
 
 
-def tell(part, **what):
+def tell(what):
+    part = what['part']
     os.makedirs(STATE, exist_ok=True)
     new = f'{STATE}/.{part}.new'
     with open(new, 'w') as f: json.dump(what, f, ensure_ascii=False)
@@ -115,7 +116,7 @@ def add(part):
     info = dict(part=part, disk=disk, uuid=p.get('ID_FS_UUID', ''), size=size, shared=shared, model=model, write=False, path='')
     info['name'] = name = 'Shared with macOS' if shared else label or model or 'Drive'
 
-    def no(why): tell(part, **info, why=why)
+    def no(why): tell({**info, 'why': why})
     if fs == 'apfs': return add_apfs(part, info, no)
     if fs not in KINDS:
         return no('It is encrypted' if p.get('ID_FS_USAGE') == 'crypto' else 'This format does not open here')
@@ -134,7 +135,7 @@ def add(part):
         return no('It does not open. Check it on another computer')
     if write and ' ro,' in ' ' + run('findmnt', '-no', 'OPTIONS', at).stdout: write = False
     info.update(name=name, path=at, write=write)
-    tell(part, **info)
+    tell(info)
 
 
 def add_apfs(part, info, no):   # one part may hold several volumes; the program shows each as a folder
@@ -154,7 +155,7 @@ def add_apfs(part, info, no):   # one part may hold several volumes; the program
         os.rmdir(at)
         return no('It does not open. Check it on a Mac')
     info.update(name=name, path=at)
-    tell(part, **info)
+    tell(info)
 
 
 def close(part, pulled):

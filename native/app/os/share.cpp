@@ -10,7 +10,9 @@ namespace {
 class ShareSheet : public rest::Sheet {
  public:
   explicit ShareSheet(System& s) : Sheet("Other Mac or phone", 420), fS(s) {
-    fOn = body->add<ui::FaceButton>(ui::FaceButton::Tick, "", "Share over Wi-Fi", [this] { flip(); });
+    ui::View* top = body->add<ui::View>();
+    top->row();
+    fOn = top->add<ui::FaceButton>(ui::FaceButton::Tick, "", "Share over Wi-Fi", [this] { flip(); });
     fOn->tip = "Off again at the next start, and while Live is on";
     fMore = body->add<ui::View>();
     fMore->gap(10);

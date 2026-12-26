@@ -139,8 +139,15 @@ struct Rig {
     for (size_t i = L.size(); i-- > 0;) if (ui::View* r = in(L[i], t, part)) return r;
     return nullptr;
   }
-  bool press(const std::string& t, int button = 0) {
-    ui::View* v = find(t);
+  ui::View* last(ui::View* v, const std::string& t) {
+    if (v->hidden()) return nullptr;
+    for (size_t i = v->children().size(); i-- > 0;) if (ui::View* r = last(v->children()[i].get(), t)) return r;
+    return v->describe() == t ? v : nullptr;
+  }
+  bool press(const std::string& t, int button = 0) {  // the last one of this name: "Save" is the window's title, too
+    ui::View* v = nullptr;
+    auto L = app->ui().layers();
+    for (size_t i = L.size(); i-- > 0 && !v;) v = last(L[i], t);
     if (!v) { check(false, "there is \"" + t + "\""); return false; }
     const SkRect r = v->winRect();
     click({r.centerX(), r.centerY()}, button);

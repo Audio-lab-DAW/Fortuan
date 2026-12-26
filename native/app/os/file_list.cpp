@@ -296,7 +296,7 @@ void FileList::read() {
       fOk = ok;
       fItems = std::move(*v);
       std::set<std::string> still;
-      for (const Item& i : fItems) if (fPick.count(i.path) || i.path == fWant) still.insert(i.path);
+      for (const Item& i : fItems) if (fWant.empty() ? fPick.count(i.path) > 0 : i.path == fWant) still.insert(i.path);
       fPick = std::move(still);
       fWant.clear();
       fRows->sync();
