@@ -607,7 +607,7 @@ std::vector<dev::DeviceDef> browserDefs(const ScanList& l, const std::set<std::s
     d.group = dev::plugGroup(p.cats);
     d.cats = p.cats;
     d.desc = p.vendor + (p.vendor.empty() ? "" : " \xC2\xB7 ") + formatName(f) + (p.version.empty() ? "" : " \xC2\xB7 version " + p.version) + (p.ara ? " \xC2\xB7 ARA" : "");
-    if (forWindows(p.path)) { d.desc += " \xC2\xB7 Windows, a test"; d.color = 0xfff2c94c; }
+    if (forWindows(p.path)) { d.desc += " \xC2\xB7 Windows, a test"; d.color = 0xfff2c94c; }  // colour: the yellow mark of a test, the same in every theme
     out.push_back(std::move(d));
   }
   return out;
@@ -1628,7 +1628,7 @@ void PluginsWindow::rebuild(const std::vector<Loaded>& loaded, const std::string
     std::string kind = std::string(formatName(formatOf(p.path))) + "  \xC2\xB7  " + (p.inst ? "instrument" : "effect");
     if (p.ara) kind += " \xC2\xB7 ARA";
     if (forWindows(p.path)) kind += " \xC2\xB7 Windows, a test";
-    auto* r = c->add<Row>(p.name, p.vendor + "  \xC2\xB7  " + kind, forWindows(p.path) ? 0xfff2c94c : p.inst ? 0xff5f8fd8 : 0xff9a7bd0);
+    auto* r = c->add<Row>(p.name, p.vendor + "  \xC2\xB7  " + kind, forWindows(p.path) ? 0xfff2c94c : p.inst ? 0xff5f8fd8 : 0xff9a7bd0);  // colour: the yellow mark of a test, the same in every theme
     r->tip = p.path;
     if (onAdd && !fH.safeMode())
       r->add<Button>("Add", [this, p] { if (onAdd) onAdd(p); })->tip = p.inst ? "A new track with " + p.name : p.name + " on the selected track";

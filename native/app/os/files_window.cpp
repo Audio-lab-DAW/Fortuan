@@ -94,7 +94,7 @@ class FilesSheet : public rest::Sheet {
         m->width(w.size().width() - 2 * dev::DragMark::kEdge).height(w.size().height() - 2 * dev::DragMark::kEdge);
         fMark = static_cast<dev::DragMark*>(w.openLayer(std::move(m), {0, 0}, false, false));
       }
-      fMark->show(at, SkRect::MakeEmpty(), false, 0xff7a8bff, v.size() == 1 ? v[0].name : std::to_string(v.size()) + " files");
+      fMark->show(at, SkRect::MakeEmpty(), false, ui::pageTheme().accent, v.size() == 1 ? v[0].name : std::to_string(v.size()) + " files");
       return;
     }
     drop();
