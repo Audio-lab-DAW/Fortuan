@@ -155,9 +155,14 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
 - Automation editor (`arrange/auto_editor.{h,cpp}`, from the lane, shape and clip menus). Ilja, 25 Dec 2026: no window with a
   picture of its own, but zoomed in on the lane like the note editor on a clip, the controls attached, "as much as one thing".
   - Room (`arrange/auto_room.cpp`): `autoFollow` zooms the arrangement so that the range fills 84 % of the width and the lane grows;
-    the lane's slot (`laneSlot`) holds the range strip over it and the controls under it. `laneHeight(t, l)`, never `fV.laneH`, is
-    the height of one lane. Closing (Done, Escape, another editor) goes back to the view from before. `PicMove` does the way.
+    the lane's slot (`laneSlot`) holds the range strip over it and the Bend band under it. `laneHeight(t, l)`, never `fV.laneH`, is
+    the height of one lane. Closing (Apply, Escape, another editor) goes back to the view from before. `PicMove` does the way.
     The editor is one absolute child over the timeline that scrolls with `scrollOff`, so scrolling needs no layout.
+  - The controls stand in a box under the lane (Ilja, 26 Dec 2026: only as wide as they are, `boxW` / `boxH`). It lies over the tracks
+    there, which stay in sight and in reach beside it. With a shape, the shape's own controls have a row of their own. Reset
+    and Apply (closes, keeps everything) stand at the bottom right. In a low window the tiles' pictures get lower, then go
+    (`fit`), and last the box goes up over the Bend band (`lift`). Below about
+    700 points of window height with the devices open the arrangement has to be scrolled to reach Apply; Escape closes as well.
   - Range: the strip over the lane is dragged, pulled at its ends, or drawn anew beside itself; its ends can be pulled on the lane as well.
     Alt = off the grid. The playhead holds it: then it is "From the playhead" and goes along when the playhead is placed, not
     while the song plays. Start and Length in bars, half and twice as long; the button lists clip, loop, whole lane, selected dots.
@@ -169,9 +174,8 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
     dial (a control whose rest lies between its ends), Simplify a bar that fills with the name and value inside (a control that
     starts at one end). Tilt's dial is `turned`: to the right the line goes down at the end. At rest it is grey and says off.
     Dragged from where it is (a dial also up and down), fine near its rest and faster further out, holds at round values,
-    Shift = finer, double-click = off, right-click = values. The controls stand in named groups: Time, Value, Clean up;
-    their tiles are lower (`setLow`), so that the names cost no height.
-  - Flip and Reverse are buttons in the first row, beside the two that halve and double the length, and stay lit while on.
+    Shift = finer, double-click = off, right-click = values. The controls stand in named groups: Shape, Time, Value, Clean up.
+  - Flip and Reverse are buttons with their sign in the first row, beside the two that halve and double the length, and stay lit while on.
     A tile that does one thing at a click (New) is drawn as a button.
   - Bend (`arrange/auto_bend.{h,cpp}`): a band under the lane on the same time, worked like an equalizer. Press = a dot, up or down =
     how much, wheel or its marks = how wide, right-click = Hill, Spike, All before, All after, Swing. At most 8.
@@ -753,6 +757,12 @@ Settings > Arrange > Playing and clips; applied in `core/app_settings.cpp` (`hab
 - Keys (`ArrangeScreen::zoomBy` reads them for every place that zooms): on a Mac Control + wheel, on Windows Ctrl + Shift + wheel is the
   other style (only wider in `picture`, like a picture in `wide`; setting `arrange.zoomOtherKey`; Control is one key by Ilja's wish, 23 Dec), Alt + wheel is the height of tracks and lanes alone (`arrange.heightKey`,
   `tallerAt`). In a pinch Control or Shift, and Alt, do the same. In the note editor in a clip Alt is still its rows alone.
+- A pinch goes as on a touch screen, in every view that zooms (Ilja, 26 Dec 2026): fingers apart = closer, by exactly as much as the
+  fingers move (times Zoom speed in the arrangement). The direction is made in one place, `AppCore::pinch`: `ScrollEvent::pinch` with dy > 0 = closer, the
+  same sign as the wheel turned up, so a view never turns it round itself; the amount is `ScrollEvent::pinchZoom()`. A view that zooms
+  overrides `View::pinches()`; all others never see a pinch, so it cannot turn a dial or scroll a list. `arrange.pinchFlip` (Settings ›
+  Arrange › Zoom and scroll › Reverse the pinch) turns it round everywhere. A Windows touchpad's pinch comes as Ctrl + wheel without the
+  key held (`main_win.cpp`) and goes the same way.
 - One way in: `ArrangeScreen::zoomTo` (`zoomView` for a point in the timeline, `zoomAt` = time alone). When the tracks are at their lowest or
   tallest the time goes on alone, and `fTallRow` / `fTallLane` remember the heights without the limit, so coming back gives the old proportions.
   Zooming out ends where the song overview begins (below).

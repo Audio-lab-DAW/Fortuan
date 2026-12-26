@@ -111,6 +111,7 @@ class ArrRuler;
 // where nothing hits). Ilja, 24 Dec: "a mix between soft and strong", so halfway between 0.20 / 0.78 (soft) and 0.88 / 1.0 (strong)
 struct WaveLook { float white = 0.54f, solid = 0.89f; };
 extern WaveLook waveLook;
+extern bool clipFull;   // clips are filled with their track's full colour (look.clipFill), else only their name strip is
 extern float clipTint;  // the strength of a clip's body colour, 1 = the usual (look.clipAlpha)
 class ArrOverview;
 class SongOverview;
@@ -685,6 +686,9 @@ class ArrangeScreen : public View, public ClipsHost {
   void clipMenu(const std::string& id, SkPoint at, double marker = -1);  // marker: a warp marker under the pointer (its second)
   void renameTrack(int track);                       // a text field on its name (task W1-C, track_name.cpp)
   void endNameEdit();                                // keeps what was typed
+  std::string instrumentOf(int track) const;  // the name of what it plays, "" = none
+  std::string outputOf(int track) const;      // the name of where it goes: its group, a track or the Master
+  std::function<std::string(const std::string& type)> instName;  // an instrument's name by its type (the devices' catalogue)
   void trackColor(int track, SkPoint at, bool members = false);  // the colour pop-up; members = a group and all in it
   View* nameField() const { return fNameField; }
   // Rename several (arrange/rename_many.cpp): the names the open window would give, by track or clip id. Shown in place of the
@@ -842,7 +846,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void tallerAt(double factor, float yContent);  // tracks and lanes alone, the time stays; that place stays where it is
   // Settings > Arrange > Zoom and scroll. The keys are modifier sets (kCtrl also means Cmd); 0 = no key does it
   struct WheelKeys { uint32_t zoom = kCtrl, height = kAlt, side = kShift, other = kCtrl | kShift; double speed = 1; bool otherControl = false;  // other = the Mac's Control key alone, which then no longer stands for Cmd
-    bool invert = false, pinch = true, atPlayhead = false, picture = true; };
+    bool invert = false, pinch = true, pinchFlip = false, atPlayhead = false, picture = true; };
   WheelKeys wheel;
   // what the held keys make of a wheel turn or a pinch: the chosen style, the other style, the height alone, or no zoom
   enum class ZoomBy : uint8_t { None, Style, Other, Height };
@@ -1057,6 +1061,7 @@ class ArrangeScreen : public View, public ClipsHost {
   // stays the track new things go to, as with the Master; the next selectTrack, of the same track too, shows it again.
   void selectNoTrack();
   bool noTrackSelected() const { return fSelNone; }
+  bool trackPicked(int t) const;  // selected: one of several, or the one that shows as selected
   bool trackShown(int t) const { return t == selTrack && !fSelNone && !masterSelected(); }  // drawn as the selected track
   std::function<void()> onSelMaster;
   const song::Meter& masterNow() const { return fMasterNow; }  // the master's meter
@@ -1891,6 +1896,7 @@ class ArrTimeline : public View {
   void paintOver(SkCanvas* c, const Ctx& x) override;
   void rowGround(SkCanvas* c, const Theme& th, int track, float y, float h, const SkRect& clip);         // a row under its clips
   void groupBars(SkCanvas* c, const Theme& th, int track, float y, float h, double b0, double b1);        // a group's row: the clips of its tracks as thin bars
+  bool pinches() const override { return true; }
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void paintCrosses(SkCanvas* c, const Ctx& x);              // measure.cpp
   void paintSnapGuide(SkCanvas* c, const Ctx& x);            // snap.cpp
@@ -2288,9 +2294,32 @@ class ArrHeaders : public View {
   bool isThin(int track) const { return !fS->hdrGrid(track) && fS->rowHeight(track) < (fS->hdrShow[ArrangeScreen::HdrButtons] ? 62 : 46); }
   Thin thin(int track) const;
   void paintThin(SkCanvas* c, const Ctx& x, int track, class Lit& lit);
+  // ---- the flat look: tracks in full colour (arrange/track_look.h)
+  void paintRow(SkCanvas* c, const Ctx& page, int track, class Lit& lit);  // the header without its lanes
+  SkRect faceRect(int track) const;        // the coloured part of the row: right of the indent, clear of its neighbours
+  SkRect stripRect(int track) const;       // the number strip: a click opens the track's colours
+  float bandTop(int track) const;          // where the darker row of small signs begins (past the row: it has none)
+  float signsTop(int track) const;         // the top of the small signs, from the row's top
+  SkRect levelBox(int track) const;        // the well of the level and of the number over it
+  SkRect numberRect(int track) const;      // the highest level since Play, in whole dB; empty on a thin row
+  std::string peakShort(int track) const;  // "-3", "" = nothing sounded yet
+  SkRect outRect(int track) const;         // where the track goes, at the end of the small signs; empty = no room
+  struct Run { int first, last; SkRect r; };
+  bool swelling() const { return fSwell.pend || fSwell.w.dur > 0; }
+  void swell();                            // the selection changed: it lights up once
+  std::vector<Run> selectedRuns() const;   // the selected tracks: neighbours are one run, with one frame
   std::string dragNumber(int track, bool volumeShown) const;  // what the hand moves now, for a row that shows no number for it
 
  private:
+  void paintSelection(SkCanvas* c, const SkRect& clip);
+  void paintPeakNumber(SkCanvas* c, const Ctx& x, int track);
+  void numberChanged(int track);
+  void paintOut(SkCanvas* c, const Ctx& x, int track, const SkRect& r);
+  bool fStripPress = false;
+  int fRowOver = -1;            // the pointer is over this header: a faint line around it
+  void hoverRow(int track);
+  ui::Glide fSwell;             // 1 .. 0 after the selection changed
+  bool swellStep(double now);
   void showOver();
   void hoverLevel(int track);
   void paintPeak(SkCanvas* c, const Ctx& x);
@@ -2392,6 +2421,7 @@ class ArrRuler : public View {
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;  // ease/cursors.cpp
   std::string hintAt(SkPoint p) const override;              // ease/hints.cpp
   bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool pinches() const override { return true; }
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void playheadTo(double beat);
   void hoverChanged() override { View::hoverChanged(); if (!hovered()) phLeave(); }  // the pointer went on to another view
@@ -2433,6 +2463,7 @@ class ArrOverview : public View {
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead (task SPB)
   bool pointer(const PointerEvent& e, SkPoint p) override;  // the view box and the mouse: map_box.cpp
+  bool pinches() const override { return true; }
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   bool tick(double now) override;
   void hoverChanged() override;
