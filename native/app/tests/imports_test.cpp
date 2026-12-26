@@ -1,0 +1,231 @@
+// Fortuan Native: projects of other programs. The test writes a small Ableton Live Set of its own (the way Live 12 writes
+// one: gzip of XML) with a recording beside it, opens it and looks at every part of the song that comes out.
+//   fortuan_native_imports_test --out DIR          (exit 0 = every check passed)
+//   fortuan_native_imports_test --sets DIR [--save DIR]   reads every .als under DIR and says what it found (a tool:
+//                                                  --save writes each as a .421)
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <vector>
+
+#include "imports/als_read.h"
+#include "imports/build.h"
+#include "json.h"
+#include "song/song.h"
+#include "tests/als_fixture.h"
+#include "zip.h"
+
+namespace fs = std::filesystem;
+using namespace fn;
+using fm::Value;
+
+namespace {
+int gFails = 0, gChecks = 0;
+void check(bool ok, const std::string& what) {
+  ++gChecks;
+  std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
+  if (!ok) ++gFails;
+}
+bool nearly(double a, double b, double eps = 1e-3) { return std::fabs(a - b) <= eps; }
+
+using alsfix::writeGzip;
+
+const Value* at(const Value& v, const char* k) { return v.isObj() ? v.find(std::string_view(k)) : nullptr; }
+double num(const Value& v, const char* k, double d = 0) { const Value* x = at(v, k); return x && x->isNum() ? x->num() : d; }
+std::string str(const Value& v, const char* k) { const Value* x = at(v, k); return x && x->isStr() ? std::string(x->str()) : ""; }
+size_t count(const Value& v, const char* k) { const Value* x = at(v, k); return x && x->isArr() ? x->size() : 0; }
+
+int ownSet(const fs::path& out) {
+  const fs::path dir = out / "Test Project";
+  const std::string file = alsfix::project(dir);
+
+  check(imports::isForeign(file) && imports::foreignApp(file) == "Ableton Live", "an .als is a project of Ableton Live");
+  check(!imports::isForeign((dir / "song.421").string()), "a .421 is not");
+
+  imports::Project p;
+  std::string err;
+  check(imports::readForeign(file, p, err), "the set reads" + (err.empty() ? "" : ": " + err));
+  check(p.app == "Ableton Live 12.2.7", "it says which Live wrote it");
+  check(p.tracks.size() == 4, "four tracks: " + std::to_string(p.tracks.size()));
+  if (p.tracks.size() != 4) return 1;
+  check(p.tracks[0].kind == imports::FTrack::Midi && p.tracks[0].name == "Keys" && nearly(p.tracks[0].vol, 0.5) && nearly(p.tracks[0].pan, -0.25), "the MIDI track with its level and pan");
+  check(p.tracks[2].parent == 1 && p.tracks[1].kind == imports::FTrack::Group, "the recording's track sits in the group");
+  check(p.tracks[3].kind == imports::FTrack::Return, "the return comes last");
+  check(p.tracks[0].sends.size() == 1 && nearly(p.tracks[0].sends[0], 0.5) && p.tracks[2].sends[0] == 0, "sends: half open, and Live's lowest value is closed");
+  check(p.tracks[0].clips.size() == 1 && p.tracks[0].clips[0].notes.size() == 4, "the clip's four notes");
+  check(p.tracks[0].devices.size() == 3 && p.tracks[0].devices[0].kind == "ableton:Eq8", "three devices, EQ Eight first");
+  check(nearly(p.tracks[0].devices[0].value("Bands.0/ParameterA/Freq", 0), 1000), "a device's numbers under the file's names");
+  check(p.tracks[2].clips.size() == 2 && !p.tracks[2].clips[0].file.empty() && p.tracks[2].clips[1].file.empty(), "one recording found beside the set, one not there");
+  check(nearly(p.bpm, 120) && p.tempo.size() == 2 && nearly(p.tempo.back().bpm, 100), "tempo 120, then 100");
+  check(p.sigs.size() == 1 && p.sigs[0].n == 3 && p.sigs[0].d == 4 && nearly(p.sigs[0].b, 32), "3/4 from beat 32");
+  check(p.markers.size() == 2 && p.markers[0].name == "Intro" && p.markers[1].name == "Verse", "locators in order");
+
+  imports::Project q;
+  check(imports::readForeign(file, q, err, false) && q.tracks.size() == 4 && q.tracks[0].clips[0].notes.empty(), "the quick read lists the tracks without their notes");
+
+  imports::Report rep;
+  auto s = imports::openForeign(file, rep, err);
+  check(s != nullptr, "the set opens as a song" + (err.empty() ? "" : ": " + err));
+  if (!s) return 1;
+  const Value& v = s->value();
+  {
+    std::string js;
+    fm::json::write(js, v);
+    std::ofstream(out / "song.json", std::ios::binary) << js;
+  }
+  check(nearly(num(v, "bpm"), 120), "song tempo");
+  const Value* T = at(v, "tracks");
+  check(T && T->size() == 4, "four tracks in the song");
+  if (!T || T->size() != 4) return 1;
+  const Value& keys = T->at(0);
+  const Value& band = T->at(1);
+  const Value& tone = T->at(2);
+  const Value& ret = T->at(3);
+  check(str(keys, "kind") == "inst" && str(band, "kind") == "group" && str(tone, "kind") == "audio" && str(ret, "kind") == "return", "their kinds");
+  check(str(tone, "grp") == str(band, "id") && !str(band, "id").empty(), "the group holds the recording's track");
+  check(nearly(num(keys, "vol"), 0.5) && nearly(num(keys, "pan"), -0.25) && nearly(num(tone, "pan"), 0.5), "levels and pans");
+  {
+    const Value* sd = at(keys, "sends");
+    const Value* g = sd && sd->isObj() ? sd->find(str(ret, "id")) : nullptr;
+    check(g && g->isNum() && nearly(g->num(), 0.5), "the send goes to the return");
+  }
+  // the looped clip: 8 beats of a 4 beat loop = two rounds
+  {
+    const Value* C = at(keys, "clips");
+    check(C && C->size() == 2, "the looped clip is two rounds: " + std::to_string(C ? C->size() : 0));
+    if (C && C->size() == 2) {
+      check(nearly(num(C->at(0), "start"), 4) && nearly(num(C->at(0), "len"), 4) && nearly(num(C->at(1), "start"), 8), "at beats 4 and 8");
+      check(count(C->at(0), "notes") == 4 && count(C->at(1), "notes") == 4, "each with its four notes");
+      const Value* n = at(C->at(0), "notes");
+      if (n && n->size() == 4) check(at(n->at(3), "m") && !at(n->at(0), "m"), "the note switched off in Live is muted here");
+      if (n && n->size()) check(nearly(num(n->at(0), "p"), 60) && nearly(num(n->at(0), "l"), 1) && nearly(num(n->at(0), "v"), 100.0 / 127, 0.01), "a note's key, length and velocity");
+    }
+  }
+  // devices
+  {
+    const Value* fx = at(keys, "fx");
+    check(fx && fx->size() == 2, "two effects (the third has no counterpart): " + std::to_string(fx ? fx->size() : 0));
+    if (fx && fx->size() == 2) {
+      check(str(fx->at(0), "type") == "eq" && str(fx->at(1), "type") == "comp", "Pro EQ and Compressor");
+      const Value* pp = at(fx->at(0), "p");
+      const Value* bands = pp ? at(*pp, "bands") : nullptr;
+      bool bell = false;
+      if (bands && bands->isArr())
+        for (size_t i = 0; i < bands->size(); ++i)
+          if (nearly(num(bands->at(i), "f"), 1000, 0.5) && nearly(num(bands->at(i), "g"), 6, 0.01) && nearly(num(bands->at(i), "q"), 2, 0.01)) bell = true;
+      check(bell, "the EQ's bell: 1 kHz, +6 dB, Q 2");
+      const Value* cp = at(fx->at(1), "p");
+      std::string js;
+      if (cp) fm::json::write(js, *cp);
+      std::printf("     compressor: %s\n", js.c_str());
+    }
+    check(rep.left.count("Corpus") == 1, "the report names the device left out");
+    check(rep.close.count("EQ Eight") + rep.same.count("EQ Eight") == 1, "and the ones that came along");
+  }
+  // the recording
+  {
+    const Value* C = at(tone, "clips");
+    check(C && C->size() == 1, "the found recording is a clip, the missing one is not: " + std::to_string(C ? C->size() : 0));
+    if (C && C->size() == 1) {
+      const Value& c = C->at(0);
+      check(nearly(num(c, "start"), 8) && nearly(num(c, "len"), 3) && nearly(num(c, "off"), 1), "its place, length and start inside");
+      check(nearly(num(c, "gain"), -6.02, 0.05), "its gain in dB");
+      check(nearly(num(c, "fi"), 0.5), "its fade in");
+      const Value* w = at(c, "warp");
+      check(w && w->isObj() && str(*w, "mode") == "cx", "warped, Complex");
+      const auto pts = song::Song::warpPts(w ? *w : Value());
+      check(pts.size() >= 2 && nearly(pts.back().b - pts.front().b, 4 * (pts.back().s - pts.front().s), 0.01), "the warp markers: one second of sound over four beats");
+    }
+    check(rep.soundsMissing == 1 && rep.missing.size() == 1 && rep.missing[0] == "gone.wav", "the report names the missing sound");
+  }
+  // automation, tempo, the rest
+  {
+    const Value* pa = at(v, "pauto");
+    const std::string pid = "t:" + str(keys, "id") + ":vol";
+    const Value* lane = pa && pa->isObj() ? pa->find(pid) : nullptr;
+    check(lane && lane->isArr() && lane->size() >= 3, "volume automation on the track");
+    if (lane && lane->isArr() && lane->size() >= 3) check(num(lane->at(0), "v") < num(lane->at(lane->size() - 1), "v") && nearly(num(lane->at(lane->size() - 1), "b"), 16), "it rises to beat 16");
+    const Value* tp = at(v, "tempo");
+    check(tp && tp->isArr() && tp->size() >= 1 && nearly(num(tp->at(tp->size() - 1), "bpm"), 100) && nearly(num(tp->at(tp->size() - 1), "b"), 16), "the tempo change at beat 16");
+    const Value* sg = at(v, "sigs");
+    check(sg && sg->isArr() && sg->size() == 1 && nearly(num(sg->at(0), "n"), 3), "3/4 later in the song");
+    check(count(v, "markers") == 2, "two markers");
+  }
+  const Value* rfx = at(ret, "fx");
+  check(rfx && rfx->size() == 1 && str(rfx->at(0), "type") == "hall", "the return's Reverb");
+  std::printf("     report:\n");
+  for (auto& l : rep.lines()) std::printf("       %s\n", l.c_str());
+
+  // as a song file: saved, opened again, everything still there; asked twice, made once
+  const std::string made = imports::toSongFile(file, err);
+  check(!made.empty() && fs::exists(fs::u8path(made)), "the set as a song file" + (err.empty() ? "" : ": " + err));
+  check(imports::toSongFile(file, err) == made, "made once for the same set");
+  if (!made.empty()) {
+    song::Song again;
+    check(again.open(made, err), "that file opens");
+    const Value* T2 = at(again.value(), "tracks");
+    check(T2 && T2->size() == 4 && count(T2->at(2), "clips") == 1 && count(T2->at(0), "fx") == 2, "with its tracks, the recording and the effects");
+  }
+
+  // files that are not sets
+  {
+    std::ofstream(dir / "broken.als", std::ios::binary) << "not a set at all";
+    imports::Project b;
+    std::string e;
+    const bool r1 = imports::readForeign((dir / "broken.als").string(), b, e);
+    check(!r1 && !e.empty(), "a broken file is refused with a reason: " + e);
+    writeGzip(dir / "other.als", "<?xml version=\"1.0\"?><Ableton><GroupDevicePreset/></Ableton>");
+    e.clear();
+    const bool r2 = imports::readForeign((dir / "other.als").string(), b, e);
+    check(!r2 && !e.empty(), "a file without a Live Set too: " + e);
+  }
+  return 0;
+}
+
+int manySets(const std::string& dir, const std::string& save) {
+  int n = 0, bad = 0;
+  std::vector<fs::path> files;
+  for (auto& e : fs::recursive_directory_iterator(fs::u8path(dir), fs::directory_options::skip_permission_denied))
+    if (e.is_regular_file() && imports::isAbletonSet(e.path().string())) files.push_back(e.path());
+  std::sort(files.begin(), files.end());
+  if (!save.empty()) fs::create_directories(save);
+  for (auto& f : files) {
+    ++n;
+    imports::Report rep;
+    std::string err;
+    auto s = imports::openForeign(f.string(), rep, err);
+    if (!s) { ++bad; std::printf("FAIL %s: %s\n", f.string().c_str(), err.c_str()); continue; }
+    std::printf("ok   %s\n     %s, %d tracks, %d clips, %d notes, %d sounds (%d missing), %d automation lanes\n", f.string().c_str(), rep.app.c_str(), rep.tracks, rep.clips, rep.notesN,
+                rep.sounds, rep.soundsMissing, rep.autos);
+    for (auto& l : rep.lines()) std::printf("     %s\n", l.c_str());
+    if (!save.empty()) {
+      std::string e2;
+      const std::string to = (fs::u8path(save) / (f.stem().string() + ".421")).string();
+      if (!s->saveCopy(to, e2, false)) { ++bad; std::printf("FAIL saving %s: %s\n", to.c_str(), e2.c_str()); }
+      else {
+        song::Song again;
+        if (!again.open(to, e2)) { ++bad; std::printf("FAIL opening %s again: %s\n", to.c_str(), e2.c_str()); }
+      }
+    }
+  }
+  std::printf("%d sets, %d failed\n", n, bad);
+  return bad ? 1 : 0;
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+  std::string out = "imports-out", sets, save;
+  for (int i = 1; i + 1 < argc; i += 2) {
+    if (!std::strcmp(argv[i], "--out")) out = argv[i + 1];
+    else if (!std::strcmp(argv[i], "--sets")) sets = argv[i + 1];
+    else if (!std::strcmp(argv[i], "--save")) save = argv[i + 1];
+  }
+  if (!sets.empty()) return manySets(sets, save);
+  fs::create_directories(out);
+  const int r = ownSet(out);
+  std::printf("%d checks, %d failed\n", gChecks, gFails);
+  return r || gFails ? 1 : 0;
+}

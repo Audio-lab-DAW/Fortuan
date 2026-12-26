@@ -65,3 +65,6 @@ updates; at start Fortuan Native imports the old app's MG1 hand-over folder once
 - The Export window has three large choices on top (Streaming, Club, Archive: the presets of the same names); every row stays under them. `exportCheck` (files/files.cpp) lists what may not be meant: solo, muted tracks with clips, missing samples, an empty range, a closed master, peaks that would clip, a full disk. It is worked out when the window opens and when a row changes, never on a timer.
 - `file.exportAgain` (Cmd/Ctrl+Alt+E, and the button): the last export of this song with the choices of now, as the next free version ("Song v2.wav"). Where a song went is in the pref `export.last`. `export.midi` writes the notes beside it.
 - `project.startLoop`: drums, bass and chords from the Generate code (`tpl::startLoop`).
+
+## Projects of other programs
+Ableton Live Sets open as a new song and stand in the Files tab like songs: docs/imports/README.md.

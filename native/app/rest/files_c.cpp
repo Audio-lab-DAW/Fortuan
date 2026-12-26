@@ -39,6 +39,7 @@
 #include "frame/json.h"
 #include "json.h"
 #include "rest/dawproject.h"
+#include "imports/build.h"
 #include "rest/rest.h"
 #include "rest/rest_util.h"
 #include "sha256.h"
@@ -125,6 +126,21 @@ bool importDawprojectFile(AppCore& app, const std::string& path, std::string& er
   ui::ArrangeScreen* A = app.arrangement();
   if (!A || !app.openInNewTab(std::move(s))) { err = "cannot open the song"; return false; }
   showLeftOut(app, "Not taken over from DAWproject", left);
+  return true;
+}
+
+bool openOtherApp(AppCore& app, const std::string& path) {
+  const auto name8 = fs::u8path(path).filename().u8string();
+  const std::string file(name8.begin(), name8.end());
+  imports::Report rep;
+  std::string err;
+  auto s = imports::openForeign(path, rep, err);
+  if (!s) { app.ui().notify(file + " " + err, 3); return false; }
+  if (!app.arrangement() || !app.openInNewTab(std::move(s))) { app.ui().notify(file + " cannot be opened", 3); return false; }
+  app.ui().notify("Opened " + file + " as new song", 1);
+  std::string body;
+  for (auto& l : rep.lines()) body += (body.empty() ? "" : "\n") + ("\u2022 " + l + ".");
+  if (!body.empty()) ui::openDialog(app.ui(), "From " + (rep.app.empty() ? imports::foreignApp(path) : rep.app), body, {"OK"}, [](int) {});
   return true;
 }
 
@@ -585,6 +601,13 @@ void installC(AppCore& app, Reg& C) {
         else ap->ui().notify("Can't open DAWproject: " + err, 3);
       });
     });
+  C("file.importAbleton", "Open Ableton Live Set…", "File", "ableton live set als import open other app daw", [ap] {
+    ap->host().openFileDialog([ap](std::vector<std::string> paths) {
+      if (paths.empty()) return;
+      if (!imports::isForeign(paths[0])) { ap->ui().notify("Not an Ableton Live Set (.als)", 2); return; }
+      openOtherApp(*ap, paths[0]);
+    });
+  });
   C("file.bundle", "Send bundle and notes per bar", "File", "bundle send share notes bar collaborate", [ap] {
     if (!songOf(*ap)) return needSong(*ap);
     fillBundle(*ap, openSheet(*ap, "bundle", std::make_unique<Sheet>("Bundle and notes per bar", 480)));

@@ -22,6 +22,7 @@
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
 #include "yoga/Yoga.h"
+#include "imports/build.h"
 
 namespace fn::places {
 namespace fs = std::filesystem;
@@ -576,7 +577,7 @@ class FileTree : public View {
     n.size = e.size;
     n.at = e.at;
     n.where = e.where;
-    if (!n.loaded || n.kind != FilesPage::Song) n.what = e.kind == Entry::Folder ? "Folder" : e.kind == Entry::Song ? "Song" : kindOf(e.name);
+    if (!n.loaded || n.kind != FilesPage::Song) n.what = e.kind == Entry::Folder ? "Folder" : e.kind == Entry::Song ? (imports::isForeign(e.name) ? imports::foreignApp(e.name) + " Set" : std::string("Song")) : kindOf(e.name);
     if (n.loaded && n.kind == FilesPage::Song) return;  // it says its tempo and tracks
     n.info = e.kind == Entry::Audio ? kindOf(e.name) + " \xC2\xB7 " + sizeText(e.size) : e.kind == Entry::Song ? sizeText(e.size) : "";
     if (!e.where.empty()) n.info = e.where + (n.info.empty() ? "" : " \xC2\xB7 " + n.info);
@@ -660,6 +661,7 @@ class FileTree : public View {
     char bpm[32];
     std::snprintf(bpm, sizeof bpm, std::fabs(P.bpm - std::round(P.bpm)) < 0.05 ? "%.0f BPM" : "%.1f BPM", P.bpm);
     fNodes[(size_t)s].info = (P.bpm > 0 ? std::string(bpm) + " \xC2\xB7 " : std::string()) + many(all, "track", "tracks");
+    if (const std::string from = imports::foreignApp(fNodes[(size_t)s].path); !from.empty()) fNodes[(size_t)s].info = from + " \xC2\xB7 " + fNodes[(size_t)s].info;
     fNodes[(size_t)s].what = fNodes[(size_t)s].info;
     flatten();
   }
