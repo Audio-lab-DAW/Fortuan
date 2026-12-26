@@ -50,7 +50,7 @@ dd if=/dev/urandom of="$W/z/fortuan/system.squashfs" bs=1m count=70 2>/dev/null
 ZIP=$W/files.zip; (cd "$W/z" && zip -qr "$ZIP" .); ZS=$(shasum -a 256 "$ZIP" | cut -d' ' -f1)
 (cd "$W/z/EFI" && zip -qr "$W/other.zip" .); OS=$(shasum -a 256 "$W/other.zip" | cut -d' ' -f1)
 open_part() {  # disk name: mounted by the kernel's driver, as the program does it, at $W/m
-  local s; s=$(diskutil list "$1" | awk -v n="$2" '$(NF-3)==n{print $NF}'); sudo diskutil unmount "$s" >/dev/null 2>&1; mkdir -p "$W/m"; sudo mount -t msdos -o nobrowse "/dev/$s" "$W/m"
+  local s; s=$(diskutil list "$1" | awk -v n="$2" 'NF>3 && $(NF-3)==n{print $NF}'); sudo diskutil unmount "$s" >/dev/null 2>&1; mkdir -p "$W/m"; sudo mount -t msdos -o nobrowse "/dev/$s" "$W/m"
 }
 shut_part() { sudo umount "$W/m"; }
 filled() {  # disk: every file, and the part Fortuan OS moves into
@@ -58,7 +58,7 @@ filled() {  # disk: every file, and the part Fortuan OS moves into
   is "every file is there" "$(cd "$W/z" && find . -type f | while read -r f; do cmp "$f" "$at/$f" || echo "$f"; done)" ""
   is "it names the part to move into" "$(cat "$at/fortuan/first.txt")" "$(diskutil info "$(diskutil list "$1" | awk '/FORTUAN /{print $NF}')" | awk '/Partition UUID/{print $NF}')"
   is "no files of the Mac's own kind" "$(find "$at" -name '._*' 2>/dev/null | head -3)" ""
-  shut_part
+  shut_part; open_part "$1" FORTUAN; echo "in FORTUAN:"; ls -la "$at"; shut_part
 }
 P=$(inside plan beside "$D" $SIZE); [ ${#P} = 24 ] && ok "a plan" || no "a plan: $P"
 B4=$(table "$D")
