@@ -148,15 +148,16 @@ if {'start', 'unplug', 'power'} & set(do):
             # the corner where the sign stands: nearly black ground, light letters on it
             corner = subprocess.run(['convert', p, '-crop', f'200x24+{w - 230}+14', '+repage', '-colorspace', 'Gray', '-format', '%[fx:mean] %[fx:maxima]', 'info:'], capture_output=True, text=True).stdout.split()
             check('unplugged' in r3.get('notice', '') and len(corner) == 2 and float(corner[0]) < 0.35 and float(corner[1]) > 0.7, 'and a sign in the corner says that the USB sound card is unplugged', f"{r3.get('notice')}; corner {' '.join(corner)}")
-            r = m.wait('sound going on', lambda r: app(r) and (a.deb or r['standin']['sound_blocks'] > b0 + 20), 20)
-            check(a.deb or (r.get('standin') or {}).get('sound_blocks', 0) > b0 + 20, 'and it plays there')
+            inside = r.get('default_card')
+            r = m.wait('sound going on', lambda r: app(r) and (r.get('playing_on') == inside if a.deb else r['standin']['sound_blocks'] > b0 + 20), 20)
+            check(r.get('playing_on') == inside if a.deb else (r.get('standin') or {}).get('sound_blocks', 0) > b0 + 20, 'and it plays there', r.get('playing_on') if a.deb else '')
             m.say(f'device_add usb-audio,id=zoom,audiodev=usb,bus=x.0')
             r = m.wait('the USB card again', lambda r: any(c['usb'] for c in r['cards']) and app(r) and r['default_card'] == usb[0], 20)
             if 'unplugged' in r.get('notice', ''): time.sleep(3 * slow); r = m.report()
             check(r.get('default_card') == usb[0] and r.get('notice', '') == '', 'plugged in again: it is the default again, the sign is gone', r.get('notice', ''))
-            if a.deb:   # told, not counted yet: whether Fortuan itself comes back to the card
+            if a.deb:
                 r2 = m.wait('Fortuan back on the USB card', lambda r: r.get('playing_on') == usb[0], 12)
-                print(f"seen  plugged in again: Fortuan plays through {(r2 or {}).get('playing_on') or 'nothing'} (wanted: {usb[0]})", flush=True)
+                check(r2.get('playing_on') == usb[0], 'and Fortuan plays through it again by itself', r2.get('playing_on') or 'nothing')
             seen['unplug'] = r; time.sleep(5 * slow)
         if 'power' in do:
             m.say('system_powerdown')
