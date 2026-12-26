@@ -470,7 +470,7 @@ const std::vector<Tip>& all() {
          type(a, " at the end");
          a.wait(0.5).key(Key::Enter, 0, enter).wait(0.4).to(clip(kVocal, 0, 0.8f, 1.6f)).to(noteMark(kVocal, 0)).wait(0.8).run([](Screen& A) { gHeard = A.noteMarks && A.noteMarks->card(); });
        },
-       [](Screen& A) { return std::exchange(gHeard, false) && clipOf(A, kVocal, 0).note == "Sing this again, softer at end"; }, "clip.note"},
+       [](Screen& A) { return std::exchange(gHeard, false) && clipOf(A, kVocal, 0).note == "Sing this again, softer at the end"; }, "clip.note"},
       {"rec.early", "Clips", "Recordings start before Record", "What you played just before Record stands pale on the left of the new clip. Pull its edge to bring it in.",
        {{0, Key::Unknown, "pull the clip's left edge"}}, kMid,
        [](Screen& A) {
