@@ -26,7 +26,7 @@ final class PlacesTests: XCTestCase {
     let i = macbook(), p = beside(i)
     XCTAssertNil(p.no)
     XCTAssertEqual(p.target, "disk0")
-    XCTAssertEqual(p.most, 212 * gigabyte)  // 237 free, 25 stay
+    XCTAssertEqual(p.limit, 212 * gigabyte); XCTAssertEqual(p.most, 208 * gigabyte)  // 237 free, 25 stay, 4 for the download
     XCTAssertEqual(try besideCommand(i, p, size: 64 * gigabyte), ["apfs", "resizeContainer", "disk0s2", "435963174912b", "FAT32", "FORTUANMAC", "1999998976b", "FAT32", "FORTUAN", "53999996928b", "ExFAT", "FORTUANSWAP", "0b"])
     XCTAssertEqual(try besideCommand(i, p, size: 31 * gigabyte).suffix(6), ["FAT32", "FORTUANMAC", "1999998976b", "FAT32", "FORTUAN", "0b"])
     for bad in [0, -1, 11 * gigabyte, 14 * gigabyte, 213 * gigabyte, Int64.max] as [Int64] { XCTAssertThrowsError(try besideCommand(i, p, size: bad), "\(bad)") }
@@ -35,7 +35,7 @@ final class PlacesTests: XCTestCase {
 
   func testDiskutilsOwnLimitCounts() {
     var i = macbook(); i.bootMinimum = 480 * gigabyte
-    XCTAssertEqual(beside(i).most, 19 * gigabyte)
+    XCTAssertEqual(beside(i).most, 15 * gigabyte)
     i.bootMinimum = 490 * gigabyte; XCTAssertNotNil(beside(i).no)
     i.bootMinimum = nil; XCTAssertNotNil(beside(i).no)
     i = macbook(); i.containers[0].free = 36 * gigabyte; XCTAssertNotNil(beside(i).no)
@@ -67,7 +67,7 @@ final class PlacesTests: XCTestCase {
       let p = beside(i)
       XCTAssertNotNil(p.no, what)
       XCTAssertThrowsError(try besideCommand(i, p, size: 64 * gigabyte), what)
-      var forced = p; forced.no = nil; forced.most = 400 * gigabyte   // even a place without its no does not get past insideDisk
+      var forced = p; forced.no = nil; forced.limit = 400 * gigabyte   // even a place without its no does not get past insideDisk
       if case .failure = insideDisk(i) { XCTAssertThrowsError(try besideCommand(i, forced, size: 64 * gigabyte), what) }
     }
   }
@@ -119,7 +119,16 @@ final class PlacesTests: XCTestCase {
     check("Time Machine, by its role") { $0.containers.append(box([Volume(id: "disk6s1", name: "x", roles: ["Backup"], used: 0)])) }
     check("Time Machine, by its name") { $0.backupVolumes = ["PHOTOS"] }
     check("Time Machine, by its place") { $0.backupVolumes = ["/Volumes/PHOTOS"] }
+    check("APFS that macOS does not list") { $0.disks[2].parts[0].content = "Apple_APFS" }
     check("another macOS") { $0.containers.append(box([Volume(id: "disk6s1", name: "Mac", roles: ["System"], used: 0)])) }
+    do {  // stopped halfway: the way back is said
+      var i = macbook(); i.disks[0].parts.append(Part(id: "disk0s3", content: "Microsoft Basic Data", name: "FORTUANMAC", size: 2 * gigabyte, uuid: "S"))
+      XCTAssertEqual(beside(i).no, "Making room stopped halfway. To give it back, in Terminal: sudo diskutil eraseVolume free free disk0s3 && sudo diskutil apfs resizeContainer disk0s2 0")
+      // a volume that came later is not what the person agreed to lose
+      i = macbook(); i.disks.append(usb(parts: [Part(id: "disk4s1", content: "Apple_APFS", name: "", size: 31 * gigabyte, uuid: "P")])); i.containers.append(box([Volume(id: "disk6s1", name: "A", roles: [], used: 0)]))
+      let one = places(i)[1], s = seal(i, one, size: 0); XCTAssertNil(one.no); XCTAssertEqual(one.loses, ["A"])
+      i.containers[1].volumes.append(Volume(id: "disk6s2", name: "Family", roles: [], used: 0)); XCTAssertNotEqual(s, seal(i, places(i)[1], size: 0))
+    }
     check("half of a Fusion Drive") { $0.containers.append(box([], stores: ["disk4s1", "disk7s1"])) }
     check("RAID") { $0.disks[2].parts[0].content = "Apple_RAID" }
     check("Thunderbolt") { $0.disks[2].isUSB = false }

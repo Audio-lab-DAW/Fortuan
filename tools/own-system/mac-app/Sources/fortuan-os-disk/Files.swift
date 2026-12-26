@@ -1,5 +1,5 @@
 // Puts the files the Mac starts Fortuan OS from (Fortuan-OS-MacBook.zip) into the part FORTUANMAC: plain files in a part that was
-// just made, through macOS. fortuan/first.txt, which names the part Fortuan OS moves into, comes last: without it nothing starts.
+// just made, through macOS. fortuan/first.txt, which names the part Fortuan OS moves into, comes last: without it nothing moves in.
 import DiskPlan
 import Foundation
 
@@ -32,43 +32,65 @@ func unpacked(_ zip: URL, sha: String) throws -> Files {
   } catch { f.remove(); throw error }
 }
 
-/// Mounts the part and says where, only if what is there really is this part.
-private func mounted(_ p: Part) throws -> String {
+/// Opens a part in a folder that only root can enter, so no other program can put a link or a file of its own in the way.
+private func opened(_ p: Part) throws -> String {
+  let room = statusFolder + "/private", at = room + "/" + p.id
+  try? FileManager.default.createDirectory(atPath: room, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700, .ownerAccountID: 0])
+  var st = stat()
+  guard lstat(room, &st) == 0, st.st_mode & S_IFMT == S_IFDIR, st.st_uid == 0, st.st_mode & 0o077 == 0 else { throw Reason("Install the Fortuan OS app again.") }
   for turn in 0..<10 {
     if turn > 0 { sleep(1) }
-    guard did("/usr/sbin/diskutil", ["mount", p.id]), let d = ask("/usr/sbin/diskutil", ["info", "-plist", p.id]),
-          let i = (try? PropertyListSerialization.propertyList(from: d, options: [], format: nil)) as? [String: Any],
-          let at = i["MountPoint"] as? String, at.hasPrefix("/Volumes/"), i["VolumeName"] as? String == startName, i["DiskUUID"] as? String == p.uuid else { continue }
-    var s = statfs()
-    guard statfs(at, &s) == 0 else { continue }
-    if withUnsafeBytes(of: &s.f_mntfromname, { String(decoding: $0.prefix(while: { $0 != 0 }), as: UTF8.self) }) == "/dev/" + p.id { return at }
+    guard shut(p), mkdir(at, 0o700) == 0 || errno == EEXIST, did("/usr/sbin/diskutil", ["mount", "-mountPoint", at, p.id]), isOpen(p, at) else { continue }
+    guard let d = ask("/usr/sbin/diskutil", ["info", "-plist", p.id]), let i = (try? PropertyListSerialization.propertyList(from: d, options: [], format: nil)) as? [String: Any],
+          (i["VolumeName"] as? String)?.uppercased() == p.name.uppercased(), i["DiskUUID"] as? String == p.uuid else { throw Reason("The new part is not the one that was made.") }
+    return at
   }
   throw Reason("macOS does not open the new part.")
 }
+private func isOpen(_ p: Part, _ at: String) -> Bool {
+  var s = statfs()
+  guard statfs(at, &s) == 0 else { return false }
+  return withUnsafeBytes(of: &s.f_mntfromname) { String(decoding: $0.prefix(while: { $0 != 0 }), as: UTF8.self) } == "/dev/" + p.id
+}
+/// Spotlight or the Finder can hold a new part for a moment. By force only after everything is written.
+private func shut(_ p: Part) -> Bool {
+  sync()
+  for turn in 0..<8 {
+    if turn > 0 { sleep(1) }
+    if did("/usr/sbin/diskutil", ["unmount", p.id]) { return true }
+  }
+  return did("/usr/sbin/diskutil", ["unmount", "force", p.id])
+}
 
 func fill(_ start: Part, own: Part, with files: Files) throws {
+  defer { _ = shut(start); _ = shut(own); for p in [start, own] { rmdir(statusFolder + "/private/" + p.id) } }  // rmdir: only ever an empty folder
+
+  // Fortuan OS moves in only where nothing is; what macOS leaves in every part by itself does not count
+  let mine = try opened(own)
+  let macs: Set = [".fseventsd", ".Spotlight-V100", ".Trashes", ".TemporaryItems", ".DS_Store", ".DocumentRevisions-V100", ".com.apple.timemachine.donotpresent"]
+  let there = try FileManager.default.contentsOfDirectory(atPath: mine).filter { !macs.contains($0) && !$0.hasPrefix("._") }
+  guard there.isEmpty else { throw Reason(stringLiteral: "There are files in the part \(own.name), such as \(there[0]). Move them away first.") }
+
   say("Copying Fortuan OS", 0.7)
-  var at = try mounted(start)
+  var at = try opened(start)
   let first = "/fortuan/first.txt"
-  try? FileManager.default.removeItem(atPath: at + first)
-  guard did("/usr/bin/ditto", ["--norsrc", "--noextattr", "--noqtn", "--noacl", files.folder, at]) else { throw Reason("Copying stopped.") }
+  unlink(at + first)
+  guard did("/usr/bin/ditto", ["--norsrc", "--noextattr", "--noqtn", "--noacl", files.folder, at]), isOpen(start, at) else { throw Reason("Copying stopped.") }
   // out and in again: what is compared then comes from the disk, not from memory
-  sync()
-  guard did("/usr/sbin/diskutil", ["unmount", start.id]) else { throw Reason("Something on the new part is open.") }
   say("Checking every file", 0.85)
-  at = try mounted(start)
+  at = try opened(start)
   for name in try FileManager.default.subpathsOfDirectory(atPath: files.folder) {
-    let from = files.folder + "/" + name, to = at + "/" + name
+    let from = files.folder + "/" + name
     var folder: ObjCBool = false
     guard FileManager.default.fileExists(atPath: from, isDirectory: &folder) else { throw Reason("Checking stopped.") }
     if folder.boolValue { continue }
-    guard FileManager.default.contentsEqual(atPath: from, andPath: to) else { throw Reason(stringLiteral: "\(name) was not written right.") }
+    guard FileManager.default.contentsEqual(atPath: from, andPath: at + "/" + name) else { throw Reason(stringLiteral: "\(name) was not written right.") }
   }
-  try FileManager.default.createDirectory(atPath: at + "/fortuan", withIntermediateDirectories: true)
-  try (own.uuid + "\n").write(toFile: at + first, atomically: false, encoding: .utf8)
-  sync()
-  for p in [start.id, own.id] { _ = did("/usr/sbin/diskutil", ["unmount", p]) }
-  at = try mounted(start)
-  guard try String(contentsOfFile: at + first, encoding: .utf8) == own.uuid + "\n" else { throw Reason("The last file was not written right.") }
-  _ = did("/usr/sbin/diskutil", ["unmount", start.id])
+  mkdir(at + "/fortuan", 0o755)
+  let line = own.uuid + "\n", f = open(at + first, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o644)
+  guard f >= 0 else { throw Reason("The last file could not be written.") }
+  let n = line.withCString { write(f, $0, strlen($0)) }
+  guard fsync(f) == 0, close(f) == 0, n == line.utf8.count else { throw Reason("The last file could not be written.") }
+  at = try opened(start)
+  guard try String(contentsOfFile: at + first, encoding: .utf8) == line else { throw Reason("The last file was not written right.") }
 }

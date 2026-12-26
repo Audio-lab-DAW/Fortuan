@@ -130,17 +130,18 @@ do {
       if turn > 0 { sleep(3) }
       after = (try? disks())?.0
       bad = after.map { besideProblems(before: before, after: $0, p, size: size) } ?? []
-      if after != nil && (bad.isEmpty || du.terminationStatus != 0) { break }
+      if after != nil && (bad.isEmpty || (du.terminationStatus != 0 && turn >= 2)) { break }
     }
     guard let after = after else { throw Reason(stringLiteral: "macOS was asked to make room, but does not show its disks now. Restart the Mac and look in Disk Utility.") }
-    if du.terminationStatus != 0 {
+    // an error at the very end, with every part there and nothing else changed, is no reason to stop
+    if du.terminationStatus != 0 && !bad.isEmpty {
       let same = after.disk(p.target)?.parts == before.disk(p.target)?.parts
       let why = words.split(separator: "\n").last(where: { $0.contains("rror") }).map(String.init) ?? "Error \(du.terminationStatus)"
-      throw Reason(stringLiteral: "macOS could not make room. \(same ? "The disk is as it was." : "Its part got smaller without a new one beside it. This gives the room back, in Terminal: sudo diskutil apfs resizeContainer \(command[2]) 0") \(why)")
+      throw Reason(stringLiteral: "macOS could not make room. \(same ? "The disk is as it was." : "It stopped halfway. " + giveBack(before: before, after: after, p) + ".") \(why)")
     }
-    if !bad.isEmpty { throw Reason(stringLiteral: "Not as planned: " + bad.joined(separator: " ")) }
+    if !bad.isEmpty { throw Reason(stringLiteral: "Not as planned: " + bad.joined(separator: " ") + " " + giveBack(before: before, after: after, p)) }
     guard let made = after.disk(p.target).flatMap(madeParts) else { throw Reason(stringLiteral: "The new parts are not as planned.") }
-    do { try fill(made.start, own: made.own, with: files) } catch let r as Reason { throw Reason(stringLiteral: "The room is there, but the files are not in it yet: \(r.text) Choose Room for Fortuan to go on.") }
+    do { try fill(made.start, own: made.own, with: files) } catch { throw Reason(stringLiteral: "The room is there, but the files are not in it yet: \((error as? Reason)?.text ?? error.localizedDescription) Choose Room for Fortuan to go on.") }
     say("DONE", 1)
 
   case "fill" where a.count == 5:

@@ -145,7 +145,6 @@ struct Window: View {
           title("Restart the MacBook")
           words("Hold Option until you see the disks. Choose EFI Boot. Fortuan OS finishes by itself.")
           words("macOS starts as always when you choose Macintosh HD.")
-          words("To give the room back to macOS, remove the FORTUAN parts in Disk Utility.")
         }
       }
     }
@@ -169,11 +168,12 @@ struct Window: View {
   }
 }
 
-final class Delegate: NSObject, NSApplicationDelegate {
+final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
   let work = Work()
   var window: NSWindow!
   func applicationDidFinishLaunching(_ n: Notification) {
     window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 720, height: 480), styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false; window.delegate = self
     window.title = "Fortuan OS"; window.appearance = NSAppearance(named: .darkAqua)
     window.contentView = NSHostingView(rootView: Window(w: work)); window.center(); window.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps: true)
@@ -199,6 +199,8 @@ final class Delegate: NSObject, NSApplicationDelegate {
     next()
   }
   #endif
+  /// The work goes on without the window; it stays, so that nobody thinks it was cancelled.
+  func windowShouldClose(_ w: NSWindow) -> Bool { !(work.page == .work && work.failed == nil) }
   func applicationShouldTerminateAfterLastWindowClosed(_ a: NSApplication) -> Bool { true }
   func applicationShouldTerminate(_ a: NSApplication) -> NSApplication.TerminateReply {
     // the disk program would go on to its end anyway; closing now would only hide how far it is

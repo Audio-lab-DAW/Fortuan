@@ -73,6 +73,14 @@ has "a second time is refused" "$(inside look)" "Fortuan has its room already"
 PART=$(diskutil list "$D" | awk '/FORTUAN /{print $NF}'); P=$(inside plan part "$PART" 0)
 diskutil mount "$(diskutil list "$D" | awk '/FORTUANMAC/{print $NF}')" >/dev/null; rm -rf /Volumes/FORTUANMAC/fortuan /Volumes/FORTUANMAC/EFI
 inside fill "$PART" "$ZIP" "$ZS" "$P" | tail -1; filled "$D"
+diskutil mount "$PART" >/dev/null; echo song >/Volumes/FORTUAN/song.421
+has "files in Fortuan's part are not passed over" "$(inside fill "$PART" "$ZIP" "$ZS" "$P")" "There are files in the part"
+is "and the song stays" "$(diskutil mount "$PART" >/dev/null; cat /Volumes/FORTUAN/song.421)" "song"
+# the way back, as the app tells it when making room stops halfway
+for s in $(diskutil list "$D" | awk '/FORTUAN/{print $NF}'); do sudo diskutil eraseVolume free free "$s" | tail -1; done
+sudo diskutil apfs resizeContainer "$C" 0 | tail -1
+is "the room can be given back" "$(table "$D")" "$B4"
+is "the song is still there" "$(shasum -a 256 </Volumes/Data/song.421)" "$WAS"
 drop "$D"
 
 echo "== beside macOS, killed on the way"

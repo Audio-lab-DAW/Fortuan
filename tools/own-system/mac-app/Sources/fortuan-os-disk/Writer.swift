@@ -76,7 +76,7 @@ final class RawDisk {
       throw InUse(code: e)
     }
     var st = stat()
-    guard fstat(fd, &st) == 0, st.st_mode & S_IFMT == S_IFCHR else { close(fd); throw Reason(stringLiteral: "This is not a disk.") }
+    guard fstat(fd, &st) == 0, st.st_mode & S_IFMT == S_IFCHR else { throw Reason(stringLiteral: "This is not a disk.") }
   }
   deinit { close(fd) }
   /// Blocks of 512 bytes; the image's list of parts is made for those.
@@ -130,10 +130,11 @@ func writeImage(_ image: URL, sha: String, to id: String, size: Int64, check: ()
 
   try check()
   guard unmount() else { throw Reason(stringLiteral: "Something on this disk is open. Close it and try again. Nothing was changed.") }
-  var held: RawDisk?
+  var held: RawDisk?, untouched = " Nothing was changed."
   do { held = try RawDisk(id) } catch let e as InUse {
     guard same() else { throw Reason(stringLiteral: "This is another disk now. Nothing was changed.") }
     guard free() else { throw Reason(stringLiteral: "macOS holds on to this disk (\(e.code)). Plug it in again, or erase it in Disk Utility first.") }
+    untouched = " Its old files are gone."
     for turn in 0..<10 where held == nil && same() {
       if turn > 0 { sleep(1) }
       _ = unmount()
@@ -142,8 +143,8 @@ func writeImage(_ image: URL, sha: String, to id: String, size: Int64, check: ()
   }
   guard let disk = held else { throw Reason(stringLiteral: "The disk was erased, but macOS does not let go of it. Plug it in again and start over.") }
   let (count, block) = try disk.blocks()
-  guard same(), count * block == size else { throw Reason(stringLiteral: "This is another disk now. Nothing was changed.") }
-  guard block == 512 else { throw Reason(stringLiteral: "The MacBook cannot start from this disk (blocks of \(block) bytes). Nothing was changed.") }
+  guard same(), count * block == size else { throw Reason(stringLiteral: "This is another disk now." + untouched) }
+  guard block == 512 else { throw Reason(stringLiteral: "The MacBook cannot start from this disk (blocks of \(block) bytes)." + untouched) }
   try disk.flush()  // a disk that cannot do this says so while everything is still on it
 
   // the raw disk wants whole blocks, 4096 at most
