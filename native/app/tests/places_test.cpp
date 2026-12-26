@@ -843,7 +843,7 @@ void look(const std::string& out, const std::string& theirs) {
     check(std::fabs(p.height() - 21) < 0.01f && like(px(left + 3, q.centerY()), t.accentFill), "so is the open place"); }
   check(P->head()->count() == 4, "Name says how many things are here: " + std::to_string(P->head()->count()));
   check(!P->pathLine()->hidden() && P->pathLine()->winRect().top() >= list.bottom() - 1 && P->pathLine()->winRect().bottom() <= P->rowRect(0).top() + 1, "the path stands between the heading and the rows");
-  check(P->pathLine()->steps().back().name == "Pack" && P->pathLine()->steps()[0].name == "Computer", "from the computer down to Pack");
+  check(P->pathLine()->steps().back().name == "Pack" && (P->pathLine()->steps()[0].name == "Computer" || P->pathLine()->steps()[0].name.back() == ':'), "from the computer (on Windows the drive) down to Pack: " + P->pathLine()->steps()[0].name);
   shot("left-files-list");
   { const int n = (int)P->pathLine()->steps().size(); const SkRect w = P->pathLine()->winRect(), s = P->pathLine()->box(n - 2); a.click({w.left() + s.centerX(), w.top() + s.centerY()}); a.read(); }
   check(P->place() == disk.string(), "a click on a step goes there");

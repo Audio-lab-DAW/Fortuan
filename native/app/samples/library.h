@@ -117,6 +117,7 @@ class Library {
   // folders
   int addFolder(const std::string& dir);  // scans it (recursively); returns how many audio files it has
   void removeFolder(const std::string& dir);
+  static std::string plain(const std::string& dir);  // a folder as the library spells it: the system's separator, none at the end
   int rescan();                           // all folders again: new files queued, gone files dropped
   std::vector<std::string> folders() const;
 

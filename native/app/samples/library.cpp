@@ -531,6 +531,7 @@ namespace {
 bool byPath(const Sample& a, const Sample& b) { return a.path < b.path; }
 // "/a/b/" and "/a/b" are one folder; a drive's or the disk's own top keeps its mark
 std::string plainDir(std::string d) {
+  d = U8(P8(d).make_preferred());  // one spelling of the separator: "C:/x/drums" and "C:\\x\\drums" are one folder on Windows
   while (d.size() > 1 && (d.back() == '/' || d.back() == '\\') && d[d.size() - 2] != ':') d.pop_back();
   return d;
 }
@@ -540,6 +541,8 @@ std::vector<Sample>::const_iterator Library::at(const std::string& path) const {
   const auto it = std::lower_bound(fS.begin(), fS.end(), path, [](const Sample& s, const std::string& p) { return s.path < p; });
   return it != fS.end() && it->path == path ? it : fS.end();
 }
+
+std::string Library::plain(const std::string& dir) { return plainDir(dir); }
 
 int Library::addFolder(const std::string& given) {
   const std::string dir = plainDir(given);
@@ -569,7 +572,8 @@ int Library::addFolder(const std::string& given) {
   return n;
 }
 
-void Library::removeFolder(const std::string& dir) {
+void Library::removeFolder(const std::string& given) {
+  const std::string dir = plainDir(given);
   {
     std::lock_guard<std::mutex> g(fM);
     fFolders.erase(std::remove(fFolders.begin(), fFolders.end(), dir), fFolders.end());
@@ -1042,14 +1046,19 @@ void Library::fromJson(const frame::Json& j) {
   std::lock_guard<std::mutex> g(fM);
   fFolders.clear();
   fS.clear();
-  if (auto* F = j.find("folders")) for (auto& f : F->a) fFolders.push_back(f.str());
+  if (auto* F = j.find("folders"))
+    for (auto& f : F->a) {
+      const std::string d = plainDir(f.str());  // an older file may hold both spellings of one folder
+      if (std::find(fFolders.begin(), fFolders.end(), d) == fFolders.end()) fFolders.push_back(d);
+    }
   if (auto* S = j.find("samples"))
     for (auto& o : S->a) {
       Sample s;
       s.path = o.get("path");
       if (s.path.empty()) continue;
+      s.path = U8(P8(s.path).make_preferred());
       s.name = o.get("name");
-      s.folder = o.get("folder");
+      s.folder = plainDir(o.get("folder"));
       s.size = o.getNum("size");
       s.mtime = o.getNum("mtime");
       if (auto* f = o.find("fav")) s.fav = f->boolean();
@@ -1074,12 +1083,14 @@ void Library::fromJson(const frame::Json& j) {
       fS.push_back(std::move(s));
     }
   std::sort(fS.begin(), fS.end(), byPath);
+  fS.erase(std::unique(fS.begin(), fS.end(), [](const Sample& a, const Sample& b) { return a.path == b.path; }), fS.end());
   fKept.clear();
   if (auto* K = j.find("kept"))
     for (auto& o : K->a) {
       Sample s;
       s.path = o.get("path");
       if (s.path.empty()) continue;
+      s.path = U8(P8(s.path).make_preferred());
       if (auto* f = o.find("fav")) s.fav = f->boolean();
       s.color = (uint32_t)o.getNum("color");
       if (auto* m = o.find("colors")) for (auto& x : m->a) s.put((uint32_t)x.num(), true);

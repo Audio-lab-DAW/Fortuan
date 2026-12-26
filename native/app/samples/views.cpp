@@ -597,7 +597,8 @@ void SampleBrowser::addFolder() {
   });
 }
 
-void SampleBrowser::showFolder(const std::string& dir) {
+void SampleBrowser::showFolder(const std::string& given) {
+  const std::string dir = Library::plain(given);
   fQuery.clear();
   fShut = false;
   if (!fSearch->value().empty()) fSearch->setValue("");

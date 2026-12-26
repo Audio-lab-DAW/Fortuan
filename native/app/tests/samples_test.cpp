@@ -440,7 +440,7 @@ int main(int argc, char** argv) {
     h.folder = dir + "/drums/";
     sb->addFolder();
     r.settle();
-    check(lib.folders().size() == 2 && lib.size() == had && sb->treeMode() && tree->count() >= 6 && tree->row(0).name == "drums" && tree->row(0).open && tree->row(0).depth == 0 && tree->selected() == dir + "/drums",
+    check(lib.folders().size() == 2 && lib.size() == had && sb->treeMode() && tree->count() >= 6 && tree->row(0).name == "drums" && tree->row(0).open && tree->row(0).depth == 0 && tree->selected() == smp::Library::plain(dir + "/drums"),
           "a folder inside another one stands at the top too, no sound is twice in the library");
     h.folder = out + "/none";
     sb->addFolder();
