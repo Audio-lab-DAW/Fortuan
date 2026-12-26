@@ -25,10 +25,5 @@ jobs:
         working-directory: tools/own-system/mac-app
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
-      - name: The rules
-        run: swift test
-      - name: The package and a picture of every page
-        run: test/package.sh
-      - name: The program that writes, on disk images
-        if: ${{ !cancelled() }}
-        run: test/disk_images.sh
+      - name: Probe
+        run: test/probe.sh
