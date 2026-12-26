@@ -25,8 +25,8 @@ SHELF = [
     ('filtr', 'FILT-R', 'Tilr', 'effect', 'Filter that follows a drawn shape', 'AGPL-3.0', 'tiagolr/filtr', r'filtr-linux-v?[0-9.]+\.zip$'),
     ('gate12', 'GATE-12', 'Tilr', 'effect', 'Gate that follows a drawn shape', 'GPL-3.0', 'tiagolr/gate12', r'gate12-linux-v?[0-9.]+\.zip$'),
 ]
-WINE = ('Kron4ek/Wine-Builds', '9.21', r'wine-9\.21-staging-tkg-amd64\.tar\.xz$')   # the last one whose clicks reach a plug-in's window
-BRIDGE = ('robbert-vdh/yabridge', '5.1.1', r'yabridge-5\.1\.1\.tar\.gz$')
+WINE = ('Kron4ek/Wine-Builds', '9.21', r'wine-9\.21-staging-tkg-amd64\.tar\.xz$', '')   # the last one whose clicks reach a plug-in's window
+BRIDGE = ('robbert-vdh/yabridge', '5.1.1', r'yabridge-5\.1\.1\.tar\.gz$', '')
 
 
 class No(Exception): pass
@@ -55,10 +55,10 @@ def fetch(url, limit, want=None, say=''):
     return out
 
 
-def release(repo, tag, pattern):
+def release(repo, tag, pattern, known=''):   # known: our own checksum, for a file from before GitHub wrote them
     j = json.load(io.TextIOWrapper(fetch(f'https://api.github.com/repos/{repo}/releases/' + (f'tags/{tag}' if tag else 'latest'), 8 << 20), 'utf-8'))
     for a in j.get('assets', []):
-        d = a.get('digest') or ''
+        d = a.get('digest') or (known and 'sha256:' + known)
         if re.search(pattern, a['name']) and a['browser_download_url'].startswith(f'https://github.com/{repo}/'):
             if not d.startswith('sha256:'): raise No('Its maker published no checksum, so it is not fetched')
             return a['name'], a['browser_download_url'], d[7:], j.get('tag_name', '')
@@ -214,9 +214,9 @@ def windows(on):
         return [], ''
     os.makedirs(WINDOWS + '/plug-ins', exist_ok=True)
     if shutil.disk_usage(WINDOWS).free < 3 << 30: raise No('Windows plug-ins need 3 GB of free room')
-    for (repo, tag, pattern), to in ((WINE, 'wine'), (BRIDGE, 'yabridge')):
+    for (repo, tag, pattern, known), to in ((WINE, 'wine'), (BRIDGE, 'yabridge')):
         if os.path.isdir(f'{WINDOWS}/{to}'): continue
-        n, url, sha, _ = release(repo, tag, pattern)
+        n, url, sha, _ = release(repo, tag, pattern, known)
         f = fetch(url, 1 << 30, sha, n)
         with tempfile.TemporaryDirectory(dir=WINDOWS) as t:
             with tarfile.open(fileobj=f) as z: z.extractall(t, filter='data')
