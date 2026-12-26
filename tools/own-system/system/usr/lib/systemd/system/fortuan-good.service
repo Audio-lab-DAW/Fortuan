@@ -1,6 +1,7 @@
 [Unit]
 Description=Fortuan: keep a new version that runs, leave one that does not
 After=fortuan-session.service
+ConditionKernelCommandLine=!fortuan.first=1
 
 [Service]
 Type=exec

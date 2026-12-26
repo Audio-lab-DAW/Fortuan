@@ -29,7 +29,7 @@ and compiles no outside code.
 5. Power button > More > Install Fortuan. A page shows every place it knows; the ones it won't use are grey and say why.
 
 An outside USB disk or a second stick (12 GB or more) can be a place too: it is erased as a whole, after a typed word, unless
-it holds a part in a Mac format (it may be a Time Machine backup). The inside disk is never offered as a whole. The stick
+it holds anything in a Mac format (it may be a Time Machine backup) or something this system can't read. The inside disk is never offered as a whole. The stick
 itself can also simply stay the computer: songs, settings and updates work on it.
 
 On the Mac's inside disk `fortuan-system/install` only writes to the part named FORTUAN, and only while it is empty. It makes two parts of it (a
@@ -43,17 +43,26 @@ After that the Mac starts macOS as before. Fortuan starts with Option held, "EFI
 it becomes the one that starts by itself. A stick with a newer system offers "Update" there, too (songs stay).
 To take Fortuan away again: in macOS's Disk Utility remove its two parts with the minus button.
 
+## Without a stick
+
+`Fortuan-OS-MacBook.zip` is for the Mac app (`mac-app/`): macOS's own diskutil makes room and two FAT32 parts, `FORTUANMAC`
+(2 GB) and `FORTUAN` (12 GB or more). The app unpacks the zip onto the first and writes `fortuan/first.txt`: one line, the
+Partition UUID of the second. Started with Option, the system runs from the first part and moves into the second
+(`fortuan-system/first`, `install first`): only that one, only on the same disk, only while it is empty. It changes the kind
+and the name of these two in the list of parts, never where anything is. Stopped halfway, the next start does it again.
+
 ## Updates
 
 Power button > More > Update Fortuan (`fortuan-system/update`, `update-ask`). It looks at the newest GitHub release only when
 asked, never starts anything by itself, and works on the inside disk, an outside disk and the stick alike.
 
+- The Fortuan inside the download has to be the one the release's name says.
 - `Fortuan-OS-MacBook.img.xz` is downloaded to `data/update/` (it goes on where it stopped), compared with the checksum GitHub
   gives for it, unpacked, opened and looked through. Until here nothing of the system was touched.
 - Two places, `a` and `b`: the new version goes into the one that does not run (its start line is taken away first and written
   last, every file is compared after copying). Songs, settings and plug-ins are in `data/`, which no update writes.
 - Its start line has three tries (systemd-boot counts them in the file's name, `fortuan-b+3.conf`). `fortuan-good.service` keeps
-  it once Fortuan ran for 45 seconds on the screen, and restarts otherwise. After three tries the version before starts by
+  it once Fortuan ran for 45 seconds on the screen, and restarts otherwise (not while somebody plays, not when it was closed by hand; switched off early, the try is given back). After three tries the version before starts by
   itself, the new one is taken out, and the power button's menu says so.
 - More > Previous Version goes back by hand. The start part written to is the one this start came from, never the Mac's own.
 

@@ -17,6 +17,9 @@
 #   install go <PLAN> [<device>]      installs; <PLAN> is the PLAN= of a look, so nothing happens that was not shown
 #   install again <PLAN> [<device>]   a Fortuan that is there already is made new, its songs are erased
 #   install update <PLAN> [<device>]  a Fortuan that is there already gets this stick's system; songs and settings stay
+#   install first                     the first start after the Mac app (start line "fortuan.first=1"): this system runs from the
+#                                 start part. fortuan/first.txt there names, by its partition id, the one empty part
+#                                 Fortuan goes into. No part is made, moved or resized: the two only get their kind and name
 # Exit: 0 fine. 10 not possible, WHY= says why, nothing was written. 20 it went wrong and the list of parts was put back.
 #       30 it went wrong after the split or the erasing: every other part is untouched, trying again finishes it.
 set -u
@@ -37,7 +40,10 @@ gb() { awk -v b="$1" 'BEGIN { g = b / 1e9; printf (g < 10 ? "%.1f" : "%.0f"), g 
 low() { echo "$1" | tr 'A-Z' 'a-z'; }
 
 mine=$(dpkg-query -W -f='${Version}' fortuan 2>/dev/null); mine=${mine%%[-+~]*}   # the Fortuan of this stick
-ownpart=$(findmnt -no SOURCE /run/fortuan/disk) || no "Fortuan's own disk was not found."
+from=/run/fortuan/from
+if [ "$do" = first ]; then
+  ownpart=$(findmnt -no SOURCE $from) && [ -b "$ownpart" ] && grep -q "fortuan.first=1" /proc/cmdline || no "This is not the first start after the Mac app."
+else ownpart=$(findmnt -no SOURCE /run/fortuan/disk) || no "Fortuan's own disk was not found."; fi
 owndisk=/dev/$(f PKNAME "$ownpart")
 
 # every kind of part that is Apple's: APFS, HFS+, Core Storage (older encrypted backups), Apple RAID, ...
@@ -83,8 +89,19 @@ if [ "$do" = places ]; then
 fi
 
 # ---- what is there -------------------------------------------------------------------------------------------------
-disk= ; target= ; mode= ; have_start= ; have_own= ; found=0; maconly=
-if [ -n "$where" ]; then
+disk= ; target= ; mode= ; have_start= ; have_own= ; found=0; maconly= ; again=
+if [ "$do" = first ]; then
+  u=$(head -c 200 $from/fortuan/first.txt 2>/dev/null | head -1 | tr -d ' \r' | tr A-F a-f)
+  [[ "$u" =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ ]] || no "The Mac app did not say which part is Fortuan's. Start it again in macOS."
+  where=$(readlink -f "/dev/disk/by-partuuid/$u"); disk=$owndisk
+  [ -b "$where" ] && [ "$where" != "$ownpart" ] && parts "$disk" | grep -qx -e "$where" || no "The part the Mac app made for Fortuan is not on this disk."
+  [ "$(f TRAN "$disk")" != usb ] && hasmac "$disk" && [ "$(f PTTYPE "$disk")" = gpt ] || no "This is not the inside disk of a Mac."
+  for p in "$ownpart" "$where"; do isapple "$p" && no "The part the Mac app made for Fortuan is not as expected."; done
+  # it stopped halfway the last time: the part has our name and kind already, and nothing of the user's was ever in it
+  [ "$(low "$(f PARTTYPE "$where")") $(f PARTLABEL "$where")" = "$LINUX Fortuan" ] && again=1
+  [ -n "$again" ] || [ "$(low "$(f PARTTYPE "$where")")" = "$DATA" ] || no "The part the Mac app made for Fortuan is not as expected."
+  target=$where; found=1; maconly=$disk
+elif [ -n "$where" ]; then
   for d in $(disks); do
     [ "$where" = "$d" ] && { disk=$d; mode=disk; }
     parts "$d" | grep -qx -e "$where" && disk=$d
@@ -112,7 +129,7 @@ if [ -n "$where" ]; then
   fi
   found=1; maconly=$disk
 fi
-[ -n "$where" ] || for d in $(lsblk -dnpo NAME,TYPE | awk '$2 == "disk" { print $1 }'); do
+[ -n "$where$again" ] || for d in $(lsblk -dnpo NAME,TYPE | awk '$2 == "disk" { print $1 }'); do
   [ "$d" = "$owndisk" ] && continue
   [ "$(f TRAN "$d")" = usb ] && continue                                   # the inside disk only, never another stick
   [ -n "${FORTUAN_INSTALL_ONLY:-}" ] && [ "$d" != "$FORTUAN_INSTALL_ONLY" ] && continue   # the check in the virtual machine
@@ -148,6 +165,8 @@ label=$(name "$target")
 
 if [ "$mode" = disk ]; then
   size=$(f SIZE "$disk"); label=$(f MODEL "$disk"); fits "$size"
+elif [ -n "$again" ]; then
+  mode=first; size=$(f SIZE "$target")
 elif [ -n "$target" ]; then
   mode=install
   fs=$(f FSTYPE "$target"); size=$(f SIZE "$target")
@@ -171,6 +190,7 @@ else
   fi
 fi
 n=$(cat "/sys/class/block/${target##*/}/partition" 2>/dev/null)
+[ "$do" = first ] && mode=first
 plan=$( { echo "$table"; echo "$mode $target $ss $total $(f SERIAL "$disk")"; } | sha256sum | cut -c1-16)
 
 if [ "$do" = look ]; then
@@ -191,8 +211,9 @@ if [ "$do" = look ]; then
 fi
 
 # ---- from here on things are written ---------------------------------------------------------------------------------
-[ "$given" = "$plan" ] || no "The disk is not as it was shown. Look again."
+[ "$do" = first ] || [ "$given" = "$plan" ] || no "The disk is not as it was shown. Look again."
 case "$do" in
+  first) ;;
   go) [ $mode != there ] || no "Fortuan is on this disk already." ;;
   again|update) [ $mode = there ] || no "There is no Fortuan on this disk yet." ;;
   *) no "Unknown: $do" ;;
@@ -207,7 +228,7 @@ say() { echo "# $1"; echo "$(date +%T) $1" >> $LOG; }       # "# text" and a num
 pct() { echo "$1"; }
 entries() { dd if="$disk" bs="$ss" skip=2 count=$((first - 2)) status=none | od -An -v -tx1 -w128; }
 if [ $mode = disk ]; then kept=$(for d in $(disks); do [ "$d" = "$disk" ] || parts "$d"; done)
-else kept=$(lsblk -lnpo NAME,TYPE "$disk" | awk '$2 == "part" { print $1 }' | grep -vx -e "$target" -e "${have_start:-none}"); fi
+else kept=$(lsblk -lnpo NAME,TYPE "$disk" | awk '$2 == "part" { print $1 }' | grep -vx -e "$target" -e "${have_start:-none}"); [ $mode = first ] && kept=$(echo "$kept" | grep -vx -e "$ownpart"); fi
 marks() {   # a mark of every part that stays: all of a small one, the first and last 8 MB of a big one
   for p in $kept; do
     z=$(blockdev --getsize64 "$p")
@@ -228,6 +249,25 @@ if [ $mode = disk ]; then
   udevadm settle; ps=$(node "$disk" 1); po=$(node "$disk" 2)
   for _ in $(seq 20); do [ -b "$ps" ] && [ -b "$po" ] && break; sleep 0.5; done
   [ -b "$ps" ] && [ -b "$po" ] && [ "$(f PARTLABEL "$po")" = Fortuan ] || fail 30 "The outside disk did not come back after erasing. Unplug it, plug it in and try again. The MacBook's own disk is untouched."
+elif [ $mode = first ]; then
+  # ---- the two parts are there: their kind and name change, not one number of where they are ----
+  ps=$ownpart; po=$target; m=$(cat "/sys/class/block/${ps##*/}/partition")
+  dd if="$disk" of=$W/head.bin bs="$ss" count="$first" status=none
+  dd if="$disk" of=$W/tail.bin bs="$ss" skip=$((last + 1)) status=none
+  where_() { sfdisk -d "$disk" 2>/dev/null | sed -n 's/^[^:]*: *start= *\([0-9]*\), size= *\([0-9]*\), type=\([^,]*\), uuid=\([^,]*\).*/\1 \2 \4/p'; }
+  where_ > $W/where.before; entries > $W/entries.before; ok=1
+  say "Giving Fortuan's parts their names"; pct 5
+  for x in "$m $ESP FORTUAN-START" "$n $LINUX Fortuan"; do read -r k t l <<< "$x"
+    sfdisk -q --no-reread --no-tell-kernel --part-type "$disk" "$k" "$t" >> $LOG 2>&1 && sfdisk -q --no-reread --no-tell-kernel --part-label "$disk" "$k" "$l" >> $LOG 2>&1 || ok=
+  done
+  sync; entries > $W/entries.after; where_ > $W/where.after
+  others() { sed "${m}d;${n}d" "$1"; }
+  if [ -z "$ok" ] || ! cmp -s $W/where.before $W/where.after || [ "$(others $W/entries.before)" != "$(others $W/entries.after)" ]; then
+    dd if=$W/head.bin of="$disk" bs="$ss" count="$first" conv=notrunc,fsync status=none
+    dd if=$W/tail.bin of="$disk" bs="$ss" seek=$((last + 1)) conv=notrunc,fsync status=none
+    fail 20 "The list of parts did not come out as planned. It was put back as it was. Nothing is changed."
+  fi
+  udevadm trigger --settle "$ps" "$po" 2>/dev/null; udevadm settle
 elif [ $mode = install ]; then
   # ---- one part becomes two ----
   ps=$(node "$disk" "$n")   # the start part keeps the number of the part it was
@@ -278,15 +318,21 @@ copying=
 done_() { [ -z "$copying" ] || rm -f "$copying"; umount $T $S $F 2>/dev/null; }
 trap done_ EXIT
 modprobe -q nls_iso8859-1 nls_cp437 2>/dev/null
-mount -t vfat -o ro "$(node "$owndisk" 1)" $F || fail 30 "The stick's start part does not open."
-if [ "$do" != update ]; then
+if [ "$do" = first ]; then
+  S=$from; F=$from; mount -o remount,rw $from || fail 30 "The start part can't be written to."
+  wipefs -q -a "$po" >> $LOG 2>&1
+  mkfs.ext4 -q -F -L Fortuan -m 0 -E root_owner=0:0 "$po" >> $LOG 2>&1 || fail 30 "Fortuan's part could not be prepared."
+else
+  mount -t vfat -o ro "$(node "$owndisk" 1)" $F || fail 30 "The stick's start part does not open."
+fi
+if [ "$do" != update ] && [ "$do" != first ]; then
   say "Preparing Fortuan's two parts"; pct 8
   wipefs -q -a "$ps" "$po" >> $LOG 2>&1
   mkfs.vfat -F 32 -n FORTUANMAC "$ps" >> $LOG 2>&1 || fail 30 "The start part could not be prepared."
   mkfs.ext4 -q -F -L Fortuan -m 0 -E root_owner=0:0 "$po" >> $LOG 2>&1 || fail 30 "Fortuan's part could not be prepared."
 fi
 mount -t ext4 -o noatime "$po" $T || fail 30 "Fortuan's part does not open."
-mount -t vfat "$ps" $S || fail 30 "The start part does not open."
+[ "$do" = first ] || mount -t vfat "$ps" $S || fail 30 "The start part does not open."
 mkdir -p $T/system $T/data
 src=/run/fortuan/disk/system/$slot.squashfs; big=$(stat -c %s $src)
 line=$(S=$F lines_of $slot | head -1); id=$(f PARTUUID "$po")
@@ -317,20 +363,24 @@ if [ "$do" != update ]; then
 fi
 say "Copying the start files"; pct 88
 mkdir -p $S/fortuan/$to $S/loader/entries $S/EFI/BOOT
-cp $F/fortuan/$slot/linux $F/fortuan/$slot/initrd $S/fortuan/$to/ && sync -f $S && cmp -s $F/fortuan/$slot/linux $S/fortuan/$to/linux && cmp -s $F/fortuan/$slot/initrd $S/fortuan/$to/initrd || fail 30 "The start files could not be copied."
-x=brcmfmac43602-pcie.txt; [ -s $F/fortuan/$x ] && { put $F/fortuan/$x $S/fortuan/$x || fail 30 "The start files could not be copied."; }
+{ [ "$S" = "$F" ] || cp $F/fortuan/$slot/linux $F/fortuan/$slot/initrd $S/fortuan/$to/; } && sync -f $S && cmp -s $F/fortuan/$slot/linux $S/fortuan/$to/linux && cmp -s $F/fortuan/$slot/initrd $S/fortuan/$to/initrd || fail 30 "The start files could not be copied."
+x=brcmfmac43602-pcie.txt; [ -s $F/fortuan/$x ] && [ "$S" != "$F" ] && { put $F/fortuan/$x $S/fortuan/$x || fail 30 "The start files could not be copied."; }
 cmp -s $F/EFI/BOOT/BOOTX64.EFI $S/EFI/BOOT/BOOTX64.EFI || put $F/EFI/BOOT/BOOTX64.EFI $S/EFI/BOOT/BOOTX64.EFI || fail 30 "The start files could not be copied."
-[ -e $F/.VolumeIcon.icns ] && cp $F/.VolumeIcon.icns $S/
+[ -e $F/.VolumeIcon.icns ] && [ "$S" != "$F" ] && cp $F/.VolumeIcon.icns $S/
 # last the start lines: this system runs here at this moment, so it needs no trial
 for x in text simple repair; do
   sed "s/fortuan\.disk=[0-9A-Fa-f-]*/fortuan.disk=$id/" $F/loader/entries/fortuan-$x.conf > $W/line && put $W/line $S/loader/entries/fortuan-$x.conf || fail 30 "The start menu could not be written."
 done
-rescue_to $to && choose_newest && write_line "$line" $to "$id" "$mine" "" "" || fail 30 "The start line could not be written."
+if [ "$do" = first ]; then   # the line it relies on comes first, and only then the list stops choosing the first start
+  mkdir -p $T/data/install-before; cp $W/head.bin $W/tail.bin $T/data/install-before/; echo "$table" > $T/data/install-before/parts.txt
+  mkdir -p $T/data/update; echo 1 > $T/data/update/tidy-start   # the system file on the start part runs at this moment: taken away at the next start
+  write_line "$line" $to "$id" "$mine" "" "" && sync && choose_newest && rm -f $S/loader/entries/fortuan-first.conf $S/fortuan/first.txt && sync -f $S || fail 30 "The start line could not be written."
+else rescue_to $to && choose_newest && write_line "$line" $to "$id" "$mine" "" "" || fail 30 "The start line could not be written."; fi
 sync
 say "Checking that everything else is as it was"; pct 94
 marks > $W/marks.after
 same=yes; cmp -s $W/marks.before $W/marks.after || same=no
-if [ $mode = install ]; then entries > $W/entries.now; cmp -s $W/entries.after $W/entries.now || same=no; fi
+if [ $mode = install ] || [ $mode = first ]; then entries > $W/entries.now; cmp -s $W/entries.after $W/entries.now || same=no; fi
 { echo "Fortuan system, $do, $(date -u +%FT%TZ)"; echo "start part $ps, Fortuan's part $po ($id)"; echo "every other part as before: $same"; cat $W/marks.after; } >> $LOG
 cp $LOG $T/data/install-log.txt; cp $LOG /run/fortuan/disk/data/install-log.txt 2>/dev/null
 done_; trap - EXIT; sync

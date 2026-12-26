@@ -1,0 +1,19 @@
+#!/bin/bash
+# The first start after the Mac app made room beside macOS: this system runs from the start part, moves into Fortuan's
+# part and restarts. The Mac app has asked everything already, so there is no question here.
+L=/usr/lib/fortuan-system
+export GSK_RENDERER=cairo
+box() { zenity --no-markup --width=640 --title="Fortuan OS" "$@"; }
+out=$(sudo -n $L/install first 2>&1 | tee >(grep --line-buffered -E '^(#|[0-9]+$)' | box --progress --no-cancel --auto-close --text="Starting" > /dev/null))
+why=$(echo "$out" | sed -n 's/^WHY=//p')
+if echo "$out" | grep -q '^DONE='; then
+  box --info --timeout=20 --ok-label="Restart" --text="Fortuan is installed. macOS is as it was.
+
+It restarts now. Hold the Option key (⌥) and choose EFI Boot to start Fortuan."
+else
+  box --info --ok-label="Restart in macOS" --text="${why:-It stopped without saying why.}
+
+macOS is as it was."
+fi
+systemctl reboot
+sleep 60

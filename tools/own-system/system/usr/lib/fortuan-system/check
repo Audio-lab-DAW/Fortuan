@@ -47,6 +47,12 @@ if grep -q 'fortuan.check=install' /proc/cmdline && [ -n "$(lsblk -dno SERIAL | 
   while IFS= read -r l; do out "$l"; done < /run/fortuan/check.said   # once more, should a line have been lost
   say finished yes; sleep 2; systemctl poweroff; exit
 fi
+if grep -q 'fortuan.check=first' /proc/cmdline; then
+  for _ in $(seq 600); do pgrep -f -- '--timeout=20|Restart in macOS' > /dev/null && break; sleep 1; done; sleep 2
+  say first-ended "$(pgrep -f -- '--timeout=20' > /dev/null && echo installed)"
+  while IFS= read -r l; do out "LOG first: $l"; done < /run/fortuan/install/log
+  exit   # the window restarts by itself
+fi
 if grep -q 'fortuan.check=update' /proc/cmdline; then
   # The disk with the serial number "release" holds what GitHub would: a good new version, one whose system file is
   # damaged, and one whose checksum is wrong. Each start of the computer does the next step (data/step).
@@ -100,6 +106,7 @@ if grep -q 'fortuan.check=forgotten' /proc/cmdline; then
 fi
 [ -e /home/fortuan/Songs/check.421 ] && say song-kept yes
 say started-from "${own:-unknown}"
+say parts "$(lsblk -lno PARTLABEL,FSTYPE | grep -i fortuan | tr -cs 'A-Za-z0-9\n' _ | paste -sd_ -)"
 # The first 25 seconds in tenths of a second: which card is the default and which program holds which card. The report
 # every two seconds is too coarse to see what happened first.
 (last=; for _ in $(seq 250); do

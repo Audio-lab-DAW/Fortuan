@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 """Starts the image in a virtual machine and checks that the computer goes straight into the program.
-  start_test.py <fortuan-system.img> <out folder> [--deb] [--only start,unplug,power,repair,simple,forgotten,install,update]
+  start_test.py <fortuan-system.img> <out folder> [--deb] [--only start,unplug,power,repair,simple,forgotten,install,update,first]
 install: the image is a USB stick in a computer whose inside disk is laid out as a Mac's (4096-byte sectors, the Mac's own
 start part, a macOS part, a part FORTUAN made in Disk Utility); the installer runs, and the Mac's parts must be the same
 byte for byte afterwards; then the computer starts from its inside disk without the stick.
 update: a new version from a pretended release page, with a wrong checksum, the power gone halfway, one that can't start,
 and a good one; then back to the version before.
+first: the first start after the Mac app (its two parts, no stick).
 The image itself is never written to (the machine works on a layer on top). Pictures and result.json go to the out folder.
 Without /dev/kvm the machine is slow, so times are not judged there."""
 import argparse, hashlib, json, os, re, shutil, socket, struct, subprocess, sys, time, uuid, zlib
 
 ap = argparse.ArgumentParser()
-ap.add_argument('image'); ap.add_argument('out'); ap.add_argument('--only', default='start,unplug,power,repair,simple,forgotten,install,update')
+ap.add_argument('image'); ap.add_argument('out'); ap.add_argument('--only', default='start,unplug,power,repair,simple,forgotten,install,update,first')
 ap.add_argument('--drivers', action='store_true', help="the MacBook's drivers are in the image")
 ap.add_argument('--deb', action='store_true', help="Fortuan itself is in the image, not the stand-in")
 a = ap.parse_args()
@@ -265,15 +266,15 @@ def fat(path, mb, label, files):
         for part in name.split('/')[:-1]:
             d += '/' + part; subprocess.run(['mmd', '-D', 's', '-i', path, '::' + d], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         open(path + '.f', 'wb').write(data); subprocess.run(['mcopy', '-i', path, path + '.f', '::/' + name], check=True); os.remove(path + '.f')
-def mac_disk(path, gb, parts):
+def mac_disk(path, gb, parts, last=None):
     """A disk with a list of parts as Apple writes it: the list in sectors 2 to 5, the first part at sector 6.
-    parts: [(megabytes or None for the rest, type, name, file with its contents or None)]. Gives [(first byte, bytes)]."""
+    last: the partition id of the last part. parts: [(megabytes or None for the rest, type, name, file with its contents or None)]. Gives [(first byte, bytes)]."""
     total = (gb << 30) // SS; lba = 6; rows = []; where = []
     with open(path, 'wb') as f:
         f.truncate(gb << 30)
         for mb, kind, name, src in parts:
             n = (mb << 20) // SS if mb else total - 5 - lba
-            rows.append(uuid.UUID(kind).bytes_le + uuid.uuid4().bytes_le + struct.pack('<QQQ', lba, lba + n - 1, 0) + name.encode('utf-16-le').ljust(72, b'\0'))
+            rows.append(uuid.UUID(kind).bytes_le + (uuid.UUID(last) if last and len(rows) == len(parts) - 1 else uuid.uuid4()).bytes_le + struct.pack('<QQQ', lba, lba + n - 1, 0) + name.encode('utf-16-le').ljust(72, b'\0'))
             where.append((lba * SS, n * SS))
             if src:
                 with open(src, 'rb') as g:   # only what is not empty is written, the file stays small
@@ -428,5 +429,37 @@ if 'update' in do and not a.deb:
     finally:
         m.end()
     os.remove(disk)
+if 'first' in do and not a.deb:
+    import zipfile
+    t = f'{out}/one'; fat(t + '.efi', 300, 'EFI', {'EFI/APPLE/EMBEDDEDOS/FDRData': os.urandom(300000)})
+    with open(t + '.macos', 'wb') as f: f.truncate(900 << 20); f.seek(100 << 20); f.write(os.urandom(16 << 20))
+    his = str(uuid.uuid4()); files = {}
+    with zipfile.ZipFile(os.path.join(os.path.dirname(image), 'Fortuan-OS-MacBook.zip')) as z: files = {n: z.read(n) for n in z.namelist()}
+    for n, c in (('first', 'fortuan.check=first'), ('a', 'fortuan.check')):
+        k = f'loader/entries/fortuan-{n}.conf'; files[k] = re.sub(r'^options (.*?)\s*$', r'options \1 ' + c + ' plymouth.ignore-serial-consoles console=tty0 console=ttyS0', files[k].decode(), flags=re.M).encode()
+    files['fortuan/first.txt'] = his.upper().encode() + b'\n'
+    fat(t + '.start', 2048, 'FORTUANMAC', files); fat(t + '.fortuan', 13 << 10, 'FORTUAN', {'.fseventsd/fseventsd-uuid': b'1'}); del files
+    one = f'{out}/one.img'
+    where = mac_disk(one, 18, [(300, ESP, 'EFI System Partition', t + '.efi'), (900, APFS, '', t + '.macos'), (2048, DATA, '', t + '.start'), (None, DATA, '', t + '.fortuan')], last=his)
+    for x in ('efi', 'macos', 'start', 'fortuan'): os.remove(f'{t}.{x}')
+    before = [mark(one, *w) for w in where[:2]] + [mark(one, 2 * SS, 256)]
+    m = Machine('first', inside=[(one, 'mac')], image=None)
+    try:
+        ok = lambda r: r.get('session') == 'active' and r.get('xorg') and (r.get('standin') or {}).get('frames', 0) > 60
+        end = time.time() + 150 * slow; said = {}; shown = False
+        while time.time() < end and m.p.poll() is None and not ok(m.report() or {}):
+            time.sleep(2); said = dict(re.findall(r'\bCHECK (\S+) (\w*)', open(m.serial, errors='replace').read() if os.path.exists(m.serial) else ''))
+            if 'first-ended' in said and not shown: shown = True; m.picture('8-first-start')
+        r = m.report() or {}; time.sleep(8 * slow); said = dict(re.findall(r'\bCHECK (\S+) (\w*)', open(m.serial, errors='replace').read())); seen['first'] = [said, r]
+        if not ok(r): m.picture('8-first-stuck'); print('      ' + '\n      '.join(re.findall(r'LOG first: (.*)', open(m.serial, errors='replace').read())))
+        check(said.get('first-ended') == 'installed', 'first start after the Mac app: the system moves into the part it was given', said.get('first-ended'))
+        check(ok(r), 'and starts from there by itself')
+        check(said.get('parts') == 'FORTUAN_START_vfat_Fortuan_ext4', 'both parts have their kind and name', said.get('parts'))
+        check(r.get('failed') == '', 'no service failed there', r.get('failed'))
+    finally:
+        m.end()
+    after = [mark(one, *w) for w in where[:2]] + [mark(one, 2 * SS, 256)]
+    check(after == before, "macOS, the Mac's own start part and their lines in the list are the same, byte for byte")
+    os.remove(one)
 json.dump({'failed': bad, 'kvm': kvm, 'reports': seen}, open(f'{out}/result.json', 'w'), indent=1)
 print(f'{len(bad)} failed'); sys.exit(1 if bad else 0)

@@ -98,6 +98,9 @@ get)
 good)
   exec 9> $W/lock; flock 9
   rm -f /run/fortuan/disk/data/update/image /run/fortuan/disk/system/[ab].new   # what a power cut left lying there
+  if [ -e $U/tidy-start ]; then   # after the first start from the Mac app: the system file on the start part is not needed any more
+    open_start; rm -f /run/fortuan/update/start/system/a.squashfs && rmdir $S/system 2>/dev/null; rm -f $U/tidy-start; umount $S
+  fi
   if ! grep -q "rd.emergency=reboot" /proc/cmdline; then   # not on trial: did a new version use up its three tries?
     [ -s $U/trial ] || exit 0
     open_start; ls $E/fortuan-$other+0*.conf > /dev/null 2>&1 || exit 0

@@ -121,4 +121,16 @@ dd if="$W/efi.img" of="$IMG" bs=1M seek=1 conv=notrunc,sparse status=none
 read -r from size < <(sgdisk -i 2 "$IMG" | awk '/First sector/{f=$3} /Partition size/{s=$3} END{print f, s}')
 mkfs.ext4 -q -L Fortuan -m 0 -d "$D" -E "offset=$((from * 512)),root_owner=0:0" "$IMG" "$((size / 2))k"
 chmod 644 "$IMG"
+
+echo "== what the Mac app puts on the start part it makes (docs in README.md, "Without a stick")"
+mkdir "$E/system"; mv "$D/system/a.squashfs" "$E/system/"; ln "$E/system/a.squashfs" "$D/system/a.squashfs"
+{ sed -n 's/^title .*/title Fortuan, first start/p; /^linux/p; /^initrd/p' "$E/loader/entries/fortuan-a.conf"
+  sed -n 's/^options fortuan\.disk=[^ ]* /options fortuan.first=1 /p' "$E/loader/entries/fortuan-a.conf"; } > "$E/loader/entries/fortuan-first.conf"
+printf 'default fortuan-first.conf\ntimeout 0\neditor no\nconsole-mode keep\n' > "$E/loader/loader.conf"
+rm -f "$OUT/Fortuan-OS-MacBook.zip"; (cd "$E" && python3 -c '
+import os, sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_STORED) as z:   # the system file is packed already
+    for d, _, files in os.walk("."):
+        for f in sorted(files): z.write(os.path.join(d, f), os.path.relpath(os.path.join(d, f), "."))
+' "$OUT/Fortuan-OS-MacBook.zip"); chmod 644 "$OUT/Fortuan-OS-MacBook.zip"; ls -la "$OUT/Fortuan-OS-MacBook.zip"
 ls -la "$E/fortuan/a" "$D/system"; ls -las "$IMG"

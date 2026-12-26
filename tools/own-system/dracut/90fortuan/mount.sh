@@ -3,12 +3,19 @@
 # /run/fortuan/system  the locked system
 # /run/fortuan/top     what programs change in it; gone after switching off
 # Kept for good: data/ only (songs, settings, Wi-Fi, logs).
-id=$(getarg fortuan.disk=); [ -n "$id" ] || return 0
+first=; getargbool 0 fortuan.first && first=1
+id=$(getarg fortuan.disk=); [ -n "$id$first" ] || return 0
 slot=$(getarg fortuan.system=); case "$slot" in a|b) ;; *) slot=a ;; esac
 F=/run/fortuan; D=$F/disk; dev=/dev/disk/by-partuuid/$id
 mkdir -p $D $F/system $F/top
-e2fsck -p "$dev" >/dev/null 2>&1
-mount -t ext4 -o noatime "$dev" $D || die "Fortuan's part of the disk does not open"
+if [ -n "$first" ]; then   # nothing is kept yet: data/ is in memory, the start part is only read
+  id=$(tail -c +5 /sys/firmware/efi/efivars/LoaderDevicePartUUID-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f 2>/dev/null | tr -d '\000' | tr A-F a-f)
+  mkdir -p $F/from; [ -n "$id" ] && mount -t vfat -o ro,umask=077 "/dev/disk/by-partuuid/$id" $F/from || die "The start part does not open"
+  mount -t tmpfs -o mode=0755,size=25% fortuan-disk $D; mkdir -p $D/system $D/data; mount --bind $F/from/system $D/system
+else
+  e2fsck -p "$dev" >/dev/null 2>&1
+  mount -t ext4 -o noatime "$dev" $D || die "Fortuan's part of the disk does not open"
+fi
 mount -t squashfs -o loop,ro "$D/system/$slot.squashfs" $F/system || die "The system file $slot does not open"
 mount -t tmpfs -o mode=0755,size=25% fortuan-top $F/top
 mkdir -p $F/top/upper $F/top/work
