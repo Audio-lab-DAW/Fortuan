@@ -2143,11 +2143,12 @@ int main(int argc, char** argv) {
     settle(0.1);
     auto st = [&](int i) { return M->strips()[(size_t)i]; };
     auto closeMenus = [&] { while (app.ui().topLayer()) { app.key({true, false, Key::Escape, 0}); frame(); } settle(0.05); };
+    auto low = [](std::string s) { for (char& c : s) c = (char)std::tolower((unsigned char)c); return s; };  // menus paint Title Case
     auto pickItem = [&](const std::string& label) {  // clicks a row of the open menu
       ui::View* top = app.ui().topLayer();
       ui::View* hit = nullptr;
       std::function<void(ui::View*)> walk = [&](ui::View* v) {
-        if (v->describe().find(label) != std::string::npos && !v->winRect().isEmpty() && v->children().empty()) hit = v;
+        if (low(v->describe()).find(low(label)) != std::string::npos && !v->winRect().isEmpty() && v->children().empty()) hit = v;
         for (auto& k : v->children()) walk(k.get());
       };
       if (top) walk(top);

@@ -1,39 +1,31 @@
-// Title case for menu entries and headings (Ilja's pick CS2, 26 Dec 2026): every word takes a capital, except a short
-// joining word that is neither first nor last. Only for the app's own words: never pass it a name the user typed.
-// What stands in quotes is such a name and stays as it is.
+// Title Case for menu entries and headings (Ilja's pick CS2, 26 Dec 2026). The code keeps sentence case; a menu row
+// paints what the table says. Only the app's own words are in the table, so a name the user typed stays as typed.
 #pragma once
+#include <cctype>
 #include <string>
+#include <unordered_map>
 
-namespace ui {
+namespace fn::ui {
 
-inline std::string titleCase(std::string s) {
-  static const char* small[] = {"a", "an", "the", "and", "or", "of", "in", "on", "to", "at", "by", "for", "with", "as", "per"};
-  bool quoted = false, first = true;
-  for (size_t i = 0; i < s.size();) {
-    if (s.compare(i, 3, "\xE2\x80\x9C") == 0) { quoted = true; i += 3; continue; }
-    if (s.compare(i, 3, "\xE2\x80\x9D") == 0) { quoted = false; i += 3; continue; }
-    if (s[i] == '"') { quoted = !quoted; ++i; continue; }
-    if (s[i] == ' ') { ++i; continue; }
-    size_t end = s.find(' ', i);
-    if (end == std::string::npos) end = s.size();
-    const std::string word = s.substr(i, end - i);
-    bool joining = false;
-    for (const char* w : small) joining = joining || word == w;
-    const bool start = first || s[i] == '(';
-    if (!quoted && (!joining || start || end == s.size())) {
-      const size_t at = s[i] == '(' ? i + 1 : i;
-      if (at < s.size() && s[at] >= 'a' && s[at] <= 'z') s[at] = static_cast<char>(s[at] - 'a' + 'A');
+inline std::string menuCaps(const std::string& s) {
+  static const std::unordered_map<std::string, std::string> table = {
+#include "menu_caps.inc"
+  };
+  if (auto it = table.find(s); it != table.end()) return it->second;
+  // an entry joined from pieces: the longest known start, and a known end after a number or such a start
+  std::string out = s;
+  size_t start = 0;
+  for (const auto& [from, to] : table)
+    if (from.back() == ' ' && from.size() > start && from.size() == to.size() && s.rfind(from, 0) == 0) {
+      out.replace(0, to.size(), to);
+      start = from.size();
     }
-    first = false;
-    // a quote that opens or closes inside the word
-    for (size_t k = i; k < end; ++k) {
-      if (s.compare(k, 3, "\xE2\x80\x9C") == 0) quoted = true;
-      else if (s.compare(k, 3, "\xE2\x80\x9D") == 0) quoted = false;
-      else if (s[k] == '"') quoted = !quoted;
-    }
-    i = end;
+  for (const auto& [from, to] : table) {
+    if (from.front() != ' ' || from.size() > s.size() || s.compare(s.size() - from.size(), from.size(), from) != 0) continue;
+    const size_t at = s.size() - from.size();
+    if (start || (at && std::isdigit(static_cast<unsigned char>(s[at - 1])))) out.replace(at, from.size(), to);
   }
-  return s;
+  return out;
 }
 
-}  // namespace ui
+}  // namespace fn::ui
