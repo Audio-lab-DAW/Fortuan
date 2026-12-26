@@ -60,6 +60,7 @@ def fetch(url, limit, want=None, say=''):
                 if say and all_: print(json.dumps({'part': round(t / all_, 3)}), flush=True)
     except OSError as e:
         if getattr(e, 'code', 0) == 403: raise No('The maker\'s page is busy. Try again in an hour')
+        print(f'{url}: {e}', file=sys.stderr)   # the log says more than the window does
         raise No('No connection. Is Wi-Fi on?' if not getattr(e, 'code', 0) else f'The maker\'s page answers {e.code}')
     if want and h.hexdigest() != want: raise No('The file is not the one its maker published, so it was thrown away')
     out.seek(0)
