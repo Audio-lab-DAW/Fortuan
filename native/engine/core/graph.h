@@ -333,6 +333,9 @@ public:
     // Pro EQ) keeps one channel one, as the web engine's nodes do.
     // task NB costs (UF, FT-F37): slotNs (optional, nSlotNs long): each slot's render time in ns is added to it; the
     // samples are the same with or without it
+    // a plug-in's recording that stands in for it (mix/stand_in.h): it goes in before the slot standAt (behind the last one: at the end)
+    struct Stand { virtual ~Stand() {} virtual void mix(float* L, float* R, int n, bool& mono) = 0; };
+    Stand* stand = nullptr; size_t standAt = 0;
     void process(float* L, float* R, int n, bool* mono = nullptr, uint64_t* slotNs = nullptr, size_t nSlotNs = 0) {
         WebFloatState fp;
         float tL[kMaxBlock], tR[kMaxBlock];
@@ -341,6 +344,7 @@ public:
         Difference* const dfNow = diff.load(std::memory_order_acquire); const int dfAt = dfNow ? dfNow->slot : -1;
         for (size_t si = 0; si < slots_.size(); si++) {
             auto& s = slots_[si];
+            if (stand && si == standAt) stand->mix(L, R, n, m);
             if (!s.on) { if (s.rampN) rampEnd(s); continue; }   // task VE3: a device that is off takes its waiting numbers at once
             Processor& pr = s.dev->proc();
             pr.monoIn = m;
@@ -396,6 +400,7 @@ public:
             if (df) df->out(L, R);
             if (tap) tap->slot(si, L, R, n);
         }
+        if (stand && standAt >= slots_.size()) stand->mix(L, R, n, m);
         levelsWas = lv;
         if (mono) *mono = m;
     }

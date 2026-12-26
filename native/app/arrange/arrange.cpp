@@ -330,6 +330,7 @@ std::unique_ptr<song::Song> ArrangeScreen::read(const std::string& path, std::st
   auto s = std::make_unique<song::Song>();
   if (!s->open(path, err)) return nullptr;
   s->writeAudio(fWorkDir + "/audio", audioErr);  // the song's recordings as WAV files the engine reads
+  s->readStandby();
   return s;
 }
 

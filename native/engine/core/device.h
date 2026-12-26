@@ -161,6 +161,7 @@ struct Processor {
     virtual float stageSend() const { return -1.f; }
     // task W2-C: a device that only stands for something that lives longer (a plug-in): which one. Null for every other device
     virtual const void* shared() const { return nullptr; }
+    virtual bool failed() const { return false; }   // a plug-in whose process ended or hangs (plug/apart.h); the audio thread asks
     // The device works in whole blocks (GridDevice): a call must not be cut into smaller pieces, or it has to hold a block back
     virtual bool wholeBlocks() const { return false; }
     bool monoIn = false, monoOut = false;   // channel count in and out of this call (browser-node devices only)

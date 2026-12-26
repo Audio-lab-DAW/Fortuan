@@ -413,6 +413,7 @@ bool Song::saveCopyOf(const Value& v, const std::string& p, std::string& err, bo
   info.name = name;
   info.version = "native";
   info.parts = fNewParts;
+  info.drop = standbyDropped();
   addCover(info.parts);
   const fm::pf::Song* old = !fFile.bytes.empty() && !fFile.isAudiolab ? &fFile : nullptr;
   return fm::pf::save(p, v, fFile.view, old, info, fPieces, err, 0);
@@ -436,6 +437,7 @@ bool Song::save(const std::string& to, std::string& err) {
   info.version = "native";
   const fm::pf::Song* old = !fFile.bytes.empty() && !fFile.isAudiolab ? &fFile : nullptr;
   info.parts = fNewParts;
+  info.drop = standbyDropped();
   addCover(info.parts);
   if (previews)  // the song's pictures (stage 16), renewed at every save
     for (auto& [n, png] : previews(*this)) {
@@ -1247,6 +1249,9 @@ void peaksFrom(const std::vector<float>& L, const std::vector<float>& R, double 
   }
 }
 
+bool decodeSound(const std::string& bytes, const Audio& a, std::vector<float>& L, std::vector<float>& R, double& rate, std::string& err) { return decodePart(bytes, a, L, R, rate, err); }
+bool writeSound(const std::string& path, const std::vector<float>& L, const std::vector<float>& R, int sr) { return writeWav(path, L, R, sr); }
+
 int Song::writeAudio(const std::string& dir, std::string& err, const std::function<bool(const std::string& id)>& want) {
   // task NGP2: the first folder is the song's audio folder for good (the engine's scene and new audio use it); a later
   // call with another folder (an analysis) decodes what is missing there and keeps whole paths
@@ -1752,6 +1757,7 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
     }
     sc = fm::objWith(sc, fm::key("nodes"), fm::makeArr(std::move(out)));
   }
+  if (!over && !part) sc = standbyInScene(sc, fm::scene::truthy(from.get("noStandby")));
   return withPadSlides(sc, song.get("tracks"));
 }
 

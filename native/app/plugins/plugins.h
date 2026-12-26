@@ -36,6 +36,7 @@ struct Found {
 };
 std::string formatOf(const std::string& path);         // "vst3", "clap" or "au" (its path is "au:" and a code)
 const char* formatName(const std::string& format);     // "VST3", "CLAP", "AU"
+bool apartHere();                                      // plug-ins can run in processes of their own (Linux)
 std::vector<std::string> formatsHere();                // those this system has, the one to prefer first
 struct Failed {
   enum Kind { Intel, Slow, Crash, Other };
@@ -111,6 +112,13 @@ class PluginHost {
   void setList(ScanList l);  // tests; saved to plugins.json
   std::function<void(const ScanList& was)> onList;                     // a look ended: list() is the new one
   const Found* find(const std::string& path, const std::string& uid) const;
+  song::PlugPlace place(const std::string& path, const std::string& uid, const std::string& name) const;  // a song's plug-in on this computer, also when the song comes from another one
+
+  // a plug-in in a process of its own (Linux, engine/plug/apart.h) ended: k = crash (it is being loaded again), back, gone (it
+  // stays silent until again())
+  std::function<void(const std::string& key, const std::string& k, const std::string& why)> onTrouble;
+  const std::set<std::string>& gone() const { return fGone; }
+  void again();
 
   // ARA (Melodyne...): the first ARA plug-in on an audio track plays its clips (the song's scene marks it)
   void setAraClips(bool on);
@@ -184,6 +192,7 @@ class PluginHost {
   std::string fLast;
   std::set<std::string> fTouched, fWindows;  // changed since the last read; windows open now
   std::set<std::string> fItself;             // of fTouched: only by the plug-in itself, while it was loading
+  std::set<std::string> fGone;               // ended, and not loaded again by itself
   std::set<std::string> fQuiet;              // of fWindows: opened by the app itself with its track, not by a hand
   bool handOn(const std::string& key) const { return fWindows.count(key) && !fQuiet.count(key); }
   void windowGone(const std::string& key);

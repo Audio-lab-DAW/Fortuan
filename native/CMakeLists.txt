@@ -336,11 +336,11 @@ if(VST3_SDK_ROOT)   # task NB N3 W4: also on Windows (module_win32, the scanner 
   # task NB, N4: VST3 in the app. alengine hosts plug-ins when the SDK is there (engine/plug/vst3_nodes.cpp); without it
   # the engine builds as before and a project's plug-ins are named as left out.
   # (task NUI1: the plug-in host is part of the library 'thalamus', so alengine and the native app both host plug-ins)
-  target_sources(thalamus PRIVATE engine/plug/vst3_nodes.cpp engine/plug/ara_link.cpp engine/plug/plug_snap.cpp)   # ara_link: task ARA stage 2
+  target_sources(thalamus PRIVATE engine/plug/vst3_nodes.cpp engine/plug/apart.cpp engine/plug/ara_link.cpp engine/plug/plug_snap.cpp)   # ara_link: task ARA stage 2
   target_compile_definitions(thalamus PRIVATE AL_WITH_VST3)
   target_link_libraries(thalamus PUBLIC alhost)
   if(WIN32)   # task NB N3 W4: the null-device engine the Windows checks run hosts plug-ins too (windows come in W4 part 2)
-    target_sources(thalamus_null PRIVATE engine/plug/vst3_nodes.cpp engine/plug/ara_link.cpp engine/plug/plug_ui_other.cpp engine/plug/plug_snap.cpp engine/plug/plug_snap_win.cpp)
+    target_sources(thalamus_null PRIVATE engine/plug/vst3_nodes.cpp engine/plug/apart.cpp engine/plug/ara_link.cpp engine/plug/plug_ui_other.cpp engine/plug/plug_snap.cpp engine/plug/plug_snap_win.cpp)
     target_compile_definitions(thalamus_null PRIVATE AL_WITH_VST3)
     target_link_libraries(thalamus_null PUBLIC alhost user32 gdi32)
   endif()
@@ -355,7 +355,7 @@ if(VST3_SDK_ROOT)   # task NB N3 W4: also on Windows (module_win32, the scanner 
   else()
     target_sources(thalamus PRIVATE engine/plug/plug_ui_other.cpp)
     if(AL_WITH_ALSA)
-      target_sources(thalamus_alsa PRIVATE engine/plug/vst3_nodes.cpp engine/plug/ara_link.cpp engine/plug/plug_snap.cpp engine/plug/plug_ui_x11.cpp)
+      target_sources(thalamus_alsa PRIVATE engine/plug/vst3_nodes.cpp engine/plug/apart.cpp engine/plug/ara_link.cpp engine/plug/plug_snap.cpp engine/plug/plug_ui_x11.cpp)
       target_compile_definitions(thalamus_alsa PRIVATE AL_WITH_VST3)
       target_link_libraries(thalamus_alsa PUBLIC alhost X11 Xext)
     endif()

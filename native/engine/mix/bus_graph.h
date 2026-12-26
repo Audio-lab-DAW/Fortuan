@@ -19,6 +19,7 @@
 #include <atomic>
 #include <chrono>
 #include <climits>
+#include "stand_in.h"
 #include "../../dsp/al_mix.h"
 #include "../core/graph.h"
 #include "../core/eqs_spec.h"   // task RST-A: a track's live spectrum
@@ -213,7 +214,8 @@ struct BusNode {
     bool ara = false;                        // task ARA stage 2: an ARA plug-in on this track plays its clips (the clips command reloads instead)
     uint32_t pass = 1;                       // which pass of the song this quantum belongs to (core/rand_range.h), set by the thread that renders the node
     std::vector<ClipEnv> cenv;               // task NB 1.25: the MIDI clips' envelopes and fades (empty when none), sorted by start
-    bool isSource() const { return inst || hasSrc || !aclips.empty(); }
+    std::unique_ptr<StandIn> stand;          // the recording that stands by for its plug-ins
+    bool isSource() const { return inst || hasSrc || !aclips.empty() || stand; }
     uint8_t liveHeld[128] = {};              // task NB, live notes: keys held now (played live, not from clips)
     float livePress = 0;                     // how hard the pads or keys are pressed now, 0..1 (a Pressure modulator)
     uint8_t liveLast = 60;                   // the live key pressed last (a modulator that goes in key)
@@ -734,7 +736,7 @@ struct BusGraph {
             if (n.userDelay < 0) n.userDelay = n.delay;
             const int d = std::max(0, n.userDelay + std::min(top, D[i]) + std::max(0, n.nudge)), h = std::min(top, H[i]);
             if (d != n.delay || h != n.head) moved[i] = 1;
-            n.delay = d; n.head = h; n.ownLat = L[i];
+            n.delay = d; n.head = h; n.ownLat = L[i]; if (n.stand) n.stand->late = latUpTo(n, n.stand->at);
             n.playedDelay = source ? std::min(n.delay, std::max(0, n.nudge - std::max(0, nudgeLead))) : n.delay;   // task NB H29
             for (size_t q = 0; q < n.in.size(); q++) if (n.in[q].late != eIn[i][q]) { n.in[q].late = eIn[i][q]; moved[i] = 1; }
             n.keyLines.resize(n.keys.size());
@@ -1423,6 +1425,18 @@ struct BusGraph {
         }
         if (measure) measure->in(ni, L, mono ? L : R, Q);   // task W1-E
         if (nd.chain && nd.chain->levels.load(std::memory_order_relaxed)) nd.chain->source.after(L, mono ? L : R, Q);
+        if (nd.stand) {
+            StandIn& s = *nd.stand; bool gone = nd.inst && nd.inst->failed();
+            if (nd.chain) for (size_t k : s.plugs) if (k < nd.chain->size() && nd.chain->slot(k).on) gone |= nd.chain->slot(k).dev->proc().failed();
+            s.next((long)pos, rest, gone);
+            if (s.needEnd()) {   // the plug-in is back: what sounded when it came is not in it, so the recording goes on until that is over
+                long end = (long)pos; for (size_t i = 0; i < nd.notePos && i < nd.notes.size(); i++) { const NoteEv& e = nd.notes[i]; if (e.on == 1 && e.len > 0) end = std::max(end, e.frame + e.len); }
+                s.end(std::min(end - (long)pos, (long)(17 * sr)) + (long)(2 * sr));
+            }
+            nd.chain->stand = nullptr;
+            bool on = false; for (size_t k = 0; k < nd.chain->size(); k++) on |= nd.chain->slot(k).on;
+            if (on) { nd.chain->stand = &s; nd.chain->standAt = s.at; } else s.mix(L, R, Q, mono);
+        }
         if (nd.chain && nd.chain->size()) {
             bool anyOn = false; for (size_t k = 0; k < nd.chain->size(); k++) anyOn |= nd.chain->slot(k).on;
             if (anyOn) {
