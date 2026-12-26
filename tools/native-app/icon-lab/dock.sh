@@ -16,18 +16,9 @@ open "$APP"; sleep 9; shot 1-old-open
 quit; shot 2-old-closed
 ditto -x -k "$NEW" work/new; xattr -cr work/new
 PAY="$PWD/work/new/Fortuan Native.app"
-if [ "$V" = rename ]; then
-  mv "$PAY/Contents/Resources/icon.icns" "$PAY/Contents/Resources/icon-1863.icns"
-  plutil -replace CFBundleIconFile -string icon-1863.icns "$PAY/Contents/Info.plist"; codesign --force --deep -s - "$PAY"
-fi
 FN_UPDATE_NO_START=1 "$PAY/$P" --update-finish 999999 "$PAY" "$APP" "$PWD/work/r.json" x; cat work/r.json; echo
-if [ "$V" = plain ]; then open "$APP"; fi
-if [ "$V" = rename ]; then open "$APP"; fi
-if [ "$V" = note ]; then "$LS" -f "$APP"; osascript -l JavaScript -e "ObjC.import('AppKit'); \$.NSWorkspace.sharedWorkspace.noteFileSystemChanged('$APP')"; open "$APP"; fi
-sleep 3; shot 3-new-open-3s; sleep 9; shot 4-new-open-12s
-quit; shot 5-new-closed
-if [ "$V" = plain ]; then
-  killall Dock; sleep 7; shot 6-dock-restarted
-  open "$APP"; sleep 8; shot 7-open-after-dock; quit
-  killall iconservicesagent; killall Dock; sleep 7; shot 8-iconservices-and-dock
-else open "$APP"; sleep 9; shot 6-new-open-again; fi
+sleep 2; shot 3-swapped
+"$LS" -f "$APP"; osascript -l JavaScript -e "ObjC.import('AppKit'); \$.NSWorkspace.sharedWorkspace.noteFileSystemChanged('$APP')"; sleep 3; shot 4-registered
+killall Dock; sleep 6; shot 5-dock-restarted
+open "$APP"; sleep 8; shot 6-open; quit; shot 7-closed
+killall iconservicesagent; killall Dock; sleep 7; shot 8-iconservices-and-dock
