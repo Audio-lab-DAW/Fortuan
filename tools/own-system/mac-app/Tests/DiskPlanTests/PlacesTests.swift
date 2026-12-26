@@ -56,6 +56,8 @@ final class PlacesTests: XCTestCase {
       ("Boot Camp", { $0.disks[0].parts.append(Part(id: "disk0s3", content: "Microsoft Basic Data", name: "BOOTCAMP", size: 60 * gigabyte, uuid: "W")) }),
       ("Windows' own part", { $0.disks[0].parts.append(Part(id: "disk0s3", content: "Windows Recovery", name: "", size: gigabyte, uuid: "W")) }),
       ("a second container behind", { $0.disks[0].parts.append(Part(id: "disk0s3", content: "Apple_APFS", name: "", size: 60 * gigabyte, uuid: "B")) }),
+      ("Fortuan OS has moved in", { $0.disks[0].parts += [Part(id: "disk0s3", content: "EFI", name: "", size: 2 * gigabyte, uuid: "S"), Part(id: "disk0s4", content: "Linux Filesystem", name: "", size: 60 * gigabyte, uuid: "L")] }),
+      ("Linux", { $0.disks[0].parts.append(Part(id: "disk0s3", content: "Linux Filesystem", name: "", size: 60 * gigabyte, uuid: "L")) }),
       ("Fortuan is there", { $0.disks[0].parts.append(Part(id: "disk0s3", content: "Microsoft Basic Data", name: "FORTUAN", size: 60 * gigabyte, uuid: "F")) }),
       ("unused room", { $0.disks[0].size += 5 * gigabyte }),
       ("two disks claim the part", { $0.disks.append($0.disks[0]) }),

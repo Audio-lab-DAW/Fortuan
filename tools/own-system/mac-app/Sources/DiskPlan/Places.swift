@@ -50,7 +50,9 @@ func insideDisk(_ inv: Inventory) -> Result<(disk: Disk, box: Container, part: P
   guard d.isVirtual == false, d.isWritable == true else { return .failure("macOS does not let this disk be changed.") }
   guard d.scheme == "GUID_partition_scheme" else { return .failure("This disk has an older list of parts.") }
   guard !d.isFailing else { return .failure("This disk reports that it is failing. Save your files first.") }
-  guard d.parts.filter({ $0.content == "EFI" }).count == 1, d.parts.first?.content == "EFI" else { return .failure("The start part of this Mac is not where it should be.") }
+  guard d.parts.first?.content == "EFI" else { return .failure("The start part of this Mac is not where it should be.") }
+  // once Fortuan OS has moved in, its two parts are of the kinds EFI and Linux
+  guard d.parts.filter({ $0.content == "EFI" }).count == 1, !d.parts.contains(where: { $0.content.hasPrefix("Linux") }) else { return .failure("Fortuan OS or another system is on this disk already.") }
   return .success((d, box, part))
 }
 
