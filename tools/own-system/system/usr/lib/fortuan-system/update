@@ -32,7 +32,10 @@ tidy() { [ -z "$busy" ] || rm -f /run/fortuan/disk/data/update/image /run/fortua
 trap tidy EXIT
 open_start() {
   local p; mkdir -p $S; p=$(start_part) || no "The start part of this disk was not found."
-  modprobe -q nls_iso8859-1 nls_cp437 2>/dev/null; mount -t vfat -o rw,umask=077 "$p" $S || no "The start part of this disk does not open."
+  modprobe -q nls_iso8859-1 nls_cp437 2>/dev/null
+  # somebody else may be reading it for a moment (the Wi-Fi file at the start does): it can't be opened for writing beside that
+  for _ in $(seq 60); do mount -t vfat -o rw,umask=077 "$p" $S 2>/dev/null && { [ -w $S ] && touch $S/.w 2>/dev/null && rm -f "${S:?}/.w" && break; umount $S; }; sleep 0.5; done
+  mountpoint -q $S || no "The start part of this disk does not open."
   [ -d $E ] || no "The start part of this disk is not as expected."
 }
 newest() {   # NEW, SIZE, SUM, URL of the newest release
