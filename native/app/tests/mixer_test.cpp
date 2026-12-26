@@ -25,6 +25,7 @@
 #include "mixer_open_checks.h"
 #include "mixer_stage_checks.h"
 #include "mixer_impact_checks.h"
+#include "mixer_loudness_checks.h"
 #include "stage_engine_checks.h"
 #include "impact_engine_checks.h"
 #include "include/core/SkBitmap.h"
@@ -65,7 +66,7 @@ int main(int argc, char** argv) {
   int marks = -1;  // --marks 0: measure the playing frame without the Clash marks (they measure three bands per channel)
   int view = -1;   // --view 1: measure the playing frame in the Focus view (part 6), --view 0: in the Console view
   int signs = -1;  // --signs 0: measure the playing frame without the live effect signs (part 4), --signs 1: with them
-  std::string only;          // --only stage: the checks of the Stage view alone, --only narrow: the pills in a narrow Mixer, --only signs: the live effect signs and opened channels, --only impact, --only impactEngine: the performance impact, --only engine: that view over 421Thalamus
+  std::string only;          // --only stage: the checks of the Stage view alone, --only narrow: the pills in a narrow Mixer, --only signs: the live effect signs and opened channels, --only loudness: LUFS and True peak of the channels, --only impact, --only impactEngine: the performance impact, --only engine: that view over 421Thalamus
   std::string theme, tiles;  // --theme flat: the pictures in another theme; --tiles line: measure with that look of the effect tiles
   ui::WinTab::alwaysOut = true;  // the pills stay out here: their hiding is checked by wintab_test
   for (int i = 1; i + 1 < argc; i += 2) {
@@ -206,6 +207,11 @@ int main(int argc, char** argv) {
   };
   if (only == "impact") {
     mixerImpactChecks(rig);
+    std::printf("%s: %d failed\n", gFails ? "FAIL" : "ok", gFails);
+    return gFails ? 1 : 0;
+  }
+  if (only == "loudness") {
+    mixerLoudnessChecks(rig);
     std::printf("%s: %d failed\n", gFails ? "FAIL" : "ok", gFails);
     return gFails ? 1 : 0;
   }
@@ -2750,6 +2756,7 @@ int main(int argc, char** argv) {
     mixerCompareChecks(rig);
     mixerSignChecks(rig);  // part 4: the live effect signs
     mixerImpactChecks(rig);  // the performance impact of the channels
+    mixerLoudnessChecks(rig);  // LUFS and True peak of every channel
     mixerOpenChecks(rig);  // an opened channel with more effects than fit
     mixerFocusChecks(rig);  // part 6: the views on the pill, the Focus view
     mixerStageChecks(rig);  // part 7: the Stage view

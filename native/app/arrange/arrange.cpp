@@ -1772,6 +1772,8 @@ bool ArrangeScreen::tick(double now) {
     bool wantScopes = !fMixer->hidden();
     for (const ArrMapPanel* k : fMaps) wantScopes = wantScopes || (sounds && k->wantsScopes());
     if (fEngine->scopesOn != wantScopes) fEngine->scopes(wantScopes);
+    const bool lufs = fMixer->wantsLufs(), truePk = fMixer->wantsTruePeak();
+    if (fEngine->lufsOn != lufs || fEngine->truePeakOn != truePk) fEngine->loudness(lufs, truePk);
     if (!pl && !fMixer->hidden() && fMixer->metersIdle(changed && lines && !rests ? 1 : k)) fMixerTail = true; else if (!pl) fMixerTail = false;
     {
       const song::Meter* mm = nullptr;

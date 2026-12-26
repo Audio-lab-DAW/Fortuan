@@ -25,6 +25,7 @@
 #include "../core/delay_ring.h"
 #include "../core/dev_midi.h"   // task NB FX run 48: the Chord device
 #include "../core/spec_taps.h"   // the app's analyser: single tracks' sound
+#include "channel_loudness.h"   // the Mixer's LUFS and True peak of a channel
 #include "note_tap.h"
 #include "part_clock.h"   // Live with parts
 #include "node_pool.h"   // the tracks over all cores
@@ -244,6 +245,7 @@ struct BusNode {
     std::vector<float> oL, oR;
     // task NB, meters: sums since the meter thread last asked (device's thread only; engine_main.cpp publishes them)
     float mtPkL = 0, mtPkR = 0; double mtSsL = 0, mtSsR = 0, mtSlr = 0; uint32_t mtN = 0;
+    ChannelLoudness mtLoud;   // LUFS and true peak, only while the Mixer shows them
     // task NB scopes (alengine 0.62, task UF3's 'NB needs'): the last SCN frames after the fader and pan, for the page's
     // header and mixer scopes (a cloud of dots, not a few points); written beside the sums, read at the meter hand-over
     static constexpr int SCN = 256;
@@ -1146,7 +1148,8 @@ struct BusGraph {
             r.w.store(u, std::memory_order_release);
         }
     }
-    static void meterAdd(BusNode& nd, const float* a, const float* b, int Q) {
+    void meterAdd(BusNode& nd, const float* a, const float* b, int Q) {
+        if (gLoudWant.load(std::memory_order_relaxed)) nd.mtLoud.add(a, b, Q, sr);
         scopeAdd(nd, a, b, Q);   // task NB scopes
         if (nd.specR) nd.specR->mono(a, b, Q);   // task RST-A
         float pl = nd.mtPkL, pr = nd.mtPkR; double sl = 0, sr2 = 0, slr = 0;
@@ -1273,6 +1276,7 @@ struct BusGraph {
             for (int i = 0; i < Q; i++) { const float x = a[i], y = b[i]; pl = std::max(pl, std::fabs(x)); pr = std::max(pr, std::fabs(y)); sl += (double)x * x; sr2 += (double)y * y; slr += (double)x * y; }
             nd.mtPkL = pl; nd.mtPkR = pr; nd.mtSsL += sl; nd.mtSsR += sr2; nd.mtSlr += slr; nd.mtN += (uint32_t)Q;
             scopeAdd(nd, a, b, Q);   // task NB scopes
+            if (gLoudWant.load(std::memory_order_relaxed)) nd.mtLoud.add(a, b, Q, sr);
         }
     }
     void songBeat(inst::Instrument& in, size_t pos) const {

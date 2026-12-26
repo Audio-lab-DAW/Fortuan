@@ -119,7 +119,7 @@ static void meterLoop() {
         const uint64_t pg = E.mtPubGen.load(std::memory_order_acquire); const uint32_t nn = E.mtNodes.load(std::memory_order_relaxed);
         std::string ids; uint64_t gen;
         { std::lock_guard<std::mutex> l(E.mtIdM); gen = E.mtGen; if (gen != sentGen || now - idT > std::chrono::seconds(2)) { ids = E.mtIds; if (typed) F.ids = E.mtIdL; } }
-        F.newIds = typed && !ids.empty(); F.t.clear(); F.scopes.clear(); F.watched.clear(); F.eqs.clear(); F.spectra.clear(); F.reports.clear(); F.levels.clear(); F.taps.clear();
+        F.newIds = typed && !ids.empty(); F.t.clear(); F.loud.clear(); F.scopes.clear(); F.watched.clear(); F.eqs.clear(); F.spectra.clear(); F.reports.clear(); F.levels.clear(); F.taps.clear();
         if (const uint64_t dn = E.dropN.load(std::memory_order_acquire); dn != dropSeen && now - dropT > std::chrono::milliseconds(500)) {   // at most two lines a second
             const uint64_t k = dn - std::min(dn, dropSeen); dropSeen = dn; dropT = now;
             std::string id; { std::lock_guard<std::mutex> l(E.mtIdM); if (E.dropGen.load(std::memory_order_relaxed) == E.mtGen) id = nthId(E.mtIds, E.dropNode.load(std::memory_order_relaxed)); }
@@ -127,11 +127,17 @@ static void meterLoop() {
                 ",\"live\":" + tf(E.dropLive.load()) + ",\"threads\":" + std::to_string(E.tbUsed.load()) + "}");
         }
         bool any = false;
+        const bool loudOn = al::gLoudWant.load(std::memory_order_relaxed) != 0; std::string tl;   // every channel's true peak L, R, momentary and short-term LUFS
         std::string t = "[";
         if (pg == gen) for (uint32_t i = 0; i < nn; i++) {
             Eng::MtSlot& m = E.mt[i];
             const float a = m.pkL.load(std::memory_order_relaxed), b = m.pkR.load(std::memory_order_relaxed);
             if (a > 1e-6f || b > 1e-6f) any = true;
+            if (loudOn) {
+                const float q[4] = {m.tpL.load(std::memory_order_relaxed), m.tpR.load(std::memory_order_relaxed), m.luM.load(std::memory_order_relaxed), m.luS.load(std::memory_order_relaxed)};
+                if (typed) F.loud.insert(F.loud.end(), q, q + 4);
+                else tl += (tl.empty() ? "" : ",") + f4(q[0]) + "," + f4(q[1]) + "," + jnum(std::round(q[2] * 10) / 10) + "," + jnum(std::round(q[3] * 10) / 10);
+            }
             if (typed) { for (float v : {a, b, m.rmsL.load(std::memory_order_relaxed), m.rmsR.load(std::memory_order_relaxed), m.corr.load(std::memory_order_relaxed)}) F.t.push_back(v); continue; }
             t += (i ? "," : "") + f4(a) + "," + f4(b) + "," + f4(m.rmsL.load(std::memory_order_relaxed)) + "," + f4(m.rmsR.load(std::memory_order_relaxed)) + "," + jnum(std::round(m.corr.load(std::memory_order_relaxed) * 1000) / 1000);
         }
@@ -190,6 +196,7 @@ static void meterLoop() {
                ",\"li\":[" + jnum(std::round(luI * 10) / 10) + "," + jnum(std::round(luRange * 10) / 10) + "," + f4(tpMax) + "]";   // since the last reset: integrated loudness, range, highest true peak
         if (!typed && !ids.empty()) { line += ",\"ids\":" + ids; sentGen = gen; idT = now; }
         if (!ts.empty()) line += ",\"ts\":[" + ts + "]";   // task NB scopes
+        if (!typed && !tl.empty()) line += ",\"tl\":[" + tl + "]";
         // task MWV: the watched tracks' samples since the last line, mono 16-bit: "wa":[["id","base64"], ...]
         if (waVer != E.waVer.load() || waGen != gen) {
             { std::lock_guard<std::mutex> l(E.waM); waIds = E.waIds; waVer = E.waVer.load(); }

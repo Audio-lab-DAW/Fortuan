@@ -151,7 +151,7 @@ class MixerMenu : public View {
     fList = nullptr;
     for (View*& p : fPanel) p = nullptr;
     const bool low = shape == Low;
-    fW = shape == Wide ? 330.f : shape == Tall ? 270.f : 340.f;  // how wide an open drop-down is
+    fW = shape == Wide ? 330.f : shape == Tall ? 270.f : 396.f;  // how wide an open drop-down is
     View* top = add<View>();
     top->row().alignItems(1).gap(8);
     top->add<Label>("Click a part of the channel to show or hide it", 1, Label::Lab)->oneLine();
@@ -171,9 +171,11 @@ class MixerMenu : public View {
     f->look = [this] { return "fader." + get("mixer.fader"); };
     f->name = [this] { return std::string(faderLook(fP->opts.fader).name); };
     if (View* p = panel(Fader, a)) {
-      addFaderTiles(p, fB, tileW(shape == Tall ? 5 : 6, 4), true, true);
-      addSegments(section(p, "Levels show"), fB, "mixer.levelShows", {{"both", "Both"}, {"peak", "Peak"}, {"rms", "Average"}, {"vu", "VU"}, {"ppm", "PPM"}, {"k14", "K-14"}},
-                  "Both: peak and average. VU: the slow classic needle. PPM: quick up, slow down. K-14: both, with a mark where a good loudness sits");
+      addFaderTiles(p, fB, tileW(shape == Tall ? 5 : shape == Low ? 7 : 6, 4), true, true);
+      View* levels = section(p, "Levels show");  // nine kinds of one setting, in two rows
+      const std::string kinds = "Both: peak and average. VU: the slow classic needle. PPM: quick up, slow down. K-14: both, with a mark where a good loudness sits. LUFS: loudness as streaming services measure it, over 0.4 or 3 seconds. True peak: also between samples";
+      addSegments(levels, fB, "mixer.levelShows", {{"both", "Both"}, {"peak", "Peak"}, {"rms", "Average"}, {"vu", "VU"}, {"ppm", "PPM"}}, kinds);
+      addSegments(levels, fB, "mixer.levelShows", {{"k14", "K-14"}, {"lufsfast", "LUFS fast"}, {"lufsslow", "LUFS slow"}, {"truepeak", "True peak"}}, kinds);
       addSegments(section(p, "dB numbers"), fB, "mixer.scaleNumbers", {{"faint", "Faint"}, {"small", "Small"}, {"marks", "With marks"}, {"three", "Only three"}}, "Numbers beside each level");
     }
     View* two = a;

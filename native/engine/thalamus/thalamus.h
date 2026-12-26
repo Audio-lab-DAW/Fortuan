@@ -27,6 +27,7 @@ struct MeterFrame {
     double rate = 48000;
     bool playing = false;
     std::vector<float> t;             // per track, in the scene's order: peak L, R, RMS L, R, correlation (empty: a new song is not measured yet)
+    std::vector<float> loud;          // per track, only while {"cmd":"meters","loud":"lufs,peak"} asks: true peak L, R, momentary and short-term LUFS
     bool newIds = false;              // ids is filled: with each new scene and every 2 s
     std::vector<std::string> ids;
     float m[9] = {};                  // the master: the same five, true peak L, R, momentary and short-term LUFS
