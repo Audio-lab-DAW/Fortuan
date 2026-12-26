@@ -242,8 +242,10 @@ def windows(on):
         with tempfile.TemporaryDirectory(dir=WINDOWS) as t:
             with tarfile.open(fileobj=f) as z: z.extractall(t, filter='data')
             os.rename(t + '/yabridge', WINDOWS + '/yabridge')
-    r = subprocess.run(['wineboot', '-i'], env=wine_env(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300)
-    if r.returncode or not os.path.isdir(WINDOWS + '/prefix/drive_c'): raise No('Wine does not start here')
+    r = subprocess.run(['wineboot', '-i'], env=dict(wine_env(), WINEDEBUG='fixme-all'), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace', timeout=300)
+    if r.returncode or not os.path.isdir(WINDOWS + '/prefix/drive_c'):
+        print(f'wineboot {r.returncode}:', ' | '.join(r.stdout.split('\n'))[-600:], file=sys.stderr)
+        raise No('Wine does not start here')
     open(WINDOWS + '/on', 'w').close()
     sync_windows()
     return [], ''
