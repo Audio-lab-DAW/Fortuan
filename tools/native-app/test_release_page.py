@@ -52,12 +52,14 @@ check(g.names() == sorted([MAC, WIN, MANIFEST, 'Fortuan-Linux.deb', 'Fortuan-Lin
 g = Fake([MAC, WIN, MANIFEST])
 tidy(g, 'o/r')
 check('**Linux**' not in g.body and g.names() == sorted([MAC, WIN, MANIFEST]), 'a release without Linux files says nothing about Linux')
+check('/install/)' not in g.body, 'no install page for a release without the installers it links to')
 
 g = Fake([MAC, WIN, MANIFEST, 'Fortuan-Windows.exe', 'Fortuan-Mac.pkg', 'Fortuan-OS-MacBook.img.xz'])
 tidy(g, 'o/r')
 check('Fortuan-Windows.exe)' in g.body and 'Fortuan-Mac.pkg)' in g.body and g.body.count('follow the installer') == 2, 'installers take the place of the zips in the table')
 check(f'`{MANIFEST}`, `{WIN}`, `{MAC}` are for the updates' in g.body and 'Fortuan-OS-MacBook.img.xz)' in g.body, 'the zips are then named as update files, and the system has its line')
 
+check('github.io/' in g.body and '/install/)' in g.body, 'the install page is on top')
 g = Fake([MAC], tag='cortex-models')
 try:
     tidy(g, 'o/r'); check(False, 'another release is refused')

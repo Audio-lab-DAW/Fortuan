@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Install Fortuan</title>
+<meta name="description" content="Install Fortuan, a free and open source DAW for Mac, Windows and Linux.">
+<link rel="icon" href="icon.svg">
+<!-- One button for the visitor's computer. A page of our own, because GitHub's release page takes no link that opens a
+     program: here the Mac's second step can open Privacy & Security. Served by GitHub Pages from main. -->
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f5fa,#0f1533);--ink:light-dark(#14183a,#f1f2fa);--mut:light-dark(#565b7d,#a9afd0);--li:light-dark(#d3d6e6,#2b3466);--ac:light-dark(#2c3284,#e9b949);--on:light-dark(#fff,#17120a)}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:32px 16px;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;text-align:center}
+main{width:min(480px,100%)}
+img{width:112px;height:112px;border-radius:22%}
+h1{font-size:34px;line-height:1.15;margin:14px 0 4px}
+p{margin:0 0 18px;color:var(--mut)}
+a{color:inherit}
+.go{display:block;width:100%;font-size:20px;font-weight:600;line-height:1.2;text-align:center;padding:18px;margin:0 0 14px;border:0;border-radius:10px;background:var(--ac);color:var(--on);text-decoration:none;cursor:pointer}
+.small{font-size:14px}
+:focus-visible{outline:3px solid #4c8dff;outline-offset:3px}
+ol{list-style:none;counter-reset:n;margin:18px 0;padding:0;text-align:left}
+ol li{counter-increment:n;padding:14px 0 14px 44px;border-top:1px solid var(--li);position:relative}
+ol li::before{content:counter(n);position:absolute;left:0;top:13px;width:28px;height:28px;border-radius:50%;border:1.5px solid var(--li);text-align:center;font:600 14px/26px system-ui}
+ol .go{font-size:17px;padding:13px;margin:10px 0 6px}
+nav{display:flex;justify-content:center;gap:18px;flex-wrap:wrap;font-size:14px;color:var(--mut);margin-top:26px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<img src="icon.svg" alt="">
+<h1>Fortuan</h1>
+
+<section id="mac" hidden>
+  <div class="first">
+    <p>Free and open source. For every Mac with macOS 12 or newer.</p>
+    <a class="go" id="macGo" href="https://github.com/Fortuan-Audio/Fortuan/releases/latest/download/Fortuan-Mac.pkg">Install</a>
+    <p class="small">macOS asks once. The button for it comes here.</p>
+  </div>
+  <div class="next" hidden>
+    <ol>
+      <li>Open the download. macOS stops it: click <b>Done</b>.</li>
+      <li>Click this button. In the window that opens, scroll down to <b>Open Anyway</b>:
+        <a class="go" href="x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Security">Open Privacy &amp; Security</a></li>
+      <li>Click <b>Open Anyway</b> once more and type your password. Then follow the installer.</li>
+    </ol>
+    <p class="small"><a href="https://github.com/Fortuan-Audio/Fortuan/releases/latest/download/Fortuan-Mac.pkg">Download again</a></p>
+  </div>
+</section>
+
+<section id="win" hidden>
+  <div class="first">
+    <p>Free and open source. Windows 10 or 11.</p>
+    <a class="go" id="winGo" href="https://get.microsoft.com/installer/download/9P05V47HX6KB">Install</a>
+    <p class="small">From the Microsoft Store, signed by Microsoft. <a href="https://github.com/Fortuan-Audio/Fortuan/releases/latest/download/Fortuan-Windows.exe" id="exeGo">Without the Store</a></p>
+  </div>
+  <div class="next" hidden>
+    <p>Open the download. That is all.</p>
+  </div>
+  <div class="exe" hidden>
+    <ol>
+      <li>Open the download.</li>
+      <li>In the blue window, click <b>More info</b>, then <b>Run anyway</b>.</li>
+      <li>Click <b>Install</b>.</li>
+    </ol>
+  </div>
+</section>
+
+<section id="linux" hidden>
+  <p>Free and open source. 64-bit PC.</p>
+  <a class="go" href="https://github.com/Fortuan-Audio/Fortuan/releases/latest/download/Fortuan-Linux.deb">Install on Ubuntu, Debian, Mint</a>
+  <a class="go" href="https://github.com/Fortuan-Audio/Fortuan/releases/latest/download/Fortuan-Linux.rpm">Install on Fedora, openSUSE</a>
+  <p class="small">Any other: <a href="https://github.com/Fortuan-Audio/Fortuan/releases/latest/download/Fortuan-Linux.AppImage">AppImage</a>. Allow it to run as a program, then open it.</p>
+</section>
+
+<section id="other"><p>Free and open source, for Mac, Windows and Linux. Open this page on the computer you make music on, or choose it here.</p></section>
+
+<nav><a href="#mac">Mac</a><a href="#win">Windows</a><a href="#linux">Linux</a><a href="https://github.com/Fortuan-Audio/Fortuan/releases/latest">All files</a></nav>
+</main>
+<script>
+const $ = s => document.querySelector(s), names = ['mac', 'win', 'linux', 'other'];
+const guess = () => {
+  const a = navigator.userAgent, touch = navigator.maxTouchPoints > 1;  // an iPad says it is a Mac
+  if (/Android|iPhone|iPad/.test(a) || (/Mac/.test(a) && touch)) return 'other';
+  return /Windows/.test(a) ? 'win' : /Mac/.test(a) ? 'mac' : /Linux/.test(a) ? 'linux' : 'other';
+};
+const show = () => {
+  const h = location.hash.slice(1), now = names.includes(h) ? h : guess();
+  for (const n of names) $('#' + n).hidden = n != now;
+  document.querySelectorAll('.first').forEach(e => e.hidden = false);
+  document.querySelectorAll('.next,.exe').forEach(e => e.hidden = true);
+};
+// the download starts by the link itself; the page then shows the next step
+const then = (button, box, next) => $(button).addEventListener('click', () => setTimeout(() => { $(box + ' .first').hidden = true; $(box + next).hidden = false; }, 300));
+then('#macGo', '#mac', ' .next'); then('#winGo', '#win', ' .next'); then('#exeGo', '#win', ' .exe');
+addEventListener('hashchange', show);
+show();
+</script>
+</body>
+</html>

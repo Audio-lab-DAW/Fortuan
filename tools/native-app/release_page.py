@@ -69,7 +69,11 @@ def text(repo, tag, version, names, notes, tail):
     if system:
         rows.append('| **Fortuan OS**, the computer starts straight into Fortuan. For now: MacBook Pro 15-inch, 2017 | ' + '<br>'.join(link(n) for n in system) +
                     f' | [How to put it on the MacBook](https://github.com/{repo}/blob/main/tools/own-system/README.md) |')
-    out = ['Fortuan is a free and open source DAW, in alpha.', '', '| For | Download | Then |', '|---|---|---|', *rows, '']
+    owner, name = repo.split('/')
+    out = ['Fortuan is a free and open source DAW, in alpha.', '']
+    if 'Fortuan-Windows.exe' in names and 'Fortuan-Mac.pkg' in names:  # the install page links to both
+        out += [f'**[Install Fortuan](https://{owner.lower()}.github.io/{name}/install/)**: one button for your computer. Or take a file:', '']
+    out += ['| For | Download | Then |', '|---|---|---|', *rows, '']
     if win or mac:
         out += [f'The Windows and Mac downloads here are not signed yet, so the computer asks once before the first start. [How to answer it]({doc}).', '']
     if MANIFEST in names:

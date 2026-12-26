@@ -7,6 +7,9 @@ yet. Signing costs money every year, and Fortuan is free. So Windows and macOS d
 The copy in the [Microsoft Store](https://apps.microsoft.com/detail/9P05V47HX6KB) is signed by Microsoft: it installs without
 any question. Linux does not ask either.
 
+The easiest way is the [install page](https://fortuan-audio.github.io/Fortuan/install/): one button for your computer. On Windows it
+gives Microsoft's own installer, on a Mac it has a button that opens Privacy & Security. The steps below are for the files.
+
 Only answer these questions for a file you downloaded from this page yourself.
 
 ## Windows
