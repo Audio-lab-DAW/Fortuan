@@ -75,7 +75,22 @@ def text(repo, tag, version, names, notes, tail):
         out += [f'**[Install Fortuan](https://{owner.lower()}.github.io/{name}/install/)**: one button for your computer. Or take a file:', '']
     out += ['| For | Download | Then |', '|---|---|---|', *rows, '']
     if win or mac:
-        out += [f'The Windows and Mac downloads here are not signed yet, so the computer asks once before the first start. [How to answer it]({doc}).', '']
+        pic = f'https://raw.githubusercontent.com/{repo}/main/docs/install'
+        out += [f'**The first time, the computer asks once**, because these downloads are not signed yet. [More about it]({doc}).', '']
+        if win == 'Fortuan-Windows.exe':
+            out += [f'<img src="{pic}/windows.png" width="600" alt="Windows: click More info, then Run anyway">', '']
+        if mac == 'Fortuan-Mac.pkg':
+            out += [f'<img src="{pic}/mac.png" width="600" alt="Mac: click Done, then open System Settings, Privacy & Security, and click Open Anyway">', '']
+    # the same install by one line, which asks nothing (Ilja's pick, 26 Dec 2026: the pictures and the line)
+    line = f'https://github.com/{repo}/releases/latest/download'
+    if 'install.sh' in names or 'install.ps1' in names:
+        out += ['**Or install without any question.** Computers stop only files a browser downloaded. This line fetches Fortuan itself and checks it. Copy it, open the program named above it, paste, press Enter.', '']
+    if 'install.sh' in names:
+        out += ['Mac and Linux, in Terminal:', '```', f'curl -fsSL {line}/install.sh | sh', '```']
+    if 'install.ps1' in names:
+        out += ['Windows, in PowerShell:', '```', f'irm {line}/install.ps1 | iex', '```']
+    if out[-1]:
+        out.append('')
     if MANIFEST in names:
         both = [n for n in ('Fortuan-Native-windows-x64.zip', 'Fortuan-Native-mac-universal.zip') if n in names and n not in (win, mac)]
         out += [f'`{MANIFEST}`' + ''.join(f', `{n}`' for n in both) + (' are' if both else ' is') + ' for the updates inside the app.', '']

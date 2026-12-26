@@ -37,7 +37,7 @@ jobs:
         with:
           ref: main
           sparse-checkout: |
-            tools/native-app/windows
+            tools/native-app
             native/app/res/icon
       - name: The release's Windows build
         run: |
@@ -65,7 +65,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
         with:
           ref: main
-          sparse-checkout: tools/native-app/mac
+          sparse-checkout: tools/native-app
       - name: The release's Mac build
         run: |
           REL=${TAG:-$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)}
@@ -102,4 +102,12 @@ jobs:
       - name: Short names, title and text
         run: |
           python3 tools/native-app/release_page.py --repo "$GITHUB_REPOSITORY" ${TAG:+--tag "$TAG"} | tee out.txt
+      # install.sh and install.ps1 with this release's checksums; the text then gets its two lines
+      - name: One line for Terminal and PowerShell
+        run: |
+          REL=${TAG:-$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)}
+          gh release download "$REL" --repo "$GITHUB_REPOSITORY" --pattern 'Fortuan-Linux.*' --pattern Fortuan-Native-mac-universal.zip --pattern Fortuan-Windows.exe --dir dist
+          python3 tools/native-app/fill_lines.py --repo "$GITHUB_REPOSITORY" --tag "$REL" --out lines dist/*
+          gh release upload "$REL" lines/* --repo "$GITHUB_REPOSITORY" --clobber
+          python3 tools/native-app/release_page.py --repo "$GITHUB_REPOSITORY" --tag "$REL" | tee -a out.txt
           { echo '```'; cat out.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

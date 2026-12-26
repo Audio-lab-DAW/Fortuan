@@ -60,6 +60,11 @@ check('Fortuan-Windows.exe)' in g.body and 'Fortuan-Mac.pkg)' in g.body and g.bo
 check(f'`{MANIFEST}`, `{WIN}`, `{MAC}` are for the updates' in g.body and 'Fortuan-OS-MacBook.img.xz)' in g.body, 'the zips are then named as update files, and the system has its line')
 
 check('github.io/' in g.body and '/install/)' in g.body, 'the install page is on top')
+check('windows.png' in g.body and 'mac.png' in g.body and '| sh' not in g.body and '| iex' not in g.body, 'pictures of the clicks, and no line before its script is there')
+g = Fake([MAC, WIN, MANIFEST, 'Fortuan-Windows.exe', 'Fortuan-Mac.pkg', 'install.sh', 'install.ps1'])
+tidy(g, 'o/r')
+check('curl -fsSL https://github.com/o/r/releases/latest/download/install.sh | sh' in g.body and 'install.ps1 | iex' in g.body, 'the two lines, once their scripts are there')
+
 g = Fake([MAC], tag='cortex-models')
 try:
     tidy(g, 'o/r'); check(False, 'another release is refused')

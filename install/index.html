@@ -24,6 +24,7 @@ ol{list-style:none;counter-reset:n;margin:18px 0;padding:0;text-align:left}
 ol li{counter-increment:n;padding:14px 0 14px 44px;border-top:1px solid var(--li);position:relative}
 ol li::before{content:counter(n);position:absolute;left:0;top:13px;width:28px;height:28px;border-radius:50%;border:1.5px solid var(--li);text-align:center;font:600 14px/26px system-ui}
 ol .go{font-size:17px;padding:13px;margin:10px 0 6px}
+.cmd{display:flex;gap:8px}.cmd code{flex:1;min-width:0;overflow:auto;white-space:nowrap;text-align:left;border:1px solid var(--li);border-radius:8px;padding:9px 11px;font:12.5px ui-monospace,Menlo,Consolas,monospace}.cmd button{font:inherit;font-size:14px;border:1px solid var(--li);border-radius:8px;background:none;color:inherit;padding:0 16px;cursor:pointer}#line{margin-top:30px}#line b{color:var(--ink)}
 nav{display:flex;justify-content:center;gap:18px;flex-wrap:wrap;font-size:14px;color:var(--mut);margin-top:26px}
 [hidden]{display:none!important}
 </style>
@@ -77,6 +78,11 @@ nav{display:flex;justify-content:center;gap:18px;flex-wrap:wrap;font-size:14px;c
 
 <section id="other"><p>Free and open source, for Mac, Windows and Linux. Open this page on the computer you make music on, or choose it here.</p></section>
 
+<div id="line" hidden>
+  <p class="small"><b>Or without any question:</b> copy this line, open <span id="prog">Terminal</span>, paste, press Enter. Computers stop only files a browser downloaded; this line fetches Fortuan itself and checks it.</p>
+  <div class="cmd"><code></code><button type="button">Copy</button></div>
+</div>
+
 <nav><a href="#mac">Mac</a><a href="#win">Windows</a><a href="#linux">Linux</a><a href="https://github.com/Fortuan-Audio/Fortuan/releases/latest">All files</a></nav>
 </main>
 <script>
@@ -89,12 +95,22 @@ const guess = () => {
 const show = () => {
   const h = location.hash.slice(1), now = names.includes(h) ? h : guess();
   for (const n of names) $('#' + n).hidden = n != now;
+  const at = 'https://github.com/Fortuan-Audio/Fortuan/releases/latest/download/', w = now == 'win';
+  $('#line').hidden = now == 'other';
+  $('#prog').textContent = w ? 'PowerShell' : 'Terminal';
+  $('#line code').textContent = w ? `irm ${at}install.ps1 | iex` : `curl -fsSL ${at}install.sh | sh`;
   document.querySelectorAll('.first').forEach(e => e.hidden = false);
   document.querySelectorAll('.next,.exe').forEach(e => e.hidden = true);
 };
 // the download starts by the link itself; the page then shows the next step
 const then = (button, box, next) => $(button).addEventListener('click', () => setTimeout(() => { $(box + ' .first').hidden = true; $(box + next).hidden = false; }, 300));
 then('#macGo', '#mac', ' .next'); then('#winGo', '#win', ' .next'); then('#exeGo', '#win', ' .exe');
+$('#line button').addEventListener('click', async e => {
+  const b = e.currentTarget;
+  try { await navigator.clipboard.writeText($('#line code').textContent); b.textContent = 'Copied'; }
+  catch { getSelection().selectAllChildren($('#line code')); b.textContent = 'Selected'; }
+  setTimeout(() => b.textContent = 'Copy', 1600);
+});
 addEventListener('hashchange', show);
 show();
 </script>
