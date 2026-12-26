@@ -216,13 +216,13 @@ begin
   if CurPageID <> wpWelcome then Exit;
   Dir := RemoveBackslashUnlessRoot(Trim(Folder.Text));
   if DirExists(Dir) and not FileExists(AddBackslash(Dir) + '{#Exe}') and not IsEmpty(Dir) then begin
-    MsgBox('Other files are in this folder. Choose an empty one.', mbError, MB_OK);
+    SuppressibleMsgBox('Other files are in this folder. Choose an empty one.', mbError, MB_OK, IDOK);
     Result := False;
   end else if not DirExists(Dir) then begin
     if ForceDirectories(Dir) then
       RemoveDir(Dir)
     else begin
-      MsgBox('This folder cannot be made. Choose another one.', mbError, MB_OK);
+      SuppressibleMsgBox('This folder cannot be made. Choose another one.', mbError, MB_OK, IDOK);
       Result := False;
     end;
   end;
