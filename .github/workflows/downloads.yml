@@ -1,15 +1,11 @@
-# The download page of each published build: short file names, a plain title, a text that says what every file is for
-# (tools/native-app/release_page.py). Runs after "Fortuan Native (C++ app preview)" on main, whatever its result: that run's
-# publish job has made the release by then, or it has not, and then there is nothing to do. If this fails, the release
-# stays as it was published. It never touches the app's update files (the two zips and fortuan-native-manifest.json).
-# The script comes from main, never from the run that started this one.
+# The download page of each published build: the installers, short file names, a plain title, and a text that says what
+# every file is for. Started by the publish job of "Fortuan Native (C++ app preview)" for the release it just made, or by
+# hand for any release. If a job here fails, the release stays as it was published: an installer that fails its own
+# check is not put on the page. It never touches the app's update files (the two zips and fortuan-native-manifest.json).
+# The scripts come from main.
 name: Downloads
 
 on:
-  workflow_run:
-    workflows: ['Fortuan Native (C++ app preview)']
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
     inputs:
       tag:
@@ -24,9 +20,72 @@ concurrency:
   group: downloads
   cancel-in-progress: false
 
+env:
+  GH_TOKEN: ${{ github.token }}
+  TAG: ${{ inputs.tag }}
+
 jobs:
+  # Fortuan-Windows.exe: made from the release's own Windows zip, installed, run, installed over itself and removed
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+        with:
+          ref: main
+          sparse-checkout: |
+            tools/native-app/windows
+            native/app/res/icon
+      - name: The release's Windows build
+        run: |
+          REL=${TAG:-$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)}
+          echo "REL=$REL" >> "$GITHUB_ENV"
+          gh release download "$REL" --repo "$GITHUB_REPOSITORY" --pattern Fortuan-Native-windows-x64.zip --dir dist
+      - name: Make Fortuan-Windows.exe
+        shell: pwsh
+        run: tools/native-app/windows/make_installer.ps1 -Zip dist/Fortuan-Native-windows-x64.zip -Out dist | Tee-Object -FilePath made.txt
+      - name: Install it, look at the PC, run Fortuan, install over it, remove it
+        shell: pwsh
+        run: |
+          tools/native-app/windows/test_installer.ps1 -Installer dist/Fortuan-Windows.exe -Out installer-test | Tee-Object -FilePath test.txt
+          $code = $LASTEXITCODE
+          "### Windows installer", "", '```', (Get-Content made.txt), (Get-Content test.txt), '```' | Add-Content $env:GITHUB_STEP_SUMMARY
+          exit $code
+      - name: Put it on the release
+        run: gh release upload "$REL" dist/Fortuan-Windows.exe --repo "$GITHUB_REPOSITORY" --clobber
+
+  # Fortuan-Mac.pkg: the same from the release's Mac zip
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+        with:
+          ref: main
+          sparse-checkout: tools/native-app/mac
+      - name: The release's Mac build
+        run: |
+          REL=${TAG:-$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)}
+          echo "REL=$REL" >> "$GITHUB_ENV"
+          gh release download "$REL" --repo "$GITHUB_REPOSITORY" --pattern Fortuan-Native-mac-universal.zip --dir dist
+      - name: Make Fortuan-Mac.pkg
+        run: tools/native-app/mac/make_pkg.sh dist/Fortuan-Native-mac-universal.zip dist | tee made.txt
+      - name: Install it, look at the Mac, run Fortuan, install over it, remove it
+        run: |
+          set -o pipefail
+          r=0; tools/native-app/mac/test_pkg.sh dist/Fortuan-Mac.pkg installer-test | tee test.txt || r=1
+          { echo "### Mac installer"; echo; echo '```'; cat made.txt test.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $r
+      - name: Put it on the release
+        run: gh release upload "$REL" dist/Fortuan-Mac.pkg --repo "$GITHUB_REPOSITORY" --clobber
+
+  # with or without the installers: the text names the files that are there
   page:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.event != 'pull_request'
+    needs: [windows, mac]
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
@@ -41,9 +100,6 @@ jobs:
       - name: The script's own check
         run: python3 tools/native-app/test_release_page.py | tail -3
       - name: Short names, title and text
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag }}
         run: |
           python3 tools/native-app/release_page.py --repo "$GITHUB_REPOSITORY" ${TAG:+--tag "$TAG"} | tee out.txt
           { echo '```'; cat out.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
