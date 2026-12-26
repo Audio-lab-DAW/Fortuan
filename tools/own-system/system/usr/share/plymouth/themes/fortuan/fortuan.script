@@ -1,7 +1,58 @@
-Window.SetBackgroundTopColor(0.043, 0.047, 0.063);
-Window.SetBackgroundBottomColor(0.043, 0.047, 0.063);
-picture = Image("logo.png");
-size = Math.Int(Window.GetHeight() / 4);
-sprite = Sprite(picture.Scale(size, size));
-sprite.SetX(Window.GetX() + Window.GetWidth() / 2 - size / 2);
-sprite.SetY(Window.GetY() + Window.GetHeight() / 2 - size / 2);
+// The start screen (Ilja's picks BT3 and LT1): the wave draws itself inside the logo as far as the start is, the signs light
+// up beside it, the gold line at the end. At the bottom left, faint, what is really being started: fortuan-system/starting and
+// the first moments (dracut/90fortuan/mount.sh) send it as messages "name|what".
+Window.SetBackgroundTopColor(0, 0, 0);
+Window.SetBackgroundBottomColor(0, 0, 0);
+wide = Window.GetWidth(); high = Window.GetHeight();
+u = high / 900;                      // the drawing was made for a screen 900 high
+midx = Window.GetX() + wide / 2; midy = Window.GetY() + high / 2;
+steps = 8;                           // how many messages a whole start sends; the last one is called "fortuan"
+frames = 64;
+
+fun sized(name, w, h) { return Image(name).Scale(Math.Int(w * u), Math.Int(h * u)); }
+fun put(image, x, y, z) { s = Sprite(image); s.SetPosition(Math.Int(x), Math.Int(y), z); return s; }
+
+light = put(sized("light.png", 420, 420), midx - 210 * u, midy - 210 * u, 1);
+for (i = 0; i < frames; i++) wave[i] = sized("wave" + i + ".png", 210, 112.7);
+logo = put(wave[0], midx - 105 * u, midy - 56 * u, 2);
+gold = put(sized("gold.png", 210, 112.7), midx - 105 * u, midy - 56 * u, 3); gold.SetOpacity(0);
+for (i = 0; i < 16; i++) {
+  row = 0; if (i > 7) row = 1;
+  sign[i] = put(sized("sign" + i + ".png", 45, 88), midx + ((i - row * 8) * 45 - 180) * u, midy + (82 - (1 - row) * 252) * u, 2);   // 26 above the logo, 26 below it
+  sign[i].SetOpacity(0.1);
+}
+global.lines = 0; global.at = 0; global.creep = 0; global.ready = 0; global.shown = 0; global.lit = 0; global.time = 0;
+font = "DejaVu Sans Mono " + Math.Int(8.5 * u);
+
+fun message(text) {
+  cut = 0; n = 0;
+  while (text.CharAt(n)) { if (text.CharAt(n) == "|") { if (cut == 0) cut = n; } n++; }
+  if (cut == 0) return;
+  name = text.SubString(0, cut); what = text.SubString(cut + 1, n);
+  if (name == "fortuan") global.ready = 1;
+  for (i = 0; i < global.lines; i++) { line[i].y -= 17 * u; line[i].a.SetY(Math.Int(line[i].y)); line[i].b.SetY(Math.Int(line[i].y)); line[i].c.SetY(Math.Int(line[i].y)); }
+  k = global.lines; global.lines++;
+  tenth = Math.Int(global.time * 10); second = Math.Int(tenth / 10);
+  line[k].y = Window.GetY() + high - 40 * u;
+  x = Window.GetX() + 26 * u;
+  line[k].a = put(Image.Text(second + "." + (tenth - second * 10), 0.5, 0.54, 0.72, 0.4, font), x, line[k].y, 4);
+  line[k].b = put(Image.Text(name, 0.66, 0.7, 0.88, 0.62, font), x + 44 * u, line[k].y, 4);
+  line[k].c = put(Image.Text(what, 0.5, 0.54, 0.72, 0.62, font), x + 128 * u, line[k].y, 4);
+  global.creep = 0;
+}
+Plymouth.SetDisplayMessageFunction(message);
+Plymouth.SetMessageFunction(message);
+
+fun refresh() {   // 50 times a second, only while the computer starts
+  global.time += 0.02;
+  global.creep += (1 - global.creep) * 0.008;            // between two messages it goes on, ever slower
+  goal = (global.lines + global.creep * 0.8) / steps; if (goal > 0.94) goal = 0.94;
+  speed = 0.05;
+  if (global.ready) { goal = 1; speed = 0.16; }
+  if (goal > global.at) global.at += (goal - global.at) * speed;
+  f = Math.Int(global.at * (frames - 1) + 0.5);
+  if (f != global.shown) { global.shown = f; logo.SetImage(wave[f]); }
+  for (i = 0; i < 16; i++) { o = global.at * 17 - i; if (o < 0) o = 0; if (o > 1) o = 1; sign[i].SetOpacity(0.1 + 0.65 * o); }
+  if (global.ready) { if (global.at > 0.9) { global.lit += (1 - global.lit) * 0.2; gold.SetOpacity(global.lit); } }
+}
+Plymouth.SetRefreshFunction(refresh);

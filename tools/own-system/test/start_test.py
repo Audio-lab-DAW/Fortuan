@@ -25,9 +25,9 @@ def check(ok, what, got=''):
 
 class Machine:
     """A PC with a 4 GB disk, an inside sound chip, a USB sound card and a battery-less power button."""
-    def __init__(self, name, entry='fortuan-a', check='fortuan.check', stick=False, inside=(), image=image):
+    def __init__(self, name, entry='fortuan-a', check='fortuan.check', stick=False, inside=(), image=image, outside=()):
         self.name, self.serial = name, f'{out}/{name}.serial.txt'
-        if image is None: return self.run(None, inside)
+        if image is None: return self.run(None, inside, outside)
         self.disk = f'{out}/{name}.qcow2'
         subprocess.run(['qemu-img', 'create', '-q', '-f', 'qcow2', '-b', image, '-F', 'raw', self.disk, '4G'], check=True)
         # the start line gets "fortuan.check" and a serial port: on a copy of the start part, never in the image
@@ -44,14 +44,16 @@ class Machine:
         subprocess.run(['qemu-io', '-f', 'qcow2', '-c', f'write -q -s {efi} 1M 384M', self.disk], check=True)
         os.remove(efi); os.remove(t)
         shutil.copy('/usr/share/OVMF/OVMF_VARS_4M.fd', f'{out}/{name}.vars')
-        self.run(stick, inside)
-    def run(self, stick, inside):
-        """stick: the image is a USB stick (None: there is no image). inside: [(file, serial)], inside disks with 4096-byte sectors."""
+        self.run(stick, inside, outside)
+    def run(self, stick, inside, outside=()):
+        """stick: the image is a USB stick (None: there is no image). inside: [(file, serial)], inside disks with 4096-byte sectors. outside: the same for USB disks."""
         name = self.name
         if stick is None: self.disk = None
         first = (['-device', 'usb-storage,drive=d,bus=x.0,removable=on,bootindex=1'] if stick else ['-device', 'nvme,drive=d,serial=fortuan']) + ['-drive', f'if=none,id=d,format=qcow2,file={self.disk}'] if self.disk else []
         for i, (file, serial) in enumerate(inside):
             first += ['-device', f'nvme,drive=m{i},serial={serial},logical_block_size=4096,physical_block_size=4096' + (',bootindex=1' if not self.disk else ''), '-drive', f'if=none,id=m{i},format=raw,file={file}']
+        for i, (file, serial) in enumerate(outside):
+            first += ['-device', f'usb-storage,drive=u{i},bus=x.0,serial={serial}' + (',bootindex=1' if not self.disk and not inside else ''), '-drive', f'if=none,id=u{i},format=raw,file={file}']
         if not os.path.exists(f'{out}/{name}.vars'): shutil.copy('/usr/share/OVMF/OVMF_VARS_4M.fd', f'{out}/{name}.vars')
         self.wav = {c: f'{out}/{name}.{c}.wav' for c in ('usb', 'own')}
         self.mon = f'/tmp/{name}-{os.getpid()}.sock'
@@ -83,15 +85,31 @@ class Machine:
             time.sleep(1)
         print(f'      gave up waiting: {what}; last report: {json.dumps(r)}')
         return r or {}
-    def picture(self, name, middle=False):
-        """A picture of the screen. middle: how much of its middle is as light as the menu."""
+    def picture(self, name, middle=False, tiles=False):
+        """A picture of the screen. middle: how much of its middle is as light as a question. tiles: how much of the
+        middle is as light as the words and drawings of the tiles, 0 while the screen around them is not dimmed."""
         ppm = f'{out}/{name}.ppm'
         self.say(f'screendump {ppm}'); time.sleep(1.5)
         subprocess.run(['convert', ppm, f'{out}/{name}.png'], check=True); os.remove(ppm)
+        if tiles:
+            b = subprocess.run(['convert', f'{out}/{name}.png', '-gravity', 'center', '-crop', '900x300+0+0', '+repage', '-depth', '8', 'gray:-'], check=True, capture_output=True).stdout
+            edge = subprocess.run(['convert', f'{out}/{name}.png', '-crop', '200x500+0+200', '+repage', '-depth', '8', 'gray:-'], check=True, capture_output=True).stdout
+            return 0 if max(edge) > 90 else sum(v > 170 for v in b) / len(b)
         if not middle: return f'{out}/{name}.png'
         b = subprocess.run(['convert', f'{out}/{name}.png', '-gravity', 'center', '-crop', '200x100+0+0', '+repage', '-depth', '8', 'rgb:-'], check=True, capture_output=True).stdout
         px = [b[i:i + 3] for i in range(0, len(b), 3)]
         return sum(min(p) > 200 for p in px) / len(px)
+    def starting(self, name):
+        """A picture while it starts: how much of the middle is the light logo, how much of the bottom left is faint words."""
+        ppm = f'{out}/{name}.ppm'
+        self.say(f'screendump {ppm}'); time.sleep(0.5)
+        def part(crop, *more): return subprocess.run(['convert', ppm, *crop, '+repage', '-depth', '8', 'gray:-'], check=True, capture_output=True).stdout
+        a = part(['-gravity', 'center', '-crop', '20%x10%+0+0']); b = part(['-gravity', 'southwest', '-crop', '30%x25%+0+0'])
+        logo, words = sum(v > 200 for v in a) / len(a), sum(60 < v < 190 for v in b) / len(b)
+        dark = sum(a) / len(a) < 254 and words < 0.2
+        if logo > 0.1 and dark: subprocess.run(['convert', ppm, f'{out}/{name}.png'], check=True)
+        os.remove(ppm)
+        return (logo, words) if dark else (0, 0)
     def end(self):
         if self.p.poll() is None: self.p.kill()
         self.p.wait(); os.remove(f'{out}/{self.name}.vars')
@@ -109,7 +127,15 @@ if {'start', 'unplug', 'power'} & set(do):
     m = Machine('start')
     try:
         app = lambda r: r.get('session') == 'active' and r.get('xorg') and ((a.deb and r.get('program_up', -1) >= 8 * slow) or ((r.get('standin') or {}).get('frames', 0) > 60 and r['standin']['sound_open']))
-        r = m.wait('the program on the screen with sound', app, 60)
+        pill = words = 0; end = time.time() + 60 * slow; r = None; n = 0; first = 0
+        while time.time() < end and m.p.poll() is None:   # pictures of the start screen, until the program is there
+            try: a1, a2 = m.starting(f'0-starting-{n:02}')
+            except (OSError, subprocess.CalledProcessError): a1 = a2 = 0
+            pill, words = max(pill, a1), max(words, a2); n += a1 > 0.1; first = first or (a1 > 0.1 and time.time() - m.t0)
+            r = m.report()
+            if r and app(r): break
+        check(pill > 0.1 and words > 0.002, 'the start screen shows the logo and what is being started', f'logo {pill:.0%}, words {words:.1%}, {n} pictures from {first:.0f} s on')
+        r = m.wait('the program on the screen with sound', app, 5)
         took = time.time() - m.t0; seen['start'] = r; s = r.get('standin') or {}
         if not a.deb and s.get('width') != s.get('screen_width'):   # the report can be a moment older than the window's last size
             r = m.wait('the window at its full size', lambda r: app(r) and r['standin'].get('width') == r['standin'].get('screen_width'), 10) or r; s = r.get('standin') or {}
@@ -164,10 +190,11 @@ if {'start', 'unplug', 'power'} & set(do):
             r = m.wait('the menu', lambda r: r['windows'] == 'menu', 20)
             check(r.get('windows') == 'menu', 'the power button asks')
             end = time.time() + 15 * slow; share = 0
-            while share < 0.5 and time.time() < end: time.sleep(2); share = m.picture('2-power-button', middle=True)
-            check(share >= 0.5, 'its menu stands in the middle of the screen, drawn', f'{share:.0%}')
+            while share < 0.004 and time.time() < end: time.sleep(2); share = m.picture('2-power-button', tiles=True)
+            check(share >= 0.004, 'its tiles stand in the middle of the dimmed screen, drawn', f'{share:.1%}')
             check(m.p.poll() is None and m.report().get('session') == 'active', 'and does not switch off by itself')
-            m.say('sendkey esc'); time.sleep(3)
+            m.say('sendkey esc'); r = m.wait('the menu gone', lambda r: r['windows'] == '', 15)
+            check(r.get('windows') == '', 'Escape closes it')
         if a.deb:
             log = re.findall(r'LOG (.*)', open(m.serial, errors='replace').read())
             ended = [l for l in log if l.startswith('Fortuan ended')]
@@ -286,21 +313,37 @@ if 'install' in do and not a.deb:
     mac_disk(f'{out}/none.img', 2, two)
     for x in ('efi', 'macos', 'fortuan', 'files', 'small'): os.remove(f'{t}.{x}')
     before = [mark(mac, *w) for w in where[:2]] + [mark(mac, 2 * SS, 256)]; others = {x: mark(f'{out}/{x}.img', 0, 2 << 30) for x in ('files', 'two', 'none')}
-    m = Machine('install', check='fortuan.check=install', stick=True, inside=[(mac, 'mac')] + [(f'{out}/{x}.img', x) for x in ('files', 'two', 'none')])
+    # two outside USB disks: one with somebody's files on it (it may be erased, after asking), one with a part in a Mac format
+    outside = f'{out}/outside.img'
+    with open(outside, 'wb') as f: f.truncate(13 << 30)
+    subprocess.run(['sfdisk', '-q', outside], input='label: dos\ntype=c\n', text=True, check=True, stderr=subprocess.DEVNULL)
+    backup = f'{out}/backup.img'
+    with open(backup, 'wb') as f: f.truncate(13 << 30)
+    subprocess.run(['sfdisk', '-q', backup], input=f'label: gpt\nsize=200MiB, type={ESP}\ntype={APFS}\n', text=True, check=True)
+    backup_was = mark(backup, 0, 4 << 20)
+    m = Machine('install', check='fortuan.check=install', stick=True, inside=[(mac, 'mac')] + [(f'{out}/{x}.img', x) for x in ('files', 'two', 'none')], outside=[(outside, 'outside'), (backup, 'backup')])
     try:
-        end = time.time() + 240 * (1 if kvm else 6); said = {}; shown = False; share = 0
+        end = time.time() + 240 * (1 if kvm else 6); said = {}; shown = False; share = 0; page = 0
         while time.time() < end and m.p.poll() is None:
             time.sleep(2); text = open(m.serial, errors='replace').read() if os.path.exists(m.serial) else ''
             said = dict(re.findall(r'\bCHECK (\S+) (\w*)', text))
+            if 'placepage' in said and not page:
+                until = time.time() + 20 * slow
+                while page < 0.004 and time.time() < until: time.sleep(2); page = m.picture('4-install-places', tiles=True)
+                page = page or 1e-9; m.say('sendkey right'); time.sleep(1); m.say('sendkey ret')
             if 'dialog' in said and not shown:
                 until = time.time() + 20 * slow; share = 0
                 while share < 0.5 and time.time() < until: time.sleep(2); share = m.picture('4-install-question', middle=True)
                 shown = True; m.say('sendkey esc')
         text = open(m.serial, errors='replace').read(); seen['install'] = said
-        for l in re.findall(r'LOG ((?:files|two|none|look|go|update): .*)', text): print('      ' + l.strip()[:230])
+        for l in re.findall(r'LOG ((?:files|two|none|look|go|update|places|disk): .*)', text): print('      ' + l.strip()[:230])
         for x, why in (('files', 'has files in its part FORTUAN'), ('two', 'has two parts FORTUAN'), ('none', 'has no part FORTUAN')):
             check(said.get(f'refuse-{x}') == '10' and said.get(f'refuse-go-{x}') == '10' and mark(f'{out}/{x}.img', 0, 2 << 30) == others[x], f'a disk that {why} is refused and not one byte of it changes', said.get(f'refuse-{x}'))
         check(said.get('look') == '0' and said.get('dialog') == 'shown' and share >= 0.5, 'the empty part FORTUAN of a Mac disk is found and the question is on the screen', f'{share:.0%}')
+        check(page >= 0.004, 'the page with every place is on the screen', f'{page:.1%}; ' + said.get('places', ''))
+        check(said.get('places') == 'BACKUP_disk_Mac_format_maybe_a_backup_OUTSIDE_disk_mac_Stays_as_it_is_part_', 'the empty part and the outside disk can be chosen; macOS and a disk that may hold a backup are grey', said.get('places'))
+        check(said.get('refuse-backup') == '10' and said.get('refuse-go-backup') == '10' and said.get('refuse-inside') == '10' and mark(backup, 0, 4 << 20) == backup_was, 'a disk with a Mac format and the whole inside disk are refused')
+        check(said.get('disk-go') == '0' and said.get('disk-again') == '2', 'an outside disk is erased and gets Fortuan', f"{said.get('disk-go')}, {said.get('disk-again')}")
         check(said.get('wrong-plan') == '10', 'nothing happens without the plan that was shown')
         check(said.get('go') == '0', 'the installer finishes', said.get('go'))
         check(said.get('look-again') == 'there' and said.get('update') == '0', 'an update of the installed Fortuan finishes, too', f"{said.get('look-again')}, {said.get('update')}")
@@ -325,6 +368,13 @@ if 'install' in do and not a.deb:
         m.picture('5-from-the-inside-disk')
     finally:
         m.end()
-    for x in ('mac', 'files', 'two', 'none'): os.remove(f'{out}/{x}.img')
+    m = Machine('outside', outside=[(outside, 'outside')], image=None)
+    try:
+        r = m.wait('the program, started from the outside disk', ok, 90); seen['outside'] = r
+        said = dict(re.findall(r'\bCHECK (\S+) (\w*)', open(m.serial, errors='replace').read()))
+        check(bool(r) and ok(r) and said.get('started-from') == 'usb', 'the outside disk starts Fortuan by itself', said.get('started-from'))
+    finally:
+        m.end()
+    for x in ('mac', 'files', 'two', 'none', 'outside', 'backup'): os.remove(f'{out}/{x}.img')
 json.dump({'failed': bad, 'kvm': kvm, 'reports': seen}, open(f'{out}/result.json', 'w'), indent=1)
 print(f'{len(bad)} failed'); sys.exit(1 if bad else 0)

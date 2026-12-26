@@ -27,6 +27,7 @@ udev
 dracut
 plymouth
 plymouth-themes
+plymouth-label
 zstd
 e2fsprogs
 fdisk
@@ -45,6 +46,7 @@ libglx-mesa0
 libegl1
 fontconfig
 fonts-dejavu-core
+fonts-inter
 zenity libcairo2
 # Sound and MIDI, straight to ALSA
 libasound2t64

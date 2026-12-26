@@ -18,6 +18,9 @@ keep() {  # <name in data/> <place in the system> <mode>
   if [ ! -d "$D/data/$1" ]; then mkdir -p "$D/data/$1"; chmod "$3" "$D/data/$1"; fi
   mkdir -p "$NEWROOT$2"; mount --bind "$D/data/$1" "$NEWROOT$2"
 }
+say() { command -v plymouth > /dev/null && plymouth display-message --text="$1|$2" 2>/dev/null; }   # the start screen's faint lines
+say system "Fortuan OS $(sed 's/ .*//' "$F/system/etc/fortuan-system/version" 2>/dev/null), kernel $(uname -r)"
+say disk "checked, $(df -h "$D" | awk 'NR == 2 { sub("G", " GB", $4); print $4 }') free"
 keep home /home 0755
 [ -d "$D/data/home/fortuan" ] || { mkdir -p "$D/data/home/fortuan"; chown 1000:1000 "$D/data/home/fortuan"; chmod 0750 "$D/data/home/fortuan"; }
 keep wifi /etc/NetworkManager/system-connections 0700

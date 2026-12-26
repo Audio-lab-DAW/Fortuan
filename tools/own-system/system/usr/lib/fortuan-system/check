@@ -27,13 +27,22 @@ if grep -q 'fortuan.check=install' /proc/cmdline && [ "$own" = usb ]; then
   disk mac > /run/fortuan/install/only
   r=$($L/install look); say look "$?"; echo "$r" | while IFS= read -r l; do out "LOG look: $l"; done
   plan=$(echo "$r" | sed -n 's/^PLAN=//p')
+  $L/install places | while IFS= read -r l; do out "LOG places: $l"; done
+  d=$(disk outside); say places "$($L/install places | sed "s,$d|,OUTSIDE|,; s,$(disk backup)|,BACKUP|," | sed -n 's/^PLACE=[^|]*nvme[^|]*|\([a-z]*\)|[^|]*|[^|]*|\(.*\)/\1\2/p; s/^PLACE=\([A-Z]*\)|\([a-z]*\)|[^|]*|[^|]*|\(.*\)/\1\2\3/p' | tr -cs 'A-Za-z\n' _ | sort | paste -sd_ -)"
   x $L/install-ask show & sleep 1
-  for _ in $(seq 60); do pgrep -x zenity > /dev/null && break; sleep 1; done; say dialog "$(pgrep -x zenity > /dev/null && echo shown)"
+  for _ in $(seq 60); do pgrep -x fortuan-power > /dev/null && break; sleep 1; done; sleep 2; say placepage "$(pgrep -x fortuan-power > /dev/null && echo shown)"
+  for _ in $(seq 240); do pgrep -x zenity > /dev/null && break; sleep 1; done; say dialog "$(pgrep -x zenity > /dev/null && echo shown)"
   for _ in $(seq 240); do pgrep -x zenity > /dev/null || break; sleep 1; done; pkill -x zenity   # the check takes its picture and presses Escape
   r=$($L/install go wrong); say wrong-plan "$?"
   r=$($L/install go "$plan"); say go "$?"; echo "$r" | grep -v '^[0-9]*$' | while IFS= read -r l; do out "LOG go: $l"; done
   r=$($L/install look); say look-again "$(echo "$r" | sed -n 's/^MODE=//p')"; plan=$(echo "$r" | sed -n 's/^PLAN=//p')
   r=$($L/install update "$plan"); say update "$?"; echo "$r" | grep -E '^(WHY|DONE)' | while IFS= read -r l; do out "LOG update: $l"; done
+  # an outside disk, erased as a whole; one that may hold a backup is refused
+  $L/install look - "$(disk backup)" > /dev/null; say refuse-backup "$?"; $L/install go 0000 "$(disk backup)" > /dev/null; say refuse-go-backup "$?"
+  $L/install look - "$(disk mac)" > /dev/null; say refuse-inside "$?"
+  r=$($L/install look - "$d"); echo "$r" | while IFS= read -r l; do out "LOG disk: $l"; done; plan=$(echo "$r" | sed -n 's/^PLAN=//p')
+  r=$($L/install go "$plan" "$d"); say disk-go "$?"; echo "$r" | grep -v '^[0-9]*$' | while IFS= read -r l; do out "LOG disk: $l"; done
+  say disk-again "$($L/install places | grep -c '|there|')"
   while IFS= read -r l; do out "LOG log: $l"; done < /run/fortuan/disk/data/install-log.txt
   while IFS= read -r l; do out "$l"; done < /run/fortuan/check.said   # once more, should a line have been lost
   say finished yes; sleep 2; systemctl poweroff; exit
