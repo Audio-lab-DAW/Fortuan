@@ -527,21 +527,44 @@ int Library::scanFolder(const std::string& dir, std::vector<Sample>& into) const
   return n;
 }
 
-int Library::addFolder(const std::string& dir) {
+namespace {
+bool byPath(const Sample& a, const Sample& b) { return a.path < b.path; }
+// "/a/b/" and "/a/b" are one folder; a drive's or the disk's own top keeps its mark
+std::string plainDir(std::string d) {
+  while (d.size() > 1 && (d.back() == '/' || d.back() == '\\') && d[d.size() - 2] != ':') d.pop_back();
+  return d;
+}
+}  // namespace
+
+std::vector<Sample>::const_iterator Library::at(const std::string& path) const {
+  const auto it = std::lower_bound(fS.begin(), fS.end(), path, [](const Sample& s, const std::string& p) { return s.path < p; });
+  return it != fS.end() && it->path == path ? it : fS.end();
+}
+
+int Library::addFolder(const std::string& given) {
+  const std::string dir = plainDir(given);
   std::vector<Sample> found;
   int n = scanFolder(dir, found);
   {
     std::lock_guard<std::mutex> g(fM);
     if (std::find(fFolders.begin(), fFolders.end(), dir) == fFolders.end()) fFolders.push_back(dir);
+    std::vector<Sample> fresh;  // (a picked folder may hold tens of thousands: each is looked up, not searched for)
     for (auto& s : found) {
-      auto it = std::find_if(fS.begin(), fS.end(), [&](const Sample& x) { return x.path == s.path; });
-      if (it == fS.end()) fS.push_back(std::move(s));
-      else if (it->size != s.size || it->mtime != s.mtime) { it->size = s.size; it->mtime = s.mtime; it->a = Info(); it->snd.reset(); }
+      const auto had = at(s.path);
+      if (had == fS.end()) {
+        const auto k = std::find_if(fKept.begin(), fKept.end(), [&](const Sample& x) { return x.path == s.path; });
+        if (k != fKept.end()) { s.fav = k->fav; s.color = k->color; s.more = k->more; s.tags = k->tags; fKept.erase(k); }  // it was here before
+        fresh.push_back(std::move(s));
+        continue;
+      }
+      Sample& old = fS[(size_t)(had - fS.begin())];
+      if (old.size != s.size || old.mtime != s.mtime) { old.size = s.size; old.mtime = s.mtime; old.a = Info(); old.snd.reset(); }
     }
-    std::sort(fS.begin(), fS.end(), [](const Sample& a, const Sample& b) { return a.path < b.path; });
+    fS.insert(fS.end(), std::make_move_iterator(fresh.begin()), std::make_move_iterator(fresh.end()));
+    std::sort(fS.begin(), fS.end(), byPath);
     fDirtySave = true;
   }
-  changed();
+  changed(true);
   fCv.notify_all();
   return n;
 }
@@ -550,9 +573,17 @@ void Library::removeFolder(const std::string& dir) {
   {
     std::lock_guard<std::mutex> g(fM);
     fFolders.erase(std::remove(fFolders.begin(), fFolders.end(), dir), fFolders.end());
+    for (auto& s : fS)
+      if (s.folder == dir && (s.fav || s.color || !s.more.empty() || !s.tags.empty())) {
+        Sample k;
+        k.path = s.path; k.fav = s.fav; k.color = s.color; k.more = s.more; k.tags = s.tags;
+        fKept.erase(std::remove_if(fKept.begin(), fKept.end(), [&](const Sample& x) { return x.path == k.path; }), fKept.end());
+        fKept.push_back(std::move(k));
+      }
     fS.erase(std::remove_if(fS.begin(), fS.end(), [&](const Sample& s) { return s.folder == dir; }), fS.end());
+    fDirtySave = true;
   }
-  changed();
+  changed(true);
 }
 
 int Library::rescan() {
@@ -562,22 +593,30 @@ int Library::rescan() {
   {
     std::lock_guard<std::mutex> g(fM);
     std::vector<Sample> next;
+    std::sort(found.begin(), found.end(), byPath);
+    found.erase(std::unique(found.begin(), found.end(), [](const Sample& a, const Sample& b) { return a.path == b.path; }), found.end());  // a folder inside another one of the user's
     for (auto& s : found) {
-      auto it = std::find_if(fS.begin(), fS.end(), [&](const Sample& x) { return x.path == s.path; });
+      const auto it = at(s.path);
       if (it != fS.end() && it->size == s.size && it->mtime == s.mtime) next.push_back(*it);
       else if (it != fS.end()) { Sample k = *it; k.size = s.size; k.mtime = s.mtime; k.a = Info(); k.snd.reset(); next.push_back(k); }
       else next.push_back(s);
     }
-    std::sort(next.begin(), next.end(), [](const Sample& a, const Sample& b) { return a.path < b.path; });
     fS.swap(next);
   }
-  changed();
+  changed(true);
   fCv.notify_all();
   return (int)found.size();
 }
 
 std::vector<std::string> Library::folders() const { std::lock_guard<std::mutex> g(fM); return fFolders; }
 size_t Library::size() const { std::lock_guard<std::mutex> g(fM); return fS.size(); }
+std::vector<Library::File> Library::files() const {
+  std::lock_guard<std::mutex> g(fM);
+  std::vector<File> v;
+  v.reserve(fS.size());
+  for (auto& s : fS) v.push_back({s.path, s.name});
+  return v;
+}
 std::vector<Sample> Library::all() const { std::lock_guard<std::mutex> g(fM); return fS; }
 int Library::todo() const {
   std::lock_guard<std::mutex> g(fM);
@@ -587,8 +626,10 @@ int Library::todo() const {
 }
 bool Library::get(const std::string& path, Sample* out) const {
   std::lock_guard<std::mutex> g(fM);
-  for (auto& s : fS) if (s.path == path) { *out = s; return true; }
-  return false;
+  const auto it = at(path);
+  if (it == fS.end()) return false;
+  *out = *it;
+  return true;
 }
 
 namespace {
@@ -981,6 +1022,19 @@ frame::Json Library::toJson() const {
     S.push(o);
   }
   j.set("samples", S);
+  if (!fKept.empty()) {
+    frame::Json K = frame::Json::array();
+    for (auto& s : fKept) {
+      frame::Json o = frame::Json::object();
+      o.set("path", s.path);
+      if (s.fav) o.set("fav", true);
+      if (s.color) o.set("color", (double)s.color);
+      if (!s.more.empty()) { frame::Json m = frame::Json::array(); for (uint32_t c : s.more) m.push((double)c); o.set("colors", m); }
+      if (!s.tags.empty()) { frame::Json t = frame::Json::array(); for (auto& x : s.tags) t.push(x); o.set("tags", t); }
+      K.push(o);
+    }
+    j.set("kept", K);
+  }
   return j;
 }
 
@@ -1019,7 +1073,20 @@ void Library::fromJson(const frame::Json& j) {
       }
       fS.push_back(std::move(s));
     }
-  fVersion.fetch_add(1);
+  std::sort(fS.begin(), fS.end(), byPath);
+  fKept.clear();
+  if (auto* K = j.find("kept"))
+    for (auto& o : K->a) {
+      Sample s;
+      s.path = o.get("path");
+      if (s.path.empty()) continue;
+      if (auto* f = o.find("fav")) s.fav = f->boolean();
+      s.color = (uint32_t)o.getNum("color");
+      if (auto* m = o.find("colors")) for (auto& x : m->a) s.put((uint32_t)x.num(), true);
+      if (auto* t = o.find("tags")) for (auto& x : t->a) s.tags.push_back(x.str());
+      fKept.push_back(std::move(s));
+    }
+  changed(true);
 }
 
 bool Library::save() const {

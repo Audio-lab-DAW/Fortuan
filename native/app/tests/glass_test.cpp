@@ -169,7 +169,7 @@ void testSettings(Rig& r) {
   r.settle(0.3);
   check(r.findAny("Everything glass") && r.findAny("A reasonable amount") && r.findAny("All off"), "unfolded: the three big ticks");
   r.away();
-  show("The app itself");
+  show("App itself");
   r.shot("settings-groups");
   r.click(show("Everything glass"));
   check(r.on() == all, "Everything glass turns on all " + std::to_string(all) + " (" + std::to_string(r.on()) + ")");
@@ -266,7 +266,7 @@ void testMain(Rig& r) {
   A->scrollBy(0, -90);
   // the Browser
   r.prefs().set("glass.browser", frame::Json(false));
-  D->setBrowserWide(false);
+  D->setBrowserAt(dev::BrowserAt::Left);
   const SkRect t0 = A->timeline()->winRect(), d1 = D->winRect();
   D->toggleBrowser();
   r.settle(0.6);
@@ -296,6 +296,34 @@ void testMain(Rig& r) {
   }
   check(moved >= 4 && was == at.left(), "it slides in (" + std::to_string(moved) + " steps)");
   std::printf("     %d pictures for it\n", W.glassPictures() - w0);
+  // the other side, changed while it is open: it comes in from there
+  D->setBrowserAt(dev::BrowserAt::Right);
+  moved = 0;
+  was = -1e9f;
+  for (int i = 0; i < 30; ++i) {
+    r.now += 1 / 60.0;
+    if (r.app->needsFrame(r.now)) r.app->draw(r.surf->getCanvas(), r.W, r.H, 1, r.now);
+    const float x = D->browser()->winRect().right();
+    moved += x != was && x > r.W + 1;
+    was = x;
+  }
+  const SkRect rt = D->browser()->winRect();
+  check(moved >= 4 && std::fabs(rt.right() - r.W) < 2 && std::fabs(rt.width() - at.width()) < 2 && rt.top() == at.top() && rt.bottom() == at.bottom(), "docked right it slides in at the right edge (" + std::to_string(moved) + " steps), as large as left");
+  check(A->timeline()->winRect() == t0 && D->winRect() == d1, "there too the song and the devices stay where they are");
+  check(over(W.viewAt({rt.right() - 40, rt.top() + 200})) && !over(W.viewAt({40, at.top() + 200})), "and only its own side takes the clicks");
+  r.shot("browser-glass-right");
+  r.prefs().set("glass.browser", frame::Json(false));
+  r.settle(0.4);
+  check(A->timeline()->winRect().right() < t0.right() - 200 && A->timeline()->winRect().left() == t0.left(), "glass off: right of the song, which makes room there");
+  D->setBrowserAt(dev::BrowserAt::Window);
+  r.settle(0.3);
+  const SkRect ww = D->browser()->winRect();
+  r.prefs().set("glass.browser", frame::Json(true));
+  r.settle(0.4);
+  check(D->browserWindow() && D->browser()->winRect() == ww && A->timeline()->winRect() == t0, "its own window is glass where it is");
+  r.shot("browser-glass-window");
+  D->setBrowserAt(dev::BrowserAt::Left);
+  r.settle(0.4);
   r.prefs().set("glass.browser", frame::Json(false));
   r.settle(0.4);
   check(A->timeline()->winRect().left() > t0.left() + 200 && D->browserShows(), "glass off again: beside the song");

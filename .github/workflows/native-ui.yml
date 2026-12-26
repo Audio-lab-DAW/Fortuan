@@ -34,9 +34,9 @@ on:
   workflow_dispatch:
     inputs:
       machine:
-        description: 'Mac build machine: github (hosted macos-15), own (the Mac mini) or own-quiet (the Mac mini, Apple Silicon only, no window and no sound, nothing packaged)'
+        description: 'Mac build machine: github (hosted macos-15), intel (hosted Intel Mac, for when no Apple Silicon one is free: the test programs run as Intel ones), own (the Mac mini) or own-quiet (the Mac mini, Apple Silicon only, no window and no sound, nothing packaged)'
         type: choice
-        options: [github, own, own-quiet]
+        options: [github, intel, own, own-quiet]
         default: github
       publish:
         description: 'Publish the preview pre-release (main only)'
@@ -222,6 +222,7 @@ jobs:
         run: |
           set -o pipefail
           build/fortuan_native_decks_test --out nui-out/decks | tee decks.txt
+          build/fortuan_native_touchbar_test --out nui-out/touchbar | tee touchbar.txt
           { echo "### Linux macro devices"; echo; echo '```'; grep -v '^ok' decks.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: The clip's right-click menu, entry by entry, with 421Thalamus
         run: |
@@ -720,8 +721,8 @@ jobs:
   mac:
     # SAFETY: the Mac mini only for this repository, its owner, never a pull request (as in native-app.yml)
     if: github.event_name != 'workflow_dispatch' || (inputs.machine != 'own' && inputs.machine != 'own-quiet') || (inputs.machine == 'own' && github.repository_owner_id == '360039460' && github.repository_id == '1468147080')
-    runs-on: ${{ (github.event_name == 'workflow_dispatch' && inputs.machine == 'own') && fromJSON('["self-hosted","macOS","ARM64"]') || 'macos-15' }}
-    timeout-minutes: 75
+    runs-on: ${{ (github.event_name == 'workflow_dispatch' && inputs.machine == 'own') && fromJSON('["self-hosted","macOS","ARM64"]') || (github.event_name == 'workflow_dispatch' && inputs.machine == 'intel') && 'macos-15-intel' || 'macos-15' }}
+    timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' && inputs.machine == 'intel') && 130 || 75 }}
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
     steps:
@@ -743,6 +744,8 @@ jobs:
             # rustup toolchain's cargo and rustc, which have the targets added above
             tc="$(dirname "$(rustup which cargo)")"; echo "$tc" >> "$GITHUB_PATH"; export PATH="$tc:$PATH"
           fi
+          # the test programs are built for the machine they run on
+          echo "TB=build-$([ "$(uname -m)" = arm64 ] && echo arm64 || echo x64)" >> "$GITHUB_ENV"
           { echo "arch: $(uname -m)"; sw_vers; xcodebuild -version | head -1; cmake --version | head -1; cargo --version || true; } | tee machine.txt
       - uses: actions/cache@v4
         if: github.event_name != 'workflow_dispatch' || inputs.machine != 'own'
@@ -758,14 +761,14 @@ jobs:
         run: python3 tools/native-app/check_icon.py "nui-out/Fortuan Native.app"
       - name: Headless checks (CPU raster)
         run: |
-          build-arm64/fortuan_native_headless --out nui-out/headless --frames 120
+          $TB/fortuan_native_headless --out nui-out/headless --frames 120
           { echo "### Mac headless"; echo; echo '```'; cat nui-out/headless/checks.txt; cat nui-out/headless/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Arrangement and 421Thalamus checks (stage 6)
         run: |
           # each program's whole output goes to a file; the log shows its failed checks and its last line, and a crash stops the job
           run() {
             local name=$1 r=0; shift
-            "build-arm64/fortuan_native_${name}_test" --out "nui-out/$name" "$@" > "nui-out/$name.txt" 2>&1 || r=$?
+            "$TB/fortuan_native_${name}_test" --out "nui-out/$name" "$@" > "nui-out/$name.txt" 2>&1 || r=$?
             grep -E '^(FAIL|\{)' "nui-out/$name.txt" | cut -c1-400 || true
             tail -1 "nui-out/$name.txt" | cut -c1-400
             [ "$r" -eq 0 ] || echo "::warning title=Mac $name test::exit code $r"
@@ -779,8 +782,8 @@ jobs:
           run plugins
           run mixer --song tools/test-songs/Fractals_remake.audiolab
           run pianoroll --song tools/test-songs/Fractals_remake.audiolab
-          ( set -o pipefail; build-arm64/fortuan_native_files_test --out nui-out/files | tail -3 )
-          build-arm64/fortuan_native_play_test tools/test-songs/Fractals_remake.audiolab 2 | cut -c1-400 || echo "::warning title=Mac play test::no sound device on this machine?"
+          ( set -o pipefail; $TB/fortuan_native_files_test --out nui-out/files | tail -3 )
+          $TB/fortuan_native_play_test tools/test-songs/Fractals_remake.audiolab 2 | cut -c1-400 || echo "::warning title=Mac play test::no sound device on this machine?"
       - name: GPU check (Metal offscreen, Apple Silicon slice)
         run: |
           B="nui-out/Fortuan Native.app/Contents/MacOS/Fortuan Native"
@@ -809,9 +812,9 @@ jobs:
           ls -la Fortuan-Native-mac-universal.zip
       - name: Update check (task IAU) - real processes, then the packaged app takes the place of an older copy (nothing is opened)
         run: |
-          build-arm64/fortuan_native_update_test --out upd
-          build-arm64/fortuan_native_update_test --out upd-net --net
-          build-arm64/fortuan_native_update_test --out upd-pkg --package Fortuan-Native-mac-universal.zip
+          $TB/fortuan_native_update_test --out upd
+          $TB/fortuan_native_update_test --out upd-net --net
+          $TB/fortuan_native_update_test --out upd-pkg --package Fortuan-Native-mac-universal.zip
           codesign --verify --deep --strict "upd-pkg/Applications/Fortuan Native.app" && echo "the replaced app's signature is valid"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:

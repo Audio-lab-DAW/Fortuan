@@ -119,8 +119,9 @@ class SideOver : public ui::View {
     width(r.width()).height(r.height());
     relayout();
   }
-  void come(ui::View* glass) {  // from outside the window to its place
+  void come(ui::View* glass, bool right) {  // from outside the window, on its side, to its place
     fGlass = glass;
+    fRight = right;
     fIn.w.jump(0); fIn.to = 0;
     fIn.aim(1, 0.17);
     move(0);
@@ -135,11 +136,12 @@ class SideOver : public ui::View {
  private:
   void move(double t) {
     const float v = fIn.at(t);
-    scrollOff.fX = -std::round((1 - v) * fAt.width());
+    scrollOff.fX = (fRight ? 1 : -1) * std::round((1 - v) * fAt.width());
     if (fGlass && ui::View::alive(fGlass)) fGlass->slides = v < 1;
     invalidate();
   }
   SkRect fAt = SkRect::MakeEmpty();
+  bool fRight = false;
   ui::Glide fIn;
   ui::View* fGlass = nullptr;
 };
@@ -305,7 +307,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
       const double a = s->loopOn ? s->loopA : bar.start, b = s->loopOn ? s->loopB : bar.start + 4 * bar.len;
       std::string why;
       if (song::wtNotes(*s, t, M.at(i), a, b, &why).empty()) fUi.notify(why, 1);
-      else { fArr->edited(true); fUi.notify("The rain is a clip now", 0); }
+      else { fArr->edited(true); fUi.notify("Rain is a clip now", 0); }
       return;
     }
   };
@@ -390,12 +392,12 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fDevices->trackKey = [this](int t, const char* k, fm::Value v) {
     song::Song* s = fArr->song();
     if (s && isMasterAt(t) && std::string(k) == "bmono") {
-      s->setSongKey("bmono", std::move(v), "Bass mono on the Master");
+      s->setSongKey("bmono", std::move(v), "Bass mono on Master");
       fArr->edited(true);
       return;
     }
     if (!s || t < 0 || t >= (int)s->tracks.size()) return;
-    s->label(std::string(k) == "trimIn" ? "Where the Gain sits" : std::string(k) == "bmono" ? "Bass mono" : std::string(k) == "fxByp" ? "Track effects on / off" : "Track phase");
+    s->label(std::string(k) == "trimIn" ? "Where Gain sits" : std::string(k) == "bmono" ? "Bass mono" : std::string(k) == "fxByp" ? "Track effects on / off" : "Track phase");
     s->setMixValue(t, k, std::move(v));
     fArr->edited(true);
   };
@@ -577,7 +579,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   auto* sideOver = root->add<SideOver>();
   fSideOver = sideOver;
   fDevices->sideHost = [this]() -> ui::View* { return ui::glassPart("browser") ? fSideOver : fArr->sideRoom(); };
+  fDevices->sideArea = [this] { return fArr->sideRoom()->parent()->winRect(); };
   fDevices->onSide = [this] { placeSide(); };
+  fUi.onLayerMove = [this](ui::View* v, SkPoint at, bool done) { fDevices->browserMoved(v, at, done); };
   fArr->onSamples = [this] {
     if (fDevices->browserShows()) { fDevices->closeBrowser(); return; }
     browserRoom();
@@ -635,7 +639,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   br->saveLook = [this](const std::string& t) { fFrame->prefs.set("browser.look", frame::Json(t)); };
   fDevices->setBrowserFloat(fFrame->prefs.text("browser.float"));
   fDevices->saveBrowserFloat = [this](const std::string& t) { fFrame->prefs.set("browser.float", frame::Json(t)); };
-  fFrame->prefs.define("browser.place", frame::Json(std::string()));  // beside the song or wide, and its width
+  fFrame->prefs.define("browser.place", frame::Json(std::string()));  // left or right of the song, and its width
   fDevices->setBrowserPlace(fFrame->prefs.text("browser.place"));
   fDevices->saveBrowserPlace = [this](const std::string& t) { fFrame->prefs.set("browser.place", frame::Json(t)); };
   br->onHear = [this](const dev::DeviceDef& d, const std::string& preset) { rest::hearPreset(*this, d, fDevices->freshDevice(d, preset, false)); };
@@ -646,14 +650,14 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fDevices->keepSounds = [this, soundDir](bool inst, fm::Value& v) {
     std::string err, f;
     if (song::Song* s = fArr->song()) f = presetsounds::keep(soundDir, *s, inst, v, err);
-    if (!err.empty()) fUi.notify("The preset is kept without its sample: " + err, 2);
+    if (!err.empty()) fUi.notify("Preset is kept without its sample: " + err, 2);
     return f;
   };
   fDevices->bringSounds = [this, soundDir](const std::string& f) {
     std::string err;
     song::Song* s = fArr->song();
     if (s && presetsounds::bring(soundDir, f, *s, err)) return true;
-    fUi.notify("The preset's sample could not be read: " + err, 3);
+    fUi.notify("Preset's sample could not be read: " + err, 3);
     return false;
   };
   fDevices->dropSounds = [soundDir](const std::string& f) { presetsounds::drop(soundDir, f); };
@@ -858,9 +862,10 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     ctl::Maps& maps = fCtl->hub().maps();
     items.push_back({"MIDI learn", [&maps, pid] { maps.learnOne(pid); }});
     if (const ctl::Mapping* m = maps.of(pid))
-      items.push_back({"Remove the link to " + ctl::Maps::messageName(*m), [&maps, pid] { maps.unmap(pid); }});
+      items.push_back({"Remove link to " + ctl::Maps::messageName(*m), [&maps, pid] { maps.unmap(pid); }});
   };
   setDecks(startup ? decks::makeDeckSystem() : nullptr);
+  setTouchBar(startup ? tbar::makeStrip() : nullptr);
   fArr->onHeard = [this] { fDevices->invalidate(); };
   fArr->onState = [this] { trainHold(); if (fCtl) fCtl->hub().appChangedSoon(); if (fDecks) fDecks->soon(); };  // the controllers' lights and screens follow the app
   fFrame->openProject = [this](const std::string& p) {
@@ -958,7 +963,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   C("mix.guardReset", "Headroom guard: reset to 0 dB", "Edit", mx([](ui::MixerPanel* m) { m->resetGuard(); }));
   {  // the performance impact: switching it on also opens the Mixer, where it is to be seen
     frame::CommandDef d;
-    d.id = "mixer.impact"; d.title = "Performance impact in the Mixer"; d.group = "View"; d.keywords = "cpu load processor heavy tracks devices usage";
+    d.id = "mixer.impact"; d.title = "Performance impact in Mixer"; d.group = "View"; d.keywords = "cpu load processor heavy tracks devices usage";
     d.run = [this, mx] {
       auto turn = [](ui::MixerPanel* m) { m->opts.impact = !m->opts.impact; m->optsChanged(); };
       if (fArr->mixer()->opts.impact) turn(fArr->mixer());
@@ -1043,11 +1048,11 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   std::function<void()> frameBench;  // the app frame's own scripted steps (tests set benchmarkSteps) stay as they were
   if (const frame::CommandDef* d = fFrame->cmds.find("help.benchmark")) frameBench = d->run;
-  B("help.benchmark", "Run the benchmark (B1: Light, Normal, Heavy)…", [this, frameBench] {
+  B("help.benchmark", "Run benchmark (B1: Light, Normal, Heavy)…", [this, frameBench] {
       if (fFrame->benchmarkSteps && frameBench) frameBench(); else fB1->start("all", false); }, "performance test fps cpu gpu bench");
-  B("help.benchmarkTrace", "Run the benchmark with an Instruments trace…", [this] { fB1->start("all", true); }, "performance test trace instruments signpost");
-  B("help.benchmarkLight", "Run the benchmark, Light only…", [this] { fB1->start("light", false); }, "performance test quick");
-  B("help.benchmarkStop", "Stop the benchmark", [this] { fB1->stopRun(); }, "performance test cancel");
+  B("help.benchmarkTrace", "Run benchmark with an Instruments trace…", [this] { fB1->start("all", true); }, "performance test trace instruments signpost");
+  B("help.benchmarkLight", "Run benchmark, Light only…", [this] { fB1->start("light", false); }, "performance test quick");
+  B("help.benchmarkStop", "Stop benchmark", [this] { fB1->stopRun(); }, "performance test cancel");
   fAi = std::make_unique<ai::AiServices>(fUi, *fFrame, songBridge());
   wireTraining();
   cmds::installMoreCommands(*this);  // task NGP3: the parity list's missing commands (cmds/more_commands.cpp)
@@ -1274,10 +1279,10 @@ ai::SongBridge AppCore::songBridge() {
       if (first < 0) first = t;
       ++added;
     }
-    if (!added) return err.empty() ? "" : "Could not add the audio: " + err;
+    if (!added) return err.empty() ? "" : "Could not add audio: " + err;
     fArr->selTrack = first;
     fArr->edited(true);
-    return added == 1 ? "Added as the track " + name + " (undo takes it back)."
+    return added == 1 ? "Added as track " + name + " (undo takes it back)."
                       : "Added " + std::to_string(added) + " tracks (" + name + " stems; one undo takes them back).";
   };
   b.addStems = [this](const std::string& clip, const std::vector<ai::StemPart>& v, const std::string& name, std::string& said) {
@@ -1293,7 +1298,7 @@ ai::SongBridge AppCore::songBridge() {
       const std::string buf = s->addAudio(*p.L, *p.R, p.rate, err);
       if (!buf.empty()) stems.push_back({p.name, buf, p.color});
     }
-    if (stems.empty() || !s->addStems(there ? clip : "", stems, &first)) { said = "Could not add the stems" + (err.empty() ? "." : ": " + err); return false; }
+    if (stems.empty() || !s->addStems(there ? clip : "", stems, &first)) { said = "Could not add stems" + (err.empty() ? "." : ": " + err); return false; }
     fArr->selTrack = first;
     fArr->edited(true);
     const std::string n = std::to_string(stems.size()) + (stems.size() == 1 ? " track" : " tracks");
@@ -1557,6 +1562,7 @@ void AppCore::feedNotes() {
 }
 
 AppCore::~AppCore() {
+  fBar.reset();      // it reads the song and the sound page
   if (fSimilar) fSimilar->close();  // its prints are saved; a render that is still out finds nobody
   fReading.reset();  // a file still being read for the start: wait for it
   fSet.reset();      // so is the next song of the set list
@@ -1741,7 +1747,6 @@ void AppCore::showDevices(bool on) {
   fDevicesOn = on;
   if (on) fDevices->setFolded(false);
   fDevices->setHidden(!on || fArr->hidden());
-  if (fDevices->mapIsAside()) placeMap();
   fUi.invalidateAll();
 }
 
@@ -1751,7 +1756,6 @@ void AppCore::showArrangement(bool on) {
   if (fArrBottom) fArrBottom->setHidden(!on);
   if (fOver) fOver->setHidden(!on);
   fDevices->setHidden(!on || !fDevicesOn);
-  if (fDevices->mapIsAside()) placeMap();
   if (fGalleryRoot) fGalleryRoot->setHidden(on || fNoSong);
   fUi.invalidateAll();
 }
@@ -1785,7 +1789,7 @@ bool AppCore::newSong(const std::string& key, double bpm) {
     auto s = std::make_unique<song::Song>();
     return s->openValue(tpl::builtin(key, bpm), "Untitled") && fArr->openSong(std::move(s));
   }, key.empty());
-  if (!err.empty()) fUi.notify("The template " + err, 3);
+  if (!err.empty()) fUi.notify("Template " + err, 3);
   return ok;
 }
 
@@ -1808,7 +1812,7 @@ bool AppCore::newDefault() {
   return true;
 }
 
-// the Browser needs the devices only when it opens over them: beside the song it stands on its own
+// the Browser needs the devices only when it opens over them: beside the song and as a window it stands on its own
 void AppCore::browserRoom() {
   const bool aside = fDevices->browserStandsAside();
   if (aside ? !fArr->hidden() : !fDevices->hidden()) return;
@@ -1817,13 +1821,14 @@ void AppCore::browserRoom() {
   showArrangement(true);
 }
 
-// The Browser beside the song (Ilja, 25 Dec 2026, BR2): the tracks, the devices and the Mixer move over by its width.
-// It reaches down to the transport bar, so the devices stand right of it.
+// The Browser beside the song (Ilja, 25 Dec 2026, BR2; left or right, 26 Dec): the tracks, the devices and the Mixer move over by its width.
+// It reaches down to the transport bar, so the devices stand beside it.
 void AppCore::placeSide() {
   if (!fArr || !fOver) return;
   const float w = !fArr->hidden() ? fDevices->sideWidth() : 0;
+  const bool right = fDevices->browserRight();
   const bool over = ui::glassPart("browser");  // glass: over the song, which stays where it is
-  fArr->setSideRoom(over ? 0 : w);
+  fArr->setSideRoom(over ? 0 : w, right);
   bool beside = w > 0 && fDevices->parent() == fArrBottom && !fDevices->hidden();
   if (beside)  // the first in the foot, or the panel would end above what stands over them
     for (auto& k : fArrBottom->children()) {
@@ -1831,26 +1836,30 @@ void AppCore::placeSide() {
       if (!k->hidden() && k->frame().height() > 0) beside = false;
     }
   const float in = beside && !over ? w / fArrBottom->fitScale() : 0;
-  if (in != fSideIn) {
+  const bool turned = right != fSideRight;
+  fSideRight = right;
+  if (in != fSideIn || turned) {
     fSideIn = in;
-    YGNodeStyleSetMargin(fDevices->node(), YGEdgeLeft, in);
+    YGNodeStyleSetMargin(fDevices->node(), YGEdgeLeft, right ? 0 : in);
+    YGNodeStyleSetMargin(fDevices->node(), YGEdgeRight, right ? in : 0);
     fDevices->relayout();
   }
-  if (w != fSideW) {
+  if (w != fSideW || turned) {
     fSideW = w;
-    YGNodeStyleSetPosition(fOver->node(), YGEdgeLeft, w);
+    YGNodeStyleSetPosition(fOver->node(), YGEdgeLeft, right ? 0 : w);
+    YGNodeStyleSetPosition(fOver->node(), YGEdgeRight, right ? w : 0);
     fOver->relayout();
     fUi.invalidateAll();
   }
   if (over && w > 0) {
     const SkRect at = fArr->sideRoom()->parent()->winRect();
     const float h = std::floor(at.height() + (beside ? fDevices->frame().height() * fArrBottom->fitScale() : 0));
-    static_cast<SideOver*>(fSideOver)->place(SkRect::MakeXYWH(at.left(), at.top(), w, h));
+    static_cast<SideOver*>(fSideOver)->place(SkRect::MakeXYWH(right ? at.right() - w : at.left(), at.top(), w, h));
     fDevices->setSideHeight(h);
   }
-  if (fSideOver->hidden() != !(over && w > 0)) {
+  if (fSideOver->hidden() != !(over && w > 0) || (turned && over && w > 0)) {
     fSideOver->setHidden(!(over && w > 0));
-    if (over && w > 0) static_cast<SideOver*>(fSideOver)->come(fDevices->browser());
+    if (over && w > 0) static_cast<SideOver*>(fSideOver)->come(fDevices->browser(), right);
   }
   if (!over && w > 0) fDevices->setSideHeight(std::floor(fArr->sideRoom()->frame().height() + (beside ? fDevices->frame().height() * fArrBottom->fitScale() : 0)));
 }
@@ -1871,6 +1880,10 @@ void AppCore::browserSounds() {
   auto page = std::make_unique<smp::SampleBrowser>(F->lib, F->sampleHost, true, &F->sound);
   smp::SampleBrowser* P = page.get();
   P->onMarks = [B] { B->marksChanged(); };
+  F->onFolder = [this, B, P](const std::string& dir, bool open) {
+    if (open && !(fDevices->browserShows() && B->tab() == dev::BrowserDrawer::Samples)) showBrowserTab(dev::BrowserDrawer::Samples);
+    P->showFolder(dir);
+  };
   auto color = [](int tag) { return tag ? dev::kTagColors[tag - 1] : 0u; };
   auto bits = [color](const smp::Sample& s) {
     unsigned b = 0;
@@ -1936,11 +1949,24 @@ void AppCore::setDecks(std::unique_ptr<decks::DeckSystem> s) {
   decks::decksOf() = fDecks.get();
 }
 
+void AppCore::setTouchBar(std::unique_ptr<tbar::Strip> s) {
+  fBar.reset();
+  if (!s) return;
+  tbar::App a;
+  a.arr = fArr;
+  a.recording = [this] { return fFiles2 && fFiles2->recording(); };
+  a.volume = [this] { return fSound ? fSound->volume().v : 1.0; };
+  a.setVolume = [this](double v) { if (fSound) fSound->setVolume(v); };
+  a.used = [this] { fHost.used(); };
+  fBar = std::make_unique<tbar::Bar>(fUi, std::move(a), std::move(s), [this] { fHost.wakeFromThread(); });
+}
+
 void AppCore::engineReady() {
   if (auto* a = arrangement()) { a->engine().poll(); a->stepExtras(fUi.now()); if (fSet) fSet->frame(); noteAwake(); }
   if (fAi) fAi->jobs.pump();  // the training helper said something
   if (fPics) fPics->pump();
   if (fDecks) fDecks->pump();  // a key of a macro device
+  if (fBar) fBar->pump();
   if (fPresets) fPresets->pump();
   if (fSamples) fSamples->sound.pump();  // the words of a search were read
   placesPump();  // a folder is read, a song's tracks are known
@@ -1963,6 +1989,7 @@ bool AppCore::prepare(int widthPx, int heightPx, float scale, double now) {
   // every frame that is presented anyway, and a frame nothing changed in is a frame kept up with.
   if (fStartup) fUi.presentNext();
   if (fArr) fArr->stepExtras(now);
+  if (fBar) fBar->frame();
   noteAwake();
   if (fComfort) fComfort->frame();
   if (fUi.zoom() != fTopZoom) placeWindowTop();
@@ -1983,6 +2010,7 @@ void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double n
   noteAwake();
   if (fUi.zoom() != fTopZoom) placeWindowTop();
   fUi.draw(c, widthPx, heightPx, scale, now, full);
+  if (fBar) fBar->frame();
   if (fUi.zoom() != fTopZoom) placeWindowTop();  // a small window took a smaller interface: the next frame
   if (fKeys && fKeys->sizedFor() != fUi.size()) fKeys->refresh();  // a smaller window or a bigger interface: it stays inside
   plugCovered();
@@ -2043,7 +2071,7 @@ bool AppCore::hudPointer(const PointerEvent& e) {
   auto style = [this](const char* s) { fFrame->prefs.set("performance.hudStyle", frame::Json(std::string(s))); };
   if (e.button == 1) {
     std::vector<ui::MenuItem> m(4);
-    m[0].label = "Only the frame rate"; m[0].check = true; m[0].checked = hudSimple(); m[0].run = [style] { style("simple"); };
+    m[0].label = "Only frame rate"; m[0].check = true; m[0].checked = hudSimple(); m[0].run = [style] { style("simple"); };
     m[1].label = "Everything"; m[1].check = true; m[1].checked = !hudSimple(); m[1].run = [style] { style("full"); };
     m[2].label = "-";
     m[3].label = "Hide"; m[3].run = [this] { fFrame->prefs.set("performance.hud", frame::Json(false)); };

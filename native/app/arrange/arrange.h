@@ -317,7 +317,7 @@ class ArrangeScreen : public View, public ClipsHost {
   // left of the song, from under the top bar down: the Browser stands there (devices/dock.h). The tracks move over for it.
   // w = how wide the room is, 0 = gone
   View* sideRoom() const { return fSideV; }
-  void setSideRoom(float w);
+  void setSideRoom(float w, bool right);  // right of the song in place of left
   // the see-through analyser (arrange/analyser.h): its button left of the Mixer button, floating or docked around the arrangement
   Analysers analysers{loud};
   Visualizer viz{analysers};  // the master's pictures (Settings > Layout, right-click the Map)
@@ -351,7 +351,6 @@ class ArrangeScreen : public View, public ClipsHost {
   void setOtherMaps(const std::string& text);
   void placeOthers();                             // the added ones stand after the bars again (the bars were put in another order)
   std::vector<View*> mapTabs() const;
-  void otherAside(bool on);                       // the Browser needs the foot of the window: an added Map there steps aside
   void mapPlaceItems(std::vector<MenuItem>& v, ArrMapPanel* m);  // in every menu of a Map: where it sits, hide it
   std::function<void(MapSide)> onMapSide;         // mapPanel() was moved by hand
   std::function<void()> onOtherMaps;              // something about the added ones changed
@@ -1817,7 +1816,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::vector<std::unique_ptr<MapDock>> fDocks;  // [0] = fMap; one that was taken away waits (used = false) for the next one
   std::vector<ArrMapPanel*> fMaps;       // those in use
   View* fMapSlot[2] = {};                // left and right of the tracks
-  bool fSeveral = false, fOthersAside = false, fPressed = false;  // fPressed: a mouse button is down somewhere in the window
+  bool fSeveral = false, fPressed = false;  // fPressed: a mouse button is down somewhere in the window
   float fFootH = 0;                      // how far the arrangement goes on under the floating bars
   MapDock& newDock(ArrMapPanel* m);
   void listMaps();

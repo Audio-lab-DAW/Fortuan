@@ -18,6 +18,7 @@
 #include "ctl/controllers.h"
 #include "ctl/song_model.h"
 #include "decks/decks.h"
+#include "touchbar/bar.h"
 #include "frame/frame.h"
 #include "frame/update_install.h"
 #include "ai/ai.h"
@@ -228,6 +229,8 @@ class AppCore {
   ctl::Controllers* controllers() { return fCtl.get(); }
   decks::Decks* decks() { return fDecks.get(); }
   void setDecks(std::unique_ptr<decks::DeckSystem> s);  // the macro devices; a pretend system in tests
+  tbar::Bar* touchBar() { return fBar.get(); }
+  void setTouchBar(std::unique_ptr<tbar::Strip> s);     // nullptr = this computer has none
 
   void endNow();                // the system or a script ends the app: unsaved changes into the autosave, then a clean end (no question)
  private:
@@ -384,6 +387,7 @@ class AppCore {
   ui::View *fTopMenu = nullptr, *fTopButtons = nullptr;
   void placeSide();
   float fSideW = 0, fSideIn = 0;   // the Browser beside the song: its width, and how far the devices stand in for it
+  bool fSideRight = false;
   ui::View* fSideOver = nullptr;   // where the Browser stands as glass: over the song
   ui::View* fOver = nullptr;       // the Mixer's place over the whole frame, the window's last view
   ui::View* fArrBottom = nullptr;  // task WLP: the arrangement's transport bar + Map (under the dock)
@@ -458,6 +462,7 @@ class AppCore {
   std::unique_ptr<ctl::SongModel> fCtlModel;  // the controllers' view of the open song
   std::unique_ptr<ctl::Controllers> fCtl;  // after fFrame: destroyed first (goodbye to the Push)
   std::unique_ptr<decks::Decks> fDecks;    // the macro devices; after fCtl, whose followed knobs they turn
+  std::unique_ptr<tbar::Bar> fBar;         // the touch strip above the keyboard
   bool fStartup = false;
   FrameStats fStats;
   std::vector<std::string> fFiles;

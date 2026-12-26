@@ -342,7 +342,7 @@ DevicesDock::DevicesDock() {
   fClipBtns = bar->add<View>();  // Clip | Track: only while an audio clip is selected
   fClipBtns->row().alignItems(1).gap(2);
   fClipB = fClipBtns->add<Button>("Clip", [this] { setFolded(false); showClip(true); });
-  fClipB->tip = "The selected clip's own devices";
+  fClipB->tip = "Selected clip's own devices";
   fTrackB = fClipBtns->add<Button>("Track", [this] { setFolded(false); showClip(false); });
   fTrackB->tip = "The devices of the track the clip is on";
   fClipB->height(20);
@@ -377,7 +377,7 @@ DevicesDock::DevicesDock() {
     }});
     ui::MenuItem del{"Delete", [this, s, name] {
       if (!window()) return;
-      ui::openDialog(*window(), "Delete the preset \xE2\x80\x9C" + name + "\xE2\x80\x9D?", "Songs that use it keep their sound.", {"Cancel", "Delete"}, [this, s, name](int i) { if (i == 1) fHost.ownRemove(s, name); });
+      ui::openDialog(*window(), "Delete preset \xE2\x80\x9C" + name + "\xE2\x80\x9D?", "Songs that use it keep their sound.", {"Cancel", "Delete"}, [this, s, name](int i) { if (i == 1) fHost.ownRemove(s, name); });
     }};
     del.danger = true;
     v.push_back(std::move(del));
@@ -387,15 +387,11 @@ DevicesDock::DevicesDock() {
   fBrowser->onHeight = [this](float h) { browserHeight(h); };
   fBrowser->onSize = [this] { return browserSpace(); };
   fBrowser->onFloat = [this](bool on) { floatBrowser(on); };
-  fBrowser->onWide = [this](bool wide) { setBrowserWide(wide); };
+  fBrowser->onPlace = [this](BrowserAt at) { setBrowserAt(at); };
+  fBrowser->place = [this] { return browserAt(); };
   fBrowser->canSide = [this] { return sideHost && sideHost(); };
   fBrowser->onPull = [this](SkPoint at, SkPoint grab, bool done) { pullBrowser(at, grab, done); };
-  fBrowser->onRoom = [this] { return fBrowserWin || fBrowserSide ? browserSpace().height() : browserRoom(!fChosen) - fAsideH; };  // (the Map's place counts as the Map's, also while it is aside)
-  fBrowser->onMapRoom = [this](bool take) {
-    if (fBrowserWin || fBrowserSide) return 0.f;
-    if (take) mapAside(true);
-    return fMapAside ? fAsideH : mapRoom ? mapRoom() : 0.f;
-  };
+  fBrowser->onRoom = [this] { return fBrowserWin || fBrowserSide ? browserSpace().height() : browserRoom(!fChosen); };
 
   fDrawerBox = add<View>();  // stage 9b: the own drawers' pages, where the browser sits
   fDrawerBox->setHidden(true);
@@ -461,7 +457,7 @@ DevicesDock::DevicesDock() {
   };
   fMacros->onRemove = [this] {
     if (!window()) return;
-    ui::openDialog(*window(), "Remove the macro device?", "Its controls and links go. The knobs keep where they are.", {"Keep", "Remove"}, [this, tid = trackId()](int i) {
+    ui::openDialog(*window(), "Remove macro device?", "Its controls and links go. The knobs keep where they are.", {"Keep", "Remove"}, [this, tid = trackId()](int i) {
       const int t = trackIndex(tid);
       if (i != 1 || t < 0) return;
       flush();
@@ -577,7 +573,7 @@ void DevicesDock::setFolded(bool on) {
   if (on) {  // what is open in the panel goes with it
     if (!fDrawerOn.empty()) openDrawer("");
     if (fChg.on) endChange(true);
-    if (!fBrowser->hidden() && !browserAside()) closeBrowser();
+    if (!fBrowser->hidden() && place() == Place::Drawer) closeBrowser();
     if (!fMods->hidden()) closeModulators();
   }
   fFolded = on;
@@ -616,10 +612,10 @@ void DevicesDock::devicesMenu() {
   }
   if (fTrack >= 0 && !onMaster() && !trackValue().get("macro").isObj()) {
     ui::MenuItem m{"Add macros", [this] { addMacros(); }};
-    m.sub = "Dials, sliders, XY pads and buttons that move many knobs";
+    m.sub = "One control moves many knobs";
     items.push_back(m);
   }
-  ui::MenuItem tr{"Show the devices of"};
+  ui::MenuItem tr{"Show devices of"};
   for (size_t i = 0; i < fTracks.size(); ++i) {
     std::string n(fTracks.at(i).get("name").str());
     ui::MenuItem m{n.empty() ? "Track " + std::to_string(i + 1) : n, [this, i] { showClip(false); setTrack((int)i); }};
@@ -720,7 +716,7 @@ std::vector<ui::MenuItem> DevicesDock::effectMenu(const std::string& id) {
     m.kids = std::move(modes);
     items.push_back(std::move(m));
   }
-  if (f.get("type").str() == "duck") items.push_back({"Open the sidechain window", [this, id] { openDuck(trackId(), id); }});
+  if (f.get("type").str() == "duck") items.push_back({"Open sidechain window", [this, id] { openDuck(trackId(), id); }});
   ui::MenuItem copy{"Copy device", [this, id] {
     flush();
     const fm::Value v = deviceValue(id);
@@ -740,8 +736,8 @@ std::vector<ui::MenuItem> DevicesDock::effectMenu(const std::string& id) {
   }});
   const std::string kind(trackValue().get("kind").str());
   if (freezeUpTo && kind != "group" && kind != "return" && !trackValue().get("frz").isObj() && cur() >= 0) {
-    ui::MenuItem z{"Freeze up to here", [this, id] { flush(); if (fTrack >= 0) freezeUpTo(fTrack, id); }};
-    z.sub = "Plays a recording up to this effect; later ones stay live";
+    ui::MenuItem z{"Freeze to here", [this, id] { flush(); if (fTrack >= 0) freezeUpTo(fTrack, id); }};
+    z.sub = "Later effects stay live";
     items.push_back(std::move(z));
   }
   if (cur() == fTrack) foldItems(items, {id});
@@ -873,7 +869,7 @@ void DevicesDock::ownSave(const DeviceState& s, const std::string& name) {
     if (!plugSettings || !s.s.count("key")) return;
     plugSettings(s.s.at("key"), [this, kind = plugKind(s), name](const std::string& st) {
       // (kept in the app's settings: a sampler that packs its sounds into its state would make them huge)
-      const char* why = st.empty() ? "The plug-in gave no settings to keep" : st.size() > 4u << 20 ? "This plug-in's settings are too large for a preset" : nullptr;
+      const char* why = st.empty() ? "Plug-in gave no settings to keep" : st.size() > 4u << 20 ? "This plug-in's settings are too large for a preset" : nullptr;
       if (why) { if (window()) window()->notify(why, 2); return; }
       fm::Value v = fm::objWith(fm::objWith(fm::emptyObj(), fm::key("type"), fm::Value::str("vst3")), fm::key("p"),
                                 fm::objWith(fm::emptyObj(), fm::key("state"), fm::Value::str(st)));
@@ -1389,7 +1385,7 @@ void DevicesDock::knobMenu(const DeviceState& s, const std::string& key, SkPoint
   }
   if (dp && s.id == "inst" && s.pad < 0 && key == glideDial(dp->def())) {
     const bool on = deviceValue("inst").get("gkey").num() >= .5;
-    ui::MenuItem m{"Glide in steps of the key", [this, on] {
+    ui::MenuItem m{"Glide in steps of key", [this, on] {
       const fm::Value v = instNow();
       if (v.isObj()) putDevice("inst", on ? fm::objWithout(v, fm::key("gkey")) : fm::objWith(v, fm::key("gkey"), fm::Value::num(1)), "");
     }};
@@ -1402,13 +1398,13 @@ void DevicesDock::knobMenu(const DeviceState& s, const std::string& key, SkPoint
       std::any_of(slides.begin(), slides.end(), [&](const ParamDef* q) { return q->k == key; })) {
     const song::PadSlide now = song::padSlide(trackValue());
     const bool on = now.dial && now.dial->k == key;
-    ui::MenuItem m{"Slide on the pads moves this", [this, key, on, a = now.amount ? now.amount : 0.5] { setPadSlide(song::padSlideValue(on ? "-" : key, a)); }};
+    ui::MenuItem m{"Slide on pads moves this", [this, key, on, a = now.amount ? now.amount : 0.5] { setPadSlide(song::padSlideValue(on ? "-" : key, a)); }};
     m.check = true;
     m.checked = on;
     m.tip = "A finger that slides up or down its pad (Push 3, Seaboard, LinnStrument) moves this dial, for its own note only";
     items.push_back(std::move(m));
   }
-  items.push_back({"Back to the default", [this, id = s.id, key, band] {
+  items.push_back({"Back to default", [this, id = s.id, key, band] {
     DevicePanel* p = panelOf(id);
     const ParamDef* q = !p ? nullptr : band ? &eqBandParam(key) : p->def().param(key);
     if (q) p->setValue(key, q->def);
@@ -1466,7 +1462,7 @@ void DevicesDock::modMenu(const std::string& pid, SkPoint at, std::vector<ui::Me
   if (knobItems) knobItems(pid, items);
   for (ui::MenuItem& m : more) items.push_back(std::move(m));  // a note length for a dial that counts time
   items.push_back({"-"});
-  items.push_back({"Back to the default", [this, mid, key] {
+  items.push_back({"Back to default", [this, mid, key] {
     const fm::Value M = trackValue().get("mods");
     const int i = song::modIndex(M, mid);
     const song::ModDial* q = i < 0 ? nullptr : song::modDial(std::string(M.at((size_t)i).get("type").str()), key);
@@ -1604,7 +1600,7 @@ void DevicesDock::dragNew(const DeviceDef& d, const std::string& preset, int pha
   }
   if (d.inst) {  // it takes the place of the instrument, no gap opens
     lands = over && !onMaster();
-    if (over && onMaster()) text = "The Master takes effects only";
+    if (over && onMaster()) text = "Master takes effects only";
     for (auto& s : fChain->spots()) if (lands && s.inst && mark.isEmpty()) mark = s.v->winRect();
     if (lands) text = (mark.isEmpty() ? "Use " : "Change to ") + d.name;
     if (!mark.intersect(fChain->winRect())) mark = SkRect::MakeEmpty();
@@ -1934,7 +1930,6 @@ void DevicesDock::endChange(bool keep) {
   fBrowser->setChanging("");
   showBrowser(false);
   fMain->setHidden(fFolded);  // (Cards had taken its room)
-  mapAside(false);
   relayout();
 }
 
@@ -2048,7 +2043,7 @@ void DevicesDock::quickAdd(SkPoint at, bool note, const std::string& before, boo
 
 void DevicesDock::quickInstrument(SkPoint at, std::function<void(const DeviceDef&, const fm::Value&)> made) {
   if (!window() || (!made && (fTrack < 0 || onMaster()))) return;
-  auto q = std::make_unique<QuickAdd>(made ? "New track with the instrument" : "An instrument for " + std::string(trackValue().get("name").str()),
+  auto q = std::make_unique<QuickAdd>(made ? "New track with instrument" : "An instrument for " + std::string(trackValue().get("name").str()),
                                       [this](const std::string& w) { return fBrowser->quickFind(w, true, false, false, false); }, plugPicVersion);
   q->onPick = [this, made](const DeviceDef& d, const std::string& preset) {
     fBrowser->used(d);
@@ -2068,7 +2063,7 @@ void DevicesDock::openBrowser(bool inst) {
   endTry();
   fChain->hold(false);
   if (fChg.on) endChange(true);
-  const bool aside = wanted() == Place::Side;  // beside the song it takes nothing from the devices
+  const bool aside = browserStandsAside();
   if (!fDrawerOn.empty() && !aside) openDrawer("");
   fAskDone = nullptr;
   if (!aside) setFolded(false);
@@ -2123,7 +2118,6 @@ void DevicesDock::closeBrowser(bool back) {
   showBrowser(false);
   fBrowser->setAsk(false);
   fMain->setHidden(fFolded);
-  mapAside(false);
   relayout();
   auto done = std::move(fAskDone);
   fAskDone = nullptr;
@@ -2136,7 +2130,7 @@ void DevicesDock::chooseInstrument(std::function<void(const DeviceDef&, const fm
   fChosen = std::move(made);
   fAskDone = std::move(done);
   fBrowser->setAsk(true);
-  if (!browserAside()) fMain->setHidden(true);  // the shown devices belong to another track
+  if (place() == Place::Drawer) fMain->setHidden(true);  // the shown devices belong to another track
   fBrowser->focus();
 }
 
@@ -2215,11 +2209,11 @@ class BrowserSizer : public View {  // the lower right corner: another size
 };
 constexpr float kBrowserMinW = 620, kBrowserMinH = 260;
 
-class SideGrip : public View {  // the panel's right edge: another width
+class SideGrip : public View {  // the panel's edge at the song: another width
  public:
-  SideGrip() {
+  explicit SideGrip(bool right) : fRight(right) {
     YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
-    for (YGEdge e : {YGEdgeRight, YGEdgeTop, YGEdgeBottom}) YGNodeStyleSetPosition(node(), e, 0);
+    for (YGEdge e : {right ? YGEdgeLeft : YGEdgeRight, YGEdgeTop, YGEdgeBottom}) YGNodeStyleSetPosition(node(), e, 0);
     width(5);
     outset = 0;
     cursor = Cursor::SizeH;
@@ -2232,7 +2226,7 @@ class SideGrip : public View {  // the panel's right edge: another width
     if (!hovered() && !fOn) return;
     SkPaint p;
     p.setColor(x.th.accent);
-    c->drawRect(SkRect::MakeLTRB(bounds().right() - 2, 0, bounds().right(), bounds().bottom()), p);
+    c->drawRect(SkRect::MakeXYWH(fRight ? 0 : bounds().right() - 2, 0, 2, bounds().bottom()), p);
   }
   bool pointer(const PointerEvent& e, SkPoint p) override {
     if (e.button != 0) return false;
@@ -2240,7 +2234,7 @@ class SideGrip : public View {  // the panel's right edge: another width
     if (e.kind == PointerEvent::Down) {
       if (e.clicks >= 2) { if (onUsual) onUsual(); return true; }
       fOn = true;
-      fOff = winRect().right() - at;
+      fOff = (fRight ? winRect().left() : winRect().right()) - at;
       return true;
     }
     if (!fOn) return false;
@@ -2250,15 +2244,17 @@ class SideGrip : public View {  // the panel's right edge: another width
   }
 
  private:
+  const bool fRight;
   bool fOn = false;
   float fOff = 0;
 };
 }  // namespace
 
-// the Browser as a tall panel at the left (dock.h): only its ground, the line at its right side and the grip
+// the Browser as a tall panel beside the song (dock.h): only its ground, the line at the song and the grip on it
 class BrowserSide : public View {
  public:
-  BrowserSide(float w, float h) {
+  const bool right;
+  BrowserSide(float w, float h, bool atRight) : right(atRight) {
     YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
     YGNodeStyleSetPosition(node(), YGEdgeLeft, 0);
     YGNodeStyleSetPosition(node(), YGEdgeTop, 0);
@@ -2277,7 +2273,7 @@ class BrowserSide : public View {
   void paintOver(SkCanvas* c, const Ctx& x) override {
     SkPaint p;
     p.setColor(x.th.line);
-    c->drawRect(SkRect::MakeLTRB(bounds().right() - 1, 0, bounds().right(), bounds().bottom()), p);
+    c->drawRect(SkRect::MakeXYWH(right ? 0 : bounds().right() - 1, 0, 1, bounds().bottom()), p);
   }
 };
 
@@ -2291,7 +2287,7 @@ SkSize DevicesDock::browserSpace() const {
 }
 
 void DevicesDock::placeBrowser(Place to) {
-  if (to == place() || !window()) return;
+  if (!window() || (to == place() && !(fBrowserSide && fBrowserSide->right != fRight))) return;
   Window* w = window();
   BrowserWindow* oldWin = std::exchange(fBrowserWin, nullptr);
   BrowserSide* oldSide = std::exchange(fBrowserSide, nullptr);
@@ -2310,10 +2306,10 @@ void DevicesDock::placeBrowser(Place to) {
     if (to == Place::Side) {
       View* host = sideHost();
       fSideW = std::min(fSideW, std::max(kSideW, std::floor(w->size().width() * 0.5f)));  // kept from a larger window
-      auto s = std::make_unique<BrowserSide>(fSideW, fSideH);
+      auto s = std::make_unique<BrowserSide>(fSideW, fSideH, fRight);
       BrowserSide* p = fBrowserSide = s.get();
       p->addChild(std::move(v));
-      auto* g = p->add<SideGrip>();
+      auto* g = p->add<SideGrip>(p->right);
       auto put = [this, p](float wide, bool done) {
         wide = std::floor(std::clamp(wide, kSideW, std::max(kSideW, std::min(kSideMost, window()->size().width() * 0.5f))));
         if (wide != fSideW) {
@@ -2325,7 +2321,7 @@ void DevicesDock::placeBrowser(Place to) {
         }
         if (done) sideSaved();
       };
-      g->onMove = [put, p](float x, bool done) { put((x - p->winRect().left()) / p->winScale(), done); };
+      g->onMove = [put, p](float x, bool done) { put((p->right ? p->winRect().right() - x : x - p->winRect().left()) / p->winScale(), done); };
       g->onUsual = [put] { put(kSideW, true); };
       host->addChild(std::move(s));
     } else {
@@ -2347,7 +2343,6 @@ void DevicesDock::placeBrowser(Place to) {
       b->add<BrowserSizer>(b);
     }
     fBrowser->grow(1);
-    mapAside(false);
   }
   if (oldWin) w->closeLayer(oldWin);
   if (oldSide) oldSide->parent()->removeChild(oldSide);
@@ -2388,13 +2383,12 @@ void DevicesDock::setSideHeight(float h) {
   if (fBrowserSide) { fBrowserSide->height(h); fBrowser->invalidate(); }
 }
 
-void DevicesDock::setBrowserWide(bool wide) {
-  fSide = !wide;
-  fFloat = false;
+void DevicesDock::setBrowserAt(BrowserAt at) {
+  fFloat = at == BrowserAt::Window;
+  if (!fFloat) fRight = at == BrowserAt::Right;  // (the window keeps the side it came from)
   if (browserOpen()) {
     placeBrowser(wanted());
-    if (fBrowserSide) { mapAside(false); fMain->setHidden(fFolded); }
-    else setFolded(false);
+    if (place() != Place::Drawer) fMain->setHidden(fFolded);
     if (onSide) onSide();
     fBrowser->focus();
   }
@@ -2402,12 +2396,12 @@ void DevicesDock::setBrowserWide(bool wide) {
   floatSaved();
 }
 
-void DevicesDock::sideSaved() { if (saveBrowserPlace) saveBrowserPlace((fSide ? "side " : "wide ") + std::to_string((int)fSideW)); }
+void DevicesDock::sideSaved() { if (saveBrowserPlace) saveBrowserPlace((fRight ? "right " : "left ") + std::to_string((int)fSideW)); }
 void DevicesDock::setBrowserPlace(const std::string& s) {
   std::string how;
   float w = 0;
   std::istringstream(s) >> how >> w;
-  fSide = how != "wide";
+  fRight = how == "right";  // ("side" and "wide" of versions before: left)
   if (w >= kSideW) fSideW = std::min(w, kSideMost);
 }
 
@@ -2415,8 +2409,43 @@ void DevicesDock::floatBrowser(bool on) {
   fFloat = on;
   if (browserOpen()) placeBrowser(wanted());
   if (onSide) onSide();
-  if (on && fMain) fMain->setHidden(fFolded || (bool)fChosen);
+  if (on && fMain) fMain->setHidden(fFolded);
   floatSaved();
+}
+
+// The window let go with the pointer at the left or right edge of the app becomes the panel there. While it is held there, the
+// place it would take is lit
+int DevicesDock::edgeAt(SkPoint win) const {
+  constexpr float kNear = 28;
+  const Window* w = window();
+  if (!w || !sideHost || !sideHost()) return 0;
+  return win.x() < kNear ? -1 : win.x() > w->size().width() - kNear ? 1 : 0;
+}
+
+void DevicesDock::showEdge(int edge) {
+  Window* w = window();
+  if (!edge || !w) {
+    if (fEdge && w) w->closeLayer(fEdge);
+    fEdge = nullptr;
+    return;
+  }
+  if (!fEdge) {
+    auto m = std::make_unique<DragMark>();
+    m->width(w->size().width() - 2 * DragMark::kEdge).height(w->size().height() - 2 * DragMark::kEdge);
+    fEdge = static_cast<DragMark*>(w->openLayer(std::move(m), {0, 0}, false, false));
+  }
+  const SkRect host = sideArea ? sideArea() : sideHost()->parent()->winRect();
+  fEdge->show({0, 0}, SkRect::MakeXYWH(edge < 0 ? host.left() : host.right() - fSideW, host.top(), fSideW, host.height()), false, w->theme().accent, "");
+}
+
+void DevicesDock::browserMoved(View* layer, SkPoint at, bool done) {
+  if (!fBrowserWin || layer != fBrowserWin) return;
+  const int edge = edgeAt(at);
+  showEdge(done ? 0 : edge);
+  if (!done || !edge) return;
+  window()->places.erase("Browser");  // the next time it opens in the middle, not half outside
+  if (window()->onPlaced) window()->onPlaced();
+  setBrowserAt(edge < 0 ? BrowserAt::Left : BrowserAt::Right);
 }
 
 void DevicesDock::pullBrowser(SkPoint at, SkPoint grab, bool done) {
@@ -2424,11 +2453,11 @@ void DevicesDock::pullBrowser(SkPoint at, SkPoint grab, bool done) {
   if (!w) return;
   if (!fBrowserWin) floatBrowser(true);
   if (!fBrowserWin) return;
-  // held where it was taken; a window narrower than the dock is held at the same share of its width
-  const float gx = grab.x() * std::min(1.f, fFloatSize.width() / std::max(1.f, w->size().width() - 2 * DeviceChain::kSide));
+  const float gx = std::min(grab.x(), fFloatSize.width() - 60);  // held where it was taken
   const SkPoint p{std::clamp(at.x() - gx, 60 - fFloatSize.width(), w->size().width() - 60), std::clamp(at.y() - grab.y(), 0.f, w->size().height() - 40)};
   w->placeLayer(fBrowserWin, p);
   if (done) { w->places["Browser"] = p; if (w->onPlaced) w->onPlaced(); }
+  browserMoved(fBrowserWin, at, done);
 }
 
 void DevicesDock::floatSaved() {
@@ -2447,17 +2476,10 @@ void DevicesDock::browserHome() {
   placeBrowser(Place::Drawer);
 }
 
-void DevicesDock::mapAside(bool on) {
-  if (on == fMapAside) return;
-  fAsideH = on && mapRoom ? mapRoom() : 0;
-  fMapAside = on;
-  if (onMapAside) onMapAside();
-}
-
 // Cards (h = 0) takes all of that; the devices step aside meanwhile
 void DevicesDock::browserHeight(float h) {
   if (fBrowser->hidden()) return;
-  if (fBrowserWin || fBrowserSide) { fMain->setHidden(fFolded || (fChosen && !fBrowserSide)); return; }  // it takes nothing from the devices
+  if (fBrowserWin || fBrowserSide) { fMain->setHidden(fFolded); return; }  // it takes nothing from the devices
   fMain->setHidden(h <= 0 || (bool)fChosen);
   // h < 0: a page that things are dragged out of onto the tracks (Files): the devices step aside as for the large
   // pictures, and the tracks keep room above it
@@ -2715,7 +2737,7 @@ void DevicesDock::openDrawer(const std::string& name) {
   }
   fDrawerOn = any ? name : "";
   fDrawerBox->setHidden(!any);
-  if (any && !fBrowser->hidden() && !browserAside()) { fAskDone = nullptr; closeBrowser(); }
+  if (any && !fBrowser->hidden() && place() == Place::Drawer) { fAskDone = nullptr; closeBrowser(); }
   relayout();
 }
 
@@ -3174,7 +3196,7 @@ void DevicesDock::swapDuck(const std::string& id) {
   for (size_t i = 0; i < G.size(); ++i) to.push_back(G.at(i));
   to.push_back(withSidechain(moved, tid));
   const std::string says = trackName(fTracks, src) + " now ducks when " + trackName(fTracks, tid) + " plays.";
-  writeEffects({{b, fm::makeArr(std::move(xs))}, {a, fm::makeArr(std::move(to))}}, "Swap the sidechain");
+  writeEffects({{b, fm::makeArr(std::move(xs))}, {a, fm::makeArr(std::move(to))}}, "Swap sidechain");
   window()->notify(says);
 }
 

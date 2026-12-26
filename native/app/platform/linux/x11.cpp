@@ -4,6 +4,7 @@
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <X11/extensions/XInput2.h>
+#include <X11/extensions/dpms.h>
 
 namespace fn::platform::x11 {
 
@@ -47,6 +48,16 @@ void plugTyping(void* event, unsigned long window) {
   typing = now;
   if (typing) XUngrabKey(d, AnyKey, AnyModifier, window);
   else ownKeys(d, window);
+}
+
+void used(void* display) {
+  auto* d = static_cast<Display*>(display);
+  if (!d) return;
+  XResetScreenSaver(d);
+  CARD16 level = DPMSModeOn;
+  BOOL on = False;
+  if (DPMSInfo(d, &level, &on) && on && level != DPMSModeOn) DPMSForceLevel(d, DPMSModeOn);
+  XFlush(d);
 }
 
 }  // namespace fn::platform::x11

@@ -255,7 +255,7 @@ void viewChecks(const fs::path& root, const std::string& theme) {
       check(after == clips + 1 && named, "it is dragged onto a track, although the list changed meanwhile (" + std::to_string(tracks) + " to " + std::to_string(A->song()->tracks.size()) + " tracks)");
     }
     // ---- the other views, a long text, letters of several bytes
-    a.app->devicesDock()->setBrowserWide(true);
+    a.app->devicesDock()->setBrowserAt(dev::BrowserAt::Window);
     a.settle(0.5);
     a.png("10-wide.png");
     a.press("Pictures");
@@ -281,7 +281,7 @@ void viewChecks(const fs::path& root, const std::string& theme) {
     a.settle();
     a.png("13-long.png");
     StandIn::asCar = false;
-    a.app->devicesDock()->setBrowserWide(false);
+    a.app->devicesDock()->setBrowserAt(dev::BrowserAt::Left);
     type("car");
     a.settle(0.4);
     // ---- nothing runs when nothing happens; closed, it does not look

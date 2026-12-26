@@ -203,6 +203,9 @@ class Host {
   virtual bool openUrl(const std::string& url) { return false; }
   // Opens the platform's file dialog; the callback gets the chosen paths (empty when cancelled).
   virtual void openFileDialog(std::function<void(std::vector<std::string>)> done) = 0;
+  // The platform's window to choose one folder: files cannot be picked in it. The callback gets the folder ("" = cancelled).
+  // Where there is none (tests that do not ask for one, the browser build) nothing is chosen.
+  virtual void openFolderDialog(std::function<void(std::string)> done) { done({}); }
   // stage 16: the platform's save dialog, starting with `suggested` (a file name, or a full path); the callback gets the
   // chosen path ("" = cancelled). Without one (tests, headless): the suggested name in the settings folder.
   virtual void saveFileDialog(const std::string& suggested, std::function<void(std::string)> done) {
@@ -238,6 +241,7 @@ class Host {
   virtual void callLater(double seconds) {}    // one AppCore::timeUp() on the UI thread after this long, without a frame
   // on while the song plays or records: neither the display nor the computer goes to sleep by itself. Called on the UI thread, only on a change
   virtual void keepAwake(bool on) {}
+  virtual void used() {}  // the computer is in use by something the system does not see (a finger on the Touch Bar): a dark screen comes back
   // The computer's volume keys go to SoundPage::volumeKey() while the app is in front; what that does not use goes on to the
   // computer. Called on the UI thread, only on a change.
   virtual void volumeKeys(bool on) {}

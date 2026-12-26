@@ -4,7 +4,7 @@
 # DRIVERS: what drivers/make.sh made (the MacBook's sound and Touch Bar); without it those two stay silent and dark.
 # Without the .deb a stand-in program takes Fortuan's place. Writes fortuan-system.img. Never writes to a disk.
 # Needs (Ubuntu 24.04 or newer): mmdebstrap ubuntu-keyring squashfs-tools dosfstools mtools gdisk e2fsprogs gcc librsvg2-bin
-#   libx11-dev libxext-dev libxss-dev libasound2-dev
+#   libx11-dev libxext-dev libxss-dev libasound2-dev libcairo2-dev
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../.." && pwd)
 mkdir -p "${1:?where to}"; OUT=$(realpath "$1"); DEB=${2:+$(realpath "$2")}; DRIVERS=${DRIVERS:+$(realpath "$DRIVERS")}
@@ -16,7 +16,7 @@ R=$W/root
 
 echo "== our own programs"
 P=$W/programs; mkdir -p "$P"
-gcc -O2 -Wall -o "$P/fortuan-awake" "$HERE/programs/fortuan-awake.c" -lX11 -lXext -lasound
+gcc -O2 -Wall -o "$P/fortuan-awake" "$HERE/programs/fortuan-awake.c" -I/usr/include/cairo -lX11 -lXext -lasound -lcairo -lm
 gcc -O2 -Wall -o "$P/fortuan-stagecheck" "$HERE/programs/fortuan-stagecheck.c" -lpthread
 gcc -O2 -Wall -o "$P/fortuan-standin" "$HERE/programs/fortuan-standin.c" -lX11 -lXss -lasound -lm
 strip "$P"/*
@@ -35,6 +35,7 @@ cp -r --no-preserve=ownership "$HERE/system/." "$R/"
 install -m755 "$P"/* "$R/usr/lib/fortuan-system/"
 chmod 0440 "$R/etc/sudoers.d/fortuan-install"; chown 0:0 "$R/etc/sudoers.d/fortuan-install"
 echo "$STAMP" > "$R/etc/fortuan-system/version"
+echo "${APP_FROM:-}" > "$R/etc/fortuan-system/app"   # which build of Fortuan is inside: branch and commit
 rsvg-convert -w 512 -h 512 "$REPO/docs/brand/fortuan-logo.svg" -o "$R/usr/share/plymouth/themes/fortuan/logo.png"
 mkdir -p "$R/usr/lib/dracut/modules.d"; cp -r --no-preserve=ownership "$HERE/dracut/90fortuan" "$R/usr/lib/dracut/modules.d/"
 if [ -n "$DEB" ]; then cp "$DEB" "$R/tmp/fortuan.deb"; chroot "$R" apt-get install -y --no-install-recommends /tmp/fortuan.deb; rm "$R/tmp/fortuan.deb"; fi

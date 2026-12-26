@@ -122,11 +122,14 @@ class Library {
 
   // the samples (copies: the listening thread writes results)
   size_t size() const;
+  struct File { std::string path, name; };
+  std::vector<File> files() const;        // all of them by path: what the tree of folders is made from
   std::vector<Sample> search(const Query& q) const;
   bool get(const std::string& path, Sample* out) const;
   std::vector<Sample> all() const;
   int todo() const;                       // not listened to yet
   uint64_t version() const { return fVersion.load(); }  // grows with every change (views compare it)
+  uint64_t filesVersion() const { return fFilesVersion.load(); }  // grows when folders or files come or go
   uint64_t soundVersion() const { return fSoundVersion.load(); }  // how many of those only said that more samples were heard
 
   // the user's marks
@@ -177,14 +180,16 @@ class Library {
   SoundListener::Heard hearOne();         // Later also when there is nothing to do
   bool saveSounds();
   std::vector<std::pair<Sample, double>> closest(const Sample& to, size_t n, bool sameKind) const;  // fM is held
-  void changed() { fVersion.fetch_add(1); }
+  void changed(bool files = false) { if (files) fFilesVersion.fetch_add(1); fVersion.fetch_add(1); }
+  std::vector<Sample>::const_iterator at(const std::string& path) const;  // fM is held; fS.end() = not there
   void moreHeard() { fSoundVersion.fetch_add(1); changed(); }
   void idleLoop();
   std::string fPath;
   mutable std::mutex fM;
   std::vector<std::string> fFolders;
-  std::vector<Sample> fS;
-  std::atomic<uint64_t> fVersion{1}, fSoundVersion{0};
+  std::vector<Sample> fS;  // by path
+  std::vector<Sample> fKept;  // stars, colours and tags of sounds whose folder was removed: they come back with the folder
+  std::atomic<uint64_t> fVersion{1}, fFilesVersion{1}, fSoundVersion{0};
   // idle listener
   std::thread fThread;
   std::condition_variable fCv;
