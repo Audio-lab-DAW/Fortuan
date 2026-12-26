@@ -33,7 +33,7 @@ class Standby : public ui::View {  // a hidden view of the window's root: its wa
   void tell();
   AppCore& fApp;
   std::shared_ptr<bool> fAlive = std::make_shared<bool>(true);
-  bool fPending = false, fRunning = false, fSave = false;
+  bool fPending = false, fRunning = false, fSave = false, fAny = false;
   uint64_t fClean = 0;         // the song's keepMark while its file held all of it
   std::set<std::string> fNo;   // the ones that could not be made
   std::string fSeen, fMissing; // the song told about, and which plug-ins it lacks

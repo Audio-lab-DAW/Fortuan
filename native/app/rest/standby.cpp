@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <utility>
 
 #include "arrange/arrange.h"
 #include "cmds/track_menu.h"
@@ -21,6 +22,7 @@ namespace {
 constexpr double kRate = 48000;
 // what the song's file does not hold yet, but for these recordings: the same number = no edit since
 uint64_t markOf(const Song& s) { return s.keepMark(); }
+std::string nameOf(const Song& s) { return s.path + "|" + s.name; }
 }  // namespace
 
 Standby::Standby(AppCore& app) : fApp(app) { setHidden(true); }
@@ -28,9 +30,16 @@ Standby::Standby(AppCore& app) : fApp(app) { setHidden(true); }
 bool Standby::on() const { return fApp.frame().prefs.flag("plugins.standby"); }
 
 void Standby::look() {
-  fPending = true;
+  const Song* s = songOf(fApp);
+  if (!s) return;
+  const bool fresh = nameOf(*s) != fSeen;  // tell() has not looked at it
+  bool any = false;
+  for (int i = 0; !any && i < (int)s->tracks.size(); ++i) any = !s->standbyPlugs(i).empty() || s->standbyHas(s->tracks[(size_t)i].id);
+  const bool had = std::exchange(fAny, any);  // the last such track is gone: once more, its recording goes too
+  if (!any && !had && !fresh) return;         // nothing to do, so nothing wakes the window
+  fPending = any || had;
   fQuietAt = now() + quietSec;
-  if (!fRunning) clock(fSeen.empty() ? 0.5 : quietSec);
+  if (!fRunning) clock(fresh ? 0.5 : quietSec);
 }
 
 void Standby::changed() {
@@ -54,7 +63,7 @@ void Standby::plugsChanged() {
 void Standby::tell() {
   Song* s = songOf(fApp);
   if (!s) return;
-  const std::string who = s->path + "|" + s->name;
+  const std::string who = nameOf(*s);
   if (who == fSeen) return;
   fSeen = who;
   fNo.clear();
