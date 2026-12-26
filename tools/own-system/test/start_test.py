@@ -439,7 +439,7 @@ if 'first' in do and not a.deb:
     for n, c in (('first', 'fortuan.check=first'), ('a', 'fortuan.check')):
         k = f'loader/entries/fortuan-{n}.conf'; files[k] = re.sub(r'^options (.*?)\s*$', r'options \1 ' + c + ' plymouth.ignore-serial-consoles console=tty0 console=ttyS0', files[k].decode(), flags=re.M).encode()
     files['fortuan/first.txt'] = his.upper().encode() + b'\n'
-    fat(t + '.start', 2048, 'FORTUANMAC', files); fat(t + '.fortuan', 13 << 10, 'FORTUAN', {'.fseventsd/fseventsd-uuid': b'1'}); del files
+    fat(t + '.start', 2048, 'FORTUANMAC', files); fat(t + '.fortuan', 13 << 10, 'FORTUAN', {'.fseventsd/fseventsd-uuid': b'1', '.com.apple.timemachine.donotpresent': b''}); del files
     one = f'{out}/one.img'
     where = mac_disk(one, 18, [(300, ESP, 'EFI System Partition', t + '.efi'), (900, APFS, '', t + '.macos'), (2048, DATA, '', t + '.start'), (None, DATA, '', t + '.fortuan')], last=his)
     for x in ('efi', 'macos', 'start', 'fortuan'): os.remove(f'{t}.{x}')
@@ -453,6 +453,8 @@ if 'first' in do and not a.deb:
             if 'first-ended' in said and not shown: shown = True; m.picture('8-first-start')
         r = m.report() or {}; time.sleep(8 * slow); said = dict(re.findall(r'\bCHECK (\S+) (\w*)', open(m.serial, errors='replace').read())); seen['first'] = [said, r]
         if not ok(r): m.picture('8-first-stuck'); print('      ' + '\n      '.join(re.findall(r'LOG first: (.*)', open(m.serial, errors='replace').read())))
+        cut = re.findall(r'CHECK halfway-(\w+)', open(m.serial, errors='replace').read())
+        check(cut == ['ebd0a0a2', '0fc63daf'], 'the power gone twice on the way, after the parts got their kind and after they were emptied', ', '.join(cut))
         check(said.get('first-ended') == 'installed', 'first start after the Mac app: the system moves into the part it was given', said.get('first-ended'))
         check(ok(r), 'and starts from there by itself')
         check(said.get('parts') == 'FORTUAN_START_vfat_Fortuan_ext4', 'both parts have their kind and name', said.get('parts'))
