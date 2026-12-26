@@ -861,6 +861,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
       items.push_back({"Remove the link to " + ctl::Maps::messageName(*m), [&maps, pid] { maps.unmap(pid); }});
   };
   setDecks(startup ? decks::makeDeckSystem() : nullptr);
+  setTouchBar(startup ? tbar::makeStrip() : nullptr);
   fArr->onHeard = [this] { fDevices->invalidate(); };
   fArr->onState = [this] { trainHold(); if (fCtl) fCtl->hub().appChangedSoon(); if (fDecks) fDecks->soon(); };  // the controllers' lights and screens follow the app
   fFrame->openProject = [this](const std::string& p) {
@@ -1557,6 +1558,7 @@ void AppCore::feedNotes() {
 }
 
 AppCore::~AppCore() {
+  fBar.reset();      // it reads the song and the sound page
   if (fSimilar) fSimilar->close();  // its prints are saved; a render that is still out finds nobody
   fReading.reset();  // a file still being read for the start: wait for it
   fSet.reset();      // so is the next song of the set list
@@ -1936,11 +1938,24 @@ void AppCore::setDecks(std::unique_ptr<decks::DeckSystem> s) {
   decks::decksOf() = fDecks.get();
 }
 
+void AppCore::setTouchBar(std::unique_ptr<tbar::Strip> s) {
+  fBar.reset();
+  if (!s) return;
+  tbar::App a;
+  a.arr = fArr;
+  a.recording = [this] { return fFiles2 && fFiles2->recording(); };
+  a.volume = [this] { return fSound ? fSound->volume().v : 1.0; };
+  a.setVolume = [this](double v) { if (fSound) fSound->setVolume(v); };
+  a.used = [this] { fHost.used(); };
+  fBar = std::make_unique<tbar::Bar>(fUi, std::move(a), std::move(s), [this] { fHost.wakeFromThread(); });
+}
+
 void AppCore::engineReady() {
   if (auto* a = arrangement()) { a->engine().poll(); a->stepExtras(fUi.now()); if (fSet) fSet->frame(); noteAwake(); }
   if (fAi) fAi->jobs.pump();  // the training helper said something
   if (fPics) fPics->pump();
   if (fDecks) fDecks->pump();  // a key of a macro device
+  if (fBar) fBar->pump();
   if (fPresets) fPresets->pump();
   if (fSamples) fSamples->sound.pump();  // the words of a search were read
   placesPump();  // a folder is read, a song's tracks are known
@@ -1963,6 +1978,7 @@ bool AppCore::prepare(int widthPx, int heightPx, float scale, double now) {
   // every frame that is presented anyway, and a frame nothing changed in is a frame kept up with.
   if (fStartup) fUi.presentNext();
   if (fArr) fArr->stepExtras(now);
+  if (fBar) fBar->frame();
   noteAwake();
   if (fComfort) fComfort->frame();
   if (fUi.zoom() != fTopZoom) placeWindowTop();
@@ -1983,6 +1999,7 @@ void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double n
   noteAwake();
   if (fUi.zoom() != fTopZoom) placeWindowTop();
   fUi.draw(c, widthPx, heightPx, scale, now, full);
+  if (fBar) fBar->frame();
   if (fUi.zoom() != fTopZoom) placeWindowTop();  // a small window took a smaller interface: the next frame
   if (fKeys && fKeys->sizedFor() != fUi.size()) fKeys->refresh();  // a smaller window or a bigger interface: it stays inside
   plugCovered();
