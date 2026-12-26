@@ -1,5 +1,5 @@
-# Installs Fortuan-Windows.exe as a user would, without a window, and looks at what it left on the PC; then removes it.
-#   pwsh tools/native-app/windows/test_installer.ps1 -Installer dist/Fortuan-Windows.exe -Out <dir> [-Name Fortuan] [-Shots]
+# Installs Fortuan-Windows-Setup.exe as a user would, without a window, and looks at what it left on the PC; then removes it.
+#   pwsh tools/native-app/windows/test_installer.ps1 -Installer dist/Fortuan-Windows-Setup.exe -Out <dir> [-Name Fortuan] [-Shots]
 # -Line: a filled-in install.ps1 to try as well.
 # -Shots also opens the real installer once and saves pictures of its pages (needs a desktop; a failure there only warns).
 param([Parameter(Mandatory)][string]$Installer, [string]$Out = "installer-test", [string]$Name = "Fortuan", [switch]$Shots, [string]$Line = "")
@@ -75,6 +75,9 @@ if ($Shots) {
     function Crowded([string]$title, [string]$page) {
       $A = [System.Windows.Automation.AutomationElement]
       $wins = $A::RootElement.FindAll('Children', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -like $title }
+      # Inno's own window of the same name has no size: the real one is the largest
+      $wins = @($wins | Sort-Object { $r = $_.Current.BoundingRectangle; if ($r.IsEmpty) { 0 } else { -$r.Width * $r.Height } })
+      foreach ($w in $wins) { '      window {0} "{1}" {2}' -f $w.Current.ClassName, $w.Current.Name, $w.Current.BoundingRectangle | Out-Host }
       if (-not $wins) { Check "$page is on the screen" $false; return }
       $parts = @($wins[0].FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition) | Where-Object {
         -not $_.Current.IsOffscreen -and $_.Current.BoundingRectangle.Width -gt 1 -and $_.Current.ControlType.ProgrammaticName -match 'Text|Button|CheckBox|Edit' -and

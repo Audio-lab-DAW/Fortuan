@@ -7,10 +7,10 @@
   $ProgressPreference = 'SilentlyContinue'   # Windows PowerShell downloads many times faster without its bar
   [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
   $from = if ($env:FORTUAN_FROM) { $env:FORTUAN_FROM } else { 'https://github.com/@REPO@/releases/download/@TAG@' }
-  $file = Join-Path ([IO.Path]::GetTempPath()) 'Fortuan-Windows.exe'
+  $file = Join-Path ([IO.Path]::GetTempPath()) 'Fortuan-Windows-Setup.exe'
   try {
     Write-Host 'Downloading Fortuan @VERSION@'
-    Invoke-WebRequest "$from/Fortuan-Windows.exe" -OutFile $file -UseBasicParsing
+    Invoke-WebRequest "$from/Fortuan-Windows-Setup.exe" -OutFile $file -UseBasicParsing
     if ((Get-FileHash $file -Algorithm SHA256).Hash -ne '@SUM_WIN@') { throw 'The download is damaged. Nothing was changed.' }
     Write-Host 'Installing'
     $p = Start-Process $file -ArgumentList '/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-' -Wait -PassThru

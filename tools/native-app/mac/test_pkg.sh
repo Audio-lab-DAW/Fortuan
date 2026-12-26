@@ -1,6 +1,6 @@
 #!/bin/bash
-# Installs Fortuan-Mac.pkg the way `installer` does, looks at what it left, runs the installed app's own check, removes it.
-#   tools/native-app/mac/test_pkg.sh <Fortuan-Mac.pkg> <out dir>
+# Installs Fortuan-macOS.pkg the way `installer` does, looks at what it left, runs the installed app's own check, removes it.
+#   tools/native-app/mac/test_pkg.sh <Fortuan-macOS.pkg> <out dir>
 set -uo pipefail
 PKG=$1; OUT=$2; mkdir -p "$OUT"
 APP="/Applications/Fortuan Native.app"; BIN="$APP/Contents/MacOS/Fortuan Native"

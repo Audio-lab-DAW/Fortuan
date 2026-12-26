@@ -11,7 +11,8 @@ import argparse, json, re, subprocess, sys
 
 # on the page -> as the build writes it
 RENAME = {'Fortuan-Linux.AppImage': 'Fortuan-Native-linux-x64.AppImage', 'Fortuan-Linux.deb': 'Fortuan-Native-linux-x64.deb',
-          'Fortuan-Linux.rpm': 'Fortuan-Native-linux-x64.rpm'}
+          'Fortuan-Linux.rpm': 'Fortuan-Native-linux-x64.rpm',
+          'Fortuan-macOS.pkg': 'Fortuan-Mac.pkg', 'Fortuan-Windows-Setup.exe': 'Fortuan-Windows.exe'}  # their names up to 1.865
 # for the two Linux stores, not for the page: from a file they need a Terminal command and reach fewer devices
 DROP = ('Fortuan-Native-linux-x64.flatpak', 'Fortuan-Native-linux-x64.snap')
 MANIFEST = 'fortuan-native-manifest.json'
@@ -52,15 +53,15 @@ def text(repo, tag, version, names, notes, tail):
     link = lambda n: f'[`{n}`](https://github.com/{repo}/releases/download/{tag}/{n})'
     doc = f'https://github.com/{repo}/blob/main/docs/install.md'
     first = lambda *c: next((n for n in c if n in names), None)
-    rows = []
-    win = first('Fortuan-Windows.exe', 'Fortuan-Native-windows-x64.zip')
+    rows = []  # in Ilja's order: Mac, Windows, Linux, Fortuan OS (names line of 26 Dec 2026: NS3 MW2 LN1 SY1 SD1 VN1 TB2)
+    mac = first('Fortuan-macOS.pkg', 'Fortuan-Native-mac-universal.zip')
+    if mac:
+        how = 'Open it and follow the installer.' if mac.endswith('.pkg') else 'Unzip it and move `Fortuan Native.app` into Applications.'
+        rows.append(f'| **Mac** with Apple Silicon or Intel, macOS 12 or newer | {link(mac)} | {how} |')
+    win = first('Fortuan-Windows-Setup.exe', 'Fortuan-Native-windows-x64.zip')
     if win:
         how = 'Open it and follow the installer.' if win.endswith('.exe') else 'Unzip it and open `Fortuan Native.exe` in the folder.'
         rows.append(f'| **Windows** 10 or 11 | {link(win)} | {how} Signed and kept up to date: [Fortuan in the Microsoft Store]({STORE}). |')
-    mac = first('Fortuan-Mac.pkg', 'Fortuan-Mac.dmg', 'Fortuan-Native-mac-universal.zip')
-    if mac:
-        how = {'pkg': 'Open it and follow the installer.', 'dmg': 'Open it and drag Fortuan into Applications.'}.get(mac.rsplit('.', 1)[1], 'Unzip it and move `Fortuan Native.app` into Applications.')
-        rows.append(f'| **Mac** with Apple Silicon or Intel, macOS 12 or newer | {link(mac)} | {how} |')
     linux = [(n, w) for n, w in (('Fortuan-Linux.AppImage', 'every distribution: allow it to run as a program, then open it'),
                                  ('Fortuan-Linux.deb', 'Ubuntu, Debian, Mint'), ('Fortuan-Linux.rpm', 'Fedora, openSUSE')) if n in names]
     if linux:
@@ -71,15 +72,15 @@ def text(repo, tag, version, names, notes, tail):
                     f' | [How to put it on the MacBook](https://github.com/{repo}/blob/main/tools/own-system/README.md) |')
     owner, name = repo.split('/')
     out = ['Fortuan is a free and open source DAW, in alpha.', '']
-    if 'Fortuan-Windows.exe' in names and 'Fortuan-Mac.pkg' in names:  # the install page links to both
+    if 'Fortuan-Windows-Setup.exe' in names and 'Fortuan-macOS.pkg' in names:  # the install page links to both
         out += [f'**[Install Fortuan](https://{owner.lower()}.github.io/{name}/install/)**: one button for your computer. Or take a file:', '']
     out += ['| For | Download | Then |', '|---|---|---|', *rows, '']
     if win or mac:
         pic = f'https://raw.githubusercontent.com/{repo}/main/docs/install'
         out += [f'**The first time, the computer asks once**, because these downloads are not signed yet. [More about it]({doc}).', '']
-        if win == 'Fortuan-Windows.exe':
+        if win == 'Fortuan-Windows-Setup.exe':
             out += [f'<img src="{pic}/windows.png" width="600" alt="Windows: click More info, then Run anyway">', '']
-        if mac == 'Fortuan-Mac.pkg':
+        if mac == 'Fortuan-macOS.pkg':
             out += [f'<img src="{pic}/mac.png" width="600" alt="Mac: click Done, then open System Settings, Privacy & Security, and click Open Anyway">', '']
     # the same install by one line, which asks nothing (Ilja's pick, 26 Dec 2026: the pictures and the line)
     line = f'https://github.com/{repo}/releases/latest/download'

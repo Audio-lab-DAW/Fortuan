@@ -1,4 +1,4 @@
-# The Mac installer (Fortuan-Mac.pkg)
+# The Mac installer (Fortuan-macOS.pkg)
 
 Apple's own installer, made by `make_pkg.sh` from the Mac update zip. The app inside is the same as in the zip, seal
 included. `test_pkg.sh` installs it, looks at the Mac, runs the installed app's own check and removes it.

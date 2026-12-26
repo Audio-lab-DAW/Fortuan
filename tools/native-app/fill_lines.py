@@ -9,7 +9,7 @@ import argparse, hashlib, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SUMS = {'SUM_MAC': 'Fortuan-Native-mac-universal.zip', 'SUM_DEB': 'Fortuan-Linux.deb', 'SUM_RPM': 'Fortuan-Linux.rpm',
-        'SUM_IMG': 'Fortuan-Linux.AppImage', 'SUM_WIN': 'Fortuan-Windows.exe'}
+        'SUM_IMG': 'Fortuan-Linux.AppImage', 'SUM_WIN': 'Fortuan-Windows-Setup.exe'}
 
 
 def sha(path):

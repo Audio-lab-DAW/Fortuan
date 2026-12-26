@@ -23,7 +23,7 @@ allow it: use the Microsoft Store copy.
 
 ## Mac
 
-1. Download Fortuan-Mac.pkg from the Releases page.
+1. Download Fortuan-macOS.pkg from the Releases page.
 2. Open it. macOS says it **could not verify** that the file is free of malware. Click **Done** (not "Move to Trash").
 3. Open **System Settings > Privacy & Security** and scroll down to **Security**. There is a line about Fortuan with the
    button **Open Anyway**. Click it. The button is there for about an hour after step 2.

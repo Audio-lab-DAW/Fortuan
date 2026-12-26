@@ -54,16 +54,21 @@ tidy(g, 'o/r')
 check('**Linux**' not in g.body and g.names() == sorted([MAC, WIN, MANIFEST]), 'a release without Linux files says nothing about Linux')
 check('/install/)' not in g.body, 'no install page for a release without the installers it links to')
 
-g = Fake([MAC, WIN, MANIFEST, 'Fortuan-Windows.exe', 'Fortuan-Mac.pkg', 'Fortuan-OS-MacBook.img.xz'])
+g = Fake([MAC, WIN, MANIFEST, 'Fortuan-Windows-Setup.exe', 'Fortuan-macOS.pkg', 'Fortuan-OS-MacBook.img.xz'])
 tidy(g, 'o/r')
-check('Fortuan-Windows.exe)' in g.body and 'Fortuan-Mac.pkg)' in g.body and g.body.count('follow the installer') == 2, 'installers take the place of the zips in the table')
+check('Fortuan-Windows-Setup.exe)' in g.body and 'Fortuan-macOS.pkg)' in g.body and g.body.count('follow the installer') == 2, 'installers take the place of the zips in the table')
 check(f'`{MANIFEST}`, `{WIN}`, `{MAC}` are for the updates' in g.body and 'Fortuan-OS-MacBook.img.xz)' in g.body, 'the zips are then named as update files, and the system has its line')
 
 check('github.io/' in g.body and '/install/)' in g.body, 'the install page is on top')
 check('windows.png' in g.body and 'mac.png' in g.body and '| sh' not in g.body and '| iex' not in g.body, 'pictures of the clicks, and no line before its script is there')
-g = Fake([MAC, WIN, MANIFEST, 'Fortuan-Windows.exe', 'Fortuan-Mac.pkg', 'install.sh', 'install.ps1'])
+g = Fake([MAC, WIN, MANIFEST, 'Fortuan-Windows-Setup.exe', 'Fortuan-macOS.pkg', 'install.sh', 'install.ps1'])
 tidy(g, 'o/r')
 check('curl -fsSL https://github.com/o/r/releases/latest/download/install.sh | sh' in g.body and 'install.ps1 | iex' in g.body, 'the two lines, once their scripts are there')
+
+g = Fake([MAC, WIN, MANIFEST, 'Fortuan-Windows.exe', 'Fortuan-Mac.pkg'])
+tidy(g, 'o/r')
+check({'Fortuan-Windows-Setup.exe', 'Fortuan-macOS.pkg'} < set(g.names()) and 'Fortuan-Mac.pkg' not in g.body, 'the installers of 1.865 get the new names')
+check(g.body.index('| **Mac**') < g.body.index('| **Windows**'), 'Mac stands first')
 
 g = Fake([MAC], tag='cortex-models')
 try:

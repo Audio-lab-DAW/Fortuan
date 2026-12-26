@@ -1,4 +1,4 @@
-; Fortuan-Windows.exe: the installer of the Windows download (Inno Setup 6.7).
+; Fortuan-Windows-Setup.exe: the installer of the Windows download (Inno Setup 6.7).
 ; Built by make_installer.ps1 from the same folder the update zip carries, so an installed copy and an unzipped one
 ; hold the same files and the app's own updater keeps working: it installs for the current user, into a folder that
 ; user may write in, and never asks for an administrator.
@@ -37,7 +37,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 OutputDir={#OutDir}
-OutputBaseFilename=Fortuan-Windows
+OutputBaseFilename=Fortuan-Windows-Setup
 Compression=lzma2/max
 SolidCompression=yes
 SetupIconFile=..\..\..\native\app\res\icon\icon.ico

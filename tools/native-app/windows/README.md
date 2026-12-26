@@ -1,4 +1,4 @@
-# The Windows installer (Fortuan-Windows.exe)
+# The Windows installer (Fortuan-Windows-Setup.exe)
 
 Made with Inno Setup 6.7 from the same folder the update zip carries, so an installed copy and an unzipped one hold the
 same files and the app's own updater works on both.
@@ -24,7 +24,7 @@ Rules it keeps:
 - **Songs open with a double-click** (`.421`, ProgID `Fortuan.Song`). The app takes the path as its first argument
   (`songArgument` in `platform/win/main_win.cpp`); a copy that is open already gets it through `WM_COPYDATA`, so two
   copies never share the sound card.
-- Without a window: `Fortuan-Windows.exe /VERYSILENT /SUPPRESSMSGBOXES`, with `/DESKTOP=0 /SONGS=0` for no shortcut and no songs.
+- Without a window: `Fortuan-Windows-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES`, with `/DESKTOP=0 /SONGS=0` for no shortcut and no songs.
 
 The workflow `Downloads` makes it from each published build's own zip, tries it, and puts it on the release; the
 workflow `Installers` does the same from the newest published zip, without the upload, when these files change.
