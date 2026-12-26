@@ -637,6 +637,9 @@ int main(int argc, char** argv) {
   const std::string loaded = res;  // the whole song; the parts below load others
   need(done && ok, "the scene loads");
   e->scopes(true);  // as while the Mixer is open
+  e->loudness(true, true);  // and while its levels show LUFS or True peak
+  int measured = 0, wrongPeak = 0, stale = 0;
+  float loudM = -70, loudS = -70;
   int pictures = 0, repeated = 0, blank = 0, masterPics = 0;
   std::unordered_map<std::string, std::vector<int8_t>> seen;
   e->play(0);
@@ -652,6 +655,12 @@ int main(int argc, char** argv) {
       for (auto& [id, v] : m) {
         for (auto& t : s.tracks) if (t.id == id) { ++known; break; }
         loudest = std::max(loudest, std::max(v.l, v.r));
+        if (id != "@master") {
+          measured += v.lufsM > -60;
+          loudM = std::max(loudM, v.lufsM);
+          loudS = std::max(loudS, v.lufsS);
+          wrongPeak += v.tp > 2.2f * std::max({v.l, v.r, 0.05f});  // (a line's true peak comes six samples later than its peak)
+        }
         auto& was = seen[id];
         if (std::max(v.l, v.r) < 1e-4f) was.clear();  // silent: its picture ends too (song::ScopeHold), the next comes up to two lines after the sound
         if (v.scope.empty()) blank += !was.empty() && std::max(v.l, v.r) > 0.01f;
@@ -660,6 +669,15 @@ int main(int argc, char** argv) {
     }
   }
   e->scopes(false);
+  e->loudness(false, false);
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  e->meters(m);
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  if (e->meters(m)) for (auto& [id, v] : m) stale += id != "@master" && (v.tp > 0 || v.lufsM > -70);
+  std::printf("LUFS of the tracks: %d readings, the loudest %.1f fast, %.1f slow\n", measured, loudM, loudS);
+  need(measured > 0 && loudM > -50 && loudM < 6 && loudS > -60, "the tracks send their loudness while it is asked for");
+  need(wrongPeak == 0, "a track's true peak belongs to its peak");
+  need(stale == 0, "and nothing of it once nobody asks");
   const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
   const double beat = e->beat(t), want = t * s.bpm / 60;
   need(e->playing(), "it plays");

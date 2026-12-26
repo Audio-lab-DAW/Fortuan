@@ -76,9 +76,10 @@ struct MixerOpts {
   bool picture = true, pan = true, buttons = true, scale = true;  // the picture, the pan box, M / S, the dB numbers
   bool loudness = true;                      // LUFS and peak on the Master
   // the calm Mixer's choices (Ilja, 25 Dec 2026)
-  // what the levels show: peak and average, only one of them, the slow VU, the broadcast PPM, or peak and average with K-14's mark
-  enum Shows { kPeakRms, kPeakOnly, kRmsOnly, kVu, kPpm, kK14, kShowKinds };
-  static const char* showsId(int k) { static const char* const n[] = {"both", "peak", "rms", "vu", "ppm", "k14"}; return n[k < 0 || k >= kShowKinds ? 0 : k]; }
+  // what the levels show: peak and average, only one of them, the slow VU, the broadcast PPM, peak and average with K-14's mark,
+  // the loudness over 0.4 or 3 seconds, or the true peak (these three are measured only while they show: Engine::loudness)
+  enum Shows { kPeakRms, kPeakOnly, kRmsOnly, kVu, kPpm, kK14, kLufsFast, kLufsSlow, kTruePeak, kShowKinds };
+  static const char* showsId(int k) { static const char* const n[] = {"both", "peak", "rms", "vu", "ppm", "k14", "lufsfast", "lufsslow", "truepeak"}; return n[k < 0 || k >= kShowKinds ? 0 : k]; }
   static int showsOf(const std::string& id) { for (int k = 0; k < kShowKinds; ++k) if (id == showsId(k)) return k; return 0; }
   static const char* numbersId(int k) { static const char* const n[] = {"faint", "small", "marks", "three"}; return n[k < 0 || k > 3 ? 0 : k]; }
   static int numbersOf(const std::string& id) { for (int k = 0; k < 4; ++k) if (id == numbersId(k)) return k; return 0; }
@@ -515,6 +516,8 @@ class MixerPanel : public View {
   void metersIn(const std::vector<std::pair<std::string, song::Meter>>& m);
   void clashStep();           // four times a second while a Clash picture shows: who fights whom
   int rivalOf(int track) const;  // tests: the channel that fights this one (-1 = none)
+  bool wantsLufs() const { return !hidden() && (opts.shows == MixerOpts::kLufsFast || opts.shows == MixerOpts::kLufsSlow); }  // the engine measures it only then
+  bool wantsTruePeak() const { return !hidden() && opts.shows == MixerOpts::kTruePeak; }
   bool metersIdle(float k = 0.6f);  // true while something still falls; k = what is left of a level (1 = the engine told it just now)
 
   // live values to the engine while a control moves (no new scene)

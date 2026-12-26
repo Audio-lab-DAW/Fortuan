@@ -1593,7 +1593,10 @@ void MixerStrip::wheel(Hit h, float by) {
 void MixerStrip::meter(const song::Meter& m) {
   fL = m.l;
   fR = m.r;
-  if (fP->notePeak(master() ? "@master" : trk() ? trk()->id : "", std::max(m.l, m.r))) {
+  const int shows = fP->opts.shows;
+  // with True peak chosen, the bars, the number and the clip flash go by it (never under the plain peak: it comes a moment later)
+  const float topL = shows == MixerOpts::kTruePeak ? std::max(m.l, m.tpL) : m.l, topR = shows == MixerOpts::kTruePeak ? std::max(m.r, m.tpR) : m.r;
+  if (fP->notePeak(master() ? "@master" : trk() ? trk()->id : "", std::max(topL, topR))) {
     invalidate(fPeak);
     if (master() && !fP->opts.meters) invalidate(clipRect());
   }
@@ -1610,7 +1613,7 @@ void MixerStrip::meter(const song::Meter& m) {
   if (std::fabs(m.corr - fCorr) > 0.01f) { fCorr = m.corr; if (!fStereo.isEmpty()) invalidate(fStereo); }
   if (master() && m.tp > fTpMax) { fTpMax = m.tp; if (!fTruePk.isEmpty()) invalidate(fTruePk); }
   if (master() && !fTarget.isEmpty() && std::fabs(m.lufsS - fLufsS) >= 0.05f) invalidate(fTarget);
-  if (fP->opts.clipFlash && std::max(m.l, m.r) > 1) { if (fFlashT <= 0) invalidate(); fFlashT = now(); }
+  if (fP->opts.clipFlash && std::max(topL, topR) > 1) { if (fFlashT <= 0) invalidate(); fFlashT = now(); }
   else if (fFlashT > 0 && now() - fFlashT > 0.6) { fFlashT = 0; invalidate(); }
   if (master() && !fLoud.isEmpty()) {  // the big number and the peak show one decimal: drawn again only when that changes
     auto tenth = [](float v) { return std::lround(std::clamp(v, -99.f, 99.f) * 10); };
@@ -1626,17 +1629,22 @@ void MixerStrip::meter(const song::Meter& m) {
     if (m.rms < 0) fColPow *= 0.5;  // not measured: it only falls
     else fColPow += (double(m.rms) * m.rms - fColPow) * (1 - std::exp(-dt / (fP->opts.shows == MixerOpts::kK14 ? 0.6 : 0.3)));
     const float pk = std::max(m.l, m.r);
-    const int shows = fP->opts.shows;
+    const bool lufs = shows == MixerOpts::kLufsFast || shows == MixerOpts::kLufsSlow;
     float v = (float)std::sqrt(fColPow);
+    if (lufs) {  // one number for both sides, ten times a second from the engine: the level glides to it
+      const float want = shows == MixerOpts::kLufsFast ? m.lufsM : m.lufsS;
+      fNeedle += ((want > -69.5f ? std::pow(10.f, want / 20) : 0) - fNeedle) * (float)(1 - std::exp(-dt / 0.08));
+      if (fNeedle < 0.0003f) fNeedle = 0;
+    }
     if (shows == MixerOpts::kVu) v = fNeedle += (std::max(0.f, m.rms) - fNeedle) * (float)(1 - std::exp(-dt / 0.065));  // 99 % after 300 ms
     else if (shows == MixerOpts::kPpm) v = fNeedle = std::max(pk, fNeedle * (float)std::pow(10, -11.8 * dt / 20));       // up at once, 20 dB down in 1.7 s
-    if (pk <= 1e-6f && m.rms <= 0) fNeedle = shows == MixerOpts::kPpm && m.rms == 0 ? fNeedle : 0;
+    if (!lufs && pk <= 1e-6f && m.rms <= 0) fNeedle = shows == MixerOpts::kPpm && m.rms == 0 ? fNeedle : 0;
     // each side's share of the one value; a slow needle keeps the last share while the sound is gone
     if (pk > 1e-6f) { fShare[0] = m.l / pk; fShare[1] = m.r / pk; }
     const bool slow = shows == MixerOpts::kPpm && fNeedle > 1e-4f;
-    const float al = pk > 1e-6f || slow ? faderPos(v * fShare[0]) : 0, ar = pk > 1e-6f || slow ? faderPos(v * fShare[1]) : 0;
-    const bool both = shows == MixerOpts::kPeakRms || shows == MixerOpts::kK14, peak = shows == MixerOpts::kPeakOnly;
-    const float pl = faderPos(m.l), pr = faderPos(m.r);
+    const float al = lufs ? faderPos(fNeedle) : pk > 1e-6f || slow ? faderPos(v * fShare[0]) : 0, ar = lufs ? al : pk > 1e-6f || slow ? faderPos(v * fShare[1]) : 0;
+    const bool both = shows == MixerOpts::kPeakRms || shows == MixerOpts::kK14, peak = shows == MixerOpts::kPeakOnly || shows == MixerOpts::kTruePeak;
+    const float pl = faderPos(topL), pr = faderPos(topR);
     fMeter->setAverage(peak ? pl : al, peak ? pr : ar);
     fMeter->setLevel(both || peak ? pl : al, both || peak ? pr : ar);  // on the fader's scale, so a level reads against the cap and the dB numbers
   } else fMeter->setLevel(levelPos(m.l), levelPos(m.r));
@@ -2753,7 +2761,7 @@ bool MixerPanel::metersIdle(float k) {
   if (fMixSince >= 0 || fMatchDb != 0) mixLoudnessIn(-99, fS->playing());
   bool any = false;
   auto fall = [&](MixerStrip* s) {
-    if (!s || (s->fL <= 0 && s->fR <= 0 && s->fFlashT <= 0)) return;
+    if (!s || (s->fL <= 0 && s->fR <= 0 && s->fFlashT <= 0 && !(wantsLufs() && s->fNeedle > 0))) return;
     any = true;
     if (k >= 1) return;  // the sound still rings: its levels are what the engine says
     song::Meter m;

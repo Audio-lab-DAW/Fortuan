@@ -172,8 +172,10 @@ class MixerMenu : public View {
     f->name = [this] { return std::string(faderLook(fP->opts.fader).name); };
     if (View* p = panel(Fader, a)) {
       addFaderTiles(p, fB, tileW(shape == Tall ? 5 : 6, 4), true, true);
-      addSegments(section(p, "Levels show"), fB, "mixer.levelShows", {{"both", "Both"}, {"peak", "Peak"}, {"rms", "Average"}, {"vu", "VU"}, {"ppm", "PPM"}, {"k14", "K-14"}},
-                  "Both: peak and average. VU: the slow classic needle. PPM: quick up, slow down. K-14: both, with a mark where a good loudness sits");
+      View* levels = section(p, "Levels show");  // nine kinds of one setting, in two rows
+      const std::string kinds = "Both: peak and average. VU: the slow classic needle. PPM: quick up, slow down. K-14: both, with a mark where a good loudness sits. LUFS: loudness as streaming services measure it, over 0.4 or 3 seconds. True peak: also between samples";
+      addSegments(levels, fB, "mixer.levelShows", {{"both", "Both"}, {"peak", "Peak"}, {"rms", "Average"}, {"vu", "VU"}, {"ppm", "PPM"}}, kinds);
+      addSegments(levels, fB, "mixer.levelShows", {{"k14", "K-14"}, {"lufsfast", "LUFS fast"}, {"lufsslow", "LUFS slow"}, {"truepeak", "True peak"}}, kinds);
       addSegments(section(p, "dB numbers"), fB, "mixer.scaleNumbers", {{"faint", "Faint"}, {"small", "Small"}, {"marks", "With marks"}, {"three", "Only three"}}, "Numbers beside each level");
     }
     View* two = a;
