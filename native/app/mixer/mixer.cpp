@@ -818,16 +818,16 @@ void MixerStrip::fxMenu(int slot, SkPoint at) {
   add("Paste after this", [P, tr, slot] { P->song()->insertFx(tr, fxClipboard(), slot + 1); P->commit(true); }).disabled = !fxClipboard().isObj();
   add("Duplicate", [P, tr, slot] { P->song()->label("Duplicate effect"); P->song()->insertFx(tr, P->song()->fxValue(tr, slot), slot + 1); P->commit(true); });
   add("Delete", [P, tr, slot] { P->song()->removeFx(tr, slot); P->commit(true); }).danger = true;
-  add("Hide the channel device slot", [P] {
+  add("Hide channel device slot", [P] {
     P->opts.fx = false;
     P->optsChanged();
     P->window()->notify("The effect slots are hidden. Mixer settings (⚙) > Effects shows them again", 0);
   });
-  add("Customise the channel device slot…", [P] { if (P->runCmd) P->runCmd("mixer.customise"); });
+  add("Customise channel device slot…", [P] { if (P->runCmd) P->runCmd("mixer.customise"); });
   items.push_back({"-"});
   if (fP->modeItems)
     if (auto modes = fP->modeItems(tr, id); !modes.empty()) add("Mode", nullptr).kids = std::move(modes);
-  if (tr >= 0 && fP->goDevice) add("Show the device", [P, tr, id] { P->goDevice(tr, id); });
+  if (tr >= 0 && fP->goDevice) add("Show device", [P, tr, id] { P->goDevice(tr, id); });
   if (slot > 0) add("Move up", [P, tr, slot] { P->song()->moveFx(tr, slot, slot - 1); P->commit(true); });
   if (slot < n - 1) add("Move down", [P, tr, slot] { P->song()->moveFx(tr, slot, slot + 1); P->commit(true); });
   add("Add effect after…", [P, tr, at] { P->openAddEffect(tr, at); });
@@ -850,14 +850,14 @@ namespace {
 struct PicInfo { const char *id, *name, *sub; };
 constexpr PicInfo kPicInfo[MixerOpts::kPics] = {
     {"stereo", "Stereoscope", "Large, in the kind picked in the settings. The pan under it becomes a plain line"},
-    {"wave", "Wave", "The sound sliding by"},
+    {"wave", "Wave", "Sound sliding by"},
     {"field", "", ""},  // gone: the stereoscope stands in its place
-    {"sgram", "Spectrogram", "The spectrum over time"},
+    {"sgram", "Spectrogram", "Spectrum over time"},
     {"meter", "", ""},  // gone
     {"spec", "Spectrum", "Every pitch, from low to high"},
     {"fun", "", ""},    // gone
-    {"eq", "EQ curve", "What the channel's EQ does to it"},
-    {"tone", "Tone", "Where the sound sits: low, middle, high"},
+    {"eq", "EQ curve", "What channel's EQ does to it"},
+    {"tone", "Tone", "Where sound sits: low, middle, high"},
     {"clash", "Clash", "Which channel fights it, and where"},
     {"punch", "Punch", "How hard it hits against how loud it is"},
     {"ride", "Ride", "Where the level drifts, so you know where to ride the fader"}};
@@ -865,7 +865,7 @@ constexpr PicInfo kPicInfo[MixerOpts::kPics] = {
 
 const char* MixerPanel::picId(int p) { return p >= 0 && p < MixerOpts::kPics ? kPicInfo[MixerOpts::picLive(p)].id : ""; }
 const char* MixerPanel::picName(int p) { return p >= 0 && p < MixerOpts::kPics ? kPicInfo[MixerOpts::picLive(p)].name : "None"; }
-const char* MixerPanel::picTip(int p) { return p >= 0 && p < MixerOpts::kPics ? kPicInfo[MixerOpts::picLive(p)].sub : "No picture, more room for the faders"; }
+const char* MixerPanel::picTip(int p) { return p >= 0 && p < MixerOpts::kPics ? kPicInfo[MixerOpts::picLive(p)].sub : "No picture, more room for faders"; }
 // a song's own picture. Songs of earlier versions: the stereo field is the stereoscope now; the level meters and the fun
 // pictures are gone, such a channel follows the Mixer again
 int MixerPanel::picOf(const std::string& id) {
@@ -939,7 +939,7 @@ std::vector<MenuItem> MixerPanel::picLookItems(int track, bool all) {
     col.sub = std::string(kPicInfo[cur].name) + ", every channel";
     for (C c : cs) {
       MenuItem m;
-      m.label = c == C::Default ? (cur == M::kStereo ? "Blue, red out of phase" : "The channel's colour") : picSchemeName(c);
+      m.label = c == C::Default ? (cur == M::kStereo ? "Blue, red out of phase" : "Channel's colour") : picSchemeName(c);
       if (c == C::Track && cur != M::kStereo) continue;  // the same as the standard
       m.check = true;
       m.checked = opts.picCol[cur] == c;
@@ -993,7 +993,7 @@ std::vector<MenuItem> MixerPanel::picLookItems(int track, bool all) {
   if (all) {
     MenuItem r;
     r.label = n ? "Reset " + std::to_string(n) + (n == 1 ? " channel" : " channels") : "Reset channels";
-    r.sub = "Channels with their own picture follow the Mixer again";
+    r.sub = "They follow Mixer again";
     r.disabled = !n;
     r.run = [this] { song()->clearPictures(); commit(false); optsChanged(); };
     items.push_back(r);
@@ -1002,13 +1002,13 @@ std::vector<MenuItem> MixerPanel::picLookItems(int track, bool all) {
   if (cur >= 0) {
     MenuItem e;
     e.label = "All channels";
-    e.sub = "This picture everywhere, own choices go away";
+    e.sub = "Replaces own choices";
     e.run = [this, cur] { opts.pic = cur; opts.picture = true; song()->clearPictures(); commit(false); optsChanged(); };
     items.push_back(e);
   }
   MenuItem l;
-  l.label = track < 0 ? "No picture on the Master" : "Like the Mixer";
-  l.sub = track < 0 ? "" : "Follows the picture chosen for every channel";
+  l.label = track < 0 ? "No picture on Master" : "Like Mixer";
+  l.sub = track < 0 ? "" : "Follows picture chosen for every channel";
   l.disabled = picOf(own) < 0;
   l.run = [this, track] { song()->setPicture(track, ""); commit(false); optsChanged(); };
   items.push_back(l);
@@ -1216,9 +1216,9 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
           bool pre = sendPre(*trk(), rid);
           MixerPanel* P = fP;
           int tr = fTrack;
-          MenuItem a; a.label = "Before the fader (pre)"; a.check = true; a.checked = pre;
+          MenuItem a; a.label = "Before fader (pre)"; a.check = true; a.checked = pre;
           a.run = [P, tr, rid] { P->song()->setSendPre(tr, rid, true); P->commit(true); };
-          MenuItem b; b.label = "After the fader (post)"; b.check = true; b.checked = !pre;
+          MenuItem b; b.label = "After fader (post)"; b.check = true; b.checked = !pre;
           b.run = [P, tr, rid] { P->song()->setSendPre(tr, rid, false); P->commit(true); };
           MenuItem x; x.label = "Remove send"; x.danger = true; x.disabled = sendLevel(*trk(), rid) <= 0;
           x.run = [P, tr, rid] { P->song()->removeSend(tr, rid); P->commit(true); };
@@ -1593,7 +1593,10 @@ void MixerStrip::wheel(Hit h, float by) {
 void MixerStrip::meter(const song::Meter& m) {
   fL = m.l;
   fR = m.r;
-  if (fP->notePeak(master() ? "@master" : trk() ? trk()->id : "", std::max(m.l, m.r))) {
+  const int shows = fP->opts.shows;
+  // with True peak chosen, the bars, the number and the clip flash go by it (never under the plain peak: it comes a moment later)
+  const float topL = shows == MixerOpts::kTruePeak ? std::max(m.l, m.tpL) : m.l, topR = shows == MixerOpts::kTruePeak ? std::max(m.r, m.tpR) : m.r;
+  if (fP->notePeak(master() ? "@master" : trk() ? trk()->id : "", std::max(topL, topR))) {
     invalidate(fPeak);
     if (master() && !fP->opts.meters) invalidate(clipRect());
   }
@@ -1610,7 +1613,7 @@ void MixerStrip::meter(const song::Meter& m) {
   if (std::fabs(m.corr - fCorr) > 0.01f) { fCorr = m.corr; if (!fStereo.isEmpty()) invalidate(fStereo); }
   if (master() && m.tp > fTpMax) { fTpMax = m.tp; if (!fTruePk.isEmpty()) invalidate(fTruePk); }
   if (master() && !fTarget.isEmpty() && std::fabs(m.lufsS - fLufsS) >= 0.05f) invalidate(fTarget);
-  if (fP->opts.clipFlash && std::max(m.l, m.r) > 1) { if (fFlashT <= 0) invalidate(); fFlashT = now(); }
+  if (fP->opts.clipFlash && std::max(topL, topR) > 1) { if (fFlashT <= 0) invalidate(); fFlashT = now(); }
   else if (fFlashT > 0 && now() - fFlashT > 0.6) { fFlashT = 0; invalidate(); }
   if (master() && !fLoud.isEmpty()) {  // the big number and the peak show one decimal: drawn again only when that changes
     auto tenth = [](float v) { return std::lround(std::clamp(v, -99.f, 99.f) * 10); };
@@ -1626,17 +1629,22 @@ void MixerStrip::meter(const song::Meter& m) {
     if (m.rms < 0) fColPow *= 0.5;  // not measured: it only falls
     else fColPow += (double(m.rms) * m.rms - fColPow) * (1 - std::exp(-dt / (fP->opts.shows == MixerOpts::kK14 ? 0.6 : 0.3)));
     const float pk = std::max(m.l, m.r);
-    const int shows = fP->opts.shows;
+    const bool lufs = shows == MixerOpts::kLufsFast || shows == MixerOpts::kLufsSlow;
     float v = (float)std::sqrt(fColPow);
+    if (lufs) {  // one number for both sides, ten times a second from the engine: the level glides to it
+      const float want = shows == MixerOpts::kLufsFast ? m.lufsM : m.lufsS;
+      fNeedle += ((want > -69.5f ? std::pow(10.f, want / 20) : 0) - fNeedle) * (float)(1 - std::exp(-dt / 0.08));
+      if (fNeedle < 0.0003f) fNeedle = 0;
+    }
     if (shows == MixerOpts::kVu) v = fNeedle += (std::max(0.f, m.rms) - fNeedle) * (float)(1 - std::exp(-dt / 0.065));  // 99 % after 300 ms
     else if (shows == MixerOpts::kPpm) v = fNeedle = std::max(pk, fNeedle * (float)std::pow(10, -11.8 * dt / 20));       // up at once, 20 dB down in 1.7 s
-    if (pk <= 1e-6f && m.rms <= 0) fNeedle = shows == MixerOpts::kPpm && m.rms == 0 ? fNeedle : 0;
+    if (!lufs && pk <= 1e-6f && m.rms <= 0) fNeedle = shows == MixerOpts::kPpm && m.rms == 0 ? fNeedle : 0;
     // each side's share of the one value; a slow needle keeps the last share while the sound is gone
     if (pk > 1e-6f) { fShare[0] = m.l / pk; fShare[1] = m.r / pk; }
     const bool slow = shows == MixerOpts::kPpm && fNeedle > 1e-4f;
-    const float al = pk > 1e-6f || slow ? faderPos(v * fShare[0]) : 0, ar = pk > 1e-6f || slow ? faderPos(v * fShare[1]) : 0;
-    const bool both = shows == MixerOpts::kPeakRms || shows == MixerOpts::kK14, peak = shows == MixerOpts::kPeakOnly;
-    const float pl = faderPos(m.l), pr = faderPos(m.r);
+    const float al = lufs ? faderPos(fNeedle) : pk > 1e-6f || slow ? faderPos(v * fShare[0]) : 0, ar = lufs ? al : pk > 1e-6f || slow ? faderPos(v * fShare[1]) : 0;
+    const bool both = shows == MixerOpts::kPeakRms || shows == MixerOpts::kK14, peak = shows == MixerOpts::kPeakOnly || shows == MixerOpts::kTruePeak;
+    const float pl = faderPos(topL), pr = faderPos(topR);
     fMeter->setAverage(peak ? pl : al, peak ? pr : ar);
     fMeter->setLevel(both || peak ? pl : al, both || peak ? pr : ar);  // on the fader's scale, so a level reads against the cap and the dB numbers
   } else fMeter->setLevel(levelPos(m.l), levelPos(m.r));
@@ -1760,7 +1768,7 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
     one.wide = 56;
     one.arrow = true;
     one.comes = 2;
-    one.tip = "The Mixer's view: Console, Focus or Stage";
+    one.tip = "Mixer's view: Console, Focus or Stage";
     one.run = [this] {
       if (!window() || !fOneView) return;
       std::vector<MenuItem> m;
@@ -1783,7 +1791,7 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
     link.wide = 58;
     link.there = [this] { return linked() > 0; };
     link.goes = 8;
-    link.say = "Unlink the selected channels";
+    link.say = "Unlink selected channels";
     link.run = [this] { selectOnly(fS->selTrack); };
     link.tip = "Linked faders: the selected channels move together, by the same dB. Click: only the first stays selected.";
     fLinkBtn = tab->addSideTool(std::move(link));
@@ -1835,11 +1843,11 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
     ref.lit = [this] { return fRefShown; };
     ref.run = [this] { if (runCmd) runCmd("ref.flip"); refChanged(); };
     ref.goes = 7;
-    ref.say = "Hear the reference song";
+    ref.say = "Hear reference song";
     ref.also = [this] {
       MenuItem line;
-      line.label = "Thin line in the Map";
-      line.sub = "the reference's spectrum behind yours";
+      line.label = "Reference line in Map";
+      line.sub = "Its spectrum behind yours";
       line.check = true;
       line.checked = fS->mapPanel() && fS->mapPanel()->refLine;
       line.run = [this] { if (runCmd) runCmd("ref.line"); };
@@ -1853,9 +1861,9 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
   }
   fSetBtn = tab->gear;
   fSetBtn->tip = "Mixer settings: what the strips show, strip width, VCA, snapshots, routing, guard";
-  tab->shut->tip = "Close the Mixer";
+  tab->shut->tip = "Close Mixer";
   tab->shut->cmd = "view.mixer";
-  fHeader->tip = "Drag the tab to move the Mixer";
+  fHeader->tip = "Drag tab to move Mixer";
 }
 
 song::Song* MixerPanel::song() const { return fS->song(); }
@@ -2045,7 +2053,7 @@ void MixerPanel::linkMove(int track, double to, bool done, bool all) {
     }
     if (!vol && !pan && was <= 0 && v <= 0) continue;  // no send there, and none comes
     if (join) S->amendNext();
-    else S->label(vol ? "Volume of the linked channels" : pan ? "Pan of the linked channels" : "Send of the linked channels");
+    else S->label(vol ? "Volume of linked channels" : pan ? "Pan of linked channels" : "Send of linked channels");
     join = true;
     if (vol || pan) {
       S->setTrackNum(i, fLinkKey.c_str(), v);
@@ -2057,7 +2065,7 @@ void MixerPanel::linkMove(int track, double to, bool done, bool all) {
     if (was <= 0 && opts.sendPre) { S->amendNext(); S->setSendPre(i, fLinkKey, true); }
   }
   if (!done) return;
-  if (!fLinkWait) S->squashSince(fLinkSteps, vol ? "Volume of the linked channels" : pan ? "Pan of the linked channels" : "Send of the linked channels");
+  if (!fLinkWait) S->squashSince(fLinkSteps, vol ? "Volume of linked channels" : pan ? "Pan of linked channels" : "Send of linked channels");
   fLink.clear();
   fLinkOf = -1;
   commit(reload);
@@ -2753,7 +2761,7 @@ bool MixerPanel::metersIdle(float k) {
   if (fMixSince >= 0 || fMatchDb != 0) mixLoudnessIn(-99, fS->playing());
   bool any = false;
   auto fall = [&](MixerStrip* s) {
-    if (!s || (s->fL <= 0 && s->fR <= 0 && s->fFlashT <= 0)) return;
+    if (!s || (s->fL <= 0 && s->fR <= 0 && s->fFlashT <= 0 && !(wantsLufs() && s->fNeedle > 0))) return;
     any = true;
     if (k >= 1) return;  // the sound still rings: its levels are what the engine says
     song::Meter m;

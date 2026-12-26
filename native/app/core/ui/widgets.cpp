@@ -1,4 +1,5 @@
 // Fortuan Native (task NUI stage 4): see widgets.h.
+#include "core/ui/title_case.h"
 #include "core/ui/widgets.h"
 #include "core/ui/type_value.h"
 #include "core/ui/notice_heard.h"
@@ -1996,12 +1997,12 @@ MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std:
     if (fIt.sub.empty()) {
       row().alignItems(1).height(index ? 26 : 22).padding(0, 11);
       if (index) YGNodeStyleSetPadding(node(), YGEdgeTop, 4);
-      add<Label>(fIt.label, 1, Label::Mut, 600)->lines(1).grow().shrink(0);
+      add<Label>(menuCaps(fIt.label), 1, Label::Mut, 600)->lines(1).grow().shrink(0);
       return;
     }
     padding(3, 11).gap(1);  // with a line or two under it that say what it is about
     if (index) YGNodeStyleSetPadding(node(), YGEdgeTop, 7);
-    add<Label>(fIt.label, 1, Label::Mut, 600)->lines(1).shrink(0);
+    add<Label>(menuCaps(fIt.label), 1, Label::Mut, 600)->lines(1).shrink(0);
     Label* s = add<Label>(fIt.sub, 0, Label::Mut);
     s->lines(4).shrink(0);
     YGNodeStyleSetMaxWidth(s->node(), 300);
@@ -2021,7 +2022,7 @@ MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std:
     two->shrink(0);
     subBox = two;
     YGNodeStyleSetMargin(two->node(), YGEdgeLeft, lead);
-    auto* l = two->add<Label>(fIt.label, 2, fIt.danger ? Label::Custom : Label::Ink, fIt.main ? 600 : 400);
+    auto* l = two->add<Label>(menuCaps(fIt.label), 2, fIt.danger ? Label::Custom : Label::Ink, fIt.main ? 600 : 400);
     if (fIt.danger) l->setColor(0xffff6b6b);
     if (fIt.disabled) l->setEnabled(false);
     l->lines(1).shrink(0);
@@ -2036,7 +2037,7 @@ MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std:
     return;
   }
   row().alignItems(1).height(24).padding(0, 10).gap(18);
-  auto* l = add<Label>(fIt.label, 2, fIt.danger ? Label::Custom : Label::Ink, fIt.main ? 600 : 400);
+  auto* l = add<Label>(menuCaps(fIt.label), 2, fIt.danger ? Label::Custom : Label::Ink, fIt.main ? 600 : 400);
   if (fIt.danger) l->setColor(0xffff6b6b);
   // task CTX: grows from its own width, not from 0: the menu is as wide as its longest row, so no row wraps
   l->oneLine();
@@ -2191,7 +2192,7 @@ MenuIcon::MenuIcon(MenuView* m, MenuItem it) : fMenu(m), fIt(std::move(it)) {
   setEnabled(!fIt.disabled);
   alignItems(1).shrink(0).height(40).padding(0, 6).minWidth(48).grow().justify(2);
   YGNodeStyleSetPadding(node(), YGEdgeBottom, 4);
-  auto* l = add<Label>(fIt.label, 1, Label::Custom);
+  auto* l = add<Label>(menuCaps(fIt.label), 1, Label::Custom);
   l->lines(1).shrink(0);
   const bool danger = fIt.danger, off = fIt.disabled, on = fIt.checked;
   l->colorFn = [danger, off, on](const Theme& t) { return off ? t.dis : danger ? 0xffff6b6b : on ? t.accent : t.lab; };

@@ -328,6 +328,8 @@ class SimEngine : public Engine {
       m.r = float(0.35 + 0.3 * std::fabs(std::cos(ph * 0.9)));
       m.corr = float(std::cos(ph * 0.3));
       m.rms = std::max(m.l, m.r) * 0.35f;
+      if (lufsOn) { m.lufsM = 20 * std::log10(std::max(m.rms, 1e-3f)); m.lufsS = m.lufsM - 3; }
+      if (truePeakOn) { m.tpL = m.l * 1.1f; m.tpR = m.r * 1.1f; m.tp = std::max(m.tpL, m.tpR); }
       if (scopesOn) {
         m.scope.resize(512);
         for (int f = 0; f < 256; ++f) {

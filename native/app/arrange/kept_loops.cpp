@@ -110,7 +110,7 @@ void ArrangeScreen::loopKept(const std::string& id) {
 void ArrangeScreen::nameLoop() {
   bool on = false;
   double a = 0, b = 0;
-  if (!fSong || !loopNow(on, a, b) || b <= a || fSong->liveOn) { if (window()) window()->notify("Set the loop first", 0); return; }
+  if (!fSong || !loopNow(on, a, b) || b <= a || fSong->liveOn) { if (window()) window()->notify("Set loop first", 0); return; }
   const int i = fSong->loopKept(a, b);
   nameKept(i < 0 ? "" : fSong->loops[(size_t)i].id, a, b);
 }

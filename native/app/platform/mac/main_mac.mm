@@ -377,6 +377,19 @@ class MacWindow : public fn::Host {
                 (*cb)(out);
               }];
   }
+  void openFolderDialog(std::function<void(std::string)> done) override {
+    NSOpenPanel* p = [NSOpenPanel openPanel];
+    p.allowsMultipleSelection = NO;
+    p.canChooseDirectories = YES;
+    p.canChooseFiles = NO;
+    p.canCreateDirectories = NO;
+    p.prompt = @"Choose";
+    auto cb = std::make_shared<std::function<void(std::string)>>(std::move(done));
+    [p beginSheetModalForWindow:window
+              completionHandler:^(NSModalResponse r) {
+                (*cb)(r == NSModalResponseOK && p.URL ? std::string(p.URL.path.UTF8String) : std::string());
+              }];
+  }
   void saveFileDialog(const std::string& suggested, std::function<void(std::string)> done) override {
     NSSavePanel* p = [NSSavePanel savePanel];
     NSString* s = nsText(suggested);
@@ -548,7 +561,7 @@ class MacWindow : public fn::Host {
   void keepAwake(bool on) override {
     if (on == (awake != nil)) return;
     if (on) awake = [NSProcessInfo.processInfo beginActivityWithOptions:NSActivityUserInitiated | NSActivityLatencyCritical | NSActivityIdleDisplaySleepDisabled
-                                                                reason:@"The song plays or records"];
+                                                                reason:@"Song plays or records"];
     else { [NSProcessInfo.processInfo endActivity:awake]; awake = nil; }
   }
   VolumeKeys keys;

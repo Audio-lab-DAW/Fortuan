@@ -110,14 +110,8 @@ void ArrangeScreen::placeOthers() {
     if (d->home || d->slide) dockMap(*d, !hid && d->slide);
     View* to = d->map->parent();
     if (std::unique_ptr<View> own = to->takeChild(d->map)) to->addChild(std::move(own));
-    showDock(*d, d->on && !(fOthersAside && d->side == MapSide::Bottom));
+    showDock(*d, d->on);
   }
-}
-
-void ArrangeScreen::otherAside(bool on) {
-  if (on == fOthersAside) return;
-  fOthersAside = on;
-  placeOthers();
 }
 
 void ArrangeScreen::moveMap(ArrMapPanel* m, MapSide s) {
@@ -158,7 +152,7 @@ bool ArrangeScreen::addMap(MapSide s) {
   listMaps();
   d->map->songChanged();
   d->map->refChanged();
-  showDock(*d, !(fOthersAside && s == MapSide::Bottom));
+  showDock(*d, true);
   if (onOtherMaps) onOtherMaps();
   return true;
 }
@@ -236,7 +230,7 @@ void ArrangeScreen::mapPlaceItems(std::vector<MenuItem>& v, ArrMapPanel* m) {
   if (!d) return;
   const bool shown = dockShown(*d);
   MenuItem to;
-  to.label = "Move the Map";
+  to.label = "Move Map";
   for (MapSide s : kMapSides) {
     MenuItem k = sideItem(s, [this, m, s] { moveMap(m, s); });
     k.check = true;
@@ -260,7 +254,7 @@ void ArrangeScreen::mapPlaceItems(std::vector<MenuItem>& v, ArrMapPanel* m) {
   }
   v.push_back(std::move(to));
   MenuItem hide;
-  hide.label = shown ? "Hide the Map" : "Show the Map";
+  hide.label = shown ? "Hide Map" : "Show Map";
   if (m == fMap) hide.shortcut = "=view.map";
   hide.run = [this, m] { toggleMap(m, true); };
   v.push_back(std::move(hide));

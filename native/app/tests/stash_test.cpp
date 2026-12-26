@@ -67,7 +67,7 @@ struct App {
     check(app->newSong(""), "a new song");
     app->showArrangement(true);
     app->showDevices(true);
-    app->devicesDock()->setBrowserWide(true);  // the wide drawer, where the views are; beside the song: browser_test
+    app->devicesDock()->setBrowserFloat("");  // the panel beside the song, where clips are dragged to and from
     settle(0.4);
   }
   void frame() {
@@ -263,7 +263,7 @@ int main(int argc, char** argv) {
   a.click(mid(a.page()->tileRect(id)), 1);
   a.png("menu.png");
   ui::View* back = a.find("Put back where it was");
-  check(back && a.find("Rename\xE2\x80\xA6") && a.find("Delete") && a.find("Listen") && a.find("Put at the playhead"), "right-click: Listen, Put at the playhead, Put back, Rename, Delete");
+  check(back && a.find("Rename\xE2\x80\xA6") && a.find("Delete") && a.find("Listen") && a.find("Put at playhead"), "right-click: Listen, Put at the playhead, Put back, Rename, Delete");
   if (back) a.click(mid(back->winRect()));
   there = false;
   for (auto& k : S->tracks[(size_t)inst].clips) there |= k.name == "Bass line" && k.start == 16;

@@ -433,7 +433,9 @@ static bool commandLine(const std::string& line) {
         const int k = al::sptap::ask(m.str("ids")); const al::sptap::Reader& q = al::sptap::reader();
         say(re + "\"ok\":true,\"shown\":" + std::to_string(k) + ",\"reports\":" + std::to_string(q.reports) + ",\"usPerReport\":" + jnum(q.reports ? std::round(q.ns / 1e3 / q.reports * 10) / 10 : 0) + "}");
     }
-    else if (c == "meters") { if (m.has("on")) E.mtWanted = m.flag("on"); if (m.has("scopes")) E.scWanted = m.flag("scopes"); if (m.flag("reset", false)) E.luReset = true;
+    else if (c == "meters") { if (m.has("on")) E.mtWanted = m.flag("on"); if (m.has("scopes")) E.scWanted = m.flag("scopes");
+        if (m.has("loud")) { const std::string w = m.str("loud"); al::gLoudWant = (w.find("lufs") != std::string::npos ? al::LOUD_LUFS : 0) | (w.find("peak") != std::string::npos ? al::LOUD_TRUEPEAK : 0); }   // of every channel: "lufs", "peak", "lufs,peak", "" = none
+        if (m.flag("reset", false)) E.luReset = true;
         if (m.has("watch")) {   // task MWV: "id,id" (at most three), "" = none
             std::vector<std::string> ids; std::string w = m.str("watch"), one;
             for (size_t i = 0; i <= w.size(); i++) { if (i == w.size() || w[i] == ',') { if (!one.empty() && ids.size() < (size_t)WATCHN) ids.push_back(one); one.clear(); } else one += w[i]; }

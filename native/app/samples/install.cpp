@@ -87,7 +87,7 @@ bool ArrangeSampleHost::insert(const Sample& s, std::string* why) {
   int t = -1;
   const size_t steps = S->history().undoSteps().size();
   const std::string id = S->addAudioClip(fArr->selTrack, buf, fArr->cursor(), s.name, &t);
-  if (id.empty()) { if (why) *why = "The clip could not be added"; return false; }
+  if (id.empty()) { if (why) *why = "Clip could not be added"; return false; }
   if (fArr->autoWarp) timing::warpNewClip(*S, id, p.L.data(), p.ch > 1 ? p.R.data() : nullptr, p.L.size(), p.sr, s.name, steps);
   fArr->selTrack = t;
   fArr->edited(true);
@@ -96,14 +96,7 @@ bool ArrangeSampleHost::insert(const Sample& s, std::string* why) {
 }
 
 void ArrangeSampleHost::pickFolder(std::function<void(const std::string&)> done) {
-  fHost.openFileDialog([done](std::vector<std::string> p) {
-    if (p.empty()) return done("");
-    std::error_code ec;
-    std::filesystem::path path(std::u8string(p[0].begin(), p[0].end()));
-    if (!std::filesystem::is_directory(path, ec)) path = path.parent_path();  // a file picked: its folder
-    auto u = path.u8string();
-    done(std::string(u.begin(), u.end()));
-  });
+  fHost.openFolderDialog([done = std::move(done)](std::string dir) { done(dir); });
 }
 
 // ---- the song as Where it clipped sees it
@@ -255,12 +248,13 @@ SamplesFeature* installSamples(frame::AppFrame& f, ui::Window& w, ui::ArrangeScr
       s->sampleHost.pickFolder([s](const std::string& d) {
         if (d.empty()) return;
         int n = s->lib.addFolder(d);
-        s->window()->notify("Sample folder added: " + std::to_string(n) + " sounds", 1);
+        s->window()->notify(n ? "Sample folder added: " + std::to_string(n) + (n == 1 ? " sound" : " sounds") : "There is no sound in this folder", n ? 1 : 0);
+        if (s->onFolder) s->onFolder(d, true);
       });
     }, "samples library import");
   C("smp.rescan", "Look for new samples", "File", [s] { s->lib.rescan(); }, "samples rescan folders");
   C("mix.whereClipped", "Where it clipped…", "View", [s] { s->openClips(); }, "clipping overs clip log red over 0 dB");
-  C("mix.clearClips", "Clear the clip log", "Edit", [s] { s->clipLog.clear(); }, "clipping overs where it clipped");
+  C("mix.clearClips", "Clear clip log", "Edit", [s] { s->clipLog.clear(); }, "clipping overs where it clipped");
   return s;
 }
 

@@ -60,6 +60,7 @@ constexpr UINT kSwapFlags = DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
 constexpr UINT kCmdBase = 1000;
 constexpr UINT kEngineReady = WM_APP + 42;  // posted by the engine's threads (wakeFromThread)
 constexpr UINT kPopMenu = WM_APP + 43;      // the menu button was clicked (popMenuBar)
+constexpr ULONG_PTR kSongHandOver = 0x421;  // WM_COPYDATA: a song path from a second copy that was started with one
 
 double nowSec() {
   using namespace std::chrono;
@@ -432,6 +433,26 @@ class WinWindow : public fn::Host {
       const wchar_t* p = buf.data() + dir.size() + 1;
       if (!*p) out.push_back(toUtf8(dir));  // one file: the whole path
       for (; *p; p += wcslen(p) + 1) out.push_back(toUtf8(dir + L"\\" + p));
+    }
+    done(out);
+  }
+  void openFolderDialog(std::function<void(std::string)> done) override {
+    std::string out;
+    IFileOpenDialog* dlg = nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg)))) {
+      FILEOPENDIALOGOPTIONS opts = 0;
+      // FORCEFILESYSTEM: only folders with a path, not "This PC" or a phone
+      if (SUCCEEDED(dlg->GetOptions(&opts))) dlg->SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR);
+      IShellItem* item = nullptr;
+      if (SUCCEEDED(dlg->Show(hwnd)) && SUCCEEDED(dlg->GetResult(&item))) {
+        PWSTR path = nullptr;
+        if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) && path) {
+          out = toUtf8(path);
+          CoTaskMemFree(path);
+        }
+        item->Release();
+      }
+      dlg->Release();
     }
     done(out);
   }
@@ -1082,6 +1103,15 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       break;  // the committed text still arrives as WM_CHAR
     }
     case WM_IME_ENDCOMPOSITION: w->core->text({"", true}); break;
+    case WM_COPYDATA: {  // a second Fortuan was started with a song (a double-click on a .421): it hands the path over and ends
+      const COPYDATASTRUCT* c = (const COPYDATASTRUCT*)lp;
+      if (!c || c->dwData != kSongHandOver || !c->lpData || c->cbData < sizeof(wchar_t) || !w || !w->core) return FALSE;
+      const std::wstring path((const wchar_t*)c->lpData, c->cbData / sizeof(wchar_t));
+      if (IsIconic(h)) ShowWindow(h, SW_RESTORE);
+      SetForegroundWindow(h);
+      w->core->openSong(toUtf8(path.c_str()));  // c_str: up to the first end mark
+      return TRUE;
+    }
     case WM_DROPFILES: {
       HDROP d = (HDROP)wp;
       UINT n = DragQueryFileW(d, 0xFFFFFFFF, nullptr, 0);
@@ -1121,6 +1151,18 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
   return DefWindowProcW(h, msg, wp, lp);
 }
 
+// The song Windows hands over when a .421 is double-clicked or opened with Fortuan: the first argument that is not a
+// switch and is a file. Empty when a check or a benchmark was asked for.
+static std::wstring songArgument() {
+  for (int i = 1; i < __argc; ++i) {
+    const std::wstring a = __wargv[i];
+    if (a.empty() || a[0] == L'-') return {};
+    const DWORD at = GetFileAttributesW(a.c_str());
+    if (at != INVALID_FILE_ATTRIBUTES && !(at & FILE_ATTRIBUTE_DIRECTORY)) return a;
+  }
+  return {};
+}
+
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   std::vector<std::string> a8;
   for (int i = 0; i < __argc; ++i) a8.push_back(toUtf8(__wargv[i]));
@@ -1137,6 +1179,17 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     if (fn::song::pluginScannerChild(__argc, av.data(), code)) return code;
   }
   #endif
+  const std::wstring song = songArgument();
+  if (!song.empty()) {  // Fortuan is open already: that one opens the song, so two copies never share the sound card
+    if (const HWND other = FindWindowW(L"FortuanNative", nullptr)) {
+      DWORD pid = 0;
+      GetWindowThreadProcessId(other, &pid);
+      AllowSetForegroundWindow(pid);
+      COPYDATASTRUCT c{kSongHandOver, (DWORD)((song.size() + 1) * sizeof(wchar_t)), (void*)song.c_str()};
+      DWORD_PTR took = 0;
+      if (SendMessageTimeoutW(other, WM_COPYDATA, 0, (LPARAM)&c, SMTO_ABORTIFHUNG, 5000, &took) && took) return 0;
+    }
+  }
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
   CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
   std::string selftest, selftestWindow, bench;
@@ -1215,6 +1268,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   ww.menusChanged();  // own keys
   ww.settingsDir();
   if (!bench.empty()) ww.core->bench().start(bench, benchTrace, benchQuit);
+  if (!song.empty() && ww.installed) ww.core->openSong(toUtf8(song));
   DragAcceptFiles(ww.hwnd, TRUE);
   BOOL dark = TRUE;
   DwmSetWindowAttribute(ww.hwnd, 20 /*DWMWA_USE_IMMERSIVE_DARK_MODE*/, &dark, sizeof(dark));

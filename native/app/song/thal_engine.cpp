@@ -378,6 +378,12 @@ class ThalEngine : public Engine {
       double pw[2] = {0, 0};
       for (Line& ln : q) {
         if (5 * i + 4 >= ln.t.size()) continue;
+        if (4 * i + 3 < ln.loud.size()) {
+          m.tpL = std::max(m.tpL, ln.loud[4 * i]);
+          m.tpR = std::max(m.tpR, ln.loud[4 * i + 1]);
+          m.lufsM = ln.loud[4 * i + 2];
+          m.lufsS = ln.loud[4 * i + 3];
+        }
         for (int s : {0, 1}) pw[s] += double(ln.t[5 * i + 2 + s]) * ln.t[5 * i + 2 + s];
         Meter::Col c{ln.t[5 * i], ln.t[5 * i + 1], {}};
         auto sc = ln.scope.find((int)i);
@@ -388,6 +394,7 @@ class ThalEngine : public Engine {
         m.cols.push_back(std::move(c));
       }
       if (!m.cols.empty()) m.scope = m.cols.back().scope;
+      m.tp = std::max(m.tpL, m.tpR);
       m.rms = averageOf(pw, m.cols.size());
       out.push_back({ids[i], std::move(m)});
     }
@@ -397,7 +404,7 @@ class ThalEngine : public Engine {
       for (const Line& ln : q)
         if (ln.m5.size() >= 4) { for (int s : {0, 1}) pw[s] += double(ln.m5[2 + s]) * ln.m5[2 + s]; m.l = std::max(m.l, ln.m5[0]); m.r = std::max(m.r, ln.m5[1]); m.cols.push_back({ln.m5[0], ln.m5[1], {}}); }
       m.rms = averageOf(pw, m.cols.size());
-      if (z.m5.size() >= 9) { m.tp = std::max(z.m5[5], z.m5[6]); m.lufsM = z.m5[7]; m.lufsS = z.m5[8]; }
+      if (z.m5.size() >= 9) { m.tp = std::max(z.m5[5], z.m5[6]); m.tpL = z.m5[5]; m.tpR = z.m5[6]; m.lufsM = z.m5[7]; m.lufsS = z.m5[8]; }
       if (z.li.size() >= 3) { m.lufsI = z.li[0]; m.lra = z.li[1]; m.tpMax = z.li[2]; }
       m.rate = z.rate;
       for (Line& ln : q) {
@@ -463,6 +470,12 @@ class ThalEngine : public Engine {
     fHold.clear();
     fPcmOn = on;
     post([on] { thal::command(std::string("{\"cmd\":\"meters\",\"on\":true,\"scopes\":") + (on ? "true" : "false") + "}"); });
+  }
+  void loudness(bool lufs, bool truePeak) override {
+    if (lufs == lufsOn && truePeak == truePeakOn) return;
+    lufsOn = lufs;
+    truePeakOn = truePeak;
+    post([q = std::string("{\"cmd\":\"meters\",\"loud\":\"") + (lufs ? "lufs" : "") + (truePeak ? ",peak" : "") + "\"}"] { thal::command(q); });
   }
   void showSpectra(const std::string& ids) override {
     spectrumIds = ids;
@@ -938,6 +951,7 @@ class ThalEngine : public Engine {
   void meterFrame(thal::MeterFrame& f) {
     Line ln;
     ln.t = std::move(f.t);
+    ln.loud = std::move(f.loud);
     ln.m5.assign(f.m, f.m + 9);
     ln.li.assign(f.li, f.li + 3);
     ln.rate = std::max(8000.0, f.rate);
@@ -1030,7 +1044,7 @@ class ThalEngine : public Engine {
   std::condition_variable fJobCv;
   std::unordered_map<std::string, std::string> fJobs;
   std::atomic<int> fJobN{0};
-  struct Line { std::vector<float> t, m5; std::unordered_map<int, std::vector<int8_t>> scope; std::vector<float> li;
+  struct Line { std::vector<float> t, loud, m5; std::unordered_map<int, std::vector<int8_t>> scope; std::vector<float> li;
                 std::vector<int16_t> pcm; std::vector<std::pair<std::string, std::vector<int16_t>>> wa; double rate = 48000; };
   std::vector<DeviceReport> fReports;
   std::vector<DeviceLevel> fLevels;

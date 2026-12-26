@@ -13,6 +13,7 @@
 #include "core/ui/win_tab.h"
 #include "../../engine/core/spec_taps.h"
 #include "../../engine/mix/meters.h"
+#include "../../engine/mix/channel_loudness.h"
 #include "../../dsp/al_loudness.h"
 #include "arrange/bar_parts.h"
 #include "arrange/loudness.h"
@@ -109,6 +110,44 @@ void measured(const std::vector<Part>& parts, double I, double range, const char
   char t[160];
   std::snprintf(t, sizeof t, "%s: %.2f LUFS, range %.1f LU", what, gotI, gotR);
   check((I > 0 || std::fabs(gotI - I) <= 0.1) && (range < 0 || std::fabs(gotR - range) <= 1), t);
+}
+// a channel's LUFS and true peak are the master's own measurement, and nothing is measured while nobody asks
+void channels() {
+  al::ChannelLoudness c;
+  al::dsp::LoudnessMeter l(44100);
+  al::dsp::TruePeak p, q;
+  std::vector<float> a(128), b(128);
+  auto fill = [&](long n) {
+    for (int i = 0; i < 128; ++i) {
+      const double t = (double)(n + i) / 44100, swell = 0.3 + 0.25 * std::sin(2 * 3.14159265 * 0.7 * t);
+      a[(size_t)i] = (float)(swell * std::sin(2 * 3.14159265 * 11025 * t + 0.785));
+      b[(size_t)i] = (float)(swell * 0.5 * std::sin(2 * 3.14159265 * 220 * t));
+    }
+  };
+  float tl = 0, tr = 0;
+  al::gLoudWant = 0;
+  fill(0);
+  c.add(a.data(), b.data(), 128, 44100);
+  c.takePeak(tl, tr);
+  check(!c.on() && tl == 0 && c.momentary() < -100, "a channel's loudness: nothing is measured while nobody asks");
+  al::gLoudWant = al::LOUD_LUFS | al::LOUD_TRUEPEAK;
+  double pl = 0, pr = 0, plain = 0;
+  for (long n = 0; n < 44100 * 5; n += 128) {
+    fill(n);
+    c.add(a.data(), b.data(), 128, 44100);
+    for (size_t i = 0; i < 128; ++i) { l.push(a[i], b[i]); pl = std::max(pl, p.push(a[i])); pr = std::max(pr, q.push(b[i])); plain = std::max(plain, (double)std::fabs(a[i])); }
+  }
+  c.takePeak(tl, tr);
+  char t[200];
+  std::snprintf(t, sizeof t, "a channel's loudness is the master's measurement: %.3f and %.3f LUFS, against %.3f and %.3f", c.momentary(), c.shortTerm(), l.momentary(), l.shortTerm());
+  check(std::fabs(c.momentary() - l.momentary()) < 0.001 && std::fabs(c.shortTerm() - l.shortTerm()) < 0.001, t);
+  std::snprintf(t, sizeof t, "and its true peak too: %.4f and %.4f, against %.4f and %.4f, the plain peak is %.4f", tl, tr, pl, pr, plain);
+  check(std::fabs(tl - pl) < 1e-5 && std::fabs(tr - pr) < 1e-5 && tl > plain * 1.2, t);
+  c.silence(0.6, 44100);
+  const double fast = c.momentary(), slow = c.shortTerm();
+  c.silence(3.2, 44100);
+  check(fast < -100 && slow > -40 && c.shortTerm() < -100, "a channel that sleeps falls silent, the fast one first");
+  al::gLoudWant = 0;
 }
 // the analyser's sound data: a 1 kHz sine lies at 1 kHz with a sensible level, equal channels correlate fully
 void tapped() {
@@ -410,6 +449,7 @@ int main(int argc, char** argv) {
     measured({{-40, 20}, {-20, 20}}, 1, 20, "Tech 3342 case 3");
   }
   if (engine <= 0) tapped();
+  if (engine <= 0) channels();
   {  // the plus-minus: none at first, wide for a sound that jumps, narrower the longer it is heard, settled for an even one
     auto heard = [](double secs, double jump) {
       ui::LoudModel m;

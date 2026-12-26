@@ -36,7 +36,9 @@ struct Meter {
   std::vector<int16_t> pcm;
   double rate = 48000;
   std::vector<std::pair<std::string, std::vector<int16_t>>> watched;
-  float tp = 0, lufsM = -70, lufsS = -70;  // the master only: true peak (linear), loudness momentary / short-term (LUFS)  // the node's last frames, interleaved L R (-127..127, scaled to its own peak); empty = none
+  // true peak (linear, the louder side; tpL, tpR each side), loudness momentary / short-term (LUFS): always of the master, of a
+  // track only while loudness() asks
+  float tp = 0, tpL = 0, tpR = 0, lufsM = -70, lufsS = -70;  // the node's last frames, interleaved L R (-127..127, scaled to its own peak); empty = none
 };
 
 // one report of a Pro EQ's live spectrum (about 30 a second, native/engine/core/eqs_spec.h): 200 log-spaced points from 10 Hz to
@@ -279,6 +281,9 @@ class Engine {
   std::vector<std::string> spectraShown;
   // stage 8: the stereo pictures (scopes) in the meter lines, only while the Mixer shows them
   virtual void scopes(bool on) { scopesOn = on; }
+  // the loudness and the true peak of every track in the meter lines, only while the Mixer's levels show them
+  virtual void loudness(bool lufs, bool truePeak) { lufsOn = lufs; truePeakOn = truePeak; }
+  bool lufsOn = false, truePeakOn = false;
   // the Pro EQs whose graph shows (device ids "f1,f2"; pre = the ones drawn Pre+Post). Asked again every second or two while
   // they show, "" = none; the engine measures nothing else. eqSpectra: the reports since the last call (false = none).
   virtual void eqSpectrum(const std::string& ids, const std::string& pre) { eqIds = ids; eqPre = pre; ++eqAsked; }

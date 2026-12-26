@@ -20,7 +20,7 @@ xset s off; xset dpms 0 0 "$DARK_AFTER"
 openbox --config-file /etc/fortuan-system/openbox.xml &
 "$L/fortuan-awake" wm   # Fortuan's window opens only once the window manager is there to make it fill the screen
 (while :; do "$L/fortuan-awake"; sleep 2; done) &
-# the Touch Bar, on a MacBook that has one
+# the Touch Bar, on a MacBook that has one: its own keys until Fortuan takes it (native/app/touchbar), and again whenever Fortuan ended
 (until [ -S /run/t1bridge/touchbar.sock ]; do sleep 2; done; systemctl --user start t1-touchbar.service) &
 app=/usr/bin/fortuan; [ -x $app ] || app=$L/fortuan-standin
 # A sound card on USB that is plugged in must be the default before Fortuan opens the sound, not a moment after it
@@ -50,6 +50,7 @@ while :; do
   "$app" & echo $! > "$XDG_RUNTIME_DIR/fortuan.pid"
   wait $!; code=$?
   [ -e "$XDG_RUNTIME_DIR/fortuan.stopping" ] && exit 0
+  [ -S /run/t1bridge/touchbar.sock ] && systemctl --user start --no-block t1-touchbar.service
   echo "Fortuan ended ($code) after $((SECONDS - t)) s"; note "Fortuan ended ($code) after $((SECONDS - t)) s"
   [ -e "$XDG_RUNTIME_DIR/fortuan.again" ] && { rm -f "$XDG_RUNTIME_DIR/fortuan.again"; continue; }   # "Restart Fortuan" in the menu
   if [ $((SECONDS - t)) -lt 10 ]; then quick=$((quick + 1)); else quick=0; fi

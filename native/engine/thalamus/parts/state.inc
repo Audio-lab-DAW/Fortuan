@@ -158,9 +158,9 @@ struct Eng {
     // task NB, meters (alengine 0.14): the meter thread raises mtTick about 60 times a second; at its next callback the
     // device's thread copies every node's sums into mt[] (one writer) and starts new sums, so the meter thread reads a
     // whole period without a lock. The master's samples go into mrL/mrR (single producer, mrW counts frames).
-    struct MtSlot { std::atomic<float> pkL{0}, pkR{0}, rmsL{0}, rmsR{0}, corr{0}; };
+    struct MtSlot { std::atomic<float> pkL{0}, pkR{0}, rmsL{0}, rmsR{0}, corr{0}, tpL{0}, tpR{0}, luM{-70}, luS{-70}; };   // tp, lu: only while al::gLoudWant asks
     static constexpr int MTN = 512;
-    MtSlot mt[MTN]; std::atomic<uint32_t> mtTick{0}, mtNodes{0}; uint32_t mtSeen = 0; std::atomic<uint64_t> mtPubGen{0};
+    MtSlot mt[MTN]; std::atomic<uint32_t> mtTick{0}, mtNodes{0}; uint32_t mtSeen = 0; std::atomic<uint64_t> mtPubGen{0}; std::chrono::steady_clock::time_point mtLast{};
     static constexpr size_t MRN = 1u << 15;
     float mrL[MRN] = {}, mrR[MRN] = {}; std::atomic<uint64_t> mrW{0};
     std::atomic<int> mrB{0}; std::atomic<int64_t> mrNs{0};   // the size of the block that came last, and when: with a big buffer the meters read it as it is heard

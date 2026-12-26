@@ -356,6 +356,9 @@ class LinuxWindow : public fn::Host {
     static constexpr SDL_DialogFileFilter kinds[] = {{"All files", "*"}, {"Fortuan songs", "421"}};
     SDL_ShowOpenFileDialog(answered, new Asked{std::move(done), this}, win, kinds, 2, nullptr, true);
   }
+  void openFolderDialog(std::function<void(std::string)> done) override {
+    SDL_ShowOpenFolderDialog(answered, new Asked{[done = std::move(done)](std::vector<std::string> v) { done(v.empty() ? "" : v[0]); }, this}, win, nullptr, false);
+  }
   void saveFileDialog(const std::string& suggested, std::function<void(std::string)> done) override {
     std::string at = suggested;
     if (at.find('/') == std::string::npos)
@@ -587,6 +590,7 @@ class LinuxWindow : public fn::Host {
     const double t = nowSec() + std::clamp(seconds, 0.01, 86400.0);
     later.insert(std::upper_bound(later.begin(), later.end(), t), t);
   }
+  void used() override { fn::platform::x11::used(SDL_GetPointerProperty(SDL_GetWindowProperties(win), SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr)); }
   void keepAwake(bool on) override { on ? SDL_DisableScreenSaver() : SDL_EnableScreenSaver(); }
   double displayHz() override {
     const SDL_DisplayMode* m = win ? SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(win)) : nullptr;

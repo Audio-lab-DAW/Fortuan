@@ -154,6 +154,7 @@ static void renderProject(float* L, float* R, int frames) {
             const auto t0 = std::chrono::steady_clock::now();
             E.mtSeen = tk; const int n = (int)std::min<size_t>(g->nodes.size(), Eng::MTN);
             int wa[WATCHN]; for (int k = 0; k < WATCHN; k++) wa[k] = E.waIdx[k].load(std::memory_order_relaxed);   // task MWV
+            const int loud = al::gLoudWant.load(std::memory_order_relaxed); const double gone = std::chrono::duration<double>(t0 - E.mtLast).count(); E.mtLast = t0;
             for (int i = 0; i < n; i++) {
                 BusNode& nd = g->nodes[i]; Eng::MtSlot& m = E.mt[i];
                 nd.watchK = -1; for (int k = 0; k < WATCHN; k++) if (wa[k] == i) nd.watchK = (int8_t)k;
@@ -161,6 +162,12 @@ static void renderProject(float* L, float* R, int frames) {
                 m.pkL.store(nd.mtPkL, std::memory_order_relaxed); m.pkR.store(nd.mtPkR, std::memory_order_relaxed);
                 m.rmsL.store((float)std::sqrt(el), std::memory_order_relaxed); m.rmsR.store((float)std::sqrt(er), std::memory_order_relaxed);
                 m.corr.store(el * er > 1e-14 ? (float)(nd.mtSlr * k / std::sqrt(el * er)) : 0.f, std::memory_order_relaxed);
+                if (loud) {   // LUFS and true peak of the channel (mix/channel_loudness.h)
+                    if (!nd.mtN) nd.mtLoud.silence(gone, g->sr);   // it was not rendered: it is silent
+                    float a = 0, b = 0; nd.mtLoud.takePeak(a, b);
+                    m.tpL.store(a, std::memory_order_relaxed); m.tpR.store(b, std::memory_order_relaxed);
+                    m.luM.store((float)std::max(-70.0, nd.mtLoud.momentary()), std::memory_order_relaxed); m.luS.store((float)std::max(-70.0, nd.mtLoud.shortTerm()), std::memory_order_relaxed);
+                }
                 if (tk % 3 == 0 && E.scWanted.load(std::memory_order_relaxed)) {   // task NB scopes: about 20 times a second
                     Eng::ScSlot& c = E.sc[i]; const float pk = std::max(nd.mtPkL, nd.mtPkR); c.ok = pk > 1e-5f ? 1 : 0; c.pk = pk;
                     if (c.ok) { const uint32_t w = nd.scW; for (int f = 0; f < BusNode::SCN; f++) { const uint32_t k = (w + (uint32_t)f) & (BusNode::SCN - 1); c.L[f] = nd.scL[k]; c.R[f] = nd.scR[k]; } }
