@@ -12,6 +12,7 @@
 #include "json.h"
 #include "rest/analysis.h"
 #include "rest/rest_util.h"
+#include "scene.h"
 
 namespace fn::rest {
 using song::Song;
@@ -82,7 +83,8 @@ void Standby::wake(double t) {
   Song* s = songOf(fApp);
   if (s) s->tidyStandby();
   if (s && fSave && !s->dirty() && markOf(*s) == fClean && s->path.size() > 4 && s->path.compare(s->path.size() - 4, 4, ".421") == 0) {
-    const auto before = std::move(Song::beforeSave), after = std::move(Song::afterSave);  // the same song: no backup, no version
+    const auto before = std::move(Song::beforeSave);
+    const auto after = std::move(Song::afterSave);  // the same song: no backup, no version
     Song::beforeSave = nullptr;
     Song::afterSave = nullptr;
     std::string err;
