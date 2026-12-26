@@ -51,6 +51,7 @@ To take Fortuan away again: in macOS's Disk Utility remove its two parts with th
 | Forgotten | after 30 minutes without use the screen goes dark (`DARK_AFTER` in `data/settings.env`); sound and controllers go on. Playing or recording holds that back (Fortuan's `keepAwake`), a note or a knob brings the picture back. Dark and the battery at 4 %: it switches off cleanly. In use: never |
 | Power button | asks: Switch off, Restart, Restart Fortuan (it saves, ends and starts again; ended hard after 10 s if it hangs), More, Go on. More: Wi-Fi, Install on this MacBook (from a stick), Stage check, About this system. The same menu stands there when Fortuan was closed |
 | Notice | a small pill in the top right corner, drawn by `fortuan-awake`, that clicks go through: the charger is out (in full for 10 s, then only the percent, until the charger is back), the battery is at 15 % or less (red), a USB sound card that was there is unplugged (red), the processor was slowed down by heat in the last half minute. Nothing else is ever shown there. The power button's menu has three lines: where the sound goes, battery, heat |
+| Touch Bar | Fortuan draws it (docs/native-ui/touch-bar.md): Esc, the song with its playhead, volume and brightness, F1 to F12 with Fn. Before Fortuan is there and after it ended, T1Bridge's own keys stand there (`t1-touchbar.service`) |
 | Wi-Fi | off at every start until it is asked for in the menu (`WIFI=on` in `data/settings.env` keeps it on) |
 | Stage check | two minutes beside the running Fortuan: how late a real-time thread wakes that wants to wake every millisecond, the hottest part, how often heat slowed the processor. In plain words, kept in `~/stage-check.txt` |
 | Session log | `~/session.log`: when the system started, with which sound card, and whenever Fortuan ended |
@@ -62,7 +63,6 @@ To take Fortuan away again: in macOS's Disk Utility remove its two parts with th
 
 - `FORTUAN_SYSTEM=1` in the environment says that it runs here: offer Switch off, Restart and Wi-Fi (`/usr/lib/fortuan-system/menu`), leave out sleep.
 - Say on its own screen what the notice in the corner says now (battery low, sound card unplugged), in its own look.
-- The Touch Bar pages: draw into T1Bridge's socket (`/run/t1bridge/touchbar.sock`, its docs/interfaces.md). Until then its own keys stand there: Esc, brightness, volume, F1 to F12 with Fn.
 
 ## Not known until it runs on the MacBook
 

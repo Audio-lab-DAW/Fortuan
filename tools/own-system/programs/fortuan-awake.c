@@ -52,6 +52,16 @@ static void used(Display* d) {
   XFlush(d);
 }
 
+// While the screen is dark a file says so: Fortuan darkens the Touch Bar with it (its pixels wear out), and lights both again
+static void tellDark(int dark) {
+  static int was = -1;
+  const char* run = getenv("XDG_RUNTIME_DIR");
+  if (dark == was || !run) return;
+  was = dark;
+  char at[300]; snprintf(at, sizeof at, "%s/fortuan.dark", run);
+  if (!dark) unlink(at); else close(open(at, O_WRONLY | O_CREAT | O_CLOEXEC, 0600));
+}
+
 // ---- controllers: listens beside Fortuan, takes nothing away from it
 static snd_seq_t* seq;
 static int port;
@@ -248,11 +258,12 @@ int main(int argc, char** argv) {
   struct pollfd p[25];
   int keys = openKeys(p, 16), found = seq != NULL;
   double nextLook = now() + 2, nextKeys = now() + 60;
+  int lidShut = 0, dark = 0;
   for (;;) {
     int n = keys;
     if (found) n += snd_seq_poll_descriptors(seq, p + keys, 8, POLLIN);
     p[n++] = (struct pollfd){ConnectionNumber(d), POLLIN, 0};
-    poll(p, n, 2000);
+    poll(p, n, dark ? 250 : 2000);   // dark, it looks more often: a key brings the picture back without a word to this program
     pillEvents(d);
     if (found) controllers(d);
     for (int i = 0; i < keys; ++i) {
@@ -260,10 +271,11 @@ int main(int argc, char** argv) {
       ssize_t r;
       while ((r = read(p[i].fd, &e, sizeof e)) == sizeof e) {
         if (e.type == EV_KEY && e.code == KEY_POWER && e.value == 1) { used(d); run(LIB "menu", "button"); }
-        if (e.type == EV_SW && e.code == SW_LID) lid(e.value);
+        if (e.type == EV_SW && e.code == SW_LID) { lid(e.value); lidShut = e.value; }
       }
       if (p[i].revents & (POLLERR | POLLHUP)) nextKeys = 0;
     }
+    tellDark(dark = lidShut || screenDark(d));
     if (now() >= nextLook) { nextLook = now() + 2; look(d); }
     if (now() >= nextKeys) {  // keyboards that came since
       for (int i = 0; i < keys; ++i) close(p[i].fd);

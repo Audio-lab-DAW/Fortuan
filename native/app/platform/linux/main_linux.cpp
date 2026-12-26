@@ -587,6 +587,7 @@ class LinuxWindow : public fn::Host {
     const double t = nowSec() + std::clamp(seconds, 0.01, 86400.0);
     later.insert(std::upper_bound(later.begin(), later.end(), t), t);
   }
+  void used() override { fn::platform::x11::used(SDL_GetPointerProperty(SDL_GetWindowProperties(win), SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr)); }
   void keepAwake(bool on) override { on ? SDL_DisableScreenSaver() : SDL_EnableScreenSaver(); }
   double displayHz() override {
     const SDL_DisplayMode* m = win ? SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(win)) : nullptr;

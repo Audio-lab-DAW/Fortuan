@@ -13,4 +13,6 @@ void* glContext();
 // SDL reads it, leaves them to a plug-in while its text field has the keyboard.
 void ownKeys(void* display, unsigned long window);
 void plugTyping(void* event, unsigned long window);
+// a dark screen comes back, and the time until it goes dark starts again
+void used(void* display);
 }  // namespace fn::platform::x11
