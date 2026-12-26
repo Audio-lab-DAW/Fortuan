@@ -33,7 +33,6 @@ WINE_START = '''#!/bin/sh
 # Wine from the home folder. Without a runtime folder this version ends at once.
 d=$(cd "$(dirname "$0")/../usr/lib/wine" && pwd)
 [ -d "$XDG_RUNTIME_DIR" ] || export XDG_RUNTIME_DIR="/run/user/$(id -u)"
-export WINESERVER="$d/wineserver64"
 exec "$d/%s "$@"
 '''
 # its release is older than the checksums GitHub writes: this one is ours
@@ -232,6 +231,8 @@ def windows(on):
             for url, sha in WINE:
                 f = fetch(url, 1 << 30, sha, 'Wine')
                 if subprocess.run(['dpkg-deb', '-x', f'/proc/self/fd/{f.fileno()}', t + '/wine'], pass_fds=[f.fileno()]).returncode: raise No('Wine could not be unpacked')
+            at = t + '/wine/usr/lib/wine/wineserver'   # a script that looks for the real one in /usr
+            os.remove(at); os.symlink('wineserver64', at)
             for name, what in (('wine', 'wine64"'), ('wineboot', 'wine64" wineboot'), ('wineserver', 'wineserver64"')):
                 with open(f'{t}/wine/bin/{name}', 'w') as o: o.write(WINE_START % what)
                 os.chmod(f'{t}/wine/bin/{name}', 0o755)
