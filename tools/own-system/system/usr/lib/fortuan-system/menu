@@ -31,6 +31,13 @@ back() {
   if why=$(sudo -n "$L/update" back); then systemctl reboot; else zenity --error --no-markup --text="$(echo "$why" | sed -n 's/^WHY=//p')"; fi
 }
 macos() { lsblk -lno PARTTYPE,TRAN 2>/dev/null | grep -qi -e 7c3457ef-0000-11aa-aa11-00306543ecac -e 48465300-0000-11aa-aa11-00306543ecac; }
+mac_first() {   # does the Mac start macOS by itself? Only read, never written: the first start line of its settings names our own part or not
+  local v=/sys/firmware/efi/efivars g=8be4df61-93ca-11d2-aa0d-00e098032b8c n u
+  n=$(od -An -tx2 -j4 -N2 "$v/BootOrder-$g" 2>/dev/null | tr -d ' ' | tr a-f A-F); [ -n "$n" ] || return 0
+  u=$(tail -c +5 "$v/LoaderDevicePartUUID-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f" 2>/dev/null | tr -d '\000-' | tr A-F a-f); [ ${#u} = 32 ] || return 0
+  u=${u:6:2}${u:4:2}${u:2:2}${u:0:2}${u:10:2}${u:8:2}${u:14:2}${u:12:2}${u:16}   # as it is written in there
+  ! od -An -v -tx1 "$v/Boot$n-$g" 2>/dev/null | tr -d ' \n' | grep -q "$u"
+}
 more() {
   local tiles=(--title More --tile "wifi|wifi|Wi-Fi||w" --tile "update|down|Update Fortuan||u")
   stick && tiles+=(--tile "install|part|Install Fortuan||i")
@@ -54,7 +61,7 @@ Your songs are safe. Restarting may help." --tile "open|open|Try Again||o") ;;
     *)      small=(--small "again|Restart Fortuan") ;;
   esac
   ask+=(--tile "restart|restart|Restart||r")
-  macos && ask+=(--tile "macos|mac|Restart in macOS||m")
+  macos && ask+=(--tile "macos|mac|Restart in macOS|$(mac_first || echo "Hold Option (⌥) while it restarts")|m")
   ask+=(--tile "off|off|Shut Down||s" "${small[@]}" --small "more|More")
   [ "$why" = button ] && ask+=(--small "cancel|Cancel")
   f=$(cat /run/fortuan/disk/data/update/failed 2>/dev/null) && [ "$why" = button ] && ask+=(--text "Fortuan $f did not start here.

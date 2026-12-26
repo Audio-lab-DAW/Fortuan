@@ -4,6 +4,7 @@ After=fortuan-session.service
 
 [Service]
 Type=exec
+KillMode=mixed
 ExecStart=/usr/lib/fortuan-system/update good
 
 [Install]

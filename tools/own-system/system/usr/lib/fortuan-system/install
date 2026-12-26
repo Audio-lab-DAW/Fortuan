@@ -23,6 +23,7 @@ set -u
 export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
 APFS=7c3457ef-0000-11aa-aa11-00306543ecac; HFS=48465300-0000-11aa-aa11-00306543ecac
 DATA=ebd0a0a2-b9e5-4433-87c0-68b6b72699c7; ESP=c12a7328-f81f-11d2-ba4b-00a0c93ec93b; LINUX=0fc63daf-8483-4772-8e79-3d69d8477de4
+. /usr/lib/fortuan-system/two-places
 START_MB=1024   # the start part: room for two systems' kernels
 MIN_GB=12       # the least that makes sense: two systems and some songs
 W=/run/fortuan/install; mkdir -p $W; chmod 700 $W
@@ -35,12 +36,27 @@ node() { case "$1" in *[0-9]) echo "${1}p$2" ;; *) echo "$1$2" ;; esac; }
 gb() { awk -v b="$1" 'BEGIN { g = b / 1e9; printf (g < 10 ? "%.1f" : "%.0f"), g }'; }
 low() { echo "$1" | tr 'A-Z' 'a-z'; }
 
+mine=$(dpkg-query -W -f='${Version}' fortuan 2>/dev/null); mine=${mine%%[-+~]*}   # the Fortuan of this stick
 ownpart=$(findmnt -no SOURCE /run/fortuan/disk) || no "Fortuan's own disk was not found."
 owndisk=/dev/$(f PKNAME "$ownpart")
 
-isapple() { case "$(low "$(f PARTTYPE "$1")")" in "$APFS"|"$HFS") true ;; *) case "$(f FSTYPE "$1")" in apfs|hfs|hfsplus) true ;; *) false ;; esac ;; esac; }
+# every kind of part that is Apple's: APFS, HFS+, Core Storage (older encrypted backups), Apple RAID, ...
+isapple() { case "$(low "$(f PARTTYPE "$1")")" in *-11aa-aa11-00306543ecac) true ;; *) case "$(f FSTYPE "$1")" in apfs|hfs|hfsplus) true ;; *) false ;; esac ;; esac; }
 parts() { lsblk -lnpo NAME,TYPE "$1" | awk '$2 == "part" { print $1 }'; }
-hasmac() { local p; for p in $(parts "$1"); do isapple "$p" && return 0; done; return 1; }
+hasmac() { local p; isapple "$1" && return 0; for p in $(parts "$1"); do isapple "$p" && return 0; done; return 1; }
+blank() { [ "$(head -c 1048576 "$1" 2>/dev/null | tr -d '\000' | head -c 1 | wc -c)" = 0 ]; }
+unknown() {   # <disk>: something is on it that this system can't name (it may be encrypted)
+  local p all; all=$(parts "$1")
+  for p in $all; do case "$(f PARTLABEL "$p")" in FORTUAN-START|Fortuan) continue ;; esac; [ -n "$(f FSTYPE "$p")" ] || blank "$p" || return 0; done
+  [ -n "$all" ] || [ -n "$(f FSTYPE "$1")" ] || [ -n "$(f PTTYPE "$1")" ] || blank "$1" || return 0
+  return 1
+}
+bring() { local x; for x in home wifi firmware settings.env; do [ -e "/run/fortuan/disk/data/$x" ] && echo "/run/fortuan/disk/data/$x"; done; true; }   # what goes along from the stick
+fits() {   # <bytes of Fortuan's place>: the system twice, the songs, and room to work
+  local d s; d=$(bring | xargs -r -d '\n' du -sbxc | tail -1 | cut -f1); s=$(stat -c %s "/run/fortuan/disk/system/$slot.squashfs")
+  need=$((${d:-0} * 21 / 20 + s * 2 + START_MB * 1048576 + 1000000000)); [ "$1" -ge "$need" ] || no "The songs of this stick don't fit there: Fortuan needs $(gb "$need") GB with them." "Too small for your songs"
+}
+slot=$(sed -n 's/.*fortuan\.system=\([ab]\).*/\1/p' /proc/cmdline); [ -n "$slot" ] || slot=a   # an updated stick runs its place b
 disks() { local d; for d in $(lsblk -dnpo NAME,TYPE | awk '$2 == "disk" { print $1 }'); do   # every disk but the one this runs from
   [ "$d" = "$owndisk" ] || { [ -n "${FORTUAN_INSTALL_ONLY:-}" ] && [ "$(f TRAN "$d")" != usb ] && [ "$d" != "$FORTUAN_INSTALL_ONLY" ]; } || echo "$d"; done; }
 fortuanon() {   # <disk>: have_start and have_own, the two parts of a Fortuan that is on it
@@ -78,6 +94,7 @@ if [ -n "$where" ]; then
   if [ "$mode" = disk ]; then
     [ -n "$usb" ] || no "This is an inside disk. Fortuan never erases a whole inside disk." "Inside disk"
     hasmac "$disk" && no "This disk has a part in a Mac format. It may hold a Time Machine backup, so it is left alone. If it is not needed any more, erase it in macOS's Disk Utility with the format ExFAT." "Mac format, maybe a backup"
+    unknown "$disk" && no "Something is on this disk that Fortuan can't read. It may be encrypted, so it is left alone. If it is not needed any more, erase it in macOS's Disk Utility with the format ExFAT." "Can't be read"
     [ "$(cat "/sys/class/block/${disk##*/}/ro")" = 0 ] || no "This disk can't be written to." "Locked"
     [ "$(f SIZE "$disk")" -ge $((MIN_GB * 1000000000)) ] || no "This disk is too small. Fortuan needs $MIN_GB GB, 40 GB or more is better for songs." "Too small"
     grep -q "^$disk" /proc/mounts && no "This disk is in use." "In use"
@@ -130,7 +147,7 @@ mbr=$(dd if="$disk" bs=1 skip=446 count=64 status=none | od -An -v -tx1 -w16 | a
 label=$(name "$target")
 
 if [ "$mode" = disk ]; then
-  size=$(f SIZE "$disk"); label=$(f MODEL "$disk")
+  size=$(f SIZE "$disk"); label=$(f MODEL "$disk"); fits "$size"
 elif [ -n "$target" ]; then
   mode=install
   fs=$(f FSTYPE "$target"); size=$(f SIZE "$target")
@@ -143,8 +160,15 @@ elif [ -n "$target" ]; then
   umount $W/look
   [ -z "$files" ] || no "The part named $label holds files ($files). Fortuan only goes into an empty part: move the files away in macOS first." "Has files in it"
   [ "$size" -ge $((MIN_GB * 1000000000)) ] || no "The part named $label is $(gb "$size") GB. Make it at least $MIN_GB GB; 40 GB or more is better for songs." "Too small"
+  fits "$size"
 else
   mode=there; target=$have_own; size=$(f SIZE "$have_own")
+  # which Fortuan is there, and which one is on this stick?
+  T=$W/to; S=$W/start; mkdir -p $T $S; modprobe -q nls_iso8859-1 nls_cp437 2>/dev/null; there=
+  if [ "$do" = look ] && mount -t ext4 -o ro,noload "$have_own" $T 2>/dev/null; then
+    mount -t vfat -o ro "$have_start" $S 2>/dev/null && { x=$(kept_place); [ -n "$x" ] && there=$(fortuan_in "$T/system/$x.squashfs"); umount $S; }
+    umount $T
+  fi
 fi
 n=$(cat "/sys/class/block/${target##*/}/partition" 2>/dev/null)
 plan=$( { echo "$table"; echo "$mode $target $ss $total $(f SERIAL "$disk")"; } | sha256sum | cut -c1-16)
@@ -153,6 +177,7 @@ if [ "$do" = look ]; then
   echo "MODE=$mode"; echo "DISK=$disk"; echo "DISK_NAME=$(f MODEL "$disk")"; echo "DISK_GB=$(gb "$(f SIZE "$disk")")"
   echo "TARGET=$target"; echo "TARGET_GB=$(gb "$size")"
   echo "TARGET_NAME=$label"
+  [ $mode = there ] && { echo "THERE=$there"; echo "MINE=$mine"; older "$mine" "$there" && echo "OLDER=yes"; }
   if [ $mode = disk ]; then   # every other disk stays
     for d in $(disks); do [ "$d" = "$disk" ] || [ "$(f SIZE "$d")" = 0 ] || echo "KEEP=$(hasmac "$d" && [ "$(f TRAN "$d")" != usb ] && echo "the MacBook's own disk, with macOS" || f MODEL "$d"), $(gb "$(f SIZE "$d")") GB"; done
   else for p in $(parts "$disk"); do
@@ -172,6 +197,7 @@ case "$do" in
   again|update) [ $mode = there ] || no "There is no Fortuan on this disk yet." ;;
   *) no "Unknown: $do" ;;
 esac
+[ "$do" = again ] && fits "$(( $(f SIZE "$have_own") + $(f SIZE "$have_start") ))"
 for b in /sys/class/power_supply/*; do
   [ "$(cat "$b/type" 2>/dev/null)" = Battery ] || continue
   [ "$(cat "$b/status" 2>/dev/null)" = Discharging ] && [ "$(cat "$b/capacity" 2>/dev/null || echo 100)" -lt 30 ] && no "The battery is low. Plug in the charger first."
@@ -248,7 +274,8 @@ fi
 
 # ---- the two parts get their contents: only $ps and $po are written from here on ----
 T=$W/to; S=$W/start; F=$W/from; mkdir -p $T $S $F
-done_() { umount $T $S $F 2>/dev/null; }
+copying=
+done_() { [ -z "$copying" ] || rm -f "$copying"; umount $T $S $F 2>/dev/null; }
 trap done_ EXIT
 modprobe -q nls_iso8859-1 nls_cp437 2>/dev/null
 mount -t vfat -o ro "$(node "$owndisk" 1)" $F || fail 30 "The stick's start part does not open."
@@ -261,31 +288,44 @@ fi
 mount -t ext4 -o noatime "$po" $T || fail 30 "Fortuan's part does not open."
 mount -t vfat "$ps" $S || fail 30 "The start part does not open."
 mkdir -p $T/system $T/data
-slot=$(sed -n 's/.*fortuan\.system=\([ab]\).*/\1/p' /proc/cmdline); [ -n "$slot" ] || slot=a   # an updated stick runs its place b
 src=/run/fortuan/disk/system/$slot.squashfs; big=$(stat -c %s $src)
+line=$(S=$F lines_of $slot | head -1); id=$(f PARTUUID "$po")
+[ -s "$line" ] || fail 30 "The stick's own start line was not found."
+[ -n "$id" ] || fail 30 "Fortuan's part has no name to start from."
+# Into which place? An empty disk: a. A Fortuan that is there: the place it does not rely on, so that it still starts
+# whatever happens in between; it stays as the spare.
+to=a; stays=
+if [ "$do" = update ]; then
+  stays=$(kept_place); [ "$stays" = a ] && to=b
+  room=$(( $(df -B1 --output=avail $T | tail -1) + $(stat -c %s $T/system/$to.squashfs 2>/dev/null || echo 0) ))
+  [ "$room" -ge $((big + 300000000)) ] || fail 10 "Not enough room there: the update needs $(gb $((big + 300000000))) GB free. Nothing was changed."
+  [ -z "$stays" ] || rescue_to $stays || fail 30 "The start menu there could not be written. The Fortuan there is as it was."
+  drop_place $to
+fi
 say "Copying the system"
-cp $src $T/system/a.new & c=$!
-while kill -0 $c 2>/dev/null; do pct $((10 + $(stat -c %s $T/system/a.new 2>/dev/null || echo 0) * 55 / big)); sleep 1; done
+copying=$T/system/$to.new
+cp $src $copying & c=$!
+while kill -0 $c 2>/dev/null; do pct $((10 + $(stat -c %s $copying 2>/dev/null || echo 0) * 55 / big)); sleep 1; done
 wait $c || fail 30 "The system could not be copied."
 sync; say "Comparing the copy with the stick"; pct 68
-cmp -s $src $T/system/a.new || fail 30 "The copy of the system is not the same as on the stick."
-mv $T/system/a.new $T/system/a.squashfs; rm -f /run/fortuan/install/to/system/b.squashfs
-say "Copying the start files"; pct 80
-id=$(f PARTUUID "$po")
-[ -n "$id" ] || fail 30 "Fortuan's part has no name to start from."
-rm -rf $S/EFI.new $S/fortuan.new $S/loader.new
-mkdir -p $S/fortuan.new/a && cp -r $F/EFI $S/EFI.new && cp -r $F/loader $S/loader.new && cp $F/fortuan/$slot/linux $F/fortuan/$slot/initrd $S/fortuan.new/a/ || fail 30 "The start files could not be copied."
-# one start line, for place a, kept for good: no tries to count
-one=$(ls $F/loader/entries/fortuan-$slot.conf $F/loader/entries/fortuan-$slot+*.conf 2>/dev/null | head -1)
-sed "s,/fortuan/$slot/,/fortuan/a/,; s/fortuan\.system=$slot/fortuan.system=a/; s/ rd.shell=0 rd.emergency=reboot panic=10//" "$one" > $W/line && rm -f /run/fortuan/install/start/loader.new/entries/fortuan-[ab].conf /run/fortuan/install/start/loader.new/entries/fortuan-[ab]+*.conf && cp $W/line $S/loader.new/entries/fortuan-a.conf || fail 30 "The start line could not be written."
-for e in $S/loader.new/entries/*.conf; do sed -i "s/fortuan\.disk=[0-9A-Fa-f-]*/fortuan.disk=$id/" "$e"; done
-grep -q "fortuan.disk=$id" $S/loader.new/entries/fortuan-a.conf || fail 30 "The start line could not be written."
-for x in EFI fortuan loader; do rm -rf "$S/$x"; mv "$S/$x.new" "$S/$x"; done
-[ -e $F/.VolumeIcon.icns ] && cp $F/.VolumeIcon.icns $S/
+cmp -s $src $copying || fail 30 "The copy of the system is not the same as on the stick."
+mv $copying $T/system/$to.squashfs && sync || fail 30 "The system could not be copied."
+copying=
 if [ "$do" != update ]; then
-  say "Taking the songs and settings of the stick along"; pct 88
-  for x in home wifi firmware settings.env; do [ -e "/run/fortuan/disk/data/$x" ] && cp -a "/run/fortuan/disk/data/$x" $T/data/; done
+  say "Taking the songs and settings of the stick along"; pct 76
+  bring | while IFS= read -r x; do cp -a "$x" $T/data/ || exit 1; done || fail 30 "The songs and settings of the stick could not all be copied. They are still on the stick: keep it."
 fi
+say "Copying the start files"; pct 88
+mkdir -p $S/fortuan/$to $S/loader/entries $S/EFI/BOOT
+cp $F/fortuan/$slot/linux $F/fortuan/$slot/initrd $S/fortuan/$to/ && sync -f $S && cmp -s $F/fortuan/$slot/linux $S/fortuan/$to/linux && cmp -s $F/fortuan/$slot/initrd $S/fortuan/$to/initrd || fail 30 "The start files could not be copied."
+x=brcmfmac43602-pcie.txt; [ -s $F/fortuan/$x ] && { put $F/fortuan/$x $S/fortuan/$x || fail 30 "The start files could not be copied."; }
+cmp -s $F/EFI/BOOT/BOOTX64.EFI $S/EFI/BOOT/BOOTX64.EFI || put $F/EFI/BOOT/BOOTX64.EFI $S/EFI/BOOT/BOOTX64.EFI || fail 30 "The start files could not be copied."
+[ -e $F/.VolumeIcon.icns ] && cp $F/.VolumeIcon.icns $S/
+# last the start lines: this system runs here at this moment, so it needs no trial
+for x in text simple repair; do
+  sed "s/fortuan\.disk=[0-9A-Fa-f-]*/fortuan.disk=$id/" $F/loader/entries/fortuan-$x.conf > $W/line && put $W/line $S/loader/entries/fortuan-$x.conf || fail 30 "The start menu could not be written."
+done
+rescue_to $to && choose_newest && write_line "$line" $to "$id" "$mine" "" "" || fail 30 "The start line could not be written."
 sync
 say "Checking that everything else is as it was"; pct 94
 marks > $W/marks.after

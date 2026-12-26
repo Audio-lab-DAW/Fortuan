@@ -319,13 +319,13 @@ if 'install' in do and not a.deb:
     mac_disk(f'{out}/none.img', 2, two)
     for x in ('efi', 'macos', 'fortuan', 'files', 'small'): os.remove(f'{t}.{x}')
     before = [mark(mac, *w) for w in where[:2]] + [mark(mac, 2 * SS, 256)]; others = {x: mark(f'{out}/{x}.img', 0, 2 << 30) for x in ('files', 'two', 'none')}
-    # two outside USB disks: one with somebody's files on it (it may be erased, after asking), one with a part in a Mac format
+    # two outside USB disks: one with somebody's files on it (it may be erased, after asking), one with an old encrypted Mac backup (Core Storage)
     outside = f'{out}/outside.img'
     with open(outside, 'wb') as f: f.truncate(13 << 30)
     subprocess.run(['sfdisk', '-q', outside], input='label: dos\ntype=c\n', text=True, check=True, stderr=subprocess.DEVNULL)
     backup = f'{out}/backup.img'
     with open(backup, 'wb') as f: f.truncate(13 << 30)
-    subprocess.run(['sfdisk', '-q', backup], input=f'label: gpt\nsize=200MiB, type={ESP}\ntype={APFS}\n', text=True, check=True)
+    subprocess.run(['sfdisk', '-q', backup], input=f'label: gpt\nsize=200MiB, type={ESP}\ntype=53746F72-6167-11AA-AA11-00306543ECAC\n', text=True, check=True)
     backup_was = mark(backup, 0, 4 << 20)
     m = Machine('install', check='fortuan.check=install', stick=True, inside=[(mac, 'mac')] + [(f'{out}/{x}.img', x) for x in ('files', 'two', 'none')], outside=[(outside, 'outside'), (backup, 'backup')])
     try:
@@ -370,6 +370,7 @@ if 'install' in do and not a.deb:
         said = dict(re.findall(r'\bCHECK (\S+) (\w*)', open(m.serial, errors='replace').read()))
         check(bool(r) and ok(r) and said.get('started-from') == 'nvme', 'without the stick, the computer starts Fortuan from its inside disk', said.get('started-from'))
         check(said.get('song-kept') == 'yes', 'a song made on the stick came along')
+        check(r.get('slot') == 'b', 'the update went beside the version that was there', r.get('slot'))
         check(r.get('failed') == '', 'no service failed there', r.get('failed'))
         m.picture('5-from-the-inside-disk')
     finally:

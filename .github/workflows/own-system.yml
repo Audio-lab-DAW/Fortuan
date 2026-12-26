@@ -98,7 +98,7 @@ jobs:
           sudo mv out/fortuan-system.img Fortuan-OS-MacBook.img; sudo chown "$(id -u):$(id -g)" Fortuan-OS-MacBook.img
           xz -T0 -2 Fortuan-OS-MacBook.img
           sha256sum Fortuan-OS-MacBook.img.xz | tee Fortuan-OS-MacBook.img.xz.sha256; ls -la Fortuan-OS-MacBook.img.xz
-          cat app.txt
+          cat app.txt; dpkg-deb -f "$DEB" Version > version.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: ${{ !cancelled() && matrix.program == 'Fortuan' && steps.pack.outcome == 'success' }}
         with:
@@ -106,6 +106,7 @@ jobs:
           path: |
             Fortuan-OS-MacBook.img.xz
             Fortuan-OS-MacBook.img.xz.sha256
+            version.txt
           compression-level: 0
           retention-days: 30
 
@@ -133,5 +134,7 @@ jobs:
         run: |
           set -euo pipefail
           [ "$TAG" != latest ] || TAG=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          # installed copies compare the tag with what they have: another version inside would be offered again and again
+          v=$(cat dist/version.txt); case "$TAG" in "fortuan-${v%%[-+~]*}-"*) ;; *) echo "The image holds Fortuan $v, the release is $TAG"; exit 1 ;; esac
           gh release upload "$TAG" dist/Fortuan-OS-MacBook.img.xz dist/Fortuan-OS-MacBook.img.xz.sha256 --repo "$GITHUB_REPOSITORY" --clobber
           python3 tools/native-app/release_page.py --repo "$GITHUB_REPOSITORY" --tag "$TAG" | tee -a "$GITHUB_STEP_SUMMARY"

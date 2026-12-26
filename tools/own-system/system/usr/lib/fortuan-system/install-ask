@@ -63,7 +63,11 @@ $keep" || exit 0
   typed "Erase $name?" "Everything on $name is deleted." erase || exit 0
   what=go ;;
 *)
-  pick=$(box --question --switch --title="Fortuan is there already" --text="Update: it gets the system and the Fortuan of this stick. Songs and settings stay.
+  there=$(get THERE); mine=$(get MINE); note="Update: it gets Fortuan ${mine:-of this stick}. Songs and settings stay, and the version there${there:+ ($there)} stays as a spare."
+  [ -n "$(get OLDER)" ] && note="Careful: this stick is older. Fortuan $there is there, the stick has $mine. Songs made with $there may not open in it.
+
+$note"
+  pick=$(box --question --switch --title="Fortuan is there already" --text="$note
 Make New: everything of Fortuan there is erased, its songs too. macOS is not touched either way." --extra-button="Make New" --extra-button="Update" --extra-button="Cancel")
   case "$pick" in
     Update) what=update ;;

@@ -11,7 +11,7 @@ export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
 DISK=/run/fortuan/disk; U=$DISK/data/update; W=/run/fortuan/update; NAME=Fortuan-OS-MacBook.img.xz
 FROM=https://api.github.com/repos/Fortuan-Audio/Fortuan/releases/latest
 [ -r $W/from ] && FROM=$(cat $W/from)   # the check in the virtual machine; /run/fortuan belongs to root
-TRIAL="rd.shell=0 rd.emergency=reboot panic=10"   # a version on trial that can't start restarts by itself, so that the tries count
+. /usr/lib/fortuan-system/two-places
 no() { echo "WHY=$1"; exit 10; }
 mkdir -p $W; chmod 700 $W
 slot=$(sed -n 's/.*fortuan\.system=\([ab]\).*/\1/p' /proc/cmdline); id=$(sed -n 's/.*fortuan\.disk=\([0-9A-Fa-f-]*\).*/\1/p' /proc/cmdline)
@@ -25,8 +25,8 @@ start_part() {   # exactly the part this start came from: systemd-boot leaves it
   # it must be on the same disk as Fortuan's own part
   [ "$(lsblk -no PKNAME "$p")" = "$(lsblk -no PKNAME "$(findmnt -no SOURCE $DISK)")" ] && echo "$p"
 }
-S=$W/start; I1=$W/image1; I2=$W/image2; loop=; E=$S/loader/entries
-tidy() { mountpoint -q $S && { sync; umount $S; }; umount $I1 $I2 2>/dev/null; [ -n "$loop" ] && losetup -d "$loop" 2>/dev/null; true; }
+S=$W/start; T=$DISK; I1=$W/image1; I2=$W/image2; loop=; busy=; E=$S/loader/entries
+tidy() { [ -z "$busy" ] || rm -f /run/fortuan/disk/data/update/image /run/fortuan/disk/system/"${other:?}".new; mountpoint -q $S && { sync; umount $S; }; umount $I1 $I2 2>/dev/null; [ -n "$loop" ] && losetup -d "$loop" 2>/dev/null; true; }
 trap tidy EXIT
 open_start() {
   local p; mkdir -p $S; p=$(start_part) || no "The start part of this disk was not found."
@@ -42,19 +42,7 @@ newest() {   # NEW, SIZE, SUM, URL of the newest release
   [[ "$SUM" =~ ^sha256:[0-9a-f]{64}$ ]] || no "The download has no checksum, so it is not used."
   SUM=${SUM#sha256:}
   [ "$SIZE" -gt 100000000 ] 2>/dev/null || no "The newest version could not be read."
-  [ "$NEW" != "$have" ] && [ "$(printf '%s\n%s\n' "$have" "$NEW" | sort -V | tail -1)" = "$NEW" ] || no "Fortuan ${have:-} is the newest version."
-}
-# the list is sorted: a version that has used up its tries last, otherwise the newest first; the first one starts
-choose() { printf 'default fortuan-[ab].conf\ntimeout 0\neditor no\nconsole-mode keep\n' > $S/loader/loader.new && sync -f $S && mv $S/loader/loader.new $S/loader/loader.conf && sync -f $S; }
-
-stamp() {   # newer than every line there is, also when the clock is wrong
-  local n l; n=$(date -u +%Y%m%d%H%M%S); l=$(sed -n 's/^version \([0-9]\{14\}\) *$/\1/p' $E/*.conf | sort -n | tail -1)
-  [ -n "$l" ] && [ "$l" -ge "$n" ] && n=$((l + 1)); echo "$n"
-}
-drop_other() {   # the free place, emptied: its start lines first, so that nothing can start it half done
-  rm -f /run/fortuan/update/start/loader/entries/fortuan-"${other:?}".conf /run/fortuan/update/start/loader/entries/fortuan-"${other:?}"+*.conf; sync -f $S
-  rm -f /run/fortuan/update/start/fortuan/"${other:?}"/linux /run/fortuan/update/start/fortuan/"${other:?}"/initrd
-  rm -f /run/fortuan/disk/system/"${other:?}".squashfs /run/fortuan/disk/system/"${other:?}".new
+  older "${have:-0}" "$NEW" || no "Fortuan ${have:-} is the newest version."
 }
 case "${1:-}" in
 look)
@@ -62,8 +50,10 @@ look)
 
 get)
   exec 9> $W/lock; flock -n 9 || no "An update is running already."
+  open_start; [ -s $E/fortuan-$slot.conf ] || no "The version you have is still on trial. Try again in a few minutes."
+  umount $S
   renice -n 19 $$ > /dev/null; ionice -c 3 -p $$ 2>/dev/null   # Fortuan always comes first
-  newest; mkdir -p $U; X=$U/$SUM.xz
+  newest; mkdir -p $U; busy=1; X=$U/$SUM.xz
   for f in $U/*.xz $U/image; do [ "$f" = "$X" ] || [ ! -f "$f" ] || rm -f "${f:?}"; done   # what an earlier try left, but not this download
   # the download, the image, the new system: all of it has to fit, and the songs still need room
   free=$(( $(df -B1 --output=avail $DISK | tail -1) + $(stat -c %s "$X" 2>/dev/null || echo 0) ))
@@ -85,49 +75,61 @@ get)
   new=$I2/system/a.squashfs; line=$I1/loader/entries/fortuan-a.conf
   [ -s $new ] && [ -s $I1/fortuan/a/linux ] && [ -s $I1/fortuan/a/initrd ] && grep -q 'fortuan\.disk=.*fortuan\.system=a' $line || no "The new system is not complete. Nothing was changed."
   open_start
+  if [ ! -r $W/have ]; then   # the check's stand-in has no version
+    v=$(fortuan_in $new); [ "$v" = "$NEW" ] || no "The download holds Fortuan ${v:-without a version} and not $NEW. Nothing was changed. Try again later."
+  fi
   # From here on the free place is written. The version that runs is not touched, only its line comes second later
   echo "# Putting it beside the running version"; echo 76
-  ls $E/fortuan-$slot.conf > /dev/null 2>&1 || no "The version you have is still on trial. Try again in a few minutes."
-  drop_other
+  [ -s $E/fortuan-$slot.conf ] || no "The version you have is still on trial. Try again in a few minutes."
+  rescue_to $slot || no "The start menu could not be written. Nothing else was changed."
+  drop_place $other
   need=$(du -sk $I1/fortuan/a | cut -f1); [ "$(df -k --output=avail $S | tail -1)" -gt $((need + 4096)) ] || no "The start part of this disk is too small for a second version. The running version is as it was."
   cp $new $DISK/system/$other.new && sync $DISK/system/$other.new && cmp -s $new $DISK/system/$other.new && mv $DISK/system/$other.new $DISK/system/$other.squashfs || no "The new system could not be copied. The running version is as it was."
   echo 90
   mkdir -p $S/fortuan/$other && cp $I1/fortuan/a/linux $I1/fortuan/a/initrd $S/fortuan/$other/ && sync -f $S && cmp -s $I1/fortuan/a/linux $S/fortuan/$other/linux && cmp -s $I1/fortuan/a/initrd $S/fortuan/$other/initrd || no "The start files could not be copied. The running version is as it was."
   sync
   echo "# Finishing"; echo 97
-  choose || no "The start line could not be written. The running version is as it was."
-  v=$(stamp); echo "$NEW" > $U/trial; rm -f $U/failed
-  { grep -vE '^(title|sort-key|version|options) ' $line | sed "s,/fortuan/a/,/fortuan/$other/,"
-    echo "title Fortuan $NEW"; echo "sort-key fortuan"; echo "version $v"
-    grep '^options ' $line | sed "s/fortuan\.disk=[0-9A-Fa-f-]*/fortuan.disk=$id/; s/fortuan\.system=a/fortuan.system=$other/; s/ *\$/ $TRIAL/"; } > $E/new.tmp
-  grep -q "fortuan.disk=$id fortuan.system=$other" $E/new.tmp && sync -f $S && mv $E/new.tmp "$E/fortuan-$other+3.conf" && sync -f $S || no "The start line could not be written. The running version is as it was."
-  tidy; loop=
-  rm -f /run/fortuan/disk/data/update/image "${X:?}"
+  choose_newest || no "The start line could not be written. The running version is as it was."
+  echo "$NEW" > $U/trial; rm -f $U/failed
+  write_line $line $other "$id" "$NEW" +3 "$TRIAL" || no "The start line could not be written. The running version is as it was."
+  rm -f "${X:?}"; tidy; loop=
   echo 100; echo "DONE=$NEW" ;;
 
 good)
+  exec 9> $W/lock; flock 9
+  rm -f /run/fortuan/disk/data/update/image /run/fortuan/disk/system/[ab].new   # what a power cut left lying there
   if ! grep -q "rd.emergency=reboot" /proc/cmdline; then   # not on trial: did a new version use up its three tries?
     [ -s $U/trial ] || exit 0
-    open_start; ls $E/fortuan-"$other"+0*.conf > /dev/null 2>&1 || exit 0
+    open_start; ls $E/fortuan-$other+0*.conf > /dev/null 2>&1 || exit 0
     echo "Fortuan $(cat $U/trial) did not run here: it is taken out"
-    drop_other; mv $U/trial $U/failed; exit 0
+    rescue_to $slot && drop_place $other && mv $U/trial $U/failed; exit 0
   fi
-  steady=0
-  for _ in $(seq 180); do
-    p=$(cat /run/user/1000/fortuan.pid 2>/dev/null); t=$(ps -o etimes= -p "${p:-0}" 2>/dev/null | tr -d ' ')
-    [ "${t:-0}" -ge 45 ] && pgrep -x Xorg > /dev/null && { steady=1; break; }
-    sleep 1
+  flock -u 9
+  menu() { pgrep -u fortuan -f "fortuan-system/menu $1" > /dev/null; }
+  # Switched off by the user before it was sure: that was no failed start, the version gets its try back
+  up=; gave=; trap 'if [ -n "$up" ] && [ -z "$gave" ]; then open_start; c=$(lines_of $slot | head -1); [ "$c" = "$E/fortuan-$slot+3.conf" ] || [ -z "$c" ] || mv "$c" "$E/fortuan-$slot+3.conf"; fi; exit 0' TERM
+  steady= ; left=180
+  while [ -z "$steady" ]; do
+    p=$(cat /run/user/1000/fortuan.pid 2>/dev/null); t=$(ps -o etimes= -p "${p:-0}" 2>/dev/null | tr -d ' '); pgrep -x Xorg > /dev/null || t=
+    if [ "${t:-0}" -ge 45 ]; then steady=1; break; fi
+    [ "${t:-0}" -ge 10 ] && up=1
+    if [ "$left" -le 0 ]; then
+      # running at this moment: it is watched on, nobody is thrown out; closed by hand: that is no failure
+      { [ -n "$t" ] && ! menu broken; } || menu ended || break
+    fi
+    left=$((left - 1)); sleep 1
   done
-  if [ $steady = 0 ]; then echo "the new version did not run steadily: restarting"; systemctl reboot; exit 1; fi
-  open_start; c=$(ls $E/fortuan-"$slot"+*.conf 2>/dev/null | head -1)
-  [ -n "$c" ] || exit 0
-  sed "s/ $TRIAL//" "$c" > $E/good.tmp && sync -f $S && mv $E/good.tmp "$E/fortuan-$slot.conf" && sync -f $S && rm -f "${c:?}" /run/fortuan/disk/data/update/trial && echo "this version is kept" ;;
+  if [ -z "$steady" ]; then gave=1; echo "the new version did not run steadily: restarting"; systemctl reboot; exit 1; fi
+  open_start; c=$(lines_of $slot | head -1)
+  case "$c" in *+*) ;; *) exit 0 ;; esac
+  t=$(mktemp); sed "s/ $TRIAL//" "$c" > "$t" && put "$t" "$E/fortuan-$slot.conf" && rm -f "${c:?}" "${t:?}" /run/fortuan/disk/data/update/trial && echo "this version is kept" ;;
 
 back)
   [ -s $DISK/system/$other.squashfs ] || no "There is no version before this one."
   open_start; o=$E/fortuan-$other.conf
   [ -s "$o" ] && [ -s $S/fortuan/$other/linux ] && [ -s $S/fortuan/$other/initrd ] || no "There is no version before this one."
-  v=$(stamp); { grep -vE '^(sort-key|version) ' "$o"; echo "sort-key fortuan"; echo "version $v"; } > $E/back.tmp && sync -f $S && mv $E/back.tmp "$o" && choose || no "The start line could not be written."
+  v=$(sed -n 's/^title Fortuan *//p' "$o")
+  choose_newest && write_line "$o" $other "$id" "$v" "" "" || no "The start line could not be written."
   echo "DONE=back" ;;
 *) no "Unknown: ${1:-}" ;;
 esac
