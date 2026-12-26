@@ -9,6 +9,9 @@ included. `test_pkg.sh` installs it, looks at the Mac, runs the installed app's 
   an app owned by root could not be replaced by its own updater.
 - **It is not moved to another copy** (`pkg/component.plist`, not relocatable): it always lands in Applications, where
   the app looks for older copies. An older version may be installed over a newer one.
-- Three pages: Introduction, Installation, Summary (`pkg/distribution.xml`, texts in `pkg/resources`). Opened by a
-  person, it opens Fortuan at the end; `installer -pkg` on a command line does not.
+- All of Apple's pages (Ilja, 26 Dec 2026): Introduction, Read Me, Licence, Destination, Type, Installation, Summary
+  (`pkg/distribution.xml`, texts in `pkg/resources`). "Install for me only" puts it into the person's own Applications
+  folder and needs no password. Opened by a person, it puts Fortuan in the Dock and opens it at the end; `installer -pkg`
+  on a command line does neither.
+- One line for the Terminal, for Mac and Linux: `curl -fsSL .../install.sh | sh` (`tools/native-app/install.sh`).
 - The package is not signed. With an Apple Developer ID, `productsign` and notarizing are two more lines in `make_pkg.sh`.
