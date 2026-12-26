@@ -1,3 +1,9 @@
+v1.866 Fortuan OS has a Files window with two sides, folders for Songs, Samples, Recordings, Exports and Plug-ins, and saving with a name and a place.
+v1.866 Fortuan OS reads USB and Mac drives, shows a small card when one is plugged in, and can keep a second copy of your songs on a drive you choose.
+v1.866 Fortuan OS can show its files in Finder over Wi-Fi and take files from a phone. Both are off until you switch them on in Files.
+v1.866 Fortuan OS runs VST3 and CLAP plug-ins, from a drive or from a shelf of free ones. Windows plug-ins are a test and off until you switch them on.
+v1.866 Songs keep a recording of every plug-in track, heard where the plug-in is missing or has stopped. A crashing plug-in no longer ends Fortuan OS.
+v1.866 Fortuan OS has a new power menu and start screen, a choice of where to install it, and updates built in.
 v1.865 One click on Update and restart downloads the update, installs it and restarts Fortuan. It waits while a song plays, records or exports.
 v1.865 Hints, tooltips, tips and settings texts are shorter and easier to read.
 v1.864 The Browser docks left or right of the song, or stands in its own window. It has a view button everywhere, shows added sample folders as a tree and has a calmer look with compact rows.
