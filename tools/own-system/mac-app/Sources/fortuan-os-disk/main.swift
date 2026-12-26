@@ -2,7 +2,8 @@
 //
 //   fortuan-os-disk look                                       the places, as JSON (reads only)
 //   fortuan-os-disk plan KIND TARGET BYTES                     the plan's number (reads only)
-//   fortuan-os-disk beside TARGET BYTES starts|alone PLAN      makes room beside macOS with Apple's diskutil
+//   fortuan-os-disk beside TARGET BYTES FILES.zip SHA256 PLAN  makes room beside macOS with Apple's diskutil, puts the files in
+//   fortuan-os-disk fill PART FILES.zip SHA256 PLAN            puts the files into room that was made before
 //   fortuan-os-disk write TARGET IMAGE.img.xz SHA256 PLAN      erases a whole outside disk and writes the image
 //
 // PLAN is a checksum over what the person was shown (DiskPlan's seal). It is made again from the disks as they are at that
@@ -104,12 +105,14 @@ do {
     if let no = p.no { throw Reason(stringLiteral: no) }
     print(number(seal(inv, p, size: size)))
 
-  case "beside" where a.count == 5 && ["starts", "alone"].contains(a[3]):
+  case "beside" where a.count == 6:
     guard let size = Int64(a[2]) else { throw Reason(stringLiteral: "The size does not fit.") }
     try alone()
     say("Checking the disk", 0.02)
-    let (before, p) = try confirmed([.beside], a[1], size, a[4])
-    let command = try besideCommand(before, p, size: size, starts: a[3] == "starts")
+    _ = try confirmed([.beside], a[1], size, a[5])
+    let files = try unpacked(URL(fileURLWithPath: a[3]), sha: a[4]); defer { files.remove() }
+    let (before, p) = try confirmed([.beside], a[1], size, a[5])
+    let command = try besideCommand(before, p, size: size)
     holdOn()
     say("Making room beside macOS", 0.1)
     let du = Process(), out = Pipe()
@@ -126,7 +129,7 @@ do {
     for turn in 0..<10 {
       if turn > 0 { sleep(3) }
       after = (try? disks())?.0
-      bad = after.map { besideProblems(before: before, after: $0, p, size: size, starts: a[3] == "starts") } ?? []
+      bad = after.map { besideProblems(before: before, after: $0, p, size: size) } ?? []
       if after != nil && (bad.isEmpty || du.terminationStatus != 0) { break }
     }
     guard let after = after else { throw Reason(stringLiteral: "macOS was asked to make room, but does not show its disks now. Restart the Mac and look in Disk Utility.") }
@@ -136,6 +139,19 @@ do {
       throw Reason(stringLiteral: "macOS could not make room. \(same ? "The disk is as it was." : "Its part got smaller without a new one beside it. This gives the room back, in Terminal: sudo diskutil apfs resizeContainer \(command[2]) 0") \(why)")
     }
     if !bad.isEmpty { throw Reason(stringLiteral: "Not as planned: " + bad.joined(separator: " ")) }
+    guard let made = after.disk(p.target).flatMap(madeParts) else { throw Reason(stringLiteral: "The new parts are not as planned.") }
+    do { try fill(made.start, own: made.own, with: files) } catch let r as Reason { throw Reason(stringLiteral: "The room is there, but the files are not in it yet: \(r.text) Choose Room for Fortuan to go on.") }
+    say("DONE", 1)
+
+  case "fill" where a.count == 5:
+    try alone()
+    say("Checking the disk", 0.02)
+    _ = try confirmed([.part], a[1], 0, a[4])
+    let files = try unpacked(URL(fileURLWithPath: a[2]), sha: a[3]); defer { files.remove() }
+    let (inv, p) = try confirmed([.part], a[1], 0, a[4])
+    guard let made = inv.disks.first(where: { $0.parts.contains { $0.id == p.target } }).flatMap(madeParts), made.own.id == p.target else { throw Reason(stringLiteral: "The room is not as it was made. Nothing was changed.") }
+    holdOn()
+    try fill(made.start, own: made.own, with: files)
     say("DONE", 1)
 
   case "write" where a.count == 5:
@@ -157,7 +173,7 @@ do {
     say("DONE", 1)
 
   default:
-    FileHandle.standardError.write(Data("fortuan-os-disk look | plan KIND TARGET BYTES | beside TARGET BYTES starts|alone PLAN | write TARGET IMAGE SHA256 PLAN\n".utf8))
+    FileHandle.standardError.write(Data("fortuan-os-disk look | plan KIND TARGET BYTES | beside TARGET BYTES FILES SHA256 PLAN | fill PART FILES SHA256 PLAN | write TARGET IMAGE SHA256 PLAN\n".utf8))
     exit(64)
   }
 } catch let r as Reason { stop(r.text)

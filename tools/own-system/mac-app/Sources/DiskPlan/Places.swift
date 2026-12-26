@@ -1,7 +1,7 @@
 // Where Fortuan OS may go. Every rule that says no is here, in one place, and each has a test.
 //
-// The inside disk: only the container macOS is running from gets smaller, by Apple's own diskutil, and one empty part named
-// FORTUAN appears behind it (and a small one, FORTUANMAC, that the Mac starts from). An outside disk or a USB stick is erased as a whole.
+// The inside disk: only the container macOS is running from gets smaller, by Apple's own diskutil, and an empty part named
+// FORTUAN appears behind it, with a small one that the Mac starts from (FORTUANMAC) and one for files (FORTUANSWAP). An outside disk or a USB stick is erased as a whole.
 import Foundation
 
 public let gigabyte: Int64 = 1_000_000_000
@@ -12,6 +12,9 @@ public let macKeeps = 25 * gigabyte              // free room that macOS keeps, 
 public let leastStick = 3_700_000_000 as Int64   // a stick sold as 4 GB; 32 GB or more is better for songs
 public let startName = "FORTUANMAC"              // the part the Mac starts from, filled from Fortuan-OS-MacBook.zip
 public let startSize = 2 * gigabyte
+public let swapName = "FORTUANSWAP"              // files for both systems
+public let swapSize = 8 * gigabyte
+public let leastRoom = leastPart + startSize + gigabyte  // beside macOS; diskutil keeps a little between parts
 
 public enum Kind: String { case beside, part, disk, stick }
 
@@ -61,7 +64,7 @@ public struct Reason: Error, Equatable, ExpressibleByStringLiteral {
   public init(stringLiteral s: String) { text = s }
 }
 
-private func isFortuan(_ p: Part) -> Bool { [partName, "FORTUAN-START", startName].contains(p.name.uppercased()) }
+private func isFortuan(_ p: Part) -> Bool { [partName, "FORTUAN-START", startName, swapName].contains(p.name.uppercased()) }
 private func isWindows(_ p: Part) -> Bool { !isFortuan(p) && (p.content == "Microsoft Basic Data" || p.content.hasPrefix("Windows")) }
 
 public func places(_ inv: Inventory, only: String? = nil) -> [Place] {
@@ -79,17 +82,22 @@ public func places(_ inv: Inventory, only: String? = nil) -> [Place] {
     beside.note = "New part, up to \(gb(beside.most))"
     let ours = d.parts.filter(isFortuan)
     if d.parts.contains(where: isWindows) { beside.no = "Windows is on this disk (Boot Camp)." }
-    else if !ours.isEmpty { beside.no = "There is a part for Fortuan already." }
+    else if !ours.isEmpty { beside.no = "Fortuan has its room already." }
     else if d.parts.last(where: { $0.content == "Apple_APFS" })?.id != part.id { beside.no = "This disk is divided in a way the app does not know." }
     else if d.size - d.parts.reduce(0, { $0 + $1.size }) > gigabyte { beside.no = "There is unused room beside macOS. Give it back to macOS first." }
     else if inv.bootMinimum == nil { beside.no = "macOS does not say how much room it can give." }
-    else if beside.most < leastPart { beside.no = "Not enough room: \(gb(leastPart + macKeeps)) have to be free." }
+    else if beside.most < leastRoom { beside.no = "Not enough room: \(gb(leastRoom + macKeeps)) have to be free." }
     else if let c = insideChecks(inv).first { beside.no = c }
 
-    // 2. a part that was made for Fortuan before: shown, not chosen. Fortuan OS moves in by itself, from a stick
+    // 2. room that was made before. Only the files for the start are missing, or put there once more; without the small part
+    // it is shown, not chosen: Fortuan OS moves in by itself, from a stick
     for p in ours where p.name.uppercased() == partName {
       var it = Place(kind: .part, target: p.id, name: p.name, note: "Part for Fortuan, \(gb(p.size))", no: nil)
-      if ours.count > 1 { it.no = "Fortuan is on this disk already." }
+      if let made = madeParts(d), made.own.id == p.id {
+        it.name = "Room for Fortuan"; it.note = "Made before, \(gb(p.size)). Fortuan OS goes in now"
+        it.no = insideChecks(inv).first
+      }
+      else if ours.count > 1 { it.no = "Fortuan is on this disk already." }
       else if p.content != "Microsoft Basic Data" { it.no = "This part has another format." }
       else if p.size < leastPart { it.no = "Too small: \(gb(leastPart)) at least." }
       else { it.no = "Ready. Make a stick: Fortuan OS moves in from it." }
@@ -136,18 +144,24 @@ public func seal(_ inv: Inventory, _ p: Place, size: Int64) -> String {
   return (["\(p.kind.rawValue) \(p.target) \(size)", "\(d.id)|\(d.plugged.map { String($0) } ?? "?")|\(d.whole)|\(d.name)|\(d.size)|\(d.scheme)|\(d.isInside.map(String.init) ?? "?")"] + parts).joined(separator: "\n")
 }
 
-/// Apple's own call that makes room: the container gets smaller, and one or two empty FAT parts take what came free.
-/// `starts`: also the small part the Mac starts from, so no stick is needed.
-public func besideCommand(_ inv: Inventory, _ p: Place, size: Int64, starts: Bool) throws -> [String] {
+/// The parts that go behind macOS's, in this order: the one the Mac starts from, Fortuan's own, and from 32 GB on one for files
+/// that macOS and Fortuan both read.
+public func newParts(_ size: Int64) -> [(name: String, format: String, size: Int64)] {
+  let swap = size >= 32 * gigabyte ? swapSize : 0
+  return [(startName, "FAT32", startSize), (partName, "FAT32", size - startSize - swap)] + (swap > 0 ? [(swapName, "ExFAT", swap)] : [])
+}
+
+/// Apple's own call that makes room: the container gets smaller, and the new empty parts take what came free.
+public func besideCommand(_ inv: Inventory, _ p: Place, size: Int64) throws -> [String] {
   guard p.kind == .beside, p.no == nil, case .success(let (_, box, part)) = insideDisk(inv) else { throw Reason(stringLiteral: p.no ?? "This place cannot be used.") }
-  guard size >= leastPart + (starts ? startSize : 0), size <= p.most else { throw Reason("The size does not fit.") }
+  guard size >= leastRoom, size <= p.most else { throw Reason("The size does not fit.") }
   // in whole 4096-byte blocks; the last part takes everything that is left ("0b")
-  let left = (box.size - size) / 4096 * 4096
-  return ["apfs", "resizeContainer", part.id, "\(left)b"] + (starts ? ["FAT32", startName, "\(startSize)b"] : []) + ["FAT32", partName, "0b"]
+  let left = (box.size - size) / 4096 * 4096, new = newParts(size)
+  return ["apfs", "resizeContainer", part.id, "\(left)b"] + new.enumerated().flatMap { [$0.element.format, $0.element.name, $0.offset == new.count - 1 ? "0b" : "\($0.element.size / 4096 * 4096)b"] }
 }
 
 /// After the call: is everything else as it was? Returns what is wrong; empty = fine.
-public func besideProblems(before: Inventory, after: Inventory, _ p: Place, size: Int64, starts: Bool) -> [String] {
+public func besideProblems(before: Inventory, after: Inventory, _ p: Place, size: Int64) -> [String] {
   guard let a = before.disk(p.target), let b = after.disk(p.target), case .success(let (_, box, part)) = insideDisk(before) else { return ["The disk was not found again."] }
   var bad: [String] = []
   for old in a.parts {
@@ -157,10 +171,18 @@ public func besideProblems(before: Inventory, after: Inventory, _ p: Place, size
       if now.id != old.id || now.content != old.content || now.size >= old.size || now.size < old.size - size - gigabyte { bad.append("macOS's part is not as planned.") }
     } else if now != old { bad.append("\(label) has changed.") }
   }
-  let new = b.parts.filter { n in !a.parts.contains { $0.uuid == n.uuid } }
-  let want = (starts ? [(startName, startSize)] : []) + [(partName, size - (starts ? startSize : 0))]
-  if new.map({ $0.name.uppercased() }) != want.map({ $0.0 }) || new.contains(where: { $0.content != "Microsoft Basic Data" }) { bad.append("The new parts are not as planned.") }
-  else if zip(new, want).contains(where: { abs($0.size - $1.1) > gigabyte }) { bad.append("The new parts have another size than planned.") }
+  let new = b.parts.filter { n in !a.parts.contains { $0.uuid == n.uuid } }, want = newParts(size)
+  if new.map({ $0.name.uppercased() }) != want.map({ $0.name }) || new.contains(where: { $0.content != "Microsoft Basic Data" || $0.uuid.isEmpty }) { bad.append("The new parts are not as planned.") }
+  else if zip(new, want).contains(where: { abs($0.size - $1.size) > gigabyte }) { bad.append("The new parts have another size than planned.") }
   if after.bootContainer != before.bootContainer || !Set(box.volumes.map { $0.id }).isSubset(of: after.containers.first(where: { $0.id == box.id })?.volumes.map { $0.id } ?? []) { bad.append("macOS's volumes are not all there.") }
   return bad
+}
+
+/// The two parts that `beside` made, both still as macOS made them. Fortuan OS changes their kind when it moves in, so a disk
+/// it lives on already has none.
+public func madeParts(_ d: Disk) -> (start: Part, own: Part)? {
+  let s = d.parts.filter { $0.name.uppercased() == startName }, o = d.parts.filter { $0.name.uppercased() == partName }
+  guard s.count == 1, o.count == 1, s[0].content == "Microsoft Basic Data", o[0].content == "Microsoft Basic Data", !s[0].uuid.isEmpty, !o[0].uuid.isEmpty,
+        abs(s[0].size - startSize) < gigabyte / 2, o[0].size >= leastPart else { return nil }
+  return (s[0], o[0])
 }

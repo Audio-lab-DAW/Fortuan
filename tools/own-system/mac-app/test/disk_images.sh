@@ -31,7 +31,7 @@ has "the real program does not offer this machine's disk" "$("$R" look)" "anothe
 diskutil apfs resizeContainer "$(diskutil info -plist / | plutil -extract APFSContainerReference raw -)" limits -plist | head -40
 
 echo "== beside macOS"
-new mac 60
+new mac 80
 diskutil partitionDisk "$D" GPT APFS "Macintosh HD" R >/dev/null
 diskutil list "$D"
 C=$(diskutil list -plist "$D" | plutil -extract AllDisksAndPartitions.0.Partitions.1.DeviceIdentifier raw -)
@@ -39,31 +39,48 @@ BOX=$(diskutil info -plist "$C" | plutil -extract APFSContainerReference raw -)
 diskutil apfs addVolume "$BOX" APFS Data >/dev/null
 dd if=/dev/urandom of="/Volumes/Data/song.421" bs=1m count=60 2>/dev/null; WAS=$(shasum -a 256 </Volumes/Data/song.421)
 OUT=$(inside look); echo "$OUT"
-SIZE=20000000000
+SIZE=33000000000
+# the files the Mac starts from, made up: a dot file, a folder in a folder, 70 MB of noise
+mkdir -p "$W/z/EFI/BOOT" "$W/z/fortuan" "$W/z/loader/entries"; echo dot >"$W/z/.fortuan-stick"; echo start >"$W/z/EFI/BOOT/BOOTX64.EFI"; echo a >"$W/z/loader/entries/a.conf"
+dd if=/dev/urandom of="$W/z/fortuan/system.squashfs" bs=1m count=70 2>/dev/null
+ZIP=$W/files.zip; (cd "$W/z" && zip -qr "$ZIP" .); ZS=$(shasum -a 256 "$ZIP" | cut -d' ' -f1)
+(cd "$W/z/EFI" && zip -qr "$W/other.zip" .); OS=$(shasum -a 256 "$W/other.zip" | cut -d' ' -f1)
+filled() {  # disk: every file, and the part Fortuan OS moves into
+  local s; s=$(diskutil list "$1" | awk '/FORTUANMAC/{print $NF}'); diskutil mount "$s" >/dev/null; local at; at=$(diskutil info -plist "$s" | plutil -extract MountPoint raw -)
+  is "every file is there" "$(cd "$W/z" && find . -type f | while read -r f; do cmp "$f" "$at/$f" || echo "$f"; done)" ""
+  is "it names the part to move into" "$(cat "$at/fortuan/first.txt")" "$(diskutil info "$(diskutil list "$1" | awk '/FORTUAN /{print $NF}')" | awk '/Partition UUID/{print $NF}')"
+  is "no files of the Mac's own kind" "$(find "$at" -name '._*' | head -3)" ""
+}
 P=$(inside plan beside "$D" $SIZE); [ ${#P} = 24 ] && ok "a plan" || no "a plan: $P"
 B4=$(table "$D")
-has "a wrong plan is refused" "$(inside beside "$D" $SIZE alone 000000000000000000000000)" "has changed since"
-has "another size than planned is refused" "$(inside beside "$D" 21000000000 alone "$P")" "has changed since"
-has "too much is refused" "$(P2=$(inside plan beside "$D" 59000000000); inside beside "$D" 59000000000 alone "$P2")" "does not fit"
-has "the real program refuses the disk image" "$(sudo "$R" beside "$D" $SIZE alone "$P")" "Nothing was changed\|not there any more\|another one"
+has "a wrong plan is refused" "$(inside beside "$D" $SIZE "$ZIP" "$ZS" 000000000000000000000000)" "has changed since"
+has "another size than planned is refused" "$(inside beside "$D" 34000000000 "$ZIP" "$ZS" "$P")" "has changed since"
+has "too much is refused" "$(P2=$(inside plan beside "$D" 79000000000); inside beside "$D" 79000000000 "$ZIP" "$ZS" "$P2")" "does not fit"
+has "a damaged download is refused" "$(inside beside "$D" $SIZE "$ZIP" "${ZS//[0-9]/a}" "$P")" "damaged"
+has "another zip is refused" "$(inside beside "$D" $SIZE "$W/other.zip" "$OS" "$P")" "not Fortuan OS"
+has "the real program refuses the disk image" "$(sudo "$R" beside "$D" $SIZE "$ZIP" "$ZS" "$P")" "Nothing was changed\|not there any more\|another one"
 is "and nothing has changed" "$(table "$D")" "$B4"
-inside beside "$D" $SIZE starts "$P" && ok "room is made" || no "room is made"
+inside beside "$D" $SIZE "$ZIP" "$ZS" "$P" && ok "room is made" || no "room is made"
 diskutil list "$D"; table "$D"
 is "the song is still there" "$(shasum -a 256 </Volumes/Data/song.421)" "$WAS"
-is "the names" "$(diskutil list -plist "$D" | plutil -convert json -o - - | python3 -c 'import json,sys;print([p.get("VolumeName","") for p in json.load(sys.stdin)["AllDisksAndPartitions"][0]["Partitions"]][2:])')" "['FORTUANMAC', 'FORTUAN']"
+is "the names" "$(diskutil list -plist "$D" | plutil -convert json -o - - | python3 -c 'import json,sys;print([p.get("VolumeName","") for p in json.load(sys.stdin)["AllDisksAndPartitions"][0]["Partitions"]][2:])')" "['FORTUANMAC', 'FORTUAN', 'FORTUANSWAP']"
+filled "$D"
 diskutil verifyDisk "$D" >/dev/null && ok "the list of parts is sound" || no "the list of parts is sound"
 diskutil verifyVolume "$BOX" | tail -2
 is "the first block names one part, as the installer wants it" "$(sudo dd if="/dev/r$D" bs=512 count=1 2>/dev/null | xxd -p -s 450 -l 49 -c 49 | tr -d '\n' | sed 's/^\(..\).*/\1/')" ee
 is "and no other" "$(sudo dd if="/dev/r$D" bs=512 count=1 2>/dev/null | xxd -p -s 462 -l 48 -c 48)" "$(printf '0%.0s' $(seq 96))"
-has "a second time is refused" "$(inside look)" "There is a part for Fortuan already"
+has "a second time is refused" "$(inside look)" "Fortuan has its room already"
+PART=$(diskutil list "$D" | awk '/FORTUAN /{print $NF}'); P=$(inside plan part "$PART" 0)
+diskutil mount "$(diskutil list "$D" | awk '/FORTUANMAC/{print $NF}')" >/dev/null; rm -rf /Volumes/FORTUANMAC/fortuan /Volumes/FORTUANMAC/EFI
+inside fill "$PART" "$ZIP" "$ZS" "$P" | tail -1; filled "$D"
 drop "$D"
 
 echo "== beside macOS, killed on the way"
-new kill 60
+new kill 80
 diskutil partitionDisk "$D" GPT APFS "Macintosh HD" R >/dev/null; sleep 1
 V=$(diskutil list -plist "$D" >/dev/null; ls -d /Volumes/Macintosh\ HD* | tail -1); dd if=/dev/urandom of="$V/song.421" bs=1m count=40 2>/dev/null; WAS=$(shasum -a 256 <"$V/song.421")
 P=$(inside plan beside "$D" $SIZE)
-(inside beside "$D" $SIZE alone "$P" >"$W/k.txt" 2>&1) &
+(inside beside "$D" $SIZE "$ZIP" "$ZS" "$P" >"$W/k.txt" 2>&1) &
 for _ in $(seq 600); do grep -q "Making room" "$W/k.txt" && break; sleep 0.1; done; sudo pkill -TERM -f "release/fortuan-os-disk beside"; sudo pkill -HUP -f "release/fortuan-os-disk beside"; wait
 for _ in $(seq 300); do grep -q "DONE\|NO:" "$W/k.txt" && break; sleep 1; done  # sudo is gone, the program is not
 tail -2 "$W/k.txt"; has "stopping the program does not stop the work" "$(cat "$W/k.txt")" "100 DONE"

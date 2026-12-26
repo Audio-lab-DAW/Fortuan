@@ -111,8 +111,8 @@ struct Window: View {
             block("Fortuan", w.size, accent, g.size.width * w.size / all)
           }
         }.frame(height: 64).padding(.vertical, 12)
-        Slider(value: Binding(get: { w.size }, set: { w.size = $0.rounded(.down) }), in: Double(leastPart / gigabyte)...max(Double(leastPart / gigabyte) + 1, w.most)).accessibilityLabel("Room for Fortuan OS in GB")
-        words("\(Int(w.size)) GB for Fortuan OS, your songs and samples.").padding(.top, 8)
+        Slider(value: Binding(get: { w.size }, set: { w.size = $0.rounded(.down) }), in: Double(leastRoom / gigabyte)...max(Double(leastRoom / gigabyte) + 1, w.most)).accessibilityLabel("Room for Fortuan OS in GB")
+        words("\(Int(w.size)) GB for Fortuan OS, your songs and samples." + (w.size >= 32 ? " 8 GB of it is a shared folder that macOS opens too." : "")).padding(.top, 8)
       }
     case .ready:
       VStack(alignment: .leading, spacing: 0) {
@@ -121,9 +121,9 @@ struct Window: View {
           words("Everything on it is deleted" + ((w.chosen?.loses.isEmpty ?? true) ? "." : ": \(w.chosen!.loses.joined(separator: ", ")).") + " This Mac's own disk is not touched.")
           Toggle("Erase \(w.chosen?.name ?? ""), \(w.chosen?.note.components(separatedBy: ", ").dropFirst().first ?? "")", isOn: $w.erase).font(.system(size: 13))
         } else {
-          line("New: an empty part of \(Int(w.size)) GB for Fortuan", true)
+          line(w.chosen?.kind == .beside ? "New: \(Int(w.size)) GB for Fortuan beside macOS" : "Fortuan OS goes into the room made before", true)
           line("Stays as it is: macOS, your files, every other part", true)
-          words("macOS makes the room itself. This can take some minutes. Keep the charger in.").padding(.top, 8)
+          words("This can take some minutes. Keep the charger in.").padding(.top, 8)
         }
       }
     case .work:
@@ -142,9 +142,10 @@ struct Window: View {
           words("Plug it into the MacBook, restart and hold Option until you see the disks. Choose Fortuan.")
           words("Without it, the MacBook starts macOS as always.")
         } else {
-          title("The room is ready")
-          words("One step is left: make a USB stick. Fortuan OS starts from it once and moves into its room.")
-          words("To give the room back to macOS, remove FORTUAN in Disk Utility.")
+          title("Restart the MacBook")
+          words("Hold Option until you see the disks. Choose EFI Boot. Fortuan OS finishes by itself.")
+          words("macOS starts as always when you choose Macintosh HD.")
+          words("To give the room back to macOS, remove the FORTUAN parts in Disk Utility.")
         }
       }
     }
@@ -159,7 +160,6 @@ struct Window: View {
     case .work: if w.failed != nil { Button("Choose Again") { w.failed = nil; w.erase = false; w.page = .place; w.look() }.buttonStyle(Push(main: true)) }
     case .done:
       Button("Quit") { NSApp.terminate(nil) }.buttonStyle(Push())
-      if !w.wipes { Button("Make a Stick") { w.chosen = nil; w.page = .place; w.look() }.buttonStyle(Push(main: true)) }
     default:
       if w.page == .checks || w.page == .place { Button("Look Again") { w.look() }.buttonStyle(Push()).disabled(w.reading) }
       if w.page != .welcome { Button("Back") { w.move(-1) }.buttonStyle(Push()) }

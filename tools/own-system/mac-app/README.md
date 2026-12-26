@@ -12,8 +12,11 @@ makes `Fortuan-OS-MacBook.pkg` from it.
 ## Rules
 
 1. What macOS does not say counts as no. Every refusal is in `Places.swift` and has a test.
-2. The MacBook's own disk is changed only by Apple's `diskutil apfs resizeContainer`: macOS gets smaller, an empty FAT part
-   `FORTUAN` appears behind it. No raw writing there, no start part (EFI), no start-up settings. macOS keeps 25 GB free.
+2. The MacBook's own disk is changed only by Apple's `diskutil apfs resizeContainer`: macOS gets smaller, new parts
+   appear behind it: `FORTUANMAC` (2 GB, the files of `Fortuan-OS-MacBook.zip`), `FORTUAN` (where Fortuan OS moves in at its
+   first start) and, from 32 GB on, `FORTUANSWAP` (8 GB, files for both systems). No raw writing there, not the Mac's own
+   start part (EFI), no start-up settings. macOS keeps 25 GB free. `fortuan/first.txt` is written last: without it nothing
+   moves in. If it stops after the parts are made, the window offers "Room for Fortuan", which only puts the files in again.
 3. Raw writing goes only to a whole outside USB disk. Time Machine disks, disks with macOS on them, Mac disks of the older
    format, Thunderbolt disks and sets of disks are refused.
 4. The disk program gets a plan number made from what the person saw. It makes the number again from the disks at that

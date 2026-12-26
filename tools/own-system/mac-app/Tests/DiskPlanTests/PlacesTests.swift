@@ -27,10 +27,10 @@ final class PlacesTests: XCTestCase {
     XCTAssertNil(p.no)
     XCTAssertEqual(p.target, "disk0")
     XCTAssertEqual(p.most, 212 * gigabyte)  // 237 free, 25 stay
-    XCTAssertEqual(try besideCommand(i, p, size: 64 * gigabyte, starts: false), ["apfs", "resizeContainer", "disk0s2", "435963174912b", "FAT32", "FORTUAN", "0b"])
-    XCTAssertEqual(try besideCommand(i, p, size: 64 * gigabyte, starts: true), ["apfs", "resizeContainer", "disk0s2", "435963174912b", "FAT32", "FORTUANMAC", "2000000000b", "FAT32", "FORTUAN", "0b"])
-    for bad in [0, -1, 11 * gigabyte, 213 * gigabyte, Int64.max] as [Int64] { XCTAssertThrowsError(try besideCommand(i, p, size: bad, starts: false), "\(bad)") }
-    XCTAssertThrowsError(try besideCommand(i, p, size: 13 * gigabyte, starts: true))  // 11 GB would be left for Fortuan
+    XCTAssertEqual(try besideCommand(i, p, size: 64 * gigabyte), ["apfs", "resizeContainer", "disk0s2", "435963174912b", "FAT32", "FORTUANMAC", "1999998976b", "FAT32", "FORTUAN", "53999996928b", "ExFAT", "FORTUANSWAP", "0b"])
+    XCTAssertEqual(try besideCommand(i, p, size: 31 * gigabyte).suffix(6), ["FAT32", "FORTUANMAC", "1999998976b", "FAT32", "FORTUAN", "0b"])
+    for bad in [0, -1, 11 * gigabyte, 14 * gigabyte, 213 * gigabyte, Int64.max] as [Int64] { XCTAssertThrowsError(try besideCommand(i, p, size: bad), "\(bad)") }
+    for g in 15...200 { XCTAssertGreaterThanOrEqual(newParts(Int64(g) * gigabyte)[1].size, leastPart); XCTAssertEqual(newParts(Int64(g) * gigabyte).reduce(0) { $0 + $1.size }, Int64(g) * gigabyte) }
   }
 
   func testDiskutilsOwnLimitCounts() {
@@ -66,9 +66,9 @@ final class PlacesTests: XCTestCase {
       var i = macbook(); change(&i)
       let p = beside(i)
       XCTAssertNotNil(p.no, what)
-      XCTAssertThrowsError(try besideCommand(i, p, size: 64 * gigabyte, starts: false), what)
+      XCTAssertThrowsError(try besideCommand(i, p, size: 64 * gigabyte), what)
       var forced = p; forced.no = nil; forced.most = 400 * gigabyte   // even a place without its no does not get past insideDisk
-      if case .failure = insideDisk(i) { XCTAssertThrowsError(try besideCommand(i, forced, size: 64 * gigabyte, starts: false), what) }
+      if case .failure = insideDisk(i) { XCTAssertThrowsError(try besideCommand(i, forced, size: 64 * gigabyte), what) }
     }
   }
 
@@ -79,8 +79,13 @@ final class PlacesTests: XCTestCase {
     i.disks[0].parts[2].size = 11 * gigabyte; XCTAssertNotNil(places(i)[1].no!.hasPrefix("Ready.") ? nil : 1)
     i.disks[0].parts[2].size = 60 * gigabyte; i.disks[0].parts[2].content = "Apple_HFS"; XCTAssertEqual(places(i)[1].no, "This part has another format.")
     i.disks[0].parts[2].content = "Microsoft Basic Data"
-    i.disks[0].parts.insert(Part(id: "disk0s4", content: "EFI", name: "FORTUANMAC", size: 2 * gigabyte, uuid: "S"), at: 2)
-    XCTAssertFalse(places(i).contains { $0.kind == .part && $0.no == nil })
+    // with the small part: Fortuan OS can go in, as often as needed
+    i.disks[0].parts.insert(Part(id: "disk0s4", content: "Microsoft Basic Data", name: "FORTUANMAC", size: 2 * gigabyte, uuid: "S"), at: 2)
+    XCTAssertEqual(places(i).filter { $0.no == nil }.map { $0.target }, ["disk0s3"])
+    for change in [{ $0.model = "MacBookPro15,1" }, { $0.onCharger = false }, { $0.backupRunning = nil }, { $0.disks[0].parts[2].content = "EFI" }, { $0.disks[0].parts[2].size = 60 * gigabyte }, { $0.disks[0].parts[2].uuid = "" },
+                   { $0.disks[0].parts[3].content = "Linux Filesystem" }, { $0.disks[0].parts[3].size = 11 * gigabyte }, { $0.disks[0].parts.append($0.disks[0].parts[3]) }, { $0.disks[0].isInside = false }] as [(inout Inventory) -> Void] {
+      var j = i; change(&j); XCTAssertFalse(places(j).contains { $0.kind == .part && $0.no == nil })
+    }
   }
 
   func testOutsideDisks() {
@@ -142,27 +147,26 @@ final class PlacesTests: XCTestCase {
     XCTAssertEqual(seal(i, Place(kind: .stick, target: "disk8", name: "", note: ""), size: 0), "")
   }
 
-  func after(_ i: Inventory, starts: Bool) -> Inventory {
+  func after(_ i: Inventory, _ size: Int64) -> Inventory {
     var j = i
-    j.disks[0].parts[1].size -= 64 * gigabyte; j.containers[0].size -= 64 * gigabyte
-    if starts { j.disks[0].parts.append(Part(id: "disk0s3", content: "Microsoft Basic Data", name: "FORTUANMAC", size: 2 * gigabyte, uuid: "S")) }
-    j.disks[0].parts.append(Part(id: starts ? "disk0s4" : "disk0s3", content: "Microsoft Basic Data", name: "FORTUAN", size: (starts ? 62 : 64) * gigabyte - 134_217_728, uuid: "F"))
+    j.disks[0].parts[1].size -= size; j.containers[0].size -= size
+    for (n, p) in newParts(size).enumerated() { j.disks[0].parts.append(Part(id: "disk0s\(n + 3)", content: "Microsoft Basic Data", name: p.name, size: p.size - 134_217_728, uuid: "N\(n)")) }
     return j
   }
   func testLookingAfterwards() {
     let i = macbook(), p = beside(i)
-    for s in [false, true] {
-      let good = after(i, starts: s)
+    for size in [20 * gigabyte, 64 * gigabyte] {
+      let good = after(i, size)
       var more = good; more.containers[0].volumes.insert(Volume(id: "disk1s7", name: "Update", roles: ["Update"], used: 0), at: 0)  // macOS makes such ones by itself
-      XCTAssertEqual(besideProblems(before: i, after: more, p, size: 64 * gigabyte, starts: s), [])
-      XCTAssertEqual(besideProblems(before: i, after: good, p, size: 64 * gigabyte, starts: s), [])
-      XCTAssertNotEqual(besideProblems(before: i, after: good, p, size: 64 * gigabyte, starts: !s), [])
-      XCTAssertNotEqual(besideProblems(before: i, after: i, p, size: 64 * gigabyte, starts: s), [])
+      XCTAssertEqual(besideProblems(before: i, after: good, p, size: size), [])
+      XCTAssertEqual(besideProblems(before: i, after: more, p, size: size), [])
+      XCTAssertNotEqual(besideProblems(before: i, after: i, p, size: size), [])
+      XCTAssertNotNil(madeParts(good.disks[0]))
       let wrong: [(inout Inventory) -> Void] = [
         { $0.disks[0].parts[0].size += 512 }, { $0.disks[0].parts.remove(at: 0) }, { $0.disks[0].parts[1].size -= 5 * gigabyte }, { $0.disks[0].parts[1].id = "disk0s9" },
-        { $0.containers[0].volumes.removeLast() }, { $0.bootContainer = "disk3" }, { $0.disks[0].parts.removeLast() }, { $0.disks[0].parts[2].content = "Apple_APFS" }, { $0.disks.removeFirst() },
+        { $0.containers[0].volumes.removeLast() }, { $0.bootContainer = "disk3" }, { $0.disks[0].parts.removeLast() }, { $0.disks[0].parts[2].content = "Apple_APFS" }, { $0.disks[0].parts[3].uuid = "" }, { $0.disks.removeFirst() },
       ]
-      for (n, w) in wrong.enumerated() { var j = good; w(&j); XCTAssertNotEqual(besideProblems(before: i, after: j, p, size: 64 * gigabyte, starts: s), [], "\(n)") }
+      for (n, w) in wrong.enumerated() { var j = good; w(&j); XCTAssertNotEqual(besideProblems(before: i, after: j, p, size: size), [], "\(n)") }
     }
   }
 }

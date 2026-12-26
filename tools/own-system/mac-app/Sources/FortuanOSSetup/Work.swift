@@ -12,7 +12,8 @@ struct Check: Identifiable { let id: Int; let text: String; let fine: Bool }
 final class Work: NSObject, ObservableObject, URLSessionDownloadDelegate {
   static let releases = "https://api.github.com/repos/Fortuan-Audio/Fortuan/releases?per_page=50"
   static let disk = "/Library/Application Support/Fortuan OS/fortuan-os-disk"
-  static let image = "Fortuan-OS-MacBook.img.xz"
+  static let image = "Fortuan-OS-MacBook.img.xz"  // for a whole disk or stick
+  static let files = "Fortuan-OS-MacBook.zip"     // for the room beside macOS
 
   @Published var page = Page.welcome
   @Published var reading = false
@@ -27,7 +28,7 @@ final class Work: NSObject, ObservableObject, URLSessionDownloadDelegate {
   @Published var failed: String?
   private var inventory = Inventory()
   private var plan = ""
-  private var kept: (file: URL, sha: String)?  // downloaded and not used yet
+  private var kept: (name: String, file: URL, sha: String)?  // downloaded and not used yet
   private var session: URLSession!
   private var got: ((Result<URL, Error>) -> Void)?
   private var timer: Timer?
@@ -85,7 +86,7 @@ final class Work: NSObject, ObservableObject, URLSessionDownloadDelegate {
   func choose(_ p: Place) {
     guard p.no == nil else { return }
     chosen = p; erase = false
-    if p.kind == .beside { size = min(max(size, Double(leastPart / gigabyte)), Double(p.most / gigabyte)) }
+    if p.kind == .beside { size = min(max(size, Double(leastRoom / gigabyte)), Double(p.most / gigabyte)) }
   }
 
   var pages: [Page] { Page.allCases.filter { $0 != .room || chosen?.kind == .beside } }
@@ -100,7 +101,7 @@ final class Work: NSObject, ObservableObject, URLSessionDownloadDelegate {
     case .welcome: return true
     case .checks: return backup && !reading && !places.isEmpty  // what is not fine greys the MacBook's own disk on the next page
     case .place: return chosen != nil && !reading
-    case .room: return size >= Double(leastPart / gigabyte) && size <= most
+    case .room: return size >= Double(leastRoom / gigabyte) && size <= most
     case .ready: return !wipes || erase
     case .work, .done: return false
     }
@@ -123,7 +124,7 @@ final class Work: NSObject, ObservableObject, URLSessionDownloadDelegate {
       ("1-welcome", set(.welcome) { w.inventory = i; w.places = DiskPlan.places(i); w.makeChecks(); w.backup = true }), ("2-checks", set(.checks)),
       ("3-where", set(.place) { w.choose(w.places[0]) }), ("4-room", set(.room) { w.size = 64 }), ("5-ready", set(.ready)),
       ("6-erase", set(.ready) { w.choose(w.places[1]) }), ("7-work", set(.work) { w.step = "Writing Fortuan OS"; w.part = 0.55 }),
-      ("8-stopped", set(.work) { w.failed = "The stick gave back something else than was written. It is probably worn out. Take another one." }), ("9-done", set(.done)),
+      ("8-stopped", set(.work) { w.failed = "The stick gave back something else than was written. It is probably worn out. Take another one." }), ("9-done", set(.done)), ("10-done-beside", set(.done) { w.choose(w.places[0]) }),
     ]
   }
   #endif
@@ -135,19 +136,25 @@ final class Work: NSObject, ObservableObject, URLSessionDownloadDelegate {
     let s = seal(inventory, p, size: bytes)
     plan = String(SHA256.hash(data: Data(s.utf8)).map { String(format: "%02x", $0) }.joined().prefix(24))
     failed = nil; page = .work; step = "Starting"; part = 0
-    if p.kind == .beside { run(["beside", p.target, "\(bytes)", "alone", plan]) }
-    else { download { [weak self] r in
+    download(wipes ? Work.image : Work.files) { [weak self] r in
+      guard let self = self else { return }
       switch r {
-      case .failure(let e): self?.fail("The download stopped. \(e.localizedDescription) Nothing was changed.")
-      case .success(let (file, sha)): self?.run(["write", p.target, file.path, sha, self?.plan ?? ""])
+      case .failure(let e): self.fail("The download stopped. \(e.localizedDescription) Nothing was changed.")
+      case .success(let (file, sha)):
+        switch p.kind {
+        case .beside: self.run(["beside", p.target, "\(self.bytes)", file.path, sha, self.plan])
+        case .part: self.run(["fill", p.target, file.path, sha, self.plan])
+        case .disk, .stick: self.run(["write", p.target, file.path, sha, self.plan])
+        }
       }
-    } }
+    }
   }
   private func fail(_ why: String) { timer?.invalidate(); failed = why }
 
-  /// The image and its checksum from the release page. The checksum decides; the disk program counts it again.
-  private func download(_ then: @escaping (Result<(URL, String), Error>) -> Void) {
-    if let k = kept, FileManager.default.fileExists(atPath: k.file.path) { part = 0.3; return then(.success((k.file, k.sha))) }
+  /// The file and its checksum from the release page. The checksum decides; the disk program counts it again.
+  private func download(_ name: String, _ then: @escaping (Result<(URL, String), Error>) -> Void) {
+    if let k = kept, k.name == name, FileManager.default.fileExists(atPath: k.file.path) { part = 0.3; return then(.success((k.file, k.sha))) }
+    forget()
     step = "Downloading Fortuan OS"
     // the newest release that has it: not every update of the app brings a new Fortuan OS
     session.dataTask(with: URL(string: Work.releases)!) { d, _, e in
@@ -156,19 +163,19 @@ final class Work: NSObject, ObservableObject, URLSessionDownloadDelegate {
         func link(_ name: String) -> URL? {
           (one["assets"] as? [[String: Any]])?.first { $0["name"] as? String == name }.flatMap { $0["browser_download_url"] as? String }.flatMap(URL.init(string:)).flatMap { $0.scheme == "https" && $0.host == "github.com" ? $0 : nil }
         }
-        if let image = link(Work.image), let sums = link(Work.image + ".sha256") { return self.fetch(image, sums, then) }
+        if let file = link(name), let sums = link(name + ".sha256") { return self.fetch(name, file, sums, then) }
       }
       DispatchQueue.main.async { then(.failure(e ?? URLError(.fileDoesNotExist))) }
     }.resume()
   }
-  private func fetch(_ image: URL, _ sums: URL, _ then: @escaping (Result<(URL, String), Error>) -> Void) {
+  private func fetch(_ name: String, _ file: URL, _ sums: URL, _ then: @escaping (Result<(URL, String), Error>) -> Void) {
     session.dataTask(with: sums) { d, r, e in
       let sha = d.flatMap { String(data: $0, encoding: .utf8) }?.split(whereSeparator: { $0.isWhitespace }).first.map { $0.lowercased() } ?? ""
       guard (r as? HTTPURLResponse)?.statusCode == 200, sha.count == 64, sha.allSatisfy({ $0.isHexDigit }) else {
         DispatchQueue.main.async { then(.failure(e ?? URLError(.fileDoesNotExist))) }; return
       }
-      self.got = { r in DispatchQueue.main.async { if case .success(let f) = r { self.kept = (f, sha) }; then(r.map { ($0, sha) }) } }
-      self.session.downloadTask(with: image).resume()
+      self.got = { r in DispatchQueue.main.async { if case .success(let f) = r { self.kept = (name, f, sha) }; then(r.map { ($0, sha) }) } }
+      self.session.downloadTask(with: file).resume()
     }.resume()
   }
   func urlSession(_ s: URLSession, downloadTask t: URLSessionDownloadTask, didWriteData: Int64, totalBytesWritten n: Int64, totalBytesExpectedToWrite all: Int64) {
@@ -177,7 +184,7 @@ final class Work: NSObject, ObservableObject, URLSessionDownloadDelegate {
   }
   func urlSession(_ s: URLSession, downloadTask t: URLSessionDownloadTask, didFinishDownloadingTo at: URL) {
     guard (t.response as? HTTPURLResponse)?.statusCode == 200 else { got?(.failure(URLError(.badServerResponse))); got = nil; return }
-    let to = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".img.xz")
+    let to = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     got?(Result { try FileManager.default.moveItem(at: at, to: to); return to }); got = nil
   }
   func urlSession(_ s: URLSession, task: URLSessionTask, didCompleteWithError e: Error?) { if let e = e { got?(.failure(e)); got = nil } }
