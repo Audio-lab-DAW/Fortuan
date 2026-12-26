@@ -11,9 +11,10 @@ if echo "$out" | grep -q '^DONE='; then
 
 It restarts now. Hold the Option key (⌥) and choose EFI Boot to start Fortuan."
 else
+  as="macOS is as it was."; echo "$out" | grep -q '^OTHERS=changed' && as=
   box --info --ok-label="Restart in macOS" --text="${why:-It stopped without saying why.}
 
-macOS is as it was."
+$as"
 fi
 systemctl reboot
 sleep 60

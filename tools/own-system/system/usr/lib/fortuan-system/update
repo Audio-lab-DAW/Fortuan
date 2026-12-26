@@ -8,6 +8,7 @@
 #   update back            the version before is the one that starts from now on
 set -u
 export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
+trap '' PIPE   # the window that shows how far it is may go away: the work goes on
 DISK=/run/fortuan/disk; U=$DISK/data/update; W=/run/fortuan/update; NAME=Fortuan-OS-MacBook.img.xz
 FROM=https://api.github.com/repos/Fortuan-Audio/Fortuan/releases/latest
 [ -r $W/from ] && FROM=$(cat $W/from)   # the check in the virtual machine; /run/fortuan belongs to root
@@ -25,8 +26,9 @@ start_part() {   # exactly the part this start came from: systemd-boot leaves it
   [ -n "$u" ] && p=$(lsblk -lnpo NAME,PARTUUID "/dev/$(lsblk -no PKNAME "$(findmnt -no SOURCE $DISK)")" | awk -v u="$u" 'tolower($2) == u { print $1 }') || return 1
   [ "$(echo "$p" | wc -l)" = 1 ] && [ -b "$p" ] && echo "$p"
 }
-S=$W/start; T=$DISK; I1=$W/image1; I2=$W/image2; loop=; busy=; E=$S/loader/entries
-tidy() { [ -z "$busy" ] || rm -f /run/fortuan/disk/data/update/image /run/fortuan/disk/system/"${other:?}".new; mountpoint -q $S && { sync; umount $S; }; umount $I1 $I2 2>/dev/null; [ -n "$loop" ] && losetup -d "$loop" 2>/dev/null; true; }
+S=$W/start.$$; T=$DISK; I1=$W/image1.$$; I2=$W/image2.$$; R=$W/release.$$   # its own folders: two of these never take each other's away
+loop=; busy=; E=$S/loader/entries
+tidy() { [ -z "$busy" ] || rm -f /run/fortuan/disk/data/update/image /run/fortuan/disk/system/"${other:?}".new; mountpoint -q $S && { sync; umount $S; }; umount $I1 $I2 2>/dev/null; [ -n "$loop" ] && losetup -d "$loop" 2>/dev/null; rmdir $S $I1 $I2 2>/dev/null; rm -f "${R:?}"; true; }
 trap tidy EXIT
 open_start() {
   local p; mkdir -p $S; p=$(start_part) || no "The start part of this disk was not found."
@@ -34,9 +36,9 @@ open_start() {
   [ -d $E ] || no "The start part of this disk is not as expected."
 }
 newest() {   # NEW, SIZE, SUM, URL of the newest release
-  curl -fsSL --connect-timeout 10 --max-time 30 --proto '=https,file' "$FROM" -o $W/release.json || no "GitHub can't be reached. Check the Wi-Fi."
-  NEW=$(jq -r '.tag_name // empty' $W/release.json | sed -n 's/^fortuan-\([0-9][0-9.]*\)-.*/\1/p')
-  read -r SIZE SUM URL < <(jq -r --arg n $NAME '.assets[]? | select(.name == $n) | "\(.size) \(.digest // "none") \(.browser_download_url)"' $W/release.json)
+  curl -fsSL --connect-timeout 10 --max-time 30 --proto '=https,file' "$FROM" -o $R || no "GitHub can't be reached. Check the Wi-Fi."
+  NEW=$(jq -r '.tag_name // empty' $R | sed -n 's/^fortuan-\([0-9][0-9.]*\)-.*/\1/p')
+  read -r SIZE SUM URL < <(jq -r --arg n $NAME '.assets[]? | select(.name == $n) | "\(.size) \(.digest // "none") \(.browser_download_url)"' $R)
   [ -n "$NEW" ] || no "The newest version could not be read."
   [ -n "${URL:-}" ] || no "Fortuan $NEW is out, but not yet for Fortuan OS. Look again later."
   [[ "$SUM" =~ ^sha256:[0-9a-f]{64}$ ]] || no "The download has no checksum, so it is not used."
@@ -82,8 +84,8 @@ get)
   echo "# Putting it beside the running version"; echo 76
   [ -s $E/fortuan-$slot.conf ] || no "The version you have is still on trial. Try again in a few minutes."
   rescue_to $slot || no "The start menu could not be written. Nothing else was changed."
+  need=$(du -sk $I1/fortuan/a | cut -f1); old=$(du -sk $S/fortuan/$other 2>/dev/null | cut -f1); [ $(( $(df -k --output=avail $S | tail -1) + ${old:-0} )) -gt $((need + 4096)) ] || no "The start part of this disk is too small for a second version. The running version is as it was."
   drop_place $other
-  need=$(du -sk $I1/fortuan/a | cut -f1); [ "$(df -k --output=avail $S | tail -1)" -gt $((need + 4096)) ] || no "The start part of this disk is too small for a second version. The running version is as it was."
   cp $new $DISK/system/$other.new && sync $DISK/system/$other.new && cmp -s $new $DISK/system/$other.new && mv $DISK/system/$other.new $DISK/system/$other.squashfs || no "The new system could not be copied. The running version is as it was."
   echo 90
   mkdir -p $S/fortuan/$other && cp $I1/fortuan/a/linux $I1/fortuan/a/initrd $S/fortuan/$other/ && sync -f $S && cmp -s $I1/fortuan/a/linux $S/fortuan/$other/linux && cmp -s $I1/fortuan/a/initrd $S/fortuan/$other/initrd || no "The start files could not be copied. The running version is as it was."
@@ -99,7 +101,7 @@ good)
   exec 9> $W/lock; flock 9
   rm -f /run/fortuan/disk/data/update/image /run/fortuan/disk/system/[ab].new   # what a power cut left lying there
   if [ -e $U/tidy-start ]; then   # after the first start from the Mac app: the system file on the start part is not needed any more
-    open_start; rm -f /run/fortuan/update/start/system/a.squashfs && rmdir $S/system 2>/dev/null; rm -f $U/tidy-start; umount $S
+    open_start; rm -f "${S:?}/system/a.squashfs" && rmdir $S/system 2>/dev/null; rm -f $U/tidy-start; umount $S
   fi
   if ! grep -q "rd.emergency=reboot" /proc/cmdline; then   # not on trial: did a new version use up its three tries?
     [ -s $U/trial ] || exit 0
@@ -110,10 +112,12 @@ good)
   flock -u 9
   menu() { pgrep -u fortuan -f "fortuan-system/menu $1" > /dev/null; }
   # Switched off by the user before it was sure: that was no failed start, the version gets its try back
-  up=; gave=; trap 'if [ -n "$up" ] && [ -z "$gave" ]; then open_start; c=$(lines_of $slot | head -1); [ "$c" = "$E/fortuan-$slot+3.conf" ] || [ -z "$c" ] || mv "$c" "$E/fortuan-$slot+3.conf"; fi; exit 0' TERM
+  up=; gave=; starts=0; last=; trap 'if [ -n "$up" ] && [ "$starts" -le 2 ] && [ -z "$gave" ]; then open_start; c=$(lines_of $slot | head -1); [ "$c" = "$E/fortuan-$slot+3.conf" ] || [ -z "$c" ] || mv "$c" "$E/fortuan-$slot+3.conf"; fi; exit 0' TERM
   steady= ; left=180
   while [ -z "$steady" ]; do
     p=$(cat /run/user/1000/fortuan.pid 2>/dev/null); t=$(ps -o etimes= -p "${p:-0}" 2>/dev/null | tr -d ' '); pgrep -x Xorg > /dev/null || t=
+    [ -n "$t" ] && [ "$p" != "$last" ] && { last=$p; starts=$((starts + 1)); }
+    [ "$starts" -gt 5 ] && break   # it opens and falls over again and again
     if [ "${t:-0}" -ge 45 ]; then steady=1; break; fi
     [ "${t:-0}" -ge 10 ] && up=1
     if [ "$left" -le 0 ]; then
@@ -125,7 +129,7 @@ good)
   if [ -z "$steady" ]; then gave=1; echo "the new version did not run steadily: restarting"; systemctl reboot; exit 1; fi
   open_start; c=$(lines_of $slot | head -1)
   case "$c" in *+*) ;; *) exit 0 ;; esac
-  t=$(mktemp); sed "s/ $TRIAL//" "$c" > "$t" && put "$t" "$E/fortuan-$slot.conf" && rm -f "${c:?}" "${t:?}" /run/fortuan/disk/data/update/trial && echo "this version is kept" ;;
+  t=$(mktemp); sed "s/ $TRIAL//" "$c" > "$t" && put "$t" "$E/fortuan-$slot.conf" && rm -f "${c:?}" "${t:?}" /run/fortuan/disk/data/update/trial && rescue_to $slot && echo "this version is kept" ;;
 
 back)
   [ -s $DISK/system/$other.squashfs ] || no "There is no version before this one."
