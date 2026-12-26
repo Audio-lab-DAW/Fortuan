@@ -19,11 +19,28 @@ concurrency:
 jobs:
   mac:
     runs-on: macos-15-intel   # the MacBook is an Intel Mac too
-    timeout-minutes: 60
+    timeout-minutes: 90
     defaults:
       run:
         working-directory: tools/own-system/mac-app
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
-      - name: Probe
-        run: test/probe.sh
+      - name: The rules
+        run: swift test
+      - name: The package and a picture of every page
+        run: test/package.sh
+      - name: On disk images, beside macOS
+        if: ${{ !cancelled() }}
+        env:
+          ONLY: beside
+        run: test/disk_images.sh
+      - name: On disk images, giving the room back
+        if: ${{ !cancelled() }}
+        env:
+          ONLY: back
+        run: test/disk_images.sh
+      - name: On disk images, a stick
+        if: ${{ !cancelled() }}
+        env:
+          ONLY: stick
+        run: test/disk_images.sh

@@ -38,28 +38,32 @@ private func opened(_ p: Part) throws -> String {
   try? FileManager.default.createDirectory(atPath: room, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700, .ownerAccountID: 0])
   var st = stat()
   guard lstat(room, &st) == 0, st.st_mode & S_IFMT == S_IFDIR, st.st_uid == 0, st.st_mode & 0o077 == 0 else { throw Reason("Install the Fortuan OS app again.") }
-  for turn in 0..<10 {
+  for turn in 0..<5 {
     if turn > 0 { sleep(1) }
-    guard shut(p), mkdir(at, 0o700) == 0 || errno == EEXIST, did("/usr/sbin/diskutil", ["mount", "-mountPoint", at, p.id]), isOpen(p, at) else { continue }
+    // Apple's mount with the driver in the kernel. Not "diskutil mount": from macOS 15 on that takes a newer driver outside the
+    // kernel, which gave up on a sound new part on GitHub's Mac (it reads the whole FAT first and stops after 20 seconds).
+    guard shut(p), mkdir(at, 0o700) == 0 || errno == EEXIST, did("/sbin/mount", ["-t", "msdos", "-o", "nobrowse,nosuid,nodev,noexec", "/dev/" + p.id, at]), places(p) == [at] else { continue }
     guard let d = ask("/usr/sbin/diskutil", ["info", "-plist", p.id]), let i = (try? PropertyListSerialization.propertyList(from: d, options: [], format: nil)) as? [String: Any],
           (i["VolumeName"] as? String)?.uppercased() == p.name.uppercased(), i["DiskUUID"] as? String == p.uuid else { throw Reason("The new part is not the one that was made.") }
     return at
   }
   throw Reason("macOS does not open the new part.")
 }
-private func isOpen(_ p: Part, _ at: String) -> Bool {
-  var s = statfs()
-  guard statfs(at, &s) == 0 else { return false }
-  return withUnsafeBytes(of: &s.f_mntfromname) { String(decoding: $0.prefix(while: { $0 != 0 }), as: UTF8.self) } == "/dev/" + p.id
+/// Where the part is mounted now, asked from the kernel.
+private func places(_ p: Part) -> [String] {
+  var list: UnsafeMutablePointer<statfs>?
+  let n = getmntinfo(&list, MNT_NOWAIT)
+  func text<T>(_ t: T) -> String { withUnsafeBytes(of: t) { String(decoding: $0.prefix(while: { $0 != 0 }), as: UTF8.self) } }
+  return (0..<Int(max(0, n))).compactMap { i in list.map { $0[i] } }.filter { text($0.f_mntfromname) == "/dev/" + p.id }.map { text($0.f_mntonname) }
 }
 /// Spotlight or the Finder can hold a new part for a moment. By force only after everything is written.
 private func shut(_ p: Part) -> Bool {
   sync()
-  for turn in 0..<8 {
+  for turn in 0..<9 where !places(p).isEmpty {
     if turn > 0 { sleep(1) }
-    if did("/usr/sbin/diskutil", ["unmount", p.id]) { return true }
+    _ = did("/usr/sbin/diskutil", ["unmount"] + (turn == 8 ? ["force"] : []) + [p.id])
   }
-  return did("/usr/sbin/diskutil", ["unmount", "force", p.id])
+  return places(p).isEmpty
 }
 
 func fill(_ start: Part, own: Part, with files: Files) throws {
@@ -75,7 +79,7 @@ func fill(_ start: Part, own: Part, with files: Files) throws {
   var at = try opened(start)
   let first = "/fortuan/first.txt"
   unlink(at + first)
-  guard did("/usr/bin/ditto", ["--norsrc", "--noextattr", "--noqtn", "--noacl", files.folder, at]), isOpen(start, at) else { throw Reason("Copying stopped.") }
+  guard did("/usr/bin/ditto", ["--norsrc", "--noextattr", "--noqtn", "--noacl", files.folder, at]), places(start) == [at] else { throw Reason("Copying stopped.") }
   // out and in again: what is compared then comes from the disk, not from memory
   say("Checking every file", 0.85)
   at = try opened(start)

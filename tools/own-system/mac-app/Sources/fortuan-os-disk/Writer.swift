@@ -171,6 +171,9 @@ func writeImage(_ image: URL, sha: String, to id: String, size: Int64, check: ()
     // the last piece may be short: whole blocks, but never past the end of the disk
     if at > 0 { try disk.write(p, min(whole(n), Int(size - at)), at: at) }
     at += Int64(n)
+    #if TRIAL
+    if ProcessInfo.processInfo.environment["TRIAL_SLOW"] != nil { usleep(30_000) }  // time to pull it
+    #endif
     say("Writing Fortuan OS", 0.03 + 0.6 * Double(at) / Double(total))
   }
   guard at == total, try xz.finish() == sha else { throw Reason(stringLiteral: "The download changed while it was written. Start again.") }

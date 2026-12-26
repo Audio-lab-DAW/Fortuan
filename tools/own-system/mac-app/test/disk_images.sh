@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tries fortuan-os-disk on disk images: a stand-in for the MacBook's own disk and a stand-in for a stick. Never a real disk:
 # the trial build refuses those. Needs a Mac and sudo; made for GitHub's Macs.
-#   test/disk_images.sh [Fortuan-OS-MacBook.img.xz]      without a file a made-up image is used
+#   [ONLY=beside|back|stick] test/disk_images.sh [Fortuan-OS-MacBook.img.xz]      without a file a made-up image is used
 set -uo pipefail
 cd "$(dirname "$0")/.."
 W=$(mktemp -d); FAILS=0; HELD=()
@@ -9,7 +9,10 @@ ok() { echo "ok    $1"; }
 no() { echo "FAIL  $1"; FAILS=$((FAILS + 1)); }
 is() { if [ "$2" = "$3" ]; then ok "$1"; else no "$1: '$2', not '$3'"; fi; }
 has() { if grep -q -- "$3" <<<"$2"; then ok "$1"; else no "$1: no '$3' in: $2"; fi; }
-drop() { hdiutil detach "$1" -force >/dev/null 2>&1; }
+drop() {  # until it is gone: a disk that stays would come back under its old number
+  for _ in $(seq 30); do hdiutil detach "$1" -force >/dev/null 2>&1; [ -e "/dev/$1" ] || return 0; sleep 1; done
+  echo "FAIL  $1 stays"; FAILS=$((FAILS + 1))
+}
 trap 'for d in ${HELD[@]+"${HELD[@]}"}; do drop "$d"; done; rm -rf "$W"' EXIT
 
 swift build -c release -Xswiftc -DTRIAL --scratch-path "$W/trial" 2>&1 | tail -3
@@ -30,6 +33,7 @@ echo "== this Mac, as the real program sees it"
 has "the real program does not offer this machine's disk" "$("$R" look)" "another one"
 diskutil apfs resizeContainer "$(diskutil info -plist / | plutil -extract APFSContainerReference raw -)" limits -plist | head -40
 
+if [ "${ONLY:-beside}" = beside ]; then
 echo "== beside macOS"
 new mac 80
 diskutil partitionDisk "$D" GPT APFS "Macintosh HD" R >/dev/null
@@ -45,11 +49,16 @@ mkdir -p "$W/z/EFI/BOOT" "$W/z/fortuan" "$W/z/loader/entries"; echo dot >"$W/z/.
 dd if=/dev/urandom of="$W/z/fortuan/system.squashfs" bs=1m count=70 2>/dev/null
 ZIP=$W/files.zip; (cd "$W/z" && zip -qr "$ZIP" .); ZS=$(shasum -a 256 "$ZIP" | cut -d' ' -f1)
 (cd "$W/z/EFI" && zip -qr "$W/other.zip" .); OS=$(shasum -a 256 "$W/other.zip" | cut -d' ' -f1)
+open_part() {  # disk name: mounted by the kernel's driver, as the program does it, at $W/m
+  local s; s=$(diskutil list "$1" | awk -v n="$2" '$(NF-3)==n{print $NF}'); sudo diskutil unmount "$s" >/dev/null 2>&1; mkdir -p "$W/m"; sudo mount -t msdos -o nobrowse "/dev/$s" "$W/m"
+}
+shut_part() { sudo umount "$W/m"; }
 filled() {  # disk: every file, and the part Fortuan OS moves into
-  local s; s=$(diskutil list "$1" | awk '/FORTUANMAC/{print $NF}'); diskutil mount "$s" >/dev/null; local at; at=$(diskutil info -plist "$s" | plutil -extract MountPoint raw -)
+  local at=$W/m; open_part "$1" FORTUANMAC
   is "every file is there" "$(cd "$W/z" && find . -type f | while read -r f; do cmp "$f" "$at/$f" || echo "$f"; done)" ""
   is "it names the part to move into" "$(cat "$at/fortuan/first.txt")" "$(diskutil info "$(diskutil list "$1" | awk '/FORTUAN /{print $NF}')" | awk '/Partition UUID/{print $NF}')"
-  is "no files of the Mac's own kind" "$(find "$at" -name '._*' | head -3)" ""
+  is "no files of the Mac's own kind" "$(find "$at" -name '._*' 2>/dev/null | head -3)" ""
+  shut_part
 }
 P=$(inside plan beside "$D" $SIZE); [ ${#P} = 24 ] && ok "a plan" || no "a plan: $P"
 B4=$(table "$D")
@@ -71,11 +80,11 @@ is "the first block names one part, as the installer wants it" "$(sudo dd if="/d
 is "and no other" "$(sudo dd if="/dev/r$D" bs=512 count=1 2>/dev/null | xxd -p -s 462 -l 48 -c 48)" "$(printf '0%.0s' $(seq 96))"
 has "a second time is refused" "$(inside look)" "Fortuan has its room already"
 PART=$(diskutil list "$D" | awk '/FORTUAN /{print $NF}'); P=$(inside plan part "$PART" 0)
-diskutil mount "$(diskutil list "$D" | awk '/FORTUANMAC/{print $NF}')" >/dev/null; rm -rf /Volumes/FORTUANMAC/fortuan /Volumes/FORTUANMAC/EFI
+open_part "$D" FORTUANMAC; rm -rf "$W/m/fortuan" "$W/m/EFI"; shut_part
 inside fill "$PART" "$ZIP" "$ZS" "$P" | tail -1; filled "$D"
-diskutil mount "$PART" >/dev/null; echo song >/Volumes/FORTUAN/song.421
+open_part "$D" FORTUAN; echo song >"$W/m/song.421"; shut_part
 has "files in Fortuan's part are not passed over" "$(inside fill "$PART" "$ZIP" "$ZS" "$P")" "There are files in the part"
-is "and the song stays" "$(diskutil mount "$PART" >/dev/null; cat /Volumes/FORTUAN/song.421)" "song"
+is "and the song stays" "$(open_part "$D" FORTUAN; cat "$W/m/song.421"; shut_part)" "song"
 # the way back, as the app tells it when making room stops halfway
 for s in $(diskutil list "$D" | awk '/FORTUAN/{print $NF}'); do sudo diskutil eraseVolume free free "$s" | tail -1; done
 sudo diskutil apfs resizeContainer "$C" 0 | tail -1
@@ -91,10 +100,23 @@ P=$(inside plan beside "$D" $SIZE)
 (inside beside "$D" $SIZE "$ZIP" "$ZS" "$P" >"$W/k.txt" 2>&1) &
 for _ in $(seq 600); do grep -q "Making room" "$W/k.txt" && break; sleep 0.1; done; sudo pkill -TERM -f "release/fortuan-os-disk beside"; sudo pkill -HUP -f "release/fortuan-os-disk beside"; wait
 for _ in $(seq 300); do grep -q "DONE\|NO:" "$W/k.txt" && break; sleep 1; done  # sudo is gone, the program is not
-tail -2 "$W/k.txt"; has "stopping the program does not stop the work" "$(cat "$W/k.txt")" "100 DONE"
+tail -2 "$W/k.txt"; has "stopping the program does not stop the work" "$(cat "$W/k.txt")" "100 DONE"; filled "$D"
 is "the song is still there" "$(shasum -a 256 <"$V/song.421")" "$WAS"
 drop "$D"
 
+fi
+if [ "${ONLY:-back}" = back ]; then
+echo "== giving the room back after Fortuan OS has moved in (its parts are of the kinds EFI and Linux then)"
+which sgdisk >/dev/null || brew install -q gptfdisk >/dev/null
+mkfile -n 60g "$W/raw.img"; raw() { D=$(hdiutil attach -nomount -imagekey diskimage-class=CRawDiskImage "$W/raw.img" | awk 'NR==1{print $1}'); D=${D#/dev/}; HELD+=("$D"); }
+raw; diskutil partitionDisk "$D" GPT APFS "Macintosh HD" R >/dev/null; B4=$(table "$D")
+sudo diskutil apfs resizeContainer "${D}s2" 20g FAT32 FORTUANMAC 2g FAT32 FORTUAN 23g ExFAT FORTUANSWAP 0b | tail -1; drop "$D"
+sgdisk -t 3:EF00 -c 3:FORTUAN-START -t 4:8300 -c 4:Fortuan "$W/raw.img" | tail -1; raw; diskutil list "$D"
+for s in 3 4 5; do sudo diskutil eraseVolume free free "${D}s$s" | tail -1; done
+sudo diskutil apfs resizeContainer "${D}s2" 0 | tail -1
+is "the room can be given back" "$(table "$D")" "$B4"; drop "$D"
+fi
+if [ "${ONLY:-stick}" = stick ]; then
 echo "== a stick"
 IMG=${1:-}
 if [ -z "$IMG" ]; then
@@ -137,8 +159,8 @@ drop "$D"
 
 echo "== a stick pulled halfway, and one that is too small"
 new pull 8; diskutil partitionDisk "$D" GPT ExFAT PHOTOS R >/dev/null; P=$(stick plan "$K" "$D" 0)
-(stick write "$D" "$IMG" "$SHA" "$P" >"$W/p.txt" 2>&1) &
-for _ in $(seq 6000); do grep -q "NO:\|Erasing\|Writing Fortuan OS" "$W/p.txt" && break; sleep 0.05; done; hdiutil detach "$D" -force; wait
+(sudo env TRIAL_DISK="$D" TRIAL_SLOW=1 "$T" write "$D" "$IMG" "$SHA" "$P" >"$W/p.txt" 2>&1) &
+for _ in $(seq 6000); do grep -q "NO:\|Erasing\|Writing Fortuan OS" "$W/p.txt" && break; sleep 0.05; done; sleep 2; drop "$D"; wait
 tail -2 "$W/p.txt"
 if grep -q DONE "$W/p.txt"; then echo "note  it was done before it could be pulled"; else has "pulling it is said" "$(cat "$W/p.txt")" "NO:"
   D=$(hdiutil attach -nomount "$W/pull.sparseimage" | awk 'NR==1{print $1}'); D=${D#/dev/}; HELD+=("$D")
@@ -147,4 +169,5 @@ drop "$D"
 new small 2; diskutil partitionDisk "$D" GPT ExFAT PHOTOS R >/dev/null
 has "2 GB are too small" "$(stick look)" "Too small"
 
+fi
 echo "$FAILS failed"; [ $FAILS = 0 ]
