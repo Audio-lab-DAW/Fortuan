@@ -21,13 +21,8 @@ FN_UPDATE_NO_START=1 "$PAY/$P" --update-finish 999999 "$PAY" "$APP" "$PWD/work/r
 R="$APP/Contents/Resources"
 say() { echo "PROBE $1: $(work/probe "$APP")"; }
 restart() { killall Dock; sleep 5; shot "$1"; }
-say "a swapped"; restart 3a-swapped
-"$LS" -f "$APP"; sleep 1; say "b lsregister"; sleep 15; say "b2 15 s later"
-cp -R "$APP" "/Applications/F2.app"; echo "PROBE c copy elsewhere: $(work/probe /Applications/F2.app)"; rm -rf /Applications/F2.app
-touch "$R/icon.icns" "$R" "$APP/Contents" "$APP"; "$LS" -f "$APP"; sleep 1; say "d all touched"
-"$LS" -u "$APP"; sleep 1; "$LS" -f "$APP"; sleep 1; say "e unregistered, registered"
-mv "$APP" /Applications/away.app; sleep 2; mv /Applications/away.app "$APP"; "$LS" -f "$APP"; sleep 1; say "f moved away and back"
-C=$(getconf DARWIN_USER_CACHE_DIR); ls -d "$C"*icon* /Library/Caches/*icon*
-rm -rf "$C"com.apple.iconservices* ; killall iconservicesagent; sleep 2; say "g user cache gone, agent"; restart 4g-dock
-mv "$R/icon.icns" "$R/icon-2.icns"; plutil -replace CFBundleIconFile -string icon-2.icns "$APP/Contents/Info.plist"; codesign --force --deep -s - "$APP" 2>/dev/null; "$LS" -f "$APP"; sleep 1; say "h renamed icon file"; restart 5h-dock
-sudo rm -rf /Library/Caches/com.apple.iconservices.store; sudo killall iconservicesd iconservicesagent; sleep 3; say "i system cache gone"; restart 6i-dock
+shot 1-swapped; open "$APP"; sleep 7; shot 2-open-nothing-done
+C=$(getconf DARWIN_USER_CACHE_DIR); ls -la "$C"com.apple.dock*
+killall Dock; sleep 5; shot 3-dock-only
+rm -rf "$C"com.apple.dock.iconcache; killall Dock; for t in 1 2 4; do sleep $t; shot 4-cache-and-dock-$t; done
+quit; shot 5-closed; open "$APP"; sleep 6; shot 6-open-again
