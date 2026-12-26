@@ -101,7 +101,7 @@ class Machine:
         if not middle: return f'{out}/{name}.png'
         b = subprocess.run(['convert', f'{out}/{name}.png', '-gravity', 'center', '-crop', '200x100+0+0', '+repage', '-depth', '8', 'rgb:-'], check=True, capture_output=True).stdout
         px = [b[i:i + 3] for i in range(0, len(b), 3)]
-        return sum(min(p) > 200 for p in px) / len(px)
+        return sum(max(p) - min(p) < 14 and 30 < min(p) < 110 for p in px) / len(px)   # the dark window
     def starting(self, name):
         """A picture while it starts: how much of the middle is the light logo, how much of the bottom left is faint words."""
         ppm = f'{out}/{name}.ppm'
