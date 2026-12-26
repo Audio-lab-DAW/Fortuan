@@ -467,7 +467,7 @@ void testPage(Rig& R) {
   check(!R.layer("Marquee"), "Page: five seconds later it only shows again");
   R.tap(Key::F13);
   R.settle(.1);
-  R.click(R.layer("It is another one in the picture…") ? "It is another one in the picture…" : "This is another button of my mouse…");
+  R.click(R.layer("It is another one in picture…") ? "It is another one in picture…" : "This is another button of my mouse…");
   s = spot(4);
   R.hit(s.x(), s.y());
   check(p.text(map).find("4=key.F13") != std::string::npos && p.text(map).find(first + "=b5") != std::string::npos, "Page: it was another button, the two change places: " + p.text(map));
@@ -519,7 +519,7 @@ void testPage(Rig& R) {
   R.hit(k.x(), k.y());
   R.settle(.1);
   R.shot("page-key-menu");
-  check(R.click("Take the tool away") && text().find("hold.K") == std::string::npos, "Page: and it can be taken away there: " + text());
+  check(R.click("Take tool away") && text().find("hold.K") == std::string::npos, "Page: and it can be taken away there: " + text());
   pull(chip(T::Eraser), middle(keys(), keys()->capOf(Key::Z)));
   R.shot("page-all");
 
@@ -628,7 +628,7 @@ void testPage(Rig& R) {
   p.set("look.theme", frame::Json(std::string("light")));
   R.settle(2.5);
   R.shot("page-light");
-  for (auto* l : R.app->ui().layers()) if (R.find(l, "Mouse tools…: the page")) { R.app->ui().closeLayer(l); break; }
+  for (auto* l : R.app->ui().layers()) if (R.find(l, "Mouse tools…: page")) { R.app->ui().closeLayer(l); break; }
   R.settle();
 }
 
@@ -744,7 +744,7 @@ void testFinder(Rig& R) {
   R.shot("finder-learned");
   R.tap(Key::F16);
   R.settle(.1);
-  check(open() && R.layer("It is another one in the picture…"), "Finder: and has its tools at the second, with a way to say it is another one");
+  check(open() && R.layer("It is another one in picture…"), "Finder: and has its tools at the second, with a way to say it is another one");
   shut();
   R.settle(5);
   // presses that no place is left for: named by what they send
@@ -853,7 +853,7 @@ void testFinder(Rig& R) {
   p.reset("look.theme");
   give(R, "");
   R.settle(.3);
-  for (auto* l : R.app->ui().layers()) if (R.find(l, "Mouse tools…: the page")) { R.app->ui().closeLayer(l); break; }
+  for (auto* l : R.app->ui().layers()) if (R.find(l, "Mouse tools…: page")) { R.app->ui().closeLayer(l); break; }
   R.settle();
 }
 // ============================================================================================ every tool on every trigger
@@ -1259,7 +1259,7 @@ void testHold(Rig& R) {
   R.settle(.1);
   check(A->moreLit() < 0, "Hold: a window opens: " + std::string("the hold is over"));
   R.up(Key::Z);
-  for (auto* l : R.app->ui().layers()) if (R.find(l, "Mouse tools…: the page")) { R.app->ui().closeLayer(l); break; }
+  for (auto* l : R.app->ui().layers()) if (R.find(l, "Mouse tools…: page")) { R.app->ui().closeLayer(l); break; }
   R.settle(.2);
   dark("and closed again");
   R.down(Key::Z);

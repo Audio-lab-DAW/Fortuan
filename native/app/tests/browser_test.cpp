@@ -1299,7 +1299,7 @@ void quick(const std::string& out) {
   // ---- the whole Browser
   a.click(findSlot());
   type(a, "warm");
-  a.pick("Open the whole Browser");
+  a.pick("Open whole Browser");
   a.settle();
   check(!D->quickWindow() && D->browserShows() && !a.B()->instMode(), "its foot opens the whole Browser with the same words");
   check(a.B()->searchText() == "warm", "and they stand in its search field");
