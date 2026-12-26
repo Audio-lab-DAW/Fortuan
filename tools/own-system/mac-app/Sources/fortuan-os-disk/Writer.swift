@@ -31,10 +31,12 @@ final class Unpacker {
     stream.pointee.dst_ptr = out; stream.pointee.dst_size = piece
     while stream.pointee.dst_size > 0 && !ended {
       if stream.pointee.src_size == 0 && !over {
-        let d = try file.read(upToCount: piece) ?? Data()
-        packed.update(data: d); over = d.isEmpty
-        d.copyBytes(to: input, count: d.count)
-        stream.pointee.src_ptr = UnsafePointer(input); stream.pointee.src_size = d.count
+        try autoreleasepool {
+          let d = try file.read(upToCount: piece) ?? Data()
+          packed.update(data: d); over = d.isEmpty
+          d.copyBytes(to: input, count: d.count)
+          stream.pointee.src_ptr = UnsafePointer(input); stream.pointee.src_size = d.count
+        }
       }
       let before = stream.pointee.dst_size, left = stream.pointee.src_size
       switch compression_stream_process(stream, over ? Int32(COMPRESSION_STREAM_FINALIZE.rawValue) : 0) {
@@ -47,7 +49,7 @@ final class Unpacker {
   }
   /// The packed file's checksum, with whatever is left of it read too.
   func finish() throws -> String {
-    while let d = try file.read(upToCount: piece), !d.isEmpty { packed.update(data: d) }
+    while try autoreleasepool(invoking: { () -> Bool in guard let d = try file.read(upToCount: piece), !d.isEmpty else { return false }; packed.update(data: d); return true }) {}
     return hex(packed.finalize())
   }
 }
@@ -61,21 +63,28 @@ func checksum(of url: URL) throws -> String {
   }
 }
 
+struct InUse: Error { let code: Int32 }
+
 /// The raw disk, held so that nobody else can open it for writing.
 final class RawDisk {
   let fd: Int32
   init(_ id: String) throws {
     fd = open("/dev/r" + id, O_RDWR | O_EXLOCK | O_NONBLOCK | O_NOFOLLOW)
-    if fd < 0 { throw Reason(stringLiteral: "The disk is in use (\(String(cString: strerror(errno)))).") }
+    if fd < 0 {
+      let e = errno
+      if e == EPERM || e == EACCES { throw Reason(stringLiteral: "macOS does not let Fortuan OS use this disk. Allow it in System Settings, Privacy & Security, Files and Folders. Nothing was changed.") }
+      throw InUse(code: e)
+    }
     var st = stat()
     guard fstat(fd, &st) == 0, st.st_mode & S_IFMT == S_IFCHR else { close(fd); throw Reason(stringLiteral: "This is not a disk.") }
   }
   deinit { close(fd) }
-  func size() throws -> Int64 {
+  /// Blocks of 512 bytes; the image's list of parts is made for those.
+  func blocks() throws -> (count: Int64, bytes: Int64) {
     // <sys/disk.h>: DKIOCGETBLOCKSIZE = _IOR('d', 24, uint32_t), DKIOCGETBLOCKCOUNT = _IOR('d', 25, uint64_t)
     var block: UInt32 = 0, count: UInt64 = 0
     guard ioctl(fd, 0x4004_6418, &block) == 0, ioctl(fd, 0x4008_6419, &count) == 0 else { throw Reason(stringLiteral: "The disk does not tell its size.") }
-    return Int64(block) * Int64(count)
+    return (Int64(count), Int64(block))
   }
   func write(_ p: UnsafeRawPointer, _ n: Int, at: Int64) throws {
     var done = 0
@@ -97,13 +106,15 @@ final class RawDisk {
   }
   func flush() throws {
     // DKIOCSYNCHRONIZECACHE = _IO('d', 22): out of the stick's own memory too
-    guard fsync(fd) == 0 || errno == ENOTSUP || errno == EINVAL else { throw Reason(stringLiteral: "The disk did not keep what was written.") }
-    if ioctl(fd, 0x2000_6416) != 0 && errno != ENOTTY && errno != ENOTSUP { throw Reason(stringLiteral: "The disk did not keep what was written.") }
+    guard fsync(fd) == 0 || errno == ENOTSUP || errno == EINVAL else { throw Reason(stringLiteral: "The disk did not keep what was written (\(errno)).") }
+    if ioctl(fd, 0x2000_6416) != 0 && errno != ENOTTY && errno != ENOTSUP { throw Reason(stringLiteral: "The disk did not keep what was written (\(errno)).") }
   }
 }
 
-/// `check` runs once the disk is held: from then on the number cannot pass to another disk unnoticed.
-func writeImage(_ image: URL, sha: String, to id: String, size: Int64, check: () throws -> Void, say: (String, Double) -> Void) throws {
+/// `check` runs last before the disk is opened: is it still all as the person saw it? Opening it for writing makes macOS forget
+/// its parts, so from then on `same` asks only for the number the kernel gave it when it was plugged in.
+/// `free` erases the list of parts with diskutil, for a disk that macOS holds on to although nothing on it is in use.
+func writeImage(_ image: URL, sha: String, to id: String, size: Int64, check: () throws -> Void, same: () -> Bool, free: () -> Bool, say: (String, Double) -> Void) throws {
   say("Checking the download", 0)
   guard try checksum(of: image) == sha else { throw Reason(stringLiteral: "The download is damaged. Nothing was changed.") }
 
@@ -116,9 +127,16 @@ func writeImage(_ image: URL, sha: String, to id: String, size: Int64, check: ()
   guard total > Int64(4 * piece), total % 512 == 0 else { throw Reason(stringLiteral: "This is not an image of Fortuan OS. Nothing was changed.") }
   guard total <= size else { throw Reason(stringLiteral: "Fortuan OS does not fit: \(gb(total)) needed. Nothing was changed.") }
 
-  let disk = try RawDisk(id)
-  guard try disk.size() == size else { throw Reason(stringLiteral: "This is another disk now. Nothing was changed.") }
   try check()
+  let disk: RawDisk
+  do { disk = try RawDisk(id) } catch let e as InUse {
+    guard e.code == EBUSY, same(), free(), same(), let d = try? RawDisk(id) else { throw Reason(stringLiteral: "Something on this disk is open. Close it, or plug the disk in again (\(e.code)).") }
+    disk = d
+  }
+  let (count, block) = try disk.blocks()
+  guard same(), count * block == size else { throw Reason(stringLiteral: "This is another disk now. Nothing was changed.") }
+  guard block == 512 else { throw Reason(stringLiteral: "The MacBook cannot start from this disk (blocks of \(block) bytes). Nothing was changed.") }
+  try disk.flush()  // a disk that cannot do this says so while everything is still on it
 
   // the raw disk wants whole blocks, 4096 at most
   func whole(_ n: Int) -> Int { (n + 4095) / 4096 * 4096 }

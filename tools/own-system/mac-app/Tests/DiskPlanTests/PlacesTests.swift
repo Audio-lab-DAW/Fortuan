@@ -7,16 +7,16 @@ func macbook() -> Inventory {
   i.model = theModel; i.onCharger = true; i.backupRunning = false; i.encrypting = false
   i.bootContainer = "disk1"; i.bootMinimum = 280 * gigabyte
   i.disks = [
-    Disk(id: "disk0", name: "APPLE SSD SM0512L", size: 500_277_792_768, scheme: "GUID_partition_scheme", isInside: true, isVirtual: false, isWritable: true, isUSB: false, isFailing: false, parts: [
+    Disk(id: "disk0", name: "APPLE SSD SM0512L", size: 500_277_792_768, scheme: "GUID_partition_scheme", isInside: true, isVirtual: false, isWritable: true, isUSB: false, isFailing: false, plugged: 1, parts: [
       Part(id: "disk0s1", content: "EFI", name: "EFI", size: 314_572_800, uuid: "E"), Part(id: "disk0s2", content: "Apple_APFS", name: "", size: 499_963_174_912, uuid: "A")]),
-    Disk(id: "disk1", name: "AppleAPFSMedia", size: 499_963_174_912, scheme: "", isInside: true, isVirtual: true, isWritable: true, isUSB: false, isFailing: false, parts: []),
+    Disk(id: "disk1", name: "AppleAPFSMedia", size: 499_963_174_912, scheme: "", isInside: true, isVirtual: true, isWritable: true, isUSB: false, isFailing: false, plugged: 2, parts: []),
   ]
   i.containers = [Container(id: "disk1", stores: ["disk0s2"], size: 499_963_174_912, free: 237 * gigabyte, volumes: [
     Volume(id: "disk1s1", name: "Macintosh HD", roles: ["System"], used: 15 * gigabyte), Volume(id: "disk1s2", name: "Data", roles: ["Data"], used: 240 * gigabyte)])]
   return i
 }
 func usb(_ id: String = "disk4", _ size: Int64 = 32 * gigabyte, name: String = "SanDisk Ultra", parts: [Part]? = nil) -> Disk {
-  Disk(id: id, name: name, size: size, scheme: "GUID_partition_scheme", isInside: false, isVirtual: false, isWritable: true, isUSB: true, isFailing: false,
+  Disk(id: id, name: name, size: size, scheme: "GUID_partition_scheme", isInside: false, isVirtual: false, isWritable: true, isUSB: true, isFailing: false, plugged: 3,
        parts: parts ?? [Part(id: id + "s1", content: "Microsoft Basic Data", name: "PHOTOS", size: size - gigabyte, uuid: "P" + id)])
 }
 func beside(_ i: Inventory) -> Place { places(i)[0] }
@@ -57,6 +57,7 @@ final class PlacesTests: XCTestCase {
       ("Windows' own part", { $0.disks[0].parts.append(Part(id: "disk0s3", content: "Windows Recovery", name: "", size: gigabyte, uuid: "W")) }),
       ("a second container behind", { $0.disks[0].parts.append(Part(id: "disk0s3", content: "Apple_APFS", name: "", size: 60 * gigabyte, uuid: "B")) }),
       ("Fortuan is there", { $0.disks[0].parts.append(Part(id: "disk0s3", content: "Microsoft Basic Data", name: "FORTUAN", size: 60 * gigabyte, uuid: "F")) }),
+      ("unused room", { $0.disks[0].size += 5 * gigabyte }),
       ("two disks claim the part", { $0.disks.append($0.disks[0]) }),
     ]
     for (what, change) in cases {
@@ -72,9 +73,9 @@ final class PlacesTests: XCTestCase {
   func testThePartOfBefore() {
     var i = macbook()
     i.disks[0].parts.append(Part(id: "disk0s3", content: "Microsoft Basic Data", name: "FORTUAN", size: 60 * gigabyte, uuid: "F"))
-    XCTAssertEqual(places(i).map { $0.kind }, [.beside, .part]); XCTAssertNil(places(i)[1].no)
-    i.disks[0].parts[2].size = 11 * gigabyte; XCTAssertNotNil(places(i)[1].no)
-    i.disks[0].parts[2].size = 60 * gigabyte; i.disks[0].parts[2].content = "Apple_HFS"; XCTAssertNotNil(places(i)[1].no)
+    XCTAssertEqual(places(i).map { $0.kind }, [.beside, .part]); XCTAssertTrue(places(i)[1].no!.hasPrefix("Ready."))
+    i.disks[0].parts[2].size = 11 * gigabyte; XCTAssertNotNil(places(i)[1].no!.hasPrefix("Ready.") ? nil : 1)
+    i.disks[0].parts[2].size = 60 * gigabyte; i.disks[0].parts[2].content = "Apple_HFS"; XCTAssertEqual(places(i)[1].no, "This part has another format.")
     i.disks[0].parts[2].content = "Microsoft Basic Data"
     i.disks[0].parts.insert(Part(id: "disk0s4", content: "EFI", name: "FORTUANMAC", size: 2 * gigabyte, uuid: "S"), at: 2)
     XCTAssertFalse(places(i).contains { $0.kind == .part && $0.no == nil })
@@ -118,6 +119,11 @@ final class PlacesTests: XCTestCase {
     check("locked") { $0.disks[2].isWritable = false }
     check("lock not known") { $0.disks[2].isWritable = nil }
     check("failing") { $0.disks[2].isFailing = true }
+    check("an older macOS") { $0.containers.append(box([Volume(id: "disk6s1", name: "Preboot", roles: ["Preboot"], used: 0)])) }
+    check("a Mac disk of the older format") { $0.disks[2].parts[0].content = "Apple_HFS" }
+    check("the same without a list of parts") { $0.disks[2].parts = []; $0.disks[2].scheme = "Apple_HFS" }
+    check("Time Machine without a list of parts") { $0.disks[2].parts = []; $0.disks[2].whole = "Backups"; $0.backupVolumes = ["Backups"] }
+    check("not known to the kernel") { $0.disks[2].plugged = nil }
     check("too small") { $0.disks[2].size = 2 * gigabyte }
   }
 
@@ -126,7 +132,7 @@ final class PlacesTests: XCTestCase {
     let b = beside(i), s = places(i)[1], one = seal(i, b, size: 64 * gigabyte), two = seal(i, s, size: 0)
     XCTAssertFalse(one.isEmpty); XCTAssertFalse(two.isEmpty)
     XCTAssertEqual(one, seal(i, b, size: 64 * gigabyte)); XCTAssertNotEqual(one, seal(i, b, size: 65 * gigabyte))
-    for change in [{ $0.name = "Other" }, { $0.size += 512 }, { $0.parts[0].name = "FAMILY" }, { $0.parts[0].uuid = "Q" }, { $0.parts = [] }, { $0.isInside = true }] as [(inout Disk) -> Void] {
+    for change in [{ $0.name = "Other" }, { $0.plugged = 9 }, { $0.whole = "x" }, { $0.size += 512 }, { $0.parts[0].name = "FAMILY" }, { $0.parts[0].uuid = "Q" }, { $0.parts = [] }, { $0.isInside = true }] as [(inout Disk) -> Void] {
       var j = i; change(&j.disks[2]); XCTAssertNotEqual(two, seal(j, s, size: 0))
     }
     XCTAssertEqual(seal(i, Place(kind: .stick, target: "disk8", name: "", note: ""), size: 0), "")
@@ -143,6 +149,8 @@ final class PlacesTests: XCTestCase {
     let i = macbook(), p = beside(i)
     for s in [false, true] {
       let good = after(i, starts: s)
+      var more = good; more.containers[0].volumes.insert(Volume(id: "disk1s7", name: "Update", roles: ["Update"], used: 0), at: 0)  // macOS makes such ones by itself
+      XCTAssertEqual(besideProblems(before: i, after: more, p, size: 64 * gigabyte, starts: s), [])
       XCTAssertEqual(besideProblems(before: i, after: good, p, size: 64 * gigabyte, starts: s), [])
       XCTAssertNotEqual(besideProblems(before: i, after: good, p, size: 64 * gigabyte, starts: !s), [])
       XCTAssertNotEqual(besideProblems(before: i, after: i, p, size: 64 * gigabyte, starts: s), [])

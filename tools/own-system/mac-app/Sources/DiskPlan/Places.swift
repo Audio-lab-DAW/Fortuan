@@ -79,16 +79,18 @@ public func places(_ inv: Inventory, only: String? = nil) -> [Place] {
     if d.parts.contains(where: isWindows) { beside.no = "Windows is on this disk (Boot Camp)." }
     else if !ours.isEmpty { beside.no = "There is a part for Fortuan already." }
     else if d.parts.last(where: { $0.content == "Apple_APFS" })?.id != part.id { beside.no = "This disk is divided in a way the app does not know." }
+    else if d.size - d.parts.reduce(0, { $0 + $1.size }) > gigabyte { beside.no = "There is unused room beside macOS. Give it back to macOS first." }
     else if inv.bootMinimum == nil { beside.no = "macOS does not say how much room it can give." }
     else if beside.most < leastPart { beside.no = "Not enough room: \(gb(leastPart + macKeeps)) have to be free." }
     else if let c = insideChecks(inv).first { beside.no = c }
 
-    // 2. a part that was made for Fortuan before
+    // 2. a part that was made for Fortuan before: shown, not chosen. Fortuan OS moves in by itself, from a stick
     for p in ours where p.name.uppercased() == partName {
       var it = Place(kind: .part, target: p.id, name: p.name, note: "Part for Fortuan, \(gb(p.size))", no: nil)
       if ours.count > 1 { it.no = "Fortuan is on this disk already." }
       else if p.content != "Microsoft Basic Data" { it.no = "This part has another format." }
       else if p.size < leastPart { it.no = "Too small: \(gb(leastPart)) at least." }
+      else { it.no = "Ready. Make a stick: Fortuan OS moves in from it." }
       out.append(it)
     }
   }
@@ -102,14 +104,17 @@ public func places(_ inv: Inventory, only: String? = nil) -> [Place] {
     let ids = Set(d.parts.map { $0.id } + [d.id])
     let boxes = inv.containers.filter { !ids.isDisjoint(with: $0.stores) }
     let volumes = boxes.flatMap { $0.volumes }
-    let names = d.parts.filter { $0.content != "EFI" && !$0.name.isEmpty }.map { $0.name } + volumes.filter { !$0.roles.contains(where: ["Preboot", "Recovery", "VM", "Update"].contains) }.map { $0.name }
+    let names = (d.whole.isEmpty ? [] : [d.whole]) + d.parts.filter { $0.content != "EFI" && !$0.name.isEmpty }.map { $0.name } + volumes.filter { !$0.roles.contains(where: ["Preboot", "Recovery", "VM", "Update"].contains) }.map { $0.name }
     var it = Place(kind: d.isUSB && d.size < 300 * gigabyte ? .stick : .disk, target: d.id, name: d.name.isEmpty ? d.id : d.name, note: "", no: nil)
     it.note = "\(it.kind == .stick ? "USB stick" : "Outside disk"), \(gb(d.size)), gets erased"
     it.loses = names
     if bootDisks.contains(d.id) { it.no = "macOS runs from it now." }
     else if boxes.contains(where: { $0.stores.count != 1 }) || d.parts.contains(where: { ["Apple_CoreStorage", "Apple_RAID"].contains($0.content) }) { it.no = "It belongs to a set of disks." }
     else if volumes.contains(where: { $0.roles.contains("Backup") }) || names.contains(where: { n in inv.backupVolumes.contains(n) || inv.backupVolumes.contains("/Volumes/" + n) }) { it.no = "Your Time Machine backup." }
-    else if volumes.contains(where: { $0.roles.contains("System") }) { it.no = "macOS is on it." }
+    else if volumes.contains(where: { !Set($0.roles).isDisjoint(with: ["System", "Preboot", "Recovery", "VM"]) }) { it.no = "macOS is on it." }
+    // older backups and copies of a Mac look like any other disk of this format: not known, so not offered
+    else if d.scheme == "Apple_HFS" || d.parts.contains(where: { $0.content.hasPrefix("Apple_HFS") }) { it.no = "A Mac disk, maybe a backup. Erase it in Disk Utility if you do not need it." }
+    else if d.plugged == nil { it.no = "macOS does not know it well enough. Plug it in again." }
     else if !d.isUSB && d.isVirtual != true { it.no = "Only disks on USB work, not Thunderbolt." }
     else if d.isWritable != true { it.no = "It is locked, or read only." }
     else if d.isFailing { it.no = "It reports that it is failing." }
@@ -125,7 +130,7 @@ public func seal(_ inv: Inventory, _ p: Place, size: Int64) -> String {
   let whole = p.kind == .part ? inv.disks.first { $0.parts.contains { $0.id == p.target } } : inv.disk(p.target)
   guard let d = whole else { return "" }
   let parts = d.parts.map { "\($0.id)|\($0.content)|\($0.name)|\($0.size)|\($0.uuid)" }
-  return (["\(p.kind.rawValue) \(p.target) \(size)", "\(d.id)|\(d.name)|\(d.size)|\(d.scheme)|\(d.isInside.map(String.init) ?? "?")"] + parts).joined(separator: "\n")
+  return (["\(p.kind.rawValue) \(p.target) \(size)", "\(d.id)|\(d.plugged.map { String($0) } ?? "?")|\(d.whole)|\(d.name)|\(d.size)|\(d.scheme)|\(d.isInside.map(String.init) ?? "?")"] + parts).joined(separator: "\n")
 }
 
 /// Apple's own call that makes room: the container gets smaller, and one or two empty FAT parts take what came free.
@@ -153,6 +158,6 @@ public func besideProblems(before: Inventory, after: Inventory, _ p: Place, size
   let want = (starts ? [(startName, startSize)] : []) + [(partName, size - (starts ? startSize : 0))]
   if new.map({ $0.name.uppercased() }) != want.map({ $0.0 }) || new.contains(where: { $0.content != "Microsoft Basic Data" }) { bad.append("The new parts are not as planned.") }
   else if zip(new, want).contains(where: { abs($0.size - $1.1) > gigabyte }) { bad.append("The new parts have another size than planned.") }
-  if after.bootContainer != before.bootContainer || after.containers.first(where: { $0.id == box.id })?.volumes.map({ $0.id }) != box.volumes.map({ $0.id }) { bad.append("macOS's volumes are not all there.") }
+  if after.bootContainer != before.bootContainer || !Set(box.volumes.map { $0.id }).isSubset(of: after.containers.first(where: { $0.id == box.id })?.volumes.map { $0.id } ?? []) { bad.append("macOS's volumes are not all there.") }
   return bad
 }

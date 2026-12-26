@@ -144,6 +144,7 @@ struct Window: View {
         } else {
           title("The room is ready")
           words("One step is left: make a USB stick. Fortuan OS starts from it once and moves into its room.")
+          words("To give the room back to macOS, remove FORTUAN in Disk Utility.")
         }
       }
     }
@@ -201,7 +202,9 @@ final class Delegate: NSObject, NSApplicationDelegate {
   func applicationShouldTerminateAfterLastWindowClosed(_ a: NSApplication) -> Bool { true }
   func applicationShouldTerminate(_ a: NSApplication) -> NSApplication.TerminateReply {
     // the disk program would go on to its end anyway; closing now would only hide how far it is
-    work.page == .work && work.failed == nil ? .terminateCancel : .terminateNow
+    if work.page == .work && work.failed == nil { return .terminateCancel }
+    work.forget()
+    return .terminateNow
   }
 }
 

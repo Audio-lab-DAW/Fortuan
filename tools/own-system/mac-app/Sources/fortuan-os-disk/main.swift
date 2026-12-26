@@ -25,26 +25,20 @@ func ask(_ program: String, _ args: [String]) -> Data? {
   return p.terminationStatus == 0 ? d : nil
 }
 
-/// The app reads the last line of this file. A folder of root's own: no other program can lead it somewhere else.
-func openStatus() {
-  try? FileManager.default.createDirectory(atPath: statusFolder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o755, .ownerAccountID: 0])
-  var st = stat()
-  guard lstat(statusFolder, &st) == 0, st.st_mode & S_IFMT == S_IFDIR, st.st_uid == 0, st.st_mode & 0o022 == 0 else { return }
-  statusFile = open(statusFolder + "/status.txt", O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0o644)
-}
+/// The app reads the last line of status.txt in statusFolder. A folder of root's own: no other program can lead it elsewhere.
 var said = ""
 func say(_ what: String, _ part: Double) {
   let line = "\(Int(part * 100)) \(what)\n"
   if line == said { return }
   said = line
-  FileHandle.standardError.write(Data(line.utf8))
+  _ = line.withCString { write(2, $0, strlen($0)) }  // not FileHandle: that ends the program when nobody listens any more
   if statusFile >= 0 { _ = line.withCString { write(statusFile, $0, strlen($0)) } }
 }
 func stop(_ why: String) -> Never { say("NO: " + why, 0); print(why); exit(1) }
 
 /// The disks as they are now. The trial build (-DTRIAL, never shipped) looks at one disk image instead and refuses every real disk.
 func disks() throws -> (Inventory, only: String?) {
-  var inv = try readInventory(ask)
+  var inv = try readInventory(ask, plugged: plugged)
   #if TRIAL
   guard let id = ProcessInfo.processInfo.environment["TRIAL_DISK"], let n = inv.disks.firstIndex(where: { $0.id == id }), inv.disks[n].isVirtual == true,
         let i = ask("/usr/sbin/diskutil", ["info", id]).flatMap({ String(data: $0, encoding: .utf8) }), i.contains("Disk Image") else { throw Reason(stringLiteral: "The trial build only takes a disk image.") }
@@ -85,9 +79,12 @@ func holdOn() {
 
 func alone() throws {
   guard getuid() == 0 else { throw Reason(stringLiteral: "This needs an administrator.") }
-  openStatus()
+  try? FileManager.default.createDirectory(atPath: statusFolder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o755, .ownerAccountID: 0])
+  var st = stat()
+  guard lstat(statusFolder, &st) == 0, st.st_mode & S_IFMT == S_IFDIR, st.st_uid == 0, st.st_mode & 0o022 == 0 else { throw Reason(stringLiteral: "Install the Fortuan OS app again.") }
   let l = open(statusFolder + "/lock", O_RDWR | O_CREAT | O_NOFOLLOW, 0o600)
   guard l >= 0, flock(l, LOCK_EX | LOCK_NB) == 0 else { throw Reason(stringLiteral: "Fortuan OS is being put in place already.") }
+  statusFile = open(statusFolder + "/status.txt", O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0o644)
 }
 
 let a = Array(CommandLine.arguments.dropFirst())
@@ -117,19 +114,27 @@ do {
     say("Making room beside macOS", 0.1)
     let du = Process(), out = Pipe()
     du.executableURL = URL(fileURLWithPath: "/usr/sbin/diskutil"); du.arguments = command
+    du.environment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "en_US.UTF-8", "LC_ALL": "en_US.UTF-8"]
     du.standardOutput = out; du.standardError = out; du.standardInput = FileHandle.nullDevice
     try du.run()
     let words = String(data: out.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
     du.waitUntilExit()
     print(words)
     say("Looking again", 0.9)
-    let (after, _) = try disks()
+    // macOS may need a moment to show the new parts and their names
+    var after: Inventory?, bad: [String] = []
+    for turn in 0..<10 {
+      if turn > 0 { sleep(3) }
+      after = (try? disks())?.0
+      bad = after.map { besideProblems(before: before, after: $0, p, size: size, starts: a[3] == "starts") } ?? []
+      if after != nil && (bad.isEmpty || du.terminationStatus != 0) { break }
+    }
+    guard let after = after else { throw Reason(stringLiteral: "macOS was asked to make room, but does not show its disks now. Restart the Mac and look in Disk Utility.") }
     if du.terminationStatus != 0 {
       let same = after.disk(p.target)?.parts == before.disk(p.target)?.parts
       let why = words.split(separator: "\n").last(where: { $0.contains("rror") }).map(String.init) ?? "Error \(du.terminationStatus)"
-      throw Reason(stringLiteral: "macOS could not make room. \(same ? "The disk is as it was." : "Open Disk Utility and run First Aid.") \(why)")
+      throw Reason(stringLiteral: "macOS could not make room. \(same ? "The disk is as it was." : "Its part got smaller without a new one beside it. This gives the room back, in Terminal: sudo diskutil apfs resizeContainer \(command[2]) 0") \(why)")
     }
-    let bad = besideProblems(before: before, after: after, p, size: size, starts: a[3] == "starts")
     if !bad.isEmpty { throw Reason(stringLiteral: "Not as planned: " + bad.joined(separator: " ")) }
     say("DONE", 1)
 
@@ -137,11 +142,13 @@ do {
     try alone()
     let (inv, p) = try confirmed([.stick, .disk], a[1], 0, a[4])
     let sha = a[3].lowercased()
-    guard sha.count == 64, sha.allSatisfy({ $0.isHexDigit }), let size = inv.disk(p.target)?.size else { throw Reason(stringLiteral: "The checksum is missing.") }
+    guard sha.count == 64, sha.allSatisfy({ $0.isHexDigit }), let size = inv.disk(p.target)?.size, let one = inv.disk(p.target)?.plugged else { throw Reason(stringLiteral: "The checksum is missing.") }
     holdOn()
     guard ask("/usr/sbin/diskutil", ["unmountDisk", p.target]) != nil else { throw Reason(stringLiteral: "Something on this disk is open. Close it and try again.") }
     do {
-      try writeImage(URL(fileURLWithPath: a[2]), sha: sha, to: p.target, size: size, check: { _ = try confirmed([.stick, .disk], a[1], 0, a[4]) }, say: say)
+      try writeImage(URL(fileURLWithPath: a[2]), sha: sha, to: p.target, size: size, 
+                     check: { _ = try confirmed([.stick, .disk], a[1], 0, a[4]) }, same: { plugged(p.target) == one },
+                     free: { ask("/usr/sbin/diskutil", ["eraseDisk", "free", "EMPTY", "GPT", p.target]) != nil && ask("/usr/sbin/diskutil", ["unmountDisk", p.target]) != nil }, say: say)
     } catch {
       _ = ask("/usr/sbin/diskutil", ["mountDisk", p.target])  // as it was, if nothing was written yet
       throw error

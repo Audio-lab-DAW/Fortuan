@@ -10,7 +10,7 @@ no() { echo "FAIL  $1"; FAILS=$((FAILS + 1)); }
 is() { if [ "$2" = "$3" ]; then ok "$1"; else no "$1: '$2', not '$3'"; fi; }
 has() { if grep -q -- "$3" <<<"$2"; then ok "$1"; else no "$1: no '$3' in: $2"; fi; }
 drop() { hdiutil detach "$1" -force >/dev/null 2>&1; }
-trap 'for d in "${HELD[@]}"; do drop "$d"; done; rm -rf "$W"' EXIT
+trap 'for d in ${HELD[@]+"${HELD[@]}"}; do drop "$d"; done; rm -rf "$W"' EXIT
 
 swift build -c release -Xswiftc -DTRIAL --scratch-path "$W/trial" 2>&1 | tail -3
 swift build -c release --scratch-path "$W/real" 2>&1 | tail -3
@@ -53,6 +53,8 @@ is "the song is still there" "$(shasum -a 256 </Volumes/Data/song.421)" "$WAS"
 is "the names" "$(diskutil list -plist "$D" | plutil -convert json -o - - | python3 -c 'import json,sys;print([p.get("VolumeName","") for p in json.load(sys.stdin)["AllDisksAndPartitions"][0]["Partitions"]][2:])')" "['FORTUANMAC', 'FORTUAN']"
 diskutil verifyDisk "$D" >/dev/null && ok "the list of parts is sound" || no "the list of parts is sound"
 diskutil verifyVolume "$BOX" | tail -2
+is "the first block names one part, as the installer wants it" "$(sudo dd if="/dev/r$D" bs=512 count=1 2>/dev/null | xxd -p -s 450 -l 49 -c 49 | tr -d '\n' | sed 's/^\(..\).*/\1/')" ee
+is "and no other" "$(sudo dd if="/dev/r$D" bs=512 count=1 2>/dev/null | xxd -p -s 462 -l 48 -c 48)" "$(printf '0%.0s' $(seq 96))"
 has "a second time is refused" "$(inside look)" "There is a part for Fortuan already"
 drop "$D"
 
@@ -72,7 +74,9 @@ if [ -z "$IMG" ]; then
   # 300 MB and a bit, with a list of parts of its own; packed by python, as macOS has no xz
   hdiutil create -size 300m -fs FAT32 -layout GPTSPUD -volname FORTUANSTICK "$W/src" >/dev/null; hdiutil convert "$W/src.dmg" -format UDTO -o "$W/src" >/dev/null
   dd if=/dev/urandom of="$W/noise" bs=1m count=40 2>/dev/null; cat "$W/noise" | dd of="$W/src.cdr" bs=1m seek=120 conv=notrunc 2>/dev/null
-  IMG=$W/image.img.xz; python3 -c "import lzma,sys,shutil;shutil.copyfileobj(open(sys.argv[1],'rb'),lzma.open(sys.argv[2],'wb'))" "$W/src.cdr" "$IMG"
+  IMG=$W/image.img.xz
+  # as build.sh packs it: many blocks
+  which xz || brew install -q xz; xz -T0 -2 --block-size=16MiB -c "$W/src.cdr" >"$IMG" || { echo "FAIL  no xz"; exit 1; }
 fi
 RAW=$W/raw.img; python3 -c "import lzma,sys,shutil;shutil.copyfileobj(lzma.open(sys.argv[1]),open(sys.argv[2],'wb'))" "$IMG" "$RAW"
 BYTES=$(stat -f %z "$RAW"); SHA=$(shasum -a 256 "$IMG" | cut -d' ' -f1); echo "image $BYTES bytes"
@@ -91,6 +95,17 @@ exec 9</Volumes/PHOTOS/a.txt; has "a file in use is said" "$(stick write "$D" "$
 time stick write "$D" "$IMG" "$SHA" "$P" >"$W/w.txt" 2>&1; tail -1 "$W/w.txt"; has "written" "$(cat "$W/w.txt")" "100 DONE"
 drop "$D"; D=$(hdiutil attach -nomount "$W/stick.sparseimage" | awk 'NR==1{print $1}'); D=${D#/dev/}; HELD+=("$D")
 if sudo cmp -n "$BYTES" "/dev/r$D" "$RAW"; then ok "every byte is the image's"; else no "every byte is the image's"; fi
+drop "$D"
+
+echo "== a stick with APFS on it, macOS holds on to those"
+new apfs 8; diskutil partitionDisk "$D" GPT APFS PHOTOS R >/dev/null; P=$(stick plan "$K" "$D" 0)
+has "written over APFS" "$(stick write "$D" "$IMG" "$SHA" "$P" 2>&1 | tail -3)" "100 DONE"
+drop "$D"
+echo "== a stick that was exchanged"
+new one 8; diskutil partitionDisk "$D" GPT ExFAT PHOTOS R >/dev/null; P=$(stick plan "$K" "$D" 0); WAS=$D; drop "$D"
+D=$(hdiutil attach -nomount "$W/one.sparseimage" | awk 'NR==1{print $1}'); D=${D#/dev/}; HELD+=("$D")
+is "it has the same name" "$D" "$WAS"
+has "plugged in again is refused" "$(stick write "$D" "$IMG" "$SHA" "$P" 2>&1)" "has changed since\|not there any more"
 drop "$D"
 
 echo "== a stick pulled halfway, and one that is too small"

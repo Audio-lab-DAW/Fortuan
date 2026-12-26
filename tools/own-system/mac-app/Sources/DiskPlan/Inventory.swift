@@ -1,6 +1,18 @@
 // What macOS says about the disks of this Mac, read from diskutil's property lists. Reading only.
 // A value that is missing stays missing (nil): the rules in Places.swift treat "not known" as "not allowed".
 import Foundation
+#if canImport(IOKit)
+import IOKit
+
+/// The number the kernel gave this disk when it was plugged in. Another disk, or the same one plugged in again, has another.
+public func plugged(_ id: String) -> UInt64? {
+  let s = IOServiceGetMatchingService(kIOMainPortDefault, IOBSDNameMatching(kIOMainPortDefault, 0, id))
+  guard s != 0 else { return nil }
+  defer { IOObjectRelease(s) }
+  var n: UInt64 = 0
+  return IORegistryEntryGetRegistryEntryID(s, &n) == KERN_SUCCESS ? n : nil
+}
+#endif
 
 public struct Part: Equatable {
   public var id: String          // disk0s2
@@ -8,6 +20,7 @@ public struct Part: Equatable {
   public var name: String
   public var size: Int64
   public var uuid: String
+  public init(id: String, content: String, name: String, size: Int64, uuid: String) { self.id = id; self.content = content; self.name = name; self.size = size; self.uuid = uuid }
 }
 
 public struct Volume: Equatable {
@@ -15,6 +28,7 @@ public struct Volume: Equatable {
   public var name: String
   public var roles: [String]
   public var used: Int64
+  public init(id: String, name: String, roles: [String], used: Int64) { self.id = id; self.name = name; self.roles = roles; self.used = used }
 }
 
 public struct Container: Equatable {
@@ -23,6 +37,7 @@ public struct Container: Equatable {
   public var size: Int64
   public var free: Int64
   public var volumes: [Volume]
+  public init(id: String, stores: [String], size: Int64, free: Int64, volumes: [Volume]) { self.id = id; self.stores = stores; self.size = size; self.free = free; self.volumes = volumes }
 }
 
 public struct Disk: Equatable {
@@ -35,7 +50,14 @@ public struct Disk: Equatable {
   public var isWritable: Bool?
   public var isUSB: Bool
   public var isFailing: Bool     // SMART
+  public var plugged: UInt64?    // see plugged()
+  public var whole: String       // the volume on a disk without a list of parts
   public var parts: [Part]
+
+  public init(id: String, name: String, size: Int64, scheme: String, isInside: Bool?, isVirtual: Bool?, isWritable: Bool?, isUSB: Bool, isFailing: Bool, plugged: UInt64?, whole: String = "", parts: [Part]) {
+    self.id = id; self.name = name; self.size = size; self.scheme = scheme; self.isInside = isInside; self.isVirtual = isVirtual
+    self.isWritable = isWritable; self.isUSB = isUSB; self.isFailing = isFailing; self.plugged = plugged; self.whole = whole; self.parts = parts
+  }
 }
 
 public struct Inventory: Equatable {
@@ -67,7 +89,7 @@ private func flag(_ v: Any?) -> Bool? { (v as? Bool) ?? (v as? NSNumber)?.boolVa
 public struct Unreadable: Error, Equatable { public let what: String }
 
 /// Reads everything through `ask` (a program and its arguments; nil when it failed), so tests can answer instead of a Mac.
-public func readInventory(_ ask: (String, [String]) -> Data?) throws -> Inventory {
+public func readInventory(_ ask: (String, [String]) -> Data?, plugged: (String) -> UInt64?) throws -> Inventory {
   let du = "/usr/sbin/diskutil"
   func text(_ p: String, _ a: [String]) -> String? { ask(p, a).flatMap { String(data: $0, encoding: .utf8) } }
   var inv = Inventory()
@@ -87,7 +109,7 @@ public func readInventory(_ ask: (String, [String]) -> Data?) throws -> Inventor
       id: id, name: (i["MediaName"] as? String ?? "").trimmingCharacters(in: .whitespaces), size: size, scheme: d["Content"] as? String ?? "",
       isInside: flag(i["Internal"]), isVirtual: kind == "Physical" ? false : kind == "Virtual" || i["BusProtocol"] as? String == "Disk Image" ? true : nil,
       isWritable: flag(i["WritableMedia"]), isUSB: i["BusProtocol"] as? String == "USB",
-      isFailing: (i["SMARTStatus"] as? String).map { $0.lowercased().contains("fail") } ?? false, parts: parts))
+      isFailing: (i["SMARTStatus"] as? String).map { $0.lowercased().contains("fail") } ?? false, plugged: plugged(id), whole: d["VolumeName"] as? String ?? "", parts: parts))
   }
 
   guard let apfs = ask(du, ["apfs", "list", "-plist"]).flatMap(dict), let cs = apfs["Containers"] as? [Dict] else { throw Unreadable(what: "the APFS containers") }

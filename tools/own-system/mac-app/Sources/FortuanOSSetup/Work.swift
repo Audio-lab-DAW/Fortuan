@@ -10,7 +10,8 @@ enum Page: Int, CaseIterable { case welcome, checks, place, room, ready, work, d
 struct Check: Identifiable { let id: Int; let text: String; let fine: Bool }
 
 final class Work: NSObject, ObservableObject, URLSessionDownloadDelegate {
-  static let base = "https://github.com/Fortuan-Audio/Fortuan/releases/latest/download/"
+  static let releases = "https://api.github.com/repos/Fortuan-Audio/Fortuan/releases?per_page=50"
+  static let disk = "/Library/Application Support/Fortuan OS/fortuan-os-disk"
   static let image = "Fortuan-OS-MacBook.img.xz"
 
   @Published var page = Page.welcome
@@ -21,10 +22,12 @@ final class Work: NSObject, ObservableObject, URLSessionDownloadDelegate {
   @Published var backup = false          // the person says there is a backup
   @Published var erase = false           // the person agrees to erase the disk
   @Published var size = 64.0             // GB, beside macOS
-  @Published var step = "", part = 0.0
+  @Published var step = ""
+  @Published var part = 0.0
   @Published var failed: String?
   private var inventory = Inventory()
   private var plan = ""
+  private var kept: (file: URL, sha: String)?  // downloaded and not used yet
   private var session: URLSession!
   private var got: ((Result<URL, Error>) -> Void)?
   private var timer: Timer?
@@ -52,14 +55,17 @@ final class Work: NSObject, ObservableObject, URLSessionDownloadDelegate {
     if reading { return }
     reading = true
     DispatchQueue.global().async {
-      let r = Result { try readInventory(Work.ask) }
+      let r = Result { try readInventory(Work.ask, plugged: plugged) }
       DispatchQueue.main.async {
         self.reading = false
         switch r {
-        case .failure: self.places = []; self.chosen = nil; self.checks = [Check(id: 0, text: "macOS did not tell its disks. Restart the Mac.", fine: false)]
+        case .failure: self.places = []; self.chosen = nil; self.erase = false; self.checks = [Check(id: 0, text: "macOS did not tell its disks. Restart the Mac.", fine: false)]
         case .success(let inv):
+          let old = self.chosen.map { seal(self.inventory, $0, size: 0) }
           self.inventory = inv; self.places = DiskPlan.places(inv)
-          self.chosen = self.places.first { $0.kind == self.chosen?.kind && $0.target == self.chosen?.target && $0.no == nil }
+          // the choice stays only for the very same disk with the very same parts, and "Erase" is asked again every time
+          self.chosen = self.places.first { $0.kind == self.chosen?.kind && $0.target == self.chosen?.target && $0.no == nil && seal(inv, $0, size: 0) == old }
+          self.erase = false
           self.makeChecks()
         }
       }
@@ -86,6 +92,7 @@ final class Work: NSObject, ObservableObject, URLSessionDownloadDelegate {
   func move(_ by: Int) {
     guard let i = pages.firstIndex(of: page), pages.indices.contains(i + by) else { return }
     page = pages[i + by]
+    erase = false
     if page == .checks || page == .place { look() }
   }
   var canGo: Bool {
@@ -104,9 +111,9 @@ final class Work: NSObject, ObservableObject, URLSessionDownloadDelegate {
     var i = Inventory()
     i.model = theModel; i.onCharger = true; i.backupRunning = false; i.encrypting = false; i.bootContainer = "disk1"; i.bootMinimum = 280 * gigabyte
     func usb(_ id: String, _ name: String, _ gb: Int64, _ part: String) -> Disk {
-      Disk(id: id, name: name, size: gb * gigabyte, scheme: "GUID_partition_scheme", isInside: false, isVirtual: false, isWritable: true, isUSB: true, isFailing: false, parts: [Part(id: id + "s1", content: "Microsoft Basic Data", name: part, size: gb * gigabyte, uuid: id)])
+      Disk(id: id, name: name, size: gb * gigabyte, scheme: "GUID_partition_scheme", isInside: false, isVirtual: false, isWritable: true, isUSB: true, isFailing: false, plugged: 1, parts: [Part(id: id + "s1", content: "Microsoft Basic Data", name: part, size: gb * gigabyte, uuid: id)])
     }
-    i.disks = [Disk(id: "disk0", name: "APPLE SSD", size: 500 * gigabyte, scheme: "GUID_partition_scheme", isInside: true, isVirtual: false, isWritable: true, isUSB: false, isFailing: false, parts: [
+    i.disks = [Disk(id: "disk0", name: "APPLE SSD", size: 500 * gigabyte, scheme: "GUID_partition_scheme", isInside: true, isVirtual: false, isWritable: true, isUSB: false, isFailing: false, plugged: 1, parts: [
       Part(id: "disk0s1", content: "EFI", name: "EFI", size: 300_000_000, uuid: "E"), Part(id: "disk0s2", content: "Apple_APFS", name: "", size: 499 * gigabyte, uuid: "A")]),
       usb("disk4", "SanDisk Ultra", 32, "PHOTOS"), usb("disk5", "Samsung T7", 1000, "WORK"), usb("disk6", "LaCie", 2000, "Backup")]
     i.containers = [Container(id: "disk1", stores: ["disk0s2"], size: 499 * gigabyte, free: 237 * gigabyte, volumes: [])]
@@ -132,7 +139,7 @@ final class Work: NSObject, ObservableObject, URLSessionDownloadDelegate {
     else { download { [weak self] r in
       switch r {
       case .failure(let e): self?.fail("The download stopped. \(e.localizedDescription) Nothing was changed.")
-      case .success(let (file, sha)): self?.run(["write", p.target, file.path, sha, self?.plan ?? ""], then: { try? FileManager.default.removeItem(at: file) })
+      case .success(let (file, sha)): self?.run(["write", p.target, file.path, sha, self?.plan ?? ""])
       }
     } }
   }
@@ -140,15 +147,28 @@ final class Work: NSObject, ObservableObject, URLSessionDownloadDelegate {
 
   /// The image and its checksum from the release page. The checksum decides; the disk program counts it again.
   private func download(_ then: @escaping (Result<(URL, String), Error>) -> Void) {
+    if let k = kept, FileManager.default.fileExists(atPath: k.file.path) { part = 0.3; return then(.success((k.file, k.sha))) }
     step = "Downloading Fortuan OS"
-    let sums = URL(string: Work.base + Work.image + ".sha256")!
+    // the newest release that has it: not every update of the app brings a new Fortuan OS
+    session.dataTask(with: URL(string: Work.releases)!) { d, _, e in
+      let all = (d.flatMap { try? JSONSerialization.jsonObject(with: $0) }) as? [[String: Any]] ?? []
+      for one in all where one["draft"] as? Bool == false && one["prerelease"] as? Bool == false {
+        func link(_ name: String) -> URL? {
+          (one["assets"] as? [[String: Any]])?.first { $0["name"] as? String == name }.flatMap { $0["browser_download_url"] as? String }.flatMap(URL.init(string:)).flatMap { $0.scheme == "https" && $0.host == "github.com" ? $0 : nil }
+        }
+        if let image = link(Work.image), let sums = link(Work.image + ".sha256") { return self.fetch(image, sums, then) }
+      }
+      DispatchQueue.main.async { then(.failure(e ?? URLError(.fileDoesNotExist))) }
+    }.resume()
+  }
+  private func fetch(_ image: URL, _ sums: URL, _ then: @escaping (Result<(URL, String), Error>) -> Void) {
     session.dataTask(with: sums) { d, r, e in
       let sha = d.flatMap { String(data: $0, encoding: .utf8) }?.split(whereSeparator: { $0.isWhitespace }).first.map { $0.lowercased() } ?? ""
       guard (r as? HTTPURLResponse)?.statusCode == 200, sha.count == 64, sha.allSatisfy({ $0.isHexDigit }) else {
         DispatchQueue.main.async { then(.failure(e ?? URLError(.fileDoesNotExist))) }; return
       }
-      self.got = { r in DispatchQueue.main.async { then(r.map { ($0, sha) }) } }
-      self.session.downloadTask(with: URL(string: Work.base + Work.image)!).resume()
+      self.got = { r in DispatchQueue.main.async { if case .success(let f) = r { self.kept = (f, sha) }; then(r.map { ($0, sha) }) } }
+      self.session.downloadTask(with: image).resume()
     }.resume()
   }
   func urlSession(_ s: URLSession, downloadTask t: URLSessionDownloadTask, didWriteData: Int64, totalBytesWritten n: Int64, totalBytesExpectedToWrite all: Int64) {
@@ -163,8 +183,14 @@ final class Work: NSObject, ObservableObject, URLSessionDownloadDelegate {
   func urlSession(_ s: URLSession, task: URLSessionTask, didCompleteWithError e: Error?) { if let e = e { got?(.failure(e)); got = nil } }
 
   /// macOS asks for the password; then fortuan-os-disk works on its own and tells how far it is in status.txt.
-  private func run(_ args: [String], then: @escaping () -> Void = {}) {
-    guard let tool = Bundle.main.url(forAuxiliaryExecutable: "fortuan-os-disk")?.path else { return fail("The app is not complete. Install it again.") }
+  private func run(_ args: [String]) {
+    // it runs as administrator: only from a place that nobody but root can change
+    let tool = Work.disk, own = [tool, (tool as NSString).deletingLastPathComponent].allSatisfy {
+      var st = stat(); return lstat($0, &st) == 0 && st.st_uid == 0 && st.st_mode & 0o022 == 0 && st.st_mode & S_IFMT != S_IFLNK
+    }
+    guard own else { return fail("The app is not complete. Install it again.") }
+    // macOS asks for the permission to use outside disks in the name of the window, not of the program behind it
+    if args[0] == "write" { let f = open("/dev/" + args[1], O_RDWR); if f >= 0 { close(f) } }
     let from = part, status = "/Library/Application Support/Fortuan OS/status.txt", began = Date()
     step = "Waiting for your password"
     timer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { [weak self] _ in
@@ -184,17 +210,19 @@ final class Work: NSObject, ObservableObject, URLSessionDownloadDelegate {
       var words = "", code: Int32 = -1
       if (try? p.run()) != nil { words = String(data: err.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""; p.waitUntilExit(); code = p.terminationStatus }
       DispatchQueue.main.async {
-        self.timer?.invalidate(); then()
-        if code == 0 { self.part = 1; self.page = .done }
+        self.timer?.invalidate()
+        if code == 0 { self.part = 1; self.page = .done; self.forget() }
         else if words.contains("-128") { self.page = .ready }  // Cancel in the password window
-        else { self.fail(Work.plain(words)) }
+        else { self.forget(); self.fail(Work.plain(words)) }
       }
     }
   }
+  func forget() { if let k = kept { try? FileManager.default.removeItem(at: k.file) }; kept = nil }
   /// "0:97: execution error: The disk has changed. (1)" -> "The disk has changed."
   static func plain(_ s: String) -> String {
     var t = s.trimmingCharacters(in: .whitespacesAndNewlines)
     if let r = t.range(of: "execution error: ") { t = String(t[r.upperBound...]) }
+    if let r = t.range(of: "NO: ", options: .backwards) { t = String(t[r.upperBound...]) }  // before it: every step on the way
     if let r = t.range(of: #"\s*\(-?\d+\)$"#, options: .regularExpression) { t.removeSubrange(r) }
     return t.isEmpty ? "It stopped without a word. Look at the disk in Disk Utility." : t
   }

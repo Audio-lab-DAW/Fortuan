@@ -5,9 +5,9 @@ cd "$(dirname "$0")/.."
 O=$(mktemp -d); FAILS=0; ok() { echo "ok    $1"; }; no() { echo "FAIL  $1"; FAILS=$((FAILS + 1)); }
 ./make_app.sh "$O" 1.0 || no "the package is made"
 sudo installer -pkg "$O/Fortuan-OS-MacBook.pkg" -target / && ok "installed" || no "installed"
-A="/Applications/Fortuan OS.app"; T="$A/Contents/MacOS/fortuan-os-disk"
+A="/Applications/Fortuan OS.app"; D="/Library/Application Support/Fortuan OS"; T="$D/fortuan-os-disk"
 [ "$(stat -f '%Su %Lp' "$T")" = "root 755" ] && ok "the disk program is root's own" || no "the disk program is root's own: $(stat -f '%Su %Lp' "$T")"
-[ -z "$(find "$A" ! -user root -o -perm -0002)" ] && ok "nothing in the app can be exchanged" || no "nothing in the app can be exchanged"
+[ "$(stat -f %Su "$D")" = root ] && [ -z "$(find "$A" "$D" ! -user root -o -perm -0002 -o -path "$D*" -perm -0020)" ] && ok "nothing in the app can be exchanged" || no "nothing in the app can be exchanged"
 lipo -archs "$T"; "$T" look >/dev/null && ok "it reads the disks" || no "it reads the disks"
 N=$(cat "$T" "$A/Contents/MacOS/FortuanOSSetup" | LC_ALL=C grep -ac "TRIAL_DISK\|TRIAL_AS\|SHOTS")
 [ "$N" = 0 ] && ok "no trial code in it" || no "no trial code in it"
