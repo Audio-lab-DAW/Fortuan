@@ -53,6 +53,12 @@ public struct Inventory: Equatable {
   public func disk(_ id: String) -> Disk? { disks.first { $0.id == id } }
 }
 
+/// diskutil's own answer to "how small can this container get"; the more careful of its two numbers.
+public func leastSize(of container: String, _ ask: (String, [String]) -> Data?) -> Int64? {
+  guard let l = ask("/usr/sbin/diskutil", ["apfs", "resizeContainer", container, "limits", "-plist"]).flatMap(dict) else { return nil }
+  return [int(l["MinimumSizePreferred"]), int(l["MinimumSizeNoGuard"])].compactMap { $0 }.max()
+}
+
 typealias Dict = [String: Any]
 private func dict(_ d: Data) -> Dict? { (try? PropertyListSerialization.propertyList(from: d, options: [], format: nil)) as? Dict }
 private func int(_ v: Any?) -> Int64? { (v as? NSNumber)?.int64Value ?? (v as? Int).map(Int64.init) ?? (v as? UInt64).flatMap(Int64.init(exactly:)) }
@@ -95,9 +101,7 @@ public func readInventory(_ ask: (String, [String]) -> Data?) throws -> Inventor
   }
 
   if let root = ask(du, ["info", "-plist", "/"]).flatMap(dict) { inv.bootContainer = root["APFSContainerReference"] as? String }
-  if let b = inv.bootContainer, let l = ask(du, ["apfs", "resizeContainer", b, "limits", "-plist"]).flatMap(dict) {
-    inv.bootMinimum = [int(l["MinimumSizePreferred"]), int(l["MinimumSizeNoGuard"])].compactMap { $0 }.max()
-  }
+  inv.bootMinimum = inv.bootContainer.flatMap { leastSize(of: $0, ask) }
   inv.onCharger = text("/usr/bin/pmset", ["-g", "batt"])?.contains("'AC Power'") ?? false
   inv.backupRunning = text("/usr/bin/tmutil", ["status"]).flatMap { $0.contains("Running = 1") ? true : $0.contains("Running = 0") ? false : nil }
   inv.encrypting = text("/usr/bin/fdesetup", ["status"]).map { $0.lowercased().contains("in progress") }

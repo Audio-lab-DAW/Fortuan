@@ -1,0 +1,158 @@
+// fortuan-os-disk: the only program of this app that changes a disk. The app starts it as administrator.
+//
+//   fortuan-os-disk look                                       the places, as JSON (reads only)
+//   fortuan-os-disk plan KIND TARGET BYTES                     the plan's number (reads only)
+//   fortuan-os-disk beside TARGET BYTES starts|alone PLAN      makes room beside macOS with Apple's diskutil
+//   fortuan-os-disk write TARGET IMAGE.img.xz SHA256 PLAN      erases a whole outside disk and writes the image
+//
+// PLAN is a checksum over what the person was shown (DiskPlan's seal). It is made again from the disks as they are at that
+// moment; one difference and nothing is changed.
+import CryptoKit
+import DiskPlan
+import Foundation
+
+let statusFolder = "/Library/Application Support/Fortuan OS"
+var statusFile: Int32 = -1
+
+func ask(_ program: String, _ args: [String]) -> Data? {
+  let p = Process(), out = Pipe()
+  p.executableURL = URL(fileURLWithPath: program); p.arguments = args
+  p.environment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "en_US.UTF-8", "LC_ALL": "en_US.UTF-8"]
+  p.standardOutput = out; p.standardError = FileHandle.nullDevice; p.standardInput = FileHandle.nullDevice
+  guard (try? p.run()) != nil else { return nil }
+  let d = out.fileHandleForReading.readDataToEndOfFile()
+  p.waitUntilExit()
+  return p.terminationStatus == 0 ? d : nil
+}
+
+/// The app reads the last line of this file. A folder of root's own: no other program can lead it somewhere else.
+func openStatus() {
+  try? FileManager.default.createDirectory(atPath: statusFolder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o755, .ownerAccountID: 0])
+  var st = stat()
+  guard lstat(statusFolder, &st) == 0, st.st_mode & S_IFMT == S_IFDIR, st.st_uid == 0, st.st_mode & 0o022 == 0 else { return }
+  statusFile = open(statusFolder + "/status.txt", O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0o644)
+}
+var said = ""
+func say(_ what: String, _ part: Double) {
+  let line = "\(Int(part * 100)) \(what)\n"
+  if line == said { return }
+  said = line
+  FileHandle.standardError.write(Data(line.utf8))
+  if statusFile >= 0 { _ = line.withCString { write(statusFile, $0, strlen($0)) } }
+}
+func stop(_ why: String) -> Never { say("NO: " + why, 0); print(why); exit(1) }
+
+/// The disks as they are now. The trial build (-DTRIAL, never shipped) looks at one disk image instead and refuses every real disk.
+func disks() throws -> (Inventory, only: String?) {
+  var inv = try readInventory(ask)
+  #if TRIAL
+  guard let id = ProcessInfo.processInfo.environment["TRIAL_DISK"], let n = inv.disks.firstIndex(where: { $0.id == id }), inv.disks[n].isVirtual == true,
+        let i = ask("/usr/sbin/diskutil", ["info", id]).flatMap({ String(data: $0, encoding: .utf8) }), i.contains("Disk Image") else { throw Reason(stringLiteral: "The trial build only takes a disk image.") }
+  if ProcessInfo.processInfo.environment["TRIAL_AS"] == "inside" {
+    // the disk image stands in for the MacBook's own disk
+    let box = inv.containers.first { c in inv.disks[n].parts.contains { c.stores.contains($0.id) } }
+    inv.disks[n].isInside = true; inv.disks[n].isVirtual = false
+    inv.bootContainer = box?.id; inv.bootMinimum = box.flatMap { leastSize(of: $0.id, ask) }
+    inv.model = theModel; inv.onCharger = true; inv.backupRunning = false; inv.encrypting = false
+    return (inv, nil)
+  }
+  inv.disks[n].isInside = false
+  return (inv, id)
+  #else
+  return (inv, nil)
+  #endif
+}
+func number(_ seal: String) -> String { seal.isEmpty ? "" : String(SHA256.hash(data: Data(seal.utf8)).map { String(format: "%02x", $0) }.joined().prefix(24)) }
+
+/// The place as it is now, only if it is still what the person saw.
+func confirmed(_ kinds: [Kind], _ target: String, _ size: Int64, _ plan: String) throws -> (Inventory, Place) {
+  let (inv, only) = try disks()
+  guard let p = places(inv, only: only).first(where: { kinds.contains($0.kind) && $0.target == target }) else { throw Reason(stringLiteral: "This place is not there any more. Nothing was changed.") }
+  if let no = p.no { throw Reason(stringLiteral: no) }
+  let now = number(seal(inv, p, size: size))
+  guard !now.isEmpty, now == plan else { throw Reason(stringLiteral: "The disk has changed since you chose it. Nothing was changed.") }
+  return (inv, p)
+}
+
+/// From here on the work goes to its end, also when the app is closed; and the Mac stays awake.
+func holdOn() {
+  _ = setsid()
+  for s in [SIGHUP, SIGINT, SIGTERM, SIGPIPE] { signal(s, SIG_IGN) }
+  let awake = Process()
+  awake.executableURL = URL(fileURLWithPath: "/usr/bin/caffeinate"); awake.arguments = ["-ims", "-w", "\(getpid())"]
+  try? awake.run()
+}
+
+func alone() throws {
+  guard getuid() == 0 else { throw Reason(stringLiteral: "This needs an administrator.") }
+  openStatus()
+  let l = open(statusFolder + "/lock", O_RDWR | O_CREAT | O_NOFOLLOW, 0o600)
+  guard l >= 0, flock(l, LOCK_EX | LOCK_NB) == 0 else { throw Reason(stringLiteral: "Fortuan OS is being put in place already.") }
+}
+
+let a = Array(CommandLine.arguments.dropFirst())
+do {
+  switch a.first {
+  case "look" where a.count == 1:
+    let (inv, only) = try disks()
+    let list = places(inv, only: only).map { p -> [String: Any] in
+      ["kind": p.kind.rawValue, "target": p.target, "name": p.name, "note": p.note, "no": p.no ?? "", "most": p.most, "loses": p.loses]
+    }
+    let d = try JSONSerialization.data(withJSONObject: ["model": inv.model, "places": list], options: [.sortedKeys, .prettyPrinted])
+    print(String(data: d, encoding: .utf8)!)
+
+  case "plan" where a.count == 4:
+    let (inv, only) = try disks()
+    guard let k = Kind(rawValue: a[1]), let size = Int64(a[3]), let p = places(inv, only: only).first(where: { $0.kind == k && $0.target == a[2] }) else { throw Reason(stringLiteral: "This place is not there any more.") }
+    if let no = p.no { throw Reason(stringLiteral: no) }
+    print(number(seal(inv, p, size: size)))
+
+  case "beside" where a.count == 5 && ["starts", "alone"].contains(a[3]):
+    guard let size = Int64(a[2]) else { throw Reason(stringLiteral: "The size does not fit.") }
+    try alone()
+    say("Checking the disk", 0.02)
+    let (before, p) = try confirmed([.beside], a[1], size, a[4])
+    let command = try besideCommand(before, p, size: size, starts: a[3] == "starts")
+    holdOn()
+    say("Making room beside macOS", 0.1)
+    let du = Process(), out = Pipe()
+    du.executableURL = URL(fileURLWithPath: "/usr/sbin/diskutil"); du.arguments = command
+    du.standardOutput = out; du.standardError = out; du.standardInput = FileHandle.nullDevice
+    try du.run()
+    let words = String(data: out.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+    du.waitUntilExit()
+    print(words)
+    say("Looking again", 0.9)
+    let (after, _) = try disks()
+    if du.terminationStatus != 0 {
+      let same = after.disk(p.target)?.parts == before.disk(p.target)?.parts
+      let why = words.split(separator: "\n").last(where: { $0.contains("rror") }).map(String.init) ?? "Error \(du.terminationStatus)"
+      throw Reason(stringLiteral: "macOS could not make room. \(same ? "The disk is as it was." : "Open Disk Utility and run First Aid.") \(why)")
+    }
+    let bad = besideProblems(before: before, after: after, p, size: size, starts: a[3] == "starts")
+    if !bad.isEmpty { throw Reason(stringLiteral: "Not as planned: " + bad.joined(separator: " ")) }
+    say("DONE", 1)
+
+  case "write" where a.count == 5:
+    try alone()
+    let (inv, p) = try confirmed([.stick, .disk], a[1], 0, a[4])
+    let sha = a[3].lowercased()
+    guard sha.count == 64, sha.allSatisfy({ $0.isHexDigit }), let size = inv.disk(p.target)?.size else { throw Reason(stringLiteral: "The checksum is missing.") }
+    holdOn()
+    guard ask("/usr/sbin/diskutil", ["unmountDisk", p.target]) != nil else { throw Reason(stringLiteral: "Something on this disk is open. Close it and try again.") }
+    do {
+      try writeImage(URL(fileURLWithPath: a[2]), sha: sha, to: p.target, size: size, check: { _ = try confirmed([.stick, .disk], a[1], 0, a[4]) }, say: say)
+    } catch {
+      _ = ask("/usr/sbin/diskutil", ["mountDisk", p.target])  // as it was, if nothing was written yet
+      throw error
+    }
+    _ = ask("/usr/sbin/diskutil", ["eject", p.target])
+    say("DONE", 1)
+
+  default:
+    FileHandle.standardError.write(Data("fortuan-os-disk look | plan KIND TARGET BYTES | beside TARGET BYTES starts|alone PLAN | write TARGET IMAGE SHA256 PLAN\n".utf8))
+    exit(64)
+  }
+} catch let r as Reason { stop(r.text)
+} catch let u as Unreadable { stop("macOS did not tell \(u.what). Nothing was changed.")
+} catch { stop(error.localizedDescription) }

@@ -1,0 +1,31 @@
+# The Mac app that finds a place for Fortuan OS (tools/own-system/mac-app): its rules on made-up disks, then the program that
+# writes on disk images on a real Mac. No real disk is touched: the trial build refuses them.
+name: Own system, Mac app
+
+on:
+  push:
+    paths:
+      - 'tools/own-system/mac-app/**'
+      - '.github/workflows/own-system-mac-app.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: own-system-mac-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    runs-on: macos-15-intel   # the MacBook is an Intel Mac too
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: tools/own-system/mac-app
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+      - name: The rules
+        run: swift test
+      - name: The program that writes, on disk images
+        run: test/disk_images.sh

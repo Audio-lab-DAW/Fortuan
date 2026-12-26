@@ -1,0 +1,108 @@
+#!/bin/bash
+# Tries fortuan-os-disk on disk images: a stand-in for the MacBook's own disk and a stand-in for a stick. Never a real disk:
+# the trial build refuses those. Needs a Mac and sudo; made for GitHub's Macs.
+#   test/disk_images.sh [Fortuan-OS-MacBook.img.xz]      without a file a made-up image is used
+set -uo pipefail
+cd "$(dirname "$0")/.."
+W=$(mktemp -d); FAILS=0; HELD=()
+ok() { echo "ok    $1"; }
+no() { echo "FAIL  $1"; FAILS=$((FAILS + 1)); }
+is() { if [ "$2" = "$3" ]; then ok "$1"; else no "$1: '$2', not '$3'"; fi; }
+has() { if grep -q -- "$3" <<<"$2"; then ok "$1"; else no "$1: no '$3' in: $2"; fi; }
+drop() { hdiutil detach "$1" -force >/dev/null 2>&1; }
+trap 'for d in "${HELD[@]}"; do drop "$d"; done; rm -rf "$W"' EXIT
+
+swift build -c release -Xswiftc -DTRIAL --scratch-path "$W/trial" 2>&1 | tail -3
+swift build -c release --scratch-path "$W/real" 2>&1 | tail -3
+T=$W/trial/release/fortuan-os-disk; R=$W/real/release/fortuan-os-disk
+[ -x "$T" ] && [ -x "$R" ] || { echo "FAIL  no program"; exit 1; }
+inside() { sudo env TRIAL_DISK="$D" TRIAL_AS=inside "$T" "$@"; }
+stick() { sudo env TRIAL_DISK="$D" "$T" "$@"; }
+new() {  # name size-in-GB: a disk image in $D
+  hdiutil create -size "$2g" -type SPARSE -layout NONE "$W/$1" >/dev/null
+  D=$(hdiutil attach -nomount "$W/$1.sparseimage" | awk 'NR==1{print $1}'); D=${D#/dev/}; HELD+=("$D")
+}
+table() { sudo gpt -r show "$1" 2>/dev/null; }
+sum() { sudo dd if="/dev/r$1" bs=1m count="$2" 2>/dev/null | shasum -a 256 | cut -d' ' -f1; }
+
+echo "== this Mac, as the real program sees it"
+"$R" look
+has "the real program does not offer this machine's disk" "$("$R" look)" "another one"
+diskutil apfs resizeContainer "$(diskutil info -plist / | plutil -extract APFSContainerReference raw -)" limits -plist | head -40
+
+echo "== beside macOS"
+new mac 60
+diskutil partitionDisk "$D" GPT APFS "Macintosh HD" R >/dev/null
+diskutil list "$D"
+C=$(diskutil list -plist "$D" | plutil -extract AllDisksAndPartitions.0.Partitions.1.DeviceIdentifier raw -)
+BOX=$(diskutil info -plist "$C" | plutil -extract APFSContainerReference raw -)
+diskutil apfs addVolume "$BOX" APFS Data >/dev/null
+dd if=/dev/urandom of="/Volumes/Data/song.421" bs=1m count=300 2>/dev/null; WAS=$(shasum -a 256 </Volumes/Data/song.421)
+OUT=$(inside look); echo "$OUT"
+SIZE=20000000000
+P=$(inside plan beside "$D" $SIZE); [ ${#P} = 24 ] && ok "a plan" || no "a plan: $P"
+B4=$(table "$D")
+has "a wrong plan is refused" "$(inside beside "$D" $SIZE alone 000000000000000000000000)" "has changed since"
+has "another size than planned is refused" "$(inside beside "$D" 21000000000 alone "$P")" "has changed since"
+has "too much is refused" "$(P2=$(inside plan beside "$D" 59000000000); inside beside "$D" 59000000000 alone "$P2")" "does not fit"
+has "the real program refuses the disk image" "$(sudo "$R" beside "$D" $SIZE alone "$P")" "Nothing was changed\|not there any more\|another one"
+is "and nothing has changed" "$(table "$D")" "$B4"
+inside beside "$D" $SIZE starts "$P" && ok "room is made" || no "room is made"
+diskutil list "$D"; table "$D"
+is "the song is still there" "$(shasum -a 256 </Volumes/Data/song.421)" "$WAS"
+is "the names" "$(diskutil list -plist "$D" | plutil -convert json -o - - | python3 -c 'import json,sys;print([p.get("VolumeName","") for p in json.load(sys.stdin)["AllDisksAndPartitions"][0]["Partitions"]][2:])')" "['FORTUANMAC', 'FORTUAN']"
+diskutil verifyDisk "$D" >/dev/null && ok "the list of parts is sound" || no "the list of parts is sound"
+diskutil verifyVolume "$BOX" | tail -2
+has "a second time is refused" "$(inside look)" "There is a part for Fortuan already"
+drop "$D"
+
+echo "== beside macOS, killed on the way"
+new kill 60
+diskutil partitionDisk "$D" GPT APFS "Macintosh HD" R >/dev/null; sleep 1
+V=$(diskutil list -plist "$D" >/dev/null; ls -d /Volumes/Macintosh\ HD* | tail -1); dd if=/dev/urandom of="$V/song.421" bs=1m count=200 2>/dev/null; WAS=$(shasum -a 256 <"$V/song.421")
+P=$(inside plan beside "$D" $SIZE)
+(inside beside "$D" $SIZE alone "$P" >"$W/k.txt" 2>&1) & sleep 1; sudo pkill -TERM -f "release/fortuan-os-disk beside"; sudo pkill -HUP -f "release/fortuan-os-disk beside"; wait
+tail -2 "$W/k.txt"; has "stopping the program does not stop the work" "$(cat "$W/k.txt")" "100 DONE"
+is "the song is still there" "$(shasum -a 256 <"$V/song.421")" "$WAS"
+drop "$D"
+
+echo "== a stick"
+IMG=${1:-}
+if [ -z "$IMG" ]; then
+  # 300 MB and a bit, with a list of parts of its own; packed by python, as macOS has no xz
+  hdiutil create -size 300m -fs FAT32 -layout GPTSPUD -volname FORTUANSTICK "$W/src" >/dev/null; hdiutil convert "$W/src.dmg" -format UDTO -o "$W/src" >/dev/null
+  dd if=/dev/urandom of="$W/noise" bs=1m count=40 2>/dev/null; cat "$W/noise" | dd of="$W/src.cdr" bs=1m seek=120 conv=notrunc 2>/dev/null
+  IMG=$W/image.img.xz; python3 -c "import lzma,sys,shutil;shutil.copyfileobj(open(sys.argv[1],'rb'),lzma.open(sys.argv[2],'wb'))" "$W/src.cdr" "$IMG"
+fi
+RAW=$W/raw.img; python3 -c "import lzma,sys,shutil;shutil.copyfileobj(lzma.open(sys.argv[1]),open(sys.argv[2],'wb'))" "$IMG" "$RAW"
+BYTES=$(stat -f %z "$RAW"); SHA=$(shasum -a 256 "$IMG" | cut -d' ' -f1); echo "image $BYTES bytes"
+new stick 8
+diskutil partitionDisk "$D" GPT ExFAT PHOTOS R >/dev/null; echo hello >/Volumes/PHOTOS/a.txt
+stick look
+K=$(stick look | plutil -extract places.1.kind raw - 2>/dev/null || echo stick); P=$(stick plan "$K" "$D" 0)
+B4=$(table "$D"); H4=$(sum "$D" 64)
+has "a wrong plan is refused" "$(stick write "$D" "$IMG" "$SHA" 000000000000000000000000)" "has changed since"
+has "a wrong checksum is refused" "$(stick write "$D" "$IMG" "${SHA//[0-9]/a}" "$P")" "damaged"
+head -c $(($(stat -f %z "$IMG") / 2)) "$IMG" >"$W/half.xz"
+has "half a download is refused" "$(stick write "$D" "$W/half.xz" "$(shasum -a 256 "$W/half.xz" | cut -d' ' -f1)" "$P")" "cut off\|damaged"
+has "the real program refuses the disk image" "$(sudo "$R" write "$D" "$IMG" "$SHA" "$P")" "not there any more\|has changed"
+is "and nothing has changed" "$(sum "$D" 64)$(table "$D")" "$H4$B4"
+exec 9</Volumes/PHOTOS/a.txt; has "a file in use is said" "$(stick write "$D" "$IMG" "$SHA" "$P")" "Something on this disk is open"; exec 9<&-
+time stick write "$D" "$IMG" "$SHA" "$P" >"$W/w.txt" 2>&1; tail -1 "$W/w.txt"; has "written" "$(cat "$W/w.txt")" "100 DONE"
+drop "$D"; D=$(hdiutil attach -nomount "$W/stick.sparseimage" | awk 'NR==1{print $1}'); D=${D#/dev/}; HELD+=("$D")
+if sudo cmp -n "$BYTES" "/dev/r$D" "$RAW"; then ok "every byte is the image's"; else no "every byte is the image's"; fi
+drop "$D"
+
+echo "== a stick pulled halfway, and one that is too small"
+new pull 8; diskutil partitionDisk "$D" GPT ExFAT PHOTOS R >/dev/null; P=$(stick plan "$K" "$D" 0)
+(stick write "$D" "$IMG" "$SHA" "$P" >"$W/p.txt" 2>&1) &
+for _ in $(seq 600); do grep -q "Writing Fortuan OS" "$W/p.txt" && break; sleep 0.05; done; hdiutil detach "$D" -force; wait
+tail -2 "$W/p.txt"
+if grep -q DONE "$W/p.txt"; then echo "note  it was done before it could be pulled"; else has "pulling it is said" "$(cat "$W/p.txt")" "NO:"
+  D=$(hdiutil attach -nomount "$W/pull.sparseimage" | awk 'NR==1{print $1}'); D=${D#/dev/}; HELD+=("$D")
+  is "it does not look finished" "$(sum "$D" 1)" "$(head -c 1048576 /dev/zero | shasum -a 256 | cut -d' ' -f1)"; fi
+drop "$D"
+new small 2; diskutil partitionDisk "$D" GPT ExFAT PHOTOS R >/dev/null
+has "2 GB are too small" "$(stick look)" "Too small"
+
+echo "$FAILS failed"; [ $FAILS = 0 ]
