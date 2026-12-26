@@ -36,7 +36,7 @@ d=$(cd "$(dirname "$0")/../usr/lib/wine" && pwd)
 exec "$d/%s "$@"
 '''
 # its release is older than the checksums GitHub writes: this one is ours
-BRIDGE = ('robbert-vdh/yabridge', '5.1.1', r'yabridge-5\.1\.1\.tar\.gz$', 'd11f0307412b5566b09a75ed4aa191266db56d22f4de4d20e4fbde6296cd1a47')
+BRIDGE = ('https://github.com/robbert-vdh/yabridge/releases/download/5.1.1/yabridge-5.1.1.tar.gz', 'd11f0307412b5566b09a75ed4aa191266db56d22f4de4d20e4fbde6296cd1a47')
 
 
 class No(Exception): pass
@@ -66,10 +66,10 @@ def fetch(url, limit, want=None, say=''):
     return out
 
 
-def release(repo, tag, pattern, known=''):   # known: our own checksum, for a file from before GitHub wrote them
+def release(repo, tag, pattern):
     j = json.load(io.TextIOWrapper(fetch(f'https://api.github.com/repos/{repo}/releases/' + (f'tags/{tag}' if tag else 'latest'), 8 << 20), 'utf-8'))
     for a in j.get('assets', []):
-        d = a.get('digest') or (known and 'sha256:' + known)
+        d = a.get('digest') or ''
         if re.search(pattern, a['name']) and a['browser_download_url'].startswith(f'https://github.com/{repo}/'):
             if not d.startswith('sha256:'): raise No('Its maker published no checksum, so it is not fetched')
             return a['name'], a['browser_download_url'], d[7:], j.get('tag_name', '')
@@ -238,8 +238,7 @@ def windows(on):
                 os.chmod(f'{t}/wine/bin/{name}', 0o755)
             os.rename(t + '/wine', WINDOWS + '/wine')
     if not os.path.isdir(WINDOWS + '/yabridge'):
-        n, url, sha, _ = release(*BRIDGE)
-        f = fetch(url, 1 << 30, sha, n)
+        f = fetch(BRIDGE[0], 1 << 30, BRIDGE[1], 'yabridge')
         with tempfile.TemporaryDirectory(dir=WINDOWS) as t:
             with tarfile.open(fileobj=f) as z: z.extractall(t, filter='data')
             os.rename(t + '/yabridge', WINDOWS + '/yabridge')
