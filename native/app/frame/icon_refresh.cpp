@@ -18,6 +18,7 @@
 #include <CoreServices/CoreServices.h>
 #include <spawn.h>
 #include <sys/wait.h>
+#include <unistd.h>
 extern char** environ;
 #endif
 
@@ -31,7 +32,12 @@ void tellSystem(const std::string& app) {
     LSRegisterURL(u, true);  // Finder, Launchpad, Spotlight
     CFRelease(u);
   }
-  // The Dock reads a picture once and keeps it. It has no call to read it again; macOS starts it again by itself at once.
+  // The Dock keeps the pictures it has drawn in a file of its own and never looks whether an app got another one, not even after
+  // a restart. Without that file it draws them all again; macOS opens the Dock again by itself at once.
+  char dir[1024] = {};
+  std::error_code ec;
+  if (const size_t n = confstr(_CS_DARWIN_USER_CACHE_DIR, dir, sizeof dir); n > 0 && n <= sizeof dir)
+    fs::remove_all(fs::path(dir) / "com.apple.dock.iconcache", ec);
   char tool[] = "/usr/bin/killall", dock[] = "Dock";
   char* av[] = {tool, dock, nullptr};
   pid_t pid = 0;
@@ -75,6 +81,8 @@ void tellSystem(const std::string& app) {
   const bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED));
   const fs::path exe = slashes((fs::u8path(app) / "Fortuan Native.exe").wstring());
   changed(exe);
+  SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST | SHCNF_FLUSH, nullptr, nullptr);  // the desktop, the folders, the songs' icon
+  Sleep(1500);  // the taskbar asks the same store of pictures, which has to be empty by then
   const fs::path pins = known(FOLDERID_RoamingAppData) / L"Microsoft" / L"Internet Explorer" / L"Quick Launch" / L"User Pinned" / L"TaskBar";
   for (const fs::path& dir : {pins, known(FOLDERID_Desktop), known(FOLDERID_Programs)}) {
     std::error_code ec, e2;
@@ -82,7 +90,6 @@ void tellSystem(const std::string& app) {
     for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec))
       if (_wcsicmp(it->path().extension().c_str(), L".lnk") == 0 && it->is_regular_file(e2)) writeAgain(it->path(), exe.wstring());
   }
-  SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST | SHCNF_FLUSH, nullptr, nullptr);  // the desktop, the folders, the songs' icon
   if (com) CoUninitialize();
 }
 #else

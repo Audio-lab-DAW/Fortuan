@@ -1,4 +1,4 @@
-# lab: do the desktop shortcut and the taskbar take the new icon after the updater's own swap?
+# lab: do the desktop shortcut and the taskbar take the new icon after the updater's own swap? (order: store first, then the pins)
 param([string]$Old, [string]$New, [string]$Out)
 $ErrorActionPreference = 'Continue'
 New-Item -ItemType Directory -Force $Out, work | Out-Null
