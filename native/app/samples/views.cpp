@@ -293,7 +293,7 @@ SampleBrowser::SampleBrowser(Library& lib, SampleHost& host, bool compact, Sound
   sp->grow(1);
   fBTempo = bar->add<FaceButton>(FaceButton::Tick, "", "At song tempo", [this] { songTempo = !songTempo; fBTempo->setOn(songTempo); });
   fBTempo->setOn(songTempo);
-  fBTempo->tip = "Preview loops at the song's tempo";
+  fBTempo->tip = "Preview loops at song's tempo";
   bar->add<Button>("+ Folder", [this] { addFolder(); })->tip = "Add a folder and all sounds in it";
   if (compact) {
     using dev::BrowseView;

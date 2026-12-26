@@ -168,7 +168,7 @@ bool PreviewPane::pointer(const PointerEvent& e, SkPoint p) {
 }
 
 std::string PreviewPane::helpAt(SkPoint p, SkRect* area) const {
-  if (fP.has && fP.marks && fStar.contains(p.x(), p.y())) { if (area) *area = fStar; return "The star makes it a favourite"; }
+  if (fP.has && fP.marks && fStar.contains(p.x(), p.y())) { if (area) *area = fStar; return "Star makes it a favourite"; }
   if (cross().contains(p.x(), p.y())) { if (area) *area = cross(); return "Hide the preview. The view button brings it back"; }
   return "What you clicked, large, and what it is";
 }

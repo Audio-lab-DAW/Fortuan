@@ -269,7 +269,7 @@ BrowserDrawer::BrowserDrawer() {
     side.name = right ? "Right" : "Left";
     side.icon = right ? rightIcon : leftIcon;
     side.run = [this, right] { if (onPlace) onPlace(right ? BrowserAt::Right : BrowserAt::Left); };
-    side.tip = right ? "Dock right of the song" : "Dock left of the song";
+    side.tip = right ? "Dock right of song" : "Dock left of song";
     View* b = fPill->addTool(std::move(side));
     (right ? fBRight : fBLeft) = b;
     b->setHidden(true);
@@ -458,8 +458,8 @@ BrowserDrawer::BrowserDrawer() {
     if (window()) openMenu(*window(), ownItems(), {r.left(), r.bottom() + 2});
   }, 0, "Browser menu");
   fBGear->tip = "Left, right or own window, the views, one list without groups";
-  fBShut = fSideBtns->add<FaceButton>(FaceButton::Tab, "cross", "", [this] { if (onClose) onClose(); }, 0, "Close the Browser");
-  fBShut->tip = "Close the Browser";
+  fBShut = fSideBtns->add<FaceButton>(FaceButton::Tab, "cross", "", [this] { if (onClose) onClose(); }, 0, "Close Browser");
+  fBShut->tip = "Close Browser";
   for (FaceButton* b : {fBGear, fBShut}) b->width(24);
   edges();
   lightLook();
@@ -799,7 +799,7 @@ void BrowserDrawer::setFloating(bool on) {
   if (on == fFloating) return;
   fFloating = on;
   fPull = 0;
-  fBFloat->tip = on ? "Dock the Browser again" : "Own window (or drag it up by its name)";
+  fBFloat->tip = on ? "Dock Browser again" : "Own window (or drag it up by its name)";
   fBFloat->setOn(on);
   later();
 }

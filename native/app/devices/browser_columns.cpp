@@ -422,7 +422,7 @@ void ColumnsView::hoverChanged() {
 std::string ColumnsView::helpAt(SkPoint p, SkRect* area) const {
   int l, i;
   if (edge(p.x()) >= 0) return "Drag it: the columns get wider or narrower";
-  if (backTo() && p.y() < kBack) { if (area) *area = SkRect::MakeXYWH(0, 0, bounds().width(), kBack); return "Back to the column before"; }
+  if (backTo() && p.y() < kBack) { if (area) *area = SkRect::MakeXYWH(0, 0, bounds().width(), kBack); return "Back to column before"; }
   if (!hit(p, l, i)) return "";
   if (fCols[(size_t)l].nodes[(size_t)i].stay && arrow(l, i).contains(p.x(), p.y())) { if (area) *area = arrow(l, i); return "Show its presets"; }
   if (area) *area = row(l, i);

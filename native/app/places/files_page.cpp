@@ -900,7 +900,7 @@ FilesPage::FilesPage(Scanner& scan, FilesHost host) : fScan(scan), fHost(std::mo
     const std::string up = fTree->root().empty() ? std::string() : parentOf(fTree->root());
     if (!up.empty()) { openList(); showPlace(up); }
   }, "Up");
-  fUp->tip = "The folder this one lies in";
+  fUp->tip = "Folder this one lies in";
   YGNodeStyleSetMargin(bar->node(), YGEdgeHorizontal, dev::kPagePad);
   fSearch = bar->add<TextField>("", "Search in this place", 220);
   YGNodeStyleSetFlexShrink(fSearch->node(), 1);
