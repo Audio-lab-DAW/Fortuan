@@ -138,7 +138,7 @@ drop "$D"
 echo "== a stick pulled halfway, and one that is too small"
 new pull 8; diskutil partitionDisk "$D" GPT ExFAT PHOTOS R >/dev/null; P=$(stick plan "$K" "$D" 0)
 (stick write "$D" "$IMG" "$SHA" "$P" >"$W/p.txt" 2>&1) &
-for _ in $(seq 600); do grep -q "Erasing\|Writing Fortuan OS" "$W/p.txt" && break; sleep 0.05; done; hdiutil detach "$D" -force; wait
+for _ in $(seq 6000); do grep -q "NO:\|Erasing\|Writing Fortuan OS" "$W/p.txt" && break; sleep 0.05; done; hdiutil detach "$D" -force; wait
 tail -2 "$W/p.txt"
 if grep -q DONE "$W/p.txt"; then echo "note  it was done before it could be pulled"; else has "pulling it is said" "$(cat "$W/p.txt")" "NO:"
   D=$(hdiutil attach -nomount "$W/pull.sparseimage" | awk 'NR==1{print $1}'); D=${D#/dev/}; HELD+=("$D")

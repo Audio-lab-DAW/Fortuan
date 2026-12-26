@@ -133,7 +133,10 @@ func writeImage(_ image: URL, sha: String, to id: String, size: Int64, check: ()
   var held: RawDisk?, untouched = " Nothing was changed."
   do { held = try RawDisk(id) } catch let e as InUse {
     guard same() else { throw Reason(stringLiteral: "This is another disk now. Nothing was changed.") }
-    guard free() else { throw Reason(stringLiteral: "macOS holds on to this disk (\(e.code)). Plug it in again, or erase it in Disk Utility first.") }
+    guard free() else {
+      if !same() { throw Reason(stringLiteral: "The disk was unplugged. Nothing was changed.") }
+      throw Reason(stringLiteral: "macOS holds on to this disk (\(e.code)). Plug it in again, or erase it in Disk Utility first.")
+    }
     untouched = " Its old files are gone."
     for turn in 0..<10 where held == nil && same() {
       if turn > 0 { sleep(1) }
