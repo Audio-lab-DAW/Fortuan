@@ -25,8 +25,19 @@ SHELF = [
     ('filtr', 'FILT-R', 'Tilr', 'effect', 'Filter that follows a drawn shape', 'AGPL-3.0', 'tiagolr/filtr', r'filtr-linux-v?[0-9.]+\.zip$'),
     ('gate12', 'GATE-12', 'Tilr', 'effect', 'Gate that follows a drawn shape', 'GPL-3.0', 'tiagolr/gate12', r'gate12-linux-v?[0-9.]+\.zip$'),
 ]
-WINE = ('Kron4ek/Wine-Builds', '9.21', r'wine-9\.21-staging-tkg-amd64\.tar\.xz$', '')   # the last one whose clicks reach a plug-in's window
-BRIDGE = ('robbert-vdh/yabridge', '5.1.1', r'yabridge-5\.1\.1\.tar\.gz$', '')
+# Ubuntu 24.04's own Wine: yabridge 5.1.1 loses the clicks in a plug-in's window from Wine 9.22 on, and this archive says every file's checksum
+WINE = [('https://snapshot.ubuntu.com/ubuntu/20261226T000000Z/pool/universe/w/wine/' + f, sha) for f, sha in (
+    ('libwine_9.0~repack-4build3_amd64.deb', 'eb421a3660bfdc090d70ce16b06aadfde1c2bce2593292023e520988f45d009e'),
+    ('wine64_9.0~repack-4build3_amd64.deb', '7f4f912b21917f28c281c99e3244ee801be2e20f0a23cd9f6d37acc97f5041ff'))]
+WINE_START = '''#!/bin/sh
+# Wine from the home folder. Without a runtime folder this version ends at once.
+d=$(cd "$(dirname "$0")/../usr/lib/wine" && pwd)
+[ -d "$XDG_RUNTIME_DIR" ] || export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+export WINESERVER="$d/wineserver64"
+exec "$d/%s "$@"
+'''
+# its release is older than the checksums GitHub writes: this one is ours
+BRIDGE = ('robbert-vdh/yabridge', '5.1.1', r'yabridge-5\.1\.1\.tar\.gz$', 'd11f0307412b5566b09a75ed4aa191266db56d22f4de4d20e4fbde6296cd1a47')
 
 
 class No(Exception): pass
@@ -214,13 +225,22 @@ def windows(on):
         return [], ''
     os.makedirs(WINDOWS + '/plug-ins', exist_ok=True)
     if shutil.disk_usage(WINDOWS).free < 3 << 30: raise No('Windows plug-ins need 3 GB of free room')
-    for (repo, tag, pattern, known), to in ((WINE, 'wine'), (BRIDGE, 'yabridge')):
-        if os.path.isdir(f'{WINDOWS}/{to}'): continue
-        n, url, sha, _ = release(repo, tag, pattern, known)
+    if not os.path.isdir(WINDOWS + '/wine'):
+        with tempfile.TemporaryDirectory(dir=WINDOWS) as t:
+            os.makedirs(t + '/wine/bin')
+            for url, sha in WINE:
+                f = fetch(url, 1 << 30, sha, 'Wine')
+                if subprocess.run(['dpkg-deb', '-x', f'/proc/self/fd/{f.fileno()}', t + '/wine'], pass_fds=[f.fileno()]).returncode: raise No('Wine could not be unpacked')
+            for name, what in (('wine', 'wine64"'), ('wineboot', 'wine64" wineboot'), ('wineserver', 'wineserver64"')):
+                with open(f'{t}/wine/bin/{name}', 'w') as o: o.write(WINE_START % what)
+                os.chmod(f'{t}/wine/bin/{name}', 0o755)
+            os.rename(t + '/wine', WINDOWS + '/wine')
+    if not os.path.isdir(WINDOWS + '/yabridge'):
+        n, url, sha, _ = release(*BRIDGE)
         f = fetch(url, 1 << 30, sha, n)
         with tempfile.TemporaryDirectory(dir=WINDOWS) as t:
             with tarfile.open(fileobj=f) as z: z.extractall(t, filter='data')
-            top = os.path.join(t, os.listdir(t)[0]); os.rename(top, f'{WINDOWS}/{to}')
+            os.rename(t + '/yabridge', WINDOWS + '/yabridge')
     r = subprocess.run(['wineboot', '-i'], env=wine_env(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300)
     if r.returncode or not os.path.isdir(WINDOWS + '/prefix/drive_c'): raise No('Wine does not start here')
     open(WINDOWS + '/on', 'w').close()
@@ -251,6 +271,7 @@ def main():
         else: sys.exit('plugins add <file>... | shelf | get <id> | windows on|off')
         out = dict(added=got[0], why=got[1])
     except No as e: out = dict(added=[], why=str(e))
+    except subprocess.TimeoutExpired: out = dict(added=[], why='It took too long. Try again')
     except OSError as e: out = dict(added=[], why='No room left' if e.errno == 28 else f'It did not work: {e.strerror or e}')
     print(json.dumps(out, ensure_ascii=False))
     sys.exit(0 if not out['why'] else 1)

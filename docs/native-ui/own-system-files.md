@@ -40,7 +40,7 @@ start, and Live switches it off.
 - `plugins add`: .vst3 and .clap, also out of .zip, .tar.* and .deb; the file itself says which computer it is for.
 - `plugins get`: the shelf (list in the tool). The newest release is asked from its maker's page on GitHub, and the file must have
   the checksum published there.
-- `plugins windows on`: Wine 9.21 and yabridge 5.1.1 into `~/.local/share/fortuan-windows`. A test: yellow in the lists.
+- `plugins windows on`: Wine 9.0 (Ubuntu 24.04's packages) and yabridge 5.1.1, each with a pinned checksum, into `~/.local/share/fortuan-windows`. A test: yellow in the lists.
 - Kept apart, and recordings that stand in: [plugins.md](plugins.md).
 
 ## Checks

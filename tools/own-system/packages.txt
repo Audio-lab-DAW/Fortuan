@@ -60,6 +60,7 @@ libcurl4t64
 ca-certificates
 # Updates
 exfatprogs
+libunwind8   # Wine, when Windows plug-ins are switched on
 curl
 jq
 xz-utils
