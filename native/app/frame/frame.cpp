@@ -28,15 +28,19 @@ class ClockView : public View {
     width(0).height(0);
   }
   bool hitSelf(SkPoint) const override { return false; }
-  void wake(double now) override { fF.prefs.save(); }
+  void wake(double now) override {
+    if (std::exchange(fSave, false)) fF.prefs.save();
+    fF.updateStep(now);
+  }
   bool tick(double now) override {
     bool more = fF.fBench.tick(now);
     more |= fF.hueStep(now);
     return more;
   }
-  void saveSoon() { wakeAt(now() + 0.5); }
+  void saveSoon() { fSave = true; wakeAt(now() + 0.5); }
 
  private:
+  bool fSave = false;
   AppFrame& fF;
 };
 
@@ -142,7 +146,15 @@ void AppFrame::begin() {
   updater.lastCheck = prefs.number("updates.checked");
   updater.onChecked = [this] { prefs.set("updates.checked", Json(updater.lastCheck)); };
   updater.onReady = [this] {
+    if (updater.going()) {
+      fUpdateWaited = false;
+      updateStep(-1);
+      return;
+    }
     if (!updater.view) notices.post("Fortuan " + updater.manifest().version + " is ready. Help > Check for Updates puts it in place.", 1, Notices::Loud);
+  };
+  updater.onFail = [this] {
+    if (!updater.view) notices.post("Update did not work. " + updater.error(), 2, Notices::Loud);
   };
 }
 
@@ -283,6 +295,31 @@ bool AppFrame::offerUpdate() {
   return true;
 }
 
+// now = -1: not on a frame, the clock may stand still since a while
+void AppFrame::updateStep(double now) {
+  if (!updater.going() || updater.state() != Updater::Ready) { fUpdateAt = -1; return; }
+  std::string why = updater.waitFor();  // (a button that is held may be Later)
+  const View* top = fWin.topLayer();
+  const bool open = top && top->describe() == "updates";
+  if (why.empty() && (((!open || fUpdateWaited) && fWin.captured()) || (!open && fWin.keysElsewhere()))) why = "Restarts once nothing else is open.";
+  if (why.empty() && open && !fUpdateWaited) { updater.installNow(); return; }  // the user is looking at it
+  if (!why.empty()) {
+    if (!fUpdateWaited && !updater.view) notices.post("Fortuan " + updater.manifest().version + " is ready. " + why, 1, Notices::Loud);
+    fUpdateAt = -1;
+    updater.setWait(why);
+  } else if (now >= 0 && fUpdateAt < 0) {  // the user did something else meanwhile: a few seconds to say Later
+    fUpdateAt = now + 5;
+    updater.setWait("Restarts in a few seconds.");
+    if (!open) openUpdates(fWin, updater);
+  } else if (now >= 0 && now >= fUpdateAt) {
+    fUpdateAt = -1;
+    updater.installNow();
+    return;
+  }
+  fUpdateWaited = true;
+  if (fClock) static_cast<ClockView*>(fClock)->wakeAt(now < 0 ? fWin.now() : fUpdateAt >= 0 ? std::min(fUpdateAt, now + 1) : now + 1);
+}
+
 void AppFrame::checkUpdatesQuietly() {
   if (fStarting || !prefs.flag("general.checkUpdates") || !updater.hasIO() || !updater.fromCI()) return;
   if (updateBusy && updateBusy()) return;
@@ -309,7 +346,7 @@ void AppFrame::shutdown() {
   session.extra.set("recentCommands", last);
   fn::frame::saveSession(fHost.settingsDir(), session);
   guard.finish();
-  updater.closing();  // the user clicked Restart and update: the swap waits until this process is gone
+  updater.closing();  // the user clicked Update and restart: the swap waits until this process is gone
   if (restart == NoRestart) return;
   if (restart == RestartSafe) std::ofstream(safeNextFile()) << "1";
   if (relaunch) relaunch();
