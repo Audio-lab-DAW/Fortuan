@@ -63,6 +63,7 @@ std::string formatOf(const std::string& path) {
   if (path.compare(0, 3, "au:") == 0) return "au";
   return path.size() > 5 && lower(path.substr(path.size() - 5)) == ".clap" ? "clap" : "vst3";
 }
+bool forWindows(const std::string& path) { return path.find("/yabridge/") != std::string::npos; }
 const char* formatName(const std::string& f) { return f == "au" ? "AU" : f == "clap" ? "CLAP" : "VST3"; }
 bool apartHere() {
 #ifdef __linux__
@@ -606,6 +607,7 @@ std::vector<dev::DeviceDef> browserDefs(const ScanList& l, const std::set<std::s
     d.group = dev::plugGroup(p.cats);
     d.cats = p.cats;
     d.desc = p.vendor + (p.vendor.empty() ? "" : " \xC2\xB7 ") + formatName(f) + (p.version.empty() ? "" : " \xC2\xB7 version " + p.version) + (p.ara ? " \xC2\xB7 ARA" : "");
+    if (forWindows(p.path)) { d.desc += " \xC2\xB7 Windows, a test"; d.color = 0xfff2c94c; }
     out.push_back(std::move(d));
   }
   return out;
@@ -1625,7 +1627,8 @@ void PluginsWindow::rebuild(const std::vector<Loaded>& loaded, const std::string
   for (auto& p : L.plugins) {
     std::string kind = std::string(formatName(formatOf(p.path))) + "  \xC2\xB7  " + (p.inst ? "instrument" : "effect");
     if (p.ara) kind += " \xC2\xB7 ARA";
-    auto* r = c->add<Row>(p.name, p.vendor + "  \xC2\xB7  " + kind, p.inst ? 0xff5f8fd8 : 0xff9a7bd0);
+    if (forWindows(p.path)) kind += " \xC2\xB7 Windows, a test";
+    auto* r = c->add<Row>(p.name, p.vendor + "  \xC2\xB7  " + kind, forWindows(p.path) ? 0xfff2c94c : p.inst ? 0xff5f8fd8 : 0xff9a7bd0);
     r->tip = p.path;
     if (onAdd && !fH.safeMode())
       r->add<Button>("Add", [this, p] { if (onAdd) onAdd(p); })->tip = p.inst ? "A new track with " + p.name : p.name + " on the selected track";

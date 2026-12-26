@@ -10,6 +10,7 @@
 #include "devices/song_link.h"
 #include "edits.h"
 #include "json.h"
+#include "scene.h"
 #include "sha256.h"
 #include "song/song.h"
 #include "zip.h"
@@ -86,7 +87,7 @@ std::vector<std::string> Song::missingPlugs() const {
 }
 
 std::string Song::standbySig(const std::string& scene, const std::string& autoList, double to) {
-  return fm::sha256Hex(plain(scene) + "|" + autoList + "|" + std::to_string(to)).substr(0, 24);
+  return fm::Sha256::hex(plain(scene) + "|" + autoList + "|" + std::to_string(to)).substr(0, 24);
 }
 
 bool Song::standbyHas(const std::string& track, const std::string& sig) const {

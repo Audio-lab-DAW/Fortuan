@@ -70,3 +70,9 @@ libxrandr2
 libxss1
 libxfixes3
 libdbus-1-3
+# Files (docs/native-ui/own-system-files.md): the tools that open drives, bring in plug-ins and share are Python; another
+# Mac's Finder; a Mac's newer drives, read only
+python3
+samba
+avahi-daemon
+libfsapfs1t64

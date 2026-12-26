@@ -25,6 +25,7 @@
 #include "devices/plug_presets.h"
 #include "frame/json.h"
 #include "song/engine.h"
+#include "song/plug_place.h"
 
 namespace fn::plug {
 using frame::Json;
@@ -36,6 +37,7 @@ struct Found {
 };
 std::string formatOf(const std::string& path);         // "vst3", "clap" or "au" (its path is "au:" and a code)
 const char* formatName(const std::string& format);     // "VST3", "CLAP", "AU"
+bool forWindows(const std::string& path);              // a Windows plug-in through yabridge (Fortuan OS): a test, marked yellow
 bool apartHere();                                      // plug-ins can run in processes of their own (Linux)
 std::vector<std::string> formatsHere();                // those this system has, the one to prefer first
 struct Failed {

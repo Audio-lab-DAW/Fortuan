@@ -5,7 +5,7 @@
 # Without the .deb a stand-in program takes Fortuan's place. Writes fortuan-system.img. Never writes to a disk.
 # Needs (Ubuntu 24.04 or newer): mmdebstrap ubuntu-keyring squashfs-tools dosfstools mtools gdisk e2fsprogs gcc librsvg2-bin
 #   imagemagick python3
-#   libx11-dev libxext-dev libxss-dev libasound2-dev libcairo2-dev
+#   libx11-dev libxext-dev libxss-dev libasound2-dev libcairo2-dev pkg-config libfuse3-dev libfsapfs-dev libbfio-dev
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../.." && pwd)
 mkdir -p "${1:?where to}"; OUT=$(realpath "$1"); DEB=${2:+$(realpath "$2")}; DRIVERS=${DRIVERS:+$(realpath "$DRIVERS")}
@@ -19,6 +19,7 @@ echo "== our own programs"
 P=$W/programs; mkdir -p "$P"
 gcc -O2 -Wall -o "$P/fortuan-awake" "$HERE/programs/fortuan-awake.c" -I/usr/include/cairo -lX11 -lXext -lasound -lcairo -lm
 gcc -O2 -Wall -o "$P/fortuan-power" "$HERE/programs/fortuan-power.c" -I/usr/include/cairo -lX11 -lcairo -lm
+gcc -O2 -Wall -Wextra -o "$P/fortuan-apfs" "$HERE/programs/fortuan-apfs.c" $(pkg-config --cflags fuse3) -l:libfuse3.a -lfsapfs -lpthread -ldl  # fuse built in: its library has another number in the system
 gcc -O2 -Wall -o "$P/fortuan-stagecheck" "$HERE/programs/fortuan-stagecheck.c" -lpthread
 gcc -O2 -Wall -o "$P/fortuan-standin" "$HERE/programs/fortuan-standin.c" -lX11 -lXss -lasound -lm
 strip "$P"/*
@@ -35,7 +36,7 @@ set -euo pipefail
 R=$1
 cp -r --no-preserve=ownership "$HERE/system/." "$R/"
 install -m755 "$P"/* "$R/usr/lib/fortuan-system/"
-chmod 0440 "$R/etc/sudoers.d/fortuan-install"; chown 0:0 "$R/etc/sudoers.d/fortuan-install"
+chmod 0440 "$R"/etc/sudoers.d/fortuan-*; chown 0:0 "$R"/etc/sudoers.d/fortuan-*
 echo "$STAMP" > "$R/etc/fortuan-system/version"
 echo "${APP_FROM:-}" > "$R/etc/fortuan-system/app"   # which build of Fortuan is inside: branch and commit
 python3 "$HERE/start/pictures.py" "$R/usr/share/plymouth/themes/fortuan"
@@ -72,6 +73,9 @@ chroot "$R" systemctl mask -q sleep.target suspend.target hibernate.target hybri
   systemd-suspend.service systemd-hibernate.service systemd-hybrid-sleep.service systemd-suspend-then-hibernate.service \
   apt-daily.timer apt-daily-upgrade.timer dpkg-db-backup.timer man-db.timer motd-news.timer e2scrub_all.timer fstrim.timer \
   plymouth-quit.service plymouth-quit-wait.service systemd-boot-random-seed.service systemd-pstore.service getty@tty1.service NetworkManager-wait-online.service systemd-networkd-wait-online.service 2>/dev/null
+# sharing is started by "share on" alone, with its own settings
+chroot "$R" systemctl mask -q smbd.service nmbd.service samba-ad-dc.service winbind.service 2>/dev/null || true
+chroot "$R" systemctl disable -q avahi-daemon.service avahi-daemon.socket
 chroot "$R" systemctl enable -q fortuan-good.service fortuan-starting.service fortuan-session.service fortuan-prepare.service fortuan-report.service fortuan-check.service fortuan-wifi.service NetworkManager.service systemd-timesyncd.service
 chroot "$R" systemctl set-default -q multi-user.target
 # the first moments take the theme from this alternative, not from plymouthd.conf: without it they show a plain spinner

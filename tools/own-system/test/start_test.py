@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
 """Starts the image in a virtual machine and checks that the computer goes straight into the program.
-  start_test.py <fortuan-system.img> <out folder> [--deb] [--only start,unplug,power,repair,simple,forgotten,install,update,first]
+  start_test.py <fortuan-system.img> <out folder> [--deb] [--only start,unplug,power,repair,simple,forgotten,install,update,first,files]
 install: the image is a USB stick in a computer whose inside disk is laid out as a Mac's (4096-byte sectors, the Mac's own
 start part, a macOS part, a part FORTUAN made in Disk Utility); the installer runs, and the Mac's parts must be the same
 byte for byte afterwards; then the computer starts from its inside disk without the stick.
 update: a new version from a pretended release page, with a wrong checksum, the power gone halfway, one that can't start,
 and a good one; then back to the version before.
 first: the first start after the Mac app (its two parts, no stick).
+files: drives that are plugged in, ejected and pulled out, the part shared with macOS, plug-ins, and sharing with another computer.
 The image itself is never written to (the machine works on a layer on top). Pictures and result.json go to the out folder.
 Without /dev/kvm the machine is slow, so times are not judged there."""
 import argparse, hashlib, json, os, re, shutil, socket, struct, subprocess, sys, time, uuid, zlib
 
 ap = argparse.ArgumentParser()
-ap.add_argument('image'); ap.add_argument('out'); ap.add_argument('--only', default='start,unplug,power,repair,simple,forgotten,install,update,first')
+ap.add_argument('image'); ap.add_argument('out'); ap.add_argument('--only', default='start,unplug,power,repair,simple,forgotten,install,update,first,files')
+ap.add_argument('--apfs', help='a disk with a readable APFS volume in it, for "files"')
+ap.add_argument('--net', action='store_true', help='"files" also fetches the free plug-ins')
 ap.add_argument('--drivers', action='store_true', help="the MacBook's drivers are in the image")
 ap.add_argument('--deb', action='store_true', help="Fortuan itself is in the image, not the stand-in")
 a = ap.parse_args()
@@ -28,8 +31,8 @@ def check(ok, what, got=''):
 
 class Machine:
     """A PC with a 4 GB disk, an inside sound chip, a USB sound card and a battery-less power button."""
-    def __init__(self, name, entry='fortuan-a', check='fortuan.check', stick=False, inside=(), image=image, outside=(), size=4):
-        self.name, self.serial = name, f'{out}/{name}.serial.txt'
+    def __init__(self, name, entry='fortuan-a', check='fortuan.check', stick=False, inside=(), image=image, outside=(), size=4, net=''):
+        self.net = net; self.name, self.serial = name, f'{out}/{name}.serial.txt'
         if image is None: return self.run(None, inside, outside)
         self.disk = f'{out}/{name}.qcow2'
         subprocess.run(['qemu-img', 'create', '-q', '-f', 'qcow2', '-b', image, '-F', 'raw', self.disk, f'{size}G'], check=True)
@@ -56,7 +59,7 @@ class Machine:
         for i, (file, serial) in enumerate(inside):
             first += ['-device', f'nvme,drive=m{i},serial={serial},logical_block_size=4096,physical_block_size=4096' + (',bootindex=1' if not self.disk else ''), '-drive', f'if=none,id=m{i},format=raw,file={file}']
         for i, (file, serial) in enumerate(outside):
-            first += ['-device', f'usb-storage,drive=u{i},bus=x.0,serial={serial}' + (',bootindex=1' if not self.disk and not inside else ''), '-drive', f'if=none,id=u{i},format=raw,file={file}']
+            first += ['-device', f'usb-storage,id=ud{i},drive=u{i},bus=x.0,serial={serial}' + (',bootindex=1' if not self.disk and not inside else ''), '-drive', f'if=none,id=u{i},format=raw,file={file}']
         if not os.path.exists(f'{out}/{name}.vars'): shutil.copy('/usr/share/OVMF/OVMF_VARS_4M.fd', f'{out}/{name}.vars')
         self.wav = {c: f'{out}/{name}.{c}.wav' for c in ('usb', 'own')}
         self.mon = f'/tmp/{name}-{os.getpid()}.sock'
@@ -67,7 +70,7 @@ class Machine:
             '-vga', 'none', '-device', 'virtio-vga,xres=1440,yres=900', '-display', 'none', '-device', 'qemu-xhci,id=x', *first, '-device', 'usb-kbd', '-device', 'usb-tablet',
             '-audiodev', f'wav,id=own,path={self.wav["own"]}', '-device', 'intel-hda', '-device', 'hda-output,audiodev=own',
             '-audiodev', f'wav,id=usb,path={self.wav["usb"]}', '-device', 'usb-audio,id=zoom,audiodev=usb,bus=x.0',
-            '-serial', f'file:{self.serial}', '-monitor', f'unix:{self.mon},server,nowait', '-nic', 'none'],
+            '-serial', f'file:{self.serial}', '-monitor', f'unix:{self.mon},server,nowait', '-nic', self.net or 'none'],
             stdout=open(f'{out}/{name}.qemu.txt', 'w'), stderr=subprocess.STDOUT)
     def say(self, line):
         s = socket.socket(socket.AF_UNIX); s.settimeout(10); s.connect(self.mon)
@@ -385,6 +388,82 @@ if 'install' in do and not a.deb:
     finally:
         m.end()
     for x in ('mac', 'files', 'two', 'none', 'outside', 'backup'): os.remove(f'{out}/{x}.img')
+if 'files' in do and not a.deb:
+    import urllib.request, zipfile
+    t = f'{out}/drive'; port = 20000 + os.getpid() % 20000
+    with zipfile.ZipFile(t + '.zip', 'w') as z: z.write('/bin/true', 'Tone.vst3/Contents/x86_64-linux/Tone.so'); z.writestr('Mac.vst3/Contents/MacOS/Mac', b'\xcf\xfa\xed\xfe')
+    def exfat(path, mb, label, files):   # mkfs, then the files through a FUSE-less way: exFAT has no mtools, so they go in by the kernel where it can
+        with open(path, 'wb') as f: f.truncate(mb << 20)
+        subprocess.run(['mkfs.exfat', '-q', '-L', label, path], check=True, stdout=subprocess.DEVNULL)
+    def usb(path, parts):
+        """A USB disk with these parts: [(type, file)]."""
+        at = 1 << 20; rows = ''
+        for kind, src in parts: n = os.path.getsize(src); rows += f'start={at // 512}, size={n // 512}, type={kind}\n'; at += n
+        with open(path, 'wb') as f: f.truncate(at + (1 << 20))
+        subprocess.run(['sfdisk', '-q', path], input='label: gpt\n' + rows, text=True, check=True)
+        at = 1 << 20
+        for kind, src in parts: subprocess.run(['dd', f'if={src}', f'of={path}', 'bs=1M', f'seek={at >> 20}', 'conv=notrunc,sparse', 'status=none'], check=True); at += os.path.getsize(src); os.remove(src)
+    def fat512(path, mb, label, files):
+        with open(path, 'wb') as f: f.truncate(mb << 20)
+        subprocess.run(['mkfs.vfat', '-F', '32', '-n', label, path], check=True, stdout=subprocess.DEVNULL)
+        for name, src in files.items():
+            if '/' in name: subprocess.run(['mmd', '-i', path, '::/' + name.split('/')[0]], stderr=subprocess.DEVNULL)
+            subprocess.run(['mcopy', '-i', path, src, '::/' + name], check=True)
+    open(t + '.song', 'w').write('hello'); fat512(t + '.efi', 64, 'EFI', {}); fat512(t + '.tour', 200, 'TOUR', {'Set/One.421': t + '.song', 'tone.zip': t + '.zip'})
+    usb(f'{out}/tour.img', [(ESP, t + '.efi'), (DATA, t + '.tour')])
+    outside = [(f'{out}/tour.img', 'tour')]
+    if shutil.which('mkfs.hfsplus'):
+        with open(t + '.hfs', 'wb') as f: f.truncate(100 << 20)
+        subprocess.run(['mkfs.hfsplus', '-v', 'Apple', t + '.hfs'], check=True, stdout=subprocess.DEVNULL)
+        usb(f'{out}/apple.img', [('48465300-0000-11AA-AA11-00306543ECAC', t + '.hfs')]); outside.append((f'{out}/apple.img', 'apple'))
+    if a.apfs: shutil.copy(a.apfs, f'{out}/newmac.img'); outside.append((f'{out}/newmac.img', 'newmac'))
+    fat(t + '.efi', 300, 'EFI', {}); fat(t + '.win', 300, 'BOOTCAMP', {'secret.421': b'x'}); exfat(t + '.swap', 300, 'FORTUANSWAP', {})
+    mac_disk(f'{out}/inside.img', 2, [(300, ESP, 'EFI System Partition', t + '.efi'), (300, DATA, 'BOOTCAMP', t + '.win'), (300, DATA, 'FORTUANSWAP', t + '.swap')])
+    for x in ('efi', 'win', 'swap'): os.remove(f'{t}.{x}')
+    m = Machine('files', check='fortuan.check=files' + (' fortuan.net=1' if a.net else ''), inside=[(f'{out}/inside.img', 'mac')], outside=outside,
+                net=f'user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:{port}-:445,hostfwd=tcp:127.0.0.1:{port + 1}-:8080')
+    try:
+        end = time.time() + (900 if a.net else 200) * (1 if kvm else 6); said = {}; pulled = shared = False; got = ''; sent = ''
+        while time.time() < end and m.p.poll() is None:
+            time.sleep(1); said = dict(re.findall(r'\bCHECK (\S+) (\w*)', open(m.serial, errors='replace').read() if os.path.exists(m.serial) else ''))
+            if 'pull' in said and not pulled: pulled = True; m.say('device_del ud1') if len(outside) > 1 else None
+            if 'share-ready' in said and not shared:   # another computer in the same network
+                shared = True; open(t + '.off', 'w').write('from another Mac')
+                smb = ['smbclient', '//127.0.0.1/Fortuan', said['password'], '-p', str(port), '-U', 'fortuan', '-m', 'SMB3']
+                got = subprocess.run([*smb, '-c', 'ls'], capture_output=True, text=True, timeout=120).stdout
+                wrong = subprocess.run([*smb[:2], 'wrong', *smb[3:], '-c', 'ls'], capture_output=True, text=True, timeout=120).returncode
+                page = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                try:
+                    sent = page.open(urllib.request.Request(f"http://127.0.0.1:{port + 1}/{said['page']}/Phone.m4a", data=b'voice', method='PUT'), timeout=60).status
+                    title = 'Send to Fortuan' in page.open(f"http://127.0.0.1:{port + 1}/{said['page']}", timeout=60).read().decode()
+                except OSError as e: sent, title = str(e), False
+                again = subprocess.run([*smb, '-c', f'get Recordings/Phone.m4a {t}.back; put {t}.off Songs/off.421'], capture_output=True, text=True, timeout=120)
+                back = open(t + '.back').read() if os.path.exists(t + '.back') else again.stdout + again.stderr
+        text = open(m.serial, errors='replace').read(); seen['files'] = said
+        for l in re.findall(r'LOG ((?:drive|plug|share|get|windows): .*)', text): print('      ' + l.strip()[:330])
+        check(said.get('read') == 'hello' and said.get('write') == '0', 'a USB drive opens by itself, is read and written', f"{said.get('read')}, {said.get('write')}")
+        check('BOOTCAMP' not in said.get('drives', 'BOOTCAMP') and 'EFI' not in said.get('drives', '') and 'Shared_with_macOS' in said.get('drives', '') and said.get('shared-write') == '0', 'of the inside disk only the part shared with macOS opens', said.get('drives'))
+        if len(outside) > 1: check('Apple' in said.get('drives', '') and said.get('apple-write') not in ('0', None), 'a Mac OS Extended drive opens and can only be read')
+        if a.apfs: check(bool(said.get('newmac')), 'files on a new Mac drive (APFS) are there', said.get('newmac'))
+        check(said.get('no-other-command') not in ('0', None), 'Fortuan may eject drives as root, nothing else')
+        check(said.get('plugged') == 'Tone_vst3', 'a plug-in comes out of an archive; the one for the Mac stays out', said.get('plugged'))
+        check(said.get('eject') == '0' and said.get('ejected') == 'gone', 'eject closes the drive')
+        r = subprocess.run(['mtype', '-i', f'{out}/tour.img@@65M', '::/From Fortuan.421'], capture_output=True, text=True).stdout
+        check(r == 'back\n', 'and what was written is on it')
+        if len(outside) > 1: check(said.get('pulled') == 'gone', 'a drive that is just pulled out is gone from the list')
+        check(said.get('share') == '0' and all(x in got for x in ('Songs', 'Samples', 'Recordings', 'Exports', 'Plug-ins')) and wrong != 0, 'another computer sees the ready-made folders, with the password alone', ' '.join(got.split())[:160])
+        check(sent == 201 and title and back == 'voice', 'a file sent from the phone page arrives in Recordings', f'{sent} {back[:120]}')
+        check(said.get('arrived') == 'from' and said.get('owner') == 'fortuan', "a song put there from the other computer is Fortuan's own", f"{said.get('arrived')}, {said.get('owner')}")
+        check(said.get('share-off') == '0_inactive', 'switched off, nothing listens any more', said.get('share-off'))
+        if a.net:
+            gets = {k[4:]: v for k, v in said.items() if k.startswith('get-')}
+            check(sum(v == 'here' for v in gets.values()) >= len(gets) - 1 and gets, 'the free plug-ins are fetched from their makers', gets)
+            check(said.get('windows') == 'on', 'Windows plug-ins can be switched on', said.get('windows'))
+        check(said.get('failed') == '' and said.get('finished') == 'yes', 'no service failed', said.get('failed'))
+    finally:
+        m.end()
+    for x in os.listdir(out):
+        if x.startswith('drive.') or x in ('tour.img', 'apple.img', 'newmac.img', 'inside.img'): os.remove(f'{out}/{x}')
 if 'update' in do and not a.deb:
     rel = f'{out}/release'; os.makedirs(rel)
     def options(path):   # the new version is checked too: its start line gets the same words

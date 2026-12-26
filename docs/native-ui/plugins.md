@@ -209,7 +209,23 @@ folder, the code, else the words of the name. The search finds the shown and the
 - Settings > Plug-ins: `plugins.presets`, `plugins.tidyPresets`, and the card with the count and "Read again".
 - Cost: 50,000 presets take about 10 ms for a letter in the search; nothing runs once all are read.
 
+## Kept apart (Linux; engine/plug/apart.*)
+Setting `plugins.apart`. Each maker's plug-ins run in one process of their own: this same program started with
+`--al-plug-host`. The app holds a stand-in (`PluginInstance`): calls over a socket, sound through shared memory, one round trip a
+block, the plug-in's own X11 window inside the app's. A process that ends or hangs says `{"ev":"plug","k":"crash"}`; its
+plug-ins are loaded again in place with the settings last read (`vst3Revive`) while the song plays ("back"). One that ends again
+soon stays silent until somebody asks for it ("gone"). ARA plug-ins stay inside, because they share memory by design.
+What it costs on the 2017 MacBook Pro is not measured yet.
+
+## Recordings that stand in (song/standby.*, rest/standby.*, engine/mix/stand_in.h)
+Setting `plugins.standby`. While nothing plays, every track with a plug-in is rendered into the song's file
+(`standby/<track>.flac`, 16 bits, 15 to 25 MB for five minutes); view value `standby` says what it was made of. Heard when a
+plug-in is not on this computer, and on Fortuan OS from the moment one fails until it is back. Only while the song plays:
+notes played by hand have no recording. Groups, returns and the master have none.
+
 ## Checks
+- `build/fortuan_native_play_test --plugins-apart build/VST3/Release` (Linux): the same sound as inside, a killed process, back,
+  gone, and the recording that takes over.
 - `build/fortuan_native_plug_pics_test --out DIR`: pretend plug-ins with every kind of picture, drawn to `plug-pics.png`;
   the kinds of 50 names, every mark, the logos from a pretend web, and a browser's worth of logo tiles in `plug-logos.png`.
 - `build/fortuan_native_plugins_test --out DIR` (fake engine answering like 421Thalamus; PNGs

@@ -4,3 +4,6 @@ SUBSYSTEM=="sound", KERNEL=="card*", ACTION=="add|change|remove", TAG+="systemd"
 SUBSYSTEM=="backlight", ACTION=="add", RUN+="/usr/bin/chgrp video $sys$devpath/brightness", RUN+="/usr/bin/chmod g+w $sys$devpath/brightness"
 # Sound and MIDI over USB are never switched to saving
 SUBSYSTEM=="usb", ACTION=="add", TEST=="power/control", ATTR{power/control}="on"
+# A drive: fortuan-system/drives looks at every part once and decides whether it may be opened
+SUBSYSTEM=="block", ACTION=="add|change", ENV{DEVTYPE}=="partition", TAG+="systemd", ENV{SYSTEMD_WANTS}+="fortuan-drive@%k.service"
+SUBSYSTEM=="block", ACTION=="add|change", ENV{DEVTYPE}=="disk", KERNEL!="loop*|ram*|zram*|dm-*", ENV{ID_PART_TABLE_TYPE}=="", ENV{ID_FS_USAGE}=="filesystem", TAG+="systemd", ENV{SYSTEMD_WANTS}+="fortuan-drive@%k.service"

@@ -1,0 +1,66 @@
+// Fortuan Native on Fortuan OS: what stands in for a desktop. One object beside the app (LinuxWindow owns it): the drives and
+// the card when one comes, the second copy of the songs, copying, plug-ins that are brought in, and sharing over Wi-Fi.
+// Ilja's pick, 26 Dec 2026; docs/native-ui/own-system-files.md. Nothing of it interrupts Live or a recording: cards wait, the
+// second copy waits, and sharing is switched off.
+#pragma once
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "frame/json.h"
+#include "os/file_list.h"
+#include "os/os.h"
+
+namespace fn { class AppCore; }
+namespace fn::os {
+
+class SongWatch;  // sleeps until something in the Songs folder was written
+
+class System {
+ public:
+  explicit System(AppCore& a);
+  ~System();
+  void pump();                       // after a wake (AppCore::engineReady comes with it): cheap when nothing happened
+  bool onStage() const;              // Live is on, or something records
+  // files
+  void openItem(const Item& i);      // a song from the shared part is copied to Songs first: it is not worked on there
+  void addSound(const std::string& path);
+  // into `to`; here = into this system, where a plug-in always goes to Plug-ins and nothing else goes there
+  void copyItems(const std::vector<Item>& v, const std::string& to, bool here, std::function<void(const std::vector<std::string>&)> made = {});
+  void eject(const Drive& d);
+  // the second copy
+  std::string second() const;        // the drive's id, "" = none
+  void setSecond(const std::string& uuid);
+  void copySecond(bool say);
+  // plug-ins
+  void addPlugins(const std::vector<std::string>& paths);
+  void plugsChanged();               // looks for new ones
+  void openShelf();
+  bool windowsPlugins() const;
+  void windowsWords() const;         // says where Wine lies, for the plug-ins' own processes that start from now on
+  // another Mac, a phone
+  void openShare();
+  bool sharing() const { return fShare.getNum("on") > 0; }
+  const frame::Json& share() const { return fShare; }
+  void setSharing(bool on, std::function<void(std::string err)> done = {});
+
+  AppCore& app;
+  Drives drives;
+  Copier copier;
+
+ private:
+  void came(const Drive& d);
+  void card(const Drive& d);
+  void readShare();
+  std::unique_ptr<SongWatch> fWatch;
+  frame::Json fShare;
+  std::vector<Drive> fLater;         // came while Live was on
+  bool fCopyDue = false, fCopyRuns = false;
+};
+
+// the lines the system's plug-in tool answers with: {"added":["Surge XT"],"why":""}
+struct Added { std::vector<std::string> names; std::string why; };
+Added readAdded(const std::string& out);
+
+}  // namespace fn::os

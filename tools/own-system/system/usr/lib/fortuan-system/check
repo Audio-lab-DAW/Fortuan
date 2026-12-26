@@ -104,6 +104,42 @@ if grep -q 'fortuan.check=forgotten' /proc/cmdline; then
   battery 3 discharging; sleep 40; say still-running "$(screen)"              # must not come this far
   exit
 fi
+if grep -q 'fortuan.check=files' /proc/cmdline; then
+  # Drives, sharing and plug-ins (docs/native-ui/own-system-files.md). USB: "tour" has a start part and an exFAT part with
+  # files, "apple" is Mac OS Extended, "newmac" is APFS (when the check has one). Inside: the shared part between two others.
+  me() { runuser -u fortuan -- env HOME=/home/fortuan "$@"; }
+  told() { cat /run/fortuan/drives/*.json 2>/dev/null; }
+  until [ -s /run/user/1000/standin.json ]; do sleep 1; done
+  for _ in $(seq 60); do told | grep -q '"name": "TOUR"' && told | grep -q '"name": "Apple"' && told | grep -q 'Shared with' && break; sleep 1; done; sleep 3
+  told | sed 's/}{/}\n{/g' | while IFS= read -r l; do out "LOG drive: $l"; done
+  say drives "$(ls /run/fortuan/drives | wc -l)_$(ls /media | tr -cs 'A-Za-z0-9\n' _ | sort | paste -sd_ -)"
+  d=$(lsblk -lnpo NAME,LABEL | awk '$2 == "TOUR" { print $1 }')
+  say read "$(me cat "/media/TOUR/Set/One.421")"
+  me sh -c 'echo back > "/media/TOUR/From Fortuan.421"'; say write "$?"
+  me sh -c 'echo x > /media/Apple/no' 2>/dev/null; say apple-write "$?"
+  say newmac "$(find /media -type f -path '*pfs*' 2>/dev/null | head -c 60 | tr -cs 'A-Za-z0-9\n' _)"
+  me sh -c 'echo s > "/media/Shared with macOS/Shared.421"'; say shared-write "$?"
+  me sudo -n $L/drives add sda1 > /dev/null 2>&1; say no-other-command "$?"
+  # plug-ins: out of an archive on the drive; one that is for the Mac is told
+  me $L/plugins add /media/TOUR/tone.zip | while IFS= read -r l; do out "LOG plug: $l"; done
+  say plugged "$(ls "/home/fortuan/Plug-ins" | tr -cs 'A-Za-z0-9\n' _ | paste -sd_ -)"
+  me sudo -n $L/drives eject "$(basename "$d")" > /dev/null; say eject "$?"; say ejected "$([ -e /media/TOUR ] || echo gone)"
+  say pull now; for _ in $(seq 120); do [ -e /media/Apple ] || break; sleep 1; done; say pulled "$([ -e /media/Apple ] || told | grep -q Apple || echo gone)"
+  # another computer
+  for _ in $(seq 60); do ip -4 addr show scope global | grep -q inet && break; sleep 1; done
+  r=$(me sudo -n $L/share on 2>&1); say share "$?"; out "LOG share: $r"
+  j=/run/fortuan/share.json; say password "$(jq -r .password $j)"; say page "$(jq -r .page $j | sed 's,.*/,,')"; say share-ready yes
+  for _ in $(seq 300); do [ -e /home/fortuan/Songs/off.421 ] && break; sleep 1; done
+  say arrived "$(cat /home/fortuan/Songs/off.421 | tr -d '\n')"; say owner "$(stat -c %U /home/fortuan/Songs/off.421)"
+  me sudo -n $L/share off; say share-off "$(ss -ltnH | grep -cE ':(445|8080) ')_$(systemctl is-active avahi-daemon.service)"
+  if grep -q 'fortuan.net=1' /proc/cmdline; then   # GitHub's computers reach the makers' pages
+    for i in $(me $L/plugins shelf | jq -r '.[].id'); do r=$(me $L/plugins get "$i" | tail -1); say "get-$i" "$(echo "$r" | jq -r 'if (.added | length) > 0 then "here" else "no" end')"; out "LOG get: $i $r"; done
+    r=$(me $L/plugins windows on | tail -1); say windows "$([ -e /home/fortuan/.local/share/fortuan-windows/on ] && echo on)"; out "LOG windows: $r"
+  fi
+  say failed "$(systemctl --failed --no-legend --plain | awk '{print $1}' | tr -cs 'A-Za-z0-9\n' _ | paste -sd_ -)"
+  while IFS= read -r l; do out "$l"; done < /run/fortuan/check.said
+  say finished yes; sleep 2; systemctl poweroff; exit
+fi
 [ -e /home/fortuan/Songs/check.421 ] && say song-kept yes
 say started-from "${own:-unknown}"
 say parts "$(lsblk -lno PARTLABEL,FSTYPE | grep -i fortuan | tr -cs 'A-Za-z0-9\n' _ | paste -sd_ -)"

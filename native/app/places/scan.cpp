@@ -374,6 +374,16 @@ std::vector<Place> computerPlaces() {
   auto add = [&](const std::string& name, const fs::path& p, const char* glyph) {
     if (!p.empty() && fs::is_directory(p, ec)) v.push_back({str(p), name, str(p), glyph, 1});
   };
+  const char* own = std::getenv("FORTUAN_SYSTEM");  // Fortuan OS (os/os.h): its folders and every drive, not a computer's
+  if (own && *own && !home.empty()) {
+    const fs::path h = u8(home);
+    add("Songs", h / "Songs", "folder");
+    add("Samples", h / "Samples", "note");
+    add("Recordings", h / "Recordings", "folder");
+    add("Exports", h / "Exports", "folder");
+    for (fs::directory_iterator it("/media", fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec)) add(str(it->path().filename()), it->path(), "box");
+    return v;
+  }
   if (!home.empty()) {
     const fs::path h = u8(home);
     add("Home", h, "folder");

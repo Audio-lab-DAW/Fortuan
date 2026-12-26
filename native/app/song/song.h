@@ -16,6 +16,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "song/plug_place.h"
 #include "../../dsp/al_peaks.h"
 #include "include/core/SkColor.h"
 #include "pf421.h"
@@ -310,7 +311,6 @@ struct LivePage {
   std::string title() const { return name.empty() ? id : name; }
 };
 
-struct PlugPlace { std::string path, maker; bool here = true; };  // a song's plug-in on this computer (Song::plugPlace)
 struct Audio;
 bool decodeSound(const std::string& bytes, const Audio& a, std::vector<float>& L, std::vector<float>& R, double& rate, std::string& err);  // an audio part of a song file
 bool writeSound(const std::string& path, const std::vector<float>& L, const std::vector<float>& R, int sr);  // a WAV file as the engine reads it
