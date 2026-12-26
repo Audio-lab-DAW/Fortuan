@@ -1,5 +1,6 @@
 v1.864 The Browser docks left or right of the song, or stands in its own window. It has a view button everywhere, shows added sample folders as a tree and has a calmer look with compact rows.
 v1.864 Menus and labels are worded shorter.
+v1.864 The Windows download gets an installer, and a double-click on a song opens it in Fortuan.
 v1.864 On Fortuan's own system for the 2017 MacBook Pro, the Touch Bar shows the song and moves the playhead.
 v1.863 Tracks have their full colour now, with white writing and controls in darker shades of it. Selected tracks stand out with a white frame, a white number and a short soft light. Settings can show clips in full colour, too.
 v1.863 Closing a song or the app now asks whether to save. What you don't save stays 30 days in File > Unsaved songs.
