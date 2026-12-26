@@ -322,6 +322,10 @@ bool FolderTree::pointer(const PointerEvent& e, SkPoint p) {
     m.push_back({open(n) ? "Fold it shut" : "Fold it open", [this, path = n.path] { if (!fOpen.erase(path)) fOpen.insert(path); flatten(); }});
     m.push_back({"Look again", [this] { if (onLookAgain) onLookAgain(); }});
     m.back().tip = "New sounds in your folders join, sounds that are gone leave";
+    if (n.depth == 0 && onRemove) {  // a folder of the library itself
+      m.push_back({"Remove from samples", [this, path = n.path] { if (onRemove) onRemove(path); }});
+      m.back().tip = "Takes this folder out of Fortuan's samples. Files on disk stay";
+    }
     openMenu(*window(), std::move(m), win);
     return true;
   }

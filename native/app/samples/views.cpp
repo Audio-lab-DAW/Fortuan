@@ -328,6 +328,12 @@ SampleBrowser::SampleBrowser(Library& lib, SampleHost& host, bool compact, Sound
   fTree->onDrag = [this](const Sample& s, int phase, SkPoint win) { if (onDrag) onDrag(s, phase, win); };
   fTree->onWhere = [this] { showPath(); };
   fTree->onLookAgain = [this] { fLib.rescan(); refresh(); };
+  fTree->onRemove = [this](const std::string& dir) {
+    const auto fl = fLib.folders();
+    if (std::find(fl.begin(), fl.end(), dir) == fl.end()) return;
+    fLib.removeFolder(dir);
+    refresh();
+  };
   fTree->onReveal = [this](SkRect r, bool toTop) {
     const float top = fTreeScroll->offset(), h = fTreeScroll->bounds().height();
     if (toTop || r.top() < top) fTreeScroll->scrollTo(r.top());

@@ -444,7 +444,7 @@ DAWs ... and also like a real like the Apple Finder." Which views, their names a
   List. Splice keeps its own list.
 - Nothing here has a timer. Tests: `views()` in `browser_test.cpp` and `places_test.cpp`, and in `stash_test.cpp`.
 
-### The Samples tab: the folders as a tree (`samples/folder_tree.*`, 26 Dec 2026)
+### The Samples tab: the folders as a tree (`samples/folder_tree.*`, 26 Dec 2026) A library folder's right-click has "Remove from samples" (`FolderTree::onRemove`, `Library::removeFolder`): it leaves the list, files on disk stay; the stars and colours of its sounds go with it.
 Ilja: "it should be actually a folder picker where you pick the folder and then the whole map tree will appear on the browser."
 
 - Choosing a folder is `Host::openFolderDialog` everywhere (+ Folder, `smp.addFolder`, the Files tab's Add a folder, the Splice

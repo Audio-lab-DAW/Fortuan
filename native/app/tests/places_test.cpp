@@ -693,7 +693,11 @@ void narrow(const std::string& out, const std::string& theirs) {
     a.app->frame().cmds.run("smp.addFolder");
     a.settle(0.5);
     check(T->rowOf("Pack 2") >= 0 && T->row(T->rowOf("Pack 2")).count == 1 && T->row(T->rowOf("Pack")).count == 17 && T->selected() == a.host.pick, "Add a sample folder in the menu shows it here too: " + names());
-    lib.removeFolder(a.host.pick);
+    a.click(a.middle(T->rowRect(T->rowOf("Pack 2"))), 1);
+    a.settle();
+    if (ui::View* v = a.find("Remove from samples")) a.click(a.middle(v->winRect())); else check(false, "the folder's menu has Remove from samples");
+    a.settle();
+    check(fs::exists(fs::path(a.host.pick) / "other.wav"), "Remove from samples leaves the files on disk");
     a.settle(1);
     S->refresh();
     a.settle();

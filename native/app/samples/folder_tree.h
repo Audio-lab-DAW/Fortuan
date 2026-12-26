@@ -56,6 +56,7 @@ class FolderTree : public ui::View {
   std::function<void(const Sample& s, int phase, SkPoint win)> onDrag;
   std::function<void(SkRect row, bool top)> onReveal;  // bring it into sight; top: it goes to the upper edge
   std::function<void()> onLookAgain;
+  std::function<void(const std::string&)> onRemove;  // a library folder leaves the list; nothing on disk is touched
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void hoverChanged() override { if (!hovered() && fHot >= 0) { fHot = -1; invalidate(); } }
