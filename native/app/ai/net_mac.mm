@@ -107,7 +107,7 @@ class MacKeys : public KeyStore {
 
 }  // namespace
 
-std::unique_ptr<Http> makePlatformHttp() { return std::make_unique<MacHttp>(); }
+std::unique_ptr<Http> makePlatformHttp() { return testHttp ? testHttp() : std::make_unique<MacHttp>(); }
 std::unique_ptr<KeyStore> makePlatformKeyStore() { return std::make_unique<MacKeys>(); }
 
 }  // namespace fn::ai
