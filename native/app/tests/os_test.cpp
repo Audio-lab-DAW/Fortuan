@@ -24,6 +24,7 @@
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
+#include "os/accents.h"
 #include "os/ask.h"
 #include "os/files_window.h"
 #include "os/input.h"
@@ -34,6 +35,7 @@
 #include "os/system.h"
 #include "platform/fontmgr.h"
 #include "platform/linux/glide.h"
+#include "platform/linux/shake.h"
 #include "platform/linux/main_thread.h"
 #include "rest/rest_util.h"
 #include "song/song.h"
@@ -460,6 +462,45 @@ void input(const std::string& out, const std::string& theme) {
   check(got(r.base / "fortuan.stage").find("\nset 45\n") != std::string::npos && got(r.base / "fortuan.stage").rfind("song ", 0) == 0, "which hears what it needs");
   plug("");
   check(heard("screens off") && !asks(), "pulled out: off, and the question goes");
+  // the pointer: its size is told to the system; shaking makes it big for a moment
+  P.set("sys.pointer", frame::Json("200"));
+  check(heard("put POINTER 200"), "the pointer's size");
+  platform::Shake sh;
+  double w0 = 10;
+  float px = 100;
+  bool big = false;
+  for (int turn = 0; turn < 6; ++turn) for (int i = 0; i < 8; ++i) big = sh.moved(px += turn % 2 ? -14 : 14, 50, w0 += 0.01);
+  check(big && sh.left(w0) > 0.3 && !sh.big(w0 + 0.7), "shaking: big for a moment");
+  sh = {}; big = false;
+  for (int turn = 0; turn < 6; ++turn) for (int i = 0; i < 40; ++i) big |= sh.moved(px += turn % 2 ? -9 : 9, 50, w0 += 0.01);
+  for (int i = 0; i < 200; ++i) big |= sh.moved(px += 14, 50, w0 += 0.01);
+  for (int turn = 0; turn < 12; ++turn) for (int i = 0; i < 6; ++i) big |= sh.moved(px += turn % 2 ? -4 : 4, 50, w0 += 0.01);
+  check(!big, "going to and fro, across, or trembling is no shaking");
+  // a held letter
+  ui::TextField* field = nullptr;
+  { auto box = std::make_unique<ui::Box>(ui::Box::Panel, 8, true); box->padding(12); field = box->add<ui::TextField>("caf", "name", 200); r.app->ui().openLayer(std::move(box), {300, 300}, false, false); }
+  r.settle();
+  os::Accents& ac = r.sys->accents();
+  auto down = [&](Key k, const char* t, bool again, uint8_t pos = 0) { KeyEvent e{true, again, k, 0, pos}; if (!ac.key(e)) r.app->key(e); if (*t && !ac.text(t)) r.app->text({t, false}); r.settle(.05); };
+  down(Key::E, "e", false); down(Key::E, "e", true);
+  check(!ac.open(), "nothing is typed anywhere: a held key is a key");
+  r.app->ui().focus(field);
+  KeyEvent end; end.key = Key::End; field->key(end);
+  down(Key::E, "e", false); down(Key::E, "e", true); down(Key::E, "e", true);
+  check(ac.open() && field->value() == "cafe" && r.app->ui().focused() == field, "a held e: its relatives, and no more e");
+  r.png("in-accents");
+  down(Key::Unknown, "&", false, 2);  // the 1 of a Belgian keyboard
+  check(!ac.open() && field->value() == "caf\xC3\xA9", "the first one, with the key under the 1");
+  down(Key::X, "x", false); down(Key::X, "x", true);
+  check(!ac.open() && field->value() == "caf\xC3\xA9xx", "a letter without relatives repeats");
+  down(Key::A, "a", false); down(Key::A, "a", true); down(Key::Right, "", false); down(Key::Right, "", false); down(Key::Enter, "", false);
+  check(field->value() == "caf\xC3\xA9xx\xC3\xA2", "with the arrows and Enter");
+  down(Key::O, "o", false); down(Key::O, "o", true); down(Key::Escape, "", false);
+  check(!ac.open() && r.app->ui().focused() == field, "Escape: only the row goes");
+  down(Key::O, "o", true); 
+  if (ui::View* v = r.find("Relatives of a letter")) { const SkRect k = v->children()[1]->winRect(); r.click({k.centerX(), k.centerY()}); }
+  check(field->value() == "caf\xC3\xA9xx\xC3\xA2\xC3\xB6", "with the pointer");
+  r.app->ui().focus(nullptr);
   // the glide after a flick
   platform::Glide g;
   double t = 1, way = 0;
@@ -481,6 +522,9 @@ void firstStart(const std::string& out, const std::string& theme) {
   Rig r(out, theme, true);
   auto& P = r.app->frame().prefs;
   auto told = [&] { return got(r.base / "told"); };
+  r.app->newSong("");
+  r.settle();
+  r.app->arrangement()->song()->addSection("Intro", 0, 16);
   r.app->arrangement()->livePlay().setOn(true, 0); r.sys->look(); r.settle();
   check(!r.find("Is this right?", true), "never in Live");
   r.app->arrangement()->livePlay().setOn(false, 0); r.sys->look(); r.settle();

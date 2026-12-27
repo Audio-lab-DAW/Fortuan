@@ -49,12 +49,14 @@
 #include "include/gpu/ganesh/gl/GrGLDirectContext.h"
 #include "include/gpu/ganesh/gl/GrGLInterface.h"
 #include "os/ask.h"
+#include "os/accents.h"
 #include "os/system.h"
 #include "platform/fontmgr.h"
 #include "platform/linux/power_files.h"
 #include "platform/gpu_selftest.h"
 #include "platform/input_devices.h"
 #include "platform/linux/glide.h"
+#include "platform/linux/shake.h"
 #include "platform/linux/main_thread.h"
 #include "platform/linux/settings_dir.h"
 #include "platform/linux/x11.h"
@@ -306,18 +308,35 @@ class LinuxWindow : public fn::Host {
     if (!k) k = makeCursor(c);
     if (k) SDL_SetCursor(k);
   }
+  // Fortuan OS has no desktop that sets how big the pointer is (Settings > System > Pointer), and shaking finds it
+  float pointerBy = 1;
+  fn::platform::Shake shake;
+  void pointerSize(double now) {
+    const double pct = std::atof(core->frame().prefs.text("sys.pointer").c_str());
+    const float by = std::min(8.f, (float)std::clamp(pct / 100, 1.0, 4.0) * (shake.big(now) ? 3 : 1));
+    if (by == pointerBy && pointerSet) return;
+    pointerSet = true;
+    pointerBy = by;
+    fn::platform::x11::cursorSize(SDL_GetPointerProperty(SDL_GetWindowProperties(win), SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr), (int)std::lround(24 * scale() * by));
+    std::vector<SDL_Cursor*> old(cursors.size());
+    old.swap(cursors);
+    setCursor(core->ui().cursorNow());
+    for (SDL_Cursor* c : old) if (c) SDL_DestroyCursor(c);
+  }
+  bool pointerSet = false;
   SDL_Cursor* makeCursor(fn::Cursor c) {
     std::vector<uint32_t> px;
     int side = 0;
     float hx = 0, hy = 0;
-    if (fn::cursorPicture(c, scale(), px, side, hx, hy)) {
+    const float by = scale() * pointerBy;
+    if (fn::cursorPicture(c, by, px, side, hx, hy)) {
       for (uint32_t& p : px) {  // SDL multiplies by the alpha itself
         const uint32_t a = p >> 24;
         auto un = [&](int at) { return a ? std::min(255u, (((p >> at) & 255) * 255 + a / 2) / a) << at : 0; };
         p = a << 24 | un(16) | un(8) | un(0);
       }
       SDL_Surface* s = SDL_CreateSurfaceFrom(side, side, SDL_PIXELFORMAT_RGBA32, px.data(), side * 4);
-      SDL_Cursor* k = s ? SDL_CreateColorCursor(s, (int)std::lround(hx * scale()), (int)std::lround(hy * scale())) : nullptr;
+      SDL_Cursor* k = s ? SDL_CreateColorCursor(s, (int)std::lround(hx * by), (int)std::lround(hy * by)) : nullptr;
       SDL_DestroySurface(s);
       if (k) return k;
     }
@@ -727,6 +746,7 @@ class LinuxWindow : public fn::Host {
   }
   void moved(const SDL_MouseMotionEvent& e) {
     const float x = toPoints(e.x), y = toPoints(e.y);
+    if (own && !e.state && core->frame().prefs.flag("sys.shake")) shake.moved(x, y, nowSec());
     if (glide.gliding() && std::hypot(x - glideAt.x(), y - glideAt.y()) > 3) glide.stop();  // the fingers are back
     if (topMove(x, y, e.state != 0)) return;
     const int b = e.state & SDL_BUTTON_RMASK ? 1 : e.state & SDL_BUTTON_MMASK ? 2 : e.state & SDL_BUTTON_X1MASK ? 3 : e.state & SDL_BUTTON_X2MASK ? 4 : 0;
@@ -772,7 +792,9 @@ class LinuxWindow : public fn::Host {
     core->capsLock(e.mod & SDL_KMOD_CAPS);
     if (e.down && !e.repeat) altAlone = alt && m == fn::kAlt;
     if (e.down && e.key == SDLK_F4 && m == fn::kAlt) { quit(); return; }  // where the desktop leaves it to the app
-    core->key({e.down, e.repeat, keyOf(e), m, posOf(e.scancode), padOf(e)});
+    const fn::KeyEvent k{e.down, e.repeat, keyOf(e), m, posOf(e.scancode), padOf(e)};
+    if (own && core->frame().prefs.flag("sys.accents") && own->accents().key(k)) return;
+    core->key(k);
     if (!e.down && alt && altAlone) {
       altAlone = false;
       popMenuBar(0, topH);
@@ -835,6 +857,7 @@ class LinuxWindow : public fn::Host {
       case SDL_EVENT_PINCH_BEGIN: case SDL_EVENT_PINCH_UPDATE: case SDL_EVENT_PINCH_END: glide.stop(); pinch(e.pinch); break;
       case SDL_EVENT_KEY_DOWN: case SDL_EVENT_KEY_UP: glide.stop(); key(e.key); break;
       case SDL_EVENT_TEXT_INPUT:
+        if (own && core->frame().prefs.flag("sys.accents") && own->accents().text(e.text.text)) break;
         if (!(mods() & (fn::kCtrl | fn::kAlt | fn::kCmd)) && (unsigned char)e.text.text[0] >= 0x20) core->text({e.text.text, false});
         break;
       case SDL_EVENT_TEXT_EDITING: core->text({e.edit.text ? e.edit.text : "", true}); break;
@@ -891,11 +914,12 @@ class LinuxWindow : public fn::Host {
       if (quitting) break;
       timers();
       const double now = nowSec();
-      if (own) { own->look(); glideOn(now); }
+      if (own) { own->look(); glideOn(now); pointerSize(now); }
       if (!core->needsFrame(now) && selftestDir.empty()) {
         lastFrame = -1;
         skipped = false;
-        rest(glide.next(now, 0.75 / displayHz()));
+        const double a = glide.next(now, 0.75 / displayHz()), b = shake.left(now);
+        rest(a < 0 ? b : b < 0 ? a : std::min(a, b));
         continue;
       }
       if (!core->frameDue(now)) { rest(0.003); continue; }  // Settings > Performance > Frame limit

@@ -12,12 +12,13 @@
 
 #include "core/app_core.h"
 #include "files/files.h"
+#include "os/accents.h"
 #include "os/files_window.h"
+#include "os/first.h"
 #include "os/folder_watch.h"
 #include "os/input.h"
 #include "os/radio.h"
 #include "os/screens.h"
-#include "os/first.h"
 #include "os/status.h"
 #include "platform/linux/main_thread.h"
 #include "rest/rest_util.h"
@@ -102,6 +103,7 @@ System::System(AppCore& a) : app(a), drives(stateDir() + "/drives", [this] { pla
   fScreens = std::make_unique<Screens>(*this);
   fStatus = std::make_unique<Status>(*this);
   fFirst = std::make_unique<First>(*this);
+  fAccents = std::make_unique<Accents>(app.ui());
 }
 System::~System() = default;
 

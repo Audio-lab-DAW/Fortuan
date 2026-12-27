@@ -21,6 +21,7 @@ class Status;
 class FolderWatch;
 class Screens;
 class First;
+class Accents;
 
 class System {
  public:
@@ -55,6 +56,7 @@ class System {
   Radio& radio() { return *fRadio; }
   Screens& screens() { return *fScreens; }
   First& first() { return *fFirst; }
+  Accents& accents() { return *fAccents; }
 
   AppCore& app;
   Drives drives;
@@ -69,6 +71,7 @@ class System {
   std::unique_ptr<Screens> fScreens;
   std::unique_ptr<Status> fStatus;  // after the other: it tells the stage page the time
   std::unique_ptr<First> fFirst;
+  std::unique_ptr<Accents> fAccents;
   std::unique_ptr<FolderWatch> fWatch;  // the Songs folder
   frame::Json fShare;
   std::vector<Drive> fLater;         // came while Live was on

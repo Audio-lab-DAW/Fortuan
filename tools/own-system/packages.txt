@@ -72,6 +72,7 @@ jq
 xz-utils
 # What Fortuan opens when it is there
 libxcursor1
+adwaita-icon-theme   # the pointer's shapes, big enough for a sharp screen
 libxi6
 libxrandr2
 libxss1

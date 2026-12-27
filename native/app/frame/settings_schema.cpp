@@ -433,6 +433,9 @@ std::vector<SettingTab> build() {
     S("sys.scrollSpeed", "Speed", 50, 0, 100, 1, "", "Two fingers on trackpad", "scroll trackpad"),
     T("sys.padNatural", "Page follows your fingers", true, "", "natural scroll direction reverse"),
     T("sys.glide", "Glide after a flick", true, "Lists and song, never dials", "scroll momentum inertia"),
+    H("Pointer on screen"),
+    C("sys.pointer", "Size", "100", {"100|Normal", "150|Large", "200|Larger", "300|Largest"}, "", "cursor pointer big accessibility"),
+    T("sys.shake", "Shake to find it", true, "Side to side quickly: it grows for a moment", "cursor pointer lost locate"),
     H("Kind of acceleration"),
     C("sys.accelKind", "Kind", "mac", {"mac|Mac", "linux|Linux", "soft|Soft start", "two|Two speeds", "fine|Fine", "own|Own"}, "", "acceleration curve"),
     C("sys.accelLive", "While Live is on", "two", {"same|The same", "mac|Mac", "linux|Linux", "soft|Soft start", "two|Two speeds", "fine|Fine", "own|Own"}, "Two speeds: exact when slow, across the screen when quick", "acceleration curve stage"),
@@ -440,6 +443,7 @@ std::vector<SettingTab> build() {
     C("sys.layout", "Keyboard", "us", {"us|English (US)"}, "Which letters its keys have", "layout language azerty qwerty qwertz"),
     S("sys.repeatWait", "Repeats after", 400, 150, 1000, 10, " ms", "How long a key is held", "key repeat delay"),
     S("sys.repeatRate", "Repeats", 30, 5, 60, 1, " a second", "", "key repeat rate"),
+    T("sys.accents", "Hold a letter for é è ë", true, "Only while you type text", "accents umlaut special letters"),
     H("Double letters"),
     T("sys.fix", "Stop double letters", false, "For worn or dirty keys: the same key again, sooner than a finger can, does not count", "butterfly keyboard chatter bounce dust"),
     S("sys.fixMs", "Sooner than", 40, 15, 90, 1, " ms", "Higher stops more. Too high eats real double letters", "butterfly keyboard chatter"),
@@ -461,6 +465,9 @@ std::vector<SettingTab> build() {
     C("sys.lockKind", "Opens with", "words", {"words|A password", "numbers|Numbers"}, "Counts for your next new password", "pin password lock"),
     A("sys.lockNew", "New password", "", "Choose…"),
     A("sys.lockForget", "No password", "", "Take away"),
+    H("Start again"),
+    A("sys.first", "Questions of first start", "Keyboard, place, pointer, what is plugged in", "Open"),
+    A("sys.fresh", "Start fresh", "Every setting as it came. Songs, sounds and plug-ins stay", "Start…"),
   }});
   t.push_back({"developer", "Developer", {
     H("Workshop"),
