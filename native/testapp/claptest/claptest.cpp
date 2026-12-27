@@ -1,11 +1,14 @@
 // A small CLAP file for the checks (fortuan_native_play_test --plugins): "Fortuan Test Tone", an instrument whose level and
 // steps are parameters, and "Fortuan Test Gain", an effect. It holds the host to the rules it can see: init and activate on
-// the main thread, start_processing before process, a request_callback answered, a timer that comes.
+// the main thread, start_processing before process, a request_callback answered, a timer that comes. With FORTUAN_TEST_TIME set to
+// a file it writes there what it is told about the song's place, a line for every new bar, signature or loop (nb_plugtime_check.py).
 #include "../../third_party/clap/clap/clap.h"
 #include <atomic>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <string>
 
 namespace {
 const char* const kSynth[] = {CLAP_PLUGIN_FEATURE_INSTRUMENT, CLAP_PLUGIN_FEATURE_SYNTHESIZER, CLAP_PLUGIN_FEATURE_STEREO, nullptr};
@@ -21,8 +24,20 @@ struct P {
     std::atomic<double> level{-12}, steps{2};
     double sr = 48000, phase = 0; int key = -1; bool started = false;
     std::atomic<int> called{0}, ticks{0};
+    std::string told;
 };
 P* me(const clap_plugin_t* p) { return (P*)p->plugin_data; }
+
+void hear(P* p, const clap_event_transport_t* t) {
+    const char* f = std::getenv("FORTUAN_TEST_TIME");
+    if (!f || !t || !(t->flags & CLAP_TRANSPORT_IS_PLAYING)) return;
+    auto beats = [](clap_beattime b) { return (double)b / (double)CLAP_BEATTIME_FACTOR; };
+    const bool loop = t->flags & CLAP_TRANSPORT_IS_LOOP_ACTIVE; char s[200];
+    std::snprintf(s, sizeof s, "clap %d/%d bar %d at %.3f loop %.3f %.3f", t->tsig_num, t->tsig_denom, t->bar_number, beats(t->bar_start), loop ? beats(t->loop_start_beats) : 0, loop ? beats(t->loop_end_beats) : 0);
+    if (p->told == s) return;
+    p->told = s;
+    if (FILE* o = std::fopen(f, "a")) { std::fprintf(o, "%s song %.3f\n", s, beats(t->song_pos_beats)); std::fclose(o); }
+}
 
 void event(P* p, const clap_event_header_t* h) {
     if (h->space_id != CLAP_CORE_EVENT_SPACE_ID) return;
@@ -70,6 +85,7 @@ const clap_plugin_t* make(const clap_host_t* host, bool tone) {
     c.process = [](const clap_plugin_t* q, const clap_process_t* x) -> clap_process_status {
         P* p = me(q);
         if (!p->started) return CLAP_PROCESS_ERROR;
+        hear(p, x->transport);
         for (uint32_t i = 0; i < x->in_events->size(x->in_events); i++) event(p, x->in_events->get(x->in_events, i));
         const float g = (float)std::pow(10.0, p->level / 20);
         for (uint32_t i = 0; i < x->frames_count; i++) {

@@ -179,3 +179,19 @@ Devices panel (the whole track; for the Master its effects), and into the hint l
 - **Clip FX** take a device's own `lookAhead()` out of what they render; there is no second list of latencies.
 - **Stems** hold every track that can sound, also without clips (`soundsWithoutClips`).
 - Check: `nb_connect_check.py`.
+
+## Changes while the song plays, and what is heard on the way out (27 Dec 2026, alengine 1.96)
+
+- **Switching, adding and taking out an effect** fades (`ChainSlot::Join`, 20 ms). Going in: its input opens over 10 ms, the dry sound is
+  heard until the device's own has come through its `lookAhead()`, then the one fades into the other. Going out: the old device stays in
+  `Chain::leavers`, where it stood, until it has faded. `stFades` (`parts/scene.inc`) finds what came and went between two graphs. Plug-ins,
+  note devices and the Master's Stage still change at once, and so does a device that only moved.
+- **The safety limiter** (`mix/np_listen.h`, on by default, only what you hear, never an export) turns both sides down together within 0.5 ms,
+  holds for 15 ms, comes back in about 0.2 s, and bends only the last 4.5 % under the ceiling. No look-ahead: it was tried (1 ms) and was
+  worse at a kick's start, and it would make playing live later. Held tone at 0 dB: 2.5 % distortion before, none now.
+- **Stretching** has one entry for the arrangement, Clip FX, the Pitch tool, Remove silence and the Spectrum window: `jobs/aj_stretch.h`. A clip
+  with settings of its own keeps Complex, Tones, Texture and the found hits of Beats. Re-Pitch and the previews read with the windowed sinc
+  of `dsp/al_sincread.h`.
+- **Plug-ins** are told the time signature, the bar's first beat, its number and the loop (`core/bars.h`; the scene's `"sigs": [[beat, n, d], ...]`,
+  left out in plain 4/4).
+- Checks: `nb_switch_check.py`, `np_ceil_check.py`, `nb_plugtime_check.py` (needs the plug-in kit).

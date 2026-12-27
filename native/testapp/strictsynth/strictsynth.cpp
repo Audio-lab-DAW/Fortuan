@@ -28,6 +28,9 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <string>
+#include "pluginterfaces/vst/ivstprocesscontext.h"
 #include <cstring>
 #include <thread>
 
@@ -70,7 +73,19 @@ public:
     tresult PLUGIN_API setState(IBStream* st) override { IBStreamer s(st, kLittleEndian); int32 v; if (!s.readInt32(v)) return kResultFalse; int32 l = 0; if (s.readInt32(l) && l >= 0 && l < 1 << 20) lat = l; float f = 1; if (s.readFloat(f) && f >= 0 && f <= 2) level = f; return kResultOk; }
     uint32 PLUGIN_API getLatencySamples() override { return (uint32)lat.load(); }
     std::atomic<int32> lat{0};
+    // FORTUAN_TEST_TIME = a file: what the host says about the song's place, a line for every new bar, signature or loop (nb_plugtime_check.py)
+    std::string told;
+    void hear(const ProcessContext* c) {
+        const char* f = std::getenv("FORTUAN_TEST_TIME");
+        if (!f || !c || !(c->state & ProcessContext::kPlaying)) return;
+        const bool loop = c->state & ProcessContext::kCycleActive, bar = c->state & ProcessContext::kBarPositionValid, sig = c->state & ProcessContext::kTimeSigValid; char s[200];
+        snprintf(s, sizeof s, "vst3 %d/%d at %.3f loop %.3f %.3f", sig ? c->timeSigNumerator : 0, sig ? c->timeSigDenominator : 0, bar ? c->barPositionMusic : -1, loop ? c->cycleStartMusic : 0, loop ? c->cycleEndMusic : 0);
+        if (told == s) return;
+        told = s;
+        if (FILE* o = fopen(f, "a")) { fprintf(o, "%s song %.3f\n", s, c->projectTimeMusic); fclose(o); }
+    }
     tresult PLUGIN_API process(ProcessData& d) override {
+        hear(d.processContext);
         if (d.inputParameterChanges) {
             for (int32 i = 0, n = d.inputParameterChanges->getParameterCount(); i < n; i++) {
                 IParamValueQueue* q = d.inputParameterChanges->getParameterData(i);

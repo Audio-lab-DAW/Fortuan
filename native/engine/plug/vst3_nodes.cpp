@@ -201,6 +201,14 @@ long long plugParamId(const std::string& k) {
     return id <= 0xFFFFFFFFll ? id : -1;
 }
 
+// the time signature and the bar around the block, and the loop the song goes round
+static void barsOf(ProcessContext& c) {
+    const Bars* b = RenderContext::bars(); if (!b) return;
+    const Bars::At at = b->at(c.playing ? c.beat : 0); c.sigN = at.n; c.sigD = at.d;
+    if (!c.playing) return;
+    c.barBeat = at.start; c.barNo = at.bar; c.loopA = b->loopA.load(std::memory_order_relaxed); c.loopB = b->loopB.load(std::memory_order_relaxed);
+}
+
 class VstInstrument : public inst::Instrument {
 public:
     bool restsExact() const override { return false; }   // a plug-in may play by itself
@@ -249,14 +257,6 @@ private:
     int64_t pos_ = 0, at_ = 0;   // frames since it was made; the song's frame
     double beat0_ = 0; bool song_ = false;
 };
-
-// the time signature and the bar around the block, and the loop the song goes round
-static void barsOf(ProcessContext& c) {
-    const Bars* b = RenderContext::bars(); if (!b) return;
-    const Bars::At at = b->at(c.playing ? c.beat : 0); c.sigN = at.n; c.sigD = at.d;
-    if (!c.playing) return;
-    c.barBeat = at.start; c.barNo = at.bar; c.loopA = b->loopA.load(std::memory_order_relaxed); c.loopB = b->loopB.load(std::memory_order_relaxed);
-}
 
 class VstFx : public Processor {
 public:

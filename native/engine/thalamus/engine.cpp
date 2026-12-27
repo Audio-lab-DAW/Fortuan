@@ -191,6 +191,10 @@
 //   bit) with "High quality off everywhere"; the halfband filters stand in dsp/al_halfband.h (check inst_check, section SE6).
 // 27 Dec 2026, rest: {"cmd":"rest","on":true}: Energy saver: the engine sleeps while the song stands and nothing sounds, listens or is armed
 //   (parts/rest.inc); status "rest". Not asked, not one bit changes. Checks tests/rest_check.cpp, tools/native-lab/nb_rest_check.py.
+// alengine 1.96 (27 Dec, the same ask): a device that is switched, added or taken out while the song plays fades (ChainSlot::Join, stFades
+//   in parts/scene.inc; check nb_switch_check.py); a plug-in is told the time signature, the bar and the loop (core/bars.h, the scene's
+//   "sigs"; check nb_plugtime_check.py); the safety limiter turns down instead of bending (mix/np_listen.h, check np_ceil_check.py);
+//   ajob "stretch": a warped clip as the app plays it (jobs/aj_stretch.h). docs/native-ui/thalamus.md, "Changes while the song plays".
 // alengine 1.95 (27 Dec, the same ask): an effect hears its sidechain and the notes it follows wherever it stands, in a Rack, in Serpent's
 //   loop, on the Master (mix/ears.h); "Plays on" and Chance are decided round by round (NoteEv::plays); a node's "hush" (silent by Mute
 //   or Solo) silences its pre-fader sends. docs/native-ui/thalamus.md, "What belongs together". Check tools/native-lab/nb_connect_check.py.

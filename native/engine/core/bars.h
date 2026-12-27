@@ -1,6 +1,7 @@
 // The song's time signatures and the loop it goes round, for the plug-ins (plug/vst3_nodes.cpp): in song beats (quarter notes).
 // The scene lists the signatures ("sigs": [[beat, n, d], ...], each on a bar line, the first at 0); without them the song is in 4/4.
 #pragma once
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <vector>

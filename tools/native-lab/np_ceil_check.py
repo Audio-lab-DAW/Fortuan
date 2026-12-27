@@ -106,4 +106,4 @@ if len(L) > 4 * SR:
     toneStep = max(.95 * 2 * math.pi * 220 / SR, .3 * 2 * math.pi * 1000 / SR)   # the steeper tone's own largest step (Mono check mixes them)
     mx = max(max(abs(L[i] - L[i - 1]), abs(R[i] - R[i - 1])) for i in range(off + 1, end))
     check(mx < toneStep * 1.2, "no click at any change (the largest step is the tones' own; a jump of the ceiling would be 0.39)", {"maxStep": round(mx, 5), "toneStep": round(toneStep, 5)})
-print("%d/%d" % (sum(results), len(results)))
+print("%d/%d" % (sum(results), len(results))); sys.exit(0 if all(results) else 1)
