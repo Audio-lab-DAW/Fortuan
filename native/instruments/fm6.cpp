@@ -88,6 +88,7 @@ public:
     int latency() const override { return kLat; }
 
 protected:
+    bool leans() const override { return true; }
     void reset() override {
         for (V& v : v_) v.on = false;
         for (dsp::Smoother* s : all()) s->setTime(5, sr_);

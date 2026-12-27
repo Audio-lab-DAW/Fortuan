@@ -229,7 +229,7 @@ protected:
     void reset() override {
         for (Voice& v : v_) { v = Voice(); clearLines(v); }
         std::memset(bz_, 0, sizeof bz_); dcL_ = dcR_ = 0; rng_.seed(0xF11A0421ull); count_ = 0; blk_ = 0; dirty_ = true;
-        inW_ = inR_ = 0; effHeld_ = -1; prePeak_ = 0; pitchModReset(); pm_ = pmUsed_ = 1;
+        inW_ = inR_ = 0; loud_ = wind_ = 0; effHeld_ = -1; prePeak_ = 0; pitchModReset(); pm_ = pmUsed_ = 1;
     }
     void onNoteOn(int pitch, double vel) override {
         update();
@@ -258,6 +258,9 @@ protected:
             if (blk_ == 0) blockStart();
             double inx = 0;
             if (wantsInput() && inR_ < inW_) { inx = inBuf_[inR_ & (kIn - 1)]; inR_++; }
+            if (eff_ && tube()) {   // the effect: the tube is blown while a sound comes in (over -50 dB), or it would drone on by itself
+                loud_ = std::max(std::fabs(inx), loud_ * windF_); wind_ += (std::min(1.0, loud_ * 316) - wind_) * windA_;
+            } else wind_ = 1;
             double oL = 0, oR = 0;
             for (Voice& v : v_) if (v.on) tickVoice(v, inx, oL, oR);
             // the Resonator body: out = x + sum 2 g BP(x), then the DC blocker (one-pole high pass 0.0005)
@@ -295,7 +298,7 @@ private:
     double dcL_ = 0, dcR_ = 0, prePeak_ = 0, outLvl_ = 0;
     Rng rng_; long long count_ = 0; int blk_ = 0;
     float inBuf_[kIn]; long long inW_ = 0, inR_ = 0; int effHeld_ = -1;
-    double pm_ = 1, pmUsed_ = 1;
+    double pm_ = 1, pmUsed_ = 1, loud_ = 0, wind_ = 0, windF_ = 1, windA_ = 1;
     float drV_[kDrN]; uint32_t drSeq_ = 0; int drBlk_ = 0;
 
     double* line(const Voice& v, int k) { return &mem_[((size_t)(&v - v_) * kLines + k) * lineN_]; }
@@ -312,7 +315,7 @@ private:
         model_ = modelA_; exc_ = excA_; sys_ = sysA_; body_ = bodyA_; eff_ = effA_; kroot_ = krootA_; kmin_ = kminA_;
         loss_ = p("loss"); bright_ = p("bright"); stiff_ = p("stiff"); len_ = p("len"); nonlin_ = p("nonlin"); symp_ = p("symp");
         hard_ = p("hard"); bpres_ = p("bpres"); bspd_ = p("bspd"); noise_ = p("noise"); strike_ = p("strike"); pick_ = p("pick");
-        pwid_ = p("pwid"); sg_ = dbToGain(symp_); ng_ = noise_ > -89 ? dbToGain(noise_) : 0.0; ea_ = 1 - std::exp(-1 / (0.03 * sr_)); glideMs_ = p("glide"); tune_ = p("tune"); fine_ = p("fine"); mix_ = p("mix") / 100; lvG_ = dbToGain(p("lv")); knote_ = (int)std::lround(p("knote"));
+        pwid_ = p("pwid"); sg_ = dbToGain(symp_); ng_ = noise_ > -89 ? dbToGain(noise_) : 0.0; ea_ = 1 - std::exp(-1 / (0.03 * sr_)); windF_ = std::exp(-1 / (0.08 * sr_)); windA_ = 1 - std::exp(-1 / (0.015 * sr_)); glideMs_ = p("glide"); tune_ = p("tune"); fine_ = p("fine"); mix_ = p("mix") / 100; lvG_ = dbToGain(p("lv")); knote_ = (int)std::lround(p("knote"));
         for (int k = 0; k < kBodyN[body_]; k++) {   // RBJ band pass, peak gain 1
             const BodyPart& b = kBodies[body_][k]; const auto q = al::dsp::Biquad::bandpass(std::min(b.f, 0.45 * sr_), b.q, sr_);
             bb0_[k] = q.b0; bb2_[k] = q.b2; ba1_[k] = q.a1; ba2_[k] = q.a2; bg_[k] = 2 * b.g;
@@ -434,7 +437,7 @@ private:
         if (tube()) {
             double* T = line(v, 0);
             const double nz = std::max(ng_, 0.01);
-            double br = (0.25 + 0.55 * bpres_ / 100) * v.vel * v.bAtt * v.bRel;
+            double br = (0.25 + 0.55 * bpres_ / 100) * v.vel * v.bAtt * v.bRel * wind_;
             if (eff_ || exc_ == EAudio) br += inx;   // the effect: the input is the breath
             const double yd = (1 - v.tFr) * T[(w - v.tDi) & m] + v.tFr * T[(w - v.tDi - 1) & m];
             v.lpz = (1 - v.c) * yd + v.c * v.lpz;

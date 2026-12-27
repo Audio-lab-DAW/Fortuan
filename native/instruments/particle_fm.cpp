@@ -397,6 +397,7 @@ public:
     }
 
 protected:
+    bool leans() const override { return true; }
     void setExtra(const std::string& key, double v) override {
         if (key == "pn") pn_ = v != 0; else if (key == "rn") rn_ = v != 0; else if (key == "x10") x10_ = v != 0;
         else if (key == "kf") kf_ = v != 0; else if (key == "rvs") rv_ = v != 0;
