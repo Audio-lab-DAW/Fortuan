@@ -8,7 +8,7 @@
 
 namespace fn::feedback {
 
-std::string server = "https://fortuan-feedback.fortuan-feedback.workers.dev";
+std::string server = "https://fortuan-feedback.fortuan421.workers.dev";
 
 bool readPage(const std::string& json, Page& out) {
   bool ok = false;
