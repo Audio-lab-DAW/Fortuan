@@ -3574,6 +3574,13 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
     }
     if (e.button != 0) return true;
     const bool names = !onPh && (e.mods & kPrimary) && loopAt(L) == 3;  // Cmd / Ctrl + click on the loop: it is kept by name
+    if (e.clicks >= 2 && !onPh && !(e.mods & (kShift | kAlt)) && loopAt(L) == 3) {  // double-click on the loop: it is kept by name (the first click switched it; it loops again)
+      fS->setLoopNow(true, L.a, L.b);
+      fS->loopDone();
+      fS->nameLoop();
+      fHand.d = LoopHand::D::None;
+      return true;
+    }
     if (e.clicks >= 2 && !names) {  // play from there (the first click has just put the playhead under the pointer) (on the grid when it is close, else 1/16)
       const double gb = fS->snapBeat(b, free);
       fS->play(std::max(0.0, free || std::fabs(gb - b) * v.ppb < 5 ? gb : std::round(b * 16) / 16));

@@ -881,10 +881,10 @@ const std::vector<Tip>& all() {
          a.down(1).up().down(2).up().wait(1);
        },
        [](Screen& A) { const song::Song* s = A.song(); return std::exchange(gHeard, false) && s->loopOn && is(s->loopA, 8) && is(s->loopB, 16); }, "arr.secRenameSel"},
-      {"time.keepLoop", "Time", "Keep a loop by name", "Hold {Mod} and click the loop, then type a name. Click its thin bracket in the ruler to bring it back.",
-       {{P}, {0, Key::Unknown, "click the loop"}}, kMid, [](Screen& A) { A.loopRange(4, 8); },
+      {"time.keepLoop", "Time", "Keep a loop by name", "Double-click the loop, then type a name. Click its thin bracket in the ruler to bring it back.",
+       {{0, Key::Unknown, "double-click the loop"}}, kMid, [](Screen& A) { A.loopRange(4, 8); },
        [](Act& a) {
-         a.to(onRuler(6.5)).hold(P).down().up().hold(0).wait(0.5).run([](Screen& A) { TextEvent t; t.utf8 = "Hook"; A.window()->text(t); }).wait(0.8).key(Key::Enter, 0, enter).wait(0.4);
+         a.to(onRuler(6.5)).down(1).up().down(2).up().wait(0.5).run([](Screen& A) { TextEvent t; t.utf8 = "Hook"; A.window()->text(t); }).wait(0.8).key(Key::Enter, 0, enter).wait(0.4);
          a.to(onRuler(12)).drag(onRuler(16), 1).wait(0.3).click(onRuler(5.5, 3));
        },
        [](Screen& A) { const song::Song* s = A.song(); return s->loops.size() == 1 && s->loops[0].name == "Hook" && s->loopOn && is(s->loopA, 4) && is(s->loopB, 8); }, "loop.keep"},
