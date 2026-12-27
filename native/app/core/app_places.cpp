@@ -116,7 +116,7 @@ void AppCore::dropBrowserFiles() {
 places::FilesPage* AppCore::filesPage() const { return fPlaces ? fPlaces->page : nullptr; }
 places::Scanner* AppCore::placesScanner() const { return fPlaces ? &fPlaces->scan : nullptr; }
 
-// a sound as a clip: on an audio track where it was dropped, under any other track on an audio track of its own
+// a sound as a clip on the track where it was dropped; under a group, a return or a frozen track on an audio track of its own
 bool AppCore::placeSound(const std::string& path, int track, double beat) {
   song::Song* S = fArr->song();
   if (!S) return false;
@@ -127,7 +127,7 @@ bool AppCore::placeSound(const std::string& path, int track, double beat) {
   if (buf.empty()) { fUi.notify("Sound could not be added" + (err.empty() ? std::string() : ": " + err), 3); return false; }
   const int n = (int)S->tracks.size();
   const size_t steps = S->history().undoSteps().size();
-  const bool own = track >= 0 && track < n && S->tracks[(size_t)track].kind == "audio";
+  const bool own = track >= 0 && track < n && S->tracks[(size_t)track].sound() && !S->tracks[(size_t)track].frozen;
   int t = -1;
   const std::string id = own || track < 0 || track >= n ? S->addAudioClip(own ? track : -1, buf, beat, name, &t)
                                                         : S->addAudioTrack(track, name, buf, beat, name, "Add audio", &t);
@@ -135,6 +135,7 @@ bool AppCore::placeSound(const std::string& path, int track, double beat) {
   if (fArr->autoWarp) timing::warpNewClip(*S, id, p.L.data(), p.R.empty() ? nullptr : p.R.data(), p.frames(), p.sr, name, steps);
   fArr->selTrack = t;
   fArr->edited(true);
+  fArr->tellMixed({id});
   return true;
 }
 
@@ -190,7 +191,7 @@ void AppCore::placesDrag(const places::Drag& d, int phase, SkPoint win) {
         L.beat = s.beat;
         L.mark = s.row;
         const song::Track& T = S->tracks[(size_t)s.track];
-        L.where = T.kind == "audio" ? "on " + T.name : "on a new audio track under " + T.name;
+        L.where = T.sound() && !T.frozen ? "on " + T.name : "on a new audio track under " + T.name;
       } else if (fArr->trackAtY(yc) < 0 && win.x() >= t.left() && yc < fArr->masterTop()) {  // below the last track: a new one
         const double b = fArr->landBeat(V.x0 + (win.x() - t.left()) / V.ppb);
         L.ok = L.line = true;

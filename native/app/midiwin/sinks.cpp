@@ -37,6 +37,10 @@ bool SongSink::canHoldNotes(int i) const {
   const song::Track& t = s->tracks[i];
   return !t.bus && !t.group && t.kind != "audio";
 }
+bool SongSink::takesNotes(int i) const {
+  song::Song* s = song ? song() : nullptr;
+  return s && i >= 0 && i < (int)s->tracks.size() && s->tracks[i].sound() && !s->tracks[i].frozen;
+}
 double SongSink::bpm() const { song::Song* s = song ? song() : nullptr; return s ? s->tempo.bpmAt(playhead()) : 120; }
 bool SongSink::blank() const {
   song::Song* s = song ? song() : nullptr;
@@ -48,7 +52,7 @@ const song::SigMap* SongSink::sigs() const { song::Song* s = song ? song() : nul
 
 std::string SongSink::place(int track, double beat, const CapturedClip& c) {
   song::Song* s = song ? song() : nullptr;
-  if (!s || !canHoldNotes(track) || c.notes.empty()) return "";
+  if (!s || !(canHoldNotes(track) || takesNotes(track)) || c.notes.empty()) return "";
   std::vector<Value> ns;
   for (const CapturedNote& n : c.notes) {
     fm::ObjBuilder o;

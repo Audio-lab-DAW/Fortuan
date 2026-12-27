@@ -111,6 +111,8 @@ struct BusNode {
     // delay compensation for look-ahead devices (planDelays()): a source track waits `head` frames before its devices when a key it
     // listens to arrives late; keyLate/keyDl: a key that arrives early waits (one per entry of `keys`, its sound in keyL/keyR)
     int head = 0; DelayRing headDl;
+    DelayRing clipDl; int clipRest = 0;      // an instrument track's audio clips: they wait as long as the instrument is late (instLat), so both start together; clipRest: frames until the line is empty
+    bool clipsIn = false;                    // the scene's "ain": the instrument listens to the track's audio clips instead of playing beside them (Effect mode)
     struct KeyLine { int late = 0; DelayRing dl; std::vector<float> L, R; };
     std::vector<KeyLine> keyLines;
     float vol = 1, pan = 0;
@@ -210,7 +212,7 @@ struct BusNode {
     std::vector<AuxOut> aux;
     int auxFind(size_t slot) const { for (size_t i = 0; i < aux.size(); i++) if (aux[i].slot == slot) return (int)i; return -1; }
     // ---- end task NB 0.84 ----
-    std::vector<AClip> aclips;               // audio clips (task NB, the bridge); the track's source when it has no instrument
+    std::vector<AClip> aclips;               // audio clips (task NB, the bridge); with an instrument they join behind it, before the devices
     bool ara = false;                        // task ARA stage 2: an ARA plug-in on this track plays its clips (the clips command reloads instead)
     uint32_t pass = 1;                       // which pass of the song this quantum belongs to (core/rand_range.h), set by the thread that renders the node
     std::vector<ClipEnv> cenv;               // task NB 1.25: the MIDI clips' envelopes and fades (empty when none), sorted by start
@@ -749,7 +751,7 @@ struct BusGraph {
     template <class F> void eachLine(F&& f) {
         for (auto& c : masterIn) f(c.dl, c.late);
         for (auto& n : nodes) {
-            f(n.dl, n.delay); f(n.headDl, n.head);
+            f(n.dl, n.delay); f(n.headDl, n.head); f(n.clipDl, n.instLat);
             for (auto& c : n.in) f(c.dl, c.late);
             for (auto& k : n.keyLines) { f(k.dl, k.late); if (k.dl.cap() && k.L.size() != (size_t)quantum) { k.L.assign(quantum, 0.f); k.R.assign(quantum, 0.f); } }
         }
@@ -1197,6 +1199,20 @@ struct BusGraph {
     void nbTrackAudio(BusNode& nd, float* L, float* R, int Q, size_t pos) {
         cutAudio(nd, L, R, Q, pos, [&](float* l, float* r, int m, size_t p) { nbTrackSound(nd, l, r, m, p); });
     }
+    // a track that holds notes and audio: its audio clips join right behind the instrument (also a bypassed one) and go through
+    // the same devices, as late as the instrument is
+    void clipsJoin(BusNode& nd, float* L, float* R, float* cL, float* cR, int Q, size_t pos, bool rest) {
+        const bool some = !nd.aclips.empty() && !(nd.clipsIn && nd.inst->wantsInput() && !nd.instByp);
+        if (!some && nd.clipRest <= 0 && !(nd.dcK > 0 && !nd.hasSrc && !nd.clipsIn)) return;
+        if (some && !rest) nbTrackAudio(nd, cL, cR, Q, pos);
+        else {
+            for (int i = 0; i < Q; i++) cL[i] = cR[i] = 0.f;
+            if (some && nd.cutN > 0) nbClips(nd, cL, cR, nd.cutN, (size_t)nd.cutOld);   // up to where the part stops
+            if (nd.dcK > 0) { const int n = nd.cutN; nd.cutN = -1; cutAudio(nd, cL, cR, Q, pos, [](float*, float*, int, size_t) {}); nd.cutN = n; }
+        }
+        if (nd.clipDl.cap()) { nd.clipDl.run(cL, cR, Q, nd.instLat, fadeLen()); nd.clipRest = some ? nd.clipDl.cap() + Q : nd.clipRest - Q; }
+        for (int i = 0; i < Q; i++) { L[i] += cL[i]; R[i] += cR[i]; }
+    }
     void nbTrackSound(BusNode& nd, float* L, float* R, int Q, size_t pos) {
         if (nd.hasSrc) { for (int i = 0; i < Q; i++) { size_t k = pos + i; L[i] = k < nd.srcL.size() ? nd.srcL[k] : 0.f; R[i] = nd.srcMono ? L[i] : (k < nd.srcR.size() ? nd.srcR[k] : 0.f); } }
         else nbClips(nd, L, R, Q, pos);
@@ -1307,7 +1323,7 @@ struct BusGraph {
                     const bool k0 = nd.monC0 < monCh, k1 = nd.monC1 < monCh && nd.monC1 != nd.monC0; float* x = w[2];
                     for (int i = 0; i < Q; i++) { const float* f = monIn + (size_t)i * monStride; x[i] = k0 && k1 ? .5f * (f[nd.monC0] + f[nd.monC1]) : k0 ? f[nd.monC0] : k1 ? f[nd.monC1] : 0.f; }
                     nd.inst->inputLive(true); nd.inst->input(x, Q); nd.instIn = true;
-                } else if (!rest && (nd.hasSrc || !nd.aclips.empty())) {   // ---- task NB 1.33 (PHY2's NB needs): Effect mode on an
+                } else if (!rest && (nd.hasSrc || (nd.clipsIn && !nd.aclips.empty()))) {   // ---- task NB 1.33 (PHY2's NB needs): Effect mode on an
                     // audio track: the track's own sound (its audio clips or its buffer), mono, is the listening instrument's input
                     nbTrackAudio(nd, L, R, Q, pos); float* x = w[2];
                     for (int i = 0; i < Q; i++) { x[i] = .5f * (L[i] + R[i]); L[i] = R[i] = 0.f; }
@@ -1360,6 +1376,7 @@ struct BusGraph {
                 const int n = nd.cutN; if (n < 0) clipEnvApply(nd.cenv, L, R, Q, (long)pos, nd.pass);
                 else { if (n > 0) clipEnvApply(nd.cenv, L, R, n, nd.cutOld, nd.pass); if (n < Q) clipEnvApply(nd.cenv, L + n, R + n, Q - n, (long)pos + n, nd.pass); }
             }
+            clipsJoin(nd, L, R, sL, sR, Q, pos, rest);
             mono = false;
             if (tc) tcI = costNow() - tc0;   // task NB costs: the instrument (and its expression lanes)
         } else if (rest && (nd.hasSrc || !nd.aclips.empty())) {   // task NB, live notes: sources stand still

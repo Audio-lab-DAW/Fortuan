@@ -38,13 +38,14 @@ static std::string clipsRead(BusGraph* g, int k, const JValue& v, const std::str
         BusGraph::sortNotes(c.notes); c.hasNotes = true;
     }
     if (v["aclips"].t == JValue::Array) {
-        if (nd.inst || nd.hasSrc) return "the track is not an audio clip track here";
+        if (nd.hasSrc) return "the track is not an audio clip track here";
         if (nd.ara) return "the track's clips play through an ARA plug-in (send the project again)";   // task ARA stage 2
         SceneOpts o; o.lenient = false; o.sr = g->sr; o.cache = &E.audioCache;
         if (!sceneAudioClips(v["aclips"], g->sr, fpb, dir, o, c.ac, err)) return err.empty() ? "an audio clip could not be read" : err;
         c.hasAc = true;
         if (!nd.wasSource && !c.ac.empty()) return "the track had no audio clips (its graph place may differ)";
     }
+    else if (nd.inst && c.hasNotes) c.hasAc = true;   // notes alone: the audio clips the track had beside them are gone
     if (!c.hasNotes && !c.hasAc) return "no clips";
     return "";
 }
@@ -73,6 +74,8 @@ static std::string clipsCmd(const Msg& m) {
     if ((size_t)k < E.doc.nodes.size()) {   // task W2-C: the scene that plays has them from now on, so the next edit leaves this launch alone
         auto n = std::make_shared<JValue>(); n->t = JValue::Object;
         for (auto& kv : E.doc.nodes[(size_t)k]->o) n->o.push_back({kv.first, kv.first == "clips" && c->hasNotes ? v["clips"] : kv.first == "aclips" && c->hasAc ? v["aclips"] : kv.second});
+        for (const char* key : {"clips", "aclips"})   // a list the track did not have before (its first audio clip beside notes)
+            if ((key[0] == 'c' ? c->hasNotes : c->hasAc) && v[key].t == JValue::Array && !n->get(key)) n->o.push_back({key, v[key]});
         E.doc.nodes[(size_t)k] = g->nodes[(size_t)k].src = n;
     }
     clipsQueue(std::move(c));

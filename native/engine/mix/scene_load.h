@@ -2,7 +2,7 @@
 // (offline renders, every check) and alengine (the bridge: the engine plays the project the page sends).
 // Lenient mode (the bridge): a device or instrument the engine has no native version of yet is left out and named in
 // `skipped`, so a real song plays with what there is; the checks use strict mode, where it is an error.
-// Audio clips (the bridge): "aclips":[{"file":"k.wav","at":beat,"off":seconds,"dur":seconds,"gain":1,"fi":s,"fo":s,"ki":1,"ko":1,"si":0,"so":0}] on a node; the
+// Audio clips (the bridge): "aclips":[{"file":"k.wav","at":beat,"off":seconds,"dur":seconds,"gain":1,"fi":s,"fo":s,"ki":1,"ko":1,"si":0,"so":0}] on a node (with an instrument too: they join behind it, before the devices; "ain":true hands them to an instrument that listens instead); the
 // file is a 32-bit float WAV (mono or stereo), read once per load (and kept in `cache` across loads), resampled
 // (dsp/al_resample.h) when its rate is not the graph's.
 #pragma once
@@ -554,6 +554,7 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
             const double fpb = g.sr * 60.0 / g.ctx.lineBpm();
             if (!sceneAudioClips(n["aclips"], g.sr, fpb, dir, opt, b.aclips, err)) return false;
         }
+        b.clipsIn = n["ain"].t == JValue::Bool && n["ain"].b;   // the instrument hears the track's audio clips instead of playing beside them
         keepFrom(ko && ko->wasSource == b.isSource() ? ko->chain.get() : nullptr, ko ? &ko->made : nullptr, koi);   // task W2-C
         if (!chainOf(n["fx"], b.chain, &b.fxMap, 0, b.made)) return false;
         if (n["inst"].t == JValue::Object && n["inst"]["preset"].str() == "vst3") b.plug = true;   // task OVS

@@ -166,6 +166,7 @@ struct Track {
   int depth = 0;  // how many groups it sits in
   bool mute = false, solo = false, bus = false, group = false, fold = false;
   bool hidden = false;  // inside a folded group
+  bool inst = false;    // it has an instrument (a frozen track keeps its own)
   bool frozen = false;  // task RST-A: plays its recording (t.frz keeps the clips and effects it was made from)
   fm::Value hczd;       // task RST-A: this track's own moves in the header layout (arrange/hdr_layout.h), null = none
   std::vector<Lane> lanes;
@@ -180,6 +181,14 @@ struct Track {
   double panMid() const { return split ? panSide((panL + panR) / 2, pan) : pan; }  // where the sound sits as a whole
   double panFor(double mid) const { return split ? panBack((panL + panR) / 2, mid) : mid; }  // the pan that puts it there
   std::vector<Clip> clips;
+  // A sound track (no group, no return) holds notes and audio, side by side. kind says what it was made as: "audio" or "inst".
+  // It decides what recording on the track takes and what a double-click on its empty row makes, not which clips may lie on it.
+  bool sound() const { return !bus && !group; }
+  bool audioKind() const { return kind == "audio"; }
+  bool noteClips = false, audioClips = false;  // what lies on it now
+  bool hasNotes() const { return noteClips; }
+  bool hasAudio() const { return audioClips; }
+  bool wantsInstrument() const { return sound() && !inst && !frozen && hasNotes(); }  // notes that nothing plays
   std::unordered_map<std::string, std::vector<EnvPiece>> envP;  // the clip envelope lanes' visible pieces, by key, in time order
 };
 
@@ -665,7 +674,7 @@ class Song {
   bool shapeRange(const RangeHold& h, const RangeShape& f, const char* label, bool live);
   bool shapePick(const RangeHold& h, const RangeShape& f, const char* label, bool live);  // the same for what the Lasso took
   bool dropPick(const RangeHold& h, const char* label);                                   // it is deleted
-  bool rangeFits(const RangeData& d, int dTracks) const;     // every clip lands on a track of its kind
+  bool rangeFits(const RangeData& d, int dTracks) const;     // every clip lands on a track that holds clips
   int sectionAt(double beat) const;                          // -1 = none
   int addSection(const std::string& name, double start, double len, SkColor color = 0);  // returns its index
   struct SectionEdit { int i = -1; double start = -1, len = 0; std::string name; SkColor color = 0; };  // unset = stays
@@ -868,7 +877,7 @@ class Song {
   bool setSlotKey(const std::string& track, const std::string& scene, const char* key, fm::Value v);
   bool setSlotFollow(const std::string& track, const std::string& scene, const std::string& then, const std::string& orThen, double chance, int loops);
   bool setSceneKeep(const std::string& scene, bool keep);
-  bool fits(int track, const Clip& c) const;                  // MIDI clips on instrument tracks, audio clips on audio tracks
+  bool fits(int track, const Clip& c) const;                  // is it a track that holds clips? Notes and audio go on every one
   // an envelope of a slot clip with its own length L (0 or the loop's = with the loop); no dots = away
   bool setSlotEnv(const std::string& track, const std::string& scene, const std::string& key, const std::vector<Pt>& pts, double L, bool off, const char* label, bool live = false);
   bool putSlot(const std::string& track, const std::string& scene, const fm::Value& clip, const char* label, bool live = false);
@@ -1197,6 +1206,8 @@ class Song {
   bool onlyFlags(const std::vector<fm::Op>& ops);  // a change of Mute / Solo flags alone: taken over without rebuild()
   void readTempo();
   void settleParts(fm::Tx& t, bool all = false) const;
+  void settleKinds(fm::Tx& t) const;
+  static fm::Value silentAudio(const fm::Value& root);
   void settleNow();
   std::vector<fm::Value> cutAtSides(const fm::Value& clip) const;  // a recording of everything: a piece for the song and one for each part beside it
   bool fPartsRest = false;                                    // several edits in a row: the parts are looked after once, at the end

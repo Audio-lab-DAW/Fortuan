@@ -1874,9 +1874,9 @@ std::string Song::addAudioClip(int track, const std::string& buf, double beat, c
   fm::Tx t = tx(track < 0 ? "Add an audio track" : "Add audio", false);
   std::vector<Value> T = items(t.root().get("tracks"));
   int ti = track;
-  const bool midi = ti >= 0 && ti < (int)T.size() && (fm::scene::truthy(T[ti].get("inst")) || text(T[ti].get("kind")) == "group" ||
-                                                       text(T[ti].get("kind")) == "return");
-  if (ti < 0 || ti >= (int)T.size() || midi) {
+  // a track that plays its frozen recording takes nothing new: the sound goes on a track of its own
+  const bool closed = ti >= 0 && ti < (int)T.size() && (T[ti].get("frz").isObj() || text(T[ti].get("kind")) == "group" || text(T[ti].get("kind")) == "return");
+  if (ti < 0 || ti >= (int)T.size() || closed) {
     T.push_back(audioTrack(name.empty() ? "Audio" : name));
     ti = (int)T.size() - 1;
     t.set(tracksP(), fm::makeArr(std::vector<Value>(T)));

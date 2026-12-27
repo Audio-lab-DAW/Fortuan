@@ -340,8 +340,8 @@ void ArrTimeline::pencilDown(const ArrHit& h, SkPoint p, bool free) {
   }
   if (h.track < 0) return;
   const song::Track& t = S->tracks[(size_t)h.track];
-  if (t.kind == "audio" || t.group || t.bus) {
-    if (window()) window()->notify("The Pencil draws MIDI clips on instrument tracks. On a clip it paints copies.", 0);
+  if (!t.sound()) {
+    if (window()) window()->notify("The Pencil draws MIDI clips on tracks. On a clip it paints copies.", 0);
     return;
   }
   const song::SigMap::Pos bar = S->sigs.pos(std::max(0.0, fS->snapBeat(beatAt(p.x()), free)));

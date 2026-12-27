@@ -249,7 +249,7 @@ std::vector<Pt> pointsOf(const Value& a) { return readPts(a); }
 
 Song::Song() {
   fStore.listen([this](fm::Store::Cause, const Value&, const Value&, const std::vector<fm::Op>& ops) { if (!onlyFlags(ops)) rebuild(); });
-  fStore.prepare([this](fm::Tx& tx) { settlePlugs(tx); settleParts(tx); keepAutoColours(tx, fStore.root()); markSwitched(tx); dev::followTempo(tx, fStore.root()); dev::dressSong(tx, fStore.root()); });
+  fStore.prepare([this](fm::Tx& tx) { settlePlugs(tx); settleParts(tx); keepAutoColours(tx, fStore.root()); markSwitched(tx); settleKinds(tx); dev::followTempo(tx, fStore.root()); dev::dressSong(tx, fStore.root()); });
 }
 
 bool Song::open(const std::string& p, std::string& err) {
@@ -332,10 +332,64 @@ fm::pf::History Song::history4File() const {
   return h;
 }
 
+// Tracks hold notes and audio since 27 Dec 2026 ("mixed" in the song). Before, an audio clip on a track with an instrument made
+// no sound (one could get there with a block of clips): such a clip is muted once, so the song sounds as it did.
+Value Song::silentAudio(const Value& v) {
+  if (!v.isObj() || fm::scene::truthy(v.get("mixed"))) return v;
+  auto muted = [](const Value& C, bool& any) {
+    std::vector<Value> r;
+    for (size_t i = 0; i < C.size(); ++i) {
+      Value c = C.at(i);
+      if (!c.get("notes").isArr() && !text(c.get("buf")).empty() && !fm::scene::truthy(c.get("mute"))) { c = fm::objWith(c, fm::key("mute"), Value::boolean(true)); any = true; }
+      r.push_back(c);
+    }
+    return fm::makeArr(std::move(r));
+  };
+  const Value T = v.get("tracks");
+  std::vector<Value> out;
+  bool any = false;
+  for (size_t i = 0; i < T.size(); ++i) {
+    Value t = T.at(i);
+    if (t.get("inst").isObj()) {
+      bool hit = false;
+      const Value z = t.get("frz");
+      // a frozen track plays its recording, an audio clip of its own; what waits behind it is kept in frz
+      if (z.isObj()) { if (const Value C = muted(z.get("clips"), hit); hit) t = fm::objWith(t, fm::key("frz"), fm::objWith(z, fm::key("clips"), C)); }
+      else if (const Value C = muted(t.get("clips"), hit); hit) t = fm::objWith(t, fm::key("clips"), C);
+      any |= hit;
+      if (const Value tv = t.get("tv"), L = tv.get("list"); L.isArr()) {
+        std::vector<Value> l;
+        bool some = false;
+        for (size_t k = 0; k < L.size(); ++k) {
+          bool h = false;
+          const Value C = muted(L.at(k).get("clips"), h);
+          l.push_back(h ? fm::objWith(L.at(k), fm::key("clips"), C) : L.at(k));
+          some |= h;
+        }
+        if (some) { t = fm::objWith(t, fm::key("tv"), fm::objWith(tv, fm::key("list"), fm::makeArr(std::move(l)))); any = true; }
+      }
+    }
+    out.push_back(t);
+  }
+  const Value r = fm::objWith(v, fm::key("mixed"), Value::num(1));
+  return any ? fm::objWith(r, fm::key("tracks"), fm::makeArr(std::move(out))) : r;
+}
+
+// a track that got an instrument is an instrument track from then on, whichever way it came
+void Song::settleKinds(fm::Tx& tx) const {
+  const Value T = tx.root().get("tracks"), was = fStore.root().get("tracks");
+  if (T.sameNode(was)) return;
+  for (size_t i = 0; i < T.size(); ++i) {
+    const Value t = T.at(i);
+    if ((i < was.size() && t.sameNode(was.at(i))) || !t.get("inst").isObj() || t.get("kind").str() != "audio") continue;
+    tx.set({fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)i), fm::Seg::key(fm::key("kind"))}, Value::str("inst"));
+  }
+}
+
 bool Song::openValue(const Value& v, const std::string& nm) {
   if (!v.isObj()) return false;
   name = nm;
-  fStore.load(dev::dressSong(songView(v)));  // rebuilds (the store's listener)
+  fStore.load(dev::dressSong(silentAudio(songView(v))));  // rebuilds (the store's listener)
   fSavedSeq = fStore.seq();
   fSavedRoot = fStore.root();
   fViewDirty = false;
@@ -367,8 +421,10 @@ bool Song::versionInFile(const std::string& id) const {
 
 bool Song::versionSong(const std::string& id, Value& song) const {
   auto it = fVersions.find(id);
-  if (it != fVersions.end()) { song = it->second; return true; }
-  return fm::pf::readVersion(fFile, id, song);
+  if (it != fVersions.end()) { song = silentAudio(it->second); return true; }
+  if (!fm::pf::readVersion(fFile, id, song)) return false;
+  song = silentAudio(song);
+  return true;
 }
 
 std::string Song::keepCover(std::string bytes) {
@@ -687,6 +743,7 @@ void Song::rebuild() {
     k.group = k.kind == "group";
     k.fold = truthy(t.get("fold"));
     k.frozen = t.get("frz").isObj();
+    k.inst = !k.bus && t.get("inst").isObj();
     k.hczd = t.get("hczd");
     readVersions(t, k);
     Value La = t.get("lanes");
@@ -739,6 +796,7 @@ void Song::rebuild() {
       Clip x = clipFrom(c);
       if (!x.link.empty()) links[x.link].push_back({(int)tracks.size(), (int)j});
       ends(x.start, x.start + x.len);
+      (x.midi ? k.noteClips : k.audioClips) = true;
       k.clips.push_back(std::move(x));
     }
     {  // repeats: clips of one rg that touch end to start are one chain
@@ -1329,9 +1387,11 @@ std::string Song::playNodeJson(const std::string& track, const std::vector<Value
   if (!one.isObj()) return "";
   PlayClips over{{track, clips}};
   Value n = sceneFrom(fm::objWith(value(), fm::key("tracks"), fm::makeArr({one})), 48000, fAudioDir, &over).get("nodes").at(0);
-  const char* k = n.get("clips").isArr() ? "clips" : n.get("aclips").isArr() ? "aclips" : nullptr;
+  std::string lists;  // a track with an instrument may have both
+  for (const char* k : {"clips", "aclips"})
+    if (n.get(k).isArr()) lists += std::string(lists.empty() ? "\"" : ",\"") + k + "\":" + fm::json::toText(n.get(k));
   const std::string slide = n.get("slide").isObj() ? ",\"slide\":" + fm::json::toText(n.get("slide")) : "";  // its notes slide on their pads
-  return k ? std::string("{\"") + k + "\":" + fm::json::toText(n.get(k)) + slide + "}" : "";
+  return lists.empty() ? "" : "{" + lists + slide + "}";
 }
 
 std::string Song::sceneJsonLive(double sr, const std::string& audioDir) const { return fm::json::toText(sceneLive(sr, audioDir)); }
@@ -1754,7 +1814,7 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
             ac.push_back(A.build());
           }
         }
-        n = fm::objWith(n, fm::key("aclips"), fm::makeArr(std::move(ac)));
+        n = ac.empty() && n.get("inst").isObj() ? fm::objWithout(n, fm::key("aclips")) : fm::objWith(n, fm::key("aclips"), fm::makeArr(std::move(ac)));
       }
       out.push_back(n);
     }

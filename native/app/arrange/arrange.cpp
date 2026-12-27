@@ -2509,6 +2509,14 @@ SkRect ArrHeaders::nameRect(int t) const {
   const float y = fS->fRowY[t] - fS->fV.y0, nx = fS->hdrShow[ArrangeScreen::HdrPicture] ? iconRect(t).right() + 6 : contentX(t) + 4;
   return SkRect::MakeLTRB(nx - 2, y + 3, buttonRect(t, 0).left() - 3, y + std::min(fS->rowHeight(t), 25.f));
 }
+SkRect ArrHeaders::instrumentRect(int t) const {
+  if (t < 0 || t >= (int)fS->fSong->tracks.size() || !fS->fSong->tracks[(size_t)t].wantsInstrument() || !fS->quickInstrument) return SkRect::MakeEmpty();
+  SkRect r = nameRect(t);
+  r.fRight -= versionRoom(t);
+  const float w = r.width() >= 112 ? 76 : 18, h = std::min(16.f, r.height());  // the word, or its plus alone where the name is short of room
+  if (r.width() < 30) return SkRect::MakeEmpty();
+  return SkRect::MakeXYWH(r.right() - w, r.centerY() - h / 2, w, h);
+}
 float ArrHeaders::controlsFoot(int t) const {
   float y = fS->fRowY[t] - fS->fV.y0;
   const float top = y, foot = y + fS->rowHeight(t);

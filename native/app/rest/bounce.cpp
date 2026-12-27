@@ -189,9 +189,9 @@ bool pasteAsAudio(AppCore& app) {
   double first = 1e300;
   for (auto& s : L) first = std::min(first, s.a);
   const double at = A->snapBeat(A->cursor(), false) - first;
-  // one track's clips land on the selected audio track; else each on a new track below its own
+  // one track's clips land on the selected track; else each on a new track below its own
   std::string dst;
-  if (L.size() == 1 && A->selTrack >= 0 && A->selTrack < (int)S->tracks.size() && S->tracks[A->selTrack].kind == "audio" && !S->tracks[A->selTrack].frozen) dst = S->tracks[A->selTrack].id;
+  if (L.size() == 1 && A->selTrack >= 0 && A->selTrack < (int)S->tracks.size() && S->tracks[A->selTrack].sound() && !S->tracks[A->selTrack].frozen) dst = S->tracks[A->selTrack].id;
   if (dst == L[0].track) dst.clear();  // its own track's effects would run twice
   AppCore* ap = &app;
   return start(app, std::move(L), true, true, "Paste as audio", [ap, at, dst](const Span& s) {

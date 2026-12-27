@@ -622,10 +622,11 @@ void ArrangeScreen::paste() {
   if (rangePaste()) return;
   if (fSong && fTimeline->hand().hasClipboard()) { fTimeline->hand().pasteDots(snapBeat(fCursor, false)); return; }
   if (!fSong || fClipboard.empty()) return;
-  auto ids = fSong->pasteClips(fClipboard, fClipboardRows, snapBeat(fCursor, false), selTrack);
+  const auto ids = fSong->pasteClips(fClipboard, fClipboardRows, snapBeat(fCursor, false), selTrack);
   select(ids, false);
   edited();
   lanesNote();
+  tellMixed(ids);
 }
 void ArrangeScreen::selectAll() {
   if (!fSong) return;
@@ -656,8 +657,26 @@ void ArrangeScreen::archiveMenu(SkPoint at) {
   openMenu(*window(), items, at);
 }
 
+// clips that came to tracks where the other kind already lay, or where nothing plays them: said once, where it happens
+void ArrangeScreen::tellMixed(const std::vector<std::string>& came) {
+  if (!fSong || !window()) return;
+  const std::set<std::string> in(came.begin(), came.end());
+  for (const std::string& id : came) {
+    int t, c;
+    if (!fSong->findClip(id, t, c)) continue;
+    const song::Track& T = fSong->tracks[(size_t)t];
+    bool same = false, other = false;
+    for (const song::Clip& k : T.clips) if (!in.count(k.id)) (k.midi == T.clips[(size_t)c].midi ? same : other) = true;
+    if (same) continue;
+    if (T.wantsInstrument() && T.clips[(size_t)c].midi) window()->notify(T.name + " holds notes now. Give it an instrument to hear them.", 0);
+    else if (other) window()->notify(T.name + " now holds notes and audio." + (T.fx.empty() ? "" : " Both go through its effects."), 1);
+    else continue;
+    return;
+  }
+}
+
 std::string ArrangeScreen::instrumentOf(int ti) const {
-  if (!fSong || ti < 0 || ti >= (int)fSong->tracks.size() || fSong->tracks[(size_t)ti].kind != "inst") return {};
+  if (!fSong || ti < 0 || ti >= (int)fSong->tracks.size() || !fSong->tracks[(size_t)ti].inst) return {};
   const fm::Value I = fSong->trackValue(ti).get("inst");
   if (!I.isObj()) return {};
   const std::string type(I.get("preset").str());
@@ -2023,11 +2042,7 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
     if (g == G::Move && fMoved && fGhost >= 0) { dropGhost(); return true; }
     if (g == G::Move && fMoved) {
       dropped();
-      const bool toAudio = fS->onMidiOnAudio && std::any_of(fOrig.begin(), fOrig.end(), [&](const Orig& o) {  // they go home and come back as audio
-        int a, b;
-        return S->findClip(o.id, a, b) && S->tracks[a].clips[b].midi && S->tracks[a].kind == "audio" && S->tracks[o.track].kind != "audio";
-      });
-      if (!toAudio) landed();
+      landed();
     }
     if (g == G::Move && fMoved && fCopied && fLink && fCopySrc.size() == fCopyIds.size()) {  // linked copies (one undo step)
       S->endGesture();
@@ -2054,29 +2069,12 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
       }
       return true;
     }
-    if (g == G::Move && fMoved && fS->onMidiOnAudio) {  // task NGP7: MIDI clips that landed on an audio track
-      std::vector<std::pair<std::string, int>> drop;
-      std::vector<song::Song::ClipMove> back;
-      std::set<std::string> seen;
-      for (const Orig& o : fOrig) {
-        int a, b;
-        if (!seen.insert(o.id).second || !S->findClip(o.id, a, b)) continue;
-        if (S->tracks[a].clips[b].midi && S->tracks[a].kind == "audio" && o.track != a && S->tracks[o.track].kind != "audio") {
-          drop.push_back({o.id, a});
-          back.push_back({o.id, o.start, o.track});
-        }
-      }
-      if (!back.empty()) {
-        std::vector<std::pair<std::string, double>> at;
-        for (auto& [id, t] : drop) { int a, b; if (S->findClip(id, a, b)) at.push_back({id, S->tracks[a].clips[b].start}); }
-        S->moveClips(back, false, true);  // still part of the drag: their automation goes home as it was
-        S->endGesture();
-        fS->edited(true);
-        for (size_t i = 0; i < drop.size() && i < at.size(); ++i) fS->onMidiOnAudio(drop[i].first, drop[i].second, at[i].second);
-        return true;
-      }
+    if (g == G::Move && fMoved) {
       S->endGesture();
       fS->edited(true);
+      std::vector<std::string> moved;
+      for (const Orig& o : fOrig) if (int a, b; S->findClip(o.id, a, b) && a != o.track) moved.push_back(o.id);
+      fS->tellMixed(moved);
       return true;
     }
     if (!fGroupOn && (g == G::Repeat || g == G::RepeatL || g == G::ChainR || g == G::ChainL || g == G::Seam) && fMoved) {  // the whole chain is selected
@@ -2290,11 +2288,17 @@ static void hdrButton(Lit& lit, SkCanvas* c, const Ctx& x, SkRect r, const char*
 // the sign on such a button: white on a lit face, otherwise the label grey in the flat look
 static SkColor signInk(const Theme& th, bool on, SkColor own) { return !th.flat ? pageC(own) : on ? SK_ColorWHITE : th.lab; }
 
-static void drawKind(SkCanvas* c, bool audio, float l, float t, SkColor ink) {
+// what lies on the track: keys for notes, a wave for audio, both signs small for both; an empty one shows what it was made as
+static void drawKind(SkCanvas* c, const song::Track& tr, float l, float t, SkColor ink) {
+  const bool both = tr.hasNotes() && tr.hasAudio(), audio = tr.hasNotes() == tr.hasAudio() ? tr.audioKind() : tr.hasAudio();
   const SkRect k = SkRect::MakeXYWH(l, t, 12, 8);
   SkPaint kp = lineP(ink, 1.2f);
   kp.setAntiAlias(true);
-  if (audio) {
+  if (both) {
+    c->drawLine(k.left(), k.top() + 1.5f, k.left() + 4, k.top() + 1.5f, kp);
+    c->drawLine(k.left() + 2, k.top() + 5.5f, k.left() + 6, k.top() + 5.5f, kp);
+    for (int q = 0; q < 2; ++q) { const float hh = q ? 4.f : 2.5f; c->drawLine(k.left() + 9 + q * 2.5f, k.centerY() - hh, k.left() + 9 + q * 2.5f, k.centerY() + hh, kp); }
+  } else if (audio) {
     for (int q = 0; q < 5; ++q) { float hh = q == 2 ? 4.f : q % 2 ? 2.8f : 1.5f; c->drawLine(k.left() + 1 + q * 2.5f, k.centerY() - hh, k.left() + 1 + q * 2.5f, k.centerY() + hh, kp); }
   } else {
     c->drawRect(k, kp);
@@ -2422,7 +2426,7 @@ void ArrHeaders::paintGridRow(SkCanvas* c, const Ctx& x, int i, const HdrLayout&
     drawHdrPart(c, x, k, r, s, L.pan, g.small, &lit);
     if (k != HpStrip || !sideStrip) continue;
     const SkColor ink = x.th.flat ? x.th.plateInk : SkColor(0xff15161a);
-    if (!t.group && !t.bus) { if (h >= 40) drawKind(c, t.kind == "audio", r.left() + 3, y + 20, ink); continue; }
+    if (!t.group && !t.bus) { if (h >= 40) drawKind(c, t, r.left() + 3, y + 20, ink); continue; }
     if (h < 40) continue;
     if (!x.th.flat) drawTrackIcon(c, t, SkRect::MakeXYWH(r.left() + 1, y + 3, 16, 14), ink);
     if (!t.group) continue;
@@ -2692,7 +2696,7 @@ void ArrHeaders::paintRow(SkCanvas* c, const Ctx& page, int i, Lit& lit) {
   if (!grp || (th.flat && !t.group)) {  // the flat look numbers a return too: its picture stands in the box beside it
     std::string num = std::to_string(i + 1);
     textAt(c, x, num, col.centerX() - textW(x, num, 11) / 2, h < 34 ? y + h / 2 + 3.5f : y + 14, 11, colInk, false, true);
-    if (h >= 34 && !grp) drawKind(c, t.kind == "audio", col.left() + 3, y + 20, colInk);  // MIDI keys / audio wave under the number
+    if (h >= 34 && !grp) drawKind(c, t, col.left() + 3, y + 20, colInk);  // MIDI keys / audio wave under the number
   }
   if (isThin(i)) {
     paintThin(c, x, i, lit);
@@ -2834,6 +2838,11 @@ void ArrHeaders::paintRow(SkCanvas* c, const Ctx& page, int i, Lit& lit) {
   if (!th.flat) c->drawLine(0, std::floor(y + h) - 0.5f, w, std::floor(y + h) - 0.5f, lineP(rowLine));
   if (!fS->fMarkTrack.empty() && t.id == fS->fMarkTrack) drawMark(c, row, MarkOn);
   }
+  }
+  if (const SkRect r = instrumentRect(i); !r.isEmpty()) {  // notes that nothing plays: the way to an instrument
+    c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), fillP(th.accent));
+    const std::string s = r.width() < 30 ? "+" : "+ Instrument";
+    textAt(c, x, s, r.centerX() - textW(x, s, 10.5f) / 2, r.centerY() + 3.8f, 10.5f, inkOn(th.accent), false, true);
   }
   paintVersions(c, x, i, lit);
   lit.dress(nullptr);
@@ -3313,6 +3322,11 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
         const SkRect& q = r.chip[(size_t)v];
         openMenu(*window(), std::move(items), e.button == 1 ? at : SkPoint{wr.left() + q.left(), wr.top() + q.bottom() + 2});
       } else if (e.button == 0) fS->useVersion(ti, v);
+      return true;
+    }
+    if (e.button == 0 && fS->quickInstrument && instrumentRect(ti).contains(p.x(), p.y())) {
+      const SkRect r = instrumentRect(ti);
+      fS->quickInstrument(ti, {wr.left() + r.left(), wr.top() + r.bottom() + 2});
       return true;
     }
     if (e.button == 1) {

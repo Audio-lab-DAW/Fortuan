@@ -218,6 +218,11 @@ jobs:
           set -o pipefail
           build/fortuan_native_quick_test --out nui-out/quick --engine | tee quick.txt
           { echo "### Linux quick moves"; echo; echo '```'; grep -v '^ok' quick.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Tracks that hold notes and audio
+        run: |
+          set -o pipefail
+          build/fortuan_native_mixed_test --out nui-out/mixed | tee mixed.txt
+          { echo "### Linux notes and audio on one track"; echo; echo '```'; grep -v '^ok' mixed.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: More mouse tools, their settings page, the pictures of mice and keyboards
         run: |
           set -o pipefail
@@ -619,6 +624,7 @@ jobs:
           build/Release/fortuan_native_spectral_test.exe --out nui-out/spectral || bad="$bad spectral"
           build/Release/fortuan_native_midiwin_test.exe --out nui-out/midiwin || bad="$bad midiwin"
           build/Release/fortuan_native_quick_test.exe --out nui-out/quick --engine || bad="$bad quick"
+          build/Release/fortuan_native_mixed_test.exe --out nui-out/mixed || bad="$bad mixed"
           build/Release/fortuan_native_mouse_test.exe --out nui-out/mouse || bad="$bad mouse"
           build/Release/fortuan_native_decks_test.exe --out nui-out/decks || bad="$bad decks"
           build/Release/fortuan_native_clip_menu_test.exe --out nui-out/clip-menu --engine || bad="$bad clip_menu"

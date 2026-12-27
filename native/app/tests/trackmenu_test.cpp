@@ -164,9 +164,9 @@ int main(int argc, char** argv) {
       for (auto& m : v) if (k < want.size() && m.label == want[k]) ++k;
       check(k == want.size(), what + ": every entry in the old order" + (k < want.size() ? " (missing or out of place: " + want[k] + ")" : ""));
     };
-    order(inst, {S->tracks[inst].name + " · instrument track", "Rename…", "Colour", "Change instrument…", "Add MIDI clip", "Add step sequencer clip here", "Follow chord lane", "Mute", "Solo",
+    order(inst, {S->tracks[inst].name + " · instrument track", "Rename…", "Colour", "Change instrument…", "Add MIDI clip", "Add step sequencer clip here", "Follow chord lane", "Import audio…", "Mute", "Solo",
                  "Duplicate track", "Spectrum overlay", "Freeze track…", "Bounce to audio track", "Add audio track below", "Add instrument track below…", "Export track as MIDI file…", "Groups, returns and sends", "Track controls…", "Archive track", "Delete track…"}, "instrument track");
-    order(aud, {S->tracks[aud].name + " · audio track", "Rename…", "Colour", "Import audio…", "Record computer audio", "Mute", "Solo", "Duplicate track", "Spectrum overlay", "Freeze track…",
+    order(aud, {S->tracks[aud].name + " · audio track", "Rename…", "Colour", "Import audio…", "Add MIDI clip", "Add instrument…", "Record computer audio", "Mute", "Solo", "Duplicate track", "Spectrum overlay", "Freeze track…",
                 "Bounce to audio track", "Add audio track below", "Add instrument track below…", "Groups, returns and sends", "Track controls…", "Archive track", "Delete track…"}, "audio track");
     order(grp, {S->tracks[grp].name + " · group", "Rename…", "Colour", "Import audio…", "Mute", "Solo", "Duplicate track", "Spectrum overlay", "Freeze track…", "Bounce to audio track", "Add audio track below",
                 "Add instrument track below…", "Groups, returns and sends", S->tracks[grp].fold ? "Unfold group" : "Fold group", "Ungroup", "Track controls…", "Archive group (with its tracks)", "Delete group (with its tracks)…"}, "group");

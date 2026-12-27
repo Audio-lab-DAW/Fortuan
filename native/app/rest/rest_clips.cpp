@@ -612,7 +612,7 @@ void installClips(AppCore& app, Reg& C) {
     [ap] { ap->ui().notify("Shift-drag (or Alt-drag) copies a clip; Shift+Cmd/Ctrl-drag makes a linked copy.", 0); });
   C("clip.marquee", "Select clips with a rectangle", "Edit", "marquee box select rectangle",
     [ap] { ap->ui().notify("Drag on empty space (or right-drag anywhere) to select clips in the box.", 0); });
-  C("clip.dropToAudio", "Drop, copy or paste a MIDI clip on an audio track: it is bounced to audio", "Edit", "bounce midi audio render",
+  C("clip.dropToAudio", "Bounce selected MIDI clips to selected audio track", "Edit", "bounce midi audio render",
     [ap] {
       ui::ArrangeScreen* a = ap->arrangement();
       song::Song* S = songOf(*ap);
@@ -620,9 +620,8 @@ void installClips(AppCore& app, Reg& C) {
       int dst = a->selTrack >= 0 && a->selTrack < (int)S->tracks.size() && S->tracks[a->selTrack].kind == "audio" ? a->selTrack : -1;
       int n = 0;
       for (auto& id : a->selected()) n += bounceClipToAudio(*ap, id, dst) ? 1 : 0;
-      if (!n) ap->ui().notify("Select a MIDI clip to bounce, or drag it onto an audio track.", 0);
+      if (!n) ap->ui().notify("Select a MIDI clip to bounce.", 0);
     });
-  A->onMidiOnAudio = [ap](const std::string& clipId, int dst, double beat) { bounceClipToAudio(*ap, clipId, dst, beat); };
   A->onStretched = [ap](const std::vector<std::string>& ids) { warpFit(*ap, ids); };
 
   // note chance and slide (the open piano roll's selected notes)

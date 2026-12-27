@@ -687,6 +687,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void clipMenu(const std::string& id, SkPoint at, double marker = -1);  // marker: a warp marker under the pointer (its second)
   void renameTrack(int track);                       // a text field on its name (task W1-C, track_name.cpp)
   void endNameEdit();                                // keeps what was typed
+  void tellMixed(const std::vector<std::string>& came);  // clips that came to other tracks: what that means there
   std::string instrumentOf(int track) const;  // the name of what it plays, "" = none
   std::string outputOf(int track) const;      // the name of where it goes: its group, a track or the Master
   std::function<std::string(const std::string& type)> instName;  // an instrument's name by its type (the devices' catalogue)
@@ -1070,8 +1071,6 @@ class ArrangeScreen : public View, public ClipsHost {
   // task SPB: tells the engine which tracks must answer at once: the selected one, the armed one, the open piano roll's
   // (the controllers play these same tracks). Runs with the meters and when playback starts.
   void syncLiveTracks();
-  // task NGP7: a MIDI clip dragged onto an audio track goes back and is bounced to audio there (the page's akbounce)
-  std::function<void(const std::string& clipId, int dstTrack, double beat)> onMidiOnAudio;
   // audio clips that got their warp by being stretched: the warp mode that suits their sound (rest/clip_menu.cpp)
   std::function<void(const std::vector<std::string>& ids)> onStretched;
   bool autoZoom = false;                            // task NGP7: the selected track opens tall (view.autozoom)
@@ -2257,6 +2256,7 @@ class ArrHeaders : public View {
   SkRect buttonRect(int track, int which) const;  // 0 mute, 1 solo, 2 record, 3 e (devices), 4 R (read), 5 automation, 6 lanes
   SkRect volRect(int track) const;                 // the volume box (drag sideways)
   SkRect nameRect(int track) const;
+  SkRect instrumentRect(int track) const;          // "+ Instrument" at the name's right end, while its notes have nothing to play them
   int noteAt(SkPoint p) const;
   bool fNotePress = false;
   float controlsFoot(int track) const;             // the lower end of the track's own controls (a tall row has room under them)

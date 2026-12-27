@@ -149,7 +149,7 @@ class MidiBounce : public Sheet {
     fNew->setOn(true);
     fPick = b->add<ui::Button>("Choose a track…", [this] {
       std::vector<MenuItem> m;
-      for (auto& t : songOf(fApp)->tracks) if (t.kind == "audio") { MenuItem i; i.label = t.name; i.run = [this, id = t.id] { place(id); }; m.push_back(i); }
+      for (auto& t : songOf(fApp)->tracks) if (t.sound() && !t.frozen && t.id != fTrack) { MenuItem i; i.label = t.name; i.run = [this, id = t.id] { place(id); }; m.push_back(i); }
       if (!m.empty()) m.push_back({"-"});
       MenuItem n; n.label = "A new audio track below " + fTrackName; n.run = [this] { place(""); };
       m.push_back(n);
@@ -200,7 +200,7 @@ class MidiBounce : public Sheet {
     const int t = A->trackAtY(p.y() - r.top() + A->view().y0);
     const double at = std::max(0.0, std::round((A->view().x0 + (p.x() - r.left()) / A->view().ppb) * 4) / 4);
     song::Song* S = songOf(fApp);
-    if (t >= 0 && S->tracks[t].kind != "audio") { fApp.ui().notify("Drop it on an audio track, or below them for a new one", 1); return; }
+    if (t >= 0 && (!S->tracks[t].sound() || S->tracks[t].frozen)) { fApp.ui().notify("Drop it on a track, or below them for a new one", 1); return; }
     fStart = at;
     place(t >= 0 ? S->tracks[t].id : "");
   }

@@ -1151,3 +1151,26 @@ are". Off until the user adds one in Settings > Shortcuts > Mouse tools (command
 - The number stops before a note would leave the keyboard or audio its 24 half steps, so nothing is ever squeezed.
 - The song and each track count their half steps (`kmv`). What is not in the song (the note editor's key, the locked keyboard piano, a Chord Match set in the song's key) follows that count, also on Undo.
 - Linked copies of which one moved and another stayed are no longer linked to each other.
+
+## Notes and audio on one track (27 Dec 2026)
+
+Ilja, 26 Dec 2026: "where you have audio clips and MIDI on the same track, possibility like Bitwig"; their pick of 27 Dec is MX1: on a
+track with an instrument, audio clips join right behind the instrument and share the track's effects.
+
+- Every track but a group and a return holds both (`Track::sound()`, `Song::fits`). `Track::kind` stays "audio" or "inst": what the
+  track was made as. It decides what recording takes, what a double-click on its empty row makes and if it has a monitor button.
+  **Which clips lie on it says `clip.midi`, never the kind.** An audio track that gets an instrument, whichever way, becomes "inst"
+  in the same step (`Song::settleKinds`); its audio stays.
+- The engine: a node with an instrument may have "aclips" too. They join behind the instrument and its clip envelopes, before the
+  devices, as late as the instrument is (`BusGraph::clipsJoin`), also when the instrument is bypassed. An instrument that listens
+  (Effect mode) plays beside them; `"ain":true` hands them to it instead, the app does not send that. ARA plug-ins get the clips of
+  tracks without an instrument only.
+- A clip dropped, pasted or brought from the Stash stays what it is. Until now notes on an audio track were bounced; that is still
+  there as a command (Bounce selected MIDI clips to selected audio track).
+- Notes without an instrument make no sound: "+ Instrument" stands at the end of the track's name (`ArrHeaders::instrumentRect`), a
+  plus alone where the name is short of room. The sign under the track's number shows keys, a wave, or both.
+- Songs from before: an audio clip that lay beside an instrument made no sound. `Song::silentAudio` mutes such clips once, when a song
+  without the mark `mixed` is opened, so it sounds as it did. Anything that builds a song value with such tracks has to set the mark.
+- Song key moves the notes of a track with an instrument; the audio beside them stays.
+- A scene captured from a range takes notes or audio, whichever comes first on the track.
+- Tests: `tests/mixed_test.cpp`, `tools/native-lab/nb_mixed_check.py`.

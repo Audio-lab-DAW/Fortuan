@@ -313,6 +313,9 @@ public:
                     clips.push_back(o.build());
                 }
                 n.set(key("clips"), makeArr(std::move(clips)));
+                // audio beside the notes: it joins behind the instrument (bus_graph.h clipsJoin)
+                for (size_t c = 0; c < cl.size(); c++)
+                    if (!truthy(cl.at(c).get("notes")) && truthy(cl.at(c).get("buf"))) { n.set(key("aclips"), emptyArr()); break; }
             } else if (!bus) {
                 n.set(key("aclips"), emptyArr());
             }

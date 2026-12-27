@@ -512,7 +512,7 @@ bool importDevice(AppCore& app, const std::string& path, std::string& err) {
     return ok;
   }
   if (const dev::DeviceDef* d = C.inst(type)) {
-    if (S->tracks[t].kind == "audio" || S->tracks[t].bus || S->tracks[t].group) { err = "select an instrument track for an instrument"; return false; }
+    if (!S->tracks[t].sound()) { err = "a group or a return takes no instrument"; return false; }
     Value inst = dev::newInst(*d);
     if (const auto* r = v.obj())
       for (uint32_t i = 0; i < r->size(); ++i)

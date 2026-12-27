@@ -406,10 +406,14 @@ const std::vector<Tip>& all() {
          a.let([](Screen& A) { A.song()->endGesture(); A.chop = {}; A.chopN = 0; A.edited(true); });
        },
        [](Screen& A) { return clips(A, kGuitar) == 5 && is(clipOf(A, kGuitar, 0).len, 2); }},
-      {"clip.paint", "Clips", "Paint copies of a clip", "Take the Pencil and drag from a clip: copies follow. On an empty instrument track it draws a new clip.",
+      {"clip.paint", "Clips", "Paint copies of a clip", "Take the Pencil and drag from a clip: copies follow. On empty ground it draws a new clip.",
        {{0, Key::B}, {0, Key::Unknown, "drag from a clip"}}, kMid, {},
        [](Act& a) { a.key(Key::B, 0, [](Screen& A) { A.setTool(Screen::Tool::Pencil); }).to(clip(kBass, 1, 0.5f, 0.6f)).drag(clip(kBass, 1, 1.5f, 0.6f), 1.5); },
        [](Screen& A) { return clips(A, kBass) == 3 && is(clipOf(A, kBass, 2).start, 20); }},
+      {"clip.mixed", "Clips", "Notes and audio on one track", "Drag any clip onto any track. Audio joins behind the instrument and goes through the same effects.",
+       {{0, Key::Unknown, "drag a clip to another track"}}, kMid, [](Screen& A) { A.view().ppb = 12; },
+       [](Act& a) { a.to(clip(kVocal, 1, 0.4f, 0.6f)).drag(clip(kBass, 1, 1.6f, 0.6f), 1.8); },
+       [](Screen& A) { return clips(A, kBass) == 3 && A.song()->tracks[kBass].hasAudio() && A.song()->tracks[kBass].hasNotes(); }},
       {"clip.listen", "Clips", "Hear only one clip", "Hold Y and press a clip: it plays alone from there. Let go and everything is as before.",
        {{0, Key::Y}, {0, Key::Unknown, "press on a clip"}}, kMid, {},
        [](Act& a) {

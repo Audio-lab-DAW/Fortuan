@@ -287,6 +287,7 @@ std::string ArrHeaders::hintAt(SkPoint p) const {
   static const char* const kWhat[] = {"Mute · Drag over other tracks: switch them too", "", "", "Devices · Show this track's instrument and effects",
                                       "Read · Its automation plays, or is ignored", "Write · Record the moves of this track's controls",
                                       "Lanes · Open or close its automation lanes · Right-click: menu", "Monitor · Hear input"};
+  if (in(instrumentRect(t))) return "Its notes have no instrument · Click: pick one";
   if (const int v = versionAt(t, p); v >= 0) {
     const song::Track& T = S->tracks[(size_t)t];
     if (versionRects(t).one) return ArrangeScreen::versionName(T, T.version) + " of " + std::to_string(T.versions.size()) + " · Click: the list of this track's versions";

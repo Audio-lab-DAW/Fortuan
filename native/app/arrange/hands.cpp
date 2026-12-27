@@ -185,7 +185,7 @@ void ArrTimeline::emptyDouble(SkPoint p) {
     if (fS->importAudioAt) fS->importAudioAt(ti, fS->snapBeat(b, false));
     return;
   }
-  if (t.kind == "inst" && fS->quickInstrument && !S->shown().get("tracks").at((size_t)ti).get("inst").isObj()) { fS->quickInstrument(ti, at); return; }
+  if (!t.inst && !t.frozen && fS->quickInstrument) { fS->quickInstrument(ti, at); return; }
   const std::string id = S->addMidiClip(ti, S->sigs.barAt(b), 4 * S->sigs.at(b).barLen());
   if (id.empty()) return;
   fS->edited();
@@ -208,9 +208,7 @@ int ArrTimeline::ghostRow(SkPoint p) const {
   if (yc >= fS->masterTop()) return (int)S->tracks.size();
   const int row = fS->trackAtY(yc);
   if (row < 0) return -1;
-  const std::string& kind = S->tracks[row].kind;
-  const bool fits = midi ? kind == "inst" || (kind == "audio" && fS->onMidiOnAudio) : kind == "audio";
-  return fits ? -1 : row + 1;
+  return S->tracks[row].sound() ? -1 : row + 1;
 }
 void ArrTimeline::drawGhost(SkCanvas* c, const Ctx& x) {
   int ti, ci;
