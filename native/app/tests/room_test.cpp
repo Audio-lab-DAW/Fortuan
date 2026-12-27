@@ -1,6 +1,7 @@
 // Fortuan Native: room correction in the whole app (docs/native-ui/room-correction.md): the window, spots in any order, Apply, places, what is kept.
 // With 421Thalamus in real time on its null device, whose input is a cable from its output.
 //   fortuan_native_room_test --out DIR [--theme NAME]     (exit 0 = every check passed)
+//   ... --phone http://127.0.0.1:8791     instead: one spot with the real server and page (phone/tools/together.mjs)
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -9,12 +10,15 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <mutex>
 #include <string>
 #include <thread>
 
 #include "arrange/arrange.h"
 #include "core/app_core.h"
 #include "../dsp/al_base64.h"
+#include "ai/net.h"
+#include "core/phone_mic.h"
 #include "core/room_fix.h"
 #include "core/sound_cards.h"
 #include "core/sound_page.h"
@@ -125,15 +129,100 @@ struct App {
   }
   bool said(const std::string& what) { return find(what) != nullptr; }
 };
+// The server and a phone in one, in place of the network: it unlocks what Fortuan says and answers like phone/public/page.js.
+// What it "hears" is the sweep itself, 0.7 s late, at its own rate.
+struct FakePhone {
+  std::mutex m;
+  std::unique_ptr<phone::Lock> lock;
+  std::vector<phone::Bytes> out;
+  std::vector<std::string> heard;
+  uint32_t next = 0;
+  bool here = false;
+  al::room::Plan plan;
+  static constexpr double kRate = 44100;
+  void say(uint8_t kind, const void* p, size_t n) { out.push_back(lock->close(kind, p, n)); ++next; }
+  void words(const std::string& s) { std::lock_guard<std::mutex> g(m); say(phone::Lock::Words, s.data(), s.size()); }
+  void connect(const std::string& address) {
+    std::array<uint8_t, 16> k{};
+    const std::string code = address.substr(address.find('#') + 1);
+    static const std::string abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    uint32_t bits = 0;
+    int have = 0;
+    size_t at = 0;
+    for (char c : code) if (bits = bits << 6 | (uint32_t)abc.find(c), (have += 6) >= 8 && at < 16) k[at++] = (uint8_t)(bits >> (have -= 8));
+    { std::lock_guard<std::mutex> g(m); lock = std::make_unique<phone::Lock>(k, 1); here = true; }
+    words("{\"hello\":1,\"rate\":44100,\"processed\":false}");
+  }
+  std::vector<phone::Bytes> song;         // its pieces; a tenth of a second each, given out as time goes by
+  std::chrono::steady_clock::time_point since;
+  size_t sung = 0;
+  void sing(uint32_t take) {
+    song.clear(), sung = 0, since = std::chrono::steady_clock::now();
+    std::vector<float> all((size_t)(0.7 * kRate), 0.f);
+    std::vector<float> l = plan.sound(kRate, 0, 0.1), r = plan.speakers > 1 ? plan.sound(kRate, 1, 0.1) : std::vector<float>(l.size(), 0.f);
+    for (size_t i = 0; i < l.size(); ++i) all.push_back(l[i] + r[i]);
+    all.resize(all.size() + (size_t)kRate * 2, 0.f);
+    for (size_t i = 0; i < all.size(); i += 4410) {
+      std::vector<uint8_t> b(8);
+      for (int k = 0; k < 4; ++k) b[(size_t)k] = (uint8_t)(take >> 8 * k), b[(size_t)k + 4] = (uint8_t)(i >> 8 * k);
+      for (size_t j = i; j < std::min(all.size(), i + 4410); ++j) { const int v = (int)std::lround(all[j] * 32767); b.push_back((uint8_t)v), b.push_back((uint8_t)(v >> 8)); }
+      song.push_back(std::move(b));
+    }
+  }
+} gPhone;
+struct PhoneHttp : ai::Http {
+  ai::HttpResponse download(const std::string&, const std::string&, const std::function<void(int64_t, int64_t)>&) override { return {}; }
+  ai::HttpResponse send(const ai::HttpRequest& r) override {
+    ai::HttpResponse a;
+    a.status = 204;
+    if (r.url.find("/api/push/") != std::string::npos) {
+      std::lock_guard<std::mutex> g(gPhone.m);
+      phone::Lock::Parcel p;
+      if (!gPhone.lock || !gPhone.lock->open((const uint8_t*)r.body.data(), r.body.size(), &p)) return a;
+      gPhone.heard.emplace_back(p.body.begin(), p.body.end());
+      const frame::Json j = frame::Json::parse(gPhone.heard.back());
+      if (j.find("rec")) gPhone.sing((uint32_t)j.getNum("rec"));
+    } else if (r.url.find("/api/pull/") != std::string::npos) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(30));
+      std::lock_guard<std::mutex> g(gPhone.m);
+      const auto u32 = [&](uint32_t v) { for (int k = 0; k < 4; ++k) a.body += (char)(v >> 8 * k); };
+      const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - gPhone.since).count();
+      for (; gPhone.sung < gPhone.song.size() && gPhone.sung * 0.1 < t; ++gPhone.sung) gPhone.say(phone::Lock::Sound, gPhone.song[gPhone.sung].data(), gPhone.song[gPhone.sung].size());
+      a.status = 200;
+      u32(gPhone.next), u32(gPhone.here);
+      for (const phone::Bytes& b : gPhone.out) u32((uint32_t)b.size()), a.body.append(b.begin(), b.end());
+      gPhone.out.clear();
+    } else a.status = 0;
+    return a;
+  }
+};
+// --phone: the checks are built without a network on Linux, so curl does it
+std::string gOut;
+struct CurlHttp : ai::Http {
+  std::string base;
+  CurlHttp() { static int n = 0; base = gOut + "/http" + std::to_string(n++); }
+  ai::HttpResponse download(const std::string&, const std::string&, const std::function<void(int64_t, int64_t)>&) override { return {}; }
+  ai::HttpResponse send(const ai::HttpRequest& r) override {
+    { std::ofstream(base + ".up", std::ios::binary) << r.body; }
+    const std::string cmd = "curl -s --noproxy '*' -m " + std::to_string((int)r.timeoutS) + " -o '" + base + ".down' -w '%{http_code}' " + (r.method == "POST" ? "--data-binary '@" + base + ".up' " : "") + "'" + r.url + "' > '" + base + ".code'";
+    ai::HttpResponse a;
+    if (std::system(cmd.c_str())) return a;
+    std::ifstream(base + ".code") >> a.status;
+    std::ifstream f(base + ".down", std::ios::binary);
+    a.body.assign(std::istreambuf_iterator<char>(f), {});
+    return a;
+  }
+};
 SkPoint mid(const SkRect& r) { return {r.centerX(), r.centerY()}; }
 }  // namespace
 
 
 int main(int argc, char** argv) {
-  std::string out = "room-out", theme;
+  std::string out = "room-out", theme, server;
   for (int i = 1; i + 1 < argc; ++i) {
     if (std::string(argv[i]) == "--out") out = argv[i + 1];
     if (std::string(argv[i]) == "--theme") theme = argv[i + 1];
+    if (std::string(argv[i]) == "--phone") server = argv[i + 1];
   }
   std::error_code ec;
   fs::remove_all(out + "/state", ec);
@@ -145,6 +234,35 @@ int main(int argc, char** argv) {
   const bool engine = false;
 #endif
   const std::string kept = out + "/state/rooms.json";
+  if (engine && !server.empty()) {
+    PhoneMic::server = server, gOut = out;
+    ai::testHttp = []() -> std::unique_ptr<ai::Http> { return std::make_unique<CurlHttp>(); };
+    App a(out, theme, true);
+    RoomFix& r = a.app->room();
+    a.run("room.correct");
+    r.add();
+    r.setSpeakers(1);
+    openRoomPhone();
+    a.settle(0.4);
+    al::room::Plan p;
+    p.speakers = 1, p.noise = true;
+    std::vector<float> x(96000, 0.f), s = p.sound(48000, 0, 0.1);  // 2 s of nothing, then what the speaker plays; 15 s in all
+    x.insert(x.end(), s.begin(), s.end());
+    x.resize(15 * 48000, 0.f);
+    std::ofstream f(out + "/phone.raw", std::ios::binary);
+    for (float v : x) { const int16_t k = (int16_t)std::lround(v * 32767); f.write((const char*)&k, 2); }
+    f.close();
+    std::printf("address %s\n", r.phone()->address().c_str());
+    std::fflush(stdout);
+    check(a.until([&] { return r.phone()->here(); }, 30), "the page is there");
+    check(a.until([&] { return r.measuring(); }, 30), "Measure on the page starts it");
+    check(a.until([&] { return r.live().step == "sweep"; }, 12), "the curve grows");
+    check(a.until([&] { return !r.measuring(); }, 25) && r.grade(0) == 3, "the spot is good  " + r.trouble());
+    a.settle(1);
+    a.png("together.png");
+    std::printf("%d checks, %d failed\n", gChecks, gFails);
+    return gFails ? 1 : 0;
+  }
   {
     App a(out, theme, true);
     RoomFix& r = a.app->room();
@@ -255,6 +373,47 @@ int main(int argc, char** argv) {
       r.setMicFile("");
       check(!r.stale(), "taken away again: as before");
     } else a.app->sound()->onRoom(frame::Json::parse("{\"ev\":\"roomsweep\",\"ok\":true}"));  // an answer nobody waits for
+    if (engine) {  // a phone as microphone
+      ai::testHttp = []() -> std::unique_ptr<ai::Http> { return std::make_unique<PhoneHttp>(); };
+      r.add();  // a place of its own
+      openRoomPhone();
+      a.settle(0.4);
+      check(r.phone() && a.find("code for phone") && a.find("Waiting for phone"), "Your phone: a small window with a code");
+      r.measure(0);
+      check(!r.measuring() && r.trouble() == "Phone is not connected", "nothing is measured before a phone is there");
+      a.png("phone-1-code.png");
+      const std::string address = r.phone()->address();
+      check(address.size() == PhoneMic::server.size() + 24 && address.find("/#") == PhoneMic::server.size(), "the secret stands behind the #");
+      gPhone.connect(address);
+      check(a.until([&] { return r.phone()->here(); }, 5) && (a.settle(0.4), !a.find("code for phone")), "the phone is there: the code goes");
+      check(a.find("Your phone") != nullptr, "the input is called Your phone");
+      const int spots = r.place()->count;
+      r.setWho(1);
+      check(r.place()->count == 7, "a group: 7 spots");
+      r.setWho(0);
+      check(r.place()->count == 5 && spots >= 1, "just you: 5 spots");
+      r.resetAll();
+      r.setMic("measure");  // with the tone
+      gPhone.plan.speakers = r.place()->speakers;
+      a.settle(0.3);
+      const auto said = [&](const std::string& what) { std::lock_guard<std::mutex> g(gPhone.m); for (const std::string& t : gPhone.heard) if (t.find(what) != std::string::npos) return true; return false; };
+      check(said("Phone to where you listen"), "the phone shows where to go");
+      gPhone.words("{\"do\":\"measure\"}");
+      check(a.until([&] { return r.measuring(); }, 3), "Measure on the phone starts it");
+      check(a.until([&] { return r.live().step == "sweep"; }, 6), "the curve grows from what the phone hears");
+      a.png("phone-2-measuring.png");
+      check(a.until([&] { return !r.measuring(); }, 25) && r.grade(0) == 3, "the phone's spot is good  " + r.trouble());
+      check(a.until([&] { return said("Move phone to spot 2"); }, 2), "the phone says where to go next");
+      a.png("phone-3-next.png");
+      r.measure(1);
+      a.settle(0.6);
+      { std::lock_guard<std::mutex> g(gPhone.m); gPhone.here = false; gPhone.out.clear(); gPhone.song.clear(); }
+      check(a.until([&] { return !r.measuring(); }, 5) && r.trouble().find("connection") != std::string::npos && r.takes(1) == 0, "the phone goes away in the middle: it says so, and nothing is kept");
+      r.usePhone(false);
+      check(!r.phone(), "and the input is back");
+      r.remove();
+      ai::testHttp = nullptr;
+    }
     a.run("room.correct");
     check(!a.find("room from above") && !a.find("room before and after"), "the command shuts the window");
     a.settle(0.2);

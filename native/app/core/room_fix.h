@@ -6,6 +6,7 @@
 // core/room_window.cpp shows it. Never in an export, a recording or the song's file; places are kept in rooms.json in the settings folder.
 #pragma once
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -14,6 +15,7 @@
 
 namespace fn {
 class AppCore;
+class PhoneMic;
 namespace frame { struct Json; }
 
 enum RoomAim { kAimSpeakers = 0, kAimAway = 1, kAimUp = 2 };  // where a microphone that hears one way points
@@ -23,7 +25,7 @@ struct RoomPlace {
   std::string name, output;               // the output's name, "" until something is measured
   std::string kind = "bedroom";           // core/room_kinds.h
   int who = 0;                            // 0 one seat, 1 a few people, 2 the whole room
-  int count = 5;                          // spots asked for: 1, 3, 5, 7 or 9
+  int count = 5;                          // spots asked for: 5, 7 or 9, as who hears it asks
   int speakers = 2;                       // 1 = a single box
   int target = 1;                         // 0 even, 1 warm (as the kind of room says), 2 more bass
   double amount = 1;                      // 0..1
@@ -52,6 +54,7 @@ struct RoomLive {                         // while it measures or listens
 class RoomFix {
  public:
   explicit RoomFix(AppCore& app);
+  ~RoomFix();
   std::function<void()> onChanged;        // anything the window shows
   std::function<void()> onLive;           // 25 times a second while it measures or listens: only live() changed
 
@@ -66,7 +69,7 @@ class RoomFix {
 
   // ---- settings of this place: the curves follow, the sound at Apply
   void setKind(const std::string& id);
-  void setWho(int w);
+  void setWho(int w);                     // and with it the number of spots: 5, 7 or 9
   void setCount(int n);
   void setSpeakers(int n);
   void setTarget(int t);
@@ -85,6 +88,10 @@ class RoomFix {
   bool measuring() const { return fMeasuring; }
   const RoomLive& live() const { return fLive; }
   const std::string& trouble() const { return fTrouble; }  // why the last sweep did not count
+  // a phone as microphone, in place of the input (core/phone_mic.h). false: this build has no network
+  bool usePhone(bool on);
+  PhoneMic* phone() const { return fPhone.get(); }
+  void pump();                            // what the network brought
   double level = -20;                     // dB, how loud the sweep is
 
   // ---- what a spot is worth
@@ -124,11 +131,14 @@ class RoomFix {
   void set(bool keep = true);             // a setting changed
   void changed();
   void sweep();
+  void phoneGone();
   std::string input() const;              // the microphone, for the engine's line
   void fail(const std::string& why);
   void load();
   void save() const;
   AppCore& fA;
+  std::unique_ptr<PhoneMic> fPhone;
+  std::string fMicBefore;                 // the kind to go back to after the phone
   std::vector<RoomPlace> fPlaces;
   int fNow = -1;
   RoomLive fLive;
@@ -138,4 +148,5 @@ class RoomFix {
 };
 
 void openRoomWindow(AppCore& app);        // open = it closes
+void openRoomPhone();                     // in the open window: a phone as microphone, with its code
 }  // namespace fn

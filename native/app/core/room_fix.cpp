@@ -8,6 +8,7 @@
 #include "../dsp/al_base64.h"
 #include "arrange/arrange.h"
 #include "core/app_core.h"
+#include "core/phone_mic.h"
 #include "core/sound_page.h"
 #include "frame/frame.h"
 #include "frame/json.h"
@@ -295,10 +296,10 @@ void RoomFix::setKind(const std::string& id) {
   if (!mine()) return;
   const int was = roomKind(mine()->kind).group;
   mine()->kind = roomKind(id).id;
-  if (const int g = roomKind(id).group; g != was) mine()->who = g ? 2 : 0;
+  if (const int g = roomKind(id).group; g != was) mine()->who = g ? 2 : 0, mine()->count = 5 + 2 * mine()->who;
   set();
 }
-void RoomFix::setWho(int w) { if (mine()) mine()->who = std::clamp(w, 0, 2), set(); }
+void RoomFix::setWho(int w) { if (mine()) mine()->who = std::clamp(w, 0, 2), mine()->count = 5 + 2 * mine()->who, set(); }
 void RoomFix::setCount(int n) { if (mine()) mine()->count = std::clamp(n, 1, RoomPlace::kMostSpots), set(); }
 void RoomFix::setTarget(int t) { if (mine()) mine()->target = std::clamp(t, 0, 2), set(); }
 void RoomFix::setTiming(bool on) { if (mine()) mine()->timing = on, set(); }
@@ -379,12 +380,14 @@ double RoomFix::worth(double* was) const {
 
 // ---- measuring
 std::string RoomFix::input() const {
+  if (fPhone) return ",\"from\":\"phone\",\"rate\":" + num(fPhone->rate(), 0);
   const auto& p = fA.frame().prefs;
   const std::string in = p.text("audio.input");
   return ",\"ch\":" + std::to_string(std::max(0, std::atoi(p.text("audio.inputChannels").c_str()) - 1)) + (in.empty() ? "" : ",\"uid\":" + Json(in).dump());
 }
 bool RoomFix::noise() const { return place() && (al::room::micKind(place()->mic).sways || fSways == input()); }
 void RoomFix::fail(const std::string& why) {
+  if (fPhone) fPhone->quit();
   fMeasuring = false;
   fTrouble = why;
   changed();
@@ -418,7 +421,8 @@ void RoomFix::sweep() {
   ui::ArrangeScreen& arr = *fA.arrangement();
   RoomPlace& p = *mine();
   if (arr.playing()) return fail("Stop song first");  // never into a show by itself
-  if (arr.engine().microphone(true) < 0) return fail("This computer does not let Fortuan use the microphone");
+  if (fPhone && !fPhone->here()) return fail("Phone is not connected");
+  if (!fPhone && arr.engine().microphone(true) < 0) return fail("This computer does not let Fortuan use the microphone");
   const std::string out = fA.sound() ? fA.sound()->volume().name : std::string();
   bool any = false;
   for (int i = 0; i < RoomPlace::kMostSpots; ++i) any = any || takes(i);
@@ -432,13 +436,17 @@ void RoomFix::sweep() {
   arr.engine().send("{\"cmd\":\"roomsweep\",\"db\":" + num(level, 0) + ",\"speakers\":" + std::to_string(p.speakers) + (fLive.rush ? ",\"sound\":\"noise\"" : "") + (fLive.check ? ",\"through\":true" : "") + input() + "}", [this](const std::string& a) {
     bool ok = false;
     const Json j = Json::parse(a, &ok);
-    if (ok && yes(j, "ok")) return;  // what it heard comes as events
+    if (ok && yes(j, "ok")) {  // what it heard comes as events
+      if (fPhone && fMeasuring) fPhone->record();
+      return;
+    }
     fail("Not measured: " + (ok ? j.get("error", "the engine did not answer") : std::string("the engine did not answer")));
   });
   changed();
 }
 void RoomFix::stop() {
   if (!fMeasuring) return;
+  if (fPhone) fPhone->quit();
   fMeasuring = false;
   fA.arrangement()->engine().send("{\"cmd\":\"roomstop\"}", nullptr);
   if (fListen) fListen = false, listen(true);
@@ -460,10 +468,45 @@ void RoomFix::resetAll() {
 void RoomFix::listen(bool on) {
   if (on == fListen) return;
   fListen = on;
-  if (fMeasuring) return;  // it goes on listening after it
+  if (fPhone || fMeasuring) return;  // it goes on listening after it
   if (on && fA.arrangement()->engine().microphone(true) < 0) { fListen = false; return; }
   fA.arrangement()->engine().send(on ? "{\"cmd\":\"roomlisten\",\"on\":true" + input() + "}" : "{\"cmd\":\"roomlisten\",\"on\":false}", nullptr);
 }
+
+// ---- a phone as microphone
+RoomFix::~RoomFix() = default;
+bool RoomFix::usePhone(bool on) {
+  if (on == !!fPhone) return true;
+  if (on && !PhoneMic::possible()) return false;
+  stop();
+  const bool listened = fListen;
+  if (listened) listen(false);
+  fPhone.reset();
+  if (on) {
+    fPhone = std::make_unique<PhoneMic>([this] { fA.host().wakeFromThread(); });
+    fPhone->onState = [this] {
+      if (!fPhone->here() && fMeasuring) phoneGone();
+      changed();
+    };
+    fPhone->onBroken = [this] { if (fMeasuring) phoneGone(); };
+    fPhone->onHeard = [this](const std::vector<uint8_t>& pcm) {
+      std::vector<int16_t> v(pcm.size() / 2);
+      for (size_t i = 0; i < v.size(); ++i) v[i] = (int16_t)(uint16_t)(pcm[2 * i] | pcm[2 * i + 1] << 8);
+      fA.arrangement()->engine().send("{\"cmd\":\"roomheard\",\"pcm\":\"" + al::dsp::packInt16(v) + "\"}", nullptr);
+    };
+    if (!mine()) add();
+    fMicBefore = mine()->mic;
+    setMic("phone");
+  } else if (mine() && mine()->mic == "phone" && !fMicBefore.empty()) setMic(fMicBefore);
+  if (listened) listen(true);
+  changed();
+  return true;
+}
+void RoomFix::phoneGone() {
+  fA.arrangement()->engine().send("{\"cmd\":\"roomstop\"}", nullptr);
+  fail("Phone lost its connection. Measure again");
+}
+void RoomFix::pump() { if (fPhone) fPhone->pump(); }
 
 void RoomFix::event(const Json& j) {
   if (j.get("ev") == "roomlive") {
@@ -485,6 +528,7 @@ void RoomFix::event(const Json& j) {
     return;
   }
   if (!fMeasuring || !mine()) return;  // it was stopped meanwhile
+  if (fPhone) fPhone->quit();
   Spot s;
   if (!yes(j, "ok") || !readSpot(j, &s)) {
     const std::string fault = j.get("fault");

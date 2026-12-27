@@ -26,12 +26,27 @@ microphone with a rating, 1, 3 or 5 spots, a small speaker).
 - **Left, the room from above.** Where you listen comes first, since levels and timing are set from it; until then the other spots are faint.
   After that any spot in any order. The next free one has a dashed ring, nothing moves there by itself. A measured spot has a tick, `×2`
   for more passes, `1/2` for a shotgun that still has to be aimed away. Under it: Measure, Passes (1, 2, 4, and Add a pass), how loud,
-  how many spots, Clear spot. Then a card with the microphone seen from the side and where it goes, in metres from spot 1.
+  Clear spot. How many spots there are goes by For whom: 5 for you, 7 for a group, 9 for the whole room (3 are enough for Apply). Then a card with the microphone seen from the side and where it goes, in metres from spot 1.
 - **Right, the curve.** While the tone plays: the room's own noise dotted, each speaker's curve growing behind a dot. Else: what was
   heard, a faint band for how far the spots differ, the aim dashed, and After (dashed until you hear it). The parts a microphone of this
   kind cannot judge are grey. Under it Even, Warm, More bass, Amount, Timing.
 - **Bottom:** Reset all, how well it holds elsewhere, Before and After (equally loud; before Apply it plays what is on screen), Check
   (once more through the correction, drawn green), Apply.
+
+## Your phone as the microphone (27 Dec 2026)
+
+Ilja: "use your phone as the microphone ... a QR code appears, and then it goes to the web app". Picked: a web page (PH1), the code in a small
+window (PQ2), you press Measure for each spot, on the phone or here (PS1). **Not yet tried with a real phone.**
+
+- Input menu, Your Phone: a code. The phone's camera opens a page, you allow the microphone, the window with the code goes by itself. The page
+  shows the same spots, where to go next, Measure, Stop, Measure last spot again and Apply.
+- The page has to be online, since phones allow a microphone only to https pages. Page and server: `phone/` (its README says how the sound is
+  kept from everybody else). Without internet it can't work.
+- What the phone hears arrives a tenth of a second at a time and an unknown while late. The sweep starts with the first piece
+  (`roomsweep` with `"from":"phone"`, then `roomheard`), everything is held back until the first tick is found, and the rest goes on as with any
+  microphone, the growing curve included.
+- A page can ask a phone not to change its sound (no echo, noise or level control); not every phone does. So it is measured with pink noise.
+- The line breaks in the middle: the measurement ends, says so, and nothing is kept.
 
 ## Which sound measures (27 Dec 2026)
 

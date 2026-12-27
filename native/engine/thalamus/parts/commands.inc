@@ -326,6 +326,7 @@ static bool commandLine(const std::string& line) {
         if (!(v >= -1000 && v <= 1000)) say(re + "\"ok\":false,\"error\":\"ms is -1000 to 1000\"}");
         else { gRecOffMs = v; say(re + "\"ok\":true,\"ms\":" + jnum(v) + "}"); } }
     else if (c == "roundtrip") say(re + tripCmd(m) + "}");   // answers at once; {"ev":"roundtrip"} says the result
+    else if (c == "roomheard") say(re + roomHeardCmd(m) + "}");   // what a phone hears of the sweep
     else if (c == "roomsweep") say(re + roomSweepCmd(m) + "}");   // answers at once; {"ev":"roomsweep"} says what it heard
     else if (c == "cards") say(re + cardsCmd(m) + "}");
     else if (c == "cardstat") say(re + cardStatCmd() + "}");

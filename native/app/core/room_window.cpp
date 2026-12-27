@@ -7,7 +7,9 @@
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
 #include "clips/clips.h"
+#include "../third_party/qrcodegen/qrcodegen.hpp"
 #include "core/app_core.h"
+#include "core/phone_mic.h"
 #include "core/room_fix.h"
 #include "core/sound_page.h"
 #include "core/ui/face_button.h"
@@ -384,6 +386,51 @@ class MicTable : public ui::View {
   RoomFix& fR;
   int fHot = -1;
 };
+// the code a phone scans: black on white in every theme, with the white rim cameras need
+class CodeView : public ui::View {
+ public:
+  static constexpr float kSide = 232;
+  explicit CodeView(const std::string& s) : fQ(qrcodegen::QrCode::encodeText(s.c_str(), qrcodegen::QrCode::Ecc::MEDIUM)) { width(kSide).height(kSide); }
+  std::string describe() const override { return "code for phone"; }
+  void paint(SkCanvas* c, const ui::Ctx&) override {
+    const SkRect b = bounds();
+    const int n = fQ.getSize();
+    const float u = kSide / (n + 8);
+    c->drawRect(b, fillP(SK_ColorWHITE));
+    SkPathBuilder p;
+    for (int y = 0; y < n; ++y) for (int x = 0; x < n; ++x) if (fQ.getModule(x, y)) p.addRect(SkRect::MakeXYWH(b.left() + (x + 4) * u, b.top() + (y + 4) * u, u, u));
+    SkPaint k = fillP(SK_ColorBLACK);
+    k.setAntiAlias(false);
+    c->drawPath(p.detach(), k);
+  }
+
+ private:
+  qrcodegen::QrCode fQ;
+};
+// the small window with the code; it goes by itself once the phone is there
+class PhoneSheet : public rest::Sheet {
+ public:
+  static constexpr float kW = 300;
+  explicit PhoneSheet(AppCore& a) : Sheet("Use your phone", kW), fA(a) {
+    body->gap(12).alignItems(1);
+    body->add<CodeView>(a.room().phone()->address());
+    body->add<ui::Label>("1. Point phone camera at code\n2. Tap link\n3. Allow microphone", 2, ui::Label::Ink)->lines(3);
+    fSay = body->add<ui::Label>("", 2, ui::Label::Lab);
+    note->setHidden(true);
+    sync();
+  }
+  ~PhoneSheet() override {
+    if (RoomFix* r = fA.roomIf()) if (r->phone() && !r->phone()->here()) r->usePhone(false);
+  }
+  void sync() {
+    const std::string s = fA.room().phone() && fA.room().phone()->lost() ? "No internet connection" : "Waiting for phone";
+    if (fSay->text() != s) fSay->setText(s);
+  }
+
+ private:
+  AppCore& fA;
+  ui::Label* fSay = nullptr;
+};
 class RoomSheet : public rest::Sheet {
  public:
   explicit RoomSheet(AppCore& a) : Sheet("Room correction", kW), fA(a), fR(a.room()) {
@@ -422,7 +469,6 @@ class RoomSheet : public rest::Sheet {
     fStop = go->add<ui::FaceButton>(ui::FaceButton::Key, "stop", "Stop", [this] { fR.stop(); });
     fPass = drop(go, "Passes after each other: steadier, takes longer", [this] { passes(); });
     fLoud = go->add<frame::SegRow>(Rows{{"-32", "Quiet"}, {"-20", "Normal"}, {"-12", "Loud"}}, "sweep level", [this](const std::string& v) { fR.level = std::atof(v.c_str()); sync(); });
-    fCount = drop(go, "How many spots", [this] { counts(); });
     go->add<ui::View>()->grow();
     fReset = go->add<ui::FaceButton>(ui::FaceButton::Key, "", "Clear spot", [this] { fR.resetSpot(fRoom->chosen); });
     fGuide = left->add<GuideView>();
@@ -458,8 +504,19 @@ class RoomSheet : public rest::Sheet {
     fR.listen(true);
     sync();
   }
+  void openPhone() {
+    if (!fR.usePhone(true)) return;
+    if (fR.phone()->here()) return;
+    if (!rest::findSheet("room phone")) {
+      rest::Sheet* s = rest::openSheet(fA, "room phone", std::make_unique<PhoneSheet>(fA));
+      const SkRect r = winRect();
+      fA.ui().placeLayer(s, {r.centerX() - PhoneSheet::kW / 2, r.top() + 90});
+    }
+    sync();
+  }
   ~RoomSheet() override {
-    if (RoomFix* r = fA.roomIf()) { r->onChanged = r->onLive = nullptr; r->stop(); r->listen(false); r->preview(false); r->compare(false); }
+    if (RoomFix* r = fA.roomIf()) { r->onChanged = r->onLive = nullptr; r->stop(); r->listen(false); r->preview(false); r->compare(false); r->usePhone(false); }
+    if (rest::Sheet* s = rest::findSheet("room phone")) s->close();
   }
   void sync() {
     const RoomPlace* p = fR.place();
@@ -478,28 +535,24 @@ class RoomSheet : public rest::Sheet {
     fKind->setText(k.name);
     fWho->setText(std::string("For ") + kWho[k.group][who]);
     fName->setText(p ? p->name : "Room 1");
-    fCount->setText(std::to_string(fRoom->count()) + (fRoom->count() == 1 ? " spot" : " spots"));
     fPass->setText(std::to_string(fPasses) + (fPasses == 1 ? " pass" : " passes"));
     // where the microphone goes
     const RoomPoint q = k.spots[i];
     const RoomAim a = aim();
-    std::string where = "Start where you listen";
-    if (i) {
-      where = metres(std::fabs(q.x)) + " " + (q.x < 0 ? "left" : "right") + (q.y == 0 ? "" : ", " + metres(std::fabs(q.y)) + (q.y > 0 ? " forward" : " back")) + " of spot 1";
-      if (q.x == 0) where = metres(std::fabs(q.y)) + (q.y > 0 ? " in front of" : " behind") + " spot 1";
-      where = "Spot " + std::to_string(i + 1) + ": " + where;
-    }
+    const std::string where = way(i);
     const bool one = mic.id == std::string("shotgun"), speakersWay = one || mic.id == std::string("studio") || mic.id == std::string("stage") || k.group > 0;
     fGuide->aim = one ? a : speakersWay ? kAimSpeakers : kAimUp;
     fGuide->high = metres(q.z);
     fGuide->lines[0] = where;
     fGuide->lines[1] = std::string(i ? "" : "Ear height, ") + metres(q.z) + " high. Point mic " + (fGuide->aim == kAimUp ? "at ceiling" : fGuide->aim == kAimAway ? "away from speakers" : "at speakers");
-    fGuide->lines[2] = k.group == 0 ? "Keep nothing between mic and speakers" : "Stay 1 m from walls, off centre line";
+    if (fR.phone()) fGuide->lines[1] = std::string(i ? "" : "Ear height, ") + metres(q.z) + " high. Keep hand off bottom edge";
+    fGuide->lines[2] = k.group == 0 ? (fR.phone() ? "Keep nothing between phone and speakers" : "Keep nothing between mic and speakers") : "Stay 1 m from walls, off centre line";
     fGuide->lines[3] = k.group == 2 ? "Wind changes results. Stand back while tone plays" : "Stand back while tone plays";
     fGuide->invalidate();
     // the buttons
     fGo->setText(fR.aims() && a == kAimAway ? "Measure away" : n ? "Measure again" : "Measure");
     fGo->setHidden(run);
+    fGo->setEnabled(!fR.phone() || fR.phone()->here());
     fStop->setHidden(!run);
     fReset->setEnabled(n > 0 && !run);
     fResetAll->setEnabled(fR.measured() > 0 && !run);
@@ -523,6 +576,7 @@ class RoomSheet : public rest::Sheet {
     std::snprintf(w, sizeof w, "Holds within %.1f dB elsewhere. Fixes tone, not echo", holds);
     say(fFoot, !fR.why().empty() ? fR.why() : !fit ? "Nothing sounds different before Apply" : holds > 0 ? w : fR.measured() < 3 ? "3 spots are enough. More is better" : "Fixes tone, not echo");
     words();
+    phone();
     fRoom->invalidate();
     fCurve->invalidate();
     fStars->invalidate();
@@ -548,17 +602,70 @@ class RoomSheet : public rest::Sheet {
       big = "Spot " + std::to_string(i + 1) + ": " + grades[fR.grade(i)];
       below = !fR.hint(i).empty() ? fR.hint(i) : n > 1 ? std::to_string(n) + " passes" : "";
     } else if (fR.measured()) big = std::to_string(fR.measured()) + " of " + std::to_string(fRoom->count()) + " measured", below = "Microphone to spot " + std::to_string(i + 1);
-    else big = "Nothing measured yet", below = "Choose a spot, press Measure";
+    else big = "Nothing measured yet", below = fR.phone() && !fR.phone()->here() ? "Phone is not connected" : fR.phone() ? "Press Measure here or on phone" : "Choose a spot, press Measure";
     say(fBig, big);
     say(fSay, below);
   }
   void live() {
     words();
+    if (fR.phone() && fR.live().step == "sweep") fR.phone()->progress(fR.live().at);
     fCurve->invalidate();
     fRoom->invalidate();
     fLevel->invalidate();
   }
   RoomAim aim() const { return fR.aims() && fR.takes(fRoom->chosen, kAimSpeakers) && !fR.takes(fRoom->chosen, kAimAway) ? kAimAway : kAimSpeakers; }
+  // where a spot is, seen from the first
+  std::string way(int i) const {
+    if (!i) return "Start where you listen";
+    const RoomPoint q = roomKind(fR.place() ? fR.place()->kind : "").spots[i];
+    std::string s = metres(std::fabs(q.x)) + " " + (q.x < 0 ? "left" : "right") + (q.y == 0 ? "" : ", " + metres(std::fabs(q.y)) + (q.y > 0 ? " forward" : " back")) + " of spot 1";
+    if (q.x == 0) s = metres(std::fabs(q.y)) + (q.y > 0 ? " in front of" : " behind") + " spot 1";
+    return "Spot " + std::to_string(i + 1) + ": " + s;
+  }
+  // ---- a phone as microphone: it shows the same spots, and its buttons do what the ones here do
+  int phoneSpot() const { return !fR.takes(fRoom->chosen) ? fRoom->chosen : fRoom->next(); }
+  void phone() {
+    PhoneMic* p = fR.phone();
+    if (rest::Sheet* s = rest::findSheet("room phone")) {
+      if (!p || p->here()) s->close();
+      else static_cast<PhoneSheet*>(s)->sync();
+    }
+    if (!p) return;
+    p->onDo = [this](const std::string& what) {
+      if (what == "stop") fR.stop();
+      else if (what == "apply" && fR.canApply()) fR.apply();
+      else if (!fR.measuring() && (what == "measure" || what == "again")) {
+        const int i = what == "again" ? fLast : phoneSpot();
+        if (i < 0) return;
+        fRoom->chosen = i;
+        measure();
+      }
+      sync();
+    };
+    const bool run = fR.measuring();
+    if (run) fLast = fR.live().spot;
+    if (fLast >= fRoom->count() || (fLast >= 0 && !run && !fR.takes(fLast))) fLast = -1;
+    const int i = run ? fR.live().spot : phoneSpot();
+    frame::Json j = frame::Json::object(), ok = frame::Json::array(), at = frame::Json::array();
+    const SkRect b = fRoom->bounds();
+    for (int k = 0; k < fRoom->count(); ++k) {
+      ok.push(fR.takes(k) > 0);
+      frame::Json q = frame::Json::array();
+      const SkPoint s = fRoom->at(k);
+      q.push(std::round((s.x() - b.left()) / std::max(1.f, b.width()) * 1000) / 1000.0);
+      q.push(std::round((s.y() - b.top()) / std::max(1.f, b.height()) * 1000) / 1000.0);
+      at.push(std::move(q));
+    }
+    std::string title, text;
+    const bool bad = !run && !fR.trouble().empty();
+    if (run) title = "Measuring", text = "Keep phone still";
+    else if (bad) title = "Not measured", text = fR.trouble();
+    else if (i < 0) title = "All spots measured", text = fR.canApply() ? "Apply, then listen" : "Correction is on";
+    else title = i ? "Move phone to spot " + std::to_string(i + 1) : "Phone to where you listen", text = (i ? way(i).substr(way(i).find(": ") + 2) + ", " : "Ear height, ") + metres(roomKind(fR.place() ? fR.place()->kind : "").spots[i].z) + " high";
+    j.set("step", run ? "run" : i < 0 ? "done" : "ready").set("spot", std::max(0, i)).set("ok", std::move(ok)).set("at", std::move(at)).set("speakers", fR.place() ? fR.place()->speakers : 2);
+    j.set("title", title).set("text", text).set("bad", bad).set("again", !run && fLast >= 0).set("apply", !run && fR.canApply() && (i < 0 || fR.measured() >= 3));
+    p->show(j);
+  }
   void measure() { fR.measure(fRoom->chosen, fPasses, false, aim()); sync(); }
   // Before and After, equally loud: what is on screen before Apply, what was applied after it
   void hear(bool after) {
@@ -584,6 +691,7 @@ class RoomSheet : public rest::Sheet {
   }
   static std::string cut(const std::string& s) { return s.size() > 24 ? utf8::cut(s, 22) + "…" : s; }
   std::string inputName() const {
+    if (fR.phone()) return "Your phone";
     const std::string uid = fA.frame().prefs.text("audio.input");
     for (const std::string& c : frame::settingChoices()["audio.input"]) if (c.compare(0, uid.size() + 1, uid + "|") == 0) return cut(c.substr(uid.size() + 1));
     return "System default";
@@ -606,9 +714,16 @@ class RoomSheet : public rest::Sheet {
     const std::string now = a->frame().prefs.text("audio.input");
     for (const std::string& c : frame::settingChoices()["audio.input"]) {
       const size_t bar = c.find('|');
-      if (bar != std::string::npos) v.push_back(item(c.substr(bar + 1), c.substr(0, bar) == now, [this, a, uid = c.substr(0, bar)] { a->frame().prefs.set("audio.input", frame::Json(uid)); fR.listen(false); fR.listen(true); sync(); }));
+      if (bar != std::string::npos) v.push_back(item(c.substr(bar + 1), !fR.phone() && c.substr(0, bar) == now, [this, a, uid = c.substr(0, bar)] { fR.usePhone(false); a->frame().prefs.set("audio.input", frame::Json(uid)); fR.listen(false); fR.listen(true); sync(); }));
     }
     if (v.empty()) { ui::MenuItem m{"No microphone found"}; m.disabled = true; v.push_back(std::move(m)); }
+    if (PhoneMic::possible()) {
+      v.push_back({"-"});
+      ui::MenuItem m = item("Your Phone…", !!fR.phone(), [this] { openPhone(); });
+      m.icon = [](SkCanvas* c, SkPoint at, SkColor ink) { ui::drawGlyph(c, ui::glyphNamed("mic.phone"), at, ink); };
+      m.tip = "Scan a code. No cable, nothing to install";
+      v.push_back(std::move(m));
+    }
     menu(fInput, std::move(v));
   }
   void mics() {
@@ -660,20 +775,12 @@ class RoomSheet : public rest::Sheet {
     need();
     const int g = roomKind(fR.place()->kind).group;
     v.push_back(heading("Who should hear it best?"));
-    for (int w = 0; w < 3; ++w) v.push_back(item(kWho[g][w], fR.place()->who == w, [this, w] { fR.setWho(w); }));
-    menu(fWho, std::move(v));
-  }
-  void counts() {
-    std::vector<ui::MenuItem> v;
-    need();
-    static const char* what[3] = {"One seat, quick", "Good", "Better"};
-    int k = 0;
-    for (int n : {1, 3, 5}) {
-      ui::MenuItem m = item(n == 1 ? "1 Spot" : std::to_string(n) + " Spots", fR.place()->count == n, [this, n] { fR.setCount(n); });
-      m.value = what[k++];
+    for (int w = 0; w < 3; ++w) {
+      ui::MenuItem m = item(kWho[g][w], fR.place()->who == w, [this, w] { fR.setWho(w); });
+      m.value = std::to_string(5 + 2 * w) + " spots";
       v.push_back(std::move(m));
     }
-    menu(fCount, std::move(v));
+    menu(fWho, std::move(v));
   }
   void passes() {
     std::vector<ui::MenuItem> v;
@@ -717,14 +824,16 @@ class RoomSheet : public rest::Sheet {
   LevelView* fLevel = nullptr;
   StarsView* fStars = nullptr;
   ui::Label *fSay = nullptr, *fBig = nullptr, *fFoot = nullptr;
-  ui::FaceButton *fInput = nullptr, *fMic = nullptr, *fHelp = nullptr, *fSpeakers = nullptr, *fGroup = nullptr, *fKind = nullptr, *fWho = nullptr, *fCount = nullptr, *fPass = nullptr, *fName = nullptr,
+  ui::FaceButton *fInput = nullptr, *fMic = nullptr, *fHelp = nullptr, *fSpeakers = nullptr, *fGroup = nullptr, *fKind = nullptr, *fWho = nullptr, *fPass = nullptr, *fName = nullptr,
       *fGo = nullptr, *fStop = nullptr, *fReset = nullptr, *fResetAll = nullptr, *fCheck = nullptr, *fApply = nullptr;
   frame::SegRow *fLoud = nullptr, *fTarget = nullptr, *fHear = nullptr;
   ui::Slider* fAmount = nullptr;
   ui::Toggle* fTiming = nullptr;
-  int fPasses = 1;
+  int fPasses = 1, fLast = -1;
 };
 }  // namespace
+
+void openRoomPhone() { if (rest::Sheet* s = rest::findSheet("room correction")) static_cast<RoomSheet*>(s)->openPhone(); }
 
 void openRoomWindow(AppCore& app) {
   if (rest::Sheet* s = rest::findSheet("room correction")) { s->close(); return; }

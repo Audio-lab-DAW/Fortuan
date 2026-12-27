@@ -395,14 +395,15 @@ static std::string roomSweepCmd(const Msg& m) {
     if (NPX.working.load() || NPW.working.load() || NPK.working.load()) return "\"ok\":false,\"error\":\"it is measuring already\"";
     NPW.waited = true; roomFree(); NPW.waited = false;
     if (E.playing.load()) E.stopReq = true;
-    const std::string err = roomInput(m); if (!err.empty()) return err;
-    const double outR = E.rate.load(), inR = E.input.rate; const int ch = m.has("ch") ? (int)m.num("ch", 0) : 0; const bool through = m.flag("through");
+    const bool far = m.str("from") == "phone"; if (far && !(m.num("rate", 0) >= 8000 && m.num("rate", 0) <= 192000)) return "\"ok\":false,\"error\":\"rate is 8000 to 192000\"";
+    const std::string err = far ? "" : roomInput(m); if (!err.empty()) return err;
+    const double outR = E.rate.load(), inR = far ? m.num("rate", 0) : E.input.rate; const int ch = m.has("ch") ? (int)m.num("ch", 0) : 0; const bool through = m.flag("through");
     NPW.cancel = false; NPW.working = true;
-    gRoomThread = std::thread([outR, inR, ch, db, plan, through] {
+    gRoomThread = std::thread([outR, inR, ch, db, plan, through, far] {
         auto rest = [](int ms) { for (int k = 0; k < ms / 10 && !NPW.cancel.load(); k++) std::this_thread::sleep_for(std::chrono::milliseconds(10)); };
         rest(150);   // the song has faded out
-        NPW.arm(outR, inR, ch, std::pow(10.0, db / 20), plan, through); RoomTeller t; t.begin();
-        for (int k = 0; k < (int)(plan.length() * 25) + 50 && !NPW.done() && !NPW.cancel.load(); k++) { rest(40); t.tell(); }
+        NPW.arm(outR, inR, ch, std::pow(10.0, db / 20), plan, through, far); RoomTeller t; t.begin();
+        for (int k = 0; k < (int)(plan.length() * 25) + (far ? 250 : 50) && !NPW.done() && !NPW.cancel.load(); k++) { rest(40); t.tell(); }
         NPW.disarm(); std::string result;
         if (!NPW.cancel.load()) {
             say("{\"ev\":\"roomlive\",\"step\":\"work\",\"at\":1}");
@@ -422,6 +423,11 @@ static std::string roomSweepCmd(const Msg& m) {
         if (!result.empty()) say(result);   // last: the answer to it may be the next sweep
     });
     return "\"ok\":true,\"seconds\":" + jnum(plan.length());
+}
+static std::string roomHeardCmd(const Msg& m) {   // from a phone
+    const std::vector<uint8_t> b = al::dsp::fromBase64(m.str("pcm")); std::vector<float> x; x.reserve(b.size() / 2);
+    for (size_t i = 0; i + 1 < b.size(); i += 2) x.push_back((float)(int16_t)(uint16_t)(b[i] | b[i + 1] << 8) / 32768.f);
+    NPW.hear(x); return std::string("\"ok\":true,\"on\":") + tf(NPW.on());
 }
 // several sound cards (np_cards.h)
 static std::string cardStatCmd() {

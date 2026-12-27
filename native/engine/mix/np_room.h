@@ -5,6 +5,8 @@
 //   {"cmd":"roomsweep"[,"uid":input][,"ch":0..][,"db":-60..-6][,"speakers":1..2][,"sec":2..12][,"sound":"noise"][,"through":true]}: a sweep (or noise) from each
 //     speaker in turn while the input is recorded. {"ev":"roomlive"} tells about 25 times a second how it goes, {"ev":"roomsweep"}
 //     what this spot sounds like. The song stops for it. The correction is off meanwhile, except with "through": a check of it.
+//     With "from":"phone","rate":hz no input is opened: what a phone hears comes as {"cmd":"roomheard","pcm":16 bit in base64}, late
+//     and in lumps; the sweep starts with the first of it.
 //     {"cmd":"roomstop"} ends it early, without an answer. One speaker: both channels play it, a mono box.
 //   {"cmd":"roomlisten","on":true[,"uid":input][,"ch":0..]}: only how loud the microphone is, as {"ev":"roomlive","step":"listen"}
 //   {"cmd":"roomeq","sides":"[{\"bells\":[[hz,dB,q],...],\"gain\":-24..0,\"late\":ms,\"phase\":[...]},...]","trim":-24..0,
@@ -163,8 +165,8 @@ private:
 
 struct RoomSweep {
     // the command thread; the streams are open. inCh: the input channel to listen to
-    void arm(double outRate, double inRate, int inCh, double level, room::Plan p, bool withCorrection) {
-        disarm(); through = withCorrection; plan = p; plan.top = std::min(room::topHz(outRate), room::topHz(inRate)); iRate = inRate; ch = std::max(0, inCh); sound.clear();
+    void arm(double outRate, double inRate, int inCh, double level, room::Plan p, bool withCorrection, bool fromFar = false) {
+        disarm(); far = fromFar; early.clear(); found = false; through = withCorrection; plan = p; plan.top = std::min(room::topHz(outRate), room::topHz(inRate)); iRate = inRate; ch = std::max(0, inCh); sound.clear();
         for (int k = 0; k < plan.speakers; k++) sound.push_back(plan.sound(outRate, k, level));
         heard.assign((size_t)(plan.length() * inRate), 0.f); oPos = 0; iPos = 0; finished = false; run.store(true);
     }
@@ -193,19 +195,39 @@ struct RoomSweep {
             for (int i = 0; i < n; i++) p = std::max(p, std::fabs(a[i])), s += (a[i] * a[i] - s) * 0.0002f;
             peak.store(p, std::memory_order_relaxed); power.store(s, std::memory_order_relaxed);
         }
-        if (!on()) return;
+        if (!on() || far.load(std::memory_order_relaxed)) return;
         busyIn.store(true);
-        if (run.load()) {
-            live.store(true);
-            const float* a = channels > 0 ? x[std::min(ch, channels - 1)] : nullptr; size_t at = iPos.load(std::memory_order_relaxed);
-            for (int i = 0; a && i < n && at < heard.size(); i++) heard[at++] = a[i];
-            iPos.store(at, std::memory_order_release);
-            if (at >= heard.size()) { live.store(false); finished.store(true, std::memory_order_release); }
+        if (run.load()) { live.store(true); take(channels > 0 ? x[std::min(ch, channels - 1)] : nullptr, n); }
+        busyIn.store(false);
+    }
+    // The command thread: more of what a phone hears. The sweep starts with the first of it, and comes back after an unknown while:
+    // everything is held back until the first tick is found, and what lies too long before it is dropped.
+    void hear(const std::vector<float>& x) {
+        if (!on() || !far.load()) return;
+        busyIn.store(true);
+        if (run.load() && !finished.load()) {
+            live.store(true); float p = 0, s = power.load(std::memory_order_relaxed);
+            for (float v : x) p = std::max(p, std::fabs(v)), s += (v * v - s) * 0.0002f;
+            peak.store(std::max(p, peak.load(std::memory_order_relaxed)), std::memory_order_relaxed); power.store(s, std::memory_order_relaxed);
+            if (found) take(x.data(), (int)x.size());
+            else {
+                early.insert(early.end(), x.begin(), x.end()); const double now = early.size() / iRate; size_t drop = 0;
+                if (now > room::Plan::kTickLen + 0.3) { double strong = 0; const size_t at = room::detail::find(early, room::Plan::tick(iRate), &strong); const double t = at / iRate; found = strong > 12 && now > t + 0.3 && t > 0.3; if (found) drop = (size_t)std::max(0.0, (t - room::Plan::kTick - 0.05) * iRate); }
+                if (now > 5) found = true;   // no tick: measure() says what is wrong
+                if (found) { const std::vector<float> y(early.begin() + (long)drop, early.end()); early.clear(); take(y.data(), (int)y.size()); }
+            }
         }
         busyIn.store(false);
     }
 
 private:
+    void take(const float* a, int n) {
+        size_t at = iPos.load(std::memory_order_relaxed);
+        for (int i = 0; a && i < n && at < heard.size(); i++) heard[at++] = a[i];
+        iPos.store(at, std::memory_order_release);
+        if (at >= heard.size()) { live.store(false); finished.store(true, std::memory_order_release); }
+    }
+    std::atomic<bool> far{false}; bool found = false; std::vector<double> early;   // a phone's: the command thread only
     std::atomic<bool> run{false}, busyOut{false}, busyIn{false}, live{false}, finished{false}, through{false};
     double iRate = 48000; room::Plan plan; int ch = 0; size_t oPos = 0; std::atomic<size_t> iPos{0};
     std::vector<std::vector<float>> sound; std::vector<float> heard;
