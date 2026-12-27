@@ -92,7 +92,6 @@
 2 devices/train_box.cpp
 2 devices/vector_map.cpp
 1 devices/wave_stack.cpp
-2 ease/cursors.cpp
 1 files/files.cpp
 4 files/record.cpp
 23 files/song_picture.cpp

@@ -1,0 +1,20 @@
+#!/bin/bash
+# The fans, as Settings > System says (FANS in data/settings.env): quiet, normal, high. Started when that changes and when
+# Fortuan says that Live begins or ends (/run/fortuan/pace.d/say, fortuan-fans.path); nothing of it stays running.
+# Only the LOWEST speed is ever raised: the Mac's own chip still turns them up when it gets hot, and never gets a slower one
+# from here. normal = the chip alone. high = never below 60 %. In Live they go up beforehand, so that the heat does not come.
+set -u
+D=${FORTUAN_DATA:-/run/fortuan/disk/data}; RUN=${FORTUAN_RUN:-/run/fortuan}; SYS=${FORTUAN_SYS:-/sys}
+how=$(sed -n 's/^FANS=//p' "$D/settings.env" 2>/dev/null | tail -1); say=$(head -c 40 "$RUN/pace.d/say" 2>/dev/null | tr -d '\0')
+case "$how" in high) up=60 ;; quiet) up=0; live=20 ;; *) up=0; live=35 ;; esac
+case "$say" in test*) up=0 ;; *live*) [ "${live:-0}" -gt $up ] && up=$live ;; esac   # test: the heat test measures the chip's own fans
+mkdir -p "$RUN/fans"
+for f in "$SYS"/devices/platform/applesmc.*/fan*_min; do
+  [ -e "$f" ] || continue
+  own=$RUN/fans/$(basename "$f"); [ -s "$own" ] || cat "$f" > "$own"   # what the chip had at the start
+  low=$(cat "$own"); top=$(cat "${f%_min}_max" 2>/dev/null)
+  [[ "$low" =~ ^[0-9]+$ && "${top:-0}" =~ ^[0-9]+$ ]] || continue
+  [ "$top" -gt "$low" ] || top=$low
+  to=$((low + (top - low) * up / 100)); [ "$(cat "$f")" = "$to" ] || echo "$to" > "$f"
+done
+exit 0

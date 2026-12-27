@@ -15,13 +15,20 @@
 namespace fn { class AppCore; }
 namespace fn::os {
 
-class SongWatch;  // sleeps until something in the Songs folder was written
+class Input;
+class Radio;
+class Status;
+class FolderWatch;
+class Screens;
+class First;
+class Accents;
 
 class System {
  public:
   explicit System(AppCore& a);
   ~System();
   void pump();                       // after a wake (AppCore::engineReady comes with it): cheap when nothing happened
+  void look();                       // every round of the main loop: cheap (os/input.h)
   bool onStage() const;              // Live is on, or something records
   // files
   void openItem(const Item& i);      // a song from the shared part is copied to Songs first: it is not worked on there
@@ -45,6 +52,12 @@ class System {
   const frame::Json& share() const { return fShare; }
   void setSharing(bool on, std::function<void(std::string err)> done = {});
 
+  Input& input() { return *fInput; }
+  Radio& radio() { return *fRadio; }
+  Screens& screens() { return *fScreens; }
+  First& first() { return *fFirst; }
+  Accents& accents() { return *fAccents; }
+
   AppCore& app;
   Drives drives;
   Copier copier;
@@ -53,7 +66,13 @@ class System {
   void came(const Drive& d);
   void card(const Drive& d);
   void readShare();
-  std::unique_ptr<SongWatch> fWatch;
+  std::unique_ptr<Radio> fRadio;  // before the other: the settings page asks both
+  std::unique_ptr<Input> fInput;
+  std::unique_ptr<Screens> fScreens;
+  std::unique_ptr<Status> fStatus;  // after the other: it tells the stage page the time
+  std::unique_ptr<First> fFirst;
+  std::unique_ptr<Accents> fAccents;
+  std::unique_ptr<FolderWatch> fWatch;  // the Songs folder
   frame::Json fShare;
   std::vector<Drive> fLater;         // came while Live was on
   bool fCopyDue = false, fCopyRuns = false;

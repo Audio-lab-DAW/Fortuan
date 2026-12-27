@@ -49,11 +49,15 @@
 #include "include/gpu/ganesh/gl/GrGLDirectContext.h"
 #include "include/gpu/ganesh/gl/GrGLInterface.h"
 #include "os/ask.h"
+#include "os/accents.h"
 #include "os/system.h"
 #include "platform/fontmgr.h"
 #include "platform/linux/power_files.h"
 #include "platform/gpu_selftest.h"
 #include "platform/input_devices.h"
+#include "platform/linux/glide.h"
+#include "platform/linux/pointer_life.h"
+#include "platform/linux/shake.h"
 #include "platform/linux/main_thread.h"
 #include "platform/linux/settings_dir.h"
 #include "platform/linux/x11.h"
@@ -305,18 +309,43 @@ class LinuxWindow : public fn::Host {
     if (!k) k = makeCursor(c);
     if (k) SDL_SetCursor(k);
   }
+  // Fortuan OS has no desktop that sets how big the pointer is (Settings > System > Pointer), and shaking finds it
+  float pointerBy = 1;
+  fn::platform::Shake shake;
+  void pointerSize(double now) {
+    const double pct = std::atof(core->frame().prefs.text("sys.pointer").c_str());
+    const float by = std::min(8.f, (float)std::clamp(pct / 100, 1.0, 4.0) * (shake.big(now) ? 3 : 1));
+    if (by == pointerBy && pointerSet) return;
+    pointerSet = true;
+    pointerBy = by;
+    fn::platform::x11::cursorSize(SDL_GetPointerProperty(SDL_GetWindowProperties(win), SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr), (int)std::lround(24 * scale() * by));
+    pointersChanged();
+  }
+  bool pointerSet = false;
+  fn::platform::PointerRest resting;
+  fn::platform::ControlTwice twice;
+  bool sees = true;
+  void pointerRest(double now) {
+    const std::string h = core->frame().prefs.text("sys.hide");
+    const bool see = held || !resting.hidden(now, h != "never", h == "live", own->onStage());
+    if (see == sees) return;
+    sees = see;
+    if (see) SDL_ShowCursor(); else SDL_HideCursor();
+  }
+  double pointerLeft(double now) const { return resting.left(now, core->frame().prefs.text("sys.hide") == "live", own->onStage()); }
   SDL_Cursor* makeCursor(fn::Cursor c) {
     std::vector<uint32_t> px;
     int side = 0;
     float hx = 0, hy = 0;
-    if (fn::cursorPicture(c, scale(), px, side, hx, hy)) {
+    const float by = scale() * pointerBy;
+    if (fn::cursorPicture(c, by, px, side, hx, hy)) {
       for (uint32_t& p : px) {  // SDL multiplies by the alpha itself
         const uint32_t a = p >> 24;
         auto un = [&](int at) { return a ? std::min(255u, (((p >> at) & 255) * 255 + a / 2) / a) << at : 0; };
         p = a << 24 | un(16) | un(8) | un(0);
       }
       SDL_Surface* s = SDL_CreateSurfaceFrom(side, side, SDL_PIXELFORMAT_RGBA32, px.data(), side * 4);
-      SDL_Cursor* k = s ? SDL_CreateColorCursor(s, (int)std::lround(hx * scale()), (int)std::lround(hy * scale())) : nullptr;
+      SDL_Cursor* k = s ? SDL_CreateColorCursor(s, (int)std::lround(hx * by), (int)std::lround(hy * by)) : nullptr;
       SDL_DestroySurface(s);
       if (k) return k;
     }
@@ -333,6 +362,27 @@ class LinuxWindow : public fn::Host {
     }
     return SDL_CreateSystemCursor(id);
   }
+  void pointersChanged() override {
+    std::vector<SDL_Cursor*> old(cursors.size());
+    old.swap(cursors);
+    if (core) setCursor(core->ui().cursorNow());
+    for (SDL_Cursor* c : old) if (c) SDL_DestroyCursor(c);
+  }
+  // a dial is turned: SDL hides the pointer, keeps it where it is and sends steps (moved())
+  bool held = false;
+  SkPoint heldAt{0, 0}, heldFrom{0, 0};  // what the hand has done; where the pointer waits (the window's units)
+  bool holdPointer(bool on) override {
+    if (on == held) return true;
+    if (on && fromTouch) return false;
+    float x = 0, y = 0;
+    SDL_GetMouseState(&x, &y);
+    if (!SDL_SetWindowRelativeMouseMode(win, on)) return false;
+    held = on;
+    if (on) heldAt = core->ui().pointerOut(), heldFrom = {x, y};
+    else SDL_WarpMouseInWindow(win, heldFrom.x(), heldFrom.y());  // SDL adds the steps up and would leave it there
+    return true;
+  }
+  bool fromTouch = false;  // the press came from a finger on the screen
   void setClipboardText(const std::string& s) override { SDL_SetClipboardText(s.c_str()); }
   std::string clipboardText() override {
     char* t = SDL_GetClipboardText();
@@ -710,6 +760,7 @@ class LinuxWindow : public fn::Host {
   void mouse(const SDL_MouseButtonEvent& e) {
     const float x = toPoints(e.x), y = toPoints(e.y);
     altAlone = false;
+    fromTouch = e.which == SDL_TOUCH_MOUSEID;
     if (e.button == SDL_BUTTON_LEFT) {
       if (e.down && topMove(x, y, false)) { pressed = hot; topMove(x, y, true); return; }
       if (!e.down && pressed != fn::WindowPart::None) { topRelease(x, y); return; }
@@ -725,7 +776,18 @@ class LinuxWindow : public fn::Host {
     core->pointer(p);
   }
   void moved(const SDL_MouseMotionEvent& e) {
+    if (held) {
+      heldAt += {toPoints(e.xrel), toPoints(e.yrel)};
+      core->pointer({fn::PointerEvent::Move, heldAt.x(), heldAt.y(), 0, 0, mods()});
+      return;
+    }
     const float x = toPoints(e.x), y = toPoints(e.y);
+    if (own) {
+      const double now = nowSec();
+      resting.moved(now);
+      if (const std::string f = core->frame().prefs.text("sys.find"); !e.state && f != "off" && shake.moved(x, y, now) && f == "spot") core->ui().spotlight(shake.left(now) + 0.4);
+    }
+    if (glide.gliding() && std::hypot(x - glideAt.x(), y - glideAt.y()) > 3) glide.stop();  // the fingers are back
     if (topMove(x, y, e.state != 0)) return;
     const int b = e.state & SDL_BUTTON_RMASK ? 1 : e.state & SDL_BUTTON_MMASK ? 2 : e.state & SDL_BUTTON_X1MASK ? 3 : e.state & SDL_BUTTON_X2MASK ? 4 : 0;
     core->pointer({fn::PointerEvent::Move, x, y, b, 0, mods()});
@@ -739,6 +801,22 @@ class LinuxWindow : public fn::Host {
     s.dx = -e.x * 48;  // one notch = three 16-point lines
     s.dy = e.y * 48;
     s.mods = mods();
+    if (s.precise && !s.mods && own && core->frame().prefs.flag("sys.glide")) glide.moved(s.dx, s.dy, nowSec()); else glide.stop();
+    glideAt = {s.x, s.y};
+    core->scroll(s);
+  }
+  fn::platform::Glide glide;  // Fortuan OS: no desktop does it for us
+  SkPoint glideAt{0, 0};
+  void glideOn(double now) {
+    const auto g = glide.step(now, 0.75 / displayHz());
+    if (!g) return;
+    fn::ScrollEvent s;
+    s.x = glideAt.x();
+    s.y = glideAt.y();
+    s.dx = (float)g->dx;
+    s.dy = (float)g->dy;
+    s.precise = s.momentum = true;
+    s.phase = g->ends ? fn::Phase::End : g->begins ? fn::Phase::Begin : fn::Phase::Change;
     core->scroll(s);
   }
   void pinch(const SDL_PinchFingerEvent& e) {
@@ -754,7 +832,14 @@ class LinuxWindow : public fn::Host {
     core->capsLock(e.mod & SDL_KMOD_CAPS);
     if (e.down && !e.repeat) altAlone = alt && m == fn::kAlt;
     if (e.down && e.key == SDLK_F4 && m == fn::kAlt) { quit(); return; }  // where the desktop leaves it to the app
-    core->key({e.down, e.repeat, keyOf(e), m, posOf(e.scancode), padOf(e)});
+    const fn::KeyEvent k{e.down, e.repeat, keyOf(e), m, posOf(e.scancode), padOf(e)};
+    if (own) {
+      const bool control = e.scancode == SDL_SCANCODE_LCTRL || e.scancode == SDL_SCANCODE_RCTRL;
+      if (!e.repeat && twice.key(control, e.down, !(m & ~fn::kCtrl), nowSec()) && core->frame().prefs.text("sys.find") == "ctrl") core->ui().spotlight(1.4);
+      if (const fn::ui::View* v = core->ui().focused(); e.down && !m && v && v->typing()) resting.typed();
+    }
+    if (own && core->frame().prefs.flag("sys.accents") && own->accents().key(k)) return;
+    core->key(k);
     if (!e.down && alt && altAlone) {
       altAlone = false;
       popMenuBar(0, topH);
@@ -812,11 +897,12 @@ class LinuxWindow : public fn::Host {
         break;
       case SDL_EVENT_SYSTEM_THEME_CHANGED: core->systemLookChanged(); break;
       case SDL_EVENT_MOUSE_MOTION: moved(e.motion); break;
-      case SDL_EVENT_MOUSE_BUTTON_DOWN: case SDL_EVENT_MOUSE_BUTTON_UP: mouse(e.button); break;
+      case SDL_EVENT_MOUSE_BUTTON_DOWN: case SDL_EVENT_MOUSE_BUTTON_UP: glide.stop(); mouse(e.button); break;
       case SDL_EVENT_MOUSE_WHEEL: wheel(e.wheel); break;
-      case SDL_EVENT_PINCH_BEGIN: case SDL_EVENT_PINCH_UPDATE: case SDL_EVENT_PINCH_END: pinch(e.pinch); break;
-      case SDL_EVENT_KEY_DOWN: case SDL_EVENT_KEY_UP: key(e.key); break;
+      case SDL_EVENT_PINCH_BEGIN: case SDL_EVENT_PINCH_UPDATE: case SDL_EVENT_PINCH_END: glide.stop(); pinch(e.pinch); break;
+      case SDL_EVENT_KEY_DOWN: case SDL_EVENT_KEY_UP: glide.stop(); key(e.key); break;
       case SDL_EVENT_TEXT_INPUT:
+        if (own && core->frame().prefs.flag("sys.accents") && own->accents().text(e.text.text)) break;
         if (!(mods() & (fn::kCtrl | fn::kAlt | fn::kCmd)) && (unsigned char)e.text.text[0] >= 0x20) core->text({e.text.text, false});
         break;
       case SDL_EVENT_TEXT_EDITING: core->text({e.edit.text ? e.edit.text : "", true}); break;
@@ -873,10 +959,14 @@ class LinuxWindow : public fn::Host {
       if (quitting) break;
       timers();
       const double now = nowSec();
+      if (own) { own->look(); glideOn(now); pointerSize(now); pointerRest(now); }
       if (!core->needsFrame(now) && selftestDir.empty()) {
         lastFrame = -1;
         skipped = false;
-        rest(-1);
+        double next = -1;
+        for (const double t : {glide.next(now, 0.75 / displayHz()), shake.left(now), own ? pointerLeft(now) : -1.0})
+          if (t >= 0) next = next < 0 ? t : std::min(next, t);
+        rest(next);
         continue;
       }
       if (!core->frameDue(now)) { rest(0.003); continue; }  // Settings > Performance > Frame limit
@@ -921,6 +1011,7 @@ int main(int argc, char** argv) {
   fn::platform::x11::initThreads();
   SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
   SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1");  // keepAwake() decides
+  SDL_SetHint(SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE, "1");  // a dial turned with the pointer held: as fast as the pointer goes
   SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");  // the click that brings the window to the front counts
   if (envText("SDL_VIDEO_DRIVER").empty()) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, envText("FORTUAN_WAYLAND") == "1" ? "wayland,x11" : "x11,wayland");
   SDL_SetAppMetadata("Fortuan", FN_DAW_VERSION, kAppId);

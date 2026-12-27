@@ -136,6 +136,7 @@ class LocatorLcd : public View {
   static constexpr float kW = 124, kFlatW = 92;  // the flat look has no box around it
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;  // drag up/down: whole bars
+  bool holdsPointer() const override { return true; }
   std::string describe() const override { return fEnd ? "loop end" : "loop start"; }
   double beat() const;
   const song::Section* part() const;  // the part of the song (section) it lies in, null = none

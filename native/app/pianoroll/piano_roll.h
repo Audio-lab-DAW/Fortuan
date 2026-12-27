@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include "core/pointers.h"
 #include "arrange/float_glass.h"
 #include "arrange/loop_hand.h"
 #include "core/ui/widgets.h"
@@ -738,6 +739,10 @@ class PrCanvas : public View {
   std::string plainHint(SkPoint p) const;
   uint32_t fMoreMods = 0;
   bool fBoxHand = false;            // the Marquee or the Lasso came by a key or a button: the press draws the box, also from on a note
+  ToolAim toolAim(SkPoint p, uint32_t mods) const;  // the tool's line and words (arrange/tool_aim.cpp)
+  void aim(const ToolAim& a);
+  ToolAim fAim;
+  bool fToolPress = false;  // the press in the hand is the chosen tool's
   bool boxShown() const;            // and it would do so now
   bool velocityAt(int hit, uint32_t mods) const;  // these keys on this note = its velocity
   SkRect curveRect() const;         // the speed curve over the notes; empty while its window is closed

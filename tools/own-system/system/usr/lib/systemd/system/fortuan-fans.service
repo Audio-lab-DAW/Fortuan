@@ -1,0 +1,7 @@
+[Unit]
+Description=Fortuan: the fans as chosen
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/fortuan-system/fans

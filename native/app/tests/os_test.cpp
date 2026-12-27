@@ -4,6 +4,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -18,16 +19,28 @@
 #include "arrange/arrange.h"
 #include "core/app_core.h"
 #include "core/ui/widgets.h"
+#include "frame/settings.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
+#include "os/accents.h"
 #include "os/ask.h"
 #include "os/files_window.h"
+#include "os/input.h"
+#include "os/pointer_theme.h"
+#include "os/radio.h"
+#include "os/screens.h"
+#include "os/first.h"
+#include "os/status.h"
 #include "os/system.h"
 #include "platform/fontmgr.h"
+#include "platform/linux/glide.h"
+#include "platform/linux/pointer_life.h"
+#include "platform/linux/shake.h"
 #include "platform/linux/main_thread.h"
 #include "rest/rest_util.h"
+#include "song/song.h"
 
 namespace fs = std::filesystem;
 using namespace fn;
@@ -72,7 +85,7 @@ struct Rig {
   sk_sp<SkSurface> surf;
   double now = 0;
   static constexpr int W = 1280, H = 860;
-  Rig(const std::string& o, const std::string& theme) : out(o), base(fs::absolute(o) / "world"), home(base / "home"), state(base / "run"), media(base / "media"), tools(base / "tools") {
+  Rig(const std::string& o, const std::string& theme, bool first = false) : out(o), base(fs::absolute(o) / "world"), home(base / "home"), state(base / "run"), media(base / "media"), tools(base / "tools") {
     fs::remove_all(base);
     for (const auto& d : {home, state / "drives", media, tools}) fs::create_directories(d);
     setenv("HOME", home.c_str(), 1);
@@ -85,16 +98,54 @@ struct Rig {
                     " add) shift; for f; do cp -r \"$f\" " + (home / "Plug-ins").string() + "/; done; echo '{\"added\": [\"Gain\"], \"why\": \"\"}';; esac");
     tool("share", "if [ $1 = on ]; then echo '{\"on\":1,\"name\":\"Fortuan OS\",\"user\":\"fortuan\",\"password\":\"abcd2345ef\",\"address\":\"smb://192.168.1.20/Fortuan\",\"page\":\"http://192.168.1.20:8080/k7m2pq\"}' > " +
                       (state / "share.json").string() + "; else rm -f " + (state / "share.json").string() + "; fi");
+    tool("pointer", "echo pointer >> " + (base / "told").string());
+    tool("radio", "echo \"radio $@\" >> " + (base / "told").string() + "; cat \"" + base.string() + "/radio.$1.$2\" 2>/dev/null || cat " + (base / "radio").string());
+    tool("fortuan-lock", "echo \"lock $@\" >> " + (base / "told").string() + "; [ \"$1\" = set ] && echo n > " + (home / ".fortuan-lock").string() + "; [ \"$1\" = forget ] && rm " + (home / ".fortuan-lock").string() + "; exit 0");
+    put(base / "radio", R"({"wifi":{"there":true,"on":true,"now":"Home","address":"192.168.1.23","list":[{"name":"Home","signal":82,"lock":true,"company":false,"known":true,"now":true},{"name":"Studio","signal":60,"lock":true,"company":false,"known":true,"now":false},{"name":"Stage","signal":44,"lock":true,"company":false,"known":false,"now":false},{"name":"Bar","signal":20,"lock":false,"company":false,"known":false,"now":false}]},)"
+                        R"("bt":{"there":true,"on":true,"list":[{"id":"AA:00:00:00:00:01","name":"Magic Keyboard","kind":"keys","known":false,"now":false,"battery":-1,"signal":-40},{"id":"AA:00:00:00:00:02","name":"Headphones","kind":"sound","known":true,"now":true,"battery":80,"signal":-60}]},"err":""})");
+    tool("screens", "echo \"screens $@\" >> " + (base / "told").string());
+    setenv("FORTUAN_OS_POWER", (base / "power").c_str(), 1);
+    setenv("XDG_RUNTIME_DIR", base.c_str(), 1);
+    battery(64, "Discharging");
+    tool("settings", "echo \"$@\" >> " + (base / "told").string());
+    FnInput in;
+    fnInputUsual(&in);
+    in.doubled[18] = 14;  // E
+    in.doubled[20] = 3;
+    put(state / "input", std::string(reinterpret_cast<const char*>(&in), sizeof in));
+    put(state / "disk/data/settings.env", "KEYBOARD=ch\nKEYBOARD_VARIANT=fr_mac\nTIMEZONE=Europe/Zurich\nFANS=normal\n");
     host.dir = (base / "settings").string();
     fs::create_directories(host.dir);
     app = std::make_unique<AppCore>(host, 0, false);
     if (!theme.empty()) app->frame().prefs.set("look.theme", frame::Json(theme));
     surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W * 2, H * 2, SkColorSpace::MakeSRGB()));
+    app->frame().prefs.set("os.asked", frame::Json(!first));
+    if (first) {
+      put(state / "disk/data/settings.env", "KEYBOARD=us\nKEYBOARD_VARIANT=\nTIMEZONE=Europe/Brussels\n");
+      put(base / "efi/prev-lang:kbd-7c436110-ab2a-4bbb-a880-fe41995c9f82", std::string("\7\0\0\0fr-CH:18\0", 13));
+      put(base / "gear/input", "N: Name=\"Power Button\"\nH: Handlers=kbd event0 \nB: EV=3\n\n"
+                               "N: Name=\"Apple SPI Keyboard\"\nH: Handlers=sysrq kbd event5 leds \nB: PROP=0\nB: EV=120013\n\n"
+                               "N: Name=\"Apple SPI Touchpad\"\nH: Handlers=mouse0 event6 \nB: PROP=5\nB: EV=b\n\n"
+                               "N: Name=\"Logitech G502\"\nH: Handlers=mouse1 event7 \nB: PROP=0\nB: EV=17\n\n"
+                               "N: Name=\"Logitech G502\"\nH: Handlers=sysrq kbd event8 \nB: PROP=0\nB: EV=100013\n");
+      fs::create_directories(base / "gear/asound/card0/pcm0p"); fs::create_directories(base / "gear/asound/card1/pcm0p"); fs::create_directories(base / "gear/asound/card2/midi0");
+      put(base / "gear/asound/cards", " 0 [PCH            ]: HDA-Intel - HDA Intel PCH\n                      HDA Intel PCH at 0x92f40000 irq 140\n 1 [USB            ]: USB-Audio - Scarlett 2i2 USB\n                      Focusrite Scarlett 2i2 USB at usb\n 2 [Push           ]: USB-Audio - Ableton Push\n");
+      setenv("FORTUAN_OS_EFI", (base / "efi").c_str(), 1);
+      setenv("FORTUAN_OS_GEAR", (base / "gear").c_str(), 1);
+    }
     app->showArrangement(true);
     sys = std::make_unique<os::System>(*app);
     settle(.3);
   }
-  ~Rig() { sys.reset(); app->frame().shutdown(); }
+  ~Rig() {
+    sys.reset();
+    app->frame().shutdown();
+    std::error_code e;
+    fs::remove_all(base / "efi", e);  // a ':' in a file's name: the folder could not be kept with the build
+  }
+  void battery(int percent, const std::string& status) {
+    for (auto& [k, v] : std::vector<std::pair<std::string, std::string>>{{"type", "Battery"}, {"capacity", std::to_string(percent)}, {"status", status}, {"charge_now", "3200000"}, {"charge_full", "5000000"}, {"current_now", "1600000"}}) put(base / "power/BAT0" / k, v + "\n");
+  }
   void tool(const std::string& n, const std::string& sh) { put(tools / n, "#!/bin/sh\n" + sh + "\n"); chmod((tools / n).c_str(), 0755); }
   void drive(const std::string& part, const std::string& name, bool write = true, bool shared = false, const std::string& why = "") {
     if (why.empty()) fs::create_directories(media / name);
@@ -296,6 +347,252 @@ void run(const std::string& out, const std::string& theme) {
   check(r.until([&] { return R->dir().empty(); }), "its side is empty then");
   r.png("10-no-drive");
 }
+
+// Settings > System: what X is told (input_shared.h), what the system's tool hears, the acceleration's picture
+void input(const std::string& out, const std::string& theme) {
+  Rig r(out, theme);
+  frame::Prefs& P = r.app->frame().prefs;
+  auto told = [&] { FnInput n; const std::string s = got(r.state / "input"); if (s.size() != sizeof n) return FnInput{}; std::memcpy(&n, s.data(), sizeof n); return n; };
+  auto heard = [&](const std::string& t) { return r.until([&] { return got(r.base / "told").find(t + "\n") != std::string::npos; }, 4); };
+  FnInput n = told();
+  check(n.magic == FN_INPUT_MAGIC && n.to[FN_PAD].speed == 1 && n.to[FN_PAD].accel == FN_ACCEL_MAC && n.to[FN_PAD].natural == 1 && !n.fix && !n.grab, "X hears the usual settings");
+  check(P.text("sys.layout") == "ch:fr_mac" && P.text("sys.zone") == "Europe/Zurich" && P.isDefault("sys.layout"), "Settings start from what the computer uses");
+  P.set("sys.padSpeed", frame::Json(25.0));
+  check(std::fabs(told().to[FN_PAD].speed - 0.5) < 1e-6 && told().to[FN_MOUSE].speed == 1 && told().turn != n.turn, "a slider reaches X at once, the trackpad's alone");
+  check(heard("keep"), "and is kept a moment later");
+  P.set("sys.grab", frame::Json(true));
+  check(told().grab == 1 && heard("put TOUCH_GRAB on"), "three fingers grab, and the desktops hear of it");
+  P.set("sys.fans", frame::Json("quiet")); check(heard("put FANS quiet"), "fans");
+  P.set("sys.zone", frame::Json("Europe/Brussels")); check(heard("put TIMEZONE Europe/Brussels"), "time zone");
+  P.set("sys.repeatRate", frame::Json(40.0)); check(heard("put KEY_REPEAT 400,40"), "key repeat");
+  P.set("sys.mouseAccel", frame::Json(false)); check(told().to[FN_MOUSE].accel == FN_ACCEL_OFF && told().to[FN_PAD].accel == FN_ACCEL_MAC, "acceleration off for the mouse alone");
+  r.app->newSong("");
+  r.settle();
+  song::Song* S = r.app->arrangement()->song();
+  S->addSection("Intro", 0, 16);
+  S->addSection("Drop", 16, 16);
+  // Live has its own kind; a text field makes the trackpad rest
+  r.app->arrangement()->livePlay().setOn(true, 0);
+  r.sys->look();
+  check(heard("radio bt stage"), "Live: an unused Bluetooth is off");
+  check(r.sys->onStage() && told().to[FN_PAD].accel == FN_ACCEL_TWO, "Live: two speeds");
+  r.app->arrangement()->livePlay().setOn(false, 0);
+  r.sys->look();
+  check(told().to[FN_PAD].accel == FN_ACCEL_MAC, "and back");
+  // the double letters
+  P.set("sys.fix", frame::Json(true));
+  P.set("sys.fixMs", frame::Json(60.0));
+  check(told().fix == 1 && told().fixMs == 60 && r.sys->input().doubledText() == "E 14, T 3", "double letters: on, and the worst keys first");
+  r.app->frame().cmds.run("sys.forget");
+  check(r.sys->input().doubledText() == "None", "counted from zero again");
+  // the page
+  size_t tab = 0;
+  for (size_t i = 0; i < frame::settingsSchema().size(); ++i) if (frame::settingsSchema()[i].id == "system") tab = i;
+  for (int page : {0, 1, 2, 4}) {
+    P.run["settings.page." + std::to_string(tab)] = page;
+    ui::View* w = frame::openSettings(r.app->ui(), P, {}, "system");
+    r.settle();
+    r.png("in-" + std::to_string(page + 1));
+    if (!page) {
+      P.set("sys.accelKind", frame::Json("own"));
+      r.settle();
+      ui::View* v = r.find("Acceleration");
+      for (ui::View* q : r.app->ui().layers()) if (ui::View* l = r.last(q, "Acceleration")) v = l;
+      check(v != nullptr, "the picture of the acceleration");
+      if (v) {
+        ScrollEvent down;
+        down.x = Rig::W / 2.f;
+        down.y = Rig::H / 2.f;
+        down.dy = -3000;
+        down.precise = true;
+        r.app->scroll(down);
+        r.settle();
+        const SkRect a = v->winRect();
+        const float y0 = a.bottom() - 26, k = (a.height() - 52) / 3.2f;
+        const SkPoint dot{a.left() + 12 + (a.width() - 24) * 0.75f / 2.6f, y0 - 0.7f * k};
+        r.ev(PointerEvent::Move, dot); r.ev(PointerEvent::Down, dot); r.ev(PointerEvent::Move, {dot.x(), y0 - 2 * k}); r.ev(PointerEvent::Up, {dot.x(), y0 - 2 * k});
+        check(std::fabs(told().own[1] - 2) < 0.06 && told().to[FN_PAD].accel == FN_ACCEL_OWN, "a dot dragged up: the pointer goes twice as far there");
+        r.png("in-own");
+      }
+      P.reset("sys.accelKind");
+    }
+    r.app->ui().closeLayer(w);
+    r.settle();
+  }
+  // Wi-Fi, Bluetooth and the lock
+  P.run["settings.page." + std::to_string(tab)] = 3;
+  ui::View* w = frame::openSettings(r.app->ui(), P, {}, "system");
+  check(r.until([&] { return r.find("Magic Keyboard") != nullptr; }, 4), "the page shows what is near");
+  r.png("in-wireless");
+  os::Radio& radio = r.sys->radio();
+  radio.join("Stage", "night train");
+  check(got(r.base / "fortuan.pass") == "night train" && heard("radio wifi join Stage") && got(r.base / "told").find("night train") == std::string::npos, "a password goes through a file, never through a command");
+  put(r.base / "radio.bt.pair", R"({"wifi":{"there":true,"on":false,"list":[]},"bt":{"there":true,"on":true,"list":[]},"err":"","code":"481516"})");
+  radio.ask({"bt", "pair", "AA:00:00:00:00:01"});
+  check(r.until([&] { return got(r.base / "told").find("radio bt wait") != std::string::npos; }, 4) && r.until([&] { return !radio.busy(); }, 4) && radio.code().empty(), "a code is shown until the keyboard has answered");
+  put(r.base / "radio.wifi.join", R"({"wifi":{"there":true,"on":true,"list":[]},"bt":{"there":true,"on":false,"list":[]},"err":"Wrong password"})");
+  radio.join("Stage", "wrong");
+  check(r.until([&] { return radio.says() == "Wrong password"; }, 4), "what went wrong is said");
+  r.app->ui().closeLayer(w);
+  r.settle();
+  check(radio.onChange.empty(), "a closed page asks nothing");
+  r.app->frame().cmds.run("sys.lock");
+  check(heard("lock set words") && r.until([&] { return radio.locks(); }, 4), "lock without a password: one is chosen first");
+  r.app->frame().cmds.run("sys.lock");
+  check(heard("lock "), "and then it locks");
+  r.app->frame().cmds.run("sys.lockForget");
+  check(r.until([&] { return !radio.locks(); }, 4), "and it can be taken away");
+  // battery, clock, the set's time
+  os::Battery b = os::readBattery();
+  check(b.there && b.percent == 64 && !b.plugged && b.minutes == 120 && os::inHours(130) == "2 h 10 min", "battery: 64 %, two hours left");
+  r.battery(80, "Charging"); b = os::readBattery();
+  check(b.charging && b.plugged && b.minutes == 68, "and how long until it is full");
+  check(os::setText(12, 0) == "12 min" && os::setText(12, 45) == "12 / 45 min" && os::setText(48, 45) == "45 min, 3 over", "the set's time in words");
+  P.set("sys.setMinutes", frame::Json(45));
+  r.settle();
+  auto top = [&](const char* t) { return r.in(r.app->arrangement()->topBar(), t, false); };
+  check(top("80 %") && !top("0 / 45 min"), "the top bar shows the battery; no set's time while Live is off");
+  r.png("in-top");
+  r.app->arrangement()->livePlay().setOn(true, 0); r.sys->look(); r.settle();
+  check(top("0 / 45 min") != nullptr, "Live: how long you have been playing");
+  r.png("in-top-live");
+  // a second screen
+  auto plug = [&](const std::string& t) { put(r.state / "screens/new", t); fs::rename(r.state / "screens/new", r.state / "screens/list"); };
+  auto asks = [&] { return r.find("Stage page") != nullptr; };
+  plug("DP-1\n");
+  check(r.until([&] { return r.sys->screens().there().size() == 1; }, 4) && !asks(), "a second screen in Live: nothing is asked");
+  r.app->arrangement()->livePlay().setOn(false, 0); r.sys->look(); r.settle();
+  check(asks(), "but after it");
+  r.png("in-screen");
+  r.sys->screens().use("stage");
+  check(heard("screens stage"), "the page for the stage");
+  r.sys->look();
+  check(got(r.base / "fortuan.stage").find("\nset 45\n") != std::string::npos && got(r.base / "fortuan.stage").rfind("song ", 0) == 0, "which hears what it needs");
+  plug("");
+  check(heard("screens off") && !asks(), "pulled out: off, and the question goes");
+  // the pointer: its size is told to the system; shaking makes it big for a moment
+  P.set("sys.pointer", frame::Json("200"));
+  check(heard("put POINTER 200"), "the pointer's size");
+  platform::Shake sh;
+  double w0 = 10;
+  float px = 100;
+  bool big = false;
+  for (int turn = 0; turn < 6; ++turn) for (int i = 0; i < 8; ++i) big = sh.moved(px += turn % 2 ? -14 : 14, 50, w0 += 0.01);
+  check(big && sh.left(w0) > 0.3 && !sh.big(w0 + 0.7), "shaking: big for a moment");
+  sh = {}; big = false;
+  for (int turn = 0; turn < 6; ++turn) for (int i = 0; i < 40; ++i) big |= sh.moved(px += turn % 2 ? -9 : 9, 50, w0 += 0.01);
+  for (int i = 0; i < 200; ++i) big |= sh.moved(px += 14, 50, w0 += 0.01);
+  for (int turn = 0; turn < 12; ++turn) for (int i = 0; i < 6; ++i) big |= sh.moved(px += turn % 2 ? -4 : 4, 50, w0 += 0.01);
+  check(!big, "going to and fro, across, or trembling is no shaking");
+  // Control twice, and when it goes out of sight
+  platform::ControlTwice two;
+  auto tap = [&](double t, bool alone = true) { const bool a = two.key(true, true, alone, t); two.key(true, false, alone, t + 0.05); return a; };
+  check(!tap(1) && tap(1.2) && !tap(1.4), "Control twice");
+  check(!tap(5) && !tap(6), "not slowly");
+  check(!tap(8) && !two.key(false, true, true, 8.1) && !tap(8.2), "not with another key between");
+  two = {};
+  two.key(true, true, true, 10); two.key(true, false, true, 11);
+  check(!tap(11.1), "not after it was held");
+  platform::PointerRest rest;
+  rest.moved(10);
+  check(!rest.hidden(20, true, true, false) && !rest.hidden(12, true, true, true) && rest.hidden(13, true, true, true) && !rest.hidden(13, true, false, true) && std::fabs(rest.left(12, true, true) - 1) < 1e-9,
+        "in Live the pointer goes after three seconds");
+  rest.typed();
+  check(rest.hidden(10.1, true, true, false) && !rest.hidden(10.1, false, false, false), "and while you type");
+  rest.moved(10.2);
+  check(!rest.hidden(10.3, true, true, false), "moving brings it back");
+  // the pointer of other programs
+  check(pointerLook().look == 1, "Fortuan's own pointer from the start");
+  const fs::path icons = r.base / "icons/Fortuan";
+  PointerLook look;
+  look.look = 5;
+  check(os::writePointerTheme(look, icons.string()), "a theme for other programs");
+  const std::string x = got(icons / "cursors/left_ptr");
+  auto word = [&](size_t at) { uint32_t v = 0; for (int i = 0; i < 4 && at + i < x.size(); ++i) v |= (uint32_t)(uint8_t)x[at + i] << (8 * i); return v; };
+  const uint32_t first = word(24), w0px = word(first + 16);
+  check(x.rfind("Xcur", 0) == 0 && word(4) == 16 && word(first) == 36 && word(first + 4) == 0xfffd0002 && word(first + 8) == 24 && word(first + 20) == w0px && word(36) == first + 36 + w0px * w0px * 4,
+        "in X's own form, one picture after another");
+  check(fs::exists(icons / "cursors/pointer") && fs::exists(icons / "cursors/ew-resize") && got(icons / "index.theme").find("Inherits=Adwaita") != std::string::npos, "every shape by its names, the others from Adwaita");
+  look.look = 0;
+  check(os::writePointerTheme(look, icons.string()) && !fs::exists(icons), "System: it is taken away");
+  P.set("sys.look", frame::Json("5"));
+  check(pointerLook().look == 5 && heard("pointer") && r.until([&] { return fs::exists(r.home / ".icons/Fortuan/cursors/left_ptr"); }, 4), "another look: other programs hear of it");
+  P.reset("sys.look");
+  // a held letter
+  ui::TextField* field = nullptr;
+  { auto box = std::make_unique<ui::Box>(ui::Box::Panel, 8, true); box->padding(12); field = box->add<ui::TextField>("caf", "name", 200); r.app->ui().openLayer(std::move(box), {300, 300}, false, false); }
+  r.settle();
+  os::Accents& ac = r.sys->accents();
+  auto down = [&](Key k, const char* t, bool again, uint8_t pos = 0) { KeyEvent e{true, again, k, 0, pos}; if (!ac.key(e)) r.app->key(e); if (*t && !ac.text(t)) r.app->text({t, false}); r.settle(.05); };
+  down(Key::E, "e", false); down(Key::E, "e", true);
+  check(!ac.open(), "nothing is typed anywhere: a held key is a key");
+  r.app->ui().focus(field);
+  KeyEvent end; end.key = Key::End; field->key(end);
+  down(Key::E, "e", false); down(Key::E, "e", true); down(Key::E, "e", true);
+  check(ac.open() && field->value() == "cafe" && r.app->ui().focused() == field, "a held e: its relatives, and no more e");
+  r.png("in-accents");
+  down(Key::Unknown, "&", false, 2);  // the 1 of a Belgian keyboard
+  check(!ac.open() && field->value() == "caf\xC3\xA9", "the first one, with the key under the 1");
+  down(Key::X, "x", false); down(Key::X, "x", true);
+  check(!ac.open() && field->value() == "caf\xC3\xA9xx", "a letter without relatives repeats");
+  down(Key::A, "a", false); down(Key::A, "a", true); down(Key::Right, "", false); down(Key::Right, "", false); down(Key::Enter, "", false);
+  check(field->value() == "caf\xC3\xA9xx\xC3\xA2", "with the arrows and Enter");
+  down(Key::O, "o", false); down(Key::O, "o", true); down(Key::Escape, "", false);
+  check(!ac.open() && r.app->ui().focused() == field, "Escape: only the row goes");
+  down(Key::O, "o", true); 
+  if (ui::View* v = r.find("Relatives of a letter")) { const SkRect k = v->children()[1]->winRect(); r.click({k.centerX(), k.centerY()}); }
+  check(field->value() == "caf\xC3\xA9xx\xC3\xA2\xC3\xB6", "with the pointer");
+  r.app->ui().focus(nullptr);
+  // the glide after a flick
+  platform::Glide g;
+  double t = 1, way = 0;
+  for (int i = 0; i < 10; ++i) g.moved(0, 16, t += 0.008);  // 2000 points a second
+  check(!g.step(t + 0.02, 0.016) && !g.gliding(), "fingers still on: nothing glides");
+  int steps = 0;
+  bool ended = false;
+  for (t += 0.045; !ended && steps < 1000; t += 0.016) { const auto s = g.step(t, 0.016); if (!s) break; way += s->dy; ended = s->ends; ++steps; }
+  check(ended && way > 350 && way < 800 && g.next(t, 0.016) < 0, "a flick glides on and ends (" + std::to_string((int)way) + " points, " + std::to_string(steps) + " steps)");
+  for (int i = 0; i < 10; ++i) g.moved(0, 0.5, t += 0.01);
+  check(!g.step(t + 0.045, 0.016) && g.next(t + 0.05, 0.016) < 0, "slow scrolling stays where it is");
+}
+// the first start: found, chosen, asked; and starting fresh
+void firstStart(const std::string& out, const std::string& theme) {
+  auto g = [](const char* s) { const os::Guess v = os::guessFrom(s); return v.layout + " " + v.zone; };
+  check(g("fr-BE:6") == "be Europe/Brussels" && g("de:3") == "de:mac Europe/Berlin" && g("en-GB:2") == "gb:mac Europe/London", "the Mac's own keyboard number says letters and place");
+  check(g("en-DE:3") == "de:mac Europe/Berlin" && g("en-US:0") == "us " && g("fr-CA:80") == "ca " && g("nl-BE:1") == "fr:mac Europe/Brussels", "a country with several times is not guessed");
+  check(g("") == " " && g("fr") == " " && g("fr:") == " " && g("xx:99999") == " ", "nothing known: nothing guessed");
+  Rig r(out, theme, true);
+  auto& P = r.app->frame().prefs;
+  auto told = [&] { return got(r.base / "told"); };
+  r.app->newSong("");
+  r.settle();
+  r.app->arrangement()->song()->addSection("Intro", 0, 16);
+  r.app->arrangement()->livePlay().setOn(true, 0); r.sys->look(); r.settle();
+  check(!r.find("Is this right?", true), "never in Live");
+  r.app->arrangement()->livePlay().setOn(false, 0); r.sys->look(); r.settle();
+  check(r.find("Is this right?", true) && P.text("sys.layout") == "ch:fr_mac" && P.text("sys.zone") == "Europe/Zurich", "the first start asks, with the right ones chosen");
+  check(r.until([&] { return told().find("put KEYBOARD ch:fr_mac") != std::string::npos && told().find("put TIMEZONE Europe/Zurich") != std::string::npos; }, 4), "and they are in use already");
+  check(r.find("Apple SPI Keyboard") && r.find("Apple SPI Touchpad") && r.find("Logitech G502") && r.find("Scarlett 2i2 USB") && r.find("Controller") && r.find("Ableton Push") && !r.find("Power Button"), "it lists what is plugged in");
+  r.png("first-start");
+  P.set("sys.layout", frame::Json("be"));
+  r.settle();
+  check(r.find("Belgian") != nullptr, "another keyboard shows at once");
+  r.press("All right");
+  r.sys->look(); r.settle();
+  check(!r.find("Is this right?", true) && P.flag("os.asked"), "asked once");
+  r.app->frame().cmds.run("sys.fresh");
+  r.settle();
+  r.png("first-fresh");
+  r.press("Cancel");
+  check(told().find("fresh") == std::string::npos && P.text("sys.layout") == "be", "Cancel: nothing happens");
+  setenv("PATH", (r.tools.string() + ":" + std::getenv("PATH")).c_str(), 1);
+  r.tool("systemctl", "echo \"systemctl $@\" >> " + (r.base / "told").string());  // stands in for the real one
+  r.app->frame().cmds.run("sys.fresh");
+  r.settle();
+  r.press("Start fresh");
+  check(r.until([&] { return told().find("systemctl reboot") != std::string::npos; }, 4) && told().find("fresh\n") < told().find("systemctl reboot"), "start fresh: told, then it restarts");
+  check(!P.flag("os.asked") && P.text("sys.layout") == "us" && fs::exists(r.home / "Songs"), "settings as they came, it asks again, songs are there");
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -306,6 +603,8 @@ int main(int argc, char** argv) {
   }
   fs::create_directories(out);
   run(out, theme);
+  input(out, theme);
+  firstStart(out, theme);
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   std::fflush(nullptr);
   _exit(gFails ? 1 : 0);

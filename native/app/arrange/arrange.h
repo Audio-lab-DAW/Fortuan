@@ -18,6 +18,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "core/pointers.h"
 #include "arrange/split_pan.h"
 #include "arrange/note_art.h"
 #include "arrange/playhead.h"
@@ -2238,6 +2239,8 @@ class ArrTimeline : public View {
   static bool slipKey(uint32_t mods) { return (mods & kShift) && (mods & kAlt); }
   static bool edgeZone(ArrHit::Zone z) { return z == ArrHit::ResizeR || z == ArrHit::ResizeL || z == ArrHit::Repeat || z == ArrHit::RepeatL; }
   bool toolDown(const PointerEvent& e, SkPoint p, const ArrHit& h, bool free);
+  ToolAim toolAim(SkPoint p, uint32_t mods) const;  // the tool's line and words with the pointer there (arrange/tool_aim.cpp)
+  bool fToolPress = false;                          // the press in the hand is the chosen tool's: after it the arrow may come back
   void slideTo(SkPoint p);
   void slideEnd();
   void paintSlide(SkCanvas* c, const Ctx& x);

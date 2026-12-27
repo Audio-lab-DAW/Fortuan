@@ -219,7 +219,10 @@ int main(int argc, char** argv) {
   check(C->count() == 0, "nothing played: nothing on the Capture button");
   const std::string tr = S->tracks[(size_t)A->selTrack].id;
   const int notes[] = {60, 63, 67, 70, 72, 70, 67, 63};
-  for (int i = 0; i < 8; ++i) { A->onPlayed(tr, notes[i], 0.8f, true, 4 - i * 0.5); A->onPlayed(tr, notes[i], 0, false, 3.6 - i * 0.5); }
+  auto play = [&] {
+    for (int i = 0; i < 8; ++i) { A->onPlayed(tr, notes[i], 0.8f, true, 4 - i * 0.5); A->onPlayed(tr, notes[i], 0, false, 3.6 - i * 0.5); }
+  };
+  play();
   r.frames(5);
   check(C->count() == 8, "eight notes played: eight on the button");
   bar("bar-captured");
@@ -269,6 +272,10 @@ int main(int argc, char** argv) {
     C->keeps = keeps;
     C->inputPeak = peak;
   }
+  A->runCmd("capture.forget");  // played again as one phrase: on a slow machine the key above came so late that it was a second one
+  play();
+  r.frames(5);
+  check(C->count() == 8, "played again: eight on the button");
   A->runCmd("transport.capture");
   r.frames(5);
   check(C->count() == 0, "captured: the button is empty again");

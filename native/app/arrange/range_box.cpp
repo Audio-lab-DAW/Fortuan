@@ -1,4 +1,5 @@
 // Fortuan Native: the handles of the Marquee (arrange/range_box.h).
+#include "arrange/tool_aim.h"
 #include "arrange/range_box.h"
 
 #include <algorithm>
@@ -752,10 +753,10 @@ bool RangeBox::dropPicked() {
   return true;
 }
 
-void RangeBox::line(float x) {
-  if (x == fLineX) return;
+void RangeBox::aim(const ToolAim& a) {
+  if (a == fAim) return;
   useOverlay();
-  fLineX = x;
+  fAim = a;
   overlayMoved();
 }
 
@@ -956,7 +957,7 @@ SkRect RangeBox::overlayArea() const {
   if (!fS->song()) return r;
   if (!fS->rangeNarrow()) for (const ArrangeScreen::Range& q : fS->ranges()) r.join(fS->rangeRect(q));
   r.join(fS->timeline()->pickArea());
-  if (fLineX >= 0) r.join(SkRect::MakeXYWH(fLineX - 1, 0, 2, area().height()));
+  if (!fAim.empty()) r.join(toolAimArea(fAim, area()));
   if (r.isEmpty()) return r;
   r.outset(3, 3);
   return r.intersect(area()) ? r : SkRect::MakeEmpty();
@@ -968,7 +969,6 @@ void RangeBox::paintOverlay(SkCanvas* c, const Ctx& x) {
   c->clipRect(area());
   const float ph = -(float)fPhase;
   const SkColor bright = mix(x.th.accent, SK_ColorWHITE, 0.45f);
-  if (fLineX >= 0) c->drawRect(SkRect::MakeXYWH(std::floor(fLineX), 0, 1, area().height()), fillP(withAlpha(bright, 0.6f)));  // the Marquee tool: a line over all tracks
   for (const SkPath& p : walls()) c->drawPath(p, dashed(bright, 2, ph));  // blue on blue: the marquee
   if (fEdge && fS->range.on() && fEdgeOf < (int)fS->more.size()) {
     const SkRect r = fS->rangeRect(fEdgeOf < 0 ? fS->range : fS->more[(size_t)fEdgeOf]);
@@ -991,6 +991,7 @@ void RangeBox::paintOverlay(SkCanvas* c, const Ctx& x) {
     c->drawPath(p, base);
     c->drawPath(p, dashed(SK_ColorWHITE, 2, ph));
   }
+  if (!fAim.empty()) drawToolAim(c, x, this, fAim, area());
   c->restore();
 }
 

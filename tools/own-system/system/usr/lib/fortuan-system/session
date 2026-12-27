@@ -2,7 +2,7 @@
 # The whole session: a window manager without a desktop, fortuan-awake, and Fortuan, started again whenever it ends.
 set -u
 L=/usr/lib/fortuan-system
-KEYBOARD=us KEYBOARD_VARIANT= DPI= DARK_AFTER=1800 WIFI=off
+KEYBOARD=us KEYBOARD_VARIANT= KEY_REPEAT=400,30 DPI= DARK_AFTER=1800 WIFI=off POINTER=100
 . /run/fortuan/disk/data/settings.env 2>/dev/null
 export ALSA_CONFIG_PATH=/usr/share/alsa/alsa.conf:/run/fortuan/asound.conf
 export FORTUAN_SYSTEM=1 XDG_CURRENT_DESKTOP=Fortuan XDG_SESSION_DESKTOP=Fortuan
@@ -10,10 +10,12 @@ export ADW_DEBUG_COLOR_SCHEME=prefer-dark   # the question windows (zenity) dark
 systemctl --user import-environment DISPLAY XAUTHORITY ALSA_CONFIG_PATH FORTUAN_SYSTEM XDG_CURRENT_DESKTOP 2>/dev/null
 xsetroot -solid '#0b0c10'
 setxkbmap -layout "$KEYBOARD" -variant "$KEYBOARD_VARIANT"
+xset r rate "${KEY_REPEAT%,*}" "${KEY_REPEAT#*,}"
 if [ -z "$DPI" ]; then
   w=$(xrandr | sed -n 's/.*current \([0-9]*\) x.*/\1/p'); DPI=96; [ "${w:-0}" -ge 2560 ] && DPI=168
 fi
-echo "Xft.dpi: $DPI" | xrdb -merge
+printf 'Xft.dpi: %s\nXcursor.size: %s\n' "$DPI" $((DPI * POINTER / 400)) | xrdb -merge
+"$L/pointer"
 # Only "off", after a long time without use. While Fortuan plays or records it holds this back itself (keepAwake).
 xset s off; xset dpms 0 0 "$DARK_AFTER"
 # Wi-Fi stays off until it is asked for in the menu (or WIFI=on in settings.env): nothing looks for networks during a concert

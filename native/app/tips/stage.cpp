@@ -260,7 +260,7 @@ void drawHand(SkCanvas* c, Cursor shape, SkPoint at, float k, float pixels) {
   float hx = 0, hy = 0;
   if (cursorPicture(shape, k * pixels, px, side, hx, hy)) {
     SkPixmap pm(SkImageInfo::Make(side, side, kRGBA_8888_SkColorType, kPremul_SkAlphaType), px.data(), (size_t)side * 4);
-    c->drawImageRect(SkImages::RasterFromPixmapCopy(pm), SkRect::MakeXYWH(-hx, -hy, 24, 24), SkSamplingOptions(SkFilterMode::kLinear));
+    c->drawImageRect(SkImages::RasterFromPixmapCopy(pm), SkRect::MakeXYWH(-hx, -hy, side / (k * pixels), side / (k * pixels)), SkSamplingOptions(SkFilterMode::kLinear));
     c->restore();
     return;
   }

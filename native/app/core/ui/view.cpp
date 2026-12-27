@@ -1,6 +1,8 @@
 // Fortuan Native (task NUI stage 4): see view.h.
+#include "core/pointers.h"
 #include "core/ui/view.h"
 
+#include "include/effects/SkGradientShader.h"
 #include "include/core/SkPaint.h"
 
 #include "include/core/SkRRect.h"
@@ -1267,6 +1269,7 @@ bool Window::step(int widthPx, int heightPx, float scale, double now, bool hold)
     }
   }
   const auto t1 = std::chrono::steady_clock::now();
+  if (fHeldPtr && !fCapture) letPointerGo();  // the dial went away under the hand
   if (fLayoutDirty && !hold) layoutAll();
   const auto t2 = std::chrono::steady_clock::now();
   fStats.tickMs = std::chrono::duration<double, std::milli>(t1 - t0).count();
@@ -1295,6 +1298,51 @@ void Window::present(SkCanvas* target, double now) {
   if (fVeil) copy.setColorFilter(fVeil);
   fBacking->draw(target, 0, 0, SkSamplingOptions(), &copy);
   if (!fOverlays.empty()) paintOverlays(target, Ctx{fTheme, fText, now});
+  if (!fRings.empty() || fSpotLeft > 0 || fSpotUntil >= 0) paintMarks(target, now);
+}
+
+void Window::spotlight(double seconds) {
+  fSpotLeft = seconds;
+  fPresent = true;
+  fHost.requestFrame();
+}
+
+// rings at clicks and the spotlight: over the finished picture, and frames only while there is one
+void Window::paintMarks(SkCanvas* c, double now) {
+  constexpr double kRing = 0.45, kFade = 0.18;
+  c->save();
+  c->scale(pixelScale(), pixelScale());
+  if (fSpotLeft > 0) {
+    if (fSpotUntil < 0) fSpotT = now;
+    fSpotUntil = now + fSpotLeft;
+    fSpotLeft = 0;
+  }
+  if (now >= fSpotUntil) fSpotUntil = -1;
+  if (fSpotUntil >= 0) {
+    const double in = (now - fSpotT) / kFade, out = (fSpotUntil - now) / kFade;
+    const float a = (float)std::clamp(std::min(in, out), 0.0, 1.0);
+    const SkColor cs[] = {0, 0, SkColorSetA(SK_ColorBLACK, (U8CPU)std::lround(200 * a))};
+    const float pos[] = {0, 0.45f, 1};
+    SkPaint p;
+    p.setShader(SkGradientShader::MakeRadial(fPtr, 130, cs, pos, 3, SkTileMode::kClamp));
+    c->drawRect(SkRect::MakeWH(fSize.width(), fSize.height()), p);
+  }
+  for (Ring& r : fRings) {
+    if (r.t < 0) r.t = now;
+    const float q = (float)std::clamp((now - r.t) / kRing, 0.0, 1.0), rad = 5 + 17 * (1 - (1 - q) * (1 - q));
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setStyle(SkPaint::kStroke_Style);
+    p.setStrokeWidth(4);
+    p.setColor(SkColorSetA(SK_ColorBLACK, (U8CPU)std::lround(120 * (1 - q))));
+    c->drawCircle(r.at, rad, p);
+    p.setStrokeWidth(2);
+    p.setColor(SkColorSetA(SK_ColorWHITE, (U8CPU)std::lround(255 * (1 - q))));
+    c->drawCircle(r.at, rad, p);
+  }
+  std::erase_if(fRings, [&](const Ring& r) { return now - r.t >= kRing; });
+  c->restore();
+  if (!fRings.empty() || fSpotUntil >= 0) { fPresent = true; fHost.requestFrame(); }
 }
 
 void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, double now, bool full) {
@@ -1544,6 +1592,7 @@ void Window::updateCursor() {
   for (; v && c == Cursor::None; v = v->fParent) c = v->fEnabled ? v->cursorAt(v->toLocal(fPtr), fMods) : Cursor::Arrow;
   if (c == Cursor::None) c = Cursor::Arrow;
   if (!fCapture && ((fMove && fMoving) || (c == Cursor::Arrow && ringLayer(fPtr)))) c = Cursor::Move;  // a window taken by its edge
+  if (pointerLook().tool == PointerLook::Off && toolCursor(c)) c = Cursor::Arrow;
   if (c != fCursor) { fCursor = c; fHost.setCursor(c); }
 }
 
@@ -1756,6 +1805,13 @@ void Window::pointer(const PointerEvent& in) {
   updateHint();
 }
 
+void Window::letPointerGo() {
+  if (!fHeldPtr) return;
+  fHeldPtr = false;
+  fHost.holdPointer(false);
+  fPtr = fHeldAt;
+}
+
 static PointerEvent eventFor(const View* v, PointerEvent e) {
   if (e.button > 2 && !v->sideButtons()) e.button = 2;
   return e;
@@ -1766,6 +1822,11 @@ void Window::route(const PointerEvent& in) {
   e.x /= fTheme.zoom;
   e.y /= fTheme.zoom;
   SkPoint p{e.x, e.y};
+  if (fHeldPtr && e.kind != PointerEvent::Move) {  // it is out of sight: a press or a release happens where the hand has turned to
+    if (e.kind == PointerEvent::Leave) return;
+    p = fPtr;
+    e.x = p.x(), e.y = p.y();
+  }
   auto bit = [](int button) { return button >= 0 && button < 31 ? 1u << button : 0u; };
   if (fPassed && e.kind == PointerEvent::Up && (fPassed & bit(e.button))) { fPassed &= ~bit(e.button); return; }
   if (fCapture && fCapBtn >= 0) {
@@ -1776,7 +1837,8 @@ void Window::route(const PointerEvent& in) {
     // plain moves while that button is held
     if (e.kind == PointerEvent::Down) endPress();
   }
-  if (e.kind == PointerEvent::Down) fPassed = 0;
+  if (fHeldPtr && (!fCapture || !View::alive(fCapture))) { letPointerGo(); return; }  // the dial went away under the hand
+  if (e.kind == PointerEvent::Down) { fPassed = 0; fPressAt = p; fHeldNo = false; if (clickRings) { fRings.push_back({p, -1}); fPresent = true; fHost.requestFrame(); } }
   fPtr = p;
   if (!fWatch.empty()) {  // the pills that come out when the pointer is near
     const std::vector<View*> w = fWatch;
@@ -1799,14 +1861,20 @@ void Window::route(const PointerEvent& in) {
   if (e.kind != PointerEvent::Move || SkPoint::Distance(p, fHoldPt) > 4) fHoldOn = nullptr;
   if (fCapture && e.kind != PointerEvent::Down) {
     View* c = fCapture;
+    if (e.kind == PointerEvent::Move && holdDials && !fHeldPtr && !fHeldNo && SkPoint::Distance(p, fPressAt) > 2 && c->holdsPointer() &&
+        c->cursorAt(c->toLocal(p), fMods) == Cursor::SizeV) {
+      fHeldAt = p;
+      if (!(fHeldPtr = fHost.holdPointer(true))) fHeldNo = true;
+    }
     fPressed = e.kind == PointerEvent::Up ? c : nullptr;
     c->pointer(eventFor(c, e), c->toLocal(p));
     fPressed = nullptr;
     if (e.kind == PointerEvent::Up) {
       fCapture = nullptr;
       fCapBtn = -1;
+      letPointerGo();
       View* layer = nullptr;
-      setHover(hitTest(p, &layer));
+      setHover(hitTest(fPtr, &layer));
     }
     return;
   }
@@ -2036,6 +2104,7 @@ void Window::endPress() {
     c->pointer(eventFor(c, u), c->toLocal(fPtr));
     fCapture = nullptr;
   }
+  letPointerGo();
   setHover(hitTest(fPtr));
 }
 

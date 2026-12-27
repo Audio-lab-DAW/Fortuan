@@ -22,8 +22,8 @@ std::string systemTool(const std::string& name);  // /usr/lib/fortuan-system/<na
 
 // ---- the folders every Fortuan OS has
 struct Folder { std::string id, name, path, glyph; };
-const std::vector<Folder>& folders();            // Songs, Samples, Recordings, Exports, Plug-ins
-std::string folder(const std::string& id);       // "songs", "samples", "recordings", "exports", "plugins"
+const std::vector<Folder>& folders();            // Songs, Samples, Recordings, Exports, Pictures, Plug-ins
+std::string folder(const std::string& id);       // "songs", "samples", "recordings", "exports", "pictures", "plugins"
 void makeFolders();                              // and ~/.vst3, ~/.clap as other names of Plug-ins
 enum class Kind : uint8_t { Folder, Song, Sound, Plugin, Other };
 Kind kindOf(const std::string& path, bool dir);  // a .vst3 is a plug-in, also when it is a folder

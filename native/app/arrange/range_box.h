@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include "core/pointers.h"
 #include "arrange/arrange.h"
 #include "core/ui/view.h"
 #include "include/core/SkPath.h"
@@ -74,9 +75,10 @@ class RangeBox : public View {
   const song::RangeHold::Pick& picked() const { return fPick; }
   bool dropPicked();                     // Delete. false = the Lasso took nothing
   bool noPick(const char* what) const;   // what works on a whole marquee says so instead. true = it said so
-  void line(float x);                    // the Marquee tool's thin line over all tracks, -1 = none
   void edge(int zone, int other);        // the marquee's edge that a press takes is lit: as ArrTimeline::rangeZone, 0 = none; other: of that one of ArrangeScreen::more
   int edgeLit() const { return fEdge; }
+  const ToolAim& aimed() const { return fAim; }
+  void aim(const ToolAim& a);            // a tool over the tracks: the line where it lands, and its words; {} = none
 
   void changed();                        // the range, the view or the song changed: the tooltip goes along
   void draw(SkCanvas* c, const Ctx& x, bool knobsOnly = false);  // the handles; the timeline calls it over its marquee
@@ -124,8 +126,8 @@ class RangeBox : public View {
   fm::Value fPickAt;                     // the song its places are from
   ArrangeScreen::Range fPickR;
   double fPickLo = 0, fPickHi = 1;
-  float fLineX = -1;
   int fEdge = 0, fEdgeOf = -1;           // the lit edge
+  ToolAim fAim;
   double fB0 = 0;
   bool fMoved = false, fFresh = false, fBusy = false;
   Rest fRest;
