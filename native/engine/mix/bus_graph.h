@@ -1648,6 +1648,7 @@ struct BusGraph {
         for (auto& k : e.kinSlots) if (Processor* pr = k.first.dev(chain)) pr->keyNote = nodes[(size_t)k.second].lastNote;
     }
     Seam masterSrcSeam, masterOutSeam;
+    void forgetSeams() { masterSrcSeam.forget(); masterOutSeam.forget(); for (auto& n : nodes) { n.srcSeam.forget(); n.outSeam.forget(); } }   // the song starts or jumps: nothing to go on from
     // speaker setups (np_cards.h, docs/native-ui/speaker-setups.md, stage 2): up to SPKB stereo buses beside the master. A node with
     // spk >= 0 that feeds the master goes there, past the master's devices, with the master's volume. spkQ: one quantum each (left,
     // right, left ...), set by the engine for the song that plays; null = everything into the master, as always.

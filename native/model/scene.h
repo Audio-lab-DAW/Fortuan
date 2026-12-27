@@ -352,7 +352,7 @@ public:
                     add(rid, c.build());
                 }
             }
-            if (early && !aud) n.set(key("hush"), Value::boolean(true));   // its volume of 0 does not reach that send
+            if (early && (!aud || vcaMute(t))) n.set(key("hush"), Value::boolean(true));   // its volume of 0 does not reach that send
             nodes.push_back(n.build());
         }
         if (!placed.empty()) {
@@ -666,6 +666,19 @@ private:
         }
         return p;
     }
+    // the same for an effect of a clip that begins at a beat of the song: it is rendered from its own beat 0
+    Value clipKnobs(const Value& f, double start) const { return fromBeat(knobsOf(f, ""), start); }
+    static Value fromBeat(Value p, double start) {
+        auto each = [&](const char* k, auto&& f) { const Value A = p.get(k); if (!A.isArr()) return; std::vector<Value> o; for (size_t i = 0; i < A.size(); i++) o.push_back(f(A.at(i), i)); p = objWith(p, key(k), makeArr(std::move(o))); };
+        each("tl", [&](const Value& x, size_t i) { return i % 2 ? x : Value::num(numOr0(x) - start); });   // when its notes change
+        each("tb", [&](const Value& x, size_t) { return x.isObj() ? objWith(x, key("b"), Value::num(numOr0(x.get("b")) - start)) : Value::num(numOr0(x) - start); });   // the notes that start it
+        each("ch", [&](const Value& x, size_t) {   // the chains of a Rack or of Serpent's loop
+            const Value F = x.get("fx"); if (!F.isArr()) return x;
+            std::vector<Value> in; for (size_t k = 0; k < F.size(); k++) in.push_back(F.at(k).get("p").isObj() ? objWith(F.at(k), key("p"), fromBeat(F.at(k).get("p"), start)) : F.at(k));
+            return objWith(x, key("fx"), makeArr(std::move(in)));
+        });
+        return p;
+    }
     Value fxList(const Value& list, bool byp = false, const std::string& track = "") const {   // nbFx
         std::vector<Value> out;
         for (size_t i = 0; i < list.size(); i++) {
@@ -805,7 +818,7 @@ private:
     // The Canon's melody (engine/core/dev_canon.h): the notes of a track's clips as phrases, and where each is played. Clips
     // with the same notes share a phrase; the same clip again right behind itself makes one long piece.
     Value canonNotes(const std::string& tid) const {
-        std::vector<Value> ph, sg;
+        std::vector<Value> ph, sg, lk;
         auto it = byId_.find(tid);
         if (it != byId_.end()) {
             struct G { double b, l; size_t f; };
@@ -817,20 +830,23 @@ private:
                 Value C = cl.at(c);
                 if (!truthy(C.get("notes")) || truthy(C.get("mute"))) continue;
                 const double cs = numOr0(C.get("start")), off = numOr0(C.get("off"));
-                Value N = chanceNotes(idText(C.get("id")), C.get("notes"), (int32_t)numOr0(S_.get("chSeed")), 0);
+                Value N = chanceNotes(idText(C.get("id")), C.get("notes"), (int32_t)numOr0(S_.get("chSeed")), kOpen);
                 double len = C.get("len").isNull() ? 0 : numOr0(C.get("len"));
                 if (len <= 0) for (size_t n = 0; n < N.size(); n++) len = std::max(len, std::ceil((numOr0(N.at(n).get("s")) + numOr0(N.at(n).get("l"))) / 4) * 4 - off);
                 if (len <= 0) continue;
                 auto r = [](double x) { return std::round(x * 1e6) / 1e6; };
-                std::vector<double> v{r(len)};
+                std::vector<double> v{r(len)}; std::vector<Value> luck; std::string lucky;   // luck: [note, its Chance and "Plays on", ...], decided round by round (core/chance.h)
                 for (size_t n = 0; n < N.size(); n++) {
                     Value nt = N.at(n);
                     if (nt.get("m").isBool() && nt.get("m").boolean()) continue;
                     const double ns = numOr0(nt.get("s")), nl = std::max(1e-3, nt.get("l").isNull() ? 0.25 : numOr0(nt.get("l")));
                     if (ns < off || ns >= off + len) continue;
                     v.insert(v.end(), {r(ns - off), r(std::min(nl, off + len - ns)), nt.get("p").isNull() ? 60 : numOr0(nt.get("p")), nt.get("v").isNull() ? 0.8 : numOr0(nt.get("v"))});
+                    ObjBuilder o; bool any = false;
+                    for (const char* k : {"ch", "cr", "cd"}) if (const Value x = nt.get(k); x.isNum() || (x.isStr() && !x.str().empty())) { o.set(key(k), x); any = true; lucky += k + (x.isNum() ? std::to_string(x.num()) : std::string(x.str())); }
+                    if (any) { luck.push_back(Value::num((double)(v.size() / 4 - 1))); luck.push_back(o.build()); lucky += '@' + std::to_string(v.size()); }
                 }
-                std::string id(reinterpret_cast<const char*>(v.data()), v.size() * sizeof(double));
+                const std::string id = std::string(reinterpret_cast<const char*>(v.data()), v.size() * sizeof(double)) + lucky;
                 auto f = seen.find(id);
                 if (f == seen.end()) {
                     if (ph.size() >= 512 || notes + v.size() / 4 > 4096) continue;   // the engine keeps no more
@@ -838,7 +854,8 @@ private:
                     std::vector<Value> o;
                     o.reserve(v.size());
                     for (double x : v) o.push_back(Value::num(x));
-                    f = seen.emplace(std::move(id), ph.size()).first;
+                    f = seen.emplace(id, ph.size()).first;
+                    if (!luck.empty()) { lk.push_back(Value::num((double)ph.size())); lk.push_back(makeArr(std::move(luck))); }
                     ph.push_back(makeArr(std::move(o)));
                 }
                 gs.push_back({cs, len, f->second});
@@ -854,6 +871,7 @@ private:
         ObjBuilder o;
         o.set(key("ph"), makeArr(std::move(ph)));
         o.set(key("sg"), makeArr(std::move(sg)));
+        if (!lk.empty()) o.set(key("lk"), makeArr(std::move(lk)));
         return o.build();
     }
     // "kv": 1 marks a Keystone saved since the key reaches it. One from before (no kv) kept the notes of C major whatever its
@@ -1042,6 +1060,11 @@ private:
         for (size_t i = 0; i < M.size(); i++) for (const char* k : {"swarm", "arcade", "rain", "chord"}) if (M.at(i).get("type").str() == k) o = objWith(o, key("kp"), Value::num(songKeyBits()));   // sounds that stand on notes of the key
         ObjBuilder g; g.set(key("mods"), makeArr(std::move(mods))); g.set(key("cables"), makeArr(std::move(cables)));
         return objWith(o, key("g"), g.build());
+    }
+    bool vcaMute(const Value& t) const {   // its VCA is muted
+        const Value id = t.get("vca"), V = S_.get("vca");
+        if (truthy(id)) for (size_t i = 0; i < V.size(); i++) if (idText(V.at(i).get("id")) == idText(id)) return truthy(V.at(i).get("mute"));
+        return false;
     }
     double vcaGain(const Value& t) const {   // the page's ftF27G: a VCA's level multiplies its members' faders
         Value id = t.get("vca"), V = S_.get("vca");

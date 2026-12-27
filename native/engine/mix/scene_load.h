@@ -483,7 +483,7 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
             // task NP 3: the notes with a slide or pressure (nex), for the expression lanes below (not on a plug-in)
             // (task NB launch: the notes are read by sceneClipNotes, above loadScene)
             std::vector<SceneNpX> npX; bool noteFx = false;   // a note device changes the notes: they play without their own slide and pressure lanes
-            if (n["fx"].t == JValue::Array) for (auto& d : n["fx"].a) if (midi::isNoteDevice(d["type"].str()) && !(d["on"].t == JValue::Bool && !d["on"].b)) noteFx = true;
+            if (n["fx"].t == JValue::Array) for (auto& d : n["fx"].a) if ((midi::isNoteDevice(d["type"].str()) || d["type"].str() == "chord") && !(d["on"].t == JValue::Bool && !d["on"].b)) noteFx = true;
             const bool npOk = b.inst && preset != "vst3" && !noteFx;
             if (npOk && n["slide"].t == JValue::Object) {   // the pad slide (BusNode::Slide): a dial this instrument has
                 const JValue& s = n["slide"]; const std::string k = s["k"].str();
@@ -507,11 +507,11 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
                     }
                     return V(P.a.size() - 1);
                 };
-                std::vector<long> ends; bool pads = false; for (const SceneNpX& x : npX) pads = pads || x.pt;   // played on pads, every finger has its slide: 8 lanes, as live
+                std::vector<long> ends; bool pads = false; for (const SceneNpX& x : npX) pads = pads || x.pt;   // played on pads, every finger has its slide; as many lanes as notes at once, 8 at most, as live
                 for (const SceneNpX& x : npX) {
                     int li = -1;
                     for (size_t k = 0; k < ends.size(); k++) if (ends[k] <= x.on) { li = (int)k; break; }
-                    if (li < 0 && ends.size() < (pads ? 8u : 4u)) {
+                    if (li < 0 && ends.size() < 8) {
                         BusNode::NxLane L; L.inst = makeInst(b.lanesKept);
                         if (L.inst) { L.inst->prepare(g.sr); L.inst->setTempo(g.ctx.lineBpm()); L.inst->setJson(n["inst"]); L.inst->keyNotes(n["inst"]);
                             sameFiles(*L.inst);

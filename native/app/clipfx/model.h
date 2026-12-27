@@ -26,6 +26,9 @@ class ClipModel {
   virtual const song::SigMap* sigs() const { return nullptr; }
   virtual std::vector<fm::Value> plainWarp(const std::string& id) const { (void)id; return {}; }  // warp markers {s,b} that change nothing
   ClipJob job(const fm::Value& clip) const { return parseClip(clip, bpm(), tempo(), sigs()); }
+  // the job as it is rendered: its effects know the song's key, chords and notes, as on a track
+  ClipJob renderJob(const fm::Value& clip) const { ClipJob j = job(clip); if (j.fxOn()) songKnobs(j, clip); return j; }
+  virtual void songKnobs(ClipJob&, const fm::Value&) const {}
   virtual std::vector<std::string> audioClips() const = 0;            // every audio clip id, track order
   virtual fm::Value clip(const std::string& id) const = 0;            // null when gone
   virtual std::string trackColor(const std::string& clipId) const { (void)clipId; return ""; }
