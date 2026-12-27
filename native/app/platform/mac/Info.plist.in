@@ -18,6 +18,23 @@
   <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
+  <!-- a .421 opens with a double-click; the type's name is the one native/pf-thumb draws pictures for -->
+  <key>CFBundleDocumentTypes</key>
+  <array><dict>
+    <key>CFBundleTypeName</key><string>Fortuan song</string>
+    <key>CFBundleTypeRole</key><string>Editor</string>
+    <key>CFBundleTypeIconFile</key><string>icon.icns</string>
+    <key>LSHandlerRank</key><string>Owner</string>
+    <key>LSItemContentTypes</key><array><string>com.fortuan.song</string></array>
+  </dict></array>
+  <key>UTExportedTypeDeclarations</key>
+  <array><dict>
+    <key>UTTypeIdentifier</key><string>com.fortuan.song</string>
+    <key>UTTypeDescription</key><string>Fortuan song</string>
+    <key>UTTypeIconFile</key><string>icon.icns</string>
+    <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+    <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>421</string></array></dict>
+  </dict></array>
   <key>NSMicrophoneUsageDescription</key><string>Fortuan plays instruments such as Cortex with your voice and records from your audio inputs.</string>
   <key>NSAudioCaptureUsageDescription</key><string>Fortuan records what your computer plays when you choose Record computer audio.</string>
 </dict>

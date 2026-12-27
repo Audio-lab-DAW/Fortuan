@@ -81,26 +81,35 @@ struct Pretend : tbar::Strip {
   std::vector<uint32_t> px;
   int shows = 0;
   long long pixels = 0;
-  SkIRect last = SkIRect::MakeEmpty();
+  long long last = 0;  // pixels of the last one
   std::vector<int> keys;
-  std::vector<std::pair<Light, bool>> lights;
+  float lamp[2] = {.5f, .5f};
   void start() override {}
   SkISize size() const override { return sz; }
   int connection() const override { return con; }
   bool plain() const override { return isPlain; }
+  std::string signWords;
+  bool canSign = false;
+  void sign(const char* w, uint32_t) override { signWords = w ? w : ""; }
+  bool signShown() const override { return canSign && !signWords.empty(); }
   bool dark() const override { return isDark; }
-  void show(const SkPixmap& w, const SkIRect& r) override {
+  void show(const SkPixmap& w, const SkRegion& changed) override {
     px.resize((size_t)(sz.width() * sz.height()));
     // only what is said to have changed is taken over, as on the glass: a rectangle that is too small shows in the checks
-    for (int y = r.top(); y < r.bottom(); ++y) std::memcpy(&px[(size_t)(y * sz.width() + r.left())], w.addr32(r.left(), y), (size_t)r.width() * 4);
+    last = 0;
+    for (SkRegion::Iterator i(changed); !i.done(); i.next()) {
+      const SkIRect& r = i.rect();
+      for (int y = r.top(); y < r.bottom(); ++y) std::memcpy(&px[(size_t)(y * sz.width() + r.left())], w.addr32(r.left(), y), (size_t)r.width() * 4);
+      last += (long long)r.width() * r.height();
+    }
     ++shows;
-    pixels += (long long)r.width() * r.height();
-    last = r;
+    pixels += last;
   }
   bool take(Input& i) override { if (in.empty()) return false; i = in.front(); in.erase(in.begin()); return true; }
   void key(int c) override { keys.push_back(c); }
   bool has(Light) const override { return true; }
-  void light(Light w, bool up) override { lights.push_back({w, up}); }
+  float level(Light w) const override { return lamp[(int)w]; }
+  void setLevel(Light w, float v) override { lamp[(int)w] = v; }
 };
 
 const char* kSong = R"({"bpm":120,"loop":{"on":true,"start":64,"end":128},"sections":[
@@ -336,36 +345,69 @@ void testButtons() {
   r.touch({}, false);
   r.settle(.1);
   r.whole("after Fn");
-  // the panel
-  const float more = 2170 - 40;
-  r.touch({{1, more, 30}});
-  r.lift();
-  check(r.app->touchBar()->panelOpen(), "the speaker opens volume and brightness");
-  r.shot("8-volume");
-  auto& L = r.strip->lights;
-  const float x0 = 2170 - 84 - 12 - 840;
-  for (int i = 0; i < 4; ++i) { r.touch({{1, x0 + 44 + (float)i * 100, 30}}); r.lift(); }
-  check(L == decltype(r.strip->lights){{Light::Screen, false}, {Light::Screen, true}, {Light::Keys, false}, {Light::Keys, true}}, "the four light buttons");
-  L.clear();
-  r.touch({{1, x0 + 144, 30}});
-  r.settle(1);
-  r.lift();
-  const size_t held = L.size();
-  r.settle(.5);
-  check(held >= 5 && held <= 8 && L.size() == held, "a held one repeats and stops with the lift: " + std::to_string(held));
-  const float s0 = x0 + 400 + 68, s1 = 2170 - 96 - 24;
-  r.touch({{1, s1, 30}});
-  r.touch({{1, (s0 + s1) / 2, 30}});
+  // volume and the two lights: a touch on a half is a step, a finger that moves or stays has a slider
+  const auto half = [&](const char* n, bool up) { return r.mid(n) + (up ? 40 : -40); };
+  auto vol = [&] { return (float)r.app->sound()->volume().v; };
+  r.app->sound()->setVolume(.5);
   r.settle(.1);
-  check(std::fabs(r.app->sound()->volume().v - .5) < .01, "the volume follows the finger: " + n1(r.app->sound()->volume().v));
-  r.shot("9-volume-half");
+  r.shot("8-lights");
+  for (const char* n : {"Screen", "Keys"}) {
+    float& at = r.strip->lamp[n[0] == 'K'];
+    r.app->engineReady();
+    r.touch({{1, half(n, true), 30}});
+    check(r.strip->last < 2170 * 60 / 8, std::string(n) + ": only the button is sent: " + std::to_string(r.strip->last) + " of 130200 pixels");
+    r.lift();
+    check(std::fabs(at - .5625) < 1e-4, "a touch on its right is a step up: " + n1(at));
+    r.tapAt(half(n, false));
+    r.tapAt(half(n, false));
+    check(std::fabs(at - .4375) < 1e-4, "on its left down: " + n1(at));
+    at = .5f;
+  }
+  r.tapAt(half("Volume", true));
+  check(std::fabs(vol() - .5625) < 1e-3, "volume too: " + n1(vol()));
+  r.app->sound()->setVolume(.5);
+  for (const char* n : {"Volume", "Screen", "Keys"}) {
+    const auto at = [&] { return n[0] == 'V' ? vol() : r.strip->lamp[n[0] == 'K']; };
+    const float x = r.mid(n);
+    r.touch({{1, x, 30}});
+    r.touch({{1, x - 10, 30}});
+    check(r.app->touchBar()->sliding(), std::string(n) + ": a slide opens its slider");
+    r.touch({{1, x - 60, 30}});
+    check(std::fabs(at() - (.5 - 30 / 240.)) < .005, "it moves as the finger: " + n1(at()));
+    check(r.at(x - 60, 20) == 0xe9ebef, "with the handle under it");
+    check(r.strip->last < 100 * 60, "and little is sent: " + std::to_string(r.strip->last) + " of 130200 pixels");
+    if (n[0] != 'K') r.shot(n[0] == 'V' ? "9-volume-slides" : "9b-screen-slides");
+    r.whole(std::string(n) + " under a finger");
+    r.touch({{1, 2169, 30}});
+    check(at() == 1, "to the end is full");
+    r.touch({{1, 1000, 30}});
+    check(at() == 0, "and to the other is none");
+    r.touch({{1, x, 30}});
+    check(std::fabs(at() - .5) < .005, "back where it was: " + n1(at()));
+    r.lift();
+    check(!r.app->touchBar()->sliding() && std::fabs(at() - .5) < .005, "lifting closes it and changes nothing");
+    r.whole(std::string(n) + " after a slide");
+  }
+  r.touch({{1, r.mid("Volume"), 30}});
+  r.settle(.5);
+  check(r.app->touchBar()->sliding(), "a finger that stays opens it too");
   r.lift();
-  r.whole("the volume");
-  r.settle(8);
-  check(!r.app->touchBar()->panelOpen(), "the panel closes by itself");
-  r.whole("after the panel");
+  check(std::fabs(vol() - .5) < .001, "and that alone changes nothing");
+  {  // two fingers, and Fn in the middle of it
+    const float x = r.mid("Volume");
+    r.touch({{1, x, 30}});
+    r.touch({{1, x - 40, 30}});
+    r.touch({{1, x - 40, 30}, {2, r.mid("Keys"), 30}});
+    r.touch({{1, x - 40, 30}});
+    check(r.strip->lamp[1] == .5f, "a second finger on it does nothing");
+    r.touch({{1, x - 40, 30}}, true);
+    check(!r.app->touchBar()->sliding(), "Fn closes it");
+    r.touch({}, false);
+    r.whole("after that");
+  }
 
   // dark
+  r.settle(1.2);
   r.strip->isDark = true;
   r.app->engineReady();
   r.settle(.1);
@@ -524,6 +566,14 @@ void testPages() {
 
   run("live.on");
   check(B.kind() == tbar::Kind::Stage && r.has("LIVE") && r.has("Lock"), "Live: the sign, the Stage page, the lock");
+  check(!r.has("esc") && B.where("LIVE").left() == 0, "the sign stands where esc was");
+  r.strip->keys.clear();
+  r.tap("LIVE");
+  check(r.strip->keys.empty(), "a touch on it does nothing");
+  r.touch({{1, r.mid("LIVE"), 30}});
+  r.settle(1.2);
+  r.lift();
+  check(r.strip->keys == std::vector<int>{tbar::kEsc}, "holding it for a second is one Escape");
   r.A->play(4);
   r.settle(.6);
   r.shot("23-live");
@@ -537,6 +587,11 @@ void testPages() {
   r.shot("25-live-launch");
   check(!r.A->livePlay().waiting().empty() || r.A->playBeat() >= 64, "a part is chosen in Live");
   r.whole("Live");
+  check(r.has("Drop in 4") || r.has("Drop in 3") || r.has("Drop in 2") || r.has("Drop in 1"), "the countdown to the chosen part");
+  r.settle(3);
+  r.shot("25b-live-bars-left");
+  check(r.has("16 bars left") || r.has("15 bars left"), "then the bars that are left of it");
+  r.whole("the countdown");
   r.tap("Lock");
   check(B.locked(), "a touch shuts the page");
   r.shot("26-locked");
@@ -547,6 +602,7 @@ void testPages() {
   check(r.A->playing() && !r.has("Volumes") && r.A->livePlay().waiting() == wait, "then page, Play and list do nothing");
   r.strip->keys.clear();
   r.touch({{1, 40, 30}});
+  r.settle(1.2);
   r.lift();
   check(r.strip->keys.size() == 1, "Escape works");
   r.tap("Lock");
@@ -583,6 +639,21 @@ void testPlain() {
   r.shot("33-mac-volumes");
   check(!r.has("Undo"), "until a page is picked");
   r.whole("the macOS bar");
+  r.app->frame().cmds.run("live.on");
+  r.settle(.3);
+  check(r.strip->signWords == "LIVE" && r.has("LIVE"), "macOS is asked to show the sign for its Esc; until it does it stands in Fortuan's part");
+  r.page("Launch");
+  r.shot("34-mac-live");
+  r.strip->canSign = true;
+  r.settle(.1);
+  r.app->engineReady();
+  r.settle(.1);
+  check(!r.has("LIVE") && r.has("Play"), "then only there");
+  r.shot("35-mac-live-on-esc");
+  r.whole("the macOS bar in Live");
+  r.app->frame().cmds.run("live.on");
+  r.settle(.3);
+  check(r.strip->signWords.empty(), "after Live Esc is back");
 }
 
 // ============================================================================================ T1Bridge's side, pretended
@@ -590,6 +661,10 @@ struct Service {
   std::string path;
   int listener = -1, client = -1;
   uint64_t features = 0x27;
+  using Clock = std::chrono::steady_clock;
+  Clock::time_point said{};       // when the last touch was sent; the first picture after it stops the clock
+  double took = -1;
+  long long sentPx = 0;
   bool answers = true;
   std::atomic<bool> stop{false}, hold{false}, drop{false};
   std::mutex mu;
@@ -665,6 +740,9 @@ struct Service {
         if (!w || !h || x + w > 2170 || y + h > 60) { wrong += "a rectangle; "; continue; }
         for (uint32_t r = y; r < y + h; ++r) std::memcpy(&glass[r * 2170 + x], bufs[buf] + (r * 2170 + x) * 4, w * 4);
       }
+      if (said != Clock::time_point{}) took = std::chrono::duration<double, std::milli>(Clock::now() - said).count(), said = {};
+      sentPx = 0;
+      for (uint32_t i = 0; i < count; ++i) sentPx += (long long)u32(40 + i * 16) * u32(44 + i * 16);
       ++frames;
       late.push_back({buf, u64(20)});
     } else {
@@ -696,7 +774,7 @@ struct Service {
       if (!hold) { for (auto& [id, f] : std::exchange(late, {})) release(id, f); }
       std::vector<std::vector<uint8_t>> s;
       { std::lock_guard<std::mutex> l(mu); s.swap(say); }
-      for (auto& v : s) send(0x9002, v, 0);
+      for (auto& v : s) { { std::lock_guard<std::mutex> l(mu); said = Clock::now(); } send(0x9002, v, 0); }
     }
   }
   void touch(const std::vector<tbar::Finger>& f, bool fnKey = false, bool tip = true) {
@@ -730,7 +808,11 @@ void testService() {
   fs::remove(left);
   Rig r(dir + "/app");
   r.open();
-  tbar::T1Options o{sock, dark, "touch '" + left + "'"};
+  const std::string sys = dir + "/sys", keys = sys + "/leds/spi::kbd_backlight";
+  fs::create_directories(keys);
+  std::ofstream(keys + "/max_brightness") << 1000;
+  std::ofstream(keys + "/brightness") << 250;
+  tbar::T1Options o{sock, dark, sys, "touch '" + left + "'"};
   r.app->setTouchBar(tbar::makeT1Strip(o));
   r.settle(.1);
   Service s(sock);
@@ -760,6 +842,42 @@ void testService() {
   check(until(r, [&] { std::lock_guard<std::mutex> l(s.mu); return std::all_of(s.glass.begin(), s.glass.end(), [](uint32_t p) { return (p & 0xffffff) == 0; }); }), "the dark file darkens it");
   fs::remove(dark);
   check(until(r, [&] { std::lock_guard<std::mutex> l(s.mu); return s.glass[30 * 2170 + 40] != 0xff000000; }), "and it comes back with the screen");
+  {  // the slider while the window is busy: 40 ms go by before the app hears of a touch
+    const auto brightness = [&](int v) { std::ofstream(keys + "/brightness") << v; };
+    brightness(250);
+    { std::lock_guard<std::mutex> l(s.mu); s.acts.clear(); }
+    const float x = r.mid("Keys");
+    s.touch({{5, x, 30}});
+    s.touch({{5, x - 10, 30}});
+    check(until(r, [&] { return r.app->touchBar()->sliding(); }), "a slider on the glass");
+    until(r, [] { return false; }, .1);
+    double worst = 0, sum = 0;
+    long long most = 0;
+    for (int i = 1; i <= 25; ++i) {
+      { std::lock_guard<std::mutex> l(s.mu); s.took = -1; }
+      s.touch({{5, x - 10 - 4 * (float)i, 30}});
+      std::this_thread::sleep_for(std::chrono::milliseconds(40));  // nobody calls the app
+      std::lock_guard<std::mutex> l(s.mu);
+      if (s.took < 0) s.took = 1000;
+      worst = std::max(worst, s.took), sum += s.took, most = std::max(most, s.sentPx);
+    }
+    std::printf("     from the touch to the picture: %.2f ms, at most %.2f ms, %lld of 130200 pixels\n", sum / 25, worst, most);
+    check(worst < 20 && most < 60 * 60, "it follows the finger without the app");
+    {
+      std::lock_guard<std::mutex> l(s.mu);
+      const float v = .5f - 55 / 240.f;
+      check(s.acts.size() > 10 && s.acts.back() == std::vector<uint8_t>{6, 0, (uint8_t)std::lround(v * v * 100)}, "and the light goes with it: " + std::to_string(s.acts.size()) + " times, last " + std::to_string(s.acts.empty() ? -1 : s.acts.back().back()) + " %");
+    }
+    s.touch({});
+    check(until(r, [&] { return !r.app->touchBar()->sliding() && sameGlass(r, s); }), "after it the glass is as it should be");
+    brightness(1000);  // somebody else made it bright
+    until(r, [] { return false; }, .1);
+    s.touch({{6, x - 40, 30}});
+    s.touch({});
+    until(r, [] { return false; }, .3);
+    std::lock_guard<std::mutex> l(s.mu);
+    check(s.acts.back().back() == 88, "a step starts from how bright it is: " + std::to_string(s.acts.back().back()) + " %");
+  }
   s.drop = true;
   const int had = s.hellos;
   check(until(r, [&] { return s.hellos > had && sameGlass(r, s); }), "a service that was started again gets everything again");
@@ -774,12 +892,13 @@ void testService() {
   check(until(r, [&] { return sameGlass(r, s); }), "and Fortuan is next");
   r.app->setTouchBar(nullptr);
   check(s.wrong.empty(), "every message was right " + s.wrong);
+  fs::remove_all(sys);  // Linux calls the lamp "spi::kbd_backlight", and GitHub keeps no file with a ':' in its name
 }
 
 void showOn(const std::string& sock) {
   Rig r(gOut + "/live");
   r.open();
-  r.app->setTouchBar(tbar::makeT1Strip({sock, "", ""}));
+  r.app->setTouchBar(tbar::makeT1Strip({sock, "", "/nowhere", ""}));
   r.A->play(60);
   for (int i = 0; i < 600; ++i) { r.frame(); std::this_thread::sleep_for(std::chrono::milliseconds(16)); }
   std::printf("playhead at %.2f\n", r.A->playBeat());

@@ -322,7 +322,10 @@ class Window {
   bool needsFrame(double now) const;
   // task SPB: the first half of a frame: due wakes, animation ticks, layout. false = the picture on the screen is still
   // right, so the platform takes no drawable and presents nothing. A draw() with the same size and time goes on from here.
-  bool prepare(int widthPx, int heightPx, float scale, double now);
+  // hold (Energy saver, Fewer frames): between two real pictures only the moving lines may go on. Ticks run, but layout and what
+  // is dirty wait, and draw() then copies the last picture and lays the lines over it.
+  bool prepare(int widthPx, int heightPx, float scale, double now, bool hold = false);
+  bool linesMove(double now) const { return now - fLineAt < 0.25 && now >= fLineAt; }  // an overlay's line moved a moment ago
   // one colour filter over the whole picture (Night, dim when idle), on the copy to the screen: nothing is painted again
   void setVeil(sk_sp<SkColorFilter> f) { if (f == fVeil) return; fVeil = std::move(f); fPresent = true; fHost.requestFrame(); }
   bool veiled() const { return fVeil != nullptr; }
@@ -359,7 +362,7 @@ class Window {
   std::function<void()> keysTaken;  // one of them took the keyboard just now
   bool keyButton(const KeyEvent& e);  // before key(): a key that is a button of the mouse where the pointer is becomes a press there
   uint32_t mods() const { return fMods; }  // the keys held at the last pointer event (kShift...)
-  View* captured() const { return fCapture; }
+  View* captured() const { return View::alive(fCapture) ? fCapture : nullptr; }  // never one that was freed without the window hearing of it
   void grab(View* v) { fCapture = v; }  // the button that is down belongs to v from here on (inside onHold)
   // A press that rests on a view for half a second without moving (the bars' buttons: then everything on them can be moved).
   // holds(v) = it may; onHold runs once, and the press ends without a click
@@ -579,7 +582,9 @@ class Window {
   bool fInOverlays = false;
   SkMatrix fOverlayBase;  // the target's own matrix while the overlays are painted
   bool shown(const View* v) const;
-  bool step(int widthPx, int heightPx, float scale, double now);
+  bool step(int widthPx, int heightPx, float scale, double now, bool hold = false);
+  bool linesFit() const;  // no scrolling view with a moving line waits to be painted anew
+  void present(SkCanvas* target, double now);
   void setHover(View* v);
   void runWakes();
   void showTip();
@@ -673,7 +678,8 @@ class Window {
   float fScale = 1;
   double fNow = 0;
   sk_sp<SkSurface> fBacking;
-  bool fPresent = true, fPrepared = false;
+  bool fPresent = true, fPrepared = false, fHeld = false;
+  double fLineAt = -1e9;
   sk_sp<SkColorFilter> fVeil;
   std::vector<View*> fOverlays;
   std::vector<Shortcut> fShortcuts;

@@ -384,7 +384,7 @@ int main(int argc, char** argv) {
   auto steps = [&] { int n = 0; std::ifstream(out + "/state/cortex-train/steps.txt") >> n; return n; };
   check(steps() == 0, "nothing runs meanwhile");
   app->arrangement()->stop();
-  const bool started = until([&] { return T.live().canHear; });
+  const bool started = until([&] { return T.live().canHear; }, 40);  // the null device hears the song itself: eight seconds after its last echo, 11 to 13 here, more on a busy machine
   check(started, "it starts when the song stops, and has a first version: " + T.live().line);
   png("train-running");
   check(box()->part() >= 0 && has(box()->line(), "minutes left"), "the page tells how long: " + box()->line());
@@ -422,7 +422,7 @@ int main(int argc, char** argv) {
     app->arrangement()->play(0);
     check(until([&] { return has(T.live().line, "Paused while the song"); }), "the song takes over: " + T.live().line);
     app->arrangement()->stop();
-    check(until([&] { return steps() > sung + 5; }), "some seconds after the last note it goes on by itself");
+    check(until([&] { return steps() > sung + 5; }, 40), "some seconds after the last note it goes on by itself");
     mic->listen(song()->tracks[0].id, false);  // the null device's input is its own output: Cortex would hear itself below
   }
 

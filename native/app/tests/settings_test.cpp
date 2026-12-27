@@ -306,7 +306,9 @@ void testApplied(const std::string& out) {
   check(ui::Tween::instant && !ui::texturesOn && ui::MeterView::rate == 15, "Lightest look: no lights, texture or motion, slower meters");
   P.set("performance.lightest", Json(false));
   check(!ui::Tween::instant && ui::texturesOn && ui::MeterView::rate == 30, "Lightest look off again");
-  a.appShown(false); check(ui::MeterView::rate == 8, "In the back: meters rest"); a.appShown(true); check(ui::MeterView::rate == 30, "In front: full rate");
+  a.appShown(false); check(ui::MeterView::rate == 30, "In the back: full rate as it comes"); a.appShown(true);
+  P.set("performance.backgroundRest", Json(true));
+  a.appShown(false); check(ui::MeterView::rate == 8, "Rest behind: meters rest"); a.appShown(true); check(ui::MeterView::rate == 30, "In front: full rate");
   // the Mixer's levels and pictures: as fast as the screen, or what the one drop-down says (Ilja, 23 Dec 2026)
   check(P.text("performance.mixerRate") == "display" && ui::MixerRate::hz == 0, "Mixer levels: as fast as the screen to start with");
   P.set("performance.mixerRate", Json("60")); check(ui::MixerRate::hz == 60 && ui::MeterView::rate == 30, "Mixer levels 60 a second: only the Mixer's");
@@ -314,6 +316,7 @@ void testApplied(const std::string& out) {
   P.set("performance.lightest", Json(true)); check(ui::MixerRate::hz == 15, "Lightest look: the Mixer's levels 15 a second too");
   P.set("performance.lightest", Json(false));
   a.appShown(false); check(ui::MixerRate::hz == 8, "In the back: the Mixer rests too"); a.appShown(true);
+  P.reset("performance.backgroundRest");
   P.reset("performance.mixerRate"); check(ui::MixerRate::hz == 0, "Mixer levels: as fast as the screen again");
   P.set("performance.frameLimit", Json("30"));
   r.frame();

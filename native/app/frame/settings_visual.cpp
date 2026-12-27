@@ -281,7 +281,7 @@ const std::vector<SubDef>& subDefs() {
       {"keys", "Keys", {"Your keyboard"}, true},
       {"keys", "Mouse tools", {"Mouse tools"}, true},
       {"keys", "Macro devices", {"Macro devices"}, true},
-      {"arrange", "Arrangement", {"Grid", "Loop", "Live", "Zoom and scroll", "Time clock"}},
+      {"arrange", "Arrangement", {"Grid", "Loop", "Live", "How Live shows", "Zoom and scroll", "Time clock"}},
       {"arrange", "Playing and clips", {"Stop, solo and record", "New clips"}},
       {"arrange", "Playhead", {"Following playhead", "Playhead marker", "Playhead line", "Playhead shows", "Playhead and mouse"}, true},
       {"audio", "Sound card", {"Sound card", "Recording input", "Recording delay", "Running now"}},
@@ -292,7 +292,7 @@ const std::vector<SubDef>& subDefs() {
       {"project", "", {"Current project", "New songs", "Autosave and backups", "Files", "Time Machine"}},
       {"export", "File", {"Preset", "File", "What to export"}},
       {"export", "Loudness and extras", {"Loudness", "The same file every time", "Extra files and name"}},
-      {"performance", "", {"Drawing", "Sound engine", "Measure"}},
+      {"performance", "", {"Energy saver", "Drawing", "Sound engine", "Measure"}},
       {"developer", "", {"Workshop", "Help and repair"}},
   };
   return v;

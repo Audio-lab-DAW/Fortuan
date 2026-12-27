@@ -440,7 +440,7 @@ void LoopButton::passAt(double pass, int turns) {
   float fill = 0, turn = 0;
   if (pass >= 0) {
     fill = std::round((float)std::min(pass, 1.0) * bounds().width() * 2) / 2;
-    if (!Tween::instant) { const double t = pass * std::max(1, turns); turn = (float)(t - std::floor(t)); }
+    if (!standing()) { const double t = pass * std::max(1, turns); turn = (float)(t - std::floor(t)); }
   }
   // a step that nobody can see is not drawn: the way round is 30 points long
   const float d = std::fabs(turn - fTurn);
@@ -518,7 +518,7 @@ void MetroButton::beatAt(double beat, bool swing) {
   if (!swing && !fSwing) return;  // it stands, or it swings once under the pointer
   fSwing = swing;
   if (swing) fHover = false;
-  to(swing && !Tween::instant ? kWide * (float)std::cos(beat * 3.14159265358979) : kRest);  // at each beat it is at one end, as a real one
+  to(swing && !standing() ? kWide * (float)std::cos(beat * 3.14159265358979) : kRest);  // at each beat it is at one end, as a real one
 }
 
 void MetroButton::hoverChanged() {
@@ -612,7 +612,7 @@ void AskButton::hoverChanged() {
 }
 
 void AskButton::stir() {
-  if (Tween::instant || fMoves || !window() || hovered()) return;
+  if (standing() || fMoves || !window() || hovered()) return;
   fMoves = true;
   fMove = fDrawn = -1;
   animate();

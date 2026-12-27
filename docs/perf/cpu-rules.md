@@ -56,6 +56,10 @@ From our own traces (perf-layerize notes, task PR3/PCU) and the browser docs:
 5. For anything per frame: one `python3 tools/perf/frame_budget.py --ab old.html new.html --size small` and, if it moves,
    `raf_census.py` / `style_trace.py` / `layer_census.py` (docs/perf/plan.md, 'The harness'). Put the numbers in the PR.
 
+**Native app: follow the Energy saver** (27 Dec 2026, docs/native-ui/energy-saver.md). Off, everything runs at full speed. A new meter,
+picture, move, glass or background job reads what the saver says: `AppCore::energy()` (`core/energy.h`), or in drawing code
+`MeterView::gapNow()`, `ui::glassLook()`, `ui::standing()`. Never your own check of the battery.
+
 ## 4. The ratchet check
 
 `tools/perf/cpu_rules_check.py` counts the costly building blocks in index.html (timers, frame requests, canvases, observers,

@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <utility>
 
 #include "arrange/draw_util.h"
 #include "frame/json.h"
@@ -17,6 +18,8 @@
 #include "include/effects/SkGradientShader.h"
 #include "yoga/Yoga.h"
 #include "core/ui/win_tab.h"
+#include "core/ui/anim.h"
+#include "core/ui/glass_windows.h"
 #include "core/safe_text.h"
 
 namespace fn::ui {
@@ -24,12 +27,14 @@ namespace fn::ui {
 namespace {
 constexpr float kTop = -24, kSilent = -104, kHead = 28, kMinW = 240, kMinH = 120;
 constexpr double kHoldOn = 1.8;  // seconds the pictures stay after the sound ended
+constexpr double kSlide = .14, kStay = .4, kFirst = 2;  // the row: its slide, how long it waits after the pointer left, after opening
+constexpr float kRest = .55f, kSolid = .86f;            // how much of the ground is there: the pointer away, on it
 constexpr int kP = song::LiveSpectrum::P;
 
 const Icon kAdd{16, {{"M8 3v10M3 8h10", 1.6f}}};
 const Icon kView{20, {{"M10 3a7 7 0 1 0 0 14c1.3 0 1.7-1 1.1-1.9-.6-1 .1-2.1 1.3-2.1H14a3 3 0 0 0 3-3c0-3.9-3.1-7-7-7z", 1.6f}, {"M6.6 9v.1M9.6 6.4v.1M13 8v.1", 2}}};
 const Icon kDock{20, {{"M4.5 4h11A1.5 1.5 0 0 1 17 5.5v9a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 14.5v-9A1.5 1.5 0 0 1 4.5 4z", 1.6f}, {"M3 12.2h14", 1.6f}, {"M4.2 13.6h11.6v1.4H4.2z", 0}}};
-const Icon kPin{16, {{"M10.2 2.3 13.7 5.8 11.6 6.6 9.3 8.9 9.6 11.9 8.6 12.9 3.1 7.4 4.1 6.4 7.1 6.7 9.4 4.4z", 1.6f}, {"M5.6 10.4 2.4 13.6", 1.6f}}};
+const Icon kMore{16, {{"M3.5 8h.01M8 8h.01M12.5 8h.01", 2.4f}}};
 const Icon kClose{16, {{"M4 4l8 8M12 4l-8 8", 1.6f}}};
 
 const std::vector<std::pair<const char*, const char*>> kColours = {
@@ -129,10 +134,12 @@ class HeadBtn : public Button {
     height(22);
     shrink(0);
     padding(0, 0);
+    YGNodeStyleSetMinHeight(node(), 22);
     tip = std::move(t);
     fLabel->setHidden(true);
   }
   float quiet = 0.8f;
+  static constexpr float kWordSize = 10.5f;
   void paint(SkCanvas* c, const Ctx& x) override {
     const SkRect b = bounds();
     Lit lit(this, c, x);
@@ -142,7 +149,7 @@ class HeadBtn : public Button {
     if (fOn) lit.edge(b, ctlCorner(6), true);
     const SkColor ink = fOn ? 0xffbcd6ff : withAlpha(0xffdfe2ec, hovered() ? 1 : quiet);
     if (fIc) { drawIcon(c, *fIc, SkRect::MakeXYWH(b.centerX() - 7, b.centerY() - 7, 14, 14), ink); return; }
-    SkFont f = x.text.inter(600, 10.5f);
+    SkFont f = x.text.inter(600, kWordSize);
     const std::string& s = fLabel->text();
     const float w = utf8::width(f, s);
     utf8::draw(c, s, b.centerX() - w / 2, b.centerY() + 3.8f, f, fillP(ink));
@@ -155,11 +162,13 @@ class HeadBtn : public Button {
 
 class ModBtn : public HeadBtn {  // a module's switch; dragged over another one it takes its place
  public:
-  ModBtn(AnalyserView* v, const AnaModule& m, bool on)
-      : HeadBtn("", &m.icon, 22, std::string(m.name) + ": " + m.what + ". Click to show or hide, drag to change the order.", nullptr), fV(v), fId(m.id) {
-    quiet = 0.38f;
+  // word > 0: its name in that width (the floating analyser's row), else its icon
+  ModBtn(AnalyserView* v, const AnaModule& m, bool on, float word = 0)
+      : HeadBtn(word > 0 ? m.name : "", word > 0 ? nullptr : &m.icon, word > 0 ? word : 22, std::string(m.name) + ": " + m.what + ". Click to show or hide, drag to change the order.", nullptr), fV(v), fId(m.id) {
+    quiet = word > 0 ? 0.62f : 0.38f;
     setOn(on);
   }
+  std::string describe() const override { return tip; }
   const std::string& module() const { return fId; }
   bool pointer(const PointerEvent& e, SkPoint p) override {
     if (e.button != 0) return false;
@@ -207,9 +216,33 @@ class Chip : public Button {  // a source: its colour and name; a click takes it
     c->restore();
   }
   static float wide(const std::string& s) { return 19 + 6.4f * (float)s.size(); }
+  static float wide(const TextKit& t, const std::string& s) { return 20 + std::ceil(utf8::width(t.inter(600, 11), s)); }
 
  private:
   SkColor fCol;
+};
+
+// a cheap soft shadow (three flat steps, no blur: the CPU rules), as a menu's
+void softShadow(SkCanvas* c, const SkRect& r, float rad, float a, bool light) {
+  for (int i = 3; i >= 1; --i)
+    c->drawRRect(SkRRect::MakeRectXY(r.makeOffset(0, 1.f + i).makeOutset(i * 1.5f, i * 1.5f), rad + i * 1.5f, rad + i * 1.5f),
+                 fillP(SkColorSetARGB((U8CPU)((light ? 14 : 30) * a), 0, 0, 0)));  // colour: a shadow
+}
+
+// The buttons of a floating analyser: a small bar of its own outside the picture. Away it is hidden, so a press there goes to
+// what is behind. A press beside its buttons takes the analyser (AnalyserView::pointer).
+class AnaRow : public View {
+ public:
+  AnaRow() { row().alignItems(1).gap(2).padding(0, 6); outset = 9; lightRoom = true; cursor = Cursor::Move; }
+  float slide = 0;
+  void paint(SkCanvas* c, const Ctx& x) override {
+    const SkRect b = bounds().makeOffset(0, slide);
+    const float q = ctlCorner(8);
+    softShadow(c, b, q, 1, x.th.light);
+    c->drawRRect(SkRRect::MakeRectXY(b, q, q), fillP(x.th.flat ? x.th.panel : x.th.panel2));
+    c->drawRRect(SkRRect::MakeRectXY(b.makeInset(.5f, .5f), q, q), lineP(ui::winEdge(x.th.line)));
+  }
+  std::string describe() const override { return "Analyser buttons"; }
 };
 }  // namespace
 
@@ -217,10 +250,10 @@ const std::vector<AnaModule>& anaModules() {
   static const std::vector<AnaModule> m = {
       {"spec", "Spectrum", "How loud each pitch is right now, bass on the left", {20, {{"M2 15c3 0 3-10 6-10s3 7 6 7 2-3 4-3", 1.6f}}}},
       {"sgram", "Spectrogram", "Pitch over time: bass at the bottom, the newest sound at the right", {20, {{"M3 16V4M7 16V7M11 16V5M15 16V9M3 16h14", 1.6f}}}},
-      {"stereo", "Stereo field", "Left against right: a vertical line is mono, a wide cloud is wide", {20, {{"M10 3l7 7-7 7-7-7zM10 3v14", 1.6f}}}},
-      {"wave", "Waveform", "Scrolling waveform with bar lines", {20, {{"M2 10h2l2-5 3 10 3-8 2 6 2-3h2", 1.6f}}}},
+      {"stereo", "Stereo", "Left against right: a vertical line is mono, a wide cloud is wide", {20, {{"M10 3l7 7-7 7-7-7zM10 3v14", 1.6f}}}},
+      {"wave", "Wave", "Scrolling waveform with bar lines", {20, {{"M2 10h2l2-5 3 10 3-8 2 6 2-3h2", 1.6f}}}},
       {"loud", "Loudness", "Momentary, short-term and integrated loudness of the master", {20, {{"M5 17V7M9 17V3M13 17V9M17 17V12", 1.6f}}}},
-      {"corr", "Correlation", "+1 is mono, 0 is wide, below 0 cancels in mono", {20, {{"M3 10h14M10 6v8M3 7v6M17 7v6", 1.6f}}}}};
+      {"corr", "Phase", "How well left and right agree, the correlation: +1 is mono, 0 is wide, below 0 cancels in mono", {20, {{"M3 10h14M10 6v8M3 7v6M17 7v6", 1.6f}}}}};
   return m;
 }
 static const AnaModule& moduleOf(const std::string& id) {
@@ -308,28 +341,67 @@ static void allModules(AnaState& s) {  // every module once, unknown ones out; a
   if (!s.count()) for (auto& m : s.mods) if (m.first == "spec") m.second = true;
 }
 
-void Analysers::show() {
-  if (!fList.empty()) return;
-  auto s = std::make_shared<AnaState>();
+SkPoint Analysers::home() const {
   Window* w = window ? window() : nullptr;
-  s->x = w ? std::max(20.f, w->size().width() - 520) : 20;
+  return {w ? std::max(20.f, w->size().width() - 520) : 20, 90};
+}
+
+void Analysers::open(std::vector<std::string> src, bool self) {
+  auto s = fLast ? fLast : std::make_shared<AnaState>();
+  if (!fLast) { s->x = home().x(); s->y = home().y(); }
+  fLast = nullptr;
+  if (self) s->dock = "float";  // a strip that comes by itself would push the arrangement about
+  s->src = std::move(src);
   allModules(*s);
   fList.push_back(std::move(s));
+  fSelf = self;
+  fFresh = !self;
+  changed(true);
+}
+
+void Analysers::show() {
+  if (fList.empty()) open({"@master"}, false);
+  else byHand();
+}
+
+void Analysers::closeAll() {
+  if (fList.empty()) return;
+  fLast = fList[0];
+  fList.clear();
+  fSelf = false;
   changed(true);
 }
 
 void Analysers::toggle(const std::string& track) {
-  if (!fList.empty()) {
-    fList.clear();
-    changed(true);
-    return;
-  }
-  show();
-  if (!track.empty()) fList[0]->src.push_back(track);
+  if (!fList.empty()) { closeAll(); return; }
+  std::vector<std::string> src{"@master"};
+  if (!track.empty()) src.push_back(track);
+  open(std::move(src), false);
 }
 
+void Analysers::showOf(const std::vector<std::string>& src) {
+  if (src.empty()) return;
+  if (fList.empty()) { open(src, false); return; }
+  if (fList[0]->src == src && !fSelf) { closeAll(); return; }
+  fList[0]->src = src;
+  fSelf = false;
+  changed(true);
+}
+
+void Analysers::come(const std::string& track) {
+  std::vector<std::string> src{"@master"};
+  if (track != src[0]) src.push_back(track);
+  if (fList.empty()) { open(src, true); return; }
+  if (!fSelf || fList[0]->src == src) return;  // the user's own: it stays as it is
+  fList[0]->src = src;
+  changed(true);
+}
+void Analysers::leave() { if (fSelf) closeAll(); }
+
 void Analysers::close(const std::string& id) {
+  for (auto& s : fList) if (s->id == id) fLast = s;
   fList.erase(std::remove_if(fList.begin(), fList.end(), [&](auto& s) { return s->id == id; }), fList.end());
+  fSelf = false;
   changed(true);
 }
 
@@ -426,23 +498,33 @@ void Analysers::place() {
   Window* w = window ? window() : nullptr;
   if (!w) return;
   fPlace = false;
+  std::vector<AnaState*> stands;
   for (auto* v : std::vector<AnalyserView*>(fViews)) {
+    // a floating one that goes on floating stays the same view, so its row does not blink when a source comes or goes
+    if (v->fDock == "float" && v->floating() && std::find(fList.begin(), fList.end(), v->fKeep) != fList.end()) { stands.push_back(v->fKeep.get()); v->again(); continue; }
     fViews.erase(std::remove(fViews.begin(), fViews.end(), v), fViews.end());
     v->fGone = true;
     if (v->parent()) v->parent()->removeChild(v);
     else w->closeLayer(v);
   }
   for (auto& s : fList) {
+    if (std::find(stands.begin(), stands.end(), s.get()) != stands.end()) continue;
     View* to = s->dock == "top" ? top : s->dock == "bottom" ? bottom : s->dock == "left" ? left : s->dock == "right" ? right : nullptr;
     auto v = std::make_unique<AnalyserView>(*this, s);
-    fViews.push_back(v.get());
+    AnalyserView* a = v.get();
+    fViews.push_back(a);
     if (to) to->addChild(std::move(v));
-    else w->openLayer(std::move(v), {s->x, s->y}, false, false);
+    else {
+      w->openLayer(std::move(v), {s->x, s->y}, false, false);
+      w->watchPointer(a);
+      if (fFresh) a->comeOut(kFirst);
+    }
   }
+  fFresh = false;
   for (auto it = fSrc.begin(); it != fSrc.end();) {  // sources nobody shows
     bool used = false;
     for (auto& s : fList) used |= std::find(s->src.begin(), s->src.end(), it->first) != s->src.end();
-    used |= onVisual && it->first == "@master";
+    used |= (onVisual || fMini) && it->first == "@master";
     it = used ? std::next(it) : fSrc.erase(it);
   }
 }
@@ -450,7 +532,7 @@ void Analysers::place() {
 void Analysers::ask(double now) {
   std::string ids;
   std::vector<std::string> had;
-  if (onMaster || onVisual) { had.push_back("@master"); ids = "@master"; }
+  if (onMaster || onVisual || fMini) { had.push_back("@master"); ids = "@master"; }
   for (auto& s : fList)
     for (auto& k : s->src)
       if (std::find(had.begin(), had.end(), k) == had.end() && had.size() < 8) { had.push_back(k); ids += (ids.empty() ? "" : ",") + k; }
@@ -465,16 +547,17 @@ bool Analysers::sounding(const std::string& src, double now) const {
 
 bool Analysers::step(double now, double beat, bool playing) {
   if (fPlace) place();
-  if (fList.empty() && fAsked.empty() && !onMaster && !onVisual) return false;
+  fMini = wantsMini();
+  if (fList.empty() && fAsked.empty() && !onMaster && !onVisual && !fMini) return false;
   ask(now);
   std::vector<song::LiveSpectrum> in;
   song::Engine* e = engine ? engine() : nullptr;
-  const bool any = e && e->spectra(in), got = any && (!fList.empty() || onVisual);
+  const bool any = e && e->spectra(in), got = any && (!fList.empty() || onVisual || fMini);
   if (any && onMaster) for (auto& s : in) if (s.id == "@master") onMaster(s);
   if (got)
     for (auto& s : in) {
       const bool also = onVisual && s.id == "@master";
-      bool used = also;
+      bool used = also || (fMini && s.id == "@master");
       for (auto& l : fList) used |= std::find(l->src.begin(), l->src.end(), s.id) != l->src.end();
       if (!used) continue;
       AnaSource& to = source(s.id);
@@ -483,7 +566,10 @@ bool Analysers::step(double now, double beat, bool playing) {
     }
   bool active = false;
   for (auto& [k, s] : fSrc) active |= now - s.act < kHoldOn;
-  if ((got && active) || active != fWasActive) for (auto* v : fViews) v->report(std::clamp(now - fNow, 0.0, 0.1));
+  if ((got && active) || active != fWasActive) {
+    for (auto* v : fViews) v->report(std::clamp(now - fNow, 0.0, 0.1));
+    if (onMini && fMini) onMini();
+  }
   if (got) fNow = now;
   fWasActive = active;
   return active;
@@ -529,10 +615,16 @@ void RingPicture::paint(SkCanvas* c, const SkRect& r, uint64_t have, int keep, c
 
 // ============================================================================================ one analyser
 
-AnalyserView::AnalyserView(Analysers& a, std::shared_ptr<AnaState> st) : fA(a), fKeep(std::move(st)), fS(*fKeep), fId(fS.id) {
+AnalyserView::AnalyserView(Analysers& a, std::shared_ptr<AnaState> st) : fA(a), fKeep(std::move(st)), fS(*fKeep), fId(fS.id), fDock(fS.dock) {
   AnaState& s = fS;
   clips = true;
-  if (floating()) { width(s.w); height(s.h); }
+  if (floating()) {
+    width(s.w); height(s.h);
+    stays = true;  // Escape: see key()
+    screen = true;  // it lies half see-through over anything: dark also in a light theme, or its writing could not be read
+    setGlass(glassIdOf("Analyser"));
+    cursor = Cursor::Move;
+  }
   else if (s.dock == "top" || s.dock == "bottom") height(s.dh);
   else { width(s.dw); grow(); }
   shrink(0);
@@ -541,39 +633,25 @@ AnalyserView::AnalyserView(Analysers& a, std::shared_ptr<AnaState> st) : fA(a), 
 }
 AnalyserView::~AnalyserView() { if (!fGone) fA.fViews.erase(std::remove(fA.fViews.begin(), fA.fViews.end(), this), fA.fViews.end()); }
 
-constexpr float kTabW = 0;  // its title is set into the window's upper line
-bool AnalyserView::wantsCompact(const Ctx*) const {
-  float need = 5 * 24 + 6 * 28 + 24 + kTabW;
-  for (auto& k : fS.src) need += Chip::wide(fA.name(k)) + 6;
-  return floating() && (fS.pin || fS.w < need || fS.h < 110);
+void AnalyserView::take(const std::string& src, bool in) {
+  auto it = std::find(fS.src.begin(), fS.src.end(), src);
+  if (in == (it != fS.src.end()) || (!in && fS.src.size() < 2) || (in && fS.src.size() >= 8)) return;
+  if (in) fS.src.push_back(src); else fS.src.erase(it);
+  fPeak.clear();
+  fA.byHand();
+  fA.changed(true);
 }
 
 void AnalyserView::build() {
+  ear = fRow = fHead = nullptr;
   clearChildren();
-  fCompact = wantsCompact(nullptr);
-  fHead = nullptr;
-  auto pinned = [this] {
-    fS.pin = !fS.pin;
-    if (Window* w = window()) w->notify(fS.pin ? "Pinned: this analyser stays on top and opens again next time." : "Unpinned.");
-    fA.changed(true);
-  };
+  if (floating()) { buildRow(); return; }
   auto closeIt = [this] { fA.close(fId); };
-  if (fCompact) {  // only two small buttons over the picture
-    fHead = add<View>();
-    fHead->row().gap(3).padding(5, 5).justify(2);
-    fHead->height(38);
-    YGNodeStyleSetPadding(fHead->node(), YGEdgeTop, 11);  // under its title, which is set into the window's line
-    auto small = [&](const Icon* ic, const char* t, std::function<void()> f) { auto* b = fHead->add<HeadBtn>("", ic, 22.f, t, std::move(f)); b->quiet = .55f; return b; };
-    if (fS.pin) small(&kPin, "Unpin", pinned)->setOn(true);
-    addFloatPill(this, "Analyser", closeIt, [this] { return menu(); });  // its name, gear and X float above the small picture
-    return;
-  }
   const bool side = fS.dock == "left" || fS.dock == "right";
   fHead = add<View>();
   fHead->row().alignItems(1).gap(1).padding(3, 6);
   if (side) fHead->wrap();
-  else fHead->height(floating() ? kHead + 9 : kHead);
-  if (floating()) YGNodeStyleSetPadding(fHead->node(), YGEdgeTop, 12);
+  else fHead->height(kHead);
   View* names = fHead->add<View>();
   names->row().alignItems(1).gap(6);
   names->clips = true;
@@ -582,13 +660,7 @@ void AnalyserView::build() {
   names->minWidth(0);
   for (auto& k : fS.src) {
     const std::string n = fA.name(k);
-    auto* ch = names->add<Chip>(n, fA.color(k), [this, k] {
-      if (fS.src.size() < 2) return;
-      fS.src.erase(std::remove(fS.src.begin(), fS.src.end(), k), fS.src.end());
-      fPeak.clear();
-      fA.changed(true);
-    });
-    ch->width(Chip::wide(n)).shrink(0);
+    names->add<Chip>(n, fA.color(k), [this, k] { take(k, false); })->width(Chip::wide(n)).shrink(0);
   }
   for (auto& [k, on] : fS.mods) fHead->add<ModBtn>(this, moduleOf(k), on);
   auto btn = [&](const char* text, const Icon* ic, float w, const char* t, std::function<void()> f) { return fHead->add<HeadBtn>(text, ic, w, t, std::move(f)); };
@@ -601,19 +673,172 @@ void AnalyserView::build() {
   btn("Peak", nullptr, 36, "Peak line on spectrum", [this] { fS.hold = !fS.hold; fPeak.clear(); fA.changed(false); fBuild = true; animate(); })->setOn(fS.hold);
   menuBtn(&kView, "Colours and spectrum height", &AnalyserView::viewMenu);
   menuBtn(&kDock, "Where the analyser sits: a floating window, or a strip along one side", &AnalyserView::dockMenu);
-  if (!floating()) { btn("", &kClose, 24, "Close", closeIt); return; }
-  btn("", &kPin, 24, "Pin: stays on top and opens again next time", pinned);
-  addFloatPill(this, "Analyser", closeIt, [this] { return menu(); });  // floating above it: the small Analyser has no row
+  btn("", &kClose, 24, "Close", closeIt);
 }
 
-bool AnalyserView::tick(double) {  // the title row is made again outside its own buttons' clicks
-  if (fBuild) { fBuild = false; build(); invalidate(); }
-  return false;
+// ---- the floating one's row: the sources, the pictures as words, more, close
+void AnalyserView::buildRow() {
+  Window* w = window() ? window() : fA.window ? fA.window() : nullptr;
+  if (!w) return;
+  constexpr float kPad = 6, kGap = 2, kBtn = 24;
+  const TextKit& t = w->text();
+  auto* r = add<AnaRow>();
+  fRow = ear = r;
+  YGNodeStyleSetPositionType(r->node(), YGPositionTypeAbsolute);
+  r->height(kRowH);
+  std::vector<float> chips;
+  float names = 0, rest = 2 * kPad + 2 * kBtn + kGap + 9 + kGap;
+  for (auto& k : fS.src) { chips.push_back(std::min(130.f, Chip::wide(t, fA.name(k)))); names += chips.back() + kGap; }
+  std::vector<float> words;
+  for (auto& m : fS.mods) {
+    words.push_back(std::ceil(utf8::width(t.inter(600, HeadBtn::kWordSize), std::string(moduleOf(m.first).name))) + 14);
+    rest += words.back() + kGap;
+  }
+  const float most = w->size().width() - 8;  // too many names for the window: they get shorter, their colours stay
+  if (names + rest > most) {
+    const float k = std::max(0.f, (most - rest) / names);
+    names = 0;
+    for (float& c : chips) { c = std::max(14.f, std::floor(c * k)); names += c + kGap; }
+  }
+  for (size_t i = 0; i < fS.src.size(); ++i) {
+    const std::string k = fS.src[i];
+    auto* ch = r->add<Chip>(fA.name(k), fA.color(k), [this, k] { take(k, false); });
+    ch->width(chips[i]).shrink(0);
+    if (fS.src.size() < 2) { ch->tip = "The only source: the menu with the three dots adds others"; ch->cursor = Cursor::None; }
+  }
+  auto* gap = r->add<View>();
+  gap->width(9).height(1).shrink(0);
+  for (size_t i = 0; i < fS.mods.size(); ++i) r->add<ModBtn>(this, moduleOf(fS.mods[i].first), fS.mods[i].second, words[i]);
+  auto at = std::make_shared<HeadBtn*>(nullptr);
+  *at = r->add<HeadBtn>("", &kMore, kBtn, "More: peak line, compare, colours, where it sits", [this, at] {
+    const SkRect b = (*at)->winRect();
+    openMenu(*window(), moreMenu(), {b.left(), b.bottom() + 3});
+  });
+  r->add<HeadBtn>("", &kClose, kBtn, "Close", [this] { fA.close(fId); });
+  fRowW = names + rest;
+  r->width(fRowW);
+  fRowFor = SkRect::MakeEmpty();
+  if (window()) placeRow(winRect().isEmpty() ? SkRect::MakeXYWH(fS.x, fS.y, fS.w, fS.h) : winRect());
+  setShow(fShow);
+}
+
+void AnalyserView::placeRow(const SkRect& at) {
+  if (!fRow || !window() || at == fRowFor) return;
+  fRowFor = at;
+  const SkSize S = window()->size();
+  const float k = fitScale(), over = -(kRowH + kRowGap);
+  fRowUnder = at.top() + over * k < 2;
+  float y = fRowUnder ? at.height() / k + kRowGap : over;
+  if (fRowUnder && at.bottom() + (kRowH + kRowGap) * k > S.height()) y = kRowGap;  // as tall as the window: over the picture
+  const float x = (std::clamp(at.left(), 4.f, std::max(4.f, S.width() - 4 - fRowW * k)) - at.left()) / k;
+  YGNodeStyleSetPosition(fRow->node(), YGEdgeLeft, x);
+  YGNodeStyleSetPosition(fRow->node(), YGEdgeTop, y);
+  setShow(fShow);
+  relayout();
+}
+
+void AnalyserView::again() {
+  width(fS.w); height(fS.h);
+  build();
+  if (Window* w = window()) {
+    const SkRect r = winRect();
+    if (std::fabs(r.left() - fS.x) > .5f || std::fabs(r.top() - fS.y) > .5f) w->placeLayer(this, {fS.x, fS.y});
+  }
+  relayout();
+  invalidate();
+}
+
+// ---- the row comes when the pointer is on the picture or close to it, and goes a moment after it has left, as the
+// keyboard piano's (keyboard/key_piano.cpp). The picture stands still; while it slides nothing is laid out.
+bool AnalyserView::nearIt(SkPoint p) const {
+  SkRect r = winRect();
+  if (fWant > 0 && fRow) {  // the way up to the buttons never leaves it
+    const float k = fitScale();
+    const SkRect f = fRow->frame();
+    r.join(SkRect::MakeXYWH(r.left() + f.left() * k, r.top() + f.top() * k, f.width() * k, f.height() * k));
+  }
+  if (!r.makeOutset(kNear, kNear).contains(p.x(), p.y())) return false;
+  const View* at = window()->viewAt(p);  // a menu, a dialog or another window lies over it here: the pointer is on that
+  while (at && at->parent()) at = at->parent();
+  return !at || at == this || at == window()->root();
+}
+
+bool AnalyserView::inUse() const {
+  const View* v = window()->captured();
+  while (v && v != this) v = v->parent();
+  return v != nullptr;
+}
+
+void AnalyserView::pointerAt(SkPoint p) {
+  if (!floating() || !window() || winRect().isEmpty()) return;
+  if (fShow > 0 && fDrag == None) placeRow(winRect());  // it was moved by its edge, or the window got another size
+  const bool other = window()->captured() && !inUse();  // something else is being dragged past it
+  if (inUse() || (nearIt(p) && !(other && fWant <= 0))) { fAwayAt = -1; open(true); return; }
+  if (fWant > 0 && fAwayAt < 0) { fAwayAt = now() + kStay; wakeAt(fAwayAt); }
+}
+
+void AnalyserView::wake(double t) {
+  if (fAwayAt < 0 || t < fAwayAt - .01 || !window()) return;
+  if (nearIt(window()->pointerPos())) { fAwayAt = -1; return; }
+  if (inUse() || window()->menuOpen(this)) { fAwayAt = t + kStay; wakeAt(fAwayAt); return; }
+  fAwayAt = -1;
+  open(false);
+}
+
+void AnalyserView::comeOut(double sec) {
+  if (!floating() || !window()) return;
+  placeRow(SkRect::MakeXYWH(fS.x, fS.y, fS.w, fS.h));
+  fRowFor = SkRect::MakeEmpty();  // the layer may stand a little elsewhere: looked at again when the pointer moves
+  fWant = 1;
+  setShow(1);
+  fAwayAt = now() + sec;
+  wakeAt(fAwayAt);
+}
+
+void AnalyserView::open(bool out) {
+  if (fWant == (out ? 1 : 0)) return;
+  fWant = out ? 1 : 0;
+  if (out) placeRow(winRect());
+  if (Tween::instant) { setShow(fWant); return; }
+  fLast = now();
+  animate();  // only while it slides (docs/perf/cpu-rules.md)
+}
+
+void AnalyserView::setShow(float v) {
+  if (!fRow) { fShow = v; return; }
+  invalidate();  // with the room it took until now
+  fShow = v;
+  const float e = eased();
+  auto* r = static_cast<AnaRow*>(fRow);
+  r->setHidden(v <= 0);
+  r->alpha = e;
+  r->slide = (1 - e) * (fRowUnder ? -8 : 8);
+  r->scrollOff = {0, r->slide};
+  const float x = YGNodeStyleGetPosition(r->node(), YGEdgeLeft).value;
+  outset = v <= 0 ? 0 : std::max({12.f, kRowH + kRowGap + 10, x + fRowW - fS.w + 10, -x + 10});
+  invalidate();
+}
+
+void AnalyserView::stilled() { fWant = 0; fAwayAt = -1; setShow(0); }
+
+bool AnalyserView::tick(double t) {
+  if (fBuild) { fBuild = false; build(); invalidate(); }  // made again outside its own buttons' clicks
+  if (fShow == fWant) return false;
+  const float step = float(std::clamp(t - fLast, 0., .05) / kSlide);
+  fLast = t;
+  setShow(fWant > fShow ? std::min(fWant, fShow + step) : std::max(fWant, fShow - step));
+  return fShow != fWant;
+}
+
+bool AnalyserView::key(const KeyEvent& e) {
+  if (!e.down || e.key != Key::Escape || !floating() || fA.byItself()) return false;  // one that came by itself takes no key from the EQ
+  fA.close(fId);
+  return true;
 }
 
 SkRect AnalyserView::body() const {
   SkRect b = bounds();
-  if (fHead && !fCompact) b.fTop = fHead->frame().bottom();
+  if (fHead) b.fTop = fHead->frame().bottom();
   return b;
 }
 
@@ -677,10 +902,13 @@ void AnalyserView::report(double dt) {
     else if (want < fTop - 6) { fLow += d; if (fLow > 6) fTop -= d * 1.5f; }
     else fLow = 0;
   }
+  const float room = std::exchange(outset, 0.f);  // only the picture changed, not the row beside it
   invalidate(body());
+  outset = room;
 }
 
 void AnalyserView::toggleModule(const std::string& k) {
+  fA.byHand();
   for (auto& m : fS.mods) {
     if (m.first != k) continue;
     if (m.second && fS.count() < 2) { if (window()) window()->notify("One module always stays on."); return; }
@@ -694,6 +922,7 @@ void AnalyserView::moveModule(const std::string& k, const std::string& to) {
   auto at = [&](const std::string& n) { return std::find_if(fS.mods.begin(), fS.mods.end(), [&](auto& m) { return m.first == n; }) - fS.mods.begin(); };
   const auto i = at(k), j = at(to), n = (decltype(i))fS.mods.size();
   if (i == n || j == n || i == j) return;
+  fA.byHand();
   auto it = fS.mods[(size_t)i];
   fS.mods.erase(fS.mods.begin() + i);
   fS.mods.insert(fS.mods.begin() + j, it);
@@ -710,15 +939,15 @@ static MenuItem choice(std::string t, bool on, std::function<void()> f) { MenuIt
 
 std::vector<MenuItem> AnalyserView::viewMenu() {
   std::vector<MenuItem> o{title("Colours")};
-  for (auto& [k, l] : kColours) o.push_back(choice(l, fS.col == k, [this, k = std::string(k)] { fS.col = k; fA.changed(false); invalidate(); }));
+  for (auto& [k, l] : kColours) o.push_back(choice(l, fS.col == k, [this, k = std::string(k)] { fS.col = k; fA.byHand(); fA.changed(false); invalidate(); }));
   o.push_back(line());
   o.push_back(title("Spectrum height"));
-  for (auto& [k, l] : kRanges) o.push_back(choice(l, fS.rng == k, [this, k = std::string(k)] { fS.rng = k; fTop = -1000; fPeak.clear(); fA.changed(false); invalidate(); }));
+  for (auto& [k, l] : kRanges) o.push_back(choice(l, fS.rng == k, [this, k = std::string(k)] { fS.rng = k; fA.byHand(); fTop = -1000; fPeak.clear(); fA.changed(false); invalidate(); }));
   return o;
 }
 std::vector<MenuItem> AnalyserView::dockMenu() {
   std::vector<MenuItem> o{title("Where analyser sits")};
-  for (auto& [k, l] : kDocks) o.push_back(choice(l, fS.dock == k, [this, k = std::string(k)] { fA.setDock(fS, k); }));
+  for (auto& [k, l] : kDocks) o.push_back(choice(l, fS.dock == k, [this, k = std::string(k)] { fA.byHand(); fA.setDock(fS, k); }));
   return o;
 }
 std::vector<MenuItem> AnalyserView::addMenu() {
@@ -730,25 +959,46 @@ std::vector<MenuItem> AnalyserView::addMenu() {
     MenuItem m;
     m.label = fA.name(k);
     m.disabled = fS.src.size() >= 8;
-    m.run = [this, k] { fS.src.push_back(k); fA.changed(true); };
+    m.run = [this, k] { take(k, true); };
     o.push_back(std::move(m));
   }
   return o;
 }
-std::vector<MenuItem> AnalyserView::menu() {
-  std::vector<MenuItem> o{title("Modules")};
+std::vector<MenuItem> AnalyserView::moreMenu() {
+  std::vector<MenuItem> o;
+  o.push_back(choice("Peak line on spectrum", fS.hold, [this] { fS.hold = !fS.hold; fPeak.clear(); fA.byHand(); fA.changed(false); invalidate(); }));
+  MenuItem c; c.label = "Compare with"; c.kids = addMenu(); c.kids.erase(c.kids.begin()); c.disabled = c.kids.empty();
+  MenuItem v; v.label = "Colours and spectrum height"; v.kids = viewMenu();
+  MenuItem d; d.label = "Where analyser sits"; d.kids = dockMenu(); d.kids.erase(d.kids.begin());
+  MenuItem r; r.label = "Start loudness measurement again"; r.run = [this] { fA.loud.reset(); };
+  for (MenuItem* m : {&c, &v, &d}) o.push_back(std::move(*m));
+  if (fS.on("loud")) o.push_back(std::move(r));
+  o.push_back(line());
+  o.push_back(choice("Opens again next time", fS.pin, [this] { fS.pin = !fS.pin; fA.byHand(); fA.changed(false); }));
+  if (floating() && window()) {
+    const SkPoint home = fA.home();
+    const SkRect at = winRect();
+    MenuItem b;
+    b.label = "Back to its first place";
+    b.disabled = std::fabs(at.left() - home.x()) < 1 && std::fabs(at.top() - home.y()) < 1;
+    b.run = [this, home] {
+      fA.byHand();
+      fS.x = home.x(); fS.y = home.y();
+      if (Window* w = window()) { w->homeLayer(this); w->standLayer(this, home, false); }
+      placeRow(SkRect::MakeXYWH(fS.x, fS.y, fS.w, fS.h));
+      fA.changed(false);
+    };
+    o.push_back(std::move(b));
+  }
+  MenuItem x; x.label = "Close analyser"; x.run = [this] { fA.close(fId); };
+  o.push_back(std::move(x));
+  return o;
+}
+std::vector<MenuItem> AnalyserView::menu() {  // a right-click: the pictures too
+  std::vector<MenuItem> o{title("Pictures")};
   for (auto& [k, on] : fS.mods) o.push_back(choice(moduleOf(k).name, on, [this, k = k] { toggleModule(k); }));
   o.push_back(line());
-  MenuItem v; v.label = "Colours and spectrum height"; v.kids = viewMenu();
-  MenuItem d; d.label = "Where analyser sits"; d.kids = dockMenu();
-  o.push_back(std::move(v));
-  o.push_back(std::move(d));
-  o.push_back(choice("Peak line on spectrum", fS.hold, [this] { fS.hold = !fS.hold; fPeak.clear(); fA.changed(false); fBuild = true; animate(); }));
-  MenuItem r; r.label = "Start loudness measurement again"; r.run = [this] { fA.loud.reset(); };
-  MenuItem x; x.label = "Close analyser"; x.run = [this] { fA.close(fId); };
-  o.push_back(std::move(r));
-  o.push_back(line());
-  o.push_back(std::move(x));
+  for (auto& m : moreMenu()) o.push_back(std::move(m));
   return o;
 }
 
@@ -756,16 +1006,26 @@ std::vector<MenuItem> AnalyserView::menu() {
 
 SkRect AnalyserView::sizer() const {
   const SkRect b = bounds();
-  if (floating()) return SkRect::MakeLTRB(b.right() - 14, b.bottom() - 14, b.right(), b.bottom());
+  if (floating()) return fWant > 0 ? SkRect::MakeLTRB(b.right() - 16, b.bottom() - 16, b.right(), b.bottom()) : SkRect::MakeEmpty();
   if (fS.dock == "bottom") return SkRect::MakeLTRB(0, 0, b.right(), 5);
   if (fS.dock == "top") return SkRect::MakeLTRB(0, b.bottom() - 5, b.right(), b.bottom());
   if (fS.dock == "left") return SkRect::MakeLTRB(b.right() - 5, 0, b.right(), b.bottom());
   return SkRect::MakeLTRB(0, 0, 5, b.bottom());
 }
 
+Cursor AnalyserView::cursorAt(SkPoint p, uint32_t) const {
+  if (!sizer().contains(p.x(), p.y())) return floating() ? Cursor::Move : Cursor::None;
+  return !floating() && (fS.dock == "top" || fS.dock == "bottom") ? Cursor::SizeV : Cursor::SizeH;
+}
+std::string AnalyserView::hintAt(SkPoint p) const {
+  if (floating()) return sizer().contains(p.x(), p.y()) ? "Drag: size of analyser" : "Drag: move the analyser \u00B7 Right-click: its menu";
+  return {};
+}
+
 bool AnalyserView::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.kind == PointerEvent::Down) fA.byHand();  // from here on it is the user's: it does not leave with an EQ
   if (e.button == 1) {
-    if (e.kind == PointerEvent::Up && bounds().contains(p.x(), p.y())) { const SkRect r = winRect(); openMenu(*window(), menu(), {r.left() + p.x(), r.top() + p.y()}); }
+    if (e.kind == PointerEvent::Up && (floating() || bounds().contains(p.x(), p.y()))) { const SkRect r = winRect(); openMenu(*window(), menu(), {r.left() + p.x(), r.top() + p.y()}); }
     return true;
   }
   const SkRect r = winRect();
@@ -773,24 +1033,30 @@ bool AnalyserView::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Down && e.button == 0) {
     fGrab = at;
     fDrag = None;
+    fMoved = false;
     if (sizer().contains(p.x(), p.y())) { fDrag = Size; fFrom = r; return true; }
-    if (!fCompact && fS.count() > 1)
+    if (floating()) { fDrag = MoveIt; fFrom = r; return true; }  // any place of it (the pictures change places by their words)
+    if (fS.count() > 1)
       for (auto& [k, m] : layout())
         if (SkRect::MakeLTRB(m.left(), m.top(), m.right(), m.top() + 15).contains(p.x(), p.y())) { fDrag = Module; fDragMod = k; return true; }
-    if (floating() && (fCompact || p.y() < body().top())) { fDrag = MoveIt; fFrom = r; }
     return true;
   }
   if (e.kind == PointerEvent::Move && fDrag != None) {
     const float dx = at.x() - fGrab.x(), dy = at.y() - fGrab.y();
     if (fDrag == MoveIt) {
-      window()->placeLayer(this, {fFrom.left() + dx, std::max(0.f, fFrom.top() + dy)});
+      if (!fMoved && dx * dx + dy * dy < 9) return true;  // a click is not a move
+      fMoved = true;
+      const SkSize S = window()->size();  // a piece of it stays on the screen
+      const SkPoint to{std::clamp(fFrom.left() + dx, std::min(4.f, 90 - r.width()), std::max(4.f, S.width() - 90)), std::clamp(fFrom.top() + dy, 4.f, std::max(4.f, S.height() - 40))};
+      window()->placeLayer(this, to, true);
+      placeRow(SkRect::MakeXYWH(to.x(), to.y(), r.width(), r.height()));
     } else if (fDrag == Size) {
       if (floating()) { fS.w = std::max(kMinW, fFrom.width() + dx); fS.h = std::max(kMinH, fFrom.height() + dy); width(fS.w); height(fS.h); }
       else if (fS.dock == "top" || fS.dock == "bottom") { fS.dh = std::clamp(fFrom.height() + (fS.dock == "top" ? dy : -dy), 70.f, 520.f); height(fS.dh); }
       else { fS.dw = std::clamp(fFrom.width() + (fS.dock == "left" ? dx : -dx), 150.f, 700.f); width(fS.dw); }
+      if (floating()) placeRow(SkRect::MakeXYWH(r.left(), r.top(), fS.w, fS.h));
       relayout();
       invalidate();
-      if (wantsCompact(nullptr) != fCompact) { fBuild = true; animate(); }
     } else {
       for (auto& [k, m] : layout())
         if (k != fDragMod && (column() ? p.y() >= m.top() && p.y() < m.bottom() : p.x() >= m.left() && p.x() < m.right())) { moveModule(fDragMod, k); break; }
@@ -799,7 +1065,13 @@ bool AnalyserView::pointer(const PointerEvent& e, SkPoint p) {
     return true;
   }
   if (e.kind == PointerEvent::Up && fDrag != None) {
-    if (fDrag == MoveIt || (fDrag == Size && floating())) { fS.x = r.left(); fS.y = r.top(); }
+    if ((fDrag == MoveIt && fMoved) || (fDrag == Size && floating())) {
+      window()->layoutNow();  // where the last move put it
+      const SkRect n = winRect();
+      fS.x = n.left(); fS.y = n.top();
+      window()->places["Analyser"] = {fS.x, fS.y};
+      if (window()->onPlaced) window()->onPlaced();
+    }
     fDrag = None;
     fA.changed(false);
     return true;
@@ -811,33 +1083,49 @@ bool AnalyserView::pointer(const PointerEvent& e, SkPoint p) {
 
 static SkRRect winRound(const SkRect& r) { return SkRRect::MakeRectXY(r, ui::winCorner(12), ui::winCorner(12)); }
 
+void AnalyserView::covers(std::vector<SkRRect>& out) const {
+  const SkRect w = winRect();
+  out.push_back(floating() ? winRound(w) : SkRRect::MakeRect(w));
+}
+
+SkColor AnalyserView::scale(float a) const { return white(a * (floating() ? eased() : 1)); }
+
 void AnalyserView::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
   const bool fl = floating();
-  if (fl && ui::glassBody) {}  // its ground is the glass
-  else if (fl) c->drawRRect(winRound(b), fillP(ui::flatLook() ? ui::winBody(0) : SkColorSetARGB(190, 10, 11, 16)));
-  else c->drawRect(b, fillP(ui::wellGround(0xff0a0b10)));
-  if (fHead && !fCompact) {
-    c->save();
-    c->clipRect(SkRect::MakeLTRB(0, 0, b.right(), fHead->frame().bottom()));
-    if (fl) c->drawRRect(winRound(b), fillP(white(ui::flatLook() ? 0 : .04f)));
-    else c->drawRect(b, fillP(white(.035f)));
-    c->restore();
-    if (!fl) c->drawRect(SkRect::MakeXYWH(0, fHead->frame().bottom() - 1, b.width(), 1), fillP(white(.07f)));
+  const float e = eased();
+  if (fl) {  // half see-through while the pointer is away, nearly solid with an edge and a shadow while it is there
+    if (e > 0 && !ui::glassBody) {
+      c->save();
+      c->clipRRect(winRound(b), SkClipOp::kDifference, true);  // the shadow lies around it, not under what one sees through
+      softShadow(c, b, ui::winCorner(12), e, x.th.light);
+      c->restore();
+    }
+    if (!ui::glassBody) c->drawRRect(winRound(b), fillP(withAlpha(ui::wellGround(0xff0a0b10), kRest + (kSolid - kRest) * e)));  // else its ground is the glass
+  } else {
+    c->drawRect(b, fillP(ui::wellGround(0xff0a0b10)));
+    if (fHead) {
+      const float h = fHead->frame().bottom();
+      c->drawRect(SkRect::MakeWH(b.width(), h), fillP(white(.035f)));
+      c->drawRect(SkRect::MakeXYWH(0, h - 1, b.width(), 1), fillP(white(.07f)));
+    }
   }
   const SkRect bd = body();
   if (c->quickReject(bd)) return;
-  if (fl && ui::flatLook() && !ui::glassBody) c->drawRect(bd.makeInset(1, 1), fillP(ui::wellGround(0)));  // the pictures lie in one well
   ++frames;
+  c->save();
+  if (fl) c->clipRRect(winRound(b), true);
   const auto mods = layout();
   const bool many = mods.size() > 1;
   for (auto& [k, r] : mods) {
     SkRect in = r;
     if (many) {
-      if (r.left() > bd.left()) { c->drawRect(SkRect::MakeXYWH(r.left(), r.top(), 1, r.height()), fillP(white(.09f))); in.fLeft += 1; }
-      if (r.top() > bd.top()) c->drawRect(SkRect::MakeXYWH(r.left(), r.top(), r.width(), 1), fillP(white(.09f)));
+      if (r.left() > bd.left()) { c->drawRect(SkRect::MakeXYWH(r.left(), r.top(), 1, r.height()), fillP(scale(.09f))); in.fLeft += 1; }
+      if (r.top() > bd.top()) c->drawRect(SkRect::MakeXYWH(r.left(), r.top(), r.width(), 1), fillP(scale(.09f)));
       in.fTop += 15;
     }
+    fClear = fl && r.left() <= bd.left() && r.top() <= bd.top() ? (many ? 8 : 24) : 0;  // under the names of the sources
+    if (fClear > 0 && k == "loud") in.fTop += fClear;
     if (in.width() < 6 || in.height() < 6) continue;
     c->save();
     c->clipRect(r);
@@ -845,8 +1133,9 @@ void AnalyserView::paint(SkCanvas* c, const Ctx& x) {
       const std::string n = moduleOf(k).name;
       SkFont f = x.text.inter(600, k == "corr" ? 9.f : 9.5f);
       const float w = utf8::width(f, n);
-      utf8::draw(c, n, k == "corr" ? std::max(r.left() + 2, r.centerX() - w / 2) : r.right() - 8 - w, r.top() + 11, f,
-                        fillP(white(fDrag == Module && fDragMod == k ? 1 : .42f)));
+      const float at = k == "corr" ? std::max(r.left() + 2, r.centerX() - w / 2) : r.right() - 8 - w;
+      if (fClear <= 0 || at > legend(nullptr, x))  // a narrow picture under the names of the sources: the row has its name
+        utf8::draw(c, n, at, r.top() + 11, f, fillP(scale(fDrag == Module && fDragMod == k ? 1 : .42f)));
     }
     c->save();
     c->clipRect(in);
@@ -861,6 +1150,25 @@ void AnalyserView::paint(SkCanvas* c, const Ctx& x) {
     c->restore();
     c->restore();
   }
+  if (fl) legend(c, x);
+  c->restore();
+}
+
+// what is measured: always there, faint while the pointer is away
+float AnalyserView::legend(SkCanvas* c, const Ctx& x) const {
+  const float a = .62f + .38f * eased(), most = bounds().width() - 12;
+  const SkFont f = x.text.inter(600, 10.5f);
+  float px = 9;
+  for (auto& k : fS.src) {
+    std::string n = fA.name(k);
+    float w = utf8::width(f, n);
+    if (w > 130) { while (!n.empty() && utf8::width(f, n + "\u2026") > 130) utf8::pop(n); n += "\u2026"; w = utf8::width(f, n); }
+    if (px + 11 > most) return px;
+    if (c) c->drawRRect(ui::cornered(SkRect::MakeXYWH(px, 7, 7, 7), 2), fillP(withAlpha(fA.color(k), a)));
+    if (c && px + 11 + w <= most) utf8::draw(c, n, px + 11, 14, f, fillP(withAlpha(x.th.ink, a)));
+    px += 11 + w + 10;
+  }
+  return px;
 }
 
 void AnalyserView::paintOver(SkCanvas* c, const Ctx&) {
@@ -871,15 +1179,16 @@ void AnalyserView::paintOver(SkCanvas* c, const Ctx&) {
     c->drawRect(e, fillP(white(.12f)));
     return;
   }
-  SkPaint edge = lineP(fS.pin ? SkColorSetARGB(140, 76, 201, 240) : ui::winEdge(white(.14f)));
+  const float e = eased();
+  if (e <= 0) return;
+  const SkColor line = ui::winEdge(white(.14f));
+  SkPaint edge = lineP(withAlpha(line, e * SkColorGetA(line) / 255.f));
   edge.setAntiAlias(true);
-  c->save();
-  if (ear && View::alive(ear)) ear->asWinTab()->cutLine(c);
   c->drawRRect(winRound(b.makeInset(.5f, .5f)), edge);
-  c->restore();
-  SkPathBuilder g;  // the corner that resizes
-  g.moveTo(b.right() - 4, b.bottom() - 12).lineTo(b.right() - 4, b.bottom() - 4).lineTo(b.right() - 12, b.bottom() - 4).close();
-  c->drawPath(g.detach(), fillP(white(.3f)));
+  const float in = ui::winCorner(12) * .3f + 2;  // the corner that resizes, clear of the round
+  SkPathBuilder g;
+  g.moveTo(b.right() - in, b.bottom() - in - 8).lineTo(b.right() - in, b.bottom() - in).lineTo(b.right() - in - 8, b.bottom() - in).close();
+  c->drawPath(g.detach(), fillP(white(.35f * e)));
 }
 
 void AnalyserView::spec(SkCanvas* c, const Ctx& x, const SkRect& r, bool act) {
@@ -888,10 +1197,11 @@ void AnalyserView::spec(SkCanvas* c, const Ctx& x, const SkRect& r, bool act) {
   auto Y = [&](float db) { return (1 - std::clamp((db - bot) / rng, 0.f, 1.f)) * h; };
   for (float f : {50.f, 100.f, 200.f, 500.f, 1e3f, 2e3f, 5e3f, 1e4f}) {
     const float px = std::round(hzPos(f) * w);
-    c->drawRect(SkRect::MakeXYWH(px, 0, 1, h), fillP(white(.06f)));
-    if (w > 150 || f == 100 || f == 1e3f || f == 1e4f) words(c, x, f >= 1e3f ? std::to_string((int)(f / 1e3f)) + "k" : std::to_string((int)f), px + 2, h - 3, white(.35f));
+    c->drawRect(SkRect::MakeXYWH(px, 0, 1, h), fillP(scale(.06f)));
+    const std::string hz = f >= 1e3f ? std::to_string((int)(f / 1e3f)) + "k" : std::to_string((int)f);
+    if ((w > 150 || f == 100 || f == 1e3f || f == 1e4f) && px + 3 + 6 * (float)hz.size() <= w) words(c, x, hz, px + 2, h - 3, scale(.35f));
   }
-  for (float db = std::floor(top / 12) * 12; db > bot; db -= 12) c->drawRect(SkRect::MakeXYWH(0, std::round(Y(db)), w, 1), fillP(white(.05f)));
+  for (float db = std::floor(top / 12) * 12; db > bot; db -= 12) c->drawRect(SkRect::MakeXYWH(0, std::round(Y(db)), w, 1), fillP(scale(.05f)));
   if (act)
     for (size_t si = 0; si < fS.src.size(); ++si) {
       const AnaSource& s = fA.source(fS.src[si]);
@@ -944,7 +1254,7 @@ void AnalyserView::spec(SkCanvas* c, const Ctx& x, const SkRect& r, bool act) {
       }
     }
   for (float db = std::floor(top / 12) * 12; db > bot + 4; db -= 12)
-    if (Y(db) >= 10) words(c, x, (db < 0 ? "\u2212" : "") + std::to_string((int)std::fabs(db)) + " dB", 3, Y(db) - 2, white(.28f));
+    if (Y(db) >= std::max(10.f, fClear + 8)) words(c, x, (db < 0 ? "\u2212" : "") + std::to_string((int)std::fabs(db)) + " dB", 3, Y(db) - 2, scale(.28f));
 }
 
 void AnalyserView::sgram(SkCanvas* c, const Ctx& x, const SkRect& r, bool) {
@@ -973,21 +1283,21 @@ void AnalyserView::sgram(SkCanvas* c, const Ctx& x, const SkRect& r, bool) {
   });
   for (float f : {100.f, 1e3f, 1e4f}) {
     const float y = std::round(r.height() - hzPos(f) * r.height());
-    c->drawRect(SkRect::MakeXYWH(0, y, 5, 1), fillP(white(.14f)));
-    words(c, x, f >= 1e3f ? std::to_string((int)(f / 1e3f)) + "k" : "100", 7, y + 3, white(.4f));
+    c->drawRect(SkRect::MakeXYWH(0, y, 5, 1), fillP(scale(.14f)));
+    if (y > fClear) words(c, x, f >= 1e3f ? std::to_string((int)(f / 1e3f)) + "k" : "100", 7, y + 3, scale(.4f));
   }
 }
 
 void AnalyserView::stereo(SkCanvas* c, const Ctx& x, const SkRect& b, bool act) {
   const float w = b.width(), h = b.height(), cx = w / 2, cy = h / 2, r = std::max(8.f, std::min(w, h) / 2 - 12), k = r * 1.25f;
-  SkPaint g = lineP(white(.16f));
+  SkPaint g = lineP(scale(.16f));
   g.setAntiAlias(true);
   c->drawLine(cx - r, cy - r, cx + r, cy + r, g);
   c->drawLine(cx + r, cy - r, cx - r, cy + r, g);
   c->drawLine(cx, cy - r, cx, cy + r, g);
   c->drawLine(cx - r, cy, cx + r, cy, g);
-  words(c, x, "L", cx - r - 1, cy - r + 1, white(.5f));
-  words(c, x, "R", cx + r - 5, cy - r + 1, white(.5f));
+  words(c, x, "L", cx - r - 1, cy - r + 1, scale(.5f));
+  words(c, x, "R", cx + r - 5, cy - r + 1, scale(.5f));
   if (!act) return;
   const AnaSource& s = fA.source(fS.src[0]);
   const SkColor col = fA.color(fS.src[0]);
@@ -1020,7 +1330,7 @@ void AnalyserView::wave(SkCanvas* c, const Ctx& x, const SkRect& r, bool) {
   const AnaSource& s = fA.source(fS.src[0]);
   const SkColor col = fA.color(fS.src[0]);
   const float mid = r.height() / 2;
-  c->drawRect(SkRect::MakeXYWH(0, std::round(mid), r.width(), 1), fillP(white(.07f)));
+  c->drawRect(SkRect::MakeXYWH(0, std::round(mid), r.width(), 1), fillP(scale(.07f)));
   fWave.paint(c, r, s.waveN, AnaSource::kWave, fS.col + std::to_string(col) + fS.src[0], [&](SkCanvas* to, uint64_t first, int n, float x0, float k, float H) {
     for (int q = 0; q < n; ++q) {
       const AnaSource::Col& v = s.wave[size_t((first + (uint64_t)q) % AnaSource::kWave)];
@@ -1038,7 +1348,7 @@ void AnalyserView::wave(SkCanvas* c, const Ctx& x, const SkRect& r, bool) {
   const int seen = (int)std::min<uint64_t>(s.waveN, (uint64_t)std::min((int)r.width(), AnaSource::kWave));
   for (int q = 1; q <= seen; ++q) {
     const AnaSource::Col& v = s.wave[size_t((s.waveN - (uint64_t)q) % AnaSource::kWave)];
-    if (v.beat == 2) words(c, x, std::to_string(v.bar), r.right() - q + 3, 10, SkColorSetARGB(204, 245, 200, 76));
+    if (v.beat == 2) words(c, x, std::to_string(v.bar), r.right() - q + 3, 10 + fClear, withAlpha(0xfff5c84c, .8f * (floating() ? eased() : 1)));
   }
 }
 
@@ -1050,8 +1360,8 @@ void AnalyserView::loudness(SkCanvas* c, const Ctx& x, const SkRect& r, bool act
   const bool txt = w >= 118;
   const float bw = std::clamp(((txt ? w * .42f : w) - 24) / 3 - 3, 5.f, 13.f), bx = 22, bars = 3 * (bw + 3);
   for (int d : {0, -12, -24, -36}) {
-    words(c, x, (d ? "\u2212" : "") + std::to_string(std::abs(d)), 2, Y((float)d) + 3, white(.3f));
-    c->drawRect(SkRect::MakeXYWH(bx - 3, std::round(Y((float)d)), bars + 3, 1), fillP(white(.07f)));
+    words(c, x, (d ? "\u2212" : "") + std::to_string(std::abs(d)), 2, Y((float)d) + 3, scale(.3f));
+    c->drawRect(SkRect::MakeXYWH(bx - 3, std::round(Y((float)d)), bars + 3, 1), fillP(scale(.07f)));
   }
   c->drawRect(SkRect::MakeLTRB(bx - 3, Y(T.lufs + 1), bx + bars, Y(T.lufs - 1)), fillP(SkColorSetARGB(41, 62, 207, 142)));
   const std::pair<const char*, float> v[3] = {{"M", L.M}, {"S", L.S}, {"I", L.I}};
@@ -1112,17 +1422,61 @@ void AnalyserView::corr(SkCanvas* c, const Ctx& x, const SkRect& r, bool act) {
   }
   const std::string num = fmt("%+.2f", v);
   if (flat) {
-    words(c, x, "-1", len0 - 8, h - 3, white(.4f));
-    words(c, x, "0", at(0) - 3, h - 3, white(.4f));
-    words(c, x, "+1", len1 - 8, h - 3, white(.4f));
+    words(c, x, "-1", len0 - 8, h - 3, scale(.4f));
+    words(c, x, "0", at(0) - 3, h - 3, scale(.4f));
+    words(c, x, "+1", len1 - 8, h - 3, scale(.4f));
     if (on && w > 150) words(c, x, num, at(.5f) - 12, h - 3, col);
   } else {
     const float tx = mid + th / 2 + 4;
-    words(c, x, "+1", tx, len0 + 6, white(.4f));
-    words(c, x, "0", tx, at(0) + 3, white(.4f));
-    words(c, x, "-1", tx, len1, white(.4f));
+    words(c, x, "+1", tx, len0 + 6, scale(.4f));
+    words(c, x, "0", tx, at(0) + 3, scale(.4f));
+    words(c, x, "-1", tx, len1, scale(.4f));
     if (on) words(c, x, num, std::max(1.f, mid - 14), h - 5, col);
   }
+}
+
+// ============================================================================================ the small one in the transport bar
+
+AnaMini::AnaMini(Analysers& a, std::function<void()> f) : Button("", std::move(f)), fA(a) {
+  width(kW);
+  height(kH);
+  outset = 0;
+  menuMark = false;
+  glows = false;
+  fLabel->setHidden(true);
+}
+
+bool AnaMini::seen() const {
+  if (!window()) return false;
+  for (const View* v = this; v; v = v->parent()) if (v->hidden() || v->alpha <= 0.004f) return false;
+  return true;
+}
+
+void AnaMini::paint(SkCanvas* c, const Ctx& x) {
+  ++frames;
+  const SkRect b = bounds(), r = b.makeInset(4, 5);
+  const bool on = fA.isOpen(), hot = hovered();
+  if (on || hot) c->drawRRect(ui::cornered(b.makeInset(0, 1), 6), fillP(withAlpha(on ? x.th.accent : x.th.ink, on ? .16f : .08f)));
+  const SkColor ink = on ? x.th.accent : x.th.flat ? (hot ? x.th.ink : x.th.lab) : pageC(hot ? 0xffffffff : 0xffb4b8c4);  // colour: the bar's own greys in the old look
+  c->drawRect(SkRect::MakeLTRB(r.left(), r.bottom(), r.right(), r.bottom() + 1), fillP(withAlpha(ink, .35f)));
+  if (!fA.sounding("@master", now())) return;
+  const std::vector<float>& db = fA.source("@master").last.db;
+  if ((int)db.size() != kP) return;
+  constexpr int kPts = 25;
+  SkPathBuilder l;
+  for (int i = 0; i < kPts; ++i) {  // the loudest of the pitches each point stands for
+    float top = -300;
+    for (int q = i * kP / kPts; q < (i + 1) * kP / kPts; ++q) if (db[(size_t)q] > kSilent) top = std::max(top, db[(size_t)q] + tilt()[(size_t)q]);
+    const SkPoint p{r.left() + r.width() * i / float(kPts - 1), r.bottom() - r.height() * std::clamp((top - (kTop - 60)) / 60, 0.f, 1.f)};
+    i ? l.lineTo(p) : l.moveTo(p);
+  }
+  const SkPath line = l.detach();
+  SkPathBuilder area(line);
+  area.lineTo(r.right(), r.bottom()).lineTo(r.left(), r.bottom()).close();
+  c->drawPath(area.detach(), fillP(withAlpha(ink, .2f)));
+  SkPaint p = lineP(ink, 1.2f);
+  p.setAntiAlias(true);
+  c->drawPath(line, p);
 }
 
 }  // namespace fn::ui

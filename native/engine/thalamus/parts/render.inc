@@ -363,6 +363,11 @@ static void render(void*, float** out, int, int frames) {
     } else if (src == 3) {   // the page renders at another rate: silence, never sound at the wrong speed
         E.mismatchFrames += E.ring.drain();
         memset(out[0], 0, sizeof(float) * frames); memset(out[1], 0, sizeof(float) * frames);
+    } else if (src == 4 && restStays(frames)) {   // Energy saver: silence, and nothing below has anything to do
+        memset(out[0], 0, sizeof(float) * frames); memset(out[1], 0, sizeof(float) * frames);
+        E.inRender.store(0);
+        E.cbOutNs.store(steadyNs(), std::memory_order_relaxed); E.cbInNs.store(0, std::memory_order_relaxed);
+        return;
     } else if (src == 4) {
         E.startOff = -1;
         const auto t0 = std::chrono::steady_clock::now(); const uint64_t pa0 = E.parApplied.load(std::memory_order_relaxed), as0 = E.autoSets.load(std::memory_order_relaxed), lv0 = E.liveApplied.load(std::memory_order_relaxed);
@@ -421,10 +426,15 @@ static void render(void*, float** out, int, int frames) {
     SPT.mix(out[0], out[1], frames, E.rate.load(std::memory_order_relaxed));   // the Stage's test sound, at the same point (a relaxed load when it is off)
     {   // the sound card page (np_sound.h): each a relaxed load when it is off
         const double rate = E.rate.load(std::memory_order_relaxed);
+        if (!NPW.on()) NPQ.process(out[0], out[1], frames, rate, NPL.ceilNow());   // room correction (np_room.h): everything you hear, but not the test tone
+        NPW.out(out[0], out[1], frames);
         NPT.mix(out[0], out[1], frames, rate);
         NPO.apply(out[0], out[1], frames, rate);
         NPX.out(out[0], out[1], frames, E.cbInNs.load(std::memory_order_relaxed));
+        NPK.run(out[0], out[1], frames, rate);   // other sound cards beside this one (np_cards.h)
     }
+    if (RST.want.load(std::memory_order_relaxed)) restCount(frames, pk < 1e-7f);   // (what the lines above add keeps it awake by itself)
+    else RST.quiet = 0;
     E.inRender.store(0);
     E.cbOutNs.store(steadyNs(), std::memory_order_relaxed); E.cbInNs.store(0, std::memory_order_relaxed);   // task OVS
 }
