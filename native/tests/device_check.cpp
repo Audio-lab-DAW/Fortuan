@@ -155,6 +155,19 @@ static void modulation() {
     const Sound hits = make(2, [](double t) { return std::fmod(t, .25) < 1e-9 ? .5 : 0; }), v = run("vocoder", "{\"mix\":0}", hits);
     check("Vocoder: the dry sound is as late as it says (frames)", std::fabs(where(v.l, .5, .7, .5) - std::lround(.00445 * SR)) < 1, where(v.l, .5, .7, .5));
 }
+// after a sound has ended nothing goes on by itself
+static void silence() {
+    Sound burst = make(16, [](double t) { return t < 1 ? .5 * std::sin(6.283185307179586 * 90 * t) * (.6 + .4 * std::sin(40 * t)) : 0; });
+    const struct { const char *name, *type, *p; double at; } T[] = {
+        {"Clouds with much feedback", "clouds", "{\"pos\":300,\"size\":300,\"dens\":60,\"scat\":20,\"smooth\":80,\"fb\":90,\"mix\":100}", 14},
+        {"Synapse, drums with bright hats", "snps", "{\"m\":\"drums\",\"mix\":100,\"noise\":6,\"s1\":1.5}", 4},
+        {"Filament's reed", "fila", "{\"body\":\"Tube (reed)\",\"mode\":\"Effect\",\"exc\":\"Audio\",\"mix\":100,\"sd\":1,\"kv\":1}", 4}};
+    for (auto& t : T) { const double v = dB(top(run(t.type, t.p, burst).l, t.at, 16)); check(std::string("Silent again after the sound: ") + t.name + " (dB)", v < -80, v); }
+    // what Mix leaves of the sound stays left and right
+    Sound left = sine(300, .3); std::fill(left.r.begin(), left.r.end(), 0.f);
+    const double r = dB(top(run("snps", "{\"m\":\"none\",\"mix\":50}", left).r, 1, 2));
+    check("Synapse: the dry side of Mix stays on its side (dB on the other)", r < -80, r);
+}
 static void detectors() {
     const std::string g = "{\"thr\":-30,\"mode\":\"gate\",\"floor\":-80}", e = "{\"thr\":-40,\"mode\":\"wide\"}";
     const double a = top(run("gate", g, sine(200, .3)).l, 1, 2), b = top(run("gate", g, sine(200, .3, true)).l, 1, 2);
@@ -168,7 +181,7 @@ static void detectors() {
 
 int main() {
     registerCoreDevices();
-    timeless(); groove(); sidechain(); proEq(); choices(); modulation(); detectors();
+    timeless(); groove(); sidechain(); proEq(); choices(); modulation(); detectors(); silence();
     printf("device_check: %d of %d passed\n", total - fails, total);
     return fails ? 1 : 0;
 }

@@ -433,6 +433,7 @@ public:
     }
 
 protected:
+    bool leans() const override { return true; }
     static constexpr int kPool = 40, kStack = 8, kAll = kPool + 16 * kStack, kMg = 48;   // whole notes, then the copies of stacks
     // one slot of the matrix as a number of its own: "ms3" its source, "mt3" its target, "ma3" its amount. The app
     // writes these; where a song holds both, they win over the lists (setJson reads the lists first).

@@ -137,6 +137,7 @@ public:
     }
 
 protected:
+    bool leans() const override { return true; }
     void prepare(double sampleRate) override { sr_ = sampleRate; allocVoices(); reset(); }
     void reset() override {
         for (V& v : v_) v.on = false;
