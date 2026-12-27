@@ -183,8 +183,8 @@ protected:
             off1[k] = std::pow(2, sp * det / 1200); left[k] = 1 - pan; right[k] = pan;
         }
         if (gate || voice_) still_ = 0;
-        const bool idle = still_ > dlN + (long)sr;   // nothing has sounded for longer than the echoes are: only the clocks go on
         for (int i = 0; i < n; i++) {
+            const bool idle = still_ > dlN + (long)sr;   // nothing has sounded for longer than the echoes are: only the clocks go on
             if (volC_ != vol) { const double d = vol - volC_; volC_ = std::fabs(d) > 1e-9 ? volC_ + kgk * d : vol; }
             if (dlyC_ != dly) { const double d = dly - dlyC_; dlyC_ = std::fabs(d) > 1e-6 ? dlyC_ + kgk * d : dly; }
             if (ecC_ != ecT) { const double d = ecT - ecC_; ecC_ = std::fabs(d) > 1e-6 ? ecC_ + kgk * d : ecT; }

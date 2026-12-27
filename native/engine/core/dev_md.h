@@ -21,6 +21,7 @@
 #pragma once
 #include "../../dsp/al_biquad.h"
 #include "device.h"
+#include "look_ahead.h"
 #include "../../dsp/al_dsp.h"
 #include <atomic>
 
@@ -38,6 +39,9 @@ struct Glide2 {
     void snap(double v) { a = b = v; }
     double tick(double t, double k) { a += (t - a) * k; b += (a - b) * k; return b; }
 };
+
+// a crossover on its way to `to`: k of the rest each step, then exactly there
+inline double glideTo(double f, double to, double k) { return std::fabs(to - f) < to * 1e-4 ? to : f + (to - f) * k; }
 
 // ================================================= Transient shaper =================================================
 // Two followers on the detection signal: fast (0.8 ms up, Release / 7 down) and slow (Attack up, Release down), both
@@ -64,9 +68,9 @@ struct Trn : Processor {
     TrBq C[4];
     double S[48] = {0};
     double SK[48] = {0};   // task ASG2: the key's own crossover state (Focus on a key)
-    int N, w = 0;
+    int N, w = 0; LookAhead la;
     std::vector<double> D;   // per frame: dry L, R, then the three bands of L and of R
-    explicit Trn(RenderContext& cx) : c(cx), sr(cx.sampleRate) { N = (int)std::ceil(.0055 * sr) + 2; D.assign((size_t)N * 8, 0.0); }
+    explicit Trn(RenderContext& cx) : c(cx), sr(cx.sampleRate) { N = (int)std::ceil(.0055 * sr) + 2; D.assign((size_t)N * 8, 0.0); la.init(sr); }
     int look() const { const double l = p.nnNum("look", 2); return (int)std::lround(std::min(5.0, std::max(0.0, std::isnan(l) ? 0 : l)) * sr / 1000); }
     int lookAhead() const override { return std::min(N - 1, look()); }
     void split(double x, double* st, double* q) {
@@ -85,21 +89,23 @@ struct Trn : Processor {
         const bool bands = p.truthy("bands"), clip = p.truthy("clip");
         int fo = 0;
         if (p.is("focus", "low")) fo = 1; else if (p.is("focus", "mid")) fo = 2; else if (p.is("focus", "high")) fo = 3;
-        const int La = std::min(N - 1, look());
+        la.to(lookAhead());
         const double T0 = p.notFalse("bl") ? 1 : 0, T1 = p.notFalse("bm") ? 1 : 0, T2 = p.notFalse("bh") ? 1 : 0;
         const double X1 = clampd(p.orNum("x1", 150), 30, 1200), X2 = std::max(X1 * 1.5, std::min(14000.0, p.orNum("x2", 2500)));
         const double Bt = bands ? 1 : 0;
         if (!u) { u = true; a.snap(At); su.snap(St); go.snap(Gt); m.snap(Mt); w0.snap(T0); w1.snap(T1); w2.snap(T2); bw.snap(Bt); f1 = X1; f2 = X2; cOk = false; }
-        {   // the crossovers glide per block, over about 10 ms; the split always runs, so switching Bands or Focus never starts it cold
-            const double kb = 1 - std::exp(-n / (.003 * sr));
+        const double kCross = 1 - std::exp(-8 / (.005 * sr));
+        // the crossovers glide in steps of 8 frames, over about 20 ms; the split always runs, so switching Bands or Focus never starts it cold
+        auto cross = [&] {
             bool ch = !cOk;
-            if (f1 != X1) { f1 = std::fabs(X1 - f1) < X1 * 1e-4 ? X1 : f1 + (X1 - f1) * kb; ch = true; }
-            if (f2 != X2) { f2 = std::fabs(X2 - f2) < X2 * 1e-4 ? X2 : f2 + (X2 - f2) * kb; ch = true; }
+            if (f1 != X1) { f1 = glideTo(f1, X1, kCross); ch = true; }
+            if (f2 != X2) { f2 = glideTo(f2, X2, kCross); ch = true; }
             if (ch) { C[0] = trBq(f1, sr, false); C[1] = trBq(f1, sr, true); C[2] = trBq(f2, sr, false); C[3] = trBq(f2, sr, true); cOk = true; }
-        }
+        };
         double q[6];
         const float* kL = keyL ? keyL + keyPos : nullptr; const float* kR = keyR ? keyR + keyPos : kL;   // task ASG2
         for (int i = 0; i < n; i++) {
+            if (!(i & 7)) cross();
             const double av = a.tick(At, ks), sv = su.tick(St, ks), gov = go.tick(Gt, ks), mv = m.tick(Mt, ks);
             const double v0 = w0.tick(T0, ks), v1 = w1.tick(T1, ks), v2 = w2.tick(T2, ks), bv = bw.tick(Bt, ks);
             const double xl = L[i], xr = R[i];
@@ -124,7 +130,9 @@ struct Trn : Processor {
             if (fl < 1) t *= fl > 0 ? fl : 0;
             t = clampd(t, -18, 18);
             g += (dbg(t) - g) * gc;
-            const double* r = &D[(size_t)(w >= La ? w - La : w - La + N) * 8];
+            const double* r = &D[(size_t)(w >= la.d ? w - la.d : w - la.d + N) * 8];
+            double mid[8], kf;
+            if (la.fading(kf)) { const double* r0 = &D[(size_t)(w >= la.was ? w - la.was : w - la.was + N) * 8]; for (int k = 0; k < 8; k++) mid[k] = r0[k] + (r[k] - r0[k]) * kf; r = mid; }
             double dl = r[0], dr = r[1], yl = dl * g, yr = dr * g;
             if (bv > 0) {   // the band path: only the ticked bands follow the gain
                 const double g0 = 1 + v0 * (g - 1), g1 = 1 + v1 * (g - 1), g2 = 1 + v2 * (g - 1);
@@ -434,7 +442,7 @@ struct Vs : Processor {
     RenderContext& c; double sr;
     struct Pt { double x, y, c; };
     std::vector<Pt> P; std::vector<double> TB;
-    double cyc = 1, ph = 0, d = 1, k = 1, th = .063, f1 = 150, f2 = 2500;
+    double cyc = 1, ph = 0, d = 1, k = 1, th = .063, f1 = 150, f2 = 2500, X1 = 150, X2 = 2500;   // f1, f2: the crossovers now, on their way to X1, X2
     int tg = 0, bn = 1; bool sm = false, all = true, bs[3] = {true, false, false};
     Glide2 gg; double g = -1, pk = 0, es = INFINITY, lastQ = 0, lastG = 1; long gl = 0; long ti = -1; bool arm = true, u = false;
     VsBq C[5]; double st[36] = {0};
@@ -443,6 +451,7 @@ struct Vs : Processor {
         const std::string s = v.t == JValue::String ? v.s : v.t == JValue::Number ? (v.n == 1 ? "1" : v.n == 2 ? "2" : v.n == 4 ? "4" : "") : "";
         return s == "1/16" ? .25 : s == "1/8" ? .5 : s == "1/4" ? 1 : s == "1/2" ? 2 : s == "1" ? 4 : s == "2" ? 8 : s == "4" ? 16 : 1;
     }
+    void cross() { C[0] = vsBq(0, f1, sr); C[1] = vsBq(1, f1, sr); C[2] = vsBq(0, f2, sr); C[3] = vsBq(1, f2, sr); C[4] = vsBq(2, f2, sr); }
     void read() {
         P.clear();
         const JValue& a = p.at("pts");
@@ -460,9 +469,8 @@ struct Vs : Processor {
         for (int i = 0; i < 3; i++) bs[i] = i < (int)b.size() && b[i] == '1';
         all = true; for (int i = 0; i < nb; i++) if (!bs[i]) all = false;
         const double n1 = p.orNum("x1", 150), n2 = p.orNum("x2", 2500);
-        const double F1 = clampd(std::isfinite(n1) ? n1 : 150, 20, 20000), F2 = clampd(std::isfinite(n2) ? n2 : 2500, 20, 20000);
-        if (!u || nb != bn || F1 != f1 || F2 != f2) { bn = nb; f1 = F1; f2 = F2;
-            C[0] = vsBq(0, f1, sr); C[1] = vsBq(1, f1, sr); C[2] = vsBq(0, f2, sr); C[3] = vsBq(1, f2, sr); C[4] = vsBq(2, f2, sr); std::fill(st, st + 36, 0.0); }
+        X1 = clampd(std::isfinite(n1) ? n1 : 150, 20, 20000); X2 = clampd(std::isfinite(n2) ? n2 : 2500, 20, 20000);
+        if (!u || nb != bn || nb == 1) { bn = nb; f1 = X1; f2 = X2; cross(); std::fill(st, st + 36, 0.0); }
         TB.clear();
         const JValue& t = p.at("tb");
         if (t.t == JValue::Array) for (auto& v : t.a) if (v.t == JValue::Number && std::isfinite(v.n)) TB.push_back(v.n);
@@ -492,10 +500,11 @@ struct Vs : Processor {
         if (P.size() < 2) { for (int i = 0; i < n; i++) { oL[i] = L[i]; oR[i] = R[i]; } return; }
         const double bpm = double(c.bpm) > 1 ? double(c.bpm) : 120, bpf = bpm / 60 / sr, F0 = winStart + winOff;
         const double kg = kOf(.001, sr), pkR = std::exp(-1 / (.04 * sr)), gap = std::round(.06 * sr);
-        const bool sh = bn > 1 && !all;
+        const bool sh = bn > 1 && !all; const double kc = 1 - std::exp(-8 / (.005 * sr));
         const float* kL = keyL ? keyL + keyPos : nullptr; const float* kR = keyR ? keyR + keyPos : kL;
         const long nT = (long)TB.size();
         for (int i = 0; i < n; i++) {
+            if (!(i & 7) && (f1 != X1 || f2 != X2)) { f1 = glideTo(f1, X1, kc); f2 = glideTo(f2, X2, kc); cross(); }
             const double beat = double(c.beat0) + (F0 + i) * bpf;
             double q;
             if (tg == 0) { q = beat / cyc + ph; q -= std::floor(q); }

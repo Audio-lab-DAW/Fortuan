@@ -39,6 +39,7 @@ namespace {
 
 using namespace al::phy;
 constexpr int kV = 8;        // voices
+constexpr double kFadeSec = 0.008;   // a turned dial: the ringing string's old taps fade into the new ones
 constexpr int kBlk = 32;     // control block (glide, bend, voice end)
 constexpr int kMd = 32;      // dispersion stages (physical-dsp.md 3: M = 32)
 constexpr int kSy = 6;       // sympathetic strings
@@ -131,16 +132,25 @@ double aLookup(double stiffPct, double fn, double c) {
 }
 
 struct Sym {
-    int D = 0; double eta = 0, g = 0, lp = 0, ax = 0, ay = 0, lvl = 0;
+    double eta = 0, g = 0, lp = 0, ax = 0, ay = 0, lvl = 0;
+};
+// where a voice reads its lines: the string's two halves, the pick-ups, the sympathetic strings; the tube
+struct Taps {
+    int nb = 50, nn = 50, Dl = 1, Dr = 1, sy[kSy] = {}, tDi = 10; double tFr = 0;
+    bool operator!=(const Taps& o) const {
+        for (int k = 0; k < kSy; k++) if (sy[k] != o.sy[k]) return true;
+        return nb != o.nb || nn != o.nn || Dl != o.Dl || Dr != o.Dr || tDi != o.tDi || tFr != o.tFr;
+    }
 };
 struct Voice {
     bool on = false, held = false; int note = 60; long long born = 0;
     KeyPath kp{}; double vel = 1, f0 = 261.6, fGo = 261.6, fNow = 261.6;
     int fade = 0, fadeN = 1;
     // string design
-    int Dint = 100, nb = 50, nn = 50, Dl = 1, Dr = 1, M = 0; double c = 0, g = 0, eta = 0, a = 0;
+    Taps at, was, go; int turn = 0, turnN = 1;   // read now; while turn runs, faded from; what the design wants
+    int Dint = 100, M = 0; double c = 0, g = 0, eta = 0, a = 0;
     // tube design
-    int tDi = 10; double tFr = 0, rend = 0.99, hpK = 0, hpZ = 0;
+    double rend = 0.99, hpK = 0, hpZ = 0;
     // state
     double lpz = 0, apx = 0, apy = 0, dx[kMd], dy[kMd], en = 0, shiftC = 0;
     double bAtt = 0, bRel = 1;
@@ -204,7 +214,7 @@ public:
     bool wantsInput() const override { return effA_ || excA_ == EAudio; }
     void input(const float* x, int n) override { for (int i = 0; i < n; i++) { inBuf_[inW_ & (kIn - 1)] = x[i]; inW_++; } }
     void inputEnd() override { inR_ = inW_; }
-    void wake() override { std::memset(bz_, 0, sizeof bz_); dcL_ = dcR_ = 0; }
+    void wake() override { box_.clear(); boxTurn_ = 0; dcL_ = dcR_ = 0; }
     int drRead(float* o, uint32_t& seq) const override {
         if (drSeq_ == 0) return 0;
         seq = drSeq_; for (int k = 0; k < kDrN; k++) o[k] = drV_[k]; return kDrN;
@@ -214,8 +224,8 @@ public:
         const Voice& x = v_[v];
         switch (what) {
             case 0: return x.Dint; case 1: return x.eta; case 2: return x.c; case 3: return x.g; case 4: return x.a; case 5: return x.M;
-            case 6: return x.nb; case 7: return x.nn; case 8: return x.nsy; case 9: return prePeak_; case 10: return x.on;
-            case 11: return x.tDi + x.tFr;
+            case 6: return x.go.nb; case 7: return x.go.nn; case 8: return x.nsy; case 9: return prePeak_; case 10: return x.on;
+            case 11: return x.go.tDi + x.go.tFr;
         }
         return 0;
     }
@@ -228,11 +238,11 @@ public:
 protected:
     void reset() override {
         for (Voice& v : v_) { v = Voice(); clearLines(v); }
-        std::memset(bz_, 0, sizeof bz_); dcL_ = dcR_ = 0; rng_.seed(0xF11A0421ull); count_ = 0; blk_ = 0; dirty_ = true;
+        box_.clear(); boxTurn_ = 0; mixNow_ = lvNow_ = -1; sgNow_ = -1; dcL_ = dcR_ = 0; rng_.seed(0xF11A0421ull); count_ = 0; blk_ = 0; dirty_ = true;
         inW_ = inR_ = 0; loud_ = wind_ = 0; effHeld_ = -1; prePeak_ = 0; pitchModReset(); pm_ = pmUsed_ = 1;
     }
     void onNoteOn(int pitch, double vel) override {
-        update();
+        update(true);
         if (eff_) { effNote(pitch); return; }
         const int poly = (int)std::lround(clampd(p("voices"), 1, 8));
         int live = 0; Voice* slot = nullptr; double from = -1; long long nbn = -1;
@@ -261,21 +271,21 @@ protected:
             if (eff_ && tube()) {   // the effect: the tube is blown while a sound comes in (over -50 dB), or it would drone on by itself
                 loud_ = std::max(std::fabs(inx), loud_ * windF_); wind_ += (std::min(1.0, loud_ * 316) - wind_) * windA_;
             } else wind_ = 1;
-            double oL = 0, oR = 0;
+            glide(sgNow_, sg_); double oL = 0, oR = 0;
             for (Voice& v : v_) if (v.on) tickVoice(v, inx, oL, oR);
             // the Resonator body: out = x + sum 2 g BP(x), then the DC blocker (one-pole high pass 0.0005)
-            if (body_ > 0) {
-                double aL = oL, aR = oR;
-                for (int k = 0; k < kBodyN[body_]; k++) { aL += bg_[k] * bpTick(k, 0, oL); aR += bg_[k] * bpTick(k, 1, oR); }
-                oL = aL; oR = aR;
-            }
+            if (boxTurn_ > 0) {   // another body: the old one fades into it
+                const double old = (double)boxTurn_-- / boxN_; double wl = oL, wr = oR;
+                boxWas_.tick(wl, wr); box_.tick(oL, oR); oL += (wl - oL) * old; oR += (wr - oR) * old;
+            } else if (box_.n) box_.tick(oL, oR);
             dcL_ += 0.0005 * (oL - dcL_); dcR_ += 0.0005 * (oR - dcR_);
             double yl = oL - dcL_, yr = oR - dcR_;
             prePeak_ = std::max(prePeak_, std::max(std::fabs(yl), std::fabs(yr)));
             if (!std::isfinite(yl) || !std::isfinite(yr)) { emergency(); yl = yr = 0; }
             outLvl_ = std::max(outLvl_, std::fabs(yl));
-            yl *= lvG_; yr *= lvG_;   // Level, ahead of the limiter: chords of loud presets stay clean
-            if (eff_) { yl = inx + mix_ * (yl - inx); yr = inx + mix_ * (yr - inx); }
+            glide(lvNow_, lvG_); yl *= lvNow_; yr *= lvNow_;   // Level, ahead of the limiter: chords of loud presets stay clean
+            glide(mixNow_, mix_);
+            if (eff_) { yl = inx + mixNow_ * (yl - inx); yr = inx + mixNow_ * (yr - inx); }
             L[i] = (float)softLimit(yl, 0.9, 1.0); R[i] = (float)softLimit(yr, 0.9, 1.0);   // never above full scale (NB, 9 Dec)
             count_++;
             if (++blk_ == kBlk) { blk_ = 0; blockEnd(); }
@@ -288,13 +298,20 @@ private:
     int modelA_ = MString, excA_ = EPluck, sysA_ = 1, bodyA_ = 0, ksrcA_ = 0, krootA_ = -1; bool effA_ = false, kminA_ = false, dirty_ = true;
     int model_ = MString, exc_ = EPluck, sys_ = 1, body_ = 0, kroot_ = -1; bool eff_ = false, kmin_ = false;
     double loss_ = 4, bright_ = 60, stiff_ = 0, len_ = 1, nonlin_ = 0, symp_ = -90, hard_ = 50, bpres_ = 50, bspd_ = 50, noise_ = -90;
-    double strike_ = 23, pick_ = 20, pwid_ = 50, glideMs_ = 0, tune_ = 0, fine_ = 0, mix_ = 1; int knote_ = 60;
+    double strike_ = 23, pick_ = 20, pwid_ = 50, glideMs_ = 0, tune_ = 0, fine_ = 0, mix_ = 1, mixNow_ = -1; int knote_ = 60;
     // memory
     std::vector<double> mem_; unsigned mask_ = 1023; int lineN_ = 1024;
     Voice v_[kV];
-    double bb0_[5], bb2_[5], ba1_[5], ba2_[5], bg_[5], bz_[5][2][2];
-    double sg_ = 0, ng_ = 0, ea_ = 0;
-    double lvG_ = 1;
+    struct Box {   // the Resonator body's band passes (transposed direct form II)
+        int n = 0; double b0[5] = {}, b2[5] = {}, a1[5] = {}, a2[5] = {}, g[5] = {}, z[5][2][2] = {};
+        void clear() { std::memset(z, 0, sizeof z); }
+        double band(int k, int ch, double x) { double* s = z[k][ch]; const double y = b0[k] * x + s[0]; s[0] = -a1[k] * y + s[1]; s[1] = b2[k] * x - a2[k] * y; return y; }
+        void tick(double& l, double& r) { double al = l, ar = r; for (int k = 0; k < n; k++) { al += g[k] * band(k, 0, l); ar += g[k] * band(k, 1, r); } l = al; r = ar; }
+    };
+    Box box_, boxWas_; int boxTurn_ = 0, boxN_ = 1;
+    double sg_ = 0, sgNow_ = -1, ng_ = 0, ea_ = 0;
+    double lvG_ = 1, lvNow_ = -1, glideK_ = 1;   // mixNow_, lvNow_, sgNow_: on their way to the dial (5 ms); below 0: not yet anywhere
+    void glide(double& now, double to) { if (now != to) now = now < 0 || std::fabs(to - now) < 1e-7 ? to : now + (to - now) * glideK_; }
     double dcL_ = 0, dcR_ = 0, prePeak_ = 0, outLvl_ = 0;
     Rng rng_; long long count_ = 0; int blk_ = 0;
     float inBuf_[kIn]; long long inW_ = 0, inR_ = 0; int effHeld_ = -1;
@@ -305,30 +322,34 @@ private:
     void clearLines(Voice& v) { if (!mem_.empty()) std::memset(line(v, 0), 0, sizeof(double) * lineN_ * kLines); v.w = 0; }
     // at note-on: only the part of each line the voice reads before it writes (w starts at 0: the top 'need' entries)
     void clearTail(Voice& v) {
-        int need = (tube() ? v.tDi : v.Dint) * 5 / 4 + 16;   // room for the pitch wheel (2 semitones) and Tension mod
-        for (int k = 0; k < v.nsy; k++) need = std::max(need, v.sy[k].D + 8);
+        int need = (tube() ? v.go.tDi : v.Dint) * 5 / 4 + 16;   // room for the pitch wheel (2 semitones) and Tension mod
+        for (int k = 0; k < v.nsy; k++) need = std::max(need, v.go.sy[k] + 8);
         need = std::min(need, lineN_);
         for (int k = 0; k < kLines; k++) std::memset(line(v, k) + (lineN_ - need), 0, sizeof(double) * need);
         v.w = 0;
     }
     void readAll() {
+        glideK_ = 1 - std::exp(-1 / (0.005 * sr_));
         model_ = modelA_; exc_ = excA_; sys_ = sysA_; body_ = bodyA_; eff_ = effA_; kroot_ = krootA_; kmin_ = kminA_;
         loss_ = p("loss"); bright_ = p("bright"); stiff_ = p("stiff"); len_ = p("len"); nonlin_ = p("nonlin"); symp_ = p("symp");
         hard_ = p("hard"); bpres_ = p("bpres"); bspd_ = p("bspd"); noise_ = p("noise"); strike_ = p("strike"); pick_ = p("pick");
         pwid_ = p("pwid"); sg_ = dbToGain(symp_); ng_ = noise_ > -89 ? dbToGain(noise_) : 0.0; ea_ = 1 - std::exp(-1 / (0.03 * sr_)); windF_ = std::exp(-1 / (0.08 * sr_)); windA_ = 1 - std::exp(-1 / (0.015 * sr_)); glideMs_ = p("glide"); tune_ = p("tune"); fine_ = p("fine"); mix_ = p("mix") / 100; lvG_ = dbToGain(p("lv")); knote_ = (int)std::lround(p("knote"));
-        for (int k = 0; k < kBodyN[body_]; k++) {   // RBJ band pass, peak gain 1
+        box_.n = kBodyN[body_];
+        for (int k = 0; k < box_.n; k++) {   // RBJ band pass, peak gain 1
             const BodyPart& b = kBodies[body_][k]; const auto q = al::dsp::Biquad::bandpass(std::min(b.f, 0.45 * sr_), b.q, sr_);
-            bb0_[k] = q.b0; bb2_[k] = q.b2; ba1_[k] = q.a1; ba2_[k] = q.a2; bg_[k] = 2 * b.g;
+            box_.b0[k] = q.b0; box_.b2[k] = q.b2; box_.a1[k] = q.a1; box_.a2[k] = q.a2; box_.g[k] = 2 * b.g;
         }
-    }
-    inline double bpTick(int k, int ch, double x) {   // transposed direct form II
-        double* z = bz_[k][ch]; const double y = bb0_[k] * x + z[0];
-        z[0] = -ba1_[k] * y + z[1]; z[1] = bb2_[k] * x - ba2_[k] * y; return y;
     }
     bool tube() const { return model_ == MReed || model_ == MJet; }
     double noteHz(int note) const { return 440.0 * std::pow(2.0, (note - 69 + tune_ + fine_ / 100) / 12.0); }
     // the loop's design at the voice's frequency now; keeps the states (glide, bend, a knob that moves while it rings)
-    void design(Voice& v) {
+    // soft: a dial moved or the effect got another note, so the voice fades from its old taps to the new ones (glide and bend go in small steps)
+    void design(Voice& v, bool soft = false) {
+        shape(v);
+        if (!soft && !v.turn) v.at = v.go;
+    }
+    void shape(Voice& v) {
+        Taps& t = v.go;
         const double f = clampd(v.fNow * pm_, 16.0, sr_ / 8);
         const double w0 = 2 * kPi * f / sr_;
         if (tube()) {
@@ -341,8 +362,8 @@ private:
                 D += x * (lp1Delay(0.29, w0) - lp1Delay(v.c, w0));   // Brightness no longer pulls the pitch (the numbers above are for Brightness 60)
                 if (model_ == MJet) { v.hpK = 0.06 * w0 * x; D += 0.8 * std::atan(v.hpK / w0) / w0; }   // or a jet locks onto a constant pressure and falls silent
             }
-            v.tDi = std::max(1, (int)std::floor(D)); v.tFr = D - v.tDi; if (v.tDi > lineN_ - 4) v.tDi = lineN_ - 4;
-            v.pkDec = std::pow(0.1, (double)kBlk / (2.0 * v.tDi + kBlk));
+            t.tDi = std::max(1, (int)std::floor(D)); t.tFr = D - t.tDi; if (t.tDi > lineN_ - 4) t.tDi = lineN_ - 4;
+            v.pkDec = std::pow(0.1, (double)kBlk / (2.0 * t.tDi + kBlk));
             v.rend = std::min(0.995, std::pow(10.0, -3.0 / (loss_ * f * 2)));
             return;
         }
@@ -356,17 +377,18 @@ private:
                 double lo = v.a, hi = 0; for (int k = 0; k < 24 && v.M; k++) { const double x = .5 * (lo + hi); (v.M * ap1Delay(x, w0) > room ? lo : hi) = x; } v.a = hi;
             }
         }
-        const LoopTune t = tuneLoop(w0, v.c, v.a, v.M);
-        v.Dint = std::max(4, std::min(t.Dint, lineN_ - 64)); v.eta = t.eta;
+        const LoopTune loop = tuneLoop(w0, v.c, v.a, v.M);
+        v.Dint = std::max(4, std::min(loop.Dint, lineN_ - 64)); v.eta = loop.eta;
         v.g = std::min(1.0, std::pow(10.0, -3.0 / (loss_ * f)) / lp1Mag(v.c, w0));
         v.pkDec = std::pow(0.1, (double)kBlk / (v.Dint + kBlk));
         const double s = clampd(fold01(strike_ / 100 * len_), 0.02, 0.98);
-        v.nb = std::max(2, std::min(v.Dint - 2, (int)std::lround(v.Dint * (1 - s)))); v.nn = v.Dint - v.nb;
+        t.nb = std::max(2, std::min(v.Dint - 2, (int)std::lround(v.Dint * (1 - s)))); t.nn = v.Dint - t.nb;
         const double wd = 0.4 * pwid_ / 100, pk = pick_ / 100;
-        v.Dl = std::max(1, (int)std::lround(clampd(fold01(std::max(pk - wd / 2, 0.0) * len_), 0.02, 0.98) * v.Dint));
-        v.Dr = std::max(1, (int)std::lround(clampd(fold01(std::max(pk + wd / 2, 0.0) * len_), 0.02, 0.98) * v.Dint));
+        t.Dl = std::max(1, (int)std::lround(clampd(fold01(std::max(pk - wd / 2, 0.0) * len_), 0.02, 0.98) * v.Dint));
+        t.Dr = std::max(1, (int)std::lround(clampd(fold01(std::max(pk + wd / 2, 0.0) * len_), 0.02, 0.98) * v.Dint));
     }
-    void designSym(Voice& v) {
+    void designSym(Voice& v, bool soft = false) {
+        const int had = soft ? v.nsy : 0;   // so many ring already
         v.nsy = 0;
         if (tube() || symp_ <= -89) return;
         const double f0 = v.f0; double fr[kSy];
@@ -387,13 +409,13 @@ private:
             const double w0 = 2 * kPi * f / sr_, req = sr_ / f - lp1Delay(c, w0);
             const int D = (int)std::floor(req - 0.5);
             if (D < 2 || D > lineN_ - 4) continue;
-            Sym& s = v.sy[v.nsy++];
-            s.D = D; s.eta = ap1ForDelay(req - D, w0); s.g = std::min(1.0, std::pow(10.0, -3.0 / (8.0 * f)) / lp1Mag(c, w0));
-            s.lp = s.ax = s.ay = 0; s.lvl = 0;
+            const int at = v.nsy++; Sym& s = v.sy[at]; v.go.sy[at] = D; if (at >= had) v.at.sy[at] = D;
+            s.eta = ap1ForDelay(req - D, w0); s.g = std::min(1.0, std::pow(10.0, -3.0 / (8.0 * f)) / lp1Mag(c, w0));
+            if (at >= had) { s.lp = s.ax = s.ay = 0; s.lvl = 0; if (soft) std::memset(line(v, 3 + at), 0, sizeof(double) * lineN_); }
         }
     }
     void start(Voice& v, int note, double vel, double from) {
-        v.on = true; v.held = true; v.note = note; v.vel = vel; v.born = count_; v.fade = 0;
+        v.on = true; v.held = true; v.note = note; v.vel = vel; v.born = count_; v.fade = v.turn = 0;
         v.f0 = noteHz(note); v.fGo = v.f0; v.fNow = (glideMs_ > 0 && from > 0) ? from : v.f0;
         v.lpz = v.apx = v.apy = v.en = v.hpZ = 0; std::memset(v.dx, 0, sizeof v.dx); std::memset(v.dy, 0, sizeof v.dy);
         v.bAtt = 0; v.bRel = 1; v.blkPeak = 1;
@@ -408,21 +430,26 @@ private:
     void effNote(int pitch) {
         effHeld_ = pitch; Voice& v = v_[0];
         if (!v.on) { start(v, pitch, 1, -1); return; }
-        v.note = pitch; v.f0 = v.fGo = noteHz(pitch); if (glideMs_ <= 0) { v.fNow = v.f0; design(v); }
-        designSym(v);   // the strings that ring along belong to the new note
+        v.note = pitch; v.f0 = v.fGo = noteHz(pitch); if (glideMs_ <= 0) { v.fNow = v.f0; design(v, true); }
+        designSym(v, true);   // the strings that ring along belong to the new note
     }
-    void update() {
+    // now: a note starts, so nothing can wait
+    void update(bool now = false) {
         if (!dirty_) return;
+        if ((model_ != modelA_ || eff_ != effA_) && !now) {   // another body: what rings fades out first (its lines mean something else)
+            bool any = false; for (Voice& v : v_) if (v.on) { any = true; if (!v.fade) v.fade = v.fadeN = std::max(1, (int)(0.003 * sr_)); }
+            if (any) return;
+        }
         dirty_ = false;
-        const int oModel = model_, oSys = sys_, oBody = body_, oRoot = kroot_; const bool oEff = eff_, oMin = kmin_; const double oSymp = symp_;
+        const int oModel = model_, oSys = sys_, oBody = body_, oRoot = kroot_; const bool oEff = eff_, oMin = kmin_; const double oSymp = symp_; const Box boxOld = box_;
         readAll();
         for (Voice& v : v_) if (v.on) {
-            if (model_ != oModel) { v.on = false; continue; }   // another body: the ringing voice stops (its lines mean something else)
-            design(v);
-            if (sys_ != oSys || (oSymp <= -89) != (symp_ <= -89) || (sys_ == 3 && (kroot_ != oRoot || kmin_ != oMin))) designSym(v);
+            if (model_ != oModel) { v.on = false; continue; }
+            design(v, true);
+            if (sys_ != oSys || (oSymp <= -89) != (symp_ <= -89) || (sys_ == 3 && (kroot_ != oRoot || kmin_ != oMin))) designSym(v, true);
         }
         if (eff_ != oEff) for (Voice& v : v_) v.on = false;
-        if (body_ != oBody) std::memset(bz_, 0, sizeof bz_);
+        if (body_ != oBody) { boxWas_ = boxOld; box_.clear(); boxN_ = std::max(1, (int)(kFadeSec * sr_)); boxTurn_ = count_ ? boxN_ : 0; }
     }
     void blockStart() {
         update();
@@ -435,6 +462,7 @@ private:
             if (kg && v.fNow != v.fGo) { kg->goHz(v.kp, v.fNow, v.fGo, gk, keySoft(kBlk / sr_)); rt = true; }
             else if (v.fNow != v.fGo) { v.fNow = std::exp(std::log(v.fNow) + gk * (std::log(v.fGo) - std::log(v.fNow))); if (std::fabs(v.fNow / v.fGo - 1) < 1e-6) v.fNow = v.fGo; rt = true; }
             if (rt) design(v);
+            if (!v.turn && v.at != v.go) { v.was = v.at; v.at = v.go; v.turn = v.turnN = std::max(1, (int)(kFadeSec * sr_)); }
             v.blkPeak *= v.pkDec;   // a peak that falls 20 dB per loop period (pulses leave gaps between them)
         }
         pmUsed_ = pm_;
@@ -448,13 +476,15 @@ private:
             v.bAtt = std::min(1.0, v.bAtt + 1 / (0.04 * fs));
             if (!v.held) v.bRel = std::max(0.0, v.bRel - 1 / (0.05 * fs));
         }
+        const double old = v.turn ? (double)v.turn-- / v.turnN : 0;   // how much of the old taps
         double outL, outR;
         if (tube()) {
             double* T = line(v, 0);
             const double nz = std::max(ng_, 0.01);
             double br = (0.25 + 0.55 * bpres_ / 100) * v.vel * v.bAtt * v.bRel * wind_;
             if (eff_ || exc_ == EAudio) br += inx;   // the effect: the input is the breath
-            const double yd = (1 - v.tFr) * T[(w - v.tDi) & m] + v.tFr * T[(w - v.tDi - 1) & m];
+            double yd = (1 - v.at.tFr) * T[(w - v.at.tDi) & m] + v.at.tFr * T[(w - v.at.tDi - 1) & m];
+            if (old > 0) yd += ((1 - v.was.tFr) * T[(w - v.was.tDi) & m] + v.was.tFr * T[(w - v.was.tDi - 1) & m] - yd) * old;
             v.lpz = (1 - v.c) * yd + v.c * v.lpz;
             double wv;
             if (model_ == MReed) {
@@ -473,10 +503,11 @@ private:
         } else {
             double* B = line(v, 0); double* N = line(v, 1); double* H = line(v, 2);
             double shift = 0;
-            if (nonlin_ > 0) { const double dP = 0.05 * nonlin_ / 100 * v.en / (v.en + 0.002); shift = v.nb * (1 - 1 / (1 + dP)); }
-            const double rd = v.nb - 1 - shift; const int ri = (int)std::floor(rd); const double fr = rd - ri;
-            const double yb = (1 - fr) * B[(w - 1 - ri) & m] + fr * B[(w - 2 - ri) & m];
-            const double yn = N[(w - v.nn) & m];
+            if (nonlin_ > 0) { const double dP = 0.05 * nonlin_ / 100 * v.en / (v.en + 0.002); shift = v.at.nb * (1 - 1 / (1 + dP)); }
+            const double rd = v.at.nb - 1 - shift; const int ri = (int)std::floor(rd); const double fr = rd - ri;
+            double yb = (1 - fr) * B[(w - 1 - ri) & m] + fr * B[(w - 2 - ri) & m];
+            double yn = N[(w - v.at.nn) & m];
+            if (old > 0) { yb += (B[(w - v.was.nb) & m] - yb) * old; yn += (N[(w - v.was.nn) & m] - yn) * old; }
             v.lpz = (1 - v.c) * yb + v.c * v.lpz;
             double t = v.g * v.lpz;
             if (body_ == 3 && t > 0.04) t = 0.04 + 0.3 * (t - 0.04);   // jawari: the curved bridge limits one side
@@ -494,10 +525,10 @@ private:
             v.shiftC = shift;
             double tot = yb;
             if (v.nsy) {
-                const double x = sg_ * yb;
+                const double x = sgNow_ * yb;
                 for (int k = 0; k < v.nsy; k++) {
                     Sym& s = v.sy[k]; double* S = line(v, 3 + k);
-                    const double y = S[(w - s.D) & m];
+                    double y = S[(w - v.at.sy[k]) & m]; if (old > 0) y += (S[(w - v.was.sy[k]) & m] - y) * old;
                     s.lp = 0.8 * y + 0.2 * s.lp;
                     const double tt = s.g * s.lp, ya2 = s.eta * tt + s.ax - s.eta * s.ay; s.ax = tt; s.ay = ya2;
                     S[w & m] = softLimit(ya2 + x, 4, 8);
@@ -505,7 +536,9 @@ private:
                 }
             }
             H[w & m] = tot;
-            outL = 0.7 * (tot - H[(w - v.Dl) & m]); outR = 0.7 * (tot - H[(w - v.Dr) & m]);
+            double hl = H[(w - v.at.Dl) & m], hr = H[(w - v.at.Dr) & m];
+            if (old > 0) { hl += (H[(w - v.was.Dl) & m] - hl) * old; hr += (H[(w - v.was.Dr) & m] - hr) * old; }
+            outL = 0.7 * (tot - hl); outR = 0.7 * (tot - hr);
             v.blkPeak = std::max(v.blkPeak, std::fabs(tot));
         }
         v.w = w + 1;
@@ -518,7 +551,7 @@ private:
             flush(v.lpz); flush(v.apx); flush(v.apy); flush(v.en);
             const bool exciting = (eff_ && &v == &v_[0]) || exc_ == EAudio ||
                 (tube() ? v.bRel > 0 : ((v.held && (exc_ == EBow || exc_ == EBreath || noise_ > -89)) || !v.mal.done() || !v.plk.done()));
-            const bool young = count_ - v.born < 2 * (tube() ? v.tDi : v.Dint) + 2 * kBlk;   // the wave has not reached the pick-up yet
+            const bool young = count_ - v.born < 2 * (tube() ? v.go.tDi : v.Dint) + 2 * kBlk;   // the wave has not reached the pick-up yet
             if (!exciting && !young && v.blkPeak < 1e-7) v.on = false;
         }
         if (++drBlk_ * kBlk >= sr_ / 48) report();
@@ -536,16 +569,16 @@ private:
         if (nv) {
             Voice& v = const_cast<Voice&>(*nv);
             drV_[1] = (float)(v.fNow * pm_); drV_[6] = (float)v.nsy;
-            drV_[7] = (float)(v.shiftC > 0 ? 1200 * std::log2(v.nb / std::max(1.0, v.nb - v.shiftC)) : 0);
+            drV_[7] = (float)(v.shiftC > 0 ? 1200 * std::log2(v.at.nb / std::max(1.0, v.at.nb - v.shiftC)) : 0);
             for (int k = 0; k < v.nsy; k++) { drV_[8 + k] = (float)gainToDb(v.sy[k].lvl); v.sy[k].lvl = 0; }
             const unsigned m = mask_, w = v.w;
             for (int j = 0; j < 32; j++) {   // displacement from the nut (0) to the bridge (1): the two travelling waves summed
                 const double x = j / 31.0; double y;
-                if (tube()) { const double* T = line(v, 0); const int d = (int)(x * v.tDi); y = T[(w - 1 - d) & m]; }
+                if (tube()) { const double* T = line(v, 0); const int d = (int)(x * v.at.tDi); y = T[(w - 1 - d) & m]; }
                 else {
                     const double* B = line(v, 0); const double* N = line(v, 1);
-                    if (x <= s) { const double u = x / s; const int d1 = (int)((1 - u) * v.nn / 2), d2 = v.nn - 1 - d1; y = N[(w - 1 - d1) & m] + N[(w - 1 - d2) & m]; }
-                    else { const double u = (x - s) / (1 - s); const int d1 = (int)(u * v.nb / 2), d2 = v.nb - 1 - d1; y = B[(w - 1 - d1) & m] + B[(w - 1 - d2) & m]; }
+                    if (x <= s) { const double u = x / s; const int d1 = (int)((1 - u) * v.at.nn / 2), d2 = v.at.nn - 1 - d1; y = N[(w - 1 - d1) & m] + N[(w - 1 - d2) & m]; }
+                    else { const double u = (x - s) / (1 - s); const int d1 = (int)(u * v.at.nb / 2), d2 = v.at.nb - 1 - d1; y = B[(w - 1 - d1) & m] + B[(w - 1 - d2) & m]; }
                 }
                 drV_[16 + j] = (float)y;
             }
@@ -554,7 +587,7 @@ private:
     }
     void emergency() {
         for (Voice& v : v_) { clearLines(v); v.lpz = v.apx = v.apy = v.en = 0; std::memset(v.dx, 0, sizeof v.dx); std::memset(v.dy, 0, sizeof v.dy); for (Sym& s : v.sy) s.lp = s.ax = s.ay = 0; }
-        std::memset(bz_, 0, sizeof bz_); dcL_ = dcR_ = 0;
+        box_.clear(); boxTurn_ = 0; dcL_ = dcR_ = 0;
     }
 };
 
