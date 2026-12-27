@@ -660,6 +660,12 @@ DeviceState DeviceState::fresh(const DeviceDef& d, const std::string& id) {
   return s;
 }
 
+DeviceState DeviceState::begin(const DeviceDef& d, const std::string& id) {
+  DeviceState s = fresh(d, id);
+  if (const Preset* p = d.inst ? nullptr : d.startPreset()) s.apply(d, *p);
+  return s;
+}
+
 // numbers and texts of the state (bools as 0/1 numbers); an instrument keeps its other parts as they are
 void DeviceState::read(const DeviceDef& d, const fm::Value& o, std::string_view skip) {
   const fm::ObjRep* r = o.obj();

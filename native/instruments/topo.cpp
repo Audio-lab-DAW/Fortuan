@@ -78,6 +78,16 @@ inline double cosT(double c) { return sinT(c + .25); }
 // one landscape, kT x kT heights over x, y in [-1, 1) (the edges wrap round), mean 0, the highest point 1. d = Detail 0..1
 void terrain(int type, double d, double* T) {
     const double PI = kPi; const Tables& Z = tab(); double mx = 0, sum = 0;
+    // The three made of many waves (15 to 24 a point): a wave with whole turns along both edges takes only kT different
+    // values, so each is worked out once and read from there (Detail may move while the song plays)
+    double wave[24][kT]; int sx[24], sy[24], waves = 0;
+    auto put = [&](int fx, int fy, double p, double a) {   // a cos(fx X + fy Y + 2 pi p); X = -PI at i = 0, so half a turn more when fx + fy is odd
+        for (int q = 0; q < kT; q++) wave[waves][q] = a * std::cos(2 * PI * (q / (double)kT + p - .5 * ((fx + fy) & 1)));
+        sx[waves] = fx & kTM; sy[waves++] = fy & kTM;
+    };
+    if (type == 8) for (int n = 0; n < 24; n++) { const int k = n < 12 ? 1 : 2, fx = k * Z.nzx[n], fy = k * Z.nzy[n]; put(fx, fy, Z.nzp[n], (n < 12 ? 1 : d) / std::sqrt((double)(fx * fx + fy * fy))); }
+    if (type > 8) { const double g = .3 + .45 * d; double a = 1; for (int o = 0, m = 1; o < 5; o++, m *= 2, a *= g) for (int q = o * 3; q < o * 3 + 3; q++) put(m * Z.nzx[q], m * Z.nzy[q], Z.nzp[q], a); }
+    if (type == 7) for (int k = 1; k <= 8; k++) put(k, 0, -.25, (k == 1 ? 1 : std::pow(d, .5 * (k - 1))) / k);   // sin(k X)
     for (int j = 0; j < kT; j++) {
         const double y = -1 + 2.0 * j / kT, Y = PI * y;
         for (int i = 0; i < kT; i++) {
@@ -89,15 +99,9 @@ void terrain(int type, double d, double* T) {
             else if (type == 4) z = .5 * (std::cos(X) - std::cos(Y)) + d * .4 * std::cos(2 * X) * std::cos(2 * Y);
             else if (type == 5) z = std::sin(X + .9 * std::sin(Y)) + d * .4 * std::sin(3 * X + 1.5 * std::cos(2 * Y));
             else if (type == 6) { const double h = std::cos(X) * std::cos(Y) + .5 * std::cos(2 * X + Y); z = std::tanh((1.5 + 6 * d) * h); }
-            else if (type == 7) { const double b = .5 + .5 * std::cos(Y); for (int k = 1; k <= 8; k++) z += std::sin(k * X) / k * (k == 1 ? 1 : std::pow(d, .5 * (k - 1)) * b); }
-            else if (type == 8) {
-                for (int n = 0; n < 24; n++) {
-                    const int fx = n < 12 ? Z.nzx[n] : 2 * Z.nzx[n], fy = n < 12 ? Z.nzy[n] : 2 * Z.nzy[n];
-                    const double a = (n < 12 ? 1 : d) / std::sqrt((double)(fx * fx + fy * fy)); z += a * std::cos(fx * X + fy * Y + 2 * PI * Z.nzp[n]);
-                }
-            } else {
-                const double g = .3 + .45 * d; double a = 1, m = 1;
-                for (int o = 0; o < 5; o++) { for (int n = 0; n < 3; n++) { const int q = o * 3 + n; z += a * std::cos(m * (Z.nzx[q] * X + Z.nzy[q] * Y) + 2 * PI * Z.nzp[q]); } a *= g; m *= 2; }
+            else {
+                for (int n = type == 7 ? 1 : 0; n < waves; n++) z += wave[n][(sx[n] * i + sy[n] * j) & kTM];
+                if (type == 7) z = wave[0][i] + z * (.5 + .5 * std::cos(Y));   // a saw along x that fades to a sine along y
             }
             T[j * kT + i] = z; sum += z;
         }

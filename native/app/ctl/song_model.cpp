@@ -660,10 +660,10 @@ void SongModel::browseAdd(int kind, const std::vector<int>& path) {
   const int g = at(path, 0), i = at(path, 1), p = at(path, 2) - 1;  // preset 0 = Default
   if (!s || g < 0 || g >= (int)gs.size() || i < 0 || i >= (int)gs[(size_t)g].items.size()) return;
   const dev::DeviceDef& d = *gs[(size_t)g].items[(size_t)i];
-  dev::DeviceState st = dev::DeviceState::fresh(d, d.inst ? "inst" : "fx" + fm::edits::newId());
-  if (p >= 0 && p < (int)d.presets.size()) st.apply(d, d.presets[(size_t)p]);
+  const std::string id = "fx" + fm::edits::newId();
+  const fm::Value made = p >= 0 && p < (int)d.presets.size() ? dev::newDevice(d, id, d.presets[(size_t)p]) : d.inst ? dev::newInst(d) : dev::newFx(d, id);
   if (d.inst) {
-    if (app.addInstrument) app.addInstrument(d.type, dev::instValue(fm::Value(), st));
+    if (app.addInstrument) app.addInstrument(d.type, made);
     fArr.showRow(selectedTrack());
     return;
   }
@@ -672,7 +672,7 @@ void SongModel::browseAdd(int kind, const std::vector<int>& path) {
     std::vector<fm::Value> xs;
     const fm::Value F = v.get("fx");
     for (size_t k = 0; k < F.size(); ++k) xs.push_back(F.at(k));
-    xs.push_back(dev::fxValue(fm::Value(), st));
+    xs.push_back(made);
     v = fm::objWith(v, fm::key("fx"), fm::makeArr(std::move(xs)));
     return true;
   });

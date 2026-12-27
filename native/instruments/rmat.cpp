@@ -215,7 +215,7 @@ private:
     int shapeA_ = Bar, excA_ = 0, ksrcA_ = 0; bool effA_ = false;
     bool dirty_ = true;
     int shape_ = Bar, exc_ = 0, nModes_ = 32; bool eff_ = false;
-    double size_ = 1, mat_ = 50, damp_ = 1.5, inh_ = 0, bloom_ = 0, mute_ = 0, bright_ = 50, hard_ = 50, bpres_ = 50, bspd_ = 50, noise_ = -90;
+    double size_ = 1, mat_ = 50, damp_ = 1.5, inh_ = 0, bloom_ = 0, mute_ = 0, bright_ = 50, hard_ = 50, bpres_ = 50, bspd_ = 50, noise_ = -90, noiseG_ = 0;
     double strike_ = 36, pick_ = 50, pwid_ = 50, glideMs_ = 0, tune_ = 0, fine_ = 0, mix_ = 1, mixNow_ = -1, press_ = 0;
     int knote_ = 60;
     // note-independent tables: ratio (with Inharmonic), shapes at Strike and at the pick-ups, the tilt
@@ -238,7 +238,7 @@ private:
         shape_ = shapeA_; exc_ = excA_; eff_ = effA_;
         nModes_ = (int)std::lround(p("modes")); size_ = p("size"); mat_ = p("mat"); damp_ = p("damp"); inh_ = p("inh");
         bloom_ = p("bloom"); mute_ = p("mute"); bright_ = p("bright"); hard_ = p("hard"); bpres_ = p("bpres"); bspd_ = p("bspd");
-        noise_ = p("noise"); strike_ = p("strike"); pick_ = p("pick"); pwid_ = p("pwid"); glideMs_ = p("glide"); tune_ = p("tune");
+        noise_ = p("noise"); noiseG_ = dbToGain(noise_); strike_ = p("strike"); pick_ = p("pick"); pwid_ = p("pwid"); glideMs_ = p("glide"); tune_ = p("tune");
         fine_ = p("fine"); mix_ = p("mix") / 100; lvG_ = dbToGain(p("lv")); knote_ = (int)std::lround(p("knote"));
         tables();
     }
@@ -374,7 +374,7 @@ private:
             x = bowForce(bowSpeed(bspd_) * (v.held ? 1 : 0) - vm, bowPress(bpres_));
         } else if (exc_ == 3 || eff_) x = inx;
         else x = exc_ == 0 ? v.mal.tick() : v.plk.tick();
-        if (noise_ > -89) x += dbToGain(noise_) * 0.05 * rng_.white() * (v.held ? 1 : 0);
+        if (noise_ > -89) x += noiseG_ * 0.05 * rng_.white() * (v.held ? 1 : 0);
         double l = 0, r = 0; const double xp = v.xprev;
         double* __restrict y1 = v.y1; double* __restrict y2 = v.y2;
         for (int k = 0; k < v.N; k++) {

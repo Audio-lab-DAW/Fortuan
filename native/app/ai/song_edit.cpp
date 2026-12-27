@@ -162,6 +162,10 @@ std::string Edit::addFx(int t, const std::string& type, const std::string& prese
   const std::string id = "fx" + fm::edits::newId();
   dev::DeviceState s = dev::DeviceState::fresh(*d, id);
   for (auto& x : d->presets) if (x.id == preset) s.apply(*d, x);
+  // no preset named: the dials are the recipe's own, and what it does not say about the lists and switches is as in a new device
+  // (the first entry of each would be a Transient Shaper with no band on, a Clipper that folds back)
+  if (const dev::Preset* b = preset.empty() ? d->startPreset() : nullptr)
+    for (auto& [k, v] : b->text) if (k != "sync" && d->choice(k)) s.s[k] = v;
   Value f = dev::fxValue(Value(), s), q = f.get("p");
   for (auto& [k, v] : p) q = with(q, k, v);
   f = with(f, "p", q);

@@ -1,20 +1,20 @@
-// The spectral effects in the native engine (task NB FX run 45, 3 Dec): Resonance Suppressor ('reson'), Pitch Shifter
-// ('pshift') and Pitch Correction ('pcorr'), on one short-time Fourier transform base (the web's 'ST' worklet class).
+// The spectral effects in the native engine: Resonance Suppressor ('reson'), Pitch Shifter ('pshift') and Pitch Correction
+// ('pcorr'), on one short-time Fourier transform base.
 //
-// Written fresh in C++ (streamline N1 N5 N6) from the web versions (al-reson and al-pshift in WLSRC): the same designs, not
-// bit for bit. The base: N = 2048, 4x overlap (hop 512), Hann window in and out, overlap-add scaled by 1/1.5. The output is
-// exactly 2048 frames late at every rate, dry and wet alike: the page's fxLat already sends 2048 for these three types as
-// the track's delay compensation, so addedLatency stays 0 here (reporting it too would hold the other tracks twice).
+// The base: a window of 43 ms (N = 2048 at 48 kHz, twice that at 96), 4x overlap, Hann window in and out, overlap-add
+// scaled by 1/1.5. Left and right go through one complex transform together. The output is N frames late, dry and wet
+// alike; lookAhead() tells the graph.
 //   Resonance Suppressor: each bin's level against a smoothed spectrum (a centred moving average over +-3 x Sharpness
-//     bins: exact here, the web strided it); what pokes out by more than 0.35/Selectivity octaves of level is pulled
-//     down by 2^(-excess x Depth x 2.2) (Soft mode x 0.6), never more than Max reduction, only between Low and High
-//     limit; each bin's gain moves at Attack going down and Release coming back.
-//   Pitch Shifter: a phase vocoder (true bin frequencies from the phase advance, bins moved by the ratio, phases summed
-//     per bin) with Preserve formants (the spectrum's envelope, a moving average over N/72 bins, is divided out before
-//     the move and put back after, shifted by Formant semitones). Better than the web: the summed phases wrap (the web's
-//     grow without end and lose precision after minutes), Mix from the presets works (the web never sent it), the ratio
-//     glides in the log domain (8 ms) instead of stepping.
-//   Pitch Correction: the same shifter with a YIN pitch detector (70 Hz to 1 kHz, threshold 0.15, parabolic) on the
+//     bins); what pokes out by more than 0.35/Selectivity octaves of level is pulled down by 2^(-excess x Depth x 2.2)
+//     (Soft mode x 0.6), never more than Max reduction, only between Low and High limit; each bin's gain moves at Attack
+//     going down and Release coming back.
+//   Pitch Shifter: a phase vocoder that moves whole peaks (Laroche and Dolson, 1999): the spectrum is cut in the dips
+//     between its peaks and each piece goes to its new place in one, turned by one angle, so the bins of a partial keep
+//     their phases to each other and left keeps its phase to right; bins of a second partial close by turn on their own. A peak where there was none before starts unturned:
+//     a hit stays a hit. Preserve formants: the spectrum's envelope (a moving average over about 1.3 kHz) is divided out
+//     and put back at the new place, shifted by Formant semitones. The ratio glides in the log domain (8 ms). A shift of
+//     nothing is the input itself.
+//   Pitch Correction: the same shifter with a YIN pitch detector (75 Hz to 1 kHz, threshold 0.15, parabolic) on the
 //     mono sum; the nearest note of the scale (Key and Scale, or the custom notes) plus Tuning offset is the target,
 //     reached at Retune speed (1 ms = at once), by Correction amount. No pitch found: back to no shift at that speed.
 // Every knob takes effect at the next hop and is crossfaded by the four overlapping windows (about 10 ms a step);
@@ -35,25 +35,25 @@ using namespace al::dsp;
 
 
 struct Stft : Processor {
-    static constexpr int N = 2048, OS = 4, H = N / OS, NH = N / 2 + 1;
+    static constexpr int OS = 4;
     const double sr;
+    const int up, N, H, NH;   // up: 1 to 50 kHz, 2 at 88 and 96, 4 at 176 and 192: the window lasts as long at every rate
     ComplexFft<double> fft;
-    std::vector<double> win, inb[2], outb[2], re, im;
+    std::vector<double> win, inb[2], outb[2], re[2], im[2];   // re, im: the bins 0 to N / 2 of left and right
     int wp = 0, cnt = 0;
     Smoother mixS;
     bool first = true, dirty = true;
-    explicit Stft(RenderContext& c) : sr(c.sampleRate) {
+    explicit Stft(RenderContext& c) : sr(c.sampleRate), up(sr > 128000 ? 4 : sr > 64000 ? 2 : 1), N(2048 * up), H(N / OS), NH(N / 2 + 1) {
         fft.init(N); win.resize(N);
         for (int i = 0; i < N; i++) win[i] = .5 - .5 * std::cos(kTau * i / N);
-        for (int c2 = 0; c2 < 2; c2++) { inb[c2].assign(N, 0); outb[c2].assign(N, 0); }
-        re.assign(N, 0); im.assign(N, 0);
+        for (int c2 = 0; c2 < 2; c2++) { inb[c2].assign(N, 0); outb[c2].assign(N, 0); re[c2].assign(N, 0); im[c2].assign(N, 0); }
         mixS.setTime(8, sr);
     }
     int lookAhead() const override { return N; }
     void set(const JValue& np) override { Processor::set(np); dirty = true; }
     virtual void params() {}          // read the knobs (at most once per hop)
     virtual void hop() {}             // once per hop, before the two channels
-    virtual void spectrum(int c) = 0; // change re/im of channel c (bins 0..N/2; the mirror is made after)
+    virtual void spectra() = 0;       // change re and im of both channels (bins 0 to N / 2)
     virtual void sample(double, double) {}
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         if (dirty || first) {
@@ -75,19 +75,30 @@ struct Stft : Processor {
             if (++cnt >= H) { cnt = 0; frames(); }
         }
     }
+    // the spectra of two windowed channels from one complex transform: l + i r goes in, the even and the odd part come out
+    void both(const std::vector<double>* ib, std::vector<double>* x, std::vector<double>* y) {
+        double* a = x[0].data(); double* b = y[0].data(); double* c = x[1].data(); double* d = y[1].data();
+        for (int i = 0; i < N; i++) { const int j = (wp + i) & (N - 1); a[i] = ib[0][j] * win[i]; b[i] = ib[1][j] * win[i]; }
+        fft.run(a, b, false);
+        c[0] = b[0]; c[N / 2] = b[N / 2]; b[0] = b[N / 2] = d[0] = d[N / 2] = 0;
+        for (int k = 1; k < N / 2; k++) {
+            const double p = a[k], q = b[k], u = a[N - k], v = b[N - k];
+            a[k] = .5 * (p + u); b[k] = .5 * (q - v); c[k] = .5 * (q + v); d[k] = .5 * (u - p);
+        }
+    }
     void frames() {
         hop();
-        for (int c = 0; c < 2; c++) {
-            const double* ib = inb[c].data();
-            for (int i = 0; i < N; i++) { re[i] = ib[(wp + i) & (N - 1)] * win[i]; im[i] = 0; }
-            fft.run(re.data(), im.data(), false);
-            spectrum(c);
-            for (int k = 1; k < N / 2; k++) { re[N - k] = re[k]; im[N - k] = -im[k]; }
-            im[0] = 0; im[N / 2] = 0;
-            fft.run(re.data(), im.data(), true);
-            double* ob = outb[c].data();
-            for (int i = 0; i < N; i++) ob[(wp + i) & (N - 1)] += re[i] * win[i];
+        both(inb, re, im);
+        spectra();
+        double* a = re[0].data(); double* b = im[0].data(); const double* c = re[1].data(); const double* d = im[1].data();
+        b[0] = c[0]; b[N / 2] = c[N / 2];
+        for (int k = 1; k < N / 2; k++) {
+            const double p = a[k], q = b[k], u = c[k], v = d[k];
+            a[k] = p - v; b[k] = q + u; a[N - k] = p + v; b[N - k] = u - q;
         }
+        fft.run(a, b, true);
+        double* l = outb[0].data(); double* r = outb[1].data();
+        for (int i = 0; i < N; i++) { const int j = (wp + i) & (N - 1); l[j] += a[i] * win[i]; r[j] += b[i] * win[i]; }
     }
     void flushTiny() override {}
 };
@@ -99,15 +110,15 @@ struct Stft : Processor {
 // windowed like the input, so both stay aligned. No key: the code path and every number are as before.
 struct Reson : Stft {
     std::vector<double> gr[2], mag, sm, pre;
-    std::vector<double> kin[2], kre, kim, kmag;   // task ASG2
+    std::vector<double> kin[2], kre[2], kim[2], kmag;   // task ASG2
     const float* kL = nullptr; const float* kR = nullptr; int ki = 0; bool kOn = false;
     double depth = .5, sel = 1, lo = 80, hi = 12000, att = .5, rel = .1, floorG = .125, soft = 1, grAvg = 0, grMax = 0, grA0 = 0, grM0 = 0;
     int w = 24;
     explicit Reson(RenderContext& c) : Stft(c) {
         for (auto& g : gr) g.assign(NH, 1.0);
         mag.assign(NH, 0); sm.assign(NH, 0); pre.assign(NH + 1, 0);
-        for (auto& k : kin) k.assign(N, 0);
-        kre.assign(N, 0); kim.assign(N, 0); kmag.assign(NH, 0);
+        for (int c2 = 0; c2 < 2; c2++) { kin[c2].assign(N, 0); kre[c2].assign(N, 0); kim[c2].assign(N, 0); }
+        kmag.assign(NH, 0);
     }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         kL = keyL ? keyL + keyPos : nullptr; kR = keyR ? keyR + keyPos : kL; ki = 0; kOn = kL != nullptr;
@@ -126,15 +137,14 @@ struct Reson : Stft {
         floorG = dbToGain(-clampd(p.nnNum("max", 18), 0, 60));
         soft = p.is("mode", "soft") ? .6 : 1;
     }
-    void spectrum(int c) override {
+    void spectra() override {
+        if (kOn) both(kin, kre, kim);   // the key's spectra, same window and frame
+        for (int c = 0; c < 2; c++) channel(c, re[c].data(), im[c].data());
+    }
+    void channel(int c, double* re, double* im) {
         const double fpb = sr / N;
-        for (int k = 0; k < NH; k++) mag[k] = std::hypot(re[k], im[k]);
-        if (kOn) {   // task ASG2: the key's spectrum, same window and frame
-            const double* kb = kin[c].data();
-            for (int i = 0; i < N; i++) { kre[i] = kb[(wp + i) & (N - 1)] * win[i]; kim[i] = 0; }
-            fft.run(kre.data(), kim.data(), false);
-            for (int k = 0; k < NH; k++) kmag[k] = std::hypot(kre[k], kim[k]);
-        }
+        for (int k = 0; k < NH; k++) mag[k] = std::sqrt(re[k] * re[k] + im[k] * im[k]);
+        if (kOn) for (int k = 0; k < NH; k++) kmag[k] = std::sqrt(kre[c][k] * kre[c][k] + kim[c][k] * kim[c][k]);
         const double* dm = kOn ? kmag.data() : mag.data();
         pre[0] = 0; for (int k = 0; k < NH; k++) pre[k + 1] = pre[k] + mag[k];
         for (int k = 0; k < NH; k++) { const int a = std::max(0, k - w), b = std::min(NH - 1, k + w); sm[k] = (pre[b + 1] - pre[a]) / (b - a + 1) + 1e-9; }
@@ -168,19 +178,23 @@ struct Reson : Stft {
 // ---------- Pitch Shifter (and, with auto, Pitch Correction) ----------
 struct PShift : Stft {
     const bool autoTune;
-    std::vector<double> lastP[2], sumP[2], mag, fr, smg, sf, env, pre;
+    std::vector<double> lre[2], lim[2], ore[2], oim[2], pw, lpw, tr, ti, ur, ui, env, pre;   // the frame before, the frame that goes out, power now and before, each bin's turn before and now
+    std::vector<int> pk;
     double lr = 0, lrT = 0, rr = 1, fShift = 1, f0 = 0, tg = 0, rShow = 1, r = 1;
     bool keep = true, mask[12];
     double speed = 20, amount = 1, tune = 0;
-    // YIN: the last N mono samples
+    // YIN: the last 2048 mono samples, at 44 to 48 kHz whatever the song's rate is (the mean of `up` of them)
+    static constexpr int YN = 2048;
+    ComplexFft<double> yfft; double ys = 0; int yc = 0;
     std::vector<float> dc, yd;
     std::vector<double> yr, yi, zr, zi, pre2;
     int dw = 0;
     PShift(RenderContext& c, bool a) : Stft(c), autoTune(a) {
-        for (int i = 0; i < 2; i++) { lastP[i].assign(NH, 0); sumP[i].assign(NH, 0); }
-        mag.assign(NH, 0); fr.assign(NH, 0); smg.assign(NH, 0); sf.assign(NH, 0); env.assign(NH, 1); pre.assign(NH + 1, 0);
-        dc.assign(N, 0); yd.assign(N / 2 + 2, 0);
-        yr.assign(N, 0); yi.assign(N, 0); zr.assign(N, 0); zi.assign(N, 0); pre2.assign(N + 1, 0);
+        for (int i = 0; i < 2; i++) { lre[i].assign(NH, 0); lim[i].assign(NH, 0); ore[i].assign(NH, 0); oim[i].assign(NH, 0); }
+        for (auto* v : {&pw, &lpw, &ti, &ui}) v->assign(NH, 0);
+        tr.assign(NH, 1); ur.assign(NH, 1); env.assign(NH, 1); pre.assign(NH + 1, 0); pk.reserve(NH);
+        yfft.init(YN); dc.assign(YN, 0); yd.assign(YN / 2 + 2, 0);
+        yr.assign(YN, 0); yi.assign(YN, 0); zr.assign(YN, 0); zi.assign(YN, 0); pre2.assign(YN + 1, 0);
         for (bool& m : mask) m = true;
     }
     void params() override {
@@ -212,21 +226,21 @@ struct PShift : Stft {
         keep = p.notFalse("keep");
         if (first) lr = lrT;
     }
-    void sample(double l, double r2) override { dc[dw] = (float)((l + r2) * .5); dw = (dw + 1) & (N - 1); }
+    void sample(double l, double r2) override { ys += (l + r2) * .5; if (++yc < up) return; dc[dw] = (float)(ys / up); ys = 0; yc = 0; dw = (dw + 1) & (YN - 1); }
     // YIN's difference function from one correlation by FFT (d(t) = e(a) + e(b_t) - 2 r(t)): 3 FFTs a hop instead of
     // the web's 640 x 760 products (6 % of a core per instance in the first version)
     double yin() {
-        const int W = 1400, maxL = std::min((int)(sr / 70), 640), minL = (int)(sr / 1000);
+        const double yr0 = sr / up; const int W = 1400, maxL = std::min((int)(yr0 / 70), 640), minL = (int)(yr0 / 1000);
         if (maxL >= W) return 0;
         const int J = W - maxL;
         double* xr = yr.data(); double* xi = yi.data(); double* ar = zr.data(); double* ai = zi.data();
-        for (int i = 0; i < N; i++) { const double v = i < W ? (double)dc[(dw + i) & (N - 1)] : 0.0; xr[i] = v; xi[i] = 0; ar[i] = i < J ? v : 0.0; ai[i] = 0; }
+        for (int i = 0; i < YN; i++) { const double v = i < W ? (double)dc[(dw + i) & (YN - 1)] : 0.0; xr[i] = v; xi[i] = 0; ar[i] = i < J ? v : 0.0; ai[i] = 0; }
         double ea = 0; for (int j = 0; j < J; j++) ea += ar[j] * ar[j];
         if (ea < 1e-8 * J) return 0;   // task NB 1.35: silence (under -80 dBFS rms) has no pitch (it read 1000 Hz)
         std::vector<double>& pb = pre2; pb[0] = 0; for (int i = 0; i < W; i++) pb[i + 1] = pb[i] + xr[i] * xr[i];
-        fft.run(xr, xi, false); fft.run(ar, ai, false);
-        for (int k = 0; k < N; k++) { const double r2 = ar[k] * xr[k] + ai[k] * xi[k], i2 = ar[k] * xi[k] - ai[k] * xr[k]; xr[k] = r2; xi[k] = i2; }
-        fft.run(xr, xi, true);   // xr[t] = sum a[j] x[j + t]
+        yfft.run(xr, xi, false); yfft.run(ar, ai, false);
+        for (int k = 0; k < YN; k++) { const double r2 = ar[k] * xr[k] + ai[k] * xi[k], i2 = ar[k] * xi[k] - ai[k] * xr[k]; xr[k] = r2; xi[k] = i2; }
+        yfft.run(xr, xi, true);   // xr[t] = sum a[j] x[j + t]
         double run = 0;
         for (int t = 1; t <= maxL; t++) {
             const double s = std::max(0.0, ea + (pb[t + J] - pb[t]) - 2 * xr[t]);
@@ -237,7 +251,7 @@ struct PShift : Stft {
         for (int t = minL; t < maxL; t++) if (yd[t] < .15f) { while (t + 1 < maxL && yd[t + 1] < yd[t]) t++; best = t; break; }
         if (best < 1) return 0;
         const double a = yd[best - 1], b = yd[best], c = yd[best + 1], den = a - 2 * b + c, sh = den != 0 ? .5 * (a - c) / den : 0;
-        return sr / (best + sh);
+        return yr0 / (best + sh);
     }
     void hop() override {
         const double hs = (double)H / sr;
@@ -264,36 +278,65 @@ struct PShift : Stft {
         rShow = r;
         if (++hc % 3 == 0) drSeq++;   // task NB 1.35: one report every 3 hops, as the web worklet posts
     }
-    void spectrum(int c) override {
-        const double fpb = sr / N, ex = kTau * H / N;
-        std::vector<double>& lp = lastP[c]; std::vector<double>& sp = sumP[c];
-        for (int k = 0; k < NH; k++) {
-            const double m = std::hypot(re[k], im[k]), ph = std::atan2(im[k], re[k]);
-            double t = ph - lp[k]; lp[k] = ph;
-            t -= k * ex; t -= kTau * std::nearbyint(t / kTau);
-            mag[k] = m; fr[k] = (k + OS * t / kTau) * fpb;
+    // Peaks and turns are found once for left and right together. A peak is a bin louder than its neighbours; the piece round it
+    // reaches to the quietest bin on the way to the next. How far the peak's phase went since the last hop tells its true
+    // frequency, and that how far it has to move: by whole bins (the 4x overlap leaves the rest 50 dB down) and by a turn
+    // that grows by what the move adds per hop. The turn is about the middle of the window, so a move by an odd number of
+    // bins changes the sign.
+    void spectra() override {
+        double* const a = re[0].data(); double* const b = im[0].data(); double* const c = re[1].data(); double* const d = im[1].data();
+        const double ex = kTau * H / N, shift = r - 1; const bool form = keep && (shift != 0 || fShift != 1), still = shift == 0;
+        for (int k = 0; k < NH; k++) pw[k] = a[k] * a[k] + b[k] * b[k] + c[k] * c[k] + d[k] * d[k];
+        pk.clear();
+        for (int k = 1; k < NH - 1; k++) {
+            const double v = pw[k];
+            if (v > 1e-16 && v > pw[k - 1] && v >= pw[k + 1]) pk.push_back(k);
         }
-        if (keep) {   // the envelope: a moving average over 2 x wd + 1 bins, centred
-            const int wd = std::max(2, N / 72);
-            pre[0] = 0; for (int k = 0; k < NH; k++) pre[k + 1] = pre[k] + mag[k];
-            for (int k = 0; k < NH; k++) { const int a = std::max(0, k - wd), b = std::min(NH - 1, k + wd); env[k] = (pre[b + 1] - pre[a]) / (b - a + 1) + 1e-9; }
+        if (form) envelope();
+        for (int i = 0; i < 2; i++) { std::fill(ore[i].begin(), ore[i].end(), 0.0); std::fill(oim[i].begin(), oim[i].end(), 0.0); }
+        int from = 0;
+        for (size_t n = 0; n < pk.size(); n++) {
+            const int k = pk[n]; int to = NH;
+            if (n + 1 < pk.size()) { to = k + 1; for (int j = k + 2; j <= pk[n + 1]; j++) if (pw[j] < pw[to]) to = j; }
+            // how far bin j has to go: its phase since the last hop tells its true frequency
+            auto way = [&](int j) {
+                const double x = a[j] * lre[0][j] + b[j] * lim[0][j] + c[j] * lre[1][j] + d[j] * lim[1][j];
+                const double y = b[j] * lre[0][j] - a[j] * lim[0][j] + d[j] * lre[1][j] - c[j] * lim[1][j];
+                double t = std::atan2(y, x) - j * ex; t -= kTau * std::nearbyint(t / kTau);
+                return (j + OS * t / kTau) * shift;
+            };
+            const double at = still ? 0 : way(k); const int move = (int)std::lround(at);
+            const bool fresh = pw[k] >= 8 * std::max(lpw[k], std::max(lpw[k - 1], lpw[k + 1]));
+            const double sg = move & 1 ? -1 : 1, floor = pw[k] * 1e-4;
+            const double cw = std::cos(at * ex), sw = std::sin(at * ex);
+            for (int j = from; j < to; j++) {
+                double cr = 1, ci = 0;
+                if (still) { cr = tr[j]; ci = ti[j] * .7; const double q = 1 / std::sqrt(cr * cr + ci * ci + 1e-30); cr *= q; ci *= q; }   // nothing to move: an old turn unwinds
+                else if (!fresh) {
+                    // a bin that goes the peak's way turns with the peak; one that belongs to another partial close by turns its own
+                    double u = cw, v = sw; int h = k;
+                    if (j != k && pw[j] > floor) { const double w = way(j); if (std::fabs(w - at) > .15 * std::fabs(shift)) { u = std::cos(w * ex); v = std::sin(w * ex); h = j; } }
+                    cr = tr[h] * u - ti[h] * v; ci = tr[h] * v + ti[h] * u;
+                }
+                ur[j] = cr; ui[j] = ci;
+                const int o = j + move; if (o < 0 || o >= NH) continue;
+                const double g = (form ? envAt(o) / env[j] : 1) * sg, gr = cr * g, gi = ci * g;
+                ore[0][o] += a[j] * gr - b[j] * gi; oim[0][o] += a[j] * gi + b[j] * gr;
+                ore[1][o] += c[j] * gr - d[j] * gi; oim[1][o] += c[j] * gi + d[j] * gr;
+            }
+            from = to;
         }
-        std::fill(smg.begin(), smg.end(), 0.0); std::fill(sf.begin(), sf.end(), 0.0);
-        for (int k = 0; k < NH; k++) {
-            const int j = (int)std::floor(k * r + .5);
-            if (j < NH) { smg[j] += (keep ? mag[k] / env[k] : mag[k]) * r; sf[j] = fr[k] * r; }
-        }
-        if (keep) for (int j = 0; j < NH; j++) {
-            const double sk = j / fShift; const int i0 = (int)sk; const double f2 = sk - i0;
-            const double e = i0 + 1 < NH ? env[i0] * (1 - f2) + env[i0 + 1] * f2 : env[std::min(NH - 1, i0)];
-            smg[j] *= e;
-        }
-        for (int k = 0; k < NH; k++) {
-            double t = (sf[k] - k * fpb) / fpb; t = kTau * t / OS; t += k * ex;
-            double s = sp[k] + t; s -= kTau * std::nearbyint(s / kTau); sp[k] = s;
-            re[k] = smg[k] * std::cos(s); im[k] = smg[k] * std::sin(s);
-        }
+        if (pk.empty()) { std::fill(ur.begin(), ur.end(), 1.0); std::fill(ui.begin(), ui.end(), 0.0); }
+        std::swap(tr, ur); std::swap(ti, ui); std::swap(pw, lpw);
+        for (int i = 0; i < 2; i++) for (int k = 0; k < NH; k++) { lre[i][k] = re[i][k]; lim[i][k] = im[i][k]; re[i][k] = ore[i][k]; im[i][k] = oim[i][k]; }
+        for (int i = 0; i < 2; i++) im[i][0] = im[i][NH - 1] = 0;
     }
+    void envelope() {   // a moving average of both channels' levels over 2 wd + 1 bins
+        const int wd = std::max(2, N / 72 / up);
+        pre[0] = 0; for (int k = 0; k < NH; k++) pre[k + 1] = pre[k] + std::sqrt(pw[k]);
+        for (int k = 0; k < NH; k++) { const int a = std::max(0, k - wd), b = std::min(NH - 1, k + wd); env[k] = (pre[b + 1] - pre[a]) / (b - a + 1) + 1e-9; }
+    }
+    double envAt(int j) const { const double q = j / fShift; const int i = (int)q; return i + 1 < NH ? env[i] + (env[i + 1] - env[i]) * (q - i) : env[NH - 1]; }
     std::vector<std::pair<std::string, double>> meters() const override { return {{"f0", f0}, {"tg", tg}, {"r", rShow}}; }
     // task NB 1.35 (task GEM's notes): the display report ("dr" in the meter line): f0 in Hz (0 = no pitch), tg the target
     // note (MIDI, cents as fractions; the Pitch Shifter: the shifted note) and r the ratio, for the keyboard and the pitch lines

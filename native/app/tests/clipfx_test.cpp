@@ -175,11 +175,12 @@ void testDsp() {
       Buf k;
       k.sr = 48000;
       k.ch.assign(2, std::vector<float>(48000, 0.f));
-      for (int i = -40; i <= 40; ++i) k.ch[0][20000 + i] = k.ch[1][20000 + i] = 0.4f * (float)(0.5 + 0.5 * std::cos(kPi * i / 40));
+      const int w = f.type == "ott" ? 4 : 40;  // OTT: its crossovers turn the phase of the lows, so a click with hardly any lows says where it is
+      for (int i = -w; i <= w; ++i) k.ch[0][20000 + i] = k.ch[1][20000 + i] = 0.4f * (float)(0.5 + 0.5 * std::cos(kPi * i / w));
       runFxChain({f}, k, 120);
       size_t at = 0;
       for (size_t i = 0; i < 48000; ++i) if (std::fabs(k.ch[0][i]) > std::fabs(k.ch[0][at])) at = i;
-      if (std::abs((long)at - 20000) > (f.type == "mband" ? 30 : 6)) /* mband: its crossovers turn the phase a little */ moved += " " + f.type + ":" + std::to_string((long)at - 20000);
+      if (std::abs((long)at - 20000) > (f.type == "mband" ? 30 : f.type == "ott" ? 10 : 6)) /* their crossovers turn the phase a little */ moved += " " + f.type + ":" + std::to_string((long)at - 20000);
     }
     check(moved.empty(), "Clip FX: look-ahead devices keep the sound in place" + (moved.empty() ? "" : " (moved:" + moved + ")"));
   }

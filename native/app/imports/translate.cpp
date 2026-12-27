@@ -30,9 +30,8 @@ struct Dev {
   Dev(const char* type, bool instrument) : inst(instrument) {
     def = dev::Catalog::get().find(type, instrument);
     if (!def) return;
-    s = dev::DeviceState::fresh(*def, instrument ? "inst" : "fx" + fm::edits::newId());
+    s = dev::DeviceState::begin(*def, instrument ? "inst" : "fx" + fm::edits::newId());
     if (instrument) s.read(*def, def->start, "preset");
-    else for (auto& p : def->presets) if (!def->startId.empty() && p.id == def->startId) { s.apply(*def, p); break; }
   }
   explicit operator bool() const { return def != nullptr; }
   void num(const char* k, double v) {

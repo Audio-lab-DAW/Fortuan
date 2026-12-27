@@ -19,6 +19,7 @@
 #include <cstring>
 #include <memory>
 #include "../dsp/al_dsp.h"
+#include "../dsp/al_kept.h"
 #include "../engine/core/params.h"
 #include "instrument.h"
 
@@ -106,7 +107,7 @@ public:
 
 protected:
     void prepare(double sr) override { sr_ = sr; for (Place& p : p_) if (p.in) p.in->prepare(sr); lines(); reset(); up_ = 1 - std::exp(-1 / (.002 * sr)); dn_ = 1 - std::exp(-1 / (.06 * sr)); slow_ = std::exp(-1 / (3 * sr)); }
-    void reset() override { nWait_ = nh_ = 0; n_ = 0; vel_ = velT_ = .75; held_ = 0; e_ = ref_ = 0; say_ = 0; seq_ = 0; clear(); settle(); }
+    void reset() override { dials(); nWait_ = nh_ = 0; n_ = 0; vel_ = velT_ = .75; held_ = 0; e_ = ref_ = 0; say_ = 0; seq_ = 0; clear(); settle(); }
     void settle() override { n_ = 0; aim(); for (Line* l : all()) l->put(l->v + l->d * STEP); }
     void changed(const std::string& k) override {
         if (busy_ || k.size() != 2 || (k[1] != '1' && k[1] != '2')) return;                     // a main dial of a place: its own dial goes along
@@ -161,13 +162,13 @@ private:
     Instrument* at(const std::string& key) { return key[0] == 'a' ? p_[0].in.get() : key[0] == 'b' ? p_[1].in.get() : nullptr; }
     void on(int i, int pitch, double vel, long len) {
         Place& p = p_[i]; if (!p.in || pitch < 0 || pitch > 127) return;
-        const int q = pitch + 12 * (int)std::lround(get(i ? kOct[1] : kOct[0])); off(i, pitch); if (q < 0 || q > 127) return;
+        const int q = pitch + 12 * (int)std::lround(*at_[OctA + i]); off(i, pitch); if (q < 0 || q > 127) return;
         p.as[pitch] = (int16_t)q; p.in->noteOn(0, q, vel, len);
     }
     void off(int i, int pitch) { Place& p = p_[i]; if (p.in && pitch >= 0 && pitch < 128 && p.as[pitch] >= 0) { p.in->noteOff(0, p.as[pitch]); p.as[pitch] = -1; } }
     void drop(int pitch) { for (int w = 0; w < nWait_;) if (wait_[w].pitch == pitch) wait_[w] = wait_[--nWait_]; else w++; }
     // Melt for a key hit this hard, as the dials stand
-    double meltFor(double vel) const { const double u = clamp01(held_ / std::max(.02, get(kAfter)) / sr_); return clamp01(get(kMelt) / 100 + get(kHard) / 100 * (vel - .5) + get(kLong) / 100 * u * u * (3 - 2 * u)); }
+    double meltFor(double vel) const { const double u = clamp01(held_ / std::max(.02, *at_[After]) / sr_); return clamp01(*at_[Melt] / 100 + *at_[Hard] / 100 * (vel - .5) + *at_[Long] / 100 * u * u * (3 - 2 * u)); }
 
     // the later of the two decides: the other waits for it
     void lines() {
@@ -182,9 +183,9 @@ private:
     void aim() {
         vel_ += (velT_ - vel_) * .2; melt_ += (meltFor(vel_) - melt_) * (n_ ? 1 - std::exp(-STEP / (.006 * std::max(1.0, sr_))) : 1);
         if (std::fabs(melt_ - meltFor(vel_)) < 1e-6) melt_ = meltFor(vel_);
-        m_.to(melt_); tan_.to(std::tan(dsp::kPi * std::min(.45, 24 * std::pow(900.0, 1 - melt_) / std::max(8000.0, sr_)))); out_.to(std::pow(10.0, get(kGain) / 20));
+        m_.to(melt_); tan_.to(std::tan(dsp::kPi * std::min(.45, 24 * std::pow(900.0, 1 - melt_) / std::max(8000.0, sr_)))); out_.to(dbOf(2, *at_[Gain]));
         for (int k = 0; k < WAYS; k++) { const double t = k == way_; w_[k].to(n_ ? std::max(0.0, std::min(1.0, w_[k].v + std::max(-.05, std::min(.05, t - w_[k].v)))) : t); }
-        for (int i = 0; i < 2; i++) { const double g = std::pow(10.0, get(kLev[i]) / 20), p = std::max(-1.0, std::min(1.0, get(kPan[i]) / 100)); g_[i][0].to(g * std::min(1.0, 1 - p)); g_[i][1].to(g * std::min(1.0, 1 + p)); }
+        for (int i = 0; i < 2; i++) { const double g = dbOf(i, *at_[LevA + i]), p = std::max(-1.0, std::min(1.0, *at_[PanA + i] / 100)); g_[i][0].to(g * std::min(1.0, 1 - p)); g_[i][1].to(g * std::min(1.0, 1 + p)); }
         n_++;
     }
 
@@ -206,7 +207,7 @@ private:
             const double now = std::max(std::fabs(a[0]), std::fabs(a[1])); e_ += (now - e_) * (now > e_ ? up_ : dn_); ref_ = std::max(e_, dsp::flush(ref_ * slow_)); e_ = dsp::flush(e_);
             double y[2] = {0, 0};
             if (w[Fade] > 1e-6 || w[Open] > 1e-6) {
-                const double ga = std::cos(m * dsp::kPi / 2), gb = std::sin(m * dsp::kPi / 2), open = ref_ > 1e-6 ? e_ / ref_ : 0;
+                const double ga = ga_(m, [](double u) { return std::cos(u * dsp::kPi / 2); }), gb = gb_(m, [](double u) { return std::sin(u * dsp::kPi / 2); }), open = ref_ > 1e-6 ? e_ / ref_ : 0;
                 for (int ch = 0; ch < 2; ch++) y[ch] += (w[Fade] + w[Open]) * ga * a[ch] + (w[Fade] + w[Open] * open) * gb * c[ch];
             }
             if (w[Split] > 1e-6) for (int ch = 0; ch < 2; ch++) y[ch] += w[Split] * (f_[ch].tick(a[ch], g, false) * std::min(1.0, (1 - m) * 50) + f_[ch + 2].tick(c[ch], g, true) * std::min(1.0, m * 50));
@@ -221,8 +222,14 @@ private:
         }
     }
 
-    // keys as strings that are made once: nothing is allocated while the song plays
-    const std::string kMelt = "melt", kHard = "hard", kLong = "long", kAfter = "after", kGain = "gain", kOct[2] = {"aoct", "boct"}, kLev[2] = {"alev", "blev"}, kPan[2] = {"apan", "bpan"};
+    // where the dials' numbers are kept: found once, then read many times a second without a search by name
+    enum { Melt, Hard, Long, After, Gain, OctA, OctB, LevA, LevB, PanA, PanB, DIALS };
+    const double* at_[DIALS] = {}; dsp::Kept ga_, gb_, db_[3];
+    void dials() {
+        static const char* const K[DIALS] = {"melt", "hard", "long", "after", "gain", "aoct", "boct", "alev", "blev", "apan", "bpan"};
+        for (int i = 0; i < DIALS; i++) for (const ParamInfo& q : params()) if (q.key == K[i]) at_[i] = dial(q);
+    }
+    double dbOf(int i, double db) { return db_[i](db, [](double d) { return std::pow(10.0, d / 20); }); }
     Place p_[2]; Wait wait_[WAIT]; int nWait_ = 0, nh_ = 0, way_ = Fade, late_ = 0, left_ = 0; bool down_[128] = {}, busy_ = false, rolling_ = false;
     Line g_[2][2], w_[WAYS], m_, tan_, out_; Slope f_[4]; double melt_ = .5, vel_ = .75, velT_ = .75, held_ = 0, e_ = 0, ref_ = 0, beat_ = 0, bpf_ = 0, beat0_ = 0; long frame_ = 0, done_ = 0, n_ = 0, say_ = 0;
     double up_ = 1, dn_ = 1, slow_ = 1;       // how fast A's loudness is followed, and its loudest of late let go

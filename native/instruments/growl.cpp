@@ -19,6 +19,7 @@
 // instruments (instrument.h); velocity scales the level (the app: v x Level x 1.25).
 #include <cmath>
 #include "../dsp/al_dsp.h"
+#include "../dsp/al_kept.h"
 #include "instrument.h"
 
 namespace al {
@@ -80,7 +81,7 @@ protected:
         for (V& v : v_) v.on = false;
         for (int i = 0; i < kK; i++) sm_[i].setTime(6, sr_);
         detOn_.setTime(6, sr_); subOn_.setTime(6, sr_);
-        settle();
+        settle(); lpc_ = hpc_ = dsp::Kept();   // these two go by the sample rate as well
         age_ = 0;
     }
     void settle() override {
@@ -148,7 +149,7 @@ private:
 
     void voice(V& v, const double* k, double detOn, double subOn, double pm, double& oL, double& oR) {
         const double t = v.n / sr_;
-        const double qk = 1 / k[Q], qS = 1 / std::max(8.0, k[Q] * 2.2), bpG = .55 + std::sqrt(k[Q]) * .5;
+        const double qk = 1 / k[Q], qS = 1 / std::max(8.0, k[Q] * 2.2), bpG = bpG_(k[Q], [](double q) { return .55 + std::sqrt(q) * .5; });
         const double scr = k[SCR] / 100, sq = k[SQ] / 100, wide = k[WIDE] / 100;
         if ((v.n & 15) == 0) {   // control rate: movement, pitch slide, squeal, mouth settings
             const double x = v.cyc - std::floor(v.cyc);
@@ -177,7 +178,7 @@ private:
         const double m = std::sin(dsp::kTau * v.phm);
         double x = std::sin(dsp::kTau * v.ph1 + v.idx * m + beta * v.fb1); v.fb1 = x;
         if (detOn > 1e-6) {
-            v.ph2 += df * std::exp2(k[DET] / 1200); if (v.ph2 >= 1) v.ph2 -= 1;
+            v.ph2 += df * det_(k[DET], [](double c) { return std::exp2(c / 1200); }); if (v.ph2 >= 1) v.ph2 -= 1;
             const double y2 = std::sin(dsp::kTau * v.ph2 + v.idx * m * .93 + beta * v.fb2); v.fb2 = y2;
             x = x * (1 - detOn) + (x + y2) * .62 * detOn;
         }
@@ -201,8 +202,8 @@ private:
         const double mouth = k[MOUTH] / 100, fold = k[FOLD] / 100, sqsh = k[SQUASH] / 100;
         const double cr = k[CRUSH] / 100;
         const int crN = cr > 0 ? std::max(1, (int)std::lround(1 + cr * cr * 40 * sr_ / 48000)) : 1;
-        const double lpc = 1 - std::exp(-dsp::kTau * std::min(k[TONE], sr_ * .45) / sr_);
-        const double hpc = 1 - std::exp(-dsp::kTau * (30 + 65 * subOn) / sr_);
+        const double lpc = lpc_(k[TONE], [this](double hz) { return 1 - std::exp(-dsp::kTau * std::min(hz, sr_ * .45) / sr_); });
+        const double hpc = hpc_(subOn, [this](double on) { return 1 - std::exp(-dsp::kTau * (30 + 65 * on) / sr_); });
         double y2[2];
         for (int c = 0; c < 2; c++) {
             double y = 0, sqv = 0;
@@ -252,7 +253,7 @@ private:
     }
 
     V v_[kPoly + 2];
-    dsp::Smoother sm_[kK], detOn_, subOn_;
+    dsp::Smoother sm_[kK], detOn_, subOn_; dsp::Kept bpG_, det_, lpc_, hpc_;
     double mult_ = 2; int shape_ = Sine;
     unsigned long age_ = 0;
 };
