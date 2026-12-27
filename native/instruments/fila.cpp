@@ -140,7 +140,7 @@ struct Voice {
     // string design
     int Dint = 100, nb = 50, nn = 50, Dl = 1, Dr = 1, M = 0; double c = 0, g = 0, eta = 0, a = 0;
     // tube design
-    int tDi = 10; double tFr = 0, rend = 0.99;
+    int tDi = 10; double tFr = 0, rend = 0.99, hpK = 0, hpZ = 0;
     // state
     double lpz = 0, apx = 0, apy = 0, dx[kMd], dy[kMd], en = 0, shiftC = 0;
     double bAtt = 0, bRel = 1;
@@ -332,21 +332,36 @@ private:
         const double f = clampd(v.fNow * pm_, 16.0, sr_ / 8);
         const double w0 = 2 * kPi * f / sr_;
         if (tube()) {
-            const double D = model_ == MReed ? sr_ / f / 2 - 1.5 + 1.1 : sr_ / f - 1.5 + 1.15;
+            v.c = 0.6 * (1 - bright_ / 100) + 0.05;
+            double D = (model_ == MReed ? sr_ / f / 2 - 1.5 + 1.1 : sr_ / f - 1.5 + 1.15);
+            v.hpK = 0;
+            if (f > 640) {   // short tubes, faded in up to 800 Hz
+                const double u = std::min(1.0, (f - 640) / 160), x = u * u * (3 - 2 * u);
+                if (model_ == MJet) v.c += x * std::max(0.0, 1 - 3 * w0 - v.c);   // or a jet overblows to its third partial
+                D += x * (lp1Delay(0.29, w0) - lp1Delay(v.c, w0));   // Brightness no longer pulls the pitch (the numbers above are for Brightness 60)
+                if (model_ == MJet) { v.hpK = 0.06 * w0 * x; D += 0.8 * std::atan(v.hpK / w0) / w0; }   // or a jet locks onto a constant pressure and falls silent
+            }
             v.tDi = std::max(1, (int)std::floor(D)); v.tFr = D - v.tDi; if (v.tDi > lineN_ - 4) v.tDi = lineN_ - 4;
             v.pkDec = std::pow(0.1, (double)kBlk / (2.0 * v.tDi + kBlk));
-            v.c = 0.6 * (1 - bright_ / 100) + 0.05; v.rend = std::min(0.995, std::pow(10.0, -3.0 / (loss_ * f * 2)));
+            v.rend = std::min(0.995, std::pow(10.0, -3.0 / (loss_ * f * 2)));
             return;
         }
         v.c = loopC(bright_);
         v.M = (model_ == MStiff && stiff_ > 0) ? kMd : 0;
         v.a = v.M ? aLookup(stiff_, f / sr_, v.c) : 0;
+        if (v.M) {   // a very stiff high note: the allpasses alone last longer than its period. Fewer and weaker ones then, the same note
+            const double room = 2 * kPi / w0 - lp1Delay(v.c, w0) - 6;
+            if (v.M * ap1Delay(v.a, w0) > room) {
+                v.M = std::max(0, std::min(kMd, (int)(room / 1.5)));
+                double lo = v.a, hi = 0; for (int k = 0; k < 24 && v.M; k++) { const double x = .5 * (lo + hi); (v.M * ap1Delay(x, w0) > room ? lo : hi) = x; } v.a = hi;
+            }
+        }
         const LoopTune t = tuneLoop(w0, v.c, v.a, v.M);
         v.Dint = std::max(4, std::min(t.Dint, lineN_ - 64)); v.eta = t.eta;
         v.g = std::min(1.0, std::pow(10.0, -3.0 / (loss_ * f)) / lp1Mag(v.c, w0));
         v.pkDec = std::pow(0.1, (double)kBlk / (v.Dint + kBlk));
         const double s = clampd(fold01(strike_ / 100 * len_), 0.02, 0.98);
-        v.nb = std::max(2, (int)std::lround(v.Dint * (1 - s))); v.nn = std::max(2, v.Dint - v.nb);
+        v.nb = std::max(2, std::min(v.Dint - 2, (int)std::lround(v.Dint * (1 - s)))); v.nn = v.Dint - v.nb;
         const double wd = 0.4 * pwid_ / 100, pk = pick_ / 100;
         v.Dl = std::max(1, (int)std::lround(clampd(fold01(std::max(pk - wd / 2, 0.0) * len_), 0.02, 0.98) * v.Dint));
         v.Dr = std::max(1, (int)std::lround(clampd(fold01(std::max(pk + wd / 2, 0.0) * len_), 0.02, 0.98) * v.Dint));
@@ -380,7 +395,7 @@ private:
     void start(Voice& v, int note, double vel, double from) {
         v.on = true; v.held = true; v.note = note; v.vel = vel; v.born = count_; v.fade = 0;
         v.f0 = noteHz(note); v.fGo = v.f0; v.fNow = (glideMs_ > 0 && from > 0) ? from : v.f0;
-        v.lpz = v.apx = v.apy = v.en = 0; std::memset(v.dx, 0, sizeof v.dx); std::memset(v.dy, 0, sizeof v.dy);
+        v.lpz = v.apx = v.apy = v.en = v.hpZ = 0; std::memset(v.dx, 0, sizeof v.dx); std::memset(v.dy, 0, sizeof v.dy);
         v.bAtt = 0; v.bRel = 1; v.blkPeak = 1;
         design(v); designSym(v);
         if (v.fNow != v.f0 || eff_) clearLines(v); else clearTail(v);   // a glide or the effect's retunes: the whole lines
@@ -448,7 +463,8 @@ private:
                 wv = brn + pd * rt;
             } else {
                 const double drive = 1 + 3 * hard_ / 100, gl = v.rend * (0.92 + 0.6 * std::min(1.0, br / 0.5));
-                const double u = gl * v.lpz + 0.08 * br * nz * gauss();
+                double lp = v.lpz; if (v.hpK > 0) { v.hpZ += v.hpK * (lp - v.hpZ); lp -= v.hpZ; }
+                const double u = gl * lp + 0.08 * br * nz * gauss();
                 wv = std::tanh(u * drive) / drive;
             }
             T[w & m] = softLimit(wv, 4, 8);
