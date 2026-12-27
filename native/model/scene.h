@@ -666,8 +666,10 @@ private:
         }
         return p;
     }
+public:
     // the same for an effect of a clip that begins at a beat of the song: it is rendered from its own beat 0
     Value clipKnobs(const Value& f, double start) const { return fromBeat(knobsOf(f, ""), start); }
+private:
     static Value fromBeat(Value p, double start) {
         auto each = [&](const char* k, auto&& f) { const Value A = p.get(k); if (!A.isArr()) return; std::vector<Value> o; for (size_t i = 0; i < A.size(); i++) o.push_back(f(A.at(i), i)); p = objWith(p, key(k), makeArr(std::move(o))); };
         each("tl", [&](const Value& x, size_t i) { return i % 2 ? x : Value::num(numOr0(x) - start); });   // when its notes change
