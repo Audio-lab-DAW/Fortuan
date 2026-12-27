@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "areas": [
+    {"id": "sound", "name": "Sound", "ask": "Which instrument or effect, and what should it sound like instead?"},
+    {"id": "record", "name": "Recording", "ask": "What do you record, and where did it get in your way?"},
+    {"id": "arrange", "name": "Arranging", "ask": "Which move took too many steps?"},
+    {"id": "notes", "name": "Piano roll", "ask": "What does the piano roll you use now do better?"},
+    {"id": "mixer", "name": "Mixer", "ask": "What do you need in a mixer before you trust it with a mix?"},
+    {"id": "plugins", "name": "Plug-ins", "ask": "Which plug-in, and what happened?"},
+    {"id": "live", "name": "Live and controllers", "ask": "Which controller, and what should it do?"},
+    {"id": "speed", "name": "Speed and crashes", "ask": "What were you doing when it slowed down or stopped? Which computer?"},
+    {"id": "look", "name": "Look and layout", "ask": "What was hard to find, read or understand?"},
+    {"id": "install", "name": "Installing", "ask": "Where did you get stuck, and on which system?"}
+  ],
+  "statements": [
+    {"id": "s1", "text": "I'd rather have fewer devices that sound better than more of them."},
+    {"id": "s2", "text": "My own plug-ins have to work perfectly before anything new gets added."},
+    {"id": "s3", "text": "How a DAW looks matters to me when I choose one."},
+    {"id": "s4", "text": "I'd need good tutorials before I start a real song in it."},
+    {"id": "s5", "text": "Moving my old projects over is what holds me back."},
+    {"id": "s6", "text": "It must never stop on stage, even if that means fewer features."}
+  ]
+}
