@@ -490,7 +490,7 @@ void PrCanvas::braceDown() {
 LoopSpan PrCanvas::loopSpanHere() const { return loopSpan(fR->screen(), beatAt(0) + fR->songOff(), ppb); }
 
 int PrCanvas::loopHotAt(SkPoint p) const {
-  return fR->slotClip || p.x() < KEYW || p.y() < RUL0 || p.y() >= LOOPB ? 0 : LoopHand::edgeAt(loopSpanHere(), p.x());
+  return fR->slotClip || p.x() < KEYW || p.y() < RUL0 || p.y() >= LOOPB ? 0 : LoopHand::edgeAt(loopSpanHere(), p.x(), fGlow.at);
 }
 
 void PrCanvas::loopMove(SkPoint p, uint32_t mods) {

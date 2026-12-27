@@ -453,10 +453,10 @@ bool ArrRuler::phPointer(const PointerEvent& e, SkPoint p) {
     return false;
   }
   const ArrView& v = fS->fV;
-  const float phx = float((fS->fBeat - v.x0) * v.ppb);
   const SkRect pill = actionsRect();
   const bool onPill = L.actions && F.actOpen && F.act > 0.5f && pill.makeOutset(1, 2).contains(p.x(), p.y());
-  const bool onPh = !onPill && std::fabs(p.x() - phx) < 6;
+  const int at = onPill ? 0 : takes(p);  // the loop's row belongs to the loop
+  const bool onPh = at == kPh;
   const bool onOff = !fOffR.isEmpty() && fOffR.contains(p.x(), p.y());
   if (e.kind == PointerEvent::Move) {
     bool changed = false;
@@ -471,11 +471,8 @@ bool ArrRuler::phPointer(const PointerEvent& e, SkPoint p) {
     if (onOff != fOffHot) { fOffHot = onOff; changed = true; }
     double sk = -1;
     if (L.skim && !onPh && !onPill && !onOff) {
-      const bool hasLoop = S->loopB > S->loopA;
-      const float lx1 = float((S->loopA - v.x0) * v.ppb), lx2 = float((S->loopB - v.x0) * v.ppb);
-      const bool onLoop = hasLoop && (std::fabs(p.x() - lx1) <= 8 || std::fabs(p.x() - lx2) <= 8 || (p.y() < kRowA + 2 && p.x() > lx1 && p.x() < lx2));
       // only where a click moves the playhead: not on the loop
-      if (!onLoop && keptAt(fS, p) < 0 && p.y() < kRowB && p.x() >= 0) sk = std::max(0.0, fS->snapBeat(v.x0 + p.x() / v.ppb, e.mods & (kShift | kAlt)));
+      if (!at && keptAt(fS, p) < 0 && p.y() < kRowB && p.x() >= 0) sk = std::max(0.0, fS->snapBeat(v.x0 + p.x() / v.ppb, e.mods & (kShift | kAlt)));
     }
     if (sk != F.skim) { F.skim = sk; changed = true; }
     if (changed) fS->playheadLookChanged();

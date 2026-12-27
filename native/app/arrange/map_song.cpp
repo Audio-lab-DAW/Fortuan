@@ -265,9 +265,9 @@ int ArrOverview::partAt(SkPoint p) const {
 }
 
 int ArrOverview::recentAt(SkPoint p) const {
-  const float y = geo().clipsA;
-  if (!recentOn || p.y() < y - 2 || p.y() > y + 6) return -1;
-  for (size_t i = fRecent.size(); i-- > 0;) if (std::fabs(p.x() - xOf(fRecent[i])) <= 5) return (int)i;
+  const float d = p.y() - (geo().clipsA - 1);  // on the drawn triangle itself: what is beside it is the view box's upper side or corner
+  if (!recentOn || d < -1 || d > 6) return -1;
+  for (size_t i = fRecent.size(); i-- > 0;) if (std::fabs(p.x() - xOf(fRecent[i])) <= std::min(4.f, 4 * (6 - d) / 6 + 0.5f)) return (int)i;
   return -1;
 }
 

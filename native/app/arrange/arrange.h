@@ -1934,6 +1934,18 @@ class ArrTimeline : public View {
   static float gainY(const SkRect& clip, double db);   // where an audio clip's gain line sits
   void themeChanged() override { dropPictures(); }
   ArrHit hitAt(SkPoint p) const;
+  // ---- aim.cpp: what a press with the left button takes there. One answer for what lights up, the pointer's shape, the hint and
+  // the press (docs/native-ui/arrangement.md, "Where two grab zones meet")
+  struct Aim {
+    enum What { None, Clip, Playhead, Handle, Edge, Inside } what = None;  // Clip: also empty ground and lanes · the marquee's handle, edge, inside
+    ArrHit hit;      // no part of a clip in it unless the press takes that part
+    int part = 0;    // Handle: RangeBox's
+    int zone = 0;    // where in a marquee it is, as rangeZone(), whatever has the press
+    int other = -1;  // that marquee is this one of ArrangeScreen::more
+  };
+  Aim aimAt(SkPoint p) const;
+  const Aim& lit() const { return fAim; }  // what the pointer is on
+  static float fadeDotY(const SkRect& clip) { return clip.top() + (clip.height() >= 44 ? bodyTop(clip) - clip.top() + 6 : 5); }
   SkRect clipRect(int track, int clip) const;
   // How much of a clip's name strip there is: 1 on a clip of the usual height, 0 on a low one, where the notes, the wave and the
   // automation have the whole clip and the name floats over them, small (Ilja, 25 Dec 2026). In between it goes gradually.
@@ -2005,8 +2017,8 @@ class ArrTimeline : public View {
   bool endsOf(int track, int clip, Ends& e) const;       // false: too small for lit corners
   SkRect wholeRect(int ti, int ci) const;                // a clip's box; of a repeated clip from its first to its last repeat
   float cornerSize(const SkRect& whole) const;           // of a clip or a whole chain; 0 = none
+  static constexpr float kFadeW = 9;                     // the fade dots' grab size
   static constexpr float kFadeDot = 20;                  // a fade's dot sits this far inside the fade's end, clear of the lit corner
-  static float fadeDotY(const SkRect& clip) { return clip.top() + (clip.height() >= 44 ? bodyTop(clip) - clip.top() + 6 : 5); }
   static SkColor clipHead(const Theme& th, const song::Track& t, const song::Clip& k, bool seld, SkColor* ink);  // the name strip's colour, and the name's
   int fTabTrack = -1, fTabClip = -1;                     // whose lit corners this paint shows
   static float tabHeight(const SkRect& clip) { return std::min(kClipHead, clip.height() / 2); }
@@ -2025,12 +2037,12 @@ class ArrTimeline : public View {
   bool takePointer(const PointerEvent& e, SkPoint p, int ti, int li);  // press on a take lane
   void takeDrag(const PointerEvent& e, SkPoint p);
   void drawRange(SkPoint p, uint32_t mods);  // task W1-C (range.cpp)
-  int rangeZone(SkPoint p) const;            // 0 outside, 1 inside, bits 2 left, 4 right, 8 top, 16 bottom edge
+  int rangeZone(SkPoint p) const { return rangeZone(p, fS->range); }  // 0 outside, 1 inside, bits 2 left, 4 right, 8 top, 16 bottom edge
+  int rangeZone(SkPoint p, const ArrangeScreen::Range& q) const;
   bool rangeDown(const PointerEvent& e, SkPoint p);
   bool rangeDrag(const PointerEvent& e, SkPoint p);
   SkRect ghostRect(const ArrangeScreen::Range& r) const;
   void ghostRedraw();
-  int rangeOthers(SkPoint p);                // the pointer is on another range: that one is the active one now
   void paintRange(SkCanvas* c, const Ctx& x);
   int fRangeG = 0, fRangeDt = 0;
   double fRangeAt = 0;
@@ -2183,6 +2195,12 @@ class ArrTimeline : public View {
   void waveTargets();              // after the pointer moved to another clip, or a drag began
   bool waveStep(double now);       // true = still moving
   ArrHit fHover;
+  Aim fAim;                                    // what the pointer is on: it keeps it a little past the border
+  bool parts(const ArrHit& h) const;           // the shown tool takes that part of a clip
+  bool drawnPart(const ArrHit& h, SkPoint p) const;  // a corner, dot or marker there, not an edge
+  float lineOff(const ArrHit& h, SkPoint p) const;   // how far the clip's edge in h is
+  bool clipFirst(SkPoint p, const ArrHit& h, const Aim& a, const ArrangeScreen::Range& q) const;
+  bool fadeDots(const song::Clip& k, const SkRect& r, float& in, float& out) const;  // where its fade dots stand; false: no room for two
   // ---- hands.cpp
   void handDown(SkPoint p);
   void handTrail(SkPoint p);
@@ -2370,6 +2388,7 @@ class ArrHeaders : public View {
   float edgeSpeed(float y) const;  // how fast the list runs along while something is dragged to its top or bottom edge
   // the edges of a row change the height (hands.cpp): 1 bottom, -1 top, 0 none
   int edgeAt(SkPoint p, int* track = nullptr, int* lane = nullptr) const;
+  bool onControl(int track, int lane, SkPoint p) const;  // on a button or slider itself: there the edge is not taken
   bool sizeDown(SkPoint p);
   void sizeDrag(SkPoint p);
   int fSizeSide = 0, fSizeTrack = -1, fSizeLane = -1, fEdgeHover = 0;
@@ -2448,6 +2467,8 @@ class ArrRuler : public View {
   LoopHand fHand;        // the loop's part of it, shared with the note editor (loop_hand.h)
   KeptHand fKept;        // the loops kept by name (kept_loops.h)
   bool fZoom = false;
+  static constexpr int kPh = 4;
+  int takes(SkPoint p) const;  // what a press there takes: 1 / 2 the loop's start / end, 3 its band, kPh the playhead, 0 the ruler itself
   LoopGlow fGlow;        // the loop's ends and band under the pointer or in the hand
   void glowAt(int at);
   double fPpb0 = 0;
@@ -2512,19 +2533,24 @@ class ArrOverview : public View {
   float contentY(float mapY) const;
   Grab grabAt(SkPoint p) const;          // the box alone
   Grab pick(SkPoint p, uint32_t mods, bool* shared = nullptr) const;  // what a press there takes: the box or the playhead
-  Held beside(SkPoint p) const;          // the box's right side or the line between the pictures; None = they do not meet there
+  Held beside(SkPoint p) const;          // the box's right side (in a column its lower one) or the line between the pictures; None = they do not meet there
+  float offFoot() const;                 // how far over the picture's foot the box ends at the least
+  float inLine(SkPoint p) const;         // how far that is past the inner border of that line's zone
   void hoverAt(SkPoint p, uint32_t mods);
   SkRect boxLines() const;               // viewBox() on whole device pixels, as it is drawn
   void drawMinutes(SkCanvas* c, const Ctx& x, const Geo& g, bool numbers) const;  // the faint lines, or their numbers
   Held fHeld = Held::None;
   void drawBox(SkCanvas* c, const Ctx& x) const;
-  void dragTime(bool left, float px);    // a drag of the box's left or right side to there
-  void dragTracks(bool top, float py);   // of its upper or lower one
+  void dragTime(bool left, double beat); // a drag of the box's left or right side to there
+  void dragTracks(bool top, float y);    // of its upper or lower one, in the track list
   Grab fGrab = Grab::None, fHoverG = Grab::None;
   ArrangeScreen::ViewState fStart, fBefore;
   ArrangeScreen::RowPos fTopRow, fBotRow, fZoomRow;
   SkPoint fP0{0, 0};
   float fMapY0 = 0, fBotY = 0;
+  SkPoint fOff{0, 0};      // from the line in the hand to the pointer at the press: nothing jumps
+  double fOffB = 0;        // and from where that line is drawn to what it stands for: beats, points of the track list
+  float fOffY = 0;
   double fZoomLeft = 0, fZoomBeat = 0, fZoomT = 0;
   bool fZoomTall = true;
  public:
