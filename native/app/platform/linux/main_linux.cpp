@@ -370,13 +370,16 @@ class LinuxWindow : public fn::Host {
   }
   // a dial is turned: SDL hides the pointer, keeps it where it is and sends steps (moved())
   bool held = false;
-  SkPoint heldAt{0, 0};
+  SkPoint heldAt{0, 0}, heldFrom{0, 0};  // what the hand has done; where the pointer waits (the window's units)
   bool holdPointer(bool on) override {
     if (on == held) return true;
     if (on && fromTouch) return false;
+    float x = 0, y = 0;
+    SDL_GetMouseState(&x, &y);
     if (!SDL_SetWindowRelativeMouseMode(win, on)) return false;
     held = on;
-    heldAt = core->ui().pointerOut();
+    if (on) heldAt = core->ui().pointerOut(), heldFrom = {x, y};
+    else SDL_WarpMouseInWindow(win, heldFrom.x(), heldFrom.y());  // SDL adds the steps up and would leave it there
     return true;
   }
   bool fromTouch = false;  // the press came from a finger on the screen
