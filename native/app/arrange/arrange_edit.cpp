@@ -1655,8 +1655,13 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
         if (c.chain >= 0 && S->openRepeats(c.id, fRep)) { fG = fG == G::ResizeR ? G::ChainR : G::ChainL; }  // its end moves, as at the corner
         break;
       case ArrHit::Seam: fG = S->openRepeats(c.id, fRep) ? G::Seam : G::None; fRep0 = fRep; break;
-      case ArrHit::FadeIn: fG = G::FadeIn; break;
-      case ArrHit::FadeOut: fG = G::FadeOut; break;
+      case ArrHit::FadeIn:
+      case ArrHit::FadeOut: {
+        const bool in = h.zone == ArrHit::FadeIn;
+        fG = in ? G::FadeIn : G::FadeOut;
+        fFadeGrab = in ? p.x() - xOf(c.start) - fadeSpot(float(c.fi * fS->fV.ppb)) : xOf(c.start + c.len) - p.x() - fadeSpot(float(c.fo * fS->fV.ppb));
+        break;
+      }
       case ArrHit::Gain:
         fG = G::Gain;
         fGainBy = 0;
@@ -1814,8 +1819,8 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
         const Orig& o = fOrig.back();
         double fi = o.fi, fo = o.fo;
         const bool in = fG == G::FadeIn;
-        const double by = (b - fB0) * fS->fV.ppb, ppb = fS->fV.ppb;  // the square goes with the hand
-        const double to = fadeLen(fadeSpot(float((in ? fi : fo) * ppb)) + float(in ? by : -by)) / ppb;
+        const double ppb = fS->fV.ppb;  // the square goes with the hand
+        const double to = fadeLen(float((in ? b - o.start : o.start + o.len - b) * ppb) - fFadeGrab) / ppb;
         (in ? fi : fo) = to;
         if (fGroupOn) S->groupFades(fGroup, fG == G::FadeIn ? fi - o.fi : fo - o.fo, fG == G::FadeIn, true);
         else S->setFades(fClipId, fi, fo, true);

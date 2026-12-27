@@ -2098,6 +2098,7 @@ class ArrTimeline : public View {
   bool fGroupOn = false;                     // the edge, fade, bend or gain in the hand counts for all of fGroup
   double fGain0 = 0, fGainBy = 0;  // the gain at the press; how far the hand is from there, in dB
   float fGainY = 0;
+  float fFadeGrab = 0;  // from a fade's square inwards to where the hand took it; the Fade tool takes the fade's end itself
   bool groupOpen(const std::string& id);
   song::Song::Blend fBlend;
   ArrHit::Zone fBlendZone = ArrHit::None;
