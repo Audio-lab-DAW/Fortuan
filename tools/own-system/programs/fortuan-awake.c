@@ -6,7 +6,9 @@
 //   notice         a small pill in the top right corner: the charger is out, the sound card is unplugged, the processor
 //                  is hot. What a desktop's status bar would say, and nothing else ever.
 #define _GNU_SOURCE
+#include <X11/XF86keysym.h>
 #include <X11/Xlib.h>
+#include <X11/keysym.h>
 #include <X11/Xutil.h>
 #include <X11/extensions/dpms.h>
 #include <X11/extensions/shape.h>
@@ -129,6 +131,26 @@ static int openKeys(struct pollfd* p, int most) {
   return n;
 }
 
+// ---- the volume keys, and the one that silences everything: Control + Option + M (the MacBook has no real Mute key).
+// They are taken here and not in Fortuan, so that they work while it is busy.
+static struct { KeySym sym; unsigned mod; const char* word; KeyCode code; } volumeKey[] = {
+  {XF86XK_AudioMute, 0, "quiet", 0}, {XK_m, ControlMask | Mod1Mask, "quiet", 0}, {XF86XK_AudioLowerVolume, 0, "down", 0}, {XF86XK_AudioRaiseVolume, 0, "up", 0}};
+enum { kVolumeKeys = sizeof volumeKey / sizeof *volumeKey };
+static int refused(Display* d, XErrorEvent* e) { (void)d; (void)e; return 0; }   // another program has this key: not a reason to end
+static void takeVolumeKeys(Display* d) {
+  XSetErrorHandler(refused);
+  for (int i = 0; i < kVolumeKeys; ++i) {
+    if (!(volumeKey[i].code = XKeysymToKeycode(d, volumeKey[i].sym))) continue;
+    for (unsigned lock = 0; lock < 4; ++lock)   // with Caps Lock and Num Lock, too
+      XGrabKey(d, volumeKey[i].code, volumeKey[i].mod | (lock & 1 ? LockMask : 0) | (lock & 2 ? Mod2Mask : 0), DefaultRootWindow(d), False, GrabModeAsync, GrabModeAsync);
+  }
+  XFlush(d);
+}
+static void volumeKeys(const XKeyEvent* e) {
+  for (int i = 0; i < kVolumeKeys; ++i)
+    if (volumeKey[i].code == e->keycode && volumeKey[i].mod == (e->state & (ShiftMask | ControlMask | Mod1Mask | Mod4Mask))) { run(LIB "sound", volumeKey[i].word); return; }
+}
+
 // ---- the notice. Clicks go through it. It is drawn again only when what it says changes or the screen asks for it.
 static struct { Window w; int shown, level, wide, high; char text[200]; double k; } pill;
 static void pillDraw(Display* d) {
@@ -184,6 +206,7 @@ static void pillEvents(Display* d) {
   static double raised = -10;
   while (XPending(d)) {
     XEvent e; XNextEvent(d, &e);
+    if (e.type == KeyPress) volumeKeys(&e.xkey);
     if (e.type == Expose && e.xexpose.count == 0) pillDraw(d);
     // Fortuan's window came in front of it: back on top, once a second at most (two windows must never fight over it)
     if (e.type == VisibilityNotify && e.xvisibility.state != VisibilityUnobscured && pill.shown && now() - raised > 1) { raised = now(); XRaiseWindow(d, pill.w); }
@@ -207,6 +230,8 @@ static void look(Display* d) {
   int usb = 0;
   if (glob("/proc/asound/card*/usbid", 0, NULL, &g) == 0) { usb = (int)g.gl_pathc; globfree(&g); }
   if (usb) hadUsbSound = 1; else if (hadUsbSound) ADD(2, "The USB sound card is unplugged");
+  char silent[300]; const char* runDir = getenv("XDG_RUNTIME_DIR");
+  if (runDir) { snprintf(silent, sizeof silent, "%s/fortuan.quiet", runDir); if (access(silent, F_OK) == 0) ADD(1, "Silent: Control + Option + M"); }
   // the processor slowed down by heat within the last half minute
   const int count = most("/sys/devices/system/cpu/cpu*/thermal_throttle/core_throttle_count");
   if (slowed >= 0 && count > slowed) hot = now();
@@ -255,6 +280,7 @@ int main(int argc, char** argv) {
   if (!d) return 1;
   if (argc > 1 && !strcmp(argv[1], "wm")) return waitForWm(d);
   openControllers();
+  takeVolumeKeys(d);
   struct pollfd p[25];
   int keys = openKeys(p, 16), found = seq != NULL;
   double nextLook = now() + 2, nextKeys = now() + 60;

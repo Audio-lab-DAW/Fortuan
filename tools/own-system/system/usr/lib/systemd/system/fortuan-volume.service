@@ -1,0 +1,9 @@
+[Unit]
+Description=Fortuan: keeps the volume of every sound card for the next start
+After=fortuan-sound.service
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/lib/fortuan-system/sound watch
+ExecStop=/usr/lib/fortuan-system/sound save
+Nice=10

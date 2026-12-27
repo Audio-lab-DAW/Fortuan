@@ -124,6 +124,11 @@ class Machine:
         if self.disk: os.remove(self.disk)
         if os.path.exists(self.mon): os.remove(self.mon)
 
+def tail(path):   # how loud the last second was
+    n = os.path.getsize(path); import array
+    with open(path, 'rb') as f: f.seek(44 + max(0, (n - 44 - 176400) // 4 * 4)); b = f.read()
+    s = array.array('h', b[:len(b) // 2 * 2]); return max((abs(v) for v in s), default=0)
+
 def loud(path):  # QEMU leaves the wav's length at 0 when it is stopped hard: read the samples as they are
     import array
     b = open(path, 'rb').read()[44:]
@@ -174,6 +179,20 @@ if {'start', 'unplug', 'power'} & set(do):
             m.say('sendkey esc'); time.sleep(slow); m.say('sendkey spc')   # Play
             r = m.wait('Play', lambda r: r.get('playing_on') not in ('', None), 15)
             check(usb and r.get('playing_on') == usb[0], 'Space plays, through the USB sound card', r.get('playing_on')); time.sleep(slow); m.picture('1-playing')
+        vol = dict(x.rsplit(':', 1) for x in r.get('volume', '').split(',') if ':' in x)
+        db = lambda x: float(x[:-2]) if x and x.endswith('dB') else None
+        own = [c['id'] for c in r.get('cards', []) if not c['usb']]
+        check(usb and db(vol.get(usb[0])) == 0 and own and db(vol.get(own[0])) is not None and db(vol[own[0]]) <= -8.9, "every card has a volume; the computer's own starts quiet", r.get('volume'))
+        if usb:   # the power button, then Q: silence. Once more: back
+            before = tail(m.wav['usb']); got = []
+            for want in (lambda v: v is not None and v <= -50, lambda v: v == 0):
+                m.say('system_powerdown'); m.wait('the menu', lambda r: r['windows'] == 'menu', 20); time.sleep(3 * slow); m.say('sendkey q')
+                r = m.wait('the volume', lambda r: want(db(dict(x.rsplit(':', 1) for x in r.get('volume', '').split(',') if ':' in x).get(usb[0]))), 15) or r
+                time.sleep(3 * slow); got.append(tail(m.wav['usb']))
+            m.say('sendkey ctrl-alt-m'); r = m.wait('silence', lambda r: (db(dict(x.rsplit(':', 1) for x in r.get('volume', '').split(',') if ':' in x).get(usb[0])) or 0) <= -50, 15)
+            check((db(dict(x.rsplit(':', 1) for x in r.get('volume', '').split(',') if ':' in x).get(usb[0])) or 0) <= -50, 'Control + Option + M silences everything at once', r.get('volume'))
+            m.say('sendkey ctrl-alt-m'); r = m.wait('the sound again', lambda r: db(dict(x.rsplit(':', 1) for x in r.get('volume', '').split(',') if ':' in x).get(usb[0])) == 0, 15) or r
+            check(got[0] <= 1 and (a.deb or got[1] > 300) and (a.deb or before > 300), 'the power button and Q silence everything, and bring it back', f'{before}, {got[0]}, {got[1]}')
         if 'unplug' in do and usb:
             m.say('device_del zoom')
             r = m.wait('the inside sound', lambda r: not any(c['usb'] for c in r['cards']) and app(r) and r['default_card'] not in ('', usb[0]), 20)

@@ -54,6 +54,8 @@ static void icon(cairo_t* c, const char* k, double x, double y, double size) {
   else if (!strcmp(k, "down")) { M(12, 4); L(12, 15); M(7.5, 10.5); L(12, 15); L(16.5, 10.5); M(5, 19.5); L(19, 19.5); }
   else if (!strcmp(k, "disk")) { rounded(c, 6, 3.5, 12, 17, 2.5); M(10, 17); L(14, 17); }
   else if (!strcmp(k, "check")) { ARC(12, 14, 8.5, 180, 360); M(12, 14); L(16, 9.5); M(3.5, 17.5); L(20.5, 17.5); }
+  else if (!strcmp(k, "quiet")) { M(3.5, 9.5); L(7, 9.5); L(11.5, 5.5); L(11.5, 18.5); L(7, 14.5); L(3.5, 14.5); cairo_close_path(c); M(15.5, 9.5); L(20.5, 14.5); M(20.5, 9.5); L(15.5, 14.5); }
+  else if (!strcmp(k, "sound")) { M(3.5, 9.5); L(7, 9.5); L(11.5, 5.5); L(11.5, 18.5); L(7, 14.5); L(3.5, 14.5); cairo_close_path(c); ARC(12, 12, 4, -45, 45); ARC(12, 12, 8, -45, 45); }
   else if (!strcmp(k, "about")) { ARC(12, 12, 8.5, 0, 360); M(12, 11); L(12, 16); M(12, 8); L(12, 8); }
   cairo_stroke(c); cairo_restore(c);
 }
@@ -61,7 +63,8 @@ static void icon(cairo_t* c, const char* k, double x, double y, double size) {
 // The rows in the colour of what they do. Ilja's pick PM5: a small window in the app's own look (docs/native-ui/design-language.md)
 static const struct { const char* icon; double r, g, b; } kColour[] = {
   {"restart", .184, .482, 1}, {"mac", .604, .361, .961}, {"off", .941, .290, .243}, {"open", .118, .651, .447}, {"wifi", .063, .620, .753},
-  {"part", .184, .482, 1}, {"disk", .886, .522, .118}, {"check", .118, .651, .447}, {"down", .604, .361, .961}, {"about", .478, .514, .580}};
+  {"part", .184, .482, 1}, {"disk", .886, .522, .118}, {"check", .118, .651, .447}, {"down", .604, .361, .961}, {"about", .478, .514, .580},
+  {"quiet", .886, .522, .118}, {"sound", .118, .651, .447}};
 static struct { double x, y, w, h; } win;
 static cairo_surface_t* logo;
 
