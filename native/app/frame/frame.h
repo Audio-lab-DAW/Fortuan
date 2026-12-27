@@ -100,6 +100,8 @@ class AppFrame {
   void checkUpdatesQuietly();
   bool starting() const { return fStarting; }
   std::function<bool()> jobsWait;    // true = the look for a new version nobody asked for waits (Energy saver)
+  bool systemEnds = false;           // the computer logs off or shuts down: no time for anything that can wait
+  bool updateTidy = false;           // the updates folder is being cleaned after the start: no look yet
   std::function<bool()> updateBusy;  // true = no window by itself now (playing, recording, benchmark)
 
  private:
@@ -112,6 +114,7 @@ class AppFrame {
   void updateStep(double now);  // the restart that Update and restart asked for: now, in a few seconds, or once nothing is in its way
   bool fUpdateWaited = false;   // it could not restart at once, so it says so for a few seconds first
   double fUpdateAt = -1;        // when those are over (frame clock)
+  bool fetchUpdate();           // Automatic updates: true = nothing to show, the app does it (or will)
   bool offerUpdate();           // opens the Updates window; false = not now
   double fUpdateLook = -1;
   bool fStarting = false;       // the splash is up: no look for updates yet

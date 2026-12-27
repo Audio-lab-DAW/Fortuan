@@ -391,7 +391,7 @@ void testUpdater(const std::string& out) {
   io.appSize = [] { return 212e6; };
   int quits = 0;
   io.quit = [&] { ++quits; };
-  io.install = [&](const std::string&, const std::string&) { installed = true; };
+  io.install = [&](const std::string&, const std::string&, bool) { installed = true; };
   Updater u("1.2", "mac-arm64", d, io);
   u.setFeeds({"https://old-name/m.json", "https://new-name/m.json"});
   u.check();
@@ -661,6 +661,119 @@ void testUpdater(const std::string& out) {
       corrupt = false;
       q.settle(8);
       check(closed == 0 && !q.fr().updater.going() && q.fr().notices.history().size() > said, "One click, window hidden: a damaged download says so and never restarts");
+      q.fr().shutdown();
+    }
+  }
+
+  {  // Automatic updates
+    std::string wait, kept;
+    int closed = 0, swaps = 0, opens = 0, loads = 0;
+    UpdateIO self = io;
+    self.waitFor = [&] { return wait; };
+    self.quit = [&] { ++closed; };
+    self.download = [&, inner = io.download](const std::string& u, const std::string& dest, std::function<void(double)> p, UpdateIO::Done cb) { ++loads; inner(u, dest, p, cb); };
+    self.install = [&](const std::string&, const std::string&, bool open) { ++swaps; opens += open; };
+    self.keep = [&](const std::string&, const Manifest& v) { kept = v.version; };
+    auto begin = [&](Rig& q, bool on) {
+      wait.clear();
+      kept.clear();
+      closed = swaps = opens = loads = 0;
+      q.fr().updater.setIO(self);
+      q.fr().updater.setFeeds({"https://new-name/m.json"});
+      q.fr().updater.setOrigin("");
+      q.fr().updater.setBuild(1);
+      if (on) q.fr().prefs.set("general.autoUpdate", Json(true));
+    };
+    auto shown = [](Rig& q) { return q.findAny("updates") != nullptr; };
+    {
+      Rig q(dirFor("updauto"), out);
+      begin(q, false);
+      check(!q.fr().prefs.flag("general.autoUpdate"), "Automatic updates: off until it is switched on");
+      q.fr().checkUpdatesQuietly();
+      q.settle(0.3);
+      check(shown(q) && loads == 0, "Automatic updates off: a new version is shown, nothing is downloaded");
+      q.click(q.findAny("Later"));
+      q.settle(0.3);
+      q.fr().prefs.set("general.autoUpdate", Json(true));
+      q.settle(0.3);
+      check(loads == 1 && !shown(q) && q.fr().updater.state() == Updater::Ready, "Automatic updates on: fetched at once, without a window, after a Later too");
+      q.settle(20);
+      check(closed == 0 && swaps == 0, "Automatic updates: it never closes the app");
+      q.fr().cmds.run("help.checkUpdates");
+      q.settle(0.3);
+      check(q.findAny("It installs when you close Fortuan. Or restart now.") != nullptr, "Automatic updates: the window says when it installs");
+      q.shot("updates-automatic");
+      q.closeAll();
+      q.fr().shutdown();
+      check(swaps == 1 && opens == 0, "Automatic updates: installed when the app closes, and the app stays closed");
+    }
+    {
+      Rig q(dirFor("updauto2"), out);
+      begin(q, true);
+      check(q.fr().updater.state() == Updater::Ready, "Automatic updates: the switch looks by itself");
+      q.fr().prefs.set("general.autoUpdate", Json(false));
+      q.fr().shutdown();
+      check(swaps == 0, "Automatic updates switched off again: nothing is installed");
+    }
+    {
+      Rig q(dirFor("updauto3"), out);
+      begin(q, true);
+      q.fr().cmds.run("help.checkUpdates");
+      q.settle(0.3);
+      q.click(q.findAny("Restart and update"));
+      q.fr().shutdown();
+      check(closed == 1 && swaps == 1 && opens == 1, "Automatic updates: a click restarts, once, and the app opens again");
+    }
+    {
+      Rig q(dirFor("updauto4"), out);
+      begin(q, true);
+      q.fr().systemEnds = true;
+      q.fr().shutdown();
+      check(swaps == 0 && kept == "99.5", "Automatic updates: no swap while the computer shuts down, the download is kept");
+    }
+    {
+      Rig q(dirFor("updauto5"), out);
+      begin(q, false);
+      std::function<void()> arrive;
+      UpdateIO slow = self;
+      slow.download = [&, inner = io.download](const std::string& u, const std::string& dest, std::function<void(double)> p, UpdateIO::Done cb) { arrive = [=] { inner(u, dest, p, cb); }; };
+      q.fr().updater.setIO(slow);
+      wait = "Restarts when song stops.";
+      q.fr().prefs.set("general.autoUpdate", Json(true));
+      check(!arrive && q.fr().updater.state() == Updater::Available, "Automatic updates: no download starts while the song plays");
+      wait.clear();
+      q.fr().checkUpdatesQuietly();
+      check(bool(arrive), "Automatic updates: it starts the next time the app comes to the front");
+      wait = "Restarts when song stops.";
+      arrive();
+      q.settle(10);
+      check(q.fr().updater.held(), "Automatic updates: what follows the download waits for the song");
+      wait.clear();
+      q.settle(4);
+      check(q.fr().updater.state() == Updater::Ready && !shown(q), "Automatic updates: and goes on once it stops");
+      q.fr().shutdown();
+    }
+    {
+      Rig q(dirFor("updauto6"), out);
+      corrupt = true;
+      begin(q, true);
+      corrupt = false;
+      q.settle(0.3);
+      check(loads == 1 && !shown(q) && q.fr().updater.state() == Updater::Idle, "Automatic updates: a damaged download is dropped without a word");
+      check(q.fr().prefs.text("updates.refused") == "99.5 (build 12)", "Automatic updates: that version is noted");
+      q.fr().updater.check(true);
+      q.settle(0.3);
+      check(loads == 1 && shown(q), "Automatic updates: it is not fetched again and again, the window offers it instead");
+      q.closeAll();
+      q.fr().shutdown();
+      check(swaps == 0, "Automatic updates: nothing is installed then");
+    }
+    {
+      Rig q(dirFor("updauto7"), out);
+      begin(q, false);
+      q.fr().prefs.set("updates.skip", Json("99.5 (build 12)"));
+      q.fr().prefs.set("general.autoUpdate", Json(true));
+      check(loads == 0, "Automatic updates: a version the user went back from does not return");
       q.fr().shutdown();
     }
   }

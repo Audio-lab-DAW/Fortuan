@@ -409,6 +409,7 @@ bool AppCore::keepAll() {
 // ended from outside (a signal, log-off): no waiting, no windows
 void AppCore::endNow() {
   if (fFrame->down()) return;
+  fFrame->systemEnds = true;
   if (fArr->playing()) fArr->stop();
   versionLeave();
   keepAll();
@@ -418,6 +419,7 @@ void AppCore::endNow() {
 
 bool AppCore::mayQuit(bool system) {
   if (fFrame->down()) return true;
+  fFrame->systemEnds = system;
   if (fFiles2 && fFiles2->recording() && !fQuitWaits) {  // the take becomes a clip first; a second Quit does not wait
     fQuitWaits = true;
     fUi.notify("Keeping recording, then closing…", 0);

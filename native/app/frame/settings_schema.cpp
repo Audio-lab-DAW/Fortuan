@@ -82,6 +82,7 @@ std::vector<SettingTab> build() {
     T("general.tourButton", "Help button in top bar", true, "The question mark. F1 works without it too", "guided tour help"),
     H("Updates"),
     T("general.checkUpdates", "Look for new versions by itself", true, "Shows them; nothing is installed until you click", "update upgrade version"),
+    T("general.autoUpdate", "Automatic updates", false, "Downloads new versions by itself and installs them when you close Fortuan", "auto update upgrade install background"),
     A("help.checkUpdates", "Check for updates", "Download and install a new version of Fortuan"),
     H("Notifications"),
     C("general.notifications", "Notifications", "all", {"all|All", "important|Only warnings and errors", "off|Off"}, "What corner cards show"),

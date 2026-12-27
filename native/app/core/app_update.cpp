@@ -3,6 +3,8 @@
 // Only the real app does this: Host::appPath() is empty in tests, self-tests and the browser.
 #include <atomic>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <memory>
 
 #include "fn_version.h"
@@ -11,6 +13,7 @@
 #include "core/app_core.h"
 #include "files/files.h"
 #include "frame/icon_refresh.h"
+#include "frame/json.h"
 #include "frame/update_install.h"
 #include "places/scan.h"
 
@@ -20,7 +23,7 @@ namespace fs = std::filesystem;
 void AppCore::wireUpdates() {
   auto& u = fFrame->updater;
   u.setBuild(std::atoi(FN_BUILD_NUMBER));
-  fFrame->updateBusy = [this] { return fArr->playing() || fFiles2->recording() || fB1->running(); };
+  fFrame->updateBusy = [this] { return fArr->playing() || fFiles2->recording() || fB1->running() || (fFiles2->exporter() && fFiles2->exporter()->busy()); };
   const std::string app = fHost.appPath();
   if (app.empty() || !fAi || !fAi->http) return;
   const std::string dir = fHost.settingsDir() + "/updates", resultFile = dir + "/result.json";
@@ -29,14 +32,45 @@ void AppCore::wireUpdates() {
   const auto last = frame::takeUpdateResult(resultFile);
   if (last.found && last.ok) fFrame->notices.post("Updated to Fortuan " + last.label, 1, frame::Notices::Loud);
   else if (last.found) fFrame->notices.post("Update to " + last.label + " did not work. " + last.error + " Your Fortuan was not changed.", 3, frame::Notices::Loud);
+  if (last.found && !last.ok) fFrame->prefs.set("updates.refused", frame::Json(last.label));  // Automatic updates does not try it at every start
+  frame::stopPreparing(false);
+  fFrame->updateTidy = true;
+  const bool automatic = fFrame->prefs.flag("general.autoUpdate");
   // and only one Fortuan stays: older copies in the Applications folders go to the Trash
   std::error_code none;
   const bool fresh = !fs::exists(fs::u8path(fHost.settingsDir() + "/settings.json"), none);
-  fAi->work([this, dir, app, fresh, settings = fHost.settingsDir()](ai::Jobs::Cancel) -> std::function<void()> {
-    if (std::atoi(FN_BUILD_NUMBER) > 0) frame::refreshIcon(app, settings, fresh);  // put here by hand or by an installer
+  // what the last run had ready when the computer was shut down is taken over, checked once more; anything else goes
+  fAi->work([this, dir, app, automatic](ai::Jobs::Cancel) -> std::function<void()> {
     std::error_code ec;
-    fs::remove_all(fs::u8path(dir), ec);
+    frame::Manifest m;
+    std::string s, payload, err;
+    const fs::path note = fs::u8path(dir + "/kept.json");
+    {
+      std::ifstream f(note, std::ios::binary);
+      s.assign((std::istreambuf_iterator<char>(f)), {});
+    }
+    if (automatic && !s.empty()) {
+      bool parsed = false;
+      const frame::Json j = frame::Json::parse(s, &parsed);
+      if (parsed && j.type == frame::Json::Obj) {
+        m.version = j.get("version");
+        m.notes = j.get("notes");
+        m.build = (int)j.getNum("build");
+        payload = frame::findPayload(dir + "/unpacked");
+      }
+      if (!payload.empty() && !frame::probeUpdate(payload, m.version, m.build, &err)) payload.clear();
+    }
+    if (payload.empty()) fs::remove_all(fs::u8path(dir), ec);
+    else fs::remove(note, ec);
     frame::removeSwapLeftovers(app);
+    return [this, m, payload] {
+      if (!payload.empty()) fFrame->updater.takeOver(m, payload);
+      fFrame->updateTidy = false;
+      if (!fStartup) fFrame->checkUpdatesQuietly();
+    };
+  });
+  fAi->work([this, app, fresh, settings = fHost.settingsDir()](ai::Jobs::Cancel) -> std::function<void()> {
+    if (std::atoi(FN_BUILD_NUMBER) > 0) frame::refreshIcon(app, settings, fresh);  // put here by hand or by an installer
     if (std::atoi(FN_BUILD_NUMBER) <= 0) return {};  // a copy built by hand tidies nothing
     const std::string home = places::homeFolder();
     std::vector<std::string> dirs = {"/Applications"};
@@ -109,7 +143,12 @@ void AppCore::wireUpdates() {
     if (!s.empty()) fFrame->timeMachine.add("Before update", s, (double)std::time(nullptr));
   };
   io.quit = [this] { fFrame->cmds.run("app.quit"); };  // the normal way out, with the unsaved song looked after
-  io.install = [app, resultFile](const std::string& payload, const std::string& label) { frame::startFinish(payload, app, resultFile, label); };
+  io.install = [app, resultFile](const std::string& payload, const std::string& label, bool open) { frame::startFinish(payload, app, resultFile, label, open); };
+  io.keep = [dir](const std::string&, const frame::Manifest& m) {
+    frame::Json j = frame::Json::object();
+    j.set("version", m.version).set("build", m.build).set("notes", m.notes);
+    std::ofstream(fs::u8path(dir + "/kept.json"), std::ios::binary) << j.dump();
+  };
   u.setIO(std::move(io));
 }
 

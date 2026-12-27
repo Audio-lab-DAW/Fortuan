@@ -719,7 +719,7 @@ void testAskSave(const std::string& out) {
       A->song()->setBpm(141);
       int swaps = 0;
       UpdateIO io;
-      io.install = [&](const std::string&, const std::string&) { ++swaps; };
+      io.install = [&](const std::string&, const std::string&, bool) { ++swaps; };
       r.fr().updater.setIO(io);
       r.fr().updater.arm();
       r.fr().cmds.run("app.quit");
@@ -849,7 +849,7 @@ void testAskSave(const std::string& out) {
     auto& up = r.fr().updater;
     int swaps = 0;
     UpdateIO io;
-    io.install = [&](const std::string&, const std::string&) { ++swaps; };
+    io.install = [&](const std::string&, const std::string&, bool) { ++swaps; };
     up.setIO(io);
     r.fr().prefs.set("general.restoreSession", Json(false));
     up.arm();

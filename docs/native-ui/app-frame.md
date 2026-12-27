@@ -43,6 +43,14 @@ tools/native-app/splash-wall/README.md. The turning axolotl of the earlier splas
   song plays, a recording, the benchmark or an export runs, Live is open, or something else is open in the window, it waits and says for what. After
   such a wait, or when the window was hidden, the window shows "Restarts in a few seconds." for 5 s with Later and Restart now. After Later the
   download stays ready ("Restart and update"). Songs come back as they are, unsaved work too; with Reopen last song off it asks first.
+- **Automatic updates** (Ilja, 27 Dec 2026; `general.autoUpdate`, off at first): what the look finds is downloaded without a window and put in place when
+  the user closes Fortuan; it stays closed. It never closes or restarts the app. A download starts only while nothing is in its way
+  (`UpdateIO::waitFor`); one that is under way when the song starts goes on, but unpacking and the trial start wait. Not taken: a version the user went back
+  from, one they said Later to that day, one that failed its checks or its swap (`updates.refused`: then the window offers it as without the setting).
+  While the computer logs off or shuts down there is no time for a swap: `updates/kept.json` tells the next run, which checks the unpacked version
+  again and installs it at its own end. The Store's copy, Linux and Fortuan OS have no updater here: the row's hint says so.
+- **Opened during a swap:** `updates/swap` names the process that replaces the files. A Fortuan that starts then leaves `updates/open` and ends
+  (`swapRunning`, first thing in the three mains); the swap opens the new version. A mark older than 3 minutes counts for nothing.
 - **The swap:** when the app really closes, the NEW program is started from the unpacked folder with `--update-finish`. It waits until the old
   process is gone, copies the new files beside the old ones, renames them into place, and opens the app. Any failure puts the old files back and
   opens the old app. The next start tells the result once. On Windows only the package's own entries are replaced.

@@ -191,7 +191,30 @@ void Updater::download(bool go) {
   if (fState != Available) return;
   stay();
   fGoing = go;
+  fSelf = false;
   start();
+}
+
+void Updater::fetchBySelf() {
+  if (fState != Available) return;
+  stay();
+  fSelf = true;
+  start();
+}
+
+void Updater::goOn() {
+  if (!fHeld || !waitFor().empty()) return;
+  fHeld = false;
+  verify();
+}
+
+void Updater::takeOver(const Manifest& m, const std::string& payload) {
+  if ((fState != Idle && fState != UpToDate) || !newer(m)) return;
+  fMan = m;
+  fPayload = payload;
+  fBack = false;
+  fSelf = true;
+  set(Ready);
 }
 
 void Updater::measure() {
@@ -230,6 +253,7 @@ void Updater::revert(const Manifest& m) {
   if (fState == Checking || fState == Downloading || fState == Preparing || !m.valid) return;
   fMan = Manifest(m);
   fBack = true;
+  fSelf = false;
   stay();
   fError.clear();
   start();
@@ -270,8 +294,10 @@ void Updater::start() {
                },
                [this](bool ok, std::string err) {
                  if (!ok) { fail("Download did not finish" + (err.empty() ? "." : ": " + err)); return; }
+                 fHeld = fSelf && !waitFor().empty();  // unpacking and the trial start would take power from the song
                  set(Preparing);
-                 verify();
+                 if (!fHeld) verify();
+                 else if (onHeld) onHeld();
                });
 }
 
@@ -310,10 +336,14 @@ void Updater::installNow() {
   else closing();
 }
 
-void Updater::closing() {
-  if (!fArmed) return;
-  fArmed = false;
-  if (fIO.install) fIO.install(fPayload, fMan.label());
+void Updater::closing(bool bySelf, bool systemEnds) {
+  const bool asked = std::exchange(fArmed, false);
+  if (!asked && !(bySelf && installsOnClose())) return;
+  if (!asked && systemEnds) {
+    if (fIO.keep) fIO.keep(fPayload, fMan);
+    return;
+  }
+  if (fIO.install) fIO.install(fPayload, fMan.label(), asked);
 }
 
 std::vector<std::string> Updater::newSince() const {
@@ -723,6 +753,7 @@ class UpdateView : public Box {
             : back ? "Fortuan closes, version " + fU.manifest().version + " takes its place and opens by itself. Nothing happens until you click."
                    : "Fortuan closes, the new version takes its place and opens by itself. Nothing happens until you click.";
         g = back ? "Restart and go back" : "Restart and update";
+        if (fU.installsOnClose() && fU.error().empty()) b = "It installs when you close Fortuan. Or restart now.";
         if (back) l = "Cancel";
         if (fU.going()) { b = fU.wait().empty() ? "Fortuan restarts now." : fU.wait(); g = "Restart now"; }
         break;
