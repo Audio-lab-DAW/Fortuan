@@ -44,8 +44,9 @@ After that the Mac starts macOS as before. Fortuan starts with Option held, "EFI
 it becomes the one that starts by itself. A stick with a newer system offers "Update" there, too (songs stay).
 To take Fortuan away again, in macOS: Disk Utility, the inside disk, Partition, the minus button on each of its parts. It may
 not show the small start part (its kind is EFI). Then in Terminal: `diskutil list internal`, find FORTUAN-START, Fortuan and
-FORTUANSWAP, for each `sudo diskutil eraseVolume free none disk0sN` with its own number, never another one, and at last
-`sudo diskutil apfs resizeContainer disk0s2 0` (disk0s2: macOS's own container in that list). Not tried on a real Mac yet.
+FORTUANSWAP, for each `sudo diskutil eraseVolume free free disk0sN` with its own number, never another one, and at last
+`sudo diskutil apfs resizeContainer disk0s2 0` (disk0s2: macOS's own container in that list). Tried on disk images on a Mac
+with macOS 15 (the list of parts is as before afterwards), not on the MacBook itself.
 
 ## Without a stick
 
