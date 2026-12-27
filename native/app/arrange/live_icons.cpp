@@ -79,27 +79,137 @@ bool MovingButton::tick(double now) {
 ShelfButton::ShelfButton(std::string text, std::function<void()> click) : WebButton(std::move(text), nullptr, std::move(click)) { pictured = true; }
 
 void ShelfButton::sync() {
-  const float to = isOpen && isOpen() ? 1.f : hovered() ? 0.45f : 0.f;
-  if (fOut.aim(to, 0.26)) animate();
+  const bool open = isOpen && isOpen();
+  bool go = fOut.aim(open ? 1.f : 0.f);
+  go |= fAbove.aim(hovered() ? 1.f : 0.f);
+  if (!open && fHeard) { fHeard = false; go |= fWave.aim(0, 0.12); }
+  if (open && !fHeard && heard && heard()) { sounds(); go = true; }
+  if (go) animate();
+}
+
+void ShelfButton::sounds() {
+  if (!isOpen || !isOpen() || !window()) return;
+  fAsked = -1;  // it is asked again from the next frame on: the sound itself starts after this call
+  if (fHeard) return;
+  fHeard = true;
+  fRun.rest();
+  animate();
+}
+
+bool ShelfButton::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.kind == PointerEvent::Move && !Tween::instant && bounds().height() > 0) {
+    const float up = std::clamp((bounds().centerY() - p.y()) / (bounds().height() / 2), -1.f, 1.f);
+    const float to = kEye - kEyeRange * up;
+    if (std::fabs(to - fEyeTo) > 0.05f) { fEyeTo = to; animate(); }
+  }
+  return WebButton::pointer(e, p);
+}
+
+void ShelfButton::stilled() {
+  fOut.end();
+  fAbove.end();
+  fHeard = false;
+  fWave.aim(0, 0);
+  fWave.end();
+  fEye = fEyeTo;
+  fRun.rest();
+  fLast = -1;
 }
 
 bool ShelfButton::tick(double now) {
   fNow = now;
-  const bool more = fOut.step(now);
-  invalidate();
+  bool draw = false;
+  if (fHeard) {
+    if (fAsked < 0) fAsked = now;
+    const bool on = heard && heard();
+    if (on && fWave.aim(1, 0.12)) draw = true;
+    if (!on && now - fAsked > 0.25) { fHeard = false; if (fWave.aim(0, 0.2)) draw = true; }
+    if (on && fRun.step(now) && !Tween::instant) draw = true;
+  }
+  bool more = false;
+  for (Spring* g : {&fOut, &fAbove}) {
+    const float was = g->at;
+    more |= g->step(now);
+    if (g->at != was) draw = true;
+  }
+  const float was = fWave.at(now);
+  const bool runs = fWave.step(now);
+  if (runs || fWave.at(now) != was) draw = true;
+  more |= runs;
+  // the eye follows the pointer softly
+  const float left = fEyeTo - fEye;
+  if (left != 0) {
+    const double dt = fLast < 0 ? 0.016 : std::min(0.05, now - fLast);
+    fEye = std::fabs(left) < 0.05f || Tween::instant ? fEyeTo : fEye + left * (float)(1 - std::exp(-dt / 0.06));
+    draw = true;
+    more |= fEye != fEyeTo;
+  }
+  more |= fHeard;
+  fLast = more ? now : -1;
+  if (draw || !more) invalidate();
   return more;
 }
 
 void ShelfButton::picture(SkCanvas* c, const Ctx&, const SkRect& r, SkColor ink) const {
-  Field f(c, r, 27);
-  const SkPaint line = round(ink, 2.2f), solid = fillP(ink);
-  const float p = fOut.at(fNow);
-  c->drawLine(1.5f, 22.5f, 25.5f, 22.5f, line);
+  Field f(c, r, 28);
+  const float p = fOut.at, above = fAbove.at, wave = fWave.at(fNow);
+  // a small view in depth: x to the right, y down, z towards the eye; the front of the shelf is z = 0
+  constexpr float kX = 13.5f, kFar = 30, kDeep = 11, kThick = 1.5f, kHinge = 18.6f, kTop = 4, kFoot = 21;
+  const float eye = way(12, fEye, above);
+  auto at = [&](float x, float y, float z) {
+    const float s = kFar / (kFar - z);
+    return SkPoint{kX + (x - kX) * s, eye + (y - eye) * s};
+  };
+  auto tone = [&](float k) { SkPaint q = fillP(SkColorSetA(ink, (U8CPU)std::lround(SkColorGetA(ink) * std::clamp(k, 0.f, 1.f)))); q.setAntiAlias(true); return q; };
+  auto quad = [&](SkPoint a, SkPoint b, SkPoint d, SkPoint e, float k) {
+    c->drawPath(SkPathBuilder().moveTo(a).lineTo(b).lineTo(d).lineTo(e).close().detach(), tone(k));
+  };
+  auto front = [&](float x0, float x1, float y0, float y1, float z) {
+    const SkPoint a = at(x0, y0, z), b = at(x1, y1, z);
+    return SkRect::MakeLTRB(a.x(), a.y(), b.x(), b.y());
+  };
+  const float topTone = 0.55f;
+  auto top = [&](float x0, float x1, float y, float z) {  // seen only from above
+    if (eye < y - 0.5f) quad(at(x0, y, z), at(x1, y, z), at(x1, y, z - kDeep), at(x0, y, z - kDeep), topTone);
+  };
+  c->drawLine(1.5f, 22.5f, 26.5f, 22.5f, round(ink, 2.2f));
+  const SkPaint solid = tone(1);
+  top(3, 7.3f, 5, 0);
   c->drawRect(SkRect::MakeXYWH(3, 5, 4.3f, 16), solid);
+  top(9, 13.3f, 3, 0);
   c->drawRect(SkRect::MakeXYWH(9, 3, 4.3f, 18), solid);
-  c->translate(17.7f + p * 0.6f, 21);
-  c->rotate(20 * p);
-  c->drawRect(SkRect::MakeXYWH(-2.2f, -17, 4.4f, 17), solid);
+  // the last book: out of the row first (less from above, it would step over the shelf's edge), then its front swings aside
+  const float z = way(4, 1, above) * (p < 0 ? 2 * p : soft(p / 0.45f)), q = p > 1 ? p : soft((p - 0.35f) / 0.65f);  // the spring: past open, or a little into the row
+  const float back = z - kDeep, turn = q * 42 * kPi / 180, s = std::sin(turn), k = std::cos(turn);
+  const float nx = kHinge + kDeep * s, nz = back + kDeep * k;                  // the front's free edge
+  const float ox = kThick * k, oz = -kThick * s;                               // its thickness, outwards
+  const SkRect pages = front(16.6f, kHinge, kTop + 0.9f * q * std::clamp(1 - above, 0.f, 1.f), kFoot - 0.9f * q, z), rear = front(15.5f, 16.6f, kTop, kFoot, z);
+  if (q <= 0) c->drawRect(front(15.5f, kHinge + kThick, kTop, kFoot, z), solid);
+  else {
+    SkAutoCanvasRestore keep(c, true);
+    c->clipRect(SkRect::MakeLTRB(rear.left(), rear.top(), pages.right(), rear.bottom()), SkClipOp::kDifference, true);  // the pages stand before it
+    quad(at(kHinge, kTop, back), at(nx, kTop, nz), at(nx, kFoot, nz), at(kHinge, kFoot, back), way(way(1, 0.44f, q), 0.24f, wave * std::min(q, 1.f)));
+    quad(at(nx, kTop, nz), at(nx + ox, kTop, nz + oz), at(nx + ox, kFoot, nz + oz), at(nx, kFoot, nz), 1);
+    if (wave > 0.02f && q > 0.2f) {
+      SkPathBuilder w;
+      const float run = (float)fRun.turned() * 9;
+      for (int i = 0; i <= 20; ++i) {
+        const float u = i / 20.f, d = 0.24f + 0.66f * u;
+        const float y = 12.5f + 5.2f * wave * std::sin(u * kPi) * std::sin(u * 10 - run);
+        const SkPoint o = at(kHinge + kDeep * d * s, y, back + kDeep * d * k);
+        if (i) w.lineTo(o); else w.moveTo(o);
+      }
+      c->drawPath(w.detach(), round(SkColorSetA(ink, (U8CPU)std::lround(SkColorGetA(ink) * wave)), 1.4f));
+    }
+  }
+  if (eye < kTop - 0.5f) {
+    top(15.5f, q > 0 ? kHinge : kHinge + kThick, kTop, z);
+    if (q > 0) quad(at(kHinge, kTop, back), at(nx, kTop, nz), at(nx + ox, kTop, nz + oz), at(kHinge + ox, kTop, back + oz), topTone);
+  }
+  if (q > 0) {
+    c->drawRect(rear, solid);
+    c->drawRect(pages, tone(way(1, 0.76f, q)));
+  }
 }
 
 // ============================================================================================ Archive

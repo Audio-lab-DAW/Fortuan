@@ -83,7 +83,7 @@ class Spacer : public Box {
 
 ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fHear(std::make_unique<HearOne>()), fScrub(std::make_unique<ScrubSound>()), fEngine(std::move(engine)) {
   noteMarks = std::make_shared<NoteMarks>(this);
-  fEngine->onSound = [this] { fSoundAsked = true; wake(); };
+  fEngine->onSound = [this] { fSoundAsked = true; if (fShelfB) fShelfB->sounds(); wake(); };
   grow();
   buildTopBar();  // task WLP: the page's tab bar (frame_bars.cpp)
   buildTopSlot();

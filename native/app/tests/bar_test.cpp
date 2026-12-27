@@ -861,12 +861,53 @@ int main(int argc, char** argv) {
     shot("bar-rest", A->transportRow(), 0);
     check(B->out() == 0, "Browser: the book stands in the shelf");
     r.app->frame().cmds.run("view.browser");
+    {
+      ui::Spring sp;  // the move itself: quick, a little too far, then still
+      float most = 0;
+      double end = 0;
+      sp.aim(1);
+      for (int i = 0; i < 120; ++i) { const bool on = sp.step(i / 60.0); most = std::max(most, sp.at); if (on) end = i / 60.0; }
+      check(most > 1.05f && most < 1.25f && end < 0.5 && sp.at == 1, "it springs: " + std::to_string(most) + " at most, still after " + std::to_string(end) + " s");
+    }
+    for (int i = 1; i <= 4; ++i) { r.frames(3); shot(("browser-opens-" + std::to_string(i)).c_str(), B); }
     secs(0.5);
-    check(B->out() == 1, "Browser open: a book is out");
+    check(B->out() == 1 && !B->fromAbove(), "Browser open: a book is out and open, seen from the front");
     shot("browser-open", B);
+    const SkRect bb = B->winRect();
+    auto over = [&](float y) { W.pointer({PointerEvent::Move, bb.centerX(), y}); secs(0.5); };
+    over(bb.top() + 1);
+    const float high = B->eye();
+    check(B->fromAbove() && B->out() == 1, "under the pointer the shelf is seen from above, the book still open");
+    shot("browser-above-high", B);
+    over(bb.bottom() - 1);
+    check(B->eye() > high + 4 && B->eye() < 0, "the pointer lower: the eye is lower, but still above");
+    shot("browser-above-low", B);
+    r.away();
+    secs(0.5);
+    check(!B->fromAbove() && B->out() == 1, "the pointer gone: seen from the front again, still open");
+    {
+      song::Engine& E = A->engine();
+      const std::vector<float> tone(4410, 0.1f);
+      E.testSounds = true;
+      E.preview(tone, {}, 44100);
+      secs(0.5);
+      check(B->waving(), "the Browser plays a sound: a wave runs over the page");
+      shot("browser-sound", B);
+      E.testSounds = false;
+      secs(0.7);
+      check(!B->waving(), "the sound is over: the wave is gone");
+    }
     r.app->frame().cmds.run("view.browser");
     secs(0.8);
     check(B->out() == 0, "Browser closed: it is back");
+    W.pointer({PointerEvent::Move, bb.centerX(), bb.centerY()});
+    secs(0.5);
+    check(B->fromAbove() && B->out() == 0, "closed, under the pointer: from above, the book stays shut");
+    shot("browser-above-shut", B);
+    A->engine().preview(std::vector<float>(100, 0.1f), {}, 44100);
+    check(!B->waving(), "a sound while the Browser is closed moves nothing");
+    r.away();
+    secs(0.5);
     // Snap
     ui::MagnetButton* G = A->magnetButton();
     A->snapHold(true);
