@@ -198,6 +198,9 @@
 //   {"cmd":"speakerstat"}, {"cmd":"speakerfind"}, {"cmd":"speakerline"} (mix/np_cards.h, docs/native-ui/speaker-setups.md): every output of
 //   every card a speaker with its share of the song, level and delay. With an empty list nothing changes. Checks: tests/follow_check.cpp,
 //   tools/native-lab/np_speakers_check.py.
+// alengine 1.93 (27 Dec, Ilja: "single instruments coming through a single speaker"): {"cmd":"speakerroutes"} and a speaker's "buses"
+//   (mix/np_buses.h): a track or group leaves the master's sum for one of four buses, and each speaker takes its share of each bus.
+//   A bus without a playing speaker goes back into left and right. Check: tools/native-lab/np_speaker_tracks_check.py.
 // alengine 1.90 (27 Dec, Ilja: "connect a microphone and start doing room correction for the location that you're in"): {"cmd":"roomsweep"},
 //   {"cmd":"roomstop"} and {"cmd":"roomeq"} (mix/np_room.h, dsp/al_roomfit.h): what a room does to the speakers, measured with a sweep, and the
 //   bells that put it right, only in what the device plays. Check np_room_check.py.
@@ -643,6 +646,8 @@ static std::thread gRoomThread;
 #include "../mix/np_cards.h"   // several sound cards in step
 static al::np::Cards NPK;
 static const float* leaderChannel(void*, int ch, int chans, int n) { return NPK.channel(ch, chans, n); }   // speakers: each output of the open device
+#include "../mix/np_buses.h"   // a track or group to speakers of its own
+static al::np::Buses NPB;
 static std::atomic<double> gRecOffMs{0};   // Settings > Audio: takes land this much earlier (below 0: later)
 #include "../mix/np_sync.h"   // task NGP8: MIDI clock and time code out (np_sync.h), sample-timed on the device's thread
 // the generator's settings arrive through atomics; its messages go to the app through a ring of 256 (dropped when full)

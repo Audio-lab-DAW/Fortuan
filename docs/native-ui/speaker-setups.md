@@ -14,10 +14,8 @@ and the AMS-24: `/mnt/project-files/room-correction/speaker-setups.md`. Several 
 1. **Every output is a speaker** (built, this page). Each output of each card can be a speaker with its own share of the song's left and
    right, its level and its delay. Find one by its noise. A microphone hears when and how loud each arrives, and the engine says what
    makes them arrive together and equally loud. No window yet.
-2. **A track or group to one speaker or a set.** Buses beside the master in `engine/mix/bus_graph.h`: a track sent to speakers leaves the
-   master's sum and arrives at its speakers at the same sample as the rest (delay compensation counts it). A speaker that is unplugged
-   hands its sound to the nearest one. Waits for the pull requests that change the bus graph now (every track holds notes and audio,
-   the clip turns around).
+2. **A track or group to one speaker or a set** (built, below). Four buses beside the master: a track sent to one leaves the master's
+   sum and arrives at its speakers at the same sample as the rest. When its speakers are gone it is heard in left and right again.
 3. **A place between speakers.** A sound's place in the Mixer's Stage view becomes shares of the speakers around it (by distance and
    direction from the measured places), so it can move through the room. Speakers of different kinds are matched in level first.
 4. **A curve per speaker.** Room correction for each speaker, not only for left and right: the room correction's measuring
@@ -41,6 +39,22 @@ and the AMS-24: `/mnt/project-files/room-correction/speaker-setups.md`. Several 
 - A delay or level that changes glides (20 ms from one delay into the other), nothing clicks.
 - All four device layers hand over every output (`ChannelFn` in `common/coreaudio.h`): Core Audio, WASAPI, ALSA and the pretend device.
 
+## Stage 2, what there is
+
+- `{"cmd":"speakerroutes","list":"[{track, bus}, ...]"}`: up to 32 tracks or groups, each to one of four buses (0 to 3); several may share
+  a bus. The answer says for each: `routed`, `in a group` (only what feeds the master itself can go, so route its group, or take it out
+  of the group) or `not in the song`. The list stays through every change of the song; an empty list ends it.
+- A speaker's share of a bus: `"buses":[{b, l, r}]` in `speakers`, beside its share of left and right. One instrument on one speaker:
+  the track to bus 0, that speaker `l` 0, `r` 0, `buses` `[{b: 0, l: 0.5, r: 0.5}]`. A stereo group on two speakers: one takes the bus's
+  `l`, the other its `r`.
+- A bus is the track's sound after its fader and pan, as late as the master would have had it (delay compensation counts it), with the
+  master's volume and the output's level. It goes **past** the master's devices, the master's meters, the listening stage and room
+  correction.
+- **Its speakers gone** (unplugged, the card off, no speakers set): the bus goes back into left and right, so the track is still
+  heard. The moment one of its speakers plays again it leaves them again.
+- Never in an export: there everything is in the master, as always.
+- With no routes not one sample differs (the live song against the offline render, sample for sample, still passes).
+
 ## Distances
 
 - 1 ms = 34.3 cm. From one microphone spot `at` says how much **further** one speaker is than another, exact to about a centimetre for
@@ -55,11 +69,13 @@ and the AMS-24: `/mnt/project-files/room-correction/speaker-setups.md`. Several 
 ## What is not there yet
 
 - No window and nothing in the app's files: the engine's commands only.
-- Left and right of the whole song only; a single track to a single speaker is stage 2.
+- A track inside a group cannot go alone. A routed track is missing in the master's meter and gets no limiter of its own: it is only
+  held at full scale.
 - Room correction still corrects left and right before they are spread.
 - Not tried on a real card with more than two outputs (AMS-24: 1/2 = rear and headphones A, 3/4 = headphones B), on two real cards, on
   Windows or on a Mac: pretend cards with four outputs each, and a pretend room for the microphone.
 
 Code: `native/engine/mix/np_cards.h` (Stage: one card's outputs), `native/dsp/al_lineup.h` (when and how loud), `native/common/*`
 (every output of a device), `native/engine/thalamus/parts/record.inc` (the commands). Checks: `tools/native-lab/np_speakers_check.py`
-(29), `native/tests/follow_check.cpp`.
+(29), `tools/native-lab/np_speaker_tracks_check.py` (18), `native/tests/follow_check.cpp`. Stage 2: `native/engine/mix/np_buses.h` (the
+buses and which track goes where), `BusNode::spk` and `BusGraph::spkQ` in `bus_graph.h` (the master's sum lets them out).

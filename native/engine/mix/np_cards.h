@@ -37,8 +37,9 @@ struct Cards {
     static constexpr int MOST = 4;                                 // beside the leader
     static constexpr int SPEAKERS = 16, OUTS = 32, CAP = 16384, RING = 1 << 17;   // outputs of one card; frames of one callback; a card's own last second or so
     struct Want { std::string uid; double ms = 0, db = 0; };
-    struct Speaker { std::string id, uid; int ch = 0; double l = 1, r = 1, db = 0, ms = 0; int card = -1; std::string error; };   // card: 0 the leader, 1.. cards[card - 1], -1 it does not play (error says why)
-    struct Slot { std::atomic<int> card{-1}, ch{0}, turn{-1}; std::atomic<float> l{0}, r{0}, gain{0}; std::atomic<double> ms{0}; };   // what the cards' threads read; turn: its place while lining up
+    static constexpr int BUS = follow::Feed::MORE;                 // channels beside left and right: four pairs, one for each bus (stage 2, np_buses.h)
+    struct Speaker { std::string id, uid; int ch = 0; double l = 1, r = 1, db = 0, ms = 0, bus[BUS] = {}; int card = -1; std::string error; };   // bus: its share of each bus's left and right   // card: 0 the leader, 1.. cards[card - 1], -1 it does not play (error says why)
+    struct Slot { std::atomic<int> card{-1}, ch{0}, turn{-1}; std::atomic<float> l{0}, r{0}, gain{0}, bus[BUS] = {}; std::atomic<double> ms{0}; };   // what the cards' threads read; turn: its place while lining up
     // one card's outputs, on its own thread: each speaker of this card reads the card's sound `ms` earlier and takes its share
     struct Stage {
         std::atomic<bool> ready{false};
@@ -48,18 +49,29 @@ struct Cards {
             if (ring) { hl.assign((size_t)RING, 0.f); hr.assign((size_t)RING, 0.f); hw.assign((size_t)RING, -1); wh.assign((size_t)CAP, -1); }
             ready.store(true, std::memory_order_release);
         }
+        void makeBus() {                                           // the same for the buses' channels on a card that follows
+            if (busReady.load() || hl.empty()) return;
+            for (auto& v : hx) v.assign((size_t)RING, 0.f);
+            xb.assign((size_t)BUS * CAP, 0.f); for (int c = 0; c < BUS; c++) xp[c] = xb.data() + (size_t)c * CAP;
+            busReady.store(true, std::memory_order_release);
+        }
+        std::atomic<bool> busReady{false}; float* xp[BUS] = {};
         const float* channel(int c, int all, int n) {              // after run(), for each output of the device
             if (!ready.load(std::memory_order_relaxed) || n > CAP) return nullptr;
             chans = std::min(all, (int)OUTS);
             return fresh && n == frames && c < OUTS ? row(c) : row(OUTS);
         }
-        void keep(const float* L, const float* R, int n) { for (int i = 0; i < n; i++) { const size_t k = (size_t)((at + i) & (RING - 1)); hl[k] = L[i]; hr[k] = R[i]; hw[k] = wh[(size_t)i]; } }
-        int64_t past(int i, int64_t back, float& x, float& y) const {   // the card's own sound `back` samples before sample i of this block
-            if (back < 0 || back > RING - CAP) { x = y = 0; return -1; }
-            const size_t k = (size_t)((at + i - back) & (RING - 1)); x = hl[k]; y = hr[k]; return hw[k];
+        void keep(const float* L, const float* R, int n, int nx) {
+            for (int i = 0; i < n; i++) { const size_t k = (size_t)((at + i) & (RING - 1)); hl[k] = L[i]; hr[k] = R[i]; hw[k] = wh[(size_t)i]; }
+            for (int c = 0; c < nx; c++) for (int i = 0; i < n; i++) hx[c][(size_t)((at + i) & (RING - 1))] = xp[c][i];
         }
-        // read(i, back, x, y): the sound `back` samples before sample i, and which sample of the content it is (-1: none)
-        template <class Read> void run(const Cards& A, int me, int n, double rate, double base, Read&& read) {
+        int64_t past(int i, int64_t back, float* v, int nx) const {   // the card's own sound `back` samples before sample i of this block
+            if (back < 0 || back > RING - CAP) { for (int c = 0; c < 2 + nx; c++) v[c] = 0; return -1; }
+            const size_t k = (size_t)((at + i - back) & (RING - 1)); v[0] = hl[k]; v[1] = hr[k]; for (int c = 0; c < nx; c++) v[2 + c] = hx[c][k]; return hw[k];
+        }
+        // read(i, back, v, nx): the sound `back` samples before sample i (left, right, then nx bus channels), and which sample of the
+        // content it is (-1: none)
+        template <class Read> void run(const Cards& A, int me, int n, double rate, double base, int nx, Read&& read) {
             frames = n; fresh = false; if (!ready.load(std::memory_order_acquire) || n > CAP) return;
             for (int c = 0; c < chans; c++) std::memset(row(c), 0, sizeof(float) * (size_t)n);
             const int N = std::min((int)SPEAKERS, A.spN.load(std::memory_order_relaxed)); const bool line = A.lineSp.load(std::memory_order_relaxed);
@@ -73,10 +85,12 @@ struct Cards {
                 if (std::fabs(D - t.to) > .5 && t.mix <= 0) { t.from = t.to; t.to = D; t.mix = 1; }   // another delay: 20 ms from one into the other
                 const float l = s.l.load(std::memory_order_relaxed), r = s.r.load(std::memory_order_relaxed), want = found >= 0 ? 0.f : s.gain.load(std::memory_order_relaxed);
                 const int turn = s.turn.load(std::memory_order_relaxed); float* o = row(ch);
+                float share[2 + BUS] = {l, r}, in[2 + BUS]; int more = 0;   // more: up to which bus channel this speaker takes anything
+                for (int c = 0; c < nx; c++) if ((share[2 + c] = s.bus[c].load(std::memory_order_relaxed)) != 0) more = c + 1;
+                auto mixOf = [&](int64_t p) { if (line) return A.heard(p, turn) ? in[0] : 0.f; float v = 0; for (int c = 0; c < 2 + more; c++) v += share[c] * in[c]; return v; };
                 for (int i = 0; i < n; i++) {
-                    float x, y; const int64_t p = read(i, (int64_t)t.to, x, y);
-                    float v = line ? (A.heard(p, turn) ? x : 0.f) : l * x + r * y;
-                    if (t.mix > 0) { float a, b; const int64_t q = read(i, (int64_t)t.from, a, b); const float u = line ? (A.heard(q, turn) ? a : 0.f) : l * a + r * b; v += (u - v) * (float)t.mix; t.mix -= fadeStep; }
+                    float v = mixOf(read(i, (int64_t)t.to, in, more));
+                    if (t.mix > 0) { const float u = mixOf(read(i, (int64_t)t.from, in, more)); v += (u - v) * (float)t.mix; t.mix -= fadeStep; }
                     t.g += (want - t.g) * ease; if (std::fabs(want - t.g) < 1e-6f) t.g = want; v *= t.g;   // (no numbers too small to count with)
                     if (found == k) {                              // "which one is this": soft bursts of noise, easy to point at
                         t.rnd = t.rnd * 1664525u + 1013904223u; t.lp += ((float)((t.rnd >> 8) & 0xffff) / 32768.f - 1 - t.lp) * .25f;
@@ -91,7 +105,7 @@ struct Cards {
     private:
         float* row(int c) { return buf.data() + (size_t)c * CAP; }
         struct Tap { double from = 0, to = 0, mix = 0; float g = 0, lp = 0; int ch = -1; uint32_t rnd = 22222; int64_t beat = 0; } tap[SPEAKERS];
-        std::vector<float> buf, hl, hr; std::vector<int64_t> hw; int frames = 0, chans = OUTS;
+        std::vector<float> buf, hl, hr, hx[BUS], xb; std::vector<int64_t> hw; int frames = 0, chans = OUTS;
     };
     struct Card {
         Cards* all = nullptr; int index = 0, outs = 0; Want want; uint32_t dev = 0; bool open = false; std::string error; double latency = 0, block = 0, rate = 0;
@@ -100,9 +114,11 @@ struct Cards {
             Card& c = *(Card*)u; const Cards& A = *c.all;
             if (Stage& S = c.stage; A.spN.load(std::memory_order_relaxed) > 0 && S.ready.load(std::memory_order_acquire) && n <= CAP) {   // speakers: each output its share
                 std::fill(S.wh.begin(), S.wh.begin() + n, (int64_t)-1);
-                c.follow.pull(A.feed, out[0], out[1], n, clock(), c.rate, [](int64_t) { return true; }, S.wh.data());
-                S.keep(out[0], out[1], n);
-                S.run(A, c.index + 1, n, c.rate, 0, [&](int i, int64_t back, float& x, float& y) { return S.past(i, back, x, y); });
+                const int nx = S.busReady.load(std::memory_order_acquire) ? A.feed.nx.load(std::memory_order_acquire) : 0;
+                for (int k = 0; k < nx; k++) std::memset(S.xp[k], 0, sizeof(float) * (size_t)n);
+                c.follow.pull(A.feed, out[0], out[1], n, clock(), c.rate, [](int64_t) { return true; }, S.wh.data(), S.xp, nx);
+                S.keep(out[0], out[1], n, nx);
+                S.run(A, c.index + 1, n, c.rate, 0, nx, [&](int i, int64_t back, float* v, int m) { return S.past(i, back, v, m); });
                 S.at += n; return;
             }
             c.stage.fresh = false;
@@ -132,9 +148,11 @@ struct Cards {
     // every speaker's card, output, share, level and delay (an empty list: no speakers, each card plays left and right again)
     void setSpeakers(const std::vector<Speaker>& v, uint32_t leader) {
         std::lock_guard<std::mutex> g(m); speakers = v; findUntil = 0;
-        if (!v.empty()) { lead.make(false); for (auto& c : cards) c->stage.make(true); }
+        if (!v.empty()) { lead.make(false); for (auto& c : cards) { c->stage.make(true); if (feed.nx.load()) c->stage.makeBus(); } }
         resolve(leader);
     }
+    // buses (np_buses.h): room for their channels on the way to every card; once, not on a sound thread
+    void buses() { std::lock_guard<std::mutex> g(m); feed.more(); for (auto& c : cards) c->stage.makeBus(); }
     void find(int who, double seconds, double level) { findWho = who; findLevel = (float)level; findUntil = seconds > 0 ? clock() + seconds : 0; }
     std::vector<Speaker> speakers;                                  // m
     // ---- the leader's thread
@@ -161,7 +179,7 @@ private:
             c.follow.lag = wait + c.want.ms / 1000 + lead - c.latency;
         }
         on.store(any);
-        for (auto& p : cards) if (Card& c = *p; c.error.empty() && !c.open) { c.follow.state = follow::Follower::waiting; if (!speakers.empty()) c.stage.make(true); c.stream.each = Card::channel; c.open = c.stream.start(c.dev, Card::render, &c, c.error); if (!c.open && c.error.empty()) c.error = "it did not open"; }
+        for (auto& p : cards) if (Card& c = *p; c.error.empty() && !c.open) { c.follow.state = follow::Follower::waiting; if (!speakers.empty()) { c.stage.make(true); if (feed.nx.load()) c.stage.makeBus(); } c.stream.each = Card::channel; c.open = c.stream.start(c.dev, Card::render, &c, c.error); if (!c.open && c.error.empty()) c.error = "it did not open"; }
         resolve(leader, &L);
     }
     // which card and output each speaker is, for the cards' threads
@@ -181,12 +199,20 @@ private:
         for (size_t k = 0; k < (size_t)SPEAKERS; k++) {
             Slot& o = spk[k]; const bool is = k < speakers.size(); const Speaker s = is ? speakers[k] : Speaker();
             o.card.store(is ? s.card : -1); o.ch.store(s.ch); o.l.store((float)s.l); o.r.store((float)s.r); o.gain.store((float)std::pow(10.0, s.db / 20)); o.ms.store(s.ms);
+            for (int c = 0; c < BUS; c++) o.bus[c].store((float)s.bus[c]);
         }
+        // a bus none of whose speakers plays goes back into left and right: what was sent there is still heard
+        for (int b = 0; b < BUS / 2; b++) { bool any = false; for (const Speaker& s : speakers) any = any || (s.card >= 0 && (s.bus[2 * b] != 0 || s.bus[2 * b + 1] != 0)); home[b].store(any, std::memory_order_relaxed); }
         spN.store((int)std::min(speakers.size(), (size_t)SPEAKERS), std::memory_order_release);
     }
 public:
     // ---- the leader's thread, at the very end of its render
-    void run(float* L, float* R, int n, double rate) {
+    // X (may be null): the buses' channels of this block (BUS of them)
+    void run(float* L, float* R, int n, double rate, float* const* X = nullptr) {
+        if (X) for (int b = 0; b < BUS / 2; b++) if (!home[b].load(std::memory_order_relaxed)) {   // a bus without a speaker: back into left and right
+            float* xl = X[2 * b]; float* xr = X[2 * b + 1];
+            for (int i = 0; i < n; i++) { L[i] = std::max(-1.f, std::min(1.f, L[i] + xl[i])); R[i] = std::max(-1.f, std::min(1.f, R[i] + xr[i])); xl[i] = xr[i] = 0; }
+        }
         const double D = delay.load(std::memory_order_relaxed); const bool now = on.load(std::memory_order_relaxed), sp = spN.load(std::memory_order_relaxed) > 0;
         if (!now && cur == 0 && mixed <= 0 && !sp) { was = false; return; }
         if (!was) { was = true; from = to = 0; }
@@ -195,7 +221,7 @@ public:
             for (int i = 0; i < n; i++) { float v = 0; if (base >= 0) { const int64_t p = w + i - base, k = p / slot, q = p % slot; if (p >= 0 && k < slots && q < (int64_t)sound.size()) v = sound[(size_t)q]; } L[i] = R[i] = v; }
             baseOut.store(base, std::memory_order_release);
         }
-        feed.push(L, R, n, clock(), rate);
+        feed.push(L, R, n, clock(), rate, line.load(std::memory_order_relaxed) ? nullptr : X);
         const double want = now ? D * rate : 0;
         if (std::fabs(want - to) > .5 && mixed <= 0) { from = to; to = std::round(want); mixed = 1; }
         cur = to; const int64_t w = feed.end.load(std::memory_order_relaxed) - n;
@@ -204,9 +230,9 @@ public:
             if (mixed > 0) { const float m = (float)mixed; x += ((b >= 0 ? feed.left(b) : 0) - x) * m; y += ((b >= 0 ? feed.right(b) : 0) - y) * m; mixed -= 1 / (.02 * rate); }
             L[i] = x; R[i] = y;
         }
-        if (sp) lead.run(*this, 0, n, rate, to, [&](int i, int64_t back, float& x, float& y) -> int64_t {   // the leader's own speakers, each from its output
-            const int64_t a = w + i - back; if (a < 0 || back > follow::Feed::SIZE - CAP) { x = y = 0; return -1; }
-            x = feed.left(a); y = feed.right(a); return a;
+        if (sp) lead.run(*this, 0, n, rate, to, feed.nx.load(std::memory_order_relaxed), [&](int i, int64_t back, float* v, int m) -> int64_t {   // the leader's own speakers, each from its output
+            const int64_t a = w + i - back; if (a < 0 || back > follow::Feed::SIZE - CAP) { for (int c = 0; c < 2 + m; c++) v[c] = 0; return -1; }
+            v[0] = feed.left(a); v[1] = feed.right(a); for (int c = 0; c < m; c++) v[2 + c] = feed.extra(c, a); return a;
         });
     }
     bool fed() const { return on.load(std::memory_order_relaxed) || line.load(std::memory_order_relaxed) || listen.load(std::memory_order_relaxed) || (findUntil.load(std::memory_order_relaxed) > 0 && clock() < findUntil.load(std::memory_order_relaxed)); }   // it needs every block of the leader (rest.inc)
@@ -248,7 +274,7 @@ public:
 private:
     friend struct Card; friend struct Stage;
     follow::Feed feed; Stage lead;
-    Slot spk[SPEAKERS]; std::atomic<int> spN{0}, findWho{-1}; std::atomic<bool> lineSp{false}; std::atomic<double> findUntil{0}; std::atomic<float> findLevel{.1f};
+    Slot spk[SPEAKERS]; std::atomic<bool> home[BUS / 2] = {}; std::atomic<int> spN{0}, findWho{-1}; std::atomic<bool> lineSp{false}; std::atomic<double> findUntil{0}; std::atomic<float> findLevel{.1f};
     std::atomic<bool> on{false}, line{false}, listen{false}, begun{false}, finished{false}, busy{false}; std::atomic<double> delay{0}, extra{0};
     std::atomic<int64_t> baseOut{-1};
     bool was = false; double from = 0, to = 0, cur = 0, mixed = 0; int64_t base = -1;   // the leader's thread

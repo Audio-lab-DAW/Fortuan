@@ -23,9 +23,11 @@ namespace follow {
 struct Feed {
     static constexpr int64_t SIZE = 1 << 18;                       // 2.7 s at 96 kHz
     Feed() : l((size_t)SIZE), r((size_t)SIZE) {}
-    void push(const float* L, const float* R, int n, double now, double rate) {
+    // X (may be null): MORE more channels beside left and right, once more() has made room for them
+    void push(const float* L, const float* R, int n, double now, double rate, const float* const* X = nullptr) {
         const int64_t w = end.load(std::memory_order_relaxed);
         for (int i = 0; i < n; i++) { l[(size_t)((w + i) & (SIZE - 1))].store(L[i], std::memory_order_relaxed); r[(size_t)((w + i) & (SIZE - 1))].store(R[i], std::memory_order_relaxed); }
+        if (const int m = nx.load(std::memory_order_acquire)) for (int c = 0; c < m; c++) for (int i = 0; i < n; i++) x[c][(size_t)((w + i) & (SIZE - 1))].store(X ? X[c][i] : 0.f, std::memory_order_relaxed);
         gen.fetch_add(1, std::memory_order_acq_rel);                // odd: being written
         at.store(now, std::memory_order_relaxed); from.store(w, std::memory_order_relaxed); sr.store(rate, std::memory_order_relaxed);
         gen.fetch_add(1, std::memory_order_acq_rel);
@@ -43,9 +45,13 @@ struct Feed {
     }
     float left(int64_t i) const { return l[(size_t)(i & (SIZE - 1))].load(std::memory_order_relaxed); }
     float right(int64_t i) const { return r[(size_t)(i & (SIZE - 1))].load(std::memory_order_relaxed); }
+    static constexpr int MORE = 8;
+    void more() { if (nx.load()) return; for (auto& v : x) v = std::vector<std::atomic<float>>((size_t)SIZE); nx.store(MORE, std::memory_order_release); }   // not on a sound thread; never taken away
+    float extra(int c, int64_t i) const { return x[c][(size_t)(i & (SIZE - 1))].load(std::memory_order_relaxed); }
+    std::atomic<int> nx{0};                                         // how many more channels it holds: 0 or MORE
     std::atomic<int64_t> end{0};                                    // samples ever written
 private:
-    std::vector<std::atomic<float>> l, r;
+    std::vector<std::atomic<float>> l, r, x[MORE];
     std::atomic<uint32_t> gen{0}; std::atomic<double> at{0}, sr{0}; std::atomic<int64_t> from{0};
 };
 
@@ -57,7 +63,8 @@ struct Follower {
 
     // heard(p): may the content's sample p be heard on this card (lining up: one card after the other)
     // where (may be null, n long, filled with -1 by the caller): which sample of the content each sample played is
-    template <class Heard> void pull(const Feed& f, float* L, float* R, int n, double now, double rate, Heard&& heard, int64_t* where = nullptr) {
+    // X, nx: the feed's further channels, read the same way (n long each, filled with silence by the caller)
+    template <class Heard> void pull(const Feed& f, float* L, float* R, int n, double now, double rate, Heard&& heard, int64_t* where = nullptr, float* const* X = nullptr, int nx = 0) {
         const Feed::Clock c = f.clock(); const double nLag = lag.load(std::memory_order_relaxed);
         if (!c.ok || !(c.rate > 0) || now - c.at > .3 || nLag * c.rate > Feed::SIZE / 2) { rest(L, R, n); return; }
         const double want = c.from + (now - c.at - nLag) * c.rate, dt = n / rate;
@@ -89,11 +96,12 @@ struct Follower {
             if (k < 0 || k + T > have || k + Feed::SIZE - 8192 < have) { L[i] = R[i] = 0; fade = 0; gap = gap || k >= 0; continue; }
             const double ph = (pos - fl) * dsp::SincBank::PH; const int p = (int)ph; const float u = (float)(ph - p);
             const float* a = &B.t[((size_t)band * (dsp::SincBank::PH + 1) + (size_t)p) * T]; const float* b = p < dsp::SincBank::PH ? a + T : a;
-            float x = 0, y = 0;
-            for (int j = 0; j < T; j++) { const float h = a[j] + (b[j] - a[j]) * u; x += h * f.left(k + j); y += h * f.right(k + j); }
+            float x = 0, y = 0, hs[T];
+            for (int j = 0; j < T; j++) { const float h = a[j] + (b[j] - a[j]) * u; hs[j] = h; x += h * f.left(k + j); y += h * f.right(k + j); }
             if (fade < 1) fade = std::min(1.0, fade + 50 / rate);   // 20 ms
             now_ += ((heard((int64_t)fl) ? g : 0.f) - now_) * (float)std::min(1.0, 700 / rate);
             L[i] = x * now_ * (float)fade; R[i] = y * now_ * (float)fade; if (where) where[i] = (int64_t)fl;
+            for (int c = 0; c < nx; c++) { float z = 0; for (int j = 0; j < T; j++) z += hs[j] * f.extra(c, k + j); X[c][i] = z * now_ * (float)fade; }
         }
         if (gap) gaps.fetch_add(1, std::memory_order_relaxed);
     }

@@ -419,6 +419,14 @@ static std::string speakersCmd(const Msg& m) {
         if (const JValue* q = x.get("r")) w.r = q->num(9);
         if (const JValue* q = x.get("db")) w.db = q->num(9);
         if (const JValue* q = x.get("ms")) w.ms = q->num(-1);
+        if (const JValue* q = x.get("buses")) {   // its share of a bus's left and right (np_buses.h)
+            if (q->t != JValue::Array) return "\"ok\":false,\"error\":\"buses: a list of {b, l, r}\"";
+            for (auto& y : q->a) {
+                const JValue* b = y.t == JValue::Object ? y.get("b") : nullptr; const double k = b ? b->num(-1) : -1, l = y.t == JValue::Object && y.get("l") ? y.get("l")->num(9) : 1, r = y.t == JValue::Object && y.get("r") ? y.get("r")->num(9) : 1;
+                if (!(k >= 0 && k < al::np::Buses::N && k == std::floor(k)) || !(std::fabs(l) <= 1 && std::fabs(r) <= 1)) return "\"ok\":false,\"error\":\"a bus share is b 0 to 3, l and r -1 to 1\"";
+                w.bus[2 * (int)k] = l; w.bus[2 * (int)k + 1] = r;
+            }
+        }
         if (w.id.empty() || !(ch >= 0 && ch < al::np::Cards::OUTS && ch == std::floor(ch)) || !(std::fabs(w.l) <= 1 && std::fabs(w.r) <= 1) || !(w.db >= -60 && w.db <= 0) || !(w.ms >= 0 && w.ms <= 500))
             return "\"ok\":false,\"error\":\"a speaker has an id, ch 0 to 31, l and r -1 to 1, db -60 to 0, ms 0 to 500\"";
         for (auto& o : v) if (o.id == w.id) return "\"ok\":false,\"error\":\"a speaker stands in the list once\"";
@@ -426,6 +434,32 @@ static std::string speakersCmd(const Msg& m) {
     }
     NPK.setSpeakers(v, E.isOpen.load() ? E.dev.load() : 0);
     return speakerStatCmd();
+}
+// {"cmd":"speakerroutes"} (np_buses.h): which track or group goes to which bus
+static std::string speakerRoutesCmd(const Msg& m) {
+    JValue a; std::string err; std::vector<al::np::Buses::Want> v;
+    if (m.has("list")) {
+        if (!parseJson(m.str("list"), a, err) || a.t != JValue::Array || a.a.size() > (size_t)al::np::Buses::ROUTES) return "\"ok\":false,\"error\":\"list: up to 32 of {track, bus}\"";
+        for (auto& x : a.a) {
+            al::np::Buses::Want w; double b = -1; if (x.t != JValue::Object) return "\"ok\":false,\"error\":\"a route is {track, bus}\"";
+            if (const JValue* q = x.get("track")) w.track = q->str("");
+            if (const JValue* q = x.get("bus")) b = q->num(-1);
+            if (w.track.empty() || w.track.size() >= (size_t)al::np::Buses::IDLEN || !(b >= 0 && b < al::np::Buses::N && b == std::floor(b))) return "\"ok\":false,\"error\":\"a route has a track and a bus 0 to 3\"";
+            for (auto& o : v) if (o.track == w.track) return "\"ok\":false,\"error\":\"a track stands in the list once\"";
+            w.bus = (int)b; v.push_back(w);
+        }
+        if (!v.empty()) NPK.buses();   // room for the buses on the way to every card
+        if (!v.empty() || NPB.ready.load()) NPB.set(v);
+    }
+    std::lock_guard<std::mutex> g(NPB.m); std::string s = "\"ok\":true,\"routes\":[";
+    for (size_t i = 0; i < NPB.routes.size(); i++) {
+        const auto& w = NPB.routes[i]; const char* state = "not in the song";
+        if (BusGraph* G = E.graph) for (size_t k = 0; k < G->nodes.size(); k++) if (G->nodes[k].id == w.track) {
+            state = "in a group"; for (auto& c : G->masterIn) if (c.from == (int)k && !c.send && c.aux < 0 && !c.pre) state = "routed";
+        }
+        s += std::string(i ? "," : "") + "{\"track\":" + jstr(w.track) + ",\"bus\":" + std::to_string(w.bus) + ",\"state\":" + jstr(state) + "}";
+    }
+    return s + "]";
 }
 static std::string speakerFindCmd(const Msg& m) {
     const double sec = m.num("seconds", 3), db = m.num("db", -20); const std::string id = m.str("id");

@@ -97,6 +97,7 @@ inline WatchRing gWatch[WATCHN];
 struct ChainMade { std::vector<std::string> sig; std::vector<int> from; std::vector<std::pair<int, int>> lat; };
 struct BusNode {
     std::string id, kind;                    // kind: "audio", "group", "return"
+    int8_t spk = -1;                         // speaker setups: 0..3 = its sound into the master leaves the master's sum for this bus (BusGraph::spkQ)
     uint32_t tapId = 0;                      // set in the graph that plays: its instrument's notes go to the app's picture (note_tap.h)
     std::vector<float> srcL, srcR; bool hasSrc = false, srcMono = false;
     std::unique_ptr<Chain> chain;
@@ -1096,7 +1097,7 @@ struct BusGraph {
         return 0.f;
     }
     // task NB H26: srcL/srcR[i] is node i's output for this quantum (its own oL/oR, or the playback path's queue)
-    bool sumInputs(const std::vector<BusConn>& in, float* L, float* R, float* tmpL, float* tmpR, int Q, bool& silentNone, const float* const* srcL, const float* const* srcR) {
+    bool sumInputs(const std::vector<BusConn>& in, float* L, float* R, float* tmpL, float* tmpR, int Q, bool& silentNone, const float* const* srcL, const float* const* srcR, float* const* divert = nullptr) {
         silentNone = in.empty();
         if (in.empty()) { for (int i = 0; i < Q; i++) L[i] = R[i] = 0.f; return true; }
         auto connOut = [&](const BusConn& c, const float*& cl, const float*& cr) {
@@ -1115,6 +1116,17 @@ struct BusGraph {
             c.levelNow = lv;
             cl = tmpL; cr = tmpR;
         };
+        if (divert) {   // speaker setups: what goes to a bus of its own is added there (as late as it would have been here), the rest as below
+            bool first = true;
+            for (auto& c : in) {
+                const float *cl, *cr; connOut(c, cl, cr); const int b = c.aux < 0 && !c.send && !c.pre ? nodes[c.from].spk : -1;
+                if (b >= 0 && b < SPKB) { addInto(cl, divert[2 * b], Q); addInto(cr, divert[2 * b + 1], Q); }
+                else if (first) { for (int i = 0; i < Q; i++) { L[i] = cl[i]; R[i] = cr[i]; } first = false; }
+                else { addInto(cl, L, Q); addInto(cr, R, Q); }
+            }
+            if (first) for (int i = 0; i < Q; i++) L[i] = R[i] = 0.f;
+            return false;
+        }
         if (in.size() == 1) { const float *cl, *cr; connOut(in[0], cl, cr); for (int i = 0; i < Q; i++) { L[i] = cl[i]; R[i] = cr[i]; } return false; }
         // AudioNodeInput::SumAllConnections: the summing bus is zeroed (flagged silent), the first connection is copied
         // into it (AudioChannel::SumFrom on a silent channel), the others added with Vadd. Copying, not 0 + x, keeps a
@@ -1498,12 +1510,18 @@ struct BusGraph {
     struct Measure { virtual ~Measure() {} virtual void in(int node, const float* L, const float* R, int n) = 0; virtual void pre(int node, const float* L, const float* R, int n) = 0;
         virtual void raw(int, const float*, const float*, int) {} };   // after the devices, before the delay compensation
     Measure* measure = nullptr;
+    // speaker setups (np_cards.h, docs/native-ui/speaker-setups.md, stage 2): up to SPKB stereo buses beside the master. A node with
+    // spk >= 0 that feeds the master goes there, past the master's devices, with the master's volume. spkQ: one quantum each (left,
+    // right, left ...), set by the engine for the song that plays; null = everything into the master, as always.
+    static constexpr int SPKB = 4; float* spkQ[2 * SPKB] = {};
     void mixMaster(int Q, const float* const* srcL, const float* const* srcR, float* outL, float* outR) {
         float *L = wL.data(), *R = wR.data(), *sL = wsL.data(), *sR = wsR.data();
         const bool first = fresh; fresh = false;
-        bool none; sumInputs(masterIn, L, R, sL, sR, Q, none, srcL, srcR);
-        if (masterNow == master || first) { gainFixed(master, L, L, Q); gainFixed(master, R, R, Q); }
-        else { gainGlide(masterNow, master, L, L, Q); gainGlide(masterNow, master, R, R, Q); }
+        float* const* bus = spkQ[0] ? spkQ : nullptr;   // speaker setups: the playing song only, never an export
+        if (bus) for (int c = 0; c < 2 * SPKB; c++) std::fill(bus[c], bus[c] + Q, 0.f);
+        bool none; sumInputs(masterIn, L, R, sL, sR, Q, none, srcL, srcR, bus);
+        if (masterNow == master || first) { gainFixed(master, L, L, Q); gainFixed(master, R, R, Q); if (bus) for (int c = 0; c < 2 * SPKB; c++) gainFixed(master, bus[c], bus[c], Q); }
+        else { gainGlide(masterNow, master, L, L, Q); gainGlide(masterNow, master, R, R, Q); if (bus) for (int c = 0; c < 2 * SPKB; c++) gainGlide(masterNow, master, bus[c], bus[c], Q); }
         masterNow = master;
         if (masterChain && masterChain->size()) {
             if (timeCosts && !masterNs.empty()) {   // each master device's time, as for the tracks

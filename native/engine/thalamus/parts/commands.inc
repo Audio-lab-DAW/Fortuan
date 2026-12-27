@@ -333,6 +333,7 @@ static bool commandLine(const std::string& line) {
     else if (c == "cardlinestop") { NPK.cancel = true; say(re + "\"ok\":true}"); }
     else if (c == "speakers") say(re + speakersCmd(m) + "}");   // every output of every card a speaker of its own (np_cards.h)
     else if (c == "speakerstat") say(re + speakerStatCmd() + "}");
+    else if (c == "speakerroutes") say(re + speakerRoutesCmd(m) + "}");   // a track or group to speakers of its own (np_buses.h)
     else if (c == "speakerfind") say(re + speakerFindCmd(m) + "}");
     else if (c == "speakerline") say(re + lineCmd(m, true) + "}");   // answers at once; {"ev":"speakerline"} says when and how loud each arrives
     else if (c == "roomstop") { NPW.cancel = true; say(re + "\"ok\":true}"); }
