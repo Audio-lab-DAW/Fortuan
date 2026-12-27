@@ -43,6 +43,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Export album… |  | `album.export` |
 | Export as DAWproject (for Bitwig, Studio One, Cubase and other apps)… |  | `file.exportDawproject` |
 | Open a DAWproject (from Bitwig, Studio One, Cubase and other apps)… |  | `file.importDawproject` |
+| Open Ableton Live Set… |  | `file.importAbleton` |
 | Send bundle and notes per bar |  | `file.bundle` |
 | Sign the files I save (on or off) |  | `share.sign` |
 | Save as template… |  | `project.saveTemplate` |
@@ -900,4 +901,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-816 commands.
+817 commands.

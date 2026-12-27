@@ -53,6 +53,7 @@
 #include "rest/analysis.h"
 #include "rest/rest_util.h"
 #include "rest/rest.h"
+#include "imports/build.h"
 #include "lessons/lessons.h"
 #include "tips/tips_window.h"
 #include "workshop/workshop.h"
@@ -1761,6 +1762,7 @@ void AppCore::showArrangement(bool on) {
 }
 
 bool AppCore::openSong(const std::string& p) {
+  if (imports::isForeign(p)) return rest::openOtherApp(*this, p);  // an Ableton Live Set: a new song made from it
   noteTab();
   for (int i = 0; i < (int)fTabs.size(); ++i) {  // open already: its tab (an unchanged one on screen is read again)
     if (fTabs[i].path != p || p.empty()) continue;

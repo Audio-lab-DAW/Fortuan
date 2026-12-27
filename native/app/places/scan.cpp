@@ -12,6 +12,7 @@
 
 #include "files/files.h"
 #include "frame/json.h"
+#include "imports/build.h"
 #include "samples/library.h"
 #include "song/song.h"
 #include "zip.h"
@@ -230,7 +231,7 @@ bool skimTrack(const std::string& text, PeekTrack& k) {
 }
 }  // namespace
 
-bool isSong(const std::string& path) { return hasEnd(path, ".421"); }
+bool isSong(const std::string& path) { return hasEnd(path, ".421") || imports::isForeign(path); }
 
 bool nameLess(const std::string& a, const std::string& b) {
   size_t i = 0, j = 0;
@@ -325,7 +326,36 @@ SoundPeek peekSound(const std::string& path) {
   return P;
 }
 
+namespace {
+// a project of another app: its tracks as the song made from it will have them
+SongPeek peekForeign(const std::string& path) {
+  SongPeek P;
+  imports::Project p;
+  if (!imports::readForeign(path, p, P.err, false)) return P;
+  P.ok = true;
+  P.bpm = p.bpm;
+  for (size_t i = 0; i < p.tracks.size(); ++i) {
+    const imports::FTrack& t = p.tracks[i];
+    PeekTrack k;
+    k.id = imports::trackId((int)i);
+    k.name = t.name;
+    k.kind = t.kind == imports::FTrack::Midi ? "inst" : t.kind == imports::FTrack::Audio ? "audio" : t.kind == imports::FTrack::Group ? "group" : "return";
+    if (t.parent >= 0) k.grp = imports::trackId(t.parent);
+    if (t.color) k.color = t.color;
+    for (auto& c : t.clips) if (c.scene < 0) ++k.clips;
+    for (auto& d : t.devices) {
+      if (d.instrument && k.inst.empty() && t.kind == imports::FTrack::Midi) k.inst = d.name;
+      else if (!d.noteEffect) ++k.fx;
+    }
+    if (t.kind == imports::FTrack::Midi && k.inst.empty()) k.inst = "MIDI";
+    P.tracks.push_back(std::move(k));
+  }
+  return P;
+}
+}  // namespace
+
 SongPeek peekSong(const std::string& path) {
+  if (imports::isForeign(path)) return peekForeign(path);
   SongPeek P;
   SongFile f;
   if (!f.open(path, P.err)) return P;

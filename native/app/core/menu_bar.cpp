@@ -53,6 +53,7 @@ const BarLine kBar[] = {
     fixed("Audio File at Playhead…", Command::ImportAudio),
     item("MIDI File…", "file.importMidi"),
     item("DAWproject (Bitwig, Studio One, Cubase)…", "file.importDawproject"),
+    item("Ableton Live Set…", "file.importAbleton"),
     item("Projects from Old Fortuan App", "file.importElectron"),
     end(),
     sub("Export"),
