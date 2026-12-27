@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tries fortuan-os-disk on disk images: a stand-in for the MacBook's own disk and a stand-in for a stick. Never a real disk:
 # the trial build refuses those. Needs a Mac and sudo; made for GitHub's Macs.
-#   [ONLY=beside|given|later|more|cut|room|back|stick] [CUTS="0 0.7 2 5"] test/disk_images.sh [Fortuan-OS-MacBook.img.xz]      without a file a made-up image is used
+#   [ONLY=beside|given|later|blank|more|cut|room|back|stick] [CUTS="0 0.7 2 5"] test/disk_images.sh [Fortuan-OS-MacBook.img.xz]      without a file a made-up image is used
 set -uo pipefail
 cd "$(dirname "$0")/.."
 W=$(mktemp -d); FAILS=0; HELD=()
@@ -189,7 +189,7 @@ has "macOS's part is sound" "$(sudo diskutil verifyVolume "$BOX" 2>&1)" "appears
 drop "$D"
 
 fi
-if [ "${ONLY:-later}" = later ]; then
+if [ "${ONLY:-later}" = later ] || [ "$ONLY" = blank ]; then
 echo "== the power failed earlier, and somebody put files in since then"
 NOTE="/Library/Application Support/Fortuan OS/dividing.txt"
 note() {  # what the program writes down before it divides $PART
@@ -212,15 +212,16 @@ again() {  # name: the disk goes and comes back, as when the Mac starts again; m
   BOX=$(diskutil info -plist "$C" | plutil -extract APFSContainerReference raw -); diskutil list "$D"; inside look | grep '"name"\|"no"\|"note"'
 }
 song_in() { diskutil unmount "$1" >/dev/null 2>&1; sudo mount -t "$KIND" -o rdonly "/dev/$1" "$W/n"; cat "$W/n/song.421"; sudo umount "$W/n"; }
-go_on() { P=$(inside look | python3 -c 'import json,sys;print(next((p["target"] for p in json.load(sys.stdin)["places"] if p["kind"]=="part" and not p["no"]),""))'); [ -n "$P" ] && inside fill "$P" "$ZIP" "$ZS" "$(inside plan part "$P" 0)" 2>&1 | tail -2; }
+go_on() { P=$(inside look | python3 -c 'import json,sys;print(next((p["target"] for p in json.load(sys.stdin)["places"] if p["kind"]=="part" and not p["no"]),""))'); [ -n "$P" ] && inside fill "$P" "$ZIP" "$ZS" "$(inside plan part "$P" 0)" 2>&1; }  # all of it: what diskutil said comes after DONE
 given later FAT32; MACS=$(macs); N=$(note); diskutil unmount "$PART" >/dev/null; sudo dd if="/dev/r$PART" of="$W/old" bs=1m count=64 2>/dev/null; diskutil mount "$PART" >/dev/null; inside fill "$PART" "$ZIP" "$ZS" "$(inside plan part "$PART" 0)" | tail -1
 has "nothing stays written down afterwards" "$(ls "$NOTE" 2>&1)" "No such file"
+if [ "${ONLY:-later}" = later ]; then
 blank "${D}s5"; sudo tee "$NOTE" >/dev/null <<<"$N"; again later
 open_part "$D" FORTUAN; echo mine | sudo tee "$W/m/song.421" >/dev/null; shut_part
 has "a song in FORTUAN stops it" "$(go_on)" "There are files in the part"
 is "and it stays" "$(open_part "$D" FORTUAN; cat "$W/m/song.421"; sudo rm "$W/m/song.421"; shut_part)" mine
 sudo tee "$NOTE" >/dev/null <<<"$N"; KIND=exfat; nameless "${D}s5" newfs_exfat; again later; diskutil info "${D}s5" | grep "Volume Name"; go_on
-is "a song in the shared part without a name stays" "$(song_in "${D}s5")" mine
+is "a song in the shared part stays" "$(song_in "${D}s5")" mine
 # the beginning of the old, larger part where the first new one begins
 blank "${D}s5"; blank "${D}s3"; sudo dd if="$W/old" of="/dev/r${D}s3" bs=1m 2>/dev/null; sudo tee "$NOTE" >/dev/null <<<"$N"
 G=$(go_on); echo "$G"; if grep -q "100 DONE" <<<"$G"; then no "nothing is written into the beginning of the old part"; else ok "nothing is written into the beginning of the old part"; fi  # macOS may still show the new names here
@@ -231,11 +232,16 @@ if sudo mount -t msdos "/dev/${D}s3" "$W/n"; then
 else echo "macOS does not open the beginning of the old part"; fi
 sudo diskutil mount readOnly "${D}s3"; echo "(the Finder's driver on the beginning of the old part: $?)"; sudo diskutil unmount "${D}s3" >/dev/null 2>&1
 has "without a file it is finished" "$(go_on)" "100 DONE"; good
+fi
+if [ "${ONLY:-blank}" = blank ]; then
 blank "${D}s4"; blank "${D}s5"; sudo tee "$NOTE" >/dev/null <<<"$N"; again later; has "without files it is finished" "$(go_on)" "100 DONE"; good
+fi
 drop "$D"
+if [ "${ONLY:-blank}" = blank ]; then
 given old FAT32; KIND=msdos; nameless "$PART" newfs_msdos -F 32; diskutil info "$PART" | grep "Volume Name"; note | sudo tee "$NOTE" >/dev/null; inside look; go_on
 is "an old note beside a full part without a name: the song stays" "$(song_in "$PART")" mine
 sudo rm -f "$NOTE"; drop "$D"
+fi
 
 fi
 if [ "${ONLY:-more}" = more ]; then
