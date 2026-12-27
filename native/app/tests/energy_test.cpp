@@ -125,7 +125,8 @@ void logic() {
     int k = 0;
     for (auto m : {&Energy::Parts::frames, &Energy::Parts::meters, &Energy::Parts::look, &Energy::Parts::motion, &Energy::Parts::engineRest, &Energy::Parts::jobs, &Energy::Parts::sign}) {
       with(m);
-      check(on() == 127 - (1 << k) && e.active() && e.restsBehind(), "Part " + std::to_string(++k) + " off takes away only its own");
+      check(on() == 127 - (1 << k) && e.active() && e.restsBehind(), "Part " + std::to_string(k + 1) + " off takes away only its own");
+      ++k;
     }
   }
   {  // the touch boost
