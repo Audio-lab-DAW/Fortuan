@@ -71,7 +71,8 @@ void CellPage::paint(SkCanvas* c, const ui::Ctx& x, const SkRect& room, float) {
       if (k.level > 0) c->drawRect(SkRect::MakeXYWH(r.left(), bar.top(), r.width() * k.level, 3), fillP(kInk));
       c->drawRect(SkRect::MakeXYWH(std::clamp(at - kGrip / 2, r.left(), r.right() - kGrip), bar.top() - 2, kGrip, kBarH + 2), fillP(kInk));
     }
-    const float vw = k.value.empty() ? 0 : ui::textW(x, k.value, 10.5f);
+    float vw = k.value.empty() ? 0 : ui::textW(x, k.value, 10.5f);
+    if (!k.down && !k.dim && ui::textW(x, k.name, 11.5f) + vw + 16 > r.width()) vw = 0;  // the name goes first; under a finger the value does
     if (vw > 0) ui::textAt(c, x, k.value, r.right() - 5 - vw, 13, 10.5f, kQuiet);
     ui::textAt(c, x, fit(x, k.name, r.width() - 12 - (vw > 0 ? vw + 4 : 0), 11.5f), r.left() + 5, 13, 11.5f, k.dim ? kQuiet : kInk);
   }
