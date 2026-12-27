@@ -12,6 +12,9 @@ on:
       release_tag:
         description: "Also put Fortuan-OS-MacBook.pkg on this release, once every check passed (a tag, or 'latest'; empty: no release)"
         default: ''
+      parts:
+        description: 'Only these trials, as a list like ["later","more"]: to repeat what failed, when the others passed on the same app code'
+        default: ''
 
 permissions:
   contents: read
@@ -27,7 +30,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [given, later, more, cut 0 0.7, cut 2 5, package, back, stick, beside]   # the first five: a part FORTUAN made by hand
+        # the first six: a part FORTUAN made by hand
+        part: ${{ fromJSON(inputs.parts || '["given","later","blank","more","cut 0 0.7","cut 2 5","package","back","stick","beside"]') }}
     defaults:
       run:
         working-directory: tools/own-system/mac-app
