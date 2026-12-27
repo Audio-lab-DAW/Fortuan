@@ -106,10 +106,57 @@ static void choices() {
         check(std::string("No click when a choice changes: ") + t.type + " (dB, highs)", v < std::max(-46., still + 6), v);
     }
 }
+// how strong one frequency is between two times (dB, 0 = a sine that fills the scale)
+static double tone(const std::vector<float>& x, double f, double a, double b) {
+    double c = 0, s = 0, w = 0;
+    for (size_t i = (size_t)(a * SR); i < (size_t)(b * SR); i++) { const double t = (i / SR - a) / (b - a), h = .5 - .5 * std::cos(6.283185307179586 * t), p = 6.283185307179586 * f * i / SR; c += h * x[i] * std::cos(p); s += h * x[i] * std::sin(p); w += h; }
+    return dB(2 * std::hypot(c, s) / w);
+}
+static Sound sine(double f, double level, bool against = false) {
+    Sound s = make(2, [&](double t) { return level * std::sin(6.283185307179586 * f * t); }); if (against) for (float& v : s.r) v = -v; return s;
+}
+static void modulation() {
+    for (double f : {50., 300., 9000.}) {
+        const Sound o = run("fshift", "{\"shift\":20,\"mode\":\"shift\",\"mix\":100}", sine(f, .5)); const double up = tone(o.l, f + 20, 1, 2), down = tone(o.l, f - 20, 1, 2);
+        check("Frequency Shifter: " + std::to_string((int)f) + " Hz up by 20, whole (dB lost)", std::fabs(up - dB(.5)) < .1, up - dB(.5));
+        check("Frequency Shifter: " + std::to_string((int)f) + " Hz up by 20, nothing down there (dB)", down - up < -50, down - up);
+    }
+    // the second beat once more in the third one's place, an octave up
+    const Sound two = make(2, [](double t) { return .5 * std::sin(6.283185307179586 * (t < .5 ? 300 : t < 1 ? 700 : 2000) * t); });
+    const Sound o = run("tstop", "{\"fx\":\"double\",\"rate\":\"1/4\",\"slen\":\"1/16\",\"steps\":[0,0,1,0]}", two);
+    check("Tape Stop: Double plays the last step at double speed (dB)", tone(o.l, 1400, 1.05, 1.2) > -9, tone(o.l, 1400, 1.05, 1.2));
+    double d = 0; for (size_t i = (size_t)(1.51 * SR); i < (size_t)(1.9 * SR); i++) d = std::max(d, (double)std::fabs(o.l[i] - two.l[i]));
+    check("Tape Stop: the song itself outside its steps", d == 0, d);
+    const Sound hits = make(2, [](double t) { return std::fmod(t, .25) < 1e-9 ? .5 : 0; }), v = run("vocoder", "{\"mix\":0}", hits);
+    check("Vocoder: the dry sound is as late as it says (frames)", std::fabs(where(v.l, .5, .7, .5) - std::lround(.00445 * SR)) < 1, where(v.l, .5, .7, .5));
+}
+// after a sound has ended nothing goes on by itself
+static void silence() {
+    Sound burst = make(16, [](double t) { return t < 1 ? .5 * std::sin(6.283185307179586 * 90 * t) * (.6 + .4 * std::sin(40 * t)) : 0; });
+    const struct { const char *name, *type, *p; double at; } T[] = {
+        {"Clouds with much feedback", "clouds", "{\"pos\":300,\"size\":300,\"dens\":60,\"scat\":20,\"smooth\":80,\"fb\":90,\"mix\":100}", 14},
+        {"Synapse, drums with bright hats", "snps", "{\"m\":\"drums\",\"mix\":100,\"noise\":6,\"s1\":1.5}", 4},
+        {"Filament's reed", "fila", "{\"body\":\"Tube (reed)\",\"mode\":\"Effect\",\"exc\":\"Audio\",\"mix\":100,\"sd\":1,\"kv\":1}", 4}};
+    for (auto& t : T) { const double v = dB(top(run(t.type, t.p, burst).l, t.at, 16)); check(std::string("Silent again after the sound: ") + t.name + " (dB)", v < -80, v); }
+    // what Mix leaves of the sound stays left and right
+    Sound left = sine(300, .3); std::fill(left.r.begin(), left.r.end(), 0.f);
+    const double r = dB(top(run("snps", "{\"m\":\"none\",\"mix\":50}", left).r, 1, 2));
+    check("Synapse: the dry side of Mix stays on its side (dB on the other)", r < -80, r);
+}
+static void detectors() {
+    const std::string g = "{\"thr\":-30,\"mode\":\"gate\",\"floor\":-80}", e = "{\"thr\":-40,\"mode\":\"wide\"}";
+    const double a = top(run("gate", g, sine(200, .3)).l, 1, 2), b = top(run("gate", g, sine(200, .3, true)).l, 1, 2);
+    check("Gate: opens for a sound whose sides cancel out", std::fabs(b / a - 1) < .01 && a > .2, b / a);
+    const double c = top(run("deess", e, sine(6500, .3)).l, 1, 2), f = top(run("deess", e, sine(6500, .3, true)).l, 1, 2);
+    check("De-Esser: hears an s whose sides cancel out", std::fabs(f / c - 1) < .01 && c < .2, f / c);
+    const Sound low = sine(2000, .1); const std::string p = ",\"type\":\"lp24\",\"freq\":100,\"reso\":0,\"mix\":50,\"out\":0}";
+    const double x = top(run("afilt", "{\"drive\":0" + p, low).l, 1, 2), y = top(run("afilt", "{\"drive\":60" + p, low).l, 1, 2);
+    check("Auto Filter: Drive leaves the dry side of Mix alone (dB)", std::fabs(dB(y / x)) < .5, dB(y / x));
+}
 
 int main() {
     registerCoreDevices();
-    timeless(); sidechain(); proEq(); choices();
+    timeless(); sidechain(); proEq(); choices(); modulation(); detectors(); silence();
     printf("device_check: %d of %d passed\n", total - fails, total);
     return fails ? 1 : 0;
 }

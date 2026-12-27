@@ -16,6 +16,7 @@
 // loop levels dB. Real-time rules: fixed arrays only; settings read at block starts when something changed; no allocation, lock or
 // file access in renderSpan().
 #include <cstring>
+#include "../dsp/quick_floor.h"
 #include "instrument.h"
 
 namespace al {
@@ -42,7 +43,7 @@ static const double ORT[6][kL] = {{1, 1, 1, 1}, {1, 1, 1, 1}, {1, 1.581, 2, 2.23
 static const double OSG[6] = {1, -1, 1, 1, 1, 1}, ODX[6] = {0, 0, 0, 0, 0, .6};
 
 inline double clampd(double v, double lo, double hi) { return v < lo ? lo : (v > hi ? hi : v); }
-inline long lroundJs(double x) { return x < 0 ? -(long)std::floor(-x + 0.5) : (long)std::floor(x + 0.5); }   // as the page's Math.round
+inline long lroundJs(double x) { return x < 0 ? -(long)quickFloor(-x + 0.5) : (long)quickFloor(x + 0.5); }   // as the page's Math.round
 inline double softLimit(double x, double knee, double ceil) {
     const double a = std::fabs(x); if (a <= knee) return x;
     const double room = ceil - knee, over = a - knee, y = knee + room * over / (over + room); return x < 0 ? -y : y;
@@ -112,7 +113,7 @@ public:
     }
     void setExtra(const std::string& key, double v) override {
         if (!std::isfinite(v)) return;
-        const double i = std::floor(v);
+        const double i = quickFloor(v);
         if (key == "ntype") ntA_ = (int)clampd(i, 0, 3);
         else if (key == "mtpl") tpA_ = (int)clampd(i, 0, 8);
         else if (key == "otype") otA_ = (int)clampd(i, 0, 5);
@@ -347,7 +348,7 @@ private:
         double oL = 0, oR = 0, os = 0;
         for (int i = 0; i < kL; i++) {
             if (!v.lOn[i]) { v.zs[i] = 0; continue; }
-            const int o = i * kLine; const double q = wp - v.dr[i]; const int i0 = (int)std::floor(q); const double fr = q - i0;
+            const int o = i * kLine; const double q = wp - v.dr[i]; const int i0 = (int)quickFloor(q); const double fr = q - i0;
             const double rd = b[o + (i0 & kLM)] * (1 - fr) + b[o + ((i0 + 1) & kLM)] * fr;
             v.sl[i] += aL_ * (rd - v.sl[i]); v.sh[i] += aH_ * (rd - v.sh[i]);
             double z = v.gL[i] * v.sl[i] + v.gM[i] * (v.sh[i] - v.sl[i]) + v.gH[i] * (rd - v.sh[i]);
@@ -357,7 +358,7 @@ private:
             if (z > 8) z = 8; else if (z < -8) z = -8;
             z *= osg_; v.zs[i] = z;
             double rr = rd;
-            if (v.r2 > 0) { const double q2 = q + v.r2 * v.dr[i]; const int j0 = (int)std::floor(q2); const double f2 = q2 - j0; rr = b[o + (j0 & kLM)] * (1 - f2) + b[o + ((j0 + 1) & kLM)] * f2; }
+            if (v.r2 > 0) { const double q2 = q + v.r2 * v.dr[i]; const int j0 = (int)quickFloor(q2); const double f2 = q2 - j0; rr = b[o + (j0 & kLM)] * (1 - f2) + b[o + ((j0 + 1) & kLM)] * f2; }
             oL += v.pl[i] * rd; oR += v.pr[i] * rr; os += rd; const double ar = std::fabs(rd); if (ar > v.lvB[i]) v.lvB[i] = ar;
         }
         // coupling: an orthogonal mix (cos I + sin P, P antisymmetric and orthogonal): it moves energy between the loops, never adds or loses any
@@ -393,7 +394,7 @@ private:
             for (int i = 0; i < kV; i++) { const Voice& v = v_[i]; if (v.on && v.bOn[k]) { const double s2 = std::max(v.sn[k] * v.sn[k], 1e-6), A = (v.y1[k] * v.y1[k] + v.y2[k] * v.y2[k] - 2 * v.cth[k] * v.y1[k] * v.y2[k]) / s2 * bg_[k] * bg_[k]; if (A > a) a = A; } }
             d[8 + k] = (float)(a > 0 ? 10 * std::log10(a) : -200);
         }
-        if (nv && nv->lOn[0]) for (int j = 0; j < 32; j++) { const double q = nv->wp - 1 - nv->dr[0] * j / 32; const int i0 = (int)std::floor(q); d[16 + j] = (float)nv->buf[i0 & kLM]; }
+        if (nv && nv->lOn[0]) for (int j = 0; j < 32; j++) { const double q = nv->wp - 1 - nv->dr[0] * j / 32; const int i0 = (int)quickFloor(q); d[16 + j] = (float)nv->buf[i0 & kLM]; }
         for (int i = 0; i < kL; i++) {
             double a = 0; for (int k = 0; k < kV; k++) if (v_[k].on && v_[k].lvB[i] > a) a = v_[k].lvB[i];
             d[48 + i] = (float)(a > 0 ? 20 * std::log10(a) : -200); for (int k = 0; k < kV; k++) v_[k].lvB[i] = 0;

@@ -1,6 +1,5 @@
 // The modulation and time family of the web engine's worklets, ported statement by statement (task NB-N3c):
-//   chorus -> 'al-chorus' (Cho), imager -> 'al-imager' (Img with Sp4), fshift -> 'al-fshift' (FSh),
-//   vocoder -> 'al-voc' (Voc), tstop -> 'al-tstop' (Tps)
+//   chorus -> 'al-chorus' (Cho), imager -> 'al-imager' (Img with Sp4), vocoder -> 'al-voc' (Voc)
 // Source: WLSRC in index.html (v0.230, the same text as v0.229). Same rules as dev_dynamics.h: JavaScript numbers
 // are doubles, Float32Array elements are floats, the JavaScript order of operations, no fused multiply-add.
 // flushTiny() lists what the bundle's dnFlush reaches: own numbers, plain number arrays and Float64Arrays up to
@@ -12,7 +11,7 @@
 #include "device.h"
 #include "kglide.h"
 #include "../../dsp/al_fracdelay.h"
-#include "tape_read.h"
+#include "../../dsp/al_osc.h"
 
 namespace al {
 namespace mod {
@@ -225,59 +224,6 @@ struct Img : Processor {
     }
 };
 
-// ---------- frequency shifter / ring modulator ----------
-struct FSh : Processor {
-    double sr;
-    static constexpr int N = 63;
-    double h[N];
-    std::vector<double> buf[2];
-    int w = 0;
-    double ph = 0, lf = 0, fbv[2] = {0, 0}, c = 0;
-    KGlide kgM, kgF, kgO;   // task NB knob glides: Mix, Feedback, Out
-    explicit FSh(RenderContext& ctx) : sr(ctx.sampleRate) {
-        for (int i = 0; i < N; i++) {
-            const double k = i - (N - 1) / 2.0;
-            h[i] = (k == 0 || std::fmod(k, 2.0) == 0) ? 0
-                 : 2 / (PI * k) * (.42 - .5 * js::cos(TAU * i / (N - 1)) + .08 * js::cos(2 * TAU * i / (N - 1)));
-        }
-        buf[0].assign(N * 2, 0); buf[1].assign(N * 2, 0);
-    }
-    void process(const float* L, const float* R, float* oL, float* oR, int n) override {
-        const double mixT = p.nnNum("mix", 100) / 100, fbT = p.orNum("fb", 0) / 100;   // task NB knob glides
-        const bool ring = p.is("mode", "ring"), both = p.is("mode", "both"), down = p.is("dir", "down");
-        const double goT = dB(p.orNum("out", 0)), lr = p.orNum("lfoRate", 0), ld = p.orNum("lfoDepth", 0), shift = p.orNum("shift", 0);
-        const int dly = (N - 1) / 2;
-        kgM.rate(sr); kgF.rate(sr); kgO.rate(sr);
-        for (int i = 0; i < n; i++) {
-            const double mix = kgM.step(mixT), fb = kgF.step(fbT), go = kgO.step(goT);
-            lf = std::fmod(lf + lr / sr, 1.0);
-            const double sh = shift + js::sin(TAU * lf) * ld;
-            ph = std::fmod(ph + sh / sr, 1.0);
-            const double cs = js::cos(TAU * ph), sn = js::sin(TAU * ph);
-            const double ins[2] = {(double)L[i], (double)R[i]};
-            for (int ch = 0; ch < 2; ch++) {
-                std::vector<double>& bf = buf[ch];
-                const double xin = ins[ch] + fbv[ch] * fb;
-                bf[w] = xin; bf[w + N] = xin;
-                double im = 0;
-                const int base = w + N;
-                for (int k = 0; k < N; k++) im += h[k] * bf[base - k];
-                const double re = bf[base - dly];
-                double y;
-                if (ring) y = xin * js::cos(TAU * ph);
-                else {
-                    y = down ? re * cs + im * sn : re * cs - im * sn;
-                    if (both) y = (y + xin * cs) * .7;
-                }
-                fbv[ch] = y;
-                (ch ? oR : oL)[i] = f32((ins[ch] * (1 - mix) + y * mix) * go);
-            }
-            w = (w + 1) % N;
-        }
-    }
-    void flushTiny() override { for (double& v : h) z(v); z(ph); z(lf); z(fbv[0]); z(fbv[1]); z(c); }
-};
-
 // ---------- vocoder ----------
 struct Voc : Processor {
     double sr;
@@ -291,8 +237,11 @@ struct Voc : Processor {
     std::vector<std::array<double, 4>> mk, ck2;
     int vp = -1;
     bool haveVfr = false;
-    std::vector<double> vfr, ph2;
-    explicit Voc(RenderContext& cx) : sr(cx.sampleRate), ctx(&cx) { build(16); }
+    std::vector<double> vfr, ph2, step;
+    KGlide kgM, kgO;   // Mix, Out
+    std::vector<float> late[2]; int lateAt = 0;   // the dry sound waits for the filters (lookAhead)
+    double hiss, dip = 1;                         // the corner between voice and hiss (7 kHz at 48 kHz); the dip in which the number of bands changes
+    explicit Voc(RenderContext& cx) : sr(cx.sampleRate), ctx(&cx), hiss(1 - std::pow(.4, 48000 / cx.sampleRate)) { build(16); for (auto& d : late) d.assign((size_t)std::max(1, lookAhead()), 0.f); }
     int lookAhead() const override { return (int)std::lround(.00445 * sr); }   // the filter bank's own delay, as the page measured it
     void build(int n) {
         nb = n;
@@ -309,12 +258,13 @@ struct Voc : Processor {
     }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         const int nbw = (int)js::max(4, js::min(32, js::round(p.orNum("bands", 16))));
-        if (nbw != nb) build(nbw);
+        if (nbw != nb && (!cf || dip <= 0)) build(nbw);
+        const double dipStep = (nbw != nb ? -1 : 1) / (.003 * sr);
         // task NB 1.36 (task GEM's Vocoder note 3): a wider Band width now widens the bands (lower Q); the default 1.2 keeps its Q
         const double fsh = js::pow(2.0, p.orNum("formant", 0) / 12), bw = js::max(.1, p.orNum("bw", 1.2)), qq = js::max(.5, nb * .24 / bw),
                      ca = 1 - js::exp(-1 / (js::max(.2, p.orNum("att", 3)) / 1000 * sr)),
                      cr = 1 - js::exp(-1 / (js::max(1, p.orNum("rel", 40)) / 1000 * sr)),
-                     mix = p.nnNum("mix", 100) / 100, go = dB(p.orNum("out", 0)), un = p.orNum("sib", 0) / 100,
+                     mixT = p.nnNum("mix", 100) / 100, goT = dB(p.orNum("out", 0)), un = p.orNum("sib", 0) / 100,
                      det = p.orNum("detune", 0), nz = p.orNum("noise", 0) / 100;
         const std::string cm = p.orStr("carrier", "saw");
         const int cmi = cm == "saw" ? 0 : cm == "pulse" ? 1 : cm == "square" ? 2 : 3;
@@ -342,14 +292,17 @@ struct Voc : Processor {
         const double oct = p.orNum("oct", 0);
         if (ph2.empty() || ph2.size() != vfr.size()) { ph2.assign(vfr.size(), 0); for (auto& v : ph2) v = ctx->random.next(); }
         const int nv = (int)vfr.size();
+        step.resize(vfr.size());
+        for (int v = 0; v < nv; v++) step[v] = std::min(.45, vfr[v] * js::pow(2.0, oct + (nv == 1 ? 0 : (v % 2 ? det : -det)) / 1200) / sr);   // task NB 1.36: one note = no detune
+        kgM.rate(sr); kgO.rate(sr);
         for (int i = 0; i < n; i++) {
-            const double m = ((double)L[i] + (double)R[i]) * .5;
+            const double m = ((double)L[i] + (double)R[i]) * .5, mix = kgM.step(mixT), go = kgO.step(goT);
             double car = 0;
             for (int v = 0; v < nv; v++) {
-                const double f = vfr[v] * js::pow(2.0, oct + (nv == 1 ? 0 : (v % 2 ? det : -det)) / 1200);   // task NB 1.36: one note = no detune
-                ph2[v] = std::fmod(ph2[v] + f / sr, 1.0);
-                const double ph = ph2[v];
-                car += cmi == 0 ? (2 * ph - 1) : cmi == 1 ? (ph < .3 ? 1 : -1) : cmi == 2 ? (ph < .5 ? 1 : -1) : js::sin(TAU * ph);
+                const double dt = step[v]; double& ph = ph2[v]; if ((ph += dt) >= 1) ph -= 1;
+                if (cmi == 0) car += 2 * ph - 1 - dsp::polyBlep(ph, dt);
+                else if (cmi == 3) car += js::sin(TAU * ph);
+                else { const double w = cmi == 1 ? .3 : .5, q = ph < w ? ph - w + 1 : ph - w; car += (ph < w ? 1 : -1) + dsp::polyBlep(ph, dt) - dsp::polyBlep(q, dt); }
             }
             car /= js::max(1, nv) * .7;
             const double noi = ctx->random.next() * 2 - 1;
@@ -370,13 +323,14 @@ struct Voc : Processor {
                 o += yc * g * (b % 2 ? .8 : 1);
                 oo += yc * g * (b % 2 ? 1 : .8);
             }
-            const double hp = m - lp;
-            lp += .35 * hp * 0 + (m - lp) * .6;
+            lp += (m - lp) * hiss;
             const double hf = m - lp, he = js::abs(hf);
             hpz += (he > hpz ? ca : cr) * (he - hpz);
             const double sib = noi * hpz * un * 3;
-            oL[i] = f32((double)L[i] * (1 - mix) + (o / nb * 2.2 + sib) * mix * go);
-            oR[i] = f32((double)R[i] * (1 - mix) + (oo / nb * 2.2 + sib) * mix * go);
+            const double dl = late[0][lateAt], dr = late[1][lateAt]; late[0][lateAt] = L[i]; late[1][lateAt] = R[i]; if (++lateAt >= (int)late[0].size()) lateAt = 0;
+            dip = js::max(0, js::min(1, dip + dipStep)); const double wet = mix * go * dip * dip * (3 - 2 * dip);
+            oL[i] = f32(dl * (1 - mix) + (o / nb * 2.2 + sib) * wet);
+            oR[i] = f32(dr * (1 - mix) + (oo / nb * 2.2 + sib) * wet);
         }
         c += n;
         if (c >= 1024) { c = 0; drSeq++; }   // task NB 1.36: the band report, as often as the worklet posts {b}
@@ -406,121 +360,6 @@ struct Voc : Processor {
         for (auto& a : mk) for (double& v : a) z(v);
         for (auto& a : ck2) for (double& v : a) z(v);
     }
-};
-
-// ---------- tape stop / half-time / stutter / reverse (transport-synced) ----------
-struct Tps : Processor {
-    double sr;
-    RenderContext* ctx;
-    int N;
-    std::vector<float> b[2];
-    int w = 0;
-    bool eng = false;
-    double rp = 0, sp = 1, lpF = 0, ls = 0, fade = 1, t0 = 0, c = 0, stt = 0, fl = 0, lastL = NAN, lastR = NAN;
-    // Reverse that listens (25 Dec 2026): only where the last step has a peak over `hit` dB, and with a speed that changes on
-    // the way back (`curve`, tape_read.h; read through the 32-tap sinc, so the fast part does not fold back)
-    tape::Peaks loud; double asked = NAN, way0 = 0;
-    void sinc(double q, double speed, double& l, double& r) const {
-        const dsp::SincBank& S = dsp::sincBank(); constexpr int T = dsp::SincBank::TAPS;
-        const double f = std::floor(q); const float* h = S.taps(dsp::SincBank::band(std::fabs(speed)), q - f);
-        int j = (int)f - (dsp::SincBank::ZC - 1); j %= N; if (j < 0) j += N;
-        float x = 0, y = 0;
-        for (int k = 0; k < T; k++) { x += h[k] * b[0][j]; y += h[k] * b[1][j]; if (++j >= N) j = 0; }
-        l = x; r = y;
-    }
-    explicit Tps(RenderContext& cx) : sr(cx.sampleRate), ctx(&cx) {
-        N = (int)js::ceil(sr * 4);
-        b[0].assign(N, 0.f); b[1].assign(N, 0.f); loud.make(sr * 8);
-    }
-    bool runsOnSilence() const override { return true; }
-    void process(const float* L, const float* R, float* oL, float* oR, int n) override {
-        // task NB 1.34 (task GEM's Tape Stop note, 9 Dec): the page sends the device's own params (rate '1/4', slen '1/16', no
-        // run, bpm or t0); then the steps run on the song's beat line (RenderContext bpm and beat0, tempo map included) and the
-        // sizes are note lengths. A numeric rate (the worklet's translated fields) keeps the old path, unchanged.
-        const bool pg = p.at("rate").t == JValue::String || p.at("slen").t == JValue::String;
-        const double cbpm = double(ctx->bpm) > 1 ? double(ctx->bpm) : 120;
-        const double bpm = pg ? cbpm : p.orNum("bpm", 120), spb = 60 / bpm, ms = sr / 1000;
-        const double st = pg ? (cho_sdiv(p.orStr("rate", "1/4")) > 0 ? cho_sdiv(p.orStr("rate", "1/4")) : .25) : p.orNum("rate", .25);
-        const double lenB = pg ? (cho_sdiv(p.orStr("slen", "1/16")) > 0 ? cho_sdiv(p.orStr("slen", "1/16")) : .25) : p.orNum("len", 1.0 / 8);
-        const double b0 = pg ? double(ctx->beat0) : 0, bpf = bpm / (60.0 * sr);
-        const JValue& stv = p.at("steps");
-        std::vector<double> steps;
-        if (Params::truthy(stv) && stv.t == JValue::Array) for (auto& e : stv.a) steps.push_back(Params::truthy(e) ? 1 : 0);
-        const std::string fx = p.orStr("fx", "tape");
-        const int fxi = fx == "tape" ? 0 : fx == "half" ? 1 : fx == "double" ? 2 : fx == "rev" ? 3 : fx == "stutter" ? 4 : 5;
-        const bool run = pg || p.truthy("run"), hold = p.truthy("hold");
-        const double pt0 = p.num("t0"), now = winStart / sr;  // currentTime of the 128-frame window
-        const double Nd = N;
-        const float least = fxi == 3 ? tape::hitLevel(p.nnNum("hit", -60)) : 0;
-        const int curve = fxi == 3 ? tape::curveOf(p.orStr("curve", "even")) : 0;
-        const double span = js::max(64, st * spb * sr);   // a step in frames
-        for (int i = 0; i < n; i++) {
-            b[0][w] = L[i]; b[1][w] = R[i];
-            const double tm = now + (winOff + i) / sr, beat = pg ? b0 + (winStart + winOff + i) * bpf : run ? (tm - pt0) / spb : -1;
-            bool on = hold;
-            if (beat >= 0 && !steps.empty()) {
-                const double idx = std::floor(beat / st + 1e-6), sl = (double)steps.size();
-                const double k = std::fmod(std::fmod(idx, sl) + sl, sl);
-                on = on || steps[(size_t)k] != 0;
-            }
-            if (!on) asked = NAN;
-            else if (!eng && least > 0) {   // asked once in every step, until a loud one turns the tape round
-                const double step = beat >= 0 ? std::floor(beat / st + 1e-6) : 0;
-                if (step == asked) on = false;
-                else { asked = step; on = loud.last(span) >= least; }
-            }
-            loud.push(L[i], R[i]);
-            if (on && !eng) {
-                way0 = 0;
-                eng = true; rp = w; sp = 1; ls = w; stt = 0;
-                fl = js::max(64, js::round(lenB * spb * sr));
-            } else if (!on && eng) { eng = false; fade = 0; }
-            const bool tail = fxi == 3 && !eng && fade < 1;   // a tape that ran backwards goes on while it fades out
-            double yl = L[i], yr = R[i];
-            if (eng || tail) {
-                stt++;
-                if (fxi == 0) { const double stopS = js::max(20, p.orNum("stop", 400)) * ms; sp = js::max(0, 1 - stt / stopS); sp = sp * sp; }
-                else if (fxi == 1) sp = .5;
-                else if (fxi == 2) sp = 2;
-                else if (fxi == 3) { sp = -tape::pace(curve, way0); way0 += 1 / span; if (way0 >= 1) way0 -= 1; }
-                else if (fxi == 4) sp = 1;
-                if (fxi == 4) {
-                    rp += 1;
-                    if (rp >= ls + 0) rp = ls - fl;
-                    if (rp < 0) rp += Nd;
-                } else {
-                    rp += sp;
-                    if (rp >= w + Nd - 1) rp = w + 1;
-                }
-                double q = rp;
-                q = std::fmod(std::fmod(q, Nd) + Nd, Nd);
-                const double i0 = std::floor(q), fr = q - i0;
-                const int i1 = (int)std::fmod(i0 + 1, Nd);
-                const int a0 = (int)std::fmod(std::fmod(i0, Nd) + Nd, Nd);
-                yl = (double)b[0][a0] * (1 - fr) + (double)b[0][i1] * fr;
-                yr = (double)b[1][a0] * (1 - fr) + (double)b[1][i1] * fr;
-                if (curve) { const double ago = std::fmod(w - rp + 2 * Nd, Nd); sinc(rp - js::max(0, 17 - ago), sp, yl, yr); }
-                if (tail) { fade = js::min(1, fade + 1.0 / 64); const double f = fade * fade * (3 - 2 * fade); yl = (double)L[i] * f + yl * (1 - f); yr = (double)R[i] * f + yr * (1 - f); }
-                else if (stt < 64) { const double f = stt / 64; yl = yl * f + (double)L[i] * (1 - f); yr = yr * f + (double)R[i] * (1 - f); }
-                if (fxi == 0 && sp < .02) { yl *= sp * 50; yr *= sp * 50; }
-            } else if (fade < 1) {
-                fade = js::min(1, fade + 1.0 / 64);
-                const double f = fade;
-                yl = (double)L[i] * f + lastL * (1 - f);
-                yr = (double)R[i] * f + lastR * (1 - f);
-            }
-            lastL = yl; lastR = yr;
-            oL[i] = f32(yl); oR[i] = f32(yr);
-            w = (w + 1) % N;
-        }
-        c += n;
-        if (c >= 1024) { c = 0; drSeq++; }   // task NB 1.34: the platter's report about 47 times a second
-    }
-    std::vector<std::pair<std::string, double>> meters() const override { return {{"eng", eng ? 1.0 : 0.0}, {"sp", sp}}; }
-    // task NB 1.34: the display report ("dr" in the meter line): engaged (0/1) and the playback speed, for the platter
-    uint32_t drSeq = 0;
-    int drRead(float* o, uint32_t& seq) const override { seq = drSeq; o[0] = eng ? 1.f : 0.f; o[1] = (float)(eng ? sp : 1.0); return 2; }
-    void flushTiny() override { z(rp); z(sp); z(lpF); z(ls); z(fade); z(t0); z(c); z(stt); z(fl); z(lastL); z(lastR); }
 };
 
 }  // namespace mod

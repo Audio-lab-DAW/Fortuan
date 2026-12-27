@@ -75,6 +75,7 @@ static void checkRef(const std::string& id, double& cpuStd) {
         // the device wakes on the first non-zero sample and starts its stream there (blocks count from that sample)
         int f0 = 0; while (f0 < n && X->p[f0] == 0.f) f0++;
         auto ew = runStream(M.get(), X->p + f0, n - f0, k0);
+        { double x = 0, y = 0; const double r = 1 - 2 * 3.141592653589793 * 5 / 48000; for (float& v : ew) { const double o = v - x + r * y; x = v; y = o; v = (float)o; } }   // the device takes a constant offset away
         double d = 0; for (int i = 0; i + f0 < n; i++) d = std::max(d, (double)std::fabs(out[(size_t)(i + f0)] - ew[(size_t)i]));
         CHECK(d < 1e-6, "%s: block %d: device output differs from the stream (%.2e)", id.c_str(), B, d);
         float rep[64]; uint32_t seq = 0; const int nr = I->drRead(rep, seq);

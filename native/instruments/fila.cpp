@@ -140,7 +140,7 @@ struct Voice {
     // string design
     int Dint = 100, nb = 50, nn = 50, Dl = 1, Dr = 1, M = 0; double c = 0, g = 0, eta = 0, a = 0;
     // tube design
-    int tDi = 10; double tFr = 0, rend = 0.99;
+    int tDi = 10; double tFr = 0, rend = 0.99, hpK = 0, hpZ = 0;
     // state
     double lpz = 0, apx = 0, apy = 0, dx[kMd], dy[kMd], en = 0, shiftC = 0;
     double bAtt = 0, bRel = 1;
@@ -229,7 +229,7 @@ protected:
     void reset() override {
         for (Voice& v : v_) { v = Voice(); clearLines(v); }
         std::memset(bz_, 0, sizeof bz_); dcL_ = dcR_ = 0; rng_.seed(0xF11A0421ull); count_ = 0; blk_ = 0; dirty_ = true;
-        inW_ = inR_ = 0; effHeld_ = -1; prePeak_ = 0; pitchModReset(); pm_ = pmUsed_ = 1;
+        inW_ = inR_ = 0; loud_ = wind_ = 0; effHeld_ = -1; prePeak_ = 0; pitchModReset(); pm_ = pmUsed_ = 1;
     }
     void onNoteOn(int pitch, double vel) override {
         update();
@@ -258,6 +258,9 @@ protected:
             if (blk_ == 0) blockStart();
             double inx = 0;
             if (wantsInput() && inR_ < inW_) { inx = inBuf_[inR_ & (kIn - 1)]; inR_++; }
+            if (eff_ && tube()) {   // the effect: the tube is blown while a sound comes in (over -50 dB), or it would drone on by itself
+                loud_ = std::max(std::fabs(inx), loud_ * windF_); wind_ += (std::min(1.0, loud_ * 316) - wind_) * windA_;
+            } else wind_ = 1;
             double oL = 0, oR = 0;
             for (Voice& v : v_) if (v.on) tickVoice(v, inx, oL, oR);
             // the Resonator body: out = x + sum 2 g BP(x), then the DC blocker (one-pole high pass 0.0005)
@@ -295,7 +298,7 @@ private:
     double dcL_ = 0, dcR_ = 0, prePeak_ = 0, outLvl_ = 0;
     Rng rng_; long long count_ = 0; int blk_ = 0;
     float inBuf_[kIn]; long long inW_ = 0, inR_ = 0; int effHeld_ = -1;
-    double pm_ = 1, pmUsed_ = 1;
+    double pm_ = 1, pmUsed_ = 1, loud_ = 0, wind_ = 0, windF_ = 1, windA_ = 1;
     float drV_[kDrN]; uint32_t drSeq_ = 0; int drBlk_ = 0;
 
     double* line(const Voice& v, int k) { return &mem_[((size_t)(&v - v_) * kLines + k) * lineN_]; }
@@ -312,7 +315,7 @@ private:
         model_ = modelA_; exc_ = excA_; sys_ = sysA_; body_ = bodyA_; eff_ = effA_; kroot_ = krootA_; kmin_ = kminA_;
         loss_ = p("loss"); bright_ = p("bright"); stiff_ = p("stiff"); len_ = p("len"); nonlin_ = p("nonlin"); symp_ = p("symp");
         hard_ = p("hard"); bpres_ = p("bpres"); bspd_ = p("bspd"); noise_ = p("noise"); strike_ = p("strike"); pick_ = p("pick");
-        pwid_ = p("pwid"); sg_ = dbToGain(symp_); ng_ = noise_ > -89 ? dbToGain(noise_) : 0.0; ea_ = 1 - std::exp(-1 / (0.03 * sr_)); glideMs_ = p("glide"); tune_ = p("tune"); fine_ = p("fine"); mix_ = p("mix") / 100; lvG_ = dbToGain(p("lv")); knote_ = (int)std::lround(p("knote"));
+        pwid_ = p("pwid"); sg_ = dbToGain(symp_); ng_ = noise_ > -89 ? dbToGain(noise_) : 0.0; ea_ = 1 - std::exp(-1 / (0.03 * sr_)); windF_ = std::exp(-1 / (0.08 * sr_)); windA_ = 1 - std::exp(-1 / (0.015 * sr_)); glideMs_ = p("glide"); tune_ = p("tune"); fine_ = p("fine"); mix_ = p("mix") / 100; lvG_ = dbToGain(p("lv")); knote_ = (int)std::lround(p("knote"));
         for (int k = 0; k < kBodyN[body_]; k++) {   // RBJ band pass, peak gain 1
             const BodyPart& b = kBodies[body_][k]; const auto q = al::dsp::Biquad::bandpass(std::min(b.f, 0.45 * sr_), b.q, sr_);
             bb0_[k] = q.b0; bb2_[k] = q.b2; ba1_[k] = q.a1; ba2_[k] = q.a2; bg_[k] = 2 * b.g;
@@ -329,21 +332,36 @@ private:
         const double f = clampd(v.fNow * pm_, 16.0, sr_ / 8);
         const double w0 = 2 * kPi * f / sr_;
         if (tube()) {
-            const double D = model_ == MReed ? sr_ / f / 2 - 1.5 + 1.1 : sr_ / f - 1.5 + 1.15;
+            v.c = 0.6 * (1 - bright_ / 100) + 0.05;
+            double D = (model_ == MReed ? sr_ / f / 2 - 1.5 + 1.1 : sr_ / f - 1.5 + 1.15);
+            v.hpK = 0;
+            if (f > 640) {   // short tubes, faded in up to 800 Hz
+                const double u = std::min(1.0, (f - 640) / 160), x = u * u * (3 - 2 * u);
+                if (model_ == MJet) v.c += x * std::max(0.0, 1 - 3 * w0 - v.c);   // or a jet overblows to its third partial
+                D += x * (lp1Delay(0.29, w0) - lp1Delay(v.c, w0));   // Brightness no longer pulls the pitch (the numbers above are for Brightness 60)
+                if (model_ == MJet) { v.hpK = 0.06 * w0 * x; D += 0.8 * std::atan(v.hpK / w0) / w0; }   // or a jet locks onto a constant pressure and falls silent
+            }
             v.tDi = std::max(1, (int)std::floor(D)); v.tFr = D - v.tDi; if (v.tDi > lineN_ - 4) v.tDi = lineN_ - 4;
             v.pkDec = std::pow(0.1, (double)kBlk / (2.0 * v.tDi + kBlk));
-            v.c = 0.6 * (1 - bright_ / 100) + 0.05; v.rend = std::min(0.995, std::pow(10.0, -3.0 / (loss_ * f * 2)));
+            v.rend = std::min(0.995, std::pow(10.0, -3.0 / (loss_ * f * 2)));
             return;
         }
         v.c = loopC(bright_);
         v.M = (model_ == MStiff && stiff_ > 0) ? kMd : 0;
         v.a = v.M ? aLookup(stiff_, f / sr_, v.c) : 0;
+        if (v.M) {   // a very stiff high note: the allpasses alone last longer than its period. Fewer and weaker ones then, the same note
+            const double room = 2 * kPi / w0 - lp1Delay(v.c, w0) - 6;
+            if (v.M * ap1Delay(v.a, w0) > room) {
+                v.M = std::max(0, std::min(kMd, (int)(room / 1.5)));
+                double lo = v.a, hi = 0; for (int k = 0; k < 24 && v.M; k++) { const double x = .5 * (lo + hi); (v.M * ap1Delay(x, w0) > room ? lo : hi) = x; } v.a = hi;
+            }
+        }
         const LoopTune t = tuneLoop(w0, v.c, v.a, v.M);
         v.Dint = std::max(4, std::min(t.Dint, lineN_ - 64)); v.eta = t.eta;
         v.g = std::min(1.0, std::pow(10.0, -3.0 / (loss_ * f)) / lp1Mag(v.c, w0));
         v.pkDec = std::pow(0.1, (double)kBlk / (v.Dint + kBlk));
         const double s = clampd(fold01(strike_ / 100 * len_), 0.02, 0.98);
-        v.nb = std::max(2, (int)std::lround(v.Dint * (1 - s))); v.nn = std::max(2, v.Dint - v.nb);
+        v.nb = std::max(2, std::min(v.Dint - 2, (int)std::lround(v.Dint * (1 - s)))); v.nn = v.Dint - v.nb;
         const double wd = 0.4 * pwid_ / 100, pk = pick_ / 100;
         v.Dl = std::max(1, (int)std::lround(clampd(fold01(std::max(pk - wd / 2, 0.0) * len_), 0.02, 0.98) * v.Dint));
         v.Dr = std::max(1, (int)std::lround(clampd(fold01(std::max(pk + wd / 2, 0.0) * len_), 0.02, 0.98) * v.Dint));
@@ -377,7 +395,7 @@ private:
     void start(Voice& v, int note, double vel, double from) {
         v.on = true; v.held = true; v.note = note; v.vel = vel; v.born = count_; v.fade = 0;
         v.f0 = noteHz(note); v.fGo = v.f0; v.fNow = (glideMs_ > 0 && from > 0) ? from : v.f0;
-        v.lpz = v.apx = v.apy = v.en = 0; std::memset(v.dx, 0, sizeof v.dx); std::memset(v.dy, 0, sizeof v.dy);
+        v.lpz = v.apx = v.apy = v.en = v.hpZ = 0; std::memset(v.dx, 0, sizeof v.dx); std::memset(v.dy, 0, sizeof v.dy);
         v.bAtt = 0; v.bRel = 1; v.blkPeak = 1;
         design(v); designSym(v);
         if (v.fNow != v.f0 || eff_) clearLines(v); else clearTail(v);   // a glide or the effect's retunes: the whole lines
@@ -434,7 +452,7 @@ private:
         if (tube()) {
             double* T = line(v, 0);
             const double nz = std::max(ng_, 0.01);
-            double br = (0.25 + 0.55 * bpres_ / 100) * v.vel * v.bAtt * v.bRel;
+            double br = (0.25 + 0.55 * bpres_ / 100) * v.vel * v.bAtt * v.bRel * wind_;
             if (eff_ || exc_ == EAudio) br += inx;   // the effect: the input is the breath
             const double yd = (1 - v.tFr) * T[(w - v.tDi) & m] + v.tFr * T[(w - v.tDi - 1) & m];
             v.lpz = (1 - v.c) * yd + v.c * v.lpz;
@@ -445,7 +463,8 @@ private:
                 wv = brn + pd * rt;
             } else {
                 const double drive = 1 + 3 * hard_ / 100, gl = v.rend * (0.92 + 0.6 * std::min(1.0, br / 0.5));
-                const double u = gl * v.lpz + 0.08 * br * nz * gauss();
+                double lp = v.lpz; if (v.hpK > 0) { v.hpZ += v.hpK * (lp - v.hpZ); lp -= v.hpZ; }
+                const double u = gl * lp + 0.08 * br * nz * gauss();
                 wv = std::tanh(u * drive) / drive;
             }
             T[w & m] = softLimit(wv, 4, 8);

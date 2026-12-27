@@ -622,6 +622,9 @@ DeviceState DeviceState::fresh(const DeviceDef& d, const std::string& id) {
     s.s["an"] = "post";
   }
   if (d.type == "arp") s.steps.assign(16, Step());
+  // the effects that push the sound start about as loud as what they get, so that putting one in tells what it does, not only that it is louder
+  static const struct { const char *type, *dial; double db; } kStart[] = {{"ott", "out", -4}, {"comp", "makeup", 0}, {"drive", "out", -7.4}, {"sat", "out", -13.8}};
+  for (const auto& k : kStart) if (!d.inst && d.type == k.type) s.v[k.dial] = k.db;
   // the effects that do nothing without a list start with one, so that a new one is heard
   if (d.type == "shaper" && !d.inst) setCurve(s, "pts", {{0, 0, 0}, {.5, 1, 0}, {1, 0, 0}});  // up and down once a cycle, until one is drawn
   if (d.type == "ftvs" && !d.inst) {  // a duck on every beat (its preset Short duck)

@@ -20,6 +20,7 @@
 #include <vector>
 #include "../engine/core/json_value.h"
 #include "../engine/core/song_notes.h"
+#include "../dsp/al_dsp_base.h"
 
 namespace al {
 namespace inst {
@@ -73,7 +74,7 @@ public:
     static constexpr size_t kMaxEvents = 1024;
 
     // ---- control side (not the audio thread unless said) ----
-    virtual void prepare(double sampleRate) { sr_ = sampleRate; reset(); }
+    virtual void prepare(double sampleRate) { sr_ = sampleRate; for (auto& c : centre_) { c.reset(); c.setCutoff(5, sr_); } reset(); }
     virtual const std::vector<ParamInfo>& params() const = 0;
     // a number in the app's units; clamped to the knob's range
     void set(const std::string& key, double v) {
@@ -163,6 +164,7 @@ public:
         }
         for (; k < ev_.size(); k++) fire(ev_[k]);   // events past the block: at its end
         ev_.clear();
+        if (leans()) for (int i = 0; i < n; i++) { L[i] = (float)centre_[0].tick(L[i]); R[i] = (float)centre_[1].tick(R[i]); }
         if (outDb_ != outAt_ || outG_ != 1.f || !outOn_) {
             const float g = outDb_ == 0 ? 1.f : (float)std::pow(10.0, outDb_ / 20);
             if (!outOn_) { outOn_ = true; outG_ = g; }
@@ -223,6 +225,7 @@ public:
     virtual void wake() {}
 
 private:
+    ::al::dsp::DcBlock centre_[2];
     double outDb_ = 0, outAt_ = 0;
     float outG_ = 1.f;
     bool outOn_ = false;
@@ -243,7 +246,12 @@ protected:
     virtual void onNoteOff(int pitch) = 0;
     virtual void onAllOff() = 0;
     virtual void renderSpan(float* L, float* R, int n) = 0;
+    // true: its waves can sit beside zero (phase modulation by whole ratios does that). The offset is taken away (5 Hz): it only
+    // eats headroom and thumps when a note ends
+    virtual bool leans() const { return false; }
     double p(const std::string& key) const { return get(key); }
+    // where a dial's number is kept, for what reads all of them many times a second (asked in reset(), then no search)
+    const double* dial(const ParamInfo& q) { return &vals_.try_emplace(q.key, q.def).first->second; }
     // alengine 0.19: the pitch factor of bend and vibrato for the next sample at rate `rate` (call once a sample; the
     // bend and the vibrato depth glide over about 5 ms, so a jump of the wheel never clicks). 1 when nothing moves.
     double pitchMod(double rate) {

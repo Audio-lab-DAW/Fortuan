@@ -6,6 +6,8 @@
 #include "dev_eq.h"
 #include "dev_reverb.h"
 #include "dev_modulation.h"
+#include "dev_fshift.h"
+#include "dev_tstop.h"
 #include "dev_side.h"
 #include "dev_tdelay.h"
 #include "dev_nb.h"
@@ -70,9 +72,9 @@ void registerCoreDevices() {
     // task NB-N3c: modulation and time
     deviceRegistry()["chorus"] = mk<mod::Cho>();
     deviceRegistry()["imager"] = mk<mod::Img>();
-    deviceRegistry()["fshift"] = mk<mod::FSh>();
+    deviceRegistry()["fshift"] = mk<mod::FreqShift>();
     deviceRegistry()["vocoder"] = mk<mod::Voc>();
-    deviceRegistry()["tstop"] = mk<mod::Tps>();
+    deviceRegistry()["tstop"] = mk<mod::TapeStop>();
     // task NB-N3e: the first device made of browser nodes (Chromium's BiquadFilterNode and GainNode)
     deviceRegistry()["eq"] = mk<eq::ProEQ>();
     // task NB-N3f: Chromium's DynamicsCompressorNode
