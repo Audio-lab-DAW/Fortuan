@@ -368,7 +368,8 @@ class AssistantView : public Panel {
   }
   void rebuild() {
     const Provider* p = provider(fAi.assistant.settings.provider);
-    fProv->setText((p ? p->name : "") + (fAi.assistant.hasKey() ? "" : " · no key"));
+    const std::string who = p ? p->name.substr(0, p->name.find(" (")) : "";  // the row has no room for what is in brackets, the settings say it
+    fProv->setText(who + (fAi.assistant.hasKey() ? "" : " · no key"));
     fList->clearChildren();
     const auto& m = fAi.assistant.messages();
     if (m.empty()) {
