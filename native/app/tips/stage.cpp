@@ -290,7 +290,7 @@ void drawHand(SkCanvas* c, Cursor shape, SkPoint at, float k, float pixels) {
 
 void Stage::paint(SkCanvas* c, const Ctx& x) {
   const SkRect r = bounds();
-  if (!fIn || !fTip) { c->drawRect(r, filled(x.th.bg)); return; }
+  if (!fIn || !fTip) { c->drawRect(r, tips::filled(x.th.bg)); return; }
   const float in = pixelScale(), k = r.width() / fTip->size.width(), px = in * k;
   c->save();
   c->clipRRect(SkRRect::MakeRectXY(r, ui::ctlCorner(6), ui::ctlCorner(6)), true);

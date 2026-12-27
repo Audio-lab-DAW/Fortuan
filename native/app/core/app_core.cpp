@@ -591,6 +591,16 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fDevices->sideHost = [this]() -> ui::View* { return ui::glassPart("browser") ? fSideOver : fArr->sideRoom(); };
   fDevices->sideArea = [this] { return fArr->sideRoom()->parent()->winRect(); };
   fDevices->onSide = [this] { placeSide(); };
+  fUi.fillRoom = [this] {  // a window's green button: under the song tabs' row, over the transport bar, so playing stays in reach
+    SkRect r = fUi.root()->winRect();
+    auto seen = [](const ui::View* v) { if (!v || !v->window()) return false; for (; v; v = v->parent()) if (v->hidden()) return false; return true; };
+    if (seen(fArr->topRow())) r.fTop = std::max(r.top(), fArr->topRow()->winRect().bottom());
+    if (const ui::View* bar = fArr->transportRow(); seen(bar)) {
+      const SkRect b = bar->winRect();
+      if (b.centerY() > r.centerY()) r.fBottom = b.top(); else r.fTop = std::max(r.top(), b.bottom());
+    }
+    return r.makeInset(4, 4);
+  };
   fUi.onLayerMove = [this](ui::View* v, SkPoint at, bool done) { fDevices->browserMoved(v, at, done); };
   fArr->onSamples = [this] {
     if (fDevices->browserShows()) { fDevices->closeBrowser(); return; }

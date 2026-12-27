@@ -257,7 +257,7 @@ Theme makeTheme(const ThemeCode& code, const ThemeFlags& flags) {
   // the one sharp corner scale
   t.radius = 1;
   t.radiusL = 3;
-  t.radiusW = 4;
+  t.radiusW = 12;
   if (light) {  // its small screens are dark, a touch darker than the Dark theme so that they read as screens on paper
     ThemeCode d = code;
     d.b = 20;

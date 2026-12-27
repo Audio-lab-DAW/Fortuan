@@ -90,8 +90,8 @@ void makerChecks() {
   // the default is the flat look as Ilja picked it on 24 December (his tones, his blue)
   const Theme d = Theme::load("dark");
   check(apartOf(d.bg, 0xff161618) <= 2 && apartOf(d.panel, 0xff1e1f20) <= 2 && apartOf(d.strip, 0xff292a2c) <= 2 && apartOf(d.line, 0xff2d2e2f) <= 2 && apartOf(d.display, 0xff0e0f10) <= 2 &&
-        apartOf(d.ink, 0xffe4e4e6) <= 2 && d.accent == 0xff4c8dff && d.accentFill == 0xff2f6fe6 && d.flat && d.radius == 1 && d.radiusL == 3 && d.radiusW == 4,
-        "Dark is the flat look: its greys, its blue, its sharp corners");
+        apartOf(d.ink, 0xffe4e4e6) <= 2 && d.accent == 0xff4c8dff && d.accentFill == 0xff2f6fe6 && d.flat && d.radius == 1 && d.radiusL == 3 && d.radiusW == 12,
+        "Dark is the flat look: its greys, its blue, its sharp corners, the Mac's round ones on windows");
   // Bright dark: lighter panels, and clips that stand out more from the lane than in Dark
   const Theme v = Theme::load("bright-dark");
   const SkColor clip = 0xff4c8dff;
@@ -215,7 +215,7 @@ int main(int argc, char** argv) {
     check(t.flat && prefs.text("mixer.fader") == "7" && t.palette.size() >= 8, id + ": the one flat look, the usual faders");
     if (t.light) check(dark < 12, id + ": no dark bar left (" + std::to_string(dark) + " dark rows)");
     else check(bright < 60, id + ": stays dark (" + std::to_string(bright) + " light rows)");
-    check(t.radiusW == 4 && ui::windowCorner() == 4 && ui::WinTab::corner() == 4 && app->ui().floating.panes && app->ui().floating.panes().empty(), id + ": sharp windows, no glass at the window's foot");
+    check(t.radiusW == 12 && ui::windowCorner() == 12 && ui::WinTab::corner() == 12 && app->ui().floating.panes && app->ui().floating.panes().empty(), id + ": round windows, no glass at the window's foot");
     // the transport bar's pane: the theme's panel grey with one thin line around it
     if (const ui::View* bar = A->transportRow() && !A->transportRow()->children().empty() ? A->transportRow()->children()[0].get() : nullptr) {
       const SkRect r = bar->winRect();
@@ -225,7 +225,7 @@ int main(int argc, char** argv) {
     }
     if (id == "dark") {
       const ui::Theme o = ui::Theme::load("classic");
-      check(t.accent == o.accent && t.radius == 1 && t.radiusL == 3 && o.radiusW == ui::kWindowCorner && !o.flat, "dark: the accent the app always had and the sharp corner scale");
+      check(t.accent == o.accent && t.radius == 1 && t.radiusL == 3 && o.radiusW == 12 && !o.flat, "dark: the accent the app always had and the sharp corner scale");
       check(t.trackCol(0xffff0000) == 0xffff0000 && o.clipCol(0xffff0000) == 0xffff0000, "dark: the Mixer shows a track's colour as it is, Classic its clips too");
       for (SkColor k : {0xffff0000, 0xffffff00, 0xff000080, 0xff40ff40}) {  // tracks in full colour: whatever was picked, white reads on it
         const SkColor q = t.clipCol(k);

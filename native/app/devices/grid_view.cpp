@@ -974,6 +974,7 @@ GridWindow::GridWindow(std::string title, GridHost host, SkSize size) : fHost(ho
   fTab = ui::addWinTab(this, head, "Grid \xC2\xB7 " + title, [this] { close(); }, [this] {
     return std::vector<ui::MenuItem>{{"Fit: every module visible", [this] { fView->fit(); }}, {"Zoom in", [this] { fView->zoomStep(1); }}, {"Zoom out", [this] { fView->zoomStep(-1); }}};
   });
+  fTab->canFill();
   fView = add<GridView>(std::move(host), true);
   fView->grow();
   fView->onLook = [this] {

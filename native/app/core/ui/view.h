@@ -36,8 +36,8 @@ namespace fn::ui {
 class Window;
 class Label;
 class WinTab;
-// A window's corner radius where the theme names none: the pill's curve seen from its inset (win_tab.h). The theme in use
-// may have another (the flat look: 4): drawing code asks windowCorner() (theme.h). Handed to a Box, or to setCornerRadius(),
+// A window's corner radius: the theme's (12 points, as on a Mac): drawing code asks windowCorner() (theme.h).
+// Handed to a Box, or to setCornerRadius(),
 // this number stands for "the window corner of the theme in use", so an open window follows a change of theme.
 constexpr float kWindowCorner = 13;
 struct Materials;
@@ -135,7 +135,11 @@ class View {
   std::string cmd;           // the command this control runs: its tooltip and hint show that command's current key
   bool question = false;     // a question or a notice with its own answer buttons: it has no pill
   View* ear = nullptr;       // a child that stands outside the frame and still takes the pointer (a window's pill)
-  float headRoom = 0;        // a window keeps this much of the screen free above itself (its pill)
+  float headRoom = 0;        // a window keeps this much of the screen free above itself
+  // The yellow and the green button of a window (win_tab.h). Folded: only its top is there, the rest waits as it was laid
+  // out. Filled: it has the whole room between the song tabs and the transport bar. Set by Window::foldLayer and fillLayer.
+  float foldTo = 0;          // > 0: folded to this height (its own points)
+  bool filled = false;
   float hitPad = 0;          // a small control also takes presses this far outside its frame, where no other control is (points)
   Cursor cursor = Cursor::None;  // the pointer's shape over it
   // Tutorial mode: what is under a point of this view, and the part it is about (the whole view unless changed)
@@ -428,6 +432,9 @@ class Window {
   void raise(View* v);  // to the front, under open menus and dialogs
   void homeLayer(View* v);              // back to where it opened, and its remembered place is forgotten
   bool layerMoved(const View* v) const;
+  void foldLayer(View* v, float to);    // a window folds to its top, `to` points high; 0 = as it was
+  void fillLayer(View* v, bool on);     // a window takes all the room of fillRoom, or its own size and place again
+  std::function<SkRect()> fillRoom;     // that room, window points; without it the whole window
   void standLayer(View* v, SkPoint at, bool closeOutside);  // its own place, also for "Back to its first place"; and whether a press outside closes it
   void placeLayer(View* v, SkPoint at, bool byHand = false);  // move (keeps it inside the window; byHand: a piece of it)
   // task MWA: where moved windows were left, by window name; onPlaced runs after a move so the app can store them
@@ -552,6 +559,8 @@ class Window {
     View* back = nullptr;  // what had the keys when it opened: gets them again when it closes
     std::string by;        // the command that opened it
     View* opener = nullptr;  // a dialog: the small button that was pressed for it
+    std::shared_ptr<struct LayerSize> own;  // filled: its own size
+    bool clipped = false;  // folded: it clipped its children before too
     bool behind = false;   // behind `over` while that is on the screen; these are always the first ones in fLayers
   };
   View* hitTest(SkPoint p, View** layerOut = nullptr, const View* skip = nullptr) const;  // skip = as if this layer were not there

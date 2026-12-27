@@ -81,7 +81,7 @@ class ToolsView : public Box {
     tabs->row().wrap().alignItems(1).gap(6).grow().shrink(1).minWidth(0);
     const char* names[] = {"Every setting", "What is changed", "Backups", "Controls"};
     for (int i = 0; i < 4; ++i) fTabs[i] = tabs->add<Button>(names[i], [this, i] { show((ToolsTab)i); });
-    addWinTab(this, top, "Workshop");
+    addWinTab(this, top, "Workshop")->canFill();
     fSearch = add<TextField>(search, "Search by name or id", 0.f);
     YGNodeStyleSetWidthPercent(fSearch->node(), 100);
     fSearch->onChange = [this](const std::string&) { fill(); };

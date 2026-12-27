@@ -541,7 +541,7 @@ class PianoRoll : public View {
   Grab grabAt(SkPoint p) const;
   SkPoint fGrabAt{0, 0};
   SkRect fGrab0 = SkRect::MakeEmpty(), fBefore = SkRect::MakeEmpty();  // at the press; before it filled the arrangement
-  bool fFilled = false, fDragged = false;
+  bool fFilled = false, fFolded = false, fDragged = false;
   SkSize fRoom{0, 0};
   float fHeadH = 0;
   View* fQWin = nullptr;       // the Quantize window or its short version

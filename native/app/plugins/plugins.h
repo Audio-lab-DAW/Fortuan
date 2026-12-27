@@ -339,7 +339,10 @@ class EditorFrame : public ui::View {
   double fGripZoom = 1, fGripAt = 1;
   float fBarW = 0;  // what the row on top needs
   ui::WinTab* fPill = nullptr;
-  float fPillAt = 0;  // where the window stood when its pill was placed
+  float fPillAt = 0;  // where the window stood when its title was placed
+  bool fFilled = false;  // the green button
+  SkRect fUnfilled = SkRect::MakeEmpty();  // its place in the app and the view's size before that
+  void fillApp(bool on);
   std::vector<SkRect> fOver;
   SkSize fSized{0, 0};
 };

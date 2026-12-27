@@ -290,7 +290,7 @@ VizPanel::VizPanel(Visualizer& v) : fV(v) {
   }
   names();
   fHead->add<View>()->grow();
-  addWinTab(this, fHead, "Visualizer", [this] { fV.show(false); }, [this] { return fV.menu(); });
+  addWinTab(this, fHead, "Visualizer", [this] { fV.show(false); }, [this] { return fV.menu(); })->canFill();
 }
 VizPanel::~VizPanel() { if (!fGone && fV.fPanel == this) fV.fPanel = nullptr; }
 

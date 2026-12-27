@@ -249,7 +249,7 @@ bit darker." This is the look of the Mixer's channels now; the Level meters view
   removes one, a click on the only selected key clears the selection (`ArrangeScreen::selectNoTrack`). The Mixer's selection is
   the arrangement's track selection (`selTrack`, `trackSel`), both ways. Ctrl or Cmd does not add in the Mixer.
 - **Linked faders**: with two or more channels selected, dragging one fader (or its wheel or double-click) moves the others by the
-  same dB, in one undo step (`MixerPanel::linkStart`, `linkMove`). The pill's left side then says "N linked".
+  same dB, in one undo step (`MixerPanel::linkStart`, `linkMove`). The title then says "N linked".
   Pans and sends of the selected channels go along too, by the same way. Mute, Solo and record held and moved on over other channels
   switch them as well, and Alt-click on Solo leaves only that channel soloed: arrangement.md, "Many tracks at once".
 - **Groups** are thin outlines in the group's colour with the name set into the line (`StripsArea::paint`, `groupBox`); members
@@ -257,14 +257,14 @@ bit darker." This is the look of the Mixer's channels now; the Level meters view
 - **Master**: the loudness as a big number with its bar, the highest peak, then (as the ⚙ menu has them on) the headroom guard's
   turn-down (a click puts it back), true peak, target and stereo rows; tiles, column, and Mono, Dim and L/R as lit buttons. Headroom
   guard, Fit, VCA, snapshots, routing, mono loss and copy A/B are in the ⚙ menu only.
-- **Lit buttons** in the Mixer (M, S, record, Mono, Dim, L/R, A and B on the pill) get half the app's glow
+- **Lit buttons** in the Mixer (M, S, record, Mono, Dim, L/R, A and B in the title) get half the app's glow
   (`Lit::halo(area, 0.5)`) and the same rectangle on and off; `Lit::stale` stays 0.
 - **The title** (`WinTab`, set into the window's upper line since 25 Dec 2026): "Picture <name>" with a small arrow opens the picture menu for all channels, then Level meters, Cables,
   Output volume, A and B (lamp tools: `TabTool::lamp`), ⚙ and X. The arrow is drawn as a path (`TabTool::arrow`), not from a font.
   The Mixer's title never hides (`WinTab::stays`), because it shows states (A/B, linked, picture). The views switch (Console, Focus, Stage)
   stands beside the name, see "The Focus view"; the compare arrow, Ref and the history are described with part 3.
 - **A part redrawn equals a full redraw**: a key's round corners are straight pieces (`strip::roundBox`), because Skia draws the
-  curve of a round rect that a redraw cuts through a little differently (the lit A on the pill shines on the Master's key, so such
+  curve of a round rect that a redraw cuts through a little differently (the lit A in the title shines on the Master's key, so such
   a redraw happens). The Master's loudness block is drawn from the values as shown, to one decimal, and redrawn only when one
   changes. The Master's ground is painted once more as a plain box, as the row paints its own.
 - Defaults: the peak number and the volume number are on (`mixer.showPeak`, `mixer.showValue`).
@@ -355,7 +355,7 @@ The Fun pictures, Level meters as a picture and the scrolling stereo field are g
   short and stands at the screen's foot, so it does not hide the Cross's upright line.
 - **The picture menu** (`mixer/pic_menu.cpp`, `MixerPanel::openPictures`): two halves, "Tells you something" and "Shows the
   sound", each entry a small picture, its name and one line; under them "Colours and look" and "Stereo picture: <kind>" as
-  drop-downs (`picLookItems`, `scopeItems`, each kind with its small picture). From the pill's Picture button it sets every
+  drop-downs (`picLookItems`, `scopeItems`, each kind with its small picture). From the title's Picture button it sets every
   channel (with Off), from a right-click on one channel's picture that channel's own (with "Like the Mixer").
   `picItems` is the same as a plain list. The ⚙ menu has the pictures and the stereo pictures behind a drop-down arrow each;
   Settings > Mixer has two rows of picture tiles, and "Stereo picture" as a drop-down line under Channels, each kind with
@@ -375,11 +375,11 @@ The Fun pictures, Level meters as a picture and the scrolling stereo field are g
 
 ## Compare, Ref, history, notes, Clash marks (24 Dec 2026, Mixer redesign part 3)
 
-Ilja's picks of 23 Dec 2026 (rounds 4 to 6). Code: `mixer/compare.cpp`; the pill's buttons in `MixerPanel`'s constructor.
+Ilja's picks of 23 Dec 2026 (rounds 4 to 6). Code: `mixer/compare.cpp`; the title's buttons in `MixerPanel`'s constructor.
 
-- **The pill's end**, between the gear and the X: **A** and **B** (lit buttons that keep their size), a **square arrow** that
+- **The title's end**, after the gear: **A** and **B** (lit buttons that keep their size), a **square arrow** that
   opens the compare bar (`TabTool::square`, down while closed, up while open, same size), and **Ref**. Left of the gear, after
-  Picture: the **history** button. `WinTab::addEndTool` puts a tool into the end pill.
+  Picture: the **history** button. `WinTab::addEndTool` puts a tool there.
 - **Two mixes.** A mix is volume, pan, mute, solo and the Master's level (`mixCapture`). They live in the song as
   `mxab {cur, other, names}`: which one is on, the settings of the other, and their names. A switch is one undo step
   (`Song::recallMix` takes the `mxab` key along). The first switch to B starts B as a copy of A.
@@ -418,7 +418,7 @@ Ilja's picks of 23 Dec 2026 (rounds 4 to 6). Code: `mixer/compare.cpp`; the pill
   Mixer's measure of the mix that is on, `mixLufs`, else the Master's short-term loudness, else its momentary one, not
   within 3.2 s after a reference sounded); the stopped measurement replaces it. Only with neither is -14 LUFS assumed (in 1.845 it always was:
   a mix at -31 LUFS got a reference 17 dB too loud).
-- **The Mixer's own history** (`MixerPanel::history`, the pill's clock button): a list of the Mixer's moves, newest first,
+- **The Mixer's own history** (`MixerPanel::history`, the title's clock button): a list of the Mixer's moves, newest first,
   each as a line that says what moved ("Kick -1.9 → -2.9 dB", "Bass muted", "3 faders together +1.5 dB", "Mix B on"). It
   follows volume, pan, mute, solo, sends, send before/after the fader and effects on/off, not effect settings. The same
   control moved again within a second stays one line; back where it was leaves no line. A click on a line puts the Mixer
@@ -426,7 +426,7 @@ Ilja's picks of 23 Dec 2026 (rounds 4 to 6). Code: `mixer/compare.cpp`; the pill
   the same lines (`noteStep(nullptr, true)` looks for a state it knows). 80 lines, this session only, a new song starts anew.
   The first state is taken when the Mixer opens and before a switch, and a switch is a line even while the two mixes are
   still equal (B right after a song is opened: in 1.845 that switch left no line).
-- The x on the pill closes the Mixer through `ArrangeScreen::toggleMixer`, like the Mixer button in the transport bar,
+- The red and the yellow button close the Mixer through `ArrangeScreen::toggleMixer`, like the Mixer button in the transport bar,
   so that button goes out.
 - The loudness of the mix that is not on belongs to what that mix holds (`MixerPanel::mixHeardLook`): Copy takes the
   loudness of the mix that is on along, an undo of the copy gives the other mix its own loudness back (or none), a redo
@@ -441,7 +441,7 @@ Ilja's picks of 23 Dec 2026 (rounds 4 to 6). Code: `mixer/compare.cpp`; the pill
   menu's channel map and in Settings > Mixer): on every picture but Clash itself, the number of the channel that fights this
   one for the same part of the sound, in red at the picture's upper right. The marks need the same measuring as the Clash
   picture, so `clashLive` is on while they are (`MixerPanel::clashMarked`): three bands per sounding channel four times a second.
-- Tests: `tests/mixer_compare_checks.h` (run by mixer_test): the pill, the bar and its parts, A/B in the song with undo, save
+- Tests: `tests/mixer_compare_checks.h` (run by mixer_test): the title, the bar and its parts, A/B in the song with undo, save
   and reopen, names, Match loudness with a fed Master meter, Switch on the bar, Blind test, Keep as a version, Ref, the
   history with its window, notes, the marks and their switch. The engine's trim: `tools/native-lab/np_listen_check.py`.
 
@@ -597,7 +597,7 @@ and an older one differ, this one counts.
 
 ## The Focus view (24 Dec 2026, Mixer redesign part 6)
 
-The Mixer has views, chosen on its pill beside the name: **Console** (everything above), **Focus** and **Stage** (part 7,
+The Mixer has views, chosen in its title beside the name: **Console** (everything above), **Focus** and **Stage** (part 7,
 "The Stage view"). The Focus view shows every channel as a row and the selected one large in a panel under them (Ilja's pick of
 25 Dec 2026, "The calmer Mixer").
 
@@ -742,7 +742,7 @@ that room was counted without the buttons between the gear and the X (A, B, the 
   cables; the picture; the name; Ref; "2 linked"; the compare arrow. What went stands in the "…" button's menu, with its tick
   when it is on ("…" is lit then). A, B, the gear and the X never go. What such a button opens (pictures, history, volume)
   opens at the "…" then (`MixerPanel::toolRect`).
-- **Least width** 240 points (`kLeastW`): the pills at their shortest. Only a song with one channel is narrower; the Master takes
+- **Least width** 270 points (`kLeastW`): the title at its shortest. Only a song with one channel is narrower; the Master takes
   those few points, so there is still no empty space. Moved to the right, the window gets narrower down to that and goes no
   further, so the X cannot leave the screen.
 - The **Master** is as wide as Settings > Mixer says, in Console, Focus and Stage, whatever the number of channels.

@@ -68,7 +68,6 @@ int main(int argc, char** argv) {
   int signs = -1;  // --signs 0: measure the playing frame without the live effect signs (part 4), --signs 1: with them
   std::string only;          // --only stage: the checks of the Stage view alone, --only narrow: the pills in a narrow Mixer, --only signs: the live effect signs and opened channels, --only loudness: LUFS and True peak of the channels, --only impact, --only impactEngine: the performance impact, --only engine: that view over 421Thalamus
   std::string theme, tiles;  // --theme flat: the pictures in another theme; --tiles line: measure with that look of the effect tiles
-  ui::WinTab::alwaysOut = true;  // the pills stay out here: their hiding is checked by wintab_test
   for (int i = 1; i + 1 < argc; i += 2) {
     std::string a = argv[i];
     if (a == "--out") out = argv[i + 1];
@@ -264,8 +263,8 @@ int main(int argc, char** argv) {
   shot("mixer-open");
   {  // task MFL: the Mixer floats: its tab moves it, its right edge sizes it, clicks beside it reach the arrangement
     SkRect w0 = M->winRect(), tab = M->tabRect().makeOffset(w0.left(), w0.top());
-    check(!tab.isEmpty() && tab.right() <= w0.right() + 0.5f && tab.top() <= w0.top() + 0.5f, "the Mixer has its pills above its upper edge");
-    drag(tab.left() + 6, tab.centerY(), tab.left() + 6 + 40, tab.centerY() + 60, 8);
+    check(!tab.isEmpty() && tab.right() <= w0.right() + 0.5f && tab.top() <= w0.top() + 0.5f, "the Mixer has its title at its upper edge");
+    drag(tab.left() + 80, tab.centerY(), tab.left() + 80 + 40, tab.centerY() + 60, 8);
     SkRect w1 = M->winRect();
     check(std::fabs(w1.left() - w0.left() - 40) < 1.5f && std::fabs(w1.top() - w0.top() - 60) < 1.5f,
           "dragging the tab moves the Mixer (" + std::to_string(w1.left() - w0.left()) + ", " + std::to_string(w1.top() - w0.top()) + ")");
@@ -278,18 +277,16 @@ int main(int argc, char** argv) {
       check(std::fabs(pl.getNum("w", -1) - M->winRect().width()) < 1.5f && std::fabs(pl.getNum("x", -1) - M->place().x()) < 1.5f,
             "the Mixer's place and size are saved (" + pl.dump() + ")");
     }
-    // the tab stands on the window, so it covers no group name; beside it the arrangement gets the mouse
+    // the title has its own room, so it covers no group name
     check(M->stripsArea()->winRect().top() >= M->winRect().top() + M->tabRect().bottom() - 0.5f, "the tab covers nothing of the channels");
-    check(!M->hitSelf({M->bounds().centerX(), 5}) && M->hitSelf({20, 60}), "between its pills the clicks go to the arrangement");
     check(M->winRect().width() < W - 100, "the arrangement shows beside the floating Mixer");
     SkRect t1 = M->tabRect().makeOffset(M->winRect().left(), M->winRect().top());
-    drag(t1.left() + 6, t1.centerY(), -2000, -2000, 6);
+    drag(t1.left() + 80, t1.centerY(), -2000, -2000, 6);
     check(M->winRect().top() >= 0 && M->winRect().right() >= 150, "it cannot be dragged off the screen (" + std::to_string(M->winRect().left()) + ")");
     shot("mixer-floating");
     // back where it was, full width (the rest of the test measures the open Mixer)
     SkRect t2 = M->tabRect().makeOffset(M->winRect().left(), M->winRect().top());
-    // by the right end of its buttons pill: the name pill at the left end may be off the screen now
-    drag(t2.right() - 3, t2.top() + 9, t2.right() - 3 + (w0.left() - M->winRect().left()), t2.top() + 9 + (w0.top() - M->winRect().top()), 6);
+    drag(t2.left() + 80, t2.top() + 9, t2.left() + 80 + (w0.left() - M->winRect().left()), t2.top() + 9 + (w0.top() - M->winRect().top()), 6);
     M->setPanelWidth(w0.width());
     settle(0.2);
     check(std::fabs(M->winRect().left() - w0.left()) < 1.5f && std::fabs(M->winRect().width() - w0.width()) < 1.5f, "dragged back");
@@ -1637,12 +1634,12 @@ int main(int argc, char** argv) {
       M->optsChanged();
       settle(0.2);
       const SkRect a0 = menu->winRect(), t = M->tabRect(), mw = M->winRect();
-      drag(mw.left() + t.left() + 30, mw.top() + 9, mw.left() + t.left() + 330, mw.top() + 9);
+      drag(mw.left() + t.left() + 80, mw.top() + 9, mw.left() + t.left() + 380, mw.top() + 9);
       settle(0.2);
       check(M->winRect().left() > mw.left() + 200 && app.ui().hasLayer(menu) && menu->winRect() != a0 && covered() < 1 && whole(), "Mixer menu: the Mixer is moved under it, and it steps aside");
       auto named = [&](ui::View* in, const std::string& n) { std::function<ui::View*(ui::View*)> f = [&](ui::View* v) -> ui::View* { for (auto& k : v->children()) { if (k->hidden()) continue; if (k->describe() == n) return k.get(); if (ui::View* r = f(k.get())) return r; } return nullptr; }; return f(in); };
       auto hit = [&](ui::View* v) { if (v) { const SkRect r = v->winRect(); click(r.centerX(), r.centerY()); settle(0.1); } return v != nullptr; };
-      check(hit(named(menu, "Close")) && !M->settingsOpen() && !M->hidden(), "Mixer menu: its X closes it and not the Mixer");
+      check(hit(named(menu, "Close")) && !M->settingsOpen() && !M->hidden(), "Mixer menu: its red button closes it and not the Mixer");
       ui::View* gear = M->children().back()->asWinTab() ? M->children().back()->asWinTab()->gear : nullptr;
       check(hit(gear) && M->settingsOpen(), "Mixer menu: the gear opens it");
       check(hit(gear) && !M->settingsOpen(), "Mixer menu: the gear closes it");
@@ -2955,7 +2952,7 @@ int main(int argc, char** argv) {
     };
     button(app.ui().root());
     ui::View* x = shut(M);
-    check(mb && mb->on() && x, "the Mixer button at the bottom is lit while the Mixer is open, and the pill has its x");
+    check(mb && mb->on() && x, "the Mixer button at the bottom is lit while the Mixer is open, and its title has the red button");
     if (x) click(x->winRect().centerX(), x->winRect().centerY());
     settle(0.2);
     check(M->hidden() && mb && !mb->on(), "the x on the Mixer's pill closes it and the Mixer button goes out");

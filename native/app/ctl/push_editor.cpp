@@ -290,7 +290,7 @@ void PushEditor::rebuild() {
     play.checked = fPlay;
     return std::vector<MenuItem>{mine, play, {"-"}, {"Save to a file", [this] { saveFile(); }}, {"Load a file", [this] { loadFile(); }}, {"-"},
                                  {"Push window", [this] { fC.openPush(); }}, {"Controllers and MIDI", [this] { fC.openWindow(); }}};
-  });
+  })->canFill();
 
   View* body = add<View>();
   body->row().gap(14);

@@ -51,7 +51,7 @@ struct Theme {
   float fs1 = 11, fs2 = 12, fs3 = 13, fs4 = 15;
   float radius = 3;   // buttons (the page's 3px)
   float radiusL = 6;  // menus, panels, dialogs
-  float radiusW = 13; // windows: the pill's curve seen from its inset (win_tab.h); the flat look has 4
+  float radiusW = 12; // windows: the Mac's round corners, in every theme (Ilja, 27 Dec 2026, WC1)
   float zoom = 1;     // interface size, 0.75 .. 1.5
   // A light theme's dark twin (same accent, same track colours): what a small screen is painted with (View::screen), so a device
   // picture, a read-out or a scope is the same dark screen in every theme and its light writing can be read. Null in a dark theme.

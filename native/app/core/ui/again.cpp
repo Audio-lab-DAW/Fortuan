@@ -43,6 +43,7 @@ bool Window::shut(View* v) {
 
 bool Window::again(View* v) {
   if (!v || !hasLayer(v) || behindOver(v)) return false;
+  if (v->foldTo > 0) { foldLayer(v, 0); raiseLayer(v); return true; }  // folded to its top: its button opens it again
   return shut(v);
 }
 

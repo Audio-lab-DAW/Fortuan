@@ -73,9 +73,8 @@ inline void mixerNarrowChecks(MixRig& R, bool pics) {
     const SkSize scr = app.ui().size();
     for (ui::View* v : {(ui::View*)T->gear, (ui::View*)T->shut, M->mixButton(0), M->mixButton(1)})
       if (v->hidden() || v->winRect().right() > std::min(w.right(), scr.width()) - 3 || v->winRect().left() < std::max(w.left(), 0.f) + 3) return v->describe() + " is out of view";
-    // 7 points of the pill stand after the X, 4 between the pill and the window's edge
-    if (T->shut->winRect().right() > w.right() - 11 + (app.ui().zoom() == 1 ? 0.5f : 2 / app.ui().zoom())) return "the pill's end is cut off";
     const auto p = pieces();
+    if (p.back()->winRect().right() > w.right() - ui::WinTab::kEnds + (app.ui().zoom() == 1 ? 0.5f : 2 / app.ui().zoom())) return "the title's end is cut off";
     for (size_t i = 0; i < p.size(); ++i) {
       if (p[i]->winRect().left() < w.left() + 3 || p[i]->winRect().right() > w.right() - 3) return p[i]->describe() + " sticks out";
       if (i && over(p[i - 1], p[i])) return p[i]->describe() + " lies over " + p[i - 1]->describe();
@@ -199,7 +198,7 @@ inline void mixerNarrowChecks(MixRig& R, bool pics) {
   int most = 0;
   for (int two = 0; two < 2; ++two) {
     if (two) M->selectToggle(1);
-    for (float w = 900; w >= 236 && bad.empty(); w -= 4) {
+    for (float w = 900; w >= 266 && bad.empty(); w -= 4) {
       M->setPanelWidth(w);
       R.settle(0.034);
       most = std::max(most, T->step());
@@ -210,7 +209,7 @@ inline void mixerNarrowChecks(MixRig& R, bool pics) {
   M->selectOnly(0);
   pull(M->winRect().left() + 60);
   R.settle(0.1);
-  check(std::fabs(M->panelWidth() - 240) < 1 && wrong().empty(), "its edge pulled far to the left: the least width, " + num(M->panelWidth()) + " (" + wrong() + ")");
+  check(std::fabs(M->panelWidth() - 270) < 1 && wrong().empty(), "its edge pulled far to the left: the least width, " + num(M->panelWidth()) + " (" + wrong() + ")");
   shot("least");
   M->opts.cables = true;
   M->optsChanged();
