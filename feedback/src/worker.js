@@ -1,6 +1,6 @@
 import start from '../public/questions.json';
 
-const MAX = { text: 4000, more: 2000, contact: 200, daw: 60 };
+const MAX = { text: 4000, more: 2000, contact: 200, daw: 60, ver: 20, os: 60 };
 const USED = ['', 'no', 'looked', 'made', 'often'];
 const json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
 const str = (v, max) => typeof v === 'string' ? v.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, max) : '';
@@ -35,13 +35,13 @@ async function send(req, env) {
   const a = {
     id: crypto.randomUUID(), at: Date.now(),
     src: str(b.src, 40).toLowerCase().replace(/[^a-z0-9-]/g, '') || 'direct',
-    text: str(b.text, MAX.text), more: str(b.more, MAX.more), daw: str(b.daw, MAX.daw), contact: str(b.contact, MAX.contact),
+    text: str(b.text, MAX.text), more: str(b.more, MAX.more), daw: str(b.daw, MAX.daw), contact: str(b.contact, MAX.contact), ver: str(b.ver, MAX.ver), os: str(b.os, MAX.os),
     area: q.areas.some(x => x.id === b.area) ? b.area : '', used: USED.includes(b.used) ? b.used : ''
   };
   if (!a.text && !a.more && !a.area && !Object.keys(votes).length) return json({ error: 'There is nothing to send yet.' }, 400);
   await env.DB.batch([
-    env.DB.prepare('INSERT INTO answers (id,at,src,text,area,more,used,daw,votes,contact) VALUES (?,?,?,?,?,?,?,?,?,?)')
-      .bind(a.id, a.at, a.src, a.text, a.area, a.more, a.used, a.daw, JSON.stringify(votes), a.contact),
+    env.DB.prepare('INSERT INTO answers (id,at,src,text,area,more,used,daw,votes,contact,ver,os) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+      .bind(a.id, a.at, a.src, a.text, a.area, a.more, a.used, a.daw, JSON.stringify(votes), a.contact, a.ver, a.os),
     ...count(env, votes, 1)
   ]);
   return json({ id: a.id });
