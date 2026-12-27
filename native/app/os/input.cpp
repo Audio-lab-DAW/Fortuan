@@ -91,6 +91,7 @@ void Input::readSystem() {
   if (!m["KEYBOARD"].empty()) fP.define("sys.layout", Json(m["KEYBOARD"] + (m["KEYBOARD_VARIANT"].empty() ? "" : ":" + m["KEYBOARD_VARIANT"])));
   if (!m["TIMEZONE"].empty()) fP.define("sys.zone", Json(m["TIMEZONE"]));
   if (!m["WIFI"].empty()) fP.define("sys.wifiStart", Json(m["WIFI"] == "on"));
+  if (!m["BATTERY_CARE"].empty()) fP.define("sys.batteryCare", Json(m["BATTERY_CARE"] == "on"));
   if (!m["FANS"].empty()) fP.define("sys.fans", Json(m["FANS"]));
 }
 
@@ -144,6 +145,7 @@ void Input::changed(const std::string& id) {
   if (id == "sys.grab") say("TOUCH_GRAB", fP.flag(id) ? "on" : "off");  // which number of fingers changes the desktop
   else if (id == "sys.zone") say("TIMEZONE", fP.text(id));
   else if (id == "sys.wifiStart") say("WIFI", fP.flag(id) ? "on" : "off");
+  else if (id == "sys.batteryCare") say("BATTERY_CARE", fP.flag(id) ? "on" : "off");
   else if (id == "sys.fans") say("FANS", fP.text(id));
   else if (id == "sys.layout") {
     const std::string v = fP.text(id);
@@ -154,8 +156,10 @@ void Input::changed(const std::string& id) {
 }
 
 void Input::say(const std::string& key, const std::string& value) {
-  runTool({systemTool("settings"), "put", key, value}, true, [this, alive = std::weak_ptr<int>(fKeep)](bool ok, std::string why) {
-    if (!ok && !alive.expired()) fSys.app.ui().notify("System did not take that: " + (why.empty() ? "no answer" : why), 3);
+  runTool({systemTool("settings"), "put", key, value}, true, [this, key, alive = std::weak_ptr<int>(fKeep)](bool ok, std::string why) {
+    if (ok || alive.expired()) return;
+    fSys.app.ui().notify("System did not take that: " + (why.empty() ? "no answer" : why), 3);
+    if (key == "BATTERY_CARE") fP.set("sys.batteryCare", Json(false));
   });
 }
 

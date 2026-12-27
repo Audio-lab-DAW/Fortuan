@@ -17,6 +17,7 @@ namespace fn::os {
 
 class Input;
 class Radio;
+class Status;
 class SongWatch;  // sleeps until something in the Songs folder was written
 
 class System {
@@ -61,6 +62,7 @@ class System {
   void readShare();
   std::unique_ptr<Radio> fRadio;  // before the other: the settings page asks both
   std::unique_ptr<Input> fInput;
+  std::unique_ptr<Status> fStatus;
   std::unique_ptr<SongWatch> fWatch;
   frame::Json fShare;
   std::vector<Drive> fLater;         // came while Live was on

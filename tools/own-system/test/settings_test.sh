@@ -15,6 +15,9 @@ printf X | dd of="$W/run/input" bs=1 seek=20 conv=notrunc status=none; $S keep; 
 check "$(dd if="$W/run/input" bs=1 skip=20 count=1 status=none)" X "what was kept is there at the next start"
 echo damaged > "$W/data/input"; $S start; check "$(head -c4 "$W/run/input")" FNI1 "a damaged file starts new"
 $S put TIMEZONE America/New_York; check "$(line TIMEZONE) $(readlink "$W/etc/localtime")" "America/New_York /usr/share/zoneinfo/America/New_York" "another place"
+printf '#!/bin/sh\necho "$1" >> "$0.told"; [ -e "$0.no" ] || exit 0; echo "This battery does not take a limit"; exit 1\n' > "$W/tools/fortuan-battery"; chmod +x "$W/tools/fortuan-battery"
+$S put BATTERY_CARE on; check "$(line BATTERY_CARE) $(cat "$W/tools/fortuan-battery.told")" "on on" "battery care: the chip is told"
+$S put BATTERY_CARE off; touch "$W/tools/fortuan-battery.no"; check "$($S put BATTERY_CARE on 2>&1) $? $(line BATTERY_CARE)" "This battery does not take a limit 1 off" "a battery that can't: said, and it stays off"
 $S put KEYBOARD ch:fr_mac; check "$(line KEYBOARD) $(line KEYBOARD_VARIANT)" "ch fr_mac" "a keyboard with a variant"
 $S put KEYBOARD be; check "$(line KEYBOARD)|$(line KEYBOARD_VARIANT)" "be|" "and one without"
 for x in 'KEYBOARD us;reboot' 'TIMEZONE ../../etc/shadow' 'DPI 5' 'FANS off' 'TOUCH_GRAB $(id)'; do $S put ${x%% *} "${x#* }" 2>/dev/null; check $? 1 "refused: $x"; done

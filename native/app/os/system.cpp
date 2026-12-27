@@ -20,6 +20,7 @@
 #include "os/files_window.h"
 #include "os/input.h"
 #include "os/radio.h"
+#include "os/status.h"
 #include "platform/linux/main_thread.h"
 #include "rest/rest_util.h"
 
@@ -132,10 +133,11 @@ System::System(AppCore& a) : app(a), drives(stateDir() + "/drives", [this] { pla
   fCopyDue = !second().empty();
   fRadio = std::make_unique<Radio>(*this);
   fInput = std::make_unique<Input>(*this);
+  fStatus = std::make_unique<Status>(*this);
 }
 System::~System() = default;
 
-void System::look() { fInput->look(); }
+void System::look() { fInput->look(); fStatus->look(); }
 
 bool System::onStage() const {
   ui::ArrangeScreen* A = app.arrangement();

@@ -24,6 +24,7 @@ gcc -O2 -Wall -Wextra -shared -fPIC -o "$P/fortuan-input.so" "$HERE/programs/for
 printf '#include <stdio.h>\n#include "input_shared.h"\nint main(void) { FnInput s; fnInputUsual(&s); return fwrite(&s, sizeof s, 1, stdout) != 1; }\n' | gcc -O2 -Wall -I"$REPO/native/app/os" -x c -o "$P/fortuan-input-usual" - -lm
 gcc -O2 -Wall -Wextra -o "$P/fortuan-pace" "$HERE/programs/fortuan-pace.c" -lasound
 gcc -O2 -Wall -Wextra -o "$P/fortuan-shot" "$HERE/programs/fortuan-shot.c" -I/usr/include/cairo -lX11 -lXext -lXfixes -lcairo -l:libx264.a -lm -lpthread -ldl   # x264 built in, as fuse above
+gcc -O2 -Wall -Wextra -o "$P/fortuan-battery" "$HERE/programs/fortuan-battery.c"
 gcc -O2 -Wall -Wextra -o "$P/fortuan-lock" "$HERE/programs/fortuan-lock.c" -I/usr/include/cairo -lX11 -lcairo -lcrypt -lm
 gcc -O2 -Wall -o "$P/fortuan-stagecheck" "$HERE/programs/fortuan-stagecheck.c" -lpthread
 gcc -O2 -Wall -Wextra -Wno-missing-field-initializers -shared -fPIC -DPIC -o "$P/libasound_module_pcm_fortuan.so" "$HERE/programs/fortuan-eq.c" -lasound -lm -lpthread   # the outputs' equalizer, a part of ALSA
