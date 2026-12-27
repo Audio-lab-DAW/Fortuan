@@ -1796,6 +1796,7 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
     link.tip = "Linked faders: the selected channels move together, by the same dB. Click: only the first stays selected.";
     fLinkBtn = tab->addSideTool(std::move(link));
   }
+  fLiveTitle = tab->addSideTool(fS->liveTitle());
   // What the Mixer shows, behind one button: the picture, the level meters, the cables, the output's volume, the history.
   // The steps in which the title lets go of buttons in a narrow Mixer (WinTab::fit): 2 the three views become one button,
   // 3 Show, 6 the name, 7 Ref, 8 "2 linked", 9 the compare arrow. They stand in the "…" menu then. A, B, the gear and
@@ -2319,6 +2320,12 @@ void MixerPanel::songChanged() {
 void MixerPanel::stripMoved(int track) {
   if (MixerStrip* s = track < 0 ? fMaster : track < (int)fStrips.size() ? fStrips[(size_t)track] : nullptr) s->invalidate();
   if (stageView()) fStage->invalidate();
+}
+
+void MixerPanel::liveTitle(bool onOff) {
+  if (!fLiveTitle) return;
+  if (onOff) fHeader->asWinTab()->refit();
+  fLiveTitle->invalidate();
 }
 
 void MixerPanel::valuesChanged() {

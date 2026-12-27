@@ -78,12 +78,14 @@ class Piece : public Button {  // the gear, the X or a window's own button: only
       if (fT.icon) { const float q = std::min(16.f, b.height()); fT.icon(c, SkRect::MakeXYWH(mx - q / 2, my - q / 2, q, q), ink); return; }
       const SkFont f = x.text.inter(600, kFont);
       std::string s = fBrief && fT.briefLive ? fT.briefLive() : fT.live ? fT.live() : fT.name;
-      const float room = b.width() - 6 - (fT.arrow ? kArrow : 0);
+      const int dot = fT.dot ? fT.dot() : 0;
+      const float lead = dot ? 10.f : 0.f, room = b.width() - 6 - (fT.arrow ? kArrow : 0) - lead;
       if (utf8::width(f, s) > room) {
         while (!s.empty() && utf8::width(f, s + "…") > room) utf8::pop(s);
         s += "…";
       }
-      const float w = utf8::width(f, s), x0 = mx - (w + (fT.arrow ? kArrow : 0)) / 2;
+      const float w = utf8::width(f, s), x0 = mx - (w + lead + (fT.arrow ? kArrow : 0)) / 2 + lead;
+      if (dot) c->drawCircle(x0 - 6.5f, my, dot == 2 ? 3.2f : 2.7f, dot == 2 ? solid(calmC(th.rec)) : line(calmC(th.rec), 1.1f));
       if (fOn && word) c->drawRect(SkRect::MakeLTRB(std::floor(x0), b.bottom() - 1, std::ceil(x0 + w), b.bottom() + 1), solid(th.accent));
       utf8::draw(c, s, x0, my + kFont * .36f, f, solid(ink));
       if (fT.arrow) {  // drawn: the fonts of the three systems draw ▾ in different widths

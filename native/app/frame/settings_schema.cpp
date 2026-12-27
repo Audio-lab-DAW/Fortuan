@@ -274,6 +274,12 @@ std::vector<SettingTab> build() {
     H("Live"),
     T("live.zoom", "Zoom to playing part", false, "With Live on, the view goes to the playing part, and back afterwards. Off: the view stays", "live part zoom follow stage"),
     T("live.lowLatency", "Low latency while Live is on", false, "Low latency mode goes on and off with Live", "live delay perform stage"),
+    H("How Live shows"),
+    C("live.edge", "Window edge", "runs", {"runs|Runs with part", "line|Thin line", "corners|Corners", "top|Line on top", "none|None"}, "A red line round the window while Live is on. Runs with part: once round for each part", "live sign indicator red border frame"),
+    T("live.edgeThick", "Thick edge", false, "", "live sign border wide tick"),
+    T("live.black", "Black", true, "Everything goes black while Live is on. Your theme comes back afterwards", "live dark stage theme look"),
+    T("live.bigParts", "Larger parts", true, "Parts over tracks are larger", "live big buttons size"),
+    T("live.stepBack", "Building tools step back", true, "Editing buttons are fainter while Live is on. They come back under the pointer", "live dim quiet tools"),
     // the playhead (Ilja's pick of 23 Dec 2026): Settings > Arrange > Playhead shows these beside a small playhead that
     // does what they say (frame/settings_playhead.cpp); arrange/playhead.h says what each one draws
     H("Playhead marker"),

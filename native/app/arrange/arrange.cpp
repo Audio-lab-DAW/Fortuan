@@ -1602,6 +1602,7 @@ bool ArrangeScreen::tick(double now) {
   for (auto& d : fDocks) { stepMapPeek(*d, now); stepMapSlide(*d, now); }
   stepShelf(now);
   const bool sliding = stepLiveScreen(now);
+  if (!fEngine->playing()) liveSignsTo(fBeat, false);
   const bool wasLoading = fEngine->loading();  // before poll(): a load that finishes right after it is answered next frame
   fEngine->poll();
   analysers.settle();
@@ -1644,6 +1645,7 @@ bool ArrangeScreen::tick(double now) {
       fClock->playing(pl);
       fClock->set(b, fSong.get());
       curveStep(b, now);
+      liveSignsTo(b, pl);
       if (fMetro) fMetro->beatAt(b, pl && cmdOn && cmdOn("transport.metronome"));
       loopSignTo(b, pl && !only);
       playBeatTo(b, pl);

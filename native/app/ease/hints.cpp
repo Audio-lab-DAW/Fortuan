@@ -112,6 +112,7 @@ void HintLine::setHint(const std::string& h, uint32_t mods) {
 
 
 void HintLine::paint(SkCanvas* c, const Ctx& x) {
+  for (auto& k : children()) if (!k->hidden()) return;  // the Live sign stands here
   const std::vector<HintPart> parts = fHint.empty() ? std::vector<HintPart>{{fStatus}} : hintParts(fHint, fMods);
   const SkFont f = x.text.inter(400, 11);
   const float w = bounds().width();

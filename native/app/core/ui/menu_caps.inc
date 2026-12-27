@@ -627,6 +627,7 @@
     {"While song plays", "While Song Plays"},
     {"Whole lane", "Whole Lane"},
     {"Whole song in view, and back", "Whole Song in View, and Back"},
+    {"Window edge", "Window Edge"},
     {"Write throw as automation", "Write Throw as Automation"},
     {"Zoom to a box", "Zoom to a Box"},
     {"Zoom to range", "Zoom to Range"},
