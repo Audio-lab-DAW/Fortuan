@@ -145,6 +145,12 @@ int main(int argc, char** argv) {
       }
       check(same && differ, "chance: every round of a loop rolls anew, and the scene leaves the roll to the engine");
     }
+    {   // where a Volume Shaper that follows this track starts: the repeats of a ratchet too, and the notes with Chance or "Plays on" say so
+      fm::ObjBuilder c, t; c.set(fm::key("id"), Value::str("c1")); c.set(fm::key("start"), Value::num(4)); c.set(fm::key("len"), Value::num(4)); c.set(fm::key("notes"), notes);
+      t.set(fm::key("clips"), fm::makeArr({c.build()}));
+      std::string got; for (auto& n : fm::scene::noteStartsOf(t.build(), -1, 7)) got += fm::json::toText(Value::num(n.beat)) + (n.luck.isNull() ? " " : "? ");
+      check(got == "4? 5 5.25 5.5 5.75 6? 7 ", "a Volume Shaper starts on the notes that sound: " + got);
+    }
     size_t n1 = fm::scene::chanceNotes("c1", half, 7, 0).size(), n2 = fm::scene::chanceNotes("c1", half, 7, 0).size();
     check(n1 == n2 && n1 > 0 && n1 < 8, "chance 50 %: the same roll each time, some notes play (" + std::to_string(n1) + " of 8)");
     auto sw = rest::rangeShape("swell", 0, 8, 0.5, 0.5);

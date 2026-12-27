@@ -191,6 +191,9 @@
 //   bit) with "High quality off everywhere"; the halfband filters stand in dsp/al_halfband.h (check inst_check, section SE6).
 // 27 Dec 2026, rest: {"cmd":"rest","on":true}: Energy saver: the engine sleeps while the song stands and nothing sounds, listens or is armed
 //   (parts/rest.inc); status "rest". Not asked, not one bit changes. Checks tests/rest_check.cpp, tools/native-lab/nb_rest_check.py.
+// alengine 1.98 (27 Dec, the same ask): what an edit changes at once while the song plays has no step (mix/seam.h, stSeams in parts/scene.inc;
+//   check nb_seam_check.py); a Volume Shaper's start "tb" also takes {"b": beat, "ch", "cr", "cd"}: only in the rounds that note plays in;
+//   Black Hole's "To output 2" keeps the sound in the main output while no track takes it.
 // alengine 1.97 (27 Dec, the same ask): numbers too small to hear count as zero in everything the graph renders (NodeFloatState, core/device.h)
 //   and a device rests once its sound is under -120 dB, no longer -140 dB. docs/native-ui/thalamus.md, "When a sound has ended".
 // alengine 1.96 (27 Dec, the same ask): a device that is switched, added or taken out while the song plays fades (ChainSlot::Join, stFades

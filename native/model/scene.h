@@ -9,6 +9,7 @@
 #pragma once
 #include "value.h"
 #include "json.h"
+#include "../common/note_devices.h"
 #include "../dsp/al_stage_room.h"   // the Stage's rooms and walls by name (numbers only, no sound code)
 #include <algorithm>
 #include <cmath>
@@ -108,11 +109,7 @@ inline Value chanceNotes(const std::string& clipId, const Value& notes, int32_t 
 }
 
 // "FX off" on a track (t.fxByp): its effects are skipped, each keeps its own switch; devices that change the notes stay
-inline bool noteFxType(std::string_view t) {   // the list is also in engine/core/dev_midifx.h (isNoteDevice)
-    static const std::string_view T[] = {"arp", "mutil", "bnotes", "chord", "ndelay", "nlen", "nlatch", "nstrum", "nquant", "nvel", "nfilt", "nmono", "nrand", "nrep", "nacc", "nharm", "nseq", "nbend", "nlfo", "ntide", "ncan", "colny", "nhab", "nmet", "nffl", "nans"};
-    for (auto k : T) if (t == k) return true;
-    return false;
-}
+inline bool noteFxType(std::string_view t) { return t == "chord" || al::isNoteDevice(t); }
 // a track that can sound without a clip of its own: another track's notes play its instrument, or a note device makes notes itself
 inline bool soundsWithoutClips(const Value& track) {
     const Value I = track.get("inst"), F = track.get("fx");
@@ -200,24 +197,33 @@ constexpr const char* kStageFx = "@stage";       // the id of a placed track's '
 constexpr double kStageX = 0, kStageY = 2, kStageZ = 0;   // where a sound stands before it is moved: two metres in front
 inline bool spaceOn(const Value& song) { return truthy(song.get("space").get("on")); }
 
-// where the notes of a track begin, in song beats, sorted, each beat once: placed as the engine plays its clips (scene_load.h), muted
-// clips and notes left out, notes of a muted track kept. only: one pitch, -1 = every note. The Volume Shaper's start (dev_md.h, Vs)
-inline std::vector<double> noteStarts(const Value& track, int only = -1) {
+// where the notes of a track begin, in song beats, sorted: placed as the engine plays its clips (scene_load.h), with the repeats of a
+// ratchet, muted clips and notes left out, notes of a muted track kept. only: one pitch, -1 = every note. A note with Chance or "Plays
+// on" has those with it: the engine decides round by round whether it plays. The Volume Shaper's start (dev_md.h, Vs)
+struct NoteStart { double beat = 0; Value luck; };   // luck: the note, null = it always plays
+inline std::vector<NoteStart> noteStartsOf(const Value& track, int only, int32_t seed) {
     auto num = [](const Value& v, double none) { return v.isNum() ? v.num() : none; };
     auto on = [](const Value& v) { return (v.isBool() && v.boolean()) || (v.isNum() && v.num() != 0); };
-    std::vector<double> o; const Value cl = track.get("clips");
+    std::vector<NoteStart> o; const Value cl = track.get("clips");
     for (size_t c = 0; c < cl.size(); c++) {
-        const Value C = cl.at(c), N = C.get("notes");
+        const Value C = cl.at(c);
         if (on(C.get("mute"))) continue;
+        const Value N = chanceNotes(idText(C.get("id")), C.get("notes"), seed, kOpen);
         const double cs = num(C.get("start"), 0), len = num(C.get("len"), 1e9), off = num(C.get("off"), 0);
         for (size_t n = 0; n < N.size(); n++) {
             const Value nt = N.at(n); const double ns = num(nt.get("s"), 0);
             if (on(nt.get("m")) || ns < off || ns >= off + len || (only >= 0 && (int)num(nt.get("p"), 60) != only)) continue;
-            o.push_back(std::round((cs + ns - off) * 1e6) / 1e6);
+            const bool open = num(nt.get("ch"), 1) < 1 || (nt.get("cd").isStr() && !nt.get("cd").str().empty());
+            o.push_back({std::round((cs + ns - off) * 1e6) / 1e6, open ? nt : Value()});
         }
     }
-    std::sort(o.begin(), o.end());
-    o.erase(std::unique(o.begin(), o.end()), o.end());
+    std::stable_sort(o.begin(), o.end(), [](const NoteStart& a, const NoteStart& b) { return a.beat != b.beat ? a.beat < b.beat : a.luck.isNull() && !b.luck.isNull(); });
+    size_t k = 0;   // a beat where a note always plays needs no other
+    for (size_t i = 0; i < o.size(); i++) if (!k || o[k - 1].beat != o[i].beat || !o[k - 1].luck.isNull()) { if (k != i) o[k] = o[i]; k++; }
+    o.resize(k); return o;
+}
+inline std::vector<double> noteStarts(const Value& track, int only = -1) {   // each beat once, whether its note plays in every round or not
+    std::vector<double> o; for (auto& s : noteStartsOf(track, only, 1)) if (o.empty() || o.back() != s.beat) o.push_back(s.beat);
     return o;
 }
 
@@ -630,7 +636,12 @@ private:
         if (f.get("type").str() == "ftvs" && p.get("trig").str() == "note") {   // Volume Shaper: the notes that start its curve (p.tb)
             const auto it = byId_.find(idText(p.get("src"))); const std::string nf = idText(p.get("nf"));
             std::vector<Value> tb;
-            if (it != byId_.end()) for (double b : noteStarts(it->second, nf.empty() ? -1 : std::atoi(nf.c_str()))) tb.push_back(Value::num(b));
+            if (it != byId_.end()) for (auto& b : noteStartsOf(it->second, nf.empty() ? -1 : std::atoi(nf.c_str()), (int32_t)numOr0(S_.get("chSeed")))) {
+                if (b.luck.isNull()) { tb.push_back(Value::num(b.beat)); continue; }
+                ObjBuilder o; o.set(key("b"), Value::num(b.beat));
+                for (const char* k : {"ch", "cr", "cd"}) if (const Value v = b.luck.get(k); !v.isNull()) o.set(key(k), v);
+                tb.push_back(o.build());
+            }
             p = objWith(p, key("tb"), makeArr(std::move(tb)));
         }
         if (f.get("type").str() == "ftvs" && idText(p.get("bnd")) == "2") {   // two bands are low and high: the engine reads the first two marks
