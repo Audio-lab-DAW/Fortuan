@@ -407,6 +407,7 @@ class DevicesDock : public ui::View {
   void modsMoving();
   void addDevice(const DeviceDef& d, const std::string& preset = "");
   struct Chg { bool on = false, inst = false; std::string track, id, type, now, preset; fm::Value was; int swaps = 0; } fChg;
+  bool fEnding = false;  // endChange() is at work
   void swapDevice(const DeviceDef& d, const std::string& preset = "");
   // One click in the Browser (Ilja, 26 Dec 2026): the instrument is swapped at once; an effect is added, and the next click puts
   // another in its place. A double-click keeps it and closes the Browser. False = that kind can't go on this track.
