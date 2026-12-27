@@ -217,7 +217,10 @@ do {
       _ = try now(false)
       began = true
       words = heard(["apfs", "resizeContainer", box.stores[0], "0"])
-      _ = try now(true)
+      for turn in 0... {  // the part can have its size before the container in it has: then once more
+        do { _ = try now(true); break } catch { if turn == 2 { throw error } }
+        _ = heard(["apfs", "resizeContainer", box.stores[0], "0"])
+      }
     } catch {
       if !began { for one in shown { _ = did("/usr/sbin/diskutil", ["mount", one.id]) } }  // back in the Finder
       let why = (error as? Reason)?.text ?? error.localizedDescription

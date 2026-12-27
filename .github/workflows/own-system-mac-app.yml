@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [package, back, stick, beside]   # back: removing Fortuan OS
+        part: [package, room, back, stick, beside]   # room and back: removing Fortuan OS
     defaults:
       run:
         working-directory: tools/own-system/mac-app

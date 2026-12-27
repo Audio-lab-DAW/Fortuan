@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tries fortuan-os-disk on disk images: a stand-in for the MacBook's own disk and a stand-in for a stick. Never a real disk:
 # the trial build refuses those. Needs a Mac and sudo; made for GitHub's Macs.
-#   [ONLY=beside|back|stick] test/disk_images.sh [Fortuan-OS-MacBook.img.xz]      without a file a made-up image is used
+#   [ONLY=beside|room|back|stick] test/disk_images.sh [Fortuan-OS-MacBook.img.xz]      without a file a made-up image is used
 set -uo pipefail
 cd "$(dirname "$0")/.."
 W=$(mktemp -d); FAILS=0; HELD=()
@@ -114,6 +114,19 @@ tail -2 "$W/k.txt"; has "stopping the program does not stop the work" "$(cat "$W
 is "the song is still there" "$(shasum -a 256 <"$V/song.421")" "$WAS"
 drop "$D"
 
+fi
+if [ "${ONLY:-room}" = room ]; then
+echo "== the room goes back while macOS uses its volumes"
+new room 80; diskutil partitionDisk "$D" GPT APFS "Macintosh HD" R >/dev/null; B4=$(table "$D"); C=${D}s2
+BOX=$(diskutil info -plist "$C" | plutil -extract APFSContainerReference raw -); diskutil apfs addVolume "$BOX" APFS Room >/dev/null
+dd if=/dev/urandom of=/Volumes/Room/song.421 bs=1m count=60 2>/dev/null; WAS=$(shasum -a 256 </Volumes/Room/song.421)
+sizes() { echo "      $(date +%T) part $(diskutil info -plist "$C" | plutil -extract Size raw -), container $(diskutil apfs list -plist "$BOX" | plutil -extract Containers.0.CapacityCeiling raw -), volume $(df -k /Volumes/Room | awk 'NR==2{print $2 * 1024}')"; }
+less() { sudo diskutil apfs resizeContainer "$C" 50g FAT32 FORTUANMAC 2g FAT32 FORTUAN 0b | tail -1; sizes; }
+less; for s in 4 3; do sudo diskutil eraseVolume free free "${D}s$s" | tail -1; done
+sudo diskutil apfs resizeContainer "$C" 0 | tail -1; for _ in 1 2 3 4 5 6; do sizes; sleep 5; done
+sudo diskutil apfs resizeContainer "$C" 0 | tail -3; for _ in 1 2 3; do sizes; sleep 5; done
+less; P=$(inside plan remove "$D" 0); OUT=$(inside remove "$D" "$P" 2>&1); echo "$OUT"; sizes
+has "the room goes back" "$OUT" "100 DONE"; is "as before" "$(table "$D")" "$B4"; is "the song is still there" "$(shasum -a 256 </Volumes/Room/song.421)" "$WAS"; drop "$D"
 fi
 if [ "${ONLY:-back}" = back ]; then
 echo "== giving the room back after Fortuan OS has moved in (its parts are of the kinds EFI and Linux then)"
