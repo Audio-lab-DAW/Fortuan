@@ -29,7 +29,9 @@ class PicKeeper : public ui::View {
   std::function<std::string(const std::string& key)> typeOf;  // which plug-in a window of the song belongs to
   std::function<void()> onMoved;                    // the Browser draws again
   std::function<bool()> online;                     // may the makers' logos be looked for on the web (Settings > Plug-ins)
-  void lookOnline() { fList = true; wakeAt(now()); }  // the user just allowed it
+  std::function<bool()> waits;                      // Energy saver: the look on the web waits, unless the user just allowed it
+  void resume();                                    // it no longer waits
+  void lookOnline() { fAsked = fList = true; wakeAt(now()); }  // the user just allowed it
   int makerLogos() const { return fLogos.kept(); }
   LogoNet& logos() { return fLogos; }
 
@@ -59,7 +61,7 @@ class PicKeeper : public ui::View {
   std::map<std::string, Has> fHas;
   std::map<std::string, double> fOpen;              // windows to picture: key -> when (-1: two seconds from now)
   std::map<std::string, int> fTries;                // per plug-in in this run of the app
-  bool fList = true;
+  bool fList = true, fAsked = false, fLogoWait = false;
   double fListAt = -1;
   std::deque<std::string> fQueue;                   // takeAll: types
   int fAll = 0, fDone = 0;

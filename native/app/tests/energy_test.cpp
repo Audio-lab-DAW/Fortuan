@@ -8,7 +8,10 @@
 #include <fstream>
 #include <memory>
 #include <string>
+#include <thread>
+#include <chrono>
 #include <tuple>
+#include <vector>
 
 #include "arrange/arrange.h"
 #include "arrange/live_icons.h"
@@ -27,6 +30,7 @@
 #include "include/encode/SkPngEncoder.h"
 #include "platform/fontmgr.h"
 #include "song/engine.h"
+#include "song/song.h"
 #ifdef __linux__
 #include "platform/linux/power_files.h"
 #endif
@@ -115,6 +119,30 @@ void logic() {
     p.look = p.frames = p.meters = false;
     e.set(Mode::Auto, p);
     check(e.strong() && !e.lightest() && e.frames() == 0 && e.meters() == 0, "a part that is off stays off with a low battery too");
+  }
+  {  // the nearly empty battery
+    E1 e;
+    e.set(Mode::Auto, {});
+    auto at = [&](int battery, int percent) { e.power({battery, percent, 0}); const bool w = e.warns(); if (w) e.warned(); return w; };
+    check(!at(1, 11) && at(1, 10) && !at(1, 10) && !at(1, 9) && !at(1, 3), "Warns at 10 %, once");
+    check(!at(1, 14) && !at(1, 10), "a level that wavers does not warn again");
+    check(!at(1, 16) && at(1, 10), "above 15 % and down again: a new warning");
+    check(!at(0, 9) && at(1, 9), "plugged in and out again: a new warning");
+    check(!at(1, -1) && !at(-1, 5) && !at(1, 5), "nothing for a level nobody knows");
+    e.power({0, 9, 0});
+    e.power({1, 8, 0});
+    e.pause(true);
+    check(!e.active() && e.warns(), "also while the leaf pauses the saver");
+    Energy::Parts p;
+    p.lowBattery = false;
+    e.set(Mode::Auto, p);
+    check(!e.warns() && !e.mayWarn(), "not with Stronger under 20 % off");
+    e.set(Mode::Off, {});
+    check(!e.warns(), "not with the saver Off");
+    e.set(Mode::On, {});
+    check(e.warns(), "On: as with Auto");
+    e.power({0, 100, 1});
+    check(!e.warns(), "never while plugged in");
   }
   {  // the parts, one by one
     E1 e;
@@ -303,6 +331,7 @@ void inApp(const std::string& out) {
   r.settle();
   check(a.openSong(std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab"), "the song opens");
   r.settle();
+  P.set("project.backupsInApp", Json(true));  // the copies at 10 % do not go beside the test song in the repository
   const Rates full = rates();
   check(P.text("energy.mode") == "off", "It is off as it comes");
   bool parts = true;
@@ -447,7 +476,13 @@ void inApp(const std::string& out) {
   r.host.asks = true;
   r.host.later.clear();
   P.set("energy.mode", Json("on"));
-  check(r.host.later.empty(), "On: the battery need not be asked again and again");
+  check(r.host.later.size() == 1, "On: asked again for a low battery");
+  P.set("energy.lowBattery", Json(false));
+  r.clock += 31;
+  r.host.later.clear();
+  a.timeUp();
+  check(r.host.later.empty(), "without that part it need not be asked");
+
   P.set("energy.mode", Json("auto"));
   check(r.host.later.size() == 1 && r.host.later[0] == 30, "Auto: asked again in 30 s");
   r.host.power = {0, 50, 0};
@@ -463,8 +498,77 @@ void inApp(const std::string& out) {
   check(r.host.later.empty(), "behind another app nothing asks");
   a.appShown(true);
   r.host.asks = false;
+  P.reset("energy.lowBattery");
   P.set("energy.mode", Json("off"));
   check(rates() == full, "Off again: as it was");
+}
+
+// ------------------------------------------------------------------------------------------------- 10 %: a copy of every open song
+void lowBattery(const std::string& out) {
+  std::puts("\n== the battery is nearly empty");
+  const std::string dir = out + "/songs";
+  std::error_code ec;
+  fs::remove_all(dir, ec);
+  fs::create_directories(dir);
+  auto files = [](const std::string& d) { std::vector<std::string> v; std::error_code ec; for (auto& e : fs::directory_iterator(d, ec)) if (e.path().extension() == ".421") v.push_back(e.path().string()); return v; };
+  auto bytes = [](const std::string& f) { std::ifstream i(f, std::ios::binary); return std::string((std::istreambuf_iterator<char>(i)), {}); };
+  Rig r(out + "/settings-low");
+  AppCore& a = *r.app;
+  auto& P = a.frame().prefs;
+  ui::ArrangeScreen* A = a.arrangement();
+  auto last = [&] { auto& h = a.frame().notices.history(); return h.empty() ? std::string() : h.front().text; };
+  auto told = [&] { return a.frame().notices.history().size(); };
+  const std::string one = dir + "/One.421", two = dir + "/Two.421", kept = out + "/settings-low/autosave", backs = dir + "/song backups";
+  std::string err;
+  auto add = [&] { a.frame().cmds.run("inst.fila.add"); r.settle(0.1); };
+  a.newSong("");
+  add();
+  check(A->song()->save(one, err), "the first song has a file");
+  add();
+  const size_t tracks = A->song()->tracks.size();
+  check(tracks >= 2 && A->song()->dirty(), "and a track that is not in it yet");
+  a.newSong("");
+  add();
+  check(A->song()->save(two, err), "the second one too, in a tab of its own");
+  a.newSong("");
+  add();
+  check(a.tabCount() == 3, "the third was never saved");
+  r.settle();
+  const std::string was1 = bytes(one), was2 = bytes(two);
+  const size_t keptWas = files(kept).size();
+  r.power(1, 9, 0);
+  check(files(backs).empty() && files(kept).size() == keptWas, "Saver off: a battery at 9 % does nothing");
+  r.power(0, 80, 0);
+  P.set("energy.mode", Json("auto"));
+  r.power(1, 12, 0);
+  check(files(backs).empty(), "12 %: nothing yet");
+  A->leafButton()->onClick();
+  check(a.energy().paused(), "(the saver is paused)");
+  size_t n = told();
+  r.power(1, 10, 0);
+  check(last() == "Battery at 10 %. Song copies saved" && told() == n + 1, "10 %: one notice: " + last());
+  const auto b = files(backs);
+  check(b.size() == 2, "a backup of each song that has a file, beside it");
+  bool found = false;
+  for (auto& f : b) if (f.find("One backup ") != std::string::npos) { song::Song s; found = s.open(f, err) && s.tracks.size() == tracks; }
+  check(found, "the first one's holds what was not saved yet");
+  check(files(kept).size() >= 2, "unsaved work is under File > Unsaved songs, also of the song without a file");
+  check(bytes(one) == was1 && bytes(two) == was2, "nobody wrote over the songs' own files");
+  r.power(1, 9, 0);
+  r.clock += 5;
+  a.timeUp();
+  check(told() == n + 1 && files(backs).size() == 2, "9 %: not again");
+  r.power(0, 9, 0);
+  r.clock += 5;
+  a.timeUp();
+  A->play(0);
+  r.settle(0.3);
+  std::this_thread::sleep_for(std::chrono::milliseconds(1100));  // the second is in a backup's name
+  r.power(1, 9, 0);
+  check(last() == "Battery at 9 %. Song copy comes after Stop" && files(backs).size() == 2, "while a song plays nothing is written: " + last());
+  A->stop();
+  r.settle(3);
+  check(files(backs).size() == 4 && last() == "Battery at 9 %. Song copies saved", "after Stop it is: " + last());
 }
 
 // ------------------------------------------------------------------------------------------------- the moving line
@@ -542,6 +646,7 @@ int main(int argc, char** argv) {
   std::error_code ec;
   fs::remove_all(out + "/settings-dir", ec);
   fs::remove_all(out + "/settings-line", ec);
+  fs::remove_all(out + "/settings-low", ec);
   fs::create_directories(out);
   song::setSimMeters(true);
   logic();
@@ -549,6 +654,7 @@ int main(int argc, char** argv) {
   linuxFiles(out + "/sys");
 #endif
   inApp(out);
+  lowBattery(out);
   line(out);
   std::printf("\n%d checks, %d failed\n", gChecks, gFails);
   return gFails ? 1 : 0;

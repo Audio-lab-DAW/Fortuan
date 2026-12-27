@@ -255,6 +255,7 @@ class AppCore {
   // core/song_keep.cpp: unsaved work is never lost (Ilja, 14 Dec 2026)
   void wireKeep();
   void songTick(bool leaving);  // autosave and the Time Machine's own snapshots; runs on edits and when the app goes back
+  int backupSongs(bool& ok);     // a copy of every open song now, where the backups of its saves are; how many
   bool keepSong(song::Song& s);  // an unsaved song goes into the autosave folder; false = it could not be written
   bool keepAll();               // the shown one and the ones in the other tabs
   static int nextTab() { static int n = 0; return ++n; }
@@ -338,7 +339,13 @@ class AppCore {
   double fPowerAskAt = -1;   // when the computer is asked again (Host::powerAsked)
   void wireEnergy();
   void energyPrefs();        // its settings, or the way the app starts
-  void energyTurned();       // it may save more or less now: rates, look, sign
+  void energyTurned();       // it may save more or less now: rates, look, sign, engine, background jobs
+  void energyWarn();         // the battery is nearly empty: say so and copy the open songs
+  void energyCopy();         // that copy, as soon as nothing plays
+  int fCopyAt = -1;          // the battery's level at that warning while the copy waits for Stop
+  ui::View* fScanClock = nullptr;
+  bool scanWaits() const;    // the look for new plug-ins after the start waits for power
+  void scanResume();
   void energyLater();        // the time asked for with callLater is over
   void energyAsk();          // the next look at the power supply, if one is needed
   void readPower();

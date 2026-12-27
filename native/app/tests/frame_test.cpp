@@ -511,6 +511,11 @@ void testUpdater(const std::string& out) {
   r.fr().checkUpdatesQuietly();
   check(r.fr().updater.state() == Updater::Idle, "It does not look while the song plays");
   playing = false;
+  bool saves = true;
+  r.fr().jobsWait = [&] { return saves; };
+  r.fr().checkUpdatesQuietly();
+  check(r.fr().updater.state() == Updater::Idle, "Energy saver: the look nobody asked for waits for power");
+  saves = false;
   r.fr().prefs.set("general.checkUpdates", Json(false));
   r.fr().checkUpdatesQuietly();
   check(r.fr().updater.state() == Updater::Idle, "Settings: Look for new versions by itself = off");

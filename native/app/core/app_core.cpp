@@ -1037,6 +1037,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   if (auto* cpu = fArr->cpuMeter()) {
     cpu->read = [this] { return fArr->engine().engineLoad(); };
     cpu->playing = [this] { return fArr->playing(); };
+    cpu->falls = [this] { return fEnergy.engineRests() && !fArr->engine().resting(); };
     fFrame->engineLoad = [cpu] { return cpu->value(); };
   }
   fFrame->engineBlock = [this] { return fArr->engine().blockFrames(); };
@@ -1044,7 +1045,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (!fArr->engine().hasSound()) return {};
     char b[64];
     std::snprintf(b, sizeof b, "Late buffers     %6lld", fArr->engine().dropouts());
-    return {b};
+    std::vector<std::string> l{b};
+    if (fArr->engine().resting()) l.push_back("Engine           resting");
+    return l;
   };
   std::function<void()> frameBench;  // the app frame's own scripted steps (tests set benchmarkSteps) stay as they were
   if (const frame::CommandDef* d = fFrame->cmds.find("help.benchmark")) frameBench = d->run;
@@ -1568,7 +1571,7 @@ AppCore::~AppCore() {
   fSet.reset();      // so is the next song of the set list
   frame::axolotlHost().later = nullptr;
   ui::noticeHeard = nullptr;
-  frame::settingLive().erase("energy.now");
+  for (const char* id : {"energy.now", "energy.engineRest", "general.checkUpdates", "plugins.scanAtStart"}) frame::settingLive().erase(id);
   dev::pickerSettings = nullptr;
   frame::mouseToolsOf() = nullptr;
   frame::mouseKeysOf() = nullptr;

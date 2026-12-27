@@ -25,6 +25,7 @@ class Energy {
   static constexpr double kFrames = 30, kTouched = 60, kTouchFor = 1.5;  // frames a second; and for so long after an input
   static constexpr double kMeters = 15, kMetersLow = 10, kBehind = 8;    // levels and moving pictures a second
   static constexpr int kLow = 20;                                       // under so many percent it gets stronger
+  static constexpr int kWarn = 10, kWarnAgain = 15;                     // here it warns once; and again only after it rose above this
   static constexpr double kSettle = 2;                                  // a change that lasts shorter is not told
 
   Energy();
@@ -54,9 +55,14 @@ class Energy {
   bool lightest() const { return strong() && fParts.look; }          // all that "Lightest look" does
   bool still() const { return active() && fParts.motion; }           // what moves only to be pretty stands
   bool restsBehind() const { return active(); }                      // behind another app everything rests
-  bool engineRests() const { return active() && fParts.engineRest; }  // part 2: the engine sleeps while the song stands
-  bool jobsWait() const { return active() && fParts.jobs; }           // part 2: background work waits for the plug
+  bool engineRests() const { return active() && fParts.engineRest; }  // the engine sleeps while the song stands and nothing sounds
+  bool jobsWait() const { return active() && fParts.jobs; }           // background work nobody asked for just now waits
   bool sign() const { return wanted() && fParts.sign; }              // the leaf in the top bar; dimmed while paused()
+
+  // ---- the battery is nearly empty: once a discharge, also while the saver is paused. Belongs to "Stronger under 20 %"
+  bool mayWarn() const { return fMode != Mode::Off && fParts.lowBattery; }  // the battery's level matters
+  bool warns() const { return mayWarn() && !fWarned && fPower.battery == 1 && fPower.percent >= 0 && fPower.percent <= kWarn; }
+  void warned() { fWarned = true; }
 
   // ---- the small notice when it turns on or off by itself
   double noticeIn() const;  // seconds until there may be something to say, -1 = nothing waits
@@ -70,7 +76,7 @@ class Energy {
   Mode fMode = Mode::Off;
   Parts fParts;
   Power fPower;
-  bool fPaused = false, fHeard = false, fTold = false;
+  bool fPaused = false, fHeard = false, fTold = false, fWarned = false;
   double fTouched = -1e9, fDue = -1;
 };
 

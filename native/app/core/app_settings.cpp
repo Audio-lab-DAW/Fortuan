@@ -74,19 +74,20 @@ void pruneFiles(const fs::path& dir, const std::string& stem, int keep) {
   for (size_t i = 0; i + (size_t)keep < all.size(); ++i) fs::remove(all[i], ec);
 }
 
-// the song file goes into "song backups" beside it before a save writes over it
-void backup(const std::string& path, int keep, const std::string& appDir) {
+// the song file goes into "song backups" beside it before a save writes over it. from: another state of the song than its file
+bool backup(const std::string& path, int keep, const std::string& appDir, const std::string& from = "") {
   std::error_code ec;
-  const fs::path p = u8(path);
-  if (keep <= 0 || !fs::exists(p, ec)) return;
+  const fs::path p = u8(path), src = from.empty() ? p : u8(from);
+  if (keep <= 0 || !fs::exists(src, ec)) return false;
   const fs::path dir = appDir.empty() ? p.parent_path() / "song backups" : u8(appDir);
   fs::create_directories(dir, ec);
   const std::time_t t = std::time(nullptr);
   char d[32];
   std::strftime(d, sizeof d, "%Y-%m-%d %H.%M.%S", std::localtime(&t));
   const std::string stem = str(p.stem()) + " backup ";
-  fs::copy_file(p, dir / u8(stem + d + str(p.extension())), fs::copy_options::overwrite_existing, ec);
-  pruneFiles(dir, stem, keep);
+  const bool ok = fs::copy_file(src, dir / u8(stem + d + str(src.extension())), fs::copy_options::overwrite_existing, ec) && !ec;
+  if (ok || from.empty()) pruneFiles(dir, stem, keep);
+  return ok;
 }
 
 }  // namespace
@@ -94,6 +95,38 @@ void backup(const std::string& path, int keep, const std::string& appDir) {
 // the app's own place for a song's backups: one folder per song file
 std::string AppCore::backupFolder(const std::string& path) const {
   return str(u8(fHost.settingsDir()) / "song backups" / u8(str(u8(path).stem()) + " " + fm::Sha256::hex(path).substr(0, 8)));
+}
+
+// The battery is nearly empty (core/energy_app.cpp). Unsaved work goes into the autosave folder first (File > Unsaved songs; the next
+// start brings it back). A song that has a file then gets a backup of what it is now, as a save makes one (Open a backup…)
+int AppCore::backupSongs(bool& ok) {
+  auto& p = fFrame->prefs;
+  const int keep = (int)p.number("project.backups");
+  const std::string kept = fHost.settingsDir() + "/autosave/";
+  int n = 0;
+  ok = true;
+  auto one = [&](const std::string& path, const std::string& keepId) {  // keepId: its newest state is there, not in its file
+    const std::string from = keepId.empty() ? "" : kept + keepId + ".421";
+    bool got = !keepId.empty();
+    if (!path.empty() && keep > 0) {
+      const bool inApp = p.flag("project.backupsInApp");
+      const bool made = backup(path, keep, inApp ? backupFolder(path) : "", from) || (!inApp && backup(path, keep, backupFolder(path), from));  // (a folder nobody may write to)
+      ok = ok && (made || got);
+      got = got || made;
+    }
+    n += got;
+  };
+  auto open = [&](song::Song& s) {
+    if (s.empty()) return;
+    if (!keepSong(s)) { ok = false; return; }
+    one(s.path, s.dirty() ? s.keepId : "");
+  };
+  if (!fNoSong && fArr->song()) open(*fArr->song());
+  for (size_t i = 0; i < fTabs.size(); ++i) {
+    if (fTabs[i].song) open(*fTabs[i].song);
+    else if ((int)i != fTab) one(fTabs[i].path, fTabs[i].dirty ? fTabs[i].kept : "");  // not read since the start
+  }
+  return n;
 }
 
 void AppCore::sendListen() {
@@ -573,7 +606,7 @@ void AppCore::wireSettings() {
     if (fSound->keysWanted() != was) fHost.volumeKeys(was = !was);
   };
   fFreeze = fUi.root()->add<rest::AutoFreeze>(*this);
-  fArr->onSettle = [this] { fFreeze->look(); if (!fLiveTakes.empty() && !fArr->playing()) writeLiveTakes(); };
+  fArr->onSettle = [this] { fFreeze->look(); energyCopy(); if (!fLiveTakes.empty() && !fArr->playing()) writeLiveTakes(); };
   openAudioDevice(false);
   sendListen();
   applyRates();

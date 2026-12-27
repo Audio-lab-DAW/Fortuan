@@ -45,6 +45,7 @@ static std::string statusFull() {
 #ifdef AL_WITH_VST3
     pl = ",\"plugins\":" + vst3ListJson() + ",\"pluginsKept\":" + tf(E.plugKeep.load()) + ",\"keepQuanta\":" + std::to_string(E.keepQuanta.load());   // task NB RL1: per plug-in: instance, active, processing, blocks, idleMs
 #endif
+    pl += ",\"rest\":" + restJson();
     pl += ",\"played\":" + std::to_string(E.plN.load());
     { int low = 0; if (BusGraph* g = E.graph) for (size_t i = 0; i < g->nodes.size(); i++) low += g->isLow((int)i); pl += ",\"low\":" + std::to_string(low); }   // tracks that are heard at once now
     { const uint64_t oq = E.ovsQuanta.load(); pl += ",\"standing\":{\"quanta\":" + std::to_string(oq) + ",\"nodesAvg\":" + jnum(oq ? std::round(E.ovsNodes.load() * 10.0 / oq) / 10 : 0) + ",\"full\":" + std::to_string(E.ovsFull.load()) + ",\"off\":" + tf(E.ovsOff) + ",\"pings\":" + std::to_string(E.pings.load()) + "}"; }   // task OVS   // task NB H29: the page's played tracks found in the project
@@ -140,6 +141,7 @@ static bool commandLine(const std::string& line) {
 #endif
     { std::lock_guard<std::mutex> l(E.cmdNameM); E.cmdName = c; } E.cmdSinceNs.store(steadyNs(), std::memory_order_relaxed);   // task OVS: what 'ping' reports
     struct CmdDone { ~CmdDone() { E.cmdSinceNs.store(0, std::memory_order_relaxed); std::lock_guard<std::mutex> l(E.cmdNameM); E.cmdName.clear(); } } cmdDone;
+    RestPoke rp(!restReads(c, m));   // Energy saver: what may need the device's thread wakes it (parts/rest.inc)
     if (c == "ping") { say(pingJson(rq)); return true; }   // a ping the reader did not catch (never, kept for safety)
     if (c == "devices") say(re + "\"defaultOutput\":" + std::to_string(defaultOutputDevice()) + ",\"defaultInput\":" + std::to_string(defaultInputDevice()) + ",\"devices\":" + devicesJson(listDevices()) + "}");
     else if (c == "formats") { double x = 0; std::string e; if (m.has("id") && !m.has("uid") && !numArg(m, "id", 1, 4294967295.0, true, x, e)) { say(re + "\"ok\":false,\"error\":" + jstr(e) + "}"); return true; }
@@ -222,6 +224,12 @@ static bool commandLine(const std::string& line) {
     else if (c == "bounce") { const std::string r = bounceStart(m, re); if (!r.empty()) say(re + r + "}"); }   // task NB, export (answered when the file is written)
     else if (c == "freeze") { const std::string r = freezeCmd(m, re); if (!r.empty()) say(re + r + "}"); }   // the automatic background freeze (parts/freeze.inc)
     else if (c == "bouncecancel") { const bool was = E.bouncing.load(); E.bounceCancel = true; say(re + "\"ok\":true,\"wasExporting\":" + tf(was) + "}"); }
+    else if (c == "rest") {   // Energy saver (parts/rest.inc)
+        double ms = RST.after.load(); std::string e;
+        if (m.has("after") && !numArg(m, "after", 0, 3600000, false, ms, e)) { say(re + "\"ok\":false,\"error\":" + jstr(e) + "}"); return true; }
+        RST.after = (int)ms; if (m.has("on")) RST.want = m.flag("on");
+        say(re + "\"ok\":true,\"rest\":" + restJson() + "}");
+    }
     else if (c == "auto") say(re + setAuto(m.str("list")) + "}");
     else if (c == "autobase") { const std::string r = autoBase(m); if (!rq.empty()) say(re + r + "}"); }   // a modulated knob in the hand (fire and forget)
     else if (c == "pgraph") say(re + pgraphCmd(m) + "}");   // task VE7: the modulation graph
@@ -410,7 +418,9 @@ static bool commandLine(const std::string& line) {
         PlugEditorArgs ex;   // task NB N1 part 2: the in-app panel
         ex.inApp = m.flag("inapp"); ex.shown = m.has("shown") ? m.flag("shown") : true; ex.zoom = m.num("zoom", 0); ex.file = m.str("file");
         ex.fr.x = m.num("x", NAN); ex.fr.y = m.num("y", NAN); ex.fr.w = m.num("w", NAN); ex.fr.h = m.num("h", NAN); ex.fr.show = m.has("show") ? m.flag("show") : true; ex.fr.cuts = m.str("cuts");
-        say(re + vst3EditorJson(m.str("key"), a, [](const std::string& k) { say("{\"ev\":\"editor\",\"key\":" + jstr(k) + ",\"open\":false}"); }, ex) + "}");
+        const std::string r = vst3EditorJson(m.str("key"), a, [](const std::string& k) { gShown.gone(k); say("{\"ev\":\"editor\",\"key\":" + jstr(k) + ",\"open\":false}"); }, ex);
+        if (r.compare(0, 9, "\"ok\":true") == 0) gShown.did(a, m.str("key"), ex.inApp, ex.fr.show, ex.shown);   // a window that shows keeps the engine awake
+        say(re + r + "}");
     }
 #endif
 #ifndef __APPLE__

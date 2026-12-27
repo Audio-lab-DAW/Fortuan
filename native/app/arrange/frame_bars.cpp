@@ -1122,7 +1122,9 @@ void CpuMeter::sample(bool playing) {
   if (!read || !window() || (fAt >= 0 && window()->now() - fAt < 0.95)) return;
   fAt = window()->now();
   set(read());
-  fLeft = playing ? 3 : std::max(0, fLeft - 1);  // after Stop: a few more readings, then the window rests again
+  const bool more = falls && falls();
+  fLeft = playing ? (more ? 15 : 3) : std::max(0, fLeft - 1);  // after Stop: a few more readings, then the window rests again
+  if (!more) fLeft = std::min(fLeft, 3);
   if (fLeft > 0) wakeAt(fAt + 1);
 }
 

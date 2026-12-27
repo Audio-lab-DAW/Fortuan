@@ -19,6 +19,7 @@ void Energy::set(Mode m, const Parts& p) {
 void Energy::power(const Power& p) {
   const bool plugged = fPower.battery == 1 && p.battery == 0;
   fPower = p;
+  if (p.battery == 0 || p.percent > kWarnAgain) fWarned = false;  // charged: the next discharge warns anew
   if (plugged || !wanted()) fPaused = false;  // the pause ends with the plug, or with what it was for
   if (!fHeard) { fHeard = p != Power{}; byHand(); return; }  // the first answer is how the app starts, not a change
   byItself();

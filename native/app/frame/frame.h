@@ -96,6 +96,8 @@ class AppFrame {
   void saveSession();
   // Looks for a new version after the start and when the app comes to the front, at most every 4 hours; no timer.
   void checkUpdatesQuietly();
+  bool starting() const { return fStarting; }
+  std::function<bool()> jobsWait;    // true = the look for a new version nobody asked for waits (Energy saver)
   std::function<bool()> updateBusy;  // true = no window by itself now (playing, recording, benchmark)
 
  private:
