@@ -93,7 +93,7 @@ struct FCore {
     }
     void setModel(int m, int md) {
         if (m != model) { model = m; for (auto& c : ch) { c.lad.reset(); c.dio.reset(); c.a.reset(); c.b.reset(); for (auto& f : c.fm) f.reset(); c.cb.reset(); c.fresh(); } cfc = -1; }
-        if (md != mode) { mode = md; cfc = -1; }
+        if (md != mode) { mode = md; cfc = -1; if (model == Comb) for (auto& c : ch) c.cb.reset(); }
     }
     // freq Hz, res 0 .. 1.2, drive 0 .. 1, mix 0 .. 1, out dB, vowel 0 .. 4
     void targets(double freq, double res, double drive, double mix, double outDb, double vowel, double type = 0, double dirt = 0) {

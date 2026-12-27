@@ -249,7 +249,7 @@ static std::string loadSwap(std::unique_ptr<BusGraph> g, const SceneDoc& doc, in
         if (g->tmW.size() > 1) { bm.reset(new al::sync::BeatMap()); bm->w = g->tmW; bm->b = g->tmB; bm->end = g->tmT.back() / g->ctx.lineBpm(); }
         NPS.publish(std::move(bm));
     }
-    if (how == SC_LOAD || !stOk) E.devLatDone = E.devLatSeq.load();   // task NB 0.91: the new graph counts every device's latency as it stands now
+    if (how == SC_LOAD || !stOk) E.devLatDone = devLatNow();   // task NB 0.91: the new graph counts every device's latency as it stands now
     E.graph = g.release(); E.doc = doc; E.dirty.assign(E.graph->nodes.size() + 1, 0); E.loads++; E.graphLead = (double)lat;   // task NB, recording: takes are placed without the lead
     { std::lock_guard<std::mutex> cl(E.clipM); int pend = 0; for (auto& o : E.clipQ) if (o->state == 0) { if (o->gen == E.gen + 1) pend++; else { o->state = 2; E.clipDropped++; } } E.clipPend.store(pend); }   // task NB launch: the new project has its clips
     { std::lock_guard<std::mutex> pl(E.parM); E.gen++; for (auto& m : E.parQ) if (m.seq > E.parDone) E.parDone = m.seq; E.parQ.clear(); E.frzAck = E.frzSent;   // the new project has every value already

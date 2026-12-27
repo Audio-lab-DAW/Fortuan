@@ -200,6 +200,7 @@ struct DuckSpec {
         for (int j = 0; j <= N / 2; j++) { const double f = std::max(1, j) * sr / N; band[j] = (uint8_t)std::max(0, std::min(31, (int)std::floor(32 * std::log(f / 20) / std::log(1000.0)))); }
         for (double& x : g) x = 1;
     }
+    void reset() { for (auto* v : {&iL, &iR, &iK, &oL, &oR}) std::fill(v->begin(), v->end(), 0.0); }
     static int frame(double sr) { return sr > 64000 ? 2048 : 1024; }
     // one frame; returns the lowest gain
     double run(bool listen, double thL, double amt, double pw, double atS, double hdS, double rlS) {
@@ -225,7 +226,7 @@ struct DuckSpec {
 struct Duck : Processor {
     RenderContext& c; Svf kf[2]; Follower det; DelayLine dl[2]; Smoother depth;
     double env = 0, holdLeft = 0, lastFf = -1; std::string lastFo; bool first = true; double gr = 0;
-    DuckSpec spec; double bs[4] = {};
+    DuckSpec spec; bool inSpec = false; double bs[4] = {};
     explicit Duck(RenderContext& cx) : c(cx), spec(cx.sampleRate) {
         for (auto& x : dl) x.allocate((size_t)(cx.sampleRate * 0.012) + 8);
         det.set(0.05, 8, cx.sampleRate); depth.setTime(20, cx.sampleRate);
@@ -253,6 +254,7 @@ struct Duck : Processor {
         const bool listen = p.truthy("ls"); const int la = laFrames(), M = spec.N - 1;
         const float* kL = keyL ? keyL + keyPos : nullptr; const float* kR = keyR ? keyR + keyPos : nullptr;
         hearKey(kL, kR, n);
+        if (!inSpec) { inSpec = true; spec.reset(); for (auto& x : dl) x.reset(); }   // nothing old in front of what comes now
         for (int i = 0; i < n; i++) {
             const int q = spec.p; double xl = L[i], xr = R[i];
             const double kv = kL ? (kL[i] + (kR ? kR[i] : kL[i])) * .5 * kg : 0;
@@ -267,6 +269,7 @@ struct Duck : Processor {
     }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         if (spectral()) { processSpec(L, R, oL, oR, n); return; }
+        inSpec = false;
         const double sr = c.sampleRate;
         const bool only = p.truthy("bd");   // only the band around ff goes down
         const double bG = std::tan(3.141592653589793 * clampd(p.nnNum("ff", 120), 20, sr * .45) / sr), bK = 1 / std::max(.3, p.nnNum("bq", 4.3)),
