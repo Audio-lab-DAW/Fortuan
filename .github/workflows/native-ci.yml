@@ -78,6 +78,8 @@ jobs:
           build-asan/alstagecheck > out/stage-asan.txt || { cat out/stage-asan.txt; exit 1; }
           build/alringcheck > out/ring.txt || { cat out/ring.txt; exit 1; }; tail -1 out/ring.txt   # the reverbs' ring and the Space reverb on it: loudness, ring times, freeze, no clicks, any block size (docs/reverb-ring.md)
           build-asan/alringcheck > out/ring-asan.txt || { cat out/ring-asan.txt; exit 1; }
+          build/alroomfitcheck > out/roomfit.txt || { cat out/roomfit.txt; exit 1; }; tail -1 out/roomfit.txt   # room correction in made-up rooms
+          build/alfollowcheck > out/follow.txt || { cat out/follow.txt; exit 1; }; tail -1 out/follow.txt   # several sound cards in step
           build/alhallcheck > out/hall.txt || { cat out/hall.txt; exit 1; }; tail -1 out/hall.txt   # the Hall on the same ring
           build-asan/alhallcheck > out/hall-asan.txt || { cat out/hall-asan.txt; exit 1; }
           build/instruments/space_check > out/space.txt || { cat out/space.txt; exit 1; }; tail -1 out/space.txt   # the room built into Plant and FX, the ring's light form: as long and as loud as the old room, any block size, sleep (docs/space-room.md)
@@ -106,6 +108,8 @@ jobs:
           python3 tools/native-lab/engine_null_test.py build/alengine out/null | tee out/engine-null.txt
           python3 tools/native-lab/volume_keys_check.py build/alengine | tee out/volume-keys.txt   # task VKS
           python3 tools/native-lab/np_sound_check.py build/alengine build/albus out/sound | tee out/sound-page.txt   # Settings > Audio
+          python3 tools/native-lab/np_room_check.py build/alengine build/albus out/room | tee out/room.txt   # room correction
+          python3 tools/native-lab/np_cards_check.py build/alengine build/albus out/cards | tee out/cards.txt   # several sound cards in step
           python3 tools/native-lab/stage_test_sound_check.py build/alengine build/albus out/stage-sound | tee out/stage-sound.txt   # the Stage's test sound (docs/stage-space.md)
           AL_TEST_SLOW=3 python3 tools/native-lab/stage_test_sound_check.py build-asan/alengine build-asan/albus out/stage-sound-asan | tee out/stage-sound-asan.txt
           python3 tools/native-lab/engine_null_test.py build-asan/alengine out/null-asan | tee out/engine-null-asan.txt
@@ -127,6 +131,8 @@ jobs:
           python3 tools/native-lab/nb_buffersizes_check.py build/alengine build/albus out/buffersizes | tee out/engine-buffersizes.txt   # every size from 32 to 8192 (25 Dec)
           python3 tools/native-lab/nb_oldlook_check.py build/albus out/oldlook | tee out/engine-oldlook.txt   # songs from before 24 Dec keep their look-ahead
           python3 tools/native-lab/nb_stems_check.py build/alengine build/albus out/stems | tee out/engine-stems.txt   # several stems of an export at once (22 Dec)
+          build/alrestcheck out/rest > out/rest.txt || { cat out/rest.txt; exit 1; }; tail -1 out/rest.txt   # Energy saver: the engine rests when stopped, and wakes to the same samples (27 Dec)
+          build-asan/alrestcheck out/rest-asan > out/rest-asan.txt || { cat out/rest-asan.txt; exit 1; }
           python3 tools/native-lab/nb_sleep_check.py build/albus out/sleep | tee out/engine-sleep.txt   # silent instruments and devices are not rendered (22 Dec)
           python3 tools/native-lab/nb_cores_check.py build/alengine build/albus out/cores | tee out/engine-cores.txt   # several processor cores: same sound, the setting, a gap names its track (22 Dec)
           python3 tools/native-lab/nb_autofreeze_check.py build/alengine build/albus out/autofreeze | tee out/engine-autofreeze.txt; grep -q ' 0 failed' out/engine-autofreeze.txt   # heavy tracks play from a recording made in the background (22 Dec)
@@ -282,6 +288,7 @@ jobs:
           ASAN_OPTIONS=detect_leaks=0 python3 tools/native-lab/vst3_engine_check.py build-asan/alengine build/VST3/Release out/a | tee -a vst3.txt
           # task NB RL1: a plug-in added into an open song is switched on and called at once (stopped, playing, saved and reopened, two in a row, Try again)
           python3 tools/native-lab/nb_vst3_late_add_check.py build/alengine build/VST3/Release out/l | tee -a vst3.txt
+          python3 tools/native-lab/nb_rest_check.py build/alengine build/VST3/Release out/rest | tee -a vst3.txt   # the sleeping engine and plug-ins (27 Dec)
           ASAN_OPTIONS=detect_leaks=0 python3 tools/native-lab/nb_vst3_late_add_check.py build-asan/alengine build/VST3/Release out/la | tail -1 | tee -a vst3.txt
           # Live's set list: the next song's plug-ins beside the ones that play, the change, a copy with the same plug-ins
           python3 tools/native-lab/nb_vst3_setlist_check.py build/alengine build/VST3/Release out/s | tee -a vst3.txt

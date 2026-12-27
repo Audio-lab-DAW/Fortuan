@@ -164,13 +164,13 @@ int main(int argc, char** argv) {
       for (auto& m : v) if (k < want.size() && m.label == want[k]) ++k;
       check(k == want.size(), what + ": every entry in the old order" + (k < want.size() ? " (missing or out of place: " + want[k] + ")" : ""));
     };
-    order(inst, {S->tracks[inst].name + " · instrument track", "Rename…", "Colour", "Change instrument…", "Add MIDI clip", "Add step sequencer clip here", "Follow chord lane", "Import audio…", "Mute", "Solo",
-                 "Duplicate track", "Spectrum overlay", "Freeze track…", "Bounce to audio track", "Add audio track below", "Add instrument track below…", "Export track as MIDI file…", "Groups, returns and sends", "Track controls…", "Archive track", "Delete track…"}, "instrument track");
-    order(aud, {S->tracks[aud].name + " · audio track", "Rename…", "Colour", "Import audio…", "Add MIDI clip", "Add instrument…", "Record computer audio", "Mute", "Solo", "Duplicate track", "Spectrum overlay", "Freeze track…",
+    order(inst, {S->tracks[inst].name + " · instrument track", "Rename…", "Colour", "Change instrument…", "Add MIDI clip", "Add step sequencer clip here", "Follow chord lane", "Import audio…", "Mute", "Solo", "Analyser of this track",
+                 "Duplicate track", "Freeze track…", "Bounce to audio track", "Add audio track below", "Add instrument track below…", "Export track as MIDI file…", "Groups, returns and sends", "Track controls…", "Archive track", "Delete track…"}, "instrument track");
+    order(aud, {S->tracks[aud].name + " · audio track", "Rename…", "Colour", "Import audio…", "Add MIDI clip", "Add instrument…", "Record computer audio", "Mute", "Solo", "Analyser of this track", "Duplicate track", "Freeze track…",
                 "Bounce to audio track", "Add audio track below", "Add instrument track below…", "Groups, returns and sends", "Track controls…", "Archive track", "Delete track…"}, "audio track");
-    order(grp, {S->tracks[grp].name + " · group", "Rename…", "Colour", "Import audio…", "Mute", "Solo", "Duplicate track", "Spectrum overlay", "Freeze track…", "Bounce to audio track", "Add audio track below",
+    order(grp, {S->tracks[grp].name + " · group", "Rename…", "Colour", "Import audio…", "Mute", "Solo", "Analyser of this track", "Duplicate track", "Freeze track…", "Bounce to audio track", "Add audio track below",
                 "Add instrument track below…", "Groups, returns and sends", S->tracks[grp].fold ? "Unfold group" : "Fold group", "Ungroup", "Track controls…", "Archive group (with its tracks)", "Delete group (with its tracks)…"}, "group");
-    order(ret, {S->tracks[ret].name + " · return track", "Rename…", "Colour", "Import audio…", "Mute", "Solo", "Duplicate track", "Spectrum overlay", "Freeze track…", "Bounce to audio track", "Add audio track below",
+    order(ret, {S->tracks[ret].name + " · return track", "Rename…", "Colour", "Import audio…", "Mute", "Solo", "Analyser of this track", "Duplicate track", "Freeze track…", "Bounce to audio track", "Add audio track below",
                 "Add instrument track below…", "Routing", "Add another return", "Track controls…", "Archive track", "Delete track…"}, "return");
     // on the screen: a right-click on a header, and on an empty part of a row
     {
@@ -590,9 +590,21 @@ int main(int argc, char** argv) {
       settle();
     }
 
-    // ---- the spectrum overlay
-    run(T(aid), "Spectrum overlay");
-    check(rest::openSpectra().size() == 1, "Spectrum overlay opens");
+    // ---- the analyser of a track
+    run(T(aid), "Analyser of this track");
+    settle();
+    check(A->analysers.list().size() == 1 && A->analysers.list()[0]->src == std::vector<std::string>({"@master", aid}), "Analyser of this track: the Master and that track");
+    {
+      bool ticked = false;
+      for (auto& m : menu(T(aid))) ticked |= m.label == "Analyser of this track" && m.checked;
+      check(ticked, "the entry has its tick while it shows");
+    }
+    run(T(aid), "Analyser of this track");
+    settle();
+    check(!A->analysers.isOpen(), "the same entry again closes it");
+    // ---- the spectrum window of earlier versions: nothing opens a new one, pinned ones still come back
+    rest::openSpectrum(*app, aid);
+    check(rest::openSpectra().size() == 1, "the earlier spectrum window opens");
     if (rest::openSpectra().size() == 1) {
       rest::SpectrumOverlay* o = rest::openSpectra()[0];
       settle();

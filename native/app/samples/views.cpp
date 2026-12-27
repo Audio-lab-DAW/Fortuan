@@ -686,6 +686,7 @@ std::string SampleBrowser::soundLine() const {
   }
   const auto p = fSound->progress();
   if (p.done >= p.total || fLib.todo() > 0) return "";  // first every sample gets its fingerprint; the foot says that already
+  if (fLib.held()) return "Waits for power";
   return "Listening " + thousands(p.done) + " of " + thousands(p.total);
 }
 
@@ -693,7 +694,7 @@ void SampleBrowser::footer() {
   using State = SoundSearch::State;
   const int todo = fLib.todo();
   std::string st = (treeMode() && fRows.empty() ? "" : std::to_string(fRows.size()) + " shown \xC2\xB7 ") + std::to_string(fLib.size()) + " samples";
-  if (todo) st += " \xC2\xB7 listening to " + std::to_string(todo) + " (only while stopped)";
+  if (todo) st += " \xC2\xB7 " + std::to_string(todo) + (fLib.held() ? " wait for power" : " to hear (only while stopped)");
   if (st != fStatus->text()) fStatus->setText(st);
   const State s = fSound ? fSound->state() : State::Unavailable;
   const bool ready = s == State::Ready;
@@ -701,7 +702,7 @@ void SampleBrowser::footer() {
   fSearch->tip = ready ? "Search by name, tag, kind, key or sound (dog, car alarm, rain)"
                        : "Search samples by name, tag, kind, key or sound (bright, dark, short\xE2\x80\xA6)";
   const std::string line = soundLine();
-  fMoves = todo > 0 || s == State::Downloading || s == State::Preparing || (ready && !line.empty());
+  fMoves = (todo > 0 && !fLib.held()) || s == State::Downloading || s == State::Preparing || (ready && !line.empty() && !fLib.held());
   const bool button = s == State::Off || s == State::Failed;
   if (line != fSoundText->text()) fSoundText->setText(line);
   fSoundText->setHidden(line.empty());

@@ -587,10 +587,31 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
 - `song/track_ops.cpp` holds the edits (duplicate with own ids and automation, groups, returns, freeze, bounce).
 - Freeze records the track through 421Thalamus' `bounce`. The recording replaces the clips; the live track is kept in `frz`
   (as in web projects) and comes back with Unfreeze. "Without effects" records before the effects, which stay live.
-- `rest/spectrum_overlay.cpp`: the engine's `eqspec` list also takes `trk:<track id>` and `trk:@master`; it works only while a
+- `rest/spectrum_overlay.cpp` (only for windows kept by earlier versions; the menu opens the Analyser, below): the engine's `eqspec` list also takes `trk:<track id>` and `trk:@master`; it works only while a
   window shows. It feeds from the meter hook and has no timer.
 - `ArrangeScreen::play` keeps ticking up to 3 s until the engine plays: before, a quick Stop and Play could leave the playhead still.
 - Test: `fortuan_native_trackmenu_test --out DIR [--song FILE]`.
+
+## The Analyser (Ilja's picks, 27 Dec 2026)
+
+`arrange/analyser.*`: `Analysers` holds the open ones and what the engine reports, `AnalyserView` is one, `AnaMini` the small picture in the bar.
+
+- **At rest** a floating analyser is only its pictures on a half see-through ground with round corners, and the names of its sources. The scale,
+  the pictures' names, the lines between them, the edge, the shadow and the resize corner come with the pointer; the curves never change their look.
+- **Its buttons** are a row of its own above the picture (`AnaRow`, the view's `ear`), below it where there is no room above: the sources, the six
+  pictures as words, three dots, the cross. It comes with the pointer on it or 16 points beside it, goes 0.4 s after (`wakeAt`), stays while
+  its menu is open or it is dragged, and shows for 2 s after opening. The picture never moves or changes its size for it, and nothing is laid out
+  while it slides. Away it is hidden: a press there goes to what is behind. "Fewer animations": it is just there.
+- Drag the picture: moves it. Drag a word in the row: another order. Right-click: pictures and the menu of the three dots. Escape closes it.
+- `pin` in the kept text means "Opens again next time" and nothing else; older kept texts load as before.
+- A docked strip (top, bottom, left, right) keeps its title row and icons, always there.
+- **Ways to it**: the small spectrum in the transport bar (`transport.spectrumMini`, the analyser grows out of it), the Map's corner and menu, the menu
+  bar, the key Shift+V (`view.spectrum`), a click on a track's level (Master and that track; again: closes) or on the Master's level (Master alone), the track menu
+  (`view.spectrumOverlay`), the loudness window, and a Pro EQ (`AppCore::analyserWithEq`, setting `analyser.withEq`): selecting it or a press in it
+  brings the analyser of its track, and it leaves with the EQ only if it came by itself and nobody touched it (`Analysers::come`, `leave`, `byHand`).
+- Cost: everything feeds from one `showSpectra` list, so the master is measured once. The small picture is drawn when a report came (30 a second),
+  never while nothing sounds, and asks for nothing while it is hidden.
+- Tests: `fortuan_native_loud_test` (`analyser`, `ways`).
 
 ## The Master lane (task RST-A, 22 Dec 2026)
 

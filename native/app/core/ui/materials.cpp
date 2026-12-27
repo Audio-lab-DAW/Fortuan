@@ -639,7 +639,7 @@ void Lit::button(const SkRect& r, Face f) {
 
 // ================================================================================================== textures, wells
 
-bool texturesOn = true;
+bool texturesOn = true, plainLook = false;
 
 void drawTexture(SkCanvas* c, const SkRRect& rr, Texture t, float amount) {
   if (!texturesOn || flatLook()) return;  // the flat look has no grain and no paper: a surface is one grey
@@ -699,7 +699,7 @@ bool MixerRate::due(Window* w, double t, double last) {
   return hz > 60 || !w || w->beat(t);
 }
 
-double MeterView::rate = 30;
+double MeterView::rate = 30, MeterView::cap = 0;
 bool MeterView::settling = false;
 float MeterView::fall = 0;
 int MeterView::maxGhosts = 6;
@@ -1508,11 +1508,13 @@ void Glass::paint(SkCanvas* c, const Ctx& x) {
   c->drawRRect(rr.makeOffset(0, 1), solid(SkColorSetARGB(50, 0, 0, 0)));
   c->save();
   c->clipRRect(rr, true);
-  auto blur = SkImageFilters::Blur(fBlur, fBlur, SkTileMode::kClamp, nullptr);
   SkRect b = bounds();
-  c->saveLayer(SkCanvas::SaveLayerRec(&b, nullptr, blur.get(), 0));
-  c->restore();
-  c->drawRect(b, solid(withAlpha(x.th.glass, tint)));
+  if (glassLook()) {
+    auto blur = SkImageFilters::Blur(fBlur, fBlur, SkTileMode::kClamp, nullptr);
+    c->saveLayer(SkCanvas::SaveLayerRec(&b, nullptr, blur.get(), 0));
+    c->restore();
+  }
+  c->drawRect(b, solid(withAlpha(x.th.glass, glassLook() ? tint : 1)));
   drawTexture(c, rr, Texture::Grain, 0.18f);
   // lit top edge, fading down the sides (the glass edge)
   SkPaint edge;

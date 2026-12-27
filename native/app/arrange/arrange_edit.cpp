@@ -3274,6 +3274,7 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
         fS->masterMenu({wr.left() + r.left(), wr.top() + r.bottom() + 2});
         return true;
       }
+      if (e.button == 0 && e.clicks < 2 && !e.mods && masterLevel().contains(p.x(), p.y())) { fMasterLevel = true; return true; }  // on release: the analyser
       if (e.button == 0) fS->selectMaster();
       if (e.clicks >= 2) fS->showInMixer(-1);
       return true;
@@ -3448,6 +3449,7 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
     }
     fDragTrack = ti;
     fStripPress = e.button == 0 && e.clicks == 1 && !e.mods && stripRect(ti).contains(p.x(), p.y());
+    fLevelPress = !fStripPress && e.button == 0 && e.clicks == 1 && !e.mods && levelAt(p) == ti;
     fP0 = p;
     return true;
   }
@@ -3508,7 +3510,14 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
     dragTo(p);
     return true;
   }
+  if (e.kind == PointerEvent::Up && fMasterLevel) {
+    fMasterLevel = false;
+    if (masterLevel().contains(p.x(), p.y())) fS->levelSpectrum(-1);
+    return true;
+  }
   if (e.kind == PointerEvent::Up) {
+    const int level = fLevelPress && !fMoved ? fDragTrack : -1;
+    fLevelPress = false;
     const int strip = fStripPress && !fMoved ? fDragTrack : -1;
     fStripPress = false;
     if (dragging()) dragEnd(true);
@@ -3517,6 +3526,7 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
       const SkRect w = winRect(), r = stripRect(strip);
       fS->trackColor(strip, {w.left() + r.right() + 4, w.top() + std::max(r.top(), View::area().top())});
     }
+    if (level >= 0 && level < (int)S->tracks.size()) fS->levelSpectrum(level);  // a click on its level: the Master and this track in the analyser
     invalidate();
     return true;
   }

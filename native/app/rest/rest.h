@@ -102,6 +102,7 @@ std::vector<PeNote> peFind(const std::vector<float>& mono, double sr);
 // steady-clock time in ns) and passes what its inputs receive to syncInput (seconds of a steady clock)
 struct SyncPort { std::string name; std::function<void(const unsigned char* b, int n, int64_t atNs)> send; };
 std::vector<SyncPort>& syncPorts();
+void syncHold(bool on);  // no clock, Start or time code goes out meanwhile (the performance test)
 void syncInput(const std::string& port, const unsigned char* b, int n, double tSec);
 uint64_t syncSent();  // clock and time code messages that went out so far (the MIDI Out light)
 void syncShutdown();  // the clock sender thread stops (AppCore teardown: before the MIDI system and the engine go)

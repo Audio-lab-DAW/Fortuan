@@ -7,6 +7,7 @@
 #   sound up     a step louder              sound down    a step quieter: the volume keys (programs/fortuan-awake.c)      sound is-quiet
 set -u
 V=/run/fortuan/disk/data/volume
+E=/run/fortuan/disk/data/eq
 level() { amixer -c "$1" sget Master 2>/dev/null | grep -oE '\[-?[0-9.]+dB\]' | head -1 | tr -d '[]'; }
 save() {
   local c id v; mkdir -p $V
@@ -31,9 +32,21 @@ quiet)
 save) save; exit 0 ;;
 watch) alsactl monitor 2>/dev/null | while IFS= read -r _; do while IFS= read -r -t 0.5 _; do :; done; save; done; exit 0 ;;
 esac
+# <card id> <settings>: a moment of silence goes through; a card that has just come may need a moment
+plays() { for _ in 1 2 3; do ALSA_CONFIG_PATH=/usr/share/alsa/alsa.conf:$2 timeout 5 aplay -q -D "out_$1" -t raw -f S16_LE -c 2 -r 48000 -s 480 /dev/zero 2>/dev/null && return; sleep 0.3; done; return 1; }
 # <card id> <device> <1: inside, 2: USB>: its volume is there and set before anything can play through it
 volume() {
-  local v; echo "pcm.out_$1 { type plug slave.pcm { type softvol slave.pcm \"plughw:CARD=$1,DEV=$2\" control { name \"Master Playback Volume\" card \"$1\" } min_dB -51.0 max_dB 0.0 resolution 256 } }" >> "$T"
+  local v vol="{ type softvol slave.pcm \"plughw:CARD=$1,DEV=$2\" control { name \"Master Playback Volume\" card \"$1\" } min_dB -51.0 max_dB 0.0 resolution 256 }" speakers=no
+  # Before the volume: the equalizer (programs/fortuan-eq.c), its settings kept in data/eq/<card>. The MacBook's own chip has
+  # tweeters and woofers on channels of their own. If the card doesn't play that way, it plays without.
+  grep -qs CS8409 /proc/asound/"$1"/codec* && speakers=yes
+  mkdir -p $E; chown fortuan: $E 2>/dev/null
+  [ $speakers = no ] || [ -s "$E/$1" ] || { printf '# MacBook speakers: Hz between woofers and tweeters\nsplit 2500\nend\n' > "$E/$1.new" && chown fortuan: "$E/$1.new"; mv "$E/$1.new" "$E/$1"; }
+  cp "$T" "$T.eq"
+  echo "pcm.out_$1 { type plug slave.pcm { type fortuan slave.pcm $vol file \"$E/$1\" card \"$1\" speakers $speakers } }" >> "$T.eq"
+  if [ -e "/run/fortuan/plain-$1" ]; then rm -f "$T.eq"
+  elif [ -e "/run/fortuan/seen-$1" ] || plays "$1" "$T.eq"; then mv "$T.eq" "$T"; else rm -f "$T.eq"; touch "/run/fortuan/plain-$1"; echo "no equalizer on $1" >&2; fi
+  grep -q "^pcm.out_$1 " "$T" || echo "pcm.out_$1 { type plug slave.pcm $vol }" >> "$T"
   [ -e "/run/fortuan/seen-$1" ] && [ -n "$(level "$1")" ] && return
   # opening it once makes the volume; what plays is a moment of silence. A card that has just come may need a moment
   for _ in 1 2 3 4 5 6; do
@@ -50,6 +63,7 @@ volume() {
   touch "/run/fortuan/seen-$1"
 }
 T=$(mktemp /run/fortuan/asound.XXXX)
+echo 'pcm_type.fortuan { lib "/usr/lib/fortuan-system/libasound_module_pcm_fortuan.so" }' > "$T"
 best= ; bestn=-1; mic= ; micn=-1   # mic: where recording comes from, a card with inputs (the USB one first)
 for c in /proc/asound/card[0-9]*; do
   [ -d "$c" ] || continue

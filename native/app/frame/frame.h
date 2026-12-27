@@ -39,7 +39,8 @@ class AppFrame {
   void begin();
   // After the first frame is possible: crash offer, session restore or the start screen.
   void showStartup();
-  std::string openFirst;  // a song the app was started with: opened when the start is done
+  // a song the system asks for (a double-click in Finder, Explorer or Files): at once, or when the start is done
+  void openFromSystem(const std::string& path);
   // Clean quit: saves settings and session, tells the crash guard. Safe to call twice.
   void shutdown();
 
@@ -90,12 +91,15 @@ class AppFrame {
   // (look.follow), with what is laid over it (look.safe, look.accentTrack).
   void applyLook();
   void liveView(bool on);           // the Live view opened or closed
+  void partsLive(bool on);          // Live with parts went on or off: black, while live.black says so
   void trackColor(uint32_t color);  // the selected track's colour (0 = none is selected)
   void useThemeCode(const ui::ThemeCode& c, const std::string& said);  // the theme of a code, with a line that says so
   bool themePicture(const std::string& path);  // a theme from a picture file (Settings > Look > Theme); false = it is none
   void saveSession();
   // Looks for a new version after the start and when the app comes to the front, at most every 4 hours; no timer.
   void checkUpdatesQuietly();
+  bool starting() const { return fStarting; }
+  std::function<bool()> jobsWait;    // true = the look for a new version nobody asked for waits (Energy saver)
   std::function<bool()> updateBusy;  // true = no window by itself now (playing, recording, benchmark)
 
  private:
@@ -111,12 +115,15 @@ class AppFrame {
   bool offerUpdate();           // opens the Updates window; false = not now
   double fUpdateLook = -1;
   bool fStarting = false;       // the splash is up: no look for updates yet
+  bool fStarted = false;        // the last song is back (or a fresh one is there)
+  std::vector<std::string> fOpenFirst;  // openFromSystem before that
   bool fOffer = false;          // a new version was found at a bad moment: its window is still to come
   ui::View* fClock = nullptr;
   void followDay(bool now);     // the theme of the half the computer is in; now = also when it did not change
   void offerThemes();           // the lists of look.dayTheme and look.nightTheme, the own themes too
   bool hueStep(double now);     // the accent on its way to the next track's hue
   int fWasDark = -2;
+  bool fParts = false;
   bool fLive = false, fLiveOwn = false;  // the Live view is open; a theme was picked there: Stage steps aside until it closes
   bool fSwitching = false;
   float fHue = -1, fHueFrom = -1, fHueTo = -1;  // the selected track's hue (-1 = the theme's own accent)

@@ -61,6 +61,23 @@ const std::vector<StepDef>& steps() {
   return s;
 }
 
+// ---- the heat test: the same thing with one setting after the other (processor, graphics; fortuan-pace.c)
+const std::vector<StepDef>& heatSteps() {
+  static const std::vector<StepDef> s = {
+      {"still.full", "Still, full speed", 24, "idle", "test full auto"},
+      {"still.rest", "Still, resting", 24, "idle", "test rest core"},
+      {"still.low", "Still, GPU lowest", 24, "idle", "test rest low"},
+      {"play.full", "Plays, full speed", 24, "play", "test full auto"},
+      {"play.even", "Plays, CPU chooses", 24, "play", "test even auto"},
+      {"play.core", "Plays, GPU low", 24, "play", "test full core"},
+      {"play.both", "Plays, both", 24, "play", "test even core"},
+      {"scroll.full", "Scrolls, full speed", 14, "scroll", "test full auto"},
+      {"scroll.both", "Scrolls, both", 14, "scroll", "test even core"},
+  };
+  return s;
+}
+constexpr double kHeatSettles = 4;  // seconds of a step before its readings count
+
 // ---- web 1.761 numbers (Mac mini M4, 4K at 240 Hz, zoom 1.85, look Full; the Chromium trace was on in those runs):
 // size, step, fps, worst 1 % frame ms, main thread ms per frame, freezes, CPU all (cores)
 namespace {
@@ -380,6 +397,8 @@ void B1Runner::start(const std::string& sizes, bool trace, bool quitAfter) {
   if (s == "all" || s.empty()) fSizes = {"light", "normal", "heavy"};
   else fSizes = {s};
   fDone.clear();
+  fSoundAt = -1;
+  if (silent) silent(true);
   fTrace = trace;
   fQuit = quitAfter;
   fRunning = true;
@@ -411,9 +430,19 @@ void B1Runner::stopRun() {
   if (!fRunning) return;
   fSizes.clear();
   if (fStage == Step) endStep(fNow);
+  if (fApp.arrangement()->playing()) fApp.arrangement()->stop();
   finishSize();
   fRunning = false;
   fStage = Idle;
+  ended();
+  fApp.ui().notify("Performance test stopped", 0);
+}
+
+void B1Runner::ended() {
+  fApp.ui().dropNote("bench");
+  paceSay("");
+  fSoundAt = std::max(fNow, fApp.ui().now()) + 3;  // the reverbs' tails end unheard, too
+  wakeAt(fSoundAt);
 }
 
 void B1Runner::frameBegins() {
@@ -471,7 +500,7 @@ void B1Runner::nextSize() {
   fSizes.erase(fSizes.begin());
   fCur = SizeResult{};
   fCur.size = size;
-  fCur.file = songDir() + "/bench-B1-" + size + ".421";
+  fCur.file = songDir() + "/bench-B1-" + (size == "heat" ? "normal" : size) + ".421";
   if (a->playing()) a->stop();
   for (ui::View* l : fApp.ui().layers()) fApp.ui().closeLayer(l);  // start screen, menus, notifications' layers
   fApp.showArrangement(true);
@@ -486,18 +515,20 @@ void B1Runner::nextSize() {
   }
   fCur.tracks = a->song() ? (int)a->song()->tracks.size() : 0;
   fStage = Loading;
-  fApp.ui().notify("Benchmark B1 · " + size + " · loading the song", 2);
+  // it stays for the whole run and does not move, so it costs no frame
+  fApp.ui().notify("bench", size == "heat" ? "Heat test, silent, 4 minutes. Hands off. Esc stops it" : "Performance test, silent. Esc stops it", 0, {{"Stop", [this] { stopRun(); }}});
 }
 
 void B1Runner::beginStep(double now) {
-  const StepDef& d = steps()[fStep];
+  const StepDef& d = list()[fStep];
   ui::ArrangeScreen* a = fApp.arrangement();
   StepResult r;
   r.key = d.key;
   r.name = d.name;
   // the native app's own steps; others come from ports (later stages) or are skipped
   auto it = fPorts.find(d.key);
-  bool own = r.key == "play" || r.key == "scroll" || r.key == "idle" || r.key == "mutesolo";
+  const std::string act = d.act();
+  const bool own = act == "play" || act == "scroll" || act == "idle" || act == "mutesolo";
   if (!own && it == fPorts.end()) {
     r.skipped = "not in the native app yet";
     fCur.steps.push_back(r);
@@ -505,6 +536,8 @@ void B1Runner::beginStep(double now) {
     return;
   }
   fCur.steps.push_back(r);
+  if (d.pace) paceSay(d.pace);
+  fHeat0 = Heat{};
   fT0 = now;
   fSlot = -1;
   fFrameFrom = fFrames.size();
@@ -540,9 +573,9 @@ void B1Runner::beginStep(double now) {
   };
   signpostStep(true, d.name);
   // no notification per step: its fade would be measured (the idle step must draw nothing)
-  if (r.key == "play") { a->follow = true; a->play(0); }
-  else if (r.key == "scroll") { a->follow = false; fScrollAt = -1; if (!a->playing()) a->play(a->beatNow()); }
-  else if (r.key == "idle") {
+  if (act == "play") { a->follow = true; a->play(0); }
+  else if (act == "scroll") { a->follow = false; fScrollAt = -1; if (!a->playing()) a->play(a->beatNow()); }
+  else if (act == "idle") {
     a->stop();
     a->follow = true;
     // the Play button's turn back into a triangle belongs to the Stop, not to the still screen that this step measures (as with
@@ -552,27 +585,28 @@ void B1Runner::beginStep(double now) {
     a->clock()->playing(false);
     a->clock()->settle();  // and the moon's way back into the T+
   }
-  else if (r.key == "mutesolo") { if (!a->playing()) a->play(a->beatNow()); }
+  else if (act == "mutesolo") { if (!a->playing()) a->play(a->beatNow()); }
   if (it != fPorts.end() && it->second.start) it->second.start();
   fStage = Step;
 }
 
 void B1Runner::endStep(double now) {
-  const StepDef& d = steps()[fStep];
+  const StepDef& d = list()[fStep];
   ui::ArrangeScreen* a = fApp.arrangement();
   auto it = fPorts.find(d.key);
   if (it != fPorts.end() && it->second.end) it->second.end();
-  if (std::string(d.key) == "mutesolo" && a->song()) {  // leave every track as it was
+  if (d.act() == "mutesolo" && a->song()) {  // leave every track as it was
     for (size_t i = 0; i < a->song()->tracks.size(); ++i) {
       if (a->song()->tracks[i].mute) a->toggleTrack((int)i, "mute");
       if (a->song()->tracks[i].solo) a->toggleTrack((int)i, "solo");
     }
   }
-  if (std::string(d.key) == "scroll") { a->follow = true; }
+  if (d.act() == "scroll") { a->follow = true; }
   signpostStep(false, d.name);
   fApp.ui().onInvalid = nullptr;
   StepResult& r = fCur.steps.back();
   r.wall = now - fT0;
+  if (fHeat0.ok()) r.heat = between(fHeat0, heatNow());
   std::vector<double> iv, ui, gpu;
   double dirty = 0, uiSum = 0;
   for (size_t i = fFrameFrom; i < fFrames.size(); ++i) {
@@ -703,14 +737,18 @@ void B1Runner::wake(double now) { if (advance(now)) animate(); }
 bool B1Runner::perFrame() const {
   if (fStage == Between) return true;
   if (fStage != Step) return false;
-  std::string k = steps()[fStep].key;
+  const std::string k = list()[fStep].act();
   auto it = fPorts.find(k);
   return k == "scroll" || k == "mutesolo" || (it != fPorts.end() && it->second.each);
 }
 
 bool B1Runner::advance(double now) {
   fNow = now;
-  if (!fRunning) return false;
+  if (!fRunning) {
+    if (fSoundAt >= 0 && now >= fSoundAt - 0.02) { fSoundAt = -1; if (silent) silent(false); }
+    else if (fSoundAt >= 0) wakeAt(fSoundAt);
+    return false;
+  }
   ui::ArrangeScreen* a = fApp.arrangement();
   switch (fStage) {
     case Loading:
@@ -728,9 +766,10 @@ bool B1Runner::advance(double now) {
       if (now - fT0 >= 2.0) { fStep = 0; beginStep(now); }
       break;
     case Step: {
-      const StepDef& d = steps()[fStep];
+      const StepDef& d = list()[fStep];
       double t = now - fT0;
-      std::string k = d.key;
+      const std::string k = d.act();
+      if (d.pace && !fHeat0.ok() && t >= kHeatSettles * stepScale) fHeat0 = heatNow();
       if (k == "scroll") {
         // the web's pattern in spirit: wheel scrolling right and down, then back, with a zoom in and out every 2 s
         // by the clock, not by the frame (23 Dec 2026): 0.6 beats and 6 points per 1/60 s, so a 240 Hz display does not
@@ -752,14 +791,20 @@ bool B1Runner::advance(double now) {
       break;
     }
     case Between:
-      if (fCur.size.empty() || fStep < 0 || fStep + 1 >= (int)steps().size()) {
+      if (fCur.size.empty() || fStep < 0 || fStep + 1 >= (int)list().size()) {
         if (!fCur.size.empty()) { if (a->playing()) a->stop(); finishSize(); }
         if (fSizes.empty()) {
           fRunning = false;
           fStage = Idle;
           if (a->playing()) a->stop();
-          std::string msg = "Benchmark done · report in " + (outDirOverride.empty() ? reportDir() : outDirOverride);
-          fApp.ui().notify(msg, 1);
+          ended();
+          if (!fDone.empty() && fDone.back().size == "heat") {
+            const std::string also = fDone.back().steps.empty() || !outDirOverride.empty() ? "" : heatPlace();
+            if (!also.empty()) frame::writeFileAtomic(also + "/" + fs::path(fLastPath).filename().string(), fLastReport);
+            ui::openDialog(fApp.ui(), "Heat test", heatPage(fDone.back()) + "\nTake a photo of this and send it to us" + (also.empty() ? "." : ", or send the file: macOS shows it on FORTUANSWAP, Fortuan performance reports."), {"Done"}, {});
+          } else {
+            fApp.ui().notify("Performance test done. Report in " + (outDirOverride.empty() ? reportDir() : outDirOverride), 1);
+          }
           if (!fLastReport.empty()) fApp.host().setClipboardText(fLastReport);
           if (fQuit) { fApp.frame().shutdown(); fApp.host().quit(); }
           return false;
@@ -780,7 +825,10 @@ bool B1Runner::advance(double now) {
   if (perFrame()) return true;
   double due = now + 0.1;  // Loading: look again soon
   if (fStage == Settle) due = fT0 + 2.0;
-  if (fStage == Step) due = fT0 + steps()[fStep].seconds * stepScale;
+  if (fStage == Step) {
+    due = fT0 + list()[fStep].seconds * stepScale;
+    if (list()[fStep].pace && !fHeat0.ok()) due = std::min(due, std::max(fT0 + kHeatSettles * stepScale, now + 1));
+  }
   wakeAt(std::max(due, now + 0.001));
   return false;
 }
@@ -795,7 +843,7 @@ std::string B1Runner::report(const SizeResult& r) const {
   char b[512];
   std::string o;
   static const std::unordered_map<std::string, std::string> sizeName = {
-      {"light", "Light (8 tracks)"}, {"normal", "Normal (24 tracks, like a real song)"}, {"heavy", "Heavy (64 tracks, with stress tracks)"}};
+      {"light", "Light (8 tracks)"}, {"normal", "Normal (24 tracks, like a real song)"}, {"heavy", "Heavy (64 tracks, with stress tracks)"}, {"heat", "Heat (24 tracks, one setting after the other)"}};
   auto sn = sizeName.find(r.size);
   const std::string label = h.buildLabel();
   o += "FORTUAN NATIVE BENCHMARK B1 · size " + (sn != sizeName.end() ? sn->second : r.size) + " · Fortuan Native " + shownVersion(app) +
@@ -835,6 +883,7 @@ std::string B1Runner::report(const SizeResult& r) const {
     l += pad(s.overloads < 0 ? "-" : std::to_string(s.overloads), 5, true) + pad(s.late < 0 ? "-" : std::to_string(s.late), 6, true) + "  " + fmt("%.0f", s.memStart) + ">" + fmt("%.0f", s.memEnd);
     o += l + "\n";
   }
+  if (r.size == "heat") o += "\n== HEAT\n" + heatReport(r) + "\n" + systemLines();
   if (!skipped.empty()) {
     o += "  not in the native app yet (skipped, no waiting): ";
     for (size_t i = 0; i < skipped.size(); ++i) o += (i ? ", " : "") + skipped[i];
@@ -915,6 +964,47 @@ std::string B1Runner::report(const SizeResult& r) const {
   return o;
 }
 
+// a row a step: watts of the processor, of the graphics chip, of the battery (charger out); hottest part; fans; clocks; share of
+// the time its idle cores spent in deep sleep; times a second something woke; frames kept up with; late sound buffers
+std::string B1Runner::heatReport(const SizeResult& r) const {
+  char b[256];
+  std::string o;
+  const Heat h = heatNow();
+  std::snprintf(b, sizeof b, "Fortuan %s · limit %s W · %s\n", shownVersion(fApp).c_str(), fmt("%.0f", h.limitW > 0 ? h.limitW : -1).c_str(), fApp.host().cardName().c_str());
+  o += b;
+  for (const auto& s : r.steps) {
+    const HeatStep& x = s.heat;
+    o += s.name + ": ";
+    if (x.secs <= 0) o += "no readings, ";
+    else {
+      o += "CPU " + fmt("%.1f", x.cpuW) + " W " + fmt("%.0f", x.cpuMhz) + " MHz, GPU " + fmt("%.1f", x.gpuW) + " W " + fmt("%.0f", x.gpuMhz) + " MHz, ";
+      if (x.batteryW > 0) o += "all " + fmt("%.1f", x.batteryW) + " W, ";
+      o += fmt("%.0f", std::max(x.cpuC, x.gpuC)) + " °C, fan " + fmt("%.0f", x.fan) + ", deep " + fmt("%.0f %%", x.deep) + ", wakes " + fmt("%.0f", x.interrupts) + "/s, ";
+      if (x.acpi > 50) o += "ACPI " + fmt("%.0f", x.acpi) + "/s, ";
+      if (x.slowed > 0) o += "slowed by heat " + fmt("%.0f", x.slowed) + "x, ";
+    }
+    o += fmt("%.0f", s.fps) + " fps, late " + std::to_string(std::max(0LL, s.overloads) + std::max(0LL, s.late)) + "\n";
+  }
+  return o;
+}
+
+// the same for the window at the end, a line a step: watts of processor + graphics chip, the hottest part, fans, frames. What
+// this computer does not say is left out
+std::string B1Runner::heatPage(const SizeResult& r) const {
+  std::string o = "Fortuan " + shownVersion(fApp) + "\n";
+  for (const auto& s : r.steps) {
+    const HeatStep& x = s.heat;
+    o += s.name + ":";
+    if (x.cpuW >= 0) o += " " + fmt("%.1f", x.cpuW) + (x.gpuW >= 0 ? " + " + fmt("%.1f", x.gpuW) : "") + " W,";
+    if (std::max(x.cpuC, x.gpuC) > 0) o += " " + fmt("%.0f", std::max(x.cpuC, x.gpuC)) + " °C,";
+    if (x.fan >= 0) o += " fan " + fmt("%.0f", x.fan) + ",";
+    o += " " + fmt("%.0f", s.fps) + " fps";
+    if (const long long late = std::max(0LL, s.overloads) + std::max(0LL, s.late); late > 0) o += ", " + std::to_string(late) + " late";
+    o += "\n";
+  }
+  return o;
+}
+
 std::string B1Runner::reportJson(const SizeResult& r) const {
   Json j = Json::object();
   const frame::FrameInfo& fi = fApp.frame().info;
@@ -934,6 +1024,14 @@ std::string B1Runner::reportJson(const SizeResult& r) const {
     x.set("engineLoad", s.engLoad).set("engineWorst", s.engWorst).set("overloads", (double)s.overloads).set("late", (double)s.late);
     x.set("memStartMB", s.memStart).set("memEndMB", s.memEnd);
     x.set("uiTicks", s.uiTick).set("uiLayout", s.uiLayout).set("uiPaint", s.uiPaint).set("uiPresent", s.uiPresent).set("uiWait", s.uiWait);
+    if (s.heat.secs > 0) {
+      const HeatStep& t = s.heat;
+      Json y = Json::object();
+      y.set("seconds", t.secs).set("cpuW", t.cpuW).set("gpuW", t.gpuW).set("batteryW", t.batteryW).set("cpuMhz", t.cpuMhz).set("gpuMhz", t.gpuMhz).set("gpuBusy", t.gpuBusy);
+      y.set("cores", t.cores).set("switches", t.switches).set("interrupts", t.interrupts).set("acpi", t.acpi).set("slowed", t.slowed).set("deep", t.deep);
+      y.set("cpuC", t.cpuC).set("gpuC", t.gpuC).set("fan", t.fan);
+      x.set("heat", std::move(y));
+    }
     x.set("layouts", s.layouts).set("songsSent", s.songsSent);
     Json wf = Json::array();
     for (const FrameRec& f : s.worst) {

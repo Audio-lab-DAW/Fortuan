@@ -76,7 +76,7 @@ std::string FileServices::placeSound(const SoundBuffer::Part& p, int track, doub
   if (buf.empty()) { fWin.notify("Sound could not be kept: " + err, 3); return ""; }
   const std::string len = midiwin::clockText(p.seconds), name = (p.input ? "Input · " : "Mix · ") + len;
   int on = -1;
-  if (track >= 0 && track < (int)s->tracks.size() && onAudioTrack(track)) {
+  if (track >= 0 && track < (int)s->tracks.size() && s->tracks[(size_t)track].sound() && !s->tracks[(size_t)track].frozen) {
     if (s->addAudioClip(track, buf, at, name, &on).empty()) return "";
   } else {
     // dropped: on a new track under the one it was dropped on. Kept: a new track after the selected one, where it was

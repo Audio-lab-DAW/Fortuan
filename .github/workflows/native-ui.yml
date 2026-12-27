@@ -114,6 +114,10 @@ jobs:
         run: |
           build/fortuan_native_settings_test --out nui-out/settings | tee settings.txt
           { echo "### Linux settings"; echo; echo '```'; tail -3 settings.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Energy saver (what it switches, the battery, the leaf, the playhead between two pictures)
+        run: |
+          build/fortuan_native_energy_test --out nui-out/energy | tee energy.txt
+          { echo "### Linux energy saver"; echo; echo '```'; tail -3 energy.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Arrangement (stage 6) - Fractals with its vocals, drawn, played on the test clock, zoomed, muted
         run: |
           cmake --build build --target almodel
@@ -298,6 +302,11 @@ jobs:
           set -o pipefail
           build/fortuan_native_lessons_test --out nui-out/lessons | tee lessons.txt
           { echo "### Linux lessons"; echo; echo '```'; grep -v '^ok' lessons.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Feedback (the window beside ?, what it sends, a server that is not there)
+        run: |
+          set -o pipefail
+          build/fortuan_native_feedback_test --out nui-out/feedback | tee feedback.txt
+          { echo "### Linux feedback"; echo; echo '```'; grep -v '^ok' feedback.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Tips (every tip played on the real arrangement, with its proof)
         run: |
           set -o pipefail
@@ -394,6 +403,7 @@ jobs:
           build/fortuan_native_set_list_test --out nui-out/set-list | tee set-list.txt
           build/fortuan_native_set_list_test --out nui-out/set-list-orbit --theme orbit | tee -a set-list.txt
           build/fortuan_native_set_list_test --out nui-out/set-list-sound --engine 1 | tee -a set-list.txt
+          build/fortuan_native_room_test --out nui-out/room | tee room.txt
           build/fortuan_native_live_stage_test --out nui-out/live-stage | tee live-stage.txt
           build/fortuan_native_live_stage_test --out nui-out/live-stage-orbit --theme orbit | tee -a live-stage.txt
           build/fortuan_native_live_stage_test --out nui-out/live-stage-sound --engine 1 | tee -a live-stage.txt
@@ -615,6 +625,7 @@ jobs:
           build/Release/fortuan_native_glass_test.exe --out nui-out/glass || bad="$bad glass"
           build/Release/fortuan_native_windowtop_test.exe --out nui-out/windowtop || bad="$bad windowtop"
           build/Release/fortuan_native_settings_test.exe --out nui-out/settings || bad="$bad settings"
+          build/Release/fortuan_native_energy_test.exe --out nui-out/energy || bad="$bad energy"
           build/Release/fortuan_native_layout_test.exe --out nui-out/layout --part controls || bad="$bad layout"
           build/Release/fortuan_native_devices_test.exe --out nui-out/devices --ids docs/ids-devices.txt || bad="$bad devices"
           build/Release/fortuan_native_plugins_test.exe --out nui-out/plugins || bad="$bad plugins"
@@ -646,6 +657,7 @@ jobs:
           build/Release/fortuan_native_liverec_test.exe --out nui-out/liverec --engine 0 || bad="$bad liverec"
           build/Release/fortuan_native_section_mix_test.exe --out nui-out/section-mix || bad="$bad section-mix"
           build/Release/fortuan_native_lessons_test.exe --out nui-out/lessons || bad="$bad lessons"
+          build/Release/fortuan_native_feedback_test.exe --out nui-out/feedback || bad="$bad feedback"
           build/Release/fortuan_native_tips_test.exe --out nui-out/tips || bad="$bad tips"
           build/Release/fortuan_native_workshop_test.exe --out nui-out/workshop || bad="$bad workshop"
           build/Release/fortuan_native_ease_test.exe --out nui-out/ease || bad="$bad ease"
@@ -824,6 +836,9 @@ jobs:
             F=$(ls -t ~/Library/Logs/DiagnosticReports/Fortuan*Native*.ips 2>/dev/null | head -1); [ -z "$F" ] || head -c 6000 "$F"; exit 1;; esac
           W=$(cat nui-out/window/window.json 2>/dev/null || echo "no window on this machine"); echo "window: $W"
           { echo "### Mac window"; echo; echo '```'; echo "$W"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: A song opens with a double-click (GitHub's Macs only)
+        if: runner.environment == 'github-hosted'
+        run: tools/native-app/mac/test_open_song.sh "nui-out/Fortuan Native.app" tools/test-songs/Fractals_remake.421
       - name: Package
         run: |
           ditto -c -k --keepParent "nui-out/Fortuan Native.app" Fortuan-Native-mac-universal.zip

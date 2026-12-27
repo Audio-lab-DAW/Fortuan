@@ -314,7 +314,8 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
             if (outFirst(infoChannels())) { std::fill(L.begin(), L.end(), 0.f); std::fill(R.begin(), R.end(), 0.f); }   // the cable (and the recording) is on 1 and 2
             nullLoop(self->dev, L.data(), R.data(), n);   // task NB, recording: the loop-back input
             if (r->recording) { r->rec.sr = (int)rate; for (uint32_t i = 0; i < n; i++) { r->rec.data.push_back(L[i]); r->rec.data.push_back(R[i]); } }
-            next += std::chrono::nanoseconds((int64_t)(1e9 * n / rate));
+            static const double off2 = getenv("AL_NULL_PPM2") ? atof(getenv("AL_NULL_PPM2")) * 1e-6 : 0;   // tests: the second card's crystal is this much faster
+            next += std::chrono::nanoseconds((int64_t)(1e9 * n / (rate * (self->dev == 2 ? 1 + off2 : 1))));
             auto now = clk::now();
             if (next < now - std::chrono::milliseconds(50)) { self->overloads++; next = now; }   // fell far behind: count it, as the HAL does
             std::this_thread::sleep_until(next);
