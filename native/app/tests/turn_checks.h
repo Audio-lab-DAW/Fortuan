@@ -76,6 +76,7 @@ void testTurn(Rig& R) {
   wait();
   const song::Clip* k = R.clip("m1");
   check(k && !k->midi && !k->buf.empty() && k->start == 0 && k->len == 4 && k->front && S->tracks.size() == tracks && S->tracks[2].clips.size() == 2, "Cmd+B: the clip is audio now, in its place on its track");
+  check(S->tracks[2].clips[0].id == "m1", "it lies over and under the same clips as before");
   check(k && !k->mute && k->name == "Notes" && k->join == 0 && steps() == n0 + 1 && R.A->selected() == std::vector<std::string>{"m1"}, "same name, still selected, one undo step");
   if (gEngine && k) check(peak(S, k->buf) > .01, "and it sounds");
   const std::string buf = k ? k->buf : "";

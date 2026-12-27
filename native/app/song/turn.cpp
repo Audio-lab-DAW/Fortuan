@@ -248,8 +248,10 @@ bool Song::turnClips(const std::vector<TurnTo>& L, const char* label, std::vecto
     }
     const Value C = t.root().get("tracks").at((size_t)ti).get("clips");
     std::vector<Value> cl;
-    for (size_t i = 0; i < C.size(); ++i) if (!gone.count(text(C.at(i).get("id")))) cl.push_back(C.at(i));
-    for (const Value& c : out) { cl.push_back(c); if (now) now->push_back(text(c.get("id"))); }
+    size_t at0 = std::string::npos;  // in the place of the first one: which clip lies over which stays
+    for (size_t i = 0; i < C.size(); ++i) if (!gone.count(text(C.at(i).get("id")))) cl.push_back(C.at(i)); else at0 = std::min(at0, cl.size());
+    cl.insert(cl.begin() + (long)std::min(at0, cl.size()), out.begin(), out.end());
+    if (now) for (const Value& c : out) now->push_back(text(c.get("id")));
     t.set({Seg::key(fm::key("tracks")), Seg::idx((uint32_t)ti), Seg::key(fm::key("clips"))}, fm::makeArr(std::move(cl)));
     any = true;
   }
@@ -300,8 +302,9 @@ bool Song::placeTurned(const std::vector<Turned>& L, const char* label, std::vec
     c.set(fm::key("turn"), T.build());
     const Value f = ownFrom(c.build(), b.from[0]), C = t.root().get("tracks").at((size_t)ti).get("clips");
     std::vector<Value> cl;
-    for (size_t i = 0; i < C.size(); ++i) if (!gone.count(text(C.at(i).get("id")))) cl.push_back(C.at(i));
-    cl.push_back(f);
+    size_t at0 = std::string::npos;
+    for (size_t i = 0; i < C.size(); ++i) if (!gone.count(text(C.at(i).get("id")))) cl.push_back(C.at(i)); else at0 = std::min(at0, cl.size());
+    cl.insert(cl.begin() + (long)std::min(at0, cl.size()), f);
     if (now) now->push_back(text(f.get("id")));
     t.set({Seg::key(fm::key("tracks")), Seg::idx((uint32_t)ti), Seg::key(fm::key("clips"))}, fm::makeArr(std::move(cl)));
     any = true;
