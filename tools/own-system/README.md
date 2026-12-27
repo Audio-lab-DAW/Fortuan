@@ -75,8 +75,14 @@ asked, never starts anything by itself, and works on the inside disk, an outside
 
 ## On the release page
 
-Run the workflow "Own system" by hand on `main` with `release_tag` (a tag, or `latest`): when every check has passed, it puts
-`Fortuan-OS-MacBook.img.xz` on that release and writes the page's table again. A new release needs a new run. It is a test
+Every release brings its own Fortuan OS (Ilja, 27 December 2026). The publishing run (`native-ui.yml`) starts "Own system" on `main`
+with the release's tag and its own run number, so exactly the published Linux package goes in. When every check has passed, about 15
+minutes later, `Fortuan-OS-MacBook.img.xz` (also what installed copies fetch), `Fortuan-OS-MacBook.zip` (for the Mac app) and their
+checksums are on the release, and the page's table is written again. Then the job "page" does what an installed copy does: it fetches
+the new version from the public page and restarts into it. Until the image is there, an installed copy says that the version is out
+but not yet for Fortuan OS. If a check fails, the release has no image: look why, then run it again by hand on `main` with
+`release_tag` (a tag, or `latest`) and `app_run`. For a link that stays right use `releases/latest/download/Fortuan-OS-MacBook.img.xz`:
+an older release goes away when a new one comes. It is a test
 build: Ilja chose on 26 December 2026 to publish it before its first start on a real MacBook.
 
 It is made from Ubuntu's packages, changed, and is not Ubuntu nor approved by Canonical; it calls itself Fortuan OS.

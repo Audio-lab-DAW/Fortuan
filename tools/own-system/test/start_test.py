@@ -6,6 +6,7 @@ start part, a macOS part, a part FORTUAN made in Disk Utility); the installer ru
 byte for byte afterwards; then the computer starts from its inside disk without the stick.
 update: a new version from a pretended release page, with a wrong checksum, the power gone halfway, one that can't start,
 and a good one; then back to the version before.
+page: (with --deb, needs the internet) the image fetches what the public release page holds and restarts into it.
 first: the first start after the Mac app (its two parts, no stick).
 files: drives that are plugged in, ejected and pulled out, the part shared with macOS, plug-ins, and sharing with another computer.
 The image itself is never written to (the machine works on a layer on top). Pictures and result.json go to the out folder.
@@ -507,6 +508,31 @@ if 'update' in do and not a.deb:
     finally:
         m.end()
     os.remove(disk)
+if 'page' in do and a.deb:
+    m = Machine('page', check='fortuan.check=page', size=14, net='user,model=virtio-net-pci')
+    try:
+        end = time.time() + 900; text = ''; said = {}
+        while time.time() < end and m.p.poll() is None:
+            time.sleep(2); text = open(m.serial, errors='replace').read() if os.path.exists(m.serial) else ''; said = dict(re.findall(r'\bCHECK (\S+) (\w*)', text))
+            if said.get('page-get', '0') != '0': break
+            # versions before 1.866 have no updater and no word for this check: there it ends once Fortuan itself runs in them
+            v = re.search(r'LOG page: DONE=([\d.]+)', text)
+            if v and tuple(map(int, v[1].split('.'))) < (1, 866) and 'page-lines' in said:
+                r = m.report() or {}
+                if r.get('slot') == 'b' and r.get('program_up', 0) > 20: break
+        if m.p.poll() is None: m.picture('9-page')
+        r = m.report() or {}; seen['page'] = [said, r]
+        for l in re.findall(r'LOG ((?:page|net): .*)' if said.get('page-get') != '0' else r'LOG (page: .*)', text): print('      ' + l.strip()[:230])
+        v = (re.search(r'LOG page: DONE=([\d.]+)', text) or [0, ''])[1]
+        check(said.get('page-look') == '0', 'the public release page offers a newer Fortuan OS')
+        check(said.get('page-get') == '0' and said.get('page-lines') == 'fortuan_a_conf_fortuan_b_3_conf', 'it is fetched, checked and put beside the running one', f"{v} {said.get('page-lines')}")
+        if v and tuple(map(int, v.split('.'))) < (1, 866):
+            check(r.get('slot') == 'b' and r.get('program', '').startswith(v) and r.get('program_up', 0) > 20, 'and Fortuan runs from there after the restart', f"{r.get('program')}")
+        else:
+            check(v and said.get('page-b', '').startswith(v.replace('.', '_')), 'the computer restarts into it', said.get('page-b'))
+            check(said.get('page-kept') == 'fortuan_a_conf_fortuan_b_conf', 'Fortuan runs steadily there, so it is kept', said.get('page-kept'))
+    finally:
+        m.end()
 if 'first' in do and not a.deb:
     import zipfile
     t = f'{out}/one'; fat(t + '.efi', 300, 'EFI', {'EFI/APPLE/EMBEDDEDOS/FDRData': os.urandom(300000)})

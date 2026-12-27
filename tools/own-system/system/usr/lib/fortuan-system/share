@@ -75,13 +75,19 @@ def cable(x):   # a network socket, also one on USB; not Wi-Fi, and never the li
     return True
 
 
+def way_out():   # the address comes a moment before the way to the internet
+    for _ in range(20):
+        if run('ip', '-4', 'route', 'show', 'default').stdout.strip(): return
+        time.sleep(0.5)
+
+
 def net():
-    if address(): return True
+    if address(): way_out(); return True
     for x in filter(cable, sorted(os.listdir('/sys/class/net'))):
         run('nmcli', 'device', 'set', x, 'managed', 'yes')
         for _ in range(3):   # it takes a moment until the card is up and sees its cable
             time.sleep(1); r = run('nmcli', '--wait', '20', 'device', 'connect', x)
-            if not r.returncode and address(): return True
+            if not r.returncode and address(): way_out(); return True
         print(r.stdout.strip(), file=sys.stderr)
     return False
 
