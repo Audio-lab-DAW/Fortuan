@@ -50,7 +50,7 @@ jobs:
           - { program: updates, only: 'update,first' }
           - { program: files, only: files --net }
           - { program: web, only: web }
-          - { program: Fortuan, only: 'start,unplug,power,repair,simple,web' }
+          - { program: Fortuan, only: 'start,unplug,power,repair,simple,web,swipe' }
     env:
       GH_TOKEN: ${{ github.token }}
     steps:

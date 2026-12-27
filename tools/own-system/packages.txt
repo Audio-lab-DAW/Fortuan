@@ -74,6 +74,7 @@ xz-utils
 libxcursor1
 adwaita-icon-theme   # the pointer's shapes, big enough for a sharp screen
 libxi6
+libxcomposite1
 libxrandr2
 libxss1
 libxfixes3

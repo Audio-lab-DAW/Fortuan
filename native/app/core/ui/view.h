@@ -330,7 +330,11 @@ class Window {
   bool linesMove(double now) const { return now - fLineAt < 0.25 && now >= fLineAt; }  // an overlay's line moved a moment ago
   // one colour filter over the whole picture (Night, dim when idle), on the copy to the screen: nothing is painted again
   void setVeil(sk_sp<SkColorFilter> f) { if (f == fVeil) return; fVeil = std::move(f); fPresent = true; fHost.requestFrame(); }
+  const sk_sp<SkColorFilter>& veil() const { return fVeil; }
   bool veiled() const { return fVeil != nullptr; }
+  // the copy to the screen, while desktops slide (core/desktops.h): true = it has drawn. live(x) puts the picture of now there
+  std::function<bool(SkCanvas* target, const std::function<void(float x)>& live)> slide;
+  sk_sp<SkImage> still() const;             // the picture of now, whole window (null before the first frame)
   void presentNext() { fPresent = true; }  // the next frame is presented even when nothing changed
   // Draws into the window's surface. `full` forces a whole redraw (tests compare it with the dirty-area result).
   void draw(SkCanvas* target, int widthPx, int heightPx, float scale, double now, bool full = false);

@@ -22,6 +22,7 @@
 #include "include/core/SkRegion.h"
 #include "include/core/SkPicture.h"
 #include "include/core/SkPictureRecorder.h"
+#include "include/core/SkImage.h"
 #include "include/core/SkSurface.h"
 #include "yoga/Yoga.h"
 
@@ -1296,8 +1297,17 @@ void Window::present(SkCanvas* target, double now) {
   SkPaint copy;
   copy.setBlendMode(SkBlendMode::kSrc);  // a plain copy, no blending
   if (fVeil) copy.setColorFilter(fVeil);
-  fBacking->draw(target, 0, 0, SkSamplingOptions(), &copy);
-  if (!fOverlays.empty()) paintOverlays(target, Ctx{fTheme, fText, now});
+  const auto live = [&](float dx) {
+    fBacking->draw(target, dx, 0, SkSamplingOptions(), &copy);
+    if (fOverlays.empty()) return;
+    target->save();
+    target->translate(dx, 0);
+    target->clipRect(SkRect::MakeIWH(fBacking->width(), fBacking->height()));
+    paintOverlays(target, Ctx{fTheme, fText, now});
+    target->restore();
+  };
+  if (slide && slide(target, live)) return;
+  live(0);
   if (!fRings.empty() || fSpotLeft > 0 || fSpotUntil >= 0) paintMarks(target, now);
 }
 
@@ -1483,6 +1493,8 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
   }
   present(target, now);
 }
+
+sk_sp<SkImage> Window::still() const { return fBacking ? fBacking->makeImageSnapshot() : nullptr; }
 
 // ---- hit testing and input
 

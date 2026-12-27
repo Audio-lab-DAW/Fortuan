@@ -1953,6 +1953,16 @@ void MixerPanel::open(bool on) {
   if (window()) window()->invalidateAll();
 }
 
+void MixerPanel::setDesk(bool on) {
+  if (on == fDesk) return;
+  fDesk = on;
+  fMoving = fResizing = fResizingW = false;
+  if (hidden()) return;
+  fitArea();
+  relayout();
+  if (window()) window()->invalidateAll();
+}
+
 std::vector<MenuItem> MixerPanel::newReturnItems(int tr) {
   std::vector<MenuItem> items;
   MixerPanel* P = this;
@@ -2461,21 +2471,22 @@ void MixerPanel::optsChanged() {
       setPanelHeight(fHeight - (fCableGrew >= 0 ? fCableGrew : fLane->bounds().height()));
       fCableGrew = -1;
     }
-    if (onPlace) onPlace(fX, fY, fW, fHeight);
+    if (onPlace && !fDesk) onPlace(fX, fY, fW, fHeight);
   }
   // switched on in a very low Mixer: it grows until the channels have room for it
   if (std::exchange(fImpactOn, opts.impact) != opts.impact && opts.impact && !hidden() && fMaster && fMaster->bounds().height() < 205) {
     setPanelHeight(fHeight + 205 - fMaster->bounds().height());
-    if (onPlace) onPlace(fX, fY, fW, fHeight);
+    if (onPlace && !fDesk) onPlace(fX, fY, fW, fHeight);
   }
   strip::tileLook = opts.tileLook;
+  if (fDesk) fitArea();
   placeAll();
   if (onOpts) onOpts(opts);
   impactStep(true);
 }
 
 void MixerPanel::setPanelHeight(float h) {
-  float maxH = std::max(120.f, room().height() - fY - tabH() - 6);
+  float maxH = std::max(120.f, room().height() - fY - tabH() - (fDesk ? 0 : 6));
   fHeight = std::clamp(h, 110.f, maxH);
   height(fHeight + tabH());
   ++resizes;
@@ -2581,6 +2592,7 @@ void MixerPanel::clampScroll() {
 }
 
 float MixerPanel::panelWidth() const {
+  if (fDesk) return std::max(kLeastW, parent()->frame().width());
   const float room = std::max(kLeastW, parent()->frame().width() - fX - 10);
   if ((opts.meters || wideView()) && fW > 0) return std::min(fW, room);  // these fill any width: the channels or the panel grow
   const float maxW = std::min(fullWidth(), room);
@@ -2663,6 +2675,12 @@ void MixerPanel::setPlace(float x, float y, float w, float h) {
 void MixerPanel::fitArea() {
   const SkSize a = room();
   fFitFor = a;
+  if (fDesk) {
+    fX = fY = 0;
+    clampPlace();
+    setPanelHeight(a.height() - tabH());
+    return;
+  }
   fX = fWish.x; fY = fWish.y; fW = fWish.w; fHeight = fWish.h;
   // too low: it moves up first, then it gets shorter (the strips leave out parts); too narrow: it moves left, then narrower
   fY = std::min(fY, std::max(0.f, a.height() - fHeight - 6));
@@ -2839,12 +2857,13 @@ void MixerPanel::covers(std::vector<SkRRect>& out) const {
   if (fHeader) fHeader->covers(out);  // and its pills while they are out
 }
 
-bool MixerPanel::hitSelf(SkPoint p) const { return p.y() >= edgeY(); }
+bool MixerPanel::hitSelf(SkPoint p) const { return fDesk || p.y() >= edgeY(); }
 
 void MixerPanel::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   SkRect b = bounds();
   if (fFitFor != room()) animate();  // placed on the next frame, never while drawing
+  if (fDesk) c->drawRect(b, fillP(th.bg));  // beside its tab and its round corners there is nothing of the song
   const SkPath win = outline(0);
   // a soft shadow (three flat outlines, no blur: cheap on every partial frame; none in the flat look) and the floating window's body with its tab
   for (int i = th.flat ? 0 : 3; i >= 1; --i) c->drawPath(win, strokeP(withAlpha(SK_ColorBLACK, i == 3 ? 0.07f : 0.1f), i * 5.f));
@@ -2926,6 +2945,7 @@ void MixerPanel::paintOver(SkCanvas* c, const Ctx& x) {
 bool MixerPanel::pointer(const PointerEvent& e, SkPoint p) {
   const SkRect wr = winRect();
   if (e.kind == PointerEvent::Down) {
+    if (fDesk) return true;
     const SkRect b = bounds();
     const bool corner = p.x() > b.right() - 14 && p.y() > b.bottom() - 14;
     if (corner || rightGrip().contains(p.x(), p.y())) {

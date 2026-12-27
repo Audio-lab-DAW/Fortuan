@@ -46,6 +46,8 @@ namespace splice { class SplicePage; class Client; }
 namespace dev { class DragMark; }
 namespace ui { class StashPage; }
 class SoundPage;
+class Desktops;
+class DeskSystem;
 class RoomFix;
 class SoundCards;
 namespace clipfx { class ClipFx; class ClipDock; }
@@ -243,6 +245,9 @@ class AppCore {
   tbar::Bar* touchBar() { return fBar.get(); }
   void setTouchBar(std::unique_ptr<tbar::Strip> s);     // nullptr = this computer has none
 
+  Desktops* desktops() const { return fDesktops.get(); }  // Fortuan OS: null elsewhere (core/desktops.h)
+  void setDesktops(std::unique_ptr<DeskSystem> s);
+
   void endNow();                // the system or a script ends the app: unsaved changes into the autosave, then a clean end (no question)
  private:
   bool hudPointer(const PointerEvent& e);  // task MWA: drag it, double-click = simple / full, right-click = its menu
@@ -384,6 +389,7 @@ class AppCore {
   bool fHadFile = false;    // the song had a file then
   std::string fListenMode = "stereo";
   bool fDim = false;  // the Mixer's Dim: speakers 15 dB down, until the app closes
+  std::unique_ptr<Desktops> fDesktops;
   Host& fHost;
   TextKit fText;
   ui::Window fUi;
