@@ -184,6 +184,7 @@ do {
     if halfway(inv) == nil { forgetRecord() }  // an old one must never speak for a later day
     if halfway(inv) == nil, let made = madeParts(home) {
       guard made.own.id == p.target else { throw Reason(stringLiteral: "The room is not as it was made. Nothing was changed.") }
+      if let b = firstBlock(home.id), !isPlain(b) { throw Reason(stringLiteral: "This disk has a second, older list of parts, as for Windows. Fortuan OS would not start from it. Nothing was changed.") }
       holdOn()
       try fill(made.start, own: made.own, with: files)
       say("DONE", 1)
@@ -200,7 +201,7 @@ do {
       for l in left { try mustBeBlank(l.part) }  // all of them before the first one is erased
       say("Finishing the parts", 0.4)
       for l in left {
-        try mustBeBlank(l.part)
+        do { try mustBeBlank(l.part) } catch let r as Reason { throw Reason(stringLiteral: r.text.replacingOccurrences(of: " Nothing was changed.", with: "")) }
         guard isShut(l.part) else { throw Reason(stringLiteral: "Something in Fortuan's room is open. Close it and try again.") }
         print(run(l.command).words)
       }

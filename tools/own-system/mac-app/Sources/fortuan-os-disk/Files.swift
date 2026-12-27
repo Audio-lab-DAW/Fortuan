@@ -32,14 +32,19 @@ func unpacked(_ zip: URL, sha: String) throws -> Files {
   } catch { f.remove(); throw error }
 }
 
+/// A folder that only root can enter.
+private func privateRoom() throws -> String {
+  let room = statusFolder + "/private"
+  try? FileManager.default.createDirectory(atPath: room, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700, .ownerAccountID: 0])
+  var st = stat()
+  guard lstat(room, &st) == 0, st.st_mode & S_IFMT == S_IFDIR, st.st_uid == 0, st.st_mode & 0o077 == 0 else { throw Reason("Install the Fortuan OS app again.") }
+  return room
+}
 /// Opens a part in a folder that only root can enter, so no other program can put a link or a file of its own in the way.
 /// Fortuan's own part may be ExFAT when it was made by hand; it is only looked at then.
 /// `force`: macOS may be made to let go of it; only once nobody else's files can be in it. `look`: nothing is written to it.
 private func opened(_ p: Part, force: Bool, look: Bool = false) throws -> String {
-  let room = statusFolder + "/private", at = room + "/" + p.id
-  try? FileManager.default.createDirectory(atPath: room, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700, .ownerAccountID: 0])
-  var st = stat()
-  guard lstat(room, &st) == 0, st.st_mode & S_IFMT == S_IFDIR, st.st_uid == 0, st.st_mode & 0o077 == 0 else { throw Reason("Install the Fortuan OS app again.") }
+  let at = try privateRoom() + "/" + p.id
   for turn in 0..<5 {
     guard shut(p, force: force) else { throw Reason(stringLiteral: "Something in the part \(p.name) is open. Close it and try again.") }
     // a copy that was cut off can leave a mark that keeps the part from being opened; this one is Fortuan's own
@@ -124,7 +129,12 @@ func mustBeBlank(_ p: Part) throws {
   let i = ask("/usr/sbin/diskutil", ["info", "-plist", p.id]).flatMap { (try? PropertyListSerialization.propertyList(from: $0, options: [], format: nil)) as? [String: Any] }
   guard let info = i, info["DiskUUID"] as? String == p.uuid else { throw Reason(stringLiteral: "The part \(p.id) is another one now. Nothing was changed.") }
   switch begins(b, size: p.size) {
-  case .rest: return
+  case .rest:
+    // no longer whole, but macOS may still open it, and then somebody can have put a file in
+    let at = try privateRoom() + "/" + p.id
+    defer { _ = shut(p, force: false); cleared(p) }
+    guard mkdir(at, 0o700) == 0 || errno == EEXIST else { throw Reason("Install the Fortuan OS app again.") }
+    if ["msdos", "exfat"].contains(where: { did("/sbin/mount", ["-t", $0, "-o", "rdonly,nobrowse,nosuid,nodev,noexec", "/dev/" + p.id, at]) }) || !isShut(p) { try mustBeEmpty(p) }
   case .nothing:
     guard (info["FilesystemType"] as? String ?? "").isEmpty else { throw Reason(stringLiteral: "The part \(p.id) may hold files. Look at it in Disk Utility. Nothing was changed.") }
   case .format: try mustBeEmpty(p)  // stops when it does not open

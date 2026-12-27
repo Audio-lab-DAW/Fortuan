@@ -170,12 +170,13 @@ for p in d["Partitions"]:
 print("end")' "$PART"
 }
 blank() { diskutil unmount "$1" >/dev/null 2>&1; sudo dd if=/dev/zero of="/dev/r$1" bs=1m count=64 2>/dev/null; sudo diskutil unmount "$1" >/dev/null 2>&1; }
+mkdir -p "$W/n"
 nameless() {  # part program options: a format without a name, and a song in it
   diskutil unmount "$1" >/dev/null 2>&1; sudo "${@:2}" "/dev/r$1" >/dev/null || echo "FAIL  ${*:2}"; mkdir -p "$W/n"; sudo mount -t "$KIND" "/dev/$1" "$W/n"; echo mine | sudo tee "$W/n/song.421" >/dev/null; sudo umount "$W/n"
 }
 song_in() { diskutil unmount "$1" >/dev/null 2>&1; sudo mount -t "$KIND" -o rdonly "/dev/$1" "$W/n"; cat "$W/n/song.421"; sudo umount "$W/n"; }
 go_on() { P=$(inside look | python3 -c 'import json,sys;print(next((p["target"] for p in json.load(sys.stdin)["places"] if p["kind"]=="part" and not p["no"]),""))'); [ -n "$P" ] && inside fill "$P" "$ZIP" "$ZS" "$(inside plan part "$P" 0)" 2>&1 | tail -2; }
-given later FAT32; MACS=$(macs); N=$(note); inside fill "$PART" "$ZIP" "$ZS" "$(inside plan part "$PART" 0)" | tail -1
+given later FAT32; MACS=$(macs); N=$(note); diskutil unmount "$PART" >/dev/null; sudo dd if="/dev/r$PART" of="$W/old" bs=1m count=64 2>/dev/null; diskutil mount "$PART" >/dev/null; inside fill "$PART" "$ZIP" "$ZS" "$(inside plan part "$PART" 0)" | tail -1
 has "nothing stays written down afterwards" "$(ls "$NOTE" 2>&1)" "No such file"
 blank "${D}s5"; sudo tee "$NOTE" >/dev/null <<<"$N"; inside look
 open_part "$D" FORTUAN; echo mine | sudo tee "$W/m/song.421" >/dev/null; shut_part
@@ -183,6 +184,13 @@ has "a song in FORTUAN stops it" "$(go_on)" "There are files in the part"
 is "and it stays" "$(open_part "$D" FORTUAN; cat "$W/m/song.421"; sudo rm "$W/m/song.421"; shut_part)" mine
 sudo tee "$NOTE" >/dev/null <<<"$N"; KIND=exfat; nameless "${D}s5" newfs_exfat; diskutil info "${D}s5" | grep "Volume Name"; sleep 1; go_on
 is "a song in the shared part without a name stays" "$(song_in "${D}s5")" mine
+# the beginning of the old, larger part where the first new one begins
+blank "${D}s5"; blank "${D}s3"; sudo dd if="$W/old" of="/dev/r${D}s3" bs=1m 2>/dev/null; sudo tee "$NOTE" >/dev/null <<<"$N"; diskutil info "${D}s3" | grep "Volume Name"
+if sudo mount -t msdos "/dev/${D}s3" "$W/n"; then
+  echo "macOS opens the beginning of the old part"; echo mine | sudo tee "$W/n/song.421" >/dev/null; sudo umount "$W/n"; go_on; KIND=msdos; is "a song in it stays" "$(song_in "${D}s3")" mine
+  sudo mount -t msdos "/dev/${D}s3" "$W/n"; sudo rm "$W/n/song.421"; sudo umount "$W/n"
+else echo "macOS does not open the beginning of the old part"; fi
+has "without a file it is finished" "$(go_on)" "100 DONE"; good
 blank "${D}s4"; blank "${D}s5"; sudo tee "$NOTE" >/dev/null <<<"$N"; has "without files it is finished" "$(go_on)" "100 DONE"; good
 drop "$D"
 given old FAT32; KIND=msdos; nameless "$PART" newfs_msdos -F 32; diskutil info "$PART" | grep "Volume Name"; note | sudo tee "$NOTE" >/dev/null; inside look; go_on
