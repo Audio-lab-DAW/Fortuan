@@ -70,11 +70,15 @@ public struct Inventory: Equatable {
   public var onCharger = false
   public var backupRunning: Bool?
   public var encrypting: Bool?       // FileVault is being switched on or off right now
+  public var record = ""             // written by "fill" right before it divides a part, see Halfway
   public var backupVolumes: [String] = []  // device ids and names of Time Machine's disks
 
   public init() {}
   public func disk(_ id: String) -> Disk? { disks.first { $0.id == id } }
 }
+
+/// In a folder that only root can change.
+public let recordFile = "/Library/Application Support/Fortuan OS/dividing.txt"
 
 /// diskutil's own answer to "how small can this container get"; the more careful of its two numbers.
 public func leastSize(of container: String, _ ask: (String, [String]) -> Data?) -> Int64? {
@@ -125,6 +129,7 @@ public func readInventory(_ ask: (String, [String]) -> Data?, plugged: (String) 
 
   if let root = ask(du, ["info", "-plist", "/"]).flatMap(dict) { inv.bootContainer = root["APFSContainerReference"] as? String }
   inv.bootMinimum = inv.bootContainer.flatMap { leastSize(of: $0, ask) }
+  inv.record = text("/bin/cat", [recordFile]) ?? ""
   inv.onCharger = text("/usr/bin/pmset", ["-g", "batt"])?.contains("'AC Power'") ?? false
   inv.backupRunning = text("/usr/bin/tmutil", ["status"]).flatMap { $0.contains("Running = 1") ? true : $0.contains("Running = 0") ? false : nil }
   inv.encrypting = text("/usr/bin/fdesetup", ["status"]).map { $0.lowercased().contains("in progress") }
