@@ -2911,6 +2911,7 @@ void DevicePanel::syncMods() {
 
 // folded, the name needs the room: only the buttons that say or stop something stay
 void DevicePanel::stripButtons() {
+  if (fDiffBtn) fDiffBtn->setHidden(fFolded && !fDiffBtn->on);  // the right-click menu has it, too
   if (fRcBtn) fRcBtn->setHidden(fFolded);
   if (fChangeBtn) fChangeBtn->setHidden(fFolded);
   if (fMods) fModsBtn->setHidden(fFolded && !fModsOpen && !fMods->count());
@@ -3108,6 +3109,7 @@ void DevicePanel::setDifference(bool on) {
   if (!fDiffBtn || fDiffBtn->on == on) return;
   fDiffBtn->on = on;
   fDiffBtn->invalidate();
+  stripButtons();  // folded, it shows only while it plays
 }
 
 // ---- the Gain and the Mix in the corner (corner.h)
