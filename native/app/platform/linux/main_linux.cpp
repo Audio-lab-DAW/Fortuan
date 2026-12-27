@@ -290,7 +290,7 @@ class LinuxWindow : public fn::Host {
   sk_sp<SkSurface> surface;
   int width = 0, height = 0;
   double lastFrame = -1, frameStart = -1, gpuMs = -1;
-  bool skipped = false, fullScreen = false, quitting = false;
+  bool skipped = false, fullScreen = fn::os::here(), quitting = false;
   std::string selftestDir;
   double selftestStart = -1;
 
@@ -427,6 +427,7 @@ class LinuxWindow : public fn::Host {
   }
 
   void toggleFullScreen() override {
+    if (fn::os::here()) return;  // it always fills the screen there, and the web's window stands on top of it
     if (!fullScreen) keepPlace();
     if (!SDL_SetWindowFullscreen(win, !fullScreen)) return;
     fullScreen = !fullScreen;
@@ -669,7 +670,10 @@ class LinuxWindow : public fn::Host {
     later.insert(std::upper_bound(later.begin(), later.end(), t), t);
   }
   void used() override { fn::platform::x11::used(SDL_GetPointerProperty(SDL_GetWindowProperties(win), SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr)); }
-  void keepAwake(bool on) override { on ? SDL_DisableScreenSaver() : SDL_EnableScreenSaver(); }
+  void keepAwake(bool on) override {  // the song starts or stops, or a recording
+    on ? SDL_DisableScreenSaver() : SDL_EnableScreenSaver();
+    if (own) own->played();
+  }
   double displayHz() override {
     const SDL_DisplayMode* m = win ? SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(win)) : nullptr;
     return m && m->refresh_rate > 1 ? m->refresh_rate : 60;
@@ -876,7 +880,7 @@ class LinuxWindow : public fn::Host {
       case SDL_EVENT_WINDOW_MINIMIZED: case SDL_EVENT_WINDOW_HIDDEN: core->appShown(false); break;
       case SDL_EVENT_WINDOW_ENTER_FULLSCREEN: case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN: {  // also when the desktop did it
         const bool f = e.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN;
-        if (f != fullScreen) { fullScreen = f; fullChanged(); }
+        if (f != fullScreen && !fn::os::here()) { fullScreen = f; fullChanged(); }
         break;
       }
       case SDL_EVENT_WINDOW_MOVED: core->windowMoved(); placeChanged(); break;
@@ -1070,7 +1074,7 @@ int main(int argc, char** argv) {
   const bool wantFull = installed && (w.place.full || w.core->frame().prefs.flag("general.fullScreen"));  // before showing: that writes the place
   if (w.place.max) SDL_MaximizeWindow(w.win);
   SDL_ShowWindow(w.win);
-  if (wantFull) w.toggleFullScreen();
+  if (wantFull && !fn::os::here()) w.toggleFullScreen();
   SDL_StartTextInput(w.win);
   for (const std::string& f : files) w.core->frame().openFromSystem(f);
   if (installed && fn::os::here()) w.own = std::make_unique<fn::os::System>(*w.core);

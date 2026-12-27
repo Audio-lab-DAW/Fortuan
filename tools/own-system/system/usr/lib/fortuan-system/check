@@ -156,6 +156,9 @@ if grep -q 'fortuan.check=files' /proc/cmdline; then
   say arrived "$(cat /home/fortuan/Songs/off.421 | tr -d '\n')"; say owner "$(stat -c %U /home/fortuan/Songs/off.421)"
   me sudo -n $L/share off; say share-off "$(ss -ltnH | grep -cE ':(445|8080) ')_$(systemctl is-active avahi-daemon.service)"
   if grep -q 'fortuan.net=1' /proc/cmdline; then   # GitHub's computers reach the makers' pages
+    # Some of them send their own programs to GitHub through a door of their own at 127.0.0.2, and say so to this machine too,
+    # where nobody is behind it. Then the name is asked where every other computer asks
+    case $(getent ahostsv4 api.github.com) in 127.*) rm -f /etc/resolv.conf; printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' > /etc/resolv.conf; out "LOG net: api.github.com is $(getent ahostsv4 api.github.com | head -1), asked outside" ;; esac
     for i in $(me $L/plugins shelf | jq -r '.[].id'); do r=$(me $L/plugins get "$i" 2> /run/fortuan/check.why | tail -1); say "get-$i" "$(echo "$r" | jq -r 'if (.added | length) > 0 then "here" else "no" end')"; out "LOG get: $i $r $(tail -1 /run/fortuan/check.why)"; done
     grep -q 'CHECK get-.* no$' /run/fortuan/check.said && net
     r=$(me $L/plugins windows on 2> /run/fortuan/check.why | tail -1); say windows "$([ -e /home/fortuan/.local/share/fortuan-windows/on ] && echo "$r" | jq -r 'if .why == "" then "on" else "no" end')"; out "LOG windows: $r $(tail -1 /run/fortuan/check.why)"
@@ -164,6 +167,55 @@ if grep -q 'fortuan.check=files' /proc/cmdline; then
   fi
   for u in $(systemctl --failed --no-legend --plain | awk '{print $1}'); do journalctl -q -o cat -u "$u" | tail -6 | while IFS= read -r l; do out "LOG failed: $u $l"; done; done
   say failed "$(systemctl --failed --no-legend --plain | awk '{print $1}' | tr -cs 'A-Za-z0-9\n' _ | paste -sd_ -)"
+  while IFS= read -r l; do out "$l"; done < /run/fortuan/check.said
+  say finished yes; sleep 2; systemctl poweroff; exit
+fi
+if grep -q 'fortuan.check=web' /proc/cmdline; then
+  # The web (docs/native-ui/own-system-web.md): Firefox plays a video from the disk with the serial number "clip". With Fortuan
+  # in the image the tone has to come out of the sound card; the stand-in does not read the pipe, so a small reader does.
+  me() { runuser -u fortuan -- env HOME=/home/fortuan DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus "$@"; }
+  D=/run/user/1000/fortuan-web
+  state() { cat $D/state 2>/dev/null; }
+  until_state() { for _ in $(seq "$2"); do [ "$(state)" = "$1" ] && break; sleep 0.5; done; state | tr ' ' _; }
+  video() { for p in $(me busctl --user --no-legend list | sed -n 's/^\(org.mpris.MediaPlayer2.firefox[^ ]*\) .*/\1/p'); do me busctl --user get-property "$p" /org/mpris/MediaPlayer2 org.mpris.MediaPlayer2.Player PlaybackStatus | sed 's/.*"\(.*\)".*/\1/'; done; }
+  until_video() { for _ in $(seq "$2"); do [ "$(video)" = "$1" ] && break; sleep 0.5; done; video; }
+  t=/usr/bin/fortuan; [ -x $t ] || t=
+  until pgrep -x fortuan-awake > /dev/null && { [ -n "$t" ] || [ -s /run/user/1000/standin.json ]; }; do sleep 1; done
+  [ -z "$t" ] || for _ in $(seq 240); do [ -p $D/sound ] && break; sleep 0.5; done; say pipe "$([ -p $D/sound ] && echo there)"; sleep 5
+  # a Fortuan from before the web (the newest package of main can be older than this image) has no pipe and no Web button
+  [ -z "$t" ] || say knows "$(grep -qa 'Pause web video while song plays' "$(readlink -f $t)" && echo yes || echo no)"
+  mkdir -p /run/fortuan/clip; mount -o ro "$(lsblk -dnpo NAME,SERIAL | awk '$2 == "clip" { print $1 }')" /run/fortuan/clip; cp /run/fortuan/clip/web.* /home/fortuan/; chown fortuan: /home/fortuan/web.*
+  # nobody is there to press Continue in Firefox's first question, or Play
+  jq '.policies += {"SkipTermsOfUse": true, "Permissions": {"Autoplay": {"Default": "allow-audio-video"}}}' /etc/firefox/policies/policies.json > /run/fortuan/p.json && cat /run/fortuan/p.json > /etc/firefox/policies/policies.json
+  if [ -z "$t" ]; then
+    mkdir -p $D; [ -p $D/sound ] || mkfifo -m 600 $D/sound; chown -R fortuan: $D
+    me python3 -c 'import os,time,array
+f=os.open("'$D'/sound",os.O_RDWR|os.O_NONBLOCK)
+while True:
+    time.sleep(.01)
+    try: b=os.read(f,480*8)
+    except BlockingIOError: continue
+    if max(map(abs,array.array("f",b[:len(b)//4*4])),default=0)>.05: open("'$D'/heard","w").close()' &
+  fi
+  # The image holds no Firefox: the first press fetches it, here from a copy of Mozilla's own page on the disk
+  say inside "$(find / -xdev -iname 'firefox*' -type f -size +100k 2>/dev/null | head -1 | grep -q . && echo yes || echo no)"
+  t0=$(cut -d. -f1 /proc/uptime); me FORTUAN_FIREFOX_AT=file:///run/fortuan/clip/apt $L/web open; say fetched "$(cat /home/fortuan/.local/share/fortuan-firefox/*/fortuan-version | head -1 | tr -c 'a-zA-Z0-9\n' _)"; r=$(until_state open 240); say open "$r"; out "LOG web: open after $(($(cut -d. -f1 /proc/uptime) - t0)) s"; sleep 3; say learn-ready yes; sleep 6
+  me /home/fortuan/.local/share/fortuan-firefox/now/firefox --profile /home/fortuan/.local/share/fortuan-web file:///home/fortuan/web.html > /dev/null 2>&1 &
+  say plays "$(until_video Playing 120)"; sleep 4
+  p=$(pgrep -o -f 'firefox.*fortuan-web')
+  say after-sound "$(cat /proc/$p/oom_score_adj)_$(ps -o ni= -p $p | tr -d ' ')"
+  c=$(pgrep -f 'firefox.*-contentproc.*tab' | head -1); say sandbox "$([ -n "$c" ] && [ "$(readlink /proc/$c/ns/user)" != "$(readlink /proc/$p/ns/user)" ] && echo yes)"
+  say cards "$(for f in /proc/asound/card*/pcm*p/sub0/status; do o=$(sed -n 's/^owner_pid *: *//p' $f); [ -z "$o" ] || cat /proc/$o/comm; done | grep -c -e pulse -e firefox)"
+  [ -n "$t" ] || say heard "$([ -e $D/heard ] && echo yes)"
+  say window-picture now; sleep 6
+  me $L/web open; say away "$(until_state 'away small' 60)"; say small-picture now; sleep 6
+  if [ -n "$t" ]; then say press-play now; else me $L/web pause; fi
+  say paused "$(until_video Paused 60)"
+  if [ -n "$t" ]; then say press-stop now; else me $L/web resume; fi
+  say resumed "$(until_video Playing 60)"
+  me $L/web open; say back "$(until_state open 60)"
+  me $L/web close; say closed "$(until_state none 40)"; sleep 1; say left "$(pgrep -c -f 'firefox|pulseaudio|fortuan-web-window')"
+  journalctl -q -o cat _SYSTEMD_USER_UNIT=fortuan-web.service | tail -25 | while IFS= read -r l; do out "LOG web: ${l:0:200}"; done
   while IFS= read -r l; do out "$l"; done < /run/fortuan/check.said
   say finished yes; sleep 2; systemctl poweroff; exit
 fi

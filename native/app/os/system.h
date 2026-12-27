@@ -23,6 +23,7 @@ class Screens;
 class First;
 class Accents;
 class Outputs;
+class Web;        // the browser: os/web.h
 
 class System {
  public:
@@ -30,6 +31,7 @@ class System {
   ~System();
   void pump();                       // after a wake (AppCore::engineReady comes with it): cheap when nothing happened
   void look();                       // every round of the main loop: cheap (os/input.h)
+  void played();                     // the song started or stopped, or a recording
   bool onStage() const;              // Live is on, or something records
   // files
   void openItem(const Item& i);      // a song from the shared part is copied to Songs first: it is not worked on there
@@ -76,6 +78,7 @@ class System {
   std::unique_ptr<Accents> fAccents;
   std::unique_ptr<Outputs> fOutputs;  // after Status: DIM stands in the corner
   std::unique_ptr<FolderWatch> fWatch;  // the Songs folder
+  std::unique_ptr<Web> fWeb;
   frame::Json fShare;
   std::vector<Drive> fLater;         // came while Live was on
   bool fCopyDue = false, fCopyRuns = false;

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Starts the image in a virtual machine and checks that the computer goes straight into the program.
-  start_test.py <fortuan-system.img> <out folder> [--deb] [--only start,unplug,power,repair,simple,forgotten,install,update,first,files]
+  start_test.py <fortuan-system.img> <out folder> [--deb] [--only start,unplug,power,repair,simple,forgotten,install,update,first,files,web]
 install: the image is a USB stick in a computer whose inside disk is laid out as a Mac's (4096-byte sectors, the Mac's own
 start part, a macOS part, a part FORTUAN made in Disk Utility); the installer runs, and the Mac's parts must be the same
 byte for byte afterwards; then the computer starts from its inside disk without the stick.
@@ -14,7 +14,7 @@ Without /dev/kvm the machine is slow, so times are not judged there."""
 import argparse, hashlib, json, os, re, shutil, socket, struct, subprocess, sys, time, uuid, zlib
 
 ap = argparse.ArgumentParser()
-ap.add_argument('image'); ap.add_argument('out'); ap.add_argument('--only', default='start,unplug,power,repair,simple,forgotten,install,update,first,files')
+ap.add_argument('image'); ap.add_argument('out'); ap.add_argument('--only', default='start,unplug,power,repair,simple,forgotten,install,update,first,files,web')
 ap.add_argument('--apfs', help='a disk with a readable APFS volume in it, for "files"')
 ap.add_argument('--net', action='store_true', help='"files" also fetches the free plug-ins')
 ap.add_argument('--drivers', action='store_true', help="the MacBook's drivers are in the image")
@@ -253,6 +253,60 @@ if {'start', 'unplug', 'power'} & set(do):
         m.end()
     if not a.deb: check(loud(m.wav['usb']) > 300, 'the tone came out of the USB sound card', loud(m.wav['usb']))
     if 'unplug' in do and not a.deb: check(loud(m.wav['own']) > 30, "and out of the computer's own sound while it was unplugged", loud(m.wav['own']))
+def mirror(disk, to):
+    """What web-get asks Mozilla's page for, on a disk: the machines have no network. What it fetches is checked there, not here."""
+    at = 'https://packages.mozilla.org/apt/'; shutil.rmtree(to, ignore_errors=True)
+    def get(name):
+        p = f'{to}/{name}'; os.makedirs(os.path.dirname(p), exist_ok=True)
+        subprocess.run(['curl', '-fsSL', '--retry', '4', '--retry-all-errors', '--max-time', '300', at + name, '-o', p], check=True); return p
+    get('repo-signing-key.gpg'); get('dists/mozilla/InRelease')
+    all_ = [dict(l.split(': ', 1) for l in b.splitlines() if ': ' in l and l[0] != ' ') for b in open(get('dists/mozilla/main/binary-amd64/Packages')).read().split('\n\n')]
+    ours = {b['Version']: b['Filename'] for b in all_ if b.get('Package') == 'firefox'}
+    get(ours[subprocess.run(['sort', '-V'], input='\n'.join(ours), text=True, capture_output=True, check=True).stdout.split()[-1]])
+    subprocess.run(['mcopy', '-s', '-i', disk, to, '::/apt'], check=True); shutil.rmtree(to)
+
+
+if 'web' in do:
+    clip = f'{out}/clip.img'   # a page with a video and a tone, on a disk of its own
+    with open(clip, 'wb') as f: f.truncate(300 << 20)
+    subprocess.run(['mkfs.vfat', '-S', str(4096), '-F', '32', clip], check=True, stdout=subprocess.DEVNULL)
+    open(f'{out}/web.html', 'w').write('<!DOCTYPE html><title>Tutorial</title><body style="background:#111;margin:0"><video src="web.webm" autoplay loop controls style="width:100%"></video>')
+    for x in (f'{out}/web.html', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'web.webm')): subprocess.run(['mcopy', '-i', clip, x, '::/' + os.path.basename(x)], check=True)
+    mirror(clip, f'{out}/apt')
+    m = Machine('web', check='fortuan.check=web', inside=[(clip, 'clip')])
+    try:
+        end = time.time() + 300 * (1 if kvm else 5); said = {}; done = set(); tone = quiet = 0
+        def at(word):
+            if word not in said or word in done: return False
+            done.add(word); return True
+        while time.time() < end and m.p.poll() is None:
+            time.sleep(1); said = dict(re.findall(r'\bCHECK (\S+) (\w*)', open(m.serial, errors='replace').read() if os.path.exists(m.serial) else ''))
+            if at('pipe') and a.deb: time.sleep(3); m.say('sendkey esc')
+            if at('learn-ready'): m.picture('w1-learn')
+            if at('window-picture'): m.picture('w2-window')
+            if at('small-picture'): tone = tail(m.wav['usb']); m.picture('w3-small')
+            if at('press-play'): m.say('sendkey spc')
+            if at('press-stop'): m.say('sendkey spc')
+    finally:
+        m.end(); os.remove(clip)
+    seen['web'] = said
+    check(said.get('inside') == 'no', 'there is no Firefox in the image')
+    check(bool(said.get('fetched')), 'the first press fetches it and checks it', said.get('fetched'))
+    check(said.get('open') == 'open', 'the Web button opens the web', said.get('open'))
+    check(said.get('plays') == 'Playing', 'a video plays', said.get('plays'))
+    old = a.deb and said.get('knows') == 'no'
+    if old: print('      this Fortuan is from before the web: its sound and the pause on Play are not checked')
+    elif a.deb: check(tone > 300, 'its sound comes out of the sound card, through Fortuan', tone)
+    else: check(said.get('heard') == 'yes', 'its sound arrives in the pipe Fortuan reads')
+    check(said.get('cards') == '0', 'the web holds no sound card')
+    check(said.get('after-sound') == '700_5', 'it runs below everything that makes sound', said.get('after-sound'))
+    check(said.get('sandbox') == 'yes', "Firefox's pages are locked in")
+    check(said.get('away') == 'away_small', 'put away: the small video floats on by itself', said.get('away'))
+    if not old: check(said.get('paused') == 'Paused', 'the song plays: the video pauses' if a.deb else 'the video can be paused', said.get('paused'))
+    check(said.get('resumed') == 'Playing', 'the song stops: the video goes on' if a.deb else 'and goes on', said.get('resumed'))
+    check(said.get('back') == 'open', 'the window comes back and the small video goes', said.get('back'))
+    check(said.get('closed') == 'none' and said.get('left') == '0', 'closed: nothing of it runs on', f"{said.get('closed')}, {said.get('left')} left")
+    for l in re.findall(r'LOG web: (.*)', open(m.serial, errors='replace').read()): print('        ' + l.strip()[:200])
 if 'repair' in do:
     m = Machine('repair', 'fortuan-repair')
     try:

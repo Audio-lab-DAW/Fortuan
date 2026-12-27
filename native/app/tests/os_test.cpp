@@ -18,6 +18,7 @@
 #include <thread>
 #include <vector>
 
+#include "../common/web_in.h"
 #include "arrange/arrange.h"
 #include "core/app_core.h"
 #include "core/sound_page.h"
@@ -97,9 +98,15 @@ struct Rig {
     setenv("FORTUAN_SYSTEM", "1", 1);
     setenv("FORTUAN_OS_STATE", state.c_str(), 1);
     setenv("FORTUAN_OS_TOOLS", tools.c_str(), 1);
+    fs::create_directories(base / "user");
+    setenv("XDG_RUNTIME_DIR", (base / "user").c_str(), 1);
+    // the web: "open" starts it, or puts it away, as the real one does; the rest is written down
+    tool("web", "d=" + (base / "user/fortuan-web").string() + "; echo \"$1\" >> " + (base / "web").string() + "; say() { echo \"$1\" > $d/s.new; mv $d/s.new $d/state; }; "
+                "case $1 in open) case $(cat $d/state 2>/dev/null) in open) say 'away small';; *) say open;; esac;; close) say none;; esac");
     tool("drives", "echo \"$@\" >> " + (base / "asked").string() + "; rm -f " + (state / "drives").string() + "/$2.json");
     tool("plugins", "case $1 in shelf) echo '[{\"id\":\"a\",\"name\":\"Surge XT\",\"maker\":\"Surge Synth Team\",\"what\":\"Large hybrid synth with many oscillators\",\"licence\":\"GPL-3.0\",\"here\":true},"
                     "{\"id\":\"b\",\"name\":\"QDelay\",\"maker\":\"Tilr\",\"what\":\"Two delays with much to shape\",\"licence\":\"GPL-3.0\",\"here\":false}]';; get) echo '{\"part\": 0.5}'; echo '{\"added\": [\"QDelay\"], \"why\": \"\"}';;"
+                    " look) case $2 in *Kit*) echo '{\"plugins\": [], \"sounds\": 24, \"songs\": 0}';; *) echo '{\"plugins\": [\"OB-Xf\"], \"sounds\": 0, \"songs\": 0}';; esac;; unpack) mkdir -p \"$3/Kit\"; echo '{\"why\": \"\"}';;"
                     " add) shift; for f; do cp -r \"$f\" " + (home / "Plug-ins").string() + "/; done; echo '{\"added\": [\"Gain\"], \"why\": \"\"}';; esac");
     tool("share", "if [ $1 = on ]; then echo '{\"on\":1,\"name\":\"Fortuan OS\",\"user\":\"fortuan\",\"password\":\"abcd2345ef\",\"address\":\"smb://192.168.1.20/Fortuan\",\"page\":\"http://192.168.1.20:8080/k7m2pq\"}' > " +
                       (state / "share.json").string() + "; else rm -f " + (state / "share.json").string() + "; fi");
@@ -221,8 +228,7 @@ struct Rig {
   }
 };
 
-void run(const std::string& out, const std::string& theme) {
-  Rig r(out, theme);
+void run(Rig& r) {
   // ---- the ready-made folders
   for (const char* f : {"Songs", "Samples", "Recordings", "Exports", "Plug-ins"}) check(fs::is_directory(r.home / f), std::string("ready-made folder ") + f);
   check(fs::equivalent(r.home / ".vst3", r.home / "Plug-ins") && fs::equivalent(r.home / ".clap", r.home / "Plug-ins"), "plug-ins are looked for in Plug-ins");
@@ -354,6 +360,8 @@ void run(const std::string& out, const std::string& theme) {
   check(r.says("You can pull out TOUR now") && got(r.base / "asked") == "eject sdb1\n", "a drive is closed before it is pulled out");
   check(r.until([&] { return R->dir().empty(); }), "its side is empty then");
   r.png("10-no-drive");
+  os::openFiles(*r.sys);  // closes them
+  r.settle();
 }
 
 // The outputs mixer: volumes, curves, places, dim, and what is heard on the way to an output (tools/own-system/programs/out-ring.h)
@@ -755,6 +763,94 @@ void firstStart(const std::string& out, const std::string& theme) {
   check(r.until([&] { return told().find("systemctl reboot") != std::string::npos; }, 4) && told().find("fresh\n") < told().find("systemctl reboot"), "start fresh: told, then it restarts");
   check(!P.flag("os.asked") && P.text("sys.layout") == "us" && fs::exists(r.home / "Songs"), "settings as they came, it asks again, songs are there");
 }
+// the web (os/web.cpp): its button, its sound beside the song, Play, Live, downloads
+void web(Rig& r) {
+  ui::ArrangeScreen* A = r.app->arrangement();
+  auto asked = [&] { return got(r.base / "web"); };
+  std::function<ui::View*(ui::View*)> tipped = [&](ui::View* v) -> ui::View* {
+    if (v->hidden()) return nullptr;
+    if (v->tip.rfind("Web: ", 0) == 0) return v;
+    for (auto& k : v->children()) if (ui::View* x = tipped(k.get())) return x;
+    return nullptr;
+  };
+  auto button = [&] { ui::View* v = tipped(r.app->ui().root()); return v ? SkPoint{v->winRect().centerX(), v->winRect().centerY()} : SkPoint{-1, -1}; };
+  al::WebIn& in = al::WebIn::get();
+  check(button().x() > 0, "the Web button stands in the top bar");
+  check(fs::is_fifo(r.base / "user/fortuan-web/sound"), "the pipe for the web's sound is there before the web is");
+  r.png("web-1-off");
+  // the first time Firefox has to be fetched (web-get writes how far it is)
+  auto state = [&](const std::string& t) { put(r.base / "user/fortuan-web/new", t + "\n"); fs::rename(r.base / "user/fortuan-web/new", r.base / "user/fortuan-web/state"); };
+  state("get 42");
+  check(r.says("Getting Firefox from Mozilla: 42 %"), "the first time it says how far it is");
+  r.click(button());
+  r.settle(.3);
+  check(asked().empty(), "a press meanwhile asks for nothing twice");
+  state("failed No connection. Is Wi-Fi on?");
+  check(r.says("No Firefox yet. No connection. Is Wi-Fi on?") && !r.find("Getting Firefox", true), "why it did not come");
+  r.png("web-0-failed");
+  state("none");
+  r.settle(.3);
+  r.click(button());
+  check(r.until([&] { return A->webOpen; }) && asked() == "open\n", "a click opens the web, and the button lights up");
+  check(got(r.base / "user/fortuan-web/rate").size() > 3, "it is told how fast the sound card runs");
+  r.png("web-2-open");
+  {  // two seconds of a tone, as the sound server writes them; heard at the volume, and gone when the web is
+    const int fd = ::open((r.base / "user/fortuan-web/sound").c_str(), O_WRONLY | O_NONBLOCK);
+    std::vector<float> one(4096 * 2, .5f), l(512), rr(512);
+    [[maybe_unused]] auto n = write(fd, one.data(), 28672);
+    float* ch[2] = {l.data(), rr.data()};
+    A->onWebVolume(1);
+    in.pipeRate = 48000;
+    for (int i = 0; i < 3; ++i) { std::fill(l.begin(), l.end(), .1f); std::fill(rr.begin(), rr.end(), .1f); in.mix(ch, 512, 48000); }
+    check(std::abs(l[500] - .6f) < 1e-4 && std::abs(rr[500] - .6f) < 1e-4, "its sound is added to the song's");
+    A->onWebVolume(0);
+    for (int i = 0; i < 2; ++i) { std::fill(l.begin(), l.end(), .1f); in.mix(ch, 512, 48000); }
+    check(std::abs(l[500] - .1f) < 1e-4, "at volume 0 only the song is left");
+    ::close(fd);
+  }
+  r.click(button());
+  check(r.until([&] { return !A->webOpen; }), "a second click puts it away");
+  r.app->frame().cmds.run("project.newDefault");
+  r.settle(.5);
+  fs::remove(r.base / "web");
+  A->play(0);
+  check(r.until([&] { r.sys->played(); return asked() == "pause\n"; }), "the song plays: the video pauses");
+  A->stop();
+  check(r.until([&] { r.sys->played(); return asked() == "pause\nresume\n"; }), "the song stops: the video goes on");
+  // downloads: Firefox writes into .part, and an empty file of the final name comes first
+  const fs::path d = r.home / "Downloads";
+  put(d / "Snare.wav", "");
+  put(d / "Snare.a1.wav.part", "half");
+  r.settle(.4);
+  check(!fs::exists(r.home / "Samples/Snare.wav"), "a download on its way is left alone");
+  put(d / "Snare.a1.wav.part", "whole");
+  fs::rename(d / "Snare.a1.wav.part", d / "Snare.wav");
+  check(r.says("Snare.wav is in Samples") && got(r.home / "Samples/Snare.wav") == "whole", "a sound goes to Samples");
+  put(d / "Sunrise.421", "song");
+  check(r.until([&] { return got(r.home / "Songs/Sunrise.421") == "song"; }), "a song goes to Songs");
+  put(d / "Kit.zip", "zip");
+  check(r.says("24 sounds are in Samples"), "a pack of sounds is unpacked there");
+  put(d / "ob.zip", "zip");
+  check(r.says("OB-Xf is a plug-in. Add it?") && !fs::exists(r.home / "Plug-ins/ob.zip"), "a plug-in is not added without a yes");
+  r.png("web-3-ask");
+  r.press("Add");
+  check(r.until([&] { return fs::exists(r.home / "Plug-ins/ob.zip"); }), "and is after one");
+  // Live
+  fs::remove(r.base / "web");
+  if (const song::Song* S = A->song(); S && !S->sections.empty()) A->livePlay().setOn(true, S->sections[0].start);
+  else A->livePlay().setOn(true, 0);
+  if (A->livePlay().on()) {
+    r.sys->played();
+    check(r.until([&] { return asked() == "close\n" && got(r.base / "user/fortuan-web/state") == "none\n"; }), "Live closes the web");
+    r.click(button());
+    r.settle(.3);
+    check(asked() == "close\n", "and it does not open while Live is on");
+    A->livePlay().setOn(false, 0);
+    r.sys->played();
+  } else check(false, "Live could not be switched on here");
+}
+void filesAndWeb(const std::string& out, const std::string& theme) { Rig r(out, theme); run(r); web(r); }
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -765,7 +861,7 @@ int main(int argc, char** argv) {
     else if (!std::strcmp(argv[i], "--only")) only = argv[++i];
   }
   fs::create_directories(out);
-  for (auto& [name, f] : std::initializer_list<std::pair<const char*, void (*)(const std::string&, const std::string&)>>{{"files", run}, {"settings", input}, {"first", firstStart}, {"outputs", outputs}})
+  for (auto& [name, f] : std::initializer_list<std::pair<const char*, void (*)(const std::string&, const std::string&)>>{{"files", filesAndWeb}, {"settings", input}, {"first", firstStart}, {"outputs", outputs}})
     if (only.empty() || only == name) f(out, theme);
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   std::fflush(nullptr);

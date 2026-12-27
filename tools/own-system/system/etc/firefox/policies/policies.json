@@ -1,0 +1,18 @@
+{
+  "policies": {
+    "DisableAppUpdate": true,
+    "DontCheckDefaultBrowser": true,
+    "Homepage": {
+      "URL": "file:///usr/share/fortuan-web/learn/index.html",
+      "StartPage": "homepage"
+    },
+    "ShowHomeButton": true,
+    "DefaultDownloadDirectory": "${home}/Downloads",
+    "PromptForDownloadLocation": false,
+    "DisplayBookmarksToolbar": "never",
+    "FirefoxHome": {
+      "SponsoredTopSites": false,
+      "SponsoredStories": false
+    }
+  }
+}

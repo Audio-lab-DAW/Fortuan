@@ -45,6 +45,8 @@ Parts of this repository and libraries it uses keep their own licences, all comp
 | libfsapfs (Joachim Metz) and libfuse 3 (Miklos Szeredi and contributors), in the program that reads a Mac's newer drives | the system image (`tools/own-system/programs/fortuan-apfs.c`), from Ubuntu's packages; libfuse is built in | LGPL-3.0-or-later; LGPL-2.1 |
 | x264 (the VideoLAN project and contributors), in the program that films the screen of Fortuan OS | the system image (`tools/own-system/programs/fortuan-shot.c`), from Ubuntu's packages, built in | GPL-2.0-or-later |
 | BlueZ and bluez-alsa (their contributors), Bluetooth on Fortuan OS | the system image, Ubuntu's packages `bluez` and `bluez-alsa-utils` | GPL-2.0-or-later, LGPL-2.1-or-later; MIT |
+| Firefox (Mozilla), unchanged, from Mozilla's own packages | not in the system image: Fortuan OS fetches it from Mozilla on the user's first press of Web (`tools/own-system/system/usr/lib/fortuan-system/web-get`) | MPL-2.0; the name and logo are Mozilla's trademarks |
+| PulseAudio (sound of the web only) and FFmpeg's libavcodec (video in Firefox) | the system image, from Ubuntu's packages | LGPL-2.1-or-later; FFmpeg as Ubuntu builds it: GPL |
 | Emscripten runtime (JS glue compiled into the browser build) | browser build of the native app | MIT / University of Illinois NCSA |
 
 Downloaded AI models (stem splitting, Cortex, Synapse, voices) carry the licences named where they are downloaded.

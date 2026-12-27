@@ -22,6 +22,7 @@ gcc -O2 -Wall -o "$P/fortuan-power" "$HERE/programs/fortuan-power.c" -I/usr/incl
 gcc -O2 -Wall -Wextra -o "$P/fortuan-apfs" "$HERE/programs/fortuan-apfs.c" $(pkg-config --cflags fuse3) -l:libfuse3.a -lfsapfs -lpthread -ldl  # fuse built in: its library has another number in the system
 gcc -O2 -Wall -Wextra -shared -fPIC -o "$P/fortuan-input.so" "$HERE/programs/fortuan-input.c" -ldl -lm
 printf '#include <stdio.h>\n#include "input_shared.h"\nint main(void) { FnInput s; fnInputUsual(&s); return fwrite(&s, sizeof s, 1, stdout) != 1; }\n' | gcc -O2 -Wall -I"$REPO/native/app/os" -x c -o "$P/fortuan-input-usual" - -lm
+gcc -O2 -Wall -Wextra -o "$P/fortuan-web-window" "$HERE/programs/fortuan-web-window.c" -lX11 -lXext -lm
 gcc -O2 -Wall -Wextra -o "$P/fortuan-pace" "$HERE/programs/fortuan-pace.c" -lasound
 gcc -O2 -Wall -Wextra -o "$P/fortuan-shot" "$HERE/programs/fortuan-shot.c" -I/usr/include/cairo -lX11 -lXext -lXfixes -lcairo -l:libx264.a -lm -lpthread -ldl   # x264 built in, as fuse above
 gcc -O2 -Wall -Wextra -o "$P/fortuan-battery" "$HERE/programs/fortuan-battery.c"
@@ -51,6 +52,9 @@ python3 "$HERE/start/pictures.py" "$R/usr/share/plymouth/themes/fortuan"
 rsvg-convert -w 128 -h 128 "$REPO/docs/brand/fortuan-logo.svg" -o "$R/usr/lib/fortuan-system/logo.png"   # the power menu's
 mkdir -p "$R/usr/lib/dracut/modules.d"; cp -r --no-preserve=ownership "$HERE/dracut/90fortuan" "$R/usr/lib/dracut/modules.d/"
 if [ -n "$DEB" ]; then cp "$DEB" "$R/tmp/fortuan.deb"; chroot "$R" apt-get install -y --no-install-recommends /tmp/fortuan.deb; rm "$R/tmp/fortuan.deb"; fi
+# The web's sound server starts with the web alone, with nothing but its own outlet: never by itself, and it never becomes "default"
+chroot "$R" systemctl --global mask -q pulseaudio.service pulseaudio.socket
+rm -f "$R"/etc/alsa/conf.d/*pulse* "$R"/etc/alsa/conf.d/*pipewire* "$R"/etc/alsa/conf.d/*jack* "$R/etc/xdg/autostart/pulseaudio.desktop"
 early=
 if [ -n "$DRIVERS" ]; then
   zstd -dc "$DRIVERS" | tar -C "$R" --keep-directory-symlink -xf -
