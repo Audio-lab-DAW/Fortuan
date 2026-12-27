@@ -131,6 +131,10 @@ public:
                          const NoteEvent* notes, int noteCount, const ProcessContext& ctx) = 0;
     virtual int latencySamples() const = 0;
     virtual bool mapsController(int) const { return false; }           // task NB, live notes: 0..127, 128 pressure, 129 bend                          // for delay compensation
+    // Every finger's note by itself (MPE): 0 it says nothing about it, 1 it says it plays MPE (a zone of channels 2 to 16, MIDI), 2 the format
+    // has its own way (VST3 and CLAP note expression). Notes and controllers on channels 1..15 of a NoteEvent are then the fingers' (bend
+    // over 48 semitones, pressure, controller 74), see engine/plug/fingers.h. Read after prepare.
+    virtual int perNote() const { return 0; }
     virtual int64_t tailSamples() const = 0;                         // -1 = endless
     virtual bool getState(std::vector<uint8_t>& out) const = 0;      // goes into the project file as is
     virtual bool setState(const std::vector<uint8_t>& in) = 0;

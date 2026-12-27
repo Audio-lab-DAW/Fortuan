@@ -34,6 +34,7 @@
 #include "part_clock.h"   // Live with parts
 #include "node_pool.h"   // the tracks over all cores
 #include "clip_env.h"   // task NB 1.25: clip envelopes
+#include "../plug/fingers.h"   // MPE on plug-ins
 #include "../../instruments/instrument.h"   // task NB2's instruments, linked as the object library al_instruments
 #include <algorithm>
 #include <cmath>
@@ -51,6 +52,7 @@ namespace al {
 // Instrument::control, pitch the controller's number, vel its value)
 struct NoteEv {
     long frame = 0; int on = 1; int pitch = 60; double vel = 0.8; long len = -1; int ctl = 0;
+    int8_t finger = 0;   // a plug-in's note with its own bend, pressure or slide: 1 + FingerCtl's finger (engine/plug/fingers.h); 0: a plain note
     NoteChance luck;   // Chance and "Plays on" (core/chance.h)
     bool always() const { return luck.always(); }
     bool plays(uint32_t round) const { return luck.plays(round); }
@@ -145,9 +147,10 @@ struct BusNode : Ears {
     // ---- task NP 3 (lane V): per-note slides and pressure (FT-F14a, note.nex). A note with a slide (ps) or a pressure shape (pp)
     // plays on an expression lane: a second copy of the track's instrument (same settings and samples) that only plays such
     // notes, so its bend (Instrument::control kind 4, semitones) and its loudness (gp: frame -> gain, straight lines between
-    // points, the page's pressure squared) move that note alone. Up to 4 lanes; overlapping expressive notes take another lane.
+    // points, the page's pressure squared) move that note alone. Up to LANES lanes; overlapping expressive notes take another lane.
     // Notes without nex stay on the track's instrument: a track without them plays bit for bit as before. The lanes follow the
     // track instrument's knobs (synced every 4th quantum), sum into the track's source before its devices; no Chord device.
+    static constexpr int LANES = 15;   // as many as MPE has fingers
     struct NxLane { std::unique_ptr<inst::Instrument> inst; std::vector<NoteEv> notes; size_t pos = 0;
         std::vector<std::pair<long, float>> gp; size_t gk = 0; std::vector<float> L, R; bool stopped = false;
         std::vector<std::pair<long, float>> sp; size_t sk = 0; };   // sp: the pad slide of its notes (frame -> 0..1), see Slide
@@ -189,6 +192,11 @@ struct BusNode : Ears {
     // true when a new key is held (the engine's held count goes up; not when the channel's key is replaced)
     bool npOn(int ch, int p, double v, int Q, double srr) {
         ch &= 15; bool was = npOff(ch, Q);
+        if (inst && inst->fingers()) {   // a plug-in: it plays all fingers itself
+            auto say = [&](FingerCtl::What w, double x) { inst->ctl(FingerCtl::of(ch, w), 0, x); };
+            if (!noteBus) { say(FingerCtl::Bend, 0); say(FingerCtl::Press, 0); say(FingerCtl::Slide, .5); say(FingerCtl::On, p); }
+            npMainP[ch] = (int8_t)p; nOn(0, p, v, -1, Q, srr); return !was;
+        }
         int k = -1; uint64_t best = ~0ull;
         for (size_t i = 0; i < npLv.size(); i++) if (!npLv[i].held && npLv[i].age < best) { best = npLv[i].age; k = (int)i; }
         if (k < 0) { npMainP[ch] = (int8_t)p; nOn(0, p, v, -1, Q, srr); return !was; }
@@ -202,12 +210,15 @@ struct BusNode : Ears {
     bool npOff(int ch, int Q) {
         ch &= 15;
         for (auto& x : npLv) if (x.held && x.ch == ch) { x.inst->noteOff(0, x.pitch); NOTE_TAP.put(tapId, x.pitch, 0, 0); x.held = false; x.ch = -1; return true; }
+        if (npMainP[ch] >= 0 && inst && inst->fingers() && !noteBus) inst->ctl(FingerCtl::of(ch, FingerCtl::Off), 0, npMainP[ch]);
         if (npMainP[ch] >= 0) { nOff(0, npMainP[ch], Q); npMainP[ch] = -1; return true; }
         return false;
     }
-    void npBend(int ch, double st) { ch &= 15; for (auto& x : npLv) if (x.held && x.ch == ch) { x.inst->ctl(4, 0, std::max(-48.0, std::min(48.0, st))); return; } }
-    void npPress(int ch, double q) { ch &= 15; q = std::max(0.0, std::min(1.0, q)); for (auto& x : npLv) if (x.held && x.ch == ch) { x.gT = (float)(q * q); return; } }
-    void npSlide(int ch, double v) { ch &= 15; for (auto& x : npLv) if (x.held && x.ch == ch) { x.sT = (float)std::max(0.0, std::min(1.0, v)); if (x.fresh) x.s = x.sT; return; } }
+    // a plug-in's finger moves; true: that was all
+    bool npPlug(int ch, FingerCtl::What w, double v) { if (!inst || !inst->fingers()) return false; if (npMainP[ch] >= 0) inst->ctl(FingerCtl::of(ch, w), 0, v); return true; }
+    void npBend(int ch, double st) { ch &= 15; if (npPlug(ch, FingerCtl::Bend, st)) return; for (auto& x : npLv) if (x.held && x.ch == ch) { x.inst->ctl(4, 0, std::max(-48.0, std::min(48.0, st))); return; } }
+    void npPress(int ch, double q) { ch &= 15; if (npPlug(ch, FingerCtl::Press, q)) return; q = std::max(0.0, std::min(1.0, q)); for (auto& x : npLv) if (x.held && x.ch == ch) { x.gT = (float)(q * q); return; } }
+    void npSlide(int ch, double v) { ch &= 15; if (npPlug(ch, FingerCtl::Slide, v)) return; for (auto& x : npLv) if (x.held && x.ch == ch) { x.sT = (float)std::max(0.0, std::min(1.0, v)); if (x.fresh) x.s = x.sT; return; } }
     int npClear() {   // the held keys that ended
         int k = 0;
         for (auto& x : npLv) { if (x.held) k++; x.inst->allNotesOff(0); x.inst->ctl(4, 0, 0); x.held = false; x.ch = -1; x.gT = 1.f; }
@@ -439,6 +450,10 @@ struct BusNode : Ears {
     }
     void push(long off, int pitch, double vel, long len, bool on) { midi::NoteEvt e; e.at = off; e.p = pitch; e.v = vel; e.len = len; e.on = on; noteBus->in.add(e); }
     void nOn(int off, int pitch, double vel, long len, int Q, double sr) { if (noteBus) push(off, pitch, vel, len, true); else rawOn(off, pitch, vel, len, Q, sr); }
+    // a note of a clip: a plug-in hears first which finger plays it
+    void nOnE(int off, const NoteEv& e, long len, int Q, double sr) { if (e.finger && inst) inst->ctl(FingerCtl::of(e.finger - 1, FingerCtl::On), 0, e.pitch); nOn(off, e.pitch, e.vel, len, Q, sr); }
+    void rawOnE(int off, const NoteEv& e, long len, int Q, double sr) { if (e.finger && inst) inst->ctl(FingerCtl::of(e.finger - 1, FingerCtl::On), 0, e.pitch); rawOn(off, e.pitch, e.vel, len, Q, sr); }
+    void nOffE(int off, const NoteEv& e, int Q) { if (e.finger && inst) inst->ctl(FingerCtl::of(e.finger - 1, FingerCtl::Off), 0, e.pitch); nOff(off, e.pitch, Q); }
     void nOff(int off, int pitch, int Q) { if (noteBus) push(off, pitch, 0, -1, false); else rawOff(off, pitch, Q); }
     // ---- end note effects ----
     void rawOn(int off, int pitch, double vel, long len, int Q, double sr) {
@@ -841,7 +856,7 @@ struct BusGraph {
     }
     void holdOn(BusNode& n, long P) {   // after placeNode: the clips' notes that sound at P (an instrument that chases has them already)
         if (n.inst && !n.instByp && !n.inst->chases()) for (size_t i = 0; i < n.notePos; i++) { const NoteEv& e = n.notes[i];
-            if (e.on == 1 && e.len > 0 && n.plays(e) && e.frame + e.len > P) n.nOn(0, e.pitch, e.vel, e.frame + e.len - P, quantum, sr); }
+            if (e.on == 1 && e.len > 0 && n.plays(e) && e.frame + e.len > P) n.nOnE(0, e, e.frame + e.len - P, quantum, sr); }
     }
     // before the node's quantum at pos: whether it is on, and the place of its own song. The thread that renders the node
     long lowStep(int ni, long pos) {
@@ -904,8 +919,8 @@ struct BusGraph {
         auto controls = [&](const std::vector<NoteEv>& v, size_t k, inst::Instrument& in, bool lane) {   // the bend and the controllers as they stand there (the last value of each)
             bool any = false; for (auto& e : v) if (e.on == 2) { any = true; break; }
             if (lane) { in.ctl(4, 0, 0); in.ctl(1, 1, 0); } if (!any) return;
-            int seen[16][2]; int ns = 0;
-            for (size_t j = k; j-- > 0 && ns < 16;) { const NoteEv& e = v[j]; if (e.on != 2) continue;
+            int seen[128][2]; int ns = 0;
+            for (size_t j = k; j-- > 0 && ns < 128;) { const NoteEv& e = v[j]; if (e.on != 2) continue;
                 bool dup = false; for (int q = 0; q < ns; q++) dup = dup || (seen[q][0] == e.ctl && seen[q][1] == e.pitch);
                 if (dup) continue; seen[ns][0] = e.ctl; seen[ns][1] = e.pitch; ns++; in.ctl(e.ctl, e.pitch, e.vel); }
             if (lane) return;
@@ -920,13 +935,13 @@ struct BusGraph {
             if (!lost) {
                 while (nd.notePos < nd.notes.size() && nd.notes[nd.notePos].frame < end) {
                     const NoteEv& e = nd.notes[nd.notePos++]; const int off = (int)std::max(0L, e.frame - old); if (!nd.plays(e)) continue;
-                    if (e.on == 2) nd.inst->ctl(e.ctl, e.pitch, e.vel); else if (e.on) nd.nOn(off, e.pitch, e.vel, e.len, Q, sr); else nd.nOff(off, e.pitch, Q);
+                    if (e.on == 2) nd.inst->ctl(e.ctl, e.pitch, e.vel); else if (e.on) nd.nOnE(off, e, e.len, Q, sr); else nd.nOffE(off, e, Q);
                 }
-                for (size_t i = 0; i < nd.notePos; i++) { const NoteEv& e = nd.notes[i]; if (e.on == 1 && e.len > 0 && nd.plays(e) && e.frame + e.len >= end && !nd.liveHeld[e.pitch & 127]) nd.nOff(n, e.pitch, Q); }
+                for (size_t i = 0; i < nd.notePos; i++) { const NoteEv& e = nd.notes[i]; if (e.on == 1 && e.len > 0 && nd.plays(e) && e.frame + e.len >= end && !nd.liveHeld[e.pitch & 127]) nd.nOffE(n, e, Q); }
             }
             nd.round = round; nd.notePos = firstAt(nd.notes, to);
             if (chase || rolls) for (size_t i = 0; i < nd.notePos; i++) { const NoteEv& e = nd.notes[i];
-                if (e.on == 1 && e.len > 0 && nd.plays(e) && e.frame + e.len > to && !nd.liveHeld[e.pitch & 127]) nd.nOn(n, e.pitch, e.vel, e.frame + e.len - to, Q, sr); }
+                if (e.on == 1 && e.len > 0 && nd.plays(e) && e.frame + e.len > to && !nd.liveHeld[e.pitch & 127]) nd.nOnE(n, e, e.frame + e.len - to, Q, sr); }
         }
         controls(nd.notes, nd.notePos, *nd.inst, false);
         for (auto& x : nd.nx) {
@@ -1052,7 +1067,7 @@ struct BusGraph {
         seekNode(n, frame);
         if (n.noteBus) { n.noteFxWarm(ctx, sr, (long)frame, [&](size_t f) { tempoHere(f); }, quantum, rolling); ctx.tempoOff(); }
         else if (rolling && n.inst && !n.instByp && n.inst->chases()) for (size_t i = 0; i < n.notePos; i++) { const NoteEv& e = n.notes[i];
-            if (e.on == 1 && e.len > 0 && n.plays(e) && e.frame + e.len > (long)frame) n.rawOn(0, e.pitch, e.vel, e.frame + e.len - (long)frame, quantum, sr); }
+            if (e.on == 1 && e.len > 0 && n.plays(e) && e.frame + e.len > (long)frame) n.rawOnE(0, e, e.frame + e.len - (long)frame, quantum, sr); }
     }
     // ---- the automatic background freeze ----
     std::unique_ptr<std::atomic<uint8_t>[]> frzSay;   // each node's frzM for the command thread (only the playing project's graph has it)
@@ -1091,7 +1106,7 @@ struct BusGraph {
             const long P = n.frzNext; long end = P;
             placeNode(n, (size_t)P);
             if (n.inst && !n.instByp) for (size_t i = 0; i < n.notePos; i++) { const NoteEv& e = n.notes[i];
-                if (e.on == 1 && e.len > 0 && n.plays(e) && e.frame + e.len > P) { if (!n.inst->chases()) n.nOn(0, e.pitch, e.vel, e.frame + e.len - P, quantum, sr); end = std::max(end, e.frame + e.len); } }
+                if (e.on == 1 && e.len > 0 && n.plays(e) && e.frame + e.len > P) { if (!n.inst->chases()) n.nOnE(0, e, e.frame + e.len - P, quantum, sr); end = std::max(end, e.frame + e.len); } }
             n.frzLeft = std::min(end - P, (long)(17 * sr)) + (long)(3 * sr); n.frzFade = 0; frzSet(n, BusNode::FRZ_WARM);
         }
         if (now) n.frzLeft = 0;
@@ -1112,12 +1127,12 @@ struct BusGraph {
             // alengine 0.19: the clip lanes' bend and controllers as they stand at the frame (the last value of each)
             bool any = false; for (auto& e : n.notes) if (e.on == 2) { any = true; break; }
             if (!any) return;
-            int seen[16][2]; int ns = 0;
+            int seen[128][2]; int ns = 0;
             for (size_t j = k; j-- > 0;) {
                 const NoteEv& e = n.notes[j]; if (e.on != 2) continue;
                 bool dup = false; for (int q = 0; q < ns; q++) if (seen[q][0] == e.ctl && seen[q][1] == e.pitch) { dup = true; break; }
                 if (dup) continue;
-                if (ns < 16) { seen[ns][0] = e.ctl; seen[ns][1] = e.pitch; ns++; }
+                if (ns < 128) { seen[ns][0] = e.ctl; seen[ns][1] = e.pitch; ns++; }
                 n.inst->ctl(e.ctl, e.pitch, e.vel);
             }
             bool pb = false, mw = false; for (int q = 0; q < ns; q++) { if (seen[q][0] == 2) pb = true; if (seen[q][0] == 1 && seen[q][1] == 1) mw = true; }
@@ -1151,7 +1166,7 @@ struct BusGraph {
             if (n.inst && !n.instByp) {
                 const size_t e0 = firstAt(n.notes, P);
                 for (size_t i = 0; i < e0; i++) { const NoteEv& e = n.notes[i]; if (e.on != 1 || e.len <= 0 || e.frame + e.len < P) continue;
-                    if (!holds(*notes, e, P) && !n.liveHeld[e.pitch & 127]) { n.nOff(0, e.pitch, Q); ended++; } }
+                    if (!holds(*notes, e, P) && !n.liveHeld[e.pitch & 127]) { n.nOffE(0, e, Q); ended++; } }
             }
             n.notes.swap(*notes);
             n.notePos = firstAt(n.notes, P);
@@ -1161,7 +1176,7 @@ struct BusGraph {
             const bool all = rolling && n.inst && n.inst->chases();
             if (n.inst && !n.instByp && (all || (at >= 0 && at < P && P - at < (long)(0.15 * sr))))
                 for (size_t i = all ? 0 : firstAt(n.notes, (long)at); i < n.notePos; i++) { const NoteEv& e = n.notes[i];
-                    if (e.on == 1 && e.len > 0 && n.plays(e) && e.frame + e.len > P && !n.liveHeld[e.pitch & 127] && !holds(*notes, e, P)) n.nOn(0, e.pitch, e.vel, e.frame + e.len - P, Q, sr); }
+                    if (e.on == 1 && e.len > 0 && n.plays(e) && e.frame + e.len > P && !n.liveHeld[e.pitch & 127] && !holds(*notes, e, P)) n.nOnE(0, e, e.frame + e.len - P, Q, sr); }
         }
         return ended;
     }
@@ -1432,7 +1447,7 @@ struct BusGraph {
                 const NoteEv& e = nd.notes[nd.notePos++];
                 const int off = (int)std::max(0L, e.frame - (long)pos);
                 if (nd.instByp || !nd.plays(e)) continue;
-                if (e.on == 2) nd.inst->ctl(e.ctl, e.pitch, e.vel); else if (e.on) nd.nOn(off, e.pitch, e.vel, e.len, Q, sr); else nd.nOff(off, e.pitch, Q);   // task NB FX run 48: through the Chord
+                if (e.on == 2) nd.inst->ctl(e.ctl, e.pitch, e.vel); else if (e.on) nd.nOnE(off, e, e.len, Q, sr); else nd.nOffE(off, e, Q);   // task NB FX run 48: through the Chord
             }
             if (!nd.instByp) nd.singRun(monIn, monCh, monStride, Q, sr, w[3]);   // task SNG3: the Sing device's notes
             if (!nd.instByp) nd.noteFxRun(ctx, sr, Q, pos, !liveOnly);   // the Arpeggiator, MIDI Toolkit and Bouncy Notes

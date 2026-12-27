@@ -67,7 +67,7 @@ void NoteRec::expr(const std::string& track, int p, char kind, double v, double 
 
 // What a finger did over its note as the note's own slide and pressure (nex: ps semitones, pp 0..1, pt its place on the pad 0..1, each [part of the note,
 // value]), with only the points that matter: a straight stretch keeps its two ends (Douglas-Peucker).
-static fm::Value exprOf(const RecNote& r) {
+fm::Value exprOf(const RecNote& r) {
   auto list = [&](const std::vector<std::pair<double, float>>& in, float tolerance, double still) {
     std::vector<std::pair<double, double>> P;
     const double len = std::max(1e-6, r.e - r.s);

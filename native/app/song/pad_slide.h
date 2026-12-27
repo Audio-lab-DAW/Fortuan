@@ -28,4 +28,8 @@ fm::Value withPadSlides(fm::Value scene, const fm::Value& tracks);
 // the entry of a menu, with the choice of dial and how far; set gets the track's new "slide". Empty label: nothing to choose
 ui::MenuItem padSlideItem(const fm::Value& track, std::function<void(const fm::Value&)> set);
 
+// the same place in the menu for a plug-in: whether it plays every finger by itself (MPE). "Automatic" asks the plug-in; one that says nothing
+// and is not known by its name plays all fingers as one until it is turned on here. set gets the track's new instrument
+ui::MenuItem plugFingersItem(const fm::Value& track, std::function<void(const fm::Value&)> set);
+
 }  // namespace fn::song

@@ -168,6 +168,8 @@ jobs:
           mkdir -p strict && cp -rL build/VST3/Release/al-strict-synth.vst3 strict/
           # what a plug-in is told: time signature, bar, loop
           mkdir -p both && cp -rL build/VST3/Release/al-strict-synth.vst3 build/CLAP/*.clap both/ && python3 tools/native-lab/nb_plugtime_check.py build/engine-lab/alengine both | tee plugtime.txt
+          # every finger's bend, pressure and slide in a plug-in
+          python3 tools/native-lab/mpe_plug_check.py build/engine-lab/alengine both | tee mpe-plug.txt
           build/fortuan_native_play_test --plugins-apart "$PWD/strict" | tee plugins-apart.txt
           build/fortuan_native_standby_test --out nui-out/standby --plugins "$PWD/strict" | tee standby.txt
           build/fortuan_native_standby_test --out nui-out/standby --again | tee -a standby.txt

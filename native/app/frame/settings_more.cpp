@@ -249,7 +249,7 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     // three switches the menus had, which did nothing until 25 Dec 2026 (ctl/hub.cpp, arrange/frame_bars.cpp)
     after(t, "midi.pushHold", T("view.midiio", "MIDI In / Out lights", true, "Two lights in the transport bar while a MIDI device is on: one for in, one for out", "midi activity display indicator input output monitor"));
     after(t, "midi.pushHold", T("midi.pressure", "Pad and key pressure", true, "Pressing harder on a held pad or key changes its sound", "aftertouch channel polyphonic pressure"));
-    after(t, "midi.pushHold", T("midi.mpe", "MPE input", false, "For keyboards where every finger bends and presses its own note, like Seaboard, LinnStrument or Osmose. Built-in instruments follow every finger; slide is not played yet", "mpe polyphonic expression roli seaboard linnstrument osmose per note bend"));
+    after(t, "midi.pushHold", C("midi.mpe", "MPE input", "auto", {"auto|Automatic", "on|Always", "off|Off"}, "Every finger bends, presses and slides its own note. Automatic: with Seaboard, LinnStrument, Osmose, Push 3 and other keyboards that play MPE or MIDI 2.0. Always: with every keyboard", "mpe polyphonic expression roli seaboard linnstrument osmose per note bend slide midi 2.0 ump"));
     after(t, "ctl.mappings", o);
     after(t, "ctl.mappings", s);
     after(t, "audio.balance", T("browser.listen", "Play a sample when you click it", true, "In the browser, before you put it in the song", "preview audition browser samples listen"));

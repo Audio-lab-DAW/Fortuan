@@ -2230,6 +2230,22 @@ int main(int argc, char** argv) {
     size_t want = 0;
     for (auto& t : S->tracks) for (auto& c : t.clips) if (c.midi && !c.mute) for (auto& n : S->clipNotes(c.id)) if (!n.m && std::min(n.s + n.l, c.off + c.len) > std::max(n.s, c.off)) ++want;
     check(!mid.empty() && rn.size() == want && approx(bpm, S->bpm, 0.01), "Export MIDI: every note comes back from the file (" + std::to_string(rn.size()) + " of " + std::to_string(want) + ")");
+    {  // notes with their own bend, pressure and slide go through the file as MPE
+      song::Song T = *S;
+      auto ns = T.clipNotes(cid);
+      std::vector<song::Song::ENote> en;
+      for (int i = 0; i < 3; ++i) { song::Song::ENote e; e.s = R->clipOff + i * .25; e.l = 1; e.p = 60 + i * 4; en.push_back(e); }
+      pr::setGlide(en[0], {{0, 0}, {.5, 12}, {1, -3}});
+      en[0].raw = fm::objWith(en[0].raw, fm::key("nex"), fm::objWith(en[0].raw.get("nex"), fm::key("pp"), fm::makeArr({fm::makeArr({fm::Value::num(0), fm::Value::num(.45)}), fm::makeArr({fm::Value::num(1), fm::Value::num(1)})})));
+      pr::setPad(en[1], {{0, 0}, {1, 1}});
+      T.setClipNotes(cid, en, false, "test");
+      auto back = pr::readMidi(pr::midiFile(T, {cid}));
+      std::sort(back.begin(), back.end(), [](auto& a, auto& b) { return a.p < b.p; });
+      auto noteOf = [&](size_t i) { song::Song::ENote e; e.raw = back[i].raw; return e; };
+      bool ok = back.size() == 3 && approx(back[0].len, 1, 1e-3) && !back[2].raw.isObj();
+      for (double t : {0., .25, .5, .8, 1.}) ok = ok && approx(pr::glideAt(pr::glideOf(noteOf(0)), t), pr::glideAt(pr::glideOf(en[0]), t), .15) && approx(pr::padAt(pr::pressOf(noteOf(0)), t), .45 + .55 * t, .04) && approx(pr::padAt(pr::padOf(noteOf(1)), t), t, .04);
+      check(ok && pr::padOf(noteOf(0)).empty() && pr::glideOf(noteOf(1)).empty(), "Export MIDI: one note's bend, pressure and slide come back from the file, a plain note stays plain" + (back.size() == 3 ? " " + fm::json::toText(back[0].raw) + fm::json::toText(back[1].raw) : std::string()));
+    }
     auto one = pr::readMidi(pr::midiFile(*S, {cid}));
     auto cn = S->clipNotes(cid);
     size_t w1 = 0;

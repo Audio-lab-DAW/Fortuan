@@ -223,7 +223,7 @@ int main(int argc, char** argv) {
   check(P.flag("performance.lightest") != x0, "Extra light flips its setting");
   R.run("xlt.toggle");
   R.run("midi.mpe");
-  check(P.flag("midi.mpe") && R.find("midi.mpe")->checked(), "MPE input on (setting, checked in menus)");
+  check(P.get("midi.mpe").str() == "off" && !R.find("midi.mpe")->checked(), "MPE input off (setting, menus)");
   R.run("midi.mpe");
   A->selectTrack(0);
   const float h0 = A->rowHeight(0);

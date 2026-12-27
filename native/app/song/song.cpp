@@ -1412,7 +1412,7 @@ Value Song::sceneLive(double sr, const std::string& audioDir) const {
   std::vector<Value> out;
   for (size_t i = 0; i < N.size(); ++i) {
     Value n = N.at(i);
-    if (n.get("inst").isObj() && mpeTracks.count(text(n.get("id")))) n = fm::objWith(n, fm::key("npmpe"), Value::num(8));  // the most the engine has
+    if (n.get("inst").isObj() && mpeTracks.count(text(n.get("id")))) n = fm::objWith(n, fm::key("npmpe"), Value::num(12));  // ten fingers and two that still ring
     const double g = fair.empty() && even.empty() ? 1 : fairGain(std::string(n.get("id").str()));
     if (g != 1 && n.get("vol").isNum()) n = fm::objWith(n, fm::key("vol"), Value::num(n.get("vol").num() * g));
     out.push_back(n);

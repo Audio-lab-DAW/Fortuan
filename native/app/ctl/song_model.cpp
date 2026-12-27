@@ -289,7 +289,10 @@ void SongModel::mpeTracks(const std::vector<int>& tracks) {
   auto* s = fArr.song();
   if (!s) return;
   std::set<std::string> now;
-  for (int t : tracks) if (const std::string id = idOf(t); !id.empty()) now.insert(id);
+  for (int t : tracks) if (const std::string id = idOf(t); !id.empty()) {
+    if (dev::songPlug(s->value().get("tracks").at((size_t)t).get("inst")).isObj()) continue;  // a plug-in plays all fingers itself
+    now.insert(id);
+  }
   std::set<std::string> next = s->mpeTracks;
   next.insert(now.begin(), now.end());
   if (now.empty() || next.size() > 4) next = now;

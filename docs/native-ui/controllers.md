@@ -33,21 +33,33 @@ Code: `native/app/ctl/`. Test: `build/fortuan_native_ctl_test --out DIR` (ctest 
 
 ## MPE, pressure and the MIDI lights (25 Dec 2026)
 Three switches the menus had and nothing followed. Their rows: Settings > Record and MIDI > Capture and controllers.
-- **MPE Input** (`midi.mpe`, off by default), `Generic` in `hub.cpp`: channels 2 to 16 are fingers. Each finger's bend (its range
-  from RPN 0, 48 semitones unless the controller says otherwise) and pressure go to its own note: `Model::mpe` ->
-  `Engine::mpe` -> the engine's `mpe` command. The master channel (1, or 16 after its MCM message) bends all fingers on top.
-  A track played this way is in `Song::mpeTracks` (never saved): its scene node gets `npmpe: 8`, eight more voices of its
-  instrument. A new scene goes out only when the tracks change; at most four keep their voices.
+- **MPE Input** (`midi.mpe`: `auto`, `on`, `off`; Automatic from the start), `Generic` in `hub.cpp`: channels 2 to 16 are fingers.
+  Automatic plays a keyboard this way when its name is known (`playsMpe`), when it says so (the MPE Configuration Message, RPN 6;
+  0 channels takes it back), or when two held notes bend apart on channels of their own (`shows`). Always: every keyboard.
+  Each finger's bend (its range from RPN 0, 48 semitones unless the controller says otherwise) and pressure go to its own note:
+  `Model::mpe` -> `Engine::mpe` -> the engine's `mpe` command. The master channel (1, or 16 after its message) bends all fingers
+  on top. A track played this way is in `Song::mpeTracks` (never saved): its scene node gets `npmpe: 12`, twelve more voices of
+  its instrument. A new scene goes out only when the tracks change; at most four keep their voices. Recorded notes that move get
+  up to 15 voices, always the one that has been quiet the longest, so a note that still rings keeps its bend.
+- **Plug-ins** play all fingers themselves (`engine/plug/fingers.h`): each finger's note gets a MIDI channel, 2 to 16, and the
+  format carries its moves: VST3 note expression, else the channel's own controllers (IMidiMapping); CLAP note expression;
+  Audio Units MIDI. `PluginInstance::perNote` says what the plug-in can do. One that says nothing and is not in `mpeByName`
+  gets one voice for all fingers (the first one's bend up to 2 semitones, the firmest pressure). The user's word is in the
+  track's plug-in (`mpe`: `on` or `off`), menu MPE of the devices. Recorded notes play the same way: the scene's reader
+  (`scenePlugFingers`) puts the moves into the track's note list, 128 frames apart. Check: `tools/native-lab/mpe_plug_check.py`.
+- **MIDI 2.0** (`ctl/ump.*`): Core MIDI (macOS) and ALSA (Linux 6.5, alsa-lib 1.2.10) hand over whole packets of the devices that
+  speak it, through a port of their own; all others come as before. A packet becomes the MIDI 1.0 bytes everything knows, with
+  the fine value beside them (`midiFine()`: 16-bit velocity, 32-bit controllers), and one note's own bend, pitch and slide
+  (`MidiNoteMove`, `Surface::move`). A keyboard that moves notes that way gets a finger for each note, on one channel.
+  Windows: Microsoft's new interface is a preview, so Windows makes MIDI 1.0 of such a keyboard before we hear it.
+- **MIDI files**: a track with notes that move is written as MPE (`pianoroll/midi_file.*`) and read back with its bends.
 - The engine makes loudness of a finger's pressure (squared, down to silence), so a light finger is sent as 0.45, not 0.
 - A recording keeps it: `NoteRec::expr`, written as the note's own slide and pressure (`nex`), with few points.
-- With MPE off, a controller that introduces itself as MPE gets one line that names the switch.
-- Not done: plug-in instruments play the notes without the bend and the slide, and more than eight held fingers share the
-  track's own voice without either.
 - **Slide on the pads** (CC 74 of a finger's channel, 25 Dec 2026): how high on its pad the finger is, 0..1, the middle (64)
   exactly 0.5. It moves one dial of the track's instrument for that note alone: `song/pad_slide.*` says which and how far.
   Each instrument names its dial (`devices/main_dials.inc`); the track keeps another choice in its key `slide`
   (`k` the dial, "-" = none, `a` -1..1, how much of its way it goes from the middle to the edge). Menus: a right-click on the
-  instrument, on the dial itself, and on the note editor's lane. No dial for kits and plug-ins.
+  instrument, on the dial itself, and on the note editor's lane. No dial for kits; a plug-in has its own idea of the slide.
   `withPadSlides` writes the scene node's `slide` only for a track that is played this way or has notes that slide, so any
   other song's scene is as before. In the engine (`BusNode::Slide`, bus_graph.h) every voice lane has its own instrument,
   whose dial goes there over 8 ms. A recording writes `nex.pt`, the note editor shows it as the lane "Pad slide".
