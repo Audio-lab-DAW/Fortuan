@@ -450,6 +450,10 @@ class AppCore {
   double fLevelSlot = -1;
   std::vector<song::Engine::DeviceReport> fReports;
   void feedEqs();
+  void analyserWithEq();
+  std::string fEqOpen;             // the Pro EQ the analyser came with
+  bool fEqPicked = false;          // it is open because its name is selected
+  ui::View* fEqPress = nullptr;    // what the last press went to, looked at once
   void feedMeasures();
   std::vector<song::DeviceMeasure> fMeasures;
   std::vector<song::EqSpectrum> fEqGot;

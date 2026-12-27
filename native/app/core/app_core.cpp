@@ -1132,7 +1132,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   wireUpdates();
   {
     frame::CommandDef d;
-    d.id = "view.spectrum"; d.title = "Spectrum overlay"; d.group = "View"; d.keywords = "analyser analyzer spectrogram stereo field waveform correlation eq master";
+    d.id = "view.spectrum"; d.title = "Analyser"; d.group = "View"; d.keywords = "spectrum overlay analyzer spectrogram stereo field waveform correlation eq master";
     d.run = [this] { fArr->toggleSpectrum(); };
     d.checked = [this] { return fArr->analysers.isOpen(); };
     fFrame->cmds.add(std::move(d));
@@ -1421,6 +1421,7 @@ void AppCore::feedDock() {
     if (mp) p.setLive(mp->l, mp->r);
   });
   fDevices->setReductions([this](const std::string& id) { return fArr->reduction(id); });
+  analyserWithEq();
   feedEqs();
   feedMeasures();
   feedReports();
@@ -1490,6 +1491,36 @@ void AppCore::evenStep(const std::string& of, double t) {
 }
 
 // the Pro EQs that show their graph: 421Thalamus measures only those (asked again every 1.5 s, it forgets after 6)
+// The analyser comes with a Pro EQ (Ilja's pick OPe, 27 Dec 2026): one whose name is selected in the devices, or that is worked
+// in (a press on its panel). It goes when that EQ is let go: another device, another track, the devices closed.
+void AppCore::analyserWithEq() {
+  const bool on = fFrame->prefs.flag("analyser.withEq");
+  ui::View* press = std::exchange(fEqPress, nullptr);
+  std::string now, track;
+  bool picks = false, here = false;
+  auto within = [](const ui::View* v, const ui::View* in) { while (v && v != in) v = v->parent(); return v != nullptr; };
+  if (press && !ui::View::alive(press)) press = nullptr;
+  auto trackIdOf = [this](int t) { return !fArr->song() || t < 0 || t >= (int)fArr->song()->tracks.size() ? std::string("@master") : fArr->song()->tracks[(size_t)t].id; };
+  auto look = [&](const std::string& tr, dev::DevicePanel& p, bool dock) {
+    const std::string& id = p.state().id;
+    const bool eq = p.state().type == "eq", picked = dock && std::find(fDevices->picked().begin(), fDevices->picked().end(), id) != fDevices->picked().end();
+    picks |= picked;
+    here |= eq && id == fEqOpen;
+    if (eq && ((press && within(press, &p)) || (picked && !press))) { now = id; track = tr; }
+  };
+  if (on) {
+    if (fDevices->shows()) for (dev::DevicePanel* p : fDevices->chain()->panels()) look(trackIdOf(fDevices->track()), *p, true);
+    fDevices->eachFloat([&](int t, dev::DevicePanel& p) { if (press || p.state().id == fEqOpen) look(trackIdOf(t), p, false); });
+  }
+  const bool elsewhere = press && now.empty() && within(press, fDevices);
+  if (now.empty() && here && !elsewhere && !picks && !fEqPicked) return;  // still worked in
+  if (!now.empty()) fEqPicked = picks;
+  if (now == fEqOpen) return;
+  fEqOpen = now;
+  if (now.empty()) { fEqPicked = false; fArr->analysers.leave(); }
+  else fArr->analysers.come(track);
+}
+
 void AppCore::feedEqs() {
   std::string ids, pre;
   std::vector<dev::DevicePanel*> shown;
@@ -2091,6 +2122,7 @@ void AppCore::pointer(const PointerEvent& e) {
   if (fArr && e.kind == PointerEvent::Down) fArr->picLand();  // the zoom into a clip gives way at once
   if (heldPointer) heldPointer(e, false);
   if (!hudPointer(e)) fUi.pointer(e);
+  if (e.kind == PointerEvent::Down && e.button == 0) fEqPress = fUi.captured();
   if (heldPointer) heldPointer(e, true);
   if (fArr) fArr->mapPointer(e);
   if (fVersionDue >= 0) { fUi.presentNext(); fHost.requestFrame(); }  // the Time Machine's version is made after a frame

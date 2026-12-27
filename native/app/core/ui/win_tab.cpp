@@ -632,9 +632,9 @@ std::vector<MenuItem> WinTab::menu() {
     back.disabled = !w->layerMoved(top);
     m.push_back(std::move(back));
     std::vector<View*> rest;
-    for (View* l : w->layers()) if (l != top && winTabOf(l)) rest.push_back(l);
+    for (View* l : w->layers()) if (l != top && (winTabOf(l) || l->describe() == "Analyser")) rest.push_back(l);  // the analyser has no title
     MenuItem others{"Close the other windows", [w, rest] {
-      for (View* l : rest) if (w->hasLayer(l)) if (WinTab* t = winTabOf(l)) t->close();  // each by its own way out
+      for (View* l : rest) if (w->hasLayer(l)) w->shut(l);  // each by its own way out
     }};
     others.disabled = rest.empty();
     m.push_back(std::move(others));

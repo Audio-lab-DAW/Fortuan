@@ -324,6 +324,9 @@ class ArrangeScreen : public View, public ClipsHost {
   WebButton* spectrumButton() const { return fSpecBtn; }
   bool controlHidden(const BarControl& k) const;
   void toggleSpectrum();
+  void miniSpectrum();                       // the small picture in the transport bar: the analyser grows out of it, or goes back
+  class AnaMini* spectrumMini() const { return fSpecMini; }
+  void levelSpectrum(int track);             // a click on a level: the Master and that track, -1 = the Master alone
   TempoOrbit* orbit() const { return fOrbit; }  // Settings > Look > Tempo orbit
   // ---- task WLP (stream 1): the web app's frame. The transport bar and the Map go under the devices dock: AppCore
   // takes them with takeBottom() and puts them last in the window's root (they stay with the screen when nobody does).
@@ -1738,6 +1741,8 @@ class ArrangeScreen : public View, public ClipsHost {
   std::string fFaderLast[3];        // the track last moved in each third
   std::vector<std::pair<std::string, double>> fFaderSeen;  // every track's volume at the last look: the one that changed was moved
   class MiniMixer* fMini = nullptr;    // the three faders over the Mixer button
+  class AnaMini* fSpecMini = nullptr;
+  class Genie* fAnaGenie = nullptr;    // the analyser growing out of its small picture and back
   class Genie* fMixerGenie = nullptr;  // the Mixer flowing out of its button and back
   double fMasterFrom = 0, fMasterAt = 0;
   bool fMasterMoving = false;
@@ -2235,6 +2240,7 @@ class ArrHeaders : public View {
   void peaksIn();          // from the screen's levels
   void peaksAnew();        // Play was pressed
   void clearOver(int track);  // -1 = all
+  SkRect masterLevel() const;    // the number of the Master's level
   int levelAt(SkPoint p) const;  // the track whose level is at that place, -1 = none
   std::string peakText(int track) const;  // "-3.2 dB", "" = nothing sounded yet
   SkRect peakBox(int track) const;        // where it stands while the pointer is over the level
@@ -2315,7 +2321,7 @@ class ArrHeaders : public View {
   void paintPeakNumber(SkCanvas* c, const Ctx& x, int track);
   void numberChanged(int track);
   void paintOut(SkCanvas* c, const Ctx& x, int track, const SkRect& r);
-  bool fStripPress = false;
+  bool fStripPress = false, fLevelPress = false, fMasterLevel = false;
   int fRowOver = -1;            // the pointer is over this header: a faint line around it
   void hoverRow(int track);
   ui::Glide fSwell;             // 1 .. 0 after the selection changed

@@ -2676,6 +2676,10 @@ SkRect ArrHeaders::masterRect(int which) const {
     default: { static const float bx[3] = {26, 78, 132}, bw[3] = {48, 50, 56}; return SkRect::MakeXYWH(bx[which - 2], y + 41, bw[which - 2], 16); }
   }
 }
+SkRect ArrHeaders::masterLevel() const {
+  const SkRect r = masterRect(0);
+  return SkRect::MakeLTRB(r.right() - 62, r.top() + 4, r.right() - 16, r.top() + 21);
+}
 SkRect ArrHeaders::meterRect(int t) const {
   if (fS->hdrGrid(t)) {
     const SkRect r = gridRect(t, HpLevel);
