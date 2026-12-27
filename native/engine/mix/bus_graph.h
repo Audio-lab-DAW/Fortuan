@@ -1305,6 +1305,7 @@ struct BusGraph {
     // one node's quantum (task NB H26: split out of renderQuantum so the live path and the playback path each run their own
     // nodes). w: eight scratch blocks; srcL/srcR: every node's output this quantum; monIn: the input for monitoring or null
     void renderNode(int ni, size_t pos, float* const* w, const float* const* srcL, const float* const* srcR, const float* monIn, bool meter) {
+        NodeFloatState fp;
         const int Q = quantum;
         float *L = w[0], *R = w[1], *tL = w[2], *tR = w[3], *vL = w[4], *vR = w[5];
         BusNode& nd = nodes[ni];
@@ -1615,6 +1616,7 @@ struct BusGraph {
         for (auto& k : e.kinSlots) if (Processor* pr = k.first.dev(chain)) pr->keyNote = nodes[(size_t)k.second].lastNote;
     }
     void mixMaster(int Q, const float* const* srcL, const float* const* srcR, float* outL, float* outR) {
+        NodeFloatState fp;
         float *L = wL.data(), *R = wR.data(), *sL = wsL.data(), *sR = wsR.data();
         const bool first = fresh; fresh = false;
         bool none; sumInputs(masterIn, L, R, sL, sR, Q, none, srcL, srcR);
