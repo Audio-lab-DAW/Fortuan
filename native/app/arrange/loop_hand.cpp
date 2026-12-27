@@ -8,6 +8,7 @@
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
 #include "core/ui/anim.h"
+#include "core/ui/grab.h"
 #include "core/ui/view.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkShader.h"
@@ -185,19 +186,22 @@ void drawLoopReach(SkCanvas* c, const View* v, const LoopSpan& L, const LoopGlow
     if (g.h[end] > 0) c->drawRect(endLine(v, end == 1 ? L.x1 : L.x2, end, 1, top, bottom), fillP(withAlpha(loopCol(), 0.95f * g.h[end])));
 }
 
-int LoopHand::edgeAt(const LoopSpan& L, float x) {
+int LoopHand::edgeAt(const LoopSpan& L, float x, int held) {
   if (!L.has) return 0;
-  if (std::fabs(x - L.x1) <= kReach) return 1;
-  return std::fabs(x - L.x2) <= kReach ? 2 : 0;
+  const float in = std::min(kReach, (L.x2 - L.x1) / 3);  // a short loop keeps a middle to take its band by
+  auto reach = [&](int end, float inward) { return inward <= (inward > 0 ? in : kReach) + (held == end ? kGrabHold : 0) && inward >= -kReach - (held == end ? kGrabHold : 0); };
+  const bool a = reach(1, x - L.x1), b = reach(2, L.x2 - x);
+  if (a && b) return firstTakes(std::fabs(x - L.x1), std::fabs(x - L.x2), held) ? 1 : 2;
+  return a ? 1 : b ? 2 : 0;
 }
 
-void LoopHand::down(const LoopSpan& L, float x, double beat, bool row, bool edges) {
+void LoopHand::down(const LoopSpan& L, float x, double beat, bool row, bool edges, int held) {
   x0 = x;
   beat0 = beat;
   moved = false;
   fOn = L.on; fA = L.a; fB = L.b;
   fNewEnd = 0;
-  const int e = edges ? edgeAt(L, x) : 0;
+  const int e = edges ? edgeAt(L, x, held) : 0;
   d = e == 1 ? D::EdgeA : e == 2 ? D::EdgeB : row && inBand(L, x) ? D::Band : D::Pending;
 }
 

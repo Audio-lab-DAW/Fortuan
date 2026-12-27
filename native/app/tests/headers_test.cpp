@@ -475,6 +475,38 @@ int main(int argc, char** argv) {
       check(hd->nameRect(midi).width() >= 40, at + "room for the name");
       shot("thin-" + std::to_string((int)h), SkRect::MakeWH(420, 640));
     }
+    {  // the line between two rows sizes them; a button that reaches it keeps all of itself
+      bool whole = true;
+      std::string which;
+      for (float h : {24.f, 28.f, 32.f, 40.f, 74.f}) {
+        size(h);
+        for (int t : {midi, au}) for (int b = 0; b < 10; ++b) {
+          const SkRect r = b < 8 ? hd->buttonRect(t, b) : b == 8 ? hd->volRect(t) : hd->panRect(t);
+          if (!there(r)) continue;
+          for (float y : {r.top() + 0.5f, r.bottom() - 0.5f})
+            if (hd->cursorAt({r.centerX(), y}, 0) == Cursor::SizeV) { whole = false; which += " " + std::to_string((int)h) + "/" + std::to_string(b); }
+        }
+      }
+      check(whole, "in low rows too every button and slider is its own up to its edge" + which);
+      size(28);
+      const SkRect r = hd->buttonRect(midi, 0);
+      const float foot = A->rowTop(midi) - A->view().y0 + A->rowHeight(midi);
+      const float h0 = A->rowHeight(midi);
+      const bool off = S->tracks[midi].mute;
+      click(in(hd, {r.centerX(), r.bottom() - 0.5f}));
+      check(S->tracks[midi].mute != off && std::fabs(A->rowHeight(midi) - h0) < 0.1f, "a click on the lowest part of Mute mutes");
+      click(in(hd, {r.centerX(), r.bottom() - 0.5f}));
+      const SkPoint line{hd->nameRect(midi).centerX(), foot - 1.5f};
+      app->pointer({PointerEvent::Move, in(hd, line).x(), in(hd, line).y(), 0, 1, 0});
+      settle(0.05);
+      check(hd->cursorAt(line, 0) == Cursor::SizeV && app->ui().cursorNow() == Cursor::SizeV, "beside the buttons the line shows up and down");
+      drag(in(hd, line), in(hd, line + SkPoint{0, 20}));
+      check(A->rowHeight(midi) > h0 + 5, "and a drag makes the row taller (" + std::to_string(h0) + " to " + std::to_string(A->rowHeight(midi)) + ")");
+      A->undo();
+      settle(0.2);
+      S = A->song();
+      hd = A->headers();
+    }
     for (float h : {24.f, 40.f}) {
       size(h);
       const std::string at = std::to_string((int)h) + " points: ";

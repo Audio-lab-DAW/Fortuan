@@ -1195,6 +1195,13 @@ bool PrCanvas::pressAll(const PointerEvent& e, SkPoint p) {
   return r;
 }
 
+char PrCanvas::noteEnd(int i, SkPoint p, uint32_t mods) const {
+  if (i < 0 || (mods & (kShift | kPrimary | kCtrl))) return 0;  // these keys pick or copy the whole note
+  const SkRect r = noteRect(fR->notes[(size_t)i]);
+  if (r.width() <= 14) return 0;  // a short note keeps all of itself to move it by
+  return p.x() > r.right() - 7 ? 'r' : p.x() < r.left() + 6 ? 'l' : 0;
+}
+
 double PrCanvas::gridDrag(double from, double by) const {
   if (!fR->snapHits().empty()) return std::fabs(by) * ppb < 3 ? 0 : fR->nearestHit(from + by) - from;
   const double st = step();
@@ -1222,7 +1229,7 @@ bool PrCanvas::press(const PointerEvent& e, SkPoint p) {
     fIdx = -1;
     fG = G::None;
     fLaneAt = -1;
-    if (R->velLane && e.button == 0 && std::fabs(p.y() - gridBottom()) < 5 && !(R->inClip && p.x() < KEYW)) { fG = G::LaneH; fH0 = laneH(); return true; }
+    if (e.button == 0 && laneLineAt(p)) { fG = G::LaneH; fH0 = laneH(); return true; }
     if (laneNameDown(e, p)) { fRight = false; return true; }
     if (!(R->velLane && p.y() >= gridBottom())) dropLine();
     if (const SkRect b = waveBtn(); b.contains(p.x(), p.y())) { fRight = false; R->waveMenu({winRect().left() + b.left(), winRect().top() + b.bottom() + 2}); return true; }
@@ -1270,7 +1277,7 @@ bool PrCanvas::press(const PointerEvent& e, SkPoint p) {
     if (p.y() >= RUL0 && p.y() < RUL && !R->slotClip) {  // the loop, as on the arrangement's ruler; a click moves the play position there
       if (e.button != 0) return true;
       if (e.clicks >= 2) { R->screen()->play(std::max(0.0, R->snapB(fB0, e.mods & (kShift | kAlt)) + R->songOff())); return true; }
-      fLoop.down(loopSpanHere(), p.x(), fB0 + R->songOff(), loopRow, loopRow);
+      fLoop.down(loopSpanHere(), p.x(), fB0 + R->songOff(), loopRow, loopRow, fGlow.at);
       fG = G::Loop;
       return true;
     }
@@ -1333,8 +1340,8 @@ bool PrCanvas::press(const PointerEvent& e, SkPoint p) {
       R->lastLen = N[hit].l;
       R->lastVel = N[hit].v;
       fCopy = shift || alt;
-      const bool big = r.width() > 14;
-      fG = fToggled ? G::Move : big && p.x() > r.right() - 7 ? G::ResizeR : big && p.x() < r.left() + 6 ? G::ResizeL : G::Move;
+      const char end = noteEnd(hit, p, e.mods);
+      fG = end == 'r' ? G::ResizeR : end == 'l' ? G::ResizeL : G::Move;
       if (fG == G::Move) { R->hear({N[hit].p}, (float)N[hit].v); fLastPitch = N[hit].p; }
       return true;
     }
@@ -1367,6 +1374,7 @@ bool PrCanvas::press(const PointerEvent& e, SkPoint p) {
   }
   if (e.kind == PointerEvent::Move) {
     if (fG == G::None) {
+      laneLineLight(laneLineAt(p));
       const int end = loopHotAt(p);
       glowAt(end ? end : !R->slotClip && p.x() >= KEYW && p.y() >= RUL0 && p.y() < LOOPB && LoopHand::inBand(loopSpanHere(), p.x()) ? 3 : 0);
       return false;
