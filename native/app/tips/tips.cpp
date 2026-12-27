@@ -50,6 +50,7 @@ At clip(int t, int ci, float fx, float fy, float dx = 0, float dy = 0) {
     return inWin(A.timeline(), r.left() + r.width() * fx + dx, r.top() + r.height() * fy + dy);
   };
 }
+// (the middle of an audio clip is its gain handle: a hand that cuts or moves aims beside it)
 // from where the hand is now: so far in beats and tracks
 At by(double beats, float rows) {
   return [=](Screen& A) { const SkPoint p = A.window()->pointerPos(); return SkPoint{p.x() + float(beats * A.view().ppb), p.y() + rows * A.rowHeight(0)}; };
@@ -389,7 +390,7 @@ const std::vector<Tip>& all() {
        [](Screen& A) { return is(clipOf(A, kBass, 0).start, 0) && A.song()->history().undoSteps().size() > demoSteps(); }},
       {"clip.cut", "Clips", "Cut with one click", "Hold {Alt} and click on a clip: it is cut there, without the scissors.",
        {{kAlt}, {0, Key::Unknown, "click on a clip"}}, kMid, {},
-       [](Act& a) { a.to(clip(kVocal, 0, 0.5f, 0.6f)).hold(kAlt).down().up().wait(0.3).hold(0); },
+       [](Act& a) { a.to(clip(kVocal, 0, 0.4f, 0.6f)).hold(kAlt).down().up().wait(0.3).hold(0); },
        [](Screen& A) { return clips(A, kVocal) == 3; }},
       {"clip.join", "Clips", "Join clips and fill gaps", "Clips with gaps between them become one, with silence in the gaps.",
        {{P}, {0, Key::J}}, kMid, {},
@@ -440,7 +441,7 @@ const std::vector<Tip>& all() {
        [](Screen& A) { return clipOf(A, kDrums, 2).fi > 0; }},
       {"clip.tie", "Clips", "Tie clips together", "Select clips and press the keys: from now on they move, copy and cut as one. Again to untie.",
        {{kShift}, {0, Key::G}}, kMid, [](Screen& A) { pick(A, {{kGuitar, 1}, {kBass, 1}}); },
-       [](Act& a) { a.key(Key::G, kShift, [](Screen& A) { A.tieSelection(); A.select({}, false); }).wait(0.3).to(clip(kGuitar, 1, 0.5f, 0.6f)).drag(by(4, 0), 1.4); },
+       [](Act& a) { a.key(Key::G, kShift, [](Screen& A) { A.tieSelection(); A.select({}, false); }).wait(0.3).to(clip(kGuitar, 1, 0.3f, 0.6f)).drag(by(4, 0), 1.4); },
        [](Screen& A) { return is(clipOf(A, kGuitar, 1).start, 20) && is(clipOf(A, kBass, 1).start, 16); }, "clip.tie"},
       {"clip.lock", "Clips", "Lock a clip", "Right-click a clip, Lock: it can't be moved, cut or deleted by accident. Unlock is in the same place.",
        {{0, Key::Unknown, "right-click a clip, Lock"}}, kMid, {},

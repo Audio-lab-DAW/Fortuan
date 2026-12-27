@@ -2067,12 +2067,12 @@ int main(int argc, char** argv) {
     frame();
     SkRect hw = A->headers()->winRect();
     const int row = 5;
-    const float s0 = A->trackScale(), mid = A->rowTop(row) + A->rowHeight(row) / 2 - A->view().y0, edge = hw.top() + A->rowTop(row) + A->rowHeight(row) - A->view().y0 - 2;
+    const float s0 = A->trackScale(), h0 = A->rowHeight(row) / A->trackScale(), mid = A->rowTop(row) + A->rowHeight(row) / 2 - A->view().y0, edge = hw.top() + A->rowTop(row) + A->rowHeight(row) - A->view().y0 - 2;
     app.pointer({PointerEvent::Move, hw.left() + 60, edge, 0, 1, 0});
     frame();
     shot("track-edge");
     drag(hw.left() + 60, edge, hw.left() + 60, edge + 20);
-    check(std::fabs(A->trackScale() - s0 * (74 + 40) / 74) < 0.02 && std::fabs(A->rowTop(row) + A->rowHeight(row) / 2 - A->view().y0 - mid) < 1.5, "dragging a header's lower edge makes all tracks taller around it (" + std::to_string(A->trackScale()) + ")");
+    check(std::fabs(A->trackScale() - s0 * (h0 + 40) / h0) < 0.02 && std::fabs(A->rowTop(row) + A->rowHeight(row) / 2 - A->view().y0 - mid) < 1.5, "dragging a header's lower edge makes all tracks taller around it (" + std::to_string(A->trackScale()) + ")");
     shot("track-taller");
     A->setTrackScale(0.6f);
     frame();

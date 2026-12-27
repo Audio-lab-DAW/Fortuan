@@ -78,7 +78,7 @@ class LiveCell : public View {
 class HoldCol : public View {
  public:
   static constexpr float kW = 48;       // beside the usual gap
-  explicit HoldCol(ArrangeScreen* s) : fS(s) { outset = 0; clips = true; }
+  explicit HoldCol(ArrangeScreen* s) : fS(s) { outset = 0; clips = true; scrolls = 2; }  // its buttons go up and down with the tracks
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;

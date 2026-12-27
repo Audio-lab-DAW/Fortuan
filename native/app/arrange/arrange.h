@@ -2258,7 +2258,7 @@ class ArrHeaders : public View {
   SkRect peakBox(int track) const;        // where it stands while the pointer is over the level
   void hoverWithin(bool in) override;
   bool metersBehind = false;  // some row's level was not shown (the Mixer or the song overview covers it): it catches up
-  void hoverChanged() override { fEdgeHover = 0; addHover(0, false); invalidate(); }
+  void hoverChanged() override { fEdgeHover = 0; fWidthOver = false; addHover(0, false); invalidate(); }
   bool addOpen() const { return fAddOpen == 1; }  // "+ Add track" shows its two halves
   SkRect meterRect(int track) const;
   SkRect buttonRect(int track, int which) const;  // 0 mute, 1 solo, 2 record, 3 e (devices), 4 R (read), 5 automation, 6 lanes

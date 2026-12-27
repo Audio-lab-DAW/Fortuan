@@ -2806,7 +2806,7 @@ void ArrHeaders::laidOut() {
   placeMeters();
 }
 bool ArrHeaders::widthAt(SkPoint p) const {
-  if (!flatLook() || !fS->fSong || p.y() < area().top() || mixHidden()) return false;
+  if (!flatLook() || !fS->fSong || p.y() < area().top() || mixHidden() || noteAt(p) >= 0) return false;  // a note's corner stays a note
   const float w = bounds().width();
   return fS->headersRight() ? p.x() < 4 : p.x() >= w - 4;
 }

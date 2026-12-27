@@ -2480,13 +2480,18 @@ void ArrHeaders::paintThin(SkCanvas* c, const Ctx& x, int i, Lit& lit) {
 void ArrHeaders::paintOut(SkCanvas* c, const Ctx& x, int i, const SkRect& r) {
   // a point smaller than the signs beside it, and they stand closer: the name has the room (Ilja's pick OF4, 27 Dec 2026)
   const float fs = TrackLook::kOut;
-  const std::string to = cutTo(x, fS->outputOf(i), r.width() - 11, fs);
-  const float l = r.right() - textW(x, to, fs), cy = r.centerY();
-  SkPaint p = lineP(x.th.ink, 1);
-  p.setAntiAlias(true);
-  c->drawLine(l - 10, cy, l - 4, cy, p);
-  c->drawLine(l - 6.5f, cy - 2.5f, l - 4, cy, p);
-  c->drawLine(l - 6.5f, cy + 2.5f, l - 4, cy, p);
+  const std::string whole = fS->outputOf(i);
+  const float ww = textW(x, whole, fs), cy = r.centerY();
+  const bool arrow = ww <= r.width() - 11 || ww > r.width();  // a name that only fits without its arrow stands alone, whole
+  const std::string to = arrow ? cutTo(x, whole, r.width() - 11, fs) : whole;
+  const float l = r.right() - textW(x, to, fs);
+  if (arrow) {
+    SkPaint p = lineP(x.th.ink, 1);
+    p.setAntiAlias(true);
+    c->drawLine(l - 10, cy, l - 4, cy, p);
+    c->drawLine(l - 6.5f, cy - 2.5f, l - 4, cy, p);
+    c->drawLine(l - 6.5f, cy + 2.5f, l - 4, cy, p);
+  }
   textAt(c, x, to, l, cy + fs * 0.36f, fs, x.th.ink);
 }
 
