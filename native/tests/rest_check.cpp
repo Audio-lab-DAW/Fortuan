@@ -110,7 +110,8 @@ int main(int argc, char** argv) {
     never("an export runs", [] { E.bouncing = true; }, [] { E.bouncing = false; });
     never("MIDI clock goes out", [] { thal::syncOut(true, true, false, 25); }, [] { thal::syncOut(false, true, false, 25); });
     never("the reference is heard", [] { thal::referenceLevel(true, 1); }, [] { thal::referenceLevel(false, 1); });
-    never("another sound card plays along", [] { cmd("{\"cmd\":\"cards\",\"list\":\"[{\\\"uid\\\":\\\"al-null-2\\\"}]\"}"); for (int i = 0; i < 200 && !NPK.fed(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(10)); }, [] { cmd("{\"cmd\":\"cards\",\"list\":\"[]\"}"); });
+    if (const uint32_t lead = deviceByUid("al-null-1"); lead && deviceByUid("al-null-2"))   // the null devices; no output is open here, so the leader is named by hand
+        never("another sound card plays along", [&] { cmd("{\"cmd\":\"cards\",\"list\":\"[{\\\"uid\\\":\\\"al-null-2\\\"}]\"}"); NPK.place(lead); }, [] { cmd("{\"cmd\":\"cards\",\"list\":\"[]\"}"); });
     never("a room is measured", [] { NPW.arm(SR, SR, 0, -20); }, [] { NPW.disarm(); });
     never("a plug-in's window shows", [] { gShown.did("open", "k", true, true, true); gShown.did("frame", "k", true, true, true); }, [] { gShown.did("app", "", false, true, false); });
     gShown.did("app", "", false, true, true); gShown.gone("k"); check(gShown.n == 0, "a window that is gone is forgotten");
