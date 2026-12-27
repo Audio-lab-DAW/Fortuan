@@ -565,7 +565,7 @@ jobs:
 
   windows:
     runs-on: windows-2025
-    timeout-minutes: 110
+    timeout-minutes: 180   # a slow machine took 110 and was stopped just before the end (26 Dec 2026)
     defaults:
       run:
         shell: bash
