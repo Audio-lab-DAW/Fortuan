@@ -181,6 +181,11 @@ std::string ArrTimeline::plainHint(SkPoint p) const {
   const T tool = fS->toolShown();
   const bool added = fS->moreLit() >= 0 && tool != T::Pointer;
   if (tool == T::Listen) return h.zone == ArrHit::None ? "Drag: hear the song under the pointer, both ways" : "Hold: hear only this clip, from here · On the ruler: hear the song under the pointer";
+  if (tool == T::Pointer && h.clip >= 0 && h.zone == ArrHit::Body && fS->lanesOn(h.clipId)) {  // the open clip: its lanes and values, and the markers on its wave
+    const SkRect r = clipRect(h.track, h.clip);
+    if (const std::string t = fS->clipLanes->hint(p, r); !t.empty()) return t;
+    if (p.y() > bodyTop(r) && std::fabs(p.x() - xOf(fS->fBeat)) >= 7) return "Double-click: a warp marker here, or takes one away · Drag: move the clip · Right-click: menu";
+  }
   if (!added && h.zone != ArrHit::Lane && std::fabs(p.x() - xOf(fS->fBeat)) < 7) return "Playhead · Drag: move it · Alt: off the grid · Right-click: how the view follows";
   if (!added && h.clip >= 0 && NoteMarks::has(S->tracks[h.track].clips[h.clip]) && NoteMarks::clipMark(wholeRect(h.track, h.clip)).contains(p.x(), p.y())) return "Your note · Click: change it";
   if (fS->range.on() && !fS->rangeNarrow()) {

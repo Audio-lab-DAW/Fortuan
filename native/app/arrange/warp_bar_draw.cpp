@@ -91,10 +91,10 @@ void ArrTimeline::drawWarpPiece(SkCanvas* c, const Ctx& x, const song::Clip& k, 
 }
 
 // the grid the markers go to, as hairlines behind the wave of every clip in the warp view
-bool ArrTimeline::warpView(const song::Clip& k) const { return fS->tool == ArrangeScreen::Tool::Warp && fS->warpBar() && fS->warpBar()->has(k.id); }
+bool ArrTimeline::warpView(const song::Clip& k) const { return fS->warpBar() && fS->warpBar()->has(k.id) && (fS->tool == ArrangeScreen::Tool::Warp || !k.rev); }  // a clip that plays backwards looks like that, only the Warp tool turns it round
 
 void ArrTimeline::drawWarpGrid(SkCanvas* c, const song::Clip& k, const SkRect& r) {
-  if (fS->tool != ArrangeScreen::Tool::Warp || !fS->warpBar() || !fS->warpBar()->has(k.id) || r.height() < 24) return;
+  if (!warpView(k) || r.height() < 24 || (!k.warpOn && fS->tool != ArrangeScreen::Tool::Warp)) return;
   const double st = fS->warpBar()->grid();
   if (st <= 0) return;
   std::vector<SkPoint> p[3];
@@ -106,13 +106,13 @@ void ArrTimeline::drawWarpGrid(SkCanvas* c, const song::Clip& k, const SkRect& r
 
 void ArrTimeline::drawWarp(SkCanvas* c, const Ctx& x, const song::Clip& k, const SkRect& r, const SkRect& top, SkColor ink) {
   if (!k.warpOn || k.warp.empty()) {
-    if (!(fS->tool == ArrangeScreen::Tool::Warp && fS->warpBar() && fS->warpBar()->has(k.id))) return;
+    if (fS->tool != ArrangeScreen::Tool::Warp || !warpView(k)) return;
   }
   const bool view = warpView(k);
   const double og = k.start - k.off;  // song beat of the recording's start
   const std::vector<song::WarpPt>& P = k.warp;  // in order
   float ty = top.bottom();
-  if (view && r.height() > 30) {
+  if (view && r.height() > 30 && fS->tool == ArrangeScreen::Tool::Warp) {
     // the band under the name strip with the grid: beats as bigger dots, the snap steps as small ones
     const SkRect band = SkRect::MakeLTRB(r.left(), ty, r.right(), ty + 12);
     c->drawRect(band, fillP(flatLook() ? withAlpha(x.th.well, 0.55f) : pageC(0x8c080a12)));

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <iterator>
 
 #include "arrange/draw_util.h"
 #include "clipfx/pipeline.h"
@@ -108,6 +109,35 @@ void drawGainLine(SkCanvas* c, const Ctx& x, const std::vector<GainPt>& g, const
     c->drawRect(SkRect::MakeXYWH(lx - 4, ly - 11, w + 8, 15), fillP(0x99000000));
     textAt(c, x, s, lx, ly, 11, 0xffffffff, false, true);
   }
+}
+
+static const char* const kGain[] = {"Flat", "Swell in", "Fade away", "Dip in middle", "Pump every beat", "Gate 1/8"};
+int gainPresets() { return (int)std::size(kGain); }
+const char* gainPresetName(int i) { return kGain[i]; }
+std::vector<GainPt> gainPreset(int i, double off, double len, double start) {
+  std::vector<GainPt> g;
+  auto at = [&](double u, double v, double c = 0) { g.push_back({off + u * len, v, c}); };
+  if (i == 1) { at(0, -18, -.5); at(1, 0); }
+  else if (i == 2) { at(0, 0, .5); at(1, -18); }
+  else if (i == 3) { at(0, 0); at(.3, -6); at(.7, -6); at(1, 0); }
+  else if (i == 4) {
+    for (double k = std::ceil(start - 1e-6); k < start + len; k += 1) {
+      const double b = off + (k - start);
+      if (b < off - 1e-6) continue;
+      g.push_back({b, -14, .6});
+      g.push_back({std::min(off + len, b + .5), 0, 0});
+      if (b + .97 < off + len) g.push_back({b + .97, 0, 0});
+    }
+  } else if (i == 5) {
+    for (double b = 0; b < len - 1e-6; b += .5) {
+      g.push_back({off + b, 0, 0});
+      g.push_back({off + std::min(len, b + .24), 0, 0});
+      g.push_back({off + std::min(len, b + .26), -30, 0});
+      g.push_back({off + std::min(len, b + .49), -30, 0});
+    }
+  }
+  std::stable_sort(g.begin(), g.end(), [](const GainPt& a, const GainPt& b) { return a.x < b.x; });
+  return g;
 }
 
 }  // namespace fn::clipfx

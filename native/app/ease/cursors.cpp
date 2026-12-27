@@ -101,6 +101,7 @@ Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
     case G::Blend: return fBlendZone == ArrHit::Blend || fBlendZone == ArrHit::BlendCurve ? Cursor::Curve : Cursor::SizeH;
     case G::Cut: return Cursor::Scissors;
     case G::Gain: return Cursor::SizeV;
+    case G::Lanes: if (SkRect r; fS->lanesClip(r)) { Cursor own = Cursor::None; fS->clipLanes->cursor(p, r, own); return own; } break;
     case G::Marquee: case G::Lasso: case G::ZoomBox: return Cursor::Cross;
     case G::Hear: return Cursor::Point;
     case G::Scrub: return Cursor::SizeH;
@@ -113,6 +114,7 @@ Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
   if (!own && fS->chopDrag) return Cursor::SizeV;
   if (!own && (fS->zoomKey || fS->zoomOnce)) return Cursor::Cross;
   const ArrHit h = hitAt(p);
+  if (Cursor own; tool == ArrangeScreen::Tool::Pointer && h.clip >= 0 && h.zone == ArrHit::Body && fS->lanesOn(h.clipId) && fS->clipLanes->cursor(p, clipRect(h.track, h.clip), own)) return own;
   if (h.zone == ArrHit::Lane && (tool == ArrangeScreen::Tool::Marquee || tool == ArrangeScreen::Tool::Lasso)) return Cursor::Cross;  // they draw over lanes too
   if (h.zone == ArrHit::Lane && fHand->trimHit(h.track, h.lane, p).what) return Cursor::SizeV;
   if (h.zone == ArrHit::Lane && h.track >= 0 && h.lane >= 0 && fS->song()->tracks[h.track].lanes[h.lane].take >= 0) return Cursor::Point;

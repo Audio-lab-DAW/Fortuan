@@ -31,6 +31,17 @@ class SilenceWork {
   virtual void songEnds() = 0;    // as its X: the clips go back to what they were
 };
 ui::View* openSilence(ClipFx& fx, ui::ArrangeScreen& arr, const std::vector<std::string>& ids);
+// the same in the open clip's editor: one row of controls instead of the window (its view goes into `into`). gone: it is over and the
+// view may go, `window` = the user wants the whole window; then openWhole() goes on there with the same settings
+class SilenceRow {
+ public:
+  virtual ~SilenceRow() = default;
+  virtual ui::View* view() = 0;
+  virtual float rowWidth() const = 0;
+  virtual void end() = 0;        // as the window's X
+  virtual void openWhole() = 0;
+};
+SilenceRow* openSilenceRow(ClipFx& fx, ui::ArrangeScreen& arr, const std::string& id, ui::View* into, std::function<void(bool window)> gone);
 
 // what goes onto a clip: the best known effects first, then every other one by group
 std::vector<ui::MenuItem> clipFxMenu(std::function<void(const std::string& type)> add);
@@ -63,12 +74,17 @@ class ClipFx : public std::enable_shared_from_this<ClipFx> {
   bool drawing() const { return fDrawing; }
   void setDrawing(bool on);
   bool gainGesture(int phase, const std::string& clipId, SkPoint p, const SkRect& body, uint32_t mods, int clicks);  // 0 press, 1 drag, 2 up
+  // the gain line in a lane of its own under an open clip (rest/clip_lanes): the same line, always there to be drawn
+  void drawLane(SkCanvas* c, const ui::Ctx& x, const std::string& clipId, const SkRect& lane);
+  bool laneGesture(int phase, const std::string& clipId, SkPoint p, const SkRect& lane, uint32_t mods, int clicks);
+  void setLine(const std::string& clipId, const std::vector<GainPt>& line, const char* label);
   std::function<bool(const std::string& clipId)> isHot;  // the clip is selected or under the pointer
   std::function<void(const std::string& clipId)> repaintClip;  // "" = all
   bool toDrumPads(const std::string& clipId);
   std::string firstAudioSelected() const;
 
  private:
+  bool gainHand(int phase, const std::string& clipId, SkPoint p, const SkRect& body, uint32_t mods, int clicks);
   ui::Window& fW;
   std::unique_ptr<ClipModel> fM;
   std::string fDir;

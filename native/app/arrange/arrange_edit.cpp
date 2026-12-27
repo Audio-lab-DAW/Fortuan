@@ -533,7 +533,7 @@ void ArrangeScreen::deleteSelection() {
   if (fSong->deleteClips(selected())) { sel.clear(); edited(); }
 }
 void ArrangeScreen::deletePress() {
-  if (tool == Tool::Warp && deletePickedWarp()) return;  // the marker last taken, or all the picked ones
+  if ((tool == Tool::Warp || editingAudio()) && deletePickedWarp()) return;  // the marker last taken, or all the picked ones
   double ra, rb;
   if (timeRange(ra, rb) || !sel.empty() || (fSong && fTimeline->hand().any())) { deleteSelection(); return; }  // selected dots and envelopes too
   if (!fSong || fMode != Mode::Arrangement || selTrack < 0 || selTrack >= (int)fSong->tracks.size()) return;
@@ -743,7 +743,7 @@ double ArrTimeline::warpMarkerAt(const song::Clip& c, const ArrHit& h, float x) 
   auto [lo, hi] = std::minmax_element(c.warp.begin(), c.warp.end(), [](const song::WarpPt& a, const song::WarpPt& b) { return a.s < b.s; });
   const song::WarpPt* m = nullptr;
   if (h.zone == ArrHit::WarpMarker) m = &c.warp[(size_t)h.marker];
-  else if (fS->tool == ArrangeScreen::Tool::Warp && fS->warpBar() && fS->warpBar()->has(c.id)) {
+  else if (warpView(c)) {
     float best = 5;
     for (const song::WarpPt& q : c.warp)
       if (const float d = std::fabs(xOf(c.start + q.b - c.off) - x); d < best) { best = d; m = &q; }
@@ -993,6 +993,11 @@ void ArrTimeline::drawWaveIn(SkCanvas* c, const Theme& th, int ti, int ci, const
   c->restore();
 }
 
+SkRect ArrTimeline::soundRect(const song::Clip& k, const SkRect& r) const {
+  if (k.midi || !fS->lanesOn(k.id)) return r;
+  return SkRect::MakeLTRB(r.left(), r.top(), r.right(), std::clamp(fS->clipLanes->soundBottom(r), bodyTop(r), r.bottom()));
+}
+
 void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, float h) {
   const Theme& th = x.th;
   const song::Track& t = fS->fSong->tracks[ti];
@@ -1130,7 +1135,9 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     c->restore();
   };
   if (strip >= 1) nameRow();  // in its strip, under everything; else over the notes and the automation, below
-  SkRect body = clipBody(r);
+  const bool lanes = !k.midi && fS->lanesOn(k.id);  // open in its editor: the gain and pitch lanes stand under the wave
+  const SkRect snd = soundRect(k, r);
+  SkRect body = clipBody(snd);
   const bool work = !k.midi && fS->clipWork && fS->clipWork->draws(k.id);  // a window draws this clip while it is open
   // the folded automation lines: over the notes and the wave, but behind them on the clip under the pointer, so both read there
   const bool linesBehind = fHover.clipId == k.id;
@@ -1154,7 +1161,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     } else {
       // the page's centre line under the wave (shade(col, -.4))
       c->drawRect(SkRect::MakeXYWH(r.left(), std::round(body.centerY()), r.width(), 1), fillP(mix(base, 0xff000000, 0.6f)));
-      drawWarpGrid(c, k, r);
+      drawWarpGrid(c, k, snd);
       double turn = 0, ta = 0, tl = 0;
       const bool turned = turning(k, &turn, &ta, &tl);
       sk_sp<SkPicture> pic = wavePicture(ti, ci, th, c->getTotalMatrix().getScaleX());
@@ -1176,10 +1183,10 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
       c->restore();
     }
   }
-  if (k.groove && !k.grooveSet.off && !fS->latencyActive()) drawShifts(c, x, k, r);
-  if (!k.midi && !work) drawHandles(c, x, k, r, fHover.clipId == k.id && fS->toolShown() == ArrangeScreen::Tool::Pointer);  // fades and gain (hands.cpp)
+  if (k.groove && !k.grooveSet.off && !fS->latencyActive()) drawShifts(c, x, k, snd);
+  if (!k.midi && !work) drawHandles(c, x, k, snd, fHover.clipId == k.id && fS->toolShown() == ArrangeScreen::Tool::Pointer);  // fades and gain (hands.cpp)
   // the page's gain read-out at the bottom left of audio clips: a small ramp and "0 dB"
-  if (!k.midi && !work && !later && r.height() >= 45 && r.width() > 60) {
+  if (!k.midi && !work && !later && !lanes && r.height() >= 45 && r.width() > 60) {
     const float lx = std::max(r.left(), 0.f) + 5, by = r.bottom() - 3 - (k.warpOn ? 14 : 0);
     const SkColor ink = dim ? pageC(0xffa9adb5) : mix(base, pageC(0xffffffff), 0.58f);
     c->drawPath(tri({lx, by}, {lx + 8, by}, {lx + 8, by - 7}), fillP(ink));
@@ -1190,13 +1197,14 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     utf8::draw(c, gl, lx + 11, by - 0.5f, gf, fillP(ink));
   }
   // warp markers (audio clips with warp on); the clip under the warp tool shows the web's warp view (warp_bar_draw.cpp)
-  if (!k.midi && !work) drawWarp(c, x, k, r, SkRect::MakeLTRB(r.left(), r.top(), r.right(), bodyTop(r) - 1), clipInk(t.color, th, dim));
+  if (!k.midi && !work) drawWarp(c, x, k, snd, SkRect::MakeLTRB(r.left(), r.top(), r.right(), bodyTop(r) - 1), clipInk(t.color, th, dim));
   if (!k.midi && !work && measureLook.waves && (seld || fHover.clipId == k.id))
     paintWaveScale(c, x, *fS->fSong, k, body, fS->fV.ppb, bounds().width(), true);
-  if (!k.midi && !work && fS->clipDecor) fS->clipDecor(c, x, k.id, body, xOf(k.start), (float)fS->fV.ppb);  // task NGP clipfx: the gain line
+  if (!k.midi && !work && !lanes && fS->clipDecor) fS->clipDecor(c, x, k.id, body, xOf(k.start), (float)fS->fV.ppb);  // task NGP clipfx: the gain line
   if (!linesBehind) fHand->drawFolded(c, ti, ci, body);
   else fHand->drawFolded(c, ti, ci, body, 2);  // the line under the pointer: bright, in front of the notes
   if (strip < 1) nameRow();
+  if (lanes && !work) fS->clipLanes->paint(c, x, r);
   if (auto ov = fS->fOvers.find(t.id); ov != fS->fOvers.end()) {  // where it clipped
     const auto& B = ov->second;
     for (auto it = std::lower_bound(B.begin(), B.end(), k.start); it != B.end() && *it < k.start + k.len; ++it)
@@ -1228,7 +1236,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   // fade dots on the clip under the pointer (its lit corners and resize lines come after all clips: clip_tabs.cpp)
   if (fHover.clipId == k.id && fS->toolShown() == ArrangeScreen::Tool::Pointer) {
     if (!k.midi && r.width() > 3 * kFadeW) {
-      const float cy = fadeDotY(r);  // under the name strip, on a low clip in it
+      const float cy = fadeDotY(snd);  // under the name strip, on a low clip in it
       auto dot = [&](float cx, bool on) {
         SkPaint p = fillP(withAlpha(cy < bodyTop(r) ? nameInk : th.ink, on ? 1.f : 0.6f));
         p.setAntiAlias(true);
@@ -1271,10 +1279,13 @@ ArrHit ArrTimeline::hitAt(SkPoint p) const {
     h.clip = j;
     h.clipId = c.id;
     h.zone = ArrHit::Body;
+    const bool lanes = fS->lanesOn(c.id);
+    const SkRect s = soundRect(c, r);
+    if (lanes && p.y() >= s.bottom()) return h;  // its gain and pitch lanes: they take the press themselves
     if (c.warpOn)
       for (size_t i = 0; i < c.warp.size(); ++i)
         if (std::fabs(p.x() - xOf(c.start + c.warp[i].b - c.off)) < 4.5f && p.y() < r.top() + 14) { h.zone = ArrHit::WarpMarker; h.marker = (int)i; return h; }
-    if (!c.midi && std::fabs(p.y() - fadeDotY(r)) < 7 && r.width() > 3 * kFadeW) {
+    if (!c.midi && std::fabs(p.y() - fadeDotY(s)) < 7 && r.width() > 3 * kFadeW) {
       if (std::fabs(p.x() - (xOf(c.start + c.fi) + kFadeDot)) < kFadeW / 2 + 1 && p.x() > r.left() + kEdge) { h.zone = ArrHit::FadeIn; return h; }
       if (std::fabs(p.x() - (xOf(c.start + c.len - c.fo) - kFadeDot)) < kFadeW / 2 + 1 && p.x() < r.right() - kEdge) { h.zone = ArrHit::FadeOut; return h; }
     }
@@ -1286,7 +1297,10 @@ ArrHit ArrTimeline::hitAt(SkPoint p) const {
       h.zone = ArrHit::Seam;
       return h;
     }
-    if (handleAt(c, r, p, &h.zone)) return h;
+    if (handleAt(c, s, p, &h.zone)) return h;
+    if (lanes && c.warpOn && !c.rev && p.y() > bodyTop(r))  // open in its editor: a marker is taken anywhere on its line
+      for (size_t i = 1; i + 1 < c.warp.size(); ++i)
+        if (std::fabs(p.x() - xOf(c.start + c.warp[i].b - c.off)) < 4.5f) { h.zone = ArrHit::WarpMarker; h.marker = (int)i; return h; }
     float ew = std::min(kEdge, r.width() / 4);
     // an edge beside the name repeats the clip (as its corner does), the edge below resizes it. A repeated clip is one clip: only
     // its outer edges do that, and there both parts pull repeats
@@ -1334,6 +1348,48 @@ bool ArrTimeline::carryOut(int phase, SkPoint p) {
     invalidate();
   }
   return fOut;
+}
+
+// a press on the audio clip that is open with its lanes: a lane or a value takes it, or it is one for the warp markers on the wave.
+// false = the clip's own (its fades, its gain, moving it)
+bool ArrTimeline::lanesDown(const PointerEvent& e, SkPoint p, const ArrHit& h) {
+  song::Song* S = fS->fSong.get();
+  const SkRect r = clipRect(h.track, h.clip);
+  const std::string id = h.clipId;
+  if (fS->clipLanes->press(0, p, r, e)) {
+    fClipId = id;
+    fG = G::Lanes;
+    return true;
+  }
+  if (e.button != 0 || (h.zone != ArrHit::Body && h.zone != ArrHit::WarpMarker) || p.y() <= bodyTop(r)) return false;
+  const song::Clip& c = S->tracks[h.track].clips[h.clip];
+  if (c.buf.empty() || c.rev) return false;
+  const double m = h.zone == ArrHit::WarpMarker ? warpMarkerAt(c, h, p.x()) : -1;
+  if (e.clicks < 2 || (e.mods & (kShift | kPrimary | kAlt))) {
+    if (m >= 0) fS->pickWarp(c, m, false);  // taken: Delete removes it
+    else if (!fS->warpPicks.empty()) { fS->warpPicks.clear(); invalidate(); }
+    return false;
+  }
+  // a double-click: a new marker where the sound is under the pointer (the clip is warped from then on), on a marker it goes
+  fG = G::None;
+  if (m >= 0) { fS->deleteWarpMarker(id, m); return true; }
+  const size_t steps = S->history().undoSteps().size();
+  const double b = beatAt(p.x());
+  if (!c.warpOn && !S->setWarp(id, true, nullptr, false)) return true;
+  int ti, ci;
+  if (!S->findClip(id, ti, ci)) return true;
+  const song::Clip& k = S->tracks[ti].clips[ci];
+  const double cb = b - k.start + k.off;
+  std::vector<song::WarpPt> w = k.warp;
+  for (size_t i = 1; i < w.size(); ++i)
+    if (cb > w[i - 1].b && cb < w[i].b) {
+      const double s = w[i - 1].s + (w[i].s - w[i - 1].s) * (cb - w[i - 1].b) / std::max(1e-9, w[i].b - w[i - 1].b);
+      w.insert(w.begin() + (long)i, song::WarpPt{s, cb});
+      if (S->setWarp(id, true, &w, false)) S->squashSince(steps, "Warp marker");
+      break;
+    }
+  fS->edited();
+  return true;
 }
 
 bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
@@ -1457,8 +1513,10 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
     if (e.clicks <= 1 && e.button == 0) fPickedAll = h.clip >= 0 && fS->sel.size() > 1 && fS->sel.count(h.clipId) && !(e.mods & (kShift | kPrimary)) ? fS->sel : std::set<std::string>{};
     // the playhead's line can be grabbed anywhere in the tracks (within 7 points; on automation the point wins), as
     // in the web app: the song pauses while it is held
+    Cursor own;
+    const bool inLanes = h.clip >= 0 && h.zone == ArrHit::Body && now == ArrangeScreen::Tool::Pointer && fS->lanesOn(h.clipId) && fS->clipLanes->cursor(p, clipRect(h.track, h.clip), own);
     const bool added = fS->fMoreDown >= 0 && now != ArrangeScreen::Tool::Pointer;  // asked for by its key or button: it comes first
-    if (e.button == 0 && !added && fPick.empty() && h.zone != ArrHit::Lane && std::fabs(p.x() - float((fS->fBeat - fS->fV.x0) * fS->fV.ppb)) < 7) {
+    if (e.button == 0 && !added && !inLanes && fPick.empty() && h.zone != ArrHit::Lane && std::fabs(p.x() - float((fS->fBeat - fS->fV.x0) * fS->fV.ppb)) < 7) {
       fG = G::Playhead;
       fS->grabPlayhead(beatAt(p.x()), e.mods & (kShift | kAlt));
       return true;
@@ -1490,6 +1548,7 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
       const float d = std::fabs(p.x() - float((fS->fBeat - fS->fV.x0) * fS->fV.ppb));
       if (d < (h.clip >= 0 ? 3.f : 6.f)) { fS->playheadMenu({winRect().left() + p.x(), winRect().top() + p.y()}); return true; }
     }
+    if (h.clip >= 0 && h.zone != ArrHit::Lane && now == ArrangeScreen::Tool::Pointer && fS->lanesOn(h.clipId) && !S->tracks[h.track].clips[h.clip].held && lanesDown(e, p, h)) return true;
     if (toolDown(e, p, h, free)) return true;
     if (e.button == 1) {  // right: a press, then a marquee if it moves, else the menu
       fG = G::RightPress;
@@ -1706,6 +1765,10 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
     if (!fMoved && fG == G::Move && !fCopy && S->held(fClipId)) fG = G::Held;
     if (!fMoved && fG == G::Held) fS->heldNote();
     fMoved = true;
+    if (fG == G::Lanes) {
+      if (SkRect r; fS->lanesClip(r)) fS->clipLanes->press(1, p, r, e);
+      return true;
+    }
     if (fG == G::Line) {
       int a, bb;
       if (S->findClip(fClipId, a, bb)) fS->clipDraw(1, fClipId, p, clipBody(clipRect(a, bb)), e.mods, 0);
@@ -1921,6 +1984,10 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
     fG = G::None;
     if (g == G::WarpPiece) hoverPiece(p, e.mods);
     if (g == G::Blend && !fMoved && fBlendZone == ArrHit::BlendMid) g = G::Move;  // a click there is a click on the clip
+    if (g == G::Lanes) {
+      if (SkRect r; fS->lanesClip(r)) fS->clipLanes->press(2, p, r, e);
+      return true;
+    }
     if (g == G::Line) { fS->clipDraw(2, fClipId, p, {}, e.mods, 0); return true; }
     if (g == G::Pan || g == G::Hand) { handUp(); return true; }
     if (g == G::Cut) { invalidate(cutRect().makeOutset(4, 4)); cutNow(); return true; }

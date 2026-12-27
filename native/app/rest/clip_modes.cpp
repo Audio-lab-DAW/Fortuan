@@ -7,11 +7,14 @@
 #include "arrange/draw_util.h"
 #include "arrange/warp_bar.h"
 #include "clipfx/panel.h"
+#include "clipfx/tools.h"
 #include "core/app_core.h"
 #include "core/note_name.h"
 #include "pianoroll/pic_look.h"
+#include "devices/catalog.h"
 #include "pianoroll/piano_roll.h"
 #include "rest/analysis.h"
+#include "rest/clip_lanes.h"
 #include "rest/pitch_bar.h"
 #include "rest/rest_util.h"
 #include "spectral/view.h"
@@ -30,6 +33,10 @@ void floating(View* v) {
   YGNodeStyleSetPositionType(v->node(), YGPositionTypeAbsolute);
   v->outset = 6;
   v->setHidden(true);
+}
+std::string fxName(const std::string& type) {
+  const dev::DeviceDef* d = dev::Catalog::get().fx(type);
+  return d ? d->name : type;
 }
 }  // namespace
 
@@ -65,7 +72,8 @@ bool InClipBar::body(SkRect& r) const {
   if (!c) return false;
   const ArrView& v = fS->view();
   const float y = fS->rowTop(t) - v.y0;
-  r = SkRect::MakeLTRB(float((c->start - v.x0) * v.ppb) + .5f, y + 1.5f + kHead, float((c->start + c->len - v.x0) * v.ppb) - .5f, y + fS->rowHeight(t) - 1.5f);
+  const double from = fTo > fFrom ? fFrom : c->start, to = fTo > fFrom ? fTo : c->start + c->len;
+  r = SkRect::MakeLTRB(float((from - v.x0) * v.ppb) + .5f, y + 1.5f + kHead, float((to - v.x0) * v.ppb) - .5f, y + fS->rowHeight(t) - 1.5f);
   return true;
 }
 
@@ -119,8 +127,7 @@ void InClipBar::place() {
   placed(b);
   if (!seen) return;
   const float W = picBarWidth(fPills, fSeps) + extra, cx = (std::max(b.left(), 0.f) + std::min(b.right(), tl.width())) / 2;
-  float T = b.bottom() + kGap;
-  if (T + kBarH > tl.height() - 4) T = std::max(4.f, b.top() + 4);
+  const float T = fS->editBarTop(b.top() - kHead - 1.5f, b.bottom() + 1.5f, 1);
   YGNodeStyleSetPosition(node(), YGEdgeLeft, tl.left() - ar.left() + std::clamp(cx - W / 2, 4.f, std::max(4.f, tl.width() - W - 4)));
   YGNodeStyleSetPosition(node(), YGEdgeTop, tl.top() - ar.top() + T);
   width(W);
@@ -160,8 +167,6 @@ SliceBar::SliceBar(AppCore& app, ArrangeScreen* s) : InClipBar(app, s) {
   pill("To pads", false, "A new Drum kit, one pad per slice (first 16)", [make] { make(true); });
   const std::string keys = "A new Sampler: keys from " + noteName(36) + " up play slice 1, 2, 3...";
   pill("To Sampler", false, keys.c_str(), [make] { make(false); });
-  sep();
-  pill("Done ✓", false, "Close (Esc)", [this] { close(); });
 }
 
 bool SliceBar::opened() {
@@ -300,7 +305,6 @@ SpectralBar::SpectralBar(AppCore& app, ArrangeScreen* s) : InClipBar(app, s) {
     close();
     if (m && window()) spectral::openSpectral(*window(), *m, id);
   });
-  pill("Done ✓", false, "Close (Esc)", [this] { close(); });
 }
 
 bool SpectralBar::opened() {
@@ -346,45 +350,224 @@ void SpectralBar::placed(const SkRect& b) {
   spectral::editorPlace(fE, r.makeOffset(tl.left() - ar.left(), tl.top() - ar.top()), at + r.left() / w.ppb, at + r.right() / w.ppb);
 }
 
-// ---------------------------------------------------------------------------------------------- the modes
+// ---------------------------------------------------------------------------------------------- Silence
 
-ModeBar::ModeBar(ArrangeScreen* s, PitchBar* pitch, SliceBar* slices, SpectralBar* spectral) : fS(s), fPitch(pitch), fSlices(slices), fSpectral(spectral) {
-  floating(this);
-  int i = 0;
-  for (auto [n, tp] : {std::pair{"Clip", "Clip: stems, MIDI, bounce, normalize, reverse"}, {"Warp", "Move clip's beats"}, {"Pitch", "Retune the notes that were sung or played"},
-                       {"Slices", "Cut the clip into slices for drum pads or the Sampler"}, {"Spectral", "The clip's frequencies: take sounds out, repair, extract"}}) {
-    PicPill* b = add<PicPill>(Ic::None, n, false, nullptr);
-    b->tip = tp;
-    b->onClick = [this, m = (Mode)i] { open(m, clipId()); };
-    fPills.push_back(b);
-    ++i;
+SilenceBar::SilenceBar(AppCore& app, ArrangeScreen* s) : InClipBar(app, s) {}
+
+bool SilenceBar::opened() {
+  auto fx = clipfx::lastInstalled().lock();
+  const song::Clip* c = clip();
+  if (!fx || !c) return false;
+  fFrom = c->start;
+  fTo = c->start + c->len;
+  fWhole = fOver = false;
+  // over by itself: kept, undone, or on in the window. The clip is not looked at from inside that: at the next frame
+  fRow = clipfx::openSilenceRow(*fx, *fS, fId, this, [this](bool whole) { fWhole = whole; fOver = true; wakeAt(now()); });
+  if (!fRow) { fTo = -1; return false; }
+  extra = fRow->rowWidth();
+  return true;
+}
+SkRect SilenceBar::home(SkRect r) const {
+  if (fTo > fFrom) { r.fLeft = fS->timeline()->xOf(fFrom); r.fRight = fS->timeline()->xOf(fTo); }
+  return r;
+}
+void SilenceBar::closed() {
+  fTo = -1;
+  if (!fRow) return;
+  clipfx::SilenceRow* row = std::exchange(fRow, nullptr);
+  if (!fOver) row->end();
+  fOver = false;
+  row->view()->setHidden(true);
+  fOld.push_back(row);
+  wakeAt(now());
+}
+void SilenceBar::wake(double) {
+  if (fOver && fRow) {
+    clipfx::SilenceRow* row = fRow;
+    const bool whole = std::exchange(fWhole, false);
+    close();
+    if (fS->onInClip) fS->onInClip();  // the view goes back
+    if (whole) row->openWhole();
   }
+  for (clipfx::SilenceRow* q : fOld) removeChild(q->view());
+  fOld.clear();
+}
+
+// ---------------------------------------------------------------------------------------------- the one bar
+
+ModeBar::ModeBar(AppCore& app, ArrangeScreen* s, PitchBar* pitch, SliceBar* slices, SpectralBar* spectral, SilenceBar* silence)
+    : fApp(app), fS(s), fPitch(pitch), fSlices(slices), fSpectral(spectral), fSilence(silence) {
+  floating(this);
+  auto pill = [this](Ic ic, const char* text, bool drop, const char* tip) {
+    PicPill* b = add<PicPill>(ic, text, drop, nullptr);
+    b->tip = tip;
+    fPills.push_back(b);
+    return b;
+  };
+  auto sep = [this] { add<PicSep>(); ++fSeps; };
+  auto list = [this](View* b, std::vector<MenuItem> items) {
+    const SkRect r = b->winRect();
+    if (window() && !items.empty()) openMenu(*window(), std::move(items), {r.left(), r.bottom() + 4});
+  };
+  int i = 0;
+  for (auto [n, tp] : {std::pair{"All", "Fades, warp, gain line and pitch together"}, {"Slices", "Cut the clip into slices for drum pads or the Sampler"},
+                       {"Spectrum", "The clip's frequencies: take sounds out, repair, extract"}, {"Silence", "Remove or turn down pauses"}})
+    pill(Ic::None, n, false, tp)->onClick = [this, m = (Mode)i++] { open(m, clipId()); };
+  sep();
+  pill(Ic::None, "Bounce", false, "Through the track's devices, to a new track")->onClick = [this] {
+    const std::string id = clipId();
+    if (mode() == All) fS->audioBar()->bounces();
+    runEntry(fS, id, "Bounce in place");
+  };
+  PicPill* how = pill(Ic::None, "", true, "Other ways to bounce");
+  how->onClick = [this, how, list] { list(how, bounceMenu()); };
+  PicPill* into = pill(Ic::None, "Turn into", true, "Notes, stems, a Sampler, or a similar sample");
+  into->onClick = [this, into, list] { list(into, intoMenu()); };
+  PicPill* more = pill(Ic::Dots, "", false, "Everything else for this clip");
+  more->onClick = [this, more, list] {
+    const std::string id = clipId();
+    if (!fS->sel.count(id)) fS->select({id}, false);
+    list(more, fS->clipItems(id));
+  };
+  sep();
+  for (int k = 0; k < kTiles; ++k) {
+    PicPill* b = pill(Ic::None, "Effect", false, "Click: on or off. Right-click: settings, order, remove");
+    b->onClick = [this, k] { editFx("Clip FX on / off", [k](std::vector<clipfx::FxSpec>& c) { if (k < (int)c.size()) c[(size_t)k].on = !c[(size_t)k].on; }); };
+    b->onRightClick = [this, b, k, list] { list(b, effectMenu(k)); };
+    b->setHidden(true);
+    fTiles.push_back(b);
+  }
+  fMore = pill(Ic::None, "+1", true, "Clip's other effects");
+  fMore->onClick = [this, list] {
+    std::vector<MenuItem> items;
+    auto fx = clipfx::lastInstalled().lock();
+    if (!fx) return;
+    const auto chain = fx->model().job(fx->model().clip(clipId())).fx;
+    for (int k = fShownTiles; k < (int)chain.size(); ++k) {
+      MenuItem m;
+      m.label = fxName(chain[(size_t)k].type);
+      m.kids = effectMenu(k);
+      items.push_back(m);
+    }
+    list(fMore, items);
+  };
+  fMore->setHidden(true);
+  PicPill* plus = pill(Ic::None, "+ Effect", false, "An effect for this clip only");
+  plus->onClick = [this, plus, list] {
+    list(plus, clipfx::clipFxMenu([this](const std::string& type) { editFx("Add Clip FX", [&](std::vector<clipfx::FxSpec>& c) { c.push_back(clipfx::makeFx(type)); }); }));
+  };
+  sep();
+  PicPill* x = pill(Ic::Close, "", false, "Close (Esc)");
+  x->onClick = [this] { close(); };
+  x->danger = true;
 }
 
 void ModeBar::paint(SkCanvas* c, const Ctx&) { paintPicBar(c, bounds()); }
 
 ModeBar::Mode ModeBar::mode() const {
-  if (fS->audioBar() && !fS->audioBar()->clipId().empty()) return Clip;
+  if (fS->editingAudio()) return All;
   if (fS->warpBar() && !fS->warpBar()->clipId().empty()) return Warp;
   if (!fS->inClip || fS->inClip->clipId().empty()) return None;
-  return fS->inClip == static_cast<InClipEdit*>(fSlices) ? Slices : fS->inClip == static_cast<InClipEdit*>(fSpectral) ? Spectral : Pitch;
+  const InClipEdit* e = fS->inClip;
+  return e == static_cast<InClipEdit*>(fSlices) ? Slices : e == static_cast<InClipEdit*>(fSpectral) ? Spectral : e == static_cast<InClipEdit*>(fSilence) ? Silence : Pitch;
 }
 
 std::string ModeBar::clipId() const {
   switch (mode()) {
     case None: return "";
-    case Clip: return fS->audioBar()->clipId();
+    case All: return fS->audioBar()->clipId();
     case Warp: return fS->warpBar()->clipId();
     default: return fS->inClip->clipId();
   }
 }
 
-View* ModeBar::bar() const {
+void ModeBar::close() {
   switch (mode()) {
-    case None: return nullptr;
-    case Clip: return fS->audioBar();
-    case Warp: return fS->warpBar();
-    default: return fS->inClip->bar();
+    case None: return;
+    case All: fS->audioBar()->close(); break;
+    case Warp: fS->setTool(ArrangeScreen::Tool::Pointer); break;
+    default: fS->inClip->close();
+  }
+  sync();
+}
+
+// ---- its lists: the entries of the clip's right-click menu, under shorter names
+
+std::vector<MenuItem> ModeBar::bounceMenu() {
+  std::vector<MenuItem> items;
+  const std::string id = clipId();
+  auto item = [&](const char* name, const char* entry) {
+    MenuItem m = entryOf(fS, id, entry);
+    if (m.label.empty()) return;
+    m.label = name;
+    items.push_back(m);
+  };
+  item("Bounce in place", "Bounce in place");
+  item("Clip effects only…", "Bounce in place…");
+  item("Consolidate", "Consolidate");
+  item("Consolidate with options…", "Consolidate…");
+  item("Uncommit clip effects", "Uncommit clip devices");
+  auto fx = clipfx::lastInstalled().lock();
+  if (fx && !fx->model().clip(id).get("cdu").isObj() && !fFxIds.empty()) {
+    MenuItem m;
+    m.label = "Commit clip effects";
+    m.run = [fx, id] { if (!clipfx::commit(fx->model(), id, fx->dir())) fx->model().notify("Nothing to commit on this clip.", 1); };
+    items.push_back(m);
+  }
+  return items;
+}
+
+std::vector<MenuItem> ModeBar::intoMenu() {
+  std::vector<MenuItem> items;
+  auto item = [&](const char* name, const char* entry) {
+    MenuItem m = entryOf(fS, clipId(), entry);
+    if (m.label.empty()) return;
+    m.label = name;
+    items.push_back(m);
+  };
+  item("To notes…", "Convert to MIDI…");
+  item("Stems…", "Split into stems…");
+  item("To Sampler…", "Slice…");
+  item("Find similar", "Find similar samples");
+  return items;
+}
+
+// ---- the clip's effects
+
+void ModeBar::editFx(const char* label, const std::function<void(std::vector<clipfx::FxSpec>&)>& f) {
+  auto fx = clipfx::lastInstalled().lock();
+  const std::string id = clipId();
+  if (!fx || id.empty()) return;
+  std::vector<clipfx::FxSpec> c = fx->model().job(fx->model().clip(id)).fx;
+  f(c);
+  clipfx::setCd(fx->model(), id, {{"fx", c.empty() ? fm::Value() : clipfx::fxValue(c)}}, label);
+}
+
+std::vector<MenuItem> ModeBar::effectMenu(int i) {
+  std::vector<MenuItem> items;
+  if (i < 0 || i >= (int)fFxIds.size()) return items;
+  auto item = [&](const char* l, std::function<void()> f, bool on = true) { MenuItem m; m.label = l; m.run = std::move(f); m.disabled = !on; items.push_back(m); };
+  item("Settings…", [this, id = clipId()] { if (auto fx = clipfx::lastInstalled().lock()) { fx->openPanel(id); fx->selectTab(4); } });
+  item("On or off", [this, i] { editFx("Clip FX on / off", [i](auto& c) { if (i < (int)c.size()) c[(size_t)i].on = !c[(size_t)i].on; }); });
+  item("Earlier", [this, i] { editFx("Move Clip FX", [i](auto& c) { if (i < (int)c.size()) std::swap(c[(size_t)i - 1], c[(size_t)i]); }); }, i > 0);
+  item("Later", [this, i] { editFx("Move Clip FX", [i](auto& c) { if (i + 1 < (int)c.size()) std::swap(c[(size_t)i], c[(size_t)i + 1]); }); }, i + 1 < (int)fFxIds.size());
+  items.push_back({"-"});
+  item("Remove", [this, i] { editFx("Remove Clip FX", [i](auto& c) { if (i < (int)c.size()) c.erase(c.begin() + i); }); });
+  items.back().danger = true;
+  return items;
+}
+
+void ModeBar::syncEffects() {
+  auto fx = clipfx::lastInstalled().lock();
+  std::vector<clipfx::FxSpec> c;
+  if (fx) if (const fm::Value v = fx->model().clip(clipId()); v.isObj()) c = fx->model().job(v).fx;
+  fFxIds.clear();
+  for (const auto& f : c) fFxIds.push_back(f.id);
+  for (size_t k = 0; k < fTiles.size() && k < c.size(); ++k) {
+    std::string n = fxName(c[k].type);
+    if (n.size() > 14) n = n.substr(0, 13) + "…";
+    fTiles[k]->setText(n);
+    fTiles[k]->setOn(c[k].on);
   }
 }
 
@@ -393,8 +576,8 @@ bool ModeBar::open(Mode m, const std::string& id) {
   fBusy = true;
   const Mode was = mode();
   const ArrView seen = fS->view();
-  // the editor that is open puts its view back; Pitch, Slices and Spectral have none of their own: fHome is theirs
-  if (was == Clip) fS->audioBar()->close();
+  // the editor that is open puts its view back; the others have none of their own: fHome is theirs
+  if (was == All) fS->audioBar()->close();
   else if (was == Warp) fS->setTool(ArrangeScreen::Tool::Pointer);
   else if (was != None) fS->inClip->close();
   song::Song* S = fS->song();
@@ -406,9 +589,9 @@ bool ModeBar::open(Mode m, const std::string& id) {
   const ArrView home = fHome ? *fHome : fS->view();
   fHome.reset();
   bool ok = false;
-  if (m == Clip || m == Warp) {  // these two fit the clip and go back by themselves
+  if (m == All || m == Warp) {  // these two fit the clip and go back by themselves
     fS->showView(home);
-    if (m == Clip) ok = fS->audioBar()->open(id);
+    if (m == All) ok = fS->audioBar()->open(id);
     else {
       int t, c;
       if (S->findClip(id, t, c) && !S->tracks[t].clips[c].warpOn) fWarpSteps = (int)S->history().undoSteps().size();
@@ -420,8 +603,8 @@ bool ModeBar::open(Mode m, const std::string& id) {
     if (was != None) { v.ppb = seen.ppb; v.x0 = seen.x0; }  // stay where the clip is now
     fS->showView(v);
     fHome = home;
-    ok = m == Pitch ? fPitch->open(id) : m == Slices ? fSlices->open(id) : fSpectral->open(id);
-    if (!ok) { fHome.reset(); fS->showView(home); }
+    ok = m == Pitch ? fPitch->open(id) : m == Slices ? fSlices->open(id) : m == Silence ? fSilence->open(id) : fSpectral->open(id);
+    if (!ok) { fHome.reset(); fS->showView(home); if (was == All) fS->audioBar()->open(id); }
   }
   fBusy = false;
   sync();
@@ -433,25 +616,46 @@ void ModeBar::sync() {
   const Mode m = mode();
   if (m == None) {
     if (!hidden()) setHidden(true);
-    fShown.clear();
     if (fHome) { const ArrView v = *fHome; fHome.reset(); fS->showView(v); }
     return;
   }
-  if (m == Clip || m == Warp) fHome.reset();
+  if (m == All || m == Warp) fHome.reset();
   if (m != Warp) fWarpSteps = -1;
-  const std::string now = clipId() + std::to_string(m);
-  if (now != fShown) { fShown = now; for (size_t i = 0; i < fPills.size(); ++i) fPills[i]->setOn((int)i == m); }
-  View* b = bar();
-  if (hidden() != b->hidden()) setHidden(b->hidden());
-  if (hidden()) return;
+  const int tab = m == Warp || m == Pitch ? All : m;
+  for (int i = 0; i <= Silence; ++i) fPills[(size_t)i]->setOn(i == tab);
+  if (m == All) if (Lanes* L = clipLanes()) L->place();
+  // while Silence has the clip in parts, these would only get the first of them
+  for (size_t i = Silence + 1; i + 1 < fPills.size(); ++i) fPills[i]->setEnabled(m != Silence);
+  syncEffects();
+  place();
+}
+
+// centred right under the clip; the effects that do not fit go into a list
+void ModeBar::place() {
+  const Mode m = mode();
+  SkRect b;
+  song::Song* S = fS->song();
+  int t, c;
+  if (!S || !S->findClip(clipId(), t, c)) { if (!hidden()) setHidden(true); return; }
+  b = fS->timeline()->clipRect(t, c);
+  if (m == Warp) { float a, z; if (fS->warpBar()->span(a, z)) { b.fTop = a; b.fBottom = z; } }
+  if (m == Silence) b = fSilence->home(b);
   const SkRect ar = fS->winRect(), tl = fS->timeline()->winRect();
-  // where the bar was just put (it is laid out only at the next frame)
-  const float L = YGNodeStyleGetPosition(b->node(), YGEdgeLeft).value, T = YGNodeStyleGetPosition(b->node(), YGEdgeTop).value, w = YGNodeStyleGetWidth(b->node()).value;
-  const float W = picBarWidth(fPills, 0);
-  float y = T + kBarH + kGap;
-  if (y + kBarH > tl.bottom() - ar.top() - 2) y = T - kBarH - kGap;
-  YGNodeStyleSetPosition(node(), YGEdgeLeft, std::clamp(L + w / 2 - W / 2, tl.left() - ar.left() + 4, std::max(tl.left() - ar.left() + 4, tl.right() - ar.left() - W - 4)));
-  YGNodeStyleSetPosition(node(), YGEdgeTop, y);
+  const bool seen = b.right() > 8 && b.left() < tl.width() - 8 && b.bottom() > 0 && b.top() < tl.height();
+  if (hidden() == seen) setHidden(!seen);
+  if (!seen) return;
+  const int n = (int)fFxIds.size();
+  float W = 0;
+  for (fShownTiles = std::min(n, kTiles);; --fShownTiles) {
+    for (int k = 0; k < kTiles; ++k) if (fTiles[(size_t)k]->hidden() != (k >= fShownTiles)) fTiles[(size_t)k]->setHidden(k >= fShownTiles);
+    if (fMore->hidden() != (fShownTiles == n)) fMore->setHidden(fShownTiles == n);
+    if (fShownTiles < n) fMore->setText("+" + std::to_string(n - fShownTiles));
+    W = picBarWidth(fPills, fSeps);
+    if (W <= tl.width() - 8 || !fShownTiles) break;
+  }
+  const float cx = (std::max(b.left(), 0.f) + std::min(b.right(), tl.width())) / 2;
+  YGNodeStyleSetPosition(node(), YGEdgeLeft, tl.left() - ar.left() + std::clamp(cx - W / 2, 4.f, std::max(4.f, tl.width() - W - 4)));
+  YGNodeStyleSetPosition(node(), YGEdgeTop, tl.top() - ar.top() + fS->editBarTop(b.top(), b.bottom(), 0));
   width(W);
   relayout();
 }
@@ -467,7 +671,9 @@ void installClipModes(AppCore& app, PitchBar* pitch) {
   ArrangeScreen* A = app.arrangement();
   gSlices = A->add<SliceBar>(app, A);
   auto* sp = A->add<SpectralBar>(app, A);
-  ModeBar* M = gModes = A->add<ModeBar>(A, pitch, gSlices, sp);
+  auto* si = A->add<SilenceBar>(app, A);
+  installClipLanes(app);
+  ModeBar* M = gModes = A->add<ModeBar>(app, A, pitch, gSlices, sp, si);
   A->onInClip = [M] { M->sync(); };
 }
 

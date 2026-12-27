@@ -187,6 +187,20 @@ struct ClipWork {
   virtual void escape() = 0;
 };
 
+// what the editor of an open audio clip shows on the clip besides its wave: a gain lane and a pitch lane under it and the clip's
+// values at the foot, all to be worked on at once (rest/clip_lanes.cpp). `clip` is the clip's rectangle in the timeline
+struct ClipLanes {
+  virtual ~ClipLanes() = default;
+  virtual void open(const std::string& clipId) = 0;      // "" = closed
+  virtual void songChanged() = 0;
+  virtual float soundBottom(const SkRect& clip) const = 0;  // the wave stands above this
+  virtual void paint(SkCanvas* c, const Ctx& x, const SkRect& clip) = 0;
+  virtual bool press(int phase, SkPoint p, const SkRect& clip, const PointerEvent& e) = 0;  // 0 press, 1 drag, 2 up; false on the press = not theirs
+  virtual bool cursor(SkPoint p, const SkRect& clip, Cursor& c) const = 0;
+  virtual std::string hint(SkPoint p, const SkRect& clip) const = 0;
+  virtual bool wheel(SkPoint p, const SkRect& clip, float dy) = 0;
+};
+
 class ArrangeScreen : public View, public ClipsHost {
  public:
   explicit ArrangeScreen(std::unique_ptr<song::Engine> engine);
@@ -1121,6 +1135,14 @@ class ArrangeScreen : public View, public ClipsHost {
   ClipWork* clipWork = nullptr;   // a window at work on the clips
   InClipEdit* inClip = nullptr;   // an editor that lives inside an audio clip (the Pitch tool, rest/pitch_bar.cpp)
   bool editingIn(const std::string& clipId) const { return inClip && !clipId.empty() && inClip->clipId() == clipId; }
+  ClipLanes* clipLanes = nullptr;  // the lanes of the audio clip the AudioBar has open
+  int lanesTools = 0;              // whose tools stand under it: 0 the wave's (warp_bar), 1 the gain lane's, 2 the pitch lane's
+  bool lanesOn(const std::string& clipId) const;  // this clip is open with its lanes
+  bool lanesClip(SkRect& r) const;                // where it is in the timeline; false = none is open
+  // where the bars of an open audio clip go: 0 = the editor's own right under the clip, 1 = the tools under that. Over the clip
+  // when there is no room below. Everything in the timeline's points
+  static constexpr float kEditBarH = 30, kEditBarGap = 5, kEditBars = 2 * (kEditBarH + kEditBarGap);
+  float editBarTop(float top, float bottom, int slot) const;
   void rowsChanged() { updateRows(); viewChanged(); }
   struct AutoRoom { std::string track, key; float over = 0, curve = 0, under = 0, peek = 0, k = 0, w = 0, h = 0; } fAutoRoom;
   int fAutoT = -1, fAutoL = -1;            // its rows now
@@ -1941,6 +1963,7 @@ class ArrTimeline : public View {
   static float headShare(const SkRect& r) { const float k = std::clamp((r.height() - 30) / 24, 0.f, 1.f); return k * k * (3 - 2 * k); }
   static float bodyTop(const SkRect& r) { return r.top() + 1.5f + 14.5f * headShare(r); }
   static SkRect clipBody(const SkRect& r) { return SkRect::MakeLTRB(r.left(), bodyTop(r), r.right(), r.bottom() - 1.5f - 1.5f * headShare(r)); }  // under the name: the wave, the folded automation
+  SkRect soundRect(const song::Clip& k, const SkRect& r) const;  // the part of a clip its wave and the hands on it have: all of it, or what the open editor's lanes leave
   static SkRect noteBox(const SkRect& r) { return SkRect::MakeLTRB(r.left() + 2, bodyTop(r) + 1 + 2 * headShare(r), r.right() - 2, r.bottom() - 2 - headShare(r)); }  // its notes
   static float stripShare(const SkRect& r) { return std::clamp((headShare(r) - 0.35f) / 0.3f, 0.f, 1.f); }  // for clipFace: the strip comes and goes within a few points of height
   // A clip's name as it stands on a clip of this height: size, place, and on a low one the ground's colour around the letters.
@@ -1986,6 +2009,7 @@ class ArrTimeline : public View {
   void keysChanged(SkPoint p, uint32_t mods) override { if (fG == G::None) { hoverPiece(p, mods); moreHover(p, mods); } }
   bool sideButtons() const override { return true; }
   bool keyIsButton(Key k, uint32_t mods, SkPoint) const override { return fG == G::None && fS->song() && fS->moreFor(mods, kKeyButton + (int)k) >= 0; }
+  bool lanesDown(const PointerEvent& e, SkPoint p, const ArrHit& h);
   bool press(const PointerEvent& e, SkPoint p);      // pointer() with an added tool's keys and button taken off it
   int moreAt(SkPoint p, uint32_t mods, int button) const;  // the added tool a press here has, -1 = none
   void moreHover(SkPoint p, uint32_t mods);
@@ -2058,7 +2082,7 @@ class ArrTimeline : public View {
   // the gesture in progress
   struct Orig { std::string id; double start, len, fi, fo; int track; };
   enum class G { None, Playhead, Pan, Move, ResizeR, ResizeL, Repeat, RepeatL, ChainR, ChainL, Seam, FadeIn, FadeOut, Marquee, Range, RightPress, Warp, Hook, Take, Hand, Cut, FadeCurve, Gain, Slide, Line, WarpPiece, StretchR, StretchL, Slip,
-                 Turn, Held, Blend, Hear, Scrub, ZoomBox, Chop, PaintCopies, DrawClip, Lasso } fG = G::None;
+                 Turn, Held, Blend, Hear, Scrub, ZoomBox, Chop, PaintCopies, DrawClip, Lasso, Lanes } fG = G::None;
   // ---- quick.cpp
   bool quickDown(const PointerEvent& e, SkPoint p);
   bool quickDrag(const PointerEvent& e, SkPoint p, bool free);
