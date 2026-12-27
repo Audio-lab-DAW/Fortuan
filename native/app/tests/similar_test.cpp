@@ -292,6 +292,7 @@ std::string sampleFolder(const std::string& out) {
 // ---------------------------------------------------------------- the whole app
 void whole(const std::string& out) {
   const std::string file = songFile(out);
+  int kit = 1;  // the track of the kit
   {
     App a(out, file);
     for (int i = 0; i < 40; ++i) { a.settle(0.05); std::this_thread::sleep_for(std::chrono::milliseconds(20)); }
@@ -573,7 +574,7 @@ void whole(const std::string& out) {
     }
     // a loop stays a loop
     check(sampleNamed(sf->lib, "loop-120bpm-1", &one), "a loop is in the library");
-    a.app->arrangement()->selectTrack(0);  // an instrument track: the loop gets an audio track of its own
+    a.app->arrangement()->selectTrack(0);  // an instrument track takes the loop too
     sf->sampleHost.insert(one, &why);
     a.settle(0.4);
     std::string loop;
@@ -589,7 +590,7 @@ void whole(const std::string& out) {
     // a Sampler made from a sound of the song (To Sampler): its one zone is swapped
     check(a.app->arrangement()->sampleToSampler && a.app->arrangement()->sampleToSampler("kick-2", cbuf0), "To Sampler makes a Sampler of kick-2");
     a.settle(0.4);
-    const int zt = (int)a.song()->tracks.size() - 1;
+    const int zt = a.app->arrangement()->selTrack;  // the new one is chosen
     a.app->arrangement()->select({}, false);  // no clip selected: the lower panel shows the devices again
     a.show(zt);
     had = F->swap.swaps;
@@ -603,8 +604,9 @@ void whole(const std::string& out) {
     cmds.run("similar.first");
     a.settle(0.5);
     check(txt(a.track(zt).get("inst").get("npz").at(0).get("f")) == cbuf0, "Back to the First Sound: kick-2 again");
+    if (zt <= kit) ++kit;  // the Sampler came in above it
     // the hint line says what a press on a pad's boxes does
-    a.show(1);
+    a.show(kit);
     a.app->pointer({PointerEvent::Move, 700, 300});
     a.settle(0.8);
     {
@@ -623,18 +625,18 @@ void whole(const std::string& out) {
     a.settle(2);
     check(a.frames - f0 <= 2 && F->listener.renders == r0, "afterwards nothing is drawn or rendered by itself (" + std::to_string(a.frames - f0) + " frames in two seconds)");
     // ---- kept with the song
-    a.show(1);
+    a.show(kit);
     had = F->swap.swaps;
     t.pad = 0;
     F->swap.step({t}, 1);
     a.swapped(had);
-    check(F->swap.firstName(t) == "Kick" && txt(a.pad(1, 0).get("name")) != "Kick", "the kick pad is swapped before the song is saved: " + txt(a.pad(1, 0).get("name")));
+    check(F->swap.firstName(t) == "Kick" && txt(a.pad(kit, 0).get("name")) != "Kick", "the kick pad is swapped before the song is saved: " + txt(a.pad(kit, 0).get("name")));
     std::string err;
     check(a.song()->save(file, err), "the song saves " + err);
   }
   App b(out, file);
   for (int i = 0; i < 20; ++i) { b.settle(0.05); std::this_thread::sleep_for(std::chrono::milliseconds(20)); }
-  b.show(1);
+  b.show(kit);
   sim::Target t;
   t.kind = sim::Target::Pad;
   t.pad = 0;
@@ -642,7 +644,7 @@ void whole(const std::string& out) {
   const int had = b.sim()->swap.swaps;
   b.sim()->swap.first({t});
   b.settle(0.5);
-  check(b.sim()->swap.swaps == had + 1 && txt(b.pad(1, 0).get("name")) == "Kick" && txt(b.pad(1, 0).get("type")) == "kick", "and goes back to it");
+  check(b.sim()->swap.swaps == had + 1 && txt(b.pad(kit, 0).get("name")) == "Kick" && txt(b.pad(kit, 0).get("type")) == "kick", "and goes back to it");
   check(fs::exists(out + "/state/similar.json"), "what this computer listened to is kept in similar.json");
   b.png("08-after-restart.png");
 }
