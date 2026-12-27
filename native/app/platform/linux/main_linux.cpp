@@ -587,6 +587,16 @@ class LinuxWindow : public fn::Host {
     return posix_spawnp(&child, "gio", nullptr, nullptr, argv, environ) == 0 && waitpid(child, &status, 0) == child && status == 0;
   }
   sk_sp<SkFontMgr> fontMgr() override { return fm; }
+  std::string systemName() override {
+    std::ifstream f("/etc/os-release");
+    for (std::string l; std::getline(f, l);)
+      if (l.rfind("PRETTY_NAME=", 0) == 0) {
+        l = l.substr(12);
+        l.erase(std::remove(l.begin(), l.end(), '"'), l.end());
+        return l;
+      }
+    return "Linux";
+  }
   std::string backendName() override { return gGpu.name; }
   std::vector<fn::MouseDevice> mice() override { return fn::platform::connectedMice(); }
   fn::KeyboardInfo keyboard() override { return fn::platform::connectedKeyboard(); }

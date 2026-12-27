@@ -621,6 +621,15 @@ class WinWindow : public fn::Host {
     return toUtf8(d);
   }
   sk_sp<SkFontMgr> fontMgr() override { return fm; }
+  std::string systemName() override {  // GetVersionEx tells programs an old number; the system's own library does not
+    using Ask = LONG(WINAPI*)(OSVERSIONINFOW*);
+    OSVERSIONINFOW v{};
+    v.dwOSVersionInfoSize = sizeof v;
+    const HMODULE nt = GetModuleHandleW(L"ntdll.dll");
+    const auto ask = nt ? reinterpret_cast<Ask>(reinterpret_cast<void*>(GetProcAddress(nt, "RtlGetVersion"))) : nullptr;
+    if (!ask || ask(&v) != 0) return "Windows";
+    return std::string("Windows ") + (v.dwBuildNumber >= 22000 ? "11" : "10") + " (" + std::to_string(v.dwBuildNumber) + ")";
+  }
   std::string backendName() override { return gGpu.name; }
   std::vector<fn::MouseDevice> mice() override { return fn::platform::connectedMice(); }
   fn::KeyboardInfo keyboard() override { return fn::platform::connectedKeyboard(); }

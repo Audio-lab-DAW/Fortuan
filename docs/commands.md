@@ -243,7 +243,6 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Restart Fortuan |  | `app.restart` |
 | Restart in safe mode… |  | `help.safeMode` |
 | Show settings folder |  | `help.showFolder` |
-| Report a problem or a wrong answer |  | `help.report` |
 | Keyboard shortcuts | Cmd/Ctrl+/ | `help.shortcuts` |
 | What is new |  | `help.whatsNew` |
 | Controllers and MIDI mappings |  | `ctl.mappings` |
@@ -271,6 +270,9 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Tutorial: Sidechain kick and bass |  | `lm.sidechain` |
 | Tutorial: A build with a filter sweep |  | `lm.filterBuild` |
 | Tutorial: Mixing a drop |  | `lm.mixDrop` |
+| Send feedback… |  | `help.feedback` |
+| Report a problem… |  | `help.report` |
+| Report an assistant answer… |  | `assistant.report` |
 | Tips… |  | `help.tips` |
 | Point at things | F1 | `help.tutorial` |
 
@@ -901,4 +903,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-817 commands.
+819 commands.
