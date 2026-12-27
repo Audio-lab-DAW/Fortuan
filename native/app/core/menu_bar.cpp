@@ -403,6 +403,8 @@ const BarLine kBar[] = {
     item("Next Song of Set", "set.next"),
     item("Previous Song of Set", "set.prev"),
     line(),
+    item("Room Correction…", "room.correct"),
+    line(),
     item("Hold Selected Track in Its Part", "live.hold"),
     item("Let Go of Every Held Track", "live.release"),
     line(),

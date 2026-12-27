@@ -597,7 +597,11 @@ void SoundPage::event(const std::string& l) {
   frame::Json j = frame::Json::parse(l, &ok);
   if (!ok) return;
   const std::string ev = j.get("ev");
-  if (ev == "roundtrip") {
+  if (ev == "roomsweep") {
+    if (onRoom) onRoom(j);
+  } else if (ev == "cardline") {
+    if (onCards) onCards(j);
+  } else if (ev == "roundtrip") {
     fMeasuring = false;
     if (j.find("ok") && j.find("ok")->boolean()) {
       fHeard = true;

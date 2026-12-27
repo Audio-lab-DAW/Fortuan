@@ -418,7 +418,7 @@ static std::string cardLineCmd(const Msg& m) {
         rest(300);
         NPK.arm(outR, inR, ch, std::pow(10.0, db / 20));
         for (int k = 0; k < (int)(NPK.seconds() * 100) + 200 && !NPK.done() && !NPK.cancel.load(); k++) rest(10);
-        const bool full = NPK.done(); NPK.disarm();
+        const bool full = NPK.done(); NPK.disarm(); std::string result;
         if (!NPK.cancel.load()) {
             int which = -1; std::vector<double> t; if (full) t = NPK.measure(&which);
             std::string l; if (t.size() == was.size()) {
@@ -426,7 +426,7 @@ static std::string cardLineCmd(const Msg& m) {
                 for (size_t i = 0; i < t.size(); i++) { t[i] = was[i] + most - t[i] * 1000; least = std::min(least, t[i]); }
                 for (size_t i = 0; i < t.size(); i++) l += (i ? "," : "") + jnum(std::round((t[i] - least) * 100) / 100);
             }
-            say(std::string("{\"ev\":\"cardline\",\"ok\":") + tf(!l.empty()) + ",\"ms\":[" + l + "],\"silent\":" + std::to_string(which) + "}");
+            result = std::string("{\"ev\":\"cardline\",\"ok\":") + tf(!l.empty()) + ",\"ms\":[" + l + "],\"silent\":" + std::to_string(which) + "}";
         }
         while (opened) {
             std::unique_lock<std::mutex> l(E.cmdM, std::try_to_lock);
@@ -435,6 +435,7 @@ static std::string cardLineCmd(const Msg& m) {
             break;
         }
         NPK.working = false;
+        if (!result.empty()) say(result);   // last: the answer to it is a new "cards"
     });
     return "\"ok\":true,\"seconds\":" + jnum(((double)was.size() + 1) * al::follow::kSlot + .3);
 }

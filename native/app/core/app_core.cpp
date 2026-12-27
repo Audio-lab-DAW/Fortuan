@@ -11,6 +11,8 @@
 #include "core/preset_sounds.h"
 #include "devices/plug_pics.h"
 #include "core/templates.h"
+#include "core/room_fix.h"
+#include "core/sound_cards.h"
 #include "core/sound_page.h"
 #include "ctl/focus_box.h"
 #include "core/library.h"

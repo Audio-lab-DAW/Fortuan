@@ -483,6 +483,7 @@
     {"Reset pan", "Reset Pan"},
     {"Reset peak line", "Reset Peak Line"},
     {"Right-click tool", "Right-click Tool"},
+    {"Room correction…", "Room Correction…"},
     {"Same pitch", "Same Pitch"},
     {"Save as my preset\xE2\x80\xA6", "Save as My Preset\xE2\x80\xA6"},
     {"Save as preset\u2026", "Save as Preset\u2026"},
