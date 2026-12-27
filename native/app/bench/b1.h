@@ -135,7 +135,8 @@ class B1Runner : public ui::View {
   void finishSize();
   void ended();                      // however it ended: sound and speed as before
   const std::vector<StepDef>& list() const { return fCur.size == "heat" ? heatSteps() : steps(); }
-  std::string heatReport(const SizeResult& r) const;  // short enough for one picture of the screen
+  std::string heatReport(const SizeResult& r) const;
+  std::string heatPage(const SizeResult& r) const;    // short enough for one picture of the screen
   std::string report(const SizeResult& r) const;
   std::string reportJson(const SizeResult& r) const;
   AppCore& fApp;

@@ -64,14 +64,14 @@ const std::vector<StepDef>& steps() {
 // ---- the heat test: the same thing with one setting after the other (processor, graphics; fortuan-pace.c)
 const std::vector<StepDef>& heatSteps() {
   static const std::vector<StepDef> s = {
-      {"still.full", "Still, all at full speed", 24, "idle", "test full auto"},
+      {"still.full", "Still, full speed", 24, "idle", "test full auto"},
       {"still.rest", "Still, resting", 24, "idle", "test rest core"},
-      {"still.low", "Still, graphics lowest", 24, "idle", "test rest low"},
-      {"play.full", "Plays, all at full speed", 24, "play", "test full auto"},
-      {"play.even", "Plays, processor chooses", 24, "play", "test even auto"},
-      {"play.core", "Plays, graphics low", 24, "play", "test full core"},
+      {"still.low", "Still, GPU lowest", 24, "idle", "test rest low"},
+      {"play.full", "Plays, full speed", 24, "play", "test full auto"},
+      {"play.even", "Plays, CPU chooses", 24, "play", "test even auto"},
+      {"play.core", "Plays, GPU low", 24, "play", "test full core"},
       {"play.both", "Plays, both", 24, "play", "test even core"},
-      {"scroll.full", "Scrolls, all at full speed", 14, "scroll", "test full auto"},
+      {"scroll.full", "Scrolls, full speed", 14, "scroll", "test full auto"},
       {"scroll.both", "Scrolls, both", 14, "scroll", "test even core"},
   };
   return s;
@@ -801,7 +801,7 @@ bool B1Runner::advance(double now) {
           if (!fDone.empty() && fDone.back().size == "heat") {
             const std::string also = fDone.back().steps.empty() || !outDirOverride.empty() ? "" : heatPlace();
             if (!also.empty()) frame::writeFileAtomic(also + "/" + fs::path(fLastPath).filename().string(), fLastReport);
-            ui::openDialog(fApp.ui(), "Heat test", heatReport(fDone.back()) + "\nTake a photo of this and send it to us" + (also.empty() ? "." : ", or send the file: macOS shows it on FORTUANSWAP, Fortuan performance reports."), {"Done"}, {});
+            ui::openDialog(fApp.ui(), "Heat test", heatPage(fDone.back()) + "\nTake a photo of this and send it to us" + (also.empty() ? "." : ", or send the file: macOS shows it on FORTUANSWAP, Fortuan performance reports."), {"Done"}, {});
           } else {
             fApp.ui().notify("Performance test done. Report in " + (outDirOverride.empty() ? reportDir() : outDirOverride), 1);
           }
@@ -970,7 +970,7 @@ std::string B1Runner::heatReport(const SizeResult& r) const {
   char b[256];
   std::string o;
   const Heat h = heatNow();
-  std::snprintf(b, sizeof b, "Fortuan %s · limit %s W · %s\n", shownVersion(fApp).c_str(), fmt("%.0f", h.limitW).c_str(), fApp.host().cardName().c_str());
+  std::snprintf(b, sizeof b, "Fortuan %s · limit %s W · %s\n", shownVersion(fApp).c_str(), fmt("%.0f", h.limitW > 0 ? h.limitW : -1).c_str(), fApp.host().cardName().c_str());
   o += b;
   for (const auto& s : r.steps) {
     const HeatStep& x = s.heat;
@@ -984,6 +984,23 @@ std::string B1Runner::heatReport(const SizeResult& r) const {
       if (x.slowed > 0) o += "slowed by heat " + fmt("%.0f", x.slowed) + "x, ";
     }
     o += fmt("%.0f", s.fps) + " fps, late " + std::to_string(std::max(0LL, s.overloads) + std::max(0LL, s.late)) + "\n";
+  }
+  return o;
+}
+
+// the same for the window at the end, a line a step: watts of processor + graphics chip, the hottest part, fans, frames. What
+// this computer does not say is left out
+std::string B1Runner::heatPage(const SizeResult& r) const {
+  std::string o = "Fortuan " + shownVersion(fApp) + "\n";
+  for (const auto& s : r.steps) {
+    const HeatStep& x = s.heat;
+    o += s.name + ":";
+    if (x.cpuW >= 0) o += " " + fmt("%.1f", x.cpuW) + (x.gpuW >= 0 ? " + " + fmt("%.1f", x.gpuW) : "") + " W,";
+    if (std::max(x.cpuC, x.gpuC) > 0) o += " " + fmt("%.0f", std::max(x.cpuC, x.gpuC)) + " °C,";
+    if (x.fan >= 0) o += " fan " + fmt("%.0f", x.fan) + ",";
+    o += " " + fmt("%.0f", s.fps) + " fps";
+    if (const long long late = std::max(0LL, s.overloads) + std::max(0LL, s.late); late > 0) o += ", " + std::to_string(late) + " late";
+    o += "\n";
   }
   return o;
 }
