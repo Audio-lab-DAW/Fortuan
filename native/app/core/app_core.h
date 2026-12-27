@@ -427,6 +427,7 @@ class AppCore {
   bench::B1Runner* fB1 = nullptr;
   void noteAwake();  // tells the host when playing or recording starts and ends
   bool fAwake = false;
+  int fBusySaid = -1;  // 0 no, 1 plays or records, 2 Live is on; -1: the first look says how it is
   float fScale = 1;
   std::unique_ptr<frame::AppFrame> fFrame;  // after fUi: destroyed first
   std::unique_ptr<Comfort> fComfort;

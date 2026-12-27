@@ -47,7 +47,7 @@ using Ports = std::vector<SyncPort>;
 // the send thread: engine -> ports. The engine stamps each message with the time its sample leaves the speakers (a
 // little in the future); the message waits here until then (plus the offset), so the other device hears it in time.
 struct Sender {
-  std::atomic<bool> run{false};
+  std::atomic<bool> run{false}, held{false};
   std::thread th;
   song::Engine* eng = nullptr;
   std::atomic<int64_t> offsetNs{0};
@@ -72,6 +72,7 @@ struct Sender {
           for (; k < wait.size(); ++k) {  // in order; a time more than 2 s away is a broken stamp: send it now
             const auto& m = wait[k];
             if (m.ns > now + 300000 && m.ns < now + 2000000000LL) break;
+            if (held) continue;
             for (auto& sp : *ps) if (sp.send) sp.send(m.bytes.data(), (int)m.bytes.size(), m.ns);
             if (!ps->empty()) sent++;
           }
@@ -85,6 +86,10 @@ struct Sender {
   ~Sender() { stop(); }
 };
 Sender& sender() { static Sender s; return s; }
+
+}  // namespace
+void syncHold(bool on) { sender().held = on; }
+namespace {
 
 // applies what the followed device did (UI thread, from the pump)
 class FollowPump : public View {

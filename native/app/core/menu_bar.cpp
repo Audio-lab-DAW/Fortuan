@@ -8,6 +8,7 @@
 // tests/ease_test.cpp checks that every id exists, and docs/menu-bar.md is written from this list (--menus).
 #include <algorithm>
 
+#include "bench/heat.h"
 #include "core/app_core.h"
 #include "core/live_parts.h"
 #include <functional>
@@ -663,6 +664,7 @@ const BarLine kBar[] = {
     line(),
     item("Performance Test, Light Only…", "help.benchmarkLight"),
     fixed("Performance Test with an Instruments Trace…", Command::BenchmarkTrace),
+    item("Heat Test, 4 Minutes…", "help.heatTest"),
     item("Stop Performance Test", "help.benchmarkStop"),
     line(),
     fixed("Show Frame Rate", Command::ToggleHud),
@@ -750,6 +752,7 @@ const std::vector<BarLine>& barLines() {
         if (skip) { skip = l.row != Row::End; continue; }
         if (l.row == Row::Item && (std::string(l.id) == "view.clips" || std::string(l.id) == "view.live")) continue;
       }
+      if (l.row == Row::Item && std::string(l.id) == "help.heatTest" && !bench::fortuanOS()) continue;
       v.push_back(l);
     }
     return v;

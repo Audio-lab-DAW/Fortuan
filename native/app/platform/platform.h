@@ -246,6 +246,7 @@ class Host {
   virtual bool powerAsked() { return false; }  // true: no message comes when they change (Linux), so AppCore asks again now and then
   virtual void callLater(double seconds) {}    // one AppCore::timeUp() on the UI thread after this long, without a frame
   // on while the song plays or records: neither the display nor the computer goes to sleep by itself. Called on the UI thread, only on a change
+  virtual std::string cardName() { return backendName(); }  // the graphics chip that draws, where it is known
   virtual void keepAwake(bool on) {}
   virtual void used() {}  // the computer is in use by something the system does not see (a finger on the Touch Bar): a dark screen comes back
   // The computer's volume keys go to SoundPage::volumeKey() while the app is in front; what that does not use goes on to the

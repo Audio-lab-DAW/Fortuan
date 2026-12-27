@@ -37,6 +37,7 @@ class SoundPage {
   std::function<void(const frame::Json&)> onCards;  // {"ev":"cardline"}: several sound cards (core/sound_cards.h)
   std::string outputUid() const { return outputNow(); }  // the output in use
   std::function<void(const frame::Json&)> onRoom;  // {"ev":"roomsweep"}: room correction's (core/room_fix.h)
+  void hush(bool on);                // nothing is heard, whatever plays and whoever sets a level; then its level comes back softly
   std::function<void()> onVolume;    // it changed, here or on the device, or the output did
   // The computer's volume keys, while Fortuan is in front and plays through a Bluetooth output: they move Fortuan's own level.
   bool keysWanted() const;           // the platform should hand them over now (Host::volumeKeys)
@@ -114,6 +115,7 @@ class SoundPage {
   bool fQuiet = false;               // because the device is new here
   bool fKeysOffered = false;         // the note about the volume keys came since the start
   double fHandT = -100;              // the device's own volume was moved in Settings
+  bool fHush = false;
   double fLevel = 1;                 // that level
   std::string fOn, fGone, fGoneName, fSetup = "listen";  // the uid the sound is on; the one that was unplugged
 };

@@ -599,6 +599,7 @@ class LinuxWindow : public fn::Host {
     return "Linux";
   }
   std::string backendName() override { return gGpu.name; }
+  std::string cardName() override { return gGpu.id; }
   std::vector<fn::MouseDevice> mice() override { return fn::platform::connectedMice(); }
   fn::KeyboardInfo keyboard() override { return fn::platform::connectedKeyboard(); }
   int systemDark() override {
