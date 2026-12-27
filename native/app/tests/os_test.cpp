@@ -137,7 +137,12 @@ struct Rig {
     sys = std::make_unique<os::System>(*app);
     settle(.3);
   }
-  ~Rig() { sys.reset(); app->frame().shutdown(); }
+  ~Rig() {
+    sys.reset();
+    app->frame().shutdown();
+    std::error_code e;
+    fs::remove_all(base / "efi", e);  // a ':' in a file's name: the folder could not be kept with the build
+  }
   void battery(int percent, const std::string& status) {
     for (auto& [k, v] : std::vector<std::pair<std::string, std::string>>{{"type", "Battery"}, {"capacity", std::to_string(percent)}, {"status", status}, {"charge_now", "3200000"}, {"charge_full", "5000000"}, {"current_now", "1600000"}}) put(base / "power/BAT0" / k, v + "\n");
   }
