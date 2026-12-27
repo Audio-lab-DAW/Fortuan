@@ -590,7 +590,10 @@ Clip Song::clipFrom(const Value& c) {
   for (size_t q = 0; q < N.size(); ++q) {
     Value n = N.at(q);
     Note o;
-    o.s = (float)(num(n.get("s")) - x.off);
+    const double at = num(n.get("s")), till = at + std::max(0.01, num(n.get("l"), 0.25));
+    x.noteA = q ? std::min(x.noteA, at) : at;
+    x.noteB = q ? std::max(x.noteB, till) : till;
+    o.s = (float)(at - x.off);
     o.l = (float)std::max(0.01, num(n.get("l"), 0.25));
     o.v = (float)num(n.get("v"), 1);
     o.p = (uint8_t)std::clamp((int)num(n.get("p"), 60), 0, 127);

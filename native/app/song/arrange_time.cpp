@@ -115,9 +115,11 @@ double lastBeat(const Value& root) {
 }
 }  // namespace
 
-// one track's clips. Uncut clips keep everything; a chain of repeats stays a chain inside each piece
+// one track's clips. Uncut clips keep everything; a chain of repeats stays a chain inside each piece, also when it is cut
 std::vector<Value> relayClips(const std::vector<Value>& in, const std::vector<TimeSeg>& segs, const TempoMap* tempo) {
-  auto part = [&](const Value& c, double at, Value& l, Value& r) { if (tempo && tempo->on()) cutClipBy(c, at, l, r, *tempo); else cutClipValue(c, at, l, r); };
+  static const TempoMap even;
+  const TempoMap& map = tempo ? *tempo : even;
+  auto part = [&](const Value& c, double at, Value& l, Value& r) { cutRepeatBy(c, at, l, r, map); };
   std::vector<Value> out;
   std::set<std::string> used, chains;
   std::vector<TimeSeg> order = segs;
@@ -125,7 +127,8 @@ std::vector<Value> relayClips(const std::vector<Value>& in, const std::vector<Ti
   for (const TimeSeg& g : order) {
     std::map<std::string, std::string> rg;     // the chain's id in this piece
     std::map<std::string, int> count;
-    const size_t first = out.size();
+    std::set<std::string> through;             // the chains that were cut
+    std::vector<Value> now;
     for (const Value& c0 : in) {
       const double s = num(c0.get("start")), len = num(c0.get("len"), 4), e = s + len;
       double lo = std::max(s, g.a), hi = std::min(e, g.b);
@@ -142,18 +145,17 @@ std::vector<Value> relayClips(const std::vector<Value>& in, const std::vector<Ti
       if (g.copy) c = without(without(c, "ltTk"), "ltPass");  // a copied take is a clip of its own
       const std::string ch = text(c0.get("rg"));
       if (!ch.empty()) {
-        if (cut) c = without(without(without(c, "rg"), "rgL"), "rgO");
-        else {
-          if (!rg.count(ch)) rg[ch] = chains.insert(ch).second ? ch : rid();
-          c = with(c, "rg", Str(rg[ch]));
-          ++count[rg[ch]];
-        }
+        if (!rg.count(ch)) rg[ch] = chains.insert(ch).second ? ch : rid();
+        c = with(c, "rg", Str(rg[ch]));
+        ++count[rg[ch]];
+        if (cut) through.insert(rg[ch]);
       }
-      out.push_back(c);
+      now.push_back(c);
     }
-    for (size_t i = first; i < out.size(); ++i) {
-      const std::string ch = text(out[i].get("rg"));
-      if (!ch.empty() && count[ch] < 2) out[i] = without(without(without(out[i], "rg"), "rgL"), "rgO");
+    settleChains(now, through, map);
+    for (Value& c : now) {
+      const std::string ch = text(c.get("rg"));
+      out.push_back(!ch.empty() && !through.count(ch) && count[ch] == 1 ? without(without(without(c, "rg"), "rgL"), "rgO") : c);
     }
   }
   return out;

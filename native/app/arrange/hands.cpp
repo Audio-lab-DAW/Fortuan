@@ -364,6 +364,7 @@ bool ArrTimeline::resetHandle(const ArrHit& h) {
   bool ok = false;
   switch (h.zone) {
     case ArrHit::Blend: case ArrHit::BlendL: case ArrHit::BlendR: case ArrHit::BlendMid: case ArrHit::BlendCurve: return blendReset(h);
+    case ArrHit::Repeat: case ArrHit::RepeatL: case ArrHit::ResizeR: case ArrHit::ResizeL: return closeEnd(h);
     case ArrHit::Gain: ok = S->setClipGain(c.id, 0); break;
     case ArrHit::FadeIn: ok = S->setFades(c.id, 0, c.fo, false); break;
     case ArrHit::FadeOut: ok = S->setFades(c.id, c.fi, 0, false); break;
@@ -400,12 +401,12 @@ void ArrTimeline::cutNow() {
     if (S->tracks[i].hidden) continue;
     const float y = fS->fRowY[i] - fS->fV.y0 + 1;
     if (y < r.top() || y > r.bottom()) continue;
-    for (const song::Clip& c : S->tracks[i].clips) if (fCutBeat > c.start + 1e-6 && fCutBeat < c.start + c.len - 1e-6) ids.push_back(c.id);
+    for (const song::Clip& c : S->tracks[i].clips) if ((fCutBeat > c.start + 1e-6 && fCutBeat < c.start + c.len - 1e-6) || (c.chain >= 0 && c.repI > 0 && std::fabs(fCutBeat - c.start) <= 0.01)) ids.push_back(c.id);  // also on a seam between two repeats
   }
   // a cut through a selected clip cuts the whole selection there
   for (const std::string& id : ids)
     if (fS->sel.count(id)) { for (const std::string& o : fS->sel) if (std::find(ids.begin(), ids.end(), o) == ids.end()) ids.push_back(o); break; }
-  if (!ids.empty() && S->splitClips(ids, fCutBeat)) fS->edited();
+  if (!ids.empty()) fS->splitAt(ids, fCutBeat);
 }
 
 bool ArrTimeline::cancelHand() {  // Esc while the scissors' line is out: nothing is cut
