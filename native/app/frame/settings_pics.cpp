@@ -576,6 +576,7 @@ const std::map<std::string, Entry>& table() {
       {"arrange.followResume", {"Follow again", [](const P& p) { p.clock(-9, 0, 8, p.lo); p.text("3", -9, 12.5f, 7, p.lo); p.playhead(12, -11, 11, p.hi); p.arrow(1, 0, 9, 0, p.acc, 2.6f); }}},
       {"live.zoom", {"Zoom to part", [](const P& p) { p.box(-20, -4, 7, 8, p.lo); p.box(-11, -9, 22, 18, p.org, 2); p.box(13, -4, 7, 8, p.lo); }}},
       {"live.lowLatency", {"Low latency", [](const P& p) { for (int i = 0; i < 3; ++i) p.box(-19 + i * 8, -5, 6, 10, i == 1 ? p.org : p.lo); p.poly({{13, -9}, {8, 1}, {12, 1}, {10, 9}, {17, -2}, {13, -2}, {15, -9}}, p.acc, 1, true, true); }}},
+      {"room.on", {"Room correction", [](const P& p) { p.line(-19, 9, 19, 9, p.lo); p.line(-19, 9, -19, -9, p.lo); p.line(19, 9, 19, -9, p.lo); p.box(-14, -9, 6, 8, p.acc); p.box(8, -9, 6, 8, p.acc); p.arc(-11, 0, 5, 30, 100, p.acc); p.arc(11, 0, 5, 50, 100, p.acc); p.dot(0, 3, 2.6f, p.hi); p.line(0, 5, 0, 9, p.hi); }}},
       {"live.edge=runs", {"Runs with part", [](const P& p) { liveEdge(p, 1, 1.6f); }}},
       {"live.edge=line", {"Thin line", [](const P& p) { liveEdge(p, 0, 1.6f); }}},
       {"live.edge=corners", {"Corners", [](const P& p) { liveEdge(p, 2, 1.6f); }}},

@@ -45,6 +45,8 @@ namespace splice { class SplicePage; class Client; }
 namespace dev { class DragMark; }
 namespace ui { class StashPage; }
 class SoundPage;
+class RoomFix;
+class SoundCards;
 namespace clipfx { class ClipFx; class ClipDock; }
 
 class SetList;
@@ -126,6 +128,10 @@ class AppCore {
   rest::AutoFreeze* autoFreeze() { return fFreeze; }
   rest::Standby* standby() { return fStandby; }
   SoundPage* sound() { return fSound.get(); }  // Settings > Audio
+  RoomFix& room() { return *fRoom; }           // room correction
+  SoundCards& cards() { return *fCards; }      // several sound cards at once
+  SoundCards* cardsIf() { return fCards.get(); }
+  RoomFix* roomIf() { return fRoom.get(); }    // null while the app closes
 
   // Test and HUD state.
   bool animating() const { return fG.shapes && fG.shapes->playing; }
@@ -473,6 +479,8 @@ class AppCore {
   std::vector<std::string> fFiles;
   rest::Standby* fStandby = nullptr;    // Settings > Plug-ins: keep a recording of plug-in tracks
   rest::AutoFreeze* fFreeze = nullptr;  // Settings > Performance: freeze heavy tracks in the background (a view of the window)
+  std::unique_ptr<SoundCards> fCards;  // several sound cards (core/sound_cards.cpp)
+  std::unique_ptr<RoomFix> fRoom;     // room correction (core/room_fix.cpp)
   std::unique_ptr<SoundPage> fSound;  // Settings > Audio (core/sound_page.cpp); last: destroyed first
 };
 

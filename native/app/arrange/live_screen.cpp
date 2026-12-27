@@ -207,6 +207,11 @@ std::vector<MenuItem> ArrangeScreen::liveItems() {
     v.push_back(entry("Set list…", [this] { if (runCmd) runCmd("set.list"); }, "several songs in a row, without a gap"));
     v.back().shortcut = "=set.list";
   }
+  if (hasCmd && hasCmd("room.correct")) {
+    v.push_back(entry("Room correction…", [this] { if (runCmd) runCmd("room.correct"); }, "Measures this room with a microphone"));
+    v.back().shortcut = "=room.correct";
+    if (prefItem) { v.back().check = true; v.back().checked = prefItem("room.on", "").checked; }
+  }
   if (!stageWin) {
     v.push_back(entry("Stage window", [this] { openStage(this); }, "large buttons, the countdown, and macros for every part"));
     v.back().shortcut = "=live.stage";

@@ -21,6 +21,8 @@
 #include "core/app_core.h"
 #include "core/ui/materials.h"
 #include "core/ui/glass_windows.h"
+#include "core/room_fix.h"
+#include "core/sound_cards.h"
 #include "core/sound_page.h"
 #include "core/ui/resources.h"
 #include "core/ui/anim.h"
@@ -112,6 +114,7 @@ void AppCore::sendListen() {
     l += ex;
   }
   fArr->engine().send(l + "}", nullptr);
+  if (fRoom) fRoom->apply();
 }
 
 void AppCore::openAudioDevice(bool say) {
@@ -560,8 +563,12 @@ void AppCore::wireSettings() {
     m->output = [this] { const SoundPage::Volume v = fSound->volume(); return ui::MixerPanel::OutputInfo{v.name, (float)v.v, v.own, v.bluetooth}; };
     m->setOutput = [this](float v) { fSound->setVolume(v); };
     m->askOutput = [this] { fSound->findDevices(false); };
-    fSound->onVolume = [m] { m->outputChanged(); };
+    fSound->onVolume = [this, m] { m->outputChanged(); if (fRoom) fRoom->apply(); if (fCards) fCards->apply(); };  // a room's correction is for one output
   }
+  fRoom = std::make_unique<RoomFix>(*this);
+  fCards = std::make_unique<SoundCards>(*this);
+  fSound->onCards = [this](const frame::Json& j) { fCards->event(j); };
+  fSound->onRoom = [this](const frame::Json& j) { fRoom->event(j); };
   fSound->keysAllowed = [this] { return fHost.volumeKeysAllowed(); };
   fSound->askKeys = [this] { fHost.askVolumeKeys(); };
   fSound->onKeys = [this, was = false]() mutable {
@@ -621,6 +628,10 @@ void AppCore::wireSettings() {
     auto& p = fFrame->prefs;
     if (id == "plugins.apart" || id == "plugins.standby") { apart(); if (id == "plugins.standby") fStandby->changed(); }
     fSound->changed(id);
+    if (id == "room.on") {
+      fRoom->apply();
+      if (p.flag(id) && !fRoom->place()) openRoomWindow(*this);  // nothing measured yet
+    }
     if (id == "audio.lowMonitor") fArr->engine().reducedLatency(p.flag(id));
     if (id == "export.seedOn") song::fixedSeed = p.flag(id);
     if (id == "audio.output" || id == "audio.sampleRate" || id == "audio.buffer") openAudioDevice(!fSound->switching());
