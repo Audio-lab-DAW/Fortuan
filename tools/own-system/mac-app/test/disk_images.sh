@@ -121,12 +121,12 @@ new room 80; diskutil partitionDisk "$D" GPT APFS "Macintosh HD" R >/dev/null; B
 BOX=$(diskutil info -plist "$C" | plutil -extract APFSContainerReference raw -); diskutil apfs addVolume "$BOX" APFS Room >/dev/null
 dd if=/dev/urandom of=/Volumes/Room/song.421 bs=1m count=60 2>/dev/null; WAS=$(shasum -a 256 </Volumes/Room/song.421)
 sizes() { echo "      $(date +%T) part $(diskutil info -plist "$C" | plutil -extract Size raw -), container $(diskutil apfs list -plist "$BOX" | plutil -extract Containers.0.CapacityCeiling raw -), volume $(df -k /Volumes/Room | awk 'NR==2{print $2 * 1024}')"; }
-less() { sudo diskutil apfs resizeContainer "$C" 50g FAT32 FORTUANMAC 2g FAT32 FORTUAN 0b | tail -1; sizes; }
-less; for s in 4 3; do sudo diskutil eraseVolume free free "${D}s$s" | tail -1; done
-sudo diskutil apfs resizeContainer "$C" 0 | tail -1; for _ in 1 2 3 4 5 6; do sizes; sleep 5; done
-sudo diskutil apfs resizeContainer "$C" 0 | tail -3; for _ in 1 2 3; do sizes; sleep 5; done
-less; P=$(inside plan remove "$D" 0); OUT=$(inside remove "$D" "$P" 2>&1); echo "$OUT"; sizes
-has "the room goes back" "$OUT" "100 DONE"; is "as before" "$(table "$D")" "$B4"; is "the song is still there" "$(shasum -a 256 </Volumes/Room/song.421)" "$WAS"; drop "$D"
+for turn in 1 2 3; do  # macOS does it right only sometimes: more than once
+  sudo diskutil apfs resizeContainer "$C" 50g FAT32 FORTUANMAC 2g FAT32 FORTUAN 0b | tail -1; sizes
+  P=$(inside plan remove "$D" 0); OUT=$(inside remove "$D" "$P" 2>&1); grep "^[0-9]* \|^Growing\|rror\|did not" <<<"$OUT"; sizes
+  has "the room goes back, turn $turn" "$OUT" "100 DONE"; is "as before" "$(table "$D")" "$B4"
+done
+is "the song is still there" "$(shasum -a 256 </Volumes/Room/song.421)" "$WAS"; drop "$D"
 fi
 if [ "${ONLY:-back}" = back ]; then
 echo "== giving the room back after Fortuan OS has moved in (its parts are of the kinds EFI and Linux then)"
@@ -149,7 +149,15 @@ C=$(diskutil info -plist "${D}s2" | plutil -extract APFSContainerReference raw -
 has "macOS's part is sound" "$(sudo diskutil verifyVolume "$C" 2>&1)" "appears to be OK\|exit code is 0"
 echo "== and room that was left over"
 sudo diskutil apfs resizeContainer "${D}s2" 30g | tail -1
-P=$(inside plan remove "$D" 0); has "it goes back too" "$(inside remove "$D" "$P" 2>&1)" "100 DONE"; is "as before" "$(table "$D")" "$B4"; drop "$D"
+P=$(inside plan remove "$D" 0); has "it goes back too" "$(inside remove "$D" "$P" 2>&1)" "100 DONE"; is "as before" "$(table "$D")" "$B4"
+echo "== and when only the part has grown, not the container in it"
+END=$(sgdisk -i 2 "$W/raw.img" | awk '/^Last sector/{print $3}'); sudo diskutil apfs resizeContainer "${D}s2" 30g | tail -1; drop "$D"
+at() { sgdisk -i 2 "$W/raw.img" | sed -n "s/^$1: \([^ ]*\).*/\1/p"; }; S=$(at "First sector"); K=$(at "Partition GUID code"); U=$(at "Partition unique GUID")
+sgdisk -a 1 -d 2 -n "2:$S:$END" -t "2:$K" -u "2:$U" "$W/raw.img" | tail -1; raw; sleep 5; diskutil list "$D"
+room() { diskutil apfs list -plist "$(diskutil info -plist "${D}s2" | plutil -extract APFSContainerReference raw -)" | plutil -extract Containers.0.CapacityCeiling raw -; }
+WAS=$(room); P=$(inside plan remove "$D" 0) && ok "it is offered" || no "it is offered: $P"; OUT=$(inside remove "$D" "$P" 2>&1); grep "^[0-9]* \|^Growing\|rror\|did not" <<<"$OUT"; echo "      container: $WAS, now $(room)"
+has "the container grows too" "$OUT" "100 DONE"; is "the list of parts is as before" "$(table "$D" | awk '$3==2')" "$(awk '$3==2' <<<"$B4")"
+has "macOS's part is sound" "$(sudo diskutil verifyVolume "$(diskutil info -plist "${D}s2" | plutil -extract APFSContainerReference raw -)" 2>&1)" "appears to be OK\|exit code is 0"; drop "$D"
 fi
 if [ "${ONLY:-stick}" = stick ]; then
 echo "== a stick"

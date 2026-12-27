@@ -216,10 +216,16 @@ do {
       say("Giving the room back to macOS", 0.5)
       _ = try now(false)
       began = true
+      // diskutil can say it is done when only the part has grown and the container in it has not (seen on macOS 15). It refuses
+      // the same size again, so the part goes to half of what is missing and then to all of it. It never gets smaller than the
+      // container.
       words = heard(["apfs", "resizeContainer", box.stores[0], "0"])
-      for turn in 0... {  // the part can have its size before the container in it has: then once more
-        do { _ = try now(true); break } catch { if turn == 2 { throw error } }
-        _ = heard(["apfs", "resizeContainer", box.stores[0], "0"])
+      for turn in 0..<5 {
+        do { _ = try now(true); break } catch { if turn == 4 { throw error } }
+        if let i = (try? disks())?.0, let part = i.disk(p.target)?.parts.first(where: { $0.id == box.stores[0] }), let size = i.containers.first(where: { $0.id == box.id })?.size, part.size - size > gigabyte {
+          _ = heard(["apfs", "resizeContainer", box.stores[0], "\(size + (part.size - size) / 2)B"])
+        }
+        words = heard(["apfs", "resizeContainer", box.stores[0], "0"])
       }
     } catch {
       if !began { for one in shown { _ = did("/usr/sbin/diskutil", ["mount", one.id]) } }  // back in the Finder
