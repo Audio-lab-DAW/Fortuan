@@ -1,0 +1,11 @@
+[
+ {"id":"crash","name":"It crashes or freezes","words":"crash|freez|froze|hangs?\\b|stops responding","claim":"I'd wait for new features if it stopped crashing first."},
+ {"id":"plug","name":"Plug-ins do not load or behave","words":"vst|plug.?in|\\bclap\\b|kontakt|serum|\\baax\\b|audio unit","claim":"I'd need my plug-in folder to scan without errors before I switch."},
+ {"id":"import","name":"Opening projects from another DAW","words":"\\bals\\b|import|old projects|my projects|dawproject|\\baaf\\b","claim":"I'd try it this week if it opened my existing projects."},
+ {"id":"docs","name":"Not enough tutorials","words":"tutorial|manual|video|learn|explain|documentation","claim":"One finished song made on video would teach me more than a manual."},
+ {"id":"latency","name":"Delay while recording","words":"latency|delay when|late when|buffer|asio","claim":"Recording with no delay I can feel matters more than any new instrument."},
+ {"id":"look","name":"Too much on the screen","words":"clutter|busy|too much on|tiny|small text|overwhelm|hard to read","claim":"I'd like a simple view that hides most of the controls."},
+ {"id":"comp","name":"Choosing the best of several takes","words":"comping|\\bcomp\\b|takes\\b","claim":"Picking the best parts of several takes has to be one gesture."},
+ {"id":"presets","name":"More and better sounds","words":"preset|sounds? (thin|weak|cheap)|sample pack|more sounds","claim":"I'd rather have 50 great presets than 500 good ones."},
+ {"id":"trust","name":"Why is it free, who is behind it","words":"who (is|makes)|abandon|in two years|business model|how do you (make|earn)|catch\\b","claim":"I'd want to know who keeps it going before I depend on it."}
+]
