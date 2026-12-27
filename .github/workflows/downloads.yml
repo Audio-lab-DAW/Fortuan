@@ -28,11 +28,11 @@ jobs:
   # Fortuan-Windows-Setup.exe: made from the release's own Windows zip, installed, run, installed over itself and removed
   windows:
     runs-on: windows-2025
-    timeout-minutes: 25
+    timeout-minutes: 12
     defaults:
       run:
         shell: bash
-    steps:
+    steps: &windows
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
         with:
           ref: main
@@ -48,27 +48,27 @@ jobs:
         shell: pwsh
         run: tools/native-app/windows/make_installer.ps1 -Zip dist/Fortuan-Native-windows-x64.zip -Out dist | Tee-Object -FilePath made.txt
       - name: Install it, look at the PC, run Fortuan, install over it, remove it
-        id: tried
-        continue-on-error: true   # GitHub's machine once stood still here for 30 minutes (26 Dec 2026): one new try, then it counts
         timeout-minutes: 8
         shell: pwsh
         run: |
-          tools/native-app/windows/test_installer.ps1 -Installer dist/Fortuan-Windows-Setup.exe -Out installer-test | Tee-Object -FilePath test.txt
-          $code = $LASTEXITCODE
-          "### Windows installer", "", '```', (Get-Content made.txt), (Get-Content test.txt), '```' | Add-Content $env:GITHUB_STEP_SUMMARY
-          exit $code
-      - name: Install it, once more
-        if: ${{ steps.tried.outcome != 'success' }}
-        timeout-minutes: 8
-        shell: pwsh
-        run: |
-          Get-Process | Where-Object { $_.Name -match '^(Fortuan|unins\d|_unins|_iu|is-)' } | Stop-Process -Force -ErrorAction SilentlyContinue
           tools/native-app/windows/test_installer.ps1 -Installer dist/Fortuan-Windows-Setup.exe -Out installer-test | Tee-Object -FilePath test.txt
           $code = $LASTEXITCODE
           "### Windows installer", "", '```', (Get-Content made.txt), (Get-Content test.txt), '```' | Add-Content $env:GITHUB_STEP_SUMMARY
           exit $code
       - name: Put it on the release
         run: gh release upload "$REL" dist/Fortuan-Windows-Setup.exe --repo "$GITHUB_REPOSITORY" --clobber
+
+  # GitHub's Windows machine stood still in that test on 26 and 27 Dec 2026, and a step's own time limit did not help: once more,
+  # on a fresh machine
+  windows-again:
+    needs: windows
+    if: ${{ always() && needs.windows.result != 'success' }}
+    runs-on: windows-2025
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: bash
+    steps: *windows
 
   # Fortuan-macOS.pkg: the same from the release's Mac zip
   mac:
@@ -97,8 +97,8 @@ jobs:
 
   # with or without the installers: the text names the files that are there
   page:
-    needs: [windows, mac]
-    if: ${{ !cancelled() }}
+    needs: [windows, windows-again, mac]
+    if: ${{ always() }}   # a machine that ran out of time counts as cancelled
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:

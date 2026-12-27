@@ -271,7 +271,7 @@ LoudWindow::LoudWindow(LoudModel& m, bool pinned, std::function<void()> onSpectr
   head->height(24);
   head->add<View>()->grow();
   if (!pinned && fSpectrum)
-    head->add<HeadButton>("Spectrum overlay", nullptr, "A see-through spectrum of the master you can pin anywhere", [this] {
+    head->add<HeadButton>("Analyser", nullptr, "A see-through spectrum of the master over everything", [this] {
       auto f = fSpectrum;
       window()->closeLayer(this);
       f();

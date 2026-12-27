@@ -1632,6 +1632,7 @@ bool ArrangeScreen::tick(double now) {
   for (auto& d : fDocks) { stepMapPeek(*d, now); stepMapSlide(*d, now); }
   stepShelf(now);
   const bool sliding = stepLiveScreen(now);
+  if (!fEngine->playing()) liveSignsTo(fBeat, false);
   const bool wasLoading = fEngine->loading();  // before poll(): a load that finishes right after it is answered next frame
   fEngine->poll();
   analysers.settle();
@@ -1674,6 +1675,7 @@ bool ArrangeScreen::tick(double now) {
       fClock->playing(pl);
       fClock->set(b, fSong.get());
       curveStep(b, now);
+      liveSignsTo(b, pl);
       if (fMetro) fMetro->beatAt(b, pl && cmdOn && cmdOn("transport.metronome"));
       loopSignTo(b, pl && !only);
       playBeatTo(b, pl);
@@ -2706,6 +2708,10 @@ SkRect ArrHeaders::masterRect(int which) const {
     case 1: return SkRect::MakeLTRB(26, y + 22, w - 22, y + 36);
     default: { static const float bx[3] = {26, 78, 132}, bw[3] = {48, 50, 56}; return SkRect::MakeXYWH(bx[which - 2], y + 41, bw[which - 2], 16); }
   }
+}
+SkRect ArrHeaders::masterLevel() const {
+  const SkRect r = masterRect(0);
+  return SkRect::MakeLTRB(r.right() - 62, r.top() + 4, r.right() - 16, r.top() + 21);
 }
 SkRect ArrHeaders::meterRect(int t) const {
   if (fS->hdrGrid(t)) {

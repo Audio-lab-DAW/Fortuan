@@ -273,10 +273,10 @@ void drawSign(SkCanvas* c, Sign s, SkPoint at, float h, SkColor ink, double turn
   }
 }
 
-bool SignRun::step(double now) {
+bool SignRun::step(double now, bool pretty) {
   if (fLast < 0) { fLast = now; return true; }
   if (now - fLast < 0.030) return false;  // a little under a thirtieth: 60 a second gives every second frame
-  if (!Tween::instant) fTurned += std::min(now - fLast, 0.1);
+  if (!(pretty ? standing() : Tween::instant)) fTurned += std::min(now - fLast, 0.1);
   fLast = now;
   return true;
 }
@@ -294,8 +294,8 @@ bool HeardSound::begin(const std::string& key, const std::function<void()>& play
 
 HeardSound::Step HeardSound::tick(double now) {
   if (fNo < 0) return End;
-  if (!fRun.step(now)) return Wait;
-  if (sounding && sounding() == fNo) return Tween::instant ? Wait : Draw;
+  if (!fRun.step(now, true)) return Wait;
+  if (sounding && sounding() == fNo) return standing() ? Wait : Draw;
   fNo = -1;
   fRun.rest();
   return End;

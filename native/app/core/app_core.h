@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "core/comfort.h"
+#include "core/energy.h"
 #include "core/hud.h"
 #include "core/text.h"
 #include "core/ui/gallery.h"
@@ -47,6 +48,8 @@ namespace ui { class StashPage; }
 class SoundPage;
 class Desktops;
 class DeskSystem;
+class RoomFix;
+class SoundCards;
 namespace clipfx { class ClipFx; class ClipDock; }
 
 class SetList;
@@ -80,7 +83,8 @@ class AppCore {
   void draw(SkCanvas* c, int widthPx, int heightPx, float scale, double now, bool full = false);
   void frameDone(const FrameTiming& t);
   // Settings > Performance > Frame limit: false = this display refresh is skipped (the platform asks after needsFrame)
-  bool frameDue(double now) const { return fFrameLimit <= 0 || now - fDrawnAt >= 1.0 / fFrameLimit - 0.002; }
+  // (the Energy saver's fewer frames count only real pictures: while a line moves over them every refresh may come, see prepare())
+  bool frameDue(double now) const { return (fFrameLimit <= 0 || now - fDrawnAt >= 1.0 / fFrameLimit - 0.002) && (wholeDue(now) || fUi.linesMove(now)); }
   const FrameStats& stats() const { return fStats; }
 
   // Input (all in points, UI thread).
@@ -128,6 +132,10 @@ class AppCore {
   rest::AutoFreeze* autoFreeze() { return fFreeze; }
   rest::Standby* standby() { return fStandby; }
   SoundPage* sound() { return fSound.get(); }  // Settings > Audio
+  RoomFix& room() { return *fRoom; }           // room correction
+  SoundCards& cards() { return *fCards; }      // several sound cards at once
+  SoundCards* cardsIf() { return fCards.get(); }
+  RoomFix* roomIf() { return fRoom.get(); }    // null while the app closes
 
   // Test and HUD state.
   bool animating() const { return fG.shapes && fG.shapes->playing; }
@@ -147,6 +155,8 @@ class AppCore {
   ui::View* bottomBar() const { return fArrBottom; }  // the transport bar and the Map
   bool devicesOn() const { return fDevicesOn; }
   Comfort& comfort() { return *fComfort; }
+  Energy& energy() { return fEnergy; }  // is it saving, and what each part does then: ask this, never the battery
+  void powerChanged();                   // the platform: battery, plug or the computer's low power mode changed
   void browserRoom();            // what the Browser stands in is there: call it before opening the Browser
   void showBrowserTab(int tab);  // dev::BrowserDrawer::Tab; the shown one again closes it
   void browserSounds();
@@ -257,6 +267,7 @@ class AppCore {
   // core/song_keep.cpp: unsaved work is never lost (Ilja, 14 Dec 2026)
   void wireKeep();
   void songTick(bool leaving);  // autosave and the Time Machine's own snapshots; runs on edits and when the app goes back
+  int backupSongs(bool& ok);     // a copy of every open song now, where the backups of its saves are; how many
   bool keepSong(song::Song& s);  // an unsaved song goes into the autosave folder; false = it could not be written
   bool keepAll();               // the shown one and the ones in the other tabs
   static int nextTab() { static int n = 0; return ++n; }
@@ -333,7 +344,24 @@ class AppCore {
   void forgetKept(const std::string& file);  // it is in the Trash: the line about it goes too
   void sweepKept();                          // what is older goes to the Trash
   void noteSession();           // the open song, its kept copy and the view, for the next start
-  double fFrameLimit = 0, fDrawnAt = -1;
+  double fFrameLimit = 0, fDrawnAt = -1, fWholeAt = -1;  // fWholeAt: the last frame that could paint, not only move the lines
+  bool wholeDue(double now) const { const double f = fEnergy.frames(); return f <= 0 || now < fWholeAt || now - fWholeAt >= 1.0 / f - 0.002; }
+  // Energy saver (core/energy_app.cpp)
+  Energy fEnergy;
+  double fPowerAskAt = -1;   // when the computer is asked again (Host::powerAsked)
+  void wireEnergy();
+  void energyPrefs();        // its settings, or the way the app starts
+  void energyTurned();       // it may save more or less now: rates, look, sign, engine, background jobs
+  void energyWarn();         // the battery is nearly empty: say so and copy the open songs
+  void energyCopy();         // that copy, as soon as nothing plays
+  int fCopyAt = -1;          // the battery's level at that warning while the copy waits for Stop
+  ui::View* fScanClock = nullptr;
+  bool scanWaits() const;    // the look for new plug-ins after the start waits for power
+  void scanResume();
+  void energyLater();        // the time asked for with callLater is over
+  void energyAsk();          // the next look at the power supply, if one is needed
+  void readPower();
+  void touched() { fEnergy.touched(); fComfort->input(); }  // any key, click, move, scroll or controller
   bool fInBack = false, fKeepFailed = false, fQuitWaits = false;
   double fMoveDue = 0;      // when nowAndThen() has something to do; 0 = nothing waits
   bool fSessionLive = false;  // the last session was looked at, or a song was opened: from now on this run writes it
@@ -405,6 +433,7 @@ class AppCore {
   bench::B1Runner* fB1 = nullptr;
   void noteAwake();  // tells the host when playing or recording starts and ends
   bool fAwake = false;
+  int fBusySaid = -1;  // 0 no, 1 plays or records, 2 Live is on; -1: the first look says how it is
   float fScale = 1;
   std::unique_ptr<frame::AppFrame> fFrame;  // after fUi: destroyed first
   std::unique_ptr<Comfort> fComfort;
@@ -457,6 +486,10 @@ class AppCore {
   double fLevelSlot = -1;
   std::vector<song::Engine::DeviceReport> fReports;
   void feedEqs();
+  void analyserWithEq();
+  std::string fEqOpen;             // the Pro EQ the analyser came with
+  bool fEqPicked = false;          // it is open because its name is selected
+  ui::View* fEqPress = nullptr;    // what the last press went to, looked at once
   void feedMeasures();
   std::vector<song::DeviceMeasure> fMeasures;
   std::vector<song::EqSpectrum> fEqGot;
@@ -475,6 +508,8 @@ class AppCore {
   std::vector<std::string> fFiles;
   rest::Standby* fStandby = nullptr;    // Settings > Plug-ins: keep a recording of plug-in tracks
   rest::AutoFreeze* fFreeze = nullptr;  // Settings > Performance: freeze heavy tracks in the background (a view of the window)
+  std::unique_ptr<SoundCards> fCards;  // several sound cards (core/sound_cards.cpp)
+  std::unique_ptr<RoomFix> fRoom;     // room correction (core/room_fix.cpp)
   std::unique_ptr<SoundPage> fSound;  // Settings > Audio (core/sound_page.cpp); last: destroyed first
 };
 

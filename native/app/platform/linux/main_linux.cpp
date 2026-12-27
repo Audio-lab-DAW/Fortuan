@@ -52,6 +52,7 @@
 #include "os/ask.h"
 #include "os/system.h"
 #include "platform/fontmgr.h"
+#include "platform/linux/power_files.h"
 #include "platform/gpu_selftest.h"
 #include "platform/input_devices.h"
 #include "platform/linux/desk_x11.h"
@@ -616,13 +617,31 @@ class LinuxWindow : public fn::Host {
     return posix_spawnp(&child, "gio", nullptr, nullptr, argv, environ) == 0 && waitpid(child, &status, 0) == child && status == 0;
   }
   sk_sp<SkFontMgr> fontMgr() override { return fm; }
+  std::string systemName() override {
+    std::ifstream f("/etc/os-release");
+    for (std::string l; std::getline(f, l);)
+      if (l.rfind("PRETTY_NAME=", 0) == 0) {
+        l = l.substr(12);
+        l.erase(std::remove(l.begin(), l.end(), '"'), l.end());
+        return l;
+      }
+    return "Linux";
+  }
   std::string backendName() override { return gGpu.name; }
+  std::string cardName() override { return gGpu.id; }
   std::vector<fn::MouseDevice> mice() override { return fn::platform::connectedMice(); }
   fn::KeyboardInfo keyboard() override { return fn::platform::connectedKeyboard(); }
   int systemDark() override {
     const SDL_SystemTheme t = SDL_GetSystemTheme();
     return t == SDL_SYSTEM_THEME_DARK ? 1 : t == SDL_SYSTEM_THEME_LIGHT ? 0 : -1;
   }
+  // the battery, for the Energy saver (core/energy.h): what the kernel writes in /sys. No word comes when it changes, and no timer
+  // or thread runs for it: AppCore asks when it matters
+  fn::platform::PowerFiles power{"/sys"};
+  int onBattery() override { return power.read().battery; }
+  int batteryPercent() override { return power.read().percent; }
+  int lowPower() override { return power.read().low; }
+  bool powerAsked() override { return true; }
   std::vector<double> later;  // when timeUp() is due, soonest first
   void callLater(double seconds) override {
     const double t = nowSec() + std::clamp(seconds, 0.01, 86400.0);
@@ -1004,7 +1023,7 @@ int main(int argc, char** argv) {
   SDL_ShowWindow(w.win);
   if (wantFull) w.toggleFullScreen();
   SDL_StartTextInput(w.win);
-  if (!files.empty()) w.core->frame().openFirst = files[0];
+  for (const std::string& f : files) w.core->frame().openFromSystem(f);
   if (installed && fn::os::here()) {
     w.own = std::make_unique<fn::os::System>(*w.core);
     w.openDesktops();

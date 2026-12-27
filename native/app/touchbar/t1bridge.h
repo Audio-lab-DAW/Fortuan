@@ -11,6 +11,7 @@ namespace fn::tbar {
 struct T1Options {
   std::string socket = "/run/t1bridge/touchbar.sock";
   std::string darkFile;         // while this file exists the computer's screen is dark (fortuan-awake writes it)
+  std::string sys = "/sys/class";  // where Linux says how bright the screen and the keys are
   std::string leave;            // the command that makes the program leave that has the Touch Bar now, "" = wait for it
 };
 std::unique_ptr<Strip> makeT1Strip(const T1Options& o);

@@ -356,7 +356,7 @@ AxolotlCard::~AxolotlCard() { auto& v = cards(); v.erase(std::remove(v.begin(), 
 
 bool AxolotlCard::moves() const {
   const AxoHost& h = axolotlHost();
-  if (!window() || !h.later || Tween::instant || (h.front && !h.front())) return false;
+  if (!window() || !h.later || standing() || (h.front && !h.front())) return false;
   for (const View* v = this; v; v = v->parent()) if (v->hidden()) return false;
   return true;
 }

@@ -928,6 +928,7 @@ void Window::overlayMoved(View* v) {
   if (!shown(v)) return;
   useOverlay(v);
   fPresent = true;
+  fLineAt = fNow;
   fHost.requestFrame();
 }
 
@@ -986,7 +987,8 @@ void Window::paintOverlays(SkCanvas* c, const Ctx& x) {
         continue;
       }
       if (l.modal) ++dims;
-      if (!l.v->fHidden) hides.push_back(SkRRect::MakeRect(l.v->fFrame));
+      if (!l.v->fHidden && l.v->alpha > 0.004f) hides.push_back(SkRRect::MakeRect(l.v->fFrame));
+      if (const View* e = l.v->ear; e && e->parent() == l.v.get() && !l.v->fHidden && !e->fHidden && e->alpha > 0.4f) e->covers(hides);  // buttons outside its frame
     }
     if (!above) continue;  // not in this window's tree
     if (behindOver(top)) over->covers(hides);
@@ -1218,15 +1220,16 @@ void Window::paintAll(SkCanvas* c, const Ctx& x, const SkRect& r) {
   for (auto& l : fLayers) if (!apart || !l.behind) layer(l);
 }
 
-bool Window::prepare(int widthPx, int heightPx, float scale, double now) {
-  fPrepared = step(widthPx, heightPx, scale, now);
+bool Window::prepare(int widthPx, int heightPx, float scale, double now, bool hold) {
+  fPrepared = step(widthPx, heightPx, scale, now, hold);
   if (!fPrepared) ++fStats.framesSkipped;
   return fPrepared;
 }
 
 // due wakes, animation ticks and layout; true = something on the screen has to change
-bool Window::step(int widthPx, int heightPx, float scale, double now) {
+bool Window::step(int widthPx, int heightPx, float scale, double now, bool hold) {
   fNow = now;
+  fHeld = false;
   fGrave.clear();
   if (widthPx / scale != fPtsW || heightPx / scale != fPtsH) {
     fPtsW = widthPx / scale;
@@ -1265,18 +1268,55 @@ bool Window::step(int widthPx, int heightPx, float scale, double now) {
     }
   }
   const auto t1 = std::chrono::steady_clock::now();
-  if (fLayoutDirty) layoutAll();
+  if (fLayoutDirty && !hold) layoutAll();
   const auto t2 = std::chrono::steady_clock::now();
   fStats.tickMs = std::chrono::duration<double, std::milli>(t1 - t0).count();
   fStats.layoutMs = std::chrono::duration<double, std::milli>(t2 - t1).count();
   if (!fHint.empty() && (!fHover || !shown(fHover))) updateHint();  // what it spoke of went away without a move of the mouse
   if (!fBacking || fBacking->width() != widthPx || fBacking->height() != heightPx) fAllDirty = true;
+  if (hold) return fHeld = fPresent && !fAllDirty && linesFit();
   return fPresent || fAllDirty || fGlassDue || fSheetDue || glassDue() || !fDirty.empty();
+}
+
+// A line may only be moved over the picture it belongs to: while a view that scrolls waits for a new picture (the song follows
+// the playhead), its line waits with it.
+bool Window::linesFit() const {
+  for (const View* v : fOverlays) {
+    if (!(v->scrolls & 3) || !shown(v)) continue;
+    SkRect at = v->winArea();
+    if (!at.intersect(SkRect::MakeWH(fSize.width(), fSize.height()))) continue;
+    for (const SkRect& d : fDirty) if (d.makeOutset(1, 1).contains(at)) return false;
+  }
+  return true;
+}
+
+void Window::present(SkCanvas* target, double now) {
+  SkPaint copy;
+  copy.setBlendMode(SkBlendMode::kSrc);  // a plain copy, no blending
+  if (fVeil) copy.setColorFilter(fVeil);
+  const auto live = [&](float dx) {
+    fBacking->draw(target, dx, 0, SkSamplingOptions(), &copy);
+    if (fOverlays.empty()) return;
+    target->save();
+    target->translate(dx, 0);
+    target->clipRect(SkRect::MakeIWH(fBacking->width(), fBacking->height()));
+    paintOverlays(target, Ctx{fTheme, fText, now});
+    target->restore();
+  };
+  if (slide && slide(target, live)) return;
+  live(0);
 }
 
 void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, double now, bool full) {
   if (!fPrepared || now != fNow) step(widthPx, heightPx, scale, now);
   fPrepared = fPresent = false;
+  if (std::exchange(fHeld, false) && !full && !probe) {  // between two real pictures: only the lines
+    ++fStats.framesBlitOnly;
+    fStats.paintMs = fStats.dirtyShare = 0;
+    fStats.dirtyRects = 0;
+    present(target, now);
+    return;
+  }
   const float k = pixelScale();
   if (probe) {
     Ctx x{fTheme, fText, now};
@@ -1403,20 +1443,7 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
     fStats.dirtyRects = 0;
     fStats.dirtyShare = 0;
   }
-  SkPaint copy;
-  copy.setBlendMode(SkBlendMode::kSrc);  // a plain copy, no blending
-  if (fVeil) copy.setColorFilter(fVeil);
-  const auto live = [&](float dx) {
-    fBacking->draw(target, dx, 0, SkSamplingOptions(), &copy);
-    if (fOverlays.empty()) return;
-    target->save();
-    target->translate(dx, 0);
-    target->clipRect(SkRect::MakeIWH(widthPx, heightPx));
-    paintOverlays(target, Ctx{fTheme, fText, now});
-    target->restore();
-  };
-  if (slide && slide(target, live)) return;
-  live(0);
+  present(target, now);
 }
 
 sk_sp<SkImage> Window::still() const { return fBacking ? fBacking->makeImageSnapshot() : nullptr; }

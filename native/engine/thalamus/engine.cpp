@@ -189,6 +189,14 @@
 //   the track that cost the most then, in % of the time there is. Check tools/native-lab/nb_cores_check.py.
 // alengine 1.75 (24 Dec): every voice of the Grid runs at twice the song's rate, 4x with "High quality everywhere", 1x (the old sound bit for
 //   bit) with "High quality off everywhere"; the halfband filters stand in dsp/al_halfband.h (check inst_check, section SE6).
+// 27 Dec 2026, rest: {"cmd":"rest","on":true}: Energy saver: the engine sleeps while the song stands and nothing sounds, listens or is armed
+//   (parts/rest.inc); status "rest". Not asked, not one bit changes. Checks tests/rest_check.cpp, tools/native-lab/nb_rest_check.py.
+// alengine 1.91 (27 Dec, Ilja: "multiple sound cards, have a framework that you can sync them up"): {"cmd":"cards"}, {"cmd":"cardstat"},
+//   {"cmd":"cardline"}, {"cmd":"cardlinestop"} (mix/np_cards.h, dsp/al_follow.h): more outputs play the same sound beside the one that is
+//   open. With an empty list nothing changes. Checks: tests/follow_check.cpp, tools/native-lab/np_cards_check.py.
+// alengine 1.90 (27 Dec, Ilja: "connect a microphone and start doing room correction for the location that you're in"): {"cmd":"roomsweep"},
+//   {"cmd":"roomstop"} and {"cmd":"roomeq"} (mix/np_room.h, dsp/al_roomfit.h): what a room does to the speakers, measured with a sweep, and the
+//   bells that put it right, only in what the device plays. Check np_room_check.py.
 // alengine 1.89 (25 Dec): the slide on the pads: "mpe" takes "t":"slide" ("v" 0..1, .5 = the middle), a note's "nex" has "pt", and the node's
 //   "slide" {k, a, lo, hi, log} says which dial of the instrument it moves (BusNode::Slide in mix/bus_graph.h). An instrument's "gkey":1
 //   lets its Glide land only on notes of the song's key (inst::KeyGlide). Without them every sound is the same to the bit.
@@ -624,6 +632,12 @@ static al::np::Tone NPT;
 static al::np::OutLevel NPO;
 static al::np::RoundTrip NPX;
 static std::thread gTripThread;
+#include "../mix/np_room.h"   // room correction: the sweep and the bells, past every meter
+static al::np::RoomEq NPQ;
+static al::np::RoomSweep NPW;
+static std::thread gRoomThread;
+#include "../mix/np_cards.h"   // several sound cards in step
+static al::np::Cards NPK;
 static std::atomic<double> gRecOffMs{0};   // Settings > Audio: takes land this much earlier (below 0: later)
 #include "../mix/np_sync.h"   // task NGP8: MIDI clock and time code out (np_sync.h), sample-timed on the device's thread
 // the generator's settings arrive through atomics; its messages go to the app through a ring of 256 (dropped when full)
@@ -678,6 +692,7 @@ static double framesPerBeat();
 #include "parts/bridge.inc"
 #include "parts/difference.inc"
 #include "parts/levels.inc"
+#include "parts/rest.inc"
 #include "parts/render.inc"
 #include "parts/meters.inc"
 #include "parts/twobuf.inc"
@@ -728,7 +743,10 @@ bool plugPresetNames(const std::string& path, const std::string& uid, const std:
 void init(const char* argv0) {
 #ifdef AL_WITH_VST3
     vst3Install();
-    vst3SetEventOut([](const std::string& l) { ::say(l); });   // task VRC
+    vst3SetEventOut([](const std::string& l) {   // task VRC
+        if (l.rfind("{\"ev\":\"editor\"", 0) == 0) { Msg m; if (parseMsg(l, m) && m.has("open") && !m.flag("open")) gShown.gone(m.str("key")); }   // its window went with it
+        ::say(l);
+    });
 #ifdef _WIN32
     (void)argv0; E.selfExe = alwin::selfPath();   // task NB N3 W4: the scanner child is this program on Windows too
 #else
@@ -815,17 +833,17 @@ std::string devicesLine() {
 
 // The typed calls hold the command lock, as a command line does (the latency watcher reloads between commands).
 std::string loadProject(const std::string& scenePath) {
-    std::lock_guard<std::mutex> l(E.cmdM);
+    std::lock_guard<std::mutex> l(E.cmdM); RestPoke rp;
     if (exportInWay()) return "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"";   // task NB, export
     return ::loadProject(scenePath);
 }
 std::string applyScene(const al::SceneDoc& doc, bool fresh) {
-    std::lock_guard<std::mutex> l(E.cmdM);
+    std::lock_guard<std::mutex> l(E.cmdM); RestPoke rp;
     if (exportInWay()) return "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"";
     return ::applyScene(doc, fresh);
 }
 std::string openOutput(const std::string& uid, double rate, int buffer) {
-    std::lock_guard<std::mutex> l(E.cmdM);
+    std::lock_guard<std::mutex> l(E.cmdM); RestPoke rp;
     Msg m;
     if (!uid.empty()) m.v["uid"] = uid;
     if (rate > 0) m.v["rate"] = jnum(rate);
@@ -842,7 +860,9 @@ std::string play(double beat, double inMs) {
     std::lock_guard<std::mutex> l(E.cmdM);
     return playAt(beat, inMs);
 }
-void stop(bool hush) { std::lock_guard<std::mutex> l(E.cmdM); stopNow(hush); }
+void stop(bool hush) { std::lock_guard<std::mutex> l(E.cmdM); RestPoke rp; stopNow(hush); }
+void setRest(bool on) { RST.want.store(on); }
+bool resting() { return RST.now.load(std::memory_order_relaxed); }
 bool loop(bool on, double aBeat, double bBeat) {
     if (on && !(aBeat >= 0 && bBeat <= 1e7 && bBeat > aBeat)) return false;
     std::lock_guard<std::mutex> l(E.cmdM);
@@ -853,7 +873,7 @@ std::string status() {
     return statusFull();
 }
 int setParam(uint64_t gen, int handle, double base, double raw, bool hasRaw) {
-    std::lock_guard<std::mutex> l(E.cmdM);   // as 'pv' (E.graph is swapped under it); the audio thread reads the table lock-free
+    RestPoke rp; std::lock_guard<std::mutex> l(E.cmdM);   // as 'pv' (E.graph is swapped under it); the audio thread reads the table lock-free
     ParamTable* T = E.pvTab.load(std::memory_order_acquire);
     E.pvIn++;
     if (!T || T->graph != E.graph || T->gen != gen) { E.pvStale++; return -1; }
@@ -863,7 +883,7 @@ int setParam(uint64_t gen, int handle, double base, double raw, bool hasRaw) {
     dirtyMark(T->e[handle].node, T->e[handle].kind); E.pvVals++; return 1;
 }
 std::string setValues(const std::string& list) {
-    std::lock_guard<std::mutex> l(E.cmdM);
+    std::lock_guard<std::mutex> l(E.cmdM); RestPoke rp;
     return queueParams(list, 0);
 }
 uint64_t previewPlay(std::vector<float> L, std::vector<float> R, double rate, float gain) {
@@ -948,11 +968,11 @@ Position position() {
     p.block = E.mrB.load(std::memory_order_relaxed);
     return p;
 }
-void setPrepare(const al::SceneDoc& doc, const std::string& autoList, const std::string& parts, uint32_t id) { std::lock_guard<std::mutex> g(E.cmdM); ::setPrepare(doc, autoList, parts, id); }
-void setDrop() { std::lock_guard<std::mutex> g(E.cmdM); ::setDrop(); }
+void setPrepare(const al::SceneDoc& doc, const std::string& autoList, const std::string& parts, uint32_t id) { std::lock_guard<std::mutex> g(E.cmdM); RestPoke rp; ::setPrepare(doc, autoList, parts, id); }
+void setDrop() { std::lock_guard<std::mutex> g(E.cmdM); RestPoke rp; ::setDrop(); }
 SetNext setNext() { SetNext n; n.state = (SetNext::State)::setState(n.id, n.why, n.clash); return n; }
-std::string setTake(uint32_t id) { std::lock_guard<std::mutex> g(E.cmdM); return ::setTake(id); }
-std::string parts(const std::string& state) { std::lock_guard<std::mutex> g(E.cmdM); return partsCmd(state); }
+std::string setTake(uint32_t id) { std::lock_guard<std::mutex> g(E.cmdM); RestPoke rp; return ::setTake(id); }
+std::string parts(const std::string& state) { std::lock_guard<std::mutex> g(E.cmdM); RestPoke rp; return partsCmd(state); }
 PartsNow partsNow(long long ns) {
     PartsNow r; long long v[Eng::LVP]; const double fpb = E.outFpb.load(), rate = E.rate.load(); if (!partsRead(v) || !(fpb > 0) || !(rate > 0)) return r;
     if (!ns) ns = steadyNs();
@@ -1024,6 +1044,6 @@ double heardBeat(long long ns) {
 }
 void latencyRefresh() {
     const DeviceInfo d = E.dev ? deviceInfo(E.dev) : DeviceInfo();
-    E.outLat = (double)(d.latency + d.safetyOffset + d.streamLatency + d.buffer);
+    E.outLat = (double)(d.latency + d.safetyOffset + d.streamLatency + d.buffer) + NPK.leadFrames();
 }
 }  // namespace thal

@@ -12,6 +12,8 @@
 #include "core/preset_sounds.h"
 #include "devices/plug_pics.h"
 #include "core/templates.h"
+#include "core/room_fix.h"
+#include "core/sound_cards.h"
 #include "core/sound_page.h"
 #include "ctl/focus_box.h"
 #include "core/library.h"
@@ -56,6 +58,7 @@
 #include "rest/rest.h"
 #include "imports/build.h"
 #include "lessons/lessons.h"
+#include "feedback/feedback.h"
 #include "tips/tips_window.h"
 #include "workshop/workshop.h"
 #include "include/core/SkCanvas.h"
@@ -544,6 +547,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   // stage 9b: the dock follows the selected track (header and clip clicks), not only song changes
   fArr->devicesHeight = [this] { const float h = fDevices ? fDevices->frame().height() : 0; return h > 40 ? h : 242.f; };
   fArr->onEditTrack = [this](int) { showDevices(true); fDevices->showClip(false); };  // task WLP2: the header's e button
+  fArr->onLiveOn = [this](bool on) { fFrame->partsLive(on); };
   fArr->onMode = [this] { fFrame->liveView(fArr->mode() == ui::ArrangeScreen::Mode::Live); };
   fArr->onSelTrack = [this](int t) {
     themeTrack();
@@ -571,7 +575,10 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fArr->placeFloats();
     placeSide();
     // the bar's second row and the Map's handle join the window's views at the first layout: the Mixer stays the last one
-    if (ui::View* r = fUi.root(); r && fOver && r->children().back().get() != fOver) r->addChild(r->takeChild(fOver));
+    // (only the signs of Live are over it)
+    ui::View* r = fUi.root();
+    ui::View* signs = fArr->liveSigns();
+    if (r && fOver && (r->children().back().get() != signs || r->children()[r->children().size() - 2].get() != fOver)) { r->addChild(r->takeChild(fOver)); r->addChild(r->takeChild(signs)); }
   };
   fArr->quickInstrument = [this](int t, SkPoint at) {
     if (t >= 0) { fArr->selectTrack(t); fDevices->quickInstrument(at, {}); return; }
@@ -600,6 +607,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fUi.holds = [this](ui::View* v) { return fArr->holdMoves(v); };
   fUi.onHold = [this](ui::View* v, SkPoint) { fArr->moveButtons(fArr->controlAt(v)); };
   fUi.over = over;  // and it takes part in the order of the floating windows
+  fArr->buildLiveSigns(root.get());
   wireWindowTop(root.get());
   fUi.setRoot(std::move(root));
   if (fG.themeBtn) fG.themeBtn->onClick = [this] { fFrame->cmds.run("view.themePick"); };
@@ -1040,6 +1048,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   if (auto* cpu = fArr->cpuMeter()) {
     cpu->read = [this] { return fArr->engine().engineLoad(); };
     cpu->playing = [this] { return fArr->playing(); };
+    cpu->falls = [this] { return fEnergy.engineRests() && !fArr->engine().resting(); };
     fFrame->engineLoad = [cpu] { return cpu->value(); };
   }
   fFrame->engineBlock = [this] { return fArr->engine().blockFrames(); };
@@ -1047,7 +1056,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (!fArr->engine().hasSound()) return {};
     char b[64];
     std::snprintf(b, sizeof b, "Late buffers     %6lld", fArr->engine().dropouts());
-    return {b};
+    std::vector<std::string> l{b};
+    if (fArr->engine().resting()) l.push_back("Engine           resting");
+    return l;
   };
   std::function<void()> frameBench;  // the app frame's own scripted steps (tests set benchmarkSteps) stay as they were
   if (const frame::CommandDef* d = fFrame->cmds.find("help.benchmark")) frameBench = d->run;
@@ -1055,6 +1066,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
       if (fFrame->benchmarkSteps && frameBench) frameBench(); else fB1->start("all", false); }, "performance test fps cpu gpu bench");
   B("help.benchmarkTrace", "Run benchmark with an Instruments trace…", [this] { fB1->start("all", true); }, "performance test trace instruments signpost");
   B("help.benchmarkLight", "Run benchmark, Light only…", [this] { fB1->start("light", false); }, "performance test quick");
+  if (bench::fortuanOS()) B("help.heatTest", "Heat Test, 4 Minutes…", [this] { fB1->start("heat", false); }, "fans hot watts performance test");
+  fB1->silent = [this](bool on) { if (fSound) fSound->hush(on); rest::syncHold(on); };
   B("help.benchmarkStop", "Stop benchmark", [this] { fB1->stopRun(); }, "performance test cancel");
   fAi = std::make_unique<ai::AiServices>(fUi, *fFrame, songBridge());
   wireTraining();
@@ -1065,6 +1078,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   cmds::installTrackMenu(*this);  // task RST-A: the track menus and the menu under the tracks (cmds/track_menu.cpp)
   rest::install(*this);              // task NGP7: the features behind the last parity commands (rest/)
   lessons::install(*this);           // task NGP4: Lessons (help.lessons, lm.*)
+  feedback::install(*this);          // the Feedback window (help.feedback, help.report)
   tips::install(*this);              // the Tips window (help.tips)
   tpl::install(*this);               // templates, New song (core/templates.cpp)
   wireClipDock();
@@ -1135,7 +1149,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   wireUpdates();
   {
     frame::CommandDef d;
-    d.id = "view.spectrum"; d.title = "Spectrum overlay"; d.group = "View"; d.keywords = "analyser analyzer spectrogram stereo field waveform correlation eq master";
+    d.id = "view.spectrum"; d.title = "Analyser"; d.group = "View"; d.keywords = "spectrum overlay analyzer spectrogram stereo field waveform correlation eq master";
     d.run = [this] { fArr->toggleSpectrum(); };
     d.checked = [this] { return fArr->analysers.isOpen(); };
     fFrame->cmds.add(std::move(d));
@@ -1424,6 +1438,7 @@ void AppCore::feedDock() {
     if (mp) p.setLive(mp->l, mp->r);
   });
   fDevices->setReductions([this](const std::string& id) { return fArr->reduction(id); });
+  analyserWithEq();
   feedEqs();
   feedMeasures();
   feedReports();
@@ -1493,6 +1508,37 @@ void AppCore::evenStep(const std::string& of, double t) {
 }
 
 // the Pro EQs that show their graph: 421Thalamus measures only those (asked again every 1.5 s, it forgets after 6)
+// The analyser comes with a Pro EQ (Ilja's pick OPe, 27 Dec 2026): one whose name is selected in the devices, or that is worked
+// in (a press on its panel). It goes when that EQ is let go: another device, another track, the devices closed.
+void AppCore::analyserWithEq() {
+  const bool on = fFrame->prefs.flag("analyser.withEq");
+  if (fEqPress && fUi.menuOpen(fUi.root())) return;  // the press opened a menu: the analyser would lie over it and take its Escape
+  ui::View* press = std::exchange(fEqPress, nullptr);
+  std::string now, track;
+  bool picks = false, here = false;
+  auto within = [](const ui::View* v, const ui::View* in) { while (v && v != in) v = v->parent(); return v != nullptr; };
+  if (press && !ui::View::alive(press)) press = nullptr;
+  auto trackIdOf = [this](int t) { return !fArr->song() || t < 0 || t >= (int)fArr->song()->tracks.size() ? std::string("@master") : fArr->song()->tracks[(size_t)t].id; };
+  auto look = [&](const std::string& tr, dev::DevicePanel& p, bool dock) {
+    const std::string& id = p.state().id;
+    const bool eq = p.state().type == "eq", picked = dock && std::find(fDevices->picked().begin(), fDevices->picked().end(), id) != fDevices->picked().end();
+    picks |= picked;
+    here |= eq && id == fEqOpen;
+    if (eq && ((press && within(press, &p)) || (picked && !press))) { now = id; track = tr; }
+  };
+  if (on) {
+    if (fDevices->shows()) for (dev::DevicePanel* p : fDevices->chain()->panels()) look(trackIdOf(fDevices->track()), *p, true);
+    fDevices->eachFloat([&](int t, dev::DevicePanel& p) { if (press || p.state().id == fEqOpen) look(trackIdOf(t), p, false); });
+  }
+  const bool elsewhere = press && now.empty() && within(press, fDevices);
+  if (now.empty() && here && !elsewhere && !picks && !fEqPicked) return;  // still worked in
+  if (!now.empty()) fEqPicked = picks;
+  if (now == fEqOpen) return;
+  fEqOpen = now;
+  if (now.empty()) { fEqPicked = false; fArr->analysers.leave(); }
+  else fArr->analysers.come(track);
+}
+
 void AppCore::feedEqs() {
   std::string ids, pre;
   std::vector<dev::DevicePanel*> shown;
@@ -1572,6 +1618,7 @@ AppCore::~AppCore() {
   fSet.reset();      // so is the next song of the set list
   frame::axolotlHost().later = nullptr;
   ui::noticeHeard = nullptr;
+  for (const char* id : {"energy.now", "energy.engineRest", "general.checkUpdates", "plugins.scanAtStart"}) frame::settingLive().erase(id);
   dev::pickerSettings = nullptr;
   frame::mouseToolsOf() = nullptr;
   frame::mouseKeysOf() = nullptr;
@@ -1640,6 +1687,7 @@ void AppCore::timeUp() {
   if (fArr) fArr->settingsMark()->turn();
   frame::axolotlTimeUp();
   if (fComfort) fComfort->later();
+  energyLater();
   if (fDecks) fDecks->timeUp();
   if (fFiles2) fFiles2->hearLater();
 }
@@ -1649,6 +1697,7 @@ void AppCore::appShown(bool shown) {
   fInBack = !shown;
   if (shown && fComfort) nowAndThen();
   if (fFiles2) fFiles2->hear();
+  if (shown && fComfort) readPower();
   if (shown && fComfort) { fComfort->input(); fComfort->apply("comfort.night"); }  // the computer may have slept past the hour
   applyRates();
   if (shown && fDecks) fDecks->front();
@@ -1988,6 +2037,10 @@ void AppCore::engineReady() {
 void AppCore::noteAwake() {
   const bool on = fArr && (fArr->playing() || (fFiles2 && fFiles2->recording()));
   if (on != fAwake) fHost.keepAwake(fAwake = on);
+  // Fortuan OS: full speed while it plays or records, and between two songs, too, while Live is on
+  const int busy = fArr && fArr->livePlay().on() ? 2 : on;
+  if (fB1->running()) fBusySaid = 0;  // the test says its own words, and takes them back at its end
+  else if (busy != fBusySaid) bench::paceSay((fBusySaid = busy) == 2 ? "busy live" : busy ? "busy" : "");
 }
 
 bool AppCore::needsFrame(double now) const { return fUi.needsFrame(now) || (fDesktops && fDesktops->moving()); }
@@ -2006,7 +2059,9 @@ bool AppCore::prepare(int widthPx, int heightPx, float scale, double now) {
   if (fComfort) fComfort->frame();
   if (fUi.zoom() != fTopZoom) placeWindowTop();
   if (fDesktops) fDesktops->frame(now);
-  if (fUi.prepare(widthPx, heightPx, scale, now)) return true;
+  const bool hold = !fStartup && !(fDesktops && fDesktops->sliding()) && !wholeDue(now);  // Energy saver: only the playhead and other lines go on in this one
+  if (!hold) fWholeAt = now;
+  if (fUi.prepare(widthPx, heightPx, scale, now, hold)) return true;
   plugCovered();
   feedDock();
   if (fVersionDue >= 0 && now >= fVersionDue) versionTick();
@@ -2102,24 +2157,25 @@ bool AppCore::hudPointer(const PointerEvent& e) {
 void AppCore::pointer(const PointerEvent& e) {
   // while two desktops pass by, nothing stands where it seems to; what is held already is let go as always
   if (fDesktops && fDesktops->sliding() && !fUi.captured() && (e.kind == PointerEvent::Down || e.kind == PointerEvent::Move)) return;
-  fComfort->input();
+  touched();
   if (fArr) fArr->acted(fUi.now());
   if (fArr && e.kind == PointerEvent::Down) fArr->picLand();  // the zoom into a clip gives way at once
   if (heldPointer) heldPointer(e, false);
   if (!hudPointer(e)) fUi.pointer(e);
+  if (e.kind == PointerEvent::Down && e.button == 0 && !fUi.menuOpen(fUi.root())) fEqPress = fUi.captured();
   if (heldPointer) heldPointer(e, true);
   if (fArr) fArr->mapPointer(e);
   if (fVersionDue >= 0) { fUi.presentNext(); fHost.requestFrame(); }  // the Time Machine's version is made after a frame
   if (e.kind == PointerEvent::Up) syncClipDock();
 }
 void AppCore::scroll(const ScrollEvent& e) {
-  fComfort->input();
+  touched();
   if (fArr) { fArr->acted(fUi.now()); fArr->picLand(); }
   fUi.scroll(e);
 }
 
 void AppCore::pinch(const PinchEvent& e) {
-  fComfort->input();
+  touched();
   if (fArr) fArr->picLand();
   // trackpad pinch: the same path as Ctrl + wheel, to whatever is under the pointer (the shape test zooms)
   ScrollEvent s;
@@ -2159,7 +2215,8 @@ bool AppCore::partKey(const KeyEvent& e) {
 
 void AppCore::key(const KeyEvent& ev) {
   KeyEvent e = ev;
-  fComfort->input();
+  if (e.down && e.key == Key::Escape && fB1 && fB1->running()) { fB1->stopRun(); return; }
+  touched();
   if (fFillKey && !e.down && partKey(e)) return;
   // the keyboard piano plays before the shortcuts, except while text is typed or a question is open; releases always reach it
   const bool typing = (fUi.focused() && fUi.focused()->typing()) || fUi.dialogOpen();

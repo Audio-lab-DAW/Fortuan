@@ -111,6 +111,7 @@ struct RoundTrip {
     }
     void disarm() { run.store(false); while (busyOut.load() || busyIn.load()) std::this_thread::yield(); }
     bool done() const { return finished.load(std::memory_order_acquire); }
+    bool measures() const { return run.load(std::memory_order_relaxed); }
 
     void out(float* L, float* R, int n, int64_t ns) {   // the output's thread: only the clicks sound while it measures
         if (!run.load(std::memory_order_relaxed)) return;

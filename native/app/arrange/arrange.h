@@ -27,6 +27,7 @@
 #include "arrange/frame_bars.h"
 #include "arrange/kept_loops.h"
 #include "arrange/loop_hand.h"
+#include "arrange/live_signs.h"
 #include "arrange/song_edge.h"
 #include "arrange/analyser.h"
 #include "arrange/loudness.h"
@@ -35,6 +36,7 @@
 #include "arrange/tempo_orbit.h"
 #include "clips/clips.h"
 #include "core/ui/widgets.h"
+#include "core/ui/win_tab.h"
 #include "include/core/SkPicture.h"
 #include "arrange/snap.h"
 #include "song/live_log.h"
@@ -118,6 +120,8 @@ class SongOverview;
 class ArrClock;
 class MidiLights;
 class HintLine;
+class LiveSigns;
+class LivePlate;
 class SettingsMark;
 class BarShelf;
 class ShelfGrip;
@@ -131,6 +135,7 @@ class CaptureButton;
 class ShelfButton;
 class HistoryButton;
 class BellButton;
+class LeafButton;
 class MagnetButton;
 class KeysButton;
 class KeysPart;
@@ -326,6 +331,9 @@ class ArrangeScreen : public View, public ClipsHost {
   WebButton* spectrumButton() const { return fSpecBtn; }
   bool controlHidden(const BarControl& k) const;
   void toggleSpectrum();
+  void miniSpectrum();                       // the small picture in the transport bar: the analyser grows out of it, or goes back
+  class AnaMini* spectrumMini() const { return fSpecMini; }
+  void levelSpectrum(int track);             // a click on a level: the Master and that track, -1 = the Master alone
   TempoOrbit* orbit() const { return fOrbit; }  // Settings > Look > Tempo orbit
   // ---- task WLP (stream 1): the web app's frame. The transport bar and the Map go under the devices dock: AppCore
   // takes them with takeBottom() and puts them last in the window's root (they stay with the screen when nobody does).
@@ -462,6 +470,10 @@ class ArrangeScreen : public View, public ClipsHost {
   ShelfButton* browserButton() const { return fShelfB; }
   HistoryButton* historyButton() const { return fHistB; }
   BellButton* bellButton() const { return fBell; }
+  // Energy saver's sign in the top bar: there or not, dim while it is paused, its tooltip
+  void energyShows(bool there, bool paused, const std::string& tip);
+  LeafButton* leafButton() const { return fLeaf; }
+  std::function<void()> onLeaf;  // it was clicked: pause, or go on
   MagnetButton* magnetButton() const { return fMagnet; }
   KeysButton* pianoButton() const { return fKeysLit; }
   CurveButton* curveButton() const { return fCurve; }
@@ -1375,6 +1387,15 @@ class ArrangeScreen : public View, public ClipsHost {
   void playPart(int section);                         // Live from this part (the arrow on a part's name)
   bool liveZoom = false, liveLow = false;             // Settings: zoom to the playing part, Low latency while Live is on
   void setLiveOptions(bool zoom, bool low);
+  // ---- the signs that Live is on (live_signs.h)
+  void buildLiveSigns(View* root);                    // over all of the window
+  void setLiveLook(const LiveLook& l);                // Settings > Arrange > Live
+  const LiveLook& liveLook() const { return fLiveLook; }
+  LiveSigns* liveSigns() const { return fLiveSigns; }
+  LivePlate* livePlate() const { return fLivePlate; }
+  std::string liveSays() const;                       // "Verse, 3 bars left", "Drop in 2", "ready"; "" = Live is off
+  TabTool liveTitle();                                // the same in a window's title
+  std::function<void(bool)> onLiveOn;                 // Live went on or off (the black look)
   ClipsView* clipsView() const { return fClipsV; }
   SongEdge* edge() const;
   // a launcher clip in the hand, in window points; false = the song does not lie free under the pointer
@@ -1530,6 +1551,8 @@ class ArrangeScreen : public View, public ClipsHost {
   // the buttons whose picture moves (live_icons.h, live_moves.cpp)
   ShelfButton* fShelfB = nullptr;
   HistoryButton* fHistB = nullptr;
+  LeafButton* fLeaf = nullptr;
+  void leafMenu();
   BellButton* fBell = nullptr;
   MagnetButton* fMagnet = nullptr;
   KeysButton* fKeysLit = nullptr;
@@ -1552,6 +1575,13 @@ class ArrangeScreen : public View, public ClipsHost {
   Button* fLiveBtn = nullptr;
   float fLiveH = 0;
   Glide fLiveSlide;
+  LiveSigns* fLiveSigns = nullptr;
+  LivePlate* fLivePlate = nullptr;
+  LiveLook fLiveLook;
+  bool fLiveSeen = false;
+  std::string fLiveSaid;                               // liveSays() as it was last shown
+  void liveSignsTo(double beat, bool playing);
+  void liveBackViews();
   struct { bool saved = false, on = false; double x0 = 0, ppb = 0, a0 = 0, b0 = 0, a1 = 0, b1 = 0, t0 = -1, seenA = -1, seenB = -1; bool back = false; } fLiveView;  // the view on its way to a part, and the one from before
   bool stepLiveScreen(double now);                     // the row slides, the view goes to a part; true = still moving
   void liveViewTo(double a, double b);
@@ -1743,6 +1773,8 @@ class ArrangeScreen : public View, public ClipsHost {
   std::string fFaderLast[3];        // the track last moved in each third
   std::vector<std::pair<std::string, double>> fFaderSeen;  // every track's volume at the last look: the one that changed was moved
   class MiniMixer* fMini = nullptr;    // the three faders over the Mixer button
+  class AnaMini* fSpecMini = nullptr;
+  class Genie* fAnaGenie = nullptr;    // the analyser growing out of its small picture and back
   class Genie* fMixerGenie = nullptr;  // the Mixer flowing out of its button and back
   double fMasterFrom = 0, fMasterAt = 0;
   bool fMasterMoving = false;
@@ -2250,6 +2282,7 @@ class ArrHeaders : public View {
   void peaksIn();          // from the screen's levels
   void peaksAnew();        // Play was pressed
   void clearOver(int track);  // -1 = all
+  SkRect masterLevel() const;    // the number of the Master's level
   int levelAt(SkPoint p) const;  // the track whose level is at that place, -1 = none
   std::string peakText(int track) const;  // "-3.2 dB", "" = nothing sounded yet
   SkRect peakBox(int track) const;        // where it stands while the pointer is over the level
@@ -2330,7 +2363,7 @@ class ArrHeaders : public View {
   void paintPeakNumber(SkCanvas* c, const Ctx& x, int track);
   void numberChanged(int track);
   void paintOut(SkCanvas* c, const Ctx& x, int track, const SkRect& r);
-  bool fStripPress = false;
+  bool fStripPress = false, fLevelPress = false, fMasterLevel = false;
   int fRowOver = -1;            // the pointer is over this header: a faint line around it
   void hoverRow(int track);
   ui::Glide fSwell;             // 1 .. 0 after the selection changed
