@@ -26,6 +26,7 @@ class WebIn {
   std::atomic<float> gain{0.5f};
   std::atomic<int> pipeRate{48000};   // what the web was started with
   std::atomic<int> cardRate{0};       // what the card runs at; 0 = nothing plays yet
+  std::atomic<float> peakL{0}, peakR{0};   // the loudest before the volume, until the Outputs window looks (it puts them back to 0)
   std::atomic<uint64_t> frames{0};    // read since the start (the checks look at it)
 
   bool open(const std::string& path) {   // makes the pipe. It stays open for the whole run: whoever writes finds a reader
@@ -54,10 +55,15 @@ class WebIn {
     const bool same = std::fabs(step - 1) < 1e-6;
     int k = 0;                           // frames in the buffer, and the one that is read
     int at = 0;
+    float top[2] = {0, 0};
+    const auto put = [&](int i, float l, float r) {
+      add(ch, i, l, r, g0 + dg * (float)i);
+      top[0] = std::max(top[0], std::fabs(l)); top[1] = std::max(top[1], std::fabs(r));
+    };
     for (int i = 0; i < n; i++) {
       if (same) {
         if (at == k && !fill(fd, n - i, k, at)) { fRuns = false; break; }
-        add(ch, i, fIn[at * 2], fIn[at * 2 + 1], g0 + dg * (float)i);
+        put(i, fIn[at * 2], fIn[at * 2 + 1]);
         at++;
         continue;
       }
@@ -67,10 +73,12 @@ class WebIn {
         at++; fPos -= 1;
       }
       if (!fRuns) break;
-      add(ch, i, curve(fLast[0]), curve(fLast[1]), g0 + dg * (float)i);
+      put(i, curve(fLast[0]), curve(fLast[1]));
       fPos += step;
     }
     fNow = to;
+    if (top[0] > peakL.load(std::memory_order_relaxed)) peakL.store(top[0], std::memory_order_relaxed);
+    if (top[1] > peakR.load(std::memory_order_relaxed)) peakR.store(top[1], std::memory_order_relaxed);
     // read ahead by at most one frame of rounding: what is left in the buffer goes into the next block's start
     fKept = k - at;
     if (fKept > 0) std::memmove(fIn, fIn + at * 2, (size_t)fKept * 8);
