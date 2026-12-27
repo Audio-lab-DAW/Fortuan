@@ -449,7 +449,7 @@ private:
             const double *h = decimator().h[sub > 2], *a = v.dec[0] + v.dAt, *b = v.dec[1] + v.dAt; yl = yr = 0;
             for (int i = 0; i < kDecN * sub; i++) { yl += h[i] * a[i]; yr += h[i] * b[i]; }
         }
-        v.sz = v.sz * szD_ + sz; double hs = 0;
+        v.sz = v.sz * szD_ + sz * sub; double hs = 0;   // a hit goes in by one step's way, which is shorter with more steps a sample
         if (v.sz > 1e-7) { const double w = rng_.white(); v.hpL += aHp_ * (w - v.hpL); hs = (w - v.hpL) * v.sz * .3; }
         yl += hs; yr += hs;
         const double pa = std::fabs(yl) + std::fabs(yr); if (pa > v.pk) v.pk = pa;

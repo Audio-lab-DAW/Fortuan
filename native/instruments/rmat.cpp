@@ -230,16 +230,17 @@ private:
     bool effOn_ = false; int effHeld_ = -1;
     double pm_ = 1, pmUsed_ = 1;
     // display
-    double lvG_ = 1, lvNow_ = -1, glideK_ = 1, topFall_ = 1;   // mixNow_, lvNow_: on their way to the dial (5 ms); below 0: not yet anywhere
+    double lvG_ = 1, lvNow_ = -1, glideK_ = 1, topFall_ = 1, rate_ = 1;   // rate_: above 48 kHz a force pushes the modes this many times as often
+      // mixNow_, lvNow_: on their way to the dial (5 ms); below 0: not yet anywhere
     void glide(double& now, double to) { if (now != to) now = now < 0 || std::fabs(to - now) < 1e-7 ? to : now + (to - now) * glideK_; }
     float drV_[kDrN]; uint32_t drSeq_ = 0; int drBlk_ = 0; double flow8_[8] = {0}, moved_ = 0;
 
     void readAll() {
-        glideK_ = 1 - std::exp(-1 / (0.005 * sr_)); topFall_ = std::exp(-kBlk / (0.3 * sr_));
+        rate_ = std::max(1.0, sr_ / 48000); glideK_ = 1 - std::exp(-1 / (0.005 * sr_)); topFall_ = std::exp(-kBlk / (0.3 * sr_));
         shape_ = shapeA_; exc_ = excA_; eff_ = effA_;
         nModes_ = (int)std::lround(p("modes")); size_ = p("size"); mat_ = p("mat"); damp_ = p("damp"); inh_ = p("inh");
         bloom_ = p("bloom"); mute_ = p("mute"); bright_ = p("bright"); hard_ = p("hard"); bpres_ = p("bpres"); bspd_ = p("bspd");
-        noise_ = p("noise"); noiseG_ = dbToGain(noise_); strike_ = p("strike"); pick_ = p("pick"); pwid_ = p("pwid"); glideMs_ = p("glide"); tune_ = p("tune");
+        noise_ = p("noise"); noiseG_ = dbToGain(noise_) / overRate(sr_); strike_ = p("strike"); pick_ = p("pick"); pwid_ = p("pwid"); glideMs_ = p("glide"); tune_ = p("tune");
         fine_ = p("fine"); mix_ = p("mix") / 100; lvG_ = dbToGain(p("lv")); knote_ = (int)std::lround(p("knote"));
         tables();
     }
@@ -353,8 +354,8 @@ private:
         design(v, false); if (pm_ != 1) retune(v);
         v.bow = exc_ == 2;
         v.mal.k = v.mal.W = 0; v.plk.n = v.plk.k = 0;
-        if (exc_ == 0) v.mal.start(hard_, vel, sr_);
-        else if (exc_ == 1) v.plk.start(hard_, strike_, v.f0, vel, sr_, rng_);
+        if (exc_ == 0) v.mal.start(hard_, vel / overRate(sr_), sr_);
+        else if (exc_ == 1) v.plk.start(hard_, strike_, v.f0, vel / overRate(sr_), sr_, rng_);
     }
     void effNote(int pitch, double vel) {   // the effect's one voice: a played note retunes it
         effHeld_ = pitch; Voice& v = v_[0];
@@ -399,8 +400,8 @@ private:
         double x;
         if (v.bow) {
             double vm = 0; for (int k = 0; k < v.N; k++) vm += v.gs[k] * ((v.c1[k] * v.y1[k] - v.c2[k] * v.y2[k]) - v.y1[k]);
-            x = bowForce(bowSpeed(bspd_) * (v.held ? 1 : 0) - vm, bowPress(bpres_));
-        } else if (exc_ == 3 || eff_) x = inx;
+            x = bowForce(bowSpeed(bspd_) * (v.held ? 1 : 0) - vm * rate_, bowPress(bpres_)) / rate_;
+        } else if (exc_ == 3 || eff_) x = inx / rate_;
         else x = exc_ == 0 ? v.mal.tick() : v.plk.tick();
         if (noise_ > -89) x += noiseG_ * 0.05 * rng_.white() * (v.held ? 1 : 0);
         double l = 0, r = 0; const double xp = v.xprev;
