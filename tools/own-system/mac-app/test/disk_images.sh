@@ -116,8 +116,12 @@ drop "$D"
 fi
 if [ "${ONLY:-given}" = given ]; then
 echo "== into a part FORTUAN that was made by hand, on a disk like Ilja's MacBook (251 GB: macOS 150.6, FORTUAN 100.1)"
+attach_raw() {  # name: in blocks of 4096 bytes, as the MacBook's own disk
+  D=$(hdiutil attach -nomount -blocksize 4096 -imagekey diskimage-class=CRawDiskImage "$W/$1.raw" | awk 'NR==1{print $1}'); D=${D#/dev/}; HELD+=("$D")
+}
+block() { sudo dd if="/dev/r$1" bs=4096 count=1 2>/dev/null; }
 given() {  # name format: such a disk in $D, macOS's volumes mounted with a song on them, Fortuan's part in $PART
-  new "$1" 251; diskutil partitionDisk "$D" GPT APFS "Macintosh HD" 150600m "$2" FORTUAN R >/dev/null; sleep 1
+  mkfile -n 251g "$W/$1.raw"; attach_raw "$1"; diskutil partitionDisk "$D" GPT APFS "Macintosh HD" 150600m "$2" FORTUAN R >/dev/null; sleep 1
   C=${D}s2; PART=${D}s3; BOX=$(diskutil info -plist "$C" | plutil -extract APFSContainerReference raw -)
   diskutil apfs addVolume "$BOX" APFS "Data$1" >/dev/null; V=/Volumes/Data$1; F=$(diskutil info -plist "$PART" | plutil -extract MountPoint raw -)
   dd if=/dev/urandom of="$V/song.421" bs=1m count=60 2>/dev/null; WAS=$(shasum -a 256 <"$V/song.421")
@@ -129,11 +133,12 @@ good() {  # every other part as before, and Fortuan's three where the one was
   is "the names" "$(diskutil list -plist "$D" | plutil -convert json -o - - | python3 -c 'import json,sys;print([p.get("VolumeName","") for p in json.load(sys.stdin)["AllDisksAndPartitions"][0]["Partitions"]][2:])')" "['FORTUANMAC', 'FORTUAN', 'FORTUANSWAP']"
   diskutil verifyDisk "$D" >/dev/null && ok "the list of parts is sound" || no "the list of parts is sound"
   has "macOS's part is sound" "$(sudo diskutil verifyVolume "$BOX" 2>&1)" "appears to be OK\|exit code is 0"
-  is "the first block names one part, as the installer wants it" "$(sudo dd if="/dev/r$D" bs=512 count=1 2>/dev/null | xxd -p -s 450 -l 1)" ee
-  is "and no other" "$(sudo dd if="/dev/r$D" bs=512 count=1 2>/dev/null | xxd -p -s 462 -l 48 -c 48)" "$(printf '0%.0s' $(seq 96))"
+  is "the first block names one part, as the installer wants it" "$(block "$D" | xxd -p -s 450 -l 1)" ee
+  is "and no other" "$(block "$D" | xxd -p -s 462 -l 48 -c 48)" "$(printf '0%.0s' $(seq 96))"
   filled "$D"
 }
-given yours FAT32; MACS=$(macs); B4=$(table "$D"); diskutil list "$D"; inside look
+block disk0 | xxd -s 446 -l 66; echo "(the first block of this Mac's own disk, read as the program reads it)"
+given yours FAT32; is "its blocks are the MacBook's" "$(diskutil info -plist "$D" | plutil -extract DeviceBlockSize raw -)" 4096; MACS=$(macs); B4=$(table "$D"); diskutil list "$D"; inside look
 P=$(inside plan part "$PART" 0); [ ${#P} = 24 ] && ok "a plan" || no "a plan: $P"
 has "a wrong plan is refused" "$(inside fill "$PART" "$ZIP" "$ZS" 000000000000000000000000)" "has changed since"
 has "macOS's part is refused" "$(inside fill "$C" "$ZIP" "$ZS" "$P")" "not there any more"
@@ -153,6 +158,12 @@ has "a second start can put the files in again" "$(inside look)" "Room for Fortu
 PART=$(diskutil list "$D" | awk '/FORTUAN /{print $NF}'); inside fill "$PART" "$ZIP" "$ZS" "$(inside plan part "$PART" 0)" | tail -1; good
 drop "$D"
 
+echo "== a second, older list of parts on the disk, as for Windows"
+given mixed FAT32; drop "$D"
+python3 -c 'import sys;f=open(sys.argv[1],"r+b");f.seek(462);f.write(bytes([0,0,0,0,0x0b,0,0,0,1,0,0,0,1,0,0,0]))' "$W/mixed.raw"; attach_raw mixed; diskutil mountDisk "$D" >/dev/null; PART=${D}s3; B4=$(table "$D")
+has "it is said before anything is changed" "$(inside fill "$PART" "$ZIP" "$ZS" "$(inside plan part "$PART" 0)")" "older list of parts"
+is "and nothing has changed" "$(table "$D")" "$B4"; drop "$D"
+
 echo "== the same with an ExFAT part"
 given exfat ExFAT; MACS=$(macs); inside fill "$PART" "$ZIP" "$ZS" "$(inside plan part "$PART" 0)" | tail -1; good; drop "$D"
 
@@ -168,12 +179,18 @@ for wait in 0 0.7 2 5; do
   given "cut${wait/./}" FAT32; MACS=$(macs); sync; sleep 2; P=$(inside plan part "$PART" 0)
   (inside fill "$PART" "$ZIP" "$ZS" "$P" >"$W/c.txt" 2>&1) &
   for _ in $(seq 1200); do grep -q "Dividing" "$W/c.txt" && break; sleep 0.05; done; sleep "$wait"; stop_image "$D"; wait; tail -1 "$W/c.txt"
-  D=$(hdiutil attach -nomount "$W/cut${wait/./}.sparseimage" | awk 'NR==1{print $1}'); D=${D#/dev/}; HELD+=("$D"); diskutil mountDisk "$D" >/dev/null 2>&1; sleep 2
+  attach_raw "cut${wait/./}"; diskutil mountDisk "$D" >/dev/null 2>&1; sleep 2
   C=${D}s2; BOX=$(diskutil info -plist "$C" | plutil -extract APFSContainerReference raw -); diskutil list "$D"
   is "after $wait s: macOS's part and the start part are the same" "$(macs)" "$MACS"
   is "the song is still there" "$(shasum -a 256 <"$V/song.421")" "$WAS"
   has "macOS's part is sound" "$(sudo diskutil verifyVolume "$BOX" 2>&1)" "appears to be OK\|exit code is 0"
-  echo "what the app says then:"; inside look | grep '"name"\|"no"'
+  echo "what the app says then:"; cat "/Library/Application Support/Fortuan OS/dividing.txt" 2>/dev/null; inside look | grep '"name"\|"no"'
+  for turn in 1 2; do  # and from there it has to go on
+    PART=$(inside look | python3 -c 'import json,sys;print(next((p["target"] for p in json.load(sys.stdin)["places"] if p["kind"]=="part" and not p["no"]),""))')
+    [ -n "$PART" ] || break
+    inside fill "$PART" "$ZIP" "$ZS" "$(inside plan part "$PART" 0)" >"$W/c.txt" 2>&1; tail -1 "$W/c.txt"; grep -q "100 DONE" "$W/c.txt" && break
+  done
+  if grep -q "100 DONE" "$W/c.txt" && [ -n "$PART" ]; then ok "it goes on from there"; good; else no "it goes on from there: $(tail -3 "$W/c.txt")"; fi
   drop "$D"
 done
 fi

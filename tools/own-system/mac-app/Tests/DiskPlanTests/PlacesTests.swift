@@ -112,6 +112,7 @@ final class PlacesTests: XCTestCase {
       ("the shared part is there", { $0.disks[0].parts.append(Part(id: "disk0s4", content: "Microsoft Basic Data", name: "FORTUANSWAP", size: 8 * gigabyte, uuid: "G")) }),
       ("Boot Camp", { $0.disks[0].parts.append(Part(id: "disk0s4", content: "Microsoft Basic Data", name: "BOOTCAMP", size: 60 * gigabyte, uuid: "W")) }),
       ("Linux", { $0.disks[0].parts.append(Part(id: "disk0s4", content: "Linux Filesystem", name: "", size: 60 * gigabyte, uuid: "L")) }),
+      ("a part behind it", { $0.disks[0].parts.append(Part(id: "disk0s4", content: "Apple_HFS", name: "Work", size: 60 * gigabyte, uuid: "K")) }),
     ]
     for (what, change) in cases {
       var j = i; change(&j)
@@ -121,6 +122,42 @@ final class PlacesTests: XCTestCase {
     }
     // macOS's part, the start part, a whole disk: never, also when the place says yes
     for t in ["disk0", "disk0s1", "disk0s2", "disk1", ""] { XCTAssertThrowsError(try splitCommand(i, Place(kind: .part, target: t, name: "", note: "", no: nil)), t) }
+  }
+  /// The power failed while the part was divided: what the app offers then.
+  func testHalfway() {
+    let i = given(), own = i.disks[0].parts[2], text = recordText(i.disks[0], own: own)
+    func now(_ left: [Part], record: String? = nil) -> Inventory { var j = i; j.record = record ?? text; j.disks[0].parts = Array(i.disks[0].parts.prefix(2)) + left; return j }
+    func part(_ n: Int, _ name: String, _ size: Int64) -> Part { Part(id: "disk0s\(n)", content: "Microsoft Basic Data", name: name, size: size, uuid: "N\(n)") }
+    let new = newParts(own.size).enumerated().map { part($0.offset + 3, "", $0.element.size - 134_217_728) }
+    XCTAssertNil(halfway(i)); XCTAssertNil(halfway(now([own])))  // nothing had happened yet
+    XCTAssertNil(places(now([own]))[1].no)
+    // the list is written, the formats are missing: the app goes on, also when the first ones are done
+    for done in 0...2 {
+      var left = new; for n in 0..<done { left[n].name = newParts(own.size)[n].name }
+      let j = now(left), h = halfway(j)
+      XCTAssertEqual(h?.whole, true); XCTAssertEqual(places(j).filter { $0.no == nil }.map { $0.name }, ["Room for Fortuan"]); XCTAssertEqual(places(j)[1].target, "disk0s3")
+      XCTAssertEqual(finishCommands(h!), [["eraseVolume", "FAT32", "FORTUANMAC", "disk0s3"], ["eraseVolume", "FAT32", "FORTUAN", "disk0s4"], ["eraseVolume", "ExFAT", "FORTUANSWAP", "disk0s5"]])
+      XCTAssertThrowsError(try splitCommand(j, places(j)[1]))
+    }
+    // the old part without its format
+    var bare = own; bare.name = ""
+    XCTAssertEqual(finishCommands(halfway(now([bare]))!), [["eraseVolume", "FAT32", "FORTUAN", "disk0s3"]])
+    // something else is left: the way back is said, and nothing is offered
+    let odd = now([new[0]]); XCTAssertEqual(halfway(odd)?.whole, false); XCTAssertEqual(finishCommands(halfway(odd)!), [])
+    XCTAssertTrue(places(odd)[0].no!.contains("sudo diskutil eraseVolume free free disk0s3 && sudo diskutil apfs resizeContainer disk0s2 0")); XCTAssertFalse(places(odd).contains { $0.no == nil })
+    // without the note, with another disk's note or a cut-off one, or when anything else has changed: nothing is taken for ours
+    var named = new; for n in 0..<3 { named[n].name = "PHOTOS" }
+    var moved = now(new); moved.disks[0].parts[1].size -= 4096
+    var bigger = now(new); bigger.disks[0].size += 512
+    for j in [now(new, record: ""), now(new, record: String(text.dropLast(4))), now(new, record: text.replacingOccurrences(of: " A ", with: " B ")), now(new, record: text.replacingOccurrences(of: "part disk0s2", with: "part disk0s9")), now(named), moved, bigger] {
+      XCTAssertNil(halfway(j)); XCTAssertFalse(places(j).contains { $0.no == nil })
+    }
+    var linux = new; linux[1].content = "Linux Filesystem"; XCTAssertNil(halfway(now(linux)))
+    XCTAssertNil(halfway(now(new + [part(6, "", gigabyte * 20)])))  // more than the old part had room for
+  }
+  func testTheFirstBlock() {
+    var b = [UInt8](repeating: 0, count: 4096); XCTAssertFalse(isPlain(b))
+    b[450] = 0xee; XCTAssertTrue(isPlain(b)); b[466] = 0x0b; XCTAssertFalse(isPlain(b)); b[450] = 0; XCTAssertFalse(isPlain(b)); XCTAssertFalse(isPlain([]))
   }
   func testLookingAfterDividing() {
     let i = given(), p = places(i)[1]

@@ -48,10 +48,10 @@ private func opened(_ p: Part, force: Bool, look: Bool = false) throws -> String
     // kernel, which gave up on a sound new part on GitHub's Mac (it reads the whole FAT first and stops after 20 seconds).
     guard mkdir(at, 0o700) == 0 || errno == EEXIST, did("/sbin/mount", ["-t", look && isExFAT(p) ? "exfat" : "msdos", "-o", (look ? "rdonly," : "") + "nobrowse,nosuid,nodev,noexec", "/dev/" + p.id, at]), places(p) == [at] else { continue }
     guard let d = ask("/usr/sbin/diskutil", ["info", "-plist", p.id]), let i = (try? PropertyListSerialization.propertyList(from: d, options: [], format: nil)) as? [String: Any],
-          (i["VolumeName"] as? String)?.uppercased() == p.name.uppercased(), i["DiskUUID"] as? String == p.uuid else { throw Reason("The new part is not the one that was made.") }
+          (i["VolumeName"] as? String)?.uppercased() == p.name.uppercased(), i["DiskUUID"] as? String == p.uuid else { throw Reason(stringLiteral: "The part \(p.name) is another one now.") }
     return at
   }
-  throw Reason("macOS does not open the new part.")
+  throw Reason(stringLiteral: "macOS does not open the part \(p.name).")
 }
 private func isExFAT(_ p: Part) -> Bool {
   guard let d = ask("/usr/sbin/diskutil", ["info", "-plist", p.id]), let i = (try? PropertyListSerialization.propertyList(from: d, options: [], format: nil)) as? [String: Any] else { return false }
@@ -65,7 +65,7 @@ private func places(_ p: Part) -> [String] {
   return (0..<Int(max(0, n))).compactMap { i in list.map { $0[i] } }.filter { let from = text($0.f_mntfromname); return from == "/dev/" + p.id || from.contains("://" + p.id + "/") }.map { text($0.f_mntonname) }
 }
 /// The kernel and diskutil both have to say that it is mounted nowhere: two drivers on one part would damage it.
-private func isShut(_ p: Part) -> Bool {
+func isShut(_ p: Part) -> Bool {
   guard places(p).isEmpty, let d = ask("/usr/sbin/diskutil", ["info", "-plist", p.id]), let i = (try? PropertyListSerialization.propertyList(from: d, options: [], format: nil)) as? [String: Any] else { return false }
   return (i["MountPoint"] as? String ?? "").isEmpty
 }
@@ -114,6 +114,7 @@ func mustBeEmpty(_ p: Part) throws {
     }
   }
   if let one = there.first { throw Reason(stringLiteral: "There are files in the part \(p.name), such as \(one). Move them away first. Nothing was changed.") }
+  guard shut(p, force: false) else { throw Reason(stringLiteral: "Something in the part \(p.name) is open. Close it and try again. Nothing was changed.") }
 }
 
 func fill(_ start: Part, own: Part, with new: Files) throws {
