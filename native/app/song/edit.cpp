@@ -322,6 +322,7 @@ bool Song::dropClips(const std::vector<std::string>& ids, int mode) {
     if (mine.empty() || rest.empty()) continue;
     std::sort(mine.begin(), mine.end(), byStart);
     bool ch = false;
+    std::set<std::string> rgs;  // repeated clips that lost a piece
     if (mode == 3) {
       std::sort(rest.begin(), rest.end(), byStart);
       for (Value& c : mine) {
@@ -358,9 +359,16 @@ bool Song::dropClips(const std::vector<std::string>& ids, int mode) {
             }
           }
           // what sticks out before and after the dropped clip stays
+          const bool left = ks < a - 0.01, right = ke > e + 0.01;
+          if (const std::string rg = text(k.get("rg")); !rg.empty()) {
+            rgs.insert(rg);
+            Value l, r, gone;
+            if (left) { cutRepeatBy(k, a - ks, l, gone, tempo); out.push_back(l); }
+            if (right) { cutRepeatBy(k, e - ks, gone, r, tempo); out.push_back(left ? r : with(r, "id", k.get("id"))); }
+            continue;
+          }
           const Value whole = unchained(k);
           const double fi = num(k.get("fi")), fo = num(k.get("fo"));
-          const bool left = ks < a - 0.01, right = ke > e + 0.01;
           Value l = whole, r = with(with(with(whole, "start", N(e)), "len", N(ke - e)), "off", N(num(k.get("off")) + e - ks));
           if (left) {
             Value gone = whole;
@@ -381,6 +389,7 @@ bool Song::dropClips(const std::vector<std::string>& ids, int mode) {
       }
     }
     if (!ch) continue;
+    settleChains(rest, rgs, tempo);
     rest.insert(rest.end(), locked.begin(), locked.end());  // under a dropped clip they stay whole
     rest.insert(rest.end(), mine.begin(), mine.end());
     t.set(clipsP((int)i), fm::makeArr(std::move(rest)));
@@ -560,7 +569,7 @@ bool Song::openRepeats(const std::string& id, Repeats& r) const {
     if (c.get("rgO").isNum()) r.o = num(c.get("rgO"));
     else for (const std::string& q : r.ids) if (const Value v = clipValue(q); std::fabs(num(v.get("len")) - r.l) < 1e-6) { r.o = num(v.get("off")); break; }
   }
-  r.p = num(c.get("start")) - (off - r.o);
+  r.p = tempo.on() && runsFree(c) ? tempo.unline(tempo.line(num(c.get("start"))) - (off - r.o)) : num(c.get("start")) - (off - r.o);
   // the template: a whole repeat, or the longest one
   double best = -1;
   for (const std::string& q : r.ids) {
@@ -573,6 +582,12 @@ bool Song::openRepeats(const std::string& id, Repeats& r) const {
   const Value first = clipValue(r.ids.front()), last = clipValue(r.ids.back());
   r.a = num(first.get("start"));
   r.b = num(last.get("start")) + num(last.get("len"), 4);
+  for (const Clip& k : tracks[(size_t)ti].clips) {  // the clips beside it; one that lies over an end already leaves no room there
+    if (std::find(r.ids.begin(), r.ids.end(), k.id) != r.ids.end()) continue;
+    const double s = k.start, e = k.start + k.len;
+    if (e > r.b + 1e-6 && s > r.a + 1e-6) r.hi = std::min(r.hi, std::max(r.b, s));
+    if (s < r.a - 1e-6 && e < r.b - 1e-6) r.lo = std::max(r.lo, std::min(r.a, e));
+  }
   r.fi = num(first.get("fi"));
   r.fo = num(last.get("fo"));
   r.rg = chained ? text(c.get("rg")) : "rg" + rid();
@@ -583,6 +598,8 @@ bool Song::layRepeats(Repeats& r, double a, double b, bool live, const char* nam
   if (r.track < 0 || r.track >= (int)tracks.size()) return false;
   a = std::max(0.0, a);
   b = std::max(b, a + .25);
+  if (a < r.a) a = std::max(a, std::min(r.a, r.lo));  // an end that is pulled out stops at the clip beside it
+  if (b > r.b) b = std::min(b, std::max(r.b, r.hi));
   struct Seg { double s, e, u; };
   std::vector<Seg> segs;
   for (double k = std::floor((a - r.p) / r.l + 1e-9); segs.size() < 512; ++k) {
@@ -603,7 +620,8 @@ bool Song::layRepeats(Repeats& r, double a, double b, bool live, const char* nam
     const Seg& g = segs[i];
     const double sh = g.s - g.u, len = g.e - g.s;
     Value c = sh > 1e-9 ? mapEnv(r.tmpl, [sh](double x) { return x - sh; }) : r.tmpl;
-    c = with(with(with(with(c, "id", Str(r.ids[i])), "start", round6(g.s)), "len", round6(len)), "off", round6(r.o + sh));
+    const double in = sh > 1e-9 && tempo.on() && runsFree(c) ? tempo.line(g.s) - tempo.line(g.u) : sh;  // a free recording goes on in seconds
+    c = with(with(with(with(c, "id", Str(r.ids[i])), "start", round6(g.s)), "len", round6(len)), "off", round6(r.o + in));
     if (!isMidi(c) || c.find("fi") || c.find("fo")) c = with(with(c, "fi", N(i ? 0 : std::min(r.fi, len))), "fo", N(i + 1 < segs.size() ? 0 : std::min(r.fo, len)));
     // every repeat shares its content with the others (c.link), so an edit in one shows in all
     if (many) c = with(with(with(with(c, "rg", Str(r.rg)), "rgL", N(r.l)), "rgO", N(r.o)), "link", Str(r.link));
@@ -635,6 +653,8 @@ bool Song::resizeRepeats(const Repeats& from, Repeats& r, double len, bool left,
   r.l = len;
   r.o = o;
   r.p = a - cut;
+  r.lo = 0;  // a new length is no pull: the clips beside it do not stop it
+  r.hi = 1e12;
   r.tmpl = std::fabs(d) > 1e-9 ? mapEnv(from.tmpl, [d](double x) { return x - d; }) : from.tmpl;
   return layRepeats(r, a, b, live, "Resize clip");
 }
@@ -766,8 +786,16 @@ std::vector<Value> Song::partsOf(const Value& c, const std::vector<std::pair<dou
 }
 
 int Song::splitClips(const std::vector<std::string>& all, double at) {
-  std::vector<std::string> under;  // only what the cut goes through: a locked clip elsewhere is nothing to tell
-  for (const std::string& id : all) if (int a, b; findClip(id, a, b) && at > tracks[(size_t)a].clips[(size_t)b].start + 0.01 && at < tracks[(size_t)a].clips[(size_t)b].start + tracks[(size_t)a].clips[(size_t)b].len - 0.01) under.push_back(id);
+  // only what the cut goes through (a locked clip elsewhere is nothing to tell); of a repeated clip the repeat that lies there, or
+  // the one that begins there: a cut on a seam parts the repeats
+  std::vector<std::string> under;
+  for (const std::string& id : all)
+    for (const std::string& q : chainOf(id)) {
+      int a, b;
+      if (!findClip(q, a, b) || std::find(under.begin(), under.end(), q) != under.end()) continue;
+      const Clip& c = tracks[(size_t)a].clips[(size_t)b];
+      if ((at > c.start + 0.01 && at < c.start + c.len - 0.01) || (c.chain >= 0 && c.repI > 0 && std::fabs(at - c.start) <= 0.01)) under.push_back(q);
+    }
   const std::vector<std::string> ids = freeOf(under);
   if (ids.empty()) return 0;
   fm::Tx t = fStore.begin("Split");
@@ -775,17 +803,23 @@ int Song::splitClips(const std::vector<std::string>& all, double at) {
   int n = 0;
   for (size_t i = 0; i < T.size(); ++i) {
     std::vector<Value> cl = items(T.at(i).get("clips")), out;
+    std::set<std::string> rgs;
     bool any = false;
     for (Value c : cl) {
-      const bool pick = std::find(ids.begin(), ids.end(), text(c.get("id"))) != ids.end();
-      Value a, b;
-      if (!pick || !cutClip(c, at, a, b, tempo)) { out.push_back(c); continue; }
-      out.push_back(a);
-      out.push_back(b);
+      if (std::find(ids.begin(), ids.end(), text(c.get("id"))) == ids.end()) { out.push_back(c); continue; }
+      const double loc = at - num(c.get("start"));
       any = true;
       ++n;
+      if (c.find("rg")) rgs.insert(text(c.get("rg")));
+      if (loc <= 0.01) { out.push_back(c); continue; }
+      Value a, b;
+      cutRepeatBy(c, loc, a, b, tempo);
+      out.push_back(a);
+      out.push_back(b);
     }
-    if (any) t.set(clipsP((int)i), fm::makeArr(std::move(out)));
+    if (!any) continue;
+    settleChains(out, rgs, tempo, at);
+    t.set(clipsP((int)i), fm::makeArr(std::move(out)));
   }
   if (!n) return 0;
   t.commit();
@@ -927,15 +961,27 @@ bool Song::cropClips(const std::vector<std::string>& all, double a, double b) {
   bool any = false;
   for (size_t i = 0; i < T.size(); ++i) {
     std::vector<Value> cl = items(T.at(i).get("clips")), out;
+    std::set<std::string> rgs;
     bool ch = false;
     for (Value c : cl) {
       if (std::find(ids.begin(), ids.end(), text(c.get("id"))) == ids.end()) { out.push_back(c); continue; }
       double s = num(c.get("start")), e = s + num(c.get("len"), 4), ns = std::max(s, a), ne = std::min(e, b);
       ch = true;
+      if (const std::string rg = text(c.get("rg")); !rg.empty()) {  // a repeated clip stays one inside the range
+        rgs.insert(rg);
+        if (ne - ns < 1 / 64.0) continue;
+        const Value id = c.get("id");
+        Value l, r;
+        if (ne < e - 1e-6) { cutRepeatBy(c, ne - s, l, r, tempo); c = l; }
+        if (ns > s + 1e-6) { cutRepeatBy(c, ns - s, l, r, tempo); c = with(r, "id", id); }
+        out.push_back(c);
+        continue;
+      }
       if (ne - ns < 1 / 64.0) continue;  // nothing of it inside the range
       c = with(with(with(c, "start", N(ns)), "len", N(ne - ns)), "off", N(num(c.get("off")) + ns - s));
       out.push_back(unchained(c));
     }
+    settleChains(out, rgs, tempo);
     if (ch) { t.set(clipsP((int)i), fm::makeArr(std::move(out))); any = true; }
   }
   return any && t.commit();

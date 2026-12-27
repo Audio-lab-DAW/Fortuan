@@ -82,6 +82,8 @@ void runWindows();
 void pumpWindows(int ms);
 // task NUI13: safe mode (the app started after a crash): no plug-in is loaded from now on (a project's plug-ins are left out).
 void pluginsOff(bool off);
+// Linux: each maker's plug-ins in a process of their own, so that one that crashes does not end the app (plug/apart.h). For plug-ins loaded from now on.
+void pluginsApart(bool on);
 void start();               // threads (formats, pending output, device watcher, meters, latency), then the "ready" line
 bool command(const std::string& line);   // one protocol line; false after "quit" (then call shutdown)
 bool pingLine(const std::string& line);  // any thread, never waits on a command: answers a {"cmd":"ping"} line; false if not one

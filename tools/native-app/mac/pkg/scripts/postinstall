@@ -1,13 +1,23 @@
 #!/bin/sh
-# Apple's installer writes as root. The app must belong to the person who installed it, because its own updater
-# replaces its files; and what an installer puts in place carries no download mark, so macOS opens it without a question.
+# Apple's installer writes as root (or as the person, for "Install for me only"). The app must belong to the person who
+# installed it, because its own updater replaces its files; and what an installer puts in place carries no download mark,
+# so macOS opens it without a question.
 APP="$2/Fortuan Native.app"
 [ -d "$APP" ] || APP="/Applications/Fortuan Native.app"
 WHO="$USER"
 [ -n "$WHO" ] && [ "$WHO" != root ] || WHO="$SUDO_USER"
 [ -n "$WHO" ] && [ "$WHO" != root ] || WHO=$(stat -f %Su /dev/console)
-if [ -n "$WHO" ] && [ "$WHO" != root ]; then chown -R "$WHO" "$APP"; fi
+[ -n "$WHO" ] && [ "$WHO" != root ] || exit 0
+as() { if [ "$(id -u)" = 0 ]; then sudo -H -u "$WHO" "$@"; else "$@"; fi; }
+[ "$(id -u)" = 0 ] && chown -R "$WHO" "$APP"
 xattr -dr com.apple.quarantine "$APP" 2>/dev/null
-# opened by a person in the Installer app: Fortuan opens when it is done. Not for `installer -pkg` on a command line.
-if [ -z "$COMMAND_LINE_INSTALL" ] && [ -n "$WHO" ] && [ "$WHO" != root ]; then sudo -u "$WHO" open "$APP" || true; fi
+# opened by a person in the Installer app: into the Dock (once) and open. Not for `installer -pkg` on a command line.
+if [ -z "$COMMAND_LINE_INSTALL" ]; then
+  URL="file://$(printf %s "$APP" | sed 's/ /%20/g')/"
+  if ! as defaults read com.apple.dock persistent-apps 2>/dev/null | grep -q 'Fortuan%20Native.app'; then
+    as defaults write com.apple.dock persistent-apps -array-add "<dict><key>tile-data</key><dict><key>file-data</key><dict><key>_CFURLString</key><string>$URL</string><key>_CFURLStringType</key><integer>15</integer></dict></dict></dict>" &&
+      as killall Dock 2>/dev/null
+  fi
+  as open "$APP" || true
+fi
 exit 0

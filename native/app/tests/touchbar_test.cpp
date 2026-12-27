@@ -25,12 +25,14 @@
 #include <vector>
 
 #include "arrange/arrange.h"
+#include "cmds/more_commands.h"
 #include "core/app_core.h"
 #include "core/sound_page.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
+#include "mixer/mixer.h"
 #include "json.h"
 #include "platform/fontmgr.h"
 #include "touchbar/bar.h"
@@ -74,7 +76,7 @@ struct TestHost : Host {
 struct Pretend : tbar::Strip {
   SkISize sz = SkISize::Make(2170, 60);
   int con = 1;
-  bool isDark = false;
+  bool isDark = false, isPlain = false;
   std::vector<Input> in;
   std::vector<uint32_t> px;
   int shows = 0;
@@ -85,6 +87,7 @@ struct Pretend : tbar::Strip {
   void start() override {}
   SkISize size() const override { return sz; }
   int connection() const override { return con; }
+  bool plain() const override { return isPlain; }
   bool dark() const override { return isDark; }
   void show(const SkPixmap& w, const SkIRect& r) override {
     px.resize((size_t)(sz.width() * sz.height()));
@@ -122,8 +125,9 @@ struct Rig {
     A = app->arrangement();
   }
   ~Rig() { app->frame().shutdown(); }
-  void pretend() {
+  void pretend(bool mac = false) {
     auto s = std::make_unique<Pretend>();
+    if (mac) s->isPlain = true, s->sz = SkISize::Make(1370, 60);
     strip = s.get();
     app->setTouchBar(std::move(s));
   }
@@ -160,13 +164,21 @@ struct Rig {
   void touch(std::vector<tbar::Finger> f, bool fnKey = false) { strip->in.push_back({std::move(f), fnKey}); app->engineReady(); frame(); }
   void lift() { touch({}); settle(.05); }
   float px(double beat) const {  // where a beat stands on the strip, its pixels (the page's own sums, worked out here again)
-    const float s = 2, wide = 2170 / s, l = 66, r = wide - 50;
-    return (l + 3 + (float)(beat / (S->allEnd + 4)) * (r - l - 6)) * s;
+    const SkRect q = app->touchBar()->room();
+    return (q.left() + 3 + (float)(beat / (S->allEnd + 4)) * (q.width() - 6)) * 2;
   }
+  // where a beat stands while a finger that came down at `at` spreads 16 bars of 4 beats around it
+  float spread(double beat, double at) const { return px(at) + (float)((beat - at) / 64) * (app->touchBar()->room().width() - 6) * 2; }
+  float mid(const std::string& name) const { return app->touchBar()->where(name).centerX() * 2; }
+  bool has(const std::string& name) const { return !app->touchBar()->where(name).isEmpty(); }
+  void tap(const std::string& name, bool fnKey = false) { touch({{1, mid(name), 30}}, fnKey); touch({}, fnKey); settle(.1); }
+  void tapAt(float x) { touch({{1, x, 30}}); lift(); }
+  void page(const std::string& name) { tap("Pages"); tap(name); settle(.1); }
+  float inRoom(float part) const { const SkRect q = app->touchBar()->room(); return (q.left() + q.width() * part) * 2; }
   void slide(float a, float b) { touch({{1, a, 30}}); for (int i = 1; i <= 8; ++i) touch({{1, a + (b - a) * (float)i / 8, 30}}); }
   uint32_t at(float x, float y) const { return strip->px[(size_t)((int)y * 2170 + (int)x)] & 0xffffff; }
   float white() const {  // the playhead: the middle of the first four columns that are white from top to bottom
-    for (int x = 130; x < 2080; ++x) { bool all = true; for (int y = 0; y < 60 && all; ++y) all = at((float)x, (float)y) == 0xffffff; if (all) return (float)x + 2; }
+    for (int x = (int)(app->touchBar()->room().left() * 2); x < 2080; ++x) { bool all = true; for (int y = 0; y < 60 && all; ++y) all = at((float)x, (float)y) == 0xffffff; if (all) return (float)x + 2; }
     return -1;
   }
   bool whole(const std::string& what) {  // what the changed parts added up to is what a fresh picture shows
@@ -178,7 +190,7 @@ struct Rig {
     return same;
   }
   void shot(const std::string& name) const {
-    const SkPixmap pm(SkImageInfo::MakeN32Premul(2170, 60), strip->px.data(), 2170 * 4);
+    const SkPixmap pm(SkImageInfo::MakeN32Premul(strip->sz), strip->px.data(), (size_t)strip->sz.width() * 4);
     SkFILEWStream f((gOut + "/" + name + ".png").c_str());
     SkPngEncoder::Encode(&f, pm, {});
   }
@@ -215,44 +227,72 @@ void testPage() {
   check((r.strip->pixels - p0) / std::max(1, sent) < 60 * 24, "of a narrow piece");
   r.whole("while it played");
 
-  // a tap and a resting finger move nothing, but tell where that is
-  double was = r.A->playBeat();
-  r.touch({{1, r.px(20), 30}});
+  // a touch while it plays: the 16 bars around the finger spread, the music goes on, and the jump comes with the next bar
+  r.A->play(100);
   r.settle(.2);
-  r.shot("3-finger-rests");
+  double was = r.A->playBeat();
+  r.touch({{1, r.px(33), 30}});
+  r.settle(.2);
+  r.shot("3-finger-spreads");
+  r.whole("under a finger");
+  check(r.A->playing() && std::fabs(r.A->playBeat() - was) < 2, "it plays on under a finger");
   r.lift();
-  check(r.A->playing() && r.A->playBeat() > was && r.A->playBeat() < was + 3, "a tap moves nothing");
-  // a drag while it plays: the music goes on, the jump comes with the lift
-  was = r.A->playBeat();
-  r.slide(r.px(150), r.px(33));
-  check(r.A->playing() && std::fabs(r.A->playBeat() - was) < 3, "it plays on under a drag");
-  r.shot("4-drag-while-playing");
+  check(r.A->playBeat() < 104 && r.A->playBeat() > 100, "and after it, until the bar is over: " + n1(r.A->playBeat()));
+  r.shot("4-waits-for-the-bar");
+  r.whole("while a jump waits");
+  double last = r.A->playBeat();
+  for (int i = 0; i < 300 && r.A->playBeat() > 90; ++i) { last = r.A->playBeat(); r.frame(); }
+  check(last > 103.8 && last < 104.1 && r.A->playBeat() >= 32 && r.A->playBeat() < 32.2, "from bar line " + n1(last) + " to " + n1(r.A->playBeat()));
+  r.whole("after a jump");
+  {  // the beat goes on without a step: as far behind the new bar line as it was behind the old one
+    r.A->locate(100);
+    r.settle(.2);
+    r.tapAt(r.px(33));
+    const double b0 = r.A->playBeat(), t0 = r.now;
+    r.settle(3);
+    const double due = b0 + (r.now - t0) * 2;  // 120 a minute
+    check(std::fabs((r.A->playBeat() - 32) - (due - 104)) < .06, "in time: " + n1(r.A->playBeat() - 32) + ", " + n1(due - 104));
+  }
+  r.A->locate(125);  // a loop that ends at that bar line: the jump wins
+  r.settle(.1);
+  r.tapAt(r.px(1));
+  r.settle(2.2);
+  check(r.A->playBeat() < 8, "at the end of the loop too: " + n1(r.A->playBeat()));
+  r.A->locate(100);
+  r.settle(.2);
+  r.tapAt(r.px(33));
+  r.A->stop();
+  r.settle(.1);
+  r.A->play(100);
+  r.settle(2.5);
+  check(r.A->playBeat() > 103, "Stop takes a waiting jump away: " + n1(r.A->playBeat()));
+  was = r.A->playBeat();  // Fn under a finger: given up, nothing jumps
+  r.slide(r.px(60), r.px(70));
+  r.touch({{1, r.px(70), 30}}, true);
+  r.touch({{1, r.px(70), 30}}, false);
   r.lift();
-  check(r.A->playing() && r.A->playBeat() >= 32 && r.A->playBeat() < 34, "and jumps to the bar when the finger is lifted: " + n1(r.A->playBeat()));
-  r.whole("after a drag");
-  // Fn under a drag: given up, nothing jumps
-  was = r.A->playBeat();
-  r.slide(r.px(60), r.px(160));
-  r.touch({{1, r.px(160), 30}}, true);
-  r.shot("5-fn");
-  r.touch({{1, r.px(160), 30}}, false);
-  r.lift();
-  check(r.A->playing() && std::fabs(r.A->playBeat() - was) < 3, "Fn gives a drag up: " + n1(r.A->playBeat()));
+  r.settle(2.5);
+  check(r.A->playing() && r.A->playBeat() > was, "Fn gives a touch up: " + n1(r.A->playBeat()));
   r.A->stop();
   r.settle();
 
-  // stopped: the playhead goes with the finger
-  r.slide(r.px(16), r.px(80));
-  check(std::fabs(r.A->playBeat() - 80) < 1e-6, "stopped, it follows the finger to the bar: " + n1(r.A->playBeat()));
-  r.touch({{1, r.px(80), 30}, {2, r.px(180), 30}});  // a second finger, or the other hand
-  r.touch({{1, r.px(80), 30}, {2, r.px(120), 30}});
-  check(std::fabs(r.A->playBeat() - 80) < 1e-6, "a second finger does nothing");
+  // stopped: the playhead goes to the bar that was touched, and with a slide to single beats
+  r.touch({{1, r.px(81), 30}});
+  check(std::fabs(r.A->playBeat() - 80) < 1e-6, "stopped, it goes there at once: " + n1(r.A->playBeat()));
+  const float to = r.spread(87.1, 81);
+  r.touch({{1, to, 30}});
+  r.shot("4b-slide-to-a-beat");
+  check(std::fabs(r.A->playBeat() - 87) < 1e-6, "and a slide aims at beats: " + n1(r.A->playBeat()));
+  r.touch({{1, to, 30}, {2, r.px(180), 30}});  // a second finger, or the other hand
+  r.touch({{1, to, 30}, {2, r.px(120), 30}});
+  check(std::fabs(r.A->playBeat() - 87) < 1e-6, "a second finger does nothing");
   r.lift();
-  check(!r.A->playing() && std::fabs(r.A->playBeat() - 80) < 1e-6 && !r.A->holdingPlayhead(), "and stays there");
-  r.slide(r.px(180), 2169);
+  check(!r.A->playing() && std::fabs(r.A->playBeat() - 87) < 1e-6 && !r.A->holdingPlayhead(), "and stays there");
+  check(std::fabs(r.white() - r.px(87)) <= 2, "the whole song is back");
+  r.slide(r.px(200), 2169);
   check(r.A->playBeat() <= r.S->allEnd + 1e-6 && r.A->playBeat() > 200, "past the end it stays at the end: " + n1(r.A->playBeat()));
   r.lift();
-  r.whole("stopped drags");
+  r.whole("stopped slides");
 
   // an edit shows, a song without parts and one with many tracks too
   n = r.strip->shows;
@@ -276,8 +316,23 @@ void testButtons() {
   r.lift();
   K.clear();
   r.touch({}, true);
-  for (int i = 0; i < 12; ++i) { r.touch({{1, 132 + (2170 - 132) * ((float)i + .5f) / 12, 30}}, true); r.touch({}, true); }
-  check(K == std::vector<int>(std::begin(tbar::kF), std::end(tbar::kF)), "F1 to F12 while Fn is held");
+  r.shot("5-fn");
+  check(r.has("Undo") && r.has("Quantize") && !r.has("F1"), "Fn brings Fortuan's own buttons");
+  const bool loop = r.S->loopOn;
+  r.tap("Loop", true);
+  check(r.S->loopOn != loop, "Loop switches the loop");
+  r.shot("5b-fn-loop-off");
+  r.tap("Loop", true);
+  check(K.empty(), "and no F key was sent");
+  r.touch({{1, r.mid("F1\u2013F12"), 30}}, true);
+  check(K.empty() && r.has("F12"), "the last one shows the F keys, and is none itself");
+  r.touch({}, true);
+  r.shot("5c-f-keys");
+  for (int i = 0; i < 12; ++i) { r.touch({{1, r.mid("F" + std::to_string(i + 1)), 30}}, true); r.touch({}, true); }
+  check(K == std::vector<int>(std::begin(tbar::kF), std::end(tbar::kF)), "F1 to F12");
+  r.touch({}, false);
+  r.touch({}, true);
+  check(r.has("Undo") && !r.has("F1"), "Fn starts with Fortuan's buttons again");
   r.touch({}, false);
   r.settle(.1);
   r.whole("after Fn");
@@ -288,7 +343,7 @@ void testButtons() {
   check(r.app->touchBar()->panelOpen(), "the speaker opens volume and brightness");
   r.shot("8-volume");
   auto& L = r.strip->lights;
-  const float x0 = 2170 - 88 - 12 - 840;
+  const float x0 = 2170 - 84 - 12 - 840;
   for (int i = 0; i < 4; ++i) { r.touch({{1, x0 + 44 + (float)i * 100, 30}}); r.lift(); }
   check(L == decltype(r.strip->lights){{Light::Screen, false}, {Light::Screen, true}, {Light::Keys, false}, {Light::Keys, true}}, "the four light buttons");
   L.clear();
@@ -298,7 +353,7 @@ void testButtons() {
   const size_t held = L.size();
   r.settle(.5);
   check(held >= 5 && held <= 8 && L.size() == held, "a held one repeats and stops with the lift: " + std::to_string(held));
-  const float s0 = x0 + 400 + 68, s1 = 2170 - 100 - 24;
+  const float s0 = x0 + 400 + 68, s1 = 2170 - 96 - 24;
   r.touch({{1, s1, 30}});
   r.touch({{1, (s0 + s1) / 2, 30}});
   r.settle(.1);
@@ -332,6 +387,202 @@ void testButtons() {
   r.app->engineReady();
   r.settle(.1);
   check(r.white() > 0, "it goes away and comes back");
+}
+
+void testPages() {
+  Rig r(gOut + "/pages");
+  r.pretend();
+  r.open();
+  tbar::Bar& B = *r.app->touchBar();
+  auto run = [&](const char* id) { r.app->frame().cmds.run(id); r.settle(.3); r.S = r.A->song(); };
+  r.tap("Play");
+  check(r.A->playing(), "Play plays");
+  r.shot("10-plays");
+  r.tap("Play");
+  check(!r.A->playing(), "and stops");
+  r.tap("Pages");
+  r.shot("11-list");
+  for (int i = 0; i < tbar::kKinds; ++i) check(r.has(tbar::pageName((tbar::Kind)i)), std::string("the list has ") + tbar::pageName((tbar::Kind)i));
+  r.whole("the list");
+  r.settle(8);
+  check(!r.has("Volumes"), "it goes away by itself");
+
+  r.A->selectTrack(0);
+  r.settle(.1);
+  r.page("Volumes");
+  check(B.kind() == tbar::Kind::Volumes, "Volumes");
+  r.shot("12-volumes");
+  const auto vol = [&](int t) { return r.S->tracks[(size_t)t].vol; };
+  const float f0 = r.inRoom(.1f);  // on the first fader, behind the arrow
+  const bool m0 = r.S->tracks[0].mute;
+  const double v0 = vol(0);
+  r.tapAt(f0);
+  r.settle(.1);
+  check(r.S->tracks[0].mute != m0 && vol(0) == v0, "a tap mutes and leaves the volume");
+  r.shot("13-muted");
+  r.tapAt(f0);
+  r.settle(.1);
+  check(r.S->tracks[0].mute == m0, "and again");
+  r.slide(f0, f0 - 60);
+  r.lift();
+  r.settle(.2);
+  check(vol(0) < v0 - .02 && r.S->tracks[0].mute == m0, "a slide turns it down: " + n1(v0) + ", " + n1(vol(0)));
+  run("edit.undo");
+  check(std::fabs(vol(0) - v0) < 1e-6, "as one step to undo: " + n1(vol(0)));
+  r.tapAt(r.inRoom(.99f));
+  r.shot("14-volumes-on");
+  r.whole("Volumes");
+  r.A->play(64);
+  r.settle(1);
+  r.whole("Volumes while it plays");
+  const int s0 = r.strip->shows;
+  r.settle(1);
+  check(r.strip->shows - s0 <= 32, "levels at most 30 times a second: " + std::to_string(r.strip->shows - s0));
+  r.A->stop();
+  r.settle(2);
+  const int s1 = r.strip->shows;
+  r.settle(2);
+  check(r.strip->shows == s1, "and nothing when it is still");
+
+  r.page("Launch");
+  r.A->play(8);
+  r.settle(.3);
+  r.tapAt(r.inRoom(.5f));  // the third of five parts: Drop
+  check(r.A->playBeat() < 12, "Launch waits for the bar");
+  r.shot("15-launch-waits");
+  r.settle(2.2);
+  check(r.A->playBeat() >= 64 && r.A->playBeat() < 70, "and goes on in the part: " + n1(r.A->playBeat()));
+  r.shot("16-launch");
+  r.whole("Launch");
+  r.A->stop();
+  r.settle(.2);
+  r.tapAt(r.inRoom(.9f));
+  check(std::fabs(r.A->playBeat() - 176) < 1e-6, "stopped it goes there: " + n1(r.A->playBeat()));
+
+  r.page("Stage");
+  r.A->play(70);
+  r.settle(.5);
+  r.shot("17-stage");
+  r.whole("Stage");
+  r.A->stop();
+  r.settle(.2);
+
+  r.page("Notes");
+  r.shot("18-notes");
+  r.touch({{1, r.inRoom(.2f), 50}, {2, r.inRoom(.3f), 50}, {3, r.inRoom(.42f), 50}});
+  r.settle(.1);
+  r.shot("19-chord");
+  r.whole("Notes");
+  r.lift();
+  r.tapAt(r.inRoom(.01f));
+  r.shot("20-octave-lower");
+
+  const int nt = cmds::addInstrumentTrack(*r.app, "venom");
+  r.settle(.3);
+  r.S = r.A->song();
+  r.A->selectTrack(nt);
+  r.settle(.2);
+  const auto inst = [&] { std::string o; fm::json::write(o, r.S->trackValue(nt)); return o; };
+  r.page("Device");
+  r.shot("21-device");
+  std::string had = inst();
+  r.slide(r.inRoom(.2f), r.inRoom(.2f) + 50);
+  r.lift();
+  r.settle(.2);
+  check(inst() != had, "a slide turns the device's first dial");
+  r.shot("21b-dial-turned");
+  r.page("Presets");
+  r.shot("22-presets");
+  r.whole("Presets");
+  had = inst();
+  r.slide(r.inRoom(.9f), r.inRoom(.3f));
+  r.lift();
+  r.settle(.2);
+  check(inst() == had, "sliding through the presets loads none");
+  r.tapAt(r.inRoom(.5f));
+  r.settle(.3);
+  check(inst() != had, "a touch loads one");
+  check(r.at(r.inRoom(.5f), 6) == 0x64d2a0, "and it is the one that is lit");
+  r.shot("22b-preset-loaded");
+  r.whole("a preset");
+  run("edit.undo");
+  check(inst() == had, "and Undo takes it back");
+
+  // it follows what is open
+  if (!r.A->mixer()->hidden()) r.A->toggleMixer();
+  r.settle(1);
+  r.page("Song");
+  r.A->toggleMixer();
+  r.settle(1);
+  check(B.kind() == tbar::Kind::Volumes, "the Mixer brings Volumes");
+  r.page("Notes");
+  r.settle(1);
+  check(B.kind() == tbar::Kind::Notes, "a page picked by hand stays");
+  r.A->toggleMixer();
+  r.settle(1);
+  check(B.kind() == tbar::Kind::Song, "without the Mixer the song is back");
+
+  run("live.on");
+  check(B.kind() == tbar::Kind::Stage && r.has("LIVE") && r.has("Lock"), "Live: the sign, the Stage page, the lock");
+  r.A->play(4);
+  r.settle(.6);
+  r.shot("23-live");
+  r.touch({}, true);
+  r.shot("24-live-fn");
+  check(r.has("Next Part"), "Fn has the buttons of Live");
+  r.touch({}, false);
+  r.page("Launch");
+  r.tapAt(r.inRoom(.5f));
+  r.settle(.1);
+  r.shot("25-live-launch");
+  check(!r.A->livePlay().waiting().empty() || r.A->playBeat() >= 64, "a part is chosen in Live");
+  r.whole("Live");
+  r.tap("Lock");
+  check(B.locked(), "a touch shuts the page");
+  r.shot("26-locked");
+  const auto wait = r.A->livePlay().waiting();
+  r.tapAt(r.inRoom(.9f));
+  r.tap("Play");
+  r.tap("Pages");
+  check(r.A->playing() && !r.has("Volumes") && r.A->livePlay().waiting() == wait, "then page, Play and list do nothing");
+  r.strip->keys.clear();
+  r.touch({{1, 40, 30}});
+  r.lift();
+  check(r.strip->keys.size() == 1, "Escape works");
+  r.tap("Lock");
+  check(B.locked(), "a short touch leaves it shut");
+  r.touch({{1, r.mid("Lock"), 30}});
+  r.settle(1.2);
+  check(!B.locked(), "one second opens it");
+  r.lift();
+  check(!B.locked(), "and it stays open");
+  r.tap("Lock");
+  r.A->stop();
+  run("live.on");
+  check(!B.locked() && !r.has("LIVE") && !r.has("Lock") && B.kind() == tbar::Kind::Song, "after Live all is as before");
+  r.whole("after Live");
+}
+
+// macOS: Esc, volume and the F keys are the system's, and Fortuan gets 685 points
+void testPlain() {
+  Rig r(gOut + "/plain");
+  r.pretend(true);
+  r.open();
+  check(!r.has("esc") && !r.has("Volume") && r.has("Play"), "macOS keeps its own Esc and volume");
+  r.shot("30-mac-song");
+  r.tap("Pages");
+  r.shot("31-mac-list");
+  r.touch({{1, r.mid("Commands"), 30}});
+  r.lift();
+  check(r.has("Undo") && r.has("Pages"), "the list has the commands that Fn shows elsewhere");
+  r.shot("32-mac-commands");
+  const bool loop = r.S->loopOn;
+  r.tap("Loop");
+  check(r.S->loopOn != loop && r.has("Undo"), "they work, and stay");
+  r.page("Volumes");
+  r.shot("33-mac-volumes");
+  check(!r.has("Undo"), "until a page is picked");
+  r.whole("the macOS bar");
 }
 
 // ============================================================================================ T1Bridge's side, pretended
@@ -494,9 +745,9 @@ void testService() {
   const int f = s.frames;
   s.hold = false;
   check(until(r, [&] { return sameGlass(r, s); }), "a slow service gets the newest picture (" + std::to_string(f) + " sent for 40)");
-  s.touch({{1, r.px(16), 30}});
-  for (int i = 1; i <= 10; ++i) s.touch({{1, r.px(16 + i * 8), 30}});
-  check(until(r, [&] { return r.A->playBeat() == 96; }), "a drag on the glass moves the playhead: " + n1(r.A->playBeat()));
+  s.touch({{1, r.px(96), 30}});
+  for (int i = 1; i <= 10; ++i) s.touch({{1, r.spread(96 + i, 96), 30}});
+  check(until(r, [&] { return r.A->playBeat() == 106; }), "a slide on the glass moves the playhead: " + n1(r.A->playBeat()));
   s.touch({});
   s.touch({{3, 40, 30}}, false, false);  // over the glass, not on it
   s.touch({});
@@ -546,6 +797,8 @@ int main(int argc, char** argv) {
   if (!sock.empty()) { showOn(sock); return 0; }
   testPage();
   testButtons();
+  testPages();
+  testPlain();
   testService();
   std::printf(gFails ? "FAIL: %d\n" : "PASS\n", gFails);
   return gFails ? 1 : 0;

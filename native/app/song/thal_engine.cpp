@@ -652,6 +652,7 @@ class ThalEngine : public Engine {
 #endif
   }
   void setPluginsOff(bool off) override { thal::pluginsOff(off); }
+  void setPluginsApart(bool on) override { thal::pluginsApart(on); }
 
   // ---- export and recording (stage 16). An export holds the engine for its length, so these lines run on their own
   // worker threads (not the engine thread, which keeps answering); answers come back by "req" through poll().

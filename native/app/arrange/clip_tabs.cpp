@@ -2,13 +2,14 @@
 // Ilja's picks (13 to 24 Dec 2026): a selected clip has a light name strip with dark letters and a body only a little brighter, no
 // frame. The clip under the pointer has its two top corners lit, like a turned page (24 Dec, RP3; before that a tab stuck out of
 // the clip): pull one and the clip repeats, with the count and the length beside the pulled end. Nothing lies outside the clip, so
-// clips that touch each keep their own corners. The line below a corner resizes; on a repeated clip every repeat gets the new
-// length and their number stays. How repeats look (one clip with notches, RL1): drawClip in arrange_edit.cpp.
+// clips that touch each keep their own corners. The line below a corner resizes; on a repeated clip it pulls repeats as the corner
+// does, and the line at its first seam makes every repeat longer or shorter (clip_repeats.cpp). How repeats look (one clip with notches, RL1): drawClip in arrange_edit.cpp.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 
 #include "arrange/arrange.h"
+#include "arrange/clip_info.h"
 #include "arrange/draw_util.h"
 #include "mixer/blind.h"
 #include "include/core/SkPath.h"
@@ -160,7 +161,7 @@ bool ArrTimeline::tabAt(int ti, SkPoint p, ArrHit* h) const {
 bool ArrTimeline::tabsFor(int& ti, int& ci) const {
   const song::Song* S = fS->fSong.get();
   if (!S || fS->toolShown() != ArrangeScreen::Tool::Pointer) return false;
-  const bool pull = fG == G::Repeat || fG == G::RepeatL || fG == G::ChainR || fG == G::ChainL;
+  const bool pull = fG == G::Repeat || fG == G::RepeatL || fG == G::ChainR || fG == G::ChainL || fG == G::Seam;
   if (!pull && fG != G::None && fG != G::ResizeR && fG != G::ResizeL && fG != G::StretchR && fG != G::StretchL) return false;  // nothing at the ends while a clip moves
   if (!pull && (fHover.zone == ArrHit::None || fHover.zone == ArrHit::Lane)) return false;
   const std::string& id = pull && !fRep.ids.empty() ? fRep.ids.front() : fHover.clipId;
@@ -210,26 +211,27 @@ void ArrTimeline::drawTabs(SkCanvas* c, const Ctx& x, int ti, int ci) {
       c->drawRect(SkRect::MakeXYWH(lx, a, w, b - a), fillP(withAlpha(mix(clipBase(th, t, k), pageC(0xffffffff), 0.58f), onLine ? 1.f : 0.6f)));
     }
   }
-  if (!fMoved || (!dragL && !dragR)) return;
+  const bool seam = fG == G::Seam;
+  const song::Clip& head = t.clips[(size_t)e.first];
+  if ((seam || (fG == G::None && fHover.zone == ArrHit::Seam)) && head.repN > 1) {  // the first seam, lit
+    const float a = e.l.top() + tabHeight(e.l) + 3, b = e.l.bottom() - 8;
+    if (b - a >= 4) c->drawRect(SkRect::MakeXYWH(std::round(xOf(head.start + head.len)) - 1, a, 2, b - a), fillP(mix(clipBase(th, t, head), pageC(0xffffffff), 0.58f)));
+  }
+  if (!fMoved || (!dragL && !dragR && !seam)) return;
   // what the pull does, beside the pulled end: how many and how long, or how long it is now against before
   const double a = t.clips[(size_t)e.first].start, b = t.clips[(size_t)e.last].start + t.clips[(size_t)e.last].len;
-  char q[48] = "";
-  if (repeats) {
-    const double n = (b - a) / fRep.l, bars = std::round(fS->fSong->sigs.barsIn(a, b) * 100) / 100;
-    if (std::fabs(n - std::round(n)) < 0.03) std::snprintf(q, sizeof q, "\xC3\x97%d \xC2\xB7 %g %s", (int)std::lround(n), bars, bars == 1 ? "bar" : "bars");
-    else std::snprintf(q, sizeof q, "\xC3\x97%.1f \xC2\xB7 %g %s", n, bars, bars == 1 ? "bar" : "bars");
+  char q[64] = "";
+  if (head.repN > 1 && (repeats || seam || fG == G::ChainR || fG == G::ChainL)) {
+    const bool cutL = endCut(head, false), cutR = endCut(t.clips[(size_t)e.last], true);
+    std::snprintf(q, sizeof q, "\xC3\x97%d%s \xC2\xB7 %s each", head.repN, cutL && cutR ? ", both ends cut" : cutL ? ", first cut" : cutR ? ", last cut" : "", clipBarsText(fS->fSong->sigs.barsIn(a, a + head.rgL)).c_str());
   } else if ((fG == G::StretchR || fG == G::StretchL) && !fStretch.was.empty()) {
     const double was = fStretch.was.front().second.get("len").num();
     if (int i, j; was > 0 && fS->fSong->findClip(fStretch.was.front().first, i, j)) std::snprintf(q, sizeof q, "%d%%", (int)std::lround(fS->fSong->tracks[(size_t)i].clips[(size_t)j].len / was * 100));
-  } else {  // a new length: of each repeat on a repeated clip
-    const bool many = t.clips[(size_t)e.first].repN > 1 && fRep.l > 0 && (fG == G::ChainR || fG == G::ChainL);
-    const double bars = std::round(fS->fSong->sigs.barsIn(a, many ? a + fRep.l : b) * 100) / 100;
-    std::snprintf(q, sizeof q, "%g %s%s", bars, bars == 1 ? "bar" : "bars", many ? " each" : "");
-  }
+  } else std::snprintf(q, sizeof q, "%s", clipBarsText(fS->fSong->sigs.barsIn(a, b)).c_str());  // a new length
   if (!*q) return;
   const float w = textW(x, q, 10.5f) + 12, room = std::max(2.f, bounds().width() - w - 2);
   const SkRect& r = dragR ? e.r : e.l;
-  const SkRect box = SkRect::MakeXYWH(std::round(std::clamp(dragR ? r.right() - w - 4 : r.left() + 4, 2.f, room)), std::round(std::max(r.top(), r.centerY() + kClipHead / 2 - 9)), std::ceil(w), 18);
+  const SkRect box = SkRect::MakeXYWH(std::round(std::clamp(seam ? xOf(head.start + head.len) - w - 6 : dragR ? r.right() - w - 4 : r.left() + 4, 2.f, room)), std::round(std::max(r.top(), r.centerY() + kClipHead / 2 - 9)), std::ceil(w), 18);
   c->drawRRect(SkRRect::MakeRectXY(box, th.flat ? 2 : 4, th.flat ? 2 : 4), fillP(th.tip));
   SkPaint rim = lineP(th.tipEdge, 1);
   rim.setAntiAlias(true);

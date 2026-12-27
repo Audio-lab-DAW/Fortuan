@@ -147,7 +147,7 @@
 6 places/scan.cpp
 1 places/scan.h
 2 plugins/pics.cpp
-10 plugins/plugins.cpp
+8 plugins/plugins.cpp
 2 rest/cast_windows.cpp
 8 rest/clip_windows.cpp
 2 rest/inst_windows.cpp

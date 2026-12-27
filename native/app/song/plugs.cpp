@@ -265,6 +265,11 @@ Value Song::plugsInScene(const Value& sc) const {
   const Fix f = [&](const Value& p, const std::string&) {
     const std::string k = text(p.get("key"));
     Value q = with(p, "open", Value::num((double)fOpenNo));
+    if (plugPlace) {  // a song from another computer: the same plug-in lies elsewhere here
+      const PlugPlace at = plugPlace(text(p.get("path")), text(p.get("uid")), text(p.get("name")));
+      if (!at.path.empty() && at.path != text(p.get("path"))) q = with(q, "path", Value::str(at.path));
+      if (!at.maker.empty()) q = with(q, "maker", Value::str(at.maker));
+    }
     if (const Value st = fFile.view.get("plugs").get(k).get("st"); st.isStr()) q = with(q, "state", st);
     if (auto it = fPlugFrom.find(k); it != fPlugFrom.end()) q = with(q, "from", Value::str(it->second));
     return q;

@@ -12,10 +12,10 @@ for m in /usr/lib/modules/$(uname -r)/updates/*.ko; do
   n=$(basename "$m" .ko); modprobe "$n" && say "driver-$n" "$(modinfo -n "$n" | grep -q /updates/ && echo fits)"
 done
 own=$(lsblk -dno TRAN "/dev/$(lsblk -no PKNAME "$(findmnt -no SOURCE /run/fortuan/disk)")" 2>/dev/null)
-if grep -q 'fortuan.check=install' /proc/cmdline && [ "$own" = usb ]; then
+if grep -q 'fortuan.check=install' /proc/cmdline && [ -n "$(lsblk -dno SERIAL | grep -x mac)" ] && [ "$own" = usb ]; then
   # Started from a stick, with four inside disks named by their serial numbers: "mac" is a Mac's disk with an empty part
   # FORTUAN; "files" has files in that part, "two" has two such parts, "none" has none. Only "mac" may be installed to.
-  x() { runuser -u fortuan -- env DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 "$@"; }
+  x() { runuser -u fortuan -- env DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 ADW_DEBUG_COLOR_SCHEME=prefer-dark "$@"; }
   until pgrep -x fortuan-awake > /dev/null; do sleep 1; done; sleep 3
   mkdir -p /home/fortuan/Songs; echo song > /home/fortuan/Songs/check.421; chown -R fortuan:fortuan /home/fortuan/Songs
   mkdir -p /run/fortuan/install; chmod 700 /run/fortuan/install
@@ -27,16 +27,83 @@ if grep -q 'fortuan.check=install' /proc/cmdline && [ "$own" = usb ]; then
   disk mac > /run/fortuan/install/only
   r=$($L/install look); say look "$?"; echo "$r" | while IFS= read -r l; do out "LOG look: $l"; done
   plan=$(echo "$r" | sed -n 's/^PLAN=//p')
+  $L/install places | while IFS= read -r l; do out "LOG places: $l"; done
+  d=$(disk outside); say places "$($L/install places | sed "s,$d|,OUTSIDE|,; s,$(disk backup)|,BACKUP|," | sed -n 's/^PLACE=[^|]*nvme[^|]*|\([a-z]*\)|[^|]*|[^|]*|\(.*\)/\1\2/p; s/^PLACE=\([A-Z]*\)|\([a-z]*\)|[^|]*|[^|]*|\(.*\)/\1\2\3/p' | tr -cs 'A-Za-z\n' _ | sort | paste -sd_ -)"
   x $L/install-ask show & sleep 1
-  for _ in $(seq 60); do pgrep -x zenity > /dev/null && break; sleep 1; done; say dialog "$(pgrep -x zenity > /dev/null && echo shown)"
+  for _ in $(seq 60); do pgrep -x fortuan-power > /dev/null && break; sleep 1; done; sleep 2; say placepage "$(pgrep -x fortuan-power > /dev/null && echo shown)"
+  for _ in $(seq 240); do pgrep -x zenity > /dev/null && break; sleep 1; done; say dialog "$(pgrep -x zenity > /dev/null && echo shown)"
   for _ in $(seq 240); do pgrep -x zenity > /dev/null || break; sleep 1; done; pkill -x zenity   # the check takes its picture and presses Escape
   r=$($L/install go wrong); say wrong-plan "$?"
   r=$($L/install go "$plan"); say go "$?"; echo "$r" | grep -v '^[0-9]*$' | while IFS= read -r l; do out "LOG go: $l"; done
   r=$($L/install look); say look-again "$(echo "$r" | sed -n 's/^MODE=//p')"; plan=$(echo "$r" | sed -n 's/^PLAN=//p')
   r=$($L/install update "$plan"); say update "$?"; echo "$r" | grep -E '^(WHY|DONE)' | while IFS= read -r l; do out "LOG update: $l"; done
+  # an outside disk, erased as a whole; one that may hold a backup is refused
+  $L/install look - "$(disk backup)" > /dev/null; say refuse-backup "$?"; $L/install go 0000 "$(disk backup)" > /dev/null; say refuse-go-backup "$?"
+  $L/install look - "$(disk mac)" > /dev/null; say refuse-inside "$?"
+  r=$($L/install look - "$d"); echo "$r" | while IFS= read -r l; do out "LOG disk: $l"; done; plan=$(echo "$r" | sed -n 's/^PLAN=//p')
+  r=$($L/install go "$plan" "$d"); say disk-go "$?"; echo "$r" | grep -v '^[0-9]*$' | while IFS= read -r l; do out "LOG disk: $l"; done
+  say disk-again "$($L/install places | grep -c '|there|')"
   while IFS= read -r l; do out "LOG log: $l"; done < /run/fortuan/disk/data/install-log.txt
   while IFS= read -r l; do out "$l"; done < /run/fortuan/check.said   # once more, should a line have been lost
   say finished yes; sleep 2; systemctl poweroff; exit
+fi
+if grep -q 'fortuan.check=first' /proc/cmdline; then
+  for _ in $(seq 600); do pgrep -f -- '--timeout=20|Restart in macOS' > /dev/null && break; sleep 1; done; sleep 2
+  say first-ended "$(pgrep -f -- '--timeout=20' > /dev/null && echo installed)"
+  while IFS= read -r l; do out "LOG first: $l"; done < /run/fortuan/install/log
+  exit   # the window restarts by itself
+fi
+if grep -q 'fortuan.check=update' /proc/cmdline; then
+  # The disk with the serial number "release" holds what GitHub would: a good new version, one whose system file is
+  # damaged, and one whose checksum is wrong. Each start of the computer does the next step (data/step).
+  U=$L/update; N=/run/fortuan/disk/data/step; step=$(cat $N 2>/dev/null || echo 1)
+  mkdir -p /run/fortuan/update /run/fortuan/release; mount -o ro "$(lsblk -dnpo NAME,SERIAL | awk '$2 == "release" { print $1 }')" /run/fortuan/release
+  s=$(sed -n 's/.*fortuan\.system=\([ab]\).*/\1/p' /proc/cmdline); echo 1.0 > /run/fortuan/update/have; touch /run/fortuan/update/standin
+  from() { echo "file:///run/fortuan/release/$1.json" > /run/fortuan/update/from; }
+  lines() { local p; p=$(lsblk -lnpo NAME,PARTLABEL | awk '$2 == "FORTUAN-START" { print $1 }'); mkdir -p /run/fortuan/look; mount -o ro "$p" /run/fortuan/look; (cd /run/fortuan/look/loader/entries && ls | grep -E '^fortuan-[ab][.+]' | tr '+.-' ___ | paste -sd_ -); umount /run/fortuan/look; }
+  get() { local r c; r=$($U get 2>&1); c=$?; echo "$r" | grep -vE '^[0-9]*$' | while IFS= read -r l; do out "LOG get: $l"; done; return $c; }
+  next() { echo "$1" > $N; sync; }
+  said() { while IFS= read -r l; do out "$l"; done < /run/fortuan/check.said; }
+  until [ -s /run/user/1000/standin.json ]; do sleep 1; done
+  say "step-$step" "$s"
+  case $step in
+    1) from same; $U look > /dev/null; say same "$?"
+       from good; $U look | while IFS= read -r l; do out "LOG look: $l"; done
+       from huge; get; say huge "$?"
+       from wrong; get; say wrong "$?"; say wrong-lines "$(lines)"
+       $U back > /dev/null; say back-none "$?"
+       from good; next 2; said; get & g=$!     # the power goes while the new system file is being written
+       until [ -s /run/fortuan/disk/system/b.new ] || ! kill -0 $g 2>/dev/null; do sleep 0.02; done; [ -s /run/fortuan/disk/system/b.new ] && echo b > /proc/sysrq-trigger ;;
+    2) say cut-lines "$(lines)"; from broken; get; say broken "$?"; say broken-lines "$(lines)"; next 3; said; systemctl reboot ;;
+    3) for _ in $(seq 60); do [ -s /run/fortuan/disk/data/update/failed ] && break; sleep 1; done
+       say failed-told "$(tr . _ < /run/fortuan/disk/data/update/failed)"; say fell-back-lines "$(lines)"
+       from good; get; say good "$?"; say good-lines "$(lines)"; next 4; said; systemctl reboot ;;
+    4) from good; get; say too-early "$?"
+       for _ in $(seq 200); do case "$(lines)" in *b_conf*) break ;; esac; sleep 1; done; say kept-lines "$(lines)"; say trial-over "$([ -e /run/fortuan/disk/data/update/trial ] || echo yes)"
+       $U back > /dev/null; say back "$?"; next 5; said; systemctl reboot ;;
+    *) say finished yes; said; sleep 2; systemctl poweroff ;;
+  esac
+  exit
+fi
+if grep -q 'fortuan.check=page' /proc/cmdline; then
+  # The real way, with Fortuan itself: this image says it is old (1.0), fetches what the public release page holds, puts it
+  # beside itself and restarts into it. The new one's start line gets the check's words, so that it can tell how it went.
+  U=$L/update; s=$(sed -n 's/.*fortuan\.system=\([ab]\).*/\1/p' /proc/cmdline); mkdir -p /run/fortuan/update /run/fortuan/look
+  p=$(lsblk -lnpo NAME,PARTLABEL | awk '$2 == "FORTUAN-START" { print $1 }'); E=/run/fortuan/look/loader/entries
+  lines() { mount -o ro "$p" /run/fortuan/look; (cd $E && ls | grep -E '^fortuan-[ab][.+]' | tr '+.-' ___ | paste -sd_ -); umount /run/fortuan/look; }
+  say "page-$s" "$(dpkg-query -W -f='${Version}' fortuan | tr -cs 'A-Za-z0-9\n' _)"
+  if [ "$s" = a ]; then
+    for _ in $(seq 120); do [ -s /run/user/1000/fortuan.pid ] && break; sleep 1; done
+    echo 1.0 > /run/fortuan/update/have
+    r=$($U look 2>&1); say page-look "$?"; echo "$r" | while IFS= read -r l; do out "LOG page: $l"; done
+    { ip -4 addr; ip route; ip -6 route; resolvectl dns; getent ahosts api.github.com; curl -svo /dev/null --max-time 20 https://api.github.com/ 2>&1 | grep '^\*'; nmcli -t device; } 2>&1 | head -60 | while IFS= read -r l; do out "LOG net: $l"; done
+    r=$($U get 2>&1); say page-get "$?"; echo "$r" | grep -vE '^[0-9]*$' | while IFS= read -r l; do out "LOG page: $l"; done; say page-lines "$(lines)"
+    mount "$p" /run/fortuan/look && sed -i 's/^options .*/& fortuan.check=page plymouth.ignore-serial-consoles console=tty0 console=ttyS0/' $E/fortuan-b+3.conf; umount /run/fortuan/look; sync
+    systemctl reboot
+  else
+    for _ in $(seq 240); do case "$(lines)" in *b_conf*) break ;; esac; sleep 1; done; say page-kept "$(lines)"; sleep 2; systemctl poweroff
+  fi
+  exit
 fi
 if grep -q 'fortuan.check=forgotten' /proc/cmdline; then
   x() { runuser -u fortuan -- env DISPLAY=:0 "$@"; }
@@ -57,8 +124,49 @@ if grep -q 'fortuan.check=forgotten' /proc/cmdline; then
   battery 3 discharging; sleep 40; say still-running "$(screen)"              # must not come this far
   exit
 fi
+if grep -q 'fortuan.check=files' /proc/cmdline; then
+  # Drives, sharing and plug-ins (docs/native-ui/own-system-files.md). USB: "tour" has a start part and an exFAT part with
+  # files, "apple" is Mac OS Extended, "newmac" is APFS (when the check has one). Inside: the shared part between two others.
+  me() { runuser -u fortuan -- env HOME=/home/fortuan "$@"; }
+  told() { cat /run/fortuan/drives/*.json 2>/dev/null; }
+  until [ -s /run/user/1000/standin.json ]; do sleep 1; done
+  # the shared part gets its exFAT here, as "install" makes it: this disk counts in 4096 bytes, and mkfs has to see that
+  x=/dev/disk/by-partlabel/FORTUANSWAP; [ -e $x ] && { mkfs.exfat -q -L FORTUANSWAP $x; udevadm trigger --settle $x; systemctl restart "fortuan-drive@$(basename "$(realpath $x)").service"; }
+  for _ in $(seq 60); do told | grep -q '"name": "TOUR"' && told | grep -q '"name": "Apple"' && told | grep -q 'Shared with' && break; sleep 1; done; sleep 3
+  told | sed 's/}{/}\n{/g' | while IFS= read -r l; do out "LOG drive: $l"; done
+  say drives "$(ls /run/fortuan/drives | wc -l)_$(ls /media | tr -cs 'A-Za-z0-9\n' _ | sort | paste -sd_ -)"
+  d=$(lsblk -lnpo NAME,LABEL | awk '$2 == "TOUR" { print $1 }')
+  say read "$(me cat "/media/TOUR/Set/One.421")"
+  me sh -c 'echo back > "/media/TOUR/From Fortuan.421"'; say write "$?"
+  me sh -c 'echo x > /media/Apple/no' 2>/dev/null; say apple-write "$?"
+  say newmac "$(find /media -type f -path '*pfs*' 2>/dev/null | head -c 60 | tr -cs 'A-Za-z0-9\n' _)"
+  me sh -c 'echo s > "/media/Shared with macOS/Shared.421"'; say shared-write "$?"
+  me sudo -n $L/drives add sda1 > /dev/null 2>&1; say no-other-command "$?"
+  # plug-ins: out of an archive on the drive; one that is for the Mac is told
+  me $L/plugins add /media/TOUR/tone.zip | while IFS= read -r l; do out "LOG plug: $l"; done
+  say plugged "$(ls "/home/fortuan/Plug-ins" | tr -cs 'A-Za-z0-9\n' _ | paste -sd_ -)"
+  me sudo -n $L/drives eject "$(basename "$d")" > /dev/null; say eject "$?"; say ejected "$([ -e /media/TOUR ] || echo gone)"
+  say pull now; for _ in $(seq 120); do [ -e /media/Apple ] || break; sleep 1; done; say pulled "$([ -e /media/Apple ] || told | grep -q Apple || echo gone)"
+  # another computer
+  r=$(me sudo -n $L/share on 2>&1); say share "$?"; out "LOG share: $r $(nmcli -t device 2>&1 | paste -sd' ')"
+  j=/run/fortuan/share.json; say password "$(jq -r .password $j)"; say page "$(jq -r .page $j | sed 's,.*/,,')"; say share-ready yes
+  for _ in $(seq 300); do [ -e /home/fortuan/Songs/off.421 ] && break; sleep 1; done
+  say arrived "$(cat /home/fortuan/Songs/off.421 | tr -d '\n')"; say owner "$(stat -c %U /home/fortuan/Songs/off.421)"
+  me sudo -n $L/share off; say share-off "$(ss -ltnH | grep -cE ':(445|8080) ')_$(systemctl is-active avahi-daemon.service)"
+  if grep -q 'fortuan.net=1' /proc/cmdline; then   # GitHub's computers reach the makers' pages
+    for i in $(me $L/plugins shelf | jq -r '.[].id'); do r=$(me $L/plugins get "$i" 2> /run/fortuan/check.why | tail -1); say "get-$i" "$(echo "$r" | jq -r 'if (.added | length) > 0 then "here" else "no" end')"; out "LOG get: $i $r $(tail -1 /run/fortuan/check.why)"; done
+    r=$(me $L/plugins windows on 2> /run/fortuan/check.why | tail -1); say windows "$([ -e /home/fortuan/.local/share/fortuan-windows/on ] && echo "$r" | jq -r 'if .why == "" then "on" else "no" end')"; out "LOG windows: $r $(tail -1 /run/fortuan/check.why)"
+    # yabridge's own Windows side, run without a plug-in: it only says how it is used
+    r=$(me sh -c 'W=$HOME/.local/share/fortuan-windows; WINEPREFIX=$W/prefix WINELOADER=$W/wine/bin/wine WINEDEBUG=-all timeout 60 $W/yabridge/yabridge-host.exe' 2>&1 | tr -d '\r' | paste -sd' '); out "LOG windows: $r"; say windows-side "$(echo "$r" | grep -qi usage && echo runs)"
+  fi
+  for u in $(systemctl --failed --no-legend --plain | awk '{print $1}'); do journalctl -q -o cat -u "$u" | tail -6 | while IFS= read -r l; do out "LOG failed: $u $l"; done; done
+  say failed "$(systemctl --failed --no-legend --plain | awk '{print $1}' | tr -cs 'A-Za-z0-9\n' _ | paste -sd_ -)"
+  while IFS= read -r l; do out "$l"; done < /run/fortuan/check.said
+  say finished yes; sleep 2; systemctl poweroff; exit
+fi
 [ -e /home/fortuan/Songs/check.421 ] && say song-kept yes
 say started-from "${own:-unknown}"
+say parts "$(lsblk -lno PARTLABEL,FSTYPE | grep -i fortuan | tr -cs 'A-Za-z0-9\n' _ | paste -sd_ -)"
 # The first 25 seconds in tenths of a second: which card is the default and which program holds which card. The report
 # every two seconds is too coarse to see what happened first.
 (last=; for _ in $(seq 250); do

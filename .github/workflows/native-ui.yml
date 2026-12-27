@@ -160,6 +160,11 @@ jobs:
           build/fortuan_native_play_test --plugins build/VST3/Release | tee plugins-e2e.txt
           build/fortuan_native_play_test --plugins build/CLAP | tee plugins-clap.txt
           build/fortuan_native_play_test --plugin-lanes build/CLAP | tee plugins-lanes.txt
+          # kept apart: the same sound, a killed process, back again; and the recordings that stand in
+          mkdir -p strict && cp -rL build/VST3/Release/al-strict-synth.vst3 strict/
+          build/fortuan_native_play_test --plugins-apart "$PWD/strict" | tee plugins-apart.txt
+          build/fortuan_native_standby_test --out nui-out/standby --plugins "$PWD/strict" | tee standby.txt
+          build/fortuan_native_standby_test --out nui-out/standby --again | tee -a standby.txt
           { echo "### Linux plug-ins"; echo; echo '```'; tail -1 plugins.txt; cat plugins-e2e.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: ARA (task ARA) - the app's ARA host and the linked engine with Celemony's test plug-in, which checks every call of the host
         env:
@@ -223,6 +228,7 @@ jobs:
           set -o pipefail
           build/fortuan_native_decks_test --out nui-out/decks | tee decks.txt
           build/fortuan_native_touchbar_test --out nui-out/touchbar | tee touchbar.txt
+          build/fortuan_native_os_test --out nui-out/os | tee os.txt   # Fortuan OS: files, drives, sharing
           { echo "### Linux macro devices"; echo; echo '```'; grep -v '^ok' decks.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: The clip's right-click menu, entry by entry, with 421Thalamus
         run: |
@@ -368,6 +374,11 @@ jobs:
           build/fortuan_native_places_test --out nui-out/places | tee places.txt
           build/fortuan_native_places_test --out nui-out/places-orbit --theme orbit | tee -a places.txt
           { echo "### Linux Files tab"; echo; echo '```'; grep -v '^ok' places.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Projects of other programs (an Ableton Live Set opened as a song)
+        run: |
+          set -o pipefail
+          build/fortuan_native_imports_test --out nui-out/imports | tee imports.txt
+          { echo "### Linux projects of other programs"; echo; echo '```'; grep -v '^ok' imports.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: The Browser's Stash tab (clips out of the song and back)
         run: |
           set -o pipefail
@@ -644,6 +655,7 @@ jobs:
           build/Release/fortuan_native_browser_test.exe --out nui-out/browser || bad="$bad browser"
           build/Release/fortuan_native_groups_test.exe --out nui-out/groups || bad="$bad groups"
           build/Release/fortuan_native_places_test.exe --out nui-out/places || bad="$bad places"
+          build/Release/fortuan_native_imports_test.exe --out nui-out/imports || bad="$bad imports"
           build/Release/fortuan_native_stash_test.exe --out nui-out/stash || bad="$bad stash"
           build/Release/fortuan_native_live_screen_test.exe --out nui-out/live-screen || bad="$bad live-screen"
           build/Release/fortuan_native_set_list_test.exe --out nui-out/set-list || bad="$bad set-list"
@@ -999,3 +1011,6 @@ jobs:
           echo "Published: https://github.com/$GH_REPO/releases/tag/$T" >> "$GITHUB_STEP_SUMMARY"
           # the installers, short names and the page's text (downloads.yml); a failure there leaves the release as it is
           gh workflow run downloads.yml --repo "$GITHUB_REPOSITORY" --ref main -f tag="$T" || echo "::warning title=Downloads::not started. Start it by hand: Actions, Downloads, Run workflow"
+          # Fortuan OS with this version in it, onto the same release once its checks passed (own-system.yml, about 15 minutes);
+          # installed copies then find it under "Update Fortuan"
+          [ "${{ needs.linux-packages.result }}" != success ] || gh workflow run own-system.yml --repo "$GITHUB_REPOSITORY" --ref main -f release_tag="$T" -f app_run="${{ github.run_id }}" || echo "::warning title=Fortuan OS::not started. Start it by hand: Actions, Own system, Run workflow, release_tag $T"

@@ -1743,6 +1743,12 @@ int main(int argc, char** argv) {
   app.key({true, false, Key::Z, kPrimary | kShift});
   check(std::fabs(clipOf(pid)->start - 4) < 1e-9, "Shift+Cmd/Ctrl+Z moves it again");
   app.key({true, false, Key::Z, kPrimary});
+  // the clips beside it stop the pull of a repeated clip (clip_menu_test --only repeats): here they are out of the way
+  std::vector<std::string> beside;
+  for (const song::Clip& c : S->tracks[pad].clips) if (c.id != pid && c.start < 160) beside.push_back(c.id);
+  S->deleteClips(beside);
+  A->edited(true);
+  settle(0.1);
   // resize: lower half of the right edge
   cr = clipWin(pad, S->tracks[pad].clips.size() - 1);
   { int a, b; S->findClip(pid, a, b); cr = clipWin(a, b); }
@@ -1769,8 +1775,9 @@ int main(int argc, char** argv) {
     check(h.zone == Z::Repeat && h.clipId == ch.back() && at(f.left() + 10, f.top() + 3).zone == Z::RepeatL, "the clip's top corners repeat it");
     check(at(l.right() + 8, l.top() + 6).zone != Z::Repeat, "nothing of the clip sticks out of it");
     check(at(l.right() - 24, l.top() + 6).zone == Z::Body, "beside the corner the name strip moves the clip");
-    check(at(l.right() - 2, l.bottom() - 6).zone == Z::ResizeR && at(f.left() + 2, f.bottom() - 6).zone == Z::ResizeL, "the edges below the corners resize, also on a repeated clip");
-    check(at(f.right() - 2, f.top() + 6).zone == Z::Body && at(f.right() - 2, f.bottom() - 6).zone == Z::Body, "a seam between two repeats is no edge");
+    check(at(l.right() - 2, l.bottom() - 6).zone == Z::ResizeR && at(f.left() + 2, f.bottom() - 6).zone == Z::ResizeL, "the edges below the corners are handles too, also on a repeated clip");
+    check(at(f.right() - 2, f.top() + 6).zone == Z::Body && at(f.right() - 2, f.bottom() - 6).zone == Z::Seam, "the first seam between two repeats has a handle below the name strip");
+    check(at(rect(ch[1]).right() - 2, rect(ch[1]).bottom() - 6).zone == Z::Body, "the other seams are no handles");
     // they are there in the first frame after the pointer comes, whole, and gone in the first one after it leaves
     auto pixels = [&](bool all) {
       if (all) app.ui().invalidateAll();
@@ -1841,18 +1848,18 @@ int main(int argc, char** argv) {
       settle(0.1);
     }
   }
-  {  // a repeated clip is one clip: its ends pull repeats, the seams inside are no edges
+  {  // a repeated clip is one clip: its ends pull repeats, at the corner and below it; a seam inside moves it (but for the first)
     auto chainIds = [&] { return S->chainOf(pid); };
     auto win = [&](const std::string& id) { int a, b; S->findClip(id, a, b); return clipWin(a, b); };
     auto undo = [&] { app.key({true, false, Key::Z, kPrimary}); };
     SkRect e = win(chainIds().back());
     drag(e.right() - 2, e.bottom() - 4, e.right() - 2 - 12 * 8, e.bottom() - 4);
     std::vector<std::string> ch = chainIds();
-    check(ch.size() == 3 && std::fabs(clipOf(ch[0])->len - 20) < .01 && std::fabs(clipOf(ch[2])->len - 20) < .01 && std::fabs(clipOf(ch[2])->start - 40) < .01, "the edge below the corner resizes every repeat, three stay three (" + std::to_string(clipOf(ch[0])->len) + ")");
+    check(ch.size() == 3 && std::fabs(clipOf(ch[0])->len - 24) < .01 && std::fabs(clipOf(ch[2])->len - 12) < .01 && std::fabs(clipOf(ch[2])->start - 48) < .01, "the edge below the corner moves the end, every repeat keeps its length (" + std::to_string(clipOf(ch[0])->len) + ")");
     undo();
     ch = chainIds();
-    check(ch.size() == 3 && clipOf(ch[0])->len == 24, "one undo step for the resize");
-    e = win(pid);
+    check(ch.size() == 3 && clipOf(ch[0])->len == 24, "one undo step for it");
+    e = win(ch[1]);
     drag(e.right() - 2, e.bottom() - 4, e.right() - 2 + 16 * 8, e.bottom() - 4);
     ch = chainIds();
     check(ch.size() == 3 && clipOf(ch[0])->start == 16 && clipOf(ch[2])->start == 64 && clipOf(ch[0])->len == 24, "a drag at a seam moves the whole repeated clip");
@@ -1861,7 +1868,7 @@ int main(int argc, char** argv) {
     const double off0 = clipOf(ch[0])->off;
     drag(e.left() + 2, e.bottom() - 4, e.left() + 2 + 12 * 8, e.bottom() - 4);
     ch = chainIds();
-    check(ch.size() == 3 && std::fabs(clipOf(ch[0])->start - 28) < .01 && std::fabs(clipOf(ch[0])->len - 20) < .01 && std::fabs(clipOf(ch[0])->off - off0 - 4) < .01, "the left edge resizes every repeat too, the end stays (" + std::to_string(clipOf(ch[0])->start) + ")");
+    check(ch.size() == 3 && std::fabs(clipOf(ch[0])->start - 28) < .01 && std::fabs(clipOf(ch[0])->len - 12) < .01 && std::fabs(clipOf(ch[0])->off - off0 - 12) < .01 && clipOf(ch[1])->start == 40, "the left edge moves the start, the first repeat is cut in step (" + std::to_string(clipOf(ch[0])->start) + ")");
     undo();
     ch = chainIds();
     e = win(ch[0]);
@@ -1916,11 +1923,12 @@ int main(int argc, char** argv) {
   A->select({pid}, false);
   check((int)A->sel.size() == 3, "selecting a repeat selects its chain");
   app.key({true, false, Key::Delete, 0});
-  check(S->tracks[pad].clips.size() == padN - 1, "Delete removes the chain (" + std::to_string(S->tracks[pad].clips.size()) + ")");
+  check(S->tracks[pad].clips.size() == padN - beside.size() - 1, "Delete removes the chain (" + std::to_string(S->tracks[pad].clips.size()) + ")");
   app.key({true, false, Key::Z, kPrimary});
   app.key({true, false, Key::Z, kPrimary});
   app.key({true, false, Key::Z, kPrimary});
-  check(S->tracks[pad].clips.size() == padN && std::fabs(clipOf(pid)->len - 32) < 1e-9, "three undos: back to the original clip");
+  app.key({true, false, Key::Z, kPrimary});
+  check(!beside.empty() && S->tracks[pad].clips.size() == padN && std::fabs(clipOf(pid)->len - 32) < 1e-9, "four undos: back to the original clip");
   // split at the playhead, then glue
   A->select({pid}, false);
   A->locate(16);

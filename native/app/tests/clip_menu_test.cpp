@@ -1991,6 +1991,7 @@ void testSlip(Rig& R) {
 }
 
 #include "timing_checks.h"
+#include "repeat_checks.h"
 // automation goes with the clips, tied and locked clips, rotating (24 Dec 2026, numbers 1, 9, 24 and 16 of the advanced gestures)
 void testMoves(Rig& R) {
   auto start = [&] {
@@ -2382,7 +2383,7 @@ void testMoves(Rig& R) {
     q = edge("c3", true);
     drag(q, {q.x() + 2 * beat, q.y()}, 0);
     const auto ch = R.S->chainOf("m2");
-    check(same(len("c3"), 6) && ch.size() == 2 && same(R.clip(ch[0])->len, 5) && same(R.clip(ch[1])->start + R.clip(ch[1])->len, 18), "a repeated clip counts as one: its end moves by the same two beats");
+    check(same(len("c3"), 6) && ch.size() == 3 && same(R.clip(ch[0])->len, 4) && same(R.clip(ch[2])->start + R.clip(ch[2])->len, 18), "a repeated clip counts as one: its end moves by the same two beats");
     undo();
     undo();
     check(song() == fresh, "undone");
@@ -2787,14 +2788,8 @@ void testVersions(Rig& R) {
 
 // the facts at the right end of a clip's name strip (arrange/clip_info.h)
 void testClipInfo(Rig& R) {
-  check(ui::clipBarsText(1) == "1 bar" && ui::clipBarsText(4) == "4 bars" && ui::clipBarsText(4.625) == "4.6 bars", "a clip's length: 1 bar, 4 bars, 4.6 bars");
+  check(ui::clipBarsText(1) == "1 bar" && ui::clipBarsText(4) == "4 bars" && ui::clipBarsText(6.25) == "6.25 bars" && ui::clipBarsText(4.6875) == "4.69 bars" && ui::clipBarsText(1.5) == "1.5 bars", "a clip's length: 1 bar, 4 bars, 6.25 bars");
   check(ui::clipGainText(-3) == "\xE2\x88\x92" "3 dB" && ui::clipGainText(2.25) == "+2.3 dB" && ui::clipGainText(0).empty() && ui::clipGainText(-0.02).empty(), "its gain only when it is changed, with a real minus sign");
-  check(ui::clipTimesText(12) == "\xC3\x97" "12" && ui::clipTimesText(9.5) == "\xC3\x97" "9.5", "many repeats are a number");
-  ui::ClipInfo f;
-  f.pass(1, 0.25); f.pass(0, 1); f.pass(2, 0.01); f.times = 1.25;
-  check(f.passes == 2 && f.played[0] == 1 && f.played[1] == 0.25f && !f.asNumber(), "a block for each pass, a sliver is none");
-  f.times = 8.6;
-  check(f.asNumber(), "more than 8.5 passes are a number");
   R.fresh();
   R.A->select({"c1"}, false);
   R.A->view().x0 = 0;
@@ -2881,6 +2876,7 @@ int main(int argc, char** argv) {
     if (only.empty() || only == "stretch") testStretch(R);
     if (only.empty() || only == "slip") testSlip(R);
     if (only.empty() || only == "moves") testMoves(R);
+    if (only.empty() || only == "repeats") testRepeats(R);
     if (only.empty() || only == "ranges") testRanges(R);
     if (only.empty() || only == "versions") testVersions(R);
     if (only.empty() || only == "slices") testLongSlices(R);
@@ -2891,7 +2887,7 @@ int main(int argc, char** argv) {
     if (only.empty() || only == "info") testClipInfo(R);
     if (only == "join") testJoin(R);
     else if (only == "warp") { testWarpTools(R); testWarpLive(R); }
-    else if (only != "generate" && only != "slices" && only != "stretch" && only != "slip" && only != "moves" && only != "ranges" && only != "versions" && only != "names" && only != "timing" && only != "key" && only != "voices" && only != "info") testDock(R);
+    else if (only != "generate" && only != "slices" && only != "stretch" && only != "slip" && only != "moves" && only != "repeats" && only != "ranges" && only != "versions" && only != "names" && only != "timing" && only != "key" && only != "voices" && only != "info") testDock(R);
     if (only.empty() || only == "generate") testGenerate(R);
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);

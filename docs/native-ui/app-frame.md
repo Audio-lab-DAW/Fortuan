@@ -46,6 +46,10 @@ tools/native-app/splash-wall/README.md. The turning axolotl of the earlier splas
 - **The swap:** when the app really closes, the NEW program is started from the unpacked folder with `--update-finish`. It waits until the old
   process is gone, copies the new files beside the old ones, renames them into place, and opens the app. Any failure puts the old files back and
   opens the old app. The next start tells the result once. On Windows only the package's own entries are replaced.
+- **The icon** (Ilja, 26 Dec 2026): `frame/icon_refresh.*` runs after the swap, before the app opens, and once at start for a copy that an installer or a
+  hand put there. The Dock keeps drawn icons in its own file (`com.apple.dock.iconcache` in the user's cache folder), which outlives a restart of the
+  Dock: the file goes and the Dock starts again. On Windows Explorer is told first, then the pinned, desktop and Start menu shortcuts are written once
+  more; the other order leaves the taskbar on the old icon. Once per icon: `<settings>/icon-shown` against `FN_ICON_ID` (a hash of `icon.ico`).
 - **The window** (Ilja, 11 Dec 2026): boxes Installed, Newest and, apart, Last checked (`updates.checked`); short points of what is new; the size of the app
   (measured once on a worker when the window opens) and of the download in small print; the logo is `ui::drawFortuanLogo` (arrange/fortuan_logo.h), the one the whole app uses.
 - **Going back:** Help > Revert to Older Version (or the same button in the update window) is a menu of the builds before this one: a line each, the

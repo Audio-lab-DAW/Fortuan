@@ -44,6 +44,7 @@ struct ProcessContext {
     int64_t samplePos = 0;
     double beat = NAN;        // the song's beat at samplePos; NAN: counted from samplePos at this tempo
     bool playing = true;
+    bool offline = false;     // an export or a recording made in the background: no block is late
     double beats() const { return std::isfinite(beat) ? beat : (double)samplePos / sampleRate * tempo / 60.0; }
 };
 
@@ -168,6 +169,10 @@ public:
     virtual RunState runState() const { return RunState(); }
     // the plug-in asked the host to reload it (VST3 restartComponent kReloadComponent): deactivate and set up again
     virtual bool takeReloadAsked() { return false; }
+    // it ran in a process of its own, and that one ended (engine/plug/apart.h): silent from now on
+    virtual bool dead() const { return false; }
+    virtual bool stuck() const { return false; }   // dead, or not back from its last block; the audio thread asks
+    virtual bool revive(const std::vector<uint8_t>& state, std::string& err) { (void)state; err = "it can not be loaded again"; return false; }
 };
 
 struct ScanResult {

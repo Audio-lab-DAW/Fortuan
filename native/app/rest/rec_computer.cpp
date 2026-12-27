@@ -5,6 +5,7 @@
 // (setting rec.computer.song keeps it audible). After Stop: silence trimmed off both ends, the clip named "Computer audio 17:42"
 // on the track "Computer audio" (made the first time, marked sar), and a WAV of it in the Sample browser folder
 // <settings>/Computer recordings. The same command stops it; R stops it too.
+#include <cstdlib>
 #include <cmath>
 #include <ctime>
 #include <filesystem>
@@ -79,7 +80,8 @@ bool recComputerStart(AppCore& app) {
     const song::Clip* last = &tr.clips[0];
     for (const song::Clip& c : tr.clips) if (c.start >= last->start) last = &c;
     std::error_code ec;
-    const fs::path dir = fs::path(ap->host().settingsDir()) / "Computer recordings";
+    const char *own = std::getenv("FORTUAN_SYSTEM"), *home = std::getenv("HOME");  // Fortuan OS: its Recordings folder
+    const fs::path dir = own && *own && home ? fs::path(home) / "Recordings" : fs::path(ap->host().settingsDir()) / "Computer recordings";
     fs::create_directories(dir, ec);
     std::string nm = last->name;
     for (char& ch : nm) if (ch == ':' || ch == '/' || ch == '\\') ch = '-';

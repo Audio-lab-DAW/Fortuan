@@ -580,6 +580,23 @@ MOVERS = {
  ],
 }
 
+# Rated great or okay on drums on 26 Dec 2026, in Fractal, Lattice, Prism and Bitcrusher
+DRUMS = {
+ 'crk': [
+  ('m-gate-tight', 'Trance gate|Swung gate, very short', dict(ns=4, l1=100, l2=55, l3=85, l4=65, len=26, shp=35, sm=2.5, sw=62, rl=0, rt=0)),
+ ],
+ 'latt': [
+  ('m-metal-short', 'Plates|Metal room, short', dict(edge='Free', grid='16x16', gshape='Rectangle 2:1', knote='D2', loss=.6, hiloss=25, stiff=80, mix=40, gain=-4)),
+ ],
+ 'prism': [
+  ('m-laser-boing', 'Lasers|Boing on eighths, laser tail', dict(amt=256, band='All', dir='Down', fb=15, mix=65, pitch=365, sdepth=3, spread=29, sync='1/8', tone=14000, trans=0, xhi=3000, xlo=150)),
+  ('m-zap-drop', 'Lasers|Low zap on sixteenths', dict(amt=88, band='All', dir='Down', fb=0, mix=80, pitch=109, sdepth=2, spread=75, sync='1/16', tone=7000, trans=61, xhi=3000, xlo=225)),
+ ],
+ 'crush': [
+  ('m-console-fold', 'Lo-fi|Game console, folded and dark', dict(aa=13601, bits=8, dith=0, drive=0, jit=0, mix=70, out=0, post=5947, rate=11, shape='fold')),
+ ],
+}
+
 # Resonant Matter made no sound as an effect before 1.853, so its older presets had no Level yet: at 0 dB a chord drives the body far
 # into its limiter. {type: {preset: {what it lacks}}}, only added where the preset has no such setting
 LACKS = {'rmat': {'default': dict(lv=-13.5), 'drumlooptobell': dict(lv=-11.5), 'Drum Loop to Bell': dict(lv=-11.5)}}
@@ -592,7 +609,7 @@ def main():
     assert json.dumps(cat, separators=(',', ':'), ensure_ascii=False) == text, 'catalog.json is not in its plain one-line form'
     added = filled = 0
     for d in cat['fx']:
-        more = MORE.get(d['type'], []) + WINNERS.get(d['type'], []) + MOVERS.get(d['type'], [])
+        more = MORE.get(d['type'], []) + WINNERS.get(d['type'], []) + MOVERS.get(d['type'], []) + DRUMS.get(d['type'], [])
         if not more:
             continue
         have = {p['id'] for p in d['presets']}

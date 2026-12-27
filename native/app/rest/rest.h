@@ -54,6 +54,8 @@ std::string kickBassVerdict(double kickHz, double bassHz, double* fixSemis);
 
 // ---- part C (files_c.cpp, dawproject.h)
 bool importDawprojectFile(AppCore& app, const std::string& path, std::string& err);  // opens it as a new song
+// a project of another app (imports/): a new song made from it, then a window that says how close each part came
+bool openOtherApp(AppCore& app, const std::string& path);
 std::vector<std::pair<std::string, double>> oscDecode(const std::string& packet);      // address, first number (1 when none)
 bool oscApply(AppCore& app, const std::string& addr, double v);
 std::string hmacHex(const std::string& key, const std::string& msg);                   // HMAC-SHA256, lower-case hex

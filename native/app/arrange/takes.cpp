@@ -41,15 +41,21 @@ bool sounds(const Value& c, bool notes) {  // something to keep as a take
 bool over(const Value& c, double a, double b) { return startOf(c) < b - kTol && startOf(c) + lenOf(c) > a + kTol; }
 Value untag(const Value& c) { return without(without(without(c, "ltTk"), "ltPass"), "ltD"); }
 Value relative(const Value& c, double a) {
-  return with(without(without(without(without(untag(c), "id"), "rg"), "rgL"), "link"), "start", N(r6(startOf(c) - a)));
+  return with(without(without(without(without(without(untag(c), "id"), "rg"), "rgL"), "rgO"), "link"), "start", N(r6(startOf(c) - a)));
 }
 
-// the parts of `c` before a, in a..b and after b
-void cut(const Value& c, double a, double b, std::vector<Value>& in, std::vector<Value>& out, const Tempo& m) {
+// the parts of `c` before a, in a..b and after b. chain: those of a repeat stay in their chain (settleChains comes after)
+void cut(const Value& c, double a, double b, std::vector<Value>& in, std::vector<Value>& out, const Tempo& m, bool chain = false) {
   if (!over(c, a, b)) { out.push_back(c); return; }
   Value k = c, l, r;
-  if (song::Song::cutClip(k, a, l, r, m)) { out.push_back(l); k = r; }
-  if (song::Song::cutClip(k, b, l, r, m)) { out.push_back(r); k = l; }
+  auto at = [&](double x) {
+    const double loc = x - startOf(k);
+    if (loc <= 0.01 || loc >= lenOf(k) - 0.01) return false;
+    (chain ? song::cutRepeatBy : song::cutClipBy)(k, loc, l, r, m);
+    return true;
+  };
+  if (at(a)) { out.push_back(l); k = r; }
+  if (at(b)) { out.push_back(r); k = l; }
   in.push_back(k);
 }
 
@@ -254,9 +260,13 @@ int add(song::Song& s, int ti, const std::vector<NewTake>& in, const char* label
     if (at >= 0) sync(sets[(size_t)at], clips, was, s.tempo);
     // older clips under the recording
     std::vector<Value> keep, under;
+    std::set<std::string> rgs;  // repeated clips: what is left before and after the recording stays one
     for (const Value& c : clips) {
-      if (!c.get("ltTk").isStr() && sounds(c, notes)) cut(c, A, B, under, keep, s.tempo); else keep.push_back(c);
+      if (c.get("ltTk").isStr() || !sounds(c, notes)) { keep.push_back(c); continue; }
+      if (const std::string rg = text(c.get("rg")); !rg.empty() && over(c, A, B)) rgs.insert(rg);
+      cut(c, A, B, under, keep, s.tempo, true);
     }
+    song::settleChains(keep, rgs, s.tempo);
     if (at < 0 && under.empty() && in.size() == 1) {
       for (Value c : in[0].clips) {
         if (text(c.get("id")).empty()) c = with(c, "id", Value::str(fm::edits::newId()));

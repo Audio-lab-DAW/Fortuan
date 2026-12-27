@@ -47,13 +47,6 @@ using namespace Steinberg::Vst;
 
 namespace al {
 
-static HostApplication& hostApp() {
-    static HostApplication app;
-    static bool set = false;
-    if (!set) { PluginContextFactory::instance().setPluginContext(&app); set = true; }
-    return app;
-}
-
 // What the plug-in tells the host: a control was moved in its own window, or it must be restarted.
 struct Handler : public IComponentHandler, public IComponentHandler2 {
     ParameterChangeTransfer* transfer = nullptr;
@@ -124,6 +117,24 @@ struct FrameLoop : public Steinberg::Linux::IRunLoop {
     uint32 PLUGIN_API release() override { return 1000; }
 };
 #endif
+
+// The host as a plug-in's factory and parts see it. On Linux it also lends its loop to plug-ins that want timers and connections
+// before they have a window (Serum 2 asks the factory's host for it, as JUCE's host gives it)
+struct HostApp : public HostApplication {
+#ifdef __linux__
+    FrameLoop& loop = *new FrameLoop;   // never destroyed, as the plug-ins' own statics may outlive main()
+    tresult PLUGIN_API queryInterface(const TUID iid, void** obj) override {
+        if (FUnknownPrivate::iidEqual(iid, Steinberg::Linux::IRunLoop::iid)) return loop.queryInterface(iid, obj);
+        return HostApplication::queryInterface(iid, obj);
+    }
+#endif
+};
+static HostApplication& hostApp() {
+    static HostApp app;
+    static bool set = false;
+    if (!set) { PluginContextFactory::instance().setPluginContext(&app); set = true; }
+    return app;
+}
 
 // The plug-in's window asks to be resized through this.
 struct Frame : public IPlugFrame {
@@ -811,6 +822,7 @@ public:
         std::string err;
         auto mod = VST3::Hosting::Module::create(path, err);
         if (!mod) { r.error = err.empty() ? "the bundle could not be loaded" : err; return r; }
+        mod->getFactory().setHostContext(static_cast<IHostApplication*>(&hostApp()));
         PluginInfo araInfo = araScan(*mod);
         for (auto& c : mod->getFactory().classInfos()) {
             if (c.category() != kVstAudioEffectClass) continue;
@@ -832,6 +844,7 @@ public:
         inst->module = VST3::Hosting::Module::create(info.path, err);
         if (!inst->module) { if (err.empty()) err = "the bundle could not be loaded"; return nullptr; }
         auto factory = inst->module->getFactory();
+        factory.setHostContext(ctx);   // before anything is made: Serum 2 for Linux gives nothing without it
         bool found = false;
         char b[400];
         auto& L = inst->createLines;

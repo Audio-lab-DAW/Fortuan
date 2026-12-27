@@ -375,7 +375,7 @@ draws them and holds their short moves (`MovingButton`), `arrange/live_moves.cpp
 | Messages | bell | rings once for an error; rings again every few seconds only for `ui::kMustSee` (a song that could not be saved or loaded) until the list is opened |
 | Time Machine | clock with an arrow back | its hands run back once when the song changes, under the pointer, and when another version is picked in its window |
 | Snap | magnet | two pieces jump to it in 0.16 s when what is dragged snaps to another place |
-| Browser | books on a shelf | a book slides out while the Browser is open, a little under the pointer |
+| Browser | books on a shelf | the last book comes out and opens while the Browser is open; under the pointer the shelf is seen from above, higher or lower with the pointer; a wave runs over the open page while the Browser plays a sound (Ilja, 27 Dec 2026) |
 | Archive | box | the lid lifts under the pointer; something goes in when a track or an automation is archived |
 
 - At rest there is no frame. What moves by itself waits on the platform (`Host::callLater`, `AppCore::nowAndThen`), never on
