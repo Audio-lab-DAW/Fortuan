@@ -834,16 +834,16 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   });
   {
     frame::CommandDef d;
-    d.id = "plugins.list"; d.title = "Plug-ins…"; d.group = "View"; d.keywords = "vst vst3 clap au plugin scan ara melodyne";
+    d.id = "plugins.list"; d.title = "Plug-ins…"; d.group = "View"; d.keywords = "vst vst3 clap lv2 au plugin scan ara melodyne";
     d.run = [this] { plug::openPluginsWindow(fUi, *fPlug, [this](const plug::Found& p) { addPlugin(p); }); };
     fFrame->cmds.add(std::move(d));
     frame::CommandDef b;
-    b.id = "plugins.add"; b.title = "Add a plug-in…"; b.group = "Insert"; b.keywords = "vst vst3 clap au plugin effect instrument browser";
+    b.id = "plugins.add"; b.title = "Add a plug-in…"; b.group = "Insert"; b.keywords = "vst vst3 clap lv2 au plugin effect instrument browser";
     b.run = [this] { browserRoom(); fDevices->openPluginBrowser(false); };
     fFrame->cmds.add(std::move(b));
     fDevices->browser()->onScan = [this] { fFrame->cmds.run("plugins.scan"); };
     frame::CommandDef s;
-    s.id = "plugins.scan"; s.title = "Look for new plug-ins"; s.group = "View"; s.keywords = "vst vst3 clap au plugin scan rescan";
+    s.id = "plugins.scan"; s.title = "Look for new plug-ins"; s.group = "View"; s.keywords = "vst vst3 clap lv2 au plugin scan rescan";
     s.run = [this] {
       fPlug->look([this](const std::string& err) { if (err.empty()) tellPlugins(true); else fUi.notify("Plug-ins: " + err, 2); });
     };

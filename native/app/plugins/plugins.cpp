@@ -36,6 +36,7 @@ std::string baseName(const std::string& p) {
   size_t i = p.find_last_of("/\\");
   std::string b = i == std::string::npos ? p : p.substr(i + 1);
   if (b.size() > 5 && (lower(b.substr(b.size() - 5)) == ".vst3" || lower(b.substr(b.size() - 5)) == ".clap")) b.resize(b.size() - 5);
+  else if (b.size() > 4 && lower(b.substr(b.size() - 4)) == ".lv2") b.resize(b.size() - 4);
   return b;
 }
 bool okOf(const Json& a) { auto* o = a.find("ok"); return o && o->boolean(); }
@@ -61,10 +62,11 @@ const char* failKindName(Failed::Kind k) {
 
 std::string formatOf(const std::string& path) {
   if (path.compare(0, 3, "au:") == 0) return "au";
-  return path.size() > 5 && lower(path.substr(path.size() - 5)) == ".clap" ? "clap" : "vst3";
+  const auto ends = [&](const std::string& e) { return path.size() > e.size() && lower(path.substr(path.size() - e.size())) == e; };
+  return ends(".clap") ? "clap" : ends(".lv2") || ends("manifest.ttl") ? "lv2" : "vst3";  // (an LV2 folder may have any name: then its manifest stands for it)
 }
 bool forWindows(const std::string& path) { return path.find("/yabridge/") != std::string::npos; }
-const char* formatName(const std::string& f) { return f == "au" ? "AU" : f == "clap" ? "CLAP" : "VST3"; }
+const char* formatName(const std::string& f) { return f == "au" ? "AU" : f == "clap" ? "CLAP" : f == "lv2" ? "LV2" : "VST3"; }
 bool apartHere() {
 #ifdef __linux__
   return true;
@@ -74,9 +76,9 @@ bool apartHere() {
 }
 std::vector<std::string> formatsHere() {
 #ifdef __APPLE__
-  return {"vst3", "clap", "au"};
+  return {"vst3", "clap", "au", "lv2"};
 #else
-  return {"vst3", "clap"};
+  return {"vst3", "clap", "lv2"};
 #endif
 }
 

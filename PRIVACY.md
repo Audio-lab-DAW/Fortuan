@@ -28,7 +28,7 @@ An AI helps to group the answers, and one may be quoted without saying who wrote
 
 ## Other programs and services
 
-Plug-ins you install yourself (VST3, CLAP) are other companies' programs and follow their own policies.
+Plug-ins you install yourself (VST3, CLAP, LV2) are other companies' programs and follow their own policies.
 
 The services' own policies: [GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement),
 [Hugging Face](https://huggingface.co/privacy), [Anthropic](https://www.anthropic.com/legal/privacy), [Google](https://policies.google.com/privacy),

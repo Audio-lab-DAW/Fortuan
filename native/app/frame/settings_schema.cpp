@@ -252,6 +252,7 @@ std::vector<SettingTab> build() {
   t.push_back({"plugins", "Plug-ins", {
     T("plugins.vst3", "Use VST3 plug-ins", true, "", "vst plugin format"),
     T("plugins.clap", "Use CLAP plug-ins", true, "", "clap plugin format"),
+    T("plugins.lv2", "Use LV2 plug-ins", true, "", "lv2 plugin format linux"),
 #ifdef __APPLE__
     T("plugins.au", "Use Audio Units", true, "", "au audio unit component plugin format"),
 #endif
@@ -261,7 +262,7 @@ std::vector<SettingTab> build() {
     T("plugins.apart", "Keep plug-ins apart from Fortuan", true, "One that crashes stops alone and is loaded again. For plug-ins loaded from now on", "crash sandbox process separate bridge"),
 #endif
     T("plugins.windowsFollow", "Open a plug-in's window with its track", true, "Its window opens by itself when its track is shown. One you closed stays closed", "vst window open automatically auto follow track"),
-    T("plugins.everyFormat", "Show a plug-in once for each format", false, "Off: a plug-in in several formats shows once, VST3 first", "duplicate double vst au clap"),
+    T("plugins.everyFormat", "Show a plug-in once for each format", false, "Off: a plug-in in several formats shows once, VST3 first", "duplicate double vst au clap lv2"),
     T("audio.araClips", "ARA plug-ins edit audio clips", true, "Melodyne and other ARA plug-ins see the track's clips, play them and keep their edits in the song. Off: they work as plain effects", "melodyne ara pitch vocalign spectralayers"),
     T("plugins.onlineLogos", "Look online for makers' logos", true, "Gets a known maker's icon from its web site once, and newer plug-in lists from GitHub. Nothing about you is sent. Off: no site is visited", "logo picture image internet web online vst icon"),
     T("plugins.presets", "Show plug-ins' presets in browser", true, "Opens each plug-in that lists its presets once, out of sight. Never while a song plays", "preset vst list bank patch factory"),

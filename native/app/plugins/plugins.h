@@ -35,8 +35,8 @@ struct Found {
   std::string name, vendor, version, path, uid, cats;
   bool inst = false, fx = false, ara = false;
 };
-std::string formatOf(const std::string& path);         // "vst3", "clap" or "au" (its path is "au:" and a code)
-const char* formatName(const std::string& format);     // "VST3", "CLAP", "AU"
+std::string formatOf(const std::string& path);         // "vst3", "clap", "lv2" or "au" (its path is "au:" and a code)
+const char* formatName(const std::string& format);     // "VST3", "CLAP", "LV2", "AU"
 bool forWindows(const std::string& path);              // a Windows plug-in through yabridge (Fortuan OS): a test, marked yellow
 bool apartHere();                                      // plug-ins can run in processes of their own (Linux)
 std::vector<std::string> formatsHere();                // those this system has, the one to prefer first

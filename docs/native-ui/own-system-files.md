@@ -5,7 +5,7 @@ FU2 FS1 FD2 SH2 FB2 VK2 PG3 PM2 PC2 PS2). The app's part is `native/app/os/` (Li
 `FORTUAN_SYSTEM`; the system's part is `tools/own-system/system/usr/lib/fortuan-system/` (drives, share, phone-page, plugins).
 
 ## Folders
-`~/Songs`, `Samples`, `Recordings`, `Exports`, `Plug-ins`: made at every start if they are missing. `~/.vst3` and `~/.clap` are
+`~/Songs`, `Samples`, `Recordings`, `Exports`, `Plug-ins`: made at every start if they are missing. `~/.vst3`, `~/.clap` and `~/.lv2` are
 links to Plug-ins, so the plug-in scanner needs no setting. Everything lies in the system's data folder and survives updates.
 
 ## Drives
@@ -37,7 +37,7 @@ with six random letters that takes files and shows nothing. Both see only the fi
 start, and Live switches it off.
 
 ## Plug-ins
-- `plugins add`: .vst3 and .clap, also out of .zip, .tar.* and .deb; the file itself says which computer it is for.
+- `plugins add`: .vst3, .clap and .lv2, also out of .zip, .tar.* and .deb; the file itself says which computer it is for.
 - `plugins get`: the shelf (list in the tool). The newest release is asked from its maker's page on GitHub, and the file must have
   the checksum published there.
 - `plugins windows on`: Wine 9.0 (Ubuntu 24.04's packages) and yabridge 5.1.1, each with a pinned checksum, into `~/.local/share/fortuan-windows`. A test: yellow in the lists.

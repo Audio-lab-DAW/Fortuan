@@ -302,7 +302,7 @@ BrowserDrawer::BrowserDrawer() {
   fBRecent = tools->add<FaceButton>(FaceButton::Key, "clock", "Recent", [this] { setOnly(Recents); });
   fBRecent->tip = "Show only the devices you added last, the newest first";
   fBPlug = tools->add<FaceButton>(FaceButton::Key, "plug", "Plug-ins", [this] { setOnly(Plugins); });
-  fBPlug->tip = "Show only the plug-ins of this computer (VST3, CLAP, AU)";
+  fBPlug->tip = "Show only the plug-ins of this computer (VST3, CLAP, LV2, AU)";
   const char* kinds[3] = {"All devices", "Of instruments", "Of effects"};
   const char* kindPics[3] = {"all", "keys", "knob"};
   fKinds = tools->add<ChoiceBox>(6);

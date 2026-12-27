@@ -39,11 +39,7 @@ namespace al {
 namespace {
 std::mutex gPostM;
 std::function<void(std::function<void()>)> gPost;
-void postMain(std::function<void()> f) {
-    std::function<void(std::function<void()>)> p;
-    { std::lock_guard<std::mutex> g(gPostM); p = gPost; }
-    if (p) p(std::move(f));
-}
+void postMain(std::function<void()> f) { postPluginMain(std::move(f)); }
 
 thread_local bool tAudio = false;   // this thread is inside a plug-in's audio call
 struct AudioMark { bool was = tAudio; AudioMark() { tAudio = true; } ~AudioMark() { tAudio = was; } };
@@ -756,6 +752,11 @@ void setPluginMainPost(std::function<void(std::function<void()>)> post) {
     RunLoop::setPost(post);
 #endif
     std::lock_guard<std::mutex> g(gPostM); gPost = std::move(post);
+}
+void postPluginMain(std::function<void()> f) {
+    std::function<void(std::function<void()>)> p;
+    { std::lock_guard<std::mutex> g(gPostM); p = gPost; }
+    if (p) p(std::move(f));
 }
 PluginFormat* clapFormat() { static ClapFormat f; return &f; }
 

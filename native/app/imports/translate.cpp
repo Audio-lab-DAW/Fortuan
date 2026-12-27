@@ -443,7 +443,7 @@ void plugin(const FDevice& d, Ctx& c) {
   }
   if (!hit) {
     c.note(d.plugFormat == "vst3" ? "VST3 plug-ins not installed here are left out"
-                                  : "VST2 and Audio Unit plug-ins not loaded: Fortuan hosts VST3 and CLAP");
+                                  : "VST2 and Audio Unit plug-ins not loaded: Fortuan hosts VST3, CLAP and LV2");
     if (d.instrument) {
       Dev k("keys", true);
       if (k) { c.out.push_back(k.made(d)); return c.say(Grade::StandIn, d); }

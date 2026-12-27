@@ -56,7 +56,7 @@ std::string folder(const std::string& id) {
 void makeFolders() {
   std::error_code ec;
   for (const Folder& f : folders()) fs::create_directories(f.path, ec);
-  for (const char* n : {".vst3", ".clap"}) {  // where plug-ins look for themselves, and where their own installers write
+  for (const char* n : {".vst3", ".clap", ".lv2"}) {  // where plug-ins look for themselves, and where their own installers write
     const fs::path p = fs::path(env("HOME")) / n;
     if (fs::is_symlink(p, ec)) continue;
     if (fs::is_directory(p, ec)) {  // an earlier Fortuan OS: what is in it moves along
@@ -71,7 +71,7 @@ void makeFolders() {
 }
 Kind kindOf(const std::string& path, bool dir) {
   const std::string e = endOf(path);
-  if (e == ".vst3" || e == ".clap") return Kind::Plugin;
+  if (e == ".vst3" || e == ".clap" || e == ".lv2") return Kind::Plugin;
   if (dir) return Kind::Folder;
   if (e == ".421") return Kind::Song;
   for (const char* s : {".wav", ".aif", ".aiff", ".flac", ".mp3", ".ogg", ".m4a", ".aac", ".caf", ".opus", ".w64"}) if (e == s) return Kind::Sound;
