@@ -141,7 +141,7 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: write
-      actions: read
+      actions: write   # to start the workflow of the Mac app
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ inputs.release_tag }}
@@ -166,6 +166,8 @@ jobs:
             [ "$n" -gt 0 ] || break; sleep 30
           done
           again python3 tools/native-app/release_page.py --repo "$GITHUB_REPOSITORY" --tag "$TAG" | tee -a "$GITHUB_STEP_SUMMARY"
+          # the Mac app that finds a place for it: it needs the four files above, so it comes last
+          gh workflow run own-system-mac-app.yml --repo "$GITHUB_REPOSITORY" --ref main -f release_tag="$TAG" || echo "::warning title=Mac app::not started. Start it by hand: Actions, Own system, Mac app, Run workflow, release_tag $TAG"
 
   # The same way an installed copy goes: the image asks the public page, fetches the new version and restarts into it.
   page:
