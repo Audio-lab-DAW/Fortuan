@@ -229,7 +229,7 @@ do {
     do { try mustBeEmpty(own) } catch { forgetRecord(); throw error }  // once more, right before: somebody may have been in it meanwhile
     say("Dividing the part FORTUAN", 0.4)
     let (code, words) = run(command)
-    print(words)
+    print(words); print("diskutil ended with \(code)")
     say("Looking again", 0.6)
     // read again, whatever diskutil said: it has said "finished" when it was not
     var after: Inventory?, bad: [String] = []
@@ -237,10 +237,12 @@ do {
       if turn > 0 { sleep(3) }
       after = (try? disks())?.0
       bad = after.map { splitProblems(before: before, after: $0, now) } ?? []
-      if after != nil && (bad.isEmpty || (code != 0 && turn >= 2)) { break }
+      // an error code with the disk as it was: nothing more will come. In every other case macOS may still be busy with the parts
+      if let a = after, bad.isEmpty || (code != 0 && turn >= 2 && a.disk(home.id)?.parts == home.parts) { break }
     }
     guard let after = after else { throw Reason(stringLiteral: "The part was divided, but macOS does not show its disks now. Restart the Mac and open Fortuan OS again.") }
     if !bad.isEmpty {
+      print("as macOS shows it: \(after.disk(home.id)?.parts ?? [])")
       let why = words.split(separator: "\n").last(where: { $0.contains("rror") }).map(String.init) ?? ""
       if after.disk(home.id)?.parts == home.parts { forgetRecord(); throw Reason(stringLiteral: "macOS could not divide the part. The disk is as it was. \(why)") }
       let there = after.disk(home.id)?.parts ?? []

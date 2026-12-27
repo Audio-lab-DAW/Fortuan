@@ -180,6 +180,9 @@ final class PlacesTests: XCTestCase {
     var good = i; good.disks[0].parts.removeLast()
     for (n, q) in newParts(100_084_875_264).enumerated() { good.disks[0].parts.append(Part(id: "disk0s\(n + 3)", content: "Microsoft Basic Data", name: q.name, size: q.size - (n == 2 ? 268_435_456 : 0), uuid: "N\(n)")) }
     XCTAssertEqual(splitProblems(before: i, after: good, p), []); XCTAssertNotNil(madeParts(good.disks[0]))
+    var kept = good; kept.disks[0].parts[2].uuid = i.disks[0].parts[2].uuid  // macOS keeps the old part's number for the first new one
+    XCTAssertEqual(splitProblems(before: i, after: kept, p), [])
+    kept.disks[0].parts[3].uuid = kept.disks[0].parts[2].uuid; XCTAssertNotEqual(splitProblems(before: i, after: kept, p), [])
     XCTAssertEqual(places(good).filter { $0.no == nil }.map { $0.name }, ["Room for Fortuan"])  // a second start goes on
     let wrong: [(inout Inventory) -> Void] = [
       { $0 = i }, { $0.disks[0].parts[0].size += 512 }, { $0.disks[0].parts.remove(at: 0) }, { $0.disks[0].parts[1].size -= 4096 }, { $0.disks[0].parts[1].uuid = "B" }, { $0.disks[0].parts[1].id = "disk0s9" },

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tries fortuan-os-disk on disk images: a stand-in for the MacBook's own disk and a stand-in for a stick. Never a real disk:
 # the trial build refuses those. Needs a Mac and sudo; made for GitHub's Macs.
-#   [ONLY=beside|given|back|stick] test/disk_images.sh [Fortuan-OS-MacBook.img.xz]      without a file a made-up image is used
+#   [ONLY=beside|given|later|more|cut|back|stick] [CUTS="0 0.7 2 5"] test/disk_images.sh [Fortuan-OS-MacBook.img.xz]      without a file a made-up image is used
 set -uo pipefail
 cd "$(dirname "$0")/.."
 W=$(mktemp -d); FAILS=0; HELD=()
@@ -54,7 +54,7 @@ filled() {  # disk: every file, and the part Fortuan OS moves into
   local at=$W/m; open_part "$1" FORTUANMAC
   is "every file is there" "$(cd "$W/z" && find . -type f | while read -r f; do cmp "$f" "$at/$f" || echo "$f"; done)" ""
   is "it names the part to move into" "$(cat "$at/fortuan/first.txt")" "$(diskutil info "$(diskutil list "$1" | awk '/FORTUAN /{print $NF}')" | awk '/Partition UUID/{print $NF}')"
-  is "no files of the Mac's own kind" "$(find "$at" -name '._*' 2>/dev/null | head -3)" ""
+  is "no files of the Mac's own kind" "$(find "$at" -name '._*' -not -path '*/.Trashes/*' 2>/dev/null | head -3)" ""
   shut_part; open_part "$1" FORTUAN; echo "in FORTUAN:"; ls -la "$at"; shut_part
 }
 
@@ -114,8 +114,6 @@ is "the song is still there" "$(shasum -a 256 <"$V/song.421")" "$WAS"
 drop "$D"
 
 fi
-if [ "${ONLY:-given}" = given ]; then
-echo "== into a part FORTUAN that was made by hand, on a disk like Ilja's MacBook (251 GB: macOS 150.6, FORTUAN 100.1)"
 attach_raw() {  # name: in blocks of 4096 bytes, as the MacBook's own disk
   D=$(hdiutil attach -nomount -blocksize 4096 -imagekey diskimage-class=CRawDiskImage "$W/$1.raw" | awk 'NR==1{print $1}'); D=${D#/dev/}; HELD+=("$D")
 }
@@ -123,8 +121,18 @@ block() { sudo dd if="/dev/r$1" bs=4096 count=1 2>/dev/null; }
 given() {  # name format: such a disk in $D, macOS's volumes mounted with a song on them, Fortuan's part in $PART
   mkfile -n 251g "$W/$1.raw"; attach_raw "$1"; diskutil partitionDisk "$D" GPT APFS "Macintosh HD" 150600m "$2" FORTUAN R >/dev/null; sleep 1
   C=${D}s2; PART=${D}s3; BOX=$(diskutil info -plist "$C" | plutil -extract APFSContainerReference raw -)
-  diskutil apfs addVolume "$BOX" APFS "Data$1" >/dev/null; V=/Volumes/Data$1; F=$(diskutil info -plist "$PART" | plutil -extract MountPoint raw -)
+  diskutil apfs addVolume "$BOX" APFS "Data$1" >/dev/null; V=/Volumes/Data$1
   dd if=/dev/urandom of="$V/song.421" bs=1m count=60 2>/dev/null; WAS=$(shasum -a 256 <"$V/song.421")
+}
+into() {  # part: mounted at $W/f by the kernel's driver, since the Finder's own gives up on such parts on GitHub's Macs
+  local n; mkdir -p "$W/f"
+  for n in $(seq 10); do sudo umount "$W/f" 2>/dev/null; diskutil unmount "$1" >/dev/null 2>&1; sudo mount -t msdos -o nobrowse "/dev/$1" "$W/f" && return 0; sleep 2; done
+  no "the trial cannot open $1"; exit 1
+}
+out() { local n; for n in $(seq 10); do sudo umount "$W/f" && return 0; sleep 1; done; no "the trial cannot close $W/f"; exit 1; }
+put() {  # file: with "mine" in it, and it is really on the part, or the trial would prove nothing
+  sudo mkdir -p "$(dirname "$W/f/$1")"; echo mine | sudo tee "$W/f/$1" >/dev/null; sync
+  if [ "$(cat "$W/f/$1")" != mine ] || [ "$(df "$W/f" | awk 'END{print $1}')" != "/dev/$PART" ]; then no "the trial cannot put $1 into $PART"; exit 1; fi
 }
 macs() { table "$D" | awk '$3==1||$3==2'; diskutil info "$C" | grep "Partition UUID"; diskutil info "${D}s1" | grep "Partition UUID"; diskutil apfs list "$BOX" | grep "Capacity Ceiling"; }
 good() {  # every other part as before, and Fortuan's three where the one was
@@ -137,27 +145,31 @@ good() {  # every other part as before, and Fortuan's three where the one was
   is "and no other" "$(block "$D" | xxd -p -s 462 -l 48 -c 48)" "$(printf '0%.0s' $(seq 96))"
   filled "$D"
 }
+if [ "${ONLY:-given}" = given ]; then
+echo "== into a part FORTUAN that was made by hand, on a disk like Ilja's MacBook (251 GB: macOS 150.6, FORTUAN 100.1)"
 block disk0 | xxd -s 446 -l 66; echo "(the first block of this Mac's own disk, read as the program reads it)"
-given yours FAT32; is "its blocks are the MacBook's" "$(diskutil info -plist "$D" | plutil -extract DeviceBlockSize raw -)" 4096; MACS=$(macs); B4=$(table "$D"); diskutil list "$D"; inside look
+given yours FAT32; is "its blocks are the MacBook's" "$(diskutil info -plist "$D" | plutil -extract DeviceBlockSize raw -)" 4096; MACS=$(macs); B4=$(table "$D"); diskutil list "$D"; inside look; diskutil info "$PART" | grep "Partition UUID"
 P=$(inside plan part "$PART" 0); [ ${#P} = 24 ] && ok "a plan" || no "a plan: $P"
 has "a wrong plan is refused" "$(inside fill "$PART" "$ZIP" "$ZS" 000000000000000000000000)" "has changed since"
 has "macOS's part is refused" "$(inside fill "$C" "$ZIP" "$ZS" "$P")" "not there any more"
 has "a damaged download is refused" "$(inside fill "$PART" "$ZIP" "${ZS//[0-9]/a}" "$P")" "damaged"
 has "the real program refuses the disk image" "$(sudo "$R" fill "$PART" "$ZIP" "$ZS" "$P")" "Nothing was changed\|not there any more"
-echo mine >"$F/song.421"; has "a file in it is said" "$(inside fill "$PART" "$ZIP" "$ZS" "$P")" "There are files in the part"
-F=$(diskutil info -plist "$PART" | plutil -extract MountPoint raw -); is "it is back in the Finder, with the file" "$(cat "$F/song.421")" mine; rm "$F/song.421"
-echo mine >"$F/.hidden"; has "a hidden file too" "$(inside fill "$PART" "$ZIP" "$ZS" "$P")" "There are files in the part"
-F=$(diskutil info -plist "$PART" | plutil -extract MountPoint raw -); rm "$F/.hidden"
-sudo mkdir -p "$F/.Trashes/501"; echo mine | sudo tee "$F/.Trashes/501/old.421" >/dev/null; has "and one in the Trash" "$(inside fill "$PART" "$ZIP" "$ZS" "$P")" "The Trash holds files"
-F=$(diskutil info -plist "$PART" | plutil -extract MountPoint raw -); sudo rm "$F/.Trashes/501/old.421"
-exec 9<"$F"; has "a part in use is said" "$(cd "$F" && inside fill "$PART" "$ZIP" "$ZS" "$P")" "is open"; exec 9<&-
+say_no() { has "$1" "$(inside fill "$PART" "$ZIP" "$ZS" "$P" 2>&1)" "$2"; }
+into "$PART"; put song.421; out; say_no "a file in it is said" "There are files in the part"
+into "$PART"; is "and it is still there" "$(cat "$W/f/song.421")" mine; sudo rm "$W/f/song.421"; put .hidden; out; say_no "a hidden file too" "There are files in the part"
+into "$PART"; is "and it is still there" "$(cat "$W/f/.hidden")" mine; sudo rm "$W/f/.hidden"; put .Trashes/501/old.421; out; say_no "and one in the Trash" "The Trash holds files"
+into "$PART"; is "and it is still there" "$(cat "$W/f/.Trashes/501/old.421")" mine; sudo rm "$W/f/.Trashes/501/old.421"; put open.421; exec 9<"$W/f/open.421"
+say_no "a part in use is said" "is open"; exec 9<&-; into "$PART"; sudo rm "$W/f/open.421"; out
 is "and nothing has changed" "$(table "$D")" "$B4"
 inside fill "$PART" "$ZIP" "$ZS" "$P" && ok "it is in" || no "it is in"
+diskutil info "${D}s3" | grep "Partition UUID"; echo "(the number of the old part, and of the first new one)"
 diskutil list "$D"; table "$D"; good
 has "a second start can put the files in again" "$(inside look)" "Room for Fortuan"
 PART=$(diskutil list "$D" | awk '/FORTUAN /{print $NF}'); inside fill "$PART" "$ZIP" "$ZS" "$(inside plan part "$PART" 0)" | tail -1; good
 drop "$D"
 
+fi
+if [ "${ONLY:-later}" = later ]; then
 echo "== the power failed earlier, and somebody put files in since then"
 NOTE="/Library/Application Support/Fortuan OS/dividing.txt"
 note() {  # what the program writes down before it divides $PART
@@ -198,6 +210,8 @@ given old FAT32; KIND=msdos; nameless "$PART" newfs_msdos -F 32; diskutil info "
 is "an old note beside a full part without a name: the song stays" "$(song_in "$PART")" mine
 sudo rm -f "$NOTE"; drop "$D"
 
+fi
+if [ "${ONLY:-more}" = more ]; then
 echo "== a second, older list of parts on the disk, as for Windows"
 given mixed FAT32; drop "$D"
 python3 -c 'import sys;f=open(sys.argv[1],"r+b");f.seek(462);f.write(bytes([0,0,0,0,0x0b,0,0,0,1,0,0,0,1,0,0,0]))' "$W/mixed.raw"; attach_raw mixed; diskutil mountDisk "$D" >/dev/null; PART=${D}s3; B4=$(table "$D")
@@ -214,8 +228,10 @@ for _ in $(seq 1200); do grep -q "Dividing" "$W/k.txt" && break; sleep 0.05; don
 for _ in $(seq 300); do grep -q "DONE\|NO:" "$W/k.txt" && break; sleep 1; done
 has "stopping the program does not stop the work" "$(cat "$W/k.txt")" "100 DONE"; good; drop "$D"
 
+fi
+if [ "${ONLY:-cut}" = cut ]; then
 echo "== the same, the power fails while the part is divided"
-for wait in 0 0.7 2 5; do
+for wait in ${CUTS:-0 0.7 2 5}; do
   given "cut${wait/./}" FAT32; MACS=$(macs); sync; sleep 2; P=$(inside plan part "$PART" 0)
   (inside fill "$PART" "$ZIP" "$ZS" "$P" >"$W/c.txt" 2>&1) &
   for _ in $(seq 1200); do grep -q "Dividing" "$W/c.txt" && break; sleep 0.05; done; sleep "$wait"; stop_image "$D"; wait; tail -1 "$W/c.txt"

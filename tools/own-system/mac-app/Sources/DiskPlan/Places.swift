@@ -218,8 +218,9 @@ public func splitProblems(before: Inventory, after: Inventory, _ p: Place) -> [S
   guard case .success(let (a, box, _)) = insideDisk(before), let own = a.parts.first(where: { $0.id == p.target }), let b = after.disk(a.id), b.plugged == a.plugged, b.size == a.size else { return ["The disk was not found again."] }
   var bad: [String] = []
   for old in a.parts where old != own && !b.parts.contains(old) { bad.append("\(old.name.isEmpty ? old.content : old.name) has changed.") }
-  let new = b.parts.filter { n in !a.parts.contains { $0.uuid == n.uuid } }, want = newParts(own.size)
-  if b.parts.contains(where: { $0.uuid == own.uuid }) || b.parts.count != a.parts.count - 1 + want.count { bad.append("The part was not divided.") }
+  // the first new part may keep the number of the one that was divided; what tells them apart is their size and name
+  let rest = a.parts.filter { $0 != own }, new = b.parts.filter { n in !rest.contains { $0.uuid == n.uuid } }, want = newParts(own.size)
+  if b.parts.contains(own) || new.count != want.count || new.dropFirst().contains(where: { $0.uuid == own.uuid }) || Set(new.map { $0.uuid }).count != new.count { bad.append("The part was not divided.") }
   if new.map({ $0.name.uppercased() }) != want.map({ $0.name }) || new.contains(where: { $0.content != "Microsoft Basic Data" || $0.uuid.isEmpty }) { bad.append("The new parts are not as planned.") }
   else if zip(new, want).contains(where: { abs($0.size - $1.size) > gigabyte }) { bad.append("The new parts have another size than planned.") }
   if after.bootContainer != before.bootContainer { bad.append("macOS is not where it was.") }
