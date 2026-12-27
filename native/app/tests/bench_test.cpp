@@ -202,6 +202,7 @@ int main(int argc, char** argv) {
     if (app->needsFrame(now)) { app->draw(surf->getCanvas(), W, H, 1, now); app->frameDone({1.5, 0.8, 1000 / 60.0}); if (now > end - 2) ++late; }
   }
   check(silent == std::vector<bool>({true, false}), "the sound is back a moment after the end");
+  const std::string clip = host.clip, full = b.lastReport();
   {  // Escape ends it at any time, and the heat test (Fortuan OS) reads what fortuan-pace wrote
     silent.clear();
     host.quitAsked = false;
@@ -335,8 +336,8 @@ int main(int argc, char** argv) {
     check(!v.empty() && rep.find("Fortuan Native " + v) != std::string::npos && b.lastReportPath().find("B1 " + v + " ") != std::string::npos,
           "report and its file name the version Fortuan shows (" + v + ")");
   }
+  check(!clip.empty() && clip == full, "the last report is on the clipboard");
   check(fs::exists(b.lastReportPath()), "report file written: " + b.lastReportPath());
-  check(host.clip == rep, "the last report is on the clipboard");
   std::printf("%s: %d failed\n", gFails ? "FAIL" : "PASS", gFails);
   return gFails ? 1 : 0;
 }
