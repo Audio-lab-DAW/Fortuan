@@ -399,7 +399,8 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
 
 ## The playhead in the hand (task PHG, the web app's MPH and LGF D)
 
-- Grab: the ruler's marker (6 points), the line over the tracks (7 points; on automation the point wins), the Map
+- Grab: the ruler's marker (6 points; in the loop's row its ends and band come first), the line over the tracks (7 points; on
+  automation the point wins, on a clip its ends, corners and dots: "Where two grab zones meet"), the Map
   overview (6 points). The song pauses while it is held and plays on from where it is let go
   (`ArrangeScreen::grabPlayhead/dragPlayhead/dropPlayhead`); it snaps to the grid, Shift or Alt = free.
   A double-click on the Map's playhead plays from there.
@@ -540,7 +541,7 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   comes later than what lies low); orange ones squeeze their end. Cmd / Ctrl on the square handles does the same. Every key
   means one thing, also on the marquee's own sides while the handles are off: Shift = finer and off the grid, Alt = both
   sides. A side can repeat the contents instead of stretching them (right-click, A pulled side). The light ends of the blue
-  band change the marquee alone. While one pulls, a dotted outline shows where it was. Pulled across the other side = backwards or upside down. Every handle works on all rows; hidden
+  band, and its edge beside the handles, change the marquee alone (that edge lights up). While one pulls, a dotted outline shows where it was. Pulled across the other side = backwards or upside down. Every handle works on all rows; hidden
   lanes of the tracks only follow in time. A marquee over curves alone, dragged up or down inside, moves them as they are.
   - Everything is worked out from the song as it was at the first handle (`RangeHold`), so going back and forth wears nothing
     out; it starts anew when the song or the range changed otherwise. One undo step a drag.
@@ -820,23 +821,51 @@ On which side of the tracks it stands: "The Map on any side".
   With thin rows (`collapsed`) or without the clips tracks have no height to change, so there a corner is its left or right side.
 - Its numbers are constants at the top of map_box.cpp, one a choice: `kLine`, `kLineRest`, `kLineHot`, `kLit`, `kOutsideDark`, `kInsideLift`,
   `kOffFoot`, `kGripW` / `kGripH` / `kGripMinW` / `kGripMinH`, and for the playhead `kPlayW`, `kPlayLitW`, `kPlayGap`, `kPlayNear`.
-- It never lies on the picture's own outer lines: `kOffFoot` above the lowest one, `ArrOverview::kFootPad` before the right end.
+- Under the last track the way to the picture's foot stands for the Master row (`mapY`, `contentY`), so the lower side follows the hand all the way.
+- It never lies on the picture's own outer lines: `kOffFoot` above the lowest one (in a column one point more, `offFoot`), `ArrOverview::kFootPad` before the right end.
 - The minutes' numbers are drawn over it, each on a small ground (`kNumberGround`, map_song.cpp), so no line goes through a number.
 - The playhead leaves the box's upper and lower line whole (a gap of `kPlayGap`), and on one of its sides it takes the accent colour.
 
 ### Where two grab zones meet
 
-The rule for two things that can be dragged and lie over each other; here the box's right side and the line between the pictures, and
-the box's side and the playhead (a corner of the box counts as its left or right side). It can be used anywhere in the app:
+Moved: the rule and its places are under "Where two grab zones meet (the whole app)" below. Here it is the box's right side (in a column, a
+Map at the left or right, its lower side) and the line between the pictures, and the box's side and the playhead. A corner of the box
+counts as the side it belongs to; a tie goes to the box. `ArrOverview` decides (`beside`, `pick`, `splitTakes`). `MapSplit` lies over
+the picture and asks it in `hitSelf`; where that says no, the press goes through to the picture. The line keeps at least its outer 4
+points, in a column its lowest 3. Alt takes the other one, and the hint says so only there. A side or corner in the hand keeps its
+distance from the pointer (`fOff`): nothing jumps at the press.
 
-1. Where only one of the two is, it has its whole zone (above and below the box: the other one).
-2. Where both are, they share the room at one border between them; a tie goes to the box's side.
-3. What has the pointer keeps it until the pointer is 2 points past the border (`kHoldOn`), so nothing flickers.
-4. Only one lights up; the pointer's shape and the hint line say the same, and a press takes what is lit.
-5. Alt (Option) takes the other one, and the hint says so only there.
+## Where two grab zones meet (the whole app)
 
-`ArrOverview` decides (`beside`, `pick`, `splitTakes`). `MapSplit` lies over the picture and asks it in `hitSelf`; where that says no, the
-press goes through to the picture. The line keeps at least its outer 4 points. Checks: `fortuan_native_map_test --only box`.
+Ilja, 27 Dec 2026: "intuitive and easy to use everything". The rule for two things that can be grabbed and lie on each other:
+
+1. The smaller or contained thing wins in its own place; what surrounds or crosses it has all the rest.
+2. Of two lines the nearer one that is drawn wins, never the one the code happens to ask first (`firstTakes`, core/ui/grab.h).
+3. Each keeps at least 3 points to hit, and a small object a middle to move it by.
+4. One function answers for what lights up, the pointer's shape, the hint and the press. Only one thing is lit.
+5. What has the pointer keeps it 1.5 points past the border (`kGrabHold`; in the Map 2, `kHoldOn`), so nothing flickers.
+6. Alt takes the other one only where Alt means nothing else: in the Map. Over clips, the marquee and notes it already does.
+
+| Place | Who has what | Asked |
+|---|---|---|
+| Playhead over a clip | ends, corners, fade squares, crossfade and warp marks: the clip. Its body, the gain's line, the lower edge that slides, empty ground, other tracks: the playhead | `ArrTimeline::aimAt` |
+| Playhead over the loop | the loop's row: its ends and band. Under it: the playhead. The ends reach at most a third into the loop | `ArrRuler::takes`, `LoopHand::edgeAt` |
+| Marquee with handles | the drawn handles stretch what is in it. The rest of the edge sizes the marquee; at least 3 points stay free between two handles. At the sides of a box lower than 52 points they fill it, there the ends of the blue band size it; lower than 24 no handle stands at the sides | `RangeBox::part` |
+| Marquee over a clip's gain line or lower edge | the marquee | `ArrTimeline::parts` |
+| Marquee's edge over a clip's end | the nearer line. On one line: the marquee 3 points around it, the clip's end further in, and its corners and dots | `ArrTimeline::clipFirst` |
+| Two clips that touch | the clip the pointer is in; 2 points beside a clip count on empty ground only | `ArrTimeline::hitAt` |
+| Fade squares of a short clip | the closer one; no room for both (27 points): neither | `ArrTimeline::handleAt` |
+| Track header | buttons and sliders whole; the line between two rows has the rest of its 4 points | `ArrHeaders::edgeAt` |
+| Map: view box | above | `ArrOverview::pick`, `beside` |
+| Map: the marks of where you worked | the drawn triangle; around it the box's upper side | `ArrOverview::recentAt` |
+| Note editor: line over the velocity lane | above it a note first; 4 points on the lane's side are the line's | `PrCanvas::laneLineAt` |
+| Note editor: selection box over another note | the handle's drawn square; beside it the note | `PrCanvas::handleAt` |
+| Note editor: a note's ends | 7 and 6 points, only on notes wider than 14 | `PrCanvas::noteEnd` |
+| Mixer: a channel's edge | controls whole; the edge has the free strip beside them and the gap to the next channel | `MixerStrip::hit`, `StripsArea::gapOf` |
+| Mixer: cables | the height handle has the upper 4 points, then the dots, then the cables | `CableLane::takes` |
+
+A new place: write one such function, ask it from `pointer`, `cursorAt` and `hintAt`, and add a line here and a check. Checks:
+`fortuan_native_marquee_test`, `_map_test`, `_headers_test`, `_pianoroll_test`, `_mixer_test`.
 
 ## Notes true to their place
 

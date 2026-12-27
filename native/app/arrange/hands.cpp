@@ -10,6 +10,7 @@
 #include "arrange/draw_util.h"
 #include "clipfx/tools.h"
 #include "core/ui/anim.h"
+#include "core/ui/grab.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
 #include "include/effects/SkDashPathEffect.h"
@@ -274,10 +275,22 @@ int ArrHeaders::edgeAt(SkPoint p, int* track, int* lane) const {
   if (l >= 0 && fS->autoLane(ti, l) && (yc < top || yc > top + h)) return 0;  // the Automation editor's part of it
   if (track) *track = ti;
   if (lane) *lane = l;
-  constexpr float kGrab = 4;
-  if (yc > top + h - kGrab) return 1;
-  if (yc < top + kGrab && (l < 0 ? ti > 0 : true)) return -1;
-  return 0;
+  const float grab = 4 + (fEdgeHover ? kGrabHold : 0);
+  const int side = yc > top + h - grab ? 1 : yc < top + grab && (l < 0 ? ti > 0 : true) ? -1 : 0;
+  return side && !onControl(ti, l, p) ? side : 0;
+}
+// a row's buttons and sliders keep all of what is drawn of them, also in a low row where they reach its edge
+bool ArrHeaders::onControl(int t, int l, SkPoint p) const {
+  auto in = [&](const SkRect& r) { return !r.isEmpty() && r.contains(p.x(), p.y()); };
+  if (l >= 0) {
+    if (fS->fSong->tracks[(size_t)t].lanes[(size_t)l].take >= 0) return false;
+    return (l == 0 && in(laneButton(t, 0, -1))) || in(laneButton(t, l, 0)) || in(laneButton(t, l, 1)) || in(trimRect(t, l));
+  }
+  for (int i = 0; i < 8; ++i) if (in(buttonRect(t, i))) return true;
+  if (in(volRect(t)) || in(panRect(t)) || in(outRect(t)) || (fS->fSong->tracks[(size_t)t].group && in(foldRect(t)))) return true;
+  if (fS->hdrGrid(t)) for (int k : {HpFreeze, HpByp, HpOut, HpSends, HpColor, HpPhase, HpMono}) if (in(gridRect(t, k))) return true;
+  for (const SkRect& r : versionRects(t).chip) if (in(r)) return true;
+  return false;
 }
 bool ArrHeaders::sizeDown(SkPoint p) {
   fSizeSide = edgeAt(p, &fSizeTrack, &fSizeLane);

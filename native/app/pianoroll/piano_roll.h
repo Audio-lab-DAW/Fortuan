@@ -682,6 +682,9 @@ class PrCanvas : public View {
   SkRect barAnchor() const;         // the part of it in sight, for its bar; empty while something is dragged
   std::vector<std::pair<int, SkPoint>> handles() const;  // the sides a handle moves, its middle
   int handleAt(SkPoint p) const;    // 0 = none
+  bool laneLineAt(SkPoint p) const;  // on the line over the lane, which sizes it; a note above it has its own place
+  bool laneLineLit() const { return fLaneLine || fG == G::LaneH; }
+  char noteEnd(int note, SkPoint p, uint32_t mods) const;  // 'l' / 'r' = a press there takes the note's start / end, 0 = the note
   bool scrollView(const ScrollEvent& e, SkPoint p);      // the wheel as everywhere: scroll and zoom
   void endNudge();                  // the wheel's nudge becomes its undo step now
   void dropNudge() { fNudging = false; }
@@ -890,6 +893,8 @@ class PrCanvas : public View {
   bool fBoxSel = false;         // the box was started by the Select tool (its options apply)
   int fMuteTo = -1;
   float fH0 = 0;                // LaneH, DockH: the height at the press
+  bool fLaneLine = false;       // the pointer is on the line that sizes the lane
+  void laneLineLight(bool on);
   std::pair<double, double> fCcLast;
   void drawCc(SkCanvas* c, const Ctx& x);
   void drawMarks(SkCanvas* c, const pr::Note& n, const SkRect& r, SkColor ink);

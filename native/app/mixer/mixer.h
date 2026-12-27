@@ -198,6 +198,8 @@ class MixerStrip : public View {
               More };   // the opened section's own controls (index: MixerStrip::moreAt)
   struct Hit { Part part = None; int index = -1; };
   Hit hit(SkPoint p) const;
+  void gripLight(bool on) { if (on != fOnGrip) { fOnGrip = on; invalidate(); } }  // also from the gap beside it (StripsArea)
+  bool gripLit() const { return fOnGrip; }
   std::string helpAt(SkPoint p, SkRect* area) const override;  // arrange/tutorial.cpp
   SkRect faderRect() const { return fFader; }
   std::vector<std::pair<std::string, SkRect>> parts() const;  // the parts with a name at the left of the channels
@@ -296,6 +298,7 @@ class MixerStrip : public View {
   SkRect fFxBlock{0, 0, 0, 0}, fLevelBlock{0, 0, 0, 0};  // the two faint greys behind the effects and the level
   float fMid = 0;                             // the middle of the level's bars
   struct ColumnInks columnInks(const Ctx& x) const;
+  Hit partAt(SkPoint p) const;               // hit() without the edge that sets the width
   bool fOnGrip = false;                       // the pointer is on the edge that sets the width
   // the pan's ghost: where the pan was in the last moments, while automation or a modulator moves it
   struct PanAt { double t; float pan; };

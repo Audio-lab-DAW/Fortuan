@@ -14,6 +14,7 @@
 #include <thread>
 
 #include "arrange/range_box.h"
+#include "core/ui/grab.h"
 #include "core/ui/type_value.h"
 #include "song/auto_trim.h"
 #include "arrange/auto_editor.h"
@@ -1249,11 +1250,19 @@ ArrHit ArrTimeline::hitAt(SkPoint p) const {
   // the lit corners repeat a clip: they go first
   if (tabAt(ti, p, &h)) return h;
   if (blendAt(ti, p, &h)) return h;  // the border of two audio clips, or their crossfade
-  // the topmost clip (drawn last) under the pointer
+  // the topmost clip (drawn last) the pointer is in; on empty ground the nearest one within 2 points
+  int at = -1;
+  float off = 2;
   for (int j = (int)S->tracks[ti].clips.size() - 1; j >= 0; --j) {
+    const SkRect r = clipRect(ti, j);
+    if (p.y() < r.top() || p.y() >= r.bottom()) continue;
+    const float d = std::max({r.left() - p.x(), p.x() - r.right(), 0.f});
+    if (p.x() >= r.left() && p.x() < r.right()) { at = j; break; }
+    if (d < off || (d == off && at < 0)) { off = d; at = j; }
+  }
+  if (const int j = at; j >= 0) {
     SkRect r = clipRect(ti, j);
     const song::Clip& c = S->tracks[ti].clips[j];
-    if (!r.makeOutset(c.midi ? 2 : 2, 0).contains(p.x(), p.y())) continue;
     h.clip = j;
     h.clipId = c.id;
     h.zone = ArrHit::Body;
@@ -1290,6 +1299,8 @@ void ArrTimeline::hoverChanged() {
   int a, b;  // the clip the pointer was on: its edge marks go, its automation lines come back
   if (!fHover.clipId.empty() && fS->fSong && fS->fSong->findClip(fHover.clipId, a, b)) hoverBox(a, b);
   fHover = ArrHit();
+  fAim = Aim();
+  fS->box()->edge(0, -1);
   hoverPiece({-1, -1}, 0);
   nameAim("");
   fS->moreHeld(-1);
@@ -1333,11 +1344,14 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
   if (fG == G::None && !(fOwnHand && e.kind == PointerEvent::Down) && edge.pointer(e, p)) return true;  // the hand-back notches at the song start
   if (e.kind == PointerEvent::Move && fG == G::None && (!window() || window()->captured() != this)) {
     hoverPiece(p, e.mods);
-    ArrHit h = hitAt(p);
-    const bool onClip = h.clip >= 0 && h.zone != ArrHit::Lane && NoteMarks::has(S->tracks[h.track].clips[h.clip]);
+    fAim = aimAt(p);
+    const ArrHit h = fAim.hit;
+    fS->box()->edge(fAim.what == Aim::Edge ? fAim.zone : 0, fAim.other);  // a marquee's edge lights up
+    const bool onClip = fAim.what == Aim::Clip && h.clip >= 0 && h.zone != ArrHit::Lane && NoteMarks::has(S->tracks[h.track].clips[h.clip]);
     fS->noteMarks->move(this, false, onClip ? h.clipId : "", onClip ? wholeRect(h.track, h.clip) : SkRect::MakeEmpty(), p);
     const bool take = h.zone == ArrHit::Lane && h.track >= 0 && h.lane >= 0 && S->tracks[h.track].lanes[h.lane].take >= 0;
-    fHand->hover(take ? SkPoint{-1, -1} : p, take ? ArrHit() : h);
+    const bool lane = !take && fAim.what == Aim::Clip;  // else a marquee has the press
+    fHand->hover(lane ? p : SkPoint{-1, -1}, lane ? h : ArrHit());
     nameAim(nameNear(p));
     fHand->nearFolded(p, h);  // a folded line under the pointer goes bright, the track's others faint
     if (h.zone != fHover.zone || h.clipId != fHover.clipId || h.marker != fHover.marker) {
@@ -1416,10 +1430,11 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
       fG = G::Lasso;
       return true;
     }
-    ArrHit h = hitAt(p);
+    const Aim aim = aimAt(p);
+    ArrHit h = aim.hit;
     if ((h.zone == ArrHit::Seam && (e.mods & (kShift | kPrimary))) || ((h.zone == ArrHit::Gain || h.zone == ArrHit::Slide) && (e.mods & bodyKeys()))) h.zone = ArrHit::Body;  // with a key it is the clip's body
     {
-      const bool on = e.button == 0 && !e.mods && fS->toolNow() == ArrangeScreen::Tool::Pointer && h.clip >= 0 && h.zone != ArrHit::Lane && NoteMarks::has(S->tracks[h.track].clips[h.clip]);
+      const bool on = aim.what != Aim::Playhead && e.button == 0 && !e.mods && fS->toolNow() == ArrangeScreen::Tool::Pointer && h.clip >= 0 && h.zone != ArrHit::Lane && NoteMarks::has(S->tracks[h.track].clips[h.clip]);
       fS->noteMarks->press(this, false, on ? h.clipId : "", on ? wholeRect(h.track, h.clip) : SkRect::MakeEmpty(), p);
     }
     // while the note editor is open inside a clip, Shift-click on another clip (notes or sound) shows it behind the notes
@@ -1437,10 +1452,9 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
         !R->inClip && R->canTab(h.clipId)) fTabPick = h.clipId;
     // a double-click on one of several picked clips opens all of them: its first click leaves only that one picked
     if (e.clicks <= 1 && e.button == 0) fPickedAll = h.clip >= 0 && fS->sel.size() > 1 && fS->sel.count(h.clipId) && !(e.mods & (kShift | kPrimary)) ? fS->sel : std::set<std::string>{};
-    // the playhead's line can be grabbed anywhere in the tracks (within 7 points; on automation the point wins), as
-    // in the web app: the song pauses while it is held
-    const bool added = fS->fMoreDown >= 0 && now != ArrangeScreen::Tool::Pointer;  // asked for by its key or button: it comes first
-    if (e.button == 0 && !added && fPick.empty() && h.zone != ArrHit::Lane && std::fabs(p.x() - float((fS->fBeat - fS->fV.x0) * fS->fV.ppb)) < 7) {
+    // the playhead's line can be grabbed anywhere in the tracks but on the small parts of a clip and on automation (aim.cpp): the
+    // song pauses while it is held
+    if (e.button == 0 && aim.what == Aim::Playhead && fPick.empty()) {
       fG = G::Playhead;
       fS->grabPlayhead(beatAt(p.x()), e.mods & (kShift | kAlt));
       return true;
@@ -3500,8 +3514,22 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
 
 // ============================================================================================ ruler: locate + loop drawing
 
+// In the loop's own row its ends and its band have the press, under it the playhead, whose marker stands there; its line above the
+// marker only shows. The nearer end of the loop wins, and what is lit keeps the pointer a little past the border.
+int ArrRuler::takes(SkPoint p) const {
+  const float phx = float((fS->fBeat - fS->fV.x0) * fS->fV.ppb);
+  const int lit = fGlow.at;
+  const bool held = fS->phFx.grabOn && !lit, ph = std::fabs(p.x() - phx) < 6 + (held ? kGrabHold : 0);
+  double a = 0, b = 0;
+  const LoopSpan L = fS->liveSpan(a, b) ? LoopSpan{} : loopSpan(fS, fS->fV.x0, fS->fV.ppb);  // Live: the band is the part that plays
+  const int end = LoopHand::edgeAt(L, p.x(), lit);
+  if (ph && p.y() >= kRowA + (lit ? kGrabHold : held ? -kGrabHold : 0)) return kPh;
+  const int on = end ? end : p.y() < kRowA + 2 && LoopHand::inBand(L, p.x()) ? 3 : 0;
+  return on ? on : ph ? kPh : 0;
+}
+
 bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
-  // the web app's ruler (tasks LPD, LGL, MPH): over the playhead you grab it; a loop edge (8 points) moves that edge;
+  // the web app's ruler (tasks LPD, LGL, MPH): the playhead's marker is grabbed (takes()); a loop edge (8 points) moves that edge;
   // the loop band (top half) is a button (click = looping on / off) and moves the loop when dragged; anywhere else a
   // sideways drag draws a new loop (after 2 points, the snap step at least), up or down zooms around that spot, a click
   // locates and a double-click plays from there. Right-click: on the playhead its menu (quick actions, how the view follows,
@@ -3519,24 +3547,23 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
     return true;
   }
   if (phPointer(e, p)) { if (fHand.d == LoopHand::D::None) glowAt(0); fKept.hover(this, fS, -1); return true; }  // the quick actions beside the marker, the pointer to a playhead out of sight
-  if (S && !fPhDrag && fHand.d == LoopHand::D::None && !fZoom && std::fabs(p.x() - float((fS->fBeat - fS->fV.x0) * fS->fV.ppb)) >= 6 && e.kind == PointerEvent::Down && p.x() < float(-fS->fV.x0 * fS->fV.ppb)) return true;  // before bar 1 there is no song to locate to
+  if (S && !fPhDrag && fHand.d == LoopHand::D::None && !fZoom && takes(p) != kPh && e.kind == PointerEvent::Down && p.x() < float(-fS->fV.x0 * fS->fV.ppb)) return true;  // before bar 1 there is no song to locate to
   ArrView& v = fS->fV;
   const double b = v.x0 + p.x() / v.ppb;
   const bool free = e.mods & (kShift | kAlt);
-  const float phx = float((fS->fBeat - v.x0) * v.ppb);
   double la = 0, lb = 0;
   const bool parts = fS->liveSpan(la, lb);  // Live: the band is the part that plays; it is chosen, not dragged
   const LoopSpan L = parts ? LoopSpan{} : loopSpan(fS, v.x0, v.ppb);  // an open clip's own loop, else the song's
-  auto loopAt = [&](const LoopSpan& s) { const int end = LoopHand::edgeAt(s, p.x()); return end ? end : p.y() < kRowA + 2 && LoopHand::inBand(s, p.x()) ? 3 : 0; };
+  const int at = takes(p);
   if (e.kind == PointerEvent::Move && fHand.d == LoopHand::D::None && !fZoom && !fPhDrag) {  // hover: the loop's ends light up
-    glowAt(std::fabs(p.x() - phx) < 6 ? 0 : loopAt(L));
-    fKept.hover(this, fS, std::fabs(p.x() - phx) < 6 ? -1 : keptAt(fS, p));
+    glowAt(at == kPh ? 0 : at);
+    fKept.hover(this, fS, at == kPh ? -1 : keptAt(fS, p));
     return false;
   }
   if (e.kind == PointerEvent::Leave) { glowAt(fHand.hot()); fKept.hover(this, fS, -1); return false; }
   if (e.kind == PointerEvent::Down) {
     if (!S) return true;
-    const bool onPh = std::fabs(p.x() - phx) < 6;
+    const bool onPh = at == kPh;
     const int kept = onPh ? -1 : keptAt(fS, p);
     fKept.hover(this, fS, -1);  // no name over it while it is in the hand
     if (e.button == 1) {
@@ -3552,7 +3579,7 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
       return true;
     }
     if (e.button != 0) return true;
-    const bool names = !onPh && (e.mods & kPrimary) && loopAt(L) == 3;  // Cmd / Ctrl + click on the loop: it is kept by name
+    const bool names = !onPh && (e.mods & kPrimary) && at == 3;  // Cmd / Ctrl + click on the loop: it is kept by name
     if (e.clicks >= 2 && !names) {  // play from there (the first click has just put the playhead under the pointer) (on the grid when it is close, else 1/16)
       const double gb = fS->snapBeat(b, free);
       fS->play(std::max(0.0, free || std::fabs(gb - b) * v.ppb < 5 ? gb : std::round(b * 16) / 16));
@@ -3561,7 +3588,7 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
     }
     if (onPh) { fPhDrag = true; fS->grabPlayhead(b, free); return true; }
     fY0 = p.y(); fPpb0 = v.ppb; fZoom = false;
-    fHand.down(L, p.x(), b, p.y() < kRowA + 2, true);
+    fHand.down(L, p.x(), b, p.y() < kRowA + 2, true, fGlow.at);
     fKept.down(fS, p, names);
     glowAt(fHand.hot());
     return true;
@@ -3598,7 +3625,8 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
     if (fZoom) { fZoom = false; return true; }
     if (fKept.up(fS, fHand.moved || fHand.d == LoopHand::D::NewLoop)) { fHand.d = LoopHand::D::None; glowAt(0); return true; }
     if (fHand.up(fS) == LoopHand::D::Pending) fS->locate(fS->snapBeat(fHand.beat0, free));  // a click locates
-    glowAt(hovered() && !parts ? loopAt(loopSpan(fS, v.x0, v.ppb)) : 0);
+    const int now = hovered() ? takes(p) : 0;
+    glowAt(now == kPh ? 0 : now);
     return true;
   }
   return false;

@@ -94,11 +94,18 @@ class StripsArea : public View {
     if (nx != scrollOff.x()) { scrollOff.fX = nx; invalidate(); if (fP->opts.cables) fP->cableLane()->invalidate(); }
     return true;
   }
-  Cursor cursorAt(SkPoint p, uint32_t) const override { return fDrag >= 0 || edgeAt(p) >= 0 ? Cursor::SizeH : Cursor::None; }
-  std::string hintAt(SkPoint p) const override { return edgeAt(p) >= 0 ? "Group width · Drag: all its channels together · Double-click: normal" : ""; }
+  Cursor cursorAt(SkPoint p, uint32_t) const override { return fDrag >= 0 || fGap || edgeAt(p) >= 0 || gapOf(p) ? Cursor::SizeH : Cursor::None; }
+  std::string hintAt(SkPoint p) const override { return edgeAt(p) >= 0 ? "Group width · Drag: all its channels together · Double-click: normal" : gapOf(p) ? "Strip width · Drag · Double-click: normal" : ""; }
   bool pointer(const PointerEvent& e, SkPoint p) override {
     if (e.kind == PointerEvent::Down) {
       const int g = e.button == 0 ? edgeAt(p) : -1;
+      if (g < 0 && e.button == 0 && (fGap = gapOf(p))) {  // the channel's own edge has the drag
+        fGapX = p.x() - scrollOff.x() - fGap->frame().right() + 0.5f;
+        MixerStrip* s = fGap;
+        if (e.clicks >= 2) fGap = nullptr;  // its normal width again
+        s->pointer(e, {s->frame().width() - 0.5f, p.y() - scrollOff.y() - s->frame().top()});
+        return true;
+      }
       if (g < 0) return false;
       if (e.clicks >= 2) { fP->resetGroupWidth(g); return true; }
       fDrag = g;
@@ -112,10 +119,20 @@ class StripsArea : public View {
       else { fDrag = -1; fP->endGroupWidth(); invalidate(); }
       return true;
     }
-    light(edgeAt(p));
+    if (fGap && std::find(fP->strips().begin(), fP->strips().end(), fGap) == fP->strips().end()) fGap = nullptr;  // its track went while it was held
+    if (fGap) {
+      MixerStrip* s = fGap;
+      const SkPoint at = inStrip(p);
+      if (e.kind == PointerEvent::Up) fGap = nullptr;
+      s->pointer(e, at);
+      return true;
+    }
+    const int g = edgeAt(p);
+    light(g);
+    gap(g < 0 ? gapOf(p) : nullptr);
     return false;
   }
-  void hoverChanged() override { if (!hovered()) light(-1); }
+  void hoverChanged() override { if (!hovered()) { light(-1); gap(nullptr); } }
   void paint(SkCanvas* c, const Ctx& x) override {
     const SkColor ground = pageC(kSlate);
     if (!fP->glassOn()) c->drawRect(bounds(), fillP(ground));
@@ -173,12 +190,30 @@ class StripsArea : public View {
     }
     return -1;
   }
+  // the channel whose edge the gap at p is: right of a channel that stands alone
+  MixerStrip* gapOf(SkPoint p) const {
+    const float px = p.x() - scrollOff.x(), py = p.y() - scrollOff.y();
+    for (MixerStrip* s : fP->strips()) {
+      if (s->hidden() || s->parent() != this || s->gripRect().isEmpty()) continue;
+      const SkRect r = s->frame();
+      if (px >= r.right() && px < r.right() + YGNodeStyleGetMargin(s->node(), YGEdgeRight).value && py >= r.top() && py < r.bottom()) return s;
+    }
+    return nullptr;
+  }
+  SkPoint inStrip(SkPoint p) const { return {p.x() - scrollOff.x() - fGap->frame().left() - fGapX, p.y() - scrollOff.y() - fGap->frame().top()}; }  // the drag begins on its edge
+  void gap(MixerStrip* s) {
+    if (s == fLitGap) return;
+    for (MixerStrip* q : fP->strips()) if (q == fLitGap) q->gripLight(false);  // it may be gone
+    if ((fLitGap = s)) s->gripLight(true);
+  }
   void light(int k) {
     if (k == fLit) return;
     fLit = k;
     invalidate();
   }
   MixerPanel* fP;
+  MixerStrip *fGap = nullptr, *fLitGap = nullptr;  // the channel whose edge is dragged from the gap beside it, or lit from there
+  float fGapX = 0;
   int fLit = -1, fDrag = -1;
   float fX0 = 0;
 };
@@ -503,9 +538,17 @@ void MixerStrip::typeGain() {
     fP->linkMove(fTrack, g, true);
   });
 }
+// The edge that sets the width has what no control needs: the free strip beside them, the room around the fader, and the gap
+// to the next channel
 MixerStrip::Hit MixerStrip::hit(SkPoint p) const {
+  const Hit h = partAt(p);
+  if (const SkRect g = gripRect(); g.isEmpty() || !g.contains(p.x(), p.y())) return h;
+  if (h.part == None || h.part == Scale) return {Grip, -1};
+  if (h.part == Fader && !fFader.contains(p.x(), p.y()) && !fNum.contains(p.x(), p.y())) return {Grip, -1};
+  return h;
+}
+MixerStrip::Hit MixerStrip::partAt(SkPoint p) const {
   auto in = [&](const SkRect& r) { return !r.isEmpty() && r.contains(p.x(), p.y()); };
-  if (in(gripRect())) return {Grip, -1};
   if (in(fMute)) return {Mute, -1};
   if (in(fSolo)) return {Solo, -1};
   if (in(fArm)) return {Arm, -1};
@@ -1170,8 +1213,7 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
   if (!S) return true;
   const bool fine = e.mods & kShift;
   if (e.kind == PointerEvent::Move && fDrag == None) {  // the edge that sets the width lights up under the pointer, and only there
-    const SkRect g = gripRect();
-    if (const bool on = !g.isEmpty() && g.contains(p.x(), p.y()); on != fOnGrip) { fOnGrip = on; invalidate(g); }
+    gripLight(hit(p).part == Grip);
   }
   if (e.kind == PointerEvent::Down) {
     Hit h = hit(p);

@@ -2863,6 +2863,53 @@ int main(int argc, char** argv) {
       frame();
       auto canvas = [&] { return C->winRect(); };
       check(R->velView == ui::PianoRoll::kFlags && R->noteView == 0 && R->waveMode == 0, "velocity starts as flags, plain notes, no wave");
+      {  // the line over the velocity lane, and the ends of short notes: what is lit, the pointer's shape and the press agree
+        const float left = canvas().left(), top = canvas().top(), line = C->gridBottom();
+        const int low = 60;
+        const bool fold0 = R->fold;
+        R->setFold(false);
+        settle(0.4);
+        S->setClipNotes(id, {mk(z + 1, 1, low), mk(z + 3, 12 / C->ppb, low + 4)}, false, "t");
+        R->songChanged();
+        C->y0 += C->noteRect(R->notes[0]).bottom() - (line - 2);  // its row right on the lane
+        C->invalidate();
+        frame();
+        const SkRect n = C->noteRect(R->notes[0]);
+        const float nx = n.centerX(), free = C->xOf(z + 6);
+        auto to = [&](float x, float y) { app.pointer({PointerEvent::Move, left + x, top + y, 0, 1, 0}); frame(); };
+        check(n.bottom() > line - 5, "a note lies against the lane (" + std::to_string(line - n.bottom()) + ")");
+        to(nx, n.bottom() - 1);
+        check(!C->laneLineLit() && app.ui().cursorNow() != Cursor::SizeV, "over a note the line is not lit");
+        const float h0 = C->laneH();
+        drag(left + nx, top + n.bottom() - 1, left + nx + C->ppb, top + n.bottom() - 1);
+        check(C->laneH() == h0 && std::fabs(R->notes[0].s - z - 2) < 0.3, "a press there takes the note (" + std::to_string(R->notes[0].s - z) + ")");
+        to(free, line - 3);
+        check(C->laneLineLit() && app.ui().cursorNow() == Cursor::SizeV, "beside it the line is lit, up and down");
+        shot2("pic-lane-line");
+        to(nx, line + 2);
+        check(C->laneLineLit(), "and under the note, on the lane's side");
+        to(nx, line + 5);
+        check(C->laneLineLit(), "it holds on for a point");
+        to(nx, line + 9);
+        check(!C->laneLineLit(), "further in the velocities have the pointer");
+        drag(left + free, top + line + 1, left + free, top + line - 19);
+        check(std::fabs(C->laneH() - h0 - 20) < 1, "a drag of the line makes the lane taller (" + std::to_string(C->laneH() - h0) + ")");
+        C->velH = 90;
+        R->songChanged();
+        frame();
+        const SkRect s = C->noteRect(R->notes[1]);
+        const double l0 = R->notes[1].l;
+        to(s.right() - 2, s.centerY());
+        check(s.width() <= 14 && app.ui().cursorNow() == Cursor::Move, "the end of a very short note shows that it moves (" + std::to_string(s.width()) + " wide)");
+        drag(left + s.right() - 2, top + s.centerY(), left + s.right() - 2 + C->ppb, top + s.centerY());
+        check(std::fabs(R->notes[1].l - l0) < 1e-6 && R->notes[1].s > z + 3.5, "and it does");
+        R->setFold(fold0);
+        settle(0.4);
+        S->setClipNotes(id, {mk(z, 0.9, 60, 0.9), mk(z + 1, 1.8, 62, 0.35), mk(z + 3, 0.4, 64, 0.6)}, false, "t");
+        R->songChanged();
+        C->fitNotes(false);
+        frame();
+      }
       const SkRect vb = C->viewBtn(), wb = C->waveBtn();
       check(!vb.isEmpty() && !SkRect::Intersects(vb, wb) && vb.right() <= R->canvas()->KEYW, "the lane's arrow and the wave button sit in the key column");
       // a flag is as long as its note: a press in its middle takes it, and selects it
