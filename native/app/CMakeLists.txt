@@ -157,6 +157,7 @@ add_library(fn_core STATIC
   devices/plug_face.cpp
   plugins/ara_host.cpp
   bench/b1.cpp
+  bench/heat.cpp
   pianoroll/note_ops.cpp pianoroll/midi_file.cpp pianoroll/piano_roll.cpp pianoroll/quantize_window.cpp pianoroll/quant_edit.cpp
   pianoroll/extras.cpp pianoroll/piano_roll_more.cpp pianoroll/in_clip.cpp pianoroll/window_host.cpp pianoroll/tools.cpp
   pianoroll/note_moves.cpp pianoroll/moves_window.cpp pianoroll/moves_canvas.cpp

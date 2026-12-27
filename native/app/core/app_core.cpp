@@ -1054,6 +1054,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
       if (fFrame->benchmarkSteps && frameBench) frameBench(); else fB1->start("all", false); }, "performance test fps cpu gpu bench");
   B("help.benchmarkTrace", "Run benchmark with an Instruments trace…", [this] { fB1->start("all", true); }, "performance test trace instruments signpost");
   B("help.benchmarkLight", "Run benchmark, Light only…", [this] { fB1->start("light", false); }, "performance test quick");
+  if (bench::fortuanOS()) B("help.heatTest", "Heat Test, 4 Minutes…", [this] { fB1->start("heat", false); }, "fans hot watts performance test");
+  fB1->silent = [this](bool on) { if (fSound) fSound->hush(on); rest::syncHold(on); };
   B("help.benchmarkStop", "Stop benchmark", [this] { fB1->stopRun(); }, "performance test cancel");
   fAi = std::make_unique<ai::AiServices>(fUi, *fFrame, songBridge());
   wireTraining();
@@ -1980,7 +1982,9 @@ void AppCore::engineReady() {
 
 void AppCore::noteAwake() {
   const bool on = fArr && (fArr->playing() || (fFiles2 && fFiles2->recording()));
-  if (on != fAwake) fHost.keepAwake(fAwake = on);
+  if (on == fAwake) return;
+  fHost.keepAwake(fAwake = on);
+  if (!fB1->running()) bench::paceSay(on ? "busy" : "");  // Fortuan OS: full speed while it plays or records
 }
 
 bool AppCore::needsFrame(double now) const { return fUi.needsFrame(now); }
@@ -2148,6 +2152,7 @@ bool AppCore::partKey(const KeyEvent& e) {
 
 void AppCore::key(const KeyEvent& ev) {
   KeyEvent e = ev;
+  if (e.down && e.key == Key::Escape && fB1 && fB1->running()) { fB1->stopRun(); return; }
   fComfort->input();
   if (fFillKey && !e.down && partKey(e)) return;
   // the keyboard piano plays before the shortcuts, except while text is typed or a question is open; releases always reach it

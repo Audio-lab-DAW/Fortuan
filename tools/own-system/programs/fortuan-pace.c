@@ -4,7 +4,7 @@
 //   says "busy"          Fortuan plays or records (native/app/os/heat.cpp writes /run/fortuan/pace.d/say)
 //   says "test <a> <b>"  the heat test holds one setting: a = processor full|even|rest, b = graphics auto|core|low
 // While "test" stands there, /run/fortuan/heat is written once a second: sums since the start and the readings now.
-//   PACE=full in data/settings.env: always full speed, and the firmware's own heat limits stay.
+//   PACE=full in data/settings.env: always full speed (but the heat test still tries the others), and the firmware's own heat limits stay.
 #define _GNU_SOURCE
 #include <alsa/asoundlib.h>
 #include <fcntl.h>
@@ -204,8 +204,7 @@ int main(void) {
   const char* rests = getenv("PACE_AFTER"); const double kAfter = rests ? atof(rests) : 20;   // seconds without use until it may rest
   const int always = set && !strcmp(set, "full");
   processor("full"); graphics("auto");
-  if (always) { puts("PACE=full: always full speed"); return 0; }
-  heatLimit();
+  if (always) puts("PACE=full: always full speed"); else heatLimit();
   mkdir(SAY, 0755); if (chown(SAY, 1000, 1000)) {}
   unlink("/run/fortuan/heat");
   const int note = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
@@ -226,7 +225,7 @@ int main(void) {
       if (load > kWorks || (full && load > kQuiet)) used = t;
       if (test) measure(load);
     }
-    const int want = busy || t - used < kAfter;
+    const int want = always || busy || t - used < kAfter;
     if (test) { processor(a); graphics(b); full = 1; used = t; }
     else {
       if (want) { processor("full"); graphics("auto"); } else { graphics("core"); processor("rest"); }

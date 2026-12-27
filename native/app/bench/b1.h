@@ -14,12 +14,20 @@
 // Instruments is not recording). "Run the benchmark with an Instruments trace" also starts xcrun xctrace (Mac, needs
 // Xcode) for the whole run and saves the .trace beside the report. Nothing here owns a timer: one hidden view ticks on
 // the window's frame clock while a run goes.
+//
+// It makes no sound (27 Dec 2026: it had played at full loudness on Fortuan OS): the song is worked out as always and the
+// output is silent (SoundPage::hush), no MIDI clock goes out, and Escape or the notice's Stop ends it at any time.
+//
+// Size "heat" (Fortuan OS, "Heat Test"): the normal song, still, playing and scrolling, each with another setting of the
+// processor and the graphics chip (bench/heat.h). Watts, degrees, fans and speeds beside the frames say which one is coolest
+// without costing anything.
 #pragma once
 #include <functional>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
+#include "bench/heat.h"
 #include "core/ui/view.h"
 #include "platform/platform.h"
 
@@ -40,9 +48,13 @@ struct StepDef {
   const char* key;
   const char* name;
   double seconds;
+  const char* does = nullptr;  // what happens in it: another step's key (nullptr = its own)
+  const char* pace = nullptr;  // "heat": the setting it holds
+  std::string act() const { return does ? does : key; }
 };
 // the web's BMK.STEPS (B1), then the native-only steps
 const std::vector<StepDef>& steps();
+const std::vector<StepDef>& heatSteps();
 
 struct FrameRec {
   double t, cpuMs, gpuMs, intervalMs;
@@ -78,6 +90,7 @@ struct StepResult {
   // askedBy: the parts of the window that asked for a redraw in those frames, the most frequent first (name, frames)
   struct Area { SkRect r = SkRect::MakeEmpty(); int frames = 0; double paintMs = 0, uiMs = 0; std::vector<std::pair<std::string, int>> askedBy; };
   std::vector<Area> areas;
+  HeatStep heat;                      // size "heat"
 };
 
 struct SizeResult {
@@ -92,7 +105,7 @@ class B1Runner : public ui::View {
   explicit B1Runner(AppCore& app);
   // sizes: "light" | "normal" | "heavy" | "all"; trace: also record an Instruments trace (Mac + Xcode)
   void start(const std::string& sizes, bool trace, bool quitAfter = false);
-  void stopRun();
+  void stopRun();          // ends at once: the song stops, the sound is as it was, what was measured is written
   bool running() const { return fRunning; }
   void port(const std::string& key, StepPort p) { fPorts[key] = std::move(p); }
   void frame(const FrameTiming& t, double dirtyShare);  // AppCore::frameDone, every presented frame
@@ -103,6 +116,7 @@ class B1Runner : public ui::View {
   const std::vector<SizeResult>& results() const { return fDone; }
   std::string lastReport() const { return fLastReport; }
   std::string lastReportPath() const { return fLastPath; }
+  std::function<void(bool)> silent;  // the output makes no sound while a run goes (AppCore)
   // tests: run faster (seconds per step) and write reports to this folder
   double stepScale = 1;
   std::string outDirOverride;
@@ -119,6 +133,9 @@ class B1Runner : public ui::View {
   void beginStep(double now);
   void endStep(double now);
   void finishSize();
+  void ended();                      // however it ended: sound and speed as before
+  const std::vector<StepDef>& list() const { return fCur.size == "heat" ? heatSteps() : steps(); }
+  std::string heatReport(const SizeResult& r) const;  // short enough for one picture of the screen
   std::string report(const SizeResult& r) const;
   std::string reportJson(const SizeResult& r) const;
   AppCore& fApp;
@@ -137,6 +154,7 @@ class B1Runner : public ui::View {
   bool fRunning = false, fTrace = false, fQuit = false;
   uint64_t fLoads0 = 0, fBlit = 0, fSeenLoads = 0, fSeenLayouts = 0;
   double fScrollAt = -1;
+  Heat fHeat0;                       // the reading once a step's setting has settled
   double fCpuEnd = -1, fBusy = -1;  // the UI thread's CPU time at the last frame's end; its work since then, at this frame's start
   // who asked for a redraw: the views of this frame, and per area group (its rectangle rounded to 8 points) how often each
   std::vector<const ui::View*> fAsked;

@@ -588,6 +588,7 @@ class LinuxWindow : public fn::Host {
   }
   sk_sp<SkFontMgr> fontMgr() override { return fm; }
   std::string backendName() override { return gGpu.name; }
+  std::string cardName() override { return gGpu.id; }
   std::vector<fn::MouseDevice> mice() override { return fn::platform::connectedMice(); }
   fn::KeyboardInfo keyboard() override { return fn::platform::connectedKeyboard(); }
   int systemDark() override {
