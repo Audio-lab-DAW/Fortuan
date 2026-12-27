@@ -256,6 +256,10 @@ class Engine {
   // busier of its two threads (device, playback). -1 = nothing to measure (no engine, no output). One caller, about once a
   // second (the CPU meter); atomics only.
   virtual double engineLoad() { return -1; }
+  // Energy saver, "Engine rests when stopped": on = while nothing plays, sounds or listens the engine may stop working out
+  // blocks (the card stays open and gets silence); whatever needs it wakes it in the same block. Atomics only
+  virtual void rest(bool on) { (void)on; }
+  virtual bool resting() { return false; }    // it does so now
   // The same for every channel: how much of ONE processor core each track (and "@master": its effects) needs, in %, split
   // into its instrument, each effect (by id) and the rest. Average since the last call; false = nothing new (nothing was
   // rendered, or the engine is busy): what was read before still holds. One caller: song::TrackLoads.

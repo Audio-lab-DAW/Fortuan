@@ -59,6 +59,7 @@ Stage briefs: `/mnt/project-files/cpp-ui/stage-briefs.md` in the project (COMMON
 - [tutorials.md](tutorials.md): the ? menu, pointing at things and the 14 tutorials. Read before adding a tutorial.
 - [feedback.md](feedback.md): the Feedback window beside ?, what it sends and when.
 - [tips.md](tips.md): the Tips window, which plays every shortcut on a small real Fortuan. A new gesture or shortcut gets a tip there.
+- [energy-saver.md](energy-saver.md): Energy saver: what it switches, and the class every feature that costs energy asks.
 - [parity.md](parity.md): the parity list, one checkbox per line, grouped by stage, then the switch audit. Each stage thread starts
   with its own section.
 - [parity.json](parity.json): the same lines with ids, stage, area, source and `done`; switches with status and plan.

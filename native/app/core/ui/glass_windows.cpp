@@ -147,7 +147,7 @@ void setFullGlass(const std::string& id, bool on) {
   gAny = std::any_of(gOn.begin(), gOn.end(), [](const std::string& s) { return s != "notes"; });
 }
 bool anyFullGlass() { return gAny; }
-bool glassPart(const std::string& id) { return texturesOn && fullGlass(id); }
+bool glassPart(const std::string& id) { return glassLook() && fullGlass(id); }
 
 void View::setGlass(const std::string& id, bool part) {
   fGlassPart = part;
@@ -240,7 +240,7 @@ bool Window::glassDue() const {
 // before a frame is drawn: which windows are glass now, and is their picture still good
 void Window::readyGlass(SkCanvas* c, const Ctx& x) {
   fPartNew = false;
-  if (!gAny || !texturesOn || !fRoot) {
+  if (!gAny || !glassLook() || !fRoot) {
     if (fWinGlass || fPartGlass) { fWinGlass.reset(); fPartGlass.reset(); fKeptParts.clear(); invalidateAll(); }
     return;
   }

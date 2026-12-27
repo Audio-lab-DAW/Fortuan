@@ -96,6 +96,7 @@ public:
             L[i] = x; R[i] = y;
         }
     }
+    bool fed() const { return on.load(std::memory_order_relaxed) || line.load(std::memory_order_relaxed) || listen.load(std::memory_order_relaxed); }   // it needs every block of the leader (rest.inc)
     bool heard(int64_t p, int who) const {                         // who: 0 = the leader
         if (!line.load(std::memory_order_relaxed)) return true;
         const int64_t b = baseOut.load(std::memory_order_acquire); if (b < 0 || p < b) return false;

@@ -24,6 +24,8 @@ class PresetKeeper : public ui::View {
   bool hitSelf(SkPoint) const override { return false; }
   void pump();                           // UI thread: the worker has something (Host::wakeFromThread)
   std::function<bool()> playing;
+  std::function<bool()> waits;           // Energy saver: only what the user asked for is read now
+  void resume();                         // it no longer waits, or does
   std::function<void()> onMoved;         // the Browser and the panels show other presets
   std::function<void()> onProgress;      // the card in Settings
 
@@ -31,6 +33,7 @@ class PresetKeeper : public ui::View {
   void again();                          // other plug-ins, or other formats of them, are offered now
   void afresh();                         // the user's "Read again"
   void stop();                           // no more plug-ins are loaded in this run of the app
+  bool waiting() const { return !fAsked && !fBusy && !fQueue.empty() && waits && waits(); }
   bool reading() const { return fOn && (fBusy || !fQueue.empty()); }
   int read() const { return fRead; }
   int toRead() const { return fAll; }
@@ -45,6 +48,7 @@ class PresetKeeper : public ui::View {
   void moved(bool now);
   PluginHost& fH;
   bool fOn = true, fTidy = true, fList = true, fAfresh = false, fStopped = false, fBusy = false, fMoved = false;
+  bool fAsked = false;                   // the user asked for this round (Read again, the switch)
   double fListAt = -1, fMovedAt = -1;
   uint64_t fOf = 0;                      // Catalog::pluginsVersion() of the list
   std::map<std::string, std::string> fNames;  // type -> name

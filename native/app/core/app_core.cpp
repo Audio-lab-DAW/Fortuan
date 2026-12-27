@@ -1047,6 +1047,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   if (auto* cpu = fArr->cpuMeter()) {
     cpu->read = [this] { return fArr->engine().engineLoad(); };
     cpu->playing = [this] { return fArr->playing(); };
+    cpu->falls = [this] { return fEnergy.engineRests() && !fArr->engine().resting(); };
     fFrame->engineLoad = [cpu] { return cpu->value(); };
   }
   fFrame->engineBlock = [this] { return fArr->engine().blockFrames(); };
@@ -1054,7 +1055,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (!fArr->engine().hasSound()) return {};
     char b[64];
     std::snprintf(b, sizeof b, "Late buffers     %6lld", fArr->engine().dropouts());
-    return {b};
+    std::vector<std::string> l{b};
+    if (fArr->engine().resting()) l.push_back("Engine           resting");
+    return l;
   };
   std::function<void()> frameBench;  // the app frame's own scripted steps (tests set benchmarkSteps) stay as they were
   if (const frame::CommandDef* d = fFrame->cmds.find("help.benchmark")) frameBench = d->run;
@@ -1611,6 +1614,7 @@ AppCore::~AppCore() {
   fSet.reset();      // so is the next song of the set list
   frame::axolotlHost().later = nullptr;
   ui::noticeHeard = nullptr;
+  for (const char* id : {"energy.now", "energy.engineRest", "general.checkUpdates", "plugins.scanAtStart"}) frame::settingLive().erase(id);
   dev::pickerSettings = nullptr;
   frame::mouseToolsOf() = nullptr;
   frame::mouseKeysOf() = nullptr;
@@ -1679,6 +1683,7 @@ void AppCore::timeUp() {
   if (fArr) fArr->settingsMark()->turn();
   frame::axolotlTimeUp();
   if (fComfort) fComfort->later();
+  energyLater();
   if (fDecks) fDecks->timeUp();
   if (fFiles2) fFiles2->hearLater();
 }
@@ -1688,6 +1693,7 @@ void AppCore::appShown(bool shown) {
   fInBack = !shown;
   if (shown && fComfort) nowAndThen();
   if (fFiles2) fFiles2->hear();
+  if (shown && fComfort) readPower();
   if (shown && fComfort) { fComfort->input(); fComfort->apply("comfort.night"); }  // the computer may have slept past the hour
   applyRates();
   if (shown && fDecks) fDecks->front();
@@ -2039,7 +2045,9 @@ bool AppCore::prepare(int widthPx, int heightPx, float scale, double now) {
   noteAwake();
   if (fComfort) fComfort->frame();
   if (fUi.zoom() != fTopZoom) placeWindowTop();
-  if (fUi.prepare(widthPx, heightPx, scale, now)) return true;
+  const bool hold = !fStartup && !wholeDue(now);  // Energy saver: only the playhead and other lines go on in this one
+  if (!hold) fWholeAt = now;
+  if (fUi.prepare(widthPx, heightPx, scale, now, hold)) return true;
   plugCovered();
   feedDock();
   if (fVersionDue >= 0 && now >= fVersionDue) versionTick();
@@ -2132,7 +2140,7 @@ bool AppCore::hudPointer(const PointerEvent& e) {
 }
 
 void AppCore::pointer(const PointerEvent& e) {
-  fComfort->input();
+  touched();
   if (fArr) fArr->acted(fUi.now());
   if (fArr && e.kind == PointerEvent::Down) fArr->picLand();  // the zoom into a clip gives way at once
   if (heldPointer) heldPointer(e, false);
@@ -2144,13 +2152,13 @@ void AppCore::pointer(const PointerEvent& e) {
   if (e.kind == PointerEvent::Up) syncClipDock();
 }
 void AppCore::scroll(const ScrollEvent& e) {
-  fComfort->input();
+  touched();
   if (fArr) { fArr->acted(fUi.now()); fArr->picLand(); }
   fUi.scroll(e);
 }
 
 void AppCore::pinch(const PinchEvent& e) {
-  fComfort->input();
+  touched();
   if (fArr) fArr->picLand();
   // trackpad pinch: the same path as Ctrl + wheel, to whatever is under the pointer (the shape test zooms)
   ScrollEvent s;
@@ -2190,7 +2198,7 @@ bool AppCore::partKey(const KeyEvent& e) {
 
 void AppCore::key(const KeyEvent& ev) {
   KeyEvent e = ev;
-  fComfort->input();
+  touched();
   if (fFillKey && !e.down && partKey(e)) return;
   // the keyboard piano plays before the shortcuts, except while text is typed or a question is open; releases always reach it
   const bool typing = (fUi.focused() && fUi.focused()->typing()) || fUi.dialogOpen();

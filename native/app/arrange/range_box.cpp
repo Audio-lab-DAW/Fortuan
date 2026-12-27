@@ -973,7 +973,7 @@ void RangeBox::walk() {
   useOverlay();
   overlayMoved();
   const bool any = lines();
-  if (!any || Tween::instant) return;  // Fewer animations: the lines stand still
+  if (!any || standing()) return;  // Fewer animations, Energy saver: the lines stand still
   fAgain = true;
   if (!fGoing) { fGoing = true; wakeAt(now() + kStep); }
 }
