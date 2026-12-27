@@ -653,12 +653,12 @@ void install(AppCore& app) {
   installMix(app, C);
   installFair(app, C);
   installRacks(app, C);
+  installSampled(app, C);
   installPitch(app, C);
   installClipMenu(app);
   installBounce(app, C);
   installSongKey(app, C);
   installVoices(app, C);
-  installSampled(app, C);
   installSync(app, C);
   installRecComputer(app, C);
 }
