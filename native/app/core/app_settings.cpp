@@ -670,7 +670,7 @@ void AppCore::wireSettings() {
     fSound->changed(id);
     if (id == "room.on") {
       fRoom->send();
-      if (p.flag(id) && !fRoom->place()) openRoomWindow(*this);  // nothing measured yet
+      if (p.flag(id) && !fRoom->applied()) openRoomWindow(*this);  // nothing measured yet
     }
     if (id == "audio.lowMonitor") fArr->engine().reducedLatency(p.flag(id));
     if (id == "export.seedOn") song::fixedSeed = p.flag(id);
