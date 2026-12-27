@@ -1,2 +1,2 @@
-# The installer in the power button's menu (install-ask) asks first; only this one program runs as root, without a password.
-fortuan ALL=(root) NOPASSWD: /usr/lib/fortuan-system/install
+# The installer and the updater in the power button's menu (install-ask, update-ask) ask first; only these run as root, without a password.
+fortuan ALL=(root) NOPASSWD: /usr/lib/fortuan-system/install, /usr/lib/fortuan-system/update look, /usr/lib/fortuan-system/update get, /usr/lib/fortuan-system/update back

@@ -1,0 +1,147 @@
+#!/bin/bash
+# Updates of the whole system: a new version goes into the free one of two places (a, b) while the running one stays as it
+# is. Songs, settings and plug-ins live in data/ and are never touched. The new version gets three tries; if Fortuan does not
+# run steadily in one of them, the version before starts again by itself. Nothing here starts by itself except "good".
+#   update look            is there a newer version? NEW=, SIZE_MB= (10: no, or not possible: WHY=)
+#   update get             downloads it, checks it, puts it into the free place. "# text" and numbers for a progress window
+#   update good            (fortuan-good.service) a version on trial that runs steadily is kept, one that does not restarts
+#   update back            the version before is the one that starts from now on
+set -u
+export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
+trap '' PIPE   # the window that shows how far it is may go away: the work goes on
+DISK=/run/fortuan/disk; U=$DISK/data/update; W=/run/fortuan/update; NAME=Fortuan-OS-MacBook.img.xz
+FROM=https://api.github.com/repos/Fortuan-Audio/Fortuan/releases/latest
+[ -r $W/from ] && FROM=$(cat $W/from)   # the check in the virtual machine; /run/fortuan belongs to root
+. /usr/lib/fortuan-system/two-places
+no() { echo "WHY=$1"; exit 10; }
+mkdir -p $W; chmod 700 $W
+slot=$(sed -n 's/.*fortuan\.system=\([ab]\).*/\1/p' /proc/cmdline); id=$(sed -n 's/.*fortuan\.disk=\([0-9A-Fa-f-]*\).*/\1/p' /proc/cmdline)
+[ -n "$slot" ] && [ -n "$id" ] || no "It is not clear which version is running."
+other=b; [ "$slot" = b ] && other=a
+have=$(dpkg-query -W -f='${Version}' fortuan 2>/dev/null); have=${have%%[-+~]*}; [ -r $W/have ] && have=$(cat $W/have)
+
+start_part() {   # exactly the part this start came from: systemd-boot leaves its name; never another one
+  local u p; u=$(tail -c +5 /sys/firmware/efi/efivars/LoaderDevicePartUUID-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f 2>/dev/null | tr -d '\000' | tr 'A-Z' 'a-z')
+  # looked for on the disk Fortuan's own part is on, and only there: an opened download or a second stick can carry the same id
+  [ -n "$u" ] && p=$(lsblk -lnpo NAME,PARTUUID "/dev/$(lsblk -no PKNAME "$(findmnt -no SOURCE $DISK)")" | awk -v u="$u" 'tolower($2) == u { print $1 }') || return 1
+  [ "$(echo "$p" | wc -l)" = 1 ] && [ -b "$p" ] && echo "$p"
+}
+S=$W/start.$$; T=$DISK; I1=$W/image1.$$; I2=$W/image2.$$; R=$W/release.$$   # its own folders: two of these never take each other's away
+loop=; busy=; E=$S/loader/entries
+tidy() { [ -z "$busy" ] || rm -f /run/fortuan/disk/data/update/image /run/fortuan/disk/system/"${other:?}".new; mountpoint -q $S && { sync; umount $S; }; umount $I1 $I2 2>/dev/null; [ -n "$loop" ] && losetup -d "$loop" 2>/dev/null; rmdir $S $I1 $I2 2>/dev/null; rm -f "${R:?}"; true; }
+trap tidy EXIT
+open_start() {
+  local p; mkdir -p $S; p=$(start_part) || no "The start part of this disk was not found."
+  modprobe -q nls_iso8859-1 nls_cp437 2>/dev/null
+  # somebody else may be reading it for a moment (the Wi-Fi file at the start does): it can't be opened for writing beside that
+  for _ in $(seq 60); do mount -t vfat -o rw,umask=077 "$p" $S 2>/dev/null && { [ -w $S ] && touch $S/.w 2>/dev/null && rm -f "${S:?}/.w" && break; umount $S; }; sleep 0.5; done
+  mountpoint -q $S || no "The start part of this disk does not open."
+  [ -d $E ] || no "The start part of this disk is not as expected."
+}
+newest() {   # NEW, SIZE, SUM, URL of the newest release
+  ask() { curl -fsSL "$@" --connect-timeout 10 --max-time 30 --proto '=https,file' "$FROM" -o $R; }
+  ask || { /usr/lib/fortuan-system/share net > /dev/null 2>&1 && ask --retry 3 --retry-delay 3 --retry-all-errors; } || no "GitHub can't be reached. Check the Wi-Fi."
+  NEW=$(jq -r '.tag_name // empty' $R | sed -n 's/^fortuan-\([0-9][0-9.]*\)-.*/\1/p')
+  read -r SIZE SUM URL < <(jq -r --arg n $NAME '.assets[]? | select(.name == $n) | "\(.size) \(.digest // "none") \(.browser_download_url)"' $R)
+  [ -n "$NEW" ] || no "The newest version could not be read."
+  [ -n "${URL:-}" ] || no "Fortuan $NEW is out, but not yet for Fortuan OS. Look again later."
+  [[ "$SUM" =~ ^sha256:[0-9a-f]{64}$ ]] || no "The download has no checksum, so it is not used."
+  SUM=${SUM#sha256:}
+  [ "$SIZE" -gt 100000000 ] 2>/dev/null || no "The newest version could not be read."
+  older "${have:-0}" "$NEW" || no "Fortuan ${have:-} is the newest version."
+}
+case "${1:-}" in
+look)
+  newest; echo "NEW=$NEW"; echo "HAVE=$have"; echo "SIZE_MB=$((SIZE / 1000000))" ;;
+
+get)
+  [ -n "${GENTLE:-}" ] || GENTLE=1 exec nice -n 19 ionice -c 3 "$0" get   # Fortuan always comes first
+  exec 9> $W/lock; flock -n 9 || no "An update is running already."
+  open_start; [ -s $E/fortuan-$slot.conf ] || no "The version you have is still on trial. Try again in a few minutes."
+  umount $S
+  newest; mkdir -p $U; busy=1; X=$U/$SUM.xz
+  for f in $U/*.xz $U/image; do [ "$f" = "$X" ] || [ ! -f "$f" ] || rm -f "${f:?}"; done   # what an earlier try left, but not this download
+  # the download, the image, the new system: all of it has to fit, and the songs still need room
+  free=$(( $(df -B1 --output=avail $DISK | tail -1) + $(stat -c %s "$X" 2>/dev/null || echo 0) ))
+  [ "$free" -gt $((SIZE * 5 + 500000000)) ] || no "Not enough room: the update needs $(((SIZE * 5 + 500000000) / 1000000000 + 1)) GB free for a moment."
+  for b in /sys/class/power_supply/*; do
+    [ "$(cat "$b/type" 2>/dev/null)" = Battery ] && [ ! -e "$b/scope" ] && [ "$(cat "$b/status" 2>/dev/null)" = Discharging ] && [ "$(cat "$b/capacity" 2>/dev/null || echo 100)" -lt 30 ] && no "The battery is low. Plug in the charger first."
+  done
+  echo "# Downloading Fortuan $NEW"; echo 1
+  if [ "$(stat -c %s "$X" 2>/dev/null)" != "$SIZE" ]; then
+    curl -fsSL --connect-timeout 15 --retry 5 --speed-limit 1000 --speed-time 60 --proto '=https,file' -C - "$URL" -o "$X" 9>&- & c=$!
+    while kill -0 $c 2>/dev/null; do echo $((1 + $(stat -c %s "$X" 2>/dev/null || echo 0) * 60 / SIZE)); sleep 1; done
+    wait $c || no "The download stopped. Try again: it goes on where it was."
+  fi
+  echo "# Checking the download"; echo 62
+  [ "$(sha256sum < "$X" | cut -d' ' -f1)" = "$SUM" ] || { rm -f "${X:?}"; no "The download was damaged. Nothing was changed. Try again."; }
+  echo "# Unpacking"; echo 66
+  xz -dc "$X" > $U/image && sync $U/image || no "The download could not be unpacked. Nothing was changed."
+  loop=$(losetup -rPf --show $U/image) && udevadm settle && mkdir -p $I1 $I2 && mount -o ro -t vfat "${loop}p1" $I1 && mount -o ro,noload -t ext4 "${loop}p2" $I2 || no "The new system does not open. Nothing was changed."
+  new=$I2/system/a.squashfs; line=$I1/loader/entries/fortuan-a.conf
+  [ -s $new ] && [ -s $I1/fortuan/a/linux ] && [ -s $I1/fortuan/a/initrd ] && grep -q 'fortuan\.disk=.*fortuan\.system=a' $line || no "The new system is not complete. Nothing was changed."
+  open_start
+  if [ ! -e $W/standin ]; then   # the check's stand-in has no version
+    v=$(fortuan_in $new); [ "$v" = "$NEW" ] || no "The download holds Fortuan ${v:-without a version} and not $NEW. Nothing was changed. Try again later."
+  fi
+  # From here on the free place is written. The version that runs is not touched, only its line comes second later
+  echo "# Putting it beside the running version"; echo 76
+  [ -s $E/fortuan-$slot.conf ] || no "The version you have is still on trial. Try again in a few minutes."
+  rescue_to $slot || no "The start menu could not be written. Nothing else was changed."
+  need=$(du -sk $I1/fortuan/a | cut -f1); old=$(du -sk $S/fortuan/$other 2>/dev/null | cut -f1); [ $(( $(df -k --output=avail $S | tail -1) + ${old:-0} )) -gt $((need + 4096)) ] || no "The start part of this disk is too small for a second version. The running version is as it was."
+  drop_place $other
+  cp $new $DISK/system/$other.new && sync $DISK/system/$other.new && cmp -s $new $DISK/system/$other.new && mv $DISK/system/$other.new $DISK/system/$other.squashfs || no "The new system could not be copied. The running version is as it was."
+  echo 90
+  mkdir -p $S/fortuan/$other && cp $I1/fortuan/a/linux $I1/fortuan/a/initrd $S/fortuan/$other/ && sync -f $S && cmp -s $I1/fortuan/a/linux $S/fortuan/$other/linux && cmp -s $I1/fortuan/a/initrd $S/fortuan/$other/initrd || no "The start files could not be copied. The running version is as it was."
+  sync
+  echo "# Finishing"; echo 97
+  choose_newest || no "The start line could not be written. The running version is as it was."
+  echo "$NEW" > $U/trial; rm -f $U/failed
+  write_line $line $other "$id" "$NEW" +3 "$TRIAL" || no "The start line could not be written. The running version is as it was."
+  rm -f "${X:?}"; tidy; loop=
+  echo 100; echo "DONE=$NEW" ;;
+
+good)
+  exec 9> $W/lock; flock 9
+  rm -f /run/fortuan/disk/data/update/image /run/fortuan/disk/system/[ab].new   # what a power cut left lying there
+  if [ -e $U/tidy-start ]; then   # after the first start from the Mac app: the system file on the start part is not needed any more
+    open_start; rm -f "${S:?}/system/a.squashfs" && rmdir $S/system 2>/dev/null; rm -f $U/tidy-start; umount $S
+  fi
+  if ! grep -q "rd.emergency=reboot" /proc/cmdline; then   # not on trial: did a new version use up its three tries?
+    [ -s $U/trial ] || exit 0
+    open_start; ls $E/fortuan-$other+0*.conf > /dev/null 2>&1 || exit 0
+    echo "Fortuan $(cat $U/trial) did not run here: it is taken out"
+    rescue_to $slot && drop_place $other && mv $U/trial $U/failed; exit 0
+  fi
+  flock -u 9
+  menu() { pgrep -u fortuan -f "fortuan-system/menu $1" > /dev/null; }
+  # Switched off by the user before it was sure: that was no failed start, the version gets its try back
+  up=; gave=; starts=0; last=; trap 'if [ -n "$up" ] && [ "$starts" -le 2 ] && [ -z "$gave" ]; then open_start; c=$(lines_of $slot | head -1); [ "$c" = "$E/fortuan-$slot+3.conf" ] || [ -z "$c" ] || mv "$c" "$E/fortuan-$slot+3.conf"; fi; exit 0' TERM
+  steady= ; left=180
+  while [ -z "$steady" ]; do
+    p=$(cat /run/user/1000/fortuan.pid 2>/dev/null); t=$(ps -o etimes= -p "${p:-0}" 2>/dev/null | tr -d ' '); pgrep -x Xorg > /dev/null || t=
+    [ -n "$t" ] && [ "$p" != "$last" ] && { last=$p; starts=$((starts + 1)); }
+    [ "$starts" -gt 5 ] && break   # it opens and falls over again and again
+    if [ "${t:-0}" -ge 45 ]; then steady=1; break; fi
+    [ "${t:-0}" -ge 10 ] && up=1
+    if [ "$left" -le 0 ]; then
+      # running at this moment: it is watched on, nobody is thrown out; closed by hand: that is no failure
+      { [ -n "$t" ] && ! menu broken; } || menu ended || break
+    fi
+    left=$((left - 1)); sleep 1
+  done
+  if [ -z "$steady" ]; then gave=1; echo "the new version did not run steadily: restarting"; systemctl reboot; exit 1; fi
+  open_start; c=$(lines_of $slot | head -1)
+  case "$c" in *+*) ;; *) exit 0 ;; esac
+  t=$(mktemp); sed "s/ $TRIAL//" "$c" > "$t" && put "$t" "$E/fortuan-$slot.conf" && rm -f "${c:?}" "${t:?}" /run/fortuan/disk/data/update/trial && rescue_to $slot && echo "this version is kept" ;;
+
+back)
+  [ -s $DISK/system/$other.squashfs ] || no "There is no version before this one."
+  open_start; o=$E/fortuan-$other.conf
+  [ -s "$o" ] && [ -s $S/fortuan/$other/linux ] && [ -s $S/fortuan/$other/initrd ] || no "There is no version before this one."
+  v=$(sed -n 's/^title Fortuan *//p' "$o")
+  choose_newest && write_line "$o" $other "$id" "$v" "" "" || no "The start line could not be written."
+  echo "DONE=back" ;;
+*) no "Unknown: ${1:-}" ;;
+esac
+exit 0

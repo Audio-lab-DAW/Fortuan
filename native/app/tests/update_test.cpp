@@ -13,6 +13,7 @@
 
 #include "fn_version.h"
 #include "ai/net.h"
+#include "frame/icon_refresh.h"
 #include "frame/update_install.h"
 #include "frame/updater.h"
 
@@ -261,6 +262,16 @@ int main(int argc, char** argv) {
     std::vector<SwapPair> l = {{U(out / "new/one"), U(a / "one")}, {U(out / "new/missing"), U(a / "two")}};
     const bool half = swapFiles(l, &err, 0);
     check(!half && get(a / "one") == "old1" && get(a / "two") == "old2" && !leftovers(a), "a failed swap leaves the old files: " + err);
+  }
+  // the new icon: told once per picture, never on a computer that had none before
+  {
+    const std::string s = U(out / "icon");
+    fs::create_directories(out / "icon");
+    check(iconIsNew(s, false) && !iconIsNew(s, true), "Icon: news after a version that did not note it, none on a fresh computer");
+    put(out / "icon/icon-shown", iconId());
+    check(!iconIsNew(s, false), "Icon: the same picture is not told twice");
+    put(out / "icon/icon-shown", "another");
+    check(iconIsNew(s, false) && iconIsNew(s, true) && std::string(iconId()).size() == 16, "Icon: a changed picture is told");
   }
   // one Fortuan: which other copies in the Applications folders go
   {

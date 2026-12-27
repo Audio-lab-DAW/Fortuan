@@ -48,6 +48,8 @@
 #include "include/gpu/ganesh/gl/GrGLBackendSurface.h"
 #include "include/gpu/ganesh/gl/GrGLDirectContext.h"
 #include "include/gpu/ganesh/gl/GrGLInterface.h"
+#include "os/ask.h"
+#include "os/system.h"
 #include "platform/fontmgr.h"
 #include "platform/gpu_selftest.h"
 #include "platform/input_devices.h"
@@ -352,18 +354,25 @@ class LinuxWindow : public fn::Host {
       a->done(out);
     });
   }
+  std::unique_ptr<fn::os::System> own;  // Fortuan OS: no desktop, so files, drives and their windows are ours
+  static std::function<void(std::vector<std::string>)> first(std::function<void(std::string)> done) {
+    return [done = std::move(done)](std::vector<std::string> v) { done(v.empty() ? "" : v[0]); };
+  }
   void openFileDialog(std::function<void(std::vector<std::string>)> done) override {
+    if (own) { fn::os::askPlace(*core, own->drives, fn::os::Ask::Open, "", std::move(done)); return; }
     static constexpr SDL_DialogFileFilter kinds[] = {{"All files", "*"}, {"Fortuan songs", "421"}};
     SDL_ShowOpenFileDialog(answered, new Asked{std::move(done), this}, win, kinds, 2, nullptr, true);
   }
   void openFolderDialog(std::function<void(std::string)> done) override {
-    SDL_ShowOpenFolderDialog(answered, new Asked{[done = std::move(done)](std::vector<std::string> v) { done(v.empty() ? "" : v[0]); }, this}, win, nullptr, false);
+    if (own) { fn::os::askPlace(*core, own->drives, fn::os::Ask::Folder, "", first(std::move(done))); return; }
+    SDL_ShowOpenFolderDialog(answered, new Asked{first(std::move(done)), this}, win, nullptr, false);
   }
   void saveFileDialog(const std::string& suggested, std::function<void(std::string)> done) override {
+    if (own) { fn::os::askPlace(*core, own->drives, fn::os::Ask::Save, suggested, first(std::move(done))); return; }
     std::string at = suggested;
     if (at.find('/') == std::string::npos)
       if (const char* d = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS)) at = d + at;
-    SDL_ShowSaveFileDialog(answered, new Asked{[done = std::move(done)](std::vector<std::string> v) { done(v.empty() ? "" : v[0]); }, this}, win, nullptr, 0, at.c_str());
+    SDL_ShowSaveFileDialog(answered, new Asked{first(std::move(done)), this}, win, nullptr, 0, at.c_str());
   }
 
   void toggleFullScreen() override {
@@ -805,7 +814,7 @@ class LinuxWindow : public fn::Host {
   void setSmallest() { SDL_SetWindowMinimumSize(win, (int)fromPoints(640), (int)fromPoints(400)); }
   void called() {
     gWoken = false;  // before the work: what comes now sends a new event
-    if (gEngineReady.exchange(false)) core->engineReady();
+    if (gEngineReady.exchange(false)) { core->engineReady(); if (own) own->pump(); }
 #if defined(FN_ENGINE) && defined(AL_ALSA)
     if (gPlugins.exchange(false)) fn::song::runPluginWindows();
 #endif
@@ -954,11 +963,13 @@ int main(int argc, char** argv) {
   if (wantFull) w.toggleFullScreen();
   SDL_StartTextInput(w.win);
   for (const std::string& f : files) w.core->frame().openFromSystem(f);
+  if (installed && fn::os::here()) w.own = std::make_unique<fn::os::System>(*w.core);
 
   w.run();
 
   w.keepPlace();
   w.core->frame().shutdown();
+  w.own.reset();
   w.core.reset();  // while everything it uses still exists, not in the order exit() picks
   gGpu.use(w.win);
   w.surface.reset();

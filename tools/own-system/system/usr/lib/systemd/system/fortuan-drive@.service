@@ -1,0 +1,16 @@
+[Unit]
+Description=Fortuan: the drive %I
+After=fortuan-prepare.service
+BindsTo=dev-%i.device
+After=dev-%i.device
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+ExecStart=/usr/lib/fortuan-system/drives add %I
+ExecStop=/usr/lib/fortuan-system/drives gone %I
+TimeoutStartSec=60
+TimeoutStopSec=20

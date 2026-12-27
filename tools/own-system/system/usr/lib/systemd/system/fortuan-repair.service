@@ -1,6 +1,6 @@
 [Unit]
 Description=Repair: a terminal instead of Fortuan ("Repair" in the start menu, hold the space bar while starting)
-After=systemd-user-sessions.service plymouth-quit-wait.service
+After=systemd-user-sessions.service
 Conflicts=getty@tty1.service
 
 [Service]

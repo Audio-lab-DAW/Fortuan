@@ -1,4 +1,4 @@
-# Makes Fortuan-Windows.exe from the Windows update zip (Fortuan-Native-windows-x64.zip).
+# Makes Fortuan-Windows-Setup.exe from the Windows update zip (Fortuan-Native-windows-x64.zip).
 #   pwsh tools/native-app/windows/make_installer.ps1 -Zip <zip> -Out <dir> [-Name Fortuan]
 # Inno Setup is fetched once, at a fixed version with a fixed checksum, when it is not on the machine.
 param([Parameter(Mandatory)][string]$Zip, [string]$Out = "dist", [string]$Name = "Fortuan")
@@ -30,5 +30,5 @@ New-Item -ItemType Directory -Force $Out | Out-Null
 $outDir = (Resolve-Path $Out).Path
 & $iscc /Qp "/DAppName=$Name" "/DAppVersion=$version" "/DFileVersion=$fileVersion" "/DSrc=$($exe.DirectoryName)" "/DOutDir=$outDir" (Join-Path $PSScriptRoot 'fortuan.iss')
 if ($LASTEXITCODE -ne 0) { throw "ISCC ended with $LASTEXITCODE" }
-$made = Get-Item (Join-Path $outDir 'Fortuan-Windows.exe')
+$made = Get-Item (Join-Path $outDir 'Fortuan-Windows-Setup.exe')
 "{0}: {1} {2}, {3:N1} MB" -f $made.Name, $Name, $version, ($made.Length / 1MB)

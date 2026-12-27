@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What would you change in Fortuan?</title>
+<meta name="description" content="Fortuan is a free, open source DAW in alpha. Tell its makers what you would change. No account needed.">
+<link rel="icon" href="logo.svg">
+<link rel="stylesheet" href="page.css">
+</head>
+<body>
+<form id="form" novalidate>
+  <header>
+    <div class="in">
+      <a class="brand" href="https://github.com/Fortuan-Audio/Fortuan" target="_blank" rel="noopener"><img src="mark.svg" alt="" width="45" height="24">Fortuan</a>
+      <h1>What would you change?</h1>
+      <p>Fortuan is a free, open source DAW, still in alpha. Tell us what is wrong with it or what is missing. Blunt is fine.</p>
+      <div class="cartouche">
+        <div class="pill"><label class="hide" for="text">What would you change?</label>
+        <textarea id="text" rows="4" maxlength="4000" placeholder="The one thing I would change is"></textarea></div>
+        <i></i>
+      </div>
+      <p class="small">No account and no name needed. The questions below are optional.</p>
+    </div>
+  </header>
+
+  <main class="in">
+    <fieldset>
+      <legend>What is it about?</legend>
+      <div class="chips" id="areas"></div>
+      <div id="moreBox" hidden><label for="more" id="ask"></label><textarea id="more" rows="3" maxlength="2000"></textarea></div>
+    </fieldset>
+
+    <fieldset id="saidBox">
+      <legend>Do you agree?</legend>
+      <p class="note">We ask what we are least sure about, so these change as answers come in.</p>
+      <ul id="said"></ul>
+    </fieldset>
+
+    <fieldset>
+      <legend>How far did you get with Fortuan?</legend>
+      <div class="chips" id="used"></div>
+      <label for="daw">Which DAW do you use most?</label>
+      <input id="daw" maxlength="60" list="daws" autocomplete="off">
+      <datalist id="daws"><option>Ableton Live<option>Bitwig Studio<option>Cubase<option>FL Studio<option>GarageBand<option>Logic Pro<option>Pro Tools<option>Reaper<option>Reason<option>Studio One</datalist>
+    </fieldset>
+
+    <fieldset>
+      <legend>May we ask you more?</legend>
+      <label for="contact">Email or a name on Discord, only if you want an answer</label>
+      <input id="contact" maxlength="200" autocomplete="email">
+    </fieldset>
+
+    <div class="trap" aria-hidden="true"><label for="website">Leave this empty</label><input id="website" tabindex="-1" autocomplete="off"></div>
+    <div class="end"><button id="go">Send</button><p id="note" role="status"></p></div>
+  </main>
+</form>
+
+<section id="done" hidden>
+  <div class="in">
+    <img src="mark.svg" alt="" width="90" height="48">
+    <h1 tabindex="-1" id="thanks">Thank you. It arrived.</h1>
+    <p>We read the answers and group them. What most people ask for goes to the top of the list.</p>
+    <div id="others"></div>
+    <div class="end"><button id="again">Tell us something else</button><button id="back" class="quiet">Take my answer back</button></div>
+    <p id="backNote" role="status"></p>
+  </div>
+</section>
+
+<footer><div class="in">
+  <details><summary>What happens with my answer</summary>
+  <p>We keep what you wrote, the day and time, and which of our links you came from. We do not keep your IP address, and there are no cookies, ads or tracking. Contact details are deleted after a year. The page runs on Cloudflare, which sees your IP address as any web host does.</p>
+  <p>We may quote an answer without saying who wrote it. An AI helps to group the answers, so please leave out anything private.</p></details>
+</div></footer>
+<script type="module" src="page.js"></script>
+</body>
+</html>

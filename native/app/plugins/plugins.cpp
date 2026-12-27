@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdio>
 #include <ctime>
+#include <filesystem>
 #include <fstream>
 #include <set>
 #include <sstream>
@@ -62,7 +63,15 @@ std::string formatOf(const std::string& path) {
   if (path.compare(0, 3, "au:") == 0) return "au";
   return path.size() > 5 && lower(path.substr(path.size() - 5)) == ".clap" ? "clap" : "vst3";
 }
+bool forWindows(const std::string& path) { return path.find("/yabridge/") != std::string::npos; }
 const char* formatName(const std::string& f) { return f == "au" ? "AU" : f == "clap" ? "CLAP" : "VST3"; }
+bool apartHere() {
+#ifdef __linux__
+  return true;
+#else
+  return false;
+#endif
+}
 std::vector<std::string> formatsHere() {
 #ifdef __APPLE__
   return {"vst3", "clap", "au"};
@@ -304,6 +313,33 @@ const Found* PluginHost::find(const std::string& path, const std::string& uid) c
   return nullptr;
 }
 
+// The same file; else the same plug-in in another folder or from another system (its id is the same there, in the same
+// format). Settings of another format can't be read, so a VST3 does not stand for an Audio Unit.
+song::PlugPlace PluginHost::place(const std::string& path, const std::string& uid, const std::string& name) const {
+  if (const Found* f = find(path, uid)) return {f->path, f->vendor, true};
+  const std::string form = formatOf(path);
+  for (const bool byId : {true, false})
+    for (auto& p : fList.plugins)
+      if (formatOf(p.path) == form && (byId ? !uid.empty() && p.uid == uid : lower(p.name) == lower(name) && (uid.empty() || p.uid.empty()))) return {p.path, p.vendor, true};
+  std::error_code ec;
+  const bool file = form != "au" && std::filesystem::exists(std::filesystem::path(std::u8string(path.begin(), path.end())), ec);
+  return {path, "", !fList.when || file};  // nothing was looked for yet: it is tried
+}
+
+void PluginHost::again() {
+  for (const std::string& k : std::exchange(fGone, {})) {
+    Json c = Json::object();
+    c.set("cmd", Json("plugrenew")).set("key", Json(k));
+    send(c, [this, k](const Json& a) {
+      const Json* ok = a.find("ok");
+      const bool back = ok && ok->boolean();
+      Json e = Json::object();
+      e.set("ev", Json("plug")).set("key", Json(k)).set("k", Json(back ? "back" : "gone")).set("why", Json(a.get("error")));
+      event(e.dump());
+    });
+  }
+}
+
 void PluginHost::setAraClips(bool on) {
   fAra = on && !fSafe;
   if (fAra) song::setAraFilter([this](const std::string& path, const std::string& uid) { auto* f = find(path, uid); return f && f->ara; });
@@ -486,6 +522,15 @@ void PluginHost::event(const std::string& line) {
     if (onState && !e.get("state").empty()) onState(key, e.get("state"), own);
     return;
   }
+  if (ev == "plug" && (e.get("k") == "crash" || e.get("k") == "back" || e.get("k") == "gone")) {
+    const std::string k = e.get("k");
+    if (k == "gone") fGone.insert(key);
+    else fGone.erase(key);
+    if (k == "crash") { fTouched.erase(key); fItself.erase(key); }
+    if (onTrouble) onTrouble(key, k, e.get("why"));
+    if (k != "back") return;
+    e.set("k", Json("restart"));  // its knobs are read again
+  }
   if (ev == "plug" && (e.get("k") == "end" || e.get("k") == "preset")) {
     const bool own = e.getNum("new", 0) != 0 && byItself(key);
     touched(key);
@@ -562,6 +607,7 @@ std::vector<dev::DeviceDef> browserDefs(const ScanList& l, const std::set<std::s
     d.group = dev::plugGroup(p.cats);
     d.cats = p.cats;
     d.desc = p.vendor + (p.vendor.empty() ? "" : " \xC2\xB7 ") + formatName(f) + (p.version.empty() ? "" : " \xC2\xB7 version " + p.version) + (p.ara ? " \xC2\xB7 ARA" : "");
+    if (forWindows(p.path)) { d.desc += " \xC2\xB7 Windows, a test"; d.color = 0xfff2c94c; }  // colour: the yellow mark of a test, the same in every theme
     out.push_back(std::move(d));
   }
   return out;
@@ -1581,7 +1627,8 @@ void PluginsWindow::rebuild(const std::vector<Loaded>& loaded, const std::string
   for (auto& p : L.plugins) {
     std::string kind = std::string(formatName(formatOf(p.path))) + "  \xC2\xB7  " + (p.inst ? "instrument" : "effect");
     if (p.ara) kind += " \xC2\xB7 ARA";
-    auto* r = c->add<Row>(p.name, p.vendor + "  \xC2\xB7  " + kind, p.inst ? 0xff5f8fd8 : 0xff9a7bd0);
+    if (forWindows(p.path)) kind += " \xC2\xB7 Windows, a test";
+    auto* r = c->add<Row>(p.name, p.vendor + "  \xC2\xB7  " + kind, forWindows(p.path) ? 0xfff2c94c : p.inst ? 0xff5f8fd8 : 0xff9a7bd0);  // colour: the yellow mark of a test, the same in every theme
     r->tip = p.path;
     if (onAdd && !fH.safeMode())
       r->add<Button>("Add", [this, p] { if (onAdd) onAdd(p); })->tip = p.inst ? "A new track with " + p.name : p.name + " on the selected track";

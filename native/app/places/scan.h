@@ -1,5 +1,5 @@
 // Fortuan Native: the Browser's Files tab looks at the computer here. Nothing in this file draws.
-//   - a folder's content: its folders, its sounds and its songs (.421), nothing else, in the order a person expects
+//   - a folder's content: its folders, its sounds and its songs (.421, Ableton Live Sets), nothing else, in the order a person expects
 //     (folders first, "Kick 2" before "Kick 10");
 //   - a song's tracks without opening the song: only the end of the file and the few small parts that hold the track
 //     list are read, so a song of a gigabyte folds open as fast as a small one;
@@ -38,7 +38,7 @@ struct Listing {
   static constexpr size_t kMost = 4000;
 };
 Listing listFolder(const std::string& dir);
-bool isSong(const std::string& path);  // a .421
+bool isSong(const std::string& path);  // a .421, or a project of another app that opens as one (imports/build.h)
 bool nameLess(const std::string& a, const std::string& b);  // without regard to capitals, numbers by their value
 
 // one track of a song that is not open

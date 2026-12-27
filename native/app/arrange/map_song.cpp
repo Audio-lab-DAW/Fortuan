@@ -288,7 +288,7 @@ std::string ArrOverview::hintAt(SkPoint p) const {
   if (line) s += alt ? " \u00b7 Alt: the box's side" : " \u00b7 Alt: the line between the pictures";
   else if (play) s += (g == Grab::Play) == alt ? " \u00b7 Alt: the playhead" : " \u00b7 Alt: the box's side";
   if (g == Grab::Play) return "Playhead, " + s + " \u00b7 Drag: move it \u00b7 Double-click: play from it";
-  return s + (g == Grab::Out ? " \u00b7 Click: go there" : g == Grab::Move ? " \u00b7 Drag: move the view" : " \u00b7 Drag: zoom") + " \u00b7 Double-click: the whole song, and back";
+  return s + (g == Grab::Out ? " \u00b7 Click: go there" : g == Grab::Move ? " \u00b7 Drag: move the view" : corner(g) ? " \u00b7 Drag: zoom and fit more or fewer tracks" : " \u00b7 Drag: zoom") + " \u00b7 Double-click: the whole song, and back";
 }
 
 void ArrOverview::playheadTo(double beat) {

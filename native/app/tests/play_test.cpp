@@ -4,8 +4,13 @@
 //   fortuan_native_play_test --ara <folder with an ARA VST3>        (task ARA: the app's ARA host with the real engine;
 //                            then --ara-again <folder>: the saved song in a new run)
 //   fortuan_native_play_test --plugins <folder with VST3 bundles>   (task NUI13: scan, load one, its parameters/presets)
+//   fortuan_native_play_test --plugins-apart <folder with an instrument>   (Linux: kept apart, a crash, the recording that takes over)
 // Loads the song's scene into the in-process engine (null device on Linux CI), plays, and checks that the playhead
 // moves at the song's tempo and that meters come for the song's tracks. Prints one JSON line; exit 0 = all held.
+#ifdef __linux__
+#include <signal.h>
+#include <unistd.h>
+#endif
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -239,6 +244,145 @@ int pluginsCheck(const char* argv0, const std::string& folder) {
   std::printf("{\"ok\":%s,\"why\":\"%s\"}\n", why.empty() ? "true" : "false", why.c_str());
   return why.empty() ? 0 : 1;
 }
+
+#ifdef __linux__
+// Plug-ins kept apart (Linux, docs/native-ui/plugins.md): the same sound as inside, a crash that takes nothing with it, and the
+// recording that takes over. The folder: an instrument that sounds (al-strict-synth).
+int pluginsApart(const char* argv0, const std::string& folder) {
+  using namespace fn::plug;
+  fn::song::useThalamus(argv0);
+  auto e = fn::song::makeEngine();
+  PluginHost h(*e);
+  std::string why;
+  auto need = [&](bool c, const std::string& w) { std::printf("%s %s\n", c ? "ok  " : "FAIL", w.c_str()); std::fflush(stdout); if (!c) why += w + "; "; };
+  std::vector<std::pair<std::string, fn::song::Meter>> m;
+  float top = 0;
+  auto turn = [&](double secs, const std::function<bool()>& until) {  // the app's own loop: answers, meters
+    top = 0;
+    for (const auto t0 = std::chrono::steady_clock::now(); std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() < secs;) {
+      e->poll();
+      if (e->meters(m)) for (auto& [id, v] : m) if (id == "t1") top = std::max(top, std::max(v.l, v.r));
+      if (until && until()) return true;
+      std::this_thread::sleep_for(std::chrono::milliseconds(8));
+    }
+    return !until;
+  };
+  bool done = false;
+  std::string err = "?";
+  h.scan([&](const std::string& s) { err = s; done = true; }, {folder});
+  turn(60, [&] { return done; });
+  const Found* f = nullptr;
+  for (auto& p : h.list().plugins) if (p.inst && !f) f = &p;
+  need(f, "an instrument is found " + err);
+  if (!f) return 1;
+  auto children = [] {  // this program's own helpers that hold plug-ins
+    std::vector<int> v;
+    for (auto& d : std::filesystem::directory_iterator("/proc")) {
+      const int pid = std::atoi(d.path().filename().c_str());
+      if (pid <= 0) continue;
+      std::ifstream c(d.path() / "cmdline", std::ios::binary), st(d.path() / "stat");
+      std::string cmd((std::istreambuf_iterator<char>(c)), {}), s((std::istreambuf_iterator<char>(st)), {});
+      const size_t at = s.rfind(')');
+      if (cmd.find("--al-plug-host") != std::string::npos && at != std::string::npos && std::atoi(s.c_str() + at + 4) == (int)getpid()) v.push_back(pid);
+    }
+    return v;
+  };
+  const std::string dir = (std::filesystem::temp_directory_path() / "fn-apart").string();
+  std::filesystem::create_directories(dir);
+  std::string key = "k1";
+  auto song = [&](const std::string& rec) {
+    std::string notes;
+    for (int i = 0; i < 64; ++i) notes += std::string(i ? "," : "") + "{\"p\":" + std::to_string(48 + i % 12) + ",\"s\":" + std::to_string(i) + ",\"l\":0.9,\"v\":0.9}";
+    fm::Value v;
+    std::string er;
+    fm::json::read("{\"bpm\":120,\"tracks\":[{\"id\":\"t1\",\"name\":\"A\",\"kind\":\"inst\",\"vol\":0.8,\"pan\":0,\"fx\":[],\"inst\":{\"preset\":\"vst3\",\"vst3\":{\"path\":\"" + f->path + "\",\"uid\":\"" + f->uid + "\",\"name\":\"" + f->name +
+                       "\",\"key\":\"" + key + "\"}},\"clips\":[{\"id\":\"c\",\"name\":\"C\",\"start\":0,\"len\":64,\"off\":0,\"notes\":[" + notes + "]}]}]}", v, er);
+    fn::song::Song s;
+    s.openValue(v, "Apart");
+    std::string sc = s.sceneJsonOf(v, 48000, dir);
+    if (!rec.empty()) {
+      const size_t at = sc.find("\"id\":\"t1\"");
+      if (at != std::string::npos) sc.insert(at, "\"rec\":{\"f\":\"" + rec + "\",\"g\":1,\"n\":0},");
+    }
+    return sc;
+  };
+  auto bounce = [&](const std::string& out) {
+    fn::song::Engine::BounceJob j;
+    j.scene = song(""); j.autoList = "[]"; j.out = dir + "/" + out; j.to = 16; j.tail = 0.5; j.background = true;
+    bool ok = false;
+    std::string res;
+    done = false;
+    const auto t0 = std::chrono::steady_clock::now();
+    e->bounce(j, dir, [&](bool o, std::string r) { ok = o; res = r; done = true; });
+    turn(60, [&] { return done; });
+    need(ok, out + " is rendered " + (ok ? "in " + std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count()) + " s" : res));
+    std::ifstream w(j.out, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(w)), {});
+  };
+  const std::string inside = bounce("inside.wav");
+  need(children().empty(), "inside: no process of its own");
+  e->setPluginsApart(true);
+  const std::string apart = bounce("apart.wav");
+  float loud = 0, off = 0;
+  for (size_t i = 80; i + 4 <= std::min(inside.size(), apart.size()); i += 4) {
+    float a, b;
+    std::memcpy(&a, &inside[i], 4);
+    std::memcpy(&b, &apart[i], 4);
+    loud = std::max(loud, std::fabs(a));
+    off = std::max(off, std::fabs(a - b));
+  }
+  need(inside.size() == apart.size() && loud > 0.01f, "the instrument sounds (" + std::to_string(loud) + ")");
+  need(off < 1e-6f, "kept apart it sounds the same (off by " + std::to_string(off) + ")");
+
+  std::vector<std::string> told;
+  h.onTrouble = [&](const std::string& k, const std::string& what, const std::string&) { told.push_back(k + " " + what); };
+  auto load = [&](const std::string& sc) {
+    bool ok = false;
+    std::string res;
+    done = false;
+    e->load(sc, dir, [&](bool o, std::string r) { ok = o; res = r; done = true; });
+    turn(30, [&] { return done; });
+    need(ok && res.find("not loaded") == std::string::npos, "the song goes into the engine");
+  };
+  load(song(""));
+  need(children().size() == 1, "one process holds the plug-in");
+  std::vector<Param> ps;
+  done = false;
+  h.params("k1", [&](std::vector<Param> p, std::vector<PresetRef>, std::string, std::string) { ps = p; done = true; });
+  turn(10, [&] { return done; });
+  need(!ps.empty(), "its parameters come through (" + std::to_string(ps.size()) + ")");
+  e->play(0);
+  turn(1.5, nullptr);
+  need(top > 0.01f, "it plays (" + std::to_string(top) + ")");
+  auto crash = [&] { told.clear(); for (int p : children()) kill(p, SIGKILL); };
+  crash();
+  need(turn(3, [&] { return !told.empty(); }) && told[0] == "k1 crash", "a crash is told");
+  need(e->playing(), "the song plays on");
+  need(turn(10, [&] { return !told.empty() && told.back() == "k1 back"; }), "the plug-in comes back by itself");
+  turn(1.2, nullptr);
+  need(top > 0.01f, "and sounds again (" + std::to_string(top) + ")");
+  crash();
+  need(turn(10, [&] { return !told.empty() && told.back() == "k1 gone"; }), "one that crashes again at once stays away");
+  turn(0.6, nullptr);
+  turn(0.6, nullptr);
+  need(top < 0.001f && e->playing(), "it is silent then, the song still plays");
+  e->stop();
+  key = "k2";  // another plug-in than the one that stays away
+  load(song(dir + "/inside.wav"));
+  e->play(0);
+  turn(1.2, nullptr);
+  const float own = top;
+  crash();
+  turn(3, [&] { return !told.empty(); });
+  float least = 9;
+  for (int i = 0; i < 4 && (told.empty() || told.back() != "k2 back"); ++i) { turn(0.25, nullptr); least = std::min(least, top); }
+  need(own > 0.01f && least > own * 0.3f, "with a recording the track sounds on (" + std::to_string(own) + ", " + std::to_string(least) + ")");
+  e->stop();
+  h.onTrouble = nullptr;
+  std::printf("{\"ok\":%s,\"why\":\"%s\"}\n", why.empty() ? "true" : "false", why.c_str());
+  return why.empty() ? 0 : 1;
+}
+#endif
 
 // a lane on a plug-in's own level, for every synth and effect of a folder that has one: at 0 it is quieter than at 1, both ways
 int pluginLanes(const char* argv0, const std::string& folder) {
@@ -616,6 +760,9 @@ int main(int argc, char** argv) {
   }
   if (argc > 2 && std::string(argv[1]) == "--plugin-lanes") return pluginLanes(argv[0], argv[2]);
   if (argc > 2 && (std::string(argv[1]) == "--ara" || std::string(argv[1]) == "--ara-again")) return araCheck(argv[0], argv[2], std::string(argv[1]) == "--ara-again");
+#ifdef __linux__
+  if (argc > 2 && std::string(argv[1]) == "--plugins-apart") return pluginsApart(argv[0], argv[2]);
+#endif
   if (argc > 2 && std::string(argv[1]) == "--plugins") return pluginsCheck(argv[0], argv[2]);
   if (argc > 1 && std::string(argv[1]) == "--reductions") return reductionsCheck();
   if (argc < 2) { std::fprintf(stderr, "usage: fortuan_native_play_test <song> [seconds]\n"); return 2; }

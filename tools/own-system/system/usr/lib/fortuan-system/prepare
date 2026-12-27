@@ -5,6 +5,11 @@ D=/run/fortuan/disk/data
 [ -e $D/settings.env ] || cp /etc/fortuan-system/settings.env $D/settings.env
 # Nothing on this system changes the Mac's own start settings: they are read (the Wi-Fi card's address), never written
 mount -o remount,ro /sys/firmware/efi/efivars 2>/dev/null
+# ... and what stands there about starting is kept beside the report: "start what was used last" needs to know how this Mac
+# writes it down, and no virtual machine can tell
+if [ ! -s $D/start-settings.txt ]; then
+  for v in /sys/firmware/efi/efivars/{Boot,efi-boot-}*; do [ -f "$v" ] && echo "${v##*/} $(od -An -v -tx1 "$v" 2>/dev/null | tr -d ' \n' | cut -c1-2000)"; done > $D/start-settings.txt 2>/dev/null
+fi
 for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo performance > "$g" 2>/dev/null; done
 
 # On a stick or a disk of its own (never on a computer's inside disk) the last part grows to the end once.

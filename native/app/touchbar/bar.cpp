@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <cmath>
 
+#include "arrange/arrange.h"
 #include "arrange/draw_util.h"
+#include "ctl/model.h"
 #include "include/core/SkColorSpace.h"
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
@@ -12,7 +14,11 @@ namespace fn::tbar {
 using ui::fillP;
 namespace {
 constexpr SkColor kFace = 0xff2a2c31, kFaceDown = 0xff62666f, kSign = 0xffe9ebef, kQuiet = 0xff8b9099;  // colour: the strip is black glass in every theme
+constexpr SkColor kOnAir = 0xffe5322d, kPlays = 0xff3fbf6b, kWarns = 0xffffc233, kOnLit = 0xff101113;  // colour: black glass in every theme
+constexpr const char* kLiveSign = "LIVE";     // the sign of Live, its words and colour (kOnAir) in this one place
+constexpr double kUnlock = 1;                 // seconds a finger holds the lock to open it
 constexpr float kRound = 3;
+constexpr SkColor kDead = 0xff4f535b;         // colour: a sign that does nothing while the lock is shut
 constexpr double kOften = 1 / 60.0;       // pictures a second at most: the strip shows no more
 constexpr double kPanelStays = 6;         // seconds without a finger, then the page has its place back
 constexpr double kFirst = 0.4, kNext = 0.11;  // a brightness button that is held repeats
@@ -44,6 +50,21 @@ void sign(SkCanvas* c, float x, float y, bool plus) {
   c->drawRect(SkRect::MakeXYWH(x - 4, y - 0.75f, 8, 1.5f), fillP(kSign));
   if (plus) c->drawRect(SkRect::MakeXYWH(x - 0.75f, y - 4, 1.5f, 8), fillP(kSign));
 }
+void padlock(SkCanvas* c, float x, float y, bool shut, SkColor col) {
+  SkPaint p = ui::lineP(col, 1.6f);
+  p.setAntiAlias(true);
+  const float up = shut ? 0 : 5;  // an open one: the bow stands beside the body
+  c->drawArc(SkRect::MakeLTRB(x - 3.5f + up, y - 7.5f, x + 3.5f + up, y - 0.5f), 180, 180, false, p);
+  c->drawLine(x - 3.5f + up, y - 4, x - 3.5f + up, y - 1, p);
+  if (shut) c->drawLine(x + 3.5f, y - 4, x + 3.5f, y - 1, p);
+  c->drawRect(SkRect::MakeLTRB(x - 6, y - 1, x + 6, y + 7), fillP(col));
+}
+void cross(SkCanvas* c, float x, float y) {
+  SkPaint p = ui::lineP(kSign, 1.6f);
+  p.setAntiAlias(true);
+  c->drawLine(x - 4.5f, y - 4.5f, x + 4.5f, y + 4.5f, p);
+  c->drawLine(x + 4.5f, y - 4.5f, x - 4.5f, y + 4.5f, p);
+}
 SkRect slot(const SkRect& r) { return SkRect::MakeLTRB(r.left() + 34, r.centerY() - 3, r.right() - 12, r.centerY() + 3); }  // the volume's line
 }  // namespace
 
@@ -59,12 +80,15 @@ class Bar::Wake : public ui::View {
 };
 
 Bar::Bar(ui::Window& w, App a, std::unique_ptr<Strip> s, std::function<void()> wake)
-    : fWin(w), fApp(std::move(a)), fStrip(std::move(s)), fPage(songPage(fApp)), fWake(std::make_unique<Wake>()) {
+    : fWin(w), fApp(std::move(a)), fStrip(std::move(s)), fWake(std::make_unique<Wake>()), fPlain(fStrip->plain()) {
   fWake->b = this;
+  fApp.cue = std::make_shared<Cue>();
+  fPage = makePage(fKind, fApp);
   fStrip->tell = std::move(wake);
   fStrip->start();
 }
 Bar::~Bar() {
+  fPage.reset();   // a note that sounds ends
   fStrip.reset();  // its thread is gone before what it calls
   fWin.forget(fWake.get());
 }
@@ -75,18 +99,64 @@ void Bar::later(double t) {
   fWin.wakeAt(fWake.get(), fWakeAt = t);
 }
 
-SkRect Bar::room() const { return SkRect::MakeLTRB(kEscW + kGap, 0, fWide - kMoreW - kGap - (fPanel ? kPanelW + kGap : 0), kHigh); }
+// what Fn brings: the things of Fortuan that have no button on the keyboard itself, and in Live the ones for the stage
+const std::vector<Bar::Doing>& Bar::doings(bool live) {
+  static const std::vector<Doing> kWork{{"edit.undo", "Undo"}, {"edit.redo", "Redo"}, {"project.save", "Save"}, {"transport.loop", "Loop"},
+                                        {"transport.metronome", "Metronome"}, {"transport.tapTempo", "Tap"}, {"transport.capture", "Capture"},
+                                        {"clip.split", "Split"}, {"clip.duplicate", "Duplicate"}, {"clip.quantize16", "Quantize"}, {"view.follow", "Follow"}};
+  static const std::vector<Doing> kStage{{"live.prev", "Part Before"}, {"live.next", "Next Part"}, {"live.cancel", "Stay"}, {"live.fill", "Fill"},
+                                         {"live.hold", "Hold Track"}, {"live.release", "Let Go"}, {"transport.metronome", "Metronome"},
+                                         {"transport.tapTempo", "Tap"}, {"transport.panic", "Stop Sound"}};
+  return live ? kStage : kWork;
+}
+std::string Bar::words(int what) const {
+  if (what >= Do) return doings(fLive)[(size_t)(what - Do)].name;
+  if (what >= Pick) return pageName((Kind)(what - Pick));
+  if (what >= F1) return "F" + std::to_string(what - F1 + 1);
+  return what == Esc ? "esc" : what == FKeys ? "F1\u2013F12" : what == Tools ? "Commands" : what == LiveSign ? kLiveSign : "";
+}
+bool Bar::lit(int what) const {
+  if (what >= Do) return fApp.m->commandOn(doings(fLive)[(size_t)(what - Do)].id);
+  if (what >= Pick) return what - Pick == (int)fKind;
+  return what == Play ? fApp.arr->playing() : what == Record ? fApp.recording && fApp.recording() : what == Lock && fLocked;
+}
+
+float Bar::left() const { return fPlain ? 0 : kEscW + kGap; }
+float Bar::right() const { return fWide - (float)((fLive ? 1 : 0) + (fPlain ? 0 : 1)) * (kMoreW + kGap); }
+int Bar::fits(float w) const { return std::clamp((int)((w + kGap) / (62 + kGap)), 1, (int)doings(fLive).size()); }
+SkRect Bar::room() const {
+  return SkRect::MakeLTRB(left() + 3 * (kMoreW + kGap) + (fLive ? kLiveW + kGap : 0), 0, right() - (fPanel ? kPanelW + kGap : 0), kHigh);
+}
 
 std::vector<Bar::Button> Bar::buttons() const {
-  std::vector<Button> v{{Esc, SkRect::MakeWH(kEscW, kHigh)}};
+  std::vector<Button> v;
+  if (!fPlain) v.push_back({Esc, SkRect::MakeWH(kEscW, kHigh)});
+  float l = left();
+  const auto add = [&](int what, float w) { v.push_back({what, SkRect::MakeXYWH(l, 0, w, kHigh)}); l += w + kGap; };
+  const auto row = [&](int first, int n, float to) { const float w = (to - l - (float)(n - 1) * kGap) / (float)n; for (int i = 0; i < n; ++i) add(first + i, w); };
+  if (fFn && fKeys) { row(F1, 12, fWide); return v; }
+  add(Play, kMoreW);
+  add(Record, kMoreW);
+  if (fLive) add(LiveSign, kLiveW);
   if (fFn) {
-    const float x0 = kEscW + kGap, w = (fWide - x0 - 11 * kGap) / 12;
-    for (int i = 0; i < 12; ++i) v.push_back({F1 + i, SkRect::MakeXYWH(x0 + (float)i * (w + kGap), 0, w, kHigh)});
+    const int n = fits(fWide - l - 62 - kGap);
+    const float last = fWide - (fWide - l + kGap) / (float)(n + 1) + kGap;
+    row(Do, n, last - kGap);
+    add(FKeys, fWide - l);
     return v;
   }
+  add(Pages, kMoreW);
+  if (fList) {
+    const float to = room().right(), more = fPlain ? 74 + kGap : 0;
+    row(Pick, kKinds, to - more);
+    if (fPlain) add(Tools, to - l);
+  } else if (fTools) row(Do, fits(right() - l), right());
+  if (fLive) v.push_back({Lock, SkRect::MakeXYWH(right() + kGap, 0, kMoreW, kHigh)});
+  if (fPlain) return v;
   v.push_back({fPanel ? Shut : More, SkRect::MakeXYWH(fWide - kMoreW, 0, kMoreW, kHigh)});
   if (fPanel) {
-    float x = fWide - kMoreW - kGap - kPanelW;
+    const float to = right();
+    float x = to - kPanelW;
     const bool s = fStrip->has(Light::Screen), k = fStrip->has(Light::Keys);
     constexpr float w = 44;
     for (int b : {Dim, Bright, KeysDim, KeysBright}) {
@@ -94,7 +164,7 @@ std::vector<Bar::Button> Bar::buttons() const {
       v.push_back({b, SkRect::MakeXYWH(x, 0, w, kHigh)});
       x += w + kGap;
     }
-    v.push_back({Volume, SkRect::MakeLTRB(x, 0, fWide - kMoreW - kGap, kHigh)});
+    v.push_back({Volume, SkRect::MakeLTRB(x, 0, to, kHigh)});
   }
   return v;
 }
@@ -103,17 +173,31 @@ std::vector<Bar::Button> Bar::buttons() const {
 void Bar::button(SkCanvas* c, const ui::Ctx& x, const Button& b) {
   const bool down = std::any_of(fOn.begin(), fOn.end(), [&](auto& t) { return t.second.what == b.what; });
   const float mx = b.r.centerX(), my = b.r.centerY();
-  face(c, b.r, down && b.what != Volume);
+  const bool on = lit(b.what);
+  const SkColor ink = dead(b.what) ? kDead : on && b.what != Play && b.what != Record ? kOnLit : kSign;
+  if (b.what == LiveSign || (on && b.what != Play && b.what != Record))
+    c->drawRRect(SkRRect::MakeRectXY(b.r, kRound, kRound), fillP(b.what == LiveSign ? kOnAir : b.what == Lock ? kWarns : x.th.accent));
+  else face(c, b.r, down && b.what != Volume);
   switch (b.what) {
-    case Esc: word(c, x, "esc", mx, kHigh, 13, kSign); break;
-    case More: speaker(c, mx - 4, my, 2); break;
-    case Shut: {
-      SkPaint p = ui::lineP(kSign, 1.6f);
+    case Play: {
+      SkPathBuilder t;
+      t.moveTo(mx - 5, my - 7).lineTo(mx + 7, my).lineTo(mx - 5, my + 7).close();
+      SkPaint p = fillP(dead(Play) ? kDead : on ? kPlays : kSign);
       p.setAntiAlias(true);
-      c->drawLine(mx - 4.5f, my - 4.5f, mx + 4.5f, my + 4.5f, p);
-      c->drawLine(mx + 4.5f, my - 4.5f, mx - 4.5f, my + 4.5f, p);
+      c->drawPath(t.detach(), p);
       break;
     }
+    case Record: { SkPaint p = fillP(dead(Record) ? kDead : on ? kOnAir : kSign); p.setAntiAlias(true); c->drawCircle(mx, my, 6, p); break; }
+    case Pages:
+      if (fList) { cross(c, mx, my); break; }
+      for (int i = -1; i <= 1; ++i) c->drawRect(SkRect::MakeXYWH(mx - 3.5f + (float)i * 10, my - 5, 7, 10), fillP(ink));
+      break;
+    case Lock:
+      padlock(c, mx, my, fLocked, ink);
+      if (fLockT) c->drawRect(SkRect::MakeXYWH(b.r.left(), kHigh - 3, b.r.width() * (float)std::clamp((now() - fLockT) / kUnlock, 0.0, 1.0), 3), fillP(kOnLit));
+      break;
+    case More: speaker(c, mx - 4, my, 2); break;
+    case Shut: cross(c, mx, my); break;
     case Dim: case Bright: sun(c, mx - 8, my, b.what == Dim ? 5.f : 7.f); sign(c, mx + 10, my, b.what == Bright); break;
     case KeysDim: case KeysBright: keyLight(c, mx - 8, my, 7); sign(c, mx + 10, my, b.what == KeysBright); break;
     case Volume: {
@@ -125,7 +209,11 @@ void Bar::button(SkCanvas* c, const ui::Ctx& x, const Button& b) {
       c->drawRect(SkRect::MakeXYWH(at - 2, 5, 4, kHigh - 10), fillP(kSign));
       break;
     }
-    default: if (b.what >= F1) word(c, x, "F" + std::to_string(b.what - F1 + 1), mx, kHigh, 13, kSign);
+    default: {
+      const std::string s = words(b.what);
+      const float w = ui::textW(x, s, 13);
+      word(c, x, s, mx, kHigh, std::min(13.f, 13 * (b.r.width() - 6) / std::max(1.f, w)), b.what == LiveSign ? SK_ColorWHITE : ink);
+    }
   }
 }
 
@@ -140,7 +228,7 @@ void Bar::draw(const SkRect& what) {
     c->scale(fScale, fScale);
     const ui::Ctx x{fWin.theme(), fWin.text(), fWin.now()};
     const SkRect area = SkRect::Make(px).makeOutset(1, 1);
-    if (!fFn) {
+    if (!fFn && !fList && !fTools) {
       c->save();
       c->clipRect(room());
       fPage->paint(c, x, room(), fScale);
@@ -154,7 +242,47 @@ void Bar::draw(const SkRect& what) {
   if (fSurf->peekPixels(&pm)) fStrip->show(pm, px);
 }
 
+void Bar::go(Kind k) {
+  if (k == fKind) return;
+  for (auto it = fOn.begin(); it != fOn.end();) {
+    if (it->second.what != ThePage) { ++it; continue; }
+    fPage->touch(it->first, it->second.x, it->second.y, Page::Lost);
+    it->second.what = None;
+    ++it;
+  }
+  fPage = makePage(fKind = k, fApp);
+  fAll = true;
+}
+
+// the page goes with what the person works at, but never away under a finger
+void Bar::follow() {
+  const bool live = isLive(fApp);
+  if (live != fLive) {
+    fLive = live;
+    fLocked = false;
+    fLockT = 0;
+    fAll = true;
+    if (fFn) forget();  // other buttons stand in the Fn row
+  }
+  if (std::any_of(fOn.begin(), fOn.end(), [](auto& t) { return t.second.what == ThePage; })) return;
+  const Kind k = live || fApp.arr->stageWin ? Kind::Stage : fApp.place ? fApp.place() : Kind::Song;
+  if (k == fWant) return;
+  fWant = k;
+  fList = fTools = false;
+  fAll = true;
+  go(k);
+}
+
+SkRect Bar::where(const std::string& name) const {
+  for (const Button& b : buttons()) {
+    const std::string w = b.what == Play ? "Play" : b.what == Record ? "Record" : b.what == Pages ? "Pages" : b.what == Lock ? "Lock" : b.what == More || b.what == Shut ? "Volume" : words(b.what);
+    if (w == name) return b.r;
+  }
+  return SkRect::MakeEmpty();
+}
+
 void Bar::frame() {
+  stepCue(fApp);
   const SkISize size = fStrip->size();
   if (size.isEmpty()) { fSurf.reset(); forget(); return; }
   const double t = now();
@@ -168,13 +296,25 @@ void Bar::frame() {
     fAll = true;
     fDrawn = -1;  // the glass is empty: this one doesn't wait
   }
+  follow();
   if (fHeld) hold(t);
-  if (fPanel && fOn.empty() && t >= fPanelT + kPanelStays) fPanel = false, fAll = true;
+  if (fLockT) {
+    if (t - fLockT >= kUnlock - 1e-6) fLocked = false, fLockT = 0;
+    else later(t + kOften);
+    fAgain = true;
+  }
+  if ((fPanel || fList) && fOn.empty() && t >= fPanelT + kPanelStays) fPanel = fList = false, fAll = true;
   if (fPanel && fApp.volume && std::fabs(fApp.volume() - fVol) > 0.002) fVol = fApp.volume(), fAgain = true;
-  if (fPanel) later(fPanelT + kPanelStays);
+  if (fPanel || fList) later(fPanelT + kPanelStays);
   if (t >= fDrawn && t - fDrawn < kOften - 1e-3) { later(fDrawn + kOften); return; }
   SkRect what = SkRect::MakeEmpty();
-  if (!fDark && !fFn) {
+  if (!fDark) {
+    uint32_t on = 0;
+    const std::vector<Button> v = buttons();
+    for (size_t i = 0; i < v.size(); ++i) on |= (uint32_t)lit(v[i].what) << i;
+    if (on != fLit) fLit = on, fAgain = true;
+  }
+  if (!fDark && !fFn && !fList && !fTools) {
     what = fPage->changed(room(), fScale, t, fAll);
     if (const double d = fPage->due()) later(std::max(d, t + kOften));
   }
@@ -198,16 +338,19 @@ void Bar::pump() {
 }
 
 void Bar::forget() {
-  for (auto& [id, t] : fOn) if (t.what == ThePage) fPage->lost();
+  for (auto& [id, t] : fOn) if (t.what == ThePage) fPage->touch(id, t.x, t.y, Page::Lost);
   fOn.clear();
+  fLockT = 0;
   fHeld = None;
 }
 
 void Bar::put(const Input& in) {
   if (!fSurf) return;
   const double t = now();
-  if (in.fn != fFn) {
-    fFn = in.fn;
+  follow();
+  if (const bool fnKey = in.fn && !fLocked; fnKey != fFn) {
+    fFn = fnKey;
+    fKeys = fList = false;
     forget();
     fAll = true;
     fSwallow = !in.down.empty();  // these fingers came down on what is not there any more
@@ -222,30 +365,34 @@ void Bar::put(const Input& in) {
   for (auto it = fOn.begin(); it != fOn.end();) {  // the ones that were lifted
     const bool there = std::any_of(in.down.begin(), in.down.end(), [&](const Finger& f) { return f.id == it->first; });
     if (there) { ++it; continue; }
-    const int what = it->second.what;
+    const auto [id, was] = *it;
+    const int what = was.what;
     it = fOn.erase(it);
-    if (what == ThePage) fPage->up();
+    if (what == ThePage) fPage->touch(id, was.x, was.y, Page::Up);
+    if (what == Lock) fLockT = 0;
     if (what == fHeld) fHeld = None;
     if (what != ThePage) fAgain = true;
   }
   for (const Finger& f : in.down) {
-    const float px = f.x / fScale;
+    const float px = f.x / fScale, y = f.y / fScale / kHigh;
     if (auto it = fOn.find(f.id); it != fOn.end()) {
-      if (it->second.x == px) continue;
+      if (it->second.x == px && it->second.y == y) continue;
       it->second.x = px;
-      if (it->second.what == ThePage) fPage->move(px);
+      it->second.y = y;
+      if (it->second.what == ThePage) fPage->touch(f.id, px, y, Page::Move);
       if (it->second.what == Volume) press(Volume, px);
       continue;
     }
     int what = None;
     for (const Button& b : buttons()) if (px >= b.r.left() - kGap / 2 && px < b.r.right() + kGap / 2) what = b.what;
-    if (!what && !fFn && px >= room().left() && px < room().right()) what = ThePage;
-    if (what == ThePage && std::any_of(fOn.begin(), fOn.end(), [](auto& o) { return o.second.what == ThePage; })) what = None;  // a second finger does nothing
-    fOn[f.id] = {what, px};
-    if (what == ThePage) fPage->down(px);
+    if (dead(what)) what = None;
+    if (!what && !fFn && !fList && !fTools && !fLocked && px >= room().left() && px < room().right()) what = ThePage;
+    if (what == ThePage && !fPage->many() && std::any_of(fOn.begin(), fOn.end(), [](auto& o) { return o.second.what == ThePage; })) what = None;  // a second finger does nothing
+    fOn[f.id] = {what, px, y};
+    if (what == ThePage) fPage->touch(f.id, px, y, Page::Down);
     else if (what) press(what, px);
   }
-  if (fPanel) fPanelT = t;
+  if (fPanel || fList) fPanelT = t;
 }
 
 void Bar::press(int what, float px) {
@@ -271,7 +418,16 @@ void Bar::press(int what, float px) {
         fApp.setVolume(fVol = std::clamp((px - s.left()) / s.width(), 0.f, 1.f));
       }
       break;
-    default: if (what >= F1 && what < F1 + 12) fStrip->key(kF[what - F1]);
+    case Play: fApp.m->runCommand("transport.play"); break;
+    case Record: fApp.m->runCommand("transport.record"); break;
+    case Pages: fList = !fList; fTools = false; fAll = true; fPanelT = now(); break;
+    case Lock: if (fLocked) fLockT = now(); else fLocked = fAll = true, fList = false; break;
+    case Tools: fList = false; fTools = fAll = fSwallow = true; break;  // the finger is over the last command now
+    case FKeys: fKeys = fAll = fSwallow = true; break;  // this finger is over F12 now: it has to come up first
+    default:
+      if (what >= Do) fApp.m->runCommand(doings(fLive)[(size_t)(what - Do)].id);
+      else if (what >= Pick) { go((Kind)(what - Pick)); fList = false; fAll = true; }
+      else if (what >= F1) fStrip->key(kF[what - F1]);
   }
 }
 

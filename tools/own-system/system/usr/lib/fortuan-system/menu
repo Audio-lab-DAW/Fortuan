@@ -1,12 +1,9 @@
 #!/bin/bash
-# The power button, and what stands there when Fortuan was closed: switch off, restart, restart Fortuan, and under More:
-# Wi-Fi, the installer (from a stick), the stage check, what this system is.
+# The power button, and what stands there when Fortuan was closed: a small Fortuan window with the rows Restart,
+# Restart in macOS and Shut Down (Ilja's pick PM5), under them Restart Fortuan, More and Cancel. More: Wi-Fi, the installer (from a stick), the stage check, About.
 exec 9> "$XDG_RUNTIME_DIR/fortuan-menu.lock"; flock -n 9 || exit 0
 why=${1:-button}
 export GSK_RENDERER=cairo   # drawn without the graphics card: quick to come up, and it works when graphics are the trouble
-back="Go on"; text="What would you like to do?"
-[ "$why" = ended ] && { back="Open Fortuan"; text="Fortuan is closed."; }
-[ "$why" = broken ] && { back="Try again"; text="Fortuan closed by itself three times in a row.\nYour songs are safe. Restarting may help."; }
 wifi() {
   local list ssid pass out
   nmcli radio wifi on 2>/dev/null; sleep 4
@@ -25,30 +22,56 @@ again() {   # Fortuan saves and ends (it gets 10 s, then it is ended), and the s
   for _ in $(seq 100); do kill -0 "$p" 2>/dev/null || return; sleep 0.1; done
   kill -KILL "$p" 2>/dev/null
 }
+L=/usr/lib/fortuan-system
+stick() { [ "$(lsblk -dno TRAN "/dev/$(lsblk -no PKNAME "$(findmnt -no SOURCE /run/fortuan/disk)")" 2>/dev/null)" = usb ]; }
+spare() { local o=b; grep -q fortuan.system=b /proc/cmdline && o=a; [ -s /run/fortuan/disk/system/$o.squashfs ]; }
+back() {
+  local why
+  zenity --question --no-markup --width=520 --title="Previous Version" --ok-label="Restart" --cancel-label="Cancel" --text="Go back to the version before this one? Songs and settings stay." || return
+  if why=$(sudo -n "$L/update" back); then systemctl reboot; else zenity --error --no-markup --text="$(echo "$why" | sed -n 's/^WHY=//p')"; fi
+}
+macos() { lsblk -lno PARTTYPE,TRAN 2>/dev/null | grep -qi -e 7c3457ef-0000-11aa-aa11-00306543ecac -e 48465300-0000-11aa-aa11-00306543ecac; }
+mac_first() {   # does the Mac start macOS by itself? Only read, never written: the first start line of its settings names our own part or not
+  local v=/sys/firmware/efi/efivars g=8be4df61-93ca-11d2-aa0d-00e098032b8c n u
+  n=$(od -An -tx2 -j4 -N2 "$v/BootOrder-$g" 2>/dev/null | tr -d ' ' | tr a-f A-F); [ -n "$n" ] || return 0
+  u=$(tail -c +5 "$v/LoaderDevicePartUUID-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f" 2>/dev/null | tr -d '\000-' | tr A-F a-f); [ ${#u} = 32 ] || return 0
+  u=${u:6:2}${u:4:2}${u:2:2}${u:0:2}${u:10:2}${u:8:2}${u:14:2}${u:12:2}${u:16}   # as it is written in there
+  ! od -An -v -tx1 "$v/Boot$n-$g" 2>/dev/null | tr -d ' \n' | grep -q "$u"
+}
 more() {
-  local list pick
-  list="Wi-Fi"
-  [ "$(lsblk -dno TRAN "/dev/$(lsblk -no PKNAME "$(findmnt -no SOURCE /run/fortuan/disk)")" 2>/dev/null)" = usb ] && list="$list
-Install on this MacBook"
-  list="$list
-Stage check (2 minutes)
-About this system"
-  pick=$(echo "$list" | zenity --list --title=Fortuan --text="More" --column=" " --hide-header --height=420 --width=520) || return
-  case "$pick" in
-    Wi-Fi) wifi ;;
-    Install*) "$L/install-ask" ;;
-    Stage*) "$L/stage-check" ask ;;
-    About*) zenity --info --no-markup --width=640 --title="About this system" --text="$("$L/report" about)" ;;
+  local tiles=(--title More --tile "wifi|wifi|Wi-Fi||w" --tile "update|down|Update Fortuan||u")
+  stick && tiles+=(--tile "install|part|Install Fortuan||i")
+  tiles+=(--tile "stage|check|Stage Check, 2 Minutes||s" --tile "about|about|About||a")
+  spare && tiles+=(--tile "back|restart|Previous Version||p")
+  case "$("$L/fortuan-power" "${tiles[@]}" --small "back|Back")" in
+    wifi) wifi ;;
+    install) "$L/install-ask" ;;
+    update) "$L/update-ask" ;;
+    back) back ;;
+    stage) "$L/stage-check" ask ;;
+    about) zenity --info --no-markup --width=640 --title="About" --text="$("$L/report" about)" ;;
   esac
 }
-L=/usr/lib/fortuan-system
 while :; do
-  pick=$(zenity --question --switch --no-markup --width=460 --title=Fortuan --text="$(printf '%b\n\n%s' "$text" "$("$L/report" health)")" --extra-button="Switch off" --extra-button="Restart" --extra-button="Restart Fortuan" --extra-button="More" --extra-button="$back")
-  case "$pick" in
-    "Switch off") systemctl poweroff; exit 0 ;;
-    Restart) systemctl reboot; exit 0 ;;
-    "Restart Fortuan") [ "$why" = button ] && again; exit 0 ;;
-    More) more ;;
+  ask=() small=()
+  case "$why" in
+    ended)  ask=(--text "Fortuan is closed." --tile "open|open|Open Fortuan||o") ;;
+    broken) ask=(--text "Fortuan closed by itself three times in a row.
+Your songs are safe. Restarting may help." --tile "open|open|Try Again||o") ;;
+    *)      small=(--small "again|Restart Fortuan") ;;
+  esac
+  ask+=(--tile "restart|restart|Restart||r")
+  macos && ask+=(--tile "macos|mac|Restart in macOS|$(mac_first || echo "Hold Option (⌥) while it restarts")|m")
+  ask+=(--tile "off|off|Shut Down||s" "${small[@]}" --small "more|More")
+  [ "$why" = button ] && ask+=(--small "cancel|Cancel")
+  f=$(cat /run/fortuan/disk/data/update/failed 2>/dev/null) && [ "$why" = button ] && ask+=(--text "Fortuan $f did not start here.
+You have the version before it.")
+  case "$("$L/fortuan-power" "${ask[@]}" --status "$("$L/report" health | paste -sd'|' - | sed 's/|/   ·   /g')")" in
+    off) systemctl poweroff; exit 0 ;;
+    restart) systemctl reboot; exit 0 ;;
+    macos) systemctl reboot; exit 0 ;;   # the Mac starts macOS by itself: nothing here ever changes its start settings
+    again) again; exit 0 ;;
+    more) more ;;
     *) exit 0 ;;
   esac
 done

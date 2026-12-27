@@ -90,12 +90,44 @@ split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
 
 ## Repeats (one clip, pulled out)
 
-- The upper half of a clip's left or right edge repeats it; the lower half resizes it. Repeats stay ordinary clips in the song, with
-  `rg` (which chain), `rgL` (length of a whole repeat) and `rgO` (its offset). `Song::rebuild` finds the chains: same `rg`, same track,
-  each touching the next. `Clip::chain / repI / repN` say where a repeat stands.
+- The upper half of a clip's left or right edge repeats it (the lit corner); the lower half resizes it. Repeats stay ordinary clips in
+  the song, with `rg` (which chain), `rgL` (length of a whole repeat) and `rgO` (its offset). `Song::rebuild` finds the chains: same
+  `rg`, same track, each touching the next. `Clip::chain / repI / repN` say where a repeat stands.
 - A drag calls `Song::openRepeats` once and `Song::layRepeats` on every move, always from the state at mouse down.
 - A chain is selected, moved and deleted as one; notes and envelopes edited in one repeat change in all (`link`).
 - Menu: "Make this repeat a single clip" (`unlockRepeat`) and "Make all repeats separate clips" (`unchainClips`).
+
+The rules in the hand (Ilja's picks of 27 Dec 2026; `arrange/clip_repeats.cpp`, `song/repeats.cpp`):
+
+- **Lower edge** (EN1): on a repeated clip it does the same as the corner. The end goes where the pointer goes, every repeat keeps its
+  length, repeats fill up or drop away. A plain clip's lower edge is as it was. With several clips selected the end of a repeated one
+  moves by the same amount (`groupEdges`).
+- **First seam** (SM1, `ArrHit::Seam`, `Song::seamRepeats`): 4 points either side, below the name strip, only for the pointer. It changes
+  the length of one repeat, in steps of the grid; the clip's start and end stay, the repeats fill it anew. When the first repeat is cut,
+  the length counts from where the whole one would begin (`Repeats::unit`), and one step of it stays in sight. A recording's repeat
+  neither begins before the recording nor ends after it. Shift or Cmd at the press means the clip's body. Only this clip changes, also
+  with several selected. The other seams move the clip.
+- **Room without notes** (EM2, `Song::notesSpan`, `drawNoNotes`): in a repeated MIDI clip the part of each repeat after the end of its notes
+  is a little darker with a faint hatch, and so is the part before beat 0 of its content when the offset is below 0. The end of the
+  notes is the end of the last note, rounded up to a whole bar of the clip's content. No hatch on plain clips, on sound, on a clip
+  without notes, and in Latency. The hatch is drawn with the clip, nothing of it runs by itself. The seam and a plain clip's lower right
+  edge catch at the end of the notes from 10 points.
+- **Count** (CN2): the clip says how many repeats were begun (×3), never a decimal, and its whole length with at most two decimals
+  (`clip_info.cpp`). An end that lies inside a repeat is toothed below the name strip, left and right (`endCut`; the teeth are cut out of the
+  clip's shape, as the notches are). The box beside the pointer: "×3, last cut · 2 bars each"; on a plain clip only its length.
+- **Whole repeats catch** (SN1, `pulledTo`): besides the grid, the end catches at a whole repeat from 12 points. Alt, or Cmd / Ctrl during the
+  drag, is free: no grid, nothing catches.
+- **A clip in the way** (NB1, `Repeats::lo / hi`): pulling repeats stops at the clip beside it and at the song's start, in every caller of
+  `layRepeats`. A new length of all repeats from the note editor's brace (`resizeRepeats`) is no pull and is not stopped.
+- **Cuts** (CT1, `cutRepeatBy`, `settleChains`): the part before a cut and the part after it stay repeated clips, in step with the whole. The
+  second gets an `rg` of its own; both keep the `link`, so notes edited in one still change in the other (Unlink parts them). A part
+  that is one repeat or a piece of one is a plain clip. A cut on a seam parts the chain there. So do the Scissors, split at the
+  playhead, Alt-click, split at hits, time ranges (cut, take, clear, split), edits of song time (`relayClips`), Crop, a clip dropped into it
+  (No overlap), a launcher clip placed over it and a recording over it. Chop into pieces, Remove silence and a crossfade still make
+  clips of their own. New code that cuts a stored clip: `cutRepeatBy`, and `settleChains` after the last cut. After a cut the part before
+  it stays selected (`ArrangeScreen::splitAt`).
+- **Double-click on an end** (DC1, `closeEnd`): corner or lower edge, it closes with the nearest whole repeat that fits, one undo step.
+- Tests: `fortuan_native_clip_menu_test --only repeats` (`tests/repeat_checks.h`).
 
 ## Remove silence
 
@@ -229,7 +261,7 @@ Test: `fortuan_native_clip_menu_test --only moves`.
 
 **Rotate** (`song/rotate.cpp`): notes, controllers, envelopes and the gain line go round while the hand moves. A recording is drawn in two parts meanwhile; on release its two halves are written into a new recording in their new order, with the warp markers. That recording holds only what the clip plays, so it cannot be made longer afterwards (Undo brings the old one back). Clips with pitch edits, spectral edits or slices must be bounced first. All repeats of a clip turn together.
 
-**One drag for all selected clips** (`song/clip_group.cpp`, `fGroup` in the timeline): the edge, a fade, its bend and the gain of a selected clip change all selected clips by the same amount. Every step starts from the clips as they were at the press, so a clip that reached its limit (the end of its recording, the other fade, +6 dB) is back in step when the hand comes back. A repeated clip counts as one: every repeat gets the new length and the gain, its first one fades in, its last one out. MIDI clips have only edges, locked clips stay out. Pulling a lit corner repeats only that clip, and a double-click on a handle resets only that one.
+**One drag for all selected clips** (`song/clip_group.cpp`, `fGroup` in the timeline): the edge, a fade, its bend and the gain of a selected clip change all selected clips by the same amount. Every step starts from the clips as they were at the press, so a clip that reached its limit (the end of its recording, the other fade, +6 dB) is back in step when the hand comes back. A repeated clip counts as one: its end moves as the others' do and stops at the clip beside it, every repeat gets the gain, its first one fades in, its last one out. MIDI clips have only edges, locked clips stay out. Pulling a lit corner repeats only that clip, and a double-click on a handle (or on the end of a repeated clip) changes only that one.
 
 **A crossfade at the border** (`arrange/clip_blend.cpp`, `song/blend.cpp`): where two audio clips touch, a dot sits on the border just under the name strip. Pulled to a side, both clips play on past the border as far as their recordings go and blend over what they share. The two ends of a crossfade make it longer or shorter on both sides, its middle moves it (on the grid, Alt: off it), its dot bends both fades, a double-click on an end removes it. Overlapping clips count as a crossfade only when both fades are as long as the overlap (`Song::blends`). A repeat that gets a crossfade becomes a clip of its own. The same without the mouse: Crossfade in the clip's menu, `clip.fade`.
 

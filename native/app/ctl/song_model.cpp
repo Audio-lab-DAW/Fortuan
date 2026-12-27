@@ -589,13 +589,18 @@ std::vector<int> SongModel::browseStart(int kind, int device, int row) {
   row = std::clamp(row, 0, std::max(0, (int)ds.size() - 1));
   if (ds.empty()) return {0, 0, 0};
   const dev::DeviceState& s = ds[(size_t)row];
+  std::vector<int> best{0, row, 0};
+  size_t most = 0;
   if (const dev::DeviceDef* d = dev::defOf(s))
     for (int g = 0; g < (int)foldersOf(*d).size(); ++g) {
       const auto ps = inFolder(*d, g);
-      for (int i = 0; i < (int)ps.size(); ++i)
-        if (matches(*d, s, *ps[(size_t)i])) return {g, row, i};
+      for (int i = 0; i < (int)ps.size(); ++i) {  // the one that says most: a bare "Init" fits many a sound too
+        if (!s.preset.empty() && ps[(size_t)i]->id == s.preset) return {g, row, i};  // it remembers its name (an instrument's sound)
+        const size_t says = ps[(size_t)i]->num.size() + ps[(size_t)i]->text.size();
+        if (says > most && matches(*d, s, *ps[(size_t)i])) { best = {g, row, i}; most = says; }
+      }
     }
-  return {0, row, 0};
+  return best;
 }
 
 bool SongModel::applyPreset(const std::vector<int>& path, bool live) {

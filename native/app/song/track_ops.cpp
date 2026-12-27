@@ -395,6 +395,7 @@ std::string Song::trackRenderScene(int ti, Render mode, bool mixer, double sr, i
   }
   Value one = fm::objWith(S, K("tracks"), fm::makeArr(std::move(out)));
   one = fm::objWith(fm::objWithout(one, K("hg")), K("mfx"), fm::emptyArr());
+  one = fm::objWith(one, K("noStandby"), Value::boolean(true));
   one = fm::objWithout(one, K("space"));  // without the Stage's room: the recording is placed in it when it plays in the song
   const Value sc = sceneFrom(one, sr, fAudioDir);
   return fm::json::toText(fm::objWith(sc, K("master"), N(1)));  // exactly the track: no headroom, no master

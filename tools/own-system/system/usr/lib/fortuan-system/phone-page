@@ -1,0 +1,81 @@
+#!/usr/bin/python3 -I
+"""The page a phone opens to send files to Fortuan OS: phone-page <code> <songs folder> <folder for the rest>. Started by "share".
+It takes files and shows nothing of this computer: no list, no download. The code in the address is needed for everything, a file
+never replaces another one, and 2 GB always stay free."""
+import http.server, os, re, secrets, shutil, sys, urllib.parse
+
+CODE, SONGS, REST = sys.argv[1:4]
+PORT, MOST, FREE = int(os.environ.get('PORT', 8080)), 4 << 30, 2 << 30
+PAGE = '''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Send to Fortuan</title>
+<style>:root{color-scheme:dark}body{margin:0;min-height:100vh;display:flex;flex-direction:column;gap:18px;padding:32px 20px;box-sizing:border-box;background:#14151a;color:#dcdee6;font:17px/1.45 system-ui,sans-serif}
+h1{font-size:24px;margin:0}label{display:block;padding:20px;text-align:center;background:#2b5cba;color:#fff;border-radius:6px;font-weight:600}input{position:absolute;opacity:0}input:focus+label{outline:3px solid #9ab8f5}
+ul{list-style:none;margin:0;padding:0}li{padding:10px 0;border-bottom:1px solid #2a2b33;overflow-wrap:anywhere}small{display:block;color:#9a9dab}</style>
+<h1>Send to Fortuan</h1><div><input id="f" type="file" multiple><label for="f">Choose files</label></div><ul id="l" aria-live="polite"></ul>
+<script>
+const l=document.getElementById('l');
+document.getElementById('f').onchange=async e=>{for(const f of [...e.target.files]){
+ const li=document.createElement('li'),s=document.createElement('small');li.textContent=f.name;s.textContent='Waiting';li.append(s);l.prepend(li);
+ await new Promise(done=>{const x=new XMLHttpRequest();x.open('PUT',location.pathname.replace(/\\/$/,'')+'/'+encodeURIComponent(f.name));
+ x.upload.onprogress=p=>{if(p.total)s.textContent=Math.round(100*p.loaded/p.total)+' %'};
+ x.onload=()=>{s.textContent=x.status===201?'Sent':x.responseText||'It did not arrive';done()};x.onerror=()=>{s.textContent='The connection ended';done()};x.send(f)})}
+ e.target.value=''};
+</script>'''.encode()
+
+
+class Page(http.server.BaseHTTPRequestHandler):
+    timeout, server_version, sys_version, protocol_version = 60, 'Fortuan', '', 'HTTP/1.1'
+
+    def log_message(self, *a): pass
+
+    def say(self, code, text, kind='text/plain'):
+        b = text if isinstance(text, bytes) else text.encode()
+        self.send_response(code)
+        for k, v in (('Content-Type', kind + '; charset=utf-8'), ('Content-Length', str(len(b))), ('Cache-Control', 'no-store'), ('X-Content-Type-Options', 'nosniff'), ('Referrer-Policy', 'no-referrer'), ('Connection', 'close')): self.send_header(k, v)
+        self.end_headers()
+        if self.command != 'HEAD': self.wfile.write(b)
+        self.close_connection = True
+
+    def parts(self):
+        p = self.path.split('?')[0].strip('/').split('/')
+        return p[1:] if secrets.compare_digest(p[0].encode(), CODE.encode()) else None
+
+    def do_GET(self): self.say(200, PAGE, 'text/html') if self.parts() == [] else self.say(404, 'Nothing here')
+    do_HEAD = do_GET
+
+    def do_PUT(self):
+        p = self.parts()
+        if p is None or len(p) != 1: return self.say(404, 'Nothing here')
+        name = re.sub(r'[\x00-\x1f\x7f/\\:*?"<>|]', '-', urllib.parse.unquote(p[0], errors='replace')).strip(' .')
+        stem, ext = os.path.splitext(name)
+        while len((stem + ext).encode()) > 200: stem = stem[:-1]
+        try: size = int(self.headers.get('Content-Length', ''))
+        except ValueError: return self.say(411, 'It did not arrive')
+        if not stem or size < 0 or size > MOST: return self.say(413, 'This file is too large')
+        to = SONGS if ext.lower() == '.421' else REST
+        if shutil.disk_usage(to).free - size < FREE: return self.say(507, 'No room left on Fortuan')
+        part = os.path.join(to, f'.{secrets.token_hex(8)}.part')
+        try:
+            with open(part, 'xb') as f:
+                left = size
+                while left and (b := self.rfile.read(min(left, 1 << 18))): f.write(b); left -= len(b)
+                f.flush(); os.fsync(f.fileno())
+            if left: raise OSError('cut off')
+            for i in range(1, 1000):
+                want = os.path.join(to, stem + (f' {i}' if i > 1 else '') + ext)
+                try: os.link(part, want); break
+                except FileExistsError: continue
+            else: return self.say(500, 'This name is taken')
+            self.say(201, 'Sent')
+        except OSError: self.say(500, 'It did not arrive')
+        finally:
+            try: os.remove(part)
+            except OSError: pass
+
+
+class Server(http.server.ThreadingHTTPServer):
+    daemon_threads, request_queue_size = True, 8
+
+    def handle_error(self, *a): pass
+
+
+Server(('0.0.0.0', PORT), Page).serve_forever()
