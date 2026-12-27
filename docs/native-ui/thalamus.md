@@ -28,6 +28,7 @@ that nothing names, and a plain archive link drops them (every instrument then c
 | `state.inc` | `struct Eng` (the engine's state, one `E`), knobs applied on the audio thread |
 | `values.inc` | value engine: parameter table (VE3), value report (VE8) |
 | `clips_live.inc` | clip launcher, live notes and MPE, slow-block notes |
+| `rest.inc` | Energy saver: when the engine sleeps and what wakes it (docs/native-ui/energy-saver.md) |
 | `render.inc` | monitoring, standing render (OVS), `renderProject`, the device callback |
 | `meters.inc` | analysis taps, the meter thread |
 | `twobuf.inc` | the playback path's thread (H26), workgroups, `quiesce`, live knobs (`params`) |

@@ -166,7 +166,7 @@ static int plResolve() {
         }
     }
     for (int i = 0; i < Eng::TBN; i++) E.plFlag[i].store(want[i], std::memory_order_relaxed);
-    E.plN = n;
+    E.plN = n; { int a = 0; for (uint8_t w : want) a += w == 2; E.plArm = a; }
     return n;
 }
 

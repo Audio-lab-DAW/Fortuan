@@ -122,11 +122,25 @@ static int openKeys(struct pollfd* p, int most) {
     if (fd < 0) continue;
     ioctl(fd, EVIOCGBIT(EV_KEY, sizeof key), key);
     ioctl(fd, EVIOCGBIT(EV_SW, sizeof sw), sw);
-    if ((key[KEY_POWER / bits] >> (KEY_POWER % bits) & 1) || (sw[0] >> SW_LID & 1)) p[n++] = (struct pollfd){fd, POLLIN, 0};
+    #define HAS(k) (key[(k) / bits] >> ((k) % bits) & 1)
+    if (HAS(KEY_POWER) || HAS(KEY_M) || HAS(KEY_MUTE) || HAS(KEY_VOLUMEUP) || (sw[0] >> SW_LID & 1)) p[n++] = (struct pollfd){fd, POLLIN, 0};
     else close(fd);
   }
   globfree(&g);
   return n;
+}
+
+// ---- the volume keys, and the one that silences everything: Control + Option + M (the MacBook has no real Mute key).
+// Read from the keyboard itself, like the power button: a window that has taken the keyboard (Fortuan does while a key is
+// held, so does the menu) cannot keep them away.
+static int held;   // Control and Option, a bit each, in the order in which the keyboard says it: a short press counts, too
+static void volumeKeys(int code, int down) {
+  const int bit = code == KEY_LEFTCTRL ? 1 : code == KEY_RIGHTCTRL ? 2 : code == KEY_LEFTALT ? 4 : code == KEY_RIGHTALT ? 8 : 0;
+  if (bit) held = down ? held | bit : held & ~bit;
+  if (down != 1) return;   // not the repeats
+  if (code == KEY_MUTE || (code == KEY_M && held & 3 && held & 12)) run(LIB "sound", "quiet");
+  else if (code == KEY_VOLUMEDOWN) run(LIB "sound", "down");
+  else if (code == KEY_VOLUMEUP) run(LIB "sound", "up");
 }
 
 // ---- the notice. Clicks go through it. It is drawn again only when what it says changes or the screen asks for it.
@@ -207,6 +221,8 @@ static void look(Display* d) {
   int usb = 0;
   if (glob("/proc/asound/card*/usbid", 0, NULL, &g) == 0) { usb = (int)g.gl_pathc; globfree(&g); }
   if (usb) hadUsbSound = 1; else if (hadUsbSound) ADD(2, "The USB sound card is unplugged");
+  char silent[300]; const char* runDir = getenv("XDG_RUNTIME_DIR");
+  if (runDir) { snprintf(silent, sizeof silent, "%s/fortuan.quiet", runDir); if (access(silent, F_OK) == 0) ADD(1, "Silent: Control + Option + M"); }
   // the processor slowed down by heat within the last half minute
   const int count = most("/sys/devices/system/cpu/cpu*/thermal_throttle/core_throttle_count");
   if (slowed >= 0 && count > slowed) hot = now();
@@ -271,6 +287,7 @@ int main(int argc, char** argv) {
       ssize_t r;
       while ((r = read(p[i].fd, &e, sizeof e)) == sizeof e) {
         if (e.type == EV_KEY && e.code == KEY_POWER && e.value == 1) { used(d); run(LIB "menu", "button"); }
+        if (e.type == EV_KEY) volumeKeys(e.code, e.value);
         if (e.type == EV_SW && e.code == SW_LID) { lid(e.value); lidShut = e.value; }
       }
       if (p[i].revents & (POLLERR | POLLHUP)) nextKeys = 0;
@@ -279,7 +296,7 @@ int main(int argc, char** argv) {
     if (now() >= nextLook) { nextLook = now() + 2; look(d); }
     if (now() >= nextKeys) {  // keyboards that came since
       for (int i = 0; i < keys; ++i) close(p[i].fd);
-      keys = openKeys(p, 16);
+      keys = openKeys(p, 16); held = 0;
       nextKeys = now() + 60;
     }
   }

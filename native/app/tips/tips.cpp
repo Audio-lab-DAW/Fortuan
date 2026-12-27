@@ -17,6 +17,7 @@
 #include "arrange/places.h"
 #include "arrange/sections.h"
 #include "arrange/takes.h"
+#include "arrange/analyser.h"
 #include "devices/catalog.h"
 #include "devices/dev_mods.h"
 #include "devices/corner.h"
@@ -541,6 +542,10 @@ const std::vector<Tip>& all() {
        {{P}, {0, Key::Unknown, "click Solo"}}, kMid, {},
        [](Act& a) { a.click(button(1, 1)).wait(0.6).click(button(2, 1)).wait(0.9).to(button(3, 1)).hold(P).down().up().wait(0.6).hold(0); },
        [](Screen& A) { auto& t = A.song()->tracks; return !t[1].solo && t[2].solo && t[3].solo; }, "track.soloOther"},
+      {"track.level", "Tracks", "Spectrum of a track", "Click the level at the right of a track: the analyser shows it beside the Master. Click again and it closes.",
+       {{0, Key::Unknown, "click the level"}}, kWide, {},
+       [](Act& a) { a.wait(0.4).click([](Screen& A) { const SkRect r = A.headers()->meterRect(kBass); return inWin(A.headers(), r.centerX(), r.centerY()); }).wait(1.6); },
+       [](Screen& A) { auto& l = A.analysers.list(); const bool ok = l.size() == 1 && l[0]->src == std::vector<std::string>{"@master", A.song()->tracks[kBass].id}; A.analysers.closeAll(); return ok; }},
       {"track.type", "Tracks", "Type a value", "Click the number of a slider, dial or fader and type. {Mod}-click does it anywhere on the control.",
        {{0, Key::Unknown, "click the number"}}, kMid, {},
        [](Act& a) { a.to([](Screen& A) { const SkRect r = A.headers()->volRect(kBass); return inWin(A.headers(), r.centerX(), r.centerY()); }).down().up().wait(1.6).run([](Screen& A) { gHeard = ui::typingOver(A.headers()); if (gHeard) { TextEvent t; t.utf8 = "-6"; A.window()->text(t); } }).wait(0.9).key(Key::Enter, 0, [](Screen& A) { A.window()->key({true, false, Key::Enter, 0}); }); },
@@ -660,6 +665,10 @@ const std::vector<Tip>& all() {
        [](Act& a) { a.to(strip(0, &ui::MixerStrip::muteRect)).drag(strip(2, &ui::MixerStrip::muteRect), 1.4); },
        [](Screen& A) { auto& t = A.song()->tracks; return t[0].mute && t[1].mute && t[2].mute && !t[3].mute; }},
       // ---- automation
+      {"view.analyser", "Mixer", "Analyser", "The spectrum of the Master and the selected track over everything. Hold the pointer on it: its buttons come out.",
+       {{kShift}, {0, Key::V}}, kWide, [](Screen& A) { A.selectTrack(kBass); },
+       [](Act& a) { a.wait(0.4).key(Key::V, kShift, [](Screen& A) { if (!A.analysers.isOpen()) A.toggleSpectrum(); }).wait(0.8).to([](Screen& A) { auto* v = A.analysers.view("main"); if (!v) return A.window()->pointerPos(); const SkRect r = v->winRect(); return SkPoint{r.centerX(), r.centerY()}; }).wait(1.6); },
+       [](Screen& A) { const bool ok = A.analysers.isOpen(); A.analysers.closeAll(); return ok; }, "view.spectrum"},
       {"auto.box", "Automation", "Shape a curve with a box", "Select a part of a lane: the box around it scales, tilts and stretches the curve.",
        {{kShift}, {0, Key::Unknown, "drag with the right button, then pull the box"}}, kMid,
        [](Screen& A) { curve(A, kDrums, {{0, 0.45}, {8, 0.4}, {12, 0.62}, {16, 0.4}, {24, 0.45}}); },

@@ -1,7 +1,7 @@
 # Fortuan: privacy policy
 
 Fortuan has no account, no advertising, no analytics and no crash reporting. Songs, recordings and settings stay on your computer.
-The makers of Fortuan run no server and receive nothing from the app.
+The makers of Fortuan receive nothing from the app unless you press Send in its Feedback window. The same feedback can be sent on a web page ([below](#feedback)).
 
 Fortuan goes online only for the things below. As with any download, the service that answers sees your IP address.
 
@@ -13,10 +13,19 @@ Fortuan goes online only for the things below. As with any download, the service
 | Looking for makers' logos: after a look for plug-ins | The web site of each well-known maker whose plug-ins you have (the sites are listed in `native/app/plugins/plug_catalog.txt`), once per maker, and GitHub (`raw.githubusercontent.com`) once a week for a newer list of well-known plug-ins | A plain request for the site's page and its icon, or for the list. Nothing about you, your computer, your songs or which plug-ins you have; a maker's site can tell that somebody who has one of its plug-ins uses Fortuan | Settings > Plug-ins > "Look online for makers' logos" |
 | Searching and getting sounds in the Browser's Splice tab, once you signed in there | Splice (`mcp.splice.com`, and the file store it names for a sound you get; the sign-in happens on Splice's own page in your web browser) | What you search for, the sound you ask for, and the key of your sign-in, which stays in your Mac's Keychain or the Windows Credential Manager. Never your password, your songs or your own sounds. Splice's own [privacy policy](https://splice.com/privacy) applies there | Don't sign in, or Splice tab > Options > "Sign out of Splice". The Splice sounds already on your computer are listed without a sign-in |
 | Getting a free plug-in from the shelf, or switching on Windows plug-ins (Fortuan OS only), when you click it | GitHub (`github.com`), and Ubuntu's archive (`snapshot.ubuntu.com`) for Wine | A plain download request | Don't click it |
+| Sending feedback in the app, when you press Send (or answer its one-click question after that) | The feedback page's server on Cloudflare (`workers.dev`) | What you wrote, the topic you picked, your email or name if you gave one, and Fortuan's version with your system's name and version, unless you untick them. The newest questions come back. Never your songs, sounds or settings | Don't press Send. Opening the window sends nothing |
 | Talking to the assistant, if you set it up with an online AI service | The service you chose: Anthropic, Google Gemini, Groq, OpenRouter, OpenAI, or an address you typed in | Your messages, what the assistant needs to know about the open song to answer, and your API key for that service | Don't set up a service, or choose Ollama, which runs on your computer |
 
 API keys are kept in the Windows Credential Manager or the Mac's Keychain; on Linux in the file `~/.config/Fortuan Native/keys.json`, which only you can read.
 On Linux the app does not look for new versions by itself.
+
+## Feedback
+
+What you send in the app or on the feedback page is kept with the day and time and where it came from (the app, or which link): what you wrote, what you ticked, and an email or name if you gave one. Your IP address is not kept, and there are no cookies, ads or tracking.
+An email or name is deleted after a year. You can take an answer back right after sending it, in the app and on the page; later, open an issue with its words and the day.
+An AI helps to group the answers, and one may be quoted without saying who wrote it. The page and the answers are on Cloudflare, which sees your IP address as any web host does ([its policy](https://www.cloudflare.com/privacypolicy/)).
+
+## Other programs and services
 
 Plug-ins you install yourself (VST3, CLAP) are other companies' programs and follow their own policies.
 

@@ -134,7 +134,10 @@ int main(int argc, char** argv) {
   b.outDirOverride = out;
   int mixerStarts = 0, mixerFrames = 0;
   b.port("mixer", {[&] { ++mixerStarts; }, [&](double) { ++mixerFrames; }, nullptr});  // how a later stage plugs in its step
+  std::vector<bool> silent;
+  b.silent = [&](bool on) { silent.push_back(on); };
   b.start(size, false, true);
+  check(silent == std::vector<bool>{true}, "the test makes no sound from its start on");
   double now = 0;
   int frames = 0;
   using clk = std::chrono::steady_clock;
@@ -195,6 +198,36 @@ int main(int argc, char** argv) {
   // after the run: the song is open and stopped, nothing changes -> after a second no frame at all (no pending wakes)
   int late = 0;
   for (double end = now + 8; now < end;) {  // the "Benchmark done" notification shows 4 s
+    now += 1 / 60.0;
+    if (app->needsFrame(now)) { app->draw(surf->getCanvas(), W, H, 1, now); app->frameDone({1.5, 0.8, 1000 / 60.0}); if (now > end - 2) ++late; }
+  }
+  check(silent == std::vector<bool>({true, false}), "the sound is back a moment after the end");
+  const std::string clip = host.clip, full = b.lastReport();
+  {  // Escape ends it at any time, and the heat test (Fortuan OS) reads what fortuan-pace wrote
+    silent.clear();
+    host.quitAsked = false;
+    b.start("heat", false, false);
+    const double from = now;
+    auto go = [&](double s) { for (const double e = now + s; now < e;) { now += 1 / 60.0; if (app->needsFrame(now)) { app->draw(surf->getCanvas(), W, H, 1, now); app->frameDone({1.5, 0.8, 1000 / 60.0}); } if (real) std::this_thread::sleep_for(std::chrono::milliseconds(16)); } };
+    while (!app->arrangement()->playing() && now < from + 60) go(0.1);
+    check(b.running() && app->arrangement()->playing(), "the heat test plays its song");
+    KeyEvent k;
+    k.key = Key::Escape; k.down = true;
+    app->key(k);
+    check(!b.running() && !app->arrangement()->playing() && silent == std::vector<bool>{true}, "Escape: it ends at once, the song stands");
+    go(4);
+    check(silent == std::vector<bool>({true, false}), "and once the last reverb is gone the sound is as before");
+    check(b.results().size() == 1 && b.results()[0].size == "heat" && !b.results()[0].steps.empty() && b.lastReport().find("== HEAT") != std::string::npos, "what it had measured is in a report");
+    const bench::Heat h0 = bench::parseHeat("secs 10\ncpu_j 100\ngpu_j 50\nbattery_j -1\ngpu_busy_s 60\ncpu_mhz_s 8000\ngpu_mhz_s 9070\ninterrupts 1000\nidle_us 1000\ndeep_us 100\nslowed 2\ncpu_c 60\nfan 2100\nset full auto\n");
+    const bench::Heat h1 = bench::parseHeat("secs 20\ncpu_j 250\ngpu_j 154\nbattery_j -1\ngpu_busy_s 110\ncpu_mhz_s 38000\ngpu_mhz_s 18140\ninterrupts 6000\nidle_us 3000\ndeep_us 1600\nslowed 3\ncpu_c 71\nfan 2400\nset full auto\n");
+    const bench::HeatStep d = bench::between(h0, h1);
+    check(d.cpuW == 15 && std::fabs(d.gpuW - 10.4) < 1e-9 && d.batteryW < 0 && d.cpuMhz == 3000 && d.gpuMhz == 907 && d.interrupts == 500 && d.deep == 75 && d.slowed == 1 && d.cpuC == 71 && d.fan == 2400 && h1.set == "full auto",
+          "watts, clocks and the rest between two readings");
+    check(bench::between(bench::Heat{}, h1).secs == 0, "no readings, no numbers");
+    go(3);
+  }
+  late = 0;
+  for (double end = now + 4; now < end;) {
     now += 1 / 60.0;
     if (app->needsFrame(now)) { app->draw(surf->getCanvas(), W, H, 1, now); app->frameDone({1.5, 0.8, 1000 / 60.0}); if (now > end - 2) ++late; }
   }
@@ -303,8 +336,8 @@ int main(int argc, char** argv) {
     check(!v.empty() && rep.find("Fortuan Native " + v) != std::string::npos && b.lastReportPath().find("B1 " + v + " ") != std::string::npos,
           "report and its file name the version Fortuan shows (" + v + ")");
   }
+  check(!clip.empty() && clip == full, "the last report is on the clipboard");
   check(fs::exists(b.lastReportPath()), "report file written: " + b.lastReportPath());
-  check(host.clip == rep, "the last report is on the clipboard");
   std::printf("%s: %d failed\n", gFails ? "FAIL" : "PASS", gFails);
   return gFails ? 1 : 0;
 }

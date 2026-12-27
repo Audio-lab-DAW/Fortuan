@@ -8,6 +8,7 @@ Fortuan's own system (tools/own-system), and for every MacBook Pro with a Touch 
 |---|---|
 | `strip.h` | the way to the glass: show a picture, take touches, send a key, change a light. Knows nothing of what is shown |
 | `t1bridge.cpp` | that way on Linux: T1Bridge's socket `/run/t1bridge/touchbar.sock` (github.com/standardagents/t1bridge, docs/interfaces.md, hardware IPC version 1) |
+| `slide.h` | the slider under a finger |
 | `strip_mac.mm` | that way on macOS: Apple's NSTouchBar, one item over the whole width |
 | `strip_none.cpp` | Windows, the web: no strip |
 | `bar.cpp` | what always stands there, the list of pages, the lock, what Fn shows |
@@ -21,9 +22,21 @@ for several fingers). It draws in points (the bar is 30 high) and never learns w
 
 ## What always stands there
 
-Esc, Play, Record, the button with the list of pages, the page, volume. In Live also the sign LIVE (`kLiveSign` and `kOnAir`
-in bar.cpp, one place, until Ilja has picked how Live is shown) and the lock: a touch shuts the page, Play, Record and Fn;
-Escape and volume still work; held for one second it opens. It is open again after Live.
+Esc, Play, Record, the button with the list of pages, the page, volume, screen light, key light. While Live is on (Ilja, 27 Dec 2026: "with countdown and
+a live on escape. You don't need the escape button when you're in live mode anyway"):
+
+- The red sign LIVE stands where Esc was (`kLiveSign` and `kOnAir` in bar.cpp). A touch does nothing; held for one second it is
+  one Escape, because the 2016 and 2017 MacBooks have no other Escape key.
+- At the right end the countdown (`leftWords`): "4 bars left", or "Drop in 2" while a part waits. Counts, or bars when it is more
+  than one. The Stage page says the same itself, so there it is not shown.
+- The lock: a touch shuts the page, Play, Record and Fn; the sign's Escape and volume still work; held for one second it opens.
+  It is open again after Live.
+
+**Volume, screen light, key light** (Ilja, 27 Dec 2026: "hold and slide just like in a normal touch bar, as well as press up and
+down"). A short touch on the left or right half is one of 16 steps down or up, when the finger comes up. A finger that moves 3
+points or stays 0.35 s opens a slider under itself, with the handle where the finger is; lifting closes it. The line under each sign shows
+how much it is. They work while the bar is locked. The lights go in steps that look even (the square of the place), and
+the screen never goes out altogether. How bright they are is read from `/sys/class/backlight` and `/sys/class/leds`.
 
 **Fn** shows buttons for Fortuan (`Bar::doings`, others in Live), and at the right end one that shows F1 to F12 until Fn is let go.
 
@@ -50,6 +63,8 @@ changes under a finger.
 macOS keeps its own Esc at the left, its own volume and brightness at the right, and decides itself what Fn shows (System
 Settings > Keyboard > Touch Bar Settings). So there Fortuan has about 685 points, no Esc and no volume of its own, and the list of
 pages has one more entry, Commands, with the buttons that Fn shows elsewhere.
+In Live the sign is asked for in the place of Esc (`escapeKeyReplacementItemIdentifier`). As long as macOS does not show it there,
+it stands at the left of Fortuan's own part.
 
 ## When it is there
 
@@ -67,7 +82,20 @@ No loop and no timer of its own. The bar is compared with the app's own frames, 
 that changed is drawn and sent. Levels and dials are looked at 30 times a second while something plays. The song without its playhead is one kept picture. The playhead moves in whole pixels, so
 in a long song most frames send nothing.
 
+## No waiting under a finger
+
+Ilja on the real MacBook, 27 Dec 2026: "a bit laggy compared to the native MacBook OS". A picture goes to the glass over USB, the
+kernel waits for the chip's answer, and T1Bridge hears no finger meanwhile. So what counts is how much is sent and how many wait:
+
+- Only the parts that changed are sent, each as its own rectangle (`SkRegion`). Before, one rectangle was put around all buttons,
+  so every touch on one sent the whole bar: 130,200 pixels; now a button is about 8,900, a slider's move 1,600.
+- One picture is on its way at a time. A second one waiting in T1Bridge would be old when it is shown.
+- What a finger changes is drawn at once; the limit of 60 a second is for everything else.
+- An open slider is moved by the strip's own thread (`Strip::slide`), which also sends the light: it does not wait for the
+  window. The test measures under 1 ms from the touch to the picture that is sent, while the app does nothing for 40 ms.
+  What USB and the chip take after that is only known on a real one. The pages and the start of a slide still go through the window.
+
 ## Checks
 
 `fortuan_native_touchbar_test --out DIR` runs the pages and the buttons, then a pretended T1Bridge that speaks its protocol, and
-writes pictures. It has never run on a real MacBook.
+writes pictures. The 2017 MacBook showed an older version of it (before 27 Dec 2026).

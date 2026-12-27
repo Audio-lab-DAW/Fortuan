@@ -1,6 +1,6 @@
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone (task NUI1).
 static void closeDeviceLocked(bool releaseHog);
-static void closeDevice(bool releaseHog) { std::lock_guard<std::mutex> g(E.devLock); closeDeviceLocked(releaseHog); }
+static void closeDevice(bool releaseHog) { std::lock_guard<std::mutex> g(E.devLock); closeDeviceLocked(releaseHog); NPK.place(0); }
 static void closeDeviceLocked(bool releaseHog) {
     if (E.isOpen) { E.stream.stop(); E.isOpen = false; }
     if (releaseHog && E.hog && E.dev) { int o; std::string e; setHog(E.dev, false, o, e); E.hog = false; }
@@ -136,6 +136,7 @@ static std::string openDevice(const Msg& m) {
     E.nonFinite = 0; E.clipped = 0;
     bool ok = E.stream.start(want, render, nullptr, err);
     E.isOpen = ok;
+    NPK.place(ok ? want : 0);
     E.watcher.watchDevice(want);
     { std::lock_guard<std::mutex> g(E.watchM); E.volSaid = -2; E.muteSaid = -1; E.bufSaid = deviceBuffer(want); }   // task VKS: a new device says its first real change
     double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();

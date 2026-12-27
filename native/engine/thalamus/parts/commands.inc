@@ -45,6 +45,7 @@ static std::string statusFull() {
 #ifdef AL_WITH_VST3
     pl = ",\"plugins\":" + vst3ListJson() + ",\"pluginsKept\":" + tf(E.plugKeep.load()) + ",\"keepQuanta\":" + std::to_string(E.keepQuanta.load());   // task NB RL1: per plug-in: instance, active, processing, blocks, idleMs
 #endif
+    pl += ",\"rest\":" + restJson();
     pl += ",\"played\":" + std::to_string(E.plN.load());
     { int low = 0; if (BusGraph* g = E.graph) for (size_t i = 0; i < g->nodes.size(); i++) low += g->isLow((int)i); pl += ",\"low\":" + std::to_string(low); }   // tracks that are heard at once now
     { const uint64_t oq = E.ovsQuanta.load(); pl += ",\"standing\":{\"quanta\":" + std::to_string(oq) + ",\"nodesAvg\":" + jnum(oq ? std::round(E.ovsNodes.load() * 10.0 / oq) / 10 : 0) + ",\"full\":" + std::to_string(E.ovsFull.load()) + ",\"off\":" + tf(E.ovsOff) + ",\"pings\":" + std::to_string(E.pings.load()) + "}"; }   // task OVS   // task NB H29: the page's played tracks found in the project
@@ -141,6 +142,7 @@ static bool commandLine(const std::string& line) {
 #endif
     { std::lock_guard<std::mutex> l(E.cmdNameM); E.cmdName = c; } E.cmdSinceNs.store(steadyNs(), std::memory_order_relaxed);   // task OVS: what 'ping' reports
     struct CmdDone { ~CmdDone() { E.cmdSinceNs.store(0, std::memory_order_relaxed); std::lock_guard<std::mutex> l(E.cmdNameM); E.cmdName.clear(); } } cmdDone;
+    RestPoke rp(!restReads(c, m));   // Energy saver: what may need the device's thread wakes it (parts/rest.inc)
     if (c == "ping") { say(pingJson(rq)); return true; }   // a ping the reader did not catch (never, kept for safety)
     if (c == "devices") say(re + "\"defaultOutput\":" + std::to_string(defaultOutputDevice()) + ",\"defaultInput\":" + std::to_string(defaultInputDevice()) + ",\"devices\":" + devicesJson(listDevices()) + "}");
     else if (c == "formats") { double x = 0; std::string e; if (m.has("id") && !m.has("uid") && !numArg(m, "id", 1, 4294967295.0, true, x, e)) { say(re + "\"ok\":false,\"error\":" + jstr(e) + "}"); return true; }
@@ -223,6 +225,12 @@ static bool commandLine(const std::string& line) {
     else if (c == "bounce") { const std::string r = bounceStart(m, re); if (!r.empty()) say(re + r + "}"); }   // task NB, export (answered when the file is written)
     else if (c == "freeze") { const std::string r = freezeCmd(m, re); if (!r.empty()) say(re + r + "}"); }   // the automatic background freeze (parts/freeze.inc)
     else if (c == "bouncecancel") { const bool was = E.bouncing.load(); E.bounceCancel = true; say(re + "\"ok\":true,\"wasExporting\":" + tf(was) + "}"); }
+    else if (c == "rest") {   // Energy saver (parts/rest.inc)
+        double ms = RST.after.load(); std::string e;
+        if (m.has("after") && !numArg(m, "after", 0, 3600000, false, ms, e)) { say(re + "\"ok\":false,\"error\":" + jstr(e) + "}"); return true; }
+        RST.after = (int)ms; if (m.has("on")) RST.want = m.flag("on");
+        say(re + "\"ok\":true,\"rest\":" + restJson() + "}");
+    }
     else if (c == "auto") say(re + setAuto(m.str("list")) + "}");
     else if (c == "autobase") { const std::string r = autoBase(m); if (!rq.empty()) say(re + r + "}"); }   // a modulated knob in the hand (fire and forget)
     else if (c == "pgraph") say(re + pgraphCmd(m) + "}");   // task VE7: the modulation graph
@@ -248,7 +256,7 @@ static bool commandLine(const std::string& line) {
         else al::aj::runner().push([m, re]() { say(re + al::aj::run(m) + "}"); });
     }
     else if (c == "clips") say(re + clipsCmd(m) + "}");   // task NB launch (alengine 0.56)
-    else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"tone\":true,\"roundtrip\":true,\"outpair\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true,\"devDuck\":true,\"where\":true,\"click\":true,\"clickLevels\":4,\"mpe\":true,\"instDr\":true,\"eqSpec\":true,\"drMax\":64,\"devOut2\":true,\"voiceIn\":true,\"retro\":true,\"cin\":true,\"sendPre\":true,\"clipEnv\":true,\"effIn\":true,\"cortex\":true,\"cortexIn\":true,\"cortexV2\":true,\"cortexBody\":true,\"sing\":true,\"singh\":true,\"synapse\":true,\"preview\":true,\"ajob\":[\"wave\",\"hits\",\"listen\",\"map\",\"warp\",\"cx\",\"a2m\",\"cpe\"]}");   // task CPP 1.69: a2m, cpe   // task CPP 1.68: cx   // task CPP 1.67: warp   // task CPP 1.66: hits, listen, map   // task SNG5 1.64: singh   // task RV-E1 1.60: synapse   // task SNG3 1.54: sing   // task CX-E4 1.53: cortexBody   // task CX-E3 1.52: cortexV2   // task CX-E2 1.51: cortexIn   // task CX-E1 1.50: cortex   // task NB 1.33: effIn   // task NB 1.25: clipEnv   // task NB 1.24: sendPre   // task NP 29: cin   // task NP 26: retro   // task NP 25: voiceIn   // NB 0.84: devOut2   // NB 0.81: drMax   // task PW 3: devGr; PW 3b: devDuck; NB 0.79: instDr
+    else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"tone\":true,\"roundtrip\":true,\"room\":true,\"cards\":true,\"outpair\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true,\"devDuck\":true,\"where\":true,\"click\":true,\"clickLevels\":4,\"mpe\":true,\"instDr\":true,\"eqSpec\":true,\"drMax\":64,\"devOut2\":true,\"voiceIn\":true,\"retro\":true,\"cin\":true,\"sendPre\":true,\"clipEnv\":true,\"effIn\":true,\"cortex\":true,\"cortexIn\":true,\"cortexV2\":true,\"cortexBody\":true,\"sing\":true,\"singh\":true,\"synapse\":true,\"preview\":true,\"ajob\":[\"wave\",\"hits\",\"listen\",\"map\",\"warp\",\"cx\",\"a2m\",\"cpe\"]}");   // task CPP 1.69: a2m, cpe   // task CPP 1.68: cx   // task CPP 1.67: warp   // task CPP 1.66: hits, listen, map   // task SNG5 1.64: singh   // task RV-E1 1.60: synapse   // task SNG3 1.54: sing   // task CX-E4 1.53: cortexBody   // task CX-E3 1.52: cortexV2   // task CX-E2 1.51: cortexIn   // task CX-E1 1.50: cortex   // task NB 1.33: effIn   // task NB 1.25: clipEnv   // task NB 1.24: sendPre   // task NP 29: cin   // task NP 26: retro   // task NP 25: voiceIn   // NB 0.84: devOut2   // NB 0.81: drMax   // task PW 3: devGr; PW 3b: devDuck; NB 0.79: instDr
     else if (c == "cin") {   // task NP 29 (alengine 1.14): the count-in's clicks for the next 'play'
         std::string e; bool ok = true; al::np::CinSet* S = nullptr;
         if (m.has("on") && !m.flag("on")) NPC.put(nullptr);
@@ -318,6 +326,13 @@ static bool commandLine(const std::string& line) {
         if (!(v >= -1000 && v <= 1000)) say(re + "\"ok\":false,\"error\":\"ms is -1000 to 1000\"}");
         else { gRecOffMs = v; say(re + "\"ok\":true,\"ms\":" + jnum(v) + "}"); } }
     else if (c == "roundtrip") say(re + tripCmd(m) + "}");   // answers at once; {"ev":"roundtrip"} says the result
+    else if (c == "roomsweep") say(re + roomSweepCmd(m) + "}");   // answers at once; {"ev":"roomsweep"} says what it heard
+    else if (c == "cards") say(re + cardsCmd(m) + "}");
+    else if (c == "cardstat") say(re + cardStatCmd() + "}");
+    else if (c == "cardline") say(re + cardLineCmd(m) + "}");   // answers at once; {"ev":"cardline"} says when each has to play
+    else if (c == "cardlinestop") { NPK.cancel = true; say(re + "\"ok\":true}"); }
+    else if (c == "roomstop") { NPW.cancel = true; say(re + "\"ok\":true}"); }
+    else if (c == "roomeq") say(re + roomEqCmd(m) + "}");
     else if (c == "vxk") {   // task NP 13b (alengine 0.61): a Mouth Kit track's gate, window, teaching and examples
         al::JValue v; std::string e; const bool ok = al::parseJson(m.str("cfg"), v, e) && v.t == al::JValue::Object && al::inst::vxkSetCfg(m.str("track"), v, e);
         say(re + (ok ? std::string("\"ok\":true}") : "\"ok\":false,\"error\":" + jstr(e.empty() ? "cfg is not an object" : e) + "}")); }   // task NP 13 (alengine 0.57): what this engine can do
@@ -412,7 +427,9 @@ static bool commandLine(const std::string& line) {
         PlugEditorArgs ex;   // task NB N1 part 2: the in-app panel
         ex.inApp = m.flag("inapp"); ex.shown = m.has("shown") ? m.flag("shown") : true; ex.zoom = m.num("zoom", 0); ex.file = m.str("file");
         ex.fr.x = m.num("x", NAN); ex.fr.y = m.num("y", NAN); ex.fr.w = m.num("w", NAN); ex.fr.h = m.num("h", NAN); ex.fr.show = m.has("show") ? m.flag("show") : true; ex.fr.cuts = m.str("cuts");
-        say(re + vst3EditorJson(m.str("key"), a, [](const std::string& k) { say("{\"ev\":\"editor\",\"key\":" + jstr(k) + ",\"open\":false}"); }, ex) + "}");
+        const std::string r = vst3EditorJson(m.str("key"), a, [](const std::string& k) { gShown.gone(k); say("{\"ev\":\"editor\",\"key\":" + jstr(k) + ",\"open\":false}"); }, ex);
+        if (r.compare(0, 9, "\"ok\":true") == 0) gShown.did(a, m.str("key"), ex.inApp, ex.fr.show, ex.shown);   // a window that shows keeps the engine awake
+        say(re + r + "}");
     }
 #endif
 #ifndef __APPLE__
@@ -506,6 +523,7 @@ static void shutdownEngine() {
     E.mtRun = false; if (E.mtThread.joinable()) E.mtThread.join();   // task NB, meters
     if (E.recRun.load()) { Msg off; off.v["off"] = "true"; recordCmd(off); }   // task NB, recording: the takes are closed
     NPX.cancel = true; if (gTripThread.joinable()) gTripThread.join();
+    NPW.cancel = true; NPK.cancel = true; gRoomQuit = true; if (gRoomThread.joinable()) gRoomThread.join(); gRoomQuit = false;
     E.input.stop();
     E.source = 0;
     setShutdown();   // the set list: the next song's thread and the one that rings out
@@ -524,6 +542,6 @@ static void shutdownEngine() {
     if (E.pendThread.joinable()) E.pendThread.join();
     { std::lock_guard<std::mutex> g(E.fmtM); E.fmtRun = false; } E.fmtCv.notify_all();
     if (E.fmtThread.joinable()) E.fmtThread.join();
-    closeDevice(true);
+    NPK.close(); closeDevice(true);
     out::stop();   // every line said so far is written before the engine exits
 }

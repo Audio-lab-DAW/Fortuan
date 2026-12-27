@@ -460,6 +460,7 @@ void SoundPage::opening() {
   if (fQuiet && volume().bluetooth) keepLevel(to, level);  // and no louder after a restart
   const bool fade = p.flag("audio.fadeIn");
   fUi.dropNote("quiet");
+  if (fHush) return hush(true);
   fArr.engine().send("{\"cmd\":\"outlevel\",\"from\":0,\"level\":" + num(fLevel, 3) + ",\"sec\":" + (fade ? "1.5" : "0.05") + "}", nullptr);
   if (fQuiet) fUi.notify("quiet", nameOf(to, true) + " is new here: it starts at " + num(level * 100) + " %", 0, {{"Normal level", [this] { normalLevel(); }}}, 10);
 }
@@ -597,7 +598,11 @@ void SoundPage::event(const std::string& l) {
   frame::Json j = frame::Json::parse(l, &ok);
   if (!ok) return;
   const std::string ev = j.get("ev");
-  if (ev == "roundtrip") {
+  if (ev == "roomsweep") {
+    if (onRoom) onRoom(j);
+  } else if (ev == "cardline") {
+    if (onCards) onCards(j);
+  } else if (ev == "roundtrip") {
     fMeasuring = false;
     if (j.find("ok") && j.find("ok")->boolean()) {
       fHeard = true;
@@ -802,11 +807,16 @@ void SoundPage::setVolume(double v) {
   ownLevel(v, 0.05);
 }
 
+void SoundPage::hush(bool on) {
+  fHush = on;
+  fArr.engine().send(on ? "{\"cmd\":\"outlevel\",\"from\":0,\"level\":0,\"sec\":0}" : "{\"cmd\":\"outlevel\",\"from\":0,\"level\":" + num(fLevel, 4) + ",\"sec\":1.5}", nullptr);
+}
+
 void SoundPage::ownLevel(double v, double sec) {
   fLevel = v;
   fLow = v < 0.995;  // Settings > Audio offers the normal level again
   if (!fLow) fQuiet = false;
-  fArr.engine().send("{\"cmd\":\"outlevel\",\"level\":" + num(v, 4) + ",\"sec\":" + num(sec, 2) + "}", nullptr);
+  if (!fHush) fArr.engine().send("{\"cmd\":\"outlevel\",\"level\":" + num(v, 4) + ",\"sec\":" + num(sec, 2) + "}", nullptr);
   if (volume().bluetooth) keepLevel(outputNow(), v);
 }
 

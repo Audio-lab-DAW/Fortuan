@@ -174,7 +174,7 @@ void ArrangeClipHost::why(const ClipPlace& p) {
 
 // ---- the feature
 SamplesFeature::SamplesFeature(frame::AppFrame& f, ui::Window& w, ui::ArrangeScreen* arr)
-    : lib(f.prefs.dir().empty() ? "" : f.prefs.dir() + "/samples.json"), sound(lib, soundSetup(f)), sampleHost(f.host(), arr), clipHost(arr, clipLog), fWin(w), fArr(arr) {
+    : lib(f.prefs.dir().empty() ? "" : f.prefs.dir() + "/samples.json"), sound(lib, soundSetup(f)), sampleHost(f.host(), arr), clipHost(arr, clipLog), fFrame(f), fWin(w), fArr(arr) {
   setHidden(true);
   lib.load();
   lib.startIdle([this] {
@@ -182,7 +182,7 @@ SamplesFeature::SamplesFeature(frame::AppFrame& f, ui::Window& w, ui::ArrangeScr
     return playing.load() && wallNow() - lastTick.load() < 1.5;
   });
   f.prefs.define(kSoundSearchPref, frame::Json(false));
-  if (f.prefs.flag(kSoundSearchPref)) sound.start();
+  if (f.prefs.flag(kSoundSearchPref) && !(fLater = sound.downloadMb() >= 1)) sound.start();
   f.prefs.observe([this, p = &f.prefs](const std::string& id) {  // the switch in Settings, a reset, a restored backup
     if (id == kSoundSearchPref && p->flag(id) != sound.on()) p->flag(id) ? sound.enable() : sound.disable();
   });
@@ -194,6 +194,20 @@ SamplesFeature::SamplesFeature(frame::AppFrame& f, ui::Window& w, ui::ArrangeScr
   };
   clipLog.onClear = [this] { marks(); };
   if (arr) arr->onMeters = [this](double beat, bool pl, const std::vector<std::pair<std::string, song::Meter>>* m) { meters(beat, pl, m); };
+}
+
+void SamplesFeature::wake(double) {
+  if (!fLater || fHold) return;
+  fLater = false;
+  if (!sound.on() && fFrame.prefs.flag(kSoundSearchPref)) sound.start();
+}
+
+void SamplesFeature::hold(bool on) {
+  if (fHold == on) return;
+  fHold = on;
+  lib.hold(on);
+  if (window()) window()->invalidateAll();  // an open Samples tab says it
+  if (!on) wakeAt(now());
 }
 
 SamplesFeature::~SamplesFeature() {

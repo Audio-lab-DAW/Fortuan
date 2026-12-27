@@ -24,7 +24,7 @@ float ease(float t) { return t * t * (3 - 2 * t); }
 SettingsMark::SettingsMark(std::function<void()> onClick) : WebButton("", nullptr, std::move(onClick)) {}
 
 bool SettingsMark::moves() const {
-  if (!window() || Tween::instant || (front && !front())) return false;
+  if (!window() || standing() || (front && !front())) return false;
   for (const View* v = this; v; v = v->parent()) if (v->hidden()) return false;
   return true;
 }

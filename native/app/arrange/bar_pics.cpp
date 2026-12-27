@@ -687,7 +687,7 @@ BarLook* ArrangeScreen::lookOf(const BarControl& k) const {
 // Why a picture moves: the pointer is on it, or the reason the button always had (the beat, what plays, what comes in)
 bool ArrangeScreen::pictureMoves(const BarControl& k) const {
   const std::string& id = k.id;
-  if (Tween::instant) return false;
+  if (standing()) return false;
   if (id == "transport.keyboard" ? fKeysLit->hovered() : k.view->hovered()) return true;
   if (id == "transport.metronome") return playing() && fMetro && fMetro->onFn && fMetro->onFn();
   if (id == "transport.clock") return playing();
