@@ -188,7 +188,8 @@ bool pointerPicture(const PointerLook& l, Cursor c, float scale, std::vector<uin
   SkRect box = SkRect::MakeEmpty();
   for (const Draw& d : v) {
     const float x = d.byCorner ? d.x : d.x - d.p->hotX * d.k, y = d.byCorner ? d.y : d.y - d.p->hotY * d.k;
-    box.join(SkRect::MakeXYWH(x, y, 32 * d.k, 32 * d.k).makeOutset(4 * d.k, 4 * d.k));
+    const float rim = (d.edge == 3 && !d.p->round ? 9 : 4) * d.k;  // a sharp corner's edge reaches far
+    box.join(SkRect::MakeXYWH(x, y, 32 * d.k, 32 * d.k).makeOutset(rim, rim));
   }
   scale = std::max(0.25f, scale) * k;
   constexpr float kMostPx = 256;  // more is no hardware pointer on any computer

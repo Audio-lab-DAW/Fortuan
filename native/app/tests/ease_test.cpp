@@ -869,14 +869,28 @@ void testPointer(Rig& r) {
   r.app->ui().closeLayer(layer);
   r.settle();
 
-  // a ring at a click: frames only while it is there
+  // a ring at a click, gone again soon
+  const SkPoint spot = in(T, {640, 330});  // empty room
+  auto around = [&] {
+    r.app->draw(r.surf->getCanvas(), Rig::W, Rig::H, 1, r.now, true);
+    std::vector<uint32_t> v(50 * 50);
+    r.surf->readPixels(SkPixmap(SkImageInfo::MakeN32Premul(50, 50), v.data(), 200), (int)spot.x() - 25, (int)spot.y() - 25);
+    return v;
+  };
+  auto ringed = [&] {
+    at(spot);
+    r.settle();
+    const auto before = around();
+    ev(PointerEvent::Down, spot);
+    ev(PointerEvent::Up, spot);
+    for (int i = 0; i < 6; ++i) r.frame();
+    const bool there = around() != before;
+    r.settle(0.6);
+    return std::pair(there, around() == before);
+  };
+  check(ringed() == std::pair(false, true), "Pointer: a click leaves no mark");
   P.set("pointer.clicks", frame::Json(true));
-  at(in(H, {4, 4}));
-  ev(PointerEvent::Down, in(H, {4, 4}));
-  ev(PointerEvent::Up, in(H, {4, 4}));
-  const bool runs = r.app->ui().needsFrame(0);
-  r.settle();
-  check(runs && !r.app->ui().needsFrame(0), "Pointer: a ring at a click, then the picture rests");
+  check(ringed() == std::pair(true, true), "Pointer: or a ring, gone again soon");
   P.reset("pointer.clicks");
 }
 
