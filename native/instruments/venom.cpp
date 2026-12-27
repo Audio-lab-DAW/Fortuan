@@ -45,7 +45,7 @@
 #include "../engine/core/lfo_shop.h"
 #include "../engine/core/song_notes.h"
 #include "instrument.h"
-#include "quick_floor.h"
+#include "../dsp/quick_floor.h"
 #include "ring_room.h"
 
 namespace al {

@@ -51,7 +51,7 @@ struct Em {
 struct Mod { int sh = 0, tg = 0, to = 0; double rate = .5, amt = 0; };
 struct Par { Em em[2]; Mod mod[2]; double gain = 2.4; int ex = 0, ey = 0, kf = 1; uint32_t seed = 1; };
 
-struct Grain { int on = 0, i = 0, n = 1; double pos = 0, inc = 0, dir = 1; };
+struct Grain { int on = 0, i = 0, n = 1, at = 0, over = 0, by = 0, rest = 0; double pos = 0, inc = 0, dir = 1; };
 struct Part {
     int e = 0, wr = 0, au = 0, wj = 0, nf = 0, hc = 0, w = 0, gl = 2048;
     double x = 0, y = 0, vx = 0, vy = 0, age = 0, life = 1, po = 0;
@@ -355,7 +355,7 @@ private:
     double read(const std::vector<float>& c, double x, double speed) const {
         const long N = (long)c.size(), i = (long)x; const double f = x - (double)i;
         auto at = [&](long k) -> double { return k < 0 || k >= N ? 0.0 : (double)c[k]; };
-        if (np_ <= 32 && std::fabs(speed) > 1.0001) return dsp::sincRead(sb_, at, x, speed);
+        if (np_ <= 32 && std::fabs(speed) > 1.0001) return dsp::sincRead(sb_, at, x, speed, c.data(), N);
         const double y0 = at(i - 1), y1 = at(i), y2 = at(i + 1), y3 = at(i + 2);
         const double c1 = .5 * (y2 - y0), c2 = y0 - 2.5 * y1 + 2 * y2 - .5 * y3, c3 = .5 * (y3 - y0) + 1.5 * (y1 - y2);
         return ((c3 * f + c2) * f + c1) * f + y1;
@@ -375,14 +375,16 @@ private:
                     g.dir = dir; g.inc = dir * a.inc;
                     g.pos = a.xs * len + (a.jit > 0 ? (v.ar() - .5) * a.jit : 0) - g.inc * G * .5;
                     g.i = 0; g.n = G; g.on = 1; hc = G >> 1;
+                    g.at = g.over = 0; g.by = SN / G; g.rest = SN % G;   // where in the window: i x SN / n, without a division a sample
                 }
                 hc--;
                 double x = 0;
                 for (Grain* g : {&a.g0, &a.g1}) {
                     if (!g->on) continue;
-                    if (g->pos >= 0 && g->pos < len) x += read(c, g->pos, g->inc * pm) * win_[(int)((long)g->i * SN / g->n)];
+                    if (g->pos >= 0 && g->pos < len) x += read(c, g->pos, g->inc * pm) * win_[g->at];
                     g->pos += g->inc * pm;
                     if (++g->i >= g->n) g->on = 0;
+                    g->at += g->by; if ((g->over += g->rest) >= g->n) { g->over -= g->n; g->at++; }
                 }
                 if (!a.nf) {
                     const double y = a.h0 * x + z1; z1 = a.h1 * x - a.ha1 * y + z2; z2 = a.h2 * x - a.ha2 * y;

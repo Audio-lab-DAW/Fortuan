@@ -331,7 +331,7 @@ private:
     double read(const std::vector<float>& c, double x, double speed) const {
         const long N = (long)c.size(), i = (long)x; const double f = x - (double)i;
         auto at = [&](long k) -> double { k %= N; if (k < 0) k += N; return (double)c[(size_t)k]; };
-        if (hq_ && std::fabs(speed) > 1.0001) return dsp::sincRead(sb_, at, x, speed);
+        if (hq_ && std::fabs(speed) > 1.0001) return dsp::sincRead(sb_, at, x, speed, c.data(), N);
         const double y0 = at(i - 1), y1 = at(i), y2 = at(i + 1), y3 = at(i + 2);
         const double c1 = .5 * (y2 - y0), c2 = y0 - 2.5 * y1 + 2 * y2 - .5 * y3, c3 = .5 * (y3 - y0) + 1.5 * (y1 - y2);
         return ((c3 * f + c2) * f + c1) * f + y1;

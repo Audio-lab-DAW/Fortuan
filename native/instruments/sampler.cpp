@@ -272,8 +272,8 @@ private:
             return ((c3 * f + c2) * f + c1) * f + y1;
         };
         if (speed > 1.0001) {
-            a = dsp::sincRead(sb_, [&](long k) { return at(l, k); }, x, speed);
-            b = &r == &l ? a : dsp::sincRead(sb_, [&](long k) { return at(r, k); }, x, speed);
+            a = dsp::sincRead(sb_, [&](long k) { return at(l, k); }, x, speed, v.rev ? nullptr : l.data(), N);
+            b = &r == &l ? a : dsp::sincRead(sb_, [&](long k) { return at(r, k); }, x, speed, v.rev ? nullptr : r.data(), N);
             return;
         }
         a = cub(l); b = &r == &l ? a : cub(r);
