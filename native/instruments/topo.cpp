@@ -303,7 +303,7 @@ private:
         v.amp = 1 - vsens_ + vsens_ * vel; v.fGo = noteHz(note); v.fNow = (glideMs_ > 0 && from > 0) ? from : v.fGo;
         if (!keep) { v.ph = 0; v.ax = -1; v.ay = -3; v.az = 0; v.aE = 0; v.mE = 0; v.hz = 0; v.ic1 = v.ic2 = 0; v.trN = 0; v.trI = 0; v.dN = 0; v.dx = v.dy = v.tx = v.ty = 0; }
         v.aSt = 0; v.mSt = 0; v.inc = v.fNow * pm_ / R_; v.trS = 1;
-        const double sp = spread_ * (v.slot % 2 ? 1 : -1) * (.3 + .7 * (v.slot >> 1) / 3), a = (sp + 1) * kPi / 4; v.pl = std::cos(a) * std::sqrt(2.0); v.pr = std::sin(a) * std::sqrt(2.0);
+        const double sp = vm_ != 0 ? 0 : spread_ * (v.slot % 2 ? 1 : -1) * (.3 + .7 * (v.slot >> 1) / 3), a = (sp + 1) * kPi / 4; v.pl = std::cos(a) * std::sqrt(2.0); v.pr = std::sin(a) * std::sqrt(2.0);
         coef(v);
         // pressing a note pushes the surface where its orbit flies
         if (push_ > 0) splat(cx_, cy_, push_ * (.4 + .6 * vel) * 1.2);

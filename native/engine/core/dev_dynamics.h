@@ -38,7 +38,7 @@ struct SqTp {
     int w = 0, qw = 0;
     double hq[2][24] = {}, yq[2][24] = {}, yr[2][16] = {}, E[2][64] = {};
     double ez = 99, sp = 0, e1 = 1, e2 = 1, n = 0, ip = 0, op = 0, mn = 1, cut = 0;
-    int L = -1, W = 0, Q = 0, qh = 0, qt = 0;
+    int L = -1, W = 0, Q = 0, qh = 0, qt = 0, at = 0;   // at: the place in ring, n modulo W
     std::vector<double> ring, dq, dv;
     double sum = 0;
     explicit SqTp(double rate) : sr(rate) {
@@ -49,13 +49,13 @@ struct SqTp {
     }
     void reset(int look) {
         L = look; W = look + 1; ring.assign(W, 1.0); sum = W; Q = 2 * W + 4;
-        dq.assign(Q, 0.0); dv.assign(Q, 0.0); qh = 0; qt = 0;
+        dq.assign(Q, 0.0); dv.assign(Q, 0.0); qh = 0; qt = 0; n = 0; at = 0;
     }
     // before it takes over with another look-ahead: a clean start
     void start(int look, const SqTp& o) {
         reset(look); std::fill(dl[0].begin(), dl[0].end(), 0.0f); std::fill(dl[1].begin(), dl[1].end(), 0.0f);
         std::memset(hq, 0, sizeof hq); std::memset(yq, 0, sizeof yq); std::memset(yr, 0, sizeof yr); std::memset(E, 0, sizeof E);
-        w = qw = 0; n = 0; ez = 99; sp = 0; e1 = o.e1; e2 = o.e2;
+        w = qw = 0; ez = 99; sp = 0; e1 = o.e1; e2 = o.e2;
     }
     void clearPeaks() { ip = op = 0; mn = 1; }
     static double seg(const double* q, int w) {
@@ -76,18 +76,19 @@ struct SqTp {
         if (a * 2.0229 > ce && sg < a * 2.0229) sg = std::max(sg, std::max(seg(hA, wq), seg(hB, wq)));
         const double pk = sg > sp ? sg : sp; sp = sg; if (pk > ip) ip = pk;
         const double need = pk > ce ? ce / pk : 1;
-        while (qt != qh && dv[(qt - 1 + Q) % Q] >= need) qt = (qt - 1 + Q) % Q;
-        dq[qt] = n; dv[qt] = need; qt = (qt + 1) % Q;
-        while (dq[qh] <= n - W) qh = (qh + 1) % Q;
-        const double m = dv[qh]; const int kk = (int)std::fmod(n, (double)W);
-        sum += m - ring[kk]; ring[kk] = m;
+        while (qt != qh) { const int b4 = qt ? qt - 1 : Q - 1; if (!(dv[b4] >= need)) break; qt = b4; }
+        dq[qt] = n; dv[qt] = need; if (++qt == Q) qt = 0;
+        while (dq[qh] <= n - W) if (++qh == Q) qh = 0;
+        const double m = dv[qh];
+        sum += m - ring[at]; ring[at] = m; if (++at == W) at = 0;
         const double ga = std::min(1.0, sum / W);
         e1 = ga < e1 ? ga : e1 + (ga - e1) * rc1; e2 = ga < e2 ? ga : e2 + (ga - e2) * rc2;
         const double g = (ga >= 1 && e1 >= 1 && e2 >= 1) ? 1 : (e1 + e2) * .5;
         dl[0][w] = f32(l); dl[1][w] = f32(r);
-        const int rp = (w - d0 + D) % D;
+        const int rp = w >= d0 ? w - d0 : w - d0 + D;
         const double yl = (double)dl[0][rp] * g * go, yrr = (double)dl[1][rp] * g * go;
-        w = (w + 1) % D; if (g < mn) mn = g;
+        if (++w == D) w = 0;
+        if (g < mn) mn = g;
         yA[qw] = yA[qw + 12] = yl; yB[qw] = yB[qw + 12] = yrr;
         const int t = ((int64_t)n * 4) & 63;
         double b = 0;
@@ -132,13 +133,14 @@ struct LimCore {
     const double sr; const int D;
     std::vector<float> dl[2];
     double h[2][4] = {{0, 0, 0, 0}, {0, 0, 0, 0}};
+    double hq[2][24] = {}; int qw = 0;   // the last 12 frames twice in a row, for the exact measure between the samples
     double e1 = 1, e2 = 1, mn = 1, ip = 0, op = 0;
     int L = 0, W = 0;
     std::vector<float> ring;
     double sum = 0;
     std::vector<double> dq;
     std::vector<float> dv;
-    int qh = 0, qt = 0;
+    int qh = 0, qt = 0, at = 0;   // at: the place in ring, nn modulo W
     double nn = 0;  // this.n
     int w = 0;
     bool tp = true, smooth2 = true;
@@ -150,11 +152,11 @@ struct LimCore {
         L = std::min(look, D - 1); W = L + 1;
         ring.assign(W, 1.0f); sum = W;
         dq.assign((size_t)D * 2, 0); dv.assign((size_t)D * 2, 0);
-        qh = 0; qt = 0; nn = 0;
+        qh = 0; qt = 0; nn = 0; at = 0;
         std::fill(dl[0].begin(), dl[0].end(), 0.0f); std::fill(dl[1].begin(), dl[1].end(), 0.0f);
         w = 0;
     }
-    void start(int look, const LimCore& o) { reset(look); std::memset(h, 0, sizeof h); e1 = o.e1; e2 = o.e2; tp = o.tp; smooth2 = o.smooth2; }
+    void start(int look, const LimCore& o) { reset(look); std::memset(h, 0, sizeof h); std::memset(hq, 0, sizeof hq); e1 = o.e1; e2 = o.e2; tp = o.tp; smooth2 = o.smooth2; }
     void clearPeaks() { ip = op = 0; mn = 1; }
     // one frame, with its gain on it; ce, go: Ceiling and Out
     void tick(double l, double r, double ce, double go, double rc1, double rc2, double& outL, double& outR) {
@@ -164,14 +166,18 @@ struct LimCore {
         h1[0] = h1[1]; h1[1] = h1[2]; h1[2] = h1[3]; h1[3] = r;
         double pk = js::max(js::abs(l), js::abs(r));
         if (tp) pk = js::max(pk, tpk(h0[0], h0[1], h0[2], h0[3]), tpk(h1[0], h1[1], h1[2], h1[3]));
+        hq[0][qw] = hq[0][qw + 12] = l; hq[1][qw] = hq[1][qw + 12] = r; if (++qw == 12) qw = 0;
+        if (tp) {   // tpk reads up to 2 dB too little when the sound is bright: the exact measure follows six frames later, well inside the look-ahead
+            double a = 0; for (int k = qw; k < qw + 12; k++) a = std::max(a, std::max(std::fabs(hq[0][k]), std::fabs(hq[1][k])));
+            if (a * 2.0229 > ce) pk = std::max(pk, std::max(SqTp::seg(hq[0], qw), SqTp::seg(hq[1], qw)));
+        }
         if (pk > ip) ip = pk;
         const double need = pk > ce ? ce / pk : 1;
-        while (qt != qh && (double)dv[(qt - 1 + Q) % Q] >= need) qt = (qt - 1 + Q) % Q;
-        dq[qt] = nn; dv[qt] = f32(need); qt = (qt + 1) % Q;
-        while (dq[qh] <= nn - W) qh = (qh + 1) % Q;
+        while (qt != qh) { const int b4 = qt ? qt - 1 : Q - 1; if (!((double)dv[b4] >= need)) break; qt = b4; }
+        dq[qt] = nn; dv[qt] = f32(need); if (++qt == Q) qt = 0;
+        while (dq[qh] <= nn - W) if (++qh == Q) qh = 0;
         const double m = dv[qh];
-        const int k = (int)std::fmod(nn, (double)W);
-        sum += m - (double)ring[k]; ring[k] = f32(m);
+        sum += m - (double)ring[at]; ring[at] = f32(m); if (++at == W) at = 0;
         const double ga = sum / W;
         double g;
         if (smooth2) {
@@ -183,7 +189,7 @@ struct LimCore {
             e2 = e1; g = e1;
         }
         dl[0][w] = f32(l); dl[1][w] = f32(r);
-        const int rp = (w - L + D) % D;
+        const int rp = w >= L ? w - L : w - L + D;
         double yl = (double)dl[0][rp] * g * go, yr = (double)dl[1][rp] * g * go;
         const double cl = ce * go;
         if (yl > cl) yl = cl; else if (yl < -cl) yl = -cl;
@@ -192,10 +198,10 @@ struct LimCore {
         const double apk = js::max(js::abs(yl), js::abs(yr));
         if (apk > op) op = apk;
         if (g < mn) mn = g;
-        w = (w + 1) % D;
+        if (++w == D) w = 0;
         nn++;
     }
-    void flushTiny() { for (auto& hh : h) for (double& v : hh) Processor::z(v); Processor::z(e1); Processor::z(e2); Processor::z(sum); }
+    void flushTiny() { for (auto& hh : h) for (double& v : hh) Processor::z(v); for (auto& a : hq) for (double& v : a) Processor::z(v); Processor::z(e1); Processor::z(e2); Processor::z(sum); }
 };
 // A limiter whose look-ahead can move while it plays: a second one with the new look-ahead hears the last 11 ms (what the
 // first one still holds), then the two change places over 10 ms. Both stay under the ceiling, so what is between them does too.
@@ -218,10 +224,10 @@ template <class C> struct LimPair {
 struct Lim : Processor {
     double sr;
     LimPair<LimCore> core;
-    std::unique_ptr<LimPair<SqTp>> sqt;   // task NB 1.19: style 'tp4', made on its first use (as the worklet's this.sqt)
+    LimPair<SqTp> sqt;   // style 'tp4'
     KGlide kgI, kgO, kgC;   // task NB knob glides: Gain, Out, Ceiling
     double c = 0;
-    explicit Lim(RenderContext& ctx) : sr(ctx.sampleRate), core(ctx.sampleRate) {}
+    explicit Lim(RenderContext& ctx) : sr(ctx.sampleRate), core(ctx.sampleRate), sqt(ctx.sampleRate) {}
     // the look-ahead in frames, without what tp4's own filters take
     int look(const std::string& st) const {
         const double look = js::max(1, js::round(p.orNum("look", 2) * sr / 1000));
@@ -231,7 +237,7 @@ struct Lim : Processor {
     int lookAhead() const override { const std::string st = p.orStr("style", "clean"); return look(st) + (st == "tp4" ? 18 : 0); }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         const std::string st = p.orStr("style", "clean"); const bool tp = p.notFalse("tp"), smooth2 = st == "transparent" || st == "clean";
-        if (st == "tp4") { if (!sqt) sqt.reset(new LimPair<SqTp>(sr)); run(*sqt, look(st), L, R, oL, oR, n); return; }
+        if (st == "tp4") { run(sqt, look(st), L, R, oL, oR, n); return; }
         for (LimCore* k : {&core.a, &core.b}) { k->tp = tp; k->smooth2 = smooth2; }
         run(core, look(st), L, R, oL, oR, n);
     }
@@ -254,7 +260,7 @@ struct Lim : Processor {
     std::vector<std::pair<std::string, double>> meters() const override { return {{"i", lastIn}, {"o", lastOut}, {"g", lastGain}}; }
     void flushTiny() override {
         core.a.flushTiny(); core.b.flushTiny();
-        if (sqt) { sqt->a.flushTiny(); sqt->b.flushTiny(); }
+        sqt.a.flushTiny(); sqt.b.flushTiny();
     }
 };
 
