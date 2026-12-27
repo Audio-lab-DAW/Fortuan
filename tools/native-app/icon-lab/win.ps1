@@ -41,11 +41,15 @@ Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue; Start-Sleep 5
 if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer; Start-Sleep 6 }
 (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 5
 Shot '1-old'
-function Put([string]$from) { Copy-Item -Force "$from\Fortuan Native.exe" $app }
-$was = (Get-ChildItem work\old -Recurse -Filter 'Fortuan Native.exe').DirectoryName
-New-Item -ItemType Directory -Force work\set | Out-Null
-Put $pay; & work\tell.exe $app work\set; Start-Sleep 5; Shot '2-new-told'
-& work\tell.exe $app work\set
-Put $was; Set-Content work\set\icon-shown other; & work\tell.exe $app work\set; Start-Sleep 5; Shot '3-old-told'
-Put $pay; Set-Content work\set\icon-shown other; & work\tell.exe $app work\set; Start-Sleep 5; Shot '4-new-told-again'
+function Ver($n) { "PROBE $n same as new: $((Get-FileHash $exe).Hash -eq $newHash) running: $((Get-Process 'Fortuan Native' -ErrorAction SilentlyContinue).Id)" }
+$newHash = (Get-FileHash "$pay\Fortuan Native.exe").Hash
+$set = "$env:APPDATA\Fortuan Native"
+$o = Start-Process $exe -WorkingDirectory $app -PassThru; Start-Sleep 8; $shell = New-Object -ComObject Shell.Application; $shell.MinimizeAll(); Start-Sleep 3
+Shot '2-old-open'; Ver before; "PROBE old exited: $($o.HasExited)"; "PROBE note before: $(Test-Path $set\icon-shown)"
+New-Item -ItemType Directory -Force "$set\updates\new" | Out-Null; Copy-Item -Recurse "$pay\*" "$set\updates\new"
+$f = Start-Process "$set\updates\new\Fortuan Native.exe" -PassThru -ArgumentList '--update-finish', $o.Id, "`"$set\updates\new`"", "`"$app`"", "`"$set\updates\result.json`"", '1.866'
+Start-Sleep 1; Stop-Process -Id $o.Id -Force -ErrorAction SilentlyContinue
+$f.WaitForExit(60000) | Out-Null; "PROBE finish exit $($f.ExitCode)"; Get-Content "$set\updates\result.json"
+Start-Sleep 8; $shell.MinimizeAll(); Start-Sleep 3; Shot '3-updated-open'; Ver after; "PROBE note: $(Get-Content $set\icon-shown)"
+Get-Process 'Fortuan Native' -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 4; Shot '4-closed'
 Get-ChildItem "$env:APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar" | ForEach-Object { $l = $sh.CreateShortcut($_.FullName); "$($_.Name) -> $($l.TargetPath) | $($l.IconLocation) | $($l.WorkingDirectory)" }
