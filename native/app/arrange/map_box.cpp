@@ -153,10 +153,12 @@ ArrOverview::Grab ArrOverview::grabAt(SkPoint p) const {
   const float tx = std::min(t, b.width() / 4 + 1), ty = std::min(t, b.height() / 4 + 1);
   // a corner takes both of its sides, where the tracks can change their height. In a small box it shrinks as the sides do, so a
   // stretch of each side is left between two corners
-  if (!fS->collapsed) {
+  {
     const float cx = std::min(kCornerReach, b.width() / 4 + 1), cy = std::min(kCornerReach, b.height() / 4 + 1);
     const bool left = p.x() < b.left() + cx, right = p.x() > b.right() - cx;
-    if (left || right) {
+    if (fS->collapsed) {  // thin rows have no height to change: a corner is its left or right side
+      if ((left || right) && (p.y() < b.top() + cy || p.y() > b.bottom() - cy)) return left ? Grab::Left : Grab::Right;
+    } else if (left || right) {
       if (p.y() < b.top() + cy) return left ? Grab::TopLeft : Grab::TopRight;
       if (p.y() > b.bottom() - cy) return left ? Grab::BottomLeft : Grab::BottomRight;
     }
