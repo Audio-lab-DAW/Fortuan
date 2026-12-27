@@ -277,7 +277,8 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
         }
         if (!good) { g.tmW.clear(); g.tmB.clear(); g.tmT.clear(); if (opt.skipped) opt.skipped->push_back("tmap (not usable: the song plays at its first tempo)"); }
     }
-    if (plugHooks().araContext) {   // task ARA: ARA plug-ins (Melodyne...) get the song's tempo map and bar signature ("sig":[4,4])
+    g.bars.sigs.assign(1, Bars::Sig()); for (const JValue& q : s["sigs"].a) if (q.t == JValue::Array && q.a.size() >= 3) g.bars.add(q.a[0].num(-1), (int)q.a[1].num(0), (int)q.a[2].num(0));
+    if (plugHooks().araContext) {   // task ARA: ARA plug-ins (Melodyne...) get the song's tempo map and its first time signature
         // seconds of playback against the song's quarter notes: a frame is line beat beat0 + seconds * line bpm / 60
         const double lb = g.ctx.lineBpm(), b0 = g.ctx.beat0.base;
         auto secAt = [&](double w) { return (w - b0) * 60.0 / lb; };
@@ -289,8 +290,7 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
             for (size_t i = 0; i < N; i++) tp.push_back({secAt(g.tmW[i]), g.tmB[i]});
             tp.push_back({secAt(g.tmW[N - 1] + 4.0), g.tmB[N - 1] + 4.0 * g.tmT[N - 1] / lb});         // after the last row: its tempo
         }
-        const JValue& sg = s["sig"];
-        plugHooks().araContext(tp, sg.t == JValue::Array && sg.a.size() >= 2 ? (int)sg.a[0].num(4) : 4, sg.t == JValue::Array && sg.a.size() >= 2 ? (int)sg.a[1].num(4) : 4);
+        plugHooks().araContext(tp, g.bars.sigs[0].n, g.bars.sigs[0].d);
     }
     // task W2-C: the devices of the playing chain a new one may take over: from (its slots by what they were made from), used
     struct KeepFrom { Chain* ch = nullptr; const ChainMade* made = nullptr; bool dirty = false; std::vector<uint8_t> used; } kf;

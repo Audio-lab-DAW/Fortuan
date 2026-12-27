@@ -81,7 +81,7 @@ static void tbWorker() {
             if (ok) for (size_t n = 0; n < N && ok; n++) if (live[n]) for (auto& kk : g->nodes[n].keys) if (kk.second == k && g->nodes[n].keyPre(kk.first)) { ok = false; break; }   // a live sidechain listens before this one's fader
             if (ok) { live[k] = 0; E.tbRetOk.store((long long)w, std::memory_order_release); E.tbReturns++; }
         }
-        if (pn.seams()) partsNodes(g, pn, E.lvTbCfg, live.data(), 0);
+        g->loopHere(pn); if (pn.seams()) partsNodes(g, pn, E.lvTbCfg, live.data(), 0);
         applyParamsOwn(g, true, live.data());
         pvApplyOwn(g, true, live.data());   // task VE3
         mgTag = mgTagOf(run, w); mgStep = (uint32_t)std::max(1, (E.tbD.load(std::memory_order_relaxed) + 5) / 6); mgPlayed = (uint32_t)(E.tbR.load(std::memory_order_acquire) & 0xFFFFFFu);   // task VE8: this slot's values are reported when it plays

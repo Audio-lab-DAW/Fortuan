@@ -207,8 +207,8 @@ static bool applyAutoStand(BusGraph* g, long long frame) {
 // THE VALUE LAW (core/mod_graph.h) for a graph on any graph of tracks (the live one above, or an export's own copy).
 // own (task NB H26): 0 every target; 1 the live path's (live[i] and the master); 2 the playback path's (!live[i]); 3 one node's.
 // playing false: the song stands (lanes rest; sources only for an "idle" graph).
-// A choice that a Morph switches: the device itself says which one is on. Switched while it sounds it would click, so the device fades
-// out over one block, changes, and comes back over the next; several choices of one device change together
+// A choice that a Morph switches: the device itself says which one is on, and fades over it where it would click
+// (WorkletShell::set)
 static void pickNow(BusGraph* g, Eng::AutoSet* S, ModGraph::Lane& L, const ModGraph::Now& t) {
     Chain* c = L.node == -2 ? g->masterChain.get() : L.node >= 0 && L.node < (int)g->nodes.size() ? g->nodes[(size_t)L.node].chain.get() : nullptr;
     if (!c || L.slot < 0 || L.slot >= (int)c->size()) return;
@@ -219,7 +219,6 @@ static void pickNow(BusGraph* g, Eng::AutoSet* S, ModGraph::Lane& L, const ModGr
         const JValue &a = pr.p.v.o[(size_t)at].second, &b = to.o[0].second;
         if (a.t == b.t && (a.t == JValue::String ? a.s == b.s : a.t == JValue::Bool ? a.b == b.b : a.t == JValue::Number && a.n == b.n)) return;
     }
-    if (slot.ogOn && slot.cut != 2) { slot.cut = 1; return; }
     slot.take(to); devLatCheck(g, L.node);
 }
 // the note of a track that was played last: a key that is held, else the newest one in its clips by the end of this quantum; -1: none

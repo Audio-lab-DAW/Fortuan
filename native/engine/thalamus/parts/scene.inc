@@ -74,6 +74,22 @@ static int stDevices(Chain& oc, Chain& nc, const std::vector<int>& slot, int nod
     }
     return did;
 }
+// While the song plays: a device that was not there before joins in, one that is gone fades out (graph.h, ChainSlot::Join), after
+// stDevices took over what both chains hold. A plug-in and a note device are changed at once: the first is one instance only
+static void stFades(Chain* oc, Chain* nc, const std::vector<int>& slot, bool same, const std::shared_ptr<BusGraph>& ghost) {
+    if (!nc) return;
+    if (oc) for (auto& l : oc->leavers) if (l.slot.join.on) { l.at = std::min(l.at, nc->size()); nc->leavers.push_back(std::move(l)); }   // an edit before this one: it goes on fading
+    if (same) return;
+    auto fades = [](const ChainSlot& s) { return s.on && s.type != "vst3" && s.type != "stage" && !stNoteType(s.type); };
+    for (size_t k = 0; k < nc->size(); k++) if ((k >= slot.size() || slot[k] < 0) && fades(nc->slot(k))) nc->slot(k).join.in(std::max(nc->slot(k).dev->proc().addedLatency(), nc->slot(k).dev->proc().lookAhead()), nc->ctx().sampleRate);
+    if (oc) for (size_t j = 0; j < oc->size(); j++) {
+        if (std::find(slot.begin(), slot.end(), (int)j) != slot.end() || !fades(oc->slot(j))) continue;
+        size_t at = 0; for (size_t k = 0; k < slot.size(); k++) if (slot[k] >= 0 && slot[k] < (int)j) at = k + 1;   // behind the last one that stood before it
+        ChainSlot& s = oc->slot(j); Processor& pr = s.dev->proc(); pr.keyL = pr.keyR = nullptr; pr.auxL = pr.auxR = nullptr;
+        if (!s.hold) s.hold = std::static_pointer_cast<void>(ghost);
+        nc->leave(s, at);
+    }
+}
 // a delay line of the playing graph goes on in the new one: its sound and the delay heard now; it fades to the delay `d`
 static void stLine(DelayRing& n, DelayRing& o, int d) {
     if (!n.cap() && !o.cap()) return;
@@ -95,7 +111,7 @@ static JValue stInstDiff(const JValue& was, const JValue& now, bool all) {
 }
 // command thread, both graphs off every audio thread (quiesce), the new one already at frame P (seek)
 static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& plan, const std::vector<int>& master, long long P, const std::shared_ptr<BusGraph>& ghost, int how, const std::vector<uint8_t>& dirty, std::vector<Eng::ParMsg>& msgs) {
-    StKept k; const int Q = g->quantum; const bool again = how == SC_AGAIN;
+    StKept k; const int Q = g->quantum; const bool again = how == SC_AGAIN, rolling = E.playing.load();
     auto isDirty = [&](size_t oi) { return how == SC_EDIT && oi < dirty.size() && dirty[oi]; };
     g->follow(*old);   // the devices kept from it hear this graph's tempo changes
     auto ears = [&](Ears& n, Ears& o) {   // the lines of the keys they have in common
@@ -120,6 +136,7 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
         if (again) { n.vol = o.vol; n.pan = o.pan; n.panL = o.panL; n.panR = o.panR; }
         const int devs = p.slot.empty() ? 0 : stDevices(*o.chain, *n.chain, p.slot, p.ni, all, again, ghost, msgs);
         k.devices += devs; if (p.chain) k.chains++;
+        if (rolling && !again) stFades(o.chain.get(), n.chain.get(), p.slot, p.chain, ghost);
         if (p.inst) {
             std::swap(n.inst, o.inst); std::swap(n.npLv, o.npLv); n.npAge = o.npAge;
             std::memcpy(n.npMainP, o.npMainP, sizeof n.npMainP); std::memcpy(n.liveHeld, o.liveHeld, sizeof n.liveHeld); n.liveLast = o.liveLast;
@@ -160,6 +177,7 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
     g->masterNow = old->masterNow; g->fresh = old->fresh; if (again) g->master = old->master;
     if (!master.empty()) k.devices += stDevices(*old->masterChain, *g->masterChain, master, -2, isDirty(old->nodes.size()), again, ghost, msgs);
     k.master = old->masterChain && g->masterChain && stAll(master, old->masterChain->size());
+    if (rolling && !again) stFades(old->masterChain.get(), g->masterChain.get(), master, k.master, ghost);
     return k;
 }
 // command thread, before quiesce: the playback path plays out what it rendered ahead (see tbDrain); at most aheadMs + 150 ms, with a big buffer what is queued and two of its turns.

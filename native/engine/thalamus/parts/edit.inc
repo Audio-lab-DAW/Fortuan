@@ -38,7 +38,7 @@ static std::string applyScene(const SceneDoc& d, bool fresh) {
     bool graph = false;
     {   // everything around the nodes
         auto known = [](const std::string& k) { return k == "nodes" || k == "inputs" || k == "master" || k == "masterFx"; };
-        auto soft = [](const std::string& k) { return k == "masterBmono" || k == "nudgeLeadUs"; };
+        auto soft = [](const std::string& k) { return k == "masterBmono" || k == "nudgeLeadUs" || k == "sigs"; };
         for (const JValue* x : {was.head.get(), d.head.get()}) for (auto& kv : x->o) {
             if (known(kv.first)) continue;
             const JValue *a = was.head->get(kv.first), *b = d.head->get(kv.first);

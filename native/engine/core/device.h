@@ -22,6 +22,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "bars.h"
 #include "jsmath.h"
 #include "params.h"
 #include "apprandom.h"
@@ -53,6 +54,7 @@ struct NodeFloatState {
 };
 
 struct RenderContext {
+    static const Bars*& bars() { static thread_local const Bars* b = nullptr; return b; }   // of the song this thread renders (BusGraph::tempoHere)
     double sampleRate = 48000;
     WorkletRandom random;  // Math.random of the worklet scope: one per audio context
     // first frame of the block being rendered; currentTime = currentFrame / sampleRate. task NB H26 (two buffers): one value

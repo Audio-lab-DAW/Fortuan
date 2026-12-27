@@ -491,14 +491,23 @@ struct BusGraph {
     // the rendering thread's tempo for the block at pos: the song's bpm there and the beat0 that puts pos on the song's beat
     void songAt(long pos) { ctx.currentFrame = (double)std::max(0L, pos); tempoHere((size_t)std::max(0L, pos)); }   // Live with parts: a quantum may start a little before the song does
     void tempoHere(size_t pos) {
+        RenderContext::bars() = &bars;
         if (tmW.empty()) { ctx.tempoOff(); return; }
-        const double lb = ctx.lineBpm(), w = ctx.beat0.base + (double)pos * lb / (60.0 * sr);
+        double b, t; tempoAt((double)pos, b, t);
+        ctx.tempoHere(t, b - (double)pos * t / (60.0 * sr));
+    }
+    Bars bars;                               // the time signatures, and the loop or part that goes round
+    void loopHere(const PartNow& s) {        // each quantum, before it is rendered
+        if (!s.loop && !s.on) { bars.loop(-1, -1); return; }
+        double a, b, t; tempoAt((double)s.a, a, t); tempoAt((double)s.b, b, t); bars.loop(a, b);
+    }
+    void tempoAt(double pos, double& b, double& t) const {   // the song's beat and tempo at a frame
+        const double lb = ctx.lineBpm(), w = ctx.beat0.base + pos * lb / (60.0 * sr);
+        if (tmW.empty()) { b = w; t = lb; return; }
         const size_t N = tmW.size(); size_t i = (size_t)(std::upper_bound(tmW.begin(), tmW.end(), w) - tmW.begin());
-        double b, t;
         if (i == 0) { t = tmT[0]; b = tmB[0] - (tmW[0] - w) * t / lb; }
         else if (i >= N) { t = tmT[N - 1]; b = tmB[N - 1] + (w - tmW[N - 1]) * t / lb; }
         else { const double f = (w - tmW[i - 1]) / (tmW[i] - tmW[i - 1]); t = tmT[i - 1] + f * (tmT[i] - tmT[i - 1]); b = tmB[i - 1] + f * (tmB[i] - tmB[i - 1]); }
-        ctx.tempoHere(t, b - (double)pos * t / (60.0 * sr));
     }
     std::unique_ptr<Chain> masterChain;
     Ears masterEars;                         // what the Master's devices listen to
@@ -1522,13 +1531,13 @@ struct BusGraph {
                 s.end(std::min(end - (long)pos, (long)(17 * sr)) + (long)(2 * sr));
             }
             nd.chain->stand = nullptr;
-            bool on = false; for (size_t k = 0; k < nd.chain->size(); k++) on |= nd.chain->slot(k).on;
+            bool on = nd.chain->fading(); for (size_t k = 0; k < nd.chain->size(); k++) on |= nd.chain->slot(k).on;
             if (on) { nd.chain->stand = &s; nd.chain->standAt = s.at; } else s.mix(L, R, Q, mono);
         }
         const bool later = laterClips(nd, 0, sL, sR, Q, pos, rest, isLow(ni) ? nd.joined[0].late - nd.head : nd.joined[0].late);   // the clips that hold the effects already
         auto addLater = [&] { if (mono) { for (int i = 0; i < Q; i++) R[i] = L[i]; mono = false; } addInto(sL, L, Q); addInto(sR, R, Q); };
-        if (nd.chain && nd.chain->size()) {
-            bool anyOn = false; for (size_t k = 0; k < nd.chain->size(); k++) anyOn |= nd.chain->slot(k).on;
+        if (nd.chain && (nd.chain->size() || !nd.chain->leavers.empty())) {
+            bool anyOn = nd.chain->fading(); for (size_t k = 0; k < nd.chain->size(); k++) anyOn |= nd.chain->slot(k).on;
             if (later && !anyOn) addLater();
             if (anyOn) {
                 if (later) { nd.chain->addL = sL; nd.chain->addR = sR; nd.chain->addAt = nd.joinAt; }
@@ -1612,7 +1621,7 @@ struct BusGraph {
         if (masterNow == master || first) { gainFixed(master, L, L, Q); gainFixed(master, R, R, Q); }
         else { gainGlide(masterNow, master, L, L, Q); gainGlide(masterNow, master, R, R, Q); }
         masterNow = master;
-        if (masterChain && masterChain->size()) {
+        if (masterChain && (masterChain->size() || !masterChain->leavers.empty())) {
             listen(masterEars, masterChain.get(), Q, srcL, srcR);
             if (timeCosts && !masterNs.empty()) {   // each master device's time, as for the tracks
                 std::fill(masterNs.begin(), masterNs.end(), 0);
