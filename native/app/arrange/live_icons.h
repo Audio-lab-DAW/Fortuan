@@ -36,25 +36,38 @@ class MovingButton : public WebButton {
   float fT = -1;
 };
 
-// Browser: a book slides out of the shelf while the Browser is open, and a little under the pointer
+// Browser: the last book on the shelf comes out and opens while the Browser is open: its back stays with the other two, its
+// front swings aside. Under the pointer the shelf is seen from above, a little higher or lower with the pointer. While the
+// Browser plays a sound a wave runs over the open page (Ilja's picks, 27 Dec 2026)
 class ShelfButton : public WebButton {
  public:
   ShelfButton(std::string text, std::function<void()> click);
   std::function<bool()> isOpen;
+  std::function<bool()> heard;  // a sound of the Browser is playing now
   float out() const { return fOut.to; }
+  bool fromAbove() const { return fAbove.to > 0; }
+  float eye() const { return fEye; }  // how high the eye stands over the shelf's top edge: smaller = higher
+  bool waving() const { return fHeard; }
   std::string describe() const override { return fLabel->text().empty() ? "Browser" : fLabel->text(); }  // it shows no name unless the user gives it one
-  void sync();  // the Browser may have opened or closed
+  void sync();    // the Browser may have opened or closed
+  void sounds();  // a sound begins somewhere
   void hoverChanged() override { WebButton::hoverChanged(); sync(); }
   void laidOut() override { WebButton::laidOut(); sync(); }
+  bool pointer(const PointerEvent& e, SkPoint p) override;
   bool tick(double now) override;
-  void stilled() override { fOut.end(); }
+  void stilled() override;
 
  protected:
   void picture(SkCanvas* c, const Ctx& x, const SkRect& r, SkColor ink) const override;
 
  private:
-  Glide fOut;
-  double fNow = 0;
+  static constexpr float kEye = -5, kEyeRange = 3.5f;
+  Spring fOut, fAbove;  // quick and springy (Ilja, 27 Dec 2026)
+  Glide fWave;
+  float fEye = kEye, fEyeTo = kEye;
+  bool fHeard = false;
+  double fNow = 0, fLast = -1, fAsked = -1;
+  SignRun fRun;
 };
 
 // Archive: the lid lifts under the pointer; something goes in when a track or an automation is archived
