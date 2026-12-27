@@ -79,7 +79,7 @@ class RangeBox : public View {
   int edgeLit() const { return fEdge; }
 
   void changed();                        // the range, the view or the song changed: the tooltip goes along
-  void draw(SkCanvas* c, const Ctx& x);  // the handles; the timeline calls it over its marquee
+  void draw(SkCanvas* c, const Ctx& x, bool knobsOnly = false);  // the handles; the timeline calls it over its marquee
   // the two looks
   static void block(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& len, bool active, bool ends);  // the marquee; ends = room for the grips of its band
   static SkRect band(const SkRect& r);   // the blue band along its top, empty = no room

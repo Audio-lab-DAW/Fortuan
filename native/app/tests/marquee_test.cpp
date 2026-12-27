@@ -483,6 +483,14 @@ int main(int argc, char** argv) {
     A->locate(O - 1);
     const std::string snap0 = A->snap;
     A->snap = "off";
+    auto surf2 = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W * 2, H * 2, SkColorSpace::MakeSRGB()));
+    auto shot2 = [&](const std::string& name) {
+      app.draw(surf2->getCanvas(), W * 2, H * 2, 2, now, true);
+      SkPixmap pm;
+      surf2->peekPixels(&pm);
+      SkFILEWStream f((out + "/" + name + ".png").c_str());
+      SkPngEncoder::Encode(&f, pm, {});
+    };
     auto lit = [&] { return TL->lit(); };
     auto cursor = [&] { return app.ui().cursorNow(); };
     auto hover = [&](float x, float y) { move(tw.left() + 3, tw.bottom() - 3); move(x, y); return TL->lit(); };  // from elsewhere: nothing is held on to
@@ -508,7 +516,7 @@ int main(int argc, char** argv) {
     Aim a = hover(X(4) - 2, my);
     check(a.what == Aim::Clip && a.hit.zone == Hit::ResizeR && cursor() == Cursor::SizeH, "the playhead on a clip's end: the end is lit, the playhead is not");
     settle(0.2);
-    shot("grab-playhead-on-edge");
+    shot2("grab-playhead-on-edge");
     drag(X(4) - 2, my, X(5) - 2, my);
     check(about(clipOf(c1).len, 5, 0.05) && about(A->beatNow(), O + 4, 1e-6), "and a press takes the end: " + n2(clipOf(c1).len) + ", playhead " + n2(A->beatNow() - O));
     A->undo(); frame(); S = A->song();
@@ -557,7 +565,7 @@ int main(int argc, char** argv) {
     a = hover(X(6), side);
     check(a.what == Aim::Edge && a.zone == 4 && box.edgeLit() == 4 && cursor() == Cursor::SizeH, "the marquee's edge between its handles is lit " + std::to_string(a.what) + " " + std::to_string(a.zone));
     settle(0.2);
-    shot("grab-marquee-edge");
+    shot2("grab-marquee-edge");
     size_t n0 = steps();
     drag(X(6), side, X(7), side);
     check(about(A->range.b, O + 7, 0.05) && about(clipOf(c2).len, 4, 1e-6) && steps() == n0, "a drag there makes the marquee longer, no sound is stretched " + n2(A->range.b - O));
@@ -649,7 +657,7 @@ int main(int argc, char** argv) {
       a = hover(in, y);
       check(a.hit.zone == Hit::FadeIn, "its left dot is the fade-in");
       settle(0.3);
-      shot("grab-short-fades");
+      shot2("grab-short-fades");
       press(in, y);
       move(in + 0.5f, y);
       const double fi0 = clipOf(wave).fi;
@@ -669,7 +677,7 @@ int main(int argc, char** argv) {
     auto ruler = [&](float x, float y) { move(tw.left() + 3, tw.bottom() - 3); move(x, rw.top() + y); return A->ruler()->loopGlow().at; };
     check(ruler(X(4) + 1, 6) == 1 && !A->phFx.grabOn && cursor() == Cursor::SizeH, "in the loop's row its start is lit, not the playhead on it");
     settle(0.3);
-    shot("grab-loop-start");
+    shot2("grab-loop-start");
     drag(X(4) + 1, rw.top() + 6, X(3) + 1, rw.top() + 6);
     { bool on; double p, q; A->loopNow(on, p, q); check(about(p, O + 3, 0.05) && about(q, O + 8, 1e-6) && about(A->beatNow(), O + 4, 1e-6), "a press takes the loop's start " + n2(p - O)); }
     A->setLoopNow(true, O + 4, O + 8);
