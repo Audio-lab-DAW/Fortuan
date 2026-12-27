@@ -1,0 +1,2 @@
+# Files in Fortuan: a drive is closed before it is pulled out, sharing goes on and off, a network cable is used. Both check what they are given.
+fortuan ALL=(root) NOPASSWD: /usr/lib/fortuan-system/drives eject *, /usr/lib/fortuan-system/share on, /usr/lib/fortuan-system/share off, /usr/lib/fortuan-system/share net

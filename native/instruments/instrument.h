@@ -182,6 +182,7 @@ public:
     // is checked by tests/rest_check.cpp, and one whose noise or clocks run on while it is silent answers false.
     static constexpr double kRestSec = 3;
     virtual bool restsExact() const { return true; }
+    virtual bool failed() const { return false; }   // a plug-in whose process ended or hangs (engine/plug/apart.h); the audio thread asks
     bool asleep() const { return nHeld_ == 0 && quiet_ >= (long)(kRestSec * sr_); }
     void stir() { quiet_ = 0; }
     bool ctl(int kind, int num, double v) { quiet_ = 0; return control(kind, num, v); }   // how the engine sends a controller

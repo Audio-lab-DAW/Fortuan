@@ -128,7 +128,7 @@ add_library(fn_core STATIC
   song/song.cpp song/edit.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/knob_turn.cpp
   ctl/hub.cpp ctl/maps.cpp ctl/follow.cpp ctl/templates.cpp ctl/mackie.cpp ctl/grid.cpp ctl/learn_view.cpp ctl/ctl_panel.cpp ctl/push1.cpp ctl/arp.cpp ctl/push_view.cpp ctl/controllers.cpp ctl/song_model.cpp
   files/early.cpp arrange/early_sound.cpp devices/difference.cpp devices/corner.cpp devices/catalog.cpp devices/main_dials.cpp devices/dice.cpp devices/dice_window.cpp devices/melt_places.cpp devices/pictures.cpp devices/emblems.cpp devices/fx_cards.cpp devices/panel.cpp devices/add_sketch.cpp devices/preset_wheel.cpp devices/eq.cpp devices/eq_panel.cpp devices/remotes.cpp devices/dev_mods.cpp devices/duck.cpp devices/browser.cpp devices/browser_list.cpp devices/browse_look.cpp devices/browser_columns.cpp devices/browser_preview.cpp devices/browse_part.cpp devices/overview_plan.cpp devices/tags.cpp
-  song/devices_edit.cpp song/fx_groups.cpp song/double_clip.cpp song/join.cpp song/knobs.cpp song/pad_slide.cpp song/plugs.cpp devices/song_link.cpp devices/note_lengths.cpp devices/own_presets.cpp devices/macros.cpp arrange/macro_turn.cpp devices/track_pick.cpp devices/dock.cpp devices/dock_groups.cpp devices/mods.cpp devices/track_strip.cpp  # stage 9 part 2
+  song/devices_edit.cpp song/fx_groups.cpp song/double_clip.cpp song/join.cpp song/knobs.cpp song/pad_slide.cpp song/plugs.cpp song/standby.cpp devices/song_link.cpp devices/note_lengths.cpp devices/own_presets.cpp devices/macros.cpp arrange/macro_turn.cpp devices/track_pick.cpp devices/dock.cpp devices/dock_groups.cpp devices/mods.cpp devices/track_strip.cpp  # stage 9 part 2
   devices/family.cpp devices/drag.cpp devices/quick_add.cpp devices/sketch_picker.cpp  # task W2-A
   devices/design.cpp devices/fx_pics.cpp devices/fx_pics2.cpp devices/fx_pics3.cpp devices/fx_pics4.cpp devices/fx_pics5.cpp devices/fx_pics6.cpp devices/fx_pics7.cpp devices/fx_pics8.cpp devices/fx_pics9.cpp devices/fx_pics10.cpp devices/gauge.cpp devices/choice_strip.cpp devices/vol_shape.cpp devices/pic_tools.cpp  # the redesigned devices
   devices/fx_pics_abac.cpp devices/fx_pics_colib.cpp devices/fx_pics_bsig.cpp devices/fx_pics_pcard.cpp  # creative devices, group Time
@@ -375,7 +375,7 @@ target_sources(fn_core PRIVATE song/song_key.cpp rest/song_key_window.cpp song/v
 target_sources(fn_core PRIVATE arrange/smart_snap.cpp)  # Smart snap, the sums
 target_sources(fn_core PRIVATE song/section_mix.cpp arrange/section_mixes.cpp)  # a mix of its own for a section
 target_sources(fn_core PRIVATE song/part_macros.cpp arrange/part_hands.cpp arrange/part_map.cpp arrange/live_stage.cpp)  # Live's Stage window: macros, XY pad and Fill of the parts
-target_sources(fn_core PRIVATE rest/rec_computer.cpp rest/mixfind.cpp rest/mixcalc.cpp rest/mixwin.cpp rest/fair.cpp rest/mixstore.cpp rest/autofreeze.cpp rest/mixcheck.cpp rest/references.cpp)
+target_sources(fn_core PRIVATE rest/rec_computer.cpp rest/mixfind.cpp rest/mixcalc.cpp rest/mixwin.cpp rest/fair.cpp rest/mixstore.cpp rest/autofreeze.cpp rest/standby.cpp rest/mixcheck.cpp rest/references.cpp)
 target_sources(fn_core PRIVATE rest/pitch_bar.cpp rest/inst_windows.cpp rest/casts.cpp rest/cast_windows.cpp)
 if(WIN32)
   target_link_libraries(fn_core PRIVATE ws2_32)  # task NGP7: OSC over UDP
@@ -672,6 +672,10 @@ if(NOT EMSCRIPTEN)
     # the assistant's listening skills on a song played by the real engine
     add_executable(fortuan_native_listen_test tests/listen_test.cpp)
     target_link_libraries(fortuan_native_listen_test PRIVATE fn_engine_check)
+    if(UNIX AND NOT APPLE)
+      add_executable(fortuan_native_standby_test tests/standby_test.cpp)  # recordings of plug-in tracks in the whole app
+      target_link_libraries(fortuan_native_standby_test PRIVATE fn_engine_check)
+    endif()
   endif()
   # task RST-A: tempo changes, time signatures, the skipped part (with the engine: heard at the right second)
   add_executable(fortuan_native_tempo_test tests/tempo_test.cpp)
@@ -928,11 +932,16 @@ elseif(FN_LINUX_APP)
   endif()
   find_package(ALSA REQUIRED)
   find_package(CURL REQUIRED)
+  # Fortuan OS (tools/own-system): files, drives, plug-ins and sharing where no desktop is around the app
+  add_library(fn_os STATIC os/os.cpp os/file_list.cpp os/ask.cpp os/files_window.cpp os/shelf.cpp os/share.cpp os/system.cpp)
+  target_link_libraries(fn_os PUBLIC fn_core)
+  add_executable(fortuan_native_os_test tests/os_test.cpp)  # its windows and its copying, on pretend drives
+  target_link_libraries(fortuan_native_os_test PRIVATE fn_os)
   add_executable(fortuan_native platform/linux/main_linux.cpp platform/linux/midi_linux.cpp platform/linux/net_linux.cpp
     platform/linux/input_devices_linux.cpp platform/linux/x11.cpp platform/gpu_selftest.cpp)
   set_target_properties(fortuan_native PROPERTIES OUTPUT_NAME "fortuan")
   target_include_directories(fortuan_native PRIVATE ${CURL_INCLUDE_DIRS})   # libcurl itself is opened when it is needed
-  target_link_libraries(fortuan_native PRIVATE fn_core SDL3::SDL3-static ALSA::ALSA X11 Xext dl pthread)
+  target_link_libraries(fortuan_native PRIVATE fn_os fn_core SDL3::SDL3-static ALSA::ALSA X11 Xext dl pthread)
   target_link_libraries(fn_skia INTERFACE GL)   # after Skia's own libraries, which name it
   if(FN_ENGINE)  # sound cards and controllers that come and go: needs kernel modules (native-ui.yml, linux-packages)
     add_executable(fortuan_linux_devices_test tests/linux_devices_test.cpp platform/linux/midi_linux.cpp)

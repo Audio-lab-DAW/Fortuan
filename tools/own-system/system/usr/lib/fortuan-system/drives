@@ -1,0 +1,191 @@
+#!/usr/bin/python3 -I
+"""Drives that are plugged in: opened at /media/<name>, and told to Fortuan in /run/fortuan/drives/<part>.json.
+   drives add <part>    from fortuan-drive@.service, when the part appears
+   drives gone <part>   ... when it was pulled out, or at switching off
+   drives eject <part>  from Fortuan (Files > Eject): everything is written, then every part of that drive is closed
+What may be opened: parts of an outside drive (USB, SD card, Thunderbolt), and the part shared with macOS (FORTUANSWAP).
+Never: what this system started from, macOS, Recovery, a start part, or any other part of an inside disk.
+Written to: exFAT and FAT. Only read: Mac OS Extended, Windows (NTFS), Linux, and new Mac drives (APFS, a test)."""
+import json, os, re, subprocess, sys, time
+
+STATE = '/run/fortuan/drives'
+SHARED = 'FORTUANSWAP'
+OWN = {'FORTUAN-START', 'FORTUAN', 'FORTUANMAC', 'Fortuan'}   # parts of a Fortuan OS, here or on another stick
+NEVER = {'c12a7328-f81f-11d2-ba4b-00a0c93ec93b',   # start part (EFI)
+         '426f6f74-0000-11aa-aa11-00306543ecac',   # Recovery, older Macs
+         '52637672-7900-11aa-aa11-00306543ecac',   # Recovery, newer Macs
+         '69646961-6700-11aa-aa11-00306543ecac',   # Apple's checking programs
+         'e3c9e316-0b5c-4db8-817d-f92df00215ae'}   # Microsoft's reserved part
+USER = 'uid=1000,gid=1000,fmask=0133,dmask=0022'
+SAFE = 'nosuid,nodev,noexec,noatime'
+KINDS = {  # type: (mount type, options, may be written, its name in words)
+    'exfat': ('exfat', f'rw,{SAFE},{USER},iocharset=utf8', True, 'exFAT'),
+    'vfat': ('vfat', f'rw,{SAFE},{USER},utf8=1,flush', True, 'FAT'),
+    'hfsplus': ('hfsplus', f'ro,{SAFE},uid=1000,gid=1000', False, 'Mac OS Extended'),
+    'ntfs': ('ntfs3', f'ro,{SAFE},{USER}', False, 'Windows (NTFS)'),
+    'ext4': ('ext4', f'ro,noload,{SAFE}', False, 'Linux'),
+    'iso9660': ('iso9660', f'ro,{SAFE},uid=1000,gid=1000', False, 'disc'),
+    'udf': ('udf', f'ro,{SAFE},uid=1000,gid=1000', False, 'disc'),
+}
+
+
+def run(*a, **k):
+    return subprocess.run(a, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace', **k)
+
+
+def read(path):
+    try:
+        with open(path) as f: return f.read().strip()
+    except OSError: return ''
+
+
+def props(part):
+    out = run('udevadm', 'info', '-q', 'property', '-n', part).stdout
+    return dict(l.split('=', 1) for l in out.splitlines() if '=' in l)
+
+
+def words(s):   # udev writes ID_FS_LABEL_ENC with \x20 for a space
+    raw = re.sub(rb'\\x([0-9a-fA-F]{2})', lambda m: bytes([int(m[1], 16)]), s.encode())
+    return raw.decode('utf-8', 'replace')
+
+
+def disk_of(part):   # sdb1 -> sdb; a drive without parts is its own disk
+    p = os.path.realpath(f'/sys/class/block/{part}')
+    return os.path.basename(os.path.dirname(p)) if os.path.exists(p + '/partition') else part
+
+
+def disk_started_from():
+    src = run('findmnt', '-no', 'SOURCE', '/run/fortuan/disk').stdout.strip()
+    return disk_of(os.path.basename(os.path.realpath(src))) if src.startswith('/dev/') else ''
+
+
+def outside(disk):
+    p = os.path.realpath(f'/sys/class/block/{disk}')
+    if '/usb' in p or read(f'/sys/class/block/{disk}/removable') == '1': return True
+    if '/mmc_host/' in p: return read(f'/sys/class/block/{disk}/device/type') == 'SD'
+    while len(p) > 5:   # Thunderbolt: one of the devices it hangs on can be pulled out
+        if read(p + '/removable') == 'removable': return True
+        p = os.path.dirname(p)
+    return False
+
+
+def tell(what):
+    part = what['part']
+    os.makedirs(STATE, exist_ok=True)
+    new = f'{STATE}/.{part}.new'
+    with open(new, 'w') as f: json.dump(what, f, ensure_ascii=False)
+    os.chmod(new, 0o644); os.replace(new, f'{STATE}/{part}.json')
+
+
+def told(part):
+    try:
+        with open(f'{STATE}/{part}.json') as f: return json.load(f)
+    except (OSError, ValueError): return {}
+
+
+def is_open(path):
+    return bool(path) and os.path.ismount(path)
+
+
+def place(name):   # a name that is safe as a folder, and not taken
+    name = re.sub(r'[\x00-\x1f/\x7f]', ' ', name).strip().lstrip('.')[:60] or 'Drive'
+    n, k = name, 2
+    while os.path.exists(f'/media/{n}'):
+        if not is_open(f'/media/{n}'):
+            try: os.rmdir(f'/media/{n}'); break
+            except OSError: pass
+        n, k = f'{name} {k}', k + 1
+    return n
+
+
+def add(part):
+    old = told(part)
+    if is_open(old.get('path', '')): return
+    p, disk, dev = props(part), disk_of(part), f'/dev/{part}'
+    fs, label = p.get('ID_FS_TYPE', ''), words(p.get('ID_FS_LABEL_ENC', '')) or p.get('ID_FS_LABEL', '')
+    title = words(p.get('ID_PART_ENTRY_NAME', ''))
+    size = int(read(f'/sys/class/block/{part}/size') or 0) * 512
+    shared = SHARED in (label, title)
+    if p.get('ID_PART_ENTRY_TYPE', '').lower() in NEVER or p.get('ID_PART_ENTRY_TYPE') == '0xef': return
+    if (label in OWN or title in OWN) and not shared: return
+    if not shared and (disk == disk_started_from() or not outside(disk)): return
+    if shared and fs not in ('exfat', 'vfat'): return
+    if not fs and size < 200 << 20: return   # small unnamed parts are no user's drive
+    if p.get('ID_FS_USAGE') not in ('filesystem', 'crypto', None, ''): return
+    model = words(p.get('ID_MODEL_ENC', '')).strip() or p.get('ID_MODEL', '').replace('_', ' ')
+    info = dict(part=part, disk=disk, uuid=p.get('ID_FS_UUID', ''), size=size, shared=shared, model=model, write=False, path='')
+    info['name'] = name = 'Shared with macOS' if shared else label or model or 'Drive'
+
+    def no(why): tell({**info, 'why': why})
+    if fs == 'apfs': return add_apfs(part, info, no)
+    if fs not in KINDS:
+        return no('It is encrypted' if p.get('ID_FS_USAGE') == 'crypto' else 'This format does not open here')
+    kind, options, write, info['kind'] = KINDS[fs]
+    name = place(name); at = f'/media/{name}'
+    os.makedirs(at, exist_ok=True)
+    if fs == 'hfsplus': run('modprobe', '-q', 'nls_utf8')
+    got = run('mount', '-t', kind, '-o', options, dev, at)
+    if got.returncode and write:   # a card with its lock on, or a drive that may only be read
+        write = False
+        got = run('mount', '-t', kind, '-o', options.replace('rw,', 'ro,', 1), dev, at)
+    if got.returncode:
+        print(got.stdout, file=sys.stderr)
+        try: os.rmdir(at)
+        except OSError: pass
+        return no('It does not open. Check it on another computer')
+    if write and ' ro,' in ' ' + run('findmnt', '-no', 'OPTIONS', at).stdout: write = False
+    info.update(name=name, path=at, write=write)
+    tell(info)
+
+
+def add_apfs(part, info, no):   # one part may hold several volumes; the program shows each as a folder
+    info['kind'] = 'APFS'
+    tool = '/usr/lib/fortuan-system/fortuan-apfs'
+    if not os.path.exists(tool): return no('New Mac drives (APFS) do not open here')
+    looked = run(tool, 'look', f'/dev/{part}', timeout=30)
+    if looked.returncode == 3: return no('It is encrypted')
+    if looked.returncode: return no('It is encrypted, or this Mac format does not open here')
+    name = place(looked.stdout.splitlines()[0] if looked.stdout.strip() else info['name']); at = f'/media/{name}'
+    os.makedirs(at, exist_ok=True)
+    run('systemd-run', '--quiet', '--collect', f'--unit=fortuan-apfs-{part}', '--property=MemoryMax=512M', tool, 'open', f'/dev/{part}', at)
+    for _ in range(50):
+        if is_open(at): break
+        time.sleep(0.1)
+    else:
+        os.rmdir(at)
+        return no('It does not open. Check it on a Mac')
+    info.update(name=name, path=at)
+    tell(info)
+
+
+def close(part, pulled):
+    at = told(part).get('path', '')
+    if at:
+        if is_open(at):
+            r = run('umount', *(['-l'] if pulled else []), at)
+            if r.returncode: return False
+        try: os.rmdir(at)
+        except OSError: pass
+    try: os.remove(f'{STATE}/{part}.json')
+    except OSError: pass
+    return True
+
+
+def main():
+    if len(sys.argv) != 3 or not re.fullmatch(r'[a-z0-9]{2,20}', sys.argv[2]): sys.exit('drives add|gone|eject <part>')
+    what, part = sys.argv[1:]
+    if what == 'add': add(part)
+    elif what == 'gone': close(part, True)
+    elif what == 'eject':
+        me = told(part)
+        if not me: return
+        if me.get('shared'): sys.exit('The shared part stays open')
+        mine = [f[:-5] for f in sorted(os.listdir(STATE)) if f.endswith('.json') and told(f[:-5]).get('disk') == me['disk']]
+        os.sync()
+        busy = [told(m).get('name', m) for m in mine if not close(m, False)]
+        if busy: sys.exit(f'{busy[0]} is still in use')
+        subprocess.run(['blockdev', '--flushbufs', f"/dev/{me['disk']}"], stderr=subprocess.DEVNULL)
+    else: sys.exit('drives add|gone|eject <part>')
+
+
+if __name__ == '__main__': main()

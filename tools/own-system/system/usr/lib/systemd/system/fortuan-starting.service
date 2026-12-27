@@ -1,0 +1,11 @@
+[Unit]
+Description=Fortuan: the lines on the start screen
+DefaultDependencies=no
+After=local-fs.target plymouth-start.service
+
+[Service]
+Type=exec
+ExecStart=/usr/lib/fortuan-system/starting
+
+[Install]
+WantedBy=sysinit.target

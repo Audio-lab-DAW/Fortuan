@@ -1,0 +1,290 @@
+#!/usr/bin/python3 -I
+"""Plug-ins for Fortuan on Fortuan OS. Runs as the user; writes only into the home folder.
+   plugins add <file or folder>...   brings in .vst3 and .clap, also out of a .zip, .tar.* or .deb
+   plugins shelf                     the free ones that can be fetched, as JSON
+   plugins get <id>                  fetches one from its maker and brings it in
+   plugins windows on|off            Windows plug-ins, a test: Wine and yabridge, fetched into the home folder
+add and get end with one line of JSON: {"added": ["Surge XT"], "why": ""}. Nothing of an archive is ever run."""
+import hashlib, io, json, os, re, shutil, struct, subprocess, sys, tarfile, tempfile, time, urllib.request, zipfile
+
+HOME = os.path.expanduser('~')
+PLACE = os.environ.get('FORTUAN_PLUGINS', HOME + '/Plug-ins')
+SHARE = HOME + '/.local/share'
+WINDOWS = SHARE + '/fortuan-windows'
+MOST = 4 << 30   # no plug-in archive unpacks to more
+
+# Free and open source, with a Linux version its maker publishes. The newest version is asked for when it is fetched, and the
+# checksum GitHub publishes with the file has to fit. (id, name, maker, kind, what it is, licence, repository, file)
+SHELF = [
+    ('surge-xt', 'Surge XT', 'Surge Synth Team', 'instrument', 'Large hybrid synth with many oscillators', 'GPL-3.0', 'surge-synthesizer/surge', r'surge-xt-linux-(x64|x86_64|amd64)-.*\.(tar\.gz|deb)$'),
+    ('ob-xf', 'OB-Xf', 'Surge Synth Team', 'instrument', 'In the style of the old Oberheim synths', 'GPL-3.0', 'surge-synthesizer/OB-Xf', r'(?i)ob-xf-linux-?(x64|x86_64|amd64)?-?v?[0-9.]+\.(tar\.gz|zip|deb)$'),
+    ('tetraop', 'TetraOP', 'Tilr', 'instrument', 'Wavetable FM with four operators', 'GPL-3.0', 'tiagolr/tetraop', r'tetraop-linux-(vst3-)?v?[0-9.]+\.zip$'),
+    ('ripplerx', 'RipplerX', 'Tilr', 'instrument', 'Struck strings, bars, plates and drums', 'GPL-3.0', 'tiagolr/ripplerx', r'ripplerx-linux-v?[0-9.]+\.zip$'),
+    ('qdelay', 'QDelay', 'Tilr', 'effect', 'Two delays with much to shape', 'GPL-3.0', 'tiagolr/qdelay', r'qdelay-linux-v?[0-9.]+\.zip$'),
+    ('reevr', 'REEV-R', 'Tilr', 'effect', 'Reverb with drawn swells', 'GPL-3.0', 'tiagolr/reevr', r'reevr-linux-v?[0-9.]+\.zip$'),
+    ('filtr', 'FILT-R', 'Tilr', 'effect', 'Filter that follows a drawn shape', 'AGPL-3.0', 'tiagolr/filtr', r'filtr-linux-v?[0-9.]+\.zip$'),
+    ('gate12', 'GATE-12', 'Tilr', 'effect', 'Gate that follows a drawn shape', 'GPL-3.0', 'tiagolr/gate12', r'gate12-linux-v?[0-9.]+\.zip$'),
+]
+# Ubuntu 24.04's own Wine: yabridge 5.1.1 loses the clicks in a plug-in's window from Wine 9.22 on, and this archive says every file's checksum
+WINE = [('https://snapshot.ubuntu.com/ubuntu/20261226T000000Z/pool/universe/' + f, sha) for f, sha in (
+    ('w/wine/libwine_9.0~repack-4build3_amd64.deb', 'eb421a3660bfdc090d70ce16b06aadfde1c2bce2593292023e520988f45d009e'),
+    ('w/wine/wine64_9.0~repack-4build3_amd64.deb', '7f4f912b21917f28c281c99e3244ee801be2e20f0a23cd9f6d37acc97f5041ff'),
+    ('libz/libz-mingw-w64/libz-mingw-w64_1.3.1+dfsg-1_all.deb', 'eb4ffd7e941578c58a323331b6b6953cef8a0bd61d6e0ba82f1b9b6e66650d16'))]
+WINE_START = '''#!/bin/sh
+# Wine from the home folder. Without a runtime folder this version ends at once.
+d=$(cd "$(dirname "$0")/../usr/lib/wine" && pwd)
+[ -d "$XDG_RUNTIME_DIR" ] || export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+exec "$d/%s "$@"
+'''
+# its release is older than the checksums GitHub writes: this one is ours
+BRIDGE = ('https://github.com/robbert-vdh/yabridge/releases/download/5.1.1/yabridge-5.1.1.tar.gz', 'd11f0307412b5566b09a75ed4aa191266db56d22f4de4d20e4fbde6296cd1a47')
+
+
+class No(Exception): pass
+
+
+def fetch(url, limit, want=None, say=''):
+    if not url.startswith('https://'): raise No('Not a safe address')
+    ask = urllib.request.Request(url, headers={'User-Agent': 'fetch/1'})
+    try:
+        try: r = urllib.request.urlopen(ask, timeout=30)
+        except OSError as e:   # no network yet: is there a cable?
+            if getattr(e, 'code', 0) or subprocess.run(['sudo', '-n', os.path.dirname(os.path.abspath(__file__)) + '/share', 'net'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode: raise
+            r = urllib.request.urlopen(ask, timeout=30)
+        with r:
+            out, h, all_, t = tempfile.TemporaryFile(), hashlib.sha256(), int(r.headers.get('Content-Length') or 0), 0
+            if all_ > limit: raise No('The file is too large')
+            while b := r.read(1 << 18):
+                if (t := t + len(b)) > limit: raise No('The file is too large')
+                out.write(b); h.update(b)
+                if say and all_: print(json.dumps({'part': round(t / all_, 3)}), flush=True)
+    except OSError as e:
+        if getattr(e, 'code', 0) == 403: raise No('The maker\'s page is busy. Try again in an hour')
+        print(f'{url}: {e}', file=sys.stderr)   # the log says more than the window does
+        raise No('No connection. Is Wi-Fi on?' if not getattr(e, 'code', 0) else f'The maker\'s page answers {e.code}')
+    if want and h.hexdigest() != want: raise No('The file is not the one its maker published, so it was thrown away')
+    out.seek(0)
+    return out
+
+
+def release(repo, tag, pattern):
+    j = json.load(io.TextIOWrapper(fetch(f'https://api.github.com/repos/{repo}/releases/' + (f'tags/{tag}' if tag else 'latest'), 8 << 20), 'utf-8'))
+    for a in j.get('assets', []):
+        d = a.get('digest') or ''
+        if re.search(pattern, a['name']) and a['browser_download_url'].startswith(f'https://github.com/{repo}/'):
+            if not d.startswith('sha256:'): raise No('Its maker published no checksum, so it is not fetched')
+            return a['name'], a['browser_download_url'], d[7:], j.get('tag_name', '')
+    raise No('There is no Linux version on its maker\'s page now')
+
+
+# ---- archives: only plain files and folders, only below the folder they are unpacked into
+def inside(root, name):
+    p = os.path.normpath(os.path.join(root, name))
+    if not p.startswith(root + os.sep): raise No('This archive is not safe')
+    return p
+
+
+def unpack(f, name, to):
+    left = MOST
+
+    def put(src, dest, x):
+        nonlocal left
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        with open(dest, 'wb') as o:
+            while b := src.read(1 << 20):
+                if (left := left - len(b)) < 0: raise No('This archive is too large')
+                o.write(b)
+        if x: os.chmod(dest, 0o755)
+    low = name.lower()
+    try:
+        if low.endswith('.zip'):
+            with zipfile.ZipFile(f) as z:
+                for i in z.infolist():
+                    if i.is_dir() or (i.external_attr >> 28) == 0xA: continue
+                    with z.open(i) as s: put(s, inside(to, i.filename.replace('\\', '/')), i.external_attr >> 16 & 0o111)
+        elif low.endswith('.deb'):   # an ar file; what counts is data.tar.*
+            f.seek(0)
+            if f.read(8) != b'!<arch>\n': raise No('This .deb is damaged')
+            while len(h := f.read(60)) == 60:
+                n, size = h[:16].decode('ascii', 'replace').strip().rstrip('/'), int(h[48:58])
+                if not n.startswith('data.tar'): f.seek(size + size % 2, 1); continue
+                body = f.read(size)
+                if n.endswith('.zst'):
+                    r = subprocess.run(['zstd', '-dc', '-M512MB'], input=body, stdout=subprocess.PIPE, check=True); body = r.stdout
+                return unpack(io.BytesIO(body), 'data.tar', to)
+            raise No('This .deb is damaged')
+        else:
+            with tarfile.open(fileobj=f) as t:
+                for m in t:
+                    if m.isfile(): put(t.extractfile(m), inside(to, m.name), m.mode & 0o111)
+    except (tarfile.TarError, zipfile.BadZipFile, ValueError, EOFError, subprocess.CalledProcessError, struct.error):
+        raise No('This archive is damaged')
+
+
+# ---- what a plug-in is made for: looked up in the file itself
+def made_for(path):
+    try:
+        with open(path, 'rb') as f: h = f.read(64)
+    except OSError: return ''
+    if h[:4] == b'\x7fELF': return 'linux' if h[18:20] == b'\x3e\x00' else 'arm'
+    if h[:2] == b'MZ': return 'windows'
+    if h[:4] in (b'\xcf\xfa\xed\xfe', b'\xca\xfe\xba\xbe', b'\xfe\xed\xfa\xcf'): return 'mac'
+    return ''
+
+
+def kind(p):
+    if os.path.isfile(p): return made_for(p)
+    c = os.path.join(p, 'Contents')
+    here = os.listdir(c) if os.path.isdir(c) else []
+    if 'x86_64-linux' in here: return 'linux'
+    return 'windows' if any(x.startswith('x86') and x.endswith('-win') for x in here) else 'arm' if any(x.endswith('-linux') for x in here) else 'mac' if 'MacOS' in here else ''
+
+
+def look(root):   # the plug-ins in a folder; a bundle is one
+    low = root.lower()
+    if low.endswith(('.vst3', '.clap')): yield root; return
+    if os.path.isfile(root): return
+    for d, dirs, files in os.walk(root):
+        for x in sorted(dirs):
+            if x.lower().endswith(('.vst3', '.clap')): dirs.remove(x); yield os.path.join(d, x)
+        for x in sorted(files):
+            if x.lower().endswith(('.vst3', '.clap')): yield os.path.join(d, x)
+
+
+def stem(p): return os.path.splitext(os.path.basename(p))[0]
+
+
+def bring(p, to=None):   # written beside its place, then exchanged: a song that plays it keeps the old file until it is loaded again
+    to = to or PLACE
+    os.makedirs(to, exist_ok=True)
+    want = os.path.join(to, os.path.basename(p)); new = os.path.join(to, '.new-' + os.path.basename(p)); old = os.path.join(to, '.old-' + os.path.basename(p))
+    if os.path.realpath(p) == os.path.realpath(want): return
+    for x in (new, old): shutil.rmtree(x, True) if os.path.isdir(x) and not os.path.islink(x) else os.path.lexists(x) and os.remove(x)
+    if os.path.isdir(p): shutil.copytree(p, new, symlinks=False, ignore_dangling_symlinks=True)
+    else: shutil.copyfile(p, new)
+    os.sync()
+    if os.path.lexists(want): os.rename(want, old)
+    os.rename(new, want)
+    if os.path.isdir(old): shutil.rmtree(old, True)
+    elif os.path.lexists(old): os.remove(old)
+
+
+def add(paths):
+    added, no = [], []
+    for p in paths:
+        with tempfile.TemporaryDirectory(dir=SHARE if os.path.isdir(SHARE) else None, prefix='plug-') as t:
+            t = os.path.realpath(t)
+            low = p.lower()
+            if os.path.isfile(p) and low.endswith(('.zip', '.deb', '.tar', '.tar.gz', '.tgz', '.tar.xz', '.tar.zst')):
+                with open(p, 'rb') as f: unpack(f, low, t)
+                root = t
+            elif low.endswith(('.exe', '.msi')): no.append('Windows installers can\'t be used. Bring the .vst3 file itself'); continue
+            elif low.endswith(('.pkg', '.dmg', '.component')): no.append(f'{os.path.basename(p)} is for the Mac. Get its Linux version'); continue
+            else: root = p
+            seen = list(look(root))
+            if not seen: no.append(f'No plug-in in {os.path.basename(p)}. Wanted: .vst3 or .clap'); continue
+            for x in seen:
+                k = kind(x)
+                if k == 'linux':
+                    bring(x)
+                    if stem(x) not in added: added.append(stem(x))
+                elif k == 'windows':
+                    if not os.path.exists(WINDOWS + '/on'): no.append(f'{stem(x)} is a Windows plug-in. Switch them on under Free plug-ins first')
+                    else: bring_windows(x); added.append(stem(x))
+                elif stem(x) not in added:
+                    no.append(f'{stem(x)} is for ' + {'mac': 'the Mac', 'arm': 'another processor'}.get(k, 'another system') + '. Get its Linux version')
+            for d, dirs, _ in os.walk(root) if root == t else ():   # presets and wavetables a package lays into share/
+                if os.path.basename(d) == 'share':
+                    for x in dirs:
+                        if x not in ('doc', 'applications', 'icons', 'metainfo', 'mime', 'licenses', 'man'): shutil.copytree(os.path.join(d, x), os.path.join(SHARE, x), dirs_exist_ok=True)
+                    dirs.clear()
+    return added, '. '.join(dict.fromkeys(no))
+
+
+# ---- Windows plug-ins (a test): Wine and yabridge lie in the home folder, nothing of them is in the system
+def wine_env():
+    return dict(os.environ, WINEPREFIX=WINDOWS + '/prefix', WINELOADER=WINDOWS + '/wine/bin/wine', WINEDEBUG='-all', WINEDLLOVERRIDES='winemenubuilder.exe=d;mscoree=d;mshtml=d',
+                PATH=f'{WINDOWS}/wine/bin:{WINDOWS}/yabridge:' + os.environ.get('PATH', '/usr/bin:/bin'), XDG_CONFIG_HOME=WINDOWS + '/config')
+
+
+def sync_windows():
+    ctl, e = WINDOWS + '/yabridge/yabridgectl', wine_env()
+    at = SHARE + '/yabridge'   # where yabridge looks for itself
+    if not os.path.lexists(at): os.symlink(WINDOWS + '/yabridge', at)
+    for what in (['add', WINDOWS + '/plug-ins'], ['sync', '--no-verify']):
+        r = subprocess.run([ctl, *what], env=e, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=120)
+        if r.returncode:
+            print(f'yabridgectl {what[0]} {r.returncode}:', r.stdout.replace('\n', ' | ')[-600:], file=sys.stderr)
+            raise No('The Windows plug-in could not be made ready')
+
+
+def bring_windows(p): bring(p, WINDOWS + '/plug-ins'); sync_windows()
+
+
+def windows(on):
+    if on == 'off':   # the plug-ins stay, only nothing shows them any more
+        for x in (WINDOWS + '/on', HOME + '/.vst3/yabridge', HOME + '/.clap/yabridge'):
+            if os.path.isdir(x) and not os.path.islink(x): shutil.rmtree(x)
+            elif os.path.lexists(x): os.remove(x)
+        return [], ''
+    os.makedirs(WINDOWS + '/plug-ins', exist_ok=True)
+    if shutil.disk_usage(WINDOWS).free < 3 << 30: raise No('Windows plug-ins need 3 GB of free room')
+    if not os.path.isdir(WINDOWS + '/wine'):
+        with tempfile.TemporaryDirectory(dir=WINDOWS) as t:
+            os.makedirs(t + '/wine/bin')
+            for url, sha in WINE:
+                f = fetch(url, 1 << 30, sha, 'Wine')
+                if subprocess.run(['dpkg-deb', '-x', f'/proc/self/fd/{f.fileno()}', t + '/wine'], pass_fds=[f.fileno()]).returncode: raise No('Wine could not be unpacked')
+            for here, there in (('i686', 'i386'), ('x86_64', 'x86_64')):   # what the package does after unpacking: zlib marked as Wine's own
+                with open(f'{t}/wine/usr/{here}-w64-mingw32/lib/zlib1.dll', 'rb') as z: d = z.read()
+                with open(f'{t}/wine/usr/lib/x86_64-linux-gnu/wine/{there}-windows/zlib1.dll', 'wb') as z: z.write(d[:64] + b'Wine builtin DLL' + bytes(16) + d[96:])
+            at = t + '/wine/usr/lib/wine/wineserver'   # a script that looks for the real one in /usr
+            os.remove(at); os.symlink('wineserver64', at)
+            for name, what in (('wine', 'wine64"'), ('wineboot', 'wine64" wineboot'), ('wineserver', 'wineserver64"')):
+                with open(f'{t}/wine/bin/{name}', 'w') as o: o.write(WINE_START % what)
+                os.chmod(f'{t}/wine/bin/{name}', 0o755)
+            os.rename(t + '/wine', WINDOWS + '/wine')
+    if not os.path.isdir(WINDOWS + '/yabridge'):
+        f = fetch(BRIDGE[0], 1 << 30, BRIDGE[1], 'yabridge')
+        with tempfile.TemporaryDirectory(dir=WINDOWS) as t:
+            with tarfile.open(fileobj=f) as z: z.extractall(t, filter='data')
+            os.rename(t + '/yabridge', WINDOWS + '/yabridge')
+    r = subprocess.run(['wineboot', '-i'], env=dict(wine_env(), WINEDEBUG='fixme-all'), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace', timeout=300)
+    if r.returncode or not os.path.isdir(WINDOWS + '/prefix/drive_c'):
+        print(f'wineboot {r.returncode}:', ' | '.join(r.stdout.split('\n'))[-600:], file=sys.stderr)
+        raise No('Wine does not start here')
+    sync_windows()
+    open(WINDOWS + '/on', 'w').close()
+    return [], ''
+
+
+def main():
+    a = sys.argv[1:]
+    os.makedirs(SHARE, exist_ok=True)
+    try:
+        if a[:1] == ['shelf']:
+            here = {stem(p).lower().replace(' ', '').replace('-', '') for p in look(PLACE)} if os.path.isdir(PLACE) else set()
+            print(json.dumps([dict(id=i, name=n, maker=m, kind=k, what=w, licence=l, here=n.lower().replace(' ', '').replace('-', '') in here) for i, n, m, k, w, l, _, _ in SHELF]))
+            return
+        if a[:1] == ['add'] and a[1:]: got = add(a[1:])
+        elif a[:1] == ['get'] and len(a) == 2:
+            for s in SHELF:
+                if s[0] == a[1]: break
+            else: raise No('Not on the shelf')
+            name, url, sha, _ = release(s[6], '', s[7])
+            f = fetch(url, 1 << 30, sha, name)
+            with tempfile.TemporaryDirectory(dir=SHARE, prefix='plug-') as t:
+                p = os.path.join(t, name)
+                with open(p, 'wb') as o: shutil.copyfileobj(f, o)
+                got = add([p])
+        elif a[:1] == ['windows'] and a[1:] in (['on'], ['off']): got = windows(a[1])
+        else: sys.exit('plugins add <file>... | shelf | get <id> | windows on|off')
+        out = dict(added=got[0], why=got[1])
+    except No as e: out = dict(added=[], why=str(e))
+    except subprocess.TimeoutExpired: out = dict(added=[], why='It took too long. Try again')
+    except OSError as e: out = dict(added=[], why='No room left' if e.errno == 28 else f'It did not work: {e.strerror or e}')
+    print(json.dumps(out, ensure_ascii=False))
+    sys.exit(0 if not out['why'] else 1)
+
+
+if __name__ == '__main__': main()

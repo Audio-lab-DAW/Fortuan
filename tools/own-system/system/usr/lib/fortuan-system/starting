@@ -1,0 +1,37 @@
+#!/bin/bash
+# The faint lines of the start screen: what is there, said when it is there. Nothing waits for this.
+#   starting         says each thing as soon as the computer has it (12 seconds at most)
+#   starting last    what is still missing, then that Fortuan opens; the wave is finished before the screen changes hands
+S=/run/fortuan/said; mkdir -p $S
+plymouth --ping 2>/dev/null || exit 0   # no start screen: started with text, or Fortuan only starts again
+say() { [ -n "$2" ] && mkdir "$S/$1" 2>/dev/null && plymouth display-message --text="$1|$2"; }
+processor() { say processor "$(nproc) threads, full speed$([ "$(cat /sys/kernel/realtime 2>/dev/null)" = 1 ] && echo ', real-time')"; }
+graphics() {
+  local s m
+  for s in /sys/class/drm/card*-*/status; do
+    [ "$(cat "$s" 2>/dev/null)" = connected ] || continue
+    m=$(head -1 "${s%status}modes" 2>/dev/null); [ -n "$m" ] && { say screen "${m/x/ x }"; return; }
+  done
+}
+sound() {
+  local c; c=$(sed -n 's/.*playback.pcm "plughw:CARD=\([^,]*\),.*/\1/p' /run/fortuan/asound.conf 2>/dev/null)
+  [ -n "$c" ] && say sound "$(sed -n "s/^ *[0-9]* \[$c *\]: [^ ]* - //p" /proc/asound/cards)"
+}
+keys() {
+  local n; n=$(sed -n 's/^Client *[0-9]* : "\(.*\)" \[Kernel.*/\1/p' /proc/asound/seq/clients 2>/dev/null | grep -vE '^(System|Midi Through)$' | paste -sd, - | sed 's/,/, /g')
+  if [ -n "$n" ]; then say controller "$n"; elif [ "$1" = last ]; then say controller "none plugged in"; fi
+}
+if [ "$1" = last ]; then
+  processor; graphics; sound; keys last
+  say songs "$(find /home/fortuan -maxdepth 5 -name '*.421' 2>/dev/null | wc -l) found"
+  say fortuan "$(dpkg-query -W -f='opening Fortuan ${Version}' fortuan 2>/dev/null || echo 'opening')" && sleep 0.5
+  exit 0
+fi
+processor
+for _ in $(seq 60); do
+  [ -e $S/fortuan ] && break
+  graphics; sound; keys
+  [ -e $S/screen ] && [ -e $S/sound ] && [ -e $S/controller ] && break
+  sleep 0.2
+done
+exit 0

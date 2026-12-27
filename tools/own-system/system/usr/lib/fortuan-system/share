@@ -1,0 +1,138 @@
+#!/usr/bin/python3 -I
+"""Fortuan OS in another Mac's Finder, and a page for any phone (Files > Other Mac or phone). Off at every start.
+   share on     needs a network; writes what to show into /run/fortuan/share.json
+   share net    a network cable is used (it is left alone until something asks for a network, like Wi-Fi)
+   share off
+Finder: Samba, and Avahi so that the name shows up by itself. Phone: phone-page beside this file. Both see only the ready-made
+folders (they are bound into an empty place), run beside everything else at the lowest pace, and end with "off"."""
+import json, os, re, secrets, subprocess, sys, time
+
+RUN, KEEP = '/run/fortuan', '/run/fortuan/disk/data/share.json'
+HOME, FOLDERS = '/home/fortuan', ('Songs', 'Samples', 'Recordings', 'Exports', 'Plug-ins')
+UNITS = ('fortuan-share-finder', 'fortuan-share-phone')
+CONF = f'''[global]
+server string = Fortuan OS
+netbios name = FORTUAN
+server role = standalone server
+server min protocol = SMB3
+map to guest = never
+restrict anonymous = 2
+disable netbios = yes
+smb ports = 445
+load printers = no
+printcap name = /dev/null
+disable spoolss = yes
+private dir = {RUN}/samba/private
+state directory = {RUN}/samba/state
+cache directory = {RUN}/samba/cache
+lock directory = {RUN}/samba/lock
+pid directory = {RUN}/samba
+ncalrpc dir = {RUN}/samba/ncalrpc
+log file = /dev/null
+max log size = 0
+vfs objects = catia fruit streams_xattr
+fruit:metadata = stream
+fruit:model = MacPro
+fruit:veto_appledouble = no
+fruit:posix_rename = yes
+fruit:nfs_aces = no
+[Fortuan]
+path = {RUN}/shared
+valid users = fortuan
+force user = fortuan
+read only = no
+create mask = 0644
+directory mask = 0755
+veto files = /.DS_Store/._*/.Trashes/.Spotlight-V100/
+delete veto files = yes
+'''
+
+
+def run(*a, **k): return subprocess.run(a, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, **k)
+
+
+def address():
+    try: j = json.loads(run('ip', '-j', '-4', 'addr', 'show', 'up', 'scope', 'global').stdout)
+    except ValueError: j = []
+    for i in j:
+        for a in i.get('addr_info', []): return a['local']
+    return ''
+
+
+def read(path):
+    try:
+        with open(path) as f: return f.read().strip()
+    except OSError: return ''
+
+
+def cable(x):   # a network socket, also one on USB; not Wi-Fi, and never the line to the Mac's own T1 chip
+    at = f'/sys/class/net/{x}'
+    if read(at + '/type') != '1' or not os.path.exists(at + '/device') or os.path.exists(at + '/phy80211'): return False
+    p = os.path.realpath(at + '/device')
+    while len(p) > 5:
+        if read(p + '/idVendor') == '05ac': return read(p + '/idProduct') == '1402'   # Apple: only its USB network adapter
+        p = os.path.dirname(p)
+    return True
+
+
+def net():
+    if address(): return True
+    for x in filter(cable, sorted(os.listdir('/sys/class/net'))):
+        run('nmcli', 'device', 'set', x, 'managed', 'yes')
+        for _ in range(3):   # it takes a moment until the card is up and sees its cable
+            time.sleep(1); r = run('nmcli', '--wait', '20', 'device', 'connect', x)
+            if not r.returncode and address(): return True
+        print(r.stdout.strip(), file=sys.stderr)
+    return False
+
+
+def kept():
+    try:
+        with open(KEEP) as f: j = json.load(f)
+        if re.fullmatch(r'[a-z0-9]{10}', j.get('password', '')): return j['password']
+    except (OSError, ValueError): pass
+    p = ''.join(secrets.choice('abcdefghjkmnpqrstuvwxyz23456789') for _ in range(10))
+    with open(os.open(KEEP, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as f: json.dump({'password': p}, f)
+    return p
+
+
+def off():
+    for u in UNITS: run('systemctl', 'stop', u + '.service')
+    run('systemctl', 'stop', 'avahi-daemon.socket', 'avahi-daemon.service')
+    try: os.remove(RUN + '/share.json')
+    except OSError: pass
+
+
+def on():
+    net(); at = address()
+    if not at: sys.exit('This computer is on no network. Switch on Wi-Fi: power button, More')
+    off()
+    password, code = kept(), ''.join(secrets.choice('abcdefghjkmnpqrstuvwxyz23456789') for _ in range(6))
+    for d in ('samba', 'samba/private', 'samba/state', 'samba/cache', 'samba/lock', 'samba/ncalrpc', 'shared'): os.makedirs(f'{RUN}/{d}', exist_ok=True)
+    os.chmod(RUN + '/samba/private', 0o700)
+    with open(RUN + '/samba/smb.conf', 'w') as f: f.write(CONF)
+    r = run('smbpasswd', '-c', RUN + '/samba/smb.conf', '-a', '-s', 'fortuan', input=f'{password}\n{password}\n')
+    if r.returncode: sys.exit('Finder sharing does not start: ' + r.stdout.strip()[-120:])
+    low = ['-p', 'Nice=15', '-p', 'CPUWeight=10', '-p', 'IOSchedulingClass=idle', '-p', 'MemoryMax=400M', '-p', 'NoNewPrivileges=yes', '-p', 'ProtectSystem=strict',
+           '-p', 'PrivateTmp=yes', '-p', 'ProtectKernelModules=yes', '-p', 'ProtectKernelTunables=yes']
+    bind = [x for f in FOLDERS for x in ('-p', f'BindPaths={HOME}/{f}:{RUN}/shared/{f}')]
+    for f in FOLDERS:
+        if not os.path.isdir(f'{HOME}/{f}'): os.makedirs(f'{HOME}/{f}'); os.chown(f'{HOME}/{f}', 1000, 1000)
+        os.makedirs(f'{RUN}/shared/{f}', exist_ok=True)
+    r = run('systemd-run', '-q', '--collect', '--unit=' + UNITS[0], *low, *bind, '-p', 'ProtectHome=tmpfs', '-p', f'ReadWritePaths={RUN}/samba {RUN}/shared', '-p', 'RuntimeDirectory=samba',
+            '/usr/sbin/smbd', '--foreground', '--no-process-group', '-s', RUN + '/samba/smb.conf')
+    r2 = run('systemd-run', '-q', '--collect', '--unit=' + UNITS[1], *low, '--uid=fortuan', '--gid=fortuan', '-p', f'BindPaths={HOME}/Songs {HOME}/Recordings', '-p', 'ProtectHome=tmpfs',
+             '/usr/lib/fortuan-system/phone-page', code, HOME + '/Songs', HOME + '/Recordings')
+    if r.returncode or r2.returncode: off(); sys.exit('Sharing does not start: ' + (r.stdout + r2.stdout).strip()[-120:])
+    run('systemctl', 'start', 'avahi-daemon.service')
+    for _ in range(40):
+        if ':445 ' in run('ss', '-ltnH').stdout and ':8080 ' in run('ss', '-ltnH').stdout: break
+        time.sleep(0.1)
+    else: off(); sys.exit('Sharing does not start')
+    with open(RUN + '/share.json.new', 'w') as f:
+        json.dump(dict(on=1, name='Fortuan OS', user='fortuan', password=password, address=f'smb://{at}/Fortuan', page=f'http://{at}:8080/{code}'), f)
+    os.chown(RUN + '/share.json.new', 0, 1000); os.chmod(RUN + '/share.json.new', 0o640)
+    os.replace(RUN + '/share.json.new', RUN + '/share.json')
+
+
+{'on': on, 'off': off, 'net': lambda: sys.exit(not net())}.get(sys.argv[1] if len(sys.argv) == 2 else '', lambda: sys.exit('share on|off|net'))()

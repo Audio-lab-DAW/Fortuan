@@ -26,18 +26,52 @@ and compiles no outside code.
 3. Write `Fortuan-OS-MacBook.img.xz` to a USB stick of 4 GB or more (balenaEtcher takes the file as it is).
 4. Start from the stick: hold Option while switching on, choose "EFI Boot". Everything runs from the stick now and nothing
    on the Mac is changed. Try it: sound, Push, Zoom, Touch Bar. Songs made now are kept on the stick.
-5. Power button > More > Install on this MacBook.
+5. Power button > More > Install Fortuan. A page shows every place it knows; the ones it won't use are grey and say why.
 
-`fortuan-system/install` only writes to the part named FORTUAN, and only while it is empty. It makes two parts of it (a
-start part and Fortuan's own) by changing two lines of the disk's list of parts: FORTUAN's and one empty line. It refuses
+An outside USB disk or a second stick (12 GB or more) can be a place too: it is erased as a whole, after a typed word, unless
+it holds anything in a Mac format (it may be a Time Machine backup) or something this system can't read. The inside disk is never offered as a whole. The stick
+itself can also simply stay the computer: songs, settings and updates work on it.
+
+On the Mac's inside disk `fortuan-system/install` only writes to the part named FORTUAN, and only while it is empty. It makes two parts of it (a
+start part and Fortuan's own), and a third where it is 32 GB or more (`FORTUANSWAP`, 8 GB, exFAT, for copying songs between
+macOS and Fortuan), by changing two or three lines of the disk's list of parts: FORTUAN's and empty ones. It refuses
 when there is no such part, more than one, files in it, a Boot Camp disk, or a low battery. It never writes the Mac's own
 start part (the Touch Bar chip's software lives in `EFI/APPLE/EMBEDDEDOS`), macOS, or the Mac's start settings: the system
 mounts those settings read-only. It saves the list of parts first, compares all of it afterwards and puts the saved one
 back if anything else came out different. It marks every part that stays before and after.
 
 After that the Mac starts macOS as before. Fortuan starts with Option held, "EFI Boot"; with Control held while choosing,
-it becomes the one that starts by itself. A stick with a newer system offers "Update" there (songs stay).
-To take Fortuan away again: in macOS's Disk Utility remove its two parts with the minus button.
+it becomes the one that starts by itself. A stick with a newer system offers "Update" there, too (songs stay).
+To take Fortuan away again, in macOS: Disk Utility, the inside disk, Partition, the minus button on each of its parts. It may
+not show the small start part (its kind is EFI). Then in Terminal: `diskutil list internal`, find FORTUAN-START, Fortuan and
+FORTUANSWAP, for each `sudo diskutil eraseVolume free free disk0sN` with its own number, never another one, and at last
+`sudo diskutil apfs resizeContainer disk0s2 0` (disk0s2: macOS's own container in that list). Tried on disk images on a Mac
+with macOS 15 (the list of parts is as before afterwards), not on the MacBook itself.
+
+## Without a stick
+
+`Fortuan-OS-MacBook.zip` is for the Mac app (`mac-app/`): macOS's own diskutil makes room and two FAT32 parts, `FORTUANMAC`
+(2 GB) and `FORTUAN` (12 GB or more). The app unpacks the zip onto the first and writes `fortuan/first.txt`: one line, the
+Partition UUID of the second. Started with Option, the system runs from the first part and moves into the second
+(`fortuan-system/first`, `install first`): only that one, only on the same disk, only while it is empty. It changes the kind
+and the name of these two in the list of parts, never where anything is. Stopped halfway, the next start does it again.
+
+## Updates
+
+Power button > More > Update Fortuan (`fortuan-system/update`, `update-ask`). It looks at the newest GitHub release only when
+asked, never starts anything by itself, and works on the inside disk, an outside disk and the stick alike.
+
+- The Fortuan inside the download has to be the one the release's name says.
+- `Fortuan-OS-MacBook.img.xz` is downloaded to `data/update/` (it goes on where it stopped), compared with the checksum GitHub
+  gives for it, unpacked, opened and looked through. Until here nothing of the system was touched.
+- Two places, `a` and `b`: the new version goes into the one that does not run (its start line is taken away first and written
+  last, every file is compared after copying). Songs, settings and plug-ins are in `data/`, which no update writes.
+- Its start line has three tries (systemd-boot counts them in the file's name, `fortuan-b+3.conf`). `fortuan-good.service` keeps
+  it once Fortuan ran for 45 seconds on the screen, and restarts otherwise (not while somebody plays, not when it was closed by hand; switched off early, the try is given back). After three tries the version before starts by
+  itself, the new one is taken out, and the power button's menu says so.
+- More > Previous Version goes back by hand. The start part written to is the one this start came from, never the Mac's own.
+
+1.865 and older have no updater: start a newer stick and choose Update in its installer once. Songs and settings stay.
 
 ## On the release page
 
@@ -58,15 +92,16 @@ in `versions.env`, built by `drivers/make.sh`. Nothing of Apple's or Broadcom's 
 | Part | What |
 |---|---|
 | Base | Ubuntu 26.04 packages as they were at one fixed moment (`versions.env`), Ubuntu's own real-time kernel |
-| Start | systemd-boot, the cartouche on a dark ground, then X with one window. Hold the space bar while starting for the start menu: Fortuan with the text of what happens while it starts, Fortuan with a simple picture (no graphics driver, for a screen that stays dark), and "Repair", a terminal |
+| Start | systemd-boot, the wave draws itself inside the logo and rows of signs light up with it, with faint lines at the bottom left that say what is being started (`starting`, pictures from `start/pictures.py`), then X with one window. Hold the space bar while starting for the start menu: Fortuan with the text of what happens while it starts, Fortuan with a simple picture (no graphics driver, for a screen that stays dark), and "Repair", a terminal |
 | Disk | a start part (FAT) and one more part: `system/a.squashfs` (locked, never changed while running; `b` is the place for the next version) and `data/` (songs, settings, Wi-Fi, logs). Everything else a program writes is gone after switching off |
 | Sound | the USB card is the default while it is plugged in, otherwise the computer's own; again whenever a card comes or goes (`sound`). The default always has a recording side too (the USB card's inputs, else the inside card's, else silence): a default that cannot be opened for recording counts as broken for many programs. Fortuan (since 1.863) follows the default by itself: pulled, it plays on the inside card within half a second, and back on the USB card when that returns. Fortuan is started only once the inside sound chip's card is there and the default is chosen. USB and sound interrupts at real-time priority 80, Fortuan's sound thread at 60 |
 | No sleep | every way to sleep is masked, `nohibernate`, lid and power key do nothing by themselves |
 | Forgotten | after 30 minutes without use the screen goes dark (`DARK_AFTER` in `data/settings.env`); sound and controllers go on. Playing or recording holds that back (Fortuan's `keepAwake`), a note or a knob brings the picture back. Dark and the battery at 4 %: it switches off cleanly. In use: never |
-| Power button | asks: Switch off, Restart, Restart Fortuan (it saves, ends and starts again; ended hard after 10 s if it hangs), More, Go on. More: Wi-Fi, Install on this MacBook (from a stick), Stage check, About this system. The same menu stands there when Fortuan was closed |
+| Power button | a small window in Fortuan's look (`fortuan-power`): Restart, Restart in macOS (where there is one), Shut Down, below them Restart Fortuan (it saves, ends and starts again; ended hard after 10 s if it hangs), More, Cancel. More: Wi-Fi, Update Fortuan, Install Fortuan (from a stick), Stage Check, About, Previous Version. The same menu stands there when Fortuan was closed |
 | Notice | a small pill in the top right corner, drawn by `fortuan-awake`, that clicks go through: the charger is out (in full for 10 s, then only the percent, until the charger is back), the battery is at 15 % or less (red), a USB sound card that was there is unplugged (red), the processor was slowed down by heat in the last half minute. Nothing else is ever shown there. The power button's menu has three lines: where the sound goes, battery, heat |
 | Touch Bar | Fortuan draws it (docs/native-ui/touch-bar.md): Esc, the song with its playhead, volume and brightness, F1 to F12 with Fn. Before Fortuan is there and after it ended, T1Bridge's own keys stand there (`t1-touchbar.service`) |
 | Wi-Fi | off at every start until it is asked for in the menu (`WIFI=on` in `data/settings.env` keeps it on) |
+| Files | drives open by themselves (`drives`, started by udev; a Mac's newer drives through `programs/fortuan-apfs.c`, read only), never a part of the inside disk but the one shared with macOS. Sharing with another Mac's Finder and a phone page (`share`, `phone-page`) is off until it is switched on in Fortuan. Plug-ins: `plugins`. All of it: docs/native-ui/own-system-files.md |
 | Stage check | two minutes beside the running Fortuan: how late a real-time thread wakes that wants to wake every millisecond, the hottest part, how often heat slowed the processor. In plain words, kept in `~/stage-check.txt` |
 | Session log | `~/session.log`: when the system started, with which sound card, and whenever Fortuan ended |
 | MacBook | sound (CS8409, davidjo), Touch Bar (T1Bridge, standardagents), Wi-Fi (`wifi-file.sh`) |
