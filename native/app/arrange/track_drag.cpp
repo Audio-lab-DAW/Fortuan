@@ -20,6 +20,23 @@ inline float eased(double k) { return 1 - float(std::pow(1 - std::clamp(k, 0.0, 
 constexpr float kIndent = 14;    // points a group moves its tracks in
 }  // namespace
 
+// The track and the rows right below it that are in it, by their groups and not by their depth: a track of another group can stand
+// between a group's own, and Song::moveTrack leaves it where it is.
+static int rowsOf(const song::Song& S, int i) {
+  auto inside = [&](int k) {
+    std::string g = S.tracks[k].grp;
+    for (int d = 0; d < 12 && !g.empty(); ++d) {
+      if (g == S.tracks[i].id) return true;
+      const int up = S.trackIndex(g);
+      g = up < 0 ? "" : S.tracks[up].grp;
+    }
+    return false;
+  };
+  int e = i + 1;
+  while (e < (int)S.tracks.size() && inside(e)) ++e;
+  return e - i;
+}
+
 void ArrHeaders::dragStart(SkPoint) {
   const song::Song* S = fS->fSong.get();
   const int i = fDragTrack;
@@ -29,14 +46,8 @@ void ArrHeaders::dragStart(SkPoint) {
   fSelId0 = fS->selTrack >= 0 && fS->selTrack < (int)S->tracks.size() ? S->tracks[fS->selTrack].id : "";
   fOrder0.clear();
   for (const song::Track& t : S->tracks) fOrder0.push_back({t.id, t.grp});
-  int e = i + 1;
-  auto inside = [&](int t) {  // by its groups, not by how deep it is: a track without a group can stand between a group's own
-    for (int n = 0; t >= 0 && n < 32; ++n) if ((t = S->tracks[t].grp.empty() ? -1 : S->trackIndex(S->tracks[t].grp)) == i) return true;
-    return false;
-  };
-  while (e < (int)S->tracks.size() && inside(e)) ++e;
   fS->heldRow = i;
-  fS->heldRows = e - i;
+  fS->heldRows = rowsOf(*S, i);
   fDepth0 = S->tracks[i].depth;
   fGrab = fP0.y() + fS->fV.y0 - fS->fRowY[i];
   endSlide();
@@ -90,6 +101,7 @@ void ArrHeaders::dragTo(SkPoint p) {
       fStep = true;
       fS->updateRows();
       fDragTrack = fS->heldRow = S->trackIndex(fDragId);
+      fS->heldRows = rowsOf(*S, fS->heldRow);  // its tracks stand together now, also if they did not before
       fS->selTrack = fDragTrack;
       fGlide.clear();
       for (size_t i = 0; i < S->tracks.size(); ++i) {

@@ -1910,7 +1910,9 @@ void DevicesDock::songOpened(long no) {
 }
 
 void DevicesDock::endChange(bool keep) {
-  if (!fChg.on) return;
+  if (!fChg.on || fEnding) return;
+  fEnding = true;  // taking the step back or keeping it tells the app that the song changed, and that comes back here through setTrack
+  struct Done { bool& on; ~Done() { on = false; } } done{fEnding};
   const Chg c = fChg;
   bool same = c.now == c.type && c.preset.empty();
   if (same) {  // the first one again: nothing happened, or something was turned on it
