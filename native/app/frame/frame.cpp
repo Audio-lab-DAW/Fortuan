@@ -515,10 +515,6 @@ void AppFrame::registerCommands() {
                  {"Cancel", "Restart"}, [again](int i) { if (i == 1) again(RestartSafe); });
     });
   C("help.showFolder", "Show settings folder", "Help", [this] { fHost.setClipboardText(fHost.settingsDir()); notices.post("Folder path copied: " + fHost.settingsDir(), 0, Notices::Loud); });
-  C("help.report", "Report a problem or a wrong answer", "Help", [this] {
-      fHost.setClipboardText("https://github.com/Fortuan-Audio/Fortuan/issues");
-      notices.post("Address copied: github.com/Fortuan-Audio/Fortuan/issues. Open it in your browser and tell us there.", 0, Notices::Loud);
-    }, Key::Unknown, 0, "bug issue feedback assistant ai inappropriate support");
   C("help.shortcuts", "Keyboard shortcuts", "Help", [this] { openKeySettings(fWin, prefs, [this](const std::string& id) { runFromSettings(id); }); },
     Key::Unknown, 0, "keys key sheet hotkeys change key set daw keyboard");
   C("view.notifications", "Notifications…", "View", [this] { notices.openList(); });

@@ -652,6 +652,7 @@ const BarLine kBar[] = {
     item("Key Sheet", "help.keySheet"),
     item("Keyboard Shortcuts…", "help.shortcuts"),
     item("What Is New", "help.whatsNew"),
+    item("Send Feedback…", "help.feedback"),
     line(),
     fixed("Run Performance Test…", Command::Benchmark),
     sub("Performance"),

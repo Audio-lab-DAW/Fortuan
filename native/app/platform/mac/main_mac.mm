@@ -539,6 +539,10 @@ class MacWindow : public fn::Host {
     return false;
   }
   sk_sp<SkFontMgr> fontMgr() override { return fm; }
+  std::string systemName() override {
+    const NSOperatingSystemVersion v = NSProcessInfo.processInfo.operatingSystemVersion;
+    return "macOS " + std::to_string((long)v.majorVersion) + "." + std::to_string((long)v.minorVersion);
+  }
   std::string backendName() override { return "Metal"; }
 #ifdef FN_PREVIEW
   std::string buildLabel() override { return FN_PREVIEW_LABEL; }  // the live preview's commit; the installed app has none

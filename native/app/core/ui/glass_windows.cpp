@@ -104,6 +104,7 @@ const std::vector<GlassGroup>& glassGroups() {
           {"history", "Undo and redo history", "Undo history|Redo history|History", false},
           {"workshop", "Workshop", "Workshop", false},
           {"tips", "Tips", "Tips", false},
+          {"feedback", "Feedback", "Feedback", false},
           {"lessons", "Tutorials", "Tutorials", false},
           {"newproject", "New project", "New project", false},
           {"songinfo", "Song info", "Song info", false},

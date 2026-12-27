@@ -67,6 +67,7 @@ const Icon kMenuTool{16, {{"M3 4h10M3 8h10M3 12h10", 1.4f}}};
 const Icon kUndo{16, {{"M5.5 4 2.5 7l3 3", 1.7f}, {"M3 7h6.5a3.5 3.5 0 0 1 0 7H8", 1.7f}}};
 const Icon kRedo{16, {{"M10.5 4 13.5 7l-3 3", 1.7f}, {"M13 7H6.5a3.5 3.5 0 0 0 0 7H8", 1.7f}}};
 const Icon kHelp{16, {{"M14.2 8a6.2 6.2 0 1 1-12.4 0a6.2 6.2 0 1 1 12.4 0z", 1.5f}, {"M6.1 6.3a1.9 1.9 0 1 1 2.7 1.7c-.5.3-.8.6-.8 1.2v.3M8 11.6v.1", 1.6f}}};
+const Icon kFeedback{16, {{"M3.6 2.4h8.8a1.6 1.6 0 0 1 1.6 1.6v5.4a1.6 1.6 0 0 1-1.6 1.6H8.2L5 13.8V11H3.6A1.6 1.6 0 0 1 2 9.4V4a1.6 1.6 0 0 1 1.6-1.6z", 1.5f}, {"M5.2 5.4h5.6M5.2 8h3.4", 1.4f}}};  // a speech bubble with two lines
 // an automation line and an arrow back to it
 const Icon kBackAuto{16, {{"M2 13l3.5-4 3 2L14 5", 1.7f}, {"M9.5 2.5H4.5a2 2 0 0 0 0 4H6", 1.5f}, {"M7.8 .8 9.8 2.5 7.8 4.2", 1.5f}}};
 const Icon kAuto{16, {{"M2 12l3.5-5 3 3L14 3", 1.7f}}};
@@ -1296,23 +1297,31 @@ void ArrangeScreen::buildTopBar() {
   hp->grow();
   fHelpBtn = hp;
   hp->onFn = [this] { return tutorial() != nullptr; };
-  hp->tip = "Help: search, point at things, tutorials. Right-click: shortcuts, what is new, report a problem";
+  hp->tip = "Help: search, point at things, tutorials. Right-click: shortcuts, what is new, feedback";
   hp->onClick = [this] { if (tutorial()) toggleTutorial(); else if (onHelp) onHelp(); };
   hp->onRightClick = [this, hp] {
     SkRect r = hp->winRect();
     auto R = [this](const char* id) { return [this, id] { if (runCmd) runCmd(id); }; };
     std::vector<MenuItem> m = menuOf({{"Point at things", R("help.tutorial")}, {"Tutorials…", R("help.lessons")}, {"Keyboard shortcuts", R("help.shortcuts")},
-                                {"Command palette", R("help.palette")}, {"What is new", R("help.whatsNew")}, {"Report a problem", R("help.report")}});
+                                {"Command palette", R("help.palette")}, {"What is new", R("help.whatsNew")}, {"Send feedback…", R("help.feedback")}});
     addControlItems(m, "top.help");
     openMenu(*window(), std::move(m), {r.right() - 180, r.bottom() + 2});
   };
+  // feedback: one press and one can write (feedback/window.cpp)
+  WebGroup* gw = group(32);
+  auto* fb = gw->add<WebButton>("", &kFeedback, [this] { if (runCmd) runCmd("help.feedback"); });
+  fb->first = true;
+  fb->grow();
+  fb->cmd = "help.feedback";
+  fb->onFn = [this] { return cmdOn && cmdOn("help.feedback"); };
+  fb->tip = "Send feedback: what is wrong, or missing";
   WebGroup* gb = group(32);
   auto* bell = fBell = gb->add<BellButton>([this] { if (runCmd) runCmd("view.notifications"); });
   bell->first = true;
   bell->grow();
   bell->tip = "Recent notifications. Right-click: which ones show as cards";
   bell->onRightClick = [this, bell] { bellMenu(bell); };
-  for (WebButton* b : std::initializer_list<WebButton*>{smp, un, re, tm, hp, bell}) b->ground = WebButton::Ghost;
+  for (WebButton* b : std::initializer_list<WebButton*>{smp, un, re, tm, hp, fb, bell}) b->ground = WebButton::Ghost;
   // what can be hidden, renamed and moved (bar_menus.cpp, controls.cpp)
   barControl("top.new", "New song button", plus, 22, false, plus);
   barControl("top.samples", "Browser button", smp, 30, false, smp, true);
@@ -1320,6 +1329,7 @@ void ArrangeScreen::buildTopBar() {
   barControl("top.redo", "Redo button", re, 31, false, re, true);
   barControl("top.timeMachine", "Time Machine button", tm, 30, false, tm, true);
   barControl("top.help", "Help button", hp, 34, false, hp, true);
+  barControl("top.feedback", "Feedback button", fb, 30, false, fb, true);
   barControl("top.notifications", "Notifications button", bell, 30, false, bell, true);
 }
 

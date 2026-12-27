@@ -234,6 +234,7 @@ class Host {
   virtual std::string updatesBy() { return {}; }  // who else keeps this copy up to date ("Microsoft Store"); "" = Fortuan itself
   virtual sk_sp<SkFontMgr> fontMgr() = 0;
   virtual std::string backendName() = 0;  // "Metal", "Direct3D 12", "CPU raster"
+  virtual std::string systemName() { return {}; }  // the system and its version ("macOS 15.2"); "" = not known
   virtual std::string buildLabel() { return ""; }  // which build this is beyond its version (the live preview: its commit); for reports
   virtual int systemDark() { return -1; }  // the computer's look: 1 dark, 0 light, -1 unknown. A change: AppCore::systemLookChanged()
   virtual int reduceMotion() { return -1; }    // the computer's "Reduce motion" (Windows: no animation effects): 1, 0, -1 unknown

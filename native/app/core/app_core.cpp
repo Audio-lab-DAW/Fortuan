@@ -55,6 +55,7 @@
 #include "rest/rest.h"
 #include "imports/build.h"
 #include "lessons/lessons.h"
+#include "feedback/feedback.h"
 #include "tips/tips_window.h"
 #include "workshop/workshop.h"
 #include "include/core/SkCanvas.h"
@@ -1064,6 +1065,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   cmds::installTrackMenu(*this);  // task RST-A: the track menus and the menu under the tracks (cmds/track_menu.cpp)
   rest::install(*this);              // task NGP7: the features behind the last parity commands (rest/)
   lessons::install(*this);           // task NGP4: Lessons (help.lessons, lm.*)
+  feedback::install(*this);          // the Feedback window (help.feedback, help.report)
   tips::install(*this);              // the Tips window (help.tips)
   tpl::install(*this);               // templates, New song (core/templates.cpp)
   wireClipDock();

@@ -521,7 +521,9 @@ void testUpdater(const std::string& out) {
         "The Store's copy: Check for updates says who does it");
   r.host.by.clear();
   r.fr().cmds.run("help.report");
-  check(r.host.clip == "https://github.com/Fortuan-Audio/Fortuan/issues", "Report a problem copies the address");
+  r.settle(0.3);
+  check(r.findAny("What would you change?") != nullptr, "Report a problem opens the Feedback window");
+  r.closeAll();
   r.fr().prefs.set("general.checkUpdates", Json(true));
   r.fr().checkUpdatesQuietly();
   r.settle(0.3);
