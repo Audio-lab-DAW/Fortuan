@@ -1,0 +1,337 @@
+#!/usr/bin/python3 -I
+"""Wi-Fi and Bluetooth for Settings > System > Wireless in Fortuan. As root, from the app (sudoers.d/fortuan-settings).
+  radio state                       one line of JSON: what is there, on and near
+  radio start                       from `prepare`: Bluetooth on again if it was left on. Wi-Fi: `session` (WIFI= in settings.env)
+  radio wifi on|off|look            look = search again
+  radio wifi join <name>            a new network's password lies in /run/user/1000/fortuan.pass (it is taken away, and no log has it)
+  radio wifi forget <name>
+  radio bt on|off|look              look = search for 8 seconds
+  radio bt pair <address>           answers as soon as a code has to be typed on the keyboard ({"code": ...}) or it is done
+  radio bt wait                     then this one waits for the end
+  radio bt connect|disconnect|forget <address>
+  radio bt stage|offstage           Live begins: off if nothing is connected; and on again after it
+Every command but `start` answers with the state; "err" says what went wrong. Networks and pairings live on Fortuan's part of the disk."""
+import fcntl, json, os, re, select, subprocess, sys, time
+
+RUN = os.environ.get("FORTUAN_RUN", "/run/fortuan")
+PASS = os.environ.get("FORTUAN_PASS", "/run/user/1000/fortuan.pass")
+SYS = os.environ.get("FORTUAN_SYS", "/sys")
+TOOL = os.path.dirname(os.path.realpath(__file__))
+ENV = dict(os.environ, LC_ALL="C.UTF-8", PATH=os.environ.get("PATH", "") if "FORTUAN_RUN" in os.environ else "/usr/sbin:/usr/bin:/sbin:/bin")
+
+
+def run(*a, wait=20):
+    try:
+        r = subprocess.run(a, env=ENV, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=wait, errors="replace", text=True)
+        return r.returncode, r.stdout, r.stderr
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return 1, "", "It took too long" if isinstance(e, subprocess.TimeoutExpired) else str(e)
+
+
+# ---- Wi-Fi: NetworkManager
+def cells(line):  # nmcli -t: "a\:b:c" is "a:b" and "c"
+    return [re.sub(r"\\(.)", r"\1", c) for c in re.findall(r"((?:\\.|[^\\:])*)(?::|$)", line)]
+
+
+def wifi():
+    there = any(c[:1] == ["wifi"] for c in map(cells, run("nmcli", "-t", "-f", "TYPE", "device")[1].splitlines()))
+    on = run("nmcli", "radio", "wifi")[1].strip() == "enabled"
+    o = {"there": there, "on": there and on, "now": "", "address": "", "list": []}
+    if not o["on"]:
+        return o
+    known = {c[0] for c in map(cells, run("nmcli", "-t", "-f", "NAME,TYPE", "connection")[1].splitlines()) if len(c) > 1 and "wireless" in c[1]}
+    best = {}
+    for c in map(cells, run("nmcli", "-t", "-f", "IN-USE,SIGNAL,SECURITY,SSID", "device", "wifi", "list", "--rescan", "no")[1].splitlines()):
+        if len(c) < 4 or not c[3]:
+            continue
+        n = {"name": c[3], "signal": int(c[1]) if c[1].isdigit() else 0, "lock": c[2] not in ("", "--"), "company": "802.1X" in c[2], "known": c[3] in known, "now": c[0] == "*"}
+        b = best.get(n["name"])
+        if b:
+            n["now"] |= b["now"]
+            n["signal"] = max(n["signal"], b["signal"])
+        best[n["name"]] = n
+    o["list"] = sorted(best.values(), key=lambda n: (not n["now"], not n["known"], -n["signal"], n["name"].lower()))[:40]
+    o["now"] = next((n["name"] for n in o["list"] if n["now"]), "")
+    if o["now"]:
+        m = re.search(r"inet (\d+\.\d+\.\d+\.\d+)/\d+ .*\bwl", run("ip", "-4", "-o", "addr")[1]) or re.search(r"wl\S*\s+inet (\d+\.\d+\.\d+\.\d+)", run("ip", "-4", "-o", "addr")[1])
+        o["address"] = m[1] if m else ""
+    return o
+
+
+def why(text):
+    t = text.lower()
+    if "secrets were required" in t or "802-11-wireless-security.psk" in t or "psk" in t:
+        return "Wrong password"
+    if "no network with ssid" in t:
+        return "It is not there any more"
+    if "took too long" in t or "timeout" in t or "timed out" in t:
+        return "It did not answer"
+    return re.sub(r"^Error: ", "", text.strip().splitlines()[-1]) if text.strip() else "No connection"
+
+
+def password():
+    try:
+        f = os.open(PASS, os.O_RDONLY | os.O_NOFOLLOW)
+    except OSError:
+        return ""
+    with os.fdopen(f, errors="replace") as h:
+        s = h.read(300).rstrip("\n")
+    os.unlink(PASS)
+    return s
+
+
+def settle(ready, most):
+    for _ in range(int(most * 5)):
+        if ready():
+            return
+        time.sleep(0.2)
+
+
+def wifi_do(what, name):
+    if what in ("on", "off"):
+        if what == "on" and run("nmcli", "radio", "wifi", "on")[0] == 0:
+            settle(lambda: run("nmcli", "-t", "-f", "SSID", "device", "wifi", "list", "--rescan", "no")[1].strip(), 8)
+            settle(lambda: not re.search(r"^wifi:connecting", run("nmcli", "-t", "-f", "TYPE,STATE", "device")[1], re.M), 8)  # one that is known
+        elif what == "off":
+            run("nmcli", "radio", "wifi", "off")
+        return ""
+    if what == "look":
+        run("nmcli", "device", "wifi", "list", "--rescan", "yes")
+        return ""
+    if what == "forget":
+        ids = [c[0] for c in map(cells, run("nmcli", "-t", "-f", "UUID,TYPE,NAME", "connection")[1].splitlines()) if len(c) > 2 and "wireless" in c[1] and c[2] == name]
+        for i in ids:
+            run("nmcli", "connection", "delete", "uuid", i)
+        return "" if ids else "It was not known"
+    if what == "join":
+        p = password()
+        known = any(n["name"] == name and n["known"] for n in wifi()["list"])
+        if known and not p:
+            r = run("nmcli", "--wait", "25", "connection", "up", "id", name, wait=30)
+            return "" if r[0] == 0 else why(r[2])
+        if known:  # a new password for it
+            wifi_do("forget", name)
+        r = run("nmcli", "--wait", "25", "device", "wifi", "connect", name, *(["password", p] if p else []), wait=30)
+        if r[0] == 0:
+            return ""
+        wifi_do("forget", name)  # what did not work is not kept, or it would try again and again
+        return why(r[2])
+    return "Not a command"
+
+
+# ---- Bluetooth: BlueZ
+KINDS = {"input-keyboard": "keys", "input-mouse": "mouse", "input-tablet": "mouse", "input-gaming": "game", "audio-headphones": "sound", "audio-headset": "sound", "audio-card": "sound"}
+
+
+def bluez():
+    c, out, _ = run("busctl", "--json=short", "call", "org.bluez", "/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects", wait=5)
+    try:
+        return json.loads(out)["data"][0] if c == 0 else {}
+    except (ValueError, KeyError, IndexError):
+        return {}
+
+
+def running():  # asked before BlueZ is spoken to, or the question itself would start it
+    return run("systemctl", "is-active", "-q", "bluetooth.service")[0] == 0
+
+
+def bt():
+    there = os.path.isdir(SYS + "/class/bluetooth") and any(re.fullmatch(r"hci\d+", n) for n in os.listdir(SYS + "/class/bluetooth"))
+    o = {"there": there, "on": False, "list": []}
+    if not there or not running():
+        return o
+    for path, faces in bluez().items():
+        v = lambda face, key, other=None: faces.get(face, {}).get(key, {}).get("data", other)
+        if "org.bluez.Adapter1" in faces:
+            o["on"] |= bool(v("org.bluez.Adapter1", "Powered"))
+        d = "org.bluez.Device1"
+        if d not in faces:
+            continue
+        ids = [u[4:8].lower() for u in v(d, "UUIDs", []) or []]
+        kind = KINDS.get(v(d, "Icon", ""), "")
+        if not kind and ("1812" in ids or "1124" in ids):
+            kind = "keys"  # a page turner is a keyboard with two keys
+        if not kind and "110b" in ids:
+            kind = "sound"
+        if not v(d, "Name") or not (kind or v(d, "Paired")):
+            continue  # phones, watches and lamps in the house
+        o["list"].append({"id": v(d, "Address"), "name": v(d, "Alias") or v(d, "Name"), "kind": kind, "known": bool(v(d, "Paired")), "now": bool(v(d, "Connected")),
+                          "battery": v("org.bluez.Battery1", "Percentage", -1), "signal": v(d, "RSSI", -127)})
+    o["list"].sort(key=lambda n: (not n["now"], not n["known"], -n["signal"], n["name"].lower()))
+    o["list"] = o["list"][:40]
+    return o
+
+
+class Ctl:  # bluetoothctl kept open: it answers the other side's questions while something is paired
+    def __init__(self):
+        self.p = subprocess.Popen(["bluetoothctl"], env=ENV, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.seen = ""
+
+    def say(self, line):
+        self.p.stdin.write((line + "\n").encode())
+        self.p.stdin.flush()
+
+    def until(self, pattern, most):  # the first match in what it writes, which is used up
+        end = time.time() + most
+        while True:
+            m = re.search(pattern, self.seen)
+            if m:
+                self.seen = self.seen[m.end():]
+                return m
+            left = end - time.time()
+            if left <= 0 or not select.select([self.p.stdout], [], [], left)[0]:
+                return None
+            b = os.read(self.p.stdout.fileno(), 4096)
+            if not b:
+                return None
+            self.seen += re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|[\x01\x02\r]", "", b.decode(errors="replace"))
+
+    def end(self):
+        try:
+            self.say("quit")
+            self.p.wait(3)
+        except (OSError, subprocess.TimeoutExpired):
+            self.p.kill()
+
+
+def power(on):
+    if on:
+        run("rfkill", "unblock", "bluetooth")
+        run("systemctl", "start", "bluetooth.service", "bluealsa.service")
+        settle(lambda: any("org.bluez.Adapter1" in f for f in bluez().values()), 5)
+        run("bluetoothctl", "power", "on")
+        settle(lambda: bt()["on"], 3)
+        return "" if bt()["on"] else "Bluetooth did not start"
+    run("bluetoothctl", "power", "off")
+    run("systemctl", "stop", "bluealsa.service", "bluetooth.service")
+    return ""
+
+
+def pair(address, tell):  # tell(code): what has to be typed on the keyboard
+    c = Ctl()
+    try:
+        c.say("agent KeyboardDisplay")
+        c.say("default-agent")
+        c.until(r"Default agent request successful|Agent registered", 4)
+        c.say("pair " + address)
+        end = time.time() + 60
+        while time.time() < end:
+            m = c.until(r"(?P<ok>Pairing successful|AlreadyExists)|Failed to pair: (?P<no>\S+)|(?P<gone>Device \S+ not available)|Confirm passkey (?P<same>\d+)|(?P<yes>Accept pairing|Authorize service)|(?:Passkey|PIN code): (?P<code>[0-9A-Za-z]+)", end - time.time())
+            if not m:
+                return "It did not answer"
+            if m["ok"]:
+                break
+            if m["no"]:
+                return "It did not take the code" if "Authentication" in m["no"] else "It did not answer" if "Timeout" in m["no"] or "Failed" in m["no"] else "It refused (" + m["no"].split(".")[-1] + ")"
+            if m["gone"]:
+                return "It is not there any more"
+            if m["code"]:
+                tell(m["code"])
+            else:
+                c.say("yes")
+        else:
+            return "It did not answer"
+        c.say("trust " + address)
+        c.until(r"trust succeeded", 3)
+        c.say("connect " + address)
+        m = c.until(r"(?P<ok>Connection successful)|Failed to connect", 15)
+        return "" if m and m["ok"] else "Paired, but it did not connect"
+    finally:
+        c.end()
+
+
+def bt_do(what, address):
+    if what in ("pair", "connect", "disconnect", "forget") and not re.fullmatch(r"([0-9A-F]{2}:){5}[0-9A-F]{2}", address):
+        return "Not an address"
+    if what in ("on", "off"):
+        run(TOOL + "/settings", "put", "BLUETOOTH", what)
+        return power(what == "on")
+    if what == "stage":  # nothing looks for anything during a concert, unless somebody plays with it
+        s = bt()
+        if s["on"] and not any(d["now"] for d in s["list"]):
+            open(RUN + "/bt-stage", "w").close()
+            return power(False)
+        return ""
+    if what == "offstage":
+        if not os.path.exists(RUN + "/bt-stage"):
+            return ""
+        os.unlink(RUN + "/bt-stage")
+        return power(True)
+    if what == "look":
+        run("bluetoothctl", "--timeout", "8", "scan", "on", wait=12)
+        return ""
+    if what == "connect":
+        c, out, err = run("bluetoothctl", "connect", address, wait=20)
+        return "" if "successful" in out else "It did not answer"
+    if what == "disconnect":
+        run("bluetoothctl", "disconnect", address)
+        return ""
+    if what == "forget":
+        run("bluetoothctl", "remove", address)
+        return ""
+    return "Not a command"
+
+
+def answer(err="", **more):
+    print(json.dumps({"wifi": wifi(), "bt": bt(), "err": err, **more}, ensure_ascii=False, separators=(",", ":")), flush=True)
+
+
+def pairing(address):
+    if not re.fullmatch(r"([0-9A-F]{2}:){5}[0-9A-F]{2}", address):
+        return answer("Not an address")
+    r, w = os.pipe()
+    if os.fork() == 0:  # goes on by itself: a code has to reach the screen before the end
+        os.setsid()
+        os.close(r)
+        null = os.open(os.devnull, os.O_RDWR)
+        for n in (0, 1, 2):
+            os.dup2(null, n)
+        lock = open(RUN + "/bt-pair.lock", "w")
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            err = pair(address, lambda code: os.write(w, (code + "\n").encode()))
+        except Exception as e:
+            err = "It did not work: " + str(e)
+        with open(RUN + "/bt-pair", "w") as f:
+            f.write(err)
+        os._exit(0)
+    os.close(w)
+    with os.fdopen(r) as h:
+        code = h.readline().strip()  # nothing: it ended without one
+    if code:
+        return answer(code=code)
+    paired()
+
+
+def paired():
+    with open(RUN + "/bt-pair.lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+    with open(RUN + "/bt-pair") as f:
+        answer(f.read())
+
+
+def main():
+    a = sys.argv[1:] + ["", "", ""]
+    if a[0] == "state":
+        answer()
+    elif a[0] == "start":
+        try:
+            with open(os.environ.get("FORTUAN_DATA", "/run/fortuan/disk/data") + "/settings.env") as f:
+                on = re.findall(r"^BLUETOOTH=(\w+)", f.read(), re.M)[-1:] == ["on"]
+        except OSError:
+            on = False
+        if on:
+            run("systemctl", "start", "--no-block", "bluetooth.service", "bluealsa.service")
+    elif a[0] == "wifi":
+        answer(wifi_do(a[1], a[2]))
+    elif a[0] == "bt" and a[1] == "pair":
+        pairing(a[2])
+    elif a[0] == "bt" and a[1] == "wait":
+        paired()
+    elif a[0] == "bt":
+        answer(bt_do(a[1], a[2]))
+    else:
+        sys.exit("radio state | start | wifi ... | bt ...")
+
+
+main()

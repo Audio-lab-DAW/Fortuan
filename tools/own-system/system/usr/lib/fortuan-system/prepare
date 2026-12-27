@@ -25,4 +25,5 @@ if [ -e $D/grow ]; then
   fi
 fi
 /usr/lib/fortuan-system/fans
+/usr/lib/fortuan-system/radio start
 exit 0
