@@ -1,0 +1,13 @@
+{
+  // The public feedback page and its small server, on Cloudflare's free plan.
+  "name": "fortuan-feedback",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "d1_databases": [{ "binding": "DB", "database_name": "fortuan-feedback", "migrations_dir": "migrations" }],
+  // Ten sends a minute from one address. Cloudflare counts them; the address is never stored by us.
+  "ratelimits": [{ "name": "LIMIT", "namespace_id": "4210", "simple": { "limit": 10, "period": 60 } }],
+  // Every night: forget contact details older than a year.
+  "triggers": { "crons": ["17 3 * * *"] }
+  // Secret to set once: OWNER_KEY (wrangler secret put OWNER_KEY)
+}
