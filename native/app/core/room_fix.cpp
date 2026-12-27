@@ -165,7 +165,8 @@ void RoomFix::save() const {
 void RoomFix::refit(RoomPlace& p) const {
   const RoomKind& k = roomKind(p.kind);
   al::room::Options o;
-  o.bass = p.target == 0 ? 0 : p.target == 1 ? k.bass : k.bass + 3;
+  o.bass = p.target == 0 ? 0 : k.bass;
+  o.more = p.target == 2 ? 3 : 0;
   o.tilt = p.target == 0 ? 0 : k.tilt;
   o.detail = k.detail;
   o.boost = k.boost;
