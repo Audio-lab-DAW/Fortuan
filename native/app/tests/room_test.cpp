@@ -14,6 +14,7 @@
 
 #include "arrange/arrange.h"
 #include "core/app_core.h"
+#include "../dsp/al_base64.h"
 #include "core/room_fix.h"
 #include "core/sound_cards.h"
 #include "core/sound_page.h"
@@ -186,6 +187,22 @@ int main(int argc, char** argv) {
       a.settle(0.5);
       a.click(mid(a.find("Stop")->winRect()));
       check(!r.measuring() && r.takes(0) == 1, "Stop: the spot keeps what it had");
+      r.setMic("phone");
+      r.measure(1);
+      a.settle(3.5);
+      check(r.live().rush && points() > 200, "a phone is measured with noise: the whole curve while it plays");
+      a.png("room-2b-noise.png");
+      check(a.until([&] { return !r.measuring(); }, 12) && r.grade(1) == 3, "and the spot is heard  " + r.trouble());
+      r.resetSpot(1);
+      r.setMic("measure");
+      r.measure(1);
+      check(!r.live().rush, "a measuring microphone with the rising tone");
+      std::string db, low = al::dsp::packInt16(std::vector<int16_t>((size_t)al::room::kLowLen, 0));
+      for (int i = 0; i < al::room::kPoints; ++i) db += i ? ",-20" : "-20";
+      a.app->sound()->onRoom(frame::Json::parse("{\"ev\":\"roomsweep\",\"ok\":true,\"sway\":-9,\"side\":[{\"db\":[" + db + "],\"clean\":[" + db + "],\"low\":\"" + low + "\",\"scale\":1}]}"));
+      check(r.measuring() && r.live().rush && r.takes(1) == 0, "one that changes its loudness is caught, and measured again with noise");
+      r.stop();
+      a.settle(1);
       r.resetSpot(2);
       check(r.grade(2) == 0 && r.grade(0) == 3, "one spot is reset, the other stays");
       a.settle(0.5);

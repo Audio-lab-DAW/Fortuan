@@ -33,6 +33,20 @@ microphone with a rating, 1, 3 or 5 spots, a small speaker).
 - **Bottom:** Reset all, how well it holds elsewhere, Before and After (equally loud; before Apply it plays what is on screen), Check
   (once more through the correction, drawn green), Apply.
 
+## Which sound measures (27 Dec 2026)
+
+Ilja asked whether other sounds, short bursts or a sound for each microphone would do better. Compared in three made-up rooms, 4 s each, equally high peaks, dB wrong in the bass (40 to 200 Hz) / from there to 12 kHz:
+
+| Sound | Quiet room | Loud room | Microphone that evens its loudness out |
+|---|---|---|---|
+| Rising tone (sweep) | 0.0 / 0.0 | 2.1 / 0.2 | 8.6 / 1.5 |
+| Pink noise | 0.1 / 0.0 | 4.4 / 0.4 | 0.5 / 0.3 |
+| 8 short chirps | 0.5 / 0.0 | 2.3 / 0.2 | 0.9 / 0.3 |
+| 8 clicks | 4.2 / 0.3 | 27.5 / 8.9 | 9.2 / 0.6 |
+| 29 tone bursts | 0.4 / 4.1 | 10.3 / 5.4 | 1.5 / 3.7 |
+
+So the sweep stays, and `Plan::noise` plays pink noise when the microphone changes its loudness by itself: the kinds with `sways` (phone, computer, headset), and any other whose second tick comes back more than 3 dB louder or softer than the first (`Spot::sway`). Then the window says so and measures again with noise (`RoomFix::noise`). Not tried with a real phone or laptop. Other programs' signals and all sources: Stan et al. https://orbi.uliege.be/handle/2268/34825 , Farina https://angelofarina.it/Public/papers/226-AES122.pdf , L-Acoustics https://www.l-acoustics.com/wp-content/uploads/2021/07/Measurement_quality_in_LF.pdf , SoundID https://www.sonarworks.com/blog/learn/what-are-the-pink-noise-and-swept-sine-measurement-options-in-soundid-reference . Noise in the bass with a fast sweep above it, for a moving phone, is patented (US 9736584): not used.
+
 ## Measuring (`native/dsp/al_roomfit.h`)
 
 | What | Why |

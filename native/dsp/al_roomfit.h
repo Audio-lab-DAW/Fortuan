@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <complex>
+#include <random>
 #include <string>
 #include <vector>
 #include "al_fft.h"
@@ -26,10 +27,14 @@ constexpr int kLowLen = 2800, kMostSpeakers = 8;
 inline double pointHz(int i) { return kLow * std::pow(1000.0, i / (double)(kPoints - 1)); }
 inline double pointOf(double hz) { return std::log(std::max(1e-3, hz) / kLow) / std::log(1000.0) * (kPoints - 1); }
 inline double topHz(double rate) { return std::min(21000.0, rate * 0.455); }
+std::vector<double> pinkNoise(double rate, size_t n);                           // below
 inline double smoothstep(double a, double b, double x) { const double t = std::clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3 - 2 * t); }
 
 struct Plan {
     double seconds = 4, top = 0; int speakers = 2;                             // one sweep; its end (0 = what the rate can); how many speakers, 1 to kMostSpeakers
+    // Noise in place of the sweep, for a microphone that changes its loudness by itself (phones, headsets, laptops): it would turn
+    // up and down along the sweep, which bends the curve by 7 to 9 dB, and only by half a dB with a sound that has all pitches at once.
+    bool noise = false;
     static constexpr double kTick = 0.6, kTickLen = 0.1, kLeft = 1.0;          // every time is a multiple of 0.05 s: a whole sample at any usual rate
     double start(int side) const { return kLeft + side * (seconds + 0.35); }
     double tick2() const { return start(speakers - 1) + seconds + 0.3; }
@@ -47,6 +52,12 @@ struct Plan {
         }
         return s;
     }
+    std::vector<double> body(double rate) const {                              // what measures: the sweep or the noise
+        if (!noise) return sweep(rate);
+        std::vector<double> s = pinkNoise(rate, (size_t)std::llround(seconds * rate)); const size_t in = (size_t)(rate * 0.02);
+        for (size_t i = 0; i < in && i < s.size(); i++) { const double w = 0.5 - 0.5 * std::cos(kPi * i / in); s[i] *= w; s[s.size() - 1 - i] *= w; }
+        return s;
+    }
     static std::vector<double> tick(double rate) {                             // 1 to 8 kHz in 0.1 s
         const size_t n = (size_t)std::llround(kTickLen * rate); std::vector<double> s(n); const double hi = std::min(8000.0, rate * 0.4);
         for (size_t i = 0; i < n; i++) { const double t = i / rate; s[i] = std::sin(2 * kPi * (1000 * t + (hi - 1000) * t * t / (2 * kTickLen))) * std::pow(std::sin(kPi * i / n), 2); }
@@ -55,7 +66,7 @@ struct Plan {
     std::vector<float> sound(double rate, int side, double level) const {      // quiet on purpose: the sums lift it out of the noise
         std::vector<float> o((size_t)std::llround(length() * rate), 0.f);
         const auto put = [&](const std::vector<double>& s, double at) { const size_t a = (size_t)std::llround(at * rate); for (size_t i = 0; i < s.size() && a + i < o.size(); i++) o[a + i] = (float)(level * s[i]); };
-        put(sweep(rate), start(side)); if (!side) { put(tick(rate), kTick); put(tick(rate), tick2()); }
+        put(body(rate), start(side)); if (!side) { put(tick(rate), kTick); put(tick(rate), tick2()); }
         return o;
     }
 };
@@ -68,7 +79,7 @@ struct Side {
 };
 struct Spot {
     Fault fault = Fault::silent; std::vector<Side> side; std::vector<double> noise;   // one for each speaker; noise: the room alone, dB for each point
-    double lateMs = 0, clear = 0, ppm = 0, moved = 0; int takes = 0, missing = -1;   // moved: dB by which the takes of this spot differ; missing: the speaker that is not heard
+    double lateMs = 0, clear = 0, ppm = 0, moved = 0, sway = 0; int takes = 0, missing = -1;   // moved: dB by which the takes of this spot differ; sway: dB by which the microphone turned itself up or down; missing: the speaker that is not heard
     bool ok() const { return fault == Fault::none; }
     double nearerCm() const { return side.size() != 2 ? 0 : (side[1].arriveMs - side[0].arriveMs) * 34.3; }   // above 0: the microphone is so much nearer to the left speaker
     // another take of the same spot: each weighs as much as it is clear
@@ -88,6 +99,7 @@ struct Spot {
             x.arriveMs = (wx * x.arriveMs + wy * y.arriveMs) / (wx + wy); x.clear = std::min(99.0, 10 * std::log10(std::pow(10, x.clear / 10) + std::pow(10, y.clear / 10))); x.dirt = std::max(x.dirt, y.dirt);
         }
         moved = std::max(moved, n ? std::sqrt(off / n) : 0); clear = 99; for (const Side& x : side) clear = std::min(clear, x.clear); takes += b.takes;
+        if (std::fabs(b.sway) > std::fabs(sway)) sway = b.sway;
     }
 };
 
@@ -131,6 +143,28 @@ inline std::vector<float> stretch(const std::vector<float>& x, double ratio) {
 inline double widthOf(double hz) { return 1 / (hz < 200 ? 24.0 : hz > 2000 ? 6.0 : 24 - 18 * std::log(hz / 200) / std::log(10.0)); }   // smoothed so many octaves to each side
 }  // namespace detail
 
+// The same noise at every rate, each octave equally loud, its peaks held down (about 9 dB over its loudness): made once at 48 kHz
+inline std::vector<double> pinkNoise(double rate, size_t n) {
+    constexpr size_t N = 1u << 19; constexpr double at = 48000;                // 10.9 s, longer than that it begins again
+    static const std::vector<float> one = [] {
+        dsp::RealFft<double> f(N); std::vector<double> x(N); std::vector<std::complex<double>> X(f.bins()); std::mt19937 q(421);
+        const auto want = [](size_t k) { const double hz = k * at / N; return hz < kFrom || hz > 21000 ? 0 : 1 / std::sqrt(hz); };
+        for (size_t k = 0; k < X.size(); k++) X[k] = std::polar(want(k), 2 * kPi * (q() / 4294967296.0));
+        for (int turn = 0; turn < 12; turn++) {
+            f.inverse(X.data(), x.data()); double e = 0; for (double v : x) e += v * v; const double top = 2.6 * std::sqrt(e / N);
+            for (double& v : x) v = std::clamp(v, -top, top);
+            f.forward(x.data(), X.data()); for (size_t k = 0; k < X.size(); k++) { const double a = std::abs(X[k]); X[k] = a > 0 ? X[k] * (want(k) / a) : 0; }
+        }
+        f.inverse(X.data(), x.data()); double top = 0; for (double v : x) top = std::max(top, std::fabs(v));
+        std::vector<float> o(N); for (size_t i = 0; i < N; i++) o[i] = (float)(x[i] / top);
+        return o;
+    }();
+    std::vector<float> s(one.begin(), one.begin() + (long)std::min(N, (size_t)(std::max(n / rate, (double)n / at) * at) + 64));
+    if (std::fabs(rate - at) > 1) s.resize(std::max(s.size(), n), 0.f), s = detail::stretch(s, at / rate);
+    std::vector<double> o(n); for (size_t i = 0; i < n; i++) o[i] = i < s.size() ? s[i] : 0;
+    return o;
+}
+
 // What the room alone sounds like: what lies in each point's band, as the level of one tone, dB of full scale
 inline std::vector<double> noiseOf(const float* x, size_t n, double rate) {
     size_t m = 1; while (m * 2 <= n) m *= 2;
@@ -149,8 +183,8 @@ inline std::vector<double> noiseOf(const float* x, size_t n, double rate) {
 // The curve grows while the sweep still plays: each point as soon as the sweep has gone past it, by listening only to the
 // frequency that plays just then. Much like the finished curve, which takes its place at the end: 3 to 4 dB rougher.
 struct Live {
-    Plan plan; double rate = 48000; double late = -1; std::vector<int> next; std::vector<std::vector<double>> db; std::vector<double> noise;
-    void begin(const Plan& p, double r) { plan = p; rate = r; late = -1; next.assign((size_t)p.speakers, 0); db.assign((size_t)p.speakers, std::vector<double>(kPoints, NAN)); noise.clear(); }
+    Plan plan; double rate = 48000; double late = -1; std::vector<int> next; std::vector<std::vector<double>> db; std::vector<double> noise; std::vector<double> made; double looked = 0; int looks = 0;   // looks: how often noise was looked at, each time the whole curve anew
+    void begin(const Plan& p, double r) { plan = p; rate = r; late = -1; next.assign((size_t)p.speakers, 0); db.assign((size_t)p.speakers, std::vector<double>(kPoints, NAN)); noise.clear(); made = p.noise ? p.body(r) : std::vector<double>(); looked = 0; looks = 0; }
     // x: all that was recorded so far. true = there is something new
     bool feed(const float* x, size_t n) {
         const double now = n / rate; bool more = false;
@@ -162,6 +196,7 @@ struct Live {
             if (strong < 12 && now < Plan::kLeft + plan.seconds * 0.5) return more;
             late = strong < 12 ? 0 : at / rate;
         }
+        if (plan.noise) return look(x, n) || more;
         for (size_t c = 0; c < next.size(); c++) for (; next[c] < kPoints; next[c]++) {
             const double hz = pointHz(next[c]); if (hz > plan.topOf(rate) * 0.97) { next[c] = kPoints; break; }
             const double w = std::max(1.0 / 24, detail::widthOf(hz)), t0 = plan.timeOf(hz * std::pow(2, -w), rate), t1 = std::min(plan.seconds, plan.timeOf(hz * std::pow(2, w), rate)), at = plan.start((int)c) + late;
@@ -176,6 +211,23 @@ struct Live {
             db[c][(size_t)next[c]] = 10 * std::log10(power + 1e-18); more = true;
         }
         return more;
+    }
+    // Noise has every pitch at once: the whole curve is there early and gets calmer. Three times a second, what came in against what was played
+    bool look(const float* x, size_t n) {
+        const double now = n / rate; size_t c = next.size(); while (c-- > 0) if (now > plan.start((int)c) + late + 0.4) break;
+        if (c >= next.size() || now < looked + 0.33 || next[c] < 0) return false;
+        const size_t a = (size_t)((plan.start((int)c) + late) * rate), len = std::min({n - a, made.size()}); size_t m = 1; while (m < len) m *= 2;
+        looked = now; dsp::RealFft<double> f(m); std::vector<double> y(m); std::vector<std::complex<double>> A(f.bins()), B(f.bins());
+        const auto put = [&](auto* v, auto& to) { for (size_t i = 0; i < m; i++) y[i] = i < len ? v[i] * (0.5 - 0.5 * std::cos(2 * kPi * i / len)) : 0; f.forward(y.data(), to.data()); };
+        put(x + a, A); put(made.data(), B);
+        for (int k = 0; k < kPoints; k++) {
+            const double hz = pointHz(k); if (hz > plan.topOf(rate) * 0.97) break;
+            const double w = std::max(1.0 / 12, detail::widthOf(hz)), p = hz * std::pow(2, -w) * m / rate, q = std::max(p + 1, hz * std::pow(2, w) * m / rate); double in = 0, out = 1e-30;
+            for (size_t j = (size_t)p; j <= (size_t)q && j < A.size(); j++) in += dsp::power(A[j]), out += dsp::power(B[j]);
+            db[c][(size_t)k] = 10 * std::log10(in / out + 1e-18);
+        }
+        looks++; if (len == made.size()) next[c] = -1;                         // all of it heard
+        return true;
     }
 };
 
@@ -198,11 +250,11 @@ inline Spot measure(const std::vector<float>& heard, double rate, const Plan& pl
         for (size_t i = 0; i < len; i++) { const size_t p = t1 + late - pre + i, q = t2 + late - pre + i; a.push_back(p < heard.size() ? heard[p] : 0); b.push_back(q < heard.size() ? heard[q] : 0); }
         double aa = 0, bb = 0, ab = 0; const double by = detail::shift(a, b); const long s = std::lround(by);
         for (long i = 0; i < (long)len; i++) if (i + s >= 0 && i + s < (long)len) aa += a[(size_t)i] * a[(size_t)i], bb += b[(size_t)(i + s)] * b[(size_t)(i + s)], ab += a[(size_t)i] * b[(size_t)(i + s)];
-        const double ppm = by / (double)(t2 - t1) * 1e6;
+        r.sway = 10 * std::log10((bb + 1e-30) / (aa + 1e-30)); const double ppm = by / (double)(t2 - t1) * 1e6;
         if (ab > 0.5 * std::sqrt(aa * bb) && std::fabs(ppm) < 1000) { r.ppm = ppm; if (std::fabs(ppm) > 1) { made = detail::stretch(heard, 1 + ppm * 1e-6); rec = &made; } }
     }
     // ---- the room's answer to one click, every speaker in one go: they lie a sweep apart
-    const std::vector<double> s = plan.sweep(rate); size_t n = 1; while (n < rec->size() + s.size()) n *= 2;
+    const std::vector<double> s = plan.body(rate); size_t n = 1; while (n < rec->size() + s.size()) n *= 2;
     dsp::RealFft<double> f(n); std::vector<double> x(n, 0.0); std::vector<std::complex<double>> S(f.bins()), R(f.bins());
     std::copy(s.begin(), s.end(), x.begin()); f.forward(x.data(), S.data());
     std::fill(x.begin(), x.end(), 0.0); std::copy(rec->begin(), rec->end(), x.begin()); f.forward(x.data(), R.data());
@@ -266,7 +318,7 @@ inline Spot measure(const std::vector<float>& heard, double rate, const Plan& pl
         // distortion: the second and third harmonic arrive before the sound itself
         const long len = (long)(0.08 * rate), pre = (long)(0.004 * rate); const double none = energy(p - (long)(octave * std::log(6.0) * rate) - pre, len), e1 = energy(p - pre, len);
         double e = 0; for (double h : {2.0, 3.0}) e += std::max(0.0, energy(p - (long)(octave * std::log(h) * rate) - pre, len) - none);
-        o.dirt = std::max(-99.0, 10 * std::log10(e / (e1 + 1e-30) + 1e-12));
+        if (!plan.noise) o.dirt = std::max(-99.0, 10 * std::log10(e / (e1 + 1e-30) + 1e-12));
     }
     r.lateMs = 1e9; r.clear = 99; r.takes = 1; double best = -99;
     for (size_t c = 0; c < r.side.size(); c++) { r.lateMs = std::min(r.lateMs, r.side[c].arriveMs); best = std::max(best, r.side[c].clear); if (r.side[c].clear < r.clear) r.clear = r.side[c].clear, r.missing = (int)c; }
@@ -310,7 +362,7 @@ struct Mic {
 // The usual kinds of microphone. Their curves are typical ones, not anybody's own: good enough to not take the microphone's
 // shape for the room's, and outside from..to nothing is corrected at all. trust: how much its highs count (Options::mic);
 // strength: how much of the correction such a microphone is good for.
-struct MicKind { const char* id; double from, to, trust, strength; std::vector<std::pair<double, double>> curve; };
+struct MicKind { const char* id; double from, to, trust, strength; std::vector<std::pair<double, double>> curve; bool sways = false; };   // sways: it changes its loudness by itself, so it is measured with noise
 inline const std::vector<MicKind>& micKinds() {
     static const std::vector<MicKind> all = {
         {"measure", 20, 20000, 0.8, 1, {}},
@@ -319,9 +371,9 @@ inline const std::vector<MicKind>& micKinds() {
         {"stage", 100, 8000, 0.4, 1, {{60, -8}, {100, -4}, {200, -1}, {400, 0}, {1000, 0}, {2000, 2}, {4000, 5}, {6000, 5}, {8000, 3}, {10000, 2}}},
         {"shotgun", 100, 10000, 0.4, 1, {{80, -4}, {150, -1}, {300, 0}, {10000, 0}}},
         {"lavalier", 50, 10000, 0.4, 1, {{50, 0}, {2000, 0}, {5000, 2}, {8000, 4}, {12000, 4}}},
-        {"phone", 100, 8000, 0.4, 1, {}},
-        {"computer", 200, 6000, 0.3, 0.5, {}},
-        {"headset", 300, 5000, 0.3, 0.5, {}},
+        {"phone", 100, 8000, 0.4, 1, {}, true},
+        {"computer", 200, 6000, 0.3, 0.5, {}, true},
+        {"headset", 300, 5000, 0.3, 0.5, {}, true},
     };
     return all;
 }
