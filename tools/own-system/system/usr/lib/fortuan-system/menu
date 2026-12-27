@@ -60,6 +60,7 @@ while :; do
 Your songs are safe. Restarting may help." --tile "open|open|Try Again||o") ;;
     *)      small=(--small "again|Restart Fortuan") ;;
   esac
+  if [ "$why" = button ]; then if "$L/sound" is-quiet; then ask+=(--tile "quiet|sound|Sound On||q"); else ask+=(--tile "quiet|quiet|Silence||q"); fi; fi
   ask+=(--tile "restart|restart|Restart||r")
   macos && ask+=(--tile "macos|mac|Restart in macOS|$(mac_first || echo "Hold Option (⌥) while it restarts")|m")
   ask+=(--tile "off|off|Shut Down||s" "${small[@]}" --small "more|More")
@@ -70,6 +71,7 @@ You have the version before it.")
     off) systemctl poweroff; exit 0 ;;
     restart) systemctl reboot; exit 0 ;;
     macos) systemctl reboot; exit 0 ;;   # the Mac starts macOS by itself: nothing here ever changes its start settings
+    quiet) "$L/sound" quiet; exit 0 ;;
     again) again; exit 0 ;;
     more) more ;;
     *) exit 0 ;;

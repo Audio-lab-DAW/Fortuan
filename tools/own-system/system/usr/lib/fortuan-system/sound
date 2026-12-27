@@ -1,29 +1,77 @@
 #!/bin/bash
 # "default" is the sound card plugged in over USB; without one, the computer's own. Runs again whenever a card comes or goes.
+# Every card gets a volume "Master" in front of it: the MacBook's own chip has none (a ceiling is in its driver, see
+# drivers/build.sh), and many USB cards have none either. A card with a real "Master" keeps that one. What was set last is kept in data/volume.
+#   sound        all of it                 sound save    keeps the volumes as they are now     sound watch   does that after every change
+#   sound quiet  silences every card, or brings the sound back (the power button's menu; as the user, in the session)
+#   sound up     a step louder              sound down    a step quieter: the volume keys (programs/fortuan-awake.c)      sound is-quiet
 set -u
+V=/run/fortuan/disk/data/volume
+level() { amixer -c "$1" sget Master 2>/dev/null | grep -oE '\[-?[0-9.]+dB\]' | head -1 | tr -d '[]'; }
+save() {
+  local c id v; mkdir -p $V
+  for c in /proc/asound/card[0-9]*; do
+    id=$(cat "$c/id" 2>/dev/null) && [ -e "/run/fortuan/seen-$id" ] && v=$(level "$id") && [ -n "$v" ] || continue
+    [ "$(cat "$V/$id" 2>/dev/null)" = "$v" ] || { echo "$v" > "$V/$id.new" && mv "$V/$id.new" "$V/$id"; }
+  done
+}
+Q=${XDG_RUNTIME_DIR:-/run/user/1000}/fortuan.quiet
+case "${1:-}" in
+is-quiet) [ -e "$Q" ]; exit ;;
+up|down)
+  [ -e "$Q" ] && { "$0" quiet; exit 0; }   # silent: the first press brings the sound back as it was
+  id=$(sed -n 's/^ctl\.!default.*card "\(.*\)".*/\1/p' /run/fortuan/asound.conf)
+  [ -n "$id" ] && amixer -q -c "$id" sset Master "3dB$([ "$1" = up ] && echo + || echo -)"; exit 0 ;;
+quiet)
+  if [ -e "$Q" ]; then
+    while read -r id v; do amixer -q -c "$id" sset Master -- "$v" 2>/dev/null; done < "$Q"; rm -f "${Q:?}"
+  else
+    for c in /proc/asound/card[0-9]*; do id=$(cat "$c/id" 2>/dev/null) && v=$(level "$id") && [ -n "$v" ] && echo "$id $v" && amixer -q -c "$id" sset Master 0; done > "$Q"
+  fi; exit 0 ;;
+save) save; exit 0 ;;
+watch) alsactl monitor 2>/dev/null | while IFS= read -r _; do while IFS= read -r -t 0.5 _; do :; done; save; done; exit 0 ;;
+esac
+# <card id> <device> <1: inside, 2: USB>: its volume is there and set before anything can play through it
+volume() {
+  local v; echo "pcm.out_$1 { type plug slave.pcm { type softvol slave.pcm \"plughw:CARD=$1,DEV=$2\" control { name \"Master Playback Volume\" card \"$1\" } min_dB -51.0 max_dB 0.0 resolution 256 } }" >> "$T"
+  [ -e "/run/fortuan/seen-$1" ] && [ -n "$(level "$1")" ] && return
+  # opening it once makes the volume; what plays is a moment of silence. A card that has just come may need a moment
+  for _ in 1 2 3 4 5 6; do
+    ALSA_CONFIG_PATH=/usr/share/alsa/alsa.conf:$T timeout 5 aplay -q -D "out_$1" -t raw -f S16_LE -c 2 -r 48000 -s 480 /dev/zero 2>/dev/null
+    [ -n "$(level "$1")" ] && break; sleep 0.3
+  done
+  [ -n "$(level "$1")" ] || { echo "no volume on $1" >&2; return; }   # tried again the next time a card comes or goes
+  v=$(cat "$V/$1" 2>/dev/null); [[ "$v" =~ ^-?[0-9.]+dB$ ]] || v=none
+  awk -v v="${v%dB}" 'BEGIN { exit !(v == "none" || v < -45) }' && { v=-15dB; [ "$3" = 2 ] && v=0dB; }   # nothing kept, or silenced last time. A USB card has its own knob
+  # the MacBook's own speakers and headphones: never loud at the start, whatever was left
+  [ "$3" = 1 ] && awk -v v="${v%dB}" 'BEGIN { exit !(v > -9) }' && v=-9dB
+  amixer -q -c "$1" sset Master -- "$v" unmute 2>/dev/null || amixer -q -c "$1" sset Master -- "$v" 2>/dev/null
+  [ -e "$Q" ] && { echo "$1 $v" >> "$Q"; amixer -q -c "$1" sset Master 0; }   # it came while everything is silent
+  touch "/run/fortuan/seen-$1"
+}
+T=$(mktemp /run/fortuan/asound.XXXX)
 best= ; bestn=-1; mic= ; micn=-1   # mic: where recording comes from, a card with inputs (the USB one first)
 for c in /proc/asound/card[0-9]*; do
   [ -d "$c" ] || continue
   out= ; for p in "$c"/pcm*p; do [ -d "$p" ] && ! grep -qiE '^(id|name):.*(hdmi|displayport)' "$p/info" && { out=${p##*/pcm}; out=${out%p}; break; }; done
   [ -n "$out" ] || continue
   id=$(cat "$c/id"); n=1; [ -e "$c/usbid" ] && n=2
-  # the inside speakers have no volume of their own in front of them: start quiet, not at full power
-  if [ $n = 1 ] && [ ! -e "/run/fortuan/seen-$id" ]; then
-    for m in Master PCM Speaker Headphone; do amixer -q -c "$id" sset "$m" 50% unmute 2>/dev/null; done
-    touch "/run/fortuan/seen-$id"
+  if [ $n = 1 ] && [ ! -e "/run/fortuan/seen-$id" ]; then   # a card with a real "Master" may have these behind it, too
+    for m in PCM Speaker Headphone; do amixer -q -c "$id" sset "$m" 100% unmute 2>/dev/null; done
   fi
+  volume "$id" "$out" $n
   if [ $n -gt $bestn ]; then bestn=$n; best=$id; bestout=$out; fi
   for p in "$c"/pcm*c; do [ -d "$p" ] && [ $n -gt $micn ] && { micn=$n; in=${p##*/pcm}; mic="plughw:CARD=$id,DEV=${in%c}"; break; }; done
 done
-T=$(mktemp /run/fortuan/asound.XXXX)
 if [ -n "$best" ]; then
-  { echo "# made by fortuan-system/sound"
+  { echo "# made by fortuan-system/sound. The other scripts read the card from here: playback.pcm \"plughw:CARD=$best,DEV=$bestout\""
     # Both sides always: a default without a recording side cannot be opened for recording at all, and Fortuan then takes
     # the system's sound for broken and goes to the first card it finds. No card with inputs: silence.
-    echo "pcm.!default { type asym playback.pcm \"plughw:CARD=$best,DEV=$bestout\" capture.pcm \"${mic:-null}\" }"
-    echo "ctl.!default { type hw card \"$best\" }"; } > "$T"
+    echo "pcm.!default { type asym playback.pcm \"out_$best\" capture.pcm \"${mic:-null}\" }"
+    echo "ctl.!default { type hw card \"$best\" }"; } >> "$T"
 fi
 chmod 644 "$T"; mv "$T" /run/fortuan/asound.conf   # a new file: ALSA sees that it changed
+systemctl --no-block restart fortuan-volume.service   # it watches the cards that are there when it starts
 
 # Real-time kernel: every interrupt has a thread. USB and sound cards before everything else, Fortuan's own sound thread (60) after them.
 for p in /proc/[0-9]*; do
