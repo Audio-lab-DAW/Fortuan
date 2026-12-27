@@ -178,10 +178,26 @@ static void detectors() {
     const double x = top(run("afilt", "{\"drive\":0" + p, low).l, 1, 2), y = top(run("afilt", "{\"drive\":60" + p, low).l, 1, 2);
     check("Auto Filter: Drive leaves the dry side of Mix alone (dB)", std::fabs(dB(y / x)) < .5, dB(y / x));
 }
+static void levels() {
+    // a tone at a quarter of the rate whose samples all stand at 0.707 of its real height
+    const Sound hot = make(1, [](double t) { return 1.4 * std::sin(6.283185307179586 * 12000 * t + .785398163397448); });
+    for (const char* st : {"transparent", "punchy", "aggressive", "tp4"}) {
+        const double v = dB(top(run("limit", std::string("{\"gain\":6,\"ceil\":-1,\"tp\":true,\"style\":\"") + st + "\"}", hot).l, .2, 1) * std::sqrt(2.0));
+        check(std::string("Limiter: the true peak stays under a Ceiling of -1 dB, style ") + st + " (dB)", v < -.9, v);
+    }
+    int held[2] = {0, 0};
+    for (int k = 0; k < 2; k++) {   // a rising line, 0.1 s of it: how many steps Downsample leaves
+        RenderContext c; c.sampleRate = SR * (k + 1); c.quantum = 128; c.bpm = 120;
+        auto proc = deviceRegistry().at("crush")(c); proc->init(jv("{\"bits\":24,\"rate\":8,\"mix\":100}")); proc->ready();
+        float x[128], l[128], r[128], was = -1; const int n = (int)(.1 * c.sampleRate);
+        for (int i = 0; i + 128 <= n; i += 128) { for (int j = 0; j < 128; j++) x[j] = (float)(i + j) / n * .5f; proc->process(x, x, l, r, 128); for (float v : l) { if (v != was) held[k]++; was = v; } }
+    }
+    check("Bitcrusher: Downsample leaves as many steps a second at 96 kHz as at 48", std::abs(held[0] - held[1]) < 12 && held[0] > 500, held[1] - held[0]);
+}
 
 int main() {
     registerCoreDevices();
-    timeless(); groove(); sidechain(); proEq(); choices(); modulation(); detectors(); silence();
+    timeless(); groove(); sidechain(); proEq(); choices(); modulation(); detectors(); silence(); levels();
     printf("device_check: %d of %d passed\n", total - fails, total);
     return fails ? 1 : 0;
 }

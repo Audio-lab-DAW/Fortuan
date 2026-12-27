@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "pianoroll/note_ops.h"
+
 namespace fn::ai {
 
 namespace {
@@ -158,17 +160,7 @@ std::vector<GNote> genKit(const Genre& g, int bars, uint32_t seed) {
   return all;
 }
 
-std::vector<int> chordTones(const Chord& c) {
-  if (c.q == "maj") return {0, 4, 7};
-  if (c.q == "maj7") return {0, 4, 7, 11};
-  if (c.q == "min7") return {0, 3, 7, 10};
-  if (c.q == "dom7") return {0, 4, 7, 10};
-  if (c.q == "dim") return {0, 3, 6};
-  if (c.q == "aug") return {0, 4, 8};
-  if (c.q == "sus2") return {0, 2, 7};
-  if (c.q == "sus4") return {0, 5, 7};
-  return {0, 3, 7};
-}
+std::vector<int> chordTones(const Chord& c) { return pr::chordQ(c.q).iv; }   // every kind the chord lane holds
 std::string chordName(const Chord& c) {
   std::string q = c.q == "maj" ? "" : c.q == "min" ? "m" : c.q == "min7" ? "m7" : c.q == "dom7" ? "7" : c.q;
   return std::string(kNoteN[((c.root % 12) + 12) % 12]) + q;

@@ -1077,6 +1077,8 @@ int main(int argc, char** argv) {
     bool inScale = !mel.empty();
     for (auto& n : mel) inScale &= std::find(pcs.begin(), pcs.end(), n.p % 12) != pcs.end();
     check(inScale, "melody stays in A minor (" + std::to_string(mel.size()) + " notes)");
+    check(chordTones({7, "dom7"}) == std::vector<int>({0, 4, 7, 10}) && chordTones({7, "7"}) == chordTones({7, "dom7"}) && chordTones({2, "m7b5"}) == std::vector<int>({0, 3, 6, 10}),
+          "a melody over a chord of the chord lane knows its notes, whatever its kind");
     std::vector<GNote> cmaj;
     for (int p : {60, 62, 64, 65, 67, 69, 71, 72, 64, 67, 60, 60}) cmaj.push_back({(double)cmaj.size(), 1, p, .8});
     MusicKey mk = matchKey(cmaj);

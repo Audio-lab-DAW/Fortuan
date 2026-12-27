@@ -15,6 +15,7 @@
 #include "edits.h"
 #include "frame/frame.h"
 #include "midiwin/chordmatch.h"
+#include "pianoroll/note_ops.h"
 #include "scene.h"
 #include "song/song.h"
 
@@ -467,21 +468,17 @@ std::string writeChords(Studio& st, Memory& mem, ChordAsk q) {
   const std::vector<GNote> ns = playChords(voice(ch, fixed), per, T.len, style, q.bass);
   writeInto(e, T, ns);
   if (q.lane) {  // the chord lane of these bars, so a melody or a bass line follows
-    static const std::map<std::string, const char*> simple = {{"min", "min"}, {"dim", "dim"}, {"aug", "aug"}, {"sus2", "sus2"}, {"sus4", "sus4"}, {"maj7", "maj7"}, {"maj9", "maj7"}, {"maj7#11", "maj7"}, {"7", "dom7"}, {"9", "dom7"},
-                                                              {"13", "dom7"}, {"7b9", "dom7"}, {"7#9", "dom7"}, {"7#5", "aug"}, {"7sus4", "sus4"}, {"9sus4", "sus4"}, {"m7", "min7"}, {"m9", "min7"}, {"m11", "min7"}, {"m6", "min"},
-                                                              {"madd9", "min"}, {"mmaj7", "min"}, {"m7b5", "dim"}, {"dim7", "dim"}};
     const double a = T.start, b = T.start + T.len;
     std::vector<Value> lane;
     for (auto& c : listOf(e.top("chords"))) if (numOf(c.get("b")) + numOf(c.get("l")) <= a + 1e-6 || numOf(c.get("b")) >= b - 1e-6) lane.push_back(c);
     size_t i = 0;
     for (double x = a; x < b - 1e-6; x += per, ++i) {
       const mw::Chord& c = ch[i % ch.size()];
-      const auto it = simple.find(c.q);
       fm::ObjBuilder o;
       o.set(key("b"), vNum(x));
       o.set(key("l"), vNum(std::min(per, b - x)));
       o.set(key("r"), vNum(c.r));
-      o.set(key("q"), vStr(it != simple.end() ? it->second : c.q == "5" && minor ? "min" : "maj"));
+      o.set(key("q"), vStr(c.q == "5" ? minor ? "min" : "maj" : pr::chordQ(c.q).id));
       lane.push_back(o.build());
     }
     std::stable_sort(lane.begin(), lane.end(), [](const Value& x, const Value& y) { return numOf(x.get("b")) < numOf(y.get("b")); });
@@ -525,7 +522,7 @@ std::string writeMelody(Studio& st, Memory& mem, MelAsk q) {
   for (auto& c : s->chords()) {
     if (c.b >= T.start + T.len - 1e-6 || c.b + c.l <= T.start + 1e-6) continue;
     ++under;
-    for (int i : chordTones({((c.r % 12) + 12) % 12, c.q == "dom7" ? "7" : c.q})) heard.push_back({c.b, c.l, 60 + ((c.r % 12) + 12) % 12 + i, .8});
+    for (int i : chordTones({((c.r % 12) + 12) % 12, c.q})) heard.push_back({c.b, c.l, 60 + ((c.r % 12) + 12) % 12 + i, .8});
   }
   if (!under)
     for (auto& t : e.tracks) if (!isKit(t) && !isDrumRole(roleOf(t)) && roleOf(t) != "fx") for (auto& c : listOf(t.get("clips"))) if (textOf(c.get("id")) != T.at.clip) for (auto& n : notesOf(c)) heard.push_back({n.s, n.l, n.p, n.v});
@@ -533,7 +530,7 @@ std::string writeMelody(Studio& st, Memory& mem, MelAsk q) {
   if (q.root >= 0) { o.key.root = q.root; if (q.minor >= 0) o.key.minor = q.minor == 1; }
   for (int k = 0; under && k < o.bars; ++k) {
     Chord c{o.key.root, o.key.minor ? "min" : "maj"};
-    for (auto& x : s->chords()) if (T.start + k * 4 >= x.b - 1e-6 && T.start + k * 4 < x.b + x.l - 1e-6) c = {((x.r % 12) + 12) % 12, x.q == "dom7" ? "7" : x.q};
+    for (auto& x : s->chords()) if (T.start + k * 4 >= x.b - 1e-6 && T.start + k * 4 < x.b + x.l - 1e-6) c = {((x.r % 12) + 12) % 12, x.q};
     o.chords.push_back(c);
   }
   const std::vector<GNote> ns = genMelody(o);
