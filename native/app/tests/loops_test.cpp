@@ -1,6 +1,7 @@
 // Fortuan Native: sound files that say more than their sound, headless (loops/, files/alac.h, files/m4a.h): Acid WAV, Apple Loops,
 // markers, SoundFont and SFZ; read, put into a song, sliced, saved, opened again and heard.
 //   fortuan_native_loops_test --out DIR [--engine]   (exit 0 = every check passed; PNGs go to DIR)
+//   fortuan_native_loops_test --read FILE            prints what a real file says: every sound of a SoundFont, an SFZ, a loop
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -422,6 +423,32 @@ void testSampled(Rig& R) {
   R.until([&] { return R.S->tracks.size() == 3; });
   check(R.S->tracks.size() == 3 && R.S->tracks[2].name == "test", "an SFZ file from the Files tab: a new track under it");
 }
+int readReal(const std::string& path) {
+  std::string err;
+  auto line = [&](const std::string& name, bool ok, const loops::Sampled& s) {
+    size_t n = 0;
+    double top = 0;
+    for (auto& a : s.sounds) { n += a.L.size() + a.R.size(); for (float v : a.L) top = std::max(top, (double)std::fabs(v)); }
+    int loops = 0;
+    for (auto& z : s.zones) loops += z.loop == 1 || z.loop == 2;
+    std::printf("%s %-24s %zu zones, %d loop, %zu sounds, %.1f MB, peak %.2f%s%s %s\n", ok ? "ok  " : "FAIL", name.c_str(), s.zones.size(), loops, s.sounds.size(), (double)n * 4 / 1e6, top,
+                s.thinned ? ", thinned" : "", s.missing ? (", missing " + std::to_string(s.missing)).c_str() : "", err.c_str());
+    return ok;
+  };
+  loops::Sampled s;
+  if (loops::isSoundFont(path)) {
+    const auto p = loops::soundFontPresets(path, err);
+    int bad = p.empty();
+    for (size_t i = 0; i < p.size(); ++i) { const bool ok = loops::readSoundFont(path, i, s, err); bad += !line(p[i].name, ok, s); }
+    return bad ? 1 : 0;
+  }
+  if (loops::isSampled(path)) { const bool ok = loops::readSfz(path, s, err); return line(s.name, ok, s) ? 0 : 1; }
+  files::Pcm a;
+  const bool ok = files::readAudio(path, a, err);
+  const auto i = loops::infoOfFile(path);
+  std::printf("%zu frames at %g, %g BPM, %g beats, key %d %d, one-shot %d, %zu cuts\n", a.frames(), a.sr, i.bpm, i.beats, i.root, i.minor, (int)i.oneShot, i.cuts.size());
+  return ok ? 0 : 1;
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -430,6 +457,7 @@ int main(int argc, char** argv) {
     const std::string a = argv[i];
     if (a == "--out" && i + 1 < argc) gOut = argv[++i];
     else if (a == "--engine") gEngine = true;
+    else if (a == "--read" && i + 1 < argc) return readReal(argv[i + 1]);
   }
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   fs::create_directories(gOut);
