@@ -426,6 +426,7 @@ static void render(void*, float** out, int, int frames) {
         NPT.mix(out[0], out[1], frames, rate);
         NPO.apply(out[0], out[1], frames, rate);
         NPX.out(out[0], out[1], frames, E.cbInNs.load(std::memory_order_relaxed));
+        NPK.run(out[0], out[1], frames, rate);   // other sound cards beside this one (np_cards.h)
     }
     E.inRender.store(0);
     E.cbOutNs.store(steadyNs(), std::memory_order_relaxed); E.cbInNs.store(0, std::memory_order_relaxed);   // task OVS

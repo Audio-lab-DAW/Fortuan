@@ -79,6 +79,7 @@ jobs:
           build/alringcheck > out/ring.txt || { cat out/ring.txt; exit 1; }; tail -1 out/ring.txt   # the reverbs' ring and the Space reverb on it: loudness, ring times, freeze, no clicks, any block size (docs/reverb-ring.md)
           build-asan/alringcheck > out/ring-asan.txt || { cat out/ring-asan.txt; exit 1; }
           build/alroomfitcheck > out/roomfit.txt || { cat out/roomfit.txt; exit 1; }; tail -1 out/roomfit.txt   # room correction in made-up rooms
+          build/alfollowcheck > out/follow.txt || { cat out/follow.txt; exit 1; }; tail -1 out/follow.txt   # several sound cards in step
           build/alhallcheck > out/hall.txt || { cat out/hall.txt; exit 1; }; tail -1 out/hall.txt   # the Hall on the same ring
           build-asan/alhallcheck > out/hall-asan.txt || { cat out/hall-asan.txt; exit 1; }
           build/instruments/space_check > out/space.txt || { cat out/space.txt; exit 1; }; tail -1 out/space.txt   # the room built into Plant and FX, the ring's light form: as long and as loud as the old room, any block size, sleep (docs/space-room.md)
@@ -108,6 +109,7 @@ jobs:
           python3 tools/native-lab/volume_keys_check.py build/alengine | tee out/volume-keys.txt   # task VKS
           python3 tools/native-lab/np_sound_check.py build/alengine build/albus out/sound | tee out/sound-page.txt   # Settings > Audio
           python3 tools/native-lab/np_room_check.py build/alengine build/albus out/room | tee out/room.txt   # room correction
+          python3 tools/native-lab/np_cards_check.py build/alengine build/albus out/cards | tee out/cards.txt   # several sound cards in step
           python3 tools/native-lab/stage_test_sound_check.py build/alengine build/albus out/stage-sound | tee out/stage-sound.txt   # the Stage's test sound (docs/stage-space.md)
           AL_TEST_SLOW=3 python3 tools/native-lab/stage_test_sound_check.py build-asan/alengine build-asan/albus out/stage-sound-asan | tee out/stage-sound-asan.txt
           python3 tools/native-lab/engine_null_test.py build-asan/alengine out/null-asan | tee out/engine-null-asan.txt

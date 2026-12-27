@@ -189,6 +189,9 @@
 //   the track that cost the most then, in % of the time there is. Check tools/native-lab/nb_cores_check.py.
 // alengine 1.75 (24 Dec): every voice of the Grid runs at twice the song's rate, 4x with "High quality everywhere", 1x (the old sound bit for
 //   bit) with "High quality off everywhere"; the halfband filters stand in dsp/al_halfband.h (check inst_check, section SE6).
+// alengine 1.91 (27 Dec, Ilja: "multiple sound cards, have a framework that you can sync them up"): {"cmd":"cards"}, {"cmd":"cardstat"},
+//   {"cmd":"cardline"}, {"cmd":"cardlinestop"} (mix/np_cards.h, dsp/al_follow.h): more outputs play the same sound beside the one that is
+//   open. With an empty list nothing changes. Checks: tests/follow_check.cpp, tools/native-lab/np_cards_check.py.
 // alengine 1.90 (27 Dec, Ilja: "connect a microphone and start doing room correction for the location that you're in"): {"cmd":"roomsweep"},
 //   {"cmd":"roomstop"} and {"cmd":"roomeq"} (mix/np_room.h, dsp/al_roomfit.h): what a room does to the speakers, measured with a sweep, and the
 //   bells that put it right, only in what the device plays. Check np_room_check.py.
@@ -631,6 +634,8 @@ static std::thread gTripThread;
 static al::np::RoomEq NPQ;
 static al::np::RoomSweep NPW;
 static std::thread gRoomThread;
+#include "../mix/np_cards.h"   // several sound cards in step
+static al::np::Cards NPK;
 static std::atomic<double> gRecOffMs{0};   // Settings > Audio: takes land this much earlier (below 0: later)
 #include "../mix/np_sync.h"   // task NGP8: MIDI clock and time code out (np_sync.h), sample-timed on the device's thread
 // the generator's settings arrive through atomics; its messages go to the app through a ring of 256 (dropped when full)
@@ -1031,6 +1036,6 @@ double heardBeat(long long ns) {
 }
 void latencyRefresh() {
     const DeviceInfo d = E.dev ? deviceInfo(E.dev) : DeviceInfo();
-    E.outLat = (double)(d.latency + d.safetyOffset + d.streamLatency + d.buffer);
+    E.outLat = (double)(d.latency + d.safetyOffset + d.streamLatency + d.buffer) + NPK.leadFrames();
 }
 }  // namespace thal

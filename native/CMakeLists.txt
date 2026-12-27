@@ -206,6 +206,7 @@ target_compile_options(alringcheck PRIVATE -ffp-contract=off)
 target_link_libraries(alringcheck PRIVATE al_jsmath al_fdlibm)
 # room correction: the measuring and the bells that put a room right (dsp/al_roomfit.h)
 add_executable(alroomfitcheck tests/roomfit_check.cpp)
+add_executable(alfollowcheck tests/follow_check.cpp)   # several sound cards in step
 # task NB FX run 41: Fractal (dev_crk.h)
 add_executable(alcrkcheck tests/crk_check.cpp)
 target_link_libraries(alcrkcheck PRIVATE al_jsmath al_fdlibm)

@@ -83,6 +83,7 @@ static void onInput(void*, const float* const* in, int ch, int frames) {
     const int64_t lastNs = E.inLastNs.exchange(nowNs);
     NPX.in(in, ch, frames, nowNs);   // the delay measurement listens
     NPW.in(in, ch, frames);   // and the room correction's
+    NPK.in(in, ch, frames);   // and the lining up of several cards
     float pk = E.inPeak.load(std::memory_order_relaxed);
     for (int c = 0; c < ch && c < 8; c++) for (int i = 0; i < frames; i++) { const float a = std::fabs(in[c][i]); if (a > pk) pk = a; }
     E.inPeak.store(pk, std::memory_order_relaxed);
@@ -295,7 +296,7 @@ static std::string tripCmd(const Msg& m) {
     if (E.recArmed.load() || E.recRun.load()) return "\"ok\":false,\"error\":\"a take is recording\"";
     if (E.bouncing.load()) return "\"ok\":false,\"error\":\"an export is running\"";
     if (!E.isOpen.load()) return "\"ok\":false,\"error\":\"no output is open\"";
-    if (NPX.working.load() || NPW.working.load()) return "\"ok\":false,\"error\":\"it is measuring already\"";
+    if (NPX.working.load() || NPW.working.load() || NPK.working.load()) return "\"ok\":false,\"error\":\"it is measuring already\"";
     if (gTripThread.joinable()) gTripThread.join();
     if (E.playing.load()) E.stopReq = true;
     const bool opened = !E.inOn.load();
@@ -328,13 +329,14 @@ static std::string tripCmd(const Msg& m) {
 // {"cmd":"roomsweep"[,"uid":input][,"ch":0..][,"db":-60..-6]} (np_room.h): {"ev":"roomsweep","ok":b,"fault":"silent|quiet|clipped",
 // "clear":dB over the noise,"lateMs":...,"level":the loudest that came in,"db":[241 levels, 20 Hz to 20 kHz],"clean":[dB over the noise]}
 static std::atomic<bool> gRoomQuit{false};
+static void latencyFresh() { const DeviceInfo d = E.dev ? deviceInfo(E.dev) : DeviceInfo(); E.outLat = (double)(d.latency + d.safetyOffset + d.streamLatency + d.buffer) + NPK.leadFrames(); }
 static std::string roomSweepCmd(const Msg& m) {
     const double db = m.num("db", -20);
     if (!(db >= -60 && db <= -6)) return "\"ok\":false,\"error\":\"db is -60 to -6\"";
     if (E.recArmed.load() || E.recRun.load()) return "\"ok\":false,\"error\":\"a take is recording\"";
     if (E.bouncing.load()) return "\"ok\":false,\"error\":\"an export is running\"";
     if (!E.isOpen.load()) return "\"ok\":false,\"error\":\"no output is open\"";
-    if (NPX.working.load() || NPW.working.load()) return "\"ok\":false,\"error\":\"it is measuring already\"";
+    if (NPX.working.load() || NPW.working.load() || NPK.working.load()) return "\"ok\":false,\"error\":\"it is measuring already\"";
     if (gRoomThread.joinable()) gRoomThread.join();
     if (E.playing.load()) E.stopReq = true;
     const bool opened = !E.inOn.load();
@@ -363,6 +365,78 @@ static std::string roomSweepCmd(const Msg& m) {
         NPW.working = false;
     });
     return "\"ok\":true,\"seconds\":" + jnum(al::room::kSweep + al::room::kTail);
+}
+// several sound cards (np_cards.h)
+static std::string cardStatCmd() {
+    std::lock_guard<std::mutex> g(NPK.m); const double rate = E.rate.load();
+    std::string s = "\"ok\":true,\"later\":" + jnum(rate > 0 ? std::round(NPK.leadFrames() / rate * 1e5) / 100 : 0) + ",\"cards\":[";
+    static const char* say[] = {"waiting", "finding", "in step"};
+    for (size_t i = 0; i < NPK.cards.size(); i++) {
+        const auto& c = *NPK.cards[i];
+        s += std::string(i ? "," : "") + "{\"uid\":" + jstr(c.want.uid) + ",\"state\":" + jstr(c.error.empty() ? say[std::clamp(c.follow.state.load(), 0, 2)] : "off") + ",\"error\":" + jstr(c.error)
+            + ",\"rate\":" + jnum(c.rate) + ",\"ppm\":" + jnum(std::round(c.follow.ppm.load() * 10) / 10) + ",\"offMs\":" + jnum(std::round(c.follow.off.load() * 1e5) / 100) + ",\"gaps\":" + std::to_string(c.follow.gaps.load()) + "}";
+    }
+    return s + "]";
+}
+static std::string cardsCmd(const Msg& m) {
+    JValue a; std::string err; const double ms = m.num("ms", 0); std::vector<al::np::Cards::Want> v;
+    if (NPK.working.load()) return "\"ok\":false,\"error\":\"it is measuring\"";
+    if (!(ms >= 0 && ms <= 500)) return "\"ok\":false,\"error\":\"ms is 0 to 500\"";
+    if (!parseJson(m.has("list") ? m.str("list") : "[]", a, err) || a.t != JValue::Array || a.a.size() > (size_t)al::np::Cards::MOST) return "\"ok\":false,\"error\":\"list: up to 4 of {uid, ms, db}\"";
+    for (auto& x : a.a) {
+        al::np::Cards::Want w; if (x.t != JValue::Object) return "\"ok\":false,\"error\":\"a card is {uid, ms, db}\"";
+        if (const JValue* q = x.get("uid")) w.uid = q->str("");
+        if (const JValue* q = x.get("ms")) w.ms = q->num(0);
+        if (const JValue* q = x.get("db")) w.db = q->num(0);
+        if (w.uid.empty() || !(w.ms >= 0 && w.ms <= 500) || !(w.db >= -60 && w.db <= 0)) return "\"ok\":false,\"error\":\"a card has a uid, ms 0 to 500, db -60 to 0\"";
+        for (auto& o : v) if (o.uid == w.uid) return "\"ok\":false,\"error\":\"a card stands in the list once\"";
+        v.push_back(w);
+    }
+    if (v.empty()) NPK.close(); else NPK.set(v, ms, E.isOpen.load() ? E.dev.load() : 0);
+    latencyFresh();
+    return cardStatCmd();
+}
+// {"cmd":"cardline"}: {"ev":"cardline","ok":b,"ms":[how much later the leader and each card have to play],"silent":the card that was not heard}
+static std::string cardLineCmd(const Msg& m) {
+    const double db = m.num("db", -20);
+    if (!(db >= -60 && db <= -6)) return "\"ok\":false,\"error\":\"db is -60 to -6\"";
+    if (E.recArmed.load() || E.recRun.load()) return "\"ok\":false,\"error\":\"a take is recording\"";
+    if (E.bouncing.load()) return "\"ok\":false,\"error\":\"an export is running\"";
+    if (!E.isOpen.load()) return "\"ok\":false,\"error\":\"no output is open\"";
+    if (NPX.working.load() || NPW.working.load() || NPK.working.load()) return "\"ok\":false,\"error\":\"it is measuring already\"";
+    std::vector<double> was;   // how much later each plays now
+    { std::lock_guard<std::mutex> g(NPK.m); was.push_back(NPK.ms); for (auto& c : NPK.cards) { if (!c->error.empty() || c->follow.state != al::follow::Follower::inStep) return "\"ok\":false,\"error\":\"not every card plays\""; was.push_back(c->want.ms); } }
+    if (was.size() < 2) return "\"ok\":false,\"error\":\"there is one card\"";
+    if (gRoomThread.joinable()) gRoomThread.join();
+    if (E.playing.load()) E.stopReq = true;
+    const bool opened = !E.inOn.load();
+    if (opened) { Msg on; on.v["on"] = "true"; if (m.has("uid")) on.v["uid"] = m.str("uid"); const std::string r = inputCmd(on); if (r.compare(0, 9, "\"ok\":true") != 0) return r; }
+    const double outR = E.rate.load(), inR = E.input.rate; const int ch = m.has("ch") ? (int)m.num("ch", 0) : 0;
+    NPK.cancel = false; NPK.working = true;
+    gRoomThread = std::thread([opened, outR, inR, ch, db, was] {
+        auto rest = [](int ms) { for (int k = 0; k < ms / 10 && !NPK.cancel.load(); k++) std::this_thread::sleep_for(std::chrono::milliseconds(10)); };
+        rest(300);
+        NPK.arm(outR, inR, ch, std::pow(10.0, db / 20));
+        for (int k = 0; k < (int)(NPK.seconds() * 100) + 200 && !NPK.done() && !NPK.cancel.load(); k++) rest(10);
+        const bool full = NPK.done(); NPK.disarm();
+        if (!NPK.cancel.load()) {
+            int which = -1; std::vector<double> t; if (full) t = NPK.measure(&which);
+            std::string l; if (t.size() == was.size()) {
+                double most = -1e9, least = 1e9; for (size_t i = 0; i < t.size(); i++) most = std::max(most, t[i] * 1000);
+                for (size_t i = 0; i < t.size(); i++) { t[i] = was[i] + most - t[i] * 1000; least = std::min(least, t[i]); }
+                for (size_t i = 0; i < t.size(); i++) l += (i ? "," : "") + jnum(std::round((t[i] - least) * 100) / 100);
+            }
+            say(std::string("{\"ev\":\"cardline\",\"ok\":") + tf(!l.empty()) + ",\"ms\":[" + l + "],\"silent\":" + std::to_string(which) + "}");
+        }
+        while (opened) {
+            std::unique_lock<std::mutex> l(E.cmdM, std::try_to_lock);
+            if (!l.owns_lock()) { if (gRoomQuit.load()) break; std::this_thread::sleep_for(std::chrono::milliseconds(10)); continue; }
+            inputIdle();
+            break;
+        }
+        NPK.working = false;
+    });
+    return "\"ok\":true,\"seconds\":" + jnum(((double)was.size() + 1) * al::follow::kSlot + .3);
 }
 // {"cmd":"roomeq","bells":"[[hz,dB,q],...]","trim":-24..0}: no bells = no correction
 static std::string roomEqCmd(const Msg& m) {
@@ -519,7 +593,7 @@ static std::string recordCmd(const Msg& m) {
         if (c0 < 0 || c1 < 0 || c0 >= E.input.channels || c1 >= E.input.channels) return "\"ok\":false,\"error\":" + jstr("track " + x.id + ": the input has " + std::to_string(E.input.channels) + " channels");
         x.c0 = c0; x.c1 = c1; x.early = t["early"].b; tr.push_back(x);
     }
-    { const DeviceInfo d = E.dev ? deviceInfo(E.dev) : DeviceInfo(); E.outLat = (double)(d.latency + d.safetyOffset + d.streamLatency + d.buffer); }
+    { const DeviceInfo d = E.dev ? deviceInfo(E.dev) : DeviceInfo(); E.outLat = (double)(d.latency + d.safetyOffset + d.streamLatency + d.buffer) + NPK.leadFrames(); }
     E.inCap = 0;   // the input's thread writes nothing while the ring is replaced
     E.inCh = std::max(1, E.input.channels);
     std::vector<float> ring((size_t)std::max(48000.0, E.input.rate) * 4 * (size_t)E.inCh, 0.f);   // 4 s of every input channel
