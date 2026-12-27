@@ -109,6 +109,7 @@ class PluginHost {
   const std::set<std::string>& formats() const { return fFormats; }    // the ones in use
   const std::vector<std::string>& more() const { return fMore; }       // folders besides the system's
   std::function<void(std::function<void(const std::string&)>)> pickFolder;  // the system's window to choose a folder
+  std::function<void()> take;                                          // opens Take to Fortuan OS; none on Fortuan OS itself
   std::function<void(std::vector<std::string>)> onMore;                // the user changed the folders
   static PluginHost* current();                                        // the app's one (the Settings page asks it)
   void setList(ScanList l);  // tests; saved to plugins.json

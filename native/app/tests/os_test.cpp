@@ -342,6 +342,30 @@ void run(Rig& r) {
   r.press("Free plug-ins…");
   check(r.until([&] { return r.find("QDelay") != nullptr; }), "the shelf is there");
   r.png("8-shelf");
+  // ---- taken along from another computer: a stick with a folder "For Fortuan OS"
+  {
+    const fs::path b = r.media / "FORTUANSWAP/For Fortuan OS";
+    put(b / "Plug-ins/Gain.vst3/Contents/x86_64-linux/Gain.so", "x");
+    put(b / "Songs/Loop idea.421", "song");
+    put(b / "free.json", "[{\"id\":\"a\",\"name\":\"Surge XT\"}]");
+    auto again = [&] { fs::remove(r.state / "drives/nvme0n1p5.json"); r.until([&] { return !r.sys->drives.of((r.media / "FORTUANSWAP").string()); }, 3); r.drive("nvme0n1p5", "FORTUANSWAP", true, true); };
+    again();
+    check(r.says("From your other computer: 1 plug-in, 1 song"), "a card says what was taken along");
+    check(!r.find("Linux version", true), "free ones are not offered: that is off");
+    r.png("8b-bag");
+    r.press("Bring in");
+    check(r.until([&] { return fs::exists(r.home / "Songs/Loop idea.421") && fs::exists(r.home / "Plug-ins/Gain.vst3"); }), "Bring in copies both");
+    again();
+    r.settle(.6);
+    check(!r.find("From your other computer", true), "the same things are not asked about twice");
+    r.press("Offer free ones from my Mac");
+    check(r.says("Surge XT has a free Linux version. Get it?"), "switched on, it asks");
+    r.png("8c-free");
+    r.press("Get");
+    check(r.says("Surge XT is here now"), "and gets it after a yes");
+    fs::remove(r.state / "drives/nvme0n1p5.json");
+    r.until([&] { return !r.sys->drives.of((r.media / "FORTUANSWAP").string()); }, 3);
+  }
   r.press("Get");
   check(r.says("QDelay is here now"), "one is fetched");
   r.sys->openShelf();
