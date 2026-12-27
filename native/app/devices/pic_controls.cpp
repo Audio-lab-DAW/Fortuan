@@ -282,7 +282,9 @@ void PicControls::place() {
   const SkSize size{bounds().width(), bounds().height()};
   if (size != fSize) { fSize = size; fLine = line(); fPillAt = {0, -1}; }  // (it stays where it is while a value moves)
   const float W = size.width(), H = size.height(), right = W - (fP->wantsLive() ? 20 : 6);
-  std::vector<SkRect> used{SkRect::MakeLTRB(W - kTwinW, 0, W, 34)};
+  const bool mir = fP->mirrored();  // the twin button stands at the top left then
+  const float x0 = mir ? kTwinW : 6, x1 = mir ? right : W - kTwinW;  // the top line's room beside it
+  std::vector<SkRect> used{mir ? SkRect::MakeLTRB(0, 0, kTwinW, 34) : SkRect::MakeLTRB(W - kTwinW, 0, W, 34)};
   // the picture's own grab points stay free where there is room
   std::vector<Anchor> a;
   std::vector<SkPoint> clear;
@@ -304,10 +306,10 @@ void PicControls::place() {
   // the preset pill, top left; "More" beside it
   const float more = fOnPic ? 44 : 0, pill = std::min(fP->def().type == "eq" ? 46.f : 150.f, W - kTwinW - 8 - 34 - more);  // (the EQ writes its band beside it)
   const float bar = (fP->presetCount() ? 32 + pill : 0) + more;
-  float x = 6, y = 6;
+  float x = x0, y = 6;
   if (int least = fPillAt.y() < 0 ? covers(SkRect::MakeXYWH(x, y, bar, 22)) : 0) {  // the first place that covers none, else the fewest
     for (float ty : {6.f, H - 28})
-      for (float tx = 6; tx + bar <= (ty < 34 ? W - kTwinW : right); tx += 8)
+      for (float tx = ty < 34 ? x0 : 6; tx + bar <= (ty < 34 ? x1 : right); tx += 8)
         if (const int n = covers(SkRect::MakeXYWH(tx, ty, bar, 22)); n < least && (ty < 34 || fOnPic)) { least = n; x = tx; y = ty; }
   }
   if (fPillAt.y() >= 0) { x = fPillAt.x(); y = fPillAt.y(); }

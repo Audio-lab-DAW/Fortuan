@@ -317,6 +317,7 @@ double flyTail(const DeviceDef& d, const DeviceState& s) { return std::min(12., 
 
 
 // ================================================================================================= Throat: a head cut open from the side, as wide everywhere as the tube that sounds
+// Head is worked out looking right; the picture shows it mirrored, looking left at the parameters (Ilja, 27 Dec 2026; InstPic::mirror)
 constexpr SkColor kHeadGround = 0xff150f14, kFlesh = 0xff5a3531, kInside = 0xff0d0709, kTongue = 0xfff08a7a, kTooth = 0xfff3efe8, kMoist = 0xffffd2ca;  // colour: flesh and teeth, the same picture in every theme (the ground goes through wellGround)
 namespace tr = al::tract;
 
@@ -335,6 +336,7 @@ struct Head {
   SkPoint up(double u) const { double x, y, a, b; wall(u, x, y, a, b); return at(x, y); }
   SkPoint low(double u, double cm) const { double x, y, a, b; wall(u, x, y, a, b); return at(x + a * cm * .072, y + b * cm * .072); }
   SkPoint tongue(double front, double open) const { return at(.47 + .27 * front, .43 + .19 * open); }
+  SkPoint seen(SkPoint p) const { return {w - p.x(), p.y()}; }  // where it stands in the picture, and from there back
   float t0() const { return 40; }
   float t1() const { return w - 40; }
 };
@@ -354,6 +356,9 @@ void drawMouth(SkCanvas* c, const PicArgs& a, const Head& H, const tr::Mouth& m,
   double w[tr::NS];
   tr::widths(m, w, tr::NS);
   const float s = H.s;
+  SkAutoCanvasRestore keep(c, true);
+  c->translate(H.w, 0);
+  c->scale(-1, 1);
   // the head
   SkPathBuilder b;
   b.moveTo(H.at(.17, 1.02)).cubicTo(H.at(.17, .82), H.at(.02, .66), H.at(.05, .36)).cubicTo(H.at(.08, .04), H.at(.42, -.06), H.at(.70, .02)).cubicTo(H.at(.86, .06), H.at(.87, .14), H.at(.90, .22)).lineTo(H.at(.995, .335)).quadTo(H.at(1.0, .375), H.at(.93, .385));
@@ -412,9 +417,8 @@ void mouthWords(SkCanvas* c, const PicArgs& a, const tr::Mouth& m, double cm, Sk
   q.lips = std::max(q.lips, .12);  // closed lips have no vowel
   const int n = tr::resonances(q, tr::kCm, F, 2);
   if (n < 2) return;
-  text(c, a, a.heard && a.heard->rep(10) > .7 ? std::string(vowelOf(F[0], F[1])) + ", copied" : vowelOf(F[0], F[1]), 12, 26, white(.85f), 20);
-  text(c, a, fmt("%.0f  %.0f Hz", F[0] * tr::kCm / cm, F[1] * tr::kCm / cm), 12, 40, white(.5f), 9);
-  (void)z;
+  text(c, a, a.heard && a.heard->rep(10) > .7 ? std::string(vowelOf(F[0], F[1])) + ", copied" : vowelOf(F[0], F[1]), z.width() - 12, 26, white(.85f), 20, 2);
+  text(c, a, fmt("%.0f  %.0f Hz", F[0] * tr::kCm / cm, F[1] * tr::kCm / cm), z.width() - 12, 40, white(.5f), 9, 2);
 }
 void throatPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   V v{a.d, a.s};
@@ -453,17 +457,18 @@ void throatHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const Pic
   const tr::Mouth m = mouthOf(v);
   double w[tr::NS];
   tr::widths(m, w, tr::NS);
-  const SkPoint t = H.tongue(m.front, m.open);
-  o.push_back(handle("tongue", t.x(), t.y(), kTooth, "Tongue", {"front", "open"}, [H](DeviceState& s, SkPoint q, SkPoint) {
+  const SkPoint t = H.seen(H.tongue(m.front, m.open));
+  o.push_back(handle("tongue", t.x(), t.y(), kTooth, "Tongue", {"front", "open"}, [H](DeviceState& s, SkPoint at, SkPoint) {
+    const SkPoint q = H.seen(at);
     s.v["front"] = clampd(std::round(((q.x() - H.x0) / H.s - .47) / .27 * 100), 0, 100);
     s.v["open"] = clampd(std::round(((q.y() - H.y0) / H.s - .43) / .19 * 100), 0, 100);
   }));
-  const SkPoint l = H.low(1, w[tr::NS - 1]);
+  const SkPoint l = H.seen(H.low(1, w[tr::NS - 1]));
   const double lips = v("lips", 55), tip = v("tip"), nose = v("nose"), cm = v("size", 16);
-  o.push_back(handle("lips", l.x() + 5, l.y() + 4, kMoist, "Lips " + pct(lips), {"lips"}, [=](DeviceState& s, SkPoint, SkPoint q) { s.v["lips"] = clampd(std::round(lips + q.y() / H.s * 420), 0, 100); }));
-  const SkPoint p = H.low(.86, w[(int)(.86 * tr::NS)]);
-  o.push_back(handle("tip", p.x(), p.y(), kMoist, "Tongue tip " + pct(tip), {"tip"}, [=](DeviceState& s, SkPoint, SkPoint q) { s.v["tip"] = clampd(std::round(tip + (1.2f * std::max(0.f, -q.x()) - q.y()) / H.s * 600), 0, 100); }));
-  const SkPoint n = H.at(.39 + .035 * m.nose, .37 + .07 * m.nose);
+  o.push_back(handle("lips", l.x() - 5, l.y() + 4, kMoist, "Lips " + pct(lips), {"lips"}, [=](DeviceState& s, SkPoint, SkPoint q) { s.v["lips"] = clampd(std::round(lips + q.y() / H.s * 420), 0, 100); }));
+  const SkPoint p = H.seen(H.low(.86, w[(int)(.86 * tr::NS)]));
+  o.push_back(handle("tip", p.x(), p.y(), kMoist, "Tongue tip " + pct(tip), {"tip"}, [=](DeviceState& s, SkPoint, SkPoint q) { s.v["tip"] = clampd(std::round(tip + (1.2f * std::max(0.f, q.x()) - q.y()) / H.s * 600), 0, 100); }));
+  const SkPoint n = H.seen(H.at(.39 + .035 * m.nose, .37 + .07 * m.nose));
   o.push_back(handle("nose", n.x(), n.y(), kMoist, "Nose " + pct(nose), {"nose"}, [=](DeviceState& s, SkPoint, SkPoint q) { s.v["nose"] = clampd(std::round(nose + q.y() / H.s * 900), 0, 100); }));
   const float len = H.t1() - H.t0();
   o.push_back(handle("size", H.t0() + len * (float)(std::log(cm / 5) / std::log(10.)), H.base + 11, kTooth, fmt("Size %.1f cm", cm), {"size"}, [=](DeviceState& s, SkPoint, SkPoint q) { s.v["size"] = clampd(std::round(cm * std::pow(10., q.x() / len) * 10) / 10, 5, 50); }));
@@ -490,6 +495,7 @@ void addPics7(std::map<std::string, InstPic>& o) {
 
   InstPic& th = o["thrt"];
   th.width = 330;
+  th.mirror = true;
   th.paint = throatPaint;
   th.handles = throatHandles;
   th.move = throatMove;
@@ -500,6 +506,7 @@ void addPics7(std::map<std::string, InstPic>& o) {
 void throatFxPic(std::map<std::string, InstPic>& o) {
   InstPic& th = o["thrt"];
   th.width = 330;
+  th.mirror = true;
   th.paint = throatPaint;
   th.handles = throatHandles;
   th.move = throatMove;

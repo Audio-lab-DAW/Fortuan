@@ -114,6 +114,7 @@ struct InstPic {
   std::string (*code)(const DeviceState&) = nullptr;
   bool (*fromCode)(DeviceState&, const std::string& text, std::vector<std::string>& keys) = nullptr;
   double (*tail)(const DeviceDef&, const DeviceState&) = nullptr;  // seconds it goes on moving after a note's end; null: its release
+  bool mirror = false;   // the picture stands right of the parameters, not left (Throat: its mouth looks at them)
 };
 void addPics2(std::map<std::string, InstPic>& o);  // FX, Percussion, Plant, Sampler, Wavetable, Bounce (inst_pics2.cpp)
 void addPics3(std::map<std::string, InstPic>& o);  // Emit, Vector Grain, Vector FM, Orbit (inst_pics3.cpp)
