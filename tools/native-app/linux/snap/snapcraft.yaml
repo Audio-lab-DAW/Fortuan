@@ -27,7 +27,7 @@ apps:
     desktop: usr/share/applications/com.fortuan.Fortuan.desktop
     common-id: com.fortuan.Fortuan
     extensions: [gnome]
-    plugs: [audio-playback, audio-record, alsa, home, removable-media, network, screen-inhibit-control]
+    plugs: [audio-playback, audio-record, alsa, home, removable-media, network, network-bind, screen-inhibit-control]
     environment:
       ALSA_CONFIG_PATH: $SNAP/asound.conf
       ALSA_PLUGIN_DIR: $SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/alsa-lib

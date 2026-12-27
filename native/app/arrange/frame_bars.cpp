@@ -1111,6 +1111,29 @@ void MidiLights::paint(SkCanvas* c, const Ctx& x) {
   }
 }
 
+void LinkSign::show(int others, bool waits) {
+  if (others == fOthers && waits == fWaits) return;
+  fOthers = others;
+  fWaits = waits;
+  invalidate();
+}
+
+void LinkSign::paint(SkCanvas* c, const Ctx& x) {
+  const SkRect b = bounds();
+  const bool flat = x.th.flat, hot = hovered();
+  const SkColor quiet = flat ? (hot ? x.th.lab : x.th.mut) : pageC(hot ? 0xffc9ccd4 : 0xff8a8f9c), ink = flat ? x.th.ink : pageC(0xffffffff);
+  const SkColor on = fWaits ? pageC(0xfff5c542) : fOthers ? pageC(0xff3ecf8e) : quiet;
+  const float y = b.centerY();
+  SkPaint line = fillP(withAlpha(on, fOthers ? 1.f : 0.45f));
+  line.setStyle(SkPaint::kStroke_Style);
+  line.setStrokeWidth(1.5f);
+  c->drawLine(8, y, 18, y, line);
+  c->drawCircle(7, y, 3.2f, fillP(fOthers ? on : quiet));
+  if (fOthers) c->drawCircle(19, y, 3.2f, fillP(on));
+  else c->drawCircle(19, y, 2.8f, line);  // nobody there yet: an empty ring
+  utf8::draw(c, fOthers > 9 ? "9+" : std::to_string(fOthers), 25, y + 3.8f, x.text.inter(flat ? 400 : 500, 11), fillP(fOthers ? ink : quiet));
+}
+
 bool CpuMeter::pointer(const PointerEvent& e, SkPoint p) {
   const bool on = arrowRect().contains(p.x(), p.y());
   if (on != fHotArrow) { fHotArrow = on; invalidate(); }
@@ -1822,6 +1845,9 @@ void ArrangeScreen::buildBottom() {
   fMidiLights = bar->add<MidiLights>();
   fMidiLights->tip = "MIDI In / Out: lights when MIDI comes in or goes out. Click: Controllers and MIDI mappings";
   fMidiLights->onClick = [this] { if (runCmd) runCmd("ctl.mappings"); };
+  fLinkSign = bar->add<LinkSign>();
+  fLinkSign->tip = "Ableton Link: how many others play in time with you. Yellow: Play waits for the bar. Click: its window";
+  fLinkSign->onClick = [this] { if (runCmd) runCmd("link.panel"); };
   // the master's spectrum, small and live: a click opens the analyser (Ilja's pick, 27 Dec 2026)
   auto* mini = fSpecMini = bar->add<AnaMini>(analysers, [this] { miniSpectrum(); });
   mini->tip = "Spectrum of the Master, live. Click: the analyser, large and over everything";
@@ -1942,6 +1968,7 @@ void ArrangeScreen::buildBottom() {
     bar->folds.push_back(std::move(f));
   }
   away({fMidiLights}, MidiLights::kW + 4);
+  away({fLinkSign}, LinkSign::kW + 4);
   away({fCpu}, CpuMeter::kWide + 4);
   away({gl}, 54);
   away({gk}, 62);
@@ -1954,7 +1981,7 @@ void ArrangeScreen::buildBottom() {
   //   centre: the loop's ends, the transport with the automation beside Play and Record, tempo, position, the Mixer and
   //           beside it the loudness, which belongs to it (Ilja, 24 Dec 2026)
   //   right: the keyboard piano first, then Low latency mode, CPU
-  bar->orderChildren({logo, ai, bar->gapL, gc, fLocL, fLocR, gt, ga, tbox, fClock, gx, gl, bar->gapR, gk, gs, fMidiLights, mini, fCpu});
+  bar->orderChildren({logo, ai, bar->gapL, gc, fLocL, fLocR, gt, ga, tbox, fClock, gx, gl, bar->gapR, gk, gs, fLinkSign, fMidiLights, mini, fCpu});
   for (auto& k : bar->children()) fBarBuilt.push_back(k.get());
   // what can be hidden and renamed, by the old app's names (bar_menus.cpp)
   barControl("transport.logo", "Fortuan menu button", logo, 36, true, logo);
@@ -1978,6 +2005,7 @@ void ArrangeScreen::buildBottom() {
   barControl("transport.tempo", "tempo box", fTempo, 92, false, nullptr, true);
   barControl("transport.mixer", "Mixer button", mx, 76, false, mx, true);
   barControl("transport.midi", "MIDI In / Out lights", fMidiLights, MidiLights::kW, false, fMidiLights);
+  barControl("transport.link", "Ableton Link sign", fLinkSign, LinkSign::kW, false, fLinkSign);
   barControl("transport.performance", "performance meter", fCpu, CpuMeter::kWide, true, fCpu);
   barControl("transport.clock", "position and clock", fClock, ArrClock::kWide);
   barControl("top.backToAutomation", "Back to automation button", back, 42, false, back, true);
@@ -1990,7 +2018,7 @@ void ArrangeScreen::buildBottom() {
   barControl("transport.loudness", "loudness box", lb, 48, true, nullptr, true);
   for (auto& k : fBarControls) if (k.id == "transport.play" || k.id == "top.backToAutomation" || k.id == "track.recordAutomation" || k.id == "transport.latency" || k.id == "transport.spectrum" || k.id == "transport.live" || k.id == "transport.spectrumMini") k.rename = false;  // their text is a state, or the very small name under an icon
   for (auto& k : fBarControls) if (k.id == "transport.spectrum") { k.off = true; k.view->setHidden(true); }
-  for (auto& k : fBarControls) if (k.id == "transport.midi") { k.gone = true; k.rename = false; k.view->setHidden(true); }  // until a MIDI device is on
+  for (auto& k : fBarControls) if (k.id == "transport.midi" || k.id == "transport.link") { k.gone = true; k.rename = false; k.view->setHidden(true); }  // until a MIDI device is on
   gs->width(partsLive ? 64 + 36 + 2 : 64 + 2);
   lat->first = true;
   ga->sync(true);

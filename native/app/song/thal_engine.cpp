@@ -176,6 +176,18 @@ class ThalEngine : public Engine {
     for (auto& e : ev) out.push_back({e.ns, std::move(e.bytes)});
     return n;
   }
+  void linkSet(const LinkWant& w) override { thal::linkSet({w.on, w.startStop, w.bpm, w.bar, w.offsetMs}); }
+  LinkNow linkNow() override {
+    const thal::LinkNow n = thal::linkNow();
+    LinkNow r;
+    r.can = n.can; r.on = n.on; r.playing = n.playing; r.held = n.held; r.peers = n.peers;
+    r.bpm = n.bpm; r.beat = n.beat; r.waitBeats = n.waitBeats; r.offMs = n.offMs;
+    return r;
+  }
+  void linkFollowed(double bpm) override { thal::linkFollowed(bpm); }
+  void linkFresh() override { thal::linkFresh(); }
+  void linkJoinStart() override { thal::linkJoinStart(); }
+  void linkTempo(double bpm) override { thal::linkTempo(bpm); }
   void play(double beat) override { postOf([beat = fMap.line(beat)] { thal::play(std::max(0.0, beat)); }); restartPass(); }
   void playIn(double beat, double inMs) override { lastCountInMs = inMs; postOf([beat = fMap.line(beat), inMs] { thal::play(std::max(0.0, beat), std::max(0.0, inMs)); }); restartPass(); }
   void stop() override { post([] { thal::stop(); }); }

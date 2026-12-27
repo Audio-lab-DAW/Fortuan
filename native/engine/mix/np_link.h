@@ -81,8 +81,8 @@ struct Sync {
     static constexpr double FAR = 0.040, FROM = 0.0005, TO = 0.00005, FASTEST = 0.006, HEAD = 0.025;   // seconds; FASTEST: of the speed (10 cents)
     // what the app sets (any thread)
     std::atomic<Session*> session{nullptr}; std::atomic<bool> on{false}, joinStart{false}, fresh{false};
-    std::atomic<double> bar{4}, offsetMs{0}, follow[4] = {}; std::atomic<uint32_t> followN{0};
-    void followed(double bpm) { follow[followN.fetch_add(1) % 4].store(bpm); }
+    std::atomic<double> bar{4}, offsetMs{0}, follow[32] = {}; std::atomic<uint32_t> followN{0};
+    void followed(double bpm) { follow[followN.fetch_add(1) % 32].store(bpm); }
     // what the app reads
     std::atomic<double> waitBeats{0}, offMs{0}; std::atomic<uint64_t> slips{0}, jumps{0}, blocks{0}; std::atomic<bool> held{false};
 

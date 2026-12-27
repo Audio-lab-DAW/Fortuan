@@ -444,6 +444,17 @@ class Engine {
   struct SyncMsg { int64_t ns = 0; std::vector<unsigned char> bytes; };
   virtual void syncOut(bool on, bool clock, bool mtc, double fps) { (void)on; (void)clock; (void)mtc; (void)fps; }
   virtual size_t syncDrain(std::vector<SyncMsg>& out) { (void)out; return 0; }
+  // Ableton Link (native/engine/thalamus/thalamus.h has the whole story): the song keeps tempo and beat with others on this network.
+  // Without a sound engine nothing is there; tests put what the others do into `linkSim`
+  struct LinkWant { bool on = false, startStop = false; double bpm = 120, bar = 4, offsetMs = 0; } linkWant;
+  struct LinkNow { bool can = false, on = false, playing = false, held = false; int peers = 0; double bpm = 0, beat = 0, waitBeats = 0, offMs = 0; } linkSim;
+  int linkJoins = 0;
+  virtual void linkSet(const LinkWant& w) { linkWant = w; if (linkSim.can) { if (w.on && !linkSim.on && !linkSim.peers) linkSim.bpm = w.bpm; linkSim.on = w.on; } }
+  virtual LinkNow linkNow() { return linkSim; }
+  virtual void linkFollowed(double bpm) { (void)bpm; }                    // before the song gets the session's tempo
+  virtual void linkFresh() {}                                             // another song was opened
+  virtual void linkJoinStart() { ++linkJoins; }                           // before a Play that somebody else pressed
+  virtual void linkTempo(double bpm) { if (linkSim.on) linkSim.bpm = bpm; }  // the song's tempo, to the others
   // task NTE: Sing to notes. hear opens or closes the microphone (uid "" = the default input); hearTake appends what it heard
   // since the last call, mono, in blocks with the song beat heard at each block's start (NAN = the song stands still), and
   // returns the rate. Here, without a sound card, tests put the sound into `heard`.

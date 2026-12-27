@@ -341,6 +341,11 @@ jobs:
           set -o pipefail
           build/fortuan_native_ngp8_test --out nui-out/ngp8 --engine | tee ngp8.txt
           { echo "### Linux racks, pitch, sync, computer sound"; echo; echo '```'; grep -v '^ok' ngp8.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Ableton Link in the app (tempo, Play and Stop with others)
+        run: |
+          set -o pipefail
+          build/fortuan_native_link_test --out nui-out/link | tee link.txt
+          { echo "### Linux Ableton Link"; echo; echo '```'; grep -v '^ok' link.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Mix check windows and fair compare (engine and app)
         run: |
           set -o pipefail
@@ -629,6 +634,7 @@ jobs:
           build/Release/fortuan_native_windowtop_test.exe --out nui-out/windowtop || bad="$bad windowtop"
           build/Release/fortuan_native_settings_test.exe --out nui-out/settings || bad="$bad settings"
           build/Release/fortuan_native_energy_test.exe --out nui-out/energy || bad="$bad energy"
+          build/Release/fortuan_native_link_test.exe --out nui-out/link || bad="$bad link"
           build/Release/fortuan_native_layout_test.exe --out nui-out/layout --part controls || bad="$bad layout"
           build/Release/fortuan_native_devices_test.exe --out nui-out/devices --ids docs/ids-devices.txt || bad="$bad devices"
           build/Release/fortuan_native_plugins_test.exe --out nui-out/plugins || bad="$bad plugins"

@@ -659,6 +659,7 @@ void install(AppCore& app) {
   installSongKey(app, C);
   installVoices(app, C);
   installSync(app, C);
+  installLink(app, C);
   installRecComputer(app, C);
 }
 

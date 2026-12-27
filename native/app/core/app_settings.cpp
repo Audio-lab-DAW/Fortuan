@@ -785,6 +785,7 @@ void AppCore::wireSettings() {
     if (id == "energy.sign" && p.flag(id) == (p.text("ui.hide.top.energy") == "1")) fArr->hideControl("top.energy", !p.flag(id));
     else if (id == "ui.hide.top.energy" && p.flag("energy.sign") == (p.text(id) == "1")) p.set("energy.sign", frame::Json(p.text(id) != "1"));
     if (id == "midi.sync.out") midiLightsPlace();
+    if (id.rfind("link.", 0) == 0) rest::linkApply(*this);
   });
   fCtl->hub().onMidi = [this](bool out) { if (!out) fEnergy.touched(); fArr->midiLight(out); };
   fCtl->hub().appPaint[&fCtl] = [this] { midiLightsPlace(); };
