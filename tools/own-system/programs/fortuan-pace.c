@@ -1,10 +1,12 @@
 // fortuan-pace: how fast the computer runs. Full speed from the first touch, note or played bar on, and while anything works
 // hard; a while after all of that has ended the processor and the graphics chip may slow down, so that a song that only
 // stands on the screen makes no heat. Never while Fortuan plays or records. No programs are started, nothing is polled that can be waited for.
-//   says "busy"          Fortuan plays or records (native/app/os/heat.cpp writes /run/fortuan/pace.d/say)
+//   says "busy"          Fortuan plays or records (native/app/bench/heat.h writes /run/fortuan/pace.d/say)
+//   says "busy live"     Live is on: also PACE=quiet has the normal limit then
 //   says "test <a> <b>"  the heat test holds one setting: a = processor full|even|rest, b = graphics auto|core|low
 // While "test" stands there, /run/fortuan/heat is written once a second: sums since the start and the readings now.
 //   PACE=full in data/settings.env: always full speed (but the heat test still tries the others), and the firmware's own heat limits stay.
+//   PACE=quiet: the same as without it, but the processor may take less power, also while playing. A change: restart fortuan-pace.service.
 #define _GNU_SOURCE
 #include <alsa/asoundlib.h>
 #include <fcntl.h>
@@ -67,13 +69,17 @@ static void graphics(const char* how) {   // "core": only the chip's own clock g
   put(GPU "power_dpm_force_performance_level", !strcmp(how, "core") ? "manual" : how);
   if (!strcmp(how, "core")) put(GPU "pp_dpm_sclk", "0");
 }
-// The MacBook's firmware lets a 45 W processor take 100 W for as long as it likes. Here: what the chip is made for, and a
-// quarter more for short work. Only ever lowered.
-static void heatLimit(void) {
+// The MacBook's firmware lets a 45 W processor take 100 W for as long as it likes. "normal": what the chip is made for, and
+// a quarter more for short work. "quiet": 25 W and 35 W of its 45, so that the fans have less to do. "firmware": as it came.
+// Never above what the firmware had set; that is kept in /run/fortuan/pace.was for a later start of this program.
+static void heatLimit(const char* how) {
+  static char last[12] = "";
   glob_t g;
-  if (glob("/sys/class/powercap/intel-rapl*:0", 0, NULL, &g)) return;
+  if (!strcmp(how, last) || glob("/sys/class/powercap/intel-rapl*:0", 0, NULL, &g)) return;
+  snprintf(last, sizeof last, "%s", how);
+  mkdir("/run/fortuan/pace.was", 0755);
   for (size_t i = 0; i < g.gl_pathc; i++) {
-    char at[300], name[40]; long long made = -1;
+    char at[300], name[40], kept[300]; long long made = -1;
     snprintf(at, sizeof at, "%s/name", g.gl_pathv[i]);
     if (!word(at, name, sizeof name) || strncmp(name, "package", 7)) continue;
     snprintf(at, sizeof at, "%s/constraint_0_max_power_uw", g.gl_pathv[i]); made = num(at);
@@ -81,10 +87,17 @@ static void heatLimit(void) {
     for (int c = 0; c < 2; c++) {
       snprintf(at, sizeof at, "%s/constraint_%d_name", g.gl_pathv[i], c);
       if (!word(at, name, sizeof name)) continue;
-      const long long to = !strcmp(name, "long_term") ? made : !strcmp(name, "short_term") ? made * 5 / 4 : -1;
+      const int lng = !strcmp(name, "long_term");
+      if (!lng && strcmp(name, "short_term")) continue;
       snprintf(at, sizeof at, "%s/constraint_%d_power_limit_uw", g.gl_pathv[i], c);
+      snprintf(kept, sizeof kept, "/run/fortuan/pace.was/%s-%d", strrchr(g.gl_pathv[i], '/') + 1, c);
       const long long was = num(at);
-      if (to < 0 || was <= to) continue;
+      long long first = num(kept);
+      if (was <= 0) continue;
+      if (first <= 0) { FILE* f = fopen(kept, "w"); if (!f) continue; fprintf(f, "%lld\n", was); fclose(f); first = was; }
+      long long to = !strcmp(how, "firmware") ? first : !strcmp(how, "quiet") ? (lng ? made * 5 / 9 : made * 7 / 9) : lng ? made : made * 5 / 4;
+      if (to > first) to = first;
+      if (was == to) continue;
       char t[32]; snprintf(t, sizeof t, "%lld", to); put(at, t);
       printf("processor, %s: %lld W, was %lld W\n", name, num(at) / 1000000, was / 1000000);
     }
@@ -202,9 +215,9 @@ int main(void) {
   setvbuf(stdout, NULL, _IOLBF, 0);
   const char* set = getenv("PACE");
   const char* rests = getenv("PACE_AFTER"); const double kAfter = rests ? atof(rests) : 20;   // seconds without use until it may rest
-  const int always = set && !strcmp(set, "full");
-  processor("full"); graphics("auto");
-  if (always) puts("PACE=full: always full speed"); else heatLimit();
+  const int always = set && !strcmp(set, "full"), quiet = set && !strcmp(set, "quiet");
+  heatLimit(always ? "firmware" : quiet ? "quiet" : "normal"); processor("full"); graphics("auto");
+  if (always) puts("PACE=full: always full speed");
   mkdir(SAY, 0755); if (chown(SAY, 1000, 1000)) {}
   unlink("/run/fortuan/heat");
   char say[64];
@@ -214,7 +227,7 @@ int main(void) {
   inotify_add_watch(came, "/dev/input", IN_CREATE | IN_DELETE);
   openControllers(); openInputs();
   double used = now(), testAt = 0, lookAt = 0, scanAt = 0, load = 0;
-  int busy = word(SAY "/say", say, sizeof say) && !strncmp(say, "busy", 4), test = 0, full = 1;
+  int busy = word(SAY "/say", say, sizeof say) && !strncmp(say, "busy", 4), live = busy && strstr(say, "live"), test = 0, full = 1;
   char a[8], b[8];
   worked();
   for (;;) {
@@ -226,6 +239,7 @@ int main(void) {
       if (load > kWorks || (full && load > kQuiet)) used = t;
       if (test) measure(load);
     }
+    heatLimit(always ? "firmware" : quiet && !live && !test ? "quiet" : "normal");
     const int want = always || busy || t - used < kAfter;
     if (test) { processor(a); graphics(b); full = 1; used = t; }
     else {
@@ -247,7 +261,7 @@ int main(void) {
     if (drain(came)) scanAt = now() + 0.5;
     if (drain(note)) {
       word(SAY "/say", say, sizeof say);
-      busy = !strncmp(say, "busy", 4); test = 0; used = now();
+      busy = !strncmp(say, "busy", 4); live = busy && strstr(say, "live"); test = 0; used = now();
       if (sscanf(say, "test %7s %7s", a, b) == 2 && (!strcmp(a, "full") || !strcmp(a, "even") || !strcmp(a, "rest")) && (!strcmp(b, "auto") || !strcmp(b, "core") || !strcmp(b, "low"))) { test = 1; testAt = now(); }
     }
   }

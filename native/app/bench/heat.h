@@ -7,7 +7,7 @@ namespace fn::bench {
 
 bool fortuanOS();                    // this is Fortuan OS
 bool paceThere();                    // and fortuan-pace runs (it may start after Fortuan)
-void paceSay(const std::string& w);  // "busy" = plays or records, "" = not; "test <processor> <graphics>" = hold this setting
+void paceSay(const std::string& w);  // "busy" = plays or records, "busy live" = Live is on, "" = neither; "test <processor> <graphics>" = hold this setting
 
 // what it has read so far: sums since it began to measure, and what is now. Below 0 = this computer does not say
 struct Heat {
