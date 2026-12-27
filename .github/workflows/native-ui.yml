@@ -114,6 +114,10 @@ jobs:
         run: |
           build/fortuan_native_settings_test --out nui-out/settings | tee settings.txt
           { echo "### Linux settings"; echo; echo '```'; tail -3 settings.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Energy saver (what it switches, the battery, the leaf, the playhead between two pictures)
+        run: |
+          build/fortuan_native_energy_test --out nui-out/energy | tee energy.txt
+          { echo "### Linux energy saver"; echo; echo '```'; tail -3 energy.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Arrangement (stage 6) - Fractals with its vocals, drawn, played on the test clock, zoomed, muted
         run: |
           cmake --build build --target almodel
@@ -599,6 +603,7 @@ jobs:
           build/Release/fortuan_native_glass_test.exe --out nui-out/glass || bad="$bad glass"
           build/Release/fortuan_native_windowtop_test.exe --out nui-out/windowtop || bad="$bad windowtop"
           build/Release/fortuan_native_settings_test.exe --out nui-out/settings || bad="$bad settings"
+          build/Release/fortuan_native_energy_test.exe --out nui-out/energy || bad="$bad energy"
           build/Release/fortuan_native_layout_test.exe --out nui-out/layout --part controls || bad="$bad layout"
           build/Release/fortuan_native_devices_test.exe --out nui-out/devices --ids docs/ids-devices.txt || bad="$bad devices"
           build/Release/fortuan_native_plugins_test.exe --out nui-out/plugins || bad="$bad plugins"
