@@ -237,7 +237,7 @@ float ArrangeScreen::rowHeight(int t) const {
   if (fPicMove.on && fPicMove.hs1.size() == fSong->tracks.size()) return std::round(fPicMove.hs0[(size_t)t] + (fPicMove.hs1[(size_t)t] - fPicMove.hs0[(size_t)t]) * fPicMove.k);
   if (!fPicMove.on && rowGone(t)) return 0;
   float h = collapsed ? 24.f : fSong->tracks[t].bus ? fV.groupH : fV.rowH;  // task WLP2: collapse = thin rows
-  if (!hdrShow[HdrButtons] && h > 60 && hdr.norm.classic()) h -= 19;  // task WLP: no button row under the volume: shorter tracks
+  if (!hdrShow[HdrButtons] && h > (flatLook() ? 50 : 60) && hdr.norm.classic()) h -= flatLook() ? TrackLook::kSigns : 19;  // task WLP: no button row under the volume: shorter tracks
   if (!collapsed) h = std::round(h * fV.scale);
   if (fPicMove.on && t == fPicMove.row) return std::round(fPicMove.h0 + (fPicMove.h1 - fPicMove.h0) * fPicMove.k);
   if (fPicMove.on && t == fPicMove.row2) return std::round(fPicMove.h20 + (fPicMove.h21 - fPicMove.h20) * fPicMove.k);
@@ -1227,8 +1227,20 @@ float ArrangeScreen::zoomX(float mouse) const {
   const float x = float((beatNow() - fV.x0) * fV.ppb);
   return x >= 0 && x <= fTimeline->frame().width() ? x : mouse;
 }
+void ArrangeScreen::densityAgain() { setDensity(fDensity); }
+void ArrangeScreen::setHeadWidth(float w) {
+  w = std::round(std::clamp(w, TrackLook::kNarrow, TrackLook::kWide));
+  if (w == fHeadW) return;
+  fHeadW = w;
+  fLeftV->width(w + kHeadEdge);
+  fLeftV->parent()->relayout();
+  setFoot(fFootH);  // the arrangement goes on behind the tracks: as far as they reach now
+  invalidate();
+}
 void ArrangeScreen::setDensity(const std::string& id) {
-  const float h = id == "roomy" ? 117.f : id == "today" ? 96.f : 74.f, was = fV.rowH;
+  fDensity = id;
+  // dense: the flat look's smaller header (track_look.h) or the older one
+  const float h = id == "roomy" ? 117.f : id == "today" ? 96.f : flatLook() ? TrackLook::kRow : 74.f, was = fV.rowH;
   if (h == was) return;
   fV.rowH = fV.groupH = h;
   // tracks somebody made taller or lower keep their height; a height that comes from zooming like a picture goes along
@@ -1804,6 +1816,8 @@ bool ArrangeScreen::tick(double now) {
     }
     if (redTail && !pl) fMixerTail = true;
     if (changed) { ++stats.meterUpdates; fHeaders->peaksIn(); }
+    // the load line under a track's picture (Settings > Look > Tracks): the Mixer's reading, twice a second, only while the song plays
+    if (TrackLook::load && pl && flatLook() && fMixer->impact.step(now)) fHeaders->loadsChanged();
     if (fSongOv->isOpen()) fHeaders->metersBehind |= changed;
     else if (changed || fHeaders->metersBehind) fHeaders->metersChanged();
     if (onMeters) onMeters(fBeat, pl, lines && !m.empty() ? &m : nullptr);  // task NGP: clip log, idle listening
@@ -2523,6 +2537,7 @@ SkRect ArrHeaders::nameRect(int t) const {
   }
   if (isThin(t)) return thin(t).name;
   const float y = fS->fRowY[t] - fS->fV.y0, nx = fS->hdrShow[ArrangeScreen::HdrPicture] ? iconRect(t).right() + 6 : contentX(t) + 4;
+  if (flatLook()) return SkRect::MakeLTRB(nx - 2, y + TrackLook::kGap, buttonRect(t, 0).left() - 2, y + TrackLook::kGap + TrackLook::kTop + TrackLook::kButton + 3);
   return SkRect::MakeLTRB(nx - 2, y + 3, buttonRect(t, 0).left() - 3, y + std::min(fS->rowHeight(t), 25.f));
 }
 SkRect ArrHeaders::instrumentRect(int t) const {
@@ -2554,6 +2569,7 @@ SkRect ArrHeaders::gridRect(int t, int part) const {
   const SkRect r = SkRect::MakeXYWH(0, fS->fRowY[t] - fS->fV.y0, bounds().width(), fS->rowHeight(t));
   return HdrGrid::of(*L, r, fS->fSong->tracks[t].depth * 14.f).rect(*L, part);
 }
+static constexpr float kLevelRoom = 11;  // the flat look: from a header's right edge to its buttons, the level between
 static SkRect orAway(SkRect r) { return r.isEmpty() ? SkRect::MakeXYWH(kHdrAway, 0, 14, 15) : r; }
 ArrHeaders::Thin ArrHeaders::thin(int t) const {
   Thin T{};
@@ -2563,10 +2579,15 @@ ArrHeaders::Thin ArrHeaders::thin(int t) const {
   const float y = fS->fRowY[t] - fS->fV.y0, h = fS->rowHeight(t), gap = 2, bw = h < 46 ? 13 : 14;
   const float bh = two ? std::clamp((h - 9) / 2, 11.f, 15.f) : std::min(13.f, h - 8);
   const float y1 = std::round(two ? y + (h - 2 * bh - 4) / 2 : y + (h - bh) / 2 - 0.5f), y2 = y1 + bh + 4;
-  float l = contentX(t), r = bounds().width() - 21;
+  float l = contentX(t), r = bounds().width() - (flatLook() ? kLevelRoom : 21);
   if (h >= 46 && show[ArrangeScreen::HdrPicture]) {
-    T.icon = SkRect::MakeXYWH(l, y + 4, 34, std::min(38.f, h - 9));
-    l += 38;
+    if (flatLook()) {  // the small box of the standard header
+      T.icon = SkRect::MakeXYWH(l, std::round(y + (h - TrackLook::kPicture) / 2), TrackLook::kPicture, TrackLook::kPicture);
+      l += TrackLook::kPicture + 4;
+    } else {
+      T.icon = SkRect::MakeXYWH(l, y + 4, 34, std::min(38.f, h - 9));
+      l += 38;
+    }
   }
   // Mute, Solo and record stand in the same columns on every track
   for (int b = 0; b < 3; ++b) if (b < 2 || !grp) T.btn[b] = SkRect::MakeXYWH(r - (3 - b) * bw - (2 - b) * gap, y1, bw, bh);
@@ -2608,9 +2629,20 @@ SkRect ArrHeaders::buttonRect(int t, int which) const {
   if (isThin(t)) return orAway(thin(t).btn[which]);
   float y = fS->fRowY[t] - fS->fV.y0;
   float w = bounds().width(), cx = contentX(t);
-  if (which <= 2) return flatLook() ? SkRect::MakeXYWH(w - 72 + which * 18, y + 5, 15, 15)  // together as wide as the pan box under them
-                                    : SkRect::MakeXYWH(w - 70 + which * 17, y + 5, 14, 15);
+  if (which <= 2 && flatLook()) {  // together as wide as the pan box under them
+    const float pair = TrackLook::pair(w), bw = (pair - 6) / 3;
+    const float top = y + TrackLook::kGap + TrackLook::kTop, right = w - kLevelRoom;
+    if (which == 2) return SkRect::MakeLTRB(right - bw, top, right, top + TrackLook::kButton);  // its right edge is the pan box's, to the point
+    return SkRect::MakeXYWH(right - pair + which * (bw + 3), top, bw, TrackLook::kButton);
+  }
+  if (which <= 2) return SkRect::MakeXYWH(w - 70 + which * 17, y + 5, 14, 15);
   const float low = y + signsTop(t);
+  if (flatLook()) {  // the row of small signs, closer together: the track's output keeps room for its name
+    if (!fS->hdrShow[ArrangeScreen::HdrButtons]) return SkRect::MakeXYWH(kHdrAway, low, 14, 15);
+    if (which == 7) return SkRect::MakeXYWH(w - kLevelRoom - 14, low, 14, 15);
+    static const float fx[4] = {2, 15.5f, 29, 46}, fw[4] = {11, 11, 14, 30};
+    return SkRect::MakeXYWH(cx + fx[which - 3], low, fw[which - 3], 15);
+  }
   if (which == 7) return SkRect::MakeXYWH(fS->hdrShow[ArrangeScreen::HdrButtons] ? w - 36 : kHdrAway, low, 14, 15);  // under the record button
   static const float bx[4] = {1, 17, 35, 53}, bw[4] = {13, 14, 14, 34};
   if (!fS->hdrShow[ArrangeScreen::HdrButtons]) cx = kHdrAway;
@@ -2623,11 +2655,13 @@ SkRect ArrHeaders::faceRect(int t) const {
   return SkRect::MakeLTRB(fS->fSong->tracks[t].depth * 14.f, y + TrackLook::kGap, bounds().width(), y + fS->rowHeight(t) - TrackLook::kGap);
 }
 float ArrHeaders::signsTop(int t) const {  // in the middle of the band, where the row has the room
-  return !flatLook() ? 47 : 47 + std::clamp(std::floor((fS->rowHeight(t) - 65) / 2), 0.f, 4.f);
+  if (!flatLook()) return 47;
+  const float top = TrackLook::kGap + TrackLook::kHead;
+  return top + (TrackLook::kSigns - 15) / 2 + std::clamp(std::floor((fS->rowHeight(t) - TrackLook::kRow) / 2), 0.f, 4.f);
 }
 float ArrHeaders::bandTop(int t) const {
   const bool has = !fS->hdrGrid(t) && !isThin(t) && fS->hdrShow[ArrangeScreen::HdrButtons];
-  return has ? fS->fRowY[t] - fS->fV.y0 + 45.5f : 1e9f;
+  return has ? fS->fRowY[t] - fS->fV.y0 + TrackLook::kGap + TrackLook::kHead : 1e9f;
 }
 SkRect ArrHeaders::stripRect(int t) const {
   if (!flatLook()) return SkRect::MakeEmpty();
@@ -2636,28 +2670,78 @@ SkRect ArrHeaders::stripRect(int t) const {
   return SkRect::MakeLTRB(f.left(), f.top(), f.left() + TrackLook::kStrip, std::min(f.bottom(), bandTop(t)));
 }
 SkRect ArrHeaders::levelBox(int t) const {
+  if (flatLook() && !fS->hdrGrid(t)) return meterRect(t);  // two thin lines: no box around them
   SkRect r = meterRect(t).makeOutset(1.5f, 1.5f);
   if (const SkRect n = numberRect(t); !n.isEmpty()) r.fTop = n.top();
   return r;
 }
 SkRect ArrHeaders::numberRect(int t) const {
-  if (!flatLook() || fS->hdrGrid(t) || isThin(t)) return SkRect::MakeEmpty();
-  const SkRect m = meterRect(t);
-  return SkRect::MakeLTRB(m.left() - 1.5f, m.top() - 12, m.right() + 1.5f, m.top() - 1.5f);
+  return SkRect::MakeEmpty();  // the thin level has no number over it: the number shows beside the level under the pointer (paintPeak)
 }
 SkRect ArrHeaders::outRect(int t) const {
   if (!flatLook() || fS->hdrGrid(t) || isThin(t) || !fS->hdrShow[ArrangeScreen::HdrButtons]) return SkRect::MakeEmpty();
   const SkRect lanes = buttonRect(t, 6), mon = buttonRect(t, 7);
-  float l = lanes.right() + 6;
-  if (const Versions v = versionRects(t); !v.chip.empty()) l = v.chip.back().right() + 6;
-  const float r = mon.left() > 0 ? mon.left() - 5 : bounds().width() - 22;
-  return r - l < 30 ? SkRect::MakeEmpty() : SkRect::MakeLTRB(l, lanes.top(), r, lanes.bottom());
+  const float l = signsEnd(t) + 5;
+  const float r = mon.left() > 0 ? mon.left() - 4 : bounds().width() - kLevelRoom;
+  return r - l < 26 ? SkRect::MakeEmpty() : SkRect::MakeLTRB(l, lanes.top(), r, lanes.bottom());
+}
+// The extra signs after the lanes button (Settings > Look > Tracks): Effects off and Phase. Empty = not shown here.
+SkRect ArrHeaders::extraRect(int t, int part) const {
+  if (!flatLook() || fS->hdrGrid(t) || isThin(t) || !fS->hdrShow[ArrangeScreen::HdrButtons]) return SkRect::MakeEmpty();
+  if (!(part == HpByp ? TrackLook::fxOff : part == HpPhase && TrackLook::phase)) return SkRect::MakeEmpty();
+  const SkRect lanes = buttonRect(t, 6);
+  float l = lanes.right() + 3;
+  if (const Versions v = versionRects(t); !v.chip.empty()) l = v.chip.back().right() + 4;
+  if (part == HpPhase && TrackLook::fxOff) l += 16 + 2;
+  const SkRect mon = buttonRect(t, 7);
+  const float w = part == HpByp ? 16 : 14, end = mon.left() > 0 ? mon.left() - 3 : bounds().width() - kLevelRoom;
+  return l + w > end ? SkRect::MakeEmpty() : SkRect::MakeXYWH(l, lanes.top(), w, 15);
+}
+float ArrHeaders::signsEnd(int t) const {
+  float l = buttonRect(t, 6).right();
+  if (const Versions v = versionRects(t); !v.chip.empty()) l = v.chip.back().right();
+  for (int part : {HpByp, HpPhase}) if (const SkRect r = extraRect(t, part); !r.isEmpty()) l = r.right();
+  return l;
+}
+// Freeze: in the empty foot of the number strip, shown while the pointer is on the track or while the track is frozen
+SkRect ArrHeaders::freezeRect(int t) const {
+  if (!flatLook() || fS->hdrGrid(t) || isThin(t) || !fS->hdrShow[ArrangeScreen::HdrButtons] || fS->hdrState(t, HpFreeze).na) return SkRect::MakeEmpty();
+  const float y = fS->fRowY[t] - fS->fV.y0, x = fS->fSong->tracks[t].depth * 14.f;
+  return SkRect::MakeXYWH(x + 2, y + signsTop(t), 14, 15);
+}
+bool ArrHeaders::freezeShown(int t) const { return !freezeRect(t).isEmpty() && (t == fRowOver || fS->fSong->tracks[t].frozen); }
+// how many devices the track has, under its number and kind
+SkRect ArrHeaders::countRect(int t) const {
+  if (!flatLook() || !TrackLook::devices || fS->hdrGrid(t) || isThin(t)) return SkRect::MakeEmpty();
+  const song::Track& T = fS->fSong->tracks[t];
+  if (T.group || fS->rowHeight(t) < TrackLook::kRow - 12) return SkRect::MakeEmpty();
+  const float y = fS->fRowY[t] - fS->fV.y0 + TrackLook::kGap, x = T.depth * 14.f;
+  return SkRect::MakeXYWH(x + 3.5f, y + 27, 11, 9.5f);
+}
+SkRect ArrHeaders::loadRect(int t) const {
+  if (!flatLook() || !TrackLook::load || fS->hdrGrid(t) || isThin(t)) return SkRect::MakeEmpty();
+  const SkRect r = iconRect(t);
+  return r.left() < 0 ? SkRect::MakeEmpty() : SkRect::MakeLTRB(r.left(), r.bottom() - 2, r.right(), r.bottom());
+}
+void ArrHeaders::loadsChanged() {
+  if (!fS->fSong) return;
+  for (int t = 0; t < (int)fS->fSong->tracks.size() && t < (int)fS->fRowY.size(); ++t)
+    if (fS->rowShown(t)) if (const SkRect r = loadRect(t); !r.isEmpty() && r.bottom() > area().top() && r.top() < area().bottom()) invalidate(r);
+}
+int ArrHeaders::deviceCount(int t) const {
+  const song::Track& T = fS->fSong->tracks[t];
+  return (int)T.fx.size() + (fS->instrumentOf(t).empty() ? 0 : 1);
 }
 SkRect ArrHeaders::volRect(int t) const {
   if (fS->hdrGrid(t)) return orAway(gridRect(t, HpVol));
   if (isThin(t)) return orAway(thin(t).vol);
   float y = fS->fRowY[t] - fS->fV.y0;
   if (!fS->hdrShow[ArrangeScreen::HdrVolume]) return SkRect::MakeXYWH(kHdrAway, y + 28, 80, 15);
+  if (flatLook()) {
+    const float top = y + TrackLook::kGap + TrackLook::kTop + TrackLook::kButton + TrackLook::kStep, w = bounds().width();
+    return SkRect::MakeLTRB(contentX(t) + (fS->hdrShow[ArrangeScreen::HdrPicture] ? TrackLook::kPicture + 4 : 2), top,
+                            w - (fS->hdrShow[ArrangeScreen::HdrPan] ? kLevelRoom + TrackLook::pair(w) + 5.5f : kLevelRoom), top + TrackLook::kWell);
+  }
   return SkRect::MakeLTRB(contentX(t) + (fS->hdrShow[ArrangeScreen::HdrPicture] ? 38 : 2), y + 28,
                           bounds().width() - (fS->hdrShow[ArrangeScreen::HdrPan] ? 76 : 21), y + 43);
 }
@@ -2680,6 +2764,7 @@ SkRect ArrHeaders::iconRect(int t) const {
   if (fS->hdrGrid(t)) return orAway(gridRect(t, HpIcon));
   if (isThin(t)) return orAway(thin(t).icon);
   float y = fS->fRowY[t] - fS->fV.y0;
+  if (flatLook()) return SkRect::MakeXYWH(fS->hdrShow[ArrangeScreen::HdrPicture] ? contentX(t) : kHdrAway, y + TrackLook::kGap + TrackLook::kTop, TrackLook::kPicture, TrackLook::kPicture);
   return SkRect::MakeXYWH(fS->hdrShow[ArrangeScreen::HdrPicture] ? contentX(t) : kHdrAway, y + 5, 34, 38);
 }
 SkRect ArrHeaders::addZone() const {
@@ -2698,7 +2783,11 @@ SkRect ArrHeaders::masterRect(int which) const {
     case 8: return SkRect::MakeXYWH(w - 54, y0 + 10, 26, 24);
     case 9: return SkRect::MakeXYWH(w - 28, y0 + 10, 26, 24);
     case 1: return SkRect::MakeLTRB(26, y + 22, w - 22, y + 36);
-    default: { static const float bx[3] = {26, 78, 132}, bw[3] = {48, 50, 56}; return SkRect::MakeXYWH(bx[which - 2], y + 41, bw[which - 2], 16); }
+    default: {  // narrow headers: the three keep their order and share what room there is
+      static const float bx[3] = {26, 78, 132}, bw[3] = {48, 50, 56};
+      const float k = std::min(1.f, (w - 30) / 166);
+      return SkRect::MakeXYWH(26 + (bx[which - 2] - 26) * k, y + 41, bw[which - 2] * k, 16);
+    }
   }
 }
 SkRect ArrHeaders::masterLevel() const {
@@ -2712,8 +2801,8 @@ SkRect ArrHeaders::meterRect(int t) const {
   }
   float y = fS->fRowY[t] - fS->fV.y0, h = fS->rowHeight(t);
   if (flatLook()) {  // wider, and under the peak's number where the row has one
-    const float top = isThin(t) ? 4.5f : 16.5f;
-    return SkRect::MakeXYWH(bounds().width() - 17.5f, y + top, 13, std::max(0.f, h - top - 5));
+    const float in = TrackLook::kGap + 3;
+    return SkRect::MakeXYWH(bounds().width() - 3 - TrackLook::kLevel, y + in, TrackLook::kLevel, std::max(0.f, h - 2 * in));
   }
   return SkRect::MakeXYWH(bounds().width() - 17, y + 5, 12, std::max(0.f, h - 12));
 }
@@ -2736,6 +2825,19 @@ void ArrHeaders::metersChanged() {
   }
 }
 
+void ArrHeaders::laidOut() {
+  if (bounds().width() == fLaidW) return;
+  const bool first = fLaidW < 0;
+  fLaidW = bounds().width();
+  if (first || !fS->fSong) return;
+  fMeterAt.assign(fMeterAt.size(), SkRect::MakeLTRB(-1, -1, -2, -2));
+  placeMeters();
+}
+bool ArrHeaders::widthAt(SkPoint p) const {
+  if (!flatLook() || !fS->fSong || p.y() < area().top() || mixHidden() || noteAt(p) >= 0) return false;  // a note's corner stays a note
+  const float w = bounds().width();
+  return fS->headersRight() ? p.x() < 4 : p.x() >= w - 4;
+}
 void ArrHeaders::placeMeters() {
   const size_t n = fS->fSong ? fS->fSong->tracks.size() : 0;
   if (fMeters.size() != n) {

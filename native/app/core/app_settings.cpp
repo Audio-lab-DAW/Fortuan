@@ -14,6 +14,7 @@
 #include "arrange/measure.h"
 #include "arrange/mouse_tools.h"
 #include "arrange/settings_mark.h"
+#include "arrange/track_look.h"
 #include "arrange/song_grid.h"
 #include "arrange/song_overview.h"
 #include "core/note_name.h"
@@ -504,11 +505,23 @@ void AppCore::wireSettings() {
     fArr->shelfTab(p.flag("look.barMoreTab"));
     fArr->barIslands(p.flag("look.barIslands"));
     fArr->mixerLook(p.text("look.mixerButton"));
+    {  // Look > Tracks: the colour, its shades, the width and what else a track shows (track_look.h)
+      const std::string sh = p.text("look.trackShade");
+      ui::TrackLook::full = p.text("look.trackColour") == "full";
+      ui::TrackLook::shade = sh == "faint" ? 1 : sh == "soft" ? 2 : sh == "medium" ? 3 : sh == "strong" ? 4 : 0;
+      ui::TrackLook::fxOff = p.flag("tracks.fxOff");
+      ui::TrackLook::phase = p.flag("tracks.phase");
+      ui::TrackLook::devices = p.flag("tracks.devices");
+      ui::TrackLook::load = p.flag("tracks.load");
+      ui::TrackLook::autoMode = p.flag("tracks.autoMode");
+      if (const double w = p.number("tracks.width"); w > 0) fArr->setHeadWidth((float)w);
+    }
     fArr->setDensity(p.text("look.density"));
   };
+  fArr->onHeadWidth = [this](float w) { if (fFrame->prefs.number("tracks.width") != w) fFrame->prefs.set("tracks.width", frame::Json((double)w)); };
   look();
   p.observe([this, look](const std::string& id) {
-    if (id != "look.density" && id != "look.clipAlpha" && id != "look.clipFill" && id != "look.caliper" && id != "look.waveScale" && id != "look.waveTone" && id != "look.waveHover" && id != "look.noteContrast" && id != "look.sketches" && id != "look.lfoOrbit" && id != "look.loudSettle" && id != "look.barShrink" && id != "look.barMoreTab" && id != "look.barIslands" && id != "look.mixerButton" && id.rfind("look.grid", 0) != 0 && id.rfind("picker.", 0) != 0 && id != "performance.lightest") return;
+    if (id != "look.density" && id != "look.trackColour" && id != "look.trackShade" && id.rfind("tracks.", 0) != 0 && id != "look.clipAlpha" && id != "look.clipFill" && id != "look.caliper" && id != "look.waveScale" && id != "look.waveTone" && id != "look.waveHover" && id != "look.noteContrast" && id != "look.sketches" && id != "look.lfoOrbit" && id != "look.loudSettle" && id != "look.barShrink" && id != "look.barMoreTab" && id != "look.barIslands" && id != "look.mixerButton" && id.rfind("look.grid", 0) != 0 && id.rfind("picker.", 0) != 0 && id != "performance.lightest") return;
     look();
     fUi.invalidateAll();
   });

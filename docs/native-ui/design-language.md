@@ -222,18 +222,30 @@ Only a theme with `flat` (key `lkFlat`) does what follows; Orbit night and the o
 
 As in the drawing Ilja picked from. Everything below is `Theme::flat` only; every other theme is drawn as before.
 
-- **A track's header** has its track's full colour (Ilja, 26 Dec 2026; `arrange/track_look.h`): one lightness and strength for every
+- **A track's header** has its track's colour (Ilja, 26 Dec 2026; `arrange/track_look.h`): one lightness and strength for every
   hue (`Theme::tone`, OKLCH), so white writing reads on all of them. The number strip and the controls are one darker step of it,
-  the row of small signs a smaller step. A row is painted with a theme of its own (`trackTheme`): a new part uses `panel`, `strip`,
-  `ink`, `lab`, `dis` and `accent` as anywhere else and fits. Tracks stand 3 points apart; a group shows by the indent alone.
+  the row of small signs about half that step. A row is painted with a theme of its own (`trackTheme`): a new part uses `panel`,
+  `strip`, `ink`, `lab`, `mut`, `dis` and `accent` as anywhere else and fits. A group shows by the indent alone.
   Mute, Solo and record are together as wide as the pan box and line up with it. A muted track is nearly grey and darker.
+- **Smaller and calmer** (Ilja's pick of 27 Dec 2026, `TrackLook`): a track is 57 points high and 196 wide, tracks stand 2 points
+  apart. The standard colour is one step deeper than the tone (lightness -0.09) with soft shades; Settings > Look > Tracks has
+  Full with strong shades, and the shade contrast on its own (faint, soft, medium, strong). Clips keep the full colour.
+  The name is 12 points and medium, not bold (`textMid`). White is for what can be changed; soft white (72 %, `mut`) for what only
+  informs: number, kind, picture, the instrument's name. The picture has a small box (24).
+- **The headers' edge** beside the arrangement is dragged: 170 to 235 points wide, a double-click brings 196 back (`tracks.width`).
+  Narrow, Mute Solo record and the pan give way first.
+- **Freeze** shows in the foot of the number strip while the pointer is on the track, and stays while the track is frozen.
+  **Effects off** stands after the lanes button on every track. Settings > Look > Tracks adds Phase, the device count (under the
+  number), the load line (under the picture, the Mixer's reading, only while the song plays) and the automation mode's letter.
+  The track's output is 9.5 points and has the rest of that row.
 - **Selected tracks:** a thin white frame, one for neighbours, a white number strip, a slightly lighter colour, a light band behind
   their clips, and from two tracks on how many there are. A change lights them up once for 0.22 s; nothing moves after that. Under the
   pointer a header has a faint line.
-- **A track's level** has the track's colour, yellow from -9 dB and red from -3 dB; one white line at the peak, its number above.
+- **A track's level** is two thin lines (5 points) on the darker step, in the track's colour, yellow from -9 dB and red from -3 dB;
+  one white line at the peak. Its highest level since Play shows beside it while the pointer is on it.
 - **A click on the number strip** opens the track's colours; the arrow at the right end of the small signs says where the track goes.
-- **What has a box:** the picture, M, S and record (the raised grey, corner 2, no rim), volume and pan (the well grey, no rim).
-  **What has none:** e, R, the lanes button, and in a layout of its own Output, Sends, Mono and Track colour. On, such a sign
+- **What has a box:** the picture, volume and pan (the darker step, no rim), and M, S and record once they are on.
+  **What has none:** M, S and record while off, e, R, the lanes button, and in a layout of its own Output, Sends, Mono and Track colour. On, such a sign
   takes a colour (R green, the others the accent). `hdrBare()` decides, for the face and for the lamp. Writing automation, a
   heard input, Effects off, Phase and Freeze are a solid button while they are on, because they have to be seen at once.
 - The same parts draw the normal look, a layout of its own and the thin rows (`drawHdrPart`); `hdrWell()` is every sunk field.

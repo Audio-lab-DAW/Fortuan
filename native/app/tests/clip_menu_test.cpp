@@ -2589,7 +2589,7 @@ void testRanges(Rig& R) {
   using Tool = ui::ArrangeScreen::Tool;
   auto at = [&](int t, double beat) {
     const SkRect w = R.A->timeline()->winRect();
-    return SkPoint{w.left() + (float)((beat - R.A->view().x0) * R.A->view().ppb), w.top() + R.A->rowTop(t) - R.A->view().y0 + R.A->rowHeight(t) * .6f};
+    return SkPoint{w.left() + (float)((beat - R.A->view().x0) * R.A->view().ppb), w.top() + R.A->rowTop(t) - R.A->view().y0 + R.A->rowHeight(t) * .72f};  // under the volume line that track 3 shows at 0.6
   };
   auto drag = [&](SkPoint p, SkPoint q, uint32_t mods = 0, int button = 0, bool drop = true) {
     R.at(PointerEvent::Move, p.x(), p.y(), 0, 0, mods);

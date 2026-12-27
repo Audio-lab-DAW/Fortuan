@@ -148,7 +148,7 @@ Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
 Cursor ArrHeaders::cursorAt(SkPoint p, uint32_t) const {
   const song::Song* S = fS->song();
   if (!S) return Cursor::None;
-  if (fVolTrack >= 0 || fPanTrack >= 0 || fMasterDrag) return Cursor::SizeH;
+  if (fVolTrack >= 0 || fPanTrack >= 0 || fMasterDrag || fWidthDrag || widthAt(p)) return Cursor::SizeH;
   if (fDragTrack >= 0 && fMoved) return Cursor::Grabbing;
   if (fSizeSide || fMasterEdge || fS->masterEdge(p.y()) || edgeAt(p)) return Cursor::SizeV;  // the line that sizes a row
   auto in = [&](const SkRect& r) { return r.contains(p.x(), p.y()); };
@@ -164,6 +164,7 @@ Cursor ArrHeaders::cursorAt(SkPoint p, uint32_t) const {
   if (buttonAt(t, p) >= 0 || versionAt(t, p) >= 0) return Cursor::Point;
   if (fS->hdrGrid(t)) for (int k : {HpFreeze, HpByp, HpOut, HpSends, HpColor, HpPhase, HpMono}) if (in(gridRect(t, k))) return Cursor::Point;
   if (S->tracks[t].group && in(foldRect(t).makeOutset(3, 3))) return Cursor::Point;
+  if (in(extraRect(t, HpByp)) || in(extraRect(t, HpPhase)) || (freezeShown(t) && in(freezeRect(t)))) return Cursor::Point;
   if (in(outRect(t)) || in(stripRect(t))) return Cursor::Point;
   return in(volRect(t)) || in(panRect(t)) ? Cursor::SizeH : Cursor::None;
 }

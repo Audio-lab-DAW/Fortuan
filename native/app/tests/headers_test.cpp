@@ -754,11 +754,33 @@ int main(int argc, char** argv) {
     };
     auto like = [](SkColor a, SkColor b, int d = 3) { return std::abs((int)SkColorGetR(a) - (int)SkColorGetR(b)) <= d && std::abs((int)SkColorGetG(a) - (int)SkColorGetG(b)) <= d && std::abs((int)SkColorGetB(a) - (int)SkColorGetB(b)) <= d; };
     const float ind = S->tracks[t].depth * 14.f, y = A->rowTop(t) - A->view().y0;
-    const Theme& rt = trackTheme(th, S->tracks[t].color, false);
-    check(like(px(hd, {ind + 2, y + 30}), rt.strip) && like(px(hd, {ind + 21, y + 40}), rt.panel) && like(px(hd, {ind + 21, y + 60}), rt.panel2) && rt.panel == th.clipCol(S->tracks[t].color),
-          "flat: the header has the track's full colour, its number strip and the row of small signs are darker steps of it");
+    const Theme rt = trackTheme(th, S->tracks[t].color, false);
+    // Ilja, 27 Dec 2026: the standard is one step deeper than the colour itself, with soft shades; Full with strong shades is a setting
+    const float lum0 = SkColorGetR(rt.panel) + SkColorGetG(rt.panel) + SkColorGetB(rt.panel);
+    const SkColor own = th.clipCol(S->tracks[t].color);
+    check(like(px(hd, {ind + 2, y + 30}), rt.strip) && like(px(hd, {ind + 48, y + 8}), rt.panel) && like(px(hd, {ind + 21, y + 50}), rt.panel2) && rt.panel != own && lum0 < SkColorGetR(own) + SkColorGetG(own) + SkColorGetB(own),
+          "flat: the header has its track's colour a step deeper, its number strip and the row of small signs are darker steps of it");
+    {
+      auto dark = [](SkColor a, SkColor b) { return (int)SkColorGetR(a) + SkColorGetG(a) + SkColorGetB(a) - ((int)SkColorGetR(b) + SkColorGetG(b) + SkColorGetB(b)); };
+      const int soft = dark(rt.panel, rt.strip);
+      app->frame().prefs.set("look.trackColour", frame::Json(std::string("full")));
+      settle(0.2);
+      const Theme full = trackTheme(th, S->tracks[t].color, false);
+      const int strong = dark(full.panel, full.strip);
+      check(TrackLook::full && full.panel == own && like(px(hd, {ind + 48, y + 8}), own) && strong > soft + 20, "Settings, Track colour Full: the colour itself, with strong shades");
+      app->frame().prefs.set("look.trackShade", frame::Json(std::string("faint")));
+      settle(0.2);
+      const Theme faint = trackTheme(th, S->tracks[t].color, false);
+      check(dark(faint.panel, faint.strip) < soft && dark(faint.panel, faint.strip) > 0 && like(px(hd, {ind + 2, y + 30}), faint.strip), "... Shade contrast Faint: the strip is only a little darker");
+      app->frame().prefs.set("look.trackColour", frame::Json(std::string("deep")));
+      app->frame().prefs.set("look.trackShade", frame::Json(std::string("auto")));
+      settle(0.2);
+      check(!TrackLook::full && TrackLook::shade == 0 && like(px(hd, {ind + 48, y + 8}), rt.panel), "... and back to Deeper");
+    }
     auto corner1 = [&](int b) { const SkRect r = hd->buttonRect(t, b); return px(hd, {r.left() + 2.5f, r.top() + 2.5f}); };
-    check(like(corner1(0), rt.strip, 6) && like(corner1(1), rt.strip, 6) && like(corner1(3), rt.panel2) && like(corner1(4), rt.panel2) && like(corner1(6), rt.panel2), "flat: M and S have a box, e, R and the lanes button have none");
+    check(like(corner1(0), rt.panel, 6) && like(corner1(1), rt.panel, 6) && like(corner1(3), rt.panel2) && like(corner1(4), rt.panel2) && like(corner1(6), rt.panel2), "flat: M, S, e, R and the lanes button are letters and signs without a box");
+    check(A->rowHeight(t) == TrackLook::kRow && hd->bounds().width() == TrackLook::kWidth && hd->meterRect(t).width() == TrackLook::kLevel && hd->iconRect(t).width() == TrackLook::kPicture,
+          "flat: a track is 57 high and 196 wide, its level two thin lines, its picture in a small box");
     click(in(hd, mid(hd->buttonRect(t, 1))));
     ev(PointerEvent::Move, {W - 5.f, H - 5.f});
     settle(0.3);
@@ -774,6 +796,84 @@ int main(int argc, char** argv) {
     check(hdrBare(th, HpRead, true) && !hdrBare(th, HpWrite, true) && hdrBare(th, HpWrite, false) && !hdrBare(th, HpMute, false) && !hdrBare(orbit, HpRead, false), "flat: writing automation is a solid button, reading it a green sign");
     check(Lit::stale == 0, "flat: no button is drawn off while its lamp is on");
     shot("flat-headers");
+    {  // Ilja's pick of 27 Dec 2026: what else a track shows, Freeze under the pointer, the width in the hand
+      auto& prefs = app->frame().prefs;
+      auto rawT = [&](const char* k) { return S->value().get("tracks").at((size_t)t).get(k); };
+      const SkRect fx = hd->extraRect(t, HpByp), out = hd->outRect(t), lanes = hd->buttonRect(t, 6);
+      check(!fx.isEmpty() && fx.left() >= lanes.right() && hd->extraRect(t, HpPhase).isEmpty() && hd->countRect(t).isEmpty() && hd->loadRect(t).isEmpty(),
+            "Effects off stands on every track after the lanes button; phase, device count and load are off until Settings switches them on");
+      check(!out.isEmpty() && out.left() >= fx.right() && out.right() <= hd->panRect(t).right() + 0.5f && out.width() >= 62 - ind, "the track's output has the rest of the row for its name");  // a track inside groups starts further right
+      click(in(hd, mid(fx)));
+      const fm::Value by = rawT("fxByp");
+      check(by.isBool() && by.boolean(), "a click on it switches the track's effects off");
+      click(in(hd, mid(fx)));
+      check(!(rawT("fxByp").isBool() && rawT("fxByp").boolean()), "... and on again");
+      ev(PointerEvent::Move, {W - 5.f, H - 5.f});
+      settle();
+      const SkRect fz = hd->freezeRect(t);
+      check(!fz.isEmpty() && !hd->freezeShown(t) && fz.right() <= hd->stripRect(t).right() && fz.top() >= hd->stripRect(t).bottom() - 1 && fz.bottom() <= A->rowTop(t) - A->view().y0 + A->rowHeight(t),
+            "Freeze has a place in the foot of the number strip and is not shown");
+      ev(PointerEvent::Move, in(hd, mid(hd->volRect(t))));
+      settle();
+      check(hd->freezeShown(t) && hd->hintAt(mid(fz)).rfind("Freeze", 0) == 0, "the pointer on the track: Freeze shows");
+      shot("flat-freeze-hover");
+      ev(PointerEvent::Move, {W - 5.f, H - 5.f});
+      settle();
+      check(!hd->freezeShown(t), "... and goes again with the pointer");
+      for (const char* id : {"tracks.phase", "tracks.devices", "tracks.load", "tracks.autoMode"}) prefs.set(id, frame::Json(true));
+      settle(0.2);
+      const SkRect ph = hd->extraRect(t, HpPhase), n = hd->countRect(t), ld = hd->loadRect(t), out2 = hd->outRect(t);
+      check(!ph.isEmpty() && ph.left() >= hd->extraRect(t, HpByp).right() && !n.isEmpty() && n.right() <= hd->stripRect(t).right() && !ld.isEmpty() && hd->iconRect(t).contains(ld) && (out2.isEmpty() || out2.left() >= ph.right()),
+            "Settings: phase after Effects off, the device count under the number, the load line under the picture");
+      click(in(hd, mid(ph)));
+      check(rawT("phase").isBool() && rawT("phase").boolean(), "the phase button turns the track's phase around");
+      click(in(hd, mid(ph)));
+      shot("flat-extras");
+      for (const char* id : {"tracks.phase", "tracks.devices", "tracks.load", "tracks.autoMode"}) prefs.set(id, frame::Json(false));
+      prefs.set("tracks.fxOff", frame::Json(false));
+      settle(0.2);
+      check(hd->extraRect(t, HpByp).isEmpty() && hd->extraRect(t, HpPhase).isEmpty() && hd->countRect(t).isEmpty(), "... and all of them off");
+      prefs.set("tracks.fxOff", frame::Json(true));
+      settle(0.2);
+      // the width: the headers' edge beside the arrangement
+      const float w0 = hd->bounds().width(), ey = A->rowTop(t) - A->view().y0 + 20;
+      const SkPoint edge = in(hd, {w0 - 2, ey});
+      ev(PointerEvent::Move, edge);
+      check(w0 == TrackLook::kWidth && hd->widthAt({w0 - 2, ey}) && hd->cursorAt({w0 - 2, ey}, 0) == Cursor::SizeH && hd->hintAt({w0 - 2, ey}).rfind("Drag: tracks wider", 0) == 0, "the headers' edge: a place to drag");
+      ev(PointerEvent::Down, edge);
+      ev(PointerEvent::Move, {edge.x() + 20, edge.y()});
+      settle();
+      check(hd->bounds().width() == w0 + 20 && hd->meterRect(t).right() == w0 + 20 - 3 && hd->panRect(t).right() == w0 + 20 - 11, "dragged out: every track is wider, its level and buttons at the new edge");
+      ev(PointerEvent::Move, {edge.x() + 300, edge.y()});
+      settle();
+      check(hd->bounds().width() == TrackLook::kWide, "... up to the widest");
+      shot("flat-wide");
+      ev(PointerEvent::Move, {edge.x() - 300, edge.y()});
+      ev(PointerEvent::Up, {edge.x() - 300, edge.y()});
+      settle();
+      {
+        const SkRect m = hd->buttonRect(t, 0), r = hd->buttonRect(t, 2), p = hd->panRect(t), v = hd->volRect(t);
+        check(hd->bounds().width() == TrackLook::kNarrow && prefs.number("tracks.width") == TrackLook::kNarrow, "... and in to the narrowest, which Settings remembers");
+        check(m.left() == p.left() && r.right() == p.right() && p.width() < TrackLook::kPair && v.right() < p.left() && v.width() >= 65 - ind && hd->nameRect(t).width() >= 40,
+              "narrow: Mute, Solo, record and the pan give way first; volume and name keep their room");
+        bool inside = true;
+        for (int i = 0; i < 3; ++i) inside = inside && hd->masterRect(2 + i).right() <= hd->bounds().width();
+        check(inside, "narrow: the Master's buttons stay inside");
+      }
+      shot("flat-narrow");
+      const SkPoint e2 = in(hd, {hd->bounds().width() - 2, ey});
+      ev(PointerEvent::Move, e2);
+      for (int k = 1; k <= 2; ++k) { PointerEvent e; e.kind = PointerEvent::Down; e.x = e2.x(); e.y = e2.y(); e.clicks = k; app->pointer(e); e.kind = PointerEvent::Up; app->pointer(e); }
+      settle();
+      check(hd->bounds().width() == TrackLook::kWidth && prefs.number("tracks.width") == TrackLook::kWidth, "a double-click on the edge: the standard width");
+      prefs.set("tracks.width", frame::Json(220.0));
+      settle(0.2);
+      check(hd->bounds().width() == 220, "Settings, Track width: the same");
+      prefs.set("tracks.width", frame::Json((double)TrackLook::kWidth));
+      settle(0.2);
+      ev(PointerEvent::Move, {W - 5.f, H - 5.f});
+      settle();
+    }
     {  // Ilja, 26 Dec 2026: M S record line up with the pan box; the selected tracks have one frame where they are neighbours
       const SkRect m = hd->buttonRect(t, 0), r = hd->buttonRect(t, 2), p = hd->panRect(t);
       check(m.left() == p.left() && r.right() == p.right(), "flat: M, S and record are together as wide as the pan box");

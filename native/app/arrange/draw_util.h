@@ -41,6 +41,15 @@ inline void textAt(SkCanvas* c, const Ctx& x, const std::string& s, float px, fl
   if (bold) f.setEmbolden(true);
   utf8::draw(c, s, px, py, f, fillP(col));
 }
+// a weight between plain and bold, for the writing on a track (Ilja's pick of 27 Dec 2026: medium, not bold)
+inline void textMid(SkCanvas* c, const Ctx& x, const std::string& s, float px, float py, float size, SkColor col, bool mono = false) {
+  SkFont f = mono ? x.text.mono() : x.text.ui();
+  f.setSize(size);
+  SkPaint p = fillP(col);
+  p.setStyle(SkPaint::kStrokeAndFill_Style);
+  p.setStrokeWidth(size * 0.03f);
+  utf8::draw(c, s, px, py, f, p);
+}
 inline float textW(const Ctx& x, const std::string& s, float size, bool mono = false) {
   SkFont f = mono ? x.text.mono() : x.text.ui();
   f.setSize(size);

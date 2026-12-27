@@ -2186,6 +2186,10 @@ SkRect ArrHeaders::panRect(int t) const {  // task WLP2: the pan box right of th
   if (isThin(t)) { const SkRect r = thin(t).pan; return r.isEmpty() ? SkRect::MakeXYWH(-4000, 0, 51, 15) : r; }
   float y = fS->fRowY[t] - fS->fV.y0, w = bounds().width();
   if (!fS->hdrShow[ArrangeScreen::HdrPan]) return SkRect::MakeXYWH(-4000, y + 28, 51, 15);
+  if (flatLook()) {  // under Mute, Solo and record, as wide as the three together
+    const float top = y + TrackLook::kGap + TrackLook::kTop + TrackLook::kButton + TrackLook::kStep;
+    return SkRect::MakeLTRB(w - 11 - TrackLook::pair(w), top, w - 11, top + TrackLook::kWell);
+  }
   return SkRect::MakeLTRB(w - 72, y + 28, w - 21, y + 43);
 }
 SkRect ArrHeaders::foldRect(int t) const {  // the fold arrow in a group's colour column
@@ -2364,15 +2368,17 @@ void drawTrackIcon(SkCanvas* c, const song::Track& t, SkRect box, SkColor col, f
 constexpr SkColor kMuteLit = 0xffe0a03b, kSoloLit = 0xff3b78e0, kArmLit = 0xffd8404a, kReadLit = 0xff2f9e57, kLaneLit = 0xff4c6fd8;
 // a small grey button (web .zw buttons): face, rim, text or a picture
 static void hdrButton(Lit& lit, SkCanvas* c, const Ctx& x, SkRect r, const char* label, bool on, SkColor onFace, SkColor onInk, bool off = false) {
-  lit.button(r, {.on = on, .onColor = onFace, .radius = 3});
+  if (on || !x.th.onTrack) lit.button(r, {.on = on, .onColor = onFace, .radius = 3});  // on a track's colour: only the letter until it is on (Ilja, 27 Dec 2026)
   if (label && *label) {
-    SkColor ink = on ? onInk : x.th.flat ? (off ? x.th.dis : label[1] ? x.th.ink : x.th.lab) : (off ? pageC(0xff6c7079) : pageC(0xffd9dce2));
-    textAt(c, x, label, r.centerX() - textW(x, label, 10.5f) / 2, r.centerY() + 3.8f, 10.5f, ink, false, true);
+    SkColor ink = on ? onInk : x.th.flat ? (off ? x.th.dis : x.th.ink) : (off ? pageC(0xff6c7079) : pageC(0xffd9dce2));
+    const float l = r.centerX() - textW(x, label, 10.5f) / 2, base = r.centerY() + 3.8f;
+    if (x.th.onTrack) textMid(c, x, label, l, base, 10.5f, ink);
+    else textAt(c, x, label, l, base, 10.5f, ink, false, true);
   }
 }
 
 // the sign on such a button: white on a lit face, otherwise the label grey in the flat look
-static SkColor signInk(const Theme& th, bool on, SkColor own) { return !th.flat ? pageC(own) : on ? SK_ColorWHITE : th.lab; }
+static SkColor signInk(const Theme& th, bool on, SkColor own) { return !th.flat ? pageC(own) : on ? SK_ColorWHITE : th.ink; }
 
 // what lies on the track: keys for notes, a wave for audio, both signs small for both; an empty one shows what it was made as
 static void drawKind(SkCanvas* c, const song::Track& tr, float l, float t, SkColor ink) {
@@ -2562,14 +2568,21 @@ void ArrHeaders::paintThin(SkCanvas* c, const Ctx& x, int i, Lit& lit) {
 
 // where the track goes, at the end of the row of small signs: an arrow and the name of its group, another track or the Master
 void ArrHeaders::paintOut(SkCanvas* c, const Ctx& x, int i, const SkRect& r) {
-  const std::string to = cutTo(x, fS->outputOf(i), r.width() - 13, 10.5f);
-  const float l = r.right() - textW(x, to, 10.5f), cy = r.centerY();
-  SkPaint p = lineP(x.th.mut, 1.1f);
-  p.setAntiAlias(true);
-  c->drawLine(l - 12, cy, l - 5, cy, p);
-  c->drawLine(l - 7.5f, cy - 2.5f, l - 5, cy, p);
-  c->drawLine(l - 7.5f, cy + 2.5f, l - 5, cy, p);
-  textAt(c, x, to, l, cy + 3.7f, 10.5f, x.th.mut);
+  // a point smaller than the signs beside it, and they stand closer: the name has the room (Ilja's pick OF4, 27 Dec 2026)
+  const float fs = TrackLook::kOut;
+  const std::string whole = fS->outputOf(i);
+  const float ww = textW(x, whole, fs), cy = r.centerY();
+  const bool arrow = ww <= r.width() - 11 || ww > r.width();  // a name that only fits without its arrow stands alone, whole
+  const std::string to = arrow ? cutTo(x, whole, r.width() - 11, fs) : whole;
+  const float l = r.right() - textW(x, to, fs);
+  if (arrow) {
+    SkPaint p = lineP(x.th.ink, 1);
+    p.setAntiAlias(true);
+    c->drawLine(l - 10, cy, l - 4, cy, p);
+    c->drawLine(l - 6.5f, cy - 2.5f, l - 4, cy, p);
+    c->drawLine(l - 6.5f, cy + 2.5f, l - 4, cy, p);
+  }
+  textAt(c, x, to, l, cy + fs * 0.36f, fs, x.th.ink);
 }
 
 // the highest level since Play over the bars, in whole dB; over 0 dB on red until it is taken away
@@ -2781,8 +2794,17 @@ void ArrHeaders::paintRow(SkCanvas* c, const Ctx& page, int i, Lit& lit) {
   }
   if (!grp || (th.flat && !t.group)) {  // the flat look numbers a return too: its picture stands in the box beside it
     std::string num = std::to_string(i + 1);
-    textAt(c, x, num, col.centerX() - textW(x, num, 11) / 2, h < 34 ? y + h / 2 + 3.5f : y + 14, 11, colInk, false, true);
-    if (h >= 34 && !grp) drawKind(c, t, col.left() + 3, y + 20, colInk);  // MIDI keys / audio wave under the number
+    const float nl = col.centerX() - textW(x, num, 11) / 2, nb = h < 34 ? y + h / 2 + 3.5f : th.flat ? y + 13.5f : y + 14;
+    if (th.flat) textMid(c, x, num, nl, nb, 11, colInk);
+    else textAt(c, x, num, nl, nb, 11, colInk, false, true);
+    if (h >= 34 && !grp) drawKind(c, t, col.left() + 3, th.flat ? y + 18.5f : y + 20, colInk);  // MIDI keys / audio wave under the number
+    if (const SkRect q = countRect(i); !q.isEmpty()) {  // how many devices it has (Settings > Look > Tracks)
+      const std::string n = std::to_string(deviceCount(i));
+      SkPaint rim = lineP(withAlpha(colInk, 0.6f), 1);
+      rim.setAntiAlias(true);
+      c->drawRRect(SkRRect::MakeRectXY(q.makeInset(0.5f, 0.5f), 2, 2), rim);
+      textAt(c, x, n, q.centerX() - textW(x, n, 8.5f) / 2, q.centerY() + 3.1f, 8.5f, colInk);
+    }
   }
   if (isThin(i)) {
     paintThin(c, x, i, lit);
@@ -2795,7 +2817,13 @@ void ArrHeaders::paintRow(SkCanvas* c, const Ctx& page, int i, Lit& lit) {
     c->drawRRect(SkRRect::MakeRectXY(ib, th.radius + 1, th.radius + 1), fillP(th.strip));
     lit.edge(ib, th.radius + 1);
     if (const auto g = fS->trackSign(t.id); g.on) drawSignPicture(c, ib, g, th.ink);
-    else drawTrackIcon(c, t, ib, th.lab);
+    else drawTrackIcon(c, t, ib, th.mut);  // soft white: it only informs
+    if (const SkRect q = loadRect(i); !q.isEmpty()) {  // how much of one processor core it needs; yellow and red as in the Mixer
+      const Impact::Load* l = fS->fMixer->impact.of(t.id);
+      const double pct = l ? l->pct : 0;
+      c->drawRect(q, fillP(withAlpha(SK_ColorBLACK, 0.24f)));
+      if (pct > 0.05) c->drawRect(SkRect::MakeLTRB(q.left(), q.top(), q.left() + q.width() * (float)std::min(1.0, pct / 60), q.bottom()), fillP(Impact::heat(pct) ? Impact::colour(Impact::heat(pct)) : th.ink));
+    }
   } else {
     SkPoint pts[2] = {{0, ib.top()}, {0, ib.bottom()}};
     SkColor cols[2] = {pageC(0xff2b2e33), pageC(0xff1d1f23)};
@@ -2814,23 +2842,25 @@ void ArrHeaders::paintRow(SkCanvas* c, const Ctx& page, int i, Lit& lit) {
   SkRect mb = buttonRect(i, 0);
   c->save();
   float nx = nameRect(i).left() + 2;
-  if (t.frozen) {  // a frozen track: the snowflake before its name
+  const float ns = th.flat ? TrackLook::kName : 13, nb = th.flat ? nameRect(i).centerY() + ns * 0.36f : y + 19;  // the name's size and the line it stands on
+  if (t.frozen && !freezeShown(i)) {  // a frozen track: the snowflake before its name (where its Freeze button is not shown)
     SkPaint fp = lineP(th.onTrack ? th.ink : pageC(0xff7fd0ff), 1.4f);
     fp.setAntiAlias(true);
-    const float cx = nx + 5, cy = y + 14.5f;
+    const float cx = nx + 5, cy = nb - 4.5f;
     for (int q = 0; q < 3; ++q) { const float a = 1.5707963f + q * 1.0471976f, dx = std::cos(a) * 5, dy = std::sin(a) * 5; c->drawLine(cx - dx, cy - dy, cx + dx, cy + dy, fp); }
     nx += 15;
   }
   if (const auto g = fS->trackSign(t.id); g.on && !signInPicture(i)) nx += signBefore(c, nx, nameRect(i), g, th.onTrack ? th.ink : 0);
   c->clipRect(SkRect::MakeLTRB(nx - 2, y, mb.left() - 3, y + h));
   std::string nm = fS->shownName(t.id, t.name);
-  if (textW(x, nm, 13) > mb.left() - 5 - nx) {  // cut with an ellipsis like the web (Kick & B...)
-    while (!nm.empty() && textW(x, nm + "...", 13) > mb.left() - 5 - nx) utf8::pop(nm);
+  if (textW(x, nm, ns) > mb.left() - 5 - nx) {  // cut with an ellipsis like the web (Kick & B...)
+    while (!nm.empty() && textW(x, nm + "...", ns) > mb.left() - 5 - nx) utf8::pop(nm);
     nm += "...";
   }
-  if (const float at = nx + textW(x, nm, 13) + 6, room = mb.left() - 6 - at; th.flat && room >= 20)  // what plays, where the name leaves room for it
-    if (std::string in = fS->instrumentOf(i); !in.empty() && in != nm && (room >= 44 || textW(x, in, 10.5f) <= room)) textAt(c, x, cutTo(x, std::move(in), room, 10.5f), at, y + 18.5f, 10.5f, th.mut);
-  textAt(c, x, nm, nx, y + 19, 13, t.mute ? (th.flat ? th.lab : th.dis) : pageC(0xfff1f2f5), false, true);
+  if (const float at = nx + textW(x, nm, ns) + 6, room = mb.left() - 6 - at; th.flat && room >= 20)  // what plays, where the name leaves room for it
+    if (std::string in = fS->instrumentOf(i); !in.empty() && in != nm && (room >= 44 || textW(x, in, 10) <= room)) textAt(c, x, cutTo(x, std::move(in), room, 10), at, nb - 0.3f, 10, th.mut);
+  if (th.flat) textMid(c, x, nm, nx, nb, ns, t.mute ? th.lab : th.ink);
+  else textAt(c, x, nm, nx, y + 19, 13, t.mute ? th.dis : pageC(0xfff1f2f5), false, true);
   c->restore();
   // M S record
   hdrButton(lit, c, x, buttonRect(i, 0), "M", t.mute, kMuteLit, 0xff101114);
@@ -2839,7 +2869,7 @@ void ArrHeaders::paintRow(SkCanvas* c, const Ctx& page, int i, Lit& lit) {
     SkRect rb = buttonRect(i, 2);
     bool armed = !grp && fS->armed(t.id);
     hdrButton(lit, c, x, rb, "", armed, kArmLit, 0xffffffff);
-    c->drawCircle(rb.centerX(), rb.centerY(), 3.6f, fillP(grp ? (th.flat ? th.dis : pageC(0xff55585f)) : signInk(th, armed, armed ? 0xffffffff : 0xffd9dce2)));
+    c->drawCircle(rb.centerX(), rb.centerY(), th.flat ? 3.25f : 3.6f, fillP(grp ? (th.flat ? th.dis : pageC(0xff55585f)) : signInk(th, armed, armed ? 0xffffffff : 0xffd9dce2)));
   }
   // volume box: number on the left (on the right while the handle stands there), the handle where the fader sits
   {
@@ -2852,8 +2882,11 @@ void ArrHeaders::paintRow(SkCanvas* c, const Ctx& page, int i, Lit& lit) {
     std::snprintf(dv, sizeof dv, db <= -60 ? "-inf" : "%.1f", db);
     float hx = vr.left() + 4 + float(std::clamp(vol, 0.0, 1.0)) * (vr.width() - 8);
     const float dw = textW(x, dv, 12, true);
-    const bool right = hx - 2 < vr.left() + 7 + dw && hx + 2 < vr.right() + 2 - dw;  // the handle stands on the number: it moves to the free side (a minus sign may touch it)
-    textAt(c, x, dv, right ? vr.right() - 5 - dw : vr.left() + 7, vr.centerY() + 4.2f, 12, pageC(0xffeef0f3), true);
+    // the handle stands on the number: it moves to the free side (a minus sign may touch it); in a narrow box to the side with more room
+    const float roomL = hx - 2 - (vr.left() + 7), roomR = vr.right() - 5 - (hx + 2);
+    const bool right = roomL < dw && (roomR >= dw - 2 || roomR > roomL);
+    // a narrow box (narrow headers, a track deep inside groups) whose handle leaves no side free: the handle alone
+    if (!th.flat || std::max(roomL, roomR) >= dw - 2) textAt(c, x, dv, right ? vr.right() - 5 - dw : vr.left() + 7, vr.centerY() + 4.2f, 12, pageC(0xffeef0f3), true);
     SkPath hnd;  // the web's Y-shaped fader handle
     hnd.moveTo(hx - 4.5f, vr.top() + 2); hnd.lineTo(hx + 4.5f, vr.top() + 2); hnd.lineTo(hx + 1, vr.top() + 7);
     hnd.lineTo(hx + 1, vr.bottom() - 2); hnd.lineTo(hx - 1, vr.bottom() - 2); hnd.lineTo(hx - 1, vr.top() + 7); hnd.close();
@@ -2886,6 +2919,14 @@ void ArrHeaders::paintRow(SkCanvas* c, const Ctx& page, int i, Lit& lit) {
       s.lanes = (int)std::count_if(t.lanes.begin(), t.lanes.end(), [](const song::Lane& L) { return L.take < 0; });
       drawHdrPart(c, x, kPart[b - 3], buttonRect(i, b), s, 0, false, &lit);
     }
+    for (int part : {HpByp, HpPhase})  // Effects off and Phase (Settings > Look > Tracks)
+      if (const SkRect r = extraRect(i, part); !r.isEmpty()) drawHdrPart(c, x, part, r, fS->hdrState(i, part), 0, false, &lit);
+    if (freezeShown(i)) drawHdrPart(c, x, HpFreeze, freezeRect(i), fS->hdrState(i, HpFreeze), 0, true, &lit);  // under the pointer, or frozen
+    if (TrackLook::autoMode && t.autoArm) {  // how its moves are written: Touch, Latch or Write
+      const SkRect w = buttonRect(i, 5);
+      const char* m = fS->autoMode == ArrangeScreen::AutoRec::Touch ? "T" : fS->autoMode == ArrangeScreen::AutoRec::Latch ? "L" : "W";
+      textAt(c, x, m, w.right() - 1, w.top() + 6.5f, 7, th.ink);
+    }
   } else {
   hdrButton(lit, c, x, buttonRect(i, 3), "e", false, 0, 0);
   hdrButton(lit, c, x, buttonRect(i, 4), "R", t.read, kReadLit, 0xffffffff);
@@ -2917,9 +2958,9 @@ void ArrHeaders::paintRow(SkCanvas* c, const Ctx& page, int i, Lit& lit) {
   drawHdrPart(c, x, HpMon, buttonRect(i, 7), fS->hdrState(i, HpMon), 0, false, &lit);
   // the meter's well (the MeterView child draws the levels)
   const SkRect box = levelBox(i);
-  c->drawRRect(SkRRect::MakeRectXY(box, markCorner(2), markCorner(2)), fillP(th.flat ? th.well : pageC(0xff0b0c0e)));
-  lit.screen(box, markCorner(2));
-  if (th.flat) paintPeakNumber(c, x, i);
+  if (th.flat) c->drawRect(box, fillP(th.well));  // two thin lines on the darker step: no box, no number over it
+  else c->drawRRect(SkRRect::MakeRectXY(box, markCorner(2), markCorner(2)), fillP(pageC(0xff0b0c0e)));
+  if (!th.flat) lit.screen(box, markCorner(2));
   if (const SkRect o = outRect(i); !o.isEmpty()) paintOut(c, x, i, o);
   if (!th.flat) c->drawLine(0, std::floor(y + h) - 0.5f, w, std::floor(y + h) - 0.5f, lineP(rowLine));
   if (!fS->fMarkTrack.empty() && t.id == fS->fMarkTrack) drawMark(c, row, MarkOn);
@@ -2987,6 +3028,12 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
     if (t.autoArm) lit.lamp(buttonRect(k, 5), kArmLit);
     if (const Versions v = versionRects(k); !v.chip.empty()) lit.lamp(v.chip[v.one ? 0 : (size_t)t.version], kLaneLit);
     if (!t.lanes.empty() && !hdrBare(th, HpLanes, true)) lit.lamp(buttonRect(k, 6), kLaneLit);
+    for (int part : {HpByp, HpPhase, HpFreeze}) {  // Effects off, Phase and Freeze on a header of the starting layout (extraRect, freezeRect)
+      const SkRect r = part == HpFreeze ? (freezeShown(k) ? freezeRect(k) : SkRect::MakeEmpty()) : extraRect(k, part);
+      if (r.isEmpty()) continue;
+      const HdrState s = fS->hdrState(k, part);
+      if (s.on && !s.na && !hdrBare(th, part, true)) lit.lamp(r, hdrOnColor(part));
+    }
     if (const HdrLayout* L = fS->hdrGrid(k)) {  // the extra buttons only a grid layout has (Ilja, 23 Dec 2026: phase was drawn on without its light)
       const HdrGrid g = HdrGrid::of(*L, SkRect::MakeXYWH(0, fS->fRowY[i] - fS->fV.y0, w, fS->rowHeight(k)), t.depth * 14.f);
       for (int part : {HpFreeze, HpByp, HpOut, HpSends, HpPhase, HpMono}) {
@@ -3273,6 +3320,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
   }
   paintPeak(c, x);
   if (fEdgeHover) c->drawRect(SkRect::MakeXYWH(0, fEdgeY - 1, w, 2), fillP(th.accent));  // an edge to drag
+  if (fWidthOver || fWidthDrag) c->drawRect(SkRect::MakeXYWH(fS->headersRight() ? 0 : w - 1, View::area().top(), 1, View::area().height()), fillP(withAlpha(SK_ColorWHITE, fWidthDrag ? 0.7f : 0.5f)));  // the headers' edge: wider or narrower
   if (fS->heldRow >= 0 && fS->heldRow + fS->heldRows < (int)fS->fRowY.size()) {
     const float off = fS->shiftOf(fS->heldRow) - fS->fV.y0;
     c->drawRect(SkRect::MakeLTRB(0.5f, fS->fRowY[fS->heldRow] + off + 0.5f, w - 0.5f, fS->fRowY[fS->heldRow + fS->heldRows] + off - 0.5f), lineP(0x55ffffff));
@@ -3296,9 +3344,19 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
   if (!S) return e.kind == PointerEvent::Down;
   if (mixHidden()) return e.kind == PointerEvent::Down;  // covered during the Mixer's Blind test
   if (e.kind != PointerEvent::Down && trimPointer(e, p)) return true;
+  if (fWidthDrag) {  // the headers' edge in the hand: every track gets wider or narrower
+    if (e.kind == PointerEvent::Move) fS->setHeadWidth(fWidth0 + (fS->headersRight() ? -1 : 1) * (winRect().left() + p.x() - fWidthX0));
+    if (e.kind == PointerEvent::Up) {
+      fWidthDrag = false;
+      if (fS->onHeadWidth) fS->onHeadWidth(fS->headWidth());
+      invalidate();
+    }
+    return true;
+  }
   if (e.kind == PointerEvent::Move && window() && window()->captured() != this) {  // the edges light up
+    if (const bool on = widthAt(p); on != fWidthOver) { fWidthOver = on; invalidate(); }
     int ti = -1, l = -1;
-    const int g = edgeAt(p, &ti, &l);
+    const int g = fWidthOver ? 0 : edgeAt(p, &ti, &l);
     const float y = !g ? 0 : (l < 0 ? fS->fRowY[ti] + (g > 0 ? fS->rowHeight(ti) : 0) : fS->laneTop(ti, l) + (g > 0 ? fS->laneHeight(ti, l) : 0)) - fS->fV.y0;
     if (g != fEdgeHover || y != fEdgeY) { fEdgeHover = g; fEdgeY = y; invalidate(); }
     hoverLevel(g ? -1 : levelAt(p));
@@ -3321,6 +3379,18 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
     fMoved = false;
     fDragTrack = -1;
     int lane = -1;
+    if (e.button == 0 && widthAt(p)) {  // drag: wider or narrower; double-click: the standard width
+      if (e.clicks >= 2) {
+        fS->setHeadWidth(TrackLook::kWidth);
+        if (fS->onHeadWidth) fS->onHeadWidth(fS->headWidth());
+        return true;
+      }
+      fWidthDrag = true;
+      fWidthX0 = winRect().left() + p.x();  // in the window: the view itself moves under the pointer
+      fWidth0 = fS->headWidth();
+      invalidate();
+      return true;
+    }
     if (e.button == 0 && (fMasterEdge = fS->masterEdge(p.y()))) { fS->masterDrag(0, fMasterEdge, p.y()); return true; }
     if (masterRect(5).contains(p.x(), p.y())) {  // task WLP2: + Audio / + Instrument
       if (masterRect(8).makeOutset(1, 1).contains(p.x(), p.y())) {
@@ -3445,6 +3515,13 @@ bool ArrHeaders::pointer(const PointerEvent& e, SkPoint p) {
     }
     if (const SkRect o = outRect(ti); !o.isEmpty() && o.contains(p.x(), p.y())) {  // where it goes
       if (fS->onHdrPart && !fS->hdrState(ti, HpOut).na) fS->onHdrPart(ti, HpOut, {wr.left() + o.left(), wr.top() + o.bottom() + 2});
+      return true;
+    }
+    for (int k : {HpByp, HpPhase, HpFreeze}) {  // Effects off, Phase, and Freeze where it shows
+      const SkRect r = k == HpFreeze ? (freezeShown(ti) ? freezeRect(ti) : SkRect::MakeEmpty()) : extraRect(ti, k);
+      if (r.isEmpty() || !r.makeOutset(1, 2).contains(p.x(), p.y())) continue;
+      if (fS->onHdrPart && !fS->hdrState(ti, k).na) fS->onHdrPart(ti, k, {wr.left() + r.left(), wr.top() + r.bottom() + 2});
+      invalidate();
       return true;
     }
     if (fS->hdrGrid(ti))  // the parts only a grid layout has

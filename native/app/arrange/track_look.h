@@ -10,10 +10,39 @@
 namespace fn::ui {
 
 struct TrackLook {
-  static constexpr float kDeep = -0.2025f, kBand = -0.108f;  // strip and controls, the row of small signs: this much darker
-  static constexpr float kGap = 1.5f;    // half the dark gap between two tracks: a clip keeps the same from its row's edges
+  static constexpr float kGap = 1;       // half the dark gap between two tracks: a clip keeps the same from its row's edges
   static constexpr float kCorner = 4;    // the header's two left corners
   static constexpr float kStrip = 18;    // the number strip
+
+  // The smaller, calmer header (Ilja's pick of 27 Dec 2026: RM3 SZ1 GP2 NW4 BW2 MB2 PB4 LW3 LR1 OF4 WH2 SW2 FZ1 FH1).
+  // From the top of the coloured part: room, Mute Solo record, room, volume and pan, room, then the row of small signs.
+  static constexpr float kTop = 3, kButton = 13, kStep = 4, kWell = 14.5f, kFoot = 2.5f;
+  static constexpr float kHead = kTop + kButton + kStep + kWell + kFoot;  // 37: where the row of small signs starts
+  static constexpr float kSigns = 18;                                     // that row, on a track of the standard height
+  static constexpr float kRow = kHead + kSigns + 2 * kGap;                // 57: a track of the standard height
+  static constexpr float kPicture = 24;  // the picture's small box
+  static constexpr float kLevel = 5;     // the level: two thin lines
+  static constexpr float kPair = 50;     // Mute Solo record together, and the pan under them
+  static constexpr float kName = 12, kOut = 9.5f;  // the name, and where the track goes
+  static constexpr float kSoft = 0.72f;  // soft white, for what only informs: number, kind, picture, the instrument's name
+  // how wide the headers are: dragged at their edge, a double-click brings the standard back
+  static constexpr float kWidth = 196, kNarrow = 170, kWide = 235;
+  static float pair(float width) { return std::round(std::max(38.f, kPair - std::max(0.f, kWidth - width) * 0.5f)); }  // narrow tracks: these give way first
+
+  // Settings > Look > Tracks
+  static inline bool full = false;   // look.trackColour: the tracks' full colour; standard is one step deeper
+  static inline int shade = 0;       // look.trackShade: 0 goes with the colour (soft on deeper, strong on full), 1 faint, 2 soft, 3 medium, 4 strong
+  static inline bool fxOff = true;   // tracks.fxOff: Effects off in the row of small signs
+  static inline bool phase = false;  // tracks.phase
+  static inline bool devices = false;  // tracks.devices: how many devices a track has, under its number
+  static inline bool load = false;     // tracks.load: how much of the processor it needs, a line under its picture
+  static inline bool autoMode = false; // tracks.autoMode: the letter of the way automation is written, on a track that writes
+  static float base() { return full ? 0 : -0.09f; }        // the header's ground against the theme's tone
+  static float strength() { return full ? 1 : 0.95f; }
+  static float step() {                                     // strip and controls: this much darker than the ground
+    static constexpr float kSteps[] = {0, 0.05f, 0.105f, 0.15f, 0.2025f};
+    return kSteps[shade >= 1 && shade <= 4 ? shade : full ? 4 : 2];
+  }
 };
 
 // The theme for one row. `ground` = Theme::panel, strip and controls = Theme::strip and well, the band = Theme::panel2, writing =
