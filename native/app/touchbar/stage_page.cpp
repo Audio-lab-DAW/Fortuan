@@ -72,7 +72,7 @@ class Stage : public Page {
       if (A.cue->on()) for (const ctl::CSection& s : v) if (std::fabs(s.start - A.cue->to) < 1e-6) { n.then = "next " + s.name; n.waits = true; }
     }
     if (to > from) {
-      const int bars = std::max(0, b >= to ? 0 : A.m->barAt(to - 1e-4).bar - A.m->barAt(std::max(0.0, b) + 1e-6).bar + 1);
+      const int bars = barsLeft(A, to);
       n.left = std::to_string(bars) + (bars == 1 ? " bar" : " bars");
       const float w = barR(room) - barL(room);
       n.at = std::round((barL(room) + w * (float)std::clamp((b - from) / (to - from), 0.0, 1.0)) * scale) / scale;
