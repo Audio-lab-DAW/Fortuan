@@ -985,7 +985,8 @@ void Window::paintOverlays(SkCanvas* c, const Ctx& x) {
         continue;
       }
       if (l.modal) ++dims;
-      if (!l.v->fHidden) hides.push_back(SkRRect::MakeRect(l.v->fFrame));
+      if (!l.v->fHidden && l.v->alpha > 0.004f) hides.push_back(SkRRect::MakeRect(l.v->fFrame));
+      if (const View* e = l.v->ear; e && e->parent() == l.v.get() && !l.v->fHidden && !e->fHidden && e->alpha > 0.4f) e->covers(hides);  // buttons outside its frame
     }
     if (!above) continue;  // not in this window's tree
     if (behindOver(top)) over->covers(hides);

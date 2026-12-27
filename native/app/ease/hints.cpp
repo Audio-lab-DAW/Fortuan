@@ -269,6 +269,7 @@ std::string ArrHeaders::hintAt(SkPoint p) const {
   if (!S) return {};
   auto in = [&](const SkRect& r) { return r.contains(p.x(), p.y()); };
   if (in(masterRect(1))) return "Master volume · Drag sideways · Shift: fine · Double-click: 0 dB";
+  if (in(masterLevel())) return "Level of the Master · Click: its spectrum in the analyser";
   if (in(masterRect(0)) || in(masterRect(5))) return {};
   if (noteAt(p) >= 0) return "Your note · Click: change it";
   if (edgeAt(p)) return "Drag: make row taller or shorter";
@@ -309,6 +310,7 @@ std::string ArrHeaders::hintAt(SkPoint p) const {
     for (auto [k, w] : kGrid) if (in(gridRect(t, k))) return w;
   }
   if (in(outRect(t))) return "Output · Where this track goes · Click: change it";
+  if (levelAt(p) == t && !in(stripRect(t))) return "Level · Click: its spectrum beside the Master's in the analyser · A red mark: click it away · Drag: move the track";
   if (in(stripRect(t))) return "Click: track colour · Drag: move the track · Mod: select one more · Shift: up to here";
   return "Click: select · Mod: one more · Shift: up to here · Drag: move, or into a group · Double-click: devices · Right-click: menu";
 }

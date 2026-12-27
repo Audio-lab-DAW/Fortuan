@@ -410,8 +410,8 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - End Fair Compare `fx.fairOff`
 
 - Master Loudness `view.loudness`
-- Spectrum Overlay `view.spectrum`
-- Spectrum Overlay of the Selected Track `view.spectrumOverlay`
+- Analyser `view.spectrum`
+- Analyser of Selected Track `view.spectrumOverlay`
 - Visualizer `view.visualizer`
 
 - Headroom Guard `mix.guardToggle`

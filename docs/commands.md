@@ -135,7 +135,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Settings (open or close) |  | `view.settings` |
 | Light mode on / off |  | `view.lightMode` |
 | Sections and markers under the ruler (show / hide) |  | `view.sections` |
-| Spectrum overlay of selected track |  | `view.spectrumOverlay` |
+| Analyser of selected track |  | `view.spectrumOverlay` |
 | Extra light on or off |  | `xlt.toggle` |
 | Lightest: half resolution on or off |  | `bma.half` |
 | MIDI In / Out display on or off |  | `view.midiio` |
@@ -167,7 +167,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Why is this clipping? (where it clipped) |  | `ni.clipExplain` |
 | Visualizer |  | `view.visualizer` |
 | Master loudness |  | `view.loudness` |
-| Spectrum overlay |  | `view.spectrum` |
+| Analyser | Shift+V | `view.spectrum` |
 | Tempo orbit |  | `view.tempoOrbit` |
 | Arrangement |  | `view.arrangement` |
 | Map on / off |  | `view.map` |

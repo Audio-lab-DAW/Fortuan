@@ -1,5 +1,7 @@
 // Fortuan Native (task WLP stream 1): the web app's tab bar, transport bar and Map in the native app (see frame_bars.h).
 // Colours and sizes are the page's (8264f85b, measured in the page with Fractals open at 1440 x 900).
+#include "keyboard/genie.h"
+#include "arrange/analyser.h"
 #include "arrange/float_glass.h"
 #include "core/live_parts.h"
 #include "core/parts_live.h"
@@ -1782,6 +1784,10 @@ void ArrangeScreen::buildBottom() {
   fMidiLights = bar->add<MidiLights>();
   fMidiLights->tip = "MIDI In / Out: lights when MIDI comes in or goes out. Click: Controllers and MIDI mappings";
   fMidiLights->onClick = [this] { if (runCmd) runCmd("ctl.mappings"); };
+  // the master's spectrum, small and live: a click opens the analyser (Ilja's pick, 27 Dec 2026)
+  auto* mini = fSpecMini = bar->add<AnaMini>(analysers, [this] { miniSpectrum(); });
+  mini->tip = "Spectrum of the Master, live. Click: the analyser, large and over everything";
+  mini->cmd = "view.spectrum";
   // ---- the second row (pick SH5): it comes up beside the bar's middle while the pointer rests on its grip, and stays after
   // a click on the grip. It holds what a narrow window has no room for and, as a Settings choice, the three switches below.
   fShelfOwn = std::make_unique<BarShelf>();
@@ -1891,6 +1897,7 @@ void ArrangeScreen::buildBottom() {
     f.measure = room(vs);
     bar->folds.push_back(std::move(f));
   };
+  away({mini}, AnaMini::kW + 4);
   {
     BottomBar::Fold f{partsLive ? 156.f : 120.f, [this](bool on) { fChipsFolded = on; fChips(); }};
     f.measure = [bar, gs] { return gs->parent() == bar && !gs->hidden() ? gs->frame().width() + 4 : 0.f; };
@@ -1909,7 +1916,7 @@ void ArrangeScreen::buildBottom() {
   //   centre: the loop's ends, the transport with the automation beside Play and Record, tempo, position, the Mixer and
   //           beside it the loudness, which belongs to it (Ilja, 24 Dec 2026)
   //   right: the keyboard piano first, then Low latency mode, CPU
-  bar->orderChildren({logo, ai, bar->gapL, gc, fLocL, fLocR, gt, ga, tbox, fClock, gx, gl, bar->gapR, gk, gs, fMidiLights, fCpu});
+  bar->orderChildren({logo, ai, bar->gapL, gc, fLocL, fLocR, gt, ga, tbox, fClock, gx, gl, bar->gapR, gk, gs, fMidiLights, mini, fCpu});
   for (auto& k : bar->children()) fBarBuilt.push_back(k.get());
   // what can be hidden and renamed, by the old app's names (bar_menus.cpp)
   barControl("transport.logo", "Fortuan menu button", logo, 36, true, logo);
@@ -1938,11 +1945,12 @@ void ArrangeScreen::buildBottom() {
   barControl("top.backToAutomation", "Back to automation button", back, 42, false, back, true);
   barControl("track.recordAutomation", "Record automation button", ar, 62, false, ar, true);
   barControl("transport.spectrum", "Spectrum button", sp, 50, false, sp, true);
+  barControl("transport.spectrumMini", "small spectrum", mini, AnaMini::kW, false, mini);
   barControl("transport.latency", "Low latency mode button", lat, 64, false, lat, true);
   if (partsLive) barControl("transport.live", "Live button", fLiveBtn, 36, false, fLiveBtn, true);
   barControl("transport.map", "Map handle", mh, MapHandle::kW);
   barControl("transport.loudness", "loudness box", lb, 48, true, nullptr, true);
-  for (auto& k : fBarControls) if (k.id == "transport.play" || k.id == "top.backToAutomation" || k.id == "track.recordAutomation" || k.id == "transport.latency" || k.id == "transport.spectrum" || k.id == "transport.live") k.rename = false;  // their text is a state, or the very small name under an icon
+  for (auto& k : fBarControls) if (k.id == "transport.play" || k.id == "top.backToAutomation" || k.id == "track.recordAutomation" || k.id == "transport.latency" || k.id == "transport.spectrum" || k.id == "transport.live" || k.id == "transport.spectrumMini") k.rename = false;  // their text is a state, or the very small name under an icon
   for (auto& k : fBarControls) if (k.id == "transport.spectrum") { k.off = true; k.view->setHidden(true); }
   for (auto& k : fBarControls) if (k.id == "transport.midi") { k.gone = true; k.rename = false; k.view->setHidden(true); }  // until a MIDI device is on
   gs->width(partsLive ? 64 + 36 + 2 : 64 + 2);
@@ -1955,7 +1963,9 @@ void ArrangeScreen::buildBottom() {
   listMaps();
   // its edge, dragged far past its smallest size and let go there: it hides (pick MR1)
   fMap->onHideDrag = [this] { if (mapShown()) toggleMap(); };
-  analysers.opened = [this] { fSpecBtn->invalidate(); for (ArrMapPanel* m : fMaps) m->specButton()->invalidate(); };
+  analysers.miniShown = [this] { return fSpecMini->seen(); };
+  analysers.onMini = [this] { fSpecMini->invalidate(); };
+  analysers.opened = [this] { fSpecBtn->invalidate(); fSpecMini->invalidate(); for (ArrMapPanel* m : fMaps) m->specButton()->invalidate(); };
   fBottom = h;
   analysers.window = [this] { return window(); };
   analysers.engine = [this] { return fEngine.get(); };
@@ -1965,7 +1975,7 @@ void ArrangeScreen::buildBottom() {
   // "let's have the spectrum button in the Map's menu" (Ilja, 23 Dec 2026)
   viz.panelItems = [this](std::vector<MenuItem>& o) {
     MenuItem m;
-    m.label = "Spectrum overlay";
+    m.label = "Analyser";
     m.sub = "Master and selected track";
     m.check = true;
     m.checked = analysers.isOpen();
@@ -2107,6 +2117,34 @@ void ArrangeScreen::partsMenu(LocatorLcd* l, SkPoint at) {
 
 void ArrangeScreen::toggleLoudness() {
   if (Window* w = window()) LoudWindow::toggle(*w, loud, fBottom && !fBottom->hidden() ? fLoudBtn : nullptr, [this] { analysers.show(); });
+}
+
+void ArrangeScreen::levelSpectrum(int track) {
+  if (!fSong || track >= (int)fSong->tracks.size()) return;
+  if (track < 0) analysers.showOf({"@master"});
+  else analysers.showOf({"@master", fSong->tracks[(size_t)track].id});
+}
+
+void ArrangeScreen::miniSpectrum() {
+  Window* w = window();
+  const bool flows = w && !Tween::instant;
+  if (fAnaGenie) fAnaGenie->stop();
+  auto floating = [this]() -> AnalyserView* {
+    AnalyserView* v = analysers.list().empty() ? nullptr : analysers.view(analysers.list()[0]->id);
+    return v && v->floating() ? v : nullptr;
+  };
+  AnalyserView* v = floating();
+  const bool was = analysers.isOpen();
+  auto grow = [&](AnalyserView* a, bool in) {
+    if (!flows || !a) return;
+    if (!fAnaGenie) fAnaGenie = add<Genie>(Genie::Times{0.16, 0.2, 0.06});
+    sk_sp<SkPicture> pic = w->picture(a);  // lays it out first
+    fAnaGenie->start(a, pic, a->winRect(), fSpecMini->winRect(), in);
+  };
+  if (was) grow(v, true);
+  toggleSpectrum();
+  analysers.settle();
+  if (!was) grow(floating(), false);
 }
 
 void ArrangeScreen::toggleSpectrum() {

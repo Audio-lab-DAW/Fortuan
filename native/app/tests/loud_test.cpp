@@ -7,14 +7,19 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <set>
 #include <string>
 #include <thread>
 
-#include "core/ui/win_tab.h"
 #include "../../engine/core/spec_taps.h"
 #include "../../engine/mix/meters.h"
 #include "../../engine/mix/channel_loudness.h"
 #include "../../dsp/al_loudness.h"
+#include "core/ui/win_tab.h"
+#include "devices/catalog.h"
+#include "devices/dock.h"
+#include "devices/song_link.h"
+#include "arrange/analyser.h"
 #include "arrange/bar_parts.h"
 #include "arrange/loudness.h"
 #include "core/app_core.h"
@@ -81,6 +86,7 @@ struct Rig {
     e.kind = PointerEvent::Up; app->pointer(e);
     frames(3);
   }
+  void move(SkPoint p) { PointerEvent e; e.kind = PointerEvent::Move; e.x = p.x(); e.y = p.y(); app->pointer(e); }
   void drag(SkPoint a, SkPoint b) {
     PointerEvent e;
     e.x = a.x(); e.y = a.y(); e.clicks = 1;
@@ -305,21 +311,104 @@ void analyser(Rig& r, ui::ArrangeScreen* A, const std::string& out) {
   std::printf("     a frame while playing: %.2f ms, with the analyser open %.2f ms, its picture drawn %d times in 2 s\n", before, with, int(v->frames - f0));
   check(v->frames - f0 <= 70, "its picture is drawn at most 30 times a second");
   // the title row
+  auto over = [&] { const SkRect w = v->winRect(); r.move({w.centerX(), w.centerY()}); r.frames(20); };
+  auto away = [&] { r.move({4, 990}); r.frames(60); };
+  over();
   r.press(mid(begins(v, "Spectrogram:")));
   v = N.view("main");
   check(s.on("sgram") && !v->moduleRect("sgram").isEmpty(), "a module button shows its picture");
   r.press(mid(begins(v, "Spectrogram:")));
   r.press(mid(begins(v, "Spectrum:")));
   check(s.on("spec") && s.count() == 1, "one module always stays on");
-  const SkPoint a = mid(begins(v, "Correlation:")), b = mid(begins(v, "Spectrum:"));
+  const SkPoint a = mid(begins(v, "Phase:")), b = mid(begins(v, "Spectrum:"));
   r.drag(a, b);
   check(s.mods[0].first == "corr" && !s.on("corr"), "a module button dragged onto another takes its place");
-  r.press(mid(begins(v, "Peak")));
-  check(!s.hold, "Peak switches the peak line off");
-  r.press(mid(begins(v, "Peak")));
+  // the menu with the three dots
+  auto more = [&](const std::string& label) -> bool {
+    over();
+    ui::View* b = begins(v, "More:");
+    if (b) r.press(mid(b));
+    ui::View* m = A->window()->topLayer();
+    ui::View* e = m && m != v ? find(m, label) : nullptr;
+    if (e) r.press(mid(e)); else r.press({20, 300});
+    r.frames(5);
+    v = N.view("main");
+    return e != nullptr;
+  };
+  check(more("Peak line on spectrum") && !s.hold, "More: Peak line off");
+  check(more("Peak line on spectrum") && s.hold, "and on");
+  {
+    std::set<std::string> has, sub;
+    bool sources = false;
+    for (auto& m : v->moreMenu()) { has.insert(m.label); if (m.label == "Compare with") for (auto& k : m.kids) sources |= k.label == A->song()->tracks[0].name; }
+    std::string gone;
+    for (const char* l : {"Peak line on spectrum", "Compare with", "Colours and spectrum height", "Where analyser sits", "Opens again next time", "Back to its first place", "Close analyser"}) if (!has.count(l)) gone += std::string(" ") + l + ";";
+    check(gone.empty() && sources, "More holds what the row does not:" + (gone.empty() ? std::string(" all there") : gone));
+  }
+  over();
+  r.press(mid(begins(v, "More:")));
+  r.move({4, 990});
+  r.frames(120);
+  check(v->shown01() >= 1, "its row stays while its menu is open");
+  r.png(out + "/ana-more.png");
+  r.press({20, 300});
+  // at rest: the picture alone. The row comes and goes, the picture stands
+  away();
   SkRect w0 = v->winRect();
-  r.drag({w0.left() + 20, w0.top() - 4}, {w0.left() - 280, w0.top() + 96});  // by its name in the window's upper line
-  check(std::fabs(v->winRect().left() - w0.left() + 300) < 2 && std::fabs(v->winRect().top() - w0.top() - 100) < 2, "it moves by its name");
+  check(v->shown01() == 0 && v->row()->hidden(), "the pointer away: no row");
+  check(ui::winTabOf(v) == nullptr, "it has no title of its own");
+  r.png(out + "/ana-rest.png");
+  auto inside = [&](SkPoint p) { const ui::View* q = A->window()->viewAt(p); while (q && q != v) q = q->parent(); return q != nullptr; };
+  const SkPoint up{w0.left() + 40, w0.top() - 20};
+  check(!inside(up), "a press where the row would be goes to what is behind");
+  const SkRect m0 = v->moduleRect("spec");
+  r.move({w0.centerX(), w0.top() - 14});
+  r.frames(1);
+  const uint64_t lay = A->window()->stats().layouts;
+  r.frames(20);
+  check(v->shown01() >= 1 && !v->row()->hidden() && inside(up), "within 16 points of it the row comes out above it");
+  check(A->window()->stats().layouts - lay <= 1, "nothing is laid out while it slides");
+  const SkRect R = v->row()->winRect();
+  check(v->winRect() == w0 && v->moduleRect("spec") == m0, "the picture has not moved by a point");
+  check(R.bottom() < w0.top() && (std::fabs(R.left() - w0.left()) < 1 || std::fabs(R.right() - 1916) < 1) && R.right() <= 1917, "the row stands above the picture, from its left as far as the window goes");
+  r.png(out + "/ana-near.png");
+  r.move({4, 990});
+  r.frames(20);
+  check(v->shown01() >= 1, "a third of a second after the pointer left it is still there");
+  r.frames(20);
+  check(v->shown01() == 0, "0.4 seconds after, it goes");
+  {  // a drag that only passes over it
+    PointerEvent e; e.clicks = 1; e.kind = PointerEvent::Down; e.x = 900; e.y = 400; const SkRect t = A->timeline()->winRect(); e.x = t.centerX(); e.y = t.bottom() - 30;
+    r.app->pointer(e); e.kind = PointerEvent::Move; e.x = w0.centerX(); e.y = w0.centerY(); r.app->pointer(e); r.frames(20);
+    const bool out2 = v->shown01() > 0;
+    e.kind = PointerEvent::Up; e.x = t.centerX(); e.y = t.bottom() - 30; r.app->pointer(e); r.frames(5);
+    check(!out2, "a drag that passes over it does not bring the row");
+  }
+  ui::Tween::instant = true;
+  r.move({w0.centerX(), w0.centerY()}); r.frames(1);
+  check(v->shown01() >= 1, "Fewer animations: it is there at once");
+  r.move({4, 990}); r.frames(60);
+  ui::Tween::instant = false;
+  // moved by any place, and at the top of the window the row goes under it
+  r.drag({w0.centerX(), w0.centerY()}, {w0.centerX(), 40 + w0.height() / 2 - 30});
+  over();
+  check(v->winRect().top() < 30 && v->row()->winRect().top() > v->winRect().bottom(), "no room above it: the row stands under the picture");
+  r.png(out + "/ana-under.png");
+  r.drag(mid(v), {w0.centerX(), w0.centerY()});
+  // a source goes by its chip and comes by the menu
+  over();
+  r.press(mid(find(v->row(), "Master")));
+  r.frames(5);
+  check(s.src == std::vector<std::string>({track}) && N.view("main") == v && v->shown01() >= 1, "a click on a source takes it out, the row stays");
+  r.press(mid(find(v->row(), A->song()->tracks[1].name)));
+  check(s.src.size() == 1, "the last source stays");
+  v->take("@master", true);
+  s.src = {"@master", track};
+  r.frames(5);
+  away();
+  w0 = v->winRect();
+  r.drag({w0.left() + 200, w0.top() + 100}, {w0.left() - 100, w0.top() + 200});
+  check(std::fabs(v->winRect().left() - w0.left() + 300) < 2 && std::fabs(v->winRect().top() - w0.top() - 100) < 2, "it moves by any place of it");
   w0 = v->winRect();
   r.drag({w0.right() - 5, w0.bottom() - 5}, {w0.right() + 295, w0.bottom() + 95});
   check(std::fabs(v->winRect().width() - 760) < 2 && std::fabs(v->winRect().height() - 310) < 2, "its corner resizes it");
@@ -357,13 +446,9 @@ void analyser(Rig& r, ui::ArrangeScreen* A, const std::string& out) {
   check(r.app->frame().prefs.text("analyser.open").find("\"right\"") != std::string::npos, "a docked analyser is kept for the next start");
   N.setDock(s, "float");
   r.frames(5);
-  // pinned: only the picture and two small buttons
   v = N.view("main");
-  r.press(mid(begins(v, "Pin: stays")));
-  r.frames(20);
-  v = N.view("main");
-  check(v && s.pin && v->compact(), "Pin keeps it as a bare picture");
-  r.png(out + "/ana-pinned.png");
+  check(more("Opens again next time") && s.pin, "More: Opens again next time");
+  away();
   r.press({600, 300});
   check(N.view("main") == v, "a click elsewhere leaves it open");
   // silence: nothing is drawn after two seconds
@@ -375,6 +460,173 @@ void analyser(Rig& r, ui::ArrangeScreen* A, const std::string& out) {
   A->play(0);
   r.frames(60);
   check(v->frames > f1 + 10, "it moves again with the sound");
+}
+// the ways to it (Ilja's picks b, c, d, e, 27 Dec 2026): the small picture in the bar, a click on a level, its key, a Pro EQ
+void ways(Rig& r, ui::ArrangeScreen* A, const std::string& out) {
+  ui::Analysers& N = A->analysers;
+  auto& P = r.app->frame().prefs;
+  auto src = [&] { return N.list().empty() ? std::vector<std::string>{} : N.list()[0]->src; };
+  auto id = [&](int t) { return A->song()->tracks[(size_t)t].id; };
+  if (N.isOpen()) N.closeAll();
+  A->stop();
+  r.frames(240);
+  // ---- the small picture
+  const double without = [&] { A->play(0); r.frames(60); return drawMs(r, 240); }();
+  A->stop(); r.frames(240);
+  A->hideControl("transport.spectrumMini", false);
+  r.frames(20);
+  ui::AnaMini* M = A->spectrumMini();
+  check(M && M->seen() && M->winRect().width() > 40, "the small spectrum is on the transport bar");
+  uint64_t f0 = M->frames;
+  int idle = r.frames(120);
+  check(M->frames == f0 && idle <= 6, "stopped: it is not drawn, and asks for no frame (" + std::to_string(idle) + ")");
+  A->play(0);
+  r.frames(60);
+  f0 = M->frames;
+  const double with = drawMs(r, 240);
+  const int drawn = int(M->frames - f0);
+  std::printf("     a frame while playing: %.3f ms, with the small spectrum %.3f ms, drawn %d times in 4 s\n", without, with, drawn);
+  check(A->engine().spectrumIds == "@master", "the master is measured for it, once");
+  check(drawn > 60 && drawn <= 140, "drawn when a report came, about 30 times a second");
+  r.png(out + "/mini.png");
+  r.press(mid(M));
+  check(N.isOpen(), "a click on it opens the analyser");
+  if (ui::AnalyserView* v = N.view("main")) check(v->alpha < 1, "which grows out of it");
+  r.frames(20);
+  if (ui::AnalyserView* v = N.view("main")) check(v->alpha == 1 && v->shown01() == 1, "and stands there with its row out");
+  r.move({4, 990});
+  r.frames(110);
+  if (ui::AnalyserView* v = N.view("main")) check(v->shown01() == 0, "which goes after two seconds");
+  r.press(mid(M));
+  r.frames(30);
+  check(!N.isOpen() && !N.view("main"), "another click closes it");
+  ui::Tween::instant = true;
+  r.press(mid(M));
+  if (ui::AnalyserView* v = N.view("main")) check(v->alpha == 1, "Fewer animations: it does not grow, it is there");
+  r.press(mid(M));
+  ui::Tween::instant = false;
+  check(!N.isOpen(), "and gone");
+  // hidden: nothing is measured for it
+  A->hideControl("transport.spectrumMini", true);
+  r.frames(150);
+  check(A->engine().spectrumIds.empty(), "hidden in Customise buttons: the engine stops reporting");
+  A->hideControl("transport.spectrumMini", false);
+  // ---- a click on a level
+  auto level = [&](int t) { const SkRect h = A->headers()->winRect(), m = A->headers()->meterRect(t); return SkPoint{h.left() + m.centerX(), h.top() + m.centerY()}; };
+  A->stop();
+  r.frames(200);
+  A->headers()->clearOver(-1);
+  r.press(level(2));
+  check(src() == std::vector<std::string>({"@master", id(2)}) && A->selTrack == 2, "a click on a track's level: the Master and that track, which is selected");
+  r.press(level(1));
+  check(src() == std::vector<std::string>({"@master", id(1)}), "on another one: that track");
+  r.press(level(1));
+  check(!N.isOpen(), "the same one again closes it");
+  const std::string first = id(1);
+  r.drag(level(1), {level(1).x() - 30, level(1).y() + 4 + A->rowHeight(1) * 1.2f});
+  check(!N.isOpen(), "a drag from a level still moves the track");
+  if (id(1) != first) A->undo();
+  r.frames(5);
+  {
+    r.app->showDevices(false);
+    A->view().y0 = 1e6;  // the Master's row is under the last track
+    A->viewChanged();
+    r.frames(30);
+    const SkRect h = A->headers()->winRect(), m = A->headers()->masterLevel();
+    r.press({h.left() + m.centerX(), h.top() + m.centerY()});
+    r.png(out + "/ana-master-level.png");
+    check(src() == std::vector<std::string>({"@master"}), "the Master's level: the Master alone");
+    r.press({h.left() + m.centerX(), h.top() + m.centerY()});
+    check(!N.isOpen(), "and away again");
+    A->view().y0 = 0;
+    A->viewChanged();
+    r.frames(30);
+  }
+  // ---- its key
+  auto key = [&](Key k, uint32_t mods) { r.app->key({true, false, k, mods}); r.app->key({false, false, k, mods}); r.frames(3); };
+  A->selTrack = 1;
+  key(Key::V, kShift);
+  check(N.isOpen(), "Shift+V shows it");
+  key(Key::V, kShift);
+  check(!N.isOpen(), "Shift+V hides it");
+  key(Key::V, kShift);
+  key(Key::Escape, 0);
+  check(!N.isOpen(), "Escape closes it too");
+  // ---- with a Pro EQ
+  dev::DevicesDock* D = r.app->devicesDock();
+  A->song()->addFx(1, dev::newFx(*dev::Catalog::get().fx("eq"), "anaeq"));
+  A->song()->addFx(1, dev::newFx(*dev::Catalog::get().fx("comp"), "anacomp"));
+  A->edited(true);
+  A->selectTrack(1);
+  r.app->showDevices(true);
+  r.frames(60);
+  check(!N.isOpen(), "a track with a Pro EQ in the devices: nothing opens by itself");
+  D->pick({"anaeq"});
+  r.frames(5);
+  check(N.isOpen() && N.byItself() && src() == std::vector<std::string>({"@master", id(1)}), "its Pro EQ selected: the analyser comes with that track beside the Master");
+  if (ui::AnalyserView* v = N.view("main")) check(v->shown01() == 0, "quietly, without its row");
+  r.png(out + "/ana-eq.png");
+  r.app->key({true, false, Key::Escape, 0});
+  check(N.isOpen() && D->picked().empty(), "Escape lets go of the EQ: the one that came by itself does not take the key");
+  D->pick({"anaeq"});
+  r.frames(5);
+  D->pick({"anacomp"});
+  r.frames(5);
+  check(!N.isOpen(), "another device selected: it leaves");
+  D->pick({"anaeq"});
+  r.frames(5);
+  A->selectTrack(2);
+  r.frames(5);
+  check(!N.isOpen(), "another track: it leaves");
+  A->selectTrack(1);
+  r.frames(5);
+  D->pick({"anaeq"});
+  r.frames(5);
+  if (ui::AnalyserView* v = N.view("main")) { const SkPoint c = mid(v); r.drag(c, {c.x() - 60, c.y() + 40}); }
+  D->pick({});
+  r.frames(5);
+  check(N.isOpen() && !N.byItself(), "moved by hand meanwhile: it stays when the EQ is let go");
+  N.closeAll();
+  r.frames(3);
+  key(Key::V, kShift);
+  D->pick({"anaeq"});
+  r.frames(5);
+  D->pick({});
+  r.frames(5);
+  check(N.isOpen(), "opened by hand before: the EQ changes nothing and does not take it away");
+  key(Key::V, kShift);
+  {  // worked in, not selected by its name
+    dev::DevicePanel *p = nullptr, *q = D->chain()->panels()[0];  // the song's own EQ, which is in sight
+    for (dev::DevicePanel* k : D->chain()->panels()) if (!p && k->state().type == "eq") p = k;
+    const SkRect w = p->winRect();
+    r.press({w.left() + 200, w.centerY() + 50});
+    check(N.isOpen() && N.byItself(), "a press in the Pro EQ brings it too");
+    r.frames(60);
+    check(N.isOpen(), "and it stays while one works there");
+    r.press({q->winRect().left() + 160, q->winRect().bottom() - 12});
+    r.frames(5);
+    check(!N.isOpen(), "a press in another device: it leaves");
+  }
+  D->pick({"anaeq"});
+  r.frames(5);
+  r.app->showDevices(false);
+  r.frames(40);
+  check(!N.isOpen(), "the devices closed: it leaves");
+  r.app->showDevices(true);
+  r.frames(40);
+  D->pick({});
+  r.frames(5);
+  P.set("analyser.withEq", frame::Json(false));
+  D->pick({"anaeq"});
+  r.frames(10);
+  check(!N.isOpen(), "the setting off: nothing comes");
+  P.set("analyser.withEq", frame::Json(true));
+  r.frames(5);
+  N.closeAll();
+  D->pick({});
+  r.app->showDevices(false);
+  r.frames(40);
+  A->hideControl("transport.spectrumMini", true);
 }
 void orbits(Rig& r, ui::ArrangeScreen* A, const std::string& out) {
   ui::TempoOrbit* o = A->orbit();
@@ -515,6 +767,8 @@ int main(int argc, char** argv) {
     std::printf("%d failed\n", gFails);
     return gFails ? 1 : 0;
   }
+  A->hideControl("transport.spectrumMini", true);  // it measures the master all the time: checked by itself in ways()
+  r.frames(5);
   check(B && B->winRect().width() >= 44 && B->winRect().width() < 60, "the loudness button is in the bar, small");
   check(B->winRect().left() > A->findControl("transport.mixer")->view->winRect().right() + 2, "it is a button of its own, right of the Mixer button");
   A->play(0);
@@ -564,13 +818,20 @@ int main(int argc, char** argv) {
   r.frames(10);
   // the loudness window opens the analyser
   r.press(mid(B));
-  r.press(mid(find(L.window, "Spectrum overlay")));
-  check(!L.window && A->analysers.isOpen(), "Spectrum overlay closes the loudness window and opens the analyser");
+  r.press(mid(find(L.window, "Analyser")));
+  check(!L.window && A->analysers.isOpen(), "Analyser closes the loudness window and opens the analyser");
   pressSpectrum(r, A);
   check(!A->analysers.isOpen() && !A->analysers.view("main") && A->engine().spectrumIds.empty(), "the Spectrum button closes it, and the engine stops reporting");
   visual(r, A, out);
   analyser(r, A, out);
   orbits(r, A, out);
+  {
+    const std::string kept = r.app->frame().prefs.text("analyser.open");
+    ways(r, A, out);
+    A->analysers.restore(kept);
+    A->analysers.changed(true);
+    r.frames(5);
+  }
   A->viz.show(true);
   r.frames(10);
   // at rest nothing is drawn
@@ -587,7 +848,7 @@ int main(int argc, char** argv) {
   q.app = std::make_unique<AppCore>(q.host, 0, false);
   q.frames(5);
   ui::AnalyserView* kept = q.app->arrangement()->analysers.view("main");
-  check(kept && kept->compact(), "the pinned analyser opens again at the next start");
+  check(kept && q.app->arrangement()->analysers.list()[0]->pin && kept->shown01() == 0, "the analyser with the tick at Opens again next time is there at the next start, at rest");
   check(q.app->arrangement()->viz.panel() && q.app->arrangement()->viz.state().map == "magma", "the Visualizer is back at the next start, with its pictures");
   check(!q.app->arrangement()->orbit()->hidden() && q.app->arrangement()->orbit()->corner() == "bl", "the tempo orbit is back in its corner at the next start");
   check(std::string(q.app->arrangement()->loud.target().id) == "club", "the target is kept for the next start");

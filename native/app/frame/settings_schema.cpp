@@ -140,6 +140,7 @@ std::vector<SettingTab> build() {
     T("layout.mapSeveral", "Several Maps at once", false, "One on each side if you like, each with its own pictures and settings. To add or remove one: right-click a Map > Move the Map", "more second two maps dock"),
     H("Visualizer"),
     T("layout.viz", "Visualizer window", false, "The master's spectrogram, spectrum, waveform and levels in their own window. Also: right-click the Map", "spectrogram spectrum waveform levels clipping panel analyser"),
+    T("analyser.withEq", "Analyser comes with Pro EQ", true, "Select a Pro EQ or work in it, and its track's spectrum shows beside the Master's. It leaves with the EQ, unless you opened or moved it yourself", "spectrum overlay analyzer automatic open equaliser"),
     H("Floating extras"),
     T("look.tempoOrbit", "Tempo orbit", false, "A small floating orbit with bar and tempo. The inner body goes round once per 4 bars, the outer once per 16. Moves only while the song plays.", "bar beat bpm position"),
     H("Top bar and transport bar"),
