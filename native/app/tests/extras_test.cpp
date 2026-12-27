@@ -1560,6 +1560,117 @@ void testFold(const std::string& out) {
   check(bits > 0 && (bits & 3) == 0, "fold: the song keeps it");
 }
 
+// a swipe past the start of the row bounces the devices aside and shows "Add note effect"; the track's strip stays (Ilja, 27 Dec 2026)
+void testBounce(const std::string& out) {
+  seed(R"({"bpm":120,"master":0,"tracks":[{"id":"a","name":"Plant","kind":"inst","color":"#e27fc0","vol":0.8,"pan":0,"inst":{"preset":"saw"},"sends":{},"lanes":[],"clips":[],
+    "fx":[{"id":"c0","type":"filter","on":true,"p":{}},{"id":"c1","type":"comp","on":true,"p":{}},{"id":"c2","type":"clip","on":true,"p":{}}]},
+    {"id":"b","name":"Audio","kind":"audio","color":"#3ecf8e","vol":0.8,"pan":0,"sends":{},"lanes":[],"clips":[],"fx":[]}]})", out + "/bounce.421");
+  App a(out, out + "/bounce.421", 1500);
+  auto* A = a.app->arrangement();
+  auto* D = a.dock();
+  auto* C = D->chain();
+  A->selectTrack(0);
+  a.settle();
+  const SkRect home = D->strip()->winRect();
+  auto gap = [&] { return C->spots()[0].v->winRect().left() - D->strip()->winRect().right(); };
+  auto stays = [&] { return std::fabs(D->strip()->winRect().left() - home.left()) < 0.6f; };
+  const SkPoint at{C->spots()[0].v->winRect().centerX(), home.top() + 5};
+  a.app->pointer({PointerEvent::Move, at.x(), at.y()});
+  a.settle(0.6);
+  auto send = [&](float dx, Phase ph, bool glide = false, float dy = 0) {
+    ScrollEvent e{};
+    e.x = at.x(); e.y = at.y(); e.dx = dx; e.dy = dy;
+    e.precise = true; e.phase = ph; e.momentum = glide;
+    a.app->scroll(e);
+    a.frame();
+  };
+  float most = 0;
+  bool still = true;
+  auto look = [&](double secs) { most = 0; still = true; for (double t = 0; t < secs; t += 1 / 60.0) { a.frame(); most = std::max(most, gap()); still &= stays(); } };
+  check(std::fabs(gap() - 8) < 0.6f, "bounce: at rest the first device stands 8 points from the strip");
+  // fingers on the pad: it follows with more and more resistance and stays while they rest
+  send(0, Phase::Begin);
+  float g20 = 0, g60 = 0;
+  for (int i = 0; i < 60; ++i) { send(2, Phase::Change); if (i == 19) g20 = gap(); if (i == 59) g60 = gap(); still &= stays(); }
+  a.settle(0.3);
+  check(g20 > 25 && g60 > g20 + 8 && g60 - 8 < 60, "bounce: pulled 40 and 120 points it opens " + std::to_string(g20 - 8) + " and " + std::to_string(g60 - 8));
+  check(still && stays(), "bounce: the track's strip stays still");
+  const float held = gap();
+  const long f0 = a.frames;
+  a.settle(1);
+  check(std::fabs(gap() - held) < 0.6f && held > 40, "bounce: it stays open while the fingers rest");
+  check(a.frames - f0 <= 1, "bounce: resting fingers take no frames: " + std::to_string(a.frames - f0));
+  a.png("bounce-held.png");
+  send(0, Phase::End);
+  for (int i = 0; i < 12; ++i) send(20 - i, Phase::Change, true);  // the glide after it is not a new pull
+  look(0.8);
+  check(std::fabs(gap() - 8) < 0.6f && still, "bounce: let go, it closes");
+  const long f1 = a.frames;
+  a.settle(1);
+  check(a.frames - f1 <= 1, "bounce: closed it takes no frames: " + std::to_string(a.frames - f1));
+  // pushed back past the start the row scrolls on
+  send(0, Phase::Begin);
+  for (int i = 0; i < 10; ++i) send(4, Phase::Change);
+  check(gap() > 25, "bounce: a second swipe opens it again");
+  for (int i = 0; i < 40; ++i) send(-6, Phase::Change);
+  send(0, Phase::End);
+  a.settle(0.5);
+  check(std::fabs(gap() - 8) < 0.6f && home.left() - D->strip()->winRect().left() > 150, "bounce: pushed back it closes and the row scrolls on");
+  // a glide that runs into the start shows the card once
+  send(0, Phase::Begin); send(20, Phase::Change); send(0, Phase::End);
+  most = 0;
+  for (int i = 0; i < 40; ++i) { send(std::max(1.f, 30.f - i), Phase::Change, true); most = std::max(most, gap()); }
+  const float inGlide = most;
+  look(0.8);
+  check(std::max(most, inGlide) > 30 && std::max(most, inGlide) < 60 && std::fabs(gap() - 8) < 0.6f && stays(), "bounce: gliding into the start shows it once: " + std::to_string(std::max(most, inGlide) - 8));
+  // up and down does nothing here
+  send(0, Phase::Begin);
+  for (int i = 0; i < 20; ++i) send(0, Phase::Change, false, 5);
+  check(std::fabs(gap() - 8) < 0.6f, "bounce: a swipe up or down does not open it");
+  send(0, Phase::End);
+  a.settle(0.4);
+  // where the platform does not tell when the fingers leave (Windows, Linux)
+  for (int i = 0; i < 15; ++i) send(4, Phase::None);
+  const float open = gap();
+  a.settle(0.9);
+  check(open > 30 && std::fabs(gap() - 8) < 0.6f, "bounce: without phases it opens and closes, too");
+  for (float d : {4.f, 12.f, 24.f, 30.f, 28.f, 24.f, 20.f, 17.f, 14.f, 11.f, 9.f, 7.f, 5.f, 4.f, 3.f, 2.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f}) send(d, Phase::None);
+  a.settle(0.6);
+  check(std::fabs(gap() - 8) < 0.6f, "bounce: a fading glide lets go");
+  // the card is a button while it is open
+  send(0, Phase::Begin);
+  for (int i = 0; i < 30; ++i) send(4, Phase::Change);
+  dev::ChainPlus* card = C->gap(0);
+  const SkRect r = card->winRect();
+  a.app->pointer({PointerEvent::Move, r.centerX(), r.centerY()});
+  a.app->pointer({PointerEvent::Down, r.centerX(), r.centerY(), 0, 1, 0});
+  a.app->pointer({PointerEvent::Up, r.centerX(), r.centerY(), 0, 1, 0});
+  send(0, Phase::End);
+  a.settle(0.8);
+  check(D->quickWindow() && std::fabs(gap() - 30) < 0.6f && stays(), "bounce: a click on it opens the small search, the card stays open");
+  a.png("bounce-search.png");
+  a.app->key({true, false, Key::Escape, 0});
+  a.app->pointer({PointerEvent::Move, at.x(), at.y()});
+  a.settle(1);
+  check(std::fabs(gap() - 8) < 0.6f && stays(), "bounce: it closes with the search");
+  // hovered open first, then pulled: the strip does not jump
+  const SkRect p = C->gap(0)->winRect();
+  a.app->pointer({PointerEvent::Move, p.centerX(), p.centerY() + 50});
+  a.settle(0.6);
+  float x0 = D->strip()->winRect().left(), jump = 0;
+  auto step = [&] { a.frame(); const float x = D->strip()->winRect().left(); jump = std::max(jump, std::fabs(x - x0)); x0 = x; };
+  auto over = [&](float dx, Phase ph) { ScrollEvent e{}; e.x = p.centerX(); e.y = p.centerY() + 50; e.dx = dx; e.precise = true; e.phase = ph; a.app->scroll(e); step(); };
+  over(0, Phase::Begin);
+  for (int i = 0; i < 20; ++i) over(4, Phase::Change);
+  const float wide = gap();
+  over(0, Phase::End);
+  for (int i = 0; i < 40; ++i) step();
+  check(wide > 40 && std::fabs(gap() - 30) < 0.6f && jump < 3, "bounce: pulled from under the pointer it goes back to open, without a jump: " + std::to_string(jump));
+  a.app->pointer({PointerEvent::Move, 700, 200});
+  a.settle(1);
+  check(std::fabs(gap() - 8) < 0.6f && stays(), "bounce: and closes when the pointer leaves");
+}
+
 void testChainScroll(const std::string& out) {
   auto fx = [](const std::string& t, int n) {
     std::string s;
@@ -2936,7 +3047,7 @@ int main(int argc, char** argv) {
   }
   if (floating || (gEngine <= 0 && !chain)) testFloating(out);
   if (chain || (gEngine <= 0 && !floating)) testChainScroll(out);
-  if (chain || (gEngine <= 0 && !floating)) { testChainPlus(out); testCloseRow(out); testFold(out); }
+  if (chain || (gEngine <= 0 && !floating)) { testChainPlus(out); testCloseRow(out); testBounce(out); testFold(out); }
   if (floating || chain) {
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;

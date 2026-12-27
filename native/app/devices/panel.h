@@ -641,7 +641,14 @@ class ChainPlus : public ui::View {
   bool note() const { return fNote; }
   bool both() const { return fBoth; }
   const std::string& before() const { return fBefore; }
-  float left() const { return std::min(kLeft, fExtra / 2); }  // the row goes this far to the left while it is open
+  float left() const { return std::min(fKept ? fKeepLeft : kLeft, fExtra / 2); }  // the row goes this far to the left while it is open
+  // a swipe past the start of the row pulls it open (DeviceChain::swipe): only the devices move, what stands left of it stays
+  bool bounces() const { return fOn && !fSlot; }
+  bool pulled() const { return fPulled; }
+  float extra() const { return fExtra; }
+  float rest() const { return fOpen || fHeld || fDown || hovered() ? kOpen - ChainGap::kGap : 0; }  // where it goes when it is let go
+  void pull(float extra);
+  void endPull();
   std::function<void()> onSlide;
   bool joined = false;  // as ChainGap's
   void paint(SkCanvas* c, const ui::Ctx& x) override;
@@ -665,6 +672,8 @@ class ChainPlus : public ui::View {
   bool fBoth = false;
   DeviceHost* fHost;
   bool fNote = false, fOn = true, fDown = false, fOpen = false, fSlot = false, fHeld = false, fGo = false, fAsked = false, fStill = false;
+  bool fPulled = false, fKept = false;  // fKept: until it is closed again the row does not go further to the left than fKeepLeft
+  float fKeepLeft = 0;
   double fDue = -1;    // when it opens or closes: a pointer that only passes moves nothing
   float fExtra = 0;    // points more than the gap
   ui::Tween fMove;     // the same, on its way
@@ -823,6 +832,17 @@ class DeviceChain : public ui::View {
   struct Hold { bool on = false, note = false, plug = false; std::string before; } fHold;
   void holdOn(bool atOnce);
   void slid();
+  // a swipe past the start of the row (Ilja, 27 Dec 2026, his pick: elastic, quick, a little bounce, closes as he lets go)
+  bool swipe(const ScrollEvent& e, float d, bool sideways);  // true = taken, the row does not scroll
+  bool swing(double t);  // one step of the spring; false = it stands still
+  void letGo();
+  struct Swipe {
+    bool held = false, on = false, spent = false, news = false, steady = false;  // held: fingers on the pad; spent: the rest of this glide does nothing;
+    float pull = 0, speed = 0;                                                   // steady: the platform tells when the fingers leave
+    double last = -1, heard = -1;
+    float size = 0, peak = 0;  // where nobody tells: a gesture that fades has been let go
+    int fades = 0;
+  } fSwipe;
   int fEdge = 0;
   double fEdgeT = -1;
   std::string fToShow;
