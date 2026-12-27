@@ -1,3 +1,12 @@
+v1.866 Ableton Live Sets open as a new song, and the Files tab shows their tracks to drag into your song.
+v1.866 The end of a repeated clip follows the pointer on the grid, its first seam sets the length of one repeat, and a cut leaves two repeated clips.
+v1.866 The Map's view box can be sized from its corners, and the rest of the song is a little darker around it.
+v1.866 The Browser button's book comes out and opens, and shows a sound wave while the Browser plays something.
+v1.866 The Touch Bar shows what you are working on, has a Live sign and a lock, and works on MacBooks with macOS too.
+v1.866 FM6 has four new dials that let notes die away like real ones. Nine new presets are in, and ten devices have a new logo that shows how they work.
+v1.866 A song keeps a recording of its plug-in tracks, heard where a plug-in is missing.
+v1.866 New installers for Windows and Mac, and one line for the Terminal that installs Fortuan. After an update, the Dock, the desktop and the taskbar show the current icon.
+v1.866 Fortuan OS has a menu, a Files window, USB and Mac drives, plug-ins and its own updates.
 v1.865 One click on Update and restart downloads the update, installs it and restarts Fortuan. It waits while a song plays, records or exports.
 v1.865 Hints, tooltips, tips and settings texts are shorter and easier to read.
 v1.864 The Browser docks left or right of the song, or stands in its own window. It has a view button everywhere, shows added sample folders as a tree and has a calmer look with compact rows.
