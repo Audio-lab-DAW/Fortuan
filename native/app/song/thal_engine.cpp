@@ -563,6 +563,8 @@ class ThalEngine : public Engine {
     post([q] { thal::command("{\"cmd\":\"meters\",\"on\":true,\"watch\":\"" + q + "\"}"); });
   }
   std::string statusJson() override { return "{" + thal::status() + "}"; }
+  void rest(bool on) override { thal::setRest(on); }
+  bool resting() override { return thal::resting(); }
   double engineLoad() override {
     const thal::Load l = thal::load(), p = fLoadWas;
     fLoadWas = l;
@@ -906,7 +908,7 @@ class ThalEngine : public Engine {
       toUi([this, l] { if (onEvent) onEvent(l); });
       return;
     }
-    for (const char* k : {"devices", "default-output", "rate", "buffer", "volume", "roundtrip", "dropout"})
+    for (const char* k : {"devices", "default-output", "rate", "buffer", "volume", "roundtrip", "roomsweep", "cardline", "dropout"})
       if (l.rfind(std::string("{\"ev\":\"") + k + "\"", 0) == 0) {
         std::lock_guard<std::mutex> g(fM);
         toUi([this, l] { if (onDevice) onDevice(l); });

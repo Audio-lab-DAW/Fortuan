@@ -28,6 +28,27 @@ std::unique_ptr<Page> makePage(Kind k, const App& a) {
 bool isLive(const App& a) { return a.arr->livePlay().on() || (a.arr->song() && a.arr->song()->liveOn); }
 bool onlyShows(const App& a) { return !a.arr->song() || isLive(a) || (a.recording && a.recording()); }
 
+int barsLeft(const App& a, double end) {
+  const double b = std::max(0.0, a.m->beat());
+  return b >= end ? 0 : a.m->barAt(end - 1e-4).bar - a.m->barAt(b + 1e-6).bar + 1;
+}
+
+std::string leftWords(const App& a, bool& waits) {
+  const ctl::CLive L = a.m->live();
+  waits = false;
+  if (!L.on) return "";
+  if (!a.m->playing()) return "Ready";
+  const std::string next = L.songWaits ? L.song : L.wait >= 0 ? L.parts[(size_t)L.wait].name : "";
+  if (!next.empty() && L.left >= 0) {
+    waits = true;
+    const ctl::Model::BarPos p = a.m->barAt(a.m->beat() + 1e-6);
+    if (L.left > p.len + .01) return next + " in " + std::to_string((int)std::ceil(L.left / p.len - .01)) + " bars";
+    return next + " in " + std::to_string(std::max(1, (int)std::ceil(L.left / p.beat - .01)));
+  }
+  const int n = barsLeft(a, a.arr->livePlay().partEnd());
+  return std::to_string(n) + (n == 1 ? " bar left" : " bars left");
+}
+
 void jump(const App& a, double beat) {
   if (onlyShows(a)) return;
   *a.cue = {};

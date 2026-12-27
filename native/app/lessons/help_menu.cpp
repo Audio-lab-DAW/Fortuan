@@ -146,7 +146,7 @@ class HelpMenu : public Box {
     fDoors->add<Door>(false, [this] { run("help.lessons"); });
     fFoot = add<View>();
     fFoot->row().gap(4);
-    for (auto& [n, id] : {std::pair{"Keys", "help.shortcuts"}, std::pair{"What is new", "help.whatsNew"}}) {
+    for (auto& [n, id] : {std::pair{"Keys", "help.shortcuts"}, std::pair{"What is new", "help.whatsNew"}, std::pair{"Feedback", "help.feedback"}}) {
       Button* b = fFoot->add<Button>(n, [this, id = std::string(id)] { run(id); });
       b->quiet = true;
       b->menuMark = false;

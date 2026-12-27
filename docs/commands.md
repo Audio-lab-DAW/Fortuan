@@ -135,7 +135,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Settings (open or close) |  | `view.settings` |
 | Light mode on / off |  | `view.lightMode` |
 | Sections and markers under the ruler (show / hide) |  | `view.sections` |
-| Spectrum overlay of selected track |  | `view.spectrumOverlay` |
+| Analyser of selected track |  | `view.spectrumOverlay` |
 | Extra light on or off |  | `xlt.toggle` |
 | Lightest: half resolution on or off |  | `bma.half` |
 | MIDI In / Out display on or off |  | `view.midiio` |
@@ -167,7 +167,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Why is this clipping? (where it clipped) |  | `ni.clipExplain` |
 | Visualizer |  | `view.visualizer` |
 | Master loudness |  | `view.loudness` |
-| Spectrum overlay |  | `view.spectrum` |
+| Analyser | Shift+V | `view.spectrum` |
 | Tempo orbit |  | `view.tempoOrbit` |
 | Arrangement |  | `view.arrangement` |
 | Map on / off |  | `view.map` |
@@ -243,7 +243,6 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Restart Fortuan |  | `app.restart` |
 | Restart in safe mode… |  | `help.safeMode` |
 | Show settings folder |  | `help.showFolder` |
-| Report a problem or a wrong answer |  | `help.report` |
 | Keyboard shortcuts | Cmd/Ctrl+/ | `help.shortcuts` |
 | What is new |  | `help.whatsNew` |
 | Controllers and MIDI mappings |  | `ctl.mappings` |
@@ -271,6 +270,9 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Tutorial: Sidechain kick and bass |  | `lm.sidechain` |
 | Tutorial: A build with a filter sweep |  | `lm.filterBuild` |
 | Tutorial: Mixing a drop |  | `lm.mixDrop` |
+| Send feedback… |  | `help.feedback` |
+| Report a problem… |  | `help.report` |
+| Report an assistant answer… |  | `assistant.report` |
 | Tips… |  | `help.tips` |
 | Point at things | F1 | `help.tutorial` |
 
@@ -775,6 +777,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Live: Record makes layers when a track is armed, else a new song |  | `live.recordTo.auto` |
 | Live: Record makes always a new song, with what you play on the armed tracks |  | `live.recordTo.song` |
 | Live: Record makes always layers into the part |  | `live.recordTo.part` |
+| Room correction |  | `room.correct` |
 
 ## Mixer
 
@@ -821,6 +824,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Fill Recording setup by itself |  | `audio.setupAuto` |
 | Use recommended sound card settings |  | `audio.recommended` |
 | Sound card's own volume at 100 % |  | `audio.volumeFull` |
+| Several sound cards |  | `audio.cards` |
 
 ## Notes
 
@@ -901,4 +905,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-817 commands.
+821 commands.

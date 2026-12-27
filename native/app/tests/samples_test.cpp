@@ -243,7 +243,13 @@ int main(int argc, char** argv) {
   lib.startIdle([&] { return busy.load(); });
   std::this_thread::sleep_for(std::chrono::milliseconds(900));
   check(lib.todo() == 12 && lib.idleWaits() >= 1, "listener waits while the transport plays (" + std::to_string(lib.idleWaits()) + " waits)");
+  lib.hold(true);
   busy = false;
+  std::this_thread::sleep_for(std::chrono::milliseconds(1200));
+  check(lib.held() && lib.todo() == 12, "Energy saver: stopped, it still waits for power");
+  const auto saidAt = lib.version();
+  lib.hold(false);
+  check(lib.version() != saidAt, "the views are told");
   auto tl = std::chrono::steady_clock::now();
   while (lib.todo() > 0 && secsSince(tl) < 20) std::this_thread::sleep_for(std::chrono::milliseconds(20));
   double listenS = secsSince(tl);

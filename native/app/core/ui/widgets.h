@@ -77,6 +77,8 @@ class Box : public View {
 // a control in a list of rows (Settings) at rest: one faint tint of the ink instead of a button's face or a dark well, so a
 // page of them stays calm; under the pointer it gets its full look
 SkColor quietFace(const Theme& t, bool hot = false);
+SkColor fieldBg(const Theme& t);     // the ground of a box one writes in
+SkColor typingEdge(const Theme& t);  // its edge while it is written in
 
 class Button : public View {
  public:

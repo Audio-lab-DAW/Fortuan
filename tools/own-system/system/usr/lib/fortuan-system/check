@@ -4,6 +4,8 @@
 L=/usr/lib/fortuan-system
 out() { echo "$1" > /dev/ttyS0; }   # opened anew each time: the login prompt there hangs up on everybody else
 say() { out "CHECK $1 $2"; echo "CHECK $1 $2" >> /run/fortuan/check.said; }
+# how the network looks from in here, for a check that could not reach a page
+net() { { ip -4 addr; ip route; ip -6 route; resolvectl dns; getent ahosts api.github.com; curl -svo /dev/null --max-time 20 https://api.github.com/ 2>&1 | grep '^\*'; curl -sIo /dev/null -w 'github.com %{http_code} %{remote_ip} %{errormsg}\n' --max-time 20 https://github.com/; nmcli -t device; } 2>&1 | head -60 | while IFS= read -r l; do out "LOG net: $l"; done; }
 # the login prompt on the serial port hangs up on everybody else whenever it starts again: lines got lost. It is not needed here
 systemctl stop serial-getty@ttyS0.service 2>/dev/null; systemctl mask --runtime -q serial-getty@ttyS0.service 2>/dev/null
 # do the MacBook's drivers fit this kernel? Loading one shows it, also on a computer without that part.
@@ -96,7 +98,7 @@ if grep -q 'fortuan.check=page' /proc/cmdline; then
     for _ in $(seq 120); do [ -s /run/user/1000/fortuan.pid ] && break; sleep 1; done
     echo 1.0 > /run/fortuan/update/have
     r=$($U look 2>&1); say page-look "$?"; echo "$r" | while IFS= read -r l; do out "LOG page: $l"; done
-    { ip -4 addr; ip route; ip -6 route; resolvectl dns; getent ahosts api.github.com; curl -svo /dev/null --max-time 20 https://api.github.com/ 2>&1 | grep '^\*'; nmcli -t device; } 2>&1 | head -60 | while IFS= read -r l; do out "LOG net: $l"; done
+    net
     r=$($U get 2>&1); say page-get "$?"; echo "$r" | grep -vE '^[0-9]*$' | while IFS= read -r l; do out "LOG page: $l"; done; say page-lines "$(lines)"
     mount "$p" /run/fortuan/look && sed -i 's/^options .*/& fortuan.check=page plymouth.ignore-serial-consoles console=tty0 console=ttyS0/' $E/fortuan-b+3.conf; umount /run/fortuan/look; sync
     systemctl reboot
@@ -155,6 +157,7 @@ if grep -q 'fortuan.check=files' /proc/cmdline; then
   me sudo -n $L/share off; say share-off "$(ss -ltnH | grep -cE ':(445|8080) ')_$(systemctl is-active avahi-daemon.service)"
   if grep -q 'fortuan.net=1' /proc/cmdline; then   # GitHub's computers reach the makers' pages
     for i in $(me $L/plugins shelf | jq -r '.[].id'); do r=$(me $L/plugins get "$i" 2> /run/fortuan/check.why | tail -1); say "get-$i" "$(echo "$r" | jq -r 'if (.added | length) > 0 then "here" else "no" end')"; out "LOG get: $i $r $(tail -1 /run/fortuan/check.why)"; done
+    grep -q 'CHECK get-.* no$' /run/fortuan/check.said && net
     r=$(me $L/plugins windows on 2> /run/fortuan/check.why | tail -1); say windows "$([ -e /home/fortuan/.local/share/fortuan-windows/on ] && echo "$r" | jq -r 'if .why == "" then "on" else "no" end')"; out "LOG windows: $r $(tail -1 /run/fortuan/check.why)"
     # yabridge's own Windows side, run without a plug-in: it only says how it is used
     r=$(me sh -c 'W=$HOME/.local/share/fortuan-windows; WINEPREFIX=$W/prefix WINELOADER=$W/wine/bin/wine WINEDEBUG=-all timeout 60 $W/yabridge/yabridge-host.exe' 2>&1 | tr -d '\r' | paste -sd' '); out "LOG windows: $r"; say windows-side "$(echo "$r" | grep -qi usage && echo runs)"

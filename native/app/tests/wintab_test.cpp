@@ -62,7 +62,7 @@ struct TestHost : Host {
 bool without(const std::string& name) {
   static const std::set<std::string> k = {
       "about", "splash",
-      "notifications", "spectrum overlay", "palette", "",  // lists and pickers that close by themselves
+      "notifications", "spectrum overlay", "analyser", "palette", "",  // lists and pickers that close by themselves
   };
   std::string s;
   for (char c : name) s += (char)std::tolower((unsigned char)c);

@@ -21,7 +21,10 @@ SkPaint partDashes(SkColor col, float w);                     // the outline of 
 
 class LiveRow : public View {
  public:
-  static constexpr float kH = 44, kPad = 6, kGap = 4, kButtonH = 34, kLeast = 84, kMost = 164, kPlus = 30, kRec = 30, kTime = 44, kNext = 132;
+  static constexpr float kPad = 6, kGap = 4, kLeast = 84, kMost = 164, kPlus = 30, kRec = 30, kTime = 44, kNext = 132;
+  // its height and that of a part's button: semi-big as standard (Settings > Arrange > Live > Larger parts)
+  static float high(const ArrangeScreen* s);
+  static float buttonHigh(const ArrangeScreen* s);
   explicit LiveRow(ArrangeScreen* s) : fS(s) { clips = true; outset = 0; }
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // how far the playing part is
@@ -78,7 +81,7 @@ class LiveCell : public View {
 class HoldCol : public View {
  public:
   static constexpr float kW = 48;       // beside the usual gap
-  explicit HoldCol(ArrangeScreen* s) : fS(s) { outset = 0; clips = true; }
+  explicit HoldCol(ArrangeScreen* s) : fS(s) { outset = 0; clips = true; scrolls = 2; }  // with the tracks
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;

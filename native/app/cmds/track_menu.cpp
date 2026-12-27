@@ -584,8 +584,11 @@ struct Menu {
     so.checked = t.solo;
     v.push_back(mu);
     v.push_back(so);
+    MenuItem an = item("Analyser of this track", on(id, [m = *this](int t) { m.A()->levelSpectrum(t); }), "Its spectrum beside Master's");
+    an.check = true;
+    an.checked = std::any_of(A()->analysers.list().begin(), A()->analysers.list().end(), [&](auto& s) { return std::find(s->src.begin(), s->src.end(), id) != s->src.end(); });
+    v.push_back(std::move(an));
     v.push_back(item("Duplicate track", on(id, [m = *this](int t) { m.duplicate({t}); })));
-    v.push_back(item("Spectrum overlay", [m = *this, id] { rest::openSpectrum(*m.ap, id); }, "A see-through spectrum you can pin anywhere"));
     v.push_back({"-"});
     bool anyFrozen = false;
     for (int b : leaves(*S(), {ti})) anyFrozen |= S()->tracks[b].frozen;
@@ -678,7 +681,7 @@ void installTrackMenu(AppCore& app) {
   });
   C("track.bounce", "Bounce the selected track to a new audio track", "Edit", "bounce render track audio", [m](int t) { bounceTrack(*m.ap, t); });
   C("track.exportMidi", "Export the selected track as a MIDI file", "File", "midi export track", [m](int t) { exportTrackMidi(*m.ap, t); });
-  C("view.spectrumOverlay", "Spectrum overlay of selected track", "View", "spectrum analyser see-through compare", [m](int t) { rest::openSpectrum(*m.ap, m.S()->tracks[t].id); });
+  C("view.spectrumOverlay", "Analyser of selected track", "View", "spectrum overlay analyzer see-through compare", [m](int t) { m.A()->levelSpectrum(t); });
   C("track.note", "Note on selected track", "Edit", "note comment remark reminder memo text sticky", [m](int t) {
     const SkRect h = m.A()->headers()->winRect();
     m.A()->noteMarks->edit(true, m.S()->tracks[t].id, {h.right() + 8, h.top() + 40});

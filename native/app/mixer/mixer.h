@@ -680,6 +680,7 @@ class MixerPanel : public View {
   View* compareButton() const { return (View*)fCmpBtn; }    // the square arrow that opens the compare bar
   View* refButton() const { return (View*)fRefBtn; }
   View* mixButton(int k) const { return (View*)fMixBtn[k]; }  // A and B on the pill
+  void liveTitle(bool onOff);  // what Live says in the title changed, or Live went on or off
   View* linkedMark() const { return (View*)fLinkBtn; }      // "2 linked" on the pill, hidden with fewer than two
   void paintMasterPanel(SkCanvas* c, float left, const SkPath& win) const;
   void paintMasterBox(SkCanvas* c, const SkRect& r) const;  // the Master's own thin outline, around its frame r
@@ -797,6 +798,7 @@ class MixerPanel : public View {
   int fSizing = -1;             // the group whose edge is held, and its channels' widths then
   std::vector<float> fSizeW;
   void setWidths(int first, const std::vector<float>& w);
+  Button* fLiveTitle = nullptr;
   Button *fLinkBtn = nullptr, *fMixBtn[2] = {nullptr, nullptr};
   std::vector<std::pair<int, double>> fLink;  // the linked channels and their value when the held one was taken
   int fLinkOf = -1;                           // the channel that is held, and its value then

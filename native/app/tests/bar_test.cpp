@@ -772,6 +772,7 @@ int main(int argc, char** argv) {
     A->setIsland("+transport.keyboard", 1);
     A->setIsland("+transport.loudness", 1);
     A->setIsland("transport.performance", 1);
+    A->setIsland("transport.spectrumMini", 1);
     r.frames(20);
     check(B->isles().size() == 3, "an empty island is not there (" + std::to_string(B->isles().size()) + ")");
     api.resetAll();
@@ -1493,7 +1494,7 @@ int main(int argc, char** argv) {
     r.press(mid(K), 1);
     r.frames(20);
     bool found = false;
-    for (const std::string& t : menuLabels()) found = found || t == "Spectrum overlay";
+    for (const std::string& t : menuLabels()) found = found || t == "Analyser";
     check(found, "its right-click menu has the Spectrum");
     closeMenus();
     r.frames(10);
@@ -1546,7 +1547,7 @@ int main(int argc, char** argv) {
     r.press(mid(C), 1);
     r.frames(20);
     bool found = false;
-    for (const std::string& t : menuLabels()) found = found || t == "Spectrum overlay";
+    for (const std::string& t : menuLabels()) found = found || t == "Analyser";
     check(found, "its right-click opens the Map's menu");
     closeMenus();
     if (!was) { A->showMap(false); r.frames(20); }

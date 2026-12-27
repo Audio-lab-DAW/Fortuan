@@ -1,5 +1,7 @@
 // Fortuan Native (task WLP stream 1): the web app's tab bar, transport bar and Map in the native app (see frame_bars.h).
 // Colours and sizes are the page's (8264f85b, measured in the page with Fractals open at 1440 x 900).
+#include "keyboard/genie.h"
+#include "arrange/analyser.h"
 #include "arrange/float_glass.h"
 #include "core/live_parts.h"
 #include "core/parts_live.h"
@@ -67,6 +69,7 @@ const Icon kUndo{16, {{"M5.5 4 2.5 7l3 3", 1.7f}, {"M3 7h6.5a3.5 3.5 0 0 1 0 7H8
 const Icon kRedo{16, {{"M10.5 4 13.5 7l-3 3", 1.7f}, {"M13 7H6.5a3.5 3.5 0 0 0 0 7H8", 1.7f}}};
 const Icon kWeb{16, {{"M14.2 8a6.2 6.2 0 1 1-12.4 0a6.2 6.2 0 1 1 12.4 0z", 1.4f}, {"M1.8 8h12.4M8 1.8c2.2 1.8 3.1 3.9 3.1 6.2s-.9 4.4-3.1 6.2c-2.2-1.8-3.1-3.9-3.1-6.2s.9-4.4 3.1-6.2z", 1.2f}}};
 const Icon kHelp{16, {{"M14.2 8a6.2 6.2 0 1 1-12.4 0a6.2 6.2 0 1 1 12.4 0z", 1.5f}, {"M6.1 6.3a1.9 1.9 0 1 1 2.7 1.7c-.5.3-.8.6-.8 1.2v.3M8 11.6v.1", 1.6f}}};
+const Icon kFeedback{16, {{"M3.6 2.4h8.8a1.6 1.6 0 0 1 1.6 1.6v5.4a1.6 1.6 0 0 1-1.6 1.6H8.2L5 13.8V11H3.6A1.6 1.6 0 0 1 2 9.4V4a1.6 1.6 0 0 1 1.6-1.6z", 1.5f}, {"M5.2 5.4h5.6M5.2 8h3.4", 1.4f}}};  // a speech bubble with two lines
 // an automation line and an arrow back to it
 const Icon kBackAuto{16, {{"M2 13l3.5-4 3 2L14 5", 1.7f}, {"M9.5 2.5H4.5a2 2 0 0 0 0 4H6", 1.5f}, {"M7.8 .8 9.8 2.5 7.8 4.2", 1.5f}}};
 const Icon kAuto{16, {{"M2 12l3.5-5 3 3L14 3", 1.7f}}};
@@ -311,7 +314,7 @@ class TabStrip : public View {
   void hoverChanged() override { if (!hovered()) hover(-1, false); }
   // from the playhead's step, 30 a second at most: no frames of its own. part = how far the song is, 0..1
   void songAt(double part, double now, bool plays) {
-    const bool turns = plays && fRun.step(now), other = plays != fPlays;
+    const bool turns = plays && fRun.step(now, true), other = plays != fPlays;
     if (!plays) fRun.rest();
     fPlays = plays;
     fWound = (float)part;
@@ -995,7 +998,7 @@ void ArrClock::paint(SkCanvas* c, const Ctx& x) {
   const bool flat = x.th.flat;
   const SkColor amber = flat ? x.th.warn : pageC(0xfff5a742), word = flat ? x.th.mut : pageC(0xff7c8190), mark = flat ? x.th.dis : pageC(0xff5d6270), ink = lcdInk(x.th);
   const SkFont num = x.text.inter(600, 12.5f);
-  const float turn = Tween::instant ? 0 : (float)std::fmod(fBeat / 16, 1.0);  // once round in four bars
+  const float turn = standing() ? 0 : (float)std::fmod(fBeat / 16, 1.0);  // once round in four bars
   if (fStacked) {  // PT2: one box, the bars on top and the time under them
     drawLcd(c, SkRect::MakeWH(kStack, b.height()));
     const SkFont lab = x.text.inter(flat ? 600 : 700, 7.5f);
@@ -1124,7 +1127,9 @@ void CpuMeter::sample(bool playing) {
   if (!read || !window() || (fAt >= 0 && window()->now() - fAt < 0.95)) return;
   fAt = window()->now();
   set(read());
-  fLeft = playing ? 3 : std::max(0, fLeft - 1);  // after Stop: a few more readings, then the window rests again
+  const bool more = falls && falls();
+  fLeft = playing ? (more ? 15 : 3) : std::max(0, fLeft - 1);  // after Stop: a few more readings, then the window rests again
+  if (!more) fLeft = std::min(fLeft, 3);
   if (fLeft > 0) wakeAt(fAt + 1);
 }
 
@@ -1263,6 +1268,12 @@ void ArrangeScreen::buildTopBar() {
   sp->movesWindow = true;
   fStatus = bar->add<HintLine>();
   fStatus->minWidth(112);  // "421Thalamus: ready" stays readable; only a long message is shortened (task CTX)
+  // Energy saver's leaf, on the left of the buttons: they stay where they are when it comes and goes
+  WebGroup* ge = group(32);
+  auto* leaf = fLeaf = ge->add<LeafButton>([this] { if (onLeaf) onLeaf(); });
+  leaf->first = true;
+  leaf->grow();
+  leaf->onRightClick = [this] { leafMenu(); };
   // undo / redo
   WebGroup* gu = group(64);
   auto* un = gu->add<WebButton>("", &kUndo, [this] { undo(); });
@@ -1314,30 +1325,43 @@ void ArrangeScreen::buildTopBar() {
   hp->grow();
   fHelpBtn = hp;
   hp->onFn = [this] { return tutorial() != nullptr; };
-  hp->tip = "Help: search, point at things, tutorials. Right-click: shortcuts, what is new, report a problem";
+  hp->tip = "Help: search, point at things, tutorials. Right-click: shortcuts, what is new, feedback";
   hp->onClick = [this] { if (tutorial()) toggleTutorial(); else if (onHelp) onHelp(); };
   hp->onRightClick = [this, hp] {
     SkRect r = hp->winRect();
     auto R = [this](const char* id) { return [this, id] { if (runCmd) runCmd(id); }; };
     std::vector<MenuItem> m = menuOf({{"Point at things", R("help.tutorial")}, {"Tutorials…", R("help.lessons")}, {"Keyboard shortcuts", R("help.shortcuts")},
-                                {"Command palette", R("help.palette")}, {"What is new", R("help.whatsNew")}, {"Report a problem", R("help.report")}});
+                                {"Command palette", R("help.palette")}, {"What is new", R("help.whatsNew")}, {"Send feedback…", R("help.feedback")}});
     addControlItems(m, "top.help");
     openMenu(*window(), std::move(m), {r.right() - 180, r.bottom() + 2});
   };
+  // feedback: one press and one can write (feedback/window.cpp)
+  WebGroup* gw = group(32);
+  auto* fb = gw->add<WebButton>("", &kFeedback, [this] { if (runCmd) runCmd("help.feedback"); });
+  fb->first = true;
+  fb->grow();
+  fb->cmd = "help.feedback";
+  fb->onFn = [this] { return cmdOn && cmdOn("help.feedback"); };
+  fb->tip = "Send feedback: what is wrong, or missing";
   WebGroup* gb = group(32);
   auto* bell = fBell = gb->add<BellButton>([this] { if (runCmd) runCmd("view.notifications"); });
   bell->first = true;
   bell->grow();
   bell->tip = "Recent notifications. Right-click: which ones show as cards";
   bell->onRightClick = [this, bell] { bellMenu(bell); };
-  for (WebButton* b : std::initializer_list<WebButton*>{smp, un, re, tm, hp, bell}) b->ground = WebButton::Ghost;
+  for (WebButton* b : std::initializer_list<WebButton*>{smp, leaf, un, re, tm, hp, fb, bell}) b->ground = WebButton::Ghost;
   // what can be hidden, renamed and moved (bar_menus.cpp, controls.cpp)
   barControl("top.new", "New song button", plus, 22, false, plus);
   barControl("top.samples", "Browser button", smp, 30, false, smp, true);
+  barControl("top.energy", "Energy saver sign", leaf, 30, false, leaf, true);
+  fBarControls.back().gone = true;  // until it saves (energyShows)
+  leaf->setHidden(true);
+  ge->setHidden(true);
   barControl("top.undo", "Undo button", un, 31, false, un, true);
   barControl("top.redo", "Redo button", re, 31, false, re, true);
   barControl("top.timeMachine", "Time Machine button", tm, 30, false, tm, true);
   barControl("top.help", "Help button", hp, 34, false, hp, true);
+  barControl("top.feedback", "Feedback button", fb, 30, false, fb, true);
   barControl("top.notifications", "Notifications button", bell, 30, false, bell, true);
 }
 
@@ -1802,6 +1826,10 @@ void ArrangeScreen::buildBottom() {
   fMidiLights = bar->add<MidiLights>();
   fMidiLights->tip = "MIDI In / Out: lights when MIDI comes in or goes out. Click: Controllers and MIDI mappings";
   fMidiLights->onClick = [this] { if (runCmd) runCmd("ctl.mappings"); };
+  // the master's spectrum, small and live: a click opens the analyser (Ilja's pick, 27 Dec 2026)
+  auto* mini = fSpecMini = bar->add<AnaMini>(analysers, [this] { miniSpectrum(); });
+  mini->tip = "Spectrum of the Master, live. Click: the analyser, large and over everything";
+  mini->cmd = "view.spectrum";
   // ---- the second row (pick SH5): it comes up beside the bar's middle while the pointer rests on its grip, and stays after
   // a click on the grip. It holds what a narrow window has no room for and, as a Settings choice, the three switches below.
   fShelfOwn = std::make_unique<BarShelf>();
@@ -1911,6 +1939,7 @@ void ArrangeScreen::buildBottom() {
     f.measure = room(vs);
     bar->folds.push_back(std::move(f));
   };
+  away({mini}, AnaMini::kW + 4);
   {
     BottomBar::Fold f{partsLive ? 156.f : 120.f, [this](bool on) { fChipsFolded = on; fChips(); }};
     f.measure = [bar, gs] { return gs->parent() == bar && !gs->hidden() ? gs->frame().width() + 4 : 0.f; };
@@ -1929,7 +1958,7 @@ void ArrangeScreen::buildBottom() {
   //   centre: the loop's ends, the transport with the automation beside Play and Record, tempo, position, the Mixer and
   //           beside it the loudness, which belongs to it (Ilja, 24 Dec 2026)
   //   right: the keyboard piano first, then Low latency mode, CPU
-  bar->orderChildren({logo, ai, bar->gapL, gc, fLocL, fLocR, gt, ga, tbox, fClock, gx, gl, bar->gapR, gk, gs, fMidiLights, fCpu});
+  bar->orderChildren({logo, ai, bar->gapL, gc, fLocL, fLocR, gt, ga, tbox, fClock, gx, gl, bar->gapR, gk, gs, fMidiLights, mini, fCpu});
   for (auto& k : bar->children()) fBarBuilt.push_back(k.get());
   // what can be hidden and renamed, by the old app's names (bar_menus.cpp)
   barControl("transport.logo", "Fortuan menu button", logo, 36, true, logo);
@@ -1958,11 +1987,12 @@ void ArrangeScreen::buildBottom() {
   barControl("top.backToAutomation", "Back to automation button", back, 42, false, back, true);
   barControl("track.recordAutomation", "Record automation button", ar, 62, false, ar, true);
   barControl("transport.spectrum", "Spectrum button", sp, 50, false, sp, true);
+  barControl("transport.spectrumMini", "small spectrum", mini, AnaMini::kW, false, mini);
   barControl("transport.latency", "Low latency mode button", lat, 64, false, lat, true);
   if (partsLive) barControl("transport.live", "Live button", fLiveBtn, 36, false, fLiveBtn, true);
   barControl("transport.map", "Map handle", mh, MapHandle::kW);
   barControl("transport.loudness", "loudness box", lb, 48, true, nullptr, true);
-  for (auto& k : fBarControls) if (k.id == "transport.play" || k.id == "top.backToAutomation" || k.id == "track.recordAutomation" || k.id == "transport.latency" || k.id == "transport.spectrum" || k.id == "transport.live") k.rename = false;  // their text is a state, or the very small name under an icon
+  for (auto& k : fBarControls) if (k.id == "transport.play" || k.id == "top.backToAutomation" || k.id == "track.recordAutomation" || k.id == "transport.latency" || k.id == "transport.spectrum" || k.id == "transport.live" || k.id == "transport.spectrumMini") k.rename = false;  // their text is a state, or the very small name under an icon
   for (auto& k : fBarControls) if (k.id == "transport.spectrum") { k.off = true; k.view->setHidden(true); }
   for (auto& k : fBarControls) if (k.id == "transport.midi") { k.gone = true; k.rename = false; k.view->setHidden(true); }  // until a MIDI device is on
   gs->width(partsLive ? 64 + 36 + 2 : 64 + 2);
@@ -1975,7 +2005,9 @@ void ArrangeScreen::buildBottom() {
   listMaps();
   // its edge, dragged far past its smallest size and let go there: it hides (pick MR1)
   fMap->onHideDrag = [this] { if (mapShown()) toggleMap(); };
-  analysers.opened = [this] { fSpecBtn->invalidate(); for (ArrMapPanel* m : fMaps) m->specButton()->invalidate(); };
+  analysers.miniShown = [this] { return fSpecMini->seen(); };
+  analysers.onMini = [this] { fSpecMini->invalidate(); };
+  analysers.opened = [this] { fSpecBtn->invalidate(); fSpecMini->invalidate(); for (ArrMapPanel* m : fMaps) m->specButton()->invalidate(); };
   fBottom = h;
   analysers.window = [this] { return window(); };
   analysers.engine = [this] { return fEngine.get(); };
@@ -1985,7 +2017,7 @@ void ArrangeScreen::buildBottom() {
   // "let's have the spectrum button in the Map's menu" (Ilja, 23 Dec 2026)
   viz.panelItems = [this](std::vector<MenuItem>& o) {
     MenuItem m;
-    m.label = "Spectrum overlay";
+    m.label = "Analyser";
     m.sub = "Master and selected track";
     m.check = true;
     m.checked = analysers.isOpen();
@@ -2135,6 +2167,34 @@ void ArrangeScreen::webShows(bool runs, bool open, bool allowed, float volume) {
   fWebBtn->setEnabled(allowed);
   if (std::abs(fWebVolume->value() - volume) > .001f) fWebVolume->setValue(volume);
   if (fWebVolume->hidden() == runs) { fWebVolume->setHidden(!runs); fTopBar->relayout(); }
+}
+
+void ArrangeScreen::levelSpectrum(int track) {
+  if (!fSong || track >= (int)fSong->tracks.size()) return;
+  if (track < 0) analysers.showOf({"@master"});
+  else analysers.showOf({"@master", fSong->tracks[(size_t)track].id});
+}
+
+void ArrangeScreen::miniSpectrum() {
+  Window* w = window();
+  const bool flows = w && !Tween::instant;
+  if (fAnaGenie) fAnaGenie->stop();
+  auto floating = [this]() -> AnalyserView* {
+    AnalyserView* v = analysers.list().empty() ? nullptr : analysers.view(analysers.list()[0]->id);
+    return v && v->floating() ? v : nullptr;
+  };
+  AnalyserView* v = floating();
+  const bool was = analysers.isOpen();
+  auto grow = [&](AnalyserView* a, bool in) {
+    if (!flows || !a) return;
+    if (!fAnaGenie) fAnaGenie = add<Genie>(Genie::Times{0.16, 0.2, 0.06});
+    sk_sp<SkPicture> pic = w->picture(a);  // lays it out first
+    fAnaGenie->start(a, pic, a->winRect(), fSpecMini->winRect(), in);
+  };
+  if (was) grow(v, true);
+  toggleSpectrum();
+  analysers.settle();
+  if (!was) grow(floating(), false);
 }
 
 void ArrangeScreen::toggleSpectrum() {

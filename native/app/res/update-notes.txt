@@ -1,3 +1,10 @@
+v1.867 The Analyser floats as just its curves, and its buttons come out when you point at it. A small live spectrum in the transport bar, a click on a track's level or Shift+V opens it.
+v1.867 While Live is on you can't miss it: a red Live sign, a red line round the window, a black look with larger parts, and a countdown to the next part. Each can be changed in Settings > Arrange.
+v1.867 Measure your room with a microphone and Fortuan corrects what you hear. Several sound cards can play at once, in step.
+v1.867 Energy saver for laptops in Settings > Performance: on battery, Fortuan draws less and lets the sound engine rest while the song stands.
+v1.867 The speech bubble in the top bar sends us what you would change.
+v1.867 The Touch Bar answers at once. Volume, screen light and key light can be touched or slid, and in Live it counts down to the next part.
+v1.867 On the Mac, a double-click on a song in Finder opens it in Fortuan.
 v1.866 Ableton Live Sets open as a new song, and the Files tab shows their tracks to drag into your song.
 v1.866 The end of a repeated clip follows the pointer on the grid, its first seam sets the length of one repeat, and a cut leaves two repeated clips.
 v1.866 The Map's view box can be sized from its corners, and the rest of the song is a little darker around it.
