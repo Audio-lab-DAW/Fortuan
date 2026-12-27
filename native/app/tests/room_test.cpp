@@ -151,6 +151,13 @@ int main(int argc, char** argv) {
     a.run("room.correct");
     check(a.find("room from above") && a.find("room before and after"), "the command opens the window");
     a.png("room-1-empty.png");
+    check(a.find("microphone level") && a.find("Which microphone") && !a.find("choice hear correction"), "input, its level and the question mark; nothing to compare yet");
+    a.click(mid(a.find("Which microphone")->winRect()));
+    check(a.find("microphone kinds") != nullptr, "the question mark shows the kinds of microphone");
+    a.png("room-1b-microphones.png");
+    a.run("room.correct");
+    check(!a.find("microphone kinds") && !a.find("room from above"), "they close with the window");
+    a.run("room.correct");
     if (engine) {
       a.until([&] { return a.app->sound()->volume().name != "No output found"; }, 3);
       r.level = -32;
@@ -183,6 +190,13 @@ int main(int argc, char** argv) {
       check(r.grade(2) == 0 && r.grade(0) == 3, "one spot is reset, the other stays");
       a.settle(0.5);
       check(!a.app->arrangement()->playing(), "the song stands");
+      if (ui::View* h = a.find("choice hear correction")) {
+        const SkRect q = h->winRect();
+        a.click({q.right() - 12, q.centerY()});
+        check(r.previews() && r.heard(), "After: heard before Apply");
+        a.click({q.left() + 12, q.centerY()});
+        check(!r.previews() && !r.heard(), "Before: as it was");
+      } else check(false, "Before and After are there once a spot is measured");
       r.setTarget(2);
       check(!r.heard(), "a setting alone changes nothing you hear");
       r.preview(true);
