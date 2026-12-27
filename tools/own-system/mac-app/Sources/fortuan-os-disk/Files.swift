@@ -154,7 +154,19 @@ func mustBeBlank(_ p: Part) throws {
   }
 }
 
+/// Before anything is written into a part: its format has to be there and fit it. The beginning of an older, larger part would
+/// take files too, and lose them behind the end of this one. macOS may not let the first block be read; `mustFit` needs no leave.
+func mustBeWhole(_ parts: Part...) throws {
+  for p in parts { if let b = firstBlock(p.id), begins(b, size: p.size) != .format { throw notFinished(p) } }
+}
+private func mustFit(_ p: Part, at folder: String) throws {
+  var f = statfs()
+  guard statfs(folder, &f) == 0, Int64(f.f_blocks) * Int64(f.f_bsize) <= p.size else { throw notFinished(p) }
+}
+private func notFinished(_ p: Part) -> Reason { Reason(stringLiteral: "The part \(p.name) is not finished. Restart the Mac and open Fortuan OS again.") }
+
 func fill(_ start: Part, own: Part, with new: Files) throws {
+  try mustBeWhole(start, own)
   var show = false, mineNow = false  // mineNow: the small part has been opened, so only our files are in it
   defer {
     _ = shut(start, force: mineNow); _ = shut(own, force: false); cleared(start); cleared(own)
@@ -162,11 +174,14 @@ func fill(_ start: Part, own: Part, with new: Files) throws {
   }
 
   // Fortuan OS moves in only where nothing is
-  let there = try files(in: own)
+  let home = try opened(own, force: false, look: true)
+  try mustFit(own, at: home)
+  let there = try files(at: home)
   guard there.isEmpty else { show = true; throw Reason(stringLiteral: "There are files in the part \(own.name), such as \(there[0]). Move them away first.") }
 
   say("Copying Fortuan OS", 0.7)
   var at = try opened(start, force: false)
+  try mustFit(start, at: at)
   mineNow = true
   let first = "/fortuan/first.txt"
   unlink(at + first)

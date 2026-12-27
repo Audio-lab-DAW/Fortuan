@@ -149,6 +149,8 @@ final class PlacesTests: XCTestCase {
     XCTAssertEqual(halfway(now([bare]))?.whole, false); XCTAssertTrue(finishCommands(halfway(now([bare]))!).isEmpty)
     XCTAssertTrue(places(now([bare]))[0].no!.hasPrefix("macOS cannot open the part FORTUAN now.")); XCTAssertFalse(places(now([bare])).contains { $0.no == nil })
     // something else is left: the way back is said, and nothing is offered
+    var kept = new; kept[0].name = "FORTUAN"; kept[1].name = "FORTUAN"; kept[2].name = "FORTUANSWAP"  // every part has a name, but the first one still has the old part's
+    XCTAssertEqual(halfway(now(kept))?.whole, true); XCTAssertEqual(finishCommands(halfway(now(kept))!).map { $0.part.id }, [kept[0].id])
     let odd = now([new[0]]); XCTAssertEqual(halfway(odd)?.whole, false); XCTAssertTrue(finishCommands(halfway(odd)!).isEmpty)
     XCTAssertTrue(places(odd)[0].no!.contains("sudo diskutil eraseVolume free free disk0s3 && sudo diskutil apfs resizeContainer disk0s2 0")); XCTAssertFalse(places(odd).contains { $0.no == nil })
     // without the note, with another disk's note or a cut-off one, or when anything else has changed: nothing is taken for ours

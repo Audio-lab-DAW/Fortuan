@@ -245,11 +245,12 @@ public func halfway(_ inv: Inventory) -> Halfway? {
     known.append(p)
   }
   let left = d.parts.filter { !known.contains($0) }
-  // a name on every part: nothing is unfinished, and it may be somebody's by now
-  guard known.contains(mac), !left.isEmpty, left.contains(where: { $0.name.isEmpty }), left.allSatisfy({ $0.content == "Microsoft Basic Data" && !$0.uuid.isEmpty }), left.reduce(0, { $0 + $1.size }) <= size else { return nil }
   let want = newParts(size)
   // the first one begins where the old part began, so macOS can still read the old name there
-  let whole = left.count == want.count && zip(left, want).allSatisfy { ($0.name.isEmpty || $0.name.uppercased() == $1.name) && abs($0.size - $1.size) < gigabyte || $0 == left[0] && $0.name.uppercased() == partName && abs($0.size - startSize) < gigabyte }
+  func oldName(_ p: Part) -> Bool { left.count == want.count && p == left[0] && p.name.uppercased() == partName && abs(p.size - startSize) < gigabyte }
+  // a name of its own on every part: nothing is unfinished, and it may be somebody's by now
+  guard known.contains(mac), !left.isEmpty, left.contains(where: { $0.name.isEmpty || oldName($0) }), left.allSatisfy({ $0.content == "Microsoft Basic Data" && !$0.uuid.isEmpty }), left.reduce(0, { $0 + $1.size }) <= size else { return nil }
+  let whole = left.count == want.count && zip(left, want).allSatisfy { ($0.name.isEmpty || $0.name.uppercased() == $1.name) && abs($0.size - $1.size) < gigabyte || oldName($0) }
   return Halfway(parts: left, whole: whole, old: left.count == 1 && left[0].uuid == head[2] && left[0].size == size)
 }
 /// Apple's own calls that give the parts without a format theirs. A part that has its name already is never erased.

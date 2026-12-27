@@ -200,7 +200,10 @@ do {
     let files = try unpacked(URL(fileURLWithPath: a[2]), sha: a[3]); defer { files.remove() }
     let (inv, p) = try confirmed([.part], a[1], 0, a[4])
     guard let home = inv.disks.first(where: { $0.parts.contains { $0.id == p.target } }) else { throw Reason(stringLiteral: "The room is not as it was made. Nothing was changed.") }
-    if halfway(inv) == nil { forgetRecord() }  // an old one must never speak for a later day
+    if halfway(inv) == nil {
+      if let made = madeParts(home) { try mustBeWhole(made.start, made.own) }  // macOS can remember names that are no longer on the disk; the record stays then
+      forgetRecord()  // an old one must never speak for a later day
+    }
     if halfway(inv) == nil, let made = madeParts(home) {
       guard made.own.id == p.target else { throw Reason(stringLiteral: "The room is not as it was made. Nothing was changed.") }
       if let b = firstBlock(home.id), !isPlain(b) { throw Reason(stringLiteral: "This disk has a second, older list of parts, as for Windows. Fortuan OS would not start from it. Nothing was changed.") }
