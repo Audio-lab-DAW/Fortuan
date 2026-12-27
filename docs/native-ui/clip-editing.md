@@ -220,6 +220,23 @@ Designed with Ilja in three rounds, 24 and 25 Dec 2026 (it was a small "Strip si
 - The selected clips are one block (from the first start to the last end). A repeated clip goes with all its repeats. Linked copies, repeats and clips warped together that are not in the block are no longer shared with it.
 - A warped clip's recording ends on its last marker: `contentEnd` in `song/edit.cpp`, for resizing.
 
+## Handles on every audio clip (Ilja's pick HN1, 27 Dec 2026)
+
+`handleAt`, `drawHandles`, `gainTo` and `resetHandle` in `arrange/hands.cpp`. All places come from one box, the one the wave stands in
+(`lineY`, `fadeX`, `slideH`, `handleRoom` in arrange.h). Whether a clip has them is asked of the clip (`handled`), never of its track.
+
+- **Line at the top of the wave = gain.** Dragged up or down from where it is taken: 3 points a dB, steps of 0.5; Shift 10 times finer.
+  -24 to +12 dB, a clip outside that keeps its value until it comes back in. The line stays where it is and the wave gets taller or lower
+  (`gainShare`). The number stands beside the hand only while it is pulled. Double-click: 0 dB; at 0 dB it opens the clip.
+- **Squares on the line = fades.** A square stands at its fade's end; a short one steps aside for the edge that resizes (`fadeSpot`).
+  The dot in the middle of a fade bends it, as before.
+- **Lower edge = the sound slides, the clip stays.** The same edit as Shift+Alt-drag (`G::Slip`): grid steps, Cmd / Ctrl freely, within the recording.
+- Line and squares always show, faint, brighter under the pointer; the lower edge has a small bar under the pointer. In Latency and
+  on low clips, whose name floats there, only under the pointer. Clips lower than 34 or narrower than 40 points have squares only. None on locked clips, in the warp view and while an editor stands in the clip (`picHas`).
+- With Shift, Cmd / Ctrl or Alt at the press the line and the lower edge are the clip's body: copy, add to selection, cut.
+- Several clips selected: all change by the same amount. A repeated clip changes in all repeats; its first fades in, its last one out.
+- Test: `fortuan_native_clip_menu_test --only handles` (`tests/clip_handle_checks.h`). Tips: `clip.gain`, `clip.fade`, `clip.slide`.
+
 ## Slipping (Shift+Alt and drag on a clip, 24 Dec 2026)
 
 - Ilja: Shift+Option and drag moves what is in a clip, as in Ableton Live, audio and MIDI; with a time range only the part inside it. The clip keeps its place and length.
@@ -261,7 +278,7 @@ Test: `fortuan_native_clip_menu_test --only moves`.
 
 **Rotate** (`song/rotate.cpp`): notes, controllers, envelopes and the gain line go round while the hand moves. A recording is drawn in two parts meanwhile; on release its two halves are written into a new recording in their new order, with the warp markers. That recording holds only what the clip plays, so it cannot be made longer afterwards (Undo brings the old one back). Clips with pitch edits, spectral edits or slices must be bounced first. All repeats of a clip turn together.
 
-**One drag for all selected clips** (`song/clip_group.cpp`, `fGroup` in the timeline): the edge, a fade, its bend and the gain of a selected clip change all selected clips by the same amount. Every step starts from the clips as they were at the press, so a clip that reached its limit (the end of its recording, the other fade, +6 dB) is back in step when the hand comes back. A repeated clip counts as one: its end moves as the others' do and stops at the clip beside it, every repeat gets the gain, its first one fades in, its last one out. MIDI clips have only edges, locked clips stay out. Pulling a lit corner repeats only that clip, and a double-click on a handle (or on the end of a repeated clip) changes only that one.
+**One drag for all selected clips** (`song/clip_group.cpp`, `fGroup` in the timeline): the edge, a fade, its bend and the gain of a selected clip change all selected clips by the same amount. Every step starts from the clips as they were at the press, so a clip that reached its limit (the end of its recording, the other fade, +12 dB) is back in step when the hand comes back. A repeated clip counts as one: its end moves as the others' do and stops at the clip beside it, every repeat gets the gain, its first one fades in, its last one out. MIDI clips have only edges, locked clips stay out. Pulling a lit corner repeats only that clip, and a double-click on a handle (or on the end of a repeated clip) changes only that one.
 
 **A crossfade at the border** (`arrange/clip_blend.cpp`, `song/blend.cpp`): where two audio clips touch, a dot sits on the border just under the name strip. Pulled to a side, both clips play on past the border as far as their recordings go and blend over what they share. The two ends of a crossfade make it longer or shorter on both sides, its middle moves it (on the grid, Alt: off it), its dot bends both fades, a double-click on an end removes it. Overlapping clips count as a crossfade only when both fades are as long as the overlap (`Song::blends`). A repeat that gets a crossfade becomes a clip of its own. The same without the mouse: Crossfade in the clip's menu, `clip.fade`.
 

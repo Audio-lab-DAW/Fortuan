@@ -220,7 +220,8 @@ std::string ArrTimeline::plainHint(SkPoint p) const {
     case ArrHit::FadeIn: return "Drag: fade in all selected clips · Double-click: no fade on this one";
     case ArrHit::FadeOut: return "Drag: fade out all selected clips · Double-click: no fade on this one";
     case ArrHit::FadeInCurve: case ArrHit::FadeOutCurve: return "Drag up or down: bend the fades of all selected clips · Double-click: straight";
-    case ArrHit::Gain: return "Drag up or down: the gain of all selected clips · Double-click: 0 dB for this one";
+    case ArrHit::Gain: return "Drag up or down: gain of all selected clips · Shift: fine · Double-click: 0 dB for this one";
+    case ArrHit::Slide: return "Drag: slide the sound of all selected clips, the clips stay · Mod: off the grid";
     default: break;
   }
   if (S->tracks[h.track].clips[h.clip].chain >= 0) switch (h.zone) {
@@ -235,7 +236,8 @@ std::string ArrTimeline::plainHint(SkPoint p) const {
     case ArrHit::FadeIn: return "Drag: fade in · Double-click: no fade";
     case ArrHit::FadeOut: return "Drag: fade out · Double-click: no fade";
     case ArrHit::FadeInCurve: case ArrHit::FadeOutCurve: return "Drag up or down: bend the fade · Double-click: straight";
-    case ArrHit::Gain: return "Drag up or down: the clip's gain · Double-click: 0 dB";
+    case ArrHit::Gain: return "Drag up or down: gain · Shift: fine · Double-click: 0 dB";
+    case ArrHit::Slide: return "Drag: slide the sound, the clip stays · Mod: off the grid";
     case ArrHit::WarpMarker: return "Drag: move the warp marker · Alt: off the grid";
     default: break;
   }

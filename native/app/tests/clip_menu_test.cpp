@@ -1992,6 +1992,7 @@ void testSlip(Rig& R) {
 
 #include "timing_checks.h"
 #include "repeat_checks.h"
+#include "clip_handle_checks.h"
 // automation goes with the clips, tied and locked clips, rotating (24 Dec 2026, numbers 1, 9, 24 and 16 of the advanced gestures)
 void testMoves(Rig& R) {
   auto start = [&] {
@@ -2346,8 +2347,8 @@ void testMoves(Rig& R) {
   check(same(len("c3"), 5) && same(len("m2"), 4), "a clip outside the selection changes alone");
   undo();
   R.A->select({"c3", "c4", "m2"}, false);
-  q = {rect("c4").left() + 20, rect("c4").top() + 22};
-  drag(q, {q.x() + 2 * beat, q.y()}, 0);
+  q = {rect("c4").left() + 9, ui::ArrTimeline::lineY(rect("c4"))};
+  drag(q, {rect("c4").left() + 2 * beat, q.y()}, 0);
   check(std::fabs(R.clip("c4")->fi - 2) < .05 && same(R.clip("c3")->fi, R.clip("c4")->fi) && R.val("m2").get("fi").num() == 0, "a fade in on both audio clips, none on the notes (" + std::to_string(R.clip("c4")->fi) + ")");
   R.shot("moves_group_fade");
   q = {rect("c4").left() + float(R.clip("c4")->fi * beat / 2), 0};
@@ -2364,12 +2365,12 @@ void testMoves(Rig& R) {
   R.A->select({"c3", "c4"}, false);
   {
     const SkRect r = rect("c4");
-    const float y = ui::ArrTimeline::gainY(r, 0);
-    drag({r.centerX(), y}, {r.centerX(), ui::ArrTimeline::gainY(r, 5)}, 0);
+    const float y = ui::ArrTimeline::lineY(r);  // three points a dB
+    drag({r.centerX(), y}, {r.centerX(), y - 30}, 0);
     const double g = R.clip("c4")->gain;
-    check(g > 3.5 && same(R.clip("c3")->gain, 6), "gain: both louder, one stops at its top (" + std::to_string(g) + ", " + std::to_string(R.clip("c3")->gain) + ")");
+    check(same(g, 10) && same(R.clip("c3")->gain, 12), "gain: both louder, one stops at its top (" + std::to_string(g) + ", " + std::to_string(R.clip("c3")->gain) + ")");
     undo();
-    drag({r.centerX(), y}, {r.centerX(), ui::ArrTimeline::gainY(r, -6)}, 0);
+    drag({r.centerX(), y}, {r.centerX(), y + 18}, 0);
     check(R.clip("c4")->gain < -5 && std::fabs(R.clip("c3")->gain - R.clip("c4")->gain - 4) < .02, "the difference between them stays");
     undo();
   }
@@ -2875,6 +2876,7 @@ int main(int argc, char** argv) {
     }
     if (only.empty() || only == "stretch") testStretch(R);
     if (only.empty() || only == "slip") testSlip(R);
+    if (only.empty() || only == "handles") testHandles(R);
     if (only.empty() || only == "moves") testMoves(R);
     if (only.empty() || only == "repeats") testRepeats(R);
     if (only.empty() || only == "ranges") testRanges(R);
@@ -2887,7 +2889,7 @@ int main(int argc, char** argv) {
     if (only.empty() || only == "info") testClipInfo(R);
     if (only == "join") testJoin(R);
     else if (only == "warp") { testWarpTools(R); testWarpLive(R); }
-    else if (only != "generate" && only != "slices" && only != "stretch" && only != "slip" && only != "moves" && only != "repeats" && only != "ranges" && only != "versions" && only != "names" && only != "timing" && only != "key" && only != "voices" && only != "info") testDock(R);
+    else if (only != "generate" && only != "slices" && only != "stretch" && only != "slip" && only != "handles" && only != "moves" && only != "repeats" && only != "ranges" && only != "versions" && only != "names" && only != "timing" && only != "key" && only != "voices" && only != "info") testDock(R);
     if (only.empty() || only == "generate") testGenerate(R);
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);

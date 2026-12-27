@@ -53,7 +53,6 @@ namespace fn::ui {
 
 namespace {
 constexpr float kEdge = 6;     // the side-edge grab width (points)
-constexpr float kFadeW = 9;    // the fade dots' grab size
 SkRRect rr(const SkRect& r, float k) { return SkRRect::MakeRectXY(r, k, k); }
 SkPath tri(SkPoint a, SkPoint b, SkPoint c) {
   SkPath p;
@@ -1123,7 +1122,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     if (!fS->picHas(k.id) && strip > 0) {  // on a low clip only the name
       info.bars = fS->song() ? fS->song()->sigs.barsIn(from, to) : (to - from) / 4;
       info.midi = head->midi;
-      if (!head->midi) { info.gain = head->gain; info.warp = head->warpOn; info.rev = head->rev; info.pitch = head->pitchEdit; }
+      if (!head->midi) { info.gain = fG == G::Gain && fMoved && (head->id == fClipId || (k.chain >= 0 && std::any_of(t.clips.begin(), t.clips.end(), [&](const song::Clip& q) { return q.chain == k.chain && q.id == fClipId; }))) ? 0 : head->gain; info.warp = head->warpOn; info.rev = head->rev; info.pitch = head->pitchEdit; }
       const bool dark = 0.299f * SkColorGetR(nameInk) + 0.587f * SkColorGetG(nameInk) + 0.114f * SkColorGetB(nameInk) < 110;  // a light strip: selected, or a light colour
       drawClipInfo(c, x, info, end, r.top() + 5.5f + 3 * tall, end - lx - std::max(nw * 1.15f, after - lx) - 4, withAlpha(seld || dark ? nameInk : SkColor(0xffffffff), (seld ? 0.78f : 0.68f) * strip));
     }
@@ -1160,7 +1159,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
       sk_sp<SkPicture> pic = wavePicture(ti, ci, th, c->getTotalMatrix().getScaleX());
       SkMatrix m = SkMatrix::Translate(xOf(k.start), body.top());
       m.preScale((float)fS->fV.ppb, body.height());
-      if (const float z = waveZoom(k.id); z != 1) m.preConcat(SkMatrix::ScaleTranslate(1, z, 0, 0.5f - 0.5f * z));
+      if (const float z = waveZoom(k.id) * gainShare(k); z != 1) m.preConcat(SkMatrix::ScaleTranslate(1, z, 0, 0.5f - 0.5f * z));
       c->save();
       c->clipRect(body);
       if (!turned) c->drawPicture(pic, &m, nullptr);
@@ -1179,7 +1178,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   if (k.groove && !k.grooveSet.off && !fS->latencyActive()) drawShifts(c, x, k, r);
   if (!k.midi && !work) drawHandles(c, x, k, r, fHover.clipId == k.id && fS->toolShown() == ArrangeScreen::Tool::Pointer);  // fades and gain (hands.cpp)
   // the page's gain read-out at the bottom left of audio clips: a small ramp and "0 dB"
-  if (!k.midi && !work && !later && r.height() >= 45 && r.width() > 60) {
+  if (!k.midi && !work && !later && r.height() >= 45 && r.width() > 60 && !gainHeld(k)) {
     const float lx = std::max(r.left(), 0.f) + 5, by = r.bottom() - 3 - (k.warpOn ? 14 : 0);
     const SkColor ink = dim ? pageC(0xffa9adb5) : mix(base, pageC(0xffffffff), 0.58f);
     c->drawPath(tri({lx, by}, {lx + 8, by}, {lx + 8, by - 7}), fillP(ink));
@@ -1225,19 +1224,6 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     p.setPathEffect(SkDashPathEffect::Make(iv, 0));
     c->drawRRect(rr(r.makeInset(1.25f, 1.25f), CR), p);
   }
-  // fade dots on the clip under the pointer (its lit corners and resize lines come after all clips: clip_tabs.cpp)
-  if (fHover.clipId == k.id && fS->toolShown() == ArrangeScreen::Tool::Pointer) {
-    if (!k.midi && r.width() > 3 * kFadeW) {
-      const float cy = fadeDotY(r);  // under the name strip, on a low clip in it
-      auto dot = [&](float cx, bool on) {
-        SkPaint p = fillP(withAlpha(cy < bodyTop(r) ? nameInk : th.ink, on ? 1.f : 0.6f));
-        p.setAntiAlias(true);
-        c->drawCircle(cx, cy, 3, p);
-      };
-      dot(xOf(k.start + k.fi) + kFadeDot, fHover.zone == ArrHit::FadeIn);
-      dot(xOf(k.start + k.len - k.fo) - kFadeDot, fHover.zone == ArrHit::FadeOut);
-    }
-  }
 }
 
 // ============================================================================================ timeline: input
@@ -1274,10 +1260,6 @@ ArrHit ArrTimeline::hitAt(SkPoint p) const {
     if (c.warpOn)
       for (size_t i = 0; i < c.warp.size(); ++i)
         if (std::fabs(p.x() - xOf(c.start + c.warp[i].b - c.off)) < 4.5f && p.y() < r.top() + 14) { h.zone = ArrHit::WarpMarker; h.marker = (int)i; return h; }
-    if (!c.midi && std::fabs(p.y() - fadeDotY(r)) < 7 && r.width() > 3 * kFadeW) {
-      if (std::fabs(p.x() - (xOf(c.start + c.fi) + kFadeDot)) < kFadeW / 2 + 1 && p.x() > r.left() + kEdge) { h.zone = ArrHit::FadeIn; return h; }
-      if (std::fabs(p.x() - (xOf(c.start + c.len - c.fo) - kFadeDot)) < kFadeW / 2 + 1 && p.x() < r.right() - kEdge) { h.zone = ArrHit::FadeOut; return h; }
-    }
     // the first seam of a repeated clip: it makes every repeat longer or shorter. The other seams are no handles
     if (c.chain >= 0 && c.repI < 2 && p.y() >= r.top() + tabHeight(r) + 2 && r.width() >= 16 && fS->toolShown() == ArrangeScreen::Tool::Pointer && c.id != fS->warpClip && !fS->picHas(c.id) &&
         (c.repI ? p.x() <= r.left() + 4 : p.x() >= r.right() - 4)) {
@@ -1435,7 +1417,7 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
       return true;
     }
     ArrHit h = hitAt(p);
-    if (h.zone == ArrHit::Seam && (e.mods & (kShift | kPrimary))) h.zone = ArrHit::Body;  // with a key it is the clip's body
+    if ((h.zone == ArrHit::Seam && (e.mods & (kShift | kPrimary))) || ((h.zone == ArrHit::Gain || h.zone == ArrHit::Slide) && (e.mods & bodyKeys()))) h.zone = ArrHit::Body;  // with a key it is the clip's body
     {
       const bool on = e.button == 0 && !e.mods && fS->toolNow() == ArrangeScreen::Tool::Pointer && h.clip >= 0 && h.zone != ArrHit::Lane && NoteMarks::has(S->tracks[h.track].clips[h.clip]);
       fS->noteMarks->press(this, false, on ? h.clipId : "", on ? wholeRect(h.track, h.clip) : SkRect::MakeEmpty(), p);
@@ -1675,7 +1657,13 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
       case ArrHit::Seam: fG = S->openRepeats(c.id, fRep) ? G::Seam : G::None; fRep0 = fRep; break;
       case ArrHit::FadeIn: fG = G::FadeIn; break;
       case ArrHit::FadeOut: fG = G::FadeOut; break;
-      case ArrHit::Gain: fG = G::Gain; break;
+      case ArrHit::Gain:
+        fG = G::Gain;
+        fGainBy = 0;
+        fGainY = p.y();
+        if (!fGroupOn && c.chain >= 0) { S->openGroup({cid0}, cid0, fGroup); fGroupOn = true; }  // all repeats of a repeated clip
+        break;
+      case ArrHit::Slide: fG = G::Slip; fSlipRange = fSlipOpen = false; break;
       case ArrHit::FadeInCurve:
       case ArrHit::FadeOutCurve:
         fG = G::FadeCurve;
@@ -1825,9 +1813,10 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
       case G::FadeOut: {
         const Orig& o = fOrig.back();
         double fi = o.fi, fo = o.fo;
-        const double dot = kFadeDot / fS->fV.ppb;  // the dot sits that far inside the fade's end
-        if (fG == G::FadeIn) fi = std::max(0.0, b - dot - o.start);
-        else fo = std::max(0.0, o.start + o.len - (b + dot));
+        const bool in = fG == G::FadeIn;
+        const double by = (b - fB0) * fS->fV.ppb, ppb = fS->fV.ppb;  // the square goes with the hand
+        const double to = fadeLen(fadeSpot(float((in ? fi : fo) * ppb)) + float(in ? by : -by)) / ppb;
+        (in ? fi : fo) = to;
         if (fGroupOn) S->groupFades(fGroup, fG == G::FadeIn ? fi - o.fi : fo - o.fo, fG == G::FadeIn, true);
         else S->setFades(fClipId, fi, fo, true);
         fS->liveEdited();
@@ -1842,12 +1831,7 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
         return true;
       }
       case G::Gain: {
-        int a, bb;
-        if (!S->findClip(fClipId, a, bb)) return true;
-        const double db = gainAt(clipRect(a, bb), p.y());
-        if (fGroupOn) S->groupGain(fGroup, db - fGain0, true);
-        else S->setClipGain(fClipId, db, true);
-        fS->liveEdited();
+        gainTo(p.y(), e.mods & kShift);
         return true;
       }
       case G::Warp: {
@@ -2043,7 +2027,7 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
       S->endGesture();
       if (S->unlinkClips(fCopySrc)) S->squashSince(fSteps0, "Copy clips");
     }
-    if (g == G::Move && !fMoved && !(e.mods & (kShift | kPrimary))) {  // a click on a selected clip: only it
+    if ((g == G::Move || ((g == G::Gain || g == G::Slip) && !(e.mods & kAlt))) && !fMoved && !(e.mods & (kShift | kPrimary))) {  // a click on a selected clip: only it
       int a, b;
       if (S->findClip(fClipId, a, b)) {
         fS->select({fClipId}, false);

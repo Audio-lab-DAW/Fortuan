@@ -66,7 +66,7 @@ struct ArrView {
 
 // what the pointer is over in the timeline (stage 7)
 struct ArrHit {
-  enum Zone { None, Body, Repeat, RepeatL, ResizeR, ResizeL, FadeIn, FadeOut, WarpMarker, Lane, FadeInCurve, FadeOutCurve, Gain, Seam, Blend, BlendL, BlendR, BlendMid, BlendCurve } zone = None;
+  enum Zone { None, Body, Repeat, RepeatL, ResizeR, ResizeL, FadeIn, FadeOut, WarpMarker, Lane, FadeInCurve, FadeOutCurve, Gain, Slide, Seam, Blend, BlendL, BlendR, BlendMid, BlendCurve } zone = None;
   int track = -1, clip = -1, lane = -1, marker = -1;
   std::string clipId;
   std::string blend[2];  // Blend...: the two clips at the border
@@ -1932,7 +1932,12 @@ class ArrTimeline : public View {
   bool holding() const { return fG == G::Hand || fG == G::Pan || fVel.x() != 0 || fVel.y() != 0; }
   bool cancelHand();
   static double (*handClock)();                        // seconds; the tests put their own clock here
-  static float gainY(const SkRect& clip, double db);   // where an audio clip's gain line sits
+  // The handles of an audio clip, all from the box its wave stands in (Ilja's pick HN1, 27 Dec 2026): a line along the top of the
+  // wave = its gain, the squares on the line = its fades, the lower edge = slides the sound
+  static bool handleRoom(const SkRect& r) { return r.height() >= 34 && r.width() >= 40; }  // for the gain and the lower edge
+  static float lineY(const SkRect& r) { return bodyTop(r) + 2; }
+  static float slideH(const SkRect& r) { return std::clamp(r.height() * 0.12f, 4.f, 8.f); }
+  float fadeX(const song::Clip& c, const SkRect& r, bool in) const;  // the middle of a fade's square
   void themeChanged() override { dropPictures(); }
   ArrHit hitAt(SkPoint p) const;
   SkRect clipRect(int track, int clip) const;
@@ -2006,8 +2011,11 @@ class ArrTimeline : public View {
   bool endsOf(int track, int clip, Ends& e) const;       // false: too small for lit corners
   SkRect wholeRect(int ti, int ci) const;                // a clip's box; of a repeated clip from its first to its last repeat
   float cornerSize(const SkRect& whole) const;           // of a clip or a whole chain; 0 = none
-  static constexpr float kFadeDot = 20;                  // a fade's dot sits this far inside the fade's end, clear of the lit corner
-  static float fadeDotY(const SkRect& clip) { return clip.top() + (clip.height() >= 44 ? bodyTop(clip) - clip.top() + 6 : 5); }
+  // a fade's square from the clip's end, for a fade w points long, and back. A short one stays clear of the edge that resizes
+  static float fadeSpot(float w) { return w >= 36 ? w : 9 + w * 0.75f; }
+  static float fadeLen(float spot) { return spot >= 36 ? spot : std::max(0.f, (spot - 9) / 0.75f); }
+  bool handled(const song::Clip& c) const { return !c.midi && !c.held && c.id != fS->warpClip && !fS->picHas(c.id); }  // its gain, squares and lower edge can be pulled
+  static uint32_t bodyKeys() { return kShift | kPrimary | kAlt; }  // with a key the gain's line and the lower edge are the clip's body
   static SkColor clipHead(const Theme& th, const song::Track& t, const song::Clip& k, bool seld, SkColor* ink);  // the name strip's colour, and the name's
   int fTabTrack = -1, fTabClip = -1;                     // whose lit corners this paint shows
   static float tabHeight(const SkRect& clip) { return std::min(kClipHead, clip.height() / 2); }
@@ -2088,7 +2096,8 @@ class ArrTimeline : public View {
   // ---- clip_blend.cpp: one drag for all selected clips, and the crossfade at the border of two
   song::Song::Group fGroup;
   bool fGroupOn = false;                     // the edge, fade, bend or gain in the hand counts for all of fGroup
-  double fGain0 = 0;
+  double fGain0 = 0, fGainBy = 0;  // the gain at the press; how far the hand is from there, in dB
+  float fGainY = 0;
   bool groupOpen(const std::string& id);
   song::Song::Blend fBlend;
   ArrHit::Zone fBlendZone = ArrHit::None;
@@ -2172,6 +2181,9 @@ class ArrTimeline : public View {
   std::vector<WaveZoom> fWaves;
   bool fHeld = false;  // a button is down: every wave at its real size
   float quietZoom(const song::Clip& k) const;
+  static float gainShare(const song::Clip& c) { return float(std::pow(10.0, c.gain / 20)); }  // its wave is drawn as loud as it plays
+  void gainTo(float y, bool fine);
+  bool gainHeld(const song::Clip& c) const { return fG == G::Gain && fMoved && fClipId == c.id; }  // its number stands beside the hand, and nowhere else
   float waveZoom(const std::string& id) const { for (auto& w : fWaves) if (w.id == id) return w.z; return 1; }
   // ---- clip_name.cpp: the floating name of a low clip steps back a little while the pointer is near it
   struct NameFade { std::string id; Glide k; };
@@ -2190,7 +2202,6 @@ class ArrTimeline : public View {
   void handDrag(SkPoint p);
   void handUp();
   void emptyDouble(SkPoint p);
-  static double gainAt(const SkRect& clip, float y);
   bool handleAt(const song::Clip& c, const SkRect& r, SkPoint p, ArrHit::Zone* z) const;
   void drawHandles(SkCanvas* c, const Ctx& x, const song::Clip& k, const SkRect& r, bool hover) const;
   bool resetHandle(const ArrHit& h);

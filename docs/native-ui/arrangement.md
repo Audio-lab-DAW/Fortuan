@@ -59,7 +59,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   instead of a tab that stuck out). Pull one = repeat (a chain of clips sharing `rg` / `rgL`); a small box beside the pulled end
   says how many and how long. Clips that touch each keep their own corners. The edge below = resize; on a repeated clip it
   pulls repeats as the corner does (all rules: clip-editing.md, "Repeats"). Anything drawn outside a clip on hover needs
-  `hoverBox`. The fade dots stand under the name strip, 20 points in (`kFadeDot`), clear of the corners.
+  `hoverBox`.
 - A repeated clip is drawn as one clip (Ilja, 24 Dec: RL1; `drawClip`): one strip, one name that stays in sight while any repeat
   is, a notch at the top and the bottom of each seam (cut out of the clip, so the grid shows), the count at the end.
 - The right end of the name strip (Ilja, 26 Dec 2026: TX3 IC2 MO1 LK1 PL0 WN2; `clip_info.cpp`): one quiet line, points between its
@@ -76,8 +76,8 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   hit lands the peaks are a little brighter and more solid and fade back over the tail (Ilja, 24 Dec): `PeakLevels::impact`, made once with
   the levels, a colour per point of the same triangles. How strong: `waveLook` (arrange.h), two numbers. A mix without peaks above its
   own loudness stays plain.
-- Audio clips: fade dots 10 pt inside the top corners (drag = fade in / out, `fi` / `fo` in beats; to the engine in
-  seconds with the clip's envelopes). Warp on (clip menu) draws a short mark at each hit marker and a longer one with a head at
+- Audio clips: handles for gain, fades and sliding the sound, always in sight (clip-editing.md, "Handles"). Fades are `fi` / `fo` in
+  beats, and go to the engine in seconds with the clip's envelopes. Warp on (clip menu) draws a short mark at each hit marker and a longer one with a head at
   each marker set by hand; a clip that is not warped has none, and the warp view draws its own amber ones. Drag a marker, double-click the clip adds one.
 - Empty space: click locates, drag draws a box; right-drag box anywhere; right click = clip / track menu.
 - Scissors (✂; Esc back): click cuts the clip (or the selection) there. Shift+S splits at the playhead,
@@ -234,8 +234,8 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   tracks, stops at the song start); Alt-drag copies. Arrow keys nudge the selection (Shift = 4 steps; Up / Down = track).
 - Side edges, Logic style: upper half of the right edge = repeat (a chain of clips sharing `rg` / `rgL`, × count on the
   last), lower half = resize (a repeated clip: the same as the corner since 27 Dec 2026); left edge = resize (moves the offset). Hover shows a dotted (repeat) or plain (resize) hint.
-- Audio clips: fade dots 10 pt inside the top corners (drag = fade in / out, `fi` / `fo` in beats; to the engine in
-  seconds with the clip's envelopes). Warp on (clip menu) draws markers; drag a marker, double-click the clip adds one.
+- Audio clips: handles for gain, fades and sliding the sound, always in sight (clip-editing.md, "Handles"). Fades are `fi` / `fo` in
+  beats, and go to the engine in seconds with the clip's envelopes. Warp on (clip menu) draws markers; drag a marker, double-click the clip adds one.
 - Empty space: click locates, drag draws a box; right-drag box anywhere; right click = clip / track menu.
 - Scissors (✂; Esc back): click cuts the clip (or the selection) there. Shift+S splits at the playhead,
   Cmd+J glue (MIDI, or audio pieces of one recording end to end), Cmd+D duplicate, Cmd+C / X / V, Delete, Cmd+A,
