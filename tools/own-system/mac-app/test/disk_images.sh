@@ -147,9 +147,11 @@ if sudo cmp -n "$BYTES" "/dev/r$D" "$RAW"; then ok "every byte is the image's"; 
 drop "$D"
 
 echo "== a stick with APFS on it, macOS holds on to those"
-new apfs 8; diskutil partitionDisk "$D" GPT APFS PHOTOS R >/dev/null; P=$(stick plan "$K" "$D" 0)
-has "written over APFS" "$(stick write "$D" "$IMG" "$SHA" "$P" 2>&1 | tail -3)" "100 DONE"
+for turn in 1 2 3; do
+new "apfs$turn" 8; diskutil partitionDisk "$D" GPT APFS PHOTOS R >/dev/null; P=$(stick plan "$K" "$D" 0)
+has "written over APFS, turn $turn" "$(stick write "$D" "$IMG" "$SHA" "$P" 2>&1 | grep -v " Writing\| Reading")" "100 DONE"
 drop "$D"
+done
 echo "== a stick that was exchanged"
 new one 8; diskutil partitionDisk "$D" GPT ExFAT PHOTOS R >/dev/null; P=$(stick plan "$K" "$D" 0); WAS=$D; drop "$D"
 D=$(hdiutil attach -nomount "$W/one.sparseimage" | awk 'NR==1{print $1}'); D=${D#/dev/}; HELD+=("$D")
@@ -160,9 +162,11 @@ drop "$D"
 echo "== a stick pulled halfway, and one that is too small"
 new pull 8; diskutil partitionDisk "$D" GPT ExFAT PHOTOS R >/dev/null; P=$(stick plan "$K" "$D" 0)
 (sudo env TRIAL_DISK="$D" TRIAL_SLOW=1 "$T" write "$D" "$IMG" "$SHA" "$P" >"$W/p.txt" 2>&1) &
-for _ in $(seq 6000); do grep -q "NO:\|Erasing\|Writing Fortuan OS" "$W/p.txt" && break; sleep 0.05; done; sleep 2; drop "$D"; wait
+for _ in $(seq 6000); do grep -q "NO:\|Erasing\|Writing Fortuan OS" "$W/p.txt" && break; sleep 0.05; done; sleep 2
+# macOS does not detach an image that a program writes to, so the process that serves it is stopped: the disk is gone at once
+sudo kill -9 "$(hdiutil info | awk -v d="/dev/$D" '/^process ID/{p=$NF} $1==d{print p; exit}')"; wait
 tail -2 "$W/p.txt"
-if grep -q DONE "$W/p.txt"; then echo "note  it was done before it could be pulled"; else has "pulling it is said" "$(cat "$W/p.txt")" "NO:"
+if grep -q DONE "$W/p.txt"; then no "it was done before it could be pulled"; else has "pulling it is said" "$(cat "$W/p.txt")" "NO:"
   D=$(hdiutil attach -nomount "$W/pull.sparseimage" | awk 'NR==1{print $1}'); D=${D#/dev/}; HELD+=("$D")
   is "it does not look finished" "$(sum "$D" 1)" "$(head -c 1048576 /dev/zero | shasum -a 256 | cut -d' ' -f1)"; fi
 drop "$D"

@@ -29,6 +29,11 @@ jobs:
         run: swift test
       - name: The package and a picture of every page
         run: test/package.sh
+      - name: On disk images, a stick
+        if: ${{ !cancelled() }}
+        env:
+          ONLY: stick
+        run: test/disk_images.sh
       - name: On disk images, beside macOS
         if: ${{ !cancelled() }}
         env:
@@ -38,9 +43,4 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           ONLY: back
-        run: test/disk_images.sh
-      - name: On disk images, a stick
-        if: ${{ !cancelled() }}
-        env:
-          ONLY: stick
         run: test/disk_images.sh

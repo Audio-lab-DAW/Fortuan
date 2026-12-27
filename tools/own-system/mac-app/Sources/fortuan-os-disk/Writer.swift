@@ -131,20 +131,22 @@ func writeImage(_ image: URL, sha: String, to id: String, size: Int64, check: ()
   try check()
   guard unmount() else { throw Reason(stringLiteral: "Something on this disk is open. Close it and try again. Nothing was changed.") }
   var held: RawDisk?, untouched = " Nothing was changed."
-  do { held = try RawDisk(id) } catch let e as InUse {
-    guard same() else { throw Reason(stringLiteral: "This is another disk now. Nothing was changed.") }
-    guard free() else {
-      if !same() { throw Reason(stringLiteral: "The disk was unplugged. Nothing was changed.") }
-      throw Reason(stringLiteral: "macOS holds on to this disk (\(e.code)). Plug it in again, or erase it in Disk Utility first.")
-    }
-    untouched = " Its old files are gone."
-    for turn in 0..<10 where held == nil && same() {
-      if turn > 0 { sleep(1) }
+  do { held = try RawDisk(id) } catch is InUse {
+    // Not in use by anyone (it was unmounted), but macOS keeps hold of a Mac format for a while. Its list of parts goes, then again;
+    // diskutil can fail at that and still have done it, so what counts is whether the disk opens.
+    untouched = " Its old files may be gone."
+    for turn in 0..<6 where held == nil {
+      if turn > 0 { sleep(UInt32(turn)) }
+      guard same() else { throw Reason(stringLiteral: "The disk was unplugged, or it is another one now." + (turn == 0 ? " Nothing was changed." : untouched)) }
+      let gone = free()
+      #if TRIAL
+      print("free, turn \(turn): \(gone)")
+      #endif
       _ = unmount()
       held = try? RawDisk(id)
     }
   }
-  guard let disk = held else { throw Reason(stringLiteral: "The disk was erased, but macOS does not let go of it. Plug it in again and start over.") }
+  guard let disk = held else { throw Reason(stringLiteral: "macOS does not let go of this disk." + untouched + " Plug it in again and start over.") }
   let (count, block) = try disk.blocks()
   guard same(), count * block == size else { throw Reason(stringLiteral: "This is another disk now." + untouched) }
   guard block == 512 else { throw Reason(stringLiteral: "The MacBook cannot start from this disk (blocks of \(block) bytes)." + untouched) }
