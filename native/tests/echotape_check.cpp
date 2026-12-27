@@ -44,12 +44,15 @@ static bool allFinite(const std::vector<float>& x) { for (float v : x) if (!std:
 static void click(std::vector<float>& x, size_t at, double a = 0.5) { const int n = 48; for (int i = 0; i < n; i++) x[at + i] += (float)(a * 0.5 * (1 - std::cos(2 * M_PI * i / n)) * std::cos(2 * M_PI * 1000 * (i - n / 2) / SR)); }
 static double energy(const std::vector<float>& x, size_t a, size_t b) { double e = 0; for (size_t i = a; i < b && i < x.size(); i++) e += (double)x[i] * x[i]; return e; }
 
+static const char* const MACHS[] = {"Reel", "Loop", "Worn", "Bucket", "Clean", "Grit", "Haze", "Oil", "Ensemble", "Drum", "Portable", "Phone", "Radio", "Press", "Burnt", "Rack"};
+
 static const char* OPEN = R"("mach":"Clean","sync":"Free","lowc":20,"highc":20000,"warm":0,"fade":0,"drag":0,"blend":100,"spread":0,"tone":0)";
 
-int main() {
+int main(int argc, char** argv) {
+    auto on = [&](int k) { if (argc < 2) return true; for (int i = 1; i < argc; i++) if (atoi(argv[i]) == k) return true; return false; };   // aletapecheck 4 21: only those parts
     std::vector<float> oL, oR;
     // 1. impulse response, Clean, One, 100 ms, Repeats 50 %, filters open, Warmth 0: echoes at 100, 200, 300 ms, each 6.02 dB down
-    {
+    if (on(1)) {
         Rig r(std::string("{") + OPEN + R"(,"mode":"One","time":100,"rep":50})");
         auto L = zeros(0.6); click(L, 0); r.run(L, L, oL, oR);
         const size_t c0 = 24;   // the click's centre
@@ -62,7 +65,7 @@ int main() {
         check("1 nothing between the echoes", peak(oL, (size_t)(0.13 * SR), (size_t)(0.17 * SR)) < 1e-3, peak(oL, (size_t)(0.13 * SR), (size_t)(0.17 * SR)));
     }
     // 2. time accuracy per sync, within one sample of the calculated position: 120 BPM and 90.37 BPM
-    {
+    if (on(2)) {
         struct C { const char* sync; const char* note; double beats; } cs[] = {{"Note", "1/4", 1}, {"Dotted", "1/8", 0.75}, {"Triplet", "1/8", 1.0 / 3}, {"Note", "1/16", 0.25}};
         for (double bpm : {120.0, 90.37}) {
             double worst = 0;
@@ -79,8 +82,8 @@ int main() {
         }
     }
     // 3. a sine burst through each machine, Repeats 50 %: every repeat quieter than the one before, Fade darkens repeat 2
-    {
-        const char* M[] = {"Reel", "Loop", "Worn", "Bucket", "Clean", "Grit", "Haze"};
+    if (on(3)) {
+        const auto& M = MACHS;
         for (const char* m : M) {
             char js[300]; snprintf(js, sizeof js, R"({"mach":"%s","mode":"One","sync":"Free","time":250,"rep":50,"blend":100,"drag":0,"fade":60})", m);
             Rig r(js); auto L = zeros(1.4); for (int i = 0; i < 960; i++) L[i] = (float)(0.25 * std::sin(2 * M_PI * 1000 * i / SR));
@@ -101,8 +104,8 @@ int main() {
     }
     // 4. feedback stability: noise at -18 dBFS for 60 s at Repeats 100, 110, 120 %, every mode and machine: under +1 dBFS, finite,
     //    steady after 20 s; Kill loop brings it under -90 dBFS within 100 ms
-    {
-        const char* M[] = {"Reel", "Loop", "Worn", "Bucket", "Clean", "Grit", "Haze"}; const char* Mo[] = {"One", "Two", "Bounce", "Pattern"};
+    if (on(4)) {
+        const auto& M = MACHS; const char* Mo[] = {"One", "Two", "Bounce", "Pattern"};
         double worstPk = 0, worstDrift = 0, worstKill = -200; bool fin = true;
         for (const char* mo : Mo) for (const char* m : M) for (int rep : {100, 110, 120}) {
             char js[300]; snprintf(js, sizeof js, R"({"mach":"%s","mode":"%s","sync":"Note","note":"1/8","rep":%d,"blend":100,"kill":0})", m, mo, rep);
@@ -127,7 +130,7 @@ int main() {
         check("4 Kill loop: under -90 dBFS after 100 ms (worst, dBFS)", worstKill < -90, worstKill);
     }
     // 5. self-oscillation with silence and Age 100 %, Repeats 120 %: under 0 dBFS, level at 120 s within 1 dB of 60 s
-    {
+    if (on(5)) {
         double worst = 0, pk = 0;
         for (const char* m : {"Loop", "Worn", "Reel"}) {
             char js[200]; snprintf(js, sizeof js, R"({"mach":"%s","mode":"One","rep":120,"age":100,"blend":100})", m);
@@ -139,7 +142,7 @@ int main() {
         check("5 ... 120 s vs 60 s (dB)", worst < 1, worst);
     }
     // 6. time changes without clicks: 440 Hz, Time 200 -> 600 ms in one jump with Glide 150 ms (Reel); a tempo jump 120 -> 90 BPM
-    {
+    if (on(6)) {
         Rig r(R"({"mach":"Reel","mode":"One","sync":"Free","time":200,"rep":30,"blend":100,"drag":0,"glide":150,"spread":0})");
         std::vector<float> L((size_t)(3 * SR)); for (size_t i = 0; i < L.size(); i++) L[i] = (float)(0.5 * std::sin(2 * M_PI * 440 * i / SR));
         r.run(L, L, oL, oR, [&](size_t i) { if (i == (size_t)(1.5 * SR) / 512 * 512) r.set(R"({"time":600})"); });
@@ -165,7 +168,7 @@ int main() {
         check(nm, drag ? (dmax > 0.01 && dmax < 0.02) : dmax < 1e-4, dmax * 100);
     }
     // 8. stereo: Spread 0 is mono; Spread 200 is wide; Offset 8 ms puts the right echo 8 ms after the left
-    {
+    if (on(8)) {
         Rig r(std::string("{") + OPEN + R"(,"mode":"One","time":100,"rep":0,"offset":8})"); auto L = zeros(0.4); click(L, 0); r.run(L, L, oL, oR);
         double side = 0, mid = 0; for (size_t i = 0; i < oL.size(); i++) { side += std::pow(oL[i] - oR[i], 2); mid += std::pow(oL[i] + oR[i], 2); }
         check("8 Spread 0: mono (side vs mid, dB)", db(std::sqrt(side / mid)) < -60, db(std::sqrt(side / std::max(mid, 1e-30))));
@@ -180,7 +183,7 @@ int main() {
         check("8 Offset 8 ms: right echo after the left (ms)", std::fabs(d - 8) < 0.1, d);
     }
     // 9. Bounce: left 500 ms, right 250 ms: echoes at 500 (left), 750 (right), 1250 (left), 1500 (right)
-    {
+    if (on(9)) {
         Rig r(std::string("{") + OPEN + R"(,"mode":"Bounce","time":500,"timeR":250,"rep":70,"spread":100})"); auto L = zeros(1.8); L[0] = 1; r.run(L, L, oL, oR);
         bool ok = true; double worst = 0;
         struct P { double ms; bool left; } ps[] = {{500, true}, {750, false}, {1250, true}, {1500, false}};
@@ -192,7 +195,7 @@ int main() {
         check("9 Bounce: left 500, right 750, left 1250, right 1500 (worst error, samples)", ok && worst <= 1, worst);
     }
     // 10. Pattern: taps at 0.25 and 0.5 beat, levels 100 and 50 %, 120 BPM: echoes at 125 and 250 ms, 6 dB apart
-    {
+    if (on(10)) {
         Rig r(std::string("{") + OPEN + R"(,"mode":"Pattern","pat":[[4,100],[8,50]],"patlen":2,"rep":0,"spread":0})"); auto L = zeros(0.6); click(L, 0); r.run(L, L, oL, oR);
         const double s = oL[0] * 0; (void)s;
         const size_t a = argmaxAbs(oL, (size_t)(0.1 * SR), (size_t)(0.15 * SR)), b = argmaxAbs(oL, (size_t)(0.22 * SR), (size_t)(0.28 * SR));
@@ -203,7 +206,7 @@ int main() {
     }
     // 11. knob glide: step Repeats, Warmth, Cut high, Blend, Tone, Spread while a loop sounds: no step above 0.05 FS (beyond the
     //     signal's own) and the change reaches the output within one block (Repeats and Warmth act on the record side: they reach the loop at once and are heard one echo later)
-    {
+    if (on(11)) {
         const char* steps[] = {R"({"highc":1500})", R"({"blend":0})", R"({"tone":6})", R"({"spread":200})", R"({"lowc":800})", R"({"level":-12})"};
         double worst = 0; bool reach = true;
         for (const char* st : steps) {
@@ -221,7 +224,7 @@ int main() {
         check("11 ... the change is heard in the same block", reach, reach);
     }
     // 12. determinism: the same song twice gives the same bits (seeded hiss and wobble)
-    {
+    if (on(12)) {
         auto go = [&](std::vector<float>& a, std::vector<float>& b) {
             Rig r(R"({"mach":"Worn","mode":"Two","sync":"Note","note":"1/8","noteR":"1/4","rep":70,"age":60,"drag":80,"dshape":"Hold","smear":40,"splace":"Loop","blend":50})");
             Noise nz; nz.seed(11); std::vector<float> L((size_t)(4 * SR)); for (auto& x : L) x = (float)(0.2 * nz.next()); r.run(L, L, a, b);
@@ -230,8 +233,8 @@ int main() {
         check("12 two renders are bit-identical", a1 == a2 && b1 == b2, a1 == a2 && b1 == b2);
     }
     // 13. CPU at 48 kHz in 512-frame blocks: under 5 % of one core in every mode and machine, under 1 % for Clean / One
-    {
-        const char* M[] = {"Reel", "Loop", "Worn", "Bucket", "Clean", "Grit", "Haze"}; const char* Mo[] = {"One", "Two", "Bounce", "Pattern"};
+    if (on(13)) {
+        const auto& M = MACHS; const char* Mo[] = {"One", "Two", "Bounce", "Pattern"};
         double worst = 0, clean = 0;
         for (const char* mo : Mo) for (const char* m : M) {
             char js[300]; snprintf(js, sizeof js, R"({"mach":"%s","mode":"%s","rep":60,"drag":40,"smear":30,"pat":[[2,100],[4,80],[6,60],[8,50],[10,40],[12,30],[14,30],[16,20],[18,20],[20,10],[22,10],[24,10],[26,10],[28,10],[30,10],[31,10]]})", m, mo);
@@ -250,7 +253,7 @@ int main() {
     // 14 to 18 (step 2): Swing, Pulse, Pattern's pan shapes and tap swing
     auto echoesAt = [&](const std::vector<float>& x, std::initializer_list<double> ms, size_t c0) {
         double w = 0; for (double m : ms) { const size_t a = (size_t)(m / 1000 * SR) + c0 - 300; const size_t k = argmaxAbs(x, a, a + 600); w = std::max(w, std::fabs(((double)k - c0) / SR * 1000 - m)); } return w; };
-    {
+    if (on(13)) {
         Rig r(std::string("{") + OPEN + R"(,"mode":"One","time":100,"rep":50,"swing":60})"); auto L = zeros(0.6); click(L, 0); r.run(L, L, oL, oR);
         const double w = echoesAt(oL, {100, 220, 300, 420}, 24);
         check("14 Swing +60: echoes at 100, 220, 300, 420 ms (worst, ms)", w < 0.05 && peak(oL, (size_t)(0.19 * SR), (size_t)(0.21 * SR)) < 1e-3, w);
@@ -261,21 +264,21 @@ int main() {
         const double wl = echoesAt(oL, {100, 210, 300}, 24), wr = echoesAt(oR, {150, 315, 450}, 24);
         check("14 Two, Swing +30: L 100 210 300, R 150 315 450 (worst, ms)", std::max(wl, wr) < 0.05, std::max(wl, wr));
     }
-    {
+    if (on(13)) {
         Rig r(std::string("{") + OPEN + R"(,"mode":"One","time":100,"rep":50,"pulse":100})"); auto L = zeros(0.6); click(L, 0, 0.05); r.run(L, L, oL, oR);   // quiet: the lifted echo stays under the out stage's soft limit
         double lev[3]; for (int k = 0; k < 3; k++) { const size_t a = (size_t)((k + 1) * 0.1 * SR) - 200; lev[k] = std::sqrt(energy(oL, a, a + 400)); }
         const double d1 = db(lev[1] / lev[0]) + 18.06, d2 = db(lev[2] / lev[1]) - 6.02;
         if (getenv("ETDBG")) printf("  levels %g %g %g\n", db(lev[0]), db(lev[1]), db(lev[2]));
         check("15 Pulse +100: echo 2 18 dB under 1, echo 3 6 dB over 2 (worst error, dB)", std::fabs(d1) < 0.2 && std::fabs(d2) < 0.2, std::max(std::fabs(d1), std::fabs(d2)));
     }
-    {
+    if (on(13)) {
         Rig r(std::string("{") + OPEN + R"(,"mode":"Bounce","time":500,"timeR":250,"rep":70,"spread":100,"swing":60})"); auto L = zeros(1.8); L[0] = 1; r.run(L, L, oL, oR);
         bool ok = true; double worst = 0;
         struct P { double ms; bool left; } ps[] = {{500, true}, {800, false}, {1250, true}, {1550, false}};
         for (auto& q : ps) { const auto& A = q.left ? oL : oR; const size_t at = (size_t)(q.ms / 1000 * SR); const size_t m = argmaxAbs(A, at - 100, at + 100); worst = std::max(worst, std::fabs((double)m - at)); ok = ok && peak(A, at - 100, at + 100) > 0.1; }
         check("16 Bounce, Swing +60: L 500, R 800, L 1250, R 1550 (worst, samples)", ok && worst <= 1, worst);
     }
-    {
+    if (on(13)) {
         Rig r(std::string("{") + OPEN + R"(,"mode":"Pattern","pat":[[4,100],[8,100],[12,100]],"patlen":2,"rep":0,"spread":100,"swing":60,"patpan":"Sweep right"})"); auto L = zeros(0.6); click(L, 0); r.run(L, L, oL, oR);
         std::vector<float> M(oL.size()); for (size_t i = 0; i < M.size(); i++) M[i] = oL[i] + oR[i];
         const double w = echoesAt(M, {125, 275, 375}, 24);
@@ -287,7 +290,7 @@ int main() {
         double sd = 0; for (size_t i = 0; i < oL.size(); i++) sd = std::max(sd, (double)std::fabs(oL[i] - oR[i]));
         check("17 pan Centre: left = right (largest difference)", sd < 1e-6, sd);
     }
-    {   // Swing and Pulse moved while echoes sound: no clicks (the parity loop starts and ends cleanly), the loop keeps going
+    if (on(13)) {   // Swing and Pulse moved while echoes sound: no clicks (the parity loop starts and ends cleanly), the loop keeps going
         Rig r(R"({"mach":"Reel","mode":"One","sync":"Free","time":200,"rep":40,"blend":100,"drag":0,"spread":0})");
         std::vector<float> L((size_t)(4 * SR)); for (size_t i = 0; i < L.size(); i++) L[i] = (float)(0.5 * std::sin(2 * M_PI * 440 * i / SR));
         r.run(L, L, oL, oR, [&](size_t i) { if (i == (size_t)(1.5 * SR) / 512 * 512) r.set(R"({"swing":60,"pulse":80})"); if (i == (size_t)(2.6 * SR) / 512 * 512) r.set(R"({"swing":0,"pulse":0})"); });
@@ -299,7 +302,7 @@ int main() {
         check("18 Swing and Pulse on and off while sounding: no click (sharpest corner / steady)", j < j0 * 3.0 && allFinite(oL), j / j0);
         check("18 ... the echo keeps sounding after (rms at 3.5-3.9 s)", std::sqrt(energy(oL, (size_t)(3.5 * SR), (size_t)(3.9 * SR)) / (0.4 * SR)) > 0.05, std::sqrt(energy(oL, (size_t)(3.5 * SR), (size_t)(3.9 * SR)) / (0.4 * SR)));
     }
-    {   // 19. the page's forms (step 3): sync written in lower case ('free' when the Time knob turns, 'note', 'dotted') lands where the capitalised one does
+    if (on(19)) {   // 19. the page's forms (step 3): sync written in lower case ('free' when the Time knob turns, 'note', 'dotted') lands where the capitalised one does
         double worst = 0;
         struct C { const char* sync; const char* extra; double ms; } cs[] = {{"free", R"("time":100)", 100}, {"note", R"("note":"1/4")", 500}, {"dotted", R"("note":"1/8")", 375}, {"triplet", R"("note":"1/8")", 1000.0 / 6}};
         for (auto& k : cs) {
@@ -309,6 +312,54 @@ int main() {
             worst = std::max(worst, std::fabs((double)m - want));
         }
         check("19 sync in the page's lower case: echo where expected (worst, samples)", worst <= 1, worst);
+    }
+    if (on(20)) {   // 20. Lean moves every echo by the same time: 120 BPM, 40 % = 50 ms
+        struct C { const char* js; std::initializer_list<double> ms; } cs[] = {
+            {R"("mode":"One","time":200,"rep":60,"lean":40)", {250, 450, 650}}, {R"("mode":"One","time":200,"rep":60,"lean":-40)", {150, 350, 550}},
+            {R"("mode":"One","time":200,"rep":60,"lean":-40,"swing":60)", {150, 390, 550}}, {R"("mode":"One","time":200,"rep":60,"lean":40,"swing":-60)", {250, 410, 650}}};
+        double w = 0;
+        for (auto& k : cs) { Rig r(std::string("{") + OPEN + "," + k.js + "}"); auto L = zeros(0.9); click(L, 0); r.run(L, L, oL, oR); w = std::max(w, echoesAt(oL, k.ms, 24)); }
+        check("20 Lean: the echoes keep their distance (worst, ms)", w < 0.05, w);
+        Rig b(std::string("{") + OPEN + R"(,"mode":"Bounce","time":300,"timeR":200,"rep":70,"spread":100,"lean":-40})"); auto L = zeros(1.2); L[0] = 1; b.run(L, L, oL, oR);
+        const double wb = std::max(echoesAt(oL, {250, 750}, 0), echoesAt(oR, {450, 950}, 0));
+        check("20 Bounce, Lean -50 ms: L 250 750, R 450 950 (worst, ms)", wb < 0.05, wb);
+    }
+    if (on(21)) {   // 21. the colour: cl cm ch the same on every echo, el em eh more with every trip
+        auto level = [&](const std::string& js, double hz, int echo) {
+            Rig r(std::string("{") + OPEN + R"(,"mode":"One","time":300,"rep":50,)" + js + "}"); auto L = zeros(1.5);
+            for (int i = 0; i < 9600; i++) L[i] = (float)(0.05 * std::sin(2 * M_PI * hz * i / SR) * 0.5 * (1 - std::cos(2 * M_PI * i / 9600)));
+            r.run(L, L, oL, oR); return db(std::sqrt(energy(oL, (size_t)(0.3 * echo * SR), (size_t)((0.3 * echo + 0.2) * SR)))); };
+        const std::string flat = R"("cl":0)";
+        double w = 0;
+        for (double hz : {60.0, 9000.0}) for (int e : {1, 3}) {
+            const double same = level(hz < 1000 ? R"("cl":6)" : R"("ch":6)", hz, e) - level(flat, hz, e);
+            const double more = level(hz < 1000 ? R"("el":-3)" : R"("eh":-3)", hz, e) - level(flat, hz, e);
+            w = std::max(w, std::max(std::fabs(same - 6), std::fabs(more + 3 * (e - 1))));
+        }
+        check("21 colour: +6 dB on each echo, -3 dB more on each trip (worst, dB)", w < 0.8, w);
+        const double up = level(R"("eh":4)", 9000, 3) - level(flat, 9000, 3);
+        check("21 ... a band may grow: +4 dB a trip, echo 3 (dB)", std::fabs(up - 8) < 1, up);
+        double pk = 0, drift = 0;
+        for (const char* mo : {"One", "Two", "Bounce", "Pattern", "Heads"}) for (int rep : {90, 120}) {
+            char js[300]; snprintf(js, sizeof js, R"({"mach":"Clean","mode":"%s","note":"1/8","rep":%d,"blend":100,"el":6,"em":6,"eh":6,"swing":20})", mo, rep);
+            Rig r(js); auto L = zeros(30); Noise nz; nz.seed(9); for (size_t i = 0; i < SR * 4; i++) L[i] = (float)(0.1 * nz.next()); r.run(L, L, oL, oR);
+            pk = std::max(pk, peak(oL, 0, oL.size()));
+            if (rep == 90) drift = std::max(drift, std::sqrt(energy(oL, (size_t)(26 * SR), (size_t)(30 * SR)) / std::max(1e-12, energy(oL, (size_t)(6 * SR), (size_t)(10 * SR)))));
+        }
+        check("21 ... all bands up: no runaway (peak dBFS)", db(pk) < 1, db(pk));
+        check("21 ... Repeats 90 % still fades (late / early, dB)", db(drift) < -3, db(drift));
+        Rig r(R"({"mach":"Loop","mode":"One","sync":"Free","time":180,"rep":40,"blend":60,"drag":0,"spread":0})");
+        std::vector<float> L((size_t)(2 * SR)); for (size_t i = 0; i < L.size(); i++) L[i] = (float)(0.3 * std::sin(2 * M_PI * 220 * i / SR));
+        r.run(L, L, oL, oR, [&](size_t i) { if (i == 512 * 80) r.set(R"({"cl":9,"cm":-9,"ch":9,"el":-4,"eh":3,"lean":50})"); if (i == 512 * 140) r.set(R"({"cl":0,"cm":0,"ch":0,"el":0,"eh":0,"lean":0})"); });
+        double w3 = 0; for (size_t i = 512 * 79; i < L.size(); i++) w3 = std::max(w3, std::fabs((double)oL[i] - 3.0 * oL[i - 1] + 3.0 * oL[i - 2] - oL[i - 3]));   // the bend of the wave: a tick stands out, a louder echo does not
+        check("21 ... moved while it sounds: no tick (third difference, dBFS)", db(w3) < -50, db(w3));
+    }
+    if (on(22)) {   // 22. every machine falls silent after a loud sound, with nothing left standing
+        double w = 0; for (const char* m : MACHS) for (const char* mo : {"One", "Bounce"}) {
+            char js[200]; snprintf(js, sizeof js, R"({"mach":"%s","mode":"%s","note":"1/16","rep":70,"warm":100,"lheat":100,"lowc":20,"highc":20000,"blend":100})", m, mo);
+            Rig r(js); auto L = zeros(9); for (size_t i = 0; i < SR * 2; i++) L[i] = (float)(0.7 * std::sin(2 * M_PI * 110 * i / SR)); r.run(L, L, oL, oR);
+            const double e = peak(oL, (size_t)(8 * SR), oL.size()); if (e > 1e-4) printf("     %s %s %.1f dBFS\n", m, mo, db(e)); w = std::max(w, e); }
+        check("22 silent 6 s after the sound (worst, dBFS)", w < 1e-4, db(w));
     }
     printf("echotape_check: %d of %d passed\n", total - fails, total);
     return fails ? 1 : 0;

@@ -13,6 +13,7 @@
 #include "../../dsp/al_fft.h"
 #include "device.h"
 #include "../../dsp/al_dsp.h"
+#include "echo_groove.h"
 #include "filter_models.h"
 
 namespace al {
@@ -104,18 +105,21 @@ struct Echo : Processor {
     EchoAp ap[2]; double da = 0, env = 0, dg = 1;
     // Only a band comes back (25 Dec 2026): what goes in passes the band once, on a line of its own that is read earlier by the
     // time the filter takes, so the repeats stay in time. bm: 0 all of the sound, 1 the band alone
+    EchoGroove gv; DelayLine d2[2]; Svf hp2[2], lp2[2]; EchoAp ap2[2]; Smoother pong;   // Swing and Lean (echo_groove.h): the second pair of lines
     EchoBand eb; DelayLine bd[2]; Smoother bLo, bHi, lift; double bm = 0, early = 0, earlyTo = 0; int bandTick = 0; long rest = 0; bool fresh = true;
     explicit Echo(RenderContext& cx) : c(cx) {
         for (auto& x : d) x.allocate((size_t)(cx.sampleRate * 4.2));
         for (auto& x : bd) x.allocate((size_t)(cx.sampleRate * 4.2));
+        for (auto& x : d2) x.allocate((size_t)(cx.sampleRate * 4.2));
+        gv.init(cx.sampleRate, d2[0].buf.size()); pong.setTime(20, cx.sampleRate);
         bLo.setTime(15, cx.sampleRate); bHi.setTime(15, cx.sampleRate); lift.setTime(20, cx.sampleRate);
         tm.setTime(60, cx.sampleRate); fb.setTime(20, cx.sampleRate); wet.setTime(20, cx.sampleRate);
         static const double ML[4] = {4.1, 6.3, 9.7, 13.9}, MR[4] = {4.7, 7.1, 10.9, 15.1};
-        ap[0].init(ML, cx.sampleRate); ap[1].init(MR, cx.sampleRate);
+        ap[0].init(ML, cx.sampleRate); ap[1].init(MR, cx.sampleRate); ap2[0].init(ML, cx.sampleRate); ap2[1].init(MR, cx.sampleRate);
     }
     bool runsOnSilence() const override { return true; }   // the repeats go on after the input stops
     // asleep once quiet for 3 s past the time between two repeats. At Mix 0 it cannot be heard whether the repeats are over: awake
-    double tailSleepSec() const override { return wet.v < 0.01 || first ? 0 : 3 + std::min(4.2, std::max(0.0, tm.v / c.sampleRate)); }
+    double tailSleepSec() const override { return wet.v < 0.01 || first ? 0 : 3 + std::min(4.2, std::max(0.0, tm.v / c.sampleRate)) + (gv.on ? 1.3 : 0); }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         const double sr = c.sampleRate;
         const std::string sync = p.at("sync").t == JValue::String ? p.at("sync").s : std::string("free");
@@ -124,10 +128,12 @@ struct Echo : Processor {
         secs = clampd(secs, 0.001, 4.0);
         const double f = clampd(p.nnNum("feedback", 40), 0, 99) / 100, w = clampd(p.nnNum("mix", 25), 0, 100) / 100;
         const double nlc = clampd(p.nnNum("lowcut", 150), 10, 5000), nhc = clampd(p.nnNum("highcut", 7000), 200, 22000);
-        if (nlc != lc || nhc != hc) { lc = nlc; hc = nhc; for (int k = 0; k < 2; k++) { hp[k].set(lc, 0.707, sr, Svf::HP); lp[k].set(hc, 0.707, sr, Svf::LP); } }
+        if (nlc != lc || nhc != hc) { lc = nlc; hc = nhc; for (int k = 0; k < 2; k++) { hp[k].set(lc, 0.707, sr, Svf::HP); lp[k].set(hc, 0.707, sr, Svf::LP); hp2[k].set(lc, 0.707, sr, Svf::HP); lp2[k].set(hc, 0.707, sr, Svf::LP); } }
         tm.set(secs * sr); fb.set(f); wet.set(w);
         if (first) { tm.snap(secs * sr); fb.snap(f); wet.snap(w); first = false; }
         const bool ping = p.truthy("ping");
+        pong.set(ping ? 1 : 0); if (gv.fresh) pong.snap(pong.target);
+        gv.set(clampd(p.nnNum("swing", 0), -100, 100) / 100, clampd(p.nnNum("lean", 0), -100, 100) / 100, secs * sr, 60.0 / std::max(20.0, double(c.bpm)) * sr, ping);
         const bool band = p.at("part").t == JValue::String && p.at("part").s == "band";
         const double b0 = clampd(p.nnNum("blo", 300), 20, 16000), b1 = std::max(b0 * 1.12, clampd(p.nnNum("bhi", 3400), 40, 20000)), bStep = 1 / (.02 * sr);   // never narrower than two semitones
         bLo.set(std::log(b0)); bHi.set(std::log(b1));
@@ -138,7 +144,9 @@ struct Echo : Processor {
         const double ca = std::exp(-1 / (.003 * sr)), cr = std::exp(-1 / (.25 * sr)), cg = std::exp(-1 / (.002 * sr));
         for (int i = 0; i < n; i++) {
             const double D = tm.tick(), g = fb.tick(), m0 = wet.tick();
-            double rl = d[0].read(D), rr = d[1].read(D);
+            const bool gr = gv.on; if (gr) gv.tick(D);
+            const double A = gr ? gv.ahead : 0;
+            double rl = d[0].read(D - A), rr = d[1].read(D - A);
             if (band || bm > 0 || rest > 0) {
                 if (bandTick-- <= 0) {
                     const bool moves = bLo.moving() || bHi.moving(); bandTick = moves ? 15 : 255; const double l = std::exp(bLo.tick()), h = std::exp(bHi.tick());
@@ -146,15 +154,28 @@ struct Echo : Processor {
                     eb.set(l, h, sr); earlyTo = eb.late(l, h, sr); if (bm <= 0) early = earlyTo;
                 }
                 early += clampd(earlyTo - early, -.25, .25);
-                rl += bd[0].read(std::max(1.0, D - early)); rr += bd[1].read(std::max(1.0, D - early));
+                rl += bd[0].read(std::max(1.0, D - early - A)); rr += bd[1].read(std::max(1.0, D - early - A));
                 rest = band || bm > 0 ? (long)(4.2 * sr) : rest - 1;
             }
             double yl = lp[0].tickMode(hp[0].tickMode(rl, Svf::HP), Svf::LP);
             double yr = lp[1].tickMode(hp[1].tickMode(rr, Svf::HP), Svf::LP);
+            double zl = 0, zr = 0;   // the second pair
+            if (gr) { zl = lp2[0].tickMode(hp2[0].tickMode(d2[0].read(D - A), Svf::HP), Svf::LP); zr = lp2[1].tickMode(hp2[1].tickMode(d2[1].read(D - A), Svf::HP), Svf::LP); }
             if (dif > 0 || da > 1e-6) {   // Diffusion (0 and settled: the old path, untouched)
-                da += (dif - da) * .002; if (dif == 0 && da < 1e-6) { da = 0; ap[0].clear(); ap[1].clear(); }
+                da += (dif - da) * .002; if (dif == 0 && da < 1e-6) { da = 0; for (auto* a : {ap, ap2}) for (int k = 0; k < 2; k++) a[k].clear(); }
                 yl = (1 - da) * yl + da * ap[0].tick(yl); yr = (1 - da) * yr + da * ap[1].tick(yr);
+                if (gr) { zl = (1 - da) * zl + da * ap2[0].tick(zl); zr = (1 - da) * zr + da * ap2[1].tick(zr); }
             }
+            gv.after[0].push(yl); gv.after[1].push(yr);
+            double hl = yl, hr = yr;   // what is heard
+            if (gr) {   // Swing and Lean: the loop hears them on time, we hear them moved
+                gv.after[2].push(zl); gv.after[3].push(zr);
+                hl = gv.heard(0, gv.odd.v) + gv.heard(2, gv.even.v); hr = gv.heard(1, gv.odd.v + pong.v * (gv.even.v - gv.odd.v)) + gv.heard(3, gv.even.v);
+                yl = gv.back(0); yr = gv.back(1); zl = gv.back(2); zr = gv.back(3);
+                const double q = gv.second.v; d2[0].push(sat::soft(q * g * yl * 0.8) / 0.8); d2[1].push(sat::soft(q * g * yr * 0.8) / 0.8);
+                yl = (1 - q) * yl; yr = (1 - q) * yr;
+            }
+            pong.tick();
             double m = m0;
             if (bm > 0) m *= 1 + (lift.tick() - 1) * bm;
             if (duck > 0 || dg < .99999) {   // Duck on the wet output
@@ -171,9 +192,10 @@ struct Echo : Processor {
             }
             if (ping) { inl = 0.5 * (xl + xr) + g * yr; inr = g * yl; }       // the repeats bounce left, right, left
             else { inl = xl + g * yl; inr = xr + g * yr; }
+            if (gr) { inl += g * zl; inr += g * zr; }
             d[0].push(sat::soft(inl * 0.8) / 0.8); d[1].push(sat::soft(inr * 0.8) / 0.8);   // linear below about -2 dBFS
-            oL[i] = (float)(L[i] + m * yl);
-            oR[i] = (float)(R[i] + m * yr);
+            oL[i] = (float)(L[i] + m * hl);
+            oR[i] = (float)(R[i] + m * hr);
         }
     }
     std::vector<std::pair<std::string, double>> meters() const override { return {{"delayFrames", tm.v}}; }
