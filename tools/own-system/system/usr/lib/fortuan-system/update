@@ -39,7 +39,8 @@ open_start() {
   [ -d $E ] || no "The start part of this disk is not as expected."
 }
 newest() {   # NEW, SIZE, SUM, URL of the newest release
-  curl -fsSL --connect-timeout 10 --max-time 30 --proto '=https,file' "$FROM" -o $R || no "GitHub can't be reached. Check the Wi-Fi."
+  ask() { curl -fsSL --connect-timeout 10 --max-time 30 --proto '=https,file' "$FROM" -o $R; }
+  ask || { /usr/lib/fortuan-system/share net > /dev/null 2>&1 && ask; } || no "GitHub can't be reached. Check the Wi-Fi."
   NEW=$(jq -r '.tag_name // empty' $R | sed -n 's/^fortuan-\([0-9][0-9.]*\)-.*/\1/p')
   read -r SIZE SUM URL < <(jq -r --arg n $NAME '.assets[]? | select(.name == $n) | "\(.size) \(.digest // "none") \(.browser_download_url)"' $R)
   [ -n "$NEW" ] || no "The newest version could not be read."
@@ -80,7 +81,7 @@ get)
   new=$I2/system/a.squashfs; line=$I1/loader/entries/fortuan-a.conf
   [ -s $new ] && [ -s $I1/fortuan/a/linux ] && [ -s $I1/fortuan/a/initrd ] && grep -q 'fortuan\.disk=.*fortuan\.system=a' $line || no "The new system is not complete. Nothing was changed."
   open_start
-  if [ ! -r $W/have ]; then   # the check's stand-in has no version
+  if [ ! -e $W/standin ]; then   # the check's stand-in has no version
     v=$(fortuan_in $new); [ "$v" = "$NEW" ] || no "The download holds Fortuan ${v:-without a version} and not $NEW. Nothing was changed. Try again later."
   fi
   # From here on the free place is written. The version that runs is not touched, only its line comes second later

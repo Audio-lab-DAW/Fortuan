@@ -18,13 +18,21 @@ on:
       release_tag:
         description: "Also put the image on this release, once every check passed (a tag, or 'latest'; empty: no release)"
         default: ''
+      app_run:
+        description: "Take Fortuan's Linux package from exactly this run (the publishing run gives its own number; empty: see app_branch)"
+        default: ''
+      try_page:
+        description: "Only on a branch: also try the update from the public release page as it is now"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
   actions: read   # the newest Linux package of Fortuan
 
 concurrency:
-  group: own-system-${{ github.ref }}
+  # a release has its own group: a later push to main must not stop the run that makes its image
+  group: own-system-${{ github.ref }}-${{ inputs.release_tag }}
   cancel-in-progress: true
 
 jobs:
@@ -55,7 +63,12 @@ jobs:
         if: matrix.program == 'Fortuan'
         env:
           APP_BRANCH: ${{ inputs.app_branch }}
+          APP_RUN: ${{ inputs.app_run }}
         run: |
+          if [ -n "$APP_RUN" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$APP_RUN/artifacts?name=fortuan-native-linux-app&per_page=100" --jq '[.artifacts[]|select(.expired|not)][0]|select(. != null)|"\(.id) \(.created_at) \(.workflow_run.head_branch) \(.workflow_run.head_sha)"' > app.txt
+            [ -s app.txt ] || { echo "Run $APP_RUN has no Linux package of Fortuan"; exit 1; }
+          else
           # Never "the newest of all branches": every thread's trial builds make this package too. The published one (main),
           # and the Linux app's own branch while main has none.
           for B in ${APP_BRANCH:-main linux-app}; do
@@ -66,6 +79,7 @@ jobs:
             done
           done
           [ -s app.txt ] || { echo "No Linux package of Fortuan from ${APP_BRANCH:-main or linux-app}"; exit 1; }
+          fi
           cat app.txt
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$(cut -d' ' -f1 app.txt)/zip" > app.zip
           mkdir app; unzip -q app.zip -d app; echo "DEB=$(realpath "$(find app -name '*.deb' | head -1)")" >> "$GITHUB_ENV"
@@ -119,17 +133,15 @@ jobs:
           compression-level: 0
           retention-days: 30
 
-  # Only by hand, with release_tag: the image that just passed every check goes on the public release page.
+  # With release_tag (native-ui.yml starts it for every release it publishes; by hand it works, too): the image that just passed every check goes on the public release page.
   release:
     needs: image
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag != '' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 45
     permissions:
       contents: write
-    concurrency:
-      group: downloads   # never beside downloads.yml, which writes the same page
-      cancel-in-progress: false
+      actions: read
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ inputs.release_tag }}
@@ -145,5 +157,37 @@ jobs:
           [ "$TAG" != latest ] || TAG=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
           # installed copies compare the tag with what they have: another version inside would be offered again and again
           v=$(cat dist/version.txt); case "$TAG" in "fortuan-${v%%[-+~]*}-"*) ;; *) echo "The image holds Fortuan $v, the release is $TAG"; exit 1 ;; esac
-          gh release upload "$TAG" dist/Fortuan-OS-MacBook.img.xz dist/Fortuan-OS-MacBook.img.xz.sha256 dist/Fortuan-OS-MacBook.zip dist/Fortuan-OS-MacBook.zip.sha256 --repo "$GITHUB_REPOSITORY" --clobber
-          python3 tools/native-app/release_page.py --repo "$GITHUB_REPOSITORY" --tag "$TAG" | tee -a "$GITHUB_STEP_SUMMARY"
+          again() { "$@" || { echo "once more in a minute"; sleep 60; "$@"; }; }
+          again gh release upload "$TAG" dist/Fortuan-OS-MacBook.img.xz dist/Fortuan-OS-MacBook.img.xz.sha256 dist/Fortuan-OS-MacBook.zip dist/Fortuan-OS-MacBook.zip.sha256 --repo "$GITHUB_REPOSITORY" --clobber
+          # downloads.yml writes the same page's text: its runs go first. (Not by a shared concurrency group: GitHub keeps
+          # only one waiting run in a group and cancels the others)
+          for _ in $(seq 60); do
+            n=0; for s in queued in_progress; do n=$((n + $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/downloads.yml/runs?status=$s&per_page=1" --jq .total_count || echo 0))); done
+            [ "$n" -gt 0 ] || break; sleep 30
+          done
+          again python3 tools/native-app/release_page.py --repo "$GITHUB_REPOSITORY" --tag "$TAG" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # The same way an installed copy goes: the image asks the public page, fetches the new version and restarts into it.
+  page:
+    needs: [image, release]
+    if: ${{ !cancelled() && needs.image.result == 'success' && (needs.release.result == 'success' || inputs.try_page) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+      - name: Update from the public release page
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends mtools qemu-system-x86 qemu-utils ovmf imagemagick > /dev/null
+          sudo chmod a+rw /dev/kvm
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name Fortuan-OS-MacBook --dir dist
+          xz -d dist/Fortuan-OS-MacBook.img.xz
+          python3 tools/own-system/test/start_test.py dist/Fortuan-OS-MacBook.img shots --drivers --deb --only page
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: own-system-pictures-page
+          path: shots/
+          retention-days: 7

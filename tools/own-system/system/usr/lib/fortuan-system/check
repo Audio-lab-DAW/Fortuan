@@ -58,7 +58,7 @@ if grep -q 'fortuan.check=update' /proc/cmdline; then
   # damaged, and one whose checksum is wrong. Each start of the computer does the next step (data/step).
   U=$L/update; N=/run/fortuan/disk/data/step; step=$(cat $N 2>/dev/null || echo 1)
   mkdir -p /run/fortuan/update /run/fortuan/release; mount -o ro "$(lsblk -dnpo NAME,SERIAL | awk '$2 == "release" { print $1 }')" /run/fortuan/release
-  s=$(sed -n 's/.*fortuan\.system=\([ab]\).*/\1/p' /proc/cmdline); echo 1.0 > /run/fortuan/update/have
+  s=$(sed -n 's/.*fortuan\.system=\([ab]\).*/\1/p' /proc/cmdline); echo 1.0 > /run/fortuan/update/have; touch /run/fortuan/update/standin
   from() { echo "file:///run/fortuan/release/$1.json" > /run/fortuan/update/from; }
   lines() { local p; p=$(lsblk -lnpo NAME,PARTLABEL | awk '$2 == "FORTUAN-START" { print $1 }'); mkdir -p /run/fortuan/look; mount -o ro "$p" /run/fortuan/look; (cd /run/fortuan/look/loader/entries && ls | grep -E '^fortuan-[ab][.+]' | tr '+.-' ___ | paste -sd_ -); umount /run/fortuan/look; }
   get() { local r c; r=$($U get 2>&1); c=$?; echo "$r" | grep -vE '^[0-9]*$' | while IFS= read -r l; do out "LOG get: $l"; done; return $c; }
@@ -83,6 +83,25 @@ if grep -q 'fortuan.check=update' /proc/cmdline; then
        $U back > /dev/null; say back "$?"; next 5; said; systemctl reboot ;;
     *) say finished yes; said; sleep 2; systemctl poweroff ;;
   esac
+  exit
+fi
+if grep -q 'fortuan.check=page' /proc/cmdline; then
+  # The real way, with Fortuan itself: this image says it is old (1.0), fetches what the public release page holds, puts it
+  # beside itself and restarts into it. The new one's start line gets the check's words, so that it can tell how it went.
+  U=$L/update; s=$(sed -n 's/.*fortuan\.system=\([ab]\).*/\1/p' /proc/cmdline); mkdir -p /run/fortuan/update /run/fortuan/look
+  p=$(lsblk -lnpo NAME,PARTLABEL | awk '$2 == "FORTUAN-START" { print $1 }'); E=/run/fortuan/look/loader/entries
+  lines() { mount -o ro "$p" /run/fortuan/look; (cd $E && ls | grep -E '^fortuan-[ab][.+]' | tr '+.-' ___ | paste -sd_ -); umount /run/fortuan/look; }
+  say "page-$s" "$(dpkg-query -W -f='${Version}' fortuan | tr -cs 'A-Za-z0-9\n' _)"
+  if [ "$s" = a ]; then
+    for _ in $(seq 120); do [ -s /run/user/1000/fortuan.pid ] && break; sleep 1; done
+    echo 1.0 > /run/fortuan/update/have
+    r=$($U look 2>&1); say page-look "$?"; echo "$r" | while IFS= read -r l; do out "LOG page: $l"; done
+    r=$($U get 2>&1); say page-get "$?"; echo "$r" | grep -vE '^[0-9]*$' | while IFS= read -r l; do out "LOG page: $l"; done; say page-lines "$(lines)"
+    mount "$p" /run/fortuan/look && sed -i 's/^options .*/& fortuan.check=page plymouth.ignore-serial-consoles console=tty0 console=ttyS0/' $E/fortuan-b+3.conf; umount /run/fortuan/look; sync
+    systemctl reboot
+  else
+    for _ in $(seq 240); do case "$(lines)" in *b_conf*) break ;; esac; sleep 1; done; say page-kept "$(lines)"; sleep 2; systemctl poweroff
+  fi
   exit
 fi
 if grep -q 'fortuan.check=forgotten' /proc/cmdline; then
