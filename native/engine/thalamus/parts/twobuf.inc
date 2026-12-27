@@ -196,6 +196,7 @@ static std::string queueParams(const std::string& list, uint64_t seq) {
         if (k == "vol" && !mst) { pm.kind = PK_VOL; pm.v = e["v"].num(1); }
         else if (k == "pan" && !mst) { pm.kind = PK_PAN; pm.v = std::max(-1.0, std::min(1.0, e["v"].num(0))); }
         else if ((k == "panl" || k == "panr") && !mst) { pm.kind = k == "panl" ? PK_PANL : PK_PANR; pm.v = e["v"].num(k == "panl" ? -1 : 1); }   // split stereo pan
+        else if (k == "hush" && !mst) { pm.kind = PK_HUSH; pm.v = e["v"].num(0); }   // silent by Mute or Solo, its volume alone does not say so
         else if (k == "gain" && mst) { pm.kind = PK_MASTER; pm.v = e["v"].num(1); }
         else if (k == "fx") {
             const std::string d = e["d"].str(); const int i = (int)e["i"].num(-1), sl = fxSlot(g, pm.node, d, i);

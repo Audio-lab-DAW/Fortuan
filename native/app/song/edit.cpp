@@ -1795,9 +1795,12 @@ std::vector<double> Song::liveVols() const {
 
 std::string Song::levelParams(const std::vector<double>& was) const {
   const std::vector<double> now = liveVols();
+  const std::vector<char> on = heard();
   std::string l;
   for (size_t i = 0; i < now.size(); ++i) {
     if (i < was.size() && now[i] == was[i]) continue;
+    if (!tracks[i].sendPre.empty())  // Mute and Solo reach its sends before the fader too
+      l += std::string(l.empty() ? "[" : ",") + "{\"n\":" + fm::json::toText(Value::str(tracks[i].id)) + ",\"k\":\"hush\",\"v\":" + (on[i] ? "0" : "1") + "}";
     l += l.empty() ? "[" : ",";
     l += "{\"n\":" + fm::json::toText(Value::str(tracks[i].id)) + ",\"k\":\"vol\",\"v\":";
     fm::json::writeNumber(l, std::isfinite(now[i]) ? std::round(now[i] * 1e9) / 1e9 : 0);  // as knobParam writes a fader in the hand

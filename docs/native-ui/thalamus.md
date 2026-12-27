@@ -150,7 +150,7 @@ Ilja: "so the user always has the best latency", and "our own devices and effect
 most twice a second), and `View::tipFirst` puts "3.0 ms delay (144 samples)" above the tip of a device's name strip, of the track's name in the
 Devices panel (the whole track; for the Master its effects), and into the hint line over an effect in the Mixer.
 
-## The loop's seam, and what leaves late (27 Dec 2026, alengine 1.93)
+## The loop's seam, and what leaves late (27 Dec 2026, alengine 1.94)
 
 - **Quanta stay whole.** The ordinary loop goes round by the clock of Live with parts (`mix/part_clock.h`, `PartNow::loop`): in the quantum
   that meets the loop's end every track plays the old place up to that frame and the new one from there on (`BusGraph::partNode`,
@@ -162,3 +162,20 @@ Devices panel (the whole track; for the Master its effects), and into the hint l
 - The metronome and the count-in wait for the lead (`ClickVoices` in `mix/pw_click.h`, for both).
 - Slides and pressure lanes get the song's beat as the instrument itself does (`songBeat`).
 - Check: `nb_loopseam_check.py`.
+
+## What belongs together is connected (27 Dec 2026, alengine 1.95)
+
+- **Who listens to whom** stands in one place, `mix/ears.h` (`Ears`): the sidechain keys and the followed notes of every device of a chain,
+  also the ones inside a Rack or Serpent's loop (`Processor::inner`), each with its own delay line, so a key arrives with the sound it
+  meets. The tracks and the Master use the same code (`BusGraph::listen`).
+- **Inside a Rack** a level, M, S, a knob, a macro and the notes the scene works out are live values (`rackSig`); only another device, another
+  chain or another file builds the Rack anew. A macro writes numbers and allocates nothing on the audio thread.
+- **"Plays on" and Chance**: the scene writes ratchets out and leaves the decision open (`kOpen` in `model/scene.h`: `ch`, `cd` and the dice
+  `cr`); the engine decides when the note comes (`NoteEv::plays`), by the round of the loop, the part or the held track (`BusNode::round`).
+  The same song plays the same every time, an export plays round one. A track with such notes is not recorded in the background.
+- **Mute and Solo**: a track silent by them carries `"hush": true` when it has a pre-fader send, and that send is silent too, also in stems. With
+  only the fader down the send goes on.
+- **High quality everywhere** is one setting of the song (`sq`); every effect follows it, on the Master, in Racks and added later.
+- **Clip FX** take a device's own `lookAhead()` out of what they render; there is no second list of latencies.
+- **Stems** hold every track that can sound, also without clips (`soundsWithoutClips`).
+- Check: `nb_connect_check.py`.

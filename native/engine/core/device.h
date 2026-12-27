@@ -108,8 +108,13 @@ struct RenderContext {
 // What a ported processor implements. process() is the body of the worklet's process(); flushTiny() zeroes the
 // state values dnFlush would find (own numeric fields, plain number arrays up to 64 long, Float64Arrays up to 64
 // long; never Float32Arrays or longer arrays).
+struct ChainSlot;
 struct Processor {
     virtual ~Processor() = default;
+    // The devices that stand inside this one (a Rack, Serpent), one after the other, and how many frames late the sound reaches
+    // each of them in there. They hear keys and notes as the ones on the track do (mix/ears.h)
+    struct Inner { ChainSlot* slot = nullptr; int before = 0; };
+    virtual Inner inner(size_t) { return {}; }
     Params p;  // this.p
     int pv = 0;  // this.pv: counts settings that arrived as messages after the device was made
     // processorOptions.p: the settings the worklet is made with (no message, pv stays)

@@ -52,16 +52,15 @@ inline std::string idText(const Value& v) {
 // task NGP7 (the page's ftnApply, task FT-F10): note chance ch (0..1), ratchet rt (2..8 quick hits) and condition cd ('1:2',
 // 'first', '!first') decided when the scene is made: the roll comes from the song's seed (S.chSeed), the clip, the note and
 // the pass, so a song plays and exports the same until the seed changes. Notes without them pass through untouched.
+// pass: the round of the loop or the part (0 = the first). kOpen: the engine decides round by round (engine/mix/bus_graph.h,
+// NoteEv::plays): the hits of a ratchet are written out, ch and cd stay and "cr" beside them is the dice, before the round went in
+constexpr int kOpen = -1;
 inline int32_t chanceStr(const std::string& s) {
     uint32_t h = 7;
     for (unsigned char c : s) h = (h ^ c) * 16777619u;
     return (int32_t)h;
 }
-inline double chanceH(int32_t a, int32_t b, int32_t c, int32_t d) {
-    uint32_t h = ((uint32_t)a ^ 0x9e3779b9u);
-    for (int32_t x : {b, c, d}) { h = (h ^ (uint32_t)x) * 0x85ebca6bu; h ^= h >> 13; h = h * 0xc2b2ae35u; h ^= h >> 16; }
-    return (double)h / 4294967296.0;
-}
+inline uint32_t chanceMix(uint32_t h, int32_t x) { h = (h ^ (uint32_t)x) * 0x85ebca6bu; h ^= h >> 13; h = h * 0xc2b2ae35u; h ^= h >> 16; return h; }
 inline bool chanceCondOk(const std::string& cd, int pass) {
     if (cd.empty()) return true;
     if (cd == "first") return pass == 0;
@@ -85,17 +84,18 @@ inline Value chanceNotes(const std::string& clipId, const Value& notes, int32_t 
     for (size_t i = 0; i < notes.size(); i++) {
         Value n = notes.at(i);
         if (!has(n)) { out.push_back(n); continue; }
-        if (!chanceCondOk(n.get("cd").isStr() ? std::string(n.get("cd").str()) : "", pass)) continue;
-        Value ch = n.get("ch");
+        if (pass != kOpen && !chanceCondOk(n.get("cd").isStr() ? std::string(n.get("cd").str()) : "", pass)) continue;
+        Value ch = n.get("ch"); double dice = 0;
         if (ch.isNum() && ch.num() < 1) {
             const double p = numOr0(n.get("p")), st = numOr0(n.get("s"));
-            const double r = truthy(n.get("cg")) ? chanceH(seed, cid, (int32_t)(1e6 + numOr0(n.get("cg"))), pass)
-                                                 : chanceH(seed, cid, (int32_t)(p * 100003 + std::round(st * 480)), pass);
-            if (!(r < ch.num())) continue;
+            const uint32_t h = chanceMix(chanceMix((uint32_t)seed ^ 0x9e3779b9u, cid), truthy(n.get("cg")) ? (int32_t)(1e6 + numOr0(n.get("cg"))) : (int32_t)(p * 100003 + std::round(st * 480)));
+            if (pass != kOpen && !((double)chanceMix(h, pass) / 4294967296.0 < ch.num())) continue;
+            dice = h;
         }
         int rt = (int)numOr0(n.get("rt"));
         rt = rt < 1 ? 1 : rt > 8 ? 8 : rt;
-        Value b = objWithout(objWithout(objWithout(n, key("ch")), key("cd")), key("rt"));
+        Value b = objWithout(n, key("rt"));
+        if (pass != kOpen) b = objWithout(objWithout(b, key("ch")), key("cd")); else if (dice > 0) b = objWith(b, key("cr"), Value::num(dice));
         if (rt < 2) { out.push_back(b); continue; }
         const double s0 = numOr0(n.get("s")), d = numOr0(n.get("l")) / rt;
         for (int k = 0; k < rt; k++) {
@@ -111,6 +111,18 @@ inline Value chanceNotes(const std::string& clipId, const Value& notes, int32_t 
 inline bool noteFxType(std::string_view t) {   // the list is also in engine/core/dev_midifx.h (isNoteDevice)
     static const std::string_view T[] = {"arp", "mutil", "bnotes", "chord", "ndelay", "nlen", "nlatch", "nstrum", "nquant", "nvel", "nfilt", "nmono", "nrand", "nrep", "nacc", "nharm", "nseq", "nbend", "nlfo", "ntide", "ncan", "colny", "nhab", "nmet", "nffl", "nans"};
     for (auto k : T) if (t == k) return true;
+    return false;
+}
+// a track that can sound without a clip of its own: another track's notes play its instrument, or a note device makes notes itself
+inline bool soundsWithoutClips(const Value& track) {
+    const Value I = track.get("inst"), F = track.get("fx");
+    if (!I.isObj()) return false;
+    if (I.get("ksrc").str() == "MIDI track" && truthy(I.get("ksrcT"))) return true;
+    for (size_t i = 0; i < F.size(); i++) {
+        const Value f = F.at(i), p = f.get("p"), on = f.get("on"); const std::string_view t = f.get("type").str();
+        if (on.isBool() && !on.boolean()) continue;
+        if (t == "colny" || t == "nhab" || t == "nmet" || t == "nffl" || t == "nans" || (t == "ntide" && truthy(p.get("alone"))) || (t == "ncan" && p.get("from").str() == "track")) return true;
+    }
     return false;
 }
 // a note device that can follow the song's key (its choice "scale" says "project")
@@ -147,7 +159,7 @@ inline bool songNotesFx(std::string_view t) {
 inline bool fxInScene(const Value& f, bool byp) {
     if (!truthy(f) || !truthy(f.get("type"))) return false;
     Value on = f.get("on");
-    return (!(on.isBool() && !on.boolean()) || truthy(f.get("sx"))) && !(byp && !noteFxType(f.get("type").str()));
+    return (!(on.isBool() && !on.boolean()) || truthy(f.get("sx"))) && !(byp && !noteFxType(f.get("type").str()) && f.get("type").str() != "sing");   // Sing makes the notes the instrument plays
 }
 // How many ms a track plays later (or, negative, earlier): its Sample Delay devices ('sdly', p.ms) and an old song's t.ltNg,
 // together -200..200 (the page's ltNgMs). The device has no processor: its time goes into the track's delay (nudgeUs).
@@ -297,7 +309,7 @@ public:
                     if (!C.get("start").isNull()) o.set(key("s"), C.get("start"));
                     if (!C.get("len").isNull()) o.set(key("l"), C.get("len"));
                     o.set(key("off"), truthy(C.get("off")) ? C.get("off") : Value::num(0));
-                    o.set(key("notes"), chanceNotes(idText(C.get("id")), C.get("notes"), (int32_t)numOr0(S_.get("chSeed")), 0));
+                    o.set(key("notes"), chanceNotes(idText(C.get("id")), C.get("notes"), (int32_t)numOr0(S_.get("chSeed")), kOpen));
                     Value cc = C.get("cc");
                     if (cc.isObj()) {
                         ObjBuilder cb; bool any = false;
@@ -319,7 +331,7 @@ public:
             } else if (!bus) {
                 n.set(key("aclips"), emptyArr());
             }
-            nodes.push_back(n.build());
+            bool early = false;   // a send before its fader
             const Value* d = dest(t);
             std::string did = d ? idText(d->get("id")) : "";
             std::string to = d && byId_.count(did) && did != id ? did : "@master";
@@ -330,10 +342,12 @@ public:
                     double lv = numOr0(sends.get(rid));
                     if ((!(lv > 0) && !sendLane(id, rid)) || !byId_.count(rid) || rid == id) continue;
                     ObjBuilder c; c.set(key("from"), Value::str(id)); c.set(key("send"), Value::num(std::max(0.0, lv)));
-                    if (truthy(t.get("sendPre").get(rid))) c.set(key("pre"), Value::boolean(true));   // NUI8: a pre-fader send (alengine 'sendPre')
+                    if (truthy(t.get("sendPre").get(rid))) { c.set(key("pre"), Value::boolean(true)); early = true; }   // NUI8: a pre-fader send (alengine 'sendPre')
                     add(rid, c.build());
                 }
             }
+            if (early && !aud) n.set(key("hush"), Value::boolean(true));   // its volume of 0 does not reach that send
+            nodes.push_back(n.build());
         }
         if (!placed.empty()) {
             // the room's ring: one hidden return for the whole song. Each placed track sends to it what its place in the
@@ -595,6 +609,52 @@ private:
         u.set(key("type"), Value::str("util")); u.set(key("id"), Value::str(kOwnFx)); u.set(key("p"), o.build());
         return u.build();
     }
+    bool finest() const { return S_.get("sq").str() == "clean"; }
+    // an effect's settings as the engine gets them: the song's key and chords, the notes it follows, its quality. A device inside a
+    // Rack or in Serpent's loop gets what it would get on the track itself
+    Value knobsOf(const Value& f, const std::string& track) const {
+        const Value id = f.get("id");
+        Value p = f.get("p"); if (!p.isObj()) p = emptyObj();
+        if (keyedNoteFx(f.get("type").str()) && p.get("scale").str() == "project") {   // the song's key (S.prKey, set in the note editor)
+            Value k = S_.get("prKey"); const std::string sc(k.get("scale").str());
+            p = objWith(p, key("scale"), Value::str(sc.empty() || sc == "none" || sc == "chromatic" ? "off" : sc));
+            p = objWith(p, key("root"), Value::num(numOr0(k.get("root"))));
+        }
+        if (f.get("type").str() == "nharm") p = objWith(p, key("hcl"), Value::str(chordLane(p.get("kv").isNum() && p.get("kv").num() == 1)));   // Harmonize: the chord lane
+        if (const std::string_view ty = f.get("type").str(); ty == "fila" || ty == "rmat" || ty == "latt") p = bodyKey(p, ty, true);   // Filament, Resonant Matter, Lattice: the song's key
+        if (f.get("type").str() == "kstone") p = keystoneKey(p);   // Keystone: the notes its tail keeps, and when they change
+        if (songNotesFx(f.get("type").str())) p = songNotes(p, track);   // the notes it may use, and when they change
+        if (const auto ty = f.get("type").str(); ty == "ncan" || ty == "nans") p = objWith(p, key("cn"), canonNotes(p.get("from").str() == "track" ? idText(p.get("srcM")) : track));   // the melody it reads
+        if (const std::string_view ty = f.get("type").str(); (ty == "tide" && p.get("src").str() != "even") || (ty == "ntide" && p.get("src").str() != "held" && p.get("src").str() != "off")) p = keystoneKey(objWith(p, key("kv"), Value::num(1)));   // Tide and Tide Notes: the notes their bands and their melody sit on, from the same three places
+        if (f.get("type").str() == "sing") p = singKey(p, track);   // Sing: the key it stays in, the chords it harmonises with
+        if (f.get("type").str() == "ftvs" && p.get("trig").str() == "note") {   // Volume Shaper: the notes that start its curve (p.tb)
+            const auto it = byId_.find(idText(p.get("src"))); const std::string nf = idText(p.get("nf"));
+            std::vector<Value> tb;
+            if (it != byId_.end()) for (double b : noteStarts(it->second, nf.empty() ? -1 : std::atoi(nf.c_str()))) tb.push_back(Value::num(b));
+            p = objWith(p, key("tb"), makeArr(std::move(tb)));
+        }
+        if (f.get("type").str() == "ftvs" && idText(p.get("bnd")) == "2") {   // two bands are low and high: the engine reads the first two marks
+            const std::string b = idText(p.get("bs"));
+            auto on = [&](size_t i) { return i < b.size() && b[i] == '1'; };
+            p = objWith(p, key("bs"), Value::str(b.empty() ? "10" : std::string(on(0) ? "1" : "0") + (on(1) || on(2) ? "1" : "0")));
+        }
+        // the name a Pro EQ's live spectrum and a measuring device's readings come under (eqs_spec.h, dev_tap.h)
+        if (const std::string_view ty = f.get("type").str(); id.isStr() && (ty == "eq" || ty == "loud" || ty == "spec" || ty == "tuner" || ty == "measure")) p = objWith(p, key("_nbid"), id);
+        // Quality: "High quality everywhere" is the song's own "sq" ('clean'), so it holds for every device, one added later, one on the
+        // Master and one in a Rack alike. An older song wrote it at each effect ("q", 'clean' or 'classic'): that one goes first.
+        // The devices read it as p._sq. A saved p._sq wins.
+        if (const std::string q(f.get("q").isStr() && !f.get("q").str().empty() ? f.get("q").str() : finest() ? "clean" : ""); !q.empty() && p.get("_sq").isNull()) p = objWith(p, key("_sq"), Value::str(q));
+        if (const std::string_view ty = f.get("type").str(); (ty == "ftrack" || ty == "serp") && p.get("ch").isArr()) {
+            std::vector<Value> chains; const Value C = p.get("ch");
+            for (size_t i = 0; i < C.size(); i++) {
+                std::vector<Value> in; const Value F = C.at(i).get("fx");
+                for (size_t k = 0; k < F.size(); k++) in.push_back(F.at(k).isObj() ? objWith(F.at(k), key("p"), knobsOf(F.at(k), track)) : F.at(k));
+                chains.push_back(F.isArr() ? objWith(C.at(i), key("fx"), makeArr(std::move(in))) : C.at(i));
+            }
+            p = objWith(p, key("ch"), makeArr(std::move(chains)));
+        }
+        return p;
+    }
     Value fxList(const Value& list, bool byp = false, const std::string& track = "") const {   // nbFx
         std::vector<Value> out;
         for (size_t i = 0; i < list.size(); i++) {
@@ -604,36 +664,7 @@ private:
             o.set(key("type"), f.get("type"));
             Value id = f.get("id"); if (!id.isNull()) o.set(key("id"), id);
             if (truthy(f.get("sx"))) { Value on = f.get("on"); o.set(key("gate"), Value::num(on.isBool() && !on.boolean() ? 0 : 1)); }
-            Value p = f.get("p"); if (!p.isObj()) p = emptyObj();
-            if (keyedNoteFx(f.get("type").str()) && p.get("scale").str() == "project") {   // the song's key (S.prKey, set in the note editor)
-                Value k = S_.get("prKey"); const std::string sc(k.get("scale").str());
-                p = objWith(p, key("scale"), Value::str(sc.empty() || sc == "none" || sc == "chromatic" ? "off" : sc));
-                p = objWith(p, key("root"), Value::num(numOr0(k.get("root"))));
-            }
-            if (f.get("type").str() == "nharm") p = objWith(p, key("hcl"), Value::str(chordLane(p.get("kv").isNum() && p.get("kv").num() == 1)));   // Harmonize: the chord lane
-            if (const std::string_view ty = f.get("type").str(); ty == "fila" || ty == "rmat" || ty == "latt") p = bodyKey(p, ty, true);   // Filament, Resonant Matter, Lattice: the song's key
-            if (f.get("type").str() == "kstone") p = keystoneKey(p);   // Keystone: the notes its tail keeps, and when they change
-            if (songNotesFx(f.get("type").str())) p = songNotes(p, track);   // the notes it may use, and when they change
-            if (const auto ty = f.get("type").str(); ty == "ncan" || ty == "nans") p = objWith(p, key("cn"), canonNotes(p.get("from").str() == "track" ? idText(p.get("srcM")) : track));   // the melody it reads
-            if (const std::string_view ty = f.get("type").str(); (ty == "tide" && p.get("src").str() != "even") || (ty == "ntide" && p.get("src").str() != "held" && p.get("src").str() != "off")) p = keystoneKey(objWith(p, key("kv"), Value::num(1)));   // Tide and Tide Notes: the notes their bands and their melody sit on, from the same three places
-            if (f.get("type").str() == "sing") p = singKey(p, track);   // Sing: the key it stays in, the chords it harmonises with
-            if (f.get("type").str() == "ftvs" && p.get("trig").str() == "note") {   // Volume Shaper: the notes that start its curve (p.tb)
-                const auto it = byId_.find(idText(p.get("src"))); const std::string nf = idText(p.get("nf"));
-                std::vector<Value> tb;
-                if (it != byId_.end()) for (double b : noteStarts(it->second, nf.empty() ? -1 : std::atoi(nf.c_str()))) tb.push_back(Value::num(b));
-                p = objWith(p, key("tb"), makeArr(std::move(tb)));
-            }
-            if (f.get("type").str() == "ftvs" && idText(p.get("bnd")) == "2") {   // two bands are low and high: the engine reads the first two marks
-                const std::string b = idText(p.get("bs"));
-                auto on = [&](size_t i) { return i < b.size() && b[i] == '1'; };
-                p = objWith(p, key("bs"), Value::str(b.empty() ? "10" : std::string(on(0) ? "1" : "0") + (on(1) || on(2) ? "1" : "0")));
-            }
-            // the name a Pro EQ's live spectrum and a measuring device's readings come under (eqs_spec.h, dev_tap.h)
-            if (const std::string_view ty = f.get("type").str(); id.isStr() && (ty == "eq" || ty == "loud" || ty == "spec" || ty == "tuner" || ty == "measure")) p = objWith(p, key("_nbid"), id);
-            // the Quality switch (task SE1): "High quality everywhere" writes the effect's "q" ('clean' or 'classic', rest_a.cpp);
-            // the devices read it as p._sq (Drive, Saturate, Auto Filter, Space, Tape Delay, Comb, Clouds). A saved p._sq wins.
-            { Value q = f.get("q"); if (q.isStr() && !q.str().empty() && p.get("_sq").isNull()) p = objWith(p, key("_sq"), q); }
-            o.set(key("p"), p);
+            o.set(key("p"), knobsOf(f, track));
             out.push_back(o.build());
         }
         return makeArr(std::move(out));
@@ -898,7 +929,7 @@ private:
     }
     Value instOwn(const Value& I) const {   // niSmpInst without the user's own sample file
         std::string preset(I.get("preset").str());
-        if (preset == "grid") return gridInst(I);
+        if (preset == "grid") return gridInst(finest() && !I.get("quality").isStr() ? objWith(I, key("quality"), Value::str("clean")) : I);
         if (preset == "etrum") return etrumInst(I);
         if (preset == "wtab" || preset == "venom") return wtuInst(songNotes(I), preset);
         if (preset == "vxsyn") return singInst(I);

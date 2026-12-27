@@ -60,7 +60,7 @@ static FrzIds frzIds(int ni, const JValue& lanes, long la, long lb) {
 }
 static bool frzSameTrack(const JValue& a, const JValue& b) {   // the same track but for its fader, pan and nudge
     auto skip = [](const std::string& k) { return k == "vol" || k == "pan" || k == "panl" || k == "panr" || k == "nudgeUs" || k == "name"; };
-    for (const JValue* x : {&a, &b}) for (auto& kv : x->o) if (!skip(kv.first) && !sceneEq(a[kv.first], b[kv.first])) return false;
+    for (const JValue* x : {&a, &b}) for (auto& kv : x->o) if (!skip(kv.first) && !sameValue(a[kv.first], b[kv.first])) return false;
     return true;
 }
 // "" = it can be frozen. Reads what the command thread built; the audio threads swap a track's clips and notes, so those are asked of the scene
@@ -72,6 +72,7 @@ static std::string frzWhy(int ni, const JValue& lanes) {
     if (!nd.aux.empty() || !nd.kinSlots.empty() || !nd.instNoteSrc.empty() || !nd.fol.empty()) return "tied to another track";
     for (auto& c : nd.in) if (c.aux >= 0) return "tied to another track";
     if (!nd.nx.empty()) return "slides or pressure lanes";
+    for (auto& c : J["clips"].a) for (auto& n : c["notes"].a) if (n["ch"].num(1) < 1 || !n["cd"].str().empty()) return "plays differently from round to round";
     if ((nd.inst && nd.inst->wantsInput())) return "listens to the microphone";
     for (auto& x : J["fx"].a) if (x["type"].str() == "sing") return "listens to the microphone";
     if (E.pgOn) return "modulated";

@@ -111,4 +111,16 @@ inline bool parseJson(const std::string& src, JValue& out, std::string& err) {
     return true;
 }
 
+inline bool sameValue(const JValue& a, const JValue& b) {
+    if (&a == &b) return true;
+    if (a.t != b.t) return false;
+    switch (a.t) {
+        case JValue::Bool: return a.b == b.b;
+        case JValue::Number: return a.n == b.n || (a.n != a.n && b.n != b.n);
+        case JValue::String: return a.s == b.s;
+        case JValue::Array: if (a.a.size() != b.a.size()) return false; for (size_t i = 0; i < a.a.size(); i++) if (!sameValue(a.a[i], b.a[i])) return false; return true;
+        case JValue::Object: if (a.o.size() != b.o.size()) return false; for (size_t i = 0; i < a.o.size(); i++) if (a.o[i].first != b.o[i].first || !sameValue(a.o[i].second, b.o[i].second)) return false; return true;
+        default: return true;
+    }
+}
 }  // namespace al

@@ -19,17 +19,18 @@ struct PartNow {
     bool loop = false;                              // Live is off and the song goes round a..b
     bool on = false, leave = false, rest = false;   // leave: this quantum lets go of the held tracks, then the song plays as always. rest: a part's rule said stop
     bool chase = false;                             // the seam goes into the middle of something: notes held there start now
+    bool over = false;                              // the ordinary loop was left: from this quantum on the song is in its first round again
     long long pos = 0, a = 0, b = 0;                // the place of this quantum's first frame; the part
     int cut = -1; long long old = 0;                // a seam in this quantum (-1: none)
     uint32_t turn = 0;                              // which switching on of Live this is (PartCfg::turn)
-    uint32_t id = 0, pass = 1;                      // which part (the app's own rising number), how many times it plays now
+    uint32_t id = 0, pass = 1;                      // which part (the app's own rising number), how many times it plays now (also in the ordinary loop)
     long long tick = 0, since = 0, glide = 0;       // frames since Live runs (never back), when this part took over, how long its values glide
     uint32_t pid = 0, ppass = 1;                    // the part before: its number, its round when it was left
     long long pa = -1, pb = -1, poff = 0;           // the part before: a track held a moment late goes on in it (its place = pa + (tick - poff) round pb - pa)
     // the last seam, for the screen: what is heard lies behind what is rendered
     long long seamAt = 0, seamFrom = 0, seamTo = 0, seamLen = 0; uint32_t seamId = 0, seamPass = 0;   // seamLen: how long the part before it was
     bool run() const { return on || leave; }
-    bool seams() const { return run() || loop; }    // the nodes are told where they are (BusGraph::partNodes)
+    bool seams() const { return run() || loop || over; }    // the nodes are told where they are (BusGraph::partNodes)
     // the place of the frame that lies `behind` frames before `pos` (just after a seam: still in the old place)
     long long placeAgo(long long behind) const { const long long t = tick - behind; return loop && seamLen > 0 && t < seamAt && seamAt - t <= seamLen ? seamFrom - (seamAt - t) : pos - behind; }
 };
@@ -59,8 +60,8 @@ inline void partOfHold(const PartNow& s, long long a, long long b, long long bas
 
 // the next quantum: s.pos is where it would start if nothing happened. la..lb: the ordinary loop (-1: none), while Live is off
 inline void partClock(PartNow& s, const PartCfg& c, int Q, long long la = -1, long long lb = -1) {
-    s.cut = -1; s.chase = false; s.loop = false;
-    if (s.leave) { s.leave = false; return; }
+    s.cut = -1; s.chase = false; s.loop = s.over = false;
+    if (s.leave) { s.leave = false; s.pass = 1; return; }
     auto seam = [&](long long at, long long to) {
         const int n = (int)std::max(0LL, at - s.pos);
         s.seamAt = s.tick + n; s.seamFrom = s.pos + n; s.seamTo = to; s.seamLen = s.b - s.a; s.seamId = s.id; s.seamPass = s.pass;
@@ -68,8 +69,8 @@ inline void partClock(PartNow& s, const PartCfg& c, int Q, long long la = -1, lo
     };
     if (!c.on) {
         if (!s.on) {
-            if (la < 0 || lb <= la) return;
-            s.loop = true; s.a = la; s.b = lb; if (s.pos + Q > lb) seam(lb, la);
+            if (la < 0 || lb <= la) { s.over = s.pass > 1; s.pass = 1; return; }
+            s.loop = true; s.a = la; s.b = lb; if (s.pos + Q > lb) { seam(lb, la); s.pass++; }
             return;
         }
         s.on = false; s.leave = true;

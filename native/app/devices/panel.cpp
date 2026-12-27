@@ -1922,7 +1922,7 @@ void DevicePanel::build() {
   if (hasSidechain(fD.type) && fHost && fHost->sidechainMenu) {  // which track the device listens to
     fKeyBtn = topRow->add<Button>("Sidechain", [this] { sidechainMenu(); })->drop();
     fKeyBtn->shrink(0);
-    fKeyBtn->tip = "Sidechain: track this device listens to";
+    fKeyBtn->tip = fD.type == "eq" ? "Sidechain: track its dynamic bands listen to" : "Sidechain: track this device listens to";
   }
   if (fD.type == "duck" && fHost && fHost->openDuck) {
     auto* b = topRow->add<Button>("Window", [this] { fHost->openDuck(fS.id); });
