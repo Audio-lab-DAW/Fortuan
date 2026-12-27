@@ -136,8 +136,9 @@ static void ovsQuantum(BusGraph* g, long long pf, bool keep) {
 }
 static void renderProject(float* L, float* R, int frames) {
     BusGraph* g = E.graph;
-    PWK.begin(g && g->ctx.lineBpm() > 0 ? g->sr * 60.0 / g->ctx.lineBpm() : 0);   // task PW 5: a new click set, this callback's clicks
-    NPC.begin();   // task NP 29: the count-in set a 'play' handed over
+    const int lead = (int)E.graphLead.load(std::memory_order_relaxed);   // the click and the count-in leave with the song, not before it
+    PWK.begin(g && g->ctx.lineBpm() > 0 ? g->sr * 60.0 / g->ctx.lineBpm() : 0, lead);   // task PW 5: a new click set, this callback's clicks
+    NPC.begin(lead);   // task NP 29: the count-in set a 'play' handed over
     applyParams(g);
     pvApplyOwn(g, false, nullptr);   // task VE3: values by handle
     mgTakeNext();   // task VE7: a graph the command thread handed over is the current one from this callback on, also while the song stands
@@ -249,7 +250,7 @@ static void renderProject(float* L, float* R, int frames) {
     }
     E.outFpb.store(g->sr * 60.0 / g->ctx.lineBpm());
     // task NB, recording: the graph frame of the next sample handed to the device, and now
-    if (on && (!E.tbPrime || E.lvHead)) { const long long behind = E.qFill - E.qRead, wait = E.waitFrames.load(std::memory_order_relaxed), at = E.playFrame.load(std::memory_order_relaxed) - (E.lvDev.rest ? 0 : behind);
+    if (on && (!E.tbPrime || E.lvHead)) { const long long behind = E.qFill - E.qRead, wait = E.waitFrames.load(std::memory_order_relaxed), at = E.lvDev.loop ? E.lvDev.placeAgo(behind) : E.playFrame.load(std::memory_order_relaxed) - (E.lvDev.rest ? 0 : behind);
               E.outPub.store(E.lvDev.on && (!wait || E.lvHead) ? std::max(0LL, at) : at - wait); partsPublish(behind + wait);
               E.outPubNs.store((int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()); }
     else E.outPub.store(-1);
@@ -290,8 +291,7 @@ static void renderProject(float* L, float* R, int frames) {
             if (r >= w) { E.tbLate++; E.dropReq.store(1, std::memory_order_relaxed); for (; i < frames; i++) L[i] = R[i] = 0.f; break; }   // the playback path ran out: a gap, counted (R7)
             Eng::TbSlot& sl = E.tbQ[r % (uint64_t)E.tbK];
             const long long pf = sl.frame; const int Q = g->quantum; const size_t N = g->nodes.size();
-            partsTake(E.lvDevCfg); E.lvDev = sl.pn; const bool parts = sl.pn.run();   // Live with parts: the seam this slot was made with
-            if (!parts && pf != E.playFrame.load(std::memory_order_relaxed)) g->seekSome((size_t)pf, E.cbLive.data(), 1, (long)E.playFrame.load(std::memory_order_relaxed));   // the loop's wrap, for the live nodes
+            partsTake(E.lvDevCfg); E.lvDev = sl.pn;   // Live with parts, the loop: the seam this slot was made with
             int nl = 0;
             for (size_t k = 0; k < N; k++) {
                 if (sl.live[k] && !E.cbLive[k] && r > 0 && !(k < E.cuMask.size() && E.cuMask[k])) E.tbHandovers++;   // the first slot after Play is no hand-over
@@ -301,39 +301,38 @@ static void renderProject(float* L, float* R, int frames) {
             }
             if (cuStep(g, r, sl)) nl--;   // task NB H26 step 3: a quiet live node on its way back plays from the catch-up ring
             E.tbLiveN.store(nl, std::memory_order_relaxed); E.tbPlayN.store((int)N - nl, std::memory_order_relaxed);
-            if (parts) partsNodes(g, E.lvDev, E.lvDevCfg, E.cbLive.data(), 1);
+            if (sl.pn.seams()) partsNodes(g, E.lvDev, E.lvDevCfg, E.cbLive.data(), 1);
             applyLiveDeferred(g);
             E.passDev = sl.pass;
             applyAuto(g, pf);
             applyClips(g, pf, 1, nullptr);   // task NB launch
             monFetch(g);
             g->renderLive((size_t)pf, E.cbLive.data(), E.cbSrcL.data(), E.cbSrcR.data(), E.qL.data(), E.qR.data());
-            dfHear(g, &sl, sl.n);
+            dfHear(g, &sl, Q);
             E.tbR.store(r + 1, std::memory_order_seq_cst);
             { const uint64_t nap = E.tbNap.load(std::memory_order_seq_cst); if (nap && r + 2 >= nap && E.tbNap.exchange(0, std::memory_order_seq_cst)) E.tbSem.post(); }   // enough room again: the playback thread goes on
-            E.qRead = 0; E.qFill = sl.n;
-            if (parts) partWent(E.lvDev, Q);
-            if (parts && E.lvDev.rest && E.lvDev.cut >= 0) BRG.seam(E.lvDev.id, i + E.lvDev.cut + g->sourceDelay(), g->sr);   // the next song of the set starts there
-            E.playFrame.store(parts ? E.lvDev.pos : pf + E.qFill, std::memory_order_relaxed); E.projQuanta++; E.modQ++;
+            E.qRead = 0; E.qFill = Q;
+            partWent(E.lvDev, Q);
+            if (E.lvDev.rest && E.lvDev.cut >= 0) BRG.seam(E.lvDev.id, i + E.lvDev.cut + g->sourceDelay(), g->sr);   // the next song of the set starts there
+            E.playFrame.store(E.lvDev.pos, std::memory_order_relaxed); E.projQuanta++; E.modQ++;
         }
         if (E.qRead >= E.qFill) {
             long long pf = E.playFrame.load(std::memory_order_relaxed);
             const long long la = E.loopA.load(std::memory_order_relaxed), lb = E.loopB.load(std::memory_order_relaxed);
-            partsTake(E.lvDevCfg); E.lvDev.pos = pf; partClock(E.lvDev, E.lvDevCfg, g->quantum); const bool parts = E.lvDev.run();   // Live with parts
-            if (parts) { pf = E.lvDev.pos; if (E.lvDev.cut >= 0) E.passDev = ++E.passGen; partsNodes(g, E.lvDev, E.lvDevCfg, nullptr, 0); }
-            else if (la >= 0 && lb > la && pf >= lb) { g->seek((size_t)la, (long)lb); pf = la; E.passDev = ++E.passGen; }
+            partsTake(E.lvDevCfg); E.lvDev.pos = pf; partClock(E.lvDev, E.lvDevCfg, g->quantum, la, lb);   // Live with parts, or the loop
+            pf = E.lvDev.pos; if (E.lvDev.cut >= 0) E.passDev = ++E.passGen;
+            if (E.lvDev.seams()) partsNodes(g, E.lvDev, E.lvDevCfg, nullptr, 0);
             applyAuto(g, pf);   // task NB, automation in the engine
             applyClips(g, pf, 0, nullptr);   // task NB launch
             monFetch(g);        // task NB, input monitoring
             g->renderQuantum((size_t)pf, E.qL.data(), E.qR.data()); dfHear(g, nullptr, g->quantum);
             E.qRead = 0; E.qFill = g->quantum;
-            if (!parts && la >= 0 && lb > la && pf < lb && pf + g->quantum > lb) E.qFill = (int)(lb - pf);   // the loop's end, to the frame
-            if (parts) partWent(E.lvDev, g->quantum);
-            if (parts && E.lvDev.rest && E.lvDev.cut >= 0) BRG.seam(E.lvDev.id, i + E.lvDev.cut + g->sourceDelay(), g->sr);
-            E.playFrame.store(parts ? E.lvDev.pos : pf + E.qFill, std::memory_order_relaxed); E.projQuanta++; E.modQ++;
+            partWent(E.lvDev, g->quantum);
+            if (E.lvDev.rest && E.lvDev.cut >= 0) BRG.seam(E.lvDev.id, i + E.lvDev.cut + g->sourceDelay(), g->sr);
+            E.playFrame.store(E.lvDev.pos, std::memory_order_relaxed); E.projQuanta++; E.modQ++;
         }
         float a = E.qL[E.qRead], b = E.qR[E.qRead]; E.qRead++;
-        if (E.playing.load(std::memory_order_relaxed)) PWK.at(i, E.playFrame.load(std::memory_order_relaxed) - E.qFill + E.qRead - 1);   // task PW 5
+        if (E.playing.load(std::memory_order_relaxed)) { const long long ago = E.qFill - E.qRead + 1; PWK.at(i, E.lvDev.loop ? E.lvDev.placeAgo(ago) : E.playFrame.load(std::memory_order_relaxed) - ago); }   // task PW 5
         if (E.fade > 0) { const float k = (float)E.fade / FADE; a *= k; b *= k; E.fade--; }
         L[i] = a; R[i] = b;
     }
@@ -397,8 +396,9 @@ static void render(void*, float** out, int, int frames) {
         }   // task NP 26: the sound buffer, at the meters' point (before listening and click)
         RFT.process(out[0], out[1], frames, E.rate.load());   // the reference in place of the mix: past the meters, before the listening stage
         NPL.process(out[0], out[1], frames, E.rate.load());   // task NP 15b: after the meters' samples, as the web's MON
-        PWK.mix(out[0], out[1], frames);   // task PW 5: the click, past the meters and the listening stage (as the web click)
-        NPC.mix(out[0], out[1], frames);   // task NP 29: the count-in's clicks, at the same point
+        const bool rolls = E.playing.load(std::memory_order_relaxed);
+        PWK.mix(out[0], out[1], frames, rolls);   // task PW 5: the click, past the meters and the listening stage (as the web click)
+        NPC.mix(out[0], out[1], frames, rolls);   // task NP 29: the count-in's clicks, at the same point
     }
     if (NPS.on.load(std::memory_order_relaxed)) {   // task NGP8: MIDI clock and time code, at their samples in this block
         SyncOutRing& Q = NPS; const int gen = Q.gen.load(std::memory_order_relaxed);

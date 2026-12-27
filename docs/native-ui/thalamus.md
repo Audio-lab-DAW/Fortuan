@@ -149,3 +149,16 @@ Ilja: "so the user always has the best latency", and "our own devices and effect
 **Where the delay shows.** `{"cmd":"lat"}` gives every device's delay in frames; `Engine::askLatencies` asks when the pointer comes over a device (at
 most twice a second), and `View::tipFirst` puts "3.0 ms delay (144 samples)" above the tip of a device's name strip, of the track's name in the
 Devices panel (the whole track; for the Master its effects), and into the hint line over an effect in the Mixer.
+
+## The loop's seam, and what leaves late (27 Dec 2026, alengine 1.93)
+
+- **Quanta stay whole.** The ordinary loop goes round by the clock of Live with parts (`mix/part_clock.h`, `PartNow::loop`): in the quantum
+  that meets the loop's end every track plays the old place up to that frame and the new one from there on (`BusGraph::partNode`,
+  `partSeam`, `frzRead`). Before, that quantum was cut short, and whatever was on its way through a late device, an echo or a delay line
+  lost up to 127 frames in every round: a click as loud as the sound, at nearly every tempo. There is one mechanism now, not two.
+- A recording cut by the loop's end is taken down over `CUT_SOFT` frames, but not where its two ends meet by themselves (`edgeStep`).
+- **The lead** (`BusGraph::sourceDelay`): how much later than the graph renders it a beat leaves the engine. It holds the Master's own
+  devices too (`masterLat`), so an export starts on its first frame and loses nothing at its end, and the playhead and a take are right.
+- The metronome and the count-in wait for the lead (`ClickVoices` in `mix/pw_click.h`, for both).
+- Slides and pressure lanes get the song's beat as the instrument itself does (`songBeat`).
+- Check: `nb_loopseam_check.py`.

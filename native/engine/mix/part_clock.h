@@ -6,6 +6,9 @@
 // Quanta stay whole. A seam `cut` frames into a quantum means: the first `cut` frames are the old place's (old ..), the rest the
 // new one's (pos + cut ..). `pos` is always the new place's first frame, so it may lie up to a quantum before a part's start (and
 // below 0 when the part starts the song); whoever reads the song's place there takes at least 0.
+//
+// The ordinary loop goes round by the same seam (27 Dec 2026): before, the quantum that met the loop's end was cut short there,
+// and everything on its way through a delay, a reverb or the delay compensation lost up to 127 frames in every round (a click).
 #pragma once
 #include <algorithm>
 #include <cstdint>
@@ -13,6 +16,7 @@
 namespace al {
 
 struct PartNow {
+    bool loop = false;                              // Live is off and the song goes round a..b
     bool on = false, leave = false, rest = false;   // leave: this quantum lets go of the held tracks, then the song plays as always. rest: a part's rule said stop
     bool chase = false;                             // the seam goes into the middle of something: notes held there start now
     long long pos = 0, a = 0, b = 0;                // the place of this quantum's first frame; the part
@@ -25,6 +29,9 @@ struct PartNow {
     // the last seam, for the screen: what is heard lies behind what is rendered
     long long seamAt = 0, seamFrom = 0, seamTo = 0, seamLen = 0; uint32_t seamId = 0, seamPass = 0;   // seamLen: how long the part before it was
     bool run() const { return on || leave; }
+    bool seams() const { return run() || loop; }    // the nodes are told where they are (BusGraph::partNodes)
+    // the place of the frame that lies `behind` frames before `pos` (just after a seam: still in the old place)
+    long long placeAgo(long long behind) const { const long long t = tick - behind; return loop && seamLen > 0 && t < seamAt && seamAt - t <= seamLen ? seamFrom - (seamAt - t) : pos - behind; }
 };
 
 struct PartCfg {
@@ -50,9 +57,9 @@ inline void partOfHold(const PartNow& s, long long a, long long b, long long bas
     else { no = s.id; round = 1; }
 }
 
-// the next quantum: s.pos is where it would start if nothing happened
-inline void partClock(PartNow& s, const PartCfg& c, int Q) {
-    s.cut = -1; s.chase = false;
+// the next quantum: s.pos is where it would start if nothing happened. la..lb: the ordinary loop (-1: none), while Live is off
+inline void partClock(PartNow& s, const PartCfg& c, int Q, long long la = -1, long long lb = -1) {
+    s.cut = -1; s.chase = false; s.loop = false;
     if (s.leave) { s.leave = false; return; }
     auto seam = [&](long long at, long long to) {
         const int n = (int)std::max(0LL, at - s.pos);
@@ -60,7 +67,11 @@ inline void partClock(PartNow& s, const PartCfg& c, int Q) {
         s.old = s.pos; s.cut = n; s.pos = to - n;
     };
     if (!c.on) {
-        if (!s.on) return;
+        if (!s.on) {
+            if (la < 0 || lb <= la) return;
+            s.loop = true; s.a = la; s.b = lb; if (s.pos + Q > lb) seam(lb, la);
+            return;
+        }
         s.on = false; s.leave = true;
         const long long to = c.to >= 0 ? c.to : s.rest ? s.pos : -1;
         if (to >= 0) { seam(s.pos, to); s.chase = !s.rest && c.to > 0; }

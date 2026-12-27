@@ -59,9 +59,8 @@ static void tbWorker() {
         }
         const auto busy0 = std::chrono::steady_clock::now();
         const long long la = E.loopA.load(std::memory_order_relaxed), lb = E.loopB.load(std::memory_order_relaxed);
-        partsTake(E.lvTbCfg); pn.pos = pos; partClock(pn, E.lvTbCfg, Q); const bool parts = pn.run();   // Live with parts
-        if (parts) { pos = pn.pos; if (pn.cut >= 0) pass = ++E.passGen; }
-        else if (la >= 0 && lb > la && pos >= lb) { g->seekSome((size_t)la, live.data(), 0, (long)pos); pos = la; pass = ++E.passGen; }
+        partsTake(E.lvTbCfg); pn.pos = pos; partClock(pn, E.lvTbCfg, Q, la, lb);   // Live with parts, or the loop
+        pos = pn.pos; if (pn.cut >= 0) pass = ++E.passGen;
         for (size_t k = 0; k < N; k++) want[k] = (uint8_t)(E.tbDecl[k].load(std::memory_order_relaxed) | E.tbDyn[k].load(std::memory_order_relaxed));
         g->liveClosure(want.data(), clo.data());
         {   // a modulator that reads another track's sound or notes: both on one path (ModGraph::ties)
@@ -82,7 +81,7 @@ static void tbWorker() {
             if (ok) for (size_t n = 0; n < N && ok; n++) if (live[n]) for (auto& kk : g->nodes[n].keys) if (kk.second == k && g->nodes[n].keyPre(kk.first)) { ok = false; break; }   // a live sidechain listens before this one's fader
             if (ok) { live[k] = 0; E.tbRetOk.store((long long)w, std::memory_order_release); E.tbReturns++; }
         }
-        if (parts) partsNodes(g, pn, E.lvTbCfg, live.data(), 0);
+        if (pn.seams()) partsNodes(g, pn, E.lvTbCfg, live.data(), 0);
         applyParamsOwn(g, true, live.data());
         pvApplyOwn(g, true, live.data());   // task VE3
         mgTag = mgTagOf(run, w); mgStep = (uint32_t)std::max(1, (E.tbD.load(std::memory_order_relaxed) + 5) / 6); mgPlayed = (uint32_t)(E.tbR.load(std::memory_order_acquire) & 0xFFFFFFu);   // task VE8: this slot's values are reported when it plays
@@ -108,12 +107,12 @@ static void tbWorker() {
         { const uint32_t tk = E.mtTick.load(std::memory_order_acquire);   // 14 Dec 2026: its own tracks' display reports, once per meter period
           if (tk != E.drSeen2) { E.drSeen2 = tk; E.drN2.store(drCollect(g, (int)std::min<size_t>(N, Eng::MTN), E.dr2, true, live.data()), std::memory_order_relaxed); } }
         Eng::TbSlot& sl = E.tbQ[w % (uint64_t)E.tbK];
-        sl.frame = pos; sl.n = Q; sl.pass = pass; sl.pn = pn; if (!parts && la >= 0 && lb > la && pos < lb && pos + Q > lb) sl.n = (int)(lb - pos);   // the loop's end, to the frame
+        sl.frame = pos; sl.pass = pass; sl.pn = pn;
         std::memcpy(sl.live.data(), live.data(), N);
         for (size_t k = 0; k < N; k++) if (!live[k]) { float* d = sl.data.data() + k * 2 * (size_t)Q; std::memcpy(d, g->nodes[k].oL.data(), sizeof(float) * Q); std::memcpy(d + Q, g->nodes[k].oR.data(), sizeof(float) * Q); }
         dfKeep(g, live.data(), sl);
-        if (parts) { partWent(pn, Q); pos = pn.pos; } else pos += sl.n;
-        E.tbBusyNs += (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - busy0).count(); E.tbBusyFrames += (uint64_t)sl.n;
+        partWent(pn, Q); pos = pn.pos;
+        E.tbBusyNs += (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - busy0).count(); E.tbBusyFrames += (uint64_t)Q;
         E.tbW.store(w + 1, std::memory_order_release); E.tbQuanta++;
     }
     tbWgLeave(wj);

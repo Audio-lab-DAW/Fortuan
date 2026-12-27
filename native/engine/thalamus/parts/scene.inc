@@ -229,7 +229,7 @@ static std::string loadSwap(std::unique_ptr<BusGraph> g, const SceneDoc& doc, in
     if (head) { tailBegin(old); old = nullptr; }
     std::shared_ptr<BusGraph> ghost(old);   // task SM: kept (emptied) while a chain it made plays on; else let go below
     const long long pf = E.playFrame.load();
-    if (!head) g->seek((size_t)std::max(0LL, pf), -1, E.playing.load());
+    if (!head) g->seek((size_t)std::max(0LL, pf), E.playing.load());
     // task SM: the rest of the quantum that is playing was made by the old graph at the same frames: it is played out, not dropped
     if (!stOk || E.qL.size() != (size_t)g->quantum || E.qR.size() != (size_t)g->quantum) { E.qL.assign(g->quantum, 0.f); E.qR.assign(g->quantum, 0.f); E.qRead = E.qFill = 0; }
     std::vector<Eng::ParMsg> stMsgs; StKept kept;
