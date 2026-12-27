@@ -11,6 +11,8 @@
 #import <ColorSync/ColorSync.h>
 #import <CoreAudio/CoreAudio.h>
 #import <CoreVideo/CoreVideo.h>
+#import <IOKit/ps/IOPSKeys.h>
+#import <IOKit/ps/IOPowerSources.h>
 #import <MediaAccessibility/MediaAccessibility.h>
 #import <Metal/Metal.h>
 #import <QuartzCore/QuartzCore.h>
@@ -24,6 +26,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <memory>
@@ -539,6 +542,10 @@ class MacWindow : public fn::Host {
     return false;
   }
   sk_sp<SkFontMgr> fontMgr() override { return fm; }
+  std::string systemName() override {
+    const NSOperatingSystemVersion v = NSProcessInfo.processInfo.operatingSystemVersion;
+    return "macOS " + std::to_string((long)v.majorVersion) + "." + std::to_string((long)v.minorVersion);
+  }
   std::string backendName() override { return "Metal"; }
 #ifdef FN_PREVIEW
   std::string buildLabel() override { return FN_PREVIEW_LABEL; }  // the live preview's commit; the installed app has none
@@ -552,6 +559,35 @@ class MacWindow : public fn::Host {
   int reduceMotion() override { return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion ? 1 : 0; }
   int dimFlashing() override {
     if (@available(macOS 13.3, *)) return MADimFlashingLightsEnabled() ? 1 : 0;
+    return -1;
+  }
+  // the battery, for the Energy saver (core/energy.h). A Mac without one says "AC Power"
+  int onBattery() override {
+    CFTypeRef all = IOPSCopyPowerSourcesInfo();
+    if (!all) return -1;
+    CFStringRef now = IOPSGetProvidingPowerSourceType(all);  // belongs to `all`
+    const int on = !now ? -1 : CFStringCompare(now, CFSTR(kIOPSBatteryPowerValue), 0) == kCFCompareEqualTo ? 1 : 0;
+    CFRelease(all);
+    return on;
+  }
+  int batteryPercent() override {
+    CFTypeRef all = IOPSCopyPowerSourcesInfo();
+    if (!all) return -1;
+    int percent = -1;
+    if (CFArrayRef list = IOPSCopyPowerSourcesList(all)) {
+      for (CFIndex i = 0; i < CFArrayGetCount(list) && percent < 0; ++i) {
+        NSDictionary* d = (__bridge NSDictionary*)IOPSGetPowerSourceDescription(all, CFArrayGetValueAtIndex(list, i));
+        if (![d[@kIOPSTypeKey] isEqual:@kIOPSInternalBatteryType]) continue;  // not a mouse's, not a UPS's
+        const double full = [d[@kIOPSMaxCapacityKey] doubleValue];
+        if (full > 0) percent = (int)std::lround([d[@kIOPSCurrentCapacityKey] doubleValue] * 100 / full);
+      }
+      CFRelease(list);
+    }
+    CFRelease(all);
+    return percent;
+  }
+  int lowPower() override {
+    if (@available(macOS 12.0, *)) return NSProcessInfo.processInfo.lowPowerModeEnabled ? 1 : 0;
     return -1;
   }
   void callLater(double seconds) override {
@@ -1037,6 +1073,16 @@ static SEL editInSheet(fn::Command c) {
   }
   return YES;
 }
+// a song from Finder: a double-click, Open With, or dropped on the Dock icon. At a start this comes before the first frame.
+- (void)application:(NSApplication*)a openFiles:(NSArray<NSString*>*)files {
+  const bool can = _main && _main->core && _main->installed;
+  if (can) {
+    for (NSString* f in files) _main->core->frame().openFromSystem(f.fileSystemRepresentation);
+    if (_main->window.miniaturized) [_main->window deminiaturize:nil];
+    [_main->window makeKeyAndOrderFront:nil];
+  }
+  [a replyToOpenOrPrint:can ? NSApplicationDelegateReplySuccess : NSApplicationDelegateReplyFailure];
+}
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication*)a { return YES; }
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication*)a {
   // log out, restart and shut down say so in the event that asks the app to end: nothing may hold them up
@@ -1331,6 +1377,14 @@ int main(int argc, const char* argv[]) {
     if (@available(macOS 13.3, *))
       [NSNotificationCenter.defaultCenter addObserverForName:(__bridge NSString*)kMADimFlashingLightsChangedNotification
                                                       object:nil queue:NSOperationQueue.mainQueue usingBlock:looks];
+    // the plug, the battery's level or Low Power Mode changed (Energy saver); the first comes on this run loop, the second on any thread
+    if (CFRunLoopSourceRef s = IOPSNotificationCreateRunLoopSource([](void* m) { if (auto& c = static_cast<MacWindow*>(m)->core) c->powerChanged(); }, &mw)) {
+      CFRunLoopAddSource(CFRunLoopGetMain(), s, kCFRunLoopCommonModes);
+      CFRelease(s);
+    }
+    if (@available(macOS 12.0, *))
+      [NSNotificationCenter.defaultCenter addObserverForName:NSProcessInfoPowerStateDidChangeNotification
+                                                      object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification*) { if (mw.core) mw.core->powerChanged(); }];
     [mw.window makeFirstResponder:mw.view];
     if (behind) [mw.window orderFront:nil];
     else [mw.window makeKeyAndOrderFront:nil];

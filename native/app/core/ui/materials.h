@@ -139,6 +139,8 @@ class Lit {
 enum class Texture { Grain, Paper };
 // draws the tile pattern over rr, `amount` 0..1 (the page's .16 Mixer paper, device grain ~.5); nothing in the flat look
 extern bool texturesOn;  // false = the lightest look (Settings > Performance)
+extern bool plainLook;   // Energy saver, Lighter look: no blurred glass and no soft shadows; all else stays
+inline bool glassLook() { return texturesOn && !plainLook; }  // see-through glass may be worked out
 void drawTexture(SkCanvas* c, const SkRRect& rr, Texture t, float amount = 0.5f);
 
 // sunk-in well (track screens, meter wells): crisp dark top wall, short cast shadow, lit bottom lip; in the flat look one
@@ -235,8 +237,10 @@ class MeterView : public View {
   // The song stands and its sound is ending: what falls or fades now moves twice as often. While it plays the playhead
   // carries the eye and the levels jump anyway; after Stop their fall is all that moves, and 30 steps a second show.
   static bool settling;
-  static double rateNow() { return settling && rate >= 30 ? std::max(rate, 60.0) : rate; }
-  static double gapNow() { return 1 / (settling && rate >= 30 ? 60.0 : 30.0) - 0.002; }  // for what has a clock of its own
+  static double cap;  // Energy saver: never more often than this, also while a sound ends; 0 = no such limit
+  static double rateNow() { return capped(settling && rate >= 30 ? std::max(rate, 60.0) : rate); }
+  static double gapNow() { return 1 / capped(settling && rate >= 30 ? 60 : 30) - 0.002; }  // for what has a clock of its own
+  static double capped(double hz) { return cap > 0 ? std::min(hz, cap) : hz; }
   bool mixer = false;  // one of the Mixer's: it moves MixerRate::hz times a second, not `rate`
   bool across = false;  // Column lying down: silence at the left, loud at the right
   // The tracks' levels (Ilja, 26 Dec 2026): in place of the two peak lines one small arrow left of the level, at the louder side

@@ -942,6 +942,15 @@ void Library::stopIdle() {
   fThread.join();
 }
 
+void Library::hold(bool on) {
+  {
+    std::lock_guard<std::mutex> g(fM);  // the listener is either before its look at fHold or asleep
+    if (fHold.exchange(on) == on) return;
+  }
+  fCv.notify_all();
+  changed();  // the views say that it waits
+}
+
 void Library::idleLoop() {
 #if !defined(_WIN32) && !defined(__APPLE__)
   // low priority is the scheduler's business on Linux; macOS / Windows threads start at normal priority, which is fine
@@ -957,9 +966,9 @@ void Library::idleLoop() {
     return false;
   };
   while (!fStop) {
-    const bool words = todo() > 0;
+    const bool held = fHold, words = !held && todo() > 0;
     bool sounds = false;
-    if (!words) { std::lock_guard<std::mutex> g(fM); sounds = unheard(); }
+    if (!words && !held) { std::lock_guard<std::mutex> g(fM); sounds = unheard(); }
     if (!words && !sounds) {
       if (marked() || sinceSave) { save(); sinceSave = 0; }
       if (heard) { saveSounds(); heard = 0; }
@@ -968,6 +977,7 @@ void Library::idleLoop() {
       std::unique_lock<std::mutex> l(fM);
       fCv.wait_for(l, std::chrono::seconds(5), [this, &unheard] {
         if (fStop) return true;
+        if (fHold) return false;
         for (auto& s : fS) if (s.a.v == 0) return true;
         return unheard();
       });

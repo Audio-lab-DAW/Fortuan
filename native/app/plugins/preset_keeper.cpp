@@ -37,7 +37,8 @@ PresetKeeper::~PresetKeeper() {
 }
 
 void PresetKeeper::again() { fList = true; wakeAt(now()); }
-void PresetKeeper::afresh() { fAfresh = fList = true; fOf = 0; fStopped = false; wakeAt(now()); }
+void PresetKeeper::resume() { if (!fQueue.empty()) wakeAt(now()); if (onProgress) onProgress(); }
+void PresetKeeper::afresh() { fAfresh = fList = fAsked = true; fOf = 0; fStopped = false; wakeAt(now()); }
 
 void PresetKeeper::set(bool on, bool tidy) {
   const bool other = tidy != fTidy;
@@ -45,7 +46,7 @@ void PresetKeeper::set(bool on, bool tidy) {
   dev::tidyPresets(tidy);
   if (on != fOn) {
     fOn = on;
-    if (on) { fOf = 0; fStopped = false; again(); }
+    if (on) { fOf = 0; fStopped = false; fAsked = true; again(); }
     else {
       *fStop = true;
       fQueue.clear();
@@ -120,7 +121,7 @@ void PresetKeeper::wake(double t) {
   }
   if (fOn && !fStopped && !fQueue.empty() && !fBusy) {
     if (playing && playing()) at(t + 3);
-    else {
+    else if (!waiting()) {
       const std::string type = fQueue.front();
       fQueue.pop_front();
       fBusy = true;
@@ -148,7 +149,11 @@ void PresetKeeper::pump() {
     dev::setPlugPresets(g.type, std::move(g.presets));
     news = true;
   }
-  if (fQueue.empty() && !fBusy) { fAll = fRead = 0; fName.clear(); }
+  if (fQueue.empty() && !fBusy) {
+    if (fRead) fAsked = false;  // the round is over
+    fAll = fRead = 0;
+    fName.clear();
+  }
   if (news) moved(false);
   if (fMoved || !fQueue.empty()) wakeAt(now());
   if (onProgress) onProgress();
@@ -188,7 +193,8 @@ class PresetsCard : public frame::Card {
     const size_t n = dev::plugPresetCount();
     const int w = k->with(), none = k->plugins() - w;
     std::string t = n ? number(n) + (n == 1 ? " preset of " : " presets of ") + std::to_string(w) + (w == 1 ? " plug-in. " : " plug-ins. ") : "";
-    if (k->reading()) t += "Reading " + std::to_string(std::min(k->read() + 1, k->toRead())) + " of " + std::to_string(k->toRead()) + "  \xC2\xB7  " + k->readingName();
+    if (k->waiting()) t += std::to_string(k->toRead() - k->read()) + (k->toRead() - k->read() == 1 ? " plug-in waits for power" : " plug-ins wait for power");
+    else if (k->reading()) t += "Reading " + std::to_string(std::min(k->read() + 1, k->toRead())) + " of " + std::to_string(k->toRead()) + "  \xC2\xB7  " + k->readingName();
     else if (none == 1) t += std::string(n ? "The other plug-in" : "The plug-in") + " keeps its presets to itself: pick those in its own window";
     else if (none) t += std::string(n ? "The other " : "The ") + std::to_string(none) + " plug-ins keep their presets to themselves: pick those in the plug-in's own window";
     fText->setText(t);

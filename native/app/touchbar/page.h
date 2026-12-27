@@ -62,6 +62,8 @@ std::unique_ptr<Page> notesPage(const App& a);
 bool isLive(const App& a);                 // Live is on: the parts go round
 bool onlyShows(const App& a);              // Live or a recording: a finger may not move the song
 void jump(const App& a, double beat);      // there: at once while the song stands, at the next bar while it plays
+int barsLeft(const App& a, double end);    // from the playhead to there, the bar that plays counts
+std::string leftWords(const App& a, bool& waits);  // Live's countdown: "4 bars left", or "Drop in 2" while a part waits (counts, bars when it is more than one)
 void stepCue(const App& a);                // with every frame: the bar that a jump waits for is here
 
 // a flat button's ground, and a text with its middle at (px, the middle of the strip)

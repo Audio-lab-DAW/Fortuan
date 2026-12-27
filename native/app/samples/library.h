@@ -166,6 +166,8 @@ class Library {
   // and waits while it says yes. Safe to call start again after stop.
   void startIdle(std::function<bool()> busy);
   void stopIdle();
+  void hold(bool on);                     // the background listener waits (Energy saver) after the sample it is at
+  bool held() const { return fHold.load(); }
   bool idleRunning() const { return fThread.joinable(); }
   uint64_t idleWaits() const { return fWaits.load(); }  // times the listener waited because the transport played
 
@@ -194,7 +196,7 @@ class Library {
   // idle listener
   std::thread fThread;
   std::condition_variable fCv;
-  std::atomic<bool> fStop{false};
+  std::atomic<bool> fStop{false}, fHold{false};
   std::atomic<uint64_t> fWaits{0};
   std::function<bool()> fBusy;
   bool fDirtySave = false;

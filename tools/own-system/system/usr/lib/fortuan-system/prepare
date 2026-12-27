@@ -11,6 +11,7 @@ mount -o remount,ro /sys/firmware/efi/efivars 2>/dev/null
 if [ ! -s $D/start-settings.txt ]; then
   for v in /sys/firmware/efi/efivars/{Boot,efi-boot-}*; do [ -f "$v" ] && echo "${v##*/} $(od -An -v -tx1 "$v" 2>/dev/null | tr -d ' \n' | cut -c1-2000)"; done > $D/start-settings.txt 2>/dev/null
 fi
+# full speed while everything starts; from then on fortuan-pace decides (programs/fortuan-pace.c)
 for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo performance > "$g" 2>/dev/null; done
 
 # On a stick or a disk of its own (never on a computer's inside disk) the last part grows to the end once.

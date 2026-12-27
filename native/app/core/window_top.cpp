@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "arrange/live_signs.h"
 #include "core/app_core.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
@@ -119,6 +120,8 @@ void AppCore::placeWindowTop() {
   fArr->setWindowRoom(fTop.left / z, (fTop.buttons ? kButtonW * 3 : fTop.right) / z, h);
   auto* b = static_cast<WindowButtons*>(fTopButtons);
   b->maximized = fTop.maximized;
+  // the system rounds a window's corners, not those of a full screen or of a maximized window
+  if (fArr->liveSigns()) fArr->liveSigns()->corner = !any || fTop.maximized ? 0 : (fTop.buttons ? 8 : 10) / z;
   if (!fTop.buttons) b->hot = WindowPart::None;
   b->width(kButtonW * 3 / z);
   b->height(h);

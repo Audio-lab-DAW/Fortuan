@@ -66,6 +66,7 @@ the Bitwig Studio user guide and its shortcut lists.
 | Cmd+Alt+B (also Cmd+Alt+5) | Browser | Live |
 | Cmd+F | Search in the browser | Live |
 | Cmd+Alt+O (also Shift+O) | Song overview | Live |
+| Shift+V | Analyser (show, hide) | Own: free in every set |
 | F12, Cmd+Alt+4, D, Shift+D | Devices | Live (D: Bitwig) |
 | Cmd+Alt+3 | Note editor | Live (clip view) |
 | Option+Shift+F on the Mac, Ctrl+Shift+F on Windows | Follow the playhead | Live |

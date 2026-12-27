@@ -95,11 +95,18 @@ jobs:
           git fetch -q --depth 1 origin own-system-drivers
           git show FETCH_HEAD:drivers.tar.zst > drivers.tar.zst
           echo "$DRIVERS_SHA  drivers.tar.zst" | sha256sum -c -
+      - name: The outputs' equalizer, measured
+        run: sudo apt-get install -y -qq --no-install-recommends alsa-utils > /dev/null && tools/own-system/test/eq_test.py
       - name: Build the image
         id: build
         run: |
           sudo DRIVERS=$PWD/drivers.tar.zst APP_FROM="$APP_FROM" tools/own-system/build.sh out $DEB > build.txt 2>&1 || { tail -60 build.txt; exit 1; }
           tail -8 build.txt
+      - name: Speed and rest, on a pretended MacBook
+        if: matrix.program == 'stand-in'
+        run: |
+          gcc -O2 -Wall -Wextra -o fortuan-pace tools/own-system/programs/fortuan-pace.c -lasound
+          sudo python3 tools/own-system/test/pace_test.py fortuan-pace
       - name: Start it
         run: |
           set -o pipefail   # a failed check must fail the run, also through tee

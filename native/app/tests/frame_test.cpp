@@ -511,6 +511,11 @@ void testUpdater(const std::string& out) {
   r.fr().checkUpdatesQuietly();
   check(r.fr().updater.state() == Updater::Idle, "It does not look while the song plays");
   playing = false;
+  bool saves = true;
+  r.fr().jobsWait = [&] { return saves; };
+  r.fr().checkUpdatesQuietly();
+  check(r.fr().updater.state() == Updater::Idle, "Energy saver: the look nobody asked for waits for power");
+  saves = false;
   r.fr().prefs.set("general.checkUpdates", Json(false));
   r.fr().checkUpdatesQuietly();
   check(r.fr().updater.state() == Updater::Idle, "Settings: Look for new versions by itself = off");
@@ -521,7 +526,9 @@ void testUpdater(const std::string& out) {
         "The Store's copy: Check for updates says who does it");
   r.host.by.clear();
   r.fr().cmds.run("help.report");
-  check(r.host.clip == "https://github.com/Fortuan-Audio/Fortuan/issues", "Report a problem copies the address");
+  r.settle(0.3);
+  check(r.findAny("What would you change?") != nullptr, "Report a problem opens the Feedback window");
+  r.closeAll();
   r.fr().prefs.set("general.checkUpdates", Json(true));
   r.fr().checkUpdatesQuietly();
   r.settle(0.3);
@@ -1148,6 +1155,18 @@ void testStartup(const std::string& out) {
     r.click(r.findAny("Start normally"));
     r.settle(0.2);
     check(!r.fr().safeMode(), "Crash guard: 'Start normally' keeps the look");
+    r.fr().shutdown();
+  }
+  {  // a double-click on a song in Finder, Explorer or Files
+    const std::string two = lastPath.substr(0, lastPath.size() - 4) + " two.421";
+    fs::copy_file(lastPath, two, fs::copy_options::overwrite_existing);
+    Rig r(d, out, true);
+    r.fr().openFromSystem(two);
+    check(r.app->files().empty() || r.app->files()[0] != two, "Song from the system: it waits for the end of the start");
+    r.settle(2.6);
+    check(!r.app->files().empty() && r.app->files()[0] == two, "Song from the system: opened after the last session");
+    r.fr().openFromSystem(lastPath);
+    check(r.app->files()[0] == lastPath, "Song from the system: at once while the app is open");
     r.fr().shutdown();
   }
 }
