@@ -356,7 +356,9 @@ class Desks final : public DeskSystem {
     const std::vector<Small> old = std::move(fSmall);
     fSmall.clear();
     const std::vector<Window> act = words(fRoot, fActive, XA_WINDOW);
+    bool over = false;  // over Fortuan: what lies behind it by itself is not seen on any desktop
     for (const Window w : words(fRoot, fStack, XA_WINDOW)) {
+      over |= w == fOwn;
       if (w == fOwn || std::find(full.begin(), full.end(), w) != full.end()) continue;
       const std::vector<Window> s = words(w, fState, XA_ATOM), t = words(w, fType, XA_ATOM);
       const auto has = [&](Atom a) { return std::find(s.begin(), s.end(), a) != s.end(); };
@@ -371,6 +373,7 @@ class Desks final : public DeskSystem {
       n.desk = desk;
       const auto was = std::find_if(old.begin(), old.end(), [&](const Small& o) { return o.win == w; });
       if (was != old.end() && was->away && has(fBelow)) n = {w, n.frame, was->desk, a.x, a.y, was->above, true, was->active};
+      else if (!over) continue;
       else n.above = has(fAbove), n.active = !act.empty() && act[0] == w;
       keep(n.frame, true);
       fSmall.push_back(n);

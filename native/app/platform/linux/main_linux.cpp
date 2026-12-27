@@ -830,7 +830,14 @@ class LinuxWindow : public fn::Host {
       case SDL_EVENT_MOUSE_BUTTON_DOWN: case SDL_EVENT_MOUSE_BUTTON_UP: mouse(e.button); break;
       case SDL_EVENT_MOUSE_WHEEL: wheel(e.wheel); break;
       case SDL_EVENT_PINCH_BEGIN: case SDL_EVENT_PINCH_UPDATE: case SDL_EVENT_PINCH_END: pinch(e.pinch); break;
-      case SDL_EVENT_KEY_DOWN: case SDL_EVENT_KEY_UP: key(e.key); break;
+      case SDL_EVENT_KEY_DOWN: case SDL_EVENT_KEY_UP:
+        // Command + arrow: the next desktop. SwipeReader gets it only while another program has the keyboard
+        if (const bool left = e.key.scancode == SDL_SCANCODE_LEFT; swipes && (left || e.key.scancode == SDL_SCANCODE_RIGHT) && (mods() & (fn::kCmd | fn::kCtrl | fn::kAlt | fn::kShift)) == fn::kCmd) {
+          if (e.key.down && !e.key.repeat) swiped({left ? fn::platform::x11::Swipe::Left : fn::platform::x11::Swipe::Right});
+          break;
+        }
+        key(e.key);
+        break;
       case SDL_EVENT_TEXT_INPUT:
         if (!(mods() & (fn::kCtrl | fn::kAlt | fn::kCmd)) && (unsigned char)e.text.text[0] >= 0x20) core->text({e.text.text, false});
         break;
