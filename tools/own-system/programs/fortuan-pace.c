@@ -207,13 +207,14 @@ int main(void) {
   if (always) puts("PACE=full: always full speed"); else heatLimit();
   mkdir(SAY, 0755); if (chown(SAY, 1000, 1000)) {}
   unlink("/run/fortuan/heat");
+  char say[64];
   const int note = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
   inotify_add_watch(note, SAY, IN_CLOSE_WRITE | IN_MOVED_TO | IN_DELETE);
   const int came = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
   inotify_add_watch(came, "/dev/input", IN_CREATE | IN_DELETE);
   openControllers(); openInputs();
   double used = now(), testAt = 0, lookAt = 0, scanAt = 0, load = 0;
-  int busy = 0, test = 0, full = 1;
+  int busy = word(SAY "/say", say, sizeof say) && !strncmp(say, "busy", 4), test = 0, full = 1;
   char a[8], b[8];
   worked();
   for (;;) {
@@ -245,7 +246,7 @@ int main(void) {
     if (touched) used = now();
     if (drain(came)) scanAt = now() + 0.5;
     if (drain(note)) {
-      char say[64]; word(SAY "/say", say, sizeof say);
+      word(SAY "/say", say, sizeof say);
       busy = !strncmp(say, "busy", 4); test = 0; used = now();
       if (sscanf(say, "test %7s %7s", a, b) == 2 && (!strcmp(a, "full") || !strcmp(a, "even") || !strcmp(a, "rest")) && (!strcmp(b, "auto") || !strcmp(b, "core") || !strcmp(b, "low"))) { test = 1; testAt = now(); }
     }

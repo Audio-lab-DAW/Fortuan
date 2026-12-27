@@ -1982,9 +1982,11 @@ void AppCore::engineReady() {
 
 void AppCore::noteAwake() {
   const bool on = fArr && (fArr->playing() || (fFiles2 && fFiles2->recording()));
-  if (on == fAwake) return;
-  fHost.keepAwake(fAwake = on);
-  if (!fB1->running()) bench::paceSay(on ? "busy" : "");  // Fortuan OS: full speed while it plays or records
+  if (on != fAwake) fHost.keepAwake(fAwake = on);
+  // Fortuan OS: full speed while it plays or records, and between two songs, too, while Live is on
+  const bool busy = on || (fArr && fArr->livePlay().on());
+  if (fB1->running()) fBusySaid = false;  // the test says its own words, and takes them back at its end
+  else if (busy != fBusySaid) bench::paceSay((fBusySaid = busy) ? "busy" : "");
 }
 
 bool AppCore::needsFrame(double now) const { return fUi.needsFrame(now); }
