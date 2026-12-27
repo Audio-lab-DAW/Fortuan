@@ -96,6 +96,7 @@ if grep -q 'fortuan.check=page' /proc/cmdline; then
     for _ in $(seq 120); do [ -s /run/user/1000/fortuan.pid ] && break; sleep 1; done
     echo 1.0 > /run/fortuan/update/have
     r=$($U look 2>&1); say page-look "$?"; echo "$r" | while IFS= read -r l; do out "LOG page: $l"; done
+    { ip -4 addr; ip route; ip -6 route; resolvectl dns; getent ahosts api.github.com; curl -svo /dev/null --max-time 20 https://api.github.com/ 2>&1 | grep '^\*'; nmcli -t device; } 2>&1 | head -60 | while IFS= read -r l; do out "LOG net: $l"; done
     r=$($U get 2>&1); say page-get "$?"; echo "$r" | grep -vE '^[0-9]*$' | while IFS= read -r l; do out "LOG page: $l"; done; say page-lines "$(lines)"
     mount "$p" /run/fortuan/look && sed -i 's/^options .*/& fortuan.check=page plymouth.ignore-serial-consoles console=tty0 console=ttyS0/' $E/fortuan-b+3.conf; umount /run/fortuan/look; sync
     systemctl reboot

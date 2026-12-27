@@ -39,8 +39,8 @@ open_start() {
   [ -d $E ] || no "The start part of this disk is not as expected."
 }
 newest() {   # NEW, SIZE, SUM, URL of the newest release
-  ask() { curl -fsSL --connect-timeout 10 --max-time 30 --proto '=https,file' "$FROM" -o $R; }
-  ask || { /usr/lib/fortuan-system/share net > /dev/null 2>&1 && ask; } || no "GitHub can't be reached. Check the Wi-Fi."
+  ask() { curl -fsSL "$@" --connect-timeout 10 --max-time 30 --proto '=https,file' "$FROM" -o $R; }
+  ask || { /usr/lib/fortuan-system/share net > /dev/null 2>&1 && ask --retry 3 --retry-delay 3 --retry-all-errors; } || no "GitHub can't be reached. Check the Wi-Fi."
   NEW=$(jq -r '.tag_name // empty' $R | sed -n 's/^fortuan-\([0-9][0-9.]*\)-.*/\1/p')
   read -r SIZE SUM URL < <(jq -r --arg n $NAME '.assets[]? | select(.name == $n) | "\(.size) \(.digest // "none") \(.browser_download_url)"' $R)
   [ -n "$NEW" ] || no "The newest version could not be read."

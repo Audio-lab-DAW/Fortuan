@@ -522,7 +522,7 @@ if 'page' in do and a.deb:
                 if r.get('slot') == 'b' and r.get('program_up', 0) > 20: break
         if m.p.poll() is None: m.picture('9-page')
         r = m.report() or {}; seen['page'] = [said, r]
-        for l in re.findall(r'LOG (page: .*)', text): print('      ' + l.strip()[:230])
+        for l in re.findall(r'LOG ((?:page|net): .*)' if said.get('page-get') != '0' else r'LOG (page: .*)', text): print('      ' + l.strip()[:230])
         v = (re.search(r'LOG page: DONE=([\d.]+)', text) or [0, ''])[1]
         check(said.get('page-look') == '0', 'the public release page offers a newer Fortuan OS')
         check(said.get('page-get') == '0' and said.get('page-lines') == 'fortuan_a_conf_fortuan_b_3_conf', 'it is fetched, checked and put beside the running one', f"{v} {said.get('page-lines')}")
