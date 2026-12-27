@@ -327,6 +327,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Set List… `set.list`
   - Next Song of Set (Shift+N) `set.next`
   - Previous Song of Set `set.prev`
+  - Room Correction… `room.correct`
   - Hold Selected Track in Its Part `live.hold`
   - Let Go of Every Held Track `live.release`
   - Copy This Part Beside Song `live.copy`
@@ -411,8 +412,8 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - End Fair Compare `fx.fairOff`
 
 - Master Loudness `view.loudness`
-- Spectrum Overlay `view.spectrum`
-- Spectrum Overlay of Selected Track `view.spectrumOverlay`
+- Analyser (Shift+V) `view.spectrum`
+- Analyser of Selected Track `view.spectrumOverlay`
 - Visualizer `view.visualizer`
 
 - Headroom Guard `mix.guardToggle`
