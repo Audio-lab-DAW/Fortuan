@@ -65,6 +65,11 @@ static std::vector<float> hear(const Setup& r, const P& m, double rate, const Pl
     std::mt19937 q(seed); std::normal_distribution<double> n(0, e.noise); double a = 0, b = 0; for (float& v : o) { const double w = n(q); a = 0.997 * a + 0.08 * w; b = 0.96 * b + 0.2 * w; v += (float)(4 * a + b + 0.2 * w); }
     return o;
 }
+// a microphone that evens the loudness out by itself, as phones, headsets and laptops do: up to 18 dB up, in 0.6 s
+static std::vector<float> evened(std::vector<float> x, double rate) {
+    double e = 0, g = 8; for (float& v : x) { e += (v * v - e) / (0.2 * rate); g += (std::clamp(0.05 / std::max(std::sqrt(e), 1e-6), 0.3, 8.0) - g) / (0.6 * rate); v = (float)std::clamp(v * g, -1.0, 1.0); }
+    return x;
+}
 static double at(const std::vector<double>& v, double hz) { return v[(size_t)std::clamp(std::lround(pointOf(hz)), 0l, (long)kPoints - 1)]; }
 static double off(const std::vector<double>& c, const std::vector<double>& t, double a, double b) { const double s = detail::middle([&](size_t k) { return c[k] - t[k]; }, 250, 4000); double q = 0; int n = 0; for (int k = 0; k < kPoints; k++) if (pointHz(k) > a && pointHz(k) < b) { const double e = c[(size_t)k] - t[(size_t)k] - s; q += std::pow(e < 0 ? std::max(-6.0, 0.7 * e) : e, 2); n++; } return std::sqrt(q / n); }
 // how much the bass stands out over the target: what is heard as booming
@@ -88,6 +93,18 @@ int main(int argc, char** argv) {
         Live l; l.begin(plan, rate); int news = 0; for (size_t i = 0; i < rec.size(); i += (size_t)(rate / 30)) news += l.feed(rec.data(), i);
         double off1 = 0, m1 = 0; n = 0; for (int c = 0; c < 2; c++) for (int k = 0; k < kPoints; k++) if (pointHz(k) > 40 && pointHz(k) < 15000) off1 += std::pow(l.db[c][(size_t)k] - s.side[c].db[(size_t)k], 2), m1 += l.db[c][(size_t)k] - s.side[c].db[(size_t)k], n++;
         check("the curve that grows while it plays is much like the finished one (dB off)", news > 150 && std::sqrt(off1 / n) < 4.2 && std::fabs(m1 / n) < 1.5, std::sqrt(off1 / n)); check("and it knows the room's noise", l.noise.size() == kPoints && at(l.noise, 1000) < -60, l.noise.empty() ? 0 : at(l.noise, 1000));
+    }
+    if (part(1)) for (double rate : {44100.0, 48000.0}) {                      // noise in place of the sweep, for a microphone that changes its loudness by itself
+        Plan rush; rush.noise = true; Ears quiet, e; quiet.noise = 0; e.ppm = 80; const Spot t = measure(hear(home, seat, rate, plan, quiet, 1), rate, plan); double w[4]; Spot s[4];
+        for (int i = 0; i < 4; i++) {
+            const Plan& p = i & 1 ? rush : plan; std::vector<float> rec = hear(home, seat, rate, p, e, 3); if (i > 1) rec = evened(rec, rate);
+            s[i] = measure(rec, rate, p); w[i] = s[i].ok() ? off(s[i].side[0].db, t.side[0].db, 40, 12000) : 99;
+            if (i != 3) continue;
+            Live l; l.begin(p, rate); for (size_t n = 0; n < rec.size(); n += (size_t)(rate / 25)) l.feed(rec.data(), n);
+            check("noise: the curve is there while it plays, and gets calmer (dB off)", l.looks > 15 && off(l.db[1], s[i].side[1].db, 40, 12000) < 3.5, off(l.db[1], s[i].side[1].db, 40, 12000));
+        }
+        check("noise measures as well as the sweep (dB off)", w[1] < 0.2, w[1]); check("a microphone that evens the loudness out bends the sweep (dB)", w[2] > 2, w[2]); check("but hardly the noise (dB)", w[3] < 0.7, w[3]);
+        check("and it is caught by the two ticks (dB)", std::fabs(s[2].sway) > 6 && std::fabs(s[3].sway) > 3 && std::fabs(s[0].sway) < 0.5 && std::fabs(s[1].sway) < 0.5, s[2].sway);
     }
     const double R = 48000; std::vector<Spot> heard; if (part(2) || part(3) || part(4)) for (int i = 0; i < 5; i++) heard.push_back(measure(hear(home, spots[i], R, plan, {}, 10 + (unsigned)i), R, plan));
     if (part(2)) {   // ---- several takes, faults

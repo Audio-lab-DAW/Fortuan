@@ -2,7 +2,7 @@
 // (dsp/al_roomfit.h hears it, dsp/al_roomsolve.h works out what to do). Behind every meter, so no export, stem or recording of the
 // song has it.
 //
-//   {"cmd":"roomsweep"[,"uid":input][,"ch":0..][,"db":-60..-6][,"speakers":1..2][,"sec":2..12][,"through":true]}: a sweep from each
+//   {"cmd":"roomsweep"[,"uid":input][,"ch":0..][,"db":-60..-6][,"speakers":1..2][,"sec":2..12][,"sound":"noise"][,"through":true]}: a sweep (or noise) from each
 //     speaker in turn while the input is recorded. {"ev":"roomlive"} tells about 25 times a second how it goes, {"ev":"roomsweep"}
 //     what this spot sounds like. The song stops for it. The correction is off meanwhile, except with "through": a check of it.
 //     {"cmd":"roomstop"} ends it early, without an answer. One speaker: both channels play it, a mono box.

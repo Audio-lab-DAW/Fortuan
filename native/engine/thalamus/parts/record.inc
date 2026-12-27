@@ -348,10 +348,10 @@ static std::string roomInput(const Msg& m) {   // "" = the input runs
     const std::string r = inputCmd(on); if (r.compare(0, 9, "\"ok\":true") != 0) return r;
     gRoomOpened = true; return "";
 }
-// {"ev":"roomlive","step":"quiet"|"sweep"|"work"|"listen","speaker":0..,"at":0..1,"hz":what plays now,"peak":dB,"rms":dB,
+// {"ev":"roomlive","step":"quiet"|"sweep"|"work"|"listen","speaker":0..,"at":0..1,"hz":what plays now, 0 = noise,"peak":dB,"rms":dB,
 //  "noise":[241 dB, once],"new":[[speaker,first point,dB,...],...]}
 struct RoomTeller {
-    al::room::Live live; std::vector<int> said; bool noise = false; size_t was = 0;
+    al::room::Live live; std::vector<int> said; int looks = 0; bool noise = false; size_t was = 0;
     void begin() { live.begin(NPW.what(), NPW.rate()); said.assign((size_t)NPW.what().speakers, 0); }
     void tell() {
         const size_t n = NPW.have(); if (n == was) return;
@@ -359,10 +359,11 @@ struct RoomTeller {
         for (size_t i = was; i < n; i++) top = std::max(top, std::fabs(x[i])), e += x[i] * x[i];
         std::string s = "\"at\":" + jnum(std::round(t / p.length() * 1000) / 1000) + ",\"peak\":" + jnum(dbOf(top)) + ",\"rms\":" + jnum(dbOf(std::sqrt(e / (n - was)))); was = n;
         live.feed(x, n); int k = p.speakers - 1; while (k > 0 && t < p.start(k)) k--;
-        if (t < p.start(0)) s = "\"step\":\"quiet\"," + s; else s = "\"step\":\"sweep\",\"speaker\":" + std::to_string(k) + ",\"hz\":" + jnum(std::round(p.hzAt(t - p.start(k), rate))) + "," + s;
+        if (p.noise && live.looks != looks) looks = live.looks, said[(size_t)k] = 0;   // the whole curve anew
+        if (t < p.start(0)) s = "\"step\":\"quiet\"," + s; else s = "\"step\":\"sweep\",\"speaker\":" + std::to_string(k) + ",\"hz\":" + jnum(p.noise ? 0 : std::round(p.hzAt(t - p.start(k), rate))) + "," + s;
         if (!noise && !live.noise.empty()) { noise = true; s += ",\"noise\":" + roomList(live.noise); }
         std::string more;
-        for (size_t c = 0; c < said.size(); c++) { std::string l; int i = said[c]; for (; i < live.next[c] && i < al::room::kPoints && std::isfinite(live.db[c][(size_t)i]); i++) l += "," + jnum(std::round(live.db[c][(size_t)i] * 10) / 10); if (!l.empty()) more += (more.empty() ? "[" : ",[") + std::to_string(c) + "," + std::to_string(said[c]) + l + "]"; said[c] = i; }
+        for (size_t c = 0; c < said.size(); c++) { std::string l; int i = said[c]; for (; (p.noise || i < live.next[c]) && i < al::room::kPoints && std::isfinite(live.db[c][(size_t)i]); i++) l += "," + jnum(std::round(live.db[c][(size_t)i] * 10) / 10); if (!l.empty()) more += (more.empty() ? "[" : ",[") + std::to_string(c) + "," + std::to_string(said[c]) + l + "]"; said[c] = i; }
         if (!more.empty()) s += ",\"new\":[" + more + "]";
         say("{\"ev\":\"roomlive\"," + s + "}");
     }
@@ -382,10 +383,10 @@ static std::string roomListenCmd(const Msg& m) {
     return "\"ok\":true,\"on\":true";
 }
 // {"ev":"roomsweep","ok":b,"fault":"silent|quiet|clipped|side","missing":the speaker that is not heard,"through":b,"clear":dB over the noise,"lateMs":...,
-//  "ppm":how far the clocks run apart,"level":the loudest that came in,"noise":[...],"side":[{"db":[241 levels, 20 Hz to 20 kHz],
+//  "ppm":how far the clocks run apart,"sway":dB the microphone turned itself up,"level":the loudest that came in,"noise":[...],"side":[{"db":[241 levels, 20 Hz to 20 kHz],
 //  "clean":[dB over the noise],"low":the sound below 1.6 kHz as 16 bit in base64,"scale":...,"arriveMs":...,"clear":dB,"dirt":dB},...]}
 static std::string roomSweepCmd(const Msg& m) {
-    const double db = m.num("db", -20); al::room::Plan plan; plan.seconds = std::round(m.num("sec", 4) * 20) / 20; plan.speakers = (int)m.num("speakers", 2);
+    const double db = m.num("db", -20); al::room::Plan plan; plan.seconds = std::round(m.num("sec", 4) * 20) / 20; plan.speakers = (int)m.num("speakers", 2); plan.noise = m.str("sound") == "noise";
     if (!(db >= -60 && db <= -6)) return "\"ok\":false,\"error\":\"db is -60 to -6\"";
     if (!(plan.seconds >= 2 && plan.seconds <= 12) || plan.speakers < 1 || plan.speakers > 2) return "\"ok\":false,\"error\":\"sec is 2 to 12, speakers 1 or 2\"";
     if (E.recArmed.load() || E.recRun.load()) return "\"ok\":false,\"error\":\"a take is recording\"";
@@ -415,7 +416,7 @@ static std::string roomSweepCmd(const Msg& m) {
                     + ",\"arriveMs\":" + jnum(std::round(x.arriveMs * 1000) / 1000) + ",\"clear\":" + jnum(std::round(x.clear * 10) / 10) + ",\"dirt\":" + jnum(std::round(x.dirt * 10) / 10) + "}";
             }
             result = std::string("{\"ev\":\"roomsweep\",\"ok\":") + tf(s.ok()) + ",\"fault\":" + jstr(why[(int)s.fault]) + ",\"missing\":" + std::to_string(s.missing) + ",\"through\":" + tf(through) + ",\"clear\":" + jnum(std::round(s.clear * 10) / 10)
-                + ",\"lateMs\":" + jnum(std::round(s.lateMs * 100) / 100) + ",\"ppm\":" + jnum(std::round(s.ppm * 100) / 100) + ",\"level\":" + jnum(peak) + ",\"noise\":" + roomList(s.noise) + ",\"side\":[" + sides + "]}";
+                + ",\"lateMs\":" + jnum(std::round(s.lateMs * 100) / 100) + ",\"ppm\":" + jnum(std::round(s.ppm * 100) / 100) + ",\"sway\":" + jnum(std::round(s.sway * 10) / 10) + ",\"level\":" + jnum(peak) + ",\"noise\":" + roomList(s.noise) + ",\"side\":[" + sides + "]}";
         }
         roomInputBack(); NPW.working = false;
         if (!result.empty()) say(result);   // last: the answer to it may be the next sweep

@@ -383,6 +383,7 @@ std::string RoomFix::input() const {
   const std::string in = p.text("audio.input");
   return ",\"ch\":" + std::to_string(std::max(0, std::atoi(p.text("audio.inputChannels").c_str()) - 1)) + (in.empty() ? "" : ",\"uid\":" + Json(in).dump());
 }
+bool RoomFix::noise() const { return place() && (al::room::micKind(place()->mic).sways || fSways == input()); }
 void RoomFix::fail(const std::string& why) {
   fMeasuring = false;
   fTrouble = why;
@@ -426,8 +427,9 @@ void RoomFix::sweep() {
   if (fA.sound() && fA.sound()->tone()) fA.sound()->toneOn(false);
   fMeasuring = true;
   fLive.step = "quiet";
+  fLive.rush = noise();
   fLive.db.assign((size_t)p.speakers, std::vector<double>(al::room::kPoints, NAN));
-  arr.engine().send("{\"cmd\":\"roomsweep\",\"db\":" + num(level, 0) + ",\"speakers\":" + std::to_string(p.speakers) + (fLive.check ? ",\"through\":true" : "") + input() + "}", [this](const std::string& a) {
+  arr.engine().send("{\"cmd\":\"roomsweep\",\"db\":" + num(level, 0) + ",\"speakers\":" + std::to_string(p.speakers) + (fLive.rush ? ",\"sound\":\"noise\"" : "") + (fLive.check ? ",\"through\":true" : "") + input() + "}", [this](const std::string& a) {
     bool ok = false;
     const Json j = Json::parse(a, &ok);
     if (ok && yes(j, "ok")) return;  // what it heard comes as events
@@ -491,6 +493,12 @@ void RoomFix::event(const Json& j) {
                 : fault == "quiet" ? "Too much noise. Play it louder, or wait until it is quiet"
                 : fault == "side" ? std::string(side == 1 ? "Right" : "Left") + " speaker not heard"
                                   : "Nothing heard. Check microphone");
+  }
+  if (!fLive.rush && std::fabs(j.getNum("sway")) > 3) {  // the second tick much louder or softer than the first: what the tone said is bent
+    fSways = input();
+    fLive.pass = 0;
+    fNew = Spot();
+    return sweep();
   }
   fNew.add(s);
   if (++fLive.pass < fLive.passes) return sweep();

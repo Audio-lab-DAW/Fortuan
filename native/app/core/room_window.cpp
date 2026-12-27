@@ -287,7 +287,7 @@ class CurveView : public ui::View {
         SkPoint head{0, 0};
         const bool now = l.step == "sweep" && (int)k == l.speaker;
         line(l.db[k], stroke(sides[k & 1], 2.2f), now ? &head : nullptr);
-        if (now && head.x() > 0) {  // where the tone is
+        if (now && !l.rush && head.x() > 0) {  // where the tone is
           c->drawRect(SkRect::MakeXYWH(head.x(), g.top(), 1, g.height()), fillP(withAlpha(t.ink, 0.2f)));
           c->drawCircle(head, 3.5f, fillP(t.ink));
         }
@@ -543,9 +543,9 @@ class RoomSheet : public rest::Sheet {
     if (fR.measuring()) {
       if (l.step == "sweep") {
         big = sp == 1 ? "Speaker" : sp == 2 ? (l.speaker ? "Right speaker" : "Left speaker") : "Speaker " + std::to_string(l.speaker + 1);
-        below = hertz(std::max(20.0, l.hz)) + (l.passes > 1 ? ", pass " + std::to_string(l.pass + 1) + " of " + std::to_string(l.passes) : "");
+        below = (l.rush ? std::string("All pitches at once") : hertz(std::max(20.0, l.hz))) + (l.passes > 1 ? ", pass " + std::to_string(l.pass + 1) + " of " + std::to_string(l.passes) : "");
       } else if (l.step == "work") big = "Working";
-      else big = "Quiet, please", below = "Listening to room";
+      else big = "Quiet, please", below = l.rush && !al::room::micKind(fR.place()->mic).sways ? "Microphone changes loudness, using noise" : "Listening to room";
     } else if (!fR.trouble().empty()) big = "Not measured", below = fR.trouble();
     else if (n) {
       static const char* grades[4] = {"", "Noisy", "Fair", "Good"};

@@ -43,6 +43,7 @@ struct RoomLive {                         // while it measures or listens
   int spot = -1, aim = 0, pass = 0, passes = 1, speaker = 0;
   bool check = false;                     // through the correction
   std::string step;                       // "quiet", "sweep", "work", "listen"
+  bool rush = false;                      // noise plays, not the rising tone: every pitch at once, hz is 0
   double at = 0, hz = 0, peak = -120, rms = -120;  // 0..1 of all passes; dB
   std::vector<std::vector<double>> db;    // each speaker's curve so far, NAN where the sweep has not been
   std::vector<double> noise;              // the room alone
@@ -90,6 +91,7 @@ class RoomFix {
   int takes(int i, int aim = -1) const;   // how many sweeps are in it (-1: every aim)
   int grade(int i) const;                 // 0 not measured, 1 noisy, 2 fair, 3 good
   std::string hint(int i) const;          // something to do better, in a few words, or ""
+  bool noise() const;                     // measured with noise: this microphone changes its loudness by itself, by its kind or caught at it
   bool aims() const;                      // this microphone hears one way: at speakers and away make a spot
   int measured() const;                   // how many of the spots asked for
   double spread() const;                  // dB by which the spots differ in the bass
@@ -132,7 +134,7 @@ class RoomFix {
   RoomLive fLive;
   al::room::Spot fNew, fChecked;          // the passes so far
   bool fMore = false, fMeasuring = false, fListen = false, fPreview = false, fCompare = false;
-  std::string fTrouble, fSent;
+  std::string fTrouble, fSent, fSways;    // fSways: the input that was caught changing its loudness
 };
 
 void openRoomWindow(AppCore& app);        // open = it closes
