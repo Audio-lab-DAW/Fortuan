@@ -3,6 +3,7 @@
 // person chose in System Settings while Fn is held; so this strip is plain(). A Mac without a Touch Bar never asks for the view:
 // size() stays empty and nothing is drawn. Everything here runs on the main thread, which is Fortuan's UI thread.
 #import <AppKit/AppKit.h>
+#import <QuartzCore/QuartzCore.h>
 
 #include <deque>
 
