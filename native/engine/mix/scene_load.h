@@ -617,6 +617,20 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
             char js[240]; snprintf(js, sizeof js, "{\"gain\":%.9g,\"width\":%.9g,\"phl\":%s,\"phr\":%s,\"bmf\":%.9g}", n["trim"].num(0), n["width"].num(100), ph ? "true" : "false", ph ? "true" : "false", n["bmono"].num(0));
             if (!putUtil(*b.chain, js, "@trim", b.made)) return false;
         }
+        // the recording that stands by for this track's plug-ins ("rec": {f, g, n}: the sound file, its gain, the number of effects it
+        // holds; only effects the app sends, so "n" counts the list "fx")
+        if (const JValue& rc = n["rec"]; rc.t == JValue::Object && rc["f"].t == JValue::String && b.chain) {
+            auto st = std::make_unique<StandIn>(); SceneOpts::Buf rb; std::string re; const size_t in = (size_t)std::max(0.0, rc["n"].num(0));
+            st->missing = n["inst"].t == JValue::Object && n["inst"]["preset"].str() == "vst3" && !b.inst;
+            st->at = b.chain->size();
+            for (size_t k = 0; k < b.fxMap.size() && k < n["fx"].a.size(); k++) {
+                const JValue& d = n["fx"].a[k]; const int sl = b.fxMap[k];
+                if (k < in) { if (d["type"].str() == "vst3") { if (sl < 0) st->missing = true; else st->plugs.push_back((size_t)sl); } }
+                else if (sl >= 0 && !d["front"].b) st->at = std::min(st->at, (size_t)sl);
+            }
+            if (loadAudioFile(sceneRel(dir, rc["f"].s), g.sr, opt, rb, re)) { st->L = rb.L; st->R = rb.R; st->gain = (float)rc["g"].num(1); b.stand = std::move(st); b.plug = true; }
+            else if (opt.skipped) opt.skipped->push_back("recording " + rc["f"].s + " (track " + b.id + "): " + re);
+        }
         for (size_t k = 0; k < b.chain->size(); k++) if (b.chain->slot(k).type == "stage") b.staged = true;   // the Stage's room: placed, so its pan rests
         g.nodes.push_back(std::move(b));
     }

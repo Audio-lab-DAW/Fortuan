@@ -323,6 +323,7 @@ struct SaveInfo {
     // (id, part, enc, sr, ch, len) is added to the manifest's audio list when its id is not there yet
     struct Part { std::string name, bytes; Value audio; };
     std::vector<Part> parts;
+    std::vector<std::string> drop;   // parts of the old file that are not wanted any more
     // the undo history: null = the old file's history stays as it is; with noHistory the file gets none
     const History* history = nullptr;
     bool noHistory = false;
@@ -530,6 +531,7 @@ inline bool pack(const Value& song, const Value& view, const Song* old, const Sa
     for (auto& p : pieces) { std::string n = "obj/" + p.first; if (!w.has(n) && !w.add(n, *p.second, true)) { err = "cannot write " + n; return false; } }
     if (haveOld) for (auto& e : oz.entries()) {
         if (e.name == "mimetype" || e.name == "info.json" || e.name == "manifest.json" || e.name.rfind("cover/", 0) == 0 || (info.noPictures && e.name.rfind("preview/", 0) == 0) || w.has(e.name)) continue;
+        if (std::find(info.drop.begin(), info.drop.end(), e.name) != info.drop.end()) continue;
         if (ownHistory && (e.name.rfind("history/", 0) == 0 || (e.name.rfind("obj/", 0) == 0 && !oldPieces.count(e.name)))) continue;   // pieces nothing names any more
         if (!w.addRaw(e, oz.raw(e))) { err = "cannot copy " + e.name; return false; }
     }

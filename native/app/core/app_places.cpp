@@ -11,6 +11,7 @@
 #include "devices/dock.h"
 #include "devices/drag.h"
 #include "files/files.h"
+#include "imports/build.h"
 #include "midiwin/midiwin.h"
 #include "mixer/mixer.h"
 #include "places/files_page.h"
@@ -141,7 +142,12 @@ bool AppCore::placeTracks(const std::string& song, const std::vector<std::string
   if (!fArr->song()) { fUi.notify("Open a song first", 2); return false; }
   std::string err;
   const std::string from = stemOf(song);
-  const int n = trackpresets::addFromSong(*this, song, ids, at, err);
+  std::string file = song;
+  if (imports::isForeign(song)) {  // a project of another app: as a song first (made once, then kept)
+    file = imports::toSongFile(song, err);
+    if (file.empty()) { fUi.notify(from + " " + err, 3); return false; }
+  }
+  const int n = trackpresets::addFromSong(*this, file, ids, at, err);
   if (!n) { fUi.notify("Tracks of " + from + " could not be added" + (err.empty() ? std::string() : ": " + err), 3); return false; }
   const song::Song* S = fArr->song();
   const int sel = fArr->selTrack;

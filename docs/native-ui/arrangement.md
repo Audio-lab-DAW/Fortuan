@@ -57,17 +57,16 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   tracks, stops at the song start); Alt-drag copies. Arrow keys nudge the selection (Shift = 4 steps; Up / Down = track).
 - Clip ends (`arrange/clip_tabs.cpp`): the clip under the pointer has its two top corners lit, inside the clip (Ilja, 24 Dec: RP3,
   instead of a tab that stuck out). Pull one = repeat (a chain of clips sharing `rg` / `rgL`); a small box beside the pulled end
-  says how many and how long. Clips that touch each keep their own corners. The edge below = resize; on a repeated clip every
-  repeat gets the new length and their number stays (`Song::resizeRepeats`). Anything drawn outside a clip on hover needs
+  says how many and how long. Clips that touch each keep their own corners. The edge below = resize; on a repeated clip it
+  pulls repeats as the corner does (all rules: clip-editing.md, "Repeats"). Anything drawn outside a clip on hover needs
   `hoverBox`. The fade dots stand under the name strip, 20 points in (`kFadeDot`), clear of the corners.
 - A repeated clip is drawn as one clip (Ilja, 24 Dec: RL1; `drawClip`): one strip, one name that stays in sight while any repeat
   is, a notch at the top and the bottom of each seam (cut out of the clip, so the grid shows), the count at the end.
-- The right end of the name strip (Ilja, 26 Dec 2026: TX3 RC2 IC2 MO1 LK1 PL0 WN2; `clip_info.cpp`): one quiet line, points between its
-  parts. A small mark says notes or sound. A repeated clip has one small block per pass; a pass that is cut short is an outline,
-  filled as far as it plays; more than 8.5 passes are a number (×12). These two always show. On the selected clip and the one under
-  the pointer also: what was changed on a sound clip (gain, warped, backwards, pitch edit) and the length of one pass in bars.
-  The name is never cut for it. When room is short the length goes first, then the changes, the mark, the blocks. Low clips and
-  clips with their notes open have only the name.
+- The right end of the name strip (Ilja, 26 Dec 2026: TX3 IC2 MO1 LK1 PL0 WN2; `clip_info.cpp`): one quiet line, points between its
+  parts. A small mark says notes or sound, and a repeated clip says how many repeats it has (×3; CN2 of 27 Dec, in place of RC2's
+  block for each pass). These two always show. On the selected clip and the one under the pointer also: what was changed on a sound
+  clip (gain, warped, backwards, pitch edit) and the length of the whole clip in bars. The name is never cut for it. When room is short
+  the length goes first, then the changes, the mark, the count. Low clips and clips with their notes open have only the name.
 - Selected clip: light name strip with dark letters, the body 5.5 % brighter, no frame (`clipFace`).
 - Low clips (Ilja, 25 Dec 2026, `clip_name.cpp`): from 54 points of height down to 30 the name strip goes (`headShare`), gradually.
   Below that the wave, the notes and the folded automation have the whole clip (`clipBody`, `noteBox`), and the name floats over
@@ -234,7 +233,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
 - Click selects (Shift / Cmd adds or takes away); a repeat selects its chain. Drag = move (block keeps its shape across
   tracks, stops at the song start); Alt-drag copies. Arrow keys nudge the selection (Shift = 4 steps; Up / Down = track).
 - Side edges, Logic style: upper half of the right edge = repeat (a chain of clips sharing `rg` / `rgL`, × count on the
-  last), lower half = resize; left edge = resize (moves the offset). Hover shows a dotted (repeat) or plain (resize) hint.
+  last), lower half = resize (a repeated clip: the same as the corner since 27 Dec 2026); left edge = resize (moves the offset). Hover shows a dotted (repeat) or plain (resize) hint.
 - Audio clips: fade dots 10 pt inside the top corners (drag = fade in / out, `fi` / `fo` in beats; to the engine in
   seconds with the clip's envelopes). Warp on (clip menu) draws markers; drag a marker, double-click the clip adds one.
 - Empty space: click locates, drag draws a box; right-drag box anywhere; right click = clip / track menu.
@@ -810,10 +809,15 @@ On which side of the tracks it stands: "The Map on any side".
   `ArrMapPanel::pointerAt` gets every pointer event from `ArrangeScreen::mapPointer`.
 - Test: `fortuan_native_map_test` (`--sound FILE` shows a recording in place of the made-up tone; song/sim_hooks.h).
 
-### The view box (Ilja, 26 Dec 2026)
+### The view box (Ilja, 26 and 27 Dec 2026)
 
 - The box in the song's picture shows what the arrangement shows (`ArrOverview`, map_box.cpp). All four sides are the same hairline on whole
-  pixels, a little see-through at rest; the side a press would take is 2 points in the accent colour. Outside it the song is a little darker.
+  pixels, a little see-through at rest; the side a press would take is 2 points in the accent colour. Outside it the song is 31 % darker
+  (`kOutsideDark`), inside it 11 % lighter (`kInsideLift`).
+- Its corners take two sides at once: the time as a drag of the left or right side does (`dragTime`), the tracks as one of the upper or lower
+  side does (`dragTracks`), and the opposite corner stays where it is. The mark, two arms of 8 points (`kCornerArm`), is there only while a
+  press would take the corner: within 9 points of it (`kCornerReach`), in a small box a quarter of the side and 1 point, 8 points outside.
+  With thin rows (`collapsed`) or without the clips tracks have no height to change, so there a corner is its left or right side.
 - Its numbers are constants at the top of map_box.cpp, one a choice: `kLine`, `kLineRest`, `kLineHot`, `kLit`, `kOutsideDark`, `kInsideLift`,
   `kOffFoot`, `kGripW` / `kGripH` / `kGripMinW` / `kGripMinH`, and for the playhead `kPlayW`, `kPlayLitW`, `kPlayGap`, `kPlayNear`.
 - It never lies on the picture's own outer lines: `kOffFoot` above the lowest one, `ArrOverview::kFootPad` before the right end.
@@ -823,7 +827,7 @@ On which side of the tracks it stands: "The Map on any side".
 ### Where two grab zones meet
 
 The rule for two things that can be dragged and lie over each other; here the box's right side and the line between the pictures, and
-the box's side and the playhead. It can be used anywhere in the app:
+the box's side and the playhead (a corner of the box counts as its left or right side). It can be used anywhere in the app:
 
 1. Where only one of the two is, it has its whole zone (above and below the box: the other one).
 2. Where both are, they share the room at one border between them; a tie goes to the box's side.

@@ -1220,6 +1220,7 @@ void ArrangeScreen::buildTopBar() {
   WebGroup* gs = group(32);
   auto* smp = fShelfB = gs->add<ShelfButton>("", [this] { if (onSamples) onSamples(); });
   smp->onFn = smp->isOpen = [this] { return cmdOn && cmdOn("view.browser"); };
+  smp->heard = [this] { return fEngine && fEngine->previewing(); };
   smp->first = true;
   smp->grow();
   smp->tip = "Browser: instruments, effects, presets, samples, the Stash, favourites and colour tags. Drop a clip here to stash it";

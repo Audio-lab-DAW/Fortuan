@@ -4,7 +4,8 @@
 # DRIVERS: what drivers/make.sh made (the MacBook's sound and Touch Bar); without it those two stay silent and dark.
 # Without the .deb a stand-in program takes Fortuan's place. Writes fortuan-system.img. Never writes to a disk.
 # Needs (Ubuntu 24.04 or newer): mmdebstrap ubuntu-keyring squashfs-tools dosfstools mtools gdisk e2fsprogs gcc librsvg2-bin
-#   libx11-dev libxext-dev libxss-dev libasound2-dev libcairo2-dev
+#   imagemagick python3
+#   libx11-dev libxext-dev libxss-dev libasound2-dev libcairo2-dev pkg-config libfuse3-dev libfsapfs-dev libbfio-dev
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../.." && pwd)
 mkdir -p "${1:?where to}"; OUT=$(realpath "$1"); DEB=${2:+$(realpath "$2")}; DRIVERS=${DRIVERS:+$(realpath "$DRIVERS")}
@@ -17,6 +18,8 @@ R=$W/root
 echo "== our own programs"
 P=$W/programs; mkdir -p "$P"
 gcc -O2 -Wall -o "$P/fortuan-awake" "$HERE/programs/fortuan-awake.c" -I/usr/include/cairo -lX11 -lXext -lasound -lcairo -lm
+gcc -O2 -Wall -o "$P/fortuan-power" "$HERE/programs/fortuan-power.c" -I/usr/include/cairo -lX11 -lcairo -lm
+gcc -O2 -Wall -Wextra -o "$P/fortuan-apfs" "$HERE/programs/fortuan-apfs.c" $(pkg-config --cflags fuse3) -l:libfuse3.a -lfsapfs -lpthread -ldl  # fuse built in: its library has another number in the system
 gcc -O2 -Wall -o "$P/fortuan-stagecheck" "$HERE/programs/fortuan-stagecheck.c" -lpthread
 gcc -O2 -Wall -o "$P/fortuan-standin" "$HERE/programs/fortuan-standin.c" -lX11 -lXss -lasound -lm
 strip "$P"/*
@@ -33,10 +36,11 @@ set -euo pipefail
 R=$1
 cp -r --no-preserve=ownership "$HERE/system/." "$R/"
 install -m755 "$P"/* "$R/usr/lib/fortuan-system/"
-chmod 0440 "$R/etc/sudoers.d/fortuan-install"; chown 0:0 "$R/etc/sudoers.d/fortuan-install"
+chmod 0440 "$R"/etc/sudoers.d/fortuan-*; chown 0:0 "$R"/etc/sudoers.d/fortuan-*
 echo "$STAMP" > "$R/etc/fortuan-system/version"
 echo "${APP_FROM:-}" > "$R/etc/fortuan-system/app"   # which build of Fortuan is inside: branch and commit
-rsvg-convert -w 512 -h 512 "$REPO/docs/brand/fortuan-logo.svg" -o "$R/usr/share/plymouth/themes/fortuan/logo.png"
+python3 "$HERE/start/pictures.py" "$R/usr/share/plymouth/themes/fortuan"
+rsvg-convert -w 128 -h 128 "$REPO/docs/brand/fortuan-logo.svg" -o "$R/usr/lib/fortuan-system/logo.png"   # the power menu's
 mkdir -p "$R/usr/lib/dracut/modules.d"; cp -r --no-preserve=ownership "$HERE/dracut/90fortuan" "$R/usr/lib/dracut/modules.d/"
 if [ -n "$DEB" ]; then cp "$DEB" "$R/tmp/fortuan.deb"; chroot "$R" apt-get install -y --no-install-recommends /tmp/fortuan.deb; rm "$R/tmp/fortuan.deb"; fi
 early=
@@ -68,9 +72,15 @@ echo LANG=C.UTF-8 > "$R/etc/default/locale"
 chroot "$R" systemctl mask -q sleep.target suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target \
   systemd-suspend.service systemd-hibernate.service systemd-hybrid-sleep.service systemd-suspend-then-hibernate.service \
   apt-daily.timer apt-daily-upgrade.timer dpkg-db-backup.timer man-db.timer motd-news.timer e2scrub_all.timer fstrim.timer \
-  systemd-boot-random-seed.service systemd-pstore.service getty@tty1.service NetworkManager-wait-online.service systemd-networkd-wait-online.service 2>/dev/null
-chroot "$R" systemctl enable -q fortuan-session.service fortuan-prepare.service fortuan-report.service fortuan-check.service fortuan-wifi.service NetworkManager.service systemd-timesyncd.service
+  plymouth-quit.service plymouth-quit-wait.service systemd-boot-random-seed.service systemd-pstore.service getty@tty1.service NetworkManager-wait-online.service systemd-networkd-wait-online.service 2>/dev/null
+# sharing is started by "share on" alone, with its own settings
+chroot "$R" systemctl mask -q smbd.service nmbd.service samba-ad-dc.service winbind.service 2>/dev/null || true
+chroot "$R" systemctl disable -q avahi-daemon.service avahi-daemon.socket
+chroot "$R" systemctl enable -q fortuan-good.service fortuan-starting.service fortuan-session.service fortuan-prepare.service fortuan-report.service fortuan-check.service fortuan-wifi.service NetworkManager.service systemd-timesyncd.service
 chroot "$R" systemctl set-default -q multi-user.target
+# the first moments take the theme from this alternative, not from plymouthd.conf: without it they show a plain spinner
+T=/usr/share/plymouth/themes; chroot "$R" update-alternatives --quiet --install $T/default.plymouth default.plymouth $T/fortuan/fortuan.plymouth 900
+chroot "$R" update-alternatives --quiet --set default.plymouth $T/fortuan/fortuan.plymouth
 chroot "$R" dracut --quiet --force --no-hostonly --no-hostonly-cmdline --kver "$KVER" --zstd --add "fortuan plymouth" ${early:+--force-drivers "$early"} \
   --omit "network network-manager nfs iscsi nbd fcoe multipath mdraid dmraid dm lvm crypt btrfs lunmask nvdimm resume tpm2-tss systemd-cryptsetup systemd-hibernate-resume kernel-network-modules qemu-net ssh-client cifs biosdevname memstrack" \
   /boot/initrd.fortuan
@@ -95,9 +105,9 @@ touch "$D/data/grow"   # a stick of any size: the last part grows once, at the f
 echo "== the start menu"
 ID=$(cat /proc/sys/kernel/random/uuid)
 # hidden; the space bar held while starting shows it
-printf 'default fortuan-a.conf\ntimeout 0\neditor no\nconsole-mode keep\n' > "$E/loader/loader.conf"
+printf 'default fortuan-[ab].conf\ntimeout 0\neditor no\nconsole-mode keep\n' > "$E/loader/loader.conf"
 entry() {  # <file> <name> <more>
-  printf 'title %s\nlinux /fortuan/a/linux\ninitrd /fortuan/a/initrd\noptions fortuan.disk=%s fortuan.system=a systemd.gpt_auto=no nohibernate usbcore.autosuspend=-1 nowatchdog consoleblank=0 efi_pstore.pstore_disable=1 firmware_class.path=/run/fortuan/disk/data/firmware %s\n' "$2" "$ID" "$3" > "$E/loader/entries/$1.conf"
+  printf 'title %s\nsort-key fortuan\nversion 1\nlinux /fortuan/a/linux\ninitrd /fortuan/a/initrd\noptions fortuan.disk=%s fortuan.system=a systemd.gpt_auto=no nohibernate usbcore.autosuspend=-1 nowatchdog consoleblank=0 efi_pstore.pstore_disable=1 firmware_class.path=/run/fortuan/disk/data/firmware %s\n' "$2" "$ID" "$3" > "$E/loader/entries/$1.conf"
 }
 entry fortuan-a "Fortuan" "quiet splash loglevel=3 rd.udev.log_level=3 vt.global_cursor_default=0"
 entry fortuan-text "Fortuan, showing what happens while it starts" "loglevel=6 systemd.show_status=1 vt.global_cursor_default=0"
@@ -115,4 +125,16 @@ dd if="$W/efi.img" of="$IMG" bs=1M seek=1 conv=notrunc,sparse status=none
 read -r from size < <(sgdisk -i 2 "$IMG" | awk '/First sector/{f=$3} /Partition size/{s=$3} END{print f, s}')
 mkfs.ext4 -q -L Fortuan -m 0 -d "$D" -E "offset=$((from * 512)),root_owner=0:0" "$IMG" "$((size / 2))k"
 chmod 644 "$IMG"
+
+echo "== what the Mac app puts on the start part it makes (docs in README.md, "Without a stick")"
+mkdir "$E/system"; mv "$D/system/a.squashfs" "$E/system/"; ln "$E/system/a.squashfs" "$D/system/a.squashfs"
+{ sed -n 's/^title .*/title Fortuan, first start/p; /^linux/p; /^initrd/p' "$E/loader/entries/fortuan-a.conf"
+  sed -n 's/^options fortuan\.disk=[^ ]* /options fortuan.first=1 /p' "$E/loader/entries/fortuan-a.conf"; } > "$E/loader/entries/fortuan-first.conf"
+printf 'default fortuan-first.conf\ntimeout 0\neditor no\nconsole-mode keep\n' > "$E/loader/loader.conf"
+rm -f "$OUT/Fortuan-OS-MacBook.zip"; (cd "$E" && python3 -c '
+import os, sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_STORED) as z:   # the system file is packed already
+    for d, _, files in os.walk("."):
+        for f in sorted(files): z.write(os.path.join(d, f), os.path.relpath(os.path.join(d, f), "."))
+' "$OUT/Fortuan-OS-MacBook.zip"); chmod 644 "$OUT/Fortuan-OS-MacBook.zip"; ls -la "$OUT/Fortuan-OS-MacBook.zip"
 ls -la "$E/fortuan/a" "$D/system"; ls -las "$IMG"

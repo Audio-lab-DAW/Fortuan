@@ -170,6 +170,11 @@ void ArrangeScreen::edited(bool reload) {
   if (int a, b; !sel.empty() && fSong->findClip(*sel.begin(), a, b)) { for (ArrOverview* o : fOverviews) o->editedAt(fSong->tracks[(size_t)a].clips[(size_t)b].start); }
   // drop selected clips that are gone
   for (auto it = sel.begin(); it != sel.end();) { int a, b; it = fSong->findClip(*it, a, b) ? std::next(it) : sel.erase(it); }
+  if (!sel.empty()) {  // a repeated clip is selected as a whole, also when the edit (or its undo) gave it more repeats
+    std::set<int> part;
+    for (const std::string& id : sel) if (int a, b; fSong->findClip(id, a, b) && fSong->tracks[(size_t)a].clips[(size_t)b].chain >= 0) part.insert(fSong->tracks[(size_t)a].clips[(size_t)b].chain);
+    if (!part.empty()) for (const song::Track& t : fSong->tracks) for (const song::Clip& c : t.clips) if (c.chain >= 0 && part.count(c.chain)) sel.insert(c.id);
+  }
   selTrack = std::clamp(selTrack, 0, std::max(0, (int)fSong->tracks.size() - 1));
   updateRows();
   songChanged(reload);
@@ -595,7 +600,7 @@ void ArrangeScreen::splitAtPlayhead() {
   std::vector<std::string> ids = selected();
   if (ids.empty() && selTrack < (int)fSong->tracks.size())  // nothing selected: the clips of the current track
     for (const song::Clip& c : fSong->tracks[selTrack].clips) ids.push_back(c.id);
-  if (fSong->splitClips(ids, fCursor > 0 ? fCursor : fBeat)) edited();
+  splitAt(ids, fCursor > 0 ? fCursor : fBeat);
 }
 void ArrangeScreen::glueSelection() {
   if (fSong) glueIds(selected());
@@ -1010,8 +1015,8 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
       info.open |= fHover.clipId == q.id;
       if (q.repI == 0) { head = &q; from = q.start; }
       if (q.repI + 1 == q.repN) to = q.start + q.len;
-      info.pass(q.repI, q.len / std::max(1e-6, q.rgL));
     }
+    info.repeats = k.repN;
     whole.fLeft = xOf(from) + 0.5f;
     whole.fRight = xOf(to) - 0.5f;
     if (later) r.fLeft = std::round(xOf(k.start) * dpr) / dpr;  // seams on whole pixels: the pieces touch
@@ -1024,14 +1029,20 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   const float CR = th.lk ? th.lkRadius : 3;
   SkPath piece;  // a repeat: round at the clip's own ends, half a notch at each seam
   if (chained) {
+    // an end inside a repeat is toothed below the name strip: the repeat goes on there, but it is cut (Ilja, 27 Dec 2026: CN2)
+    const float tooth = std::min(r.height() < 40 ? 3.f : 4.f, r.width() / 3), t0 = r.top() + tabHeight(r), room = r.bottom() - t0;
+    const int teeth = tooth < 1.5f ? 0 : std::max(1, (int)std::lround(room / (2 * tooth)));
+    const bool cutL = teeth && endCut(k, false), cutR = teeth && endCut(k, true);
     float n = std::min(5.f, float(k.rgL * fS->fV.ppb) / 5);
     float m = std::min(6.f, r.height() / 6);
     if (n < 1.5f) n = m = 0;
     // a clip hidden under this one would show in the notch: the lane's ground over it first
-    if (n > 0 && std::any_of(t.clips.begin(), t.clips.end(), [&](const song::Clip& q) { return q.chain != k.chain && q.start < k.start + k.len - 1e-6 && q.start + q.len > k.start + 1e-6; })) {
+    if ((n > 0 || cutL || cutR) && std::any_of(t.clips.begin(), t.clips.end(), [&](const song::Clip& q) { return q.chain != k.chain && q.start < k.start + k.len - 1e-6 && q.start + q.len > k.start + 1e-6; })) {
       const SkPaint ground = fillP(!th.lk ? pageC(0xff1e2023) : fS->trackShown(ti) ? th.lkSel : th.lkLane);
+      if (cutL) c->drawRect(SkRect::MakeLTRB(r.left(), t0, r.left() + tooth, r.bottom()), ground);
+      if (cutR) c->drawRect(SkRect::MakeLTRB(r.right() - tooth, t0, r.right(), r.bottom()), ground);
       for (const bool right : {false, true}) {
-        if (!(right ? more : later)) continue;
+        if (!(right ? more : later) || n <= 0) continue;
         const float x0 = right ? r.right() - n : r.left();
         c->drawRect(SkRect::MakeXYWH(x0, r.top(), n, m), ground);
         c->drawRect(SkRect::MakeXYWH(x0, r.bottom() - m, n, m), ground);
@@ -1043,12 +1054,28 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     piece.lineTo(r.right() - b - rb, r.top());
     if (rb > 0) piece.arcTo(r.right(), r.top(), r.right(), r.top() + rb, rb);
     piece.lineTo(r.right(), r.top() + mb);
-    piece.lineTo(r.right(), r.bottom() - std::max(mb, rb));
-    if (rb > 0) piece.arcTo(r.right(), r.bottom(), r.right() - rb, r.bottom(), rb);
-    piece.lineTo(r.right() - b - rb, r.bottom());
-    piece.lineTo(r.left() + a + ra, r.bottom());
-    if (ra > 0) piece.arcTo(r.left(), r.bottom(), r.left(), r.bottom() - ra, ra);
-    piece.lineTo(r.left(), r.bottom() - ma);
+    if (cutR) {
+      for (int i = 0; i < teeth; ++i) {
+        piece.lineTo(r.right(), t0 + room * i / teeth);
+        piece.lineTo(r.right() - tooth, t0 + room * (i + 0.5f) / teeth);
+      }
+      piece.lineTo(r.right(), r.bottom());
+    } else {
+      piece.lineTo(r.right(), r.bottom() - std::max(mb, rb));
+      if (rb > 0) piece.arcTo(r.right(), r.bottom(), r.right() - rb, r.bottom(), rb);
+      piece.lineTo(r.right() - b - rb, r.bottom());
+    }
+    if (cutL) {
+      piece.lineTo(r.left(), r.bottom());
+      for (int i = teeth; i-- > 0;) {
+        piece.lineTo(r.left() + tooth, t0 + room * (i + 0.5f) / teeth);
+        piece.lineTo(r.left(), t0 + room * i / teeth);
+      }
+    } else {
+      piece.lineTo(r.left() + a + ra, r.bottom());
+      if (ra > 0) piece.arcTo(r.left(), r.bottom(), r.left(), r.bottom() - ra, ra);
+      piece.lineTo(r.left(), r.bottom() - ma);
+    }
     piece.lineTo(r.left(), r.top() + std::max(ma, ra));
     if (ra > 0) piece.arcTo(r.left(), r.top(), r.left() + ra, r.top(), ra);
     piece.close();
@@ -1064,6 +1091,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   const float bpx = float(4 * fS->fV.ppb);
   if (bpx >= 14)  // the clip's own bar lines, faint
     for (double b = 4 - std::fmod(k.off, 4.0); b < k.len; b += 4) c->drawRect(SkRect::MakeXYWH(std::round(xOf(k.start + b) * dpr) / dpr, bodyTop(r), 1, r.bottom() - bodyTop(r)), fillP(SkColorSetARGB(26, 0, 0, 0)));  // on the song grid's own pixels
+  if (chained) drawNoNotes(c, k, r);
   auto nameRow = [&] {
     if (whole.width() <= 24 || r.height() < 8) return;
     // the lit corner shows while the pointer is on the clip: the name steps aside for it
@@ -1093,10 +1121,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     }
     if (k.groove && after + 14 < end && strip > 0.5f) after += drawGroove(c, x, k, after, SkRect::MakeLTRB(whole.left(), r.top(), end, r.bottom()), nameInk);
     if (!fS->picHas(k.id) && strip > 0) {  // on a low clip only the name
-      const bool cut = chained && head->len < head->rgL - 1e-6;  // the first pass is cut short: a whole one begins behind it
-      const double one = info.passes > 1 ? (cut ? head->start + head->len : from) : from, till = info.passes > 1 ? one + k.rgL : to;
-      info.bars = fS->song() ? fS->song()->sigs.barsIn(one, till) : (till - one) / 4;
-      info.times = chained && k.rgL > 0 ? (to - from) / k.rgL : 1;
+      info.bars = fS->song() ? fS->song()->sigs.barsIn(from, to) : (to - from) / 4;
       info.midi = head->midi;
       if (!head->midi) { info.gain = head->gain; info.warp = head->warpOn; info.rev = head->rev; info.pitch = head->pitchEdit; }
       const bool dark = 0.299f * SkColorGetR(nameInk) + 0.587f * SkColorGetG(nameInk) + 0.114f * SkColorGetB(nameInk) < 110;  // a light strip: selected, or a light colour
@@ -1253,10 +1278,18 @@ ArrHit ArrTimeline::hitAt(SkPoint p) const {
       if (std::fabs(p.x() - (xOf(c.start + c.fi) + kFadeDot)) < kFadeW / 2 + 1 && p.x() > r.left() + kEdge) { h.zone = ArrHit::FadeIn; return h; }
       if (std::fabs(p.x() - (xOf(c.start + c.len - c.fo) - kFadeDot)) < kFadeW / 2 + 1 && p.x() < r.right() - kEdge) { h.zone = ArrHit::FadeOut; return h; }
     }
+    // the first seam of a repeated clip: it makes every repeat longer or shorter. The other seams are no handles
+    if (c.chain >= 0 && c.repI < 2 && p.y() >= r.top() + tabHeight(r) + 2 && r.width() >= 16 && fS->toolShown() == ArrangeScreen::Tool::Pointer && c.id != fS->warpClip && !fS->picHas(c.id) &&
+        (c.repI ? p.x() <= r.left() + 4 : p.x() >= r.right() - 4)) {
+      const std::vector<song::Clip>& cs = S->tracks[ti].clips;
+      for (size_t i = 0; i < cs.size(); ++i) if (cs[i].chain == c.chain && cs[i].repI == 0) { h.clip = (int)i; h.clipId = cs[i].id; }
+      h.zone = ArrHit::Seam;
+      return h;
+    }
     if (handleAt(c, r, p, &h.zone)) return h;
     float ew = std::min(kEdge, r.width() / 4);
     // an edge beside the name repeats the clip (as its corner does), the edge below resizes it. A repeated clip is one clip: only
-    // its outer edges do that, the seams inside are not edges
+    // its outer edges do that, and there both parts pull repeats
     const bool rep = c.chain >= 0, upper = p.y() < r.top() + tabHeight(r) + 2;
     if (p.x() >= r.right() - ew && !(rep && c.repI + 1 < c.repN)) { h.zone = upper ? ArrHit::Repeat : ArrHit::ResizeR; return h; }
     if (p.x() <= r.left() + ew && !(rep && c.repI > 0)) { h.zone = upper ? ArrHit::RepeatL : ArrHit::ResizeL; return h; }
@@ -1402,6 +1435,7 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
       return true;
     }
     ArrHit h = hitAt(p);
+    if (h.zone == ArrHit::Seam && (e.mods & (kShift | kPrimary))) h.zone = ArrHit::Body;  // with a key it is the clip's body
     {
       const bool on = e.button == 0 && !e.mods && fS->toolNow() == ArrangeScreen::Tool::Pointer && h.clip >= 0 && h.zone != ArrHit::Lane && NoteMarks::has(S->tracks[h.track].clips[h.clip]);
       fS->noteMarks->press(this, false, on ? h.clipId : "", on ? wholeRect(h.track, h.clip) : SkRect::MakeEmpty(), p);
@@ -1625,7 +1659,7 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
       fG = S->openStretch(fStretchSel ? fS->selected() : std::vector<std::string>{c.id}, fStretch) ? left ? G::StretchL : G::StretchR : G::None;
       return true;
     }
-    if (h.zone != ArrHit::Repeat && h.zone != ArrHit::RepeatL && h.zone != ArrHit::Body) groupOpen(c.id);
+    if (h.zone != ArrHit::Repeat && h.zone != ArrHit::RepeatL && h.zone != ArrHit::Seam && h.zone != ArrHit::Body) groupOpen(c.id);
     fGain0 = c.gain;
     switch (h.zone) {
       case ArrHit::Blend: case ArrHit::BlendL: case ArrHit::BlendR: case ArrHit::BlendMid: case ArrHit::BlendCurve:
@@ -1636,8 +1670,9 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
       case ArrHit::ResizeR:
       case ArrHit::ResizeL:
         fG = h.zone == ArrHit::ResizeR ? G::ResizeR : G::ResizeL;
-        if (c.chain >= 0 && S->openRepeats(c.id, fRep)) { fG = fG == G::ResizeR ? G::ChainR : G::ChainL; fRep0 = fRep; }  // every repeat gets the new length
+        if (c.chain >= 0 && S->openRepeats(c.id, fRep)) { fG = fG == G::ResizeR ? G::ChainR : G::ChainL; }  // its end moves, as at the corner
         break;
+      case ArrHit::Seam: fG = S->openRepeats(c.id, fRep) ? G::Seam : G::None; fRep0 = fRep; break;
       case ArrHit::FadeIn: fG = G::FadeIn; break;
       case ArrHit::FadeOut: fG = G::FadeOut; break;
       case ArrHit::Gain: fG = G::Gain; break;
@@ -1751,14 +1786,17 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
       }
       case G::ResizeR: {
         const Orig& o = fOrig.back();
-        if (fGroupOn) { S->groupEdges(fGroup, fS->snapBeat(b, free) - o.start - o.len, false, true); fS->liveEdited(); return true; }
-        S->setClipEdges(fClipId, o.start, std::max(free ? 1 / 16.0 : std::max(fS->snapStep(), 1 / 16.0), fS->snapBeat(b, free) - o.start), true);
+        int a, bb;
+        if (!S->findClip(fClipId, a, bb)) return true;
+        const double line = fS->snapBeat(b, free) - o.start, len = nearNotes(b - o.start, line, S->tracks[(size_t)a].clips[(size_t)bb].off, fClipId, free || (e.mods & kPrimary));
+        if (fGroupOn) { groupPulled(len - o.len, false); fS->liveEdited(); return true; }
+        S->setClipEdges(fClipId, o.start, std::max(free || len != line ? 1 / 16.0 : std::max(fS->snapStep(), 1 / 16.0), len), true);
         fS->liveEdited();
         return true;
       }
       case G::ResizeL: {
         const Orig& o = fOrig.back();
-        if (fGroupOn) { S->groupEdges(fGroup, fS->snapBeat(b, free) - o.start, true, true); fS->liveEdited(); return true; }
+        if (fGroupOn) { groupPulled(fS->snapBeat(b, free) - o.start, true); fS->liveEdited(); return true; }
         double ns = std::min(fS->snapBeat(b, free), o.start + o.len - 1 / 16.0);
         S->setClipEdges(fClipId, ns, o.start + o.len - ns, true);
         fS->liveEdited();
@@ -1781,26 +1819,8 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
       }
       case G::Turn: turnTo(b - fB0); return true;
       case G::Blend: blendDrag(p, free); return true;
-      case G::ChainR:
-      case G::ChainL: {
-        const bool left = fG == G::ChainL;
-        const double n = (fRep0.b - fRep0.a) / fRep0.l, d = b - fB0;  // how many repeats: stays
-        double L = left ? (fRep0.b - (fRep0.a + d)) / n : (fRep0.b + d - fRep0.a) / n;  // one repeat's length, on the grid
-        L = left ? fRep0.b - fS->snapBeat(fRep0.b - L, free) : fS->snapBeat(fRep0.a + L, free) - fRep0.a;
-        if (fGroupOn) S->groupEdges(fGroup, (left ? fRep0.l - L : L - fRep0.l) * n, left, true);
-        else S->resizeRepeats(fRep0, fRep, std::max(free ? 1 / 16.0 : std::max(fS->snapStep(), 1 / 16.0), L), left, true);
-        fS->liveEdited();
-        return true;
-      }
-      case G::Repeat:
-      case G::RepeatL: {
-        const double d = b - fB0;
-        if (fG == G::Repeat) S->layRepeats(fRep, fRep.a, fS->snapBeat(fRep.b + d, free), true);
-        else S->layRepeats(fRep, std::clamp(fS->snapBeat(fRep.a + d, free), 0.0, fRep.b - .25), fRep.b, true);
-        if (fS->sel.count(fClipId)) for (int i = 0; i < fRep.n; ++i) fS->sel.insert(fRep.ids[(size_t)i]);  // new repeats look like the rest
-        fS->liveEdited();
-        return true;
-      }
+      case G::ChainR: case G::ChainL: case G::Repeat: case G::RepeatL: pullEnd(b - fB0, fG == G::ChainL || fG == G::RepeatL, free || (e.mods & kPrimary)); return true;
+      case G::Seam: pullSeam(b - fB0, free || (e.mods & kPrimary)); return true;
       case G::FadeIn:
       case G::FadeOut: {
         const Orig& o = fOrig.back();
@@ -2016,7 +2036,7 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
       return true;
     }
     if (g == G::Move && !fMoved && (e.mods & kAlt) && !(e.mods & (kShift | kPrimary))) {  // Alt-click: cut there
-      if (S->splitClips(fS->sel.count(fClipId) ? fS->selected() : std::vector<std::string>{fClipId}, fS->snapBeat(beatAt(p.x()), false))) fS->edited();
+      fS->splitAt(fS->sel.count(fClipId) ? fS->selected() : std::vector<std::string>{fClipId}, fS->snapBeat(beatAt(p.x()), false));
       return true;
     }
     if (g == G::Move && fMoved && fCopied && !fLink) {  // a plain copy (the clips in the hand) of a linked clip is unique
@@ -2059,7 +2079,7 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
       fS->edited(true);
       return true;
     }
-    if (!fGroupOn && (g == G::Repeat || g == G::RepeatL || g == G::ChainR || g == G::ChainL) && fMoved) {  // the whole chain is selected
+    if (!fGroupOn && (g == G::Repeat || g == G::RepeatL || g == G::ChainR || g == G::ChainL || g == G::Seam) && fMoved) {  // the whole chain is selected
       const std::vector<std::string> ids(fRep.ids.begin(), fRep.ids.begin() + std::min<long>(fRep.n, (long)fRep.ids.size()));
       fS->select(ids, false);
       static bool told = false;

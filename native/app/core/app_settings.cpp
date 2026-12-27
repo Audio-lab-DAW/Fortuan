@@ -38,6 +38,7 @@
 #include "mixer/strip_draw.h"
 #include "pianoroll/note_calm.h"
 #include "rest/autofreeze.h"
+#include "rest/standby.h"
 #include "rest/rest.h"
 #include "sha256.h"
 
@@ -606,7 +607,17 @@ void AppCore::wireSettings() {
     if (fSound->keysWanted() != was) fHost.volumeKeys(was = !was);
   };
   fFreeze = fUi.root()->add<rest::AutoFreeze>(*this);
-  fArr->onSettle = [this] { fFreeze->look(); energyCopy(); if (!fLiveTakes.empty() && !fArr->playing()) writeLiveTakes(); };
+  fStandby = fUi.root()->add<rest::Standby>(*this);
+  auto apart = [this] {  // Linux: the plug-ins in processes of their own; on Fortuan OS the recordings stand by for them
+    const bool on = plug::apartHere() && fFrame->prefs.flag("plugins.apart");
+    fArr->engine().setPluginsApart(on);
+    const bool all = on && std::getenv("FORTUAN_SYSTEM") && fFrame->prefs.flag("plugins.standby");
+    if (all == song::Song::standbyAll) return;
+    song::Song::standbyAll = all;
+    if (song::Song* s = fArr->song(); s && all) { s->readStandby(); fArr->sendAgain(); }
+  };
+  apart();
+  fArr->onSettle = [this] { fFreeze->look(); fStandby->look(); energyCopy(); if (!fLiveTakes.empty() && !fArr->playing()) writeLiveTakes(); };
   openAudioDevice(false);
   sendListen();
   applyRates();
@@ -645,8 +656,9 @@ void AppCore::wireSettings() {
   };
   headroom();
   fArr->engine().reducedLatency(p.flag("audio.lowMonitor"));
-  p.observe([this, wheel, undoFile, inputs, arming, headroom](const std::string& id) {
+  p.observe([this, wheel, undoFile, inputs, arming, headroom, apart](const std::string& id) {
     auto& p = fFrame->prefs;
+    if (id == "plugins.apart" || id == "plugins.standby") { apart(); if (id == "plugins.standby") fStandby->changed(); }
     fSound->changed(id);
     if (id == "audio.lowMonitor") fArr->engine().reducedLatency(p.flag(id));
     if (id == "export.seedOn") song::fixedSeed = p.flag(id);

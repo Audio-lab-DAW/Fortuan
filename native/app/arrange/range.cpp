@@ -460,7 +460,7 @@ bool ArrTimeline::rangeDown(const PointerEvent& e, SkPoint p) {
   }
   if (z == 1) {  // a clip's own edges and handles come first
     const ArrHit h = hitAt(p);
-    if (h.clip >= 0 && h.zone != ArrHit::Body && h.zone != ArrHit::Lane) return false;
+    if (h.clip >= 0 && h.zone != ArrHit::Body && h.zone != ArrHit::Seam && h.zone != ArrHit::Lane) return false;
   }
   fRangeG = z;
   fB0 = beatAt(p.x());

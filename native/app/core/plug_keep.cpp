@@ -12,6 +12,7 @@
 #include "plugins/pic_keeper.h"
 #include "plugins/preset_keeper.h"
 #include "plugins/plugins.h"
+#include "rest/standby.h"
 #include "song/song.h"
 #include "yoga/Yoga.h"
 
@@ -162,8 +163,19 @@ void AppCore::wirePlugs(bool atStart) {
     return g.all ? "Looking for plug-ins: " + std::to_string(g.done) + " of " + std::to_string(g.all) : "Looking for plug-ins";
   };
   fPlug->watch(this, [this] { fDevices->browser()->scanMoved(); });
+  song::Song::plugPlace = [this](const std::string& path, const std::string& uid, const std::string& name) { return fPlug->place(path, uid, name); };
+  fPlug->onTrouble = [this](const std::string& key, const std::string& k, const std::string& why) {
+    std::string name = "A plug-in", vendor, type;
+    bool inst = false;
+    if (fFaces && fFaces->onName) fFaces->onName(key, name, vendor, inst, type);
+    if (k == "crash") return fUi.notify("plug-trouble", name + " stopped and is loaded again. Everything else goes on", 2, {}, 8);
+    if (k == "back") return fUi.notify("plug-trouble", name + " is back", 1, {}, 4);
+    std::fprintf(stderr, "plug-in %s: %s\n", name.c_str(), why.c_str());
+    fUi.notify("plug-trouble", name + " keeps stopping and stays off", 2, {{"Load Again", [this] { fUi.dropNote("plug-trouble"); fPlug->again(); }}});
+  };
   // A song opened before the first look plays its ARA plug-ins as plain effects: it is not known yet that they are ARA
   fPlug->onList = [this](const plug::ScanList& was) {
+    if (fStandby) fStandby->plugsChanged();
     song::Song* s = fArr->song();
     if (!s || !fPlug->araClips()) return;
     auto ara = [](const plug::ScanList& l, const std::string& path, const std::string& uid) {
@@ -313,6 +325,7 @@ void AppCore::plugBases() {
 void AppCore::unwirePlugs() {
   song::Song::beforeWrite = nullptr;
   song::Song::plugCopied = nullptr;
+  song::Song::plugPlace = nullptr;
   dev::plugLeaves = nullptr;
   dev::setPlugPicText(nullptr);
   if (fPics) fUi.root()->removeChild(fPics);  // before the plug-ins' host it asks

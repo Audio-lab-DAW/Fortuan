@@ -127,13 +127,16 @@ Value songClip(const Value& slot, double at) {
 std::vector<Value> laid(const std::vector<Value>& clips, const Value& slot, double at, const TempoMap& tempo) {
   const double e = at + num(slot.get("len"), 4);
   std::vector<Value> r;
+  std::set<std::string> rgs;  // repeated clips that lost a piece
   for (const Value& c : clips) {
     const double s = num(c.get("start")), end = s + num(c.get("len"), 4);
     if (s >= e - 1e-6 || end <= at + 1e-6) { r.push_back(c); continue; }
+    if (c.find("rg")) rgs.insert(text(c.get("rg")));
     Value l, m;
-    if (s < at - 1e-6) { cutClipBy(c, at - s, l, m, tempo); r.push_back(l); }
-    if (end > e + 1e-6) { cutClipBy(c, e - s, l, m, tempo); r.push_back(m); }
+    if (s < at - 1e-6) { cutRepeatBy(c, at - s, l, m, tempo); r.push_back(l); }
+    if (end > e + 1e-6) { cutRepeatBy(c, e - s, l, m, tempo); r.push_back(m); }
   }
+  settleChains(r, rgs, tempo);
   r.push_back(songClip(slot, at));
   return r;
 }

@@ -4,7 +4,7 @@
 L=/usr/lib/fortuan-system; export GSK_RENDERER=cairo
 secs=120; [ "${1:-}" = ask ] || secs=${1:-120}
 if [ "${1:-}" = ask ]; then
-  zenity --question --no-markup --width=640 --title="Stage check" --ok-label="Start" --cancel-label="Not now" --text="For two minutes this measures how steady the computer is: whether anything keeps the sound waiting, how hot it gets, and whether heat slows it down.
+  zenity --question --no-markup --width=640 --title="Stage check" --ok-label="Start" --cancel-label="Cancel" --text="For two minutes this measures how steady the computer is: whether anything keeps the sound waiting, how hot it gets, and whether heat slows it down.
 
 It tells most while a song plays, with the Zoom and the Push plugged in. Start a song first, then come back here. Fortuan goes on meanwhile." || exit 0
 fi

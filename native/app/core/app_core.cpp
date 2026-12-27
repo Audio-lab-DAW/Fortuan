@@ -53,6 +53,7 @@
 #include "rest/analysis.h"
 #include "rest/rest_util.h"
 #include "rest/rest.h"
+#include "imports/build.h"
 #include "lessons/lessons.h"
 #include "tips/tips_window.h"
 #include "workshop/workshop.h"
@@ -71,6 +72,7 @@
 #include "json.h"
 #include "pf421.h"
 #include "scene.h"
+#include "touchbar/place.h"
 
 namespace fn {
 
@@ -1767,6 +1769,7 @@ void AppCore::showArrangement(bool on) {
 }
 
 bool AppCore::openSong(const std::string& p) {
+  if (imports::isForeign(p)) return rest::openOtherApp(*this, p);  // an Ableton Live Set: a new song made from it
   noteTab();
   for (int i = 0; i < (int)fTabs.size(); ++i) {  // open already: its tab (an unchanged one on screen is read again)
     if (fTabs[i].path != p || p.empty()) continue;
@@ -1960,6 +1963,8 @@ void AppCore::setTouchBar(std::unique_ptr<tbar::Strip> s) {
   if (!s) return;
   tbar::App a;
   a.arr = fArr;
+  a.m = fCtlModel.get();
+  a.place = [p = std::make_shared<tbar::Place>(*this)] { return p->now(); };
   a.recording = [this] { return fFiles2 && fFiles2->recording(); };
   a.volume = [this] { return fSound ? fSound->volume().v : 1.0; };
   a.setVolume = [this](double v) { if (fSound) fSound->setVolume(v); };

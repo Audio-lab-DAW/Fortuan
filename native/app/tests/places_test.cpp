@@ -26,6 +26,7 @@
 #include "platform/fontmgr.h"
 #include "song/engine.h"
 #include "song/song.h"
+#include "tests/als_fixture.h"
 
 namespace fs = std::filesystem;
 using namespace fn;
@@ -929,6 +930,58 @@ void look(const std::string& out, const std::string& theirs) {
   shot("window-samples-tree");
 }
 
+// ---- a project of another app (an Ableton Live Set) in the Files tab: it is a song like the others
+void otherApp(const std::string& out) {
+  const fs::path disk = fs::absolute(fs::path(out) / "live");
+  fs::remove_all(disk);
+  alsfix::project(disk / "Test Project");
+  App a(out, out + "/here.421");
+  FilesPage* P = a.page();
+  a.app->devicesDock()->openBrowser(true);
+  a.settle();
+  a.press("Files");
+  P->showPlace(disk.string());
+  a.read();
+  a.fold("Test Project");
+  check(a.row("test set", FilesPage::Song) >= 0, "an Ableton Live Set stands in the folder as a song");
+  if (a.row("test set", FilesPage::Song) < 0) return;
+  a.fold("test set");
+  {
+    const auto R = P->rows();
+    const int s = a.row("test set");
+    std::string t;
+    for (size_t i = (size_t)s + 1; i < R.size() && R[i].kind == FilesPage::Track; ++i) t += R[i].name + "/" + std::to_string(R[i].depth - R[(size_t)s].depth) + " ";
+    check(t == "Keys/1 Band/1 Tone/2 A-Reverb/1 ", "it folds open into its tracks: " + t);
+    check(R[(size_t)s].info.find("120 BPM") != std::string::npos, "and says its tempo: " + R[(size_t)s].info);
+    if (a.row("Keys") >= 0) check(R[(size_t)a.row("Keys")].info.find("1 clip") != std::string::npos, "a track says what it holds: " + R[(size_t)a.row("Keys")].info);
+  }
+  a.png("40-live-set-open.png");
+  const size_t n0 = a.song()->tracks.size();
+  const std::string mark = a.drag(a.row("Keys", FilesPage::Track), a.spot(1, 0.1f, 6), "41-live-track-drag.png");
+  check(mark.find("Keys") != std::string::npos, "its track is dragged like a song's: " + mark);
+  check(a.song()->tracks.size() == n0 + 1 && a.song()->tracks[1].name == "Keys", "Keys came into the open song: " + a.names());
+  if (a.song()->tracks.size() == n0 + 1) {
+    const song::Track& t = a.song()->tracks[1];
+    check(t.clips.size() == 2 && t.clips[0].notes.size() == 4 && t.fx.size() == 2 && std::fabs(t.vol - 0.5) < 1e-6, "with its notes, its two effects and its level");
+  }
+  a.png("42-live-track-came.png");
+  const size_t n1 = a.song()->tracks.size();
+  a.drag(a.row("Band", FilesPage::Track), a.spot(1, 0.9f, 6));
+  check(a.song()->tracks.size() == n1 + 2, "the group brings its track with the recording: " + a.names());
+  for (auto& t : a.song()->tracks)
+    if (t.name == "Tone") check(t.clips.size() == 1 && !t.clips[0].buf.empty() && !a.song()->wavPath(t.clips[0].buf).empty(), "the recording is inside this song now");
+  // opened: a new song, and a window that says how close it came
+  a.click(a.at(a.row("test set")), 1);
+  check(a.find("Open this song") != nullptr, "its menu opens it");
+  a.pick("Open this song");
+  a.settle(0.5);
+  check(a.song()->tracks.size() == 4 && a.song()->tracks[0].name == "Keys" && a.song()->path.empty(), "it opens as a new song with its four tracks: " + a.names());
+  bool said = false;
+  for (ui::View* l : a.app->ui().layers()) said = said || a.in(l, "OK") != nullptr;
+  check(said, "a window says what came along and what did not");
+  a.png("43-live-set-opened.png");
+}
+
 int main(int argc, char** argv) {
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   std::string out = "places-out";
@@ -939,6 +992,7 @@ int main(int argc, char** argv) {
   fs::remove_all(out + "/state");
   fs::create_directories(out + "/state");
   whole(out);
+  otherApp(out);
   {
     App v(out, out + "/here.421");
     v.app->devicesDock()->openBrowser(true);

@@ -3,6 +3,7 @@
 #define FN_APP_VERSION "@PROJECT_VERSION@"
 #define FN_DAW_VERSION "@_dawv@"
 #define FN_BUILD_NUMBER "@FN_BUILD_NUMBER@"
+#define FN_ICON_ID "@_iconid@"  // changes with res/icon/ (frame/icon_refresh.h)
 #define FN_APP_PLATFORM "@_plat@"
 // the version resource of the Windows program (platform/win/app.rc): 1.837 build 779 = 1,837,779,0
 #define FN_RC_VERSION @_rcv@

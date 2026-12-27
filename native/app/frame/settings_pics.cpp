@@ -805,6 +805,8 @@ const std::map<std::string, Entry>& table() {
       {"look.nightTheme", {"", [](const P& p) { p.moon(0, 0, 8.5f, p.hi); }}},
       {"comfort.nightFrom", {"", [](const P& p) { p.moon(-6, 0, 8, p.hi); p.arrow(6, 0, 16, 0, p.acc, 3.4f, 1.6f); }}},
       {"comfort.nightTo", {"", [](const P& p) { p.arrow(-17, 0, -7, 0, p.acc, 3.4f, 1.6f); p.moon(5, 0, 8, p.hi); }}},
+      {"plugins.standby", {"Keep recordings", [](const P& p) { p.ring(0, 0, 9, p.hi, 1.5f); p.ring(0, 0, 3.5f, p.acc, 3); }}},
+      {"plugins.apart", {"Keep apart", [](const P& p) { p.ring(-8, 0, 6, p.hi, 1.5f); p.ring(8, 0, 6, p.acc, 1.5f); }}},
       {"plugins.scanAtStart", {"Look at each start", [](const P& p) { p.magnifier(-6, -2, 7, p.hi); p.turn(11, -3, 5, p.acc); }}},
       {"plugins.windowsFollow", {"Window follows track", [](const P& p) { p.box(-17, -8, 13, 5, p.lo, 1.5f); p.box(-17, -1, 13, 5, p.trk, 1.5f); p.arrow(-2, 1.5f, 4, 1.5f, p.acc, 2.8f); p.box(6, -7, 12, 15, p.face, 2); p.box(6, -7, 12, 3.6f, p.acc, 1.5f); }}},
       {"plugins.everyFormat", {"Every format", [](const P& p) { for (int i = 0; i < 3; ++i) p.box(-16 + i * 5, -9 + i * 4, 20, 9, i == 2 ? p.acc : i ? p.face : p.dim(p.lo, 0.5f), 2); }}},

@@ -35,6 +35,12 @@ def star4(x, y, r, w=0.16):
     return (f"M{x:g} {y-r:g}C{x+k:g} {y-k*2.4:g} {x+k*2.4:g} {y-k:g} {x+r:g} {y:g}C{x+k*2.4:g} {y+k:g} {x+k:g} {y+k*2.4:g} {x:g} {y+r:g}"
             f"C{x-k:g} {y+k*2.4:g} {x-k*2.4:g} {y+k:g} {x-r:g} {y:g}C{x-k*2.4:g} {y-k:g} {x-k:g} {y-k*2.4:g} {x:g} {y-r:g}Z")
 
+def line(pts):
+    return "".join(("L" if i else "M") + f"{x:.2f} {y:.2f}" for i, (x, y) in enumerate(pts))
+
+def curve(f, x0, x1, n):  # y = f(0..1) from x0 to x1
+    return [(x0 + (x1 - x0) * i / n, f(i / n)) for i in range(n + 1)]
+
 E = []  # (type, name, hue, accent colour, layers, plate)
 # plate: every instrument is its own brand, so the grounds differ: "dark" = nearly black in the hue with the mark in
 # light, "solid" = the brand colour with a white mark, "light" = a warm white with the mark in the dark brand colour
@@ -95,41 +101,64 @@ emblem("bball", "Bounce", "#4a94ff", "#ffe27a", glow(),
        ("S2.6", "M8 33Q16 -5 24 33Q31 8 38 33Q43.5 17 49 33Q52.5 25 56 33"),
        ("Ga@.6", circ(16, 12, 9)),
        ("Fa", circ(16, 12, 4)))
-# Ballistic: a faceted dart, lit from above, with its vapour trail
-emblem("venom", "Ballistic", "#7c5cff", "#ff4d6d", glow(.55, 32, 17, 36, 20),
-       ("Ga@.55", ell(18, 20, 16, 7)),
-       ("F", "M11 8L62 20L27 20Z"),
-       ("Fh@.75", "M11 32L62 20L27 20Z"),
-       ("S1.6a", "M5 20H21"),
-       ("S1.4a@.6", "M3 14.5H12M3 25.5H12"))
+# Ballistic: a table of waves, one of them being read (Ilja, 26 Dec 2026: the logo shows the wavetables, not the name)
+def wave_table(n=5, w=36, lit=1):
+    def cycle(p, lean):  # one cycle: a sine that leans over into a saw as lean goes to 1
+        k = .25 * (1 - .62 * lean)
+        q = p * .25 / k if p < k else .25 + (p - k) * .5 / (1 - 2 * k) if p < 1 - k else .75 + (p - 1 + k) * .25 / k
+        return math.sin(2 * math.pi * q)
+    at = lambda i, x: 30 - 5 * i - 6.6 * cycle((x - 6 - 5 * i) / w, 1 - i / (n - 1))
+    out = []
+    for i in range(n - 1, -1, -1):  # from the back; what stands behind a nearer wave is left out, so no cut-outs are needed
+        parts, run = [], []
+        for x, y in curve(lambda p: at(i, 6 + 5 * i + w * p), 6 + 5 * i, 6 + 5 * i + w, 72):
+            hid = any(6 + 5 * j <= x <= 6 + 5 * j + w and -.6 < y - at(j, x) < 5 for j in range(i))
+            if hid and len(run) > 1: parts.append(run)
+            if hid: run = []
+            else: run.append((x, y))
+        if len(run) > 1: parts.append(run)
+        out.append(("S3.4a" if i == lit else "S2.3" if i < lit else "S2.3h", "".join(map(line, parts))))
+    return out
+emblem("venom", "Ballistic", "#7c5cff", "#ff4d6d", glow(.55, 32, 17, 36, 20), *wave_table())
 
 # ---------------------------------------------------------------------------------------------- Bass & acid (greens)
 emblem("sub", "Sub bass", "#0f9d6b", "#c8ffe4", glow(),
        ("S5", "M9 20C16 1 27 1 34 20S52 39 59 20"), plate="solid")
+# a square wave with the corners a filter takes off
 emblem("bass", "Square bass", "#3ecf6a", "#d7ff5e", glow(.45),
-       ("S2.8", rrect(20, 6, 28, 28, 4)),
-       ("Ga@.6", circ(34, 20, 13)),
-       ("Fa", rrect(28.5, 14.5, 11, 11, 2)))
+       ("S4.6", "M6 30H12V13Q12 9 16 9H23Q27 9 27 13V27Q27 31 31 31H38Q42 31 42 27V13Q42 9 46 9H53Q57 9 57 13V30H62"))
 emblem("reese", "Reese bass", "#0e8f8f", "#7ac70c", glow(.45),
        ("S2.6", circ(27, 20, 11) + circ(41, 20, 11)),
        ("Ga@.6", circ(34, 20, 12)),
        ("Fa", "M34 11.5A11 11 0 0 1 34 28.5A11 11 0 0 1 34 11.5Z"), plate="light")
+# a 303 line: steps, and the slide into the accent
 emblem("acid", "Acid", "#a6e22e", "#f6ffc2", glow(.5),
-       ("F", "M34 2C40 12 48 19 48 26A14 12.5 0 0 1 20 26C20 19 28 12 34 2Z"),
-       ("S2.6k", "M25.5 26l3.4 -5l5.1 9l5.1 -9l3.4 5"))
+       ("F", rrect(4, 26, 10, 7, 1.5) + rrect(43, 26, 9, 7, 1.5) + rrect(55, 17, 9, 7, 1.5)),
+       ("S7a", "M21 29.5C31 29.5 26 9 36 9"))
+# two vowels: the peaks of the mouth now, and behind them the ones it comes from
+def vowel(peaks, w):
+    return curve(lambda p: 35 - sum(a * math.exp(-((p - q) / w) ** 2) for q, a in peaks), 5, 63, 70)
 emblem("growl", "Growl", "#35c860", "#ffef5a", glow(.45),
-       ("F", "M9 6H59L53.5 17L47 8L40.5 17L34 8L27.5 17L21 8L14.5 17Z"),
-       ("Fa", "M9 34H59L56 24L50 32L44 23L37.5 32L30.5 23L24 32L18 23L12 28Z"))
+       ("Fh@.55", line(vowel([(.2, 17), (.42, 15), (.72, 9)], .075) + [(63, 35), (5, 35)]) + "Z"),
+       ("S2.8", line(vowel([(.3, 28), (.62, 23), (.86, 13)], .07))),
+       ("Fa", circ(22.4, 7, 2.8) + circ(41, 12, 2.8) + circ(54.9, 22, 2.8)))
 emblem("sbass", "Sub", "#16c79a", "#7dffc3", glow(.45),
        ("Ga@.55", ell(14.5, 20, 11, 19)),
        ("Fa", rrect(11.5, 5, 6, 30, 2)),
        ("F", rrect(22, 17, 5.5, 18, 2) + rrect(32, 23, 5.5, 12, 2) + rrect(42, 27, 5.5, 8, 2) + rrect(52, 30.5, 4.5, 4.5, 2)))
+# the ladder filter that snaps shut on every note
+def ladder(fc):
+    return curve(lambda p: 33 - 15 * math.exp(-((p - fc) / .055) ** 2) - 14 / (1 + (p / (fc + .05)) ** 14), 7, 61, 60)
 emblem("psyb", "Psy Bass", "#00875a", "#e0a800", glow(.5),
-       ("S2.6", "M34 20a2.5 2.5 0 0 1 5 0a5 5 0 0 1 -10 0a7.5 7.5 0 0 1 15 0a10 10 0 0 1 -20 0a12.5 12.5 0 0 1 25 0"),
-       ("Fa", circ(34, 20, 2)), plate="light")
+       ("S2@.3", line(ladder(.72))), ("S2.4@.6", line(ladder(.48))),
+       ("Fa", line(ladder(.24) + [(61, 34), (7, 34)]) + "Z"),
+       ("S3", line(ladder(.24))), plate="light")
+# Fractal: a row of pulses, one level per step, the same pattern inside itself (how often 2 divides the step)
+def pulse(i):
+    return ((i & -i).bit_length(), rrect(4.6 + (i - 1) * 4, 35 - PULSE[(i & -i).bit_length() - 1], 2.8, PULSE[(i & -i).bit_length() - 1], .5))
+PULSE = (6, 12, 20, 31)
 emblem("crk", "Fractal", "#52d273", "#eaffd0", glow(.5),
-       ("F", "M34 4L53 35H15Z"),
-       ("Fk", "M24.5 19.5H43.5L34 35ZM29.25 11.75H38.75L34 19.5ZM19.75 27.25H29.25L24.5 35ZM38.75 27.25H48.25L43.5 35Z"))
+       *((st, "".join(d for lv, d in map(pulse, range(1, 16)) if lv == n)) for n, st in ((1, "Fh"), (2, "F@.8"), (3, "F"), (4, "Fa"))))
 # Proxima Centauri: the red dwarf with its flare, a planet crossing in front, in Quasar's manner
 emblem("acen", "Proxima Centauri", "#ff5a36", "#ffd9a8",
        ("Gh@.75", ell(30, 20, 34, 19)),
@@ -151,11 +180,11 @@ emblem("perc", "Percussion", "#ff7a3d", "#fff1c9", glow(.45),
        ("S2.6", "M54 5L39.5 16.5"),
        ("Ga@.6", circ(37, 18.5, 10)),
        ("Fa", circ(37, 18.5, 4.6)))
+# the hit, and the pitch that falls after it
 emblem("kick", "Kick designer", "#c2255c", "#ffd43b", glow(.4),
-       ("S3", circ(34, 20, 14.5)),
-       ("S1.6h@.8", circ(34, 20, 9)),
-       ("Ga@.7", circ(34, 20, 10)),
-       ("Fa", circ(34, 20, 4.2)), plate="solid")
+       ("S3.2", line(curve(lambda p: 20 - 15.5 * math.exp(-1.5 * p) * min(1, p * 30)
+                           * math.sin(2 * math.pi * (4.6 * (1 - math.exp(-3.1 * p)) + .55 * p)), 6, 62, 220))),
+       ("Fa", circ(6, 20, 3.4)), plate="solid")
 emblem("zsnare", "Snare designer", "#ff6248", "#fff3bf", glow(.45),
        ("S2.8", circ(34, 20, 14.5)),
        ("S2.2a", "M23 20l2.75 -5l5.5 10l5.5 -10l5.5 10l2.75 -5"))
@@ -198,10 +227,14 @@ emblem("etrum", "Electrum", "#b08a24", "#dfe6ee", glow(.4),   # two coins, one g
        ("F", circ(26, 20, 13)),
        ("Fa@.9", circ(43, 20, 13)),
        ("S1.6@.6", circ(26, 20, 9.4)), ("S1.6@.6", circ(43, 20, 9.4)))
-emblem("bfly", "Butterfly", "#b8407c", "#ffd3ea", glow(.4),   # the two wings of the weather model
-       ("Fa@.35", "M34 27C27 10 9 4 7 14C5 23 20 30 34 27ZM34 27C41 10 59 4 61 14C63 23 48 30 34 27Z"),
-       ("S1.7", "M34 27C27 10 9 4 7 14C5 23 20 30 34 27C46 24 57 21 55 14C53 8 41 12 34 27C29 34 18 35 17 30C16 25 27 25 34 27C41 29 50 33 52 28C53 24 42 23 34 27"),
-       ("F", "M31.6 27a2.4 2.4 0 1 0 4.8 0a2.4 2.4 0 1 0-4.8 0Z"))
+# the path of the weather model itself (Lorenz), and the point that flies along it
+def lorenz():
+    x, y, z, out = 1., 1., 20., []
+    for i in range(5200):
+        x, y, z = x + .03 * (y - x), y + .003 * (x * (28 - z) - y), z + .003 * (x * y - 8 / 3 * z)
+        if i > 1500 and i % 7 == 0: out.append((34 + x * 1.42, 39 - z * .78))
+    return out
+emblem("bfly", "Butterfly", "#b8407c", "#ffd3ea", glow(.4), ("S1.1", line(lorenz())), ("Fa", circ(*(round(v, 2) for v in lorenz()[-1]), 3)))
 emblem("thrt", "Throat", "#a83c34", "#ffc9b4", glow(.4),   # an open mouth, the tongue in it, and what it says
        ("F@.95", "M8 20C14 8 24 7 29 11C34 7 44 8 50 20C44 34 36 37 29 37C22 37 14 34 8 20ZM14 20C20 26 24 28 29 28C34 28 38 26 44 20C38 15 34 15 29 17C24 15 20 15 14 20Z"),
        ("Fa", "M19 23.4C22 20.6 26 20 29 21.4C32 20 36 20.6 39 23.4C36 26.6 33 28 29 28C25 28 22 26.6 19 23.4Z"),
@@ -318,11 +351,6 @@ ticks = lambda x, y, r0, r1, n, a0=0: "".join(
 dots = lambda pts, r: "".join(circ(x, y, r) for (x, y) in pts)
 
 detail("pad", ("S1h@.8", "M4 32H64"), ("S1@.5", "M6 32Q34 -8 62 32M16 32Q34 5 52 32"), at=END)
-detail("venom", ("S1@.9", "M11 8L62 20"), ("S1k@.5", "M27 20H62"), at=END)
-t3 = lambda x, y, w: f"M{x:g} {y:g}h{w:g}l{-w / 2:g} {w * 31 / 38:.3f}Z"  # a small triangle, point down
-detail("crk", ("Fk", "".join(t3(x, y, 4.75) for (x, y) in (
-    (31.625, 7.875), (26.875, 15.625), (36.375, 15.625), (22.125, 23.375), (41.125, 23.375),
-    (17.375, 31.125), (26.875, 31.125), (36.375, 31.125), (45.875, 31.125)))), at=END)
 detail("zsnare", ("S1.6h", ticks(34, 20, 16.5, 18.8, 10, math.pi / 10)), ("S1h@.7", circ(34, 20, 11.5)))
 detail("zhat", ("S1k@.45", "M15 15.6Q34 8 53 15.6M24 15.9Q34 12 44 15.9M15 23.4Q34 31 53 23.4M24 23.1Q34 27 44 23.1"), at=END)
 detail("ztom", ("S1.3h", "M20 18.5V31.5M27 19.5V33M34 19.8V33.4M41 19.5V33M48 18.5V31.5"), ("S1h@.8", "M14 16.5A20 6.5 0 0 0 54 16.5"), at=2)

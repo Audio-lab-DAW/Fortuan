@@ -89,6 +89,7 @@ static void startEngine() {
             std::this_thread::sleep_for(std::chrono::milliseconds(250));
 #ifdef AL_WITH_VST3
             if (E.latRun.load()) for (const std::string& l : vst3AraPump(true)) say(l);   // task ARA: analysis progress, changed edits, the plug-in's Play/Stop (nothing without an ARA plug-in)
+            if (E.latRun.load()) for (const std::string& l : vst3Revive()) say(l);   // plug-ins whose process ended
 #endif
             std::lock_guard<std::mutex> g(E.cmdM);
             if (E.latRun.load()) lowTick(false);
@@ -405,6 +406,7 @@ static bool commandLine(const std::string& line) {
     else if (c == "plugrenew") {   // task NB RL1: 'Try again' on the device panel: the plug-in is switched off and on again
         bounceYield();   // task W1-E
         if (exporting()) say(re + "\"ok\":false,\"error\":\"an export is running: try again when it is done\"}");
+        else if (vst3IsDead(m.str("key"))) say(re + vst3Renew(m.str("key")) + "}");   // comes back in place, the song goes on
         else { const int was = E.source.load(); quiesce(); const std::string r = vst3Renew(m.str("key")); E.source = was; say(re + r + "}"); }
     }
     else if (c == "plugparams") say(re + vst3ParamsJson(m.str("key")) + "}");   // task VRC (alengine 1.55): the device panel's parameters and presets

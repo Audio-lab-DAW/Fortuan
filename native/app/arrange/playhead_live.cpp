@@ -109,8 +109,7 @@ void ArrangeScreen::phAction(int i) {
       std::vector<std::string> ids = selected();
       if (ids.empty() && selTrack >= 0 && selTrack < (int)S->tracks.size())
         for (const song::Clip& c : S->tracks[(size_t)selTrack].clips) ids.push_back(c.id);
-      if (S->splitClips(ids, b)) edited();
-      else hNotify("Nothing to split here. Select the clips or their track first.", 0);
+      if (!splitAt(ids, b)) hNotify("Nothing to split here. Select the clips or their track first.", 0);
       break;
     }
     case 1: addSectionAt(b); break;

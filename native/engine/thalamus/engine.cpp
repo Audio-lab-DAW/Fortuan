@@ -650,6 +650,7 @@ static SyncOutRing NPS;
 #include "../../host/ctl_params.h"   // task NB P1F: pitch bend and mod wheel by title
 #ifdef AL_WITH_VST3
 #include "../plug/vst3_nodes.h"   // task NB, N4
+#include "../plug/apart.h"
 #include "../plug/plug_snap.h"
 #include "../plug/plug_ui.h"      // task NB, VST3 part 3: the plug-ins' windows
 #endif
@@ -778,6 +779,13 @@ void pumpWindows(int ms) {
     plugUiPump(ms);
 #else
     std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+#endif
+}
+void pluginsApart(bool on) {
+#ifdef AL_WITH_VST3
+    apartSet(on);
+#else
+    (void)on;
 #endif
 }
 void pluginsOff(bool off) {

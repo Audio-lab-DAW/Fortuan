@@ -9,6 +9,8 @@
 #include "plug_ui.h"
 #include "plug_snap.h"
 #include "ara_link.h"   // task ARA stage 2
+#include "apart.h"
+#include "../core/np_sg_out.h"   // quiet(): this thread renders, it does not play
 #include "../../common/json.h"
 #include "../../host/plugin_api.h"
 #include "../../host/live_tools.h"   // task VRC: EventKind
@@ -101,6 +103,14 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
     const double open = spec["open"].num(0);
     if (tAhead && it != gCache.end() && !it->second.ahead) { tClash = true; err = "the song that plays uses the same plug-in"; return nullptr; }   // (a copy of the song: its plug-ins have the same names)
     std::vector<uint8_t> carry;   // the settings of an instance that has to be made again (another sample rate), or of the one this is a copy of
+    if (it != gCache.end() && it->second.p->dead()) {   // its process ended: made again, with the settings it was last read with
+        std::shared_ptr<PluginInstance> old = it->second.p;
+        if (st.empty()) b64dec(it->second.stateApplied, carry);
+        gLog.push_back(plugLabel(spec) + " " + old->runState().why + ", loaded again");
+        gCache.erase(it); it = gCache.end();
+        bool was = false; plugUiSync([&] { was = plugUiClose(key); old.reset(); });
+        if (was) vpwSayClosed(key);
+    }
     if (it != gCache.end() && (it->second.path != path || it->second.uid != uid || it->second.sr != sr || it->second.araWanted != wantAra ||
                               (open > 0 && it->second.open > 0 && it->second.open != open && st.empty()))) {   // (another song, where it was never touched)
         std::shared_ptr<PluginInstance> old = it->second.p; std::shared_ptr<AraLink> oldL = it->second.link;
@@ -120,7 +130,8 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
         plugUiSync([&] {
             // whoever lets go of it last (a track of the graph before, on the engine's own thread), the plug-in itself always
             // ends on the main thread: Melodyne crashed when it was ended elsewhere while it still analysed
-            if (auto made = F->create(info, err)) p = std::shared_ptr<PluginInstance>(made.release(), plugUiDelete<PluginInstance>);
+            // in the process of its maker's plug-ins, where that is switched on; ARA shares memory with the host and stays inside
+            if (auto made = apartOn() && !wantAra ? apartCreate(info, spec["maker"].str(), err) : F->create(info, err)) p = std::shared_ptr<PluginInstance>(made.release(), plugUiDelete<PluginInstance>);
             // task ARA stage 2: bound to its ARA document before it is switched on (ARA's rule); refused: a plain VST3 effect
             if (p && wantAra) { link = AraLink::make(p, plugLabel(spec), araWhy); }
             if (p) started = p->prepare(sr, kMaxBlockPlug, false, err);
@@ -142,7 +153,7 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
             const std::string k = key;
             *it->second.setAt = steadyMs();
             e.p->setEventSink([k, touched = it->second.touched, setAt = it->second.setAt](uint32_t kind, uint32_t arg) {
-                const char* w = kind == evGestureBegin ? "begin" : kind == evGestureEnd ? "end" : kind == evRestart ? "restart" : kind == evPresetLoaded ? "preset" : kind == evStateSet ? "state" : nullptr;
+                const char* w = kind == evGestureBegin ? "begin" : kind == evGestureEnd ? "end" : kind == evRestart ? "restart" : kind == evPresetLoaded ? "preset" : kind == evStateSet ? "state" : kind == evCrashed ? "crash" : nullptr;
                 if (!w) return;
                 if (kind == evGestureBegin || kind == evGestureEnd || kind == evPresetLoaded) *touched = true;
                 std::function<void(const std::string&)> out; { std::lock_guard<std::mutex> g(vrcOutM); out = vrcOut; }
@@ -198,6 +209,7 @@ public:
     void setJson(const JValue& o) override { set("og", o["og"].num(0)); }   // the device's Gain; the rest is the plug-in's own
     const void* shared() const override { return p_.get(); }
     int latency() const override { return p_->latencySamples(); }
+    bool failed() const override { return p_->stuck(); }
     void songPos(long frame, double beat0) override { at_ = frame; beat0_ = beat0; song_ = true; }
     // task NB, live notes: controllers go to the plug-in (its IMidiMapping); sustain too, when the plug-in maps it
     bool control(int kind, int num, double v) override {
@@ -215,7 +227,7 @@ protected:
     }
     void renderSpan(float* L, float* R, int n) override {
         float* out[2] = {L, R};
-        ProcessContext c; c.sampleRate = sr_; c.tempo = bpm_;
+        ProcessContext c; c.sampleRate = sr_; c.tempo = bpm_; c.offline = npsg::quiet();
         c.playing = RenderContext::rolling() && song_;   // where the song is: a plug-in's own arpeggiator or synced LFO sits on its bars
         c.samplePos = c.playing ? at_ : pos_;
         if (c.playing) c.beat = beat0_ + (double)at_ * bpm_ / 60 / sr_;
@@ -253,6 +265,7 @@ public:
         if (const long long id = plugParamId(e.first); id >= 0) p_->automate((uint32_t)id, v);
     }
     bool worklet() const override { return false; }
+    bool failed() const override { return p_->stuck(); }
     int addedLatency() const override { return p_->latencySamples(); }
     int maxAddedLatency() const override { return p_->latencySamples(); }
     int lookAhead() const override { return p_->latencySamples(); }
@@ -262,7 +275,7 @@ public:
         if (n > kMaxBlockPlug) n = kMaxBlockPlug;
         const float* in[2] = {L, monoIn ? L : R};
         float* out[2] = {oL, oR};
-        ProcessContext c; c.sampleRate = sr; c.samplePos = pos_;
+        ProcessContext c; c.sampleRate = sr; c.samplePos = pos_; c.offline = npsg::quiet();
         if (const double b = double(ctx_.bpm); b > 1) c.tempo = b;   // the song's own tempo at this block
         c.playing = RenderContext::rolling();
         if (c.playing) { const double f = ctx_.currentFrame; c.samplePos = (int64_t)std::llround(f); c.beat = double(ctx_.beat0) + f * c.tempo / 60 / sr; }
@@ -505,11 +518,46 @@ std::string vst3Renew(const std::string& key) {
         if (it == gCache.end()) return "\"ok\":false,\"key\":" + jstr(key) + ",\"error\":" + jstr("this plug-in is not in the engine's project");
         p = it->second.p; sr = it->second.sr;
     }
+    if (p->dead()) {   // it ran in a process that ended: loaded again
+        const auto said = vst3Revive(key); const bool back = !p->dead();
+        return std::string("\"ok\":") + (back ? "true" : "false") + ",\"key\":" + jstr(key) + (back ? "" : ",\"error\":" + jstr(p->runState().why));
+    }
     std::string err; bool ok = false;
     { BusyMark bm; plugUiSync([&] { ok = p->prepare(sr, kMaxBlockPlug, false, err); }); }
     const PluginInstance::RunState r = p->runState();
     { std::lock_guard<std::mutex> g(gM); gLog.push_back(std::string(ok ? "set up again " : "could not set up again ") + p->info().name + " (" + key + ")" + (ok ? "" : ": " + err)); }
     return std::string("\"ok\":") + (ok ? "true" : "false") + ",\"key\":" + jstr(key) + ",\"active\":" + (r.active ? "true" : "false") + ",\"processing\":" + (r.processing ? "true" : "false") + (ok ? "" : ",\"error\":" + jstr(err));
+}
+
+// Plug-ins kept apart: the ones whose process ended come back by themselves, in place, while the song plays (no lock is held while
+// they load). One that ends again within half a minute waits for a hand (plugrenew).
+std::vector<std::string> vst3Revive(const std::string& key) {
+    struct D { std::string key, name; std::shared_ptr<PluginInstance> p; std::vector<uint8_t> state; };
+    static std::map<std::string, long long> last;   // gM
+    std::vector<D> all; std::vector<std::string> say;
+    {
+        std::lock_guard<std::mutex> g(gM);
+        for (auto& kv : gCache) {
+            if ((!key.empty() && kv.first != key) || !kv.second.p->dead()) continue;
+            const auto was = last.find(kv.first);
+            if (key.empty() && was != last.end() && (was->second < 0 || steadyMs() - was->second < 30000)) {
+                if (was->second >= 0) { was->second = -1; say.push_back("{\"ev\":\"plug\",\"key\":" + jstr(kv.first) + ",\"k\":\"gone\",\"why\":" + jstr(kv.second.p->runState().why) + "}"); }
+                continue;
+            }
+            D d{kv.first, kv.second.p->info().name, kv.second.p, {}}; b64dec(kv.second.stateApplied, d.state); all.push_back(std::move(d));
+        }
+    }
+    for (D& d : all) {
+        bool shown = false; std::string err; plugUiSync([&] { shown = plugUiClose(d.key); });
+        if (shown) vpwSayClosed(d.key);
+        const std::string why = d.p->runState().why;
+        const bool ok = d.p->revive(d.state, err);
+        std::lock_guard<std::mutex> g(gM);
+        last[d.key] = ok ? steadyMs() : -1;
+        gLog.push_back(d.name + " (" + d.key + ") " + why + (ok ? ", loaded again" : ", could not be loaded again: " + err));
+        say.push_back("{\"ev\":\"plug\",\"key\":" + jstr(d.key) + ",\"k\":\"" + (ok ? "back" : "gone") + "\",\"why\":" + jstr(ok ? why : err) + "}");
+    }
+    return say;
 }
 
 // task NB RL1: keys of the plug-ins that asked to be reloaded (restartComponent kReloadComponent) since the last call
@@ -519,6 +567,7 @@ std::vector<std::string> vst3TakeReload() {
     for (auto& kv : gCache) if (kv.second.p->takeReloadAsked()) k.push_back(kv.first);
     return k;
 }
+bool vst3IsDead(const std::string& key) { std::lock_guard<std::mutex> g(gM); const auto it = gCache.find(key); return it != gCache.end() && it->second.p->dead(); }
 int vst3Count() { std::lock_guard<std::mutex> g(gM); return (int)gCache.size(); }
 
 // the scan: every file in a separate process (this same program with --al-scan-one), so a bad plug-in cannot take the
@@ -641,7 +690,7 @@ std::string vst3TakeLatencyJson() {
     return n ? "[" + s + "]" : std::string();
 }
 
-bool vst3ScannerChild(int argc, char** argv, int& code) { return scannerChildMain(argc, argv, code) || plugShotChild(argc, argv, code) || plugPresetsChild(argc, argv, code); }
+bool vst3ScannerChild(int argc, char** argv, int& code) { return scannerChildMain(argc, argv, code) || apartChild(argc, argv, code) || plugShotChild(argc, argv, code) || plugPresetsChild(argc, argv, code); }
 
 
 // ===== task VRC (alengine 1.55, Ilja 16 Dec: Bitwig-style VST devices): the plug-in's parameters and presets on the device
