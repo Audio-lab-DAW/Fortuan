@@ -299,7 +299,13 @@ struct AutoFilter : Processor {
     double ph = 0, rate = .5, beats = 0, envF = -1, lastCents = 0, dsm = 0, dsk = 0; int shape = 0; bool dirty = true, firstPh = true;
     explicit AutoFilter(RenderContext& c) : cx(c), core(c.sampleRate) { vfilt::Curves::get(); la.setTime(8, c.sampleRate); ea.setTime(8, c.sampleRate); det.assign(4096, 0); dsk = std::exp(-1 / (0.002 * c.sampleRate)); }
     void set(const JValue& np) override { Processor::set(np); dirty = true; }
-    bool runsOnSilence() const override { return true; }   // the comb rings on, and a synced LFO keeps its place
+    bool runsOnSilence() const override { return true; }   // the comb rings on
+    double tailSleepSec() const override { return 3; }
+    void woke(double frames) override {   // the LFO stands where it would be, and what glides has run for 40 ms
+        static const float zero[256] = {}; float l[256], r[256]; const double inc = step(), w = std::min(frames, 2048.0), q = ph + (frames - w) * inc;
+        place(q - std::floor(q)); if (beats > 0) { const double b = ph - w * inc; ph = b - std::floor(b); }
+        for (int left = (int)w; left > 0; left -= 256) run(zero, zero, l, r, std::min(left, 256), inc);
+    }
     void targets() {
         const std::string ty = strOf(p, "type", "lp24");
         static const struct { const char* k; int m, md; } T[] = {{"lp12", Svf12, LP}, {"lp24", Svf24, LP}, {"hp12", Svf12, HP}, {"hp24", Svf24, HP}, {"bp", Svf12, BP},
@@ -333,15 +339,19 @@ struct AutoFilter : Processor {
     }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         if (dirty) { targets(); dirty = false; }
-        const double sr = cx.sampleRate;
         if ((int)det.size() < n) det.assign(n, 0);   // only for calls longer than 4096 (offline renders)
-        const double bpm = std::max(20.0, double(cx.bpm));
-        if (beats > 0) {   // synced: the phase is the song position over the note length
-            const double b = double(cx.beat0) + ((double)cx.currentFrame) / sr * bpm / 60;
-            ph = b / beats - std::floor(b / beats);
-        } else if (firstPh) ph = std::fmod(cx.currentTime() * rate, 1.0);
+        place(firstPh ? std::fmod(cx.currentTime() * rate, 1.0) : ph);
         firstPh = false;
-        const double inc = beats > 0 ? bpm / 60 / beats / sr : rate / sr;
+        run(L, R, oL, oR, n, step());
+    }
+    double bpm() const { return std::max(20.0, double(cx.bpm)); }
+    double step() const { return beats > 0 ? bpm() / 60 / beats / cx.sampleRate : rate / cx.sampleRate; }
+    void place(double own) {   // synced: the phase is the song position over the note length
+        if (beats <= 0) { ph = own; return; }
+        const double b = double(cx.beat0) + ((double)cx.currentFrame) / cx.sampleRate * bpm() / 60;
+        ph = b / beats - std::floor(b / beats);
+    }
+    void run(const float* L, const float* R, float* oL, float* oR, int n, double inc) {
         for (int i = 0; i < n; i++) {
             const double lv = lfoAt(ph); ph += inc; if (ph >= 1) ph -= 1;
             const double e = envLp.tickMode(0.5 * (std::fabs(L[i]) + std::fabs(R ? R[i] : L[i])), Svf::LP);

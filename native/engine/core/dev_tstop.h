@@ -30,6 +30,13 @@ struct TapeStop : Processor {
     double slice = 0, asked = NAN; bool on = false;
     explicit TapeStop(RenderContext& cx) : sr(cx.sampleRate), c(cx) { mem.make(sr * 8); loud.make(sr * 8); }
     bool runsOnSilence() const override { return true; }
+    // while nothing asks for it, once its tape holds only silence; then nothing of it depends on how long it slept
+    double tailSleepSec() const override {
+        if (on || splice < 1 || p.truthy("hold")) return 0;
+        const JValue& s = p.at("steps");
+        if (s.t == JValue::Array) for (const JValue& v : s.a) if (Params::truthy(v)) return 0;
+        return 8.5;
+    }
     void jump(Kind k, double ago) { was = now; now = Head(); now.kind = k; now.ago = ago; splice = 0; }
     // where a head of this kind begins
     double start(Kind k, double step) const { return k == Double ? std::min(step, mem.most() - 64) : k == Stutter ? slice : 0; }

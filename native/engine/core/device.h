@@ -154,6 +154,8 @@ struct Processor {
     // over (its longest delay line, so a repeat after a quiet gap is never lost). The shell then stops calling it, like any other
     // silent device, until sound arrives again. 0: not used (the device runs on silence for as long as it says so).
     virtual double tailSleepSec() const { return 0; }
+    // it slept that many frames, all of them silent, and is called again: a device with a clock of its own moves it on
+    virtual void woke(double frames) { (void)frames; }
     // A device the web engine builds from browser nodes (the Pro EQ, task NB-N3e), not an AudioWorklet: the
     // worklet bundle's rules (silence, tiny values, the quantum grid) do not apply, and it keeps a mono input mono.
     virtual bool worklet() const { return true; }
@@ -213,7 +215,7 @@ struct Processor {
 class WorkletShell {
 public:
     // jumps: the settings with which the sound jumps, with spaces around each (Chain::jumps)
-    WorkletShell(std::unique_ptr<Processor> proc, const RenderContext& ctx, const char* jumps = "") : p_(std::move(proc)), ctx_(ctx), sr_(ctx.sampleRate), jumps_(jumps) { if (*jumps) { held_.v.o.reserve(64); fade_.resize(3 * kMaxWin); } }
+    WorkletShell(std::unique_ptr<Processor> proc, const RenderContext& ctx, const char* jumps = "") : p_(std::move(proc)), ctx_(ctx), jumps_(jumps), sr_(ctx.sampleRate) { if (*jumps) { held_.v.o.reserve(64); fade_.resize(3 * kMaxWin); } }
     Processor& proc() { return *p_; }
     // Settings on the thread that owns the device. While it sounds, a change with which the sound jumps waits: the device fades out
     // over 2.5 ms, the change goes in, it fades in again over 8 ms. What comes in the meantime joins it, the last value wins.
@@ -302,6 +304,7 @@ private:
             for (int i = 0; i < m; i++) { oL[i] = 0; oR[i] = 0; pL_[pend_ + i] = L[i]; pR_[pend_ + i] = R[i]; }
             pend_ += m;
         } else {
+            if (slept_ > 0) { const double s = slept_; slept_ = 0; p_->winStart = winStart; p_->winOff = off - pend_; p_->woke(s); }
             if (pend_ > 0) {  // sound arrived inside a window that started silent: run the silent frames first
                 std::vector<float>& tL = tmpL_; std::vector<float>& tR = tmpR_;
                 tL.resize(kMaxWin); tR.resize(kMaxWin);
@@ -321,6 +324,7 @@ private:
         if (off + m == W) {  // end of the window
             if (!p_->runsOnSilence()) { if (winSilent_) q_ += W; else q_ = 0; }
             else if (p_->tailSleepSec() > 0) { if (winSilent_ && winQuiet_) q_ += W; else q_ = 0; }   // task NB 1.21
+            if (!winRan_) slept_ += W;
             if (winRan_ && ++c_ >= 16) { c_ = 0; p_->flushTiny(); }
         }
     }
@@ -329,6 +333,7 @@ private:
         return true;
     }
     std::unique_ptr<Processor> p_;
+    double slept_ = 0;   // the frames of silence it was not called for
     const RenderContext& ctx_;
     double tq_ = 0;   // task NB 1.21: frames of silent input and quiet output (browser-node devices)
     bool winQuiet_ = true;

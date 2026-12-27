@@ -12,6 +12,7 @@
 #include "../../dsp/al_biquad.h"
 #include "../../dsp/al_fft.h"
 #include "device.h"
+#include "look_ahead.h"
 #include "../../dsp/al_dsp.h"
 #include "filter_models.h"
 
@@ -226,10 +227,16 @@ struct DuckSpec {
 struct Duck : Processor {
     RenderContext& c; Svf kf[2]; Follower det; DelayLine dl[2]; Smoother depth;
     double env = 0, holdLeft = 0, lastFf = -1; std::string lastFo; bool first = true; double gr = 0;
-    DuckSpec spec; bool inSpec = false; double bs[4] = {};
+    DuckSpec spec; bool inSpec = false; double bs[4] = {}; LookAhead la;
     explicit Duck(RenderContext& cx) : c(cx), spec(cx.sampleRate) {
         for (auto& x : dl) x.allocate((size_t)(cx.sampleRate * 0.012) + 8);
-        det.set(0.05, 8, cx.sampleRate); depth.setTime(20, cx.sampleRate);
+        det.set(0.05, 8, cx.sampleRate); depth.setTime(20, cx.sampleRate); la.init(cx.sampleRate);
+    }
+    // the sound waits for its look-ahead; a new one fades in
+    void wait(double& l, double& r) {
+        dl[0].push(l); dl[1].push(r); double k; const bool f = la.fading(k);
+        if (la.d) { l = dl[0].at((size_t)la.d); r = dl[1].at((size_t)la.d); }
+        if (f) { const double a = dl[0].at((size_t)la.was), b = dl[1].at((size_t)la.was); l = a + (l - a) * k; r = b + (r - b) * k; }
     }
     // the key reads on while this track is silent, until the trigger has been silent for a second and nothing is ducked any more
     bool runsOnSilence() const override {
@@ -251,14 +258,14 @@ struct Duck : Processor {
         const double sr = c.sampleRate, kg = dbToGain(clampd(p.nnNum("gain", 0), -24, 24)), thL = dbToGain(clampd(p.nnNum("th", -30), -80, 0));
         const double atS = std::max(1.0, clampd(p.nnNum("at", 1), 0, 200) * sr / 1000), hdS = clampd(p.nnNum("hd", 30), 0, 2000) * sr / 1000, rlS = clampd(p.nnNum("rl", 200), 5, 5000) * sr / 1000;
         const double pw = std::exp2(clampd(p.nnNum("cv", 0), -100, 100) / 100 * 1.5), amt = clampd(p.nnNum("amt", 70), 0, 100) / 100;
-        const bool listen = p.truthy("ls"); const int la = laFrames(), M = spec.N - 1;
+        const bool listen = p.truthy("ls"); const int M = spec.N - 1; la.to(laFrames());
         const float* kL = keyL ? keyL + keyPos : nullptr; const float* kR = keyR ? keyR + keyPos : nullptr;
         hearKey(kL, kR, n);
         if (!inSpec) { inSpec = true; spec.reset(); for (auto& x : dl) x.reset(); }   // nothing old in front of what comes now
         for (int i = 0; i < n; i++) {
             const int q = spec.p; double xl = L[i], xr = R[i];
             const double kv = kL ? (kL[i] + (kR ? kR[i] : kL[i])) * .5 * kg : 0;
-            if (la > 0) { dl[0].push(xl); dl[1].push(xr); xl = dl[0].at((size_t)la); xr = dl[1].at((size_t)la); }
+            wait(xl, xr);
             oL[i] = (float)spec.oL[q]; oR[i] = (float)spec.oR[q]; spec.oL[q] = spec.oR[q] = 0;
             spec.iL[q] = listen ? kv : xl; spec.iR[q] = listen ? kv : xr; spec.iK[q] = kv;
             drK = std::max(drK, std::fabs(kv));
@@ -290,7 +297,7 @@ struct Duck : Processor {
         const bool listen = p.truthy("ls");
         depth.set(amt); if (first) { depth.snap(amt); first = false; }
         const double up = atS <= 0 ? 1.0 : 1.0 / (atS * sr), down = 1.0 / (rlS * sr);
-        const int la = laFrames();
+        la.to(laFrames());
         const float* kL = keyL ? keyL + keyPos : nullptr; const float* kR = keyR ? keyR + keyPos : nullptr;
         hearKey(kL, kR, n);
         double maxGr = 0;
@@ -310,7 +317,7 @@ struct Duck : Processor {
             if (kpk > drK) drK = kpk; if (g < drG) drG = g;   // task PW 3b: the display's window (read only, the sound is untouched)
             if (++drC >= 512) { drC = 0; drLK = drK; drLG = drG; drK = 0; drG = 1; drSeq++; }
             double sl = L[i], sr2 = R[i];
-            if (la > 0) { dl[0].push(sl); dl[1].push(sr2); sl = dl[0].at((size_t)la); sr2 = dl[1].at((size_t)la); }
+            wait(sl, sr2);
             if (listen) { oL[i] = (float)xl; oR[i] = (float)xr; }
             else if (only) { oL[i] = (float)(sl - (1 - g) * band(sl, bs)); oR[i] = (float)(sr2 - (1 - g) * band(sr2, bs + 2)); }
             else { oL[i] = (float)(sl * g); oR[i] = (float)(sr2 * g); }
