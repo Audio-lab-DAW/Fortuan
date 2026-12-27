@@ -156,11 +156,13 @@ struct FakePhone {
   std::vector<phone::Bytes> song;         // its pieces; a tenth of a second each, given out as time goes by
   std::chrono::steady_clock::time_point since;
   size_t sung = 0;
+  bool gap = false;                       // 10 ms get lost in the middle, and the phone doesn't notice
   void sing(uint32_t take) {
     song.clear(), sung = 0, since = std::chrono::steady_clock::now();
     std::vector<float> all((size_t)(0.7 * kRate), 0.f);
     std::vector<float> l = plan.sound(kRate, 0, 0.1), r = plan.speakers > 1 ? plan.sound(kRate, 1, 0.1) : std::vector<float>(l.size(), 0.f);
     for (size_t i = 0; i < l.size(); ++i) all.push_back(l[i] + r[i]);
+    if (gap) all.erase(all.begin() + (long)(3 * kRate), all.begin() + (long)(3.01 * kRate));
     all.resize(all.size() + (size_t)kRate * 2, 0.f);
     for (size_t i = 0; i < all.size(); i += 4410) {
       std::vector<uint8_t> b(8);
@@ -405,6 +407,10 @@ int main(int argc, char** argv) {
       check(a.until([&] { return !r.measuring(); }, 25) && r.grade(0) == 3, "the phone's spot is good  " + r.trouble());
       check(a.until([&] { return said("Move phone to spot 2"); }, 2), "the phone says where to go next");
       a.png("phone-3-next.png");
+      gPhone.gap = true;
+      r.measure(1);
+      check(a.until([&] { return !r.measuring(); }, 25) && r.trouble().find("gap") != std::string::npos && r.takes(1) == 0, "10 ms lost on the way: it says so, and nothing is kept  " + r.trouble());
+      gPhone.gap = false;
       r.measure(1);
       a.settle(0.6);
       { std::lock_guard<std::mutex> g(gPhone.m); gPhone.here = false; gPhone.out.clear(); gPhone.song.clear(); }

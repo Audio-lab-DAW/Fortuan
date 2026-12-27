@@ -165,8 +165,8 @@ private:
 
 struct RoomSweep {
     // the command thread; the streams are open. inCh: the input channel to listen to
-    void arm(double outRate, double inRate, int inCh, double level, room::Plan p, bool withCorrection, bool fromFar = false) {
-        disarm(); far = fromFar; early.clear(); found = false; through = withCorrection; plan = p; plan.top = std::min(room::topHz(outRate), room::topHz(inRate)); iRate = inRate; ch = std::max(0, inCh); sound.clear();
+    void arm(double outRate, double inRate, int inCh, double level, room::Plan p, bool withCorrection, bool fromRemote = false) {
+        disarm(); remote = fromRemote; early.clear(); found = false; through = withCorrection; plan = p; plan.top = std::min(room::topHz(outRate), room::topHz(inRate)); iRate = inRate; ch = std::max(0, inCh); sound.clear();
         for (int k = 0; k < plan.speakers; k++) sound.push_back(plan.sound(outRate, k, level));
         heard.assign((size_t)(plan.length() * inRate), 0.f); oPos = 0; iPos = 0; finished = false; run.store(true);
     }
@@ -195,7 +195,7 @@ struct RoomSweep {
             for (int i = 0; i < n; i++) p = std::max(p, std::fabs(a[i])), s += (a[i] * a[i] - s) * 0.0002f;
             peak.store(p, std::memory_order_relaxed); power.store(s, std::memory_order_relaxed);
         }
-        if (!on() || far.load(std::memory_order_relaxed)) return;
+        if (!on() || remote.load(std::memory_order_relaxed)) return;
         busyIn.store(true);
         if (run.load()) { live.store(true); take(channels > 0 ? x[std::min(ch, channels - 1)] : nullptr, n); }
         busyIn.store(false);
@@ -203,7 +203,7 @@ struct RoomSweep {
     // The command thread: more of what a phone hears. The sweep starts with the first of it, and comes back after an unknown while:
     // everything is held back until the first tick is found, and what lies too long before it is dropped.
     void hear(const std::vector<float>& x) {
-        if (!on() || !far.load()) return;
+        if (!on() || !remote.load()) return;
         busyIn.store(true);
         if (run.load() && !finished.load()) {
             live.store(true); float p = 0, s = power.load(std::memory_order_relaxed);
@@ -227,7 +227,7 @@ private:
         iPos.store(at, std::memory_order_release);
         if (at >= heard.size()) { live.store(false); finished.store(true, std::memory_order_release); }
     }
-    std::atomic<bool> far{false}; bool found = false; std::vector<double> early;   // a phone's: the command thread only
+    std::atomic<bool> remote{false}; bool found = false; std::vector<double> early;   // a phone's: the command thread only
     std::atomic<bool> run{false}, busyOut{false}, busyIn{false}, live{false}, finished{false}, through{false};
     double iRate = 48000; room::Plan plan; int ch = 0; size_t oPos = 0; std::atomic<size_t> iPos{0};
     std::vector<std::vector<float>> sound; std::vector<float> heard;

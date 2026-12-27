@@ -395,15 +395,15 @@ static std::string roomSweepCmd(const Msg& m) {
     if (NPX.working.load() || NPW.working.load() || NPK.working.load()) return "\"ok\":false,\"error\":\"it is measuring already\"";
     NPW.waited = true; roomFree(); NPW.waited = false;
     if (E.playing.load()) E.stopReq = true;
-    const bool far = m.str("from") == "phone"; if (far && !(m.num("rate", 0) >= 8000 && m.num("rate", 0) <= 192000)) return "\"ok\":false,\"error\":\"rate is 8000 to 192000\"";
-    const std::string err = far ? "" : roomInput(m); if (!err.empty()) return err;
-    const double outR = E.rate.load(), inR = far ? m.num("rate", 0) : E.input.rate; const int ch = m.has("ch") ? (int)m.num("ch", 0) : 0; const bool through = m.flag("through");
+    const bool remote = m.str("from") == "phone"; if (remote && !(m.num("rate", 0) >= 8000 && m.num("rate", 0) <= 192000)) return "\"ok\":false,\"error\":\"rate is 8000 to 192000\"";
+    const std::string err = remote ? "" : roomInput(m); if (!err.empty()) return err;
+    const double outR = E.rate.load(), inR = remote ? m.num("rate", 0) : E.input.rate; const int ch = m.has("ch") ? (int)m.num("ch", 0) : 0; const bool through = m.flag("through");
     NPW.cancel = false; NPW.working = true;
-    gRoomThread = std::thread([outR, inR, ch, db, plan, through, far] {
+    gRoomThread = std::thread([outR, inR, ch, db, plan, through, remote] {
         auto rest = [](int ms) { for (int k = 0; k < ms / 10 && !NPW.cancel.load(); k++) std::this_thread::sleep_for(std::chrono::milliseconds(10)); };
         rest(150);   // the song has faded out
-        NPW.arm(outR, inR, ch, std::pow(10.0, db / 20), plan, through, far); RoomTeller t; t.begin();
-        for (int k = 0; k < (int)(plan.length() * 25) + (far ? 250 : 50) && !NPW.done() && !NPW.cancel.load(); k++) { rest(40); t.tell(); }
+        NPW.arm(outR, inR, ch, std::pow(10.0, db / 20), plan, through, remote); RoomTeller t; t.begin();
+        for (int k = 0; k < (int)(plan.length() * 25) + (remote ? 250 : 50) && !NPW.done() && !NPW.cancel.load(); k++) { rest(40); t.tell(); }
         NPW.disarm(); std::string result;
         if (!NPW.cancel.load()) {
             say("{\"ev\":\"roomlive\",\"step\":\"work\",\"at\":1}");
