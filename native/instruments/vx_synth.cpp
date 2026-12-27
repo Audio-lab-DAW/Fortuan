@@ -135,7 +135,7 @@ protected:
         for (int k = 0; k < 7; k++) { ph1_[k] = std::fmod(k * .37, 1.0); ph2_[k] = std::fmod(k * .61, 1.0); }
         ps_ = 0; ns_ = 22222; std::memset(z_, 0, sizeof z_); held_.clear(); ngate_ = vgate_ = voice_ = false; ev_ = 0; st_ = 0; fe_ = 0;
         pc_ = tp_ = 60; vel_ = .85; gg_ = 0; st16_ = -1; lm_ = bm_ = brm_ = 0; am_ = 1; cm_ = nm_ = 0; c_ = Cor(); cnt_ = 0; beat_ = 0; lastF_ = -1;
-        const size_t dn = (size_t)(sr_ * 2 + 8); dlL_.assign(dn, 0); dlR_.assign(dn, 0); dw_ = 0; dpL_ = dpR_ = 0;
+        const size_t dn = (size_t)(sr_ * 2 + 8); dlL_.assign(dn, 0); dlR_.assign(dn, 0); dw_ = 0; still_ = 0; dpL_ = dpR_ = 0;
         const double s = sr_ / 44100;
         for (int ch = 0; ch < 2; ch++) for (int q = 0; q < 4; q++) { auto& C = cb_[ch * 4 + q]; C.b.assign((size_t)std::lround((kCL[q] + ch * 23) * s), 0); C.i = 0; C.f = 0; }
         for (int ch = 0; ch < 2; ch++) for (int q = 0; q < 2; q++) { auto& A = ab_[ch * 2 + q]; A.b.assign((size_t)std::lround((kAL[q] + ch * 23) * s), 0); A.i = 0; }
@@ -176,6 +176,14 @@ protected:
         if (dlyC_ < 0 || !(dlyC_ == dlyC_)) dlyC_ = dly;
         const double ecT = dly > 0 ? 1 : 0;   // the echoes' own level: fades out when Delay goes to 0, before the line is cleared
         if (ecC_ < 0) ecC_ = ecT;
+        const double offB = std::pow(2, det * .3 / 1200);
+        double off1[7], left[7], right[7];   // the unison voices: how far off tune, where they stand
+        for (int k = 0; k < U; k++) {
+            const double sp = U > 1 ? (k / (double)(U - 1) * 2 - 1) : 0, pan = .5 + sp * .45;
+            off1[k] = std::pow(2, sp * det / 1200); left[k] = 1 - pan; right[k] = pan;
+        }
+        if (gate || voice_) still_ = 0;
+        const bool idle = still_ > dlN + (long)sr;   // nothing has sounded for longer than the echoes are: only the clocks go on
         for (int i = 0; i < n; i++) {
             if (volC_ != vol) { const double d = vol - volC_; volC_ = std::fabs(d) > 1e-9 ? volC_ + kgk * d : vol; }
             if (dlyC_ != dly) { const double d = dly - dlyC_; dlyC_ = std::fabs(d) > 1e-6 ? dlyC_ + kgk * d : dly; }
@@ -205,14 +213,14 @@ protected:
             }
             double sL = 0, sR = 0;
             for (int k = 0; k < U; k++) {
-                const double sp = U > 1 ? (k / (double)(U - 1) * 2 - 1) : 0, dd = std::pow(2, sp * det / 1200), pan = .5 + sp * .45;
                 double p1 = ph1_[k], p2 = ph2_[k];
-                const double d1 = dt1_ * dd, d2 = dt2_ * dd * std::pow(2, det * .3 / 1200);
-                const double v = oscW(w1_, p1, d1) * (1 - mix) + (mix > 0 ? oscW(w2_, p2, d2) * mix : 0);
+                const double d1 = dt1_ * off1[k], d2 = dt2_ * off1[k] * offB;
+                const double v = idle ? 0 : oscW(w1_, p1, d1) * (1 - mix) + (mix > 0 ? oscW(w2_, p2, d2) * mix : 0);
                 p1 += d1; if (p1 >= 1) p1 -= 1; p2 += d2; if (p2 >= 1) p2 -= 1; ph1_[k] = p1; ph2_[k] = p2;
-                sL += v * (1 - pan) * 2; sR += v * pan * 2;
+                sL += v * left[k] * 2; sR += v * right[k] * 2;
             }
             ps_ += dt1_ * .5; if (ps_ >= 1) ps_ -= 1;
+            if (idle) { ns_ = (ns_ * 1103515245u + 12345u) & 0x7fffffffu; dw_ = (dw_ + 1) % dlN; L[i] = R[i] = 0; continue; }
             const double sb = (subw ? (ps_ < .5 ? .8 : -.8) : std::sin(kTau * ps_)) * sub * std::sqrt((double)U);
             ns_ = (ns_ * 1103515245u + 12345u) & 0x7fffffffu;
             const double nz = (ns_ / 1073741824.0 - 1) * (noise + nm_) * .6 * std::sqrt((double)U);
@@ -253,6 +261,7 @@ protected:
             }
             if (!(yL == yL && yR == yR) || std::fabs(yL) > 64 || std::fabs(yR) > 64) { std::memset(z_, 0, sizeof z_); yL = yR = 0; }
             L[i] = (float)yL; R[i] = (float)yR;
+            still_ = std::fabs(yL) + std::fabs(yR) < 1e-9 ? still_ + 1 : 0;
         }
         for (double& v : z_) v = dsp::flush(v);
     }
@@ -395,7 +404,7 @@ private:
     double c1a_ = 0, c1b_ = 0, c1c_ = 0, c2a_ = 0, c2b_ = 0, c2c_ = 0, z_[8] = {0};
     double ph1_[7] = {0}, ph2_[7] = {0}, ps_ = 0, beat_ = 0, dpL_ = 0, dpR_ = 0;
     double volC_ = -1, dlyC_ = -1, ecC_ = -1;   // task NB knob glides (API-44): Level/Output and Delay glide ~10 ms
-    uint32_t ns_ = 22222; int st_ = 0; long st16_ = -1, lastF_ = -1, dw_ = 0, revTail_ = 0; unsigned long cnt_ = 0;
+    uint32_t ns_ = 22222; int st_ = 0; long st16_ = -1, lastF_ = -1, dw_ = 0, revTail_ = 0, still_ = 0; unsigned long cnt_ = 0;
     Cor c_;
     std::vector<float> dlL_, dlR_;
     Comb cb_[8]; Ap ab_[4];
