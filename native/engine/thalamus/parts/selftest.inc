@@ -120,9 +120,10 @@ static int selftest() {
         auto* S = new al::pv::Sound(); S->L.assign(100, 0.5f); S->rate = 24000; S->gain = 0.5f;
         const uint64_t id = P.play(S);
         P.mix(L.data(), R.data(), 256, 48000);
-        int n = 0; for (int i = 0; i < 256; i++) if (std::fabs(L[i] - 0.25f) < 1e-6f && R[i] == L[i]) n++;
+        int n = 0; for (int i = 40; i < 160; i++) if (std::fabs(L[i] - 0.25f) < 1e-6f && R[i] == L[i]) n++;   // the middle: the sinc reads silence past both ends
+        for (int i = 0; i < 256; i++) if (std::fabs(L[i]) > 0.3f || (i > 200 && L[i] != 0.f)) n = 0;
         P.collect();
-        const bool first = id == 1 && n >= 196 && n <= 199 && L[255] == 0.f && P.finished.load() == 1 && !P.playing();
+        const bool first = id == 1 && n == 120 && P.finished.load() == 1 && !P.playing();
         auto* T = new al::pv::Sound(); T->L.assign(48000, 1.f); T->R.assign(48000, -1.f); T->rate = 48000;
         P.play(T); std::fill(L.begin(), L.end(), 0.f); std::fill(R.begin(), R.end(), 0.f);
         P.mix(L.data(), R.data(), 64, 48000); P.stop();
