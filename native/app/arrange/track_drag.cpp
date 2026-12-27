@@ -30,7 +30,11 @@ void ArrHeaders::dragStart(SkPoint) {
   fOrder0.clear();
   for (const song::Track& t : S->tracks) fOrder0.push_back({t.id, t.grp});
   int e = i + 1;
-  while (e < (int)S->tracks.size() && S->tracks[e].depth > S->tracks[i].depth) ++e;
+  auto inside = [&](int t) {  // by its groups, not by how deep it is: a track without a group can stand between a group's own
+    for (int n = 0; t >= 0 && n < 32; ++n) if ((t = S->tracks[t].grp.empty() ? -1 : S->trackIndex(S->tracks[t].grp)) == i) return true;
+    return false;
+  };
+  while (e < (int)S->tracks.size() && inside(e)) ++e;
   fS->heldRow = i;
   fS->heldRows = e - i;
   fDepth0 = S->tracks[i].depth;

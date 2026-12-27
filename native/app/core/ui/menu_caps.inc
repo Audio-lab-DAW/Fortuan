@@ -49,6 +49,7 @@
     {"Add effect…", "Add Effect…"},
     {"Add instrument track below…", "Add Instrument Track Below…"},
     {"Add instrument track…", "Add Instrument Track…"},
+    {"Add instrument…", "Add Instrument…"},
     {"Add it to my samples", "Add It to My Samples"},
     {"Add it to selected track", "Add It to Selected Track"},
     {"Add macros", "Add Macros"},

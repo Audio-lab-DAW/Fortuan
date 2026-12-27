@@ -469,7 +469,8 @@ void whole(const std::string& out) {
   a.png("07-placed.png");
   a.drag(0, a.spot(0, 0.5f, 0));
   a.read();
-  check(gS.bought == 1 && a.song()->tracks.size() == 5, "a second drag takes the file that is here; on an instrument it gets an audio track");
+  auto sounds = [&](int t) { size_t n = 0; for (const song::Clip& c : a.song()->tracks[(size_t)t].clips) n += !c.buf.empty(); return n; };
+  check(gS.bought == 1 && a.song()->tracks.size() == 4 && sounds(0) == 1, "a second drag takes the file that is here; an instrument track takes it too");
 
   // ---- a plan that has ended, a file that is none, a network that is away
   gS.plan = false;
@@ -488,7 +489,7 @@ void whole(const std::string& out) {
   gS.badFile = false;
   a.drag(1, a.spot(0, 0.5f, 0));
   a.read();
-  check(a.song()->tracks.size() == tracks + 1, "once told not to ask it comes in on the drop");
+  check(a.song()->tracks.size() == tracks && sounds(0) == 2, "once told not to ask it comes in on the drop");
   gS.away = true;
   P->setQuery("something else");
   a.read();

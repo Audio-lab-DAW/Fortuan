@@ -23,6 +23,7 @@
 #include "json.h"
 #include "midiwin/sinks.h"
 #include "platform/fontmgr.h"
+#include "scene.h"
 
 namespace fs = std::filesystem;
 using namespace fn;
