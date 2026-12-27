@@ -48,7 +48,6 @@ stems, new audio through save/reopen, recording, hand-over; `--engine` renders F
 CI: Linux (with --engine), Windows and Mac (test clock).
 
 ## Not done
-DAWproject and
 MIDI import/export, album export, count-in for recordings.
 
 ## Switch-over (task NUI16, 21 Dec 2026)

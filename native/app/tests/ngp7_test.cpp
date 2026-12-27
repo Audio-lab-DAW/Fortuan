@@ -29,6 +29,7 @@
 #include "rest/references.h"
 #include "rest/rest.h"
 #include "rest/analysis.h"
+#include "imports/build.h"
 #include "rest/dawproject.h"
 #include "devices/catalog.h"
 #include "devices/song_link.h"
@@ -775,10 +776,18 @@ int main(int argc, char** argv) {
     for (auto& t : S->tracks) for (auto& c : t.clips) if (c.midi && notes0 < 0 && !c.notes.empty()) notes0 = (int)c.notes.size();
     std::string err;
     check(rest::exportDawproject(*S, out + "/song.dawproject", err) && fs::exists(out + "/song.dawproject"), "Export as DAWproject (" + err + ")");
-    Value v;
-    std::vector<rest::DawAudioClip> au;
-    fs::create_directories(out + "/daw");
-    check(rest::readDawproject(out + "/song.dawproject", out + "/daw", v, au, err) && (int)v.get("tracks").size() == expect,
+    // read back into the neutral project, and that built into a song value
+    auto readBack = [](const std::string& file, imports::Built& b, std::string& err) {
+      imports::Project p;
+      const bool ok = imports::readForeign(file, p, err) && imports::build(p, b, err);
+      std::error_code ec;
+      if (!p.temp.empty()) fs::remove_all(p.temp, ec);
+      return ok;
+    };
+    imports::Built back;
+    const bool read = readBack(out + "/song.dawproject", back, err);
+    const Value v = back.song;
+    check(read && (int)v.get("tracks").size() == expect,
           "the DAWproject reads back with " + std::to_string(expect) + " tracks (" + std::to_string(v.get("tracks").size()) + ", " + err + ")");
     int notes1 = -1;
     for (size_t i = 0; i < v.get("tracks").size() && notes1 < 0; ++i)
@@ -804,15 +813,16 @@ int main(int argc, char** argv) {
       X.editClip(clip, "test", [](Value& c) { c = fm::objWith(fm::objWith(c, fm::key("fi"), num(0.25)), fm::key("len"), num(6)); return true; });
       std::vector<song::WarpPt> wp = {{0, 0}, {1, 3}, {2, 6}};
       X.setWarp(clip, true, &wp, false);
-      std::vector<std::string> gone, gone2;
+      std::vector<std::string> gone;
       check(rest::exportDawproject(X, out + "/rich.dawproject", err, &gone), "a song with groups and automation goes out " + err);
       auto says = [](const std::vector<std::string>& v, const char* t) { for (auto& l : v) if (l.find(t) != std::string::npos) return true; return false; };
-      check(says(gone, "Effects: ") && says(gone, "switched off") && says(gone, "Envelopes inside 1 clip") && says(gone, "Automation of 1 instrument or effect knob"),
+      check(says(gone, "Main settings only: Pro EQ") && says(gone, "switched off") && says(gone, "envelopes inside 1 clip") && says(gone, "automation of 1 instrument or effect knob"),
             "it says what was left out");
       for (auto& l : gone) std::printf("     left out: %s\n", l.c_str());
-      Value w;
-      std::vector<rest::DawAudioClip> wa;
-      check(rest::readDawproject(out + "/rich.dawproject", out + "/daw", w, wa, err, &gone2), "and comes back " + err);
+      imports::Built bk;
+      check(readBack(out + "/rich.dawproject", bk, err), "and comes back " + err);
+      const Value w = bk.song;
+      const std::vector<imports::AudioAsk>& wa = bk.audio;
       song::Song Y;
       Y.openValue(w, "back");
       check(Y.tracks.size() == 5 && Y.tracks[0].group && Y.tracks[1].grp == Y.tracks[0].id && Y.tracks[2].grp == Y.tracks[0].id && Y.tracks[4].kind == "return",
@@ -837,7 +847,7 @@ int main(int argc, char** argv) {
       }
       check(Y.sections.size() == 2 && Y.sections[1].name == "Drop <1>" && Y.sections[0].len == 16, "sections come back from the markers");
       check(w.get("tempo").size() == 1 && w.get("tempo").at(0).get("bpm").num() == 140 && w.get("sigN").num() == 3, "tempo change and time signature");
-      check(wa.size() == 1 && wa[0].track == 1 && wa[0].warp.size() == 3 && std::fabs(wa[0].warp[1].second - 3) < 1e-6 && std::fabs(wa[0].fi - 0.25) < 1e-6 && wa[0].len == 6,
+      check(wa.size() == 1 && wa[0].track == 1 && wa[0].warp.size() == 3 && std::fabs(wa[0].warp[1].beat - 3) < 1e-6 && std::fabs(wa[0].fi - 0.25) < 1e-6 && wa[0].len == 6,
             "the audio clip with its warp markers and fade");
     }
     {  // as Bitwig writes it: clips inside clips, loops, folders with a master role, decibels
@@ -859,10 +869,10 @@ int main(int argc, char** argv) {
       z.add("audio/b.wav", "RIFF", false);
       z.finish();
       { std::ofstream o(out + "/bitwig.dawproject", std::ios::binary); o.write(z.bytes().data(), (std::streamsize)z.bytes().size()); }
-      Value w;
-      std::vector<rest::DawAudioClip> wa;
-      std::vector<std::string> gone;
-      check(rest::readDawproject(out + "/bitwig.dawproject", out + "/daw", w, wa, err, &gone), "a project as Bitwig writes it opens " + err);
+      imports::Built bk;
+      check(readBack(out + "/bitwig.dawproject", bk, err), "a project as Bitwig writes it opens " + err);
+      const Value w = bk.song;
+      const std::vector<imports::AudioAsk>& wa = bk.audio;
       song::Song Y;
       Y.openValue(w, "bitwig");
       check(Y.tracks.size() == 3 && Y.tracks[0].group && Y.tracks[1].grp == Y.tracks[0].id && Y.tracks[2].out == "master" && std::fabs(Y.tracks[0].vol - 0.501) < 0.001,
@@ -871,7 +881,9 @@ int main(int argc, char** argv) {
       check(C.size() == 3 && C[0].start == 8 && C[0].len == 3 && C[0].off == 1 && C[1].start == 11 && C[1].len == 4 && C[1].off == 0 && C[2].start == 15 && C[2].len == 3,
             "a looped clip becomes one clip per round (" + std::to_string(C.size()) + ")");
       check(wa.size() == 1 && wa[0].start == 4 && wa[0].len == 8 && wa[0].off == 2 && wa[0].warp.size() == 2, "a clip inside a clip comes once, at the right place");
-      check(gone.size() == 2 && gone[0].find("Surge XT") != std::string::npos, "plug-ins and other automation are named as left out");
+      std::string told;
+      for (auto& l : bk.report.lines()) told += l + "\n";
+      check(told.find("another sound: Surge XT") != std::string::npos && told.find("unknown knob") != std::string::npos, "a plug-in that is not here and other automation are named (" + told + ")");
     }
     host.nextOpen = {out + "/song.dawproject"};
     R.run("file.importDawproject");

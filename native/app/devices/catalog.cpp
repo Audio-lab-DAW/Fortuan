@@ -564,6 +564,11 @@ void Catalog::setPlugins(std::vector<DeviceDef> list, std::vector<DeviceDef> oth
 size_t Catalog::plugins(bool inst) {
   return (size_t)std::count_if(plugs().now.begin(), plugs().now.end(), [inst](const DeviceDef* d) { return d->inst == inst; });
 }
+std::vector<const DeviceDef*> Catalog::installed() {
+  std::vector<const DeviceDef*> v = plugs().now;
+  v.insert(v.end(), plugs().others.begin(), plugs().others.end());
+  return v;
+}
 uint64_t Catalog::pluginsVersion() { return plugs().version; }
 
 const DeviceDef* Catalog::fx(const std::string& t) const {

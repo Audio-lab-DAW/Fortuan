@@ -77,11 +77,9 @@ Every measurement renders through 421Thalamus's offline bounce (`renderAll`: one
 - **Guided tour** (`help.tour`): the tutorial Look around since 26 Dec 2026 ([tutorials.md](tutorials.md)).
 
 ## Part C: files, remote control, Sampler zones, warp tool (rest/files_c.cpp, rest/dawproject.*)
-- **DAWproject** (`file.exportDawproject`, `file.importDawproject`): DAWproject 1.0 ZIP (project.xml, metadata.xml,
-  audio/*.wav). Written: tempo and its changes, time signatures, groups, sends, automation, sections, tracks (instrument = notes, audio = audio; volume, pan, mute, solo, colour), MIDI
-  clips with notes (playStart = the clip's offset), audio clips as Warps (two warp points, so other apps keep them in
-  time). Read: the same into a new song (instrument tracks get Keys; audio from the ZIP; warps give the clip's speed).
-  An unwarped recording gets a warp point on every tempo change, so it plays at its own speed elsewhere too. Not carried: devices, plug-ins. Own small XML reader
+- **DAWproject** (`file.exportDawproject`, `file.importDawproject`): what goes out and comes in, who else reads it and how
+  to check a file is in [docs/imports/README.md](../imports/README.md). Written by `rest/dawproject.*`, read by
+  `imports/daw_read.*` into the neutral project every other program's songs go through. Own small XML reader
   (`parseXml`: attributes, entities, CDATA, comments).
 - **Bundle and notes per bar** (`file.bundle`): S.barNotes [{bar, text}] pinned at the playhead's bar; the bundle is a ZIP
   of the saved .421 (it already holds all its audio), notes.txt and notes.json. The song must be saved first.

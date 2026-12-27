@@ -577,7 +577,7 @@ class FileTree : public View {
     n.size = e.size;
     n.at = e.at;
     n.where = e.where;
-    if (!n.loaded || n.kind != FilesPage::Song) n.what = e.kind == Entry::Folder ? "Folder" : e.kind == Entry::Song ? (imports::isForeign(e.name) ? imports::foreignApp(e.name) + " Set" : std::string("Song")) : kindOf(e.name);
+    if (!n.loaded || n.kind != FilesPage::Song) n.what = e.kind == Entry::Folder ? "Folder" : e.kind == Entry::Song ? (imports::isForeign(e.name) ? imports::foreignKind(e.name) : std::string("Song")) : kindOf(e.name);
     if (n.loaded && n.kind == FilesPage::Song) return;  // it says its tempo and tracks
     n.info = e.kind == Entry::Audio ? kindOf(e.name) + " \xC2\xB7 " + sizeText(e.size) : e.kind == Entry::Song ? sizeText(e.size) : "";
     if (!e.where.empty()) n.info = e.where + (n.info.empty() ? "" : " \xC2\xB7 " + n.info);
