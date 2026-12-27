@@ -366,7 +366,7 @@ class Window {
   std::function<void()> keysTaken;  // one of them took the keyboard just now
   bool keyButton(const KeyEvent& e);  // before key(): a key that is a button of the mouse where the pointer is becomes a press there
   uint32_t mods() const { return fMods; }  // the keys held at the last pointer event (kShift...)
-  View* captured() const { return fCapture; }
+  View* captured() const { return View::alive(fCapture) ? fCapture : nullptr; }  // never one that was freed without the window hearing of it
   void grab(View* v) { fCapture = v; }  // the button that is down belongs to v from here on (inside onHold)
   // A press that rests on a view for half a second without moving (the bars' buttons: then everything on them can be moved).
   // holds(v) = it may; onHold runs once, and the press ends without a click
