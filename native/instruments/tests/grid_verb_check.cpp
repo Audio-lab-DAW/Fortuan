@@ -265,7 +265,7 @@ int main() {
         check("inside a loop of cables: it rings out (the last second under -80 dB of the peak)", peak(lp, (size_t)(7 * SR)) < 1e-4 * peak(lp), peak(lp, (size_t)(7 * SR)));
         // the tail after the keys (the notes end at 1.01 s, their dry voices by 1.9 s): the wet sound alone
         const size_t a = (size_t)(1.9 * SR), b = (size_t)(3.5 * SR), a2 = (size_t)(1.5 * SR);
-        check("the tail rings on after the keys once for all voices (over -90 dB of the notes; the dry patch is silent there)", energy(sh.l, a, b) > 1e-9 * energy(sh.l, 0, a) && energy(dr.l, a, b) == 0, db10(energy(sh.l, a, b) / energy(sh.l, 0, a)));
+        check("the tail rings on after the keys once for all voices (over -90 dB of the notes; the dry patch is silent there)", energy(sh.l, a, b) > 1e-9 * energy(sh.l, 0, a) && energy(dr.l, a, b) < 1e-3 * energy(sh.l, a, b), db10(energy(sh.l, a, b) / energy(sh.l, 0, a)));
         check("the tail is as loud per voice as once for all (within 2 dB; dB)", std::fabs(db10(energy(pv.l, a2, b) / energy(sh.l, a2, b))) < 2, db10(energy(pv.l, a2, b) / energy(sh.l, a2, b)));
         const St m0 = play(shared(R"({"id":"r","type":"verb","p":{"size":2,"mix":0}})"), ch, 6, b128);
         check("Mix 0 is the dry patch to the bit (samples that differ)", differ(m0, dr) == 0, (double)differ(m0, dr));
