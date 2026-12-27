@@ -88,7 +88,7 @@ struct Work { float level = 0, tips = 0, peaks = 0, ceil = 0; };   // the most e
 
 struct Core {
     double sr; bool quick; int delay = 0; Work work;
-    explicit Core(double rate, bool q) : sr(rate), quick(q), ck(cutKern()), pk(peakKern()) {
+    explicit Core(double rate, bool q) : sr(rate), quick(q), ck(&cutKern()), pk(&peakKern()) {
         auto fr = [&](double ms) { return std::max(2, (int)std::lround(ms * sr / 1000)); };
         const int La = fr(quick ? 1 : 5), Op = quick ? 1 : std::max(1, (int)std::lround(.001 * sr)), A = La * 2 / 3;
         for (int k = 0; k < 4; k++) { ep[k].init(Op); dl[k].init(Op); }
@@ -116,7 +116,7 @@ struct Core {
             for (int c = 0; c < 2; c++) {
                 const float v = x[c][i]; float body = std::fabs(v), p;
                 if (op > 1) { body = 0; for (int g = 0; g < 2; g++) { const int k = c * 2 + g; body = std::max(body, -dl[k].push(-ep[k].push(std::max(0.f, g ? -v : v)))); } }
-                pu[c].push(v, s.tp ? low : 1e9f); p = xt[c].push(pu[c].peak(pk));
+                pu[c].push(v, s.tp ? low : 1e9f); p = xt[c].push(pu[c].peak(*pk));
                 const double nb = body > C ? C / body : 1, nt = p > C * room ? C * room / p : 1;
                 need[c] = std::min(hb[c].push((float)nb), ht[c].push((float)nt));
             }
@@ -130,7 +130,7 @@ struct Core {
             for (int c = 0; c < 2; c++) z[c] = x1[c].push(x[c][i]) * gl[c];
             if (!quick) { tips(s, C, T, k0, P0, knl, z); peaks(C, lh, s.tp, low, z); }
             // 4 the Ceiling
-            float q = 0; for (int c = 0; c < 2; c++) { tu[c].push((float)z[c], s.tp ? low : 1e9f); q = std::max(q, tu[c].peak(pk)); }
+            float q = 0; for (int c = 0; c < 2; c++) { tu[c].push((float)z[c], s.tp ? low : 1e9f); q = std::max(q, tu[c].peak(*pk)); }
             const double g4 = tm.push(q > C * .9995 ? (float)(C * .9995 / q) : 1.f), h = g4 >= 1 ? 0 : db(g4); te = h < te ? h : te + (h - te) * tk; if (te > -1e-7) te = 0;
             const double gg = t2.push(t1.push(te == 0 ? 1 : lin(te))); least(cv, gg);
             for (int c = 0; c < 2; c++) y[c][i] = (float)std::max(-C, std::min(C, tx[c].push((float)z[c]) * gg));
@@ -140,7 +140,7 @@ struct Core {
     }
 
 private:
-    const Kern &ck, &pk; int op = 1;
+    const Kern *ck, *pk; int op = 1;   // pointers, so that a fresh one can be copied over a used one without allocating
     double kc, kd, fkf, fks, fkc, tk; float kh, bk[4];
     double lv = 1, tv = 1, pv = 1, cv = 1;
     SlideMin ep[4], dl[4], hb[2], ht[2]; Box a1[2], a2[2]; Wait x1[2], xt[2]; Up pu[2]; double e[2] = {}, sl[2] = {};
@@ -162,7 +162,7 @@ private:
         for (int c = 0; c < 2; c++) {
             cu[c].push((float)z[c], low); float* o = er[c][ew];
             used[c][ew] = false; if (!cu[c].hot) continue;
-            float v[8]; cu[c].all(ck, v);
+            float v[8]; cu[c].all(*ck, v);
             for (int p = 0; p < 8; p++) {
                 const float a = std::fabs(v[p]); top = std::max(top, a);
                 if (a <= Kt) { v[p] = 0; continue; }
@@ -177,7 +177,7 @@ private:
             const float dry = cw[c].push((float)z[c]); double q = 0;
             if (idle < 26) {   // what was cut, through the low pass, the newest first
                 float a[8] = {};
-                for (int k = 0, at = ew; k < 24; k++, at = at ? at - 1 : 23) { if (!used[c][at]) continue; const float *h = ck.h[k], *u = er[c][at]; for (int p = 0; p < 8; p++) a[p] += h[p] * u[p]; }
+                for (int k = 0, at = ew; k < 24; k++, at = at ? at - 1 : 23) { if (!used[c][at]) continue; const float *h = ck->h[k], *u = er[c][at]; for (int p = 0; p < 8; p++) a[p] += h[p] * u[p]; }
                 for (int p = 0; p < 8; p++) q += a[p];
                 q /= 8;
             }
@@ -198,7 +198,7 @@ private:
     }
     // 3 the Peaks
     void peaks(double C, double link, bool tp, float low, double* z) {
-        float nd[2]; for (int c = 0; c < 2; c++) { fu[c].push((float)z[c], tp ? low : 1e9f); const float q = fu[c].peak(pk); nd[c] = q > C ? (float)(C / q) : 1.f; }
+        float nd[2]; for (int c = 0; c < 2; c++) { fu[c].push((float)z[c], tp ? low : 1e9f); const float q = fu[c].peak(*pk); nd[c] = q > C ? (float)(C / q) : 1.f; }
         const float both = std::min(nd[0], nd[1]);
         for (int c = 0; c < 2; c++) {
             const float g = link >= 1 || nd[c] == both ? both : std::min(nd[c], (float)(std::pow((double)both, link) * std::pow((double)nd[c], 1 - link))), h = fm[c].push(g);

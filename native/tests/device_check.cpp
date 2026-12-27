@@ -178,6 +178,33 @@ static void detectors() {
     const double x = top(run("afilt", "{\"drive\":0" + p, low).l, 1, 2), y = top(run("afilt", "{\"drive\":60" + p, low).l, 1, 2);
     check("Auto Filter: Drive leaves the dry side of Mix alone (dB)", std::fabs(dB(y / x)) < .5, dB(y / x));
 }
+// the Limiter's three modes in one device: a song from before sounds as it did, and the new sound keeps its promises
+static void limiter() {
+    Sound beat = make(4, [](double t) { const double k = std::fmod(t, .5), h = std::fmod(t + .25, .5); return .8 * std::sin(6.283185307179586 * 52 * k) * std::exp(-k * 9) + .25 * std::sin(6.283185307179586 * 110 * t) + .2 * std::sin(6.283185307179586 * 7300 * h) * std::exp(-h * 40); });
+    auto far = [](const Sound& a, const Sound& b) { double d = 0; for (size_t i = 0; i < a.l.size(); i++) d = std::max(d, (double)std::max(std::fabs(a.l[i] - b.l[i]), std::fabs(a.r[i] - b.r[i]))); return d; };
+    const std::string cl = "\"gain\":6,\"ceil\":-1,\"knee\":25,\"mix\":100,\"out\":0,\"os\":\"4x\",\"ph\":\"lin\",\"tp\":true";
+    double d = far(run("clip", "{" + cl + "}", beat), run("limit", "{\"mode\":\"clip\"," + cl + "}", beat)); check("Limiter: mode Clip is the Clipper, to the bit", d == 0, d);
+    const std::string si = "\"gain\":6,\"ceil\":-1,\"rel\":120,\"look\":3,\"style\":\"transparent\",\"tp\":true";
+    d = far(run("limit", "{" + si + "}", beat), run("limit", "{\"mode\":\"simple\"," + si + "}", beat)); check("Limiter: without a mode it is Simple, to the bit", d == 0, d);
+    const std::string ma = "{\"mode\":\"master\",\"ceil\":-1";
+    for (const char* live : {"false", "true"}) {
+        RenderContext c; c.sampleRate = SR; auto proc = deviceRegistry().at("limit")(c); proc->init(jv(ma + ",\"live\":" + live + "}")); proc->ready(); const int late = proc->lookAhead();
+        const Sound hit = make(1, [](double t) { return std::fabs(t - .5) < 1e-9 ? .5 : 0; }); const Sound o = run("limit", ma + ",\"live\":" + live + "}", hit);
+        const double at = where(o.l, .5, .52, .5) ; check(std::string("Limiter, Master") + (live[0] == 't' ? ", live" : "") + ": as late as it says (frames)", std::fabs(at - late) < .5, at - late);
+        check(std::string("Limiter, Master") + (live[0] == 't' ? ", live: 2 ms at most" : ": 10 ms at most"), late <= SR * (live[0] == 't' ? .0021 : .0101), late * 1000 / SR);
+        double v = 0; const Sound soft = run("limit", ma + ",\"live\":" + live + "}", sine(300, .5)); const Sound in = sine(300, .5);
+        for (size_t i = (size_t)(.5 * SR); i < (size_t)(1.5 * SR); i++) v = std::max(v, (double)std::fabs(soft.l[i + (size_t)late] - in.l[i])); check(std::string("Limiter, Master") + (live[0] == 't' ? ", live" : "") + ": under the ceiling nothing changes (dB)", dB(v) < -120, dB(v));
+    }
+    const Sound hot = make(1, [](double t) { return 1.4 * std::sin(6.283185307179586 * 12000 * t + .785398163397448); });
+    for (const char* sty : {"0", "1", "2"}) {
+        const double v = dB(top(run("limit", ma + ",\"gain\":6,\"sty\":" + sty + "}", hot).l, .2, 1) * std::sqrt(2.0)); check(std::string("Limiter, Master: the true peak stays under -1 dB, style ") + sty + " (dB)", v < -.9, v);
+        const Sound o = run("limit", ma + ",\"gain\":9,\"sty\":" + sty + "}", beat); check(std::string("Limiter, Master: no sample over the ceiling, style ") + sty + " (dB)", dB(top(o.l, 0, 4)) < -.999, dB(top(o.l, 0, 4)));
+    }
+    // what bass becomes: how much of the third overtone a pushed 50 Hz tone gets
+    const Sound low = run("limit", ma + ",\"gain\":8,\"sty\":0}", sine(50, .9)); const double dirt = tone(low.l, 150, 1, 1.9) - tone(low.l, 50, 1, 1.9); check("Limiter, Master: a pushed bass tone stays clean (dB)", dirt < -60, dirt);
+    const Sound still = sine(110, .3); const std::string from = ma + ",\"gain\":2}";
+    for (const char* to : {"{\"live\":true}", "{\"mode\":\"simple\"}", "{\"mode\":\"clip\"}", "{\"sub\":true}", "{\"sty\":2,\"gain\":4}", "{\"ease\":-6}"}) { const double v = dB(hiss(run("limit", from, still, to, (size_t)SR).l, .99, 1.1)); check(std::string("Limiter, Master: no click on ") + to + " (dB, highs)", v < -46, v); }
+}
 static void levels() {
     // a tone at a quarter of the rate whose samples all stand at 0.707 of its real height
     const Sound hot = make(1, [](double t) { return 1.4 * std::sin(6.283185307179586 * 12000 * t + .785398163397448); });
@@ -197,7 +224,7 @@ static void levels() {
 
 int main() {
     registerCoreDevices();
-    timeless(); groove(); sidechain(); proEq(); choices(); modulation(); detectors(); silence(); levels();
+    timeless(); groove(); sidechain(); proEq(); choices(); modulation(); detectors(); silence(); limiter(); levels();
     printf("device_check: %d of %d passed\n", total - fails, total);
     return fails ? 1 : 0;
 }

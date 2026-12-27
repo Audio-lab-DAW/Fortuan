@@ -3,6 +3,7 @@
 #include "dev_comp.h"
 #include "dev_crush.h"
 #include "dev_dynamics.h"
+#include "dev_limiter.h"
 #include "dev_eq.h"
 #include "dev_reverb.h"
 #include "dev_modulation.h"
@@ -65,7 +66,7 @@ void registerCoreDevices() {
     deviceRegistry()["ftrack"] = mk<rack::Rack>();   // task NGP8
     deviceRegistry()["stage"] = mk<stagedev::Place>();       // the Stage's room (the song model puts them into the scene)
     deviceRegistry()["stagetail"] = mk<stagedev::Ring>();
-    deviceRegistry()["limit"] = mk<dyn::Lim>();
+    deviceRegistry()["limit"] = mk<Limiter>();   // Master, Clip or Simple (dev_limiter.h)
     deviceRegistry()["gate"] = mk<dyn::Gate>();
     deviceRegistry()["deess"] = mk<dyn::Dss>();
     deviceRegistry()["crush"] = mk<fx::Crush>();

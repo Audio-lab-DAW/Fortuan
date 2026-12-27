@@ -311,7 +311,7 @@ public:
     static const char* jumps(const std::string& type) {
         static const char* const k[][2] = {
             {"afilt", " type q "}, {"filter2", " model mode os "}, {"comb", " mode "}, {"tide", " mode bands "}, {"prism", " band dir "}, {"voice", " rg ch "},
-            {"clip", " ph os tp delta "}, {"limit", " style tp "}, {"mband", " mode "}, {"gate", " listen "}, {"deess", " listen "}, {"trans", " focus "}, {"dbus", " shape comp "},
+            {"clip", " ph os tp delta "}, {"limit", " mode style tp live sub ph os delta "}, {"mband", " mode "}, {"gate", " listen "}, {"deess", " listen "}, {"trans", " focus "}, {"dbus", " shape comp "},
             {"duck", " ls fo "}, {"util", " bmf "}, {"imager", " solo "}, {"crush", " shape "}, {"fshift", " mode dir "}, {"chorus", " mode shape "}, {"snps", " m "}, {"bsig", " edge kind "},
             {"shaper", " tgt "}, {"ftvs", " bs bnd "}, {"ftms", " on_flt "}, {"crk", " md "}, {"serp", " lap "}, {"bhole", " q pol "}, {"etape", " mach wtype "}, {"vdelay", " ft ty "},
             {"fila", " knote len body bodyr "}, {"latt", " knote rtype edge gshape grid hifi "}};
