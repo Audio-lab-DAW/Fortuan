@@ -42,7 +42,7 @@ permissions:
 jobs:
   linux:
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 120  # the whole list took 75 with 1.868
     steps:
       - uses: actions/checkout@v5
       - name: Machine
