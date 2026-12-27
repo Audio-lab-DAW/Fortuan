@@ -224,7 +224,7 @@ given exfat ExFAT; MACS=$(macs); inside fill "$PART" "$ZIP" "$ZS" "$(inside plan
 echo "== the same, stopped on the way"
 given stopped FAT32; MACS=$(macs); P=$(inside plan part "$PART" 0)
 (inside fill "$PART" "$ZIP" "$ZS" "$P" >"$W/k.txt" 2>&1) &
-for _ in $(seq 1200); do grep -q "Dividing" "$W/k.txt" && break; sleep 0.05; done; sudo pkill -TERM -f "release/fortuan-os-disk fill"; sudo pkill -HUP -f "release/fortuan-os-disk fill"; wait
+for _ in $(seq 12000); do grep -q "Dividing\|NO:" "$W/k.txt" && break; sleep 0.05; done; sudo pkill -TERM -f "release/fortuan-os-disk fill"; sudo pkill -HUP -f "release/fortuan-os-disk fill"; wait
 for _ in $(seq 300); do grep -q "DONE\|NO:" "$W/k.txt" && break; sleep 1; done
 has "stopping the program does not stop the work" "$(cat "$W/k.txt")" "100 DONE"; good; drop "$D"
 
@@ -234,8 +234,8 @@ echo "== the same, the power fails while the part is divided"
 for wait in ${CUTS:-0 0.7 2 5}; do
   given "cut${wait/./}" FAT32; MACS=$(macs); sync; sleep 2; P=$(inside plan part "$PART" 0)
   (inside fill "$PART" "$ZIP" "$ZS" "$P" >"$W/c.txt" 2>&1) &
-  for _ in $(seq 1200); do grep -q "Dividing" "$W/c.txt" && break; sleep 0.05; done; sleep "$wait"; stop_image "$D"; wait; tail -1 "$W/c.txt"
-  attach_raw "cut${wait/./}"; diskutil mountDisk "$D" >/dev/null 2>&1; sleep 2
+  for _ in $(seq 12000); do grep -q "Dividing\|NO:" "$W/c.txt" && break; sleep 0.05; done; sleep "$wait"; stop_image "$D"; wait; tail -1 "$W/c.txt"; has "the cut came while it divided" "$(cat "$W/c.txt")" "Dividing"
+  attach_raw "cut${wait/./}"; diskutil mountDisk "$D" >/dev/null 2>&1; sleep 20  # starting a Mac again takes longer than this
   C=${D}s2; BOX=$(diskutil info -plist "$C" | plutil -extract APFSContainerReference raw -); diskutil list "$D"
   is "after $wait s: macOS's part and the start part are the same" "$(macs)" "$MACS"
   is "the song is still there" "$(shasum -a 256 <"$V/song.421")" "$WAS"
@@ -244,7 +244,7 @@ for wait in ${CUTS:-0 0.7 2 5}; do
   for turn in 1 2; do  # and from there it has to go on
     PART=$(inside look | python3 -c 'import json,sys;print(next((p["target"] for p in json.load(sys.stdin)["places"] if p["kind"]=="part" and not p["no"]),""))')
     [ -n "$PART" ] || break
-    inside fill "$PART" "$ZIP" "$ZS" "$(inside plan part "$PART" 0)" >"$W/c.txt" 2>&1; tail -1 "$W/c.txt"; grep -q "100 DONE" "$W/c.txt" && break
+    inside fill "$PART" "$ZIP" "$ZS" "$(inside plan part "$PART" 0)" >"$W/c.txt" 2>&1; tail -1 "$W/c.txt"; grep "begins:\|diskutil ended\|as macOS\|rror" "$W/c.txt"; grep -q "100 DONE" "$W/c.txt" && break
   done
   if grep -q "100 DONE" "$W/c.txt" && [ -n "$PART" ]; then ok "it goes on from there"; good; else no "it goes on from there: $(tail -3 "$W/c.txt")"; fi
   drop "$D"

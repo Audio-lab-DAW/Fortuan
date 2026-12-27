@@ -98,6 +98,25 @@ func confirmed(_ kinds: [Kind], _ target: String, _ size: Int64, _ plan: String)
   return (inv, p)
 }
 
+/// The three parts are in the list, some without a format: gives those theirs, once nothing can be in them.
+func finished(_ h: Halfway, on disk: String) throws -> (start: Part, own: Part) {
+  // macOS can take a while to show a name: only a part that stays without one has none
+  for _ in 0..<4 { sleep(3); guard halfway(try disks().0) == h else { throw Reason(stringLiteral: "The disk has changed since you chose it. Nothing was changed.") } }
+  let left = finishCommands(h)
+  for l in left { try mustBeBlank(l.part) }  // all of them before the first one is erased
+  say("Finishing the parts", 0.4)
+  for l in left {
+    do { try mustBeBlank(l.part) } catch let r as Reason { throw Reason(stringLiteral: r.text.replacingOccurrences(of: " Nothing was changed.", with: "")) }
+    guard isShut(l.part) else { throw Reason(stringLiteral: "Something in Fortuan's room is open. Close it and try again.") }
+    print(run(l.command).words)
+  }
+  for turn in 0..<5 { if halfway(try disks().0) == nil { break }; sleep(UInt32(turn + 1)) }
+  let now = try disks().0
+  guard halfway(now) == nil, let made = now.disk(disk).flatMap(madeParts) else { throw Reason(stringLiteral: "The parts could not be finished. Restart the Mac and open Fortuan OS again.") }
+  forgetRecord()
+  return made
+}
+
 /// From here on the work goes to its end, also when the app is closed; and the Mac stays awake.
 func holdOn() {
   _ = setsid()
@@ -195,20 +214,7 @@ do {
     if let h = halfway(inv) {
       guard h.whole, h.parts[0].id == p.target else { throw Reason(stringLiteral: "The room is not as it was made. Nothing was changed.") }
       if let b = firstBlock(home.id), !isPlain(b) { throw Reason(stringLiteral: "This disk has a second, older list of parts, as for Windows. Fortuan OS would not start from it. Nothing was changed.") }
-      // macOS can take a while to show a name: only a part that stays without one has none
-      for _ in 0..<4 { sleep(3); guard halfway(try disks().0) == h else { throw Reason(stringLiteral: "The disk has changed since you chose it. Nothing was changed.") } }
-      let left = finishCommands(h)
-      for l in left { try mustBeBlank(l.part) }  // all of them before the first one is erased
-      say("Finishing the parts", 0.4)
-      for l in left {
-        do { try mustBeBlank(l.part) } catch let r as Reason { throw Reason(stringLiteral: r.text.replacingOccurrences(of: " Nothing was changed.", with: "")) }
-        guard isShut(l.part) else { throw Reason(stringLiteral: "Something in Fortuan's room is open. Close it and try again.") }
-        print(run(l.command).words)
-      }
-      for turn in 0..<5 { if halfway(try disks().0) == nil { break }; sleep(UInt32(turn + 1)) }
-      let now = try disks().0
-      guard halfway(now) == nil, let made = now.disk(home.id).flatMap(madeParts) else { throw Reason(stringLiteral: "The parts could not be finished. Restart the Mac and open Fortuan OS again.") }
-      forgetRecord()
+      let made = try finished(h, on: home.id)
       try fill(made.start, own: made.own, with: files)
       say("DONE", 1)
       break
@@ -248,6 +254,18 @@ do {
       let there = after.disk(home.id)?.parts ?? []
       let box = { (i: Inventory) in i.containers.first { $0.id == i.bootContainer } }
       let same = home.parts.allSatisfy { $0 == own || there.contains($0) } && box(before) != nil && box(after)?.size == box(before)?.size && box(after)?.stores == box(before)?.stores
+      // divided, but a part did not get its format (something had it open): the same as after a power cut
+      if same, halfway(after)?.whole == true {
+        say("Waiting for macOS", 0.6); sleep(20)
+        do {
+          let now = try disks().0, h = halfway(now)
+          guard let made = try h.map({ try finished($0, on: home.id) }) ?? now.disk(home.id).flatMap(madeParts) else { throw Reason("The new parts are not as planned.") }
+          forgetRecord()
+          try fill(made.start, own: made.own, with: files)
+        } catch { throw Reason(stringLiteral: "The room is there, but not finished yet: \(((error as? Reason)?.text ?? error.localizedDescription).replacingOccurrences(of: " Nothing was changed.", with: "")) Choose Room for Fortuan to go on.") }
+        say("DONE", 1)
+        break
+      }
       throw Reason(stringLiteral: "Not as planned: " + bad.joined(separator: " ") + " \(why)" + (same ? " macOS's own part is as it was." : "") + " Take a picture of this, then press Choose Again.")
     }
     forgetRecord()

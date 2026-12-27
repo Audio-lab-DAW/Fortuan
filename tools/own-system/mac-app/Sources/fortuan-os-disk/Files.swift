@@ -133,9 +133,12 @@ func mustBeBlank(_ p: Part) throws {
   guard shut(p, force: false), let b = firstBlock(p.id) else { throw Reason(stringLiteral: "The part \(p.id) cannot be looked at. Restart the Mac and try again. Nothing was changed.") }
   let i = ask("/usr/sbin/diskutil", ["info", "-plist", p.id]).flatMap { (try? PropertyListSerialization.propertyList(from: $0, options: [], format: nil)) as? [String: Any] }
   guard let info = i, info["DiskUUID"] as? String == p.uuid else { throw Reason(stringLiteral: "The part \(p.id) is another one now. Nothing was changed.") }
-  switch begins(b, size: p.size) {
-  case .rest:
-    // no longer whole, but macOS may still open it, and then somebody can have put a file in
+  let form = begins(b, size: p.size), type = info["FilesystemType"] as? String ?? ""
+  print("the part \(p.id) begins: \(form), macOS calls it '\(type)', \(b.allSatisfy { $0 == 0 } ? "all zero" : "not all zero")")
+  switch form {
+  case .nothing where type.isEmpty: break
+  case .rest, .nothing:
+    // no longer whole, or macOS still remembers the format from before it was divided; but macOS may still open it, and then somebody can have put a file in
     let at = try privateRoom() + "/" + p.id
     defer { _ = shut(p, force: false); cleared(p) }
     guard mkdir(at, 0o700) == 0 || errno == EEXIST else { throw Reason("Install the Fortuan OS app again.") }
@@ -147,8 +150,6 @@ func mustBeBlank(_ p: Part) throws {
       if let one = there.first { throw Reason(stringLiteral: "There are files in the part \(p.id), such as \(one). Move them away first. Nothing was changed.") }
       guard shut(p, force: false) else { throw Reason(stringLiteral: "Something in the part \(p.id) is open. Close it and try again. Nothing was changed.") }
     }
-  case .nothing:
-    guard (info["FilesystemType"] as? String ?? "").isEmpty else { throw Reason(stringLiteral: "The part \(p.id) may hold files. Look at it in Disk Utility. Nothing was changed.") }
   case .format: try mustBeEmpty(p)  // stops when it does not open
   }
 }
