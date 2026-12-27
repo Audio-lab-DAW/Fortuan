@@ -183,6 +183,7 @@ if {'start', 'unplug', 'power'} & set(do):
         db = lambda x: float(x[:-2]) if x and x.endswith('dB') else None
         own = [c['id'] for c in r.get('cards', []) if not c['usb']]
         check(usb and db(vol.get(usb[0])) == 0 and own and db(vol.get(own[0])) is not None and db(vol[own[0]]) <= -8.9, "every card has a volume; the computer's own starts quiet", r.get('volume'))
+        ids = sorted(c['id'] for c in r.get('cards', [])); check(ids and sorted(r.get('equalizer', '').split(',')) == ids, 'every card plays through the equalizer', r.get('equalizer'))
         if usb:   # the power button, then Q: silence. Once more: back
             before = tail(m.wav['usb']); got = []
             for want in (lambda v: v is not None and v <= -50, lambda v: v == 0):
