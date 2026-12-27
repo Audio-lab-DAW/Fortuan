@@ -1,7 +1,7 @@
 # Fortuan: privacy policy
 
 Fortuan has no account, no advertising, no analytics and no crash reporting. Songs, recordings and settings stay on your computer.
-The makers of Fortuan run no server and receive nothing from the app.
+The makers of Fortuan receive nothing from the app. They run one web page, where you can send feedback if you want to ([below](#the-feedback-page)).
 
 Fortuan goes online only for the things below. As with any download, the service that answers sees your IP address.
 
@@ -17,6 +17,14 @@ Fortuan goes online only for the things below. As with any download, the service
 
 API keys are kept in the Windows Credential Manager or the Mac's Keychain; on Linux in the file `~/.config/Fortuan Native/keys.json`, which only you can read.
 On Linux the app does not look for new versions by itself.
+
+## The feedback page
+
+What you send on the feedback page is kept with the day and time and which link you came from: what you wrote, what you ticked, and an email or name if you gave one. Your IP address is not kept, and there are no cookies, ads or tracking.
+An email or name is deleted after a year. You can take an answer back right after sending it; later, open an issue with its words and the day.
+An AI helps to group the answers, and one may be quoted without saying who wrote it. The page and the answers are on Cloudflare, which sees your IP address as any web host does ([its policy](https://www.cloudflare.com/privacypolicy/)).
+
+## Other programs and services
 
 Plug-ins you install yourself (VST3, CLAP) are other companies' programs and follow their own policies.
 
