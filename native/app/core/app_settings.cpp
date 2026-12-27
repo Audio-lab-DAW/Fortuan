@@ -16,6 +16,7 @@
 #include "arrange/settings_mark.h"
 #include "arrange/song_grid.h"
 #include "arrange/song_overview.h"
+#include "core/pointers.h"
 #include "core/note_name.h"
 #include "devices/catalog.h"
 #include "core/app_core.h"
@@ -512,6 +513,27 @@ void AppCore::wireSettings() {
     look();
     fUi.invalidateAll();
   });
+
+  // ---- Look > Pointer, and System > Pointer look on Fortuan OS (core/pointers.h)
+  auto pointers = [this] {
+    auto& p = fFrame->prefs;
+    auto n = [&](const char* id) { return std::atoi(p.text(id).c_str()); };
+    const std::string t = p.text("pointer.tool"), c = p.text("pointer.toolColour"), g = p.text("pointer.guide"), w = p.text("pointer.text");
+    PointerLook l;
+    l.tool = t == "arrow" ? PointerLook::WithArrow : t == "cross" ? PointerLook::WithCross : t == "off" ? PointerLook::Off : PointerLook::Itself;
+    l.toolSize = std::clamp(n("pointer.toolSize"), 100, 300) / 100.f;
+    l.toolColour = c == "white" ? 1 : c == "black" ? 2 : c == "pointer" ? 3 : 0;
+    l.look = n("sys.look");  // no such rows elsewhere: 0
+    l.colour = n("sys.lookColour");
+    l.edge = n("sys.lookEdge");
+    l.see = n("sys.lookSee");
+    toolAids() = {g == "off" ? 0 : g == "both" ? 2 : 1, w == "off" ? 0 : w == "place" ? 1 : 2, p.flag("pointer.arrowAgain")};
+    fUi.holdDials = p.flag("pointer.hideOnDials");
+    fUi.clickRings = p.flag("pointer.clicks");
+    if (setPointerLook(l)) fUi.pointersChanged();
+  };
+  pointers();
+  p.observe([pointers](const std::string& id) { if (id.rfind("pointer.", 0) == 0 || id.rfind("sys.look", 0) == 0) pointers(); });
 
   // ---- Look > Theme > Glass windows
   // The parts of the main view joined the list on 26 Dec 2026: who had everything glass before has them too, once.

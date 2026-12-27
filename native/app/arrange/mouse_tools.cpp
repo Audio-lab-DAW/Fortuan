@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <bit>
 #include <sstream>
+#include <utility>
 
 #include "arrange/draw_util.h"
 #include "arrange/frame_bars.h"
@@ -589,6 +590,7 @@ bool ArrTimeline::pointer(const PointerEvent& in, SkPoint p) {
     fMoreMods = i < 0 ? 0 : fS->moreTools()[(size_t)i].on.mods;
     fOwnHand = i >= 0 && ownTrigger(fS->moreTools()[(size_t)i].on) && fS->moreTools()[(size_t)i].tool != Tool::Pointer;
     fS->moreDown(i);
+    fToolPress = i < 0 && in.button == 0 && !fS->song()->liveOn && fS->tool != Tool::Pointer && fS->tool != Tool::Menu && fS->tool != Tool::Warp && fS->tool != Tool::Pitch;
   }
   if (fS->fMoreDown >= 0) {
     e.button = 0;
@@ -599,6 +601,7 @@ bool ArrTimeline::pointer(const PointerEvent& in, SkPoint p) {
   const bool r = press(e, p);
   if (up || (down && !r)) { fS->moreUp(); fOwnHand = false; }
   if ((e.kind == PointerEvent::Move || up) && fG == G::None) moreHover(p, in.mods);  // after a press too: its keys may have gone up meanwhile
+  if (up && std::exchange(fToolPress, false) && toolAids().arrowAgain && !(in.mods & kShift)) fS->setTool(Tool::Pointer);  // one use, unless Shift keeps it
   return r;
 }
 
@@ -635,6 +638,7 @@ void PrCanvas::moreHover(SkPoint p, uint32_t mods) {
 void PrCanvas::hoverChanged() {
   View::hoverChanged();
   if (!hovered() && fG != G::Loop) glowAt(0);  // the loop's ends
+  if (!hovered()) aim({});
   if (hovered() || busy()) return;
   fR->addedHeld = -1;
   if (ArrangeScreen* A = fR->screen()) A->moreHeld(-1);
@@ -651,6 +655,7 @@ bool PrCanvas::pointer(const PointerEvent& in, SkPoint p) {
     fMoreMods = i < 0 ? 0 : A->moreTools()[(size_t)i].on.mods;
     fBoxHand = i >= 0 && boxTool(A->moreTools()[(size_t)i]);
     if (A) A->moreDown(i);
+    fToolPress = i < 0 && in.button == 0 && fR->tool != NT::Select && fR->tool != NT::Hand && p.x() >= KEYW && p.y() >= RUL && p.y() < gridBottom();
   }
   if (fR->addedDown >= 0) {
     e.button = 0;
@@ -665,6 +670,9 @@ bool PrCanvas::pointer(const PointerEvent& in, SkPoint p) {
     if (A) A->moreUp();
   }
   if ((e.kind == PointerEvent::Move || up) && !busy()) moreHover(p, in.mods);
+  if (up && r && fToolPress && toolAids().arrowAgain && !(in.mods & kShift)) fR->setTool(NT::Select);
+  if (up) fToolPress = false;
+  aim(hovered() || busy() ? toolAim(p, in.mods) : ToolAim{});
   return r;
 }
 

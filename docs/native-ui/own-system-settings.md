@@ -27,6 +27,7 @@ Fortuan OS has no desktop, so what a computer's own settings are elsewhere is a 
 - Size (POINTER, in %) counts for Fortuan at once (`x11::cursorSize`) and for other programs from the next start (Xcursor.size). The
   shapes come from adwaita-icon-theme: without a theme X draws its old ones, 16 pixels on a sharp screen. Shaking: `platform/linux/shake.h`,
   four strokes of 45 points or more, each within 0.28 s; three times as big until 0.6 s after the last.
+- Look, colour, edge, what is around it, finding and hiding (page "Pointer look"): pointers.md.
 
 
 ## Double letters

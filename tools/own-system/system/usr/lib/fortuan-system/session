@@ -14,8 +14,8 @@ xset r rate "${KEY_REPEAT%,*}" "${KEY_REPEAT#*,}"
 if [ -z "$DPI" ]; then
   w=$(xrandr | sed -n 's/.*current \([0-9]*\) x.*/\1/p'); DPI=96; [ "${w:-0}" -ge 2560 ] && DPI=168
 fi
-printf 'Xft.dpi: %s\nXcursor.theme: Adwaita\nXcursor.size: %s\n' "$DPI" $((DPI * POINTER / 400)) | xrdb -merge
-xsetroot -cursor_name left_ptr   # also where no program is
+printf 'Xft.dpi: %s\nXcursor.size: %s\n' "$DPI" $((DPI * POINTER / 400)) | xrdb -merge
+"$L/pointer"
 # Only "off", after a long time without use. While Fortuan plays or records it holds this back itself (keepAwake).
 xset s off; xset dpms 0 0 "$DARK_AFTER"
 # Wi-Fi stays off until it is asked for in the menu (or WIFI=on in settings.env): nothing looks for networks during a concert

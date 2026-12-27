@@ -4,6 +4,7 @@
 
 #include "frame/settings.h"
 #include "core/live_parts.h"
+#include "core/pointers.h"
 #include "core/ui/glass_windows.h"
 
 namespace fn::frame {
@@ -35,6 +36,17 @@ R X(std::string id, std::string label, std::string def, std::string hint = "") {
 R A(std::string cmd, std::string label, std::string hint = "", std::string button = "", std::string kw = "") {
   R r; r.kind = R::Action; if (!button.empty()) r.options = {std::move(button)}; r.id = std::move(cmd); r.label = std::move(label); r.hint = std::move(hint); r.keywords = std::move(kw);
   return r;
+}
+std::vector<std::string> toolColours() {
+  std::vector<std::string> v = {"own|Own colours", "white|White", "black|Black"};
+  if (const char* on = std::getenv("FORTUAN_SYSTEM"); on && *on) v.push_back("pointer|As pointer");
+  return v;
+}
+// "1|Fortuan", "2|Round", ...; first = what 0 is
+std::vector<std::string> numbered(const std::string& first, const std::vector<std::string>& names) {
+  std::vector<std::string> v = {"0|" + first};
+  for (size_t i = 0; i < names.size(); ++i) v.push_back(std::to_string(i + 1) + "|" + names[i]);
+  return v;
 }
 R I(std::string id, std::string label, std::string kw = "") {
   R r; r.kind = R::Info; r.id = std::move(id); r.label = std::move(label); r.keywords = std::move(kw);
@@ -114,6 +126,16 @@ std::vector<SettingTab> build() {
     T("look.waveHover", "Quiet waves grow under mouse", true, "Quiet recordings are drawn taller while you point at them. The sound stays as it is", "waveform zoom hover taller"),
     T("look.waveTone", "Low, mid and high in waveforms", true, "Deeper shade where the sound is low, lighter where it is high", "spectrum frequency colour color bass treble tint"),
     T("look.sketches", "Sketch drawings", true, "The faint drawing on \xEF\xBC\x8B Add effect after the last device", "science drawings wave strip"),
+    H("Tool pointers"),
+    C("pointer.tool", "In your hand", "tool", {"tool|Tool itself", "arrow|Arrow with tool", "cross|Cross with tool", "off|Always an arrow"}, "What a tool looks like over tracks and notes", "cursor mouse pointer scissors pencil eraser"),
+    C("pointer.toolSize", "Size", "100", {"100|Normal", "150|Large", "200|Larger"}, "", "cursor mouse pointer big accessibility"),
+    C("pointer.toolColour", "Colour", "own", toolColours(), "", "cursor mouse pointer color"),
+    T("pointer.clicks", "Ring at every click", false, "For somebody who watches or films", "cursor mouse pointer press show teach"),
+    H("While you use a tool"),
+    C("pointer.guide", "Guide line", "time", {"off|Off", "time|Time", "both|Time and height"}, "Where it will land", "cursor mouse pointer crosshair snap"),
+    C("pointer.text", "Beside pointer", "action", {"off|Nothing", "place|Place", "action|Place and action"}, "Such as 6.2 Cut", "cursor mouse pointer position bar beat label"),
+    T("pointer.hideOnDials", "Hide while a dial turns", true, "It stays in its place, and no edge of the screen stops you", "cursor mouse pointer knob lock endless"),
+    T("pointer.arrowAgain", "Arrow after one use", false, "Hold Shift to keep a tool", "cursor mouse pointer tool back one shot"),
     H("Preset picker"),
     C("picker.size", "Preset picker size", "full", {"full|Full", "compact|Compact"}, "Compact is smaller and shows fewer presets at once", "preset picker wheel small"),
     T("picker.bounce", "Steps glide", true, "The blue bar and the list glide to the next preset. Off: they jump", "preset picker wheel animation spring"),
@@ -434,8 +456,14 @@ std::vector<SettingTab> build() {
     T("sys.padNatural", "Page follows your fingers", true, "", "natural scroll direction reverse"),
     T("sys.glide", "Glide after a flick", true, "Lists and song, never dials", "scroll momentum inertia"),
     H("Pointer on screen"),
+    C("sys.look", "Look", "1", numbered("System", pointerLooks()), "Block is made to be seen", "cursor pointer mac windows style theme visible"),
+    C("sys.lookColour", "Colour", "0", numbered("As drawn", pointerColours()), "", "cursor pointer color"),
+    C("sys.lookEdge", "Edge", "0", {"0|As drawn", "1|Thin", "2|Thick", "3|Double"}, "Double is seen on any ground", "cursor pointer outline contrast"),
     C("sys.pointer", "Size", "100", {"100|Normal", "150|Large", "200|Larger", "300|Largest"}, "", "cursor pointer big accessibility"),
-    T("sys.shake", "Shake to find it", true, "Side to side quickly: it grows for a moment", "cursor pointer lost locate"),
+    C("sys.lookSee", "Around it", "0", {"0|Nothing", "1|Soft light", "2|Ring"}, "", "cursor pointer halo visible accessibility"),
+    H("Find and hide"),
+    C("sys.find", "Find it", "spot", {"off|Off", "big|Shake: big", "spot|Shake: spotlight", "ctrl|Control twice"}, "Shake quickly from side to side. Control twice: spotlight, and shaking still makes it big", "cursor pointer lost locate"),
+    C("sys.hide", "Hides", "live", {"never|Never", "typing|While you type", "live|Also in Live, after 3 seconds"}, "Comes back when you move it", "cursor pointer stage"),
     H("Kind of acceleration"),
     C("sys.accelKind", "Kind", "mac", {"mac|Mac", "linux|Linux", "soft|Soft start", "two|Two speeds", "fine|Fine", "own|Own"}, "", "acceleration curve"),
     C("sys.accelLive", "While Live is on", "two", {"same|The same", "mac|Mac", "linux|Linux", "soft|Soft start", "two|Two speeds", "fine|Fine", "own|Own"}, "Two speeds: exact when slow, across the screen when quick", "acceleration curve stage"),

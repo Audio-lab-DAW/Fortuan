@@ -150,13 +150,14 @@ struct FrameTiming {
 
 // The pointer's shape. None = no wish of its own: the view above decides, an arrow at the end. Pen, Curve and Scissors are
 // pictures of our own (cursorPicture), the rest are the system's.
-enum class Cursor : uint8_t { None, Arrow, Point, Text, SizeH, SizeV, Grab, Grabbing, Cross, Copy, Move, No, Pen, Curve, Scissors, Stretch };
+enum class Cursor : uint8_t { None, Arrow, Point, Text, SizeH, SizeV, Grab, Grabbing, Cross, Copy, Move, No, Pen, Curve, Scissors, Stretch, Eraser, Mute, Glue, Listen, Zoom, Marquee };
 // Each platform keeps one entry per shape: size those tables with these, never with a number (Stretch was once added
 // past the end of the Mac's table, and Shift over a clip's edge crashed the app). A new shape goes last: name it here.
-constexpr int kCursors = (int)Cursor::Stretch + 1;
+constexpr int kCursors = (int)Cursor::Marquee + 1;
 constexpr int kOwnCursors = kCursors - (int)Cursor::Pen;  // Pen and all after it are cursorPicture's
 constexpr int ownCursor(Cursor c) { return (int)c - (int)Cursor::Pen; }  // below 0: a system shape
-// a picture shape as 24 x 24 points of premultiplied RGBA at `scale`, with its hot spot in points; false = a system shape
+// a picture shape at `scale` pixels a point, premultiplied RGBA, `side` pixels wide and high, its hot spot in points; false = a
+// system shape. How big it is and how it looks follows the settings (core/pointers.h): ask again after Host::pointersChanged.
 bool cursorPicture(Cursor c, float scale, std::vector<uint32_t>& rgba, int& side, float& hotX, float& hotY);
 
 // The window has no title bar: its buttons stand in the song tabs' row (Ilja, 23 Dec 2026). What the platform has there now,
@@ -212,6 +213,10 @@ class Host {
     done(suggested.find_first_of("/\\") != std::string::npos ? suggested : settingsDir() + "/" + suggested);
   }
   virtual void setCursor(Cursor c) {}  // called only when the shape changes
+  virtual void pointersChanged() {}    // cursorPicture draws other pictures now: forget the ones that were made
+  // A dial is being turned: the pointer goes out of sight and stays where it is, and moves go on without an edge (x and y add up
+  // what the hand does). false = as before, and the pointer is back in that place. True back = the platform does it.
+  virtual bool holdPointer(bool on) { return false; }
   virtual void menusChanged() {}  // the menu bar's keys changed: build it again from AppCore::menusNow()
   virtual void toggleFullScreen() = 0;
   virtual WindowTop windowTop() { return {}; }  // a change: AppCore::windowTopChanged()

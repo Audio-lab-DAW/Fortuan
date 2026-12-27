@@ -31,6 +31,7 @@ class Input {
   void readSystem();
   void write();                       // the prefs into the file X reads
   void keepSoon();
+  void pointerSoon();
   void say(const std::string& key, const std::string& value);  // one line of settings.env, by the system's own tool
   std::string livePick() const;
   System& fSys;
@@ -39,6 +40,7 @@ class Input {
   int fObs = 0;
   bool fLive = false, fTyping = false;
   std::shared_ptr<int> fKeep = std::make_shared<int>(0);  // the newest request to keep the file; gone with this object
+  std::shared_ptr<int> fLook = std::make_shared<int>(0);  // the newest look of the pointer
   std::shared_ptr<bool> fRepeat = std::make_shared<bool>(false);  // xset has to hear of it
 };
 

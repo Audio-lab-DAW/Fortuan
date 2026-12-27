@@ -225,6 +225,7 @@ class View {
   virtual bool enterPresses() const { return false; }  // a button or a tick box: Enter presses it
   virtual bool hitSelf(SkPoint local) const { return true; }  // false = transparent to the pointer (children still hit)
   virtual Cursor cursorAt(SkPoint local, uint32_t mods) const { return cursor; }  // asked when the pointer or the modifier keys change
+  virtual bool holdsPointer() const { return false; }  // a dial: while it is turned the pointer hides and stays in its place (Host::holdPointer)
   virtual bool dragsLayer(SkPoint local) const { return true; }  // false = a press here never moves the window (scroll bars)
   virtual void pointerAt(SkPoint win) {}         // Window::watchPointer: every move of the pointer, wherever it is
   virtual void behind() {}                       // something changed in a view this one stands for (see stand)
@@ -347,6 +348,12 @@ class Window {
   void scroll(const ScrollEvent& e);
   void modifiers(uint32_t mods);  // Shift / Cmd / Alt went down or up
   Cursor cursorNow() const { return fCursor; }
+  bool holdDials = true;          // Settings > Look > Pointer: the pointer hides while a dial is turned
+  bool pointerHeld() const { return fHeldPtr; }
+  SkPoint pointerOut() const { return {fPtr.x() * fTheme.zoom, fPtr.y() * fTheme.zoom}; }  // where the platform says it is
+  void pointersChanged() { fHost.pointersChanged(); updateCursor(); }  // other pictures (core/pointers.h)
+  bool clickRings = false;         // a small ring at every press, for somebody who watches
+  void spotlight(double seconds);  // Fortuan OS: dark all around the pointer for a moment, so it is found
   bool key(const KeyEvent& e);   // false = nobody used it (AppCore then tries its menu shortcuts)
   bool runShortcut(const KeyEvent& e);  // only the shortcut table
   bool hasShortcut(Key k, uint32_t mods) const;
@@ -606,6 +613,13 @@ class Window {
   SkPoint fHoldPt{};
   double fHoldAt = -1;       // when it has rested long enough; below 0 = the next frame says
   bool fPressUsed = false;
+  bool fHeldPtr = false, fHeldNo = false;  // the platform holds the pointer; it said no for this press
+  SkPoint fHeldAt{0, 0}, fPressAt{0, 0};   // where it is meanwhile; where the button went down
+  void letPointerGo();
+  struct Ring { SkPoint at; double t; };   // t = the frame it was first drawn in, -1 = none yet
+  std::vector<Ring> fRings;
+  double fSpotLeft = 0, fSpotT = -1, fSpotUntil = -1;
+  void paintMarks(SkCanvas* c, double now);
   uint32_t fMods = 0;
   std::vector<std::pair<std::string, View*>> fNotes;  // the notices with buttons, by key (also in fToasts)
   std::vector<View*> fWithin;  // the hovered view and what it is in

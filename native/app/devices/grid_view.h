@@ -35,6 +35,7 @@ class GridView : public ui::View {
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   bool dragsLayer(SkPoint) const override { return false; }
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;
+  bool holdsPointer() const override { return true; }  // only a dial shows up-down
   void hoverChanged() override;
   void heard(const std::vector<NoteIn>& in, float level, bool stopped);  // the notes its track plays, once a frame
   bool tick(double now) override;

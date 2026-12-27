@@ -28,6 +28,7 @@
 #include "os/ask.h"
 #include "os/files_window.h"
 #include "os/input.h"
+#include "os/pointer_theme.h"
 #include "os/radio.h"
 #include "os/screens.h"
 #include "os/first.h"
@@ -35,6 +36,7 @@
 #include "os/system.h"
 #include "platform/fontmgr.h"
 #include "platform/linux/glide.h"
+#include "platform/linux/pointer_life.h"
 #include "platform/linux/shake.h"
 #include "platform/linux/main_thread.h"
 #include "rest/rest_util.h"
@@ -96,6 +98,7 @@ struct Rig {
                     " add) shift; for f; do cp -r \"$f\" " + (home / "Plug-ins").string() + "/; done; echo '{\"added\": [\"Gain\"], \"why\": \"\"}';; esac");
     tool("share", "if [ $1 = on ]; then echo '{\"on\":1,\"name\":\"Fortuan OS\",\"user\":\"fortuan\",\"password\":\"abcd2345ef\",\"address\":\"smb://192.168.1.20/Fortuan\",\"page\":\"http://192.168.1.20:8080/k7m2pq\"}' > " +
                       (state / "share.json").string() + "; else rm -f " + (state / "share.json").string() + "; fi");
+    tool("pointer", "echo pointer >> " + (base / "told").string());
     tool("radio", "echo \"radio $@\" >> " + (base / "told").string() + "; cat \"" + base.string() + "/radio.$1.$2\" 2>/dev/null || cat " + (base / "radio").string());
     tool("fortuan-lock", "echo \"lock $@\" >> " + (base / "told").string() + "; [ \"$1\" = set ] && echo n > " + (home / ".fortuan-lock").string() + "; [ \"$1\" = forget ] && rm " + (home / ".fortuan-lock").string() + "; exit 0");
     put(base / "radio", R"({"wifi":{"there":true,"on":true,"now":"Home","address":"192.168.1.23","list":[{"name":"Home","signal":82,"lock":true,"company":false,"known":true,"now":true},{"name":"Studio","signal":60,"lock":true,"company":false,"known":true,"now":false},{"name":"Stage","signal":44,"lock":true,"company":false,"known":false,"now":false},{"name":"Bar","signal":20,"lock":false,"company":false,"known":false,"now":false}]},)"
@@ -380,7 +383,7 @@ void input(const std::string& out, const std::string& theme) {
   // the page
   size_t tab = 0;
   for (size_t i = 0; i < frame::settingsSchema().size(); ++i) if (frame::settingsSchema()[i].id == "system") tab = i;
-  for (int page : {0, 1, 3}) {
+  for (int page : {0, 1, 2, 4}) {
     P.run["settings.page." + std::to_string(tab)] = page;
     ui::View* w = frame::openSettings(r.app->ui(), P, {}, "system");
     r.settle();
@@ -412,7 +415,7 @@ void input(const std::string& out, const std::string& theme) {
     r.settle();
   }
   // Wi-Fi, Bluetooth and the lock
-  P.run["settings.page." + std::to_string(tab)] = 2;
+  P.run["settings.page." + std::to_string(tab)] = 3;
   ui::View* w = frame::openSettings(r.app->ui(), P, {}, "system");
   check(r.until([&] { return r.find("Magic Keyboard") != nullptr; }, 4), "the page shows what is near");
   r.png("in-wireless");
@@ -476,6 +479,40 @@ void input(const std::string& out, const std::string& theme) {
   for (int i = 0; i < 200; ++i) big |= sh.moved(px += 14, 50, w0 += 0.01);
   for (int turn = 0; turn < 12; ++turn) for (int i = 0; i < 6; ++i) big |= sh.moved(px += turn % 2 ? -4 : 4, 50, w0 += 0.01);
   check(!big, "going to and fro, across, or trembling is no shaking");
+  // Control twice, and when it goes out of sight
+  platform::ControlTwice two;
+  auto tap = [&](double t, bool alone = true) { const bool a = two.key(true, true, alone, t); two.key(true, false, alone, t + 0.05); return a; };
+  check(!tap(1) && tap(1.2) && !tap(1.4), "Control twice");
+  check(!tap(5) && !tap(6), "not slowly");
+  check(!tap(8) && !two.key(false, true, true, 8.1) && !tap(8.2), "not with another key between");
+  two = {};
+  two.key(true, true, true, 10); two.key(true, false, true, 11);
+  check(!tap(11.1), "not after it was held");
+  platform::PointerRest rest;
+  rest.moved(10);
+  check(!rest.hidden(20, true, true, false) && !rest.hidden(12, true, true, true) && rest.hidden(13, true, true, true) && !rest.hidden(13, true, false, true) && std::fabs(rest.left(12, true, true) - 1) < 1e-9,
+        "in Live the pointer goes after three seconds");
+  rest.typed();
+  check(rest.hidden(10.1, true, true, false) && !rest.hidden(10.1, false, false, false), "and while you type");
+  rest.moved(10.2);
+  check(!rest.hidden(10.3, true, true, false), "moving brings it back");
+  // the pointer of other programs
+  check(pointerLook().look == 1, "Fortuan's own pointer from the start");
+  const fs::path icons = r.base / "icons/Fortuan";
+  PointerLook look;
+  look.look = 5;
+  check(os::writePointerTheme(look, icons.string()), "a theme for other programs");
+  const std::string x = got(icons / "cursors/left_ptr");
+  auto word = [&](size_t at) { uint32_t v = 0; for (int i = 0; i < 4 && at + i < x.size(); ++i) v |= (uint32_t)(uint8_t)x[at + i] << (8 * i); return v; };
+  const uint32_t first = word(24), w0px = word(first + 16);
+  check(x.rfind("Xcur", 0) == 0 && word(4) == 16 && word(first) == 36 && word(first + 4) == 0xfffd0002 && word(first + 8) == 24 && word(first + 20) == w0px && word(36) == first + 36 + w0px * w0px * 4,
+        "in X's own form, one picture after another");
+  check(fs::exists(icons / "cursors/pointer") && fs::exists(icons / "cursors/ew-resize") && got(icons / "index.theme").find("Inherits=Adwaita") != std::string::npos, "every shape by its names, the others from Adwaita");
+  look.look = 0;
+  check(os::writePointerTheme(look, icons.string()) && !fs::exists(icons), "System: it is taken away");
+  P.set("sys.look", frame::Json("5"));
+  check(pointerLook().look == 5 && heard("pointer") && r.until([&] { return fs::exists(r.home / ".icons/Fortuan/cursors/left_ptr"); }, 4), "another look: other programs hear of it");
+  P.reset("sys.look");
   // a held letter
   ui::TextField* field = nullptr;
   { auto box = std::make_unique<ui::Box>(ui::Box::Panel, 8, true); box->padding(12); field = box->add<ui::TextField>("caf", "name", 200); r.app->ui().openLayer(std::move(box), {300, 300}, false, false); }

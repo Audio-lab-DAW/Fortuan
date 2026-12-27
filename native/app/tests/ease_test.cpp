@@ -15,6 +15,8 @@
 #include "arrange/settings_mark.h"
 #include "ai/ai.h"
 #include "arrange/arrange.h"
+#include "arrange/range_box.h"
+#include "core/pointers.h"
 #include "core/app_core.h"
 #include "core/live_parts.h"
 #include "ease/ease.h"
@@ -62,6 +64,10 @@ struct TestHost : Host {
   Cursor cursor = Cursor::Arrow;
   int cursorSets = 0;
   void setCursor(Cursor c) override { cursor = c; ++cursorSets; }
+  int pointerSets = 0, holds = 0;
+  bool held = false, canHold = true;
+  void pointersChanged() override { ++pointerSets; }
+  bool holdPointer(bool on) override { if (!canHold) return false; held = on; holds += on; return true; }
   int reduce = -1, dimFlash = -1;
   double later = -1;
   int reduceMotion() override { return reduce; }
@@ -740,24 +746,138 @@ void testPointer(Rig& r) {
   check(at(in(T, {c.centerX(), c.bottom() - 12})) == Cursor::Scissors, "Pointer: scissors");
   A->tool = ui::ArrangeScreen::Tool::Pointer;
   check(at(in(T, {600, 330})) == Cursor::Grab, "Pointer: a hand over empty room (drag to move around)");
-  auto pic = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(210, 60));
+  using Tool = ui::ArrangeScreen::Tool;
+  const SkPoint body = in(T, {c.centerX(), c.bottom() - 12});
+  const std::pair<Tool, Cursor> own[] = {{Tool::Eraser, Cursor::Eraser}, {Tool::Mute, Cursor::Mute}, {Tool::Glue, Cursor::Glue}, {Tool::Listen, Cursor::Listen},
+                                         {Tool::Fade, Cursor::Curve}, {Tool::Marquee, Cursor::Marquee}, {Tool::Pencil, Cursor::Pen}};
+  bool each = true;
+  for (const auto& [tool, shape] : own) { A->setTool(tool); at(body + SkPoint{1, 0}); each = each && at(body) == shape; }
+  check(each, "Pointer: every tool has a picture of its own");
+  auto& P = r.app->frame().prefs;
+  P.set("pointer.tool", frame::Json("off"));
+  check(at(body + SkPoint{1, 0}) == Cursor::Arrow, "Pointer: or it is always an arrow");
+  P.reset("pointer.tool");
+  A->setTool(Tool::Pointer);
+
+  // where a tool will land: the line, the words, and one use
+  A->setTool(Tool::Scissors);
+  at(body);
+  const ToolAim cut = A->box()->aimed();
+  check(cut.say.find("  Cut") != std::string::npos && std::isdigit((unsigned char)cut.say[0]) && cut.x >= 0 && cut.y < 0, "Pointer: the place and what a click does (" + cut.say + ")");
+  P.set("pointer.guide", frame::Json("both"));
+  P.set("pointer.text", frame::Json("place"));
+  at(body + SkPoint{1, 0});
+  check(A->box()->aimed().y >= 0 && A->box()->aimed().say.find("Cut") == std::string::npos && !A->box()->aimed().say.empty(), "Pointer: the height too, and the place alone");
+  P.set("pointer.guide", frame::Json("off"));
+  P.set("pointer.text", frame::Json("off"));
+  at(body);
+  check(A->box()->aimed().empty(), "Pointer: neither line nor words");
+  for (const char* id : {"pointer.guide", "pointer.text"}) P.reset(id);
+  at(body + SkPoint{1, 0});
+  r.settle();
+  r.shot("pointer-guide");
+  auto use = [&](uint32_t mods) {
+    for (const auto k : {PointerEvent::Down, PointerEvent::Up}) r.app->pointer({k, body.x(), body.y(), 0, 1, mods});
+    r.settle();
+    return A->tool;
+  };
+  A->setTool(Tool::Mute);
+  check(use(0) == Tool::Mute, "Pointer: a tool stays in the hand");
+  P.set("pointer.arrowAgain", frame::Json(true));
+  check(use(kShift) == Tool::Mute && use(0) == Tool::Pointer, "Pointer: or the arrow is back after one use, unless Shift is held");
+  P.reset("pointer.arrowAgain");
+  A->setTool(Tool::Mute);
+  use(0);
+  A->setTool(Tool::Pointer);
+  check(A->box()->aimed().empty(), "Pointer: the arrow has no line");
+
+  // the pictures: every shape, every way a tool can look, every look, and none is cut at its edge
+  auto pic = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(kCursors * 84, 14 * 84));
   pic->getCanvas()->clear(0xff555555);
-  bool ok = true;
-  float x = 6;
-  for (int i = (int)Cursor::Pen; i < kCursors; ++i) {
-    const Cursor k = (Cursor)i;
-    std::vector<uint32_t> px;
-    int side = 0;
-    float hx = 0, hy = 0;
-    ok = ok && cursorPicture(k, 2, px, side, hx, hy) && side == 48 && std::count_if(px.begin(), px.end(), [](uint32_t v) { return v >> 24; }) > 100;
-    pic->getCanvas()->drawImage(SkImages::RasterFromPixmapCopy(SkPixmap(SkImageInfo::Make(side, side, kRGBA_8888_SkColorType, kPremul_SkAlphaType), px.data(), side * 4)), x, 6);
-    x += 50;
-  }
-  check(ok, "Pointer: the pencil, the fade curve, the scissors and the stretching wave are drawn");
+  bool ok = true, whole = true, hot = true;
+  std::string bad;
+  int row = 0;
+  auto show = [&](const PointerLook& l) {
+    for (int i = (int)Cursor::Arrow; i < kCursors; ++i) {
+      std::vector<uint32_t> px;
+      int side = 0;
+      float hx = 0, hy = 0;
+      const bool drawn = pointerPicture(l, (Cursor)i, 2, px, side, hx, hy);
+      const bool want = l.look || ((toolCursor((Cursor)i) && l.tool != PointerLook::Off) || (Cursor)i == Cursor::Stretch);
+      if (drawn != want) { ok = false; bad += " " + std::to_string(row) + ":" + std::to_string(i); }
+      if (!drawn) continue;
+      ok = ok && std::count_if(px.begin(), px.end(), [](uint32_t v) { return v >> 24; }) > 60;
+      for (int k = 0; k < side; ++k) if ((px[k] | px[(size_t)(side - 1) * side + k] | px[(size_t)k * side] | px[(size_t)k * side + side - 1]) >> 24) whole = false;
+      hot = hot && hx >= 0 && hy >= 0 && hx * 2 < side && hy * 2 < side && side <= 256;
+      pic->getCanvas()->drawImageRect(SkImages::RasterFromPixmapCopy(SkPixmap(SkImageInfo::Make(side, side, kRGBA_8888_SkColorType, kPremul_SkAlphaType), px.data(), side * 4)),
+                                      SkRect::MakeXYWH(i * 84.f, row * 84.f, std::min(84, side), std::min(84, side)), SkSamplingOptions(SkFilterMode::kLinear));
+    }
+    ++row;
+  };
+  for (int t = 0; t < 4; ++t) { PointerLook l; l.tool = (PointerLook::Tool)t; show(l); }
+  for (int k = 1; k <= (int)pointerLooks().size(); ++k) { PointerLook l; l.look = k; l.see = k == 2 ? 1 : k == 3 ? 2 : 0; l.edge = k == 1 ? 3 : 0; show(l); }
+  check(ok && pointerLooks().size() == 8, "Pointer: every picture is drawn, and the system's shapes stay the system's" + bad);
+  check(whole, "Pointer: no picture is cut off");
+  check(hot, "Pointer: its exact point lies in it");
   SkPixmap pm;
   pic->peekPixels(&pm);
   SkFILEWStream f((r.out + "/pointer-shapes.png").c_str());
   SkPngEncoder::Encode(&f, pm, {});
+  std::vector<uint32_t> px;
+  int one = 0, two = 0;
+  float hx = 0, hy = 0, hx2 = 0, hy2 = 0;
+  PointerLook big;
+  pointerPicture(big, Cursor::Pen, 2, px, one, hx, hy);
+  big.toolSize = 2;
+  pointerPicture(big, Cursor::Pen, 2, px, two, hx2, hy2);
+  check(std::abs(two - 2 * one) <= 2 && std::fabs(hx2 - 2 * hx) < 1 && std::fabs(hy2 - 2 * hy) < 1, "Pointer: twice as large, and the point goes with it");
+  const int was = r.host.pointerSets;
+  P.set("pointer.toolSize", frame::Json("200"));
+  check(pointerLook().toolSize == 2 && r.host.pointerSets == was + 1, "Pointer: the setting reaches the window");
+  P.reset("pointer.toolSize");
+
+  // a dial: the pointer goes out of sight while it turns, and is back where it was
+  auto box = std::make_unique<ui::Box>(ui::Box::Panel, 8, true);
+  box->padding(20);
+  ui::Dial* dial = box->add<ui::Dial>("Held");
+  View* layer = r.app->ui().openLayer(std::move(box), {500, 300}, false, false);
+  r.settle();
+  auto ev = [&](PointerEvent::Kind k, SkPoint p) { r.app->pointer({k, p.x(), p.y(), 0, 1}); r.frame(); };
+  auto turn = [&] {
+    const SkPoint d = in(dial, {dial->frame().width() / 2, 12});
+    dial->setValue(0.2, false);
+    at(d);
+    ev(PointerEvent::Down, d);
+    const bool notYet = !r.host.held;
+    ev(PointerEvent::Move, {d.x(), d.y() - 5});
+    const bool now = r.host.held;
+    ev(PointerEvent::Move, {d.x(), d.y() - 2000});  // far beyond the window
+    const double v = dial->value();
+    ev(PointerEvent::Up, {d.x(), d.y() - 5});       // the pointer itself never left
+    return std::tuple(notYet, now, v, dial->value(), SkPoint::Distance(r.app->ui().pointerPos(), {d.x(), d.y() - 5}));
+  };
+  const auto [notYet, now, v, after, off] = turn();
+  check(notYet && now && !r.host.held && r.host.holds == 1, "Pointer: hidden while a dial turns, not by a click on it");
+  check(v > 0.99 && after == v && off < 1, "Pointer: the edge of the window stops no dial, and the pointer is back in its place");
+  P.set("pointer.hideOnDials", frame::Json(false));
+  turn();
+  P.reset("pointer.hideOnDials");
+  check(r.host.holds == 1, "Pointer: it stays when the setting is off");
+  r.host.canHold = false;
+  check(std::get<2>(turn()) > 0.99 && r.host.holds == 1, "Pointer: where it can't be held the dial turns as before");
+  r.host.canHold = true;
+  r.app->ui().closeLayer(layer);
+  r.settle();
+
+  // a ring at a click: frames only while it is there
+  P.set("pointer.clicks", frame::Json(true));
+  at(in(H, {4, 4}));
+  ev(PointerEvent::Down, in(H, {4, 4}));
+  ev(PointerEvent::Up, in(H, {4, 4}));
+  const bool runs = r.app->ui().needsFrame(0);
+  r.settle();
+  check(runs && !r.app->ui().needsFrame(0), "Pointer: a ring at a click, then the picture rests");
+  P.reset("pointer.clicks");
 }
 
 // the hint line, keys in tooltips, a little room around small buttons, areas

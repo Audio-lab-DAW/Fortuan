@@ -12,6 +12,7 @@
 #include <chrono>
 #include <cmath>
 
+#include "arrange/tool_aim.h"
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
 #include "pianoroll/midi_file.h"
@@ -106,6 +107,7 @@ void PianoRoll::refreshBar() {
 
 void PianoRoll::setTool(Tool t) {
   tool = t;
+  if (fCanvas) fCanvas->aim({});  // the line of the one before
   refreshBar();
 }
 
@@ -972,6 +974,7 @@ void PrCanvas::playheadTo(double cb) {
 
 void PrCanvas::paintOverlay(SkCanvas* c, const Ctx& x) {
   loopOverlay(c, x);
+  if (!fAim.empty()) drawToolAim(c, x, this, fAim, SkRect::MakeLTRB(KEYW, RUL, bounds().width(), gridBottom()));
   if (fR->inClip) return;  // the arrangement's own line runs through (PianoRoll::covers)
   const float px = xOf(fPlayB);
   if (fPlayOn && px >= KEYW && px <= bounds().width()) c->drawRect(LinePos::line(this, px, 1.5f, 0, bounds().height()), fillP(withAlpha(x.th.ink, 0.72f)));

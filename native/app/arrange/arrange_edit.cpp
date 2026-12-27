@@ -81,6 +81,7 @@ void ArrangeScreen::setTool(Tool t) {
   if (t != Tool::Pointer && fAudioBar) fAudioBar->close();
   if (t != tool && inClip) inClip->close();
   tool = t;
+  if (fRangeBox) fRangeBox->aim({});  // the line of the one before
   if (fToolBtn) { fToolBtn->setOn(t != Tool::Pointer); fToolBtn->tip = std::string("Left-click tool: ") + toolInfo(t).name + ". Right-click: back to the Pointer"; }
   if (t != Tool::Warp) warpClip.clear();
   if (t == Tool::Warp && warpClip.empty() && fSong && sel.size() > 1)  // several clips picked above each other: warped together
@@ -1302,7 +1303,7 @@ ArrTimeline::ArrTimeline(ArrangeScreen* s) : edge(s, this), fS(s), fHand(std::ma
 ArrTimeline::~ArrTimeline() = default;
 void ArrTimeline::hoverChanged() {
   if (hovered()) return;
-  fS->box()->line(-1);
+  fS->box()->aim({});
   fHand->hover({-1, -1}, ArrHit());
   fHand->nearFolded({-1, -1}, ArrHit());
   int a, b;  // the clip the pointer was on: its edge marks go, its automation lines come back
@@ -1344,8 +1345,7 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Up) fS->noteMarks->release(this, p);  // a click on a note's corner opens it; the click still selects its clip
   if (e.kind != PointerEvent::Down && fHand->active()) return fHand->pointer(e, p, ArrHit(), nullptr);
   if (e.kind == PointerEvent::Move) {
-    const bool tool = fS->toolShown() == ArrangeScreen::Tool::Marquee && !S->liveOn && p.x() >= xOf(0);
-    fS->box()->line(tool && (fG == G::None || fG == G::Range) && !fRangeG && !fS->box()->held() ? p.x() : -1);
+    fS->box()->aim(toolAim(p, e.mods));
     if (fG == G::None && fS->box()->lines()) fS->box()->walk();
   }
   if (fG == G::None && !(fOwnHand && e.kind == PointerEvent::Down) && edge.pointer(e, p)) return true;  // the hand-back notches at the song start

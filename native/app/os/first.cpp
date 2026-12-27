@@ -129,15 +129,15 @@ class FirstSheet : public rest::Sheet {
   }
   void show() {  // only from a setting that changed: never from a button of its own rows
     fRows->clearChildren();
-    line("Keyboard", nameOf("sys.layout", fP.text("sys.layout")), "Another…", 1);
+    line("Keyboard", nameOf("sys.layout", fP.text("sys.layout")), "Another…", 2);
     const std::time_t t = std::time(nullptr);
     std::tm m{};
     localtime_r(&t, &m);
     char at[8];
     std::strftime(at, sizeof at, "%H:%M", &m);
-    line("Place", nameOf("sys.zone", fP.text("sys.zone")) + ", " + at, "Another…", 3);
+    line("Place", nameOf("sys.zone", fP.text("sys.zone")) + ", " + at, "Another…", 4);
     line("Pointer", "Speed " + std::to_string((int)fP.number("sys.padSpeed")), "Change…", 0);
-    line("Wi-Fi", "Off until you switch it on", "Choose…", 2);
+    line("Wi-Fi", "Off until you switch it on", "Choose…", 3);
     fGear->clearChildren();
     fGear->add<ui::Label>("Found and ready", 1, ui::Label::Mut)->oneLine();
     for (const Gear& g : gear()) {

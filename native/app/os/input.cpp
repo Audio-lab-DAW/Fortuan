@@ -15,7 +15,9 @@
 
 #include "arrange/arrange.h"
 #include "core/app_core.h"
+#include "core/pointers.h"
 #include "frame/settings.h"
+#include "os/pointer_theme.h"
 #include "os/radio.h"
 #include "os/system.h"
 #include "platform/linux/main_thread.h"
@@ -69,6 +71,7 @@ Input::Input(System& s) : fSys(s), fP(s.app.frame().prefs) {
   fSys.app.frame().cmds.add(c);
   frame::settingLive()["sys.doubled"].value = [this] { return doubledText(); };
   write();
+  pointerSoon();
   fObs = fP.observe([this](const std::string& id) { if (id.rfind("sys.", 0) == 0) changed(id); });
 }
 Radio& Input::radio() { return fSys.radio(); }
@@ -148,6 +151,7 @@ void Input::changed(const std::string& id) {
   else if (id == "sys.wifiStart") say("WIFI", fP.flag(id) ? "on" : "off");
   else if (id == "sys.batteryCare") say("BATTERY_CARE", fP.flag(id) ? "on" : "off");
   else if (id == "sys.pointer") say("POINTER", fP.text(id));
+  else if (id.rfind("sys.look", 0) == 0) pointerSoon();
   else if (id == "sys.fans") say("FANS", fP.text(id));
   else if (id == "sys.layout") {
     const std::string v = fP.text(id);
@@ -179,6 +183,18 @@ void Input::keepSoon() {
       const std::string wait = std::to_string(std::lround(p->number("sys.repeatWait"))), rate = std::to_string(std::lround(p->number("sys.repeatRate")));
       runTool({"xset", "r", "rate", wait, rate}, false, nullptr);
       runTool({systemTool("settings"), "put", "KEY_REPEAT", wait + "," + rate}, true, nullptr);
+    });
+  }).detach();
+}
+
+// Other programs (Web, the question windows) get the same pointer: once the choice has been still for a moment
+void Input::pointerSoon() {
+  const int turn = ++*fLook;
+  std::thread([turn, alive = std::weak_ptr<int>(fLook)] {
+    std::this_thread::sleep_for(std::chrono::milliseconds(700));
+    platform::onMain([turn, alive] {
+      if (const auto k = alive.lock(); !k || *k != turn) return;
+      std::thread([l = pointerLook()] { writePointerTheme(l, pointerThemeDir()); platform::onMain([] { usePointerTheme(); }); }).detach();
     });
   }).detach();
 }

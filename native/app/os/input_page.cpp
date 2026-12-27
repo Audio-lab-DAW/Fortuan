@@ -2,15 +2,20 @@
 // keyboards and places, read from the system's own files.
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <fstream>
 #include <map>
 #include <sstream>
 
+#include "core/pointers.h"
 #include "core/ui/materials.h"
 #include "core/ui/widgets.h"
 #include "frame/settings.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkFont.h"
+#include "include/core/SkImage.h"
+#include "include/core/SkPixmap.h"
+#include "include/core/SkRRect.h"
 #include "include/core/SkPathBuilder.h"
 #include "mixer/mixer_look.h"
 #include "os/input.h"
@@ -126,6 +131,56 @@ class AccelView : public View {
   int fObs = 0, fDrag = -1, fHot = -1;
 };
 
+// The chosen pointer in every shape, on dark, on light and on a clip's colour
+class LookView : public View {
+ public:
+  explicit LookView(frame::Prefs& p) : fP(p) {
+    height(150);
+    clips = true;
+    fObs = p.observe([this](const std::string& id) { if (id.rfind("sys.look", 0) == 0 || id == "sys.pointer") invalidate(); });
+  }
+  ~LookView() override { fP.unobserve(fObs); }
+  std::string describe() const override { return "Pointer look"; }
+
+  void paint(SkCanvas* c, const Ctx& x) override {
+    static const Cursor shapes[] = {Cursor::Arrow, Cursor::Point, Cursor::Text, Cursor::SizeH, Cursor::Grab};
+    static const SkColor grounds[] = {0xff101114, 0xfff2f2f0, 0xff3f8f6a};  // colour: grounds to try the pointer on
+    const Theme& t = x.th;
+    const float r = std::min(5.f, t.radiusL), w = bounds().width() / 3;
+    c->clipRRect(SkRRect::MakeRectXY(bounds(), r, r), true);
+    auto n = [this](const char* id) { return std::atoi(fP.text(id).c_str()); };
+    PointerLook l;
+    l.look = n("sys.look");
+    l.colour = n("sys.lookColour");
+    l.edge = n("sys.lookEdge");
+    l.see = n("sys.lookSee");
+    const float big = std::clamp(n("sys.pointer"), 100, 300) / 100.f, px = c->getTotalMatrix().getScaleX();
+    for (int g = 0; g < 3; ++g) {
+      SkPaint p;
+      p.setColor(grounds[g]);
+      c->drawRect(SkRect::MakeXYWH(g * w, 0, w + 1, bounds().height()), p);
+    }
+    if (!l.look) { lookText(c, x, "System's own pointer", 12, bounds().height() / 2 + 4, t.fs1, SK_ColorWHITE, w - 20); return; }
+    for (int g = 0; g < 3; ++g)
+      for (int i = 0; i < 5; ++i) {  // the arrow large, the others under it
+        const float k = i ? 1 : big;
+        l.see = i ? 0 : n("sys.lookSee");
+        std::vector<uint32_t> bits;
+        int side = 0;
+        float hx = 0, hy = 0;
+        if (!pointerPicture(l, shapes[i], k * px, bits, side, hx, hy)) continue;
+        const SkPixmap pm(SkImageInfo::Make(side, side, kRGBA_8888_SkColorType, kPremul_SkAlphaType), bits.data(), (size_t)side * 4);
+        const SkPoint at = i ? SkPoint{g * w + w * (i - 0.5f) / 4, 118} : SkPoint{g * w + w / 2 - 12 * k, 48 - 14 * k};
+        const float s = side / px, dx = i ? s / 2 : hx * k, dy = i ? s / 2 : hy * k;
+        c->drawImageRect(SkImages::RasterFromPixmapCopy(pm), SkRect::MakeXYWH(at.x() - dx, at.y() - dy, s, s), SkSamplingOptions(SkFilterMode::kLinear));
+      }
+  }
+
+ private:
+  frame::Prefs& fP;
+  int fObs = 0;
+};
+
 // "us|English (US)" for every keyboard X knows, a Mac's own of a country under it as "ch:fr_mac|French (Switzerland, Macintosh)"
 std::vector<std::string> keyboards() {
   std::ifstream f("/usr/share/X11/xkb/rules/evdev.lst");
@@ -174,7 +229,8 @@ void addInputPage(View* page, frame::Prefs& p, Input& in) {
     if (tabs[i].id != "system") continue;
     const double at = p.run["settings.page." + std::to_string(i)];  // in the order of subDefs (settings_visual.cpp)
     if (at == 0) page->add<AccelView>(p);
-    if (at == 2) addRadioPage(page, in.radio());
+    if (at == 1) page->add<LookView>(p);
+    if (at == 3) addRadioPage(page, in.radio());
   }
 }
 void fillInputLists() {
