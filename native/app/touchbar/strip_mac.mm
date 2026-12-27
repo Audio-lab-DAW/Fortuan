@@ -172,7 +172,7 @@ class MacStrip : public Strip {
   SkISize size() const override { return fGlass.size; }
   int connection() const override { return fGlass.count; }
   bool plain() const override { return true; }
-  void show(const SkPixmap& p, const SkIRect&) override {
+  void show(const SkPixmap& p, const SkRegion&) override {
     NSData* d = [NSData dataWithBytes:p.addr() length:p.computeByteSize()];
     CGDataProviderRef from = CGDataProviderCreateWithCFData((__bridge CFDataRef)d);
     CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);

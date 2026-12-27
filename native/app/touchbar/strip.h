@@ -11,7 +11,9 @@
 
 #include "include/core/SkPixmap.h"
 #include "include/core/SkRect.h"
+#include "include/core/SkRegion.h"
 #include "include/core/SkSize.h"
+#include "touchbar/slide.h"
 
 namespace fn::tbar {
 
@@ -35,11 +37,15 @@ class Strip {
   // where the system keeps Esc for itself: words stand in its place, nullptr = Esc again. signShown(): the glass has them
   virtual void sign(const char* /*words*/, uint32_t /*colour*/) {}
   virtual bool signShown() const { return false; }
-  virtual void show(const SkPixmap& whole, const SkIRect& changed) = 0;  // copied; only the newest picture counts
+  virtual void show(const SkPixmap& whole, const SkRegion& changed) = 0;  // copied; only the newest picture counts
   virtual bool take(Input& in) = 0;                // the next thing the fingers did, false = nothing more
   virtual void key(int code) = 0;                  // a key pressed and let go for the whole computer: Linux input numbers (kEsc, kF)
   virtual bool has(Light) const { return false; }
-  virtual void light(Light, bool up) {}            // one step of the screen's or the keys' light
+  virtual float level(Light) const { return 0; }   // 0..1, even steps for the eye
+  virtual void setLevel(Light, float) {}
+  // An open slider. true = from now on the strip moves it itself with every report of that finger, and changes the light; false =
+  // the bar does. nullptr = it closed
+  virtual bool slide(const Slide*) { return false; }
 };
 constexpr int kEsc = 1;
 constexpr int kF[12] = {59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 87, 88};

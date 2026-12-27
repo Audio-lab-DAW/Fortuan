@@ -13,15 +13,17 @@
 namespace fn::tbar {
 using ui::fillP;
 namespace {
-constexpr SkColor kFace = 0xff2a2c31, kFaceDown = 0xff62666f, kSign = 0xffe9ebef, kQuiet = 0xff8b9099;  // colour: the strip is black glass in every theme
 constexpr SkColor kOnAir = 0xffe5322d, kPlays = 0xff3fbf6b, kWarns = 0xffffc233, kOnLit = 0xff101113;  // colour: black glass in every theme
 constexpr const char* kLiveSign = "LIVE";     // the sign of Live, its words and colour (kOnAir) in this one place
 constexpr double kUnlock = 1;                 // seconds a finger holds the lock to open it, and the sign of Live for Escape
 constexpr float kRound = 3;
 constexpr SkColor kDead = 0xff4f535b;         // colour: a sign that does nothing while the lock is shut
 constexpr double kOften = 1 / 60.0;       // pictures a second at most: the strip shows no more
-constexpr double kPanelStays = 6;         // seconds without a finger, then the page has its place back
-constexpr double kFirst = 0.4, kNext = 0.11;  // a brightness button that is held repeats
+constexpr double kListStays = 6;         // seconds without a finger, then the page has its place back
+constexpr double kStays = 0.35;           // a finger that stays this long on volume or a light opens its slider
+constexpr float kMoves = 3;               // points: a finger that went this far slides
+constexpr float kLine = 240;              // the slider's length
+constexpr float kSteps = 16;              // from dark to full, as on a Mac
 
 void sun(SkCanvas* c, float x, float y, float r) {
   c->drawCircle(x, y, r * 0.5f, fillP(kSign));
@@ -47,8 +49,13 @@ void speaker(SkCanvas* c, float x, float y, int waves) {
   for (int i = 0; i < waves; ++i) { const float r = 3.5f + 3.2f * (float)i; c->drawArc(SkRect::MakeLTRB(x + 1 - r, y - r, x + 1 + r, y + r), -45, 90, false, p); }
 }
 void sign(SkCanvas* c, float x, float y, bool plus) {
-  c->drawRect(SkRect::MakeXYWH(x - 4, y - 0.75f, 8, 1.5f), fillP(kSign));
-  if (plus) c->drawRect(SkRect::MakeXYWH(x - 0.75f, y - 4, 1.5f, 8), fillP(kSign));
+  c->drawRect(SkRect::MakeXYWH(x - 3.5f, y - 0.75f, 7, 1.5f), fillP(kQuiet));
+  if (plus) c->drawRect(SkRect::MakeXYWH(x - 0.75f, y - 3.5f, 1.5f, 7), fillP(kQuiet));
+}
+void lampSign(SkCanvas* c, int which, float x, float y, float v) {  // 0 volume, 1 the screen, 2 the keys
+  if (which == 0) speaker(c, x - 2, y, v <= 0 ? 0 : v < 0.5f ? 1 : 2);
+  else if (which == 1) sun(c, x, y, 6);
+  else keyLight(c, x, y, 7);
 }
 void padlock(SkCanvas* c, float x, float y, bool shut, SkColor col) {
   SkPaint p = ui::lineP(col, 1.6f);
@@ -65,7 +72,6 @@ void cross(SkCanvas* c, float x, float y) {
   c->drawLine(x - 4.5f, y - 4.5f, x + 4.5f, y + 4.5f, p);
   c->drawLine(x + 4.5f, y - 4.5f, x - 4.5f, y + 4.5f, p);
 }
-SkRect slot(const SkRect& r) { return SkRect::MakeLTRB(r.left() + 34, r.centerY() - 3, r.right() - 12, r.centerY() + 3); }  // the volume's line
 }  // namespace
 
 void face(SkCanvas* c, const SkRect& r, bool down) { c->drawRRect(SkRRect::MakeRectXY(r, kRound, kRound), fillP(down ? kFaceDown : kFace)); }
@@ -122,10 +128,10 @@ bool Bar::lit(int what) const {
 }
 
 float Bar::left() const { return !fPlain ? kEscW + kGap : fLive && !fSigned ? kLiveW + kGap : 0; }
-float Bar::right() const { return fWide - (float)((fLive ? 1 : 0) + (fPlain ? 0 : 1)) * (kMoreW + kGap) - (counts() ? kLeftW + kGap : 0); }
+float Bar::right() const { return fWide - (fLive ? kMoreW + kGap : 0) - (float)lamps() * (kLampW + kGap) - (counts() ? kLeftW + kGap : 0); }
 int Bar::fits(float w) const { return std::clamp((int)((w + kGap) / (62 + kGap)), 1, (int)doings(fLive).size()); }
 SkRect Bar::room() const {
-  return SkRect::MakeLTRB(left() + 3 * (kMoreW + kGap), 0, right() - (fPanel ? kPanelW + kGap : 0), kHigh);
+  return SkRect::MakeLTRB(left() + 3 * (kMoreW + kGap), 0, right(), kHigh);
 }
 
 std::vector<Bar::Button> Bar::buttons() const {
@@ -153,23 +159,59 @@ std::vector<Bar::Button> Bar::buttons() const {
   if (counts()) v.push_back({Left, SkRect::MakeXYWH(right() + kGap, 0, kLeftW, kHigh)});
   if (fLive) v.push_back({Lock, SkRect::MakeXYWH(right() + kGap + (counts() ? kLeftW + kGap : 0), 0, kMoreW, kHigh)});
   if (fPlain) return v;
-  v.push_back({fPanel ? Shut : More, SkRect::MakeXYWH(fWide - kMoreW, 0, kMoreW, kHigh)});
-  if (fPanel) {
-    const float to = right();
-    float x = to - kPanelW;
-    const bool s = fStrip->has(Light::Screen), k = fStrip->has(Light::Keys);
-    constexpr float w = 44;
-    for (int b : {Dim, Bright, KeysDim, KeysBright}) {
-      if (!(b <= Bright ? s : k)) continue;
-      v.push_back({b, SkRect::MakeXYWH(x, 0, w, kHigh)});
-      x += w + kGap;
-    }
-    v.push_back({Volume, SkRect::MakeLTRB(x, 0, to, kHigh)});
+  float x = fWide - (float)lamps() * (kLampW + kGap) + kGap;
+  for (int w : {Volume, Screen, Keys}) {
+    if (w != Volume && !fStrip->has(w == Screen ? Light::Screen : Light::Keys)) continue;
+    v.push_back({w, SkRect::MakeXYWH(x, 0, kLampW, kHigh)});
+    x += kLampW + kGap;
   }
   return v;
 }
 
+// ============================================================================================ volume and the two lights
+float Bar::level(int what) const { return what == Volume ? (fApp.volume ? (float)fApp.volume() : 1) : fStrip->level(what == Screen ? Light::Screen : Light::Keys); }
+void Bar::setLevel(int what, float v) {
+  v = std::clamp(v, 0.f, 1.f);
+  if (what != Volume) fStrip->setLevel(what == Screen ? Light::Screen : Light::Keys, v);
+  else if (fApp.setVolume) fApp.setVolume(v);
+}
+void Bar::open(int what, int finger, float px) {
+  const float at = std::clamp(px, 8.f, fWide - 12), v = std::clamp(level(what), 0.f, 1.f);
+  fSlide = {finger, what == Volume ? -1 : (int)(what == Screen ? Light::Screen : Light::Keys), at * fScale, v, (at - v * kLine) * fScale,
+            std::max(at + 1, std::min(at + (1 - v) * kLine, fWide - 8)) * fScale, (float)fSurf->height(), fScale};
+  fSlideX = px * fScale;
+  fSlideOf = what;
+  fSliding = true;
+  fTheirs = fStrip->slide(&fSlide);
+  again(over());
+}
+void Bar::shut() {
+  if (!fSliding) return;
+  again(over());
+  fSliding = false;
+  fStrip->slide(nullptr);
+}
+SkRect Bar::over() const {
+  return SkRect::MakeLTRB(std::min(fSlide.left / fScale - 34, fWide - (float)lamps() * (kLampW + kGap) + kGap) - kGap, 0, fWide, kHigh);
+}
+
 // ============================================================================================ what is drawn
+uint64_t Bar::look(const Button& b) const {
+  uint64_t h = 1469598103934665603ull;
+  const auto mix = [&](uint64_t v) { h = (h ^ v) * 1099511628211ull; };
+  mix((uint64_t)std::lround(b.r.left() * 4));
+  mix((uint64_t)lit(b.what) * 2 + dead(b.what));
+  for (auto& [id, t] : fOn) if (t.what == b.what) mix(lamp(b.what) ? 2 + (t.x0 >= b.r.centerX()) : 1);
+  if (lamp(b.what)) mix((uint64_t)std::lround(level(b.what) * (b.r.width() - 2 * kRound) * fScale));
+  if (b.what == Left) { mix(fWaits); for (char c : fLeft) mix((uint8_t)c); }
+  if (const double t = b.what == Lock ? fLockT : b.what == LiveSign ? fSignT : 0) mix((uint64_t)std::lround((now() - t) / kUnlock * b.r.width() * fScale) + 1);
+  return h;
+}
+void Bar::again(const SkRect& r) {
+  SkIRect px = SkRect::MakeLTRB(r.left() * fScale, r.top() * fScale, r.right() * fScale, r.bottom() * fScale).roundOut();
+  if (fSurf && px.intersect(SkIRect::MakeWH(fSurf->width(), fSurf->height()))) fDirty.op(px, SkRegion::kUnion_Op);
+}
+
 void Bar::button(SkCanvas* c, const ui::Ctx& x, const Button& b) {
   const bool down = std::any_of(fOn.begin(), fOn.end(), [&](auto& t) { return t.second.what == b.what; });
   const float mx = b.r.centerX(), my = b.r.centerY();
@@ -177,7 +219,7 @@ void Bar::button(SkCanvas* c, const ui::Ctx& x, const Button& b) {
   const SkColor ink = dead(b.what) ? kDead : on && b.what != Play && b.what != Record ? kOnLit : kSign;
   if (b.what == LiveSign || (on && b.what != Play && b.what != Record))
     c->drawRRect(SkRRect::MakeRectXY(b.r, kRound, kRound), fillP(b.what == LiveSign ? kOnAir : b.what == Lock ? kWarns : x.th.accent));
-  else if (b.what != Left) face(c, b.r, down && b.what != Volume);
+  else if (b.what != Left) face(c, b.r, down && !lamp(b.what));
   switch (b.what) {
     case Play: {
       SkPathBuilder t;
@@ -196,17 +238,20 @@ void Bar::button(SkCanvas* c, const ui::Ctx& x, const Button& b) {
       padlock(c, mx, my, fLocked, ink);
       if (fLockT) c->drawRect(SkRect::MakeXYWH(b.r.left(), kHigh - 3, b.r.width() * (float)std::clamp((now() - fLockT) / kUnlock, 0.0, 1.0), 3), fillP(kOnLit));
       break;
-    case More: speaker(c, mx - 4, my, 2); break;
-    case Shut: cross(c, mx, my); break;
-    case Dim: case Bright: sun(c, mx - 8, my, b.what == Dim ? 5.f : 7.f); sign(c, mx + 10, my, b.what == Bright); break;
-    case KeysDim: case KeysBright: keyLight(c, mx - 8, my, 7); sign(c, mx + 10, my, b.what == KeysBright); break;
-    case Volume: {
-      speaker(c, b.r.left() + 17, my, fVol <= 0 ? 0 : fVol < 0.5 ? 1 : 2);
-      const SkRect s = slot(b.r);
-      const float at = s.left() + s.width() * (float)std::clamp(fVol, 0.0, 1.0);
-      c->drawRect(s, fillP(0xff121317));  // colour: the slider's empty part on black glass
-      c->drawRect(SkRect::MakeLTRB(s.left(), s.top(), at, s.bottom()), fillP(kQuiet));
-      c->drawRect(SkRect::MakeXYWH(at - 2, 5, 4, kHigh - 10), fillP(kSign));
+    case Volume: case Screen: case Keys: {
+      for (auto& [id, t] : fOn) {  // the half that is touched
+        if (t.what != b.what) continue;
+        c->save();
+        c->clipRect(t.x0 < mx ? SkRect::MakeLTRB(b.r.left(), 0, mx, kHigh) : SkRect::MakeLTRB(mx, 0, b.r.right(), kHigh));
+        face(c, b.r, true);
+        c->restore();
+      }
+      const float v = std::clamp(level(b.what), 0.f, 1.f), l = b.r.left() + kRound, w = b.r.width() - 2 * kRound;
+      sign(c, b.r.left() + 12, my - 1, false);
+      sign(c, b.r.right() - 12, my - 1, true);
+      lampSign(c, b.what - Volume, mx, my - 1, v);
+      c->drawRect(SkRect::MakeXYWH(l, kHigh - 3, w, 1.5f), fillP(kGroove));
+      c->drawRect(SkRect::MakeXYWH(l, kHigh - 3, std::round(w * v * fScale) / fScale, 1.5f), fillP(kSign));
       break;
     }
     default: {
@@ -218,29 +263,35 @@ void Bar::button(SkCanvas* c, const ui::Ctx& x, const Button& b) {
   }
 }
 
-void Bar::draw(const SkRect& what) {
-  SkIRect px = SkRect::MakeXYWH(what.x() * fScale, what.y() * fScale, what.width() * fScale, what.height() * fScale).roundOut();
-  if (!px.intersect(SkIRect::MakeWH(fSurf->width(), fSurf->height()))) return;
+void Bar::draw() {
   SkCanvas* c = fSurf->getCanvas();
   c->save();
-  c->clipIRect(px);
+  c->clipRegion(fDirty);
   c->clear(SK_ColorBLACK);
   if (!fDark) {
     c->scale(fScale, fScale);
     const ui::Ctx x{fWin.theme(), fWin.text(), fWin.now()};
-    const SkRect area = SkRect::Make(px).makeOutset(1, 1);
-    if (!fFn && !fList && !fTools) {
+    const auto hit = [&](const SkRect& r) { return fDirty.intersects(SkRect::MakeLTRB(r.left() * fScale, 0, r.right() * fScale, kHigh * fScale).makeOutset(1, 1).roundOut()); };
+    if (!fFn && !fList && !fTools && hit(room())) {
       c->save();
       c->clipRect(room());
       fPage->paint(c, x, room(), fScale);
       c->restore();
     }
-    for (const Button& b : buttons())
-      if (SkRect::Intersects(SkRect::MakeXYWH(b.r.x() * fScale, 0, b.r.width() * fScale, b.r.height() * fScale), area)) button(c, x, b);
+    for (const Button& b : buttons()) if (hit(b.r)) button(c, x, b);
+    if (fSliding && hit(over())) {
+      const SkRect q = over();
+      c->drawRect(q, fillP(SK_ColorBLACK));
+      face(c, SkRect::MakeLTRB(q.left() + kGap, 0, q.right(), kHigh), false);
+      lampSign(c, fSlideOf - Volume, q.left() + kGap + 16, kHigh / 2, fSlide.value(fSlideX));
+      c->resetMatrix();
+      fSlide.paint(c, fSlideX);
+    }
   }
   c->restore();
   SkPixmap pm;
-  if (fSurf->peekPixels(&pm)) fStrip->show(pm, px);
+  if (fSurf->peekPixels(&pm)) fStrip->show(pm, fDirty);
+  fDirty.setEmpty();
 }
 
 void Bar::go(Kind k) {
@@ -278,7 +329,7 @@ void Bar::follow() {
 
 SkRect Bar::where(const std::string& name) const {
   for (const Button& b : buttons()) {
-    const std::string w = b.what == Play ? "Play" : b.what == Record ? "Record" : b.what == Pages ? "Pages" : b.what == Lock ? "Lock" : b.what == More || b.what == Shut ? "Volume" : words(b.what);
+    const std::string w = b.what == Play ? "Play" : b.what == Record ? "Record" : b.what == Pages ? "Pages" : b.what == Lock ? "Lock" : b.what == Volume ? "Volume" : b.what == Screen ? "Screen" : b.what == Keys ? "Keys" : words(b.what);
     if (w == name) return b.r;
   }
   return SkRect::MakeEmpty();
@@ -287,7 +338,7 @@ SkRect Bar::where(const std::string& name) const {
 void Bar::frame() {
   stepCue(fApp);
   const SkISize size = fStrip->size();
-  if (size.isEmpty()) { fSurf.reset(); forget(); return; }
+  if (size.isEmpty()) { forget(); fSurf.reset(); return; }
   const double t = now();
   if (const int n = fStrip->connection(); !fSurf || n != fCount || fSurf->imageInfo().dimensions() != size) {
     fCount = n;
@@ -300,42 +351,42 @@ void Bar::frame() {
     fDrawn = -1;  // the glass is empty: this one doesn't wait
   }
   follow();
-  if (fHeld) hold(t);
+  for (auto& [id, o] : fOn) {
+    if (!lamp(o.what) || fSliding) continue;
+    if (t >= o.t + kStays - 1e-6) { open(o.what, id, o.x); break; }
+    later(o.t + kStays);
+  }
   if (fSignT) {
     if (t - fSignT >= kUnlock - 1e-6) fStrip->key(kEsc), fSignT = 0;
     else later(t + kOften);
-    fAgain = true;
   }
   if (fLockT) {
     if (t - fLockT >= kUnlock - 1e-6) fLocked = false, fLockT = 0;
     else later(t + kOften);
-    fAgain = true;
   }
-  if ((fPanel || fList) && fOn.empty() && t >= fPanelT + kPanelStays) fPanel = fList = false, fAll = true;
-  if (fPanel && fApp.volume && std::fabs(fApp.volume() - fVol) > 0.002) fVol = fApp.volume(), fAgain = true;
-  if (fPanel || fList) later(fPanelT + kPanelStays);
-  if (t >= fDrawn && t - fDrawn < kOften - 1e-3) { later(fDrawn + kOften); return; }
-  SkRect what = SkRect::MakeEmpty();
+  if (fList && fOn.empty() && t >= fListT + kListStays) fList = false, fAll = true;
+  if (fList) later(fListT + kListStays);
+  if (!fNow && t >= fDrawn && t - fDrawn < kOften - 1e-3) { later(fDrawn + kOften); return; }
   if (!fDark && counts()) {
     bool waits = false;
-    if (std::string s = leftWords(fApp, waits); s != fLeft || waits != fWaits) fLeft = std::move(s), fWaits = waits, fAgain = true;
-  }
-  if (!fDark) {
-    uint32_t on = 0;
-    const std::vector<Button> v = buttons();
-    for (size_t i = 0; i < v.size(); ++i) on |= (uint32_t)lit(v[i].what) << i;
-    if (on != fLit) fLit = on, fAgain = true;
+    if (std::string s = leftWords(fApp, waits); s != fLeft || waits != fWaits) fLeft = std::move(s), fWaits = waits;
   }
   if (!fDark && !fFn && !fList && !fTools) {
-    what = fPage->changed(room(), fScale, t, fAll);
+    if (const SkRect p = fPage->changed(room(), fScale, t, fAll); !p.isEmpty()) again(p);
     if (const double d = fPage->due()) later(std::max(d, t + kOften));
   }
-  if (fAgain) for (const Button& b : buttons()) what.join(b.r.makeOutset(1, 0));  // a button went down or up, or the volume moved: all of them are cheap
-  if (fAll) what = SkRect::MakeWH(fWide, kHigh);
-  if (what.isEmpty()) return;
-  fAll = fAgain = false;
+  if (!fDark) {
+    for (const Button& b : buttons()) {
+      if (fSliding && b.r.left() >= over().left()) continue;  // behind the slider
+      uint64_t& was = fLooks[b.what];
+      if (const uint64_t h = look(b); h != was) was = h, again(b.r.makeOutset(1, 0));
+    }
+  }
+  if (fAll) again(SkRect::MakeWH(fWide, kHigh));
+  fAll = fNow = false;
+  if (fDirty.isEmpty()) return;
   fDrawn = t;
-  draw(what);
+  draw();
 }
 
 // ============================================================================================ what is touched
@@ -353,12 +404,13 @@ void Bar::forget() {
   for (auto& [id, t] : fOn) if (t.what == ThePage) fPage->touch(id, t.x, t.y, Page::Lost);
   fOn.clear();
   fLockT = fSignT = 0;
-  fHeld = None;
+  shut();
 }
 
 void Bar::put(const Input& in) {
   if (!fSurf) return;
   const double t = now();
+  fNow = true;  // the picture under a finger waits for nothing
   follow();
   if (const bool fnKey = in.fn && !fLocked; fnKey != fFn) {
     fFn = fnKey;
@@ -383,8 +435,12 @@ void Bar::put(const Input& in) {
     if (what == ThePage) fPage->touch(id, was.x, was.y, Page::Up);
     if (what == Lock) fLockT = 0;
     if (what == LiveSign) fSignT = 0;
-    if (what == fHeld) fHeld = None;
-    if (what != ThePage) fAgain = true;
+    if (!lamp(what)) continue;
+    if (fSliding && fSlide.finger == id) shut();
+    else if (!fSliding) {
+      for (const Button& b : buttons())  // a short touch: one step
+        if (b.what == what) setLevel(what, (std::round(level(what) * kSteps) + (was.x0 < b.r.centerX() ? -1.f : 1.f)) / kSteps);
+    }
   }
   for (const Finger& f : in.down) {
     const float px = f.x / fScale, y = f.y / fScale / kHigh;
@@ -393,48 +449,38 @@ void Bar::put(const Input& in) {
       it->second.x = px;
       it->second.y = y;
       if (it->second.what == ThePage) fPage->touch(f.id, px, y, Page::Move);
-      if (it->second.what == Volume) press(Volume, px);
+      if (!lamp(it->second.what)) continue;
+      if (!fSliding && std::fabs(px - it->second.x0) > kMoves) open(it->second.what, f.id, it->second.x0);
+      if (!fSliding || fSlide.finger != f.id) continue;
+      if (!fTheirs) {
+        const SkIRect q = fSlide.between(fSlideX, f.x);
+        again(SkRect::MakeLTRB((float)q.left() / fScale, 0, (float)q.right() / fScale, kHigh));
+      }
+      fSlideX = f.x;
+      if (!fTheirs || fSlideOf == Volume) setLevel(fSlideOf, fSlide.value(f.x));
       continue;
     }
     int what = None;
     for (const Button& b : buttons()) if (px >= b.r.left() - kGap / 2 && px < b.r.right() + kGap / 2) what = b.what;
     if (dead(what)) what = None;
+    if (fSliding && px >= over().left()) { fOn[f.id] = {None, px, y, px, t}; continue; }
     if (!what && !fFn && !fList && !fTools && !fLocked && px >= room().left() && px < room().right()) what = ThePage;
     if (what == ThePage && !fPage->many() && std::any_of(fOn.begin(), fOn.end(), [](auto& o) { return o.second.what == ThePage; })) what = None;  // a second finger does nothing
-    fOn[f.id] = {what, px, y};
+    fOn[f.id] = {what, px, y, px, t};
     if (what == ThePage) fPage->touch(f.id, px, y, Page::Down);
     else if (what) press(what, px);
   }
-  if (fPanel || fList) fPanelT = t;
+  if (fList) fListT = t;
 }
 
 void Bar::press(int what, float px) {
-  fAgain = true;
   switch (what) {
     case Esc: fStrip->key(kEsc); break;
-    case More: case Shut:
-      if (std::any_of(fOn.begin(), fOn.end(), [](auto& t) { return t.second.what == ThePage; })) break;  // the page is in the hand
-      fPanel = what == More;
-      fAll = true;
-      fPanelT = now();
-      if (fPanel && fApp.volume) fVol = fApp.volume();
-      break;
-    case Dim: case Bright: case KeysDim: case KeysBright:
-      fStrip->light(what <= Bright ? Light::Screen : Light::Keys, what == Bright || what == KeysBright);
-      fHeld = what;
-      fRepeat = now() + kFirst;
-      later(fRepeat);
-      break;
-    case Volume:
-      for (const Button& b : buttons()) if (b.what == Volume && fApp.setVolume) {
-        const SkRect s = slot(b.r);
-        fApp.setVolume(fVol = std::clamp((px - s.left()) / s.width(), 0.f, 1.f));
-      }
-      break;
+    case Volume: case Screen: case Keys: break;  // what it does is known when the finger slides, stays or comes up
     case LiveSign: fSignT = now(); break;
     case Play: fApp.m->runCommand("transport.play"); break;
     case Record: fApp.m->runCommand("transport.record"); break;
-    case Pages: fList = !fList; fTools = false; fAll = true; fPanelT = now(); break;
+    case Pages: fList = !fList; fTools = false; fAll = true; fListT = now(); break;
     case Lock: if (fLocked) fLockT = now(); else fLocked = fAll = true, fList = false; break;
     case Tools: fList = false; fTools = fAll = fSwallow = true; break;  // the finger is over the last command now
     case FKeys: fKeys = fAll = fSwallow = true; break;  // this finger is over F12 now: it has to come up first
@@ -443,14 +489,6 @@ void Bar::press(int what, float px) {
       else if (what >= Pick) { go((Kind)(what - Pick)); fList = false; fAll = true; }
       else if (what >= F1) fStrip->key(kF[what - F1]);
   }
-}
-
-void Bar::hold(double t) {
-  if (t >= fRepeat - 1e-6) {
-    fStrip->light(fHeld <= Bright ? Light::Screen : Light::Keys, fHeld == Bright || fHeld == KeysBright);
-    fRepeat = t + kNext;
-  }
-  later(fRepeat);
 }
 
 }  // namespace fn::tbar
