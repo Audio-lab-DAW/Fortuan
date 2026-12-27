@@ -405,7 +405,7 @@ int main(int argc, char** argv) {
     auto ls = r.win().layers();
     for (auto it = ls.rbegin(); it != ls.rend() && !w; ++it) look(*it);
     if (!w && mixerOpen() && id == "view.mixer") look(r.app->arrangement()->mixer());
-    for (View* l : ls) if (!before.count(l) && l->movable && ui::winTabOf(l)) pane = l;
+    for (View* l : ls) if (!before.count(l) && l->movable && ui::winTabOf(l)) pane = l;  // (the analyser has no title: it is found by its glass id)
     if (!w && !pane) { std::printf("     %s opens no window here\n", id.c_str()); continue; }
     if (!w) { check(false, id + ": the window " + ui::winTabOf(pane)->name() + " has a glass switch"); continue; }
     const std::string gid = w->glassId();

@@ -9,10 +9,12 @@
 
 #include "arrange/arrange.h"
 #include "arrange/live_row.h"
+#include "arrange/live_signs.h"
 #include "arrange/sections.h"
 #include "core/app_core.h"
 #include "core/ui/widgets.h"
 #include "frame/frame.h"
+#include "frame/settings.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -130,6 +132,16 @@ struct App {
   }
 };
 SkPoint mid(const SkRect& r) { return {r.centerX(), r.centerY()}; }
+void app_scroll(App& a, ui::View* to, ui::View* win) {  // the wheel, until it stands near the top
+  for (int i = 0; i < 60 && to->winRect().top() > win->winRect().top() + 120; ++i) {
+    ScrollEvent e;
+    e.x = win->winRect().centerX() + 60;
+    e.y = win->winRect().centerY();
+    e.dy = -30;
+    a.app->scroll(e);
+    a.settle(0.03);
+  }
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -177,10 +189,11 @@ int main(int argc, char** argv) {
   a.click(mid(A->liveButton()->winRect()));
   a.settle(0.4);
   check(L.on() && A->liveButton()->on(), "a click on the button: Live is on");
-  check(A->liveRowH() == ui::LiveRow::kH && a.row()->count() == 4, "the row of parts is there, with four buttons");
-  check(std::fabs(A->timeline()->winRect().top() - top0 - ui::LiveRow::kH) < 1 && std::fabs(A->timeline()->winRect().left() - left0 - ui::HoldCol::kW) < 1, "the arrangement made room for it: nothing is covered");
+  check(A->liveRowH() == ui::LiveRow::high(A) && a.row()->count() == 4, "the row of parts is there, with four buttons");
+  check(std::fabs(A->timeline()->winRect().top() - top0 - ui::LiveRow::high(A)) < 1 && std::fabs(A->timeline()->winRect().left() - left0 - ui::HoldCol::kW) < 1, "the arrangement made room for it: nothing is covered");
   check(L.part() == id(0), "the part at the playhead is the one");
   check(a.row()->under(0) == "4 bars", "a button says how long its part is: " + a.row()->under(0));
+  a.settle(1);  // the big word is gone
   const int still = a.drawn;
   a.settle(1);
   check(a.drawn - still <= 2, "standing still it draws nothing (" + std::to_string(a.drawn - still) + " frames in a second)");
@@ -212,7 +225,7 @@ int main(int argc, char** argv) {
   check(A->liveRowH() == 0 && A->liveRow()->hidden() && A->playing(), "the row is gone, the song plays on");
   a.key(Key::L, kShift);
   a.settle(0.4);
-  check(L.on() && A->liveRowH() == ui::LiveRow::kH, "Shift+L: on again");
+  check(L.on() && A->liveRowH() == ui::LiveRow::high(A), "Shift+L: on again");
 
   // ---- hold
   a.click(a.hold(inst[0]));
@@ -311,6 +324,96 @@ int main(int argc, char** argv) {
   a.png("ruler-name.png");
   a.click({tw.left() + tag.centerX(), tw.top() + tag.centerY()});
   check(!tag.isEmpty() && L.waiting() == S->sections[(size_t)other].id, "the arrow on its tab: the part waits");
+
+  // ---- the signs that it is on (live_signs.h)
+  {
+    auto* E = A->liveSigns();
+    auto* Q = A->livePlate();
+    a.run("live.on");
+    A->stop();
+    a.settle(0.4);
+    const std::string theme0 = a.app->ui().theme().id;
+    check(!L.on() && Q->hidden() && E->hidden() && theme0 != "stage", "off: no sign, no edge, your theme");
+    a.png("signs-off.png");
+    a.app->frame().cmds.run("live.on");
+    a.settle(0.25);
+    check(E->wordShows() && E->drawn() > 0 && E->drawn() < 1 && !Q->hidden(), "switched on: the big word, the edge and the sign come in together");
+    a.png("signs-on-1.png");
+    a.settle(1.2);
+    check(!E->wordShows() && E->drawn() == 1, "a second later the word is gone and the edge stands");
+    check(a.app->ui().theme().id == "stage", "everything is black");
+    check(!Q->lit() && A->liveSays() == "ready", "the song stands: a hollow sign, \"ready\"");
+    check(std::fabs(Q->winRect().left() + Q->plate().centerX() - a.W / 2.f) < 2, "the sign stands in the middle of the top row");
+    a.png("signs-ready.png");
+    a.click(a.part(1));
+    a.settle(1.5);
+    const float at = E->around();
+    a.settle(1);
+    check(Q->lit() && E->around() > at, "playing: the sign is lit, the edge runs with the part");
+    check(A->liveSays().find("Verse, ") == 0 && A->liveSays().find(" left") != std::string::npos, "it says what plays: " + A->liveSays());
+    a.ev(PointerEvent::Move, {700, 600});
+    a.png("signs-playing.png");
+    L.setWhen("end");
+    a.click(a.part(2));
+    float least = 1, most = 0;
+    for (int i = 0; i < 40; ++i) { a.settle(1 / 60.0); least = std::min(least, Q->light()); most = std::max(most, Q->light()); }
+    check(least < 0.6f && most > 0.8f, "a part waits: the sign blinks on the beat");
+    check(A->liveSays().find("Drop in ") == 0, "and the countdown runs: " + A->liveSays());
+    a.png("signs-waiting.png");
+    // the tools a step back, and forward again under the pointer
+    check(!E->back.empty() && E->back[0]->alpha < 0.8f, "building tools stand back");
+    for (ui::View* v : E->back) if (!v->hidden() && v->winRect().width() > 20) { a.ev(PointerEvent::Move, mid(v->winRect())); check(v->alpha == 1, "under the pointer they come forward"); break; }
+    a.ev(PointerEvent::Move, {700, 600});
+    // the other windows
+    a.run("view.mixer");
+    a.settle(0.5);
+    a.png("signs-mixer.png");
+    a.run("view.mixer");
+    A->openPianoRoll(S->tracks[(size_t)inst[0]].clips.front().id);
+    A->pianoRoll()->setHost(false);
+    a.settle(0.6);
+    check(A->pianoRoll()->winTab() && a.in(A->pianoRoll()->winTab(), "Live"), "the Notes window's title says it too");
+    check(A->pianoRoll()->winRect().top() >= a.row()->winRect().bottom() - 1, "and the window leaves the parts free");
+    a.png("signs-notes.png");
+    A->pianoRoll()->close();
+    a.settle(0.3);
+    ui::View* set = frame::openSettings(a.app->ui(), P, [&](const std::string& id) { a.app->frame().cmds.run(id); }, "arrange");
+    a.settle(0.6);
+    if (ui::View* h = a.in(set, "How Live shows")) { a.ev(PointerEvent::Move, mid(set->winRect())); app_scroll(a, h, set); }
+    a.png("signs-settings.png");
+    a.app->ui().closeLayer(set);
+    a.settle(0.2);
+    // the ways of the edge
+    for (const char* e : {"line", "corners", "top", "none"}) {
+      P.set("live.edge", frame::Json(e));
+      a.settle(0.2);
+      a.png(std::string("signs-edge-") + e + ".png");
+    }
+    P.set("live.edge", frame::Json("runs"));
+    P.set("live.edgeThick", frame::Json(true));
+    a.settle(0.2);
+    a.png("signs-thick.png");
+    P.set("live.edgeThick", frame::Json(false));
+    // all of the look off
+    for (const char* e : {"live.black", "live.bigParts", "live.stepBack"}) P.set(e, frame::Json(false));
+    a.settle(0.4);
+    check(a.app->ui().theme().id == theme0 && A->liveRowH() == 44 && E->back[0]->alpha == 1, "every part of the look can be switched off");
+    a.png("signs-plain.png");
+    for (const char* e : {"live.black", "live.bigParts", "live.stepBack"}) P.set(e, frame::Json(true));
+    a.settle(0.4);
+    check(a.app->ui().theme().id == "stage" && A->liveRowH() > 50, "and on again");
+    P.set("look.theme", frame::Json(theme0 == "light" ? "dark" : "light"));
+    a.settle(0.2);
+    check(a.app->ui().theme().id != "stage", "a theme picked while Live is on shows");
+    P.set("look.theme", frame::Json(theme0));
+    a.run("live.on");
+    a.settle(0.3);
+    check(Q->hidden() && E->hidden() && a.app->ui().theme().id == theme0 && E->back[0]->alpha == 1, "off again: all of it is gone");
+    a.run("live.on");
+    L.setWhen("bar");
+    A->play(0);
+    a.settle(0.4);
+  }
 
   // ---- many parts in a narrow window: the row scrolls, the playing one is in sight
   for (int k = 0; k < 14; ++k) a.app->frame().cmds.run("live.new.4");

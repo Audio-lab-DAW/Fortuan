@@ -7,6 +7,7 @@
 #include <cmath>
 
 #include "arrange/arrange.h"
+#include "arrange/live_icons.h"
 #include "mixer/mixer.h"
 #include "arrange/bar_pics.h"
 #include "arrange/frame_bars.h"
@@ -292,6 +293,7 @@ void ArrangeScreen::cpuMenu() {
   setting("Frame limit", "performance.frameLimit");
   setting("Mixer levels and pictures", "performance.mixerRate");
   setting("Lightest look", "performance.lightest");
+  setting("Energy saver", "energy.mode");
   v.push_back(line());
   addCmd(v, "CPU and frame box", "view.cpu");
   addCmd(v, "CPU per track and device", "view.cpuPer");
@@ -456,6 +458,15 @@ void ArrangeScreen::bellMenu(View* at) {
   pick("All", "every notice, also small confirmations", "all");
   addControlItems(v, "top.notifications");
   openBarMenu(at, std::move(v));
+}
+
+void ArrangeScreen::leafMenu() {
+  std::vector<MenuItem> v{head("Energy saver")};
+  v.push_back(entry(fLeaf->paused() ? "Save energy again" : "Pause for full speed", [this] { if (onLeaf) onLeaf(); }));
+  if (prefItem) v.push_back(prefItem("energy.mode", "Energy saver"));
+  addCmd(v, "Performance settings…", "settings.performance");
+  addControlItems(v, "top.energy");
+  openBarMenu(fLeaf, std::move(v));
 }
 
 void ArrangeScreen::askBar() {

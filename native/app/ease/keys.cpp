@@ -73,6 +73,7 @@ const KeyLine kKeys[] = {
     {"project.timeMachine", Key::H, PS, ""},
     // windows and view
     {"view.mixer", Key::M, PA, ""},
+    {"view.spectrum", Key::V, kShift, ""},  // the analyser: free in every set of "Shortcuts like"
     {"view.browser", Key::B, PA, ""},
     {"view.overview", Key::O, PA, ""},
     {"browser.search", Key::F, P, ""},

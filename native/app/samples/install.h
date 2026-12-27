@@ -70,12 +70,16 @@ class SamplesFeature : public ui::View {
   ui::View* openBrowser(SampleBrowser** out = nullptr);
   std::function<void(const std::string& dir, bool open)> onFolder;  // a folder joined the library: the Browser shows it; open: its Samples tab comes up
   void marks();
+  void hold(bool on);  // Energy saver: listening to new samples and a download nobody asked for just now wait
+  void wake(double) override;
   ui::View* openClips();
 
  private:
+  bool fHold = false, fLater = false;  // fLater: the sound search is on, but its model has to be downloaded again
   uint64_t fMarksAt = 1;
   ui::View* fClips = nullptr;  // the open Where it clipped window
   int fLogOf = 0;  // ArrangeScreen::songsOpened() of the song the log is about
+  frame::AppFrame& fFrame;
   ui::Window& fWin;
   ui::ArrangeScreen* fArr;
 };

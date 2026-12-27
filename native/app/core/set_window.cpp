@@ -312,7 +312,7 @@ void openSetList(AppCore& app) {
   if (SetSheet* s = theSheet()) { s->close(); return; }
   rest::Sheet* s = rest::openSheet(app, "set list", std::make_unique<SetSheet>(app));
   const ui::ArrangeScreen* A = app.arrangement();  // under the row of parts, which stays free
-  const float top = A->timeline()->winRect().top() + ui::LiveRow::kH - A->liveRowH() + 8;
+  const float top = A->timeline()->winRect().top() + ui::LiveRow::high(A) - A->liveRowH() + 8;
   app.ui().placeLayer(s, {std::max(8.f, app.ui().size().width() - kW - 16), std::clamp(top, 48.f, std::max(48.f, app.ui().size().height() * 0.4f))});
 }
 

@@ -103,7 +103,13 @@ void PicKeeper::list() {
     const dev::PlugMaker m = dev::plugMakerOf(p.vendor, p.name);
     if (!m.key.empty() && had.insert(m.key).second) makers.push_back({m.key, m.site});
   }
-  fLogos.look(std::move(makers), online && online() && !fH.safeMode(), dev::plugCatalogueNumber());
+  const bool web = online && online() && !fH.safeMode();
+  fLogoWait = web && !std::exchange(fAsked, false) && waits && waits();
+  fLogos.look(std::move(makers), web && !fLogoWait, dev::plugCatalogueNumber());
+}
+
+void PicKeeper::resume() {
+  if (std::exchange(fLogoWait, false)) { fList = true; wakeAt(now()); }
 }
 
 void PicKeeper::pump() {

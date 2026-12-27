@@ -143,6 +143,7 @@ void drawShade(SkCanvas* c, SkRect r, float windowW, bool light) {
   drawShade(c, r, light);
 }
 void drawShade(SkCanvas* c, const SkRect& r, bool light) {
+  if (plainLook) return;
   static const int at[2] = {kShadeSide / 2, kShadeSide / 2 + 1};
   static const SkCanvas::Lattice::RectType kinds[9] = {SkCanvas::Lattice::kDefault, SkCanvas::Lattice::kDefault, SkCanvas::Lattice::kDefault,
                                                        SkCanvas::Lattice::kDefault, SkCanvas::Lattice::kTransparent, SkCanvas::Lattice::kDefault,
@@ -293,7 +294,7 @@ float FloatHolder::place(View* main) {
   w->floating.main = main;
   w->floating.rects = std::move(rects);
   w->floating.changed = [this](float area) {
-    if (!texturesOn || all().isEmpty()) return;  // no pane to see through (the flat look): what changes behind them asks for nothing
+    if (!glassLook() || all().isEmpty()) return;  // no pane to see through (the flat look): what changes behind them asks for nothing
     fStale = true;
     float whole = 0;
     for (const SkRect& r : window()->floating.rects) whole += r.width() * r.height();
@@ -420,7 +421,7 @@ void FloatHolder::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
   if (end < b.height()) c->drawRect(SkRect::MakeLTRB(0, end, b.width(), b.height()), fillOf(pageC(0xff121417)));
   if (fPanels.empty()) return;
-  if (const SkRect g = all(); !texturesOn || g.isEmpty()) fPic.reset();
+  if (const SkRect g = all(); !glassLook() || g.isEmpty()) fPic.reset();
   // only a frame that has painted everything under the panels can be their picture
   else if (!window()->paintingAside() && (fStale || !fPic || window()->drawingAll()) && c->getLocalClipBounds().makeOutset(0.5f, 0.5f).contains(g)) {
     SkSurface* from = c->getSurface();

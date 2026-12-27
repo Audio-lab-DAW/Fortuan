@@ -104,6 +104,7 @@ std::string paramsAnswer() {
   return s + R"(],"prs":")" + gCameWith + R"(","presets":[{"i":0,"n":"Init","src":"list","ref":"list:Init"},{"i":1,"n":"Warm","src":"list","ref":"list:Warm"},{"i":2,"n":"My","src":"file","ref":"file:/P/Test/My.vstpreset"}]})";
 }
 
+std::atomic<int> gReads{0};      // plug-ins opened to read their presets
 std::atomic<bool> gHang{false};  // the plug-in opened for a picture does not answer
 class FakeEngine : public song::Engine {
  public:
@@ -133,6 +134,9 @@ class FakeEngine : public song::Engine {
       writeSnap(file);
       return true;
     };
+  }
+  PresetNames presetNames() const override {
+    return [](const std::string&, const std::string&, const std::string& file, int, const std::function<bool()>&) { ++gReads; std::ofstream(file) << "Init\nWarm\n"; return true; };
   }
   void setPluginsOff(bool off) override { offCalls.push_back(off); }
   void send(const std::string& line, std::function<void(const std::string&)> done) override {
@@ -225,10 +229,10 @@ struct Rig {
   std::string out;
   double now = 0;
   int W = 1280, H = 820;
-  Rig(const std::string& dir, const std::string& o) : out(o) {
+  Rig(const std::string& dir, const std::string& o, bool start = false) : out(o) {
     host.dir = dir;
     fs::create_directories(dir);
-    app = std::make_unique<AppCore>(host, 0, false);
+    app = std::make_unique<AppCore>(host, 0, start);
     surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H, SkColorSpace::MakeSRGB()));
   }
   ui::Window& win() { return app->ui(); }
@@ -273,6 +277,46 @@ struct Rig {
   }
 };
 
+
+// Energy saver, "Jobs wait for power": the look after the start, reading presets, the makers' logos
+void jobsWait(const std::string& out) {
+  std::puts("\n== jobs wait for power");
+  const std::string dir = out + "/state-energy";
+  fs::remove_all(dir);
+  auto scans = [] { return countLines("\"cmd\":\"plugins\""); };
+  auto wait = [](Rig& r, double s) { for (double t = 0; t < s; t += 1 / 60.0) r.frame(); };
+  auto until = [](Rig& r, auto&& is) { for (int i = 0; i < 400 && !is(); ++i) { r.frame(); if (auto* k = PresetKeeper::current()) k->pump(); std::this_thread::sleep_for(std::chrono::milliseconds(5)); } return is(); };
+  gReads = 0;
+  gLines.clear();
+  {
+    Rig r(dir, out, true);
+    r.app->frame().prefs.set("energy.mode", frame::Json("on"));
+    wait(r, 4);
+    check(scans() == 1, "the very first look for plug-ins does not wait: without it there are none");
+    auto* k = PresetKeeper::current();
+    check(k && until(r, [&] { return k->waiting(); }) && gReads == 0, "their presets are not read yet");
+    wait(r, 20);
+    check(gReads == 0 && k->waiting(), "and still not twenty seconds later");
+    k->afresh();
+    check(until(r, [&] { return gReads > 0; }), "Read again: the user asked, so it reads now");
+    until(r, [&] { return !k->reading(); });
+  }
+  {
+    gLines.clear();
+    Rig r(dir, out, true);
+    r.app->frame().prefs.set("energy.mode", frame::Json("on"));
+    wait(r, 25);
+    check(scans() == 0 && frame::settingLive()["plugins.scanAtStart"].hint().find("Waits for power") != std::string::npos, "the next start: the look waits, and its row says so");
+    r.app->frame().cmds.run("plugins.scan");
+    r.settle();
+    check(scans() == 1, "Look for New Plug-ins: at once");
+    r.app->frame().prefs.set("energy.mode", frame::Json("off"));
+    wait(r, 1);
+    check(scans() == 2 && frame::settingLive()["plugins.scanAtStart"].hint().find("Waits") == std::string::npos, "saver off: it looks by itself");
+    wait(r, 20);
+    check(scans() == 2, "once");
+  }
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -1186,6 +1230,7 @@ int main(int argc, char** argv) {
     r.settle(3);
     check(std::abs(r.app->arrangement()->cursor() - 4) < 1e-6, "transport: the plug-in's Locate moves the play position (2 s at 120 = beat 4)");
   }
+  jobsWait(out);
   song::setEngineFactory(nullptr);
 
   std::printf("%d of %d checks passed\n", gChecks - gFails, gChecks);

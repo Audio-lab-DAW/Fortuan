@@ -247,6 +247,8 @@ class CpuMeter : public Button {
   // the engine's load, 0..100 (-1 = none); asked at most once a second: while frames are drawn and a few seconds after Stop
   std::function<double()> read;
   void sample(bool playing);
+  std::function<bool()> falls;                    // the engine goes to rest soon: read on until it does, for a while
+  void look() { if (window()) wakeAt(now()); }  // something changed that is not in a frame
   std::function<bool()> playing;
   void wake(double) override { sample(playing && playing()); }
   void paint(SkCanvas* c, const Ctx& x) override;

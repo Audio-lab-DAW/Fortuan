@@ -102,6 +102,10 @@ std::string openOutput(const std::string& uid, double rate = 0, int buffer = 0);
 void closeOutput();                                       // as {"cmd":"close"}
 std::string play(double beat = 0, double inMs = 0);       // as {"cmd":"play"}
 void stop(bool hush = false);                              // as {"cmd":"stop"}
+// Energy saver (parts/rest.inc): the engine may sleep while the song stands; it wakes in the callback that finds something to do, so
+// nothing starts later. resting(): it sleeps now. Atomics: any thread, any time.
+void setRest(bool on);
+bool resting();
 bool loop(bool on, double aBeat = 0, double bBeat = 0);  // as {"cmd":"loop"}; false when b <= a or out of range
 std::string status();                                      // as {"cmd":"status"}
 

@@ -105,9 +105,9 @@ void ArrangeScreen::playPart(int i) {
 
 bool ArrangeScreen::stepLiveScreen(double now) {
   bool moving = fLiveSlide.pend || fLiveSlide.w.running(now);
-  if (moving || fLiveH != std::round(LiveRow::kH * fLiveSlide.to)) {
+  if (moving || fLiveH != std::round(LiveRow::high(this) * fLiveSlide.to)) {
     moving = fLiveSlide.step(now);
-    const float k = moving ? fLiveSlide.at(now) : fLiveSlide.to, h = std::round(LiveRow::kH * k);
+    const float k = moving ? fLiveSlide.at(now) : fLiveSlide.to, h = std::round(LiveRow::high(this) * k);
     if (h != fLiveH) {
       fLiveH = h;
       for (View* v : {(View*)fLiveRow, (View*)fLiveCell}) {
@@ -188,9 +188,29 @@ std::vector<MenuItem> ArrangeScreen::liveItems() {
     v.push_back(std::move(z));
     v.push_back(std::move(l));
   }
+  if (prefItem) {
+    v.push_back(headRow("Window edge"));
+    MenuItem e = entry("Window edge", {});
+    e.chips = true;
+    for (auto& [id, label] : {std::pair<const char*, const char*>{"runs", "Runs with part"}, {"line", "Line"}, {"corners", "Corners"}, {"top", "Top"}, {"none", "None"}})
+      e.kids.push_back(choice(label, fLiveLook.edge == id, [this, w = std::string(id)] { if (onPref) onPref("live.edge", w); }));
+    v.push_back(std::move(e));
+    v.push_back(headRow("Look while Live is on"));
+    for (auto& [id, label] : {std::pair<const char*, const char*>{"live.edgeThick", "Thick edge"}, {"live.black", "Black"}, {"live.bigParts", "Larger parts"}, {"live.stepBack", "Building tools step back"}}) {
+      MenuItem k = prefItem(id, label);
+      k.onOff = k.keep = true;
+      v.push_back(std::move(k));
+    }
+    v.push_back({"-"});
+  }
   if (hasCmd && hasCmd("set.list")) {
     v.push_back(entry("Set list…", [this] { if (runCmd) runCmd("set.list"); }, "several songs in a row, without a gap"));
     v.back().shortcut = "=set.list";
+  }
+  if (hasCmd && hasCmd("room.correct")) {
+    v.push_back(entry("Room correction…", [this] { if (runCmd) runCmd("room.correct"); }, "Measures this room with a microphone"));
+    v.back().shortcut = "=room.correct";
+    if (prefItem) { v.back().check = true; v.back().checked = prefItem("room.on", "").checked; }
   }
   if (!stageWin) {
     v.push_back(entry("Stage window", [this] { openStage(this); }, "large buttons, the countdown, and macros for every part"));
