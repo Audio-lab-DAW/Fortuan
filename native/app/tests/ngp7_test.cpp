@@ -161,7 +161,7 @@ int main(int argc, char** argv) {
       const fm::scene::Builder b(song);
       auto fx = [&](const char* text) { return b.clipKnobs(parse(text), 6); };
       const Value k = fx(R"({"type":"kstone","p":{"kv":1,"src":"chords"}})");
-      check(k.get("kp").num() != 4095 && k.get("tl").size() >= 4 && k.get("tl").at(0).num() == -6 && k.get("tl").at(2).num() == 2, "an effect of a clip knows the song's key and chords, from the clip's own start: " + fm::json::toText(k));
+      check(k.get("kp").num() != 4095 && k.get("tl").size() == 8 && k.get("tl").at(0).num() == -6 && k.get("tl").at(4).num() == 2, "an effect of a clip knows the song's key and chords, from the clip's own start: " + fm::json::toText(k));
       const Value v = fx(R"({"type":"ftvs","p":{"trig":"note","src":"t"}})");
       check(fm::json::toText(v.get("tb")) == R"([-6,{"b":-5,"cd":"2:2"}])", "and the notes of the track that starts it: " + fm::json::toText(v.get("tb")));
     }
