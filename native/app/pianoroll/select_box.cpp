@@ -237,6 +237,8 @@ int PrCanvas::handleAt(SkPoint p) const {
     const float q = std::max(std::fabs(p.x() - at.x()), std::fabs(p.y() - at.y()));
     if (q <= d) { d = q; best = h; }
   }
+  if (best && d > kDot / 2)  // over a note that is not picked the handle has only its drawn square
+    if (const int n = noteAt(p); n >= 0 && !(n < (int)fR->sel.size() && fR->sel[(size_t)n])) return 0;
   return best;
 }
 

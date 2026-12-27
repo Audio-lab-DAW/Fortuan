@@ -23,6 +23,9 @@ using song::RangeShape;
 namespace {
 constexpr float kKnob = 4.5f;        // half a handle: 9 points
 constexpr float kDash = 6, kGap = 5;  // the walking line
+constexpr float kSideKnob = 24;      // a lower box has no handle at its sides
+constexpr float kSideSpots = 38;     // and a lower one no diamonds there. Up to 52 the handles fill a side: the marquee is sized by the ends of its band
+constexpr float kEdgeLit = 3;        // the marquee's edge that a press takes
 constexpr float kUnderBand = 20;     // the box stands this far under the marquee's top: its corners stay clear of the band
 constexpr double kFine = 0.1;       // Shift: this much of the way
 constexpr int kSteps = 11;           // its pattern in steps of one point
@@ -173,7 +176,9 @@ namespace {
 // the diamonds: on both sides and on the top and the bottom, as far as there is room between the square handles
 struct Spot { int part; float x, y; };  // its place, 0..1 of the box
 constexpr Spot kDiamonds[] = {{RangeBox::SlantL, 0, 0.25f}, {RangeBox::SlantR, 1, 0.25f}, {RangeBox::SqueezeL, 0, 0.75f}, {RangeBox::SqueezeR, 1, 0.75f}, {RangeBox::LeanT, 0.75f, 0}, {RangeBox::LeanB, 0.25f, 1}};
-bool fits(const Spot& s, const SkRect& r) { return s.y == 0 || s.y == 1 ? r.width() >= 60 : r.height() >= 38; }
+bool fits(const Spot& s, const SkRect& r) { return s.y == 0 || s.y == 1 ? r.width() >= 60 : r.height() >= kSideSpots; }
+// how far along an edge a handle is taken when they stand this far apart: some of the edge is left between them for the marquee
+float along(float apart) { return std::clamp(apart / 2 - 1.5f, kKnob, 7.f); }
 }  // namespace
 
 int RangeBox::part(SkPoint p) const {
@@ -188,7 +193,9 @@ int RangeBox::part(SkPoint p) const {
     else if (p.x() <= n.right() + 5 && p.x() >= n.right() - ex) end = FrameR;
   }
   if (!r.makeOutset(7, 6).contains(p.x(), p.y())) return end;
-  auto isNear = [&](float x, float y) { return std::fabs(p.x() - x) <= 6 && std::fabs(p.y() - y) <= 6; };
+  const float w = r.width(), h = r.height();
+  const float reachX = along(w / (w >= 60 ? 4 : w >= 44 ? 2 : 1)), reachY = along(h / (h >= kSideSpots ? 4 : h >= kSideKnob ? 2 : 1));
+  auto isNear = [&](float x, float y) { return std::fabs(p.x() - x) <= std::min(6.f, reachX) && std::fabs(p.y() - y) <= std::min(6.f, reachY); };
   // narrow or low: the corners keep to their own half
   const int v = std::fabs(p.y() - r.top()) <= std::fabs(p.y() - r.bottom()) ? Top : Bottom;
   for (float x : {r.left(), r.right()})
@@ -196,19 +203,20 @@ int RangeBox::part(SkPoint p) const {
   if (end) return end;
   {
     int best = 0;
-    float d = 7;
-    auto spot = [&](int g, float x, float y) { if (const float q = std::hypot(p.x() - x, p.y() - y); q < d) { d = q; best = g; } };
-    for (const Spot& s : kDiamonds) if (fits(s, r)) spot(s.part, r.left() + r.width() * s.x, r.top() + r.height() * s.y);
-    spot(Left, r.left(), r.centerY());
-    spot(Right, r.right(), r.centerY());
+    float d = 7.01f;
+    auto spot = [&](int g, float x, float y, bool side) {
+      const float dx = std::fabs(p.x() - x), dy = std::fabs(p.y() - y), q = std::max(dx, dy);
+      if (q < d && (side ? dy <= reachY : dx <= reachX)) { d = q; best = g; }
+    };
+    for (const Spot& s : kDiamonds) if (fits(s, r)) spot(s.part, r.left() + w * s.x, r.top() + h * s.y, s.x == 0 || s.x == 1);
+    if (h >= kSideKnob || R.lane) { spot(Left, r.left(), r.centerY(), true); spot(Right, r.right(), r.centerY(), true); }
+    if (w >= 44) { spot(Top, r.centerX(), r.top(), false); spot(Bottom, r.centerX(), r.bottom(), false); }
     if (best) return best;
   }
   if (r.width() >= 60 && r.height() >= (R.lane ? 24 : 34) && isNear(r.centerX(), r.centerY())) return Mid;
-  if (p.x() > r.left() + 6 && p.x() < r.right() - 6 && std::fabs(p.y() - (v == Top ? r.top() : r.bottom())) <= 4) return v;
-  if (!R.lane && p.y() > r.top() + 6 && p.y() < r.bottom() - 6) {  // the whole side, not its middle alone
-    if (std::fabs(p.x() - r.left()) <= 5) return Left;
-    if (std::fabs(p.x() - r.right()) <= 5) return Right;
-  }
+  // around one curve the box is not the marquee: its upper and lower line are handles all along. Around tracks only the drawn
+  // handles are; the rest of the edge changes the marquee (ArrTimeline::aimAt)
+  if (R.lane && p.x() > r.left() + 6 && p.x() < r.right() - 6 && std::fabs(p.y() - (v == Top ? r.top() : r.bottom())) <= 4) return v;
   return 0;
 }
 
@@ -751,6 +759,15 @@ void RangeBox::line(float x) {
   overlayMoved();
 }
 
+void RangeBox::edge(int zone, int other) {
+  if (zone <= 1) { zone = 0; other = -1; }
+  if (zone == fEdge && other == fEdgeOf) return;
+  useOverlay();
+  fEdge = zone;
+  fEdgeOf = other;
+  overlayMoved();
+}
+
 void RangeBox::setOn(bool on) {
   if (on == fOn) return;
   fOn = on;
@@ -844,16 +861,16 @@ void RangeBox::ghost(SkCanvas* c) const {
   }
 }
 
-void RangeBox::draw(SkCanvas* c, const Ctx& x) {
+void RangeBox::draw(SkCanvas* c, const Ctx& x, bool knobsOnly) {
   Rest R;
   if (fPart) R = fRest;
   else if (!rest(R) || !(fOn || R.lane) || R.r.width() < 24) return;
-  if (const SkRect n = band(fS->rangeRect()); !n.isEmpty())  // the ends of the band: grips for the marquee alone
+  if (const SkRect n = band(fS->rangeRect()); !n.isEmpty() && !knobsOnly)  // the ends of the band: grips for the marquee alone
     for (float gx : {n.left(), n.right() - 7}) {
       c->drawRect(SkRect::MakeXYWH(gx, n.top(), 7, 15), fillP(mix(x.th.accent, SK_ColorWHITE, 0.25f)));
       c->drawRect(SkRect::MakeXYWH(gx + 3, n.top() + 4, 1, 7), fillP(mix(x.th.accent, SK_ColorBLACK, 0.45f)));
     }
-  ghost(c);
+  if (!knobsOnly) ghost(c);
   SkPoint q[4];
   corners(q);
   const SkColor dark = 0xff14171c;  // colour: Photoshop's dark handle with a white edge reads on any clip and in any theme
@@ -861,8 +878,8 @@ void RangeBox::draw(SkCanvas* c, const Ctx& x) {
   under.setAntiAlias(true);
   line.setAntiAlias(true);
   const SkPath box = SkPath::Polygon({q, 4}, true);
-  c->drawPath(box, under);
-  c->drawPath(box, line);
+  if (!knobsOnly) c->drawPath(box, under);
+  if (!knobsOnly) c->drawPath(box, line);
   auto knob = [&](SkPoint at, int g) {
     const SkRect r = SkRect::MakeLTRB(at.x() - kKnob, at.y() - kKnob, at.x() + kKnob, at.y() + kKnob);
     c->drawRect(r, fillP(fPart == g && !fDiamond ? x.th.accent : dark));
@@ -870,7 +887,7 @@ void RangeBox::draw(SkCanvas* c, const Ctx& x) {
     edge.setAntiAlias(true);
     c->drawRect(r.makeInset(0.6f, 0.6f), edge);
   };
-  if (fPick.on() && !fPart && fS->song()->value().sameNode(fPickAt)) {  // what the Lasso took is lit
+  if (!knobsOnly && fPick.on() && !fPart && fS->song()->value().sameNode(fPickAt)) {  // what the Lasso took is lit
     const song::Song* S = fS->song();
     SkPaint lit = lineP(SK_ColorWHITE, 1.5f);
     lit.setAntiAlias(true);
@@ -893,7 +910,7 @@ void RangeBox::draw(SkCanvas* c, const Ctx& x) {
   auto half = [](SkPoint a, SkPoint b) { return SkPoint{(a.x() + b.x()) / 2, (a.y() + b.y()) / 2}; };
   knob(q[0], Top | Left); knob(q[1], Top | Right); knob(q[2], Bottom | Right); knob(q[3], Bottom | Left);
   if (R.r.width() >= 44) { knob(half(q[0], q[1]), Top); knob(half(q[2], q[3]), Bottom); }
-  if (R.r.height() >= 34 || R.lane) { knob(half(q[0], q[3]), Left); knob(half(q[1], q[2]), Right); }
+  if (R.r.height() >= kSideKnob || R.lane) { knob(half(q[0], q[3]), Left); knob(half(q[1], q[2]), Right); }
   for (const Spot& s : kDiamonds) {
     if (!fits(s, R.r)) continue;
     const SkPoint u = s.y == 0 || s.y == 1 ? q[s.y == 0 ? 0 : 3] : q[s.x == 0 ? 0 : 1], v = s.y == 0 || s.y == 1 ? q[s.y == 0 ? 1 : 2] : q[s.x == 0 ? 3 : 2];
@@ -953,6 +970,15 @@ void RangeBox::paintOverlay(SkCanvas* c, const Ctx& x) {
   const SkColor bright = mix(x.th.accent, SK_ColorWHITE, 0.45f);
   if (fLineX >= 0) c->drawRect(SkRect::MakeXYWH(std::floor(fLineX), 0, 1, area().height()), fillP(withAlpha(bright, 0.6f)));  // the Marquee tool: a line over all tracks
   for (const SkPath& p : walls()) c->drawPath(p, dashed(bright, 2, ph));  // blue on blue: the marquee
+  if (fEdge && fS->range.on() && fEdgeOf < (int)fS->more.size()) {
+    const SkRect r = fS->rangeRect(fEdgeOf < 0 ? fS->range : fS->more[(size_t)fEdgeOf]);
+    const SkPaint lit = fillP(mix(x.th.accent, SK_ColorWHITE, 0.7f));
+    if (fEdge & 2) c->drawRect(SkRect::MakeLTRB(r.left(), r.top(), r.left() + kEdgeLit, r.bottom()), lit);
+    if (fEdge & 4) c->drawRect(SkRect::MakeLTRB(r.right() - kEdgeLit, r.top(), r.right(), r.bottom()), lit);
+    if (fEdge & 8) c->drawRect(SkRect::MakeLTRB(r.left(), r.top(), r.right(), r.top() + kEdgeLit), lit);
+    if (fEdge & 16) c->drawRect(SkRect::MakeLTRB(r.left(), r.bottom() - kEdgeLit, r.right(), r.bottom()), lit);
+    if (fEdgeOf < 0 && !fPart && shown()) draw(c, x, true);  // the handles stay over it
+  }
   // the selection: white, with a dark hairline on both sides, so it is seen on any clip
   const SkRect b = fS->timeline()->pickRect();
   const std::vector<SkPoint>& L = fS->timeline()->lassoPath();

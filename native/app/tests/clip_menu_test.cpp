@@ -38,6 +38,7 @@
 #include "clipfx/tools.h"
 #include "rest/clip_menu.h"
 #include "rest/clip_modes.h"
+#include "rest/clip_lanes.h"
 #include "rest/pitch_bar.h"
 #include "rest/rest.h"
 #include "rest/rest_util.h"
@@ -971,13 +972,16 @@ void testAddAudio(Rig& R) {
 }
 
 
-// a double-click on an audio clip: the editor inside the clip with its round bar
+// a double-click on an audio clip: the editor inside the clip: one bar, the lanes, the values
 void testEditor(Rig& R) {
   song::Song*& S = R.S;
   R.fresh();
   ui::AudioBar* B = R.A->audioBar();
-  auto press = [&](const char* t, int button = 0) {
-    ui::View* v = Rig::find(B, t);
+  rest::ModeBar* M = rest::clipModes();
+  rest::Lanes* L = rest::clipLanes();
+  auto press = [&](const char* t, int button = 0) {  // by its text, a picture by the start of its tip
+    ui::View* v = Rig::find(M, t);
+    for (auto& k : M->children()) if (!v && !k->hidden() && k->tip.rfind(t, 0) == 0) v = k.get();
     if (!v) { check(false, std::string("no button \"") + t + "\" on the bar"); return; }
     R.clickAt(v->winRect().centerX(), v->winRect().centerY(), button);
     R.settle();
@@ -992,7 +996,7 @@ void testEditor(Rig& R) {
   const ui::ArrView was = R.A->view();
   const float row = R.A->rowHeight(1);
   twice("c2");
-  check(B->clipId() == "c2" && !B->hidden(), "a double-click on an audio clip opens it in place");
+  check(B->clipId() == "c2" && !M->hidden(), "a double-click on an audio clip opens it in place");
   const double w = R.clip("c2")->len * R.A->view().ppb / R.A->timelineWidth();
   check(w > .7 && w < .85 && R.A->rowHeight(1) > row * 1.5f, "the clip fills most of the width and its track is tall (" + std::to_string(w) + ", " + std::to_string(R.A->rowHeight(1)) + ")");
   bool on = false;
@@ -1000,11 +1004,31 @@ void testEditor(Rig& R) {
   R.A->loopNow(on, a, b);
   check(on && a == 0 && b == 8 && !S->loopOn, "the loop is on the clip, the song's own loop stays as it was");
   std::string all;
-  for (const char* t : {"Tune", "Split into stems", "Convert to MIDI", "Slice", "Find similar samples", "Edit audio", "Bounce in place", "Normalize", "Reverse", "Warp"}) {
-    ui::View* v = Rig::find(B, t);
-    if (!v || v->winRect().right() > B->winRect().right() || v->winRect().left() < B->winRect().left()) all += std::string(t) + " ";
+  for (const char* t : {"All", "Slices", "Spectrum", "Silence", "Bounce", "Turn into", "+ Effect"}) {
+    ui::View* v = Rig::find(M, t);
+    if (!v || v->winRect().right() > M->winRect().right() || v->winRect().left() < M->winRect().left()) all += std::string(t) + " ";
   }
-  check(all.empty(), "the bar has every old button, inside its edges " + all);
+  check(all.empty(), "the one bar has everything, inside its edges " + all);
+  const SkRect tl = R.A->timeline()->winRect();
+  auto rect = [&](const char* id) { int t = 0; const song::Clip* c = R.clip(id, &t); return R.A->timeline()->clipRect(t, int(c - R.S->tracks[(size_t)t].clips.data())); };
+  using LN = rest::Lanes;
+  auto value = [&](int v, int button = 0, int clicks = 1) { const SkRect q = L->valueRect(v, rect("c2")); R.clickAt(tl.left() + q.centerX(), tl.top() + q.centerY(), button, clicks); R.settle(); };
+  auto drag = [&](float x, float y, float dx, float dy, uint32_t mods = 0) {  // in the timeline's points
+    x += tl.left(); y += tl.top();
+    R.at(PointerEvent::Move, x, y);
+    R.at(PointerEvent::Down, x, y, 0, 1, mods);
+    for (int i = 1; i <= 8; ++i) { R.at(PointerEvent::Move, x + dx * i / 8, y + dy * i / 8, 0, 1, mods); R.frame(); }
+    R.at(PointerEvent::Up, x + dx, y + dy, 0, 1, mods);
+    R.settle();
+  };
+  auto steps = [&] { return S->history().undoSteps().size(); };
+  {
+    const LN::Room q = LN::room(rect("c2"));
+    bool room = q.lanes && q.wave.height() > q.gain.height() && q.pitch.height() > 40 && M->winRect().top() >= tl.top() + rect("c2").bottom();
+    for (int v = 0; v < LN::kValues; ++v) room = room && !L->valueRect(v, rect("c2")).isEmpty() && q.foot.contains(L->valueRect(v, rect("c2")));
+    check(room, "wave, gain lane, pitch lane and the five values stand under each other, the bar below the clip");
+  }
+  check(R.until([&] { return !L->pitch()->busy(); }) && S->clipValue("c2").get("cd").get("pe").isNull(), "the notes are found, the song is not changed by that");
   R.shot("editor");
   const double fit = R.A->view().ppb;
   {  // zooming like a picture: the clip's track grows with it
@@ -1018,23 +1042,120 @@ void testEditor(Rig& R) {
   }
   for (int i = 0; i < 60; ++i) R.A->zoomAt(.8, 300);
   check(R.A->view().ppb > fit * .2, "zooming out stops a little beyond the clip");
-  press("Reverse");
-  check(R.val("c2").get("buf").str() != "b2" || R.val("c2").get("cd").get("rev").isBool(), "Reverse on the bar");
-  press("Normalize");
-  check(std::fabs(20 * std::log10(peak(S, R.clip("c2")->buf)) + R.clip("c2")->gain + 1) < .2, "Normalize on the bar: -1 dB");
-  press("Normalize", 1);
+  R.A->zoomAt(fit / R.A->view().ppb, 0);
+  R.settle();
+  {  // everything on the clip at once, no tab in between
+    const LN::Room q = LN::room(rect("c2"));
+    size_t n = steps();
+    drag(L->valueRect(LN::VGain, rect("c2")).centerX(), q.foot.centerY(), 0, -30);
+    check(std::fabs(R.clip("c2")->gain - 3) < .11 && steps() == n + 1, "the gain value dragged up: +3 dB, one undo step (" + L->valueText(LN::VGain) + ")");
+    value(LN::VGain, 0, 2);
+    check(R.clip("c2")->gain == 0, "a double-click: 0 dB");
+    n = steps();
+    drag(L->valueRect(LN::VPitch, rect("c2")).centerX(), q.foot.centerY(), 0, -24);
+    check(R.val("c2").get("cd").get("st").num() == 3 && steps() == n + 1, "the pitch value dragged up: 3 semitones, one undo step (" + L->valueText(LN::VPitch) + ")");
+    value(LN::VPitch, 1);
+    check(R.val("c2").get("cd").get("st").num() == 0, "a right-click: none");
+    n = steps();
+    const float mid = rect("c2").left() + rect("c2").width() * .31f;
+    R.clickAt(tl.left() + mid, tl.top() + q.wave.centerY(), 0, 1);
+    R.clickAt(tl.left() + mid, tl.top() + q.wave.centerY(), 0, 2);
+    R.settle();
+    const size_t pts = R.clip("c2")->warp.size();
+    check(R.clip("c2")->warpOn && pts == 3 && steps() == n + 1, "a double-click on the wave: a warp marker, one undo step (" + std::to_string(pts) + ")");
+    drag(mid, q.wave.centerY(), 40, 0);
+    check(R.clip("c2")->warp.size() == 3 && R.clip("c2")->start == 0 && R.clip("c2")->len == 8, "dragged: the marker moves, the clip stays");
+    check(R.A->warpBar() && !R.A->warpBar()->hidden() && L->gain()->hidden() && L->pitch()->hidden(), "the wave's tools stand under the bar");
+    R.shot("editor_warp");
+    n = steps();
+    drag(rect("c2").left() + rect("c2").width() * .5f, q.gain.centerY(), 0, 8);
+    check(R.val("c2").get("cd").get("line").size() >= 1 || R.val("c2").get("cd").get("genv").size() >= 1 || steps() == n + 1, "the gain line is drawn in its lane");
+    check(!L->gain()->hidden() && R.A->warpBar()->hidden(), "and has its tools under the bar now");
+    R.shot("editor_gain");
+    while (steps() > 0) R.A->undo();
+    R.settle();
+    check(B->clipId() == "c2" && !R.clip("c2")->warpOn, "undo takes all of it back, the editor stays open");
+  }
+  R.until([&] { return !L->pitch()->busy(); });
+  R.settle();
+  if (L->pitch()->notes().size() > 1) {
+    const size_t n = steps();
+    const SkPoint at = L->pitch()->spot(1), at0 = L->pitch()->spot(0);
+    drag(at.x(), at.y(), 0, (at.y() - at0.y()) / 2);  // the second note is four semitones over the first: two more
+    const auto notes = rest::peNotes(R.val("c2"));
+    check(notes.size() > 1 && notes[1].d == 2 && steps() == n + 1, "a note in the pitch lane dragged up: two semitones, one undo step");
+    check(!L->pitch()->hidden() && R.A->warpBar()->hidden() && L->gain()->hidden(), "the note tools stand under the bar");
+    R.shot("editor_pitch");
+    R.A->undo();
+    R.settle();
+  } else check(false, "notes in the pitch lane");
+  value(LN::VReverse);
+  check(R.val("c2").get("buf").str() != "b2" || R.val("c2").get("cd").get("rev").isBool(), "Reverse on the clip");
+  value(LN::VNorm);
+  check(std::fabs(20 * std::log10(peak(S, R.clip("c2")->buf)) + R.clip("c2")->gain + 1) < .2, "Normalize on the clip: -1 dB");
+  value(LN::VNorm, 1);
   check(R.findTop("Normalize: loudest peak to") && R.click("Peak to −3 dBFS") && std::fabs(20 * std::log10(peak(S, R.clip("c2")->buf)) + R.clip("c2")->gain + 3) < .2, "its right-click: other levels");
-  press("Edit audio");
-  check(R.findTop("Remove silence…"), "Edit audio shows its list");
+  value(LN::VStretch);
+  check(R.findTop("Re-Pitch") && R.click("Re-Pitch") && R.clip("c2")->warpOn && R.clip("c2")->warpMode == "pitch" && L->valueText(LN::VStretch) == "Re-Pitch", "Stretch on the clip: its modes");
+  value(LN::VStretch);
+  check(R.click("Off") && !R.clip("c2")->warpOn, "and off");
+  auto names = [](const std::vector<fn::ui::MenuItem>& m) { std::string o; for (auto& i : m) o += i.label + "|"; return o; };
+  check(names(M->bounceMenu()) == "Bounce in place|Clip effects only…|Consolidate|Consolidate with options…|", "Bounce's arrow: " + names(M->bounceMenu()));
+  check(names(M->intoMenu()) == "To notes…|Stems…|To Sampler…|Find similar|", "Turn into: " + names(M->intoMenu()));
+  press("Other ways");
+  check(R.findTop("Clip effects only…"), "the arrow opens its list");
+  R.app->ui().closeLayersAbove(nullptr);
+  R.settle();
+  press("Everything else");
+  check(R.findTop("Edit audio") && R.findTop("Normalize") && R.findTop("Reverse"), "the dots: the clip's whole menu");
   R.shot("editor_edit");
   R.app->ui().closeLayersAbove(nullptr);
   R.settle();
-  press("Slice");
-  check(R.findTop("Slice window"), "Slice on the bar");
-  R.closeAll();
-  press("Convert to MIDI");
-  check(R.findTop("Convert to MIDI"), "Convert to MIDI on the bar");
-  R.closeAll();
+  for (auto [entry, window] : {std::pair{"To Sampler…", "Slice window"}, {"To notes…", "Convert to MIDI"}}) {
+    press("Turn into");
+    R.click(entry);
+    R.settle();
+    check(R.findTop(window), std::string("Turn into > ") + entry);
+    R.closeAll();
+  }
+  {  // the clip's own effects
+    auto chain = [&] { return clipfx::parseClip(R.val("c2"), 120).fx; };
+    size_t n = steps();
+    press("+ Effect");
+    const bool there = R.click("Drive");
+    R.settle();
+    check(there && chain().size() == 1 && chain()[0].on && steps() == n + 1 && M->effects() == 1, "+ Effect puts one on the clip");
+    if (chain().size() == 1) {
+      const std::string tile = dev::Catalog::get().fx(chain()[0].type)->name;
+      press(tile.c_str());
+      check(!chain()[0].on, "a click on its tile turns it off (" + tile + ")");
+      press(tile.c_str());
+      check(chain()[0].on, "and on");
+      R.shot("editor_fx");
+      press(tile.c_str(), 1);
+      check(R.findTop("Settings…") && R.click("Remove") && chain().empty() && M->effects() == 0, "its right-click removes it");
+    }
+    n = steps();
+    for (const char* t : {"Drive", "Filter", "Blur", "Drive", "Filter", "Blur", "Drive"}) { press("+ Effect"); R.click(t); R.settle(.1); }
+    const int wide = R.W;
+    R.W = 1000;
+    R.app->draw(R.surf->getCanvas(), R.W, R.H, 1, R.now, true);
+    B->close();
+    R.settle();
+    twice("c2");
+    const SkRect in = R.A->timeline()->winRect(), bar = M->winRect();
+    bool fits = bar.left() >= in.left() && bar.right() <= in.right(), more = false;
+    for (auto& k : M->children()) if (!k->hidden()) { fits = fits && k->winRect().right() <= bar.right() + .5f; more = more || k->describe().rfind("+", 0) == 0 && k->describe() != "+ Effect"; }
+    check(chain().size() == 7 && fits && more, "a narrow window with seven effects: the bar fits, the rest is behind +n (" + std::to_string((int)bar.width()) + " of " + std::to_string((int)in.width()) + ")");
+    R.shot("editor_narrow");
+    R.W = wide;
+    R.app->draw(R.surf->getCanvas(), R.W, R.H, 1, R.now, true);
+    B->close();
+    R.settle();
+    while (steps() > n) R.A->undo();
+    R.settle();
+    twice("c2");
+  }
   KeyEvent esc;
   esc.down = true;
   esc.key = Key::Escape;
@@ -1046,12 +1167,15 @@ void testEditor(Rig& R) {
   R.clickAt(p.x(), p.y());
   R.settle();
   check(B->clipId() == "c3", "a click on another audio clip goes on with that one");
-  press("Bounce in place");
+  press("Bounce");
   R.wait();
   R.settle();
   check(S->tracks.size() == 4 && B->clipId() == S->tracks[1].clips[0].id, "Bounce in place on the bar, and the bounce is open now");
-  press("Warp");
-  check(B->clipId().empty() && R.A->tool == ui::ArrangeScreen::Tool::Warp, "Warp on the bar opens the warp view");
+  R.clickAt(tl.left() + L->valueRect(LN::VStretch, R.A->timeline()->clipRect(1, 0)).centerX(), tl.top() + L->valueRect(LN::VStretch, R.A->timeline()->clipRect(1, 0)).centerY());
+  R.settle();
+  R.click("Large warp view");
+  R.settle();
+  check(B->clipId().empty() && R.A->tool == ui::ArrangeScreen::Tool::Warp, "Large warp view under Stretch");
   R.A->setTool(ui::ArrangeScreen::Tool::Pointer);
   R.settle();
   check(R.A->view().ppb == was.ppb, "and leaving it brings the first view back");
@@ -1485,7 +1609,7 @@ void testLongSlices(Rig& R) {
   check(t.clips.size() == 1 && t.clips[0].notes.size() == 128 && t.clips[0].notes.back().s + t.clips[0].notes.back().l > 35.9, "its clip plays to the end");
 }
 
-// an audio clip opened in place: Clip, Warp, Pitch, Slices, Spectral under its bar; the view goes back at the end
+// an audio clip opened in place: All, Slices, Spectrum, Silence, and the large Warp and Pitch views; the view goes back at the end
 void testModes(Rig& R) {
   R.fresh();
   rest::ModeBar* M = rest::clipModes();
@@ -1506,15 +1630,17 @@ void testModes(Rig& R) {
   };
   check(M->hidden(), "no clip open: no modes");
   twice(x("c1", 3), y(0));
-  check(M->mode() == MB::Clip && !M->hidden() && M->clipId() == "c1", "a double-click opens the clip with its modes under the bar");
+  check(M->mode() == MB::All && !M->hidden() && M->clipId() == "c1", "a double-click opens the clip with its bar");
   ui::AudioBar* B = R.A->audioBar();
-  check(!SkRect::Intersects(M->winRect(), B->winRect()) && tl.contains(M->winRect()), "the modes stand clear of the bar");
+  check(!SkRect::Intersects(M->winRect(), R.A->warpBar()->winRect()) && tl.contains(M->winRect()) && tl.contains(R.A->warpBar()->winRect()), "the bar and the wave's tools stand clear of each other");
   R.shot("mode_clip");
   const double ppb = R.A->view().ppb;
-  go("Warp");
+  M->open(MB::Warp, "c1");
+  R.settle();
   check(M->mode() == MB::Warp && R.A->warpClip == "c1" && !M->hidden(), "Warp");
   R.shot("mode_warp");
-  go("Pitch");
+  M->open(MB::Pitch, "c1");
+  R.settle();
   check(!R.clip("c1")->warpOn, "Warp only looked at leaves the clip unwarped");
   check(M->mode() == MB::Pitch && R.A->inClip->clipId() == "c1" && R.A->view().ppb > was.ppb, "Pitch");
   go("Slices");
@@ -1542,7 +1668,7 @@ void testModes(Rig& R) {
   check(nt == (int)tracks && M->mode() == MB::Slices, "To Sampler makes a track, the clip stays open");
   R.A->undo();
   R.settle();
-  go("Spectral");
+  go("Spectrum");
   R.settle(.5);
   auto* E = spectral::currentEditor();
   check(M->mode() == MB::Spectral && E, "Spectral");
@@ -1582,8 +1708,47 @@ void testModes(Rig& R) {
   twice(x("c1", 3), y(0));
   check(std::fabs(R.A->view().ppb - ppb) < 1e-6, "and opens the same way again");
   go("Slices");
-  go("Clip");
-  check(M->mode() == MB::Clip && B->clipId() == "c1", "from Slices back to Clip");
+  go("Silence");
+  R.settle(.5);
+  {
+    ui::View* si = M->mode() == MB::Silence ? static_cast<rest::SilenceBar*>(R.A->inClip) : nullptr;
+    check(M->mode() == MB::Silence && si && !si->hidden() && R.S->tracks[0].clips.size() > 3, "Silence: the pauses are cut at once (" + std::to_string(R.S->tracks[0].clips.size()) + " clips)");
+    if (si) {
+      check(tl.contains(si->winRect()) && tl.contains(M->winRect()) && !SkRect::Intersects(si->winRect(), M->winRect()) && Rig::find(si, "Cut out") && Rig::find(si, "Auto") && Rig::find(si, "More…"), "its threshold and results under the bar");
+      R.shot("mode_silence");
+      const size_t tr = R.S->tracks.size();
+      go("Bounce");
+      check(R.S->tracks.size() == tr && M->mode() == MB::Silence, "Bounce waits until the parts are kept");
+      auto sp = [&](const char* t) { ui::View* v = Rig::find(si, t); if (!v) { check(false, std::string("no ") + t); return; } R.clickAt(v->winRect().centerX(), v->winRect().centerY()); R.settle(); };
+      sp("Cut out");
+      std::string six;
+      for (const char* t : {"Cut out", "Close gaps", "Trim ends", "Only split", "Turn down", "Only pauses"}) if (!R.findTop(t)) six += t;
+      check(six.empty(), "all six results " + six);
+      R.click("Turn down");
+      R.settle(.4);
+      check(R.S->tracks[0].clips.size() == 2 && R.clip("c1")->len == 8, "Turn down keeps the clip whole");
+      sp("More…");
+      R.settle(.5);
+      check(R.findTop("Remove silence") && M->hidden() && back(), "More: the whole window, the view goes back");
+      R.closeAll();
+      R.settle();
+      check(R.S->tracks[0].clips.size() == 2 && R.clip("c1") && R.clip("c1")->len == 8, "closed without keeping: the clip is as it was");
+      twice(x("c1", 3), y(0));
+      const size_t n0 = R.S->history().undoSteps().size();
+      go("Silence");
+      R.settle(.5);
+      sp("Remove silence");
+      R.settle(.5);
+      check(R.S->tracks[0].clips.size() > 3 && back() && R.S->history().undoSteps().size() == n0 + 1, "kept: one undo step, the editor is closed");
+      R.A->undo();
+      R.settle();
+      twice(x("c1", 3), y(0));
+      go("Silence");
+      R.settle(.5);
+    }
+  }
+  go("All");
+  check(M->mode() == MB::All && B->clipId() == "c1", "from Silence back to All");
   B->close();
   R.settle();
   check(back(), "and out: the first view");
@@ -1630,7 +1795,7 @@ void testPitch(Rig& R) {
   const size_t count = N().size();
   check(R.A->rowHeight(1) > row * 1.5f && R.A->tool == ui::ArrangeScreen::Tool::Pointer, "the clip's track grows, the pointer stays the tool");
   std::string all;
-  for (const char* t : {"Pitch", "Snap: C chromatic", "Flatten drift", "Vibrato 100%", "Pen", "Formant", "Note gain", "Split", "Join", "A/B", "Done ✓"}) {
+  for (const char* t : {"Pitch", "Snap: C chromatic", "Flatten drift", "Vibrato 100%", "Pen", "Formant", "Note gain", "Split", "Join", "A/B"}) {
     ui::View* v = Rig::find(B, t);
     if (!v || v->hidden() || v->winRect().right() > B->winRect().right() || v->winRect().left() < B->winRect().left()) all += std::string(t) + " ";
   }
@@ -1713,8 +1878,9 @@ void testPitch(Rig& R) {
   R.app->frame().cmds.run("cpt.tool");
   R.settle();
   check(B->clipId() == "c2", "the Pitch tool opens the picked clip");
-  press("Done ✓");
-  check(B->clipId().empty() && R.A->tool == ui::ArrangeScreen::Tool::Pitch, "Done closes it, the tool stays for the next clip");
+  for (auto& k : rest::clipModes()->children()) if (k->tip == "Close (Esc)") { const SkRect q = k->winRect(); R.clickAt(q.centerX(), q.centerY()); break; }
+  R.settle();
+  check(B->clipId().empty() && R.A->tool == ui::ArrangeScreen::Tool::Pitch, "✕ closes it, the tool stays for the next clip");
   R.A->setTool(ui::ArrangeScreen::Tool::Pointer);
 }
 #include "clip_dock_checks.h"
@@ -1992,6 +2158,7 @@ void testSlip(Rig& R) {
 
 #include "timing_checks.h"
 #include "repeat_checks.h"
+#include "clip_handle_checks.h"
 // automation goes with the clips, tied and locked clips, rotating (24 Dec 2026, numbers 1, 9, 24 and 16 of the advanced gestures)
 void testMoves(Rig& R) {
   auto start = [&] {
@@ -2346,8 +2513,8 @@ void testMoves(Rig& R) {
   check(same(len("c3"), 5) && same(len("m2"), 4), "a clip outside the selection changes alone");
   undo();
   R.A->select({"c3", "c4", "m2"}, false);
-  q = {rect("c4").left() + 20, rect("c4").top() + 22};
-  drag(q, {q.x() + 2 * beat, q.y()}, 0);
+  q = {rect("c4").left() + 9, ui::ArrTimeline::lineY(rect("c4"))};
+  drag(q, {rect("c4").left() + 2 * beat, q.y()}, 0);
   check(std::fabs(R.clip("c4")->fi - 2) < .05 && same(R.clip("c3")->fi, R.clip("c4")->fi) && R.val("m2").get("fi").num() == 0, "a fade in on both audio clips, none on the notes (" + std::to_string(R.clip("c4")->fi) + ")");
   R.shot("moves_group_fade");
   q = {rect("c4").left() + float(R.clip("c4")->fi * beat / 2), 0};
@@ -2364,12 +2531,12 @@ void testMoves(Rig& R) {
   R.A->select({"c3", "c4"}, false);
   {
     const SkRect r = rect("c4");
-    const float y = ui::ArrTimeline::gainY(r, 0);
-    drag({r.centerX(), y}, {r.centerX(), ui::ArrTimeline::gainY(r, 5)}, 0);
+    const float y = ui::ArrTimeline::lineY(r);  // three points a dB
+    drag({r.centerX(), y}, {r.centerX(), y - 30}, 0);
     const double g = R.clip("c4")->gain;
-    check(g > 3.5 && same(R.clip("c3")->gain, 6), "gain: both louder, one stops at its top (" + std::to_string(g) + ", " + std::to_string(R.clip("c3")->gain) + ")");
+    check(same(g, 10) && same(R.clip("c3")->gain, 12), "gain: both louder, one stops at its top (" + std::to_string(g) + ", " + std::to_string(R.clip("c3")->gain) + ")");
     undo();
-    drag({r.centerX(), y}, {r.centerX(), ui::ArrTimeline::gainY(r, -6)}, 0);
+    drag({r.centerX(), y}, {r.centerX(), y + 18}, 0);
     check(R.clip("c4")->gain < -5 && std::fabs(R.clip("c3")->gain - R.clip("c4")->gain - 4) < .02, "the difference between them stays");
     undo();
   }
@@ -2875,6 +3042,7 @@ int main(int argc, char** argv) {
     }
     if (only.empty() || only == "stretch") testStretch(R);
     if (only.empty() || only == "slip") testSlip(R);
+    if (only.empty() || only == "handles") testHandles(R);
     if (only.empty() || only == "moves") testMoves(R);
     if (only.empty() || only == "repeats") testRepeats(R);
     if (only.empty() || only == "ranges") testRanges(R);
@@ -2885,9 +3053,10 @@ int main(int argc, char** argv) {
     if (only.empty() || only == "voices") testVoices(R);
     if (only.empty() || only == "names") testNames(R);
     if (only.empty() || only == "info") testClipInfo(R);
+    if (only == "editor") { testEditor(R); testPitch(R); testModes(R); }
     if (only == "join") testJoin(R);
     else if (only == "warp") { testWarpTools(R); testWarpLive(R); }
-    else if (only != "generate" && only != "slices" && only != "stretch" && only != "slip" && only != "moves" && only != "repeats" && only != "ranges" && only != "versions" && only != "names" && only != "timing" && only != "key" && only != "voices" && only != "info") testDock(R);
+    else if (only != "generate" && only != "slices" && only != "stretch" && only != "slip" && only != "handles" && only != "moves" && only != "repeats" && only != "ranges" && only != "versions" && only != "names" && only != "timing" && only != "key" && only != "voices" && only != "info" && only != "editor") testDock(R);
     if (only.empty() || only == "generate") testGenerate(R);
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);

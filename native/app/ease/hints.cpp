@@ -152,10 +152,10 @@ std::string ArrTimeline::plainHint(SkPoint p) const {
   const song::Song* S = fS->song();
   if (!S || p.x() < xOf(0)) return {};  // left of the song
   using T = ArrangeScreen::Tool;
+  const Aim aim = aimAt(p);
   if (fS->range.on())
-    if (const int part = fS->box()->under(p)) {
+    if (const int part = fS->box()->under(p); part && part != RangeBox::FrameL && part != RangeBox::FrameR) {
       switch (part) {
-        case RangeBox::FrameL: case RangeBox::FrameR: return "Drag: change the marquee only, what is in it stays · Shift: off the grid · Alt: both sides";
         case RangeBox::SlantL: case RangeBox::SlantR: return "Drag up or down: slant, one side up, the other down · Shift: finer";
         case RangeBox::SqueezeL: case RangeBox::SqueezeR: return "Drag up or down: squeeze this end · Shift: finer · Alt: both ends";
         case RangeBox::LeanT: case RangeBox::LeanB: return "Drag sideways: high notes earlier or later than low ones · Shift: finer · Alt: both edges";
@@ -168,7 +168,9 @@ std::string ArrTimeline::plainHint(SkPoint p) const {
       if (part & (RangeBox::Left | RangeBox::Right)) return "Drag: tilt · Shift: finer · Alt: the other end goes the other way · Mod: squeeze this end";
       return "Drag: stronger or weaker · Shift: finer · Alt: both edges · Mod: slant it sideways";
     }
-  const ArrHit h = hitAt(p);
+  if (aim.what == Aim::Edge) return aim.zone & 6 ? "Drag: change the marquee only, what is in it stays · Shift: off the grid · Alt: both sides" : "Drag: more or fewer tracks in the range";
+  if (aim.what == Aim::Inside && !fS->rangeNarrow()) return "Drag: move · Mod: copy · Shift: move and close the gap · Alt: off the grid · Shift+Alt: slip · Double-click: handles · Right-click: menu";
+  const ArrHit& h = aim.hit;
   if (h.zone == ArrHit::Lane && fS->toolShown() == T::Lasso) return "Drag: a loose shape around notes or automation dots · Space held: move it while you draw";
   if (h.zone == ArrHit::Lane && fS->toolShown() == T::Marquee) return "Drag: a marquee over the tracks and their automation · Space held: move it · Alt: off the grid";
   if (h.zone == ArrHit::Lane && h.track >= 0 && h.lane >= 0) {
@@ -182,14 +184,13 @@ std::string ArrTimeline::plainHint(SkPoint p) const {
   const T tool = fS->toolShown();
   const bool added = fS->moreLit() >= 0 && tool != T::Pointer;
   if (tool == T::Listen) return h.zone == ArrHit::None ? "Drag: hear the song under the pointer, both ways" : "Hold: hear only this clip, from here · On the ruler: hear the song under the pointer";
-  if (!added && h.zone != ArrHit::Lane && std::fabs(p.x() - xOf(fS->fBeat)) < 7) return "Playhead · Drag: move it · Alt: off the grid · Right-click: how the view follows";
-  if (!added && h.clip >= 0 && NoteMarks::has(S->tracks[h.track].clips[h.clip]) && NoteMarks::clipMark(wholeRect(h.track, h.clip)).contains(p.x(), p.y())) return "Your note · Click: change it";
-  if (fS->range.on() && !fS->rangeNarrow()) {
-    const int z = rangeZone(p);
-    if (z == 1) return "Drag: move · Mod: copy · Shift: move and close the gap · Alt: off the grid · Shift+Alt: slip · Double-click: handles · Right-click: menu";
-    if (z & 6) return "Drag: change the marquee only, what is in it stays · Shift: off the grid · Alt: both sides";
-    if (z) return "Drag: more or fewer tracks in the range";
+  if (aim.what == Aim::Playhead) return "Playhead · Drag: move it · Alt: off the grid · Right-click: how the view follows";
+  if (aim.what == Aim::Clip && tool == T::Pointer && h.clip >= 0 && h.zone == ArrHit::Body && fS->lanesOn(h.clipId)) {  // the open clip: its lanes and values, and the markers on its wave
+    const SkRect r = clipRect(h.track, h.clip);
+    if (const std::string t = fS->clipLanes->hint(p, r); !t.empty()) return t;
+    if (p.y() > bodyTop(r)) return "Double-click: a warp marker here, or takes one away · Drag: move the clip · Right-click: menu";
   }
+  if (!added && h.clip >= 0 && NoteMarks::has(S->tracks[h.track].clips[h.clip]) && NoteMarks::clipMark(wholeRect(h.track, h.clip)).contains(p.x(), p.y())) return "Your note · Click: change it";
   if (tool == T::Lasso) return "Drag: a loose shape around notes or automation dots · Space held: move it while you draw";
   if (tool == T::Marquee) return std::string("Drag: marquee, its edges find the hits · Space held: move it · Double-click: whole phrase · Alt: off the grid") + (fS->range.on() ? " · Shift: one more, the others stay" : "");
   if (tool == T::Scissors) return "Drag down over the tracks: cut every clip on the line · Alt: off the grid";
@@ -221,7 +222,8 @@ std::string ArrTimeline::plainHint(SkPoint p) const {
     case ArrHit::FadeIn: return "Drag: fade in all selected clips · Double-click: no fade on this one";
     case ArrHit::FadeOut: return "Drag: fade out all selected clips · Double-click: no fade on this one";
     case ArrHit::FadeInCurve: case ArrHit::FadeOutCurve: return "Drag up or down: bend the fades of all selected clips · Double-click: straight";
-    case ArrHit::Gain: return "Drag up or down: the gain of all selected clips · Double-click: 0 dB for this one";
+    case ArrHit::Gain: return "Drag up or down: gain of all selected clips · Shift: fine · Double-click: 0 dB for this one";
+    case ArrHit::Slide: return "Drag: slide the sound of all selected clips, the clips stay · Mod: off the grid";
     default: break;
   }
   if (S->tracks[h.track].clips[h.clip].chain >= 0) switch (h.zone) {
@@ -236,7 +238,8 @@ std::string ArrTimeline::plainHint(SkPoint p) const {
     case ArrHit::FadeIn: return "Drag: fade in · Double-click: no fade";
     case ArrHit::FadeOut: return "Drag: fade out · Double-click: no fade";
     case ArrHit::FadeInCurve: case ArrHit::FadeOutCurve: return "Drag up or down: bend the fade · Double-click: straight";
-    case ArrHit::Gain: return "Drag up or down: the clip's gain · Double-click: 0 dB";
+    case ArrHit::Gain: return "Drag up or down: gain · Shift: fine · Double-click: 0 dB";
+    case ArrHit::Slide: return "Drag: slide the sound, the clip stays · Mod: off the grid";
     case ArrHit::WarpMarker: return "Drag: move the warp marker · Alt: off the grid";
     default: break;
   }
@@ -341,19 +344,18 @@ std::string ArrSectionRow::hintAt(SkPoint p) const {
 std::string ArrRuler::hintAt(SkPoint p) const {
   const song::Song* S = fS->song();
   if (!S) return {};
-  auto x = [&](double beat) { return float((beat - fS->fV.x0) * fS->fV.ppb); };
   if (fS->phLook.actions && fS->phFx.actOpen) {
     const SkRect pill = actionsRect();
     if (pill.contains(p.x(), p.y())) return ph::actionName(ph::actionAt(pill, p));
   }
   if (fS->tool == ArrangeScreen::Tool::Listen) return "Drag: hear the song under the pointer, both ways";
   if (!offRect().isEmpty() && offRect().contains(p.x(), p.y())) return "The playhead is out of sight · Click: show it";
-  if (std::fabs(p.x() - x(fS->fBeat)) < 6) return "Playhead · Drag: move it · Alt: off the grid · Rest on it: quick actions · Right-click: its menu";
+  const int at = takes(p);
+  if (at == kPh) return "Playhead · Drag: move it · Alt: off the grid · Rest on it: quick actions · Right-click: its menu";
   if (double a, b; fS->liveSpan(a, b)) return p.y() >= kRowB ? "Click: move the playhead · Right-click: section menu" : "Live: this part goes round · Click: move the playhead · Drag up or down: zoom";
-  const LoopSpan L = loopSpan(fS, fS->fV.x0, fS->fV.ppb);
   if (const int k = keptAt(fS, p); k >= 0 && !keptIsLoop(fS, k)) return S->loops[(size_t)k].name + " · Click: loop it · Right-click: rename, make section, remove";
-  if (LoopHand::edgeAt(L, p.x())) return "Drag: move this end of the loop · Alt: off the grid";
-  if (p.y() < kRowA + 2 && LoopHand::inBand(L, p.x())) return "Loop · Click: on or off · Drag: move · Mod + click: keep it by name · Right-click: off, then remove";
+  if (at == 1 || at == 2) return "Drag: move this end of the loop · Alt: off the grid";
+  if (at == 3) return "Loop · Click: on or off · Drag: move · Mod + click: keep it by name · Right-click: off, then remove";
   if (p.y() >= kRowB) return "Click: move the playhead · Right-click: section menu";
   return "Click: move playhead · Drag sideways: new loop · Drag up or down: zoom · Double-click: play from here · Right-click: snap";
 }
@@ -377,6 +379,7 @@ std::string PrCanvas::plainHint(SkPoint p) const {
   for (const LaneName& n : laneNames())
     if (n.r.contains(p.x(), p.y()))
       return n.key.empty() ? "Every lane and controller" : n.key == fR->laneKey ? "Click: close the lane · Arrow or right-click: how it is shown" : "Click: show this lane · Right-click: how it is shown";
+  if (laneLineAt(p)) return "Drag: size this lane";
   if (const char o = overAt(p)) return o == 'l' || o == 'r' ? "Drag: zoom" : o == 'c' ? "The whole clip · Drag: move the view · Double-click: see all of it" : "The whole clip · Click: go there · Double-click: see all of it";
   if (const char k = braceAt(p)) return k == 'l' ? "Drag: where the clip starts · Alt: off the grid" : "Drag: where the clip ends and goes round · Alt: off the grid";
   if (p.y() < RUL && !keys) {
@@ -418,8 +421,7 @@ std::string PrCanvas::plainHint(SkPoint p) const {
     default: break;
   }
   if (hit >= 0) {
-    const SkRect r = noteRect(fR->notes[hit]);
-    if (r.width() > 14 && (p.x() > r.right() - 7 || p.x() < r.left() + 6)) return p.x() > r.right() - 7 ? "Drag: change the note's length, or on to the next note: they join · Alt: off the grid" : "Drag: change the note's length · Alt: off the grid";
+    if (const char end = noteEnd(hit, p, 0)) return end == 'r' ? "Drag: change the note's length, or on to the next note: they join · Alt: off the grid" : "Drag: change the note's length · Alt: off the grid";
     if (hit < (int)fR->sel.size() && fR->sel[(size_t)hit]) return "Drag: move · Wheel: nudge off the grid · Double-click: slide point · Shift: copy, or wheel by grid steps · Mod: off the grid · Mod+Alt: velocity · Right-click: delete or menu";
     return "Drag: move · Double-click: slide point · Shift: copy, or add to selection · Mod: off the grid · Mod+Alt: velocity · Right-click: delete or menu";
   }

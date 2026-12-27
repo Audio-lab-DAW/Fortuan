@@ -635,6 +635,7 @@ void PrCanvas::moreHover(SkPoint p, uint32_t mods) {
 void PrCanvas::hoverChanged() {
   View::hoverChanged();
   if (!hovered() && fG != G::Loop) glowAt(0);  // the loop's ends
+  if (!hovered()) laneLineLight(false);
   if (hovered() || busy()) return;
   fR->addedHeld = -1;
   if (ArrangeScreen* A = fR->screen()) A->moreHeld(-1);

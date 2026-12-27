@@ -412,27 +412,13 @@ void ArrTimeline::drawRange(SkPoint p, uint32_t mods) {
   fS->setRange(r, true);
 }
 
-int ArrTimeline::rangeZone(SkPoint p) const {
-  const SkRect r = fS->rangeRect();
-  if (r.isEmpty()) return 0;
-  if (fS->rangeNarrow()) return p.y() >= r.top() && p.y() < r.bottom() && std::fabs(p.x() - r.left()) <= 6 ? 1 : 0;
-  if (!r.makeOutset(6, 6).contains(p.x(), p.y())) return 0;
-  const float ex = std::min(6.f, r.width() / 4), ey = std::min(6.f, r.height() / 4);
-  int z = 0;
-  if (std::fabs(p.x() - r.left()) <= ex || p.x() < r.left()) z |= 2;
-  else if (std::fabs(p.x() - r.right()) <= ex || p.x() > r.right()) z |= 4;
-  if (std::fabs(p.y() - r.top()) <= ey || p.y() < r.top()) z |= 8;
-  else if (std::fabs(p.y() - r.bottom()) <= ey || p.y() > r.bottom()) z |= 16;
-  return z ? z : 1;
-}
-
 void ArrTimeline::rangeLine(double b) { invalidate(SkRect::MakeXYWH(xOf(b) - 2, 0, 4, area().height())); }
 
 // a press while there is a range. false = the press is for the clips (the range goes)
 bool ArrTimeline::rangeDown(const PointerEvent& e, SkPoint p) {
-  int z = fOwnHand ? 0 : rangeZone(p);  // a tool by its own key or button does its work here too, the range goes as with a press beside it
-  if (const int g = fOwnHand ? 0 : fS->box()->part(p); g == RangeBox::FrameL || g == RangeBox::FrameR) z = g == RangeBox::FrameL ? 2 : 4;  // an end of the blue band
-  if (!z && !fOwnHand && !fS->more.empty()) z = rangeOthers(p);
+  const Aim a = fOwnHand ? Aim() : aimAt(p);  // a tool by its own key or button does its work here too, the range goes as with a press beside it
+  const int z = a.zone;
+  if (a.other >= 0) std::swap(fS->range, fS->more[(size_t)a.other]);  // on another range: that one is the active one now
   const bool next = (e.mods & kShift) && !(e.mods & kAlt);  // one more range is drawn beside the ones there are
   if (e.button == 1) {
     if (z != 1 || fS->rangeNarrow() || (e.mods & (kCtrl | kPrimary | kShift | kAlt))) return false;
@@ -458,11 +444,9 @@ bool ArrTimeline::rangeDown(const PointerEvent& e, SkPoint p) {
   if (z == 1 && e.clicks >= 2 && !fS->rangeNarrow() && !(e.mods & (kShift | kPrimary | kAlt))) {  // a double-click inside: the handles come or go
     if (fS->box()->toggle()) return true;
   }
-  if (z == 1) {  // a clip's own edges and handles come first
-    const ArrHit h = hitAt(p);
-    if (h.clip >= 0 && h.zone != ArrHit::Body && h.zone != ArrHit::Seam && h.zone != ArrHit::Lane) return false;
-  }
+  if (a.what == Aim::Clip || a.what == Aim::Playhead) return false;  // a part of a clip, or the playhead
   fRangeG = z;
+  fS->box()->edge(z, -1);  // it is the active one now
   fB0 = beatAt(p.x());
   fRow0 = fS->trackAtY(p.y() + fS->fV.y0);
   fRangeAt = fS->range.a;
@@ -470,15 +454,6 @@ bool ArrTimeline::rangeDown(const PointerEvent& e, SkPoint p) {
   fRangeDt = 0;
   fRangeCopy = fRangeRip = false;
   return true;
-}
-
-int ArrTimeline::rangeOthers(SkPoint p) {
-  for (size_t i = fS->more.size(); i-- > 0;) {
-    std::swap(fS->range, fS->more[i]);
-    if (const int z = rangeZone(p)) return z;
-    std::swap(fS->range, fS->more[i]);
-  }
-  return 0;
 }
 
 SkRect ArrTimeline::ghostRect(const ArrangeScreen::Range& q) const {

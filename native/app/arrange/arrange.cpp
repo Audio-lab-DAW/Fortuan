@@ -427,6 +427,20 @@ void ArrangeScreen::played(const std::string& track, int p, float v, bool on, do
 }
 bool ArrangeScreen::editingAudio() const { return fAudioBar && !fAudioBar->clipId().empty(); }
 
+bool ArrangeScreen::lanesOn(const std::string& id) const { return clipLanes && editingAudio() && fAudioBar->clipId() == id; }
+bool ArrangeScreen::lanesClip(SkRect& r) const {
+  int t, c;
+  if (!clipLanes || !editingAudio() || !fSong || !fSong->findClip(fAudioBar->clipId(), t, c)) return false;
+  r = fTimeline->clipRect(t, c);
+  return true;
+}
+float ArrangeScreen::editBarTop(float top, float bottom, int slot) const {
+  const float L = fTimeline->frame().height(), both = kEditBars - kEditBarGap;
+  float T = bottom + kEditBarGap;
+  if (T + both > L - 4) T = top - both - kEditBarGap >= 4 ? top - both - kEditBarGap : std::max(4.f, L - 4 - both);
+  return T + (float)slot * (kEditBarH + kEditBarGap);
+}
+
 bool ArrangeScreen::openPianoRoll(const std::string& clipId) {
   if (autoEd) autoEd->finish(true);
   fAudioBar->close();
@@ -1071,7 +1085,6 @@ void ArrangeScreen::viewChanged() {
   for (ArrOverview* o : fOverviews) o->invalidate();
   fHeaders->placeMeters();
   if (fPiano) fPiano->syncFromArrange();
-  if (fAudioBar) fAudioBar->place();
   if (fRangeBox) fRangeBox->changed();
   if (inClip) inClip->place();
   if (autoEd) autoEd->place();
@@ -2455,6 +2468,7 @@ bool ArrTimeline::scroll(const ScrollEvent& e, SkPoint p) {
     return true;
   }
   dy = e.dy;
+  if (SkRect r; !m && std::fabs(dy) > std::fabs(dx) && fS->lanesClip(r) && fS->clipLanes->wheel(p, r, dy)) return true;
   if (!m && fS->inClip && std::fabs(dy) > std::fabs(dx) && fS->inClip->wheel(p, dy)) return true;
   if (m && m == w.side && dx == 0) { dx = dy; dy = 0; }
   wheelPan(dx, dy, e.precise);

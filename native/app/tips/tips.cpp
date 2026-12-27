@@ -51,6 +51,13 @@ At clip(int t, int ci, float fx, float fy, float dx = 0, float dy = 0) {
     return inWin(A.timeline(), r.left() + r.width() * fx + dx, r.top() + r.height() * fy + dy);
   };
 }
+// the line at the top of an audio clip: dx points in from its start (from its end when below 0), or at a share of its width
+At onLine(int t, int ci, float dx, float fx = 0) {
+  return [=](Screen& A) {
+    const SkRect r = A.timeline()->clipRect(t, ci);
+    return inWin(A.timeline(), (dx < 0 ? r.right() : r.left() + r.width() * fx) + dx, ui::ArrTimeline::lineY(r));
+  };
+}
 // from where the hand is now: so far in beats and tracks
 At by(double beats, float rows) {
   return [=](Screen& A) { const SkPoint p = A.window()->pointerPos(); return SkPoint{p.x() + float(beats * A.view().ppb), p.y() + rows * A.rowHeight(0)}; };
@@ -489,10 +496,19 @@ const std::vector<Tip>& all() {
        },
        [](Act& a) { a.click(clip(kVocal, 1, 0.5f, 0.6f)).wait(1.2).to(clip(kVocal, 1, 0, 0.75f, 3)).drag(by(-5, 0), 1.6); },
        [](Screen& A) { return is(clipOf(A, kVocal, 1).start, 19) && clipOf(A, kVocal, 1).early > 0; }},
-      {"clip.fade", "Clips", "Fade a clip in or out", "Drag the dot at its upper corner inwards. The dot on the curve bends the fade.",
-       {{0, Key::Unknown, "drag the dot at an upper corner"}}, kSmall, [](Screen& A) { A.setTrackScale(1.4f); },
-       [](Act& a) { a.to(clip(kVocal, 0, 0.5f, 0.4f)).to(clip(kVocal, 0, 0, 0, 20, 22)).drag(moved(60, 0), 1.4).wait(0.3).to(clip(kVocal, 0, 1, 0, -20, 22)).drag(moved(-50, 0), 1.2); },
+      {"clip.fade", "Clips", "Fade a clip in or out", "Drag the square at its upper corner inwards. The dot on the curve bends the fade.",
+       {{0, Key::Unknown, "drag the square at an upper corner"}}, kSmall, [](Screen& A) { A.setTrackScale(1.4f); },
+       [](Act& a) { a.to(clip(kVocal, 0, 0.5f, 0.4f)).to(onLine(kVocal, 0, 9)).drag(moved(60, 0), 1.4).wait(0.3).to(onLine(kVocal, 0, -9)).drag(moved(-50, 0), 1.2); },
        [](Screen& A) { return clipOf(A, kVocal, 0).fi > 0.5 && clipOf(A, kVocal, 0).fo > 0.5; }},
+      {"clip.gain", "Clips", "Make a clip louder or softer", "Every audio clip has a line at its top: drag it up or down. Double-click it for 0 dB.",
+       {{0, Key::Unknown, "drag the line at the top"}}, kSmall, [](Screen& A) { A.setTrackScale(1.4f); },
+       [](Act& a) { a.to(clip(kVocal, 0, 0.5f, 0.5f)).to(onLine(kVocal, 0, 0, 0.5f)).drag(moved(0, 36), 1.6); },
+       [](Screen& A) { return is(clipOf(A, kVocal, 0).gain, -12); }},
+      {"clip.slide", "Clips", "Slide sound in a clip", "Drag the lower edge of an audio clip: its sound moves, the clip stays.",
+       {{0, Key::Unknown, "drag the lower edge"}}, kSmall,
+       [](Screen& A) { A.setTrackScale(1.4f); A.song()->setClipEdges(clipOf(A, kVocal, 0).id, 4, 6, false); },
+       [](Act& a) { a.to(clip(kVocal, 0, 0.4f, 0.5f)).to(clip(kVocal, 0, 0.4f, 1, 0, -3)).drag(by(1, 0), 1.6); },
+       [](Screen& A) { return is(clipOf(A, kVocal, 0).off, 1) && is(clipOf(A, kVocal, 0).start, 4); }},
       {"clip.voices", "Clips", "One track per voice of a chord", "Right-click a clip with chords, Split into tracks: the high, middle and low notes each get a track. Drums split by drum.",
        {{0, Key::Unknown, "right-click a clip, Split into tracks"}}, kMid, [](Screen& A) { A.setTrackScale(0.8f); },
        [](Act& a) {
@@ -503,7 +519,7 @@ const std::vector<Tip>& all() {
       {"edit.again", "Clips", "Do that again", "The last edit once more, on what is selected now: a fade, a colour, the gain, Transpose, Reverse and many more.",
        {{kAlt}, {0, Key::R}}, kMid, {},
        [](Act& a) {
-         a.to(clip(kGuitar, 0, 0, 0, 20, 22)).drag(by(3, 0), 1.2).wait(0.3).click(clip(kVocal, 0, 0.5f, 0.6f)).wait(0.3);
+         a.to(onLine(kGuitar, 0, 9)).drag(by(3, 0), 1.2).wait(0.3).click(clip(kVocal, 0, 0.5f, 0.6f)).wait(0.3);
          a.key(Key::R, kAlt, [](Screen& A) { A.song()->setFades(clipOf(A, kVocal, 0).id, clipOf(A, kGuitar, 0).fi, 0, false); A.edited(false); });
        },
        [](Screen& A) { return clipOf(A, kVocal, 0).fi > 2 && is(clipOf(A, kVocal, 0).fi, clipOf(A, kGuitar, 0).fi); }, "edit.again"},

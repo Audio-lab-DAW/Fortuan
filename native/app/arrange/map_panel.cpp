@@ -133,8 +133,8 @@ class MapGrip : public View {
 // the line between two pictures: drag it to size them, a double-click brings the normal sizes back
 class MapSplit : public View {
  public:
-  // song: the song's picture when the line lies over its end. The view box's right side can be under the line there; the
-  // picture says which of the two the pointer means (ArrOverview::splitTakes)
+  // song: the song's picture when the line lies over its end. The view box's right side, in a column its lower one, can be under
+  // the line there; the picture says which of the two the pointer means (ArrOverview::splitTakes)
   MapSplit(ArrMapPanel* m, MapPane* p, ArrOverview* song) : fM(m), fPane(p), fSong(song) {
     YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
     YGNodeStyleSetPosition(node(), YGEdgeRight, 0);
@@ -148,8 +148,9 @@ class MapSplit : public View {
     fCol = column;
     YGNodeStyleSetPosition(node(), YGEdgeTop, column ? YGUndefined : 0);
     YGNodeStyleSetPosition(node(), YGEdgeLeft, column ? 0 : YGUndefined);
-    // beside the song the inner points are the picture's, unless Alt is held
-    if (column) { YGNodeStyleSetWidthAuto(node()); height(kW); } else { YGNodeStyleSetHeightAuto(node()); width(kW + (fSong ? ArrOverview::kAltReach : 0)); }
+    // over the song the inner points are the picture's, unless Alt is held
+    const float w = kW + (fSong ? ArrOverview::kAltReach : 0);
+    if (column) { YGNodeStyleSetWidthAuto(node()); height(w); } else { YGNodeStyleSetHeightAuto(node()); width(w); }
     cursor = column ? Cursor::SizeV : Cursor::SizeH;
   }
   bool hitSelf(SkPoint p) const override { return !meets() || fDrag || !window() || fSong->splitTakes(inSong(p), window()->mods()); }
@@ -192,7 +193,7 @@ class MapSplit : public View {
   SkPoint inSong(SkPoint p) const { return {p.x() + frame().left() - fSong->frame().left(), p.y() + frame().top() - fSong->frame().top()}; }
   ArrMapPanel* fM;
   MapPane* fPane;
-  bool meets() const { return fSong && !fCol; }  // the view box's right side can lie under this line; under the song it cannot
+  bool meets() const { return fSong; }  // a side of the view box can lie under this line
   ArrOverview* fSong;
   bool fDrag = false, fCol = false;
   float fAt0 = 0;

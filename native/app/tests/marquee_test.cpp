@@ -263,7 +263,7 @@ int main(int argc, char** argv) {
   // up, down
   fresh(); around(0, 8, rowM, laneM); box.setOn(true); frame();
   const float h = R().height();
-  drag(X(3), R().top(), X(3), R().top() - h * 0.5f);
+  drag(X(4), R().top(), X(4), R().top() - h * 0.5f);
   t = tuneNow();
   check(t.size() == 5 && about(t[0][3], 0.75) && about(val(pm, 6), 0.75) && about(val(pm, 4.01), 0.3), "the top up: harder notes, a higher hill " + say(t) + n2(val(pm, 6)));
   // Cmd: slants
@@ -273,7 +273,7 @@ int main(int argc, char** argv) {
   check(t.size() == 5 && t[0][3] < 0.45 && t[4][3] > 0.6, "Cmd on a side: one end up, the other down " + say(t));
   check(val(pm, 7.9) > val(pm, 0.1) + 0.1, "the curve too " + n2(val(pm, 0.1)) + " " + n2(val(pm, 7.9)));
   fresh(); around(0, 8, rowM, laneM); box.setOn(true); frame();
-  drag(X(3), R().top(), X(4), R().top(), 0, kPrimary);
+  drag(X(4), R().top(), X(5), R().top(), 0, kPrimary);
   settle(0.1);
   shot("slant-top");
   t = tuneNow();
@@ -469,6 +469,234 @@ int main(int argc, char** argv) {
   t = tuneNow();
   check(t.size() == 5 && about(t[3][3], 0.75) && about(t[4][3], 0.5) && about(t[0][3], 0.5), "only it gets harder " + say(t));
   check((int)S->tracks[(size_t)mt()].clips.size() == 1, "and its clip is not cut");
+
+  // ================================================================ where two things that can be grabbed meet: what is lit is what a press takes
+  {
+    using Aim = ui::ArrTimeline::Aim;
+    using Hit = ui::ArrHit;
+    ui::ArrTimeline* TL = A->timeline();
+    A->setTool(ui::ArrangeScreen::Tool::Pointer);
+    fresh();
+    box.setOn(false);
+    A->setRange({});
+    A->sel.clear();
+    A->locate(O - 1);
+    const std::string snap0 = A->snap;
+    A->snap = "off";
+    auto surf2 = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W * 2, H * 2, SkColorSpace::MakeSRGB()));
+    auto shot2 = [&](const std::string& name) {
+      app.draw(surf2->getCanvas(), W * 2, H * 2, 2, now, true);
+      SkPixmap pm;
+      surf2->peekPixels(&pm);
+      SkFILEWStream f((out + "/" + name + ".png").c_str());
+      SkPngEncoder::Encode(&f, pm, {});
+    };
+    auto lit = [&] { return TL->lit(); };
+    auto cursor = [&] { return app.ui().cursorNow(); };
+    auto hover = [&](float x, float y) { move(tw.left() + 3, tw.bottom() - 3); move(x, y); return TL->lit(); };  // from elsewhere: nothing is held on to
+    auto clipOf = [&](const std::string& id) { int t, c; return S->findClip(id, t, c) ? S->tracks[(size_t)t].clips[(size_t)c] : song::Clip(); };
+    auto body = [&](int t) { return rowY(t) + A->rowHeight(t) * 0.7f; };
+    auto two = [&] {  // two clips that touch
+      std::vector<std::string> ids;
+      for (const song::Clip& c : S->tracks[(size_t)mt()].clips) ids.push_back(c.id);
+      S->deleteClips(ids);
+      std::pair<std::string, std::string> r{S->addMidiClip(mt(), O, 4), S->addMidiClip(mt(), O + 4, 4)};
+      A->edited(true);
+      frame();
+      return r;
+    };
+    // -- the playhead over a clip
+    auto [c1, c2] = two();
+    S->deleteClips({c2});
+    A->edited(true);
+    frame();
+    A->locate(O + 4);
+    frame();
+    const float my = body(mt());
+    Aim a = hover(X(4) - 2, my);
+    check(a.what == Aim::Clip && a.hit.zone == Hit::ResizeR && cursor() == Cursor::SizeH, "the playhead on a clip's end: the end is lit, the playhead is not");
+    settle(0.2);
+    shot2("grab-playhead-on-edge");
+    drag(X(4) - 2, my, X(5) - 2, my);
+    check(about(clipOf(c1).len, 5, 0.05) && about(A->beatNow(), O + 4, 1e-6), "and a press takes the end: " + n2(clipOf(c1).len) + ", playhead " + n2(A->beatNow() - O));
+    A->undo(); frame(); S = A->song();
+    a = hover(X(4) + 4, my);
+    check(a.what == Aim::Playhead && a.hit.zone == Hit::None && cursor() == Cursor::SizeH, "beside the clip the playhead is lit");
+    drag(X(4) + 4, my, X(6) + 4, my);
+    check(about(A->beatNow(), O + 6, 0.12) && about(clipOf(c1).len, 4, 1e-6), "and goes with the hand " + n2(A->beatNow() - O));
+    A->locate(O + 4); frame();
+    a = hover(X(4), rowY(at()) + A->rowHeight(at()) * 0.7f);
+    check(a.what == Aim::Playhead, "on another track the playhead is still there to take");
+    A->locate(O + 2); frame();
+    a = hover(X(2) + 3, my);
+    check(a.what == Aim::Playhead && a.hit.zone == Hit::Body, "over the middle of a clip the playhead has the press");
+    drag(X(2) + 3, my, X(3) + 3, my);
+    check(about(A->beatNow(), O + 3, 0.12) && about(clipOf(c1).start, O, 1e-6), "the clip stays where it is " + n2(A->beatNow() - O));
+    A->locate(O + 3.8); frame();  // 8 points before the end
+    { std::string seq;
+      hover(X(3.8), my);
+      for (float x = X(3.8); x <= X(4) + 1; x += 0.5f) { move(x, my); const char k = lit().what == Aim::Playhead ? 'p' : lit().hit.zone == Hit::ResizeR ? 'r' : 'b'; if (seq.empty() || seq.back() != k) seq += k; }
+      const float back = X(4) - 6;
+      check(seq == "pr", "from the playhead to the end: one, then the other (" + seq + ")");
+      move(back + 1, my);
+      const bool r1 = lit().hit.zone == Hit::ResizeR;
+      move(back - 1, my);
+      check(r1 && lit().what == Aim::Clip && lit().hit.zone == Hit::ResizeR, "a point past the border the end keeps the pointer");
+      move(back - 2.5f, my);
+      check(lit().what == Aim::Playhead, "further on the playhead has it"); }
+    // -- two clips that touch
+    A->locate(O - 1); frame();
+    std::tie(c1, c2) = two();
+    a = hover(X(4) - 1, my);
+    check(a.hit.clipId == c1 && a.hit.zone == Hit::ResizeR, "on the end of the left one of two clips: its end");
+    a = hover(X(4) + 1, my);
+    check(a.hit.clipId == c2 && a.hit.zone == Hit::ResizeL, "a point further: the start of the right one");
+    drag(X(4) - 1, my, X(3) - 1, my);
+    check(about(clipOf(c1).len, 3, 0.05) && about(clipOf(c2).start, O + 4, 1e-6), "the left one gets shorter, the right one stays " + n2(clipOf(c1).len));
+    a = hover(X(4) - 1.5f, my);
+    check(a.hit.clipId == c2 && a.hit.zone == Hit::ResizeL, "on empty ground a clip is still taken from just beside it");
+    A->undo(); frame(); S = A->song();
+    // -- a marquee's edge
+    a = {};
+    around(0, 6, rowM, rowM);
+    box.setOn(true);
+    frame();
+    const float side = R().top() + R().height() * (R().height() >= 52 ? 0.375f : 0.25f), end = R().right();  // between the corner and the middle
+    a = hover(X(6), side);
+    check(a.what == Aim::Edge && a.zone == 4 && box.edgeLit() == 4 && cursor() == Cursor::SizeH, "the marquee's edge between its handles is lit " + std::to_string(a.what) + " " + std::to_string(a.zone));
+    settle(0.2);
+    shot2("grab-marquee-edge");
+    size_t n0 = steps();
+    drag(X(6), side, X(7), side);
+    check(about(A->range.b, O + 7, 0.05) && about(clipOf(c2).len, 4, 1e-6) && steps() == n0, "a drag there makes the marquee longer, no sound is stretched " + n2(A->range.b - O));
+    around(0, 6, rowM, rowM);
+    a = hover(end, R().centerY());
+    check(a.what == Aim::Handle && a.part == ui::RangeBox::Right && box.edgeLit() == 0, "on the drawn handle the handle");
+    a = hover(end, R().bottom() - 1);
+    check(a.what == Aim::Handle && a.part == (ui::RangeBox::Right | ui::RangeBox::Bottom), "and on the corner's");
+    a = hover(X(1), M().bottom());
+    check(a.what == Aim::Edge && a.zone == 16 && box.edgeLit() == 16 && cursor() == Cursor::SizeV, "its lower edge shows up and down");
+    // over the end of a clip
+    box.setOn(false);
+    around(0, 8, rowM, rowM);
+    a = hover(X(8), my);
+    check(a.what == Aim::Edge && a.zone == 4, "a marquee that ends with its clip: on the line the marquee");
+    drag(X(8), my, X(10), my);
+    check(about(A->range.b, O + 10, 0.05) && about(clipOf(c2).len, 4, 1e-6), "a press takes the marquee " + n2(A->range.b - O));
+    around(0, 8, rowM, rowM);
+    a = hover(X(8) - 5, my);
+    check(a.what == Aim::Clip && a.hit.zone == Hit::ResizeR && box.edgeLit() == 0, "a little further in the clip's end");
+    drag(X(8) - 5, my, X(7) - 5, my);
+    check(about(clipOf(c2).len, 3, 0.15) && about(A->range.b, O + 8, 1e-6), "and a press takes that " + n2(clipOf(c2).len));
+    A->undo(); frame(); S = A->song();
+    around(0, 8, rowM, rowM);
+    a = hover(X(8) - 2, rowY(mt()) + 5);
+    check(a.what == Aim::Clip && a.hit.zone == Hit::Repeat, "the clip's own corner is the clip's");
+    around(1, 7.8, rowM, rowM);  // 8 points beside the clip's end
+    a = hover(X(7.8) - 1, my);
+    const Aim a2 = hover(X(8), my);
+    check(a.what == Aim::Edge && a.zone == 4 && a2.what == Aim::Clip && a2.hit.zone == Hit::ResizeR, "the nearer line of the two has the press");
+    { int flips = 0; bool last = false;
+      for (int i = 0; i < 12; ++i) { move(X(7.9) + (i % 2 ? 0.6f : -0.6f), my); const bool e = lit().what == Aim::Edge; flips += i && e != last; last = e; }
+      check(flips == 0, "between them nothing flickers (" + std::to_string(flips) + ")"); }
+    { bool same = true;  // what is lit, the pointer's shape and the press: one answer all along
+      for (float x = X(7.8) - 12; x <= X(8) + 8; x += 1) {
+        hover(x, my);
+        const Aim q = lit();
+        app.pointer({PointerEvent::Down, x, my, 0, 1, 0});
+        for (int i = 1; i <= 4; ++i) move(x + 5 * i, my);
+        const bool frameMoved = A->range.on() && !about(A->range.b, O + 7.8, 1e-4), clipLonger = !about(clipOf(c2).len, 4, 1e-4);
+        const bool moved = !about(clipOf(c2).start, O + 4, 1e-4) || (!frameMoved && !clipLonger);
+        same &= q.what == Aim::Edge ? frameMoved && !clipLonger : q.hit.zone == Hit::ResizeR ? clipLonger && !frameMoved : moved && !clipLonger;
+        if (!same) std::printf("     at %.1f: %d %d, frame %d clip %d\n", x - X(8), q.what, (int)q.hit.zone, frameMoved, clipLonger);
+        app.pointer({PointerEvent::Up, x + 20, my, 0, 1, 0});
+        frame();
+        if (steps() > n0) while (steps() > n0) { A->undo(); frame(); S = A->song(); }
+        around(1, 7.8, rowM, rowM);
+        if (!same) break;
+      }
+      check(same, "what is lit is what a press takes, point for point"); }
+    A->setRange({});
+    // -- the fade squares of short clips
+    const std::string wave = S->addAudioClip(at(), buf, O + 20, "Short");
+    auto len = [&](double pt, double in, double fadeOut) { int t, c; if (S->findClip(wave, t, c)) { S->setClipEdges(wave, O + 20, pt / A->view().ppb, false); S->setFades(wave, in, fadeOut, false); } A->edited(true); frame(); };
+    A->view().x0 = O + 14;
+    A->viewChanged();
+    frame();
+    auto dots = [&] {  // where each dot is taken: its first and last point
+      int t, c;
+      std::array<float, 4> r{-1, -1, -1, -1};
+      if (!S->findClip(wave, t, c)) return r;
+      const SkRect q = TL->clipRect(t, c);
+      const float y = ui::ArrTimeline::lineY(q);
+      for (float x = q.left(); x < q.right(); x += 0.25f) {
+        const Hit h = TL->hitAt({x, y});
+        const int i = h.zone == Hit::FadeIn ? 0 : h.zone == Hit::FadeOut ? 2 : -1;
+        if (i >= 0) { if (r[(size_t)i] < 0) r[(size_t)i] = x - q.left(); r[(size_t)i + 1] = x - q.left(); }
+      }
+      return r;
+    };
+    { bool apart = true, both = true;
+      std::string s;
+      for (double w = 24; w <= 90; w += 3) {
+        len(w, 0, 0);
+        const auto d = dots();
+        const bool none = d[0] < 0 && d[2] < 0;
+        both &= none ? w < 30 : d[0] >= 0 && d[2] >= 0;
+        if (!none) apart &= d[1] <= d[2] && d[1] - d[0] >= 3 && d[3] - d[2] >= 3 && d[1] <= w / 2 + 0.5 && d[2] >= w / 2 - 0.5;
+        if (!apart || !both) { s = n2(w) + ": " + n2(d[0]) + " " + n2(d[1]) + " " + n2(d[2]) + " " + n2(d[3]); break; }
+      }
+      check(apart && both, "short clips: fade-in on the left half, fade-out on the right, or neither " + s); }
+    len(48, 0, 0);
+    { int t, c;
+      S->findClip(wave, t, c);
+      SkRect q = TL->clipRect(t, c);
+      const float y = ui::ArrTimeline::lineY(q) + tw.top();
+      const auto d = dots();
+      const float in = q.left() + (d[0] + d[1]) / 2 + tw.left();
+      a = hover(in, y);
+      check(a.hit.zone == Hit::FadeIn, "its left square is the fade-in");
+      settle(0.3);
+      shot2("grab-short-fades");
+      const float x0 = TL->fadeX(clipOf(wave), q, true);
+      press(in, y);
+      move(in + 0.5f, y);
+      const double fi0 = clipOf(wave).fi;
+      move(in + 8, y);
+      release(in + 8, y);
+      const float went = TL->fadeX(clipOf(wave), TL->clipRect(t, c), true) - x0;
+      check(fi0 < 0.05 && about(went, 8, 0.6) && clipOf(wave).fo < 0.01, "it is pulled from where it stands, without a jump " + n2(fi0) + " " + n2(went)); }
+    S->deleteClips({wave});
+    // -- the ruler: the playhead on the loop's start
+    A->view().x0 = O - 2;
+    A->viewChanged();
+    bool on0 = false; double la = 0, lb = 0;
+    A->loopNow(on0, la, lb);
+    A->setLoopNow(true, O + 4, O + 8);
+    A->locate(O + 4);
+    frame();
+    const SkRect rw = A->ruler()->winRect();
+    auto ruler = [&](float x, float y) { move(tw.left() + 3, tw.bottom() - 3); move(x, rw.top() + y); return A->ruler()->loopGlow().at; };
+    check(ruler(X(4) + 1, 6) == 1 && !A->phFx.grabOn && cursor() == Cursor::SizeH, "in the loop's row its start is lit, not the playhead on it");
+    settle(0.3);
+    shot2("grab-loop-start");
+    drag(X(4) + 1, rw.top() + 6, X(3) + 1, rw.top() + 6);
+    { bool on; double p, q; A->loopNow(on, p, q); check(about(p, O + 3, 0.05) && about(q, O + 8, 1e-6) && about(A->beatNow(), O + 4, 1e-6), "a press takes the loop's start " + n2(p - O)); }
+    A->setLoopNow(true, O + 4, O + 8);
+    frame();
+    check(ruler(X(4) + 1, 24) == 0 && A->phFx.grabOn, "under that row the playhead");
+    drag(X(4) + 1, rw.top() + 24, X(5) + 1, rw.top() + 24);
+    { bool on; double p, q; A->loopNow(on, p, q); check(about(p, O + 4, 1e-6) && about(A->beatNow(), O + 5, 0.1), "a press takes the playhead " + n2(A->beatNow() - O)); }
+    A->locate(O - 1);
+    A->setLoopNow(true, O + 4, O + 4.3);  // 12 points
+    frame();
+    check(ruler(X(4) + 1, 6) == 1 && ruler(X(4.3) - 1, 6) == 2 && ruler(X(4.15), 6) == 3, "a short loop: start, end, and its middle to move it by");
+    check(ruler(X(4) - 5, 6) == 1 && ruler(X(4.3) + 5, 6) == 2, "from outside its ends are as easy to take");
+    A->setLoopNow(on0, la, lb);
+    A->snap = snap0;
+    A->locate(0);
+    fresh();
+  }
 
   // ================================================================ looks and frames
   A->setTool(ui::ArrangeScreen::Tool::Pointer);
