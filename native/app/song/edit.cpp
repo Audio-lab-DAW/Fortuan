@@ -996,11 +996,35 @@ bool Song::splitAtHits(const std::string& id, double minGap) {
   int ti, ci;
   if (!findClip(id, ti, ci)) return false;
   const Clip& c = tracks[ti].clips[ci];
+  std::vector<double> cuts;
+  auto split = [&] {
+    if (cuts.empty()) return false;
+    std::string cur = id;
+    for (double at : cuts) {
+      splitClips({cur}, at);
+      // the piece after the cut is the one to cut again: the clip on this track that starts at `at`
+      for (const Clip& k : tracks[ti].clips) if (std::fabs(k.start - at) < 1e-6) cur = k.id;
+    }
+    return true;
+  };
+  if (auto own = audio.find(c.buf); !c.midi && own != audio.end() && !own->second.cuts.empty()) {  // the file says where
+    for (double s : own->second.cuts) {
+      double b = s * bpm / 60;
+      if (c.warpOn && c.warp.size() > 1) {
+        size_t i = 1;
+        while (i + 1 < c.warp.size() && c.warp[i].s < s) ++i;
+        const auto &a = c.warp[i - 1], &z = c.warp[i];
+        b = a.b + (z.b - a.b) * (s - a.s) / std::max(1e-9, z.s - a.s);
+      }
+      b -= c.off;
+      if (b > 1 / 64.0 && b < c.len - 1 / 64.0) cuts.push_back(c.start + b);
+    }
+    if (!cuts.empty()) return split();
+  }
   auto pk = peaks.find(c.buf);
   if (c.midi || pk == peaks.end() || pk->second.n() < 4) return false;
   const Peaks& P = pk->second;
   const double bpb = (P.frames / P.sr / P.n()) * bpm / 60.0;  // beats per peak bin
-  std::vector<double> cuts;
   double last = -1e9, env = 0;
   for (int i = (int)std::floor(c.off / bpb); i < P.n(); ++i) {
     double b = i * bpb - c.off;  // clip beat
@@ -1009,14 +1033,7 @@ bool Song::splitAtHits(const std::string& id, double minGap) {
     if (a > 0.12 && a > env * 2.2 && b - last >= minGap && b > 0.05) { cuts.push_back(c.start + b); last = b; }
     env = std::max(a, env * 0.85);
   }
-  if (cuts.empty()) return false;
-  std::string cur = id;
-  for (double at : cuts) {
-    splitClips({cur}, at);
-    // the piece after the cut is the one to cut again: the clip on this track that starts at `at`
-    for (const Clip& k : tracks[ti].clips) if (std::fabs(k.start - at) < 1e-6) cur = k.id;
-  }
-  return true;
+  return split();
 }
 
 // ---------------------------------------------------------------------------------------------------- tracks

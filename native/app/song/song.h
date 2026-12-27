@@ -271,6 +271,7 @@ struct Audio {
   double sr = 48000;
   int ch = 1;
   int64_t len = 0;
+  std::vector<double> cuts;  // cut points the sound file came with, seconds
 };
 
 // The clip launcher (S.ses, task FT-F8): scenes down, tracks across, slots hold normal clips (start 0, len = loop length).
@@ -1172,6 +1173,7 @@ class Song {
   // the pictures saved at the front of every .421 (preview/icon.png 512x512, preview/wide.png 1280x720, read by the
   // Finder / Explorer thumbnail extensions), as {name, png}; set by the app's file services (empty = none)
   static std::function<std::vector<std::pair<std::string, std::string>>(const Song&)> previews;
+  void setAudioCuts(const std::string& buf, std::vector<double> cuts);  // kept with the recording, in the song file too
   bool hasNewAudio() const { return !fNewParts.empty(); }
   // Decodes the song's audio parts (FLAC, f32z) into WAV files in dir (once per buffer); returns how many are there.
   // want: only these sounds (the tracks taken out of another song need no more), none given = all

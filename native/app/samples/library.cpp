@@ -324,7 +324,7 @@ double tempoFromAudio(const float* L, const float* R, size_t n, double sr, doubl
 
 bool isAudioFile(const std::string& path) {
   std::string e = lower(U8(P8(path).extension()));
-  return e == ".wav" || e == ".wave" || e == ".aif" || e == ".aiff" || e == ".aifc" || e == ".flac" || e == ".mp3" || e == ".ogg" || e == ".oga" || e == ".m4a" || e == ".aac";
+  return e == ".wav" || e == ".wave" || e == ".aif" || e == ".aiff" || e == ".aifc" || e == ".flac" || e == ".mp3" || e == ".ogg" || e == ".oga" || e == ".m4a" || e == ".aac" || e == ".caf";
 }
 
 bool decodeFile(const std::string& path, Pcm& out, double maxSecs, std::string* err) {
@@ -333,8 +333,8 @@ bool decodeFile(const std::string& path, Pcm& out, double maxSecs, std::string* 
   bool ok = false;
   if (ext == ".flac") {
     ok = readFlac(path, out, maxSecs, e);
-  } else if (ext == ".ogg" || ext == ".oga" || ext == ".m4a" || ext == ".aac") {
-    auto* read = ext[1] == 'o' ? files::readOgg : files::readM4a;
+  } else if (ext == ".ogg" || ext == ".oga" || ext == ".m4a" || ext == ".aac" || ext == ".caf") {
+    auto* read = ext[1] == 'o' ? files::readOgg : ext == ".caf" ? files::readCaf : files::readM4a;
     std::string b;
     double sr = 0;
     if (!frame::readFile(path, &b)) e = "cannot open";
@@ -354,6 +354,7 @@ bool decodeFile(const std::string& path, Pcm& out, double maxSecs, std::string* 
     }
   }
   if (ok && !(out.sr > 0)) ok = false, e = "no sample rate";
+  if (ok) if (const loops::LoopInfo i = loops::infoOfFile(path); i.any()) out.loop = std::make_shared<loops::LoopInfo>(i);
   if (!ok && err) *err = e;
   return ok;
 }
@@ -422,6 +423,11 @@ Info analyse(const Pcm& a, const std::string& name) {
   else if (r.bpm > 0 && r.d <= 40) r.kind = "loop";
   else if (r.d <= 4) r.kind = "one-shot";
   else r.kind = "long";
+  if (a.loop) {  // the file knows better than the ear
+    if (a.loop->oneShot) r.kind = "one-shot", r.bpm = 0;
+    else if (a.loop->bpm > 0) r.kind = "loop", r.bpm = std::round(a.loop->bpm * 100) / 100;
+    if (a.loop->root >= 0) { r.keyRoot = a.loop->root; r.keyConf = 1; if (a.loop->minor >= 0) r.keyMode = a.loop->minor; }
+  }
   struct W { const char* n; double v, t; int dir; };
   std::vector<std::pair<double, std::string>> ws;
   for (W w : {W{"bright", r.br, .62, 1}, W{"dark", r.br, .3, -1}, W{"punchy", r.pu, .6, 1}, W{"soft", r.pu, .22, -1},

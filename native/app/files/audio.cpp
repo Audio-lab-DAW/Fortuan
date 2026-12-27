@@ -277,7 +277,7 @@ bool parseWav(const std::string& s, Pcm& out, std::string& err) {
     p = body + len + (len & 1);
   }
   if (!dataAt || !ch || !rate || !bits) { err = "the WAV file has no audio"; return false; }
-  if (!(fmt == 1 && (bits == 16 || bits == 24 || bits == 32)) && !(fmt == 3 && (bits == 32 || bits == 64))) {
+  if (!(fmt == 1 && (bits == 8 || bits == 16 || bits == 24 || bits == 32)) && !(fmt == 3 && (bits == 32 || bits == 64))) {
     err = "this WAV sample format is not supported";
     return false;
   }
@@ -293,6 +293,7 @@ bool parseWav(const std::string& s, Pcm& out, std::string& err) {
       double v = 0;
       if (fmt == 3 && bits == 32) { float f; std::memcpy(&f, q, 4); v = f; }
       else if (fmt == 3) { double f; std::memcpy(&f, q, 8); v = f; }
+      else if (bits == 8) v = ((int)(uint8_t)q[0] - 128) / 128.0;
       else if (bits == 16) v = (int16_t)rd16(q) / 32768.0;
       else if (bits == 24) v = (int32_t)(((uint32_t)(uint8_t)q[0] << 8 | (uint32_t)(uint8_t)q[1] << 16 | (uint32_t)(uint8_t)q[2] << 24)) / 2147483648.0;
       else v = (int32_t)rd32(q) / 2147483648.0;
@@ -302,6 +303,8 @@ bool parseWav(const std::string& s, Pcm& out, std::string& err) {
 }
 
 bool readAudioBytes(const std::string& s, Pcm& out, std::string& err) {
+  out.loop.reset();
+  if (const loops::LoopInfo i = loops::infoOf(s); i.any()) out.loop = std::make_shared<loops::LoopInfo>(i);
   if (s.size() >= 4 && s.compare(0, 4, "fLaC") == 0) {
     unsigned int ch = 0, sr = 0;
     drflac_uint64 n = 0;
@@ -322,6 +325,10 @@ bool readAudioBytes(const std::string& s, Pcm& out, std::string& err) {
   if (isM4a(s)) {
     int64_t total = 0;
     return readM4a(s, INT64_MAX, out.L, out.R, out.sr, total, err);
+  }
+  if (isCaf(s)) {
+    int64_t total = 0;
+    return readCaf(s, INT64_MAX, out.L, out.R, out.sr, total, err);
   }
   const bool sync = s.size() >= 4 && (uint8_t)s[0] == 0xFF && ((uint8_t)s[1] & 0xE6) == 0xE2;  // a layer III frame
   if (sync || (s.size() >= 10 && s.compare(0, 3, "ID3") == 0)) {

@@ -284,6 +284,8 @@ bool Song::open(const std::string& p, std::string& err) {
         a.sr = num(r.get("sr"), 48000);
         a.ch = (int)num(r.get("ch"), 1);
         a.len = (int64_t)num(r.get("len"), 0);
+        const Value cuts = r.get("cuts");
+        for (size_t k = 0; k < cuts.size() && k < 1024; ++k) a.cuts.push_back(num(cuts.at(k)));
         if (a.id.empty()) continue;
         audio[a.id] = a;
         std::string pk = text(r.get("peaks"));
@@ -1602,6 +1604,15 @@ std::string Song::addAudioAs(const std::string& id, const std::vector<float>& L,
   p.audio = o.build();
   fNewParts.push_back(std::move(p));
   return id;
+}
+
+void Song::setAudioCuts(const std::string& buf, std::vector<double> cuts) {
+  auto it = audio.find(buf);
+  if (it == audio.end()) return;
+  std::vector<Value> v;
+  for (double s : cuts) v.push_back(Value::num(s));
+  for (auto& p : fNewParts) if (text(p.audio.get("id")) == buf) p.audio = fm::objWith(p.audio, fm::key("cuts"), fm::makeArr(std::move(v)));
+  it->second.cuts = std::move(cuts);
 }
 
 Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir, const PlayClips* over, const BouncePart* part) const {

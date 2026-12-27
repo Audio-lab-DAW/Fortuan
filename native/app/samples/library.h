@@ -20,6 +20,7 @@
 #include <thread>
 #include <vector>
 
+#include "loops/loop_info.h"
 #include "frame/json.h"
 #include "samples/sound_math.h"
 
@@ -30,9 +31,10 @@ struct Pcm {
   double sr = 48000;
   int ch = 0;
   int64_t frames = 0;              // the whole file
+  std::shared_ptr<const loops::LoopInfo> loop;  // what the file says about tempo, key and cuts; null = nothing
   std::vector<float> L, R;         // what was read (R = L for mono)
 };
-bool isAudioFile(const std::string& path);  // .wav .wave .aif .aiff .aifc .flac .mp3 .ogg .oga .m4a .aac
+bool isAudioFile(const std::string& path);  // .wav .wave .aif .aiff .aifc .flac .mp3 .ogg .oga .m4a .aac .caf
 bool decodeFile(const std::string& path, Pcm& out, double maxSecs, std::string* err = nullptr);
 bool writeWav(const std::string& path, const std::vector<float>& L, const std::vector<float>& R, int sr);  // tests
 

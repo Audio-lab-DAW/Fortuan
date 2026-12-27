@@ -541,6 +541,7 @@
     {"Sign out of Splice", "Sign Out of Splice"},
     {"Simplify recorded moves", "Simplify Recorded Moves"},
     {"Skip this range when playing", "Skip This Range When Playing"},
+    {"Slices of file", "Slices of File"},
     {"Slide on pads", "Slide on Pads"},
     {"Slide on pads moves this", "Slide on Pads Moves This"},
     {"Snap to hits of", "Snap to Hits Of"},

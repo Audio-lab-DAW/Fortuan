@@ -78,6 +78,7 @@ void openSerpent(AppCore& app, const std::string& track, const std::string& fx);
 void installBounce(AppCore& app, Reg& C);  // bounce.cpp
 void installPitch(AppCore& app, Reg& C);
 void installSongKey(AppCore& app, Reg& C);  // song_key_window.cpp: the whole song to another key
+void installSampled(AppCore& app, Reg& C);  // sampled_window.cpp: SoundFont and SFZ files
 void installVoices(AppCore& app, Reg& C);   // voice_window.cpp: one track per voice of the selected clips
 void installSync(AppCore& app, Reg& C);
 void installRecComputer(AppCore& app, Reg& C);   // rec_computer.cpp (task NGP8)   // midi_sync.cpp: MIDI clock and time code (task NGP8)  // pitch_tool.cpp: the Pitch tool and its render stage (task NGP8)  // racks.cpp: Rack chains, macros, saved racks (task NGP8)

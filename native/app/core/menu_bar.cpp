@@ -55,6 +55,7 @@ const BarLine kBar[] = {
     item("MIDI File…", "file.importMidi"),
     item("DAWproject (Bitwig, Studio One, Cubase)…", "file.importDawproject"),
     item("Ableton Live Set…", "file.importAbleton"),
+    item("SoundFont or SFZ…", "file.importSampled"),
     item("Projects from Old Fortuan App", "file.importElectron"),
     end(),
     sub("Export"),
