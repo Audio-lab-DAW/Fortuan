@@ -36,6 +36,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Selected Track as a MIDI File `track.exportMidi`
   - DAWproject (Bitwig, Studio One, Cubase)… `file.exportDawproject`
   - Send Bundle and Notes per Bar `file.bundle`
+  - Take to Fortuan OS… `plugins.take`
   - Mastering Page (Album Sequence)… `album.page`
   - Export Album… `album.export`
   - Export Settings… `settings.export`
@@ -84,6 +85,8 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - 16 Pieces `clip.chop16`
 - Join Clips and Fill Gaps (Ctrl+J) `clip.glue`
 - Bounce (Ctrl+B) `edit.bounce`
+- Bounce Options… `clip.bounce`
+- Turn Clip Around `clip.turn`
 
 - Song Key… `song.key`
 - Time
@@ -275,7 +278,6 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Slice… `smp.slice`
   - Slice to Drum Pads `clip.toDrumPads`
   - Consolidate… `clip.consolidate`
-  - Bounce in Place… `clip.bounce`
   - Split into Stems… `audio.splitStems`
   - Sing with Another Voice… `audio.voiceAi`
 - Notes
