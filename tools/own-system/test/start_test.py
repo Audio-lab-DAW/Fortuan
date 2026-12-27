@@ -456,6 +456,7 @@ if 'files' in do and not a.deb:
             gets = {k[4:]: v for k, v in said.items() if k.startswith('get-')}
             check(sum(v == 'here' for v in gets.values()) >= len(gets) - 1 and gets, 'the free plug-ins are fetched from their makers', gets)
             check(said.get('windows') == 'on', 'Windows plug-ins can be switched on', said.get('windows'))
+            check(said.get('windows-side') == 'runs', "yabridge's Windows side runs in that Wine", said.get('windows-side'))
         check(said.get('failed') == '' and said.get('finished') == 'yes', 'no service failed', said.get('failed'))
     finally:
         m.end()

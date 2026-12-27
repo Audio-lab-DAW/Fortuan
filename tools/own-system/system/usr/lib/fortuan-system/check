@@ -136,6 +136,8 @@ if grep -q 'fortuan.check=files' /proc/cmdline; then
   if grep -q 'fortuan.net=1' /proc/cmdline; then   # GitHub's computers reach the makers' pages
     for i in $(me $L/plugins shelf | jq -r '.[].id'); do r=$(me $L/plugins get "$i" 2> /run/fortuan/check.why | tail -1); say "get-$i" "$(echo "$r" | jq -r 'if (.added | length) > 0 then "here" else "no" end')"; out "LOG get: $i $r $(tail -1 /run/fortuan/check.why)"; done
     r=$(me $L/plugins windows on 2> /run/fortuan/check.why | tail -1); say windows "$([ -e /home/fortuan/.local/share/fortuan-windows/on ] && echo on)"; out "LOG windows: $r $(tail -1 /run/fortuan/check.why)"
+    # yabridge's own Windows side, run without a plug-in: it only says how it is used
+    r=$(me sh -c 'W=$HOME/.local/share/fortuan-windows; WINEPREFIX=$W/prefix WINELOADER=$W/wine/bin/wine WINEDEBUG=-all timeout 60 $W/yabridge/yabridge-host.exe' 2>&1 | tr -d '\r' | paste -sd' '); out "LOG windows: $r"; say windows-side "$(echo "$r" | grep -qi usage && echo runs)"
   fi
   for u in $(systemctl --failed --no-legend --plain | awk '{print $1}'); do journalctl -q -o cat -u "$u" | tail -6 | while IFS= read -r l; do out "LOG failed: $u $l"; done; done
   say failed "$(systemctl --failed --no-legend --plain | awk '{print $1}' | tr -cs 'A-Za-z0-9\n' _ | paste -sd_ -)"

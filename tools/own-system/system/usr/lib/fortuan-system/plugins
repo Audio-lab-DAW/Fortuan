@@ -26,9 +26,10 @@ SHELF = [
     ('gate12', 'GATE-12', 'Tilr', 'effect', 'Gate that follows a drawn shape', 'GPL-3.0', 'tiagolr/gate12', r'gate12-linux-v?[0-9.]+\.zip$'),
 ]
 # Ubuntu 24.04's own Wine: yabridge 5.1.1 loses the clicks in a plug-in's window from Wine 9.22 on, and this archive says every file's checksum
-WINE = [('https://snapshot.ubuntu.com/ubuntu/20261226T000000Z/pool/universe/w/wine/' + f, sha) for f, sha in (
-    ('libwine_9.0~repack-4build3_amd64.deb', 'eb421a3660bfdc090d70ce16b06aadfde1c2bce2593292023e520988f45d009e'),
-    ('wine64_9.0~repack-4build3_amd64.deb', '7f4f912b21917f28c281c99e3244ee801be2e20f0a23cd9f6d37acc97f5041ff'))]
+WINE = [('https://snapshot.ubuntu.com/ubuntu/20261226T000000Z/pool/universe/' + f, sha) for f, sha in (
+    ('w/wine/libwine_9.0~repack-4build3_amd64.deb', 'eb421a3660bfdc090d70ce16b06aadfde1c2bce2593292023e520988f45d009e'),
+    ('w/wine/wine64_9.0~repack-4build3_amd64.deb', '7f4f912b21917f28c281c99e3244ee801be2e20f0a23cd9f6d37acc97f5041ff'),
+    ('libz/libz-mingw-w64/libz-mingw-w64_1.3.1+dfsg-1_all.deb', 'eb4ffd7e941578c58a323331b6b6953cef8a0bd61d6e0ba82f1b9b6e66650d16'))]
 WINE_START = '''#!/bin/sh
 # Wine from the home folder. Without a runtime folder this version ends at once.
 d=$(cd "$(dirname "$0")/../usr/lib/wine" && pwd)
@@ -231,6 +232,9 @@ def windows(on):
             for url, sha in WINE:
                 f = fetch(url, 1 << 30, sha, 'Wine')
                 if subprocess.run(['dpkg-deb', '-x', f'/proc/self/fd/{f.fileno()}', t + '/wine'], pass_fds=[f.fileno()]).returncode: raise No('Wine could not be unpacked')
+            for here, there in (('i686', 'i386'), ('x86_64', 'x86_64')):   # what the package does after unpacking: zlib marked as Wine's own
+                with open(f'{t}/wine/usr/{here}-w64-mingw32/lib/zlib1.dll', 'rb') as z: d = z.read()
+                with open(f'{t}/wine/usr/lib/x86_64-linux-gnu/wine/{there}-windows/zlib1.dll', 'wb') as z: z.write(d[:64] + b'Wine builtin DLL' + bytes(16) + d[96:])
             at = t + '/wine/usr/lib/wine/wineserver'   # a script that looks for the real one in /usr
             os.remove(at); os.symlink('wineserver64', at)
             for name, what in (('wine', 'wine64"'), ('wineboot', 'wine64" wineboot'), ('wineserver', 'wineserver64"')):
