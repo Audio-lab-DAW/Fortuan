@@ -810,10 +810,15 @@ On which side of the tracks it stands: "The Map on any side".
   `ArrMapPanel::pointerAt` gets every pointer event from `ArrangeScreen::mapPointer`.
 - Test: `fortuan_native_map_test` (`--sound FILE` shows a recording in place of the made-up tone; song/sim_hooks.h).
 
-### The view box (Ilja, 26 Dec 2026)
+### The view box (Ilja, 26 and 27 Dec 2026)
 
 - The box in the song's picture shows what the arrangement shows (`ArrOverview`, map_box.cpp). All four sides are the same hairline on whole
-  pixels, a little see-through at rest; the side a press would take is 2 points in the accent colour. Outside it the song is a little darker.
+  pixels, a little see-through at rest; the side a press would take is 2 points in the accent colour. Outside it the song is 31 % darker
+  (`kOutsideDark`), inside it 11 % lighter (`kInsideLift`).
+- Its corners take two sides at once: the time as a drag of the left or right side does (`dragTime`), the tracks as one of the upper or lower
+  side does (`dragTracks`), and the opposite corner stays where it is. The mark, two arms of 8 points (`kCornerArm`), is there only while a
+  press would take the corner: within 9 points of it (`kCornerReach`), in a small box a quarter of the side and 1 point, 8 points outside.
+  With thin rows (`collapsed`) or without the clips tracks have no height to change, so there a corner is its left or right side.
 - Its numbers are constants at the top of map_box.cpp, one a choice: `kLine`, `kLineRest`, `kLineHot`, `kLit`, `kOutsideDark`, `kInsideLift`,
   `kOffFoot`, `kGripW` / `kGripH` / `kGripMinW` / `kGripMinH`, and for the playhead `kPlayW`, `kPlayLitW`, `kPlayGap`, `kPlayNear`.
 - It never lies on the picture's own outer lines: `kOffFoot` above the lowest one, `ArrOverview::kFootPad` before the right end.
@@ -823,7 +828,7 @@ On which side of the tracks it stands: "The Map on any side".
 ### Where two grab zones meet
 
 The rule for two things that can be dragged and lie over each other; here the box's right side and the line between the pictures, and
-the box's side and the playhead. It can be used anywhere in the app:
+the box's side and the playhead (a corner of the box counts as its left or right side). It can be used anywhere in the app:
 
 1. Where only one of the two is, it has its whole zone (above and below the box: the other one).
 2. Where both are, they share the room at one border between them; a tie goes to the box's side.
