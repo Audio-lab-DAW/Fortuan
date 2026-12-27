@@ -4,7 +4,8 @@
      fortuan-web-window show | hide | close
    Leaves with 3 when there is no web window. State file: $XDG_RUNTIME_DIR/fortuan-web/state, one word for the window (open,
    away, none) and "small" while the small video floats; written beside and renamed, so a reader never sees half of it.
-   Round corners are cut with the X shape extension: there is no compositor, so there is no soft edge and no shadow. */
+   Round corners are cut with the X shape extension: there is no compositor, so there is no soft edge and no shadow.
+   The small video keeps the shape of its picture when somebody pulls its edge, so no black bars show beside it. */
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
 #include <X11/Xresource.h>
@@ -92,8 +93,24 @@ static void cut(Window w, int width, int height, double r) {
   free(q);
 }
 
+/* ---- the small video's shape. While a button is held openbox is told the shape, and holds to it as an edge is pulled. Not
+   longer: Firefox sets another size itself when a video of another shape begins. */
+static int held(void) {
+  Window a, b; int i; unsigned m = 0;
+  XQueryPointer(d, root, &a, &b, &i, &i, &i, &i, &m);
+  return (m & Button1Mask) != 0;
+}
+static void tell_shape(Window w, int x, int y) { /* 0 = none */
+  XSizeHints h; long given;
+  if (!XGetWMNormalHints(d, w, &h, &given) || !(h.flags & PAspect) == !x) return;
+  h.flags = x ? h.flags | PAspect : h.flags & ~PAspect;
+  h.min_aspect.x = h.max_aspect.x = x; h.min_aspect.y = h.max_aspect.y = y;
+  if (x && (h.flags & PMinSize)) { h.flags |= PBaseSize; h.base_width = h.base_height = 0; } /* else openbox takes the least size off before it measures */
+  XSetWMNormalHints(d, w, &h);
+}
+
 /* ---- while the web runs */
-static struct { Window w; int width, height, square; } seen[MOST];
+static struct { Window w; int width, height, square, x, y, told; } seen[MOST];
 static int seen_n;
 
 static void write_state(const char *dir, const char *word, int small) {
@@ -107,8 +124,8 @@ static void write_state(const char *dir, const char *word, int small) {
   snprintf(a, sizeof a, "%s/state.new", dir); snprintf(b, sizeof b, "%s/state", dir);
   if ((f = fopen(a, "w"))) { fprintf(f, "%s\n", now); fclose(f); rename(a, b); }
 }
-static void look(const char *dir, double r) {
-  Window w[MOST]; const int n = find(w); const char *word = "none"; int small = 0, k = 0;
+static int look(const char *dir, double r) { /* 1 = an edge of the small video is being pulled: look again soon */
+  Window w[MOST]; const int n = find(w); const char *word = "none"; int small = 0, k = 0, pulled = 0;
   for (int i = 0; i < n; i++) {
     XWindowAttributes at; int j, square;
     if (!XGetWindowAttributes(d, w[i], &at)) continue;
@@ -119,17 +136,30 @@ static void look(const char *dir, double r) {
     if (j == seen_n) {
       if (seen_n == MOST) continue;
       XSelectInput(d, w[i], StructureNotifyMask | PropertyChangeMask);
-      seen[seen_n].w = w[i]; seen[seen_n].width = 0; seen_n++;
+      seen[seen_n].w = w[i]; seen[seen_n].width = 0; seen[seen_n].x = seen[seen_n].told = 0; seen_n++;
     }
     if (at.width != seen[j].width || at.height != seen[j].height || square != seen[j].square) {
       seen[j].width = at.width; seen[j].height = at.height; seen[j].square = square;
       cut(w[i], at.width, at.height, square ? 0 : r);
+    }
+    if (is_small(w[i]) && !square) {
+      if (!seen[j].x || !held()) {
+        /* two pixels are only rounding: the shape must not drift with every pull */
+        const int off = abs(at.width * seen[j].y - at.height * seen[j].x) > 2 * (seen[j].x > seen[j].y ? seen[j].x : seen[j].y);
+        if (off && seen[j].told) XResizeWindow(d, w[i], (unsigned)at.width, (unsigned)(at.width * seen[j].y / seen[j].x)); /* let go before openbox knew */
+        if (seen[j].told) tell_shape(w[i], 0, 0);
+        else if (off || !seen[j].x) { seen[j].x = at.width; seen[j].y = at.height; }
+        seen[j].told = 0;
+      } else if (seen[j].told || at.width * seen[j].y != at.height * seen[j].x) {
+        seen[j].told = pulled = 1; tell_shape(w[i], seen[j].x, seen[j].y);
+      }
     }
   }
   for (int j = 0; j < seen_n; j++) for (int i = 0; i < n; i++) if (seen[j].w == w[i]) { seen[k++] = seen[j]; break; }
   seen_n = k;
   write_state(dir, word, small);
   XFlush(d);
+  return pulled;
 }
 
 int main(int c, char **v) {
@@ -144,11 +174,10 @@ int main(int c, char **v) {
     const double r = corner();
     snprintf(dir, sizeof dir, "%s/fortuan-web", run ? run : "/tmp");
     XSelectInput(d, root, PropertyChangeMask);
-    look(dir, r);
     for (;;) { /* sleeps until a window changes */
-      XEvent e; XNextEvent(d, &e);
+      XEvent e;
+      if (look(dir, r) && !XPending(d)) usleep(100000); else XNextEvent(d, &e);
       while (XPending(d)) XNextEvent(d, &e);
-      look(dir, r);
     }
   }
   if (!strcmp(what, "close")) { /* every window of it, and Firefox ends as if its red button was pressed */

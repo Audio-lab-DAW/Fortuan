@@ -7,7 +7,6 @@
   --f-bar: #2e3032;
   --f-line: #1a1b1c;
   --f-text: #e4e5e7;
-  --f-quiet: #686b70;
   --tabpanel-background-color: #17181a !important;
 }
 #navigator-toolbox, #TabsToolbar, #nav-bar, #PersonalToolbar { background: var(--f-bar) !important; background-image: none !important; color: var(--f-text) !important; }
@@ -20,15 +19,19 @@
 .titlebar-button { display: flex !important; padding: 9px 4px !important; background: none !important; }
 .titlebar-close { order: 0 !important; } .titlebar-min { order: 1 !important; } .titlebar-max, .titlebar-restore { order: 2 !important; }
 :root:not([sizemode="maximized"], [sizemode="fullscreen"]) .titlebar-restore, :root:is([sizemode="maximized"], [sizemode="fullscreen"]) .titlebar-max { display: none !important; }
-/* quiet grey, their colours when the pointer comes near */
+/* the Mac's colours always; the little signs when the pointer comes near */
 .titlebar-button > .toolbarbutton-icon {
   width: 13px !important; height: 13px !important; border-radius: 50% !important; padding: 0 !important;
-  background: var(--f-quiet) center / 9px no-repeat !important; stroke: none !important; list-style-image: none !important; opacity: 1 !important;
+  background: center / 9px no-repeat !important; stroke: none !important; list-style-image: none !important; opacity: 1 !important;
 }
-.titlebar-buttonbox:hover .titlebar-close > .toolbarbutton-icon { background-color: #ff5f57 !important; background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='black' stroke-opacity='.6' stroke-width='1.5' stroke-linecap='round'><path d='M2.5 2.5l5 5M7.5 2.5l-5 5'/></svg>") !important; }
-.titlebar-buttonbox:hover .titlebar-min > .toolbarbutton-icon { background-color: #febc2e !important; background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='black' stroke-opacity='.6' stroke-width='1.5' stroke-linecap='round'><path d='M2 5h6'/></svg>") !important; }
-.titlebar-buttonbox:hover .titlebar-max > .toolbarbutton-icon { background-color: #28c840 !important; background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='black' stroke-opacity='.6' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><path d='M5.5 2H8v2.5M4.5 8H2V5.5'/></svg>") !important; }
-.titlebar-buttonbox:hover .titlebar-restore > .toolbarbutton-icon { background-color: #28c840 !important; background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='black' stroke-opacity='.6' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><path d='M5.7 1.5v2.8h2.8M4.3 8.5V5.7H1.5'/></svg>") !important; }
+.titlebar-close > .toolbarbutton-icon { background-color: #ff5f57 !important; }
+.titlebar-buttonbox:hover .titlebar-close > .toolbarbutton-icon { background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='black' stroke-opacity='.6' stroke-width='1.5' stroke-linecap='round'><path d='M2.5 2.5l5 5M7.5 2.5l-5 5'/></svg>") !important; }
+.titlebar-min > .toolbarbutton-icon { background-color: #febc2e !important; }
+.titlebar-buttonbox:hover .titlebar-min > .toolbarbutton-icon { background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='black' stroke-opacity='.6' stroke-width='1.5' stroke-linecap='round'><path d='M2 5h6'/></svg>") !important; }
+.titlebar-max > .toolbarbutton-icon { background-color: #28c840 !important; }
+.titlebar-buttonbox:hover .titlebar-max > .toolbarbutton-icon { background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='black' stroke-opacity='.6' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><path d='M5.5 2H8v2.5M4.5 8H2V5.5'/></svg>") !important; }
+.titlebar-restore > .toolbarbutton-icon { background-color: #28c840 !important; }
+.titlebar-buttonbox:hover .titlebar-restore > .toolbarbutton-icon { background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='black' stroke-opacity='.6' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><path d='M5.7 1.5v2.8h2.8M4.3 8.5V5.7H1.5'/></svg>") !important; }
 /* tabs and the address: flat, like Fortuan's own tabs and fields */
 .tab-background { border-radius: 6px !important; box-shadow: none !important; outline: none !important; border: 0 !important; }
 .tab-background:is([selected], [multiselected]) { background: #45484c !important; background-image: none !important; }
@@ -49,13 +52,13 @@
   .control-button { width: 32px !important; height: 32px !important; min-width: 0 !important; max-width: none !important; border-radius: 6px !important;
     background-color: transparent !important; background-size: 20px !important; background-position: center !important; background-repeat: no-repeat !important; filter: drop-shadow(0 1px 2px #000a); }
   .control-button:hover:enabled { background-color: #0007 !important; }
-  #close { inset: 0 auto auto 0 !important; }
-  #unpip { inset: 0 0 auto auto !important; transform: none !important; }
+  /* The outer 15 pixels belong to Firefox: there a press takes the window's edge. --resize-margin is 6 of them, so 9 to go */
+  #close { inset: 9px auto auto 9px !important; }
+  #unpip { inset: auto 9px 9px auto !important; transform: none !important; }
   /* The icons, as shapes: this page takes no pictures but Firefox's own. 20 x 20, the strokes of docs/native-ui/own-system-web.md */
   .control-button { background-image: none !important; }
   .control-button:not([hidden]) { display: grid !important; place-items: center; }
   .control-button::before { content: ""; width: 20px; height: 20px; background: #fff; }
-  #playpause::before { scale: 1.3; }
   #close::before { clip-path: path(evenodd, "M10 8.87L5.57 4.43Q5.47 4.34 5.3 4.27Q5.14 4.2 5 4.2Q4.86 4.2 4.7 4.27Q4.53 4.34 4.43 4.43Q4.34 4.53 4.27 4.7Q4.2 4.86 4.2 5Q4.2 5.14 4.27 5.3Q4.34 5.47 4.43 5.57L8.87 10L4.43 14.43Q4.34 14.53 4.27 14.7Q4.2 14.86 4.2 15Q4.2 15.14 4.27 15.3Q4.34 15.47 4.43 15.57Q4.67 15.8 5 15.8Q5.33 15.8 5.57 15.57L10 11.13L14.43 15.57Q14.67 15.8 15 15.8Q15.33 15.8 15.57 15.57Q15.8 15.33 15.8 15Q15.8 14.67 15.57 14.43L11.13 10L15.57 5.57Q15.8 5.33 15.8 5Q15.8 4.67 15.57 4.43Q15.47 4.34 15.3 4.27Q15.14 4.2 15 4.2Q14.86 4.2 14.7 4.27Q14.53 4.34 14.43 4.43L10 8.87Z"); }
   #unpip::before { clip-path: path(evenodd, "M4 16.25L9 16.25Q9.31 16.25 9.53 16.03Q9.75 15.81 9.75 15.5Q9.75 15.19 9.53 14.97Q9.31 14.75 9 14.75L4 14.75Q3.25 14.75 3.25 14L3.25 6Q3.25 5.25 4 5.25L16 5.25Q16.75 5.25 16.75 6L16.75 9Q16.75 9.31 16.97 9.53Q17.19 9.75 17.5 9.75Q17.81 9.75 18.03 9.53Q18.25 9.31 18.25 9L18.25 6Q18.25 3.75 16 3.75L4 3.75Q1.75 3.75 1.75 6L1.75 14Q1.75 14.93 2.41 15.59Q3.07 16.25 4 16.25ZM10.75 11.5L10.75 15Q10.75 15.31 10.97 15.53Q11.19 15.75 11.5 15.75Q11.81 15.75 12.03 15.53Q12.25 15.31 12.25 15L12.25 13.31L15.97 17.03Q16.06 17.12 16.22 17.19Q16.37 17.25 16.5 17.25Q16.63 17.25 16.78 17.19Q16.94 17.12 17.03 17.03Q17.12 16.94 17.19 16.78Q17.25 16.63 17.25 16.5Q17.25 16.37 17.19 16.22Q17.12 16.06 17.03 15.97L13.31 12.25L15 12.25Q15.31 12.25 15.53 12.03Q15.75 11.81 15.75 11.5Q15.75 11.19 15.53 10.97Q15.31 10.75 15 10.75L11.5 10.75Q11.37 10.75 11.22 10.81Q11.06 10.88 10.97 10.97Q10.88 11.06 10.81 11.22Q10.75 11.37 10.75 11.5Z"); }
   #seekBackward::before { clip-path: path(evenodd, "M4.75 6.64L4.75 4.5Q4.75 4.19 4.53 3.97Q4.31 3.75 4 3.75Q3.69 3.75 3.47 3.97Q3.25 4.19 3.25 4.5L3.25 8.5Q3.25 8.81 3.47 9.03Q3.69 9.25 4 9.25L8 9.25Q8.31 9.25 8.53 9.03Q8.75 8.81 8.75 8.5Q8.75 8.19 8.53 7.97Q8.31 7.75 8 7.75L5.77 7.75Q7.26 6.08 9.64 5.94Q12.57 5.76 14.44 8.03Q16.3 10.3 15.55 13.14Q14.8 15.98 12.06 17.04Q9.32 18.1 6.86 16.5Q4.4 14.9 4.25 11.96Q4.24 11.83 4.17 11.68Q4.1 11.53 4 11.44Q3.91 11.36 3.75 11.3Q3.59 11.24 3.46 11.25Q3.15 11.27 2.94 11.5Q2.74 11.73 2.75 12.04Q2.94 15.74 6.04 17.76Q9.15 19.77 12.6 18.44Q16.06 17.1 17 13.52Q17.95 9.94 15.59 7.08Q13.24 4.21 9.55 4.44Q6.61 4.62 4.75 6.64Z"); }
@@ -65,24 +68,23 @@
   #closed-caption::before { clip-path: path(evenodd, "M16 3.75L4 3.75Q1.75 3.75 1.75 6L1.75 14Q1.75 14.93 2.41 15.59Q3.07 16.25 4 16.25L16 16.25Q16.93 16.25 17.59 15.59Q18.25 14.93 18.25 14L18.25 6Q18.25 3.75 16 3.75ZM3.25 6Q3.25 5.25 4 5.25L16 5.25Q16.75 5.25 16.75 6L16.75 14Q16.75 14.75 16 14.75L4 14.75Q3.25 14.75 3.25 14L3.25 6ZM7.5 8.25L5.5 8.25Q5.19 8.25 4.97 8.47Q4.75 8.69 4.75 9Q4.75 9.31 4.97 9.53Q5.19 9.75 5.5 9.75L7.5 9.75Q7.81 9.75 8.03 9.53Q8.25 9.31 8.25 9Q8.25 8.69 8.03 8.47Q7.81 8.25 7.5 8.25ZM14.5 8.25L9.5 8.25Q9.19 8.25 8.97 8.47Q8.75 8.69 8.75 9Q8.75 9.31 8.97 9.53Q9.19 9.75 9.5 9.75L14.5 9.75Q14.81 9.75 15.03 9.53Q15.25 9.31 15.25 9Q15.25 8.69 15.03 8.47Q14.81 8.25 14.5 8.25ZM10.25 12Q10.25 11.69 10.03 11.47Q9.81 11.25 9.5 11.25L5.5 11.25Q5.19 11.25 4.97 11.47Q4.75 11.69 4.75 12Q4.75 12.31 4.97 12.53Q5.19 12.75 5.5 12.75L9.5 12.75Q9.81 12.75 10.03 12.53Q10.25 12.31 10.25 12ZM14.5 11.25L11.5 11.25Q11.19 11.25 10.97 11.47Q10.75 11.69 10.75 12Q10.75 12.31 10.97 12.53Q11.19 12.75 11.5 12.75L14.5 12.75Q14.81 12.75 15.03 12.53Q15.25 12.31 15.25 12Q15.25 11.69 15.03 11.47Q14.81 11.25 14.5 11.25Z"); }
   #controls:not(.playing) #playpause::before { clip-path: path("M6.5 4.2v11.6a.7.7 0 0 0 1.07.6l9-5.8a.7.7 0 0 0 0-1.2l-9-5.8a.7.7 0 0 0-1.07.6z"); }
   #controls.playing #playpause::before { clip-path: path("M5.5 4h3v12h-3zM11.5 4h3v12h-3z"); }
-  /* play in the middle, back and forward beside it, sound and captions at the top right, the line of time at the bottom */
-  #controls-bottom { position: absolute !important; inset: 0 !important; width: auto !important; pointer-events: none; }
-  #controls-bottom .control-item, #controls-bottom .panel { pointer-events: auto; }
+  /* one strip below: play, back, forward, the line of time, sound, captions, back to the window. X at the top left */
+  #controls-bottom { position: absolute !important; inset: auto 43px 9px 9px !important; width: auto !important; display: flex !important; align-items: center; gap: 2px; }
   .controls-bottom-lower { display: contents !important; }
-  .center-controls { position: absolute !important; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex !important; align-items: center; gap: 10px !important; }
-  #seekBackward { order: 0; }
-  #playpause { order: 1; width: 46px !important; height: 46px !important; border-radius: 50% !important; background-size: 26px !important; background-color: #0008 !important; }
-  #seekForward { order: 2; }
-  .end-controls { position: absolute !important; top: 0; right: 34px; display: flex !important; gap: 0 !important; }
-  #closed-caption { order: -1; }
+  .start-controls { display: none !important; }
+  .center-controls { order: 0; display: flex !important; gap: 2px !important; }
+  #playpause { order: 0; } #seekBackward { order: 1; } #seekForward { order: 2; }
+  .controls-bottom-upper { order: 1; flex: 1; min-width: 0; width: auto !important; height: 16px !important; margin: 0 8px !important; display: block !important; }
+  .end-controls { order: 2; display: flex !important; gap: 2px !important; }
   #closed-caption:disabled { display: none !important; }
-  .panel { top: 36px !important; bottom: auto !important; right: 0 !important; }
+  .panel { top: auto !important; bottom: 38px !important; right: 0 !important; }
   .panel .arrow { display: none !important; }
-  .controls-bottom-upper { position: absolute !important; left: 6px; right: 6px; bottom: -4px; width: auto !important; margin: 0 !important; height: 16px !important; display: block !important; }
   .scrubber-no-drag { display: block !important; margin: 0 !important; pointer-events: auto; }
   #scrubber { margin: 0 !important; }
   #scrubber::-moz-range-track { height: 3px !important; background: #fff5 !important; }
   #scrubber::-moz-range-progress { height: 3px !important; background: #fff !important; }
   #scrubber::-moz-range-thumb { width: 9px !important; height: 9px !important; border: 0 !important; background: #fff !important; }
-  @media (width <= 300px) { #closed-caption { display: none !important; } #playpause { width: 38px !important; height: 38px !important; } .center-controls { gap: 4px !important; } #seekBackward, #seekForward { display: block !important; } }
+  @media (width <= 300px) { #closed-caption { display: none !important; } }
+  @media (width <= 250px) { .scrubber-no-drag { visibility: hidden; } }
+  @media (width <= 215px) { #seekBackward, #seekForward { display: none !important; } .controls-bottom-upper { margin: 0 !important; } }
 }

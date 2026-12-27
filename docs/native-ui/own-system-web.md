@@ -21,7 +21,11 @@ with the pointer. It floats by itself when the window is put away while somethin
 - **Below the music.** The service has nice 5, a small share of the processor and is the first to go when memory runs out.
   It is off while Live is on. The sound server has no real-time rights.
 - **Small video.** Firefox does it itself: `enable-when-occluded` floats it when the window is minimised, and brings it back
-  with the window. Its page takes no pictures but Firefox's own, so our icons are drawn as shapes (`clip-path`).
+  with the window. Its controls are one strip below, the X at the top left. The outer 15 pixels are Firefox's edge for
+  pulling, so nothing to press may lie there. `fortuan-web-window` keeps the picture's shape while an edge is pulled
+  (Firefox does not do that on X11). Its page takes no pictures but Firefox's own, so our icons are drawn as shapes (`clip-path`).
+- **Window buttons.** The Mac's red, yellow and green, always in colour; the signs in them come with the pointer. Round
+  corners, and the top always stays (Ilja's pick WB1 WC1 WT1 VC2, 27 Dec).
 - **Windows.** openbox puts a focused "fullscreen" window over everything, also over windows "above". So Fortuan fills the
   screen there as a maximized window without a frame. There is no compositor: corners are cut hard, without a shadow.
 - **Downloads.** Sounds go to Samples, songs to Songs, a zip with sounds becomes a folder in Samples. A plug-in is added
