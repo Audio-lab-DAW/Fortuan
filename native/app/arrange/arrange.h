@@ -915,7 +915,12 @@ class ArrangeScreen : public View, public ClipsHost {
   float rowHeight(int track) const;
   float contentHeight() const { return (fRowY.empty() ? 0 : fRowY.back()) + (fSong ? fV.masterH : 0); }
   static constexpr float kBand = 32;  // a row of floating buttons over the first track
-  static constexpr float kHeadW = 214, kHeadEdge = 5, kHeadGap = 4;  // the track headers, and the arrangement beside them
+  static constexpr float kHeadW = 196, kHeadEdge = 5, kHeadGap = 4;  // the track headers, and the arrangement beside them
+  // the headers' width, dragged at their edge between TrackLook::kNarrow and kWide (tracks.width)
+  float headWidth() const { return fHeadW; }
+  void setHeadWidth(float w);
+  std::function<void(float)> onHeadWidth;  // somebody dragged it: remember it
+  void densityAgain();                     // the look changed: the dense height is the flat look's or the old one
   static constexpr float kAddH = 46;  // the row between the tracks and the Master: + Add track in its faint box, Write, Lanes; room above and below (Ilja, 26 Dec 2026)
   // the page's Lanes button: every automation lane on every track, again = as it was; right-click hides them all
   void allLanes(bool hide);
@@ -1818,6 +1823,8 @@ class ArrangeScreen : public View, public ClipsHost {
   std::vector<ArrMapPanel*> fMaps;       // those in use
   View* fMapSlot[2] = {};                // left and right of the tracks
   bool fSeveral = false, fPressed = false;  // fPressed: a mouse button is down somewhere in the window
+  float fHeadW = kHeadW;
+  std::string fDensity = "dense";
   float fFootH = 0;                      // how far the arrangement goes on under the floating bars
   MapDock& newDock(ArrMapPanel* m);
   void listMaps();
@@ -2302,7 +2309,10 @@ class ArrHeaders : public View {
   // lines also pan, lanes, devices and the input monitor. An empty rectangle = not shown
   static constexpr float kTwoLines = 32;
   struct Thin { SkRect icon, name, vol, pan, btn[8]; };  // btn as in buttonRect
-  bool isThin(int track) const { return !fS->hdrGrid(track) && fS->rowHeight(track) < (fS->hdrShow[ArrangeScreen::HdrButtons] ? 62 : 46); }
+  bool isThin(int track) const {
+    const bool rows = fS->hdrShow[ArrangeScreen::HdrButtons];
+    return !fS->hdrGrid(track) && fS->rowHeight(track) < (flatLook() ? (rows ? 56 : 38) : rows ? 62 : 46);  // the flat look's header is smaller (track_look.h)
+  }
   Thin thin(int track) const;
   void paintThin(SkCanvas* c, const Ctx& x, int track, class Lit& lit);
   // ---- the flat look: tracks in full colour (arrange/track_look.h)
@@ -2315,6 +2325,20 @@ class ArrHeaders : public View {
   SkRect numberRect(int track) const;      // the highest level since Play, in whole dB; empty on a thin row
   std::string peakShort(int track) const;  // "-3", "" = nothing sounded yet
   SkRect outRect(int track) const;         // where the track goes, at the end of the small signs; empty = no room
+  // what Settings > Look > Tracks adds to a header (Ilja, 27 Dec 2026); empty = not shown on this track
+  SkRect extraRect(int track, int part) const;  // HpByp (Effects off) and HpPhase, after the lanes button
+  float signsEnd(int track) const;              // the right end of the small signs
+  SkRect freezeRect(int track) const;           // Freeze, in the foot of the number strip
+  bool freezeShown(int track) const;            // only under the pointer, or while the track is frozen
+  SkRect countRect(int track) const;            // how many devices it has
+  int deviceCount(int track) const;
+  SkRect loadRect(int track) const;             // how much of the processor it needs: a line under its picture
+  void loadsChanged();                          // a new reading
+  // the headers' edge beside the arrangement: dragged, all tracks get wider or narrower
+  bool widthAt(SkPoint p) const;
+  void themeChanged() override { fS->densityAgain(); }
+  void laidOut() override;  // wider or narrower: the levels stand at the new edge
+  float fLaidW = -1;
   struct Run { int first, last; SkRect r; };
   bool swelling() const { return fSwell.pend || fSwell.w.dur > 0; }
   void swell();                            // the selection changed: it lights up once
@@ -2328,6 +2352,8 @@ class ArrHeaders : public View {
   void paintOut(SkCanvas* c, const Ctx& x, int track, const SkRect& r);
   bool fStripPress = false;
   int fRowOver = -1;            // the pointer is over this header: a faint line around it
+  bool fWidthOver = false, fWidthDrag = false;  // the pointer is on the headers' edge; it is dragged
+  float fWidthX0 = 0, fWidth0 = 0;
   void hoverRow(int track);
   ui::Glide fSwell;             // 1 .. 0 after the selection changed
   bool swellStep(double now);

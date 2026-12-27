@@ -268,6 +268,7 @@ std::string ArrHeaders::hintAt(SkPoint p) const {
   const song::Song* S = fS->song();
   if (!S) return {};
   auto in = [&](const SkRect& r) { return r.contains(p.x(), p.y()); };
+  if (widthAt(p)) return "Drag: tracks wider or narrower · Double-click: standard width";
   if (in(masterRect(1))) return "Master volume · Drag sideways · Shift: fine · Double-click: 0 dB";
   if (in(masterRect(0)) || in(masterRect(5))) return {};
   if (noteAt(p) >= 0) return "Your note · Click: change it";
@@ -308,6 +309,11 @@ std::string ArrHeaders::hintAt(SkPoint p) const {
                                                         {HpColor, "Track colour"}, {HpPhase, "Turn phase around"}, {HpMono, "Mono"}};
     for (auto [k, w] : kGrid) if (in(gridRect(t, k))) return w;
   }
+  if (in(extraRect(t, HpByp))) return "Effects on or off";
+  if (in(extraRect(t, HpPhase))) return "Turn phase around";
+  if (freezeShown(t) && in(freezeRect(t))) return S->tracks[t].frozen ? "Frozen · Click: unfreeze" : "Freeze · Plays from a recording, needs less processor";
+  if (in(loadRect(t).makeOutset(0, 2))) return "Load · How much of one processor core this track needs while it plays";
+  if (in(countRect(t))) return std::to_string(deviceCount(t)) + (deviceCount(t) == 1 ? " device" : " devices");
   if (in(outRect(t))) return "Output · Where this track goes · Click: change it";
   if (in(stripRect(t))) return "Click: track colour · Drag: move the track · Mod: select one more · Shift: up to here";
   return "Click: select · Mod: one more · Shift: up to here · Drag: move, or into a group · Double-click: devices · Right-click: menu";
