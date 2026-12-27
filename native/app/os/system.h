@@ -16,6 +16,7 @@ namespace fn { class AppCore; }
 namespace fn::os {
 
 class Input;
+class Radio;
 class SongWatch;  // sleeps until something in the Songs folder was written
 
 class System {
@@ -48,6 +49,7 @@ class System {
   void setSharing(bool on, std::function<void(std::string err)> done = {});
 
   Input& input() { return *fInput; }
+  Radio& radio() { return *fRadio; }
 
   AppCore& app;
   Drives drives;
@@ -57,6 +59,7 @@ class System {
   void came(const Drive& d);
   void card(const Drive& d);
   void readShare();
+  std::unique_ptr<Radio> fRadio;  // before the other: the settings page asks both
   std::unique_ptr<Input> fInput;
   std::unique_ptr<SongWatch> fWatch;
   frame::Json fShare;

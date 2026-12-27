@@ -14,6 +14,7 @@ namespace fn::frame { class Prefs; }
 namespace fn::os {
 
 class System;
+class Radio;
 
 class Input {
  public:
@@ -23,6 +24,7 @@ class Input {
   FnInput now() const;                // what X has been told (tests, the page's picture)
   std::string doubledText() const;    // "E 14, T 3", the worst first
   void forgetDoubled();
+  Radio& radio();
 
  private:
   void changed(const std::string& id);

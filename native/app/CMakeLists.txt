@@ -890,7 +890,7 @@ endif()
 
 if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)  # with or without the window app: the checks are built without it
   # Fortuan OS (tools/own-system): files, drives, plug-ins and sharing where no desktop is around the app
-  add_library(fn_os STATIC os/os.cpp os/file_list.cpp os/ask.cpp os/files_window.cpp os/input.cpp os/input_page.cpp os/shelf.cpp os/share.cpp os/system.cpp)
+  add_library(fn_os STATIC os/os.cpp os/file_list.cpp os/ask.cpp os/files_window.cpp os/input.cpp os/input_page.cpp os/radio.cpp os/shelf.cpp os/share.cpp os/system.cpp)
   target_link_libraries(fn_os PUBLIC fn_core)
   add_executable(fortuan_native_os_test tests/os_test.cpp)  # its windows and its copying, on pretend drives
   target_link_libraries(fortuan_native_os_test PRIVATE fn_os)

@@ -14,6 +14,7 @@
 #include "include/core/SkPathBuilder.h"
 #include "mixer/mixer_look.h"
 #include "os/input.h"
+#include "os/radio.h"
 #include "yoga/Yoga.h"
 
 namespace fn::os {
@@ -167,10 +168,14 @@ std::vector<std::string> places() {
 }
 }  // namespace
 
-void addInputPage(View* page, frame::Prefs& p, Input&) {
+void addInputPage(View* page, frame::Prefs& p, Input& in) {
   const auto& tabs = frame::settingsSchema();
-  for (size_t i = 0; i < tabs.size(); ++i)
-    if (tabs[i].id == "system" && p.run["settings.page." + std::to_string(i)] == 0) page->add<AccelView>(p);
+  for (size_t i = 0; i < tabs.size(); ++i) {
+    if (tabs[i].id != "system") continue;
+    const double at = p.run["settings.page." + std::to_string(i)];  // in the order of subDefs (settings_visual.cpp)
+    if (at == 0) page->add<AccelView>(p);
+    if (at == 2) addRadioPage(page, in.radio());
+  }
 }
 void fillInputLists() {
   if (auto k = keyboards(); !k.empty()) frame::settingChoices()["sys.layout"] = std::move(k);

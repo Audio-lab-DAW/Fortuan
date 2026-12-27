@@ -445,10 +445,17 @@ std::vector<SettingTab> build() {
     S("sys.fixMs", "Sooner than", 40, 15, 90, 1, " ms", "Higher stops more. Too high eats real double letters", "butterfly keyboard chatter"),
     I("sys.doubled", "Doubled so far", "butterfly keyboard chatter"),
     A("sys.forget", "Count again from zero", "After cleaning keys", "Reset"),
+    H("Wireless"),
+    T("sys.wifiStart", "Wi-Fi from start", false, "Known networks connect by themselves. Off: once you switch it on", "wifi network internet bluetooth headphones"),
     H("Fans"),
     C("sys.fans", "Fans", "normal", {"quiet|Quiet", "normal|Normal", "high|High"}, "Quiet slows the computer a little. Live turns them up beforehand", "heat noise cooling"),
     H("Clock"),
     C("sys.zone", "Time zone", "Europe/Brussels", {"Europe/Brussels|Brussels"}, "", "time clock city"),
+    H("Locked screen"),
+    A("sys.lock", "Lock now", "Song plays on. It never locks by itself", "Lock"),
+    C("sys.lockKind", "Opens with", "words", {"words|A password", "numbers|Numbers"}, "Counts for your next new password", "pin password lock"),
+    A("sys.lockNew", "New password", "", "Choose…"),
+    A("sys.lockForget", "No password", "", "Take away"),
   }});
   t.push_back({"developer", "Developer", {
     H("Workshop"),

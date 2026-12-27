@@ -27,6 +27,7 @@
 #include "os/ask.h"
 #include "os/files_window.h"
 #include "os/input.h"
+#include "os/radio.h"
 #include "os/system.h"
 #include "platform/fontmgr.h"
 #include "platform/linux/glide.h"
@@ -89,6 +90,10 @@ struct Rig {
                     " add) shift; for f; do cp -r \"$f\" " + (home / "Plug-ins").string() + "/; done; echo '{\"added\": [\"Gain\"], \"why\": \"\"}';; esac");
     tool("share", "if [ $1 = on ]; then echo '{\"on\":1,\"name\":\"Fortuan OS\",\"user\":\"fortuan\",\"password\":\"abcd2345ef\",\"address\":\"smb://192.168.1.20/Fortuan\",\"page\":\"http://192.168.1.20:8080/k7m2pq\"}' > " +
                       (state / "share.json").string() + "; else rm -f " + (state / "share.json").string() + "; fi");
+    tool("radio", "echo \"radio $@\" >> " + (base / "told").string() + "; cat \"" + base.string() + "/radio.$1.$2\" 2>/dev/null || cat " + (base / "radio").string());
+    tool("fortuan-lock", "echo \"lock $@\" >> " + (base / "told").string() + "; [ \"$1\" = set ] && echo n > " + (home / ".fortuan-lock").string() + "; [ \"$1\" = forget ] && rm " + (home / ".fortuan-lock").string() + "; exit 0");
+    put(base / "radio", R"({"wifi":{"there":true,"on":true,"now":"Home","address":"192.168.1.23","list":[{"name":"Home","signal":82,"lock":true,"company":false,"known":true,"now":true},{"name":"Studio","signal":60,"lock":true,"company":false,"known":true,"now":false},{"name":"Stage","signal":44,"lock":true,"company":false,"known":false,"now":false},{"name":"Bar","signal":20,"lock":false,"company":false,"known":false,"now":false}]},)"
+                        R"("bt":{"there":true,"on":true,"list":[{"id":"AA:00:00:00:00:01","name":"Magic Keyboard","kind":"keys","known":false,"now":false,"battery":-1,"signal":-40},{"id":"AA:00:00:00:00:02","name":"Headphones","kind":"sound","known":true,"now":true,"battery":80,"signal":-60}]},"err":""})");
     tool("settings", "echo \"$@\" >> " + (base / "told").string());
     FnInput in;
     fnInputUsual(&in);
@@ -329,6 +334,7 @@ void input(const std::string& out, const std::string& theme) {
   // Live has its own kind; a text field makes the trackpad rest
   r.app->arrangement()->livePlay().setOn(true, 0);
   r.sys->look();
+  check(heard("radio bt stage"), "Live: an unused Bluetooth is off");
   check(r.sys->onStage() && told().to[FN_PAD].accel == FN_ACCEL_TWO, "Live: two speeds");
   r.app->arrangement()->livePlay().setOn(false, 0);
   r.sys->look();
@@ -342,7 +348,7 @@ void input(const std::string& out, const std::string& theme) {
   // the page
   size_t tab = 0;
   for (size_t i = 0; i < frame::settingsSchema().size(); ++i) if (frame::settingsSchema()[i].id == "system") tab = i;
-  for (int page = 0; page < 3; ++page) {
+  for (int page : {0, 1, 3}) {
     P.run["settings.page." + std::to_string(tab)] = page;
     ui::View* w = frame::openSettings(r.app->ui(), P, {}, "system");
     r.settle();
@@ -373,6 +379,30 @@ void input(const std::string& out, const std::string& theme) {
     r.app->ui().closeLayer(w);
     r.settle();
   }
+  // Wi-Fi, Bluetooth and the lock
+  setenv("XDG_RUNTIME_DIR", r.base.c_str(), 1);
+  P.run["settings.page." + std::to_string(tab)] = 2;
+  ui::View* w = frame::openSettings(r.app->ui(), P, {}, "system");
+  check(r.until([&] { return r.find("Magic Keyboard") != nullptr; }, 4), "the page shows what is near");
+  r.png("in-wireless");
+  os::Radio& radio = r.sys->radio();
+  radio.join("Stage", "night train");
+  check(got(r.base / "fortuan.pass") == "night train" && heard("radio wifi join Stage") && got(r.base / "told").find("night train") == std::string::npos, "a password goes through a file, never through a command");
+  put(r.base / "radio.bt.pair", R"({"wifi":{"there":true,"on":false,"list":[]},"bt":{"there":true,"on":true,"list":[]},"err":"","code":"481516"})");
+  radio.ask({"bt", "pair", "AA:00:00:00:00:01"});
+  check(r.until([&] { return got(r.base / "told").find("radio bt wait") != std::string::npos; }, 4) && r.until([&] { return !radio.busy(); }, 4) && radio.code().empty(), "a code is shown until the keyboard has answered");
+  put(r.base / "radio.wifi.join", R"({"wifi":{"there":true,"on":true,"list":[]},"bt":{"there":true,"on":false,"list":[]},"err":"Wrong password"})");
+  radio.join("Stage", "wrong");
+  check(r.until([&] { return radio.says() == "Wrong password"; }, 4), "what went wrong is said");
+  r.app->ui().closeLayer(w);
+  r.settle();
+  check(radio.onChange.empty(), "a closed page asks nothing");
+  r.app->frame().cmds.run("sys.lock");
+  check(heard("lock set words") && r.until([&] { return radio.locks(); }, 4), "lock without a password: one is chosen first");
+  r.app->frame().cmds.run("sys.lock");
+  check(heard("lock "), "and then it locks");
+  r.app->frame().cmds.run("sys.lockForget");
+  check(r.until([&] { return !radio.locks(); }, 4), "and it can be taken away");
   // the glide after a flick
   platform::Glide g;
   double t = 1, way = 0;

@@ -45,7 +45,7 @@ const std::vector<Folder>& folders() {
   static const std::vector<Folder> F = [] {
     const std::string h = env("HOME") + "/";
     return std::vector<Folder>{{"songs", "Songs", h + "Songs", "note"}, {"samples", "Samples", h + "Samples", "wave"}, {"recordings", "Recordings", h + "Recordings", "record"},
-                               {"exports", "Exports", h + "Exports", "export"}, {"plugins", "Plug-ins", h + "Plug-ins", "plug"}};
+                               {"exports", "Exports", h + "Exports", "export"}, {"pictures", "Pictures", h + "Pictures", "gallery"}, {"plugins", "Plug-ins", h + "Plug-ins", "plug"}};
   }();
   return F;
 }

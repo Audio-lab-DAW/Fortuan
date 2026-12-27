@@ -16,6 +16,7 @@
 #include "arrange/arrange.h"
 #include "core/app_core.h"
 #include "frame/settings.h"
+#include "os/radio.h"
 #include "os/system.h"
 #include "platform/linux/main_thread.h"
 
@@ -70,6 +71,7 @@ Input::Input(System& s) : fSys(s), fP(s.app.frame().prefs) {
   write();
   fObs = fP.observe([this](const std::string& id) { if (id.rfind("sys.", 0) == 0) changed(id); });
 }
+Radio& Input::radio() { return fSys.radio(); }
 Input::~Input() {
   fP.unobserve(fObs);
   frame::settingLive().erase("sys.doubled");
@@ -88,6 +90,7 @@ void Input::readSystem() {
     if (const size_t e = l.find('='); e != std::string::npos && l[0] != '#') m[l.substr(0, e)] = l.substr(e + 1);
   if (!m["KEYBOARD"].empty()) fP.define("sys.layout", Json(m["KEYBOARD"] + (m["KEYBOARD_VARIANT"].empty() ? "" : ":" + m["KEYBOARD_VARIANT"])));
   if (!m["TIMEZONE"].empty()) fP.define("sys.zone", Json(m["TIMEZONE"]));
+  if (!m["WIFI"].empty()) fP.define("sys.wifiStart", Json(m["WIFI"] == "on"));
   if (!m["FANS"].empty()) fP.define("sys.fans", Json(m["FANS"]));
 }
 
@@ -128,6 +131,7 @@ void Input::look() {
     return v && v->typing();
   }();
   if (live == fLive && typing == fTyping) return;
+  if (live != fLive) fSys.radio().stage(live);
   fLive = live;
   fTyping = typing;
   write();
@@ -139,6 +143,7 @@ void Input::changed(const std::string& id) {
   keepSoon();
   if (id == "sys.grab") say("TOUCH_GRAB", fP.flag(id) ? "on" : "off");  // which number of fingers changes the desktop
   else if (id == "sys.zone") say("TIMEZONE", fP.text(id));
+  else if (id == "sys.wifiStart") say("WIFI", fP.flag(id) ? "on" : "off");
   else if (id == "sys.fans") say("FANS", fP.text(id));
   else if (id == "sys.layout") {
     const std::string v = fP.text(id);
