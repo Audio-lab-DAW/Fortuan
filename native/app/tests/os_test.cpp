@@ -171,8 +171,7 @@ struct Rig {
   }
 };
 
-void run(const std::string& out, const std::string& theme) {
-  Rig r(out, theme);
+void run(Rig& r) {
   // ---- the ready-made folders
   for (const char* f : {"Songs", "Samples", "Recordings", "Exports", "Plug-ins"}) check(fs::is_directory(r.home / f), std::string("ready-made folder ") + f);
   check(fs::equivalent(r.home / ".vst3", r.home / "Plug-ins") && fs::equivalent(r.home / ".clap", r.home / "Plug-ins"), "plug-ins are looked for in Plug-ins");
@@ -304,13 +303,20 @@ void run(const std::string& out, const std::string& theme) {
   check(r.says("You can pull out TOUR now") && got(r.base / "asked") == "eject sdb1\n", "a drive is closed before it is pulled out");
   check(r.until([&] { return R->dir().empty(); }), "its side is empty then");
   r.png("10-no-drive");
+  os::openFiles(*r.sys);  // closes them
+  r.settle();
 }
 // the web (os/web.cpp): its button, its sound beside the song, Play, Live, downloads
-void web(const std::string& out, const std::string& theme) {
-  Rig r(out + "/web", theme);
+void web(Rig& r) {
   ui::ArrangeScreen* A = r.app->arrangement();
   auto asked = [&] { return got(r.base / "web"); };
-  auto button = [&] { ui::View* v = r.find("Web: videos", true); return v ? SkPoint{v->winRect().centerX(), v->winRect().centerY()} : SkPoint{-1, -1}; };
+  std::function<ui::View*(ui::View*)> tipped = [&](ui::View* v) -> ui::View* {
+    if (v->hidden()) return nullptr;
+    if (v->tip.rfind("Web: ", 0) == 0) return v;
+    for (auto& k : v->children()) if (ui::View* x = tipped(k.get())) return x;
+    return nullptr;
+  };
+  auto button = [&] { ui::View* v = tipped(r.app->ui().root()); return v ? SkPoint{v->winRect().centerX(), v->winRect().centerY()} : SkPoint{-1, -1}; };
   al::WebIn& in = al::WebIn::get();
   check(button().x() > 0, "the Web button stands in the top bar");
   check(fs::is_fifo(r.base / "user/fortuan-web/sound"), "the pipe for the web's sound is there before the web is");
@@ -384,8 +390,9 @@ int main(int argc, char** argv) {
     else if (!std::strcmp(argv[i], "--theme")) theme = argv[++i];
   }
   fs::create_directories(out);
-  run(out, theme);
-  web(out, theme);
+  Rig r(out, theme);
+  run(r);
+  web(r);
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   std::fflush(nullptr);
   _exit(gFails ? 1 : 0);
