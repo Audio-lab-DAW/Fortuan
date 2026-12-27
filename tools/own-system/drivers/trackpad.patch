@@ -1,0 +1,438 @@
+--- a/applespi.c
++++ b/applespi.c
+@@ -50,9 +50,14 @@
+ #include <linux/input/mt.h>
+ #include <linux/ktime.h>
+ #include <linux/leds.h>
++#include <linux/math64.h>
++#include <linux/miscdevice.h>
+ #include <linux/module.h>
++#include <linux/poll.h>
++#include <linux/slab.h>
+ #include <linux/spinlock.h>
+ #include <linux/spi/spi.h>
++#include <linux/uaccess.h>
+ #include <linux/wait.h>
+ #include <linux/workqueue.h>
+ 
+@@ -140,6 +145,67 @@
+ #define ACTUATOR_PLAY_REPORT	0x53
+ #define ACTUATOR_MODE_REPORT	0x21
+ 
++/*
++ * Fortuan's part: /dev/fortuan-touch, for one program that plays the trackpad.
++ * Reading gives every report of the trackpad with each finger's place and
++ * pressure. The input device does not carry the pressure on purpose: libinput
++ * takes a firmly pressed finger for a palm. Writing plays one tap.
++ */
++#define FT_FINGERS		11
++#define FT_FRAMES		64	/* half a second */
++
++struct ft_finger {
++	__u16	slot;		/* the same number as on the input device */
++	__u16	x, y;		/* 0 to 65535, from the left and from the top */
++	__u16	pressure;	/* about 128 is the trackpad's own click */
++	__u16	size;		/* touch area, major axis */
++	__u16	spare;
++};
++
++struct ft_frame {
++	__u64	ns;		/* CLOCK_MONOTONIC */
++	__u32	number;		/* counts up, a gap means lost frames */
++	__u8	fingers;
++	__u8	clicked;
++	__u8	motor;		/* 1: taps can be felt */
++	__u8	spare;
++	struct ft_finger finger[FT_FINGERS];
++	__u32	spare2;
++};
++static_assert(sizeof(struct ft_frame) == 152);
++
++/* what is written: kind, strength, softness, 0 */
++#define FT_TICK			0	/* a light tick */
++#define FT_CLICK		1	/* a full click */
++#define FT_OWN_CLICKS		2	/* strength 0: the driver's own clicks rest until the file is closed; 1: they are back */
++
++struct applespi_data;
++
++static struct {
++	struct mutex		mutex;	/* applespi: set and cleared under it */
++	struct applespi_data	*applespi;
++	spinlock_t		lock;	/* the frames */
++	struct ft_frame		frame[FT_FRAMES];
++	u32			next;
++	wait_queue_head_t	wait;
++	atomic_t		quiet;	/* open files that switched the own clicks off */
++} ft = {
++	.mutex	= __MUTEX_INITIALIZER(ft.mutex),
++	.lock	= __SPIN_LOCK_UNLOCKED(ft.lock),
++	.wait	= __WAIT_QUEUE_HEAD_INITIALIZER(ft.wait),
++};
++
++struct ft_file {
++	u32	next;
++	bool	quiet;
++};
++
++struct ft_tap {
++	u8	kind;
++	u8	strength;
++	u8	softness;
++};
++
+ static char touchpad_dimensions[40];
+ module_param_string(touchpad_dimensions, touchpad_dimensions,
+ 		    sizeof(touchpad_dimensions), 0444);
+@@ -442,10 +508,10 @@
+ 	bool				want_act_mode_cmd;
+ 	bool				act_probed;
+ 	bool				have_actuator;
+-	bool				want_hap_press;
+-	bool				want_hap_release;
++	bool				want_tap;
++	struct ft_tap			tap;		/* the next one */
++	struct ft_tap			tap_sent;	/* the last one */
+ 	bool				last_clicked;
+-	bool				hap_sent_press;
+ 	bool				hap_retried;
+ 	bool				want_cl_led_on;
+ 	bool				have_cl_led_on;
+@@ -898,17 +964,13 @@
+ 		message->data[1] = 0x01;
+ 		msg_len = 2 + 2;	/* report + crc16 */
+ 
+-	/* Force Touch actuator: click on press, lighter tick on release */
+-	} else if (applespi->want_hap_press || applespi->want_hap_release) {
++	/* Force Touch actuator: a click or a lighter tick */
++	} else if (applespi->want_tap) {
+ 		static const u8 click_wave[] = { 0x03, 0x02, 0x22, 0x48, 0x49, 0x01, 0x04,
+ 						 0x60, 0x17, 0x2d, 0x03, 0x02, 0x18, 0x32, 0x1e };
+-		bool press = applespi->want_hap_press;
+ 
+-		if (press)
+-			applespi->want_hap_press = false;
+-		else
+-			applespi->want_hap_release = false;
+-		applespi->hap_sent_press = press;
++		applespi->want_tap = false;
++		applespi->tap_sent = applespi->tap;
+ 		applespi->cmd_evt_type = ET_CMD_TP_INI;
+ 
+ 		device = PACKET_DEV_ACTUATOR;
+@@ -916,10 +978,10 @@
+ 		message->type = cpu_to_le16(0x0051 | (ACTUATOR_PLAY_REPORT << 8));
+ 		message->data[0] = ACTUATOR_PLAY_REPORT;
+ 		message->data[1] = 0x01;
+-		message->data[2] = haptic_strength;
+-		message->data[3] = haptic_softness;
++		message->data[2] = applespi->tap_sent.strength;
++		message->data[3] = applespi->tap_sent.softness;
+ 		msg_len = 4;
+-		if (press) {
++		if (applespi->tap_sent.kind == FT_CLICK) {
+ 			memcpy(&message->data[4], click_wave, sizeof(click_wave));
+ 			msg_len += sizeof(click_wave);
+ 		}
+@@ -996,6 +1058,18 @@
+ 	return 0;
+ }
+ 
++/* One tap waits at most: of two that come while the line is busy, the stronger one stays. */
++static void applespi_tap(struct applespi_data *applespi, u8 kind, u8 strength, u8 softness)
++{
++	guard(spinlock_irqsave)(&applespi->cmd_msg_lock);
++
++	if (!applespi->want_tap || kind > applespi->tap.kind ||
++	    (kind == applespi->tap.kind && strength > applespi->tap.strength))
++		applespi->tap = (struct ft_tap){ kind, strength, softness };
++	applespi->want_tap = true;
++	applespi_send_cmd_msg(applespi);
++}
++
+ static void applespi_init(struct applespi_data *applespi, bool is_resume)
+ {
+ 	guard(spinlock_irqsave)(&applespi->cmd_msg_lock);
+@@ -1126,6 +1200,148 @@
+ 	input_report_abs(input, ABS_MT_POSITION_Y, pos->y);
+ }
+ 
++static u16 ft_scale(int v, int from, int to)
++{
++	return to > from ? div_u64((u64)(clamp(v, from, to) - from) * 65535, to - from) : 0;
++}
++
++/* the fingers, as they were just given their slots */
++static void ft_report(struct applespi_data *applespi, const struct touchpad_protocol *t, bool clicked)
++{
++	const struct applespi_tp_info *in = &applespi->tp_info;
++	struct ft_frame *o;
++	int i, n = 0;
++
++	scoped_guard(spinlock_irqsave, &ft.lock) {
++		o = &ft.frame[ft.next % FT_FRAMES];
++		memset(o, 0, sizeof(*o));
++		o->ns = ktime_get_ns();
++		o->number = ft.next;
++		o->clicked = clicked;
++		o->motor = applespi->have_actuator;
++		for (i = 0; i < t->number_of_fingers && n < FT_FINGERS; i++) {
++			const struct tp_finger *f = &t->fingers[i];
++
++			if (le16_to_int(f->touch_major) == 0)
++				continue;
++			o->finger[n].slot = applespi->slots[n];
++			o->finger[n].x = ft_scale(applespi->pos[n].x, in->x_min, in->x_max);
++			o->finger[n].y = ft_scale(applespi->pos[n].y, in->y_min, in->y_max);
++			o->finger[n].pressure = max(le16_to_int(f->pressure), 0);
++			o->finger[n].size = max(le16_to_int(f->touch_major), 0);
++			n++;
++		}
++		o->fingers = n;
++		ft.next++;
++	}
++	wake_up_interruptible(&ft.wait);
++}
++
++static int ft_open(struct inode *inode, struct file *file)
++{
++	struct ft_file *me = kzalloc(sizeof(*me), GFP_KERNEL);
++
++	if (!me)
++		return -ENOMEM;
++	scoped_guard(spinlock_irqsave, &ft.lock)
++		me->next = ft.next;
++	file->private_data = me;
++	return nonseekable_open(inode, file);
++}
++
++static void ft_quiet(struct ft_file *me, bool quiet)
++{
++	if (me->quiet == quiet)
++		return;
++	me->quiet = quiet;
++	atomic_add(quiet ? 1 : -1, &ft.quiet);
++}
++
++static int ft_release(struct inode *inode, struct file *file)
++{
++	ft_quiet(file->private_data, false);	/* also when the program ended badly */
++	kfree(file->private_data);
++	return 0;
++}
++
++static ssize_t ft_read(struct file *file, char __user *buf, size_t len, loff_t *off)
++{
++	struct ft_file *me = file->private_data;
++	struct ft_frame one;
++	size_t done = 0;
++	int sts;
++
++	if (len < sizeof(one))
++		return -EINVAL;
++	if (READ_ONCE(ft.next) == me->next) {
++		if (file->f_flags & O_NONBLOCK)
++			return -EAGAIN;
++		sts = wait_event_interruptible(ft.wait, READ_ONCE(ft.next) != me->next);
++		if (sts)
++			return sts;
++	}
++	while (len - done >= sizeof(one)) {
++		scoped_guard(spinlock_irqsave, &ft.lock) {
++			if (ft.next == me->next)
++				return done;
++			if (ft.next - me->next > FT_FRAMES)
++				me->next = ft.next - FT_FRAMES;
++			one = ft.frame[me->next % FT_FRAMES];
++		}
++		if (copy_to_user(buf + done, &one, sizeof(one)))
++			return done ? done : -EFAULT;
++		me->next++;
++		done += sizeof(one);
++	}
++	return done;
++}
++
++static __poll_t ft_poll(struct file *file, poll_table *wait)
++{
++	struct ft_file *me = file->private_data;
++
++	poll_wait(file, &ft.wait, wait);
++	return EPOLLOUT | EPOLLWRNORM |
++	       (READ_ONCE(ft.next) != me->next ? EPOLLIN | EPOLLRDNORM : 0);
++}
++
++static ssize_t ft_write(struct file *file, const char __user *buf, size_t len, loff_t *off)
++{
++	u8 c[4];
++
++	if (len != sizeof(c))
++		return -EINVAL;
++	if (copy_from_user(c, buf, sizeof(c)))
++		return -EFAULT;
++
++	guard(mutex)(&ft.mutex);
++	if (c[0] == FT_OWN_CLICKS) {
++		ft_quiet(file->private_data, !c[1]);
++		return len;
++	}
++	if (c[0] > FT_CLICK)
++		return -EINVAL;
++	if (!ft.applespi || !ft.applespi->have_actuator)
++		return -ENODEV;
++	applespi_tap(ft.applespi, c[0], c[1], c[2]);
++	return len;
++}
++
++static const struct file_operations ft_fops = {
++	.owner = THIS_MODULE,
++	.open = ft_open,
++	.release = ft_release,
++	.read = ft_read,
++	.write = ft_write,
++	.poll = ft_poll,
++};
++
++static struct miscdevice ft_device = {
++	.minor = MISC_DYNAMIC_MINOR,
++	.name = "fortuan-touch",
++	.fops = &ft_fops,
++};
++
+ static void report_tp_state(struct applespi_data *applespi,
+ 			    struct touchpad_protocol *t)
+ {
+@@ -1188,17 +1404,14 @@
+ 	}
+ 
+ 	input_report_key(input, BTN_LEFT, clicked);
++	ft_report(applespi, t, clicked);
+ 
+ 	if (clicked != applespi->last_clicked) {
+ 		applespi->last_clicked = clicked;
+-		if (haptic && applespi->have_actuator) {
+-			guard(spinlock_irqsave)(&applespi->cmd_msg_lock);
+-			if (applespi->last_clicked)
+-				applespi->want_hap_press = true;
+-			else if (haptic_release)
+-				applespi->want_hap_release = true;
+-			applespi_send_cmd_msg(applespi);
+-		}
++		if (haptic && applespi->have_actuator && !atomic_read(&ft.quiet) &&
++		    (clicked || haptic_release))
++			applespi_tap(applespi, clicked ? FT_CLICK : FT_TICK,
++				     haptic_strength, haptic_softness);
+ 	}
+ 
+ 	input_sync(input);
+@@ -1510,10 +1723,9 @@
+ 		if (message->zero == 0x02 && !applespi->hap_retried) {
+ 			applespi->hap_retried = true;
+ 			applespi->want_act_mode_cmd = true;
+-			if (applespi->hap_sent_press)
+-				applespi->want_hap_press = true;
+-			else
+-				applespi->want_hap_release = true;
++			if (!applespi->want_tap)
++				applespi->tap = applespi->tap_sent;
++			applespi->want_tap = true;
+ 		} else {
+ 			applespi->hap_retried = false;
+ 		}
+@@ -1994,6 +2206,9 @@
+ 	debugfs_create_file("tp_dim", 0400, applespi->debugfs_root, applespi,
+ 			    &applespi_tp_dim_fops);
+ 
++	scoped_guard(mutex, &ft.mutex)
++		ft.applespi = applespi;
++
+ 	return 0;
+ }
+ 
+@@ -2002,16 +2217,17 @@
+ 	guard(spinlock_irqsave)(&applespi->cmd_msg_lock);
+ 
+ 	applespi->drain = true;
+-	wait_event_lock_irq(applespi->drain_complete, !applespi->write_active,
+-			    applespi->cmd_msg_lock);
++	/* a trackpad that never answers must not hang the way back to the kernel's own driver; the transfer itself is long over */
++	wait_event_lock_irq_timeout(applespi->drain_complete, !applespi->write_active,
++				    applespi->cmd_msg_lock, 2 * HZ);
+ }
+ 
+ static void applespi_drain_reads(struct applespi_data *applespi)
+ {
+ 	guard(spinlock_irqsave)(&applespi->cmd_msg_lock);
+ 
+-	wait_event_lock_irq(applespi->drain_complete, !applespi->read_active,
+-			    applespi->cmd_msg_lock);
++	wait_event_lock_irq_timeout(applespi->drain_complete, !applespi->read_active,
++				    applespi->cmd_msg_lock, 2 * HZ);
+ 
+ 	applespi->suspended = true;
+ }
+@@ -2020,6 +2236,9 @@
+ {
+ 	struct applespi_data *applespi = spi_get_drvdata(spi);
+ 
++	scoped_guard(mutex, &ft.mutex)
++		ft.applespi = NULL;
++
+ 	applespi_drain_writes(applespi);
+ 
+ 	acpi_disable_gpe(NULL, applespi->gpe);
+@@ -2028,6 +2247,7 @@
+ 
+ 	applespi_drain_reads(applespi);
+ 
++	cancel_work_sync(&applespi->work);
+ 	debugfs_remove_recursive(applespi->debugfs_root);
+ }
+ 
+@@ -2113,7 +2333,7 @@
+ 	{ "APP000D", 0 },
+ 	{ }
+ };
+-MODULE_DEVICE_TABLE(acpi, applespi_acpi_match);
++/* no MODULE_DEVICE_TABLE: the kernel's own applespi is the one that comes by itself, fortuan-system/trackpad puts this one in its place */
+ 
+ static const struct dev_pm_ops applespi_pm_ops = {
+ 	SYSTEM_SLEEP_PM_OPS(applespi_suspend, applespi_resume)
+@@ -2122,7 +2342,7 @@
+ 
+ static struct spi_driver applespi_driver = {
+ 	.driver		= {
+-		.name			= "applespi",
++		.name			= "applespi-tap",
+ 		.acpi_match_table	= applespi_acpi_match,
+ 		.pm			= pm_sleep_ptr(&applespi_pm_ops),
+ 	},
+@@ -2131,9 +2351,27 @@
+ 	.shutdown	= applespi_shutdown,
+ };
+ 
+-module_spi_driver(applespi_driver)
++static int __init applespi_tap_init(void)
++{
++	int sts = misc_register(&ft_device);
++
++	if (sts)
++		return sts;
++	sts = spi_register_driver(&applespi_driver);
++	if (sts)
++		misc_deregister(&ft_device);
++	return sts;
++}
++module_init(applespi_tap_init);
++
++static void __exit applespi_tap_exit(void)
++{
++	spi_unregister_driver(&applespi_driver);
++	misc_deregister(&ft_device);
++}
++module_exit(applespi_tap_exit);
+ 
+ MODULE_LICENSE("GPL v2");
+-MODULE_DESCRIPTION("MacBook(Pro) SPI Keyboard/Touchpad driver");
++MODULE_DESCRIPTION("MacBook(Pro) SPI Keyboard/Touchpad driver with taps and pressure (Fortuan)");
+ MODULE_AUTHOR("Federico Lorenzi");
+ MODULE_AUTHOR("Ronald Tschalär");

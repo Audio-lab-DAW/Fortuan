@@ -454,6 +454,7 @@ std::vector<SettingTab> build() {
     S("sys.padSpeed", "Speed", 50, 0, 100, 1, "", "How far pointer goes", "trackpad pointer mouse sensitivity tracking"),
     T("sys.padAccel", "Acceleration", true, "Further when your finger is quick", "trackpad pointer"),
     T("sys.tap", "Tap to click", true, "", "trackpad"),
+    T("sys.taps", "Trackpad taps back", true, "You feel each click of a MacBook's own trackpad", "haptic feedback force touch vibrate click"),
     T("sys.grab", "Three fingers grab", false, "Moves windows, clips and text. Desktops then change with four fingers", "trackpad drag gesture"),
     T("sys.palm", "Rests while you type a name", true, "Not while keys play notes", "trackpad palm typing"),
     H("Mouse"),

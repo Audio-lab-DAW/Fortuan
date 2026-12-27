@@ -2,6 +2,8 @@
 SUBSYSTEM=="sound", KERNEL=="card*", ACTION=="add|change|remove", TAG+="systemd", RUN+="/usr/bin/systemctl --no-block restart fortuan-sound.service"
 # fortuan-awake turns the picture of a closed MacBook dark
 SUBSYSTEM=="backlight", ACTION=="add", RUN+="/usr/bin/chgrp video $sys$devpath/brightness", RUN+="/usr/bin/chmod g+w $sys$devpath/brightness"
+# The trackpad's taps and pressure, for Fortuan (docs/native-ui/own-system-settings.md)
+SUBSYSTEM=="misc", KERNEL=="fortuan-touch", GROUP="input", MODE="0660"
 # Sound and MIDI over USB are never switched to saving
 SUBSYSTEM=="usb", ACTION=="add", TEST=="power/control", ATTR{power/control}="on"
 # A drive: fortuan-system/drives looks at every part once and decides whether it may be opened

@@ -523,6 +523,7 @@ void input(const std::string& out, const std::string& theme) {
   check(heard("keep"), "and is kept a moment later");
   P.set("sys.grab", frame::Json(true));
   check(told().grab == 1 && heard("put TOUCH_GRAB on"), "three fingers grab, and the desktops hear of it");
+  P.set("sys.taps", frame::Json(false)); check(heard("put TRACKPAD_TAPS off"), "the trackpad's taps");
   P.set("sys.fans", frame::Json("quiet")); check(heard("put FANS quiet"), "fans");
   P.set("sys.zone", frame::Json("Europe/Brussels")); check(heard("put TIMEZONE Europe/Brussels"), "time zone");
   P.set("sys.repeatRate", frame::Json(40.0)); check(heard("put KEY_REPEAT 400,40"), "key repeat");

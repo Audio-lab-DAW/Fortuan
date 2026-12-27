@@ -30,6 +30,17 @@ Fortuan OS has no desktop, so what a computer's own settings are elsewhere is a 
 - Look, colour, edge, what is around it, finding and hiding (page "Pointer look"): pointers.md.
 
 
+## Trackpad taps (`trackpad`, `drivers/trackpad.patch`)
+The kernel's own driver leaves out the trackpad's motor, so a press gives no click, and the pressure. Ours is that driver with both
+(applespi-haptic, changed). The keyboard runs through the same driver, hence the careful change-over: see the head of
+`fortuan-system/trackpad`. TRACKPAD_TAPS=off (Settings) keeps the kernel's own from the next start on, and the taps rest at once.
+- `/dev/fortuan-touch` (group input), described at the top of the patch. Read: a frame of 152 bytes for every report, up to 11 fingers
+  with slot, place (0 to 65535), pressure (about 128 is a click) and size. Write 4 bytes: kind (0 tick, 1 click), strength, softness, 0;
+  kind 2 with strength 0 lets the driver's own clicks rest until the file is closed, also by a crash.
+- The pressure is not on the input device on purpose: libinput takes a firm finger for a palm then.
+- There is one motor: every finger feels the same tap. Of two taps that come at once the stronger one is played.
+- How fast the taps may follow each other on the 2017 MacBook, and how they feel, is not known yet.
+
 ## Double letters
 A worn or dirty butterfly key opens and closes twice. Two signs: the same key again within 40 ms of its last press (the rule of
 Unshaky, MIT; its idea, not its code), or within 20 ms of being let go. Such a press and its release never reach X. Off by default;

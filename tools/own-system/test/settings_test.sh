@@ -18,6 +18,9 @@ $S put TIMEZONE America/New_York; check "$(line TIMEZONE) $(readlink "$W/etc/loc
 printf '#!/bin/sh\necho "$1" >> "$0.told"; [ -e "$0.no" ] || exit 0; echo "This battery does not take a limit"; exit 1\n' > "$W/tools/fortuan-battery"; chmod +x "$W/tools/fortuan-battery"
 $S put BATTERY_CARE on; check "$(line BATTERY_CARE) $(cat "$W/tools/fortuan-battery.told")" "on on" "battery care: the chip is told"
 $S put BATTERY_CARE off; touch "$W/tools/fortuan-battery.no"; check "$($S put BATTERY_CARE on 2>&1) $? $(line BATTERY_CARE)" "This battery does not take a limit 1 off" "a battery that can't: said, and it stays off"
+mkdir -p "$W/sys/module/applespi_tap/parameters"; h=$W/sys/module/applespi_tap/parameters/haptic; echo 1 > "$h"
+$S put TRACKPAD_TAPS off; check "$(line TRACKPAD_TAPS) $(cat "$h")" "off 0" "the trackpad's taps: off at once"
+$S put TRACKPAD_TAPS on; check "$(line TRACKPAD_TAPS) $(cat "$h")" "on 1" "and on"
 $S put KEYBOARD ch:fr_mac; check "$(line KEYBOARD) $(line KEYBOARD_VARIANT)" "ch fr_mac" "a keyboard with a variant"
 $S put KEYBOARD be; check "$(line KEYBOARD)|$(line KEYBOARD_VARIANT)" "be|" "and one without"
 for x in 'KEYBOARD us;reboot' 'TIMEZONE ../../etc/shadow' 'DPI 5' 'FANS off' 'TOUCH_GRAB $(id)'; do $S put ${x%% *} "${x#* }" 2>/dev/null; check $? 1 "refused: $x"; done

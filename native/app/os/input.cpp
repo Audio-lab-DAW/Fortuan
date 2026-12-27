@@ -95,6 +95,7 @@ void Input::readSystem() {
   if (!m["TIMEZONE"].empty()) fP.define("sys.zone", Json(m["TIMEZONE"]));
   if (!m["WIFI"].empty()) fP.define("sys.wifiStart", Json(m["WIFI"] == "on"));
   if (!m["BATTERY_CARE"].empty()) fP.define("sys.batteryCare", Json(m["BATTERY_CARE"] == "on"));
+  if (!m["TRACKPAD_TAPS"].empty()) fP.define("sys.taps", Json(m["TRACKPAD_TAPS"] == "on"));  // a start that ended badly switches it off
   if (!m["POINTER"].empty()) fP.define("sys.pointer", Json(m["POINTER"]));
   if (!m["FANS"].empty()) fP.define("sys.fans", Json(m["FANS"]));
 }
@@ -150,6 +151,7 @@ void Input::changed(const std::string& id) {
   else if (id == "sys.zone") say("TIMEZONE", fP.text(id));
   else if (id == "sys.wifiStart") say("WIFI", fP.flag(id) ? "on" : "off");
   else if (id == "sys.batteryCare") say("BATTERY_CARE", fP.flag(id) ? "on" : "off");
+  else if (id == "sys.taps") say("TRACKPAD_TAPS", fP.flag(id) ? "on" : "off");
   else if (id == "sys.pointer") say("POINTER", fP.text(id));
   else if (id.rfind("sys.look", 0) == 0) pointerSoon();
   else if (id == "sys.fans") say("FANS", fP.text(id));

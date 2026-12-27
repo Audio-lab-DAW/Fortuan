@@ -85,7 +85,7 @@ chroot "$R" systemctl mask -q sleep.target suspend.target hibernate.target hybri
 chroot "$R" systemctl mask -q smbd.service nmbd.service samba-ad-dc.service winbind.service 2>/dev/null || true
 chroot "$R" systemctl disable -q avahi-daemon.service avahi-daemon.socket
 chroot "$R" systemctl disable -q bluetooth.service bluealsa.service bluealsa-aplay.service   # `radio` starts them when Bluetooth is switched on
-chroot "$R" systemctl enable -q fortuan-pace.service fortuan-good.service fortuan-starting.service fortuan-session.service fortuan-prepare.service fortuan-fans.path fortuan-report.service fortuan-check.service fortuan-wifi.service NetworkManager.service systemd-timesyncd.service
+chroot "$R" systemctl enable -q fortuan-trackpad.service fortuan-pace.service fortuan-good.service fortuan-starting.service fortuan-session.service fortuan-prepare.service fortuan-fans.path fortuan-report.service fortuan-check.service fortuan-wifi.service NetworkManager.service systemd-timesyncd.service
 chroot "$R" systemctl set-default -q multi-user.target
 # the first moments take the theme from this alternative, not from plymouthd.conf: without it they show a plain spinner
 T=/usr/share/plymouth/themes; chroot "$R" update-alternatives --quiet --install $T/default.plymouth default.plymouth $T/fortuan/fortuan.plymouth 900

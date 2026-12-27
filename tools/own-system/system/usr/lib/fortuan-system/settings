@@ -23,7 +23,7 @@ put)
     TOUCH_GRAB) [[ "$v" =~ ^(on|off)$ ]] || no "on or off" ;;
     POINTER) [[ "$v" =~ ^(100|150|200|300)$ ]] || no "100, 150, 200 or 300" ;;
     FANS) [[ "$v" =~ ^(quiet|normal|high)$ ]] || no "quiet, normal or high" ;;
-    WIFI|BLUETOOTH|BATTERY_CARE) [[ "$v" =~ ^(on|off)$ ]] || no "on or off" ;;   # what the next start does (session, radio)
+    WIFI|BLUETOOTH|BATTERY_CARE|TRACKPAD_TAPS) [[ "$v" =~ ^(on|off)$ ]] || no "on or off" ;;   # what the next start does (session, radio, trackpad)
     TIMEZONE) [[ "$v" =~ ^[A-Za-z0-9_+/-]{1,60}$ ]] && [ -f "/usr/share/zoneinfo/$v" ] || no "No such place" ;;
     *) no "Not a setting" ;;
   esac
@@ -35,6 +35,8 @@ put)
     case "$v" in *:*) keepline KEYBOARD_VARIANT "${v#*:}" ;; *) keepline KEYBOARD_VARIANT "" ;; esac
   else keepline "$k" "$v"; fi || no "It could not be written"
   case "$k" in
+    # at once where the driver with taps runs already; otherwise the next start changes over (trackpad)
+    TRACKPAD_TAPS) h=${FORTUAN_SYS:-/sys}/module/applespi_tap/parameters/haptic; [ ! -e "$h" ] || { [ "$v" = on ] && echo 1 || echo 0; } > "$h" ;;
     TIMEZONE) zone "$v" ;;
     FANS)   # quiet is also a cooler processor (fortuan-pace, docs/native-ui/own-system-settings.md); PACE=full, set by hand, stays
       pace=$(sed -n 's/^PACE=//p' "$D/settings.env" | tail -1)
