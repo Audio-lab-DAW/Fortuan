@@ -620,6 +620,7 @@ AnalyserView::AnalyserView(Analysers& a, std::shared_ptr<AnaState> st) : fA(a), 
   clips = true;
   if (floating()) {
     width(s.w); height(s.h);
+    stays = true;  // Escape: see key()
     screen = true;  // it lies half see-through over anything: dark also in a light theme, or its writing could not be read
     setGlass(glassIdOf("Analyser"));
     cursor = Cursor::Move;
@@ -830,7 +831,7 @@ bool AnalyserView::tick(double t) {
 }
 
 bool AnalyserView::key(const KeyEvent& e) {
-  if (!e.down || e.key != Key::Escape || !floating()) return false;
+  if (!e.down || e.key != Key::Escape || !floating() || fA.byItself()) return false;  // one that came by itself takes no key from the EQ
   fA.close(fId);
   return true;
 }

@@ -566,6 +566,10 @@ void ways(Rig& r, ui::ArrangeScreen* A, const std::string& out) {
   check(N.isOpen() && N.byItself() && src() == std::vector<std::string>({"@master", id(1)}), "its Pro EQ selected: the analyser comes with that track beside the Master");
   if (ui::AnalyserView* v = N.view("main")) check(v->shown01() == 0, "quietly, without its row");
   r.png(out + "/ana-eq.png");
+  r.app->key({true, false, Key::Escape, 0});
+  check(N.isOpen() && D->picked().empty(), "Escape lets go of the EQ: the one that came by itself does not take the key");
+  D->pick({"anaeq"});
+  r.frames(5);
   D->pick({"anacomp"});
   r.frames(5);
   check(!N.isOpen(), "another device selected: it leaves");

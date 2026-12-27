@@ -1495,6 +1495,7 @@ void AppCore::evenStep(const std::string& of, double t) {
 // in (a press on its panel). It goes when that EQ is let go: another device, another track, the devices closed.
 void AppCore::analyserWithEq() {
   const bool on = fFrame->prefs.flag("analyser.withEq");
+  if (fEqPress && fUi.menuOpen(fUi.root())) return;  // the press opened a menu: the analyser would lie over it and take its Escape
   ui::View* press = std::exchange(fEqPress, nullptr);
   std::string now, track;
   bool picks = false, here = false;
@@ -2122,7 +2123,7 @@ void AppCore::pointer(const PointerEvent& e) {
   if (fArr && e.kind == PointerEvent::Down) fArr->picLand();  // the zoom into a clip gives way at once
   if (heldPointer) heldPointer(e, false);
   if (!hudPointer(e)) fUi.pointer(e);
-  if (e.kind == PointerEvent::Down && e.button == 0) fEqPress = fUi.captured();
+  if (e.kind == PointerEvent::Down && e.button == 0 && !fUi.menuOpen(fUi.root())) fEqPress = fUi.captured();
   if (heldPointer) heldPointer(e, true);
   if (fArr) fArr->mapPointer(e);
   if (fVersionDue >= 0) { fUi.presentNext(); fHost.requestFrame(); }  // the Time Machine's version is made after a frame
