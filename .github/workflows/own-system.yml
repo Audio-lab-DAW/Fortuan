@@ -88,7 +88,9 @@ jobs:
           echo "Fortuan's package: branch $(cut -d' ' -f3 app.txt), commit $(cut -d' ' -f4 app.txt | cut -c1-8), built $(cut -d' ' -f2 app.txt)" >> "$GITHUB_STEP_SUMMARY"
       - name: Settings > System, without a computer around them
         if: matrix.program == 'stand-in'
-        run: tools/own-system/test/input_test.sh && tools/own-system/test/settings_test.sh
+        run: |
+          tools/own-system/test/input_test.sh && tools/own-system/test/settings_test.sh && tools/own-system/test/radio_test.py
+          sudo apt-get install -y -qq --no-install-recommends xvfb libxtst-dev libcairo2-dev imagemagick fonts-inter > /dev/null && tools/own-system/test/lock_test.sh
       - name: The MacBook's drivers
         run: |
           . tools/own-system/versions.env

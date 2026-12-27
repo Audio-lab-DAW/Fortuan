@@ -59,6 +59,11 @@ wpasupplicant
 systemd-timesyncd
 libcurl4t64
 ca-certificates
+# Bluetooth: only started when it is switched on; bluez-alsa for headphones
+bluez
+bluez-alsa-utils
+rfkill
+libcrypt1   # fortuan-lock
 # Updates
 exfatprogs
 libunwind8   # Wine, when Windows plug-ins are switched on
