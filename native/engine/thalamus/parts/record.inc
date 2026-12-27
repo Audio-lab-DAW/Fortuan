@@ -382,7 +382,7 @@ static std::string roomListenCmd(const Msg& m) {
     });
     return "\"ok\":true,\"on\":true";
 }
-// {"ev":"roomsweep","ok":b,"fault":"silent|quiet|clipped|side","missing":the speaker that is not heard,"through":b,"clear":dB over the noise,"lateMs":...,
+// {"ev":"roomsweep","ok":b,"fault":"silent|quiet|clipped|side|gap","missing":the speaker that is not heard,"through":b,"clear":dB over the noise,"lateMs":...,
 //  "ppm":how far the clocks run apart,"sway":dB the microphone turned itself up,"level":the loudest that came in,"noise":[...],"side":[{"db":[241 levels, 20 Hz to 20 kHz],
 //  "clean":[dB over the noise],"low":the sound below 1.6 kHz as 16 bit in base64,"scale":...,"arriveMs":...,"clear":dB,"dirt":dB},...]}
 static std::string roomSweepCmd(const Msg& m) {
@@ -408,7 +408,7 @@ static std::string roomSweepCmd(const Msg& m) {
         if (!NPW.cancel.load()) {
             say("{\"ev\":\"roomlive\",\"step\":\"work\",\"at\":1}");
             const al::room::Spot s = NPW.measure(); float peak = 0; for (size_t i = 0; i < NPW.have(); i++) peak = std::max(peak, std::fabs(NPW.data()[i]));
-            static const char* why[] = {"", "silent", "quiet", "clipped", "side"}; std::string sides;
+            static const char* why[] = {"", "silent", "quiet", "clipped", "side", "gap"}; std::string sides;
             for (const al::room::Side& x : s.side) {
                 float top = 1e-9f; for (float v : x.low) top = std::max(top, std::fabs(v));
                 std::vector<int16_t> low; for (float v : x.low) low.push_back((int16_t)std::lround(v / top * 32767));

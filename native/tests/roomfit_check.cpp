@@ -115,6 +115,7 @@ int main(int argc, char** argv) {
         check("no microphone is said", measure(std::vector<float>((size_t)(R * 12)), R, plan).fault == Fault::silent && measure({}, R, plan).fault == Fault::silent, 0);
         Ears c; c.gain = 60; std::vector<float> x = hear(home, seat, R, plan, c, 5); for (float& v : x) v = std::clamp(v, -1.f, 1.f); check("too loud is said", measure(x, R, plan).fault == Fault::clipped, 0);
         Setup one = home; one.s[1].gain = 0; check("a speaker that is off is said", measure(hear(one, seat, R, plan, {}, 6), R, plan).fault == Fault::side, 0);
+        for (double ms : {4.0, 60.0, 400.0}) { std::vector<float> g = hear(home, seat, R, plan, {}, 8); const long a = (long)(3.1 * R), n = (long)(ms * R / 1000); g.erase(g.begin() + a, g.begin() + a + n); g.resize(g.size() + (size_t)n); check("a piece of the recording that is lost is said (ms)", measure(g, R, plan).fault == Fault::gap, ms); }
         P aside = seat; aside.x -= .1; const Spot s = measure(hear(home, aside, R, plan, {}, 7), R, plan); check("10 cm to the left is seen as nearer to the left speaker (cm)", s.nearerCm() > 6 && s.nearerCm() < 14, s.nearerCm());
         const Mic m = Mic::read("\"Sens Factor =-1.7dB, SERNO: 1\"\r\n* a note\n20.0\t-3.0\r\n100, 0.5\n1000 0.5 90\n5e3;0,5\n20000\t6.5\n"); check("a microphone's file is read", m.ok() && std::fabs(m.db(20) + 3.5) < .1 && std::fabs(m.db(1000)) < .1 && std::fabs(m.db(20000) - 6) < .1, m.db(20000)); check("and what is no such file is not", !Mic::read("hello\n1 2 3").ok(), 0);
     }

@@ -23,6 +23,7 @@ namespace room {
 constexpr double kLow = 20, kFrom = 16, kPi = 3.14159265358979323846;          // shown from 20 Hz; the sweep begins below that
 constexpr int kPoints = 241;                                                   // 20 Hz to 20 kHz, 24 to an octave
 constexpr double kLowRate = 4000, kLowPre = 0.05;                              // the answer below 1.6 kHz is kept as sound: 0.7 s, 50 ms of it before the arrival
+constexpr double kMostPpm = 250;                                                // no two clocks run further apart: more than that is a lost piece (3 ms are)
 constexpr int kLowLen = 2800, kMostSpeakers = 8;
 inline double pointHz(int i) { return kLow * std::pow(1000.0, i / (double)(kPoints - 1)); }
 inline double pointOf(double hz) { return std::log(std::max(1e-3, hz) / kLow) / std::log(1000.0) * (kPoints - 1); }
@@ -71,7 +72,7 @@ struct Plan {
     }
 };
 
-enum class Fault { none, silent, quiet, clipped, side };                       // nothing came in, too much noise, too loud, one speaker is not heard
+enum class Fault { none, silent, quiet, clipped, side, gap };                  // nothing came in, too much noise, too loud, one speaker is not heard, a piece of the recording is lost
 struct Side {
     std::vector<double> db, clean;                                             // what arrives, as the ear takes it (see measure); dB over the noise
     std::vector<float> low;                                                    // the answer itself below 1.6 kHz, the arrival at kLowPre
@@ -251,7 +252,13 @@ inline Spot measure(const std::vector<float>& heard, double rate, const Plan& pl
         double aa = 0, bb = 0, ab = 0; const double by = detail::shift(a, b); const long s = std::lround(by);
         for (long i = 0; i < (long)len; i++) if (i + s >= 0 && i + s < (long)len) aa += a[(size_t)i] * a[(size_t)i], bb += b[(size_t)(i + s)] * b[(size_t)(i + s)], ab += a[(size_t)i] * b[(size_t)(i + s)];
         r.sway = 10 * std::log10((bb + 1e-30) / (aa + 1e-30)); const double ppm = by / (double)(t2 - t1) * 1e6;
-        if (ab > 0.5 * std::sqrt(aa * bb) && std::fabs(ppm) < 1000) { r.ppm = ppm; if (std::fabs(ppm) > 1) { made = detail::stretch(heard, 1 + ppm * 1e-6); rec = &made; } }
+        if (ab > 0.5 * std::sqrt(aa * bb)) {
+            if (std::fabs(ppm) > kMostPpm) { r.fault = Fault::gap; r.ppm = ppm; return r; }
+            r.ppm = ppm; if (std::fabs(ppm) > 1) { made = detail::stretch(heard, 1 + ppm * 1e-6); rec = &made; }
+        } else {                                                               // not where it should be: is it somewhere else?
+            const size_t from = t2 + late - std::min(t2 + late, (size_t)rate); double there = 0;
+            if (from < heard.size()) { const size_t at = from + detail::find(std::vector<double>(heard.begin() + (long)from, heard.end()), tick, &there); if (there > 12 && std::fabs((double)at - (double)(t2 + late)) > 0.05 * rate) { r.fault = Fault::gap; return r; } }
+        }
     }
     // ---- the room's answer to one click, every speaker in one go: they lie a sweep apart
     const std::vector<double> s = plan.body(rate); size_t n = 1; while (n < rec->size() + s.size()) n *= 2;

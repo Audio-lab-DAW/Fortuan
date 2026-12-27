@@ -535,6 +535,7 @@ void RoomFix::event(const Json& j) {
     const int side = (int)j.getNum("missing", -1);
     return fail(fault == "clipped" ? "Too loud for microphone. Turn its input down"
                 : fault == "quiet" ? "Too much noise. Play it louder, or wait until it is quiet"
+                : fault == "gap" ? "Recording had a gap. Measure again"
                 : fault == "side" ? std::string(side == 1 ? "Right" : "Left") + " speaker not heard"
                                   : "Nothing heard. Check microphone");
   }
