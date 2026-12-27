@@ -1778,7 +1778,6 @@ void Window::route(const PointerEvent& in) {
   }
   if (e.kind == PointerEvent::Down) fPassed = 0;
   fPtr = p;
-  if (fCapture && !View::alive(fCapture)) fCapture = nullptr;  // freed without the window hearing of it
   if (!fWatch.empty()) {  // the pills that come out when the pointer is near
     const std::vector<View*> w = fWatch;
     for (View* v : w) if (View::alive(v)) v->pointerAt(e.kind == PointerEvent::Leave ? SkPoint{-1e6f, -1e6f} : p);
@@ -1792,6 +1791,7 @@ void Window::route(const PointerEvent& in) {
     return;
   }
   if (e.kind == PointerEvent::Down && pressFilter && !fCapture && pressFilter(e, p)) { fPressUsed = true; return; }
+  if (fCapture && !View::alive(fCapture)) fCapture = nullptr;  // freed without the window hearing of it
   if (fHover && !View::alive(fHover)) fHover = nullptr;
   if (fFocus && !View::alive(fFocus)) fFocus = nullptr;
   if (fMove && e.kind != PointerEvent::Down) { moveLayer(e); return; }
