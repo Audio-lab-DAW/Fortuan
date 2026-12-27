@@ -21,35 +21,38 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  mac:
+  trial:   # side by side, so that a fault shows within minutes
     runs-on: macos-15-intel   # the MacBook is an Intel Mac too
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [package, given, back, stick, beside]   # given: a part FORTUAN made by hand
     defaults:
       run:
         working-directory: tools/own-system/mac-app
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
-      - name: The rules
-        run: swift test
-      - name: The package and a picture of every page
-        run: test/package.sh
-      - name: On disk images, a stick
-        if: ${{ !cancelled() }}
+      - name: The rules, the package and a picture of every page
+        if: ${{ matrix.part == 'package' }}
+        run: swift test && test/package.sh
+      - name: On disk images
+        if: ${{ matrix.part != 'package' }}
         env:
-          ONLY: stick
+          ONLY: ${{ matrix.part }}
         run: test/disk_images.sh
-      - name: On disk images, beside macOS
-        if: ${{ !cancelled() }}
-        env:
-          ONLY: beside
-        run: test/disk_images.sh
-      - name: On disk images, giving the room back
-        if: ${{ !cancelled() }}
-        env:
-          ONLY: back
-        run: test/disk_images.sh
+
+  mac:   # the package people get, once every trial passed
+    needs: trial
+    if: ${{ inputs.release_tag != '' }}
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: tools/own-system/mac-app
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
       - name: The package people get
-        if: ${{ inputs.release_tag != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.release_tag }}
@@ -58,7 +61,6 @@ jobs:
           [ "$TAG" != latest ] || TAG=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
           ./make_app.sh "$RUNNER_TEMP/dist" "$(sed -nE 's/^fortuan-([0-9.]+)-build[0-9]+$/\1/p' <<<"$TAG" | grep .)"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
-        if: ${{ inputs.release_tag != '' }}
         with:
           name: Fortuan-OS-MacBook-app
           path: ${{ runner.temp }}/dist/Fortuan-OS-MacBook.pkg

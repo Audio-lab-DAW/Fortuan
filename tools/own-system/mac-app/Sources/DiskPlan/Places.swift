@@ -105,7 +105,11 @@ public func places(_ inv: Inventory, only: String? = nil, downloaded: Bool = fal
       else if ours.count > 1 { it.no = "Fortuan is on this disk already." }
       else if p.content != "Microsoft Basic Data" { it.no = "This part has another format." }
       else if p.size < leastPart { it.no = "Too small: \(gb(leastPart)) at least." }
-      else { it.no = "Ready. Make a stick: Fortuan OS moves in from it." }
+      else if p.size < leastRoom { it.no = "Too small: \(gb(leastRoom)) at least." }
+      else if d.parts.contains(where: isWindows) { it.no = "Windows is on this disk (Boot Camp)." }
+      else if p.uuid.isEmpty { it.no = "macOS does not know this part well enough. Use Disk Utility." }
+      // made by hand in Disk Utility: it is split where it lies, macOS's part is not touched. Only when it is empty (fill looks)
+      else { it.name = "The part FORTUAN"; it.note = "On this disk already, \(gb(p.size)). It has to be empty"; it.no = insideChecks(inv).first }
       out.append(it)
     }
   }
@@ -195,6 +199,28 @@ public func besideProblems(before: Inventory, after: Inventory, _ p: Place, size
   if new.map({ $0.name.uppercased() }) != want.map({ $0.name }) || new.contains(where: { $0.content != "Microsoft Basic Data" || $0.uuid.isEmpty }) { bad.append("The new parts are not as planned.") }
   else if zip(new, want).contains(where: { abs($0.size - $1.size) > gigabyte }) { bad.append("The new parts have another size than planned.") }
   if after.bootContainer != before.bootContainer || !Set(box.volumes.map { $0.id }).isSubset(of: after.containers.first(where: { $0.id == box.id })?.volumes.map { $0.id } ?? []) { bad.append("macOS's volumes are not all there.") }
+  return bad
+}
+
+/// A part FORTUAN that somebody made by hand: Apple's own call that divides this one part into the same parts that `beside`
+/// makes. It is given nothing but that part's name, so macOS's part and the start part cannot be meant.
+public func splitCommand(_ inv: Inventory, _ p: Place) throws -> [String] {
+  guard p.kind == .part, p.no == nil, case .success(let (d, _, mac)) = insideDisk(inv), let own = d.parts.first(where: { $0.id == p.target }), own.id != mac.id,
+        own.name.uppercased() == partName, own.content == "Microsoft Basic Data", !own.uuid.isEmpty, own.size >= leastRoom, d.parts.filter(isFortuan) == [own] else { throw Reason(stringLiteral: p.no ?? "This part cannot be used.") }
+  let new = newParts(own.size)
+  return ["splitPartition", own.id, "\(new.count)"] + new.enumerated().flatMap { [$0.element.format, $0.element.name, $0.offset == new.count - 1 ? "R" : "\($0.element.size / 4096 * 4096)b"] }
+}
+/// After it: the part is gone, the new ones are there, and every other part and every volume of macOS is exactly as before.
+public func splitProblems(before: Inventory, after: Inventory, _ p: Place) -> [String] {
+  guard case .success(let (a, box, _)) = insideDisk(before), let own = a.parts.first(where: { $0.id == p.target }), let b = after.disk(a.id), b.plugged == a.plugged, b.size == a.size else { return ["The disk was not found again."] }
+  var bad: [String] = []
+  for old in a.parts where old != own && !b.parts.contains(old) { bad.append("\(old.name.isEmpty ? old.content : old.name) has changed.") }
+  let new = b.parts.filter { n in !a.parts.contains { $0.uuid == n.uuid } }, want = newParts(own.size)
+  if b.parts.contains(where: { $0.uuid == own.uuid }) || b.parts.count != a.parts.count - 1 + want.count { bad.append("The part was not divided.") }
+  if new.map({ $0.name.uppercased() }) != want.map({ $0.name }) || new.contains(where: { $0.content != "Microsoft Basic Data" || $0.uuid.isEmpty }) { bad.append("The new parts are not as planned.") }
+  else if zip(new, want).contains(where: { abs($0.size - $1.size) > gigabyte }) { bad.append("The new parts have another size than planned.") }
+  if after.bootContainer != before.bootContainer { bad.append("macOS is not where it was.") }
+  if let now = after.containers.first(where: { $0.id == box.id }), now.stores == box.stores, now.size == box.size, Set(box.volumes.map { $0.id }).isSubset(of: now.volumes.map { $0.id }) {} else { bad.append("macOS's volumes are not all there.") }
   return bad
 }
 

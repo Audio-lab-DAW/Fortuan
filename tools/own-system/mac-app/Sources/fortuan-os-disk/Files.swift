@@ -33,6 +33,7 @@ func unpacked(_ zip: URL, sha: String) throws -> Files {
 }
 
 /// Opens a part in a folder that only root can enter, so no other program can put a link or a file of its own in the way.
+/// Fortuan's own part may be ExFAT when it was made by hand; it is only looked at then.
 /// `force`: macOS may be made to let go of it; only once nobody else's files can be in it. `look`: nothing is written to it.
 private func opened(_ p: Part, force: Bool, look: Bool = false) throws -> String {
   let room = statusFolder + "/private", at = room + "/" + p.id
@@ -45,12 +46,16 @@ private func opened(_ p: Part, force: Bool, look: Bool = false) throws -> String
     if turn > 0 { sleep(1); if !look { _ = did("/sbin/fsck_msdos", ["-y", "/dev/r" + p.id]) } }
     // Apple's mount with the driver in the kernel. Not "diskutil mount": from macOS 13 on that takes a newer driver outside the
     // kernel, which gave up on a sound new part on GitHub's Mac (it reads the whole FAT first and stops after 20 seconds).
-    guard mkdir(at, 0o700) == 0 || errno == EEXIST, did("/sbin/mount", ["-t", "msdos", "-o", (look ? "rdonly," : "") + "nobrowse,nosuid,nodev,noexec", "/dev/" + p.id, at]), places(p) == [at] else { continue }
+    guard mkdir(at, 0o700) == 0 || errno == EEXIST, did("/sbin/mount", ["-t", look && isExFAT(p) ? "exfat" : "msdos", "-o", (look ? "rdonly," : "") + "nobrowse,nosuid,nodev,noexec", "/dev/" + p.id, at]), places(p) == [at] else { continue }
     guard let d = ask("/usr/sbin/diskutil", ["info", "-plist", p.id]), let i = (try? PropertyListSerialization.propertyList(from: d, options: [], format: nil)) as? [String: Any],
           (i["VolumeName"] as? String)?.uppercased() == p.name.uppercased(), i["DiskUUID"] as? String == p.uuid else { throw Reason("The new part is not the one that was made.") }
     return at
   }
   throw Reason("macOS does not open the new part.")
+}
+private func isExFAT(_ p: Part) -> Bool {
+  guard let d = ask("/usr/sbin/diskutil", ["info", "-plist", p.id]), let i = (try? PropertyListSerialization.propertyList(from: d, options: [], format: nil)) as? [String: Any] else { return false }
+  return (i["FilesystemType"] as? String)?.lowercased() == "exfat"
 }
 /// Where the part is mounted now, asked from the kernel. macOS 13's own driver writes "msdos://disk0s4/NAME" where others write "/dev/disk0s4".
 private func places(_ p: Part) -> [String] {
@@ -83,17 +88,43 @@ private func cleared(_ p: Part) {
   try? FileManager.default.removeItem(atPath: at)
 }
 
-func fill(_ start: Part, own: Part, with files: Files) throws {
+/// Files that somebody put into a part made for Fortuan OS; what macOS leaves in every part by itself does not count.
+private func files(in p: Part) throws -> [String] {
+  let macs: Set = [".fseventsd", ".Spotlight-V100", ".Trashes", ".TemporaryItems", ".DS_Store", ".DocumentRevisions-V100", ".com.apple.timemachine.donotpresent"]
+  return try FileManager.default.contentsOfDirectory(atPath: opened(p, force: false, look: true)).filter { !macs.contains($0) && !$0.hasPrefix("._") }
+}
+/// Before a part made by hand is divided, which erases it: nothing may be in it, not even in its Trash.
+func mustBeEmpty(_ p: Part) throws {
+  var there: [String] = []
+  defer {
+    _ = shut(p, force: false); cleared(p)
+    if !there.isEmpty { _ = did("/usr/sbin/diskutil", ["mount", p.id]) }  // back in the Finder, to move the files away
+  }
+  there = try files(in: p)
+  if there.isEmpty {
+    let bin = statusFolder + "/private/" + p.id + "/.Trashes"
+    var folder: ObjCBool = false
+    func isFolder(_ at: String) -> Bool { FileManager.default.fileExists(atPath: at, isDirectory: &folder) && folder.boolValue }
+    // .Trashes/501/...; a Trash that cannot be read stops it
+    if isFolder(bin) {
+      for user in try FileManager.default.contentsOfDirectory(atPath: bin) where isFolder(bin + "/" + user) {
+        there += try FileManager.default.contentsOfDirectory(atPath: bin + "/" + user).filter { $0 != ".DS_Store" && !$0.hasPrefix("._") }
+      }
+      if let one = there.first { throw Reason(stringLiteral: "The Trash holds files of the part \(p.name), such as \(one). Empty the Trash first. Nothing was changed.") }
+    }
+  }
+  if let one = there.first { throw Reason(stringLiteral: "There are files in the part \(p.name), such as \(one). Move them away first. Nothing was changed.") }
+}
+
+func fill(_ start: Part, own: Part, with new: Files) throws {
   var show = false, mineNow = false  // mineNow: the small part has been opened, so only our files are in it
   defer {
     _ = shut(start, force: mineNow); _ = shut(own, force: false); cleared(start); cleared(own)
     if show { _ = did("/usr/sbin/diskutil", ["mount", own.id]) }  // back in the Finder, to move the files away
   }
 
-  // Fortuan OS moves in only where nothing is; what macOS leaves in every part by itself does not count
-  let mine = try opened(own, force: false, look: true)
-  let macs: Set = [".fseventsd", ".Spotlight-V100", ".Trashes", ".TemporaryItems", ".DS_Store", ".DocumentRevisions-V100", ".com.apple.timemachine.donotpresent"]
-  let there = try FileManager.default.contentsOfDirectory(atPath: mine).filter { !macs.contains($0) && !$0.hasPrefix("._") }
+  // Fortuan OS moves in only where nothing is
+  let there = try files(in: own)
   guard there.isEmpty else { show = true; throw Reason(stringLiteral: "There are files in the part \(own.name), such as \(there[0]). Move them away first.") }
 
   say("Copying Fortuan OS", 0.7)
@@ -101,12 +132,12 @@ func fill(_ start: Part, own: Part, with files: Files) throws {
   mineNow = true
   let first = "/fortuan/first.txt"
   unlink(at + first)
-  guard did("/usr/bin/ditto", ["--norsrc", "--noextattr", "--noqtn", "--noacl", files.folder, at]), places(start) == [at] else { throw Reason("Copying stopped.") }
+  guard did("/usr/bin/ditto", ["--norsrc", "--noextattr", "--noqtn", "--noacl", new.folder, at]), places(start) == [at] else { throw Reason("Copying stopped.") }
   // out and in again: what is compared then comes from the disk, not from memory
   say("Checking every file", 0.85)
   at = try opened(start, force: true)
-  for name in try FileManager.default.subpathsOfDirectory(atPath: files.folder) {
-    let from = files.folder + "/" + name
+  for name in try FileManager.default.subpathsOfDirectory(atPath: new.folder) {
+    let from = new.folder + "/" + name
     var folder: ObjCBool = false
     guard FileManager.default.fileExists(atPath: from, isDirectory: &folder) else { throw Reason("Checking stopped.") }
     if folder.boolValue { continue }

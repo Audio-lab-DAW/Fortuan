@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tries fortuan-os-disk on disk images: a stand-in for the MacBook's own disk and a stand-in for a stick. Never a real disk:
 # the trial build refuses those. Needs a Mac and sudo; made for GitHub's Macs.
-#   [ONLY=beside|back|stick] test/disk_images.sh [Fortuan-OS-MacBook.img.xz]      without a file a made-up image is used
+#   [ONLY=beside|given|back|stick] test/disk_images.sh [Fortuan-OS-MacBook.img.xz]      without a file a made-up image is used
 set -uo pipefail
 cd "$(dirname "$0")/.."
 W=$(mktemp -d); FAILS=0; HELD=()
@@ -9,9 +9,17 @@ ok() { echo "ok    $1"; }
 no() { echo "FAIL  $1"; FAILS=$((FAILS + 1)); }
 is() { if [ "$2" = "$3" ]; then ok "$1"; else no "$1: '$2', not '$3'"; fi; }
 has() { if grep -q -- "$3" <<<"$2"; then ok "$1"; else no "$1: no '$3' in: $2"; fi; }
+stop_image() { local s; s=$(hdiutil info | awk -v d="/dev/$1" '/^process ID/{p=$NF} $1==d{print p; exit}'); [ -z "$s" ] || sudo kill -9 "$s"; }
 drop() {  # until it is gone: a disk that stays would come back under its old number
-  for _ in $(seq 30); do hdiutil detach "$1" -force >/dev/null 2>&1; [ -e "/dev/$1" ] || return 0; sleep 1; done
-  echo "FAIL  $1 stays"; FAILS=$((FAILS + 1))
+  local n
+  for n in $(seq 40); do
+    [ -e "/dev/$1" ] || return 0
+    WHY=$(hdiutil detach "$1" -force 2>&1); [ -e "/dev/$1" ] || return 0
+    [ "$n" -lt 10 ] || diskutil unmountDisk force "$1" >/dev/null 2>&1
+    [ "$n" != 30 ] || { echo "      $1 is held: $WHY"; stop_image "$1"; }  # macOS holds on to it: stop the process that serves it
+    sleep 1
+  done
+  no "$1 stays"
 }
 trap 'for d in ${HELD[@]+"${HELD[@]}"}; do drop "$d"; done; rm -rf "$W"' EXIT
 
@@ -33,17 +41,6 @@ echo "== this Mac, as the real program sees it"
 has "the real program does not offer this machine's disk" "$("$R" look)" "another one"
 diskutil apfs resizeContainer "$(diskutil info -plist / | plutil -extract APFSContainerReference raw -)" limits -plist | head -40
 
-if [ "${ONLY:-beside}" = beside ]; then
-echo "== beside macOS"
-new mac 80
-diskutil partitionDisk "$D" GPT APFS "Macintosh HD" R >/dev/null
-diskutil list "$D"
-C=$(diskutil list -plist "$D" | plutil -extract AllDisksAndPartitions.0.Partitions.1.DeviceIdentifier raw -)
-BOX=$(diskutil info -plist "$C" | plutil -extract APFSContainerReference raw -)
-diskutil apfs addVolume "$BOX" APFS Data >/dev/null
-dd if=/dev/urandom of="/Volumes/Data/song.421" bs=1m count=60 2>/dev/null; WAS=$(shasum -a 256 </Volumes/Data/song.421)
-OUT=$(inside look); echo "$OUT"
-SIZE=33000000000
 # the files the Mac starts from, made up: a dot file, a folder in a folder, 70 MB of noise
 mkdir -p "$W/z/EFI/BOOT" "$W/z/fortuan" "$W/z/loader/entries"; echo dot >"$W/z/.fortuan-stick"; echo start >"$W/z/EFI/BOOT/BOOTX64.EFI"; echo a >"$W/z/loader/entries/a.conf"
 dd if=/dev/urandom of="$W/z/fortuan/system.squashfs" bs=1m count=70 2>/dev/null
@@ -60,6 +57,18 @@ filled() {  # disk: every file, and the part Fortuan OS moves into
   is "no files of the Mac's own kind" "$(find "$at" -name '._*' 2>/dev/null | head -3)" ""
   shut_part; open_part "$1" FORTUAN; echo "in FORTUAN:"; ls -la "$at"; shut_part
 }
+
+if [ "${ONLY:-beside}" = beside ]; then
+echo "== beside macOS"
+new mac 80
+diskutil partitionDisk "$D" GPT APFS "Macintosh HD" R >/dev/null
+diskutil list "$D"
+C=$(diskutil list -plist "$D" | plutil -extract AllDisksAndPartitions.0.Partitions.1.DeviceIdentifier raw -)
+BOX=$(diskutil info -plist "$C" | plutil -extract APFSContainerReference raw -)
+diskutil apfs addVolume "$BOX" APFS Data >/dev/null
+dd if=/dev/urandom of="/Volumes/Data/song.421" bs=1m count=60 2>/dev/null; WAS=$(shasum -a 256 </Volumes/Data/song.421)
+OUT=$(inside look); echo "$OUT"
+SIZE=33000000000
 P=$(inside plan beside "$D" $SIZE); [ ${#P} = 24 ] && ok "a plan" || no "a plan: $P"
 B4=$(table "$D")
 has "a wrong plan is refused" "$(inside beside "$D" $SIZE "$ZIP" "$ZS" 000000000000000000000000)" "has changed since"
@@ -104,6 +113,69 @@ tail -2 "$W/k.txt"; has "stopping the program does not stop the work" "$(cat "$W
 is "the song is still there" "$(shasum -a 256 <"$V/song.421")" "$WAS"
 drop "$D"
 
+fi
+if [ "${ONLY:-given}" = given ]; then
+echo "== into a part FORTUAN that was made by hand, on a disk like Ilja's MacBook (251 GB: macOS 150.6, FORTUAN 100.1)"
+given() {  # name format: such a disk in $D, macOS's volumes mounted with a song on them, Fortuan's part in $PART
+  new "$1" 251; diskutil partitionDisk "$D" GPT APFS "Macintosh HD" 150600m "$2" FORTUAN R >/dev/null; sleep 1
+  C=${D}s2; PART=${D}s3; BOX=$(diskutil info -plist "$C" | plutil -extract APFSContainerReference raw -)
+  diskutil apfs addVolume "$BOX" APFS "Data$1" >/dev/null; V=/Volumes/Data$1; F=$(diskutil info -plist "$PART" | plutil -extract MountPoint raw -)
+  dd if=/dev/urandom of="$V/song.421" bs=1m count=60 2>/dev/null; WAS=$(shasum -a 256 <"$V/song.421")
+}
+macs() { table "$D" | awk '$3==1||$3==2'; diskutil info "$C" | grep "Partition UUID"; diskutil info "${D}s1" | grep "Partition UUID"; diskutil apfs list "$BOX" | grep "Capacity Ceiling"; }
+good() {  # every other part as before, and Fortuan's three where the one was
+  is "macOS's part and the start part are the same" "$(macs)" "$MACS"
+  is "the song is still there" "$(shasum -a 256 <"$V/song.421")" "$WAS"
+  is "the names" "$(diskutil list -plist "$D" | plutil -convert json -o - - | python3 -c 'import json,sys;print([p.get("VolumeName","") for p in json.load(sys.stdin)["AllDisksAndPartitions"][0]["Partitions"]][2:])')" "['FORTUANMAC', 'FORTUAN', 'FORTUANSWAP']"
+  diskutil verifyDisk "$D" >/dev/null && ok "the list of parts is sound" || no "the list of parts is sound"
+  has "macOS's part is sound" "$(sudo diskutil verifyVolume "$BOX" 2>&1)" "appears to be OK\|exit code is 0"
+  is "the first block names one part, as the installer wants it" "$(sudo dd if="/dev/r$D" bs=512 count=1 2>/dev/null | xxd -p -s 450 -l 1)" ee
+  is "and no other" "$(sudo dd if="/dev/r$D" bs=512 count=1 2>/dev/null | xxd -p -s 462 -l 48 -c 48)" "$(printf '0%.0s' $(seq 96))"
+  filled "$D"
+}
+given yours FAT32; MACS=$(macs); B4=$(table "$D"); diskutil list "$D"; inside look
+P=$(inside plan part "$PART" 0); [ ${#P} = 24 ] && ok "a plan" || no "a plan: $P"
+has "a wrong plan is refused" "$(inside fill "$PART" "$ZIP" "$ZS" 000000000000000000000000)" "has changed since"
+has "macOS's part is refused" "$(inside fill "$C" "$ZIP" "$ZS" "$P")" "not there any more"
+has "a damaged download is refused" "$(inside fill "$PART" "$ZIP" "${ZS//[0-9]/a}" "$P")" "damaged"
+has "the real program refuses the disk image" "$(sudo "$R" fill "$PART" "$ZIP" "$ZS" "$P")" "Nothing was changed\|not there any more"
+echo mine >"$F/song.421"; has "a file in it is said" "$(inside fill "$PART" "$ZIP" "$ZS" "$P")" "There are files in the part"
+F=$(diskutil info -plist "$PART" | plutil -extract MountPoint raw -); is "it is back in the Finder, with the file" "$(cat "$F/song.421")" mine; rm "$F/song.421"
+echo mine >"$F/.hidden"; has "a hidden file too" "$(inside fill "$PART" "$ZIP" "$ZS" "$P")" "There are files in the part"
+F=$(diskutil info -plist "$PART" | plutil -extract MountPoint raw -); rm "$F/.hidden"
+sudo mkdir -p "$F/.Trashes/501"; echo mine | sudo tee "$F/.Trashes/501/old.421" >/dev/null; has "and one in the Trash" "$(inside fill "$PART" "$ZIP" "$ZS" "$P")" "The Trash holds files"
+F=$(diskutil info -plist "$PART" | plutil -extract MountPoint raw -); sudo rm "$F/.Trashes/501/old.421"
+exec 9<"$F"; has "a part in use is said" "$(cd "$F" && inside fill "$PART" "$ZIP" "$ZS" "$P")" "is open"; exec 9<&-
+is "and nothing has changed" "$(table "$D")" "$B4"
+inside fill "$PART" "$ZIP" "$ZS" "$P" && ok "it is in" || no "it is in"
+diskutil list "$D"; table "$D"; good
+has "a second start can put the files in again" "$(inside look)" "Room for Fortuan"
+PART=$(diskutil list "$D" | awk '/FORTUAN /{print $NF}'); inside fill "$PART" "$ZIP" "$ZS" "$(inside plan part "$PART" 0)" | tail -1; good
+drop "$D"
+
+echo "== the same with an ExFAT part"
+given exfat ExFAT; MACS=$(macs); inside fill "$PART" "$ZIP" "$ZS" "$(inside plan part "$PART" 0)" | tail -1; good; drop "$D"
+
+echo "== the same, stopped on the way"
+given stopped FAT32; MACS=$(macs); P=$(inside plan part "$PART" 0)
+(inside fill "$PART" "$ZIP" "$ZS" "$P" >"$W/k.txt" 2>&1) &
+for _ in $(seq 1200); do grep -q "Dividing" "$W/k.txt" && break; sleep 0.05; done; sudo pkill -TERM -f "release/fortuan-os-disk fill"; sudo pkill -HUP -f "release/fortuan-os-disk fill"; wait
+for _ in $(seq 300); do grep -q "DONE\|NO:" "$W/k.txt" && break; sleep 1; done
+has "stopping the program does not stop the work" "$(cat "$W/k.txt")" "100 DONE"; good; drop "$D"
+
+echo "== the same, the power fails while the part is divided"
+for wait in 0 0.7 2 5; do
+  given "cut${wait/./}" FAT32; MACS=$(macs); sync; sleep 2; P=$(inside plan part "$PART" 0)
+  (inside fill "$PART" "$ZIP" "$ZS" "$P" >"$W/c.txt" 2>&1) &
+  for _ in $(seq 1200); do grep -q "Dividing" "$W/c.txt" && break; sleep 0.05; done; sleep "$wait"; stop_image "$D"; wait; tail -1 "$W/c.txt"
+  D=$(hdiutil attach -nomount "$W/cut${wait/./}.sparseimage" | awk 'NR==1{print $1}'); D=${D#/dev/}; HELD+=("$D"); diskutil mountDisk "$D" >/dev/null 2>&1; sleep 2
+  C=${D}s2; BOX=$(diskutil info -plist "$C" | plutil -extract APFSContainerReference raw -); diskutil list "$D"
+  is "after $wait s: macOS's part and the start part are the same" "$(macs)" "$MACS"
+  is "the song is still there" "$(shasum -a 256 <"$V/song.421")" "$WAS"
+  has "macOS's part is sound" "$(sudo diskutil verifyVolume "$BOX" 2>&1)" "appears to be OK\|exit code is 0"
+  echo "what the app says then:"; inside look | grep '"name"\|"no"'
+  drop "$D"
+done
 fi
 if [ "${ONLY:-back}" = back ]; then
 echo "== giving the room back after Fortuan OS has moved in (its parts are of the kinds EFI and Linux then)"

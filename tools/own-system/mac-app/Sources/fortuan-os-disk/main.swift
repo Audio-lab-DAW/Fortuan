@@ -3,7 +3,8 @@
 //   fortuan-os-disk look                                       the places, as JSON (reads only)
 //   fortuan-os-disk plan KIND TARGET BYTES                     the plan's number (reads only)
 //   fortuan-os-disk beside TARGET BYTES FILES.zip SHA256 PLAN  makes room beside macOS with Apple's diskutil, puts the files in
-//   fortuan-os-disk fill PART FILES.zip SHA256 PLAN            puts the files into room that was made before
+//   fortuan-os-disk fill PART FILES.zip SHA256 PLAN            puts the files into room that was made before; an empty part
+//                                                              FORTUAN made by hand is divided first, with Apple's diskutil
 //   fortuan-os-disk write TARGET IMAGE.img.xz SHA256 PLAN      erases a whole outside disk and writes the image
 //
 // PLAN is a checksum over what the person was shown (DiskPlan's seal). It is made again from the disks as they are at that
@@ -151,9 +152,46 @@ do {
     _ = try confirmed([.part], a[1], 0, a[4])
     let files = try unpacked(URL(fileURLWithPath: a[2]), sha: a[3]); defer { files.remove() }
     let (inv, p) = try confirmed([.part], a[1], 0, a[4])
-    guard let made = inv.disks.first(where: { $0.parts.contains { $0.id == p.target } }).flatMap(madeParts), made.own.id == p.target else { throw Reason(stringLiteral: "The room is not as it was made. Nothing was changed.") }
+    guard let home = inv.disks.first(where: { $0.parts.contains { $0.id == p.target } }) else { throw Reason(stringLiteral: "The room is not as it was made. Nothing was changed.") }
+    if let made = madeParts(home) {
+      guard made.own.id == p.target else { throw Reason(stringLiteral: "The room is not as it was made. Nothing was changed.") }
+      holdOn()
+      try fill(made.start, own: made.own, with: files)
+      say("DONE", 1)
+      break
+    }
+    // a part made by hand: empty, looked at right before it is divided, and the plan holds still
+    guard let own = home.parts.first(where: { $0.id == p.target }) else { throw Reason(stringLiteral: "The room is not as it was made. Nothing was changed.") }
+    say("Looking whether the part is empty", 0.3)
     holdOn()
-    try fill(made.start, own: made.own, with: files)
+    try mustBeEmpty(own)
+    let (before, now) = try confirmed([.part], a[1], 0, a[4])
+    let command = try splitCommand(before, now)
+    say("Dividing the part FORTUAN", 0.4)
+    let du = Process(), out = Pipe()
+    du.executableURL = URL(fileURLWithPath: "/usr/sbin/diskutil"); du.arguments = command
+    du.environment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "en_US.UTF-8", "LC_ALL": "en_US.UTF-8"]
+    du.standardOutput = out; du.standardError = out; du.standardInput = FileHandle.nullDevice
+    try du.run()
+    let words = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    du.waitUntilExit()
+    print(words)
+    say("Looking again", 0.6)
+    var after: Inventory?, bad: [String] = []
+    for turn in 0..<10 {
+      if turn > 0 { sleep(3) }
+      after = (try? disks())?.0
+      bad = after.map { splitProblems(before: before, after: $0, now) } ?? []
+      if after != nil && (bad.isEmpty || (du.terminationStatus != 0 && turn >= 2)) { break }
+    }
+    guard let after = after else { throw Reason(stringLiteral: "The part was divided, but macOS does not show its disks now. Restart the Mac and open Fortuan OS again.") }
+    if !bad.isEmpty {
+      let why = words.split(separator: "\n").last(where: { $0.contains("rror") }).map(String.init) ?? ""
+      if after.disk(home.id)?.parts == home.parts { throw Reason(stringLiteral: "macOS could not divide the part. The disk is as it was. \(why)") }
+      throw Reason(stringLiteral: "Not as planned: " + bad.joined(separator: " ") + " \(why) macOS's own part was not part of this. Send a picture of this before you go on.")
+    }
+    guard let made = after.disk(home.id).flatMap(madeParts) else { throw Reason(stringLiteral: "The new parts are not as planned.") }
+    do { try fill(made.start, own: made.own, with: files) } catch { throw Reason(stringLiteral: "The room is there, but putting the files in did not finish: \((error as? Reason)?.text ?? error.localizedDescription) Choose Room for Fortuan to go on.") }
     say("DONE", 1)
 
   case "write" where a.count == 5:
