@@ -464,6 +464,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<uint64_t()> midiClockSent;                // how many clock and time code messages went out (rest/midi_sync.cpp)
   void stepExtras(double now);                            // once a frame: what they show, and the song's work timer
   void mixerLook(const std::string& id);                  // Settings > Layout > Mixer button
+  void mixerColours(const std::string& id);               // Settings > Mixer > Mixer button colours
   // ---- the moving buttons (live_moves.cpp)
   ShelfButton* browserButton() const { return fShelfB; }
   HistoryButton* historyButton() const { return fHistB; }
@@ -484,8 +485,8 @@ class ArrangeScreen : public View, public ClipsHost {
   double nowAndThen(double clock, bool may);
   std::function<void()> onNowAndThen;                      // ask again now: Low latency mode went on
   int faderTrack(int slider) const;  // the track whose fader slider 0..2 of the Mixer button stands for, -1 = none
-  class MiniMixer* miniMixer() const { return fMini; }
   void mixerFaderDone();   // the move is written into the song
+  class ChannelsRise* mixerRise() const { return fMixerRise; }
   void mixerFadersSync();  // the Mixer button's sliders read the faders again
   void mixerFader(int track, float pos);                  // a fader moves (track < 0 = the master): the Mixer button shows it
   void captureChanged();                                  // a note came in, or was captured
@@ -1768,10 +1769,10 @@ class ArrangeScreen : public View, public ClipsHost {
   std::map<int, float> fFaderLive;  // faders being moved (track, -1 = the master): not in the song yet
   std::string fFaderLast[3];        // the track last moved in each third
   std::vector<std::pair<std::string, double>> fFaderSeen;  // every track's volume at the last look: the one that changed was moved
-  class MiniMixer* fMini = nullptr;    // the three faders over the Mixer button
   class AnaMini* fSpecMini = nullptr;
   class Genie* fAnaGenie = nullptr;    // the analyser growing out of its small picture and back
-  class Genie* fMixerGenie = nullptr;  // the Mixer flowing out of its button and back
+  class ChannelsRise* fMixerRise = nullptr;  // the Mixer coming up from the bar and going back
+  std::vector<std::pair<float, float>> mixerCuts() const;
   double fMasterFrom = 0, fMasterAt = 0;
   bool fMasterMoving = false;
   void flashStep(double beat, double bpm, bool playing);

@@ -350,7 +350,13 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
     the arrangement. The Map is a switch beside it.
   - **Loop start and end** (`LocatorLcd::part`): name and colour of the section each one stands in; an end on a border belongs to the
     section before it. Right-click = loop a section.
-  - **Mixer** (`arrange/bar_buttons`, `MixerButton`): three upright sliders beside the master's left and right level (Ilja's pick, 25 Dec 2026; when they move: design-language.md, "Moving buttons"), four other looks in `look.mixerButton`; scroll = master volume.
+  - **Mixer** (`arrange/bar_buttons`, `MixerButton`; the standard look in `mixer_skyline.cpp`): a dark screen of 72 x 26 with one shape as high as
+    each track is loud (first track on the left, `sqrt(peak)`, 0 dB = 20 points) and the master's left and right level beside it (Ilja's pick, 27 Dec 2026).
+    With more tracks than columns (2 points each) a column shows the loudest of its tracks. Colours (`mixer.buttonColours`, Settings > Mixer and the
+    button's menu): red when hot (standard: over -0.05 dB, `kHot`, it fades in two seconds), with yellow from -6 dB, with green under that, or one scale of heat.
+    While the Mixer is closed the track under the pointer lights up, `MixerTag` over the button says its name and volume; drag (44 points = the whole
+    fader) or scroll moves its fader through `holdKnob` / `turnKnob`, a click opens the Mixer. In a Blind test the tracks show nothing.
+    Five older looks in `look.mixerButton`; a picture chosen for the button stands beside the master's level. Scroll at the right end or on an older look = master volume.
   - **Loudness** (`LoudButton`) is a small grey number (short-term LUFS) with a dot: level with the mark = on target, above = louder, below = quieter. The rest is in its window.
   - **Capture** (`CaptureButton`): the caught notes of the selected track, a quiet line when there are none. Before them a reel and its roller, which turn only while a key is held or sound comes into what Capture keeps (design-language.md, "Moving signs").
   - **CPU** is plain text (421Thalamus' load, `Engine::engineLoad`, at most once a second; the drawing load is in the CPU box). The small arrow beside it, or a right-click, opens the heaviest tracks and every setting that matters for the load (mixer.md, "Performance impact").
@@ -964,8 +970,10 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
   only while it is needed: Back (the arrow back to the line) while a lane is off because its knob was moved by hand;
   "Auto" always (a lane with a red ring at its end; a red dot and "Writing" while it records); how it writes beside it
   while it records (a pen for Write, a fingertip for Touch, a padlock for Latch).
-- **The Mixer flows out of its button** and back into it (`ArrangeScreen::toggleMixer`, the keyboard window's `Genie` with its
-  own `Times`: 0.17 s out, 0.16 s in; Ilja, 26 Dec 2026). It replaces the edge that peeked out under the pointer (MX3).
+- **The Mixer's channels rise from the bar** and drop back behind it (`ArrangeScreen::toggleMixer`, `arrange/channels_rise`, a
+  `Genie` that moves its picture in strips: 0.09 s; Ilja, 27 Dec 2026). The channel nearest to the button comes first, the last one
+  starts at half of the time; each brakes hard and lands about 1 % past its place. Closing is the other way round. The cuts are the
+  channels' own edges (`mixerCuts`), in Focus and Stage twelve even pieces.
 - **A second row on demand** (SH5, `BarShelf`): a solid tray beside the bar's middle, a child of the window's root (as the
   Map while it peeks), so it moves nothing. It comes when the pointer rests 0.16 s on the grip at the bar's edge
   (`ShelfGrip`: a place of 112 x 10 points to rest on with a faint line of 64 in it, clear only under the pointer), goes
