@@ -66,10 +66,11 @@ def text(repo, tag, version, names, notes, tail):
                                  ('Fortuan-Linux.deb', 'Ubuntu, Debian, Mint'), ('Fortuan-Linux.rpm', 'Fedora, openSUSE')) if n in names]
     if linux:
         rows.append('| **Linux**, 64-bit PC | ' + '<br>'.join(link(n) for n, _ in linux) + ' | ' + '<br>'.join(w[0].upper() + w[1:] for _, w in linux) + ' |')
-    system = sorted(n for n in names if n.startswith('Fortuan-OS-'))
+    system = [n for n in ('Fortuan-OS-MacBook.pkg', 'Fortuan-OS-MacBook.img.xz') if n in names]  # not the zip and the checksums: the app fetches those
     if system:
+        then = 'The first is an app for the Mac: it puts Fortuan OS beside macOS, on a USB stick or on an outside disk. ' if system[0].endswith('.pkg') else ''
         rows.append('| **Fortuan OS**, the computer starts straight into Fortuan. For now: MacBook Pro 15-inch, 2017. A test build | ' + '<br>'.join(link(n) for n in system) +
-                    f' | [How to put it on the MacBook](https://github.com/{repo}/blob/main/tools/own-system/README.md) |')
+                    f' | {then}[How to put it on the MacBook](https://github.com/{repo}/blob/main/tools/own-system/README.md) |')
     owner, name = repo.split('/')
     out = ['Fortuan is a free and open source DAW, in alpha.', '']
     if 'Fortuan-Windows-Setup.exe' in names and 'Fortuan-macOS.pkg' in names:  # the install page links to both

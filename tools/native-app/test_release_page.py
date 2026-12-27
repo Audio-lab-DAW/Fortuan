@@ -61,6 +61,9 @@ check(f'`{MANIFEST}`, `{WIN}`, `{MAC}` are for the updates' in g.body and 'Fortu
 
 check('github.io/' in g.body and '/install/)' in g.body, 'the install page is on top')
 check('windows.png' in g.body and 'mac.png' in g.body and '| sh' not in g.body and '| iex' not in g.body, 'pictures of the clicks, and no line before its script is there')
+g = Fake([MAC, WIN, MANIFEST, 'Fortuan-OS-MacBook.pkg', 'Fortuan-OS-MacBook.pkg.sha256', 'Fortuan-OS-MacBook.img.xz', 'Fortuan-OS-MacBook.img.xz.sha256', 'Fortuan-OS-MacBook.zip', 'Fortuan-OS-MacBook.zip.sha256'])
+tidy(g, 'o/r')
+check('beside macOS, on a USB stick' in g.body and 'sha256' not in g.body and 'MacBook.zip' not in g.body, "the system's app has its line, the files it fetches by itself have none")
 g = Fake([MAC, WIN, MANIFEST, 'Fortuan-Windows-Setup.exe', 'Fortuan-macOS.pkg', 'install.sh', 'install.ps1'])
 tidy(g, 'o/r')
 check('curl -fsSL https://github.com/o/r/releases/latest/download/install.sh | sh' in g.body and 'install.ps1 | iex' in g.body, 'the two lines, once their scripts are there')
