@@ -7,10 +7,12 @@
 //   build/alconvcheck
 #include "../engine/core/dev_conv.h"
 #include "../engine/core/json_value.h"
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <functional>
+#include <thread>
 
 using namespace al;
 static const double SR = 48000;
@@ -112,6 +114,20 @@ int main() {
         runLR(CV("hall", 2.4, 18, 60, 8000, 120, 100, 30, false), L2, R2, ch, ch, 128, [&](cvr::ConvReverb& d, size_t i) { if (i == (size_t)(1.2 * SR) / 128 * 128) d.set(jv(to)); });
         const double st = maxStep(L2, (size_t)(.5 * SR), L2.size());
         check(std::string("turned while playing, no click: ") + k.first + " (largest step / plain)", finite(L2) && st < base * 2.5 + .02, st / std::max(1e-9, base));
+    }
+    // a dial turned while only the tail rings: the new space goes on with it (it used to start from silence)
+    std::vector<float> hit(ch.begin(), ch.begin() + (size_t)(.5 * SR) / 128 * 128); hit.resize((size_t)(3 * SR), 0.f);
+    for (bool live : {false, true}) {
+        runLR(CV("hall", 4, 0, 60, 8000, 120, 100, 100, false), L, R, hit, hit, 128);
+        int late = 0;   // blocks that waited for the new impulse although the song plays
+        runLR(CV("hall", 4, 0, 60, 8000, 120, 100, 100, false), L2, R2, hit, hit, 128, [&](cvr::ConvReverb& d, size_t i) {
+            if (i == 0) d.ctx.taps = live;
+            const size_t on = (size_t)SR / 128 * 128; if (i >= on && i < on + (size_t)SR && i % (size_t)(128 * 8) == 0) d.set(jv(CV("hall", 4 + 1e-4 * (double)(i - on) / 128, 0, 60, 8000, 120, 100, 100, false)));
+            if (live) { const auto t = std::chrono::steady_clock::now(); static auto was = t; if (i > on && t - was > std::chrono::milliseconds(25)) late++; std::this_thread::sleep_for(std::chrono::microseconds(500)); was = std::chrono::steady_clock::now(); }
+        });
+        const double a = db(rms(L, (size_t)(1.5 * SR), (size_t)(2.5 * SR))), b = db(rms(L2, (size_t)(1.5 * SR), (size_t)(2.5 * SR)));
+        check(std::string("the tail rings on while Decay is turned") + (live ? ", made beside the sound" : "") + " (dB against not turned)", std::fabs(b - a) < 1.5, b - a);
+        if (live) check("made beside the sound: hardly a block waited for a new impulse (blocks)", late < 5, late);
     }
     runLR(CV("hall", 2.4, 18, 60, 8000, 120, 100, 30, true), L, R, ch, ch, 128);
     runLR(CV("hall", 2.4, 18, 60, 8000, 120, 100, 30, true), L2, R2, ch, ch, 128);

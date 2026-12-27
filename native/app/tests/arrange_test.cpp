@@ -2237,7 +2237,7 @@ int main(int argc, char** argv) {
   app.pointer({PointerEvent::Move, cr.centerX(), cr.top() + 8});
   frame();
   shot("edit-audio-corners");
-  drag(cr.left() + 20, cr.top() + 22, cr.left() + 20 + 4 * 8, cr.top() + 22);
+  drag(cr.left() + 9, ui::ArrTimeline::lineY(cr), cr.left() + 4 * 8, ui::ArrTimeline::lineY(cr));
   check(clipOf(vid)->fi > 3, "dragging the fade-in dot makes a fade (" + std::to_string(clipOf(vid)->fi) + " beats)");
   // the fade's curve and the clip's gain, each one undo step; a double-click puts them back
   A->setTrackScale(1.6f);
@@ -2249,14 +2249,13 @@ int main(int argc, char** argv) {
     const float fx = cr.left() + float(clipOf(vid)->fi * 8 / 2), fy = cr.bottom() - (cr.height() - 16) / 2;
     drag(fx, fy, fx, fy - 20);
     check(clipOf(vid)->fic > 0.3, "dragging the middle of a fade bends it (" + std::to_string(clipOf(vid)->fic) + ")");
-    const float gy = ui::ArrTimeline::gainY(cr, 0);
+    const float gy = ui::ArrTimeline::lineY(cr);
     drag(cr.centerX(), gy, cr.centerX(), gy + 25);
-    check(clipOf(vid)->gain < -3, "dragging the gain handle turns the clip down (" + std::to_string(clipOf(vid)->gain) + " dB)");
+    check(clipOf(vid)->gain < -3, "dragging the line at the top turns the clip down (" + std::to_string(clipOf(vid)->gain) + " dB)");
     app.pointer({PointerEvent::Move, cr.centerX(), cr.centerY(), 0, 1, 0});
     frame();
     shot("clip-handles");
-    const float gy2 = ui::ArrTimeline::gainY(cr, clipOf(vid)->gain);
-    press(cr.centerX(), gy2, 0, 0, 2); release(cr.centerX(), gy2);
+    press(cr.centerX(), gy, 0, 0, 2); release(cr.centerX(), gy);
     check(clipOf(vid)->gain == 0, "a double-click on it puts the gain back to 0 dB");
   }
   A->setTrackScale(1);

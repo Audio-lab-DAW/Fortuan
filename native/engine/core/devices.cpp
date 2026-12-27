@@ -6,8 +6,9 @@
 #include "dev_eq.h"
 #include "dev_reverb.h"
 #include "dev_modulation.h"
+#include "dev_fshift.h"
+#include "dev_tstop.h"
 #include "dev_side.h"
-#include "dev_shape.h"
 #include "dev_tdelay.h"
 #include "dev_nb.h"
 #include "dev_echotape.h"
@@ -66,25 +67,20 @@ void registerCoreDevices() {
     deviceRegistry()["stagetail"] = mk<stagedev::Ring>();
     deviceRegistry()["limit"] = mk<dyn::Lim>();
     deviceRegistry()["gate"] = mk<dyn::Gate>();
-    deviceRegistry()["trans"] = mk<dyn::Trn>();
     deviceRegistry()["deess"] = mk<dyn::Dss>();
     deviceRegistry()["crush"] = mk<fx::Crush>();
     // task NB-N3c: modulation and time
     deviceRegistry()["chorus"] = mk<mod::Cho>();
     deviceRegistry()["imager"] = mk<mod::Img>();
-    deviceRegistry()["fshift"] = mk<mod::FSh>();
+    deviceRegistry()["fshift"] = mk<mod::FreqShift>();
     deviceRegistry()["vocoder"] = mk<mod::Voc>();
-    deviceRegistry()["tstop"] = mk<mod::Tps>();
+    deviceRegistry()["tstop"] = mk<mod::TapeStop>();
     // task NB-N3e: the first device made of browser nodes (Chromium's BiquadFilterNode and GainNode)
     deviceRegistry()["eq"] = mk<eq::ProEQ>();
     // task NB-N3f: Chromium's DynamicsCompressorNode
     deviceRegistry()["comp"] = mk<comp::Comp>();
-    // task NB-N3g: the Sidechain device (an oscillator, a wave shaper and a constant source on a GainNode's gain)
     deviceRegistry()["side"] = mk<side::Side>();
-    // task NB-N3g: Chromium's WaveShaperNode (oversampled, with its FFT) and DelayNode
-    deviceRegistry()["clip"] = mk<shape::Clip>();
-    deviceRegistry()["drive"] = mk<sat::Drive>();   // task NB FX run 43: the Saturate core, one band (was shape::Drive)
-    // task NB-N3h: the Timeless delay (a DelayNode feedback loop run quantum by quantum as Chromium pulls it)
+    deviceRegistry()["drive"] = mk<sat::Drive>();   // the Saturate core, one band
     deviceRegistry()["tdelay"] = mk<tdl::TDelay>();
     // task NB-N3i: the Space reverb (Chromium's ConvolverNode with the app's generated impulse)
     deviceRegistry()["reverb"] = mk<rvb::SpaceReverb>();
@@ -99,7 +95,7 @@ void registerCoreDevices() {
     deviceRegistry()["ott"] = mk<mb::Ott>();
     deviceRegistry()["mband"] = mk<mb::Multiband>();
     // ==== task MD native (lane O) ====
-    // the current Transient shaper (H33) and Clipper (H34) replace the older ports above (dyn::Trn, shape::Clip)
+    // the Transient shaper (H33) and the Clipper (H34)
     deviceRegistry()["trans"] = mk<md::Trn>();
     deviceRegistry()["clip"] = mk<md::Clip>();
     // the master headroom guard (H35): the page puts it at the end of the master chain while it is on

@@ -27,11 +27,11 @@ Behaviour taken from the web tasks CDV, CSL, CDX, CDS and the clip edit windows 
   the render (1 ms in, 4 ms out per piece) and To drum pads (a new drum track with 16 `smp` pads on the clip's buffer and a
   MIDI clip playing them in the play order, as the page's ftSlMake 'pads').
 - `silence.*`, `kind.*`, `silence_win.cpp`: Remove silence (below).
-- `tools.*`: Bounce in place, Consolidate, Commit / Uncommit (`c.cdu`), Copy chain / Paste.
+- `tools.*`: Consolidate, Commit / Uncommit (`c.cdu`), Copy chain / Paste.
 - `model.h` + `song_model.cpp`: the small model interface and its adapter over `song::Song` (edits are store transactions, so
   each is one undo step; drags are one step).
-- `panel.*`: the Audio Clip device panel (picture left; tabs Clip / Fades / Warp / Slices / Clip FX) and the Bounce
-  window. `install.*`: one call from AppCore: commands `clip.device`, `clip.stripSilence`, `clip.bounce`, `clip.consolidate`,
+- `panel.*`: the Audio Clip device panel (picture left; tabs Clip / Fades / Warp / Slices / Clip FX) and the Consolidate
+  window. `install.*`: one call from AppCore: commands `clip.device`, `clip.stripSilence`, `clip.consolidate`,
   `clip.toDrumPads` (group Clip, in the palette), clip right-click entries (Audio Clip device…, Edit audio ▸), the gain line drawn
   on the clips in the arrangement.
 
@@ -63,14 +63,30 @@ split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
 
 ## The clip's right-click menu
 - `rest/clip_menu.cpp` builds the whole menu in the old web app's order (hook `ArrangeScreen::clipMenuBuild`). It takes the arrangement's own entries by their label; anything it does not know goes to the end, so a new entry from another part always shows.
-- `rest/clip_windows.cpp`: Bounce to audio, Convert to MIDI, Slice. `rest/audio_notes.cpp`: the notes, chords and tempo heard in audio (pure functions).
+- `rest/clip_windows.cpp`: Convert to MIDI, Slice. `rest/audio_notes.cpp`: the notes, chords and tempo heard in audio (pure functions).
 - Bounces go through `rest::renderPart` (a part of the song through 421Thalamus) and `rest::placeAudio` (the clip or track, one undo step).
 - Samples of the Sampler, its zones and the Drum kit's pads reach the engine as absolute paths (`file`, `sfile`), added in `Song::sceneFrom`.
 - Test: `fortuan_native_clip_menu_test --engine` right-clicks and clicks every entry. A new entry gets a check there.
 
 ## The audio clip editor inside the clip
-- `arrange/audio_bar.cpp`: a double-click on an audio clip zooms to it, grows its track, loops it and shows the round bar under it (the old app's task AED). A button runs the clip menu's entry of the same name (`ArrangeScreen::clipItems`), so both always do the same. ✕ or Escape puts the view and the loop back.
-- One editor at a time: the note editor, the warp view, another tool, another view or another song closes it.
+
+Ilja's picks ED1 LY3 IN3 AC2 FX1, 27 Dec 2026. A double-click on an audio clip zooms to it, grows its track, loops it, and shows the
+editor. The X or Escape puts the view and the loop back.
+
+- **One bar** right under the clip (`rest/clip_modes.cpp`, `ModeBar`): the tabs All, Slices, Spectrum, Silence; the clip's sides; Bounce with its arrow;
+  Turn into (notes, stems, Sampler, similar samples); the dots with the clip's whole right-click menu; the clip's own effects at the
+  right (`c.cd.fx`, click = on or off, right-click = settings, order, remove). Effects without room go into "+n". Its lists run the
+  clip menu's entries (`rest::entryOf`), so both always do the same.
+- **Under it one row of tools**, for what was touched last: `ArrangeScreen::lanesTools` is 0 for the wave (`WarpBar`), 1 for the gain lane
+  (`GainBar`), 2 for the pitch lane (`PitchBar`). Both rows get their place from `ArrangeScreen::editBarTop`.
+- **All** (`arrange/audio_bar.cpp` opens and closes it, `rest/clip_lanes.cpp` draws it, through `ui::ClipLanes`): the wave with its fades and
+  warp markers, the gain lane, the pitch lane, the values. `ArrTimeline::soundRect` is the part of a clip its wave has; all that belongs to
+  the wave goes by it. A double-click on the wave adds a warp marker or takes one away and turns warp on. The gain lane is
+  `ClipFx::drawLane` and `laneGesture`, the pitch lane a second `PitchBar` with `lane` set. The borders between lanes are dragged.
+- **The pitch lane finds its notes by itself** but only puts them in the song with the first change. Longer than three minutes it waits
+  for a click.
+- A clip that plays backwards shows its wave that way and takes no warp markers there.
+- One editor at a time: the note editor, another tool, another view or another song closes it.
 
 ## The Pitch tool on the clip
 - `rest/pitch_bar.cpp` (the old app's task CPT): the clip's track grows and the clip turns into a dark piano roll with its notes as blobs. Drag up or down = retune, sideways = move in time, an end = stretch; Pen, Formant and Note gain change what a drag does; a double-click splits; the wheel scrolls the pitches; Escape lets the notes go, then closes.
@@ -164,19 +180,41 @@ Designed with Ilja in three rounds, 24 and 25 Dec 2026 (it was a small "Strip si
   brings an undo into the open window.
 - `notesHook()` is what the Notes button opens (the clip's Pitch Editor); the button is off while nothing is set.
 
-## Bounce (1.821)
+## Bounce: the clip turns around (27 Dec 2026)
 
-- `rest/bounce.cpp` holds Bounce in place, Consolidate, Join on audio (`ArrangeScreen::glueAudio`) and Paste as audio. Each renders the picked clips track by track (`renderPart`), then lays everything down as one undo step (`placeAudio`). When one render fails, nothing changes.
-- `edit.bounce` (Cmd+B in the arrangement) picks for you: one MIDI clip opens the Bounce to audio window, other clips are bounced in place, no clip picked bounces the selected track or group (`cmds::bounceTrack`).
-- `renderPart` plays the automation of the track's effects (`cmds::recordingAuto`), as a track bounce does. Audio louder than full scale is stored lower, with the clip's gain up.
-- Paste as audio needs the copied clips to be in the song still: after Cut it says so.
+Ilja's picks BN1 and BO1. Bounce makes audio of a clip in its place, on its track, and keeps what it was made from behind it.
+
+- **One command**, `edit.bounce` (Cmd+B in the arrangement, the clip's menu, both editors): the picked clips, else every clip of the selected
+  track. Each clip turns by itself; all of them are one undo step. A selected group, and "Bounce to new track" in a track's menu
+  (`track.bounce`), still give a new audio track (`cmds::bounceTrack`).
+- **It asks nothing** and works as it was set last. The arrow beside it (`clip.bounce`, `rest/bounce_box.cpp`) opens the options: Sound
+  (Instrument only, or Clip only for audio; With effects; With fader) and Tail (Let it ring out). Settings `bounce.sound`, `bounce.tail`.
+- **The two arrows** at the right end of the clip's name (`arrange/turn_mark.*`, command `clip.turn`) show the other side. The editors have a
+  switch: Notes | Audio, or Editable | Bounced for an audio clip; bounced more than once, every audio is there, the newest last.
+- **The song** (`song/turn.cpp` says how it is kept): places are counted in the content of the bounce, so what is cut, moved or trimmed on
+  one side shows on the other. Name, note, colour, mute, lock and tie belong to both. Gain, fades and clip effects belong to the audio.
+- **When it turns forward** the same audio comes back if it still fits (`Song::turnKey`: notes, instrument, the effects that are in the
+  sound, automation, tempo). Otherwise it is bounced again with the settings it was made with.
+- **The effects are heard once**: `c.join` says what the audio already holds, and the engine lets it join behind the devices (1) or behind
+  fader and pan (2), as late as they are (`AClip::join`). On another track it goes through that track's effects. Sends always stay live.
+- **Tail**: it rings on past the clip's end, until that end is moved. A fade out or a clip effect ends it at the clip's end.
+- **A repeated clip** becomes one long clip and is the repeated clip again when it turns back. **A linked copy** turns alone; turned back it
+  has the notes its copies have by then. A copy of a turned clip stands alone.
+- Anything new that gives a clip another recording has to say so: `turnCropped`, `turnStretched` or `turnDropped` (song.h).
+
+`rest/bounce.cpp` also holds Consolidate, Join on audio (`ArrangeScreen::glueAudio`) and Paste as audio. Each renders the picked clips track
+by track (`renderPart`), then lays everything down as one undo step. When one render fails, nothing changes. `renderPart` plays the automation of
+the track's effects (`cmds::recordingAuto`). Audio louder than full scale is stored lower, with the clip's gain up. Paste as audio needs the
+copied clips to be in the song still: after Cut it says so.
 
 ## The modes of an open clip (1.821)
 
-- `rest/clip_modes.cpp`. `ModeBar` floats under the round bar of whatever editor is open in an audio clip and switches between them:
-  Clip = `ui::AudioBar`, Warp = `ui::WarpBar`, Pitch = `PitchBar`, Slices = `SliceBar`, Spectral = `SpectralBar`. It owns no state of
-  theirs: `ArrangeScreen::onInClip` tells it when one opened, closed or moved.
-- The last three are `InClipEdit`s; `ArrangeScreen::inClip` is the one opened last. They have no view of their own to go back to, so
+- `rest/clip_modes.cpp`. `ModeBar` is the editor's one bar: All = `ui::AudioBar`, Slices = `SliceBar`, Spectrum = `SpectralBar`,
+  Silence = `SilenceBar`. The large warp view (`ui::WarpBar`, the Warp tool) and the Pitch tool (`PitchBar`) count as All. It owns no state
+  of theirs: `ArrangeScreen::onInClip` tells it when one opened, closed or moved.
+- Silence is the Remove silence window's own code in one row (`clipfx::openSilenceRow`): live on the clip, "More…" goes on in the window
+  with the same settings. Leaving the tab without "Remove silence" puts the clip back.
+- All but `AudioBar` and `WarpBar` are `InClipEdit`s; `ArrangeScreen::inClip` is the one opened last. They have no view of their own to go back to, so
   the mode bar keeps it (`fHome`) while one of them was reached through it.
 - Warp turns a clip's warp on. When it was only looked at, the next mode turns it off again.
 - `rest/slice_cuts.cpp` is the slicing itself, shared with the Slice window: hits are found on a worker, the cuts are not in the song.
@@ -220,6 +258,23 @@ Designed with Ilja in three rounds, 24 and 25 Dec 2026 (it was a small "Strip si
 - The selected clips are one block (from the first start to the last end). A repeated clip goes with all its repeats. Linked copies, repeats and clips warped together that are not in the block are no longer shared with it.
 - A warped clip's recording ends on its last marker: `contentEnd` in `song/edit.cpp`, for resizing.
 
+## Handles on every audio clip (Ilja's pick HN1, 27 Dec 2026)
+
+`handleAt`, `drawHandles`, `gainTo` and `resetHandle` in `arrange/hands.cpp`. All places come from one box, the one the wave stands in
+(`lineY`, `fadeX`, `slideH`, `handleRoom` in arrange.h). Whether a clip has them is asked of the clip (`handled`), never of its track.
+
+- **Line at the top of the wave = gain.** Dragged up or down from where it is taken: 3 points a dB, steps of 0.5; Shift 10 times finer.
+  -24 to +12 dB, a clip outside that keeps its value until it comes back in. The line stays where it is and the wave gets taller or lower
+  (`gainShare`). The number stands beside the hand only while it is pulled. Double-click: 0 dB; at 0 dB it opens the clip.
+- **Squares on the line = fades.** A square stands at its fade's end; a short one steps aside for the edge that resizes (`fadeSpot`).
+  The dot in the middle of a fade bends it, as before.
+- **Lower edge = the sound slides, the clip stays.** The same edit as Shift+Alt-drag (`G::Slip`): grid steps, Cmd / Ctrl freely, within the recording.
+- Line and squares always show, faint, brighter under the pointer; the lower edge has a small bar under the pointer. In Latency and
+  on low clips, whose name floats there, only under the pointer. Clips lower than 34 or narrower than 40 points have squares only. None on locked clips, in the warp view and while an editor stands in the clip (`picHas`).
+- With Shift, Cmd / Ctrl or Alt at the press the line and the lower edge are the clip's body: copy, add to selection, cut.
+- Several clips selected: all change by the same amount. A repeated clip changes in all repeats; its first fades in, its last one out.
+- Test: `fortuan_native_clip_menu_test --only handles` (`tests/clip_handle_checks.h`). Tips: `clip.gain`, `clip.fade`, `clip.slide`.
+
 ## Slipping (Shift+Alt and drag on a clip, 24 Dec 2026)
 
 - Ilja: Shift+Option and drag moves what is in a clip, as in Ableton Live, audio and MIDI; with a time range only the part inside it. The clip keeps its place and length.
@@ -261,7 +316,7 @@ Test: `fortuan_native_clip_menu_test --only moves`.
 
 **Rotate** (`song/rotate.cpp`): notes, controllers, envelopes and the gain line go round while the hand moves. A recording is drawn in two parts meanwhile; on release its two halves are written into a new recording in their new order, with the warp markers. That recording holds only what the clip plays, so it cannot be made longer afterwards (Undo brings the old one back). Clips with pitch edits, spectral edits or slices must be bounced first. All repeats of a clip turn together.
 
-**One drag for all selected clips** (`song/clip_group.cpp`, `fGroup` in the timeline): the edge, a fade, its bend and the gain of a selected clip change all selected clips by the same amount. Every step starts from the clips as they were at the press, so a clip that reached its limit (the end of its recording, the other fade, +6 dB) is back in step when the hand comes back. A repeated clip counts as one: its end moves as the others' do and stops at the clip beside it, every repeat gets the gain, its first one fades in, its last one out. MIDI clips have only edges, locked clips stay out. Pulling a lit corner repeats only that clip, and a double-click on a handle (or on the end of a repeated clip) changes only that one.
+**One drag for all selected clips** (`song/clip_group.cpp`, `fGroup` in the timeline): the edge, a fade, its bend and the gain of a selected clip change all selected clips by the same amount. Every step starts from the clips as they were at the press, so a clip that reached its limit (the end of its recording, the other fade, +12 dB) is back in step when the hand comes back. A repeated clip counts as one: its end moves as the others' do and stops at the clip beside it, every repeat gets the gain, its first one fades in, its last one out. MIDI clips have only edges, locked clips stay out. Pulling a lit corner repeats only that clip, and a double-click on a handle (or on the end of a repeated clip) changes only that one.
 
 **A crossfade at the border** (`arrange/clip_blend.cpp`, `song/blend.cpp`): where two audio clips touch, a dot sits on the border just under the name strip. Pulled to a side, both clips play on past the border as far as their recordings go and blend over what they share. The two ends of a crossfade make it longer or shorter on both sides, its middle moves it (on the grid, Alt: off it), its dot bends both fades, a double-click on an end removes it. Overlapping clips count as a crossfade only when both fades are as long as the overlap (`Song::blends`). A repeat that gets a crossfade becomes a clip of its own. The same without the mouse: Crossfade in the clip's menu, `clip.fade`.
 

@@ -406,9 +406,7 @@ Value newFx(const DeviceDef& d, const std::string& id) {
     o.set(fm::key("p"), newPlug(d));
     return o.build();
   }
-  DeviceState s = DeviceState::fresh(d, id);
-  for (auto& p : d.presets) if (!d.startId.empty() && p.id == d.startId) { s.apply(d, p); break; }
-  return fxValue(Value(), s);
+  return fxValue(Value(), DeviceState::begin(d, id));
 }
 Value newInst(const DeviceDef& d) {
   if (d.plug()) {

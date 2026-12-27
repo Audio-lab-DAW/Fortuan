@@ -83,8 +83,8 @@ namespace ui {
 Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
   if (Cursor q; fS->clipWork && fG == G::None && fS->clipWork->cursor(p, q)) return q;
   const bool own = fS->ownHand() && fS->toolShown() != ArrangeScreen::Tool::Pointer;  // a tool by its own key or button: it comes before all else
-  if (int g = fS->box()->held() || (fS->range.on() && fG == G::None && !fHand->active() && !own) ? fS->box()->under(p) : 0) {
-    if (g == RangeBox::FrameL || g == RangeBox::FrameR) return Cursor::SizeH;
+  const Aim aim = fG == G::None && !fRangeG ? aimAt(p) : Aim();
+  if (int g = fS->box()->held() || (fS->range.on() && fG == G::None && !fRangeG && !fHand->active() && !own) ? fS->box()->under(p) : 0; g && g != RangeBox::FrameL && g != RangeBox::FrameR) {
     const bool dia = RangeBox::diamond(g), cmd = dia || (mods & kPrimary);
     g = RangeBox::plain(g);
     const bool side = g == RangeBox::Left || g == RangeBox::Right, edge = g == RangeBox::Top || g == RangeBox::Bottom;
@@ -92,6 +92,8 @@ Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
     return side ? (cmd ? Cursor::SizeV : Cursor::Stretch) : edge && cmd ? Cursor::SizeH : Cursor::SizeV;
   }
   if (fHand->active()) return fHand->upDown() ? Cursor::SizeV : Cursor::Pen;
+  if (const int z = fRangeG > 1 ? fRangeG : aim.what == Aim::Edge ? aim.zone : 0) return z & 6 ? Cursor::SizeH : Cursor::SizeV;  // a marquee's edge
+  if (fRangeG || (aim.what == Aim::Inside && !fS->zoomKey && !fS->zoomOnce && !fS->chopDrag)) return fS->rangeNarrow() || (!fRangeG && slipKey(mods)) ? Cursor::SizeH : (mods & kPrimary) && !(mods & kShift) ? Cursor::Copy : Cursor::Move;
   switch (fG) {
     case G::Pan: case G::Hand: return Cursor::Grabbing;
     case G::Move: return fCopy ? Cursor::Copy : Cursor::Move;
@@ -101,6 +103,7 @@ Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
     case G::Blend: return fBlendZone == ArrHit::Blend || fBlendZone == ArrHit::BlendCurve ? Cursor::Curve : Cursor::SizeH;
     case G::Cut: return Cursor::Scissors;
     case G::Gain: return Cursor::SizeV;
+    case G::Lanes: if (SkRect r; fS->lanesClip(r)) { Cursor own = Cursor::None; fS->clipLanes->cursor(p, r, own); return own; } break;
     case G::Marquee: case G::Lasso: case G::ZoomBox: return Cursor::Cross;
     case G::Hear: return Cursor::Point;
     case G::Scrub: return Cursor::SizeH;
@@ -112,13 +115,14 @@ Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
   if (const int i = fS->moreLit(); i >= 0) mods &= ~fS->moreTools()[(size_t)i].on.mods;  // these keys only call the tool
   if (!own && fS->chopDrag) return Cursor::SizeV;
   if (!own && (fS->zoomKey || fS->zoomOnce)) return Cursor::Cross;
-  const ArrHit h = hitAt(p);
+  const ArrHit& h = aim.hit;
+  if (Cursor own; aim.what == Aim::Clip && laneHas(h, p, &own)) return own;
   if (h.zone == ArrHit::Lane && (tool == ArrangeScreen::Tool::Marquee || tool == ArrangeScreen::Tool::Lasso)) return Cursor::Cross;  // they draw over lanes too
   if (h.zone == ArrHit::Lane && fHand->trimHit(h.track, h.lane, p).what) return Cursor::SizeV;
   if (h.zone == ArrHit::Lane && h.track >= 0 && h.lane >= 0 && fS->song()->tracks[h.track].lanes[h.lane].take >= 0) return Cursor::Point;
   if (h.zone == ArrHit::Lane) return (mods & (kAlt | kPrimary)) ? Cursor::SizeV : Cursor::Pen;  // Alt moves the line, Cmd/Ctrl bends it
   const bool added = fS->moreLit() >= 0 && tool != ArrangeScreen::Tool::Pointer;
-  if (!added && std::fabs(p.x() - float((fS->fBeat - fS->fV.x0) * fS->fV.ppb)) < 7) return Cursor::SizeH;  // the playhead can be grabbed
+  if (aim.what == Aim::Playhead) return Cursor::SizeH;
   if (tool == ArrangeScreen::Tool::Listen) return h.zone == ArrHit::None ? Cursor::SizeH : Cursor::Point;
   if (tool == ArrangeScreen::Tool::Pencil) return Cursor::Pen;
   if (tool == ArrangeScreen::Tool::Marquee || tool == ArrangeScreen::Tool::Lasso) return Cursor::Cross;
@@ -133,6 +137,8 @@ Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
   if (h.zone == ArrHit::BlendMid && (mods & (kShift | kPrimary))) return (mods & kShift) ? Cursor::Copy : Cursor::Move;
   if (h.zone == ArrHit::Blend || h.zone == ArrHit::BlendCurve) return Cursor::Curve;
   if (h.zone == ArrHit::FadeIn || h.zone == ArrHit::FadeOut) return Cursor::Curve;
+  if ((h.zone == ArrHit::Gain || h.zone == ArrHit::Slide) && (mods & bodyKeys())) return (mods & kAlt) ? Cursor::Text : (mods & kShift) ? Cursor::Copy : Cursor::Move;
+  if (h.zone == ArrHit::Gain) return Cursor::SizeV;
   if (h.zone == ArrHit::Seam && (mods & (kShift | kPrimary))) return (mods & kShift) ? Cursor::Copy : Cursor::Move;
   if (h.zone == ArrHit::Body) return (mods & kAlt) ? Cursor::Text : (mods & kShift) ? Cursor::Copy : Cursor::Move;  // Alt cuts, Shift copies
   if (edgeZone(h.zone) && stretchKey(mods)) return Cursor::Stretch;
@@ -144,6 +150,7 @@ Cursor ArrHeaders::cursorAt(SkPoint p, uint32_t) const {
   if (!S) return Cursor::None;
   if (fVolTrack >= 0 || fPanTrack >= 0 || fMasterDrag) return Cursor::SizeH;
   if (fDragTrack >= 0 && fMoved) return Cursor::Grabbing;
+  if (fSizeSide || fMasterEdge || fS->masterEdge(p.y()) || edgeAt(p)) return Cursor::SizeV;  // the line that sizes a row
   auto in = [&](const SkRect& r) { return r.contains(p.x(), p.y()); };
   if (in(masterRect(1))) return Cursor::SizeH;
   for (int i : {2, 3, 4, 6, 7, 8, 9}) if (in(masterRect(i))) return Cursor::Point;
@@ -161,7 +168,8 @@ Cursor ArrHeaders::cursorAt(SkPoint p, uint32_t) const {
   return in(volRect(t)) || in(panRect(t)) ? Cursor::SizeH : Cursor::None;
 }
 
-Cursor ArrRuler::cursorAt(SkPoint, uint32_t) const {
+Cursor ArrRuler::cursorAt(SkPoint p, uint32_t) const {
+  if (fPhDrag || (fHand.d == LoopHand::D::None && !fZoom && fS->phFx.grabOn && takes(p) == kPh)) return Cursor::SizeH;
   return fHand.d == LoopHand::D::Band && fHand.moved ? Cursor::Grabbing : fGlow.at == 1 || fGlow.at == 2 ? Cursor::SizeH : Cursor::Point;
 }
 
@@ -177,7 +185,7 @@ Cursor PrCanvas::cursorAt(SkPoint p, uint32_t mods) const {
     case G::Pan: return Cursor::Grabbing;
     case G::Move: return fCopy ? Cursor::Copy : Cursor::Move;
     case G::ResizeL: case G::ResizeR: return Cursor::SizeH;
-    case G::Vel: case G::VelLane: case G::Slide: case G::Ribbon: return Cursor::SizeV;
+    case G::Vel: case G::VelLane: case G::Slide: case G::Ribbon: case G::LaneH: return Cursor::SizeV;
     case G::Over: return Cursor::Grabbing;
     case G::OverL: case G::OverR: case G::BraceL: case G::BraceR: return Cursor::SizeH;
     case G::Loop: return fLoop.d == LoopHand::D::Band ? Cursor::Grabbing : fLoop.d == LoopHand::D::Pending ? Cursor::Point : Cursor::SizeH;
@@ -191,6 +199,7 @@ Cursor PrCanvas::cursorAt(SkPoint p, uint32_t mods) const {
     default: break;
   }
   if (fR->shownAdded() >= 0) mods &= ~fMoreMods;  // these keys only call the tool
+  if (laneLineAt(p)) return Cursor::SizeV;
   if (const char o = overAt(p)) return o == 'l' || o == 'r' ? Cursor::SizeH : o == 'c' ? Cursor::Grab : Cursor::Point;
   if (braceAt(p) || loopHotAt(p)) return Cursor::SizeH;
   if (fR->velLane && p.x() >= KEYW && lineAt(p) >= 0) return Cursor::Move;
@@ -213,9 +222,7 @@ Cursor PrCanvas::cursorAt(SkPoint p, uint32_t mods) const {
     default: break;
   }
   if (hit < 0) return Cursor::Cross;
-  const SkRect r = noteRect(fR->notes[hit]);
-  const float edge = std::min(6.f, r.width() / 3);
-  if (p.x() > r.right() - edge || (p.x() < r.left() + edge && r.width() > 12)) return Cursor::SizeH;
+  if (noteEnd(hit, p, mods)) return Cursor::SizeH;
   return (mods & kShift) ? Cursor::Copy : Cursor::Move;
 }
 

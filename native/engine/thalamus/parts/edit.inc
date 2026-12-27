@@ -14,7 +14,7 @@ static bool editFx(const JValue& was, const JValue& now, const std::vector<int>&
     const size_t n = now.a.size();
     if (was.t != now.t || was.a.size() != n || map.size() != n || !ch) return n == 0 && was.a.empty();
     for (size_t i = 0; i < n; i++) {
-        const JValue& a = was.a[i]; const JValue& b = now.a[i]; const bool eq = sceneEq(a, b);
+        const JValue& a = was.a[i]; const JValue& b = now.a[i]; const bool eq = sameValue(a, b);
         if (eq && !all) continue;
         const std::string sig = sceneDevSig(b);
         if (sig.empty()) { if (!eq) return false; continue; }
@@ -38,11 +38,11 @@ static std::string applyScene(const SceneDoc& d, bool fresh) {
     bool graph = false;
     {   // everything around the nodes
         auto known = [](const std::string& k) { return k == "nodes" || k == "inputs" || k == "master" || k == "masterFx"; };
-        auto soft = [](const std::string& k) { return k == "masterBmono" || k == "nudgeLeadUs"; };
+        auto soft = [](const std::string& k) { return k == "masterBmono" || k == "nudgeLeadUs" || k == "sigs"; };
         for (const JValue* x : {was.head.get(), d.head.get()}) for (auto& kv : x->o) {
             if (known(kv.first)) continue;
             const JValue *a = was.head->get(kv.first), *b = d.head->get(kv.first);
-            if (a && b && sceneEq(*a, *b)) continue;
+            if (a && b && sameValue(*a, *b)) continue;
             if (!soft(kv.first)) return first();
             graph = true;
         }
@@ -61,28 +61,29 @@ static std::string applyScene(const SceneDoc& d, bool fresh) {
         if (it == at.end()) { graph = true; continue; }
         const JValue& a = *was.nodes[it->second];
         if (it->second != i || g->nodes.size() <= i || g->nodes[i].id != b["id"].str()) graph = true;
-        same[i] = clips[i] = sceneEq(a, b) ? 1 : 0;
+        same[i] = clips[i] = sameValue(a, b) ? 1 : 0;
         const uint8_t dt = graph ? 0 : E.dirty[i];
         if (same[i] && !dt) continue;
-        if (!clips[i]) clips[i] = sceneEq(a["clips"], b["clips"]) && sceneEq(a["aclips"], b["aclips"]) && sceneEq(a["slide"], b["slide"]) ? 1 : 0;
+        if (!clips[i]) clips[i] = sameValue(a["clips"], b["clips"]) && sameValue(a["aclips"], b["aclips"]) && sameValue(a["slide"], b["slide"]) ? 1 : 0;
         if (graph) continue;
         for (const JValue* x : {&a, &b}) for (auto& kv : x->o) {
             const std::string& k = kv.first;
-            if (k == "vol" || k == "pan" || k == "panl" || k == "panr" || k == "fx" || k == "inst" || k == "clips" || k == "aclips") continue;
-            if (!sceneEq(a[k], b[k])) graph = true;
+            if (k == "vol" || k == "pan" || k == "panl" || k == "panr" || k == "hush" || k == "fx" || k == "inst" || k == "clips" || k == "aclips") continue;
+            if (!sameValue(a[k], b[k])) graph = true;
         }
         if (graph) continue;
         BusNode& nd = g->nodes[i];
-        if ((dt & DT_MIX) || !sceneEq(a["vol"], b["vol"])) num((int)i, PK_VOL, b["vol"].num(1));
-        if ((dt & DT_MIX) || !sceneEq(a["pan"], b["pan"])) num((int)i, PK_PAN, std::max(-1.0, std::min(1.0, b["pan"].num(0))));
-        if ((dt & DT_MIX) || !sceneEq(a["panl"], b["panl"])) num((int)i, PK_PANL, b["panl"].num(-1));   // not there: the split is off
-        if ((dt & DT_MIX) || !sceneEq(a["panr"], b["panr"])) num((int)i, PK_PANR, b["panr"].num(1));
+        if ((dt & DT_MIX) || !sameValue(a["vol"], b["vol"])) num((int)i, PK_VOL, b["vol"].num(1));
+        if ((dt & DT_MIX) || !sameValue(a["pan"], b["pan"])) num((int)i, PK_PAN, std::max(-1.0, std::min(1.0, b["pan"].num(0))));
+        if ((dt & DT_MIX) || !sameValue(a["panl"], b["panl"])) num((int)i, PK_PANL, b["panl"].num(-1));   // not there: the split is off
+        if ((dt & DT_MIX) || !sameValue(a["panr"], b["panr"])) num((int)i, PK_PANR, b["panr"].num(1));
+        if ((dt & DT_MIX) || !sameValue(a["hush"], b["hush"])) num((int)i, PK_HUSH, b["hush"].b ? 1 : 0);
         if (!editFx(a["fx"], b["fx"], nd.fxMap, nd.chain.get(), (int)i, dt & DT_DEV, live, q, slots)) { graph = true; continue; }
-        const JValue &ia = a["inst"], &ib = b["inst"]; const bool iq = sceneEq(ia, ib);
+        const JValue &ia = a["inst"], &ib = b["inst"]; const bool iq = sameValue(ia, ib);
         if (!iq || (dt & DT_DEV)) {
             std::string sa, sb; if (!iq) { instCfgSig(ia, sa); instCfgSig(ib, sb); }
             const bool plug = ib["preset"].str() == "vst3";
-            if (sa != sb || !sceneEq(ia["byp"], ib["byp"]) || (!iq && (plug || !nd.inst))) { graph = true; continue; }
+            if (sa != sb || !sameValue(ia["byp"], ib["byp"]) || (!iq && (plug || !nd.inst))) { graph = true; continue; }
             if (nd.inst && !plug) {
                 if (!live) { graph = true; continue; }
                 Eng::ParMsg m; m.node = (int)i; m.kind = PK_INST; m.p = stInstDiff(ia, ib, dt & DT_DEV);
@@ -95,7 +96,7 @@ static std::string applyScene(const SceneDoc& d, bool fresh) {
             swaps.push_back(std::move(c));
         }
     }
-    if (!graph && !sceneEq(H0["inputs"], H["inputs"])) {   // the same connections at other levels, or another routing
+    if (!graph && !sameValue(H0["inputs"], H["inputs"])) {   // the same connections at other levels, or another routing
         const JValue &A = H0["inputs"], &B = H["inputs"];
         if (A.o.size() != B.o.size()) graph = true;
         for (size_t k = 0; k < B.o.size() && !graph; k++) {
@@ -103,9 +104,9 @@ static std::string applyScene(const SceneDoc& d, bool fresh) {
             if (ka.first != kb.first || ka.second.a.size() != kb.second.a.size()) { graph = true; break; }
             for (size_t c = 0; c < kb.second.a.size() && !graph; c++) {
                 const JValue &x = ka.second.a[c], &y = kb.second.a[c];
-                if (sceneEq(x, y)) continue;
+                if (sameValue(x, y)) continue;
                 if (x.o.size() != y.o.size()) { graph = true; break; }
-                for (size_t f = 0; f < y.o.size(); f++) if (x.o[f].first != y.o[f].first || (y.o[f].first != "send" && !sceneEq(x.o[f].second, y.o[f].second))) graph = true;
+                for (size_t f = 0; f < y.o.size(); f++) if (x.o[f].first != y.o[f].first || (y.o[f].first != "send" && !sameValue(x.o[f].second, y.o[f].second))) graph = true;
                 const int t = g->find(kb.first), s = sendSlot(g, t, y["from"].str());
                 if (graph || s < 0 || y["send"].t != JValue::Number || y["dev"].t != JValue::Undefined) { graph = true; break; }
                 num(t, PK_SEND, std::max(0.0, std::min(4.0, y["send"].n)), s);
@@ -118,7 +119,7 @@ static std::string applyScene(const SceneDoc& d, bool fresh) {
     }
     if (!graph) {
         const uint8_t dt = E.dirty.back();
-        if ((dt & DT_MIX) || !sceneEq(H0["master"], H["master"])) num(-2, PK_MASTER, H["master"].num(1));
+        if ((dt & DT_MIX) || !sameValue(H0["master"], H["master"])) num(-2, PK_MASTER, H["master"].num(1));
         if (!editFx(H0["masterFx"], H["masterFx"], g->masterFxMap, g->masterChain.get(), -2, dt & DT_DEV, live, q, slots)) graph = true;
     }
     if (graph) { E.edits[2]++; E.dirty = devDirty; return loadDoc(d, SC_EDIT, same, clips); }

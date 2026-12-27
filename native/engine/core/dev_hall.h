@@ -82,7 +82,7 @@ struct Hall : Processor {
     double size = 1, decay = 2.8, damp = 7000, diff = 0.7, mod = 0.35, rate = 0.6, shim = 0;
     double gWet = 1; float gW = 1, gK = 0;      // the ring's gain, and where it is on its way there
     Smoother lcS, duckS, widS, mixS, outS;
-    double hpL = 0, hpR = 0, tpL = 0, tpR = 0, kTop = 1, e = 0;
+    double hpL = 0, hpR = 0, tpL = 0, tpR = 0, kTop = 1, e = 0, ahp = 0, og_ = 1;      // ahp, og_: the low cut's share and the output gain, worked out again only while the knobs move
     int pd = 0, pdOld = 0, pdWant = 0; double pdX = 1, pdStep = 0;
     long quiet = 0; bool asleep = true;
 
@@ -117,8 +117,11 @@ struct Hall : Processor {
             if (!freeze || first) { ring::Set s = h.set; s.hold = false; gWet = h.gain(rg.planOf(s), sr); }
             if (first || asleep) gW = (float)gWet;
         }
+        if (first) ahp = 1 - std::exp(-kTau * lcS.v / sr);
+        if (first) og_ = dbToGain(outS.v);
         first = false;
     }
+    double outGain() { if (outS.moving()) og_ = dbToGain(outS.tick()); return og_; }
 
     void process(const float* iL, const float* iR, float* oL, float* oR, int n) override {
         NodeFloatState fz_;
@@ -134,8 +137,9 @@ struct Hall : Processor {
         if (peak > 1e-7f && !freeze) { quiet = 0; asleep = false; }
         if (asleep) {      // the dry sound alone (a frozen ring with nothing in it stays silent)
             for (int t = 0; t < n; t++) {
-                lcS.tick(); duckS.tick(); widS.tick();
-                const double g = (1 - mixS.tick()) * dbToGain(outS.tick());
+                if (lcS.moving()) ahp = 1 - std::exp(-kTau * lcS.tick() / sr);
+                duckS.tick(); widS.tick();
+                const double g = (1 - mixS.tick()) * outGain();
                 oL[t] = (float)(iL[t] * g); oR[t] = (float)(iR[t] * g);
             }
             return;
@@ -151,7 +155,7 @@ struct Hall : Processor {
             for (int t = 0; t < n; t++) {
                 double vl = a0[t], vr = a1[t];
                 if (xf < 1) { xf = std::min(1.0, xf + pdStep); vl = b0[t] + (vl - b0[t]) * xf; vr = b1[t] + (vr - b1[t]) * xf; }
-                const double ahp = 1 - std::exp(-kTau * lcS.tick() / sr);
+                if (lcS.moving()) ahp = 1 - std::exp(-kTau * lcS.tick() / sr);
                 hpL += ahp * (vl - hpL); hpR += ahp * (vr - hpR);
                 tpL += kTop * (vl - hpL - tpL); tpR += kTop * (vr - hpR - tpR);
                 x[0][t] = (float)tpL; x[1][t] = (float)tpR;
@@ -169,7 +173,7 @@ struct Hall : Processor {
             e = pk > e ? e + (pk - e) * (1 - ca) : e + (pk - e) * (1 - cr);
             const double tl = (double)wl[t] * gW, tr = (double)wr[t] * gW;
             const double M = (tl + tr) * .5, S = (tl - tr) * .5 * widS.tick(), gd = 1 - duckS.tick() * std::min(1.0, e * 3);
-            const double yl = (M + S) * gd, yr = (M - S) * gd, mix = mixS.tick(), og = dbToGain(outS.tick());
+            const double yl = (M + S) * gd, yr = (M - S) * gd, mix = mixS.tick(), og = outGain();
             outPeak = std::max(outPeak, (float)std::max(std::fabs(yl), std::fabs(yr)));
             oL[t] = (float)(xl * (1 - mix) * og + yl * mix * WG * og); oR[t] = (float)(xr * (1 - mix) * og + yr * mix * WG * og);
         }

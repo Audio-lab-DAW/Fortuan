@@ -81,6 +81,7 @@ ClipJob parseClip(const Value& c, double bpm, const song::TempoMap* tempo, const
   if (W.isObj()) {
     j.warp.on = on(W.get("on"));
     j.warp.mode = W.get("mode").isStr() ? text(W.get("mode")) : "beats";
+    j.warp.q = text(W.get("q"));
     Value P = W.get("pts");
     for (size_t i = 0; i < P.size(); ++i) j.warp.pts.push_back({num(P.at(i).get("s")), num(P.at(i).get("b"))});
     std::sort(j.warp.pts.begin(), j.warp.pts.end());

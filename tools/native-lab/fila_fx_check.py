@@ -9,6 +9,7 @@ import array, json, math, os, struct, subprocess, sys
 
 ALBUS = sys.argv[1] if len(sys.argv) > 1 else 'build/albus'
 OUT = os.path.abspath(sys.argv[2] if len(sys.argv) > 2 else 'out/fila-fx')
+# the reed's reference is from 27 Dec 2026: since then its breath stops when the input does (before, it droned on for ever)
 REF = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ref', 'fila_fx.json')
 SR, STEP = 48000, 97
 D = {'body': 'String', 'bodyr': 'None', 'bpres': 50, 'bright': 60, 'bspd': 50, 'exc': 'Audio', 'fine': 0, 'glide': 0, 'hard': 50, 'knote': 'C3',

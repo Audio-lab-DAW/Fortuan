@@ -17,6 +17,7 @@ The 80 command ids still missing after task NGP3 (docs/native-ui/last-gaps.md), 
 - **Linked clips** (`clip.linkedDup`, `clip.unique`): c.link; `Song::setClipNotes` writes the same notes into every
   linked copy (the same transaction). Shift+Cmd-drag (Ctrl on Windows; Alt+Shift until 24 Dec 2026) makes linked copies, Shift-drag (and Alt-drag) copies
   (`clip.dragCopy`, `clip.marquee` say how). Notes only: envelopes and audio edits stay per clip.
+- (Since 27 Dec 2026 a MIDI clip dropped on an audio track stays a MIDI clip: arrangement.md, "Notes and audio on one track". The command is still there.)
 - **MIDI clip onto an audio track** (`clip.dropToAudio`): dragging a MIDI clip onto an audio track puts it back and
   bounces it (its own instrument, only that clip) onto that track where it was dropped; the command bounces the selected
   MIDI clips onto the selected audio track (or a new one).

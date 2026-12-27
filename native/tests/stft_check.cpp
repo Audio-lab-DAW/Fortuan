@@ -1,7 +1,7 @@
 // for: task NB FX
 // The spectral effects (dev_stft.h, task NB FX run 45): Resonance Suppressor, Pitch Shifter, Pitch Correction.
 // Every preset of the page: finite, not silent, a sane level, no click at the start; the output is exactly 2048 frames
-// late (what the page's fxLat sends to delay compensation); the suppressor pulls a resonance down inside its range and
+// late (4096 at 96 kHz); the suppressor pulls a resonance down inside its range and
 // leaves it outside; the shifter moves a tone by its interval (octave, fifth, down); correction moves 455 Hz to A# in
 // Chromatic and to A in C major, and Amount 0 leaves it; knobs turned while a tone plays make no click; blocks of 32
 // and 512 give the same bits as 128; two runs give the same bits; under ASan+UBSan too.
@@ -13,7 +13,7 @@
 #include <functional>
 
 using namespace al;
-static const double SR = 48000;
+static double SR = 48000;
 static int fails = 0, total = 0;
 static void check(const std::string& name, bool ok, double v) { total++; if (!ok) fails++; printf("%s %-84s %.6g\n", ok ? "ok  " : "FAIL", name.c_str(), v); }
 static JValue jv(const std::string& s) { JValue v; std::string e; if (!parseJson(s, v, e)) { fprintf(stderr, "bad json %s\n", s.c_str()); exit(2); } return v; }
@@ -199,6 +199,33 @@ int main() {
         std::vector<float> sil(v.size(), 0.f);
         run<stft::PitchShifter>(PS(7, 0, true), L, R, sil, 128, [&](stft::PitchShifter& d, size_t) { d.drRead(o, sq); lastF = o[0]; });
         check("pshift dr: silence = no pitch (f0 0)", lastF == 0, lastF);
+    }
+    // ---- a shifted hit is still a hit, and left keeps its place against right ----
+    {
+        std::vector<float> hit((size_t)SR, 0.f); dsp::Noise n;
+        for (size_t i = 24000; i < hit.size(); i++) hit[i] = (float)(.4 * n.next() * std::exp(-(double)(i - 24000) / 1500));
+        for (double st : {7.0, -5.0}) {
+            run<stft::PitchShifter>(PS(st, 0, true), L, R, hit, 128);
+            const double early = db(rms(L, 24000 + LAT - 1500, 24000 + LAT - 480)) - db(rms(L, 24000 + LAT, 24000 + LAT + 3000));
+            check("pshift " + std::to_string((int)st) + " st: next to nothing sounds 10 ms before a hit (dB against the hit)", early < -15, early);
+        }
+        RenderContext c; c.sampleRate = SR; c.bpm = 120; stft::PitchShifter d(c); d.set(jv(PS(7, 0, false)));
+        const auto a = tone(262, 2.5, .3, 6), b = tone(392, 2.5, .3, 6); std::vector<float> l(a.size()), r2(a.size());
+        for (size_t i = 0; i < a.size(); i++) { l[i] = .8f * a[i] + .3f * b[i]; r2[i] = .2f * a[i] + .7f * b[i]; }
+        L.assign(l.size(), 0); R = L;
+        for (size_t i = 0; i + 128 <= l.size(); i += 128) { c.currentFrame = (double)i; d.process(&l[i], &r2[i], &L[i], &R[i], 128); }
+        const double q = std::exp2(7 / 12.0), pa = db(harm(L, 262 * q, b0, b1)) - db(harm(R, 262 * q, b0, b1)), pb = db(harm(L, 392 * q, b0, b1)) - db(harm(R, 392 * q, b0, b1));
+        check("pshift +7: the lower of two tones stays 12 dB to the left (dB)", std::fabs(pa - 12.04) < 1, pa);
+        check("pshift +7: the upper one stays 7.4 dB to the right (dB)", std::fabs(pb + 7.36) < 1, pb);
+    }
+    // ---- the window lasts as long at 96 kHz, so a low voice is still heard as a note there ----
+    {
+        SR = 96000;
+        const auto low = tone(101, 2.5, .25, 12); RenderContext c; c.sampleRate = SR; stft::PitchCorrect d(c);
+        check("at 96 kHz the output is 4096 frames late", d.lookAhead() == 4096, d.lookAhead());
+        run<stft::PitchCorrect>(PC("chrom", 0, 1, 100), L, R, low, 128);
+        const double f = strongest(L, 90, 120, (size_t)SR, (size_t)(2 * SR)); check("pcorr at 96 kHz: 101 Hz is moved to G#2 103.8 Hz (Hz)", std::fabs(f - 103.83) < 1.1, f);
+        SR = 48000;
     }
     printf("stft_check: %s %d/%d\n", fails ? "FAIL" : "PASS", total - fails, total);
     return fails ? 1 : 0;

@@ -249,7 +249,7 @@ std::vector<Pt> pointsOf(const Value& a) { return readPts(a); }
 
 Song::Song() {
   fStore.listen([this](fm::Store::Cause, const Value&, const Value&, const std::vector<fm::Op>& ops) { if (!onlyFlags(ops)) rebuild(); });
-  fStore.prepare([this](fm::Tx& tx) { settlePlugs(tx); settleParts(tx); keepAutoColours(tx, fStore.root()); markSwitched(tx); dev::followTempo(tx, fStore.root()); dev::dressSong(tx, fStore.root()); });
+  fStore.prepare([this](fm::Tx& tx) { settlePlugs(tx); settleParts(tx); keepAutoColours(tx, fStore.root()); markSwitched(tx); settleKinds(tx); dev::followTempo(tx, fStore.root()); dev::dressSong(tx, fStore.root()); });
 }
 
 bool Song::open(const std::string& p, std::string& err) {
@@ -332,10 +332,64 @@ fm::pf::History Song::history4File() const {
   return h;
 }
 
+// Tracks hold notes and audio since 27 Dec 2026 ("mixed" in the song). Before, an audio clip on a track with an instrument made
+// no sound (one could get there with a block of clips): such a clip is muted once, so the song sounds as it did.
+Value Song::silentAudio(const Value& v) {
+  if (!v.isObj() || fm::scene::truthy(v.get("mixed"))) return v;
+  auto muted = [](const Value& C, bool& any) {
+    std::vector<Value> r;
+    for (size_t i = 0; i < C.size(); ++i) {
+      Value c = C.at(i);
+      if (!c.get("notes").isArr() && !text(c.get("buf")).empty() && !fm::scene::truthy(c.get("mute"))) { c = fm::objWith(c, fm::key("mute"), Value::boolean(true)); any = true; }
+      r.push_back(c);
+    }
+    return fm::makeArr(std::move(r));
+  };
+  const Value T = v.get("tracks");
+  std::vector<Value> out;
+  bool any = false;
+  for (size_t i = 0; i < T.size(); ++i) {
+    Value t = T.at(i);
+    if (t.get("inst").isObj()) {
+      bool hit = false;
+      const Value z = t.get("frz");
+      // a frozen track plays its recording, an audio clip of its own; what waits behind it is kept in frz
+      if (z.isObj()) { if (const Value C = muted(z.get("clips"), hit); hit) t = fm::objWith(t, fm::key("frz"), fm::objWith(z, fm::key("clips"), C)); }
+      else if (const Value C = muted(t.get("clips"), hit); hit) t = fm::objWith(t, fm::key("clips"), C);
+      any |= hit;
+      if (const Value tv = t.get("tv"), L = tv.get("list"); L.isArr()) {
+        std::vector<Value> l;
+        bool some = false;
+        for (size_t k = 0; k < L.size(); ++k) {
+          bool h = false;
+          const Value C = muted(L.at(k).get("clips"), h);
+          l.push_back(h ? fm::objWith(L.at(k), fm::key("clips"), C) : L.at(k));
+          some |= h;
+        }
+        if (some) { t = fm::objWith(t, fm::key("tv"), fm::objWith(tv, fm::key("list"), fm::makeArr(std::move(l)))); any = true; }
+      }
+    }
+    out.push_back(t);
+  }
+  const Value r = fm::objWith(v, fm::key("mixed"), Value::num(1));
+  return any ? fm::objWith(r, fm::key("tracks"), fm::makeArr(std::move(out))) : r;
+}
+
+// a track that got an instrument is an instrument track from then on, whichever way it came
+void Song::settleKinds(fm::Tx& tx) const {
+  const Value T = tx.root().get("tracks"), was = fStore.root().get("tracks");
+  if (T.sameNode(was)) return;
+  for (size_t i = 0; i < T.size(); ++i) {
+    const Value t = T.at(i);
+    if ((i < was.size() && t.sameNode(was.at(i))) || !t.get("inst").isObj() || t.get("kind").str() != "audio") continue;
+    tx.set({fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)i), fm::Seg::key(fm::key("kind"))}, Value::str("inst"));
+  }
+}
+
 bool Song::openValue(const Value& v, const std::string& nm) {
   if (!v.isObj()) return false;
   name = nm;
-  fStore.load(dev::dressSong(songView(v)));  // rebuilds (the store's listener)
+  fStore.load(dev::dressSong(silentAudio(songView(v))));  // rebuilds (the store's listener)
   fSavedSeq = fStore.seq();
   fSavedRoot = fStore.root();
   fViewDirty = false;
@@ -367,8 +421,10 @@ bool Song::versionInFile(const std::string& id) const {
 
 bool Song::versionSong(const std::string& id, Value& song) const {
   auto it = fVersions.find(id);
-  if (it != fVersions.end()) { song = it->second; return true; }
-  return fm::pf::readVersion(fFile, id, song);
+  if (it != fVersions.end()) { song = silentAudio(it->second); return true; }
+  if (!fm::pf::readVersion(fFile, id, song)) return false;
+  song = silentAudio(song);
+  return true;
 }
 
 std::string Song::keepCover(std::string bytes) {
@@ -555,6 +611,12 @@ Clip Song::clipFrom(const Value& c) {
   x.foc = std::clamp(num(c.get("foc")), -1.0, 1.0);
   x.fis = truthy(c.get("fis"));
   x.fos = truthy(c.get("fos"));
+  x.join = std::clamp((int)num(c.get("join")), 0, 2);
+  if (const Value t = c.get("turn"); t.isObj()) {
+    x.front = x.turns = t.get("back").size() > 0;
+    if (truthy(t.get("tail"))) x.ring = num(t.get("l")) - num(t.get("x"));
+  }
+  x.turns = x.turns || c.get("fwd").isObj();
   x.rg = text(c.get("rg"));
   x.link = text(c.get("link"));
   x.rgL = num(c.get("rgL"), x.len);
@@ -687,6 +749,7 @@ void Song::rebuild() {
     k.group = k.kind == "group";
     k.fold = truthy(t.get("fold"));
     k.frozen = t.get("frz").isObj();
+    k.inst = !k.bus && t.get("inst").isObj();
     k.hczd = t.get("hczd");
     readVersions(t, k);
     Value La = t.get("lanes");
@@ -739,6 +802,7 @@ void Song::rebuild() {
       Clip x = clipFrom(c);
       if (!x.link.empty()) links[x.link].push_back({(int)tracks.size(), (int)j});
       ends(x.start, x.start + x.len);
+      (x.midi ? k.noteClips : k.audioClips) = true;
       k.clips.push_back(std::move(x));
     }
     {  // repeats: clips of one rg that touch end to start are one chain
@@ -1329,9 +1393,11 @@ std::string Song::playNodeJson(const std::string& track, const std::vector<Value
   if (!one.isObj()) return "";
   PlayClips over{{track, clips}};
   Value n = sceneFrom(fm::objWith(value(), fm::key("tracks"), fm::makeArr({one})), 48000, fAudioDir, &over).get("nodes").at(0);
-  const char* k = n.get("clips").isArr() ? "clips" : n.get("aclips").isArr() ? "aclips" : nullptr;
+  std::string lists;  // a track with an instrument may have both
+  for (const char* k : {"clips", "aclips"})
+    if (n.get(k).isArr()) lists += std::string(lists.empty() ? "\"" : ",\"") + k + "\":" + fm::json::toText(n.get(k));
   const std::string slide = n.get("slide").isObj() ? ",\"slide\":" + fm::json::toText(n.get("slide")) : "";  // its notes slide on their pads
-  return k ? std::string("{\"") + k + "\":" + fm::json::toText(n.get(k)) + slide + "}" : "";
+  return lists.empty() ? "" : "{" + lists + slide + "}";
 }
 
 std::string Song::sceneJsonLive(double sr, const std::string& audioDir) const { return fm::json::toText(sceneLive(sr, audioDir)); }
@@ -1463,7 +1529,20 @@ std::string Song::sceneJsonPart(double sr, const std::string& audioDir, const Bo
       }
     S = fm::objWith(S, fm::key("pauto"), A);
   }
-  return fm::json::toText(sceneFrom(S, sr, audioDir, nullptr, &P));
+  Value sc = sceneFrom(S, sr, audioDir, nullptr, &P);
+  if (!P.sends) {  // no return is heard by anything
+    std::set<std::string> ret;
+    for (size_t i = 0; i < sc.get("nodes").size(); ++i) if (text(sc.get("nodes").at(i).get("kind")) == "return") ret.insert(text(sc.get("nodes").at(i).get("id")));
+    Value in = sc.get("inputs");
+    if (const fm::ObjRep* o = sc.get("inputs").obj())
+      for (uint32_t k = 0; k < o->size(); ++k) {
+        std::vector<Value> kept;
+        for (size_t q = 0; q < o->valAt(k).size(); ++q) if (!ret.count(text(o->valAt(k).at(q).get("from")))) kept.push_back(o->valAt(k).at(q));
+        in = fm::objWith(in, o->keyAt(k), fm::makeArr(std::move(kept)));
+      }
+    sc = fm::objWith(sc, fm::key("inputs"), in);
+  }
+  return fm::json::toText(sc);
 }
 
 std::string Song::addAudio(const std::vector<float>& L, const std::vector<float>& R, double sr, std::string& err, std::string flac) {
@@ -1735,7 +1814,11 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
             A.set(fm::key("src"), Value::str(pa != playAs.end() || ww != warpWav.end() ? c.buf + "~" + cid : c.buf));
             A.set(fm::key("at"), Value::num(c.start));
             A.set(fm::key("off"), Value::num(pa != playAs.end() ? c.cut * spb : ww != warpWav.end() ? tempo.span(c.start - c.off, c.start) : c.off * spb));
-            A.set(fm::key("dur"), Value::num(c.len * spb));
+            double dur = c.len * spb;
+            // a bounce with its tail rings on past the clip's end, as the notes would, until the end is moved in
+            if (c.ring > 0 && pa == playAs.end() && ww == warpWav.end() && c.fo <= 0 && std::fabs(c.start + c.len - recStart(c) - c.ring) < 1e-3) dur = std::max(dur, c.dur - c.off * spb);
+            A.set(fm::key("dur"), Value::num(dur));
+            if (c.join) A.set(fm::key("join"), Value::num(c.join));
             A.set(fm::key("gain"), Value::num(std::pow(10, c.gain / 20)));
             // fades (seconds) and the clip's envelopes (beats, the visible dots), as the page's aclips carry them
             double fi = c.fi * spb, fo = c.fo * spb;
@@ -1754,13 +1837,18 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
             ac.push_back(A.build());
           }
         }
-        n = fm::objWith(n, fm::key("aclips"), fm::makeArr(std::move(ac)));
+        n = ac.empty() && n.get("inst").isObj() ? fm::objWithout(n, fm::key("aclips")) : fm::objWith(n, fm::key("aclips"), fm::makeArr(std::move(ac)));
       }
       out.push_back(n);
     }
     sc = fm::objWith(sc, fm::key("nodes"), fm::makeArr(std::move(out)));
   }
   if (!over && !part) sc = standbyInScene(sc, fm::scene::truthy(from.get("noStandby")));
+  if (const SigMap m = sigsOf(song); !m.flat()) {  // the time signatures, for the plug-ins (engine/core/bars.h)
+    std::vector<Value> all;
+    for (const SigPt& q : m.list) all.push_back(fm::makeArr({Value::num(q.b), Value::num(q.n), Value::num(q.d)}));
+    sc = fm::objWith(sc, fm::key("sigs"), fm::makeArr(std::move(all)));
+  }
   return withPadSlides(sc, song.get("tracks"));
 }
 
@@ -1793,13 +1881,9 @@ std::string Song::warpJob(const Clip& c, const std::string& audioDir, const std:
     fm::json::writeNumber(b, std::round(std::max(0.0, t) * 1e6) / 1e6);
     pts += a + "," + b;
   }
-  const std::string mode = c.warpMode == "cx" ? "" : c.warpMode == "smooth" ? "" : c.warpMode;
-  key = c.buf + "|" + c.warpMode + (c.warpMode == "cx" ? c.warpQ : "") + "|" + pts;
-  std::string j = "{\"cmd\":\"ajob\",\"kind\":\"";
-  j += c.warpMode == "cx"    ? std::string("cx\",\"q\":") + (c.warpQ == "l" ? "1" : c.warpQ == "h" ? "2" : "0") + ",\"guard\":true"
-       : c.warpMode == "tex" ? "warp\",\"mode\":\"\",\"tex\":true,\"g\":60,\"f\":0.25"
-       : c.warpMode == "ton" ? "warp\",\"mode\":\"\",\"ton\":true"
-                             : "warp\",\"mode\":" + fm::json::toText(Value::str(mode));
+  const bool cx = c.warpMode == "cx", rp = c.warpMode == "pitch";
+  key = c.buf + "|" + c.warpMode + (cx ? c.warpQ : rp ? "2" : "") + "|" + pts;  // Re-Pitch 2: read with the long sinc
+  std::string j = "{\"cmd\":\"ajob\",\"kind\":\"stretch\",\"mode\":" + fm::json::toText(Value::str(c.warpMode)) + ",\"q\":" + fm::json::toText(Value::str(cx ? c.warpQ : ""));
   j += ",\"in\":" + fm::json::toText(Value::str(audioDir + "/" + w->second)) + ",\"out\":" + fm::json::toText(Value::str(outRaw)) +
        ",\"pts\":\"" + pts + "\"}";
   return j;

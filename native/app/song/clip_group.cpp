@@ -105,7 +105,7 @@ bool Song::groupGain(const Group& g, double d, bool live) {
   return eachWas(g, &g.bodies, "Clip gain", live, [&](const Value& c) {
     if (isMidi(c)) return c;
     const double was = num(c.get("gain"));
-    return with(c, "gain", N(std::round(std::clamp(was + d, std::min(was, -24.0), std::max(was, 6.0)) * 100) / 100));
+    return with(c, "gain", N(std::round(std::clamp(was + d, std::min(was, -24.0), std::max(was, 12.0)) * 100) / 100));
   });
 }
 

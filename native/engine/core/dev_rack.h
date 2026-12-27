@@ -68,14 +68,6 @@ inline JValue effective(const JValue& rp, const JValue& dev) {
     return p;
 }
 
-inline std::vector<bool> active(const JValue& ch) {
-    std::vector<bool> r; bool so = false;
-    if (ch.t != JValue::Array) return r;
-    for (auto& c : ch.a) if (c.t == JValue::Object && Params::truthy(c["s"])) so = true;
-    for (auto& c : ch.a) r.push_back(c.t == JValue::Object && (so ? Params::truthy(c["s"]) : !Params::truthy(c["m"])));
-    return r;
-}
-
 // The rack's shape: chains and their playing devices, by id and type (on/off counts: an off device is not built)
 inline std::string shape(const JValue& rp) {
     std::string o;
@@ -100,43 +92,50 @@ struct Rack : Processor {
     RenderContext& ctx;
     struct Branch {
         std::unique_ptr<Chain> chain;
+        std::vector<JValue> had;       // each device's settings as it was last given them
         float gain = 1, pan = 0; bool on = true;
         float was = -1;                // the level the last block ended at (-1: none yet): a moved level or M / S glides over one block
         std::vector<float> L, R;
         DelayRing pad; int want = 0;   // a chain with less look-ahead than the longest one waits for it (the page's ftF33Lat)
     };
     std::vector<Branch> br;
-    static int latOf(const Branch& b) { int l = 0; for (size_t k = 0; b.chain && k < b.chain->size(); k++) l += b.chain->slot(k).dev->proc().lookAhead(); return l; }
+    // What a macro turns: worked out when the rack or its settings change, so that a macro on a lane or a modulator only writes
+    // numbers on the audio thread
+    struct Turn { size_t chain, dev, map; JValue one; };
+    std::vector<Turn> turns;
+    static int latOf(const Branch& b, size_t upTo = (size_t)-1) { int l = 0; for (size_t k = 0; b.chain && k < b.chain->size() && k < upTo; k++) l += b.chain->slot(k).dev->proc().lookAhead(); return l; }
     int lookAhead() const override { int l = 0; for (auto& b : br) l = std::max(l, latOf(b)); return l; }
+    Inner inner(size_t i) override {
+        for (auto& b : br) { if (i < b.chain->size()) return {&b.chain->slot(i), latOf(b, i)}; i -= b.chain->size(); }
+        return {};
+    }
     void pads() { const int l = lookAhead(); for (auto& b : br) b.want = l - latOf(b); }
     float outG = 1;
     std::string sig;
-    JValue lastP;
     bool worklet() const override { return false; }
     void ready() override { build(); }
     void flushTiny() override {}
     size_t chains() const { return br.size(); }
     size_t devicesIn(size_t i) const { return i < br.size() && br[i].chain ? br[i].chain->size() : 0; }
+    // the devices of a chain that play: f(its place among them, its entry)
+    template <class F> static void playing(const JValue& chain, F&& f) {
+        if (chain.t != JValue::Object || chain["fx"].t != JValue::Array) return;
+        size_t k = 0;
+        for (auto& d : chain["fx"].a) if (d.t == JValue::Object && !(d["on"].t == JValue::Bool && !d["on"].b) && deviceOk(d["type"].str())) f(k++, d);
+    }
 
     void build() {
         registerCoreDevices();
-        lastP = p.v; br.clear(); sig = shape(lastP);
-        const JValue& ch = lastP["ch"];
+        br.clear(); sig = shape(p.v);
+        const JValue& ch = p.v["ch"];
         if (ch.t == JValue::Array)
             for (auto& c : ch.a) {
                 Branch b; b.chain.reset(new Chain(ctx));
-                if (c.t == JValue::Object && c["fx"].t == JValue::Array)
-                    for (auto& d : c["fx"].a) {
-                        if (d.t != JValue::Object) continue;
-                        if (d["on"].t == JValue::Bool && !d["on"].b) continue;
-                        if (!deviceOk(d["type"].str())) continue;
-                        std::string err;
-                        b.chain->add(d["type"].str(), effective(lastP, d), err);
-                    }
+                playing(c, [&](size_t, const JValue& d) { std::string err; b.had.push_back(effective(p.v, d)); b.chain->add(d["type"].str(), b.had.back(), err); });
                 b.L.assign(kMaxBlock, 0.f); b.R.assign(kMaxBlock, 0.f);
                 br.push_back(std::move(b));
             }
-        levels(); pads();
+        levels(); pads(); findTurns();
         if (br.size() > 1) {   // room for the look-ahead knobs and linear-phase switches of the devices in it
             int room = lookAhead() + (int)(ctx.sampleRate * .03);
             for (auto& b : br) for (size_t k = 0; k < b.chain->size(); k++) if (b.chain->slot(k).type == "eq") room += 2048;
@@ -144,43 +143,60 @@ struct Rack : Processor {
         }
     }
     void levels() {
-        outG = dbGain(Params::toNumber(lastP["out"]));
-        const JValue& ch = lastP["ch"];
-        const std::vector<bool> act = active(ch);
-        for (size_t i = 0; i < br.size() && ch.t == JValue::Array && i < ch.a.size(); i++) {
+        outG = dbGain(Params::toNumber(p.v["out"]));
+        const JValue& ch = p.v["ch"]; if (ch.t != JValue::Array) return;
+        bool solo = false; for (auto& c : ch.a) solo |= c.t == JValue::Object && Params::truthy(c["s"]);
+        for (size_t i = 0; i < br.size() && i < ch.a.size(); i++) {
             const JValue& c = ch.a[i];
             const double g = Params::toNumber(c["g"]);
             br[i].gain = dbGain(std::isfinite(g) ? g : 0);
             double pn = Params::toNumber(c["pan"]); if (!std::isfinite(pn)) pn = 0;
             br[i].pan = (float)(pn < -1 ? -1 : pn > 1 ? 1 : pn);
-            br[i].on = i < act.size() && act[i];
+            br[i].on = c.t == JValue::Object && (solo ? Params::truthy(c["s"]) : !Params::truthy(c["m"]));
         }
     }
     void set(const JValue& np) override {
         Processor::set(np);
-        if (np.t == JValue::Object && np.o.empty()) { // a single number (VE3 setNum): a macro or the output
-            lastP = p.v; levels(); knobs(); return;
-        }
-        if (shape(p.v) != sig) { lastP = p.v; levels(); return; }   // the app reloads the track for a new shape
-        lastP = p.v; levels(); knobs();
+        bool numbers = true; for (auto& kv : np.o) numbers &= kv.second.t == JValue::Number;
+        levels();
+        if (numbers) { macros(); return; }        // the macros and the output: what a lane or a modulator moves
+        if (shape(p.v) != sig) return;            // the app reloads the track for a new shape
+        knobs(); findTurns();
     }
-    // every chain device's knobs again (macros and the page's own values)
+    // the devices whose settings changed get them (macros and the page's own values)
     void knobs() {
-        const JValue& ch = lastP["ch"];
+        const JValue& ch = p.v["ch"];
         if (ch.t != JValue::Array) return;
-        for (size_t i = 0; i < br.size() && i < ch.a.size(); i++) {
-            const JValue& c = ch.a[i];
-            if (c["fx"].t != JValue::Array) continue;
-            size_t k = 0;
-            for (auto& d : c["fx"].a) {
-                if (d.t != JValue::Object) continue;
-                if (d["on"].t == JValue::Bool && !d["on"].b) continue;
-                if (!deviceOk(d["type"].str())) continue;
-                if (k < br[i].chain->size()) br[i].chain->slot(k).dev->set(effective(lastP, d));
-                k++;
-            }
-        }
+        for (size_t i = 0; i < br.size() && i < ch.a.size(); i++)
+            playing(ch.a[i], [&](size_t k, const JValue& d) {
+                if (k >= br[i].chain->size() || k >= br[i].had.size()) return;
+                JValue now = effective(p.v, d); if (sameValue(now, br[i].had[k])) return;
+                br[i].chain->slot(k).dev->set(now); br[i].had[k] = std::move(now);
+            });
         pads();
+    }
+    void findTurns() {
+        turns.clear(); const JValue &ch = p.v["ch"], &mm = p.v["mm"];
+        if (ch.t != JValue::Array || mm.t != JValue::Array) return;
+        for (size_t i = 0; i < br.size() && i < ch.a.size(); i++)
+            playing(ch.a[i], [&](size_t k, const JValue& d) {
+                if (k >= br[i].chain->size() || k >= br[i].had.size() || d["id"].t != JValue::String) return;
+                for (size_t q = 0; q < mm.a.size(); q++) {
+                    if (mm.a[q].t != JValue::Object || mm.a[q]["d"].str() != d["id"].s || br[i].had[k][mm.a[q]["k"].str()].t != JValue::Number) continue;
+                    Turn t{i, k, q, JValue()}; t.one.t = JValue::Object; t.one.o.emplace_back(mm.a[q]["k"].str(), br[i].had[k][mm.a[q]["k"].str()]);
+                    turns.push_back(std::move(t));
+                }
+            });
+    }
+    void macros() {
+        bool any = false;
+        for (Turn& t : turns) {
+            double v; if (!macroValue(p.v, p.v["mm"].a[t.map], v) || v == t.one.o[0].second.n) continue;
+            t.one.o[0].second.n = v; any = true;
+            for (auto& kv : br[t.chain].had[t.dev].o) if (kv.first == t.one.o[0].first) kv.second.n = v;
+            br[t.chain].chain->slot(t.dev).dev->set(t.one);
+        }
+        if (any) pads();
     }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         monoOut = false;
@@ -194,6 +210,7 @@ struct Rack : Processor {
             float* bl = b.L.data(); float* bR = b.R.data();
             for (int i = 0; i < n; i++) { bl[i] = L[i]; bR[i] = R[i]; }
             bool mono = monoIn;
+            for (size_t k = 0; k < b.chain->size(); k++) b.chain->slot(k).dev->callOff = keyPos;   // their keys are the track's whole block
             b.chain->process(bl, bR, n, &mono);
             b.pad.run(bl, bR, n, b.want, std::max(64, (int)(ctx.sampleRate * .02)));
             panFixed(b.pan, bl, bR, mono, pL, pR, (size_t)n);

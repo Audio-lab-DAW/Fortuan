@@ -86,6 +86,5 @@ bool exportAlbum(AppCore& app, const std::string& outWav, std::function<void(boo
 void openCpuPer(AppCore& app);
 bool renderTestNote(AppCore& app, int track, const std::string& name);
 // a MIDI clip rendered by its own instrument (only that clip sounds) onto an audio track (-1 = a new one) at its start
-bool bounceClipToAudio(AppCore& app, const std::string& clipId, int dstTrack, double at = -1);
 
 }  // namespace fn::rest

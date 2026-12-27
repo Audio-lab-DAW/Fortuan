@@ -21,6 +21,7 @@
 #include "../../common/wav.h"
 #include "../minijson.h"
 #include "aj_cx.h"
+#include "aj_stretch.h"
 #include "aj_listen.h"
 #include "aj_pitch.h"
 #include "aj_warp.h"
@@ -135,6 +136,12 @@ inline std::string run(const Msg& m) {
         double A[5], B[5]; for (int i = 0; i < 5; i++) { A[i] = m.num(("a" + std::to_string(i)).c_str(), 0); B[i] = m.num(("b" + std::to_string(i)).c_str(), 0); }
         MapCells M = mapCells(chs[0], nc > 1 ? chs[1] : chs[0], nc > 1, len, m.num("off", 0), m.num("spq", 1), n, m.num("k1", 0), m.num("k2", 0), A, B);
         o.add("mn", M.mn); o.add("mx", M.mx); o.add("lo", M.lo); o.add("md", M.md); o.add("hi", M.hi); o.add("ms", M.ms); o.add("pk", M.pk); o.add("cn", M.cn);
+    } else if (kind == "stretch") {   // a warped clip as the app plays it (aj_stretch.h): mode and q as the clip has them
+        const std::vector<double> pv = numList(m.str("pts"));
+        if (pv.size() < 4 || pv.size() % 2 || !(pv[pv.size() - 1] * sr < 2147483647.0) || pv[pv.size() - 1] < 0) return "\"ok\":false,\"error\":\"pts\"";
+        std::vector<Pt> pts; for (size_t i = 0; i + 1 < pv.size(); i += 2) pts.push_back({pv[i], pv[i + 1]});
+        const Chs W = stretch(chs, len, sr, pts, m.str("mode"), m.str("q"));
+        for (size_t c = 0; c < W.size(); c++) o.add("O" + std::to_string(c), W[c]);
     } else if (kind == "warp") {   // stage 3: Smooth / Tones / Texture, Beats, Re-Pitch renders (mode "", "beats", "pitch"; pts "s,t,s,t,...")
         const std::vector<double> pv = numList(m.str("pts"));
         if (pv.size() < 4 || pv.size() % 2) return "\"ok\":false,\"error\":\"pts\"";

@@ -5,7 +5,9 @@
 // The table (1.2 MB) is built once, off the audio thread: every instrument that uses it calls sincBank() in its constructor.
 #pragma once
 #include <cmath>
+#include <cstring>
 #include <vector>
+#include "quick_floor.h"
 
 namespace al {
 namespace dsp {
@@ -34,9 +36,9 @@ struct SincBank {
     }
     // the band for a read speed: 0 up to speed 1, then one band per quarter octave (rounded up), at most 4x
     static int band(double speed) {
-        if (!(speed > 1)) return 0;
-        const int b = (int)std::ceil(4 * std::log2(speed) - 1e-6);
-        return b < 0 ? 0 : b >= BANDS ? BANDS - 1 : b;
+        constexpr double top[BANDS - 1] = {1.0000001732868102, 1.1892073210766285, 1.4142138074376522, 1.681793121939944, 2.0000003465736205, 2.3784146421532575, 2.8284276148753045, 3.363586243879888};   // the fastest read of each: 2^(b / 4), and a hair
+        int b = 0; while (b < BANDS - 1 && speed > top[b]) b++;
+        return b;
     }
     const float* taps(int b, double frac) const {
         int p = (int)(frac * PH + .5); if (p < 0) p = 0; if (p > PH) p = PH;
@@ -46,10 +48,21 @@ struct SincBank {
 
 inline const SincBank& sincBank() { static const SincBank b; return b; }
 
-// read at x with the band for |speed|; at(k) returns sample k (the caller's edges: zero, loop or reverse)
-template <class At> inline double sincRead(const SincBank& sb, At&& at, double x, double speed) {
-    const double fl = std::floor(x); const long i = (long)fl;
+// read at x with the band for |speed|; at(k) returns sample k (the caller's edges: zero, loop or reverse). Where samples 0
+// to n - 1 stand in a row at `row` (at(k) is row[k] there), giving them makes a read four times as quick.
+template <class At> inline double sincRead(const SincBank& sb, At&& at, double x, double speed, const float* row = nullptr, long n = 0) {
+    const double fl = quickFloor(x); const long i = (long)fl;
     const float* h = sb.taps(SincBank::band(std::fabs(speed)), x - fl);
+    if (const long from = i - (SincBank::ZC - 1); row && from >= 0 && from + SincBank::TAPS <= n) {
+        using F4 = float __attribute__((vector_size(16)));
+        F4 a{}, b{}, u, v;
+        for (int k = 0; k < SincBank::TAPS; k += 8) {
+            std::memcpy(&u, h + k, 16); std::memcpy(&v, row + from + k, 16); a += u * v;
+            std::memcpy(&u, h + k + 4, 16); std::memcpy(&v, row + from + k + 4, 16); b += u * v;
+        }
+        a += b;
+        return (double)a[0] + a[1] + a[2] + a[3];
+    }
     double y = 0;
     for (int k = 0; k < SincBank::TAPS; k++) y += h[k] * at(i - (SincBank::ZC - 1) + k);
     return y;

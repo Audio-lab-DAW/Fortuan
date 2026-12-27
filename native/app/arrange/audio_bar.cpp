@@ -1,91 +1,23 @@
-// Fortuan Native: the audio clip editor inside the clip (see audio_bar.h).
+// Fortuan Native: an audio clip opened in place (see audio_bar.h).
 #include "arrange/audio_bar.h"
 
 #include <algorithm>
 #include <cmath>
 
 #include "arrange/auto_editor.h"
-#include "pianoroll/pic_look.h"
+#include "arrange/warp_bar.h"
 #include "pianoroll/piano_roll.h"
 #include "yoga/Yoga.h"
 
 namespace fn::ui {
 
 namespace {
-constexpr float kBarH = 30, kGap = 6, kRoom = 40, kFill = 0.8f;
+constexpr float kFill = 0.8f;
 }
 
 AudioBar::AudioBar(ArrangeScreen* s) : fS(s) {
-  row().alignItems(1).gap(4).padding(4, 6);
-  height(kBarH);
   YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
-  outset = 6;
   setHidden(true);
-  auto sep = [this] { add<PicSep>(); ++fSeps; };
-  auto pill = [this](const char* text, bool drop, const char* tip) {
-    PicPill* b = add<PicPill>(Ic::None, text, drop, nullptr);
-    b->tip = tip;
-    fPills.push_back(b);
-    return b;
-  };
-  auto cmd = [&](const char* text, const char* entry, const char* tip) {
-    PicPill* b = pill(text, false, tip);
-    b->onClick = [this, b, entry] { act(entry, b); };
-    return b;
-  };
-  fName = add<Label>("", 2, Label::Custom, 700);
-  fName->colorFn = [](const Theme& t) { return t.flat ? t.ink : (SkColor)0xffececf1; };
-  fName->lines(1).shrink(0);
-  YGNodeStyleSetMargin(fName->node(), YGEdgeHorizontal, 5);
-  sep();
-  cmd("Split into stems", "Split into stems…", "Drums, bass, vocals, other");
-  cmd("Convert to MIDI", "Convert to MIDI…", "Melody, chords or drums");
-  cmd("Slice", "Slice…", "To drum pads or Sampler");
-  cmd("Find similar samples", "Find similar samples", "Sounds in your library that sound like this");
-  sep();
-  PicPill* e = pill("Edit audio", true, "Remove silence, split at hits, crop");
-  e->onClick = [this, e] { act("Edit audio", e, true); };
-  PicPill* b = pill("Bounce in place", false, "Through the track's devices, to a new track");
-  b->onClick = [this, b] { fBounceFrom = fS->song() ? fS->song()->tracks.size() : 0; act("Bounce in place", b); };
-  PicPill* n = pill("Normalize", false, "Peak to −1 dBFS (clip gain); right-click for other levels");
-  n->onClick = [this, n] { act("Normalize", n, false, 0); };
-  n->onRightClick = [this, n] { act("Normalize", n, true); };
-  cmd("Reverse", "Reverse", "Play clip backwards");
-  sep();
-  pill("Warp", false, "Open warp view on this clip")->onClick = [this] {
-    const std::string id = fId;
-    close();
-    fS->openWarpView(id);
-  };
-  sep();
-  PicPill* x = add<PicPill>(Ic::Close, "", false, [this] { close(); });
-  x->tip = "Close (Esc)";
-  x->danger = true;
-  fPills.push_back(x);
-}
-
-void AudioBar::paint(SkCanvas* c, const Ctx&) {
-  paintPicBar(c, bounds());
-}
-
-std::vector<MenuItem> AudioBar::entries() const {
-  if (!fS->sel.count(fId) || fS->sel.size() != 1) fS->select({fId}, false);
-  return fS->clipItems(fId);
-}
-
-void AudioBar::act(const std::string& entry, Button* at, bool list, int kid) {
-  if (fId.empty() || !window()) return;
-  for (MenuItem& m : entries()) {
-    if (m.label != entry) continue;
-    if (list) {
-      if (entry == "Normalize") { MenuItem h; h.label = "Normalize: loudest peak to"; h.head = true; m.kids.insert(m.kids.begin(), h); }
-      const SkRect r = at->winRect();
-      openMenu(*window(), m.kids, {r.left(), r.bottom() + 4});
-    } else if (kid >= 0) {
-      if (kid < (int)m.kids.size() && m.kids[kid].run) m.kids[kid].run();
-    } else if (m.run && !m.disabled) m.run();
-    return;
-  }
 }
 
 bool AudioBar::open(const std::string& id) {
@@ -101,8 +33,10 @@ bool AudioBar::open(const std::string& id) {
   else { fS->fV.rowH = fSaved.rowH; fS->fV.scale = fSaved.scale; fS->fV.laneH = fSaved.laneH; }  // every fit starts from the heights from before
   fId = id;
   fTrack = t;
-  fBounceFrom = 0;
+  fS->lanesTools = 0;
+  fS->warpPicks.clear();
   fS->select({id}, false);
+  if (fS->clipLanes) fS->clipLanes->open(id);
   fit();
   sync();
   return true;
@@ -120,7 +54,7 @@ void AudioBar::fit() {
   const float w = std::max(80.f, (W - 28) * kFill);
   v.ppb = std::clamp(w / std::max(0.25, c.len), 0.5, 600.0);
   v.x0 = c.start - std::max(10.f, (W - w) / 2) / v.ppb;
-  fRatio = std::max(140.f, std::round((L - 2 * v.rowH - kRoom) * kFill)) / std::max(1.f, v.rowH);
+  fRatio = std::max(140.f, std::round((L - 2 * v.rowH - ArrangeScreen::kEditBars - 8) * kFill)) / std::max(1.f, v.rowH);
   fS->updateRows();
   const float up = t > 0 ? std::min(fS->rowTop(t) - fS->rowTop(t - 1), v.rowH * 1.5f) : 0;
   v.y0 = std::max(0.f, fS->rowTop(t) - up);
@@ -134,8 +68,10 @@ void AudioBar::close() {
   fTrack = -1;
   fS->fV = fSaved;
   fS->closeClipLoop();
-  setHidden(true);
+  if (fS->clipLanes) fS->clipLanes->open("");
+  fS->warpPicks.clear();
   if (fS->fClipBar) fS->fClipBar->sync();
+  if (fS->warpBar()) fS->warpBar()->sync();
   fS->updateRows();
   fS->viewChanged();
 }
@@ -157,42 +93,14 @@ void AudioBar::sync() {
   song::Song* S = fS->song();
   int t, ci;
   if (!S || !S->findClip(fId, t, ci)) { close(); return; }
-  if (fBounceFrom && S->tracks.size() > fBounceFrom) {  // the bounce is there: go on with it (the original is muted now)
-    fBounceFrom = 0;
-    if (t + 1 < (int)S->tracks.size() && !S->tracks[t + 1].clips.empty() && S->tracks[t].clips[ci].mute) { open(S->tracks[t + 1].clips[0].id); return; }
-  }
   fBusy = true;
   const song::Clip& c = S->tracks[t].clips[ci];
   if (fTrack != t) { fTrack = t; fS->updateRows(); fS->viewChanged(); }
   fS->followClip(c.start, c.start + c.len);
-  std::string n = c.name.empty() ? S->tracks[t].name : c.name;
-  if (n.size() > 24) { size_t k = 22; while (k && (n[k] & 0xC0) == 0x80) --k; n = n.substr(0, k) + "…"; }
-  fName->setText(n);
-  if (hidden()) setHidden(false);
+  if (fS->clipLanes) fS->clipLanes->songChanged();
   if (fS->fClipBar) fS->fClipBar->sync();
-  place();
+  if (fS->warpBar()) fS->warpBar()->sync();
   fBusy = false;
-}
-
-void AudioBar::place() {
-  song::Song* S = fS->song();
-  int t, ci;
-  if (fId.empty() || !S || !S->findClip(fId, t, ci)) return;
-  const song::Clip& c = S->tracks[t].clips[ci];
-  const SkRect ar = fS->winRect(), tl = fS->timeline()->winRect();
-  const ArrView& v = fS->view();
-  const float x0 = tl.left() + float((c.start - v.x0) * v.ppb), x1 = tl.left() + float((c.start + c.len - v.x0) * v.ppb);
-  const float y0 = tl.top() + fS->rowTop(t) - v.y0, y1 = y0 + rowH(), W = picBarWidth(fPills, fSeps) + fName->measure(1e4f, false, 1e4f, false).width() + 14;
-  const bool seen = x1 > tl.left() + 8 && x0 < tl.right() - 8 && y1 > tl.top() && y0 < tl.bottom();
-  if (hidden() == seen) setHidden(!seen);
-  if (!seen) return;
-  const float cx = (std::max(x0, tl.left()) + std::min(x1, tl.right())) / 2;
-  float T = y1 + kGap;
-  if (T + kBarH > tl.bottom() - 4) T = std::max(tl.top() + 4, y0 - kGap - kBarH);
-  YGNodeStyleSetPosition(node(), YGEdgeLeft, std::clamp(cx - W / 2, tl.left() + 4, std::max(tl.left() + 4, tl.right() - W - 4)) - ar.left());
-  YGNodeStyleSetPosition(node(), YGEdgeTop, T - ar.top());
-  width(W);
-  relayout();
 }
 
 }  // namespace fn::ui

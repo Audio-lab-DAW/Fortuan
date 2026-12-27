@@ -273,8 +273,12 @@ struct ProEQ : Processor {
     }
     int soloIndex() const { for (size_t i = 0; i < bands.size(); i++) if (bands[i].on && bands[i].solo) return (int)i; return -1; }
 
+    // A band switched, another type, slope or place: new stages. Those that stay keep their state, and the old set plays on beside
+    // the new one while they are crossfaded, so nothing clicks
+    std::vector<Stage> was; bool wasMs = false; int xf = 0;   // the set before, and how many frames of the fade are left
+    int fadeLen() const { return (int)(.02 * sr); }
     void build() {
-        stages.clear();
+        was.swap(stages); wasMs = ms; stages.clear();
         const int solo = soloIndex();
         std::vector<int> act;
         for (size_t i = 0; i < bands.size(); i++) {
@@ -296,6 +300,9 @@ struct ProEQ : Processor {
             }
         };
         if (!ms) chain('t'); else { chain('m'); chain('s'); }
+        for (Stage& a : stages) for (const Stage& b : was) if (a.bi == b.bi && a.k == b.k && a.n == b.n && a.ch == b.ch) *a.q = *b.q;
+        xf = applied && !lin ? fadeLen() : 0;
+        if (!xf) was.clear();
     }
 
     void apply() {
@@ -379,9 +386,19 @@ struct ProEQ : Processor {
     void ensure() { if (!built) { built = true; apply(); } }
     void set(const JValue& np) override { Processor::set(np); built = true; apply(); }
 
-    void runIir(char ch, const float* const* in, float* const* out, int chans, int n) {
+    static void runSet(std::vector<Stage>& set, char ch, const float* const* in, float* const* out, int chans, int n) {
         for (int c = 0; c < chans; c++) if (out[c] != in[c]) std::copy(in[c], in[c] + n, out[c]);
-        for (Stage& st : stages) if (st.ch == ch) st.q->run(out, chans, n);
+        for (Stage& st : set) if (st.ch == ch) st.q->run(out, chans, n);
+    }
+    void runIir(char ch, const float* const* in, float* const* out, int chans, int n) { runSet(stages, ch, in, out, chans, n); }
+    // the set before a change, on the same input, into old_
+    void runWas(const float* L, const float* R, int n) {
+        for (auto& v : old_) if ((int)v.size() < n) v.resize(n);
+        float* o[2] = {old_[0].data(), old_[1].data()};
+        if (!wasMs) { const float* in[2] = {L, R}; runSet(was, 't', in, o, 2, n); return; }
+        for (int i = 0; i < n; i++) { const float m = .5f * (L[i] + R[i]); o[1][i] = .5f * (L[i] - R[i]); o[0][i] = m; }
+        for (int k = 0; k < 2; k++) { float* y[1] = {o[k]}; const float* in[1] = {o[k]}; runSet(was, k ? 's' : 'm', in, y, 1, n); }
+        for (int i = 0; i < n; i++) { const float m = o[0][i], q = o[1][i]; o[0][i] = m + q; o[1][i] = m - q; }
     }
     // the chain's summed log magnitude from its stages' targets; only changed stages are measured again
     void linSync(char ch, LinFir& F) {
@@ -423,7 +440,8 @@ struct ProEQ : Processor {
         eqsW.pre(eqsR.get(), L, R, monoIn, n);   // task EQS S1
         ensure();
         for (auto& v : buf_) if ((int)v.size() < n) v.resize(n);
-        const int chans = monoIn ? 1 : 2;
+        const int chans = monoIn ? 1 : 2, fade = std::min(xf, n);
+        if (fade) runWas(L, monoIn ? L : R, fade);   // before the new set: the output may be the input's own memory
         if (!ms) {
             const float* in[2] = {L, R};
             float* out[2] = {oL, oR};
@@ -431,22 +449,18 @@ struct ProEQ : Processor {
             runChain('t', in, out, chans, n);
             monoOut = monoIn;
         } else {
-            float *m = buf_[0].data(), *s = buf_[1].data(), *nr = buf_[2].data();
-            // splitter: channel 1 of a mono input is silence
-            // an input with two connections: the first copied, the second added (AudioChannel::SumFrom); a mono
-            // input's splitter output 1 is silent and skipped
-            for (int i = 0; i < n; i++) { float l = L[i], r = monoIn ? 0.f : R[i]; nr[i] = r; m[i] = l; if (!monoIn) m[i] += r; }
-            gainFixed(.5f, m, m, n);
-            gainFixed(-1.f, nr, nr, n);
-            for (int i = 0; i < n; i++) { s[i] = L[i]; if (!monoIn) s[i] += nr[i]; }
-            gainFixed(.5f, s, s, n);
-            float *mo = buf_[3].data(), *so = buf_[4].data();
+            float *m = buf_[0].data(), *s = buf_[1].data();
+            for (int i = 0; i < n; i++) { const float l = L[i], r = monoIn ? l : R[i]; m[i] = .5f * (l + r); s[i] = .5f * (l - r); }
             if (!dets.empty()) { detect('m', m, nullptr, n); detect('s', s, nullptr, n); }
-            const float* im[1] = {m}; float* om[1] = {mo}; runChain('m', im, om, 1, n);
-            const float* is[1] = {s}; float* os[1] = {so}; runChain('s', is, os, 1, n);
-            gainFixed(-1.f, so, nr, n);   // nS
-            for (int i = 0; i < n; i++) { float a = mo[i]; a += so[i]; float b = mo[i]; b += nr[i]; oL[i] = a; oR[i] = b; }
+            const float* im[1] = {m}; float* om[1] = {m}; runChain('m', im, om, 1, n);
+            const float* is[1] = {s}; float* os[1] = {s}; runChain('s', is, os, 1, n);
+            for (int i = 0; i < n; i++) { oL[i] = m[i] + s[i]; oR[i] = m[i] - s[i]; }
             monoOut = false;
+        }
+        if (fade) {
+            const float len = (float)fadeLen(); const float* o[2] = {old_[0].data(), old_[1].data()}; float* y[2] = {oL, oR};
+            for (int c = 0; c < (monoOut ? 1 : 2); c++) for (int i = 0; i < fade; i++) { const float u = (xf - i) / len; y[c][i] += (o[c][i] - y[c][i]) * u * u * (3 - 2 * u); }
+            if ((xf -= fade) <= 0) { xf = 0; was.clear(); }
         }
         // GainNode at exactly 1 copies (measured: tiny values pass it untouched, where a multiply under the
         // flushing state would make them zero); any other value multiplies
@@ -479,7 +493,7 @@ struct ProEQ : Processor {
         return r; }
 
 private:
-    std::vector<float> buf_[5], xin_[2], xii_[2];
+    std::vector<float> buf_[2], old_[2], xin_[2], xii_[2];
 };
 
 }  // namespace eq

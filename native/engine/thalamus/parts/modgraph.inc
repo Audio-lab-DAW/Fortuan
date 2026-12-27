@@ -207,8 +207,8 @@ static bool applyAutoStand(BusGraph* g, long long frame) {
 // THE VALUE LAW (core/mod_graph.h) for a graph on any graph of tracks (the live one above, or an export's own copy).
 // own (task NB H26): 0 every target; 1 the live path's (live[i] and the master); 2 the playback path's (!live[i]); 3 one node's.
 // playing false: the song stands (lanes rest; sources only for an "idle" graph).
-// A choice that a Morph switches: the device itself says which one is on. Switched while it sounds it would click, so the device fades
-// out over one block, changes, and comes back over the next; several choices of one device change together
+// A choice that a Morph switches: the device itself says which one is on, and fades over it where it would click
+// (WorkletShell::set)
 static void pickNow(BusGraph* g, Eng::AutoSet* S, ModGraph::Lane& L, const ModGraph::Now& t) {
     Chain* c = L.node == -2 ? g->masterChain.get() : L.node >= 0 && L.node < (int)g->nodes.size() ? g->nodes[(size_t)L.node].chain.get() : nullptr;
     if (!c || L.slot < 0 || L.slot >= (int)c->size()) return;
@@ -219,8 +219,7 @@ static void pickNow(BusGraph* g, Eng::AutoSet* S, ModGraph::Lane& L, const ModGr
         const JValue &a = pr.p.v.o[(size_t)at].second, &b = to.o[0].second;
         if (a.t == b.t && (a.t == JValue::String ? a.s == b.s : a.t == JValue::Bool ? a.b == b.b : a.t == JValue::Number && a.n == b.n)) return;
     }
-    if (slot.ogOn && slot.cut != 2) { slot.cut = 1; return; }
-    slot.take(to); if (L.node >= 0) devLatCheck(g, L.node);
+    slot.take(to); devLatCheck(g, L.node);
 }
 // the note of a track that was played last: a key that is held, else the newest one in its clips by the end of this quantum; -1: none
 static int newestNote(BusGraph* g, int node, long long frame, bool playing) {
@@ -383,7 +382,7 @@ static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool for
         if (x) mgOut(x, std::max(0.0, std::min(1.0, base + ms)), own, frame);
         if (L.viaTab) { pvSet(g, *x, v, ep); continue; }   // by its place in the device, in steps where the handle asks
         if (L.kind == PK_MASTER) { g->master = (float)v; continue; }
-        if (L.kind == PK_FX && L.node == -2) { Chain* c = g->masterChain.get(); if (c && L.slot < (int)c->size()) { L.obj.o[0].second.n = v; c->slot(L.slot).take(L.obj); } continue; }
+        if (L.kind == PK_FX && L.node == -2) { Chain* c = g->masterChain.get(); if (c && L.slot < (int)c->size()) { L.obj.o[0].second.n = v; c->slot(L.slot).take(L.obj); devLatCheck(g, -2); } continue; }
         if (L.node < 0 || L.node >= (int)g->nodes.size()) continue;
         BusNode& nd = g->nodes[L.node];
         if (L.kind == PK_VOL) nd.vol = (float)v;
@@ -406,8 +405,7 @@ static bool cuRender(BusGraph* g, int k, uint64_t a) {
         if (sa.live[t.first]) return false;
         E.cuSrcL[t.first] = sa.data.data() + (size_t)t.first * 2 * Q; E.cuSrcR[t.first] = E.cuSrcL[t.first] + Q;
     }
-    if (sa.pn.run()) partsNodes(g, sa.pn, E.lvDevCfg, E.cuMask.data(), 1);
-    else if (sa.frame != E.cuFrame) g->jumpNode(nd, (size_t)sa.frame, (long)E.cuFrame);   // the loop's wrap, as the queue made it
+    if (sa.pn.seams()) partsNodes(g, sa.pn, E.lvDevCfg, E.cuMask.data(), 1);   // as the queue made it
     mgTag = mgTagOf(E.tbRuns.load(std::memory_order_relaxed), a); mgStep = (uint32_t)std::max(1, (E.tbD.load(std::memory_order_relaxed) + 5) / 6); mgPlayed = (uint32_t)(E.tbR.load(std::memory_order_relaxed) & 0xFFFFFFu);   // task VE8: reported when slot a plays
     stampPass(g, 3, E.cuMask.data(), sa.pass);
     Eng::AutoSet* S = E.autoCur; if (S && S->g == g) applyAutoSet(S, g, sa.frame, false, 3, E.cuMask.data(), (double)(E.modQ.load(std::memory_order_relaxed) + (a - E.tbR.load(std::memory_order_relaxed))) * Q / g->sr, true, sa.pass, &sa.pn);
@@ -416,7 +414,7 @@ static bool cuRender(BusGraph* g, int k, uint64_t a) {
     g->renderNode(k, (size_t)sa.frame, w, E.cuSrcL.data(), E.cuSrcR.data(), nullptr, false);
     float* d = E.cuRing.data() + (size_t)(a % (uint64_t)E.tbK) * 2 * Q;
     std::memcpy(d, nd.oL.data(), sizeof(float) * Q); std::memcpy(d + Q, nd.oR.data(), sizeof(float) * Q);
-    E.cuFrame = sa.frame + sa.n; E.tbRetRenders++;
+    E.tbRetRenders++;
     return true;
 }
 static void cuEnd(int k, bool stopped) { if (k >= 0 && k < (int)E.cuMask.size()) E.cuMask[k] = 0; E.cuK = -1; E.tbRetK.store(-1, std::memory_order_relaxed); if (stopped) E.tbRetStops++; }
@@ -440,7 +438,7 @@ static bool cuStep(BusGraph* g, uint64_t r, const Eng::TbSlot& sl) {
             for (auto& kk : nd.keys) if (ok && sl.live[kk.second]) ok = false;
             for (int i = 0; i < E.monMapN && ok; i++) if (E.monMap[i] == ni && (E.monCfg[b][i].armed || E.monCfg[b][i].mode == 1)) ok = false;
             if (!ok) continue;
-            E.cuK = ni; E.cuA = r; E.cuFrame = sl.frame; E.cuPend = E.cuStop = E.cuOk = false; E.cuMask[ni] = 1;
+            E.cuK = ni; E.cuA = r; E.cuPend = E.cuStop = E.cuOk = false; E.cuMask[ni] = 1;
             E.tbDyn[ni].store(0, std::memory_order_relaxed); E.tbRetK.store(ni, std::memory_order_relaxed);
             break;
         }

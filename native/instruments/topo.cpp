@@ -18,6 +18,7 @@
 // Real-time rules: fixed arrays only; settings read at block starts when something changed; no allocation, lock or file access
 // in renderSpan(). Landscapes are built again only when Terrain A / B or Detail change (at most every 16 blocks while Detail moves).
 #include <cstring>
+#include "../dsp/quick_floor.h"
 #include "instrument.h"
 
 namespace al {
@@ -39,7 +40,7 @@ static const double HB[12] = {-3.2368087846022732e-05, 0.00021460425686417524, -
 static const double HBC = 0.49999539684182204;
 
 inline double clampd(double v, double lo, double hi) { return v < lo ? lo : (v > hi ? hi : v); }
-inline long lroundJs(double x) { return x < 0 ? -(long)std::floor(-x + 0.5) : (long)std::floor(x + 0.5); }   // as the page's Math.round
+inline long lroundJs(double x) { return x < 0 ? -(long)quickFloor(-x + 0.5) : (long)quickFloor(x + 0.5); }   // as the page's Math.round
 inline double softLimit(double x, double knee, double ceil) {
     const double a = std::fabs(x); if (a <= knee) return x;
     const double room = ceil - knee, over = a - knee, y = knee + room * over / (over + room); return x < 0 ? -y : y;
@@ -65,18 +66,28 @@ struct Tables {
         Rng r; r.seed(0x70906A11u);
         for (int n = 0; n < 24; n++) {
             int fx = 0, fy = 0;
-            while (fx == 0 && fy == 0) { fx = (int)std::floor(r.uni() * 7) - 3; fy = (int)std::floor(r.uni() * 7) - 3; }
+            while (fx == 0 && fy == 0) { fx = (int)quickFloor(r.uni() * 7) - 3; fy = (int)quickFloor(r.uni() * 7) - 3; }
             nzx[n] = fx; nzy[n] = fy; nzp[n] = r.uni();
         }
     }
 };
 const Tables& tab() { static const Tables t; return t; }
-inline double sinT(double c) { const double* S = tab().sin; c = c - std::floor(c); const double q = c * kS; const int i = (int)std::floor(q); const double f = q - i; return S[i] + (S[i + 1] - S[i]) * f; }
+inline double sinT(double c) { const double* S = tab().sin; c = c - quickFloor(c); const double q = c * kS; const int i = (int)quickFloor(q); const double f = q - i; return S[i] + (S[i + 1] - S[i]) * f; }
 inline double cosT(double c) { return sinT(c + .25); }
 
 // one landscape, kT x kT heights over x, y in [-1, 1) (the edges wrap round), mean 0, the highest point 1. d = Detail 0..1
 void terrain(int type, double d, double* T) {
     const double PI = kPi; const Tables& Z = tab(); double mx = 0, sum = 0;
+    // The three made of many waves (15 to 24 a point): a wave with whole turns along both edges takes only kT different
+    // values, so each is worked out once and read from there (Detail may move while the song plays)
+    double wave[24][kT]; int sx[24], sy[24], waves = 0;
+    auto put = [&](int fx, int fy, double p, double a) {   // a cos(fx X + fy Y + 2 pi p); X = -PI at i = 0, so half a turn more when fx + fy is odd
+        for (int q = 0; q < kT; q++) wave[waves][q] = a * std::cos(2 * PI * (q / (double)kT + p - .5 * ((fx + fy) & 1)));
+        sx[waves] = fx & kTM; sy[waves++] = fy & kTM;
+    };
+    if (type == 8) for (int n = 0; n < 24; n++) { const int k = n < 12 ? 1 : 2, fx = k * Z.nzx[n], fy = k * Z.nzy[n]; put(fx, fy, Z.nzp[n], (n < 12 ? 1 : d) / std::sqrt((double)(fx * fx + fy * fy))); }
+    if (type > 8) { const double g = .3 + .45 * d; double a = 1; for (int o = 0, m = 1; o < 5; o++, m *= 2, a *= g) for (int q = o * 3; q < o * 3 + 3; q++) put(m * Z.nzx[q], m * Z.nzy[q], Z.nzp[q], a); }
+    if (type == 7) for (int k = 1; k <= 8; k++) put(k, 0, -.25, (k == 1 ? 1 : std::pow(d, .5 * (k - 1))) / k);   // sin(k X)
     for (int j = 0; j < kT; j++) {
         const double y = -1 + 2.0 * j / kT, Y = PI * y;
         for (int i = 0; i < kT; i++) {
@@ -88,15 +99,9 @@ void terrain(int type, double d, double* T) {
             else if (type == 4) z = .5 * (std::cos(X) - std::cos(Y)) + d * .4 * std::cos(2 * X) * std::cos(2 * Y);
             else if (type == 5) z = std::sin(X + .9 * std::sin(Y)) + d * .4 * std::sin(3 * X + 1.5 * std::cos(2 * Y));
             else if (type == 6) { const double h = std::cos(X) * std::cos(Y) + .5 * std::cos(2 * X + Y); z = std::tanh((1.5 + 6 * d) * h); }
-            else if (type == 7) { const double b = .5 + .5 * std::cos(Y); for (int k = 1; k <= 8; k++) z += std::sin(k * X) / k * (k == 1 ? 1 : std::pow(d, .5 * (k - 1)) * b); }
-            else if (type == 8) {
-                for (int n = 0; n < 24; n++) {
-                    const int fx = n < 12 ? Z.nzx[n] : 2 * Z.nzx[n], fy = n < 12 ? Z.nzy[n] : 2 * Z.nzy[n];
-                    const double a = (n < 12 ? 1 : d) / std::sqrt((double)(fx * fx + fy * fy)); z += a * std::cos(fx * X + fy * Y + 2 * PI * Z.nzp[n]);
-                }
-            } else {
-                const double g = .3 + .45 * d; double a = 1, m = 1;
-                for (int o = 0; o < 5; o++) { for (int n = 0; n < 3; n++) { const int q = o * 3 + n; z += a * std::cos(m * (Z.nzx[q] * X + Z.nzy[q] * Y) + 2 * PI * Z.nzp[q]); } a *= g; m *= 2; }
+            else {
+                for (int n = type == 7 ? 1 : 0; n < waves; n++) z += wave[n][(sx[n] * i + sy[n] * j) & kTM];
+                if (type == 7) z = wave[0][i] + z * (.5 + .5 * std::cos(Y));   // a saw along x that fades to a sine along y
             }
             T[j * kT + i] = z; sum += z;
         }
@@ -168,7 +173,7 @@ public:
     }
     void setExtra(const std::string& key, double v) override {
         if (!std::isfinite(v)) return;
-        const double i = std::floor(v);
+        const double i = quickFloor(v);
         if (key == "ta") taA_ = (int)clampd(i, 0, 9);
         else if (key == "tb") tbA_ = (int)clampd(i, 0, 9);
         else if (key == "oshape") shA_ = (int)clampd(i, 0, 4);
@@ -298,7 +303,7 @@ private:
         v.amp = 1 - vsens_ + vsens_ * vel; v.fGo = noteHz(note); v.fNow = (glideMs_ > 0 && from > 0) ? from : v.fGo;
         if (!keep) { v.ph = 0; v.ax = -1; v.ay = -3; v.az = 0; v.aE = 0; v.mE = 0; v.hz = 0; v.ic1 = v.ic2 = 0; v.trN = 0; v.trI = 0; v.dN = 0; v.dx = v.dy = v.tx = v.ty = 0; }
         v.aSt = 0; v.mSt = 0; v.inc = v.fNow * pm_ / R_; v.trS = 1;
-        const double sp = spread_ * (v.slot % 2 ? 1 : -1) * (.3 + .7 * (v.slot >> 1) / 3), a = (sp + 1) * kPi / 4; v.pl = std::cos(a) * std::sqrt(2.0); v.pr = std::sin(a) * std::sqrt(2.0);
+        const double sp = vm_ != 0 ? 0 : spread_ * (v.slot % 2 ? 1 : -1) * (.3 + .7 * (v.slot >> 1) / 3), a = (sp + 1) * kPi / 4; v.pl = std::cos(a) * std::sqrt(2.0); v.pr = std::sin(a) * std::sqrt(2.0);
         coef(v);
         // pressing a note pushes the surface where its orbit flies
         if (push_ > 0) splat(cx_, cy_, push_ * (.4 + .6 * vel) * 1.2);
@@ -306,7 +311,7 @@ private:
     void release(Voice& v) { v.held = false; v.aSt = 2; v.mSt = 2; }
     // a push into the ripple surface at x, y: a soft 3 x 3 dent
     void splat(double x, double y, double a) {
-        const int ui = (int)std::floor((x + 1) * kR / 2 + .5), uj = (int)std::floor((y + 1) * kR / 2 + .5); double* U = U_[u1_];
+        const int ui = (int)quickFloor((x + 1) * kR / 2 + .5), uj = (int)quickFloor((y + 1) * kR / 2 + .5); double* U = U_[u1_];
         for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++) { const double w = (di == 0 ? 1 : .5) * (dj == 0 ? 1 : .5); U[((uj + dj) & kRM) * kR + ((ui + di) & kRM)] += a * w; }
     }
     void update() {
@@ -346,7 +351,7 @@ private:
     // the height of the landscape (and its ripples) under x, y; bf: where in the block (the ripples glide from the last step to this one)
     double height(const Voice& v, double x, double y, double bf) {
         double* wx = wx_; double* wy = wy_;
-        double u = (x + 1) * kT / 2, w = (y + 1) * kT / 2; const int i0 = (int)std::floor(u), j0 = (int)std::floor(w); cw(u - i0, wx); cw(w - j0, wy); const double m = v.m; double ha = 0, hb = 0;
+        double u = (x + 1) * kT / 2, w = (y + 1) * kT / 2; const int i0 = (int)quickFloor(u), j0 = (int)quickFloor(w); cw(u - i0, wx); cw(w - j0, wy); const double m = v.m; double ha = 0, hb = 0;
         for (int b = 0; b < 4; b++) {
             const int r = ((j0 - 1 + b) & kTM) * kT; double sa = 0, sb = 0;
             for (int a = 0; a < 4; a++) { const int c = r + ((i0 - 1 + a) & kTM); if (m < 1) sa += wx[a] * TA_[c]; if (m > 0) sb += wx[a] * TB_[c]; }
@@ -354,7 +359,7 @@ private:
         }
         double h = ha * (1 - m) + hb * m;
         if (rip_ > 0) {
-            u = (x + 1) * kR / 2; w = (y + 1) * kR / 2; const int k0 = (int)std::floor(u), l0 = (int)std::floor(w); const double fu = u - k0, fw = w - l0; const double* P = U_[u0_]; const double* Q = U_[u1_];
+            u = (x + 1) * kR / 2; w = (y + 1) * kR / 2; const int k0 = (int)quickFloor(u), l0 = (int)quickFloor(w); const double fu = u - k0, fw = w - l0; const double* P = U_[u0_]; const double* Q = U_[u1_];
             const int a = (l0 & kRM) * kR, b = ((l0 + 1) & kRM) * kR, c0 = k0 & kRM, c1 = (k0 + 1) & kRM; const double w00 = (1 - fu) * (1 - fw), w10 = fu * (1 - fw), w01 = (1 - fu) * fw, w11 = fu * fw;
             const double r0 = w00 * P[a + c0] + w10 * P[a + c1] + w01 * P[b + c0] + w11 * P[b + c1], r1 = w00 * Q[a + c0] + w10 * Q[a + c1] + w01 * Q[b + c0] + w11 * Q[b + c1];
             h += rip_ * .6 * (r0 + (r1 - r0) * bf);
@@ -368,7 +373,7 @@ private:
         double ox, oy;
         if (sh_ == 4) {
             // the step is rounded to 2^-40 so a last-bit difference of the maths libraries never grows in the chaos
-            const double h = std::floor(v.inc * 2 * kPi * .91 * 1099511627776.0 + .5) / 1099511627776.0, c = rc_, ax = v.ax, ay = v.ay, az = v.az;
+            const double h = quickFloor(v.inc * 2 * kPi * .91 * 1099511627776.0 + .5) / 1099511627776.0, c = rc_, ax = v.ax, ay = v.ay, az = v.az;
             const double k1x = -ay - az, k1y = ax + .2 * ay, k1z = .2 + az * (ax - c), mx = ax + .5 * h * k1x, my = ay + .5 * h * k1y, mz = az + .5 * h * k1z;
             const double k2x = -my - mz, k2y = mx + .2 * my, k2z = .2 + mz * (mx - c); v.ax = ax + h * k2x; v.ay = ay + h * k2y; v.az = az + h * k2z;
             if (!(std::fabs(v.ax) + std::fabs(v.ay) + std::fabs(v.az) < 1e3)) { v.ax = -1; v.ay = -3; v.az = 0; }
@@ -377,7 +382,7 @@ private:
         double S = size_ * (1 + esize_ * v.mE); if (S < 0) S = 0; else if (S > 1.5) S = 1.5;
         const double x = cx_ + v.dx + S * (ox * ct_ - oy * st_), y = cy_ + v.dy + S * (ox * st_ + oy * ct_); v.x = x; v.y = y; v.S = S;
         double m = morph_ + emorph_ * v.mE; if (m < 0) m = 0; else if (m > 1) m = 1; v.m = m;
-        if (--v.trS <= 0) { v.trX[v.trI] = x; v.trY[v.trI] = y; v.trI = (v.trI + 1) % kTr; if (v.trN < kTr) v.trN++; v.trS = std::max(1L, (long)std::floor(R_ / (v.fNow * kTr) * (sh_ == 4 ? 3 : 1))); }
+        if (--v.trS <= 0) { v.trX[v.trI] = x; v.trY[v.trI] = y; v.trI = (v.trI + 1) % kTr; if (v.trN < kTr) v.trN++; v.trS = std::max(1L, (long)quickFloor(R_ / (v.fNow * kTr) * (sh_ == 4 ? 3 : 1))); }
         double s = height(v, x, y, bf);
         v.hz += aDC_ * (s - v.hz); s -= v.hz;
         if (drive_ > 0) s = std::tanh(s * dg_) * dgN_;
@@ -404,7 +409,7 @@ private:
             d[40] = (float)nv->x; d[41] = (float)nv->y; d[42] = (float)nv->S; d[63] = (float)nv->fc;
         }
         const double* U = U_[u1_];
-        for (int j = 0; j < 4; j++) for (int i = 0; i < 5; i++) d[43 + j * 5 + i] = (float)U[(int)std::floor((j + .5) * kR / 4) * kR + (int)std::floor((i + .5) * kR / 5)];
+        for (int j = 0; j < 4; j++) for (int i = 0; i < 5; i++) d[43 + j * 5 + i] = (float)U[(int)quickFloor((j + .5) * kR / 4) * kR + (int)quickFloor((i + .5) * kR / 5)];
         drSeq_++;
     }
     void emergency() {

@@ -12,7 +12,9 @@
 // So a device exposes its settings (set) and its meter values (meters) and nothing about drawing.
 #pragma once
 #include <algorithm>
+#include <atomic>
 #include <cstdlib>
+#include <cstring>
 #include <cmath>
 #include <functional>
 #include <map>
@@ -20,6 +22,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "bars.h"
 #include "jsmath.h"
 #include "params.h"
 #include "apprandom.h"
@@ -30,10 +33,10 @@
 
 namespace al {
 
-// The floating-point state Chromium renders its own audio nodes in (task NB-N3e): DenormalDisabler on the audio
-// thread, i.e. flush-to-zero and denormals-are-zero on x86 (MXCSR | 0x8040), FZ on ARM64 (FPCR bit 24). Measured:
-// without it the Pro EQ differed from the browser only where the test signal's tail falls under 1.2e-38. The
-// worklets' JavaScript runs with denormals kept (WebFloatState in graph.h, N3c), so each kind of device gets its own.
+// The state every sound is worked out in: numbers under 1.2e-38 count as zero (flush-to-zero and denormals-are-zero on x86, FZ on
+// ARM64), rounding to nearest. On Intel and AMD each such number costs more than a hundred times a normal one, and every filter, echo
+// and reverb runs into them a while after its sound has ended. The tracks, the Master and every chain set it (mix/bus_graph.h, Chain),
+// so a plug-in that leaves something else behind disturbs nothing. (Until alengine 1.96 only some devices had it.)
 struct NodeFloatState {
 #if defined(__x86_64__) || defined(_M_X64)
     unsigned int saved;
@@ -51,6 +54,7 @@ struct NodeFloatState {
 };
 
 struct RenderContext {
+    static const Bars*& bars() { static thread_local const Bars* b = nullptr; return b; }   // of the song this thread renders (BusGraph::tempoHere)
     double sampleRate = 48000;
     WorkletRandom random;  // Math.random of the worklet scope: one per audio context
     // first frame of the block being rendered; currentTime = currentFrame / sampleRate. task NB H26 (two buffers): one value
@@ -63,6 +67,8 @@ struct RenderContext {
     // task ARA stage 2: whether the block being rendered on this thread is the song playing (false: the transport stands
     // still and only live playing is rendered). Plug-ins that play the song themselves (ARA) read it.
     static bool& rolling() { static thread_local bool x = true; return x; }
+    // how often the song of the track being rendered has gone round its loop or part (which notes play: chance.h)
+    static uint32_t& round() { static thread_local uint32_t r = 0; return r; }
     // The web engine's render quantum, the grid its worklet bundle keeps its rules on: 128 while playing,
     // 512 in the app's export (renderSizeHint in renderMix). Up to 4096.
     int quantum = 128;
@@ -108,8 +114,13 @@ struct RenderContext {
 // What a ported processor implements. process() is the body of the worklet's process(); flushTiny() zeroes the
 // state values dnFlush would find (own numeric fields, plain number arrays up to 64 long, Float64Arrays up to 64
 // long; never Float32Arrays or longer arrays).
+struct ChainSlot;
 struct Processor {
     virtual ~Processor() = default;
+    // The devices that stand inside this one (a Rack, Serpent), one after the other, and how many frames late the sound reaches
+    // each of them in there. They hear keys and notes as the ones on the track do (mix/ears.h)
+    struct Inner { ChainSlot* slot = nullptr; int before = 0; };
+    virtual Inner inner(size_t) { return {}; }
     Params p;  // this.p
     int pv = 0;  // this.pv: counts settings that arrived as messages after the device was made
     // processorOptions.p: the settings the worklet is made with (no message, pv stays)
@@ -141,10 +152,12 @@ struct Processor {
     // A worklet whose dnGuard has run=true (the meter, tape stop) keeps running on silence.
     virtual bool runsOnSilence() const { return false; }
     // task NB 1.21 (perf row 34, API-39's 'NB needs'): a device whose runsOnSilence() is true only for its TAIL (a reverb, a delay,
-    // a smear) returns how long (seconds, at least 3) its own output may stay under -140 dB with silent input before the tail is
+    // a smear) returns how long (seconds, at least 3) its own output may stay under -120 dB with silent input before the tail is
     // over (its longest delay line, so a repeat after a quiet gap is never lost). The shell then stops calling it, like any other
     // silent device, until sound arrives again. 0: not used (the device runs on silence for as long as it says so).
     virtual double tailSleepSec() const { return 0; }
+    // it slept that many frames, all of them silent, and is called again: a device with a clock of its own moves it on
+    virtual void woke(double frames) { (void)frames; }
     // A device the web engine builds from browser nodes (the Pro EQ, task NB-N3e), not an AudioWorklet: the
     // worklet bundle's rules (silence, tiny values, the quantum grid) do not apply, and it keeps a mono input mono.
     virtual bool worklet() const { return true; }
@@ -203,11 +216,61 @@ struct Processor {
 // So a call size that is not 128 adds no latency and changes no bits.
 class WorkletShell {
 public:
-    WorkletShell(std::unique_ptr<Processor> proc, const RenderContext& ctx) : p_(std::move(proc)), ctx_(ctx), sr_(ctx.sampleRate) {}
+    // jumps: the settings with which the sound jumps, with spaces around each (Chain::jumps)
+    WorkletShell(std::unique_ptr<Processor> proc, const RenderContext& ctx, const char* jumps = "") : p_(std::move(proc)), ctx_(ctx), jumps_(jumps), sr_(ctx.sampleRate) { if (*jumps) { held_.v.o.reserve(64); fade_.resize(3 * kMaxWin); } }
     Processor& proc() { return *p_; }
-    void set(const JValue& np) { p_->set(np); }
+    // Settings on the thread that owns the device. While it sounds, a change with which the sound jumps waits: the device fades out
+    // over 2.5 ms, the change goes in, it fades in again over 8 ms. What comes in the meantime joins it, the last value wins.
+    void set(const JValue& np) {
+        if (!waits_ && !(ran_ && !skipping() && !tailAsleep() && jump(np))) { p_->set(np); return; }
+        waits_ = true; held_.assign(np);
+    }
     // ctx.currentFrame must be the frame of L[0].
     void process(const float* L, const float* R, float* oL, float* oR, int n) {
+        if ((!waits_ && in_ >= 1) || n > kMaxWin) { render(L, R, oL, oR, n); ran_ = true; if (waits_) change(); return; }
+        // What goes in fades too, so that no step stays inside the device: out with the sound, in 3 ms ahead of it.
+        const float up = 1 / (.008f * (float)sr_), down = waits_ ? 1 / (.0025f * (float)sr_) : 0;
+        const int from = waits_ ? std::max(0, n - (int)std::ceil(out_ / down)) : n;   // silent at the end of a call
+        float *a = &fade_[0], *b = a + kMaxWin, *g = b + kMaxWin;
+        for (int i = 0; i < n; i++) {
+            in_ = std::min(1.f, in_ + up); if (i >= from) out_ -= down;
+            const float o = smooth(out_), w = o * smooth(in_ * 2.7f); g[i] = o * smooth(1.6f * in_ - .6f); a[i] = L[i] * w; b[i] = R[i] * w;
+        }
+        render(a, b, oL, oR, n); ran_ = true;
+        for (int i = 0; i < n; i++) { oL[i] *= g[i]; oR[i] *= g[i]; }
+        if (waits_ && out_ < down / 2) change();
+    }
+    inline static std::atomic<uint32_t> latMoved{0};   // changes that went in after a fade and moved a device's latency: the delay compensation is out of date
+    // task VE3: the frame of the caller's block this call starts at (0 unless the chain runs the block in pieces, Chain::ramped):
+    // the key input and the second output are given for the whole block
+    int callOff = 0;
+    bool skipping() const { return q_ > sr_ * 3; }
+    bool tailAsleep() const { const double ts = p_->tailSleepSec(); return ts > 0 && (p_->worklet() ? q_ : tq_) > std::max(3.0, ts) * sr_; }   // task NB 1.21
+    long catchUpFrames() const { return catchUp_; }
+    long catchUpNonZero() const { return catchUpNZ_; }
+    static bool never() { static const bool off = std::getenv("AL_REST_OFF") != nullptr; return off; }   // for the check only: nothing sleeps
+    static constexpr int kMaxWin = 4096;
+    int win() const { return std::max(1, std::min(kMaxWin, ctx_.quantum)); }
+
+private:
+    static float smooth(float x) { x = std::max(0.f, std::min(1.f, x)); return x * x * (3 - 2 * x); }
+    bool jump(const JValue& np) const {
+        if (!*jumps_) return false;
+        for (auto& kv : np.o) {
+            const size_t len = kv.first.size(); const JValue &a = p_->p.at(kv.first.c_str()), &b = kv.second;
+            if (a.t == b.t && (a.t == JValue::Bool ? a.b == b.b : a.t == JValue::Number ? a.n == b.n : a.t == JValue::String ? a.s == b.s : true)) continue;
+            for (const char* k = jumps_; (k = std::strstr(k, kv.first.c_str())); k++) if (k > jumps_ && k[-1] == ' ' && k[len] == ' ') return true;
+        }
+        return false;
+    }
+    void change() {
+        const int late = p_->lookAhead(), added = p_->maxAddedLatency();
+        waits_ = false; out_ = 1; in_ = 0; p_->set(held_.v); held_.v.o.clear();
+        if (p_->lookAhead() != late || p_->maxAddedLatency() != added) latMoved.fetch_add(1, std::memory_order_relaxed);
+    }
+    const char* jumps_;
+    Params held_; std::vector<float> fade_; bool waits_ = false, ran_ = false; float out_ = 1, in_ = 1;   // settings that wait, and how far the sound is out and in again
+    void render(const float* L, const float* R, float* oL, float* oR, int n) {
         if (!p_->worklet()) {
             // task NB 1.21: a browser-node device (Reverb, Convolution) that sleeps after its tail: whole calls only
             const double ts = p_->tailSleepSec();
@@ -229,18 +292,6 @@ public:
             done += m;
         }
     }
-    // task VE3: the frame of the caller's block this call starts at (0 unless the chain runs the block in pieces, Chain::ramped):
-    // the key input and the second output are given for the whole block
-    int callOff = 0;
-    bool skipping() const { return q_ > sr_ * 3; }
-    bool tailAsleep() const { const double ts = p_->tailSleepSec(); return ts > 0 && (p_->worklet() ? q_ : tq_) > std::max(3.0, ts) * sr_; }   // task NB 1.21
-    long catchUpFrames() const { return catchUp_; }
-    long catchUpNonZero() const { return catchUpNZ_; }
-    static bool never() { static const bool off = std::getenv("AL_REST_OFF") != nullptr; return off; }   // for the check only: nothing sleeps
-    static constexpr int kMaxWin = 4096;
-    int win() const { return std::max(1, std::min(kMaxWin, ctx_.quantum)); }
-
-private:
     void piece(const float* L, const float* R, float* oL, float* oR, int m, double winStart, int off) {
         const int W = win();
         if (off == 0) {
@@ -255,6 +306,7 @@ private:
             for (int i = 0; i < m; i++) { oL[i] = 0; oR[i] = 0; pL_[pend_ + i] = L[i]; pR_[pend_ + i] = R[i]; }
             pend_ += m;
         } else {
+            if (slept_ > 0) { const double s = slept_; slept_ = 0; p_->winStart = winStart; p_->winOff = off - pend_; p_->woke(s); }
             if (pend_ > 0) {  // sound arrived inside a window that started silent: run the silent frames first
                 std::vector<float>& tL = tmpL_; std::vector<float>& tR = tmpR_;
                 tL.resize(kMaxWin); tR.resize(kMaxWin);
@@ -274,14 +326,16 @@ private:
         if (off + m == W) {  // end of the window
             if (!p_->runsOnSilence()) { if (winSilent_) q_ += W; else q_ = 0; }
             else if (p_->tailSleepSec() > 0) { if (winSilent_ && winQuiet_) q_ += W; else q_ = 0; }   // task NB 1.21
+            if (!winRan_) slept_ += W;
             if (winRan_ && ++c_ >= 16) { c_ = 0; p_->flushTiny(); }
         }
     }
-    static bool quiet(const float* a, const float* b, int n) {   // task NB 1.21: under -140 dB (below a 24-bit file's last bit)
-        for (int i = 0; i < n; i++) if (std::fabs(a[i]) > 1e-7f || std::fabs(b[i]) > 1e-7f) return false;
+    static bool quiet(const float* a, const float* b, int n) {   // under -120 dB: a tape's own noise must not keep it awake
+        for (int i = 0; i < n; i++) if (std::fabs(a[i]) > 1e-6f || std::fabs(b[i]) > 1e-6f) return false;
         return true;
     }
     std::unique_ptr<Processor> p_;
+    double slept_ = 0;   // the frames of silence it was not called for
     const RenderContext& ctx_;
     double tq_ = 0;   // task NB 1.21: frames of silent input and quiet output (browser-node devices)
     bool winQuiet_ = true;

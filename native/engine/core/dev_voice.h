@@ -133,7 +133,7 @@ struct Grains {
 };
 
 struct Voice : Processor {
-    struct Lane { int64_t dv = 0; double det = 0, pan = 0, fm = 0, g = 1, gv = 0, lf = .11, lp = 0, la = 0, cs = 1, sn = 0; int hs = 0, ho = 0; };
+    struct Lane { int64_t dv = 0; double det = 0, pan = 0, fm = 0, g = 1, gv = 0, lf = .11, lp = 0, la = 0, cs = 1, sn = 0, l = 1, r = 0; int hs = 0, ho = 0; bool on = false; };   // gv, l, r: the level and the place now, on their way to g, cs, sn
     const double sr;
     int64_t SZ, XM, YM, n = 0, quiet;
     std::vector<float> X, DL, DR, Y;
@@ -144,7 +144,7 @@ struct Voice : Processor {
     int vo = 0, cls = -1, hn = 0; double hist[48];
     int maxL = 0, minL = 2, W = 0; std::vector<double> dd, rr;
     int64_t D = 0;
-    Grains vox[12]; Lane L[12]; int nL = 0; double gC = 0;   // lanes beyond nL fade out (g 0) with their last settings
+    Grains vox[12]; Lane L[12]; double gC = 0;   // 0 to 7 the voices, 8 and 9 the doubler; a lane that is not on fades out with its last settings
     // the knobs
     std::string rg = "n", ch = "none"; double corr = 0, spd = 0, tune = 0; int key = 0; std::vector<int> sc, hsc; bool keep = true, idw = true;
     Smoother mixS, pitS, fmS, wvS;
@@ -209,11 +209,12 @@ struct Voice : Processor {
         for (Lane& q : NL) { const double pa = (q.pan + 1) * kPi / 4; q.cs = std::cos(pa) * std::sqrt(2.0); q.sn = std::sin(pa) * std::sqrt(2.0); }
         idw = !(corr > 0) && !pitch && !fm && !(ch != "none") && nv == 1 && !(db > 0);
         // each lane's level glides (10 ms): a voice added or taken away fades, the others move to their new share
-        for (int k = 0; k < 12; k++) {
-            const double gv = L[k].gv;
-            if (k < (int)NL.size()) { L[k] = NL[k]; L[k].gv = first ? L[k].g : gv; } else L[k].g = 0;
+        // and so does its place
+        for (Lane& q : L) { q.g = 0; q.on = false; }
+        for (int k = 0; k < (int)NL.size(); k++) {
+            Lane& q = L[k < nv ? k : 8 + k - nv]; const double gv = q.gv, l = q.l, r = q.r;
+            q = NL[(size_t)k]; q.on = true; q.gv = first ? q.g : gv; q.l = gv > 0 ? l : q.cs; q.r = gv > 0 ? r : q.sn;
         }
-        nL = (int)NL.size();
         if (first) { mixS.snap(mix); pitS.snap(pitch); fmS.snap(fm); wvS.snap(idw ? 0 : 1); first = false; }
         else { mixS.set(mix); pitS.set(pitch); fmS.set(fm); wvS.set(idw ? 0 : 1); }
         chr();
@@ -308,10 +309,13 @@ struct Voice : Processor {
             for (int v = 0; v < 12; v++) {
                 Lane& Q = L[v]; Grains& gx = vox[v];
                 Q.gv = Q.g + (Q.gv - Q.g) * gC; if (std::fabs(Q.gv - Q.g) < 1e-9) Q.gv = Q.g;
-                if (v >= nL && Q.gv == 0) { gx.reset(); continue; } const double t = (double)(n - 1 - D - Q.dv);
+                if (!Q.on && Q.gv == 0) { gx.reset(); continue; }
+                Q.l = Q.cs + (Q.l - Q.cs) * gC; if (std::fabs(Q.l - Q.cs) < 1e-9) Q.l = Q.cs;
+                Q.r = Q.sn + (Q.r - Q.sn) * gC; if (std::fabs(Q.r - Q.sn) < 1e-9) Q.r = Q.sn;
+                const double t = (double)(n - 1 - D - Q.dv);
                 if (t >= gx.due) gx.feed(t, MK, [&](int64_t k, double& rr2, double& F) { par(Q, k, rr2, F); });
                 const double ws = gx.tick(t, X.data(), XM, o); gx.norm(ws, o, .002);
-                const double s = o * Q.gv; sL += s * Q.cs; sR += s * Q.sn;
+                const double s = o * Q.gv; sL += s * Q.l; sR += s * Q.r;
             }
             const double m = mix * wv;
             oL[i] = (float)(dl * (1 - m) + sL * m); oR[i] = (float)(dr * (1 - m) + sR * m);

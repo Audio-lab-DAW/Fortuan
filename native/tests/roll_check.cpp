@@ -82,10 +82,11 @@ int main() {
     {   // a start in the middle and the loop's wrap
         const Buf all = run(on, note(0, 16, 33), 8), mid = run(on, note(0, 16, 33), 8, 4);
         ok(diff(Buf(all.begin() + at(4) + at(.25), all.end()), Buf(mid.begin() + at(.25), mid.end())) < 1e-4, "started in the middle of the note: the roll goes on");
-        auto g = load(on, note(0, 16, 33)); Buf o, x; play(*g, 0, 96000, o); g->seek(48000 / 128 * 128, 96000); play(*g, 48000, 96000, x);
+        auto g = load(on, note(0, 16, 33)); Buf o, x; play(*g, 0, 96000 - 40, o); al::PartNow w; const al::PartCfg c{}; w.pos = 96000;
+        Buf l(128), r(128); while (x.size() < 48000) { al::partClock(w, c, 128, 48000, 96000); g->partNodes(w, c, nullptr, 0); g->renderQuantum((size_t)w.pos, l.data(), r.data()); al::partWent(w, 128); x.insert(x.end(), l.begin(), l.end()); }
         ok(heard(x, 4, 8) == "01110111", "after the loop's wrap the held note rolls on");
         auto h = load(on, note(0, 1, 33)); h->seek(48000); x.clear(); play(*h, 48000, 96000, x); ok(peak(x, 0, 48000) == 0, "a note that ended before the start stays silent");
-        auto s = load(on, note(0, 16, 33)); s->seek(48000, -1, false); s->liveOnly = true; x.clear(); play(*s, 48000, 96000, x); ok(peak(x, 0, 48000) == 0, "a jump while the song stands starts nothing");
+        auto s = load(on, note(0, 16, 33)); s->seek(48000, false); s->liveOnly = true; x.clear(); play(*s, 48000, 96000, x); ok(peak(x, 0, 48000) == 0, "a jump while the song stands starts nothing");
     }
     {   // switches while a note is held
         auto g = load("", note(0, 16, 33)); Buf o; play(*g, 0, 48000, o);

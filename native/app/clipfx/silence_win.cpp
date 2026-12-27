@@ -21,6 +21,7 @@
 #include "clipfx/tools.h"
 #include "core/ui/flat.h"
 #include "core/ui/win_tab.h"
+#include "pianoroll/pic_look.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkPathBuilder.h"
 #include "include/effects/SkDashPathEffect.h"
@@ -221,17 +222,25 @@ class Stage : public View {
   What fDrag = Nothing;
 };
 
-class SilenceWin : public Box, public SilenceWork {
+class SilenceWin : public Box, public SilenceWork, public SilenceRow {
  public:
-  SilenceWin(ClipFx& fx, ArrangeScreen& arr, std::vector<Source> src);
+  // gone: it stands as one row in the open clip's editor (SilenceRow), not as a window
+  SilenceWin(ClipFx& fx, ArrangeScreen& arr, std::vector<Source> src, std::function<void(bool)> gone = {}, int mode = 0, bool settled = false);
   ~SilenceWin() override;
   std::string describe() const override { return "Remove silence"; }
 
+  // ---- SilenceRow
+  View* view() override { return this; }
+  float rowWidth() const override;
+  void end() override { cancel(); }
+  void openWhole() override;
+  void paint(SkCanvas* c, const Ctx& x) override { if (!fGone) Box::paint(c, x); }  // in the editor the bar is behind it
+
   // ---- what the picture reads
   Source& lead() { return fSrc[0]; }
-  bool tied() const { return fSrc.size() > 1 && fSame->on(); }
+  bool tied() const { return fSrc.size() > 1 && fSame && fSame->on(); }
   What hot = Nothing;
-  void light(What w) { if (w == hot) return; hot = w; fStage->invalidate(); fArr.timeline()->invalidate(); }
+  void light(What w) { if (w == hot) return; hot = w; if (fStage) fStage->invalidate(); fArr.timeline()->invalidate(); }
   Silence mode() const { return kResult[fMode].what; }
   void put(What w, double v);
   double get(What w) { return field(lead().o, w); }
@@ -279,7 +288,9 @@ class SilenceWin : public Box, public SilenceWork {
   void sync();
   void setKind(Kind k);
   void leave();             // off the arrangement
-  void close() { quiet(); if (window()) window()->closeLayer(this); }
+  void close() { quiet(); if (fGone) fGone(fWhole); else if (window()) window()->closeLayer(this); }
+  void buildWindow();
+  void buildRow();
   void find();              // the thresholds for the kinds as they are
   Loud together(double& from) const;
   void paintPart(SkCanvas* c, const Ctx& x, const std::string& id, const SkRect& body, float x0, float ppb);
@@ -299,6 +310,8 @@ class SilenceWin : public Box, public SilenceWork {
   void lines();             // redraws the moving line
   template <class T> T* control(What w, T* v);
 
+  std::function<void(bool)> fGone;
+  bool fWhole = false;          // the window was asked for: it goes on from here
   ClipFx& fFx;
   std::shared_ptr<ClipFx> fHold;
   ArrangeScreen& fArr;
@@ -319,6 +332,9 @@ class SilenceWin : public Box, public SilenceWork {
   int fLine = 0;
 
   Stage* fStage = nullptr;
+  std::vector<PicPill*> fPills;  // the row's
+  PicPill* fWhat = nullptr;     // the six results as a list
+  Slider* fLevel = nullptr;     // the threshold in the row
   Button *fKind = nullptr, *fAuto = nullptr, *fPlay = nullptr, *fGo = nullptr;
   Toggle* fSame = nullptr;
   View* fSameRow = nullptr;
@@ -337,20 +353,75 @@ void place(View* v, float x, float y) {
 
 // ======================================================================= the window
 
+// a window with these clips, under them or over them: not over what it changes
+View* openAt(ClipFx& fx, ArrangeScreen& arr, std::vector<Source> src, int mode, bool settled);
+
 template <class T> T* SilenceWin::control(What w, T* v) {
   v->tip = std::string(rangeOf(w).tip) + ". Double-click for the usual value.";
   v->format = [w](float t) { return rangeOf(w).text(valueAt(w, t)); };
   v->onChange = [this, w](float t) { put(w, valueAt(w, t)); };
-  v->onLit = [this, w](bool on) { if (on) light(w); else if (hot == w && !hold) light(Nothing); };
+  if constexpr (requires { v->onLit; }) v->onLit = [this, w](bool on) { if (on) light(w); else if (hot == w && !hold) light(Nothing); };
   return v;
 }
 
-SilenceWin::SilenceWin(ClipFx& fx, ArrangeScreen& arr, std::vector<Source> src)
-    : Box(Box::Panel2, 8, true), fFx(fx), fHold(fx.shared_from_this()), fArr(arr), fSrc(std::move(src)) {
-  width(652).padding(12).gap(10);
-  outset = 14;
+SilenceWin::SilenceWin(ClipFx& fx, ArrangeScreen& arr, std::vector<Source> src, std::function<void(bool)> gone, int mode, bool settled)
+    : Box(Box::Panel2, 8, true), fGone(std::move(gone)), fFx(fx), fHold(fx.shared_from_this()), fArr(arr), fSrc(std::move(src)), fMode(mode) {
   fSelWas = arr.selected();
   fBpm = arr.song()->bpm;
+  if (fGone) buildRow(); else buildWindow();
+  fArr.clipWork = &fClips;
+  fFx.silence = this;
+  if (!settled) {
+    find();
+    for (Source& s : fSrc) s.o.thrDb = s.found;
+  }
+  lay();
+  fAt = pauses() > 1 && !fSrc[0].raw[0].keep ? 1 : 0;  // the first pause with a sound before it
+  if (const Span* q = pause()) fAtSec = (q->a + q->b) / 2;
+}
+
+// the editor's row: what it is, the threshold, what happens to the silence, and the window with everything else
+void SilenceWin::buildRow() {
+  row().alignItems(1).gap(4);
+  auto pill = [this](const char* text, bool drop, const char* tip, std::function<void()> run) {
+    PicPill* b = add<PicPill>(Ic::None, text, drop, std::move(run));
+    b->tip = tip;
+    fPills.push_back(b);
+    return b;
+  };
+  auto list = [this](Button* b, int n, int now, std::function<const char*(int)> name, std::function<void(int)> pick) {
+    std::vector<ui::MenuItem> m;
+    for (int k = 0; k < n; ++k) { ui::MenuItem i; i.label = name(k); i.check = true; i.checked = k == now; i.run = [pick, k] { pick(k); }; m.push_back(i); }
+    const SkRect r = b->winRect();
+    if (window()) openMenu(*window(), m, {r.left(), r.bottom() + 4}, this);
+  };
+  fKind = pill("Vocals", true, "What the recording is. Fortuan hears it and sets everything up. Choose another if it is wrong.", nullptr);
+  fKind->onClick = [this, list] { list(fKind, kKinds, (int)lead().kind, [](int k) { return kKindName[k]; }, [this](int k) { setKind((Kind)k); }); };
+  fAuto = pill("Auto", false, "Finds the threshold by itself, between quiet and loud", [this] { find(); put(Thr, lead().found); });
+  fLevel = add<Slider>(150.f);
+  fLevel->setLook(Slider::Named, rangeOf(Thr).name);
+  control(Thr, fLevel);
+  fWhat = pill("Cut out", true, "What happens to silence", nullptr);
+  fWhat->onClick = [this, list] { list(fWhat, 6, fMode, [](int k) { return kResult[k].name; }, [this](int k) { fMode = k; lay(); }); };
+  pill("More\u2026", false, "Remove silence window: keep before and after, short pauses, fades", [this] { fWhole = true; cancel(); });
+  add<PicSep>();
+  fPlay = pill("Play", false, "Plays what stays, by itself", [this] { if (fPlaying) quiet(); else play(fSrc[0].t0); });
+  fInfo = add<Label>("", 1, Label::Mut);
+  fInfo->oneLine();
+  fInfo->width(170);
+  fGo = pill("Keep only pauses", false, "Keeps what you see. Undo brings everything back", [this] { keep(); });
+}
+float SilenceWin::rowWidth() const { return picBarWidth(fPills, 1) - 12 + 150 + 170 + 2 * 4; }
+
+void SilenceWin::openWhole() {
+  std::vector<Source> src = fSrc;
+  for (Source& s : src) { s.ids.clear(); s.plan = {}; }
+  openAt(fFx, fArr, std::move(src), fMode, true);
+}
+
+void SilenceWin::buildWindow() {
+  width(652).padding(12).gap(10);
+  outset = 14;
 
   View* top = add<View>();
   top->row().alignItems(1).gap(10);
@@ -431,14 +502,6 @@ SilenceWin::SilenceWin(ClipFx& fx, ArrangeScreen& arr, std::vector<Source> src)
   fInfo->oneLine();
   fInfo->grow();
   fGo = foot->add<Button>("Remove silence", [this] { keep(); });
-
-  fArr.clipWork = &fClips;
-  fFx.silence = this;
-  find();
-  for (Source& s : fSrc) s.o.thrDb = s.found;
-  lay();
-  fAt = pauses() > 1 && !fSrc[0].raw[0].keep ? 1 : 0;  // the first pause with a sound before it
-  if (const Span* q = pause()) fAtSec = (q->a + q->b) / 2;
 }
 
 SilenceWin::~SilenceWin() {
@@ -535,7 +598,7 @@ void SilenceWin::setKind(Kind k) {
 void SilenceWin::put(What w, double v) {
   const bool own = w == Thr && v == lead().found;  // Auto: every clip its own
   for (Source& s : fSrc) field(s.o, w) = own ? s.found : v;
-  if (fTiles.empty()) return;
+  if (!fGo) return;
   lay();
 }
 
@@ -544,7 +607,7 @@ void SilenceWin::step(int d) {
   if (n < 2) return;
   fAt = ((fAt + d) % n + n) % n;
   if (const Span* q = pause()) fAtSec = (q->a + q->b) / 2;
-  fStage->invalidate();
+  if (fStage) fStage->invalidate();
   fArr.timeline()->invalidate();
 }
 
@@ -616,15 +679,19 @@ void SilenceWin::sync() {
   SilenceOpts usual = silenceFor(lead().kind);
   usual.thrDb = lead().found;
   auto set = [&](auto* v, What w) { v->defaultValue = travel(w, field(usual, w)); v->setValue(travel(w, get(w))); };
-  set(fThr, Thr); set(fPost, Post); set(fPre, Pre); set(fGap, Gap); set(fFade, Fade); set(fLeave, Leave); set(fDown, Down);
+  if (fLevel) {
+    set(fLevel, Thr);
+    fWhat->setText(kResult[fMode].name);
+  } else {
+    set(fThr, Thr); set(fPost, Post); set(fPre, Pre); set(fGap, Gap); set(fFade, Fade); set(fLeave, Leave); set(fDown, Down);
+    fSay->setText(kResult[fMode].say);
+    fFade->setHidden(mode() == Silence::Split);
+    fLeave->setHidden(mode() != Silence::Close);
+    fDown->setHidden(mode() != Silence::Quiet);
+  }
   fAuto->setOn(o.thrDb == lead().found);
-  fKind->setText(std::string(kKindName[(int)lead().kind]) + " \xE2\x96\xBE");
+  fKind->setText(std::string(kKindName[(int)lead().kind]) + (fGone ? "" : " \xE2\x96\xBE"));
   for (size_t i = 0; i < fTiles.size(); ++i) fTiles[i]->setOn((int)i == fMode);
-  fSay->setText(kResult[fMode].say);
-  fFade->setHidden(mode() == Silence::Split);
-  fLeave->setHidden(mode() != Silence::Close);
-  fDown->setHidden(mode() != Silence::Quiet);
-
   int stay = 0;
   double gone = 0;
   bool sound = false;
@@ -643,8 +710,8 @@ void SilenceWin::sync() {
   fGo->setOn(gone > 0);
   fGo->setEnabled(gone > 0);
   fPlay->setText(fPlaying ? "Stop" : "Play");
-  for (int i = 0; i < 3; ++i) fHears[(size_t)i]->setOn(fHear == i);
-  fStage->invalidate();
+  for (int i = 0; i < 3; ++i) if (!fHears.empty()) fHears[(size_t)i]->setOn(fHear == i);
+  if (fStage) fStage->invalidate();
 }
 
 void SilenceWin::settle() {
@@ -765,6 +832,7 @@ void SilenceWin::lines() {
     if (const Band q = band(s); q.ok)
       for (int k : {fLine, x}) if (k > -100000) fArr.timeline()->invalidate(SkRect::MakeXYWH((float)k - 2, q.top - 1, 5, q.h + 2));
   fLine = x;
+  if (!fStage) return;
   if (const Stage::Look k = fStage->look(); k.ok) fStage->invalidate(Stage::pic());
 }
 
@@ -1126,10 +1194,11 @@ void Stage::paint(SkCanvas* c, const Ctx& x) {
 
 }  // namespace
 
-View* openSilence(ClipFx& fx, ArrangeScreen& arr, const std::vector<std::string>& asked) {
+namespace {
+std::vector<Source> sourcesOf(ClipFx& fx, ArrangeScreen& arr, const std::vector<std::string>& asked) {
   song::Song* S = arr.song();
   ClipModel& M = fx.model();
-  if (!S) return nullptr;
+  if (!S) return {};
   if (fx.silence) fx.silence->songEnds();
   std::vector<std::string> ids;
   for (const std::string& id : asked) {
@@ -1137,7 +1206,7 @@ View* openSilence(ClipFx& fx, ArrangeScreen& arr, const std::vector<std::string>
     if (!c.isObj() || c.get("notes").isArr()) continue;
     for (const std::string& q : S->chainOf(id)) if (std::find(ids.begin(), ids.end(), q) == ids.end()) ids.push_back(q);
   }
-  if (ids.empty()) { M.notify("Select an audio clip first", 1); return nullptr; }
+  if (ids.empty()) { M.notify("Select an audio clip first", 1); return {}; }
   ids = S->freeOf(ids);
   std::vector<Source> src;
   std::map<std::string, Kind> kinds;  // by track: heard once
@@ -1163,8 +1232,11 @@ View* openSilence(ClipFx& fx, ArrangeScreen& arr, const std::vector<std::string>
   }
   if (turned) M.notify(turned == 1 && src.empty() ? "This clip plays reversed or in slices. Bounce it in place first, then remove its silence." : "Clips that play reversed or in slices are left out. Bounce them in place first.", 1);
   else if (away) M.notify("This clip's audio is not ready yet", 2);
-  if (src.empty()) return nullptr;
-  // under the clips, or above them: not over what it changes
+  return src;
+}
+
+View* openAt(ClipFx& fx, ArrangeScreen& arr, std::vector<Source> src, int mode, bool settled) {
+  song::Song* S = arr.song();
   SkPoint at{140, 140};
   SkRect r = SkRect::MakeEmpty();
   for (const Source& s : src) if (int t, i; S->findClip(s.id, t, i)) { const SkRect q = arr.timeline()->clipWinRect(t, i); if (r.isEmpty()) r = q; else r.join(q); }
@@ -1173,9 +1245,23 @@ View* openSilence(ClipFx& fx, ArrangeScreen& arr, const std::vector<std::string>
     at = {std::clamp(r.left(), 8.f, std::max(8.f, W - 670)), r.bottom() + 12};
     if (at.y() + 330 > H && r.top() - 342 > 40) at.fY = r.top() - 342;
   }
-  View* v = fx.window().openLayer(std::make_unique<SilenceWin>(fx, arr, std::move(src)), at, false, false);
+  View* v = fx.window().openLayer(std::make_unique<SilenceWin>(fx, arr, std::move(src), std::function<void(bool)>(), mode, settled), at, false, false);
   v->animate();
   return v;
+}
+}  // namespace
+
+View* openSilence(ClipFx& fx, ArrangeScreen& arr, const std::vector<std::string>& asked) {
+  std::vector<Source> src = sourcesOf(fx, arr, asked);
+  return src.empty() ? nullptr : openAt(fx, arr, std::move(src), 0, false);
+}
+
+SilenceRow* openSilenceRow(ClipFx& fx, ArrangeScreen& arr, const std::string& id, View* into, std::function<void(bool)> gone) {
+  std::vector<Source> src = sourcesOf(fx, arr, {id});
+  if (src.empty()) return nullptr;
+  SilenceWin* w = into->add<SilenceWin>(fx, arr, std::move(src), std::move(gone));
+  w->animate();
+  return w;
 }
 
 }  // namespace fn::clipfx

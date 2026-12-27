@@ -7,7 +7,6 @@
 4 arrange/arrange.cpp
 2 arrange/arrange.h
 14 arrange/arrange_edit.cpp
-1 arrange/audio_bar.cpp
 3 arrange/bar_buttons.cpp
 3 arrange/bar_extras.cpp
 4 arrange/clip_tabs.cpp
@@ -15,7 +14,7 @@
 5 arrange/fortuan_logo.h
 28 arrange/frame_bars.cpp
 3 arrange/frame_bars.h
-2 arrange/hands.cpp
+1 arrange/hands.cpp
 17 arrange/hdr_layout.cpp
 1 arrange/hdr_layout.h
 3 arrange/hdr_window.cpp
@@ -149,7 +148,7 @@
 2 plugins/pics.cpp
 8 plugins/plugins.cpp
 2 rest/cast_windows.cpp
-8 rest/clip_windows.cpp
+7 rest/clip_windows.cpp
 2 rest/inst_windows.cpp
 12 rest/mixwin.cpp
 5 rest/pitch_bar.cpp

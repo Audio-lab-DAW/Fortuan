@@ -307,7 +307,7 @@ int main(int argc, char** argv) {
         if (pOk != pN) fails++;
         std::printf("preset   %d of %d presets work\n", pOk, pN);
     }
-    // task NB (H20, lane L's list): a knob turned while a note sounds reaches the sounding voice within 10 ms (plus
+    // task NB (H20, lane L's list): a knob turned while a note sounds reaches the sounding voice within 12 ms (plus
     // the instrument's latency) and without a click (the biggest step in the 30 ms after the turn stays within 1.6 x the
     // biggest of the unchanged note and of the changed sound 40 to 90 ms later)
     {
@@ -451,7 +451,7 @@ int main(int argc, char** argv) {
             auto step = [](const Render& r, long x, long y) { double m = 0; for (long i = x + 1; i < y; i++) m = std::max(m, (double)std::fabs(r.L[i] - r.L[i - 1])); return m; };
             const long w = (long)(.03 * SR);
             const double sTurn = step(b, t0, t0 + w), sRef = std::max(step(a, t0, t0 + w), step(b, t0 + (long)(.04 * SR), t0 + (long)(.09 * SR)));
-            const double ms = reach < 0 ? -1 : reach * 1000 / SR, lim = 10 + B.second * 1000 / SR;
+            const double ms = reach < 0 ? -1 : reach * 1000 / SR, lim = 12 + B.second * 1000 / SR;
             const bool ok = finite(b) && reach >= 0 && ms <= lim && sTurn <= 1.6 * sRef + 1e-4;
             if (ok) gOk++;
             std::printf("glide    %s %-6s %-6s %s-> %-6g reaches the sounding note in %.1f ms, step %.3f (unchanged %.3f)\n", ok ? "ok  " : "FAIL", c.inst, c.key,

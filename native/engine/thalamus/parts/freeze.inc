@@ -42,7 +42,7 @@ static void frzFiles(const JValue& v, const std::string& dir, std::string& o) { 
         const auto t = std::filesystem::last_write_time(p, ec); o += std::to_string(n) + "@" + std::to_string((long long)t.time_since_epoch().count()) + ";";
     }
 }
-static const char* kFrzVersion = "2";   // another number: every recording on disk is made again
+static const char* kFrzVersion = "3";   // another number: every recording on disk is made again
 static FrzIds frzIds(int ni, const JValue& lanes, long la, long lb) {
     FrzIds r; BusGraph* g = E.graph; if (!g || (size_t)ni >= E.doc.nodes.size() || !E.doc.head) return r;
     r.autoSig = frzLanes(lanes, g->nodes[(size_t)ni].id);
@@ -60,7 +60,7 @@ static FrzIds frzIds(int ni, const JValue& lanes, long la, long lb) {
 }
 static bool frzSameTrack(const JValue& a, const JValue& b) {   // the same track but for its fader, pan and nudge
     auto skip = [](const std::string& k) { return k == "vol" || k == "pan" || k == "panl" || k == "panr" || k == "nudgeUs" || k == "name"; };
-    for (const JValue* x : {&a, &b}) for (auto& kv : x->o) if (!skip(kv.first) && !sceneEq(a[kv.first], b[kv.first])) return false;
+    for (const JValue* x : {&a, &b}) for (auto& kv : x->o) if (!skip(kv.first) && !sameValue(a[kv.first], b[kv.first])) return false;
     return true;
 }
 // "" = it can be frozen. Reads what the command thread built; the audio threads swap a track's clips and notes, so those are asked of the scene
@@ -72,6 +72,7 @@ static std::string frzWhy(int ni, const JValue& lanes) {
     if (!nd.aux.empty() || !nd.kinSlots.empty() || !nd.instNoteSrc.empty() || !nd.fol.empty()) return "tied to another track";
     for (auto& c : nd.in) if (c.aux >= 0) return "tied to another track";
     if (!nd.nx.empty()) return "slides or pressure lanes";
+    for (auto& c : J["clips"].a) for (auto& n : c["notes"].a) if (n["ch"].num(1) < 1 || !n["cd"].str().empty()) return "plays differently from round to round";
     if ((nd.inst && nd.inst->wantsInput())) return "listens to the microphone";
     for (auto& x : J["fx"].a) if (x["type"].str() == "sing") return "listens to the microphone";
     if (E.pgOn) return "modulated";
@@ -137,9 +138,9 @@ struct FrzEar : BusGraph::Measure {
 static std::string frzRender(BusGraph* G, Eng::AutoSet* AS, FrzTake& t, long end, size_t maxFrames, bool& cancelled) {
     al::npsg::quiet() = true;
     const int Q = G->quantum; std::vector<float> qL((size_t)Q), qR((size_t)Q); FrzEar ear; G->measure = &ear; bool bad = false;
-    auto run = [&](long pos) {
+    auto run = [&](long pos, const PartNow* pn = nullptr) {
         if (E.bounceCancel.load()) { cancelled = true; return false; }
-        applyAutoSet(AS, G, pos, false, 0, nullptr, (double)pos / G->sr);
+        applyAutoSet(AS, G, pos, false, 0, nullptr, (double)pos / G->sr, true, 1, pn);
         G->renderQuantum((size_t)pos, qL.data(), qR.data()); if (ear.peak >= 1e9f) bad = true; return !bad;
     };
     G->seek(0); ear.L = &t.L; ear.R = &t.R; long quiet = 0;
@@ -152,12 +153,12 @@ static std::string frzRender(BusGraph* G, Eng::AutoSet* AS, FrzTake& t, long end
     size_t n = t.L.size(); while (n && std::fabs(t.L[n - 1]) < 3e-6f && std::fabs(t.R[n - 1]) < 3e-6f) n--;
     t.L.resize(n); t.R.resize(n); t.L.shrink_to_fit(); t.R.shrink_to_fit();
     if (t.wrapB > t.wrapA && t.wrapA >= 0 && (size_t)t.wrapA < n) {   // the loop from its second pass on
-        for (int pass = 0; pass < 2; pass++) {
-            G->seek((size_t)t.wrapA, pass ? t.wrapB : -1); ear.L = &t.wL; ear.R = &t.wR;
-            for (long p = t.wrapA; p < t.wrapB; p += Q) if (!run(p)) return "not finite";
-            if (!pass) { const size_t k = (size_t)(t.wrapB - t.wrapA - 1); const float a = t.wL[k], b = t.wR[k]; t.wL.assign(1, a); t.wR.assign(1, b); }   // the last frame heard before the second pass
+        G->seek((size_t)t.wrapA); ear.L = &t.wL; ear.R = &t.wR; PartNow s; s.pos = t.wrapA; const PartCfg none{}; const size_t len = (size_t)(t.wrapB - t.wrapA);
+        while (s.seamAt == 0 || s.pos < t.wrapB + Q) {   // round once as the song goes round, then straight on for a moment: where the loop is switched off
+            const bool round = s.seamAt > 0; partClock(s, none, Q, round ? -1 : (long long)t.wrapA, t.wrapB); if (s.loop) G->partNodes(s, none, nullptr, 0);
+            if (!run((long)s.pos, &s)) return "not finite"; partWent(s, Q);
         }
-        if (!run(t.wrapA + (long)t.wL.size() - 1)) return "not finite";   // one more: where the pass meets the next one, and where the loop is switched off
+        for (auto* v : {&t.wL, &t.wR}) v->erase(v->begin(), v->begin() + (long)len - 1);   // from the last frame heard before the second pass
     } else t.wrapA = t.wrapB = -1;
     return "";
 }

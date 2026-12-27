@@ -249,8 +249,8 @@ std::string applyClips(Screen* A, song::Song* S, const Did& d, const std::string
       if (!S->findClip(id, t, c)) continue;
       const int to = t + d.rows;
       if (to < 0 || to >= (int)S->tracks.size()) return "There is no track there";
-      const song::Track &from = S->tracks[t], &dest = S->tracks[to];
-      if (d.rows && (dest.group || dest.bus || dest.frozen || (dest.kind == "audio") != (from.kind == "audio"))) return "Track there is of another kind";
+      const song::Track& dest = S->tracks[to];
+      if (d.rows && (dest.group || dest.bus || dest.frozen)) return "Track there takes no clips";
       least = std::min(least, S->tracks[t].clips[c].start + d.start);
       m.push_back({id, S->tracks[t].clips[c].start + d.start, to});
     }

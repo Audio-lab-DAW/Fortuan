@@ -1,6 +1,6 @@
 // task NGP2 (C++ gaps, 21 Dec 2026): one-shot sounds the app plays outside the song: a sample from the Sample browser, the
-// spectral editor's selection (Hear), a device's test sound. Up to 8 at once, each at its own rate (read with linear
-// interpolation at the device's rate), mixed into what the device plays AFTER the meters, the listening stage and the click,
+// spectral editor's selection (Hear), a device's test sound. Up to 8 at once, each at its own rate (another
+// rate than the device's is read with a windowed sinc), mixed into what the device plays AFTER the meters, the listening stage and the click,
 // so exports, bounces and every meter are untouched, and they sound whether the song plays or not.
 //   {"cmd":"preview","path":"<32-bit float WAV>","gain":0.8}   plays a file (mono or stereo)
 //   {"cmd":"preview","stop":true}                               every preview fades out (6 ms)
@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <memory>
 #include <vector>
+#include "../../dsp/al_sincread.h"
 
 namespace al { namespace pv {
 
@@ -39,6 +40,7 @@ struct Preview {
     struct V { Sound* s = nullptr; double pos = 0; int fade = -1; };
     V v[VN];
     uint64_t seenStop = 0;
+    const dsp::SincBank& bank = dsp::sincBank();   // built here, not on the device thread
 
     Preview() { for (int i = 0; i < RN; i++) { in[i].store(nullptr); done[i].store(nullptr); } }
     ~Preview() {
@@ -106,11 +108,14 @@ struct Preview {
             for (int i = 0; i < frames; i++) {
                 const size_t k = (size_t)x.pos;
                 if (k + 1 >= len) { x.pos = (double)len; break; }
-                const float t = (float)(x.pos - (double)k);
                 float g = s.gain;
                 if (x.fade >= 0) { if (x.fade == 0) break; g *= (float)x.fade / FADE; x.fade--; }
-                L[i] += (sl[k] + (sl[k + 1] - sl[k]) * t) * g;
-                R[i] += (sr[k] + (sr[k + 1] - sr[k]) * t) * g;
+                if (step == 1 && x.pos == (double)k) { L[i] += sl[k] * g; R[i] += sr[k] * g; }
+                else {   // another rate than the device's: as clean as the same file on a track
+                    auto of = [&](const float* p) { return [p, len](long j) -> double { return j >= 0 && j < (long)len ? p[j] : 0; }; };
+                    L[i] += (float)dsp::sincRead(bank, of(sl), x.pos, step) * g;
+                    R[i] += (float)dsp::sincRead(bank, of(sr), x.pos, step) * g;
+                }
                 x.pos += step;
             }
             if (x.pos + 1 >= (double)len || x.fade == 0) { x.fade = 0; retire(x); }

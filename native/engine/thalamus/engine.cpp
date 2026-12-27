@@ -191,6 +191,21 @@
 //   bit) with "High quality off everywhere"; the halfband filters stand in dsp/al_halfband.h (check inst_check, section SE6).
 // 27 Dec 2026, rest: {"cmd":"rest","on":true}: Energy saver: the engine sleeps while the song stands and nothing sounds, listens or is armed
 //   (parts/rest.inc); status "rest". Not asked, not one bit changes. Checks tests/rest_check.cpp, tools/native-lab/nb_rest_check.py.
+// alengine 1.98 (27 Dec, the same ask): what an edit changes at once while the song plays has no step (mix/seam.h, stSeams in parts/scene.inc;
+//   check nb_seam_check.py); a Volume Shaper's start "tb" also takes {"b": beat, "ch", "cr", "cd"}: only in the rounds that note plays in;
+//   Black Hole's "To output 2" keeps the sound in the main output while no track takes it.
+// alengine 1.97 (27 Dec, the same ask): numbers too small to hear count as zero in everything the graph renders (NodeFloatState, core/device.h)
+//   and a device rests once its sound is under -120 dB, no longer -140 dB. docs/native-ui/thalamus.md, "When a sound has ended".
+// alengine 1.96 (27 Dec, the same ask): a device that is switched, added or taken out while the song plays fades (ChainSlot::Join, stFades
+//   in parts/scene.inc; check nb_switch_check.py); a plug-in is told the time signature, the bar and the loop (core/bars.h, the scene's
+//   "sigs"; check nb_plugtime_check.py); the safety limiter turns down instead of bending (mix/np_listen.h, check np_ceil_check.py);
+//   ajob "stretch": a warped clip as the app plays it (jobs/aj_stretch.h). docs/native-ui/thalamus.md, "Changes while the song plays".
+// alengine 1.95 (27 Dec, the same ask): an effect hears its sidechain and the notes it follows wherever it stands, in a Rack, in Serpent's
+//   loop, on the Master (mix/ears.h); "Plays on" and Chance are decided round by round (NoteEv::plays); a node's "hush" (silent by Mute
+//   or Solo) silences its pre-fader sends. docs/native-ui/thalamus.md, "What belongs together". Check tools/native-lab/nb_connect_check.py.
+// alengine 1.94 (27 Dec, Ilja: "analyze all the sound algorithms"): the loop goes round by the clock of Live with parts, so nothing on its way
+//   through a delay is lost (a click before); the Master's devices count in the lead (exports, playhead, takes); the metronome and the
+//   count-in wait for the lead. docs/native-ui/thalamus.md, "The loop's seam". Check tools/native-lab/nb_loopseam_check.py.
 // alengine 1.91 (27 Dec, Ilja: "multiple sound cards, have a framework that you can sync them up"): {"cmd":"cards"}, {"cmd":"cardstat"},
 //   {"cmd":"cardline"}, {"cmd":"cardlinestop"} (mix/np_cards.h, dsp/al_follow.h): more outputs play the same sound beside the one that is
 //   open. With an empty list nothing changes. Checks: tests/follow_check.cpp, tools/native-lab/np_cards_check.py.

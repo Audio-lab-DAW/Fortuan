@@ -354,27 +354,28 @@ void installA(AppCore& app, Reg& C) {
   auto quality = [ap](const std::string& q) {
     song::Song* S = songOf(*ap);
     if (!S) return needSong(*ap);
+    // the song says it once, for every device (scene.h, Builder::knobsOf): what an older version wrote at each of them goes
     const size_t before = S->history().undoSteps().size();
-    S->setSongKey("sq", Value::str(q));
+    S->setSongKey("sq", q == "clean" ? Value::str(q) : Value());
+    auto plain = [](const Value& F) {
+      std::vector<Value> xs;
+      for (size_t i = 0; i < F.size(); ++i) xs.push_back(F.at(i).isObj() ? fm::objWithout(F.at(i), fm::key("q")) : F.at(i));
+      return fm::makeArr(std::move(xs));
+    };
+    if (const Value M = S->value().get("mfx"); M.size()) S->setSongKey("mfx", plain(M));
     for (int t = 0; t < (int)S->tracks.size(); ++t)
       S->editTrack(t, "Quality", [&](Value& tv) {
-        bool ch = false;
-        if (tv.get("inst").isObj()) { tv = fm::objWith(tv, fm::key("inst"), fm::objWith(tv.get("inst"), fm::key("quality"), Value::str(q))); ch = true; }
-        Value F = tv.get("fx");
-        if (F.size()) {
-          std::vector<Value> xs;
-          for (size_t i = 0; i < F.size(); ++i) xs.push_back(F.at(i).isObj() ? fm::objWith(F.at(i), fm::key("q"), Value::str(q)) : F.at(i));
-          tv = fm::objWith(tv, fm::key("fx"), fm::makeArr(std::move(xs)));
-          ch = true;
-        }
-        return ch;
+        const Value was = tv;
+        if (tv.get("inst").get("quality").isStr()) tv = fm::objWith(tv, fm::key("inst"), fm::objWithout(tv.get("inst"), fm::key("quality")));
+        if (tv.get("fx").size()) tv = fm::objWith(tv, fm::key("fx"), plain(tv.get("fx")));
+        return !fm::equal(was, tv);
       });
     S->squashSince(before, q == "clean" ? "High quality everywhere" : "High quality off everywhere");
     ap->arrangement()->edited(true);
     ap->ui().notify(q == "clean" ? "High quality everywhere in this song. One undo puts it back." : "High quality off everywhere in this song. One undo puts it back.", 1);
   };
   C("sq.cleanAll", "High quality everywhere in this song", "Edit", "quality clean oversampling", [quality] { quality("clean"); });
-  C("sq.classicAll", "High quality off everywhere in this song", "Edit", "quality classic light fast", [quality] { quality("classic"); });
+  C("sq.classicAll", "High quality off everywhere in this song", "Edit", "quality classic light fast", [quality] { quality(""); });
 
   // ---- timing of the selected channel: its first Sample Delay moves; without one it is added at the start of the chain
   auto nudge = [ap](double d, bool reset) {

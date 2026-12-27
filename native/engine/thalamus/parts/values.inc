@@ -19,7 +19,7 @@ static void pvSet(BusGraph* g, ParamTable::Ent& x, double v, uint64_t ep) {
             x.obj.o[0].second.n = v; pr.set(x.obj); E.pvSlow.fetch_add(1, std::memory_order_relaxed);
         } else if (x.ramp && s.rampAdd(x.idx, pr.numGet(x.idx), v)) { E.pvRamps.fetch_add(1, std::memory_order_relaxed); return; }   // Chain::process takes it with the block
         else pr.setNum(x.idx, v);
-        if (!mst) devLatCheck(g, x.node);
+        devLatCheck(g, mst ? -2 : x.node);
         return;
     }
     if (mst) return;

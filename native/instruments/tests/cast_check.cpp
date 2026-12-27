@@ -66,6 +66,8 @@ Vec play(Instrument& I, double secs, int note = 60, int block = 128, double sr =
     return L;
 }
 Vec play(const std::string& more, double secs, int note = 60, int block = 128) { auto I = make(more); return play(*I, secs, note, block); }
+// without the 5 Hz high pass every instrument that can lean to one side ends in (Instrument::leans): what went into it
+Vec before(const Vec& y) { const double R = std::exp(-TAU * 5 / 48000); Vec x(y.size()); double in = 0, out = 0; for (size_t i = 0; i < y.size(); i++) { in += y[i] - R * out; out = y[i]; x[i] = (float)in; } return x; }
 double rms(const Vec& x, size_t a, size_t n) { double s = 0; size_t m = 0; for (size_t i = a; i < std::min(x.size(), a + n); i++, m++) s += (double)x[i] * x[i]; return std::sqrt(s / std::max<size_t>(1, m)); }
 double dB(double x) { return 20 * std::log10(std::max(x, 1e-12)); }
 double hz(const Vec& x, size_t a, size_t n, double sr = 48000) {   // of a sine: between the first and the last rise through 0
@@ -156,7 +158,7 @@ int main() {
     {
         Rec r; r.lc = "[0,-200]"; r.ate = .1; r.atx = .02; r.atg = 1.5;
         for (int i = 0; i < 5760; i++) r.att.push_back((float)(1.4 * std::sin(TAU * i * .01) * (i > 4800 ? .5 + .5 * std::cos(TAU / 2 * (i - 4800) / 960) : 1)));
-        const Vec x = play(on(r), .3), up = play(on(r), .3, 72), fix = play(on(r, "\"ack\":0"), .3, 72), off = play(on(r, "\"aca\":0"), .3), half = play(on(r, "\"acv\":0.5"), .3);
+        const Vec x = before(play(on(r), .3)), up = before(play(on(r), .3, 72)), fix = play(on(r, "\"ack\":0"), .3, 72), off = play(on(r, "\"aca\":0"), .3), half = play(on(r, "\"acv\":0.5"), .3);
         double g = 0, n = 0, w = 0; for (int i = 480; i < 5000; i++) { g += x[i] * r.att[i]; n += r.att[i] * r.att[i]; } g /= n;
         for (int i = 480; i < 5760; i++) w = std::max(w, std::fabs(x[i] - g * r.att[i]));
         check("the attack at its own key: sample for sample (largest difference)", w < 2e-4 * g * 1.5 + 1e-5, w);

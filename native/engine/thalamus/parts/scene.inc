@@ -21,7 +21,7 @@ static std::vector<int> stSlots(Chain& oc, const ChainMade& om, Chain& nc, const
     for (size_t k = 0; k < r.size() && k < nm.from.size(); k++) if (nm.from[k] >= 0) { r[k] = nm.from[k]; used[(size_t)r[k]] = 1; }
     for (size_t k = 0; k < r.size() && k < nm.sig.size(); k++) {
         if (r[k] >= 0 || nm.sig[k].empty()) continue;
-        for (size_t j = 0; j < used.size() && j < om.sig.size(); j++) if (!used[j] && om.sig[j] == nm.sig[k] && (!exact || (!dirty && sceneEq(oc.slot(j).params, nc.slot(k).params)))) { r[k] = (int)j; used[j] = 1; break; }
+        for (size_t j = 0; j < used.size() && j < om.sig.size(); j++) if (!used[j] && om.sig[j] == nm.sig[k] && (!exact || (!dirty && sameValue(oc.slot(j).params, nc.slot(k).params)))) { r[k] = (int)j; used[j] = 1; break; }
     }
     return r;
 }
@@ -60,7 +60,7 @@ static int stDevices(Chain& oc, Chain& nc, const std::vector<int>& slot, int nod
     for (size_t k = 0; k < slot.size() && k < nc.size(); k++) {
         if (slot[k] < 0) continue;
         ChainSlot& a = oc.slot((size_t)slot[k]); ChainSlot& b = nc.slot(k);
-        const bool diff = b.params.t == JValue::Object && (all || !sceneEq(a.params, b.params));
+        const bool diff = b.params.t == JValue::Object && (all || !sameValue(a.params, b.params));
         std::swap(a, b);   // now b is the playing device, a the new one (or its stand-in)
         if (!b.hold) b.hold = std::static_pointer_cast<void>(ghost);
         std::swap(a.params, b.params);   // the kept device says what it was (re)set to
@@ -74,6 +74,22 @@ static int stDevices(Chain& oc, Chain& nc, const std::vector<int>& slot, int nod
     }
     return did;
 }
+// While the song plays: a device that was not there before joins in, one that is gone fades out (graph.h, ChainSlot::Join), after
+// stDevices took over what both chains hold. A plug-in and a note device are changed at once: the first is one instance only
+static void stFades(Chain* oc, Chain* nc, const std::vector<int>& slot, bool same, const std::shared_ptr<BusGraph>& ghost) {
+    if (!nc) return;
+    if (oc) for (auto& l : oc->leavers) if (l.slot.join.on) { l.at = std::min(l.at, nc->size()); nc->leavers.push_back(std::move(l)); }   // an edit before this one: it goes on fading
+    if (same) return;
+    auto fades = [](const ChainSlot& s) { return s.on && s.type != "vst3" && s.type != "stage" && !stNoteType(s.type); };
+    for (size_t k = 0; k < nc->size(); k++) if ((k >= slot.size() || slot[k] < 0) && fades(nc->slot(k))) nc->slot(k).join.in(std::max(nc->slot(k).dev->proc().addedLatency(), nc->slot(k).dev->proc().lookAhead()), nc->ctx().sampleRate);
+    if (oc) for (size_t j = 0; j < oc->size(); j++) {
+        if (std::find(slot.begin(), slot.end(), (int)j) != slot.end() || !fades(oc->slot(j))) continue;
+        size_t at = 0; for (size_t k = 0; k < slot.size(); k++) if (slot[k] >= 0 && slot[k] < (int)j) at = k + 1;   // behind the last one that stood before it
+        ChainSlot& s = oc->slot(j); Processor& pr = s.dev->proc(); pr.keyL = pr.keyR = nullptr; pr.auxL = pr.auxR = nullptr;
+        if (!s.hold) s.hold = std::static_pointer_cast<void>(ghost);
+        nc->leave(s, at);
+    }
+}
 // a delay line of the playing graph goes on in the new one: its sound and the delay heard now; it fades to the delay `d`
 static void stLine(DelayRing& n, DelayRing& o, int d) {
     if (!n.cap() && !o.cap()) return;
@@ -83,21 +99,59 @@ static void stConns(const BusGraph* old, const BusGraph* g, std::vector<BusConn>
     for (BusConn& c : now) for (BusConn& w : was)
         if (w.send == c.send && w.pre == c.pre && w.auxDev == c.auxDev && old->nodes[(size_t)w.from].id == g->nodes[(size_t)c.from].id) { stLine(c.dl, w.dl, c.late); c.levelNow = w.levelNow; if (again) c.level = w.level; break; }
 }
+// What an edit changes at once while the song plays goes on without a step (mix/seam.h): another instrument, clips under the playhead,
+// tracks or sends that come and go, a moved device, a plug-in switched. The devices that fade (stFades) do so beside it.
+// what a group, a return or the Master no longer gets, and what it gets now that sounded elsewhere: a track, a group or a send that came or went
+static void stFeeds(const BusGraph* old, const std::vector<BusConn>& was, const BusGraph* g, const std::vector<BusConn>& now, Seam& s) {
+    auto id = [](const BusGraph* a, const BusConn& c) -> const std::string& { return a->nodes[(size_t)c.from].id; };
+    auto in = [&](const BusGraph* a, const BusConn& c, const BusGraph* b, const std::vector<BusConn>& v) {
+        for (auto& x : v) if (x.send == c.send && x.pre == c.pre && x.auxDev == c.auxDev && id(a, c) == id(b, x)) return true;
+        return false;
+    };
+    float x[2][2] = {};   // left, right; the last two frames
+    for (auto& c : was) if (!in(old, c, g, now)) for (int k = 0; k < 4; k++) x[k >> 1][k & 1] += c.end[k >> 1][k & 1];
+    for (auto& c : now) if (c.aux < 0 && !in(g, c, old, was)) if (const int oi = old->find(id(g, c)); oi >= 0) {
+        const BusNode& n = old->nodes[(size_t)oi]; const bool pre = c.pre && n.preUsed; const std::vector<float>*f[2] = {pre ? &n.preL : &n.oL, pre ? &n.preR : &n.oR};
+        for (int k = 0; k < 4; k++) if (const auto& v = *f[k >> 1]; v.size() > 1) x[k >> 1][k & 1] -= v[v.size() - 2 + (size_t)(k & 1)] * (c.send ? c.level : 1.f);
+    }
+    if (!x[0][0] && !x[0][1] && !x[1][0] && !x[1][1]) return;
+    const float step[2] = {x[0][1], x[1][1]}, bend[2] = {x[0][1] - x[0][0], x[1][1] - x[1][0]}; s.begin(step, bend, g->sr);
+}
+// before stDevices: it moves the devices
+static void stSeams(const BusGraph* old, BusGraph* g, const StPlan& p, long at) {
+    BusNode& n = g->nodes[(size_t)p.ni]; const BusNode& o = old->nodes[(size_t)p.oi];
+    n.srcSeam.take(o.srcSeam); n.outSeam.take(o.outSeam);
+    if ((n.inst || o.inst) && (!p.inst || n.instByp != o.instByp)) n.srcSeam.arm();
+    if (!n.isSource()) stFeeds(old, o.in, g, n.in, n.srcSeam);
+    if (n.hasSrc == o.hasSrc) BusGraph::clipsMeet(o, o.aclips, false, n, at, g->sr); else n.srcSeam.arm();
+    bool on = p.chain; if (on) for (size_t k = 0; k < p.slot.size(); k++) on &= o.chain->slot(k).on == n.chain->slot(k).on;
+    if (!on) n.outSeam.arm();
+}
+static void stMasterSeams(const BusGraph* old, BusGraph* g, bool same) {
+    g->masterSrcSeam.take(old->masterSrcSeam); g->masterOutSeam.take(old->masterOutSeam);
+    stFeeds(old, old->masterIn, g, g->masterIn, g->masterSrcSeam);
+    if (same) for (size_t k = 0; k < g->masterChain->size(); k++) same &= old->masterChain->slot(k).on == g->masterChain->slot(k).on;
+    if (!same) g->masterOutSeam.arm();
+}
 // the numbers and on/off knobs of an instrument that differ between two scenes (all: every one)
 static JValue stInstDiff(const JValue& was, const JValue& now, bool all) {
     JValue d; d.t = JValue::Object; const std::string preset = now["preset"].str();
     for (auto& kv : now.o) {
         if (kv.second.t != JValue::Number && kv.second.t != JValue::Bool && !(kv.second.t == JValue::String && instTextLive(preset, kv.first))) continue;
         const JValue* ov = all ? nullptr : was.get(kv.first);
-        if (!ov || !sceneEq(*ov, kv.second)) d.o.push_back(kv);
+        if (!ov || !sameValue(*ov, kv.second)) d.o.push_back(kv);
     }
     return d;
 }
 // command thread, both graphs off every audio thread (quiesce), the new one already at frame P (seek)
 static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& plan, const std::vector<int>& master, long long P, const std::shared_ptr<BusGraph>& ghost, int how, const std::vector<uint8_t>& dirty, std::vector<Eng::ParMsg>& msgs) {
-    StKept k; const int Q = g->quantum; const bool again = how == SC_AGAIN;
+    StKept k; const int Q = g->quantum; const bool again = how == SC_AGAIN, rolling = E.playing.load();
     auto isDirty = [&](size_t oi) { return how == SC_EDIT && oi < dirty.size() && dirty[oi]; };
     g->follow(*old);   // the devices kept from it hear this graph's tempo changes
+    auto ears = [&](Ears& n, Ears& o) {   // the lines of the keys they have in common
+        for (size_t q = 0; q < n.keys.size(); q++) for (size_t j = 0; j < o.keys.size(); j++)
+            if (n.keys[q].first == o.keys[j].first && g->nodes[(size_t)n.keys[q].second].id == old->nodes[(size_t)o.keys[j].second].id) { stLine(n.keyLines[q].dl, o.keyLines[j].dl, n.keyLines[q].late); break; }
+    };
     for (const StPlan& p : plan) {
         BusNode& n = g->nodes[(size_t)p.ni]; BusNode& o = old->nodes[(size_t)p.oi];
         const bool all = isDirty((size_t)p.oi);
@@ -111,10 +165,13 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
             n.lowShift = o.lowShift; n.lowTo = o.lowTo; n.lowFrom = o.lowFrom; n.lowTail = o.lowTail; n.lowNext = o.lowNext; g->lowSay[(size_t)p.ni].store(1);
             n.notePos = BusGraph::firstAt(n.notes, at); for (auto& x : n.nx) x.pos = BusGraph::firstAt(x.notes, at);
         }
+        n.round = o.round;
         n.volNow = o.volNow; n.panNow = o.panNow; n.panLNow = o.panLNow; n.panRNow = o.panRNow; n.fresh = o.fresh; n.monG = o.monG;   // the faders glide on from where they are
         if (again) { n.vol = o.vol; n.pan = o.pan; n.panL = o.panL; n.panR = o.panR; }
+        if (rolling && !again) stSeams(old, g, p, at);
         const int devs = p.slot.empty() ? 0 : stDevices(*o.chain, *n.chain, p.slot, p.ni, all, again, ghost, msgs);
         k.devices += devs; if (p.chain) k.chains++;
+        if (rolling && !again) stFades(o.chain.get(), n.chain.get(), p.slot, p.chain, ghost);
         if (p.inst) {
             std::swap(n.inst, o.inst); std::swap(n.npLv, o.npLv); n.npAge = o.npAge;
             std::memcpy(n.npMainP, o.npMainP, sizeof n.npMainP); std::memcpy(n.liveHeld, o.liveHeld, sizeof n.liveHeld); n.liveLast = o.liveLast;
@@ -144,16 +201,23 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
         // the delay lines: what they hold is what this track just played. A line that was not there before starts from no delay
         // and fades to its new one, so a look-ahead device added while the song plays makes no gap on the other tracks
         stLine(n.dl, o.dl, n.delay); stLine(n.headDl, o.headDl, n.head);
-        for (size_t q = 0; q < n.keys.size(); q++) for (size_t j = 0; j < o.keys.size(); j++)
-            if (n.keys[q].first == o.keys[j].first && g->nodes[(size_t)n.keys[q].second].id == old->nodes[(size_t)o.keys[j].second].id) { stLine(n.keyLines[q].dl, o.keyLines[j].dl, n.keyLines[q].late); break; }
+        if (n.inst && o.inst) { stLine(n.clipDl, o.clipDl, n.instLat); n.clipRest = o.clipRest; }
+        for (int j = 0; j < 2; j++) if (o.joined[j].dl.cap()) { stLine(n.joined[j].dl, o.joined[j].dl, n.joined[j].late); n.joined[j].rest = o.joined[j].rest; }
+        ears(n, o);
         stConns(old, g, o.in, n.in, again);
         if (p.inst || p.chain || devs) k.tracks++;
     }
-    stConns(old, g, old->masterIn, g->masterIn, again);
+    stConns(old, g, old->masterIn, g->masterIn, again); ears(g->masterEars, old->masterEars);
     g->eachLine([](DelayRing&, int) {});   // the key lines that came along get their blocks
     g->masterNow = old->masterNow; g->fresh = old->fresh; if (again) g->master = old->master;
+    if (rolling && !again) {
+        stMasterSeams(old, g, old->masterChain && g->masterChain && stAll(master, old->masterChain->size()));
+        std::vector<uint8_t> was(g->nodes.size(), 0); for (const StPlan& p : plan) was[(size_t)p.ni] = 1;
+        for (size_t i = 0; i < was.size(); i++) if (!was[i]) { BusNode& n = g->nodes[i]; BusGraph::clipsMeet(n, n.aclips, true, n, (long)P, g->sr); }   // a new track comes in in the middle of a recording
+    }
     if (!master.empty()) k.devices += stDevices(*old->masterChain, *g->masterChain, master, -2, isDirty(old->nodes.size()), again, ghost, msgs);
     k.master = old->masterChain && g->masterChain && stAll(master, old->masterChain->size());
+    if (rolling && !again) stFades(old->masterChain.get(), g->masterChain.get(), master, k.master, ghost);
     return k;
 }
 // command thread, before quiesce: the playback path plays out what it rendered ahead (see tbDrain); at most aheadMs + 150 ms, with a big buffer what is queued and two of its turns.
@@ -179,9 +243,9 @@ static void clipsMove(BusGraph* old, BusGraph* g, const std::vector<uint8_t>& cl
         BusNode& o = old->nodes[(size_t)c->node]; const int k = g->find(o.id);
         if (k < 0 || (size_t)k >= clips.size() || !clips[(size_t)k]) continue;
         BusNode& n = g->nodes[(size_t)k];
-        if ((o.inst != nullptr) != (n.inst != nullptr) || (o.aclips.empty() != n.aclips.empty())) continue;
+        if ((o.inst != nullptr) != (n.inst != nullptr) || (!n.inst && o.aclips.empty() != n.aclips.empty())) continue;
         if (c->hasNotes) { n.notes = o.notes; n.cenv = o.cenv; n.notePos = BusGraph::firstAt(n.notes, (long)std::max(0LL, E.playFrame.load())); }
-        if (c->hasAc) n.aclips = o.aclips;
+        if (c->hasAc) { n.aclips = o.aclips; n.joinsSeen(); }
         c->node = k; c->gen = E.gen + 1;
     }
 }
@@ -227,7 +291,7 @@ static std::string loadSwap(std::unique_ptr<BusGraph> g, const SceneDoc& doc, in
     if (head) { tailBegin(old); old = nullptr; }
     std::shared_ptr<BusGraph> ghost(old);   // task SM: kept (emptied) while a chain it made plays on; else let go below
     const long long pf = E.playFrame.load();
-    if (!head) g->seek((size_t)std::max(0LL, pf), -1, E.playing.load());
+    if (!head) g->seek((size_t)std::max(0LL, pf), E.playing.load());
     // task SM: the rest of the quantum that is playing was made by the old graph at the same frames: it is played out, not dropped
     if (!stOk || E.qL.size() != (size_t)g->quantum || E.qR.size() != (size_t)g->quantum) { E.qL.assign(g->quantum, 0.f); E.qR.assign(g->quantum, 0.f); E.qRead = E.qFill = 0; }
     std::vector<Eng::ParMsg> stMsgs; StKept kept;
@@ -243,7 +307,7 @@ static std::string loadSwap(std::unique_ptr<BusGraph> g, const SceneDoc& doc, in
         if (g->tmW.size() > 1) { bm.reset(new al::sync::BeatMap()); bm->w = g->tmW; bm->b = g->tmB; bm->end = g->tmT.back() / g->ctx.lineBpm(); }
         NPS.publish(std::move(bm));
     }
-    if (how == SC_LOAD || !stOk) E.devLatDone = E.devLatSeq.load();   // task NB 0.91: the new graph counts every device's latency as it stands now
+    if (how == SC_LOAD || !stOk) E.devLatDone = devLatNow();   // task NB 0.91: the new graph counts every device's latency as it stands now
     E.graph = g.release(); E.doc = doc; E.dirty.assign(E.graph->nodes.size() + 1, 0); E.loads++; E.graphLead = (double)lat;   // task NB, recording: takes are placed without the lead
     { std::lock_guard<std::mutex> cl(E.clipM); int pend = 0; for (auto& o : E.clipQ) if (o->state == 0) { if (o->gen == E.gen + 1) pend++; else { o->state = 2; E.clipDropped++; } } E.clipPend.store(pend); }   // task NB launch: the new project has its clips
     { std::lock_guard<std::mutex> pl(E.parM); E.gen++; for (auto& m : E.parQ) if (m.seq > E.parDone) E.parDone = m.seq; E.parQ.clear(); E.frzAck = E.frzSent;   // the new project has every value already

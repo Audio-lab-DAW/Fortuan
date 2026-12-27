@@ -33,7 +33,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
-#include "dev_shape.h"
+#include "grid_device.h"
 #include "dev_xu.h"
 #include "device.h"
 #include "json_value.h"

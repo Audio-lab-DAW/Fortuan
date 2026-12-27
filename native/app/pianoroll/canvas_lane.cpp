@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "arrange/arrange.h"
+#include "core/ui/grab.h"
 #include "core/ui/materials.h"
 #include "arrange/draw_util.h"
 #include "include/core/SkPath.h"
@@ -207,6 +208,21 @@ bool PrCanvas::laneNameDown(const PointerEvent& e, SkPoint p) {
 // =====================================================================================================================
 // the lane
 
+bool PrCanvas::laneLineAt(SkPoint p) const {
+  if (!fR->velLane || (fR->inClip && p.x() < KEYW)) return false;
+  const float d = p.y() - gridBottom(), hold = fLaneLine ? kGrabHold : 0;
+  if (d >= 0) return d < 4 + hold;  // on the lane's side: the line and its grip
+  if (d <= -5 - hold) return false;
+  int note = 0;
+  return p.x() < KEYW || (noteAt(p) < 0 && !handleAt(p) && !onCurveDot(p) && glideDotAt(p, &note) < 0);
+}
+
+void PrCanvas::laneLineLight(bool on) {
+  if (on == fLaneLine) return;
+  fLaneLine = on;
+  invalidate();
+}
+
 float PrCanvas::laneY(double v) const { return gridBottom() + 7 + float(1 - v) * (laneH() - 13); }
 double PrCanvas::laneV(float y) const { return std::clamp(1.0 - (y - gridBottom() - 7) / (laneH() - 13), 0.0, 1.0); }
 
@@ -228,6 +244,7 @@ void PrCanvas::drawVel(SkCanvas* c, const Ctx& x, bool bright) {
   c->drawRect(SkRect::MakeLTRB(0, top, KEYW, H), fillP(ground));
   c->drawLine(0, top + 0.5f, W, top + 0.5f, lineP(withAlpha(line, 0.16f)));
   c->drawRect(SkRect::MakeXYWH(std::round(W / 2) - 14, top + 2, 28, 2), fillP(withAlpha(line, 0.22f)));  // the grip: drag to resize
+  if (laneLineLit()) c->drawRect(SkRect::MakeLTRB(fR->inClip ? KEYW : 0, top, W, top + 2), fillP(th.accent));  // a press takes it
 }
 
 void PrCanvas::drawVelBars(SkCanvas* c, const Ctx& x, bool bright) {

@@ -180,7 +180,7 @@ struct Fractal : Processor {
     // the settings (crkBase)
     bool sy = true; double hz = 2, mix = 1, smS = .0006, pha = 0, phr = .3, phf = .4, dep = 0, t0 = 0; PatP pat;
     dsp::Smoother mixS, phaS; int64_t lastF = INT64_MIN; std::string key;
-    explicit Fractal(RenderContext& cx) : c(cx) { mixS.setTime(5, cx.sampleRate); phaS.setTime(5, cx.sampleRate); }
+    explicit Fractal(RenderContext& cx) : c(cx) { (void)Tables::get(); mixS.setTime(5, cx.sampleRate); phaS.setTime(5, cx.sampleRate); }
     double G_(const char* k, double d) const { const JValue& v = p.at(k); if (v.t == JValue::Null) return d; if (v.t == JValue::String && v.s.empty()) return d; const double x = Params::toNumber(v); return std::isfinite(x) ? x : d; }
     void readP() {
         static const double LD[8] = {35, 100, 65, 100, 50, 100, 75, 100};

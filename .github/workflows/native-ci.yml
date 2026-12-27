@@ -72,6 +72,8 @@ jobs:
         run: |
           build/altidecheck > out/tide.txt || { cat out/tide.txt; exit 1; }; tail -1 out/tide.txt   # Tide and its water
           TIDE_CPU_SLACK=40 build-asan/altidecheck > out/tide-asan.txt || { cat out/tide-asan.txt; exit 1; }
+          build/aldevicecheck > out/device.txt || { cat out/device.txt; exit 1; }; tail -1 out/device.txt   # every repaired fault of the effects
+          build-asan/aldevicecheck > out/device-asan.txt || { tail -40 out/device-asan.txt; exit 1; }
           build/alnotefxcheck > out/notefx.txt || { cat out/notefx.txt; exit 1; }; tail -2 out/notefx.txt   # Arpeggiator, MIDI Toolkit, Bouncy Notes, a sidechain before the fader
           build-asan/alnotefxcheck > out/notefx-asan.txt || { cat out/notefx-asan.txt; exit 1; }
           build/alstagecheck > out/stage.txt || { cat out/stage.txt; exit 1; }; tail -1 out/stage.txt   # the Stage's room: ring times, loudness, no clicks, the bus graph (docs/stage-space.md)
@@ -124,6 +126,13 @@ jobs:
           python3 tools/native-lab/nb_difference_check.py build/alengine build/albus out/difference | tee out/engine-difference.txt   # hear only what an effect changes (24 Dec)
           python3 tools/native-lab/nb_device_gain_check.py build/alengine build/albus out/device-gain | tee out/engine-device-gain.txt   # Mix and Gain of every device, the level at each (25 Dec)
           python3 tools/native-lab/nb_played_check.py build/alengine build/albus out/played | tee out/engine-played.txt   # reduced latency: the played track waits for nobody, its clips stay in time (24 Dec)
+          python3 tools/native-lab/nb_mixed_check.py build/alengine build/albus out/mixed | tee out/engine-mixed.txt   # notes and audio on one track
+          python3 tools/native-lab/nb_joined_check.py build/alengine build/albus out/joined | tee out/engine-joined.txt   # clips bounced with the effects or the fader
+          python3 tools/native-lab/nb_loopseam_check.py build/alengine build/albus out/loopseam | tee out/engine-loopseam.txt   # the loop goes round without a click; exports, count-in and metronome on the beat beside effects that are late (27 Dec)
+          python3 tools/native-lab/nb_connect_check.py build/alengine build/albus out/connect | tee out/engine-connect.txt   # sidechains in Racks, in Serpent and on the Master; Plays on and Chance round by round; muted tracks' sends (27 Dec)
+          python3 tools/native-lab/nb_switch_check.py build/alengine build/albus out/switch | tee out/engine-switch.txt   # effects switched, added and taken out while playing: no click, no gap (27 Dec)
+          python3 tools/native-lab/nb_seam_check.py build/alengine build/albus out/seam | tee out/engine-seam.txt   # devices, clips, tracks and instruments changed while playing: no click (27 Dec)
+          python3 tools/native-lab/np_ceil_check.py build/alengine build/albus out/ceil | tee out/engine-ceil.txt   # the safety limiter turns down, it does not bend (27 Dec)
           python3 tools/native-lab/nb_parts_check.py build/alengine build/albus out/parts | tee out/engine-parts.txt   # Live with parts: take-overs on the bar, held tracks, lanes, against a song written out (25 Dec)
           python3 tools/native-lab/nb_setlist_check.py build/alengine build/albus out/setlist | tee out/engine-setlist.txt   # Live, the set list: one song goes over into the next without a gap (25 Dec)
           python3 tools/native-lab/nb_lowbuffer_check.py build/alengine build/albus out/lowbuffer | tee out/engine-lowbuffer.txt   # and the small buffer meanwhile; what 'lat' says (24 Dec)
@@ -390,7 +399,7 @@ jobs:
           al_win_cmake native build out/cmake.txt || exit 1
           cmake --build build --config Release --parallel 4 -- -m 2>&1 | tee out/build.txt | grep -E ' error |error:|LNK[0-9]+' | head -80 || true
           B=build/Release
-          for t in alengine alengine_null aldoc alrender albus almix alnodes aldspcheck aletapecheck almbcheck alfx2check alfiltcheck altidecheck alhallcheck alringcheck alcrkcheck alsatcheck alconvcheck alstftcheck alvoicecheck altapcheck alcldcheck aleqdyncheck aleqlincheck alduckcheck; do
+          for t in alengine alengine_null aldoc alrender albus almix alnodes aldspcheck aletapecheck almbcheck alfx2check alfiltcheck altidecheck alhallcheck alringcheck alcrkcheck alsatcheck alconvcheck alstftcheck alvoicecheck altapcheck alcldcheck aleqdyncheck aleqlincheck alduckcheck aldevicecheck; do
             test -f $B/$t.exe && echo "built $t" || echo "MISSING $t"
           done | tee out/built.txt
           for t in inst_check room_check space_check grid_verb_check; do
@@ -401,7 +410,7 @@ jobs:
         run: |
           B=build/Release; fails=""
           $B/aldspcheck > out/dspcheck.json || fails="$fails aldspcheck"; tail -c 300 out/dspcheck.json; echo
-          for t in almbcheck alfx2check alfiltcheck altidecheck alhallcheck alringcheck alcrkcheck alsatcheck alconvcheck alstftcheck alvoicecheck altapcheck alcldcheck aleqdyncheck aleqlincheck alduckcheck; do
+          for t in almbcheck alfx2check alfiltcheck altidecheck alhallcheck alringcheck alcrkcheck alsatcheck alconvcheck alstftcheck alvoicecheck altapcheck alcldcheck aleqdyncheck aleqlincheck alduckcheck aldevicecheck; do
             $B/$t > out/$t.txt 2>&1 || fails="$fails $t"; tail -1 out/$t.txt
           done
           ETAPE_CPU_SLACK=3 $B/aletapecheck > out/etapecheck.txt 2>&1 || fails="$fails aletapecheck"; tail -1 out/etapecheck.txt

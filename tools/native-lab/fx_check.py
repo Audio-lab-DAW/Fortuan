@@ -260,9 +260,14 @@ q0, _, _ = render([track("a", "quiet1k.wav", O(up=0, down=0))], 2 * SR); q1, _, 
 check("ott_up_100_lifts_a_-50dB_tone (dB)", db(rms(q1, SR)) - db(rms(q0, SR)) > 6, db(rms(q1, SR)) - db(rms(q0, SR)))
 l0, _, _ = render([track("a", "loud1k.wav", O(up=0, down=0))], 2 * SR); l1, _, _ = render([track("a", "loud1k.wav", O(up=0, down=100))], 2 * SR)
 check("ott_down_100_squeezes_a_loud_tone (dB)", db(rms(l1, SR)) - db(rms(l0, SR)) < -3, db(rms(l1, SR)) - db(rms(l0, SR)))
-d0, _, _ = render([track("a", "loud1k.wav", O(depth=0))], 2 * SR)
-lat = int(math.floor(0.006 * SR + 1e-6))
-check("ott_depth_0_is_the_dry_sound_delayed (max diff)", max(abs(a - b) for a, b in zip(d0[lat + 10:], sine(1000, 2, 0.9)[10:])) < 1e-4, max(abs(a - b) for a, b in zip(d0[lat + 10:], sine(1000, 2, 0.9)[10:])))
+# Depth 0: every tone as loud as it came in, the crossovers (88 Hz and 2.5 kHz) included. Its phase is the split's, the same as
+# the squeezed sound's, so that Depth in between never cancels
+worst = 0.0
+for hz in (40, 88, 200, 1000, 2500, 8000):
+    wav_write(os.path.join(OUT, 'depth0.wav'), sine(hz, 1, 0.5))
+    d0, _, _ = render([track("a", "depth0.wav", O(depth=0))], SR)
+    v = db(rms(d0, SR // 2)) - db(rms(sine(hz, 1, 0.5), SR // 2)); worst = v if abs(v) > abs(worst) else worst
+check("ott_depth_0_leaves_every_tone_as_loud_as_it_was (largest change, dB)", abs(worst) < 0.1, worst)
 wav_write(os.path.join(OUT, 'sil.wav'), [0.0] * (2 * SR))
 z, _, _ = render([track("a", "sil.wav", O(up=100))], 2 * SR)
 check("ott_up_100_never_lifts_silence", max(abs(v) for v in z) == 0, max(abs(v) for v in z))
