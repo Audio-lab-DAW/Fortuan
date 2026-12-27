@@ -802,7 +802,7 @@ int main(int argc, char** argv) {
       const SkRect fx = hd->extraRect(t, HpByp), out = hd->outRect(t), lanes = hd->buttonRect(t, 6);
       check(!fx.isEmpty() && fx.left() >= lanes.right() && hd->extraRect(t, HpPhase).isEmpty() && hd->countRect(t).isEmpty() && hd->loadRect(t).isEmpty(),
             "Effects off stands on every track after the lanes button; phase, device count and load are off until Settings switches them on");
-      check(!out.isEmpty() && out.left() >= fx.right() && out.right() <= hd->panRect(t).right() + 0.5f && out.width() >= 62 - ind, "the track's output has the rest of the row for its name");  // a track inside groups starts further right
+      check(!out.isEmpty() && out.left() >= fx.right() && out.right() <= hd->panRect(t).right() + 0.5f && out.width() >= (A->monitorOf && A->monitorOf(t) >= 0 ? 30 : 62 - ind), "the track's output has the rest of the row for its name");  // a track inside groups starts further right; the input sign of an audio track stands after it
       click(in(hd, mid(fx)));
       const fm::Value by = rawT("fxByp");
       check(by.isBool() && by.boolean(), "a click on it switches the track's effects off");
