@@ -350,12 +350,12 @@ private:
             for (double* z : {&a.z1, &a.z2, &a.z3, &a.z4}) if (std::fabs(*z) < 1e-30) *z = 0;
         }
     }
-    // 4-point cubic (Hermite); pitched up (speed above 1) with up to 32 particles: the band-limited read of
-    // dsp/al_sincread.h (task NB, 8 Dec: lane N's SQRD, the web's Hi-Fi rule), so high notes do not fold back
+    // 4-point cubic (Hermite); pitched up (speed above 1): the band-limited read of
+    // dsp/al_sincread.h (task NB, 8 Dec: lane N's SQRD), so high notes do not fold back
     double read(const std::vector<float>& c, double x, double speed) const {
         const long N = (long)c.size(), i = (long)x; const double f = x - (double)i;
         auto at = [&](long k) -> double { return k < 0 || k >= N ? 0.0 : (double)c[k]; };
-        if (np_ <= 32 && std::fabs(speed) > 1.0001) return dsp::sincRead(sb_, at, x, speed, c.data(), N);
+        if (std::fabs(speed) > 1.0001) return dsp::sincRead(sb_, at, x, speed, c.data(), N);
         const double y0 = at(i - 1), y1 = at(i), y2 = at(i + 1), y3 = at(i + 2);
         const double c1 = .5 * (y2 - y0), c2 = y0 - 2.5 * y1 + 2 * y2 - .5 * y3, c3 = .5 * (y3 - y0) + 1.5 * (y1 - y2);
         return ((c3 * f + c2) * f + c1) * f + y1;

@@ -183,13 +183,11 @@ protected:
             for (V& v : v_) v.gl = v.gr = 0;
             if (anyGrain_) {
                 anyGrain_ = false;
-                const bool hq = nGr_ <= 64;   // more than 64 grains at once: the cubic read (as the web's Hi-Fi above 32 particles)
-                nGr_ = 0;
                 for (G& gr : g_) {
                     if (!gr.on) continue;
                     V& v = v_[gr.v];
                     const double w = win(gr.age / gr.len);
-                    double a, b; read(v, gr.pos, a, b, hq ? gr.inc * tf : 1); nGr_++;
+                    double a, b; read(v, gr.pos, a, b, gr.inc * tf);
                     v.gl += a * w * gr.pl; v.gr += b * w * gr.pr;
                     gr.pos += gr.inc * tf; gr.age += 1;
                     if (gr.age >= gr.len || gr.pos >= (double)v.buf.L->size()) gr.on = false; else anyGrain_ = true;
@@ -279,7 +277,6 @@ private:
         a = cub(l); b = &r == &l ? a : cub(r);
     }
     const dsp::SincBank& sb_ = dsp::sincBank();   // built here, off the audio thread
-    int nGr_ = 0;   // grains sounding on the last frame
     // a grain for voice v at the note's time t: Position moved by Scan, scattered by Spray; Pitch spray; a place in the field
     void spawn(V& v, int vi, double t) {
         G* gr = nullptr;

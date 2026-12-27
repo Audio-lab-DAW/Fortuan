@@ -181,11 +181,11 @@ protected:
         if (!mono_ || (!bufId_.empty() && bufId_[0] == '@' && !user_)) useBuiltIn();
         const auto& P = params();
         nk_ = (int)P.size();
-        for (int i = 0; i < nk_; i++) sm_[i] = p(P[i].key);
+        for (int i = 0; i < nk_; i++) { at_[i] = dial(P[i]); sm_[i] = *at_[i]; }
         a_ = 1 - std::exp(-(CK / sr_) / .006);
         pitchModReset();
     }
-    void settle() override { const auto& P = params(); for (int i = 0; i < nk_; i++) sm_[i] = p(P[i].key); }
+    void settle() override { for (int i = 0; i < nk_; i++) sm_[i] = *at_[i]; }
 
     void onNoteOn(int pitch, double vel) override {
         if (!mono_ || mono_->size() < 64) return;
@@ -226,8 +226,6 @@ protected:
             const int m = std::min(n - i, ck_);
             double pm[CK];
             for (int j = 0; j < m; j++) { pm[j] = pitchMod(sr_); oL_[j] = oR_[j] = 0; }
-            int ng = 0; for (int k = 0; k < nv_; k++) if (vo_[k].go) ng += vo_[k].ng;
-            hq_ = ng <= 32;   // task NB (8 Dec): the band-limited read up to 32 grains at once (the web's Hi-Fi rule)
             for (int k = 0; k < nv_; k++) if (vo_[k].go) render(vo_[k], m, pm);
             for (int j = 0; j < m; j++) { L[i + j] = (float)oL_[j]; R[i + j] = (float)oR_[j]; }
             i += m; ck_ -= m;
@@ -283,8 +281,7 @@ private:
     }
     // every 64 frames: the knobs glide, the field moves, every note's envelope and every loop's pitch, pan and level
     void tick() {
-        const auto& PI_ = params();
-        for (int i = 0; i < nk_; i++) { const double t = p(PI_[i].key); sm_[i] += (t - sm_[i]) * a_; if (std::fabs(t - sm_[i]) < 1e-9 * (1 + std::fabs(t))) sm_[i] = t; }
+        for (int i = 0; i < nk_; i++) { const double t = *at_[i]; sm_[i] += (t - sm_[i]) * a_; if (std::fabs(t - sm_[i]) < 1e-9 * (1 + std::fabs(t))) sm_[i] = t; }
         build(par_);
         const Par& P = par_;
         const double sr = sr_, dt = CK / sr;
@@ -326,12 +323,12 @@ private:
             }
         }
     }
-    // 4-point cubic (Hermite), around the loop of the whole sample; pitched up (speed above 1, up to 32 grains): the
+    // 4-point cubic (Hermite), around the loop of the whole sample; pitched up (speed above 1): the
     // band-limited read of dsp/al_sincread.h (task NB, 8 Dec: lane N's SQRD), so high notes do not fold back
     double read(const std::vector<float>& c, double x, double speed) const {
         const long N = (long)c.size(), i = (long)x; const double f = x - (double)i;
         auto at = [&](long k) -> double { k %= N; if (k < 0) k += N; return (double)c[(size_t)k]; };
-        if (hq_ && std::fabs(speed) > 1.0001) return dsp::sincRead(sb_, at, x, speed, c.data(), N);
+        if (std::fabs(speed) > 1.0001) return dsp::sincRead(sb_, at, x, speed, c.data(), N);
         const double y0 = at(i - 1), y1 = at(i), y2 = at(i + 1), y3 = at(i + 2);
         const double c1 = .5 * (y2 - y0), c2 = y0 - 2.5 * y1 + 2 * y2 - .5 * y3, c3 = .5 * (y3 - y0) + 1.5 * (y1 - y2);
         return ((c3 * f + c2) * f + c1) * f + y1;
@@ -367,12 +364,11 @@ private:
     }
 
     const dsp::SincBank& sb_ = dsp::sincBank();   // built with the instrument, off the audio thread
-    bool hq_ = true;
     Field F_;
     bool fieldOn_ = false;
     Par par_{};
     V vo_[NSLOT];
-    int nv_ = 0, ck_ = 0, nk_ = 0;
+    int nv_ = 0, ck_ = 0, nk_ = 0; const double* at_[64] = {};   // the dials' numbers, where they are kept
     unsigned long cnt_ = 0;
     double sm_[64] = {}, a_ = .2, oL_[CK] = {}, oR_[CK] = {}, div_ = .5;
     bool pn_ = false, rev_ = false, sync_ = false, kf_ = true;

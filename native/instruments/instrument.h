@@ -250,6 +250,8 @@ protected:
     // eats headroom and thumps when a note ends
     virtual bool leans() const { return false; }
     double p(const std::string& key) const { return get(key); }
+    // where a dial's number is kept, for what reads all of them many times a second (asked in reset(), then no search)
+    const double* dial(const ParamInfo& q) { return &vals_.try_emplace(q.key, q.def).first->second; }
     // alengine 0.19: the pitch factor of bend and vibrato for the next sample at rate `rate` (call once a sample; the
     // bend and the vibrato depth glide over about 5 ms, so a jump of the wheel never clicks). 1 when nothing moves.
     double pitchMod(double rate) {
