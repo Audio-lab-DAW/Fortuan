@@ -37,6 +37,13 @@ cargo build -q --locked --offline --release -p t1-touchbar-hw --bin t1-touchbar-
 cargo build -q --locked --offline --release -p t1-touchbar --bin t1-touchbar
 install -s target/release/t1-touchbar-hw target/release/t1-touchbar /out/usr/lib/t1bridge/
 
+echo "== Trackpad and keyboard, with taps and pressure"   # beside the kernel's own, under its own name: fortuan-system/trackpad
+cd /src/trackpad
+patch -s -p1 < trackpad.patch
+printf 'obj-m := applespi-tap.o\napplespi-tap-y := applespi.o\nccflags-y += -I$(src)\n' > Kbuild
+make -s "$J" -C "$KDIR" M="$PWD" modules
+cp applespi-tap.ko "$MODS/"
+
 for m in "$MODS"/*.ko; do
   strip --strip-debug "$m"
   v=$(modinfo -F vermagic "$m"); [ "${v%% *}" = "$KVER" ] || { echo "$m is made for $v"; exit 1; }

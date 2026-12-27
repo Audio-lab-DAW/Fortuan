@@ -90,7 +90,8 @@ Canonical's policy asks for more than another name (every package compiled again
 
 Sources and licences: Fortuan is GPL-3.0-or-later, this repository. Everything from Ubuntu is unchanged, its sources are at
 snapshot.ubuntu.com at the moment in `versions.env`, and each package's licence is in the image under `/usr/share/doc`. The
-drivers are davidjo/snd_hda_macbookpro (GPL-2.0) and standardagents/t1bridge (MIT, its kernel modules GPL-2.0), at the commits
+drivers are davidjo/snd_hda_macbookpro (GPL-2.0), standardagents/t1bridge (MIT, its kernel modules GPL-2.0) and
+ukbodypilot/applespi-haptic (GPL-2.0, changed by `drivers/trackpad.patch`), at the commits
 in `versions.env`, built by `drivers/make.sh`. Nothing of Apple's or Broadcom's is in the image.
 
 ## What is in it
@@ -110,6 +111,7 @@ in `versions.env`, built by `drivers/make.sh`. Nothing of Apple's or Broadcom's 
 | Power button | a small window in Fortuan's look (`fortuan-power`): Restart, Restart in macOS (where there is one), Shut Down, below them Restart Fortuan (it saves, ends and starts again; ended hard after 10 s if it hangs), More, Cancel. More: Wi-Fi, Update Fortuan, Install Fortuan (from a stick), Stage Check, About, Previous Version. The same menu stands there when Fortuan was closed |
 | Notice | a small pill in the top right corner, drawn by `fortuan-awake`, that clicks go through: the charger is out (in full for 10 s, then only the percent, until the charger is back), the battery is at 15 % or less (red), a USB sound card that was there is unplugged (red), the processor was slowed down by heat in the last half minute. Nothing else is ever shown there. The power button's menu has three lines: where the sound goes, battery, heat |
 | Touch Bar | Fortuan draws it (docs/native-ui/touch-bar.md): Esc, Play, Record, the page that belongs to what is open (song, volumes, parts, device, presets, stage, notes), volume, screen light and key light (a touch is a step, hold and slide); with Fn buttons for Fortuan and, one touch on, F1 to F12. Before Fortuan is there and after it ended, T1Bridge's own keys stand there (`t1-touchbar.service`) |
+| Trackpad | `trackpad`: the computer starts with the kernel's own driver, then the one that taps back and feels pressure takes its place, before Fortuan opens. It goes back by itself, and stays back, when keyboard and trackpad do not come up or a start ended without a touch (power button held). The start menu's simple picture never changes over. `/dev/fortuan-touch` gives Fortuan each finger's place and pressure and plays single taps (docs/native-ui/own-system-settings.md). Check: `test/trackpad_test.sh`. Never felt yet: its maker tried it only on the 12-inch MacBook |
 | Wi-Fi, Bluetooth | off at every start until switched on in Settings > System > Wireless or the menu (`WIFI=on`, `BLUETOOTH=on` in `data/settings.env` keep them on): `radio` |
 | Locked screen, pictures, film | `programs/fortuan-lock.c`, `programs/fortuan-shot.c` |
 | Second screen | `screens`, `programs/fortuan-stage.c`: the same picture, a page for the stage, or dark |

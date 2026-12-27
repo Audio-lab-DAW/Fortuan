@@ -96,7 +96,7 @@ jobs:
         run: |
           . tools/own-system/versions.env
           git fetch -q --depth 1 origin own-system-drivers
-          git show FETCH_HEAD:drivers.tar.zst > drivers.tar.zst
+          git show "FETCH_HEAD:$DRIVERS_FILE" > drivers.tar.zst
           echo "$DRIVERS_SHA  drivers.tar.zst" | sha256sum -c -
       - name: The outputs' equalizer, measured
         run: sudo apt-get install -y -qq --no-install-recommends alsa-utils > /dev/null && tools/own-system/test/eq_test.py

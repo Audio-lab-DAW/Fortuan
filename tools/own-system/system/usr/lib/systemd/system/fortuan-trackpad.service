@@ -1,0 +1,18 @@
+[Unit]
+Description=Fortuan: the trackpad's driver with taps and pressure, or the kernel's own
+After=fortuan-prepare.service systemd-udev-trigger.service
+Before=fortuan-session.service fortuan-pace.service t1-touchbar-hw.service
+ConditionKernelCommandLine=!systemd.mask=fortuan-session.service
+
+[Service]
+# ready once the change is over; from then on it only waits for the first touch. If the change hangs, Fortuan starts all the same
+Type=notify
+NotifyAccess=all
+RemainAfterExit=yes
+ExecStart=/usr/lib/fortuan-system/trackpad start
+ExecStop=/usr/lib/fortuan-system/trackpad stop
+TimeoutStartSec=25
+TimeoutStopSec=3
+
+[Install]
+WantedBy=multi-user.target
