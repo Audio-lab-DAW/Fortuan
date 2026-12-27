@@ -99,9 +99,8 @@ struct Rig {
     setenv("FORTUAN_OS_STATE", state.c_str(), 1);
     setenv("FORTUAN_OS_TOOLS", tools.c_str(), 1);
     fs::create_directories(base / "user");
-    setenv("XDG_RUNTIME_DIR", (base / "user").c_str(), 1);
     // the web: "open" starts it, or puts it away, as the real one does; the rest is written down
-    tool("web", "d=" + (base / "user/fortuan-web").string() + "; echo \"$1\" >> " + (base / "web").string() + "; say() { echo \"$1\" > $d/s.new; mv $d/s.new $d/state; }; "
+    tool("web", "d=" + (base / "fortuan-web").string() + "; echo \"$1\" >> " + (base / "web").string() + "; say() { echo \"$1\" > $d/s.new; mv $d/s.new $d/state; }; "
                 "case $1 in open) case $(cat $d/state 2>/dev/null) in open) say 'away small';; *) say open;; esac;; close) say none;; esac");
     tool("drives", "echo \"$@\" >> " + (base / "asked").string() + "; rm -f " + (state / "drives").string() + "/$2.json");
     tool("plugins", "case $1 in shelf) echo '[{\"id\":\"a\",\"name\":\"Surge XT\",\"maker\":\"Surge Synth Team\",\"what\":\"Large hybrid synth with many oscillators\",\"licence\":\"GPL-3.0\",\"here\":true},"
@@ -800,10 +799,10 @@ void web(Rig& r) {
   auto button = [&] { ui::View* v = tipped(r.app->ui().root()); return v ? SkPoint{v->winRect().centerX(), v->winRect().centerY()} : SkPoint{-1, -1}; };
   al::WebIn& in = al::WebIn::get();
   check(button().x() > 0, "the Web button stands in the top bar");
-  check(fs::is_fifo(r.base / "user/fortuan-web/sound"), "the pipe for the web's sound is there before the web is");
+  check(fs::is_fifo(r.base / "fortuan-web/sound"), "the pipe for the web's sound is there before the web is");
   r.png("web-1-off");
   // the first time Firefox has to be fetched (web-get writes how far it is)
-  auto state = [&](const std::string& t) { put(r.base / "user/fortuan-web/new", t + "\n"); fs::rename(r.base / "user/fortuan-web/new", r.base / "user/fortuan-web/state"); };
+  auto state = [&](const std::string& t) { put(r.base / "fortuan-web/new", t + "\n"); fs::rename(r.base / "fortuan-web/new", r.base / "fortuan-web/state"); };
   state("get 42");
   check(r.says("Getting Firefox from Mozilla: 42 %"), "the first time it says how far it is");
   r.click(button());
@@ -816,10 +815,10 @@ void web(Rig& r) {
   r.settle(.3);
   r.click(button());
   check(r.until([&] { return A->webOpen; }) && asked() == "open\n", "a click opens the web, and the button lights up");
-  check(got(r.base / "user/fortuan-web/rate").size() > 3, "it is told how fast the sound card runs");
+  check(got(r.base / "fortuan-web/rate").size() > 3, "it is told how fast the sound card runs");
   r.png("web-2-open");
   {  // two seconds of a tone, as the sound server writes them; heard at the volume, and gone when the web is
-    const int fd = ::open((r.base / "user/fortuan-web/sound").c_str(), O_WRONLY | O_NONBLOCK);
+    const int fd = ::open((r.base / "fortuan-web/sound").c_str(), O_WRONLY | O_NONBLOCK);
     std::vector<float> one(4096 * 2, .5f), l(512), rr(512);
     [[maybe_unused]] auto n = write(fd, one.data(), 28672);
     float* ch[2] = {l.data(), rr.data()};
@@ -865,7 +864,7 @@ void web(Rig& r) {
   else A->livePlay().setOn(true, 0);
   if (A->livePlay().on()) {
     r.sys->played();
-    check(r.until([&] { return asked() == "close\n" && got(r.base / "user/fortuan-web/state") == "none\n"; }), "Live closes the web");
+    check(r.until([&] { return asked() == "close\n" && got(r.base / "fortuan-web/state") == "none\n"; }), "Live closes the web");
     r.click(button());
     r.settle(.3);
     check(asked() == "close\n", "and it does not open while Live is on");

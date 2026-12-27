@@ -340,7 +340,7 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   - Its colour is Settings > Arrange > Loop colour (`arrange.loopColor`: yellow, light grey, bright blue; `loopCol()`): the ruler, the
     hairlines, the loop button, the song overview's line and the playhead inside the loop.
   - No buttons on the band, no tooltip while it moves, and a changed loop counts at once (Ilja). Right-click: off, then gone.
-  - A click on it is on / off, a double-click plays from there, Cmd / Ctrl + click keeps it by name (see "Kept loops").
+  - A click on it is on / off, a double-click keeps it by name (Cmd / Ctrl + click too; beside the loop a double-click plays from there) (see "Kept loops").
 - **Scale** ("1 bar = 2.00 s", `paintGridScale`): grey and faint in the arrangement's lower right corner, no longer on the ruler.
   Off with Settings > Grid coordinates on a key (`look.gridCross`).
 - **Transport bar** and **Map** are made by the screen but live under the devices dock: `AppCore` takes them with
@@ -502,7 +502,7 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   `addLoop`, `setKeptLoop`, `removeLoop`, `sectionFromLoop`, each one undo step). They lie across the sections as they like, and the
   loop that plays (`S.loopRange`) knows nothing of them. Every time edit takes them along (`relayKept`): time opened inside one makes
   it longer, one that is cut in two stays round its longest piece, a copy of time copies the whole ones in it.
-  - Naming (`ArrangeScreen::nameLoop`, `loop.keep`, "Keep loop…"): Cmd / Ctrl + click on the loop. A field (`arrange/name_field.h`, shared with the track
+  - Naming (`ArrangeScreen::nameLoop`, `loop.keep`, "Keep loop…"): a double-click on the loop (Ilja, 27 Dec 2026), or Cmd / Ctrl + click. A field (`arrange/name_field.h`, shared with the track
     names) opens at its start with "Loop 1", "Loop 2", ... selected; Enter or a click elsewhere keeps it, Escape does not. A loop with exactly this range is
     renamed, never kept twice. The double-click was taken: it plays from there, as everywhere on the ruler.
   - In the ruler (`arrange/kept_loops.{h,cpp}`): a bracket along the top edge, a line of 1 point and an end of 7 points at each side, 62 % of the
