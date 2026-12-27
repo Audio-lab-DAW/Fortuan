@@ -1896,7 +1896,9 @@ void Window::scroll(const ScrollEvent& in) {
   // while the pointer rests, one long scroll stays with the view it began in: between the floating devices, and under a
   // dial that comes by, it does not jump to what is there
   auto rootOf = [](View* v) { while (v && v->fParent) v = v->fParent; return v; };
-  if (fScrollTo && fNow - fScrollAt < 0.25 && fScrollMods == e.mods && SkPoint::Distance(p, fScrollPt) < 3 && hit && shown(fScrollTo) &&
+  // (a trackpad says where one gesture ends: fingers that rest on it for a while have not let go, and the view hears of the end wherever the pointer is)
+  if (fScrollTo && in.phase == Phase::End && shown(fScrollTo)) hit = fScrollTo;
+  else if (fScrollTo && (in.phase == Phase::Change || fNow - fScrollAt < 0.25) && fScrollMods == e.mods && SkPoint::Distance(p, fScrollPt) < 3 && hit && shown(fScrollTo) &&
       rootOf(hit) == rootOf(fScrollTo) && fScrollTo->winArea().contains(p.x(), p.y()))
     hit = fScrollTo;
   fScrollTo = nullptr;
