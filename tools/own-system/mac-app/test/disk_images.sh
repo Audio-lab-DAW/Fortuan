@@ -190,7 +190,7 @@ if sudo cmp -n "$BYTES" "/dev/r$D" "$RAW"; then ok "every byte is the image's"; 
 drop "$D"
 
 echo "== a stick with APFS on it, macOS holds on to those"
-for turn in 1 2 3; do
+for turn in 1 2 3 4 5 6; do
 new "apfs$turn" 8; diskutil partitionDisk "$D" GPT APFS PHOTOS R >/dev/null; P=$(stick plan "$K" "$D" 0)
 has "written over APFS, turn $turn" "$(stick write "$D" "$IMG" "$SHA" "$P" 2>&1 | grep -v " Writing\| Reading")" "100 DONE"
 drop "$D"

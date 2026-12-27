@@ -245,7 +245,13 @@ do {
       try writeImage(URL(fileURLWithPath: a[2]), sha: sha, to: p.target, size: size, 
                      check: { _ = try confirmed([.stick, .disk], a[1], 0, a[4]) },
                      unmount: { ask("/usr/sbin/diskutil", ["unmountDisk", p.target]) != nil }, same: { plugged(p.target) == one },
-                     free: { ask("/usr/sbin/diskutil", ["eraseDisk", "free", "EMPTY", "GPT", p.target]) != nil }, say: say)
+                     free: {
+                       let free = ["eraseDisk", "free", "EMPTY", "GPT", p.target]
+                       if did("/usr/sbin/diskutil", free) { return true }
+                       // It was let go of once without force, so no file was open; macOS itself has it again (seen on macOS 15).
+                       _ = did("/usr/sbin/diskutil", ["unmountDisk", "force", p.target])
+                       return heard(free).contains("Finished erase")
+                     }, say: say)
     } catch {
       _ = ask("/usr/sbin/diskutil", ["mountDisk", p.target])  // as it was, if nothing was written yet
       throw error
