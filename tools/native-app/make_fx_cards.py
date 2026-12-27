@@ -512,20 +512,14 @@ def _tala():
             else: out.append(F(f"M{n(x + 7.8)} {n(y + 7.4)}h-5a5 5 0 0 1 5 -5z", INK, .75))
     return out + [S(curve, 1.6, GHOST)]
 P["tala"] = _tala()
-def _chim():
-    """two animals and the one between them that has something of both"""
-    def blob(x, y, r, v):
-        pts = []
-        for i in range(24):
-            a = math.pi * (i + .5) / 12; q = r * (.62 + .5 * v[i if i < 12 else 23 - i])
-            pts.append((x + q * math.sin(a), y + q * math.cos(a)))
-        return poly(pts) + "Z"
-    a = [.6, .5, .7, .5, .4, .3, .3, .3, .4, .9, .5, .2]; b = [.3, .5, .3, .7, .3, .7, .3, .7, .3, .4, .7, .6]
-    m = [(x + y) / 2 for x, y in zip(a, b)]; out = []
-    for x, y, r, v, c, w in ((17, 34, 13, a, INK, .55), (91, 34, 13, b, INK, .55), (54, 31, 23, m, C, 1)):
-        p = blob(x, y, r, v); out += [F(p, c, .28 * w), S(p, 1.9, c, w)]
-        for s in (-1, 1): out.append(F(circ(x + s * r * .28, y - r * .05, r * .12), c, w))
-    return out
+def _chim():      # two waves, a smooth one and a square one, run into one that has both
+    sn = lambda v: math.sin(2 * math.pi * v)
+    gap = lambda p: 15 * (1 - min(1, p / .55))
+    sq = lambda i: 1 if (i // 5) % 2 else -1
+    a = [(4 + i, 30 - gap(i / 60) - 9 * sn(3 * i / 60)) for i in range(61)]
+    b = [(4 + i, 30 + gap(i / 60) - 8 * sq(i)) for i in range(61)]
+    c = [(64 + 38 * i / 60, 30 - 9 * sn(1.9 * i / 60) - 6 * sq(i)) for i in range(61)]
+    return [S(poly(a), 1.8, INK), S(poly(b), 1.8, GHOST), S(poly(c), 2.4)]
 P["chim"] = _chim()
 def _dune():
     """ridges of sand one behind the other under a low sun, grains flying off the crest"""
@@ -549,10 +543,10 @@ def _ceiba():
     out += [D(22, 9, 1.8, INK), D(52, 5, 1.8, INK), D(80, 12, 1.8, INK)]
     return out
 P["ceiba"] = _ceiba()
-P["obsid"] = [F("M8 20L34 5L84 8L97 26L92 50L58 60L14 54Z", GHOST, .5), S("M8 20L34 5L84 8L97 26L92 50L58 60L14 54Z", 1, GHOST),
-              F("M50 32L38 18L66 15Z", C, .3), F("M50 32L70 44L52 50Z", C, .3),
-              S("M50 32L43 27L38 18L31 13M50 32L57 25L66 15L73 13M50 32L62 35L70 44L82 46M50 32L49 42L52 50L48 56M50 32L38 36L28 34L17 40", 2.4, C),
-              S("M38 18L66 15M70 44L52 50L28 34", 1, C, .7), D(50, 32, 3.2, INK)]
+# quiet passes between the two lines, over them the sound splinters
+P["obsid"] = (grid() + [hline(20), hline(40)] + [R(6 + i * 6, 30 - v, 3.6, 2 * v, GHOST, .9) for i, v in enumerate((4, 7, 3, 6))]
+              + [F("M31 30L36 3L40 30L37 57Z"), F("M44 27L50 7L52 28ZM45 33L51 52L54 32ZM57 27L64 13L65 28ZM59 32L66 46L68 32ZM71 28L77 19L79 29ZM73 32L79 40L81 31Z", C, .75)]
+              + [R(84 + i * 6, 30 - v, 3.6, 2 * v, GHOST, .9) for i, v in enumerate((5, 3, 6))])
 
 def _serp():   # a snake that bites its tail: thinner and paler towards the tail, the head on top looks right
     out, N = [], 26
