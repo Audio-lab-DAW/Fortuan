@@ -135,6 +135,8 @@ func mustBeBlank(_ p: Part) throws {
     defer { _ = shut(p, force: false); cleared(p) }
     guard mkdir(at, 0o700) == 0 || errno == EEXIST else { throw Reason("Install the Fortuan OS app again.") }
     if ["msdos", "exfat"].contains(where: { did("/sbin/mount", ["-t", $0, "-o", "rdonly,nobrowse,nosuid,nodev,noexec", "/dev/" + p.id, at]) }) || !isShut(p) { try mustBeEmpty(p) }
+    // the Finder's own driver (from macOS 13 on outside the kernel) can open what the kernel's does not
+    else if did("/usr/sbin/diskutil", ["mount", "readOnly", p.id]) || !isShut(p) { throw Reason(stringLiteral: "The part \(p.id) may hold files. Look at it in the Finder. Nothing was changed.") }
   case .nothing:
     guard (info["FilesystemType"] as? String ?? "").isEmpty else { throw Reason(stringLiteral: "The part \(p.id) may hold files. Look at it in Disk Utility. Nothing was changed.") }
   case .format: try mustBeEmpty(p)  // stops when it does not open

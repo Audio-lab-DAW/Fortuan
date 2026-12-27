@@ -190,6 +190,7 @@ if sudo mount -t msdos "/dev/${D}s3" "$W/n"; then
   echo "macOS opens the beginning of the old part"; echo mine | sudo tee "$W/n/song.421" >/dev/null; sudo umount "$W/n"; go_on; KIND=msdos; is "a song in it stays" "$(song_in "${D}s3")" mine
   sudo mount -t msdos "/dev/${D}s3" "$W/n"; sudo rm "$W/n/song.421"; sudo umount "$W/n"
 else echo "macOS does not open the beginning of the old part"; fi
+sudo diskutil mount readOnly "${D}s3"; echo "(the Finder's driver on the beginning of the old part: $?)"; sudo diskutil unmount "${D}s3" >/dev/null 2>&1
 has "without a file it is finished" "$(go_on)" "100 DONE"; good
 blank "${D}s4"; blank "${D}s5"; sudo tee "$NOTE" >/dev/null <<<"$N"; has "without files it is finished" "$(go_on)" "100 DONE"; good
 drop "$D"
