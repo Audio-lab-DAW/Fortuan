@@ -9,9 +9,17 @@ ok() { echo "ok    $1"; }
 no() { echo "FAIL  $1"; FAILS=$((FAILS + 1)); }
 is() { if [ "$2" = "$3" ]; then ok "$1"; else no "$1: '$2', not '$3'"; fi; }
 has() { if grep -q -- "$3" <<<"$2"; then ok "$1"; else no "$1: no '$3' in: $2"; fi; }
+stop_image() { local s; s=$(hdiutil info | awk -v d="/dev/$1" '/^process ID/{p=$NF} $1==d{print p; exit}'); [ -z "$s" ] || sudo kill -9 "$s"; }
 drop() {  # until it is gone: a disk that stays would come back under its old number
-  for _ in $(seq 30); do hdiutil detach "$1" -force >/dev/null 2>&1; [ -e "/dev/$1" ] || return 0; sleep 1; done
-  echo "FAIL  $1 stays"; FAILS=$((FAILS + 1))
+  local n
+  for n in $(seq 40); do
+    [ -e "/dev/$1" ] || return 0
+    WHY=$(hdiutil detach "$1" -force 2>&1); [ -e "/dev/$1" ] || return 0
+    [ "$n" -lt 10 ] || diskutil unmountDisk force "$1" >/dev/null 2>&1
+    [ "$n" != 30 ] || { echo "      $1 is held: $WHY"; stop_image "$1"; }  # macOS holds on to it: stop the process that serves it
+    sleep 1
+  done
+  no "$1 stays"
 }
 trap 'for d in ${HELD[@]+"${HELD[@]}"}; do drop "$d"; done; rm -rf "$W"' EXIT
 
@@ -125,7 +133,7 @@ exec 7>&-; inside look | grep -A9 remove
 P=$(inside plan remove "$D" 0); OUT=$(inside remove "$D" "$P" 2>&1); echo "$OUT"; has "Fortuan OS is removed" "$OUT" "100 DONE"
 is "the list of parts is as before Fortuan OS" "$(table "$D")" "$B4"
 C=$(diskutil info -plist "${D}s2" | plutil -extract APFSContainerReference raw -); echo "macOS's container: $C"
-has "macOS's part is sound" "$(sudo diskutil verifyDisk "$C" 2>&1)" "appears to be OK\|exit code is 0"
+has "macOS's part is sound" "$(sudo diskutil verifyVolume "$C" 2>&1)" "appears to be OK\|exit code is 0"
 echo "== and room that was left over"
 sudo diskutil apfs resizeContainer "${D}s2" 30g | tail -1
 P=$(inside plan remove "$D" 0); has "it goes back too" "$(inside remove "$D" "$P" 2>&1)" "100 DONE"; is "as before" "$(table "$D")" "$B4"; drop "$D"
@@ -178,7 +186,7 @@ new pull 8; diskutil partitionDisk "$D" GPT ExFAT PHOTOS R >/dev/null; P=$(stick
 (sudo env TRIAL_DISK="$D" TRIAL_SLOW=1 "$T" write "$D" "$IMG" "$SHA" "$P" >"$W/p.txt" 2>&1) &
 for _ in $(seq 6000); do grep -q "NO:\|Erasing\|Writing Fortuan OS" "$W/p.txt" && break; sleep 0.05; done; sleep 2
 # macOS does not detach an image that a program writes to, so the process that serves it is stopped: the disk is gone at once
-sudo kill -9 "$(hdiutil info | awk -v d="/dev/$D" '/^process ID/{p=$NF} $1==d{print p; exit}')"; wait
+stop_image "$D"; wait
 tail -2 "$W/p.txt"
 if grep -q DONE "$W/p.txt"; then no "it was done before it could be pulled"; else has "pulling it is said" "$(cat "$W/p.txt")" "NO:"
   D=$(hdiutil attach -nomount "$W/pull.sparseimage" | awk 'NR==1{print $1}'); D=${D#/dev/}; HELD+=("$D")
