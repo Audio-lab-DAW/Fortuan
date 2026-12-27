@@ -112,14 +112,14 @@ void AppFrame::begin() {
   else applyLook();
   prefs.observe([this](const std::string& id) {
     if (id == "look.theme" && !fSwitching) {
-      if (fLive) fLiveOwn = true;
+      if (fLive || fParts) fLiveOwn = true;
       if (const int dark = fHost.systemDark(); dark >= 0 && prefs.flag("look.follow"))  // picked by hand: this half's theme from now on
         prefs.set(dark ? "look.nightTheme" : "look.dayTheme", Json(prefs.text("look.theme")));
     }
     if (id == "look.follow" || id == "look.dayTheme" || id == "look.nightTheme") followDay(true);
     if (id == "look.ownThemes") offerThemes();
-    if (id == "look.stageLive") fLiveOwn = false;
-    if (id == "look.theme" || id == "look.zoom" || id == "look.stageLive" || id == "look.safe" || id == "look.accentTrack") applyLook();
+    if (id == "look.stageLive" || id == "live.black") fLiveOwn = false;
+    if (id == "look.theme" || id == "look.zoom" || id == "look.stageLive" || id == "live.black" || id == "look.safe" || id == "look.accentTrack") applyLook();
     if (fClock) static_cast<ClockView*>(fClock)->saveSoon();
   });
   if (fWin.root() && !fClock) fClock = fWin.root()->add<ClockView>(*this);
@@ -171,7 +171,7 @@ void AppFrame::followDay(bool now) {
 void AppFrame::applyLook() {
   followDay(false);
   std::string id = prefs.text("look.theme");
-  if (fLive && !fLiveOwn && prefs.flag("look.stageLive")) id = "stage";
+  if (!fLiveOwn && ((fLive && prefs.flag("look.stageLive")) || (fParts && prefs.flag("live.black")))) id = "stage";
   const ThemeFlags f{prefs.flag("look.safe"), prefs.flag("look.accentTrack") ? fHue : -1};
   if (id != fWin.theme().id || !(f == themeFlags)) {
     themeFlags = f;
@@ -186,6 +186,13 @@ void AppFrame::liveView(bool on) {
   fLive = on;
   fLiveOwn = false;
   if (prefs.flag("look.stageLive")) applyLook();
+}
+
+void AppFrame::partsLive(bool on) {
+  if (on == fParts) return;
+  fParts = on;
+  fLiveOwn = false;
+  if (prefs.flag("live.black")) applyLook();
 }
 
 void AppFrame::trackColor(uint32_t color) {

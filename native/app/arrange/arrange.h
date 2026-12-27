@@ -27,6 +27,7 @@
 #include "arrange/frame_bars.h"
 #include "arrange/kept_loops.h"
 #include "arrange/loop_hand.h"
+#include "arrange/live_signs.h"
 #include "arrange/song_edge.h"
 #include "arrange/analyser.h"
 #include "arrange/loudness.h"
@@ -35,6 +36,7 @@
 #include "arrange/tempo_orbit.h"
 #include "clips/clips.h"
 #include "core/ui/widgets.h"
+#include "core/ui/win_tab.h"
 #include "include/core/SkPicture.h"
 #include "arrange/snap.h"
 #include "song/live_log.h"
@@ -118,6 +120,8 @@ class SongOverview;
 class ArrClock;
 class MidiLights;
 class HintLine;
+class LiveSigns;
+class LivePlate;
 class SettingsMark;
 class BarShelf;
 class ShelfGrip;
@@ -1376,6 +1380,15 @@ class ArrangeScreen : public View, public ClipsHost {
   void playPart(int section);                         // Live from this part (the arrow on a part's name)
   bool liveZoom = false, liveLow = false;             // Settings: zoom to the playing part, Low latency while Live is on
   void setLiveOptions(bool zoom, bool low);
+  // ---- the signs that Live is on (live_signs.h)
+  void buildLiveSigns(View* root);                    // over all of the window
+  void setLiveLook(const LiveLook& l);                // Settings > Arrange > Live
+  const LiveLook& liveLook() const { return fLiveLook; }
+  LiveSigns* liveSigns() const { return fLiveSigns; }
+  LivePlate* livePlate() const { return fLivePlate; }
+  std::string liveSays() const;                       // "Verse, 3 bars left", "Drop in 2", "ready"; "" = Live is off
+  TabTool liveTitle();                                // the same in a window's title
+  std::function<void(bool)> onLiveOn;                 // Live went on or off (the black look)
   ClipsView* clipsView() const { return fClipsV; }
   SongEdge* edge() const;
   // a launcher clip in the hand, in window points; false = the song does not lie free under the pointer
@@ -1551,6 +1564,13 @@ class ArrangeScreen : public View, public ClipsHost {
   Button* fLiveBtn = nullptr;
   float fLiveH = 0;
   Glide fLiveSlide;
+  LiveSigns* fLiveSigns = nullptr;
+  LivePlate* fLivePlate = nullptr;
+  LiveLook fLiveLook;
+  bool fLiveSeen = false;
+  std::string fLiveSaid;                               // liveSays() as it was last shown
+  void liveSignsTo(double beat, bool playing);
+  void liveBackViews();
   struct { bool saved = false, on = false; double x0 = 0, ppb = 0, a0 = 0, b0 = 0, a1 = 0, b1 = 0, t0 = -1, seenA = -1, seenB = -1; bool back = false; } fLiveView;  // the view on its way to a part, and the one from before
   bool stepLiveScreen(double now);                     // the row slides, the view goes to a part; true = still moving
   void liveViewTo(double a, double b);

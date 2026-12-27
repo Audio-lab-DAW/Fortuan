@@ -544,6 +544,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   // stage 9b: the dock follows the selected track (header and clip clicks), not only song changes
   fArr->devicesHeight = [this] { const float h = fDevices ? fDevices->frame().height() : 0; return h > 40 ? h : 242.f; };
   fArr->onEditTrack = [this](int) { showDevices(true); fDevices->showClip(false); };  // task WLP2: the header's e button
+  fArr->onLiveOn = [this](bool on) { fFrame->partsLive(on); };
   fArr->onMode = [this] { fFrame->liveView(fArr->mode() == ui::ArrangeScreen::Mode::Live); };
   fArr->onSelTrack = [this](int t) {
     themeTrack();
@@ -571,7 +572,10 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fArr->placeFloats();
     placeSide();
     // the bar's second row and the Map's handle join the window's views at the first layout: the Mixer stays the last one
-    if (ui::View* r = fUi.root(); r && fOver && r->children().back().get() != fOver) r->addChild(r->takeChild(fOver));
+    // (only the signs of Live are over it)
+    ui::View* r = fUi.root();
+    ui::View* signs = fArr->liveSigns();
+    if (r && fOver && (r->children().back().get() != signs || r->children()[r->children().size() - 2].get() != fOver)) { r->addChild(r->takeChild(fOver)); r->addChild(r->takeChild(signs)); }
   };
   fArr->quickInstrument = [this](int t, SkPoint at) {
     if (t >= 0) { fArr->selectTrack(t); fDevices->quickInstrument(at, {}); return; }
@@ -600,6 +604,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fUi.holds = [this](ui::View* v) { return fArr->holdMoves(v); };
   fUi.onHold = [this](ui::View* v, SkPoint) { fArr->moveButtons(fArr->controlAt(v)); };
   fUi.over = over;  // and it takes part in the order of the floating windows
+  fArr->buildLiveSigns(root.get());
   wireWindowTop(root.get());
   fUi.setRoot(std::move(root));
   if (fG.themeBtn) fG.themeBtn->onClick = [this] { fFrame->cmds.run("view.themePick"); };

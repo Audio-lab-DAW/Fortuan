@@ -1,0 +1,40 @@
+# Showing that Live is on
+
+Ilja's pick of 27 December 2026 (page "Showing that Live is on": NM1 CO1 SG3 PL3 ED5 LO4 WN3 MV4 ST3 TC5, and the words that came with it).
+The mode is called Live, its colour is the theme's red. Code: `arrange/live_signs.*`. The screen itself is in [live-screen.md](live-screen.md).
+
+## What is there while Live is on
+
+- **The sign** (`LivePlate`): a red plate "Live" in the middle of the top row, where the hints stand otherwise. Only its outline while the song
+  stands. It is still while a part plays, and blinks on the beat while another part waits. Click = Live's menu.
+- **The window's edge** (`LiveSigns`): a red line along the inside of the window, over the Mixer too. As standard it runs with the part: once round
+  the window, clockwise from the top left corner, from the part's start to its end, over a faint line all the way round.
+- **The titles** of the Mixer and of the Notes window: a red dot, "Live" and `ArrangeScreen::liveSays()`: "Verse, 3 bars left", "Drop in 2"
+  (bars, in the last bar beats), "ready". `liveTitle()` gives the piece for any other window's title.
+- **Switching on**: the big word (1.1 s), the edge that draws in (0.65 s) and the sign that drops in (0.45 s) start together. With Fewer animations
+  everything is there at once, without the word.
+- **The look**: black (the theme Stage, `AppFrame::partsLive`; a theme picked by hand while Live is on shows until Live goes off), larger parts
+  (row 58 points high instead of 44) and the building tools a step back: the buttons over the tracks and those of the top row at 55 %, the whole
+  row back at full strength under the pointer. Devices, macros, the Mixer and the transport bar stay as they are, and everything keeps working.
+
+The Touch Bar (countdown, Live in place of esc) is in `touchbar/`.
+
+## Settings > Arrange > How Live shows
+
+| Id | Standard | |
+|---|---|---|
+| `live.edge` | `runs` | `runs`, `line`, `corners`, `top`, `none` |
+| `live.edgeThick` | off | 7 points in place of 3, for every edge |
+| `live.black` | on | |
+| `live.bigParts` | on | |
+| `live.stepBack` | on | |
+
+The same ones are in the menu of the Live button (`liveItems()`).
+
+## What it costs
+
+At rest nothing. The edge is an overlay of four strips of 10 points, one a side, so nothing under it is painted again and no layer of the window's size
+is ever needed; it moves with the meters, 30 times a second at most. The sign is painted again only while a part waits. Switching on
+changes the theme once.
+
+Test: `fortuan_native_live_screen_test --out DIR` (pictures `signs-*.png`).

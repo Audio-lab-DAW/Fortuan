@@ -22,6 +22,7 @@ struct TabTool {
   std::string tip;
   std::function<std::string()> live;                   // a text that follows something (a preset's name): read when it is drawn
   float wide = 0;                                      // the room of such a text; what is longer ends in …
+  std::function<int()> dot;                            // a red dot before that text: 0 none, 1 a ring, 2 filled (Live)
   std::function<bool()> lit;                           // shown as on while this says so
   SkColor lamp = 0;                                    // not 0: while on it is a lit button of the light engine in this colour, the same size on and off
   bool arrow = false;                                  // a text that opens a menu: a small arrow at its right end

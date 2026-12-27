@@ -231,6 +231,19 @@ void notePic(const P& p, float note, float grid) {
   p.box(-5, -1, 10, 4.5f, p.dim(p.trk, note), 1);
   p.box(5, 5, 12, 4.5f, p.dim(p.trk, note), 1);
 }
+// a window with Live's red edge: 0 a line, 1 half way round, 2 corners, 3 on top, 4 none
+void liveEdge(const P& p, int how, float w) {
+  p.box(-17, -11, 34, 22, p.dim(p.face, 0.7f), 2);
+  if (how == 0) p.frame(-17, -11, 34, 22, p.rec, 1, w);
+  if (how == 1) {
+    p.frame(-17, -11, 34, 22, p.dim(p.rec, 0.3f), 1, w);
+    p.line(-17, -11, 17, -11, p.rec, w);
+    p.line(17, -11, 17, 5, p.rec, w);
+  }
+  if (how == 2)
+    for (float x : {-1.f, 1.f}) for (float y : {-1.f, 1.f}) { p.line(17 * x, 11 * y, 10 * x, 11 * y, p.rec, w); p.line(17 * x, 11 * y, 17 * x, 5 * y, p.rec, w); }
+  if (how == 3) p.line(-17, -11, 17, -11, p.rec, w);
+}
 void playheadLook(const P& p, SkColor col, float w, int style = 1) {
   p.box(-20, -12, 40, 24, p.face, 3);
   p.box(-20, -12, 40, 5, p.dim(p.lo, 0.5f), 2);
@@ -563,6 +576,15 @@ const std::map<std::string, Entry>& table() {
       {"arrange.followResume", {"Follow again", [](const P& p) { p.clock(-9, 0, 8, p.lo); p.text("3", -9, 12.5f, 7, p.lo); p.playhead(12, -11, 11, p.hi); p.arrow(1, 0, 9, 0, p.acc, 2.6f); }}},
       {"live.zoom", {"Zoom to part", [](const P& p) { p.box(-20, -4, 7, 8, p.lo); p.box(-11, -9, 22, 18, p.org, 2); p.box(13, -4, 7, 8, p.lo); }}},
       {"live.lowLatency", {"Low latency", [](const P& p) { for (int i = 0; i < 3; ++i) p.box(-19 + i * 8, -5, 6, 10, i == 1 ? p.org : p.lo); p.poly({{13, -9}, {8, 1}, {12, 1}, {10, 9}, {17, -2}, {13, -2}, {15, -9}}, p.acc, 1, true, true); }}},
+      {"live.edge=runs", {"Runs with part", [](const P& p) { liveEdge(p, 1, 1.6f); }}},
+      {"live.edge=line", {"Thin line", [](const P& p) { liveEdge(p, 0, 1.6f); }}},
+      {"live.edge=corners", {"Corners", [](const P& p) { liveEdge(p, 2, 1.6f); }}},
+      {"live.edge=top", {"Line on top", [](const P& p) { liveEdge(p, 3, 1.6f); }}},
+      {"live.edge=none", {"None", [](const P& p) { liveEdge(p, 4, 1.6f); }}},
+      {"live.edgeThick", {"Thick edge", [](const P& p) { liveEdge(p, 0, 3.4f); }}},
+      {"live.black", {"Black", [](const P& p) { p.box(-17, -11, 34, 22, SK_ColorBLACK, 2); p.box(-13, -6, 12, 5, p.trk, 1); p.box(1, 1, 12, 5, p.org, 1); }}},
+      {"live.bigParts", {"Larger parts", [](const P& p) { p.box(-19, -8, 11, 16, p.lo); p.box(-6, -8, 12, 16, p.org); p.box(8, -8, 11, 16, p.lo); }}},
+      {"live.stepBack", {"Tools step back", [](const P& p) { for (int i = 0; i < 4; ++i) p.box(-18 + i * 9.5f, -11, 7.5f, 5, p.dim(p.lo, 0.35f)); p.box(-18, -2, 20, 5, p.trk); p.box(-6, 6, 24, 5, p.org); }}},
       {"arrange.phStyle=logic", {"Hairline", [](const P& p) { playheadLook(p, p.hi, 1, 0); }}},
       {"arrange.phStyle=hair", {"Bold", [](const P& p) { playheadLook(p, p.hi, 2.4f, 0); }}},
       {"arrange.phStyle=glow", {"Glow", [](const P& p) { playheadLook(p, p.hi, 1.3f, 2); }}},
