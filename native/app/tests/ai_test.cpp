@@ -253,6 +253,17 @@ void skillsTest(const std::string& dir, const std::string& out) {
   auto ask = [&](const std::string& t) { a.send(t); r.waitJobs(60); return a.messages().empty() ? std::string() : a.messages().back().text; };
   auto reset = [&] { while (text(root()) != startText && r.app->arrangement()->undo()) {} a.clear(); };
 
+  {  // an effect added without a preset: lists and switches as in a new device, never just the first entry of each
+    Edit e(start);
+    auto p = [&](const char* type, const char* k) {
+      const std::string id = e.addFx(0, type, "", {});
+      Value v;
+      e.editFx(0, id, [&](Value& f) { v = f.get("p").get(k); });
+      return v;
+    };
+    check(text(p("trans", "bl")) == "true" && p("clip", "os").str() == "4x" && text(p("limit", "tp")) == "true" && p("deess", "mode").str() == "split", "an effect added by the assistant works as a new one does");
+  }
+
   // tools: one owner each, a good schema
   std::set<std::string> names;
   bool unique = true, shaped = true;

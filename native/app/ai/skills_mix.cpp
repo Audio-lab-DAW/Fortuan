@@ -206,7 +206,7 @@ std::string build(const std::string& id, const Job& j, Edit& e, std::string& err
   }
   if (id == "G5") { e.addFx(g, "sat", "", {{"d1", vNum(2)}, {"d2", rnd(6 * a, 2, 30)}, {"d3", rnd(5 * a, 2, 25)}, {"mix", vNum(45)}, {"out", vNum(0)}}); return "lows almost clean"; }
   if (id == "G6") { e.addFx(g, "clip", "", {{"gain", vNum(std::round(20 * a) / 10)}, {"knee", vNum(60)}}); return "peaks rounded"; }
-  if (id == "G8") { e.addFx(g, "ott", "", {{"depth", rnd(18 * a, 5, 40)}}); return "depth " + fmtNum(std::round(std::clamp(18 * a, 5., 40.))) + " %"; }
+  if (id == "G8") { e.addFx(g, "ott", "", {{"depth", rnd(18 * a, 5, 40)}, {"out", vNum(0)}}); return "depth " + fmtNum(std::round(std::clamp(18 * a, 5., 40.))) + " %"; }
   if (id == "G9") { e.addFx(g, "trans", "", {{"attack", rnd(-20 * a, -60, -5)}, {"sustain", vNum(0)}}, true); return "hits softer"; }
   if (id == "G10") { e.addFx(g, "reson", "", {{"depth", rnd(25 * a, 10, 60)}, {"mode", vStr("soft")}, {"lo", vNum(100)}, {"hi", vNum(12000)}}); return "soft mode"; }
   if (id == "G12") { e.addFx(g, "imager", "", {{"bmono", vBool(true)}, {"x1", vNum(120)}, {"w2", vNum(90)}, {"w3", vNum(105)}, {"w4", rnd(100 + 15 * a, 100, 140)}}); return "mono under 120 Hz"; }

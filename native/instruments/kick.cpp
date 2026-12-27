@@ -3,8 +3,11 @@
 // before it choked in 4 ms, key tracking (Key track on: the hit follows the note, C1 = 36 is the set pitch).
 // task NB (H20): Level glides on the sounding hit (5 ms); a sound knob turned while a hit sounds renders the new hit
 // and crossfades the sounding one into it at the same place (6 ms, at most every 25 ms while a knob keeps moving).
+// While the song plays the new hit is made beside the sound (aside.h: a two-second kick takes 12 ms, a block lasts 3); a note
+// that comes before it is done starts with the hit there is and goes over into the new one.
 // task NB (SND-8a, 8b): the hit is now kick_hit.h's second version (4x, ADAA drive, the "zap" click, drawn curves "pc"/"ac").
 #include <map>
+#include "../engine/core/aside.h"
 #include "hits.h"
 #include "inst_dsp.h"
 #include "instrument.h"
@@ -22,6 +25,8 @@ public:
             {"kt", "Key track", "on", 0, 1, 0, false}};
         return P;
     }
+    ~Kick() override { aside_.close(); }
+    void setLive(bool on) override { aside_.open(on); }
     void setText(const std::string& key, const std::string& v) override {
         if (key == "ctype") { ctype_ = v; dirty_ = true; }
     }
@@ -44,7 +49,8 @@ protected:
     void onAllOff() override { for (auto& x : hp_.v) if (x.on && !x.fade) { x.fade = x.fadeN = (int)(.005 * sr_); } }
     void renderSpan(float* L, float* R, int n) override {
         for (int i = 0; i < n; i++) L[i] = R[i] = 0;
-        if (morph_ && since_ >= (long)(.025 * sr_)) {
+        if (aside_.live()) follow();
+        else if (morph_ && since_ >= (long)(.025 * sr_)) {
             morph_ = false;
             if (hp_.active()) { hp_.morph(hitFor(p("kt") >= .5 ? pitch_ - 36 : 0), (int)(.006 * sr_)); since_ = 0; }
         }
@@ -62,8 +68,19 @@ private:
         return k;
     }
     void rebuild() { cache_.clear(); cache_[0] = renderKickHit(kp(), sr_, 0); dirty_ = false; }
+    struct Want { kick::KickParams k; double sr = 48000; int tr = 0; };
+    struct Made { Hit h; int tr = 0; };
+    // the song plays: the newest hit is taken when it is done, the next one asked for (at most every 25 ms)
+    void follow() {
+        const int tr = p("kt") >= .5 ? pitch_ - 36 : 0;
+        if (std::unique_ptr<Made> m = aside_.take()) {
+            cache_.clear(); cache_[m->tr] = m->h;
+            if (m->tr == tr) { if (hp_.active()) hp_.morph(m->h, (int)(.006 * sr_)); } else dirty_ = true;   // another key since: made again for it
+        }
+        if (dirty_ && since_ >= (long)(.025 * sr_) && aside_.ask([&](Want& w) { w.k = kp(); w.sr = sr_; w.tr = tr; })) { dirty_ = false; since_ = 0; }
+    }
     Hit hitFor(double tr) {
-        if (dirty_) { cache_.clear(); dirty_ = false; }   // settings moved one by one (automation): render on the next note
+        if (dirty_ && !aside_.live()) { cache_.clear(); dirty_ = false; }   // settings moved one by one (automation): render on the next note
         const int k = (int)tr;
         auto it = cache_.find(k);
         if (it != cache_.end()) return it->second;
@@ -78,6 +95,7 @@ private:
     long since_ = 1L << 30;
     dsp::Smooth gS_;
     HitPlayer hp_;
+    Slot<Want, Made> aside_{[](const Want& w) { return std::unique_ptr<Made>(new Made{renderKickHit(w.k, w.sr, w.tr), w.tr}); }};
 };
 
 REGISTER_AL_INSTRUMENT("kick", Kick);

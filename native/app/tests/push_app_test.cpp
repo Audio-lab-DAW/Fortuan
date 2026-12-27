@@ -320,6 +320,11 @@ int pushAppChecks(const std::string& out) {
   press(AddFx);
   press(p1::Select);
   check(S->trackValue(t).get("fx").size() == 1, "Add Effect puts an effect on it");
+  {
+    const fm::Value f = S->trackValue(t).get("fx").at(0);
+    const dev::DeviceDef* d = dev::Catalog::get().fx(std::string(f.get("type").str()));
+    check(d && fm::equal(f.get("p"), dev::newFx(*d, "x").get("p")), "set as one added on the screen");
+  }
   press(Row2 + 1);
   press(p1::Device);
   if (p->page() != Push1::Page::Device) press(p1::Device);

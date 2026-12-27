@@ -22,6 +22,8 @@
 #pragma once
 #include <cmath>
 #include <string>
+#include <cstdlib>
+#include <memory>
 #include <vector>
 #include "../../dsp/al_dsp.h"
 #include "device.h"
@@ -44,10 +46,12 @@ inline double pnum(const Params& p, const char* k, double d) { const JValue& x =
 
 // a plain stereo line with linear reads (cheap: the Vector Delay reads up to 64 heads a frame)
 struct Line {
-    std::vector<float> l, r; size_t M = 0;
-    bool ok() const { return !l.empty(); }
-    void alloc(size_t n) { size_t N = 8; while (N < n) N <<= 1; l.assign(N, 0.f); r.assign(N, 0.f); M = N - 1; }
-    double rd(const std::vector<float>& b, size_t w, double d) const {
+    struct Zero { void operator()(float* q) const { std::free(q); } };
+    std::unique_ptr<float[], Zero> l, r; size_t M = 0;
+    bool ok() const { return l && r; }
+    // calloc: the system hands out zeroed memory and counts a page only once it is written to, so a line nobody plays costs nothing
+    void alloc(size_t n) { size_t N = 8; while (N < n) N <<= 1; l.reset((float*)std::calloc(N, sizeof(float))); r.reset((float*)std::calloc(N, sizeof(float))); M = N - 1; }
+    double rd(const std::unique_ptr<float[], Zero>& b, size_t w, double d) const {
         double p = (double)w - d; const double Nn = (double)(M + 1); while (p < 0) p += Nn;
         const size_t i = (size_t)p; const double f = p - (double)i;
         const double a = b[i & M], c = b[(i + 1) & M]; return a + (c - a) * f;
@@ -138,7 +142,7 @@ struct VectorDelay : Processor {
     } s;
     struct V {
         double x = 0, y = 0, vx = 0, vy = 0, m = 1; bool on = false, live = false; double age = 0, life = 0, env = 0;
-        Line ln; size_t w = 0;
+        Line ln; size_t w = 0; bool rec = false;   // rec: the line takes in the sound, from its first particle on
         double ph = 0, wn = 2400; int bq = 0; double hd[2] = {0, 0}, ha[2] = {0, 0}, hb[2] = {0, 0}, hu[2] = {0, 0}, t[2] = {0, 0}, ds = 0;
         double dT = 0, aT = 0, gl = 0, gr = 0, tl = 0, tr = 0, fc = 7000;
         Svf f[2], fu[2]; DcBlock dc[2]; double dl[2] = {0, 0}, dh[2] = {0, 0};
@@ -152,6 +156,7 @@ struct VectorDelay : Processor {
     explicit VectorDelay(RenderContext& cx) : c(cx), sr(cx.sampleRate), wl(BLK), wr(BLK) {}
     bool runsOnSilence() const override { return true; }
     double tailSleepSec() const override { return 3 + (std::isfinite(s.time) ? std::min(std::max(s.time, 0.0), 4.0) : 4.0); }   // task NB 1.21: quiet 3 s past the delay time (at most 4 s)
+    void ready() override { for (V& u : v) u.ln.alloc((size_t)(sr * 4.4) + 64); }   // all sixteen, so that Particles never asks the system for memory while sound plays
     void set(const JValue& np) override { Processor::set(np); dirty = true; }
     static int tgOf(const std::string& k) { const char* T[] = {"off", "time", "pitch", "pan", "gain", "cut"}; for (int i = 0; i < 6; i++) if (k == T[i]) return i; return OFF; }
     void targets() {
@@ -188,9 +193,9 @@ struct VectorDelay : Processor {
         // what moves the particles: a change restarts them from the seed (as the web's save points do)
         const std::string key = std::to_string(q.seed) + "," + std::to_string(q.n) + "," + std::to_string(q.em) + "," + std::to_string(q.mass) + "," + std::to_string(q.rm) + "," + std::to_string(q.kick);
         if (key != motKey) { motKey = key; spawnAll(); }
-        for (int i = 0; i < NS; i++) if (!s.em && i < s.n && !v[i].ln.ok()) allocLine(v[i]);
+        for (int i = 0; i < NS; i++) if (!s.em && i < s.n && !v[i].rec) openLine(v[i]);
     }
-    void allocLine(V& u) { u.ln.alloc((size_t)(sr * 4.4) + 64); u.w = 0; }
+    void openLine(V& u) { if (!u.ln.ok()) u.ln.alloc((size_t)(sr * 4.4) + 64); u.rec = true; u.w = 0; }
     double rnd01() { return (rnd.next() + 1) * .5; }
     void launch(V& u, double x, double y, double ang, double spd) {
         u.x = x; u.y = y; u.vx = std::cos(ang) * spd; u.vy = std::sin(ang) * spd;
@@ -254,7 +259,7 @@ struct VectorDelay : Processor {
             if (rnd01() >= s.skip) for (int b = 0; b < s.burst; b++) {
                 int k = -1; for (int i = 0; i < s.n; i++) if (!v[i].live) { k = i; break; }
                 if (k < 0) { k = slot % s.n; slot++; }
-                V& u = v[k]; if (!u.ln.ok()) allocLine(u);
+                V& u = v[k]; if (!u.rec) openLine(u);
                 launch(u, s.ex, s.ey, s.ea + (rnd01() - .5) * s.ew, s.kick * 2.5 * (.6 + .4 * rnd01()));
                 u.live = true; u.age = 0; u.life = s.life;
             }
@@ -361,7 +366,7 @@ struct VectorDelay : Processor {
             double nt = 1; if (na > 1) { const double sp = std::min(1.0, (d1 - d0) / (d0 + 1) / .1); nt = std::pow((double)na, -(1 - .5 * sp)); }
             nrm = nrm < 0 ? nt : nrm + (nt - nrm) * .1;
             for (int j = 0; j < m; j++) wl[j] = wr[j] = 0;
-            for (int i = 0; i < NS; i++) { V& u = v[i]; if (!u.ln.ok()) continue; if (u.on) tap(u, L, R, i0, m); else feed(u, L, R, i0, m); }
+            for (int i = 0; i < NS; i++) { V& u = v[i]; if (!u.rec) continue; if (u.on) tap(u, L, R, i0, m); else feed(u, L, R, i0, m); }
             const double wg = s.wet * nrm;
             if (dry0 == s.dry && wet0 == s.wet) {
                 for (int j = 0; j < m; j++) {
