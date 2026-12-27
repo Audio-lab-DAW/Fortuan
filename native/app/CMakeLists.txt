@@ -215,7 +215,9 @@ if(NOT MSVC AND NOT CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
 endif()
 target_link_libraries(fn_core PUBLIC fn_shine)
 # QR Code generator (MIT, native/third_party/qrcodegen): the code a phone scans to be the microphone of room correction
-target_sources(fn_core PRIVATE ../third_party/qrcodegen/qrcodegen.cpp)
+if(NOT EMSCRIPTEN)  # it throws, which the web build can't
+  target_sources(fn_core PRIVATE ../third_party/qrcodegen/qrcodegen.cpp)
+endif()
 # FAAD2 2.11.4 (GPL-2.0-or-later, native/third_party/faad2): AAC sound of M4A files
 file(GLOB _faad_src ../third_party/faad2/libfaad/*.c)
 add_library(fn_faad STATIC ${_faad_src})

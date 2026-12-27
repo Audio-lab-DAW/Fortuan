@@ -7,7 +7,6 @@
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
 #include "clips/clips.h"
-#include "../third_party/qrcodegen/qrcodegen.hpp"
 #include "core/app_core.h"
 #include "core/phone_mic.h"
 #include "core/room_fix.h"
@@ -24,6 +23,10 @@
 #include "include/core/SkRRect.h"
 #include "include/effects/SkDashPathEffect.h"
 #include "rest/rest_util.h"
+#if !defined(__EMSCRIPTEN__)  // the web preview has no network of its own, so no phone either (PhoneMic::possible)
+#include "../third_party/qrcodegen/qrcodegen.hpp"
+#define FN_PHONE_CODE 1
+#endif
 
 namespace fn {
 using ui::fillP;
@@ -386,6 +389,7 @@ class MicTable : public ui::View {
   RoomFix& fR;
   int fHot = -1;
 };
+#if defined(FN_PHONE_CODE)
 // the code a phone scans: black on white in every theme, with the white rim cameras need
 class CodeView : public ui::View {
  public:
@@ -407,13 +411,16 @@ class CodeView : public ui::View {
  private:
   qrcodegen::QrCode fQ;
 };
+#endif
 // the small window with the code; it goes by itself once the phone is there
 class PhoneSheet : public rest::Sheet {
  public:
   static constexpr float kW = 300;
   explicit PhoneSheet(AppCore& a) : Sheet("Use your phone", kW), fA(a) {
     body->gap(12).alignItems(1);
+#if defined(FN_PHONE_CODE)
     body->add<CodeView>(a.room().phone()->address());
+#endif
     body->add<ui::Label>("1. Point phone camera at code\n2. Tap link\n3. Allow microphone", 2, ui::Label::Ink)->lines(3);
     fSay = body->add<ui::Label>("", 2, ui::Label::Lab);
     note->setHidden(true);
