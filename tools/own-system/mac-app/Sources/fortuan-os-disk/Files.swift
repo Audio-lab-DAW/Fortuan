@@ -70,12 +70,14 @@ private func places(_ p: Part) -> [String] {
   return (0..<Int(max(0, n))).compactMap { i in list.map { $0[i] } }.filter { let from = text($0.f_mntfromname); return from == "/dev/" + p.id || from.contains("://" + p.id + "/") }.map { text($0.f_mntonname) }
 }
 /// The kernel and diskutil both have to say that it is mounted nowhere: two drivers on one part would damage it.
-func isShut(_ p: Part) -> Bool {
-  guard places(p).isEmpty, let d = ask("/usr/sbin/diskutil", ["info", "-plist", p.id]), let i = (try? PropertyListSerialization.propertyList(from: d, options: [], format: nil)) as? [String: Any] else { return false }
-  return (i["MountPoint"] as? String ?? "").isEmpty
+func isShut(_ p: Part) -> Bool { places(p).isEmpty && !isMounted(p.id) }
+/// By diskutil; when it does not answer, it counts as mounted.
+func isMounted(_ id: String) -> Bool {
+  guard let d = ask("/usr/sbin/diskutil", ["info", "-plist", id]), let i = (try? PropertyListSerialization.propertyList(from: d, options: [], format: nil)) as? [String: Any] else { return true }
+  return !(i["MountPoint"] as? String ?? "").isEmpty
 }
 /// Spotlight or the Finder can hold a new part for a moment.
-private func shut(_ p: Part, force: Bool) -> Bool {
+func shut(_ p: Part, force: Bool) -> Bool {
   sync()
   for turn in 0..<9 {
     if isShut(p) { return true }

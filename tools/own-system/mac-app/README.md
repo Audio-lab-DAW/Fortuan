@@ -12,7 +12,7 @@ makes `Fortuan-OS-MacBook.pkg` from it.
 ## Rules
 
 1. What macOS does not say counts as no. Every refusal is in `Places.swift` and has a test.
-2. The MacBook's own disk is changed only by Apple's `diskutil apfs resizeContainer`: macOS gets smaller, new parts
+2. The MacBook's own disk is changed only by Apple's `diskutil`. To make room, `apfs resizeContainer`: macOS gets smaller, new parts
    appear behind it: `FORTUANMAC` (2 GB, the files of `Fortuan-OS-MacBook.zip`), `FORTUAN` (where Fortuan OS moves in at its
    first start) and, from 32 GB on, `FORTUANSWAP` (8 GB, files for both systems). No raw writing there, not the Mac's own
    start part (EFI), no start-up settings. macOS keeps 25 GB free. `fortuan/first.txt` is written last: without it nothing
@@ -23,7 +23,9 @@ makes `Fortuan-OS-MacBook.pkg` from it.
    format, Thunderbolt disks and sets of disks are refused.
 4. The disk program gets a plan number made from what the person saw. It makes the number again from the disks at that
    moment, with the number the kernel gave the disk when it was plugged in. One difference and nothing is changed.
-5. A stick gets its first megabyte last, after everything else was read back. A half-written stick does not look finished.
+5. "Remove Fortuan OS" takes away only parts whose kind and name both say that they are Fortuan's, one by one, found by their own
+   numbers, and never by force. Then macOS's part takes the room. One other part beside macOS, and it is not offered.
+6. A stick gets its first megabyte last, after everything else was read back. A half-written stick does not look finished.
 
 ## Checks
 

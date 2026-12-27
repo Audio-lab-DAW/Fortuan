@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tries fortuan-os-disk on disk images: a stand-in for the MacBook's own disk and a stand-in for a stick. Never a real disk:
 # the trial build refuses those. Needs a Mac and sudo; made for GitHub's Macs.
-#   [ONLY=beside|given|later|blank|more|cut|back|stick] [CUTS="0 0.7 2 5"] test/disk_images.sh [Fortuan-OS-MacBook.img.xz]      without a file a made-up image is used
+#   [ONLY=beside|given|later|blank|more|cut|room|back|stick] [CUTS="0 0.7 2 5"] test/disk_images.sh [Fortuan-OS-MacBook.img.xz]      without a file a made-up image is used
 set -uo pipefail
 cd "$(dirname "$0")/.."
 W=$(mktemp -d); FAILS=0; HELD=()
@@ -94,9 +94,11 @@ inside fill "$PART" "$ZIP" "$ZS" "$P" | tail -1; filled "$D"
 open_part "$D" FORTUAN; echo song >"$W/m/song.421"; shut_part
 has "files in Fortuan's part are not passed over" "$(inside fill "$PART" "$ZIP" "$ZS" "$P")" "There are files in the part"
 is "and the song stays" "$(open_part "$D" FORTUAN; cat "$W/m/song.421"; shut_part)" "song"
-# the way back, as the app tells it when making room stops halfway
-for s in $(diskutil list "$D" | awk '/FORTUAN/{print $NF}'); do sudo diskutil eraseVolume free free "$s" | tail -1; done
-sudo diskutil apfs resizeContainer "$C" 0 | tail -1
+# removing it before Fortuan OS has moved in
+P=$(inside plan remove "$D" 0); WAIT=$(table "$D")
+has "nor removed" "$(inside remove "$D" "$P" 2>&1)" "There are files in the part"; is "and nothing has changed" "$(table "$D")" "$WAIT"
+open_part "$D" FORTUAN; rm "$W/m/song.421"; shut_part
+OUT=$(inside remove "$D" "$P" 2>&1); echo "$OUT"; has "the room goes back" "$OUT" "100 DONE"
 is "the room can be given back" "$(table "$D")" "$B4"
 is "the song is still there" "$(shasum -a 256 </Volumes/Data/song.421)" "$WAS"
 drop "$D"
@@ -113,6 +115,19 @@ tail -2 "$W/k.txt"; has "stopping the program does not stop the work" "$(cat "$W
 is "the song is still there" "$(shasum -a 256 <"$V/song.421")" "$WAS"
 drop "$D"
 
+fi
+if [ "${ONLY:-room}" = room ]; then
+echo "== the room goes back while macOS uses its volumes"
+new room 80; diskutil partitionDisk "$D" GPT APFS "Macintosh HD" R >/dev/null; B4=$(table "$D"); C=${D}s2
+BOX=$(diskutil info -plist "$C" | plutil -extract APFSContainerReference raw -); diskutil apfs addVolume "$BOX" APFS Room >/dev/null
+dd if=/dev/urandom of=/Volumes/Room/song.421 bs=1m count=60 2>/dev/null; WAS=$(shasum -a 256 </Volumes/Room/song.421)
+sizes() { echo "      $(date +%T) part $(diskutil info -plist "$C" | plutil -extract Size raw -), container $(diskutil apfs list -plist "$BOX" | plutil -extract Containers.0.CapacityCeiling raw -), volume $(df -k /Volumes/Room | awk 'NR==2{print $2 * 1024}')"; }
+for turn in 1 2 3; do  # macOS does it right only sometimes: more than once
+  sudo diskutil apfs resizeContainer "$C" 50g FAT32 FORTUANMAC 2g FAT32 FORTUAN 0b | tail -1; sizes
+  P=$(inside plan remove "$D" 0); OUT=$(inside remove "$D" "$P" 2>&1); grep "^[0-9]* \|^Growing\|rror\|did not" <<<"$OUT"; sizes
+  has "the room goes back, turn $turn" "$OUT" "100 DONE"; is "as before" "$(table "$D")" "$B4"
+done
+is "the song is still there" "$(shasum -a 256 </Volumes/Room/song.421)" "$WAS"; drop "$D"
 fi
 attach_raw() {  # name: in blocks of 4096 bytes, as the MacBook's own disk
   D=$(hdiutil attach -nomount -blocksize 4096 -imagekey diskimage-class=CRawDiskImage "$W/$1.raw" | awk 'NR==1{print $1}'); D=${D#/dev/}; HELD+=("$D")
@@ -166,6 +181,11 @@ diskutil info "${D}s3" | grep "Partition UUID"; echo "(the number of the old par
 diskutil list "$D"; table "$D"; good
 has "a second start can put the files in again" "$(inside look)" "Room for Fortuan"
 PART=$(diskutil list "$D" | awk '/FORTUAN /{print $NF}'); inside fill "$PART" "$ZIP" "$ZS" "$(inside plan part "$PART" 0)" | tail -1; good
+# and taken off again: macOS gets the part that was made by hand as well
+has "it is removed again" "$(inside remove "$D" "$(inside plan remove "$D" 0)" 2>&1)" "100 DONE"; diskutil list "$D"
+is "only macOS and the start part are left" "$(diskutil list -plist "$D" | plutil -extract AllDisksAndPartitions.0.Partitions raw -)" 2
+is "the song is still there" "$(shasum -a 256 <"$V/song.421")" "$WAS"
+has "macOS's part is sound" "$(sudo diskutil verifyVolume "$BOX" 2>&1)" "appears to be OK\|exit code is 0"
 drop "$D"
 
 fi
@@ -270,9 +290,29 @@ mkfile -n 60g "$W/raw.img"; raw() { D=$(hdiutil attach -nomount -imagekey diskim
 raw; diskutil partitionDisk "$D" GPT APFS "Macintosh HD" R >/dev/null; B4=$(table "$D")
 sudo diskutil apfs resizeContainer "${D}s2" 20g FAT32 FORTUANMAC 2g FAT32 FORTUAN 23g ExFAT FORTUANSWAP 0b | tail -1; drop "$D"
 sgdisk -t 3:EF00 -c 3:FORTUAN-START -t 4:8300 -c 4:Fortuan "$W/raw.img" | tail -1; raw; diskutil list "$D"
-for s in 3 4 5; do sudo diskutil eraseVolume free free "${D}s$s" | tail -1; done
-sudo diskutil apfs resizeContainer "${D}s2" 0 | tail -1
-is "the room can be given back" "$(table "$D")" "$B4"; drop "$D"
+inside look; P=$(inside plan remove "$D" 0) && ok "a plan" || no "a plan: $P"
+has "a wrong plan is refused" "$(inside remove "$D" 0123456789abcdef01234567 2>&1)" "has changed since"
+diskutil mount "${D}s5"; X=$(diskutil info -plist "${D}s5" | plutil -extract MountPoint raw -); [ -d "$X" ] && exec 7>"$X/open.txt" || no "the shared part is open"; WAS=$(table "$D")
+has "the real program refuses the disk image" "$(sudo "$R" remove "$D" "$P" 2>&1)" "NO:"
+is "and nothing has changed" "$(table "$D")" "$WAS"
+OUT=$(inside remove "$D" "$P" 2>&1); echo "$OUT"
+has "a file that is open is not lost" "$OUT" "is open. Close it"; [ -e "$X/open.txt" ] && ok "it is still there" || no "it is still there"
+exec 7>&-; inside look | grep -A9 remove
+P=$(inside plan remove "$D" 0); OUT=$(inside remove "$D" "$P" 2>&1); echo "$OUT"; has "Fortuan OS is removed" "$OUT" "100 DONE"
+is "the list of parts is as before Fortuan OS" "$(table "$D")" "$B4"
+C=$(diskutil info -plist "${D}s2" | plutil -extract APFSContainerReference raw -); echo "macOS's container: $C"
+has "macOS's part is sound" "$(sudo diskutil verifyVolume "$C" 2>&1)" "appears to be OK\|exit code is 0"
+echo "== and room that was left over"
+sudo diskutil apfs resizeContainer "${D}s2" 30g | tail -1
+P=$(inside plan remove "$D" 0); has "it goes back too" "$(inside remove "$D" "$P" 2>&1)" "100 DONE"; is "as before" "$(table "$D")" "$B4"
+echo "== and when only the part has grown, not the container in it"
+END=$(sgdisk -i 2 "$W/raw.img" | awk '/^Last sector/{print $3}'); sudo diskutil apfs resizeContainer "${D}s2" 30g | tail -1; drop "$D"
+at() { sgdisk -i 2 "$W/raw.img" | sed -n "s/^$1: \([^ ]*\).*/\1/p"; }; S=$(at "First sector"); K=$(at "Partition GUID code"); U=$(at "Partition unique GUID")
+sgdisk -a 1 -d 2 -n "2:$S:$END" -t "2:$K" -u "2:$U" "$W/raw.img" | tail -1; raw; sleep 5; diskutil list "$D"
+room() { diskutil apfs list -plist "$(diskutil info -plist "${D}s2" | plutil -extract APFSContainerReference raw -)" | plutil -extract Containers.0.CapacityCeiling raw -; }
+WAS=$(room); P=$(inside plan remove "$D" 0) && ok "it is offered" || no "it is offered: $P"; OUT=$(inside remove "$D" "$P" 2>&1); grep "^[0-9]* \|^Growing\|rror\|did not" <<<"$OUT"; echo "      container: $WAS, now $(room)"
+has "the container grows too" "$OUT" "100 DONE"; is "the list of parts is as before" "$(table "$D" | awk '$3==2')" "$(awk '$3==2' <<<"$B4")"
+has "macOS's part is sound" "$(sudo diskutil verifyVolume "$(diskutil info -plist "${D}s2" | plutil -extract APFSContainerReference raw -)" 2>&1)" "appears to be OK\|exit code is 0"; drop "$D"
 fi
 if [ "${ONLY:-stick}" = stick ]; then
 echo "== a stick"
@@ -305,7 +345,7 @@ if sudo cmp -n "$BYTES" "/dev/r$D" "$RAW"; then ok "every byte is the image's"; 
 drop "$D"
 
 echo "== a stick with APFS on it, macOS holds on to those"
-for turn in 1 2 3; do
+for turn in 1 2 3 4 5 6; do
 new "apfs$turn" 8; diskutil partitionDisk "$D" GPT APFS PHOTOS R >/dev/null; P=$(stick plan "$K" "$D" 0)
 has "written over APFS, turn $turn" "$(stick write "$D" "$IMG" "$SHA" "$P" 2>&1 | grep -v " Writing\| Reading")" "100 DONE"
 drop "$D"
@@ -322,7 +362,7 @@ new pull 8; diskutil partitionDisk "$D" GPT ExFAT PHOTOS R >/dev/null; P=$(stick
 (sudo env TRIAL_DISK="$D" TRIAL_SLOW=1 "$T" write "$D" "$IMG" "$SHA" "$P" >"$W/p.txt" 2>&1) &
 for _ in $(seq 6000); do grep -q "NO:\|Erasing\|Writing Fortuan OS" "$W/p.txt" && break; sleep 0.05; done; sleep 2
 # macOS does not detach an image that a program writes to, so the process that serves it is stopped: the disk is gone at once
-sudo kill -9 "$(hdiutil info | awk -v d="/dev/$D" '/^process ID/{p=$NF} $1==d{print p; exit}')"; wait
+stop_image "$D"; wait
 tail -2 "$W/p.txt"
 if grep -q DONE "$W/p.txt"; then no "it was done before it could be pulled"; else has "pulling it is said" "$(cat "$W/p.txt")" "NO:"
   D=$(hdiutil attach -nomount "$W/pull.sparseimage" | awk 'NR==1{print $1}'); D=${D#/dev/}; HELD+=("$D")

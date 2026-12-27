@@ -78,13 +78,13 @@ final class PlacesTests: XCTestCase {
   func testThePartOfBefore() {
     var i = macbook()
     i.disks[0].parts.append(Part(id: "disk0s3", content: "Microsoft Basic Data", name: "FORTUAN", size: 60 * gigabyte, uuid: "F"))
-    XCTAssertEqual(places(i).map { $0.kind }, [.beside, .part]); XCTAssertNil(places(i)[1].no); XCTAssertNotNil(places(i)[0].no)
+    XCTAssertEqual(places(i).map { $0.kind }, [.beside, .part, .remove]); XCTAssertNil(places(i)[1].no); XCTAssertNotNil(places(i)[0].no)
     for small in [11, 14] as [Int64] { i.disks[0].parts[2].size = small * gigabyte; XCTAssertTrue(places(i)[1].no!.hasPrefix("Too small")) }
     i.disks[0].parts[2].size = 60 * gigabyte; i.disks[0].parts[2].content = "Apple_HFS"; XCTAssertEqual(places(i)[1].no, "This part has another format.")
     i.disks[0].parts[2].content = "Microsoft Basic Data"
     // with the small part: Fortuan OS can go in, as often as needed
     i.disks[0].parts.insert(Part(id: "disk0s4", content: "Microsoft Basic Data", name: "FORTUANMAC", size: 2 * gigabyte, uuid: "S"), at: 2)
-    XCTAssertEqual(places(i).filter { $0.no == nil }.map { $0.target }, ["disk0s3"])
+    XCTAssertEqual(places(i).filter { $0.no == nil }.map { $0.target }, ["disk0s3", "disk0"])  // and it can be removed
     for change in [{ $0.model = "MacBookPro15,1" }, { $0.onCharger = false }, { $0.backupRunning = nil }, { $0.disks[0].parts[2].content = "EFI" }, { $0.disks[0].parts[2].size = 60 * gigabyte }, { $0.disks[0].parts[2].uuid = "" },
                    { $0.disks[0].parts[3].content = "Linux Filesystem" }, { $0.disks[0].parts[3].size = 11 * gigabyte }, { $0.disks[0].parts.append($0.disks[0].parts[3]) }, { $0.disks[0].isInside = false }] as [(inout Inventory) -> Void] {
       var j = i; change(&j); XCTAssertFalse(places(j).contains { $0.kind == .part && $0.no == nil })
@@ -185,7 +185,7 @@ final class PlacesTests: XCTestCase {
     var kept = good; kept.disks[0].parts[2].uuid = i.disks[0].parts[2].uuid  // macOS keeps the old part's number for the first new one
     XCTAssertEqual(splitProblems(before: i, after: kept, p), [])
     kept.disks[0].parts[3].uuid = kept.disks[0].parts[2].uuid; XCTAssertNotEqual(splitProblems(before: i, after: kept, p), [])
-    XCTAssertEqual(places(good).filter { $0.no == nil }.map { $0.name }, ["Room for Fortuan"])  // a second start goes on
+    XCTAssertEqual(places(good).filter { $0.no == nil }.map { $0.name }, ["Room for Fortuan", "Remove Fortuan OS"])  // a second start goes on
     let wrong: [(inout Inventory) -> Void] = [
       { $0 = i }, { $0.disks[0].parts[0].size += 512 }, { $0.disks[0].parts.remove(at: 0) }, { $0.disks[0].parts[1].size -= 4096 }, { $0.disks[0].parts[1].uuid = "B" }, { $0.disks[0].parts[1].id = "disk0s9" },
       { $0.disks[0].parts.removeLast() }, { $0.disks[0].parts[2].content = "EFI" }, { $0.disks[0].parts[3].uuid = "" }, { $0.disks[0].parts[3].size -= 5 * gigabyte }, { $0.disks[0].parts[3].uuid = "F" },
@@ -288,5 +288,61 @@ final class PlacesTests: XCTestCase {
       ]
       for (n, w) in wrong.enumerated() { var j = good; w(&j); XCTAssertNotEqual(besideProblems(before: i, after: j, p, size: size), [], "\(n)") }
     }
+  }
+
+  /// The MacBook with Fortuan OS on it, as its installer leaves the parts.
+  func livedIn() -> Inventory {
+    var i = macbook(); i.disks[0].parts[1].size -= 64 * gigabyte; i.containers[0].size -= 64 * gigabyte
+    i.disks[0].parts += [Part(id: "disk0s3", content: "EFI", name: "FORTUANMAC", size: 2 * gigabyte, uuid: "S", label: "FORTUAN-START"),
+      Part(id: "disk0s4", content: "Linux Filesystem", name: "", size: 54 * gigabyte, uuid: "F", label: "Fortuan"),
+      Part(id: "disk0s5", content: "Microsoft Basic Data", name: "FORTUANSWAP", size: 8 * gigabyte, uuid: "W")]
+    return i
+  }
+  func remove(_ i: Inventory) -> Place? { places(i).first { $0.kind == .remove } }
+
+  func testRemovingIsOfferedOnlyForFortuansOwnParts() {
+    XCTAssertNil(remove(macbook()))
+    var i = livedIn()
+    XCTAssertNotNil(beside(i).no)
+    XCTAssertNil(remove(i)?.no); XCTAssertEqual(remove(i)?.note, "Gives 64 GB back to macOS")
+    XCTAssertEqual(remove(i)?.loses, ["FORTUANMAC", "Fortuan OS with its songs and settings", "the shared folder FORTUANSWAP"])
+    XCTAssertEqual(fortuanParts(i.disks[0]).map { $0.id }, ["disk0s3", "disk0s4", "disk0s5"])
+    // never the Mac's own start part, whatever it is called, and never macOS's
+    i.disks[0].parts[0].label = "FORTUAN-START"; i.disks[0].parts[1].name = "FORTUAN"; i.disks[0].parts[1].label = "Fortuan"
+    XCTAssertEqual(fortuanParts(i.disks[0]).map { $0.id }, ["disk0s3", "disk0s4", "disk0s5"])
+    func check(_ what: String, _ change: (inout Inventory) -> Void) { var j = livedIn(); change(&j); XCTAssertNotNil(remove(j)?.no, what) }
+    check("another Linux") { $0.disks[0].parts[3].label = "Ubuntu" }
+    check("a Linux part without a name") { $0.disks[0].parts[3].label = "" }
+    check("another start part") { $0.disks[0].parts[2].label = "EFI System Partition" }
+    check("Windows too") { $0.disks[0].parts.append(Part(id: "disk0s6", content: "Microsoft Basic Data", name: "BOOTCAMP", size: 60 * gigabyte, uuid: "B")) }
+    check("a second macOS") { $0.disks[0].parts.append(Part(id: "disk0s6", content: "Apple_APFS", name: "", size: 60 * gigabyte, uuid: "B")) }
+    check("no number") { $0.disks[0].parts[3].uuid = "" }
+    check("no charger") { $0.onCharger = false }
+    check("a backup is running") { $0.backupRunning = true }
+    check("FileVault is working") { $0.encrypting = nil }
+    // macOS on an outside disk, or a failing disk: not offered at all
+    i = livedIn(); i.disks[0].isInside = false; XCTAssertNil(remove(i))
+    i = livedIn(); i.disks[0].isFailing = true; XCTAssertNil(remove(i))
+    // stopped after all parts were gone: only the room is left
+    i = livedIn(); i.disks[0].parts.removeLast(3); XCTAssertNil(remove(i)?.no); XCTAssertEqual(remove(i)?.loses, []); XCTAssertEqual(remove(i)?.name, "Unused room beside macOS")
+    // or the list of parts was changed and macOS did not grow into it
+    i = macbook(); i.containers[0].size -= 64 * gigabyte; XCTAssertNil(remove(i)?.no); XCTAssertEqual(remove(i)?.note, "Gives 64 GB back to macOS")
+    // the plan sees another name in the list of parts
+    i = livedIn(); let one = remove(i)!, was = seal(i, one, size: 0); i.disks[0].parts[2].label = "x"; XCTAssertNotEqual(was, seal(i, one, size: 0))
+  }
+
+  func testLookingWhileRemoving() {
+    let b = livedIn(), p = remove(b)!
+    var i = b; i.disks[0].parts.remove(at: 2)
+    XCTAssertEqual(removeProblems(before: b, after: i, p, grown: false), [])
+    XCTAssertNotEqual(removeProblems(before: b, after: i, p, grown: true), [])  // two are left, and the room
+    i.disks[0].parts.removeLast(2); XCTAssertEqual(removeProblems(before: b, after: i, p, grown: false), [])
+    XCTAssertEqual(removeProblems(before: b, after: i, p, grown: true), ["macOS did not take all of the room."])
+    XCTAssertEqual(removeProblems(before: b, after: macbook(), p, grown: true), [])
+    XCTAssertNotEqual(removeProblems(before: b, after: macbook(), p, grown: false), [])  // not before its time
+    i = macbook(); i.disks[0].parts.remove(at: 0); XCTAssertNotEqual(removeProblems(before: b, after: i, p, grown: true), [])
+    i = macbook(); i.containers[0].volumes.removeLast(); XCTAssertNotEqual(removeProblems(before: b, after: i, p, grown: true), [])
+    i = macbook(); i.containers[0].size -= 64 * gigabyte; XCTAssertEqual(removeProblems(before: b, after: i, p, grown: true), ["macOS did not take all of the room."])
+    i = macbook(); i.disks[0].plugged = 9; XCTAssertNotEqual(removeProblems(before: b, after: i, p, grown: true), [])
   }
 }

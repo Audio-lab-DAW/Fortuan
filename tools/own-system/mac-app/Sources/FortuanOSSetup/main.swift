@@ -18,10 +18,11 @@ struct Push: ButtonStyle {
   }
 }
 
+extension Place { var row: String { kind.rawValue + target } }
 struct Row: View {
   let place: Place, on: Bool, tap: () -> Void
-  var icon: String { [.beside: "laptopcomputer", .part: "square.split.2x1", .disk: "externaldrive.fill", .stick: "mediastick"][place.kind]! }
-  var tint: Color { [.beside: Color(red: 0.18, green: 0.48, blue: 1), .part: Color(red: 0.6, green: 0.36, blue: 0.96), .disk: Color(red: 0.95, green: 0.6, blue: 0.2), .stick: Color(red: 0.25, green: 0.75, blue: 0.5)][place.kind]! }
+  var icon: String { [.beside: "laptopcomputer", .part: "square.split.2x1", .disk: "externaldrive.fill", .stick: "mediastick", .remove: "trash.fill"][place.kind]! }
+  var tint: Color { [.beside: Color(red: 0.18, green: 0.48, blue: 1), .part: Color(red: 0.6, green: 0.36, blue: 0.96), .disk: Color(red: 0.95, green: 0.6, blue: 0.2), .stick: Color(red: 0.25, green: 0.75, blue: 0.5), .remove: Color(red: 0.9, green: 0.3, blue: 0.3)][place.kind]! }
   var body: some View {
     Button(action: tap) {
       HStack(spacing: 12) {
@@ -97,9 +98,9 @@ struct Window: View {
     case .place:
       VStack(alignment: .leading, spacing: 8) {
         title("Where should Fortuan OS go?")
-        ForEach(w.places, id: \.target) { p in Row(place: p, on: w.chosen == p) { w.choose(p) } }
+        ForEach(w.places, id: \.row) { p in Row(place: p, on: w.chosen == p) { w.choose(p) } }
         ForEach(w.places.compactMap { $0.no }.filter { $0.contains(backWords) }, id: \.self) { words($0) }  // to be copied, not typed
-        if w.places.count == 1 { words("Plug in a USB stick or an outside disk to see it here.") }
+        if !w.places.contains(where: { $0.kind == .stick || $0.kind == .disk }) { words("Plug in a USB stick or an outside disk to see it here.") }
       }
     case .room:
       VStack(alignment: .leading, spacing: 0) {
@@ -117,7 +118,13 @@ struct Window: View {
       }
     case .ready:
       VStack(alignment: .leading, spacing: 0) {
-        title(w.wipes ? "Erase \(w.chosen?.name ?? "")?" : "Ready")
+        title(w.wipes ? "Erase \(w.chosen?.name ?? "")?" : w.removes ? "\(w.chosen?.loses.isEmpty == false ? "Remove Fortuan OS" : "Give the room back")?" : "Ready")
+        if w.removes {
+          if let l = w.chosen?.loses, !l.isEmpty { words("This is deleted: \(l.joined(separator: ", ")). Copy what you want to keep first.") }
+          line("Stays as it is: macOS and your files in it", true)
+          Toggle(w.chosen?.loses.isEmpty == false ? "Remove Fortuan OS and everything in it" : "Give the room to macOS", isOn: $w.erase).font(.system(size: 13)).padding(.vertical, 8)
+          words("This can take some minutes. Keep the charger in.")
+        } else
         if w.wipes {
           words("Everything on it is deleted" + ((w.chosen?.loses.isEmpty ?? true) ? "." : ": \(w.chosen!.loses.joined(separator: ", ")).") + " This Mac's own disk is not touched.")
           Toggle("Erase \(w.chosen?.name ?? ""), \(w.chosen?.note.components(separatedBy: ", ").dropFirst().first ?? "")", isOn: $w.erase).font(.system(size: 13))
@@ -131,11 +138,11 @@ struct Window: View {
       }
     case .work:
       VStack(alignment: .leading, spacing: 0) {
-        title(w.failed == nil ? "Installing" : "It stopped")
+        title(w.failed != nil ? "It stopped" : w.removes ? "Removing" : "Installing")
         if let f = w.failed { words(f) } else {
           ProgressView(value: min(1, w.part)).tint(accent)
           words(w.step).padding(.top, 8)
-          words("Do not unplug anything.")
+          words(w.removes ? "Keep the charger in." : "Do not unplug anything.")
         }
       }
     case .done:
@@ -144,6 +151,10 @@ struct Window: View {
           title("\(w.chosen?.kind == .stick ? "The stick" : "The disk") is ready")
           words("Plug it into the MacBook, restart and hold Option until you see the disks. Choose Fortuan.")
           words("Without it, the MacBook starts macOS as always.")
+        } else if w.removes {
+          title("Done")
+          words("macOS has the room again.")
+          words("If the Mac starts slowly now, choose macOS in System Settings, Startup Disk.")
         } else {
           title("Restart the MacBook")
           words("Hold Option until you see the disks. Choose EFI Boot. Fortuan OS finishes by itself.")
@@ -165,7 +176,7 @@ struct Window: View {
     default:
       if w.page == .checks || w.page == .place { Button("Look Again") { w.look() }.buttonStyle(Push()).disabled(w.reading) }
       if w.page != .welcome { Button("Back") { w.move(-1) }.buttonStyle(Push()) }
-      if w.page == .ready { Button("Install") { w.start() }.buttonStyle(Push(main: true)).disabled(!w.canGo) }
+      if w.page == .ready { Button(w.removes ? "Remove" : "Install") { w.start() }.buttonStyle(Push(main: true)).disabled(!w.canGo) }
       else { Button("Continue") { w.move(1) }.buttonStyle(Push(main: true)).disabled(!w.canGo).keyboardShortcut(.defaultAction) }
     }
   }
