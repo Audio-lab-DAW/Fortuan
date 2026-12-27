@@ -50,7 +50,7 @@ struct SwipeReader::In {
   std::function<void(const Swipe&)> got;
   Display* d = nullptr;
   int op = 0, stop[2] = {-1, -1};
-  bool mine = false;
+  bool mine = false, gone = false;  // gone: the X server ended
   std::thread th;
 
   void grab() {
@@ -77,7 +77,7 @@ struct SwipeReader::In {
     Swipe s{Swipe::Move};
     bool moved = false;  // several moves that wait already are one
     const auto flush = [&] { if (moved) got(s); moved = false; s = {Swipe::Move}; };
-    while (XPending(d)) {
+    while (!gone && XPending(d)) {
       XEvent e;
       XNextEvent(d, &e);
       if (e.type == MappingNotify) { XRefreshKeyboardMapping(&e.xmapping); continue; }
@@ -110,10 +110,13 @@ struct SwipeReader::In {
     flush();
   }
   void run() {
+    // the end of the X server is for the main thread to see: Xlib's own answer would end the app from in here
+    XSetIOErrorExitHandler(d, [](Display*, void* u) { *static_cast<bool*>(u) = true; }, &gone);
     grab();
     XFlush(d);
     for (;;) {
       read();
+      if (gone) return;
       pollfd p[2] = {{ConnectionNumber(d), POLLIN, 0}, {stop[0], POLLIN, 0}};
       if (poll(p, 2, -1) < 0) continue;
       if (p[1].revents || (p[0].revents & (POLLERR | POLLHUP))) return;
