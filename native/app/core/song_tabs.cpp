@@ -9,6 +9,7 @@
 #include <set>
 
 #include "clips/clips.h"
+#include "cloud/cloud.h"
 #include "core/app_core.h"
 #include "core/set_list.h"
 #include "core/templates.h"
@@ -51,6 +52,11 @@ void AppCore::showTabs() {
     const SongTab& t = fTabs[i];
     song::Song* s = (int)i == fTab ? fArr->song() : t.song.get();
     v.push_back({s ? s->name : t.name, s ? s->dirty() : t.dirty});
+    const std::string& path = s ? s->path : t.path;
+    if (fCloud && fCloud->on() && !path.empty()) {
+      v.back().cloud = (int)fCloud->sign(path);
+      v.back().cloudText = fCloud->signText(path);
+    }
   }
   fArr->setTabs(v, fTab);
   if (fSet) fSet->screenChanged();
@@ -483,6 +489,7 @@ void AppCore::tabMenu(int i, float x, float y) {
                                  {"Collect all samples", on([this] { collectSamples(); })},
                                  {"Save a copy with all samples…", on([this] { saveACopy(); })},
                                  {"Find missing samples…", on([this] { findMissing(); })},
+                                 {"Cloud…", run("cloud.open")},
                                  open,
                                  {"-"},
                                  {"Rename…", [this, i] { renameTab(i); }},
@@ -505,6 +512,7 @@ void AppCore::tabMenu(int i, float x, float y) {
       {"Save a copy as…", "a separate .421; you keep working on this one"},
       {"Save project to templates…", "keep this setup to start new projects from; it shows under Templates"},
       {"Open a backup…", "an earlier save of this song"},
+      {"Cloud…", "this song on your other computers, without an account"},
       {"Song info…", "title, artist, key, tags, notes and a cover picture"},
       {"Check file…", "read every part of the song file and check it"},
       {"Collect all samples", "everything inside the song file, so it can be sent"},
@@ -521,6 +529,7 @@ void AppCore::wireTabs() {
     if (a == A::Pick) switchTab(i);
     else if (a == A::Close) closeTab(i);
     else if (a == A::Rename) renameTab(i);
+    else if (a == A::Cloud) fFrame->cmds.run("cloud.open");
     else if (a == A::Menu) tabMenu(i, at.x(), at.y());
     else if (a == A::Move) moveTab(i, to);
   };

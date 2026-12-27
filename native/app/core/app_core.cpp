@@ -7,6 +7,7 @@
 #include "arrange/settings_mark.h"
 #include "arrange/warp_bar.h"
 #include "arrange/loop_hand.h"
+#include "cloud/cloud.h"
 #include "core/app_core.h"
 #include "core/desktops.h"
 #include "core/preset_sounds.h"
@@ -1089,6 +1090,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   rest::install(*this);              // task NGP7: the features behind the last parity commands (rest/)
   lessons::install(*this);           // task NGP4: Lessons (help.lessons, lm.*)
   feedback::install(*this);          // the Feedback window (help.feedback, help.report)
+  wireCloud();                       // the user's own cloud (cloud.open)
   tips::install(*this);              // the Tips window (help.tips)
   tpl::install(*this);               // templates, New song (core/templates.cpp)
   wireClipDock();
@@ -1650,6 +1652,7 @@ AppCore::~AppCore() {
   fDevices->clearDrawers();
   fDevices->browserHome();  // out of its own window: the windows go below
   dropBrowserStash();
+  dropCloud();
   dropBrowserSplice();
   dropBrowserFiles();
   fDevices->browser()->dropSamplesView();
@@ -1700,6 +1703,7 @@ void AppCore::timeUp() {
   energyLater();
   if (fDecks) fDecks->timeUp();
   if (fFiles2) fFiles2->hearLater();
+  cloudTimeUp();
 }
 
 void AppCore::appShown(bool shown) {
@@ -1710,6 +1714,7 @@ void AppCore::appShown(bool shown) {
   if (shown && fComfort) readPower();
   if (shown && fComfort) { fComfort->input(); fComfort->apply("comfort.night"); }  // the computer may have slept past the hour
   applyRates();
+  cloudShown(shown);
   if (shown && fDecks) fDecks->front();
   if (!shown) songTick(true);
   else if (!fStartup) fFrame->checkUpdatesQuietly();  // (before the first frame the start itself looks, once the splash is gone)
@@ -2043,6 +2048,7 @@ void AppCore::engineReady() {
   placesPump();  // a folder is read, a song's tracks are known
   splicePump();  // Splice answered
   if (fRoom) fRoom->pump();  // a phone as microphone
+  cloudPump();   // a song was sent, or one came
 }
 
 void AppCore::noteAwake() {

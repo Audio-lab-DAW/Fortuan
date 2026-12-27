@@ -46,6 +46,9 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Open Ableton Live Set… |  | `file.importAbleton` |
 | Send bundle and notes per bar |  | `file.bundle` |
 | Sign the files I save (on or off) |  | `share.sign` |
+| Cloud… |  | `cloud.open` |
+| Send to cloud now |  | `cloud.sendNow` |
+| Keep song out of cloud |  | `cloud.keepOut` |
 | Save as template… |  | `project.saveTemplate` |
 | New song |  | `project.newDefault` |
 | Export settings… |  | `settings.export` |
@@ -905,4 +908,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-821 commands.
+824 commands.

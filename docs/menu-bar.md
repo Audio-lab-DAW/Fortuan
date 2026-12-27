@@ -16,6 +16,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Save (Ctrl+S) `project.save`
 - Save As… (Ctrl+Shift+S) `file.saveAs`
 - Save a Copy… `project.saveCopy`
+- Cloud… `cloud.open`
 - Save as Template… `project.saveTemplate`
 
 - Import
@@ -84,6 +85,8 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - 16 Pieces `clip.chop16`
 - Join Clips and Fill Gaps (Ctrl+J) `clip.glue`
 - Bounce (Ctrl+B) `edit.bounce`
+- Bounce Options… `clip.bounce`
+- Turn Clip Around `clip.turn`
 
 - Song Key… `song.key`
 - Time
@@ -275,7 +278,6 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Slice… `smp.slice`
   - Slice to Drum Pads `clip.toDrumPads`
   - Consolidate… `clip.consolidate`
-  - Bounce in Place… `clip.bounce`
   - Split into Stems… `audio.splitStems`
   - Sing with Another Voice… `audio.voiceAi`
 - Notes

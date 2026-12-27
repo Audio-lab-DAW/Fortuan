@@ -20,6 +20,7 @@
 #include "core/pointers.h"
 #include "core/note_name.h"
 #include "devices/catalog.h"
+#include "cloud/cloud.h"
 #include "core/app_core.h"
 #include "core/ui/materials.h"
 #include "core/ui/glass_windows.h"
@@ -805,6 +806,7 @@ void AppCore::wireSettings() {
   };
   song::Song::afterSave = [this](const song::Song& s) {
     dropKept(s);  // the song's own file is newer now
+    if (fCloud) fCloud->saved(s.path);
     if (fFrame->prefs.flag("project.pngNext"))
       for (auto& [n, png] : files::songPreviews(s, fHost.fontMgr()))
         if (n == "preview/wide.png") frame::writeFileAtomic(str(u8(s.path).replace_extension(".png")), png);
