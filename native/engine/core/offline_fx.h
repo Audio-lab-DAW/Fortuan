@@ -22,7 +22,7 @@ inline int fxLateFrames(const std::string& type, const Processor& d, double sr) 
     int own = 0;
     if (type == "comp" || type == "ott" || type == "mband" || type == "crk") own = meter("latency");
     // the Pro EQ counts its linear phase itself
-    else if (type == "reson" || type == "pshift" || type == "pcorr") own = 2048;
+    else if (type == "reson" || type == "pshift" || type == "pcorr") own = d.lookAhead();
     else if (type == "voice") own = (int)vox::Voice::latOf(sr, p.orStr("rg", "n"));
     else if (type == "snps") own = snps::Device::latencyAt(sr);
     else if (type == "limit") {

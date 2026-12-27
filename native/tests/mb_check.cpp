@@ -64,6 +64,16 @@ int main() {
     run<mb::Ott>("{\"depth\":100,\"time\":10,\"up\":100,\"down\":100,\"lo\":12,\"mid\":12,\"hi\":12,\"out\":12}", L, R, nz, 128);
     double pk = 0; for (float v : L) pk = std::max(pk, (double)std::fabs(v));
     check("ott_all_max_on_full_noise_bounded (peak)", finite(L) && pk < 40, pk);
+    // half of Depth: the dry sound is turned in phase as the bands are, so nothing cancels where they meet
+    for (double f : {120.0, 2500.0}) {
+        std::vector<float> t2(tone.size()); for (size_t i = 0; i < t2.size(); i++) t2[i] = (float)(0.03 * std::sin(2 * M_PI * f * i / SR));
+        run<mb::Ott>("{\"depth\":50,\"up\":0,\"down\":0,\"out\":0}", L, R, t2, 128);
+        double a = 0, b = 0; for (size_t i = 24000; i < L.size(); i++) { a += (double)L[i] * L[i]; b += (double)t2[i] * t2[i]; }
+        const double g = 10 * std::log10(a / b); check(f < 1000 ? "ott_half_depth_keeps_120_hz (dB)" : "ott_half_depth_keeps_2500_hz (dB)", g > -3, g);
+    }
+    // Listen in Mid / Side: a mono sound has no sides
+    run<mb::Multiband>("{\"mode\":\"ms\",\"solo\":2}", L, R, tone, 128);
+    { double m = 0; for (float v : L) m = std::max(m, (double)std::fabs(v)); check("mband_listen_to_the_sides_of_a_mono_sound (peak)", m == 0, m); }
     printf("mb_check: %s %d/%d\n", fails ? "FAIL" : "PASS", total - fails, total);
     return fails ? 1 : 0;
 }
