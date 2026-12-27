@@ -191,6 +191,8 @@
 //   bit) with "High quality off everywhere"; the halfband filters stand in dsp/al_halfband.h (check inst_check, section SE6).
 // 27 Dec 2026, rest: {"cmd":"rest","on":true}: Energy saver: the engine sleeps while the song stands and nothing sounds, listens or is armed
 //   (parts/rest.inc); status "rest". Not asked, not one bit changes. Checks tests/rest_check.cpp, tools/native-lab/nb_rest_check.py.
+// alengine 1.97 (27 Dec, the same ask): numbers too small to hear count as zero in everything the graph renders (NodeFloatState, core/device.h)
+//   and a device rests once its sound is under -120 dB, no longer -140 dB. docs/native-ui/thalamus.md, "When a sound has ended".
 // alengine 1.96 (27 Dec, the same ask): a device that is switched, added or taken out while the song plays fades (ChainSlot::Join, stFades
 //   in parts/scene.inc; check nb_switch_check.py); a plug-in is told the time signature, the bar and the loop (core/bars.h, the scene's
 //   "sigs"; check nb_plugtime_check.py); the safety limiter turns down instead of bending (mix/np_listen.h, check np_ceil_check.py);

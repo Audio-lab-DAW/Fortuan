@@ -195,3 +195,13 @@ Devices panel (the whole track; for the Master its effects), and into the hint l
 - **Plug-ins** are told the time signature, the bar's first beat, its number and the loop (`core/bars.h`; the scene's `"sigs": [[beat, n, d], ...]`,
   left out in plain 4/4).
 - Checks: `nb_switch_check.py`, `np_ceil_check.py`, `nb_plugtime_check.py` (needs the plug-in kit).
+
+## When a sound has ended (27 Dec 2026, alengine 1.97)
+
+- **Numbers too small to hear count as zero** (`NodeFloatState`, `core/device.h`) in every track, Rack, group and the Master. An echo or a
+  filter dies away for ever, and an Intel or AMD processor needs many times longer for such tiny numbers. All 4,390 presets were measured
+  through 12 seconds of silence: 125 cost over 5 ms a second less now, the worst (Diffraction, "Hats, zing") 7 ms instead of 208. Apple's
+  processors never had the slowdown. The bus comparison (`run_bus.py`) shows the same bits as before wherever sound is.
+- **A device rests** 3 seconds after its input and its output are under -120 dB (`WorkletShell::quiet`; -140 dB before). One with a long tail says so
+  in `tailSleepSec()`; one with a clock of its own moves it on in `woke(frames)`.
+- A new device never sets the processor's mode itself.
