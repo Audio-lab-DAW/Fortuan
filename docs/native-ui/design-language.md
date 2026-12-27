@@ -88,7 +88,7 @@ GS2 IC2 LB1 NU1 DN3):
 | What | His pick | In the app |
 | --- | --- | --- |
 | Panels | float, drawn flat | built in the flat theme (step 2, "The main window" below) |
-| Corners | sharp: marks 1, controls 2, menus 3, windows 4 | `radius` 1, `radiusL` 3, `radiusW` 4 in the flat theme; every window, menu and card through the helpers of step 4 |
+| Corners | sharp: marks 1, controls 2, menus 3; windows 12, as on a Mac (27 Dec 2026) | `radius` 1, `radiusL` 3, `radiusW` 12 in the flat theme; every window, menu and card through the helpers of step 4 |
 | Greys | medium, neutral | the flat theme |
 | Accent | the blue of Orbit night | the flat theme |
 | Track colours | vivid, as now | the flat theme keeps the song's colours (`lkBandL` 0) |
@@ -211,7 +211,7 @@ Only a theme with `flat` (key `lkFlat`) does what follows; Orbit night and the o
 - **The top bar** is the panel grey, ended by one thin line. The ruler has the same grey.
 - **No grain, paper or bevel.** `drawTexture` draws nothing, `drawWell` and the faders' groove are the theme's `display`
   grey and nothing else (no walls, no cast shadow, no lit lip): raised is one grey step lighter, sunk one darker.
-- **Window corners.** `Theme::radiusW` (key `lkCornerW`; 13 where a theme names none; 4 in the flat
+- **Window corners.** `Theme::radiusW` (key `lkCornerW`; 13 where a theme names none; 12 in the flat
   theme) is every window's corner: `windowCorner()` and `WinTab::corner()` read it from the theme in use. A window's Box
   made with `kWindowCorner` follows it by itself.
 - Not part of step 2: the parts on the transport bar, the inside of a device (its picture, its parameter card, dials
@@ -329,7 +329,7 @@ Only the flat theme changes; every button, sign and moving line of the other the
 - **Clip devices** are cards like the track devices (`cardBody`, `cardEdge`, `cardCorner`); their pictures keep their colours
   on the theme's `display` grey.
 - **Automation lanes** are wells: the theme's `display` over the track. Writing on a lit name bar is `inkOn` of its colour.
-- **Keyboard piano**: window corner 4, held keys and roots in the accent, keys in the theme's greys; the drum pads keep a
+- **Keyboard piano**: window corner, held keys and roots in the accent, keys in the theme's greys; the drum pads keep a
   colour a kind. **Small Push panel**: the pads show the Push's own lights; the buttons beside them are square.
 
 ## Moving signs: something plays, records or is being made (every theme)

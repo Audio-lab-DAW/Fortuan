@@ -642,7 +642,9 @@ void Window::fitTree(View* v, bool reset, bool& again) {
 
 void Window::layoutLayer(Layer& l) {
   View* v = l.v.get();
-  if (l.modal || v->floats || v->ownSize) v->fitTo(fSize);
+  const SkRect fill = v->filled ? fillRoom ? fillRoom() : SkRect::MakeSize(fSize) : SkRect::MakeEmpty();
+  if (v->filled) v->width(fill.width()).height(fill.height());
+  else if (l.modal || v->floats || v->ownSize) v->fitTo(fSize);
   YGNodeCalculateLayout(v->fNode, YGUndefined, YGUndefined, YGDirectionLTR);
   const SkRect px = pixelFrame(v, 0, 0);
   float w = px.width(), h = px.height();
@@ -654,8 +656,12 @@ void Window::layoutLayer(Layer& l) {
   float x = std::clamp(l.at.x(), 4.f, std::max(4.f, fSize.width() - w - 4));
   const float top = 4 + v->headRoom * v->fScale;  // its pill stays on the screen
   float y = std::clamp(l.at.y(), top, std::max(top, fSize.height() - h - 4));
+  if (v->foldTo > 0) h = std::min(h, v->foldTo * v->fScale);
   if (v->wholeWindow) {
     x = y = 0;
+  } else if (v->filled) {
+    x = fill.left();
+    y = fill.top();
   } else if (l.moved && l.modal) {  // a question that was moved: all of it stays on the screen, its buttons too (Ilja, 13 Dec)
   } else if (l.moved) {  // where the user left it; it may hang over an edge as long as a piece stays to grab
     x = std::clamp(l.at.x(), std::min(4.f, 90 - w), std::max(4.f, fSize.width() - 90));
@@ -1466,7 +1472,7 @@ View* Window::ringLayer(SkPoint p) const {
     if (v == fTip || v->fHidden) continue;
     if (behindOver(v) && hitOver(p)) return nullptr;  // the Mixer lies over that edge
     if (v->fFrame.contains(p.x(), p.y())) return nullptr;
-    if (v->movable && v->fFrame.makeOutset(kRing, kRing).contains(p.x(), p.y())) return v;
+    if (v->movable && !v->filled && v->fFrame.makeOutset(kRing, kRing).contains(p.x(), p.y())) return v;
     if (it->modal) return nullptr;
   }
   return nullptr;
@@ -1858,7 +1864,7 @@ void Window::route(const PointerEvent& in) {
     if (f || !layer) focus(f);
     if (layer) raiseLayer(layer);
     else if (inOver(h)) raiseOver();
-    bool grab = layer && layer->movable && e.button == 0;  // nobody takes the press: it moves the window
+    bool grab = layer && layer->movable && !layer->filled && e.button == 0;  // nobody takes the press: it moves the window
     for (View* v = h; v; v = v->fParent) {
       if (!v->fEnabled || !v->dragsLayer(v->toLocal(p))) grab = false;
       fPressed = v;
@@ -2211,6 +2217,47 @@ void Window::homeLayer(View* v) {
   l->at = l->home;
   l->moved = false;
   if (places.erase(layerName(v)) && onPlaced) onPlaced();
+  layoutDirty();
+}
+
+// ---- the yellow and the green button of a window (win_tab.h)
+struct LayerSize {
+  YGValue w, h, least[2], most[2];
+  explicit LayerSize(YGNodeRef n) : w(YGNodeStyleGetWidth(n)), h(YGNodeStyleGetHeight(n)), least{YGNodeStyleGetMinWidth(n), YGNodeStyleGetMinHeight(n)}, most{YGNodeStyleGetMaxWidth(n), YGNodeStyleGetMaxHeight(n)} {}
+  static void put(YGValue v, YGNodeRef n, void (*points)(YGNodeRef, float), void (*pct)(YGNodeRef, float)) {
+    if (v.unit == YGUnitPercent) pct(n, v.value);
+    else points(n, v.unit == YGUnitPoint ? v.value : YGUndefined);
+  }
+  void free(YGNodeRef n) const {
+    YGNodeStyleSetMinWidth(n, YGUndefined); YGNodeStyleSetMinHeight(n, YGUndefined);
+    YGNodeStyleSetMaxWidth(n, YGUndefined); YGNodeStyleSetMaxHeight(n, YGUndefined);
+  }
+  void back(YGNodeRef n) const {
+    put(w, n, YGNodeStyleSetWidth, YGNodeStyleSetWidthPercent); put(h, n, YGNodeStyleSetHeight, YGNodeStyleSetHeightPercent);
+    put(least[0], n, YGNodeStyleSetMinWidth, YGNodeStyleSetMinWidthPercent); put(least[1], n, YGNodeStyleSetMinHeight, YGNodeStyleSetMinHeightPercent);
+    put(most[0], n, YGNodeStyleSetMaxWidth, YGNodeStyleSetMaxWidthPercent); put(most[1], n, YGNodeStyleSetMaxHeight, YGNodeStyleSetMaxHeightPercent);
+  }
+};
+
+void Window::foldLayer(View* v, float to) {
+  Layer* l = layerOf(v);
+  if (!l || v->foldTo == to) return;
+  if (to > 0 && v->foldTo <= 0) l->clipped = v->clips;
+  v->foldTo = to;
+  v->clips = to > 0 || l->clipped;  // what is below its top is laid out as before, but neither drawn nor pressed
+  if (to > 0) l->closeOutside = false;  // a pop-up that was put away waits
+  if (to > 0 && View::alive(fFocus)) for (View* p = fFocus; p; p = p->fParent) if (p == v) { focus(nullptr); break; }
+  invalidateLayer(v);
+  layoutDirty();
+}
+
+void Window::fillLayer(View* v, bool on) {
+  Layer* l = layerOf(v);
+  if (!l || v->filled == on) return;
+  if (on) { foldLayer(v, 0); l->own = std::make_shared<LayerSize>(v->node()); l->own->free(v->node()); }
+  else if (l->own) { l->own->back(v->node()); l->own.reset(); }
+  v->filled = on;
+  invalidateLayer(v);
   layoutDirty();
 }
 

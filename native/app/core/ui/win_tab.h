@@ -1,10 +1,11 @@
-// Fortuan Native (task WCN): a window's title, one design language for every window. Flat since 25 Dec 2026 (Ilja's picks
-// WI5, WO3 and WH0; before, these were round pills). Where the window's first row has room, the title is part of that row:
-// the name in quiet grey at its left end, the X at its right end, and the gear beside it while the pointer is over the
-// window. Otherwise the title is set into the window's upper line: its pieces (name left, buttons right) stand on the
-// window's own ground, centred on the line, and interrupt it. Those fade while the pointer is away and come back when it is
-// near. The gear, and a right-click on the title, open the window's menu. Dragging the title moves the window, as does
-// every empty place in a window and the few points around it (Window::route).
+// Fortuan Native (task WCN): the top of a window, one design language for every window. Since 27 Dec 2026 close to the Mac
+// (Ilja's picks WB1, WC1 and WT1; before, a quiet title that hid): at the left the Mac's three round buttons, always in
+// colour, with their signs while the pointer is over them; beside them the name; the window's own buttons and the gear at the
+// right. All of it always stays. Where the window's first row has room, this top is that row; otherwise it is a bar of its own
+// over the content. Red closes. Yellow puts the window away: it folds to its top where it stands, or goes back into its button
+// (the Mixer). Green, only on a window that can use the room, fills the app between the song tabs and the transport bar.
+// The gear, and a right-click on the title, open the window's menu. Dragging the title moves the window, as does every empty
+// place in a window and the few points around it (Window::route); a double-click on it is the green button, else the yellow.
 #pragma once
 #include <functional>
 #include <string>
@@ -47,28 +48,48 @@ void tabIconPower(SkCanvas* c, SkRect r, SkColor ink);
 void tabIconPrev(SkCanvas* c, SkRect r, SkColor ink);
 void tabIconNext(SkCanvas* c, SkRect r, SkColor ink);
 
+// the three round buttons. Each is a Button of its own ("Close", "Put away", "Full size"), 20 points apart as on a Mac
+class WinLights : public View {
+ public:
+  static constexpr float kDot = 12, kPitch = 20;
+  Button *shut = nullptr, *away = nullptr, *full = nullptr;  // full: hidden where the window can not use the room
+  WinLights(WinTab* t);
+  float wide() const { return kPitch * (full->hidden() ? 2 : 3); }
+  void hoverWithin(bool in) override;
+  bool near01() const { return fNear; }  // the signs show
+ private:
+  bool fNear = false;
+};
+
 class WinTab : public View {
  public:
-  // 18 points high. kInset: its distance from the window's edge when it is inside; kEnds: from the window's sides when it is
-  // set into the line, where it hangs kHang into the window; kSplit: between two of its pieces.
-  static constexpr float kH = 18, kInset = 4, kEnds = 8, kHang = 9, kSplit = 10, kBand = kH + 2 * kInset, kMaxName = 260;
+  // Its parts are 18 points high. kBar: a bar of its own. kInset: the gear's distance from the window's edge in a first row;
+  // kEnds: from the window's sides in a bar; kSplit: between two of its groups.
+  static constexpr float kH = 18, kBar = 28, kInset = 6, kEnds = 7, kSplit = 10, kMaxName = 260;
   static float corner() { return windowCorner(); }    // every window's corner radius, all four corners: the theme's
-  static float lift() { return kH - kHang; }          // how far a title in the line stands above it
-  static float firstHold;                              // a new window's title in the line shows for this many seconds
-  static bool alwaysOut;                               // titles and gears never hide (tests, pictures)
   WinTab(std::string name, std::function<void()> close, std::function<std::vector<MenuItem>()> own, bool inside);
   bool inside() const { return fInside; }
   void setName(const std::string& n);
   const std::string& name() const { return fName; }
   float nameWidth() const;                       // from its text, also before the first layout
-  void leadIn(View* row);                        // inside: the name stands first in this row, no longer beside the X
+  void leadIn(View* row);                        // inside: the round buttons and the name stand first in this row
+  WinLights* lights = nullptr;                   // there, or first in the bar
   View* lead = nullptr;                          // the name there
   float leadWidth() const;                       // its text's width
   std::function<SkColor()> ground;               // the window's own ground, where that is not the theme's panel
-  void aboveLine();                              // it stands on the line and hangs nothing into the window (a plug-in fills its window)
+  // Yellow and green. A window that is a layer folds and fills by itself; canFill() gives it the green button. One that is
+  // not, or that has a better way, says so here: onAway instead of the fold, onFull with what isFull answers.
+  WinTab* canFill();
+  std::function<void()> onAway;
+  std::function<void(bool on)> onFull;
+  std::function<bool()> isFull;
+  bool full() const;
+  bool folded() const;
+  void putAway();                                // the yellow button; on a folded window it opens again
+  void fill();                                   // the green one; again: its own size
   float fullWidth() const;                       // with every button out
-  // A title in the line stays inside its window's width: the buttons with a step go first, then the name gets shorter.
-  // The gear and the X always stay. The layout calls it; a window that sets its own width may do so at once.
+  // A bar stays inside its window's width: the buttons with a step go first, then the name gets shorter.
+  // The round buttons and the gear always stay. The layout calls it; a window that sets its own width may do so at once.
   void fit(float room);
   void refit() { if (fRoom > 0) fit(fRoom); }
   float leastWidth() const;                      // with every step taken
@@ -79,35 +100,25 @@ class WinTab : public View {
   const View* standIn(const View* tool) const { return tool && tool->hidden() && more && !more->hidden() ? more : tool; }  // where to open what a button opens
   void laidOut() override;
   Button* addTool(TabTool t);                    // the window's own piece, in the order they are added
-  Button* addSideTool(TabTool t);                // in the line: a third piece next to the name (a plug-in's on/off and presets)
-  Button* addEndTool(TabTool t);                 // in the last piece, between the gear and the X (the Mixer's A, B, compare and Ref)
+  Button* addSideTool(TabTool t);                // in a bar: next to the name (a plug-in's on/off and presets)
+  Button* addEndTool(TabTool t);                 // at the right end, after the gear (the Mixer's A, B, compare and Ref)
   std::vector<MenuItem> menu();                  // what the gear shows
   void openMenuAt(SkPoint at);
   void close() { if (auto f = fClose) f(); }     // the close function may free this view
   Button *gear = nullptr, *shut = nullptr;       // describe() "Window menu" and "Close"
   std::function<void(SkPoint at)> onGear;        // a window with its own settings pop-up in place of the menu
-  bool stands = false;                           // in room the window keeps above its line (the Mixer)
-  void stand();
-  bool stays = false;                            // one that never fades: it shows states (the Mixer's A and B)
-  void onlyX();                                  // a window that says what it is by itself (Settings): no name, no gear; the X stays,
-                                                 // and a right-click on it still opens the window's menu
-  void plain();                                  // on something that is not a window (an editor inside a clip): name and X only,
+  void noGear();                                 // a window without settings of its own (Settings): a right-click on the title
+                                                 // still opens the window's menu
+  void plain();                                  // on something that is not a window (an editor inside a clip): a name and an X at the right,
                                                  // no gear, no menu, and it moves nothing
   View* rowRoom = nullptr;                       // the free place at the end of the window's first row
-  void setShow(float s);                         // 1 = there, 0 = gone
-  float shown01() const { return fShow; }
-  float gear01() const { return fGear; }         // inside: how far the gear shows
 
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
-  bool hitSelf(SkPoint p) const override;
-  void cutLine(SkCanvas* c) const;               // for a window that draws its edge over its content (paintOver): the title interrupts it
-  void pointerAt(SkPoint win) override;
-  bool tick(double now) override;
-  void wake(double now) override;
   std::string describe() const override { return fName; }
   WinTab* asWinTab() override { return this; }
-  void covers(std::vector<SkRRect>& out) const override;  // its pieces while they show: a playhead stops at them
+  void covers(std::vector<SkRRect>&) const override {}  // the window it stands in does
+  bool titlePress(const PointerEvent& e);  // on the name: a right-click, a double-click
 
  private:
   struct Held { Button* b; View* seg; TabTool t; };
@@ -121,17 +132,10 @@ class WinTab : public View {
   std::string shown(float* width) const;         // the name, shortened when it is very long
   View* layer() const;
   void settings(SkPoint at);
-  bool nearPill(SkPoint win) const;
-  bool wanted(SkPoint win) const;                // the pointer is where it brings the title, or inside the gear, out
-  float up() const { return kH - fHang; }
-  SkColor groundOf(const Theme& th) const;
-  void want(float s);
   std::string fName;
   std::function<void()> fClose;
   std::function<std::vector<MenuItem>()> fOwn;
-  bool fInside, fSeen = false, fPlain = false, fOnlyX = false;
-  float fShow = 1, fWant = 1, fGear = 1, fHang = kHang;
-  double fLast = 0, fHideAt = -1;
+  bool fInside, fPlain = false, fCanFill = false;
   View *fNameRoom = nullptr, *fTools = nullptr, *fNameSeg = nullptr, *fBtnSeg = nullptr, *fSide = nullptr;
 };
 
@@ -157,14 +161,14 @@ class PillButton : public Button {
   double fLast = 0;
 };
 
-// Puts the title on a window. addWinTab: inside, for a window whose first row has room: the name becomes the first thing in
-// `row`, and the row keeps the X's room free at its right end (null = the window leaves its first kBand points empty
-// itself). addFloatPill: set into the window's upper line, the name at the left end and the buttons at the right end; it
-// fades while the pointer is away. close = null: closes the layer.
+// Puts the top on a window. addWinTab: in its first row, where that has room: the round buttons and the name become the first
+// things in `row`, and the row keeps the gear's room free at its right end (null = the window leaves its first kBar points
+// empty itself). addFloatPill (named after what stood there before): a bar of its
+// own over the content. close = null: closes the layer.
 WinTab* addWinTab(View* win, View* row, const std::string& name, std::function<void()> close = {},
                   std::function<std::vector<MenuItem>()> own = {});
 WinTab* addFloatPill(View* win, const std::string& name, std::function<void()> close = {},
                      std::function<std::vector<MenuItem>()> own = {});
-WinTab* winTabOf(View* win);  // the title of an open window, or null
+WinTab* winTabOf(View* win);  // the top of an open window, or null
 
 }  // namespace fn::ui

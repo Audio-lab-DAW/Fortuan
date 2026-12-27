@@ -1007,9 +1007,8 @@ void PluginDevice::paint(SkCanvas* c, const Ctx& x) {
 
 // =============================================================================================== EditorFrame
 namespace {
-// Ilja, 23 Dec 2026: no header of its own over a plug-in. The window is the plug-in and the strip with the corner under it;
-// its name, gear and X stand on the upper edge and go away with the pointer.
-constexpr float kTabH = 0, kGrip = 11, kKeepTop = 48;
+// The title's bar, the plug-in under it, and the strip with the corner at the foot
+constexpr float kTabH = WinTab::kBar, kGrip = 11, kKeepTop = 48;
 }
 
 EditorFrame::EditorFrame(PluginHost& host, std::string key, std::string name, int w, int h, bool room)
@@ -1023,7 +1022,11 @@ EditorFrame::EditorFrame(PluginHost& host, std::string key, std::string name, in
     fKeptH = l.getNum("h");
   }
   fPill = addFloatPill(this, fName, [this] { close(); }, [this] { return sizes(); });
-  fPill->aboveLine();  // the plug-in's own view fills the window and lies over everything in it
+  if (fRoom) {  // one that takes a size of its own fills the app; the others are as big as they are
+    fPill->isFull = [this] { return fFilled; };
+    fPill->onFull = [this](bool on) { fillApp(on); };
+    fPill->canFill();
+  }
   // Ilja, 23 Dec 2026: three pieces. The one next to the name has on/off, and the presets of a plug-in that has some.
   if (fH.onOf && fH.setOn && fH.onOf(fKey) >= 0) {
     TabTool t;
@@ -1127,7 +1130,7 @@ bool EditorFrame::addPresets() {
     }
     if (many) std::stable_sort(items.begin(), items.end(), [](auto& a, auto& b) { return (a.label == "Other") != (b.label == "Other") ? b.label == "Other" : a.label < b.label; });
     const SkRect r = fPill->winRect();
-    ui::openMenu(*window(), std::move(items), {r.left() + 40, r.bottom() + 4}, this);
+    ui::openMenu(*window(), std::move(items), {r.left() + 60, r.bottom()}, this);
   };
   next.name = "Next preset";
   next.icon = ui::tabIconNext;
@@ -1195,7 +1198,7 @@ SkSize EditorFrame::roomInApp() const {
   return {std::max(200.f, (s.width() - r.left() - 12) * z), std::max(150.f, (s.height() - r.top() - kTabH - kGrip - 12) * z)};
 }
 
-// The biggest view a window of the app can hold, wherever it stands: under the app's top row, so its pills never lie on the
+// The biggest view a window of the app can hold, wherever it stands: under the app's top row, so its title never lies on the
 // app's own window buttons (Mac mini, 23 Dec 2026: Melodyne filled the app and could be neither moved nor resized).
 SkSize EditorFrame::mostInApp() const {
   const float z = window()->zoom();
@@ -1220,7 +1223,7 @@ void EditorFrame::refit() {
 void EditorFrame::tuckIn() {
   const SkRect r = winRect();
   const SkSize s = window()->size(), is = fSized;
-  const SkPoint to{std::min(r.left(), std::max(4.f, s.width() - is.width() - 4)), std::min(r.top(), std::max(4.f + headRoom, s.height() - is.height() - 4))};
+  const SkPoint to{std::min(r.left(), std::max(4.f, s.width() - is.width() - 4)), std::min(r.top(), std::max(4.f, s.height() - is.height() - 4))};
   if (to != SkPoint{r.left(), r.top()}) window()->placeLayer(this, to);
 }
 
@@ -1250,6 +1253,19 @@ void EditorFrame::keepSize() {
   keepLook();
 }
 
+// the green button: as much room as the app has for it, and back to the size and place it had
+void EditorFrame::fillApp(bool on) {
+  if (!window() || on == fFilled) return;
+  const float z = window()->zoom();
+  const SkRect r = window()->fillRoom ? window()->fillRoom() : SkRect::MakeSize(window()->size());
+  if (on) fUnfilled = SkRect::MakeXYWH(winRect().left(), winRect().top(), (float)fPW, (float)fPH);
+  fFilled = on;
+  Json a = Json::object();
+  a.set("w", Json(std::floor(on ? r.width() * z : fUnfilled.width()))).set("h", Json(std::floor(on ? (r.height() - kTabH - kGrip) * z : fUnfilled.height())));
+  window()->placeLayer(this, on ? SkPoint{r.left(), r.top()} : SkPoint{fUnfilled.left(), fUnfilled.top()});
+  ask("size", a, false);
+}
+
 void EditorFrame::setHoleSize(int w, int h) {
   if (w == fPW && h == fPH) return;
   fPW = std::max(1, w);
@@ -1264,7 +1280,7 @@ void EditorFrame::setHoleSize(int w, int h) {
 void EditorFrame::fitTo(SkSize) {
   const float z = window() ? window()->zoom() : 1;
   const SkSize to{std::max(fPW / z, fBarW), kTabH + fPH / z + kGrip};
-  if (window() && fPill) {  // a plug-in wider than the app: the pill with X and gear stays where it can be clicked
+  if (window() && fPill) {  // a plug-in wider than the app: its title stays where it can be clicked
     fPillAt = winRect().left();
     const float over = std::clamp(fPillAt + to.width() - window()->size().width(), 0.f, to.width() - fBarW);
     YGNodeStyleSetPosition(fPill->node(), YGEdgeRight, WinTab::kEnds + over);
@@ -1281,7 +1297,7 @@ SkRect EditorFrame::holeRect() const {
 }
 
 void EditorFrame::setZoom(double z, bool keep) {
-  if (window()) {  // never bigger than the app: its corner and its pills would be out of reach
+  if (window()) {  // never bigger than the app: its corner and its title would be out of reach
     const SkSize most = mostInApp();
     const double k = std::min(most.width() / fPW, most.height() / fPH) * fZoom;
     if (z > k) z = std::clamp(std::floor(k * 50) / 50, 0.5, 3.0);
@@ -1334,7 +1350,7 @@ void EditorFrame::place() {
   double sx = (r.left() + hole.left()) * zx, sy = (r.top() + hole.top()) * zx;
   bool screen = window()->host().screenPoint((float)sx, (float)sy, sx, sy);
   Json a = Json::object();
-  a.set("x", Json(sx)).set("y", Json(sy)).set("w", Json((double)fPW)).set("h", Json((double)fPH)).set("show", Json(!hidden() && !fFly));
+  a.set("x", Json(sx)).set("y", Json(sy)).set("w", Json((double)fPW)).set("h", Json((double)fPH)).set("show", Json(!hidden() && !fFly && !(foldTo > 0)));
   std::string cuts;
   for (SkRect o : fOver) {
     if (!o.intersect(r)) continue;
@@ -1576,7 +1592,7 @@ PluginsWindow::PluginsWindow(PluginHost& host) : fH(host) {
   });
   fRadar = bar->add<ui::SignView>(ui::Sign::Radar, 20);
   fRadar->setHidden(true);
-  addWinTab(this, bar, "Plug-ins", [this] { if (onClose) onClose(); });
+  addWinTab(this, bar, "Plug-ins", [this] { if (onClose) onClose(); })->canFill();
   fInfo = add<Label>("", 1, Label::Mut);
   fInfo->lines(2);
   fScroll = add<ScrollView>();

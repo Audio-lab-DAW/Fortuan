@@ -199,24 +199,24 @@ Ilja, 23 Dec 2026: the window version was a strip docked under the tracks with a
 like the web app's window and float. Code: `pianoroll/window_host.cpp`.
 - One editor, two hosts, the same controls: the round bar of icon tools (`buildPicBar`) and the quantize row (`buildFxRow`)
   are built once. `place()` puts them under the clip, `placeWindow()` at the top of the window (side by side when both fit
-  left of the pill, else two rows; the quantize row folds into More as before). `PicBar::flat` = the look inside a window.
+  left of the gear, else two rows; the quantize row folds into More as before). `PicBar::flat` = the look inside a window.
   The old text bar, its second row and the dock edge are gone; `toolButton()` returns the round bar's buttons.
 - The window: a solid rounded body (`kWindowCorner`), the window's title in its first row (`WinTab`: the clip's
   name at the left; "In clip", the gear's menu and X at the right). Ghosts has a button here only (in a clip an Alt+Shift-click on a clip does that).
 - Moving and sizing (`PianoRoll::pointer`): every empty place of the top and the rim moves it, the right edge, the bottom edge
   and the corner between them resize it, a double-click on the top fills the arrangement and again goes back
   (`fillWindow`). `winFit` keeps it inside `ArrangeScreen::bounds()` (the part in the clear: never under the devices or
-  the transport bar) and at least as wide as the tool bar plus the pill. `win` is kept in "pianoroll.state" (winX .. winH);
+  the transport bar) and at least as wide as the tool bar plus the title. `win` is kept in "pianoroll.state" (winX .. winH);
   empty = where a new one opens (over the timeline, as tall as the room allows).
 - It is a child of `ArrangeScreen` like the Mixer, added after the round bars so it stands over them and under the Mixer.
   It sets `coversMeters` and `lightRoom` while it is a window. Going to the window turns Link off and the velocity lane on.
 - Grid in the window (`PrCanvas::paint`): a kind of line that would come closer than 9 points is left out; bars thin out to
   every 2nd, 4th...; only the bars the ruler numbers are strong.
 - No timer: a move or a resize lays out and paints on pointer moves only; the place it leaves is invalidated.
-- Test: pianoroll_test "the floating window" (pill, move, both edges, corner, kept in settings, stays inside, fill, back).
+- Test: pianoroll_test "the floating window" (title, move, both edges, corner, kept in settings, stays inside, fill, back).
 
 ## One window, anywhere, smoked glass (24 Dec 2026)
-Ilja, 24 Dec 2026: the window goes anywhere, over the devices and the Map; tools and pill are one window; the window is the
+Ilja, 24 Dec 2026: the window goes anywhere, over the devices and the Map; tools and title are one window; the window is the
 standard; in a clip always folded; the arrangement shows through. This section wins over the two sections around it.
 - Host: `PianoRoll::rehome()`. As a window it is a child of the root, over the shelf and the Map's handle and under the
   keyboard piano (`ArrangeScreen::overNotes`); in a clip a child of the arrangement, under the Mixer. `View::keysTo` sends

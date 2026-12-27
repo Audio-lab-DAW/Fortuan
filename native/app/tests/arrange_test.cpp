@@ -3119,20 +3119,18 @@ int main(int argc, char** argv) {
     A->edited(true);
     check(marks() == 0, "with warp off the marks are gone");
   }
-  {  // beside its tab the Mixer starts lower: the playhead goes on down to the window itself, also at its round corners
+  {  // the playhead goes on down to the Mixer, also at its round corners
     auto* M = A->mixer();
-    const bool out = ui::WinTab::alwaysOut;
-    ui::WinTab::alwaysOut = true;  // its pills are out: the line stops at them
     const ui::ph::Look lookWas = A->phLook;
     A->phLook.playLook = A->phLook.streak = false;  // the song stands: the line as bright as while it plays, so that it can be told from the Mixer
     A->playheadLookChanged();
     if (M->hidden()) A->toggleMixer();
     settle(0.6);
     M->moveTo(A->timeline()->winRect().left() + 330, 100);  // right of the buttons that float there
-    app.pointer({PointerEvent::Move, 5, 5});  // any move brings the pills out
+    app.pointer({PointerEvent::Move, 5, 5});
     settle(0.5);
     const SkRect m = M->winRect();
-    const float t0 = A->timeline()->winRect().left(), body = m.top() + ui::WinTab::lift() + (ui::windowCorner() > 8 ? 3 : 1) /* its round corner starts lower */, tab = m.left() + M->tabRect().left();
+    const float t0 = A->timeline()->winRect().left(), body = m.top();
     auto lineAt = [&](float want, float edge, bool corner, const char* what) {
       A->locate(A->view().x0 + (want - t0) / A->view().ppb);
       settle(0.1);
@@ -3146,11 +3144,9 @@ int main(int argc, char** argv) {
       }
       check(std::fabs(x - want) < 2 && gap == 0 && in == 0, std::string("the playhead goes down to the Mixer ") + what + " (" + std::to_string(gap) + " pixels missing, " + std::to_string(in) + " inside)");
     };
-    lineAt((m.left() + tab) / 2, body, false, "beside its tab");
+    lineAt(m.left() + 200, body, false, "at its title");
     shot("mixer-playhead");
-    lineAt(m.left() + 2, body, true, "at its round corner");
-    lineAt(tab + 4, m.top(), true, "at its title");  // left of its name
-    ui::WinTab::alwaysOut = out;
+    lineAt(m.left() + 3, body + 3, true, "at its round corner");  // which starts lower
     A->phLook = lookWas;
     A->playheadLookChanged();
     A->toggleMixer();

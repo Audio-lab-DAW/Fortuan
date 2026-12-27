@@ -66,31 +66,42 @@ cut one byte at a time). So text goes to an SkFont through `utf8::draw()` and `u
 names full of special characters and fails when half a character is drawn.
 
 ## The window's title (task WCN)
-One design language for every window (Ilja, 22 Dec 2026); flat, without pills, since 25 Dec 2026 (Ilja's picks WI5, WO3, WH0).
-`core/ui/win_tab.h`.
-- Inside, where the window's first row has room: `addWinTab(window, firstRow, name, close, ownMenuItems)`. The name is the
-  first thing in that row, in quiet grey (`WinTab::lead`); the X stands at the row's right end in line with it, 4 points from the
-  window's edge, and the row keeps its room free. The gear beside the X shows only while the pointer is over the window or its
-  menu is open; its room stays, so nothing moves. The window's own buttons (`WinTab::addTool`) stand before the gear.
-- In the line, where there is no such row: `addFloatPill(window, name, close, ownMenuItems)`. Pieces 18 points high (the name
-  left, the buttons right) are centred on the window's upper line, on the window's own ground (`WinTab::ground` where that is
-  not the theme's panel), and interrupt it. They hang 9 points into the window, so it needs that much padding on top. They
-  fade while the pointer is away and come back when it is near the upper edge (a new window shows them for a moment
-  first). `aboveLine()`: they stand on the line instead (a plug-in fills its window).
+One design language for every window, close to the Mac since 27 Dec 2026 (Ilja: "let's make all the windows look closer to
+the Mac, mixed in with our own UI design philosophy"; picks WB1, WC1, WT1). It replaces the title that hid until the
+pointer came near. `core/ui/win_tab.h`.
+- **Three round buttons at the left** (`WinLights`, 12 points wide, 20 apart), always in the Mac's colours, their signs while
+  the pointer is over them. The name stands beside them, the window's own buttons and the gear at the right. Nothing of it
+  fades or hides.
+- **Red** closes. **Yellow** puts the window away: it folds to its top where it stands (`View::foldTo`,
+  `Window::foldLayer`), and opens there again. A window with a button of its own goes back into that (`WinTab::onAway`: the
+  Mixer). Pressing the button that opened a folded window opens it too.
+- **Green** only where the window can use the room: `addWinTab(...)->canFill()`. It fills the app between the row of the song
+  tabs and the transport bar (`Window::fillRoom`, set by AppCore), so playing stays in reach; again, and it has its own size
+  and place back. A window that is no layer (Mixer, note editor) or asks somebody else for its size (a plug-in) sets
+  `onFull` and `isFull`.
+- A double-click on the title is the green button, or the yellow one where there is no green.
+- Inside, where the window's first row has room: `addWinTab(window, firstRow, name, close, ownMenuItems)`. The buttons and the
+  name are the first things in that row (`WinTab::lights`, `WinTab::lead`); the gear stands at its right end, and the row
+  keeps its room free. The window's own buttons (`WinTab::addTool`) stand before the gear.
+- A bar, where there is no such row: `addFloatPill(window, name, close, ownMenuItems)` (the name is from the time of the
+  pills). It is 28 points high, on the window's own ground, and moves the content down by itself. `addSideTool` puts a
+  button beside the name, `addEndTool` one after the gear.
 - While on, a word has an accent line under it, a sign a filled accent square with the theme's control corner.
-- Every window has the same corner on all four sides: the theme's `radiusW`, read with `windowCorner()` or
-  `WinTab::corner()`. `addWinTab` and `addFloatPill` set it: a Box given `kWindowCorner` follows the theme by itself; a
+- Every window has the Mac's round corner of 12 points on all four sides: the theme's `radiusW`, read with `windowCorner()` or
+  `WinTab::corner()`. Both calls set it: a Box given `kWindowCorner` follows the theme by itself; a
   window drawn by hand asks `windowCorner()` when it paints, never the constant.
 - A window narrower than its title: `WinTab::fit` (by itself in every layout) shortens the name; tools with a step
-  (`TabTool::goes`, `comes`, `briefAt`) go into a "…" menu first. The gear and the X always stay. The Mixer is the example.
+  (`TabTool::goes`, `comes`, `briefAt`) go into a "…" menu first. The round buttons and the gear always stay. The Mixer is
+  the example.
 - The gear, and a right-click on the title, open the window's menu: its own entries, then "Back to its first place",
-  "Close the other windows", "Close". A window with a settings pop-up of its own sets `WinTab::onGear`.
+  "Close the other windows", "Close". A window with a settings pop-up of its own sets `WinTab::onGear`; one without
+  settings calls `noGear()`.
 - Moving: a press no control uses moves the window (every empty place), the title does, and so do the 6 points around the
   window (`Window::ringLayer`). The Mixer is not a layer and does the same itself (`MixerPanel::pointer`, `hitPad`).
 - Questions and notices with their own answer buttons have no title (`View::question`).
 - A new window needs one of the two calls and its command in the list of `tests/wintab_test.cpp`
   (`fortuan_native_wintab_test --scan 1` finds windows without one).
-- CPU: it animates only while it or the gear fades (`animate()`), wakes once to hide, and has no timer of its own.
+- CPU: nothing in it moves; it is painted again only when the pointer comes to it or leaves.
 
 ## Press again to close (Ilja, 26 Dec 2026)
 
@@ -124,9 +135,9 @@ Ilja: every window can be glass, each switched on by itself, all off as standard
 the page: "Glass windows", folded (`frame/settings_glass.cpp`). Three big ticks (Everything glass, A reasonable amount,
 All off), a line that says glass costs speed, then a tick for each group of windows, which unfolds to the single ones.
 
-- One list: `ui::glassGroups()` in `core/ui/glass_windows.cpp` (id, name, the pill names it goes by, whether it is in the
+- One list: `ui::glassGroups()` in `core/ui/glass_windows.cpp` (id, name, the titles it goes by, whether it is in the
   reasonable amount). The settings `glass.<id>`, the ticks and the search all come from it.
-- A window with a pill is found by its pill's name. Any other says `setGlass("id")` once.
+- A window with a title is found by its name. Any other says `setGlass("id")` once.
 - The glass is painted for the window, under it. Its own ground then has to stay away: `winBody()` and `Box` do it by
   themselves; a window that fills its ground by hand checks `ui::glassBody` first.
 - One picture for all of them: what is behind (the song without any glass window), softened once, taken again only after

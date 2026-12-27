@@ -692,7 +692,6 @@ class MixerPanel : public View {
   Cursor cursorAt(SkPoint p, uint32_t) const override { return fResizing || resizeGrip().makeOutset(0, 2).contains(p.x(), p.y()) ? Cursor::SizeV : Cursor::None; }
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void covers(std::vector<SkRRect>& out) const override;  // the outline: a playhead goes on down to the window beside the tab
-  bool hitSelf(SkPoint p) const override;  // not beside the tab: the arrangement shows and works there
 
   // tests
   const std::vector<MixerStrip*>& strips() const { return fStrips; }
@@ -830,7 +829,7 @@ class MixerPanel : public View {
   float levelWidth(int track) const;   // and in the Level meters view: the channels share the window
   float levelsMaster() const;
   float rowRoom() const;      // what the window shows of that row
-  static constexpr float kLeastW = 240;     // the window is never narrower: its pills at their shortest fit in it
+  static constexpr float kLeastW = 270;     // the window is never narrower: its title at its shortest fits in it
   void setWidth();            // the window's width, and its pills to it
   float compareTakes() const; // the room the compare bar takes from the channels: none, one row or two
   float fCmpTook = 0, fBodyH = 0;
@@ -838,7 +837,9 @@ class MixerPanel : public View {
   float masterWidth() const;
   // task CTX: the arrangement got another size: from the place and size the user gave it, as much as fits now
   void fitArea();
-  void wish() { fWish = {fX, fY, fW, fHeight}; }
+  bool fFilled = false;  // the green button: it has all the room
+  void fillRoom(bool on);
+  void wish() { if (!fFilled) fWish = {fX, fY, fW, fHeight}; }
   struct { float x = 10, y = 86, w = 0, h = 420; } fWish;
   SkSize fFitFor{0, 0};
   bool tick(double now) override;

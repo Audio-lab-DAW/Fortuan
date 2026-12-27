@@ -371,7 +371,7 @@ LiveStage::LiveStage(ArrangeScreen* s) : Box(Box::Panel, 6, true), fS(s), fW(sW)
   width(fW).height(fH).padding(12).gap(8);
   View* top = add<View>();
   top->row().alignItems(1).height(WinTab::kH);
-  addWinTab(this, top, "Stage", [this] { close(); }, [this] { return fS->liveItems(); });
+  addWinTab(this, top, "Stage", [this] { close(); }, [this] { return fS->liveItems(); })->canFill();
   fHead = add<StageHead>(s);
   fParts = add<StageParts>(s);
   fParts->grow();

@@ -73,9 +73,8 @@ inline void mixerNarrowChecks(MixRig& R, bool pics) {
     const SkSize scr = app.ui().size();
     for (ui::View* v : {(ui::View*)T->gear, (ui::View*)T->shut, M->mixButton(0), M->mixButton(1)})
       if (v->hidden() || v->winRect().right() > std::min(w.right(), scr.width()) - 3 || v->winRect().left() < std::max(w.left(), 0.f) + 3) return v->describe() + " is out of view";
-    // 7 points of the pill stand after the X, 4 between the pill and the window's edge
-    if (T->shut->winRect().right() > w.right() - 11 + (app.ui().zoom() == 1 ? 0.5f : 2 / app.ui().zoom())) return "the pill's end is cut off";
     const auto p = pieces();
+    if (p.back()->winRect().right() > w.right() - ui::WinTab::kEnds + (app.ui().zoom() == 1 ? 0.5f : 2 / app.ui().zoom())) return "the title's end is cut off";
     for (size_t i = 0; i < p.size(); ++i) {
       if (p[i]->winRect().left() < w.left() + 3 || p[i]->winRect().right() > w.right() - 3) return p[i]->describe() + " sticks out";
       if (i && over(p[i - 1], p[i])) return p[i]->describe() + " lies over " + p[i - 1]->describe();

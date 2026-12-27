@@ -501,7 +501,7 @@ class TmWindow : public Box {
         m.push_back(std::move(i));
       }
       return m;
-    });
+    })->canFill();
     fLine = add<Timeline>(this);
     View* s = add<View>();
     s->row().alignItems(1).gap(10).padding(8, 14);

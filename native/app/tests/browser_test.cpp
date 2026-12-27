@@ -382,9 +382,9 @@ void looks(App& a) {
   B->setGroups(true);
   a.press("Instruments");
   a.settle();
-  // ---- the window pill
+  // ---- the window's title
   ui::WinTab* pill = ui::winTabOf(B);
-  check(pill && pill->shut && pill->gear, "the Browser has the pill of every window");
+  check(pill && pill->shut && pill->gear, "the Browser has the title of every window");
   if (!pill) return;
   a.click({pill->gear->winRect().centerX(), pill->gear->winRect().centerY()});
   check(a.find("Left") && a.find("Right") && a.find("Own window") && a.find("Columns"), "its gear: left, right or own window, and the views");
@@ -412,7 +412,7 @@ void looks(App& a) {
   a.press("Presets");
   a.png("30-own-window-presets.png");
   a.click({pill->shut->winRect().centerX(), pill->shut->winRect().centerY()});
-  check(!a.dock()->browserOpen() && !a.dock()->browserFloats() && !a.app->ui().hasLayer(w), "the X closes it");
+  check(!a.dock()->browserOpen() && !a.dock()->browserFloats() && !a.app->ui().hasLayer(w), "red closes it");
   a.dock()->toggleBrowser();
   a.settle();
   check(a.dock()->browserFloats() && a.dock()->browserWindow()->winRect().width() < r0.width() - 100, "it opens as a window again, at its size");
@@ -439,7 +439,7 @@ void looks(App& a) {
     check(B->preview()->shape() == dev::PreviewPane::Under && B->list()->bounds().width() > 580, "its preview stands under the list");
     check(std::fabs(B->preview()->bounds().height() - dev::PreviewPane::kUnder) < 1, "as high as it should be");
     ui::View* lastTab = a.in(B, "Stash");
-    check(lastTab && lastTab->winRect().right() < ui::winTabOf(B)->shut->winRect().left() - 40 && B->viewSwitch()->winRect().right() < B->winRect().right(), "its tabs and its buttons all fit");
+    check(lastTab && lastTab->winRect().right() < ui::winTabOf(B)->gear->winRect().left() && B->viewSwitch()->winRect().right() < B->winRect().right(), "its tabs and its buttons all fit");
     a.png("31-narrow-window.png");
     a.press("List");
     check(a.pick("Overview") && B->view() == dev::BrowseView::Overview, "the button's menu changes the view");

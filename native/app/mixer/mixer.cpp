@@ -49,8 +49,7 @@ constexpr float kIconMinName = 56;  // a narrower channel keeps the room for its
 constexpr float kStripTop = 15, kBoxUp = 5;  // room above the strips, and how far a group's outline stands over them
 constexpr float kEdge = 5;
 float kRadius() { return WinTab::corner(); }  // the floating Mixer's corner radius, edge padding
-float edgeY() { return WinTab::lift(); }           // the window's upper line: the title is set into it
-float tabH() { return WinTab::kH + 3; }            // the room above the channels
+float tabH() { return WinTab::kBar; }              // the title's bar, above the channels
 constexpr float kMasterGap = 6, kRowEnd = 8;  // room on both sides of the Master, and after the last strip of the scrolling row
 
 
@@ -1742,10 +1741,11 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
   // the x on the pill goes the Mixer button's way, so that the button at the bottom goes out with it (hands-on test of 1.845)
   WinTab* tab = add<WinTab>("Mixer", [this] { if (!hidden()) fS->toggleMixer(); }, nullptr, false);
   fHeader = tab;
-  tab->stand();
-  tab->ground = [] { return pageC(kSlate); };
+  tab->onAway = [this] { if (!hidden()) fS->toggleMixer(); };  // it has a button of its own: it goes back into that
+  tab->isFull = [this] { return fFilled; };
+  tab->onFull = [this](bool on) { fillRoom(on); };
+  tab->canFill();
   setGlass("mixer");
-  tab->stays = true;  // it shows which mix is on, how many channels are linked and the picture in use: it does not hide
   hitPad = 6;  // the few points around it are a place to take it by
   tab->onGear = [this](SkPoint at) { if (settingsOpen()) closeSettings(); else openSettings(at); };
   // beside the name: the views, the one that shows is filled
@@ -1800,7 +1800,7 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
   // What the Mixer shows, behind one button: the picture, the level meters, the cables, the output's volume, the history.
   // The steps in which the title lets go of buttons in a narrow Mixer (WinTab::fit): 2 the three views become one button,
   // 3 Show, 6 the name, 7 Ref, 8 "2 linked", 9 the compare arrow. They stand in the "…" menu then. A, B, the gear and
-  // the X never go.
+  // the round buttons never go.
   {
     TabTool show{"Show"};
     show.wide = 54;
@@ -1818,7 +1818,7 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
     fShowBtn = tab->addTool(std::move(show));
   }
   tab->nameGoes = 6;
-  // At the pill's end, between the gear and the X: A and B, the square arrow that opens the compare bar, and Ref.
+  // At the bar's end, after the gear: A and B, the square arrow that opens the compare bar, and Ref.
   // A and B are lit buttons of the light engine, the same size on and off. In a blind test they are 1 and 2.
   for (int k : {0, 1}) {
     TabTool ab{k ? "B" : "A"};
@@ -1864,6 +1864,8 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
   fSetBtn->tip = "Mixer settings: what the strips show, strip width, VCA, snapshots, routing, guard";
   tab->shut->tip = "Close Mixer";
   tab->shut->cmd = "view.mixer";
+  tab->lights->away->tip = "Put Mixer back into its button";
+  tab->lights->away->cmd = "view.mixer";
   fHeader->tip = "Drag tab to move Mixer";
 }
 
@@ -2419,12 +2421,12 @@ void MixerPanel::optsChanged() {
       setPanelHeight(fHeight - (fCableGrew >= 0 ? fCableGrew : fLane->bounds().height()));
       fCableGrew = -1;
     }
-    if (onPlace) onPlace(fX, fY, fW, fHeight);
+    if (onPlace && !fFilled) onPlace(fX, fY, fW, fHeight);
   }
   // switched on in a very low Mixer: it grows until the channels have room for it
   if (std::exchange(fImpactOn, opts.impact) != opts.impact && opts.impact && !hidden() && fMaster && fMaster->bounds().height() < 205) {
     setPanelHeight(fHeight + 205 - fMaster->bounds().height());
-    if (onPlace) onPlace(fX, fY, fW, fHeight);
+    if (onPlace && !fFilled) onPlace(fX, fY, fW, fHeight);
   }
   strip::tileLook = opts.tileLook;
   placeAll();
@@ -2433,7 +2435,7 @@ void MixerPanel::optsChanged() {
 }
 
 void MixerPanel::setPanelHeight(float h) {
-  float maxH = std::max(120.f, room().height() - fY - tabH() - 6);
+  float maxH = std::max(120.f, room().height() - fY - tabH() - (fFilled ? 0 : 6));
   fHeight = std::clamp(h, 110.f, maxH);
   height(fHeight + tabH());
   ++resizes;
@@ -2539,6 +2541,7 @@ void MixerPanel::clampScroll() {
 }
 
 float MixerPanel::panelWidth() const {
+  if (fFilled) return std::max(kLeastW, parent()->frame().width());
   const float room = std::max(kLeastW, parent()->frame().width() - fX - 10);
   if ((opts.meters || wideView()) && fW > 0) return std::min(fW, room);  // these fill any width: the channels or the panel grow
   const float maxW = std::min(fullWidth(), room);
@@ -2593,11 +2596,9 @@ SkSize MixerPanel::room() const {
 
 void MixerPanel::clampPlace() {
   const SkSize a = room();
-  // The X stays in view: to the left the window may leave the screen as far as its right end still holds the pills, to
-  // the right it gets narrower down to its least width and goes no further.
-  const WinTab* t = fHeader ? fHeader->asWinTab() : nullptr;
-  const float w = panelWidth(), pills = std::max(kLeastW, t ? t->fullWidth() + 2 * WinTab::kEnds : 0.f);
-  fX = std::clamp(fX, std::min(0.f, pills - w), std::max(0.f, a.width() - kLeastW - 10));
+  // Its round buttons stay in view: it does not leave the screen at the left; to the right it gets narrower down to its
+  // least width and goes no further.
+  fX = std::clamp(fX, 0.f, std::max(0.f, a.width() - kLeastW - 10));
   fY = std::clamp(fY, 0.f, std::max(0.f, a.height() - tabH() - 8));
   YGNodeStyleSetPosition(node(), YGEdgeLeft, fX);
   YGNodeStyleSetPosition(node(), YGEdgeTop, fY);
@@ -2618,9 +2619,28 @@ void MixerPanel::setPlace(float x, float y, float w, float h) {
   if (!hidden()) fitArea();
 }
 
+// the green button: all the room it has, and back
+void MixerPanel::fillRoom(bool on) {
+  if (on == fFilled) return;
+  if (window()) window()->invalidateWin(winRect().makeOutset(outset, outset));  // where it was
+  fFilled = on;
+  fitArea();
+  relayout();
+  invalidate();
+  settingsFollow();
+  if (fMaster && masterPinned() != fPinned) rebuild();
+}
+
 void MixerPanel::fitArea() {
   const SkSize a = room();
   fFitFor = a;
+  if (fFilled) {
+    fX = fY = 0;
+    fW = a.width();
+    clampPlace();
+    setPanelHeight(a.height() - tabH());
+    return;
+  }
   fX = fWish.x; fY = fWish.y; fW = fWish.w; fHeight = fWish.h;
   // too low: it moves up first, then it gets shorter (the strips leave out parts); too narrow: it moves left, then narrower
   fY = std::min(fY, std::max(0.f, a.height() - fHeight - 6));
@@ -2649,7 +2669,7 @@ void MixerPanel::moveTo(float x, float y) {
 }
 
 SkRect MixerPanel::resizeGrip() const { SkRect b = bounds(); return SkRect::MakeLTRB(kRadius(), b.bottom() - 8, b.right() - kRadius(), b.bottom()); }
-SkRect MixerPanel::rightGrip() const { SkRect b = bounds(); return SkRect::MakeLTRB(b.right() - kEdge - 1, edgeY(), b.right(), b.bottom()); }
+SkRect MixerPanel::rightGrip() const { SkRect b = bounds(); return SkRect::MakeLTRB(b.right() - kEdge - 1, tabH(), b.right(), b.bottom()); }
 SkRect MixerPanel::tabRect() const { return fHeader ? fHeader->frame() : SkRect::MakeEmpty(); }
 
 void MixerPanel::showStrips(int first, int last) {
@@ -2785,19 +2805,16 @@ bool MixerPanel::metersIdle(float k) {
 
 SkPath MixerPanel::outline(float in) const {
   const SkRect b = bounds().makeInset(in, in);
-  return SkPath::RRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(b.left(), edgeY() + in, b.right(), b.bottom()), kRadius(), kRadius()));
+  return SkPath::RRect(SkRRect::MakeRectXY(b, kRadius(), kRadius()));
 }
 
-// what of it hides a line painted before it: the window under its pills, with its round corners (0.85 of the radius fits
+// what of it hides a line painted before it: the window with its round corners (0.85 of the radius fits
 // inside the drawn curve)
 void MixerPanel::covers(std::vector<SkRRect>& out) const {
   const SkRect w = winRect();
   const float s = winScale(), r = kRadius() * 0.85f * s;
-  out.push_back(SkRRect::MakeRectXY(SkRect::MakeLTRB(w.left(), w.top() + edgeY() * s, w.right(), w.bottom()), r, r));
-  if (fHeader) fHeader->covers(out);  // and its pills while they are out
+  out.push_back(SkRRect::MakeRectXY(w, r, r));
 }
-
-bool MixerPanel::hitSelf(SkPoint p) const { return p.y() >= edgeY(); }
 
 void MixerPanel::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
@@ -2815,6 +2832,7 @@ void MixerPanel::paint(SkCanvas* c, const Ctx& x) {
     paintMasterPanel(c, m.left() - kMasterGap, win);
   }
   if (focusView()) paintRowHead(c, x);
+  if (fFilled) return;  // no edge to drag
   // the bottom border: a handle in the middle (drag = height), the corner (drag = both)
   SkRect g = resizeGrip();
   const bool rs = fResizing || fResizingW;
@@ -2830,10 +2848,10 @@ void MixerPanel::paintMasterPanel(SkCanvas* c, float left, const SkPath& win) co
   if (opts.meters) return;  // a card there
   const SkRect b = bounds();
   c->save();
-  c->clipRect(SkRect::MakeLTRB(std::round(left), edgeY(), b.right(), b.bottom()));
+  c->clipRect(SkRect::MakeLTRB(std::round(left), 0, b.right(), b.bottom()));
   c->drawPath(win, fillP(glassOn() ? withAlpha(masterGround(), 0.5f) : masterGround()));
   c->restore();
-  c->drawRect(SkRect::MakeLTRB(std::round(left), edgeY(), std::round(left) + 1, b.bottom()), fillP(masterLine()));
+  c->drawRect(SkRect::MakeLTRB(std::round(left), 0, std::round(left) + 1, b.bottom()), fillP(masterLine()));
 }
 
 // not kept in view, it scrolls with the row: the same panel around it
@@ -2865,10 +2883,7 @@ void MixerPanel::markStrips(int a, int b, SkColor col) {
 void MixerPanel::paintOver(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   // the window's edge over everything inside it (the strips area is square, the window round)
-  c->save();
-  if (fHeader) fHeader->asWinTab()->cutLine(c);
   c->drawPath(outline(0.5f), strokeP(fMoving ? th.accent : th.line, 1));
-  c->restore();
   if (fCmpOpen && fCmpBtn && !fCmpBtn->hidden() && fCmpBar && !fCmpBar->hidden()) {  // the open bar is joined to the square arrow that opened it
     const SkRect w = winRect(), a = fCmpBtn->winRect().makeOffset(-w.left(), -w.top()), bar = fCmpBar->frame();
     const SkRect neck = SkRect::MakeLTRB(a.left() + 1, a.bottom() - 2, a.right() - 1, bar.top() + 6);
@@ -2885,6 +2900,7 @@ bool MixerPanel::pointer(const PointerEvent& e, SkPoint p) {
   const SkRect wr = winRect();
   if (e.kind == PointerEvent::Down) {
     const SkRect b = bounds();
+    if (fFilled) return true;  // it has all the room: nowhere to go, no edge to drag
     const bool corner = p.x() > b.right() - 14 && p.y() > b.bottom() - 14;
     if (corner || rightGrip().contains(p.x(), p.y())) {
       fResizingW = true;
@@ -2923,7 +2939,7 @@ bool MixerPanel::pointer(const PointerEvent& e, SkPoint p) {
     invalidate();
     if (onOpts) onOpts(opts);
     wish();
-    if (onPlace) onPlace(fX, fY, fW, fHeight);  // AppCore keeps it for the next start
+    if (onPlace && !fFilled) onPlace(fX, fY, fW, fHeight);  // AppCore keeps it for the next start
     return true;
   }
   return true;

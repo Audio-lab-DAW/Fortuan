@@ -156,7 +156,7 @@ class MixerMenu : public View {
     top->row().alignItems(1).gap(8);
     top->add<Label>("Click a part of the channel to show or hide it", 1, Label::Lab)->oneLine();
     top->add<View>()->grow();
-    addWinTab(this, top, "Mixer settings")->gear->setHidden(true);  // its name and the X
+    addWinTab(this, top, "Mixer settings")->noGear();
 
     auto column = [](View* to, float w) { View* v = to->add<View>(); v->gap(10).width(w).shrink(0); return v; };
     View* body = add<View>();
