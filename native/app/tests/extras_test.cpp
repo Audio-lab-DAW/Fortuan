@@ -664,7 +664,7 @@ void testPictureControls(const std::string& out) {
     for (size_t i = 0; i < S.size(); ++i) {
       const SkRect r = S[i].r;
       if (!c->bounds().contains(r)) bad += " " + p->state().type + ":" + S[i].what + " outside";
-      if (r.right() > c->bounds().right() - 52 && r.top() < 29) bad += " " + p->state().type + ":" + S[i].what + " on the button";
+      if ((p->mirrored() ? r.left() < 52 : r.right() > c->bounds().right() - 52) && r.top() < 29) bad += " " + p->state().type + ":" + S[i].what + " on the button";
       for (size_t j = 0; j < i; ++j) if (SkRect::Intersects(r, S[j].r)) bad += " " + p->state().type + ":" + S[i].what + "/" + S[j].what;
     }
   }
@@ -700,7 +700,7 @@ void testPictureControls(const std::string& out) {
     for (size_t i = 0; i < S.size(); ++i) {
       const SkRect r = S[i].r;
       if (!c->bounds().contains(r)) bad += " " + kinds[t] + ":" + S[i].what + " outside";
-      if (r.right() > c->bounds().right() - 52 && r.top() < 29) bad += " " + kinds[t] + ":" + S[i].what + " on the button";
+      if ((p->mirrored() ? r.left() < 52 : r.right() > c->bounds().right() - 52) && r.top() < 29) bad += " " + kinds[t] + ":" + S[i].what + " on the button";
       for (size_t j = 0; j < i; ++j) if (SkRect::Intersects(r, S[j].r)) bad += " " + kinds[t] + ":" + S[i].what + "/" + S[j].what;
       for (auto& h : p->picture()->handles())
         if (h.look != dev::PicHandle::Box && h.look != dev::PicHandle::Throw && r.contains(h.x, h.y)) bad += " " + kinds[t] + ":" + S[i].what + " on handle " + h.id;

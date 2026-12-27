@@ -302,7 +302,7 @@ class IconButton : public ui::View {
 class TwinButton : public ui::View {
  public:
   static constexpr float kHalf = 23, kH = 28, kRailH = 22;  // kH: as high as the preset box with its arrows beside it, on the same lines (Ilja, 24 Dec 2026)
-  TwinButton(bool stacked, std::function<void()> visual, std::function<void()> params);
+  TwinButton(bool stacked, std::function<void()> visual, std::function<void()> params, bool mirror = false);  // mirror: the halves change places
   void setShown(bool visual, bool params);
   std::function<void(SkPoint at)> onMenu;  // right click on either half, window coordinates
   bool pointer(const PointerEvent& e, SkPoint p) override;
@@ -432,6 +432,7 @@ class DevicePanel : public ui::View {
   // stage 9b: the track's levels for analysis pictures (a meter in the picture + the picture drawn from them);
   // other families ignore it. Redraws the picture at most 30 times a second.
   void texts() { for (auto& d : fDials) d.second->refresh(); }  // the read-outs again
+  bool mirrored() const;  // the picture stands right of the parameters (InstPic::mirror)
   bool wantsLive() const { return fD.family == Family::Analysis; }
   void setLive(float l, float r);
   bool wantsNotes() const { return fPic && ((fPic->moves() && !fPic->inst()->song && !fPic->inst()->told) || fGrid) && !fFolded && !fPic->hidden(); }
@@ -546,8 +547,8 @@ class DevicePanel : public ui::View {
   void slideTo(double now);  // the widths and places at this moment of the slide
   void endSlide();
   bool tick(double now) override;
-  float twinX() const;
-  float topPad() const;
+  float twinX() const;   // the twin button's distance from the body's left edge; from its right edge when mirrored
+  float topPad() const;  // the presets row's room for it, on the same side
   int fBefore = 3;  // what showed before it was folded: 1 the picture, 2 the parameters
   void keepShown();
   void stripButtons();

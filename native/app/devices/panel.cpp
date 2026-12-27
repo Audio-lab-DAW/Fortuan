@@ -686,8 +686,8 @@ bool PictureView::pointer(const PointerEvent& e, SkPoint p) {
 }
 
 // ------------------------------------------------------------------------------------------------- TwinButton
-TwinButton::TwinButton(bool stacked, std::function<void()> visual, std::function<void()> params) : fStacked(stacked) {
-  if (!stacked) row();
+TwinButton::TwinButton(bool stacked, std::function<void()> visual, std::function<void()> params, bool mirror) : fStacked(stacked) {
+  if (!stacked) YGNodeStyleSetFlexDirection(node(), mirror ? YGFlexDirectionRowReverse : YGFlexDirectionRow);
   fVis = add<IconButton>(IconButton::Picture, std::move(visual), "Show / hide visual part");
   fPar = add<IconButton>(IconButton::Sliders, std::move(params), "Show / hide parameters");
   for (IconButton* b : {fVis, fPar}) { b->width(stacked ? kRailH : kHalf).height(stacked ? kRailH : kH); b->lit = 0xffeef0f5; }
@@ -800,6 +800,8 @@ void DevicePanel::paint(SkCanvas* c, const Ctx& x) {
   if (x.th.flat && fPic && !fPic->hidden()) {
     const SkRect at = fPic->frame().makeOffset(fBody->frame().left(), fBody->frame().top()).makeOutset(kPad, 0);
     p.setColor(withAlpha(x.th.display, fPic->alpha));
+    SkAutoCanvasRestore keep(c, true);
+    if (mirrored()) c->clipRRect(rr, true);  // the well ends at the device's rounded right corners
     c->drawRect(SkRect::MakeLTRB(std::max(at.left(), kRailW), 1, std::min(fBig ? b.right() - 1 : at.right(), b.right() - 1), fBig ? at.bottom() + kPad : b.bottom() - 1), p);
   }
   c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad), line(cardEdge(withAlpha(pageC(SK_ColorWHITE), fS.on ? 0.1f : 0.06f)), 1));
@@ -1797,6 +1799,7 @@ void DevicePanel::build() {
   // ---- body: picture | parameters
   fBody = add<View>();
   fBody->row().padding(kPad).gap(kPad).alignItems(3);
+  if (mirrored()) { YGNodeStyleSetFlexDirection(fBody->node(), YGFlexDirectionRowReverse); fBody->justify(2); }  // parameters | picture, both from the left edge on
   if (fBig) fBody->wrap().width(bigEq.width() + 2 * kPad);  // the graph takes the first line, the controls the second
   fPic = fBody->add<PictureView>(fD, fS, picWidth(), picHeight());
   if (fD.type == "grid" && fD.inst) buildGrid();
@@ -2058,7 +2061,7 @@ void DevicePanel::build() {
   if (fD.type == "sdly") buildDelay(side);
   fCtl = fPic->add<PicControls>(this);
   // the twin button lies over both halves, so it comes last
-  fTwin = fBody->add<TwinButton>(false, vis, par);
+  fTwin = fBody->add<TwinButton>(false, vis, par, mirrored());
   fTwin->onMenu = fRailTwin->onMenu = [this](SkPoint at) { openMenu(*window(), pictureMenu(), at); };
   if (fBig) fTwin->setHidden(true);  // the window is the graph with its controls: nothing to fold
   YGNodeStyleSetPositionType(fTwin->node(), YGPositionTypeAbsolute);
@@ -2822,6 +2825,11 @@ void DevicePanel::show(bool vis, bool par) {
   animate();
 }
 
+bool DevicePanel::mirrored() const {
+  const InstPic* ip = ownPic(fD.type, fD.inst);
+  return ip && ip->mirror;
+}
+
 float DevicePanel::twinX() const {
   // both shown: the split sits exactly on the border. One shown: the whole button moves inside that part.
   const float picW = fRcOpen ? kRemotesW : picWidth(), full = 2 * TwinButton::kHalf;
@@ -2854,11 +2862,17 @@ bool DevicePanel::tick(double now) {
 void DevicePanel::slideTo(double now) {
   const float k = fMove.at(now), w = fW0 + (fW1 - fW0) * k;
   width(w);
-  const bool pic = fComeVis || fGoVis;  // the parameters stand right of the picture: they go along
-  const float off = pic && !fComePar ? w - fW1 : 0;
-  YGNodeStyleSetPosition(fSide->node(), YGEdgeLeft, off);
-  YGNodeStyleSetPosition(fTwin->node(), YGEdgeLeft, fTwin0 + (twinX() - fTwin0) * k);
-  YGNodeStyleSetPadding(fTopRow->node(), YGEdgeLeft, fPad0 + (topPad() - fPad0) * k);
+  const bool mir = mirrored(), vis = fComeVis || fGoVis, par = fComePar || fGoPar;
+  const float twin = fTwin0 + (twinX() - fTwin0) * k;
+  if (mir) {  // the picture stands right of the parameters: it goes along with them, and so does the button, measured from the right
+    const float off = par && !fComeVis ? w - fW1 : 0;
+    for (View* v : {(View*)fPic, fRc}) if (v) YGNodeStyleSetPosition(v->node(), YGEdgeLeft, -off);  // (Yoga counts this the other way round in a reversed row)
+    YGNodeStyleSetPosition(fTwin->node(), YGEdgeRight, twin + fW1 - w);
+  } else {  // the parameters stand right of the picture: they go along
+    YGNodeStyleSetPosition(fSide->node(), YGEdgeLeft, vis && !fComePar ? w - fW1 : 0);
+    YGNodeStyleSetPosition(fTwin->node(), YGEdgeLeft, twin);
+  }
+  YGNodeStyleSetPadding(fTopRow->node(), mir ? YGEdgeRight : YGEdgeLeft, fPad0 + (topPad() - fPad0) * k);
   if (fHeadPacked && fPresetBtn) fPresetBtn->width(132 + TwinButton::kHalf - 1 - (fPad0 + (topPad() - fPad0) * k));
   if (fComeVis) fPic->alpha = k;
   if (fComePar) fSide->alpha = k;
@@ -2869,7 +2883,7 @@ void DevicePanel::slideTo(double now) {
 void DevicePanel::endSlide() {
   fMotion = Still;
   fPic->alpha = fSide->alpha = 1;
-  YGNodeStyleSetPosition(fSide->node(), YGEdgeLeft, 0);
+  for (View* v : {fSide, (View*)fPic, fRc}) if (v) YGNodeStyleSetPosition(v->node(), YGEdgeLeft, 0);
   YGNodeStyleSetWidthAuto(node());
   applyShown();
 }
@@ -2940,8 +2954,8 @@ void DevicePanel::applyShown() {
   fTwin->setShown(fShowVis, fShowPar);
   fRailTwin->setShown(fShowVis, fShowPar);
   fRailTwin->setHidden(!fFolded);
-  YGNodeStyleSetPosition(fTwin->node(), YGEdgeLeft, twinX());
-  YGNodeStyleSetPadding(fTopRow->node(), YGEdgeLeft, topPad());
+  YGNodeStyleSetPosition(fTwin->node(), mirrored() ? YGEdgeRight : YGEdgeLeft, twinX());
+  YGNodeStyleSetPadding(fTopRow->node(), mirrored() ? YGEdgeRight : YGEdgeLeft, topPad());
   if (fHeadPacked && fPresetBtn) fPresetBtn->width(132 + TwinButton::kHalf - 1 - topPad());  // the row keeps one width with and without the picture: the presets button gives the twin button its room
   invalidate();
   relayout();

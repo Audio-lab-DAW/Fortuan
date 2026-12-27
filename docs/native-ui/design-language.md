@@ -172,7 +172,7 @@ a device, "panel" = the parameter side. The codes are stable.
 - **MT1** A switch that changes what a drag on the picture does, or what the picture shows, lives on the picture: Draw, Erase,
   Snap, Grid, Zoom, which curve is shown, Reset of what was drawn. Never in the panel.
 - **MT2** Picture buttons stand in one fixed corner, the top left, in one row, 20 pt high and at least 24 pt wide. The top
-  right 26 pt stay free for the twin button. A picture keeps its own writing clear of the row (`PicUi::tools` is its width).
+  right 26 pt stay free for the twin button. (Throat is mirrored: there the twin button stands at the top left.) A picture keeps its own writing clear of the row (`PicUi::tools` is its width).
 - **MT3** A sign where a known one exists (pencil, eraser, magnet, grid, round arrow, magnifier), a word where none does. Every
   sign has a tip that starts with its name. Lit = the mode is on, and the pointer changes while it is.
 - **MT4** What the picture shows can be grabbed in the picture. Its dial stays as the exact twin.
