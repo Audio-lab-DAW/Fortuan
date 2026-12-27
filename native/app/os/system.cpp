@@ -17,6 +17,7 @@
 #include "os/first.h"
 #include "os/folder_watch.h"
 #include "os/input.h"
+#include "os/outputs.h"
 #include "os/radio.h"
 #include "os/screens.h"
 #include "os/status.h"
@@ -104,6 +105,7 @@ System::System(AppCore& a) : app(a), drives(stateDir() + "/drives", [this] { pla
   fStatus = std::make_unique<Status>(*this);
   fFirst = std::make_unique<First>(*this);
   fAccents = std::make_unique<Accents>(app.ui());
+  fOutputs = std::make_unique<Outputs>(*this);
 }
 System::~System() = default;
 

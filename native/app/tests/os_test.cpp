@@ -1,6 +1,8 @@
 // Fortuan Native on Fortuan OS (os/): the Files window, opening and saving with a place, the card of a drive, the second copy,
 // what waits in Live, free plug-ins and sharing. Pretend drives in a folder, pretend system tools, the whole app around it.
 //   fortuan_native_os_test --out DIR [--theme NAME]     (exit 0 = every check passed)
+#include <fcntl.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -18,6 +20,7 @@
 
 #include "arrange/arrange.h"
 #include "core/app_core.h"
+#include "core/sound_page.h"
 #include "core/ui/widgets.h"
 #include "frame/settings.h"
 #include "include/core/SkCanvas.h"
@@ -29,11 +32,13 @@
 #include "os/files_window.h"
 #include "os/input.h"
 #include "os/pointer_theme.h"
+#include "os/outputs.h"
 #include "os/radio.h"
 #include "os/screens.h"
 #include "os/first.h"
 #include "os/status.h"
 #include "os/system.h"
+#include "out-ring.h"
 #include "platform/fontmgr.h"
 #include "platform/linux/glide.h"
 #include "platform/linux/pointer_life.h"
@@ -103,6 +108,9 @@ struct Rig {
     tool("fortuan-lock", "echo \"lock $@\" >> " + (base / "told").string() + "; [ \"$1\" = set ] && echo n > " + (home / ".fortuan-lock").string() + "; [ \"$1\" = forget ] && rm " + (home / ".fortuan-lock").string() + "; exit 0");
     put(base / "radio", R"({"wifi":{"there":true,"on":true,"now":"Home","address":"192.168.1.23","list":[{"name":"Home","signal":82,"lock":true,"company":false,"known":true,"now":true},{"name":"Studio","signal":60,"lock":true,"company":false,"known":true,"now":false},{"name":"Stage","signal":44,"lock":true,"company":false,"known":false,"now":false},{"name":"Bar","signal":20,"lock":false,"company":false,"known":false,"now":false}]},)"
                         R"("bt":{"there":true,"on":true,"list":[{"id":"AA:00:00:00:00:01","name":"Magic Keyboard","kind":"keys","known":false,"now":false,"battery":-1,"signal":-40},{"id":"AA:00:00:00:00:02","name":"Headphones","kind":"sound","known":true,"now":true,"battery":80,"signal":-60}]},"err":""})");
+    tool("sound", "echo \"sound $@\" >> " + (base / "told").string() + "; [ \"$1\" = list ] && cat " + (base / "sound").string() + "; exit 0");
+    put(base / "sound", R"({"quiet":false,"out":[{"id":"AMS24","name":"ZOOM AMS-24","usb":true,"mac":false,"eq":true,"now":true,"db":-3.00},{"id":"PCH","name":"HDA Intel PCH","usb":false,"mac":true,"eq":true,"now":false,"db":-9.00}]})");
+    put(state / "disk/data/eq/PCH", "# MacBook speakers: Hz between woofers and tweeters\nsplit 2500\nend\n");
     tool("screens", "echo \"screens $@\" >> " + (base / "told").string());
     setenv("FORTUAN_OS_POWER", (base / "power").c_str(), 1);
     setenv("XDG_RUNTIME_DIR", base.c_str(), 1);
@@ -172,7 +180,7 @@ struct Rig {
     }
     return false;
   }
-  void png(const std::string& n) { settle(.3); SkPixmap pm; SkFILEWStream f((out + "/" + n + ".png").c_str()); if (surf->peekPixels(&pm)) SkPngEncoder::Encode(&f, pm, {}); }
+  void png(const std::string& n, double rest = .3) { settle(rest); SkPixmap pm; SkFILEWStream f((out + "/" + n + ".png").c_str()); if (surf->peekPixels(&pm)) SkPngEncoder::Encode(&f, pm, {}); }
   void ev(PointerEvent::Kind k, SkPoint p, int button = 0, int clicks = 1) { app->pointer({k, p.x(), p.y(), button, clicks, 0}); settle(.04); }
   void click(SkPoint p, int button = 0, int times = 1) {
     ev(PointerEvent::Move, p);
@@ -346,6 +354,159 @@ void run(const std::string& out, const std::string& theme) {
   check(r.says("You can pull out TOUR now") && got(r.base / "asked") == "eject sdb1\n", "a drive is closed before it is pulled out");
   check(r.until([&] { return R->dir().empty(); }), "its side is empty then");
   r.png("10-no-drive");
+}
+
+// The outputs mixer: volumes, curves, places, dim, and what is heard on the way to an output (tools/own-system/programs/out-ring.h)
+void outputs(const std::string& out, const std::string& theme) {
+  Rig r(out, theme);
+  os::Outputs& O = r.sys->outputs();
+  auto heard = [&](const std::string& t) { return r.until([&] { return got(r.base / "told").find(t + "\n") != std::string::npos; }, 4); };
+  const auto eq = [&](const std::string& id) { return got(r.state / "disk/data/eq" / id); };
+  check(r.until([&] { return O.list().size() == 2; }) && O.list()[0].name == "Speakers" && O.list()[1].name == "ZOOM AMS-24", "both sound cards, the computer's own first");
+  check(eq("PCH").find("split 2500\nend\n") != std::string::npos && eq("PCH").find("band") == std::string::npos, "speakers start flat, and their split stays");
+  // ---- the filters: as fortuan-eq.h works them out
+  const auto near_ = [](double a, double b) { return std::fabs(a - b) < .05; };
+  check(near_(os::eqDb({'b', 1000, 6, 1}, 1000), 6) && near_(os::eqDb({'l', 200, -4, .7}, 20), -4) && near_(os::eqDb({'h', 4000, 3, .7}, 20000), 3) && near_(os::eqDb({'b', 1000, -12, 14}, 2000), 0), "a bell, both shelves, a notch filter");
+  // ---- the window
+  const auto top = [&](const char* t) { const SkRect b = r.in(r.app->arrangement()->topBar(), t, false)->winRect(); r.click({b.centerX(), b.centerY()}); };
+  check(r.in(r.app->arrangement()->topBar(), "Outputs", false) && r.in(r.app->arrangement()->topBar(), "DIM at top", false), "its button and DIM at the top of Fortuan");
+  r.png("os-top");
+  top("Outputs");
+  check(r.find("outputs window") && r.find("output Speakers") && r.find("output ZOOM AMS-24"), "the button opens it: one strip an output");
+  r.png("os-outputs");
+  {  // the fader
+    const SkRect b = r.find("output Speakers")->winRect();
+    const SkPoint a{b.left() + 37, b.top() + 200};
+    r.ev(PointerEvent::Move, a); r.ev(PointerEvent::Down, a);
+    check(O.of("PCH")->db == -9, "a press beside the fader does not jump");
+    r.ev(PointerEvent::Move, {a.x(), a.y() + 60});
+    r.ev(PointerEvent::Up, {a.x(), a.y() + 60});
+    const double db = O.of("PCH")->db;
+    char t[48];
+    std::snprintf(t, sizeof t, "sound level PCH %.2f", db);
+    check(db < -11 && db > -30 && heard(t), "a drag turns it down, and the system is told where it ended");
+  }
+  r.press("Mute");
+  check(heard("sound level AMS24 -51.00") && O.muted("AMS24"), "Mute under the last strip");
+  r.press("Mute");
+  check(heard("sound level AMS24 -3.00") && !O.muted("AMS24"), "and as loud as before");
+  // ---- a point
+  auto* G = r.find("equalizer curve");
+  check(G != nullptr, "the curve");
+  if (!G) return;
+  r.click({r.find("output Speakers")->winRect().centerX(), r.find("output Speakers")->winRect().top() + 40});
+  const SkRect g = G->winRect();
+  const auto at = [&](double hz, double db) { return SkPoint{g.left() + g.width() * (float)(std::log10(hz / 20) / 3), g.centerY() - (float)(db / 18) * g.height() / 2}; };
+  const auto drag = [&](SkPoint a, SkPoint b) { r.ev(PointerEvent::Move, a); r.ev(PointerEvent::Down, a); for (int i = 1; i <= 6; ++i) r.ev(PointerEvent::Move, {a.x() + (b.x() - a.x()) * i / 6, a.y() + (b.y() - a.y()) * i / 6}); r.ev(PointerEvent::Up, b); };
+  drag(at(420, 0), at(250, -5));
+  check(std::fabs(O.curve("PCH").points[1].f - 250) < 6 && std::fabs(O.curve("PCH").points[1].g + 5) < .3 && eq("PCH").find("band b 2") != std::string::npos && eq("PCH").find("split 2500") != std::string::npos, "a dragged point is in the settings the sound reads");
+  check(O.curve("AMS24").points[1].g == 0, "the other output keeps its own");
+  r.click(at(1200, 6), 0, 2);
+  check(O.curve("PCH").points.size() == 5 && std::fabs(O.curve("PCH").points[4].g - 6) < .3, "a double click adds one");
+  r.png("os-curve");
+  r.press("Remove point");
+  check(O.curve("PCH").points.size() == 4, "and it goes again");
+  r.press("Equalizer");
+  check(!O.curve("PCH").on && eq("PCH").find("band") == std::string::npos, "Equalizer off: nothing of it is left");
+  r.press("Equalizer");
+  check(O.curve("PCH").on && eq("PCH").find("band") != std::string::npos, "and on again");
+  // ---- places
+  O.addPlace("Club");
+  r.settle();
+  O.setCurve("PCH", os::Curve::flat());
+  check(eq("PCH").find("# place Club\n") == 0 && eq("PCH").find("band") == std::string::npos, "a place has curves of its own");
+  r.press("Home");
+  check(r.until([&] { return O.place() == 0 && eq("PCH").find("band b 2") != std::string::npos; }, 2), "Home brings its curves back");
+  // ---- dim, at once with the press, and off with a whole click
+  {
+    const SkRect d = r.find("DIM")->winRect();
+    r.ev(PointerEvent::Move, {d.centerX(), d.centerY()});
+    r.ev(PointerEvent::Down, {d.centerX(), d.centerY()});
+    check(O.dim() && got(r.base / "fortuan.monitor") == "dim -20\nend\n", "DIM works in the moment it is pressed");
+    r.ev(PointerEvent::Up, {d.centerX(), d.centerY()});
+    check(O.dim(), "and letting go does not end it");
+    r.press("Mono");
+    check(got(r.base / "fortuan.monitor") == "dim -20\nmono\nend\n", "mono beside it");
+    r.png("os-dim");
+    r.press("DIM");
+    r.press("Mono");
+    check(!O.dim() && !O.mono() && !fs::exists(r.base / "fortuan.monitor"), "both off: nothing of it is left");
+    top("DIM at top");
+    check(O.dim(), "the one at the top does the same");
+    r.app->frame().cmds.run("os.dim");
+    check(!O.dim(), "and a command, so that a key can have it");
+  }
+  const std::string loud = got(r.base / "sound");
+  put(r.base / "sound", std::string(loud).replace(loud.find("false"), 5, "true"));
+  r.press("Mute all outputs");
+  check(heard("sound quiet") && r.until([&] { return O.quiet(); }, 3), "Mute: the system silences every output");
+  put(r.base / "sound", loud);
+  O.ask();
+  check(r.until([&] { return !O.quiet(); }, 3), "what the system says wins");
+  // ---- what is heard on the way: a song, then feedback in it
+  const std::string ring = (r.base / "fortuan.out-PCH").string();
+  check(fs::file_size(ring) == sizeof(out_ring), "the ring in memory is there while the window is open");
+  auto* m = static_cast<out_ring*>([&] { const int f = open(ring.c_str(), O_RDWR); void* p = mmap(nullptr, sizeof(out_ring), PROT_READ | PROT_WRITE, MAP_SHARED, f, 0); close(f); return p; }());
+  m->rate = 48000;
+  uint64_t n = 0;
+  unsigned seed = 1;
+  double soft = 0;
+  const auto play = [&](double sec, double hz, double loud, bool note = false) {  // in step with the pictures: 800 frames each
+    for (double t = 0; t < sec; t += 1 / 60.0) {
+      for (int i = 0; i < 800; ++i, ++n) {
+        seed = seed * 1664525u + 1013904223u;
+        soft += (((seed >> 8) / 8388608.0 - 1) - soft) * .1;
+        double v = soft * .15;
+        if (hz > 0) v += loud * std::sin(2 * M_PI * hz * (double)n / 48000);
+        if (note) v += loud * .4 * std::sin(4 * M_PI * hz * (double)n / 48000);
+        m->s[n % OUT_FRAMES][0] = m->s[n % OUT_FRAMES][1] = (int32_t)(v * 2147483647);
+      }
+      __atomic_store_n(&m->at, n, __ATOMIC_RELEASE);
+      r.frame();
+    }
+  };
+  if (r.app->sound()) r.app->sound()->inputInUse = [] { return true; };
+  play(1.5, 0, 0);
+  check(!r.app->sound() || !os::ringing(), "noise is no feedback");
+  play(1.5, 440, .2, true);
+  check(!os::ringing(), "a held note with an overtone is none");
+  play(.6, 2400, .3);
+  check(!os::ringing(), "nor is a moment of one tone");
+  play(1.2, 2400, .3);
+  check(std::fabs(os::ringing() - 2400) < 8, "one tone that stays is");
+  r.png("os-feedback", 0);
+  {
+    const float px = at(2400, 0).x();
+    r.click({px, g.top() + 62});
+  }
+  check(O.curve("PCH").notches.size() == 1 && std::fabs(O.curve("PCH").notches[0].f - 2400) < 8 && eq("PCH").find(" -12.00 14.000\n") != std::string::npos, "one press: a notch filter there");
+  play(.5, 0, 0);
+  // ---- Live: locked, the lock opens it
+  r.app->newSong("");
+  r.settle();
+  r.app->arrangement()->livePlay().setOn(true, 0);
+  play(.5, 0, 0);
+  const auto before = O.curve("PCH").points[1].f;
+  drag(at(before, O.curve("PCH").points[1].g), at(800, 6));
+  check(O.locked() && O.curve("PCH").points[1].f == before, "Live: the curve is locked");
+  r.png("os-live");
+  r.click({g.right() - 21, g.top() + 21});
+  check(!O.locked(), "a click on the lock opens it");
+  drag(at(before, O.curve("PCH").points[1].g), at(800, 6));
+  check(std::fabs(O.curve("PCH").points[1].f - 800) < 12, "and the point moves");
+  r.app->arrangement()->livePlay().setOn(false, 0);
+  munmap(m, sizeof *m);
+  // ---- help, and everything kept
+  r.press("Help for outputs");
+  check(r.find("help for outputs") && !r.find("equalizer curve") && r.find("DIM"), "the question mark explains, and DIM stays in sight");
+  r.png("os-help");
+  r.app->frame().cmds.run("os.outputs");
+  r.settle();
+  check(!r.find("outputs window") && !fs::exists(ring), "closed: the ring is gone");
+  const std::string kept = got(r.base / "settings/outputs.json");
+  check(kept.find("Club") != std::string::npos && kept.find("notches") != std::string::npos, "places and curves are kept");
+  os::Outputs again(*r.sys);
+  check(again.places().size() == 2 && again.place() == 0 && again.curve("PCH").notches.size() == 1, "and there after a start");
 }
 
 // Settings > System: what X is told (input_shared.h), what the system's tool hears, the acceleration's picture
@@ -596,15 +757,15 @@ void firstStart(const std::string& out, const std::string& theme) {
 }  // namespace
 
 int main(int argc, char** argv) {
-  std::string out = "os-out", theme;
+  std::string out = "os-out", theme, only;  // --only outputs: that part alone
   for (int i = 1; i + 1 < argc; ++i) {
     if (!std::strcmp(argv[i], "--out")) out = argv[++i];
     else if (!std::strcmp(argv[i], "--theme")) theme = argv[++i];
+    else if (!std::strcmp(argv[i], "--only")) only = argv[++i];
   }
   fs::create_directories(out);
-  run(out, theme);
-  input(out, theme);
-  firstStart(out, theme);
+  for (auto& [name, f] : std::initializer_list<std::pair<const char*, void (*)(const std::string&, const std::string&)>>{{"files", run}, {"settings", input}, {"first", firstStart}, {"outputs", outputs}})
+    if (only.empty() || only == name) f(out, theme);
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   std::fflush(nullptr);
   _exit(gFails ? 1 : 0);
