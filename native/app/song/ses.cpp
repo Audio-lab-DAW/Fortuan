@@ -95,12 +95,14 @@ std::vector<Value> piecesIn(const std::vector<Value>& clips, double a, double b,
   std::sort(r.begin(), r.end(), [](const Value& x, const Value& y) { return num(x.get("start")) < num(y.get("start")); });
   return r;
 }
-// one track's clips between a and b as one slot clip: MIDI pieces merge into a loop of the range's length, audio keeps its first piece
-Value grab(const std::vector<Value>& clips, bool midiTrack, double a, double b, const TempoMap& tempo) {
+// one track's clips between a and b as one slot clip: MIDI pieces merge into a loop of the range's length, audio keeps its first
+// piece. Where notes and audio lie side by side, what comes first says which of the two it is.
+Value grab(const std::vector<Value>& clips, double a, double b, const TempoMap& tempo) {
   std::vector<Value> P = piecesIn(clips, a, b, tempo);
-  if (P.empty() || isMidi(P[0]) != midiTrack) return Value();
+  if (P.empty()) return Value();
   Value k = slotClip(P[0]);
-  if (!midiTrack) return k;
+  if (!isMidi(P[0])) return k;
+  P.erase(std::remove_if(P.begin(), P.end(), [](const Value& c) { return !isMidi(c); }), P.end());
   const double L = b - a;
   std::vector<Value> notes;
   for (const Value& c : P) {
@@ -290,7 +292,7 @@ int Song::scenesFromSections() {
     sc.push_back(newScene(id, freeName(sc, x.name.empty() ? "Scene" : x.name)));
     for (const Track& k : tracks) {
       if (k.bus) continue;
-      Value c = grab(songClips(k.id), k.kind != "audio", x.start, x.start + x.len, tempo);
+      Value c = grab(songClips(k.id), x.start, x.start + x.len, tempo);
       if (c.isObj()) s = setSlotIn(s, k.id, id, c, false);
     }
   }
@@ -309,7 +311,7 @@ std::string Song::captureScene(double a, double b, const std::vector<std::string
   int n = 0;
   for (const Track& k : tracks) {
     if (k.bus || (!only.empty() && std::find(only.begin(), only.end(), k.id) == only.end())) continue;
-    Value c = grab(songClips(k.id), k.kind != "audio", a, b, tempo);
+    Value c = grab(songClips(k.id), a, b, tempo);
     if (c.isObj()) { s = setSlotIn(s, k.id, id, c, false); ++n; }
   }
   if (!n) return "";
@@ -319,13 +321,13 @@ std::string Song::captureScene(double a, double b, const std::vector<std::string
   return t.commit() ? id : "";
 }
 
-bool Song::fits(int track, const Clip& c) const {
-  return track >= 0 && track < (int)tracks.size() && !tracks[track].bus && (tracks[track].kind != "audio") == c.midi;
+bool Song::fits(int track, const Clip&) const {
+  return track >= 0 && track < (int)tracks.size() && tracks[track].sound();
 }
 
 bool Song::newSlotClip(const std::string& track, const std::string& scene, double len) {
   int ti = trackIndex(track);
-  if (ti < 0 || tracks[ti].bus || tracks[ti].kind == "audio") return false;
+  if (ti < 0 || !tracks[ti].sound()) return false;
   fm::Tx t = tx("New clip in a slot", false);
   Value s = sesOf(t.root());
   if (sceneIdx(items(s.get("sc")), scene) < 0) return false;

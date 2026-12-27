@@ -22,6 +22,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "bars.h"
 #include "jsmath.h"
 #include "params.h"
 #include "apprandom.h"
@@ -32,10 +33,10 @@
 
 namespace al {
 
-// The floating-point state Chromium renders its own audio nodes in (task NB-N3e): DenormalDisabler on the audio
-// thread, i.e. flush-to-zero and denormals-are-zero on x86 (MXCSR | 0x8040), FZ on ARM64 (FPCR bit 24). Measured:
-// without it the Pro EQ differed from the browser only where the test signal's tail falls under 1.2e-38. The
-// worklets' JavaScript runs with denormals kept (WebFloatState in graph.h, N3c), so each kind of device gets its own.
+// The state every sound is worked out in: numbers under 1.2e-38 count as zero (flush-to-zero and denormals-are-zero on x86, FZ on
+// ARM64), rounding to nearest. On Intel and AMD each such number costs more than a hundred times a normal one, and every filter, echo
+// and reverb runs into them a while after its sound has ended. The tracks, the Master and every chain set it (mix/bus_graph.h, Chain),
+// so a plug-in that leaves something else behind disturbs nothing. (Until alengine 1.96 only some devices had it.)
 struct NodeFloatState {
 #if defined(__x86_64__) || defined(_M_X64)
     unsigned int saved;
@@ -53,6 +54,7 @@ struct NodeFloatState {
 };
 
 struct RenderContext {
+    static const Bars*& bars() { static thread_local const Bars* b = nullptr; return b; }   // of the song this thread renders (BusGraph::tempoHere)
     double sampleRate = 48000;
     WorkletRandom random;  // Math.random of the worklet scope: one per audio context
     // first frame of the block being rendered; currentTime = currentFrame / sampleRate. task NB H26 (two buffers): one value
@@ -110,8 +112,13 @@ struct RenderContext {
 // What a ported processor implements. process() is the body of the worklet's process(); flushTiny() zeroes the
 // state values dnFlush would find (own numeric fields, plain number arrays up to 64 long, Float64Arrays up to 64
 // long; never Float32Arrays or longer arrays).
+struct ChainSlot;
 struct Processor {
     virtual ~Processor() = default;
+    // The devices that stand inside this one (a Rack, Serpent), one after the other, and how many frames late the sound reaches
+    // each of them in there. They hear keys and notes as the ones on the track do (mix/ears.h)
+    struct Inner { ChainSlot* slot = nullptr; int before = 0; };
+    virtual Inner inner(size_t) { return {}; }
     Params p;  // this.p
     int pv = 0;  // this.pv: counts settings that arrived as messages after the device was made
     // processorOptions.p: the settings the worklet is made with (no message, pv stays)
@@ -143,7 +150,7 @@ struct Processor {
     // A worklet whose dnGuard has run=true (the meter, tape stop) keeps running on silence.
     virtual bool runsOnSilence() const { return false; }
     // task NB 1.21 (perf row 34, API-39's 'NB needs'): a device whose runsOnSilence() is true only for its TAIL (a reverb, a delay,
-    // a smear) returns how long (seconds, at least 3) its own output may stay under -140 dB with silent input before the tail is
+    // a smear) returns how long (seconds, at least 3) its own output may stay under -120 dB with silent input before the tail is
     // over (its longest delay line, so a repeat after a quiet gap is never lost). The shell then stops calling it, like any other
     // silent device, until sound arrives again. 0: not used (the device runs on silence for as long as it says so).
     virtual double tailSleepSec() const { return 0; }
@@ -321,8 +328,8 @@ private:
             if (winRan_ && ++c_ >= 16) { c_ = 0; p_->flushTiny(); }
         }
     }
-    static bool quiet(const float* a, const float* b, int n) {   // task NB 1.21: under -140 dB (below a 24-bit file's last bit)
-        for (int i = 0; i < n; i++) if (std::fabs(a[i]) > 1e-7f || std::fabs(b[i]) > 1e-7f) return false;
+    static bool quiet(const float* a, const float* b, int n) {   // under -120 dB: a tape's own noise must not keep it awake
+        for (int i = 0; i < n; i++) if (std::fabs(a[i]) > 1e-6f || std::fabs(b[i]) > 1e-6f) return false;
         return true;
     }
     std::unique_ptr<Processor> p_;

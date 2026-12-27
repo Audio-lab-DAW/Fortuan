@@ -397,7 +397,30 @@ std::string Song::trackRenderScene(int ti, Render mode, bool mixer, double sr, i
   one = fm::objWith(fm::objWithout(one, K("hg")), K("mfx"), fm::emptyArr());
   one = fm::objWith(one, K("noStandby"), Value::boolean(true));
   one = fm::objWithout(one, K("space"));  // without the Stage's room: the recording is placed in it when it plays in the song
-  const Value sc = sceneFrom(one, sr, fAudioDir);
+  Value sc = sceneFrom(one, sr, fAudioDir);
+  // its bounced clips that hold the effects or the fader already (AClip::join) are not in a recording that goes through what is
+  // left of the track: they play beside it. A bounce gets them as loud as they are now, though its track has the same fader
+  {
+    const Value V = sc.get("nodes");
+    std::vector<Value> nodes;
+    const double vol = T.at(ti).get("vol").isNum() ? T.at(ti).get("vol").num() : 1;
+    for (size_t i = 0; i < V.size(); ++i) {
+      Value n = V.at(i);
+      if (text(n.get("id")) == tracks[(size_t)ti].id && n.get("aclips").size()) {
+        std::vector<Value> ac;
+        for (size_t k = 0; k < n.get("aclips").size(); ++k) {
+          Value c = n.get("aclips").at(k);
+          const int join = c.get("join").isNum() ? (int)c.get("join").num() : 0;
+          if (join && !mixer) continue;
+          if (join > 1 && vol > 1e-4) c = with(c, "gain", N(c.get("gain").num() / vol));
+          ac.push_back(c);
+        }
+        n = with(n, "aclips", fm::makeArr(std::move(ac)));
+      }
+      nodes.push_back(n);
+    }
+    sc = fm::objWith(sc, K("nodes"), fm::makeArr(std::move(nodes)));
+  }
   return fm::json::toText(fm::objWith(sc, K("master"), N(1)));  // exactly the track: no headroom, no master
 }
 
@@ -417,7 +440,10 @@ bool Song::freezeTrack(int ti, Render mode, const std::string& buf, double gainD
     const Value F = t.get("fx");
     for (size_t i = 0; i < F.size(); ++i) if ((int)i >= cut && !isMidiFx(F.at(i))) live.push_back(F.at(i));
     t = with(t, "frz", z.build());
-    t = with(t, "clips", fm::makeArr(cutAtSides(recordingClip(text(t.get("name")) + " (frozen)", buf, beatsFor(0, secs), secs, gainDb))));
+    std::vector<Value> cl = cutAtSides(recordingClip(text(t.get("name")) + " (frozen)", buf, beatsFor(0, secs), secs, gainDb));
+    for (size_t i = 0; i < t.get("clips").size(); ++i)  // (they are not in the recording: trackRenderScene)
+      if (const Value c = t.get("clips").at(i); !c.get("notes").isArr() && c.get("join").isNum() && c.get("join").num() > 0) cl.push_back(c);
+    t = with(t, "clips", fm::makeArr(std::move(cl)));
     t = with(t, "fx", fm::makeArr(std::move(live)));
   });
 }

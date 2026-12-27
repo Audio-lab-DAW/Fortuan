@@ -123,6 +123,7 @@ struct Serpent : Processor {
         apply(); lastPv = pv; inside->init(chOf(p.v)); inside->ready(); late = inside->lookAhead(); has = inside->chains() > 0 && inside->devicesIn(0) > 0;
     }
     int lookAhead() const override { return 0; }
+    Inner inner(size_t i) override { return inside ? inside->inner(i) : Inner{}; }
 
     double tgOf() const { return 1 - std::exp(-2 * dsp::kPi * std::min(.45 * sr, 1.9 * (step > 1 ? 18000 / step : 18000)) / sr); }
 
@@ -262,7 +263,7 @@ struct Serpent : Processor {
         for (int i = 0; i < n;) {
             int m = std::min(n - i, kMost); const double room = std::min(dNow > 0 ? dNow : 1e9, std::max(8.0, wants(beat + i * bps, rolling))) - late - 10 - std::min(.018 * sr, .3 * dNow) * (step != 1 ? .8 : 0);
             m = std::max(1, std::min(m, room > 64 ? 64 : room > 32 ? 32 : room > 16 ? 16 : 8));
-            if (inside) { inside->winOff = winOff + i; ctx.currentFrame = f0 + i; }
+            if (inside) { inside->winOff = winOff + i; inside->keyPos = keyPos + i; ctx.currentFrame = f0 + i; }
             block(L + i, R + i, oL + i, oR + i, m, beat + i * bps, rolling); first = false; i += m;
         }
         ctx.currentFrame = f0;

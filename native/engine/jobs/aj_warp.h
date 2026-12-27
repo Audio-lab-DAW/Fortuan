@@ -2,7 +2,7 @@
 // worker made, ports of index.html operation for operation, so a render is the worker's to the bit:
 //   smooth  = warpRender(chs,sr,pts,o)       Smooth (WSOLA), with Tones (o.ton, o.gs) and Texture (o.tex, o.g, o.f)
 //   beats   = wrpBeats(chs,sr,pts,ons,o)     Beats (o.bl '', 'o' or 'b'; o.be 0..100)
-//   repitch = wrpPitch(chs,sr,pts)           Re-Pitch (varispeed, 4-point interpolation)
+//   repitch = wrpPitch(chs,sr,pts)           Re-Pitch (varispeed: a windowed sinc, cut off lower where it runs faster, so nothing folds back)
 // pts = pairs (s, t) in seconds. JavaScript numbers are doubles, Float32Array stores round to float, Math.* is al::js.
 #pragma once
 #include <algorithm>
@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 #include "../core/jsmath.h"
+#include "../../dsp/al_sincread.h"
 
 namespace al {
 namespace aj {
@@ -161,17 +162,15 @@ inline Chs beats(const std::vector<const float*>& chs, size_t N, double sr, cons
 
 // ---- Re-Pitch (wrpPitch) ----
 inline Chs repitch(const std::vector<const float*>& chs, size_t N, double sr, const std::vector<Pt>& pts) {
-    const double outN = js::round(pts.back().t * sr); const size_t ON = (size_t)outN; Chs out;
+    const size_t ON = (size_t)js::round(pts.back().t * sr); Chs out; const dsp::SincBank& bank = dsp::sincBank();
     for (const float* x : chs) {
         std::vector<float> o(ON); size_t seg = 0;
-        auto at = [&](double i) -> double { return i >= 0 && i < (double)N ? (double)x[(size_t)i] : 0; };
+        auto at = [&](long i) -> double { return i >= 0 && i < (long)N ? (double)x[i] : 0; };
         for (size_t n = 0; n < ON; n++) {
             const double t = (double)n / sr;
             while (seg + 2 < pts.size() && t >= pts[seg + 1].t) seg++;
-            const Pt a = pts[seg], b = pts[seg + 1];
-            const double sp = (a.s + (b.s - a.s) * (t - a.t) / js::max(1e-9, b.t - a.t)) * sr, i = std::floor(sp), f = sp - i;
-            const double y0 = at(i - 1), y1 = at(i), y2 = at(i + 1), y3 = at(i + 2);
-            o[n] = (float)(y1 + .5 * f * (y2 - y0 + f * (2 * y0 - 5 * y1 + 4 * y2 - y3 + f * (3 * (y1 - y2) + y3 - y0))));
+            const Pt a = pts[seg], b = pts[seg + 1]; const double speed = (b.s - a.s) / js::max(1e-9, b.t - a.t);
+            o[n] = (float)dsp::sincRead(bank, at, (a.s + speed * (t - a.t)) * sr, speed);
         }
         out.push_back(std::move(o));
     }

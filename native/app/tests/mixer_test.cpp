@@ -431,6 +431,46 @@ int main(int argc, char** argv) {
   gp = at(s0, s0->gripRect());
   click(gp.x(), gp.y(), 2);
   check(S->tracks[loose].mxw == 0 && std::fabs(s0->stripW() - w0) < 0.5f, "double-click on the edge = the Mixer's width again");
+  {  // the edge that sets the width has what no control needs; the gap to the next channel is its too
+    M->showStrips(loose, loose);
+    settle(0.1);
+    s0 = M->strips()[loose];
+    const SkRect gr = s0->gripRect();
+    bool ok = true;
+    int own = 0, controls = 0;
+    std::string bad;
+    for (float y = 1; y < gr.bottom(); y += 1) for (float x = gr.left() + 0.5f; x < gr.right(); x += 1) {
+      const auto h = s0->hit({x, y});
+      own += h.part == ui::MixerStrip::Grip;
+      controls += h.part != ui::MixerStrip::Grip;
+      if ((s0->cursorAt({x, y}, 0) == Cursor::SizeH && h.part != ui::MixerStrip::Grip && h.part != ui::MixerStrip::Pan && h.part != ui::MixerStrip::Send) || (h.part == ui::MixerStrip::Grip && s0->cursorAt({x, y}, 0) != Cursor::SizeH)) { ok = false; bad = std::to_string((int)h.part); }
+    }
+    check(ok && own > 0 && controls > 0, "at a channel's edge: its controls keep their width, the rest sizes it (" + std::to_string(own) + " points, controls " + std::to_string(controls) + ", " + bad + ")");
+    bool whole = true;
+    for (int i = 0; i < 12; ++i) for (const auto& [r, part] : {std::pair{s0->fxRect(i), ui::MixerStrip::FxSlot}, std::pair{s0->sendRect(i), ui::MixerStrip::Send}}) {
+      if (r.isEmpty() || s0->hit({r.centerX(), r.centerY()}).part != part) continue;
+      const auto h = s0->hit({r.right() - 0.5f, r.centerY()});
+      whole &= h.part != ui::MixerStrip::Grip;
+    }
+    check(whole, "an effect and a send are taken up to their right end");
+    const SkRect w = s0->winRect();
+    const SkPoint gap{w.right() + 1.5f, w.centerY()};
+    app.pointer({PointerEvent::Move, w.centerX(), w.centerY()});
+    app.pointer({PointerEvent::Move, gap.x(), gap.y()});
+    frame();
+    check(s0->gripLit() && app.ui().cursorNow() == Cursor::SizeH, "the gap beside it lights that edge");
+    shot("mixer-width-edge");
+    drag(gap.x(), gap.y(), gap.x() + 20, gap.y());
+    check(std::fabs(S->tracks[loose].mxw - (w0 + 20)) < 1.5f, "and a drag there makes the channel wider, without a jump (" + std::to_string(S->tracks[loose].mxw - w0) + ")");
+    M->showStrips(loose, loose);
+    settle(0.1);
+    s0 = M->strips()[loose];
+    click(s0->winRect().right() + 1.5f, gap.y(), 2);
+    check(S->tracks[loose].mxw == 0, "a double-click there: the Mixer's width again");
+    app.pointer({PointerEvent::Move, w.centerX(), w.centerY()});
+    frame();
+    check(!s0->gripLit(), "away from it nothing is lit");
+  }
   {  // groups: one box around the group and its channels, no edge to drag inside, the box's edge resizes them together
     const auto& runs = M->groupRuns();
     int k = -1;
@@ -1807,7 +1847,7 @@ int main(int argc, char** argv) {
     if (const ui::FxInfo* cp = ui::fxInfo("comp")) {
       S->addFx(b, "comp", cp->defaults);
       M->commit(true);
-      check(run(a, b, "listens to"), "a compressor can listen to the other channel");
+      check(run(a, b, std::string(cp->name) + " in slot " + std::to_string(S->tracks[b].fx.size()) + " listens to"), "a compressor can listen to the other channel");
       bool ok = false;
       for (const ui::Cable& c : L->cables()) ok |= c.kind == ui::Cable::Side && c.fx == (int)S->tracks[b].fx.size() - 1;
       check(ok, "and shows as a cable");
@@ -1823,6 +1863,34 @@ int main(int argc, char** argv) {
     M->opts.cableCurved = false;
     M->optsChanged();
     settle(0.2);
+    {  // the handle over the cables: what the pointer's shape says is what a press takes
+      int same = 0, handles = 0, cables = 0;
+      bool top = true, ok = true;
+      const float ph = M->panelHeight();
+      for (size_t i = 0; i < L->drawn(); ++i) {
+        const float x = L->onCable(i).x();
+        if (x < 4 || x > M->stripsArea()->frame().right() - 4) continue;
+        for (float y = 0.5f; y < 9; y += 1) {
+          const SkPoint p{x, y};
+          const auto t = L->takes(p);
+          const bool handle = t == ui::CableLane::Takes::Handle;
+          ok &= (L->cursorAt(p, 0) == Cursor::SizeV) == handle && !L->hintAt(p).empty() == handle;
+          if (y < 4) top &= handle;
+          handles += handle;
+          cables += t == ui::CableLane::Takes::Cable;
+          ++same;
+        }
+      }
+      check(same > 0 && ok && top && handles > 0, "the first 4 points of the cables' lane are the handle, below it a cable is a cable (" + std::to_string(handles) + ", " + std::to_string(cables) + ")");
+      const SkPoint h = win({L->onCable(0).x(), 2});
+      ui::View* top0 = app.ui().topLayer();
+      drag(h.x(), h.y(), h.x(), h.y() - 14, 6);
+      settle(0.2);
+      check(app.ui().topLayer() == top0 && std::fabs(M->panelHeight() - ph) > 5, "a drag of the handle over a cable changes the height, no cable's window opens (" + std::to_string(M->panelHeight() - ph) + ")");
+      M->setPanelHeight(ph);
+      settle(0.2);
+      L = M->cableLane();
+    }
     // a click on a cable: its window; the last row removes it
     int hitI = -1;
     for (size_t i = 0; i < L->drawn(); ++i) if (L->drawnCable(i).kind == ui::Cable::Out || L->drawnCable(i).kind == ui::Cable::Side) {

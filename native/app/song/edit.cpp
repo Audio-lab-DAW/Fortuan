@@ -291,7 +291,9 @@ bool Song::moveClips(const std::vector<ClipMove>& m, bool copy, bool live, std::
       c = copied(with(c, "id", Str(nid)), ties);
       fCarryOf[nid] = mv.id;
       if (newIds) newIds->push_back(nid);
-    } else {
+    }
+    if (to != ti) c = without(c, "join");  // on another track it goes through that one's effects
+    if (!copy) {
       cl[ti].erase(cl[ti].begin() + ci);
       touched[ti] = true;
     }
@@ -916,7 +918,9 @@ std::vector<Value> Song::copyClips(const std::vector<std::string>& ids, double& 
     Value cl = T.at(i).get("clips");
     for (size_t j = 0; j < cl.size(); ++j)
       if (std::find(ids.begin(), ids.end(), text(cl.at(j).get("id"))) != ids.end()) {
-        out.push_back(with(withLanes(cl.at(j), tracks[i].id), "_t", N((double)i)));
+        Value c = with(withLanes(cl.at(j), tracks[i].id), "_t", N((double)i));
+        if (c.find("join")) c = with(c, "_j", Str(tracks[i].id));
+        out.push_back(std::move(c));
         first = std::min(first, num(cl.at(j).get("start")));
         firstTrack = std::min(firstTrack, (int)i);
       }
@@ -939,7 +943,8 @@ std::vector<std::string> Song::pasteClips(const std::vector<Value>& clips, const
   for (size_t k = 0; k < clips.size(); ++k) {
     int ti = std::clamp(track + (k < dt.size() ? dt[k] : 0), 0, (int)T.size() - 1);
     if (!ch[ti]) { cl[ti] = items(T.at(ti).get("clips")); ch[ti] = true; }
-    Value c = copied(without(without(clips[k], "_t"), "_a"), ties);
+    Value c = copied(without(without(without(clips[k], "_t"), "_a"), "_j"), ties);
+    if (text(clips[k].get("_j")) != text(T.at(ti).get("id"))) c = without(c, "join");
     if (clips[k].find("_a")) lanes.push_back({clips[k].get("_a"), text(T.at(ti).get("id")), at + num(c.get("start")) - first, num(c.get("len"), 4)});
     std::string id = rid();
     c = with(with(c, "id", Str(id)), "start", N(at + num(c.get("start")) - first));
@@ -1790,9 +1795,12 @@ std::vector<double> Song::liveVols() const {
 
 std::string Song::levelParams(const std::vector<double>& was) const {
   const std::vector<double> now = liveVols();
+  const std::vector<char> on = heard();
   std::string l;
   for (size_t i = 0; i < now.size(); ++i) {
     if (i < was.size() && now[i] == was[i]) continue;
+    if (!tracks[i].sendPre.empty())  // Mute and Solo reach its sends before the fader too
+      l += std::string(l.empty() ? "[" : ",") + "{\"n\":" + fm::json::toText(Value::str(tracks[i].id)) + ",\"k\":\"hush\",\"v\":" + (on[i] ? "0" : "1") + "}";
     l += l.empty() ? "[" : ",";
     l += "{\"n\":" + fm::json::toText(Value::str(tracks[i].id)) + ",\"k\":\"vol\",\"v\":";
     fm::json::writeNumber(l, std::isfinite(now[i]) ? std::round(now[i] * 1e9) / 1e9 : 0);  // as knobParam writes a fader in the hand
@@ -1874,9 +1882,9 @@ std::string Song::addAudioClip(int track, const std::string& buf, double beat, c
   fm::Tx t = tx(track < 0 ? "Add an audio track" : "Add audio", false);
   std::vector<Value> T = items(t.root().get("tracks"));
   int ti = track;
-  const bool midi = ti >= 0 && ti < (int)T.size() && (fm::scene::truthy(T[ti].get("inst")) || text(T[ti].get("kind")) == "group" ||
-                                                       text(T[ti].get("kind")) == "return");
-  if (ti < 0 || ti >= (int)T.size() || midi) {
+  // a track that plays its frozen recording takes nothing new: the sound goes on a track of its own
+  const bool closed = ti >= 0 && ti < (int)T.size() && (T[ti].get("frz").isObj() || text(T[ti].get("kind")) == "group" || text(T[ti].get("kind")) == "return");
+  if (ti < 0 || ti >= (int)T.size() || closed) {
     T.push_back(audioTrack(name.empty() ? "Audio" : name));
     ti = (int)T.size() - 1;
     t.set(tracksP(), fm::makeArr(std::vector<Value>(T)));
@@ -1943,7 +1951,7 @@ bool Song::addStems(const std::string& clip, const std::vector<Stem>& stems, int
       const std::string rg = "rg" + rid();
       for (Value c : orig) {
         c = with(with(with(with(c, "id", Str(rid())), "name", Str(st.name)), "buf", Str(st.buf)), "dur", N(secs));
-        c = without(without(without(c, "link"), "cdu"), "mute");  // a clip of its own; its devices can't be taken back to the unsplit audio
+        c = turnDropped(without(without(without(c, "link"), "cdu"), "mute"));  // a clip of its own; its devices can't be taken back to the unsplit audio
         if (c.find("rg")) c = with(c, "rg", Str(rg));
         cl.push_back(c);
       }

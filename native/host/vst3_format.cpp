@@ -510,12 +510,13 @@ public:
         double ppq = c.beats();
         pctx.state = (c.playing ? Vst::ProcessContext::kPlaying : 0) | Vst::ProcessContext::kTempoValid | Vst::ProcessContext::kTimeSigValid | Vst::ProcessContext::kProjectTimeMusicValid | Vst::ProcessContext::kContTimeValid;
         pctx.sampleRate = c.sampleRate; pctx.tempo = c.tempo; pctx.projectTimeSamples = c.samplePos; pctx.continousTimeSamples = c.samplePos;
-        pctx.projectTimeMusic = ppq; pctx.timeSigNumerator = 4; pctx.timeSigDenominator = 4;
+        pctx.projectTimeMusic = ppq; pctx.timeSigNumerator = c.sigN; pctx.timeSigDenominator = c.sigD;
+        pctx.state |= Vst::ProcessContext::kBarPositionValid; pctx.barPositionMusic = c.barStart();
+        if (c.loops()) { pctx.state |= Vst::ProcessContext::kCycleValid | Vst::ProcessContext::kCycleActive; pctx.cycleStartMusic = c.loopA; pctx.cycleEndMusic = c.loopB; }
         if (opt.fullContext) {
-            pctx.state |= Vst::ProcessContext::kSystemTimeValid | Vst::ProcessContext::kBarPositionValid;
+            pctx.state |= Vst::ProcessContext::kSystemTimeValid;
             pctx.systemTime = (int64)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-            pctx.barPositionMusic = std::floor(ppq / 4.0) * 4.0;
-        } else { pctx.systemTime = 0; pctx.barPositionMusic = 0; }
+        } else pctx.systemTime = 0;
         data.numSamples = frames;
         for (int b = 0; b < data.numInputs; b++) {
             data.inputs[b].silenceFlags = 0;

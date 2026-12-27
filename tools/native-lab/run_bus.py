@@ -23,7 +23,11 @@ pdc and pdcgrp still compare with the web engine's own renders.
 23 Dec 2026 (task SE1): the Chorus reads its delay line with a windowed sinc now (clean treble while it sweeps), on purpose
 a new sound. groupfx, send, song, song128 and wide hold a Chorus; their references were rendered again with the engine of
 that change, after the engine before it had reproduced the old references bit for bit and the nine scenes without a
-Chorus stayed identical. The last line: "ALL PASS (n routing scenes identical, m fresh-device scenes work)" or "NOT ALL PASS".
+Chorus stayed identical.
+
+27 Dec 2026: Frequency Shifter and Tape Stop were written fresh (37f5b8a0), on purpose a new sound. send2 and wide hold one;
+their references were rendered again with the engine of that change (887b1201). Every other routing scene stayed identical.
+The last line: "ALL PASS (n routing scenes identical, m fresh-device scenes work)" or "NOT ALL PASS".
 """
 import itertools, json, math, os, struct, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))

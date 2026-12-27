@@ -186,7 +186,7 @@ fm::Value Song::trackValue(int ti) const {
 std::string Song::addMidiClip(int ti, double start, double len, const char* label) {
   if (ti < 0 || ti >= (int)tracks.size()) return "";
   const Track& tr = tracks[ti];
-  if (tr.group || tr.bus || tr.kind == "audio") return "";
+  if (!tr.sound()) return "";
   fm::Tx t = tx(label, false);
   fm::Path p{Seg::key(K("tracks")), Seg::idx((uint32_t)ti), Seg::key(K("clips"))};
   Value cl = t.root().get("tracks").at(ti).get("clips");

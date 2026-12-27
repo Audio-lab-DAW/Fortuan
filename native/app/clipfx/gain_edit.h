@@ -41,4 +41,9 @@ class GainEdit {
 // the line between xa and xb, dark edge under white; dots: with its dots, `held` = the one being moved (with its level)
 void drawGainLine(SkCanvas* c, const ui::Ctx& x, const std::vector<GainPt>& g, const GainGeo& G, float xa, float xb, bool dots, int held);
 
+// ready-made lines: how many, their names, and one for a clip (its offset and length in beats, where it starts in the song)
+int gainPresets();
+const char* gainPresetName(int i);
+std::vector<GainPt> gainPreset(int i, double off, double len, double start);
+
 }  // namespace fn::clipfx

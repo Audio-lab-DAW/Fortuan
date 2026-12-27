@@ -675,42 +675,28 @@ class ClipPanel : public Win {
 // ======================================================================= Bounce and Consolidate
 
 namespace {
-class BounceWin : public Win {
+class ConsolidateWin : public Win {
  public:
-  BounceWin(ClipFx& fx, std::vector<std::string> ids, bool consolidate) : Win(420), fKeep(fx.shared_from_this()), fFx(fx), fIds(std::move(ids)) {
-    fO.consolidate = consolidate;
-    header("Bounce");
+  ConsolidateWin(ClipFx& fx, std::vector<std::string> ids) : Win(420), fKeep(fx.shared_from_this()), fFx(fx), fIds(std::move(ids)) {
+    fO.consolidate = fO.withLevel = true;
+    header("Consolidate");
     add<Label>(std::to_string(fIds.size()) + (fIds.size() == 1 ? " audio clip selected" : " audio clips selected"), 2, Label::Lab);
-    fMode = choiceRow(this, {{"place", "Bounce in place"}, {"cons", "Consolidate"}}, [this](const std::string& k) { fO.consolidate = k == "cons"; sync(); });
-    View* r = add<View>();
-    r->row().gap(8).alignItems(1);
-    fLevel = r->add<Button>("Include gain and fades", [this] { fO.withLevel = !fO.withLevel; sync(); });
-    fInfo = add<Label>("", 1, Label::Mut);
-    fInfo->lines(2);
+    Label* info = add<Label>("The track's clips become one, first start to last end, with devices, gain and fades.", 1, Label::Mut);
+    info->lines(2);
     View* b = add<View>();
     b->row().gap(6).justify(2);
     b->add<Button>("Cancel", [this] { window()->closeLayer(this); });
-    b->add<Button>("Bounce", [this] {
+    b->add<Button>("Consolidate", [this] {
       int n = bounce(fFx.model(), fIds, fFx.dir(), fO);
-      fFx.model().notify(n ? (fO.consolidate ? "Consolidated into one clip" : "Bounced " + std::to_string(n) + (n == 1 ? " clip" : " clips")) : "Nothing was bounced", n ? 1 : 2);
+      fFx.model().notify(n ? "Consolidated into one clip" : "Nothing was consolidated", n ? 1 : 2);
       window()->closeLayer(this);
     })->setOn(true);
-    sync();
   }
-  void sync() {
-    fMode.set(fO.consolidate ? "cons" : "place");
-    fLevel->setOn(fO.withLevel || fO.consolidate);
-    fInfo->setText(fO.consolidate ? "The track's clips become one, first start to last end, with devices, gain and fades."
-                                  : "Each clip becomes new audio with its devices baked in. Undo brings the old settings back.");
-  }
-  std::string describe() const override { return "Bounce"; }
+  std::string describe() const override { return "Consolidate"; }
   std::shared_ptr<ClipFx> fKeep;
   ClipFx& fFx;
   std::vector<std::string> fIds;
   BounceOpts fO;
-  Choice fMode;
-  Button* fLevel = nullptr;
-  Label* fInfo = nullptr;
 };
 }  // namespace
 
@@ -760,11 +746,11 @@ View* ClipFx::openStrip(const std::string& id) {
   return arr ? openSilence(*this, *arr, ids) : nullptr;
 }
 
-View* ClipFx::openBounce(std::vector<std::string> ids, bool consolidate) {
+View* ClipFx::openConsolidate(std::vector<std::string> ids) {
   std::vector<std::string> audio;
   for (auto& id : ids) { Value c = fM->clip(id); if (c.isObj() && !c.get("notes").isArr()) audio.push_back(id); }
-  if (audio.empty()) { fM->notify("Select audio clips to bounce", 1); return nullptr; }
-  return fW.openLayer(std::make_unique<BounceWin>(*this, audio, consolidate), {140, 140}, true, true);
+  if (audio.empty()) { fM->notify("Select audio clips to consolidate", 1); return nullptr; }
+  return fW.openLayer(std::make_unique<ConsolidateWin>(*this, audio), {140, 140}, true, true);
 }
 
 std::string ClipFx::firstAudioSelected() const {
@@ -793,8 +779,7 @@ void ClipFx::menuItems(const std::string& id, std::vector<ui::MenuItem>& items) 
   ui::MenuItem ed; ed.label = "Edit audio";
   auto kid = [&](const std::string& l, std::function<void()> f) { ui::MenuItem m; m.label = l; m.run = std::move(f); ed.kids.push_back(m); };
   kid("Remove silence…", [this, id] { openStrip(id); });
-  kid("Bounce in place…", [this, id] { auto s = fM->selection(); if (s.empty()) s = {id}; openBounce(s, false); });
-  kid("Consolidate…", [this, id] { auto s = fM->selection(); if (s.empty()) s = {id}; openBounce(s, true); });
+  kid("Consolidate…", [this, id] { auto s = fM->selection(); if (s.empty()) s = {id}; openConsolidate(s); });
   kid("Slice to drum pads", [this, id] { toDrumPads(id); });
   if (c.get("cdu").isObj()) kid("Uncommit clip devices", [this, id] { uncommit(*fM, id); });
   if (hasChain()) kid("Paste Clip FX", [this, id] { auto s = fM->selection(); if (s.empty()) s = {id}; pasteChain(*fM, s); });
@@ -832,8 +817,20 @@ void ClipFx::setDrawing(bool on) {
   if (repaintClip) repaintClip("");
 }
 
+void ClipFx::drawLane(SkCanvas* c, const Ctx& x, const std::string& id, const SkRect& lane) {
+  const Value v = fM->clip(id);
+  const SkRect clip = c->getLocalClipBounds();
+  drawGainLine(c, x, lineOf(v), lineGeo(v, lane, lane.left(), lane.width() / std::max(1e-9, v.get("len").num())), std::max(lane.left(), clip.left()), std::min(lane.right(), clip.right()), true, fGainClip == id ? fGain.dot() : -1);
+}
+bool ClipFx::laneGesture(int phase, const std::string& id, SkPoint p, const SkRect& lane, uint32_t mods, int clicks) { return gainHand(phase, id, p, lane, mods, clicks); }
+void ClipFx::setLine(const std::string& id, const std::vector<GainPt>& g, const char* label) { setCd(*fM, id, {{"gl", g.empty() ? Value() : gainLineValue(g)}}, label); }
+
 bool ClipFx::gainGesture(int phase, const std::string& id, SkPoint p, const SkRect& body, uint32_t mods, int clicks) {
   if (phase == 0 && (!fDrawing || !body.contains(p.x(), p.y()) || p.x() < body.left() + 5 || p.x() > body.right() - 5)) return false;
+  return gainHand(phase, id, p, body, mods, clicks);
+}
+
+bool ClipFx::gainHand(int phase, const std::string& id, SkPoint p, const SkRect& body, uint32_t mods, int clicks) {
   const Value v = fM->clip(id);
   if (!v.isObj() || v.get("notes").isArr()) return false;
   if (phase == 0) fGainClip = id;

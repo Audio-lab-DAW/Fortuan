@@ -45,6 +45,11 @@ struct ProcessContext {
     double beat = NAN;        // the song's beat at samplePos; NAN: counted from samplePos at this tempo
     bool playing = true;
     bool offline = false;     // an export or a recording made in the background: no block is late
+    int sigN = 4, sigD = 4; double barBeat = NAN; int64_t barNo = 0;   // the time signature here; the bar's first beat (NAN: counted from beat 0) and its number from 0
+    double loopA = 0, loopB = 0;                                       // the loop in beats; B <= A: none
+    double barStart() const { return std::isfinite(barBeat) ? barBeat : std::floor(beats() / 4) * 4; }
+    int64_t bar() const { return std::isfinite(barBeat) ? barNo : (int64_t)std::floor(beats() / 4); }
+    bool loops() const { return loopB > loopA; }
     double beats() const { return std::isfinite(beat) ? beat : (double)samplePos / sampleRate * tempo / 60.0; }
 };
 

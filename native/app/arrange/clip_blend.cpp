@@ -28,7 +28,7 @@ ArrTimeline::BlendPlace ArrTimeline::blendPlace(int ti, int a, int b) const {
   if (k.start + k.len - n.start < 1e-3) q.r = q.l;
   q.top = r.top() + tabHeight(r) + 1;
   q.bottom = r.bottom();
-  const float base = r.bottom(), h = r.bottom() - bodyTop(r);
+  const float base = r.bottom(), h = r.bottom() - lineY(r);
   q.dot = q.r > q.l ? SkPoint{(q.l + q.r) / 2, base - float(clipfx::fadeShape(0.5, n.fic, n.fis)) * h} : SkPoint{q.l, std::min(bodyTop(r) + 6, r.bottom() - 6)};
   return q;
 }
@@ -139,7 +139,7 @@ void ArrTimeline::drawBlends(SkCanvas* c, const Ctx& x, int ti) const {
     if (q.r <= q.l) { dot(q.dot, z == ArrHit::Blend); return; }
     if (q.r - q.l > 6) {  // the first clip lies under the second: its fade out is drawn here
       const song::Clip& k = cs[(size_t)a];
-      const float h = q.bottom - clipRect(ti, a).top() - 16;
+      const float h = q.bottom - lineY(clipRect(ti, a));
       const int n = std::clamp((int)((q.r - q.l) / 3), 2, 48);
       SkPath line;
       for (int i = 0; i <= n; ++i) {

@@ -64,10 +64,11 @@ struct LoopHand {
   float x0 = 0;
   static constexpr float kReach = 8;
 
-  static int edgeAt(const LoopSpan& L, float x);  // 1 / 2 = on its start / end, 0 = neither
+  // 1 / 2 = on its start / end, 0 = neither; held: the one that has the pointer keeps it a little longer
+  static int edgeAt(const LoopSpan& L, float x, int held = 0);
   static bool inBand(const LoopSpan& L, float x) { return L.has && x > L.x1 && x < L.x2; }
   // row: the press is in the loop's own row (the band answers); edges: its ends answer here
-  void down(const LoopSpan& L, float x, double beat, bool row, bool edges);
+  void down(const LoopSpan& L, float x, double beat, bool row, bool edges, int held = 0);
   // the pointer went on; snap = the ruler's grid. A pending press turns into a new loop only through newLoop()
   void drag(ArrangeScreen* A, float x, double ppb, double beat, const std::function<double(double)>& snap, double least);
   void newLoop(ArrangeScreen* A);

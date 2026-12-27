@@ -321,9 +321,10 @@ void whole(const std::string& out) {
   check((int)a.song()->tracks.size() == n0 && a.song()->tracks[2].clips.size() == 1 && std::fabs(a.song()->tracks[2].clips[0].start - 8) < 1e-6 && !a.song()->tracks[2].clips[0].buf.empty(),
         "let go: the sound is a clip on Takes at bar 3");
   mark = a.drag(a.row("snare 2"), a.spot(0, 0.5f, 4));
-  check((int)a.song()->tracks.size() == n0 + 1 && a.song()->tracks[1].name == "snare 2" && a.song()->tracks[1].kind == "audio" && a.song()->tracks[1].clips.size() == 1 &&
-        std::fabs(a.song()->tracks[1].clips[0].start - 4) < 1e-6, "on an instrument track it gets an audio track of its own right under it: " + a.names() + " (" + mark + ")");
-  check(a.song()->undo() && (int)a.song()->tracks.size() == n0, "one undo takes it away again");
+  auto on0 = [&](const std::string& name) { const song::Clip* k = nullptr; for (const song::Clip& c : a.song()->tracks[0].clips) if (c.name == name) k = &c; return k; };
+  check((int)a.song()->tracks.size() == n0 && on0("snare 2") && !on0("snare 2")->buf.empty() && std::fabs(on0("snare 2")->start - 4) < 1e-6,
+        "an instrument track takes it too, beside its notes: " + a.names() + " (" + mark + ")");
+  check(a.song()->undo() && !on0("snare 2"), "one undo takes it away again");
   a.arr()->edited(true);
   a.settle();
   {  // dropped on the Browser itself: nothing
@@ -418,7 +419,7 @@ void whole(const std::string& out) {
     const SkRect r = t->rowRect(t->rowOf("aah"));
     const size_t was = a.song()->tracks.size();
     mark = a.dragFrom({r.left() + 120, r.centerY()}, a.spot(0, 0.5f, 12), "11-drag-sample.png");
-    check(mark.find("under Lead") != std::string::npos && a.song()->tracks.size() == was + 1 && a.song()->tracks[1].name == "aah" && a.song()->tracks[1].clips.size() == 1,
+    check(mark.find("on Lead") != std::string::npos && a.song()->tracks.size() == was && on0("aah"),
           "a sample out of the Samples tab lands where it is dragged to: " + mark);
     a.song()->undo();
     a.arr()->edited(true);

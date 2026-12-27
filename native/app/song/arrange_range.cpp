@@ -120,7 +120,7 @@ RangeData RangeWork::take(const RangeSel& r, bool held) {
     std::vector<Value> c = w.clips(t);
     if (!held) c.erase(std::remove_if(c.begin(), c.end(), [&](const Value& v) { return w.s.held(text(v.get("id"))); }), c.end());
     for (Value& v : c) if (v.find("lock")) v = fm::objWithout(v, K("lock"));  // a copy is open
-    d.rows.push_back({t, w.s.tracks[t].kind == "audio", relayClips(c, in)});
+    d.rows.push_back({t, relayClips(c, in)});
   }
   for (const std::string& pid : r.pids) {
     const std::vector<Pt>& src = w.lane(pid);
@@ -259,7 +259,7 @@ bool Song::rangeFits(const RangeData& d, int dt) const {
   for (const RangeData::Row& row : d.rows) {
     const int t = shifted(*this, row.track, dt);
     if (row.clips.empty()) { if (dt && t < 0 && !tracks[row.track].bus) return false; continue; }
-    if (t < 0 || tracks[t].bus || (tracks[t].kind == "audio") != row.audio) return false;
+    if (t < 0 || !tracks[t].sound()) return false;
   }
   if (dt)
     for (const RangeData::Lane& l : d.lanes) if (d.rows.empty() && (l.track < 0 || !strip(l.pid, tracks[l.track].id) || shifted(*this, l.track, dt) < 0)) return false;

@@ -20,26 +20,6 @@ namespace al {
 
 void registerCoreDevices();
 
-// The floating-point state the web engine's devices are computed with: round to nearest, denormal numbers kept
-// (Chromium's worklet thread does not flush them; measured in N3c: flushing breaks every device). A plug-in may
-// leave flush-to-zero on (review RN5, A7), so every chain sets the state at its start and puts the caller's back.
-struct WebFloatState {
-#if defined(__x86_64__) || defined(_M_X64)
-    unsigned int saved;
-    WebFloatState() { saved = _mm_getcsr(); _mm_setcsr((saved & ~0x8040u & ~0x6000u)); }  // FTZ, DAZ off; nearest
-    ~WebFloatState() { _mm_setcsr(saved); }
-#elif defined(__aarch64__)
-    uint64_t saved;
-    WebFloatState() { __asm__ volatile("mrs %0, fpcr" : "=r"(saved)); uint64_t v = saved & ~((1ull << 24) | (1ull << 19) | (3ull << 22)); __asm__ volatile("msr fpcr, %0" : : "r"(v)); }  // FZ, FZ16 off; nearest
-    ~WebFloatState() { __asm__ volatile("msr fpcr, %0" : : "r"(saved)); }
-#else
-    WebFloatState() {}
-#endif
-    WebFloatState(const WebFloatState&) = delete;
-    WebFloatState& operator=(const WebFloatState&) = delete;
-};
-
-
 constexpr int kQuantum = 128;  // the web engine's render quantum
 constexpr int kMaxBlock = 4096;
 
@@ -229,15 +209,33 @@ struct ChainSlot {
         const double db = pr.numGet(ogAt);
         return std::isfinite(db) && db != 0 ? (float)std::pow(10.0, std::max(-24.0, std::min(24.0, db)) / 20) : 1.f;
     }
-    int cut = 0;   // 1: the device fades out over this block, 2: it is silent and fades in over this one: a choice changes in between (thalamus/parts/modgraph.inc, pickNow)
     void gain(float* L, float* R, int n) {
-        float g = ogGoal(); if (cut == 1) { cut = 2; g = 0.f; } else cut = 0;
+        const float g = ogGoal();
         if (!ogOn) { ogOn = true; ogC = g; }
         if (g == 1.f && ogC == 1.f) return;
         const float d = (g - ogC) / (float)n;
         for (int i = 0; i < n; i++) { const float k = i == n - 1 ? g : ogC + d * (float)(i + 1); L[i] *= k; R[i] *= k; }
         ogC = g;
     }
+    // The device was put into the playing chain (or switched on): its input opens over kFeed (a reverb or an echo that begins in the
+    // middle of a tone would repeat that edge as clicks), what goes in is heard until its own sound has come through, then the one
+    // fades into the other over kJoin. Taken out: the other way round, at once (Chain::leave).
+    struct Join {
+        static constexpr double kJoin = .02, kFeed = .01;   // s
+        bool on = false; int wait = 0; float at = 1.f, step = 0.f, fed = 1.f, open = 0.f;
+        void in(int late, double sr) { on = true; wait = late + (int)(kFeed * sr); at = 0.f; step = (float)(1 / (kJoin * sr)); fed = 0.f; open = (float)(1 / (kFeed * sr)); }
+        void feed(float* L, float* R, int n) {
+            for (int i = 0; i < n && fed < 1.f; i++) { fed = std::min(1.f, fed + open); const float g = fed * fed * (3 - 2 * fed); L[i] *= g; R[i] *= g; }
+        }
+        void out(double sr) { if (!on) at = 1.f; on = true; wait = 0; step = -(float)(1 / (kJoin * sr)); }
+        void mix(const float* xL, const float* xR, float* L, float* R, int n) {   // x: what went in; L, R: the device's
+            for (int i = 0; i < n; i++) {
+                if (wait > 0) wait--; else at = std::max(0.f, std::min(1.f, at + step));
+                const float g = at * at * (3 - 2 * at); L[i] = xL[i] + (L[i] - xL[i]) * g; R[i] = xR[i] + (R[i] - xR[i]) * g;
+            }
+            if (step > 0 ? at >= 1.f : at <= 0.f) on = false;
+        }
+    } join;
     bool rampAdd(int idx, double from, double to) {
         for (int i = 0; i < rampN; i++) if (ramp[i].idx == idx) { ramp[i].to = to; return true; }   // still waiting: only the goal moves
         if (rampN >= kRamps || !std::isfinite(from) || !std::isfinite(to)) return false;
@@ -337,6 +335,18 @@ public:
         s.blend.make(s.blendGoal(), s.type == "vst3" || s.type == "eq" || s.type == "limit" || s.type == "ftrack" ? ChainSlot::Gate::kRing : room);
     }
     size_t size() const { return slots_.size(); }
+    // devices that were taken out of the playing chain (or switched off) and fade out, each where it stood: before the slot `at`
+    struct Leaver { ChainSlot slot; size_t at = 0; };
+    std::vector<Leaver> leavers;   // filled while no audio thread has the chain; what has faded out stays until the next graph and plays no more
+    void leave(ChainSlot& s, size_t at) { s.join.out(ctx_.sampleRate); leavers.push_back({std::move(s), at}); }
+    bool fading() const { for (auto& l : leavers) if (l.slot.join.on) return true; return false; }
+    void leaving(size_t at, float* L, float* R, int n, bool& mono) {
+        for (Leaver& l : leavers) {
+            if (l.at != at || !l.slot.join.on) continue;
+            float xL[kMaxBlock], xR[kMaxBlock]; std::copy(L, L + n, xL); std::copy(mono ? L : R, (mono ? L : R) + n, xR);
+            l.slot.dev->proc().monoIn = mono; l.slot.dev->process(xL, xR, L, R, n); l.slot.gain(L, R, n); l.slot.join.mix(xL, xR, L, R, n); mono = false;
+        }
+    }
     RenderContext& ctx() { return ctx_; }
     ChainSlot& slot(size_t i) { return slots_[i]; }
     // One block in place (n <= kMaxBlock). mono (optional): in, whether the block has one channel (L, with R a
@@ -347,8 +357,15 @@ public:
     // a plug-in's recording that stands in for it (mix/stand_in.h): it goes in before the slot standAt (behind the last one: at the end)
     struct Stand { virtual ~Stand() {} virtual void mix(float* L, float* R, int n, bool& mono) = 0; };
     Stand* stand = nullptr; size_t standAt = 0;
+    // a sound that joins in front of the slot addAt (behind the last one: at the end), for one block: audio clips that already hold
+    // the devices before it (BusGraph::laterClips)
+    const float *addL = nullptr, *addR = nullptr; size_t addAt = 0;
+    void addIn(float* L, float* R, int n, bool& mono) const {
+        if (mono) { for (int i = 0; i < n; i++) R[i] = L[i]; mono = false; }
+        for (int i = 0; i < n; i++) { L[i] += addL[i]; R[i] += addR[i]; }
+    }
     void process(float* L, float* R, int n, bool* mono = nullptr, uint64_t* slotNs = nullptr, size_t nSlotNs = 0) {
-        WebFloatState fp;
+        NodeFloatState fp;
         float tL[kMaxBlock], tR[kMaxBlock];
         bool m = mono && *mono;
         const bool lv = levels.load(std::memory_order_relaxed);
@@ -356,9 +373,12 @@ public:
         for (size_t si = 0; si < slots_.size(); si++) {
             auto& s = slots_[si];
             if (stand && si == standAt) stand->mix(L, R, n, m);
+            if (addL && si == addAt) addIn(L, R, n, m);
+            if (!leavers.empty()) leaving(si, L, R, n, m);
             if (!s.on) { if (s.rampN) rampEnd(s); continue; }   // task VE3: a device that is off takes its waiting numbers at once
             Processor& pr = s.dev->proc();
             pr.monoIn = m;
+            float jL[kMaxBlock], jR[kMaxBlock]; if (s.join.on) { std::copy(L, L + n, jL); std::copy(m ? L : R, (m ? L : R) + n, jR); s.join.feed(L, R, n); }
             const bool heard = watch.load(std::memory_order_relaxed) == (int)si;
             if (heard) watchAdd(watchIn, L, R, n);
             if (lv) { if (!levelsWas) s.level.start(); s.level.before(L, R, n); }
@@ -405,6 +425,7 @@ public:
                 if (want != part && s.blend.now == 0.f) s.part = want;
             }
             s.gain(L, R, n);
+            if (s.join.on) { s.join.mix(jL, jR, L, R, n); m = false; }
             if (s.gate.used && s.gate.mix(L, R, n, std::max(pr.addedLatency(), pr.lookAhead()))) m = false;
             if (heard) watchAdd(watchOut, L, R, n);
             if (lv) s.level.after(L, R, n);
@@ -412,6 +433,8 @@ public:
             if (tap) tap->slot(si, L, R, n);
         }
         if (stand && standAt >= slots_.size()) stand->mix(L, R, n, m);
+        if (addL && addAt >= slots_.size()) addIn(L, R, n, m);
+        if (!leavers.empty()) leaving(slots_.size(), L, R, n, m);
         levelsWas = lv;
         if (mono) *mono = m;
     }

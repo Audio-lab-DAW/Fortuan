@@ -427,6 +427,20 @@ void ArrangeScreen::played(const std::string& track, int p, float v, bool on, do
 }
 bool ArrangeScreen::editingAudio() const { return fAudioBar && !fAudioBar->clipId().empty(); }
 
+bool ArrangeScreen::lanesOn(const std::string& id) const { return clipLanes && editingAudio() && fAudioBar->clipId() == id; }
+bool ArrangeScreen::lanesClip(SkRect& r) const {
+  int t, c;
+  if (!clipLanes || !editingAudio() || !fSong || !fSong->findClip(fAudioBar->clipId(), t, c)) return false;
+  r = fTimeline->clipRect(t, c);
+  return true;
+}
+float ArrangeScreen::editBarTop(float top, float bottom, int slot) const {
+  const float L = fTimeline->frame().height(), both = kEditBars - kEditBarGap;
+  float T = bottom + kEditBarGap;
+  if (T + both > L - 4) T = top - both - kEditBarGap >= 4 ? top - both - kEditBarGap : std::max(4.f, L - 4 - both);
+  return T + (float)slot * (kEditBarH + kEditBarGap);
+}
+
 bool ArrangeScreen::openPianoRoll(const std::string& clipId) {
   if (autoEd) autoEd->finish(true);
   fAudioBar->close();
@@ -1071,7 +1085,6 @@ void ArrangeScreen::viewChanged() {
   for (ArrOverview* o : fOverviews) o->invalidate();
   fHeaders->placeMeters();
   if (fPiano) fPiano->syncFromArrange();
-  if (fAudioBar) fAudioBar->place();
   if (fRangeBox) fRangeBox->changed();
   if (inClip) inClip->place();
   if (autoEd) autoEd->place();
@@ -2455,6 +2468,7 @@ bool ArrTimeline::scroll(const ScrollEvent& e, SkPoint p) {
     return true;
   }
   dy = e.dy;
+  if (SkRect r; !m && std::fabs(dy) > std::fabs(dx) && fS->lanesClip(r) && fS->clipLanes->wheel(p, r, dy)) return true;
   if (!m && fS->inClip && std::fabs(dy) > std::fabs(dx) && fS->inClip->wheel(p, dy)) return true;
   if (m && m == w.side && dx == 0) { dx = dy; dy = 0; }
   wheelPan(dx, dy, e.precise);
@@ -2510,6 +2524,14 @@ SkRect ArrHeaders::nameRect(int t) const {
   if (isThin(t)) return thin(t).name;
   const float y = fS->fRowY[t] - fS->fV.y0, nx = fS->hdrShow[ArrangeScreen::HdrPicture] ? iconRect(t).right() + 6 : contentX(t) + 4;
   return SkRect::MakeLTRB(nx - 2, y + 3, buttonRect(t, 0).left() - 3, y + std::min(fS->rowHeight(t), 25.f));
+}
+SkRect ArrHeaders::instrumentRect(int t) const {
+  if (t < 0 || t >= (int)fS->fSong->tracks.size() || !fS->fSong->tracks[(size_t)t].wantsInstrument() || !fS->quickInstrument) return SkRect::MakeEmpty();
+  SkRect r = nameRect(t);
+  r.fRight -= versionRoom(t);
+  const float w = r.width() >= 112 ? 76 : 18, h = std::min(16.f, r.height());  // the word, or its plus alone where the name is short of room
+  if (r.width() < 30) return SkRect::MakeEmpty();
+  return SkRect::MakeXYWH(r.right() - w, r.centerY() - h / 2, w, h);
 }
 float ArrHeaders::controlsFoot(int t) const {
   float y = fS->fRowY[t] - fS->fV.y0;

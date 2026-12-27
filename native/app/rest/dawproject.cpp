@@ -209,7 +209,7 @@ bool exportDawproject(const song::Song& s, const std::string& path, std::string&
   std::function<void(size_t, std::string)> track = [&](size_t i, std::string in) {
     const song::Track& t = s.tracks[i];
     written[i] = true;
-    const char* what = t.group ? "tracks" : t.kind == "audio" || t.kind == "return" ? "audio" : "notes";
+    const char* what = t.group ? "tracks" : t.kind == "return" ? "audio" : t.hasNotes() && t.hasAudio() ? "notes audio" : t.audioKind() ? "audio" : "notes";
     const char* role = t.group ? "submix" : t.kind == "return" ? "effect" : "regular";
     std::string dest = master;
     if (auto o = byId.find(t.out); o != byId.end() && o->second != i) dest = chanIds[o->second];
@@ -518,7 +518,7 @@ bool readDawproject(const std::string& path, const std::string& tempDir, Value& 
       return;
     }
     Tr r{&t, "t" + fm::edits::newId(), grp, ""};
-    r.kind = folder || role == "submix" ? "group" : role == "effect" ? "return" : ct.find("notes") == std::string::npos ? "audio" : "inst";
+    r.kind = folder || role == "submix" ? "group" : role == "effect" ? "return" : ct.find("notes") == std::string::npos ? "audio" : "inst";  // "audio notes": both on one track
     byTrack[t.attr("id")] = r.id;
     if (ch) byChannel[ch->attr("id")] = r.id;
     if (role == "effect" && !folder) r.grp.clear();
@@ -810,6 +810,7 @@ bool readDawproject(const std::string& path, const std::string& tempDir, Value& 
       if (!out.empty()) S.set(K("sections"), fm::makeArr(std::move(out)));
     }
   }
+  S.set(K("mixed"), Value::num(1));  // its tracks may hold notes and audio (Song::silentAudio)
   song = S.build();
   if (!left) return true;
   size_t launch = 0;

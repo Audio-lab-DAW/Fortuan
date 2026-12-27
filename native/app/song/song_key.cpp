@@ -72,7 +72,17 @@ Value moveClip(const Value& v, int d, bool audio, Span* sp) {
   // a clip the chord lane writes knows its notes by a sum of them: without the new one it would count as edited by hand
   if (d && v.get("clnH").isStr() && text(v.get("clnH")) == pr::notesHash(Song::notesFrom(v.get("notes"))))
     o = with(o, "clnH", Value::str(pr::notesHash(Song::notesFrom(o.get("notes")))));
-  if (audio && !text(v.get("buf")).empty() && v.get("len").isNum()) {
+  // a clip that turns around (song/turn.cpp): what is behind it moves along, and bounced notes move as audio. Neither side fits the
+  // other's key any more, so the audio is made again when it turns forward; `st` says what its Transpose has from here
+  const Value turn = v.get("turn"), behind = turn.get("back");
+  const bool bounced = behind.size() && behind.at(0).get("notes").isArr();
+  if (behind.size()) {
+    Value now = with(turn, "back", moveClip(behind, d, audio, sp));
+    if (d && (audio || bounced)) o = with(o, "turn", with(with(now, "key", Value::str("")), "st", Value::num(num(turn.get("st")) + d)));
+  }
+  if (const Value w = v.get("fwd"), f = w.get("c"); d && f.isObj() && (audio || v.get("notes").isArr()))
+    o = with(o, "fwd", with(w, "c", with(f, "turn", with(f.get("turn"), "key", Value::str("")))));
+  if ((audio || bounced) && !text(v.get("buf")).empty() && v.get("len").isNum()) {
     const Value cd = v.get("cd");
     const double st = num(cd.get("st"));
     if (sp) { sp->al = std::min(sp->al, st); sp->ah = std::max(sp->ah, st); sp->audio = true; }

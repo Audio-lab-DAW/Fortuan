@@ -54,21 +54,43 @@ inline bool clickAt(const std::string& s, ClickSet& c, std::string& err) {
     return true;
 }
 
+// The clicks that ring, for the metronome and for the count-in (np_cin.h). A click belongs to a place of the song, and the song
+// leaves the engine `lead` frames after the graph has rendered it (delay compensation, the Master's look-ahead): the click waits
+// as long, or it would ring too early (27 Dec 2026). The device's thread only.
+struct ClickVoices {
+    struct V { int slot = -1, wait = 0; size_t k = 0; }; V v[16];
+    void put(int lv, int wait) {   // no room: the one that has rung the longest ends
+        V* w = v; for (V& x : v) { if (x.slot < 0) { w = &x; break; } if (x.k > w->k) w = &x; }
+        w->slot = clickSlot(lv); w->wait = wait; w->k = 0;
+    }
+    void cut() { for (V& x : v) if (x.wait <= 0) x.slot = -1; }          // the sounds change: what rings stops, what waits rings with the new ones
+    void drop() { for (V& x : v) if (x.wait > 0) x.slot = -1; }          // Stop: what waits never comes
+    // this callback's clicks onto L and R; how many began
+    int mix(const std::vector<float>* s, float g, float* L, float* R, int frames) {
+        int began = 0; bool any = false; for (const V& x : v) any = any || x.slot >= 0; if (!any) return 0;
+        for (int i = 0; i < frames; i++) {
+            float x = 0;
+            for (V& q : v) { if (q.slot < 0 || q.wait-- > 0) continue;
+                const std::vector<float>& a = s[q.slot]; if (q.k < a.size()) { if (q.k == 0) began++; x += a[q.k]; } if (++q.k >= a.size()) q.slot = -1; }
+            if (x != 0.f) { x *= g; L[i] = std::max(-1.f, std::min(1.f, L[i] + x)); R[i] = std::max(-1.f, std::min(1.f, R[i] + x)); }
+        }
+        return began;
+    }
+};
+
 struct Click {
     std::atomic<ClickSet*> next{nullptr}, old{nullptr};
     std::atomic<float> gain{0.5f};
     std::atomic<uint64_t> fired{0}, taken{0}, sets{0};
     // the device's thread only
-    ClickSet* cur = nullptr; double fpb = 0; long long last = -2, nf = -1; size_t idx = 0;
-    static const int TN = 64; int tn = 0; int ti[TN]; uint8_t tl[TN];
-    struct V { const float* p = nullptr; int n = 0, k = 0; }; V v[6];
+    ClickSet* cur = nullptr; double fpb = 0; long long last = -2, nf = -1; size_t idx = 0; int lead = 0; ClickVoices v;
 
     // command thread: hand a new set (an empty one = off)
     void hand(ClickSet* s) { delete old.exchange(nullptr); delete next.exchange(s); sets++; }
     // device thread, once per callback while the project plays (before the per-sample calls)
-    void begin(double framesPerBeat) {
-        tn = 0;
-        if (ClickSet* nx = next.exchange(nullptr)) { ClickSet* o = old.exchange(cur); (void)o; cur = nx; last = -2; taken++; for (V& x : v) x.p = nullptr; }   // o is left (never freed here)
+    void begin(double framesPerBeat, int songLead) {
+        lead = songLead;
+        if (ClickSet* nx = next.exchange(nullptr)) { ClickSet* o = old.exchange(cur); (void)o; cur = nx; last = -2; taken++; v.cut(); }   // o is left (never freed here)
         if (framesPerBeat != fpb) { fpb = framesPerBeat; last = -2; }
     }
     // device thread: sample i of this callback is graph frame f of the playing project
@@ -81,25 +103,12 @@ struct Click {
         }
         last = f;
         while (nf >= 0 && nf <= f) {
-            if (nf == f && tn < TN) { ti[tn] = i; tl[tn] = c->lv[idx]; tn++; }
+            if (nf == f) v.put(c->lv[idx], i + lead);
             idx++; nf = idx < c->b.size() ? (long long)std::llround(c->b[idx] * fpb) : -1;
         }
     }
     // device thread: after the meters' samples and the listening stage: the clicks of this callback and those still ringing
-    void mix(float* L, float* R, int frames) {
-        bool any = tn > 0; for (const V& x : v) any = any || x.p; if (!any || !cur) return;
-        const float g = gain.load(std::memory_order_relaxed); int t = 0;
-        for (int i = 0; i < frames; i++) {
-            while (t < tn && ti[t] == i) {
-                const std::vector<float>& s = cur->s[clickSlot(tl[t])];
-                if (!s.empty()) { int w = 0; for (int k = 0; k < 6; k++) { if (!v[k].p) { w = k; break; } if (v[k].k > v[w].k) w = k; }
-                                  v[w].p = s.data(); v[w].n = (int)s.size(); v[w].k = 0; fired++; }
-                t++;
-            }
-            float x = 0; for (V& q : v) if (q.p) { x += q.p[q.k]; if (++q.k >= q.n) q.p = nullptr; }
-            if (x != 0.f) { x *= g; L[i] = std::max(-1.f, std::min(1.f, L[i] + x)); R[i] = std::max(-1.f, std::min(1.f, R[i] + x)); }
-        }
-    }
+    void mix(float* L, float* R, int frames, bool rolling) { if (!rolling) v.drop(); if (cur) fired += (uint64_t)v.mix(cur->s, gain.load(std::memory_order_relaxed), L, R, frames); }
 };
 
 } }

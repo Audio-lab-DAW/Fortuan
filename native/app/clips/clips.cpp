@@ -400,8 +400,7 @@ bool ClipsCanvas::pointer(const PointerEvent& e, SkPoint p) {
     if (h.k != K::Cell || (h.col == c && h.row == r)) return true;
     const song::Clip* clip = S->ses.slot(tid, from);
     const std::string toT = S->tracks[C[h.col]].id, toS = S->ses.scenes[R[h.row]].id;
-    if (clip && !S->fits(C[h.col], *clip)) fH->hNotify(clip->midi ? "A MIDI clip goes on an instrument track." : "An audio clip goes on an audio track.", 1);
-    else if (S->moveSlot(tid, from, toS, e.mods & kAlt, toT)) { fH->hEdited(false); select(toT, toS); }
+    if (clip && S->fits(C[h.col], *clip) && S->moveSlot(tid, from, toS, e.mods & kAlt, toT)) { fH->hEdited(false); select(toT, toS); }
     return true;
   }
   if (e.kind != PointerEvent::Down) return e.kind == PointerEvent::Up;
@@ -531,7 +530,7 @@ void ClipsCanvas::cellMenu(int col, int row, SkPoint at) {
   auto take = [=] { if (H->hSong()->slotFromClip(from, sid, false, tid)) H->hEdited(false); };
   Menu m;
   if (!clip) {
-    m.add("New MIDI clip", [=, this] { newClip(tid, sid); }, S->tracks[ti].kind == "audio");
+    m.add("New MIDI clip", [=, this] { newClip(tid, sid); });
     m.add("Copy selected arrangement clip here", take, from.empty());
   } else {
     const std::string name = clipLabel(*clip);

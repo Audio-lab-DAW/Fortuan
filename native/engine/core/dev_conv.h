@@ -132,6 +132,7 @@ struct ConvReverb : shape::GridDevice {
     }
     // a new one that has heard what the old one heard: as far back as its tail reaches, up to now
     std::unique_ptr<Made> makeWarm(const IRSet& s) const {
+        NodeFloatState fz;
         std::unique_ptr<Made> m = make(s);
         std::vector<float> x(4 * Q);
         const size_t h = heard.load(std::memory_order_acquire), back = std::min({h, (m->len / Q + 1) * Q, hN - hN / 8});
