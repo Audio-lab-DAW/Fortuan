@@ -859,6 +859,14 @@ if(EMSCRIPTEN)
   set_tests_properties(headless PROPERTIES DISABLED TRUE)  # run it with node (web_preview.sh check)
 endif()
 
+if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)  # with or without the window app: the checks are built without it
+  # Fortuan OS (tools/own-system): files, drives, plug-ins and sharing where no desktop is around the app
+  add_library(fn_os STATIC os/os.cpp os/file_list.cpp os/ask.cpp os/files_window.cpp os/shelf.cpp os/share.cpp os/system.cpp)
+  target_link_libraries(fn_os PUBLIC fn_core)
+  add_executable(fortuan_native_os_test tests/os_test.cpp)  # its windows and its copying, on pretend drives
+  target_link_libraries(fortuan_native_os_test PRIVATE fn_os)
+endif()
+
 # ---- the window app ------------------------------------------------------------------------------------------
 if(EMSCRIPTEN)
   # the browser preview: index.html + .js + .wasm + .data (bundled fonts), served by tools/native-app/dev.sh web
@@ -929,11 +937,6 @@ elseif(FN_LINUX_APP)
   endif()
   find_package(ALSA REQUIRED)
   find_package(CURL REQUIRED)
-  # Fortuan OS (tools/own-system): files, drives, plug-ins and sharing where no desktop is around the app
-  add_library(fn_os STATIC os/os.cpp os/file_list.cpp os/ask.cpp os/files_window.cpp os/shelf.cpp os/share.cpp os/system.cpp)
-  target_link_libraries(fn_os PUBLIC fn_core)
-  add_executable(fortuan_native_os_test tests/os_test.cpp)  # its windows and its copying, on pretend drives
-  target_link_libraries(fortuan_native_os_test PRIVATE fn_os)
   add_executable(fortuan_native platform/linux/main_linux.cpp platform/linux/midi_linux.cpp platform/linux/net_linux.cpp
     platform/linux/input_devices_linux.cpp platform/linux/x11.cpp platform/gpu_selftest.cpp)
   set_target_properties(fortuan_native PROPERTIES OUTPUT_NAME "fortuan")
