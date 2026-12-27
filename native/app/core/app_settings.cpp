@@ -126,17 +126,24 @@ void AppCore::openAudioDevice(bool say) {
 // how often meters, pictures and frames are drawn: the rows of Settings > Performance together
 void AppCore::applyRates() {
   auto& p = fFrame->prefs;
-  const bool light = p.flag("performance.lightest"), back = fInBack && p.flag("performance.backgroundRest");
+  // the user's own rows and the Energy saver: the one that asks for less counts
+  const bool light = p.flag("performance.lightest") || fEnergy.lightest();
+  const bool back = fInBack && (p.flag("performance.backgroundRest") || fEnergy.restsBehind());
+  const double cap = back && fEnergy.restsBehind() ? Energy::kBehind : fEnergy.meters();
+  auto least = [cap](double hz) { return cap > 0 && (hz <= 0 || hz > cap) ? cap : hz; };
   const double slow = back ? 8 : light ? 15 : 0;  // resting in the back, or the lightest look: everything that follows the sound
-  ui::MeterView::rate = slow > 0 ? slow : 30;
+  ui::MeterView::cap = cap;
+  ui::MeterView::rate = least(slow > 0 ? slow : 30);
   // the Mixer: with every frame the screen shows, or as often as chosen ("display" reads as 0 = every frame)
-  ui::MixerRate::hz = slow > 0 ? slow : std::max(0.0, std::atof(p.text("performance.mixerRate").c_str()));
+  ui::MixerRate::hz = least(slow > 0 ? slow : std::max(0.0, std::atof(p.text("performance.mixerRate").c_str())));
   ui::MeterView::maxGhosts = light ? 2 : 6;
-  ui::HistoryView::fps = back ? 8 : light ? 20 : 60;
+  ui::HistoryView::fps = least(back ? 8 : light ? 20 : 60);
   fFrameLimit = std::atof(p.text("performance.frameLimit").c_str());  // "display" = 0
   if (light && (fFrameLimit <= 0 || fFrameLimit > 60)) fFrameLimit = 60;
   ui::LightEngine::power = light ? 0.f : ui::LightEngine::kPower;
   ui::texturesOn = !light;
+  ui::plainLook = fEnergy.plain();
+  ui::stillNow = fEnergy.still();
   dev::EqGraph::lean = light;
   dev::Heard::motion = !light && !back;  // the instruments' pictures move while they play
   const bool follow = p.flag("look.systemMotion");  // the computer's own accessibility settings
@@ -681,12 +688,16 @@ void AppCore::wireSettings() {
     // and so are View > MIDI In / Out Display and "Hide" in the lights' own menu
     if (id == "view.midiio" && p.flag(id) == (p.text("ui.hide.transport.midi") == "1")) fArr->hideControl("transport.midi", !p.flag(id));
     else if (id == "ui.hide.transport.midi" && p.flag("view.midiio") == (p.text(id) == "1")) p.set("view.midiio", frame::Json(p.text(id) != "1"));
+    // and so are the Energy saver's Sign in top bar and "Hide" in the leaf's own menu
+    if (id == "energy.sign" && p.flag(id) == (p.text("ui.hide.top.energy") == "1")) fArr->hideControl("top.energy", !p.flag(id));
+    else if (id == "ui.hide.top.energy" && p.flag("energy.sign") == (p.text(id) == "1")) p.set("energy.sign", frame::Json(p.text(id) != "1"));
     if (id == "midi.sync.out") midiLightsPlace();
   });
-  fCtl->hub().onMidi = [this](bool out) { fArr->midiLight(out); };
+  fCtl->hub().onMidi = [this](bool out) { if (!out) fEnergy.touched(); fArr->midiLight(out); };
   fCtl->hub().appPaint[&fCtl] = [this] { midiLightsPlace(); };
   fArr->midiClockSent = [] { return rest::syncSent(); };
   midiLightsPlace();
+  wireEnergy();
 
   // ---- Project: backups at each save, snapshots, autosave
   // (the hooks belong to every Song: they are cleared with the app)

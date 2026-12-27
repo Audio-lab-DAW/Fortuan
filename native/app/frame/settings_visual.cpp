@@ -292,7 +292,7 @@ const std::vector<SubDef>& subDefs() {
       {"project", "", {"Current project", "New songs", "Autosave and backups", "Files", "Time Machine"}},
       {"export", "File", {"Preset", "File", "What to export"}},
       {"export", "Loudness and extras", {"Loudness", "The same file every time", "Extra files and name"}},
-      {"performance", "", {"Drawing", "Sound engine", "Measure"}},
+      {"performance", "", {"Energy saver", "Drawing", "Sound engine", "Measure"}},
       {"developer", "", {"Workshop", "Help and repair"}},
   };
   return v;

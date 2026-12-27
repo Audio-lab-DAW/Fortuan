@@ -1,0 +1,83 @@
+// The Energy saver in the app: its settings, the computer's power and the leaf reach core/energy.h here, and what it says goes
+// to applyRates(), the look and the top bar. docs/native-ui/energy-saver.md
+#include <algorithm>
+
+#include "arrange/arrange.h"
+#include "core/app_core.h"
+#include "core/ui/materials.h"
+#include "devices/dock.h"
+#include "frame/settings.h"
+
+namespace fn {
+namespace {
+constexpr double kAskEvery = 30;  // seconds between two looks at a power supply that sends no word
+}
+
+void AppCore::wireEnergy() {
+  auto& p = fFrame->prefs;
+  frame::settingLive()["energy.now"].value = [this] { return fEnergy.state(); };
+  fArr->onLeaf = [this] {
+    fEnergy.pause(!fEnergy.paused());
+    energyTurned();
+  };
+  p.observe([this](const std::string& id) { if (id.rfind("energy.", 0) == 0) energyPrefs(); });
+  energyPrefs();
+}
+
+void AppCore::energyPrefs() {
+  auto& p = fFrame->prefs;
+  Energy::Parts q;
+  q.frames = p.flag("energy.frames");
+  q.meters = p.flag("energy.meters");
+  q.look = p.flag("energy.look");
+  q.motion = p.flag("energy.motion");
+  q.engineRest = p.flag("energy.engineRest");
+  q.jobs = p.flag("energy.jobs");
+  q.lowBattery = p.flag("energy.lowBattery");
+  q.sign = p.flag("energy.sign");
+  fEnergy.power({fHost.onBattery(), fHost.batteryPercent(), fHost.lowPower()});
+  fEnergy.set(Energy::modeOf(p.text("energy.mode")), q);
+  energyTurned();
+  energyAsk();
+}
+
+void AppCore::powerChanged() {
+  if (!fFrame || !fComfort) return;
+  fEnergy.power({fHost.onBattery(), fHost.batteryPercent(), fHost.lowPower()});
+  energyTurned();
+  if (const double in = fEnergy.noticeIn(); in >= 0) fHost.callLater(in);
+}
+
+void AppCore::readPower() {
+  if (fHost.powerAsked()) powerChanged();
+  energyAsk();
+}
+
+// Linux says nothing when the plug is pulled: while it matters (Auto, and the window in front) the app looks twice a minute
+void AppCore::energyAsk() {
+  if (!fHost.powerAsked() || fEnergy.mode() != Energy::Mode::Auto || fInBack) { fPowerAskAt = -1; return; }
+  const double now = fEnergy.clock();
+  if (fPowerAskAt > now) return;  // that look comes anyway
+  fPowerAskAt = now + kAskEvery;
+  fHost.callLater(kAskEvery);
+}
+
+void AppCore::energyLater() {
+  if (fPowerAskAt >= 0 && fEnergy.clock() >= fPowerAskAt - 0.05) {
+    fPowerAskAt = -1;
+    if (!fInBack) readPower();
+  }
+  if (const std::string say = fEnergy.notice(); !say.empty()) fFrame->notices.post(say, 0);  // as every small notice: Settings > Notifications can hide it, the list keeps it
+}
+
+void AppCore::energyTurned() {
+  const bool glass = ui::glassLook(), plain = ui::plainLook, tex = ui::texturesOn;
+  applyRates();
+  fArr->energyShows(fEnergy.sign(), fEnergy.paused(), fEnergy.tip());
+  if (plain != ui::plainLook || tex != ui::texturesOn) {
+    if (glass != ui::glassLook()) { fDevices->sideMoved(); fUi.layoutDirty(); }  // see-through panes become solid ones, or back
+    fUi.invalidateAll();
+  }
+}
+
+}  // namespace fn

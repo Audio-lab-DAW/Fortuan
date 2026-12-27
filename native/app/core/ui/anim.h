@@ -9,6 +9,10 @@ namespace fn::ui {
 inline float easeOut(float t) { return 1 - (1 - t) * (1 - t) * (1 - t); }
 inline float easeInOut(float t) { return t < 0.5f ? 4 * t * t * t : 1 - std::pow(-2 * t + 2, 3.f) / 2; }
 
+// Energy saver, Less motion: what moves only to be pretty stands still. Fades and slides that say something go on (Tween::instant
+// is the switch that ends those too). A new move that comes by itself asks standing().
+inline bool stillNow = false;
+
 struct Tween {
   inline static bool instant = false;  // Settings > Look > Fewer animations: every fade and slide ends at once
   float from = 0, to = 0;
@@ -22,6 +26,8 @@ struct Tween {
   }
   bool running(double now) const { return dur > 0 && now < t0 + dur; }
 };
+
+inline bool standing() { return stillNow || Tween::instant; }
 
 // A tween that starts on the frame clock. aim() only notes where it goes; the first tick after it starts it at that frame's
 // time (at rest the window's clock is the time of a frame long ago, so a tween started from now() would be over at once).

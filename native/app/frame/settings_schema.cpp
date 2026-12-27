@@ -367,6 +367,18 @@ std::vector<SettingTab> build() {
     A("file.exportStemsOnly", "Export stems (one file per track)", "Named after tracks, in a folder", "Export…"),
   }});
   t.push_back({"performance", "Performance", {
+    H("Energy saver"),  // core/energy.h, docs/native-ui/energy-saver.md
+    C("energy.mode", "Energy saver", "off", {"off|Off", "auto|Auto", "on|On"}, "Auto: on battery, or with the computer's low power mode. Sound, timing, recording and export never change",
+      "battery laptop power eco low power mode plugged in saving"),
+    I("energy.now", "Right now", "battery saving plugged in percent"),
+    T("energy.frames", "Fewer frames", true, "30 a second, 60 while you use mouse or keys. The playhead stays smooth", "fps battery"),
+    T("energy.meters", "Slower meters", true, "Levels and moving pictures 15 a second", "battery"),
+    T("energy.look", "Lighter look", true, "No blurred glass, no soft shadows", "battery blur frost"),
+    T("energy.motion", "Less motion", true, "Small moves that only decorate stand still", "battery animations"),
+    T("energy.engineRest", "Engine rests when stopped", true, "Sound engine sleeps while nothing plays", "battery"),
+    T("energy.jobs", "Jobs wait for power", true, "Heavy background work waits until plugged in", "battery freeze"),
+    T("energy.lowBattery", "Stronger under 20 %", true, "On battery: always 30 frames, meters 10 a second, lightest look", "low battery"),
+    T("energy.sign", "Sign in top bar", true, "A leaf while it saves; a click pauses it", "battery leaf icon"),
     H("Drawing"),
     C("performance.frameLimit", "Frame limit", "display", {"display|As fast as screen", "120|120 a second", "60|60 a second (saves battery)", "30|30 a second"}),
     C("performance.mixerRate", "Mixer levels and pictures", "display", {"display|As fast as screen", "120|120 a second", "60|60 a second", "30|30 a second"},
@@ -375,7 +387,7 @@ std::vector<SettingTab> build() {
     C("performance.hudStyle", "Read-out shows", "full", {"simple|Only frame rate", "full|Everything: frame time, UI ms, GPU ms, graph"}, "", "fps counter simple"),
     T("performance.halfRes", "Half resolution on a Retina Mac", false, "4 times fewer pixels; from the next start"),
     T("performance.lightest", "Lightest look", false, "No lights, paper texture or animations; meters 15 a second", "extra light old computer"),
-    T("performance.backgroundRest", "Rest when another app is in front", true, "Meters and pictures 8 a second; the sound is not touched"),
+    T("performance.backgroundRest", "Rest when another app is in front", false, "Meters and pictures 8 a second; the sound is not touched. Energy saver always does this"),
     H("Sound engine"),
     C("audio.threads", "Processing threads", "0", {"0|Automatic (recommended)", "1|1", "2|2", "3|3", "4|4", "6|6", "8|8", "10|10", "12|12"}, "How many processor cores may work on the song at once. The sound is the same with any number", "cpu cores multicore performance worker"),
     T("performance.freeze", "Freeze heavy tracks in background", false, "Tracks nobody edits play from a recording made while nothing plays", "cpu processor load automatic freeze track render cache"),

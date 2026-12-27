@@ -309,7 +309,7 @@ class TabStrip : public View {
   void hoverChanged() override { if (!hovered()) hover(-1, false); }
   // from the playhead's step, 30 a second at most: no frames of its own. part = how far the song is, 0..1
   void songAt(double part, double now, bool plays) {
-    const bool turns = plays && fRun.step(now), other = plays != fPlays;
+    const bool turns = plays && fRun.step(now, true), other = plays != fPlays;
     if (!plays) fRun.rest();
     fPlays = plays;
     fWound = (float)part;
@@ -993,7 +993,7 @@ void ArrClock::paint(SkCanvas* c, const Ctx& x) {
   const bool flat = x.th.flat;
   const SkColor amber = flat ? x.th.warn : pageC(0xfff5a742), word = flat ? x.th.mut : pageC(0xff7c8190), mark = flat ? x.th.dis : pageC(0xff5d6270), ink = lcdInk(x.th);
   const SkFont num = x.text.inter(600, 12.5f);
-  const float turn = Tween::instant ? 0 : (float)std::fmod(fBeat / 16, 1.0);  // once round in four bars
+  const float turn = standing() ? 0 : (float)std::fmod(fBeat / 16, 1.0);  // once round in four bars
   if (fStacked) {  // PT2: one box, the bars on top and the time under them
     drawLcd(c, SkRect::MakeWH(kStack, b.height()));
     const SkFont lab = x.text.inter(flat ? 600 : 700, 7.5f);
@@ -1260,6 +1260,12 @@ void ArrangeScreen::buildTopBar() {
   sp->movesWindow = true;
   fStatus = bar->add<HintLine>();
   fStatus->minWidth(112);  // "421Thalamus: ready" stays readable; only a long message is shortened (task CTX)
+  // Energy saver's leaf, on the left of the buttons: they stay where they are when it comes and goes
+  WebGroup* ge = group(32);
+  auto* leaf = fLeaf = ge->add<LeafButton>([this] { if (onLeaf) onLeaf(); });
+  leaf->first = true;
+  leaf->grow();
+  leaf->onRightClick = [this] { leafMenu(); };
   // undo / redo
   WebGroup* gu = group(64);
   auto* un = gu->add<WebButton>("", &kUndo, [this] { undo(); });
@@ -1309,10 +1315,14 @@ void ArrangeScreen::buildTopBar() {
   bell->grow();
   bell->tip = "Recent notifications. Right-click: which ones show as cards";
   bell->onRightClick = [this, bell] { bellMenu(bell); };
-  for (WebButton* b : std::initializer_list<WebButton*>{smp, un, re, tm, hp, bell}) b->ground = WebButton::Ghost;
+  for (WebButton* b : std::initializer_list<WebButton*>{smp, leaf, un, re, tm, hp, bell}) b->ground = WebButton::Ghost;
   // what can be hidden, renamed and moved (bar_menus.cpp, controls.cpp)
   barControl("top.new", "New song button", plus, 22, false, plus);
   barControl("top.samples", "Browser button", smp, 30, false, smp, true);
+  barControl("top.energy", "Energy saver sign", leaf, 30, false, leaf, true);
+  fBarControls.back().gone = true;  // until it saves (energyShows)
+  leaf->setHidden(true);
+  ge->setHidden(true);
   barControl("top.undo", "Undo button", un, 31, false, un, true);
   barControl("top.redo", "Redo button", re, 31, false, re, true);
   barControl("top.timeMachine", "Time Machine button", tm, 30, false, tm, true);

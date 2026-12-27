@@ -131,6 +131,7 @@ class CaptureButton;
 class ShelfButton;
 class HistoryButton;
 class BellButton;
+class LeafButton;
 class MagnetButton;
 class KeysButton;
 class KeysPart;
@@ -460,6 +461,10 @@ class ArrangeScreen : public View, public ClipsHost {
   ShelfButton* browserButton() const { return fShelfB; }
   HistoryButton* historyButton() const { return fHistB; }
   BellButton* bellButton() const { return fBell; }
+  // Energy saver's sign in the top bar: there or not, dim while it is paused, its tooltip
+  void energyShows(bool there, bool paused, const std::string& tip);
+  LeafButton* leafButton() const { return fLeaf; }
+  std::function<void()> onLeaf;  // it was clicked: pause, or go on
   MagnetButton* magnetButton() const { return fMagnet; }
   KeysButton* pianoButton() const { return fKeysLit; }
   CurveButton* curveButton() const { return fCurve; }
@@ -1525,6 +1530,8 @@ class ArrangeScreen : public View, public ClipsHost {
   // the buttons whose picture moves (live_icons.h, live_moves.cpp)
   ShelfButton* fShelfB = nullptr;
   HistoryButton* fHistB = nullptr;
+  LeafButton* fLeaf = nullptr;
+  void leafMenu();
   BellButton* fBell = nullptr;
   MagnetButton* fMagnet = nullptr;
   KeysButton* fKeysLit = nullptr;

@@ -1707,7 +1707,7 @@ void MixerStrip::meter(const song::Meter& m) {
 
 // ============================================================================================ panel
 
-bool MixerPanel::glassOn() const { return texturesOn && fullGlass("mixer"); }
+bool MixerPanel::glassOn() const { return glassLook() && fullGlass("mixer"); }
 MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
   mixHiddenFlag() = false;  // mixer/blind.h: no Blind test runs in a new Mixer
   clips = true;

@@ -272,8 +272,8 @@ void PianoRoll::glassFor() {
       ++glassPictures;
     };
   }
-  w->sheet.glass = texturesOn;
-  if (!texturesOn) { fGlassPic.reset(); fGlassAt = SkRect::MakeEmpty(); return; }
+  w->sheet.glass = glassLook();
+  if (!glassLook()) { fGlassPic.reset(); fGlassAt = SkRect::MakeEmpty(); return; }
   // the place it will stand in: this layout's frame is not set yet
   const SkRect p = parent()->winRect();
   const float k = parent()->winScale(), l = pt(YGNodeStyleGetPosition(node(), YGEdgeLeft)), t = pt(YGNodeStyleGetPosition(node(), YGEdgeTop));
@@ -286,10 +286,10 @@ void PianoRoll::paint(SkCanvas* c, const Ctx& x) {
   if (inClip) return;
   const Theme& th = x.th;
   const SkRect b = bounds();
-  if (window() && window()->sheet.v == this && window()->sheet.glass != texturesOn) glassFor();  // Settings > Performance
+  if (window() && window()->sheet.v == this && window()->sheet.glass != glassLook()) glassFor();  // Settings > Performance
   if (!c->quickReject(b.makeOutset(32, 32))) drawPaneShade(c, b, th.light);
   const SkColor body = solidBody(th);
-  if (fGlassPic && texturesOn) {
+  if (fGlassPic && glassLook()) {
     const SkRect w = winRect();
     const float k = std::max(0.01f, winScale());
     const SkRect at = SkRect::MakeXYWH((fGlassAt.left() - w.left()) / k, (fGlassAt.top() - w.top()) / k, fGlassAt.width() / k, fGlassAt.height() / k);

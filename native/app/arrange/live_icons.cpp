@@ -48,7 +48,7 @@ struct Field {
 // ============================================================================================ a move
 
 bool MovingButton::run(double len, bool always) {
-  if (Tween::instant || (calm && !always) || !window()) return false;
+  if (Tween::instant || ((calm || stillNow) && !always) || !window()) return false;
   fLen = len;
   fStart = fDrawn = -1;
   fT = 0;
@@ -166,7 +166,7 @@ void MagnetButton::picture(SkCanvas* c, const Ctx&, const SkRect& r, SkColor ink
 HistoryButton::HistoryButton(std::function<void()> click) : WebButton("", nullptr, std::move(click)) { pictured = true; }
 
 void HistoryButton::turn() {
-  if (Tween::instant || MovingButton::calm || !window()) return;
+  if (standing() || MovingButton::calm || !window()) return;
   if (fLeft <= 0) { fLast = -1; fLeft = 1; animate(); }
   else if (fLeft < 0.5f) fLeft += 1;
 }
@@ -206,6 +206,15 @@ void BellButton::picture(SkCanvas* c, const Ctx&, const SkRect& r, SkColor ink) 
   c->restore();
   c->rotate(a);
   c->drawPath(svg("M-8.5 14C-6.200 11.8 -7 1 0 1S6.200 11.8 8.500 14z"), round(ink, 2));
+}
+
+// ============================================================================================ Energy saver
+
+void LeafButton::picture(SkCanvas* c, const Ctx& x, const SkRect& r, SkColor ink) const {
+  Field f(c, r, 24, 1);
+  const SkColor col = fPaused ? withAlpha(ink, 0.45f) : hovered() ? ink : calmC(x.th.ok);
+  c->drawPath(svg("M20.500 3.500C11 3.500 4.500 7.500 4.500 14.500C4.500 17.500 6.500 19.500 9.500 19.500C17 19.500 20.500 13 20.500 3.500z"), round(col, 2));
+  c->drawPath(svg("M3.500 21C6 16 10 12 14.500 9.500"), round(col, 2));
 }
 
 // ============================================================================================ the keyboard window

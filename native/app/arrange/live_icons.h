@@ -119,6 +119,20 @@ class BellButton : public MovingButton {
   void picture(SkCanvas* c, const Ctx& x, const SkRect& r, SkColor ink) const override;
 };
 
+// Energy saver: a leaf, there only while the app saves (core/energy.h). A click pauses it: then the leaf is dim. It never moves
+class LeafButton : public WebButton {
+ public:
+  explicit LeafButton(std::function<void()> click) : WebButton("", nullptr, std::move(click)) { pictured = true; }
+  bool paused() const { return fPaused; }
+  void setPaused(bool on) { if (on != fPaused) { fPaused = on; invalidate(); } }
+
+ protected:
+  void picture(SkCanvas* c, const Ctx& x, const SkRect& r, SkColor ink) const override;
+
+ private:
+  bool fPaused = false;
+};
+
 // The keyboard window: four white and three black keys, hollow. A key fills while its note is held
 class KeysButton : public MovingButton {
  public:
