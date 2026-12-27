@@ -21,7 +21,7 @@ constexpr float kLineRest = 0.7f;       // how strong they are while the pointer
 constexpr float kLineHot = 1;           // and while it is on the picture or a drag runs
 constexpr float kLit = 2;               // the side a press would take, inward, in the accent colour
 constexpr float kCornerArm = 8;         // the mark at a corner that a press would take: two arms this long, as thick as kLit
-constexpr float kOutsideDark = 0.31f;   // the rest of the song is this much darker
+constexpr float kOutsideDark = 0.2f;    // the rest of the song is this much darker
 constexpr float kInsideLift = 0.11f;    // and what is in the box this much lighter
 constexpr float kOffFoot = 1;           // clear of the picture's lowest line, or of the automation strip's
 constexpr float kGripW = 2, kGripH = 14;        // something to hold on its left and right side

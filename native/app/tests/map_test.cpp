@@ -602,11 +602,11 @@ int main(int argc, char** argv) {
       const SkColor ground = ui::mapGround(app.ui().theme()), ink = app.ui().theme().ink;
       size_t ok = 0, lively = 0;
       for (size_t i = 0; i < dark.size(); ++i) {
-        const float d = (float)SkColorGetG(dark[i]), was = (d - 0.31f * (float)SkColorGetG(ground)) / 0.69f, want = was * 0.89f + 0.11f * (float)SkColorGetG(ink);
+        const float d = (float)SkColorGetG(dark[i]), was = (d - 0.2f * (float)SkColorGetG(ground)) / 0.8f, want = was * 0.89f + 0.11f * (float)SkColorGetG(ink);
         ok += std::fabs(want - (float)SkColorGetG(light[i])) <= 4;
         lively += was > 60;
       }
-      check(lively > 50 && ok > dark.size() * 9 / 10, "outside the box the song is 31 % darker, inside 11 % lighter (" + std::to_string(ok) + " of " + std::to_string(dark.size()) + " points, " + std::to_string(lively) + " bright)");
+      check(lively > 50 && ok > dark.size() * 9 / 10, "outside the box the song is 20 % darker, inside 11 % lighter (" + std::to_string(ok) + " of " + std::to_string(dark.size()) + " points, " + std::to_string(lively) + " bright)");
     }
     {  // its corners
       auto accent = [&](float x, float y) {
