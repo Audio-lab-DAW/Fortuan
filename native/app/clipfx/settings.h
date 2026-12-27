@@ -31,7 +31,7 @@ struct SliceSet {
   int seed = 1;
   double amt = 0;
 };
-struct WarpSet { bool on = false; std::string mode = "beats";  // "" / smooth, beats, pitch (Re-Pitch), cx (Complex: Smooth here)
+struct WarpSet { bool on = false; std::string mode = "beats", q;  // as the clip has them (engine/jobs/aj_stretch.h)
   std::vector<std::pair<double, double>> pts; };  // (seconds, beats)
 
 struct ClipJob {

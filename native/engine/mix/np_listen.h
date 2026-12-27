@@ -10,12 +10,14 @@
 // A change dips the sound out and back in over 5 ms each way (no click; filters start fresh at the bottom of the dip).
 // Written fresh (streamline N5/N6): RBJ biquads in double, the web's corner frequencies.
 //
-// task NP 18 (alengine 0.65): the safety limiter's ceiling (Settings > Audio: UI.limiter, UI.ceil; the web's limSet curve) runs
-// first, as in the web engine (limiter, then MON): "ceil":dB in -24..0 with 'listen'; absent or null = off. A soft curve per
-// sample: |x| up to k = 0.82 * ceiling passes untouched (the very same float), above it k + (c - k) * tanh((|x| - k) / (c - k)),
-// so a peak bends smoothly towards the ceiling and never passes it. Unlike the web's table (which spans twice the input range and
-// so also plays 6 dB louder), unity below the knee: the engine's level is not changed. A new ceiling, on or off, glides there
-// (5 ms time constant; off = a ceiling of +12 dB that nothing reaches, then the stage stops), so a change never clicks.
+// The safety limiter's ceiling (Settings > Audio: "ceil":dB in -24..0 with 'listen'; absent or null = off) runs first. What stays
+// under 95 % of the ceiling passes untouched (the very same floats). A louder peak turns both sides down together within 0.5 ms;
+// the level stays down for 15 ms (longer than half a wave of the deepest bass, so a held loud note is only quieter, not bent) and
+// comes back within about 0.2 s. What the first half millisecond lets through is bent between 95.5 % and the ceiling, so nothing
+// ever passes it. No look-ahead: playing live stays as quick as before, and a kick's start came out cleaner than with 1 ms of it.
+// (Until alengine 1.95 a tanh curve bent everything above 82 % of the ceiling: with the usual -0.3 dB every master louder than
+// -2 dB had up to 2.5 % distortion here that its export did not have.) A new ceiling, on or off, glides there (5 ms; off = +12 dB,
+// which nothing reaches).
 //
 // Mixer part 3 (24 Dec 2026, Match loudness in the compare bar): "trim":dB in -24..0 with 'listen' plays everything that many
 // dB quieter, as the last thing here (after the ceiling and the modes). The louder of two mixes is turned down with it while
@@ -67,11 +69,21 @@ struct Listen {
     std::atomic<int> ceilWant{kCeilOff};
     static constexpr double kOffLvl = 4;               // "off" while gliding: +12 dB, far above anything that reaches the output
     int ceilCur = kCeilOff; bool lim = false;           // the device's thread only; lim: shaping (on, or gliding to off)
-    double cc = kOffLvl, ccT = kOffLvl, ck = .82 * kOffLvl, rc = 0;   // the ceiling, its target and the knee, as linear levels
-    inline void glide() { if (cc != ccT) { cc += (ccT - cc) * rc; if (std::fabs(cc - ccT) < 1e-7) cc = ccT; ck = .82 * cc; } }
-    inline double shape(double x) const {
-        const double a = std::fabs(x); if (a <= ck) return x;
-        const double y = ck + (cc - ck) * std::tanh((a - ck) / (cc - ck)); return x < 0 ? -y : y;
+    double cc = kOffLvl, ccT = kOffLvl, rc = 0;         // the ceiling and its target, as linear levels
+    double lg = 1, down = 0, back = 0; int held = 0, hold = 0;   // the limiter's gain, how quickly it goes down and comes back, how long it stays down
+    inline void glide() { if (cc != ccT) { cc += (ccT - cc) * rc; if (std::fabs(cc - ccT) < 1e-7) cc = ccT; } }
+    inline double bend(double x) const {   // the last 4.5 % under the ceiling
+        const double k = .955 * cc, a = std::fabs(x); if (a <= k) return x;
+        const double y = k + (cc - k) * std::tanh((a - k) / (cc - k)); return x < 0 ? -y : y;
+    }
+    template <class T> inline void limit(T& l, T& r) {
+        const double a = std::fmax(std::fabs(l), std::fabs(r)), top = .95 * cc;
+        if (a * lg > top) { if (a * lg > top * (1 + 1e-6)) lg += (top / a - lg) * down; held = hold; }
+        else if (lg == 1) return;
+        else if (a * lg > .98 * top) held = hold;   // the next wave is as loud: stay down
+        else if (held > 0 && ceilCur != kCeilOff) held--;
+        else if ((lg += (1 - lg) * (ceilCur == kCeilOff ? rc : back)) > .9999) { lg = 1; return; }
+        l = (T)bend(l * lg); r = (T)bend(r * lg);
     }
     double ceilNow() const { return lim ? cc : 1; }    // the device's thread: what comes after this stage keeps under it, too
     std::atomic<int> trimWant{0};                      // hundredths of a dB, -2400..0 (0 = none)
@@ -101,17 +113,16 @@ struct Listen {
         if (w != next) { next = w; if (phase == 0 && w != cur) phase = 1; else if (phase == 2) phase = 1; }
         const int cw = ceilWant.load(std::memory_order_relaxed);
         if (cw != ceilCur) { ceilCur = cw; ccT = cw == kCeilOff ? kOffLvl : std::pow(10.0, cw / 2000.0); lim = true; }
-        rc = 1 - std::exp(-1 / (0.005 * rate));
+        rc = 1 - std::exp(-1 / (0.005 * rate)); down = 1 - std::exp(-1 / (0.0005 * rate)); back = 1 - std::exp(-1 / (0.06 * rate)); hold = (int)(0.015 * rate);
         const int tw = trimWant.load(std::memory_order_relaxed);
         if (tw != trimCur) { trimCur = tw; tgT = std::pow(10.0, tw / 2000.0); trim = true; }
-        if (phase == 0 && cur == kListenPlain) {   // nothing on: not one sample touched (with the ceiling: only the peaks above its knee)
+        if (phase == 0 && cur == kListenPlain) {   // nothing on: not one sample touched (with the ceiling: only around a peak above it)
             if (lim) {
                 for (int i = 0; i < n; i++) {
                     glide();
-                    if (std::fabs(L[i]) > ck) L[i] = (float)shape(L[i]);
-                    if (std::fabs(R[i]) > ck) R[i] = (float)shape(R[i]);
+                    limit(L[i], R[i]);
                 }
-                if (ceilCur == kCeilOff && cc == ccT) lim = false;
+                if (ceilCur == kCeilOff && cc == ccT && lg == 1) lim = false;
             }
             if (trim) {   // Match loudness: quieter, after the ceiling
                 for (int i = 0; i < n; i++) { trimGlide(); L[i] = (float)(L[i] * tg); R[i] = (float)(R[i] * tg); }
@@ -125,7 +136,7 @@ struct Listen {
             if (phase == 1) { env -= step; if (env <= 0) { env = 0; cur = next; resetAll(); phase = 2; } }
             else if (phase == 2) { if (next != cur) phase = 1; else { env += step; if (env >= 1) { env = 1; phase = 0; } } }
             double l = L[i], r = R[i];
-            if (lim) { glide(); l = shape(l); r = shape(r); }   // task NP 18: the safety ceiling first, as the web engine's limiter before MON
+            if (lim) { glide(); limit(l, r); }   // the safety ceiling first
             const uint32_t c = cur; const int mode = (int)(c & 7);
             if (c & 64) { l = dcL.run(l); r = dcR.run(r); }
             const double bal = ((int)((c >> 8) & 255) - 100) / 100.0, gl = std::fmin(1.0, 1 - bal), gr = std::fmin(1.0, 1 + bal);
@@ -142,7 +153,7 @@ struct Listen {
             L[i] = (float)(l > 1 ? 1 : l < -1 ? -1 : l); R[i] = (float)(r > 1 ? 1 : r < -1 ? -1 : r);   // the small speaker's +4 dB may pass full scale
         }
         flushAll();
-        if (lim && ceilCur == kCeilOff && cc == ccT) lim = false;
+        if (lim && ceilCur == kCeilOff && cc == ccT && lg == 1) lim = false;
         if (trim && trimCur == 0 && tg == tgT) trim = false;
     }
 };

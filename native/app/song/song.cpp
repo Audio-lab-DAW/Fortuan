@@ -1844,6 +1844,11 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
     sc = fm::objWith(sc, fm::key("nodes"), fm::makeArr(std::move(out)));
   }
   if (!over && !part) sc = standbyInScene(sc, fm::scene::truthy(from.get("noStandby")));
+  if (const SigMap m = sigsOf(song); !m.flat()) {  // the time signatures, for the plug-ins (engine/core/bars.h)
+    std::vector<Value> all;
+    for (const SigPt& q : m.list) all.push_back(fm::makeArr({Value::num(q.b), Value::num(q.n), Value::num(q.d)}));
+    sc = fm::objWith(sc, fm::key("sigs"), fm::makeArr(std::move(all)));
+  }
   return withPadSlides(sc, song.get("tracks"));
 }
 
@@ -1876,13 +1881,9 @@ std::string Song::warpJob(const Clip& c, const std::string& audioDir, const std:
     fm::json::writeNumber(b, std::round(std::max(0.0, t) * 1e6) / 1e6);
     pts += a + "," + b;
   }
-  const std::string mode = c.warpMode == "cx" ? "" : c.warpMode == "smooth" ? "" : c.warpMode;
-  key = c.buf + "|" + c.warpMode + (c.warpMode == "cx" ? c.warpQ : "") + "|" + pts;
-  std::string j = "{\"cmd\":\"ajob\",\"kind\":\"";
-  j += c.warpMode == "cx"    ? std::string("cx\",\"q\":") + (c.warpQ == "l" ? "1" : c.warpQ == "h" ? "2" : "0") + ",\"guard\":true"
-       : c.warpMode == "tex" ? "warp\",\"mode\":\"\",\"tex\":true,\"g\":60,\"f\":0.25"
-       : c.warpMode == "ton" ? "warp\",\"mode\":\"\",\"ton\":true"
-                             : "warp\",\"mode\":" + fm::json::toText(Value::str(mode));
+  const bool cx = c.warpMode == "cx", rp = c.warpMode == "pitch";
+  key = c.buf + "|" + c.warpMode + (cx ? c.warpQ : rp ? "2" : "") + "|" + pts;  // Re-Pitch 2: read with the long sinc
+  std::string j = "{\"cmd\":\"ajob\",\"kind\":\"stretch\",\"mode\":" + fm::json::toText(Value::str(c.warpMode)) + ",\"q\":" + fm::json::toText(Value::str(cx ? c.warpQ : ""));
   j += ",\"in\":" + fm::json::toText(Value::str(audioDir + "/" + w->second)) + ",\"out\":" + fm::json::toText(Value::str(outRaw)) +
        ",\"pts\":\"" + pts + "\"}";
   return j;
