@@ -43,6 +43,7 @@ const GUID kCLSID_Enum = {0xBCDE0395, 0xE52F, 0x467C, {0x8E, 0x3D, 0xC4, 0x57, 0
 const GUID kIID_Unknown = {0x00000000, 0x0000, 0x0000, {0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46}};
 const GUID kIID_Enum = {0xA95664D2, 0x9614, 0x4F35, {0xA7, 0x46, 0xDE, 0x8D, 0xB6, 0x36, 0x17, 0xE6}};
 const GUID kIID_Client = {0x1CB9AD4C, 0xDBFA, 0x4C32, {0xB1, 0x78, 0xC2, 0xF5, 0x68, 0xA7, 0x03, 0xB2}};
+const GUID kIID_Client2 = {0x726778CD, 0xF60A, 0x4EDA, {0x82, 0xDE, 0xE4, 0x76, 0x10, 0xCD, 0x78, 0xAA}};
 const GUID kIID_Client3 = {0x7ED4EE07, 0x8E67, 0x4CD4, {0x8C, 0x1A, 0x2B, 0x7A, 0x59, 0x87, 0xAD, 0x42}};
 const GUID kIID_Render = {0xF294ACFC, 0x3146, 0x4483, {0xA7, 0xBF, 0xAD, 0xDC, 0xA7, 0xC2, 0x60, 0xE2}};
 const GUID kIID_Capture = {0xC8ADBD64, 0xE71E, 0x48A0, {0xA4, 0xDE, 0x18, 0x5C, 0x39, 0x5C, 0xD3, 0x17}};
@@ -564,11 +565,19 @@ bool openClient(uint32_t dev, bool capture, Com<IAudioClient>& c, Fmt& f, HANDLE
         CoTaskMemFree(w); w = nullptr;
         if (SUCCEEDED(h)) { period = want; c3->QueryInterface(kIID_Client, (void**)c.put()); }
     }
-    if (!c) {
+    // A microphone is asked for raw: without the driver's own loudness control and noise removal, which bend a room
+    // measurement and a recording. Where Windows or the driver refuses that, a new client opens as before.
+    for (int raw = capture ? 1 : 0; !c && raw >= 0; raw--) {
         if (FAILED(h = d->Activate(kIID_Client, CLSCTX_ALL, nullptr, (void**)c.put()))) { err = "cannot open the device (" + hrText(h) + ")"; return false; }
-        if (FAILED(h = c->GetMixFormat(&w)) || !w) { err = "the device gives no format (" + hrText(h) + ")"; return false; }
+        if (raw) {
+            Com<IAudioClient2> c2; AudioClientProperties pr = {};
+            pr.cbSize = sizeof(pr); pr.eCategory = AudioCategory_Other; pr.Options = AUDCLNT_STREAMOPTIONS_RAW;
+            if (FAILED(c->QueryInterface(kIID_Client2, (void**)c2.put())) || FAILED(c2->SetClientProperties(&pr))) { c.reset(); continue; }
+        }
+        if (FAILED(h = c->GetMixFormat(&w)) || !w) { if (raw) { c.reset(); continue; } err = "the device gives no format (" + hrText(h) + ")"; return false; }
         h = c->Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_EVENTCALLBACK, 0, 0, w, nullptr);
-        CoTaskMemFree(w);
+        CoTaskMemFree(w); w = nullptr;
+        if (FAILED(h) && raw) { c.reset(); continue; }
         if (FAILED(h)) { err = (h == (HRESULT)AUDCLNT_E_DEVICE_IN_USE ? std::string("another program uses the device exclusively") : "cannot start the device") + " (" + hrText(h) + ")"; return false; }
     }
     if (!mixFormat(c.p, f)) { err = "the device gives no format"; return false; }
@@ -628,8 +637,12 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
                 memset(buf, 0, (size_t)n * fm.block);
                 dth.s = self->ditherState;
                 const int c0 = outFirst(fm.channels);   // the chosen pair of outputs
-                for (int k = 0; k < std::min(2, fm.channels); k++)
-                    writeChannel(ch[k], (int)n, buf + (size_t)(c0 + k) * fm.bytes, fm.block, sf, (!fm.isFloat && fm.bits <= 16 && self->dither16) ? &dth : nullptr);
+                const ChannelFn ef = self->each.load(std::memory_order_relaxed);   // every output its own sound (speaker setups)
+                for (int k = 0; k < fm.channels; k++) {
+                    const float* src = ef ? ef(self->user, k, fm.channels, (int)n) : nullptr;
+                    if (!src && k >= c0 && k < c0 + std::min(2, fm.channels)) src = ch[k - c0];
+                    if (src) writeChannel(src, (int)n, buf + (size_t)k * fm.bytes, fm.block, sf, (!fm.isFloat && fm.bits <= 16 && self->dither16) ? &dth : nullptr);
+                }
                 self->ditherState = dth.s;
                 rc->ReleaseBuffer(n, 0);
                 avail -= n;

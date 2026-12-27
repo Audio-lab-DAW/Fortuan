@@ -81,6 +81,11 @@ typedef void (*RenderFn)(void* user, float** out, int channels, int frames);
 
 // which two outputs of a device with more than two play left and right: 0 = 1 and 2, 1 = 3 and 4 ... (every stream; a pair
 // the device does not have plays on 1 and 2)
+// Every output of a device, not only one pair (speaker setups, engine/mix/np_cards.h): asked after the render function, once for each of
+// the device's `channels` outputs, on its thread. What it returns (frames samples) plays on that output; nullptr = as without it
+// (left and right on the chosen pair, silence elsewhere).
+typedef const float* (*ChannelFn)(void* user, int channel, int channels, int frames);
+
 inline std::atomic<int>& outPair() { static std::atomic<int> p{0}; return p; }
 inline int outFirst(int channels) { const int p = outPair().load(std::memory_order_relaxed); return p > 0 && (p + 1) * 2 <= channels ? p * 2 : 0; }
 
@@ -88,6 +93,7 @@ struct OutputStream {
     uint32_t dev = 0;
     void* procId = nullptr;
     RenderFn fn = nullptr; void* user = nullptr;
+    std::atomic<ChannelFn> each{nullptr};   // set before start(), with the same user
     std::atomic<uint64_t> callbacks{0}, framesTotal{0}, overloads{0};
     std::atomic<uint32_t> minFrames{0xffffffffu}, maxFrames{0};
     std::atomic<uint64_t> worstNs{0}, sumNs{0};   // time spent inside the render function
