@@ -18,7 +18,8 @@ namespace fn::os {
 class Input;
 class Radio;
 class Status;
-class SongWatch;  // sleeps until something in the Songs folder was written
+class FolderWatch;
+class Screens;
 
 class System {
  public:
@@ -51,6 +52,7 @@ class System {
 
   Input& input() { return *fInput; }
   Radio& radio() { return *fRadio; }
+  Screens& screens() { return *fScreens; }
 
   AppCore& app;
   Drives drives;
@@ -62,8 +64,9 @@ class System {
   void readShare();
   std::unique_ptr<Radio> fRadio;  // before the other: the settings page asks both
   std::unique_ptr<Input> fInput;
-  std::unique_ptr<Status> fStatus;
-  std::unique_ptr<SongWatch> fWatch;
+  std::unique_ptr<Screens> fScreens;
+  std::unique_ptr<Status> fStatus;  // after the other: it tells the stage page the time
+  std::unique_ptr<FolderWatch> fWatch;  // the Songs folder
   frame::Json fShare;
   std::vector<Drive> fLater;         // came while Live was on
   bool fCopyDue = false, fCopyRuns = false;

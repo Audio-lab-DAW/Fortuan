@@ -14,6 +14,7 @@
 #include "core/app_core.h"
 #include "core/ui/widgets.h"
 #include "include/core/SkCanvas.h"
+#include "os/screens.h"
 #include "os/system.h"
 #include "platform/linux/main_thread.h"
 
@@ -79,7 +80,7 @@ class Cell : public View {  // the battery's picture
 // takes the click for what stands in it
 class Strip : public View {
  public:
-  explicit Strip(std::function<void(SkPoint)> menu) : fMenu(std::move(menu)) { row().alignItems(1).gap(6).shrink(0); }
+  explicit Strip(std::function<void(SkPoint)> menu) : fMenu(std::move(menu)) { row().alignItems(1).gap(6).shrink(0).alignSelf(1); }
   bool pointer(const PointerEvent& e, SkPoint) override {
     if (e.kind != PointerEvent::Down) return e.kind == PointerEvent::Up;
     const SkRect r = winRect();
@@ -186,6 +187,7 @@ void Status::minute(std::time_t now) {
     P.set->setText(setText(m, length));
     P.set->setRole(length > 0 && m >= length - 5 ? Label::Accent : Label::Ink);
   }
+  fSys.screens().tell(P.began, (int)prefs.number("sys.setMinutes"));
   P.strip->setHidden(!shows && !clock && !P.began);
   std::string tip;
   if (shows) tip = b.minutes < 0 ? (b.plugged ? "Plugged in" : "") : b.charging ? "Full in " + inHours(b.minutes) : inHours(b.minutes) + " left";

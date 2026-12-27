@@ -28,11 +28,14 @@
 #include "os/files_window.h"
 #include "os/input.h"
 #include "os/radio.h"
+#include "os/screens.h"
+#include "os/status.h"
 #include "os/system.h"
 #include "platform/fontmgr.h"
 #include "platform/linux/glide.h"
 #include "platform/linux/main_thread.h"
 #include "rest/rest_util.h"
+#include "song/song.h"
 
 namespace fs = std::filesystem;
 using namespace fn;
@@ -94,6 +97,10 @@ struct Rig {
     tool("fortuan-lock", "echo \"lock $@\" >> " + (base / "told").string() + "; [ \"$1\" = set ] && echo n > " + (home / ".fortuan-lock").string() + "; [ \"$1\" = forget ] && rm " + (home / ".fortuan-lock").string() + "; exit 0");
     put(base / "radio", R"({"wifi":{"there":true,"on":true,"now":"Home","address":"192.168.1.23","list":[{"name":"Home","signal":82,"lock":true,"company":false,"known":true,"now":true},{"name":"Studio","signal":60,"lock":true,"company":false,"known":true,"now":false},{"name":"Stage","signal":44,"lock":true,"company":false,"known":false,"now":false},{"name":"Bar","signal":20,"lock":false,"company":false,"known":false,"now":false}]},)"
                         R"("bt":{"there":true,"on":true,"list":[{"id":"AA:00:00:00:00:01","name":"Magic Keyboard","kind":"keys","known":false,"now":false,"battery":-1,"signal":-40},{"id":"AA:00:00:00:00:02","name":"Headphones","kind":"sound","known":true,"now":true,"battery":80,"signal":-60}]},"err":""})");
+    tool("screens", "echo \"screens $@\" >> " + (base / "told").string());
+    setenv("FORTUAN_OS_POWER", (base / "power").c_str(), 1);
+    setenv("XDG_RUNTIME_DIR", base.c_str(), 1);
+    battery(64, "Discharging");
     tool("settings", "echo \"$@\" >> " + (base / "told").string());
     FnInput in;
     fnInputUsual(&in);
@@ -111,6 +118,9 @@ struct Rig {
     settle(.3);
   }
   ~Rig() { sys.reset(); app->frame().shutdown(); }
+  void battery(int percent, const std::string& status) {
+    for (auto& [k, v] : std::vector<std::pair<std::string, std::string>>{{"type", "Battery"}, {"capacity", std::to_string(percent)}, {"status", status}, {"charge_now", "3200000"}, {"charge_full", "5000000"}, {"current_now", "1600000"}}) put(base / "power/BAT0" / k, v + "\n");
+  }
   void tool(const std::string& n, const std::string& sh) { put(tools / n, "#!/bin/sh\n" + sh + "\n"); chmod((tools / n).c_str(), 0755); }
   void drive(const std::string& part, const std::string& name, bool write = true, bool shared = false, const std::string& why = "") {
     if (why.empty()) fs::create_directories(media / name);
@@ -331,6 +341,11 @@ void input(const std::string& out, const std::string& theme) {
   P.set("sys.zone", frame::Json("Europe/Brussels")); check(heard("put TIMEZONE Europe/Brussels"), "time zone");
   P.set("sys.repeatRate", frame::Json(40.0)); check(heard("put KEY_REPEAT 400,40"), "key repeat");
   P.set("sys.mouseAccel", frame::Json(false)); check(told().to[FN_MOUSE].accel == FN_ACCEL_OFF && told().to[FN_PAD].accel == FN_ACCEL_MAC, "acceleration off for the mouse alone");
+  r.app->newSong("");
+  r.settle();
+  song::Song* S = r.app->arrangement()->song();
+  S->addSection("Intro", 0, 16);
+  S->addSection("Drop", 16, 16);
   // Live has its own kind; a text field makes the trackpad rest
   r.app->arrangement()->livePlay().setOn(true, 0);
   r.sys->look();
@@ -380,7 +395,6 @@ void input(const std::string& out, const std::string& theme) {
     r.settle();
   }
   // Wi-Fi, Bluetooth and the lock
-  setenv("XDG_RUNTIME_DIR", r.base.c_str(), 1);
   P.run["settings.page." + std::to_string(tab)] = 2;
   ui::View* w = frame::openSettings(r.app->ui(), P, {}, "system");
   check(r.until([&] { return r.find("Magic Keyboard") != nullptr; }, 4), "the page shows what is near");
@@ -403,6 +417,34 @@ void input(const std::string& out, const std::string& theme) {
   check(heard("lock "), "and then it locks");
   r.app->frame().cmds.run("sys.lockForget");
   check(r.until([&] { return !radio.locks(); }, 4), "and it can be taken away");
+  // battery, clock, the set's time
+  os::Battery b = os::readBattery();
+  check(b.there && b.percent == 64 && !b.plugged && b.minutes == 120 && os::inHours(130) == "2 h 10 min", "battery: 64 %, two hours left");
+  r.battery(80, "Charging"); b = os::readBattery();
+  check(b.charging && b.plugged && b.minutes == 68, "and how long until it is full");
+  check(os::setText(12, 0) == "12 min" && os::setText(12, 45) == "12 / 45 min" && os::setText(48, 45) == "45 min, 3 over", "the set's time in words");
+  P.set("sys.setMinutes", frame::Json(45));
+  r.settle();
+  auto top = [&](const char* t) { return r.in(r.app->arrangement()->topBar(), t, false); };
+  check(top("80 %") && !top("0 / 45 min"), "the top bar shows the battery; no set's time while Live is off");
+  r.png("in-top");
+  r.app->arrangement()->livePlay().setOn(true, 0); r.sys->look(); r.settle();
+  check(top("0 / 45 min") != nullptr, "Live: how long you have been playing");
+  r.png("in-top-live");
+  // a second screen
+  auto plug = [&](const std::string& t) { put(r.state / "screens/new", t); fs::rename(r.state / "screens/new", r.state / "screens/list"); };
+  auto asks = [&] { return r.find("Stage page") != nullptr; };
+  plug("DP-1\n");
+  check(r.until([&] { return r.sys->screens().there().size() == 1; }, 4) && !asks(), "a second screen in Live: nothing is asked");
+  r.app->arrangement()->livePlay().setOn(false, 0); r.sys->look(); r.settle();
+  check(asks(), "but after it");
+  r.png("in-screen");
+  r.sys->screens().use("stage");
+  check(heard("screens stage"), "the page for the stage");
+  r.sys->look();
+  check(got(r.base / "fortuan.stage").find("\nset 45\n") != std::string::npos && got(r.base / "fortuan.stage").rfind("song ", 0) == 0, "which hears what it needs");
+  plug("");
+  check(heard("screens off") && !asks(), "pulled out: off, and the question goes");
   // the glide after a flick
   platform::Glide g;
   double t = 1, way = 0;

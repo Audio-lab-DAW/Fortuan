@@ -9,3 +9,5 @@ SUBSYSTEM=="block", ACTION=="add|change", ENV{DEVTYPE}=="partition", TAG+="syste
 SUBSYSTEM=="block", ACTION=="add|change", ENV{DEVTYPE}=="disk", KERNEL!="loop*|ram*|zram*|dm-*", ENV{ID_PART_TABLE_TYPE}=="", ENV{ID_FS_USAGE}=="filesystem", TAG+="systemd", ENV{SYSTEMD_WANTS}+="fortuan-drive@%k.service"
 # The Mac's fans: as chosen in Settings > System, as soon as their driver is there
 SUBSYSTEM=="hwmon", ACTION=="add", ATTR{name}=="applesmc", RUN+="/usr/bin/systemctl --no-block start fortuan-fans.service"
+# A second screen or a beamer: Fortuan asks what it is for (fortuan-system/screens)
+SUBSYSTEM=="drm", ACTION=="add|change", RUN+="/usr/lib/fortuan-system/screens note"
