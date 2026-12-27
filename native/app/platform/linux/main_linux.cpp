@@ -49,6 +49,7 @@
 #include "include/gpu/ganesh/gl/GrGLDirectContext.h"
 #include "include/gpu/ganesh/gl/GrGLInterface.h"
 #include "platform/fontmgr.h"
+#include "platform/linux/power_files.h"
 #include "platform/gpu_selftest.h"
 #include "platform/input_devices.h"
 #include "platform/linux/main_thread.h"
@@ -585,6 +586,13 @@ class LinuxWindow : public fn::Host {
     const SDL_SystemTheme t = SDL_GetSystemTheme();
     return t == SDL_SYSTEM_THEME_DARK ? 1 : t == SDL_SYSTEM_THEME_LIGHT ? 0 : -1;
   }
+  // the battery, for the Energy saver (core/energy.h): what the kernel writes in /sys. No word comes when it changes, and no timer
+  // or thread runs for it: AppCore asks when it matters
+  fn::platform::PowerFiles power{"/sys"};
+  int onBattery() override { return power.read().battery; }
+  int batteryPercent() override { return power.read().percent; }
+  int lowPower() override { return power.read().low; }
+  bool powerAsked() override { return true; }
   std::vector<double> later;  // when timeUp() is due, soonest first
   void callLater(double seconds) override {
     const double t = nowSec() + std::clamp(seconds, 0.01, 86400.0);

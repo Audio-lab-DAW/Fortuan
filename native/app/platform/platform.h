@@ -238,6 +238,11 @@ class Host {
   virtual int systemDark() { return -1; }  // the computer's look: 1 dark, 0 light, -1 unknown. A change: AppCore::systemLookChanged()
   virtual int reduceMotion() { return -1; }    // the computer's "Reduce motion" (Windows: no animation effects): 1, 0, -1 unknown
   virtual int dimFlashing() { return -1; }     // the Mac's "Dim flashing lights". A change of either: AppCore::systemLookChanged()
+  // Power, for the Energy saver alone (core/energy.h: features ask that class, not these). A change: AppCore::powerChanged()
+  virtual int onBattery() { return -1; }       // 1 = the computer runs on its battery, 0 = plugged in, -1 unknown
+  virtual int batteryPercent() { return -1; }  // 0..100, -1 unknown or no battery
+  virtual int lowPower() { return -1; }        // the computer's own Low Power Mode / Energy saver: 1, 0, -1 unknown
+  virtual bool powerAsked() { return false; }  // true: no message comes when they change (Linux), so AppCore asks again now and then
   virtual void callLater(double seconds) {}    // one AppCore::timeUp() on the UI thread after this long, without a frame
   // on while the song plays or records: neither the display nor the computer goes to sleep by itself. Called on the UI thread, only on a change
   virtual void keepAwake(bool on) {}

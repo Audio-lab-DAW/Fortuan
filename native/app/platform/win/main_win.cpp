@@ -634,6 +634,32 @@ class WinWindow : public fn::Host {
     BOOL on = TRUE;
     return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &on, 0) ? (on ? 0 : 1) : -1;
   }
+  // the battery, for the Energy saver (core/energy.h)
+  int onBattery() override {
+    SYSTEM_POWER_STATUS s = {};
+    if (!GetSystemPowerStatus(&s)) return -1;
+    return s.ACLineStatus == 0 ? 1 : s.ACLineStatus == 1 ? 0 : -1;  // 255 = unknown
+  }
+  int batteryPercent() override {
+    SYSTEM_POWER_STATUS s = {};
+    if (!GetSystemPowerStatus(&s) || (s.BatteryFlag != 255 && (s.BatteryFlag & 128)) || s.BatteryLifePercent > 100) return -1;  // 128 = no battery
+    return s.BatteryLifePercent;
+  }
+  int lowPower() override {
+    SYSTEM_POWER_STATUS s = {};
+    return GetSystemPowerStatus(&s) ? (s.SystemStatusFlag == 1 ? 1 : 0) : -1;  // Windows' own battery or energy saver
+  }
+  HPOWERNOTIFY powerNews[3] = {};
+  void hearPower(bool on) {  // WM_POWERBROADCAST when one of these changes
+    // GUID_ACDC_POWER_SOURCE, GUID_BATTERY_PERCENTAGE_REMAINING, GUID_POWER_SAVING_STATUS (written out: no library is needed for them)
+    static const GUID what[3] = {{0x5d3e9a59, 0xe9d5, 0x4b00, {0xa6, 0xbd, 0xff, 0x34, 0xff, 0x51, 0x65, 0x48}},  // colour: none, an id
+                                 {0xa7ad8041, 0xb45a, 0x4cae, {0x87, 0xa3, 0xee, 0xcb, 0xb4, 0x68, 0xa9, 0xe1}},  // colour: none, an id
+                                 {0xe00958c0, 0xc213, 0x4ace, {0xac, 0x77, 0xfe, 0xcc, 0xed, 0x2e, 0xee, 0xa5}}};  // colour: none, an id
+    for (int i = 0; i < 3; ++i) {
+      if (on && !powerNews[i]) powerNews[i] = RegisterPowerSettingNotification(hwnd, &what[i], DEVICE_NOTIFY_WINDOW_HANDLE);
+      else if (!on && powerNews[i]) { UnregisterPowerSettingNotification(powerNews[i]); powerNews[i] = nullptr; }
+    }
+  }
   UINT_PTR lastLater = 100;  // every call its own timer: a short one must not take the place of a long one
   void callLater(double seconds) override { SetTimer(hwnd, ++lastLater, (UINT)std::clamp(seconds * 1000, 10.0, 86400000.0), nullptr); }
   void keepAwake(bool on) override { SetThreadExecutionState(ES_CONTINUOUS | (on ? ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED : 0)); }
@@ -891,7 +917,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_ENDSESSION: if (wp) { w->keepPlace(); w->core->endNow(); } return 0;
     case kPopMenu: w->popMenuNow(); return 0;
     case kEngineReady: if (w->core) w->core->engineReady(); return 0;
-    case WM_DESTROY: w->keepPlace(); w->core->frame().shutdown(); PostQuitMessage(0); return 0;
+    case WM_DESTROY: w->hearPower(false); w->keepPlace(); w->core->frame().shutdown(); PostQuitMessage(0); return 0;
     case WM_SIZE:
       w->core->appShown(wp != SIZE_MINIMIZED);
       if (wp != SIZE_MINIMIZED) {
@@ -978,6 +1004,9 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       if (lp && w->core && !lstrcmpiW(reinterpret_cast<const wchar_t*>(lp), L"ImmersiveColorSet")) w->core->systemLookChanged();
       else if (wp == SPI_SETCLIENTAREAANIMATION && w->core) w->core->systemLookChanged();
       break;
+    case WM_POWERBROADCAST:
+      if (w->core && (wp == PBT_POWERSETTINGCHANGE || wp == PBT_APMPOWERSTATUSCHANGE || wp == PBT_APMRESUMEAUTOMATIC)) w->core->powerChanged();
+      return TRUE;
     case WM_KILLFOCUS:  // no key-up comes from here on
       if (w->core) w->core->keysLost();
       break;
@@ -1267,6 +1296,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   ww.core->frame().relaunch = fn::frame::relaunchApp;
   ww.menusChanged();  // own keys
   ww.settingsDir();
+  ww.hearPower(true);
   if (!bench.empty()) ww.core->bench().start(bench, benchTrace, benchQuit);
   if (!song.empty() && ww.installed) ww.core->openSong(toUtf8(song));
   DragAcceptFiles(ww.hwnd, TRUE);
