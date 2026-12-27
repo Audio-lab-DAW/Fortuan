@@ -390,7 +390,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Lock automation to the song (moving a clip leaves it in place) |  | `auto.stay` |
 | Duplicate clips: start dragging with Shift held |  | `clip.dragCopy` |
 | Select clips with a rectangle |  | `clip.marquee` |
-| Drop, copy or paste a MIDI clip on an audio track: it is bounced to audio |  | `clip.dropToAudio` |
+| Bounce selected MIDI clips to selected audio track |  | `clip.dropToAudio` |
 | Note chance, ratchet and condition… |  | `note.chance` |
 | Note slide and pressure… |  | `note.expr` |
 | Draw automation over the range (fade, swell, dip, hold) |  | `auto.range` |
