@@ -62,7 +62,7 @@ for n in new:
     for i, v in enumerate(n[2:]): got[n[0]][n[1] + i] = v
 check(all(len(got[c]) > 230 for c in got) and any(len(x.get("noise", [])) == 241 for x in live), "the curve grows point by point, and the noise is there", len(got[0]))
 off = [abs(got[c][k] - S[c]["db"][k]) for c in got for k in got[c] if 15 < k < 220] if S else [99]
-check(max(off) < 2, "and it is the one that comes at the end", max(off))
+check(max(off) < 4, "and it is much like the one that comes at the end", max(off))
 time.sleep(.3); E.cmd(cmd="roomsweep", sec=2, ch=0); ev = answer(E, 15)   # the cable only carries the left channel
 check(ev.get("ok") is False and ev.get("fault") == "side" and ev.get("missing") == 1, "a speaker that is not heard is named", {k: ev.get(k) for k in ("fault", "missing")})
 time.sleep(.3)

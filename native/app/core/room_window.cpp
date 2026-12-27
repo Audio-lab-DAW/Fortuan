@@ -1,6 +1,5 @@
-// Fortuan Native: the Room correction window (core/room_fix.h; docs/native-ui/room-correction.md). Three steps, each a picture with
-// little beside it: where the microphone stands, the spots in the room from above, the room before and after. Only the waves of a
-// running sweep move, ten times a second.
+// Fortuan Native: the Room correction window (core/room_fix.h; docs/native-ui/room-correction.md): the room from above, whose spots
+// are measured in any order, and beside it the curve as it is heard. Nothing sounds different before Apply.
 #include <algorithm>
 #include <cmath>
 
@@ -29,8 +28,7 @@ using ui::textAt;
 using ui::textW;
 using ui::withAlpha;
 namespace {
-constexpr float kW = 600, kStage = 236, kSideW = 190;
-constexpr SkPoint kSpots[RoomFix::kMostSpots] = {{180, 142}, {110, 164}, {250, 164}, {140, 200}, {220, 200}};
+constexpr float kW = 760, kStage = 260;
 
 SkPaint stroke(SkColor c, float w) {
   SkPaint p;
@@ -38,160 +36,125 @@ SkPaint stroke(SkColor c, float w) {
   p.setStrokeCap(SkPaint::kRound_Cap); p.setStrokeJoin(SkPaint::kRound_Join);
   return p;
 }
-void micro(SkCanvas* c, SkPoint m, float s, SkColor col, float w) {  // a microphone, 2 s high
-  const SkPaint p = stroke(col, w);
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(m.x() - s * 0.3f, m.y() - s, s * 0.6f, s * 1.1f), s * 0.3f, s * 0.3f), p);
-  c->drawArc(SkRect::MakeXYWH(m.x() - s * 0.6f, m.y() - s * 0.75f, s * 1.2f, s * 1.2f), 0, 180, false, p);
-  c->drawLine(m.x(), m.y() + s * 0.45f, m.x(), m.y() + s, p);
-  c->drawLine(m.x() - s * 0.4f, m.y() + s, m.x() + s * 0.4f, m.y() + s, p);
-}
-void drawDone(SkCanvas* c, SkPoint m, float s, SkColor col, float w) {
-  SkPathBuilder b;
-  b.moveTo(m.x() - s, m.y()); b.lineTo(m.x() - s * 0.2f, m.y() + s * 0.8f); b.lineTo(m.x() + s, m.y() - s * 0.7f);
-  c->drawPath(b.detach(), stroke(col, w));
-}
 
-// Microphone, Spots, Result: where the window stands
-class Steps : public ui::View {
- public:
-  Steps() { height(22); }
-  int step = 0;
-  void paint(SkCanvas* c, const ui::Ctx& x) override {
-    static const char* names[] = {"Microphone", "Spots", "Result"};
-    float px = 2;
-    const float y = bounds().centerY();
-    for (int i = 0; i < 3; ++i) {
-      const SkColor col = i == step ? x.th.accent : i < step ? x.th.ok : x.th.mut;
-      if (i < step) drawDone(c, {px + 7, y}, 5, col, 1.6f);
-      else if (i == 0) micro(c, {px + 7, y}, 6.5f, col, 1.3f);
-      else if (i == 1) { c->drawCircle(px + 7, y, 5.5f, stroke(col, 1.3f)); c->drawCircle(px + 7, y, 1.8f, fillP(col)); }
-      else {
-        SkPathBuilder b;
-        b.moveTo(px, y + 1); b.cubicTo(px + 4, y - 9, px + 6, y - 3, px + 7, y); b.cubicTo(px + 9, y + 7, px + 11, y + 5, px + 14, y - 3);
-        c->drawPath(b.detach(), stroke(col, 1.4f));
-      }
-      px += 20;
-      textAt(c, x, names[i], px, y + 4, 12, i == step ? x.th.ink : x.th.lab, false, i == step);
-      px += textW(x, names[i], 12) + 12;
-      if (i < 2) { c->drawRect(SkRect::MakeXYWH(px, std::round(y), 22, 1), fillP(x.th.line)); px += 34; }
-    }
-  }
-};
-
-// the room from above: two speakers, the spots, and the waves while the sweep plays
+// the room from above: the speakers, and the spots to press
 class RoomView : public ui::View {
  public:
-  explicit RoomView(RoomFix& r) : fR(r) { grow().height(kStage); }
+  explicit RoomView(RoomFix& r) : fR(r) { grow().shrink(1).height(kStage); }
   std::string describe() const override { return "room from above"; }
-  bool first = true;  // the first step: one microphone, no numbers yet
-  void run(bool on, double now) {
-    if (on == fRun) return;
-    fRun = on;
-    fT0 = now;
-    invalidate();
-    if (on) wakeAt(now + 0.1);
+  int chosen = 0;
+  std::function<void(int)> onChoose;
+  int count() const { return fR.place() ? fR.place()->count : 5; }
+  // where a spot lies, inside this view. The first few are drawn as far apart as the kind of room asks, only not to scale with the speakers
+  SkPoint at(int i) const {
+    const RoomPoint* q = roomKind(fR.place() ? fR.place()->kind : "").spots;
+    float most = 0.01f;
+    for (int k = 0; k < count(); ++k) most = std::max({most, std::fabs(q[k].x), std::fabs(q[k].y)});
+    const float k = most < 0.02f ? 0 : 58 / most;
+    return {bounds().centerX() + q[i].x * k * 1.35f, bounds().top() + kStage * 0.6f - q[i].y * k};
   }
-  double part(double now) const { return fRun ? std::clamp((now - fT0) / (al::room::kSweep + al::room::kTail), 0.0, 1.0) : 0; }
-  void wake(double now) override {
-    if (!fRun) return;
-    fNow = now;
-    invalidate();
-    if (onWave) onWave(part(now));
-    wakeAt(now + 0.1);
+  int hit(SkPoint p) const {
+    for (int i = 0; i < count(); ++i) if (SkPoint::Distance(p, at(i)) < 17) return i;
+    return -1;
   }
-  std::function<void(double)> onWave;
+  bool pointer(const PointerEvent& e, SkPoint p) override {
+    if (e.kind != PointerEvent::Down || e.button != 0) return false;
+    const int i = hit(p);
+    if (i < 0) return false;
+    chosen = i;
+    invalidate();
+    if (onChoose) onChoose(i);
+    return true;
+  }
   void paint(SkCanvas* c, const ui::Ctx& x) override {
     const ui::Theme& t = x.th;
     const float r = ui::ctlCorner(3);
     c->drawRRect(SkRRect::MakeRectXY(bounds(), r, r), fillP(t.display));
-    c->save();
-    const float k = std::min((bounds().width() - 20) / 300, (bounds().height() - 20) / 220);
-    c->translate(bounds().centerX() - 180 * k, bounds().centerY() - 116 * k);
-    c->scale(k, k);
-    c->drawRect(SkRect::MakeXYWH(30, 6, 300, 220), stroke(t.lab, 1.5f));
-    for (float sx : {100.f, 260.f}) {
+    const int n = fR.place() ? fR.place()->speakers : 2;
+    for (int k = 0; k < n; ++k) {
+      const float sx = bounds().centerX() + (n == 1 ? 0 : k ? 90.f : -90.f), sy = bounds().top() + 14;
+      const bool plays = fR.measuring() && fR.live().step == "sweep" && (n == 1 || fR.live().speaker == k);
       SkPathBuilder b;
-      b.moveTo(sx - 14, 14); b.lineTo(sx + 14, 14); b.lineTo(sx + 14, 28); b.lineTo(sx + 20, 36); b.lineTo(sx - 20, 36); b.lineTo(sx - 14, 28); b.close();
-      c->drawPath(b.detach(), fillP(t.accent));
-      if (!fRun) continue;
-      const float go = (float)std::fmod((fNow - fT0) * 0.9, 1.0);
-      for (int i = 0; i < 3; ++i) {
-        const float q = 14 + 26 * ((float)i + std::max(0.f, go));
-        c->drawArc(SkRect::MakeXYWH(sx - q, 36 - q * 0.6f, 2 * q, 2 * q), 35, 110, false, stroke(withAlpha(t.accent, 0.75f - q / 125), 2));
+      b.moveTo(sx - 14, sy); b.lineTo(sx + 14, sy); b.lineTo(sx + 14, sy + 14); b.lineTo(sx + 20, sy + 22); b.lineTo(sx - 20, sy + 22); b.lineTo(sx - 14, sy + 14); b.close();
+      c->drawPath(b.detach(), fillP(plays ? t.accent : t.lab));
+    }
+    for (int i = 0; i < count(); ++i) {
+      const SkPoint m = at(i);
+      const int g = fR.grade(i);
+      const SkColor col = g == 0 ? t.lab : g == 1 ? t.warn : t.ok;
+      if (g) c->drawCircle(m, 14, fillP(col)); else c->drawCircle(m, 14, stroke(col, 1.3f));
+      if (i == chosen) c->drawCircle(m, 18, stroke(t.accent, 2));
+      if (fR.measuring() && fR.live().spot == i) {
+        SkPaint q = stroke(t.accent, 4);
+        c->drawArc(SkRect::MakeXYWH(m.x() - 18, m.y() - 18, 36, 36), -90, (float)(360 * fR.live().at), false, q);
       }
+      const std::string w = std::to_string(i + 1);
+      textAt(c, x, w, m.x() - textW(x, w, 13) / 2, m.y() + 4.5f, 13, g ? t.onAccent : t.ink);
+      if (fR.takes(i) > 1) textAt(c, x, "×" + std::to_string(fR.takes(i)), m.x() + 16, m.y() - 12, 11, t.ink);
     }
-    if (first) micro(c, {kSpots[0].x(), kSpots[0].y() + 4}, 26, t.ink, 2.4f);
-    for (int i = 0; !first && i < RoomFix::kMostSpots; ++i) {
-      const bool did = i < fR.spots(), now = i == fR.spots();
-      if (did) c->drawCircle(kSpots[i], 13, fillP(t.ok));
-      else if (now) { c->drawCircle(kSpots[i], 13, fillP(t.accent)); c->drawCircle(kSpots[i], 15.5f, stroke(withAlpha(t.accent, 0.5f), 2)); }
-      else c->drawCircle(kSpots[i], 13, stroke(t.lab, 1.2f));
-      if (did) { drawDone(c, kSpots[i], 5, t.onAccent, 2); continue; }
-      const std::string n = std::to_string(i + 1);
-      textAt(c, x, n, kSpots[i].x() - textW(x, n, 13) / 2, kSpots[i].y() + 4.5f, 13, now ? t.onAccent : t.lab);
-    }
-    c->restore();
   }
 
  private:
   RoomFix& fR;
-  bool fRun = false;
-  double fT0 = 0, fNow = 0;
 };
 
-class Progress : public ui::View {
- public:
-  Progress() { height(4); }
-  void set(double v) { if (v != fV) { fV = v; invalidate(); } }
-  void paint(SkCanvas* c, const ui::Ctx& x) override {
-    c->drawRect(bounds(), fillP(withAlpha(x.th.ink, 0.12f)));
-    c->drawRect(SkRect::MakeXYWH(0, 0, bounds().width() * (float)fV, bounds().height()), fillP(x.th.accent));
-  }
- private:
-  double fV = 0;
-};
-
-// 20 Hz to 20 kHz: the room as it is, the room as it is now heard, and where it should go
+// 20 Hz to 20 kHz: what the microphone hears while it measures; else the room as it is and as it will be
 class CurveView : public ui::View {
  public:
-  explicit CurveView(RoomFix& r) : fR(r) { height(kStage); }
+  explicit CurveView(RoomFix& r) : fR(r) { grow().shrink(1).height(kStage); }
   std::string describe() const override { return "room before and after"; }
   void paint(SkCanvas* c, const ui::Ctx& x) override {
     const ui::Theme& t = x.th;
     const SkRect b = bounds();
     const float r = ui::ctlCorner(3);
     c->drawRRect(SkRRect::MakeRectXY(b, r, r), fillP(t.display));
-    const RoomPlace* p = fR.place();
-    if (!p) return;
     const auto X = [&](double hz) { return b.left() + b.width() * (float)(std::log10(hz / 20) / 3); };
-    const auto Y = [&](double db) { return b.centerY() + 4 - (float)std::clamp(db, -24.0, 20.0) * (b.height() - 30) / 44; };
     for (int hz : {50, 100, 200, 500, 1000, 2000, 5000, 10000}) {
       const float px = std::round(X(hz));
       c->drawRect(SkRect::MakeXYWH(px, b.top(), 1, b.height()), fillP(withAlpha(t.ink, 0.07f)));
-      textAt(c, x, hz < 1000 ? std::to_string(hz) : std::to_string(hz / 1000) + "k", px + 4, b.bottom() - 6, 10.5f, t.lab);
+      if (hz == 50 || hz == 200 || hz == 1000 || hz == 5000) textAt(c, x, hz < 1000 ? std::to_string(hz) : std::to_string(hz / 1000) + "k", px + 4, b.bottom() - 6, 10.5f, t.lab);
     }
-    const auto line = [&](const std::vector<double>& v, SkPaint q) {
+    double middle = 0;
+    const auto line = [&](const std::vector<double>& v, const SkPaint& q) {
       SkPathBuilder w;
-      for (int i = 0; i < (int)v.size(); ++i) i ? w.lineTo(X(al::room::pointHz(i)), Y(v[(size_t)i])) : w.moveTo(X(al::room::pointHz(i)), Y(v[(size_t)i]));
+      bool pen = false;
+      for (int i = 0; i < (int)v.size(); ++i) {
+        if (!std::isfinite(v[(size_t)i])) { pen = false; continue; }
+        const SkPoint m{X(al::room::pointHz(i)), b.centerY() + 4 - (float)std::clamp(v[(size_t)i] - middle, -26.0, 22.0) * (b.height() - 30) / 48};
+        if (pen) w.lineTo(m); else w.moveTo(m);
+        pen = true;
+      }
       c->drawPath(w.detach(), q);
     };
     c->save();
     c->clipRect(b);
-    static const SkScalar on[2] = {4, 4};
-    SkPaint d = stroke(t.lab, 1);
-    d.setPathEffect(SkDashPathEffect::Make(SkSpan<const SkScalar>(on, 2), 0));
-    line(p->fit.target, d);
-    const bool fixed = fR.on();
-    std::vector<double> after = p->fit.before;
-    for (size_t i = 0; i < after.size(); ++i) after[i] += (p->fit.after[i] - p->fit.before[i]) * p->amount;
-    line(p->fit.before, stroke(withAlpha(t.warn, fixed ? 0.55f : 1), fixed ? 1.4f : 2.4f));
-    line(after, stroke(withAlpha(t.ok, fixed ? 1 : 0.45f), fixed ? 2.4f : 1.4f));
+    std::vector<std::pair<std::string, SkColor>> key;
+    const SkColor sides[2] = {t.accent, t.warn};
+    if (fR.measuring() && fR.live().step != "listen") {
+      double top = -200;
+      for (const auto& v : fR.live().db) for (double d : v) if (std::isfinite(d)) top = std::max(top, d);
+      middle = std::max(top, -60.0) - 12;  // room above it, and it hardly moves
+      line(fR.live().noise, stroke(withAlpha(t.lab, 0.6f), 1));
+      for (size_t k = 0; k < fR.live().db.size(); ++k) line(fR.live().db[k], stroke(sides[k & 1], 2.2f));
+      if (fR.live().db.size() > 1) key = {{"Left", sides[0]}, {"Right", sides[1]}};
+    } else if (const RoomPlace* p = fR.place(); p && p->fit.ok) {
+      static const SkScalar on[2] = {4, 4};
+      SkPaint d = stroke(t.lab, 1);
+      d.setPathEffect(SkDashPathEffect::Make(SkSpan<const SkScalar>(on, 2), 0));
+      line(p->fit.target, d);
+      std::vector<double> before(al::room::kPoints, 0.0), after = before;
+      for (const al::room::FitSide& f : p->fit.side)
+        for (size_t i = 0; i < before.size(); ++i) before[i] += f.before[i] / (double)p->fit.side.size(), after[i] += (f.before[i] + f.correction[i] * p->amount) / (double)p->fit.side.size();
+      line(before, stroke(withAlpha(t.warn, 0.6f), 1.4f));
+      line(after, stroke(t.ok, 2.4f));
+      key = {{"Before", t.warn}, {"After", t.ok}};
+    }
     c->restore();
     float px = b.left() + 10;
-    for (int k = 0; k < 2; ++k) {
-      c->drawRect(SkRect::MakeXYWH(px, b.top() + 12, 14, 2.5f), fillP(k ? t.ok : t.warn));
-      textAt(c, x, k ? "After" : "Before", px + 20, b.top() + 17, 11.5f, t.ink);
-      px += 76;
+    for (const auto& k : key) {
+      c->drawRect(SkRect::MakeXYWH(px, b.top() + 12, 14, 2.5f), fillP(k.second));
+      textAt(c, x, k.first, px + 20, b.top() + 17, 11.5f, t.ink);
+      px += 66;
     }
   }
 
@@ -202,96 +165,95 @@ class CurveView : public ui::View {
 class RoomSheet : public rest::Sheet {
  public:
   explicit RoomSheet(AppCore& a) : Sheet("Room correction", kW), fA(a), fR(a.room()) {
-    fSteps = body->add<Steps>();
-    // ---- microphone and spots: the picture at the left, one thing to do at the right
-    fPage = body->add<ui::View>();
-    fPage->row().gap(14);
-    fRoom = fPage->add<RoomView>(fR);
-    ui::View* side = fPage->add<ui::View>();
-    side->width(kSideW).gap(10).padding(4);
-    side->add<ui::View>()->height(6);
-    fBig = side->add<ui::Label>("", 4, ui::Label::Ink);
-    fSay = side->add<ui::Label>("", 1, ui::Label::Mut);
-    fSay->lines(4);
-    fInput = side->add<ui::FaceButton>(ui::FaceButton::Drop, "", "System default", [this] { inputs(); });
-    fInput->tip = "Microphone";
-    fLoud = side->add<frame::SegRow>(std::vector<std::pair<std::string, std::string>>{{"-32", "Quiet"}, {"-20", "Normal"}, {"-12", "Loud"}}, "sweep level", [this](const std::string& v) { fR.level = std::atof(v.c_str()); sync(); });
-    fBar = side->add<Progress>();
-    fGo = side->add<ui::FaceButton>(ui::FaceButton::Main, "play", "Measure", [this] { fMic = false; fR.sweep(); sync(); });
-    fStop = side->add<ui::FaceButton>(ui::FaceButton::Key, "stop", "Stop", [this] { fR.stop(); });
-    fEnough = side->add<ui::FaceButton>(ui::FaceButton::Key, "", "Enough", [this] { if (fR.finish()) fNew = false; sync(); });
-    fEnough->tip = "Go on with spots so far";
-    fRoom->onWave = [this](double v) { fBar->set(v); };
-    // ---- result
-    fDone = body->add<ui::View>();
-    fDone->gap(10);
-    fCurve = fDone->add<CurveView>(fR);
-    ui::View* r = fDone->add<ui::View>();
-    r->row().alignItems(1).gap(12);
-    fTarget = r->add<frame::SegRow>(std::vector<std::pair<std::string, std::string>>{{"0", "Even"}, {"1", "Warm"}, {"2", "More bass"}}, "room target", [this](const std::string& v) { fR.setTarget(std::atoi(v.c_str())); });
-    fAmount = r->add<ui::Slider>(150.f);
+    using Rows = std::vector<std::pair<std::string, std::string>>;
+    body->gap(10);
+    const auto row = [this] { ui::View* v = body->add<ui::View>(); v->row().alignItems(1).gap(8); return v; };
+    ui::View* top = row();
+    fInput = drop(top, "Microphone", [this] { inputs(); });
+    fMic = drop(top, "Microphone type", [this] { mics(); });
+    fKind = drop(top, "Room", [this] { kinds(); });
+    fCount = drop(top, "Spots", [this] { counts(); });
+    top->add<ui::View>()->grow();
+    fName = drop(top, "Another place, its name", [this] { places(); });
+    ui::View* page = row();
+    fRoom = page->add<RoomView>(fR);
+    fRoom->onChoose = [this](int) { sync(); };
+    fCurve = page->add<CurveView>(fR);
+    ui::View* go = row();
+    fGo = go->add<ui::FaceButton>(ui::FaceButton::Main, "play", "Measure", [this] { fR.measure(fRoom->chosen); sync(); });
+    fStop = go->add<ui::FaceButton>(ui::FaceButton::Key, "stop", "Stop", [this] { fR.stop(); });
+    fAgain = go->add<ui::FaceButton>(ui::FaceButton::Key, "", "Add a pass", [this] { fR.measure(fRoom->chosen, 1, true, aim()); });
+    fReset = go->add<ui::FaceButton>(ui::FaceButton::Key, "", "Reset spot", [this] { fR.resetSpot(fRoom->chosen); });
+    fLoud = go->add<frame::SegRow>(Rows{{"-32", "Quiet"}, {"-20", "Normal"}, {"-12", "Loud"}}, "sweep level", [this](const std::string& v) { fR.level = std::atof(v.c_str()); sync(); });
+    fSay = go->add<ui::Label>("", 1, ui::Label::Mut);
+    fSay->lines(2).grow().shrink(1);
+    ui::View* end = row();
+    fTarget = end->add<frame::SegRow>(Rows{{"0", "Even"}, {"1", "Warm"}, {"2", "More bass"}}, "room target", [this](const std::string& v) { fR.setTarget(std::atoi(v.c_str())); });
+    fAmount = end->add<ui::Slider>(130.f);
     fAmount->setLook(ui::Slider::Named, "Amount");
     fAmount->defaultValue = 1;
     fAmount->onChange = [this](float v) { fR.setAmount(v, false); };
     fAmount->onDone = [this] { fR.setAmount(fAmount->value()); };
-    r->add<ui::View>()->grow();
-    fOn = r->add<frame::SegRow>(std::vector<std::pair<std::string, std::string>>{{"0", "Before"}, {"1", "After"}}, "room correction", [this](const std::string& v) { fR.setOn(v == "1"); sync(); });
-    ui::View* q = fDone->add<ui::View>();
-    q->row().alignItems(1).gap(8);
-    fName = q->add<ui::FaceButton>(ui::FaceButton::Drop, "", "Room", [this] { places(); });
-    fName->tip = "Another place, its name";
-    fWhy = q->add<ui::Label>("", 1, ui::Label::Mut);
-    fWhy->lines(1).grow().shrink(1);
-    q->add<ui::FaceButton>(ui::FaceButton::Key, "", "Measure again", [this] { start(); });
+    end->add<ui::View>()->grow();
+    fOn = end->add<frame::SegRow>(Rows{{"0", "Before"}, {"1", "After"}}, "room correction", [this](const std::string& v) { fR.setOn(v == "1"); sync(); });
+    fApply = end->add<ui::FaceButton>(ui::FaceButton::Main, "", "Apply", [this] { fR.apply(); sync(); });
     note->setHidden(true);
-    fNew = !fR.place();
-    fR.begin();
     fR.onChanged = [this] { sync(); };
+    fR.onLive = [this] { fCurve->invalidate(); fRoom->invalidate(); };
     sync();
   }
   ~RoomSheet() override {
-    if (RoomFix* r = fA.roomIf()) { r->onChanged = nullptr; r->stop(); }
+    if (RoomFix* r = fA.roomIf()) { r->onChanged = r->onLive = nullptr; r->stop(); r->preview(false); r->compare(false); }
   }
-  void start() { fNew = fMic = true; fR.begin(); sync(); }
   void sync() {
-    if (fNew && fHad < (int)fR.places().size() && !fMic) fNew = false;  // the last spot made a new place
-    fHad = (int)fR.places().size();
-    const bool run = fR.sweeping();
-    const int n = fR.spots();
-    if (run || n) fMic = false;
-    fSteps->step = !fNew ? 2 : fMic ? 0 : 1;
-    fSteps->invalidate();
-    fPage->setHidden(!fNew);
-    fDone->setHidden(fNew);
-    if (fNew) {
-      fRoom->first = fMic;
-      fRoom->run(run, fA.ui().now());
-      fRoom->invalidate();
-      if (!run) fBar->set(0);
-      fBig->setText(fMic ? "Where you listen" : std::to_string(n) + " of " + std::to_string(RoomFix::kMostSpots));
-      fSay->setText(!fR.trouble().empty() ? fR.trouble() : run ? "Quiet, please" : fMic ? "Microphone at ear height. Fortuan plays a sweep" : "Microphone to spot " + std::to_string(n + 1));
-      fInput->setText(inputName());
-      fInput->setHidden(!fMic);
-      char t[16];
-      std::snprintf(t, sizeof t, "%.0f", fR.level);
-      fLoud->setValue(t);
-      fLoud->setHidden(run);
-      fBar->setHidden(!run);
-      fGo->setHidden(run);
-      fStop->setHidden(!run);
-      fEnough->setHidden(run || !n);
-    } else if (const RoomPlace* p = fR.place()) {
-      fCurve->invalidate();
-      fTarget->setValue(std::to_string(p->target));
-      if (!fAmount->dragging()) fAmount->setValue((float)p->amount);
-      fOn->setValue(fR.on() ? "1" : "0");
-      fName->setText(p->name);
-      fWhy->setText(fR.why());
-    } else { start(); return; }
+    const RoomPlace* p = fR.place();
+    const RoomKind& k = roomKind(p ? p->kind : "");
+    const bool run = fR.measuring();
+    fRoom->chosen = std::min(fRoom->chosen, fRoom->count() - 1);
+    const int i = fRoom->chosen, n = fR.takes(i);
+    fInput->setText(inputName());
+    fMic->setText(micName(p ? p->mic : "omni"));
+    fKind->setText(k.name);
+    fCount->setText(std::to_string(fRoom->count()) + (fRoom->count() == 1 ? " spot" : " spots"));
+    fName->setText(p ? p->name : "Room 1");
+    const RoomPoint q = k.spots[i];
+    std::string where = i == 0 ? "Where you listen" : num(std::fabs(q.x)) + " " + (q.x < 0 ? "left" : "right") + (q.y == 0 ? "" : ", " + num(std::fabs(q.y)) + (q.y > 0 ? " forward" : " back")) + " of spot 1";
+    if (q.x == 0 && i) where = num(std::fabs(q.y)) + (q.y > 0 ? " in front of" : " behind") + " spot 1";
+    where += ", " + num(q.z) + " high";
+    if (fR.aims()) where += aim() == kAimAway ? ", aimed away from speakers" : ", aimed at speakers";
+    fSay->setText(!fR.trouble().empty() ? fR.trouble() : run ? "Quiet, please" : !fR.hint(i).empty() ? fR.hint(i) : !fR.why().empty() ? fR.why() : where);
+    fGo->setText(n && !fR.aims() ? "Measure again" : "Measure");
+    fGo->setHidden(run);
+    fStop->setHidden(!run);
+    fAgain->setHidden(run || !n);
+    fReset->setHidden(run || !n);
+    char t[16];
+    std::snprintf(t, sizeof t, "%.0f", fR.level);
+    fLoud->setValue(t);
+    fTarget->setValue(std::to_string(p ? p->target : 1));
+    if (!fAmount->dragging()) fAmount->setValue(p ? (float)p->amount : 1);
+    fOn->setValue(fR.on() ? "1" : "0");
+    fOn->setHidden(!fR.applied());
+    fApply->setText(fR.stale() ? "Apply changes" : fR.applied() ? "Applied" : "Apply");
+    fApply->setEnabled(fR.canApply() && !run);
+    fRoom->invalidate();
+    fCurve->invalidate();
     body->relayout();
   }
 
  private:
+  static std::string num(double m) { char t[24]; if (m < 1) std::snprintf(t, sizeof t, "%.0f cm", m * 100); else std::snprintf(t, sizeof t, "%.1f m", m); return t; }
+  RoomAim aim() const { return fR.aims() && fR.takes(fRoom->chosen, kAimSpeakers) && !fR.takes(fRoom->chosen, kAimAway) ? kAimAway : kAimSpeakers; }
+  ui::FaceButton* drop(ui::View* in, const char* tip, std::function<void()> f) {
+    auto* b = in->add<ui::FaceButton>(ui::FaceButton::Drop, "", "", std::move(f));
+    b->tip = tip;
+    return b;
+  }
+  static std::string micName(const std::string& id) {
+    static const std::vector<std::pair<const char*, const char*>> names = {{"measure", "Measurement"}, {"omni", "Small all-round"}, {"studio", "Studio"}, {"stage", "Stage"}, {"shotgun", "Shotgun"}, {"lavalier", "Clip-on"}, {"phone", "Phone or tablet"}, {"computer", "Built in"}, {"headset", "Headset"}};
+    for (const auto& n : names) if (id == n.first) return n.second;
+    return id;
+  }
   static std::string cut(const std::string& s) { return s.size() > 24 ? utf8::cut(s, 22) + "…" : s; }
   std::string inputName() const {
     const std::string uid = fA.frame().prefs.text("audio.input");
@@ -302,33 +264,65 @@ class RoomSheet : public rest::Sheet {
     const SkRect r = under->winRect();
     ui::openMenu(fA.ui(), std::move(v), {r.left(), r.bottom() + 2}, this);
   }
+  static ui::MenuItem item(const std::string& name, bool on, std::function<void()> f) {
+    ui::MenuItem m{name, std::move(f)};
+    m.check = true;
+    m.checked = on;
+    return m;
+  }
+  void need() { if (!fR.place()) fR.add(); }
   void inputs() {
     std::vector<ui::MenuItem> v;
     AppCore* a = &fA;
     const std::string now = a->frame().prefs.text("audio.input");
     for (const std::string& c : frame::settingChoices()["audio.input"]) {
       const size_t bar = c.find('|');
-      if (bar == std::string::npos) continue;
-      ui::MenuItem m{c.substr(bar + 1), [this, a, uid = c.substr(0, bar)] { a->frame().prefs.set("audio.input", frame::Json(uid)); sync(); }};
-      m.check = true;
-      m.checked = c.substr(0, bar) == now;
-      v.push_back(std::move(m));
+      if (bar != std::string::npos) v.push_back(item(c.substr(bar + 1), c.substr(0, bar) == now, [this, a, uid = c.substr(0, bar)] { a->frame().prefs.set("audio.input", frame::Json(uid)); sync(); }));
     }
     menu(fInput, std::move(v));
+  }
+  void mics() {
+    std::vector<ui::MenuItem> v;
+    need();
+    for (const al::room::MicKind& m : al::room::micKinds()) v.push_back(item(micName(m.id), fR.place()->mic == m.id, [this, id = std::string(m.id)] { fR.setMic(id); }));
+    v.push_back({"-"});
+    const std::string file = fR.place()->micName;
+    v.push_back({file.empty() ? "Calibration File…" : file, [this] { fA.host().openFileDialog([this](std::vector<std::string> f) { if (!f.empty() && !fR.setMicFile(f[0])) fSay->setText("No microphone curve in this file"); }); }});
+    menu(fMic, std::move(v));
+  }
+  void kinds() {
+    std::vector<ui::MenuItem> v;
+    need();
+    int g = 0;
+    for (const RoomKind& k : roomKinds()) {
+      if (k.group != g) v.push_back({"-"});
+      g = k.group;
+      v.push_back(item(k.name, fR.place()->kind == k.id, [this, id = std::string(k.id)] { fR.setKind(id); }));
+    }
+    menu(fKind, std::move(v));
+  }
+  void counts() {
+    std::vector<ui::MenuItem> v;
+    need();
+    for (int n : {1, 3, 5}) v.push_back(item(n == 1 ? "1 Spot" : std::to_string(n) + " Spots", fR.place()->count == n, [this, n] { fR.setCount(n); }));
+    v.push_back({"-"});
+    v.push_back(item("Two Speakers", fR.place()->speakers == 2, [this] { fR.setSpeakers(2); }));
+    v.push_back(item("One Small Speaker", fR.place()->speakers == 1, [this] { fR.setSpeakers(1); }));
+    menu(fCount, std::move(v));
   }
   void places() {
     std::vector<ui::MenuItem> v;
     RoomFix* r = &fR;
+    need();
     for (int i = 0; i < (int)r->places().size(); ++i) {
-      ui::MenuItem m{r->places()[(size_t)i].name, [r, i] { r->pick(i); }};
-      m.check = true;
-      m.checked = i == r->now();
+      ui::MenuItem m = item(r->places()[(size_t)i].name, i == r->now(), [r, i] { r->pick(i); });
       m.sub = r->places()[(size_t)i].output;
       v.push_back(std::move(m));
     }
     v.push_back({"-"});
-    v.push_back({"New Place…", [this] { start(); }});
+    v.push_back({"New Place", [r] { r->add(); }});
     v.push_back({"Rename…", [this, r] { ui::askText(fA.ui(), "Rename place", r->place()->name, [r](const std::string& n) { r->rename(n); }); }});
+    v.push_back({"Reset All Spots", [r] { r->resetAll(); }});
     ui::MenuItem d{"Delete This Place", [this, r] {
       ui::openDialog(fA.ui(), "Delete “" + r->place()->name + "”?", "To get it back, you have to measure again.", {"Cancel", "Delete"}, [r](int i) { if (i == 1) r->remove(); });
     }};
@@ -338,17 +332,12 @@ class RoomSheet : public rest::Sheet {
   }
   AppCore& fA;
   RoomFix& fR;
-  Steps* fSteps = nullptr;
-  ui::View *fPage = nullptr, *fDone = nullptr;
   RoomView* fRoom = nullptr;
   CurveView* fCurve = nullptr;
-  Progress* fBar = nullptr;
-  ui::Label *fBig = nullptr, *fSay = nullptr, *fWhy = nullptr;
-  ui::FaceButton *fInput = nullptr, *fGo = nullptr, *fStop = nullptr, *fEnough = nullptr, *fName = nullptr;
+  ui::Label* fSay = nullptr;
+  ui::FaceButton *fInput = nullptr, *fMic = nullptr, *fKind = nullptr, *fCount = nullptr, *fName = nullptr, *fGo = nullptr, *fStop = nullptr, *fAgain = nullptr, *fReset = nullptr, *fApply = nullptr;
   frame::SegRow *fLoud = nullptr, *fTarget = nullptr, *fOn = nullptr;
   ui::Slider* fAmount = nullptr;
-  bool fNew = true, fMic = true;  // measuring a new place; its first step
-  int fHad = 0;
 };
 }  // namespace
 

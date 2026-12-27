@@ -1,11 +1,13 @@
-// Fortuan Native: room correction in the whole app (docs/native-ui/room-correction.md): the window's three steps, places, what is kept.
+// Fortuan Native: room correction in the whole app (docs/native-ui/room-correction.md): the window, spots in any order, Apply, places, what is kept.
 // With 421Thalamus in real time on its null device, whose input is a cable from its output.
 //   fortuan_native_room_test --out DIR [--theme NAME]     (exit 0 = every check passed)
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <string>
 #include <thread>
@@ -147,51 +149,69 @@ int main(int argc, char** argv) {
     RoomFix& r = a.app->room();
     check(!r.place() && !r.heard(), "no room to begin with");
     a.run("room.correct");
-    check(a.find("room correction") || a.find("room from above"), "the command opens the window");
-    a.png("room-1-microphone.png");
+    check(a.find("room from above") && a.find("room before and after"), "the command opens the window");
+    a.png("room-1-empty.png");
     if (engine) {
       a.until([&] { return a.app->sound()->volume().name != "No output found"; }, 3);
       r.level = -32;
-      a.click(mid(a.find("Measure")->winRect()));
-      check(r.sweeping(), "Measure plays the sweep");
-      a.settle(2.2);
-      a.png("room-2-measuring.png");
-      check(a.until([&] { return !r.sweeping(); }, 12) && r.spots() == 1, "one spot is heard  " + r.trouble());
+      r.listen(true);
+      check(a.until([&] { return r.live().step == "listen"; }, 2), "the microphone's level is shown before anything is measured");
+      r.add();
+      r.setSpeakers(1);  // the cable hears the left channel only
+      r.setCount(3);
+      r.setMic("measure");
       a.settle(0.2);
-      a.png("room-3-spot.png");
       a.click(mid(a.find("Measure")->winRect()));
+      check(r.measuring() && !r.canApply(), "Measure plays the sweep");
+      a.settle(3.5);
+      const auto points = [&] { int n = 0; for (const auto& v : r.live().db) for (double d : v) n += std::isfinite(d); return n; };
+      check(points() > 40 && points() < 200 && r.live().step == "sweep" && r.live().noise.size() == (size_t)al::room::kPoints, "the curve grows while it plays  " + std::to_string(points()));
+      a.png("room-2-measuring.png");
+      check(a.until([&] { return !r.measuring(); }, 12) && r.grade(0) == 3 && r.measured() == 1, "a spot is heard  " + r.trouble());
+      check(r.canApply() && !r.applied() && !r.heard(), "one spot is enough to apply, and nothing sounds different before that");
+      r.measure(2, 1);  // any spot, in any order
+      check(a.until([&] { return !r.measuring(); }, 12) && r.grade(2) == 3 && r.grade(1) == 0, "the third spot before the second");
+      r.measure(2, 2, true);
+      check(a.until([&] { return !r.measuring(); }, 20) && r.takes(2) == 3, "two more passes, added to the first");
+      a.settle(0.2);
+      a.png("room-3-spots.png");
+      a.click(mid(a.find("Measure again")->winRect()));
       a.settle(0.5);
       a.click(mid(a.find("Stop")->winRect()));
-      check(!r.sweeping() && r.spots() == 1, "Stop: the spot does not count");
+      check(!r.measuring() && r.takes(0) == 1, "Stop: the spot keeps what it had");
+      r.resetSpot(2);
+      check(r.grade(2) == 0 && r.grade(0) == 3, "one spot is reset, the other stays");
       a.settle(0.5);
       check(!a.app->arrangement()->playing(), "the song stands");
-      a.click(mid(a.find("Enough")->winRect()));
-    } else {  // no engine: what it would say
-      const auto say = [&](double tilt) {
-        frame::Json j = frame::Json::object(), d = frame::Json::array(), c = frame::Json::array();
-        for (int i = 0; i < al::room::kPoints; ++i) {
-          const double hz = al::room::pointHz(i);
-          d.push(-30 + tilt + al::room::bellDb({62, 8, 1.3}, hz, 48000) + al::room::bellDb({145, -4, 1.4}, hz, 48000) + al::room::bellDb({285, 5, 1.6}, hz, 48000) - (hz < 40 ? (40 - hz) : 0));
-          c.push(50.0);
-        }
-        j.set("ev", "roomsweep").set("ok", true).set("fault", "").set("db", std::move(d)).set("clean", std::move(c));
-        return j;
-      };
-      a.app->sound()->onRoom(say(0));
-      check(r.spots() == 0, "an answer nobody waits for does not count");
-    }
-    if (engine) {
-      check(r.place() && r.place()->name == "Room 1" && r.on(), "Enough makes a place, and it is on");
-      check(r.place()->fit.bells.empty() || r.place()->fit.trim > -8, "a cable needs next to nothing");
-      a.settle(0.3);
-      a.png("room-4-result.png");
-      check(a.find("room before and after") != nullptr, "the result is on screen");
       r.setTarget(2);
-      check(r.heard(), "more bass: the engine has a correction");
+      check(!r.heard(), "a setting alone changes nothing you hear");
+      r.preview(true);
+      check(r.heard(), "unless you listen to it before Apply");
+      r.preview(false);
+      check(!r.heard(), "and then it is gone again");
+      a.settle(0.2);
+      a.click(mid(a.find("Apply")->winRect()));
+      check(r.applied() && r.on() && r.heard() && !r.canApply(), "Apply: it sounds, and is on");
+      check(r.place()->name == "Room 1" && r.place()->fit.trim > -12, "it is Room 1");
+      r.compare(true);
+      check(r.heard(), "compared: without it, as loud as with it");
+      r.compare(false);
+      r.check();
+      check(a.until([&] { return !r.measuring(); }, 12) && r.checked().ok(), "a check through the correction  " + r.trouble());
+      if (r.checked().ok()) {
+        const auto& d = r.checked().side[0].db;
+        const auto& w = r.place()->fit.side[0].correction;
+        const auto k = [](double hz) { return (size_t)std::lround(al::room::pointOf(hz)); };
+        const double got = d[k(80)] - d[k(1000)], want = w[k(80)] - w[k(1000)];
+        check(std::fabs(got - want) < 1, "hears what the correction does to a straight cable  " + std::to_string(got) + " for " + std::to_string(want));
+      }
       r.setAmount(0.5);
+      check(r.stale() && r.heard(), "changed since: Apply changes");
+      a.settle(0.2);
+      a.png("room-4-changed.png");
+      a.click(mid(a.find("Apply changes")->winRect()));
+      check(!r.stale(), "applied again");
       r.rename("The Club");
-      a.settle(0.3);
-      a.png("room-5-more-bass.png");
       a.app->frame().prefs.set("audio.bitPerfect", frame::Json(true));
       check(!r.heard() && !r.why().empty(), "bit-perfect: nothing in between");
       a.app->frame().prefs.set("audio.bitPerfect", frame::Json(false));
@@ -199,7 +219,11 @@ int main(int argc, char** argv) {
       r.setOn(false);
       check(!r.heard(), "off: the sound as it was");
       r.setOn(true);
-    }
+      std::ofstream(out + "/mic.txt") << "* made up\n20 -3\n100 0\n1000 0\n5000 1\n20000 4\n";
+      check(!r.setMicFile(out + "/none.txt") && r.setMicFile(out + "/mic.txt") && r.place()->micName == "mic.txt" && r.stale(), "a microphone's own curve");
+      r.setMicFile("");
+      check(!r.stale(), "taken away again: as before");
+    } else a.app->sound()->onRoom(frame::Json::parse("{\"ev\":\"roomsweep\",\"ok\":true}"));  // an answer nobody waits for
     a.run("room.correct");
     check(!a.find("room from above") && !a.find("room before and after"), "the command shuts the window");
     a.settle(0.2);
@@ -209,7 +233,7 @@ int main(int argc, char** argv) {
     App a(out, theme, true);
     RoomFix& r = a.app->room();
     a.until([&] { return r.heard(); }, 3);
-    check(r.place() && r.place()->name == "The Club" && r.place()->target == 2 && r.place()->amount == 0.5, "the next start knows the place");
+    check(r.place() && r.place()->name == "The Club" && r.place()->target == 2 && r.place()->amount == 0.5 && r.grade(0) == 3 && r.grade(1) == 0 && !r.canApply(), "the next start knows the place, its spots and what was applied");
     check(r.heard(), "and it is heard again");
     r.remove();
     check(!r.place() && !r.heard(), "deleted: nothing is left of it");

@@ -147,7 +147,7 @@ void AppCore::sendListen() {
     l += ex;
   }
   fArr->engine().send(l + "}", nullptr);
-  if (fRoom) fRoom->apply();
+  if (fRoom) fRoom->send();
 }
 
 void AppCore::openAudioDevice(bool say) {
@@ -603,7 +603,7 @@ void AppCore::wireSettings() {
     m->output = [this] { const SoundPage::Volume v = fSound->volume(); return ui::MixerPanel::OutputInfo{v.name, (float)v.v, v.own, v.bluetooth}; };
     m->setOutput = [this](float v) { fSound->setVolume(v); };
     m->askOutput = [this] { fSound->findDevices(false); };
-    fSound->onVolume = [this, m] { m->outputChanged(); if (fRoom) fRoom->apply(); if (fCards) fCards->apply(); };  // a room's correction is for one output
+    fSound->onVolume = [this, m] { m->outputChanged(); if (fRoom) fRoom->send(); if (fCards) fCards->apply(); };  // a room's correction is for one output
   }
   fRoom = std::make_unique<RoomFix>(*this);
   fCards = std::make_unique<SoundCards>(*this);
@@ -669,7 +669,7 @@ void AppCore::wireSettings() {
     if (id == "plugins.apart" || id == "plugins.standby") { apart(); if (id == "plugins.standby") fStandby->changed(); }
     fSound->changed(id);
     if (id == "room.on") {
-      fRoom->apply();
+      fRoom->send();
       if (p.flag(id) && !fRoom->place()) openRoomWindow(*this);  // nothing measured yet
     }
     if (id == "audio.lowMonitor") fArr->engine().reducedLatency(p.flag(id));
