@@ -122,6 +122,39 @@ BOX=$(diskutil info -plist "$C" | plutil -extract APFSContainerReference raw -);
 dd if=/dev/urandom of=/Volumes/Room/song.421 bs=1m count=60 2>/dev/null; WAS=$(shasum -a 256 </Volumes/Room/song.421)
 sizes() { echo "      $(date +%T) part $(diskutil info -plist "$C" | plutil -extract Size raw -), container $(diskutil apfs list -plist "$BOX" | plutil -extract Containers.0.CapacityCeiling raw -), volume $(df -k /Volumes/Room | awk 'NR==2{print $2 * 1024}')"; }
 less() { sudo diskutil apfs resizeContainer "$C" 50g FAT32 FORTUANMAC 2g FAT32 FORTUAN 0b | tail -1; sizes; }
+grow() { for s in 4 3; do sudo diskutil eraseVolume free free "${D}s$s" | tail -1; done; sudo diskutil apfs resizeContainer "$C" 0 | tail -1; sizes; }
+less; grow; echo "--- unmounted and mounted again"; diskutil unmountDisk "$BOX"; diskutil mountDisk "$BOX"; sizes
+echo "--- a little less, then all"; sudo diskutil apfs resizeContainer "$C" 80g | tail -2; sizes; sudo diskutil apfs resizeContainer "$C" 0 | tail -2; sizes
+less; grow; echo "--- a little less, then all, at once"; sudo diskutil apfs resizeContainer "$C" 80g | tail -2; sizes; sudo diskutil apfs resizeContainer "$C" 0 | tail -2; sizes
+less; grow; echo "--- taken off and plugged in again"; drop "$D"; sleep 2; D=$(hdiutil attach "$W/room.sparseimage" | awk 'NR==1{print $1}'); D=${D#/dev/}; HELD+=("$D"); C=${D}s2; sleep 5; BOX=$(diskutil info -plist "$C" | plutil -extract APFSContainerReference raw -); sizes
+sudo diskutil verifyVolume "$BOX" | tail -3
+echo "--- smaller steps"; less; for s in 4 3; do sudo diskutil eraseVolume free free "${D}s$s" | tail -1; done; for g in 55g 65g 75g 0; do sudo diskutil apfs resizeContainer "$C" $g | tail -1; sizes; done
+exit 0
+has "the room goes back" "$OUT" "100 DONE"
+is "the room can be given back" "$(table "$D")" "$B4"
+is "the song is still there" "$(shasum -a 256 </Volumes/Data/song.421)" "$WAS"
+drop "$D"
+
+echo "== beside macOS, killed on the way"
+new kill 80
+diskutil partitionDisk "$D" GPT APFS "Macintosh HD" R >/dev/null; sleep 1
+V=$(diskutil list -plist "$D" >/dev/null; ls -d /Volumes/Macintosh\ HD* | tail -1); dd if=/dev/urandom of="$V/song.421" bs=1m count=40 2>/dev/null; WAS=$(shasum -a 256 <"$V/song.421")
+P=$(inside plan beside "$D" $SIZE)
+(inside beside "$D" $SIZE "$ZIP" "$ZS" "$P" >"$W/k.txt" 2>&1) &
+for _ in $(seq 600); do grep -q "Making room" "$W/k.txt" && break; sleep 0.1; done; sudo pkill -TERM -f "release/fortuan-os-disk beside"; sudo pkill -HUP -f "release/fortuan-os-disk beside"; wait
+for _ in $(seq 300); do grep -q "DONE\|NO:" "$W/k.txt" && break; sleep 1; done  # sudo is gone, the program is not
+tail -2 "$W/k.txt"; has "stopping the program does not stop the work" "$(cat "$W/k.txt")" "100 DONE"; filled "$D"
+is "the song is still there" "$(shasum -a 256 <"$V/song.421")" "$WAS"
+drop "$D"
+
+fi
+if [ "${ONLY:-room}" = room ]; then
+echo "== the room goes back while macOS uses its volumes"
+new room 80; diskutil partitionDisk "$D" GPT APFS "Macintosh HD" R >/dev/null; B4=$(table "$D"); C=${D}s2
+BOX=$(diskutil info -plist "$C" | plutil -extract APFSContainerReference raw -); diskutil apfs addVolume "$BOX" APFS Room >/dev/null
+dd if=/dev/urandom of=/Volumes/Room/song.421 bs=1m count=60 2>/dev/null; WAS=$(shasum -a 256 </Volumes/Room/song.421)
+sizes() { echo "      $(date +%T) part $(diskutil info -plist "$C" | plutil -extract Size raw -), container $(diskutil apfs list -plist "$BOX" | plutil -extract Containers.0.CapacityCeiling raw -), volume $(df -k /Volumes/Room | awk 'NR==2{print $2 * 1024}')"; }
+less() { sudo diskutil apfs resizeContainer "$C" 50g FAT32 FORTUANMAC 2g FAT32 FORTUAN 0b | tail -1; sizes; }
 less; for s in 4 3; do sudo diskutil eraseVolume free free "${D}s$s" | tail -1; done
 sudo diskutil apfs resizeContainer "$C" 0 | tail -1; for _ in 1 2 3 4 5 6; do sizes; sleep 5; done
 sudo diskutil apfs resizeContainer "$C" 0 | tail -3; for _ in 1 2 3; do sizes; sleep 5; done
