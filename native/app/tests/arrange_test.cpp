@@ -1340,9 +1340,9 @@ int main(int argc, char** argv) {
       check(!A->masterPop(), "a second right-click closes it");
       const SkRect mr2 = mx->winRect();
       const size_t undo1 = S->store().undoSteps().size();
-      for (int i = 0; i < 5; ++i) { ScrollEvent w; w.x = mr2.centerX(); w.y = mr2.centerY(); w.dy = -20; app.scroll(w); frame(); }
+      for (int i = 0; i < 5; ++i) { ScrollEvent w; w.x = mr2.right() - 5; w.y = mr2.centerY(); w.dy = -20; app.scroll(w); frame(); }  // over the master's level
       settle(0.6);
-      check(S->masterDb < db0 - 0.5 && S->store().undoSteps().size() == undo1 + 1, "the wheel on the Mixer button turns the master, one undo step");
+      check(S->masterDb < db0 - 0.5 && S->store().undoSteps().size() == undo1 + 1, "the wheel at the right end of the Mixer button turns the master, one undo step");
       A->undoRedo(false);
       // Pointing: the app goes on working (lessons_test has the ? menu and the card's words)
       A->toggleTutorial();

@@ -86,7 +86,7 @@ float Genie::glow(float s, bool in, float inLen, float settle) {
   return smooth(inLen * 0.45f, inLen * 0.92f, s) * (1 - smooth(inLen, inLen + settle, s));
 }
 
-bool Genie::snapshot(SkCanvas* c, bool small) {
+bool Genie::snapshot(SkCanvas* c, bool shrinks) {
   if (fImg) return true;
   const SkISize s = fPic->cullRect().roundOut().size();
   if (s.isEmpty()) return false;
@@ -97,7 +97,7 @@ bool Genie::snapshot(SkCanvas* c, bool small) {
   f->getCanvas()->clear(SK_ColorTRANSPARENT);
   f->getCanvas()->drawPicture(fPic);
   fImg = f->makeImageSnapshot();
-  if (small) if (auto m = fImg->withDefaultMipmaps()) fImg = m;
+  if (shrinks) if (auto m = fImg->withDefaultMipmaps()) fImg = m;
   return true;
 }
 

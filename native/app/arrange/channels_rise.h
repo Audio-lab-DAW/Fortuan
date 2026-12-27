@@ -15,8 +15,8 @@ class ChannelsRise : public Genie {
   using Cut = std::pair<float, float>;  // a channel's left and right edge, window points
   std::vector<Cut> cuts;                // side by side over the whole window; set before start()
   // where channel k stands at u (0..1 of the whole time): 0 = under the bar, 1 = in its place, a little over 1 = the push.
-  // far = 0 for the channel nearest to the button, 1 for the farthest
-  static float place(float u, float far, bool in);
+  // away = 0 for the channel nearest to the button, 1 for the farthest
+  static float place(float u, float away, bool in);
   void paintOverlay(SkCanvas* c, const Ctx& x) override;
   std::string describe() const override { return "channels rise"; }
 };

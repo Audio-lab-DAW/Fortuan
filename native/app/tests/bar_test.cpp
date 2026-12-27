@@ -500,11 +500,11 @@ int main(int argc, char** argv) {
     check(A->mixer()->hidden(), "pressed again it closes");
     r.frames(20);
     check(!A->mixerRise()->running(), "and is gone");
-    for (float far : {0.f, 0.4f, 1.f}) {
+    for (float away : {0.f, 0.4f, 1.f}) {
       using R = ui::ChannelsRise;
       float top = 0;
-      for (int i = 0; i <= 100; ++i) top = std::max(top, R::place(i / 100.f, far, false));
-      check(R::place(0, far, false) <= 0.001f && std::fabs(R::place(1, far, false) - 1) < 1e-4f && top > 1.004f && top < 1.03f && R::place(0, far, true) == 1 && R::place(1, far, true) <= 1e-4f, "it lands with a small push and leaves whole (" + std::to_string(top) + ")");
+      for (int i = 0; i <= 100; ++i) top = std::max(top, R::place(i / 100.f, away, false));
+      check(R::place(0, away, false) <= 0.001f && std::fabs(R::place(1, away, false) - 1) < 1e-4f && top > 1.004f && top < 1.03f && R::place(0, away, true) == 1 && R::place(1, away, true) <= 1e-4f, "it lands with a small push and leaves whole (" + std::to_string(top) + ")");
     }
     check(ui::ChannelsRise::place(0.3f, 0, false) > ui::ChannelsRise::place(0.3f, 1, false) && ui::ChannelsRise::place(0.3f, 0, true) > ui::ChannelsRise::place(0.3f, 1, true), "the nearest comes first and goes last");
     // many tracks: a column is the loudest of its tracks

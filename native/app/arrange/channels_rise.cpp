@@ -13,8 +13,8 @@ constexpr float kPush = 0.55f;    // about 1 % past its place
 constexpr float kRoom = 14;       // so far under the edge it starts
 }  // namespace
 
-float ChannelsRise::place(float u, float far, bool in) {
-  const float v = std::clamp((u - (in ? 1 - far : far) * kStagger) / (1 - kStagger), 0.f, 1.f);
+float ChannelsRise::place(float u, float away, bool in) {
+  const float v = std::clamp((u - (in ? 1 - away : away) * kStagger) / (1 - kStagger), 0.f, 1.f);
   if (in) return 1 - std::pow(v, 2.6f);
   const float y = v - 1;
   return 1 + (kPush + 1) * y * y * y + kPush * y * y;
