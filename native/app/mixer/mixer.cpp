@@ -119,6 +119,7 @@ class StripsArea : public View {
       else { fDrag = -1; fP->endGroupWidth(); invalidate(); }
       return true;
     }
+    if (fGap && std::find(fP->strips().begin(), fP->strips().end(), fGap) == fP->strips().end()) fGap = nullptr;  // its track went while it was held
     if (fGap) {
       MixerStrip* s = fGap;
       const SkPoint at = inStrip(p);
