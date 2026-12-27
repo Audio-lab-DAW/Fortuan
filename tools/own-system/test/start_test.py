@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Starts the image in a virtual machine and checks that the computer goes straight into the program.
-  start_test.py <fortuan-system.img> <out folder> [--deb] [--only start,unplug,power,repair,simple,forgotten,install,update,first,files]
+  start_test.py <fortuan-system.img> <out folder> [--deb] [--only start,unplug,power,repair,simple,forgotten,install,update,first,files,swipe]
 install: the image is a USB stick in a computer whose inside disk is laid out as a Mac's (4096-byte sectors, the Mac's own
 start part, a macOS part, a part FORTUAN made in Disk Utility); the installer runs, and the Mac's parts must be the same
 byte for byte afterwards; then the computer starts from its inside disk without the stick.
@@ -244,6 +244,35 @@ if {'start', 'unplug', 'power'} & set(do):
         m.end()
     if not a.deb: check(loud(m.wav['usb']) > 300, 'the tone came out of the USB sound card', loud(m.wav['usb']))
     if 'unplug' in do and not a.deb: check(loud(m.wav['own']) > 30, "and out of the computer's own sound while it was unplugged", loud(m.wav['own']))
+if 'swipe' in do and a.deb:   # desktops: three and four fingers on a pretended trackpad (system/usr/lib/fortuan-system/check-swipe)
+    m = Machine('swipe', check='fortuan.check=swipe')
+    try:
+        m.wait('the program', lambda r: r.get('program_up', -1) >= 8, 60); m.say('sendkey esc')
+        blue, shots, end = {}, {}, time.time() + 200 * slow
+        def said(): return re.findall(r'\bCHECK swipe-(\S+) (\w*)', open(m.serial, errors='replace').read())
+        while time.time() < end and m.p.poll() is None and 'end' not in dict(said()):
+            for k, _ in said():
+                if k in blue or k in ('rest', 'end'): continue
+                p = shots[k] = m.picture(f'9-swipe-{len(blue)}-{k}')
+                b = subprocess.run(['convert', p, '-resize', '200x100!', '-depth', '8', 'rgb:-'], check=True, capture_output=True).stdout
+                blue[k] = sum(b[i] < 40 and 30 < b[i + 1] < 110 and b[i + 2] > 200 for i in range(0, len(b), 3)) / (len(b) // 3)
+            time.sleep(0.5)
+        def other(x, y):   # how much of two pictures differs
+            if x not in shots or y not in shots: return -1
+            i, j = (subprocess.run(['convert', shots[k], '-resize', '200x100!', '-depth', '8', 'gray:-'], check=True, capture_output=True).stdout for k in (x, y))
+            return sum(abs(v - w) > 12 for v, w in zip(i, j)) / len(i)
+        g = lambda k: blue.get(k, -1); seen['swipe'] = blue
+        for l in re.findall(r'LOG swipe: (.*)', open(m.serial, errors='replace').read()): print('        ' + l.strip()[:200])
+        check(g('song') == 0 and other('song', 'held') > 0.1, 'three fingers held half way: the song and the Mixer are both seen', f"{other('song', 'held'):.0%} changed")
+        check(0 <= other('song', 'back') < 0.03, 'turned back half way: the song stands as before', f"{other('song', 'back'):.1%} changed")
+        check(g('mixer') == 0 and other('song', 'mixer') > 0.1, 'a flick goes to the Mixer', f"{other('song', 'mixer'):.0%} changed")
+        check(g('blue') > 0.97, 'the next one to the other program', f"{g('blue'):.0%} of it")
+        check(0.25 < g('blue-held') < 0.8, 'held half way it is half seen', f"{g('blue-held'):.0%} of it")
+        check(g('blue-back') > 0.97, 'let go there again it has the screen', f"{g('blue-back'):.0%} of it")
+        check(g('grab-three') > 0.97 and g('grab-four') == 0, 'with "three fingers grab" three do nothing and four slide', f"{g('grab-three'):.0%}, {g('grab-four'):.0%}")
+        rest = int(dict(said()).get('rest') or -1); check(0 <= rest < 300, 'Fortuan at rest afterwards', f'{rest / 10:.1f} % of a processor')
+    finally:
+        m.end()
 if 'repair' in do:
     m = Machine('repair', 'fortuan-repair')
     try:

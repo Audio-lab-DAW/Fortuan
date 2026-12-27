@@ -67,6 +67,7 @@ xz-utils
 # What Fortuan opens when it is there
 libxcursor1
 libxi6
+libxcomposite1
 libxrandr2
 libxss1
 libxfixes3

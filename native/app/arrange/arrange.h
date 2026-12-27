@@ -310,6 +310,8 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<double()> countIn;  // task NGP6: before a play from stopped: the head start in ms (it arms the clicks), 0 = none
   View* userBar = nullptr;  // task NGP5: My toolbar (workshop/workshop.cpp fills it; hidden when empty)
   void toggleMixer();
+  void mixerDesk(bool on);           // the Mixer as a whole desktop (core/desktops.h), and back to how it was
+  std::function<bool()> mixerLeaves;  // the Mixer is a desktop now: closing it slides back to the song (true = done)
   // the master's loudness (arrange/loudness.h): its button right of the Mixer button, its window
   LoudModel loud;
   LoudButton* loudButton() const { return fLoudBtn; }
@@ -1490,6 +1492,8 @@ class ArrangeScreen : public View, public ClipsHost {
   struct MapJob { std::atomic<bool> done{false}; std::vector<MasterMap::Cell> cells; std::string error; };
   std::shared_ptr<MapJob> fMapJob;          // the lane's measurement, worked out on a thread of its own
   bool fOtherSong = true;                              // the next scene is another song's: nothing of the one before plays on
+  View* fDeskBack = nullptr;  // under it then, so that nothing of the song is seen around the transport bar
+  bool fMixerWas = false;  // it was open over the song before it became a desktop
   bool fWasPlaying = false, fReloadAgain = false, fMixerTail = false, fSpecTail = false;
   double fReloadAt = 0;  // the engine was busy rendering a file: load the song again then (0 = nothing waits, -1 = in a second)
   bool fSoundAsked = false;  // task MWV: keys or a preview sound while the song stands

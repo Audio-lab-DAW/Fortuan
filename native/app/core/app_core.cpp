@@ -8,6 +8,7 @@
 #include "arrange/warp_bar.h"
 #include "arrange/loop_hand.h"
 #include "core/app_core.h"
+#include "core/desktops.h"
 #include "core/preset_sounds.h"
 #include "devices/plug_pics.h"
 #include "core/templates.h"
@@ -1564,6 +1565,7 @@ void AppCore::feedNotes() {
 }
 
 AppCore::~AppCore() {
+  fDesktops.reset();
   fBar.reset();      // it reads the song and the sound page
   if (fSimilar) fSimilar->close();  // its prints are saved; a render that is still out finds nobody
   fReading.reset();  // a file still being read for the start: wait for it
@@ -1952,6 +1954,11 @@ void AppCore::setDecks(std::unique_ptr<decks::DeckSystem> s) {
   decks::decksOf() = fDecks.get();
 }
 
+void AppCore::setDesktops(std::unique_ptr<DeskSystem> s) {
+  fDesktops.reset();
+  if (s) fDesktops = std::make_unique<Desktops>(*this, std::move(s));
+}
+
 void AppCore::setTouchBar(std::unique_ptr<tbar::Strip> s) {
   fBar.reset();
   if (!s) return;
@@ -1983,7 +1990,7 @@ void AppCore::noteAwake() {
   if (on != fAwake) fHost.keepAwake(fAwake = on);
 }
 
-bool AppCore::needsFrame(double now) const { return fUi.needsFrame(now); }
+bool AppCore::needsFrame(double now) const { return fUi.needsFrame(now) || (fDesktops && fDesktops->moving()); }
 
 bool AppCore::prepare(int widthPx, int heightPx, float scale, double now) {
   if (fB1) fB1->frameBegins();
@@ -1998,6 +2005,7 @@ bool AppCore::prepare(int widthPx, int heightPx, float scale, double now) {
   noteAwake();
   if (fComfort) fComfort->frame();
   if (fUi.zoom() != fTopZoom) placeWindowTop();
+  if (fDesktops) fDesktops->frame(now);
   if (fUi.prepare(widthPx, heightPx, scale, now)) return true;
   plugCovered();
   feedDock();
@@ -2014,6 +2022,7 @@ void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double n
   if (fSet) fSet->frame();
   noteAwake();
   if (fUi.zoom() != fTopZoom) placeWindowTop();
+  if (fDesktops) fDesktops->frame(now);
   fUi.draw(c, widthPx, heightPx, scale, now, full);
   if (fBar) fBar->frame();
   if (fUi.zoom() != fTopZoom) placeWindowTop();  // a small window took a smaller interface: the next frame
@@ -2091,6 +2100,8 @@ bool AppCore::hudPointer(const PointerEvent& e) {
 }
 
 void AppCore::pointer(const PointerEvent& e) {
+  // while two desktops pass by, nothing stands where it seems to; what is held already is let go as always
+  if (fDesktops && fDesktops->sliding() && !fUi.captured() && (e.kind == PointerEvent::Down || e.kind == PointerEvent::Move)) return;
   fComfort->input();
   if (fArr) fArr->acted(fUi.now());
   if (fArr && e.kind == PointerEvent::Down) fArr->picLand();  // the zoom into a clip gives way at once

@@ -49,7 +49,7 @@ jobs:
           - { program: installer, only: install }
           - { program: updates, only: 'update,first' }
           - { program: files, only: files --net }
-          - { program: Fortuan, only: 'start,unplug,power,repair,simple' }
+          - { program: Fortuan, only: 'start,unplug,power,repair,simple,swipe' }
     env:
       GH_TOKEN: ${{ github.token }}
     steps:

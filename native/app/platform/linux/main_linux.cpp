@@ -33,6 +33,7 @@
 #include "fn_version.h"
 #include "bench/b1.h"
 #include "core/app_core.h"
+#include "core/desktops.h"
 #include "core/shader_cache.h"
 #include "core/ui/widgets.h"
 #include "frame/relaunch.h"
@@ -53,6 +54,7 @@
 #include "platform/fontmgr.h"
 #include "platform/gpu_selftest.h"
 #include "platform/input_devices.h"
+#include "platform/linux/desk_x11.h"
 #include "platform/linux/main_thread.h"
 #include "platform/linux/settings_dir.h"
 #include "platform/linux/x11.h"
@@ -353,6 +355,33 @@ class LinuxWindow : public fn::Host {
       if (failed) a->w->core->ui().notify("No file dialog on this computer. Install xdg-desktop-portal or zenity (" + why + ")", 3);
       a->done(out);
     });
+  }
+  std::unique_ptr<fn::platform::x11::SwipeReader> swipes;  // Fortuan OS: desktops (core/desktops.h)
+  void openDesktops() {
+    namespace x = fn::platform::x11;
+    const SDL_PropertiesID p = SDL_GetWindowProperties(win);
+    core->setDesktops(x::makeDesks(SDL_GetPointerProperty(p, SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr), (unsigned long)SDL_GetNumberProperty(p, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0),
+                                   [](std::function<void()> f) {
+      SDL_AddTimer(150, [](void* u, SDL_TimerID, Uint32) -> Uint32 {
+        fn::platform::onMain([f = std::shared_ptr<std::function<void()>>((std::function<void()>*)u)] { (*f)(); });
+        return 0;
+      }, new std::function<void()>(std::move(f)));
+    }));
+    if (!core->desktops()) return;
+    swipes = std::make_unique<x::SwipeReader>([this](const x::Swipe& s) { fn::platform::onMain([this, s] { swiped(s); }); });
+  }
+  void swiped(const fn::platform::x11::Swipe& s) {
+    using S = fn::platform::x11::Swipe;
+    fn::Desktops* d = core ? core->desktops() : nullptr;
+    if (!d) return;
+    if (s.kind != S::Move) core->comfort().input();
+    switch (s.kind) {
+      case S::Begin: d->swipeBegin(s.t); break;
+      case S::Move: d->swipeMove(s.dx, s.dy, s.t); break;
+      case S::End: case S::Cancelled: d->swipeEnd(s.t, s.kind == S::Cancelled); break;
+      case S::Left: d->step(-1); break;
+      case S::Right: d->step(1); break;
+    }
   }
   std::unique_ptr<fn::os::System> own;  // Fortuan OS: no desktop, so files, drives and their windows are ours
   static std::function<void(std::vector<std::string>)> first(std::function<void(std::string)> done) {
@@ -757,7 +786,10 @@ class LinuxWindow : public fn::Host {
         quitting = true;
         break;
       case SDL_EVENT_WINDOW_CLOSE_REQUESTED: quit(); break;
-      case SDL_EVENT_WINDOW_EXPOSED: core->ui().presentNext(); break;
+      case SDL_EVENT_WINDOW_EXPOSED:
+        if (core->desktops()) core->desktops()->seen();
+        core->ui().presentNext();
+        break;
       case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
         setSmallest();
         surface.reset();
@@ -778,7 +810,9 @@ class LinuxWindow : public fn::Host {
       case SDL_EVENT_WINDOW_MOVED: core->windowMoved(); placeChanged(); break;
       case SDL_EVENT_WINDOW_RESIZED: placeChanged(); break;
       case SDL_EVENT_WINDOW_HIT_TEST: topPressed(e.window); break;
-      case SDL_EVENT_WINDOW_FOCUS_GAINED: core->appShown(true); core->capsLock(SDL_GetModState() & SDL_KMOD_CAPS); break;
+      case SDL_EVENT_WINDOW_FOCUS_GAINED:
+        if (core->desktops()) core->desktops()->seen();
+        core->appShown(true); core->capsLock(SDL_GetModState() & SDL_KMOD_CAPS); break;
       case SDL_EVENT_WINDOW_FOCUS_LOST:
         altAlone = false;
         core->modifiers(0);
@@ -860,6 +894,7 @@ class LinuxWindow : public fn::Host {
         rest(-1);
         continue;
       }
+      if (const double hidden = frameStart + 0.25 - now; hidden > 0 && core->desktops() && core->desktops()->covered()) { rest(hidden); continue; }  // behind another program
       if (!core->frameDue(now)) { rest(0.003); continue; }  // Settings > Performance > Frame limit
       // nothing was swapped last time, or the driver does not wait for the display: one refresh, then again
       const double left = frameStart + (skipped ? 1.0 : 0.7) / displayHz() - now;
@@ -963,12 +998,17 @@ int main(int argc, char** argv) {
   if (wantFull) w.toggleFullScreen();
   SDL_StartTextInput(w.win);
   if (!files.empty()) w.core->frame().openFirst = files[0];
-  if (installed && fn::os::here()) w.own = std::make_unique<fn::os::System>(*w.core);
+  if (installed && fn::os::here()) {
+    w.own = std::make_unique<fn::os::System>(*w.core);
+    w.openDesktops();
+  }
 
   w.run();
 
   w.keepPlace();
   w.core->frame().shutdown();
+  w.swipes.reset();
+  w.core->setDesktops(nullptr);
   w.own.reset();
   w.core.reset();  // while everything it uses still exists, not in the order exit() picks
   gGpu.use(w.win);

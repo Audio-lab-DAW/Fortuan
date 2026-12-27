@@ -98,7 +98,7 @@ endif()
 
 # ---- the platform-free core --------------------------------------------------------------------------------
 add_library(fn_core STATIC
-  core/app_core.cpp core/menu_bar.cpp core/app_settings.cpp core/shader_cache.cpp core/comfort.cpp core/song_keep.cpp core/save_ask.cpp core/plug_keep.cpp core/ara_keep.cpp core/song_tabs.cpp core/set_list.cpp core/set_window.cpp core/live_setup.cpp core/live_takes.cpp core/no_song.cpp core/window_top.cpp platform/window_place.cpp core/song_versions.cpp core/song_windows.cpp core/templates.cpp core/track_presets.cpp core/library.cpp core/hud.cpp core/test_scene.cpp core/text.cpp platform/fontmgr.cpp
+  core/app_core.cpp core/menu_bar.cpp core/app_settings.cpp core/shader_cache.cpp core/comfort.cpp core/desktops.cpp core/song_keep.cpp core/save_ask.cpp core/plug_keep.cpp core/ara_keep.cpp core/song_tabs.cpp core/set_list.cpp core/set_window.cpp core/live_setup.cpp core/live_takes.cpp core/no_song.cpp core/window_top.cpp platform/window_place.cpp core/song_versions.cpp core/song_windows.cpp core/templates.cpp core/track_presets.cpp core/library.cpp core/hud.cpp core/test_scene.cpp core/text.cpp platform/fontmgr.cpp
   core/sound_page.cpp
   core/preset_sounds.cpp
   core/device_profiles.cpp
@@ -877,6 +877,8 @@ if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)  # with or without the window app: the
   target_link_libraries(fn_os PUBLIC fn_core)
   add_executable(fortuan_native_os_test tests/os_test.cpp)  # its windows and its copying, on pretend drives
   target_link_libraries(fortuan_native_os_test PRIVATE fn_os)
+  add_executable(fortuan_native_desks_test tests/desks_test.cpp)  # desktops that slide, with pretended fingers and programs
+  target_link_libraries(fortuan_native_desks_test PRIVATE fn_core)
 endif()
 
 # ---- the window app ------------------------------------------------------------------------------------------
@@ -950,7 +952,7 @@ elseif(FN_LINUX_APP)
   find_package(ALSA REQUIRED)
   find_package(CURL REQUIRED)
   add_executable(fortuan_native platform/linux/main_linux.cpp platform/linux/midi_linux.cpp platform/linux/net_linux.cpp
-    platform/linux/input_devices_linux.cpp platform/linux/x11.cpp platform/gpu_selftest.cpp)
+    platform/linux/input_devices_linux.cpp platform/linux/x11.cpp platform/linux/desk_x11.cpp platform/gpu_selftest.cpp)
   set_target_properties(fortuan_native PROPERTIES OUTPUT_NAME "fortuan")
   target_include_directories(fortuan_native PRIVATE ${CURL_INCLUDE_DIRS})   # libcurl itself is opened when it is needed
   target_link_libraries(fortuan_native PRIVATE fn_os fn_core SDL3::SDL3-static ALSA::ALSA X11 Xext dl pthread)

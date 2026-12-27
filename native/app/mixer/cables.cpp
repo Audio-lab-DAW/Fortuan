@@ -456,7 +456,7 @@ bool CableLane::pointer(const PointerEvent& e, SkPoint p) {
     } else {
       fSizing = false;
       fP->optsChanged();
-      if (fP->onPlace) fP->onPlace(fP->place().x(), fP->place().y(), fP->savedWidth(), fP->panelHeight());
+      if (fP->onPlace && !fP->onDesk()) fP->onPlace(fP->place().x(), fP->place().y(), fP->savedWidth(), fP->panelHeight());
     }
     return true;
   }

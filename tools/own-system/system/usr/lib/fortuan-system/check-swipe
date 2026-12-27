@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""Only for the check in the virtual machine (start line "fortuan.check=swipe"): a pretended trackpad as big as the MacBook's,
+and a blue program over the whole screen. Each step says its name on the serial port and then stands still for a picture."""
+import ctypes, fcntl, os, struct, subprocess, sys, time
+
+if sys.argv[1:] == ['window']:   # the blue program, as the user
+    x = ctypes.CDLL('libX11.so.6'); L = ctypes.c_ulong; P = ctypes.c_void_p
+    x.XOpenDisplay.restype = P; x.XDefaultRootWindow.restype = L; x.XDefaultRootWindow.argtypes = [P]
+    x.XCreateSimpleWindow.restype = L; x.XCreateSimpleWindow.argtypes = [P, L] + [ctypes.c_int] * 2 + [ctypes.c_uint] * 3 + [L, L]
+    x.XInternAtom.restype = L; x.XInternAtom.argtypes = [P, ctypes.c_char_p, ctypes.c_int]
+    x.XChangeProperty.argtypes = [P, L, L, L, ctypes.c_int, ctypes.c_int, P, ctypes.c_int]
+    x.XStoreName.argtypes = [P, L, ctypes.c_char_p]; x.XMapWindow.argtypes = [P, L]; x.XNextEvent.argtypes = [P, P]
+    d = x.XOpenDisplay(None); w = x.XCreateSimpleWindow(d, x.XDefaultRootWindow(d), 0, 0, 800, 600, 0, 0, 0x0040ff)
+    full = L(x.XInternAtom(d, b'_NET_WM_STATE_FULLSCREEN', 0))
+    x.XChangeProperty(d, w, x.XInternAtom(d, b'_NET_WM_STATE', 0), 4, 32, 0, ctypes.byref(full), 1)
+    x.XStoreName(d, w, b'blue'); x.XMapWindow(d, w)
+    e = ctypes.create_string_buffer(256)
+    while True: x.XNextEvent(d, e)
+
+PER_MM, WIDE, HIGH = 40, 160, 100   # millimetres
+SYN, KEY, ABS = 0, 1, 3
+SLOT, X, Y, ID, TOUCH, FINGER = 0x2f, 0x35, 0x36, 0x39, 0x14a, 0x145
+TAPS = {1: FINGER, 2: 0x14d, 3: 0x14e, 4: 0x14f}
+f = os.open('/dev/uinput', os.O_WRONLY)
+for bit, codes in ((0x40045564, (KEY, ABS)), (0x40045565, (0x110, TOUCH, *TAPS.values())), (0x40045567, (0, 1, SLOT, X, Y, ID)), (0x4004556e, (0, 2))):
+    for c in codes: fcntl.ioctl(f, bit, c)
+for code, top, per in ((0, WIDE * PER_MM, PER_MM), (1, HIGH * PER_MM, PER_MM), (X, WIDE * PER_MM, PER_MM), (Y, HIGH * PER_MM, PER_MM), (SLOT, 4, 0), (ID, 65535, 0)):
+    fcntl.ioctl(f, 0x401c5504, struct.pack('<HxxiiiIii', code, 0, 0, top, 0, 0, per))
+fcntl.ioctl(f, 0x405c5503, struct.pack('<HHHH80sI', 3, 1, 1, 1, b'Pretended Trackpad', 0)); fcntl.ioctl(f, 0x5501)
+def put(*events):
+    for t, c, v in (*events, (SYN, 0, 0)): os.write(f, struct.pack('<qqHHi', 0, 0, t, c, v))
+ids = 0
+def down(n, x):
+    global ids
+    e = []
+    for k in range(n):
+        ids += 1; e += [(ABS, SLOT, k), (ABS, ID, ids), (ABS, X, int((x + 18 * k) * PER_MM)), (ABS, Y, (45 + 5 * (k % 2)) * PER_MM)]
+    put(*e, (KEY, TOUCH, 1), (KEY, TAPS[n], 1), (ABS, 0, int(x * PER_MM)), (ABS, 1, 45 * PER_MM)); time.sleep(0.12)
+def move(n, a, b, secs):
+    steps = max(2, int(secs * 100))
+    for s in range(1, steps + 1):
+        x = a + (b - a) * s / steps
+        put(*[e for k in range(n) for e in ((ABS, SLOT, k), (ABS, X, int((x + 18 * k) * PER_MM)))], (ABS, 0, int(x * PER_MM))); time.sleep(0.01)
+def up(n): put(*[e for k in range(n) for e in ((ABS, SLOT, k), (ABS, ID, -1))], (KEY, TOUCH, 0), (KEY, TAPS[n], 0))
+def flick(n, by): a = 50 - by / 2; down(n, a); move(n, a, a + by, 0.12); up(n)
+def say(what, wait=6): time.sleep(1.5); subprocess.run(['/bin/sh', '-c', f'echo "CHECK swipe-{what} now" > /dev/ttyS0']); time.sleep(wait)
+
+time.sleep(3); flick(3, 30); time.sleep(1.5); flick(3, 30); say('song')   # from the blue program over the Mixer
+down(3, 90); move(3, 90, 50, 0.8); say('held'); move(3, 50, 88, 0.8); time.sleep(0.2); up(3); say('back')
+flick(3, -30); say('mixer')
+flick(3, -30); say('blue')
+down(3, 30); move(3, 30, 68, 0.8); say('blue-held'); move(3, 68, 33, 0.8); time.sleep(0.2); up(3); say('blue-back')
+s = '/run/fortuan/disk/data/settings.env'; old = open(s).read() if os.path.exists(s) else ''
+open(s, 'w').write(old + '\nTOUCH_GRAB=on\n')
+flick(3, 30); say('grab-three')
+flick(4, 30); say('grab-four')
+open(s, 'w').write(old)

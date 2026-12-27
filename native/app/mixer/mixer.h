@@ -472,6 +472,8 @@ class MixerPanel : public View {
   void reductionsIn();        // the gain reduction bars take the screen's new values
   void valuesChanged();       // a value changed (mute, solo, vol...) outside the Mixer: redraw the strips
   void open(bool on);
+  void setDesk(bool on);  // a desktop of its own (core/desktops.h): it fills its room and is not moved; off = back to its place
+  bool onDesk() const { return fDesk; }
   void setPanelHeight(float h);
   float panelHeight() const { return fHeight; }  // without the tab, which stands on top of it
   SkPath outline(float inset) const;             // the window and its tab in one shape
@@ -836,7 +838,8 @@ class MixerPanel : public View {
   float masterWidth() const;
   // task CTX: the arrangement got another size: from the place and size the user gave it, as much as fits now
   void fitArea();
-  void wish() { fWish = {fX, fY, fW, fHeight}; }
+  void wish() { if (!fDesk) fWish = {fX, fY, fW, fHeight}; }
+  bool fDesk = false;
   struct { float x = 10, y = 86, w = 0, h = 420; } fWish;
   SkSize fFitFor{0, 0};
   bool tick(double now) override;

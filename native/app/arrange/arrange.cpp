@@ -76,6 +76,20 @@ class SideRoom : public View {
     c->drawRect(area(), p);
   }
 };
+// the ground of the Mixer's desktop (core/desktops.h), over everything of the song
+class DeskBack : public View {
+ public:
+  DeskBack() {
+    YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
+    for (const YGEdge e : {YGEdgeLeft, YGEdgeTop, YGEdgeRight, YGEdgeBottom}) YGNodeStyleSetPosition(node(), e, e == YGEdgeBottom ? -120 : 0);  // the tracks go on under the transport bar
+    setHidden(true);
+  }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    SkPaint p;
+    p.setColor(x.th.bg);
+    c->drawRect(area(), p);
+  }
+};
 class Spacer : public Box {
   void covers(std::vector<SkRRect>&) const override {}
 };
@@ -181,12 +195,14 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fHear(std::
     if (fMode == Mode::Live) return fLive;
     return fTimeline;
   };
+  fDeskBack = add<DeskBack>();
   fMixer = add<MixerPanel>(this);  // last child: floats over the body
   fMixer->setHidden(true);
   buildBottom();  // task WLP: the transport bar and the Map (AppCore puts them under the devices dock)
 }
 
 void ArrangeScreen::toggleMixer() {
+  if (fMixer->onDesk() && mixerLeaves && mixerLeaves()) return;
   // out of its button and back into it, as the keyboard window does, only much faster (Ilja, 26 Dec 2026)
   if (fMini) fMini->drop();
   Window* w = window();
@@ -204,6 +220,20 @@ void ArrangeScreen::toggleMixer() {
   static_cast<MixerButton*>(fMixerBtn)->windowMoved(!fMixer->hidden());
   if (onState) onState();
   if (fHeaders->metersBehind) wake();  // the levels it covered
+}
+
+void ArrangeScreen::mixerDesk(bool on) {
+  if (on == fMixer->onDesk()) return;
+  if (fMini) fMini->drop();
+  if (fMixerGenie) fMixerGenie->stop();
+  if (on) fMixerWas = !fMixer->hidden();
+  fDeskBack->setHidden(!on);
+  fMixer->setDesk(on);
+  if (const bool open = on || fMixerWas; open == fMixer->hidden()) fMixer->open(open);
+  fMixerBtn->setOn(!fMixer->hidden());
+  static_cast<MixerButton*>(fMixerBtn)->windowMoved(!fMixer->hidden());
+  if (onState) onState();
+  if (fHeaders->metersBehind) wake();
 }
 
 bool ArrangeScreen::undoRedo(bool r) { return r ? redo() : undo(); }
