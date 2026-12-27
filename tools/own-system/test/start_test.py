@@ -400,6 +400,25 @@ if 'install' in do and not a.deb:
         m.picture('5-from-the-inside-disk')
     finally:
         m.end()
+    # the power is cut while it starts and while it runs: what the Mac starts it from must stay as it is, byte for byte
+    row = rows[names.index('FORTUAN-START')] if 'FORTUAN-START' in names else None
+    if row:
+        lo, hi = (int.from_bytes(row[i:i + 8], 'little') * SS for i in (32, 40)); start = (lo, hi + SS - lo)
+        was = mark(mac, *start); table = mark(mac, 2 * SS, 256 * 4); cut = []
+        for i, after in enumerate((4, 9, 14, 20, 'running')):
+            m = Machine(f'cut{i}', inside=[(mac, 'mac')], image=None)
+            try:
+                if after == 'running': r = m.wait('the program after the cuts', ok, 120); time.sleep(3); cut.append(bool(r) and ok(r))
+                else: time.sleep(after * slow)
+            finally:
+                m.p.kill(); m.p.wait(); m.end()
+        m = Machine('aftercuts', inside=[(mac, 'mac')], image=None)
+        try:
+            r = m.wait('the program after the last cut', ok, 120)
+            check(cut == [True] and bool(r) and ok(r) and r.get('failed') == '', 'the power cut five times, while it starts and while it runs: it still starts', f"{cut}, {r.get('failed')}")
+        finally:
+            m.p.kill(); m.p.wait(); m.end()
+        check(mark(mac, *start) == was and mark(mac, 2 * SS, 256 * 4) == table, 'and the part the Mac starts it from, and the list of parts, are the same, byte for byte')
     m = Machine('outside', outside=[(outside, 'outside')], image=None)
     try:
         r = m.wait('the program, started from the outside disk', ok, 90); seen['outside'] = r
