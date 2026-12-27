@@ -21,7 +21,9 @@ makes `Fortuan-OS-MacBook.pkg` from it.
    format, Thunderbolt disks and sets of disks are refused.
 4. The disk program gets a plan number made from what the person saw. It makes the number again from the disks at that
    moment, with the number the kernel gave the disk when it was plugged in. One difference and nothing is changed.
-5. A stick gets its first megabyte last, after everything else was read back. A half-written stick does not look finished.
+5. "Remove Fortuan OS" takes away only parts whose kind and name both say that they are Fortuan's, one by one, found by their own
+   numbers, and never by force. Then macOS's part takes the room. One other part beside macOS, and it is not offered.
+6. A stick gets its first megabyte last, after everything else was read back. A half-written stick does not look finished.
 
 ## Checks
 

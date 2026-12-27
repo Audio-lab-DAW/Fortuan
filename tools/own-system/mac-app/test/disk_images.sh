@@ -112,9 +112,20 @@ mkfile -n 60g "$W/raw.img"; raw() { D=$(hdiutil attach -nomount -imagekey diskim
 raw; diskutil partitionDisk "$D" GPT APFS "Macintosh HD" R >/dev/null; B4=$(table "$D")
 sudo diskutil apfs resizeContainer "${D}s2" 20g FAT32 FORTUANMAC 2g FAT32 FORTUAN 23g ExFAT FORTUANSWAP 0b | tail -1; drop "$D"
 sgdisk -t 3:EF00 -c 3:FORTUAN-START -t 4:8300 -c 4:Fortuan "$W/raw.img" | tail -1; raw; diskutil list "$D"
-for s in 3 4 5; do sudo diskutil eraseVolume free free "${D}s$s" | tail -1; done
-sudo diskutil apfs resizeContainer "${D}s2" 0 | tail -1
-is "the room can be given back" "$(table "$D")" "$B4"; drop "$D"
+inside look; P=$(inside plan remove "$D" 0) && ok "a plan" || no "a plan: $P"
+has "a wrong plan is refused" "$(inside remove "$D" 0123456789abcdef01234567 2>&1)" "has changed since"
+X=$(ls -d /Volumes/FORTUANSWAP); exec 7>"$X/open.txt"; WAS=$(table "$D")
+has "the real program refuses the disk image" "$(sudo "$R" remove "$D" "$P" 2>&1)" "NO:"
+is "and nothing has changed" "$(table "$D")" "$WAS"
+OUT=$(inside remove "$D" "$P" 2>&1); echo "$OUT"
+has "a file that is open is not lost" "$OUT" "is open. Close it"; [ -e "$X/open.txt" ] && ok "it is still there" || no "it is still there"
+exec 7>&-; inside look | grep -A9 remove
+P=$(inside plan remove "$D" 0); OUT=$(inside remove "$D" "$P" 2>&1); echo "$OUT"; has "Fortuan OS is removed" "$OUT" "100 DONE"
+is "the list of parts is as before Fortuan OS" "$(table "$D")" "$B4"
+has "macOS's part is sound" "$(sudo diskutil verifyVolume "$(ls -d /Volumes/Macintosh\ HD* | tail -1)" 2>&1)" "appears to be OK"
+echo "== and room that was left over"
+sudo diskutil apfs resizeContainer "${D}s2" 30g | tail -1
+P=$(inside plan remove "$D" 0); has "it goes back too" "$(inside remove "$D" "$P" 2>&1)" "100 DONE"; is "as before" "$(table "$D")" "$B4"; drop "$D"
 fi
 if [ "${ONLY:-stick}" = stick ]; then
 echo "== a stick"

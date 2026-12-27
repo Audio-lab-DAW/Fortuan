@@ -39,7 +39,7 @@ func stop(_ why: String) -> Never { say("NO: " + why, 0); print(why); exit(1) }
 
 /// The disks as they are now. The trial build (-DTRIAL, never shipped) looks at one disk image instead and refuses every real disk.
 func disks() throws -> (Inventory, only: String?) {
-  var inv = try readInventory(ask, plugged: plugged)
+  var inv = try readInventory(ask, plugged: plugged, label: label)
   #if TRIAL
   guard let id = ProcessInfo.processInfo.environment["TRIAL_DISK"], let n = inv.disks.firstIndex(where: { $0.id == id }), inv.disks[n].isVirtual == true,
         let i = ask("/usr/sbin/diskutil", ["info", id]).flatMap({ String(data: $0, encoding: .utf8) }), i.contains("Disk Image") else { throw Reason(stringLiteral: "The trial build only takes a disk image.") }
@@ -154,6 +154,52 @@ do {
     guard let made = inv.disks.first(where: { $0.parts.contains { $0.id == p.target } }).flatMap(madeParts), made.own.id == p.target else { throw Reason(stringLiteral: "The room is not as it was made. Nothing was changed.") }
     holdOn()
     try fill(made.start, own: made.own, with: files)
+    say("DONE", 1)
+
+  case "remove" where a.count == 3:
+    try alone()
+    say("Checking the disk", 0.02)
+    let (before, p) = try confirmed([.remove], a[1], 0, a[2])
+    guard let d = before.disk(p.target), let box = before.containers.first(where: { $0.id == before.bootContainer }), box.stores.count == 1 else { throw Reason(stringLiteral: "The disk was not found. Nothing was changed.") }
+    let ours = fortuanParts(d)
+    holdOn()
+    var gone = 0, began = false
+    /// Read again before every step, and the part is found by its own number: ids like disk0s4 can move.
+    func now(_ grown: Bool) throws -> Inventory {
+      var bad = ["macOS does not show its disks now."], inv: Inventory?
+      for turn in 0..<5 where !bad.isEmpty {
+        if turn > 0 { sleep(3) }
+        inv = (try? disks())?.0
+        if let i = inv { bad = removeProblems(before: before, after: i, p, grown: grown) }
+      }
+      guard let i = inv, bad.isEmpty else { throw Reason(stringLiteral: bad.joined(separator: " ")) }
+      return i
+    }
+    /// Not by force: a file that is open in a part stops this, and says so.
+    func letGo(_ one: Part) throws {
+      guard did("/usr/sbin/diskutil", ["unmount", one.id]) || !isMounted(one.id) else { throw Reason(stringLiteral: "Something in the part \(one.name.isEmpty ? one.label : one.name) is open. Close it and try again.") }
+    }
+    do {
+      _ = try now(false)
+      for one in ours { try letGo(one) }  // all of them before the first one goes
+      for one in ours {
+        say(one.content.hasPrefix("Linux") || one.name.uppercased() == partName ? "Removing Fortuan OS" : "Removing \(one.name.isEmpty ? one.label : one.name)", 0.1 + 0.1 * Double(gone))
+        guard let it = try now(false).disk(p.target)?.parts.first(where: { $0.uuid == one.uuid }), it == one else { throw Reason(stringLiteral: "\(one.name.isEmpty ? one.label : one.name) is not the same any more.") }
+        try letGo(it)
+        began = true
+        _ = did("/usr/sbin/diskutil", ["eraseVolume", "free", "free", it.id])  // what counts is whether it is gone
+        guard try now(false).disk(p.target)?.parts.contains(where: { $0.uuid == one.uuid }) == false else { throw Reason(stringLiteral: "macOS did not remove \(one.name.isEmpty ? one.label : one.name).") }
+        gone += 1
+      }
+      say("Giving the room back to macOS", 0.5)
+      _ = try now(false)
+      _ = did("/usr/sbin/diskutil", ["apfs", "resizeContainer", box.stores[0], "0"])
+      _ = try now(true)
+    } catch {
+      if !began { for one in ours { _ = did("/usr/sbin/diskutil", ["mount", one.id]) } }  // back in the Finder
+      let why = (error as? Reason)?.text ?? error.localizedDescription
+      throw Reason(stringLiteral: why + (!began ? " Nothing was removed." : " Choose Remove Fortuan OS, or Unused room, to go on."))
+    }
     say("DONE", 1)
 
   case "write" where a.count == 5:

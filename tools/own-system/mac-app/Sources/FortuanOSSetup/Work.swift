@@ -36,6 +36,7 @@ final class Work: NSObject, ObservableObject, URLSessionDownloadDelegate {
   override init() { super.init(); session = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: nil) }
 
   var wipes: Bool { chosen?.kind == .stick || chosen?.kind == .disk }
+  var removes: Bool { chosen?.kind == .remove }
   var rightMac: Bool { inventory.model == theModel }
   var bytes: Int64 { chosen?.kind == .beside ? Int64(size) * gigabyte : 0 }
   var most: Double { Double((chosen?.most ?? 0) / gigabyte) }
@@ -56,7 +57,7 @@ final class Work: NSObject, ObservableObject, URLSessionDownloadDelegate {
     if reading { return }
     reading = true
     DispatchQueue.global().async {
-      let r = Result { try readInventory(Work.ask, plugged: plugged) }
+      let r = Result { try readInventory(Work.ask, plugged: plugged, label: label) }
       DispatchQueue.main.async {
         self.reading = false
         switch r {
@@ -102,7 +103,7 @@ final class Work: NSObject, ObservableObject, URLSessionDownloadDelegate {
     case .checks: return backup && !reading && !places.isEmpty  // what is not fine greys the MacBook's own disk on the next page
     case .place: return chosen != nil && !reading
     case .room: return size >= Double(leastRoom / gigabyte) && size <= most
-    case .ready: return !wipes || erase
+    case .ready: return !(wipes || removes) || erase
     case .work, .done: return false
     }
   }
@@ -125,6 +126,12 @@ final class Work: NSObject, ObservableObject, URLSessionDownloadDelegate {
       ("3-where", set(.place) { w.choose(w.places[0]) }), ("4-room", set(.room) { w.size = 64 }), ("5-ready", set(.ready)),
       ("6-erase", set(.ready) { w.choose(w.places[1]) }), ("7-work", set(.work) { w.step = "Writing Fortuan OS"; w.part = 0.55 }),
       ("8-stopped", set(.work) { w.failed = "The stick gave back something else than was written. It is probably worn out. Take another one." }), ("9-done", set(.done)), ("10-done-beside", set(.done) { w.choose(w.places[0]) }),
+      ("11-where-again", set(.place) {
+        var j = i; j.disks[0].parts[1].size = 435 * gigabyte
+        j.disks[0].parts += [Part(id: "disk0s3", content: "EFI", name: "FORTUANMAC", size: 2 * gigabyte, uuid: "S", label: "FORTUAN-START"),
+          Part(id: "disk0s4", content: "Linux Filesystem", name: "", size: 54 * gigabyte, uuid: "F", label: "Fortuan"), Part(id: "disk0s5", content: "Microsoft Basic Data", name: "FORTUANSWAP", size: 8 * gigabyte, uuid: "W")]
+        w.inventory = j; w.places = DiskPlan.places(j); w.choose(w.places.last!)
+      }), ("12-remove", set(.ready)), ("13-removed", set(.done)),
     ]
   }
   #endif
@@ -136,6 +143,7 @@ final class Work: NSObject, ObservableObject, URLSessionDownloadDelegate {
     let s = seal(inventory, p, size: bytes)
     plan = String(SHA256.hash(data: Data(s.utf8)).map { String(format: "%02x", $0) }.joined().prefix(24))
     failed = nil; page = .work; step = "Starting"; part = 0
+    if p.kind == .remove { return run(["remove", p.target, plan]) }
     download(wipes ? Work.image : Work.files) { [weak self] r in
       guard let self = self else { return }
       switch r {
@@ -145,6 +153,7 @@ final class Work: NSObject, ObservableObject, URLSessionDownloadDelegate {
         case .beside: self.run(["beside", p.target, "\(self.bytes)", file.path, sha, self.plan])
         case .part: self.run(["fill", p.target, file.path, sha, self.plan])
         case .disk, .stick: self.run(["write", p.target, file.path, sha, self.plan])
+        case .remove: break  // needs no download, see above
         }
       }
     }
