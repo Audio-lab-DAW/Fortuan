@@ -11,6 +11,7 @@
 // still heard. Never in an export.
 #pragma once
 #include "bus_graph.h"
+#include "np_link.h"
 #include <atomic>
 #include <cstring>
 #include <mutex>
@@ -60,6 +61,8 @@ struct Buses {
     void end(BusGraph* g) { if (g) for (int c = 0; c < CH; c++) g->spkQ[c] = nullptr; }
     // sample i of the callback is sample q of the quantum in hand, this much of it
     void put(int i, int q, float gain) { if (live && q < MOSTQ) for (int c = 0; c < CH; c++) out[c][(size_t)i] = quantum[c][(size_t)q] * gain; }
+    // Ableton Link made `made` samples for a callback of `want` (np_link.h)
+    void slip(int made, int want, float* tmp) { if (live && made != want) for (auto& o : out) { al::link::slip(o.data(), made, tmp, want); std::copy(tmp, tmp + want, o.data()); } n = want; }
     // after everything else: at the output's level, nothing past full scale. The channels, or null when no bus is in use
     float* const* done(float level) {
         if (!live) { lvl = level; return nullptr; }

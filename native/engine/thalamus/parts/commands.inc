@@ -21,8 +21,9 @@ static std::string playAt(double beat, double inMs) {
     // a measurement of the song may share a plug-in and is waited for; a picture of a clip has none, is only told to stop, and play starts at once
     if (E.bounceShares.load()) bounceYield();
     if (exportInWay()) return "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"";   // task NB, export
-    E.outPub = -1; E.stopReq = false; E.seekReq = (long long)std::llround(beat * framesPerBeat()); E.modQ = 0;   // task SLF: Free modulators start again
+    E.outPub = -1; E.stopReq = false; E.modQ = 0;   // task SLF: Free modulators start again
     { const long long wf = (long long)std::llround(inMs * E.rate.load() / 1000.0); NPC.play(wf, E.rate.load()); E.waitFrames = wf; }   // task NP 29: the count-in set first, then the head start
+    E.seekReq = (long long)std::llround(beat * framesPerBeat());   // last: the device's thread, which may take it at once, sets the wait itself when it follows Ableton Link
     E.playing = true;
     if (E.source.load() != 4) { stopSocket(); quiesce(); E.source = 4; }
     return "\"ok\":true,\"beat\":" + jnum(beat);

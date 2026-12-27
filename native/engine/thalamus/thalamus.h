@@ -167,6 +167,18 @@ struct SyncEvent { int64_t ns = 0; std::vector<unsigned char> bytes; };
 void syncOut(bool on, bool clock, bool mtc, double fps);
 size_t syncDrain(std::vector<SyncEvent>& out);
 
+// Ableton Link (thalamus/link.cpp, mix/np_link.h): the song keeps tempo and beat with the other programs and devices on this network.
+// Off until linkSet(on); nothing is on the network before that. App thread only.
+struct LinkWant { bool on = false, startStop = false; double bpm = 120, bar = 4, offsetMs = 0; };   // bpm: the song's; bar: its bars' length in beats; offsetMs: more = Fortuan is heard later than the system says
+void linkSet(const LinkWant& w);
+// peers: the others; bpm: the session's; waitBeats: Play waits for the bar; offMs: how far the song is ahead, held: under 3 ms
+struct LinkNow { bool can = false, on = false, playing = false, held = false; int peers = 0; double bpm = 0, beat = 0, waitBeats = 0, offMs = 0; uint64_t slips = 0, jumps = 0; };
+LinkNow linkNow();
+void linkFollowed(double bpm);   // before the song gets a tempo that came from the session: it is not sent back
+void linkFresh();                // another song comes: its tempo does not go to the others
+void linkJoinStart();            // before a Play that somebody else pressed
+void linkTempo(double bpm);      // the song's tempo while no sound card runs
+
 struct Position {
     bool playing = false;
     long long frame = 0;         // the graph's next frame to render

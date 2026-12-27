@@ -44,6 +44,17 @@ static void monFetch(BusGraph* g) {
     if (!E.monPrimed) { if (w - r >= (uint64_t)mg) { r = w - (uint64_t)mg; E.monPrimed = true; } }       // start with the margin in hand
     else if (w - r > (uint64_t)(2 * mg + 2 * Q)) { r = w - (uint64_t)mg; E.monSkip++; }                    // fell behind: catch up
     if (E.monPrimed && w - r < (uint64_t)Q) { E.monPrimed = false; E.monUnder++; }                       // the input is late: a gap
+    if (E.monPrimed && LNK.input != 0) {   // Link: the song made a sample more or less than the card took: so does what it listens to
+        const int j = LNK.input > 0 ? 1 : -1, m = Q - j;
+        if (m <= 4096 && w - r >= (uint64_t)m) {
+            for (int c = 0; c < M; c++) {
+                for (int i = 0; i < m; i++) gSlip[0][i] = E.monRing[((r + (uint64_t)i) % Eng::MONCAP) * M + (size_t)c];
+                al::link::slip(gSlip[0], m, gSlip[1], Q);
+                for (int i = 0; i < Q; i++) d[(size_t)i * M + (size_t)c] = gSlip[1][i];
+            }
+            LNK.input -= j; E.monR.store(r + (uint64_t)m, std::memory_order_release); return;
+        }
+    }
     if (!E.monPrimed) { memset(d, 0, sizeof(float) * (size_t)Q * M); E.monR.store(r, std::memory_order_release); return; }
     for (int i = 0; i < Q; i++) memcpy(d + (size_t)i * M, E.monRing.data() + ((r + (uint64_t)i) % Eng::MONCAP) * M, sizeof(float) * M);
     E.monR.store(r + (uint64_t)Q, std::memory_order_release);
@@ -135,6 +146,7 @@ static void ovsQuantum(BusGraph* g, long long pf, bool keep) {
     E.ovsQuanta++; E.ovsNodes += n;
 }
 static void renderProject(float* L, float* R, int frames) {
+    E.madeN = 0;
     BusGraph* g = E.graph;
     const int lead = (int)E.graphLead.load(std::memory_order_relaxed);   // the click and the count-in leave with the song, not before it
     PWK.begin(g && g->ctx.lineBpm() > 0 ? g->sr * 60.0 / g->ctx.lineBpm() : 0, lead);   // task PW 5: a new click set, this callback's clicks
@@ -233,7 +245,8 @@ static void renderProject(float* L, float* R, int frames) {
         E.liveGain = 0.f; E.ovsCold = true;   // task OVS: silent now; the next render starts with the master chain flushed
     }
     if (!g || (!on && E.fade == 0)) { memset(L, 0, sizeof(float) * frames); memset(R, 0, sizeof(float) * frames); return; }
-    const long long sk = E.seekReq.exchange(-1);
+    long long sk = E.seekReq.exchange(-1);
+    if (sk >= 0 && LNK.s) sk = linkStart(g, sk);   // Ableton Link: when, and where in the bar
     if (sk >= 0) {
         if (E.wasLiveOnly) { g->liveOnly = false; E.wasLiveOnly = false; g->clearDelays(); }   // task NB, live notes
         E.liveStopped = false; E.lvHead = false; BRG.cut.store(true, std::memory_order_relaxed);
@@ -335,7 +348,7 @@ static void renderProject(float* L, float* R, int frames) {
         if (E.playing.load(std::memory_order_relaxed)) { const long long ago = E.qFill - E.qRead + 1; PWK.at(i, E.lvDev.loop ? E.lvDev.placeAgo(ago) : E.playFrame.load(std::memory_order_relaxed) - ago); }   // task PW 5
         NPB.put(i, E.qRead - 1, E.fade > 0 ? (float)E.fade / FADE : 1.f);   // the buses beside left and right (np_buses.h)
         if (E.fade > 0) { const float k = (float)E.fade / FADE; a *= k; b *= k; E.fade--; }
-        L[i] = a; R[i] = b;
+        L[i] = a; R[i] = b; E.madeN++;
     }
 }
 
@@ -352,6 +365,7 @@ static void render(void*, float** out, int, int frames) {
         src = E.source.load(); E.inSpin.store(0);
         if (src == 4) E.stWaits++; else if (!BRG.open.load()) E.stGaps++;
     }
+    const bool link = src == 4 && linkBegin(frames);   // Ableton Link (parts/link.inc): a relaxed load when it is off
     if (src == 1) {
         double inc = 440.0 / E.rate.load();
         for (int i = 0; i < frames; i++) { float v = (float)(std::sin(E.tonePhase * 6.283185307179586) * 0.1); out[0][i] = v; out[1][i] = v; E.tonePhase += inc; if (E.tonePhase >= 1) E.tonePhase -= 1; }
@@ -366,14 +380,15 @@ static void render(void*, float** out, int, int frames) {
         memset(out[0], 0, sizeof(float) * frames); memset(out[1], 0, sizeof(float) * frames);
     } else if (src == 4 && restStays(frames)) {   // Energy saver: silence, and nothing below has anything to do
         memset(out[0], 0, sizeof(float) * frames); memset(out[1], 0, sizeof(float) * frames);
+        if (link) LNK.end(false);
         E.inRender.store(0);
         E.cbOutNs.store(steadyNs(), std::memory_order_relaxed); E.cbInNs.store(0, std::memory_order_relaxed);
         return;
     } else if (src == 4) {
         E.startOff = -1;
         const auto t0 = std::chrono::steady_clock::now(); const uint64_t pa0 = E.parApplied.load(std::memory_order_relaxed), as0 = E.autoSets.load(std::memory_order_relaxed), lv0 = E.liveApplied.load(std::memory_order_relaxed);
-        BusGraph* const sg = E.graph; NPB.begin(sg, E.loads, frames);   // a track or group to speakers of its own (np_buses.h)
-        renderProject(out[0], out[1], frames);
+        BusGraph* const sg = E.graph; NPB.begin(sg, E.loads, frames + (link ? LINK_MOST : 0));   // a track or group to speakers of its own (np_buses.h)
+        if (link) linkRender(sg, out, frames); else renderProject(out[0], out[1], frames);
         NPB.end(sg);
         slowNote(t0, frames, pa0, as0, lv0);
     } else { memset(out[0], 0, sizeof(float) * frames); memset(out[1], 0, sizeof(float) * frames); }
@@ -437,6 +452,7 @@ static void render(void*, float** out, int, int frames) {
         NPX.out(out[0], out[1], frames, E.cbInNs.load(std::memory_order_relaxed));
         NPK.run(out[0], out[1], frames, rate, src == 4 ? NPB.done(NPO.now.load(std::memory_order_relaxed)) : nullptr);   // other sound cards beside this one, speakers, buses (np_cards.h)
     }
+    if (link) LNK.end(E.playing.load(std::memory_order_relaxed));
     if (RST.want.load(std::memory_order_relaxed)) restCount(frames, pk < 1e-7f);   // (what the lines above add keeps it awake by itself)
     else RST.quiet = 0;
     E.inRender.store(0);

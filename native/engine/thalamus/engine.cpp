@@ -713,11 +713,17 @@ using namespace al;
 #include "parts/values.inc"
 #include "parts/clips_live.inc"
 static double framesPerBeat();
+#include "../mix/np_link.h"   // Ableton Link
+al::link::Sync& linkSync() { static al::link::Sync s; return s; }   // the network's half (thalamus/link.cpp) finds it here
+static al::link::Sync& LNK = linkSync();
+void (*gLinkEnd)() = nullptr;                  // set by it once Link was used: ends its threads
 #include "parts/live.inc"
 #include "parts/bridge.inc"
 #include "parts/difference.inc"
 #include "parts/levels.inc"
 #include "parts/rest.inc"
+static void renderProject(float* L, float* R, int frames);
+#include "parts/link.inc"
 #include "parts/render.inc"
 #include "parts/meters.inc"
 #include "parts/twobuf.inc"
@@ -841,7 +847,7 @@ bool pingLine(const std::string& line) {
     double v = 0; std::string e; if (m.has("req") && numArg(m, "req", -9007199254740991.0, 9007199254740991.0, false, v, e)) rq = ",\"req\":" + jnum(v);
     ::say(pingJson(rq)); return true;
 }
-void shutdown() { shutdownEngine(); }
+void shutdown() { shutdownEngine(); if (gLinkEnd) gLinkEnd(); }
 int selftest() { return ::selftest(); }
 std::string devicesLine() {
 #ifdef __APPLE__

@@ -204,6 +204,7 @@ struct Eng {
     std::atomic<bool> tbDrain{false}, tbDrainIdle{false}; std::atomic<uint64_t> tbDrains{0};
     std::atomic<double> tbAheadMs{40}; std::atomic<int> tbD{8}; int tbK = 0; int tbNodes = 0;
     int tbDSet = 8, tbNeed = 2;   // task SPB: the depth aheadMs asks for; the quanta one device callback takes (device's thread, hvoArm)
+    int madeN = 0;   // device's thread: samples of the song this callback made
     int startOff = -1; long long startFrame = 0;   // task SPB, device's thread: the queue filled inside this block: the graph frame at that sample (MIDI clock)
     // Live with parts (parts/live.inc). lvCfg: what the app asked for, under lvM; each audio thread has its own copy. lvDev: the clock as
     // the device's thread stands (lvStart: where the playback path begins); lvH*: the held tracks' rounds by node; lvPub: for the screen
