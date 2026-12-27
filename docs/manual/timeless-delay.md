@@ -47,6 +47,8 @@ Tips:
 - **Low cut** (`20 Hz` to `2000 Hz`, default `180 Hz`): high-pass filter inside the feedback loop. Each repeat loses a little more bass, keeping kicks and sub-bass uncluttered (`250–500 Hz` works well for vocals, leads, and stabs).
 - **High cut** (`800 Hz` to `20000 Hz`, default `4500 Hz`): low-pass filter inside the feedback loop. Each repeat grows darker than the one before (`2000–4500 Hz` for warm dub/tape; `8000–14000 Hz` for bright clean echoes).
 - **Tape** (`0%` to `100%`, default `0%`): warm magnetic-tape stage inside the feedback loop. Adds soft, slightly lopsided saturation (at unity gain so it never makes Feedback run away), a `20 Hz` DC blocker, and a gentle high-frequency roll-off (down to `6.4 kHz` at `100%`) on every bounce.
+- **Swing** (`-100%` to `100%`, default `0%`): every second echo comes later (`+`), up to a triplet, or earlier (`-`).
+- **Lean** (`-100%` to `100%`, default `0%`): all echoes come later (`+`, laid back) or earlier (`-`, pushing) by the same time, up to a quarter of a beat. The echoes stay in step with the song, however many there are.
 - **Diffusion** (`0%` to `100%`, default `0%`): four staggered stereo allpass diffusers inside the feedback loop. At `0%` (bypassed) echoes stay crisp and rhythmic; at `25–50%` attacks soften; at `65–100%` repeats melt into a lush reverb-like cloud.
 - **Duck** (`0%` to `100%`, default `0%`): lowers the wet echoes automatically while the dry sound plays (`3 ms` attack, `250 ms` release), letting repeats swell back cleanly in the rests. Bypassed at `0%`.
 - **Gain** (`−24 dB` to `+24 dB`, default `0 dB`, vertical bar on the far right): final output trim for the whole device. Double-click to reset to `0 dB`.

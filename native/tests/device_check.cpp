@@ -106,6 +106,31 @@ static void choices() {
         check(std::string("No click when a choice changes: ") + t.type + " (dB, highs)", v < std::max(-46., still + 6), v);
     }
 }
+// Swing and Lean of the simple echoes: 1/8 at 120 is 250 ms, Swing 60 % moves every second echo by 50 ms, Lean 40 % all by 50 ms
+static void groove() {
+    const Sound hit = make(4, [](double t) { return std::fabs(t - 1) < 1e-9 ? .5 : 0; }), tone = make(3, [](double t) { const double in = std::min(1., t / .2); return .3 * in * in * (3 - 2 * in) * std::sin(6.283185307179586 * 110 * t); });   // it fades in: a hard start would tick in every echo
+    for (const char* d : {"delay", "tdelay"}) for (int ping : {0, 1}) {
+        const std::string base = std::string("{\"sync\":\"1/8\",\"feedback\":70,\"mix\":100,\"lowcut\":20,\"highcut\":20000,\"drive\":0,\"wow\":0,\"width\":0,\"ping\":") + (ping ? "true" : "false");
+        const std::string name = std::string(d) + (ping ? ", Ping-pong" : ""); const Sound plain = run(d, base + "}", hit);
+        for (int swing : {0, 60, -60}) for (int lean : {0, 40, -40}) {
+            if (!swing && !lean) continue;
+            const Sound o = run(d, base + ",\"swing\":" + std::to_string(swing) + ",\"lean\":" + std::to_string(lean) + "}", hit); double late = 0, loud = 0;
+            for (int k = 1; k <= 8; k++) {
+                const bool even = k % 2 == 0; const double t0 = 1 + .25 * k, t = t0 + (even ? swing / 60. * .05 : 0) + lean / 40. * .05;
+                const auto &x = ping && even ? o.r : o.l, &y = ping && even ? plain.r : plain.l;
+                late = std::max(late, std::fabs(where(x, t - .02, t + .02, t) - where(y, t0 - .02, t0 + .02, t0))); loud = std::max(loud, std::fabs(dB(top(x, t - .02, t + .02) / top(y, t0 - .02, t0 + .02))));
+            }
+            check(name + ": Swing " + std::to_string(swing) + ", Lean " + std::to_string(lean) + ": eight echoes in place (frames)", late < .5, late);
+            check(name + ": ... as loud as without (dB)", loud < .1, loud);
+        }
+        const std::string b0 = base.substr(0, base.find("\"highcut\":20000")) + "\"highcut\":6000" + base.substr(base.find("\"highcut\":20000") + 15);
+        for (const char* s : {",\"swing\":70", ",\"lean\":-60", ",\"swing\":-50,\"lean\":80"}) {
+            const double still = std::max(hiss(run(d, b0 + "}", tone).l, .8, 2.6), hiss(run(d, b0 + s + "}", tone).l, .8, 2.6));   // Drive bends the tone, so its own highs count
+            const double on = hiss(run(d, b0 + "}", tone, std::string("{") + (s + 1) + "}", (size_t)SR).l, .99, 1.6), off = hiss(run(d, b0 + s + "}", tone, "{\"swing\":0,\"lean\":0}", (size_t)SR).l, .99, 1.6);
+            check(name + ": no click, " + (s + 1) + " on and off (dB, highs)", dB(std::max(on, off)) < std::max(-60., dB(still) + 6), dB(std::max(on, off)));
+        }
+    }
+}
 // how strong one frequency is between two times (dB, 0 = a sine that fills the scale)
 static double tone(const std::vector<float>& x, double f, double a, double b) {
     double c = 0, s = 0, w = 0;
@@ -156,7 +181,7 @@ static void detectors() {
 
 int main() {
     registerCoreDevices();
-    timeless(); sidechain(); proEq(); choices(); modulation(); detectors(); silence();
+    timeless(); groove(); sidechain(); proEq(); choices(); modulation(); detectors(); silence();
     printf("device_check: %d of %d passed\n", total - fails, total);
     return fails ? 1 : 0;
 }

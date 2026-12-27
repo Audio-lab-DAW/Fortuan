@@ -41,6 +41,8 @@ Tips:
 - **Mix** (`0%` to `100%`, default `25%`): level of the wet echoes added on top of the dry signal.
 - **Low cut** (`20 Hz` to `2000 Hz`, default `150 Hz`): high-pass filter inside the feedback loop. Raise it (`250–500 Hz`) so echoes stay light and never muddy the kick or bass.
 - **High cut** (`1000 Hz` to `20000 Hz`, default `7000 Hz`): low-pass filter inside the feedback loop. Lower it (`2500–5000 Hz`) so each repeat grows progressively warmer and darker, like tape or analogue delay.
+- **Swing** (`-100%` to `100%`, default `0%`): every second echo comes later (`+`), up to a triplet, or earlier (`-`).
+- **Lean** (`-100%` to `100%`, default `0%`): all echoes come later (`+`, laid back) or earlier (`-`, pushing) by the same time, up to a quarter of a beat. The echoes stay in step with the song, however many there are.
 - **Diffusion** (`0%` to `100%`, default `0%`): feeds each repeat through four staggered stereo allpass diffusers inside the feedback loop. At `0%` (bypassed) repeats stay sharp and rhythmic; at `25–50%` edges soften gently; at `65–100%` echoes blur together into a lush reverb-like cloud.
 - **Duck** (`0%` to `100%`, default `0%`): lowers the wet echoes automatically whenever the dry sound plays (`3 ms` attack, `250 ms` release), letting them swell back in the rests. At `0%` it is completely bypassed.
 - **Gain** (`−24 dB` to `+24 dB`, default `0 dB`, vertical bar on the far right): final output trim for the whole device (dry + wet). Double-click to reset to `0 dB`.
