@@ -62,7 +62,7 @@ func number(_ seal: String) -> String { seal.isEmpty ? "" : String(SHA256.hash(d
 /// The place as it is now, only if it is still what the person saw.
 func confirmed(_ kinds: [Kind], _ target: String, _ size: Int64, _ plan: String) throws -> (Inventory, Place) {
   let (inv, only) = try disks()
-  guard let p = places(inv, only: only).first(where: { kinds.contains($0.kind) && $0.target == target }) else { throw Reason(stringLiteral: "This place is not there any more. Nothing was changed.") }
+  guard let p = places(inv, only: only, downloaded: true).first(where: { kinds.contains($0.kind) && $0.target == target }) else { throw Reason(stringLiteral: "This place is not there any more. Nothing was changed.") }
   if let no = p.no { throw Reason(stringLiteral: no) }
   let now = number(seal(inv, p, size: size))
   guard !now.isEmpty, now == plan else { throw Reason(stringLiteral: "The disk has changed since you chose it. Nothing was changed.") }
@@ -135,13 +135,14 @@ do {
     guard let after = after else { throw Reason(stringLiteral: "macOS was asked to make room, but does not show its disks now. Restart the Mac and look in Disk Utility.") }
     // an error at the very end, with every part there and nothing else changed, is no reason to stop
     if du.terminationStatus != 0 && !bad.isEmpty {
-      let same = after.disk(p.target)?.parts == before.disk(p.target)?.parts
+      let box = { (i: Inventory) in i.containers.first { $0.id == i.bootContainer }?.size }
+      let same = after.disk(p.target)?.parts == before.disk(p.target)?.parts && box(after) == box(before)
       let why = words.split(separator: "\n").last(where: { $0.contains("rror") }).map(String.init) ?? "Error \(du.terminationStatus)"
-      throw Reason(stringLiteral: "macOS could not make room. \(same ? "The disk is as it was." : "It stopped halfway. " + giveBack(before: before, after: after, p) + ".") \(why)")
+      throw Reason(stringLiteral: "macOS could not make room. \(same ? "The disk is as it was. \(why)" : "It stopped halfway. \(why) " + giveBack(before: before, after: after, p))")
     }
     if !bad.isEmpty { throw Reason(stringLiteral: "Not as planned: " + bad.joined(separator: " ") + " " + giveBack(before: before, after: after, p)) }
     guard let made = after.disk(p.target).flatMap(madeParts) else { throw Reason(stringLiteral: "The new parts are not as planned.") }
-    do { try fill(made.start, own: made.own, with: files) } catch { throw Reason(stringLiteral: "The room is there, but the files are not in it yet: \((error as? Reason)?.text ?? error.localizedDescription) Choose Room for Fortuan to go on.") }
+    do { try fill(made.start, own: made.own, with: files) } catch { throw Reason(stringLiteral: "The room is there, but putting the files in did not finish: \((error as? Reason)?.text ?? error.localizedDescription) Choose Room for Fortuan to go on.") }
     say("DONE", 1)
 
   case "fill" where a.count == 5:

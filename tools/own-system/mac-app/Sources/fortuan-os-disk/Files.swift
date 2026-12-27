@@ -33,56 +33,78 @@ func unpacked(_ zip: URL, sha: String) throws -> Files {
 }
 
 /// Opens a part in a folder that only root can enter, so no other program can put a link or a file of its own in the way.
-private func opened(_ p: Part) throws -> String {
+/// `force`: macOS may be made to let go of it; only once nobody else's files can be in it. `look`: nothing is written to it.
+private func opened(_ p: Part, force: Bool, look: Bool = false) throws -> String {
   let room = statusFolder + "/private", at = room + "/" + p.id
   try? FileManager.default.createDirectory(atPath: room, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700, .ownerAccountID: 0])
   var st = stat()
   guard lstat(room, &st) == 0, st.st_mode & S_IFMT == S_IFDIR, st.st_uid == 0, st.st_mode & 0o077 == 0 else { throw Reason("Install the Fortuan OS app again.") }
   for turn in 0..<5 {
-    if turn > 0 { sleep(1) }
-    // Apple's mount with the driver in the kernel. Not "diskutil mount": from macOS 15 on that takes a newer driver outside the
+    guard shut(p, force: force) else { throw Reason(stringLiteral: "Something in the part \(p.name) is open. Close it and try again.") }
+    // a copy that was cut off can leave a mark that keeps the part from being opened; this one is Fortuan's own
+    if turn > 0 { sleep(1); if !look { _ = did("/sbin/fsck_msdos", ["-y", "/dev/r" + p.id]) } }
+    // Apple's mount with the driver in the kernel. Not "diskutil mount": from macOS 13 on that takes a newer driver outside the
     // kernel, which gave up on a sound new part on GitHub's Mac (it reads the whole FAT first and stops after 20 seconds).
-    guard shut(p), mkdir(at, 0o700) == 0 || errno == EEXIST, did("/sbin/mount", ["-t", "msdos", "-o", "nobrowse,nosuid,nodev,noexec", "/dev/" + p.id, at]), places(p) == [at] else { continue }
+    guard mkdir(at, 0o700) == 0 || errno == EEXIST, did("/sbin/mount", ["-t", "msdos", "-o", (look ? "rdonly," : "") + "nobrowse,nosuid,nodev,noexec", "/dev/" + p.id, at]), places(p) == [at] else { continue }
     guard let d = ask("/usr/sbin/diskutil", ["info", "-plist", p.id]), let i = (try? PropertyListSerialization.propertyList(from: d, options: [], format: nil)) as? [String: Any],
           (i["VolumeName"] as? String)?.uppercased() == p.name.uppercased(), i["DiskUUID"] as? String == p.uuid else { throw Reason("The new part is not the one that was made.") }
     return at
   }
   throw Reason("macOS does not open the new part.")
 }
-/// Where the part is mounted now, asked from the kernel.
+/// Where the part is mounted now, asked from the kernel. macOS 13's own driver writes "msdos://disk0s4/NAME" where others write "/dev/disk0s4".
 private func places(_ p: Part) -> [String] {
   var list: UnsafeMutablePointer<statfs>?
   let n = getmntinfo(&list, MNT_NOWAIT)
   func text<T>(_ t: T) -> String { withUnsafeBytes(of: t) { String(decoding: $0.prefix(while: { $0 != 0 }), as: UTF8.self) } }
-  return (0..<Int(max(0, n))).compactMap { i in list.map { $0[i] } }.filter { text($0.f_mntfromname) == "/dev/" + p.id }.map { text($0.f_mntonname) }
+  return (0..<Int(max(0, n))).compactMap { i in list.map { $0[i] } }.filter { let from = text($0.f_mntfromname); return from == "/dev/" + p.id || from.contains("://" + p.id + "/") }.map { text($0.f_mntonname) }
 }
-/// Spotlight or the Finder can hold a new part for a moment. By force only after everything is written.
-private func shut(_ p: Part) -> Bool {
+/// The kernel and diskutil both have to say that it is mounted nowhere: two drivers on one part would damage it.
+private func isShut(_ p: Part) -> Bool {
+  guard places(p).isEmpty, let d = ask("/usr/sbin/diskutil", ["info", "-plist", p.id]), let i = (try? PropertyListSerialization.propertyList(from: d, options: [], format: nil)) as? [String: Any] else { return false }
+  return (i["MountPoint"] as? String ?? "").isEmpty
+}
+/// Spotlight or the Finder can hold a new part for a moment.
+private func shut(_ p: Part, force: Bool) -> Bool {
   sync()
-  for turn in 0..<9 where !places(p).isEmpty {
+  for turn in 0..<9 {
+    if isShut(p) { return true }
     if turn > 0 { sleep(1) }
-    _ = did("/usr/sbin/diskutil", ["unmount"] + (turn == 8 ? ["force"] : []) + [p.id])
+    _ = did("/usr/sbin/diskutil", ["unmount"] + (force && turn == 8 ? ["force"] : []) + [p.id])
   }
-  return places(p).isEmpty
+  return isShut(p)
+}
+/// The folder a part was opened in goes again. If the part was pulled away while files were copied, the rest of them lie in the
+/// folder itself, on macOS's disk: they go too, but only when the folder is surely no part any more.
+private func cleared(_ p: Part) {
+  let room = statusFolder + "/private", at = room + "/" + p.id
+  var a = stat(), b = stat()
+  guard isShut(p), lstat(room, &a) == 0, lstat(at, &b) == 0, b.st_mode & S_IFMT == S_IFDIR, a.st_dev == b.st_dev else { return }
+  try? FileManager.default.removeItem(atPath: at)
 }
 
 func fill(_ start: Part, own: Part, with files: Files) throws {
-  defer { _ = shut(start); _ = shut(own); for p in [start, own] { rmdir(statusFolder + "/private/" + p.id) } }  // rmdir: only ever an empty folder
+  var show = false, mineNow = false  // mineNow: the small part has been opened, so only our files are in it
+  defer {
+    _ = shut(start, force: mineNow); _ = shut(own, force: false); cleared(start); cleared(own)
+    if show { _ = did("/usr/sbin/diskutil", ["mount", own.id]) }  // back in the Finder, to move the files away
+  }
 
   // Fortuan OS moves in only where nothing is; what macOS leaves in every part by itself does not count
-  let mine = try opened(own)
+  let mine = try opened(own, force: false, look: true)
   let macs: Set = [".fseventsd", ".Spotlight-V100", ".Trashes", ".TemporaryItems", ".DS_Store", ".DocumentRevisions-V100", ".com.apple.timemachine.donotpresent"]
   let there = try FileManager.default.contentsOfDirectory(atPath: mine).filter { !macs.contains($0) && !$0.hasPrefix("._") }
-  guard there.isEmpty else { throw Reason(stringLiteral: "There are files in the part \(own.name), such as \(there[0]). Move them away first.") }
+  guard there.isEmpty else { show = true; throw Reason(stringLiteral: "There are files in the part \(own.name), such as \(there[0]). Move them away first.") }
 
   say("Copying Fortuan OS", 0.7)
-  var at = try opened(start)
+  var at = try opened(start, force: false)
+  mineNow = true
   let first = "/fortuan/first.txt"
   unlink(at + first)
   guard did("/usr/bin/ditto", ["--norsrc", "--noextattr", "--noqtn", "--noacl", files.folder, at]), places(start) == [at] else { throw Reason("Copying stopped.") }
   // out and in again: what is compared then comes from the disk, not from memory
   say("Checking every file", 0.85)
-  at = try opened(start)
+  at = try opened(start, force: true)
   for name in try FileManager.default.subpathsOfDirectory(atPath: files.folder) {
     let from = files.folder + "/" + name
     var folder: ObjCBool = false
@@ -95,6 +117,6 @@ func fill(_ start: Part, own: Part, with files: Files) throws {
   guard f >= 0 else { throw Reason("The last file could not be written.") }
   let n = line.withCString { write(f, $0, strlen($0)) }
   guard fsync(f) == 0, close(f) == 0, n == line.utf8.count else { throw Reason("The last file could not be written.") }
-  at = try opened(start)
+  at = try opened(start, force: true)
   guard try String(contentsOfFile: at + first, encoding: .utf8) == line else { throw Reason("The last file was not written right.") }
 }

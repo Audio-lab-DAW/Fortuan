@@ -219,7 +219,7 @@ final class Work: NSObject, ObservableObject, URLSessionDownloadDelegate {
       DispatchQueue.main.async {
         self.timer?.invalidate()
         if code == 0 { self.part = 1; self.page = .done; self.forget() }
-        else if words.contains("-128") { self.page = .ready }  // Cancel in the password window
+        else if words.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("(-128)") { self.page = .ready }  // Cancel in the password window
         else { self.forget(); self.fail(Work.plain(words)) }
       }
     }

@@ -28,7 +28,7 @@ struct Row: View {
         Image(systemName: icon).font(.system(size: 18)).foregroundColor(.white).frame(width: 36, height: 36).background(RoundedRectangle(cornerRadius: 8).fill(tint))
         VStack(alignment: .leading, spacing: 2) {
           Text(place.name).font(.system(size: 13, weight: .semibold)).foregroundColor(grey(0xe4e4e6)).lineLimit(1)
-          Text(place.no ?? place.note).font(.system(size: 12)).foregroundColor(grey(0xacacae)).fixedSize(horizontal: false, vertical: true)
+          Text(place.no.map { $0.contains(backWords) ? "Not free now. See below." : $0 } ?? place.note).font(.system(size: 12)).foregroundColor(grey(0xacacae)).fixedSize(horizontal: false, vertical: true)
         }
         Spacer(minLength: 0)
         if on { Image(systemName: "checkmark.circle.fill").foregroundColor(accent).font(.system(size: 17)) }
@@ -69,7 +69,7 @@ struct Window: View {
   }
 
   func title(_ s: String) -> some View { Text(s).font(.system(size: 22, weight: .bold)).foregroundColor(grey(0xe4e4e6)).padding(.bottom, 10) }
-  func words(_ s: String) -> some View { Text(s).font(.system(size: 13)).foregroundColor(grey(0xacacae)).fixedSize(horizontal: false, vertical: true).padding(.bottom, 8) }
+  func words(_ s: String) -> some View { Text(s).font(.system(size: 13)).foregroundColor(grey(0xacacae)).fixedSize(horizontal: false, vertical: true).textSelection(.enabled).padding(.bottom, 8) }
   func line(_ s: String, _ fine: Bool) -> some View {
     HStack(alignment: .firstTextBaseline, spacing: 9) {
       Image(systemName: fine ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").foregroundColor(fine ? .green : .orange)
@@ -98,6 +98,7 @@ struct Window: View {
       VStack(alignment: .leading, spacing: 8) {
         title("Where should Fortuan OS go?")
         ForEach(w.places, id: \.target) { p in Row(place: p, on: w.chosen == p) { w.choose(p) } }
+        ForEach(w.places.compactMap { $0.no }.filter { $0.contains(backWords) }, id: \.self) { words($0) }  // to be copied, not typed
         if w.places.count == 1 { words("Plug in a USB stick or an outside disk to see it here.") }
       }
     case .room:

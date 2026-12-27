@@ -150,7 +150,7 @@ func writeImage(_ image: URL, sha: String, to id: String, size: Int64, check: ()
   let (count, block) = try disk.blocks()
   guard same(), count * block == size else { throw Reason(stringLiteral: "This is another disk now." + untouched) }
   guard block == 512 else { throw Reason(stringLiteral: "The MacBook cannot start from this disk (blocks of \(block) bytes)." + untouched) }
-  try disk.flush()  // a disk that cannot do this says so while everything is still on it
+  do { try disk.flush() } catch { throw Reason(stringLiteral: "This disk does not confirm what is written to it. Take another one." + untouched) }
 
   // the raw disk wants whole blocks, 4096 at most
   func whole(_ n: Int) -> Int { (n + 4095) / 4096 * 4096 }

@@ -69,7 +69,8 @@ public struct Reason: Error, Equatable, ExpressibleByStringLiteral {
 private func isFortuan(_ p: Part) -> Bool { [partName, "FORTUAN-START", startName, swapName].contains(p.name.uppercased()) }
 private func isWindows(_ p: Part) -> Bool { !isFortuan(p) && (p.content == "Microsoft Basic Data" || p.content.hasPrefix("Windows")) }
 
-public func places(_ inv: Inventory, only: String? = nil) -> [Place] {
+/// `downloaded`: the files for Fortuan OS are on the disk already, so no room has to be kept for them any more.
+public func places(_ inv: Inventory, only: String? = nil, downloaded: Bool = false) -> [Place] {
   var out: [Place] = []
 
   // 1. beside macOS
@@ -84,12 +85,13 @@ public func places(_ inv: Inventory, only: String? = nil) -> [Place] {
     beside.most = max(0, beside.limit - onTheWay)
     beside.note = "New part, up to \(gb(beside.most))"
     let ours = d.parts.filter(isFortuan)
-    if d.parts.contains(where: isWindows) { beside.no = "Windows is on this disk (Boot Camp)." }
-    else if !ours.isEmpty { beside.no = madeParts(d) != nil || ours.contains(where: { $0.name.uppercased() == partName }) ? "Fortuan has its room already." : "Making room stopped halfway. " + giveBack(ours, part) }
+    if d.parts.contains(where: { isWindows($0) && $0.name.isEmpty }) { beside.no = "There is a part without a name on this disk. Look at it in Disk Utility." }
+    else if d.parts.contains(where: isWindows) { beside.no = "Windows is on this disk (Boot Camp)." }
+    else if !ours.isEmpty { beside.no = madeParts(d) != nil || ours.contains(where: { $0.name.uppercased() == partName }) ? "Fortuan has its room already." : "The room for Fortuan is not whole. " + giveBack(ours, part) }
     else if d.parts.last(where: { $0.content == "Apple_APFS" })?.id != part.id { beside.no = "This disk is divided in a way the app does not know." }
     else if d.size - d.parts.reduce(0, { $0 + $1.size }) > gigabyte { beside.no = "There is unused room beside macOS. " + giveBack([], part) }
     else if inv.bootMinimum == nil { beside.no = "macOS does not say how much room it can give." }
-    else if beside.most < leastRoom { beside.no = "Not enough room: \(gb(leastRoom + macKeeps + onTheWay)) have to be free." }
+    else if (downloaded ? beside.limit : beside.most) < leastRoom { beside.no = "Not enough room: \(gb(leastRoom + macKeeps + onTheWay)) have to be free." }
     else if let c = insideChecks(inv).first { beside.no = c }
 
     // 2. room that was made before. Only the files for the start are missing, or put there once more; without the small part
@@ -158,14 +160,15 @@ public func newParts(_ size: Int64) -> [(name: String, format: String, size: Int
   return [(startName, "FAT32", startSize), (partName, "FAT32", size - startSize - swap)] + (swap > 0 ? [(swapName, "ExFAT", swap)] : [])
 }
 
+public let backWords = "To give it back, in Terminal: "
 /// How the room goes back to macOS, for someone in Terminal: first the parts that Fortuan made, then macOS's own takes it all.
 public func giveBack(_ parts: [Part], _ mac: Part) -> String {
-  "To give it back, in Terminal: " + (parts.map { "sudo diskutil eraseVolume free free \($0.id)" } + ["sudo diskutil apfs resizeContainer \(mac.id) 0"]).joined(separator: " && ")
+  (parts.isEmpty ? "" : "What is in \(parts.map { $0.name.isEmpty ? $0.id : $0.name }.joined(separator: ", ")) gets erased then: copy what you want to keep first. ") + backWords + (parts.map { "sudo diskutil eraseVolume free free \($0.id)" } + ["sudo diskutil apfs resizeContainer \(mac.id) 0"]).joined(separator: " && ")
 }
-/// The same after `beside` stopped: only parts that were not there before.
+/// The same after `beside` stopped: only parts that were not there before, also one that did not get its name yet.
 public func giveBack(before: Inventory, after: Inventory, _ p: Place) -> String {
   guard let a = before.disk(p.target), let b = after.disk(p.target), case .success(let (_, _, part)) = insideDisk(before) else { return "" }
-  return giveBack(b.parts.filter { n in !a.parts.contains { $0.uuid == n.uuid } && isFortuan(n) }, part)
+  return giveBack(b.parts.filter { n in !a.parts.contains { $0.uuid == n.uuid } }, part)
 }
 
 /// Apple's own call that makes room: the container gets smaller, and the new empty parts take what came free.

@@ -37,6 +37,9 @@ final class PlacesTests: XCTestCase {
     var i = macbook(); i.bootMinimum = 480 * gigabyte
     XCTAssertEqual(beside(i).most, 15 * gigabyte)
     i.bootMinimum = 490 * gigabyte; XCTAssertNotNil(beside(i).no)
+    i.bootMinimum = 487 * gigabyte; XCTAssertNotNil(beside(i).no)  // 12 to 13 GB to give: enough once the download is on the disk
+    XCTAssertNotNil(places(i, downloaded: true)[0].no)
+    i.bootMinimum = 484 * gigabyte; XCTAssertNotNil(beside(i).no); XCTAssertNil(places(i, downloaded: true)[0].no)
     i.bootMinimum = nil; XCTAssertNotNil(beside(i).no)
     i = macbook(); i.containers[0].free = 36 * gigabyte; XCTAssertNotNil(beside(i).no)
   }
@@ -123,7 +126,11 @@ final class PlacesTests: XCTestCase {
     check("another macOS") { $0.containers.append(box([Volume(id: "disk6s1", name: "Mac", roles: ["System"], used: 0)])) }
     do {  // stopped halfway: the way back is said
       var i = macbook(); i.disks[0].parts.append(Part(id: "disk0s3", content: "Microsoft Basic Data", name: "FORTUANMAC", size: 2 * gigabyte, uuid: "S"))
-      XCTAssertEqual(beside(i).no, "Making room stopped halfway. To give it back, in Terminal: sudo diskutil eraseVolume free free disk0s3 && sudo diskutil apfs resizeContainer disk0s2 0")
+      XCTAssertEqual(beside(i).no, "The room for Fortuan is not whole. What is in FORTUANMAC gets erased then: copy what you want to keep first. To give it back, in Terminal: sudo diskutil eraseVolume free free disk0s3 && sudo diskutil apfs resizeContainer disk0s2 0")
+      // one that did not get its name yet goes back too, and never one that was there before
+      let was = macbook(), at = beside(was); i.disks[0].parts.append(Part(id: "disk0s4", content: "Microsoft Basic Data", name: "", size: 9 * gigabyte, uuid: "N"))
+      XCTAssertEqual(beside(i).no, "There is a part without a name on this disk. Look at it in Disk Utility.")
+      XCTAssertTrue(giveBack(before: was, after: i, at).hasSuffix("in Terminal: sudo diskutil eraseVolume free free disk0s3 && sudo diskutil eraseVolume free free disk0s4 && sudo diskutil apfs resizeContainer disk0s2 0"))
       // a volume that came later is not what the person agreed to lose
       i = macbook(); i.disks.append(usb(parts: [Part(id: "disk4s1", content: "Apple_APFS", name: "", size: 31 * gigabyte, uuid: "P")])); i.containers.append(box([Volume(id: "disk6s1", name: "A", roles: [], used: 0)]))
       let one = places(i)[1], s = seal(i, one, size: 0); XCTAssertNil(one.no); XCTAssertEqual(one.loses, ["A"])
