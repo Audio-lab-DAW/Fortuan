@@ -221,6 +221,8 @@ final class PlacesTests: XCTestCase {
     i = livedIn(); i.disks[0].isFailing = true; XCTAssertNil(remove(i))
     // stopped after all parts were gone: only the room is left
     i = livedIn(); i.disks[0].parts.removeLast(3); XCTAssertNil(remove(i)?.no); XCTAssertEqual(remove(i)?.loses, []); XCTAssertEqual(remove(i)?.name, "Unused room beside macOS")
+    // or the list of parts was changed and macOS did not grow into it
+    i = macbook(); i.containers[0].size -= 64 * gigabyte; XCTAssertNil(remove(i)?.no); XCTAssertEqual(remove(i)?.note, "Gives 64 GB back to macOS")
     // the plan sees another name in the list of parts
     i = livedIn(); let one = remove(i)!, was = seal(i, one, size: 0); i.disks[0].parts[2].label = "x"; XCTAssertNotEqual(was, seal(i, one, size: 0))
   }
@@ -236,6 +238,7 @@ final class PlacesTests: XCTestCase {
     XCTAssertNotEqual(removeProblems(before: b, after: macbook(), p, grown: false), [])  // not before its time
     i = macbook(); i.disks[0].parts.remove(at: 0); XCTAssertNotEqual(removeProblems(before: b, after: i, p, grown: true), [])
     i = macbook(); i.containers[0].volumes.removeLast(); XCTAssertNotEqual(removeProblems(before: b, after: i, p, grown: true), [])
+    i = macbook(); i.containers[0].size -= 64 * gigabyte; XCTAssertEqual(removeProblems(before: b, after: i, p, grown: true), ["macOS did not take all of the room."])
     i = macbook(); i.disks[0].plugged = 9; XCTAssertNotEqual(removeProblems(before: b, after: i, p, grown: true), [])
   }
 }

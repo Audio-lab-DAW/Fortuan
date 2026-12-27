@@ -148,13 +148,14 @@ public func places(_ inv: Inventory, only: String? = nil, downloaded: Bool = fal
 /// Taking Fortuan OS off the inside disk again. A part is Fortuan's only when its kind and its name both say so; one part
 /// beside macOS that is neither macOS's nor Fortuan's, and nothing is offered but the reason.
 private func removal(_ inv: Inventory) -> Place? {
-  guard case .success(let (d, _, mac)) = insideDisk(inv, movedIn: true) else { return nil }
-  let ours = fortuanParts(d), left = d.size - d.parts.reduce(0) { $0 + $1.size }
+  guard case .success(let (d, box, mac)) = insideDisk(inv, movedIn: true) else { return nil }
+  // free beside macOS, or in macOS's own part but not taken by it yet
+  let ours = fortuanParts(d), left = max(0, d.size - d.parts.reduce(0) { $0 + $1.size }) + max(0, mac.size - box.size)
   guard !ours.isEmpty || left > gigabyte else { return nil }
-  var it = Place(kind: .remove, target: d.id, name: ours.isEmpty ? "Unused room beside macOS" : "Remove Fortuan OS", note: "Gives \(gb(ours.reduce(0) { $0 + $1.size } + max(0, left))) back to macOS", no: nil)
+  var it = Place(kind: .remove, target: d.id, name: ours.isEmpty ? "Unused room beside macOS" : "Remove Fortuan OS", note: "Gives \(gb(ours.reduce(0) { $0 + $1.size } + left)) back to macOS", no: nil)
   it.loses = ours.map { p in p.content.hasPrefix("Linux") ? "Fortuan OS with its songs and settings" : p.name.uppercased() == swapName ? "the shared folder FORTUANSWAP" : p.name.isEmpty ? p.label : p.name }
   let others = d.parts.dropFirst().filter { p in p.id != mac.id && !ours.contains(p) }
-  if let o = others.first { it.no = "There is another part on this disk, \(o.name.isEmpty ? o.id : o.name). Use Disk Utility." }
+  if let o = others.first { it.no = "There is another part on this disk, \(o.name.isEmpty ? o.id : o.name). If it is the shared folder under a new name, call it FORTUANSWAP again." }
   else if ours.contains(where: { $0.uuid.isEmpty }) || mac.uuid.isEmpty { it.no = "macOS does not know these parts well enough. Use Disk Utility." }
   else { it.no = insideChecks(inv).first }
   return it
@@ -184,6 +185,7 @@ public func removeProblems(before: Inventory, after: Inventory, _ p: Place, grow
   }
   if b.parts.contains(where: { n in !a.parts.contains { $0.uuid == n.uuid } }) { bad.append("There is a new part on the disk.") }
   if grown && b.parts.contains(where: { n in ours.contains { $0.uuid == n.uuid } }) { bad.append("A part of Fortuan OS is still there.") }
+  if grown, let now = after.containers.first(where: { $0.id == box.id }), let part = b.parts.first(where: { $0.id == mac.id }), part.size - now.size > gigabyte { bad.append("macOS did not take all of the room.") }
   if grown && b.size - b.parts.reduce(0, { $0 + $1.size }) > gigabyte { bad.append("macOS did not take all of the room.") }
   if after.bootContainer != before.bootContainer || !Set(box.volumes.map { $0.id }).isSubset(of: after.containers.first(where: { $0.id == box.id })?.volumes.map { $0.id } ?? []) { bad.append("macOS's volumes are not all there.") }
   return bad

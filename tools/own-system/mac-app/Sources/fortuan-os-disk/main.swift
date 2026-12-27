@@ -26,6 +26,19 @@ func ask(_ program: String, _ args: [String]) -> Data? {
   return p.terminationStatus == 0 ? d : nil
 }
 
+/// diskutil's own words, also when it fails.
+func heard(_ args: [String]) -> String {
+  let p = Process(), out = Pipe()
+  p.executableURL = URL(fileURLWithPath: "/usr/sbin/diskutil"); p.arguments = args
+  p.environment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "en_US.UTF-8", "LC_ALL": "en_US.UTF-8"]
+  p.standardOutput = out; p.standardError = out; p.standardInput = FileHandle.nullDevice
+  guard (try? p.run()) != nil else { return "" }
+  let d = out.fileHandleForReading.readDataToEndOfFile(); p.waitUntilExit()
+  let words = String(decoding: d, as: UTF8.self)
+  print(words)
+  return words
+}
+
 /// The app reads the last line of status.txt in statusFolder. A folder of root's own: no other program can lead it elsewhere.
 var said = ""
 func say(_ what: String, _ part: Double) {
@@ -84,7 +97,7 @@ func alone() throws {
   var st = stat()
   guard lstat(statusFolder, &st) == 0, st.st_mode & S_IFMT == S_IFDIR, st.st_uid == 0, st.st_mode & 0o022 == 0 else { throw Reason(stringLiteral: "Install the Fortuan OS app again.") }
   let l = open(statusFolder + "/lock", O_RDWR | O_CREAT | O_NOFOLLOW, 0o600)
-  guard l >= 0, flock(l, LOCK_EX | LOCK_NB) == 0 else { throw Reason(stringLiteral: "Fortuan OS is being put in place already.") }
+  guard l >= 0, flock(l, LOCK_EX | LOCK_NB) == 0 else { throw Reason(stringLiteral: "Fortuan OS is being put in place or removed already.") }
   statusFile = open(statusFolder + "/status.txt", O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0o644)
 }
 
@@ -177,28 +190,39 @@ do {
     }
     /// Not by force: a file that is open in a part stops this, and says so.
     func letGo(_ one: Part) throws {
-      guard did("/usr/sbin/diskutil", ["unmount", one.id]) || !isMounted(one.id) else { throw Reason(stringLiteral: "Something in the part \(one.name.isEmpty ? one.label : one.name) is open. Close it and try again.") }
+      guard shut(one, force: false) else { throw Reason(stringLiteral: "Something in the part \(called(one)) is open. Close it and try again.") }
     }
+    func called(_ one: Part) -> String { one.name.isEmpty ? one.label : one.name }
+    let shown = ours.filter { isMounted($0.id) }
+    var words = ""
     do {
       _ = try now(false)
       for one in ours { try letGo(one) }  // all of them before the first one goes
+      for one in ours where one.name.uppercased() == partName { try mustBeEmpty(one) }
       for one in ours {
-        say(one.content.hasPrefix("Linux") || one.name.uppercased() == partName ? "Removing Fortuan OS" : "Removing \(one.name.isEmpty ? one.label : one.name)", 0.1 + 0.1 * Double(gone))
-        guard let it = try now(false).disk(p.target)?.parts.first(where: { $0.uuid == one.uuid }), it == one else { throw Reason(stringLiteral: "\(one.name.isEmpty ? one.label : one.name) is not the same any more.") }
+        say(one.content.hasPrefix("Linux") || one.name.uppercased() == partName ? "Removing Fortuan OS" : "Removing \(called(one))", 0.1 + 0.1 * Double(gone))
+        var it: Part?
+        for turn in 0..<5 where it == nil {  // macOS can need a moment to show a name
+          if turn > 0 { sleep(2) }
+          it = try now(false).disk(p.target)?.parts.first { $0 == one }
+        }
+        guard let it = it else { throw Reason(stringLiteral: "\(called(one)) is not the same any more.") }
         try letGo(it)
         began = true
-        _ = did("/usr/sbin/diskutil", ["eraseVolume", "free", "free", it.id])  // what counts is whether it is gone
-        guard try now(false).disk(p.target)?.parts.contains(where: { $0.uuid == one.uuid }) == false else { throw Reason(stringLiteral: "macOS did not remove \(one.name.isEmpty ? one.label : one.name).") }
+        words = heard(["eraseVolume", "free", "free", it.id])  // what counts is whether it is gone
+        guard try now(false).disk(p.target)?.parts.contains(where: { $0.uuid == one.uuid }) == false else { throw Reason(stringLiteral: "macOS did not remove \(called(one)).") }
         gone += 1
       }
       say("Giving the room back to macOS", 0.5)
       _ = try now(false)
-      _ = did("/usr/sbin/diskutil", ["apfs", "resizeContainer", box.stores[0], "0"])
+      began = true
+      words = heard(["apfs", "resizeContainer", box.stores[0], "0"])
       _ = try now(true)
     } catch {
-      if !began { for one in ours { _ = did("/usr/sbin/diskutil", ["mount", one.id]) } }  // back in the Finder
+      if !began { for one in shown { _ = did("/usr/sbin/diskutil", ["mount", one.id]) } }  // back in the Finder
       let why = (error as? Reason)?.text ?? error.localizedDescription
-      throw Reason(stringLiteral: why + (!began ? " Nothing was removed." : " Choose Remove Fortuan OS, or Unused room, to go on."))
+      let mac = words.split(separator: "\n").last(where: { $0.contains("rror") }).map { " " + $0 } ?? ""
+      throw Reason(stringLiteral: why + mac + (began ? " Press Choose Again to go on from here." : " Nothing was removed."))
     }
     say("DONE", 1)
 
@@ -221,7 +245,7 @@ do {
     say("DONE", 1)
 
   default:
-    FileHandle.standardError.write(Data("fortuan-os-disk look | plan KIND TARGET BYTES | beside TARGET BYTES FILES SHA256 PLAN | fill PART FILES SHA256 PLAN | write TARGET IMAGE SHA256 PLAN\n".utf8))
+    FileHandle.standardError.write(Data("fortuan-os-disk look | plan KIND TARGET BYTES | beside TARGET BYTES FILES SHA256 PLAN | fill PART FILES SHA256 PLAN | write TARGET IMAGE SHA256 PLAN | remove TARGET PLAN\n".utf8))
     exit(64)
   }
 } catch let r as Reason { stop(r.text)

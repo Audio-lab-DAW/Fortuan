@@ -67,7 +67,7 @@ func isMounted(_ id: String) -> Bool {
   return !(i["MountPoint"] as? String ?? "").isEmpty
 }
 /// Spotlight or the Finder can hold a new part for a moment.
-private func shut(_ p: Part, force: Bool) -> Bool {
+func shut(_ p: Part, force: Bool) -> Bool {
   sync()
   for turn in 0..<9 {
     if isShut(p) { return true }
@@ -85,17 +85,26 @@ private func cleared(_ p: Part) {
   try? FileManager.default.removeItem(atPath: at)
 }
 
-func fill(_ start: Part, own: Part, with files: Files) throws {
+/// Files that somebody put into a part made for Fortuan OS; what macOS leaves in every part by itself does not count.
+private func files(in p: Part) throws -> [String] {
+  let macs: Set = [".fseventsd", ".Spotlight-V100", ".Trashes", ".TemporaryItems", ".DS_Store", ".DocumentRevisions-V100", ".com.apple.timemachine.donotpresent"]
+  return try FileManager.default.contentsOfDirectory(atPath: opened(p, force: false, look: true)).filter { !macs.contains($0) && !$0.hasPrefix("._") }
+}
+/// Before Fortuan's part is removed: until Fortuan OS has moved in, only its name says whose it is, so it has to be empty.
+func mustBeEmpty(_ p: Part) throws {
+  defer { _ = shut(p, force: false); cleared(p) }
+  if let one = try files(in: p).first { throw Reason(stringLiteral: "There are files in the part \(p.name), such as \(one). Move them away first.") }
+}
+
+func fill(_ start: Part, own: Part, with new: Files) throws {
   var show = false, mineNow = false  // mineNow: the small part has been opened, so only our files are in it
   defer {
     _ = shut(start, force: mineNow); _ = shut(own, force: false); cleared(start); cleared(own)
     if show { _ = did("/usr/sbin/diskutil", ["mount", own.id]) }  // back in the Finder, to move the files away
   }
 
-  // Fortuan OS moves in only where nothing is; what macOS leaves in every part by itself does not count
-  let mine = try opened(own, force: false, look: true)
-  let macs: Set = [".fseventsd", ".Spotlight-V100", ".Trashes", ".TemporaryItems", ".DS_Store", ".DocumentRevisions-V100", ".com.apple.timemachine.donotpresent"]
-  let there = try FileManager.default.contentsOfDirectory(atPath: mine).filter { !macs.contains($0) && !$0.hasPrefix("._") }
+  // Fortuan OS moves in only where nothing is
+  let there = try files(in: own)
   guard there.isEmpty else { show = true; throw Reason(stringLiteral: "There are files in the part \(own.name), such as \(there[0]). Move them away first.") }
 
   say("Copying Fortuan OS", 0.7)
@@ -103,12 +112,12 @@ func fill(_ start: Part, own: Part, with files: Files) throws {
   mineNow = true
   let first = "/fortuan/first.txt"
   unlink(at + first)
-  guard did("/usr/bin/ditto", ["--norsrc", "--noextattr", "--noqtn", "--noacl", files.folder, at]), places(start) == [at] else { throw Reason("Copying stopped.") }
+  guard did("/usr/bin/ditto", ["--norsrc", "--noextattr", "--noqtn", "--noacl", new.folder, at]), places(start) == [at] else { throw Reason("Copying stopped.") }
   // out and in again: what is compared then comes from the disk, not from memory
   say("Checking every file", 0.85)
   at = try opened(start, force: true)
-  for name in try FileManager.default.subpathsOfDirectory(atPath: files.folder) {
-    let from = files.folder + "/" + name
+  for name in try FileManager.default.subpathsOfDirectory(atPath: new.folder) {
+    let from = new.folder + "/" + name
     var folder: ObjCBool = false
     guard FileManager.default.fileExists(atPath: from, isDirectory: &folder) else { throw Reason("Checking stopped.") }
     if folder.boolValue { continue }

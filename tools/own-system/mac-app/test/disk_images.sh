@@ -85,9 +85,11 @@ inside fill "$PART" "$ZIP" "$ZS" "$P" | tail -1; filled "$D"
 open_part "$D" FORTUAN; echo song >"$W/m/song.421"; shut_part
 has "files in Fortuan's part are not passed over" "$(inside fill "$PART" "$ZIP" "$ZS" "$P")" "There are files in the part"
 is "and the song stays" "$(open_part "$D" FORTUAN; cat "$W/m/song.421"; shut_part)" "song"
-# the way back, as the app tells it when making room stops halfway
-for s in $(diskutil list "$D" | awk '/FORTUAN/{print $NF}'); do sudo diskutil eraseVolume free free "$s" | tail -1; done
-sudo diskutil apfs resizeContainer "$C" 0 | tail -1
+# removing it before Fortuan OS has moved in
+P=$(inside plan remove "$D" 0); WAIT=$(table "$D")
+has "nor removed" "$(inside remove "$D" "$P" 2>&1)" "There are files in the part"; is "and nothing has changed" "$(table "$D")" "$WAIT"
+open_part "$D" FORTUAN; rm "$W/m/song.421"; shut_part
+OUT=$(inside remove "$D" "$P" 2>&1); echo "$OUT"; has "the room goes back" "$OUT" "100 DONE"
 is "the room can be given back" "$(table "$D")" "$B4"
 is "the song is still there" "$(shasum -a 256 </Volumes/Data/song.421)" "$WAS"
 drop "$D"
@@ -114,7 +116,7 @@ sudo diskutil apfs resizeContainer "${D}s2" 20g FAT32 FORTUANMAC 2g FAT32 FORTUA
 sgdisk -t 3:EF00 -c 3:FORTUAN-START -t 4:8300 -c 4:Fortuan "$W/raw.img" | tail -1; raw; diskutil list "$D"
 inside look; P=$(inside plan remove "$D" 0) && ok "a plan" || no "a plan: $P"
 has "a wrong plan is refused" "$(inside remove "$D" 0123456789abcdef01234567 2>&1)" "has changed since"
-X=$(ls -d /Volumes/FORTUANSWAP); exec 7>"$X/open.txt"; WAS=$(table "$D")
+diskutil mount "${D}s5"; X=$(diskutil info -plist "${D}s5" | plutil -extract MountPoint raw -); [ -d "$X" ] && exec 7>"$X/open.txt" || no "the shared part is open"; WAS=$(table "$D")
 has "the real program refuses the disk image" "$(sudo "$R" remove "$D" "$P" 2>&1)" "NO:"
 is "and nothing has changed" "$(table "$D")" "$WAS"
 OUT=$(inside remove "$D" "$P" 2>&1); echo "$OUT"
@@ -122,7 +124,8 @@ has "a file that is open is not lost" "$OUT" "is open. Close it"; [ -e "$X/open.
 exec 7>&-; inside look | grep -A9 remove
 P=$(inside plan remove "$D" 0); OUT=$(inside remove "$D" "$P" 2>&1); echo "$OUT"; has "Fortuan OS is removed" "$OUT" "100 DONE"
 is "the list of parts is as before Fortuan OS" "$(table "$D")" "$B4"
-has "macOS's part is sound" "$(sudo diskutil verifyVolume "$(ls -d /Volumes/Macintosh\ HD* | tail -1)" 2>&1)" "appears to be OK"
+C=$(diskutil info -plist "${D}s2" | plutil -extract APFSContainerReference raw -); echo "macOS's container: $C"
+has "macOS's part is sound" "$(sudo diskutil verifyDisk "$C" 2>&1)" "appears to be OK\|exit code is 0"
 echo "== and room that was left over"
 sudo diskutil apfs resizeContainer "${D}s2" 30g | tail -1
 P=$(inside plan remove "$D" 0); has "it goes back too" "$(inside remove "$D" "$P" 2>&1)" "100 DONE"; is "as before" "$(table "$D")" "$B4"; drop "$D"

@@ -152,6 +152,7 @@ struct Window: View {
         } else if w.removes {
           title("Done")
           words("macOS has the room again.")
+          words("If the Mac starts slowly now, choose macOS in System Settings, Startup Disk.")
         } else {
           title("Restart the MacBook")
           words("Hold Option until you see the disks. Choose EFI Boot. Fortuan OS finishes by itself.")
