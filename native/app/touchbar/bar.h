@@ -1,12 +1,15 @@
-// Fortuan Native: what stands on the touch strip above the keyboard (Ilja, 26 Dec 2026, pick TB2: "the Touch Bar shows the song,
-// drag to move the playhead"). From left to right: Esc, the page, a button that opens volume and brightness over the page's right
-// end. While Fn is held F1 to F12 stand there, as on every Touch Bar. The pages are touchbar/page.h, the way to the glass is
-// touchbar/strip.h. docs/native-ui/touch-bar.md
+// Fortuan Native: what stands on the touch strip above the keyboard (Ilja, 26 Dec 2026: pick TB2, then PB1 AU3 LK3 AB3). From left
+// to right: Esc, Play, Record, in Live its sign, the button with the list of pages, the page, in Live the lock, and a button that
+// opens volume and brightness over the page's right end. The page follows what the person works at (touchbar/place.h) and is the
+// Stage in Live and while the Stage window is open; one picked by hand stays until that changes. While Fn is held there are buttons
+// for Fortuan, the last of them shows F1 to F12. The pages are touchbar/page.h, the way to the glass is touchbar/strip.h.
+// On macOS Esc, volume and what Fn shows are the system's; there the list of pages has the Fn row too. docs/native-ui/touch-bar.md
 // Drawing rules (docs/perf/cpu-rules.md): no loop and no timer of its own. frame() runs with the app's own frames, compares, and
 // draws only the part that changed, 60 times a second at most; while nothing changes nothing is drawn or sent.
 #pragma once
 #include <map>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "include/core/SkSurface.h"
@@ -22,16 +25,30 @@ class Bar {
   void frame();  // UI thread, with the app's frames and after every wake
   void pump();   // UI thread: the strip said something (Host::wakeFromThread)
 
-  static constexpr float kHigh = 30, kEscW = 60, kMoreW = 44, kGap = 6, kPanelW = 420;
+  static constexpr float kHigh = 30, kEscW = 52, kMoreW = 42, kLiveW = 50, kGap = 6, kPanelW = 420;
   bool panelOpen() const { return fPanel; }
+  bool locked() const { return fLocked; }
+  Kind kind() const { return fKind; }
+  SkRect room() const;           // where the page is, in points
+  SkRect where(const std::string& name) const;  // tests: a button by its words, empty = it is not there
   const SkSurface* picture() const { return fSurf.get(); }  // tests
 
  private:
   class Wake;
-  enum What : uint8_t { None, Esc, More, Shut, Dim, Bright, KeysDim, KeysBright, Volume, ThePage, F1 };  // F1 + 0..11
+  enum What : uint8_t { None, Esc, More, Shut, Dim, Bright, KeysDim, KeysBright, Volume, ThePage, Play, Record, LiveSign, Pages, Lock, FKeys, Tools,
+                       F1, Pick = F1 + 12, Do = Pick + kKinds };  // F1 + 0..11; Pick + a page; Do + a command of the Fn row
   struct Button { int what; SkRect r; };
+  struct Doing { const char* id; const char* name; };
+  static const std::vector<Doing>& doings(bool live);
+  float left() const;            // where Play begins
+  float right() const;           // where what stands at the right end begins, the lock and the speaker
+  int fits(float w) const;       // how many commands of the Fn row have room
+  std::string words(int what) const;
+  bool lit(int what) const;
+  bool dead(int what) const { return fLocked && what != Esc && what != Lock && !(what >= More && what <= Volume); }  // the lock is shut
+  void go(Kind k);
+  void follow();
   std::vector<Button> buttons() const;
-  SkRect room() const;
   void put(const Input& in);
   void press(int what, float px);
   void hold(double now);
@@ -47,13 +64,17 @@ class Bar {
   std::unique_ptr<Page> fPage;
   std::unique_ptr<Wake> fWake;
   sk_sp<SkSurface> fSurf;
-  struct Touch { int what = None; float x = 0; };
+  struct Touch { int what = None; float x = 0, y = 0; };
   std::map<int, Touch> fOn;      // the fingers on the glass and what each came down on
   int fCount = 0, fMs = 0;
   float fScale = 2, fWide = 0;
   bool fFn = false, fPanel = false, fDark = false, fToldDark = false, fAll = true, fAgain = false, fSwallow = false;
   double fDrawn = -1, fUsed = -100, fPanelT = 0, fRepeat = 0, fVol = -1, fWakeAt = 0;
   int fHeld = None;
+  Kind fKind = Kind::Song, fWant = Kind::Song;  // the page that shows; the one that belongs to what the person works at
+  bool fPlain, fList = false, fTools = false, fKeys = false, fLive = false, fLocked = false;  // the system shows Esc and volume itself (macOS); the list of pages; the Fn row picked from it (macOS); F1 to F12 in the Fn row; Live is on; the lock
+  double fLockT = 0;             // since when a finger holds the lock, 0 = none does
+  uint32_t fLit = 0;             // the buttons that are lit
 };
 
 }  // namespace fn::tbar

@@ -2,7 +2,7 @@
 // and says where fingers are; it knows nothing of what is on them. touchbar/bar.h draws the pages and knows nothing of the
 // driver, so the same pages work on every system that has a Strip:
 //   t1bridge.cpp   Linux on a MacBook with the T1 chip, through T1Bridge (tools/own-system)
-//   macOS          none yet (Apple's NSTouchBar)
+//   strip_mac.mm   macOS, through Apple's NSTouchBar
 #pragma once
 #include <cstdint>
 #include <functional>
@@ -31,6 +31,7 @@ class Strip {
   virtual SkISize size() const = 0;                // pixels; empty = it is not there now
   virtual int connection() const = 0;              // another number: it came back and knows no picture yet
   virtual bool dark() const { return false; }      // the computer's screen went dark because nobody uses it
+  virtual bool plain() const { return false; }     // the system itself shows Esc, volume, brightness and the F keys beside it
   virtual void show(const SkPixmap& whole, const SkIRect& changed) = 0;  // copied; only the newest picture counts
   virtual bool take(Input& in) = 0;                // the next thing the fingers did, false = nothing more
   virtual void key(int code) = 0;                  // a key pressed and let go for the whole computer: Linux input numbers (kEsc, kF)
