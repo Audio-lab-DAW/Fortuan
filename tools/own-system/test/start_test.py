@@ -458,7 +458,7 @@ if 'files' in do and not a.deb:
                 again = subprocess.run([*smb, '-c', f'get Recordings/Phone.m4a {t}.back; put {t}.off Songs/off.421'], capture_output=True, text=True, timeout=120)
                 back = open(t + '.back').read() if os.path.exists(t + '.back') else again.stdout + again.stderr
         text = open(m.serial, errors='replace').read(); seen['files'] = said
-        for l in re.findall(r'LOG ((?:drive|plug|share|get|windows|failed): .*)', text): print('      ' + l.strip()[:800])
+        for l in re.findall(r'LOG ((?:drive|plug|share|get|net|windows|failed): .*)', text): print('      ' + l.strip()[:800])
         check(said.get('read') == 'hello' and said.get('write') == '0', 'a USB drive opens by itself, is read and written', f"{said.get('read')}, {said.get('write')}")
         check('BOOTCAMP' not in said.get('drives', 'BOOTCAMP') and 'EFI' not in said.get('drives', '') and 'Shared_with_macOS' in said.get('drives', '') and said.get('shared-write') == '0', 'of the inside disk only the part shared with macOS opens', said.get('drives'))
         if len(outside) > 1: check('Apple' in said.get('drives', '') and said.get('apple-write') not in ('0', None), 'a Mac OS Extended drive opens and can only be read')
@@ -474,6 +474,8 @@ if 'files' in do and not a.deb:
         check(said.get('arrived') == 'from' and said.get('owner') == 'fortuan', "a song put there from the other computer is Fortuan's own", f"{said.get('arrived')}, {said.get('owner')}")
         check(said.get('share-off') == '0_inactive', 'switched off, nothing listens any more', said.get('share-off'))
         if a.net:
+            if 'no' in [v for k, v in said.items() if k.startswith('get-')]:   # and from the computer around it
+                print('      outside:', subprocess.run('getent ahosts api.github.com; curl -sIo /dev/null -w "%{http_code} %{remote_ip} %{errormsg}" --max-time 20 https://api.github.com/; ip -4 route', shell=True, capture_output=True, text=True).stdout.replace('\n', ' | '))
             gets = {k[4:]: v for k, v in said.items() if k.startswith('get-')}
             check(sum(v == 'here' for v in gets.values()) >= len(gets) - 1 and gets, 'the free plug-ins are fetched from their makers', gets)
             check(said.get('windows') == 'on', 'Windows plug-ins can be switched on', said.get('windows'))
