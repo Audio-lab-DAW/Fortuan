@@ -269,13 +269,15 @@ if 'web' in do:
     seen['web'] = said
     check(said.get('open') == 'open', 'the Web button opens the web', said.get('open'))
     check(said.get('plays') == 'Playing', 'a video plays', said.get('plays'))
-    if a.deb: check(tone > 300, 'its sound comes out of the sound card, through Fortuan', tone)
+    old = a.deb and said.get('knows') == 'no'
+    if old: print('      this Fortuan is from before the web: its sound and the pause on Play are not checked')
+    elif a.deb: check(tone > 300, 'its sound comes out of the sound card, through Fortuan', tone)
     else: check(said.get('heard') == 'yes', 'its sound arrives in the pipe Fortuan reads')
     check(said.get('cards') == '0', 'the web holds no sound card')
     check(said.get('after-sound') == '700_5', 'it runs below everything that makes sound', said.get('after-sound'))
     check(said.get('sandbox') == 'yes', "Firefox's pages are locked in")
     check(said.get('away') == 'away_small', 'put away: the small video floats on by itself', said.get('away'))
-    check(said.get('paused') == 'Paused', 'the song plays: the video pauses' if a.deb else 'the video can be paused', said.get('paused'))
+    if not old: check(said.get('paused') == 'Paused', 'the song plays: the video pauses' if a.deb else 'the video can be paused', said.get('paused'))
     check(said.get('resumed') == 'Playing', 'the song stops: the video goes on' if a.deb else 'and goes on', said.get('resumed'))
     check(said.get('back') == 'open', 'the window comes back and the small video goes', said.get('back'))
     check(said.get('closed') == 'none' and said.get('left') == '0', 'closed: nothing of it runs on', f"{said.get('closed')}, {said.get('left')} left")

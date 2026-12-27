@@ -176,6 +176,8 @@ if grep -q 'fortuan.check=web' /proc/cmdline; then
   t=/usr/bin/fortuan; [ -x $t ] || t=
   until pgrep -x fortuan-awake > /dev/null && { [ -n "$t" ] || [ -s /run/user/1000/standin.json ]; }; do sleep 1; done
   [ -z "$t" ] || for _ in $(seq 240); do [ -p $D/sound ] && break; sleep 0.5; done; say pipe "$([ -p $D/sound ] && echo there)"; sleep 5
+  # a Fortuan from before the web (the newest package of main can be older than this image) has no pipe and no Web button
+  [ -z "$t" ] || say knows "$(grep -qa 'Pause web video while song plays' "$(readlink -f $t)" && echo yes || echo no)"
   mkdir -p /run/fortuan/clip; mount -o ro "$(lsblk -dnpo NAME,SERIAL | awk '$2 == "clip" { print $1 }')" /run/fortuan/clip; cp /run/fortuan/clip/* /home/fortuan/; chown fortuan: /home/fortuan/web.*
   # nobody is there to press Continue in Firefox's first question, or Play
   jq '.policies += {"SkipTermsOfUse": true, "Permissions": {"Autoplay": {"Default": "allow-audio-video"}}}' /etc/firefox/policies/policies.json > /run/fortuan/p.json && cat /run/fortuan/p.json > /etc/firefox/policies/policies.json
