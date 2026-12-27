@@ -8,6 +8,10 @@ on:
       - 'tools/own-system/mac-app/**'
       - '.github/workflows/own-system-mac-app.yml'
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Also put Fortuan-OS-MacBook.pkg on this release, once every check passed (a tag, or 'latest'; empty: no release)"
+        default: ''
 
 permissions:
   contents: read
@@ -44,3 +48,46 @@ jobs:
         env:
           ONLY: back
         run: test/disk_images.sh
+      - name: The package people get
+        if: ${{ inputs.release_tag != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          [ "$TAG" != latest ] || TAG=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          ./make_app.sh "$RUNNER_TEMP/dist" "$(sed -nE 's/^fortuan-([0-9.]+)-build[0-9]+$/\1/p' <<<"$TAG" | grep .)"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: ${{ inputs.release_tag != '' }}
+        with:
+          name: Fortuan-OS-MacBook-app
+          path: ${{ runner.temp }}/dist/Fortuan-OS-MacBook.pkg
+          compression-level: 0
+
+  # Only by hand, with release_tag. The app is of no use before the image, the zip and their checksums are there (own-system.yml).
+  release:
+    needs: mac
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag != '' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      group: downloads   # never beside downloads.yml, which writes the same page
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.release_tag }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+      - name: Put it on the release, and write the page's text again
+        run: |
+          set -euo pipefail
+          [ "$TAG" != latest ] || TAG=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          has=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.assets[].name')
+          for f in img.xz img.xz.sha256 zip zip.sha256; do
+            grep -qx "Fortuan-OS-MacBook.$f" <<<"$has" || { echo "::error::$TAG has no Fortuan-OS-MacBook.$f yet: run Own system with this tag first"; exit 1; }
+          done
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name Fortuan-OS-MacBook-app --dir dist
+          gh release upload "$TAG" dist/Fortuan-OS-MacBook.pkg --repo "$GITHUB_REPOSITORY" --clobber
+          python3 tools/native-app/release_page.py --repo "$GITHUB_REPOSITORY" --tag "$TAG" | tee -a "$GITHUB_STEP_SUMMARY"
