@@ -892,6 +892,7 @@ void testService() {
   check(until(r, [&] { return sameGlass(r, s); }), "and Fortuan is next");
   r.app->setTouchBar(nullptr);
   check(s.wrong.empty(), "every message was right " + s.wrong);
+  fs::remove_all(sys);  // Linux calls the lamp "spi::kbd_backlight", and GitHub keeps no file with a ':' in its name
 }
 
 void showOn(const std::string& sock) {
