@@ -82,6 +82,7 @@ static void onInput(void*, const float* const* in, int ch, int frames) {
     if (E.inHoldNs.load(std::memory_order_relaxed) > nowNs) return;   // alengine 0.16: a test holds the input back (a stall)
     const int64_t lastNs = E.inLastNs.exchange(nowNs);
     NPX.in(in, ch, frames, nowNs);   // the delay measurement listens
+    NPW.in(in, ch, frames);   // and the room correction's
     float pk = E.inPeak.load(std::memory_order_relaxed);
     for (int c = 0; c < ch && c < 8; c++) for (int i = 0; i < frames; i++) { const float a = std::fabs(in[c][i]); if (a > pk) pk = a; }
     E.inPeak.store(pk, std::memory_order_relaxed);
@@ -294,7 +295,7 @@ static std::string tripCmd(const Msg& m) {
     if (E.recArmed.load() || E.recRun.load()) return "\"ok\":false,\"error\":\"a take is recording\"";
     if (E.bouncing.load()) return "\"ok\":false,\"error\":\"an export is running\"";
     if (!E.isOpen.load()) return "\"ok\":false,\"error\":\"no output is open\"";
-    if (NPX.working.load()) return "\"ok\":false,\"error\":\"it is measuring already\"";
+    if (NPX.working.load() || NPW.working.load()) return "\"ok\":false,\"error\":\"it is measuring already\"";
     if (gTripThread.joinable()) gTripThread.join();
     if (E.playing.load()) E.stopReq = true;
     const bool opened = !E.inOn.load();
@@ -323,6 +324,58 @@ static std::string tripCmd(const Msg& m) {
         NPX.working = false;
     });
     return "\"ok\":true,\"seconds\":" + jnum(al::np::RoundTrip::SECONDS);
+}
+// {"cmd":"roomsweep"[,"uid":input][,"ch":0..][,"db":-60..-6]} (np_room.h): {"ev":"roomsweep","ok":b,"fault":"silent|quiet|clipped",
+// "clear":dB over the noise,"lateMs":...,"level":the loudest that came in,"db":[241 levels, 20 Hz to 20 kHz],"clean":[dB over the noise]}
+static std::atomic<bool> gRoomQuit{false};
+static std::string roomSweepCmd(const Msg& m) {
+    const double db = m.num("db", -20);
+    if (!(db >= -60 && db <= -6)) return "\"ok\":false,\"error\":\"db is -60 to -6\"";
+    if (E.recArmed.load() || E.recRun.load()) return "\"ok\":false,\"error\":\"a take is recording\"";
+    if (E.bouncing.load()) return "\"ok\":false,\"error\":\"an export is running\"";
+    if (!E.isOpen.load()) return "\"ok\":false,\"error\":\"no output is open\"";
+    if (NPX.working.load() || NPW.working.load()) return "\"ok\":false,\"error\":\"it is measuring already\"";
+    if (gRoomThread.joinable()) gRoomThread.join();
+    if (E.playing.load()) E.stopReq = true;
+    const bool opened = !E.inOn.load();
+    if (opened) { Msg on; on.v["on"] = "true"; if (m.has("uid")) on.v["uid"] = m.str("uid"); const std::string r = inputCmd(on); if (r.compare(0, 9, "\"ok\":true") != 0) return r; }
+    const double outR = E.rate.load(), inR = E.input.rate; const int ch = m.has("ch") ? (int)m.num("ch", 0) : 0;
+    NPW.cancel = false; NPW.working = true;
+    gRoomThread = std::thread([opened, outR, inR, ch, db] {
+        auto rest = [](int ms) { for (int k = 0; k < ms / 10 && !NPW.cancel.load(); k++) std::this_thread::sleep_for(std::chrono::milliseconds(10)); };
+        rest(150);   // the song has faded out
+        NPW.arm(outR, inR, ch, std::pow(10.0, db / 20));
+        for (int k = 0; k < (int)((al::room::kSweep + al::room::kTail) * 100) + 200 && !NPW.done() && !NPW.cancel.load(); k++) rest(10);
+        NPW.disarm();
+        if (!NPW.cancel.load()) {
+            const al::room::Spot s = NPW.measure(); const float peak = NPW.peak();
+            static const char* why[] = {"", "silent", "quiet", "clipped"};
+            const auto list = [](const std::vector<double>& v) { std::string t = "["; for (size_t i = 0; i < v.size(); i++) t += (i ? "," : "") + jnum(std::round(v[i] * 100) / 100); return t + "]"; };
+            say(std::string("{\"ev\":\"roomsweep\",\"ok\":") + tf(s.fault == al::room::Fault::none) + ",\"fault\":" + jstr(why[(int)s.fault]) + ",\"clear\":" + jnum(std::round(s.clear * 10) / 10)
+                + ",\"lateMs\":" + jnum(std::round(s.lateMs * 100) / 100) + ",\"level\":" + jnum(peak) + ",\"db\":" + list(s.db) + ",\"clean\":" + list(s.clean) + "}");
+        }
+        while (opened) {   // the input it opened closes again, unless a track listens to it by now
+            std::unique_lock<std::mutex> l(E.cmdM, std::try_to_lock);
+            if (!l.owns_lock()) { if (gRoomQuit.load()) break; std::this_thread::sleep_for(std::chrono::milliseconds(10)); continue; }
+            inputIdle();
+            break;
+        }
+        NPW.working = false;
+    });
+    return "\"ok\":true,\"seconds\":" + jnum(al::room::kSweep + al::room::kTail);
+}
+// {"cmd":"roomeq","bells":"[[hz,dB,q],...]","trim":-24..0}: no bells = no correction
+static std::string roomEqCmd(const Msg& m) {
+    JValue a; std::string err; const double trim = m.num("trim", 0); std::vector<al::room::Bell> b;
+    if (!parseJson(m.has("bells") ? m.str("bells") : "[]", a, err) || a.t != JValue::Array || a.a.size() > (size_t)al::np::RoomEq::MOST) return "\"ok\":false,\"error\":\"bells: up to 16 of [hz, dB, q]\"";
+    for (auto& x : a.a) {
+        if (x.t != JValue::Array || x.a.size() != 3) return "\"ok\":false,\"error\":\"a bell is [hz, dB, q]\"";
+        const al::room::Bell v{x.a[0].num(0), x.a[1].num(0), x.a[2].num(0)};
+        if (!(v.hz >= 10 && v.hz <= 22000) || !(std::fabs(v.db) <= 24) || !(v.q >= .1 && v.q <= 30)) return "\"ok\":false,\"error\":\"hz is 10 to 22000, dB -24 to 24, q 0.1 to 30\"";
+        b.push_back(v);
+    }
+    if (!(trim >= -24 && trim <= 0)) return "\"ok\":false,\"error\":\"trim is -24 to 0 dB\"";
+    NPQ.set(b, trim); return "\"ok\":true,\"bells\":" + std::to_string(b.size());
 }
 // alengine 0.17 (task NB, input monitoring): {"cmd":"monitor","tracks":"[{\"id\":\"t3\",\"ch\":[0,1],\"mode\":\"in\"|\"auto\",
 // \"armed\":true}]","uid":"..."} the tracks that listen to the input (opened if needed, like record's); an empty list

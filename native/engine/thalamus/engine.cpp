@@ -189,6 +189,9 @@
 //   the track that cost the most then, in % of the time there is. Check tools/native-lab/nb_cores_check.py.
 // alengine 1.75 (24 Dec): every voice of the Grid runs at twice the song's rate, 4x with "High quality everywhere", 1x (the old sound bit for
 //   bit) with "High quality off everywhere"; the halfband filters stand in dsp/al_halfband.h (check inst_check, section SE6).
+// alengine 1.90 (27 Dec, Ilja: "connect a microphone and start doing room correction for the location that you're in"): {"cmd":"roomsweep"},
+//   {"cmd":"roomstop"} and {"cmd":"roomeq"} (mix/np_room.h, dsp/al_roomfit.h): what a room does to the speakers, measured with a sweep, and the
+//   bells that put it right, only in what the device plays. Check np_room_check.py.
 // alengine 1.89 (25 Dec): the slide on the pads: "mpe" takes "t":"slide" ("v" 0..1, .5 = the middle), a note's "nex" has "pt", and the node's
 //   "slide" {k, a, lo, hi, log} says which dial of the instrument it moves (BusNode::Slide in mix/bus_graph.h). An instrument's "gkey":1
 //   lets its Glide land only on notes of the song's key (inst::KeyGlide). Without them every sound is the same to the bit.
@@ -624,6 +627,10 @@ static al::np::Tone NPT;
 static al::np::OutLevel NPO;
 static al::np::RoundTrip NPX;
 static std::thread gTripThread;
+#include "../mix/np_room.h"   // room correction: the sweep and the bells, past every meter
+static al::np::RoomEq NPQ;
+static al::np::RoomSweep NPW;
+static std::thread gRoomThread;
 static std::atomic<double> gRecOffMs{0};   // Settings > Audio: takes land this much earlier (below 0: later)
 #include "../mix/np_sync.h"   // task NGP8: MIDI clock and time code out (np_sync.h), sample-timed on the device's thread
 // the generator's settings arrive through atomics; its messages go to the app through a ring of 256 (dropped when full)

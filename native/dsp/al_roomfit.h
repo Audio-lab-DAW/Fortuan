@@ -2,6 +2,7 @@
 // put it right. Plain sums on numbers: no sound card, no threads. Not for the sound thread.
 //   std::vector<float> s = room::sweep(rate);            play it, record at the same time and room::kTail seconds longer
 //   room::Spot a = room::measure(recorded, rate);        a.fault says in one word why a spot can't be used
+//   (two sound cards at two rates: give both the same top, the lower one's topHz)
 //   room::Fit f = room::fit({a, b, c}, rate, options);   bells for the output's equalizer, and f.trim dB before them
 // What it does not do, on purpose: fill a hole that is there at one spot only or is narrow (a boost there costs power and
 // is heard as wrong at every other spot), lift what the speaker can't play, or bend the highs as much as the bass.
@@ -32,8 +33,8 @@ inline double bellDb(const Bell& b, double hz, double rate) {
 }
 
 // from 20 Hz up, each octave equally long, the ends faded. level: quiet on purpose, the sums lift it out of the noise
-inline std::vector<float> sweep(double rate, double level = 0.1) {
-    const size_t n = (size_t)(kSweep * rate); std::vector<float> s(n); const double L = std::log(topHz(rate) / kLow), in = rate * 0.05, out = rate * 0.02;
+inline std::vector<float> sweep(double rate, double level = 0.1, double top = 0) {
+    const size_t n = (size_t)(kSweep * rate); std::vector<float> s(n); const double L = std::log((top > 0 ? top : topHz(rate)) / kLow), in = rate * 0.05, out = rate * 0.02;
     for (size_t i = 0; i < n; i++) {
         const double p = 2 * kPi * kLow * kSweep / L * (std::exp(i / (double)n * L) - 1), a = std::min(1.0, i / in), b = std::min(1.0, (n - 1 - i) / out);
         s[i] = (float)(level * std::sin(p) * (0.5 - 0.5 * std::cos(kPi * a)) * (0.5 - 0.5 * std::cos(kPi * b)));
@@ -41,8 +42,9 @@ inline std::vector<float> sweep(double rate, double level = 0.1) {
     return s;
 }
 
-inline Spot measure(const std::vector<float>& rec, double rate) {
-    Spot r; const std::vector<float> s = sweep(rate, 1);
+inline Spot measure(const std::vector<float>& rec, double rate, double topOf = 0) {
+    if (!(topOf > 0)) topOf = topHz(rate);
+    Spot r; const std::vector<float> s = sweep(rate, 1, topOf);
     if (rec.size() < s.size()) return r;
     double most = 0; size_t full = 0;
     for (float v : rec) { most = std::max(most, (double)std::fabs(v)); full += std::fabs(v) >= 0.999f; }
@@ -52,7 +54,7 @@ inline Spot measure(const std::vector<float>& rec, double rate) {
     dsp::RealFft<double> f(n); std::vector<double> x(n, 0.0); std::vector<std::complex<double>> S(f.bins()), R(f.bins());
     std::copy(s.begin(), s.end(), x.begin()); f.forward(x.data(), S.data());
     std::fill(x.begin(), x.end(), 0.0); std::copy(rec.begin(), rec.end(), x.begin()); f.forward(x.data(), R.data());
-    const double lo = kLow * n / rate, hi = topHz(rate) * n / rate; double top = 0;
+    const double lo = kLow * n / rate, hi = topOf * n / rate; double top = 0;
     for (size_t k = (size_t)lo; k < hi; k++) top = std::max(top, dsp::power(S[k]));
     for (size_t k = 0; k < R.size(); k++) R[k] = k < lo * 0.7 || k > hi * 1.05 ? 0 : R[k] * std::conj(S[k]) / (dsp::power(S[k]) + top * 1e-7);
     f.inverse(R.data(), x.data());                                             // now: the room's answer to one click
