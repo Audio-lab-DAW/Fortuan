@@ -1152,6 +1152,18 @@ void testStartup(const std::string& out) {
     check(!r.fr().safeMode(), "Crash guard: 'Start normally' keeps the look");
     r.fr().shutdown();
   }
+  {  // a double-click on a song in Finder, Explorer or Files
+    const std::string two = lastPath.substr(0, lastPath.size() - 4) + " two.421";
+    fs::copy_file(lastPath, two, fs::copy_options::overwrite_existing);
+    Rig r(d, out, true);
+    r.fr().openFromSystem(two);
+    check(r.app->files().empty() || r.app->files()[0] != two, "Song from the system: it waits for the end of the start");
+    r.settle(2.6);
+    check(!r.app->files().empty() && r.app->files()[0] == two, "Song from the system: opened after the last session");
+    r.fr().openFromSystem(lastPath);
+    check(r.app->files()[0] == lastPath, "Song from the system: at once while the app is open");
+    r.fr().shutdown();
+  }
 }
 
 // task W1-C: the parts the web app's menus had: headings, second lines, chips, colours, entries that stay

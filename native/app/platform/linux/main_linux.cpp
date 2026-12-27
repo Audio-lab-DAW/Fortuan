@@ -972,7 +972,7 @@ int main(int argc, char** argv) {
   SDL_ShowWindow(w.win);
   if (wantFull) w.toggleFullScreen();
   SDL_StartTextInput(w.win);
-  if (!files.empty()) w.core->frame().openFirst = files[0];
+  for (const std::string& f : files) w.core->frame().openFromSystem(f);
   if (installed && fn::os::here()) w.own = std::make_unique<fn::os::System>(*w.core);
 
   w.run();
