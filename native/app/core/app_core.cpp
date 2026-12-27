@@ -71,6 +71,7 @@
 #include "json.h"
 #include "pf421.h"
 #include "scene.h"
+#include "touchbar/place.h"
 
 namespace fn {
 
@@ -1954,6 +1955,8 @@ void AppCore::setTouchBar(std::unique_ptr<tbar::Strip> s) {
   if (!s) return;
   tbar::App a;
   a.arr = fArr;
+  a.m = fCtlModel.get();
+  a.place = [p = std::make_shared<tbar::Place>(*this)] { return p->now(); };
   a.recording = [this] { return fFiles2 && fFiles2->recording(); };
   a.volume = [this] { return fSound ? fSound->volume().v : 1.0; };
   a.setVolume = [this](double v) { if (fSound) fSound->setVolume(v); };
