@@ -702,9 +702,13 @@ struct EchoTape : Processor {
             // out: Smear after, Out heat, Spread, Duck, Level, Blend
             if (M.twin > 0) { twinPh += M.twinHz / sr; if (twinPh >= 1) twinPh -= 1; }
             double wl = voiced(0, y[0]), wr = voiced(1, y[1]);
-            // Press: what the squeezing took comes back after the loop. What is on the tape already was not squeezed, so on a change of the
-            // Warmth type this gain comes and goes over one trip
-            if (pressOn != (kd == kPress)) pressOn = pressOn < 0 ? kd == kPress : clampd(pressOn + (kd == kPress ? 1 : -1) / std::max(.02 * sr, ln[0].cur), 0, 1);
+            // Press: what the squeezing took comes back after the loop. On a change of the Warmth type the tape still holds a trip of the
+            // other kind, so this gain waits for the new one to come round (leaving with several heads it goes at once: the first head is there soon)
+            if (const int pr = kd == kPress; pr != pressIs) {
+                if (pressOn < 0) pressOn = pr; else pressWait = pr || (mode != Heads && mode != Pattern) ? (long)ln[0].cur - (pr ? 0 : (long)(.01 * sr)) : 0;
+                pressIs = pr;
+            }
+            if (pressWait > 0) pressWait--; else if (pressOn != pressIs) pressOn = clampd(pressOn + (pressIs ? 1 : -1) / (.01 * sr), 0, 1);
             if (pressOn > 0) {
                 const double h = std::min(1.0, warm * heat); if (h != pressAt) { pressAt = h; pressUp = dbToGain(3 + 9 * h); }
                 const double g = 1 + (pressUp - 1) * pressOn; wl *= g; wr *= g;
@@ -732,7 +736,7 @@ struct EchoTape : Processor {
     }
     bool colMoves() const { for (const Smoother& s : sCol) if (s.moving()) return true; return false; }
     static double tk(Smoother& x) { return x.moving() ? x.tick() : x.v; }
-    double pressA = 0, pressR = 0, pressAt = -1, pressUp = 1, pressOn = -1;   // pressOn: how far Press's gain is in, below 0 nothing played yet
+    double pressA = 0, pressR = 0, pressAt = -1, pressUp = 1, pressOn = -1; int pressIs = -1; long pressWait = 0;   // pressOn: how far Press's gain is in, below 0 nothing played yet
     Head head[8]; bool headsBack = false, headsWere = false; int headTick = 0;
     double lastPeak = 0, lcHz = -1, hcHz = -1, offA[2] = {0, 0}, offB[2] = {0, 0}; int ctl = 0; double blendAt = -1, bS = 0, bC = 1;
     static double safe(double x) { const double a = std::fabs(x); return a <= 0.7 ? x : std::copysign(0.7 + 0.3 * std::tanh((a - 0.7) / 0.3), x); }
