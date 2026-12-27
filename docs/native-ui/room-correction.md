@@ -16,6 +16,23 @@ any spot in any order, measure again, several passes, a curve that grows while i
   target, microphone type or a better algorithm needs no new measurement.
 - It never stops a song by itself: with the song playing it asks to stop it first.
 
+## The window (`core/room_window.cpp`)
+
+Ilja picked it on a page of working drawings, 27 Dec 2026 (line IN1 LY1 LV3 OR2 GD2 RM1 SP1 TH2 AP2, then: room a little larger, any
+microphone with a rating, 1, 3 or 5 spots, a small speaker).
+
+- **Top row:** input and its level, the microphone's kind with stars, a question mark (the nine kinds, best to worst, what Fortuan does
+  with each; a click on a row uses it), then speakers, Place, Room, For whom and the place's name.
+- **Left, the room from above.** Where you listen comes first, since levels and timing are set from it; until then the other spots are faint.
+  After that any spot in any order. The next free one has a dashed ring, nothing moves there by itself. A measured spot has a tick, `×2`
+  for more passes, `1/2` for a shotgun that still has to be aimed away. Under it: Measure, Passes (1, 2, 4, and Add a pass), how loud,
+  how many spots, Clear spot. Then a card with the microphone seen from the side and where it goes, in metres from spot 1.
+- **Right, the curve.** While the tone plays: the room's own noise dotted, each speaker's curve growing behind a dot. Else: what was
+  heard, a faint band for how far the spots differ, the aim dashed, and After (dashed until you hear it). The parts a microphone of this
+  kind cannot judge are grey. Under it Even, Warm, More bass, Amount, Timing.
+- **Bottom:** Reset all, how well it holds elsewhere, Before and After (equally loud; before Apply it plays what is on screen), Check
+  (once more through the correction, drawn green), Apply.
+
 ## Measuring (`native/dsp/al_roomfit.h`)
 
 | What | Why |
