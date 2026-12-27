@@ -687,7 +687,7 @@ int main(int argc, char** argv) {
     settle();
     check(A->range.on() && heard(*Q) == snap0, "it stays after the release and changes nothing");
     shot("10-range");
-    const SkPoint g = at(80, r0), g2 = at(112, r0);
+    const SkPoint in{0, 20}, g = at(80, r0) + in, g2 = at(112, r0) + in;  // below the square for its strength
     down(g.x(), g.y());
     move(g.x() + 5, g.y());
     move(g2.x(), g2.y());
