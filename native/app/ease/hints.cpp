@@ -223,6 +223,11 @@ std::string ArrTimeline::plainHint(SkPoint p) const {
     case ArrHit::Gain: return "Drag up or down: the gain of all selected clips · Double-click: 0 dB for this one";
     default: break;
   }
+  if (S->tracks[h.track].clips[h.clip].chain >= 0) switch (h.zone) {
+    case ArrHit::Repeat: case ArrHit::RepeatL: case ArrHit::ResizeR: case ArrHit::ResizeL: return "Drag: more or fewer repeats · Double-click: close with a whole repeat · Shift: stretch · Alt or Mod: off the grid";
+    case ArrHit::Seam: return "Drag: every repeat longer or shorter, the clip stays where it is · Alt or Mod: off the grid";
+    default: break;
+  }
   switch (h.zone) {
     case ArrHit::Repeat: case ArrHit::RepeatL: return "Drag: repeat · Shift: stretch · Shift+Mod: stretch off the grid · Alt: off the grid · Edge below: resize";
     case ArrHit::ResizeR: return "Drag: resize · Shift: stretch · Shift+Mod: stretch off the grid · Alt: off the grid · Top corner: repeat";

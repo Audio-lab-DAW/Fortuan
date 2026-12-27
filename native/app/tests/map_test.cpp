@@ -17,6 +17,7 @@
 #include "arrange/arrange.h"
 #include "arrange/loudness.h"
 #include "arrange/bar_parts.h"
+#include "arrange/draw_util.h"
 #include "arrange/map_panel.h"
 #include "core/app_core.h"
 #include "files/audio.h"
@@ -583,6 +584,197 @@ int main(int argc, char** argv) {
       settle(0.1);
       check(A->playing(), "a double-click on the playhead plays from it");
       play(false);
+    }
+    {  // the rest of the song is darker, what is in the box lighter
+      put(0);
+      away();
+      see(full * 0.3, full * 0.7, 0);
+      SkRect in = box().makeInset(4, 4);
+      in.fBottom = std::min(in.fBottom, O->winRect().top() + O->geo().soundB - 14);  // the minutes' numbers lie over the box
+      auto grab = [&] {
+        std::vector<SkColor> v;
+        for (float y = in.top(); y < in.bottom(); y += 1.5f) for (float x = in.left() + in.width() / 4; x < in.right() - in.width() / 4; x += 1.5f) v.push_back(pixel(x, y));
+        return v;
+      };
+      const std::vector<SkColor> light = grab();
+      see(full * 0.75, full * 0.95, 0);
+      const std::vector<SkColor> dark = grab();
+      const SkColor ground = ui::mapGround(app.ui().theme()), ink = app.ui().theme().ink;
+      size_t ok = 0, lively = 0;
+      for (size_t i = 0; i < dark.size(); ++i) {
+        const float d = (float)SkColorGetG(dark[i]), was = (d - 0.31f * (float)SkColorGetG(ground)) / 0.69f, want = was * 0.89f + 0.11f * (float)SkColorGetG(ink);
+        ok += std::fabs(want - (float)SkColorGetG(light[i])) <= 4;
+        lively += was > 60;
+      }
+      check(lively > 50 && ok > dark.size() * 9 / 10, "outside the box the song is 31 % darker, inside 11 % lighter (" + std::to_string(ok) + " of " + std::to_string(dark.size()) + " points, " + std::to_string(lively) + " bright)");
+    }
+    {  // its corners
+      auto accent = [&](float x, float y) {
+        const SkColor c = pixel(x, y), a = app.ui().theme().accent;
+        return std::abs((int)SkColorGetR(c) - (int)SkColorGetR(a)) + std::abs((int)SkColorGetG(c) - (int)SkColorGetG(a)) + std::abs((int)SkColorGetB(c) - (int)SkColorGetB(a)) < 12;
+      };
+      struct Place { char name; bool left, top; };
+      static constexpr Place places[] = {{'7', true, true}, {'9', false, true}, {'1', true, false}, {'3', false, false}};
+      auto point = [&](const Place& c, float in, float inY) { const SkRect b = box(); return SkPoint{c.left ? b.left() + in : b.right() - in, c.top ? b.top() + inY : b.bottom() - inY}; };
+      // the marks that are drawn: both arms at 5 points from the corner, and no longer than 8 (a lit side is)
+      auto marks = [&] {
+        std::string s;
+        for (const Place& c : places) {
+          const SkPoint h = point(c, 5, 0.75f), v = point(c, 0.75f, 5), h2 = point(c, 12, 0.75f), v2 = point(c, 0.75f, 12);
+          if (accent(h.x(), h.y()) && accent(v.x(), v.y()) && !accent(h2.x(), h2.y()) && !accent(v2.x(), v2.y())) s += c.name;
+        }
+        return s;
+      };
+      auto dragTo = [&](SkPoint a, SkPoint b, uint32_t mods = 0, const char* pic = nullptr) {
+        to(a, mods);
+        app.pointer({PointerEvent::Down, a.x(), a.y(), 0, 1, mods});
+        for (int i = 1; i <= 6; ++i) to({a.x() + (b.x() - a.x()) * (float)i / 6, a.y() + (b.y() - a.y()) * (float)i / 6}, mods);
+        if (pic) { settle(0.1); shot(pic); check(marks() == "3", "the mark stays while it is dragged"); }
+        app.pointer({PointerEvent::Up, b.x(), b.y(), 0, 1, mods});
+        app.pointer({PointerEvent::Move, b.x(), b.y(), 0, 1, 0});
+        settle(0.1);
+      };
+      auto usualView = [&] { away(); see(full * 0.35, full * 0.6, 200); };
+      usualView();
+      settle(0.3);
+      shot("box-rest");
+      const SkRect b0 = box();
+      check(b0.height() > 20 && marks().empty(), "at rest no corner is marked (the box is " + std::to_string(b0.height()) + " high)");
+      std::string sides;
+      for (SkPoint p : {SkPoint{b0.left(), b0.centerY()}, SkPoint{b0.right(), b0.centerY()}, SkPoint{b0.centerX(), b0.top()}, SkPoint{b0.centerX(), b0.bottom()}, SkPoint{b0.centerX(), b0.centerY()}}) { to(p); sides += O->lit(); check(marks().empty(), "nor with the pointer in the middle of a side"); }
+      check(sides == "lrtbm", "there the side is lit, and in the middle the box (" + sides + ")");
+      for (const Place& c : places) {
+        to(point(c, 6, 6));
+        check(O->lit() == c.name && marks() == std::string(1, c.name) && cursor() == Cursor::SizeH && hint.find("Drag: zoom and fit more or fewer tracks") != std::string::npos, std::string("inside corner ") + c.name + " its mark appears, alone (" + marks() + ", " + hint + ")");
+        if (c.name == '3') shot("box-corner");
+        to(point(c, -5, 5));
+        check(O->lit() == c.name, "outside it too");
+        to(point(c, 12, 1));
+        check(O->lit() == (c.top ? 't' : 'b') && marks().empty(), "12 points along it is the side again");
+      }
+      {  // two sides in one drag, the opposite corner stays
+        usualView();
+        const auto v0 = A->view();
+        const SkPoint a = point(places[3], 2, 2), z{a.x() + 60, a.y() - 14};
+        dragTo(a, z, 0, "box-corner-drag");
+        const SkRect b = box();
+        const auto v1 = A->view();
+        check(v1.ppb < v0.ppb * 0.95 && v1.scale > v0.scale * 1.1f, "a drag of the lower right corner changes the zoom in time and the tracks' height (" + std::to_string(v0.ppb) + " to " + std::to_string(v1.ppb) + ", " + std::to_string(v0.scale) + " to " + std::to_string(v1.scale) + ")");
+        check(std::fabs(b.left() - b0.left()) < 0.1f && std::fabs(b.top() - b0.top()) < 0.5f && v1.x0 == v0.x0, "the upper left one stays where it was");
+        check(std::fabs(b.right() - z.x()) < 1 && std::fabs(b.bottom() - z.y()) < 1.5f, "and the corner is under the pointer (" + std::to_string(b.right() - z.x()) + " " + std::to_string(b.bottom() - z.y()) + ")");
+        usualView();
+        dragTo({b0.right() - 1, b0.centerY()}, {z.x(), b0.centerY()});
+        dragTo({b0.centerX(), b0.bottom() - 1}, {b0.centerX(), z.y()});
+        check(std::fabs(A->view().ppb - v1.ppb) < 1e-6 && std::fabs(A->view().scale - v1.scale) < 1e-4 && std::fabs(A->view().y0 - v1.y0) < 0.1f, "the same as its two sides one after the other");
+      }
+      {
+        usualView();
+        const auto v0 = A->view();
+        const SkPoint a = point(places[0], 2, 2), z{a.x() - 60, a.y() + 14};
+        dragTo(a, z);
+        const SkRect b = box();
+        check(A->view().ppb < v0.ppb * 0.95 && A->view().scale > v0.scale * 1.1f, "the upper left corner does both too");
+        check(std::fabs(b.right() - b0.right()) < 0.1f && std::fabs(b.bottom() - b0.bottom()) < 0.5f && std::fabs(b.left() - z.x()) < 1 && std::fabs(b.top() - z.y()) < 1.5f, "with the lower right one where it was (" + std::to_string(b.bottom() - b0.bottom()) + " " + std::to_string(b.top() - z.y()) + ")");
+      }
+      {  // a small box keeps its sides and a middle
+        see(full * 0.4, full * 0.4 + 8, 200);
+        away();
+        const SkRect b = box();
+        std::string s;
+        for (SkPoint p : {SkPoint{b.centerX(), b.centerY()}, SkPoint{b.centerX(), b.top() + 1}, SkPoint{b.left() + 1, b.centerY()}, SkPoint{b.left() + 1, b.top() + 1}, SkPoint{b.right() - 1, b.bottom() - 1}}) { to(p); s += O->lit(); }
+        check(b.width() < 12 && s == "mtl73", "a box " + std::to_string(b.width()) + " points wide has a middle, sides and corners (" + s + ")");
+      }
+      {  // the playhead at a corner: the nearer one
+        usualView();
+        put((b0.left() + 0.5f + 5 - O->winRect().left() - ui::ArrOverview::kFootPad) / (O->bounds().width() - 2 * ui::ArrOverview::kFootPad) * full);
+        const SkPoint c = point(places[2], 1, 4);
+        to(c);
+        const char at = O->lit();
+        to({c.x() + 5, c.y()});
+        const char on = O->lit();
+        app.ui().modifiers(kAlt);
+        const char alt = O->lit();
+        app.ui().modifiers(0);
+        check(at == '1' && on == 'p' && alt == '1', std::string("a corner beside the playhead: the nearer one, Alt the other (") + at + on + alt + ")");
+        put(4);
+      }
+      {  // rows that are thin have no height to change
+        usualView();
+        A->setCollapsed(true);
+        A->view().y0 = 0;
+        A->viewChanged();
+        settle(0.3);
+        const SkPoint p = point(places[3], 3, 3);
+        const auto v0 = A->view();
+        to(p);
+        check(O->lit() == 'r' && marks().empty() && hint.find("tracks") == std::string::npos, "with thin rows a corner is its right side");
+        dragTo(p, {p.x() + 60, p.y() - 10});
+        check(A->view().ppb < v0.ppb * 0.95 && A->view().scale == v0.scale, "and a drag of it changes the time alone");
+        A->setCollapsed(false);
+        O->clipsOn = false;
+        usualView();
+        to(point(places[0], 2, 2));
+        check(O->lit() == 'l' && marks().empty(), "without the clips its left one");
+        O->clipsOn = true;
+        O->drop();
+      }
+      {  // the right corners and the line between the pictures: as the side
+        away();
+        atEnd();
+        for (const Place& c : {places[1], places[3]}) {
+          const SkPoint on = point(c, 0.5f, 3), line3 = point(c, -3, 3);
+          to(on);
+          check(O->lit() == c.name && !line->hovered() && hint.find("Alt: the line between") != std::string::npos, std::string("corner ") + c.name + " under the pictures' line is the box's (" + hint + ")");
+          app.ui().modifiers(kAlt);
+          check(line->hovered() && O->lit() == 0, "with Alt the line's");
+          app.ui().modifiers(0);
+          to(point(c, -2.8f, 3));
+          check(O->lit() == c.name, "it holds on for 2 points");
+          to(line3 + SkPoint{0.5f, 0});
+          check(line->hovered() && O->lit() == 0, "then the line has it");
+          away();
+          to(point(c, -2, 3));
+          check(line->hovered(), "coming from elsewhere the border itself counts");
+          away();
+        }
+        const float s0 = A->view().scale;
+        const SkPoint on = point(places[3], 0.5f, 3);
+        dragTo(on, {on.x() - 30, on.y() - 12});
+        check(A->view().ppb > p0 * 1.05 && A->view().scale > s0 * 1.05f && std::fabs(M->pane('O')->winRect().width() - o0) < 0.5f, "a press on it resizes the box both ways, not the pictures");
+        atEnd();
+        away();
+        dragTo(on, {on.x() - 30, on.y()}, kAlt);
+        check(std::fabs(M->pane('O')->winRect().width() - o0 + 30) < 3 && std::fabs(A->view().ppb - p0) < 1e-6, "Alt and a press on it size the pictures");
+        M->applyState(usual);
+        settle(0.3);
+      }
+      {  // what lies above the box keeps its presses
+        away();
+        see(full * 0.35, full * 0.6, 0);
+        const SkRect b = box();
+        to({b.left() + 2, b.top() - 3});
+        check(O->lit() == 0 && hint.find("show this part") != std::string::npos, "over the upper corner a part's name keeps its press (" + hint + ")");
+        to({b.left() + 2, b.top() + 3});
+        check(O->lit() == '7', "under it the corner");
+        away();
+        O->editedAt(full * 0.35);
+        to({b.left() + 2, b.top() + 3});
+        check(O->lit() == 0 && hint.find("You worked here") != std::string::npos, "and a place last worked on too (" + hint + ")");
+        O->songOpened();
+      }
+      {  // a double-click on a corner is a double-click on the picture
+        usualView();
+        const double q = A->view().ppb;
+        const SkPoint p = point(places[3], 3, 3);
+        auto twice = [&] { click(p); click(p, 0, 2); };
+        twice();
+        settle(0.2);
+        const double whole = A->view().ppb;
+        twice();
+        settle(0.2);
+        check(whole < q * 0.6 && std::fabs(A->view().ppb - q) < 1e-6, "a double-click on a corner shows the whole song, and back");
+      }
+      away();
     }
     {  // a song with automation: under the box is its strip
       const std::string f = out + "/strip.421";

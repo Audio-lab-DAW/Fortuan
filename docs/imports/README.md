@@ -1,0 +1,117 @@
+# Projects of other programs
+
+Fortuan opens the project files of other music programs as a new song. Ableton Live is the first (27 Dec 2026, Ilja's
+ask); the frame below is made so the next ones (FL Studio, Logic, Cubase, Bitwig, REAPER) only add a reader.
+
+Code: `native/app/imports/`. Tests: `tests/imports_test.cpp`, the Files tab part in `tests/places_test.cpp`.
+
+## What the user gets
+
+- **File > Import > Ableton Live Set…**, a `.als` dropped on the window, or opened from the Files tab: a new song in a
+  new tab. The `.als` is never changed. The song is unsaved until it is saved as a `.421`.
+- **A window after opening** that says how close each part came, in four grades (below), which sounds were not found,
+  and what was left out.
+- **Files tab**: a `.als` stands in its folder like a Fortuan song. It folds open into its tracks, and a track, a group
+  or the whole set is dragged into the open song with its devices, clips, automation and sounds.
+
+## How other programs do it (research, Dec 2026)
+
+| Program | Reads | How far |
+| --- | --- | --- |
+| Bitwig Studio | `.als` (Live 8.1+), `.flp` | Arrangement and launcher clips, tempo, time signatures, cue markers, automation, groups with routing, warp (its closest mode), MPE, note chance. VST2/VST3 plug-ins with their settings and automation. Simpler and Sampler become its Sampler. Common EQs, compressors and reverbs become its own with the main settings. Racks become containers. A device it cannot make is left as an empty, named device in the chain. No Audio Units, no input routing. From `.flp`: no native devices, no automation. |
+| Studio One, Cubase, Bitwig | DAWproject | An open exchange format: tracks, clips, notes, warp, automation, plug-in states. Built-in devices only as a small generic set (EQ, compressor, gate, limiter). Fortuan reads and writes it (`rest/dawproject.*`). |
+| Logic, Pro Tools, Cubase | AAF, OMF | Audio clips at their places with fades and levels. No MIDI devices, no effects. |
+| REAPER, Ardour | Their own formats, some third-party converters | Text formats, well documented. |
+| DawVert (open source, GPL-3) | 30+ formats to each other | Goes through one neutral model, with tables that say which knob of one program is which of another. The same idea as here. |
+
+What the good ones share: one neutral model in the middle, the sound files found again even when the project moved,
+plug-ins loaded with their saved state, and honesty about what was not carried. What none of them do: say **how close**
+each device came, or check the result **by ear against the other program**. Those two are Fortuan's own additions.
+
+## The frame
+
+```
+ .als ──► reader (als_read) ──► neutral project (foreign.h) ──► device rules (translate) ──► builder (build) ──► song
+ .flp ──► reader (later)   ──┘                                                                └──► report
+```
+
+1. **A reader per program** (`als_read.cpp`). It only reads: every track, clip, note, warp marker, automation dot, and
+   every number of every device under the file's own names (`Bands.0/ParameterA/Freq`). It decides nothing.
+   An `.als` is gzip of XML; Live 8 to 12.4 are read (24 public sets checked, plus sets made by Live 12.2.7).
+2. **The neutral project** (`foreign.h`): tracks, clips, devices, automation in beats and plain units. Nothing in it
+   knows Ableton or Fortuan.
+3. **Device rules** (`translate.cpp`): one rule per device of the other program. A rule reads the file's numbers, makes
+   Fortuan's device and gives a grade:
+   - **Same**: the same thing, every setting carried (Utility).
+   - **Close**: Fortuan's device of that kind, the main settings carried; it can sound a little different (EQ Eight to
+     Pro EQ, Compressor, Glue Compressor, Limiter, Gate, Reverb, Delay, Simpler, Sampler, Drum Rack).
+   - **Plays another sound**: something plays so the notes are heard (Operator, Wavetable and the other synths play Soft
+     keys for now).
+   - **Left out**: nothing of it is in the song; the report names it.
+   A rule also says which knob of the file moves which dial here, so the device's automation follows.
+4. **The builder** (`build.cpp`): the song. It knows only the neutral project, so it serves every reader.
+5. **The report**: counted per grade while the rules run.
+
+### What is carried from Ableton Live now
+
+- Tempo with its changes and ramps, time signature with its changes, locators (as markers), the loop.
+- MIDI, audio, group and return tracks: name, colour, level, pan, mute, sends, groups inside groups.
+- Arrangement clips. MIDI: notes, velocity, muted notes, loops (a looped clip becomes one clip per round).
+  Audio: place, start inside the file, gain, fades, mute, **warp markers and warp mode** (Beats, Tones, Texture,
+  Re-Pitch, Complex). Recordings that are not warped keep their own speed.
+- Sets that only live in the Session view: laid out scene by scene, each scene a section.
+- Automation of level, pan, sends and of every device dial a rule names, with straight lines kept straight.
+- Sounds: looked for where the file says, then beside the set, then by name anywhere in the set's project folder (so a
+  moved or copied project still finds them). WAV, AIFF, FLAC, MP3, OGG, M4A. They are stored inside the song.
+- **VST3 plug-ins**: the same plug-in is loaded with the state Live saved, when it is installed here.
+- Racks: an Instrument or Effect Rack plays its first chain; a Drum Rack becomes a kit of 16 pads with its samples.
+
+### Not carried yet (the report says so each time)
+
+Session view clips beside an arrangement, clip envelopes, note chance, MPE, take lanes, audio clip transpose, VST2 and
+Audio Unit plug-ins, parallel rack chains, effects inside Drum Rack pads, Live's synths as their own sound, sidechain
+routing, input routing, Max for Live devices.
+
+## How a rule is matched by ear (the plan for "closest sounding")
+
+A rule is only "Close" on paper until it is measured. The check for one device:
+
+1. A test set in Ableton with one track: a fixed test sound (noise burst, sweep, drum loop, a chord) through the device
+   at a few settings (default, each main knob at low and high).
+2. Ableton renders it. Fortuan opens the same set and renders it with 421Thalamus.
+3. The two files are compared: level (LUFS), spectrum in thirds of an octave, envelope over time. The differences go
+   into a table per device; the rule's formulas are tuned until they are as small as the two designs allow.
+4. The pair of files stays in the repository as a test, so a later change cannot make a rule worse.
+
+This needs Ableton Live on a machine the work can reach. It is not installed on the Mac mini (checked 26 Dec 2026), so
+no rule has been matched by ear yet: the formulas come from the file's units and from public tables (DawVert's
+`ableton_univ` table as a reference for units).
+
+## Own ideas, in the order they are worth doing
+
+1. **Listening tests per device** (above). The only way to earn the word "closest".
+2. **More rules**, by how often devices appear in real sets: Auto Filter, Saturator, EQ Three, Chorus-Ensemble,
+   Phaser-Flanger, Echo, Ping Pong / Simple Delay, Redux, Drum Buss, Auto Pan, Overdrive, Multiband Dynamics (OTT).
+3. **Live's synths**: Operator to FM6, Wavetable and Analog to Fortuan's nearest synths, with oscillators, filter and
+   envelopes carried. Until a rule exists, an option to **render the track in Ableton** is not possible from here, so
+   the stand-in stays honest in the report.
+4. **Session view into Fortuan's launcher** when the set also has an arrangement.
+5. **Clip envelopes** and audio clip transpose (Fortuan has both).
+6. **A "missing sounds" step**: point at a folder once, every lost sound is found there by name.
+7. **Plug-in knob automation** for VST3 (by parameter id).
+8. **Drum Rack in full**: more than 16 pads, each pad's own effects, choke groups.
+9. **The DAWproject reader moved onto the same neutral project**, so both share the builder and the report.
+10. **Next readers**: FL Studio (`.flp`, binary, documented by PyFLP), REAPER (`.rpp`, text), Bitwig (through
+    DAWproject), Logic and Cubase (through DAWproject or AAF: their own files are closed).
+11. **The way back**: write an `.als` from a Fortuan song (tracks, clips, notes, audio, automation), so a song can go
+    to a collaborator who works in Live.
+
+## Adding a reader for another program
+
+1. `imports/<app>_read.cpp`: `bool read<App>(path, Project&, err, deep)` filling `foreign.h`. Device kinds get the
+   program's prefix (`"flstudio:Fruity Reeverb 2"`).
+2. Name it in `isForeign`, `foreignApp` and `readForeign` (`build.cpp`).
+3. Rules for its devices in `translate.cpp`, each with a grade.
+4. A test that writes a small file of that program and opens it (`tests/imports_test.cpp` is the model).
+
+Nothing else changes: opening, the report and the Files tab follow by themselves.

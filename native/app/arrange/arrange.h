@@ -66,7 +66,7 @@ struct ArrView {
 
 // what the pointer is over in the timeline (stage 7)
 struct ArrHit {
-  enum Zone { None, Body, Repeat, RepeatL, ResizeR, ResizeL, FadeIn, FadeOut, WarpMarker, Lane, FadeInCurve, FadeOutCurve, Gain, Blend, BlendL, BlendR, BlendMid, BlendCurve } zone = None;
+  enum Zone { None, Body, Repeat, RepeatL, ResizeR, ResizeL, FadeIn, FadeOut, WarpMarker, Lane, FadeInCurve, FadeOutCurve, Gain, Seam, Blend, BlendL, BlendR, BlendMid, BlendCurve } zone = None;
   int track = -1, clip = -1, lane = -1, marker = -1;
   std::string clipId;
   std::string blend[2];  // Blend...: the two clips at the border
@@ -665,6 +665,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void deletePress();  // the Delete key: the selected clips, or with none selected the selected track (asks when it holds something)
   void duplicateSelection();
   void splitAtPlayhead();
+  bool splitAt(const std::vector<std::string>& ids, double at);  // cut there; of a repeated clip that was selected the part before the cut stays so
   void glueSelection();
   void copySelection(bool cut);
   void paste();
@@ -2056,7 +2057,7 @@ class ArrTimeline : public View {
   SkPoint fLast{0, 0};
   // the gesture in progress
   struct Orig { std::string id; double start, len, fi, fo; int track; };
-  enum class G { None, Playhead, Pan, Move, ResizeR, ResizeL, Repeat, RepeatL, ChainR, ChainL, FadeIn, FadeOut, Marquee, Range, RightPress, Warp, Hook, Take, Hand, Cut, FadeCurve, Gain, Slide, Line, WarpPiece, StretchR, StretchL, Slip,
+  enum class G { None, Playhead, Pan, Move, ResizeR, ResizeL, Repeat, RepeatL, ChainR, ChainL, Seam, FadeIn, FadeOut, Marquee, Range, RightPress, Warp, Hook, Take, Hand, Cut, FadeCurve, Gain, Slide, Line, WarpPiece, StretchR, StretchL, Slip,
                  Turn, Held, Blend, Hear, Scrub, ZoomBox, Chop, PaintCopies, DrawClip, Lasso } fG = G::None;
   // ---- quick.cpp
   bool quickDown(const PointerEvent& e, SkPoint p);
@@ -2066,8 +2067,8 @@ class ArrTimeline : public View {
   void paintQuick(SkCanvas* c, const Ctx& x);
   song::Song::Copies fCopies;
   int fQuickN = 0;
-  song::Song::Repeats fRep;  // the clip or chain whose end is pulled (G::Repeat, G::RepeatL, G::ChainR, G::ChainL)
-  song::Song::Repeats fRep0; // the chain as it was when its resize began
+  song::Song::Repeats fRep;  // the clip or chain whose end is pulled (G::Repeat, G::RepeatL, G::ChainR, G::ChainL), or whose first seam is (G::Seam)
+  song::Song::Repeats fRep0; // the same as it was at the press
   song::Song::Stretch fStretch;              // Shift on a clip's edge: the clips as they were when the drag began
   song::Song::Slip fSlip;                    // Shift+Alt-drag: what is in the clips moves, from how it was at the press
   bool fSlipRange = false, fSlipOpen = false;  // only the part in the time range (cut out when the drag begins) · fSlip is filled
@@ -2193,6 +2194,16 @@ class ArrTimeline : public View {
   bool handleAt(const song::Clip& c, const SkRect& r, SkPoint p, ArrHit::Zone* z) const;
   void drawHandles(SkCanvas* c, const Ctx& x, const song::Clip& k, const SkRect& r, bool hover) const;
   bool resetHandle(const ArrHit& h);
+  // ---- clip_repeats.cpp: the ends and the first seam of a repeated clip in the hand
+  double pulledTo(const song::Song::Repeats& r, double d, bool left, bool loose) const;  // where that end goes, d beats from where it was
+  double nearNotes(double hand, double len, double off, const std::string& id, bool loose) const;  // len, or the end of the clip's notes when the hand is close to it
+  void groupPulled(double by, bool left);                                                // all selected clips' edges, by so many beats
+  void pullSel(const song::Song::Repeats& r);                                            // new repeats look like the rest
+  void pullEnd(double d, bool left, bool loose);
+  void pullSeam(double d, bool loose);
+  bool closeEnd(const ArrHit& h);                                                        // a double-click: the end closes with a whole repeat
+  void drawNoNotes(SkCanvas* c, const song::Clip& k, const SkRect& r);                   // the part of a repeat that has no notes
+  static bool endCut(const song::Clip& k, bool right);  // the end of a repeated clip lies inside a repeat
   void cutLine(SkPoint p, bool free);
   SkRect cutRect() const;
   void cutNow();
@@ -2496,10 +2507,12 @@ class ArrOverview : public View {
   void holdNone() { fHeld = Held::None; }
   void keysChanged(SkPoint p, uint32_t mods) override;
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;
-  char lit() const;                      // what is lit: l r t b = a side, p = the playhead, m = the box, o = beside it, 0 = nothing
+  char lit() const;                      // what is lit: l r t b = a side, 7 9 1 3 = a corner (as on a number pad), p = the playhead, m = the box, o = beside it, 0 = nothing
 
  private:
-  enum class Grab { None, Out, Move, Left, Right, Top, Bottom, Play };
+  enum class Grab { None, Out, Move, Left, Right, Top, Bottom, Play, TopLeft, TopRight, BottomLeft, BottomRight };
+  static bool has(Grab g, Grab side);    // it is that side, or a corner at its end
+  static bool corner(Grab g) { return g >= Grab::TopLeft; }
   int partAt(SkPoint p) const;           // the part whose name is there, -1 = none
   int recentAt(SkPoint p) const;
   std::string nextText(double beat) const;
@@ -2516,6 +2529,8 @@ class ArrOverview : public View {
   void drawMinutes(SkCanvas* c, const Ctx& x, const Geo& g, bool numbers) const;  // the faint lines, or their numbers
   Held fHeld = Held::None;
   void drawBox(SkCanvas* c, const Ctx& x) const;
+  void dragTime(bool left, float px);    // a drag of the box's left or right side to there
+  void dragTracks(bool top, float py);   // of its upper or lower one
   Grab fGrab = Grab::None, fHoverG = Grab::None;
   ArrangeScreen::ViewState fStart, fBefore;
   ArrangeScreen::RowPos fTopRow, fBotRow, fZoomRow;

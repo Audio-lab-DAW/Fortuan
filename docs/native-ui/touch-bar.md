@@ -1,31 +1,59 @@
 # The Touch Bar
 
-Ilja's pick TB2 (26 Dec 2026): "the Touch Bar shows the song, drag to move the playhead", for the 2017 15-inch MacBook Pro
-that runs Fortuan's own system (tools/own-system). The code is `native/app/touchbar/`.
+Ilja's picks (26 Dec 2026): TB2 "the Touch Bar shows the song, drag to move the playhead", then the further pages:
+SG3 TP2 DG2 VL1 LA1 DV1 PR1 SM3 NT1 PB1 AU3 LK3 AB3 MC1, and in words what Fn shows. For the 2017 15-inch MacBook Pro that runs
+Fortuan's own system (tools/own-system), and for every MacBook Pro with a Touch Bar on macOS. The code is `native/app/touchbar/`.
 
 | File | What |
 |---|---|
 | `strip.h` | the way to the glass: show a picture, take touches, send a key, change a light. Knows nothing of what is shown |
 | `t1bridge.cpp` | that way on Linux: T1Bridge's socket `/run/t1bridge/touchbar.sock` (github.com/standardagents/t1bridge, docs/interfaces.md, hardware IPC version 1) |
-| `strip_none.cpp` | macOS, Windows, the web: no strip |
-| `bar.cpp` | what always stands there: Esc, the button for volume and brightness, F1 to F12 while Fn is held |
-| `page.h`, `song_page.cpp` | the pages. So far one: the song |
+| `strip_mac.mm` | that way on macOS: Apple's NSTouchBar, one item over the whole width |
+| `strip_none.cpp` | Windows, the web: no strip |
+| `bar.cpp` | what always stands there, the list of pages, the lock, what Fn shows |
+| `place.cpp` | which page belongs to what the person works at |
+| `page.h`, `pages.cpp` | what a page is; the pages by name; the jump that waits for the next bar |
+| `cells.cpp` | a page that is a row of buttons or faders: only cells that hold something else are drawn again |
+| `song_page.cpp`, `fader_pages.cpp`, `row_pages.cpp`, `stage_page.cpp` | Song; Volumes and Device; Launch and Presets; Stage and Notes |
 
-A new page is a class with `changed`, `paint`, `down`, `move`, `up`. It draws in points (the bar is 30 high) and never learns
-where the picture goes, so the same pages can serve Apple's own Touch Bar support on macOS: that needs one more `Strip`.
+A new page is a `Kind`, a name in `pages.cpp` and a class with `changed`, `paint` and a hand (`down`, `move`, `up`, or `touch`
+for several fingers). It draws in points (the bar is 30 high) and never learns where the picture goes.
 
-## The song page
+## What always stands there
 
-- The parts' names, the clips of every track in its colour, the loop, the playhead. What has been played is darker.
-  Tracks without clips take no room.
-- A finger that rests shows bar, part and time beside it and moves nothing. After 8 points it is a drag.
-- Stopped: the playhead goes with the finger. Playing: the music goes on, and it jumps when the finger is lifted.
-- While recording and in Live the page only shows.
-- The drag holds to bar lines, and to beats where a beat is at least 16 points wide.
+Esc, Play, Record, the button with the list of pages, the page, volume. In Live also the sign LIVE (`kLiveSign` and `kOnAir`
+in bar.cpp, one place, until Ilja has picked how Live is shown) and the lock: a touch shuts the page, Play, Record and Fn;
+Escape and volume still work; held for one second it opens. It is open again after Live.
+
+**Fn** shows buttons for Fortuan (`Bar::doings`, others in Live), and at the right end one that shows F1 to F12 until Fn is let go.
+
+**The page follows** what was opened or clicked last: Mixer, Volumes. Browser, Presets. Devices, Device. Note editor, Notes.
+Tracks, Song. In Live and while the Stage window is open: Stage. A page picked by hand stays until that changes. It never
+changes under a finger.
+
+## The pages
+
+- **Song**: the parts' names, the clips of every track in its colour, the loop, the playhead. What has been played is darker.
+  Under a finger the 16 bars around it spread over the width, and the place under the finger stays where it is. A touch goes to
+  the bar there, a slide to single beats. Stopped at once; playing at the next bar line, with a yellow line until then (a jump
+  carries what the frame came late, so the beat has no step). Stop takes a waiting jump away. While recording and in Live it only shows.
+- **Volumes**: a small fader for each track, ten at a time, with arrows when there are more. A slide moves the volume by as much
+  as the finger, a tap mutes.
+- **Launch**: the parts. A touch goes on there at the next bar, and it blinks until then. In Live it is a click on the part.
+- **Device**: the main dials of the selected track's device. The button at the left goes to the next one.
+- **Presets**: slide through the names, a touch loads one (one step to undo).
+- **Stage**: the part, how much of it is over, the bars left, what comes next. Touching it does nothing.
+- **Notes**: two octaves for the selected track, several fingers, a slide plays on. The strip feels no strength: every note has the same.
+
+## macOS
+
+macOS keeps its own Esc at the left, its own volume and brightness at the right, and decides itself what Fn shows (System
+Settings > Keyboard > Touch Bar Settings). So there Fortuan has about 685 points, no Esc and no volume of its own, and the list of
+pages has one more entry, Commands, with the buttons that Fn shows elsewhere.
 
 ## When it is there
 
-With `FORTUAN_SYSTEM=1` (the system's session sets it), or for trying with `FORTUAN_TOUCHBAR=<socket>`. T1Bridge lets one
+On macOS whenever Fortuan is in front and the Mac has a Touch Bar. On Linux with `FORTUAN_SYSTEM=1` (the system's session sets it), or for trying with `FORTUAN_TOUCHBAR=<socket>`. T1Bridge lets one
 program draw at a time, and its own keys (`t1-touchbar.service`) are there first: Fortuan asks for the bar, and stops that
 service if it gets no answer within 1.5 s. The session starts the service again when Fortuan has ended, so there is always an
 Esc key. If the service goes away, Fortuan tries again after 0.5 s, later every 30 s.
@@ -36,10 +64,10 @@ then only brings the picture back.
 ## Cost
 
 No loop and no timer of its own. The bar is compared with the app's own frames, at most 60 times a second, and only the part
-that changed is drawn and sent. The song without its playhead is one kept picture. The playhead moves in whole pixels, so
+that changed is drawn and sent. Levels and dials are looked at 30 times a second while something plays. The song without its playhead is one kept picture. The playhead moves in whole pixels, so
 in a long song most frames send nothing.
 
 ## Checks
 
-`fortuan_native_touchbar_test --out DIR` runs the page and the buttons, then a pretended T1Bridge that speaks its protocol, and
+`fortuan_native_touchbar_test --out DIR` runs the pages and the buttons, then a pretended T1Bridge that speaks its protocol, and
 writes pictures. It has never run on a real MacBook.

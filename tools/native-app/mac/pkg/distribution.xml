@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Apple's installer with three short pages: Introduction, Installation, Summary. @NAME@, @VERSION@ and @MIN@ are filled in by make_pkg.sh. -->
+<!-- Apple's installer with all its pages. @NAME@, @VERSION@ and @MIN@ are filled in by make_pkg.sh. -->
 <installer-gui-script minSpecVersion="2">
   <title>@NAME@</title>
-  <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64" rootVolumeOnly="true"/>
-  <domains enable_localSystem="true"/>
-  <background file="background.png" mime-type="image/png" alignment="bottomleft" scaling="none"/>
-  <background-darkAqua file="background.png" mime-type="image/png" alignment="bottomleft" scaling="none"/>
+  <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+  <domains enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="true"/>
+  <background file="background.png" mime-type="image/png" alignment="bottomleft" scaling="proportional"/>
+  <background-darkAqua file="background.png" mime-type="image/png" alignment="bottomleft" scaling="proportional"/>
   <welcome file="welcome.html" mime-type="text/html"/>
+  <readme file="readme.html" mime-type="text/html"/>
+  <license file="license.txt" mime-type="text/plain"/>
   <conclusion file="conclusion.html" mime-type="text/html"/>
   <volume-check>
     <allowed-os-versions><os-version min="@MIN@"/></allowed-os-versions>

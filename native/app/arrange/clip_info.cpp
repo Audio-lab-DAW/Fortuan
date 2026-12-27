@@ -16,7 +16,6 @@ namespace fn::ui {
 namespace {
 constexpr float kSize = 8.6f;                     // the letters; the name has 9.6
 constexpr float kPicW = 13, kPicH = 10;           // every picture's box
-constexpr float kBlockW = 5, kBlockH = 8, kBlockGap = 2;
 constexpr float kGap = 5, kPicGap = 4;            // beside the point between two parts; between two pictures of changes
 const char* const kPoint = "\xC2\xB7";
 
@@ -87,7 +86,7 @@ struct Part {
 
 std::string clipBarsText(double bars) {
   char t[32];
-  const double b = std::round(bars * 10) / 10;
+  const double b = std::round(bars * 100) / 100;
   std::snprintf(t, sizeof t, "%g %s", b, b == 1 ? "bar" : "bars");
   return t;
 }
@@ -98,24 +97,16 @@ std::string clipGainText(double db) {
   std::snprintf(t, sizeof t, "%s%g dB", g < 0 ? "\xE2\x88\x92" : "+", std::fabs(g));
   return t;
 }
-std::string clipTimesText(double n) {
-  char t[24];
-  if (std::fabs(n - std::round(n)) < 0.03) std::snprintf(t, sizeof t, "\xC3\x97%d", (int)std::lround(n));
-  else std::snprintf(t, sizeof t, "\xC3\x97%.1f", n);
-  return t;
-}
 
 void drawClipInfo(SkCanvas* c, const Ctx& x, const ClipInfo& i, float right, float mid, float room, SkColor ink) {
-  if (room < kBlockW) return;
   Part all[7];
   int n = 0;
-  const bool blocks = i.passes > 1, number = blocks && i.asNumber();
   const float point = textW(x, kPoint, kSize);
   auto say = [&](std::string t, bool change) { if (!t.empty()) { all[n].w = textW(x, t, kSize); all[n].text = std::move(t); all[n++].change = change; } };
   auto draw = [&](const SkPath& p, bool change) { all[n].pic = &p; all[n].w = kPicW; all[n++].change = change; };
   auto between = [&](const Part& a, const Part& b) { return a.change && b.change && a.pic && b.pic ? kPicGap : 2 * kGap + point; };
   float w = 0;
-  for (int less = i.open ? 0 : 2;; ++less) {  // what goes when room is short: the length, the changes, the mark, the blocks
+  for (int less = i.open ? 0 : 2;; ++less) {  // what goes when room is short: the length, the changes, the mark, the count
     if (less > 3) return;
     for (int k = 0; k < n; ++k) all[k] = Part();
     n = 0;
@@ -127,8 +118,7 @@ void drawClipInfo(SkCanvas* c, const Ctx& x, const ClipInfo& i, float right, flo
       if (i.pitch) draw(pitchPic(), true);
     }
     if (less < 1) say(clipBarsText(i.bars), false);
-    if (number) say(clipTimesText(i.times), false);
-    else if (blocks) all[n++].w = i.passes * (kBlockW + kBlockGap) - kBlockGap;
+    if (i.repeats > 1) say("\xC3\x97" + std::to_string(i.repeats), false);
     w = 0;
     for (int k = 0; k < n; ++k) w += all[k].w + (k ? between(all[k - 1], all[k]) : 0);
     if (n && w <= room) break;
@@ -151,19 +141,8 @@ void drawClipInfo(SkCanvas* c, const Ctx& x, const ClipInfo& i, float right, flo
       SkAutoCanvasRestore back(c, true);
       c->translate(pixX(at), pixY(mid - kPicH / 2));
       c->drawPath(*p.pic, fill);
-    } else if (!p.text.empty()) {
+    } else {
       textAt(c, x, p.text, at, foot, kSize, ink);
-    } else {  // a block for each pass; one that is cut short is an outline, filled as far as it plays
-      const float top = pixY(mid - kBlockH / 2);
-      int nth = 0;
-      for (const float played : i.played) {
-        if (played <= 0) continue;
-        const SkRect r = SkRect::MakeXYWH(pixX(at + nth++ * (kBlockW + kBlockGap)), top, kBlockW, kBlockH);
-        SkPathBuilder b(SkPathFillType::kEvenOdd);
-        b.addRRect(SkRRect::MakeRectXY(r, 1, 1));
-        if (const float a = r.left() + 1 + (kBlockW - 2) * played; played < 1) b.addRect(SkRect::MakeLTRB(a, r.top() + 1, r.right() - 1, r.bottom() - 1));
-        c->drawPath(b.detach(), fill);
-      }
     }
     at += p.w;
   }

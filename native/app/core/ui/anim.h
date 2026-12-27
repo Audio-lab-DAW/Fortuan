@@ -36,4 +36,25 @@ struct Glide {
   void end() { w.jump(to); pend = false; }
 };
 
+// a quick spring: it goes a little past where it is sent and comes back. Its first picture after a rest only starts its clock
+struct Spring {
+  float at = 0, speed = 0, to = 0;
+  float stiff = 620, damp = 26;  // there after about 0.13 s, an eighth past it, still after 0.35 s
+  double last = -1;
+  bool aim(float v) { if (v == to) return false; to = v; return true; }
+  bool step(double now) {  // true = it still moves
+    if (Tween::instant || (at == to && speed == 0)) { end(); return false; }
+    double dt = last < 0 ? 0 : std::min(0.05, now - last);
+    last = now;
+    for (; dt > 0; dt -= 0.004) {  // small steps: the same move at every frame rate
+      const float d = (float)std::min(dt, 0.004);
+      speed += ((to - at) * stiff - speed * damp) * d;
+      at += speed * d;
+    }
+    if (std::fabs(to - at) < 0.002f && std::fabs(speed) < 0.05f) { end(); return false; }
+    return true;
+  }
+  void end() { at = to; speed = 0; last = -1; }
+};
+
 }  // namespace fn::ui

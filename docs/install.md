@@ -7,6 +7,9 @@ yet. Signing costs money every year, and Fortuan is free. So Windows and macOS d
 The copy in the [Microsoft Store](https://apps.microsoft.com/detail/9P05V47HX6KB) is signed by Microsoft: it installs without
 any question. Linux does not ask either.
 
+The easiest way is the [install page](https://fortuan-audio.github.io/Fortuan/install/): one button for your computer. On Windows it
+gives Microsoft's own installer, on a Mac it has a button that opens Privacy & Security. The steps below are for the files.
+
 Only answer these questions for a file you downloaded from this page yourself.
 
 ## Windows
@@ -20,17 +23,36 @@ allow it: use the Microsoft Store copy.
 
 ## Mac
 
-1. Download the Mac file from the Releases page and open it. Move Fortuan into Applications.
-2. Open Fortuan. macOS says it **could not verify** that Fortuan is free of malware. Click **Done** (not "Move to Trash").
+1. Download Fortuan-macOS.pkg from the Releases page.
+2. Open it. macOS says it **could not verify** that the file is free of malware. Click **Done** (not "Move to Trash").
 3. Open **System Settings > Privacy & Security** and scroll down to **Security**. There is a line about Fortuan with the
    button **Open Anyway**. Click it. The button is there for about an hour after step 2.
-4. Click **Open Anyway** once more in the question that comes, and type your password or use Touch ID.
+4. Click **Open Anyway** once more in the question that comes, and type your password or use Touch ID. Then follow the
+   installer.
 
-That was the one time. On macOS 12 to 14 there is a shorter way: right-click Fortuan in Applications, choose **Open**, then
-**Open** again.
+That was the one time: what the installer puts into Applications opens without a question. On macOS 12 to 14 there is a
+shorter way: right-click the file, choose **Open**, then **Open** again.
 
 macOS may ask for the microphone the first time you record or use an instrument that listens. That question is macOS's own
 and has nothing to do with signing.
+
+## Without any question
+
+Windows and macOS stop only files a browser marked as downloaded. One line fetches Fortuan itself, checks its SHA-256 and
+installs it, so nothing asks. Copy it, open the program, paste, press Enter. Read the script first if you like: it is in
+[install.sh](../tools/native-app/install.sh) and [install.ps1](../tools/native-app/windows/install.ps1).
+
+Mac and Linux, in Terminal:
+
+```
+curl -fsSL https://github.com/Fortuan-Audio/Fortuan/releases/latest/download/install.sh | sh
+```
+
+Windows, in PowerShell:
+
+```
+irm https://github.com/Fortuan-Audio/Fortuan/releases/latest/download/install.ps1 | iex
+```
 
 ## Is the file the right one?
 

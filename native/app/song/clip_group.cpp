@@ -78,8 +78,8 @@ bool Song::groupEdges(Group& g, double d, bool left, bool live) {
     return edged(c, left ? s + by : s, left ? l - by : l + by, left);
   });
   for (Group::Chain& q : g.chains) {
-    const double n = (q.from.b - q.from.a) / q.from.l;  // how many repeats: stays
-    any = resizeRepeats(q.from, q.now, std::max(1 / 16.0, q.from.l + (left ? -d : d) / n), left, live) || any;
+    // its end moves, every repeat keeps its length; it stops at the clip beside it
+    any = (left ? layRepeats(q.now, std::min(q.from.a + d, q.from.b - .25), q.from.b, live, "Resize clips") : layRepeats(q.now, q.from.a, q.from.b + d, live, "Resize clips")) || any;
   }
   return any;
 }

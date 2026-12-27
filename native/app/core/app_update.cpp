@@ -10,6 +10,7 @@
 #include "bench/b1.h"
 #include "core/app_core.h"
 #include "files/files.h"
+#include "frame/icon_refresh.h"
 #include "frame/update_install.h"
 #include "places/scan.h"
 
@@ -29,7 +30,10 @@ void AppCore::wireUpdates() {
   if (last.found && last.ok) fFrame->notices.post("Updated to Fortuan " + last.label, 1, frame::Notices::Loud);
   else if (last.found) fFrame->notices.post("Update to " + last.label + " did not work. " + last.error + " Your Fortuan was not changed.", 3, frame::Notices::Loud);
   // and only one Fortuan stays: older copies in the Applications folders go to the Trash
-  fAi->work([this, dir, app](ai::Jobs::Cancel) -> std::function<void()> {
+  std::error_code none;
+  const bool fresh = !fs::exists(fs::u8path(fHost.settingsDir() + "/settings.json"), none);
+  fAi->work([this, dir, app, fresh, settings = fHost.settingsDir()](ai::Jobs::Cancel) -> std::function<void()> {
+    if (std::atoi(FN_BUILD_NUMBER) > 0) frame::refreshIcon(app, settings, fresh);  // put here by hand or by an installer
     std::error_code ec;
     fs::remove_all(fs::u8path(dir), ec);
     frame::removeSwapLeftovers(app);
