@@ -302,6 +302,7 @@ class AssistantView : public Panel {
  public:
   explicit AssistantView(AiServices& ai) : Panel(430, "axolotl", 0xff101116), fAi(ai) {
     fProv = head()->add<Label>("", 1, Label::Custom);
+    fProv->lines(1).shrink(1);  // it gives way: the signs on the buttons are wider in the fonts of Windows
     fProv->colorFn = [](const ui::Theme& t) { return t.flat ? t.lab : 0xff9aa0b0; };
     auto* gear = head()->add<Button>("⚙", [this] { fSettings->setHidden(!fSettings->hidden()); relayout(); });
     gear->tip = "Assistant settings";
