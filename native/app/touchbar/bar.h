@@ -1,6 +1,6 @@
 // Fortuan Native: what stands on the touch strip above the keyboard (Ilja, 26 Dec 2026: pick TB2, then PB1 AU3 LK3 AB3). From left
-// to right: Esc, Play, Record, in Live its sign, the button with the list of pages, the page, in Live the lock, and a button that
-// opens volume and brightness over the page's right end. The page follows what the person works at (touchbar/place.h) and is the
+// to right: Esc, or in Live its sign (Ilja: "a live on escape"), Play, Record, the button with the list of pages, the page, in Live
+// the countdown and the lock, and a button that opens volume and brightness over the page's right end. The page follows what the person works at (touchbar/place.h) and is the
 // Stage in Live and while the Stage window is open; one picked by hand stays until that changes. While Fn is held there are buttons
 // for Fortuan, the last of them shows F1 to F12. The pages are touchbar/page.h, the way to the glass is touchbar/strip.h.
 // On macOS Esc, volume and what Fn shows are the system's; there the list of pages has the Fn row too. docs/native-ui/touch-bar.md
@@ -25,7 +25,7 @@ class Bar {
   void frame();  // UI thread, with the app's frames and after every wake
   void pump();   // UI thread: the strip said something (Host::wakeFromThread)
 
-  static constexpr float kHigh = 30, kEscW = 52, kMoreW = 42, kLiveW = 50, kGap = 6, kPanelW = 420;
+  static constexpr float kHigh = 30, kEscW = 52, kMoreW = 42, kLiveW = 50, kLeftW = 112, kGap = 6, kPanelW = 420;
   bool panelOpen() const { return fPanel; }
   bool locked() const { return fLocked; }
   Kind kind() const { return fKind; }
@@ -35,17 +35,18 @@ class Bar {
 
  private:
   class Wake;
-  enum What : uint8_t { None, Esc, More, Shut, Dim, Bright, KeysDim, KeysBright, Volume, ThePage, Play, Record, LiveSign, Pages, Lock, FKeys, Tools,
+  enum What : uint8_t { None, Esc, More, Shut, Dim, Bright, KeysDim, KeysBright, Volume, ThePage, Play, Record, LiveSign, Left, Pages, Lock, FKeys, Tools,
                        F1, Pick = F1 + 12, Do = Pick + kKinds };  // F1 + 0..11; Pick + a page; Do + a command of the Fn row
   struct Button { int what; SkRect r; };
   struct Doing { const char* id; const char* name; };
   static const std::vector<Doing>& doings(bool live);
   float left() const;            // where Play begins
   float right() const;           // where what stands at the right end begins, the lock and the speaker
+  bool counts() const { return fLive && !fPanel && fKind != Kind::Stage; }  // the Stage page says it itself
   int fits(float w) const;       // how many commands of the Fn row have room
   std::string words(int what) const;
   bool lit(int what) const;
-  bool dead(int what) const { return fLocked && what != Esc && what != Lock && !(what >= More && what <= Volume); }  // the lock is shut
+  bool dead(int what) const { return fLocked && what != Esc && what != LiveSign && what != Left && what != Lock && !(what >= More && what <= Volume); }  // the lock is shut
   void go(Kind k);
   void follow();
   std::vector<Button> buttons() const;
@@ -73,7 +74,9 @@ class Bar {
   int fHeld = None;
   Kind fKind = Kind::Song, fWant = Kind::Song;  // the page that shows; the one that belongs to what the person works at
   bool fPlain, fList = false, fTools = false, fKeys = false, fLive = false, fLocked = false;  // the system shows Esc and volume itself (macOS); the list of pages; the Fn row picked from it (macOS); F1 to F12 in the Fn row; Live is on; the lock
-  double fLockT = 0;             // since when a finger holds the lock, 0 = none does
+  double fLockT = 0, fSignT = 0;  // since when a finger holds the lock, the sign of Live; 0 = none does
+  std::string fLeft;             // Live's countdown
+  bool fWaits = false, fSigned = false;  // a part waits; the sign stands in the place of the system's Esc
   uint32_t fLit = 0;             // the buttons that are lit
 };
 

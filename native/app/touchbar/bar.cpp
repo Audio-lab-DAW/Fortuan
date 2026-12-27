@@ -16,7 +16,7 @@ namespace {
 constexpr SkColor kFace = 0xff2a2c31, kFaceDown = 0xff62666f, kSign = 0xffe9ebef, kQuiet = 0xff8b9099;  // colour: the strip is black glass in every theme
 constexpr SkColor kOnAir = 0xffe5322d, kPlays = 0xff3fbf6b, kWarns = 0xffffc233, kOnLit = 0xff101113;  // colour: black glass in every theme
 constexpr const char* kLiveSign = "LIVE";     // the sign of Live, its words and colour (kOnAir) in this one place
-constexpr double kUnlock = 1;                 // seconds a finger holds the lock to open it
+constexpr double kUnlock = 1;                 // seconds a finger holds the lock to open it, and the sign of Live for Escape
 constexpr float kRound = 3;
 constexpr SkColor kDead = 0xff4f535b;         // colour: a sign that does nothing while the lock is shut
 constexpr double kOften = 1 / 60.0;       // pictures a second at most: the strip shows no more
@@ -113,7 +113,7 @@ std::string Bar::words(int what) const {
   if (what >= Do) return doings(fLive)[(size_t)(what - Do)].name;
   if (what >= Pick) return pageName((Kind)(what - Pick));
   if (what >= F1) return "F" + std::to_string(what - F1 + 1);
-  return what == Esc ? "esc" : what == FKeys ? "F1\u2013F12" : what == Tools ? "Commands" : what == LiveSign ? kLiveSign : "";
+  return what == Esc ? "esc" : what == FKeys ? "F1\u2013F12" : what == Tools ? "Commands" : what == Left ? fLeft : what == LiveSign ? kLiveSign : "";
 }
 bool Bar::lit(int what) const {
   if (what >= Do) return fApp.m->commandOn(doings(fLive)[(size_t)(what - Do)].id);
@@ -121,23 +121,22 @@ bool Bar::lit(int what) const {
   return what == Play ? fApp.arr->playing() : what == Record ? fApp.recording && fApp.recording() : what == Lock && fLocked;
 }
 
-float Bar::left() const { return fPlain ? 0 : kEscW + kGap; }
-float Bar::right() const { return fWide - (float)((fLive ? 1 : 0) + (fPlain ? 0 : 1)) * (kMoreW + kGap); }
+float Bar::left() const { return !fPlain ? kEscW + kGap : fLive && !fSigned ? kLiveW + kGap : 0; }
+float Bar::right() const { return fWide - (float)((fLive ? 1 : 0) + (fPlain ? 0 : 1)) * (kMoreW + kGap) - (counts() ? kLeftW + kGap : 0); }
 int Bar::fits(float w) const { return std::clamp((int)((w + kGap) / (62 + kGap)), 1, (int)doings(fLive).size()); }
 SkRect Bar::room() const {
-  return SkRect::MakeLTRB(left() + 3 * (kMoreW + kGap) + (fLive ? kLiveW + kGap : 0), 0, right() - (fPanel ? kPanelW + kGap : 0), kHigh);
+  return SkRect::MakeLTRB(left() + 3 * (kMoreW + kGap), 0, right() - (fPanel ? kPanelW + kGap : 0), kHigh);
 }
 
 std::vector<Bar::Button> Bar::buttons() const {
   std::vector<Button> v;
-  if (!fPlain) v.push_back({Esc, SkRect::MakeWH(kEscW, kHigh)});
+  if (left() > 0) v.push_back({fLive ? LiveSign : Esc, SkRect::MakeWH(left() - kGap, kHigh)});  // no Esc in Live: holding the sign is one
   float l = left();
   const auto add = [&](int what, float w) { v.push_back({what, SkRect::MakeXYWH(l, 0, w, kHigh)}); l += w + kGap; };
   const auto row = [&](int first, int n, float to) { const float w = (to - l - (float)(n - 1) * kGap) / (float)n; for (int i = 0; i < n; ++i) add(first + i, w); };
   if (fFn && fKeys) { row(F1, 12, fWide); return v; }
   add(Play, kMoreW);
   add(Record, kMoreW);
-  if (fLive) add(LiveSign, kLiveW);
   if (fFn) {
     const int n = fits(fWide - l - 62 - kGap);
     const float last = fWide - (fWide - l + kGap) / (float)(n + 1) + kGap;
@@ -151,7 +150,8 @@ std::vector<Bar::Button> Bar::buttons() const {
     row(Pick, kKinds, to - more);
     if (fPlain) add(Tools, to - l);
   } else if (fTools) row(Do, fits(right() - l), right());
-  if (fLive) v.push_back({Lock, SkRect::MakeXYWH(right() + kGap, 0, kMoreW, kHigh)});
+  if (counts()) v.push_back({Left, SkRect::MakeXYWH(right() + kGap, 0, kLeftW, kHigh)});
+  if (fLive) v.push_back({Lock, SkRect::MakeXYWH(right() + kGap + (counts() ? kLeftW + kGap : 0), 0, kMoreW, kHigh)});
   if (fPlain) return v;
   v.push_back({fPanel ? Shut : More, SkRect::MakeXYWH(fWide - kMoreW, 0, kMoreW, kHigh)});
   if (fPanel) {
@@ -177,7 +177,7 @@ void Bar::button(SkCanvas* c, const ui::Ctx& x, const Button& b) {
   const SkColor ink = dead(b.what) ? kDead : on && b.what != Play && b.what != Record ? kOnLit : kSign;
   if (b.what == LiveSign || (on && b.what != Play && b.what != Record))
     c->drawRRect(SkRRect::MakeRectXY(b.r, kRound, kRound), fillP(b.what == LiveSign ? kOnAir : b.what == Lock ? kWarns : x.th.accent));
-  else face(c, b.r, down && b.what != Volume);
+  else if (b.what != Left) face(c, b.r, down && b.what != Volume);
   switch (b.what) {
     case Play: {
       SkPathBuilder t;
@@ -212,7 +212,8 @@ void Bar::button(SkCanvas* c, const ui::Ctx& x, const Button& b) {
     default: {
       const std::string s = words(b.what);
       const float w = ui::textW(x, s, 13);
-      word(c, x, s, mx, kHigh, std::min(13.f, 13 * (b.r.width() - 6) / std::max(1.f, w)), b.what == LiveSign ? SK_ColorWHITE : ink);
+      word(c, x, s, mx, kHigh, std::min(13.f, 13 * (b.r.width() - 6) / std::max(1.f, w)), b.what == LiveSign ? SK_ColorWHITE : b.what == Left && fWaits ? kWarns : ink);
+      if (b.what == LiveSign && fSignT) c->drawRect(SkRect::MakeXYWH(b.r.left(), kHigh - 3, b.r.width() * (float)std::clamp((now() - fSignT) / kUnlock, 0.0, 1.0), 3), fillP(kSign));
     }
   }
 }
@@ -260,10 +261,12 @@ void Bar::follow() {
   if (live != fLive) {
     fLive = live;
     fLocked = false;
-    fLockT = 0;
+    fLockT = fSignT = 0;
     fAll = true;
+    fStrip->sign(live ? kLiveSign : nullptr, kOnAir);
     if (fFn) forget();  // other buttons stand in the Fn row
   }
+  if (const bool s = fStrip->signShown(); s != fSigned) fSigned = s, fAll = true;
   if (std::any_of(fOn.begin(), fOn.end(), [](auto& t) { return t.second.what == ThePage; })) return;
   const Kind k = live || fApp.arr->stageWin ? Kind::Stage : fApp.place ? fApp.place() : Kind::Song;
   if (k == fWant) return;
@@ -298,6 +301,11 @@ void Bar::frame() {
   }
   follow();
   if (fHeld) hold(t);
+  if (fSignT) {
+    if (t - fSignT >= kUnlock - 1e-6) fStrip->key(kEsc), fSignT = 0;
+    else later(t + kOften);
+    fAgain = true;
+  }
   if (fLockT) {
     if (t - fLockT >= kUnlock - 1e-6) fLocked = false, fLockT = 0;
     else later(t + kOften);
@@ -308,6 +316,10 @@ void Bar::frame() {
   if (fPanel || fList) later(fPanelT + kPanelStays);
   if (t >= fDrawn && t - fDrawn < kOften - 1e-3) { later(fDrawn + kOften); return; }
   SkRect what = SkRect::MakeEmpty();
+  if (!fDark && counts()) {
+    bool waits = false;
+    if (std::string s = leftWords(fApp, waits); s != fLeft || waits != fWaits) fLeft = std::move(s), fWaits = waits, fAgain = true;
+  }
   if (!fDark) {
     uint32_t on = 0;
     const std::vector<Button> v = buttons();
@@ -340,7 +352,7 @@ void Bar::pump() {
 void Bar::forget() {
   for (auto& [id, t] : fOn) if (t.what == ThePage) fPage->touch(id, t.x, t.y, Page::Lost);
   fOn.clear();
-  fLockT = 0;
+  fLockT = fSignT = 0;
   fHeld = None;
 }
 
@@ -370,6 +382,7 @@ void Bar::put(const Input& in) {
     it = fOn.erase(it);
     if (what == ThePage) fPage->touch(id, was.x, was.y, Page::Up);
     if (what == Lock) fLockT = 0;
+    if (what == LiveSign) fSignT = 0;
     if (what == fHeld) fHeld = None;
     if (what != ThePage) fAgain = true;
   }
@@ -418,6 +431,7 @@ void Bar::press(int what, float px) {
         fApp.setVolume(fVol = std::clamp((px - s.left()) / s.width(), 0.f, 1.f));
       }
       break;
+    case LiveSign: fSignT = now(); break;
     case Play: fApp.m->runCommand("transport.play"); break;
     case Record: fApp.m->runCommand("transport.record"); break;
     case Pages: fList = !fList; fTools = false; fAll = true; fPanelT = now(); break;

@@ -88,6 +88,10 @@ struct Pretend : tbar::Strip {
   SkISize size() const override { return sz; }
   int connection() const override { return con; }
   bool plain() const override { return isPlain; }
+  std::string signWords;
+  bool canSign = false;
+  void sign(const char* w, uint32_t) override { signWords = w ? w : ""; }
+  bool signShown() const override { return canSign && !signWords.empty(); }
   bool dark() const override { return isDark; }
   void show(const SkPixmap& w, const SkIRect& r) override {
     px.resize((size_t)(sz.width() * sz.height()));
@@ -524,6 +528,14 @@ void testPages() {
 
   run("live.on");
   check(B.kind() == tbar::Kind::Stage && r.has("LIVE") && r.has("Lock"), "Live: the sign, the Stage page, the lock");
+  check(!r.has("esc") && B.where("LIVE").left() == 0, "the sign stands where esc was");
+  r.strip->keys.clear();
+  r.tap("LIVE");
+  check(r.strip->keys.empty(), "a touch on it does nothing");
+  r.touch({{1, r.mid("LIVE"), 30}});
+  r.settle(1.2);
+  r.lift();
+  check(r.strip->keys == std::vector<int>{tbar::kEsc}, "holding it for a second is one Escape");
   r.A->play(4);
   r.settle(.6);
   r.shot("23-live");
@@ -537,6 +549,11 @@ void testPages() {
   r.shot("25-live-launch");
   check(!r.A->livePlay().waiting().empty() || r.A->playBeat() >= 64, "a part is chosen in Live");
   r.whole("Live");
+  check(r.has("Drop in 4") || r.has("Drop in 3") || r.has("Drop in 2") || r.has("Drop in 1"), "the countdown to the chosen part");
+  r.settle(3);
+  r.shot("25b-live-bars-left");
+  check(r.has("16 bars left") || r.has("15 bars left"), "then the bars that are left of it");
+  r.whole("the countdown");
   r.tap("Lock");
   check(B.locked(), "a touch shuts the page");
   r.shot("26-locked");
@@ -547,6 +564,7 @@ void testPages() {
   check(r.A->playing() && !r.has("Volumes") && r.A->livePlay().waiting() == wait, "then page, Play and list do nothing");
   r.strip->keys.clear();
   r.touch({{1, 40, 30}});
+  r.settle(1.2);
   r.lift();
   check(r.strip->keys.size() == 1, "Escape works");
   r.tap("Lock");
@@ -583,6 +601,21 @@ void testPlain() {
   r.shot("33-mac-volumes");
   check(!r.has("Undo"), "until a page is picked");
   r.whole("the macOS bar");
+  r.app->frame().cmds.run("live.on");
+  r.settle(.3);
+  check(r.strip->signWords == "LIVE" && r.has("LIVE"), "macOS is asked to show the sign for its Esc; until it does it stands in Fortuan's part");
+  r.page("Launch");
+  r.shot("34-mac-live");
+  r.strip->canSign = true;
+  r.settle(.1);
+  r.app->engineReady();
+  r.settle(.1);
+  check(!r.has("LIVE") && r.has("Play"), "then only there");
+  r.shot("35-mac-live-on-esc");
+  r.whole("the macOS bar in Live");
+  r.app->frame().cmds.run("live.on");
+  r.settle(.3);
+  check(r.strip->signWords.empty(), "after Live Esc is back");
 }
 
 // ============================================================================================ T1Bridge's side, pretended

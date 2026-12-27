@@ -21,9 +21,15 @@ for several fingers). It draws in points (the bar is 30 high) and never learns w
 
 ## What always stands there
 
-Esc, Play, Record, the button with the list of pages, the page, volume. In Live also the sign LIVE (`kLiveSign` and `kOnAir`
-in bar.cpp, one place, until Ilja has picked how Live is shown) and the lock: a touch shuts the page, Play, Record and Fn;
-Escape and volume still work; held for one second it opens. It is open again after Live.
+Esc, Play, Record, the button with the list of pages, the page, volume. While Live is on (Ilja, 27 Dec 2026: "with countdown and
+a live on escape. You don't need the escape button when you're in live mode anyway"):
+
+- The red sign LIVE stands where Esc was (`kLiveSign` and `kOnAir` in bar.cpp). A touch does nothing; held for one second it is
+  one Escape, because the 2016 and 2017 MacBooks have no other Escape key.
+- At the right end the countdown (`leftWords`): "4 bars left", or "Drop in 2" while a part waits. Counts, or bars when it is more
+  than one. The Stage page says the same itself, so there it is not shown.
+- The lock: a touch shuts the page, Play, Record and Fn; the sign's Escape and volume still work; held for one second it opens.
+  It is open again after Live.
 
 **Fn** shows buttons for Fortuan (`Bar::doings`, others in Live), and at the right end one that shows F1 to F12 until Fn is let go.
 
@@ -50,6 +56,8 @@ changes under a finger.
 macOS keeps its own Esc at the left, its own volume and brightness at the right, and decides itself what Fn shows (System
 Settings > Keyboard > Touch Bar Settings). So there Fortuan has about 685 points, no Esc and no volume of its own, and the list of
 pages has one more entry, Commands, with the buttons that Fn shows elsewhere.
+In Live the sign is asked for in the place of Esc (`escapeKeyReplacementItemIdentifier`). As long as macOS does not show it there,
+it stands at the left of Fortuan's own part.
 
 ## When it is there
 

@@ -32,6 +32,9 @@ class Strip {
   virtual int connection() const = 0;              // another number: it came back and knows no picture yet
   virtual bool dark() const { return false; }      // the computer's screen went dark because nobody uses it
   virtual bool plain() const { return false; }     // the system itself shows Esc, volume, brightness and the F keys beside it
+  // where the system keeps Esc for itself: words stand in its place, nullptr = Esc again. signShown(): the glass has them
+  virtual void sign(const char* /*words*/, uint32_t /*colour*/) {}
+  virtual bool signShown() const { return false; }
   virtual void show(const SkPixmap& whole, const SkIRect& changed) = 0;  // copied; only the newest picture counts
   virtual bool take(Input& in) = 0;                // the next thing the fingers did, false = nothing more
   virtual void key(int code) = 0;                  // a key pressed and let go for the whole computer: Linux input numbers (kEsc, kF)
