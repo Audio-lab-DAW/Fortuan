@@ -167,20 +167,19 @@ struct FCore {
             if (fc != cfc || r != cr || vw != cv) {
                 if (model != Formant || cfc < 0 || (i & 7) == 0) { cfc = fc; cr = r; cv = vw; coef(fc, r, vw); }
             }
-            const double in[2] = {L[i], Rin ? Rin[i] : L[i]};
+            const double in[2] = {L[i], Rin ? Rin[i] : L[i]}, wet = m * mu;   // Drive's make-up is for the filtered side, not for the dry one
             double y[2];
             for (int k = 0; k < 2; k++) {
                 Chan& c = ch[k];
                 if (o2) {
                     double a, b; c.up.up(in[k], a, b);
-                    a = m * tick1(c, a, fc) + (1 - m) * a;
-                    b = m * tick1(c, b, fc) + (1 - m) * b;
+                    a = wet * tick1(c, a, fc) + (1 - m) * a;
+                    b = wet * tick1(c, b, fc) + (1 - m) * b;
                     y[k] = c.dn.down(a, b);
                 } else
-                    y[k] = m * tick1(c, in[k], fc) + (1 - m) * in[k];
+                    y[k] = wet * tick1(c, in[k], fc) + (1 - m) * in[k];
             }
-            const double gm = g * mu;
-            oL[i] = (float)(y[0] * gm); oR[i] = (float)(y[1] * gm);
+            oL[i] = (float)(y[0] * g); oR[i] = (float)(y[1] * g);
         }
     }
     // the models of 25 Dec 2026

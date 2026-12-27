@@ -8,6 +8,7 @@
 #include <vector>
 #include "device.h"
 #include "kglide.h"
+#include "look_ahead.h"
 
 namespace al {
 namespace dyn {
@@ -247,15 +248,15 @@ struct Gate : Processor {
     int w = 0;
     double lv = 0, g = 0;
     bool open = false;
-    double hold = 0, hp[2] = {0, 0}, lp[2] = {0, 0}, c = 0, mg = 1, ml = 0, mo = 0;
+    double hold = 0, hp[2] = {0, 0}, lp[2] = {0, 0}, c = 0, mg = 1, ml = 0, mo = 0;   // hp, lp: the middle and the side of the key
+    LookAhead la;
     explicit Gate(RenderContext& ctx) : sr(ctx.sampleRate) {
-        D = (int)js::ceil(sr * .02) + 8;
+        D = (int)js::ceil(sr * .02) + 8; la.init(sr);
         dl[0].assign(D, 0); dl[1].assign(D, 0);
     }
     int lookAhead() const override { return (int)js::round(p.orNum("look", 0) * sr / 1000); }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         const double thr = p.nnNum("thr", -40), hy = p.nnNum("hyst", 4), fl = dB(p.nnNum("floor", -80)),
-                     lookd = js::round(p.orNum("look", 0) * sr / 1000),
                      ca = 1 - js::exp(-1 / (js::max(.05, p.orNum("att", 1)) / 1000 * sr)),
                      cr = 1 - js::exp(-1 / (js::max(1, p.orNum("rel", 120)) / 1000 * sr)),
                      holdv = p.nnNum("hold", 40) / 1000 * sr,   // task NB 1.27: Hold 0 ms is 0 (GEM note)
@@ -263,13 +264,14 @@ struct Gate : Processor {
                      lpc = 1 - js::exp(-TAU * js::min(sr * .45, p.orNum("lpf", 20000)) / sr);
         const bool ex = p.is("mode", "expander"), listen = p.truthy("listen");
         const double ra = p.orNum("ratio", 2), dec = js::exp(-1 / (.005 * sr));
-        const int look = (int)lookd;
+        la.to(js::min(D - 1, lookAhead()));
         const float* kL = keyL ? keyL + keyPos : nullptr; const float* kR = keyR ? keyR + keyPos : kL;   // task NB FX run 53: sidechain (al-mxgate)
         for (int i = 0; i < n; i++) {
-            double d = kL ? ((double)kL[i] + (double)kR[i]) * .5 : ((double)L[i] + (double)R[i]) * .5;
-            hp[0] += hpc * (d - hp[0]); d -= hp[0];
-            lp[0] += lpc * (d - lp[0]); d = lp[0];
-            const double a = js::abs(d);
+            // it hears the middle and the side, the louder one counts: a sound whose sides cancel out opens the gate too
+            const double l = kL ? kL[i] : L[i], r = kL ? kR[i] : R[i]; double d = (l + r) * .5, sd = (l - r) * .5;
+            hp[0] += hpc * (d - hp[0]); d -= hp[0]; hp[1] += hpc * (sd - hp[1]); sd -= hp[1];
+            lp[0] += lpc * (d - lp[0]); d = lp[0]; lp[1] += lpc * (sd - lp[1]); sd = lp[1];
+            const double a = js::max(js::abs(d), js::abs(sd));
             lv = a > lv ? a : lv * dec + a * (1 - dec);
             const double ldb = lg(lv);
             if (!open && ldb > thr) { open = true; hold = holdv; }
@@ -280,12 +282,13 @@ struct Gate : Processor {
             if (ex && open) tg = 1;
             g += (tg - g) * (tg > g ? ca : cr);
             dl[0][w] = L[i]; dl[1][w] = R[i];
-            const int rp = (w - look + D) % D;
-            const double gg = g;
+            const int rp = (w - la.d + D) % D;
+            double x = dl[0][rp], y = dl[1][rp], k;
+            if (la.fading(k)) { const int old = (w - la.was + D) % D; x = dl[0][old] + (x - dl[0][old]) * k; y = dl[1][old] + (y - dl[1][old]) * k; }
             if (listen) { oL[i] = f32(d); oR[i] = f32(d); }
-            else { oL[i] = f32((double)dl[0][rp] * gg); oR[i] = f32((double)dl[1][rp] * gg); }
+            else { oL[i] = f32(x * g); oR[i] = f32(y * g); }
             w = (w + 1) % D;
-            if (gg < mg) mg = gg;
+            if (g < mg) mg = g;
             if (ldb > ml) ml = ldb;
             if (open) mo = 1;
         }
@@ -303,7 +306,7 @@ struct Gate : Processor {
 // ---------- de-esser ----------
 struct Dss : Processor {
     double sr;
-    double zst[4] = {0, 0, 0, 0}, zz[4] = {0, 0, 0, 0};
+    double zz[4] = {0, 0, 0, 0};
     double env = 0, gr = 0, c = 0, mx = 0, dl = 0;
     KGlide kgO;   // task NB knob glides: Out
     struct K { double b0, b2, a1, a2; };
@@ -324,24 +327,21 @@ struct Dss : Processor {
         const double thr = p.nnNum("thr", -30), rt = p.orNum("ratio", 4), rg = p.nnNum("range", 12),
                      ca = 1 - js::exp(-1 / (js::max(.1, p.orNum("att", 1)) / 1000 * sr)),
                      cr = 1 - js::exp(-1 / (js::max(1, p.orNum("rel", 60)) / 1000 * sr)),
-                     goT = dB(p.orNum("out", 0));   // task NB knob glides
+                     goT = dB(p.orNum("out", 0)),   // task NB knob glides
+                     up = 1 - js::pow(.8, 48000 / sr), down = 1 - js::pow(.9995, 48000 / sr);
         kgO.rate(sr);
         const bool split = p.is("mode", "split"), listen = p.truthy("listen");
-        double* z = zst;
         for (int i = 0; i < n; i++) {
             const double go = kgO.step(goT);
-            const double m = ((double)L[i] + (double)R[i]) * .5, y = k.b0 * m + z[0];
-            z[0] = z[1] - k.a1 * y;
-            z[1] = k.b2 * m - k.a2 * y;
-            const double a = js::abs(y);
-            env = a > env ? env + (a - env) * .2 : env * .9995 + a * .0005;
+            // the band of each side; the louder one of middle and side counts, so an s whose sides cancel out is heard too
+            const double bl = bq(0, L[i], k), br = bq(1, R[i], k), y = (bl + br) * .5, a = js::max(js::abs(y), js::abs(bl - br) * .5);
+            env += (a - env) * (a > env ? up : down);
             const double d = lg(env * 1.4);
             const double over = js::max(0, d - thr), grt = js::min(rg, over * (1 - 1 / rt));
             gr += (grt - gr) * (grt > gr ? ca : cr);
             const double g = dB(-gr);
             if (listen) { oL[i] = oR[i] = f32(y * go); }
             else if (split) {
-                const double bl = bq(0, L[i], k), br = bq(1, R[i], k);
                 oL[i] = f32(((double)L[i] + (g - 1) * bl) * go);
                 oR[i] = f32(((double)R[i] + (g - 1) * br) * go);
             } else { oL[i] = f32((double)L[i] * g * go); oR[i] = f32((double)R[i] * g * go); }
@@ -355,7 +355,7 @@ struct Dss : Processor {
     uint32_t drSeq = 0;   // the display report every 512 frames: {gain change in dB (<= 0), the detector's level in dB}
     int drRead(float* o, uint32_t& seq) const override { seq = drSeq; o[0] = (float)-lastGr; o[1] = (float)lastDet; return 2; }
     std::vector<std::pair<std::string, double>> meters() const override { return {{"gr", lastGr}, {"det", lastDet}}; }
-    void flushTiny() override { for (double& v : zst) z(v); for (double& v : zz) z(v); z(env); z(gr); z(c); z(mx); z(dl); }
+    void flushTiny() override { for (double& v : zz) z(v); z(env); z(gr); z(c); z(mx); z(dl); }
 };
 
 }  // namespace dyn
