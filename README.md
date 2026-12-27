@@ -10,3 +10,7 @@ checks it against `DRIVERS_SHA` in `tools/own-system/versions.env`; it compiles 
 | `appletbdrm.ko`, `t1_cfgsel.ko`, `t1-touchbar`, `t1-touchbar-hw`, the Touch Bar | https://github.com/standardagents/t1bridge at 81cbdf81026a16e02f0bea74735c6b029a8ffae2 | MIT; its kernel modules GPL-2.0 |
 
 No firmware of Apple or Broadcom is in it. This branch is never merged into main.
+
+`drivers-2.tar.zst` (27 Dec 2026) is the same with the trackpad's driver beside it (applespi-tap.ko: taps and pressure,
+`tools/own-system/drivers/trackpad.patch`). Which file a version takes is `DRIVERS_FILE` in its `versions.env`; the older
+file stays for the versions that ask for it.
