@@ -383,7 +383,7 @@ class Window {
   View* openLayer(std::unique_ptr<View> v, SkPoint at, bool modal = false, bool closeOutside = true);
   void closeLayer(View* v);
   void closeLayersAbove(View* keep);  // keep = nullptr closes all non-modal menus
-  void freeClosedLayers() { fGrave.clear(); }  // closed layers now, not at the next frame (the app's teardown)
+  void freeClosedLayers() { while (!fGrave.empty()) { const auto v = std::move(fGrave); fGrave.clear(); } }  // closed layers now, not at the next frame (the app's teardown); one that goes may close another
   bool hasLayer(const View* v) const;
   bool isNotice(const View* v) const;  // one of the messages in the corner
   View* topLayer() const;

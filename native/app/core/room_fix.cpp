@@ -133,8 +133,8 @@ void RoomFix::load() {
         }
       if (old) p.speakers = 1;
       refit(p);
-      // the kept curves are rounded, so their fit differs in the last digits: what was applied and unchanged still is
-      if ((old || yes(q, "same")) && p.fit.ok) p.applied = line(p), p.loud = p.fit.loud * p.amount;
+      if (old && p.fit.ok) p.applied = line(p), p.loud = p.fit.loud * p.amount;
+      if (!p.applied.empty() && !yes(q, "stale")) p.same = line(p);
       fPlaces.push_back(std::move(p));
     }
   fNow = std::min((int)fPlaces.size() - 1, std::max(0, (int)j.getNum("now")));
@@ -155,7 +155,7 @@ void RoomFix::save() const {
     }
     q.set("name", p.name).set("output", p.output).set("kind", p.kind).set("who", p.who).set("count", p.count).set("speakers", p.speakers);
     q.set("target", p.target).set("amount", p.amount).set("timing", p.timing).set("mic", p.mic).set("micName", p.micName).set("micCurve", std::move(M));
-    q.set("applied", p.applied).set("same", !p.applied.empty() && line(p) == p.applied).set("loud", p.loud).set("spots", std::move(S));
+    q.set("applied", p.applied).set("stale", differs(p)).set("loud", p.loud).set("spots", std::move(S));
     L.push(std::move(q));
   }
   j.set("now", std::max(0, fNow)).set("places", std::move(L));
@@ -165,7 +165,8 @@ void RoomFix::save() const {
 void RoomFix::refit(RoomPlace& p) const {
   const RoomKind& k = roomKind(p.kind);
   al::room::Options o;
-  o.bass = p.target == 0 ? 0 : p.target == 1 ? k.bass : k.bass + 3;
+  o.bass = p.target == 0 ? 0 : k.bass;
+  o.more = p.target == 2 ? 3 : 0;
   o.tilt = p.target == 0 ? 0 : k.tilt;
   o.detail = k.detail;
   o.boost = k.boost;
@@ -204,7 +205,8 @@ void RoomFix::set(bool keep) {
 // ---- the sound
 bool RoomFix::on() const { return fA.frame().prefs.flag("room.on"); }
 void RoomFix::setOn(bool on) { fA.frame().prefs.set("room.on", Json(on)); }  // its observer calls send()
-bool RoomFix::canApply() const { return place() && place()->fit.ok && line(*place()) != place()->applied; }
+bool RoomFix::differs(const RoomPlace& p) const { const std::string l = line(p); return p.fit.ok && l != p.applied && l != p.same; }
+bool RoomFix::canApply() const { return place() && differs(*place()); }
 bool RoomFix::applied() const { return place() && !place()->applied.empty(); }
 
 std::string RoomFix::why() const {
@@ -219,6 +221,7 @@ void RoomFix::apply() {
   RoomPlace* p = mine();
   if (!canApply()) return;
   p->applied = line(*p);
+  p->same.clear();
   p->loud = p->fit.loud * p->amount;
   fPreview = fCompare = false;
   save();

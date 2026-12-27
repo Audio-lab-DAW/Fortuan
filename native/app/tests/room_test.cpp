@@ -281,6 +281,17 @@ int main(int argc, char** argv) {
     a.run("audio.cards");
 #endif
   }
+  {  // a place that 1.867 measured: one curve for both speakers
+    std::string db, clean;
+    for (int i = 0; i < al::room::kPoints; ++i) db += (i ? "," : "") + std::to_string(al::room::bellDb({80, 9, 3}, al::room::pointHz(i)) - 30), clean += i ? ",50" : "50";
+    fs::remove_all(out + "/state", ec);
+    fs::create_directories(out + "/state");
+    std::ofstream(kept) << "{\"now\":0,\"places\":[{\"name\":\"Old\",\"output\":\"\",\"target\":0,\"amount\":1,\"spots\":[{\"db\":[" + db + "],\"clean\":[" + clean + "]}]}]}";
+    App a(out, theme);
+    RoomFix& r = a.app->room();
+    check(r.place() && r.place()->name == "Old" && r.applied() && !r.stale() && r.measured() == 1, "a place of 1.867 opens, and what was applied stays");
+    check(r.place() && r.place()->fit.ok && r.place()->fit.side.size() == 1 && r.place()->fit.side[0].correction[(size_t)std::lround(al::room::pointOf(80))] < -5, "its peak is still cut");
+  }
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return gFails ? 1 : 0;
 }

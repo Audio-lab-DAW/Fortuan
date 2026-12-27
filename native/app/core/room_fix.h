@@ -33,6 +33,7 @@ struct RoomPlace {
   struct Take { al::room::Spot aim[3]; };
   std::vector<Take> spots = std::vector<Take>(kMostSpots);  // a spot that was not measured has a fault
   std::string applied;                    // what Apply gave the engine, "" = never
+  std::string same;                       // the same worked out again from what rooms.json keeps: rounding makes it differ a hair
   double loud = 0;                        // by how much that made it louder, dB
   al::room::Fit fit;                      // made of the above, never kept
   al::room::Spot spot(int i) const;       // its aims joined
@@ -117,6 +118,7 @@ class RoomFix {
   RoomPlace* mine() { return fNow >= 0 ? &fPlaces[(size_t)fNow] : nullptr; }
   void refit(RoomPlace& p) const;
   std::string line(const RoomPlace& p) const;
+  bool differs(const RoomPlace& p) const;
   void set(bool keep = true);             // a setting changed
   void changed();
   void sweep();

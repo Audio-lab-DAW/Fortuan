@@ -1229,7 +1229,7 @@ bool Window::prepare(int widthPx, int heightPx, float scale, double now, bool ho
 bool Window::step(int widthPx, int heightPx, float scale, double now, bool hold) {
   fNow = now;
   fHeld = false;
-  fGrave.clear();
+  freeClosedLayers();
   if (widthPx / scale != fPtsW || heightPx / scale != fPtsH) {
     fPtsW = widthPx / scale;
     fPtsH = heightPx / scale;

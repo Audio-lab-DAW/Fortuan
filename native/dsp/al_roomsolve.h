@@ -28,6 +28,7 @@ inline double bellDb(const Bell& b, double hz) {
 
 struct Options {
     double bass = 3, tilt = -0.8;                                              // target: dB more below 105 Hz; dB an octave above 200 Hz, as the whole room is heard
+    double more = 0;                                                           // dB more below 105 Hz on top, as a matter of taste: no hole to fill, so none of the limits for holes
     double boost = 4, cut = 12;                                                // the most a hole is lifted and a peak is cut, dB
     double from = 20, to = 20000;                                              // correct only here
     double detail = 300;                                                       // up to here the room is followed closely
@@ -174,7 +175,7 @@ inline Fit fit(const std::vector<Spot>& spots, const Options& o = {}) {
         d[S].push_back(v); w[S].push_back(least);
     }
     // ---- the target: more bass, a gentle fall. Half the slope, because the curves leave the late echo of the highs out
-    for (size_t k = 0; k < N; k++) { const double hz = pointHz((int)k); r.target.push_back(o.bass / (1 + std::pow(hz / 125, 3)) + 0.5 * o.tilt * std::max(0.0, std::log2(hz / 200)) - 0.5 * o.tilt * std::log2(1000 / 200.0)); }
+    std::vector<double> wish; for (size_t k = 0; k < N; k++) { const double hz = pointHz((int)k); const double taste = o.more / (1 + std::pow(hz / 125, 3)); wish.push_back(taste); r.target.push_back(taste + o.bass / (1 + std::pow(hz / 125, 3)) + 0.5 * o.tilt * std::max(0.0, std::log2(hz / 200)) - 0.5 * o.tilt * std::log2(1000 / 200.0)); }
     struct Mean { std::vector<double> avg, var, n; };
     const auto mean = [&](size_t c, long skip) {
         Mean m; m.avg.assign(N, 0); m.var.assign(N, 0); m.n.assign(N, 0);
@@ -200,8 +201,8 @@ inline Fit fit(const std::vector<Spot>& spots, const Options& o = {}) {
     const auto wanted = [&](const Mean& m, double fine, double doubt) {
         std::vector<double> e(N);
         for (size_t k = 0; k < N; k++) {
-            double q = r.target[k] - m.avg[k];
-            if (q > 0) for (size_t j = k > 8 ? k - 8 : 0; j <= std::min(N - 1, k + 8); j++) q = std::min(q, std::max(0.0, r.target[j] - m.avg[j] + 1.5));   // a hole: only what is missing over a wide stretch
+            double q = r.target[k] - wish[k] - m.avg[k];
+            if (q > 0) for (size_t j = k > 8 ? k - 8 : 0; j <= std::min(N - 1, k + 8); j++) q = std::min(q, std::max(0.0, r.target[j] - wish[j] - m.avg[j] + 1.5));   // a hole: only what is missing over a wide stretch
             const double v = m.var[k]; q *= q * q / (q * q + doubt * v / m.n[k] + 1e-9);   // the mean itself is not certain: less where the spots disagree
             if (q > 0) q = std::min(q, most) * std::max(0.0, 1 - std::sqrt(v) / 10);
             e[k] = std::max(q, -o.cut);
@@ -214,6 +215,7 @@ inline Fit fit(const std::vector<Spot>& spots, const Options& o = {}) {
             const double edge = smoothstep(std::log(lo * 0.84), std::log(lo), std::log(hz)) * (1 - smoothstep(std::log(hi), std::log(hi * 1.12), std::log(hz)));
             if (q > 0) q *= smoothstep(std::log(r.low), std::log(r.low * 1.6), std::log(hz));   // a speaker works hard just above its end, a small one most of all
             q *= o.strength; e[k] = q > 0 ? q * edge : q * (hz < lo ? smoothstep(std::log(lo * 0.6), std::log(lo), std::log(hz)) : edge);
+            e[k] += wish[k] * o.strength * edge * (r.low > 55 ? 0.5 : 1) * smoothstep(std::log(r.low), std::log(r.low * 1.4), std::log(hz));
         }
         return e;
     };
@@ -248,10 +250,10 @@ inline Fit fit(const std::vector<Spot>& spots, const Options& o = {}) {
     // ---- bells: first the ones all speakers share, then each its own
     std::vector<double> weight(N), common(N); for (size_t k = 0; k < N; k++) { const double hz = pointHz((int)k); weight[k] = hz < lo * 0.7 || hz > hi * 1.15 ? 0.4 : 1; common[k] = 0; if (S > 1) for (size_t c = 0; c < S; c++) common[k] += want[c][k] / (double)S * shared(hz); }
     const int first = std::max(2, o.bells * 4 / 10); const double top = std::min(17000.0, hi);
-    const std::vector<Bell> same = detail::bellsFor(common, weight, first, std::max(16.0, lo * 0.8), 200, most, o.cut, 0.5);
+    const std::vector<Bell> same = detail::bellsFor(common, weight, first, std::max(16.0, lo * 0.8), 200, most + o.more, o.cut, 0.5);
     for (size_t c = 0; c < S; c++) {
         std::vector<double> rest(N); for (size_t k = 0; k < N; k++) rest[k] = want[c][k] - detail::bellsDb(same, pointHz((int)k));
-        std::vector<Bell>& b = r.side[c].bells; b = detail::bellsFor(rest, weight, o.bells - (int)same.size(), std::max(16.0, lo * 0.8), top, most, o.cut, 0.5);
+        std::vector<Bell>& b = r.side[c].bells; b = detail::bellsFor(rest, weight, o.bells - (int)same.size(), std::max(16.0, lo * 0.8), top, most + o.more, o.cut, 0.5);
         b.insert(b.end(), same.begin(), same.end()); std::sort(b.begin(), b.end(), [](const Bell& x, const Bell& y) { return x.hz < y.hz; });
     }
     // ---- level, the curves to look at, and how much room the lifts need
