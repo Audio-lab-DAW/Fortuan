@@ -1876,6 +1876,20 @@ int main(int argc, char** argv) {
         click(fx2, fy2, 0, 0, 2);
         settle(0.1);
         check(!R->winFilled() && approx(R->winRect().width(), w3.width(), 1) && approx(R->winRect().top(), w3.top(), 1), "again brings its size and place back");
+        {  // the round buttons: yellow folds it to its first row and opens it again, green fills
+          ui::WinLights* L = R->winTab()->lights;
+          auto press = [&](ui::View* v) { const SkRect q = v->winRect(); click(q.centerX(), q.centerY()); settle(0.1); };
+          const SkRect w4 = R->winRect();
+          press(L->away);
+          check(R->winRect().height() < 80 && R->winRect().width() == w4.width() && R->winRect().top() == w4.top(), "yellow folds the notes to their first row (" + std::to_string(R->winRect().height()) + ")");
+          shot("window-folded");
+          press(L->away);
+          check(R->winRect() == w4, "and opens them as they were");
+          press(L->full);
+          check(R->winFilled(), "green fills the arrangement");
+          press(L->full);
+          check(!R->winFilled() && R->winRect() == w4, "green again: its own size");
+        }
         R->setWin(SkRect::MakeEmpty(), true);
         settle(0.1);
         check(approx(R->winRect().left(), w0.left(), 1) && approx(R->winRect().width(), w0.width(), 1), "Back to its first place");

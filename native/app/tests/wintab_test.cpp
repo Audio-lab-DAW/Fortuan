@@ -255,6 +255,10 @@ int main(int argc, char** argv) {
       r.click(mid(t->gear));
       if (r.win().layers().size() <= was) bad += " the gear opens nothing;";
       r.closeAll();
+      r.ptr(PointerEvent::Move, mid(t->lights->away));  // the signs in the three buttons
+      r.settle(0.3);
+      check(t->lights->near01(), "the round buttons show their signs while the pointer is over them");
+      r.shot("win-MIXER-signs", M->winRect());
       r.click(mid(t->lights->full));  // green: all the room between the song tabs and the transport bar
       r.settle(0.2);
       const SkRect F = M->winRect();

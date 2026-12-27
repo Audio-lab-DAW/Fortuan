@@ -93,7 +93,7 @@ struct App {
   // the Browser's window is moved under the tracks by its title, so that sounds can be let go on them
   void windowDown() {
     const SkRect w = B()->winRect();
-    const SkPoint p{w.left() + 24, w.top() + 14};
+    const SkPoint p{w.left() + 100, w.top() + 14};
     app->pointer({PointerEvent::Move, p.x(), p.y()});
     app->pointer({PointerEvent::Down, p.x(), p.y(), 0, 1, 0});
     for (int i = 1; i <= 4; ++i) app->pointer({PointerEvent::Move, p.x(), p.y() + 140 * i});

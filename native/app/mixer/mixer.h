@@ -648,6 +648,8 @@ class MixerPanel : public View {
     std::function<void()> save;                                  // asks for a name
   };
   ChannelPresets presets;
+  void fillRoom(bool on);  // the green button: all the room it has, or its own size and place
+  bool filled() const { return fFilled; }
   void openSettings(SkPoint at);  // the ⚙ menu (mixer_menu.cpp): beside the Mixer it stays open while one works here
   bool settingsOpen() const;
   void closeSettings();
@@ -837,8 +839,7 @@ class MixerPanel : public View {
   float masterWidth() const;
   // task CTX: the arrangement got another size: from the place and size the user gave it, as much as fits now
   void fitArea();
-  bool fFilled = false;  // the green button: it has all the room
-  void fillRoom(bool on);
+  bool fFilled = false;
   void wish() { if (!fFilled) fWish = {fX, fY, fW, fHeight}; }
   struct { float x = 10, y = 86, w = 0, h = 420; } fWish;
   SkSize fFitFor{0, 0};

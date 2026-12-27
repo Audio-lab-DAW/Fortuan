@@ -485,7 +485,7 @@ int main(int argc, char** argv) {
       if (ed) {
         Json f = ed->lastFrame();
         SkRect wr = ed->winRect();
-        check(countLines("\"frame\"") > frames0 && std::fabs(f.getNum("x") - (wr.left() + 100)) < 0.5 && std::fabs(f.getNum("y") - (wr.top() + 200)) < 0.5,
+        check(countLines("\"frame\"") > frames0 && std::fabs(f.getNum("x") - (wr.left() + 100)) < 0.5 && std::fabs(f.getNum("y") - (wr.top() + ui::WinTab::kBar + 200)) < 0.5,
               "editor: the plug-in's panel goes to the hole's place on the screen");
         int n = countLines("\"frame\"");
         r.settle(10);
@@ -504,8 +504,8 @@ int main(int argc, char** argv) {
           r.settle(4);
           const SkRect w = ed->winRect(), o = ed->holeRect();
           fits = fits && r.win().zoom() == z && std::fabs(o.width() * z - ed->hole().width()) < 0.1f && std::fabs(o.height() * z - ed->hole().height()) < 0.1f &&
-                 w.width() > o.width() - 0.1f && (o.width() < 220 || w.width() < o.width() + 0.1f) && std::fabs(w.height() - (o.height() + 11)) < 1.1f;
-          there = there && std::fabs(ed->lastFrame().getNum("x") - ((w.left() + o.left()) * z + 100)) < 0.6 && std::fabs(ed->lastFrame().getNum("y") - (w.top() * z + 200)) < 0.6;
+                 w.width() > o.width() - 0.1f && (o.width() < 220 || w.width() < o.width() + 0.1f) && std::fabs(w.height() - (o.height() + ui::WinTab::kBar + 11)) < 1.1f;
+          there = there && std::fabs(ed->lastFrame().getNum("x") - ((w.left() + o.left()) * z + 100)) < 0.6 && std::fabs(ed->lastFrame().getNum("y") - ((w.top() + ui::WinTab::kBar) * z + 200)) < 0.6;
           if (z == 1.9f) {
             r.shot("editor-190");
             const SkSize was = ed->hole();
@@ -1104,7 +1104,11 @@ int main(int argc, char** argv) {
     if (View* b = r.findAny("Open its window")) r.click(b);
     r.settle(30);
     check(window() && std::fabs(window()->zoom() - 1.5) < 0.01 && !S().plugShut("k1"), "window: a click on the device's picture opens it, as big as it was");
-    if (View* b = r.findAny("Open its window")) r.click(b);
+    if (View* b = r.findAny("Open its window")) {
+      r.win().placeLayer(window(), {60, 20});  // clear of the picture
+      r.settle(5);
+      r.click(b);
+    }
     r.settle(10);
     check(window() == nullptr && S().plugShut("k1"), "window: the next click on the picture closes it");
     if (View* b = r.findAny("Open its window")) r.click(b);

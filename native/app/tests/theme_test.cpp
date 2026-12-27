@@ -225,7 +225,7 @@ int main(int argc, char** argv) {
     }
     if (id == "dark") {
       const ui::Theme o = ui::Theme::load("classic");
-      check(t.accent == o.accent && t.radius == 1 && t.radiusL == 3 && o.radiusW == ui::kWindowCorner && !o.flat, "dark: the accent the app always had and the sharp corner scale");
+      check(t.accent == o.accent && t.radius == 1 && t.radiusL == 3 && o.radiusW == 12 && !o.flat, "dark: the accent the app always had and the sharp corner scale");
       check(t.trackCol(0xffff0000) == 0xffff0000 && o.clipCol(0xffff0000) == 0xffff0000, "dark: the Mixer shows a track's colour as it is, Classic its clips too");
       for (SkColor k : {0xffff0000, 0xffffff00, 0xff000080, 0xff40ff40}) {  // tracks in full colour: whatever was picked, white reads on it
         const SkColor q = t.clipCol(k);

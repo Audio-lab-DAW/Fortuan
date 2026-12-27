@@ -2429,6 +2429,7 @@ void MixerPanel::optsChanged() {
     if (onPlace && !fFilled) onPlace(fX, fY, fW, fHeight);
   }
   strip::tileLook = opts.tileLook;
+  if (fFilled) fitArea();
   placeAll();
   if (onOpts) onOpts(opts);
   impactStep(true);
@@ -2824,6 +2825,8 @@ void MixerPanel::paint(SkCanvas* c, const Ctx& x) {
   // a soft shadow (three flat outlines, no blur: cheap on every partial frame; none in the flat look) and the floating window's body with its tab
   for (int i = th.flat ? 0 : 3; i >= 1; --i) c->drawPath(win, strokeP(withAlpha(SK_ColorBLACK, i == 3 ? 0.07f : 0.1f), i * 5.f));
   if (!glassBody) c->drawPath(win, fillP(pageC(kSlate)));
+  // its bar as a plain box too, for the layout check (see the Master's ground below)
+  if (!glassBody) c->drawRect(SkRect::MakeLTRB(kRadius(), 0, b.right() - kRadius(), tabH()), fillP(pageC(kSlate)));
   if (fMaster && fPinned && !fMaster->hidden()) {
     const SkRect m = fMaster->frame().makeOffset(fBody->frame().left(), fBody->frame().top());
     // the Master's ground as a plain box too, as the row paints its own: the window's shape above is a path (round
