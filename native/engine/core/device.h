@@ -12,7 +12,9 @@
 // So a device exposes its settings (set) and its meter values (meters) and nothing about drawing.
 #pragma once
 #include <algorithm>
+#include <atomic>
 #include <cstdlib>
+#include <cstring>
 #include <cmath>
 #include <functional>
 #include <map>
@@ -203,11 +205,61 @@ struct Processor {
 // So a call size that is not 128 adds no latency and changes no bits.
 class WorkletShell {
 public:
-    WorkletShell(std::unique_ptr<Processor> proc, const RenderContext& ctx) : p_(std::move(proc)), ctx_(ctx), sr_(ctx.sampleRate) {}
+    // jumps: the settings with which the sound jumps, with spaces around each (Chain::jumps)
+    WorkletShell(std::unique_ptr<Processor> proc, const RenderContext& ctx, const char* jumps = "") : p_(std::move(proc)), ctx_(ctx), sr_(ctx.sampleRate), jumps_(jumps) { if (*jumps) { held_.v.o.reserve(64); fade_.resize(3 * kMaxWin); } }
     Processor& proc() { return *p_; }
-    void set(const JValue& np) { p_->set(np); }
+    // Settings on the thread that owns the device. While it sounds, a change with which the sound jumps waits: the device fades out
+    // over 2.5 ms, the change goes in, it fades in again over 8 ms. What comes in the meantime joins it, the last value wins.
+    void set(const JValue& np) {
+        if (!waits_ && !(ran_ && !skipping() && !tailAsleep() && jump(np))) { p_->set(np); return; }
+        waits_ = true; held_.assign(np);
+    }
     // ctx.currentFrame must be the frame of L[0].
     void process(const float* L, const float* R, float* oL, float* oR, int n) {
+        if ((!waits_ && in_ >= 1) || n > kMaxWin) { render(L, R, oL, oR, n); ran_ = true; if (waits_) change(); return; }
+        // What goes in fades too, so that no step stays inside the device: out with the sound, in 3 ms ahead of it.
+        const float up = 1 / (.008f * (float)sr_), down = waits_ ? 1 / (.0025f * (float)sr_) : 0;
+        const int from = waits_ ? std::max(0, n - (int)std::ceil(out_ / down)) : n;   // silent at the end of a call
+        float *a = &fade_[0], *b = a + kMaxWin, *g = b + kMaxWin;
+        for (int i = 0; i < n; i++) {
+            in_ = std::min(1.f, in_ + up); if (i >= from) out_ -= down;
+            const float o = smooth(out_), w = o * smooth(in_ * 2.7f); g[i] = o * smooth(1.6f * in_ - .6f); a[i] = L[i] * w; b[i] = R[i] * w;
+        }
+        render(a, b, oL, oR, n); ran_ = true;
+        for (int i = 0; i < n; i++) { oL[i] *= g[i]; oR[i] *= g[i]; }
+        if (waits_ && out_ < down / 2) change();
+    }
+    inline static std::atomic<uint32_t> latMoved{0};   // changes that went in after a fade and moved a device's latency: the delay compensation is out of date
+    // task VE3: the frame of the caller's block this call starts at (0 unless the chain runs the block in pieces, Chain::ramped):
+    // the key input and the second output are given for the whole block
+    int callOff = 0;
+    bool skipping() const { return q_ > sr_ * 3; }
+    bool tailAsleep() const { const double ts = p_->tailSleepSec(); return ts > 0 && (p_->worklet() ? q_ : tq_) > std::max(3.0, ts) * sr_; }   // task NB 1.21
+    long catchUpFrames() const { return catchUp_; }
+    long catchUpNonZero() const { return catchUpNZ_; }
+    static bool never() { static const bool off = std::getenv("AL_REST_OFF") != nullptr; return off; }   // for the check only: nothing sleeps
+    static constexpr int kMaxWin = 4096;
+    int win() const { return std::max(1, std::min(kMaxWin, ctx_.quantum)); }
+
+private:
+    static float smooth(float x) { x = std::max(0.f, std::min(1.f, x)); return x * x * (3 - 2 * x); }
+    bool jump(const JValue& np) const {
+        if (!*jumps_) return false;
+        for (auto& kv : np.o) {
+            const size_t len = kv.first.size(); const JValue &a = p_->p.at(kv.first.c_str()), &b = kv.second;
+            if (a.t == b.t && (a.t == JValue::Bool ? a.b == b.b : a.t == JValue::Number ? a.n == b.n : a.t == JValue::String ? a.s == b.s : true)) continue;
+            for (const char* k = jumps_; (k = std::strstr(k, kv.first.c_str())); k++) if (k > jumps_ && k[-1] == ' ' && k[len] == ' ') return true;
+        }
+        return false;
+    }
+    void change() {
+        const int late = p_->lookAhead(), added = p_->maxAddedLatency();
+        waits_ = false; out_ = 1; in_ = 0; p_->set(held_.v); held_.v.o.clear();
+        if (p_->lookAhead() != late || p_->maxAddedLatency() != added) latMoved.fetch_add(1, std::memory_order_relaxed);
+    }
+    const char* jumps_;
+    Params held_; std::vector<float> fade_; bool waits_ = false, ran_ = false; float out_ = 1, in_ = 1;   // settings that wait, and how far the sound is out and in again
+    void render(const float* L, const float* R, float* oL, float* oR, int n) {
         if (!p_->worklet()) {
             // task NB 1.21: a browser-node device (Reverb, Convolution) that sleeps after its tail: whole calls only
             const double ts = p_->tailSleepSec();
@@ -229,18 +281,6 @@ public:
             done += m;
         }
     }
-    // task VE3: the frame of the caller's block this call starts at (0 unless the chain runs the block in pieces, Chain::ramped):
-    // the key input and the second output are given for the whole block
-    int callOff = 0;
-    bool skipping() const { return q_ > sr_ * 3; }
-    bool tailAsleep() const { const double ts = p_->tailSleepSec(); return ts > 0 && (p_->worklet() ? q_ : tq_) > std::max(3.0, ts) * sr_; }   // task NB 1.21
-    long catchUpFrames() const { return catchUp_; }
-    long catchUpNonZero() const { return catchUpNZ_; }
-    static bool never() { static const bool off = std::getenv("AL_REST_OFF") != nullptr; return off; }   // for the check only: nothing sleeps
-    static constexpr int kMaxWin = 4096;
-    int win() const { return std::max(1, std::min(kMaxWin, ctx_.quantum)); }
-
-private:
     void piece(const float* L, const float* R, float* oL, float* oR, int m, double winStart, int off) {
         const int W = win();
         if (off == 0) {

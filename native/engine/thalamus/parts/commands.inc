@@ -95,7 +95,7 @@ static void startEngine() {
             if (E.latRun.load()) lowTick(false);
             if (!E.latRun.load() || !E.graph || !E.doc.head) continue;
             {   // task NB 0.91: once the knob has stood for a quarter second (a drag does not redo it every tick)
-                const uint64_t sq = E.devLatSeq.load();
+                const uint64_t sq = devLatNow();
                 if (sq != E.devLatDone.load() && sq == devSeen && !exporting() && E.source.load() == 4) {
                     const int was = E.source.load();
                     stDrain(); E.stSwap = true; quiesce(); stDrained();   // as a reload (task SM): the frames rendered ahead play out, a callback in here waits: no gap

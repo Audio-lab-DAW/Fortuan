@@ -1,5 +1,6 @@
 // The effects as the app builds them (deviceRegistry), one check per fault that was repaired: build/aldevicecheck
 #include "../engine/core/device.h"
+#include "../engine/core/graph.h"
 #include "../engine/core/json_value.h"
 #include <cstdio>
 #include <cstdlib>
@@ -21,7 +22,7 @@ static Sound make(double sec, const std::function<double(double)>& f) {   // the
 static Sound run(const char* type, const std::string& p, const Sound& in, const std::string& next = "", size_t at = 0, bool mono = false) {
     RenderContext c; c.sampleRate = SR; c.quantum = 128; c.bpm = 120;
     auto proc = deviceRegistry().at(type)(c); proc->init(jv(p)); proc->ready(); proc->monoIn = mono;
-    WorkletShell sh(std::move(proc), c); Sound o; o.l.resize(in.l.size()); o.r.resize(in.l.size());
+    WorkletShell sh(std::move(proc), c, Chain::jumps(type)); Sound o; o.l.resize(in.l.size()); o.r.resize(in.l.size());
     for (size_t i = 0; i + 128 <= in.l.size(); i += 128) {
         if (!next.empty() && i == at / 128 * 128) sh.set(jv(next));
         c.currentFrame = (double)i; sh.process(&in.l[i], &in.r[i], &o.l[i], &o.r[i], 128);
@@ -81,10 +82,34 @@ static void proEq() {
     const Sound o = run("eq", eq(band("highshelf", 7000, 3, ",\"pl\":\"s\"")), tone, "", 0, true);
     check("Pro EQ: a mono sound stays in the middle with a band on the sides (right to left)", std::fabs(top(o.r, .5, 1) / top(o.l, .5, 1) - 1) < 1e-3, top(o.r, .5, 1) / top(o.l, .5, 1));
 }
+// a mode, a type or a switch changed while the sound plays: the highs above 7 kHz of a low tone show a click
+static double hiss(const std::vector<float>& x, double a, double b) {
+    double z[3][2] = {}, m = 0; const double w = std::tan(3.141592653589793 * 7000 / SR);
+    for (size_t i = (size_t)((a - .02) * SR); i < (size_t)(b * SR) && i < x.size(); i++) {
+        double v = x[i];
+        for (int k = 0; k < 3; k++) {
+            const double q = 2 * std::cos(3.141592653589793 * (2 * k + 1) / 12), n = 1 / (1 + q * w + w * w), y = n * v + z[k][0];
+            z[k][0] = -2 * n * v - 2 * (w * w - 1) * n * y + z[k][1]; z[k][1] = n * v - (1 - q * w + w * w) * n * y; v = y;
+        }
+        if (i > (size_t)(a * SR)) m = std::max(m, std::fabs(v));
+    }
+    return m;
+}
+static void choices() {
+    const Sound tone = make(1.5, [](double t) { return .3 * std::sin(6.283185307179586 * 110 * t); });
+    const struct { const char *type, *from, *to; } T[] = {{"filter2", "\"model\":\"svf24\",\"freq\":800", "\"model\":\"comb\""}, {"afilt", "\"type\":\"lp24\",\"freq\":900", "\"type\":\"hp12\""},
+        {"limit", "\"style\":\"punchy\"", "\"style\":\"aggressive\""}, {"chorus", "\"mode\":\"chorus\"", "\"mode\":\"flanger\""}, {"clip", "\"os\":2", "\"ph\":\"lin\""},
+        {"util", "\"bmf\":0", "\"bmf\":200"}, {"imager", "\"solo\":\"\"", "\"solo\":\"side\""}, {"fshift", "\"mode\":\"shift\",\"shift\":30", "\"mode\":\"both\""}};
+    for (auto& t : T) {
+        const std::string a = std::string("{") + t.from + "}", b = std::string("{") + t.to + "}", c = std::string("{") + t.from + "," + t.to + "}";
+        const double v = dB(hiss(run(t.type, a, tone, b, (size_t)SR).l, .99, 1.08)), still = dB(std::max(hiss(run(t.type, a, tone).l, .9, 1), hiss(run(t.type, c, tone).l, 1, 1.1)));
+        check(std::string("No click when a choice changes: ") + t.type + " (dB, highs)", v < std::max(-46., still + 6), v);
+    }
+}
 
 int main() {
     registerCoreDevices();
-    timeless(); sidechain(); proEq();
+    timeless(); sidechain(); proEq(); choices();
     printf("device_check: %d of %d passed\n", total - fails, total);
     return fails ? 1 : 0;
 }

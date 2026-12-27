@@ -300,6 +300,7 @@ static void applyParamsOwn(BusGraph* g, bool playbackPath, const uint8_t* live);
 static void applyParams(BusGraph* g) { applyParamsOwn(g, false, nullptr); }
 // task NB 0.91: after a knob reached a track's device, does that track's latency still match the delay compensation?
 // (the audio thread that just set it: the device's values are read on their own thread)
+static uint64_t devLatNow() { return E.devLatSeq.load() + WorkletShell::latMoved.load(); }
 static inline void devLatCheck(BusGraph* g, int node) {
     if (!g || g != E.graph || node < 0 || node >= (int)g->nodes.size()) return;   // an export's own graph: never
     BusNode& nd = g->nodes[node];
