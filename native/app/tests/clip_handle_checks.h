@@ -173,5 +173,7 @@ void testHandles(Rig& R) {
     check(s.bottom() < r.bottom() - 10 && zone({s.centerX(), s.bottom() - 2}) == Z::Slide && zone({s.centerX(), T::lineY(s) + 1}) == Z::Gain && zone({s.centerX(), r.bottom() - 2}) == Z::Body,
           "in the open clip the handles are on its wave, not on the lanes under it");
     R.shot("handles_open");
+    R.A->audioBar()->close();
+    R.settle(.6);
   }
 }
