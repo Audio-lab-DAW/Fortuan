@@ -240,11 +240,13 @@ def upgrade(d, dials, choices, presets):
             i = next((i for i, o in enumerate(d[key]) if o['k'] == q['k']), None)
             d[key][i if i is not None else len(d[key]):(i + 1) if i is not None else len(d[key])] = [json.loads(json.dumps(q))]
     if d['type'] == 'etape':
-        d['desc'] = 'Tape and analogue echo: seven machines, five ways of working, one of them with eight heads on one loop.'
+        d['desc'] = 'Tape and analogue echo: sixteen machines, five ways of working, one of them with eight heads on one loop.'
         next(q for q in d['p'] if q['k'] == 'patlen')['l'] = 'Loop length'
     rest = {**{q['k']: q['s'][2] for q in dials}, **{q['k']: q['def'] for q in choices}}
     new = {i: {'id': i, 'name': n, 'v': dict(sorted(v.items()))} for i, n, v in presets}
     for i, p in enumerate(d['presets']):
+        if p['id'] in new:   # what a later script gave it (echo_character.py) stays
+            new[p['id']]['v'] = dict(sorted({**p['v'], **new[p['id']]['v']}.items()))
         d['presets'][i] = new.pop(p['id']) if p['id'] in new else {**p, 'v': dict(sorted({**rest, **p['v']}.items()))}
     d['presets'] += new.values()
     return d

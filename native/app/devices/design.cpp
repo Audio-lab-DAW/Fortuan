@@ -44,15 +44,16 @@ const Line kLines[] = {
      "Suppress: c:mode / depth! + max* | Detail: sel= sharp= | Range: lo [] hi | Times: att ^ rel | ~Output: mix*"},
     // ---- echoes
     {"delay", false,
-     "Echo: feedback! + time* diff / c:sync | Tone: lowcut [] highcut | What comes back: c:part / blo [] bhi / blv | ~Output: mix* / duck / c:ping"},
+     "Echo: feedback! + time* diff / c:sync | Groove: swing= lean= | Tone: lowcut [] highcut | What comes back: c:part / blo [] bhi / blv | ~Output: mix* / duck / c:ping"},
     {"tdelay", false,
-     "Echo: feedback! + time* diff / c:sync | Tape: drive* wow* / rate tape | Tone: lowcut [] highcut | Stereo: width= | ~Output: mix* / duck / c:ping"},
+     "Echo: feedback! + time* diff / c:sync | Groove: swing= lean= | Tape: drive* wow* / rate tape | Tone: lowcut [] highcut | Stereo: width= | ~Output: mix* / duck / c:ping"},
     // ---- the large ones: tabs named after what they hold (the automatic tabs were called Main, More, Shape, Detail ...)
     {"etape", false,
      "Echo > Machine: c:mode / c:mach / c:hfb / c:empty | Echo: c:sync / c:note / rep! + time* glide / patlen= | Detail: drive= fade= tone= duck= duckr= | ~Output: blend* / level"
      " || Tape > Warmth: c:wtype / warm* + lheat= oheat= age= | Drag: c:dshape / drag* + drate dlink | Tone: lowc [] highc"
-     " || Stereo > Right side: c:noteR / timeR* offset | Width: spread* lean | Cross feed: xfeed* xbias"
-     " || Pattern > Rhythm: c:patshape / c:patpan / swing= pulse= | Smear: c:splace / smear* + ssize | Lock: c:unlock"
+     " || Colour > Every echo: cl= cm= ch= | Each trip: el= em= eh= | Bands: cfl= cfm= cfh="
+     " || Stereo > Right side: c:noteR / timeR* offset | Width: spread* | Cross feed: xfeed* xbias"
+     " || Pattern > Rhythm: c:patshape / c:patpan / swing= lean= pulse= | Smear: c:splace / smear* + ssize | Lock: c:unlock"
      " || Heads > Place, 1 to 4: hp1= hp2= hp3= hp4= | Place, 5 to 8: hp5= hp6= hp7= hp8= | Level, 1 to 4: hl1= hl2= hl3= hl4= | Level, 5 to 8: hl5= hl6= hl7= hl8="
      " || Head tone > Tone, 1 to 4: ht1= ht2= ht3= ht4= | Tone, 5 to 8: ht5= ht6= ht7= ht8= | Side, 1 to 4: hs1= hs2= hs3= hs4= | Side, 5 to 8: hs5= hs6= hs7= hs8="},
     {"vdelay", false,

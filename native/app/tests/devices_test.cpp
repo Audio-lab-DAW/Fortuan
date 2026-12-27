@@ -2324,6 +2324,24 @@ int main(int argc, char** argv) {
         const bool one = vshape::idle("etape", i1, "timeR") && vshape::idle("etape", i1, "patlen") && !vshape::idle("etape", i1, "time") && vshape::idle("etape", i1, "note");
         i1.s["mode"] = "Pattern";
         check(one && vshape::idle("etape", i1, "time") && !vshape::idle("etape", i1, "patlen"), "Echo Tape: the settings of the other modes are drawn pale");
+        {  // Lean moves the whole row by the same time, Swing the second echo; the points still set what they stand for
+          DeviceState le = DeviceState::fresh(et, "t");
+          le.s["mode"] = "One"; le.s["sync"] = "Free"; le.v["time"] = 400; le.v["rep"] = 60;
+          auto sec = [&](float x) { const double u = (x - 12) / (box.width() - 24); return u * u * 4; };
+          const double t1 = sec(has(et, le, "time")->x), t2 = sec(has(et, le, "swing")->x);
+          le.v["lean"] = 40;
+          const double by = sec(has(et, le, "time")->x) - t1;
+          check(by > .01 && std::fabs(sec(has(et, le, "swing")->x) - t2 - by) < 1e-3 && std::fabs(by - .1 * 60 / picTempo()) < 1e-3, "Echo Tape: Lean moves the first and the second echo by the same time");
+        }
+        for (const char* type : {"delay", "tdelay"}) {
+          const DeviceDef& sd = *Catalog::get().fx(type);
+          DeviceState g = DeviceState::fresh(sd, "t");
+          g.s["sync"] = "1/8"; g.v["swing"] = 30; g.v["lean"] = -20; g.v["feedback"] = 60;
+          const bool all = grabs(sd, g, type) >= 5;
+          const std::optional<PicHandle> ring = has(sd, g, "swing");
+          g.v["swing"] = 0;
+          check(all && ring && ring->x > has(sd, g, "swing")->x + 1, std::string(sd.name) + ": the second repeat stands where Swing puts it, and its ring is grabbed");
+        }
         // ---- Echo Tape, eight heads
         DeviceState hd = DeviceState::fresh(et, "t");
         hd.s["mode"] = "Heads";

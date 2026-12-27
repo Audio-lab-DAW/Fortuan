@@ -403,7 +403,7 @@ struct EchoTape : Processor {
         for (int k = 0; k < 5; k++) {
             Voice& V = k < 3 ? v[k] : vE[k - 3];
             double hcE = hc;
-            if (M.bbd) hcE = std::min(hc, clampd(12000 * std::sqrt(0.05 / std::max(1e-3, (k < 3 ? ln[std::min(k, 1)].cur : lnE[k - 3].cur) / sr)), 1500, 10000));
+            if (M.bbd) hcE = std::min(hc, clampd(12000 * std::sqrt(0.05 / std::max(1e-3, (k < 3 ? ln[std::min(k, 1)].cur + pFb[std::min(k, 1)] : lnE[k - 3].cur) / sr)), 1500, 10000));
             V.hp.set(std::max(lc, M.floorLc), 0.707, sr, Svf::HP);
             V.lp.set(hcE, 0.707, sr, Svf::LP); V.lp2.set(hcE * 1.15, 0.54, sr, Svf::LP);
             if (M.capHc > 0) V.cap.set(M.capHc, 0.6, sr, Svf::LP);
