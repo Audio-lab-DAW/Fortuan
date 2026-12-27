@@ -191,7 +191,7 @@
 //   bit) with "High quality off everywhere"; the halfband filters stand in dsp/al_halfband.h (check inst_check, section SE6).
 // 27 Dec 2026, rest: {"cmd":"rest","on":true}: Energy saver: the engine sleeps while the song stands and nothing sounds, listens or is armed
 //   (parts/rest.inc); status "rest". Not asked, not one bit changes. Checks tests/rest_check.cpp, tools/native-lab/nb_rest_check.py.
-// alengine 1.93 (27 Dec, Ilja: "analyze all the sound algorithms"): the loop goes round by the clock of Live with parts, so nothing on its way
+// alengine 1.94 (27 Dec, Ilja: "analyze all the sound algorithms"): the loop goes round by the clock of Live with parts, so nothing on its way
 //   through a delay is lost (a click before); the Master's devices count in the lead (exports, playhead, takes); the metronome and the
 //   count-in wait for the lead. docs/native-ui/thalamus.md, "The loop's seam". Check tools/native-lab/nb_loopseam_check.py.
 // alengine 1.91 (27 Dec, Ilja: "multiple sound cards, have a framework that you can sync them up"): {"cmd":"cards"}, {"cmd":"cardstat"},
