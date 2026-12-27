@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 #include "frame/settings.h"
 #include "core/live_parts.h"
@@ -394,6 +395,39 @@ std::vector<SettingTab> build() {
     T("cmb.zones", "Push pads in three zones", true, "Two rows of chords, a row that changes the held chord, and a melody below that always fits. Off: as many chord rows as the set has", "push pads chord match layout melody tools hold strum"),
     T("cmb.hint", "Show which chords fit next", true, "Lights the pads of chords that follow well", "hints chord match"),
   }});
+  // Fortuan OS only (os/input.h, docs/native-ui/own-system-settings.md): what a computer's own settings are elsewhere
+  if (const char* on = std::getenv("FORTUAN_SYSTEM"); on && *on) t.push_back({"system", "System", {
+    H("Trackpad"),
+    S("sys.padSpeed", "Speed", 50, 0, 100, 1, "", "How far pointer goes", "trackpad pointer mouse sensitivity tracking"),
+    T("sys.padAccel", "Acceleration", true, "Further when your finger is quick", "trackpad pointer"),
+    T("sys.tap", "Tap to click", true, "", "trackpad"),
+    T("sys.grab", "Three fingers grab", false, "Moves windows, clips and text. Desktops then change with four fingers", "trackpad drag gesture"),
+    T("sys.palm", "Rests while you type a name", true, "Not while keys play notes", "trackpad palm typing"),
+    H("Mouse"),
+    S("sys.mouseSpeed", "Speed", 50, 0, 100, 1, "", "How far pointer goes", "mouse pointer sensitivity tracking"),
+    T("sys.mouseAccel", "Acceleration", true, "Further when your hand is quick", "mouse pointer"),
+    T("sys.mouseNatural", "Wheel moves page", false, "Off: wheel moves view", "natural scroll direction reverse"),
+    H("Scrolling"),
+    S("sys.scrollSpeed", "Speed", 50, 0, 100, 1, "", "Two fingers on trackpad", "scroll trackpad"),
+    T("sys.padNatural", "Page follows your fingers", true, "", "natural scroll direction reverse"),
+    T("sys.glide", "Glide after a flick", true, "Lists and song, never dials", "scroll momentum inertia"),
+    H("Kind of acceleration"),
+    C("sys.accelKind", "Kind", "mac", {"mac|Mac", "linux|Linux", "soft|Soft start", "two|Two speeds", "fine|Fine", "own|Own"}, "", "acceleration curve"),
+    C("sys.accelLive", "While Live is on", "two", {"same|The same", "mac|Mac", "linux|Linux", "soft|Soft start", "two|Two speeds", "fine|Fine", "own|Own"}, "Two speeds: exact when slow, across the screen when quick", "acceleration curve stage"),
+    H("Keys"),
+    C("sys.layout", "Keyboard", "us", {"us|English (US)"}, "Which letters its keys have", "layout language azerty qwerty qwertz"),
+    S("sys.repeatWait", "Repeats after", 400, 150, 1000, 10, " ms", "How long a key is held", "key repeat delay"),
+    S("sys.repeatRate", "Repeats", 30, 5, 60, 1, " a second", "", "key repeat rate"),
+    H("Double letters"),
+    T("sys.fix", "Stop double letters", false, "For worn or dirty keys: the same key again, sooner than a finger can, does not count", "butterfly keyboard chatter bounce dust"),
+    S("sys.fixMs", "Sooner than", 40, 15, 90, 1, " ms", "Higher stops more. Too high eats real double letters", "butterfly keyboard chatter"),
+    I("sys.doubled", "Doubled so far", "butterfly keyboard chatter"),
+    A("sys.forget", "Count again from zero", "After cleaning keys", "Reset"),
+    H("Fans"),
+    C("sys.fans", "Fans", "normal", {"quiet|Quiet", "normal|Normal", "high|High"}, "Quiet slows the computer a little. Live turns them up beforehand", "heat noise cooling"),
+    H("Clock"),
+    C("sys.zone", "Time zone", "Europe/Brussels", {"Europe/Brussels|Brussels"}, "", "time clock city"),
+  }});
   t.push_back({"developer", "Developer", {
     H("Workshop"),
     A("view.workshop", "Workshop: every setting by its id…", "Also the ones without a control here"),
@@ -414,7 +448,7 @@ std::vector<SettingTab> build() {
   addMoreSettings(t);  // task NGP: the rest of the page's rows (settings_more.cpp)
   // The tabs in the order of the list (Ilja, 24 Dec 2026: rearranged so that things are found): how the app looks, the
   // song's two views, sound in and out, files, the machine. The blocks above stay where they are in this file.
-  static const char* const order[] = {"general", "look", "layout", "keys", "arrange", "mixer", "audio", "midi", "chords", "plugins", "project", "export", "performance", "developer"};
+  static const char* const order[] = {"general", "system", "look", "layout", "keys", "arrange", "mixer", "audio", "midi", "chords", "plugins", "project", "export", "performance", "developer"};
   auto place = [](const std::string& id) {
     int n = 0;
     for (const char* o : order) { if (id == o) return n; ++n; }

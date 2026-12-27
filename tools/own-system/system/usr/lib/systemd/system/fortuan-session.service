@@ -20,7 +20,7 @@ UtmpMode=user
 Environment=XDG_SESSION_TYPE=x11 XDG_SEAT=seat0 XDG_VTNR=1
 ExecStartPre=+-/usr/lib/fortuan-system/starting last
 ExecStartPre=+-/usr/bin/plymouth quit --retain-splash
-ExecStart=/usr/bin/xinit /usr/lib/fortuan-system/session -- /usr/bin/Xorg :0 vt1 -keeptty -nolisten tcp -background none
+ExecStart=/usr/bin/xinit /usr/lib/fortuan-system/session -- /usr/bin/env LD_PRELOAD=/usr/lib/fortuan-system/fortuan-input.so /usr/bin/Xorg :0 vt1 -keeptty -nolisten tcp -background none
 # Fortuan first, so that it can put the song away; the screen after it
 ExecStop=/usr/lib/fortuan-system/stop
 KillMode=mixed

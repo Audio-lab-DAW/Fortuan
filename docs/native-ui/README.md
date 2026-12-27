@@ -52,6 +52,7 @@ Stage briefs: `/mnt/project-files/cpp-ui/stage-briefs.md` in the project (COMMON
 
 ## Files here
 
+- [own-system-settings.md](own-system-settings.md): Settings > System on Fortuan OS (trackpad, mouse, keys, fans, clock). Read before adding a setting of the computer.
 - [design-language.md](design-language.md): how the app looks (flat, uniform): the rules, Ilja's picks of 24 Dec 2026, which dial
   and slider stands where, and the theme Fortuan flat. Read it before changing how any part looks.
 - [tempo-lineup.md](tempo-lineup.md): the tempo follows a recording, a second voice lined up with the lead (24 Dec 2026).

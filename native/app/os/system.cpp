@@ -18,6 +18,7 @@
 #include "core/app_core.h"
 #include "files/files.h"
 #include "os/files_window.h"
+#include "os/input.h"
 #include "platform/linux/main_thread.h"
 #include "rest/rest_util.h"
 
@@ -128,8 +129,11 @@ System::System(AppCore& a) : app(a), drives(stateDir() + "/drives", [this] { pla
   windowsWords();
   readShare();
   fCopyDue = !second().empty();
+  fInput = std::make_unique<Input>(*this);
 }
 System::~System() = default;
+
+void System::look() { fInput->look(); }
 
 bool System::onStage() const {
   ui::ArrangeScreen* A = app.arrangement();

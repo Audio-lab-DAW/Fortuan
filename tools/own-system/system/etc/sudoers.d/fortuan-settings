@@ -1,0 +1,2 @@
+# Settings > System in Fortuan: single lines of data/settings.env, which the tool checks one by one
+fortuan ALL=(root) NOPASSWD: /usr/lib/fortuan-system/settings put *, /usr/lib/fortuan-system/settings keep

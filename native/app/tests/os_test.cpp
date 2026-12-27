@@ -4,6 +4,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -18,14 +19,17 @@
 #include "arrange/arrange.h"
 #include "core/app_core.h"
 #include "core/ui/widgets.h"
+#include "frame/settings.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
 #include "os/ask.h"
 #include "os/files_window.h"
+#include "os/input.h"
 #include "os/system.h"
 #include "platform/fontmgr.h"
+#include "platform/linux/glide.h"
 #include "platform/linux/main_thread.h"
 #include "rest/rest_util.h"
 
@@ -85,6 +89,13 @@ struct Rig {
                     " add) shift; for f; do cp -r \"$f\" " + (home / "Plug-ins").string() + "/; done; echo '{\"added\": [\"Gain\"], \"why\": \"\"}';; esac");
     tool("share", "if [ $1 = on ]; then echo '{\"on\":1,\"name\":\"Fortuan OS\",\"user\":\"fortuan\",\"password\":\"abcd2345ef\",\"address\":\"smb://192.168.1.20/Fortuan\",\"page\":\"http://192.168.1.20:8080/k7m2pq\"}' > " +
                       (state / "share.json").string() + "; else rm -f " + (state / "share.json").string() + "; fi");
+    tool("settings", "echo \"$@\" >> " + (base / "told").string());
+    FnInput in;
+    fnInputUsual(&in);
+    in.doubled[18] = 14;  // E
+    in.doubled[20] = 3;
+    put(state / "input", std::string(reinterpret_cast<const char*>(&in), sizeof in));
+    put(state / "disk/data/settings.env", "KEYBOARD=ch\nKEYBOARD_VARIANT=fr_mac\nTIMEZONE=Europe/Zurich\nFANS=normal\n");
     host.dir = (base / "settings").string();
     fs::create_directories(host.dir);
     app = std::make_unique<AppCore>(host, 0, false);
@@ -296,6 +307,84 @@ void run(const std::string& out, const std::string& theme) {
   check(r.until([&] { return R->dir().empty(); }), "its side is empty then");
   r.png("10-no-drive");
 }
+
+// Settings > System: what X is told (input_shared.h), what the system's tool hears, the acceleration's picture
+void input(const std::string& out, const std::string& theme) {
+  Rig r(out, theme);
+  frame::Prefs& P = r.app->frame().prefs;
+  auto told = [&] { FnInput n; const std::string s = got(r.state / "input"); if (s.size() != sizeof n) return FnInput{}; std::memcpy(&n, s.data(), sizeof n); return n; };
+  auto heard = [&](const std::string& t) { return r.until([&] { return got(r.base / "told").find(t + "\n") != std::string::npos; }, 4); };
+  FnInput n = told();
+  check(n.magic == FN_INPUT_MAGIC && n.to[FN_PAD].speed == 1 && n.to[FN_PAD].accel == FN_ACCEL_MAC && n.to[FN_PAD].natural == 1 && !n.fix && !n.grab, "X hears the usual settings");
+  check(P.text("sys.layout") == "ch:fr_mac" && P.text("sys.zone") == "Europe/Zurich" && P.isDefault("sys.layout"), "Settings start from what the computer uses");
+  P.set("sys.padSpeed", frame::Json(25.0));
+  check(std::fabs(told().to[FN_PAD].speed - 0.5) < 1e-6 && told().to[FN_MOUSE].speed == 1 && told().turn != n.turn, "a slider reaches X at once, the trackpad's alone");
+  check(heard("keep"), "and is kept a moment later");
+  P.set("sys.grab", frame::Json(true));
+  check(told().grab == 1 && heard("put TOUCH_GRAB on"), "three fingers grab, and the desktops hear of it");
+  P.set("sys.fans", frame::Json("quiet")); check(heard("put FANS quiet"), "fans");
+  P.set("sys.zone", frame::Json("Europe/Brussels")); check(heard("put TIMEZONE Europe/Brussels"), "time zone");
+  P.set("sys.repeatRate", frame::Json(40.0)); check(heard("put KEY_REPEAT 400,40"), "key repeat");
+  P.set("sys.mouseAccel", frame::Json(false)); check(told().to[FN_MOUSE].accel == FN_ACCEL_OFF && told().to[FN_PAD].accel == FN_ACCEL_MAC, "acceleration off for the mouse alone");
+  // Live has its own kind; a text field makes the trackpad rest
+  r.app->arrangement()->livePlay().setOn(true, 0);
+  r.sys->look();
+  check(r.sys->onStage() && told().to[FN_PAD].accel == FN_ACCEL_TWO, "Live: two speeds");
+  r.app->arrangement()->livePlay().setOn(false, 0);
+  r.sys->look();
+  check(told().to[FN_PAD].accel == FN_ACCEL_MAC, "and back");
+  // the double letters
+  P.set("sys.fix", frame::Json(true));
+  P.set("sys.fixMs", frame::Json(60.0));
+  check(told().fix == 1 && told().fixMs == 60 && r.sys->input().doubledText() == "E 14, T 3", "double letters: on, and the worst keys first");
+  r.app->frame().cmds.run("sys.forget");
+  check(r.sys->input().doubledText() == "None", "counted from zero again");
+  // the page
+  size_t tab = 0;
+  for (size_t i = 0; i < frame::settingsSchema().size(); ++i) if (frame::settingsSchema()[i].id == "system") tab = i;
+  for (int page = 0; page < 3; ++page) {
+    P.run["settings.page." + std::to_string(tab)] = page;
+    ui::View* w = frame::openSettings(r.app->ui(), P, {}, "system");
+    r.settle();
+    r.png("in-" + std::to_string(page + 1));
+    if (!page) {
+      P.set("sys.accelKind", frame::Json("own"));
+      r.settle();
+      ui::View* v = r.find("Acceleration");
+      for (ui::View* q : r.app->ui().layers()) if (ui::View* l = r.last(q, "Acceleration")) v = l;
+      check(v != nullptr, "the picture of the acceleration");
+      if (v) {
+        ScrollEvent down;
+        down.x = Rig::W / 2.f;
+        down.y = Rig::H / 2.f;
+        down.dy = -3000;
+        down.precise = true;
+        r.app->scroll(down);
+        r.settle();
+        const SkRect a = v->winRect();
+        const float y0 = a.bottom() - 26, k = (a.height() - 52) / 3.2f;
+        const SkPoint dot{a.left() + 12 + (a.width() - 24) * 0.75f / 2.6f, y0 - 0.7f * k};
+        r.ev(PointerEvent::Move, dot); r.ev(PointerEvent::Down, dot); r.ev(PointerEvent::Move, {dot.x(), y0 - 2 * k}); r.ev(PointerEvent::Up, {dot.x(), y0 - 2 * k});
+        check(std::fabs(told().own[1] - 2) < 0.06 && told().to[FN_PAD].accel == FN_ACCEL_OWN, "a dot dragged up: the pointer goes twice as far there");
+        r.png("in-own");
+      }
+      P.reset("sys.accelKind");
+    }
+    r.app->ui().closeLayer(w);
+    r.settle();
+  }
+  // the glide after a flick
+  platform::Glide g;
+  double t = 1, way = 0;
+  for (int i = 0; i < 10; ++i) g.moved(0, 16, t += 0.008);  // 2000 points a second
+  check(!g.step(t + 0.02, 0.016) && !g.gliding(), "fingers still on: nothing glides");
+  int steps = 0;
+  bool ended = false;
+  for (t += 0.045; !ended && steps < 1000; t += 0.016) { const auto s = g.step(t, 0.016); if (!s) break; way += s->dy; ended = s->ends; ++steps; }
+  check(ended && way > 350 && way < 800 && g.next(t, 0.016) < 0, "a flick glides on and ends (" + std::to_string((int)way) + " points, " + std::to_string(steps) + " steps)");
+  for (int i = 0; i < 10; ++i) g.moved(0, 0.5, t += 0.01);
+  check(!g.step(t + 0.045, 0.016) && g.next(t + 0.05, 0.016) < 0, "slow scrolling stays where it is");
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -306,6 +395,7 @@ int main(int argc, char** argv) {
   }
   fs::create_directories(out);
   run(out, theme);
+  input(out, theme);
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   std::fflush(nullptr);
   _exit(gFails ? 1 : 0);

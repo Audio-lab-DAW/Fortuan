@@ -293,6 +293,9 @@ const std::vector<SubDef>& subDefs() {
       {"export", "File", {"Preset", "File", "What to export"}},
       {"export", "Loudness and extras", {"Loudness", "The same file every time", "Extra files and name"}},
       {"performance", "", {"Drawing", "Sound engine", "Measure"}},
+      {"system", "Pointer", {"Trackpad", "Mouse", "Scrolling", "Kind of acceleration"}},
+      {"system", "Keyboard", {"Keys", "Double letters"}},
+      {"system", "Computer", {"Fans", "Clock"}},
       {"developer", "", {"Workshop", "Help and repair"}},
   };
   return v;

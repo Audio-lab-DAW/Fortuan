@@ -53,6 +53,7 @@
 #include "platform/fontmgr.h"
 #include "platform/gpu_selftest.h"
 #include "platform/input_devices.h"
+#include "platform/linux/glide.h"
 #include "platform/linux/main_thread.h"
 #include "platform/linux/settings_dir.h"
 #include "platform/linux/x11.h"
@@ -707,6 +708,7 @@ class LinuxWindow : public fn::Host {
   }
   void moved(const SDL_MouseMotionEvent& e) {
     const float x = toPoints(e.x), y = toPoints(e.y);
+    if (glide.gliding() && std::hypot(x - glideAt.x(), y - glideAt.y()) > 3) glide.stop();  // the fingers are back
     if (topMove(x, y, e.state != 0)) return;
     const int b = e.state & SDL_BUTTON_RMASK ? 1 : e.state & SDL_BUTTON_MMASK ? 2 : e.state & SDL_BUTTON_X1MASK ? 3 : e.state & SDL_BUTTON_X2MASK ? 4 : 0;
     core->pointer({fn::PointerEvent::Move, x, y, b, 0, mods()});
@@ -720,6 +722,22 @@ class LinuxWindow : public fn::Host {
     s.dx = -e.x * 48;  // one notch = three 16-point lines
     s.dy = e.y * 48;
     s.mods = mods();
+    if (s.precise && !s.mods && own && core->frame().prefs.flag("sys.glide")) glide.moved(s.dx, s.dy, nowSec()); else glide.stop();
+    glideAt = {s.x, s.y};
+    core->scroll(s);
+  }
+  fn::platform::Glide glide;  // Fortuan OS: no desktop does it for us
+  SkPoint glideAt{0, 0};
+  void glideOn(double now) {
+    const auto g = glide.step(now, 0.75 / displayHz());
+    if (!g) return;
+    fn::ScrollEvent s;
+    s.x = glideAt.x();
+    s.y = glideAt.y();
+    s.dx = (float)g->dx;
+    s.dy = (float)g->dy;
+    s.precise = s.momentum = true;
+    s.phase = g->ends ? fn::Phase::End : g->begins ? fn::Phase::Begin : fn::Phase::Change;
     core->scroll(s);
   }
   void pinch(const SDL_PinchFingerEvent& e) {
@@ -793,10 +811,10 @@ class LinuxWindow : public fn::Host {
         break;
       case SDL_EVENT_SYSTEM_THEME_CHANGED: core->systemLookChanged(); break;
       case SDL_EVENT_MOUSE_MOTION: moved(e.motion); break;
-      case SDL_EVENT_MOUSE_BUTTON_DOWN: case SDL_EVENT_MOUSE_BUTTON_UP: mouse(e.button); break;
+      case SDL_EVENT_MOUSE_BUTTON_DOWN: case SDL_EVENT_MOUSE_BUTTON_UP: glide.stop(); mouse(e.button); break;
       case SDL_EVENT_MOUSE_WHEEL: wheel(e.wheel); break;
-      case SDL_EVENT_PINCH_BEGIN: case SDL_EVENT_PINCH_UPDATE: case SDL_EVENT_PINCH_END: pinch(e.pinch); break;
-      case SDL_EVENT_KEY_DOWN: case SDL_EVENT_KEY_UP: key(e.key); break;
+      case SDL_EVENT_PINCH_BEGIN: case SDL_EVENT_PINCH_UPDATE: case SDL_EVENT_PINCH_END: glide.stop(); pinch(e.pinch); break;
+      case SDL_EVENT_KEY_DOWN: case SDL_EVENT_KEY_UP: glide.stop(); key(e.key); break;
       case SDL_EVENT_TEXT_INPUT:
         if (!(mods() & (fn::kCtrl | fn::kAlt | fn::kCmd)) && (unsigned char)e.text.text[0] >= 0x20) core->text({e.text.text, false});
         break;
@@ -854,10 +872,11 @@ class LinuxWindow : public fn::Host {
       if (quitting) break;
       timers();
       const double now = nowSec();
+      if (own) { own->look(); glideOn(now); }
       if (!core->needsFrame(now) && selftestDir.empty()) {
         lastFrame = -1;
         skipped = false;
-        rest(-1);
+        rest(glide.next(now, 0.75 / displayHz()));
         continue;
       }
       if (!core->frameDue(now)) { rest(0.003); continue; }  // Settings > Performance > Frame limit

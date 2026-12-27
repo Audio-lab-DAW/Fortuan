@@ -7,3 +7,5 @@ SUBSYSTEM=="usb", ACTION=="add", TEST=="power/control", ATTR{power/control}="on"
 # A drive: fortuan-system/drives looks at every part once and decides whether it may be opened
 SUBSYSTEM=="block", ACTION=="add|change", ENV{DEVTYPE}=="partition", TAG+="systemd", ENV{SYSTEMD_WANTS}+="fortuan-drive@%k.service"
 SUBSYSTEM=="block", ACTION=="add|change", ENV{DEVTYPE}=="disk", KERNEL!="loop*|ram*|zram*|dm-*", ENV{ID_PART_TABLE_TYPE}=="", ENV{ID_FS_USAGE}=="filesystem", TAG+="systemd", ENV{SYSTEMD_WANTS}+="fortuan-drive@%k.service"
+# The Mac's fans: as chosen in Settings > System, as soon as their driver is there
+SUBSYSTEM=="hwmon", ACTION=="add", ATTR{name}=="applesmc", RUN+="/usr/bin/systemctl --no-block start fortuan-fans.service"

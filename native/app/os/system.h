@@ -15,6 +15,7 @@
 namespace fn { class AppCore; }
 namespace fn::os {
 
+class Input;
 class SongWatch;  // sleeps until something in the Songs folder was written
 
 class System {
@@ -22,6 +23,7 @@ class System {
   explicit System(AppCore& a);
   ~System();
   void pump();                       // after a wake (AppCore::engineReady comes with it): cheap when nothing happened
+  void look();                       // every round of the main loop: cheap (os/input.h)
   bool onStage() const;              // Live is on, or something records
   // files
   void openItem(const Item& i);      // a song from the shared part is copied to Songs first: it is not worked on there
@@ -45,6 +47,8 @@ class System {
   const frame::Json& share() const { return fShare; }
   void setSharing(bool on, std::function<void(std::string err)> done = {});
 
+  Input& input() { return *fInput; }
+
   AppCore& app;
   Drives drives;
   Copier copier;
@@ -53,6 +57,7 @@ class System {
   void came(const Drive& d);
   void card(const Drive& d);
   void readShare();
+  std::unique_ptr<Input> fInput;
   std::unique_ptr<SongWatch> fWatch;
   frame::Json fShare;
   std::vector<Drive> fLater;         // came while Live was on

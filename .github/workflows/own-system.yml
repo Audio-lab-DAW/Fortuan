@@ -86,6 +86,9 @@ jobs:
           mkdir app; unzip -q app.zip -d app; echo "DEB=$(realpath "$(find app -name '*.deb' | head -1)")" >> "$GITHUB_ENV"
           echo "APP_FROM=$(cut -d' ' -f3 app.txt) $(cut -d' ' -f4 app.txt | cut -c1-8)" >> "$GITHUB_ENV"
           echo "Fortuan's package: branch $(cut -d' ' -f3 app.txt), commit $(cut -d' ' -f4 app.txt | cut -c1-8), built $(cut -d' ' -f2 app.txt)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Settings > System, without a computer around them
+        if: matrix.program == 'stand-in'
+        run: tools/own-system/test/input_test.sh && tools/own-system/test/settings_test.sh
       - name: The MacBook's drivers
         run: |
           . tools/own-system/versions.env
