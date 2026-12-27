@@ -94,6 +94,7 @@ struct Clip {
   bool mute = false, midi = false;
   std::vector<Note> notes;
   int lo = 127, hi = 0;  // the notes' pitch range
+  double noteA = 0, noteB = 0;  // where its first note begins and its last one ends, in beats of the content, heard or not (Song::notesSpan)
   std::unordered_map<std::string, std::vector<Pt>> env;  // clip envelopes by key (vol pan cut res, e:<param>): visible dots
   std::unordered_map<std::string, std::vector<EnvLayer>> envL;  // their layers, what the song keeps (song/env_layers.h)
   std::unordered_map<std::string, bool> envOff;          // bypassed envelopes
@@ -478,9 +479,12 @@ class Song {
     std::string rg, link;
     std::vector<std::string> ids; // in time order; reused, so a repeat keeps its id
     int n = 1;
+    double lo = 0, hi = 1e12;     // the clips beside it: pulling repeats stops there (0 = the song's start)
+    double unit() const;          // where the whole repeat that a lies in begins: a itself, or before it when the first one is cut
+    double wholeEnd(double t, bool left) const;  // the place nearest to t where this end closes with a whole repeat, NaN = there is none
   };
   // ---- one amount for several clips (song/clip_group.cpp): `was` = the clips as they were when the drag began, each stops at its
-  // own limit. A repeated clip counts as one: its first repeat fades in, its last one out, all get the gain and the new length
+  // own limit. A repeated clip counts as one: its first repeat fades in, its last one out, all get the gain; its end moves as the others do
   struct Group {
     std::vector<std::pair<std::string, fm::Value>> was, reps;  // the clips without repeats · every repeat of the others
     struct Chain { Repeats from, now; };
@@ -506,12 +510,18 @@ class Song {
   bool setBlend(const Blend& x, double at, double left, double right, bool live);  // from at - left to at + right; 0 and 0 = none
   bool blendCurve(const Blend& x, double curve, bool live);
   // repeats, as the page's crpStart / crpLay: openRepeats reads a clip (or the chain it is in), layRepeats fills a..b with whole
-  // and cut repeats, in step with where they were; what was opened stays the template for the whole drag
+  // and cut repeats, in step with where they were; what was opened stays the template for the whole drag. An end that is pulled
+  // out never goes over the clip beside it
   bool openRepeats(const std::string& id, Repeats& r) const;
   bool layRepeats(Repeats& r, double a, double b, bool live, const char* name = "Repeat clip");
   // every repeat of the chain gets `len` beats, their number stays; from = the chain when the drag began, r = the same, for its
   // clips' ids. left: the end stays where it is and the content starts later or earlier
   bool resizeRepeats(const Repeats& from, Repeats& r, double len, bool left, bool live);
+  // one repeat gets `len` beats and the clip stays where it is: the repeats fill it anew (its first seam is pulled)
+  bool seamRepeats(const Repeats& from, Repeats& r, double len, bool live);
+  // where a MIDI clip's notes begin and end, in beats of its content, in whole bars: from 0 (or the bar of a note before it) to
+  // the end of the bar in which the last note ends. {0, 0} = no notes, or a recording
+  std::pair<double, double> notesSpan(const Clip& c) const;
   // ---- the clips longer or shorter with what is in them (song/stretch.cpp): `was` = as they were, `from` = the same, ready to
   // be stretched (audio with its warp on), from beat a to b. fresh = the audio clips that had no warp mode yet
   struct Stretch {
@@ -1287,6 +1297,12 @@ std::vector<Pt> loopEnvShape(const std::string& key, const std::string& shape, d
 fm::Value ptsValue(const std::vector<Pt>& pts);
 // cut `loc` beats after its start, where it stands in the song (the tempo changes: see cutClip)
 void cutClipBy(const fm::Value& c, double loc, fm::Value& a, fm::Value& b, const TempoMap& tempo);
+// ---- cuts through a repeated clip (song/repeats.cpp): what is before and after one stays a repeated clip, in step with the whole.
+// cutRepeatBy: as cutClipBy, but the pieces of a repeat stay in their chain. After the last cut settleChains looks at the chains
+// `rgs` among one track's clips: where they no longer go on (a cut, a gap, or a cut on the seam at beat `at`) the rest is a chain
+// of its own, and a repeat that is left alone is a plain clip
+void cutRepeatBy(const fm::Value& c, double loc, fm::Value& a, fm::Value& b, const TempoMap& tempo);
+void settleChains(std::vector<fm::Value>& clips, const std::set<std::string>& rgs, const TempoMap& tempo, double at = -1);
 SkColor parseColor(std::string_view css, SkColor fallback);
 
 // the file of a Cortex's model: `id` as in inst.ma, `model` = the song's own one ({name, g, b64, p64}) or nothing; "" = none

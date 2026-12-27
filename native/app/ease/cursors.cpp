@@ -96,7 +96,7 @@ Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
     case G::Pan: case G::Hand: return Cursor::Grabbing;
     case G::Move: return fCopy ? Cursor::Copy : Cursor::Move;
     case G::StretchL: case G::StretchR: return Cursor::Stretch;
-    case G::Slip: case G::Turn: case G::ResizeL: case G::ResizeR: case G::Repeat: case G::Warp: case G::WarpPiece: case G::Playhead: return Cursor::SizeH;
+    case G::Slip: case G::Turn: case G::ResizeL: case G::ResizeR: case G::Repeat: case G::RepeatL: case G::ChainR: case G::ChainL: case G::Seam: case G::Warp: case G::WarpPiece: case G::Playhead: return Cursor::SizeH;
     case G::FadeIn: case G::FadeOut: case G::FadeCurve: return Cursor::Curve;
     case G::Blend: return fBlendZone == ArrHit::Blend || fBlendZone == ArrHit::BlendCurve ? Cursor::Curve : Cursor::SizeH;
     case G::Cut: return Cursor::Scissors;
@@ -133,6 +133,7 @@ Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
   if (h.zone == ArrHit::BlendMid && (mods & (kShift | kPrimary))) return (mods & kShift) ? Cursor::Copy : Cursor::Move;
   if (h.zone == ArrHit::Blend || h.zone == ArrHit::BlendCurve) return Cursor::Curve;
   if (h.zone == ArrHit::FadeIn || h.zone == ArrHit::FadeOut) return Cursor::Curve;
+  if (h.zone == ArrHit::Seam && (mods & (kShift | kPrimary))) return (mods & kShift) ? Cursor::Copy : Cursor::Move;
   if (h.zone == ArrHit::Body) return (mods & kAlt) ? Cursor::Text : (mods & kShift) ? Cursor::Copy : Cursor::Move;  // Alt cuts, Shift copies
   if (edgeZone(h.zone) && stretchKey(mods)) return Cursor::Stretch;
   return Cursor::SizeH;
