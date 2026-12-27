@@ -60,12 +60,12 @@ struct SwipeReader::In {
         XGrabKey(d, XKeysymToKeycode(d, k), Mod4Mask | lock, root, False, GrabModeAsync, GrabModeAsync);
 #ifdef XI_GestureSwipeBegin
     int ev = 0, err = 0, major = 2, minor = 4;
-    if (!XQueryExtension(d, "XInputExtension", &op, &ev, &err) || XIQueryVersion(d, &major, &minor) != Success || major * 10 + minor < 24) { op = 0; return; }
     // looked up while it runs: an older libXi has no gestures, and the app has to start there too
     using Grab = int (*)(Display*, int, Window, int, int, Bool, XIEventMask*, int, XIGrabModifiers*);
     void* lib = dlopen("libXi.so.6", RTLD_LAZY);
     const Grab f = lib ? (Grab)dlsym(lib, "XIGrabSwipeGestureBegin") : nullptr;
-    if (!f) { op = 0; return; }
+    const auto version = lib ? (int (*)(Display*, int*, int*))dlsym(lib, "XIQueryVersion") : nullptr;
+    if (!f || !version || !XQueryExtension(d, "XInputExtension", &op, &ev, &err) || version(d, &major, &minor) != Success || major * 10 + minor < 24) { op = 0; return; }
     unsigned char bits[XIMaskLen(XI_LASTEVENT)] = {0};
     XIEventMask m{XIAllMasterDevices, sizeof bits, bits};
     for (const int e : {XI_GestureSwipeBegin, XI_GestureSwipeUpdate, XI_GestureSwipeEnd}) XISetMask(bits, e);

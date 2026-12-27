@@ -178,6 +178,7 @@ say parts "$(lsblk -lno PARTLABEL,FSTYPE | grep -i fortuan | tr -cs 'A-Za-z0-9\n
 done) &
 if grep -q 'fortuan.check=swipe' /proc/cmdline; then   # desktops that slide with the fingers: the real Fortuan, a pretended trackpad
   (modprobe uinput; for _ in $(seq 300); do pgrep -x fortuan > /dev/null && break; sleep 1; done; sleep 25   # by then the check closed the start screen
+   grep -q XIGrabSwipeGestureBegin "/proc/$(pgrep -xo fortuan)/exe" || { say swipe-end none; exit; }   # a Fortuan from before the desktops
    runuser -u fortuan -- env DISPLAY=:0 $L/check-swipe window & sleep 3
    $L/check-swipe 2>&1 | while IFS= read -r l; do out "LOG swipe: $l"; done
    p=$(pgrep -xo fortuan); a=$(awk '{ print $14 + $15 }' /proc/$p/stat); sleep 10; say swipe-rest "$(($(awk '{ print $14 + $15 }' /proc/$p/stat) - a))"

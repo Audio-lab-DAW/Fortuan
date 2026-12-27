@@ -262,15 +262,18 @@ if 'swipe' in do and a.deb:   # desktops: three and four fingers on a pretended 
             i, j = (subprocess.run(['convert', shots[k], '-resize', '200x100!', '-depth', '8', 'gray:-'], check=True, capture_output=True).stdout for k in (x, y))
             return sum(abs(v - w) > 12 for v, w in zip(i, j)) / len(i)
         g = lambda k: blue.get(k, -1); seen['swipe'] = blue
+        old = dict(said()).get('end') == 'none'
         for l in re.findall(r'LOG swipe: (.*)', open(m.serial, errors='replace').read()): print('        ' + l.strip()[:200])
-        check(g('song') == 0 and other('song', 'held') > 0.1, 'three fingers held half way: the song and the Mixer are both seen', f"{other('song', 'held'):.0%} changed")
-        check(0 <= other('song', 'back') < 0.03, 'turned back half way: the song stands as before', f"{other('song', 'back'):.1%} changed")
-        check(g('mixer') == 0 and other('song', 'mixer') > 0.1, 'a flick goes to the Mixer', f"{other('song', 'mixer'):.0%} changed")
-        check(g('blue') > 0.97, 'the next one to the other program', f"{g('blue'):.0%} of it")
-        check(0.25 < g('blue-held') < 0.8, 'held half way it is half seen', f"{g('blue-held'):.0%} of it")
-        check(g('blue-back') > 0.97, 'let go there again it has the screen', f"{g('blue-back'):.0%} of it")
-        check(g('grab-three') > 0.97 and g('grab-four') == 0, 'with "three fingers grab" three do nothing and four slide', f"{g('grab-three'):.0%}, {g('grab-four'):.0%}")
-        rest = int(dict(said()).get('rest') or -1); check(0 <= rest < 300, 'Fortuan at rest afterwards', f'{rest / 10:.1f} % of a processor')
+        if old: print('      this Fortuan has no desktops yet: nothing to check')
+        else:
+            check(g('song') == 0 and other('song', 'held') > 0.1, 'three fingers held half way: the song and the Mixer are both seen', f"{other('song', 'held'):.0%} changed")
+            check(0 <= other('song', 'back') < 0.03, 'turned back half way: the song stands as before', f"{other('song', 'back'):.1%} changed")
+            check(g('mixer') == 0 and other('song', 'mixer') > 0.1, 'a flick goes to the Mixer', f"{other('song', 'mixer'):.0%} changed")
+            check(g('blue') > 0.97, 'the next one to the other program', f"{g('blue'):.0%} of it")
+            check(0.25 < g('blue-held') < 0.8, 'held half way it is half seen', f"{g('blue-held'):.0%} of it")
+            check(g('blue-back') > 0.97, 'let go there again it has the screen', f"{g('blue-back'):.0%} of it")
+            check(g('grab-three') > 0.97 and g('grab-four') == 0, 'with "three fingers grab" three do nothing and four slide', f"{g('grab-three'):.0%}, {g('grab-four'):.0%}")
+            rest = int(dict(said()).get('rest') or -1); check(0 <= rest < 300, 'Fortuan at rest afterwards', f'{rest / 10:.1f} % of a processor')
     finally:
         m.end()
 if 'repair' in do:
