@@ -110,6 +110,7 @@ jobs:
           python3 tools/native-lab/np_sound_check.py build/alengine build/albus out/sound | tee out/sound-page.txt   # Settings > Audio
           python3 tools/native-lab/np_room_check.py build/alengine build/albus out/room | tee out/room.txt   # room correction
           python3 tools/native-lab/np_cards_check.py build/alengine build/albus out/cards | tee out/cards.txt   # several sound cards in step
+          python3 tools/native-lab/np_speakers_check.py build/alengine build/albus out/speakers | tee out/speakers.txt   # every output a speaker of its own
           python3 tools/native-lab/stage_test_sound_check.py build/alengine build/albus out/stage-sound | tee out/stage-sound.txt   # the Stage's test sound (docs/stage-space.md)
           AL_TEST_SLOW=3 python3 tools/native-lab/stage_test_sound_check.py build-asan/alengine build-asan/albus out/stage-sound-asan | tee out/stage-sound-asan.txt
           python3 tools/native-lab/engine_null_test.py build-asan/alengine out/null-asan | tee out/engine-null-asan.txt

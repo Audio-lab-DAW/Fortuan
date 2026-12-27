@@ -21,7 +21,7 @@ struct RestPoke { bool on; explicit RestPoke(bool o = true) : on(o) { if (on) re
 // commands that change nothing a sleeping engine would have to do; everything else wakes it
 static bool restReads(const std::string& c, const Msg& m) {
     static const std::set<std::string> R = {"ping", "devices", "formats", "status", "running", "lat", "listenstate", "caps", "meters", "eqspec", "spectrum", "tap", "levels", "where", "selftest",
-        "reset", "ajob", "rest", "pvsub", "pmap", "plugins", "pluglist", "plugstate", "plugparams", "plugvals", "bounce", "bouncecancel", "volume", "mute", "clock", "editor", "recoffset", "cardstat"};
+        "reset", "ajob", "rest", "pvsub", "pmap", "plugins", "pluglist", "plugstate", "plugparams", "plugvals", "bounce", "bouncecancel", "volume", "mute", "clock", "editor", "recoffset", "cardstat", "speakerstat"};
     return R.count(c) || (c == "outlevel" && m.flag("peek", false)) || (c == "freeze" && m.flag("state", false));
 }
 // the plug-in windows that show now (command thread and the main thread)

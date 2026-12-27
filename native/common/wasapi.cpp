@@ -628,8 +628,12 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
                 memset(buf, 0, (size_t)n * fm.block);
                 dth.s = self->ditherState;
                 const int c0 = outFirst(fm.channels);   // the chosen pair of outputs
-                for (int k = 0; k < std::min(2, fm.channels); k++)
-                    writeChannel(ch[k], (int)n, buf + (size_t)(c0 + k) * fm.bytes, fm.block, sf, (!fm.isFloat && fm.bits <= 16 && self->dither16) ? &dth : nullptr);
+                const ChannelFn ef = self->each.load(std::memory_order_relaxed);   // every output its own sound (speaker setups)
+                for (int k = 0; k < fm.channels; k++) {
+                    const float* src = ef ? ef(self->user, k, fm.channels, (int)n) : nullptr;
+                    if (!src && k >= c0 && k < c0 + std::min(2, fm.channels)) src = ch[k - c0];
+                    if (src) writeChannel(src, (int)n, buf + (size_t)k * fm.bytes, fm.block, sf, (!fm.isFloat && fm.bits <= 16 && self->dither16) ? &dth : nullptr);
+                }
                 self->ditherState = dth.s;
                 rc->ReleaseBuffer(n, 0);
                 avail -= n;

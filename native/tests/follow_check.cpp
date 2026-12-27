@@ -62,8 +62,9 @@ int main() {
             const double t0 = k * kSlot + late[k % 3] + e;
             for (size_t i = 0; i < rec.size(); i++) { const double t = i / rate * (1 + micPpm) - t0, p = t * rate; if (p >= 0 && p < c.size() - 1) { const size_t q = (size_t)p; rec[i] += (float)((e == 0 ? 1 : .7) * (c[q] + (c[q + 1] - c[q]) * (p - q))); } }
         }
-        const std::vector<double> t = lineUp(rec, rate, 3);
+        std::vector<double> loud; const std::vector<double> t = lineUp(rec, rate, 3, nullptr, &loud);
         check(t.size() == 3 && std::fabs(t[1] - .0123) < .0001 && std::fabs(t[2] - .1265) < .0001, "three cards: when each arrives, ms after the first", t.size() == 3 ? t[1] * 1000 : -1, t.size() == 3 ? t[2] * 1000 : -1);
+        check(loud.size() == 3 && std::fabs(loud[0] - loud[1]) < .3 && std::fabs(loud[0] - loud[2]) < .3, "and how loud each arrives, dB", loud.size() == 3 ? loud[0] : 0, loud.size() == 3 ? loud[1] : 0);
         for (size_t i = (size_t)(kSlot * rate); i < (size_t)(2 * kSlot * rate); i++) rec[i] = (float)N(g);
         int which = -1; const bool none = lineUp(rec, rate, 3, &which).empty(); check(none && which == 1, "a card that is not heard is named", which);
     }

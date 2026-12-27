@@ -56,7 +56,8 @@ struct Follower {
     std::atomic<int> state{waiting}; std::atomic<double> ppm{0}, off{0}; std::atomic<uint32_t> gaps{0};   // ppm: how far the two crystals are apart; off: seconds beside its place
 
     // heard(p): may the content's sample p be heard on this card (lining up: one card after the other)
-    template <class Heard> void pull(const Feed& f, float* L, float* R, int n, double now, double rate, Heard&& heard) {
+    // where (may be null, n long, filled with -1 by the caller): which sample of the content each sample played is
+    template <class Heard> void pull(const Feed& f, float* L, float* R, int n, double now, double rate, Heard&& heard, int64_t* where = nullptr) {
         const Feed::Clock c = f.clock(); const double nLag = lag.load(std::memory_order_relaxed);
         if (!c.ok || !(c.rate > 0) || now - c.at > .3 || nLag * c.rate > Feed::SIZE / 2) { rest(L, R, n); return; }
         const double want = c.from + (now - c.at - nLag) * c.rate, dt = n / rate;
@@ -92,7 +93,7 @@ struct Follower {
             for (int j = 0; j < T; j++) { const float h = a[j] + (b[j] - a[j]) * u; x += h * f.left(k + j); y += h * f.right(k + j); }
             if (fade < 1) fade = std::min(1.0, fade + 50 / rate);   // 20 ms
             now_ += ((heard((int64_t)fl) ? g : 0.f) - now_) * (float)std::min(1.0, 700 / rate);
-            L[i] = x * now_ * (float)fade; R[i] = y * now_ * (float)fade;
+            L[i] = x * now_ * (float)fade; R[i] = y * now_ * (float)fade; if (where) where[i] = (int64_t)fl;
         }
         if (gap) gaps.fetch_add(1, std::memory_order_relaxed);
     }

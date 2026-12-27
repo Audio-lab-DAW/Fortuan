@@ -392,41 +392,110 @@ static std::string cardsCmd(const Msg& m) {
         for (auto& o : v) if (o.uid == w.uid) return "\"ok\":false,\"error\":\"a card stands in the list once\"";
         v.push_back(w);
     }
-    if (v.empty()) NPK.close(); else NPK.set(v, ms, E.isOpen.load() ? E.dev.load() : 0);
+    if (v.empty()) NPK.close(E.isOpen.load() ? E.dev.load() : 0); else NPK.set(v, ms, E.isOpen.load() ? E.dev.load() : 0);
     latencyFresh();
     return cardStatCmd();
 }
+// speakers (np_cards.h): every output of every card with its share of the song
+static std::string speakerStatCmd() {
+    std::lock_guard<std::mutex> g(NPK.m); std::string s = "\"ok\":true,\"speakers\":[";
+    for (size_t i = 0; i < NPK.speakers.size(); i++) {
+        const auto& p = NPK.speakers[i]; const bool there = p.card >= 0, step = p.card <= 0 || NPK.cards[(size_t)p.card - 1]->follow.state == al::follow::Follower::inStep;
+        s += std::string(i ? "," : "") + "{\"id\":" + jstr(p.id) + ",\"state\":" + jstr(!there ? "off" : step ? "plays" : "finding") + ",\"error\":" + jstr(p.error) + ",\"card\":" + std::to_string(p.card) + "}";
+    }
+    return s + "]";
+}
+static std::string speakersCmd(const Msg& m) {
+    JValue a; std::string err; std::vector<al::np::Cards::Speaker> v;
+    if (NPK.working.load()) return "\"ok\":false,\"error\":\"it is measuring\"";
+    if (!parseJson(m.has("list") ? m.str("list") : "[]", a, err) || a.t != JValue::Array || a.a.size() > (size_t)al::np::Cards::SPEAKERS) return "\"ok\":false,\"error\":\"list: up to 16 of {id, uid, ch, l, r, db, ms}\"";
+    for (auto& x : a.a) {
+        al::np::Cards::Speaker w; if (x.t != JValue::Object) return "\"ok\":false,\"error\":\"a speaker is {id, uid, ch, l, r, db, ms}\"";
+        double ch = 0;
+        if (const JValue* q = x.get("id")) w.id = q->str("");
+        if (const JValue* q = x.get("uid")) w.uid = q->str("");
+        if (const JValue* q = x.get("ch")) ch = q->num(-1);
+        if (const JValue* q = x.get("l")) w.l = q->num(9);
+        if (const JValue* q = x.get("r")) w.r = q->num(9);
+        if (const JValue* q = x.get("db")) w.db = q->num(9);
+        if (const JValue* q = x.get("ms")) w.ms = q->num(-1);
+        if (w.id.empty() || !(ch >= 0 && ch < al::np::Cards::OUTS && ch == std::floor(ch)) || !(std::fabs(w.l) <= 1 && std::fabs(w.r) <= 1) || !(w.db >= -60 && w.db <= 0) || !(w.ms >= 0 && w.ms <= 500))
+            return "\"ok\":false,\"error\":\"a speaker has an id, ch 0 to 31, l and r -1 to 1, db -60 to 0, ms 0 to 500\"";
+        for (auto& o : v) if (o.id == w.id) return "\"ok\":false,\"error\":\"a speaker stands in the list once\"";
+        w.ch = (int)ch; v.push_back(w);
+    }
+    NPK.setSpeakers(v, E.isOpen.load() ? E.dev.load() : 0);
+    return speakerStatCmd();
+}
+static std::string speakerFindCmd(const Msg& m) {
+    const double sec = m.num("seconds", 3), db = m.num("db", -20); const std::string id = m.str("id");
+    if (!(sec >= 0 && sec <= 10) || !(db >= -60 && db <= -6)) return "\"ok\":false,\"error\":\"seconds 0 to 10, db -60 to -6\"";
+    if (NPK.working.load()) return "\"ok\":false,\"error\":\"it is measuring\"";
+    int who = -1; std::string why = "no such speaker";
+    { std::lock_guard<std::mutex> g(NPK.m); for (size_t i = 0; i < NPK.speakers.size(); i++) if (NPK.speakers[i].id == id) { if (NPK.speakers[i].card >= 0) who = (int)i; else why = NPK.speakers[i].error; } }
+    if (sec > 0 && who < 0) return "\"ok\":false,\"error\":" + jstr(why);
+    NPK.find(who, sec, std::pow(10.0, db / 20));
+    return "\"ok\":true,\"seconds\":" + jnum(sec);
+}
 // {"cmd":"cardline"}: {"ev":"cardline","ok":b,"ms":[how much later the leader and each card have to play],"silent":the card that was not heard}
-static std::string cardLineCmd(const Msg& m) {
+// {"cmd":"speakerline"}: the same for every speaker that plays: {"ev":"speakerline","ok":b,"speakers":[{"id","at","level","ms","db"}],"silent":id}
+static std::string lineCmd(const Msg& m, bool each) {
     const double db = m.num("db", -20);
     if (!(db >= -60 && db <= -6)) return "\"ok\":false,\"error\":\"db is -60 to -6\"";
     if (E.recArmed.load() || E.recRun.load()) return "\"ok\":false,\"error\":\"a take is recording\"";
     if (E.bouncing.load()) return "\"ok\":false,\"error\":\"an export is running\"";
     if (!E.isOpen.load()) return "\"ok\":false,\"error\":\"no output is open\"";
     if (NPX.working.load() || NPW.working.load() || NPK.working.load()) return "\"ok\":false,\"error\":\"it is measuring already\"";
-    std::vector<double> was;   // how much later each plays now
-    { std::lock_guard<std::mutex> g(NPK.m); was.push_back(NPK.ms); for (auto& c : NPK.cards) { if (!c->error.empty() || c->follow.state != al::follow::Follower::inStep) return "\"ok\":false,\"error\":\"not every card plays\""; was.push_back(c->want.ms); } }
-    if (was.size() < 2) return "\"ok\":false,\"error\":\"there is one card\"";
+    std::vector<double> was, wasDb, own; std::vector<std::string> ids;   // how much later each plays now (own: of that its card's part), how loud, who
+    { std::lock_guard<std::mutex> g(NPK.m);
+      if (!each && !NPK.speakers.empty()) return "\"ok\":false,\"error\":\"there are speakers: speakerline\"";
+      for (auto& c : NPK.cards) if (c->error.empty() && c->follow.state != al::follow::Follower::inStep) return "\"ok\":false,\"error\":\"not every card plays\"";
+      if (!each) { was.push_back(NPK.ms); for (auto& c : NPK.cards) { if (!c->error.empty()) return "\"ok\":false,\"error\":\"not every card plays\""; was.push_back(c->want.ms); } }
+      else for (auto& p : NPK.speakers) if (p.card >= 0) {
+          const double card = p.card == 0 ? (NPK.cards.empty() ? 0 : NPK.ms) : NPK.cards[(size_t)p.card - 1]->want.ms;
+          own.push_back(card); was.push_back(card + p.ms); wasDb.push_back(p.db); ids.push_back(p.id);
+      } }
+    if (was.size() < 2) return each ? "\"ok\":false,\"error\":\"fewer than two speakers play\"" : "\"ok\":false,\"error\":\"there is one card\"";
     if (gRoomThread.joinable()) gRoomThread.join();
     if (E.playing.load()) E.stopReq = true;
+    NPK.find(-1, 0, 0);
     const bool opened = !E.inOn.load();
     if (opened) { Msg on; on.v["on"] = "true"; if (m.has("uid")) on.v["uid"] = m.str("uid"); const std::string r = inputCmd(on); if (r.compare(0, 9, "\"ok\":true") != 0) return r; }
     const double outR = E.rate.load(), inR = E.input.rate; const int ch = m.has("ch") ? (int)m.num("ch", 0) : 0;
     NPK.cancel = false; NPK.working = true;
-    gRoomThread = std::thread([opened, outR, inR, ch, db, was] {
+    gRoomThread = std::thread([opened, outR, inR, ch, db, was, wasDb, own, ids, each] {
         auto rest = [](int ms) { for (int k = 0; k < ms / 10 && !NPK.cancel.load(); k++) std::this_thread::sleep_for(std::chrono::milliseconds(10)); };
         rest(300);
-        NPK.arm(outR, inR, ch, std::pow(10.0, db / 20));
-        for (int k = 0; k < (int)(NPK.seconds() * 100) + 200 && !NPK.done() && !NPK.cancel.load(); k++) rest(10);
-        const bool full = NPK.done(); NPK.disarm(); std::string result;
+        const std::string name = each ? "speakerline" : "cardline";
+        bool armed = true; if (each) armed = NPK.armSpeakers(outR, inR, ch, std::pow(10.0, db / 20)) == (int)was.size(); else NPK.arm(outR, inR, ch, std::pow(10.0, db / 20));
+        for (int k = 0; armed && k < (int)(NPK.seconds() * 100) + 200 && !NPK.done() && !NPK.cancel.load(); k++) rest(10);
+        const bool full = armed && NPK.done(); NPK.disarm(); std::string result;
         if (!NPK.cancel.load()) {
-            int which = -1; std::vector<double> t; if (full) t = NPK.measure(&which);
-            std::string l; if (t.size() == was.size()) {
-                double most = -1e9, least = 1e9; for (size_t i = 0; i < t.size(); i++) most = std::max(most, t[i] * 1000);
-                for (size_t i = 0; i < t.size(); i++) { t[i] = was[i] + most - t[i] * 1000; least = std::min(least, t[i]); }
-                for (size_t i = 0; i < t.size(); i++) l += (i ? "," : "") + jnum(std::round((t[i] - least) * 100) / 100);
+            int which = -1; std::vector<double> t, lv; if (full) t = NPK.measure(&which, &lv);
+            const bool ok = t.size() == was.size() && (!each || lv.size() == was.size());
+            if (!each) {
+                std::string l; if (ok) {
+                    double most = -1e9, least = 1e9; for (size_t i = 0; i < t.size(); i++) most = std::max(most, t[i] * 1000);
+                    for (size_t i = 0; i < t.size(); i++) { t[i] = was[i] + most - t[i] * 1000; least = std::min(least, t[i]); }
+                    for (size_t i = 0; i < t.size(); i++) l += (i ? "," : "") + jnum(std::round((t[i] - least) * 100) / 100);
+                }
+                result = std::string("{\"ev\":\"cardline\",\"ok\":") + tf(!l.empty()) + ",\"ms\":[" + l + "],\"silent\":" + std::to_string(which) + "}";
+            } else {
+                // as the speakers are: when each arrives and how loud, its own ms and db taken out. Then what makes them arrive together
+                // (the card's part of the delay stays as it is) and as loud as the quietest
+                std::string l; bool apart = false;
+                if (ok) {
+                    std::vector<double> at(t.size()), level(t.size()); double first = 1e9, last = -1e9, loud = -1e9, quiet = 1e9;
+                    for (size_t i = 0; i < t.size(); i++) { at[i] = t[i] * 1000 - was[i]; level[i] = lv[i] - wasDb[i]; first = std::min(first, at[i]); last = std::max(last, at[i] + own[i]); loud = std::max(loud, level[i]); quiet = std::min(quiet, level[i]); }
+                    for (size_t i = 0; i < t.size(); i++) {
+                        const double ms = last - at[i] - own[i], d = std::max(-60.0, quiet - level[i]); apart = apart || ms > 500;
+                        l += std::string(i ? "," : "") + "{\"id\":" + jstr(ids[i]) + ",\"at\":" + jnum(std::round((at[i] - first) * 1000) / 1000) + ",\"level\":" + jnum(std::round((level[i] - loud) * 100) / 100)
+                            + ",\"ms\":" + jnum(std::round(std::min(500.0, ms) * 1000) / 1000) + ",\"db\":" + jnum(std::round(d * 100) / 100) + "}";
+                    }
+                }
+                result = std::string("{\"ev\":\"speakerline\",\"ok\":") + tf(ok && !apart) + ",\"speakers\":[" + l + "],\"silent\":" + jstr(!ok && which >= 0 && which < (int)ids.size() ? ids[(size_t)which] : "")
+                    + (apart ? ",\"error\":\"more than 500 ms apart\"" : "") + "}";
             }
-            result = std::string("{\"ev\":\"cardline\",\"ok\":") + tf(!l.empty()) + ",\"ms\":[" + l + "],\"silent\":" + std::to_string(which) + "}";
         }
         while (opened) {
             std::unique_lock<std::mutex> l(E.cmdM, std::try_to_lock);
@@ -435,10 +504,11 @@ static std::string cardLineCmd(const Msg& m) {
             break;
         }
         NPK.working = false;
-        if (!result.empty()) say(result);   // last: the answer to it is a new "cards"
+        if (!result.empty()) say(result);   // last: the answer to it is a new "cards" or "speakers"
     });
     return "\"ok\":true,\"seconds\":" + jnum(((double)was.size() + 1) * al::follow::kSlot + .3);
 }
+static std::string cardLineCmd(const Msg& m) { return lineCmd(m, false); }
 // {"cmd":"roomeq","bells":"[[hz,dB,q],...]","trim":-24..0}: no bells = no correction
 static std::string roomEqCmd(const Msg& m) {
     JValue a; std::string err; const double trim = m.num("trim", 0); std::vector<al::room::Bell> b;

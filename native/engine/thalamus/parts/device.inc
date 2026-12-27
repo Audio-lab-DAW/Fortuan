@@ -134,7 +134,7 @@ static std::string openDevice(const Msg& m) {
     { double v0 = -1; if (getVolume(want, v0)) { std::lock_guard<std::mutex> g(E.ceilLock); if (!E.ceiling.count(want)) E.ceiling[want] = v0; } }
     E.stream.dither16 = m.flag("dither", false);   // task NB-R4 (review C7): off unless asked for
     E.nonFinite = 0; E.clipped = 0;
-    bool ok = E.stream.start(want, render, nullptr, err);
+    E.stream.each = leaderChannel; bool ok = E.stream.start(want, render, nullptr, err);
     E.isOpen = ok;
     NPK.place(ok ? want : 0);
     E.watcher.watchDevice(want);

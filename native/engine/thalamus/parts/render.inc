@@ -340,6 +340,7 @@ static void renderProject(float* L, float* R, int frames) {
 }
 
 static void render(void*, float** out, int, int frames) {
+    NPK.begin();   // speakers (np_cards.h): a callback that ends early is silent on every output
     E.cbInNs.store(steadyNs(), std::memory_order_relaxed);   // task OVS: the watchdog's 'ping' sees a callback that never ends
     E.inRender.store(1);
     int src = E.source.load();

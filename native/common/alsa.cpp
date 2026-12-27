@@ -637,7 +637,12 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
             std::fill(buf.begin(), buf.end(), (uint8_t)0);
             dth.s = ditherState;
             const int c0 = outFirst(p.ch);
-            for (int k = 0; k < std::min(2, p.ch); k++) writeChannel(ch[k], (int)n, buf.data() + (size_t)(c0 + k) * p.f.bytes, (int)frame, sf, !p.f.isFloat && p.f.bits <= 16 && dither16 ? &dth : nullptr);
+            const ChannelFn ef = each.load(std::memory_order_relaxed);   // every output its own sound (speaker setups)
+            for (int k = 0; k < p.ch; k++) {
+                const float* src = ef ? ef(user, k, p.ch, (int)n) : nullptr;
+                if (!src && k >= c0 && k < c0 + std::min(2, p.ch)) src = ch[k - c0];
+                if (src) writeChannel(src, (int)n, buf.data() + (size_t)k * p.f.bytes, (int)frame, sf, !p.f.isFloat && p.f.bits <= 16 && dither16 ? &dth : nullptr);
+            }
             ditherState = dth.s;
             bool ok = true;
             for (size_t done = 0; ok && done < n && r.run.load();) {

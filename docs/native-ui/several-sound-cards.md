@@ -12,6 +12,7 @@ cards", "a little bit more hidden, because it's an advanced feature". Settings >
   own converters, the way through the room) goes into "plays this much later". The first card plays twice, so the microphone's own pace counts, too.
 - With one card not one sample is touched. A card that is pulled out keeps its row and comes back by itself.
 - Every card plays outputs 1 and 2, or the pair chosen under Output channels where it has that.
+- Every output of every card as a speaker of its own (three, four, five speakers, later surround): `speaker-setups.md`.
 
 Code: `native/engine/mix/np_cards.h` (the cards), `core/sound_cards.*` (list and window). Checks: `native/tests/follow_check.cpp`,
 `tools/native-lab/np_cards_check.py`, `native/app/tests/room_test.cpp`. Not yet tried with two real cards.
