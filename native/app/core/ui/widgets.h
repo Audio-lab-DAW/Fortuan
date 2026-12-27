@@ -410,6 +410,7 @@ class TextField : public View {
   void wake(double now) override;
   void themeChanged() override { fP.reset(); }
   size_t caret() const { return fCaret; }
+  float caretX() override { return 8 + xOf(fCaret) - fScrollX; }
   void selectAll() { fAnchor = 0; fCaret = fText.size(); invalidate(); }  // what is typed next replaces it
   size_t anchor() const { return fAnchor; }
   const std::string& composing() const { return fComp; }

@@ -4,7 +4,13 @@
   <focus><focusNew>yes</focusNew><followMouse>no</followMouse></focus>
   <placement><policy>Smart</policy><center>yes</center></placement>
   <desktops><number>1</number><popupTime>0</popupTime></desktops>
-  <keyboard/>
+  <!-- pictures and films of the screen, the keys of a Mac (programs/fortuan-shot.c); nothing happens while Live is on -->
+  <keyboard>
+    <keybind key="W-S-3"><action name="Execute"><command>/usr/lib/fortuan-system/fortuan-shot picture</command></action></keybind>
+    <keybind key="Print"><action name="Execute"><command>/usr/lib/fortuan-system/fortuan-shot picture</command></action></keybind>
+    <keybind key="W-S-4"><action name="Execute"><command>/usr/lib/fortuan-system/fortuan-shot area</command></action></keybind>
+    <keybind key="W-S-5"><action name="Execute"><command>/usr/lib/fortuan-system/fortuan-shot film</command></action></keybind>
+  </keyboard>
   <mouse>
     <context name="Client">
       <mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>

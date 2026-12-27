@@ -167,6 +167,11 @@ if {'start', 'unplug', 'power'} & set(do):
         check(all(int(x.rsplit(':', 1)[1]) == 80 for x in r.get('irq_first', '').split(',') if x) and r.get('irq_first', '') != '', "sound and USB interrupts come first", r.get('irq_first'))
         check(r.get('session_type') == 'x11,no,yes' or r.get('session_type') == 'no,x11,yes', 'the session is the one in front of the computer (the Touch Bar asks for that)', r.get('session_type'))
         check(r.get('wifi_file') is True, 'the Wi-Fi file goes from the stick to where the kernel looks')
+        i = r.get('input') or {}   # Settings > System: fortuan-input.so stands between X and libinput, and sees a key that doubles
+        check(i.get('in_x') is True and i.get('zone') == '/usr/share/zoneinfo/Europe/Brussels', "the trackpad's and keys' settings are in X, the clock knows its place", i)
+        m.say('sendkey shift 5\nsendkey shift 5')
+        r = m.wait('the double key', lambda r: (r.get('input') or {}).get('doubled', 0) > 0, 15) or r
+        check((r.get('input') or {}).get('doubled', 0) > 0, 'a key that comes twice at once is noticed', r.get('input'))
         if a.drivers:
             fits = dict(re.findall(r'CHECK driver-(\S+) (\w*)', open(m.serial, errors='replace').read()))
             check(len(fits) == 3 and set(fits.values()) == {'fits'}, "the MacBook's drivers fit this kernel", fits)

@@ -218,6 +218,7 @@ class View {
   virtual bool keyUp(const KeyEvent& e) { return false; }  // key releases go through the focus chain (keyboard piano)
   virtual bool text(const TextEvent& e) { return false; }
   virtual bool typing() const { return false; }  // letters go into it now (the keyboard piano leaves them alone)
+  virtual float caretX() { return 0; }  // where it writes, in my own points
   View* keysTo = nullptr;  // keys nobody took in here go on to this view, not to the parent (the note window stands beside the arrangement it belongs to)
   virtual bool ownsSpace() const { return false; }  // Space does something of its own here instead of play and stop
   virtual bool canFocus() const { return false; }

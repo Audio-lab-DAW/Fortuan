@@ -1,14 +1,9 @@
 // Fortuan Native on Fortuan OS: see system.h.
 #include "os/system.h"
 
-#include <fcntl.h>
-#include <poll.h>
-#include <sys/inotify.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <atomic>
-#include <cerrno>
 #include <filesystem>
 #include <fstream>
 #include <set>
@@ -17,45 +12,20 @@
 
 #include "core/app_core.h"
 #include "files/files.h"
+#include "os/accents.h"
 #include "os/files_window.h"
+#include "os/first.h"
+#include "os/folder_watch.h"
+#include "os/input.h"
+#include "os/radio.h"
+#include "os/screens.h"
+#include "os/status.h"
 #include "platform/linux/main_thread.h"
 #include "rest/rest_util.h"
 
 namespace fn::os {
 namespace fs = std::filesystem;
 using frame::Json;
-
-class SongWatch {
- public:
-  SongWatch(const std::string& dir, std::function<void()> f) : fF(std::move(f)) {
-    if (pipe2(fStop, O_CLOEXEC)) return;
-    fT = std::thread([this, dir] {
-      const int fd = inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
-      if (fd < 0) return;
-      inotify_add_watch(fd, dir.c_str(), IN_CLOSE_WRITE | IN_MOVED_TO | IN_ONLYDIR);
-      bool hit = false;
-      for (;;) {
-        pollfd p[2] = {{fd, POLLIN, 0}, {fStop[0], POLLIN, 0}};
-        const int n = poll(p, 2, hit ? 4000 : -1);  // four quiet seconds after the last change: the save is over
-        if (p[1].revents) break;
-        if (n == 0) { hit = false; fF(); continue; }
-        if (n < 0 && errno != EINTR) break;
-        char b[4096];
-        while (::read(fd, b, sizeof b) > 0) hit = true;
-      }
-      close(fd);
-    });
-  }
-  ~SongWatch() {
-    if (fT.joinable()) { [[maybe_unused]] auto n = write(fStop[1], "x", 1); fT.join(); }
-    for (int f : fStop) if (f >= 0) close(f);
-  }
-
- private:
-  std::function<void()> fF;
-  int fStop[2] = {-1, -1};
-  std::thread fT;
-};
 
 namespace {
 std::string count(int n, const char* one, const char* many) { return std::to_string(n) + " " + (n == 1 ? one : many); }
@@ -106,7 +76,7 @@ System::System(AppCore& a) : app(a), drives(stateDir() + "/drives", [this] { pla
     app.ui().dropNote("drive " + d.part);
     fLater.erase(std::remove_if(fLater.begin(), fLater.end(), [&](const Drive& o) { return o.part == d.part; }), fLater.end());
   };
-  fWatch = std::make_unique<SongWatch>(folder("songs"), [this] { platform::onMain([this] { fCopyDue = true; pump(); }); });
+  fWatch = std::make_unique<FolderWatch>(folder("songs"), 4000, [this] { platform::onMain([this] { fCopyDue = true; pump(); }); });
   frame::CommandDef c;
   c.id = "os.files";
   c.title = "Files";
@@ -128,8 +98,16 @@ System::System(AppCore& a) : app(a), drives(stateDir() + "/drives", [this] { pla
   windowsWords();
   readShare();
   fCopyDue = !second().empty();
+  fRadio = std::make_unique<Radio>(*this);
+  fInput = std::make_unique<Input>(*this);
+  fScreens = std::make_unique<Screens>(*this);
+  fStatus = std::make_unique<Status>(*this);
+  fFirst = std::make_unique<First>(*this);
+  fAccents = std::make_unique<Accents>(app.ui());
 }
 System::~System() = default;
+
+void System::look() { fInput->look(); fStatus->look(); fScreens->look(); fFirst->look(); }
 
 bool System::onStage() const {
   ui::ArrangeScreen* A = app.arrangement();

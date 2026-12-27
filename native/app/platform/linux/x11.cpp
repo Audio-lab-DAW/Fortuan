@@ -1,5 +1,6 @@
 #include "platform/linux/x11.h"
 
+#include <dlfcn.h>
 #include <GL/glx.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
@@ -48,6 +49,13 @@ void plugTyping(void* event, unsigned long window) {
   typing = now;
   if (typing) XUngrabKey(d, AnyKey, AnyModifier, window);
   else ownKeys(d, window);
+}
+
+void cursorSize(void* display, int px) {
+  // libXcursor is what Xlib and SDL draw their shapes with; without it they are X's old small ones
+  static void* lib = dlopen("libXcursor.so.1", RTLD_LAZY);
+  static auto* f = lib ? reinterpret_cast<int (*)(Display*, int)>(dlsym(lib, "XcursorSetDefaultSize")) : nullptr;
+  if (f && display) f(static_cast<Display*>(display), px);
 }
 
 void used(void* display) {

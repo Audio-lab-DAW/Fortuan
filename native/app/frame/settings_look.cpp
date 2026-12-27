@@ -30,6 +30,7 @@ const SkPath* iconOf(const std::string& tab) {  // 16 x 16
     std::map<std::string, SkPath> r;
     auto add = [&r](const char* id, const char* d) { r[id] = SkParsePath::FromSVGString(d).value_or(SkPath()); };
     add("general", "M2.5 4.5H9M13 4.5H13.5M2.5 11.5H3M7 11.5H13.5M9 4.5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M3 11.5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0");
+    add("system", "M3.5 3.5H12.5V10H3.5ZM1.5 12.5H14.5M6.5 12.5L7 11.3H9L9.5 12.5");
     add("look", "M8 2a6 6 0 1 0 0 12a1.6 1.6 0 0 0 1.2 -2.7a1.5 1.5 0 0 1 1.1 -2.5H12a2 2 0 0 0 2 -2C14 4 11.3 2 8 2M5 7.5h.01M7 4.8h.01M10.3 5.2h.01");
     add("layout", "M2.5 2.5H13.5V13.5H2.5ZM2.5 9.5H13.5M6 2.5V9.5");
     add("keys", "M1.8 4H14.2V12H1.8ZM4 6.4h.01M6.6 6.4h.01M9.2 6.4h.01M11.9 6.4h.01M4 9.6h.01M6.4 9.6H9.8M11.9 9.6h.01");
@@ -115,6 +116,7 @@ SkColor tabColor(const std::string& tab, const Theme& t) {
       {"general", 0xff8fa3c8}, {"look", 0xffb79bff}, {"layout", 0xff4fd1c5}, {"audio", 0xff5b9dff}, {"midi", 0xff4ecb83},
       {"mixer", 0xfff2b84b}, {"arrange", 0xffff9d5c}, {"project", 0xffe8d25a}, {"export", 0xff5fd0ee},
       {"performance", 0xffff7a9c},
+      {"system", 0xff6fc3ff},  // colour: the mark of its page, like the next one
       {"keys", 0xff9fd356},  // colour: the mark of its page, darker on a light page like the others
       {"developer", 0xffa0a6b4}, {"plugins", 0xff7ad6a0}, {"chords", 0xffc98bff},
   };
@@ -193,6 +195,7 @@ void addSectionHead(View* page, const std::string&, const std::string& title) { 
 std::string tabAbout(const std::string& tab) {
   static const std::map<std::string, std::string> m = {
       {"general", "Size, start-up, help, updates and your settings"},
+      {"system", "Trackpad, mouse, keyboard, fans and clock of this computer"},
       {"look", "Colours of the whole app and what is drawn on it"},
       {"layout", "Where the window's parts sit, which show, and their buttons"},
       {"keys", "Every command and its keys. Click a line, then press the new keys"},

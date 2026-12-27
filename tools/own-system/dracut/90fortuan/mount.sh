@@ -36,6 +36,7 @@ keep home /home 0755
 [ -d "$D/data/home/fortuan" ] || { mkdir -p "$D/data/home/fortuan"; chown 1000:1000 "$D/data/home/fortuan"; chmod 0750 "$D/data/home/fortuan"; }
 keep wifi /etc/NetworkManager/system-connections 0700
 keep network /var/lib/NetworkManager 0755
+keep bluetooth /var/lib/bluetooth 0700
 keep state /var/lib/systemd 0755
 keep log /var/log/journal 0755
 [ -s "$D/data/machine-id" ] || tr -d - < /proc/sys/kernel/random/uuid > "$D/data/machine-id"

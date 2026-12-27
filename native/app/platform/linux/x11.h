@@ -15,4 +15,6 @@ void ownKeys(void* display, unsigned long window);
 void plugTyping(void* event, unsigned long window);
 // a dark screen comes back, and the time until it goes dark starts again
 void used(void* display);
+// how big the system's own pointer shapes are from now on, in pixels (made new after it)
+void cursorSize(void* display, int px);
 }  // namespace fn::platform::x11

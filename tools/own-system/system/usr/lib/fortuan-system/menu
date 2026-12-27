@@ -2,6 +2,7 @@
 # The power button, and what stands there when Fortuan was closed: a small Fortuan window with the rows Restart,
 # Restart in macOS and Shut Down (Ilja's pick PM5), under them Restart Fortuan, More and Cancel. More: Wi-Fi, the installer (from a stick), the stage check, About.
 exec 9> "$XDG_RUNTIME_DIR/fortuan-menu.lock"; flock -n 9 || exit 0
+pgrep -x fortuan-lock > /dev/null && exit 0   # locked: nothing to choose here. Held for long, the button switches the computer off
 why=${1:-button}
 export GSK_RENDERER=cairo   # drawn without the graphics card: quick to come up, and it works when graphics are the trouble
 wifi() {
@@ -41,6 +42,7 @@ mac_first() {   # does the Mac start macOS by itself? Only read, never written: 
 more() {
   local tiles=(--title More --tile "wifi|wifi|Wi-Fi||w" --tile "update|down|Update Fortuan||u")
   stick && tiles+=(--tile "install|part|Install Fortuan||i")
+  [ -s "$HOME/.fortuan-lock" ] && tiles+=(--tile "lock|lock|Lock Screen||l")
   tiles+=(--tile "stage|check|Stage Check, 2 Minutes||s" --tile "about|about|About||a")
   spare && tiles+=(--tile "back|restart|Previous Version||p")
   case "$("$L/fortuan-power" "${tiles[@]}" --small "back|Back")" in
@@ -48,6 +50,7 @@ more() {
     install) "$L/install-ask" ;;
     update) "$L/update-ask" ;;
     back) back ;;
+    lock) "$L/fortuan-lock"; exit 0 ;;
     stage) "$L/stage-check" ask ;;
     about) zenity --info --no-markup --width=640 --title="About" --text="$("$L/report" about)" ;;
   esac

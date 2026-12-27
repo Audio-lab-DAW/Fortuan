@@ -9,6 +9,10 @@
 #include <stdatomic.h>
 #include <sys/stat.h>
 #include <time.h>
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <unistd.h>
+#include "film-sound.h"
 #include "fortuan-eq.h"
 
 typedef struct {
@@ -17,6 +21,7 @@ typedef struct {
   // written by the watching thread, which then counts up; the sound thread only tries the lock and never waits for it
   eq_set next; int split; atomic_uint count; pthread_mutex_t lock;
   pthread_t watch; int watching; atomic_int stop;
+  _Atomic(film_ring *) film; film_ring *gone; ino_t film_ino;   // a film of the screen that is being made; gone: let go a round later
 } plug;
 
 static int free_socket(const plug *p) {   // 1: nothing in the headphone socket
@@ -55,10 +60,35 @@ static void look(plug *p, struct stat *seen) {
   p->split = split; atomic_fetch_add(&p->count, 1);
   pthread_mutex_unlock(&p->lock);
 }
+static void film(plug *p) {
+  char n[256]; struct stat s; film_ring *m = atomic_load(&p->film);
+  if (p->gone) { munmap(p->gone, sizeof *p->gone); p->gone = NULL; }   // the sound thread has long finished the block it was in
+  const int f = open(film_file(n, sizeof n, getenv("XDG_RUNTIME_DIR")), O_RDWR | O_CLOEXEC | O_NOFOLLOW);
+  if (f < 0 || fstat(f, &s) || s.st_size != (off_t)sizeof *m) s.st_ino = 0;
+  if (s.st_ino != p->film_ino) {
+    if (m) { uint64_t me = (uintptr_t)p; atomic_store(&p->film, NULL); atomic_compare_exchange_strong(&m->owner, &me, 0); p->gone = m; }
+    p->film_ino = s.st_ino;
+    if (s.st_ino) {
+      m = mmap(NULL, sizeof *m, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_POPULATE, f, 0);
+      if (m != MAP_FAILED) atomic_store(&p->film, m);
+    }
+  }
+  if (f >= 0) close(f);
+}
+static void filmed(plug *p, const char *const in[2], const int is[2], snd_pcm_uframes_t n) {   // in the sound thread: a copy, nothing that waits
+  film_ring *m = atomic_load(&p->film);
+  if (!m) return;
+  uint64_t me = (uintptr_t)p, was = 0;
+  if (atomic_load(&m->owner) != me && !atomic_compare_exchange_strong(&m->owner, &was, me)) return;
+  atomic_store(&m->rate, p->ext.rate);
+  const uint64_t at = atomic_load_explicit(&m->at, memory_order_relaxed);
+  for (snd_pcm_uframes_t k = 0; k < n; k++) for (int i = 0; i < 2; i++) m->s[(at + k) % FILM_FRAMES][i] = *(const int32_t *)(in[i] + k * is[i]);
+  atomic_store_explicit(&m->at, at + n, memory_order_release);
+}
 static void *watch(void *a) {
   plug *p = a; struct stat seen = {0};
   pthread_setschedparam(pthread_self(), SCHED_OTHER, &(struct sched_param){0});   // started from a sound thread it would have real time, too
-  while (!atomic_load(&p->stop)) { look(p, &seen); nanosleep(&(struct timespec){0, 80000000}, NULL); }
+  while (!atomic_load(&p->stop)) { look(p, &seen); film(p); nanosleep(&(struct timespec){0, 80000000}, NULL); }
   return NULL;
 }
 static void take(plug *p) {
@@ -76,6 +106,7 @@ static snd_pcm_sframes_t transfer(snd_pcm_extplug_t *x, const snd_pcm_channel_ar
   for (int i = 0; i < outs; i++) { os[i] = to[i].step / 8; out[i] = (char *)to[i].addr + to[i].first / 8 + at * os[i]; }
   if (!p->e.fade) take(p);
   p->fresh = 0;
+  filmed(p, in, is, n);
   if (eq_idle(&p->e)) {   // nothing set: exactly what came in
     for (snd_pcm_uframes_t k = 0; k < n; k++) for (int i = 0; i < outs; i++) *(int32_t *)(out[i] + k * os[i]) = *(const int32_t *)(in[i & 1] + k * is[i & 1]);
     return n;
@@ -98,6 +129,9 @@ static int init(snd_pcm_extplug_t *x) {
 static int done(snd_pcm_extplug_t *x) {
   plug *p = x->private_data;
   atomic_store(&p->stop, 1); if (p->watching) pthread_join(p->watch, NULL);
+  film_ring *m = atomic_load(&p->film); uint64_t me = (uintptr_t)p;
+  if (m) { atomic_compare_exchange_strong(&m->owner, &me, 0); munmap(m, sizeof *m); }
+  if (p->gone) munmap(p->gone, sizeof *p->gone);
   pthread_mutex_destroy(&p->lock); free(p->file); free(p->card); free(p);
   return 0;
 }

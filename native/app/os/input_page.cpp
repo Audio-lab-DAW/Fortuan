@@ -1,0 +1,185 @@
+// Settings > System > Pointer (os/input.h): the picture of the acceleration, with four dots to drag for one's own; and the lists of
+// keyboards and places, read from the system's own files.
+#include <algorithm>
+#include <cmath>
+#include <fstream>
+#include <map>
+#include <sstream>
+
+#include "core/ui/materials.h"
+#include "core/ui/widgets.h"
+#include "frame/settings.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkFont.h"
+#include "include/core/SkPathBuilder.h"
+#include "mixer/mixer_look.h"
+#include "os/input.h"
+#include "os/radio.h"
+#include "yoga/Yoga.h"
+
+namespace fn::os {
+using namespace ui;
+using frame::Json;
+
+namespace {
+constexpr double kMostV = 2.6;     // the right edge: 260 mm a second
+constexpr double kMostGain = 3.2;  // the upper edge
+
+const char* ownId(int i) {
+  static const char* const ids[FN_OWN_POINTS] = {"sys.own1", "sys.own2", "sys.own3", "sys.own4"};
+  return ids[i];
+}
+
+class AccelView : public View {
+ public:
+  explicit AccelView(frame::Prefs& p) : fP(p) {
+    height(150);
+    clips = true;
+    fObs = p.observe([this](const std::string& id) { if (id.rfind("sys.", 0) == 0) invalidate(); });
+  }
+  ~AccelView() override { fP.unobserve(fObs); }
+  std::string describe() const override { return "Acceleration"; }
+
+  void paint(SkCanvas* c, const Ctx& x) override {
+    const Theme& t = x.th;
+    const float r = std::min(5.f, t.radiusL);
+    drawWell(c, t, SkRRect::MakeRectXY(bounds(), r, r), t.well);
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setStyle(SkPaint::kStroke_Style);
+    p.setStrokeWidth(1);
+    p.setColor(withAlpha(t.lab, 0.12f));
+    for (int g = 1; g <= 3; ++g) c->drawLine(at(0, g), at(kMostV, g), p);
+    const std::string kind = fP.text("sys.accelKind"), live = fP.text("sys.accelLive");
+    p.setStrokeCap(SkPaint::kRound_Cap);
+    p.setStrokeJoin(SkPaint::kRound_Join);
+    if (live != "same" && live != kind) {
+      p.setStrokeWidth(1.5f);
+      p.setColor(withAlpha(t.lab, 0.5f));
+      c->drawPath(curve(accelOf(live)), p);
+    }
+    p.setStrokeWidth(2.5f);
+    p.setColor(t.accent);
+    c->drawPath(curve(accelOf(kind)), p);
+    if (own())
+      for (int i = 0; i < FN_OWN_POINTS; ++i) {
+        SkPaint d;
+        d.setAntiAlias(true);
+        d.setColor(i == fDrag || i == fHot ? t.ink : t.accent);
+        c->drawCircle(at(i * FN_OWN_STEP, fP.number(ownId(i))), i == fDrag || i == fHot ? 6.5f : 5, d);
+      }
+    const SkRect b = bounds();
+    auto right = [&](const std::string& say, float y) {
+      SkFont f = x.text.ui();
+      f.setSize(t.fs1);
+      const float w = f.measureText(say.data(), say.size(), SkTextEncoding::kUTF8);
+      lookText(c, x, say, b.right() - 12 - w, y, t.fs1, t.mut, w + 2);
+    };
+    lookText(c, x, "Slow finger", b.left() + 12, b.bottom() - 8, t.fs1, t.mut, 200);
+    lookText(c, x, "Pointer goes further", b.left() + 12, b.top() + 18, t.fs1, t.mut, 200);
+    right("Quick finger", b.bottom() - 8);
+    if (live != "same" && live != kind) right("Grey: while Live is on", b.top() + 18);
+  }
+  bool pointer(const PointerEvent& e, SkPoint p) override {
+    if (!own()) return false;
+    if (e.kind == PointerEvent::Move && fDrag < 0) {
+      const int h = dotAt(p);
+      if (h != fHot) { fHot = h; cursor = h >= 0 ? Cursor::SizeV : Cursor::Arrow; invalidate(); }
+      return false;
+    }
+    if (e.kind == PointerEvent::Leave) { fHot = -1; invalidate(); return false; }
+    if (e.kind == PointerEvent::Down) {
+      fDrag = dotAt(p);
+      if (fDrag < 0) return false;
+      if (e.button == 1 || e.clicks == 2) { fP.reset(ownId(std::exchange(fDrag, -1))); return true; }
+    }
+    if (fDrag >= 0) {
+      const SkRect a = room();
+      fP.set(ownId(fDrag), Json(std::clamp(std::round((a.bottom() - p.y()) / a.height() * kMostGain * 20) / 20, 0.2, 3.0)));
+    }
+    if (e.kind == PointerEvent::Up) { fDrag = -1; invalidate(); }
+    return true;
+  }
+
+ private:
+  bool own() const { return fP.text("sys.accelKind") == "own" || fP.text("sys.accelLive") == "own"; }
+  SkRect room() const { return bounds().makeInset(12, 26); }
+  SkPoint at(double v, double gain) const {
+    const SkRect a = room();
+    return {a.left() + (float)(v / kMostV) * a.width(), a.bottom() - (float)(std::min(gain, kMostGain) / kMostGain) * a.height()};
+  }
+  SkPath curve(uint32_t kind) const {
+    float o[FN_OWN_POINTS];
+    for (int i = 0; i < FN_OWN_POINTS; ++i) o[i] = (float)fP.number(ownId(i));
+    SkPathBuilder b;
+    for (int i = 0; i <= 130; ++i) {
+      const double v = kMostV * i / 130;
+      if (i) b.lineTo(at(v, fnAccel(kind, o, v))); else b.moveTo(at(v, fnAccel(kind, o, v)));
+    }
+    return b.detach();
+  }
+  int dotAt(SkPoint p) const {
+    for (int i = 0; i < FN_OWN_POINTS; ++i) if (SkPoint::Distance(p, at(i * FN_OWN_STEP, fP.number(ownId(i)))) < 14) return i;
+    return -1;
+  }
+  frame::Prefs& fP;
+  int fObs = 0, fDrag = -1, fHot = -1;
+};
+
+// "us|English (US)" for every keyboard X knows, a Mac's own of a country under it as "ch:fr_mac|French (Switzerland, Macintosh)"
+std::vector<std::string> keyboards() {
+  std::ifstream f("/usr/share/X11/xkb/rules/evdev.lst");
+  std::vector<std::pair<std::string, std::string>> v;  // name, value
+  std::string part;
+  for (std::string l; std::getline(f, l);) {
+    if (l.rfind("! ", 0) == 0) { part = l.substr(2); continue; }
+    std::istringstream in(l);
+    std::string id, rest;
+    in >> id;
+    std::getline(in >> std::ws, rest);
+    if (id.empty() || rest.empty()) continue;
+    if (part == "layout" && id != "custom") v.push_back({rest, id});
+    if (part == "variant" && rest.find("Macintosh") != std::string::npos)  // "  mac  de: German (Macintosh)"
+      if (const size_t c = rest.find(": "); c != std::string::npos) v.push_back({rest.substr(c + 2), rest.substr(0, c) + ":" + id});
+  }
+  std::sort(v.begin(), v.end());
+  std::vector<std::string> o;
+  for (auto& [name, id] : v) o.push_back(id + "|" + name);
+  return o;
+}
+// "Europe/Brussels|Brussels"; the same name twice keeps its part of the world behind it
+std::vector<std::string> places() {
+  std::ifstream f("/usr/share/zoneinfo/zone.tab");
+  std::vector<std::pair<std::string, std::string>> v;
+  for (std::string l; std::getline(f, l);) {
+    if (l.empty() || l[0] == '#') continue;
+    std::istringstream in(l);
+    std::string land, where, zone;
+    in >> land >> where >> zone;
+    if (zone.empty()) continue;
+    std::string name = zone.substr(zone.rfind('/') + 1);
+    std::replace(name.begin(), name.end(), '_', ' ');
+    v.push_back({name, zone});
+  }
+  std::sort(v.begin(), v.end());
+  std::vector<std::string> o;
+  for (auto& [name, zone] : v) o.push_back(zone + "|" + name);
+  return o;
+}
+}  // namespace
+
+void addInputPage(View* page, frame::Prefs& p, Input& in) {
+  const auto& tabs = frame::settingsSchema();
+  for (size_t i = 0; i < tabs.size(); ++i) {
+    if (tabs[i].id != "system") continue;
+    const double at = p.run["settings.page." + std::to_string(i)];  // in the order of subDefs (settings_visual.cpp)
+    if (at == 0) page->add<AccelView>(p);
+    if (at == 2) addRadioPage(page, in.radio());
+  }
+}
+void fillInputLists() {
+  if (auto k = keyboards(); !k.empty()) frame::settingChoices()["sys.layout"] = std::move(k);
+  if (auto z = places(); !z.empty()) frame::settingChoices()["sys.zone"] = std::move(z);
+}
+
+}  // namespace fn::os

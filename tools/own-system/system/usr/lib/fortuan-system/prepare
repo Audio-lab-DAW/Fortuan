@@ -3,6 +3,7 @@
 set -u
 D=/run/fortuan/disk/data
 [ -e $D/settings.env ] || cp /etc/fortuan-system/settings.env $D/settings.env
+/usr/lib/fortuan-system/settings start   # the trackpad, mice and keys as Settings > System says; the time zone
 # Nothing on this system changes the Mac's own start settings: they are read (the Wi-Fi card's address), never written
 mount -o remount,ro /sys/firmware/efi/efivars 2>/dev/null
 # ... and what stands there about starting is kept beside the report: "start what was used last" needs to know how this Mac
@@ -23,4 +24,7 @@ if [ -e $D/grow ]; then
     echo ', +' | sfdisk -q --no-reread --force -N "$n" "/dev/$disk" && partx -u -n "$n" "/dev/$disk" && resize2fs "$dev" && rm $D/grow
   fi
 fi
+/usr/lib/fortuan-system/fans
+/usr/lib/fortuan-system/radio start
+/usr/lib/fortuan-system/screens note
 exit 0

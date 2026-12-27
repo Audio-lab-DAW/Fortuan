@@ -1,0 +1,9 @@
+[Unit]
+Description=Fortuan: the fans follow Live
+
+[Path]
+PathChanged=/run/fortuan/pace.d/say
+Unit=fortuan-fans.service
+
+[Install]
+WantedBy=multi-user.target

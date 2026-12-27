@@ -76,4 +76,11 @@ check(list(c[0][:n]) == [v << 16 for v in src[0::2]] and not any(c[0][n:]), 'no 
 c, err, code = play(False, 'band b 1000 -6 1\nend\n'); check(code == 0 and near(level(c[0]), -6) and near(level(c[1]), -6), 'settings are there from the start', f'{level(c[0]):.2f} dB {err.strip()}')
 c, err, code = play(False, None, None, 'band b 1000 -12 1\nend\n'); check(code == 0 and near(level(c[0]), -12), 'new settings are heard while it plays', f'{level(c[0]):.2f} dB')
 c, err, code = play(True, 'split 2500\nend\n'); check(code == 0 and len(c) == 4 and list(c[0]) == list(c[2]) and near(level(c[0]), 0), 'four channels; a card that says nothing about its headphones is not split', [round(level(x), 2) for x in c])
+# a film of the screen (film-sound.h): the song as it is before the equalizer goes into the ring, also while its settings change
+import struct
+ring = T + '/fortuan.film'; open(ring, 'wb').write(struct.pack('<I', 0x31464e46) + bytes(20 + 8 * 2 ** 18)); os.environ['XDG_RUNTIME_DIR'] = T
+c, err, code = play(False, 'band b 1000 -6 1\nend\n', None, 'band b 1000 -12 1\nend\n'); r = open(ring, 'rb').read(); _, rate, owner, at = struct.unpack('<IIQQ', r[:24])
+got = array.array('i', r[24:]); want = [v << 16 for v in src[0::2]]; at0 = max(0, at - n)
+film = any(all(got[2 * ((at0 - back + i) % 2 ** 18)] == want[i] for i in range(n)) for back in range(0, 24000) if back <= at0)   # aplay fills its last block with silence
+check(code == 0 and rate == 48000 and owner == 0 and at >= n and film, 'a film gets the song itself, sample for sample', f'{at} frames at {rate}')
 sys.exit(bad > 0)
