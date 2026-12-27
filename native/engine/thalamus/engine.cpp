@@ -191,6 +191,9 @@
 //   bit) with "High quality off everywhere"; the halfband filters stand in dsp/al_halfband.h (check inst_check, section SE6).
 // 27 Dec 2026, rest: {"cmd":"rest","on":true}: Energy saver: the engine sleeps while the song stands and nothing sounds, listens or is armed
 //   (parts/rest.inc); status "rest". Not asked, not one bit changes. Checks tests/rest_check.cpp, tools/native-lab/nb_rest_check.py.
+// alengine 1.99 (27 Dec, the same ask): the notes of "cn" (Canon, Answer) can have "lk", their Chance and "Plays on", decided round by round
+//   (core/dev_canon.h); a note with a slide or pressure goes through Chord like any other, and up to eight of them sound at once (there were
+//   four); an edit with the song stopped has no step either while a key or the input sounds.
 // alengine 1.98 (27 Dec, the same ask): what an edit changes at once while the song plays has no step (mix/seam.h, stSeams in parts/scene.inc;
 //   check nb_seam_check.py); a Volume Shaper's start "tb" also takes {"b": beat, "ch", "cr", "cd"}: only in the rounds that note plays in;
 //   Black Hole's "To output 2" keeps the sound in the main output while no track takes it.

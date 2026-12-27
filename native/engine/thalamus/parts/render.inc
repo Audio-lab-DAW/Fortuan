@@ -237,7 +237,7 @@ static void renderProject(float* L, float* R, int frames) {
     if (sk >= 0) {
         if (E.wasLiveOnly) { g->liveOnly = false; E.wasLiveOnly = false; g->clearDelays(); }   // task NB, live notes
         E.liveStopped = false; E.lvHead = false; BRG.cut.store(true, std::memory_order_relaxed);
-        E.passDev = ++E.passGen; g->seek((size_t)sk); partsSeek(g, sk); E.playFrame = sk; E.qRead = E.qFill = 0; E.fade = 0;
+        E.passDev = ++E.passGen; g->seek((size_t)sk); g->forgetSeams(); partsSeek(g, sk); E.playFrame = sk; E.qRead = E.qFill = 0; E.fade = 0;
         for (auto& n : g->nodes) if (n.inst) for (int k = 0; k < 128; k++) if (n.liveHeld[k]) n.nOn(0, k, 0.8, -1, g->quantum, g->sr);   // a held key goes on sounding
         // task NB H26: from here the playback thread renders the playback nodes ahead (the device's thread has just set every
         // node to the jump, so both start from the same place). Live: the page's tracks, armed or listening ones, and keys

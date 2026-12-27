@@ -522,7 +522,7 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
             // task NP 3: the notes with a slide or pressure (nex), for the expression lanes below (not on a plug-in)
             // (task NB launch: the notes are read by sceneClipNotes, above loadScene)
             std::vector<SceneNpX> npX; bool noteFx = false;   // a note device changes the notes: they play without their own slide and pressure lanes
-            if (n["fx"].t == JValue::Array) for (auto& d : n["fx"].a) if (midi::isNoteDevice(d["type"].str()) && !(d["on"].t == JValue::Bool && !d["on"].b)) noteFx = true;
+            if (n["fx"].t == JValue::Array) for (auto& d : n["fx"].a) if ((midi::isNoteDevice(d["type"].str()) || d["type"].str() == "chord") && !(d["on"].t == JValue::Bool && !d["on"].b)) noteFx = true;
             const bool npOk = b.inst && preset != "vst3" && !noteFx, plugs = b.inst && b.inst->fingers() && !noteFx;
             if (npOk && n["slide"].t == JValue::Object) {   // the pad slide (BusNode::Slide): a dial this instrument has
                 const JValue& s = n["slide"]; const std::string k = s["k"].str();

@@ -175,11 +175,18 @@ Devices panel (the whole track; for the Master its effects), and into the hint l
   The same song plays the same every time, an export plays round one. A track with such notes is not recorded in the background.
 - **The Volume Shaper** that follows a track's notes starts on the notes that sound: ratchets repeat it, and a note with Chance or "Plays on"
   starts it only in the rounds it plays in (`NoteChance`, `core/chance.h`; `noteStartsOf`, `model/scene.h`; alengine 1.98).
+- **Canon and Answer** read another melody (`cn`, `canonNotes` in `model/scene.h`) with its Chance and "Plays on" beside the notes (`lk`), and
+  play each note only in its rounds (alengine 1.99). A track with such an effect is not recorded in the background either (`frzRounds`).
+- **Chord** makes its chord of every note, also of one with a slide or pressure: those then play without their slide, as behind any device
+  that changes the notes. Without such a device up to eight of them sound at once, each on an instrument of its own.
+- **A muted VCA** silences its tracks' sends from before the fader too (`hush`), as the tracks' own Mute does.
 - **Note devices** are listed once: `native/common/note_devices.h`.
 - **Mute and Solo**: a track silent by them carries `"hush": true` when it has a pre-fader send, and that send is silent too, also in stems. With
   only the fader down the send goes on.
 - **High quality everywhere** is one setting of the song (`sq`); every effect follows it, on the Master, in Racks and added later.
 - **Clip FX** take a device's own `lookAhead()` out of what they render; there is no second list of latencies.
+  They know the song's key, chords, notes and quality as a track's effects do (`Builder::clipKnobs`, `ClipModel::renderJob`): what is
+  counted in song beats is told from the clip's start, so a clip whose effect follows the chords is rendered again when it moves.
 - **Stems** hold every track that can sound, also without clips (`soundsWithoutClips`).
 - Check: `nb_connect_check.py`.
 
@@ -192,6 +199,7 @@ Devices panel (the whole track; for the Master its effects), and into the hint l
   send that comes or goes, a clip moved, cut or taken away under the playhead. `stSeams` (`parts/scene.inc`) arms it where an edit changed
   something: in front of a track's devices, behind them, and the same two places on the Master. The new sound is there from the first frame;
   what the old one stood higher fades over 10 ms, the bend over 64 frames. Where the two meet by themselves nothing is added.
+  With the song stopped the same holds while a key or the input sounds, for the tracks that are rendered then (alengine 1.99).
 - **The safety limiter** (`mix/np_listen.h`, on by default, only what you hear, never an export) turns both sides down together within 0.5 ms,
   holds for 15 ms, comes back in about 0.2 s, and bends only the last 4.5 % under the ceiling. No look-ahead: it was tried (1 ms) and was
   worse at a kick's start, and it would make playing live later. Held tone at 0 dB: 2.5 % distortion before, none now.

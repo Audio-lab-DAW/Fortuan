@@ -151,6 +151,20 @@ int main(int argc, char** argv) {
       std::string got; for (auto& n : fm::scene::noteStartsOf(t.build(), -1, 7)) got += fm::json::toText(Value::num(n.beat)) + (n.luck.isNull() ? " " : "? ");
       check(got == "4? 5 5.25 5.5 5.75 6? 7 ", "a Volume Shaper starts on the notes that sound: " + got);
     }
+    {   // a Canon's melody, a muted VCA, the effects of a clip: what the engine is told
+      const Value song = parse(R"({"chSeed":7,"prKey":{"root":2,"scale":"minor"},"chords":[{"b":0,"r":2,"q":"min"},{"b":8,"r":5,"q":"maj"}],"vca":[{"id":"v","db":0,"mute":true}],
+        "tracks":[{"id":"t","vol":1,"vca":"v","inst":{"preset":"pluck"},"sends":{"r":0.5},"sendPre":{"r":true},"fx":[{"id":"c","type":"ncan","p":{}}],
+          "clips":[{"id":"c1","start":0,"len":4,"notes":[{"p":60,"s":0,"l":1,"v":0.8},{"p":62,"s":1,"l":1,"v":0.8,"cd":"2:2"}]}]},{"id":"r","kind":"return","vol":1}]})");
+      const Value scene = fm::scene::build(song), n = scene.get("nodes").at(0), cn = n.get("fx").at(0).get("p").get("cn");
+      check(cn.get("ph").at(0).size() == 9 && fm::json::toText(cn.get("lk")) == R"([0,[1,{"cd":"2:2"}]])", "a Canon reads every note of its melody, with its rounds: " + fm::json::toText(cn));
+      check(n.get("hush").boolean(), "a muted VCA silences its tracks' sends from before the fader too");
+      const fm::scene::Builder b(song);
+      auto fx = [&](const char* text) { return b.clipKnobs(parse(text), 6); };
+      const Value k = fx(R"({"type":"kstone","p":{"kv":1,"src":"chords"}})");
+      check(k.get("kp").num() != 4095 && k.get("tl").size() == 8 && k.get("tl").at(0).num() == -6 && k.get("tl").at(4).num() == 2, "an effect of a clip knows the song's key and chords, from the clip's own start: " + fm::json::toText(k));
+      const Value v = fx(R"({"type":"ftvs","p":{"trig":"note","src":"t"}})");
+      check(fm::json::toText(v.get("tb")) == R"([-6,{"b":-5,"cd":"2:2"}])", "and the notes of the track that starts it: " + fm::json::toText(v.get("tb")));
+    }
     size_t n1 = fm::scene::chanceNotes("c1", half, 7, 0).size(), n2 = fm::scene::chanceNotes("c1", half, 7, 0).size();
     check(n1 == n2 && n1 > 0 && n1 < 8, "chance 50 %: the same roll each time, some notes play (" + std::to_string(n1) + " of 8)");
     auto sw = rest::rangeShape("swell", 0, 8, 0.5, 0.5);
