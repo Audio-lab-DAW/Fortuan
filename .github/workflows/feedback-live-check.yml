@@ -6,45 +6,6 @@ on:
 permissions:
   contents: read
 jobs:
-  linux:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
-      - run: sudo apt-get update -q && sudo apt-get install -y -q ninja-build libfontconfig1-dev fonts-dejavu-core libcurl4-openssl-dev > /dev/null
-      - uses: actions/cache/restore@v4
-        with:
-          path: ~/skia
-          key: skia-${{ runner.os }}-${{ hashFiles('native/app/skia.lock') }}
-      - name: Build
-        run: |
-          SK=$(tools/native-app/fetch_skia.sh linux-Release-x64 ~/skia)
-          cmake -S native/app -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSKIA_DIR="$SK" > cmake.txt || { tail -30 cmake.txt; exit 1; }
-          cmake --build build --target fortuan_native_feedback_live_test > build.txt || { tail -40 build.txt; exit 1; }
-      - run: build/fortuan_native_feedback_live_test --out out --tag linux
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
-        if: always()
-        with: { name: linux, path: out/*.png, retention-days: 3 }
-  mac:
-    runs-on: macos-15
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
-      - uses: actions/cache/restore@v4
-        with:
-          path: ~/skia
-          key: skia-${{ runner.os }}-${{ hashFiles('native/app/skia.lock') }}
-      - name: Build
-        run: |
-          SK=$(tools/native-app/fetch_skia.sh macos-Release-arm64 ~/skia)
-          cmake -S native/app -B build -DSKIA_DIR="$SK" -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_BUILD_TYPE=Release > cmake.txt || { tail -30 cmake.txt; exit 1; }
-          cmake --build build -j 4 --target fortuan_native_feedback_live_test fortuan_native_feedback_test > build.txt 2>&1 || { grep error build.txt | head -40; tail -20 build.txt; exit 1; }
-      - run: build/fortuan_native_feedback_live_test --out out --tag mac
-      - name: The normal feedback test, with its stand-in
-        run: build/fortuan_native_feedback_test --out out2 | grep -v '^ok'
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
-        if: always()
-        with: { name: mac, path: out/*.png, retention-days: 3 }
   windows:
     runs-on: windows-2025
     timeout-minutes: 90
@@ -62,10 +23,13 @@ jobs:
           SK=$(tools/native-app/fetch_skia.sh windows-Release-x64 ~/skia)
           . tools/native-lab/win_cmake.sh
           al_win_cmake native/app build cmake.txt -DSKIA_DIR="$(cygpath -m "$SK")" -DAL_SDK_EXAMPLES=OFF || exit 1
-          cmake --build build --config Release --parallel 4 --target fortuan_native_feedback_live_test fortuan_native_feedback_test > build.txt 2>&1 || { grep -E ' error |error:|LNK[0-9]+' build.txt | head -60; tail -30 build.txt; exit 1; }
+          cmake --build build --config Release --parallel 4 --target fortuan_native_feedback_live_test > build.txt 2>&1 || { grep -E ' error |error:|LNK[0-9]+' build.txt | head -60; tail -30 build.txt; exit 1; }
+      - name: ICU's data beside the program, as beside the app
+        run: |
+          ls build/Release
+          [ -f build/Release/icudtl.dat ] || cp "$(find ~/skia -name icudtl.dat | head -1)" build/Release/
+          ls -la build/Release/icudtl.dat
       - run: build/Release/fortuan_native_feedback_live_test.exe --out out --tag windows
-      - name: The normal feedback test, with its stand-in
-        run: build/Release/fortuan_native_feedback_test.exe --out out2 | grep -v '^ok'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with: { name: windows, path: out/*.png, retention-days: 3 }
