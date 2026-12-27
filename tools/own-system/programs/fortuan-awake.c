@@ -6,9 +6,7 @@
 //   notice         a small pill in the top right corner: the charger is out, the sound card is unplugged, the processor
 //                  is hot. What a desktop's status bar would say, and nothing else ever.
 #define _GNU_SOURCE
-#include <X11/XF86keysym.h>
 #include <X11/Xlib.h>
-#include <X11/keysym.h>
 #include <X11/Xutil.h>
 #include <X11/extensions/dpms.h>
 #include <X11/extensions/shape.h>
@@ -124,7 +122,8 @@ static int openKeys(struct pollfd* p, int most) {
     if (fd < 0) continue;
     ioctl(fd, EVIOCGBIT(EV_KEY, sizeof key), key);
     ioctl(fd, EVIOCGBIT(EV_SW, sizeof sw), sw);
-    if ((key[KEY_POWER / bits] >> (KEY_POWER % bits) & 1) || (sw[0] >> SW_LID & 1)) p[n++] = (struct pollfd){fd, POLLIN, 0};
+    #define HAS(k) (key[(k) / bits] >> ((k) % bits) & 1)
+    if (HAS(KEY_POWER) || HAS(KEY_M) || HAS(KEY_MUTE) || HAS(KEY_VOLUMEUP) || (sw[0] >> SW_LID & 1)) p[n++] = (struct pollfd){fd, POLLIN, 0};
     else close(fd);
   }
   globfree(&g);
@@ -132,23 +131,16 @@ static int openKeys(struct pollfd* p, int most) {
 }
 
 // ---- the volume keys, and the one that silences everything: Control + Option + M (the MacBook has no real Mute key).
-// They are taken here and not in Fortuan, so that they work while it is busy.
-static struct { KeySym sym; unsigned mod; const char* word; KeyCode code; } volumeKey[] = {
-  {XF86XK_AudioMute, 0, "quiet", 0}, {XK_m, ControlMask | Mod1Mask, "quiet", 0}, {XF86XK_AudioLowerVolume, 0, "down", 0}, {XF86XK_AudioRaiseVolume, 0, "up", 0}};
-enum { kVolumeKeys = sizeof volumeKey / sizeof *volumeKey };
-static int refused(Display* d, XErrorEvent* e) { (void)d; (void)e; return 0; }   // another program has this key: not a reason to end
-static void takeVolumeKeys(Display* d) {
-  XSetErrorHandler(refused);
-  for (int i = 0; i < kVolumeKeys; ++i) {
-    if (!(volumeKey[i].code = XKeysymToKeycode(d, volumeKey[i].sym))) continue;
-    for (unsigned lock = 0; lock < 4; ++lock)   // with Caps Lock and Num Lock, too
-      XGrabKey(d, volumeKey[i].code, volumeKey[i].mod | (lock & 1 ? LockMask : 0) | (lock & 2 ? Mod2Mask : 0), DefaultRootWindow(d), False, GrabModeAsync, GrabModeAsync);
-  }
-  XFlush(d);
-}
-static void volumeKeys(const XKeyEvent* e) {
-  for (int i = 0; i < kVolumeKeys; ++i)
-    if (volumeKey[i].code == e->keycode && volumeKey[i].mod == (e->state & (ShiftMask | ControlMask | Mod1Mask | Mod4Mask))) { run(LIB "sound", volumeKey[i].word); return; }
+// Read from the keyboard itself, like the power button: a window that has taken the keyboard (Fortuan does while a key is
+// held, so does the menu) cannot keep them away.
+static int held;   // Control and Option, a bit each, in the order in which the keyboard says it: a short press counts, too
+static void volumeKeys(int code, int down) {
+  const int bit = code == KEY_LEFTCTRL ? 1 : code == KEY_RIGHTCTRL ? 2 : code == KEY_LEFTALT ? 4 : code == KEY_RIGHTALT ? 8 : 0;
+  if (bit) held = down ? held | bit : held & ~bit;
+  if (down != 1) return;   // not the repeats
+  if (code == KEY_MUTE || (code == KEY_M && held & 3 && held & 12)) run(LIB "sound", "quiet");
+  else if (code == KEY_VOLUMEDOWN) run(LIB "sound", "down");
+  else if (code == KEY_VOLUMEUP) run(LIB "sound", "up");
 }
 
 // ---- the notice. Clicks go through it. It is drawn again only when what it says changes or the screen asks for it.
@@ -206,7 +198,6 @@ static void pillEvents(Display* d) {
   static double raised = -10;
   while (XPending(d)) {
     XEvent e; XNextEvent(d, &e);
-    if (e.type == KeyPress) volumeKeys(&e.xkey);
     if (e.type == Expose && e.xexpose.count == 0) pillDraw(d);
     // Fortuan's window came in front of it: back on top, once a second at most (two windows must never fight over it)
     if (e.type == VisibilityNotify && e.xvisibility.state != VisibilityUnobscured && pill.shown && now() - raised > 1) { raised = now(); XRaiseWindow(d, pill.w); }
@@ -280,7 +271,6 @@ int main(int argc, char** argv) {
   if (!d) return 1;
   if (argc > 1 && !strcmp(argv[1], "wm")) return waitForWm(d);
   openControllers();
-  takeVolumeKeys(d);
   struct pollfd p[25];
   int keys = openKeys(p, 16), found = seq != NULL;
   double nextLook = now() + 2, nextKeys = now() + 60;
@@ -297,6 +287,7 @@ int main(int argc, char** argv) {
       ssize_t r;
       while ((r = read(p[i].fd, &e, sizeof e)) == sizeof e) {
         if (e.type == EV_KEY && e.code == KEY_POWER && e.value == 1) { used(d); run(LIB "menu", "button"); }
+        if (e.type == EV_KEY) volumeKeys(e.code, e.value);
         if (e.type == EV_SW && e.code == SW_LID) { lid(e.value); lidShut = e.value; }
       }
       if (p[i].revents & (POLLERR | POLLHUP)) nextKeys = 0;
@@ -305,7 +296,7 @@ int main(int argc, char** argv) {
     if (now() >= nextLook) { nextLook = now() + 2; look(d); }
     if (now() >= nextKeys) {  // keyboards that came since
       for (int i = 0; i < keys; ++i) close(p[i].fd);
-      keys = openKeys(p, 16);
+      keys = openKeys(p, 16); held = 0;
       nextKeys = now() + 60;
     }
   }
