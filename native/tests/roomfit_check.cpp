@@ -1,9 +1,10 @@
 // Room correction (dsp/al_roomfit.h, al_roomsolve.h) in made-up rooms: a shoebox whose walls throw the sound back, two real-life
 // speakers in it, a microphone that has its own clock, and noise. The measuring finds what is there, the correction helps at spots
-// it has never heard, too, and it keeps its hands off what it can't put right.   build/alroomfitcheck [1 to 6: only that part]
+// it has never heard, too, and it keeps its hands off what it can't put right.   build/alroomfitcheck [1 to 7: only that part]
 // No real room yet: what only a real one can show is listed in docs/native-ui/room-correction.md.
 #include "../dsp/al_biquad.h"
 #include "../dsp/al_roomsolve.h"
+#include "../engine/mix/np_room.h"
 #include <cstdio>
 #include <cstring>
 #include <random>
@@ -153,6 +154,19 @@ int main(int argc, char** argv) {
     { const auto aimed = [&](double x, double y, double z, unsigned seed) { Setup t = home; t.aim = {x, y, z}; return measure(hear(t, seat, R, plan, {}, seed), R, plan); }; const Spot round = measure(hear(home, seat, R, plan, {}, 150), R, plan), at = aimed(0, -1, 0, 151), away = aimed(0, 1, 0, 152), up = aimed(0, 0, 1, 153), j = joined(at, away, up);
       const auto wrong = [&](const Spot& s, double a, double b) { double q = 0; int n = 0; for (int c = 0; c < 2; c++) { const double m = detail::middle([&](size_t k) { return s.side[c].db[k] - round.side[c].db[k]; }, 250, 2000); for (int k = 0; k < kPoints; k++) if (pointHz(k) > a && pointHz(k) < b) q += std::pow(s.side[c].db[(size_t)k] - round.side[c].db[(size_t)k] - m, 2), n++; } return std::sqrt(q / n); };
       printf("     40 to 350 Hz: %.2f dB off one that hears all round, with one take %.2f\n", wrong(j, 40, 350), wrong(at, 40, 350)); check("two aims together hear the bass from all round", wrong(j, 40, 350) < 0.5 * wrong(at, 40, 350), wrong(j, 40, 350)); check("a joined spot can be used like any other", j.ok() && j.takes == 3 && fit({j}).ok, j.takes); }
+    }
+    // ---- the engine's end of it (engine/mix/np_room.h)
+    if (part(7)) {
+        using al::np::RoomEq; using al::np::RoomSet; const int N = 96000; const auto run = [&](RoomEq& q, std::vector<float>& l, std::vector<float>& r, int from, int to, double ceil) { for (int i = from; i < to; i += 300) { float* x[2] = {l.data() + i, r.data() + i}; q.process(x, 2, std::min(300, to - i), R, ceil); } };
+        const auto tone = [&](double hz, double a) { std::vector<float> v((size_t)N); for (int i = 0; i < N; i++) v[(size_t)i] = (float)(a * std::sin(2 * kPi * hz * i / R)); return v; };
+        { RoomEq q; std::vector<float> l = tone(100, 1.2), r = l; const std::vector<float> was = l; run(q, l, r, 0, N, 1); check("no correction: not one sample changes", l == was && r == was && !q.on(), 0); }
+        { RoomEq q; RoomSet s; s.side.resize(1); q.set(s, R); std::vector<float> l = tone(100, 0.99), r = l; const std::vector<float> was = l; run(q, l, r, 0, N, 1); const size_t D = (size_t)q.leadFrames(); double d = 0; for (size_t i = 4800; i < (size_t)N; i++) d = std::max(d, (double)std::fabs(l[i] - was[i - D])); check("full-scale music under the ceiling goes through as it is", d == 0 && D < 100, d); }
+        { RoomEq q; RoomSet s; s.side.resize(1); s.side[0].bells.push_back({100, 6, 0.7}); q.set(s, R); std::vector<float> l = tone(100, 0.95), r = tone(300, 0.1); run(q, l, r, 0, N, 1); double top = 0; std::complex<double> a(0, 0), b(0, 0); for (int i = N / 2; i < N; i++) { top = std::max(top, (double)std::fabs(l[(size_t)i])); a += (double)l[(size_t)i] * std::polar(1.0, -2 * kPi * 100 * i / R); b += (double)l[(size_t)i] * std::polar(1.0, -2 * kPi * 300 * i / R); }
+          check("6 dB too much is held under the ceiling", top <= 1 && top > 0.9, top); check("without bending the wave (third harmonic, dB)", 20 * std::log10(std::abs(b) / std::abs(a)) < -45, 20 * std::log10(std::abs(b) / std::abs(a))); }
+        { RoomEq q; RoomSet s; s.side.resize(2); s.side[0].phase = std::vector<double>((size_t)kPhasePoints, 0.0); s.side[1].lateMs = 2; q.set(s, R); std::vector<float> l((size_t)N, 0.f), r = l; l[30000] = r[30000] = 0.5f; for (size_t i = 0; i < 20000; i += 100) l[i] = r[i] = 1e-4f; run(q, l, r, 0, N, 1); size_t a = 25000, b = 25000; for (size_t i = 25000; i < 60000; i++) { if (std::fabs(l[i]) > std::fabs(l[a])) a = i; if (std::fabs(r[i]) > std::fabs(r[b])) b = i; }
+          check("the timing filter comes as late as it says", (double)a - 30000 == q.leadFrames(), (double)a - 30000 - q.leadFrames()); check("and a speaker without one waits for it, plus its own 2 ms", b - a == 96, (double)b - (double)a); }
+        { RoomEq q; std::vector<float> l = tone(200, 0.5), r = l; RoomSet s; for (int k = 0; k < 40; k++) { s.side.assign(k % 3 ? 2 : 0, {}); if (k % 3) s.side[0].bells = {{200, k % 2 ? 6.0 : -9.0, 1}, {80, 3, 1}}; q.set(s, R); run(q, l, r, k * 2400, (k + 1) * 2400, 1); } double step = 0, top = 0; for (size_t i = 1; i < l.size(); i++) step = std::max(step, (double)std::fabs(l[i] - l[i - 1])), top = std::max(top, (double)std::fabs(l[i])); check("changed forty times while it plays: no click", step < 2.4 * 2 * kPi * 200 / R * 0.5 && top <= 1, step); }
+        { RoomEq q; RoomSet s; s.side.resize(1); s.side[0].bells.push_back({1000, -12, 1}); q.set(s, 44100); std::vector<float> l = tone(1000, 0.5), r = l; const std::vector<float> was = l; run(q, l, r, 0, 48000, 1); const bool same = std::equal(l.begin(), l.begin() + 48000, was.begin()); q.prepare(R); run(q, l, r, 48000, N, 1); double top = 0; for (int i = N - 9600; i < N; i++) top = std::max(top, (double)std::fabs(l[(size_t)i])); check("another rate: nothing until it is made for that one, then the same", same && std::fabs(20 * std::log10(top / 0.5) + 12) < 0.1, top); }
     }
     check("nothing usable gives nothing", !fit({Spot{}}).ok && !fit({}).ok, 0);
     printf("%d failed\n", fails); return fails > 0;

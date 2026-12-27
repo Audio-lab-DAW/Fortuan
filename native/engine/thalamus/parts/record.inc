@@ -326,45 +326,101 @@ static std::string tripCmd(const Msg& m) {
     });
     return "\"ok\":true,\"seconds\":" + jnum(al::np::RoundTrip::SECONDS);
 }
-// {"cmd":"roomsweep"[,"uid":input][,"ch":0..][,"db":-60..-6]} (np_room.h): {"ev":"roomsweep","ok":b,"fault":"silent|quiet|clipped",
-// "clear":dB over the noise,"lateMs":...,"level":the loudest that came in,"db":[241 levels, 20 Hz to 20 kHz],"clean":[dB over the noise]}
+// room correction (np_room.h says what the lines mean)
 static std::atomic<bool> gRoomQuit{false};
-static void latencyFresh() { const DeviceInfo d = E.dev ? deviceInfo(E.dev) : DeviceInfo(); E.outLat = (double)(d.latency + d.safetyOffset + d.streamLatency + d.buffer) + NPK.leadFrames(); }
+static void latencyFresh() { const DeviceInfo d = E.dev ? deviceInfo(E.dev) : DeviceInfo(); E.outLat = (double)(d.latency + d.safetyOffset + d.streamLatency + d.buffer) + NPK.leadFrames() + NPQ.leadFrames(); }
+static double dbOf(double v) { return std::round(200 * std::log10(std::max(1e-6, v))) / 10; }
+static std::string roomList(const std::vector<double>& v, size_t from = 0) { std::string t = "["; for (size_t i = from; i < v.size(); i++) t += (i > from ? "," : "") + jnum(std::round(v[i] * 100) / 100); return t + "]"; }
+static void roomFree() { NPW.listens = false; if (gRoomThread.joinable()) gRoomThread.join(); }   // whoever measures next has the thread
+static std::atomic<bool> gRoomOpened{false};   // the input was opened for this
+static void roomInputBack() {   // then it closes again, unless a track listens to it by now
+    while (gRoomOpened.load()) {
+        std::unique_lock<std::mutex> l(E.cmdM, std::try_to_lock);
+        if (!l.owns_lock()) { if (gRoomQuit.load() || NPW.waited.load()) break; std::this_thread::sleep_for(std::chrono::milliseconds(10)); continue; }
+        gRoomOpened = false; inputIdle();
+    }
+}
+static std::string roomInput(const Msg& m) {   // "" = the input runs
+    const bool other = m.has("uid") && gInUid != m.str("uid");
+    if (E.inOn.load() && !other) return "";
+    if (E.inOn.load() && (E.monWant.load() || gHear.on.load())) return "\"ok\":false,\"error\":\"a track listens to another input\"";
+    Msg on; on.v["on"] = "true"; if (m.has("uid")) on.v["uid"] = m.str("uid");
+    const std::string r = inputCmd(on); if (r.compare(0, 9, "\"ok\":true") != 0) return r;
+    gRoomOpened = true; return "";
+}
+// {"ev":"roomlive","step":"quiet"|"sweep"|"work"|"listen","speaker":0..,"at":0..1,"hz":what plays now,"peak":dB,"rms":dB,
+//  "noise":[241 dB, once],"new":[[speaker,first point,dB,...],...]}
+struct RoomTeller {
+    al::room::Live live; std::vector<int> said; bool noise = false; size_t was = 0;
+    void begin() { live.begin(NPW.what(), NPW.rate()); said.assign((size_t)NPW.what().speakers, 0); }
+    void tell() {
+        const size_t n = NPW.have(); if (n == was) return;
+        const al::room::Plan& p = NPW.what(); const double rate = NPW.rate(), t = n / rate; const float* x = NPW.data(); float top = 0; double e = 0;
+        for (size_t i = was; i < n; i++) top = std::max(top, std::fabs(x[i])), e += x[i] * x[i];
+        std::string s = "\"at\":" + jnum(std::round(t / p.length() * 1000) / 1000) + ",\"peak\":" + jnum(dbOf(top)) + ",\"rms\":" + jnum(dbOf(std::sqrt(e / (n - was)))); was = n;
+        live.feed(x, n); int k = p.speakers - 1; while (k > 0 && t < p.start(k)) k--;
+        if (t < p.start(0)) s = "\"step\":\"quiet\"," + s; else s = "\"step\":\"sweep\",\"speaker\":" + std::to_string(k) + ",\"hz\":" + jnum(std::round(p.hzAt(t - p.start(k), rate))) + "," + s;
+        if (!noise && !live.noise.empty()) { noise = true; s += ",\"noise\":" + roomList(live.noise); }
+        std::string more;
+        for (size_t c = 0; c < said.size(); c++) { std::string l; int i = said[c]; for (; i < live.next[c] && i < al::room::kPoints && std::isfinite(live.db[c][(size_t)i]); i++) l += "," + jnum(std::round(live.db[c][(size_t)i] * 10) / 10); if (!l.empty()) more += (more.empty() ? "[" : ",[") + std::to_string(c) + "," + std::to_string(said[c]) + l + "]"; said[c] = i; }
+        if (!more.empty()) s += ",\"new\":[" + more + "]";
+        say("{\"ev\":\"roomlive\"," + s + "}");
+    }
+};
+static std::string roomListenCmd(const Msg& m) {
+    if (!m.flag("on")) { NPW.listens = false; return "\"ok\":true,\"on\":false"; }
+    if (NPX.working.load() || NPW.working.load() || NPK.working.load()) return "\"ok\":false,\"error\":\"it is measuring\"";
+    NPW.waited = true; roomFree(); NPW.waited = false; const std::string err = roomInput(m); if (!err.empty()) return err;
+    NPW.listenCh = m.has("ch") ? (int)m.num("ch", 0) : 0; NPW.peak = 0; NPW.power = 0; NPW.listens = true;
+    gRoomThread = std::thread([] {
+        while (NPW.listens.load() && !gRoomQuit.load()) {
+            for (int k = 0; k < 5 && NPW.listens.load(); k++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            say("{\"ev\":\"roomlive\",\"step\":\"listen\",\"peak\":" + jnum(dbOf(NPW.peak.exchange(0))) + ",\"rms\":" + jnum(dbOf(std::sqrt(std::max(0.f, NPW.power.load())))) + "}");
+        }
+        NPW.listens = false; roomInputBack();
+    });
+    return "\"ok\":true,\"on\":true";
+}
+// {"ev":"roomsweep","ok":b,"fault":"silent|quiet|clipped|side","missing":the speaker that is not heard,"through":b,"clear":dB over the noise,"lateMs":...,
+//  "ppm":how far the clocks run apart,"level":the loudest that came in,"noise":[...],"side":[{"db":[241 levels, 20 Hz to 20 kHz],
+//  "clean":[dB over the noise],"low":the sound below 1.6 kHz as 16 bit in base64,"scale":...,"arriveMs":...,"clear":dB,"dirt":dB},...]}
 static std::string roomSweepCmd(const Msg& m) {
-    const double db = m.num("db", -20);
+    const double db = m.num("db", -20); al::room::Plan plan; plan.seconds = std::round(m.num("sec", 4) * 20) / 20; plan.speakers = (int)m.num("speakers", 2);
     if (!(db >= -60 && db <= -6)) return "\"ok\":false,\"error\":\"db is -60 to -6\"";
+    if (!(plan.seconds >= 2 && plan.seconds <= 12) || plan.speakers < 1 || plan.speakers > 2) return "\"ok\":false,\"error\":\"sec is 2 to 12, speakers 1 or 2\"";
     if (E.recArmed.load() || E.recRun.load()) return "\"ok\":false,\"error\":\"a take is recording\"";
     if (E.bouncing.load()) return "\"ok\":false,\"error\":\"an export is running\"";
     if (!E.isOpen.load()) return "\"ok\":false,\"error\":\"no output is open\"";
     if (NPX.working.load() || NPW.working.load() || NPK.working.load()) return "\"ok\":false,\"error\":\"it is measuring already\"";
-    if (gRoomThread.joinable()) gRoomThread.join();
+    NPW.waited = true; roomFree(); NPW.waited = false;
     if (E.playing.load()) E.stopReq = true;
-    const bool opened = !E.inOn.load();
-    if (opened) { Msg on; on.v["on"] = "true"; if (m.has("uid")) on.v["uid"] = m.str("uid"); const std::string r = inputCmd(on); if (r.compare(0, 9, "\"ok\":true") != 0) return r; }
-    const double outR = E.rate.load(), inR = E.input.rate; const int ch = m.has("ch") ? (int)m.num("ch", 0) : 0;
+    const std::string err = roomInput(m); if (!err.empty()) return err;
+    const double outR = E.rate.load(), inR = E.input.rate; const int ch = m.has("ch") ? (int)m.num("ch", 0) : 0; const bool through = m.flag("through");
     NPW.cancel = false; NPW.working = true;
-    gRoomThread = std::thread([opened, outR, inR, ch, db] {
+    gRoomThread = std::thread([outR, inR, ch, db, plan, through] {
         auto rest = [](int ms) { for (int k = 0; k < ms / 10 && !NPW.cancel.load(); k++) std::this_thread::sleep_for(std::chrono::milliseconds(10)); };
         rest(150);   // the song has faded out
-        NPW.arm(outR, inR, ch, std::pow(10.0, db / 20));
-        for (int k = 0; k < (int)((al::room::kSweep + al::room::kTail) * 100) + 200 && !NPW.done() && !NPW.cancel.load(); k++) rest(10);
-        NPW.disarm();
+        NPW.arm(outR, inR, ch, std::pow(10.0, db / 20), plan, through); RoomTeller t; t.begin();
+        for (int k = 0; k < (int)(plan.length() * 25) + 50 && !NPW.done() && !NPW.cancel.load(); k++) { rest(40); t.tell(); }
+        NPW.disarm(); std::string result;
         if (!NPW.cancel.load()) {
-            const al::room::Spot s = NPW.measure(); const float peak = NPW.peak();
-            static const char* why[] = {"", "silent", "quiet", "clipped"};
-            const auto list = [](const std::vector<double>& v) { std::string t = "["; for (size_t i = 0; i < v.size(); i++) t += (i ? "," : "") + jnum(std::round(v[i] * 100) / 100); return t + "]"; };
-            say(std::string("{\"ev\":\"roomsweep\",\"ok\":") + tf(s.fault == al::room::Fault::none) + ",\"fault\":" + jstr(why[(int)s.fault]) + ",\"clear\":" + jnum(std::round(s.clear * 10) / 10)
-                + ",\"lateMs\":" + jnum(std::round(s.lateMs * 100) / 100) + ",\"level\":" + jnum(peak) + ",\"db\":" + list(s.db) + ",\"clean\":" + list(s.clean) + "}");
+            say("{\"ev\":\"roomlive\",\"step\":\"work\",\"at\":1}");
+            const al::room::Spot s = NPW.measure(); float peak = 0; for (size_t i = 0; i < NPW.have(); i++) peak = std::max(peak, std::fabs(NPW.data()[i]));
+            static const char* why[] = {"", "silent", "quiet", "clipped", "side"}; std::string sides;
+            for (const al::room::Side& x : s.side) {
+                float top = 1e-9f; for (float v : x.low) top = std::max(top, std::fabs(v));
+                std::vector<int16_t> low; for (float v : x.low) low.push_back((int16_t)std::lround(v / top * 32767));
+                char scale[32]; std::snprintf(scale, sizeof scale, "%.6g", top);
+                sides += std::string(sides.empty() ? "" : ",") + "{\"db\":" + roomList(x.db) + ",\"clean\":" + roomList(x.clean) + ",\"low\":\"" + al::dsp::packInt16(low) + "\",\"scale\":" + scale
+                    + ",\"arriveMs\":" + jnum(std::round(x.arriveMs * 1000) / 1000) + ",\"clear\":" + jnum(std::round(x.clear * 10) / 10) + ",\"dirt\":" + jnum(std::round(x.dirt * 10) / 10) + "}";
+            }
+            result = std::string("{\"ev\":\"roomsweep\",\"ok\":") + tf(s.ok()) + ",\"fault\":" + jstr(why[(int)s.fault]) + ",\"missing\":" + std::to_string(s.missing) + ",\"through\":" + tf(through) + ",\"clear\":" + jnum(std::round(s.clear * 10) / 10)
+                + ",\"lateMs\":" + jnum(std::round(s.lateMs * 100) / 100) + ",\"ppm\":" + jnum(std::round(s.ppm * 100) / 100) + ",\"level\":" + jnum(peak) + ",\"noise\":" + roomList(s.noise) + ",\"side\":[" + sides + "]}";
         }
-        while (opened) {   // the input it opened closes again, unless a track listens to it by now
-            std::unique_lock<std::mutex> l(E.cmdM, std::try_to_lock);
-            if (!l.owns_lock()) { if (gRoomQuit.load()) break; std::this_thread::sleep_for(std::chrono::milliseconds(10)); continue; }
-            inputIdle();
-            break;
-        }
-        NPW.working = false;
+        roomInputBack(); NPW.working = false;
+        if (!result.empty()) say(result);   // last: the answer to it may be the next sweep
     });
-    return "\"ok\":true,\"seconds\":" + jnum(al::room::kSweep + al::room::kTail);
+    return "\"ok\":true,\"seconds\":" + jnum(plan.length());
 }
 // several sound cards (np_cards.h)
 static std::string cardStatCmd() {
@@ -407,10 +463,10 @@ static std::string cardLineCmd(const Msg& m) {
     std::vector<double> was;   // how much later each plays now
     { std::lock_guard<std::mutex> g(NPK.m); was.push_back(NPK.ms); for (auto& c : NPK.cards) { if (!c->error.empty() || c->follow.state != al::follow::Follower::inStep) return "\"ok\":false,\"error\":\"not every card plays\""; was.push_back(c->want.ms); } }
     if (was.size() < 2) return "\"ok\":false,\"error\":\"there is one card\"";
-    if (gRoomThread.joinable()) gRoomThread.join();
+    NPW.waited = true; roomFree(); NPW.waited = false;
     if (E.playing.load()) E.stopReq = true;
-    const bool opened = !E.inOn.load();
-    if (opened) { Msg on; on.v["on"] = "true"; if (m.has("uid")) on.v["uid"] = m.str("uid"); const std::string r = inputCmd(on); if (r.compare(0, 9, "\"ok\":true") != 0) return r; }
+    const bool fresh = !E.inOn.load(), opened = gRoomOpened.exchange(false) || fresh;
+    if (fresh) { Msg on; on.v["on"] = "true"; if (m.has("uid")) on.v["uid"] = m.str("uid"); const std::string r = inputCmd(on); if (r.compare(0, 9, "\"ok\":true") != 0) return r; }
     const double outR = E.rate.load(), inR = E.input.rate; const int ch = m.has("ch") ? (int)m.num("ch", 0) : 0;
     NPK.cancel = false; NPK.working = true;
     gRoomThread = std::thread([opened, outR, inR, ch, db, was] {
@@ -439,18 +495,26 @@ static std::string cardLineCmd(const Msg& m) {
     });
     return "\"ok\":true,\"seconds\":" + jnum(((double)was.size() + 1) * al::follow::kSlot + .3);
 }
-// {"cmd":"roomeq","bells":"[[hz,dB,q],...]","trim":-24..0}: no bells = no correction
-static std::string roomEqCmd(const Msg& m) {
-    JValue a; std::string err; const double trim = m.num("trim", 0); std::vector<al::room::Bell> b;
-    if (!parseJson(m.has("bells") ? m.str("bells") : "[]", a, err) || a.t != JValue::Array || a.a.size() > (size_t)al::np::RoomEq::MOST) return "\"ok\":false,\"error\":\"bells: up to 16 of [hz, dB, q]\"";
+static std::string roomEqCmd(const Msg& m) {   // np_room.h; no sides = no correction
+    JValue a; std::string err; al::np::RoomSet set; set.trimDb = m.num("trim", 0); set.guardHz = m.num("guard", 0);
+    if (!parseJson(m.has("sides") ? m.str("sides") : "[]", a, err) || a.t != JValue::Array || a.a.size() > (size_t)al::np::RoomEq::CHANNELS) return "\"ok\":false,\"error\":\"sides: up to 8 of {bells, gain, late, phase}\"";
+    if (!(set.trimDb >= -24 && set.trimDb <= 0) || !(set.guardHz == 0 || (set.guardHz >= 15 && set.guardHz <= 300))) return "\"ok\":false,\"error\":\"trim is -24 to 0 dB, guard 15 to 300 Hz\"";
     for (auto& x : a.a) {
-        if (x.t != JValue::Array || x.a.size() != 3) return "\"ok\":false,\"error\":\"a bell is [hz, dB, q]\"";
-        const al::room::Bell v{x.a[0].num(0), x.a[1].num(0), x.a[2].num(0)};
-        if (!(v.hz >= 10 && v.hz <= 22000) || !(std::fabs(v.db) <= 24) || !(v.q >= .1 && v.q <= 30)) return "\"ok\":false,\"error\":\"hz is 10 to 22000, dB -24 to 24, q 0.1 to 30\"";
-        b.push_back(v);
+        al::np::RoomSet::Side s; if (x.t != JValue::Object) return "\"ok\":false,\"error\":\"a side is {bells, gain, late, phase}\"";
+        if (const JValue* q = x.get("gain")) s.gainDb = q->num(0);
+        if (const JValue* q = x.get("late")) s.lateMs = q->num(0);
+        if (!(s.gainDb >= -24 && s.gainDb <= 0) || !(s.lateMs >= 0 && s.lateMs <= al::np::RoomEq::kLatest)) return "\"ok\":false,\"error\":\"gain is -24 to 0 dB, late 0 to 100 ms\"";
+        if (const JValue* q = x.get("bells")) for (auto& b : q->a) {
+            if (b.t != JValue::Array || b.a.size() != 3 || s.bells.size() >= (size_t)al::np::RoomEq::MOST) return "\"ok\":false,\"error\":\"bells: up to 24 of [hz, dB, q]\"";
+            const al::room::Bell v{b.a[0].num(0), b.a[1].num(0), b.a[2].num(0)};
+            if (!(v.hz >= 10 && v.hz <= 22000) || !(std::fabs(v.db) <= 24) || !(v.q >= .1 && v.q <= 30)) return "\"ok\":false,\"error\":\"hz is 10 to 22000, dB -24 to 24, q 0.1 to 30\"";
+            s.bells.push_back(v);
+        }
+        if (const JValue* q = x.get("phase")) for (auto& v : q->a) { const double p = v.num(0); if (!(std::fabs(p) < 100) || s.phase.size() >= (size_t)al::room::kPhasePoints) return "\"ok\":false,\"error\":\"phase: up to 145 angles\""; s.phase.push_back(p); }
+        set.side.push_back(std::move(s));
     }
-    if (!(trim >= -24 && trim <= 0)) return "\"ok\":false,\"error\":\"trim is -24 to 0 dB\"";
-    NPQ.set(b, trim); return "\"ok\":true,\"bells\":" + std::to_string(b.size());
+    NPQ.set(set, E.rate.load()); latencyFresh();
+    return "\"ok\":true,\"sides\":" + std::to_string(set.side.size()) + ",\"laterMs\":" + jnum(E.rate.load() > 0 ? std::round(NPQ.leadFrames() / E.rate.load() * 1e4) / 10 : 0);
 }
 // alengine 0.17 (task NB, input monitoring): {"cmd":"monitor","tracks":"[{\"id\":\"t3\",\"ch\":[0,1],\"mode\":\"in\"|\"auto\",
 // \"armed\":true}]","uid":"..."} the tracks that listen to the input (opened if needed, like record's); an empty list
@@ -594,7 +658,7 @@ static std::string recordCmd(const Msg& m) {
         if (c0 < 0 || c1 < 0 || c0 >= E.input.channels || c1 >= E.input.channels) return "\"ok\":false,\"error\":" + jstr("track " + x.id + ": the input has " + std::to_string(E.input.channels) + " channels");
         x.c0 = c0; x.c1 = c1; x.early = t["early"].b; tr.push_back(x);
     }
-    { const DeviceInfo d = E.dev ? deviceInfo(E.dev) : DeviceInfo(); E.outLat = (double)(d.latency + d.safetyOffset + d.streamLatency + d.buffer) + NPK.leadFrames(); }
+    latencyFresh();
     E.inCap = 0;   // the input's thread writes nothing while the ring is replaced
     E.inCh = std::max(1, E.input.channels);
     std::vector<float> ring((size_t)std::max(48000.0, E.input.rate) * 4 * (size_t)E.inCh, 0.f);   // 4 s of every input channel

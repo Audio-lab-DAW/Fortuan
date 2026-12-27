@@ -1,113 +1,216 @@
-// Room correction at the very end of what the device plays: the sweep that measures a room, and the bells that put it right
-// (dsp/al_roomfit.h works them out). Behind every meter, so no export, stem or recording of the song has it.
+// Room correction at the very end of what the device plays: the sweeps that measure a room, and what puts it right
+// (dsp/al_roomfit.h hears it, dsp/al_roomsolve.h works out what to do). Behind every meter, so no export, stem or recording of the
+// song has it.
 //
-//   {"cmd":"roomsweep"[,"uid":input][,"ch":0..][,"db":-60..-6]}: one sweep through both speakers (6 s) while the input is
-//     recorded; {"ev":"roomsweep"} says what this spot sounds like. The song stops for it and the correction is off meanwhile.
-//     {"cmd":"roomstop"} ends it early, without an answer.
-//   {"cmd":"roomeq","bells":"[[hz,dB,q],...]","trim":-24..0}: the correction from now on, faded in 20 ms; no bells = none, and
-//     then not one sample is touched. Peaks are held under the safety ceiling again, because bells move them.
+//   {"cmd":"roomsweep"[,"uid":input][,"ch":0..][,"db":-60..-6][,"speakers":1..2][,"sec":2..12][,"through":true]}: a sweep from each
+//     speaker in turn while the input is recorded. {"ev":"roomlive"} tells about 25 times a second how it goes, {"ev":"roomsweep"}
+//     what this spot sounds like. The song stops for it. The correction is off meanwhile, except with "through": a check of it.
+//     {"cmd":"roomstop"} ends it early, without an answer. One speaker: both channels play it, a mono box.
+//   {"cmd":"roomlisten","on":true[,"uid":input][,"ch":0..]}: only how loud the microphone is, as {"ev":"roomlive","step":"listen"}
+//   {"cmd":"roomeq","sides":"[{\"bells\":[[hz,dB,q],...],\"gain\":-24..0,\"late\":ms,\"phase\":[...]},...]","trim":-24..0,
+//     "guard":hz}: the correction from now on, faded in 20 ms; no sides = none, and then not one sample is touched. phase: the
+//     timing filter (al_roomsolve.h, phaseFir), which plays everything 20 ms later; guard: nothing below it. Peaks are held under
+//     the safety ceiling again, because bells move them: turned down a millisecond ahead, never bent.
 //
-// Everything runs on the device's threads through atomics: no lock, no allocation.
+// The device's threads neither lock nor allocate: a correction is built by who asks for it and handed over as a whole.
 #pragma once
+#include "../../dsp/al_base64.h"
 #include "../../dsp/al_biquad.h"
-#include "../../dsp/al_roomfit.h"
+#include "../../dsp/al_roomsolve.h"
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <memory>
+#include <mutex>
 #include <thread>
 #include <vector>
 
 namespace al {
 namespace np {
 
-struct RoomEq {
-    static constexpr int MOST = 16;
-    void set(const std::vector<room::Bell>& b, double trimDb) {   // the command thread
-        gen.fetch_add(1);                                          // odd: being written
-        count = (int)std::min<size_t>(MOST, b.size());
-        for (int i = 0; i < count; i++) { hz[i] = (float)b[(size_t)i].hz; db[i] = (float)b[(size_t)i].db; q[i] = (float)b[(size_t)i].q; }
-        trim = (float)trimDb;
-        gen.fetch_add(1);
+struct RoomSet {
+    struct Side { std::vector<room::Bell> bells; double gainDb = 0, lateMs = 0; std::vector<double> phase; };
+    std::vector<Side> side; double trimDb = 0, guardHz = 0;       // one side = the same for every channel
+};
+
+// a filter of a few thousand samples, a block late, without a jump in the work it makes
+class RoomFir {
+public:
+    RoomFir(const std::vector<float>& h, size_t block) : B(block), f(2 * block), X((h.size() + block - 1) / block), in(2 * block, 0.f), out(2 * block, 0.f), sum(f.bins()) {
+        for (size_t p = 0; p < X.size(); p++) { std::vector<float> t(2 * B, 0.f); for (size_t i = 0; i < B && p * B + i < h.size(); i++) t[i] = h[p * B + i]; H.emplace_back(f.bins()); f.forward(t.data(), H.back().data()); X[p].assign(f.bins(), 0.f); }
     }
-    int bells() const { return count.load(); }
-    bool on() const { return count.load() > 0 || trim.load() != 0; }
+    float run(float x) {
+        in[B + at] = x; const float y = out[B + at];
+        if (++at == B) turn();
+        return y;
+    }
+    void reset() { for (auto& v : X) std::fill(v.begin(), v.end(), std::complex<float>()); std::fill(in.begin(), in.end(), 0.f); std::fill(out.begin(), out.end(), 0.f); at = 0; }
+private:
+    void turn() {
+        at = 0; now = (now + X.size() - 1) % X.size(); f.forward(in.data(), X[now].data()); std::fill(sum.begin(), sum.end(), std::complex<float>());
+        for (size_t p = 0; p < X.size(); p++) {
+            const std::complex<float>*a = X[(now + p) % X.size()].data(), *b = H[p].data();
+            for (size_t k = 0; k < sum.size(); k++) sum[k] += std::complex<float>(a[k].real() * b[k].real() - a[k].imag() * b[k].imag(), a[k].real() * b[k].imag() + a[k].imag() * b[k].real());
+        }
+        f.inverse(sum.data(), out.data()); std::copy(in.begin() + (long)B, in.end(), in.begin());
+    }
+    size_t B, at = 0, now = 0; dsp::RealFft<float> f; std::vector<std::vector<std::complex<float>>> H, X; std::vector<float> in, out; std::vector<std::complex<float>> sum;
+};
+
+// Every channel under the ceiling: all of them turned down together, smoothly within the millisecond before the peak, and slowly
+// back. What stays under the ceiling is not touched at all.
+struct RoomCeiling {
+    RoomCeiling(int channels, double rate) : D((size_t)std::max(8.0, rate / 1000)), x((size_t)channels, std::vector<float>(D, 0.f)), need(D + 1, 1.f), smooth(D, 1.f), sum((double)D), back(1 - std::exp(-1 / (0.08 * rate))) {}
+    void run(float* const* v, int channels, float ceil) {
+        float top = 0; for (int c = 0; c < channels; c++) top = std::max(top, std::fabs(v[c][0]));
+        float g = 1; need[nat] = top > ceil ? ceil / top : 1.f; if (++nat > D) nat = 0;
+        if (top > ceil) busy = true;
+        if (busy) {
+            const float least = *std::min_element(need.begin(), need.end());
+            gain = least < gain ? least : gain + (least - gain) * back; sum += gain - smooth[at]; smooth[at] = (float)gain; g = (float)std::min(1.0, sum / (double)D);
+            calm = least == 1 && gain > 0.99999 ? calm + 1 : 0; if (calm > D) free();
+        }
+        for (int c = 0; c < channels; c++) { float& o = x[(size_t)c][at]; const float in = v[c][0]; v[c][0] = std::clamp(o * g, -ceil, ceil); o = in; }
+        if (++at == D) at = 0;
+    }
+    void reset() { for (auto& v : x) std::fill(v.begin(), v.end(), 0.f); std::fill(need.begin(), need.end(), 1.f); free(); }
+    size_t D;
+private:
+    void free() { std::fill(smooth.begin(), smooth.end(), 1.f); sum = (double)D; gain = 1; calm = 0; busy = false; }
+    size_t at = 0, nat = 0, calm = 0; bool busy = false; std::vector<std::vector<float>> x; std::vector<float> need, smooth; double sum, back, gain = 1;
+};
+
+class RoomEq {
+public:
+    static constexpr int MOST = 24, CHANNELS = 8; static constexpr double kLatest = 100;   // bells and channels; ms
+    ~RoomEq() { delete next.exchange(nullptr); delete trash.exchange(nullptr); delete cur; delete old; }
+    // who asks for it, never the device's thread
+    void set(const RoomSet& s, double rate) { std::lock_guard<std::mutex> g(m); want = s; build(rate); }
+    void prepare(double rate) { std::lock_guard<std::mutex> g(m); if (rate != built && !want.side.empty()) build(rate); }   // the device runs at another rate now
+    bool on() const { return works.load(std::memory_order_relaxed); }
+    double leadFrames() const { return lead.load(std::memory_order_relaxed); }   // everything is heard so much later
+    bool ready(double rate) const { return !works.load() || rate == builtRate.load(); }
 
     // the device's thread. ceil: the safety ceiling as a linear level (above 1 = none: held at full scale)
-    void process(float* L, float* R, int n, double rate, double ceil) {
-        const uint32_t g = gen.load();
-        if ((g != seen && !(g & 1) && fade <= 0) || rate != sr) take(g, rate);
-        if (fade <= 0 && cur.plain()) return;
-        bool quiet = true; for (int i = 0; i < n && quiet; i++) quiet = L[i] == 0 && R[i] == 0;
+    void process(float* const* x, int channels, int n, double rate, double ceil) {
+        if (!old && !trash.load(std::memory_order_acquire)) if (Chain* c = next.exchange(nullptr, std::memory_order_acq_rel)) { old = cur; cur = c; fade = 1; step = 1 / (0.02 * rate); if (!old) old = &none; }
+        if ((!cur || cur->plain) && !old) return;
+        channels = std::min(channels, CHANNELS); bool quiet = true;
+        for (int c = 0; c < channels; c++) for (int i = 0; i < n && quiet; i++) quiet = x[c][i] == 0;
         still = quiet ? still + n : 0;
-        if (still > rate) { if (still - n <= rate) { cur.reset(); old.reset(); fade = 0; } return; }   // a second of silence: at rest
-        const double c = std::min(1.0, ceil), knee = .82 * c;
-        const auto hold = [&](double x) { const double a = std::fabs(x); if (a <= knee) return x; const double y = knee + (c - knee) * std::tanh((a - knee) / (c - knee)); return x < 0 ? -y : y; };
-        for (int i = 0; i < n; i++) {
-            const double l = L[i], r = R[i]; double a = l, b = r; cur.run(a, b);
-            if (fade > 0) { double x = l, y = r; old.run(x, y); a += (x - a) * fade; b += (y - b) * fade; fade -= step; }
-            L[i] = (float)hold(a); R[i] = (float)hold(b);
+        if (still > rate) { if (still - n <= rate || old) { if (cur) cur->reset(); done(); } return; }   // a second of silence: at rest
+        const float top = (float)std::min(1.0, ceil);
+        for (int from = 0; from < n; from += PIECE) {
+            const int len = std::min<int>(PIECE, n - from); float* at[CHANNELS]; float* was[CHANNELS];
+            for (int c = 0; c < channels; c++) { at[c] = x[c] + from; was[c] = tmp[c]; }
+            if (old) for (int c = 0; c < channels; c++) std::copy(at[c], at[c] + len, was[c]);
+            if (cur) cur->run(at, channels, len, rate, top);
+            if (old) {
+                old->run(was, channels, len, rate, top);
+                for (int i = 0; i < len; i++) { const float f = (float)std::max(0.0, fade); for (int c = 0; c < channels; c++) at[c][i] += (was[c][i] - at[c][i]) * f; fade -= step; }
+                if (fade <= 0) done();
+            }
         }
-        cur.flush();
+        if (cur) cur->flush();
     }
 
 private:
-    struct Chain {
-        int n = 0; double g = 1; dsp::Biquad l[MOST], r[MOST];
-        bool plain() const { return n == 0 && g == 1; }
-        void run(double& a, double& b) { a *= g; b *= g; for (int i = 0; i < n; i++) { a = l[i].run(a); b = r[i].run(b); } }
-        void reset() { for (int i = 0; i < n; i++) { l[i].reset(); r[i].reset(); } }
-        void flush() { for (int i = 0; i < n; i++) { l[i].flushState(); r[i].flushState(); } }
+    struct Channel {
+        std::vector<dsp::Biquad> q; double g = 1; std::vector<float> line; size_t at = 0; std::unique_ptr<RoomFir> fir;
+        float run(double v) {
+            v *= g; for (dsp::Biquad& b : q) v = b.run(v);
+            float o = (float)v; if (fir) o = fir->run(o);
+            if (!line.empty()) { std::swap(o, line[at]); if (++at == line.size()) at = 0; }
+            return o;
+        }
+        void reset() { for (dsp::Biquad& b : q) b.reset(); std::fill(line.begin(), line.end(), 0.f); if (fir) fir->reset(); }
     };
-    void take(uint32_t g, double rate) {
-        Chain c; c.n = count.load(); c.g = std::pow(10.0, trim.load() / 20);
-        for (int i = 0; i < c.n; i++) c.l[i] = c.r[i] = dsp::Biquad::bell(std::min((double)hz[i].load(), rate * .45), q[i].load(), db[i].load(), rate);
-        if (gen.load() != g || (g & 1)) return;                    // it was written meanwhile: the next block takes it
-        if (rate == sr) { old = cur; fade = 1; } else fade = 0;    // another rate: the old bells mean nothing any more
-        cur = c; seen = g; sr = rate; step = 1 / (.02 * rate);
+    struct Chain {
+        double rate = 0; bool plain = true; std::vector<Channel> ch; std::unique_ptr<RoomCeiling> hold;
+        void run(float* const* x, int channels, int n, double r, float ceil) {
+            if (plain || r != rate) return;                        // made for another rate: nothing rather than something wrong
+            float* p[CHANNELS]; channels = std::min(channels, (int)ch.size());
+            for (int c = 0; c < channels; c++) { Channel& q = ch[(size_t)c]; for (int i = 0; i < n; i++) x[c][i] = q.run(x[c][i]); }
+            for (int i = 0; i < n; i++) { for (int c = 0; c < channels; c++) p[c] = x[c] + i; hold->run(p, channels, ceil); }
+        }
+        void reset() { for (Channel& c : ch) c.reset(); if (hold) hold->reset(); }
+        void flush() { for (Channel& c : ch) for (dsp::Biquad& b : c.q) b.flushState(); }
+    };
+    void done() { if (old && old != &none) trash.store(old, std::memory_order_release); old = nullptr; fade = 0; }
+    void build(double rate) {
+        Chain* c = new Chain; c->rate = rate; const size_t S = want.side.size(); double late = 0;
+        if (S && rate > 0) {
+            c->plain = false; c->hold = std::make_unique<RoomCeiling>(CHANNELS, rate); bool phase = false; for (const auto& s : want.side) phase = phase || !s.phase.empty();
+            const size_t block = rate > 100000 ? 1024 : rate > 50000 ? 512 : 256; const size_t mid = (size_t)std::lround(room::kPhaseMs / 1000 * rate) + block;
+            for (int k = 0; k < CHANNELS; k++) {
+                Channel q; const bool has = S == 1 || (size_t)k < S; static const RoomSet::Side flat; const RoomSet::Side& s = has ? want.side[S == 1 ? 0 : (size_t)k] : flat;
+                q.g = std::pow(10.0, (want.trimDb + s.gainDb) / 20);
+                if (has && want.guardHz > 0) for (double Q : {0.5412, 1.3066}) q.q.push_back(dsp::Biquad::highpass(want.guardHz, Q, rate));
+                for (const room::Bell& b : s.bells) if (b.db != 0 && q.q.size() < (size_t)MOST + 2) q.q.push_back(dsp::Biquad::trueBell(std::min(b.hz, rate * 0.45), b.q, b.db, rate));
+                size_t wait = (size_t)std::llround(std::clamp(s.lateMs, 0.0, kLatest) / 1000 * rate);
+                if (!s.phase.empty()) q.fir = std::make_unique<RoomFir>(room::phaseFir(s.phase, rate), block); else if (phase) wait += mid;
+                q.line.assign(wait, 0.f); c->ch.push_back(std::move(q));
+            }
+            late = (double)c->hold->D + (phase ? (double)mid : 0);
+        }
+        built = rate; builtRate = rate; works = !c->plain; lead = late;
+        delete trash.exchange(nullptr, std::memory_order_acq_rel); delete next.exchange(c, std::memory_order_acq_rel);
     }
-    std::atomic<uint32_t> gen{0};
-    std::atomic<int> count{0}; std::atomic<float> hz[MOST] = {}, db[MOST] = {}, q[MOST] = {}, trim{0.f};
-    uint32_t seen = 0; double sr = 0, fade = 0, step = 0; int64_t still = 0; Chain cur, old;   // the device's thread only
+    static constexpr int PIECE = 256;
+    std::mutex m; RoomSet want; double built = 0; std::atomic<double> builtRate{0}, lead{0}; std::atomic<bool> works{false}; std::atomic<Chain*> next{nullptr}, trash{nullptr};
+    Chain *cur = nullptr, *old = nullptr, none; double fade = 0, step = 0; int64_t still = 0; float tmp[CHANNELS][PIECE] = {};   // the device's thread only
 };
 
 struct RoomSweep {
-    // the command thread; the streams are open. inCh: the input channel to listen to (-1 = the first)
-    void arm(double outRate, double inRate, int inCh, double level) {
-        disarm();
-        top = std::min(room::topHz(outRate), room::topHz(inRate)); iRate = inRate; ch = std::max(0, inCh);
-        sound = room::sweep(outRate, level, top); heard.assign((size_t)((room::kSweep + room::kTail) * inRate), 0.f);
-        oPos = iPos = 0; finished = false; run.store(true);
+    // the command thread; the streams are open. inCh: the input channel to listen to
+    void arm(double outRate, double inRate, int inCh, double level, room::Plan p, bool withCorrection) {
+        disarm(); through = withCorrection; plan = p; plan.top = std::min(room::topHz(outRate), room::topHz(inRate)); iRate = inRate; ch = std::max(0, inCh); sound.clear();
+        for (int k = 0; k < plan.speakers; k++) sound.push_back(plan.sound(outRate, k, level));
+        heard.assign((size_t)(plan.length() * inRate), 0.f); oPos = 0; iPos = 0; finished = false; run.store(true);
     }
     void disarm() { run.store(false); while (busyOut.load() || busyIn.load()) std::this_thread::yield(); }
     bool on() const { return run.load(std::memory_order_relaxed); }
+    bool corrected() const { return through.load(std::memory_order_relaxed); }
     bool done() const { return finished.load(std::memory_order_acquire); }
-    room::Spot measure() const { return iPos ? room::measure(heard, iRate, top) : room::Spot{}; }   // after disarm()
-    float peak() const { float m = 0; for (float v : heard) m = std::max(m, std::fabs(v)); return m; }
+    size_t have() const { return iPos.load(std::memory_order_acquire); }   // so much of data() is there, also while it runs
+    const float* data() const { return heard.data(); }
+    double rate() const { return iRate; }
+    const room::Plan& what() const { return plan; }
+    room::Spot measure() const { return have() ? room::measure(heard, iRate, plan) : room::Spot{}; }   // after disarm()
 
-    void out(float* L, float* R, int n) {   // the output's thread: only the sweep sounds, once the input runs
+    void out(float* const* x, int channels, int n) {   // the output's thread: only the sweep sounds, once the input runs
         if (!on()) return;
         busyOut.store(true);
-        if (run.load()) for (int i = 0; i < n; i++) L[i] = R[i] = live.load(std::memory_order_relaxed) && oPos < sound.size() ? sound[oPos++] : 0.f;
+        if (run.load()) {
+            const size_t len = live.load(std::memory_order_relaxed) && !sound.empty() ? sound[0].size() : 0;
+            for (int i = 0; i < n; i++) { const bool more = oPos < len; for (int c = 0; c < channels; c++) x[c][i] = more && (sound.size() == 1 || (size_t)c < sound.size()) ? sound[sound.size() == 1 ? 0 : (size_t)c][oPos] : 0.f; oPos += more; }
+        }
         busyOut.store(false);
     }
     void in(const float* const* x, int channels, int n) {   // the input's thread
+        if (listens.load(std::memory_order_relaxed) && channels > 0) {
+            const float* a = x[std::min(std::max(0, listenCh.load(std::memory_order_relaxed)), channels - 1)]; float p = peak.load(std::memory_order_relaxed), s = power.load(std::memory_order_relaxed);
+            for (int i = 0; i < n; i++) p = std::max(p, std::fabs(a[i])), s += (a[i] * a[i] - s) * 0.0002f;
+            peak.store(p, std::memory_order_relaxed); power.store(s, std::memory_order_relaxed);
+        }
         if (!on()) return;
         busyIn.store(true);
         if (run.load()) {
             live.store(true);
-            const float* a = channels > 0 ? x[std::min(ch, channels - 1)] : nullptr;
-            for (int i = 0; a && i < n && iPos < heard.size(); i++) heard[iPos++] = a[i];
-            if (iPos >= heard.size()) { live.store(false); finished.store(true, std::memory_order_release); }
+            const float* a = channels > 0 ? x[std::min(ch, channels - 1)] : nullptr; size_t at = iPos.load(std::memory_order_relaxed);
+            for (int i = 0; a && i < n && at < heard.size(); i++) heard[at++] = a[i];
+            iPos.store(at, std::memory_order_release);
+            if (at >= heard.size()) { live.store(false); finished.store(true, std::memory_order_release); }
         }
         busyIn.store(false);
     }
 
 private:
-    std::atomic<bool> run{false}, busyOut{false}, busyIn{false}, live{false}, finished{false};
-    double iRate = 48000, top = 20000; int ch = 0; size_t oPos = 0, iPos = 0;
-    std::vector<float> sound, heard;
+    std::atomic<bool> run{false}, busyOut{false}, busyIn{false}, live{false}, finished{false}, through{false};
+    double iRate = 48000; room::Plan plan; int ch = 0; size_t oPos = 0; std::atomic<size_t> iPos{0};
+    std::vector<std::vector<float>> sound; std::vector<float> heard;
 public:
-    std::atomic<bool> cancel{false}, working{false};
+    std::atomic<bool> cancel{false}, working{false}, listens{false}, waited{false}; std::atomic<int> listenCh{0}; std::atomic<float> peak{0}, power{0};
 };
 
 }  // namespace np

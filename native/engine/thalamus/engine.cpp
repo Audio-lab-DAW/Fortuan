@@ -1044,6 +1044,6 @@ double heardBeat(long long ns) {
 }
 void latencyRefresh() {
     const DeviceInfo d = E.dev ? deviceInfo(E.dev) : DeviceInfo();
-    E.outLat = (double)(d.latency + d.safetyOffset + d.streamLatency + d.buffer) + NPK.leadFrames();
+    E.outLat = (double)(d.latency + d.safetyOffset + d.streamLatency + d.buffer) + NPK.leadFrames() + NPQ.leadFrames();
 }
 }  // namespace thal
