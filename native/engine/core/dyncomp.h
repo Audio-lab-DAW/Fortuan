@@ -63,6 +63,7 @@ public:
     void setRatio(double v) { parameters_[kParamRatio] = clampF((float)v, 1, 20); }
     void setAttack(double v) { parameters_[kParamAttack] = clampF((float)v, 0, 1); }
     void setRelease(double v) { parameters_[kParamRelease] = clampF((float)v, 0, 1); }
+    void setPreDelay(double sec) { pre_delay_ = (float)sec; }   // the sound's wait behind the detector: Chromium's 6 ms, or none
     float reduction() const { return parameters_[kParamReduction]; }
     int latencyFrames() const { return (int)last_pre_delay_frames_; }
 
@@ -88,7 +89,7 @@ public:
         const float d = release_frames * kDBase;
         const float e = release_frames * kEBase;
 
-        SetPreDelayTime(kPreDelay);
+        SetPreDelayTime(pre_delay_);
 
         const float* src[2] = {src0, src1 ? src1 : src0};
         const float* kin[2] = {key0 ? key0 : src[0], key0 ? (key1 ? key1 : key0) : src[1]};
@@ -162,6 +163,7 @@ public:
         for (auto& b : pre_delay_buffers_) std::fill(b.begin(), b.end(), 0.f);
         pre_delay_read_index_ = 0;
         pre_delay_write_index_ = kDefaultPreDelayFrames;
+        last_pre_delay_frames_ = kDefaultPreDelayFrames;
         db_max_attack_compression_diff_ = -1;
         div_left_ = 0;
     }
@@ -170,6 +172,7 @@ private:
     static constexpr float kPiOverTwoFloat = 3.14159265358979323846f / 2.0f;   // std::numbers::pi_v<float> / 2.0f
     static constexpr float kMeteringReleaseTimeConstant = 0.325f;
     static constexpr float kPreDelay = 0.006f;
+    float pre_delay_ = kPreDelay;
     static constexpr float kReleaseZone1 = 0.09f;
     static constexpr float kReleaseZone2 = 0.16f;
     static constexpr float kReleaseZone3 = 0.42f;

@@ -1,5 +1,5 @@
 // The dynamics family of the web engine's worklets, ported statement by statement (task NB-N3a):
-//   limit -> 'al-limit' (class Lim), gate -> 'al-gate' (Gate), trans -> 'al-trans' (Trn), deess -> 'al-deess' (Dss)
+//   limit -> 'al-limit' (class Lim), gate -> 'al-gate' (Gate), deess -> 'al-deess' (Dss)
 // Source: WLSRC in index.html (v0.229). Rules: every JavaScript number is a double here, every Float32Array
 // is float, the order of operations is the JavaScript order, no fused multiply-add (-ffp-contract=off).
 // Meter fields are kept because they are state the interface reads (the engine keeps all state).
@@ -298,44 +298,6 @@ struct Gate : Processor {
     bool runsOnSilence() const override { return keyL != nullptr; }
     std::vector<std::pair<std::string, double>> meters() const override { return {{"lv", lastLv}, {"g", lastG}, {"open", lastOpen}}; }
     void flushTiny() override { z(lv); z(g); z(hold); z(hp[0]); z(hp[1]); z(lp[0]); z(lp[1]); z(c); z(mg); z(ml); z(mo); }
-};
-
-// ---------- transient shaper ----------
-struct Trn : Processor {
-    double sr;
-    double f = 0, s = 0, g = 1, c = 0, mg = 1, mx = 0, fl = 0;
-    KGlide kgO;   // task NB knob glides: Out
-    explicit Trn(RenderContext& ctx) : sr(ctx.sampleRate) {}
-    void process(const float* L, const float* R, float* oL, float* oR, int n) override {
-        const double sp = js::max(.2, p.orNum("speed", 1)), A = p.orNum("attack", 0) / 100, S = p.orNum("sustain", 0) / 100,
-                     goT = dB(p.orNum("out", 0)),   // task NB knob glides
-                     fa = 1 - js::exp(-1 / (.0008 * sr / sp)), fr = 1 - js::exp(-1 / (.02 * sr / sp)),
-                     sa = 1 - js::exp(-1 / (.012 * sr / sp)), sr2 = 1 - js::exp(-1 / (.14 * sr / sp)),
-                     gc = 1 - js::exp(-1 / (.0006 * sr));
-        kgO.rate(sr);
-        for (int i = 0; i < n; i++) {
-            const double go = kgO.step(goT);
-            const double a = js::max(js::abs(L[i]), js::abs(R[i]));
-            f += (a > f ? fa : fr) * (a - f);
-            s += (a > s ? sa : sr2) * (a - s);
-            const double df = lg(f) - lg(s);
-            // (the worklet also works out an unused 'gate' value here; it has no effect)
-            double tg = 0;
-            if (df > 0) tg = A * df * .9; else tg = S * (-df) * .5;
-            if (s < 1e-4) tg = 0;
-            tg = js::max(-18, js::min(18, tg));
-            const double t2 = dB(tg);
-            g += (t2 - g) * gc;
-            oL[i] = f32((double)L[i] * g * go); oR[i] = f32((double)R[i] * g * go);
-            if (g < mg) mg = g;
-            if (g > mx) mx = g;
-        }
-        c += n;
-        if (c >= 512) { c = 0; lastLo = mg; lastHi = mx; mg = 1; mx = 1; }
-    }
-    double lastLo = 1, lastHi = 1;
-    std::vector<std::pair<std::string, double>> meters() const override { return {{"f", f}, {"s", s}, {"g", g}, {"lo", lastLo}, {"hi", lastHi}}; }
-    void flushTiny() override { z(f); z(s); z(g); z(c); z(mg); z(mx); z(fl); }
 };
 
 // ---------- de-esser ----------

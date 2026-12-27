@@ -16,7 +16,7 @@
 #include <string>
 #include <vector>
 #include "convolver.h"
-#include "dev_shape.h"
+#include "grid_device.h"
 #include "params.h"
 #include "../../dsp/al_dsp_base.h"
 
