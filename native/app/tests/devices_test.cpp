@@ -2329,9 +2329,11 @@ int main(int argc, char** argv) {
           le.s["mode"] = "One"; le.s["sync"] = "Free"; le.v["time"] = 400; le.v["rep"] = 60;
           auto sec = [&](float x) { const double u = (x - 12) / (box.width() - 24); return u * u * 4; };
           const double t1 = sec(has(et, le, "time")->x), t2 = sec(has(et, le, "swing")->x);
-          le.v["lean"] = 40;
+          le.v["lean"] = 40; le.s["leanw"] = "row";
           const double by = sec(has(et, le, "time")->x) - t1;
           check(by > .01 && std::fabs(sec(has(et, le, "swing")->x) - t2 - by) < 1e-3 && std::fabs(by - .1 * 60 / picTempo()) < 1e-3, "Echo Tape: Lean moves the first and the second echo by the same time");
+          le.s["leanw"] = "each";
+          check(std::fabs(sec(has(et, le, "time")->x) - t1 - by) < 1e-3 && std::fabs(sec(has(et, le, "swing")->x) - t2 - 2 * by) < 1e-3, "Echo Tape: Lean, each further: the second echo moves twice as far as the first");
         }
         for (const char* type : {"delay", "tdelay"}) {
           const DeviceDef& sd = *Catalog::get().fx(type);

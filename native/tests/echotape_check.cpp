@@ -313,16 +313,20 @@ int main(int argc, char** argv) {
         }
         check("19 sync in the page's lower case: echo where expected (worst, samples)", worst <= 1, worst);
     }
-    if (on(20)) {   // 20. Lean moves every echo by the same time: 120 BPM, 40 % = 50 ms
+    if (on(20)) {   // 20. Lean (leanw row) moves every echo by the same time: 120 BPM, 40 % = 50 ms
         struct C { const char* js; std::initializer_list<double> ms; } cs[] = {
-            {R"("mode":"One","time":200,"rep":60,"lean":40)", {250, 450, 650}}, {R"("mode":"One","time":200,"rep":60,"lean":-40)", {150, 350, 550}},
-            {R"("mode":"One","time":200,"rep":60,"lean":-40,"swing":60)", {150, 390, 550}}, {R"("mode":"One","time":200,"rep":60,"lean":40,"swing":-60)", {250, 410, 650}}};
+            {R"("mode":"One","time":200,"rep":60,"leanw":"row","lean":40)", {250, 450, 650}}, {R"("mode":"One","time":200,"rep":60,"leanw":"row","lean":-40)", {150, 350, 550}},
+            {R"("mode":"One","time":200,"rep":60,"leanw":"row","lean":-40,"swing":60)", {150, 390, 550}}, {R"("mode":"One","time":200,"rep":60,"leanw":"row","lean":40,"swing":-60)", {250, 410, 650}}};
         double w = 0;
         for (auto& k : cs) { Rig r(std::string("{") + OPEN + "," + k.js + "}"); auto L = zeros(0.9); click(L, 0); r.run(L, L, oL, oR); w = std::max(w, echoesAt(oL, k.ms, 24)); }
         check("20 Lean: the echoes keep their distance (worst, ms)", w < 0.05, w);
-        Rig b(std::string("{") + OPEN + R"(,"mode":"Bounce","time":300,"timeR":200,"rep":70,"spread":100,"lean":-40})"); auto L = zeros(1.2); L[0] = 1; b.run(L, L, oL, oR);
+        Rig b(std::string("{") + OPEN + R"(,"mode":"Bounce","time":300,"timeR":200,"rep":70,"spread":100,"leanw":"row","lean":-40})"); auto L = zeros(1.2); L[0] = 1; b.run(L, L, oL, oR);
         const double wb = std::max(echoesAt(oL, {250, 750}, 0), echoesAt(oR, {450, 950}, 0));
         check("20 Bounce, Lean -50 ms: L 250 750, R 450 950 (worst, ms)", wb < 0.05, wb);
+        // without leanw (every song and preset before it) the time between echoes changes, as it always did
+        Rig e(std::string("{") + OPEN + R"(,"mode":"One","time":200,"rep":60,"lean":40})"); auto E = zeros(0.9); click(E, 0); e.run(E, E, oL, oR);
+        const double we = echoesAt(oL, {250, 500, 750}, 24);
+        check("20 Lean in an older song: each echo leans further (worst, ms)", we < 0.05, we);
     }
     if (on(21)) {   // 21. the colour: cl cm ch the same on every echo, el em eh more with every trip
         auto level = [&](const std::string& js, double hz, int echo) {

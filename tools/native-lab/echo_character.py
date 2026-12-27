@@ -2,7 +2,7 @@
 """The dials of 27 Dec 2026 for the echoes, put into native/app/devices/catalog.json:
 
   etape           nine more machines and three more kinds of warmth; the colour: Low, Mid and High of every echo, what each trip
-                  round the loop adds to them, and where the three bands sit
+                  round the loop adds to them, and where the three bands sit; whether Lean moves each echo further or all alike
   delay, tdelay   Swing and Lean (native/engine/core/echo_groove.h)
 
 At their defaults the new dials do nothing, and every preset gets them there, so all presets sound as before. Presets of its own
@@ -30,6 +30,7 @@ DIALS = {
               dial('cfl', 'Low from', 60, 800, 200, 'Hz', 1), dial('cfm', 'Mid at', 200, 6000, 1000, 'Hz', 1), dial('cfh', 'High from', 1500, 14000, 4000, 'Hz', 1)],
 }
 OPTIONS = {('etape', 'mach'): ['Oil', 'Ensemble', 'Drum', 'Portable', 'Phone', 'Radio', 'Press', 'Burnt', 'Rack'], ('etape', 'wtype'): ['Press', 'Burn', 'Bits']}
+CHOICES = {'etape': [{'chk': False, 'k': 'leanw', 'l': 'Lean moves', 'o': [['each', 'Each further'], ['row', 'All alike']]}]}   # the first is what songs before it have
 DESC = {'etape': 'Tape and analogue echo: sixteen machines, five ways of working, one of them with eight heads on one loop.'}
 GOOD = {}   # type: [(id, name, what differs from a new device)]
 
@@ -47,6 +48,11 @@ def main():
                 d['p'].append(q)
             for p in d['presets']:
                 p['v'].setdefault(q['k'], q['s'][2])
+        for q in CHOICES.get(t, []):
+            if not any(x['k'] == q['k'] for x in d['sel']):
+                d['sel'].append(q)
+            for p in d['presets']:
+                p['v'].setdefault(q['k'], q['o'][0][0])
         for s in d['sel']:
             for o in OPTIONS.get((t, s['k']), []):
                 if [o, o] not in s['o']:
@@ -54,7 +60,7 @@ def main():
         have = {p['id'] for p in d['presets']}
         for i, name, v in GOOD.get(t, []):
             if i not in have:
-                d['presets'].append({'id': i, 'name': name, 'v': {**{q['k']: q['s'][2] for q in d['p']}, **v}})
+                d['presets'].append({'id': i, 'name': name, 'v': {**{q['k']: q['s'][2] for q in d['p']}, **{q['k']: q['o'][0][0] for q in CHOICES.get(t, [])}, **v}})
     out = json.dumps(cat, separators=(',', ':'), ensure_ascii=False)
     print('nothing to change' if out == text else 'would change it' if check else 'changed')
     if out != text and not check:

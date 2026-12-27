@@ -8,7 +8,7 @@
 //   rep    Repeats 0..120 %  blend 0..100 %  warm 0..100 %  wtype '' (the machine's) | 'Tape' | 'Tube' | 'Clip' | 'Pump' | 'Press' | 'Burn' | 'Bits'
 //   lheat, oheat 0..100 %    drag 0..100 %   drate 0.1..12 Hz  dshape 'Sine' | 'Triangle' | 'Square' | 'Walk' | 'Hold'
 //   dlink -100..100 %        lowc 20..1000 Hz  highc 1000..20000 Hz  tone -6..6 dB  fade 0..100 %
-//   swing -100..100 %        lean -100..100 %  spread 0..200 %  offset 0..25 ms  pulse -100..100 %  unlock 0/1
+//   swing -100..100 %        lean -100..100 %, leanw 'each' (or none) | 'row'  spread 0..200 %  offset 0..25 ms  pulse -100..100 %  unlock 0/1
 //   smear, ssize 0..100 %    splace 'After' | 'Loop'  xfeed 0..100 %  xbias -100..100 %  duck 0..100 %  duckr 50..1000 ms
 //   glide 5..1500 ms (0 or missing: the machine's)  age 0..100 %  drive -12..18 dB  level -24..12 dB
 //   pat [[step, level %], ...] (step in 1/64 notes, up to 16 taps)  patlen 1..8 beats  patshape 'Flat' | 'Decay' | 'Rise' |
@@ -28,9 +28,9 @@
 // already odd (left) and even (right): the right line is read s later, the left s earlier with the input s later. Pattern
 // moves every second tap by Swing x its gap / 3 and accents odd and even taps; taps glide to new places (no clicks).
 //
-// Lean moves the whole row of echoes by the same time, however many there are: later by a line before the loop (preIn), earlier
-// by a shorter first read whose feedback waits as much longer (preFb). (Until 27 Dec 2026 it changed the time between echoes, so
-// every echo drifted further from the beat than the one before.)
+// Lean, leanw 'each': the time between echoes changes, so each echo leans further than the one before (what every song and preset
+// before 27 Dec 2026 has, and what a song without leanw gets). 'row': the whole row moves by the same time: later by a line before the loop (preIn), earlier
+// by a shorter first read whose feedback waits as much longer (preFb).
 //
 // Signal flow (research 2 and 6.1): input -> Drive in -> sum with the feedback -> loop saturator (2x oversampled,
 // the machine's or Warmth type's curve) -> delay line -> read (cubic, Drag wobble, Lean, Offset; time changes glide
@@ -259,6 +259,8 @@ struct EchoTape : Processor {
 
     // Sync as the page writes it ('free' when the Time knob is turned, like the other delays) or capitalised: one form
     std::string syncStr() const { std::string s = str("sync", "Note"); if (!s.empty()) s[0] = (char)std::toupper((unsigned char)s[0]); return s; }
+    bool leanRow() const { return str("leanw", "each") == "row"; }
+    double leanSecs() const { return clampd(p.nnNum("lean", 0), -100, 100) / 100 * 0.25 * 60.0 / std::max(20.0, double(c.bpm)); }   // a quarter of a beat at full
     double secsFor(int side) const {
         const std::string sy = syncStr();
         double s;
@@ -268,6 +270,7 @@ struct EchoTape : Processor {
             if (sy == "Dotted") b *= 1.5; else if (sy == "Triplet") b *= 2.0 / 3;
             s = b * 60.0 / std::max(20.0, double(c.bpm));
         }
+        if (!leanRow()) s += leanSecs();
         if (p.truthy("unlock")) s *= side ? 1.0127 : 1.0063;   // tiny irregular offsets: repeats stop lining up
         return clampd(s, 0.0015, 4.0);
     }
@@ -308,9 +311,9 @@ struct EchoTape : Processor {
             const double sh = swingT * std::min(tgt[0], tgt[1]) / 3;
             tgt[0] = std::max(lo, tgt[0] - std::max(sh, 0.0)); tgt[1] = std::max(lo, tgt[1] + sh); wantIn[0] = std::max(sh, 0.0); wantFb[0] = std::max(-sh, 0.0);
         }
-        // Lean: all echoes later (+) or earlier (-) by the same time, a quarter of a beat at full
-        if (mode == One || mode == Two || mode == Bounce) {
-            const double by = clampd(p.nnNum("lean", 0), -100, 100) / 100 * 0.25 * 60.0 / std::max(20.0, double(c.bpm)) * sr;
+        // Lean of the whole row: all echoes later (+) or earlier (-) by the same time
+        if (leanRow() && (mode == One || mode == Two || mode == Bounce)) {
+            const double by = leanSecs() * sr;
             for (int k = 0; k < (mode == Bounce ? 1 : 2); k++) {
                 if (by > 0) wantIn[k] += by;
                 else if (by < 0) { const double e = std::min(-by, tgt[k] - lo); tgt[k] -= e; wantFb[k] += e; }

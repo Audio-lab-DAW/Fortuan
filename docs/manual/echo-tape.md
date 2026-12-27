@@ -12,7 +12,7 @@ Echo Tape is a tape and analogue echo effect. Instead of repeating a sound clean
 - In **Eight heads** the line in the middle is one loop of tape with eight heads on it. Drag a head sideways for its place and up or down for its level; double-click it to lift it off the tape or put it back. The small ring at a head is its tone (up is thinner, down is darker) and its side (left, right). **Loop length** says how long the loop is, up to 8 beats. **Comes round** says what is recorded again: the whole loop, or only what the heads play. The preset group **Eight heads** has six to start from.
 - **Empty the loop** silences what is still going round, useful when Repeats stands above 100 %.
 - The tab **Colour** has three bands. **Low, Mid, High** set the tone of every echo; **per trip** is what each trip round the loop adds, so the echoes get thinner, darker or brighter one after the other. The thin curve in the picture (the fourth echo) shows it. A band that would grow for ever is held: the other two go down instead.
-- **Lean** moves the whole row of echoes by the same time, however long it is. (Until 27 Dec 2026 each echo leaned further than the one before.)
+- **Lean** has two ways (**Lean moves**). **Each further**: every echo leans further than the one before, as it always did. **All alike**: the whole row of echoes moves by the same time, however long it is.
 - Controls of the other modes are pale: they do nothing in this one.
 - The rest of this guide was written for the old web app; what it says about the panel can look different here.
 

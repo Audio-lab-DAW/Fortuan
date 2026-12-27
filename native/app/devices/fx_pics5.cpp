@@ -70,7 +70,7 @@ struct TapeBox {
   static constexpr double kMax = 4;  // seconds
   float L, R, T, B, mid, fT, fB;
   bool two, bounce, pattern, heads, free;  // heads: eight heads, on the same axis as a pattern
-  double beat, tL, tR, lean = 0, rep, swing, blend, first, up, down, spread, len;
+  double beat, tL, tR, lean = 0, each = 0, rep, swing, blend, first, up, down, spread, len;
   std::vector<TapeEcho> e;
   std::vector<double> tone, sided;   // eight heads: the tone and the side of each, -1 to 1
   std::vector<double> shape, late;  // Pattern: what the shape makes of a tap's level, and how far Swing moves it
@@ -90,7 +90,10 @@ struct TapeBox {
     auto secs = [&](double ms, const std::string& n) { return clampd((free ? clampd(ms, 1.5, 3000) / 1000 : tapeBeats(n) * mul * beat), .0015, 4); };
     tL = secs(v("time", 350), note);
     tR = two || bounce ? secs(v("timeR", v("time", 350)), noteR) : tL + clampd(v("offset", 8), 0, 25) / 1000 * std::min(1., v("spread", 80) / 50);
-    if (!pattern) lean = std::max(.0015 - tL, clampd(v("lean", 0), -100, 100) / 100 * .25 * beat);  // all echoes later or earlier by the same time
+    if (!pattern) {  // Lean: every echo by the same time (lean), or the time between them (each), so they drift further one by one
+      const double by = std::max(.0015 - std::min(tL, tR), clampd(v("lean", 0), -100, 100) / 100 * .25 * beat);
+      if (v.text("leanw", "each") == "row") lean = by; else { each = by; tL += by; tR += by; }
+    }
     rep = clampd(v("rep", 35), 0, 120) / 100;
     swing = clampd(v("swing", 0), -100, 100) / 100;
     blend = clampd(v("blend", 25), 0, 100) / 100;
@@ -184,7 +187,7 @@ struct TapeBox {
   double hz(float px) const { return 20 * std::pow(1000., clampd((px - L) / (R - L), 0, 1)); }
   std::string says(bool right) const {
     const std::string n = right ? noteR : note;
-    return free ? msText(right ? tR : tL) : n + (kind == "dotted" ? " dotted" : kind == "triplet" ? " triplet" : "");
+    return free ? msText((right ? tR : tL) - each) : n + (kind == "dotted" ? " dotted" : kind == "triplet" ? " triplet" : "");
   }
 };
 
@@ -386,21 +389,21 @@ void tapeHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
     };
     // the first echo is the time, the second its strength against the first
     o.push_back(handle("time", E.x(E.tL + E.lean), E.mid - E.high(E.up), col, "Time " + E.says(false), {"time", "c:note"},
-                       [E, at](DeviceState& s, SkPoint p, SkPoint) { at(s, E.t(p.x()) - E.lean, "time", "note"); }));
+                       [E, at](DeviceState& s, SkPoint p, SkPoint) { at(s, E.t(p.x()) - E.lean - E.each, "time", "note"); }));
     const double sh = E.swing * (E.bounce ? std::min(E.tL, E.tR) : E.tL) / 3, plain = (E.bounce ? E.tL + E.tR : 2 * E.tL) + E.lean, second = plain + sh;
     const float x2 = E.x(std::min(TapeBox::kMax, second));
     const float y2 = E.high(E.rep * E.down);
     if (E.bounce) {  // on the right side: its place is the right side's time
       o.push_back(handle("rep", x2, E.mid + y2, col, "Repeats " + pct(E.rep * 100) + " \xC2\xB7 " + E.says(true), {"rep", "timeR", "c:noteR"}, [E, at, sh](DeviceState& s, SkPoint p, SkPoint m) {
         s.v["rep"] = clampd(E.level(p.y() - E.mid) / E.down * 100, 0, 120);
-        if (std::fabs(m.x()) > 3) at(s, E.t(p.x()) - E.tL - sh - E.lean, "timeR", "noteR");
+        if (std::fabs(m.x()) > 3) at(s, E.t(p.x()) - E.tL - sh - E.lean - E.each, "timeR", "noteR");
       }));
     } else {
       o.push_back(handle("rep", x2, E.mid - y2, col, "Repeats " + pct(E.rep * 100), {"rep"},
                          [E](DeviceState& s, SkPoint p, SkPoint) { s.v["rep"] = clampd(E.level(E.mid - p.y()) / E.down * 100, 0, 120); }));
       if (E.two)
         o.push_back(handle("timeR", E.x(E.tR + E.lean), E.mid + E.high(E.up), col, "Time right " + E.says(true), {"timeR", "c:noteR"},
-                           [E, at](DeviceState& s, SkPoint p, SkPoint) { at(s, E.t(p.x()) - E.lean, "timeR", "noteR"); }));
+                           [E, at](DeviceState& s, SkPoint p, SkPoint) { at(s, E.t(p.x()) - E.lean - E.each, "timeR", "noteR"); }));
     }
     PicHandle sw = handle("swing", x2, E.mid, kAmber, fmt("Swing %+.0f %%", E.swing * 100), {"swing"},
                           [E, plain, base = E.bounce ? std::min(E.tL, E.tR) : E.tL](DeviceState& s, SkPoint p, SkPoint) {
