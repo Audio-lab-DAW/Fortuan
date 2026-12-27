@@ -24,7 +24,7 @@ namespace {
 constexpr float kKnob = 4.5f;        // half a handle: 9 points
 constexpr float kDash = 6, kGap = 5;  // the walking line
 constexpr float kSideKnob = 24;      // a lower box has no handle at its sides
-constexpr float kSideSpots = 52;     // and a lower one no diamonds there: between the square ones is the marquee's own edge
+constexpr float kSideSpots = 38;     // and a lower one no diamonds there. Up to 52 the handles fill a side: the marquee is sized by the ends of its band
 constexpr float kEdgeLit = 3;        // the marquee's edge that a press takes
 constexpr float kUnderBand = 20;     // the box stands this far under the marquee's top: its corners stay clear of the band
 constexpr double kFine = 0.1;       // Shift: this much of the way
@@ -861,16 +861,16 @@ void RangeBox::ghost(SkCanvas* c) const {
   }
 }
 
-void RangeBox::draw(SkCanvas* c, const Ctx& x) {
+void RangeBox::draw(SkCanvas* c, const Ctx& x, bool knobsOnly) {
   Rest R;
   if (fPart) R = fRest;
   else if (!rest(R) || !(fOn || R.lane) || R.r.width() < 24) return;
-  if (const SkRect n = band(fS->rangeRect()); !n.isEmpty())  // the ends of the band: grips for the marquee alone
+  if (const SkRect n = band(fS->rangeRect()); !n.isEmpty() && !knobsOnly)  // the ends of the band: grips for the marquee alone
     for (float gx : {n.left(), n.right() - 7}) {
       c->drawRect(SkRect::MakeXYWH(gx, n.top(), 7, 15), fillP(mix(x.th.accent, SK_ColorWHITE, 0.25f)));
       c->drawRect(SkRect::MakeXYWH(gx + 3, n.top() + 4, 1, 7), fillP(mix(x.th.accent, SK_ColorBLACK, 0.45f)));
     }
-  ghost(c);
+  if (!knobsOnly) ghost(c);
   SkPoint q[4];
   corners(q);
   const SkColor dark = 0xff14171c;  // colour: Photoshop's dark handle with a white edge reads on any clip and in any theme
@@ -878,8 +878,8 @@ void RangeBox::draw(SkCanvas* c, const Ctx& x) {
   under.setAntiAlias(true);
   line.setAntiAlias(true);
   const SkPath box = SkPath::Polygon({q, 4}, true);
-  c->drawPath(box, under);
-  c->drawPath(box, line);
+  if (!knobsOnly) c->drawPath(box, under);
+  if (!knobsOnly) c->drawPath(box, line);
   auto knob = [&](SkPoint at, int g) {
     const SkRect r = SkRect::MakeLTRB(at.x() - kKnob, at.y() - kKnob, at.x() + kKnob, at.y() + kKnob);
     c->drawRect(r, fillP(fPart == g && !fDiamond ? x.th.accent : dark));
@@ -887,7 +887,7 @@ void RangeBox::draw(SkCanvas* c, const Ctx& x) {
     edge.setAntiAlias(true);
     c->drawRect(r.makeInset(0.6f, 0.6f), edge);
   };
-  if (fPick.on() && !fPart && fS->song()->value().sameNode(fPickAt)) {  // what the Lasso took is lit
+  if (!knobsOnly && fPick.on() && !fPart && fS->song()->value().sameNode(fPickAt)) {  // what the Lasso took is lit
     const song::Song* S = fS->song();
     SkPaint lit = lineP(SK_ColorWHITE, 1.5f);
     lit.setAntiAlias(true);
@@ -972,11 +972,12 @@ void RangeBox::paintOverlay(SkCanvas* c, const Ctx& x) {
   for (const SkPath& p : walls()) c->drawPath(p, dashed(bright, 2, ph));  // blue on blue: the marquee
   if (fEdge && fS->range.on() && fEdgeOf < (int)fS->more.size()) {
     const SkRect r = fS->rangeRect(fEdgeOf < 0 ? fS->range : fS->more[(size_t)fEdgeOf]);
-    const SkPaint lit = fillP(mix(x.th.accent, SK_ColorWHITE, 0.8f));
+    const SkPaint lit = fillP(mix(x.th.accent, SK_ColorWHITE, 0.7f));
     if (fEdge & 2) c->drawRect(SkRect::MakeLTRB(r.left(), r.top(), r.left() + kEdgeLit, r.bottom()), lit);
     if (fEdge & 4) c->drawRect(SkRect::MakeLTRB(r.right() - kEdgeLit, r.top(), r.right(), r.bottom()), lit);
     if (fEdge & 8) c->drawRect(SkRect::MakeLTRB(r.left(), r.top(), r.right(), r.top() + kEdgeLit), lit);
     if (fEdge & 16) c->drawRect(SkRect::MakeLTRB(r.left(), r.bottom() - kEdgeLit, r.right(), r.bottom()), lit);
+    if (fEdgeOf < 0 && !fPart && shown()) draw(c, x, true);  // the handles stay over it
   }
   // the selection: white, with a dark hairline on both sides, so it is seen on any clip
   const SkRect b = fS->timeline()->pickRect();

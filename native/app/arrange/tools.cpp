@@ -209,6 +209,10 @@ bool ArrTimeline::toolDown(const PointerEvent& e, SkPoint p, const ArrHit& h, bo
       fStretchSel = fS->sel.count(id) > 0;
       groupOpen(id);
       fG = p.x() < r.centerX() ? G::FadeIn : G::FadeOut;
+      {  // drawn from nothing: the fade ends where the hand is, less the way from a fade's end to its dot
+        const double dot = kFadeDot / fS->fV.ppb;
+        fB0 = fG == G::FadeIn ? c.start + c.fi + dot : c.start + c.len - c.fo - dot;
+      }
       return true;
     }
     default: return true;

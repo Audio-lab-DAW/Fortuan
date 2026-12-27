@@ -822,7 +822,8 @@ On which side of the tracks it stands: "The Map on any side".
   With thin rows (`collapsed`) or without the clips tracks have no height to change, so there a corner is its left or right side.
 - Its numbers are constants at the top of map_box.cpp, one a choice: `kLine`, `kLineRest`, `kLineHot`, `kLit`, `kOutsideDark`, `kInsideLift`,
   `kOffFoot`, `kGripW` / `kGripH` / `kGripMinW` / `kGripMinH`, and for the playhead `kPlayW`, `kPlayLitW`, `kPlayGap`, `kPlayNear`.
-- It never lies on the picture's own outer lines: `kOffFoot` above the lowest one, `ArrOverview::kFootPad` before the right end.
+- Under the last track the way to the picture's foot stands for the Master row (`mapY`, `contentY`), so the lower side follows the hand all the way.
+- It never lies on the picture's own outer lines: `kOffFoot` above the lowest one (in a column one point more, `offFoot`), `ArrOverview::kFootPad` before the right end.
 - The minutes' numbers are drawn over it, each on a small ground (`kNumberGround`, map_song.cpp), so no line goes through a number.
 - The playhead leaves the box's upper and lower line whole (a gap of `kPlayGap`), and on one of its sides it takes the accent colour.
 
@@ -850,7 +851,7 @@ Ilja, 27 Dec 2026: "intuitive and easy to use everything". The rule for two thin
 |---|---|---|
 | Playhead over a clip | ends, corners, fade dots, crossfade and warp marks: the clip. Its body, empty ground, other tracks: the playhead | `ArrTimeline::aimAt` |
 | Playhead over the loop | the loop's row: its ends and band. Under it: the playhead. The ends reach at most a third into the loop | `ArrRuler::takes`, `LoopHand::edgeAt` |
-| Marquee with handles | the drawn handles stretch what is in it. The rest of the edge sizes the marquee | `RangeBox::part` |
+| Marquee with handles | the drawn handles stretch what is in it. The rest of the edge sizes the marquee; at least 3 points stay free between two handles. At the sides of a box lower than 52 points they fill it, there the ends of the blue band size it; lower than 24 no handle stands at the sides | `RangeBox::part` |
 | Marquee's edge over a clip's end | the nearer line. On one line: the marquee 3 points around it, the clip's end further in, and its corners and dots | `ArrTimeline::clipFirst` |
 | Two clips that touch | the clip the pointer is in; 2 points beside a clip count on empty ground only | `ArrTimeline::hitAt` |
 | Fade dots of a short clip | each on its own side of the middle between the two fades; no room for both (27 points, on low clips 44): neither | `ArrTimeline::fadeDots` |
