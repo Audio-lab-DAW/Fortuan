@@ -639,7 +639,7 @@ void whole(const std::string& out) {
     a.app->arrangement()->selTrack = 0;
     a.dock()->setTrack(0);
     a.settle(.3);
-    const std::string first = text(a.track(0).get("inst"));  // what was tried on it above stays
+    const std::string first = fm::json::toText(a.track(0).get("inst"));  // what was tried on it above stays
     a.dock()->beginChange("inst");
     a.settle(.3);
     a.press("Presets");
@@ -648,7 +648,7 @@ void whole(const std::string& out) {
     check(dev::deviceType(a.track(0).get("inst")) == sw.def->type, "Change: one click swaps in " + sw.sub + ", " + sw.name);
     { KeyEvent k; k.key = Key::Escape; k.down = true; a.app->key(k); }
     a.settle(.3);
-    check(text(a.track(0).get("inst")) == first && !a.dock()->browserOpen(), "Escape brings the old one back");
+    check(fm::json::toText(a.track(0).get("inst")) == first && !a.dock()->browserOpen(), "Escape brings the old one back");
     a.dock()->openBrowser(true);
     a.B()->showTab(BrowserDrawer::Tagged, 6);
     a.settle(.3);
