@@ -34,6 +34,7 @@ class Web {
   void openSong(const std::string& path);
   System& s;
   bool fThere = false, fRuns = false, fOpen = false, fSmall = false, fPlaying = false, fLive = false, fPaused = false, fWaits = false;
+  int fGets = -1;                       // per cent of Firefox that is here while it is fetched, else -1
   std::string fDir, fDown;
   std::vector<std::string> fSeen;       // what lies in Downloads already
   std::unique_ptr<FolderWatch> fState, fFiles;

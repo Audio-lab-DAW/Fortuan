@@ -115,6 +115,7 @@ void Web::tool(const std::string& what) { runTool({systemTool("web"), what}, fal
 void Web::press() {
   if (!fThere) return;
   if (fLive) { s.app.ui().notify("Web is off while Live is on", 0); return; }
+  if (fGets >= 0) return;  // it is on its way
   if (!fRuns) {
     // the web's sound is made at the card's own rate, so nothing has to be converted
     const int rate = al::WebIn::get().cardRate.load();
@@ -138,6 +139,16 @@ void Web::readState() {  // "open", "away", "none", and "small" while the small 
   std::ifstream f(fDir + "/state");
   std::string word, small;
   f >> word >> small;
+  const int gets = word == "get" ? std::atoi(small.c_str()) : -1;
+  if (gets >= 0 && (fGets < 0 || gets / 10 != fGets / 10))
+    s.app.ui().notify("web get", gets >= 100 ? "Opening Firefox" : "Getting Firefox from Mozilla: " + std::to_string(gets) + " %", 0, {}, 0);
+  if (gets < 0 && fGets >= 0) s.app.ui().dropNote("web get");
+  fGets = gets;
+  if (word == "failed") {
+    std::string why;
+    std::getline(f, why);
+    s.app.ui().notify("web get", "No Firefox yet. " + small + why, 2, {{"Try again", [this] { press(); }}, {"Close", [] {}}}, 30);
+  }
   fOpen = word == "open";
   fSmall = small == "small";
   fRuns = fOpen || fSmall || word == "away";

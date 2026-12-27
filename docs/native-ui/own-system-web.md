@@ -1,12 +1,12 @@
 # Fortuan OS: the web
 
-Ilja's pick, 27 Dec 2026: Firefox, already in the image, opened by a Web button, as a window on top of Fortuan that moves,
+Ilja's pick, 27 Dec 2026: Firefox, opened by a Web button, as a window on top of Fortuan that moves,
 resizes, goes away and fills the screen like a window on a Mac. The small video is only the picture; what controls it comes
 with the pointer. It floats by itself when the window is put away while something plays, and its X stops it.
 
 | Part | Where |
 |---|---|
-| Firefox, unchanged and the newest | `tools/own-system/web-firefox.sh` fetches Mozilla's own package while the image is built and checks its signature |
+| Firefox, unchanged and the newest | `fortuan-system/web-get` fetches Mozilla's own package on the first press and checks its signature. Not in the image |
 | Start, show, close, pause | `fortuan-system/web`, run as the user service `fortuan-web.service` |
 | Look of the window and the small video | `usr/share/fortuan-web/profile`: `userChrome.css`, `user.js`. Firefox's own settings; nothing in it is changed |
 | Round corners, state for the button | `programs/fortuan-web-window.c` |
@@ -26,8 +26,12 @@ with the pointer. It floats by itself when the window is put away while somethin
   screen there as a maximized window without a frame. There is no compositor: corners are cut hard, without a shadow.
 - **Downloads.** Sounds go to Samples, songs to Songs, a zip with sounds becomes a folder in Samples. A plug-in is added
   only after a card asked. The rest stays in Downloads.
-- **Mozilla's rules.** Its build may be passed on only free, unchanged and in the newest version. So: no pin, no change in
-  Firefox's own folder, and Firefox's own first question (terms, data) stays for the user to answer.
+- **Mozilla's rules** ([distribution policy](https://www.mozilla.org/en-US/foundation/trademarks/distribution-policy/)). Passing
+  on Firefox with another first page or look needs Mozilla's written consent. So the image holds none: the first press fetches it
+  from Mozilla into the home folder, and only our settings come with Fortuan OS. Never put Firefox, or its logo, into the image.
+  No change in Firefox's own folder, and its first question (terms, data) stays for the user to answer.
+- **Newer versions.** A minute after it started the web looks if there is a newer one, once a day; the next start takes it. Never
+  back to an older one.
 - **Not known yet:** how it runs on the real MacBook (video by the graphics card, trackpad, sharp text at its size).
 
 Check: `test/start_test.py ... --only web`, and `fortuan_native_os_test`.

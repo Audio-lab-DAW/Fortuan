@@ -321,6 +321,18 @@ void web(Rig& r) {
   check(button().x() > 0, "the Web button stands in the top bar");
   check(fs::is_fifo(r.base / "user/fortuan-web/sound"), "the pipe for the web's sound is there before the web is");
   r.png("web-1-off");
+  // the first time Firefox has to be fetched (web-get writes how far it is)
+  auto state = [&](const std::string& t) { put(r.base / "user/fortuan-web/new", t + "\n"); fs::rename(r.base / "user/fortuan-web/new", r.base / "user/fortuan-web/state"); };
+  state("get 42");
+  check(r.says("Getting Firefox from Mozilla: 42 %"), "the first time it says how far it is");
+  r.click(button());
+  r.settle(.3);
+  check(asked().empty(), "a press meanwhile asks for nothing twice");
+  state("failed No connection. Is Wi-Fi on?");
+  check(r.says("No Firefox yet. No connection. Is Wi-Fi on?") && !r.find("Getting Firefox", true), "why it did not come");
+  r.png("web-0-failed");
+  state("none");
+  r.settle(.3);
   r.click(button());
   check(r.until([&] { return A->webOpen; }) && asked() == "open\n", "a click opens the web, and the button lights up");
   check(got(r.base / "user/fortuan-web/rate").size() > 3, "it is told how fast the sound card runs");

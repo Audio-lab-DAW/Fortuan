@@ -1,20 +1,24 @@
 #!/bin/bash
 # The web on Fortuan OS: Firefox, unchanged, as a window on top of Fortuan. It runs as a service of its own (fortuan-web.service),
 # below everything that makes sound. docs/native-ui/own-system-web.md
-#   web open            the Web button: starts it, brings it to the front, or puts it away
+#   web open            the Web button: starts it (the first time it fetches Firefox), brings it to the front, or puts it away
 #   web show            starts it, or brings it to the front
 #   web close           ends it (Live does this)
 #   web pause | resume  the video, while the song plays; resume only starts what pause stopped
 #   web run             what the service runs
 set -u
 L=/usr/lib/fortuan-system; T=/usr/share/fortuan-web
+F=$HOME/.local/share/fortuan-firefox   # Firefox, fetched from Mozilla by web-get; "next" is a newer one that waits for a start
 D=${XDG_RUNTIME_DIR:?}/fortuan-web
 PLAYER=org.mpris.MediaPlayer2
 players() { busctl --user --no-legend --no-pager list 2>/dev/null | sed -n "s/^\($PLAYER\.firefox[^ ]*\) .*/\1/p"; }
 playing() { busctl --user get-property "$1" /org/mpris/MediaPlayer2 $PLAYER.Player PlaybackStatus 2>/dev/null; }
 player() { busctl --user call "$1" /org/mpris/MediaPlayer2 $PLAYER.Player "$2" > /dev/null 2>&1; }
 runs() { systemctl --user -q is-active fortuan-web.service; }
-start() { systemctl --user reset-failed fortuan-web.service 2>/dev/null; systemctl --user start --no-block fortuan-web.service; }
+start() {
+  [ -x "$F/now/firefox" ] || [ -x "$F/next/firefox" ] || { nice -n 15 "$L/web-get" say; [ -x "$F/next/firefox" ]; } || return 1   # the first press fetches it
+  systemctl --user reset-failed fortuan-web.service 2>/dev/null; systemctl --user start --no-block fortuan-web.service
+}
 
 case ${1:-} in
 open) if runs; then "$L/fortuan-web-window" toggle; else start; fi ;;
@@ -27,6 +31,9 @@ resume)
   exit 0 ;;
 run)
   mkdir -p "$D"; rm -f "$D/state" "$D/paused"
+  [ ! -x "$F/next/firefox" ] || { rm -rf "$F/now"; mv "$F/next" "$F/now"; }
+  # once a day, a while after the start: is there a newer one? The next start takes it
+  [ -n "$(find "$F/looked" -mmin -1200 2>/dev/null)" ] || { sleep 60; exec nice -n 15 "$L/web-get"; } &
   P=$HOME/.local/share/fortuan-web; mkdir -p "$P/chrome" "$HOME/Downloads"
   cp "$T/profile/user.js" "$P/user.js"; cp "$T/profile/chrome/userChrome.css" "$P/chrome/userChrome.css"
   # Its sound: an outlet of its own that never touches a sound card. Fortuan reads the pipe at the pace of its card and adds
@@ -43,7 +50,7 @@ run)
   export MOZ_ENABLE_WAYLAND=0 MOZ_USE_XINPUT2=1 GTK_THEME=Adwaita:dark MOZ_CRASHREPORTER_DISABLE=1
   # the first time Firefox would open its own page
   [ -e "$P/prefs.js" ] && first= || first=file://$T/learn/index.html
-  firefox --profile "$P" --class fortuan-web --name fortuan-web $first &
+  "$F/now/firefox" --profile "$P" --class fortuan-web --name fortuan-web $first &
   ff=$!
   # Asked to end: as if its red button was pressed, so that it writes down what it has to
   trap '"$L/fortuan-web-window" close; for _ in $(seq 40); do kill -0 $ff 2>/dev/null || break; sleep 0.1; done; kill $ff 2>/dev/null' TERM

@@ -246,12 +246,26 @@ if {'start', 'unplug', 'power'} & set(do):
         m.end()
     if not a.deb: check(loud(m.wav['usb']) > 300, 'the tone came out of the USB sound card', loud(m.wav['usb']))
     if 'unplug' in do and not a.deb: check(loud(m.wav['own']) > 30, "and out of the computer's own sound while it was unplugged", loud(m.wav['own']))
+def mirror(disk, to):
+    """What web-get asks Mozilla's page for, on a disk: the machines have no network. What it fetches is checked there, not here."""
+    at = 'https://packages.mozilla.org/apt/'; shutil.rmtree(to, ignore_errors=True)
+    def get(name):
+        p = f'{to}/{name}'; os.makedirs(os.path.dirname(p), exist_ok=True)
+        subprocess.run(['curl', '-fsSL', '--retry', '4', '--retry-all-errors', '--max-time', '300', at + name, '-o', p], check=True); return p
+    get('repo-signing-key.gpg'); get('dists/mozilla/InRelease')
+    all_ = [dict(l.split(': ', 1) for l in b.splitlines() if ': ' in l and l[0] != ' ') for b in open(get('dists/mozilla/main/binary-amd64/Packages')).read().split('\n\n')]
+    ours = {b['Version']: b['Filename'] for b in all_ if b.get('Package') == 'firefox'}
+    get(ours[subprocess.run(['sort', '-V'], input='\n'.join(ours), text=True, capture_output=True, check=True).stdout.split()[-1]])
+    subprocess.run(['mcopy', '-s', '-i', disk, to, '::/apt'], check=True); shutil.rmtree(to)
+
+
 if 'web' in do:
     clip = f'{out}/clip.img'   # a page with a video and a tone, on a disk of its own
-    with open(clip, 'wb') as f: f.truncate(40 << 20)
+    with open(clip, 'wb') as f: f.truncate(300 << 20)
     subprocess.run(['mkfs.vfat', '-S', str(4096), '-F', '32', clip], check=True, stdout=subprocess.DEVNULL)
     open(f'{out}/web.html', 'w').write('<!DOCTYPE html><title>Tutorial</title><body style="background:#111;margin:0"><video src="web.webm" autoplay loop controls style="width:100%"></video>')
     for x in (f'{out}/web.html', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'web.webm')): subprocess.run(['mcopy', '-i', clip, x, '::/' + os.path.basename(x)], check=True)
+    mirror(clip, f'{out}/apt')
     m = Machine('web', check='fortuan.check=web', inside=[(clip, 'clip')])
     try:
         end = time.time() + 300 * (1 if kvm else 5); said = {}; done = set(); tone = quiet = 0
@@ -269,6 +283,8 @@ if 'web' in do:
     finally:
         m.end(); os.remove(clip)
     seen['web'] = said
+    check(said.get('inside') == 'no', 'there is no Firefox in the image')
+    check(bool(said.get('fetched')), 'the first press fetches it and checks it', said.get('fetched'))
     check(said.get('open') == 'open', 'the Web button opens the web', said.get('open'))
     check(said.get('plays') == 'Playing', 'a video plays', said.get('plays'))
     old = a.deb and said.get('knows') == 'no'

@@ -181,7 +181,7 @@ if grep -q 'fortuan.check=web' /proc/cmdline; then
   [ -z "$t" ] || for _ in $(seq 240); do [ -p $D/sound ] && break; sleep 0.5; done; say pipe "$([ -p $D/sound ] && echo there)"; sleep 5
   # a Fortuan from before the web (the newest package of main can be older than this image) has no pipe and no Web button
   [ -z "$t" ] || say knows "$(grep -qa 'Pause web video while song plays' "$(readlink -f $t)" && echo yes || echo no)"
-  mkdir -p /run/fortuan/clip; mount -o ro "$(lsblk -dnpo NAME,SERIAL | awk '$2 == "clip" { print $1 }')" /run/fortuan/clip; cp /run/fortuan/clip/* /home/fortuan/; chown fortuan: /home/fortuan/web.*
+  mkdir -p /run/fortuan/clip; mount -o ro "$(lsblk -dnpo NAME,SERIAL | awk '$2 == "clip" { print $1 }')" /run/fortuan/clip; cp /run/fortuan/clip/web.* /home/fortuan/; chown fortuan: /home/fortuan/web.*
   # nobody is there to press Continue in Firefox's first question, or Play
   jq '.policies += {"SkipTermsOfUse": true, "Permissions": {"Autoplay": {"Default": "allow-audio-video"}}}' /etc/firefox/policies/policies.json > /run/fortuan/p.json && cat /run/fortuan/p.json > /etc/firefox/policies/policies.json
   if [ -z "$t" ]; then
@@ -194,8 +194,10 @@ while True:
     except BlockingIOError: continue
     if max(map(abs,array.array("f",b[:len(b)//4*4])),default=0)>.05: open("'$D'/heard","w").close()' &
   fi
-  t0=$(cut -d. -f1 /proc/uptime); me $L/web open; r=$(until_state open 240); say open "$r"; out "LOG web: open after $(($(cut -d. -f1 /proc/uptime) - t0)) s"; sleep 3; say learn-ready yes; sleep 6
-  me firefox --profile /home/fortuan/.local/share/fortuan-web file:///home/fortuan/web.html > /dev/null 2>&1 &
+  # The image holds no Firefox: the first press fetches it, here from a copy of Mozilla's own page on the disk
+  say inside "$(find / -xdev -iname 'firefox*' -type f -size +100k 2>/dev/null | head -1 | grep -q . && echo yes || echo no)"
+  t0=$(cut -d. -f1 /proc/uptime); me FORTUAN_FIREFOX_AT=file:///run/fortuan/clip/apt $L/web open; say fetched "$(cat /home/fortuan/.local/share/fortuan-firefox/*/fortuan-version | head -1 | tr -c 'a-zA-Z0-9\n' _)"; r=$(until_state open 240); say open "$r"; out "LOG web: open after $(($(cut -d. -f1 /proc/uptime) - t0)) s"; sleep 3; say learn-ready yes; sleep 6
+  me /home/fortuan/.local/share/fortuan-firefox/now/firefox --profile /home/fortuan/.local/share/fortuan-web file:///home/fortuan/web.html > /dev/null 2>&1 &
   say plays "$(until_video Playing 120)"; sleep 4
   p=$(pgrep -o -f 'firefox.*fortuan-web')
   say after-sound "$(cat /proc/$p/oom_score_adj)_$(ps -o ni= -p $p | tr -d ' ')"
