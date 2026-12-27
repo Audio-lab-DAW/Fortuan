@@ -160,6 +160,7 @@ if {'start', 'unplug', 'power'} & set(do):
         check(r.get('root') == 'overlay' and r.get('system_locked') is True, 'the system part is locked')
         check(r.get('failed') == '', 'no service failed', r.get('failed'))
         check(r.get('awake') is True, 'fortuan-awake runs')
+        check(r.get('pace') == 'active', 'fortuan-pace decides how fast the computer runs', r.get('pace'))
         check(r.get('can_suspend') in ('no', 'na') and r.get('can_hibernate') in ('no', 'na'), 'the computer cannot sleep', f"suspend {r.get('can_suspend')}, hibernate {r.get('can_hibernate')}")
         usb = [c['id'] for c in r.get('cards', []) if c['usb']]
         check(len(usb) == 1 and r.get('default_card') == usb[0], 'the USB sound card is the default', f"{r.get('default_card')} of {[c['id'] for c in r.get('cards', [])]}")
