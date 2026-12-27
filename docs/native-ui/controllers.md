@@ -165,3 +165,16 @@ Brought back from the old app (commit `8264f85b`), with the same timings.
   a bow's pressure ...), one undo step, once per track (`przNo` in the track). None for plug-ins, the piano and drum kits.
 - All notes of a track share one pressure: the hardest pad counts. Pressure is not recorded into clips.
 - Checks: ctl_test, knobs_test, `tools/native-lab/nb_press_check.py` (the engine, played live).
+
+## Mackie Control and HUI, completed (28 Dec 2026)
+Code: `ctl/mackie.*`. Checks: `meterChecks` in ctl_test, surfaces_app_test. Nothing here was tried on a real surface yet.
+- **Meters** on both, with the red light of a Mackie over 0 dB; nothing is sent while the song is stopped.
+- **Assignment buttons:** Track, Send, Pan, Plug-in, EQ, Instrument. The same button again: the next send, or the next 8 knobs. HUI: Send A to E.
+- **Flip** (Mackie): faders and knobs swap. **Name / Value:** levels under the names. **SMPTE / Beats:** the display shows time.
+- **F1 to F8:** a part in Live, else a section of the song; the one that plays is lit. **Read, Write, Touch, Latch:** the automation mode.
+- **Marker** alone adds one; held with Rewind or Fast forward it jumps between them. **Zoom** with left and right. **Scrub:** fine wheel steps.
+- **Solo** with the global light: every solo off. **Global view:** the Mixer.
+- A fader in the hand stays on its track when the bank moves, and the display shows its value while it is touched.
+- X-Touch: displays in the tracks' colours. The first Logic Control's start is answered. Everything is said again 1, 3 and 6 s after the start.
+- `Hub::Desk` is what all surfaces of a desk share: first track, assignment, send, page, flip, levels, clock.
+- Phones and tablets over OSC: [osc.md](osc.md).

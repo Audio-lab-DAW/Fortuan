@@ -31,6 +31,7 @@ class CtlPanel : public ui::Box {
  private:
   void rebuild();
   void devices();
+  void network();
   void templates();
   void links();
   void details(const Mapping& m);

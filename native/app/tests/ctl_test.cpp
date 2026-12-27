@@ -2,6 +2,7 @@
 // MIDI learn, and the Push 1 profile byte for byte (hello, screen lines, pads, buttons, modes, hold menus, arpeggiator,
 // browser, pressure, stepped pulses, brightness, goodbye), plus a picture of the app's Push window.
 //   fortuan_native_ctl_test --out DIR      (exit code 0 = every check passed)
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -396,6 +397,65 @@ int pushAppChecks(const std::string& out);  // push_app_test.cpp
 int pushWindowChecks(const std::string& out);   // push_window_test.cpp
 int learnAppChecks(const std::string& out);  // tests/learn_app_test.cpp
 int surfacesAppChecks(const std::string& out);  // tests/surfaces_app_test.cpp
+int oscAppChecks(const std::string& out);       // tests/osc_app_test.cpp
+
+// Mackie Control and HUI on the made-up song: the level meters, and the motors while faders and knobs are swapped
+void meterChecks(const std::string& out) {
+  std::error_code ec;
+  fs::remove_all(out + "/meters", ec);
+  fs::create_directories(out + "/meters");
+  frame::Prefs P(out + "/meters");
+  Fake model;
+  double now = 10;
+  auto vm = std::make_unique<VirtualMidi>();
+  VirtualMidi& m = *vm;
+  Hub hub(std::move(vm), model, &P, [&] { return now; });
+  auto advance = [&](double dt) {
+    const double end = now + dt;
+    for (int guard = 0; guard < 10000; guard++) {
+      const double due = hub.nextDue();
+      if (due < 0 || due > end) break;
+      now = std::max(now, due);
+      hub.tick();
+    }
+    now = end;
+  };
+  auto got = [&](const std::vector<uint8_t>& b) { return std::any_of(m.sent.begin(), m.sent.end(), [&](auto& s) { return s.b == b; }); };
+  auto count = [&](uint8_t st) { return std::count_if(m.sent.begin(), m.sent.end(), [&](auto& s) { return s.b[0] == st; }); };
+  const std::string X = "X-Touch INT", H = "HUI Mixer";
+  m.plug({"in:x", X, "", true, false}, {"out:x", X, "", false, false});
+  hub.setSurface(X, true);
+  advance(8);
+  check(hub.surfaces("mcu") == 1 && count(0xD0) == 0, "Mackie: no meters while the song is stopped");
+  m.sent.clear();
+  model.play_ = true;
+  hub.appChanged();
+  advance(.2);
+  check(got({0xD0, 0x14}) && got({0xD0, 0x3B}) && count(0xD0) >= 6, "Mackie: a track at -30 dB lights 4 parts of its meter, one at -3 dB 11, and they are said again");
+  model.lv[3] = 1;
+  advance(.2);
+  check(got({0xD0, 0x3E}), "Mackie: over 0 dB the red light goes on");
+  model.lv[3] = -3;
+  advance(2.5);
+  check(got({0xD0, 0x3F}), "Mackie: and off again two seconds later");
+  model.play_ = false;
+  hub.appChanged();
+  advance(.2);
+  m.sent.clear();
+  advance(1);
+  check(m.sent.empty(), "Mackie: stopped, nothing is sent any more");
+  hub.setOn(X, false);
+
+  m.plug({"in:h", H, "", true, false}, {"out:h", H, "", false, false});
+  hub.setSurface(H, true);
+  advance(1);
+  check(hub.surfaces("hui") == 1, "a HUI is on");
+  m.sent.clear();
+  model.play_ = true;
+  hub.appChanged();
+  advance(.2);
+  check(got({0xA0, 1, 4}) && got({0xA0, 1, 0x14}) && count(0xA0) == 8, "HUI: both sides of the meter, only when the level changed");
+}
 int miniPushAppChecks(const std::string& out);
 int midiAppChecks(const std::string& out);  // tests/midi_app_test.cpp
 
@@ -1470,7 +1530,9 @@ int main(int argc, char** argv) {
   gFails += pushAppChecks(out + "/app");
   gFails += pushWindowChecks(out + "/app");
   gFails += learnAppChecks(out + "/app");
+  meterChecks(out);
   gFails += surfacesAppChecks(out + "/app");
+  gFails += oscAppChecks(out + "/app");
   gFails += miniPushAppChecks(out + "/app");
   gFails += midiAppChecks(out + "/app");
   std::printf("%s: %d failed\n", gFails ? "FAILED" : "all passed", gFails);

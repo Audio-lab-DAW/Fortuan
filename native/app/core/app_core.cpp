@@ -851,7 +851,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   }
   // controllers (stage 12): the real MIDI system only in the app itself, never in the gallery tests
   fCtlModel = std::make_unique<ctl::SongModel>(*fArr);
-  fCtl = std::make_unique<ctl::Controllers>(*fFrame, fUi, *fCtlModel, startup ? ctl::makePlatformMidi() : nullptr);
+  fCtl = std::make_unique<ctl::Controllers>(*fFrame, fUi, *fCtlModel, startup ? ctl::makePlatformMidi() : nullptr,
+                                             [this] { fHost.wakeFromThread(); });
   fCtl->livePage = [this] { return makeLiveSetup(*this); };
   fKeys->setHub(&fCtl->hub());
   fCtl->padsShown = [this] { return fKeys && fKeys->visible(); };
@@ -886,6 +887,10 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
       items.push_back({"Remove link to " + ctl::Maps::messageName(*m), [&maps, pid] { maps.unmap(pid); }});
   };
   setDecks(startup ? decks::makeDeckSystem() : nullptr);
+  if (startup) {
+    fCtl->osc().start();
+    if (!fCtl->osc().error().empty()) fUi.notify("OSC is off: " + fCtl->osc().error(), 2);
+  }
   setTouchBar(startup ? tbar::makeStrip() : nullptr);
   fArr->onHeard = [this] { fDevices->invalidate(); };
   fArr->onState = [this] { trainHold(); if (fCtl) fCtl->hub().appChangedSoon(); if (fDecks) fDecks->soon(); };  // the controllers' lights and screens follow the app
@@ -2037,6 +2042,7 @@ void AppCore::engineReady() {
   if (fAi) fAi->jobs.pump();  // the training helper said something
   if (fPics) fPics->pump();
   if (fDecks) fDecks->pump();  // a key of a macro device
+  if (fCtl) fCtl->osc().pump();  // a phone or tablet moved something
   if (fBar) fBar->pump();
   if (fPresets) fPresets->pump();
   if (fSamples) fSamples->sound.pump();  // the words of a search were read

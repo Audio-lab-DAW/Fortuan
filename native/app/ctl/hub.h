@@ -96,7 +96,13 @@ class Hub {
   Templates& templates() { return fTemplates; }
   PushMap& pushMap() { return *fPushMap; }     // what the Push 1's buttons do and how they light
   // where the mixing surfaces and grids stand, shared, so an extender stays beside its main unit
-  struct Desk { int first = 0; bool plug = false; int grid = 0; } desk;
+  struct Desk {
+    int first = 0, grid = 0;
+    // the mixing surfaces: what the knobs turn ("pan", "send", "plug", "eq", "inst", "track"), which send, which 8 of the knobs
+    std::string knobs = "pan";
+    int send = 0, page = 0;
+    bool flip = false, levels = false, clock = false;  // faders and knobs swapped; levels on the display; time instead of bars
+  } desk;
   int surfaces(const std::string& profile) const;  // how many of a kind are on
   // what a device works as: "" = by its name, "generic", "mcu", "hui", or a grid's kind (ctl/grid.h)
   std::string worksAs(const std::string& name) const;

@@ -485,8 +485,8 @@ void Hub::send(const std::string& outId, const uint8_t* b, size_t n) {
   const double t = now();  // before it goes out: an echo can be back before send() returns
   fMidi->send(outId, b, n);
   if (onMidi)
-    for (auto& d : fDevs)  // the lights and the screen of a pad controller are its picture, not music that goes out
-      if (d->outId == outId && d->s && std::string(d->s->profile()) != "push1" && std::string(d->s->profile()) != "grid") onMidi(true);
+    for (auto& d : fDevs)  // the lights, meters and screen of a surface are its picture, not music that goes out
+      if (d->outId == outId && d->s && std::string(d->s->profile()) == "generic") onMidi(true);
   if (n < 1 || n > 3) return;
   if (fEcho.size() > 4096) {
     for (auto it = fEcho.begin(); it != fEcho.end();) it = t - it->second > 1 ? fEcho.erase(it) : std::next(it);
@@ -662,7 +662,7 @@ void Hub::appChanged() {
 
 void Hub::appChangedSoon() {
   if (fStale >= 0) return;
-  bool any = false;
+  bool any = !appPaint.empty();
   for (auto& d : fDevs) any |= d->s != nullptr;
   if (!any) return;
   fStale = now();
