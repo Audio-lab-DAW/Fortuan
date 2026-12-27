@@ -93,8 +93,8 @@ void Desktops::swipeEnd(double t, bool cancelled) {
   double v = 0;  // desktops a second; fingers that rested before they were lifted have none
   if (!cancelled && fPath.size() > 1 && t - fPath.back().t < 0.06 && fPath.back().t - fPath.front().t > 0.004)
     v = (fPath.back().x - fPath.front().x) / (fPath.back().t - fPath.front().t);
-  const double far = fX - fStart + v * 0.18;  // where it would roll to
-  settle(fStart + (far > 0.5 ? 1 : far < -0.5 ? -1 : 0), v);
+  const double roll = fX - fStart + v * 0.18;  // where it would roll to
+  settle(fStart + (roll > 0.5 ? 1 : roll < -0.5 ? -1 : 0), v);
 }
 
 void Desktops::settle(int to, double v) {

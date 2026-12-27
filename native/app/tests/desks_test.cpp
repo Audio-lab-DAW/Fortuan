@@ -53,9 +53,9 @@ struct TestHost : Host {
 };
 
 constexpr SkColor kWeb = 0xff2060ff;
-struct Pretend final : DeskSystem {  // two programs may fill the screen; one small window stands on a desktop
+struct Pretend final : DeskSystem {  // two programs may fill the screen
   std::vector<uint64_t> full;
-  uint64_t seen = 0, small = 99, homes = 0;
+  uint64_t seen = 0, homes = 0;
   int begins = 0, ends = 0, drawn = 0;
   std::vector<uint64_t> programs() override { return full; }
   uint64_t front() override { return seen; }
