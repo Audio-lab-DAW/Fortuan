@@ -64,7 +64,7 @@ class ClipFx : public std::enable_shared_from_this<ClipFx> {
   ui::View* openStrip(const std::string& clipId);  // Remove silence, for the selected clips when this one is among them
   ui::ArrangeScreen* arr = nullptr;                // where the clips are (set by install)
   SilenceWork* silence = nullptr;                  // its open window
-  ui::View* openBounce(std::vector<std::string> ids, bool consolidate);
+  ui::View* openConsolidate(std::vector<std::string> ids);
   ClipPanel* panel() const { return fPanel; }
   void selectTab(int i);  // the open panel's tab (0 Clip, 1 Fades, 2 Warp, 3 Slices, 4 Clip FX)
   void panelClosed(ClipPanel* p) { if (fPanel == p) fPanel = nullptr; }

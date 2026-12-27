@@ -20,8 +20,6 @@ AudioBar::AudioBar(ArrangeScreen* s) : fS(s) {
   setHidden(true);
 }
 
-void AudioBar::bounces() { fBounceFrom = !fId.empty() && fS->song() ? fS->song()->tracks.size() : 0; }
-
 bool AudioBar::open(const std::string& id) {
   song::Song* S = fS->song();
   int t, c;
@@ -35,7 +33,6 @@ bool AudioBar::open(const std::string& id) {
   else { fS->fV.rowH = fSaved.rowH; fS->fV.scale = fSaved.scale; fS->fV.laneH = fSaved.laneH; }  // every fit starts from the heights from before
   fId = id;
   fTrack = t;
-  fBounceFrom = 0;
   fS->lanesTools = 0;
   fS->warpPicks.clear();
   fS->select({id}, false);
@@ -96,10 +93,6 @@ void AudioBar::sync() {
   song::Song* S = fS->song();
   int t, ci;
   if (!S || !S->findClip(fId, t, ci)) { close(); return; }
-  if (fBounceFrom && S->tracks.size() > fBounceFrom) {  // the bounce is there: go on with it (the original is muted now)
-    fBounceFrom = 0;
-    if (t + 1 < (int)S->tracks.size() && !S->tracks[t + 1].clips.empty() && S->tracks[t].clips[ci].mute) { open(S->tracks[t + 1].clips[0].id); return; }
-  }
   fBusy = true;
   const song::Clip& c = S->tracks[t].clips[ci];
   if (fTrack != t) { fTrack = t; fS->updateRows(); fS->viewChanged(); }

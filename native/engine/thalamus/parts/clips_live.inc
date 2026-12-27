@@ -43,6 +43,7 @@ static std::string clipsRead(BusGraph* g, int k, const JValue& v, const std::str
         SceneOpts o; o.lenient = false; o.sr = g->sr; o.cache = &E.audioCache;
         if (!sceneAudioClips(v["aclips"], g->sr, fpb, dir, o, c.ac, err)) return err.empty() ? "an audio clip could not be read" : err;
         c.hasAc = true;
+        for (auto& a : c.ac) if (a.join) { const BusNode::Joined& o = nd.joined[a.join - 1]; if (o.late > o.dl.cap()) return "a clip that joins behind the effects has no line to wait in"; }
         if (!nd.wasSource && !c.ac.empty()) return "the track had no audio clips (its graph place may differ)";
     }
     else if (nd.inst && c.hasNotes) c.hasAc = true;   // notes alone: the audio clips the track had beside them are gone

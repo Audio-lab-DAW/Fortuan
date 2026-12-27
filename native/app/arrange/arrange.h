@@ -1108,6 +1108,11 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<bool(const std::string& name, const std::string& buf)> sampleToSampler;  // a sound of the song on a new Sampler track
   // joins audio that is not one recording end to end by rendering it, and the rest of `all` in the same undo step (rest/bounce.cpp)
   std::function<bool(const std::vector<std::string>& render, const std::vector<std::string>& all)> glueAudio;
+  // a bounced clip shows its other side: what came first (0) up to its newest audio, -1 = the one that does not show now; Bounce for
+  // this clip; and its options (rest/bounce.cpp)
+  std::function<void(const std::string& clipId, int side)> turnClip;
+  std::function<void(const std::string& clipId)> bounceClip;
+  std::function<void(const std::string& clipId, SkPoint at)> bounceOptions;
   // ---- clip_marks.cpp
   void tieSelection();             // ties the selected clips together, or takes the tie off
   void lockSelection();            // locks them, or unlocks them when all are locked
@@ -2199,6 +2204,7 @@ class ArrTimeline : public View {
   bool fPickBehind = false;                 // with Alt, or on a sound: shown behind the notes instead
   std::string fTabPick;                     // Shift on a clip beside the note window: its tab, on release
   std::set<std::string> fPickedAll;         // the clips that were selected when one of them was pressed: a double-click opens them all
+  std::string fMark;                        // the clip whose two arrows were pressed (turn_mark.h)
   std::string fPick;                        // Shift on another clip while a note editor is open in a clip: a click edits it too
   std::set<std::string> fPickSel;           // the selection from before that press
   std::string fShiftOff;                    // Shift on a selected clip: deselected on release when it did not move

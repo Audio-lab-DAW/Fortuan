@@ -344,7 +344,7 @@ Ilja's picks from 32 designs, 25 Dec 2026. One file draws them all, `native/app/
 | Export window | Cartouche, 32 high (`SignView`) | its tape winds from left to right with the progress |
 | Split into stems | Prism | one colour after the other comes out with the progress; the dish while the model is downloaded |
 | Track header, freezing | Ice crystal, in the picture box as the microphone below | grows with the progress until the track is frozen (`ArrangeScreen::making`) |
-| Track header, bouncing (Bounce, Bounce in place, Consolidate, Join) and the Bounce window | Record press | works until the bounce is there |
+| Track header, bouncing (Bounce, Consolidate, Join) | Record press | works until the bounce is there |
 | Look for plug-ins (Settings, the Plug-ins window, the browser) | Radar | sweeps while it looks |
 | Downloads (a new version, the stem and voice models, the models of Cortex) | Satellite dish | fills up with the download |
 | Assistant | Newton's cradle, beside "thinking…" | swings until the answer is there |

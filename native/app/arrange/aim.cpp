@@ -7,6 +7,7 @@
 #include "arrange/arrange.h"
 #include "rest/clip_lanes.h"
 #include "arrange/notes_mark.h"
+#include "arrange/turn_mark.h"
 #include "arrange/range_box.h"
 #include "core/ui/grab.h"
 
@@ -115,6 +116,7 @@ ArrTimeline::Aim ArrTimeline::aimAt(SkPoint p) const {
   }
   if (a.hit.clip >= 0 && fS->toolShown() == T::Pointer && NoteMarks::has(fS->fSong->tracks[(size_t)a.hit.track].clips[(size_t)a.hit.clip]) &&
       NoteMarks::clipMark(wholeRect(a.hit.track, a.hit.clip)).contains(p.x(), p.y())) return a;  // your note's corner
+  if (a.hit.clip >= 0 && fS->toolShown() == T::Pointer && TurnMark::of(fS->fSong->tracks[(size_t)a.hit.track].clips[(size_t)a.hit.clip], wholeRect(a.hit.track, a.hit.clip)).contains(p.x(), p.y())) return a;  // the two arrows that turn it around
   if (fAim.what == Aim::Clip && parts(fAim.hit))
     for (SkPoint q : round)
       if (ArrHit h = hitAt(q); h.zone == fAim.hit.zone && h.clipId == fAim.hit.clipId && h.marker == fAim.hit.marker) { a.hit = h; return a; }

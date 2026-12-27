@@ -414,13 +414,16 @@ ModeBar::ModeBar(AppCore& app, ArrangeScreen* s, PitchBar* pitch, SliceBar* slic
                        {"Spectrum", "The clip's frequencies: take sounds out, repair, extract"}, {"Silence", "Remove or turn down pauses"}})
     pill(Ic::None, n, false, tp)->onClick = [this, m = (Mode)i++] { open(m, clipId()); };
   sep();
-  pill(Ic::None, "Bounce", false, "Through the track's devices, to a new track")->onClick = [this] {
-    const std::string id = clipId();
-    if (mode() == All) fS->audioBar()->bounces();
-    runEntry(fS, id, "Bounce in place");
-  };
-  PicPill* how = pill(Ic::None, "", true, "Other ways to bounce");
-  how->onClick = [this, how, list] { list(how, bounceMenu()); };
+  for (int k = 0; k < kSides; ++k) {
+    fSides[k] = pill(Ic::None, k ? "Audio" : "Notes", false, k ? "Show bounced audio" : "Show what it was made from. The audio stays behind it");
+    fSides[k]->onClick = [this, k] { if (fS->turnClip) fS->turnClip(clipId(), k ? fFirst + k - 1 : 0); };
+    fSides[k]->setHidden(true);
+  }
+  fSideSep = add<PicSep>();
+  fSideSep->setHidden(true);
+  pill(Ic::None, "Bounce", false, "Makes audio of the clip, as set with the arrow. What it was made from stays behind it")->onClick = [this] { if (fS->bounceClip) fS->bounceClip(clipId()); };
+  PicPill* how = pill(Ic::None, "", true, "How Bounce sounds: with or without effects, with its tail");
+  how->onClick = [this, how] { const SkRect r = how->winRect(); if (fS->bounceOptions) fS->bounceOptions(clipId(), {r.left(), r.bottom() + 4}); };
   PicPill* into = pill(Ic::None, "Turn into", true, "Notes, stems, a Sampler, or a similar sample");
   into->onClick = [this, into, list] { list(into, intoMenu()); };
   PicPill* more = pill(Ic::Dots, "", false, "Everything else for this clip");
@@ -492,30 +495,6 @@ void ModeBar::close() {
 }
 
 // ---- its lists: the entries of the clip's right-click menu, under shorter names
-
-std::vector<MenuItem> ModeBar::bounceMenu() {
-  std::vector<MenuItem> items;
-  const std::string id = clipId();
-  auto item = [&](const char* name, const char* entry) {
-    MenuItem m = entryOf(fS, id, entry);
-    if (m.label.empty()) return;
-    m.label = name;
-    items.push_back(m);
-  };
-  item("Bounce in place", "Bounce in place");
-  item("Clip effects only…", "Bounce in place…");
-  item("Consolidate", "Consolidate");
-  item("Consolidate with options…", "Consolidate…");
-  item("Uncommit clip effects", "Uncommit clip devices");
-  auto fx = clipfx::lastInstalled().lock();
-  if (fx && !fx->model().clip(id).get("cdu").isObj() && !fFxIds.empty()) {
-    MenuItem m;
-    m.label = "Commit clip effects";
-    m.run = [fx, id] { if (!clipfx::commit(fx->model(), id, fx->dir())) fx->model().notify("Nothing to commit on this clip.", 1); };
-    items.push_back(m);
-  }
-  return items;
-}
 
 std::vector<MenuItem> ModeBar::intoMenu() {
   std::vector<MenuItem> items;
@@ -626,8 +605,25 @@ void ModeBar::sync() {
   if (m == All) if (Lanes* L = clipLanes()) L->place();
   // while Silence has the clip in parts, these would only get the first of them
   for (size_t i = Silence + 1; i + 1 < fPills.size(); ++i) fPills[i]->setEnabled(m != Silence);
+  syncSides();
   syncEffects();
   place();
+}
+
+// Notes | Audio on bounced notes, Editable | Bounced on a bounced audio clip; bounced more than once: every audio, the newest last
+void ModeBar::syncSides() {
+  const song::Song::Sides s = fS->song()->sidesOf(clipId());
+  const bool on = s.levels > 1 && mode() != Silence;
+  fFirst = std::max(1, s.levels - (kSides - 1));
+  if (fSideSep->hidden() == on) fSideSep->setHidden(!on);
+  for (int k = 0; k < kSides; ++k) {
+    const int side = k ? fFirst + k - 1 : 0;
+    const bool there = on && side < s.levels;
+    if (fSides[k]->hidden() == there) fSides[k]->setHidden(!there);
+    if (!there) continue;
+    fSides[k]->setText(!k ? (s.notes ? "Notes" : "Editable") : std::string(s.notes ? "Audio" : "Bounced") + (side > 1 ? " " + std::to_string(side) : ""));
+    fSides[k]->setOn(side == s.at);
+  }
 }
 
 // centred right under the clip; the effects that do not fit go into a list
@@ -650,7 +646,7 @@ void ModeBar::place() {
     for (int k = 0; k < kTiles; ++k) if (fTiles[(size_t)k]->hidden() != (k >= fShownTiles)) fTiles[(size_t)k]->setHidden(k >= fShownTiles);
     if (fMore->hidden() != (fShownTiles == n)) fMore->setHidden(fShownTiles == n);
     if (fShownTiles < n) fMore->setText("+" + std::to_string(n - fShownTiles));
-    W = picBarWidth(fPills, fSeps);
+    W = picBarWidth(fPills, fSeps + (fSideSep->hidden() ? 0 : 1));
     if (W <= tl.width() - 8 || !fShownTiles) break;
   }
   const float cx = (std::max(b.left(), 0.f) + std::min(b.right(), tl.width())) / 2;

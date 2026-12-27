@@ -601,7 +601,7 @@ struct Menu {
     for (int b : leaves(*S(), {ti})) anyFrozen |= S()->tracks[b].frozen;
     v.push_back(anyFrozen ? item(t.group ? "Unfreeze its tracks" : "Unfreeze track", on(id, [m = *this](int t) { unfreezeTracks(*m.ap, {t}); }), "Play live and edit again")
                           : item("Freeze track…", on(id, [m = *this](int t) { freezeAsk(*m.ap, {t}); }), "Plays a recording, saves CPU"));
-    MenuItem bo = item("Bounce to audio track", on(id, [m = *this](int t) { bounceTrack(*m.ap, t); }), "With effects, mutes original");
+    MenuItem bo = item("Bounce to new track", on(id, [m = *this](int t) { bounceTrack(*m.ap, t); }), "With effects, mutes original");
     bo.disabled = t.frozen;
     v.push_back(bo);
     v.push_back({"-"});

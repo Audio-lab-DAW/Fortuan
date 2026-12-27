@@ -376,14 +376,6 @@ int main(int argc, char** argv) {
   check(S->tracks[midiT].clips.size() == clips0 + 1, "Record to arrangement: what the launcher played became a clip at the stop");
   R.run("ses.record");
 
-  // ---- MIDI clip bounced onto audio
-  A->select({midi}, false);
-  A->selectTrack(midiT);  // an instrument track: the audio goes on a new track
-  const size_t nt2 = S->tracks.size();
-  R.run("clip.dropToAudio");
-  for (int i = 0; i < 10; ++i) settle(0.05);
-  check(S->tracks.size() == nt2 + 1 && S->tracks.back().kind == "audio", "a MIDI clip bounced to a new audio track");
-
   // ---- the CPU window and stems by group
   R.run("view.cpuPer");
   for (int i = 0; i < 10; ++i) settle(0.05);

@@ -80,6 +80,7 @@ Value devices(Value cd, double k) {
 }
 
 Value stretched(Value c, double k) {
+  c = turnStretched(std::move(c), k, [](Value b, double q) { return stretched(std::move(b), q); });
   c = times(c, {"len", "off", "rgL", "rgO", "fi", "fo"}, k);
   if (c.get("env").isObj()) c = with(c, "env", eachKey(c.get("env"), [k](const Value& l) { return dots(l, k); }));
   if (c.get("envL").isObj())

@@ -91,6 +91,9 @@ struct Clip {
   double rgL = 0;              // the chain's repeat length
   int chain = -1, repI = 0, repN = 0;  // repeats of one rg that touch end to start: which chain of the song (-1 = none), the place in it, how many
   std::string link;            // linked copies share this id (c.link); the arrangement shows a chain mark
+  int join = 0;                // audio that already holds the track's effects (1) or its fader and pan too (2) (song/turn.cpp)
+  double ring = 0;             // a bounce with its tail: the content's length it was made with. It rings on while the clip still ends there
+  bool turns = false, front = false;  // it turns around: there is something behind it or in front of it; front: the audio shows
   bool mute = false, midi = false;
   std::vector<Note> notes;
   int lo = 127, hi = 0;  // the notes' pitch range
@@ -1029,6 +1032,22 @@ class Song {
   std::vector<WarpPt> quantizedWarp(const Clip& c, std::vector<WarpPt> w, double grid, double amount, const Groove* g = nullptr) const;  // g: onto the groove, not onto the straight lines
   void followWarp(fm::Tx& t, const std::string& lead) const;
   bool fWarpEach = false;
+  // ---- a clip that turns around (song/turn.cpp): Bounce keeps what it was made from behind the audio
+  struct Sides { int levels = 1, at = 0; bool notes = false; };  // how many sides it has, from what came first (notes: they are notes) to the newest audio; the one that shows
+  Sides sidesOf(const std::string& clipId) const;
+  struct TurnTo { std::string id; int level = 0; };
+  std::vector<fm::Value> turnGroup(const std::string& clipId) const;  // what turns with it: a repeated clip is one
+  // One undo step. now: the clips that are there after it; anew: the ones whose audio has to be made again (what is behind it was changed)
+  bool turnClips(const std::vector<TurnTo>& list, const char* label, std::vector<std::string>* now = nullptr, std::vector<TurnTo>* anew = nullptr);
+  // a bounce lands in front of what it was made from. from: the clip, or all repeats of a repeated one. snd: 0 without the
+  // track's effects, 1 with them, 2 with fader and pan too. gain: dB that make it as loud as it was
+  struct Turned { std::vector<fm::Value> from; std::string buf; double gain = 0; int snd = 0; bool tail = true; };
+  bool placeTurned(const std::vector<Turned>& list, const char* label, std::vector<std::string>* now = nullptr);
+  std::string turnKey(int track, const std::vector<fm::Value>& clips, int snd) const;
+  bool turnAnywhere(int track) const;  // nothing on this track moves with the song: a clip sounds the same wherever it stands
+  std::vector<fm::Value> turnedBack(const fm::Value& front, bool copy) const;
+  fm::Value turnedFront(int track, const std::vector<fm::Value>& clips) const;
+  fm::Value linkedNow(fm::Value c) const;  // the clip with the content its linked copies have by now (song/links.cpp)
   void shareLinked(fm::Tx& t);  // what an edit changed in a linked clip goes into its copies (song/links.cpp)
   fm::Value trackValue(int track) const;
   static fm::Value notesValue(const std::vector<ENote>& ns, double* end = nullptr);  // sorted, rounded, as setClipNotes writes  // an empty MIDI clip; "" when the track is not an instrument
@@ -1119,8 +1138,8 @@ class Song {
   // group: a group's own devices and level count, its tracks play as they do in the song. fx off (single tracks only): the raw
   // clips or instrument, without the track's effects, level, pan, sends and automation (MIDI devices stay: they make notes).
   // level off (single tracks only): the effects count, the track's own level, pan and sends do not. upTo >= 0: only the
-  // first upTo effects.
-  struct BouncePart { std::vector<std::string> tracks, clips; std::string group; bool fx = true, level = true; int upTo = -1; };
+  // first upTo effects. sends off: what the part sends to the returns is not in its sound.
+  struct BouncePart { std::vector<std::string> tracks, clips; std::string group; bool fx = true, level = true; int upTo = -1; bool sends = true; };
   std::string sceneJsonPart(double sampleRate, const std::string& audioDir, const BouncePart& part) const;
 
   // ---- new audio (stage 16: recordings, imported files). The audio is written into the song file at the next save (FLAC
@@ -1306,6 +1325,10 @@ std::vector<Pt> loopEnvWindow(const std::vector<Pt>& pts, double L, double ph, d
 fm::Value bakeLoopEnv(const fm::Value& clip, double from);          // own-length envelopes written out over the clip; from = beats since the launch point
 std::vector<Pt> loopEnvShape(const std::string& key, const std::string& shape, double L);  // up down tri sine gate flat
 fm::Value ptsValue(const std::vector<Pt>& pts);
+// what an edit of a clip that turns around has to say to its other side (song/turn.cpp)
+fm::Value turnCropped(fm::Value clip, double beats);  // its recording lost this much at the start, its offset too
+fm::Value turnDropped(fm::Value clip);                // it plays something else now: there is no other side to it
+fm::Value turnStretched(fm::Value clip, double k, const std::function<fm::Value(fm::Value, double)>& stretched);
 // cut `loc` beats after its start, where it stands in the song (the tempo changes: see cutClip)
 void cutClipBy(const fm::Value& c, double loc, fm::Value& a, fm::Value& b, const TempoMap& tempo);
 // ---- cuts through a repeated clip (song/repeats.cpp): what is before and after one stays a repeated clip, in step with the whole.

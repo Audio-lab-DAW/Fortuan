@@ -63,6 +63,7 @@ struct FrzTake {
 };
 struct AClip { long at = 0, off = 0, len = 0; float gain = 1; std::shared_ptr<const std::vector<float>> L, R;
     std::string src;   // task ARA stage 2: the sound file's name (an ARA audio source's id)
+    int join = 0;      // where it joins the track: before the devices (0), behind them (1), behind the fader and the pan (2): a bounce that has them in its sound
     std::string id;    // task ARA: the clip's id in the song ("id" in the scene), for ARA selection and notes; may be empty
     std::shared_ptr<ClipEnv> env;   // task NB 1.25: the clip's envelopes (mix/clip_env.h), null when none drawn
     long fi = 0, fo = 0; float ki = 1, ko = 1;   // task NB, clip fades: lengths in frames, curve exponents (the page's fadeK)
@@ -106,6 +107,12 @@ struct BusNode {
     std::string instSig; std::shared_ptr<const JValue> src;   // src: the scene's node
     ChainMade made; bool instKept = false, lanesKept = false, wasSource = false, planSource = false; int instLat = 0;   // kept: a stand-in, the playing one takes its place in the swap
     const JValue& instCfg() const { static const JValue none; return src ? (*src)["inst"] : none; }
+    // audio clips that already hold the track's effects (AClip::join 1: they join in front of the slot joinAt, the track's own
+    // Width and place in the room) or its fader and pan too (2: behind them; a muted track still mutes them). Each waits as
+    // long as the track's own sound is late there; rest: frames until its line is empty
+    struct Joined { DelayRing dl; int late = 0, rest = 0; float dcL = 0, dcR = 0; int dcK = 0; bool used = false; } joined[2];
+    size_t joinAt = (size_t)-1;
+    void joinsSeen() { for (int j = 0; j < 2; j++) { joined[j].used = false; for (auto& c : aclips) if (c.join == j + 1) joined[j].used = true; } }
     int delay = 0;                           // delay compensation in samples
     DelayRing dl;                            // its line
     // delay compensation for look-ahead devices (planDelays()): a source track waits `head` frames before its devices when a key it
@@ -738,7 +745,7 @@ struct BusGraph {
             if (n.userDelay < 0) n.userDelay = n.delay;
             const int d = std::max(0, n.userDelay + std::min(top, D[i]) + std::max(0, n.nudge)), h = std::min(top, H[i]);
             if (d != n.delay || h != n.head) moved[i] = 1;
-            n.delay = d; n.head = h; n.ownLat = L[i]; if (n.stand) n.stand->late = latUpTo(n, n.stand->at);
+            n.delay = d; n.head = h; n.ownLat = L[i]; n.joined[0].late = n.head + latUpTo(n, n.joinAt); n.joined[1].late = n.head + L[i] + n.delay; if (n.stand) n.stand->late = latUpTo(n, n.stand->at);
             n.playedDelay = source ? std::min(n.delay, std::max(0, n.nudge - std::max(0, nudgeLead))) : n.delay;   // task NB H29
             for (size_t q = 0; q < n.in.size(); q++) if (n.in[q].late != eIn[i][q]) { n.in[q].late = eIn[i][q]; moved[i] = 1; }
             n.keyLines.resize(n.keys.size());
@@ -752,6 +759,7 @@ struct BusGraph {
         for (auto& c : masterIn) f(c.dl, c.late);
         for (auto& n : nodes) {
             f(n.dl, n.delay); f(n.headDl, n.head); f(n.clipDl, n.instLat);
+            for (auto& j : n.joined) if (j.used || j.dl.cap()) f(j.dl, j.late);
             for (auto& c : n.in) f(c.dl, c.late);
             for (auto& k : n.keyLines) { f(k.dl, k.late); if (k.dl.cap() && k.L.size() != (size_t)quantum) { k.L.assign(quantum, 0.f); k.R.assign(quantum, 0.f); } }
         }
@@ -817,10 +825,11 @@ struct BusGraph {
     // track's own song in it, and at a seam the notes: those before the seam at their frames, then the ones still sounding end,
     // exactly there. Keys held by hand, tails, delays and every device go on. Nothing is allocated. ----
     // the recordings that go on over the edge at place P: their sum just before it
-    static void acrossEdge(const BusNode& n, long P, float& l, float& r) {
+    static void acrossEdge(const BusNode& n, long P, float& l, float& r, int join = 0) {
         l = r = 0;
+        if (n.hasSrc && join) return;
         if (n.hasSrc) { const size_t k = (size_t)(P - 1); if (P > 0 && k < n.srcL.size()) { l = n.srcL[k]; r = n.srcMono ? l : k < n.srcR.size() ? n.srcR[k] : 0.f; } return; }
-        for (const AClip& c : n.aclips) { if (c.at >= P || c.at + c.len <= P) continue;
+        for (const AClip& c : n.aclips) { if (c.join != join || c.at >= P || c.at + c.len <= P) continue;
             const long k = c.off + (P - 1 - c.at); if (k < 0 || k >= (long)c.L->size()) continue; const float g = c.level(P - 1 - c.at); l += (*c.L)[(size_t)k] * g; r += (*c.R)[(size_t)k] * g; }
     }
     // old: the place the track came to (PART_LOST: nowhere), n: the seam's frame in this quantum, to: its place from there on.
@@ -829,6 +838,8 @@ struct BusGraph {
         const bool lost = old == BusNode::PART_LOST; const long end = lost ? 0 : old + n; const int Q = quantum;
         float al = 0, ar = 0, bl, br; if (!lost) acrossEdge(nd, end, al, ar); acrossEdge(nd, to, bl, br);
         nd.dcL = al - bl; nd.dcR = ar - br; nd.dcAt = n; nd.dcK = nd.dcL != 0 || nd.dcR != 0 ? BusNode::CUT_SOFT : 0;
+        for (int j = 0; j < 2; j++) { BusNode::Joined& o = nd.joined[j]; if (!o.used) continue; if (lost) al = ar = 0; else acrossEdge(nd, end, al, ar, j + 1); acrossEdge(nd, to, bl, br, j + 1);
+            o.dcL = al - bl; o.dcR = ar - br; o.dcK = o.dcL != 0 || o.dcR != 0 ? BusNode::CUT_SOFT : 0; }
         nd.cutN = n; nd.cutOld = lost ? LONG_MIN / 4 : old;
         if (!nd.inst) return;
         if (nd.instByp) { nd.notePos = firstAt(nd.notes, to); for (auto& x : nd.nx) x.pos = firstAt(x.notes, to); return; }
@@ -955,7 +966,7 @@ struct BusGraph {
     void seek(size_t frame, long loopEnd = -1, bool rolling = true) { for (auto& n : nodes) jumpNode(n, frame, loopEnd, rolling); }
     void jumpNode(BusNode& n, size_t frame, long loopEnd = -1, bool rolling = true) {   // seekNode, and the note effects as they would stand there
         if (n.frzM) frzJump(n, (long)frame, loopEnd);
-        n.partNext = n.heldPart() ? BusNode::PART_LOST : BusNode::PART_PLACED; n.dcK = 0;
+        n.partNext = n.heldPart() ? BusNode::PART_LOST : BusNode::PART_PLACED; n.dcK = n.joined[0].dcK = n.joined[1].dcK = 0;
         if (lowSay) {
             const int ni = (int)(&n - nodes.data());
             if (loopEnd >= 0) { if (isLow(ni)) { n.lowTo = (long)frame; n.lowFrom = loopEnd; n.lowTail = loopEnd - (long)frame > n.lowShift; return; } }   // the end of the pass is still to come
@@ -1061,7 +1072,7 @@ struct BusGraph {
     }
     // notes/ac: the new lists (taken, the old ones handed back in them); returns how many sounding notes were ended
     static int swapClips(BusNode& n, std::vector<NoteEv>* notes, std::vector<AClip>* ac, long P, int Q, double sr, std::vector<ClipEnv>* cenv = nullptr, long long at = -1, bool rolling = true) {
-        if (ac) n.aclips.swap(*ac);
+        if (ac) { n.aclips.swap(*ac); n.joinsSeen(); }
         if (cenv) n.cenv.swap(*cenv);   // task NB 1.25
         int ended = 0;
         if (notes) {
@@ -1162,11 +1173,11 @@ struct BusGraph {
     }
     // task NB 1.33: a track's audio clips summed into L/R for this quantum (each one where it overlaps it); split out of
     // renderNode so an instrument in Effect mode on an audio track hears the same sound (nbTrackAudio)
-    void nbClips(BusNode& nd, float* L, float* R, int Q, size_t pos) {
+    void nbClips(BusNode& nd, float* L, float* R, int Q, size_t pos, int join = 0) {
         for (int i = 0; i < Q; i++) L[i] = R[i] = 0.f;
         const long p0 = (long)pos, p1 = p0 + Q;
         for (const AClip& c : nd.aclips) {
-            if (c.at >= p1 || c.at + c.len <= p0) continue;
+            if (c.join != join || c.at >= p1 || c.at + c.len <= p0) continue;
             const long a = std::max(p0, c.at), b = std::min(p1, c.at + c.len);
             const std::vector<float>& cl = *c.L; const std::vector<float>& cr = *c.R;
             const bool fd = (c.fi > 0 && a < c.at + c.fi) || (c.fo > 0 && b > c.at + c.len - c.fo);
@@ -1213,6 +1224,21 @@ struct BusGraph {
         if (nd.clipDl.cap()) { nd.clipDl.run(cL, cR, Q, nd.instLat, fadeLen()); nd.clipRest = some ? nd.clipDl.cap() + Q : nd.clipRest - Q; }
         for (int i = 0; i < Q; i++) { L[i] += cL[i]; R[i] += cR[i]; }
     }
+    // the clips that join further on (nd.joined[j]): their sound for this quantum, as late as the track is there; false = nothing
+    bool laterClips(BusNode& nd, int j, float* L, float* R, int Q, size_t pos, bool rest, int late) {
+        BusNode::Joined& o = nd.joined[j];
+        if (!o.used && o.rest <= 0 && o.dcK <= 0) return false;
+        const int n = nd.cutN;
+        if (o.used && !rest) {
+            if (n < 0) nbClips(nd, L, R, Q, pos, j + 1); else { if (n > 0) nbClips(nd, L, R, n, (size_t)nd.cutOld, j + 1); if (n < Q) nbClips(nd, L + n, R + n, Q - n, pos + (size_t)n, j + 1); }
+        } else {
+            for (int i = 0; i < Q; i++) L[i] = R[i] = 0.f;
+            if (o.used && n > 0) nbClips(nd, L, R, n, (size_t)nd.cutOld, j + 1);   // up to where the part stops
+        }
+        for (int i = std::max(0, n); i < Q && o.dcK > 0; i++, o.dcK--) { const float k = (float)o.dcK / BusNode::CUT_SOFT; L[i] += o.dcL * k; R[i] += o.dcR * k; }
+        if (o.dl.cap()) { o.dl.run(L, R, Q, late, fadeLen()); o.rest = o.used ? o.dl.cap() + Q : o.rest - Q; }
+        return true;
+    }
     void nbTrackSound(BusNode& nd, float* L, float* R, int Q, size_t pos) {
         if (nd.hasSrc) { for (int i = 0; i < Q; i++) { size_t k = pos + i; L[i] = k < nd.srcL.size() ? nd.srcL[k] : 0.f; R[i] = nd.srcMono ? L[i] : (k < nd.srcR.size() ? nd.srcR[k] : 0.f); } }
         else nbClips(nd, L, R, Q, pos);
@@ -1232,6 +1258,8 @@ struct BusGraph {
         if (at != (long)pos) songAt(at);
         if (nd.frzM == BusNode::FRZ_ON && !liveOnly) frzRead(nd, (long)pos, L, R, Q);   // the background freeze: the recording in place of the instrument and the devices
         else nodeSound(ni, (size_t)at, w, srcL, srcR, monIn, mono, tc, tc0, tcI, tcD);
+        const bool low = isLow(ni);
+        const bool after = laterClips(nd, 1, w[6], w[7], Q, (size_t)at, liveOnly || nd.lowRest, low ? nd.joined[1].late - nd.head - nd.delay + nd.playedDelay : nd.joined[1].late);
         nd.partOn = false; nd.cutN = -1;
         if (at != (long)pos) songAt((long)pos);
         if (nd.frzM == BusNode::FRZ_WARM) {
@@ -1254,6 +1282,8 @@ struct BusGraph {
         if (nd.dl.cap() && !liveOnly) nd.dl.run(L, R, Q, isLow(ni) ? nd.playedDelay : nd.delay, fadeLen());
         if (measure) measure->pre(ni, L, mono ? L : R, Q);
         if (nd.preUsed) { for (int i = 0; i < Q; i++) { nd.preL[i] = L[i]; nd.preR[i] = mono ? L[i] : R[i]; } }   // task NB 1.24: the pre-fader tap
+        if (nd.preUsed && after) { addInto(w[6], nd.preL.data(), Q); addInto(w[7], nd.preR.data(), Q); }
+        const float open = nd.vol != 0 ? 1.f : 0.f, openWas = first ? open : nd.volNow != 0 ? 1.f : 0.f;
         if (nd.volNow == nd.vol || first) { gainFixed(nd.vol, L, vL, Q); if (!mono) gainFixed(nd.vol, R, vR, Q); }
         else { gainGlide(nd.volNow, nd.vol, L, vL, Q); if (!mono) gainGlide(nd.volNow, nd.vol, R, vR, Q); }
         nd.volNow = nd.vol;
@@ -1280,6 +1310,8 @@ struct BusGraph {
             for (int i = 0; i < Q; i++) { const float k = (float)(i + 1) / Q; nd.oL[i] = tL[i] + (nd.oL[i] - tL[i]) * k; nd.oR[i] = tR[i] + (nd.oR[i] - tR[i]) * k; }
         }
         nd.panNow = nd.pan; nd.panLNow = nd.panL; nd.panRNow = nd.panR;
+        if (after && (open || openWas))   // the clips that hold the fader and the pan already
+            for (int i = 0; i < Q; i++) { const float g = openWas + (open - openWas) * (float)(i + 1) / Q; nd.oL[i] += w[6][i] * g; nd.oR[i] += w[7][i] * g; }
         if (nd.ovsRamp) {   // task OVS: no step where a track's state, frozen at Stop, starts to be rendered again
             nd.ovsRamp = false; const int F = std::min(Q, 64);
             for (int i = 0; i < F; i++) { const float k = (float)i / F; nd.oL[i] *= k; nd.oR[i] *= k; }
@@ -1454,9 +1486,13 @@ struct BusGraph {
             bool on = false; for (size_t k = 0; k < nd.chain->size(); k++) on |= nd.chain->slot(k).on;
             if (on) { nd.chain->stand = &s; nd.chain->standAt = s.at; } else s.mix(L, R, Q, mono);
         }
+        const bool later = laterClips(nd, 0, sL, sR, Q, pos, rest, isLow(ni) ? nd.joined[0].late - nd.head : nd.joined[0].late);   // the clips that hold the effects already
+        auto addLater = [&] { if (mono) { for (int i = 0; i < Q; i++) R[i] = L[i]; mono = false; } addInto(sL, L, Q); addInto(sR, R, Q); };
         if (nd.chain && nd.chain->size()) {
             bool anyOn = false; for (size_t k = 0; k < nd.chain->size(); k++) anyOn |= nd.chain->slot(k).on;
+            if (later && !anyOn) addLater();
             if (anyOn) {
+                if (later) { nd.chain->addL = sL; nd.chain->addR = sR; nd.chain->addAt = nd.joinAt; }
                 if (tc && !nd.slotNs.empty()) {   // task NB costs: each device's time
                     uint64_t* ns = nd.slotNs.data(); const size_t m = nd.slotNs.size();
                     for (size_t k = 0; k < m; k++) ns[k] = 0;
@@ -1465,8 +1501,9 @@ struct BusGraph {
                     for (size_t k = 0; k < m; k++) if (ns[k]) { costAdd(ca.dev[k], ns[k]); tcD += ns[k]; }
                 } else
                 nd.chain->process(L, R, Q, &mono);   // a worklet device gives two channels, the Pro EQ keeps one
+                nd.chain->addL = nd.chain->addR = nullptr;
             }
-        }
+        } else if (later) addLater();
     }
 
     // an export: the nodes nobody can hear are not rendered (a stem's scene holds the whole song with the other tracks at volume 0).

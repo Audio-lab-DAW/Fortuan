@@ -145,6 +145,7 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
         // and fades to its new one, so a look-ahead device added while the song plays makes no gap on the other tracks
         stLine(n.dl, o.dl, n.delay); stLine(n.headDl, o.headDl, n.head);
         if (n.inst && o.inst) { stLine(n.clipDl, o.clipDl, n.instLat); n.clipRest = o.clipRest; }
+        for (int j = 0; j < 2; j++) if (o.joined[j].dl.cap()) { stLine(n.joined[j].dl, o.joined[j].dl, n.joined[j].late); n.joined[j].rest = o.joined[j].rest; }
         for (size_t q = 0; q < n.keys.size(); q++) for (size_t j = 0; j < o.keys.size(); j++)
             if (n.keys[q].first == o.keys[j].first && g->nodes[(size_t)n.keys[q].second].id == old->nodes[(size_t)o.keys[j].second].id) { stLine(n.keyLines[q].dl, o.keyLines[j].dl, n.keyLines[q].late); break; }
         stConns(old, g, o.in, n.in, again);
@@ -182,7 +183,7 @@ static void clipsMove(BusGraph* old, BusGraph* g, const std::vector<uint8_t>& cl
         BusNode& n = g->nodes[(size_t)k];
         if ((o.inst != nullptr) != (n.inst != nullptr) || (!n.inst && o.aclips.empty() != n.aclips.empty())) continue;
         if (c->hasNotes) { n.notes = o.notes; n.cenv = o.cenv; n.notePos = BusGraph::firstAt(n.notes, (long)std::max(0LL, E.playFrame.load())); }
-        if (c->hasAc) n.aclips = o.aclips;
+        if (c->hasAc) { n.aclips = o.aclips; n.joinsSeen(); }
         c->node = k; c->gen = E.gen + 1;
     }
 }

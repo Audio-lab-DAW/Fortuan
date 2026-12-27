@@ -139,6 +139,7 @@ inline bool sceneAudioClips(const JValue& ac, double sr, double fpb, const std::
         AClip a; a.at = std::lround(c["at"].num(0) * fpb); a.off = std::lround(c["off"].num(0) * sr);
         a.len = c["dur"].t == JValue::Number ? std::lround(c["dur"].n * sr) : (long)bf.L->size() - a.off;
         a.gain = (float)c["gain"].num(1); a.L = bf.L; a.R = bf.R; a.src = c["src"].str().empty() ? fe : c["src"].str(); a.id = c["id"].str();
+        a.join = (int)std::max(0.0, std::min(2.0, c["join"].num(0)));   // it holds the track's effects (1) or its fader and pan too (2)
         // task NB, clip fades: "fi"/"fo" in seconds, "ki"/"ko" the curve exponents (1 = straight)
         a.fi = std::max(0L, std::min(a.len, std::lround(c["fi"].num(0) * sr))); a.fo = std::max(0L, std::min(a.len, std::lround(c["fo"].num(0) * sr)));
         a.ki = (float)std::max(0.05, std::min(20.0, c["ki"].num(1))); a.ko = (float)std::max(0.05, std::min(20.0, c["ko"].num(1)));
@@ -563,7 +564,7 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
             for (size_t k = 0; k < b.chain->size(); k++) {
                 if (b.chain->slot(k).type != "vst3") continue;
                 std::vector<AraClip> ac; ac.reserve(b.aclips.size());
-                for (const AClip& c : b.aclips) { AraClip x; x.at = c.at; x.off = c.off; x.len = c.len; x.L = c.L; x.R = c.R; x.src = c.src; x.id = c.id;
+                for (const AClip& c : b.aclips) { if (c.join) continue; AraClip x; x.at = c.at; x.off = c.off; x.len = c.len; x.L = c.L; x.R = c.R; x.src = c.src; x.id = c.id;
                     x.gain = c.gain; x.fi = c.fi; x.fo = c.fo; x.ki = c.ki; x.ko = c.ko; x.si = c.si; x.so = c.so; ac.push_back(x); }
                 std::string line;
                 if (plugHooks().araClips(&b.chain->slot(k).dev->proc(), ac, g.sr, g.ctx.lineBpm(), line)) { b.ara = true; break; }
@@ -633,6 +634,8 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
             else if (opt.skipped) opt.skipped->push_back("recording " + rc["f"].s + " (track " + b.id + "): " + re);
         }
         for (size_t k = 0; k < b.chain->size(); k++) if (b.chain->slot(k).type == "stage") b.staged = true;   // the Stage's room: placed, so its pan rests
+        for (size_t k = 0; k < b.chain->size(); k++) if (b.chain->slot(k).type == "stage" || (k < b.slotIds.size() && b.slotIds[k] == "@own")) { b.joinAt = k; break; }
+        b.joinsSeen();
         g.nodes.push_back(std::move(b));
     }
     const JValue& ins = s["inputs"];

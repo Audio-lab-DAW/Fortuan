@@ -8,6 +8,7 @@
 #include "arrange/arrange.h"
 #include "arrange/range_box.h"
 #include "arrange/notes_mark.h"
+#include "arrange/turn_mark.h"
 #include "arrange/draw_util.h"
 #include "arrange/frame_bars.h"
 #include "arrange/lane_hand.h"
@@ -191,6 +192,9 @@ std::string ArrTimeline::plainHint(SkPoint p) const {
     if (p.y() > bodyTop(r)) return "Double-click: a warp marker here, or takes one away · Drag: move the clip · Right-click: menu";
   }
   if (!added && h.clip >= 0 && NoteMarks::has(S->tracks[h.track].clips[h.clip]) && NoteMarks::clipMark(wholeRect(h.track, h.clip)).contains(p.x(), p.y())) return "Your note · Click: change it";
+  if (!added && h.clip >= 0)
+    if (const song::Clip& k = S->tracks[h.track].clips[h.clip]; TurnMark::of(k, wholeRect(h.track, h.clip)).contains(p.x(), p.y()))
+      return !k.front ? "Click: show audio" : S->sidesOf(k.id).notes ? "Click: show notes behind" : "Click: show editable clip behind";
   if (tool == T::Lasso) return "Drag: a loose shape around notes or automation dots · Space held: move it while you draw";
   if (tool == T::Marquee) return std::string("Drag: marquee, its edges find the hits · Space held: move it · Double-click: whole phrase · Alt: off the grid") + (fS->range.on() ? " · Shift: one more, the others stay" : "");
   if (tool == T::Scissors) return "Drag down over the tracks: cut every clip on the line · Alt: off the grid";

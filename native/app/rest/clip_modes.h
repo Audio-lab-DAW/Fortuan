@@ -133,7 +133,6 @@ class ModeBar : public ui::View {
   void close();
   void sync();  // an editor opened, closed or moved
   void paint(SkCanvas* c, const ui::Ctx& x) override;
-  std::vector<ui::MenuItem> bounceMenu();
   std::vector<ui::MenuItem> intoMenu();
   std::vector<ui::MenuItem> effectMenu(int i);  // of the clip's effect i
   int effects() const { return (int)fFxIds.size(); }
@@ -141,6 +140,7 @@ class ModeBar : public ui::View {
  private:
   void place();
   void syncEffects();
+  void syncSides();
   void editFx(const char* label, const std::function<void(std::vector<clipfx::FxSpec>&)>& f);
   AppCore& fApp;
   ui::ArrangeScreen* fS;
@@ -149,6 +149,10 @@ class ModeBar : public ui::View {
   SpectralBar* fSpectral;
   SilenceBar* fSilence;
   std::vector<ui::PicPill*> fPills, fTiles;  // all of them; the clip's effects
+  static constexpr int kSides = 4;
+  ui::PicPill* fSides[kSides] = {};          // what is behind the clip and its audio, only on a bounced one
+  int fFirst = 0;                            // the side the second of them shows
+  ui::View* fSideSep = nullptr;
   static constexpr int kTiles = 6;
   ui::PicPill *fMore = nullptr;              // the effects that have no room
   std::vector<std::string> fFxIds;

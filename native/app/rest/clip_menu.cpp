@@ -270,6 +270,7 @@ bool cropAudio(AppCore& app, const std::string& id) {
   if (buf.empty()) { app.ui().notify("Could not crop audio: " + err, 3); return false; }
   const bool warped = c->warpOn;
   S->editClip(id, "Crop to clip", [&](Value& v) {
+    v = song::turnCropped(v, off);
     v = with(with(with(v, "buf", Value::str(buf)), "off", Value::num(0)), "dur", Value::num((double)n / a.sr));
     if (warped) {
       std::vector<Value> p;
@@ -810,6 +811,12 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
     m.add("Join " + std::to_string(join.ids.size()) + " clips" + (join.gaps ? " and fill the gaps" : join.tracks > 1 ? ", one on each track" : " into one"), [A] { A->glueSelection(); },
           c.midi ? "One clip from first to last; every note stays where it is" : "One clip from first to last, with silence in the gaps", "=clip.glue");
   }
+  auto bounceEntries = [&] {
+    const std::vector<std::string> all = sel.empty() ? std::vector<std::string>{id} : sel;
+    m.add("Bounce", [ap, all] { bounceClips(*ap, all); }, "Audio in front, what it was made from behind it", "=edit.bounce");
+    m.add("Bounce with options…", [ap, A, id, at = ap->ui().pointerPos()] { A->bounceOptions(id, at); }, "With or without effects, with its tail", "=clip.bounce");
+    if (c.turns) m.add(c.front ? c.midi || S->sidesOf(id).notes ? "Turn back to notes" : "Turn back to editable clip" : "Turn to audio", [ap, all] { turnClipsTo(*ap, all, kTurnOver); }, "Shows its other side", "=clip.turn");
+  };
   auto joinNext = [&] {  // one clip picked
     if (!join.ids.empty()) return;
     bool any = false;
@@ -913,7 +920,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
     int same = 0;
     for (auto& s : sel) { int t; const song::Clip* k = clipOf(S, s, &t); same += k && !k->midi && t == ti; }
     m.add("Consolidate", [ap, sel] { consolidateClips(*ap, sel); }, "The selected clips of the track become one, without the track's devices").disabled = same < 2;
-    m.add("Bounce in place", [ap, sel, id] { bounceInPlace(*ap, sel.empty() ? std::vector<std::string>{id} : sel); }, "New audio with the track's devices, on a track below. The original is muted");
+    bounceEntries();
     m.add("Pitch on clip", [A, id] {
       if (A->toolGesture && !A->editingIn(id)) A->toolGesture(0, id, {}, {}, 0, 1);
     }, "Shows the notes that were sung or played: drag one to retune it");
@@ -958,7 +965,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
         A->edited(true);
       });
     joinNext();
-    m.add("Bounce to audio", [ap, id] { openMidiBounce(*ap, id); }, "Records the clip with its instrument and effects as audio");
+    bounceEntries();
     m.add("Export as MIDI file…", [ap] { ap->frame().cmds.run("project.exportMidi"); }, "", "=project.exportMidi");
     const Value pv = S->clipValue(id).get("pbr");
     const int pbr = pv.isNum() ? (int)pv.num() : 2, to = pbr == 2 ? 7 : pbr == 7 ? 12 : pbr == 12 ? 24 : 2;

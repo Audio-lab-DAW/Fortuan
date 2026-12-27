@@ -7,6 +7,7 @@
 #include "clipfx/pipeline.h"
 #include "clipfx/settings.h"
 #include "edits.h"
+#include "song/song.h"
 
 namespace fn::clipfx {
 using fm::Value;
@@ -61,7 +62,7 @@ Value bounced(const Value& c, const std::string& buf, double start, double len, 
   k = fm::objWith(k, fm::key("len"), N(len));
   k = fm::objWith(k, fm::key("off"), N(0));
   k = fm::objWith(k, fm::key("dur"), N(seconds));
-  for (const char* key : {"cd", "warp", "rg", "rgL", "cdu"}) k = fm::objWithout(k, fm::key(key));
+  for (const char* key : {"cd", "warp", "rg", "rgL", "cdu", "turn", "fwd"}) k = fm::objWithout(k, fm::key(key));
   if (!keepLevel) for (const char* key : {"gain", "fi", "fo", "fic", "foc", "fis", "fos", "env"}) k = fm::objWithout(k, fm::key(key));
   return k;
 }
@@ -121,15 +122,15 @@ bool commit(ClipModel& m, const std::string& id, const std::string& dir) {
   std::string buf = "cmt" + fm::edits::newId(), file = dir + "/" + buf + ".wav";
   if (!m.addAudio(buf, file, x)) return false;
   fm::ObjBuilder u;
-  for (const char* key : {"buf", "dur", "off", "cd", "warp"}) if (c.find(key)) u.set(fm::key(key), c.get(key));
-  return m.setClip(id, {{"cdu", u.build()}, {"buf", Value::str(buf)}, {"dur", N(x.seconds())}, {"off", N(0)}, {"cd", Value()}, {"warp", Value()}}, "Commit clip devices");
+  for (const char* key : {"buf", "dur", "off", "cd", "warp", "turn"}) if (c.find(key)) u.set(fm::key(key), c.get(key));
+  return m.setClip(id, {{"cdu", u.build()}, {"buf", Value::str(buf)}, {"dur", N(x.seconds())}, {"off", N(0)}, {"cd", Value()}, {"warp", Value()}, {"turn", song::turnCropped(c, c.get("off").tag() == Value::Num ? c.get("off").num() : 0).get("turn")}}, "Commit clip devices");
 }
 
 bool uncommit(ClipModel& m, const std::string& id) {
   Value c = m.clip(id), u = c.get("cdu");
   if (!u.isObj()) return false;
   KeyEdits k;
-  for (const char* key : {"buf", "dur", "off", "cd", "warp"}) k.push_back({key, u.get(key)});
+  for (const char* key : {"buf", "dur", "off", "cd", "warp", "turn"}) k.push_back({key, u.get(key)});
   k.push_back({"cdu", Value()});
   return m.setClip(id, k, "Uncommit clip devices");
 }

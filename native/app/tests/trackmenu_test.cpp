@@ -165,12 +165,12 @@ int main(int argc, char** argv) {
       check(k == want.size(), what + ": every entry in the old order" + (k < want.size() ? " (missing or out of place: " + want[k] + ")" : ""));
     };
     order(inst, {S->tracks[inst].name + " · instrument track", "Rename…", "Colour", "Change instrument…", "Add MIDI clip", "Add step sequencer clip here", "Follow chord lane", "Import audio…", "Mute", "Solo", "Analyser of this track",
-                 "Duplicate track", "Freeze track…", "Bounce to audio track", "Add audio track below", "Add instrument track below…", "Export track as MIDI file…", "Groups, returns and sends", "Track controls…", "Archive track", "Delete track…"}, "instrument track");
+                 "Duplicate track", "Freeze track…", "Bounce to new track", "Add audio track below", "Add instrument track below…", "Export track as MIDI file…", "Groups, returns and sends", "Track controls…", "Archive track", "Delete track…"}, "instrument track");
     order(aud, {S->tracks[aud].name + " · audio track", "Rename…", "Colour", "Import audio…", "Add MIDI clip", "Add instrument…", "Record computer audio", "Mute", "Solo", "Analyser of this track", "Duplicate track", "Freeze track…",
-                "Bounce to audio track", "Add audio track below", "Add instrument track below…", "Groups, returns and sends", "Track controls…", "Archive track", "Delete track…"}, "audio track");
-    order(grp, {S->tracks[grp].name + " · group", "Rename…", "Colour", "Import audio…", "Mute", "Solo", "Analyser of this track", "Duplicate track", "Freeze track…", "Bounce to audio track", "Add audio track below",
+                "Bounce to new track", "Add audio track below", "Add instrument track below…", "Groups, returns and sends", "Track controls…", "Archive track", "Delete track…"}, "audio track");
+    order(grp, {S->tracks[grp].name + " · group", "Rename…", "Colour", "Import audio…", "Mute", "Solo", "Analyser of this track", "Duplicate track", "Freeze track…", "Bounce to new track", "Add audio track below",
                 "Add instrument track below…", "Groups, returns and sends", S->tracks[grp].fold ? "Unfold group" : "Fold group", "Ungroup", "Track controls…", "Archive group (with its tracks)", "Delete group (with its tracks)…"}, "group");
-    order(ret, {S->tracks[ret].name + " · return track", "Rename…", "Colour", "Import audio…", "Mute", "Solo", "Analyser of this track", "Duplicate track", "Freeze track…", "Bounce to audio track", "Add audio track below",
+    order(ret, {S->tracks[ret].name + " · return track", "Rename…", "Colour", "Import audio…", "Mute", "Solo", "Analyser of this track", "Duplicate track", "Freeze track…", "Bounce to new track", "Add audio track below",
                 "Add instrument track below…", "Routing", "Add another return", "Track controls…", "Archive track", "Delete track…"}, "return");
     // on the screen: a right-click on a header, and on an empty part of a row
     {
@@ -442,7 +442,7 @@ int main(int argc, char** argv) {
       Song Q;
       check(Q.open(f, err) && Q.tracks[fz].frozen && Q.audio.count(Q.tracks[fz].clips[0].buf), "a frozen track is frozen after opening the file again");
       auto v = menu(fz);
-      check(find(v, "Unfreeze track") && find(v, "Bounce to audio track")->disabled && find(v, "Add MIDI clip")->disabled, "its menu: Unfreeze, no notes, no bounce");
+      check(find(v, "Unfreeze track") && find(v, "Bounce to new track")->disabled && find(v, "Add MIDI clip")->disabled, "its menu: Unfreeze, no notes, no bounce");
     }
     run(fz, "Unfreeze track");
     check(fm::json::toText(S->trackValue(fz)) == wasText, "Unfreeze: exactly the track it was");
@@ -484,7 +484,7 @@ int main(int argc, char** argv) {
       settle();
     }
     n = S->tracks.size();
-    run(fz, "Bounce to audio track");
+    run(fz, "Bounce to new track");
     check(wait([&] { return S->tracks.size() == n + 1; }, 60), "Bounce makes a track");
     settle();
     check(S->tracks[fz].mute && S->tracks[fz + 1].kind == "audio" && S->tracks[fz + 1].name == "Lead one (bounced)" && S->tracks[fz + 1].vol == S->tracks[fz].vol && S->tracks[fz + 1].grp == S->tracks[fz].grp, "under the original, which is muted, at the same level, in the same group");

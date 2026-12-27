@@ -18,14 +18,12 @@ class AudioBar : public View {
   int track() const { return fId.empty() ? -1 : fTrack; }
   float rowH() const { return std::max(24.f, std::round(fRatio * fS->view().rowH * fS->view().scale / fSaved.scale)); }  // the clip's track: keeps its share when the tracks zoom
   double zoom(double f) const;           // zooming out slows down and stops a little beyond the fit
-  void bounces();                        // Bounce in place was pressed: the editor goes on to the new clip
 
  private:
   void fit();
   ArrangeScreen* fS;
   std::string fId;
   int fTrack = -1;
-  size_t fBounceFrom = 0;  // how many tracks there were then
   float fRatio = 1;
   ArrView fSaved;
   bool fBusy = false;

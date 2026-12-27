@@ -160,9 +160,9 @@ void testHandles(Rig& R) {
   R.settle(.3);
   {
     const SkRect r = rect("c3");
-    const SkPoint on{r.left() + 2 * R.A->view().ppb + 1, T::lineY(r) + 1};
+    const SkPoint on{(float)(r.left() + 2 * R.A->view().ppb + 1), T::lineY(r) + 1};
     check(R.A->timeline()->aimAt(on).what == T::Aim::Playhead && R.A->timeline()->aimAt(on + SkVector{30, 0}).hit.zone == Z::Gain, "the playhead is taken before the gain's line it crosses");
-    drag(on, on + SkVector{R.A->view().ppb, 20});
+    drag(on, on + SkVector{(float)(R.A->view().ppb), 20});
     check(std::fabs(R.A->beatNow() - 11) < .1 && same(R.clip("c3")->gain, 0), "and pulled: the playhead moves, the gain stays (" + std::to_string(R.A->beatNow()) + ")");
   }
   R.A->locate(0);

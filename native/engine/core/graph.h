@@ -336,6 +336,13 @@ public:
     // a plug-in's recording that stands in for it (mix/stand_in.h): it goes in before the slot standAt (behind the last one: at the end)
     struct Stand { virtual ~Stand() {} virtual void mix(float* L, float* R, int n, bool& mono) = 0; };
     Stand* stand = nullptr; size_t standAt = 0;
+    // a sound that joins in front of the slot addAt (behind the last one: at the end), for one block: audio clips that already hold
+    // the devices before it (BusGraph::laterClips)
+    const float *addL = nullptr, *addR = nullptr; size_t addAt = 0;
+    void addIn(float* L, float* R, int n, bool& mono) const {
+        if (mono) { for (int i = 0; i < n; i++) R[i] = L[i]; mono = false; }
+        for (int i = 0; i < n; i++) { L[i] += addL[i]; R[i] += addR[i]; }
+    }
     void process(float* L, float* R, int n, bool* mono = nullptr, uint64_t* slotNs = nullptr, size_t nSlotNs = 0) {
         WebFloatState fp;
         float tL[kMaxBlock], tR[kMaxBlock];
@@ -345,6 +352,7 @@ public:
         for (size_t si = 0; si < slots_.size(); si++) {
             auto& s = slots_[si];
             if (stand && si == standAt) stand->mix(L, R, n, m);
+            if (addL && si == addAt) addIn(L, R, n, m);
             if (!s.on) { if (s.rampN) rampEnd(s); continue; }   // task VE3: a device that is off takes its waiting numbers at once
             Processor& pr = s.dev->proc();
             pr.monoIn = m;
@@ -401,6 +409,7 @@ public:
             if (tap) tap->slot(si, L, R, n);
         }
         if (stand && standAt >= slots_.size()) stand->mix(L, R, n, m);
+        if (addL && addAt >= slots_.size()) addIn(L, R, n, m);
         levelsWas = lv;
         if (mono) *mono = m;
     }

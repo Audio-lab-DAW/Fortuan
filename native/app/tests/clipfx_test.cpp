@@ -513,8 +513,8 @@ void testApp() {
   R.settle();
   A->select({"c1"}, false);
   auto& cmds = R.app->frame().cmds;
-  check(cmds.find("clip.device") && cmds.find("clip.stripSilence") && cmds.find("clip.bounce") && cmds.find("clip.consolidate") && cmds.find("clip.toDrumPads"),
-        "Commands: clip.device, stripSilence, bounce, consolidate, toDrumPads in the registry");
+  check(cmds.find("clip.device") && cmds.find("clip.stripSilence") && cmds.find("clip.consolidate") && cmds.find("clip.toDrumPads"),
+        "Commands: clip.device, stripSilence, consolidate, toDrumPads in the registry");
   std::vector<ui::MenuItem> items;
   A->clipMenuExtra("c1", items);
   bool hasDev = false;
@@ -610,19 +610,18 @@ void testApp() {
   F->selectTab(2);
   R.settle();
   R.shot("clipfx_panel_warp");
-  // the Bounce window (Remove silence: silence_checks.h)
+  // the Consolidate window (Remove silence: silence_checks.h)
   A->song()->splitClips({"c2"}, 4);
   A->edited(true);
   R.settle();
   A->select({A->song()->tracks[1].clips[0].id, A->song()->tracks[1].clips[1].id}, false);
-  check(cmds.run("clip.consolidate") && R.findAny("Bounce"), "Bounce window opens (Consolidate)");
+  check(cmds.run("clip.consolidate") && R.findAny("Consolidate"), "Consolidate opens its window");
   R.settle();
   double msB = R.ms();
   R.shot("clipfx_bounce");
-  if (ui::View* b = R.findAny("Bounce")) { (void)b; }
-  // the window's own Bounce button is the last button with that text: run it through the window instead
-  for (ui::View* l : R.win().layers()) if (l->describe() == "Bounce") {
-    std::function<void(ui::View*)> walk = [&](ui::View* v) { for (auto& k : v->children()) { if (k->describe() == "Bounce" && k.get() != l && k->canFocus()) { R.click(k.get()); return; } walk(k.get()); } };
+  // the window's own button is the last button with that text: run it through the window instead
+  for (ui::View* l : R.win().layers()) if (l->describe() == "Consolidate") {
+    std::function<void(ui::View*)> walk = [&](ui::View* v) { for (auto& k : v->children()) { if (k->describe() == "Consolidate" && k.get() != l && k->canFocus()) { R.click(k.get()); return; } walk(k.get()); } };
     walk(l);
   }
   R.settle();

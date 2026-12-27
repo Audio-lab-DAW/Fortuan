@@ -1215,8 +1215,7 @@ track with an instrument, audio clips join right behind the instrument and share
   devices, as late as the instrument is (`BusGraph::clipsJoin`), also when the instrument is bypassed. An instrument that listens
   (Effect mode) plays beside them; `"ain":true` hands them to it instead, the app does not send that. ARA plug-ins get the clips of
   tracks without an instrument only.
-- A clip dropped, pasted or brought from the Stash stays what it is. Until now notes on an audio track were bounced; that is still
-  there as a command (Bounce selected MIDI clips to selected audio track).
+- A clip dropped, pasted or brought from the Stash stays what it is. To make audio of notes, bounce them: they stay on their track (clip-editing.md, "Bounce").
 - Notes without an instrument make no sound: "+ Instrument" stands at the end of the track's name (`ArrHeaders::instrumentRect`), a
   plus alone where the name is short of room. The sign under the track's number shows keys, a wave, or both.
 - Songs from before: an audio clip that lay beside an instrument made no sound. `Song::silentAudio` mutes such clips once, when a song

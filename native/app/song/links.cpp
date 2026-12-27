@@ -62,6 +62,19 @@ Value envelopes(const Value& src, Value dst) {
 }
 }  // namespace
 
+Value Song::linkedNow(Value c) const {
+  const std::string L = text(c.get("link")), id = text(c.get("id"));
+  if (L.empty()) return c;
+  for (const Track& t : tracks)
+    for (const Clip& k : t.clips) {
+      if (k.link != L || k.id == id || k.midi != midi(c)) continue;
+      const Value o = clipValue(k.id);
+      for (const char* f : fields(k.midi)) c = put(c, f, o.get(f));
+      return envelopes(o, c);
+    }
+  return c;
+}
+
 void Song::shareLinked(fm::Tx& t) {
   const Value before = value().get("tracks"), T = t.root().get("tracks");
   if (before.sameNode(T)) return;

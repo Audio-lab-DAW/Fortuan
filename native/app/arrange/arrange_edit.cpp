@@ -24,6 +24,7 @@
 #include "arrange/track_look.h"
 #include "arrange/sections.h"
 #include "arrange/notes_mark.h"
+#include "arrange/turn_mark.h"
 
 #include "devices/plug_face.h"
 #include "../../dsp/al_level.h"
@@ -1124,6 +1125,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     std::string nm = (k.mute ? "muted · " : "") + fS->shownName(head->id, head->name);
     float end = whole.right() - 13;  // clear of the corner at the other end
     if (const SkRect note = NoteMarks::has(*head) ? NoteMarks::clipMark(whole) : SkRect::MakeEmpty(); !note.isEmpty()) end = note.left() - 4;
+    if (const SkRect turn = TurnMark::of(*head, whole); !turn.isEmpty()) end = turn.left() - 4;
     const float NS = nameSize(r);  // the page's 11 px under its 0.87 interface zoom
     const float nw = utf8::width(x.text.inter(500, NS), nm);
     c->save();
@@ -1231,6 +1233,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   }
   drawMarks(c, k, r);
   if (NoteMarks::has(*head)) NoteMarks::drawMark(c, NoteMarks::clipMark(whole));  // every repeat draws its piece of it
+  TurnMark::draw(c, TurnMark::of(*head, whole), 0x66000000, pageC(0xffe6ebf2));
   c->restore();
   // the track plays a launched clip: its song clips are silent, drawn faded until it goes back to the song
   if (fS->fLaunch.state(t.id)) fillClip(th.flat ? CR : 4, fillP(withAlpha(th.flat ? th.lkLane : SkColor(0xff1e2023), 0.68f)));
@@ -1411,6 +1414,13 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
   if (!S) return e.kind == PointerEvent::Down;
   if (e.kind == PointerEvent::Down || e.kind == PointerEvent::Up) { fHeld = e.kind == PointerEvent::Down; waveTargets(); }
   const bool free = e.mods & kAlt;  // no snap while it is held
+  if (!fMark.empty()) {  // the press was on a clip's two arrows: it turns around when they are let go there
+    if (e.kind != PointerEvent::Up) return true;
+    const std::string id = std::exchange(fMark, {});
+    int t, ci;
+    if (S->findClip(id, t, ci) && TurnMark::of(S->tracks[(size_t)t].clips[(size_t)ci], wholeRect(t, ci)).makeOutset(3, 3).contains(p.x(), p.y()) && fS->turnClip) fS->turnClip(id, -1);
+    return true;
+  }
   if (e.kind == PointerEvent::Up) fS->noteMarks->release(this, p);  // a click on a note's corner opens it; the click still selects its clip
   if (e.kind != PointerEvent::Down && fHand->active()) return fHand->pointer(e, p, ArrHit(), nullptr);
   if (e.kind == PointerEvent::Move) {
@@ -1511,7 +1521,13 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
     ArrHit h = aim.hit;
     if ((h.zone == ArrHit::Seam && (e.mods & (kShift | kPrimary))) || ((h.zone == ArrHit::Gain || h.zone == ArrHit::Slide) && (e.mods & bodyKeys()))) h.zone = ArrHit::Body;  // with a key it is the clip's body
     {
-      const bool on = aim.what != Aim::Playhead && e.button == 0 && !e.mods && fS->toolNow() == ArrangeScreen::Tool::Pointer && h.clip >= 0 && h.zone != ArrHit::Lane && NoteMarks::has(S->tracks[h.track].clips[h.clip]);
+      const bool mark = aim.what != Aim::Playhead && e.button == 0 && !e.mods && fS->toolNow() == ArrangeScreen::Tool::Pointer && h.clip >= 0 && h.zone != ArrHit::Lane;
+      if (mark && TurnMark::of(S->tracks[h.track].clips[h.clip], wholeRect(h.track, h.clip)).contains(p.x(), p.y())) {
+        fS->select({h.clipId}, false);
+        fMark = h.clipId;
+        return true;
+      }
+      const bool on = mark && NoteMarks::has(S->tracks[h.track].clips[h.clip]);
       fS->noteMarks->press(this, false, on ? h.clipId : "", on ? wholeRect(h.track, h.clip) : SkRect::MakeEmpty(), p);
     }
     // while the note editor is open inside a clip, Shift-click on another clip (notes or sound) shows it behind the notes

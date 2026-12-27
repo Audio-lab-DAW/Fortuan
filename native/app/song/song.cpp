@@ -611,6 +611,12 @@ Clip Song::clipFrom(const Value& c) {
   x.foc = std::clamp(num(c.get("foc")), -1.0, 1.0);
   x.fis = truthy(c.get("fis"));
   x.fos = truthy(c.get("fos"));
+  x.join = std::clamp((int)num(c.get("join")), 0, 2);
+  if (const Value t = c.get("turn"); t.isObj()) {
+    x.front = x.turns = t.get("back").size() > 0;
+    if (truthy(t.get("tail"))) x.ring = num(t.get("l")) - num(t.get("x"));
+  }
+  x.turns = x.turns || c.get("fwd").isObj();
   x.rg = text(c.get("rg"));
   x.link = text(c.get("link"));
   x.rgL = num(c.get("rgL"), x.len);
@@ -1523,7 +1529,20 @@ std::string Song::sceneJsonPart(double sr, const std::string& audioDir, const Bo
       }
     S = fm::objWith(S, fm::key("pauto"), A);
   }
-  return fm::json::toText(sceneFrom(S, sr, audioDir, nullptr, &P));
+  Value sc = sceneFrom(S, sr, audioDir, nullptr, &P);
+  if (!P.sends) {  // no return is heard by anything
+    std::set<std::string> ret;
+    for (size_t i = 0; i < sc.get("nodes").size(); ++i) if (text(sc.get("nodes").at(i).get("kind")) == "return") ret.insert(text(sc.get("nodes").at(i).get("id")));
+    Value in = sc.get("inputs");
+    if (const fm::ObjRep* o = sc.get("inputs").obj())
+      for (uint32_t k = 0; k < o->size(); ++k) {
+        std::vector<Value> kept;
+        for (size_t q = 0; q < o->valAt(k).size(); ++q) if (!ret.count(text(o->valAt(k).at(q).get("from")))) kept.push_back(o->valAt(k).at(q));
+        in = fm::objWith(in, o->keyAt(k), fm::makeArr(std::move(kept)));
+      }
+    sc = fm::objWith(sc, fm::key("inputs"), in);
+  }
+  return fm::json::toText(sc);
 }
 
 std::string Song::addAudio(const std::vector<float>& L, const std::vector<float>& R, double sr, std::string& err, std::string flac) {
@@ -1795,7 +1814,11 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
             A.set(fm::key("src"), Value::str(pa != playAs.end() || ww != warpWav.end() ? c.buf + "~" + cid : c.buf));
             A.set(fm::key("at"), Value::num(c.start));
             A.set(fm::key("off"), Value::num(pa != playAs.end() ? c.cut * spb : ww != warpWav.end() ? tempo.span(c.start - c.off, c.start) : c.off * spb));
-            A.set(fm::key("dur"), Value::num(c.len * spb));
+            double dur = c.len * spb;
+            // a bounce with its tail rings on past the clip's end, as the notes would, until the end is moved in
+            if (c.ring > 0 && pa == playAs.end() && ww == warpWav.end() && c.fo <= 0 && std::fabs(c.start + c.len - recStart(c) - c.ring) < 1e-3) dur = std::max(dur, c.dur - c.off * spb);
+            A.set(fm::key("dur"), Value::num(dur));
+            if (c.join) A.set(fm::key("join"), Value::num(c.join));
             A.set(fm::key("gain"), Value::num(std::pow(10, c.gain / 20)));
             // fades (seconds) and the clip's envelopes (beats, the visible dots), as the page's aclips carry them
             double fi = c.fi * spb, fo = c.fo * spb;

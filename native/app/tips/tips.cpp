@@ -16,6 +16,7 @@
 #include "arrange/rename_many.h"
 #include "arrange/places.h"
 #include "arrange/sections.h"
+#include "arrange/turn_mark.h"
 #include "arrange/takes.h"
 #include "arrange/analyser.h"
 #include "devices/catalog.h"
@@ -359,6 +360,20 @@ void type(Act& a, const char* t) {
 At noteMark(int t, int ci) {
   return [=](Screen& A) { const SkRect r = ui::NoteMarks::clipMark(A.timeline()->clipRect(t, ci)); return inWin(A.timeline(), r.centerX(), r.centerY()); };
 }
+void bouncedForShow(Screen& A, int t, int ci) {  // the tips have no engine: a sound that is there already stands in for the bounce
+  song::Song* S = A.song();
+  const std::string id = clipOf(A, t, ci).id;
+  if (!S->audio.count("tips-guitar")) return;
+  song::Song::Turned b;
+  b.from = S->turnGroup(id);
+  b.buf = "tips-guitar";
+  b.tail = false;
+  S->placeTurned({b}, "Bounce");
+  A.edited(true);
+}
+At turnMark(int t, int ci) {
+  return [=](Screen& A) { const SkRect r = ui::TurnMark::of(A.song()->tracks[(size_t)t].clips[(size_t)ci], A.timeline()->clipRect(t, ci)); return inWin(A.timeline(), r.centerX(), r.centerY()); };
+}
 void enter(Screen& A) { KeyEvent e; e.key = Key::Enter; A.window()->key(e); }
 
 bool gHeard = false;  // clip.listen: it was the only one while it was held
@@ -406,6 +421,13 @@ const std::vector<Tip>& all() {
              .key(Key::J, P, [](Screen& A) { A.glueSelection(); });
        },
        [](Screen& A) { return clips(A, kBass) == 1; }, "clip.glue"},
+      {"clip.bounce", "Clips", "Bounce a clip and turn it back", "The clip becomes audio, its notes stay behind it. The two arrows on its name show the other side.",
+       {{P}, {0, Key::B}}, kMid, {},
+       [](Act& a) {
+         a.click(clip(kBass, 0, 0.4f, 0.6f)).wait(0.3).key(Key::B, P, [](Screen& A) { bouncedForShow(A, kBass, 0); }).wait(0.9)
+             .to(turnMark(kBass, 0)).wait(0.3).down().up().run([](Screen& A) { A.song()->turnClips({{clipOf(A, kBass, 0).id, 0}}, "Turn clip back"); A.edited(true); }).wait(0.6);
+       },
+       [](Screen& A) { return clipOf(A, kBass, 0).midi && clipOf(A, kBass, 0).turns; }, "edit.bounce"},
       {"clip.chop", "Clips", "Chop a clip into equal pieces", "Hold {Mod} and E, then press Up: 2, 3, 4, 6, 8 pieces. Down for fewer, let go when it is right.",
        {{P}, {0, Key::E}, {0, Key::Up}}, kMid, {},
        [](Act& a) {
