@@ -1,0 +1,15 @@
+name: Touch Bar on macOS (trial)
+on: { push: { branches: [touch-bar-mac-trial] } }
+permissions: { contents: read }
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - run: |
+          SK=$(tools/native-app/fetch_skia.sh macos-Release-arm64 ~/skia)
+          ls "$SK"
+          LIB=$(find "$SK" -name libskia.a | head -1)
+          clang++ -std=c++20 -fobjc-arc -Wall -Inative/app -I"$SK" chk/main.mm native/app/touchbar/strip_mac.mm "$LIB" -framework AppKit -framework QuartzCore -framework CoreText -framework CoreGraphics -framework Metal -framework Foundation -framework ImageIO -Wl,-dead_strip -o t
+          ./t
