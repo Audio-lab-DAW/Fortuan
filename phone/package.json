@@ -1,0 +1,14 @@
+{
+  "name": "fortuan-mic",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node --test tools/test.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  }
+}

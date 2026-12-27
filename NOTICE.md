@@ -22,6 +22,7 @@ Parts of this repository and libraries it uses keep their own licences, all comp
 | stb_vorbis 1.25 (Sean Barrett): OGG decoding in the native app | `native/third_party/stb/stb_vorbis.c` | MIT or public domain (licence text at the end of the file) |
 | FAAD2 2.11.4 (M. Bakker, Nero AG): AAC decoding of M4A files in the native app. Code from FAAD2 is copyright (c) Nero AG, www.nero.com | `native/third_party/faad2/` | GPL-2.0-or-later ([COPYING](native/third_party/faad2/COPYING)) |
 | shine 3.1.1 (MP3 encoder of the native app's export) | `native/third_party/shine/` | LGPL-2.0-or-later ([COPYING](native/third_party/shine/COPYING)) |
+| QR Code generator (Project Nayuki): the code a phone scans to become a microphone | `native/third_party/qrcodegen/` | MIT ([LICENSE](native/third_party/qrcodegen/LICENSE)) |
 | Signalsmith Stretch and Signalsmith Linear (Geraint Luff): time stretching, and the FFT behind `native/dsp/al_fft.h` | `native/third_party/signalsmith/` | MIT ([LICENSE.txt](native/third_party/signalsmith/signalsmith-linear/LICENSE.txt)) |
 | RustFFT bridge | `native/third_party/rustfft_ffi/` | BSD-3-Clause (RustFFT itself MIT or Apache-2.0) |
 | Salamander Grand Piano V3 by Alexander Holm (recordings of a Yamaha C5): the Piano's studio grand is measured from them, and its knocks, key, damper and pedal noises are taken from them, shortened and processed | `tools/piano-lab/piano.pnm` | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
@@ -35,7 +36,7 @@ Parts of this repository and libraries it uses keep their own licences, all comp
 | CLAP 1.2 plug-in interface headers (Alexandre Bique) | `native/third_party/clap/` | MIT ([LICENSE](native/third_party/clap/LICENSE)) |
 | Skia (Google), prebuilt by JetBrains skia-pack, with HarfBuzz, ICU, FreeType, libpng, zlib, expat, libwebp, libjpeg-turbo, wuffs | native app (`native/app/`), fetched at build time (`native/app/skia.lock`) | BSD-3-Clause (Skia, libjpeg-turbo, libwebp); MIT (HarfBuzz, expat); Unicode licence (ICU); FreeType licence (FTL); libpng and zlib licences; Apache-2.0 (wuffs, skia-pack scripts) |
 | Inter (Rasmus Andersson) and JetBrains Mono (JetBrains) fonts | native app (`native/app/`), every build: compiled into the program at build time (`tools/native-app/fetch_fonts.sh`) | SIL Open Font License 1.1 (texts ship in the web zip) |
-| Schibsted Grotesk (Schibsted) font | the feedback page (`feedback/`), not in the app | SIL Open Font License 1.1 (`feedback/public/font-license.txt`) |
+| Schibsted Grotesk (Schibsted) font | the feedback page (`feedback/`) and the phone page (`phone/`), not in the app | SIL Open Font License 1.1 (`feedback/public/font-license.txt`) |
 | SDL 3.4 (Sam Lantinga and contributors): window, input, clipboard and file dialogs of the Linux app | native app (`native/app/platform/linux/`), fetched at build time (pinned commit) | zlib |
 | AppImage type2-runtime (the AppImage project; with squashfuse, libfuse and zstd), the starter at the front of the Linux AppImage | fetched when the package is made (`tools/native-app/linux/package.sh`, pinned SHA-256) | MIT; BSD-2-Clause (squashfuse); LGPL-2.1 (libfuse); BSD-3-Clause (zstd) |
 | Yoga (Meta) | native app (`native/app/`), flexbox layout of the view tree, fetched at build time (pinned commit) | MIT |

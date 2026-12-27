@@ -326,6 +326,7 @@ static bool commandLine(const std::string& line) {
         if (!(v >= -1000 && v <= 1000)) say(re + "\"ok\":false,\"error\":\"ms is -1000 to 1000\"}");
         else { gRecOffMs = v; say(re + "\"ok\":true,\"ms\":" + jnum(v) + "}"); } }
     else if (c == "roundtrip") say(re + tripCmd(m) + "}");   // answers at once; {"ev":"roundtrip"} says the result
+    else if (c == "roomheard") say(re + roomHeardCmd(m) + "}");   // what a phone hears of the sweep
     else if (c == "roomsweep") say(re + roomSweepCmd(m) + "}");   // answers at once; {"ev":"roomsweep"} says what it heard
     else if (c == "cards") say(re + cardsCmd(m) + "}");
     else if (c == "cardstat") say(re + cardStatCmd() + "}");
@@ -337,6 +338,7 @@ static bool commandLine(const std::string& line) {
     else if (c == "speakerfind") say(re + speakerFindCmd(m) + "}");
     else if (c == "speakerline") say(re + lineCmd(m, true) + "}");   // answers at once; {"ev":"speakerline"} says when and how loud each arrives
     else if (c == "roomstop") { NPW.cancel = true; say(re + "\"ok\":true}"); }
+    else if (c == "roomlisten") say(re + roomListenCmd(m) + "}");
     else if (c == "roomeq") say(re + roomEqCmd(m) + "}");
     else if (c == "vxk") {   // task NP 13b (alengine 0.61): a Mouth Kit track's gate, window, teaching and examples
         al::JValue v; std::string e; const bool ok = al::parseJson(m.str("cfg"), v, e) && v.t == al::JValue::Object && al::inst::vxkSetCfg(m.str("track"), v, e);
@@ -528,7 +530,7 @@ static void shutdownEngine() {
     E.mtRun = false; if (E.mtThread.joinable()) E.mtThread.join();   // task NB, meters
     if (E.recRun.load()) { Msg off; off.v["off"] = "true"; recordCmd(off); }   // task NB, recording: the takes are closed
     NPX.cancel = true; if (gTripThread.joinable()) gTripThread.join();
-    NPW.cancel = true; NPK.cancel = true; gRoomQuit = true; if (gRoomThread.joinable()) gRoomThread.join(); gRoomQuit = false;
+    NPW.cancel = true; NPW.listens = false; NPK.cancel = true; gRoomQuit = true; if (gRoomThread.joinable()) gRoomThread.join(); gRoomQuit = false;
     E.input.stop();
     E.source = 0;
     setShutdown();   // the set list: the next song's thread and the one that rings out

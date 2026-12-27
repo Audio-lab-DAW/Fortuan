@@ -2025,6 +2025,7 @@ void AppCore::engineReady() {
   if (fSamples) fSamples->sound.pump();  // the words of a search were read
   placesPump();  // a folder is read, a song's tracks are known
   splicePump();  // Splice answered
+  if (fRoom) fRoom->pump();  // a phone as microphone
 }
 
 void AppCore::noteAwake() {
