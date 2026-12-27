@@ -365,7 +365,7 @@ std::string ArrRuler::hintAt(SkPoint p) const {
   if (double a, b; fS->liveSpan(a, b)) return p.y() >= kRowB ? "Click: move the playhead · Right-click: section menu" : "Live: this part goes round · Click: move the playhead · Drag up or down: zoom";
   if (const int k = keptAt(fS, p); k >= 0 && !keptIsLoop(fS, k)) return S->loops[(size_t)k].name + " · Click: loop it · Right-click: rename, make section, remove";
   if (at == 1 || at == 2) return "Drag: move this end of the loop · Alt: off the grid";
-  if (at == 3) return "Loop · Click: on or off · Drag: move · Mod + click: keep it by name · Right-click: off, then remove";
+  if (at == 3) return "Loop · Click: on or off · Drag: move · Double-click: keep it by name · Right-click: off, then remove";
   if (p.y() >= kRowB) return "Click: move the playhead · Right-click: section menu";
   return "Click: move playhead · Drag sideways: new loop · Drag up or down: zoom · Double-click: play from here · Right-click: snap";
 }
