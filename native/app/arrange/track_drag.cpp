@@ -86,6 +86,9 @@ void ArrHeaders::dragTo(SkPoint p) {
       fStep = true;
       fS->updateRows();
       fDragTrack = fS->heldRow = S->trackIndex(fDragId);
+      int e = fDragTrack + 1;  // at its new place fewer rows can follow it: a track of a group elsewhere that stood under it stays behind
+      while (e < (int)S->tracks.size() && e < fDragTrack + fS->heldRows && S->tracks[e].depth > S->tracks[fDragTrack].depth) ++e;
+      fS->heldRows = e - fDragTrack;
       fS->selTrack = fDragTrack;
       fGlide.clear();
       for (size_t i = 0; i < S->tracks.size(); ++i) {
