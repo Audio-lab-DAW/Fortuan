@@ -94,9 +94,22 @@ private func cleared(_ p: Part) {
 }
 
 /// Files that somebody put into a part made for Fortuan OS; what macOS leaves in every part by itself does not count.
-private func files(in p: Part) throws -> [String] {
+private func files(in p: Part) throws -> [String] { try files(at: opened(p, force: false, look: true)) }
+private func files(at folder: String) throws -> [String] {
   let macs: Set = [".fseventsd", ".Spotlight-V100", ".Trashes", ".TemporaryItems", ".DS_Store", ".DocumentRevisions-V100", ".com.apple.timemachine.donotpresent"]
-  return try FileManager.default.contentsOfDirectory(atPath: opened(p, force: false, look: true)).filter { !macs.contains($0) && !$0.hasPrefix("._") }
+  return try FileManager.default.contentsOfDirectory(atPath: folder).filter { !macs.contains($0) && !$0.hasPrefix("._") }
+}
+/// What lies in the Trash of a part: .Trashes/501/...; a Trash that cannot be read stops it.
+private func trash(at folder: String) throws -> [String] {
+  let bin = folder + "/.Trashes"
+  func isFolder(_ at: String) -> Bool { var f: ObjCBool = false; return FileManager.default.fileExists(atPath: at, isDirectory: &f) && f.boolValue }
+  var there: [String] = []
+  if isFolder(bin) {
+    for user in try FileManager.default.contentsOfDirectory(atPath: bin) where isFolder(bin + "/" + user) {
+      there += try FileManager.default.contentsOfDirectory(atPath: bin + "/" + user).filter { $0 != ".DS_Store" && !$0.hasPrefix("._") }
+    }
+  }
+  return there
 }
 /// Before a part made by hand is divided, which erases it: nothing may be in it, not even in its Trash.
 func mustBeEmpty(_ p: Part) throws {
@@ -107,16 +120,8 @@ func mustBeEmpty(_ p: Part) throws {
   }
   there = try files(in: p)
   if there.isEmpty {
-    let bin = statusFolder + "/private/" + p.id + "/.Trashes"
-    var folder: ObjCBool = false
-    func isFolder(_ at: String) -> Bool { FileManager.default.fileExists(atPath: at, isDirectory: &folder) && folder.boolValue }
-    // .Trashes/501/...; a Trash that cannot be read stops it
-    if isFolder(bin) {
-      for user in try FileManager.default.contentsOfDirectory(atPath: bin) where isFolder(bin + "/" + user) {
-        there += try FileManager.default.contentsOfDirectory(atPath: bin + "/" + user).filter { $0 != ".DS_Store" && !$0.hasPrefix("._") }
-      }
-      if let one = there.first { throw Reason(stringLiteral: "The Trash holds files of the part \(p.name), such as \(one). Empty the Trash first. Nothing was changed.") }
-    }
+    there = try trash(at: statusFolder + "/private/" + p.id)
+    if let one = there.first { throw Reason(stringLiteral: "The Trash holds files of the part \(p.name), such as \(one). Empty the Trash first. Nothing was changed.") }
   }
   if let one = there.first { throw Reason(stringLiteral: "There are files in the part \(p.name), such as \(one). Move them away first. Nothing was changed.") }
   guard shut(p, force: false) else { throw Reason(stringLiteral: "Something in the part \(p.name) is open. Close it and try again. Nothing was changed.") }
@@ -136,7 +141,12 @@ func mustBeBlank(_ p: Part) throws {
     guard mkdir(at, 0o700) == 0 || errno == EEXIST else { throw Reason("Install the Fortuan OS app again.") }
     if ["msdos", "exfat"].contains(where: { did("/sbin/mount", ["-t", $0, "-o", "rdonly,nobrowse,nosuid,nodev,noexec", "/dev/" + p.id, at]) }) || !isShut(p) { try mustBeEmpty(p) }
     // the Finder's own driver (from macOS 13 on outside the kernel) can open what the kernel's does not
-    else if did("/usr/sbin/diskutil", ["mount", "readOnly", p.id]) || !isShut(p) { throw Reason(stringLiteral: "The part \(p.id) may hold files. Look at it in the Finder. Nothing was changed.") }
+    else if did("/usr/sbin/diskutil", ["mount", "readOnly", p.id]) || !isShut(p) {
+      let m = ask("/usr/sbin/diskutil", ["info", "-plist", p.id]).flatMap { (try? PropertyListSerialization.propertyList(from: $0, options: [], format: nil)) as? [String: Any] }?["MountPoint"] as? String ?? ""
+      guard !m.isEmpty, let there = try? files(at: m) + trash(at: m) else { throw Reason(stringLiteral: "The part \(p.id) cannot be looked at. If nothing in it is needed, erase it in Disk Utility as MS-DOS (FAT). Nothing was changed.") }
+      if let one = there.first { throw Reason(stringLiteral: "There are files in the part \(p.id), such as \(one). Move them away first. Nothing was changed.") }
+      guard shut(p, force: false) else { throw Reason(stringLiteral: "Something in the part \(p.id) is open. Close it and try again. Nothing was changed.") }
+    }
   case .nothing:
     guard (info["FilesystemType"] as? String ?? "").isEmpty else { throw Reason(stringLiteral: "The part \(p.id) may hold files. Look at it in Disk Utility. Nothing was changed.") }
   case .format: try mustBeEmpty(p)  // stops when it does not open

@@ -250,7 +250,7 @@ public func halfway(_ inv: Inventory) -> Halfway? {
   let want = newParts(size)
   // the first one begins where the old part began, so macOS can still read the old name there
   let whole = left.count == want.count && zip(left, want).allSatisfy { ($0.name.isEmpty || $0.name.uppercased() == $1.name) && abs($0.size - $1.size) < gigabyte || $0 == left[0] && $0.name.uppercased() == partName && abs($0.size - startSize) < gigabyte }
-  return Halfway(parts: left, whole: whole, old: left.count == 1 && left[0].uuid == head[2])
+  return Halfway(parts: left, whole: whole, old: left.count == 1 && left[0].uuid == head[2] && left[0].size == size)
 }
 /// Apple's own calls that give the parts without a format theirs. A part that has its name already is never erased.
 public func finishCommands(_ h: Halfway) -> [(part: Part, command: [String])] {
