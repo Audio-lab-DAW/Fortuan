@@ -5,8 +5,6 @@
 #include <cstdint>
 #include <string>
 
-#include "json_value.h"
-
 namespace al {
 
 inline double chance(unsigned a, unsigned b) {
@@ -29,7 +27,7 @@ struct NoteChance {
 };
 
 // how often a note plays as the scene says it (model/scene.h, chanceNotes): "ch" its chance, "cr" its dice, "cd" its rounds ("2:4", "first", "!first")
-inline void noteChance(const JValue& nt, NoteChance& e) {
+template <class J> void noteChance(const J& nt, NoteChance& e) {   // J: JValue; the app takes this header without it
     e.chance = (float)std::max(0.0, std::min(1.0, nt["ch"].num(1))); e.dice = (uint32_t)nt["cr"].num(0);
     const std::string& cd = nt["cd"].str();
     if (cd == "first" || cd == "!first") { e.of = -1; e.nth = cd[0] == '!'; }
