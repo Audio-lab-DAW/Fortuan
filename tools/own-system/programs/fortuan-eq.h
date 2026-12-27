@@ -49,8 +49,22 @@ static inline int eq_parse(const char *text, eq_set *out) {
   return whole;
 }
 
+// What counts for every output at once: "dim <dB>" (0 = off), "mono", the last line "end". No file is the same as nothing of it.
+typedef struct { double dim; int mono; } eq_mon;
+static inline int eq_parse_mon(const char *text, eq_mon *out) {
+  eq_mon m = {0}; double g;
+  while (*text) {
+    if (sscanf(text, "dim %lf", &g) == 1) { if (!isfinite(g)) return 0; m.dim = fmin(fmax(g, -60), 0); }
+    else if (!strncmp(text, "mono", 4)) m.mono = 1;
+    else if (!strncmp(text, "end", 3)) { *out = m; return 1; }
+    if (!(text = strchr(text, '\n'))) break;
+    text++;
+  }
+  return 0;
+}
+
 typedef struct { eq_c c[EQ_MOST], lo, hi; int n, split; eq_s s[2][EQ_MOST], lows[2][2], highs[2][2]; } eq_chain;
-typedef struct { eq_chain now, was; double rate, gain[2]; int fade, fades; } eq_state;   // gain: the limiters, woofers (or everything) and tweeters
+typedef struct { eq_chain now, was; double rate, gain[2], dim, dim_to, mono, mono_to; int fade, fades; } eq_state;   // gain: the limiters, woofers (or everything) and tweeters. dim: dB now and where it goes; mono: 0..1 now and where it goes
 
 static inline void eq_init(eq_state *e, double rate) { memset(e, 0, sizeof *e); e->rate = rate; e->gain[0] = e->gain[1] = 1; e->fades = (int)(rate * 0.02); }
 // New settings: the old and the new run side by side for 20 ms, so that nothing clicks. fresh: nothing played yet
@@ -82,9 +96,15 @@ static inline double eq_limit(double *gain, double back, double a, double b) {
   if (most * *gain > 0.98) *gain = 0.98 / most;
   return *gain;
 }
-static inline int eq_idle(const eq_state *e) { return !e->now.n && !e->now.split && !e->fade && e->gain[0] > 0.9999 && e->gain[1] > 0.9999; }
+// Dim comes within 10 ms and goes over a second and a half: what was too loud must not jump back
+static inline void eq_use_mon(eq_state *e, const eq_mon *m, int fresh) { e->dim_to = m->dim; e->mono_to = m->mono; if (fresh) { e->dim = e->dim_to; e->mono = e->mono_to; } }
+static inline double eq_go(double now, double to, double down, double up) { return now > to ? fmax(to, now - down) : fmin(to, now + up); }
+static inline int eq_idle(const eq_state *e) { return e->dim == 0 && e->dim_to == 0 && e->mono == 0 && e->mono_to == 0 && !e->now.n && !e->now.split && !e->fade && e->gain[0] > 0.9999 && e->gain[1] > 0.9999; }
 // one frame in, four out: tweeters left and right, woofers left and right (all the same as left and right without a split)
-static inline void eq_frame(eq_state *e, const double in[2], double out[4]) {
+static inline void eq_frame(eq_state *e, const double at[2], double out[4]) {
+  const double mid = (at[0] + at[1]) / 2;
+  e->mono = eq_go(e->mono, e->mono_to, 50 / e->rate, 50 / e->rate);
+  const double in[2] = {at[0] + (mid - at[0]) * e->mono, at[1] + (mid - at[1]) * e->mono};
   eq_step(&e->now, in, out);
   if (e->fade) {
     double o[4]; const double t = (double)e->fade-- / e->fades;
@@ -93,7 +113,9 @@ static inline void eq_frame(eq_state *e, const double in[2], double out[4]) {
   }
   const double back = 1 / (e->rate * 0.05), hi = eq_limit(&e->gain[1], back, out[0], out[1]), lo = eq_limit(&e->gain[0], back, out[2], out[3]);
   // the two halves of the speakers turn down together: a loud bass must not make the sound sharp
-  const double g = fmin(lo, hi);
+  double g = fmin(lo, hi);
+  if (e->dim != e->dim_to) e->dim = eq_go(e->dim, e->dim_to, 2000 / e->rate, 20 / 1.5 / e->rate);
+  if (e->dim != 0) g *= exp(e->dim * 0.11512925464970229);
   for (int i = 0; i < 4; i++) out[i] *= g;
 }
 static inline void eq_rest(eq_state *e) {   // after every block: no numbers near zero that make the processor slow
