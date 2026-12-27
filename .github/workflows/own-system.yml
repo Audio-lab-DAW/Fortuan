@@ -43,13 +43,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        program: [stand-in, installer, updates, files, Fortuan]   # all but the last share the checks with a stand-in between them
+        program: [stand-in, installer, updates, files, web, Fortuan]   # all but the last share the checks with a stand-in between them
         include:
           - { program: stand-in, only: 'start,unplug,power,repair,simple,forgotten' }
           - { program: installer, only: install }
           - { program: updates, only: 'update,first' }
           - { program: files, only: files --net }
-          - { program: Fortuan, only: 'start,unplug,power,repair,simple' }
+          - { program: web, only: web }
+          - { program: Fortuan, only: 'start,unplug,power,repair,simple,web' }
     env:
       GH_TOKEN: ${{ github.token }}
     steps:

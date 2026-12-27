@@ -4,6 +4,8 @@
    plugins shelf                     the free ones that can be fetched, as JSON
    plugins get <id>                  fetches one from its maker and brings it in
    plugins windows on|off            Windows plug-ins, a test: Wine and yabridge, fetched into the home folder
+   plugins look <file>               what is in a download: {"plugins": ["OB-Xf"], "sounds": 24, "songs": 0}
+   plugins unpack <file> <samples> <songs>   its sounds into a folder of its own in Samples, its songs into Songs
 add and get end with one line of JSON: {"added": ["Surge XT"], "why": ""}. Nothing of an archive is ever run."""
 import hashlib, io, json, os, re, shutil, struct, subprocess, sys, tarfile, tempfile, time, urllib.request, zipfile
 
@@ -201,6 +203,58 @@ def add(paths):
     return added, '. '.join(dict.fromkeys(no))
 
 
+# ---- a download that is no plug-in: sample packs and songs
+SOUNDS = ('.wav', '.aif', '.aiff', '.flac', '.mp3', '.ogg', '.m4a', '.aac', '.caf', '.opus', '.w64')
+def names(p):   # what an archive holds, without unpacking it
+    low = p.lower()
+    try:
+        if low.endswith('.zip'):
+            with zipfile.ZipFile(p) as z: return [i.filename.replace('\\', '/') for i in z.infolist() if not i.is_dir()]
+        if low.endswith('.deb'): return [m.name for m in tarfile.open(fileobj=io.BytesIO(subprocess.run(['dpkg-deb', '--fsys-tarfile', p], stdout=subprocess.PIPE, check=True).stdout)) if m.isfile()]
+        with tarfile.open(p) as t: return [m.name for m in t if m.isfile()]
+    except (tarfile.TarError, zipfile.BadZipFile, ValueError, EOFError, subprocess.CalledProcessError): raise No('This archive is damaged')
+def real(n): return '__MACOSX/' not in n and not os.path.basename(n).startswith('.')
+
+
+def contents(p):
+    if p.lower().endswith(('.vst3', '.clap')): return dict(plugins=[stem(p)], sounds=0, songs=0)
+    plugs, sounds, songs = [], 0, 0
+    for n in filter(real, names(p)):
+        parts = n.split('/')
+        at = next((x for x in parts if x.lower().endswith(('.vst3', '.clap'))), '')
+        if at:
+            if stem(at) not in plugs: plugs.append(stem(at))
+        elif n.lower().endswith(SOUNDS): sounds += 1
+        elif n.lower().endswith('.421'): songs += 1
+    return dict(plugins=plugs, sounds=sounds, songs=songs)
+
+
+def free(p):   # a name nothing has yet
+    root, end = os.path.splitext(p); i = 2; want = p
+    while os.path.lexists(want): want = f'{root} {i}{end}'; i += 1
+    return want
+
+
+def put_away(p, samples, songs):
+    low = os.path.basename(p)
+    for e in ('.zip', '.tar.gz', '.tgz', '.tar.xz', '.tar.zst', '.tar'): low = low[:-len(e)] if low.lower().endswith(e) else low
+    os.makedirs(samples, exist_ok=True); os.makedirs(songs, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=samples, prefix='.new-') as t:   # beside its place: what is there is whole
+        t = os.path.realpath(t); pack = os.path.join(t, 'pack')
+        with open(p, 'rb') as f: unpack(f, p, os.path.join(t, 'all'))
+        for d, _, files in os.walk(t + '/all'):
+            for x in files:
+                a = os.path.join(d, x); rel = os.path.relpath(a, t + '/all')
+                if not real(rel): continue
+                if x.lower().endswith('.421'): os.rename(a, free(os.path.join(songs, x)))
+                elif x.lower().endswith(SOUNDS):
+                    b = os.path.join(pack, rel); os.makedirs(os.path.dirname(b), exist_ok=True); os.rename(a, b)
+        if os.path.isdir(pack):
+            one = os.listdir(pack)   # a pack that is one folder already keeps its name
+            src = os.path.join(pack, one[0]) if len(one) == 1 and os.path.isdir(os.path.join(pack, one[0])) else pack
+            os.rename(src, free(os.path.join(samples, one[0] if src != pack else low)))
+
+
 # ---- Windows plug-ins (a test): Wine and yabridge lie in the home folder, nothing of them is in the system
 def wine_env():
     return dict(os.environ, WINEPREFIX=WINDOWS + '/prefix', WINELOADER=WINDOWS + '/wine/bin/wine', WINEDEBUG='-all', WINEDLLOVERRIDES='winemenubuilder.exe=d;mscoree=d;mshtml=d',
@@ -266,6 +320,8 @@ def main():
             here = {stem(p).lower().replace(' ', '').replace('-', '') for p in look(PLACE)} if os.path.isdir(PLACE) else set()
             print(json.dumps([dict(id=i, name=n, maker=m, kind=k, what=w, licence=l, here=n.lower().replace(' ', '').replace('-', '') in here) for i, n, m, k, w, l, _, _ in SHELF]))
             return
+        if a[:1] == ['look'] and len(a) == 2: print(json.dumps(contents(a[1]), ensure_ascii=False)); return
+        if a[:1] == ['unpack'] and len(a) == 4: put_away(*a[1:]); print('{"why": ""}'); return
         if a[:1] == ['add'] and a[1:]: got = add(a[1:])
         elif a[:1] == ['get'] and len(a) == 2:
             for s in SHELF:
@@ -278,7 +334,7 @@ def main():
                 with open(p, 'wb') as o: shutil.copyfileobj(f, o)
                 got = add([p])
         elif a[:1] == ['windows'] and a[1:] in (['on'], ['off']): got = windows(a[1])
-        else: sys.exit('plugins add <file>... | shelf | get <id> | windows on|off')
+        else: sys.exit('plugins add <file>... | look <file> | unpack <file> <samples> <songs> | shelf | get <id> | windows on|off')
         out = dict(added=got[0], why=got[1])
     except No as e: out = dict(added=[], why=str(e))
     except subprocess.TimeoutExpired: out = dict(added=[], why='It took too long. Try again')

@@ -18,6 +18,7 @@
 #include "core/app_core.h"
 #include "files/files.h"
 #include "os/files_window.h"
+#include "os/web.h"
 #include "platform/linux/main_thread.h"
 #include "rest/rest_util.h"
 
@@ -127,6 +128,7 @@ System::System(AppCore& a) : app(a), drives(stateDir() + "/drives", [this] { pla
   app.frame().cmds.install(app.ui());
   windowsWords();
   readShare();
+  fWeb = std::make_unique<Web>(*this);
   fCopyDue = !second().empty();
 }
 System::~System() = default;
@@ -136,7 +138,10 @@ bool System::onStage() const {
   return (A && A->livePlay().on()) || app.fileServices().recording();
 }
 
+void System::played() { fWeb->step(); }
+
 void System::pump() {
+  fWeb->step();
   if (!fCopyDue && fLater.empty() && !sharing()) return;
   if (onStage()) {
     if (sharing()) setSharing(false, [this](std::string) { app.ui().notify("Sharing is off while Live is on", 0); });

@@ -164,6 +164,51 @@ if grep -q 'fortuan.check=files' /proc/cmdline; then
   while IFS= read -r l; do out "$l"; done < /run/fortuan/check.said
   say finished yes; sleep 2; systemctl poweroff; exit
 fi
+if grep -q 'fortuan.check=web' /proc/cmdline; then
+  # The web (docs/native-ui/own-system-web.md): Firefox plays a video from the disk with the serial number "clip". With Fortuan
+  # in the image the tone has to come out of the sound card; the stand-in does not read the pipe, so a small reader does.
+  me() { runuser -u fortuan -- env HOME=/home/fortuan DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus "$@"; }
+  D=/run/user/1000/fortuan-web
+  state() { cat $D/state 2>/dev/null; }
+  until_state() { for _ in $(seq "$2"); do [ "$(state)" = "$1" ] && break; sleep 0.5; done; state | tr ' ' _; }
+  video() { for p in $(me busctl --user --no-legend list | sed -n 's/^\(org.mpris.MediaPlayer2.firefox[^ ]*\) .*/\1/p'); do me busctl --user get-property "$p" /org/mpris/MediaPlayer2 org.mpris.MediaPlayer2.Player PlaybackStatus | sed 's/.*"\(.*\)".*/\1/'; done; }
+  until_video() { for _ in $(seq "$2"); do [ "$(video)" = "$1" ] && break; sleep 0.5; done; video; }
+  t=/usr/bin/fortuan; [ -x $t ] || t=
+  until pgrep -x fortuan-awake > /dev/null && { [ -n "$t" ] || [ -s /run/user/1000/standin.json ]; }; do sleep 1; done
+  [ -z "$t" ] || for _ in $(seq 240); do [ -p $D/sound ] && break; sleep 0.5; done; say pipe "$([ -p $D/sound ] && echo there)"; sleep 5
+  mkdir -p /run/fortuan/clip; mount -o ro "$(lsblk -dnpo NAME,SERIAL | awk '$2 == "clip" { print $1 }')" /run/fortuan/clip; cp /run/fortuan/clip/* /home/fortuan/; chown fortuan: /home/fortuan/web.*
+  # nobody is there to press Continue in Firefox's first question, or Play
+  jq '.policies += {"SkipTermsOfUse": true, "Permissions": {"Autoplay": {"Default": "allow-audio-video"}}}' /etc/firefox/policies/policies.json > /run/fortuan/p.json && cat /run/fortuan/p.json > /etc/firefox/policies/policies.json
+  if [ -z "$t" ]; then
+    mkdir -p $D; [ -p $D/sound ] || mkfifo -m 600 $D/sound; chown -R fortuan: $D
+    me python3 -c 'import os,time,array
+f=os.open("'$D'/sound",os.O_RDWR|os.O_NONBLOCK)
+while True:
+    time.sleep(.01)
+    try: b=os.read(f,480*8)
+    except BlockingIOError: continue
+    if max(map(abs,array.array("f",b[:len(b)//4*4])),default=0)>.05: open("'$D'/heard","w").close()' &
+  fi
+  t0=$(cut -d. -f1 /proc/uptime); me $L/web open; r=$(until_state open 240); say open "$r"; out "LOG web: open after $(($(cut -d. -f1 /proc/uptime) - t0)) s"; sleep 3; say learn-ready yes; sleep 6
+  me firefox --profile /home/fortuan/.local/share/fortuan-web file:///home/fortuan/web.html > /dev/null 2>&1 &
+  say plays "$(until_video Playing 120)"; sleep 4
+  p=$(pgrep -o -f 'firefox.*fortuan-web')
+  say after-sound "$(cat /proc/$p/oom_score_adj)_$(ps -o ni= -p $p | tr -d ' ')"
+  c=$(pgrep -f 'firefox.*-contentproc.*tab' | head -1); say sandbox "$([ -n "$c" ] && [ "$(readlink /proc/$c/ns/user)" != "$(readlink /proc/$p/ns/user)" ] && echo yes)"
+  say cards "$(for f in /proc/asound/card*/pcm*p/sub0/status; do o=$(sed -n 's/^owner_pid *: *//p' $f); [ -z "$o" ] || cat /proc/$o/comm; done | grep -c -e pulse -e firefox)"
+  [ -n "$t" ] || say heard "$([ -e $D/heard ] && echo yes)"
+  say window-picture now; sleep 6
+  me $L/web open; say away "$(until_state 'away small' 60)"; say small-picture now; sleep 6
+  if [ -n "$t" ]; then say press-play now; else me $L/web pause; fi
+  say paused "$(until_video Paused 60)"
+  if [ -n "$t" ]; then say press-stop now; else me $L/web resume; fi
+  say resumed "$(until_video Playing 60)"
+  me $L/web open; say back "$(until_state open 60)"
+  me $L/web close; say closed "$(until_state none 40)"; sleep 1; say left "$(pgrep -c -f 'firefox|pulseaudio|fortuan-web-window')"
+  journalctl -q -o cat _SYSTEMD_USER_UNIT=fortuan-web.service | tail -25 | while IFS= read -r l; do out "LOG web: ${l:0:200}"; done
+  while IFS= read -r l; do out "$l"; done < /run/fortuan/check.said
+  say finished yes; sleep 2; systemctl poweroff; exit
+fi
 [ -e /home/fortuan/Songs/check.421 ] && say song-kept yes
 say started-from "${own:-unknown}"
 say parts "$(lsblk -lno PARTLABEL,FSTYPE | grep -i fortuan | tr -cs 'A-Za-z0-9\n' _ | paste -sd_ -)"

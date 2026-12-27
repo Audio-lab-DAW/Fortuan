@@ -492,6 +492,11 @@ class ArrangeScreen : public View, public ClipsHost {
   void applyControls();                                  // the bars follow the settings (hidden and renamed controls)
   void setFlash(const std::string& how);                 // the Play button's flash: "beat", "kick" or "" (off)
   float playFlash() const { return fPlayFlash; }
+  // Fortuan OS: the web (os/web.cpp). webOpen lights the button
+  std::function<void()> onWeb;
+  std::function<void(float)> onWebVolume;
+  bool webOpen = false;
+  void webShows(bool runs, bool open, bool allowed, float volume);  // the slider stands there while it runs
   std::function<void()> onSamples;                       // the Browser button: the devices dock's browser
   void soundChanged(bool reload);
   // sections.cpp / section_mixes.cpp
@@ -1527,6 +1532,8 @@ class ArrangeScreen : public View, public ClipsHost {
   ShelfButton* fShelfB = nullptr;
   HistoryButton* fHistB = nullptr;
   BellButton* fBell = nullptr;
+  WebButton* fWebBtn = nullptr;
+  Slider* fWebVolume = nullptr;
   MagnetButton* fMagnet = nullptr;
   KeysButton* fKeysLit = nullptr;
   CurveButton* fCurve = nullptr;

@@ -42,6 +42,8 @@ Parts of this repository and libraries it uses keep their own licences, all comp
 | Ubuntu 26.04 packages | the system image (`tools/own-system/`), fetched when it is built | each package's own, in the image under `/usr/share/doc/*/copyright` |
 | snd_hda_macbookpro (davidjo) and T1Bridge (Standard Agents) | the system image's drivers for the 2017 MacBook Pro, fetched when they are built (pinned commits, `tools/own-system/versions.env`) | GPL-2.0 (the kernel modules), MIT (T1Bridge's programs) |
 | libfsapfs (Joachim Metz) and libfuse 3 (Miklos Szeredi and contributors), in the program that reads a Mac's newer drives | the system image (`tools/own-system/programs/fortuan-apfs.c`), from Ubuntu's packages; libfuse is built in | LGPL-3.0-or-later; LGPL-2.1 |
+| Firefox (Mozilla), unchanged, from Mozilla's own packages | the system image, fetched and checked when it is built (`tools/own-system/web-firefox.sh`) | MPL-2.0; the name and logo are Mozilla's trademarks |
+| PulseAudio (sound of the web only) and FFmpeg's libavcodec (video in Firefox) | the system image, from Ubuntu's packages | LGPL-2.1-or-later; FFmpeg as Ubuntu builds it: GPL |
 | Emscripten runtime (JS glue compiled into the browser build) | browser build of the native app | MIT / University of Illinois NCSA |
 
 Downloaded AI models (stem splitting, Cortex, Synapse, voices) carry the licences named where they are downloaded.

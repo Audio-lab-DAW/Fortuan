@@ -1,0 +1,15 @@
+[Unit]
+Description=The web on Fortuan OS (Firefox)
+
+[Service]
+Type=exec
+ExecStart=/usr/lib/fortuan-system/web run
+KillMode=mixed
+TimeoutStopSec=8
+# Below everything that makes sound, and the first to go when memory runs out
+Nice=5
+CPUWeight=30
+IOWeight=30
+OOMScoreAdjust=700
+MemoryHigh=40%
+MemoryMax=60%

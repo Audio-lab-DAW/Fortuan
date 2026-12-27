@@ -23,6 +23,7 @@
 #include "coreaudio.h"
 #include "json.h"
 #include "nulldevice.h"
+#include "web_in.h"
 #include "../engine/sample_convert.h"
 #include <algorithm>
 #include <cerrno>
@@ -628,6 +629,7 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
             if (room < 0) { if (recover((int)room)) continue; lost(dev); break; }
             const auto t0 = std::chrono::steady_clock::now();
             fn(user, ch, 2, (int)n);
+            WebIn::get().mix(ch, (int)n, p.rate);   // Fortuan OS: the video beside the song
             const uint64_t ns = (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count();
             callbacks++; framesTotal += n; sumNs += ns;
             if (ns > worstNs.load()) worstNs = ns;

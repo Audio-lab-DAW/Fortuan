@@ -7,6 +7,7 @@ KEYBOARD=us KEYBOARD_VARIANT= DPI= DARK_AFTER=1800 WIFI=off
 export ALSA_CONFIG_PATH=/usr/share/alsa/alsa.conf:/run/fortuan/asound.conf
 export FORTUAN_SYSTEM=1 XDG_CURRENT_DESKTOP=Fortuan XDG_SESSION_DESKTOP=Fortuan
 export ADW_DEBUG_COLOR_SCHEME=prefer-dark   # the question windows (zenity) dark, like Fortuan
+export PULSE_SERVER=unix:$XDG_RUNTIME_DIR/fortuan-web/pulse   # the web's sound server, there only while the web runs ("Record computer audio")
 systemctl --user import-environment DISPLAY XAUTHORITY ALSA_CONFIG_PATH FORTUAN_SYSTEM XDG_CURRENT_DESKTOP 2>/dev/null
 xsetroot -solid '#0b0c10'
 setxkbmap -layout "$KEYBOARD" -variant "$KEYBOARD_VARIANT"

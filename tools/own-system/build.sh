@@ -4,7 +4,7 @@
 # DRIVERS: what drivers/make.sh made (the MacBook's sound and Touch Bar); without it those two stay silent and dark.
 # Without the .deb a stand-in program takes Fortuan's place. Writes fortuan-system.img. Never writes to a disk.
 # Needs (Ubuntu 24.04 or newer): mmdebstrap ubuntu-keyring squashfs-tools dosfstools mtools gdisk e2fsprogs gcc librsvg2-bin
-#   imagemagick python3
+#   imagemagick python3 curl gpg gpgv
 #   libx11-dev libxext-dev libxss-dev libasound2-dev libcairo2-dev pkg-config libfuse3-dev libfsapfs-dev libbfio-dev
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../.." && pwd)
@@ -20,9 +20,13 @@ P=$W/programs; mkdir -p "$P"
 gcc -O2 -Wall -o "$P/fortuan-awake" "$HERE/programs/fortuan-awake.c" -I/usr/include/cairo -lX11 -lXext -lasound -lcairo -lm
 gcc -O2 -Wall -o "$P/fortuan-power" "$HERE/programs/fortuan-power.c" -I/usr/include/cairo -lX11 -lcairo -lm
 gcc -O2 -Wall -Wextra -o "$P/fortuan-apfs" "$HERE/programs/fortuan-apfs.c" $(pkg-config --cflags fuse3) -l:libfuse3.a -lfsapfs -lpthread -ldl  # fuse built in: its library has another number in the system
+gcc -O2 -Wall -Wextra -o "$P/fortuan-web-window" "$HERE/programs/fortuan-web-window.c" -lX11 -lXext -lm
 gcc -O2 -Wall -o "$P/fortuan-stagecheck" "$HERE/programs/fortuan-stagecheck.c" -lpthread
 gcc -O2 -Wall -o "$P/fortuan-standin" "$HERE/programs/fortuan-standin.c" -lX11 -lXss -lasound -lm
 strip "$P"/*
+
+echo "== the web"
+FIREFOX=$W/firefox.deb; "$HERE/web-firefox.sh" "$FIREFOX"
 
 echo "== the packages ($SUITE as of $SNAPSHOT)"
 for s in "$SUITE" "$SUITE-updates" "$SUITE-security"; do
@@ -43,6 +47,10 @@ python3 "$HERE/start/pictures.py" "$R/usr/share/plymouth/themes/fortuan"
 rsvg-convert -w 128 -h 128 "$REPO/docs/brand/fortuan-logo.svg" -o "$R/usr/lib/fortuan-system/logo.png"   # the power menu's
 mkdir -p "$R/usr/lib/dracut/modules.d"; cp -r --no-preserve=ownership "$HERE/dracut/90fortuan" "$R/usr/lib/dracut/modules.d/"
 if [ -n "$DEB" ]; then cp "$DEB" "$R/tmp/fortuan.deb"; chroot "$R" apt-get install -y --no-install-recommends /tmp/fortuan.deb; rm "$R/tmp/fortuan.deb"; fi
+cp "$FIREFOX" "$R/tmp/firefox.deb"; chroot "$R" apt-get install -y --no-install-recommends /tmp/firefox.deb; rm "$R/tmp/firefox.deb"
+# The web's sound server starts with the web alone, with nothing but its own outlet: never by itself, and it never becomes "default"
+chroot "$R" systemctl --global mask -q pulseaudio.service pulseaudio.socket
+rm -f "$R"/etc/alsa/conf.d/*pulse* "$R"/etc/alsa/conf.d/*pipewire* "$R"/etc/alsa/conf.d/*jack* "$R/etc/xdg/autostart/pulseaudio.desktop"
 early=
 if [ -n "$DRIVERS" ]; then
   zstd -dc "$DRIVERS" | tar -C "$R" --keep-directory-symlink -xf -
@@ -86,7 +94,7 @@ chroot "$R" dracut --quiet --force --no-hostonly --no-hostonly-cmdline --kver "$
   /boot/initrd.fortuan
 F
 chmod +x "$W/finish"
-export HERE REPO P DEB DRIVERS KVER STAMP INITRD=No
+export HERE REPO P FIREFOX DEB DRIVERS KVER STAMP INITRD=No
 mmdebstrap --mode=root --variant=apt --aptopt='APT::Install-Recommends "false"' \
   --dpkgopt='path-exclude=/usr/share/man/*' --dpkgopt='path-exclude=/usr/share/doc/*' --dpkgopt='path-include=/usr/share/doc/*/copyright' \
   --dpkgopt='path-exclude=/usr/share/locale/*' --include="$LIST" --customize-hook="$W/finish" "$SUITE" "$R" "$W/sources.list"

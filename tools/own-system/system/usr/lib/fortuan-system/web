@@ -1,0 +1,54 @@
+#!/bin/bash
+# The web on Fortuan OS: Firefox, unchanged, as a window on top of Fortuan. It runs as a service of its own (fortuan-web.service),
+# below everything that makes sound. docs/native-ui/own-system-web.md
+#   web open            the Web button: starts it, brings it to the front, or puts it away
+#   web show            starts it, or brings it to the front
+#   web close           ends it (Live does this)
+#   web pause | resume  the video, while the song plays; resume only starts what pause stopped
+#   web run             what the service runs
+set -u
+L=/usr/lib/fortuan-system; T=/usr/share/fortuan-web
+D=${XDG_RUNTIME_DIR:?}/fortuan-web
+PLAYER=org.mpris.MediaPlayer2
+players() { busctl --user --no-legend --no-pager list 2>/dev/null | sed -n "s/^\($PLAYER\.firefox[^ ]*\) .*/\1/p"; }
+playing() { busctl --user get-property "$1" /org/mpris/MediaPlayer2 $PLAYER.Player PlaybackStatus 2>/dev/null; }
+player() { busctl --user call "$1" /org/mpris/MediaPlayer2 $PLAYER.Player "$2" > /dev/null 2>&1; }
+runs() { systemctl --user -q is-active fortuan-web.service; }
+start() { systemctl --user reset-failed fortuan-web.service 2>/dev/null; systemctl --user start --no-block fortuan-web.service; }
+
+case ${1:-} in
+open) if runs; then "$L/fortuan-web-window" toggle; else start; fi ;;
+show) if runs; then "$L/fortuan-web-window" show; else start; fi ;;
+close) ! runs || systemctl --user stop fortuan-web.service ;;
+pause) for p in $(players); do case $(playing "$p") in *Playing*) player "$p" Pause && echo "$p" > "$D/paused" ;; esac; done; exit 0 ;;
+resume)
+  p=$(cat "$D/paused" 2>/dev/null); rm -f "$D/paused"
+  [ -z "$p" ] || case $(playing "$p") in *Paused*) player "$p" Play ;; esac
+  exit 0 ;;
+run)
+  mkdir -p "$D"; rm -f "$D/state" "$D/paused"
+  P=$HOME/.local/share/fortuan-web; mkdir -p "$P/chrome" "$HOME/Downloads"
+  cp "$T/profile/user.js" "$P/user.js"; cp "$T/profile/chrome/userChrome.css" "$P/chrome/userChrome.css"
+  # Its sound: an outlet of its own that never touches a sound card. Fortuan reads the pipe at the pace of its card and adds
+  # it to what it plays. Fortuan made the pipe; without it nobody listens, and the video would stand still.
+  [ -p "$D/sound" ] || mkfifo -m 600 "$D/sound"
+  export PULSE_SERVER=unix:$D/pulse PULSE_COOKIE=$D/cookie
+  rm -f "$D/pulse"
+  PULSE_RUNTIME_PATH=$D PULSE_STATE_PATH=$D pulseaudio -n --daemonize=no --use-pid-file=no --exit-idle-time=-1 --disable-shm=yes --realtime=no --high-priority=no --log-level=error \
+    --load="module-native-protocol-unix socket=$D/pulse auth-anonymous=1" \
+    --load="module-pipe-sink file=$D/sound sink_name=fortuan format=float32le rate=$(cat "$D/rate" 2>/dev/null || echo 48000) channels=2 sink_properties=device.description=Fortuan" \
+    --load="module-suspend-on-idle timeout=1" &
+  for _ in $(seq 50); do [ -S "$D/pulse" ] && break; sleep 0.1; done
+  "$L/fortuan-web-window" run &
+  export MOZ_ENABLE_WAYLAND=0 MOZ_USE_XINPUT2=1 GTK_THEME=Adwaita:dark MOZ_CRASHREPORTER_DISABLE=1
+  # the first time Firefox would open its own page
+  [ -e "$P/prefs.js" ] && first= || first=file://$T/learn/index.html
+  firefox --profile "$P" --class fortuan-web --name fortuan-web $first &
+  ff=$!
+  # Asked to end: as if its red button was pressed, so that it writes down what it has to
+  trap '"$L/fortuan-web-window" close; for _ in $(seq 40); do kill -0 $ff 2>/dev/null || break; sleep 0.1; done; kill $ff 2>/dev/null' TERM
+  wait $ff; while kill -0 $ff 2>/dev/null; do wait $ff; done
+  echo none > "$D/state.new"; mv "$D/state.new" "$D/state"; rm -f "$D/paused"
+  exit 0 ;;
+*) echo "web open | show | close | pause | resume"; exit 2 ;;
+esac
