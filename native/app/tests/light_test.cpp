@@ -147,7 +147,9 @@ int main(int argc, char** argv) {
   SkBitmap on = grab(true);
   int m = change(off, on, onTrack(1, 1)), s = change(off, on, onTrack(2, 0)), rec = change(off, on, onTrack(2, 2));
   check(m >= 40, "a lit Mute lights the Solo button next to it (" + std::to_string(m) + " of 255)");
-  check(s >= 40 && rec >= 40, "a lit Solo lights Mute and record next to it (" + std::to_string(s) + ", " + std::to_string(rec) + ")");
+  // On a track Mute, Solo and record have no box while off (Ilja's pick, 27 Dec 2026): nothing there catches the light.
+  if (ui::flatLook()) check(s <= 2 && rec <= 2 && change(off, on, onTrack(2, 1)) >= 40, "a lit Solo changes itself, and nothing at the letters beside it (" + std::to_string(s) + ", " + std::to_string(rec) + ")");
+  else check(s >= 40 && rec >= 40, "a lit Solo lights Mute and record next to it (" + std::to_string(s) + ", " + std::to_string(rec) + ")");
   SkRect lamp = onTrack(2, 1);  // the Solo: a muted track's header is grey as a whole
   int glow = change(off, on, SkRect::MakeXYWH(lamp.left() + 3, lamp.top() - 3, lamp.width() - 6, 2.5f));
   // no glow at all (Ilja, 24 Dec 2026): a lit button lights the buttons beside it and nothing of the header around it

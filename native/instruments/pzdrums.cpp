@@ -17,11 +17,13 @@
 //     rest provably stays under the peak found (every part of the Tom only falls), a few ms of sound; same samples as before;
 //   - with Variation on, the four takes of Snare, Clap and Hat are made when the settings arrive (the control side);
 //   - a setting is looked up once per hit, not by name for every sample (PzPar).
+#include <array>
 #include <cmath>
 #include <map>
 #include <memory>
 #include <vector>
 #include "../dsp/al_dsp.h"
+#include "../engine/core/aside.h"
 #include "instrument.h"
 
 namespace al {
@@ -218,19 +220,21 @@ public:
             {"vt", "Vel to tone", "%", 0, 100, 0}, {"rr", "Variation", "%", 0, 100, 0}};
         return ty_ == pzSnare ? S : ty_ == pzClap ? C : ty_ == pzHat ? H : T;
     }
-    void setJson(const JValue& o) override { Instrument::setJson(o); cache_.clear(); warm(); }   // control side: render now
+    ~PzDrum() override { aside_.close(); }
+    void setLive(bool on) override { aside_.open(on); }
+    void setJson(const JValue& o) override { Instrument::setJson(o); cache_.clear(); dirty_ = false; warm(); }   // control side: render now
 
 protected:
     void reset() override {
         for (V& v : v_) v.on = false;
-        gS_.setTime(5, sr_); gS_.snap(p("gain")); morph_ = false; since_ = 1L << 30; hits_ = 0; lastSd_ = -1; cache_.clear();
+        gS_.setTime(5, sr_); gS_.snap(p("gain")); morph_ = false; since_ = 1L << 30; hits_ = 0; lastSd_ = -1; cache_.clear(); dirty_ = false;
         warm();
     }
     void settle() override { gS_.snap(p("gain")); morph_ = false; }
     void changed(const std::string& key) override {
         if (key == "gain") { gS_.set(p("gain")); return; }
         if (key == "vt") { for (V& v : v_) if (v.on) setTone(v); return; }   // Vel to tone: the sounding hits' filter follows
-        if (key == "rr") return;   // the next hit
+        if (key == "rr") { if (aside_.live()) dirty_ = true; return; }   // the next hit; its takes are made ahead while the song plays
         dirty_ = true; morph_ = true;
     }
     void onNoteOn(int pitch, double vel) override {
@@ -246,6 +250,7 @@ protected:
             rate = 1 + dr[sd] * rr / 100;
         }
         const int semis = ty_ == pzTom ? pitch - 60 : 0;   // the Tom follows the key
+        semis_ = semis;
         HitBuf h = hitFor(semis, sd);
         // a hat chokes the hat before it (4 ms)
         if (ty_ == pzHat) for (V& v : v_) if (v.on && !v.fade) v.fade = v.fadeN = std::max(1, (int)(.004 * sr_));
@@ -260,7 +265,8 @@ protected:
     void onNoteOff(int) override {}   // a hit plays to its end
     void onAllOff() override { for (V& v : v_) if (v.on && !v.fade) v.fade = v.fadeN = std::max(1, (int)(.005 * sr_)); }
     void renderSpan(float* L, float* R, int n) override {
-        if (morph_ && since_ >= (long)(.025 * sr_)) {
+        if (aside_.live()) follow();
+        else if (morph_ && since_ >= (long)(.025 * sr_)) {
             morph_ = false;
             bool any = false; for (V& v : v_) any = any || (v.on && !v.fade);
             if (any) { remorph(); since_ = 0; }
@@ -314,20 +320,37 @@ private:
     // as it plays)
     void warm() { hitFor(0, 0); if (ty_ != pzTom && p("rr") > 0) for (int sd = 1; sd < 4; sd++) hitFor(0, sd); }
     HitBuf hitFor(int semis, int sd) {
-        if (dirty_) { cache_.clear(); dirty_ = false; }
+        if (dirty_ && !aside_.live()) { cache_.clear(); dirty_ = false; }
         const int key = semis * 4 + sd;
         auto it = cache_.find(key);
         if (it != cache_.end()) return it->second;
         if (cache_.size() > 64) cache_.clear();
-        const double rate = std::exp2(semis / 12.0);
-        if (ty_ == pzTom) return cache_[key] = std::make_shared<Hit>(vals(), sr_, sd, rate);
-        return cache_[key] = std::make_shared<Hit>(renderPz(ty_, vals(), sr_, sd, rate));
+        return cache_[key] = make(ty_, vals(), sr_, key);
+    }
+    static HitBuf make(PzTy ty, const std::map<std::string, double>& P, double sr, int key) {
+        const int sd = key & 3; const double rate = std::exp2((key - sd) / 4 / 12.0);
+        if (ty == pzTom) return std::make_shared<Hit>(P, sr, sd, rate);
+        return std::make_shared<Hit>(renderPz(ty, P, sr, sd, rate));
+    }
+    // while the song plays the new hits are made beside the sound (engine/core/aside.h): those that sound now and those the next
+    // note may ask for. A note that comes before they are done starts with the hit there is and goes over into the new one.
+    struct Want { PzTy ty = pzSnare; std::map<std::string, double> P; double sr = 48000; std::array<int, 12> key{}; int n = 0; };
+    using Made = std::map<int, HitBuf>;
+    void follow() {
+        if (std::unique_ptr<Made> m = aside_.take()) { cache_.swap(*m); remorph(false); aside_.drop(std::move(m)); }
+        if (dirty_ && since_ >= (long)(.025 * sr_) && aside_.ask([&](Want& w) {
+                w.ty = ty_; w.sr = sr_; w.n = 0; for (const ParamInfo& pi : params()) w.P[pi.key] = p(pi.key);
+                auto add = [&](int k) { for (int i = 0; i < w.n; i++) if (w.key[i] == k) return; w.key[w.n++] = k; };
+                for (int sd = 0; sd < (ty_ != pzTom && p("rr") > 0 ? 4 : 1); sd++) add(semis_ * 4 + sd);
+                for (const V& v : v_) if (v.on && !v.fade) add(v.semis * 4 + v.sd);
+            })) { dirty_ = false; since_ = 0; }
     }
     // a sound knob moved while hits sound: each goes on in the new hit from the same place, crossfaded in 6 ms
-    void remorph() {
+    void remorph(bool anew = true) {   // anew: a hit that is not there is made here
         const int xf = std::max(1, (int)(.006 * sr_));
         for (V& x : v_) {
             if (!x.on || x.fade) continue;
+            if (!anew && !cache_.count(x.semis * 4 + x.sd)) continue;
             HitBuf h = hitFor(x.semis, x.sd);
             if (h == x.buf) continue;
             V* slot = nullptr;
@@ -342,8 +365,9 @@ private:
     V v_[8];
     std::map<int, HitBuf> cache_;
     bool dirty_ = true, morph_ = false;
-    long since_ = 1L << 30; uint32_t hits_ = 0; int lastSd_ = -1;
+    long since_ = 1L << 30; uint32_t hits_ = 0; int lastSd_ = -1, semis_ = 0;
     dsp::Smoother gS_;
+    Slot<Want, Made> aside_{[](const Want& w) { std::unique_ptr<Made> m(new Made); for (int i = 0; i < w.n; i++) (*m)[w.key[i]] = make(w.ty, w.P, w.sr, w.key[i]); return m; }};
 };
 
 namespace {

@@ -675,7 +675,6 @@ void orbits(Rig& r, ui::ArrangeScreen* A, const std::string& out) {
 }  // namespace
 
 int main(int argc, char** argv) {
-  fn::ui::WinTab::alwaysOut = true;  // the pills stay out here: their hiding is checked by wintab_test
   std::string out = "loud-out", song = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab";
   double engine = 0;
   for (int i = 1; i + 1 < argc; i += 2) {

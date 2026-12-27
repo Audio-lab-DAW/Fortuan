@@ -35,6 +35,7 @@
 #include "samples/library.h"
 #include "song/engine.h"
 #include "song/song.h"
+#include "../../model/scene.h"
 #include "timing/auto_warp.h"
 #include "core/ui/win_tab.h"
 #include "core/safe_text.h"
@@ -175,6 +176,9 @@ static void exportRange(const song::Song& s, const ExportSettings& es, double cu
   else { from = 0; to = std::max(1.0, s.endBeat); }
 }
 
+// a track that can be heard: it has clips, or it sounds without them
+static bool hasStem(const song::Song& s, int track) { return !s.tracks[track].clips.empty() || fm::scene::soundsWithoutClips(s.trackValue(track)); }
+
 std::vector<std::string> exportCheck(const song::Song& s, const ExportSettings& es, double cursor, const std::string& outDir) {
   std::vector<std::string> o;
   auto n = [](size_t k, const char* one, const char* many) { return std::to_string(k) + " " + (k == 1 ? one : many); };
@@ -185,11 +189,12 @@ std::vector<std::string> exportCheck(const song::Song& s, const ExportSettings& 
   size_t solos = 0;
   std::set<std::string> gone;
   std::error_code ec;
-  for (auto& t : s.tracks) {
+  for (int i = 0; i < (int)s.tracks.size(); ++i) {
+    const song::Track& t = s.tracks[i];
     if (t.solo) { ++solos; if (solo.empty()) solo = t.name; }
     if (t.bus) continue;
     if (t.mute && !t.clips.empty()) ++muted;
-    if (!t.mute && !t.clips.empty()) ++stems;
+    if (!t.mute && hasStem(s, i)) ++stems;
     for (auto& c : t.clips) {
       if (c.mute || c.start + c.len <= from || c.start >= to) continue;
       ++inside;
@@ -277,8 +282,9 @@ bool Exporter::start(const ExportSettings& es, const std::string& outPath, doubl
       }
       return top;
     };
-    for (const song::Track& t : fSong.tracks) {
-      if (t.bus || t.mute || t.clips.empty()) continue;
+    for (int i = 0; i < (int)fSong.tracks.size(); ++i) {
+      const song::Track& t = fSong.tracks[i];
+      if (t.bus || t.mute || !hasStem(fSong, i)) continue;
       std::string key = es.stemsByGroup ? rootOf(t) : "";
       std::string name = t.name;
       if (!key.empty()) { int gi = fSong.trackIndex(key); name = gi >= 0 ? fSong.tracks[gi].name : key; }

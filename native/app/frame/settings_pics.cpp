@@ -390,6 +390,14 @@ void range(const P& p, float a, float b, bool loop) {
   else if (a > 0) p.line(-20 + 40 * a, -10, -20 + 40 * a, 10, p.hi, 1.5f);
 }
 
+// the Mixer button: a skyline of seven tracks (`warm` a little under the top, `hot` over it) and the master's two bars
+void skylinePic(const P& p, SkColor low, SkColor warm, SkColor hot) {
+  p.box(-19, -9, 38, 18, p.dsp, 2);
+  static constexpr float kH[7] = {5, 14, 8, 11, 4, 9, 6};
+  for (int i = 0; i < 7; ++i) p.box(-17 + i * 3.8f, 8 - kH[i], 3.8f, kH[i], p.dim(kH[i] > 12 ? hot : kH[i] > 10 ? warm : low, 1), 0);
+  for (int i = 0; i < 2; ++i) p.box(12 + i * 3.2f, -3 + i, 2.4f, 11.f - i, p.dim(warm, 1), 0);
+}
+
 const std::map<std::string, Entry>& table() {
   static const std::map<std::string, Entry> m = {
       // ------------------------------------------------------------------------------------------------ General
@@ -434,6 +442,11 @@ const std::map<std::string, Entry>& table() {
       {"picker.size=full", {"Full", [](const P& p) { for (int i = -3; i <= 3; ++i) { const float k = 1 - std::abs(i) * 0.2f; p.line(-13 * k, i * 3.6f, 13 * k, i * 3.6f, i ? p.dim(p.hi, k * 0.8f) : p.acc, i ? 1.3f : 2); } }}},
       {"picker.size=compact", {"Compact", [](const P& p) { for (int i = -1; i <= 1; ++i) { const float k = 1 - std::abs(i) * 0.25f; p.line(-9 * k, i * 3.6f, 9 * k, i * 3.6f, i ? p.dim(p.hi, k * 0.8f) : p.acc, i ? 1.3f : 2); } }}},
       {"picker.bounce", {"Glide", [](const P& p) { p.line(-14, 0, 14, 0, p.acc, 2); p.line(-11, -6, 11, -6, p.dim(p.hi, 0.6f), 1.2f); p.line(-11, 6, 11, 6, p.dim(p.hi, 0.6f), 1.2f); p.arrow(18, -9, 18, -1, p.unit, 2.8f, 1.3f); p.line(15, 3, 21, 3, p.unit, 1.2f); }}},
+      {"look.mixerButton=skyline", {"Level of every track", [](const P& p) { skylinePic(p, p.hi, p.hi, p.hi); }}},
+      {"mixer.buttonColours=red", {"Red when hot", [](const P& p) { skylinePic(p, p.hi, p.hi, p.t.meter[3]); }}},
+      {"mixer.buttonColours=yellow", {"Yellow and red", [](const P& p) { skylinePic(p, p.hi, p.t.meter[2], p.t.meter[3]); }}},
+      {"mixer.buttonColours=green", {"Green, yellow and red", [](const P& p) { skylinePic(p, p.t.meter[1], p.t.meter[2], p.t.meter[3]); }}},
+      {"mixer.buttonColours=heat", {"Heat", [](const P& p) { skylinePic(p, p.lo, p.org, p.t.meter[3]); }}},
       {"look.mixerButton=sliders", {"Three sliders", [](const P& p) { p.key(-18, -8, 36, 16, p.face); static const float kY[3] = {2, -3, 0}; for (int i = 0; i < 3; ++i) { p.line(-11 + i * 6, -5.5f, -11 + i * 6, 5.5f, p.lo, 1); p.box(-13 + i * 6, kY[i] - 1.5f, 4, 3, 1, p.hi); } for (int i = 0; i < 2; ++i) p.line(8 + i * 3, i ? -1 : -3, 8 + i * 3, 5.5f, p.ok, 1.4f); }}},
       {"look.mixerButton=line", {"Name and level", [](const P& p) { p.key(-18, -8, 36, 16, p.face); p.text("Mixer", 0, -0.5f, 8.5f, p.hi, true); p.line(-12, 2.5f, 8, 2.5f, p.ok, 1.4f); p.line(-12, 5, 3, 5, p.ok, 1.4f); }}},
       {"look.mixerButton=faders", {"Faders", [](const P& p) { p.key(-18, -8, 36, 16, p.face); for (int i = 0; i < 5; ++i) { p.line(-12 + i * 6, -5, -12 + i * 6, 4, p.lo, 1); p.box(-14 + i * 6, -3 + (i * 3) % 5, 4, 2.4f, p.hi, 1); } }}},
@@ -770,6 +783,19 @@ const std::map<std::string, Entry>& table() {
       {"view.controlsReset", {"", [](const P& p) { for (int i = 0; i < 2; ++i) p.box(-17 + i * 11, -5, 9, 10, p.face, 2); p.turn(11, 0, 6, p.acc); }}},
       {"look.barIslands", {"", [](const P& p) { p.box(-18, -4, 10, 8, p.hi, 3); p.box(-6, -4, 12, 8, p.hi, 3); p.box(8, -4, 10, 8, p.hi, 3); }}},
       {"look.barMoreTab", {"", [](const P& p) { p.box(-17, -8, 34, 8, p.face, 2); p.box(-8, 2, 16, 7, p.acc, 2); }}},
+      {"look.trackColour=deep", {"Deeper", [](const P& p) { p.box(-16, -9, 32, 18, p.dim(p.trk, 0.72f), 2); p.box(-16, -9, 7, 18, p.dim(p.trk, 0.5f), 2); }}},
+      {"look.trackColour=full", {"Full", [](const P& p) { p.box(-16, -9, 32, 18, p.trk, 2); p.box(-16, -9, 7, 18, p.dim(p.trk, 0.45f), 2); }}},
+      {"look.trackShade=auto", {"Fits colour", [](const P& p) { p.box(-16, -9, 32, 18, p.dim(p.trk, 0.72f), 2); p.box(-16, -9, 7, 18, p.dim(p.trk, 0.5f), 2); p.turn(6, 0, 5, p.hi); }}},
+      {"look.trackShade=faint", {"Faint", [](const P& p) { p.box(-16, -9, 32, 18, p.trk, 2); p.box(-16, -9, 7, 18, p.dim(p.trk, 0.85f), 2); }}},
+      {"look.trackShade=soft", {"Soft", [](const P& p) { p.box(-16, -9, 32, 18, p.trk, 2); p.box(-16, -9, 7, 18, p.dim(p.trk, 0.7f), 2); }}},
+      {"look.trackShade=medium", {"Medium", [](const P& p) { p.box(-16, -9, 32, 18, p.trk, 2); p.box(-16, -9, 7, 18, p.dim(p.trk, 0.55f), 2); }}},
+      {"look.trackShade=strong", {"Strong", [](const P& p) { p.box(-16, -9, 32, 18, p.trk, 2); p.box(-16, -9, 7, 18, p.dim(p.trk, 0.4f), 2); }}},
+      {"tracks.width", {"", [](const P& p) { p.box(-16, -8, 18, 16, p.trk, 2); p.line(6, -10, 6, 10, p.hi, 1.4f); p.arrow(9, 0, 17, 0, p.hi, 3, 1.4f); }}},
+      {"tracks.fxOff", {"", [](const P& p) { p.box(-13, -8, 26, 16, p.face, 2.5f); p.text("FX", 0, 4, 11, p.hi, true); }}},
+      {"tracks.phase", {"", [](const P& p) { p.ring(0, 0, 7, p.hi, 1.6f); p.line(-9, 9, 9, -9, p.hi, 1.6f); }}},
+      {"tracks.devices", {"", [](const P& p) { p.box(-9, -9, 18, 18, p.face, 3); p.text("3", 0, 4.5f, 13, p.hi, true); }}},
+      {"tracks.load", {"", [](const P& p) { p.box(-14, -9, 28, 14, p.face, 2); p.box(-14, 6, 28, 3, p.dim(p.hi, 0.3f), 1); p.box(-14, 6, 16, 3, p.org, 1); }}},
+      {"tracks.autoMode", {"", [](const P& p) { p.poly({{-13, 6}, {-7, -1}, {-3, 2}, {4, -7}}, p.hi, 1.6f); p.text("T", 11, 5, 12, p.hi, true); }}},
       {"hdr.window", {"", [](const P& p) { p.box(-17, -8, 34, 16, p.face, 2.5f); p.ring(-10, 0, 4, p.hi); p.box(-2, -3, 6, 6, p.org, 1); p.box(7, -3, 6, 6, p.unit, 1); }}},
       {"hdr.reset", {"", [](const P& p) { p.box(-17, -8, 20, 16, p.face, 2.5f); p.ring(-11, 0, 3.5f, p.hi); p.box(-4, -3, 5, 6, p.org, 1); p.turn(11, 0, 6, p.acc); }}},
       {"audio.outPair", {"", [](const P& p) { p.speaker(-15, 0, 14, p.hi); p.speaker(2, 0, 14, p.acc); }}},

@@ -163,7 +163,7 @@ void AppCore::stashDrag(const std::string& id, int phase, SkPoint win, bool keep
   const int home = S->trackIndex(P->track);
   std::string text = P->clip.name.empty() ? std::string(P->clip.midi ? "MIDI clip" : "Audio clip") : P->clip.name;
   if (track >= 0) text += " \xC2\xB7 on " + S->tracks[(size_t)track].name + (keep ? ", a copy stays in the Stash" : "");
-  else if (wrong) text += P->clip.midi ? " \xC2\xB7 needs an instrument track" : " \xC2\xB7 needs an audio track";
+  else if (wrong) text += " \xC2\xB7 a group and a return hold no clips";
   stashMark(true)->show(win, to, false, home >= 0 ? S->tracks[(size_t)home].color : 0xff8a93a6, text);  // colour: its track is gone
 }
 

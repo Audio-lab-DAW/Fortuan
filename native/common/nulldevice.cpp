@@ -287,6 +287,12 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
     r->t = std::thread([self, r] {
         using clk = std::chrono::steady_clock;
         auto next = clk::now(); double at = 0; std::vector<float> L(8192), R(8192); float* out[2] = { L.data(), R.data() };
+        // tests of speaker setups: AL_NULL_RECORD_ALL=1 records every output, not only 1 and 2; AL_NULL_MIC_ALL=<frames> makes the
+        // input one microphone that hears every output, output c later by c times that many frames and AL_NULL_MIC_DROP dB quieter each
+        const bool recAll = getenv("AL_NULL_RECORD_ALL") != nullptr, micAll = getenv("AL_NULL_MIC_ALL") != nullptr;
+        const int chans = infoChannels(), step = micAll ? std::max(0, atoi(getenv("AL_NULL_MIC_ALL"))) : 0; const double drop = getenv("AL_NULL_MIC_DROP") ? atof(getenv("AL_NULL_MIC_DROP")) : 0;
+        std::vector<std::vector<float>> wide((size_t)chans, std::vector<float>(8192, 0.f)), room((size_t)chans); std::vector<size_t> roomW((size_t)chans, 0); std::vector<float> roomG((size_t)chans, 1.f), mic(8192, 0.f);
+        for (int c = 0; c < chans; c++) { room[(size_t)c].assign((size_t)(c * step), 0.f); roomG[(size_t)c] = (float)std::pow(10.0, -drop * c / 20); }
         while (r->run.load()) {
             double rate; uint32_t n; bool here;
             { std::lock_guard<std::mutex> g(gLock); NullDev* d = find(self->dev); here = d != nullptr; rate = d ? d->rate : 48000; n = d ? d->buffer : 256; }
@@ -311,9 +317,25 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
                     out[c][i] = (float)((double)s / sc);
                 }
             }
-            if (outFirst(infoChannels())) { std::fill(L.begin(), L.end(), 0.f); std::fill(R.begin(), R.end(), 0.f); }   // the cable (and the recording) is on 1 and 2
+            // every output of the device (speaker setups): what the channel function gives, else left and right on the chosen pair
+            const int all = infoChannels(), c0 = outFirst(all); const ChannelFn ef = self->each.load(std::memory_order_relaxed);
+            for (int c = 0; c < all; c++) {
+                const float* x = ef ? ef(self->user, c, all, (int)n) : nullptr;
+                if (!x && c >= c0 && c < c0 + 2) x = out[c - c0];
+                if (x) std::copy(x, x + n, wide[(size_t)c].begin()); else std::fill(wide[(size_t)c].begin(), wide[(size_t)c].begin() + n, 0.f);
+            }
+            std::copy(wide[0].begin(), wide[0].begin() + n, L.begin()); std::copy(wide[1].begin(), wide[1].begin() + n, R.begin());   // the cable (and the recording) is on 1 and 2
+            if (micAll) {   // tests: one microphone in a room hears every output, output c that many frames later and that much quieter
+                for (uint32_t i = 0; i < n; i++) {
+                    float m = 0;
+                    for (int c = 0; c < all; c++) { auto& d = room[(size_t)c]; float v = wide[(size_t)c][i]; if (!d.empty()) { const size_t w = roomW[(size_t)c]; const float o = d[w]; d[w] = v; roomW[(size_t)c] = (w + 1) % d.size(); v = o; } m += v * roomG[(size_t)c]; }
+                    mic[i] = m;
+                }
+                nullLoop(self->dev, mic.data(), mic.data(), n);
+            } else
             nullLoop(self->dev, L.data(), R.data(), n);   // task NB, recording: the loop-back input
-            if (r->recording) { r->rec.sr = (int)rate; for (uint32_t i = 0; i < n; i++) { r->rec.data.push_back(L[i]); r->rec.data.push_back(R[i]); } }
+            if (r->recording && recAll) { r->rec.sr = (int)rate; r->rec.ch = all; for (uint32_t i = 0; i < n; i++) for (int c = 0; c < all; c++) r->rec.data.push_back(wide[(size_t)c][i]); }
+            else if (r->recording) { r->rec.sr = (int)rate; for (uint32_t i = 0; i < n; i++) { r->rec.data.push_back(L[i]); r->rec.data.push_back(R[i]); } }
             static const double off2 = getenv("AL_NULL_PPM2") ? atof(getenv("AL_NULL_PPM2")) * 1e-6 : 0;   // tests: the second card's crystal is this much faster
             next += std::chrono::nanoseconds((int64_t)(1e9 * n / (rate * (self->dev == 2 ? 1 + off2 : 1))));
             auto now = clk::now();

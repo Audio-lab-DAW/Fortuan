@@ -88,7 +88,7 @@ GS2 IC2 LB1 NU1 DN3):
 | What | His pick | In the app |
 | --- | --- | --- |
 | Panels | float, drawn flat | built in the flat theme (step 2, "The main window" below) |
-| Corners | sharp: marks 1, controls 2, menus 3, windows 4 | `radius` 1, `radiusL` 3, `radiusW` 4 in the flat theme; every window, menu and card through the helpers of step 4 |
+| Corners | sharp: marks 1, controls 2, menus 3; windows 12, as on a Mac (27 Dec 2026) | `radius` 1, `radiusL` 3, `radiusW` 12 in the flat theme; every window, menu and card through the helpers of step 4 |
 | Greys | medium, neutral | the flat theme |
 | Accent | the blue of Orbit night | the flat theme |
 | Track colours | vivid, as now | the flat theme keeps the song's colours (`lkBandL` 0) |
@@ -172,7 +172,7 @@ a device, "panel" = the parameter side. The codes are stable.
 - **MT1** A switch that changes what a drag on the picture does, or what the picture shows, lives on the picture: Draw, Erase,
   Snap, Grid, Zoom, which curve is shown, Reset of what was drawn. Never in the panel.
 - **MT2** Picture buttons stand in one fixed corner, the top left, in one row, 20 pt high and at least 24 pt wide. The top
-  right 26 pt stay free for the twin button. A picture keeps its own writing clear of the row (`PicUi::tools` is its width).
+  right 26 pt stay free for the twin button. (Throat is mirrored: there the twin button stands at the top left.) A picture keeps its own writing clear of the row (`PicUi::tools` is its width).
 - **MT3** A sign where a known one exists (pencil, eraser, magnet, grid, round arrow, magnifier), a word where none does. Every
   sign has a tip that starts with its name. Lit = the mode is on, and the pointer changes while it is.
 - **MT4** What the picture shows can be grabbed in the picture. Its dial stays as the exact twin.
@@ -211,7 +211,7 @@ Only a theme with `flat` (key `lkFlat`) does what follows; Orbit night and the o
 - **The top bar** is the panel grey, ended by one thin line. The ruler has the same grey.
 - **No grain, paper or bevel.** `drawTexture` draws nothing, `drawWell` and the faders' groove are the theme's `display`
   grey and nothing else (no walls, no cast shadow, no lit lip): raised is one grey step lighter, sunk one darker.
-- **Window corners.** `Theme::radiusW` (key `lkCornerW`; 13 where a theme names none; 4 in the flat
+- **Window corners.** `Theme::radiusW` (key `lkCornerW`; 13 where a theme names none; 12 in the flat
   theme) is every window's corner: `windowCorner()` and `WinTab::corner()` read it from the theme in use. A window's Box
   made with `kWindowCorner` follows it by itself.
 - Not part of step 2: the parts on the transport bar, the inside of a device (its picture, its parameter card, dials
@@ -222,18 +222,30 @@ Only a theme with `flat` (key `lkFlat`) does what follows; Orbit night and the o
 
 As in the drawing Ilja picked from. Everything below is `Theme::flat` only; every other theme is drawn as before.
 
-- **A track's header** has its track's full colour (Ilja, 26 Dec 2026; `arrange/track_look.h`): one lightness and strength for every
+- **A track's header** has its track's colour (Ilja, 26 Dec 2026; `arrange/track_look.h`): one lightness and strength for every
   hue (`Theme::tone`, OKLCH), so white writing reads on all of them. The number strip and the controls are one darker step of it,
-  the row of small signs a smaller step. A row is painted with a theme of its own (`trackTheme`): a new part uses `panel`, `strip`,
-  `ink`, `lab`, `dis` and `accent` as anywhere else and fits. Tracks stand 3 points apart; a group shows by the indent alone.
+  the row of small signs about half that step. A row is painted with a theme of its own (`trackTheme`): a new part uses `panel`,
+  `strip`, `ink`, `lab`, `mut`, `dis` and `accent` as anywhere else and fits. A group shows by the indent alone.
   Mute, Solo and record are together as wide as the pan box and line up with it. A muted track is nearly grey and darker.
+- **Smaller and calmer** (Ilja's pick of 27 Dec 2026, `TrackLook`): a track is 57 points high and 196 wide, tracks stand 2 points
+  apart. The standard colour is one step deeper than the tone (lightness -0.09) with soft shades; Settings > Look > Tracks has
+  Full with strong shades, and the shade contrast on its own (faint, soft, medium, strong). Clips keep the full colour.
+  The name is 12 points and medium, not bold (`textMid`). White is for what can be changed; soft white (72 %, `mut`) for what only
+  informs: number, kind, picture, the instrument's name. The picture has a small box (24).
+- **The headers' edge** beside the arrangement is dragged: 170 to 235 points wide, a double-click brings 196 back (`tracks.width`).
+  Narrow, Mute Solo record and the pan give way first.
+- **Freeze** shows in the foot of the number strip while the pointer is on the track, and stays while the track is frozen.
+  **Effects off** stands after the lanes button on every track. Settings > Look > Tracks adds Phase, the device count (under the
+  number), the load line (under the picture, the Mixer's reading, only while the song plays) and the automation mode's letter.
+  The track's output is 9.5 points and has the rest of that row.
 - **Selected tracks:** a thin white frame, one for neighbours, a white number strip, a slightly lighter colour, a light band behind
   their clips, and from two tracks on how many there are. A change lights them up once for 0.22 s; nothing moves after that. Under the
   pointer a header has a faint line.
-- **A track's level** has the track's colour, yellow from -9 dB and red from -3 dB; one white line at the peak, its number above.
+- **A track's level** is two thin lines (5 points) on the darker step, in the track's colour, yellow from -9 dB and red from -3 dB;
+  one white line at the peak. Its highest level since Play shows beside it while the pointer is on it.
 - **A click on the number strip** opens the track's colours; the arrow at the right end of the small signs says where the track goes.
-- **What has a box:** the picture, M, S and record (the raised grey, corner 2, no rim), volume and pan (the well grey, no rim).
-  **What has none:** e, R, the lanes button, and in a layout of its own Output, Sends, Mono and Track colour. On, such a sign
+- **What has a box:** the picture, volume and pan (the darker step, no rim), and M, S and record once they are on.
+  **What has none:** M, S and record while off, e, R, the lanes button, and in a layout of its own Output, Sends, Mono and Track colour. On, such a sign
   takes a colour (R green, the others the accent). `hdrBare()` decides, for the face and for the lamp. Writing automation, a
   heard input, Effects off, Phase and Freeze are a solid button while they are on, because they have to be seen at once.
 - The same parts draw the normal look, a layout of its own and the thin rows (`drawHdrPart`); `hdrWell()` is every sunk field.
@@ -329,7 +341,7 @@ Only the flat theme changes; every button, sign and moving line of the other the
 - **Clip devices** are cards like the track devices (`cardBody`, `cardEdge`, `cardCorner`); their pictures keep their colours
   on the theme's `display` grey.
 - **Automation lanes** are wells: the theme's `display` over the track. Writing on a lit name bar is `inkOn` of its colour.
-- **Keyboard piano**: window corner 4, held keys and roots in the accent, keys in the theme's greys; the drum pads keep a
+- **Keyboard piano**: window corner, held keys and roots in the accent, keys in the theme's greys; the drum pads keep a
   colour a kind. **Small Push panel**: the pads show the Push's own lights; the buttons beside them are square.
 
 ## Moving signs: something plays, records or is being made (every theme)
@@ -344,7 +356,7 @@ Ilja's picks from 32 designs, 25 Dec 2026. One file draws them all, `native/app/
 | Export window | Cartouche, 32 high (`SignView`) | its tape winds from left to right with the progress |
 | Split into stems | Prism | one colour after the other comes out with the progress; the dish while the model is downloaded |
 | Track header, freezing | Ice crystal, in the picture box as the microphone below | grows with the progress until the track is frozen (`ArrangeScreen::making`) |
-| Track header, bouncing (Bounce, Bounce in place, Consolidate, Join) and the Bounce window | Record press | works until the bounce is there |
+| Track header, bouncing (Bounce, Consolidate, Join) | Record press | works until the bounce is there |
 | Look for plug-ins (Settings, the Plug-ins window, the browser) | Radar | sweeps while it looks |
 | Downloads (a new version, the stem and voice models, the models of Cortex) | Satellite dish | fills up with the download |
 | Assistant | Newton's cradle, beside "thinking…" | swings until the answer is there |
@@ -367,7 +379,7 @@ draws them and holds their short moves (`MovingButton`), `arrange/live_moves.cpp
 | Settings | the logo (settings_mark.cpp) | the wave runs while the pointer is on it, and softly for 2.4 s about twice a minute |
 | Assistant | the axolotl | blinks, looks around, its gills wave: 2.8 s, three or four times a minute |
 | Keyboard window | hollow keys | a key fills while its note is held, from any keyboard or pad |
-| Mixer | three upright sliders, hollow rings (`drawSliders`; `look.mixerButton`) | they stand where the Mixer's faders stand and stay there (`ArrangeScreen::mixerFadersSync`): each is a third of the tracks and shows the fader moved last there, else its first track that is no group (`faderTrack`); the master takes all three with it; held still in a Blind test. Under the pointer the same three faders stand over the button, with levels, names and dB, and are moved there (`arrange/mini_mixer`), only while the Mixer is closed. Pressed, the button is down at once. A short move when the Mixer opens (0.26 s); when it goes back in, the button lights up shortly (0.3 s). The Mixer itself flows out and in within 0.09 s (Ilja's picks, 26 Dec 2026) |
+| Mixer | the level of every track as one shape, the master's two bars beside it (arrangement.md, "Mixer") | with the levels. Pressed, it is down at once. The Mixer's channels rise from the bar within 0.09 s (Ilja's picks, 27 Dec 2026). The older look "Three sliders" (`drawSliders`; `look.mixerButton`): they stand where the Mixer's faders stand (`ArrangeScreen::mixerFadersSync`), each a third of the tracks (`faderTrack`), held still in a Blind test, with a short move when the Mixer opens (0.26 s) |
 | Low latency | solid bolt | two faint streaks every three seconds, only while the mode acts |
 | Metronome | case with a solid foot, arm with a weight | with the beat while it is on and the song plays; once over and back under the pointer |
 | Record automation | the line of the automation that plays, the last second and a half | with that automation (`curvePick`: the one that moves most, the selected track's first); while a control is written the dot is a red pen |

@@ -161,6 +161,18 @@ NoteBar::NoteBar(PianoRoll* r) : fR(r) {
   link = make(Show, Ic::Link, "Link", false, true, [r] { r->link = !r->link; r->refreshBar(); if (r->link) r->syncFromArrange(); }, "Link: line the notes up with the arrangement");
   sound = make(Show, Ic::Phones, "Note sound", false, true, [r] { r->noteSound = !r->noteSound; r->refreshBar(); }, "Hear notes while you draw and move them");
 
+  auto turn = [r](int side) { if (ArrangeScreen* A = r->screen(); A->turnClip) A->turnClip(r->clipId, side); };
+  notes = make(Bounce, Ic::None, "Notes", false, false, nullptr, "The notes of the clip. Its bounced audio is behind them");
+  notes->join = NoteKey::Left;
+  notes->setOn(true);
+  audio = make(Bounce, Ic::None, "Audio", false, false, [turn] { turn(-1); }, "Show the bounced audio. Notes that were changed are bounced again");
+  audio->join = NoteKey::Right;
+  bounce = make(Bounce, Ic::None, "Bounce", false, false, [r] { if (ArrangeScreen* A = r->screen(); A->bounceClip) A->bounceClip(r->clipId); }, "Makes audio of the clip, as set with the arrow. Its notes stay behind it");
+  bounce->join = NoteKey::Left;
+  how = make(Bounce, Ic::Down, "Bounce options", false, true, nullptr, "How Bounce sounds: with or without effects, with its tail");
+  how->join = NoteKey::Right;
+  how->onClick = [this] { if (ArrangeScreen* A = fR->screen(); A->bounceOptions) A->bounceOptions(fR->clipId, under(how)); };
+
   more = make(Win, Ic::None, "More", true, false, nullptr, "The controls there is no room for here");
   more->onClick = [this] { openMenu(*window(), fR->moreItems(), under(more)); };
   window_ = make(Win, Ic::Window, "Window", false, false, [r] { r->setHost(false); }, "Edit these notes in a floating window of their own");
@@ -172,6 +184,13 @@ NoteKey* NoteBar::keyNamed(const std::string& n) const {
   for (const Item& i : fItems)
     if (i.v != strength && i.v != swing && !i.v->hidden() && i.v->describe() == n) return static_cast<NoteKey*>(i.v);
   return nullptr;
+}
+
+bool NoteBar::joined(const View* v) const { return v == adv || v == audio || v == how; }  // to the key left of it
+// a launched clip has no place in the song to bounce it to; a clip that was never bounced has one side
+bool NoteBar::rests(const View* v) const {
+  if (v == bounce || v == how) return fR->slotClip;
+  return (v == notes || v == audio) && (fR->slotClip || fSides < 2);
 }
 
 float NoteBar::widthOf(const Item& i) const { return i.w > 0 ? i.w : static_cast<NoteKey*>(i.v)->keyW(); }
@@ -187,28 +206,29 @@ float NoteBar::layWindow(float w, float winW, float lead) {
     for (Item& i : fItems) {
       if (i.v == strength) i.w = tight ? 92 : 118;
       if (i.v == swing) i.w = tight ? 88 : 98;
-      i.v->setHidden(i.group == Win);  // the window's title has them
-      if (i.group == Win) continue;
+      i.v->setHidden(i.group == Win || rests(i.v));  // the window's title has them
+      if (i.v->hidden()) continue;
       float& n = need[i.group];
-      n += (n > 0 && i.v != adv ? kBetween : 0) + (i.v == capture ? kLineW : 0) + widthOf(i);
+      n += (n > 0 && !joined(i.v) ? kBetween : 0) + (i.v == capture ? kLineW : 0) + widthOf(i);
     }
-    for (int g = 0; g < Win; ++g) all += need[g] + (g ? kGap : 0);
+    for (int g = 0; g < Win; ++g) if (need[g] > 0) all += need[g] + (g ? kGap : 0);
     if (all <= room) break;
   }
-  static const char* kNames[] = {"Tools", "Grid", "Key", "Timing", "Show"};
+  static const char* kNames[] = {"Tools", "Grid", "Key", "Timing", "Show", "Bounce"};
   fIsles.clear();
   fNames.clear();
   fLines.clear();
   float x = kPadX + lead, y = kTop;
   for (int g = 0; g < Win; ++g) {
+    if (need[g] <= 0) continue;
     if (x > kPadX + (y == kTop ? lead : 0) && x + need[g] > (y == kTop ? room : w - kPadX)) { x = kPadX; y += kIsleH; }
     fIsles.push_back(SkRect::MakeXYWH(x, y, need[g], kIsleH));
     fNames.push_back(kNames[g]);
     float at = x;
     for (const Item& i : fItems) {
-      if (i.group != g) continue;
+      if (i.group != g || i.v->hidden()) continue;
       if (i.v == capture) { fLines.push_back(at + kLineW / 2 - kBetween / 2); at += kLineW; }
-      if (i.v == adv) at -= kBetween;
+      if (joined(i.v)) at -= kBetween;
       put(i.v, at, y + kTitleH, widthOf(i), kKeyH);
       at += widthOf(i) + kBetween;
     }
@@ -221,11 +241,11 @@ float NoteBar::layWindow(float w, float winW, float lead) {
 std::vector<View*> NoteBar::clipRow() const {  // null = a hairline; what is after `more` stands at the right end
   std::vector<View*> v;
   for (auto [t, ic] : kToolKeys) v.push_back(tool[(int)t]);
-  v.insert(v.end(), {capture, step, nullptr, snap, triplet, nullptr, quant, adv, strength, swing, nullptr, sound, more, nullptr, window_, shut});
+  v.insert(v.end(), {capture, step, nullptr, snap, triplet, nullptr, quant, adv, strength, swing, nullptr, sound, more, nullptr, notes, audio, bounce, how, nullptr, window_, shut});
   return v;
 }
 
-// 1: shorter sliders, Window without its name; 2: Capture and note sound into More; 3: the seldom used tools; 4: Swing;
+// 1: shorter sliders, Window without its name; 2: Capture, note sound and Bounce into More; 3: the seldom used tools; 4: Swing;
 // 5: Quantize and More without their names. Quantize, its arrow, Strength, Window and the X always stay.
 void NoteBar::clipFold(int f) {
   fFold = f;
@@ -233,6 +253,8 @@ void NoteBar::clipFold(int f) {
     bool in = i.v != ghost && i.v != link && i.group != Key;  // Shift-click on a clip is Ghosts here, Link is always on, the Key box is in the track
     if (i.v == capture || i.v == sound || i.v == step) in = f < 2;
     if (i.v == swing) in = f < 4;
+    if (i.v == bounce || i.v == how) in = f < 2;
+    if (rests(i.v)) in = false;
     if (i.v == strength) i.w = f < 1 ? 118 : f < 5 ? 98 : 86;
     if (i.v == swing) i.w = f < 1 ? 98 : 88;
     i.v->setHidden(!in);
@@ -249,7 +271,7 @@ float NoteBar::clipNeed(int f) {
   for (View* v : clipRow()) {
     if (!v) { w += kLineW; continue; }
     if (v->hidden()) continue;
-    for (const Item& i : fItems) if (i.v == v) w += (first || v == adv ? 0 : kBetween) + widthOf(i);
+    for (const Item& i : fItems) if (i.v == v) w += (first || joined(v) ? 0 : kBetween) + widthOf(i);
     first = false;
   }
   return w;
@@ -277,7 +299,7 @@ float NoteBar::layClip(float clipW, float room) {
     if (v == window_) { fFree = {x, w - 8 - end}; x = w - 8 - end + kBetween; right = true; }
     if (line && !right) { fLines.push_back(x + kLineW / 2 - kBetween / 2); x += kLineW; }
     line = false;
-    if (v == adv) x -= kBetween;
+    if (joined(v)) x -= kBetween;
     for (const Item& i : fItems) if (i.v == v) { put(v, x, y, widthOf(i), kKeyH); x += widthOf(i) + kBetween; }
   }
   invalidate();
@@ -319,6 +341,8 @@ void NoteBar::refresh() {
   ghost->setOn(R->anyGhosts());
   link->setOn(R->link);
   sound->setOn(R->noteSound);
+  const song::Song* S = R->screen()->song();
+  if (const int n = S && !R->slotClip ? S->sidesOf(R->clipId).levels : 1; n != fSides) { fSides = n; wide = true; }
   more->setOn(R->inClip && R->hiddenOn());
   if (wide || (fClip && fFold >= 3)) R->barChanged();
 }
@@ -495,6 +519,10 @@ std::vector<MenuItem> PianoRoll::moreItems() {
     it.push_back(pickItem("Step input", fStepIn, [this] { setStepIn(!fStepIn); }));
     it.push_back({"Capture settings…", [this] { captureMenu(under(fBar->more)); }});
     it.push_back(pickItem("Hear notes while you draw", noteSound, [this] { noteSound = !noteSound; refreshBar(); }));
+    if (!slotClip && fS->bounceClip && fS->bounceOptions) {
+      it.push_back({"Bounce", [this] { fS->bounceClip(clipId); }});
+      it.push_back({"Bounce with options…", [this] { fS->bounceOptions(clipId, under(fBar->more)); }});
+    }
   }
   if (!slotClip) {
     MenuItem v;

@@ -315,7 +315,7 @@ HdrLayout HdrLayouts::full(const Value& hczd, bool small) const {
 }
 
 const HdrLayout* HdrLayouts::of(const song::Track& t, float height) const {
-  const bool small = height < kSmall;
+  const bool small = height < smallUnder();
   if (!t.hczd.isObj()) {
     const HdrLayout& L = shared(small);
     return !(small && hasCompact) && L.classic() ? nullptr : &L;
@@ -354,7 +354,7 @@ void HdrLayouts::load(const Json& j) {
 
 HdrGrid HdrGrid::of(const HdrLayout& L, SkRect r, float indent) {
   HdrGrid g;
-  g.small = r.height() < HdrLayouts::kSmall;
+  g.small = r.height() < HdrLayouts::smallUnder();
   g.side = L.on[HpStrip] ? L.side : 0;
   SkRect in = SkRect::MakeLTRB(r.left() + indent, r.top(), r.right(), r.bottom());
   g.strip = SkRect::MakeEmpty();
@@ -367,7 +367,7 @@ HdrGrid HdrGrid::of(const HdrLayout& L, SkRect r, float indent) {
   }
   g.gx = 2;
   g.gy = g.small ? 2 : 3;
-  g.rh = g.small ? 11 : 18;
+  g.rh = g.small ? 11 : flatLook() ? 15 : 18;  // the flat look's tracks are lower (track_look.h): three rows fit their standard height
   g.x0 = in.left() + 4;
   g.y0 = in.top() + 3;
   g.cw = std::max(4.f, (in.width() - 8 - (kC - 1) * g.gx) / kC);
@@ -397,6 +397,7 @@ bool hdrBare(const Theme& th, int part, bool on) {
   switch (part) {
     case HpEdit: case HpRead: case HpLanes: case HpOut: case HpSends: case HpMono: case HpColor: return true;
     case HpWrite: case HpFreeze: case HpByp: case HpPhase: case HpMon: return !on;
+    case HpMute: case HpSolo: case HpArm: return th.onTrack && !on;  // on a track's colour: only the letter until it is on (Ilja, 27 Dec 2026)
     default: return false;
   }
 }
@@ -413,7 +414,9 @@ void hdrWell(SkCanvas* c, const Theme& th, const SkRect& r) {
 
 namespace {
 void mid(SkCanvas* c, const Ctx& x, const std::string& s, SkRect r, float size, SkColor ink) {
-  textAt(c, x, s, r.centerX() - textW(x, s, size) / 2, r.centerY() + size * 0.36f, size, ink, false, true);
+  const float l = r.centerX() - textW(x, s, size) / 2, base = r.centerY() + size * 0.36f;
+  if (x.th.onTrack) textMid(c, x, s, l, base, size, ink);  // on a track's colour: medium, not bold (Ilja, 27 Dec 2026)
+  else textAt(c, x, s, l, base, size, ink, false, true);
 }
 }  // namespace
 

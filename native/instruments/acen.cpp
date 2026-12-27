@@ -64,6 +64,7 @@
 #include "../dsp/al_biquad.h"
 #include "../engine/core/device.h"   // NodeFloatState
 #include "inst_dsp.h"
+#include "../dsp/quick_floor.h"
 #include "instrument.h"
 #include "wt_tables.h"
 
@@ -747,7 +748,7 @@ protected:
         const double phi = as3::clampd(((double)v.ii - r.tpos) / std::max(1e-9, r.T), 0, 1);
         const double end = (double)drW_ - phi * P - 10;
         for (int i = 0; i < 48; i++) {
-            const double x = end - P + P * i / 48.0, fl = std::floor(x); const int i0 = (int)((long)fl & (kRing - 1)), i1 = (i0 + 1) & (kRing - 1);
+            const double x = end - P + P * i / 48.0, fl = quickFloor(x); const int i0 = (int)((long)fl & (kRing - 1)), i1 = (i0 + 1) & (kRing - 1);
             const double fr = x - fl;
             drV_[13 + i] = (float)as3::clampd(drRing_[i0] + fr * (drRing_[i1] - drRing_[i0]), -1, 1);
         }
@@ -895,7 +896,7 @@ protected:
             // R4, Step = a note value: syllable = floor(song position / Step), restarted on each step while a note sounds
             if (!stepNote_) {
                 curBeat_ = playing_ ? (double)(song0 + j) / sr_ * bpm_ / 60 + beat0_ : (double)wclk_ / sr_ * bpm_ / 60;
-                const long idx = (long)std::floor(curBeat_ / std::max(1e-3, tstepBeats_));
+                const long idx = (long)quickFloor(curBeat_ / std::max(1e-3, tstepBeats_));
                 if (idx != stepIdx_) {
                     stepIdx_ = idx;
                     for (V& v : v_) if (v.on && v.tk.on && !v.rel && !v.tail && !v.fade) talkNote(v, -1, true);
@@ -1228,7 +1229,7 @@ private:
         if (wSync_[w]) ph = sec * bpm_ / 60.0 / std::max(1e-3, wBeats_[w]);
         else ph = sec * as3::clampd(q(w ? "w2rate" : "w1rate"), 0.02, 40);
         if (ph < 0) ph = 0;
-        const double fl = std::floor(ph), x = ph - fl;
+        const double fl = quickFloor(ph), x = ph - fl;
         switch (wShape_[w]) {
             case 1: return x < 0.25 ? 4 * x : x < 0.75 ? 2 - 4 * x : 4 * x - 4;
             case 2: return 1 - 2 * x;
@@ -1411,7 +1412,7 @@ private:
             Ls = v.win ? v.lenN : lenFrames > 0 ? lenFrames : (long)std::lround(0.35 * sr_);
         } else {
             const double stB = std::max(1e-3, tstepBeats_);
-            const long idx = std::max(0L, (long)std::floor(curBeat_ / stB));
+            const long idx = std::max(0L, (long)quickFloor(curBeat_ / stB));
             if (rnd) as3::randomSyl(k_.tseed, (uint32_t)idx % k_.tloop, s); else s = syl_[idx % nSyl_];
             key = (uint32_t)idx;
             Ls = std::max((long)std::lround(0.02 * sr_), (long)std::lround(((idx + 1) * stB - curBeat_) * 60.0 / bpm_ * sr_));
@@ -1568,7 +1569,7 @@ private:
             }
             if (k_.folds > 0) r.folds = as3::clampd(k_.folds, 0, std::max(0.0, (0.25 * sr_ / (cmax * f0 * speed) - 1) / 1.5));
         }
-        const int m = (int)std::floor(std::log2(0.5 * sr_ / (cmax * f0 * speed * (1 + 1.5 * r.folds))));
+        const int m = (int)quickFloor(std::log2(0.5 * sr_ / (cmax * f0 * speed * (1 + 1.5 * r.folds))));
         const int lvl = (int)as3::clampd(8 - m, 0, wtt::NL - 1);
         const double pos = k_.ipos * (wtt::WTF - 1);
         const int fi = std::min((int)pos, wtt::WTF - 2);
@@ -1580,7 +1581,7 @@ private:
                 r.thalf[k] = as3::clampd(0.2206 * f0 / (v.tk.W * Bw[k]), 0.02, 1) * (1 + 3 * crit * lev);
                 r.tdecMul[k] = std::exp2(-1.0 / (r.T * r.thalf[k]));
                 const double ck = as3::clampd(v.tF[k] / f0 * r.cmul, 0.25, cl);
-                const int mk = (int)std::floor(std::log2(0.5 * sr_ / (ck * f0 * speed * (1 + 1.5 * r.folds))));
+                const int mk = (int)quickFloor(std::log2(0.5 * sr_ / (ck * f0 * speed * (1 + 1.5 * r.folds))));
                 const int lk = (int)as3::clampd(8 - mk, 0, wtt::NL - 1);
                 r.tfa[k] = tab_->at(fi, lk) + 1; r.tfb[k] = tab_->at(fi + 1, lk) + 1;
             }
@@ -1652,7 +1653,7 @@ private:
             }
             auto rise = [&](double cc) { const double rw = std::max(std::min(0.25 / cc, 0.10 / k), 2 * f / 44100); return phl < rw ? 0.5 - 0.5 * std::cos(as3::kPi * phl / rw) : 1.0; };
             auto rd = [&](const float* fa, const float* fb, double x) {
-                const double t = (x - std::floor(x)) * wtt::NP; int ti = (int)t; if (ti >= wtt::NP) ti = wtt::NP - 1;
+                const double t = (x - quickFloor(x)) * wtt::NP; int ti = (int)t; if (ti >= wtt::NP) ti = wtt::NP - 1;
                 const double fr = t - ti, a = fa[ti] + fr * (fa[ti + 1] - fa[ti]), b = fb[ti] + fr * (fb[ti + 1] - fb[ti]);
                 return a + r.fm * (b - a);
             };
@@ -1848,7 +1849,7 @@ private:
                 const float* w = tab_->at(std::min((int)(k_.ipos * (wtt::WTF - 1) + 0.5), wtt::WTF - 1), 5) + 1;
                 sub = w[ti] + fr * (w[ti + 1] - w[ti]);
             } else sub = std::sin(as3::kTau * v.sp);
-            v.sp += fs / sr_; if (v.sp >= 1) v.sp -= std::floor(v.sp);
+            v.sp += fs / sr_; if (v.sp >= 1) v.sp -= quickFloor(v.sp);
             sub *= F.gSub * amp;
         }
         double fd = 1;

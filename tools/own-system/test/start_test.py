@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Starts the image in a virtual machine and checks that the computer goes straight into the program.
-  start_test.py <fortuan-system.img> <out folder> [--deb] [--only start,unplug,power,repair,simple,forgotten,install,update,first,files]
+  start_test.py <fortuan-system.img> <out folder> [--deb] [--only start,unplug,power,repair,simple,forgotten,install,update,first,files,web,swipe]
 install: the image is a USB stick in a computer whose inside disk is laid out as a Mac's (4096-byte sectors, the Mac's own
 start part, a macOS part, a part FORTUAN made in Disk Utility); the installer runs, and the Mac's parts must be the same
 byte for byte afterwards; then the computer starts from its inside disk without the stick.
@@ -14,7 +14,7 @@ Without /dev/kvm the machine is slow, so times are not judged there."""
 import argparse, hashlib, json, os, re, shutil, socket, struct, subprocess, sys, time, uuid, zlib
 
 ap = argparse.ArgumentParser()
-ap.add_argument('image'); ap.add_argument('out'); ap.add_argument('--only', default='start,unplug,power,repair,simple,forgotten,install,update,first,files')
+ap.add_argument('image'); ap.add_argument('out'); ap.add_argument('--only', default='start,unplug,power,repair,simple,forgotten,install,update,first,files,web')
 ap.add_argument('--apfs', help='a disk with a readable APFS volume in it, for "files"')
 ap.add_argument('--net', action='store_true', help='"files" also fetches the free plug-ins')
 ap.add_argument('--drivers', action='store_true', help="the MacBook's drivers are in the image")
@@ -167,9 +167,14 @@ if {'start', 'unplug', 'power'} & set(do):
         check(all(int(x.rsplit(':', 1)[1]) == 80 for x in r.get('irq_first', '').split(',') if x) and r.get('irq_first', '') != '', "sound and USB interrupts come first", r.get('irq_first'))
         check(r.get('session_type') == 'x11,no,yes' or r.get('session_type') == 'no,x11,yes', 'the session is the one in front of the computer (the Touch Bar asks for that)', r.get('session_type'))
         check(r.get('wifi_file') is True, 'the Wi-Fi file goes from the stick to where the kernel looks')
+        i = r.get('input') or {}   # Settings > System: fortuan-input.so stands between X and libinput, and sees a key that doubles
+        check(i.get('in_x') is True and i.get('zone') == '/usr/share/zoneinfo/Europe/Brussels', "the trackpad's and keys' settings are in X, the clock knows its place", i)
+        m.say('sendkey shift 5\nsendkey shift 5')
+        r = m.wait('the double key', lambda r: (r.get('input') or {}).get('doubled', 0) > 0, 15) or r
+        check((r.get('input') or {}).get('doubled', 0) > 0, 'a key that comes twice at once is noticed', r.get('input'))
         if a.drivers:
             fits = dict(re.findall(r'CHECK driver-(\S+) (\w*)', open(m.serial, errors='replace').read()))
-            check(len(fits) == 3 and set(fits.values()) == {'fits'}, "the MacBook's drivers fit this kernel", fits)
+            check(len(fits) == 4 and set(fits.values()) == {'fits'}, "the MacBook's drivers fit this kernel", fits)
         p = m.picture('1-started')
         for _ in range(5):   # the stand-in fills the screen and then draws on it: a slow machine is caught between the two
             colours = int(subprocess.run(['identify', '-format', '%k', p], capture_output=True, text=True).stdout or 0)
@@ -185,6 +190,8 @@ if {'start', 'unplug', 'power'} & set(do):
         own = [c['id'] for c in r.get('cards', []) if not c['usb']]
         check(usb and db(vol.get(usb[0])) == 0 and own and db(vol.get(own[0])) is not None and db(vol[own[0]]) <= -8.9, "every card has a volume; the computer's own starts quiet", r.get('volume'))
         ids = sorted(c['id'] for c in r.get('cards', [])); check(ids and sorted(r.get('equalizer', '').split(',')) == ids, 'every card plays through the equalizer', r.get('equalizer'))
+        outs = {o['id']: o for o in (r.get('outputs') or {}).get('out', [])}
+        check(sorted(outs) == ids and all(o['name'] and o['eq'] and o['usb'] == (i in usb) and o['now'] == (i in usb) for i, o in outs.items()), 'the Outputs window gets every card, with its name', outs)
         if usb:   # the power button, then Q: silence. Once more: back
             before = tail(m.wav['usb']); got = []
             for want in (lambda v: v is not None and v <= -50, lambda v: v == 0):
@@ -246,6 +253,92 @@ if {'start', 'unplug', 'power'} & set(do):
         m.end()
     if not a.deb: check(loud(m.wav['usb']) > 300, 'the tone came out of the USB sound card', loud(m.wav['usb']))
     if 'unplug' in do and not a.deb: check(loud(m.wav['own']) > 30, "and out of the computer's own sound while it was unplugged", loud(m.wav['own']))
+def mirror(disk, to):
+    """What web-get asks Mozilla's page for, on a disk: the machines have no network. What it fetches is checked there, not here."""
+    at = 'https://packages.mozilla.org/apt/'; shutil.rmtree(to, ignore_errors=True)
+    def get(name):
+        p = f'{to}/{name}'; os.makedirs(os.path.dirname(p), exist_ok=True)
+        subprocess.run(['curl', '-fsSL', '--retry', '4', '--retry-all-errors', '--max-time', '300', at + name, '-o', p], check=True); return p
+    get('repo-signing-key.gpg'); get('dists/mozilla/InRelease')
+    all_ = [dict(l.split(': ', 1) for l in b.splitlines() if ': ' in l and l[0] != ' ') for b in open(get('dists/mozilla/main/binary-amd64/Packages')).read().split('\n\n')]
+    ours = {b['Version']: b['Filename'] for b in all_ if b.get('Package') == 'firefox'}
+    get(ours[subprocess.run(['sort', '-V'], input='\n'.join(ours), text=True, capture_output=True, check=True).stdout.split()[-1]])
+    subprocess.run(['mcopy', '-s', '-i', disk, to, '::/apt'], check=True); shutil.rmtree(to)
+
+
+if 'web' in do:
+    clip = f'{out}/clip.img'   # a page with a video and a tone, on a disk of its own
+    with open(clip, 'wb') as f: f.truncate(300 << 20)
+    subprocess.run(['mkfs.vfat', '-S', str(4096), '-F', '32', clip], check=True, stdout=subprocess.DEVNULL)
+    open(f'{out}/web.html', 'w').write('<!DOCTYPE html><title>Tutorial</title><body style="background:#111;margin:0"><video src="web.webm" autoplay loop controls style="width:100%"></video>')
+    for x in (f'{out}/web.html', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'web.webm')): subprocess.run(['mcopy', '-i', clip, x, '::/' + os.path.basename(x)], check=True)
+    mirror(clip, f'{out}/apt')
+    m = Machine('web', check='fortuan.check=web', inside=[(clip, 'clip')])
+    try:
+        end = time.time() + 300 * (1 if kvm else 5); said = {}; done = set(); tone = quiet = 0
+        def at(word):
+            if word not in said or word in done: return False
+            done.add(word); return True
+        while time.time() < end and m.p.poll() is None:
+            time.sleep(1); said = dict(re.findall(r'\bCHECK (\S+) (\w*)', open(m.serial, errors='replace').read() if os.path.exists(m.serial) else ''))
+            if at('pipe') and a.deb: time.sleep(3); m.say('sendkey esc')
+            if at('learn-ready'): m.picture('w1-learn')
+            if at('window-picture'): m.picture('w2-window')
+            if at('small-picture'): tone = tail(m.wav['usb']); m.picture('w3-small')
+            if at('press-play'): m.say('sendkey spc')
+            if at('press-stop'): m.say('sendkey spc')
+    finally:
+        m.end(); os.remove(clip)
+    seen['web'] = said
+    check(said.get('inside') == 'no', 'there is no Firefox in the image')
+    check(bool(said.get('fetched')), 'the first press fetches it and checks it', said.get('fetched'))
+    check(said.get('open') == 'open', 'the Web button opens the web', said.get('open'))
+    check(said.get('plays') == 'Playing', 'a video plays', said.get('plays'))
+    old = a.deb and said.get('knows') == 'no'
+    if old: print('      this Fortuan is from before the web: its sound and the pause on Play are not checked')
+    elif a.deb: check(tone > 300, 'its sound comes out of the sound card, through Fortuan', tone)
+    else: check(said.get('heard') == 'yes', 'its sound arrives in the pipe Fortuan reads')
+    check(said.get('cards') == '0', 'the web holds no sound card')
+    check(said.get('after-sound') == '700_5', 'it runs below everything that makes sound', said.get('after-sound'))
+    check(said.get('sandbox') == 'yes', "Firefox's pages are locked in")
+    check(said.get('away') == 'away_small', 'put away: the small video floats on by itself', said.get('away'))
+    if not old: check(said.get('paused') == 'Paused', 'the song plays: the video pauses' if a.deb else 'the video can be paused', said.get('paused'))
+    check(said.get('resumed') == 'Playing', 'the song stops: the video goes on' if a.deb else 'and goes on', said.get('resumed'))
+    check(said.get('back') == 'open', 'the window comes back and the small video goes', said.get('back'))
+    check(said.get('closed') == 'none' and said.get('left') == '0', 'closed: nothing of it runs on', f"{said.get('closed')}, {said.get('left')} left")
+    for l in re.findall(r'LOG web: (.*)', open(m.serial, errors='replace').read()): print('        ' + l.strip()[:200])
+if 'swipe' in do and a.deb:   # desktops: three and four fingers on a pretended trackpad (system/usr/lib/fortuan-system/check-swipe)
+    m = Machine('swipe', check='fortuan.check=swipe')
+    try:
+        m.wait('the program', lambda r: r.get('program_up', -1) >= 8, 60); m.say('sendkey esc')
+        blue, shots, end = {}, {}, time.time() + 200 * slow
+        def said(): return re.findall(r'\bCHECK swipe-(\S+) (\w*)', open(m.serial, errors='replace').read())
+        while time.time() < end and m.p.poll() is None and 'end' not in dict(said()):
+            for k, _ in said():
+                if k in blue or k in ('rest', 'end'): continue
+                p = shots[k] = m.picture(f'9-swipe-{len(blue)}-{k}')
+                b = subprocess.run(['convert', p, '-resize', '200x100!', '-depth', '8', 'rgb:-'], check=True, capture_output=True).stdout
+                blue[k] = sum(b[i] < 40 and 30 < b[i + 1] < 110 and b[i + 2] > 200 for i in range(0, len(b), 3)) / (len(b) // 3)
+            time.sleep(0.5)
+        def other(x, y):   # how much of two pictures differs
+            if x not in shots or y not in shots: return -1
+            i, j = (subprocess.run(['convert', shots[k], '-resize', '200x100!', '-depth', '8', 'gray:-'], check=True, capture_output=True).stdout for k in (x, y))
+            return sum(abs(v - w) > 12 for v, w in zip(i, j)) / len(i)
+        g = lambda k: blue.get(k, -1); seen['swipe'] = blue
+        old = dict(said()).get('end') == 'none'
+        for l in re.findall(r'LOG swipe: (.*)', open(m.serial, errors='replace').read()): print('        ' + l.strip()[:200])
+        if old: print('      this Fortuan has no desktops yet: nothing to check')
+        else:
+            check(0 <= g('song') < 0.02 and other('song', 'held') > 0.1, 'three fingers held half way: the song and the Mixer are both seen', f"{other('song', 'held'):.0%} changed, {g('song'):.1%} blue before")
+            check(0 <= other('song', 'back') < 0.03, 'turned back half way: the song stands as before', f"{other('song', 'back'):.1%} changed")
+            check(0 <= g('mixer') < 0.02 and other('song', 'mixer') > 0.1, 'a flick goes to the Mixer', f"{other('song', 'mixer'):.0%} changed")
+            check(g('blue') > 0.97, 'the next one to the other program', f"{g('blue'):.0%} of it")
+            check(0.25 < g('blue-held') < 0.8, 'held half way it is half seen', f"{g('blue-held'):.0%} of it")
+            check(g('blue-back') > 0.97, 'let go there again it has the screen', f"{g('blue-back'):.0%} of it")
+            check(g('grab-three') > 0.97 and 0 <= g('grab-four') < 0.02, 'with "three fingers grab" three do nothing and four slide', f"{g('grab-three'):.0%}, {g('grab-four'):.0%}")
+            rest = int(dict(said()).get('rest') or -1); check(0 <= rest < 300, 'Fortuan at rest afterwards', f'{rest / 10:.1f} % of a processor')
+    finally:
+        m.end()
 if 'repair' in do:
     m = Machine('repair', 'fortuan-repair')
     try:

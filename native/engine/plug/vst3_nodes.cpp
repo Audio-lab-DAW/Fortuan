@@ -201,6 +201,14 @@ long long plugParamId(const std::string& k) {
     return id <= 0xFFFFFFFFll ? id : -1;
 }
 
+// the time signature and the bar around the block, and the loop the song goes round
+static void barsOf(ProcessContext& c) {
+    const Bars* b = RenderContext::bars(); if (!b) return;
+    const Bars::At at = b->at(c.playing ? c.beat : 0); c.sigN = at.n; c.sigD = at.d;
+    if (!c.playing) return;
+    c.barBeat = at.start; c.barNo = at.bar; c.loopA = b->loopA.load(std::memory_order_relaxed); c.loopB = b->loopB.load(std::memory_order_relaxed);
+}
+
 class VstInstrument : public inst::Instrument {
 public:
     bool restsExact() const override { return false; }   // a plug-in may play by itself
@@ -231,6 +239,7 @@ protected:
         c.playing = RenderContext::rolling() && song_;   // where the song is: a plug-in's own arpeggiator or synced LFO sits on its bars
         c.samplePos = c.playing ? at_ : pos_;
         if (c.playing) c.beat = beat0_ + (double)at_ * bpm_ / 60 / sr_;
+        barsOf(c);
         NodeFloatState fs;
         if (!p_->process(nullptr, 0, out, 2, n, notes_.data(), (int)notes_.size(), c)) { std::memset(L, 0, sizeof(float) * n); std::memset(R, 0, sizeof(float) * n); }
         notes_.clear(); pos_ += n; at_ += n;
@@ -279,6 +288,7 @@ public:
         if (const double b = double(ctx_.bpm); b > 1) c.tempo = b;   // the song's own tempo at this block
         c.playing = RenderContext::rolling();
         if (c.playing) { const double f = ctx_.currentFrame; c.samplePos = (int64_t)std::llround(f); c.beat = double(ctx_.beat0) + f * c.tempo / 60 / sr; }
+        barsOf(c);
         if (link_) {   // task ARA stage 2: the plug-in plays the song's clips: it needs the song's frame and whether it plays
             if (!link_->enter()) { std::memset(oL, 0, sizeof(float) * n); std::memset(oR, 0, sizeof(float) * n); pos_ += n; return; }
             c.samplePos = (int64_t)std::llround((double)RenderContext::ThreadFrame());

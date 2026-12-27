@@ -6,7 +6,7 @@ static std::string latJson() {
     std::string s = "\"rate\":" + jnum(E.graph ? E.graph->sr : E.rate.load());
     BusGraph* g = E.graph;
     if (!g) return s + ",\"waits\":0,\"tracks\":[]";
-    s += ",\"waits\":" + std::to_string(g->sourceDelay()) + ",\"tracks\":[";
+    s += ",\"waits\":" + std::to_string(g->sourceDelay() - g->masterLat) + ",\"tracks\":[";
     auto row = [&](const std::string& id, int inst, Chain* c, const std::vector<int>& map, bool src, bool low) {
         int all = inst; std::string fx;
         for (size_t i = 0; i < map.size(); i++) {

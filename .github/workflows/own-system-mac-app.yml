@@ -30,8 +30,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # the first six: a part FORTUAN made by hand
-        part: ${{ fromJSON(inputs.parts || '["given","later","blank","more","cut 0 0.7","cut 2 5","package","back","stick","beside"]') }}
+        # the first six: a part FORTUAN made by hand; room and back: removing Fortuan OS
+        part: ${{ fromJSON(inputs.parts || '["given","later","blank","more","cut 0 0.7","cut 2 5","package","room","back","stick","beside"]') }}
     defaults:
       run:
         working-directory: tools/own-system/mac-app

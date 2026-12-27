@@ -53,17 +53,19 @@ class NoteBar : public View {
   const std::vector<SkRect>& isles() const { return fIsles; }
 
   NoteKey *tool[PianoRoll::kTools] = {}, *capture, *step, *snap, *triplet, *key, *lock, *chord, *foldKey, *quant, *adv, *ghost, *link, *sound,
-      *more, *window_, *shut;
+      *notes, *audio, *bounce, *how, *more, *window_, *shut;
   Slider *strength, *swing;
 
  private:
-  enum Group { Tools, Grid, Key, Timing, Show, Win, kGroups };
+  enum Group { Tools, Grid, Key, Timing, Show, Bounce, Win, kGroups };
   struct Item { View* v; int group; float w; };  // w = 0: as wide as its text
   float widthOf(const Item& i) const;
   float clipNeed(int fold);
   void clipFold(int fold);
   std::vector<View*> clipRow() const;
   NoteKey* make(int group, Ic ic, const char* name, bool drop, bool bare, std::function<void()> f, const std::string& tip);
+  bool joined(const View* v) const;
+  bool rests(const View* v) const;  // nothing to show for this clip
   PianoRoll* fR;
   std::vector<Item> fItems;
   std::vector<SkRect> fIsles;    // the window: where each group stands
@@ -72,6 +74,7 @@ class NoteBar : public View {
   std::vector<float> fLines;     // hairlines between groups (x), in the clip and inside an island
   bool fClip = true;
   int fFold = 0;
+  int fSides = 1;                // of the open clip: more than one = it was bounced and turns around
 };
 
 class NoteBoxes;

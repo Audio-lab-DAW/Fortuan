@@ -7,16 +7,20 @@
 //                  convolver adds the two virtual sources (Chromium's reverb.cc case 4 -> 2) and halves its normalisation
 //   node           in -> ConvolverNode (normalize on) -> wet (sin(mix pi/2) * out dB * 1.6); in -> dry (cos(mix pi/2))
 // Not as the web: a knob that shapes the impulse (type, decay, pre-delay, size, damping, low cut, width, True stereo) makes
-// a new impulse 120 ms after the last change while sound plays (the web: 140 ms) and the old and new tails crossfade over
-// 20 ms (the web swaps the buffer); mix and out glide over 8 ms (the web sets .value). A user impulse file ('Load IR file…')
+// a new impulse 120 ms after it moved, and again while it goes on moving, beside the sound (aside.h: an impulse takes up to
+// 30 ms, a block lasts 3). The new reverb first hears what the old one heard, as long as its tail is, so the tail that is
+// ringing goes on in the new space; then the two crossfade over 20 ms. mix and out glide over 8 ms (the web sets .value). A user impulse file ('Load IR file…')
 // is not in the project, so the engine plays the generated space instead (meter 'fileIR' = 1).
 #pragma once
+#include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <memory>
 #include <string>
 #include <vector>
+#include "aside.h"
 #include "convolver.h"
-#include "dev_shape.h"
+#include "grid_device.h"
 #include "params.h"
 #include "../../dsp/al_dsp_base.h"
 
@@ -88,12 +92,16 @@ struct ConvReverb : shape::GridDevice {
     bool ownGain() const override { return true; }
     unsigned Q;
     double tailSleepSec() const override { return 3; }   // task NB 1.21 (perf row 34): no call once the impulse has rung out (pre-delay is under 1 s)
-    std::unique_ptr<cr::Reverb> cv, old;
-    std::string key, pendKey;
+    // one reverb with its impulse, made and warmed up to frame `at` of what was heard
+    struct Made { std::unique_ptr<cr::Reverb> cv; bool ts = false; size_t len = 0, at = 0; };
+    std::unique_ptr<Made> cv, old;
+    std::string key;         // the impulse playing or being made
     IRSet pend{};
-    double changedAt = -1;   // the frame the impulse's knobs last changed (a rebuild waits 120 ms after it)
-    size_t irLen = 0, xf = 0, xfLen = 0;
-    bool built = false, fileIR = false, ts = false;
+    double changedAt = -1;   // the frame the impulse's knobs moved (a rebuild waits 120 ms after it)
+    // what went in, newest last (whole blocks): the audio thread writes and moves `heard`, the maker reads before it
+    std::vector<float> hl, hr; std::vector<uint8_t> hm; size_t hN = 0; std::atomic<size_t> heard{0};
+    size_t xf = 0, xfLen = 0;
+    bool built = false, fileIR = false;
     double gDry = 1, gWet = 0, tDry = 1, tWet = 0, gK = 0;
     std::vector<float> a_, b_, c_, d_, e_, f_, g_, h_;
 
@@ -101,6 +109,7 @@ struct ConvReverb : shape::GridDevice {
         for (auto* v : {&a_, &b_, &c_, &d_, &e_, &f_, &g_, &h_}) v->assign(Q, 0.f);
         gK = std::exp(-1 / (.002 * c.sampleRate));   // 2 ms one-pole: settled (-80 dB) in about 9 ms
     }
+    ~ConvReverb() override { slot.close(); }
     static double fin(double v, double d) { return std::isfinite(v) ? v : d; }
     IRSet readSet() const {
         IRSet s;
@@ -114,20 +123,32 @@ struct ConvReverb : shape::GridDevice {
         char b[256]; snprintf(b, sizeof b, "%s/%.4f/%.3f/%.3f/%.2f/%.2f/%.3f/%d", s.type.c_str(), s.decay, s.pdel, s.size, s.damp, s.lowcut, s.width, s.ts ? 1 : 0);
         return b;
     }
-    void build(const IRSet& s, const std::string& k, bool fade) {
+    std::unique_ptr<Made> make(const IRSet& s) const {
         const auto ir = genIR(ctx.sampleRate, s);
-        irLen = ir[0].size(); ts = s.ts; key = k;
-        std::unique_ptr<cr::Reverb> nv(new cr::Reverb(ir, (float)ctx.sampleRate, Q, true, 0, 32768));
-        if (fade && cv) { old = std::move(cv); xfLen = (size_t)std::max<double>(Q, std::floor(.02 * ctx.sampleRate)); xf = 0; }
-        else { old.reset(); xfLen = 0; }
-        cv = std::move(nv);
+        std::unique_ptr<Made> m(new Made);
+        m->len = ir[0].size(); m->ts = s.ts;
+        m->cv.reset(new cr::Reverb(ir, (float)ctx.sampleRate, Q, true, 0, 32768));
+        return m;
+    }
+    // a new one that has heard what the old one heard: as far back as its tail reaches, up to now
+    std::unique_ptr<Made> makeWarm(const IRSet& s) const {
+        NodeFloatState fz;
+        std::unique_ptr<Made> m = make(s);
+        std::vector<float> x(4 * Q);
+        const size_t h = heard.load(std::memory_order_acquire), back = std::min({h, (m->len / Q + 1) * Q, hN - hN / 8});
+        for (m->at = h - back; m->at < heard.load(std::memory_order_acquire); m->at += Q) hear(*m, x.data(), x.data() + Q, x.data() + 2 * Q, x.data() + 3 * Q);
+        return m;
+    }
+    void hear(Made& m, float* a, float* b, float* t1, float* t2) const {   // the block at m.at; what comes out is over already
+        const size_t i = m.at & (hN - 1);
+        run(m, &hl[i], &hr[i], hm[i / Q] != 0, a, b, t1, t2);
     }
     void apply(bool first) {
         const IRSet s = readSet();
         const std::string k = keyOf(s);
         const JValue& src = p.at("src"); fileIR = src.t == JValue::String && src.s == "file";
-        if (first || !cv) build(s, k, false);
-        else if (k != key) { pend = s; pendKey = k; changedAt = now(); }
+        if (first || !cv) { cv = make(s); key = k; }
+        else if (k != key) { pend = s; if (changedAt < 0) changedAt = now(); }
         else changedAt = -1;
         const double m = std::min(100.0, std::max(0.0, fin(p.nnNum("mix", 30), 30))) / 100, og = fin(p.nnNum("out", 0), 0);
         tDry = std::cos(m * dsp::kPi / 2);
@@ -135,26 +156,44 @@ struct ConvReverb : shape::GridDevice {
         tDry *= shape::ogGain(p);
         if (first) { gDry = tDry; gWet = tWet; }
     }
-    void ensure() override { if (!built) { built = true; apply(true); } }
+    void ready() override { ensure(); }   // the first impulse on the loading thread
+    void ensure() override {
+        if (!built) { built = true; apply(true); }
+        if (hN) return;
+        hN = Q; const double want = std::min(15.5, std::max(2.5, fin(p.nnNum("decay", 2.4), 2.4) * 1.25)) * ctx.sampleRate; while (hN < want) hN <<= 1;
+        hl.assign(hN, 0.f); hr.assign(hN, 0.f); hm.assign(hN / Q, 1);
+        slot.open(ctx.taps);
+    }
     void set(const JValue& np) override { const bool first = !built; Processor::set(np); built = true; apply(first); }
     bool keepsMono() const override { return false; }
 
-    void run(cr::Reverb& r, const float* iL, const float* iR, bool mono, float* oL, float* oR) {
-        if (r.responses() == 4) r.process4(iL, iR, mono, oL, oR, g_.data(), h_.data(), Q);
-        else r.process(iL, iR, mono, oL, oR, Q);
+    void run(Made& m, const float* iL, const float* iR, bool mono, float* oL, float* oR, float* t1, float* t2) const {
+        if (m.cv->responses() == 4) m.cv->process4(iL, iR, mono, oL, oR, t1, t2, Q);
+        else m.cv->process(iL, iR, mono, oL, oR, Q);
     }
     void block(float* L, float* R, double frame) override {
-        if (changedAt >= 0 && frame - changedAt >= .12 * ctx.sampleRate) { changedAt = -1; build(pend, pendKey, true); }
+        if (changedAt > frame) changedAt = frame;
+        if (changedAt >= 0 && frame - changedAt >= .12 * ctx.sampleRate && !old && hN && slot.ask([&](IRSet& w) { w = pend; })) { changedAt = -1; key = keyOf(pend); }
         const bool mono = monoIn;
         const float* iR = mono ? L : R;
-        if (cv) run(*cv, L, iR, mono, e_.data(), f_.data()); else { std::fill(e_.begin(), e_.end(), 0.f); std::fill(f_.begin(), f_.end(), 0.f); }
+        const size_t h = heard.load(std::memory_order_relaxed);
+        if (!old) if (std::unique_ptr<Made> m = slot.take()) {
+            for (; m->at < h; m->at += Q) hear(*m, e_.data(), f_.data(), g_.data(), h_.data());   // the blocks since it was handed over
+            old = std::move(cv); cv = std::move(m); xf = 0; xfLen = (size_t)std::max<double>(Q, std::floor(.02 * ctx.sampleRate));
+        }
+        if (hN) {
+            const size_t i = h & (hN - 1);
+            std::copy(L, L + Q, &hl[i]); std::copy(iR, iR + Q, &hr[i]); hm[i / Q] = mono;
+            heard.store(h + Q, std::memory_order_release);
+        }
+        run(*cv, L, iR, mono, e_.data(), f_.data(), g_.data(), h_.data());
         if (old) {
-            run(*old, L, iR, mono, c_.data(), d_.data());
-            for (unsigned i = 0; i < Q; i++) {
-                const double w = std::min(1.0, (double)(xf + i) / xfLen), a = std::sin(w * dsp::kPi / 2), b = std::cos(w * dsp::kPi / 2);
-                e_[i] = (float)(e_[i] * a + c_[i] * b); f_[i] = (float)(f_[i] * a + d_[i] * b);
+            run(*old, L, iR, mono, c_.data(), d_.data(), g_.data(), h_.data());
+            for (unsigned i = 0; i < Q; i++) {   // straight: the two tails are nearly the same sound
+                const float a = (float)std::min(1.0, (double)(xf + i) / xfLen);
+                e_[i] = c_[i] + (e_[i] - c_[i]) * a; f_[i] = d_[i] + (f_[i] - d_[i]) * a;
             }
-            xf += Q; if (xf >= xfLen) old.reset();
+            xf += Q; if (xf >= xfLen) slot.drop(std::move(old));
         }
         if (std::fabs(gDry - tDry) < 1e-7) gDry = tDry;
         if (std::fabs(gWet - tWet) < 1e-7) gWet = tWet;
@@ -166,9 +205,10 @@ struct ConvReverb : shape::GridDevice {
         }
     }
     std::vector<std::pair<std::string, double>> meters() const override {
-        return {{"addedLatency", (double)addedLatency()}, {"irFrames", (double)irLen}, {"trueStereo", ts ? 1.0 : 0.0}, {"fileIR", fileIR ? 1.0 : 0.0},
-                {"stages", cv ? (double)cv->stages() : 0.0}};
+        return {{"addedLatency", (double)addedLatency()}, {"irFrames", cv ? (double)cv->len : 0.0}, {"trueStereo", cv && cv->ts ? 1.0 : 0.0}, {"fileIR", fileIR ? 1.0 : 0.0},
+                {"stages", cv ? (double)cv->cv->stages() : 0.0}};
     }
+    Slot<IRSet, Made> slot{[this](const IRSet& s) { return makeWarm(s); }};
 };
 
 }  // namespace cvr

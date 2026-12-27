@@ -85,8 +85,24 @@ void noteSelectChecks(T t) {
   check(C->handles().empty(), "Erase has no box in its way");
   R->setTool(ui::PianoRoll::Tool::Select);
 
-  // ---- sides: time
   using H = PrCanvas::Hand;
+  {  // a note that is not selected under a handle: the handle has its drawn square, the note the rest
+    fresh(ns);
+    const SkPoint h = at(H::HRight) - SkPoint{org().left(), org().top()};
+    int row = 60;
+    for (int p = 60; p <= 72; ++p) if (C->yOf(p) <= h.y() && C->yOf(p) + C->rowH > h.y()) row = p;
+    const double from = z + C->beatAt(h.x() - 1) - C->beatAt(C->xOf(z));
+    fresh({ns[0], ns[1], ns[2], ns[3], mk(from, 1, row, .8)});
+    const SkPoint q = at(H::HRight) - SkPoint{org().left(), org().top()};
+    check(C->noteAt({q.x() + 2, q.y()}) == 4 && C->handleAt({q.x() + 2, q.y()}) == H::HRight, "a handle over another note is taken on its square");
+    check(C->handleAt({q.x() + 5, q.y()}) == 0 && C->noteAt({q.x() + 5, q.y()}) == 4 && C->handleAt({q.x() - 5, q.y()}) == H::HRight, "beside the square the note is the note's, the free side the handle's");
+    press(org().left() + q.x() + 5, org().top() + q.y(), 0, 0, 1);
+    release(org().left() + q.x() + 5, org().top() + q.y(), 0, 0);
+    check(R->selCount() == 1 && R->sel[4], "a click there selects that note");
+  }
+  fresh(ns);
+
+  // ---- sides: time
   size_t u = undos();
   pull(H::HRight, 3 * 60 + 3, 0);  // three beats are twelve steps: twice the span
   check(is(R->notes[1].s, z + 2) && is(R->notes[2].s, z + 3) && is(R->notes[4].s, z + 4) && is(R->notes[0].l, 1) && is(R->notes[4].l, 1.8), "the right side pulled to twice the time: every start on the grid again (" + times() + ")");

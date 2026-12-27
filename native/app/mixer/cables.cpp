@@ -420,8 +420,24 @@ void CableLane::hover(int i) {
 
 void CableLane::hoverChanged() { if (!hovered() && fDragFrom < 0) hover(-1); }
 
-Cursor CableLane::cursorAt(SkPoint p, uint32_t) const { return fSizing || (fDragFrom < 0 && p.y() < 7 && dotAt(p) < 0) ? Cursor::SizeV : Cursor::None; }
-std::string CableLane::hintAt(SkPoint p) const { return p.y() < 7 && dotAt(p) < 0 ? "Channels' height \xC2\xB7 Drag: the levels, faders and pictures get taller or shorter" : ""; }
+// the handle has the upper edge to itself, then a dot, then a cable; where nothing else is the handle reaches a little further
+CableLane::Takes CableLane::takes(SkPoint p) const {
+  if (p.y() < kHandleH) return Takes::Handle;
+  if (dotAt(p) >= 0) return Takes::Dot;
+  if (cableAt(p) >= 0) return Takes::Cable;
+  return p.y() < 7 ? Takes::Handle : Takes::Nothing;
+}
+
+Cursor CableLane::cursorAt(SkPoint p, uint32_t) const {
+  if (fSizing) return Cursor::SizeV;
+  if (fDragFrom >= 0) return Cursor::None;
+  switch (takes(p)) {
+    case Takes::Handle: return Cursor::SizeV;
+    case Takes::Dot: case Takes::Cable: return Cursor::Point;
+    default: return Cursor::None;
+  }
+}
+std::string CableLane::hintAt(SkPoint p) const { return takes(p) == Takes::Handle ? "Channels' height \xC2\xB7 Drag: the levels, faders and pictures get taller or shorter" : ""; }
 
 bool CableLane::scroll(const ScrollEvent& e, SkPoint) {
   fP->scrollStrips(std::fabs(e.dx) > std::fabs(e.dy) ? e.dx : e.dy);
@@ -435,9 +451,10 @@ bool CableLane::pointer(const PointerEvent& e, SkPoint p) {
     if (e.button != 0) return true;
     fDown = win;
     fMoved = false;
-    if (int d = dotAt(p); d >= 0) { hover(-1); fDragFrom = d; return true; }
-    if (int i = cableAt(p); i >= 0) { openCable(Cable(fDrawn[i].c), win); return true; }
-    if (p.y() < 7) {  // the handle between the channels and the lane: the channels' height
+    const Takes what = takes(p);
+    if (what == Takes::Dot) { hover(-1); fDragFrom = dotAt(p); return true; }
+    if (what == Takes::Cable) { openCable(Cable(fDrawn[(size_t)cableAt(p)].c), win); return true; }
+    if (what == Takes::Handle) {  // the handle between the channels and the lane: the channels' height
       fSizing = true;
       fPanelH0 = fP->panelHeight();
       fBody0 = fP->channelsHeight();
@@ -456,7 +473,7 @@ bool CableLane::pointer(const PointerEvent& e, SkPoint p) {
     } else {
       fSizing = false;
       fP->optsChanged();
-      if (fP->onPlace) fP->onPlace(fP->place().x(), fP->place().y(), fP->savedWidth(), fP->panelHeight());
+      if (fP->onPlace && !fP->onDesk() && !fP->filled()) fP->onPlace(fP->place().x(), fP->place().y(), fP->savedWidth(), fP->panelHeight());
     }
     return true;
   }
@@ -495,7 +512,7 @@ bool CableLane::pointer(const PointerEvent& e, SkPoint p) {
     }
     return true;
   }
-  if (e.kind == PointerEvent::Move) { hover(dotAt(p) >= 0 ? -1 : cableAt(p)); return true; }
+  if (e.kind == PointerEvent::Move) { hover(takes(p) == Takes::Cable ? cableAt(p) : -1); return true; }
   return e.kind == PointerEvent::Up;
 }
 

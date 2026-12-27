@@ -83,6 +83,7 @@ class HdrLayouts {
   HdrLayout full(const fm::Value& hczd, bool small) const;  // a track's layout with its own moves
   void changed() const { fCache.clear(); }
   static constexpr float kSmall = 69;           // lower tracks use the small set
+  static float smallUnder() { return flatLook() ? 50 : kSmall; }  // the flat look's standard track is lower than that
   frame::Json json() const;
   void load(const frame::Json& j);
 

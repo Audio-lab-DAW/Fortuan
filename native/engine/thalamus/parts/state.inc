@@ -211,7 +211,7 @@ struct Eng {
     PartNow lvDev, lvStart; std::atomic<long long> lvHA[TBN] = {}, lvHB[TBN] = {}, lvHT[TBN] = {}; std::atomic<uint64_t> lvHN[TBN] = {};   // lvHN: hNo and hRound
     bool lvJoin = false, lvHead = false;   // parts/bridge.inc: the next song's graph is in its place and waits (waitFrames) until its head is over
     static constexpr int LVP = 13; std::atomic<uint32_t> lvSeq{0}; std::atomic<long long> lvPub[LVP] = {};
-    struct TbSlot { long long frame = 0; int n = 0; PartNow pn; std::vector<uint8_t> live; std::vector<float> data; uint32_t pass = 1;
+    struct TbSlot { long long frame = 0; PartNow pn; std::vector<uint8_t> live; std::vector<float> data; uint32_t pass = 1;
         uint64_t dfId = 0; bool dfOn = false; float dfVol = 1; std::vector<float> df; };   // parts/difference.inc: the difference that belongs to this slot (dfId 0: none)
     // hear only what an effect changes (parts/difference.inc): the command thread's, then the one the audio threads take, then the device's thread's own
     std::unique_ptr<Difference> dfObj; std::vector<std::pair<int64_t, std::unique_ptr<Difference>>> dfOld; std::string dfNode, dfFx; int dfAt = -1; uint64_t dfIds = 0;
@@ -245,7 +245,7 @@ struct Eng {
     // the queue's frontier; then it offers the node at that slot (tbRetAt) and the playback thread takes it there (tbRetOk).
     // Sample-exact: the node's sound is the same render, only made earlier; a key for it meanwhile stops the catch-up and the
     // node stays live (the key waits at most the playback buffer, as on the playback path).
-    int cuK = -1, cuTick = 0; uint64_t cuA = 0; long long cuFrame = 0; bool cuPend = false, cuStop = false, cuOk = false;
+    int cuK = -1, cuTick = 0; uint64_t cuA = 0; bool cuPend = false, cuStop = false, cuOk = false;
     std::vector<float> cuRing; std::vector<uint8_t> cuMask; std::vector<const float*> cuSrcL, cuSrcR;
     std::atomic<long long> tbRetAt{-1}, tbRetOk{-1}; std::atomic<int> tbRetK{-1};
     std::atomic<uint64_t> tbReturns{0}, tbRetStops{0}, tbRetRenders{0};
@@ -279,7 +279,7 @@ static inline bool cbOwns(int i) { const int st = E.tbState.load(std::memory_ord
 
 // task NB, live knobs: the queued values into the playing project (on the device's thread; try_lock, so a command
 // that is queueing never makes the sound wait: the values then come one callback later)
-enum { PK_VOL, PK_PAN, PK_FX, PK_INST, PK_MASTER, PK_SEND, PK_CTL, PK_FRZ, PK_PANL, PK_PANR };   // PK_FRZ: a recording for a track, or back to its instrument (parts/freeze.inc). PK_CTL (task VE7): a control (a macro), ParamTable::CTL
+enum { PK_VOL, PK_PAN, PK_FX, PK_INST, PK_MASTER, PK_SEND, PK_CTL, PK_FRZ, PK_PANL, PK_PANR, PK_HUSH };   // PK_FRZ: a recording for a track, or back to its instrument (parts/freeze.inc). PK_CTL (task VE7): a control (a macro), ParamTable::CTL
 // task NB send lanes: the send from node "from" into node t (its place in t's inputs), -1 when the project has none
 // the slot of the device a value, a handle or a lane names (node -2 = the master): "d" = its id, or "i" = its place in the scene's fx list. -1: none
 static int fxSlot(const BusGraph* g, int node, const std::string& d, int i) {
@@ -300,8 +300,10 @@ static void applyParamsOwn(BusGraph* g, bool playbackPath, const uint8_t* live);
 static void applyParams(BusGraph* g) { applyParamsOwn(g, false, nullptr); }
 // task NB 0.91: after a knob reached a track's device, does that track's latency still match the delay compensation?
 // (the audio thread that just set it: the device's values are read on their own thread)
+static uint64_t devLatNow() { return E.devLatSeq.load() + WorkletShell::latMoved.load(); }
 static inline void devLatCheck(BusGraph* g, int node) {
-    if (!g || g != E.graph || node < 0 || node >= (int)g->nodes.size()) return;   // an export's own graph: never
+    if (!g || g != E.graph || node >= (int)g->nodes.size()) return;   // an export's own graph: never
+    if (node < 0) { if (g->masterLatOf() != g->masterLat) E.devLatSeq.fetch_add(1, std::memory_order_relaxed); return; }
     BusNode& nd = g->nodes[node];
     if (!nd.chain) return;
     if (BusGraph::ownLatOf(nd) != nd.ownLat) E.devLatSeq.fetch_add(1, std::memory_order_relaxed);
@@ -309,7 +311,7 @@ static inline void devLatCheck(BusGraph* g, int node) {
 // one message into the sound; false: its place is gone
 static bool parApply(BusGraph* g, Eng::ParMsg& m) {
     if (m.kind == PK_MASTER) { g->master = (float)m.v; return true; }
-    if (m.kind == PK_FX && m.node == -2) { Chain* c = g->masterChain.get(); if (c && m.slot >= 0 && m.slot < (int)c->size()) { c->slot(m.slot).take(m.p); return true; } return false; }
+    if (m.kind == PK_FX && m.node == -2) { Chain* c = g->masterChain.get(); if (c && m.slot >= 0 && m.slot < (int)c->size()) { c->slot(m.slot).take(m.p); devLatCheck(g, -2); return true; } return false; }
     if (m.node < 0 || m.node >= (int)g->nodes.size()) return false;
     BusNode& nd = g->nodes[m.node];
     if (m.kind == PK_FRZ) {
@@ -323,6 +325,7 @@ static bool parApply(BusGraph* g, Eng::ParMsg& m) {
     else if (m.kind == PK_PAN) nd.pan = (float)m.v;
     else if (m.kind == PK_PANL) nd.panL = BusGraph::splitAt(m.v);
     else if (m.kind == PK_PANR) nd.panR = BusGraph::splitAt(m.v);
+    else if (m.kind == PK_HUSH) nd.hush = m.v != 0;
     else if (m.kind == PK_SEND) { if (m.slot >= 0 && m.slot < (int)nd.in.size()) nd.in[m.slot].level = (float)m.v; else return false; }
     else if (m.kind == PK_FX) { Chain* c = nd.chain.get(); if (c && m.slot >= 0 && m.slot < (int)c->size()) { c->slot(m.slot).take(m.p); devLatCheck(g, m.node); } else return false; }
     else if (m.kind == PK_INST && nd.inst) {   // numbers and on/off by key: the instruments' own set(), as automation does

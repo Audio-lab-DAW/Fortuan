@@ -390,7 +390,6 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Lock automation to the song (moving a clip leaves it in place) |  | `auto.stay` |
 | Duplicate clips: start dragging with Shift held |  | `clip.dragCopy` |
 | Select clips with a rectangle |  | `clip.marquee` |
-| Drop, copy or paste a MIDI clip on an audio track: it is bounced to audio |  | `clip.dropToAudio` |
 | Note chance, ratchet and condition… |  | `note.chance` |
 | Note slide and pressure… |  | `note.expr` |
 | Draw automation over the range (fade, swell, dip, hold) |  | `auto.range` |
@@ -406,6 +405,8 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | End fair compare: switch the compared device back on |  | `fx.fairOff` |
 | Pitch tool: retune the notes of an audio clip right on the clip |  | `cpt.tool` |
 | Bounce | Cmd/Ctrl+B (arrangement) | `edit.bounce` |
+| Bounce options… |  | `clip.bounce` |
+| Turn clip around |  | `clip.turn` |
 | Paste as audio | Cmd/Ctrl+Alt+V (arrangement) | `edit.pasteAudio` |
 | Move whole song to another key… |  | `song.key` |
 | Split the selected clips into tracks, by voice or by drum… |  | `clip.splitVoices` |
@@ -727,7 +728,6 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 |---|---|---|
 | Audio Clip device |  | `clip.device` |
 | Remove silence… |  | `clip.stripSilence` |
-| Bounce in place… |  | `clip.bounce` |
 | Consolidate… |  | `clip.consolidate` |
 | Slice to drum pads |  | `clip.toDrumPads` |
 

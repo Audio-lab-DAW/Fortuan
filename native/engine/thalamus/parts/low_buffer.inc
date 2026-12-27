@@ -59,7 +59,7 @@ static void lowSet(uint32_t want) {
     B.since = steadyNs(); B.counting = false; B.extra = 0;
     const DeviceInfo d = deviceInfo(E.dev);
     NPK.place(E.isOpen ? E.dev.load() : 0);   // other cards wait for this one's new size
-    E.outLat = (double)(d.latency + d.safetyOffset + d.streamLatency + d.buffer) + NPK.leadFrames();
+    E.outLat = (double)(d.latency + d.safetyOffset + d.streamLatency + d.buffer) + NPK.leadFrames() + NPQ.leadFrames();
     lowMargin(d.buffer);
 }
 // a device is opened: the usual sizes come back first, so that nothing small is taken for the usual. Called with the device lock held.

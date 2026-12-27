@@ -224,7 +224,7 @@ std::string Hub::placeAt(const std::vector<uint64_t>& ids, int track, double bea
   CapturedClip C = clipOf(ids, true);  // the notes keep their timing from the first one; the drop says where
   if (C.notes.empty()) return "Choose some notes first.";
   if (!sink || !sink->trackCount()) return "Open a song first: the captured notes go onto one of its tracks.";
-  int t = track >= 0 && track < sink->trackCount() && sink->canHoldNotes(track) ? track : sink->targetFor(C.track.empty() ? playedOn : C.track);
+  int t = track >= 0 && track < sink->trackCount() && (sink->canHoldNotes(track) || sink->takesNotes(track)) ? track : sink->targetFor(C.track.empty() ? playedOn : C.track);
   if (t < 0) return "Add an instrument track first.";
   double start = std::max(0.0, beat);
   if (sink->place(t, start, C).empty()) return "Captured notes could not be placed.";

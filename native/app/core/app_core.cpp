@@ -8,6 +8,7 @@
 #include "arrange/warp_bar.h"
 #include "arrange/loop_hand.h"
 #include "core/app_core.h"
+#include "core/desktops.h"
 #include "core/preset_sounds.h"
 #include "devices/plug_pics.h"
 #include "core/templates.h"
@@ -590,6 +591,16 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fDevices->sideHost = [this]() -> ui::View* { return ui::glassPart("browser") ? fSideOver : fArr->sideRoom(); };
   fDevices->sideArea = [this] { return fArr->sideRoom()->parent()->winRect(); };
   fDevices->onSide = [this] { placeSide(); };
+  fUi.fillRoom = [this] {  // a window's green button: under the song tabs' row, over the transport bar, so playing stays in reach
+    SkRect r = fUi.root()->winRect();
+    auto seen = [](const ui::View* v) { if (!v || !v->window()) return false; for (; v; v = v->parent()) if (v->hidden()) return false; return true; };
+    if (seen(fArr->topRow())) r.fTop = std::max(r.top(), fArr->topRow()->winRect().bottom());
+    if (const ui::View* bar = fArr->transportRow(); seen(bar)) {
+      const SkRect b = bar->winRect();
+      if (b.centerY() > r.centerY()) r.fBottom = b.top(); else r.fTop = std::max(r.top(), b.bottom());
+    }
+    return r.makeInset(4, 4);
+  };
   fUi.onLayerMove = [this](ui::View* v, SkPoint at, bool done) { fDevices->browserMoved(v, at, done); };
   fArr->onSamples = [this] {
     if (fDevices->browserShows()) { fDevices->closeBrowser(); return; }
@@ -1610,6 +1621,7 @@ void AppCore::feedNotes() {
 }
 
 AppCore::~AppCore() {
+  fDesktops.reset();
   fBar.reset();      // it reads the song and the sound page
   if (fSimilar) fSimilar->close();  // its prints are saved; a render that is still out finds nobody
   fReading.reset();  // a file still being read for the start: wait for it
@@ -2001,6 +2013,11 @@ void AppCore::setDecks(std::unique_ptr<decks::DeckSystem> s) {
   decks::decksOf() = fDecks.get();
 }
 
+void AppCore::setDesktops(std::unique_ptr<DeskSystem> s) {
+  fDesktops.reset();
+  if (s) fDesktops = std::make_unique<Desktops>(*this, std::move(s));
+}
+
 void AppCore::setTouchBar(std::unique_ptr<tbar::Strip> s) {
   fBar.reset();
   if (!s) return;
@@ -2025,6 +2042,7 @@ void AppCore::engineReady() {
   if (fSamples) fSamples->sound.pump();  // the words of a search were read
   placesPump();  // a folder is read, a song's tracks are known
   splicePump();  // Splice answered
+  if (fRoom) fRoom->pump();  // a phone as microphone
 }
 
 void AppCore::noteAwake() {
@@ -2036,7 +2054,7 @@ void AppCore::noteAwake() {
   else if (busy != fBusySaid) bench::paceSay((fBusySaid = busy) == 2 ? "busy live" : busy ? "busy" : "");
 }
 
-bool AppCore::needsFrame(double now) const { return fUi.needsFrame(now); }
+bool AppCore::needsFrame(double now) const { return fUi.needsFrame(now) || (fDesktops && fDesktops->moving()); }
 
 bool AppCore::prepare(int widthPx, int heightPx, float scale, double now) {
   if (fB1) fB1->frameBegins();
@@ -2051,7 +2069,8 @@ bool AppCore::prepare(int widthPx, int heightPx, float scale, double now) {
   noteAwake();
   if (fComfort) fComfort->frame();
   if (fUi.zoom() != fTopZoom) placeWindowTop();
-  const bool hold = !fStartup && !wholeDue(now);  // Energy saver: only the playhead and other lines go on in this one
+  if (fDesktops) fDesktops->frame(now);
+  const bool hold = !fStartup && !(fDesktops && fDesktops->sliding()) && !wholeDue(now);  // Energy saver: only the playhead and other lines go on in this one
   if (!hold) fWholeAt = now;
   if (fUi.prepare(widthPx, heightPx, scale, now, hold)) return true;
   plugCovered();
@@ -2069,6 +2088,7 @@ void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double n
   if (fSet) fSet->frame();
   noteAwake();
   if (fUi.zoom() != fTopZoom) placeWindowTop();
+  if (fDesktops) fDesktops->frame(now);
   fUi.draw(c, widthPx, heightPx, scale, now, full);
   if (fBar) fBar->frame();
   if (fUi.zoom() != fTopZoom) placeWindowTop();  // a small window took a smaller interface: the next frame
@@ -2146,6 +2166,8 @@ bool AppCore::hudPointer(const PointerEvent& e) {
 }
 
 void AppCore::pointer(const PointerEvent& e) {
+  // while two desktops pass by, nothing stands where it seems to; what is held already is let go as always
+  if (fDesktops && fDesktops->sliding() && !fUi.captured() && (e.kind == PointerEvent::Down || e.kind == PointerEvent::Move)) return;
   touched();
   if (fArr) fArr->acted(fUi.now());
   if (fArr && e.kind == PointerEvent::Down) fArr->picLand();  // the zoom into a clip gives way at once

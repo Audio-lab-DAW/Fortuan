@@ -175,11 +175,12 @@ void testDsp() {
       Buf k;
       k.sr = 48000;
       k.ch.assign(2, std::vector<float>(48000, 0.f));
-      for (int i = -40; i <= 40; ++i) k.ch[0][20000 + i] = k.ch[1][20000 + i] = 0.4f * (float)(0.5 + 0.5 * std::cos(kPi * i / 40));
+      const int w = f.type == "ott" ? 4 : 40;  // OTT: its crossovers turn the phase of the lows, so a click with hardly any lows says where it is
+      for (int i = -w; i <= w; ++i) k.ch[0][20000 + i] = k.ch[1][20000 + i] = 0.4f * (float)(0.5 + 0.5 * std::cos(kPi * i / w));
       runFxChain({f}, k, 120);
       size_t at = 0;
       for (size_t i = 0; i < 48000; ++i) if (std::fabs(k.ch[0][i]) > std::fabs(k.ch[0][at])) at = i;
-      if (std::abs((long)at - 20000) > (f.type == "mband" ? 30 : 6)) /* mband: its crossovers turn the phase a little */ moved += " " + f.type + ":" + std::to_string((long)at - 20000);
+      if (std::abs((long)at - 20000) > (f.type == "mband" ? 30 : f.type == "ott" ? 10 : 6)) /* their crossovers turn the phase a little */ moved += " " + f.type + ":" + std::to_string((long)at - 20000);
     }
     check(moved.empty(), "Clip FX: look-ahead devices keep the sound in place" + (moved.empty() ? "" : " (moved:" + moved + ")"));
   }
@@ -513,8 +514,8 @@ void testApp() {
   R.settle();
   A->select({"c1"}, false);
   auto& cmds = R.app->frame().cmds;
-  check(cmds.find("clip.device") && cmds.find("clip.stripSilence") && cmds.find("clip.bounce") && cmds.find("clip.consolidate") && cmds.find("clip.toDrumPads"),
-        "Commands: clip.device, stripSilence, bounce, consolidate, toDrumPads in the registry");
+  check(cmds.find("clip.device") && cmds.find("clip.stripSilence") && cmds.find("clip.consolidate") && cmds.find("clip.toDrumPads"),
+        "Commands: clip.device, stripSilence, consolidate, toDrumPads in the registry");
   std::vector<ui::MenuItem> items;
   A->clipMenuExtra("c1", items);
   bool hasDev = false;
@@ -610,19 +611,18 @@ void testApp() {
   F->selectTab(2);
   R.settle();
   R.shot("clipfx_panel_warp");
-  // the Bounce window (Remove silence: silence_checks.h)
+  // the Consolidate window (Remove silence: silence_checks.h)
   A->song()->splitClips({"c2"}, 4);
   A->edited(true);
   R.settle();
   A->select({A->song()->tracks[1].clips[0].id, A->song()->tracks[1].clips[1].id}, false);
-  check(cmds.run("clip.consolidate") && R.findAny("Bounce"), "Bounce window opens (Consolidate)");
+  check(cmds.run("clip.consolidate") && R.findAny("Consolidate"), "Consolidate opens its window");
   R.settle();
   double msB = R.ms();
   R.shot("clipfx_bounce");
-  if (ui::View* b = R.findAny("Bounce")) { (void)b; }
-  // the window's own Bounce button is the last button with that text: run it through the window instead
-  for (ui::View* l : R.win().layers()) if (l->describe() == "Bounce") {
-    std::function<void(ui::View*)> walk = [&](ui::View* v) { for (auto& k : v->children()) { if (k->describe() == "Bounce" && k.get() != l && k->canFocus()) { R.click(k.get()); return; } walk(k.get()); } };
+  // the window's own button is the last button with that text: run it through the window instead
+  for (ui::View* l : R.win().layers()) if (l->describe() == "Consolidate") {
+    std::function<void(ui::View*)> walk = [&](ui::View* v) { for (auto& k : v->children()) { if (k->describe() == "Consolidate" && k.get() != l && k->canFocus()) { R.click(k.get()); return; } walk(k.get()); } };
     walk(l);
   }
   R.settle();

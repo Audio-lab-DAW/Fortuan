@@ -41,6 +41,8 @@ class CableLane : public View {
   void hoverChanged() override;
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;
   std::string hintAt(SkPoint p) const override;
+  enum class Takes { Nothing, Handle, Dot, Cable };
+  Takes takes(SkPoint p) const;                 // what a press there takes: hover, pointer shape and hint ask it too
 
   // tests
   SkPoint dot(int track) const;                 // local; track -1 = the Master

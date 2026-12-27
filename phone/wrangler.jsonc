@@ -1,0 +1,12 @@
+{
+  // Your phone as microphone for room correction: the page the code opens, and the small server between phone and Fortuan.
+  // On Cloudflare's free plan. Nothing is ever stored: what passes through is locked with a key only the two of them have.
+  "name": "fortuan-mic",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "durable_objects": { "bindings": [{ "name": "ROOM", "class_name": "Room" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  // Cloudflare counts requests from one address; the address is never stored by us.
+  "ratelimits": [{ "name": "LIMIT", "namespace_id": "4211", "simple": { "limit": 600, "period": 60 } }]
+}

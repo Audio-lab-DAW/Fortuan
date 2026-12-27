@@ -1876,6 +1876,20 @@ int main(int argc, char** argv) {
         click(fx2, fy2, 0, 0, 2);
         settle(0.1);
         check(!R->winFilled() && approx(R->winRect().width(), w3.width(), 1) && approx(R->winRect().top(), w3.top(), 1), "again brings its size and place back");
+        {  // the round buttons: yellow folds it to its first row and opens it again, green fills
+          ui::WinLights* L = R->winTab()->lights;
+          auto press = [&](ui::View* v) { const SkRect q = v->winRect(); click(q.centerX(), q.centerY()); settle(0.1); };
+          const SkRect w4 = R->winRect();
+          press(L->away);
+          check(R->winRect().height() < 80 && R->winRect().width() == w4.width() && R->winRect().top() == w4.top(), "yellow folds the notes to their first row (" + std::to_string(R->winRect().height()) + ")");
+          shot("window-folded");
+          press(L->away);
+          check(R->winRect() == w4, "and opens them as they were");
+          press(L->full);
+          check(R->winFilled(), "green fills the arrangement");
+          press(L->full);
+          check(!R->winFilled() && R->winRect() == w4, "green again: its own size");
+        }
         R->setWin(SkRect::MakeEmpty(), true);
         settle(0.1);
         check(approx(R->winRect().left(), w0.left(), 1) && approx(R->winRect().width(), w0.width(), 1), "Back to its first place");
@@ -2535,7 +2549,7 @@ int main(int argc, char** argv) {
         ui::WarpBar* wb = A->warpBar();
         const SkRect wr = wb->winRect(), tw = A->timeline()->winRect();
         const float clipBottom = tw.top() + A->rowTop(vt) - A->view().y0 + A->rowHeight(vt);
-        check(wb->clipId() == vid && !wb->hidden() && (std::fabs(wr.top() - clipBottom - 5) < 8 || wr.bottom() <= clipBottom - A->rowHeight(vt)), "Warp tool on an audio clip: the round warp bar floats under it (or over it at the bottom)");
+        check(wb->clipId() == vid && !wb->hidden() && (std::fabs(wr.top() - clipBottom - 40) < 8 || wr.bottom() <= clipBottom - A->rowHeight(vt)), "Warp tool on an audio clip: the warp bar stands under it, below the editor's bar (or over it at the bottom)");
         check(A->clipBar()->hidden(), "the warp view's bar replaces the audio clip edit bar");
         check(wb->findHits(), "Find hits puts warp markers on the clip's loud starts");
         int ti, ci;
@@ -2863,6 +2877,53 @@ int main(int argc, char** argv) {
       frame();
       auto canvas = [&] { return C->winRect(); };
       check(R->velView == ui::PianoRoll::kFlags && R->noteView == 0 && R->waveMode == 0, "velocity starts as flags, plain notes, no wave");
+      {  // the line over the velocity lane, and the ends of short notes: what is lit, the pointer's shape and the press agree
+        const float left = canvas().left(), top = canvas().top(), line = C->gridBottom();
+        const int low = 60;
+        const bool fold0 = R->fold;
+        R->setFold(false);
+        settle(0.4);
+        S->setClipNotes(id, {mk(z + 1, 1, low), mk(z + 3, 12 / C->ppb, low + 4)}, false, "t");
+        R->songChanged();
+        C->y0 += C->noteRect(R->notes[0]).bottom() - (line - 2);  // its row right on the lane
+        C->invalidate();
+        frame();
+        const SkRect n = C->noteRect(R->notes[0]);
+        const float nx = n.centerX(), free = C->xOf(z + 6);
+        auto to = [&](float x, float y) { app.pointer({PointerEvent::Move, left + x, top + y, 0, 1, 0}); frame(); };
+        check(n.bottom() > line - 5, "a note lies against the lane (" + std::to_string(line - n.bottom()) + ")");
+        to(nx, n.bottom() - 1);
+        check(!C->laneLineLit() && app.ui().cursorNow() != Cursor::SizeV, "over a note the line is not lit");
+        const float h0 = C->laneH();
+        drag(left + nx, top + n.bottom() - 1, left + nx + C->ppb, top + n.bottom() - 1);
+        check(C->laneH() == h0 && std::fabs(R->notes[0].s - z - 2) < 0.3, "a press there takes the note (" + std::to_string(R->notes[0].s - z) + ")");
+        to(free, line - 3);
+        check(C->laneLineLit() && app.ui().cursorNow() == Cursor::SizeV, "beside it the line is lit, up and down");
+        shot2("pic-lane-line");
+        to(nx, line + 2);
+        check(C->laneLineLit(), "and under the note, on the lane's side");
+        to(nx, line + 5);
+        check(C->laneLineLit(), "it holds on for a point");
+        to(nx, line + 9);
+        check(!C->laneLineLit(), "further in the velocities have the pointer");
+        drag(left + free, top + line + 1, left + free, top + line - 19);
+        check(std::fabs(C->laneH() - h0 - 20) < 1, "a drag of the line makes the lane taller (" + std::to_string(C->laneH() - h0) + ")");
+        C->velH = 90;
+        R->songChanged();
+        frame();
+        const SkRect s = C->noteRect(R->notes[1]);
+        const double l0 = R->notes[1].l;
+        to(s.right() - 2, s.centerY());
+        check(s.width() <= 14 && app.ui().cursorNow() == Cursor::Move, "the end of a very short note shows that it moves (" + std::to_string(s.width()) + " wide)");
+        drag(left + s.right() - 2, top + s.centerY(), left + s.right() - 2 + C->ppb, top + s.centerY());
+        check(std::fabs(R->notes[1].l - l0) < 1e-6 && R->notes[1].s > z + 3.5, "and it does");
+        R->setFold(fold0);
+        settle(0.4);
+        S->setClipNotes(id, {mk(z, 0.9, 60, 0.9), mk(z + 1, 1.8, 62, 0.35), mk(z + 3, 0.4, 64, 0.6)}, false, "t");
+        R->songChanged();
+        C->fitNotes(false);
+        frame();
+      }
       const SkRect vb = C->viewBtn(), wb = C->waveBtn();
       check(!vb.isEmpty() && !SkRect::Intersects(vb, wb) && vb.right() <= R->canvas()->KEYW, "the lane's arrow and the wave button sit in the key column");
       // a flag is as long as its note: a press in its middle takes it, and selects it

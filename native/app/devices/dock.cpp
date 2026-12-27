@@ -1570,10 +1570,10 @@ void DevicesDock::dragNew(const DeviceDef& d, const std::string& preset, int pha
       const std::string name = isMaster(t) ? "the Master" : std::string(t.get("name").str());
       mark = r;
       if (d.inst) {
-        lands = t.get("kind").str() == "inst";
+        lands = !isMaster(t) && t.get("kind").str() != "group" && t.get("kind").str() != "return";  // an audio track becomes an instrument track; its audio stays
         text = lands ? (t.get("inst").isObj() ? "Change " + name + " to " + d.name : d.name + " for " + name) : name + " takes effects only";
       } else {
-        lands = !(d.midi && t.get("kind").str() != "inst");
+        lands = !(d.midi && !t.get("inst").isObj());
         text = lands ? "Add " + d.name + " to " + name : d.name + ": for tracks with an instrument";
       }
     } else to = -1;
@@ -1848,7 +1848,8 @@ bool DevicesDock::exchange(const std::string& id, const DeviceDef& d, const std:
 bool DevicesDock::tryDevice(const DeviceDef& d, const std::string& preset) {
   if (fChosen || fChg.on || cur() < 0) return false;
   const fm::Value t = trackValue();
-  if ((d.inst || d.midi) && (onMaster() || t.get("kind").str() != "inst")) return false;
+  const std::string_view kind = t.get("kind").str();
+  if ((d.inst || d.midi) && (onMaster() || kind == "group" || kind == "return" || (d.midi && !t.get("inst").isObj()))) return false;
   flush();
   if (fTry.on && (fTry.track != trackId() || (fTry.id == "inst") != d.inst || !deviceValue(fTry.id).isObj())) endTry();
   if (fTry.on && d.type == fTry.type && preset == fTry.preset) return true;

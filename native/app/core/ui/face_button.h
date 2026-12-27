@@ -25,6 +25,7 @@ class FaceButton : public Button {
   void paint(SkCanvas* c, const Ctx& x) override;
   void themeChanged() override { Button::themeChanged(); room(); }
   // where there is little room: its picture alone, `w` points wide; describe() and the tip still say its name
+  void setPic(const std::string& pic) { fG = glyphNamed(pic); invalidate(); }  // another picture; the button must have been made with one
   void setBrief(bool on, float w = 26);
   bool brief() const { return fBrief; }
   bool lists = false;  // a picture alone that opens a list: the list arrow (ui-toolkit.md) stands after it, 10 points

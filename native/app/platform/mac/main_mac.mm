@@ -327,7 +327,8 @@ class MacWindow : public fn::Host {
       case fn::Cursor::Cross: cursor = NSCursor.crosshairCursor; break;
       case fn::Cursor::Copy: cursor = NSCursor.dragCopyCursor; break;
       case fn::Cursor::No: cursor = NSCursor.operationNotAllowedCursor; break;
-      case fn::Cursor::Pen: case fn::Cursor::Curve: case fn::Cursor::Scissors: case fn::Cursor::Stretch: cursor = picture(c); break;
+      case fn::Cursor::Pen: case fn::Cursor::Curve: case fn::Cursor::Scissors: case fn::Cursor::Stretch: case fn::Cursor::Eraser:
+      case fn::Cursor::Mute: case fn::Cursor::Glue: case fn::Cursor::Listen: case fn::Cursor::Zoom: case fn::Cursor::Marquee: cursor = picture(c); break;
       default: cursor = NSCursor.arrowCursor;
     }
     [cursor set];
@@ -346,11 +347,25 @@ class MacWindow : public fn::Host {
     NSBitmapImageRep* rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:nullptr pixelsWide:side pixelsHigh:side bitsPerSample:8 samplesPerPixel:4
                                                                        hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:side * 4 bitsPerPixel:32];
     memcpy(rep.bitmapData, px.data(), px.size() * 4);
-    rep.size = NSMakeSize(24, 24);
-    NSImage* img = [[NSImage alloc] initWithSize:NSMakeSize(24, 24)];
+    rep.size = NSMakeSize(side / 2.0, side / 2.0);
+    NSImage* img = [[NSImage alloc] initWithSize:rep.size];
     [img addRepresentation:rep];
     made = [[NSCursor alloc] initWithImage:img hotSpot:NSMakePoint(hx, hy)];
     return made;
+  }
+  void pointersChanged() override {
+    for (NSCursor* __strong& p : pictures) p = nil;
+    if (core) setCursor(core->ui().cursorNow());
+  }
+  // a dial is turned: the pointer is hidden and stays; what the hand does arrives as steps (ptr:kind:button:)
+  bool held = false;
+  SkPoint heldAt{0, 0};
+  bool holdPointer(bool on) override {
+    if (on == held) return true;
+    held = on;
+    CGAssociateMouseAndMouseCursorPosition(!on);
+    if (on) { heldAt = core->ui().pointerOut(); [NSCursor hide]; } else [NSCursor unhide];
+    return true;
   }
   void wakeFromThread() override;
   void setClipboardText(const std::string& s) override {
@@ -781,6 +796,12 @@ static CVReturn cvTick(CVDisplayLinkRef, const CVTimeStamp*, const CVTimeStamp*,
   pe.kind = k;
   pe.x = p.x;
   pe.y = p.y;
+  if (_host->held) {
+    if (k == fn::PointerEvent::Leave) return;
+    if (k == fn::PointerEvent::Move) _host->heldAt += {(float)e.deltaX, (float)e.deltaY};
+    pe.x = _host->heldAt.x();
+    pe.y = _host->heldAt.y();
+  }
   pe.button = b;
   pe.clicks = (k == fn::PointerEvent::Down || k == fn::PointerEvent::Up) ? (int)e.clickCount : 0;
   pe.mods = modsOf(e.modifierFlags);

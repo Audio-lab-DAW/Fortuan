@@ -37,7 +37,7 @@ static int printPlan(const char* path) {
     printf("{\"planned\":%s,\"lead\":%d,\"master\":%s,\"nodes\":[", g.planned ? "true" : "false", g.sourceDelay(), conns(g.masterIn).c_str());
     for (size_t i = 0; i < g.nodes.size(); i++) {
         const BusNode& n = g.nodes[i]; std::string k = "[";
-        for (size_t q = 0; q < n.keys.size(); q++) k += (q ? "," : "") + std::string("{\"slot\":") + std::to_string(n.keys[q].first) + ",\"from\":" + jstr(g.nodes[n.keys[q].second].id) + ",\"late\":" + std::to_string(n.keyLines[q].late) + "}";
+        for (size_t q = 0; q < n.keys.size(); q++) k += (q ? "," : "") + std::string("{\"slot\":") + std::to_string(n.keys[q].first.slot) + ",\"from\":" + jstr(g.nodes[n.keys[q].second].id) + ",\"late\":" + std::to_string(n.keyLines[q].late) + "}";
         printf("%s{\"id\":%s,\"latency\":%d,\"delay\":%d,\"head\":%d,\"in\":%s,\"keys\":%s]}", i ? "," : "", jstr(n.id).c_str(), n.ownLat, n.delay, n.head, conns(n.in).c_str(), k.c_str());
     }
     printf("]}\n");

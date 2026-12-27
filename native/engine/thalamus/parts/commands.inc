@@ -95,7 +95,7 @@ static void startEngine() {
             if (E.latRun.load()) lowTick(false);
             if (!E.latRun.load() || !E.graph || !E.doc.head) continue;
             {   // task NB 0.91: once the knob has stood for a quarter second (a drag does not redo it every tick)
-                const uint64_t sq = E.devLatSeq.load();
+                const uint64_t sq = devLatNow();
                 if (sq != E.devLatDone.load() && sq == devSeen && !exporting() && E.source.load() == 4) {
                     const int was = E.source.load();
                     stDrain(); E.stSwap = true; quiesce(); stDrained();   // as a reload (task SM): the frames rendered ahead play out, a callback in here waits: no gap
@@ -256,7 +256,7 @@ static bool commandLine(const std::string& line) {
         else al::aj::runner().push([m, re]() { say(re + al::aj::run(m) + "}"); });
     }
     else if (c == "clips") say(re + clipsCmd(m) + "}");   // task NB launch (alengine 0.56)
-    else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"tone\":true,\"roundtrip\":true,\"room\":true,\"cards\":true,\"outpair\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true,\"devDuck\":true,\"where\":true,\"click\":true,\"clickLevels\":4,\"mpe\":true,\"instDr\":true,\"eqSpec\":true,\"drMax\":64,\"devOut2\":true,\"voiceIn\":true,\"retro\":true,\"cin\":true,\"sendPre\":true,\"clipEnv\":true,\"effIn\":true,\"cortex\":true,\"cortexIn\":true,\"cortexV2\":true,\"cortexBody\":true,\"sing\":true,\"singh\":true,\"synapse\":true,\"preview\":true,\"ajob\":[\"wave\",\"hits\",\"listen\",\"map\",\"warp\",\"cx\",\"a2m\",\"cpe\"]}");   // task CPP 1.69: a2m, cpe   // task CPP 1.68: cx   // task CPP 1.67: warp   // task CPP 1.66: hits, listen, map   // task SNG5 1.64: singh   // task RV-E1 1.60: synapse   // task SNG3 1.54: sing   // task CX-E4 1.53: cortexBody   // task CX-E3 1.52: cortexV2   // task CX-E2 1.51: cortexIn   // task CX-E1 1.50: cortex   // task NB 1.33: effIn   // task NB 1.25: clipEnv   // task NB 1.24: sendPre   // task NP 29: cin   // task NP 26: retro   // task NP 25: voiceIn   // NB 0.84: devOut2   // NB 0.81: drMax   // task PW 3: devGr; PW 3b: devDuck; NB 0.79: instDr
+    else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"tone\":true,\"roundtrip\":true,\"room\":true,\"cards\":true,\"speakers\":true,\"outpair\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true,\"devDuck\":true,\"where\":true,\"click\":true,\"clickLevels\":4,\"mpe\":true,\"instDr\":true,\"eqSpec\":true,\"drMax\":64,\"devOut2\":true,\"voiceIn\":true,\"retro\":true,\"cin\":true,\"sendPre\":true,\"clipEnv\":true,\"effIn\":true,\"cortex\":true,\"cortexIn\":true,\"cortexV2\":true,\"cortexBody\":true,\"sing\":true,\"singh\":true,\"synapse\":true,\"preview\":true,\"ajob\":[\"wave\",\"hits\",\"listen\",\"map\",\"warp\",\"cx\",\"a2m\",\"cpe\"]}");   // task CPP 1.69: a2m, cpe   // task CPP 1.68: cx   // task CPP 1.67: warp   // task CPP 1.66: hits, listen, map   // task SNG5 1.64: singh   // task RV-E1 1.60: synapse   // task SNG3 1.54: sing   // task CX-E4 1.53: cortexBody   // task CX-E3 1.52: cortexV2   // task CX-E2 1.51: cortexIn   // task CX-E1 1.50: cortex   // task NB 1.33: effIn   // task NB 1.25: clipEnv   // task NB 1.24: sendPre   // task NP 29: cin   // task NP 26: retro   // task NP 25: voiceIn   // NB 0.84: devOut2   // NB 0.81: drMax   // task PW 3: devGr; PW 3b: devDuck; NB 0.79: instDr
     else if (c == "cin") {   // task NP 29 (alengine 1.14): the count-in's clicks for the next 'play'
         std::string e; bool ok = true; al::np::CinSet* S = nullptr;
         if (m.has("on") && !m.flag("on")) NPC.put(nullptr);
@@ -326,12 +326,19 @@ static bool commandLine(const std::string& line) {
         if (!(v >= -1000 && v <= 1000)) say(re + "\"ok\":false,\"error\":\"ms is -1000 to 1000\"}");
         else { gRecOffMs = v; say(re + "\"ok\":true,\"ms\":" + jnum(v) + "}"); } }
     else if (c == "roundtrip") say(re + tripCmd(m) + "}");   // answers at once; {"ev":"roundtrip"} says the result
+    else if (c == "roomheard") say(re + roomHeardCmd(m) + "}");   // what a phone hears of the sweep
     else if (c == "roomsweep") say(re + roomSweepCmd(m) + "}");   // answers at once; {"ev":"roomsweep"} says what it heard
     else if (c == "cards") say(re + cardsCmd(m) + "}");
     else if (c == "cardstat") say(re + cardStatCmd() + "}");
     else if (c == "cardline") say(re + cardLineCmd(m) + "}");   // answers at once; {"ev":"cardline"} says when each has to play
     else if (c == "cardlinestop") { NPK.cancel = true; say(re + "\"ok\":true}"); }
+    else if (c == "speakers") say(re + speakersCmd(m) + "}");   // every output of every card a speaker of its own (np_cards.h)
+    else if (c == "speakerstat") say(re + speakerStatCmd() + "}");
+    else if (c == "speakerroutes") say(re + speakerRoutesCmd(m) + "}");   // a track or group to speakers of its own (np_buses.h)
+    else if (c == "speakerfind") say(re + speakerFindCmd(m) + "}");
+    else if (c == "speakerline") say(re + lineCmd(m, true) + "}");   // answers at once; {"ev":"speakerline"} says when and how loud each arrives
     else if (c == "roomstop") { NPW.cancel = true; say(re + "\"ok\":true}"); }
+    else if (c == "roomlisten") say(re + roomListenCmd(m) + "}");
     else if (c == "roomeq") say(re + roomEqCmd(m) + "}");
     else if (c == "vxk") {   // task NP 13b (alengine 0.61): a Mouth Kit track's gate, window, teaching and examples
         al::JValue v; std::string e; const bool ok = al::parseJson(m.str("cfg"), v, e) && v.t == al::JValue::Object && al::inst::vxkSetCfg(m.str("track"), v, e);
@@ -523,7 +530,7 @@ static void shutdownEngine() {
     E.mtRun = false; if (E.mtThread.joinable()) E.mtThread.join();   // task NB, meters
     if (E.recRun.load()) { Msg off; off.v["off"] = "true"; recordCmd(off); }   // task NB, recording: the takes are closed
     NPX.cancel = true; if (gTripThread.joinable()) gTripThread.join();
-    NPW.cancel = true; NPK.cancel = true; gRoomQuit = true; if (gRoomThread.joinable()) gRoomThread.join(); gRoomQuit = false;
+    NPW.cancel = true; NPW.listens = false; NPK.cancel = true; gRoomQuit = true; if (gRoomThread.joinable()) gRoomThread.join(); gRoomQuit = false;
     E.input.stop();
     E.source = 0;
     setShutdown();   // the set list: the next song's thread and the one that rings out

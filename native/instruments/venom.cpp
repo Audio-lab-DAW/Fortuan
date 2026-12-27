@@ -45,6 +45,7 @@
 #include "../engine/core/lfo_shop.h"
 #include "../engine/core/song_notes.h"
 #include "instrument.h"
+#include "../dsp/quick_floor.h"
 #include "ring_room.h"
 
 namespace al {
@@ -273,7 +274,8 @@ inline D2 tick2(AP6& l, AP6& r, D2 v) {
     for (int i = 0; i < 6; i++) { const D2 x{l.x[i], r.x[i]}, y{l.y[i], r.y[i]}, o = two(l.c[i]) * (v - y) + x; l.x[i] = v[0]; r.x[i] = v[1]; l.y[i] = o[0]; r.y[i] = o[1]; v = o; }
     return v;
 }
-inline D2 soft2(D2 x) {   // Ballistic::soft
+inline D2 down2(Os* q, D2 a, D2 b) { const D2 u = tick2(q[0].da, q[1].da, b), w = tick2(q[0].db, q[1].db, a); return two(.5) * (u + w); }
+inline D2 soft2(D2 x) {   // tanh within 0.0001, ten times as quick: for stacks, which run eight filters a note (many)
     for (int c = 0; c < 2; c++) x[c] = std::max(-4.97, std::min(4.97, x[c]));
     const D2 q = x * x; return x * (two(135135) + q * (two(17325) + q * (two(378) + q))) / (two(135135) + q * (two(62370) + q * (two(3150) + q * two(28))));
 }
@@ -433,6 +435,7 @@ public:
     }
 
 protected:
+    bool leans() const override { return true; }
     static constexpr int kPool = 40, kStack = 8, kAll = kPool + 16 * kStack, kMg = 48;   // whole notes, then the copies of stacks
     // one slot of the matrix as a number of its own: "ms3" its source, "mt3" its target, "ma3" its amount. The app
     // writes these; where a song holds both, they win over the lists (setJson reads the lists first).
@@ -483,7 +486,7 @@ protected:
     void reset() override {
         for (V& v : all()) v.on = false;
         idn_ = 0; beat_ = 0; at_ = 0;
-        last_ = 60; seed_ = 12345; t_ = 0;
+        last_ = 60; seed_ = 12345; t_ = 0; still_ = 0;
         std::memset(nz_, 0, sizeof nz_); hd_ = 0;
         ol_.init(); or_.init(); dl_ = dr_ = sl_ = 0;
         std::memset(cl_, 0, sizeof cl_); std::memset(cr_, 0, sizeof cr_); cw_ = 0; cph_ = 0; hl_ = hr_ = 0;
@@ -518,9 +521,13 @@ protected:
             double l[kChunk], r[kChunk], wdv[kChunk], mbv[kChunk], g[kChunk], rm[kChunk];
             stacks();
             V* on[kAll]; int nOn = 0; for (V& v : all()) if (v.on) on[nOn++] = &v;
+            int go[NK], nGo = 0; for (int k : kSmooth) if (cur_[k] != tgt_[k]) go[nGo++] = k;   // the dials still on their way
+            if (nOn) still_ = 0;
+            else if (nGo == 0 && still_ > 8192 + (dUsed_ ? dN_ : 0) && room_.sleeping()) { idle(m); std::fill(L + at, L + at + m, 0.f); std::fill(R + at, R + at + m, 0.f); continue; }
+            tA_ = uAp_ ? uAp_->data() : tab(Pi(aw)); tB_ = uBp_ ? uBp_->data() : tab(Pi(bw));
             bool room = false;
             for (int i = 0; i < m; i++) {
-                for (int k : kSmooth) { const double d = cur_[k] - tgt_[k]; cur_[k] = std::fabs(d) < 1e-12 ? tgt_[k] : tgt_[k] + d * smC_; }
+                for (int j = 0; j < nGo; j++) { const int k = go[j]; const double d = cur_[k] - tgt_[k]; cur_[k] = std::fabs(d) < 1e-12 ? tgt_[k] : tgt_[k] + d * smC_; }
                 pm_ = pitchMod(sr_);
                 if (nOn) speeds();
                 l[i] = r[i] = 0;
@@ -535,6 +542,7 @@ protected:
             for (int i = 0; i < m; i++) {
                 out(l[i], r[i], wdv[i], mbv[i], g[i]);
                 L[at + i] = (float)l[i]; R[at + i] = (float)r[i];
+                still_ = std::fabs(l[i]) + std::fabs(r[i]) + std::fabs(hl_) + std::fabs(hr_) < 1e-9 ? still_ + 1 : 0;
             }
         }
         // tiny numbers once the sound has died (Intel and AMD slow down on them)
@@ -543,6 +551,11 @@ protected:
     }
 
 private:
+    // nothing has sounded for longer than any of the lines is: only the clocks go on
+    void idle(int n) {
+        for (int i = 0; i < n; i++) { pm_ = pitchMod(sr_); cph_ += P(cr) / sr_; if (cph_ >= 1) cph_ -= 1; }
+        at_ += n; t_ += n; cw_ = (cw_ + n) & 8191; if (dN_ > 0) dw_ = (dw_ + n) % dN_;
+    }
     double P(int k) const { return cur_[k]; }
     int Pi(int k) const { return (int)cur_[k]; }
     double rnd() { uint32_t s = seed_; s ^= s << 13; s ^= s >> 17; s ^= s << 5; seed_ = s; return s / 4294967296.0; }
@@ -675,15 +688,28 @@ private:
     static double warp(int m, double a, double ph, double fm) {
         switch (m) {
             case 1: return ph + fm * a * 3;
-            case 2: { const double q = ph * (1 + a * 7); return q - std::floor(q); }
+            case 2: { const double q = ph * (1 + a * 7); return q - quickFloor(q); }
             case 3: return std::pow(ph, 1 + a * 3);
             case 4: return 1 - std::pow(1 - ph, 1 + a * 3);
             case 5: { const double w = .5 - a * .45; return ph < w ? ph * .5 / w : .5 + (ph - w) * .5 / (1 - w); }
             case 6: { const double k = 1 + a * 3; return ph < .5 ? .5 * std::pow(ph * 2, k) : 1 - .5 * std::pow((1 - ph) * 2, 1 / k); }
             case 8: { const double q = ph * (1 + a); return q <= 1 ? q : 2 - q; }
-            case 9: { const double n = std::max(2.0, std::round(64 - a * 60)); return std::floor(ph * n) / n; }
+            case 9: { const double n = std::max(2.0, std::round(64 - a * 60)); return quickFloor(ph * n) / n; }
             default: return ph;
         }
+    }
+    // the unison levels on their way to where they belong; true: something of them is heard
+    static bool follow(double* __restrict g, const double* __restrict to, int n, double c) {
+        const D2 cc = two(c); D2 any = two(0);
+        for (int k = 0; k < n * 2; k += 2) { D2 x{g[k], g[k + 1]}; x += (D2{to[k], to[k + 1]} - x) * cc; g[k] = x[0]; g[k + 1] = x[1]; any += x * x; }
+        return any[0] + any[1] != 0;
+    }
+    // the same read in two cycles side by side, f of the way from the first to the second
+    static double cu2(const float* t, size_t o0, size_t o1, double f, int i, double x) {
+        const float *p = t + o0, *q = t + o1; const int l = (i + 2047) & 2047, n = (i + 2) & 2047;
+        const D2 a{p[l], q[l]}, b{p[i], q[i]}, c{p[i + 1], q[i + 1]}, d{p[n], q[n]};
+        const D2 y = b + two(.5 * x) * (c - a + two(x) * (two(2) * a - two(5) * b + two(4) * c - d + two(x) * (two(3) * (b - c) + d - a)));
+        return y[0] * (1 - f) + y[1] * f;
     }
     static double cu(const float* t, size_t o, int i, double x) {   // SND-10a: cubic read
         const double a = t[o + ((i + 2047) & 2047)], b = t[o + i], c = t[o + i + 1], d = t[o + ((i + 2) & 2047)];
@@ -703,7 +729,7 @@ private:
         if (t >= 1) {
             if (Pi(mgl)) {
                 const double s0 = g[std::min(n - 2, std::max(0, Pi(mgs))) * 3], sp = 1 - s0;
-                if (sp > .001) { const double w = (t - s0) / sp; t = s0 + (w - std::floor(w)) * sp; } else t = 1;
+                if (sp > .001) { const double w = (t - s0) / sp; t = s0 + (w - quickFloor(w)) * sp; } else t = 1;
             } else t = 1;
         }
         int i = v.mgi;
@@ -721,16 +747,18 @@ private:
         else e -= e * crk;
         return e;
     }
-    // tanh within 0.0001, ten times as quick: for stacks, which run eight filters a note (many)
-    static double soft(double x) { x = std::max(-4.97, std::min(4.97, x)); const double q = x * x; return x * (135135 + q * (17325 + q * (378 + q))) / (135135 + q * (62370 + q * (3150 + q * 28))); }
-    // the ladder at 2x (the app's lad())
-    static double lad(double* s, double x, double G, double G4, double k4, double d, bool many) {
-        const double S = (G * G * G * s[0] + G * G * s[1] + G * s[2] + s[3]) / (1 + G);
-        const double in = (x * d - k4 * S) / (1 + k4 * G4); double y = many ? soft(in) : std::tanh(in);
-        for (int st = 0; st < 4; st++) { const double vv = (y - s[st]) * G; y = vv + s[st]; s[st] = y + vv; }
+    // the ladder at 2x (the app's lad()) and the drive in front of the other filters, left and right at once
+    static D2 tanh2(D2 x) { return D2{std::tanh(x[0]), std::tanh(x[1])}; }
+    static D2 lad(D2* s, D2 x, double G, double G4, double k4, double d) {
+        const D2 g = two(G), S = (two(G * G * G) * s[0] + two(G * G) * s[1] + g * s[2] + s[3]) / two(1 + G);
+        D2 y = tanh2((x * two(d) - two(k4) * S) / two(1 + k4 * G4));
+        for (int st = 0; st < 4; st++) { const D2 vv = (y - s[st]) * g; y = vv + s[st]; s[st] = y + vv; }
         return y;
     }
-    static double sd(Os& q, double x, double d, bool many) { q.up(x); if (many) return q.down(soft(q.o0 * d), soft(q.o1 * d)); return q.down(std::tanh(q.o0 * d), std::tanh(q.o1 * d)); }
+    static D2 sd(Os* q, D2 x, double d, bool many) {
+        const D2 a = tick2(q[0].ua, q[1].ua, x) * two(d), b = tick2(q[0].ub, q[1].ub, x) * two(d);
+        return many ? down2(q, soft2(a), soft2(b)) : down2(q, tanh2(a), tanh2(b));
+    }
 
     // every 8 samples, for oscillator c with a cast: where it is in the sound, the two cycles around that, the curves there.
     // mv: the matrix on Position, ms: on Speed (1 = two octaves), attSt: the attack's distance from its own note.
@@ -889,8 +917,8 @@ private:
         double r1_ = lr(1), r2_ = lr(2);
         if (us_ & 96) { r1_ = std::min(200.0, r1_ * v.x1); r2_ = std::min(200.0, r2_ * v.x2); }
         const double w1 = r1_ / sr, w2 = r2_ / sr;
-        v.lp1 += w1; if (v.lp1 >= 1) { const double n = std::floor(v.lp1); v.lp1 -= n; v.k1 += (long long)n; v.sh1 = v.stack ? shop::toss(v.id * 2, v.k1) : rnd() * 2 - 1; }
-        v.lp2 += w2; if (v.lp2 >= 1) { const double n = std::floor(v.lp2); v.lp2 -= n; v.k2 += (long long)n; v.sh2 = v.stack ? shop::toss(v.id * 2 + 1, v.k2) : rnd() * 2 - 1; }
+        v.lp1 += w1; if (v.lp1 >= 1) { const double n = quickFloor(v.lp1); v.lp1 -= n; v.k1 += (long long)n; v.sh1 = v.stack ? shop::toss(v.id * 2, v.k1) : rnd() * 2 - 1; }
+        v.lp2 += w2; if (v.lp2 >= 1) { const double n = quickFloor(v.lp2); v.lp2 -= n; v.k2 += (long long)n; v.sh2 = v.stack ? shop::toss(v.id * 2 + 1, v.k2) : rnd() * 2 - 1; }
         const int h1 = Pi(l1s), h2 = Pi(l2s);
         double l1 = 0, l2 = 0;   // only what the matrix takes from them is worked out
         if (to1_) {
@@ -1006,45 +1034,42 @@ private:
         }
         if (step || !(quick & kPitch)) v.qA = v.qB = 1;
         // the unison levels follow over about 2 ms (Level, Stereo, Unison never click)
-        for (int k = 0; k < v.aun * 2; k++) v.ga[k] += (v.gaT[k] - v.ga[k]) * gC_;
-        for (int k = 0; k < v.bun * 2; k++) v.gb[k] += (v.gbT[k] - v.gb[k]) * gC_;
+        const bool aAny = follow(v.ga, v.gaT, v.aun, gC_), bAny = follow(v.gb, v.gbT, v.bun, gC_);
         const double pA2 = std::max(0.0, std::min(1.0, P(ap) + mo[4])), pB2 = std::max(0.0, std::min(1.0, P(bp) + mo[5]));
         double bL = 0, bR = 0, bc = 0, aL = 0, aR = 0;
-        const float* tB = cB ? cB->tab.data() : uBp_ ? uBp_->data() : tab(Pi(bw));
-        const float* tA = cA ? cA->tab.data() : uAp_ ? uAp_->data() : tab(Pi(aw));
-        bool bAny = false; for (int k = 0; k < v.bun * 2; k++) if (v.gb[k] != 0) { bAny = true; break; }
+        const float* tB = cB ? cB->tab.data() : tB_;
+        const float* tA = cA ? cA->tab.data() : tA_;
         if (v.lvB > 0 || bAny || wA == 1 || v.fmA > 0) {
             const double qB = v.qB;
             const double f = pB2 * (NF - 1); const int f0i = (int)f, f1i = std::min(NF - 1, f0i + 1); double ff = f - f0i;
             size_t o0 = (size_t)(f0i * NM + v.mipB) * TW, o1 = (size_t)(f1i * NM + v.mipB) * TW;
             CV& cv = v.cv[1]; if (cB) { o0 = cv.o0; o1 = cv.o1; ff = cv.ff; }
             for (int k = v.b0; k < v.bun; k++) {
-                const ptrdiff_t dk = v.dB[k]; double ph = v.pb[k] + v.ib[k] * qB; ph -= std::floor(ph); v.pb[k] = ph;
+                const ptrdiff_t dk = v.dB[k]; double ph = v.pb[k] + v.ib[k] * qB; ph -= quickFloor(ph); v.pb[k] = ph;
                 double q = warp(wB, v.wb, ph, 0); const double fl = (wB == 7 && ph > 1 - v.wb) ? -1 : 1;
                 if (v.fmB > 0) q += v.ac * v.fmB;
-                q -= std::floor(q);
+                q -= quickFloor(q);
                 const double p = q * TS; const int ix = std::min(TS - 1, (int)p); const double fx = p - ix;
-                double s = (ff > 0 ? cu(tB, o0 + dk, ix, fx) * (1 - ff) + cu(tB, o1 + dk, ix, fx) * ff : cu(tB, o0 + dk, ix, fx)) * fl;
-                if (cv.was > 0) s += ((cu(tB, cv.w0 + dk, ix, fx) * (1 - cv.wf) + cu(tB, cv.w1 + dk, ix, fx) * cv.wf) * fl - s) * cv.was;
+                double s = (ff > 0 ? cu2(tB, o0 + dk, o1 + dk, ff, ix, fx) : cu(tB, o0 + dk, ix, fx)) * fl;
+                if (cv.was > 0) s += (cu2(tB, cv.w0 + dk, cv.w1 + dk, cv.wf, ix, fx) * fl - s) * cv.was;
                 bL += s * v.gb[k * 2]; bR += s * v.gb[k * 2 + 1];
                 if (k == v.mb) bc = s;
             }
             if (cv.was > 0) cv.was -= wasC_;
         }
-        bool aAny = false; for (int k = 0; k < v.aun * 2; k++) if (v.ga[k] != 0) { aAny = true; break; }
         if (v.lvA > 0 || aAny || v.fmB > 0) {
             const double qA = v.qA;
             const double f = pA2 * (NF - 1); const int f0i = (int)f, f1i = std::min(NF - 1, f0i + 1); double ff = f - f0i;
             size_t o0 = (size_t)(f0i * NM + v.mipA) * TW, o1 = (size_t)(f1i * NM + v.mipA) * TW;
             CV& cv = v.cv[0]; if (cA) { o0 = cv.o0; o1 = cv.o1; ff = cv.ff; }
             for (int k = v.a0; k < v.aun; k++) {
-                const ptrdiff_t dk = v.dA[k]; double ph = v.pa[k] + v.ia[k] * qA; ph -= std::floor(ph); v.pa[k] = ph;
+                const ptrdiff_t dk = v.dA[k]; double ph = v.pa[k] + v.ia[k] * qA; ph -= quickFloor(ph); v.pa[k] = ph;
                 double q = warp(wA, v.wa, ph, bc); const double fl = (wA == 7 && ph > 1 - v.wa) ? -1 : 1;
                 if (v.fmA > 0) q += bc * v.fmA;
-                q -= std::floor(q);
+                q -= quickFloor(q);
                 const double p = q * TS; const int ix = std::min(TS - 1, (int)p); const double fx = p - ix;
-                double s = (ff > 0 ? cu(tA, o0 + dk, ix, fx) * (1 - ff) + cu(tA, o1 + dk, ix, fx) * ff : cu(tA, o0 + dk, ix, fx)) * fl;
-                if (cv.was > 0) s += ((cu(tA, cv.w0 + dk, ix, fx) * (1 - cv.wf) + cu(tA, cv.w1 + dk, ix, fx) * cv.wf) * fl - s) * cv.was;
+                double s = (ff > 0 ? cu2(tA, o0 + dk, o1 + dk, ff, ix, fx) : cu(tA, o0 + dk, ix, fx)) * fl;
+                if (cv.was > 0) s += (cu2(tA, cv.w0 + dk, cv.w1 + dk, cv.wf, ix, fx) * fl - s) * cv.was;
                 aL += s * v.ga[k * 2]; aR += s * v.ga[k * 2 + 1];
                 if (k == v.ma) v.ac = s;
             }
@@ -1055,7 +1080,7 @@ private:
         if (cB && v.cv[1].att) { const double s = attack(v.cv[1], *cB); bL += s; bR += s; }
         double sub = 0;
         if (v.lvS > 0) {
-            v.ps += v.isub; v.ps -= std::floor(v.ps); const double x = v.ps; const int sw_ = Pi(sw);
+            v.ps += v.isub; v.ps -= quickFloor(v.ps); const double x = v.ps; const int sw_ = Pi(sw);
             sub = (sw_ == 0 ? std::sin(TWO * x) : sw_ == 1 ? (x < .5 ? 4 * x - 1 : 3 - 4 * x) : sw_ == 2 ? 2 * x - 1 : (x < .5 ? .8 : -.8)) * v.lvS;
         }
         double nz = 0;
@@ -1077,6 +1102,7 @@ private:
             if (v.stack) { v.loud += (std::sqrt((double)v.un) - v.loud) * gC_; xl *= v.loud; xr *= v.loud; }
             yl = aL * (1 - fa_) + bL * (1 - fb_) + sub * (1 - fs_) + nz * (1 - fn_); yr = aR * (1 - fa_) + bR * (1 - fb_) + sub * (1 - fs_) + nz * (1 - fn_);
             double* s = v.s; const double d = v.drv;
+            const D2 in2 = ft_ == 0 ? two(0) : sd(v.os, D2{xl, xr}, d, v.stack);   // the ladder oversamples its own loop
             if (ft_ == 0 && v.stack) {
                 Os &p = v.os[0], &q = v.os[1]; const D2 x{xl, xr}, in[2] = {tick2(p.ua, q.ua, x), tick2(p.ub, q.ub, x)}; D2 z[4], y[2];
                 for (int i = 0; i < 4; i++) z[i] = D2{s[i], s[i + 4]};
@@ -1090,15 +1116,15 @@ private:
                 const D2 a = tick2(p.da, q.da, y[1]), b = tick2(p.db, q.db, y[0]); const double k = .5 * (1 + v.k4 * .25);
                 xl = (a[0] + b[0]) * k; xr = (a[1] + b[1]) * k;
             } else if (ft_ == 0) {
-                for (int c = 0; c < 2; c++) {
-                    Os& q = v.os[c]; q.up(c ? xr : xl);
-                    const double ya = lad(s + c * 4, q.o0, v.H, v.H4, v.k4, d, v.stack), yb = lad(s + c * 4, q.o1, v.H, v.H4, v.k4, d, v.stack), y = q.down(ya, yb) * (1 + v.k4 * .25);
-                    if (c) xr = y; else xl = y;
-                }
+                const D2 x{xl, xr}, ia = tick2(v.os[0].ua, v.os[1].ua, x), ib = tick2(v.os[0].ub, v.os[1].ub, x); D2 z[4];
+                for (int i = 0; i < 4; i++) z[i] = D2{s[i], s[i + 4]};
+                const D2 ya = lad(z, ia, v.H, v.H4, v.k4, d), yb = lad(z, ib, v.H, v.H4, v.k4, d), y = down2(v.os, ya, yb) * two(1 + v.k4 * .25);
+                for (int i = 0; i < 4; i++) { s[i] = z[i][0]; s[i + 4] = z[i][1]; }
+                xl = y[0]; xr = y[1];
             } else if (ft_ < 5) {
                 const double dn_ = std::tanh(d);
                 for (int c = 0; c < 2; c++) {
-                    const double x = sd(v.os[c], c ? xr : xl, d, v.stack) / dn_; const int o = c * 2;
+                    const double x = in2[c] / dn_; const int o = c * 2;
                     const double v3 = x - s[o + 1], v1 = v.a1 * s[o] + v.a2 * v3, v2 = s[o + 1] + v.a2 * s[o] + v.a3 * v3;
                     s[o] = 2 * v1 - s[o]; s[o + 1] = 2 * v2 - s[o + 1];
                     const double y = ft_ == 1 ? v2 : ft_ == 2 ? x - v.k * v1 - v2 : ft_ == 3 ? v1 * v.k : x - v.k * v1;
@@ -1107,7 +1133,7 @@ private:
             } else if (ft_ == 7 || ft_ == 8) {   // Low-pass 24 and High-pass 24: the resonant stage, then a flat one
                 const double dn_ = std::tanh(d);
                 for (int c = 0; c < 2; c++) {
-                    const double x = sd(v.os[c], c ? xr : xl, d, v.stack) / dn_; const int o = c * 4;
+                    const double x = in2[c] / dn_; const int o = c * 4;
                     const double v3 = x - s[o + 1], v1 = v.a1 * s[o] + v.a2 * v3, v2 = s[o + 1] + v.a2 * s[o] + v.a3 * v3;
                     s[o] = 2 * v1 - s[o]; s[o + 1] = 2 * v2 - s[o + 1];
                     const double y1 = ft_ == 7 ? v2 : x - v.k * v1 - v2;
@@ -1120,16 +1146,16 @@ private:
                 const int w = v.cw; const double dl = v.cd, fbk = std::min(.97, .2 + v.res * .78);
                 for (int c = 0; c < 2; c++) {
                     float* b = c ? v.cbR : v.cbL;
-                    const double rp = w - dl, r0 = std::floor(rp), f2 = rp - r0;
+                    const double rp = w - dl, r0 = quickFloor(rp), f2 = rp - r0;
                     const int i0 = (((int)r0 % 2048) + 2048) & 2047, i2 = (i0 + 1) & 2047;
-                    const double dv = b[i0] + (b[i2] - b[i0]) * f2, x = sd(v.os[c], c ? xr : xl, d, v.stack);
+                    const double dv = b[i0] + (b[i2] - b[i0]) * f2, x = in2[c];
                     if (v.cc < 1) { v.cl[c] += (dv - v.cl[c]) * v.cc; b[w] = (float)(x + v.cl[c] * fbk); } else { v.cl[c] = dv; b[w] = (float)(x + dv * fbk); }
                     if (c) xr = x * .5 + dv * .7; else xl = x * .5 + dv * .7;
                 }
                 v.cw = (w + 1) & 2047;
             } else if (ft_ == 9) {
                 for (int c = 0; c < 2; c++) {
-                    const double x = sd(v.os[c], c ? xr : xl, d, v.stack); double* z = v.pf[c];
+                    const double x = in2[c]; double* z = v.pf[c];
                     double b = 0; for (int i = 0; i < 6; i++) b = (2 * v.pz[i] - 1) * b + 2 * (1 - v.pz[i]) * z[i];   // what the chain gives by itself, so the feedback needs no sample of delay
                     const double in = (x + v.pk * b) * v.kk; double u = in;
                     for (int i = 0; i < 6; i++) { const double m = (u - z[i]) * v.pz[i], lp = m + z[i]; z[i] = lp + m; u = 2 * lp - u; }
@@ -1139,7 +1165,7 @@ private:
             } else if (ft_ == 10) {
                 v.hc += v.hr; const bool look = v.hc >= 1; double ago = 0; if (look) { v.hc -= 1; ago = std::min(1.0, v.hc / v.hr); }
                 for (int c = 0; c < 2; c++) {
-                    const double x = sd(v.os[c], c ? xr : xl, d, v.stack);
+                    const double x = in2[c];
                     if (look) { const double q = x + (v.lx[c] - x) * ago; v.hold[c].put((float)(v.hq > 0 ? std::round(q * v.hq) / v.hq : q), ago); }
                     v.lx[c] = (float)x;
                     double y = v.hold[c].next(); const int o = c * 2;
@@ -1151,7 +1177,7 @@ private:
             } else {
                 const double k = v.kk;
                 for (int c = 0; c < 2; c++) {
-                    const double x = sd(v.os[c], c ? xr : xl, d, v.stack); const int o = c * 4;
+                    const double x = in2[c]; const int o = c * 4;
                     const double t1 = x - s[o + 1], q1 = v.b1 * s[o] + v.b1 * v.g1 * t1, w1 = s[o + 1] + v.g1 * v.b1 * s[o] + v.g1 * v.g1 * v.b1 * t1;
                     s[o] = 2 * q1 - s[o]; s[o + 1] = 2 * w1 - s[o + 1];
                     const double t2 = x - s[o + 3], q2 = v.b2 * s[o + 2] + v.b2 * v.g2 * t2, w2 = s[o + 3] + v.g2 * v.b2 * s[o + 2] + v.g2 * v.g2 * v.b2 * t2;
@@ -1196,7 +1222,7 @@ private:
             cph_ += P(cr) / sr; if (cph_ >= 1) cph_ -= 1;
             const double dep = P(cd) * sr * .004;
             const double dL = sr * .012 + std::sin(TWO * cph_) * dep, dR = sr * .012 + std::sin(TWO * (cph_ + .27)) * dep;
-            const double rl = w - dL, rrp = w - dR, il = std::floor(rl), ir = std::floor(rrp), fl = rl - il, frr = rrp - ir;
+            const double rl = w - dL, rrp = w - dR, il = quickFloor(rl), ir = quickFloor(rrp), fl = rl - il, frr = rrp - ir;
             const int m = 8191, a = (int)il & m, b = (int)ir & m;
             const double c1 = cl_[a] + (cl_[(a + 1) & m] - cl_[a]) * fl, c2 = cr_[b] + (cr_[(b + 1) & m] - cr_[b]) * frr;
             hl_ = c1; hr_ = c2; cw_ = (w + 1) & m;
@@ -1228,7 +1254,7 @@ private:
             const double wl = std::max(8.0, std::min((double)dN_ - 4, want * sr));
             if (!dUsed_) { dLen_ = wl; dUsed_ = true; }
             dLen_ += (wl - dLen_) * (1 - std::exp(-1 / (.08 * sr)));
-            const double rp = dw_ - dLen_ + dN_, r0 = std::floor(rp), f = rp - r0;
+            const double rp = dw_ - dLen_ + dN_, r0 = quickFloor(rp), f = rp - r0;
             const int i0 = (int)r0 % dN_, i1 = (i0 + 1) % dN_;
             const double yl = dbL_[i0] + (dbL_[i1] - dbL_[i0]) * f, yr = dbR_[i0] + (dbR_[i1] - dbR_[i0]) * f;
             const double tc = P(dlc), dc = 1 - std::exp(-TWO * (350 + tc * tc * 17000) / sr), fb = P(dlf);
@@ -1277,6 +1303,7 @@ private:
     double last_ = 60; uint32_t seed_ = 12345; long long t_ = 0;
     double nz_[7] = {0}, hd_ = 0;
     Os ol_, or_; double dl_ = 0, dr_ = 0, sl_ = 0;
+    long still_ = 0; const float *tA_ = nullptr, *tB_ = nullptr;   // samples of silence; the wavetables of this piece
     float cl_[8192], cr_[8192]; int cw_ = 0; double cph_ = 0, hl_ = 0, hr_ = 0;
 };
 

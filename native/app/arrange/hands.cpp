@@ -10,6 +10,7 @@
 #include "arrange/draw_util.h"
 #include "clipfx/tools.h"
 #include "core/ui/anim.h"
+#include "core/ui/grab.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
 #include "include/effects/SkDashPathEffect.h"
@@ -130,7 +131,7 @@ float ArrTimeline::quietZoom(const song::Clip& k) const {
   int m = 0;
   for (int i = std::max(0, (int)(k.off / bin)), n = std::min(P.n(), (int)std::ceil((k.off + k.len) / bin)); i < n; ++i)
     m = std::max({m, std::abs((int)P.mm[2 * i]), std::abs((int)P.mm[2 * i + 1])});
-  const float p = m / 32767.f;
+  const float p = m / 32767.f * std::max(1.f, gainShare(k));  // a clip turned down stays as low as it plays
   return p <= 0.0005f || p >= 0.8f ? 1 : std::min(16.f, 0.836f / p);
 }
 
@@ -185,7 +186,7 @@ void ArrTimeline::emptyDouble(SkPoint p) {
     if (fS->importAudioAt) fS->importAudioAt(ti, fS->snapBeat(b, false));
     return;
   }
-  if (t.kind == "inst" && fS->quickInstrument && !S->shown().get("tracks").at((size_t)ti).get("inst").isObj()) { fS->quickInstrument(ti, at); return; }
+  if (!t.inst && !t.frozen && fS->quickInstrument) { fS->quickInstrument(ti, at); return; }
   const std::string id = S->addMidiClip(ti, S->sigs.barAt(b), 4 * S->sigs.at(b).barLen());
   if (id.empty()) return;
   fS->edited();
@@ -208,9 +209,7 @@ int ArrTimeline::ghostRow(SkPoint p) const {
   if (yc >= fS->masterTop()) return (int)S->tracks.size();
   const int row = fS->trackAtY(yc);
   if (row < 0) return -1;
-  const std::string& kind = S->tracks[row].kind;
-  const bool fits = midi ? kind == "inst" || (kind == "audio" && fS->onMidiOnAudio) : kind == "audio";
-  return fits ? -1 : row + 1;
+  return S->tracks[row].sound() ? -1 : row + 1;
 }
 void ArrTimeline::drawGhost(SkCanvas* c, const Ctx& x) {
   int ti, ci;
@@ -274,10 +273,22 @@ int ArrHeaders::edgeAt(SkPoint p, int* track, int* lane) const {
   if (l >= 0 && fS->autoLane(ti, l) && (yc < top || yc > top + h)) return 0;  // the Automation editor's part of it
   if (track) *track = ti;
   if (lane) *lane = l;
-  constexpr float kGrab = 4;
-  if (yc > top + h - kGrab) return 1;
-  if (yc < top + kGrab && (l < 0 ? ti > 0 : true)) return -1;
-  return 0;
+  const float grab = 4 + (fEdgeHover ? kGrabHold : 0);
+  const int side = yc > top + h - grab ? 1 : yc < top + grab && (l < 0 ? ti > 0 : true) ? -1 : 0;
+  return side && !onControl(ti, l, p) ? side : 0;
+}
+// a row's buttons and sliders keep all of what is drawn of them, also in a low row where they reach its edge
+bool ArrHeaders::onControl(int t, int l, SkPoint p) const {
+  auto in = [&](const SkRect& r) { return !r.isEmpty() && r.contains(p.x(), p.y()); };
+  if (l >= 0) {
+    if (fS->fSong->tracks[(size_t)t].lanes[(size_t)l].take >= 0) return false;
+    return (l == 0 && in(laneButton(t, 0, -1))) || in(laneButton(t, l, 0)) || in(laneButton(t, l, 1)) || in(trimRect(t, l));
+  }
+  for (int i = 0; i < 8; ++i) if (in(buttonRect(t, i))) return true;
+  if (in(volRect(t)) || in(panRect(t)) || in(outRect(t)) || (fS->fSong->tracks[(size_t)t].group && in(foldRect(t)))) return true;
+  if (fS->hdrGrid(t)) for (int k : {HpFreeze, HpByp, HpOut, HpSends, HpColor, HpPhase, HpMono}) if (in(gridRect(t, k))) return true;
+  for (const SkRect& r : versionRects(t).chip) if (in(r)) return true;
+  return false;
 }
 bool ArrHeaders::sizeDown(SkPoint p) {
   fSizeSide = edgeAt(p, &fSizeTrack, &fSizeLane);
@@ -302,14 +313,19 @@ void ArrHeaders::sizeDrag(SkPoint p) {
 }
 
 // ---- the handles on an audio clip
-float ArrTimeline::gainY(const SkRect& r, double db) { return r.top() + 20 + float((6 - std::clamp(db, -24.0, 6.0)) / 30) * (r.height() - 25); }
-double ArrTimeline::gainAt(const SkRect& r, float y) {
-  const double db = std::clamp(6 - (y - r.top() - 20) / std::max(1.f, r.height() - 25) * 30.0, -24.0, 6.0);
-  return std::fabs(db) < 0.3 ? 0 : std::round(db * 10) / 10;
+float ArrTimeline::fadeX(const song::Clip& c, const SkRect& r, bool in) const {
+  const float w = fadeSpot(float((in ? c.fi : c.fo) * fS->fV.ppb));
+  return std::clamp(in ? r.left() + w : r.right() - w, r.left() + 9, std::max(r.left() + 9, r.right() - 9));
 }
 bool ArrTimeline::handleAt(const song::Clip& c, const SkRect& r, SkPoint p, ArrHit::Zone* z) const {
   if (c.midi) return false;
-  const float base = r.bottom(), h = r.bottom() - bodyTop(r);
+  const float base = r.bottom(), h = base - lineY(r), ly = lineY(r);
+  const bool mine = handled(c) && fS->toolShown() == ArrangeScreen::Tool::Pointer;
+  // the squares: the closer one where both are near
+  if (mine && r.width() > 27 && p.y() > ly - 5 && p.y() < ly + 10) {
+    const float a = std::fabs(p.x() - fadeX(c, r, true)), b = std::fabs(p.x() - fadeX(c, r, false));
+    if (std::min(a, b) < 7 && p.x() > r.left() + 3 && p.x() < r.right() - 3) { *z = a <= b ? ArrHit::FadeIn : ArrHit::FadeOut; return true; }
+  }
   auto dot = [&](double beats, double curve, bool s, bool in) {
     const float w = float(beats * fS->fV.ppb);
     if (w <= 14 || h < 12) return false;
@@ -318,16 +334,20 @@ bool ArrTimeline::handleAt(const song::Clip& c, const SkRect& r, SkPoint p, ArrH
   };
   if (dot(c.fi, c.fic, c.fis, true)) { *z = ArrHit::FadeInCurve; return true; }
   if (dot(c.fo, c.foc, c.fos, false)) { *z = ArrHit::FadeOutCurve; return true; }
-  if (r.height() < 40 || r.width() < 40) return false;
-  const float mx = r.centerX();
-  if (std::fabs(p.y() - gainY(r, c.gain)) < 7 && (std::fabs(p.x() - mx) < 9 || (c.gain != 0 && p.x() > mx && p.x() < mx + 54))) { *z = ArrHit::Gain; return true; }
+  if (!mine || !handleRoom(r) || p.x() < r.left() + 6 || p.x() > r.right() - 6) return false;  // the outer 6 points resize
+  if (p.y() >= ly - 3 && p.y() < ly + slideH(r)) { *z = ArrHit::Gain; return true; }
+  if (p.y() >= base - slideH(r) && p.y() < base) { *z = ArrHit::Slide; return true; }
   return false;
 }
+// The line, the squares and the lower edge, on every audio clip. Quiet until the pointer is there
 void ArrTimeline::drawHandles(SkCanvas* c, const Ctx& x, const song::Clip& k, const SkRect& r, bool hover) const {
-  const float base = r.bottom(), h = r.bottom() - bodyTop(r);
-  auto fade = [&](double beats, double curve, bool s, bool in, ArrHit::Zone z) {
-    const float w = float(beats * fS->fV.ppb);
-    if (w < 1 || h < 4) return;
+  const float base = r.bottom(), top = lineY(r), h = base - top;
+  if (h < 4) return;
+  const SkColor white = pageC(0xffffffff);
+  const float wi = float(k.fi * fS->fV.ppb), wo = float(k.fo * fS->fV.ppb);
+  const bool faded[2] = {wi >= 1, wo >= 1};
+  auto fade = [&](float w, double curve, bool s, bool in, ArrHit::Zone z) {
+    if (w < 1) return;
     SkPath line;
     const int n = std::clamp((int)(w / 3), 2, 48);
     for (int i = 0; i <= n; ++i) {
@@ -335,27 +355,52 @@ void ArrTimeline::drawHandles(SkCanvas* c, const Ctx& x, const song::Clip& k, co
       if (i) line.lineTo(px, py); else line.moveTo(px, py);
     }
     SkPath shade = line;
-    shade.lineTo(in ? r.left() : r.right(), base - h);
+    shade.lineTo(in ? r.left() : r.right(), top);
     shade.close();
     c->drawPath(shade, fillP(withAlpha(0xff000000, 0.35f)));
-    SkPaint p = lineP(withAlpha(pageC(0xffffffff), 0.7f), 1);
+    SkPaint p = lineP(withAlpha(white, 0.7f), 1);
     p.setAntiAlias(true);
     c->drawPath(line, p);
     if (hover && w > 14 && h >= 12) c->drawCircle(in ? r.left() + w / 2 : r.right() - w / 2, base - float(clipfx::fadeShape(0.5, curve, s)) * h, fHover.zone == z ? 4 : 3, fillP(fHover.zone == z ? x.th.ink : withAlpha(x.th.ink, 0.6f)));
   };
-  fade(k.fi, k.fic, k.fis, true, ArrHit::FadeInCurve);
-  fade(k.fo, k.foc, k.fos, false, ArrHit::FadeOutCurve);
-  // the gain: a line across the clip once it is set, a handle in the middle while the pointer is on the clip
-  if (r.height() < 40 || r.width() < 40 || (k.gain == 0 && !hover)) return;
-  const float gy = gainY(r, k.gain), mx = r.centerX();
-  const bool on = hover && fHover.zone == ArrHit::Gain;
-  if (k.gain != 0) c->drawLine(r.left(), gy, r.right(), gy, lineP(withAlpha(0xffffd166, 0.8f), 1));
-  if (hover) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(mx - 8, gy - 2, mx + 8, gy + 2), 2, 2), fillP(on ? pageC(0xffffd166) : withAlpha(pageC(0xffffffff), 0.7f)));
-  if (k.gain != 0 || on) {
+  fade(wi, k.fic, k.fis, true, ArrHit::FadeInCurve);
+  fade(wo, k.foc, k.fos, false, ArrHit::FadeOutCurve);
+  if (!handled(k) || (!hover && (fS->latencyActive() || headShare(r) < 0.5f))) return;  // on a low clip the name floats there: only with the pointer
+  const ArrHit::Zone z = hover ? fHover.zone : ArrHit::None;
+  const float rest = k.mute ? 0.3f : hover ? 0.7f : 0.45f;
+  if (handleRoom(r)) {
+    const bool on = z == ArrHit::Gain;
+    const float x0 = r.left() + std::max(wi, 0.f), x1 = r.right() - std::max(wo, 0.f);
+    if (x1 > x0) c->drawRect(SkRect::MakeLTRB(x0, top - (on ? 1 : 0.5f), x1, top + (on ? 1 : 0.5f)), fillP(withAlpha(white, on ? 1 : rest)));
+    if (z == ArrHit::Slide) c->drawRect(SkRect::MakeLTRB(r.left(), base - 2, r.right(), base), fillP(white));
+    else if (hover) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(r.centerX() - 9, base - 4, 18, 2), 1, 1), fillP(withAlpha(white, 0.7f)));
+  }
+  if (r.width() > 27)
+    for (const bool in : {true, false}) {
+      // of a repeated clip the first repeat fades in and the last one out; one inside has a square only when it fades itself
+      if (k.chain >= 0 && !hover && !faded[in ? 0 : 1] && (in ? k.repI > 0 : k.repI + 1 < k.repN)) continue;
+      const bool on = z == (in ? ArrHit::FadeIn : ArrHit::FadeOut);
+      if (!hover && r.width() < 40 && !faded[in ? 0 : 1]) continue;  // a narrow clip: with the pointer
+      const float s = on ? 3.5f : 2.5f, cx = fadeX(k, r, in);
+      c->drawRect(SkRect::MakeLTRB(cx - s, top - s, cx + s, top + s), fillP(withAlpha(white, on ? 1 : std::min(1.f, rest + 0.25f))));
+    }
+  if (gainHeld(k)) {  // the number beside the hand, only while it is pulled
     char t[24];
     std::snprintf(t, sizeof t, "%+.1f dB", k.gain);
-    textAt(c, x, k.gain == 0 ? "0 dB" : t, mx + 12, gy < r.top() + 32 ? gy + 11 : gy - 3, 10, 0xffffe3a3, true);
+    const std::string s = k.gain == 0 ? "0 dB" : t;
+    const float w = textW(x, s, 10, true) + 10, l = std::clamp(xOf(fB0) + 10, r.left() + 4, std::max(r.left() + 4, r.right() - w - 4));
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(l, top + 6, w, 15), 3, 3), fillP(SkColorSetARGB(200, 0x17, 0x19, 0x1c)));
+    textAt(c, x, s, l + 5, top + 17, 10, 0xffffffff, true);
   }
+}
+void ArrTimeline::gainTo(float y, bool fine) {
+  song::Song* S = fS->fSong.get();
+  fGainBy += (fGainY - y) / (fine ? 30.0 : 3.0);
+  fGainY = y;
+  const double step = fine ? 10 : 2, db = std::clamp(std::round((fGain0 + fGainBy) * step) / step, std::min(fGain0, -24.0), std::max(fGain0, 12.0));
+  if (fGroupOn) S->groupGain(fGroup, db - fGain0, true);
+  else S->setClipGain(fClipId, db, true);
+  fS->liveEdited();
 }
 // a double-click on a handle puts it back
 bool ArrTimeline::resetHandle(const ArrHit& h) {
@@ -365,7 +410,11 @@ bool ArrTimeline::resetHandle(const ArrHit& h) {
   switch (h.zone) {
     case ArrHit::Blend: case ArrHit::BlendL: case ArrHit::BlendR: case ArrHit::BlendMid: case ArrHit::BlendCurve: return blendReset(h);
     case ArrHit::Repeat: case ArrHit::RepeatL: case ArrHit::ResizeR: case ArrHit::ResizeL: return closeEnd(h);
-    case ArrHit::Gain: ok = S->setClipGain(c.id, 0); break;
+    case ArrHit::Gain:
+      if (c.gain == 0) return false;  // nothing to put back: the double-click opens the clip
+      for (const std::string& id : S->chainOf(c.id)) ok = S->setClipGain(id, 0, true) || ok;
+      S->endGesture();
+      break;
     case ArrHit::FadeIn: ok = S->setFades(c.id, 0, c.fo, false); break;
     case ArrHit::FadeOut: ok = S->setFades(c.id, c.fi, 0, false); break;
     case ArrHit::FadeInCurve: ok = S->setFadeCurve(c.id, true, 0, false); break;

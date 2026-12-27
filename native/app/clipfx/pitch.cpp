@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <cmath>
 
-#include "../../engine/jobs/aj_warp.h"
+#include "../../engine/jobs/aj_stretch.h"
 #include "signalsmith-stretch/signalsmith-stretch.h"
 
 namespace fn::clipfx {
@@ -45,13 +45,9 @@ Buf warpRender(const Buf& src, const WarpSet& w, double spb, const song::TempoMa
   if (pts.front().s > 0 && pts.front().t > 0) pts.insert(pts.begin(), {0, 0});
   std::vector<const float*> chs;
   for (auto& c : src.ch) chs.push_back(c.data());
-  al::aj::Chs o;
-  if (w.mode == "repitch" || w.mode == "pitch" || w.mode == "re-pitch") o = al::aj::repitch(chs, src.frames(), src.sr, pts);
-  else if (w.mode == "beats") o = al::aj::beats(chs, src.frames(), src.sr, pts, nullptr, al::aj::WarpOpt{});
-  else o = al::aj::smooth(chs, src.frames(), src.sr, pts, al::aj::WarpOpt{});  // "" / smooth; Complex (cx) falls back to Smooth here
   Buf b;
   b.sr = src.sr;
-  b.ch = std::move(o);
+  b.ch = al::aj::stretch(chs, src.frames(), src.sr, pts, w.mode, w.q);  // as the arrangement stretches it
   return b;
 }
 Buf warpRender(const Buf& src, const ClipJob& j) { return warpRender(src, j.warp, j.spb(), &j.tempo, j.start - j.off); }

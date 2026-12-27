@@ -4,8 +4,8 @@
 
 A song plays a loud 220 Hz tone on the left (peak 0.95) and a quiet 1000 Hz tone on the right (peak 0.3) while 'listen' changes
 every 0.8 s: no ceiling, -1 dBFS, -6 dBFS, -1 dBFS with Mono check, off again. Checks: 'caps' answers listenCeil, a bad ceiling is
-refused, null is off; renders, no NaN, not silent, sane level; each ceiling holds the loud tone under it and bends only its peaks
-(the sound below the knee is the song sample for sample); the quiet tone stays the song bit for bit; off = the song bit for bit;
+refused, null is off; renders, no NaN, not silent, sane level; each ceiling holds the loud tone under it by turning both sides down by one gain
+that stands still (the tone keeps its shape, nothing is bent); off = the song bit for bit;
 no click at any change (no step larger than the tones' own).
 """
 import json, math, os, struct, sys, tempfile, time
@@ -80,7 +80,7 @@ if len(L) > 4 * SR:
     seq = []
     for i0 in range(off, end - W, W):
         m = max(abs(L[i0 + k]) for k in range(W)); mono = all(abs(L[i0 + k] - R[i0 + k]) < 1e-7 for k in range(0, W, 7))
-        lab = "mono" if mono else "off" if abs(m - .95) < 2e-3 else "-1" if abs(m - .891) < .02 else "-6" if abs(m - .501) < .02 else None
+        lab = "mono" if mono else "off" if abs(m - .95) < 2e-3 else "-1" if abs(m - .847) < .01 else "-6" if abs(m - .476) < .01 else None
         if not seq or seq[-1][0] != lab: seq.append([lab, 1, i0])
         else: seq[-1][1] += 1
     steady = [s for s in seq if s[0] is not None and s[1] >= 8]
@@ -90,14 +90,13 @@ if len(L) > 4 * SR:
         c = [s for s in steady if s[0] == lab]; s = c[j] if len(c) > j else None
         return (s[2] + 2 * W, s[2] + (s[1] - 1) * W) if s else (0, 0)
     for lab, c in (("-1", 10 ** (-1 / 20)), ("-6", 10 ** (-6 / 20))):
-        a, b = stretch(lab); k = .82 * c
+        a, b = stretch(lab)
         if b > a:
             under = max(abs(L[i]) for i in range(a, b)) <= c + 1e-6
-            below = all(L[i] == Lin[i - off] for i in range(a, b) if abs(Lin[i - off]) <= k * .999)
-            bent = sum(1 for i in range(a, b) if abs(Lin[i - off]) > k * 1.01 and abs(L[i]) < abs(Lin[i - off]) - 1e-4)
-            quiet = all(R[i] == Rin[i - off] for i in range(a, b))
-            check(under and below and bent > 100 and quiet, "%s dBFS: never past the ceiling, below its knee the song sample for sample, the peaks bent, the quiet tone untouched" % lab,
-                  {"under": under, "below": below, "bent": bent, "quiet": quiet})
+            gain = sum(L[i] * Lin[i - off] for i in range(a, b)) / sum(Lin[i - off] ** 2 for i in range(a, b))
+            worst = max(max(abs(L[i] - gain * Lin[i - off]), abs(R[i] - gain * Rin[i - off])) for i in range(a, b))
+            check(under and abs(gain - c) < 2e-3 and worst < 1e-3, "%s dBFS: never past the ceiling, both sides turned down by one steady gain, the tones keep their shape" % lab,
+                  {"under": under, "gain": round(gain, 4), "worst": worst})
     a, b = stretch("off", 1)
     if b > a:
         check(all(L[i] == Lin[i - off] and R[i] == Rin[i - off] for i in range(a, b)), "off again: the song bit for bit (the stage touches nothing)")
@@ -107,4 +106,4 @@ if len(L) > 4 * SR:
     toneStep = max(.95 * 2 * math.pi * 220 / SR, .3 * 2 * math.pi * 1000 / SR)   # the steeper tone's own largest step (Mono check mixes them)
     mx = max(max(abs(L[i] - L[i - 1]), abs(R[i] - R[i - 1])) for i in range(off + 1, end))
     check(mx < toneStep * 1.2, "no click at any change (the largest step is the tones' own; a jump of the ceiling would be 0.39)", {"maxStep": round(mx, 5), "toneStep": round(toneStep, 5)})
-print("%d/%d" % (sum(results), len(results)))
+print("%d/%d" % (sum(results), len(results))); sys.exit(0 if all(results) else 1)

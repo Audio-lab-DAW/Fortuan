@@ -686,8 +686,8 @@ bool PictureView::pointer(const PointerEvent& e, SkPoint p) {
 }
 
 // ------------------------------------------------------------------------------------------------- TwinButton
-TwinButton::TwinButton(bool stacked, std::function<void()> visual, std::function<void()> params) : fStacked(stacked) {
-  if (!stacked) row();
+TwinButton::TwinButton(bool stacked, std::function<void()> visual, std::function<void()> params, bool mirror) : fStacked(stacked) {
+  if (!stacked) YGNodeStyleSetFlexDirection(node(), mirror ? YGFlexDirectionRowReverse : YGFlexDirectionRow);
   fVis = add<IconButton>(IconButton::Picture, std::move(visual), "Show / hide visual part");
   fPar = add<IconButton>(IconButton::Sliders, std::move(params), "Show / hide parameters");
   for (IconButton* b : {fVis, fPar}) { b->width(stacked ? kRailH : kHalf).height(stacked ? kRailH : kH); b->lit = 0xffeef0f5; }
@@ -800,6 +800,8 @@ void DevicePanel::paint(SkCanvas* c, const Ctx& x) {
   if (x.th.flat && fPic && !fPic->hidden()) {
     const SkRect at = fPic->frame().makeOffset(fBody->frame().left(), fBody->frame().top()).makeOutset(kPad, 0);
     p.setColor(withAlpha(x.th.display, fPic->alpha));
+    SkAutoCanvasRestore keep(c, true);
+    if (mirrored()) c->clipRRect(rr, true);  // the well ends at the device's rounded right corners
     c->drawRect(SkRect::MakeLTRB(std::max(at.left(), kRailW), 1, std::min(fBig ? b.right() - 1 : at.right(), b.right() - 1), fBig ? at.bottom() + kPad : b.bottom() - 1), p);
   }
   c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad), line(cardEdge(withAlpha(pageC(SK_ColorWHITE), fS.on ? 0.1f : 0.06f)), 1));
@@ -1797,6 +1799,7 @@ void DevicePanel::build() {
   // ---- body: picture | parameters
   fBody = add<View>();
   fBody->row().padding(kPad).gap(kPad).alignItems(3);
+  if (mirrored()) { YGNodeStyleSetFlexDirection(fBody->node(), YGFlexDirectionRowReverse); fBody->justify(2); }  // parameters | picture, both from the left edge on
   if (fBig) fBody->wrap().width(bigEq.width() + 2 * kPad);  // the graph takes the first line, the controls the second
   fPic = fBody->add<PictureView>(fD, fS, picWidth(), picHeight());
   if (fD.type == "grid" && fD.inst) buildGrid();
@@ -1922,7 +1925,7 @@ void DevicePanel::build() {
   if (hasSidechain(fD.type) && fHost && fHost->sidechainMenu) {  // which track the device listens to
     fKeyBtn = topRow->add<Button>("Sidechain", [this] { sidechainMenu(); })->drop();
     fKeyBtn->shrink(0);
-    fKeyBtn->tip = "Sidechain: track this device listens to";
+    fKeyBtn->tip = fD.type == "eq" ? "Sidechain: track its dynamic bands listen to" : "Sidechain: track this device listens to";
   }
   if (fD.type == "duck" && fHost && fHost->openDuck) {
     auto* b = topRow->add<Button>("Window", [this] { fHost->openDuck(fS.id); });
@@ -2058,7 +2061,7 @@ void DevicePanel::build() {
   if (fD.type == "sdly") buildDelay(side);
   fCtl = fPic->add<PicControls>(this);
   // the twin button lies over both halves, so it comes last
-  fTwin = fBody->add<TwinButton>(false, vis, par);
+  fTwin = fBody->add<TwinButton>(false, vis, par, mirrored());
   fTwin->onMenu = fRailTwin->onMenu = [this](SkPoint at) { openMenu(*window(), pictureMenu(), at); };
   if (fBig) fTwin->setHidden(true);  // the window is the graph with its controls: nothing to fold
   YGNodeStyleSetPositionType(fTwin->node(), YGPositionTypeAbsolute);
@@ -2822,6 +2825,11 @@ void DevicePanel::show(bool vis, bool par) {
   animate();
 }
 
+bool DevicePanel::mirrored() const {
+  const InstPic* ip = ownPic(fD.type, fD.inst);
+  return ip && ip->mirror;
+}
+
 float DevicePanel::twinX() const {
   // both shown: the split sits exactly on the border. One shown: the whole button moves inside that part.
   const float picW = fRcOpen ? kRemotesW : picWidth(), full = 2 * TwinButton::kHalf;
@@ -2854,11 +2862,17 @@ bool DevicePanel::tick(double now) {
 void DevicePanel::slideTo(double now) {
   const float k = fMove.at(now), w = fW0 + (fW1 - fW0) * k;
   width(w);
-  const bool pic = fComeVis || fGoVis;  // the parameters stand right of the picture: they go along
-  const float off = pic && !fComePar ? w - fW1 : 0;
-  YGNodeStyleSetPosition(fSide->node(), YGEdgeLeft, off);
-  YGNodeStyleSetPosition(fTwin->node(), YGEdgeLeft, fTwin0 + (twinX() - fTwin0) * k);
-  YGNodeStyleSetPadding(fTopRow->node(), YGEdgeLeft, fPad0 + (topPad() - fPad0) * k);
+  const bool mir = mirrored(), vis = fComeVis || fGoVis, par = fComePar || fGoPar;
+  const float twin = fTwin0 + (twinX() - fTwin0) * k;
+  if (mir) {  // the picture stands right of the parameters: it goes along with them, and so does the button, measured from the right
+    const float off = par && !fComeVis ? w - fW1 : 0;
+    for (View* v : {(View*)fPic, fRc}) if (v) YGNodeStyleSetPosition(v->node(), YGEdgeLeft, -off);  // (Yoga counts this the other way round in a reversed row)
+    YGNodeStyleSetPosition(fTwin->node(), YGEdgeRight, twin + fW1 - w);
+  } else {  // the parameters stand right of the picture: they go along
+    YGNodeStyleSetPosition(fSide->node(), YGEdgeLeft, vis && !fComePar ? w - fW1 : 0);
+    YGNodeStyleSetPosition(fTwin->node(), YGEdgeLeft, twin);
+  }
+  YGNodeStyleSetPadding(fTopRow->node(), mir ? YGEdgeRight : YGEdgeLeft, fPad0 + (topPad() - fPad0) * k);
   if (fHeadPacked && fPresetBtn) fPresetBtn->width(132 + TwinButton::kHalf - 1 - (fPad0 + (topPad() - fPad0) * k));
   if (fComeVis) fPic->alpha = k;
   if (fComePar) fSide->alpha = k;
@@ -2869,7 +2883,7 @@ void DevicePanel::slideTo(double now) {
 void DevicePanel::endSlide() {
   fMotion = Still;
   fPic->alpha = fSide->alpha = 1;
-  YGNodeStyleSetPosition(fSide->node(), YGEdgeLeft, 0);
+  for (View* v : {fSide, (View*)fPic, fRc}) if (v) YGNodeStyleSetPosition(v->node(), YGEdgeLeft, 0);
   YGNodeStyleSetWidthAuto(node());
   applyShown();
 }
@@ -2940,8 +2954,8 @@ void DevicePanel::applyShown() {
   fTwin->setShown(fShowVis, fShowPar);
   fRailTwin->setShown(fShowVis, fShowPar);
   fRailTwin->setHidden(!fFolded);
-  YGNodeStyleSetPosition(fTwin->node(), YGEdgeLeft, twinX());
-  YGNodeStyleSetPadding(fTopRow->node(), YGEdgeLeft, topPad());
+  YGNodeStyleSetPosition(fTwin->node(), mirrored() ? YGEdgeRight : YGEdgeLeft, twinX());
+  YGNodeStyleSetPadding(fTopRow->node(), mirrored() ? YGEdgeRight : YGEdgeLeft, topPad());
   if (fHeadPacked && fPresetBtn) fPresetBtn->width(132 + TwinButton::kHalf - 1 - topPad());  // the row keeps one width with and without the picture: the presets button gives the twin button its room
   invalidate();
   relayout();
@@ -3411,7 +3425,9 @@ class ChainRow : public View {  // scrolls sideways with the wheel / trackpad
     View* row = children().empty() ? nullptr : children()[0].get();
     if (!row) return false;
     float over = std::max(0.f, row->frame().width() - bounds().width());
-    float d = std::fabs(e.dx) > std::fabs(e.dy) ? e.dx : e.dy;
+    const bool sideways = std::fabs(e.dx) > std::fabs(e.dy);
+    float d = sideways ? e.dx : e.dy;
+    if (onSwipe && onSwipe(e, d, sideways)) return true;
     scrollOff.fX = std::clamp(scrollOff.x() + d, -over, 0.f);
     FloatHolder::moved(this);
     invalidate();
@@ -3420,6 +3436,7 @@ class ChainRow : public View {  // scrolls sideways with the wheel / trackpad
   bool hitSelf(SkPoint) const override { return false; }  // between the devices: the arrangement
   void laidOut() override { if (onPlaced) onPlaced(); }
   std::function<void()> onPlaced;
+  std::function<bool(const ScrollEvent&, float, bool)> onSwipe;
 };
 
 class PluginCard : public View {
@@ -3692,6 +3709,7 @@ void ChainPlus::hold(bool on, bool plug, bool atOnce) {
 
 void ChainPlus::wake(double t) {
   if (std::exchange(fStill, false) && window()) window()->hoverAgain();
+  if (fPulled) return;  // endPull() asks again
   if (std::exchange(fGo, false)) slide(t);
   if (!fAsked) return;
   if (fDue < 0) fDue = t + (hovered() ? 0.09 : 0.18);
@@ -3719,17 +3737,37 @@ void ChainPlus::put(float extra) {
   invalidate();
 }
 
+void ChainPlus::pull(float extra) {
+  if (!fPulled) {
+    fPulled = true;
+    if (!fKept) { fKeepLeft = left(); fKept = true; }
+    if (!fOpen) { kinds(); fCol = 0; }
+  }
+  fMove.jump(extra);
+  put(extra);
+}
+
+void ChainPlus::endPull() {
+  if (!fPulled) return;
+  fPulled = false;
+  if (fExtra < 0.5f) fKept = false;
+  if ((hovered() || fHeld) != fOpen) hoverChanged();
+  fStill = true;
+  wakeAt(now());
+}
+
 bool ChainPlus::tick(double t) {
+  if (fPulled) return false;
   put(fMove.at(t));
   if (fMove.running(t)) return true;
-  if (fExtra < 0.5f) fCol = 0;
+  if (fExtra < 0.5f) { fCol = 0; fKept = false; }
   fStill = true;  // the row has moved: once it is laid out, what the resting pointer is on now
   wakeAt(t);
   return false;
 }
 
 void ChainPlus::close() {
-  fOpen = fDown = fSlot = fHeld = fGo = fAsked = fStill = false;
+  fOpen = fDown = fSlot = fHeld = fGo = fAsked = fStill = fPulled = fKept = false;
   fCol = 0;
   fMove.jump(0);
   put(0);
@@ -3941,6 +3979,7 @@ DeviceChain::DeviceChain(DeviceHost* host) : fHost(host) {
   s->scrolls = 1;
   s->grow(1);
   s->onPlaced = [this] { keepInRange(); };
+  s->onSwipe = [this](const ScrollEvent& e, float d, bool sideways) { return swipe(e, d, sideways); };
   fScroll = s;
   View* all = s->add<Box>();
   all->row().alignItems(0).padding(0, kSide);
@@ -4016,15 +4055,125 @@ void DeviceChain::edge(int dir) {
   if (dir) animate();
 }
 
+// ---- the bounce past the start of the row. The numbers are those of the page Ilja picked on: the further it is pulled, the
+// harder it goes; let go, a quick spring takes the devices back and they land against the track's strip with a small bounce.
+namespace {
+constexpr float kPullOpen = ChainPlus::kOpen - ChainGap::kGap, kPullOver = 34, kPullMax = kPullOpen + kPullOver * 1.6f;
+float pullToGap(float p) { return kPullMax * (1 - 1 / (p / kPullMax + 1)); }
+float gapToPull(float x) { x = std::clamp(x, 0.f, kPullMax * 0.95f); return kPullMax * x / (kPullMax - x); }
+}  // namespace
+
+void DeviceChain::letGo() {
+  fSwipe.held = false;
+  fSwipe.spent = true;  // what still glides on is not a new pull
+  animate();
+}
+
+bool DeviceChain::swipe(const ScrollEvent& e, float d, bool sideways) {
+  Swipe& s = fSwipe;
+  if (s.on && !(fFirst && fFirst->pulled())) s = {};  // closed meanwhile: other devices, or the dock was hidden
+  if (!fFirst || fFirst->hidden() || !fFirst->bounces()) return false;
+  const bool tells = e.phase != Phase::None;
+  if (tells && !e.momentum && e.phase == Phase::Begin) s.spent = s.held = false;
+  if (tells && !e.momentum && e.phase == Phase::End) {
+    if (!s.held) return false;
+    letGo();
+    return true;
+  }
+  if (s.spent) {
+    if (d < 0) s.spent = false;
+    else { s.news = true; animate(); return true; }
+  }
+  const float x = fScroll->scrollOff.x();
+  if (!s.held) {
+    if (!sideways) return false;
+    if (d > 0 ? x + d <= 0 : e.momentum || x < 0 || !s.on) return false;
+    if (d > 0) {
+      scrollTo(0);
+      d += x;
+    }
+    if (e.momentum) {  // it glides into the start: one peek at the card
+      s.spent = s.news = true;
+      if (!Tween::instant) {
+        s.on = true;
+        s.speed = std::max(s.speed, (kPullOpen + kPullOver * 0.45f) * 19 / 0.46f);
+        fFirst->pull(fFirst->extra());
+      }
+      animate();
+      return true;
+    }
+    s.held = s.on = true;
+    s.pull = gapToPull(fFirst->extra());
+    s.size = s.peak = 0;
+    s.fades = 0;
+    fFirst->pull(fFirst->extra());
+  }
+  s.steady = tells;
+  s.news = true;
+  s.pull += d;
+  animate();
+  if (s.pull < 0) {  // pushed back past the start: the row scrolls on
+    const float on = s.pull;
+    s.pull = 0;
+    s.held = false;
+    scrollTo(on);
+    return true;
+  }
+  if (!tells && d > 0) {
+    s.fades = d <= s.size ? s.fades + 1 : 0;
+    s.size = d;
+    s.peak = std::max(s.peak, d);
+    if (e.precise && s.fades >= 5 && d < s.peak * 0.6f) letGo();
+  }
+  return true;
+}
+
+bool DeviceChain::swing(double t) {
+  Swipe& s = fSwipe;
+  if (s.on && !fFirst->pulled()) s = {};
+  if (!s.on && !s.spent) return false;
+  if (std::exchange(s.news, false) || s.heard < 0) s.heard = t;
+  const double quiet = t - s.heard;
+  if (s.held && !s.steady && quiet > 0.11) s.held = false;
+  if (s.spent && quiet > 0.14) s.spent = false;
+  if (s.on) {
+    double dt = s.last < 0 ? 0 : std::min(0.05, t - s.last);
+    s.last = t;
+    float x = fFirst->extra();
+    const float to = s.held ? pullToGap(s.pull) : fFirst->rest(), w = s.held ? 55 : 19, z = s.held ? 1 : 0.75f;
+    if (Tween::instant) { x = to; s.speed = 0; }
+    for (; dt > 0; dt -= 0.004) {  // small steps: the same move at every frame rate
+      const float h = (float)std::min(dt, 0.004);
+      s.speed += (w * w * (to - x) - 2 * z * w * s.speed) * h;
+      x += s.speed * h;
+      if (x < 0) { x = 0; s.speed = s.speed < -20 ? -0.2f * s.speed : 0; }
+    }
+    const bool still = std::fabs(to - x) < 0.2f && std::fabs(s.speed) < 6;
+    if (still) { x = to; s.speed = 0; }
+    fFirst->pull(x);
+    if (still && !s.held) {
+      s.on = false;
+      fFirst->endPull();
+    } else if (still && s.steady) {  // fingers that rest take no frames
+      s.last = -1;
+      return false;
+    }
+  }
+  if (s.on || s.spent) return true;
+  s = {};
+  return false;
+}
+
 bool DeviceChain::tick(double t) {
-  if (!fEdge) return false;
+  const bool more = swing(t);
+  if (!fEdge) return more;
   const float x = fScroll->scrollOff.x();
   if (fEdgeT >= 0) scrollTo(x - fEdge * 700 * (float)std::min(0.05, t - fEdgeT));
   const bool moved = fEdgeT < 0 || x != fScroll->scrollOff.x();
   fEdgeT = t;
   if (moved && onEdge) onEdge();
   if (!moved) fEdge = 0;  // the row's end
-  return fEdge != 0;
+  return fEdge != 0 || more;
 }
 
 void DeviceChain::showPanel(const std::string& id) {

@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include "core/pointers.h"
 #include "arrange/float_glass.h"
 #include "arrange/loop_hand.h"
 #include "core/ui/widgets.h"
@@ -540,7 +541,7 @@ class PianoRoll : public View {
   Grab grabAt(SkPoint p) const;
   SkPoint fGrabAt{0, 0};
   SkRect fGrab0 = SkRect::MakeEmpty(), fBefore = SkRect::MakeEmpty();  // at the press; before it filled the arrangement
-  bool fFilled = false, fDragged = false;
+  bool fFilled = false, fFolded = false, fDragged = false;
   SkSize fRoom{0, 0};
   float fHeadH = 0;
   View* fQWin = nullptr;       // the Quantize window or its short version
@@ -684,6 +685,9 @@ class PrCanvas : public View {
   SkRect barAnchor() const;         // the part of it in sight, for its bar; empty while something is dragged
   std::vector<std::pair<int, SkPoint>> handles() const;  // the sides a handle moves, its middle
   int handleAt(SkPoint p) const;    // 0 = none
+  bool laneLineAt(SkPoint p) const;  // on the line over the lane, which sizes it; a note above it has its own place
+  bool laneLineLit() const { return fLaneLine || fG == G::LaneH; }
+  char noteEnd(int note, SkPoint p, uint32_t mods) const;  // 'l' / 'r' = a press there takes the note's start / end, 0 = the note
   bool scrollView(const ScrollEvent& e, SkPoint p);      // the wheel as everywhere: scroll and zoom
   void endNudge();                  // the wheel's nudge becomes its undo step now
   void dropNudge() { fNudging = false; }
@@ -735,6 +739,10 @@ class PrCanvas : public View {
   std::string plainHint(SkPoint p) const;
   uint32_t fMoreMods = 0;
   bool fBoxHand = false;            // the Marquee or the Lasso came by a key or a button: the press draws the box, also from on a note
+  ToolAim toolAim(SkPoint p, uint32_t mods) const;  // the tool's line and words (arrange/tool_aim.cpp)
+  void aim(const ToolAim& a);
+  ToolAim fAim;
+  bool fToolPress = false;  // the press in the hand is the chosen tool's
   bool boxShown() const;            // and it would do so now
   bool velocityAt(int hit, uint32_t mods) const;  // these keys on this note = its velocity
   SkRect curveRect() const;         // the speed curve over the notes; empty while its window is closed
@@ -892,6 +900,8 @@ class PrCanvas : public View {
   bool fBoxSel = false;         // the box was started by the Select tool (its options apply)
   int fMuteTo = -1;
   float fH0 = 0;                // LaneH, DockH: the height at the press
+  bool fLaneLine = false;       // the pointer is on the line that sizes the lane
+  void laneLineLight(bool on);
   std::pair<double, double> fCcLast;
   void drawCc(SkCanvas* c, const Ctx& x);
   void drawMarks(SkCanvas* c, const pr::Note& n, const SkRect& r, SkColor ink);

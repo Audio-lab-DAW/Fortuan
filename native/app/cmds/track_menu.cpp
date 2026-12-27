@@ -541,6 +541,13 @@ struct Menu {
     return r;
   }
 
+  void addNotes(int t, double beat) const {
+    const std::string c = S()->addMidiClip(t, S()->sigs.pos(std::max(0.0, beat)).start, 16);
+    if (c.empty()) return;
+    A()->edited(true);
+    A()->openPianoRoll(c);
+  }
+
   ui::ArrangeScreen::TrackMenu track(int ti, double beat, bool single, SkPoint where) const {
     if (!single) { const std::vector<int> ts = A()->severalTracks(ti); if (!ts.empty()) return several(ts, ti, beat, where); }
     ui::ArrangeScreen::TrackMenu r;
@@ -560,12 +567,7 @@ struct Menu {
     if (t.group) v.push_back(item("Colour with all its tracks…", on(id, [m = *this, where = where](int t) { m.A()->trackColor(t, where, true); })));
     if (inst) {
       v.push_back(item("Change instrument…", on(id, [m = *this](int t) { m.changeInstrument(t); })));
-      MenuItem mc = item("Add MIDI clip", on(id, [m = *this, beat](int t) {
-        const std::string c = m.S()->addMidiClip(t, m.S()->sigs.pos(std::max(0.0, beat)).start, 16);
-        if (c.empty()) return;
-        m.A()->edited(true);
-        m.A()->openPianoRoll(c);
-      }));
+      MenuItem mc = item("Add MIDI clip", on(id, [m = *this, beat](int t) { m.addNotes(t, beat); }));
       std::vector<MenuItem> more;
       if (A()->pianoRoll()) A()->pianoRoll()->trackMenuMore(ti, more, beat);
       std::vector<MenuItem> own = {mc};
@@ -574,8 +576,13 @@ struct Menu {
         if (t.frozen) { m.disabled = true; m.sub = "Unfreeze first"; m.kids.clear(); }
         v.push_back(std::move(m));
       }
+      if (!t.frozen) v.push_back(item("Import audio…", [m = *this, id, beat] { m.importAt(id, std::max(0.0, beat)); }));
     } else {
       v.push_back(item("Import audio…", [m = *this, id, beat] { m.importAt(id, std::max(0.0, beat)); }));
+      if (!t.group && !ret && !t.frozen) {  // notes and audio go on every track; the notes need an instrument to be heard
+        v.push_back(item("Add MIDI clip", on(id, [m = *this, beat](int t) { m.addNotes(t, beat); })));
+        v.push_back(item("Add instrument…", on(id, [m = *this](int t) { m.changeInstrument(t); })));
+      }
       if (!t.group && !ret) v.push_back(item("Record computer audio", on(id, [m = *this](int t) { m.select(t); m.ap->frame().cmds.run("rec.computer"); })));
     }
     MenuItem mu = item("Mute", on(id, [m = *this, on = !t.mute](int t) { m.flag({t}, "mute", on); })), so = item("Solo", on(id, [m = *this, on = !t.solo](int t) { if (on) m.A()->pressFlag(ui::ArrangeScreen::Flag::Solo, {t}); else m.flag({t}, "solo", false); }));
@@ -594,7 +601,7 @@ struct Menu {
     for (int b : leaves(*S(), {ti})) anyFrozen |= S()->tracks[b].frozen;
     v.push_back(anyFrozen ? item(t.group ? "Unfreeze its tracks" : "Unfreeze track", on(id, [m = *this](int t) { unfreezeTracks(*m.ap, {t}); }), "Play live and edit again")
                           : item("Freeze track…", on(id, [m = *this](int t) { freezeAsk(*m.ap, {t}); }), "Plays a recording, saves CPU"));
-    MenuItem bo = item("Bounce to audio track", on(id, [m = *this](int t) { bounceTrack(*m.ap, t); }), "With effects, mutes original");
+    MenuItem bo = item("Bounce to new track", on(id, [m = *this](int t) { bounceTrack(*m.ap, t); }), "With effects, mutes original");
     bo.disabled = t.frozen;
     v.push_back(bo);
     v.push_back({"-"});

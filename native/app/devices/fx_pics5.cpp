@@ -21,9 +21,27 @@ namespace {
 // sixteen taps, each taken by the hand, and the line where it starts again. Eight heads: the tape is the middle line, and every
 // head stands on it where it plays, or is lifted off it. Under it the band that the first echo keeps and
 // what is left of it at the fourth.
-struct TapeMachine { const char* name; double low, high, fadeDb, scoop; };  // dev_echotape.h, kMach: the fixed voicing and the shelf of each pass
-constexpr TapeMachine kTapes[] = {{"Reel", 0, 16000, .6, 0}, {"Loop", 60, 9000, .8, -2}, {"Worn", 90, 5000, 1.5, 0}, {"Bucket", 60, 0, 1, 0},
-                                  {"Clean", 0, 0, .8, 0},    {"Grit", 400, 3000, 1, 0},  {"Haze", 0, 8000, .4, 0}};
+// dev_echotape.h, kMach: the fixed voicing and the shelf of each pass; then what every echo gets once: a steep band, a bell, a second image
+struct TapeMachine { const char* name; double low, high, fadeDb, scoop; bool chip = false; double from = 0, to = 0, bell = 0, bellDb = 0, bellQ = 1, twinMs = 0, twin = 0; };
+constexpr TapeMachine kTapes[] = {{"Reel", 0, 16000, .6, 0}, {"Loop", 60, 9000, .8, -2}, {"Worn", 90, 5000, 1.5, 0}, {"Bucket", 60, 0, 1, 0, true},
+                                  {"Clean", 0, 0, .8, 0},    {"Grit", 400, 3000, 1, 0},  {"Haze", 0, 8000, .4, 0},
+                                  {"Oil", 90, 3400, 1.2, 0, false, 0, 0, 420, 4, .8, 27, .55}, {"Ensemble", 70, 0, .8, 0, true, 0, 0, 0, 0, 1, 11, .9},
+                                  {"Drum", 110, 7000, .7, 0, false, 0, 0, 1500, 4, .9, 17, .4}, {"Portable", 120, 9500, 1.3, 0, false, 140, 9000, 3200, 5, .8},
+                                  {"Phone", 0, 0, .5, 0, false, 380, 3100, 1700, 5, 1.2}, {"Radio", 0, 0, .6, 0, false, 170, 4600, 900, 3, .7},
+                                  {"Press", 40, 14000, .6, 0}, {"Burnt", 110, 4500, 1.4, 0, false, 0, 6500, 750, 3, .7}, {"Rack", 30, 7500, .3, 0, false, 0, 8000}};
+const TapeMachine& tapeMachine(const std::string& name) {
+  for (auto& q : kTapes) if (name == q.name) return q;
+  return kTapes[1];
+}
+// the shapes the engine's shelves and bells have (dB)
+double shelfDb(double f, double at, double db, bool high) {
+  const double A = std::pow(10., db / 40), x2 = f * f / (at * at), w = 2 * A * x2, n = (A - x2) * (A - x2) + w, d = (1 - A * x2) * (1 - A * x2) + w;
+  return db == 0 ? 0 : 10 * std::log10(A * A * (high ? d / n : n / d));
+}
+double bellDb(double f, double at, double db, double q) {
+  const double A = std::pow(10., db / 40), x2 = f * f / (at * at), w = x2 / (q * q), e = (1 - x2) * (1 - x2);
+  return db == 0 ? 0 : 10 * std::log10((e + w * A * A) / (e + w / (A * A)));
+}
 const char* const kTapeNotes[] = {"1/2", "1/4", "1/8", "1/16", "1/32", "1/64"};
 double tapeBeats(const std::string& s) {
   for (int i = 0; i < 6; ++i) if (s == kTapeNotes[i]) return 2. / (1 << i);
@@ -52,7 +70,7 @@ struct TapeBox {
   static constexpr double kMax = 4;  // seconds
   float L, R, T, B, mid, fT, fB;
   bool two, bounce, pattern, heads, free;  // heads: eight heads, on the same axis as a pattern
-  double beat, tL, tR, rep, swing, blend, first, up, down, spread, len;
+  double beat, tL, tR, lean = 0, each = 0, rep, swing, blend, first, up, down, spread, len;
   std::vector<TapeEcho> e;
   std::vector<double> tone, sided;   // eight heads: the tone and the side of each, -1 to 1
   std::vector<double> shape, late;  // Pattern: what the shape makes of a tap's level, and how far Swing moves it
@@ -69,10 +87,13 @@ struct TapeBox {
     note = v.text("note", "1/8"); noteR = v.text("noteR", note.c_str());
     beat = 60 / std::max(20., picTempo());
     const double mul = kind == "dotted" ? 1.5 : kind == "triplet" ? 2. / 3 : 1;
-    const double lean = clampd(v("lean", 0), -100, 100) / 100 * .25 * beat;
-    auto secs = [&](double ms, const std::string& n) { return clampd((free ? clampd(ms, 1.5, 3000) / 1000 : tapeBeats(n) * mul * beat) + lean, .0015, 4); };
+    auto secs = [&](double ms, const std::string& n) { return clampd((free ? clampd(ms, 1.5, 3000) / 1000 : tapeBeats(n) * mul * beat), .0015, 4); };
     tL = secs(v("time", 350), note);
     tR = two || bounce ? secs(v("timeR", v("time", 350)), noteR) : tL + clampd(v("offset", 8), 0, 25) / 1000 * std::min(1., v("spread", 80) / 50);
+    if (!pattern) {  // Lean: every echo by the same time (lean), or the time between them (each), so they drift further one by one
+      const double by = std::max(.0015 - std::min(tL, tR), clampd(v("lean", 0), -100, 100) / 100 * .25 * beat);
+      if (v.text("leanw", "each") == "row") lean = by; else { each = by; tL += by; tR += by; }
+    }
     rep = clampd(v("rep", 35), 0, 120) / 100;
     swing = clampd(v("swing", 0), -100, 100) / 100;
     blend = clampd(v("blend", 25), 0, 100) / 100;
@@ -128,11 +149,11 @@ struct TapeBox {
       const bool even = n % 2 == 0;
       const double a = amp * (even ? down : up);
       if (bounce) {
-        const double at = (double)((n + 1) / 2) * tL + (double)(n / 2) * tR + (even ? sL : 0);
+        const double at = (double)((n + 1) / 2) * tL + (double)(n / 2) * tR + (even ? sL : 0) + lean;
         const auto [l, r] = side(even ? 0 : a, even ? a : 0);
         if (at < kMax) e.push_back({at, l, r});
       } else {
-        const double l = n * tL + (even ? sL : 0), r = n * tR + (even ? sR : 0);
+        const double l = n * tL + (even ? sL : 0) + lean, r = n * tR + (even ? sR : 0) + lean;
         if (two) {
           const auto [ll, lr] = side(a, 0);
           if (l < kMax) e.push_back({l, ll, lr});
@@ -166,7 +187,7 @@ struct TapeBox {
   double hz(float px) const { return 20 * std::pow(1000., clampd((px - L) / (R - L), 0, 1)); }
   std::string says(bool right) const {
     const std::string n = right ? noteR : note;
-    return free ? msText(right ? tR : tL) : n + (kind == "dotted" ? " dotted" : kind == "triplet" ? " triplet" : "");
+    return free ? msText((right ? tR : tL) - each) : n + (kind == "dotted" ? " dotted" : kind == "triplet" ? " triplet" : "");
   }
 };
 
@@ -204,6 +225,7 @@ void tapePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(x - wide / 2, E.mid - up, x + wide / 2, E.mid + down), std::min(1.5f, wide / 2), 1.5f), fill(ink));
   };
   bar(E.L + 1.5f, dry, dry, 3.5f, white(a.under ? .25f : .85f));
+  const TapeMachine& M = tapeMachine(v.text("mach", "Loop"));
   const double smear = clampd(v("smear", 0), 0, 100) / 100 + (v.text("mach", "Loop") == "Haze" ? .35 : 0);
   int n = 0;
   for (auto& q : E.e) {
@@ -212,6 +234,7 @@ void tapePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     if (up < .5f && down < .5f) continue;
     const float x = E.x(q.at) + E.lands(n);
     if (smear > .01) bar(x + 2, up * .8f, down * .8f, 5 + (float)(smear * (8 + v("ssize", 50) * .16)), withAlpha(col, .22f));
+    if (M.twin > 0) bar(x + 3.5f, up * (float)M.twin, down * (float)M.twin, 1.5f, withAlpha(col, .45f));  // the second image
     bar(x, up, down, E.wide(n), withAlpha(col, E.pattern ? .9f : (float)clampd(1 - n * .05, .35, .95)));
   }
   if (E.pattern) {  // where it starts again, and how loud
@@ -232,26 +255,39 @@ void tapePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
                                                     : SkRect::MakeLTRB(r.left(), r.top() - 1.5f - (float)(E.tone[i] * 6), r.right(), r.top() - 1.5f), fill(withAlpha(kTone, .9f)));
     }
   // ---- the band an echo keeps: the first and the fourth
-  const TapeMachine* M = &kTapes[1];
-  for (auto& q : kTapes) if (v.text("mach", "Loop") == q.name) M = &q;
-  double lo = std::max(v("lowc", 100), M->low), hi = v("highc", 6000);
-  if (!M->high && M->low) hi = std::min(hi, clampd(12000 * std::sqrt(.05 / std::max(1e-3, E.pattern ? E.len * E.beat : E.tL)), 1500, 10000));  // Bucket: a long echo is a dark one
-  const double tone = v("tone", 0), fade = M->fadeDb * v("fade", 30) / 50;
+  double lo = std::max(v("lowc", 100), M.low), hi = v("highc", 6000);
+  if (M.chip) hi = std::min(hi, clampd(12000 * std::sqrt(.05 / std::max(1e-3, E.pattern ? E.len * E.beat : E.tL)), 1500, 10000));  // Bucket: a long echo is a dark one
+  const double tone = v("tone", 0), fade = M.fadeDb * v("fade", 30) / 50;
   auto dB = [&](double f, int pass) {
     auto low = [&](double at, double q) { const double r = f / at; return -10 * std::log10((1 - r * r) * (1 - r * r) + r * r / (q * q)); };
     auto shelf = [&](double at) { const double r = f / at; return r * r / (1 + r * r); };
     const double h = lo / f;
-    double g = -10 * std::log10((1 - h * h) * (1 - h * h) + h * h * 2) + low(hi, .707) + (M->high ? low(M->high, .6) : 0);
-    g += M->scoop / (1 + std::pow((f / 500 - 500 / f) * .8, 2)) + tone * .5 * (shelf(3000) - (1 - shelf(300))) - fade * shelf(4000);
+    double g = -10 * std::log10((1 - h * h) * (1 - h * h) + h * h * 2) + low(hi, .707) + (M.high ? low(M.high, .6) : 0);
+    g += M.scoop / (1 + std::pow((f / 500 - 500 / f) * .8, 2)) + tone * .5 * (shelf(3000) - (1 - shelf(300))) - fade * shelf(4000);
     return g * pass;
   };
+  // the colour: once on every echo, and what each trip round the loop adds
+  const double at[3] = {v("cfl", 200), v("cfm", 1000), v("cfh", 4000)};
+  auto bands = [&](double f, const char* l, const char* m, const char* h) { return shelfDb(f, at[0], v(l, 0), false) + bellDb(f, at[1], v(m, 0), .7) + shelfDb(f, at[2], v(h, 0), true); };
+  auto once = [&](double f) {
+    double g = bands(f, "cl", "cm", "ch") + bellDb(f, std::max(1., M.bell), M.bellDb, M.bellQ);
+    if (M.from) g -= 10 * std::log10(1 + std::pow(M.from / f, 8));
+    if (M.to) g -= 10 * std::log10(1 + std::pow(f / M.to, 8));
+    return g;
+  };
+  auto trip = [&](double f) { return bands(f, "el", "em", "eh"); };
+  double most = 0, top = 0;  // no band may grow past what Repeats leaves room for: the others go down instead (setVoice)
+  for (int i = 0; i <= 24; ++i) most = std::max(most, trip(30 * std::pow(600., i / 24.)));
+  const double held = std::max(0., most - std::max(0., -20 * std::log10(std::max(1e-3, std::min(1.2, E.rep))) - .2));
+  auto heard = [&](double f, int pass) { return dB(f, pass) + once(f) + (pass - 1) * (trip(f) - held); };
+  for (int i = 0; i <= 92; ++i) for (int pass : {1, 4}) top = std::max(top, heard(20 * std::pow(1000., i / 92.), pass) - 5);  // a lifted band stays in the frame
   c->drawRRect(cornered(SkRect::MakeLTRB(E.L, E.fT, E.R, E.fB), 3), fill(white(.04f)));
   text(c, a, "Tone", E.L, E.fT - 4, kTone, 9.5f, 0, true);
   text(c, a, "first and fourth echo \xC2\xB7 " + hzText(lo) + " to " + hzText(hi), E.R, E.fT - 4, white(.5f), 9, 2);
   for (int pass : {4, 1}) {
     SkPathBuilder p;
     for (int i = 0; i <= 92; ++i) {
-      const double g = dB(20 * std::pow(1000., i / 92.), pass);
+      const double g = heard(20 * std::pow(1000., i / 92.), pass) - top;
       const float X = E.L + (E.R - E.L) * i / 92.f, Y = E.fT + 6 + (E.fB - E.fT - 6) * (float)clampd(-g / 36, -.15, 1);
       if (i) p.lineTo(X, Y); else p.moveTo(X, Y);
     }
@@ -278,7 +314,7 @@ void tapeMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
 }
 double tapeWaits(const DeviceDef& d, const DeviceState& s) {
   const TapeBox E(d, s, SkSize::Make(300, 202));
-  return (E.pattern ? E.len * E.beat : std::max(E.tL, E.tR)) + .5;
+  return (E.pattern ? E.len * E.beat : std::max(E.tL, E.tR) + std::max(0., E.lean)) + .5;
 }
 
 // the note value that lies nearest to a time
@@ -352,22 +388,22 @@ void tapeHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
       if (E.free) s.v[ms] = clampd(sec * 1000, 1.5, 3000); else tapeStep(s, E, note, sec);
     };
     // the first echo is the time, the second its strength against the first
-    o.push_back(handle("time", E.x(E.tL), E.mid - E.high(E.up), col, "Time " + E.says(false), {"time", "c:note"},
-                       [E, at](DeviceState& s, SkPoint p, SkPoint) { at(s, E.t(p.x()), "time", "note"); }));
-    const double sh = E.swing * (E.bounce ? std::min(E.tL, E.tR) : E.tL) / 3, plain = E.bounce ? E.tL + E.tR : 2 * E.tL, second = plain + sh;
+    o.push_back(handle("time", E.x(E.tL + E.lean), E.mid - E.high(E.up), col, "Time " + E.says(false), {"time", "c:note"},
+                       [E, at](DeviceState& s, SkPoint p, SkPoint) { at(s, E.t(p.x()) - E.lean - E.each, "time", "note"); }));
+    const double sh = E.swing * (E.bounce ? std::min(E.tL, E.tR) : E.tL) / 3, plain = (E.bounce ? E.tL + E.tR : 2 * E.tL) + E.lean, second = plain + sh;
     const float x2 = E.x(std::min(TapeBox::kMax, second));
     const float y2 = E.high(E.rep * E.down);
     if (E.bounce) {  // on the right side: its place is the right side's time
       o.push_back(handle("rep", x2, E.mid + y2, col, "Repeats " + pct(E.rep * 100) + " \xC2\xB7 " + E.says(true), {"rep", "timeR", "c:noteR"}, [E, at, sh](DeviceState& s, SkPoint p, SkPoint m) {
         s.v["rep"] = clampd(E.level(p.y() - E.mid) / E.down * 100, 0, 120);
-        if (std::fabs(m.x()) > 3) at(s, E.t(p.x()) - E.tL - sh, "timeR", "noteR");
+        if (std::fabs(m.x()) > 3) at(s, E.t(p.x()) - E.tL - sh - E.lean - E.each, "timeR", "noteR");
       }));
     } else {
       o.push_back(handle("rep", x2, E.mid - y2, col, "Repeats " + pct(E.rep * 100), {"rep"},
                          [E](DeviceState& s, SkPoint p, SkPoint) { s.v["rep"] = clampd(E.level(E.mid - p.y()) / E.down * 100, 0, 120); }));
       if (E.two)
-        o.push_back(handle("timeR", E.x(E.tR), E.mid + E.high(E.up), col, "Time right " + E.says(true), {"timeR", "c:noteR"},
-                           [E, at](DeviceState& s, SkPoint p, SkPoint) { at(s, E.t(p.x()), "timeR", "noteR"); }));
+        o.push_back(handle("timeR", E.x(E.tR + E.lean), E.mid + E.high(E.up), col, "Time right " + E.says(true), {"timeR", "c:noteR"},
+                           [E, at](DeviceState& s, SkPoint p, SkPoint) { at(s, E.t(p.x()) - E.lean - E.each, "timeR", "noteR"); }));
     }
     PicHandle sw = handle("swing", x2, E.mid, kAmber, fmt("Swing %+.0f %%", E.swing * 100), {"swing"},
                           [E, plain, base = E.bounce ? std::min(E.tL, E.tR) : E.tL](DeviceState& s, SkPoint p, SkPoint) {

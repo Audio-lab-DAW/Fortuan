@@ -27,7 +27,7 @@
 #include <vector>
 #include "../../dsp/al_dsp.h"
 #include "../../dsp/al_ring.h"
-#include "dev_tdelay.h"
+#include "dev_nb.h"
 #include "device.h"
 
 namespace al {
@@ -229,7 +229,7 @@ struct SpaceReverb : Processor {
         {
             double sec = num(p.nnNum("predelay", 0), 0, 0, 1000) / 1000;
             const JValue& ps = p.at("psync");
-            if (ps.t == JValue::String && ps.s != "free") { const double m = tdl::TDelay::syncs(ps.s); if (m > 0) sec = std::min(1.0, m * 60 / std::max(1.0, double(ctx.bpm))); }
+            if (ps.t == JValue::String && ps.s != "free") { const double m = nb::syncBeats(ps.s); if (m > 0) sec = std::min(1.0, m * 60 / std::max(1.0, double(ctx.bpm))); }
             pdWant = (int)std::lround(std::min(1.0, sec) * sr);
         }
         // the low cut: 12 dB an octave, with the old device's 1 dB rise at the corner

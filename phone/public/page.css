@@ -1,0 +1,16 @@
+@font-face{font-family:Inter;src:url(font.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{--ground:#0e0f10;--panel:#1e1f20;--line:#3a3b3d;--ink:#e4e4e6;--lab:#acacad;--fill:#2f6fe6;--acc:#4c8dff;--ok:#3fae72;--bad:#ee5955}
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.4 Inter,system-ui,sans-serif;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 20px env(safe-area-inset-bottom);-webkit-user-select:none;user-select:none}
+header{display:flex;align-items:center;gap:8px;height:56px}header img{height:20px}header b{font-weight:500}#link{margin-left:auto;font-size:14px;color:var(--lab)}#link.on{color:var(--ok)}
+main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;max-width:420px;width:100%;margin:0 auto}
+h1{font-size:26px;line-height:1.2;font-weight:600;margin:0}p{margin:0;color:var(--lab)}p.bad{color:var(--bad)}
+button{font:inherit;font-size:18px;font-weight:500;width:100%;min-height:60px;border:0;border-radius:6px;background:var(--fill);color:#fff;touch-action:manipulation}
+button.two{background:var(--panel);border:1px solid var(--line);color:var(--ink);min-height:48px;font-size:16px}button:active{opacity:.8}
+.map{position:relative;width:100%;max-width:300px;aspect-ratio:1.6;border:1px solid var(--line);border-radius:4px}
+.map i{position:absolute;width:26px;height:26px;margin:-13px;border-radius:50%;border:1.5px solid #9a9b9d;font:500 13px/23px Inter,sans-serif;text-align:center}
+.map i.ok{background:var(--ok);border-color:var(--ok);color:#fff}.map i.now{background:var(--fill);border-color:var(--fill);color:#fff;box-shadow:0 0 0 5px #4c8dff40}
+.map u{position:absolute;top:8px;width:22px;height:10px;margin-left:-11px;background:var(--acc)}
+.ring{width:200px;height:200px;border-radius:50%;display:grid;place-items:center;font-size:24px;font-weight:500;background:radial-gradient(var(--ground) 62%,#0000 63%),conic-gradient(var(--acc) var(--p,0%),var(--panel) 0)}
+#level{height:6px;background:var(--panel);border-radius:3px;overflow:hidden;margin:12px 0}#level i{display:block;height:100%;width:100%;background:var(--ok);transform-origin:left;transform:scaleX(0)}
+footer{font-size:13px;color:#8e8f91;text-align:center;padding:8px 0 16px}

@@ -12,6 +12,14 @@ public func plugged(_ id: String) -> UInt64? {
   var n: UInt64 = 0
   return IORegistryEntryGetRegistryEntryID(s, &n) == KERN_SUCCESS ? n : nil
 }
+/// The name a part has in the disk's list of parts. diskutil tells only the name of the volume in it, and none for a Linux part.
+public func label(_ id: String) -> String? {
+  let s = IOServiceGetMatchingService(kIOMainPortDefault, IOBSDNameMatching(kIOMainPortDefault, 0, id))
+  guard s != 0 else { return nil }
+  defer { IOObjectRelease(s) }
+  var name = [CChar](repeating: 0, count: 128)  // io_name_t
+  return IORegistryEntryGetName(s, &name) == KERN_SUCCESS ? String(cString: name) : nil
+}
 #endif
 
 public struct Part: Equatable {
@@ -20,7 +28,8 @@ public struct Part: Equatable {
   public var name: String
   public var size: Int64
   public var uuid: String
-  public init(id: String, content: String, name: String, size: Int64, uuid: String) { self.id = id; self.content = content; self.name = name; self.size = size; self.uuid = uuid }
+  public var label: String       // see label()
+  public init(id: String, content: String, name: String, size: Int64, uuid: String, label: String = "") { self.label = label; self.id = id; self.content = content; self.name = name; self.size = size; self.uuid = uuid }
 }
 
 public struct Volume: Equatable {
@@ -94,7 +103,7 @@ private func flag(_ v: Any?) -> Bool? { (v as? Bool) ?? (v as? NSNumber)?.boolVa
 public struct Unreadable: Error, Equatable { public let what: String }
 
 /// Reads everything through `ask` (a program and its arguments; nil when it failed), so tests can answer instead of a Mac.
-public func readInventory(_ ask: (String, [String]) -> Data?, plugged: (String) -> UInt64?) throws -> Inventory {
+public func readInventory(_ ask: (String, [String]) -> Data?, plugged: (String) -> UInt64?, label: (String) -> String? = { _ in nil }) throws -> Inventory {
   let du = "/usr/sbin/diskutil"
   func text(_ p: String, _ a: [String]) -> String? { ask(p, a).flatMap { String(data: $0, encoding: .utf8) } }
   var inv = Inventory()
@@ -107,7 +116,7 @@ public func readInventory(_ ask: (String, [String]) -> Data?, plugged: (String) 
     guard let size = int(i["TotalSize"]) ?? int(i["Size"]) else { continue }
     let parts = try (d["Partitions"] as? [Dict] ?? []).map { p -> Part in
       guard let pid = p["DeviceIdentifier"] as? String, let ps = int(p["Size"]) else { throw Unreadable(what: "a part of \(id)") }
-      return Part(id: pid, content: p["Content"] as? String ?? "", name: p["VolumeName"] as? String ?? "", size: ps, uuid: p["DiskUUID"] as? String ?? "")
+      return Part(id: pid, content: p["Content"] as? String ?? "", name: p["VolumeName"] as? String ?? "", size: ps, uuid: p["DiskUUID"] as? String ?? "", label: label(pid) ?? "")
     }
     let kind = i["VirtualOrPhysical"] as? String
     inv.disks.append(Disk(

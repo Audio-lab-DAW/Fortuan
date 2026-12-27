@@ -121,16 +121,22 @@ struct Rig {
     app->draw(surf->getCanvas(), W, H, 1, now, true);
     if (!surf->readPixels(is.pixmap(), ir.left(), ir.top())) return -1;
     int n = 0;
+    SkIRect at = SkIRect::MakeEmpty();
     for (int y = 0; y < ir.height(); ++y)
       for (int x = 0; x < ir.width(); ++x) {
         const SkColor a = was.getColor(x, y), b = is.getColor(x, y);
-        n += std::abs((int)SkColorGetR(a) - (int)SkColorGetR(b)) + std::abs((int)SkColorGetG(a) - (int)SkColorGetG(b)) + std::abs((int)SkColorGetB(a) - (int)SkColorGetB(b)) > 12;
+        const bool off = std::abs((int)SkColorGetR(a) - (int)SkColorGetR(b)) + std::abs((int)SkColorGetG(a) - (int)SkColorGetG(b)) + std::abs((int)SkColorGetB(a) - (int)SkColorGetB(b)) > 60;  // more than an edge drawn a little differently
+        if (off) { ++n; at.join(SkIRect::MakeXYWH(x, y, 1, 1)); }
       }
+    if (n > 12 && std::getenv("WINTAB_TRACE")) { SkFILEWStream g((out + "/" + name + "-whole.png").c_str()); SkPngEncoder::Encode(&g, is.pixmap(), {}); }
+    if (n > 12) std::printf("     %s: wrong within %d,%d %dx%d of %dx%d\n", name.c_str(), at.left(), at.top(), at.width(), at.height(), ir.width(), ir.height());
     return n;
   }
+  int clicks = 1;
+  void twice(SkPoint p) { click(p); clicks = 2; click(p); clicks = 1; }
   void ptr(PointerEvent::Kind k, SkPoint p, int button = 0) {
     PointerEvent e;
-    e.kind = k; e.x = p.x(); e.y = p.y(); e.button = button; e.clicks = 1;
+    e.kind = k; e.x = p.x(); e.y = p.y(); e.button = button; e.clicks = clicks;
     app->pointer(e);
     settle(0.04);
   }
@@ -224,8 +230,6 @@ int main(int argc, char** argv) {
   }
   Rig r(out);
   if (design) r.sharp = 2;
-  ui::WinTab::alwaysOut = design;
-  ui::WinTab::firstHold = 0.3f;  // a new window's pill stays out this long: short here, the checks wait for it
   if (!song.empty()) check(r.app->openSong(song), "the song opens");
   else r.app->newSong(design ? "" : "beat");
   if (!theme.empty()) r.app->frame().prefs.set("look.theme", frame::Json(theme));
@@ -243,32 +247,43 @@ int main(int argc, char** argv) {
       r.settle(0.3);
       r.ptr(PointerEvent::Move, {1, 1});
       r.shot("win-MIXER", M->winRect());
-      {
-        r.ptr(PointerEvent::Move, {2, r.win().size().height() - 2});
-        r.settle(1.0);
-        r.ptr(PointerEvent::Move, {M->winRect().centerX(), M->winRect().top() + 30});
-        r.settle(0.5);
-        check(t->shown01() >= 1, "the Mixer's pill comes out when the pointer is near");
-      }
       const SkRect T = t->winRect(), W = M->winRect();
       std::string bad;
       if (T.right() > W.right() + .5f || T.left() < W.left() - .5f || T.top() < W.top() - .5f) bad += " outside the Mixer;";
-      for (const char* n : {"Show", "Window menu", "Close"}) if (!r.has(t, n)) bad += std::string(" no ") + n + ";";
+      for (const char* n : {"Show", "Window menu", "Close", "Put away", "Full screen"}) if (!r.has(t, n)) bad += std::string(" no ") + n + ";";
       const size_t was = r.win().layers().size();
       r.click(mid(t->gear));
       if (r.win().layers().size() <= was) bad += " the gear opens nothing;";
       r.closeAll();
-      const SkPoint p{T.left() + 14, T.centerY()};  // dragged by its name
+      r.ptr(PointerEvent::Move, mid(t->lights->away));  // the signs in the three buttons
+      r.settle(0.3);
+      check(t->lights->near01(), "the round buttons show their signs while the pointer is over them");
+      r.shot("win-MIXER-signs", M->winRect());
+      r.click(mid(t->lights->full));  // green: all the room between the song tabs and the transport bar
+      r.settle(0.2);
+      const SkRect F = M->winRect();
+      r.shot("win-MIXER-full", F);
+      if (F.width() < M->parent()->winRect().width() - 2 || F.height() < W.height() + 20) bad += " green does not fill the room;";
+      r.click(mid(t->lights->full));
+      r.settle(0.2);
+      if (M->winRect() != W) bad += " green does not bring back its size;";
+      r.click(mid(t->lights->away));
+      r.settle(0.3);
+      if (!M->hidden()) bad += " yellow does not put it away;";
+      r.app->frame().cmds.run("view.mixer");
+      r.settle(0.5);
+      if (M->winRect() != W) bad += " it comes back elsewhere;";
+      const SkPoint p{t->lights->winRect().right() + 14, T.centerY()};  // dragged by its name
       r.ptr(PointerEvent::Move, p);
       r.ptr(PointerEvent::Down, p);
       const float dx = W.left() > 60 ? -40.f : 40.f;
       r.ptr(PointerEvent::Move, {p.x() + dx / 2, p.y() + 12});
       r.ptr(PointerEvent::Move, {p.x() + dx, p.y() + 24});
       r.ptr(PointerEvent::Up, {p.x() + dx, p.y() + 24});
-      if (std::fabs(M->winRect().left() - W.left() - dx) > 1.5f) bad += " a drag does not move it;";
+      if (std::fabs(M->winRect().left() - W.left() - dx) > 1.5f || M->winRect().top() < W.top() + 10) bad += " a drag does not move it;";
       r.click(mid(t->shut));
       r.settle(0.2);
-      if (!M->hidden()) bad += " the X does not close it;";
+      if (!M->hidden()) bad += " red does not close it;";
       check(bad.empty(), "Mixer: " + (bad.empty() ? std::string("tab, its buttons, gear, drag, X") : bad));
     }
   }
@@ -304,78 +319,41 @@ int main(int argc, char** argv) {
     const bool out = !t->inside();
     const SkRect L = l->winRect();
     const SkSize scr = r.win().size();
-    const auto comeNear = [&] { r.ptr(PointerEvent::Move, {l->winRect().centerX(), l->winRect().top() + 4}); r.settle(0.5); };
-    const auto away = [&] {
-      const SkRect q = l->winRect();
-      r.ptr(PointerEvent::Move, {q.centerX() < scr.width() / 2 ? scr.width() - 2 : 2.f, scr.height() - 2});
-      r.settle(1.0);
-    };
     std::string bad;
-    if (out) {  // behind the window while the pointer is away, out when it is near
-      const auto again = [&] {
-        if (!r.win().hasLayer(l))
-          for (View* v : r.win().layers()) if (v->movable && nameOf(v) == n) l = v;
-        return r.win().hasLayer(l) ? ui::winTabOf(l) : nullptr;
-      };
-      // both halves of it, the one above the window's line and the one inside, go and come
-      const auto left = [&](const char* when) {
-        const SkRect q = t->winRect();
-        const int px = r.stale(SkRect::MakeLTRB(q.left(), l->winRect().top() - ui::WinTab::kH, q.right(), l->winRect().top() + ui::WinTab::kHang), std::string("fade-") + when + "-" + file);
-        if (px) bad += " " + std::to_string(px) + " pixels of its place are wrong once it is " + when + ";";
-      };
-      if (again()) away();
-      t = again();
-      if (t && t->shown01() > 0) bad += " it does not hide;";
-      else if (t) left("gone");
-      if (t) comeNear();
-      t = again();
-      if (t && t->shown01() < 1) bad += " it does not come back;";
-      else if (t) left("back");
-    }
     if (!r.win().hasLayer(l)) { check(false, who + "went away by itself"); continue; }
     t = ui::winTabOf(l);  // a window that built itself anew has a new pill
     if (!t) { check(false, who + "its pill is gone after a while"); continue; }
     const SkRect T = t->winRect();
-    if (out) {
-      const bool in = std::fabs(T.centerY() - L.top()) < 1.5f, on = std::fabs(T.bottom() - L.top()) < 1.5f;  // a plug-in's stands on the line
-      if (const std::string u = under(l, t, T); in && !u.empty()) bad += " \"" + u + "\" lies under it;";
-      if (!(in || on) || T.right() > L.right() + .5f || T.top() < 0) bad += " not in the upper line;";
-    } else {
-      const float in = ui::WinTab::kInset;
-      if (std::fabs(T.right() - L.right() + in) > 1 || T.top() < L.top() || T.bottom() > L.top() + 64) bad += " not at the right end;";
-      if (t->lead && !t->lead->hidden()) {
-        const SkRect N = t->lead->winRect();
-        if (std::fabs(N.centerY() - T.centerY()) > 1.5f) bad += " the name and the X are not in line;";
-        if (N.left() > L.left() + 24 || N.left() < L.left() + 4) bad += " the name is not at the left;";
-        if (N.width() < 24 || N.right() > T.left()) bad += " no room for the name;";
-        if (const std::string u = under(l, t, N); !u.empty()) bad += " \"" + u + "\" lies under the name;";
-      }
-      if (!t->gear->hidden() && !design) {
-        away();
-        if (t->gear01() > 0) bad += " the gear does not go;";
-        r.ptr(PointerEvent::Move, {L.centerX(), L.centerY()});
-        r.settle(0.4);
-        if (t->gear01() < 1) bad += " the gear does not come;";
-      }
-      if (const std::string u = under(l, t, T); !u.empty()) bad += " \"" + u + "\" lies under it;";
+    // the three round buttons at the left, the name beside them, the gear at the right, all in one line, always
+    if (!t->lights || t->lights->hidden() || t->shut != t->lights->shut) { check(false, who + "no round buttons"); continue; }
+    const SkRect B = t->lights->winRect();
+    const float line = B.centerY();
+    if (B.left() > L.left() + 24 || B.left() < L.left() + 2 || B.right() > L.right() || B.top() < L.top() || line > L.top() + 64) bad += " the round buttons are not at the top left;";
+    if (const std::string u = under(l, t, B); !u.empty() && !out && u != "Close" && u != "Put away" && u != "Full screen") bad += " \"" + u + "\" lies under the round buttons;";
+    if (t->lead && !t->lead->hidden()) {
+      const SkRect N = t->lead->winRect();
+      if (std::fabs(N.centerY() - line) > 1.5f) bad += " the name is not in line with them;";
+      if (N.left() < B.right() - 1 || N.left() > B.right() + 24) bad += " the name is not beside them;";
+      if (N.width() < 24 || (T.width() > 0 && N.right() > T.left() + .5f)) bad += " no room for the name;";
+      if (const std::string u = under(l, t, N); !u.empty()) bad += " \"" + u + "\" lies under the name;";
     }
+    if (out && (std::fabs(T.top() - L.top()) > 1 || std::fabs(T.height() - ui::WinTab::kBar * l->winScale()) > 1)) bad += " its bar is not at the top;";
+    if (!out && T.width() > 1 && (std::fabs(T.centerY() - line) > 1.5f || std::fabs(T.right() - L.right() + ui::WinTab::kInset) > 1)) bad += " the gear is not in line at the right end;";
+    if (const std::string u = under(l, t, T); T.width() > 1 && !u.empty()) bad += " \"" + u + "\" lies under it;";
     if (T.left() < L.left() - .5f) bad += " wider than the window;";
-    if (t->shut->winRect().right() > L.right() - 3 || t->shut->winRect().left() < L.left()) bad += " its X is cut off;";
-    if (!t->gear->hidden() && t->gear->winRect().right() > t->shut->winRect().left() + .5f) bad += " the gear lies under the X;";
+    if (!t->gear->hidden() && t->gear->winRect().right() > L.right() - 3) bad += " its gear is cut off;";
     // the gear, and a right-click on the name
     const auto tab = [&]() -> ui::WinTab* {  // a window that rebuilt itself has a new pill, or is a new layer of the same name
       if (!r.win().hasLayer(l))
         for (View* v : r.win().layers()) if (v->movable && nameOf(v) == n) l = v;
       return r.win().hasLayer(l) ? ui::winTabOf(l) : nullptr;
     };
-    // one with only its X (Settings) is taken left of the X
     const auto grip = [&] {
       if (View* n = tab()->lead; n && !n->hidden()) return mid(n);
-      const SkRect q = tab()->winRect();
-      return SkPoint{q.left() + (tab()->gear->hidden() ? 3.5f : 14.f), q.top() + ui::WinTab::kH / 2};
+      const SkRect q = tab()->lights->winRect();
+      return SkPoint{q.right() + 14, q.centerY()};
     };
     for (int k = 0; k < 2 && tab(); ++k) {
-      if (out) comeNear();
       if (!tab()) break;
       if (!k && tab()->gear->hidden()) continue;  // no gear: its menu opens on the right-click
       const std::vector<View*> was = r.win().layers();  // by name, not by number: a notice may go away meanwhile
@@ -389,7 +367,6 @@ int main(int argc, char** argv) {
       if (!r.win().hasLayer(l)) { bad += " its menu closed it;"; break; }
     }
     if (tab()) {  // dragged by its name
-      if (out) comeNear();
       const SkRect a = l->winRect();
       const float dx = a.left() > 60 ? -30.f : 30.f;
       const SkPoint p = grip();
@@ -400,6 +377,44 @@ int main(int argc, char** argv) {
       r.ptr(PointerEvent::Up, {p.x() + dx, p.y() + 20});
       const SkRect b = r.win().hasLayer(l) ? l->winRect() : SkRect::MakeEmpty();
       if (std::fabs(b.left() - a.left() - dx) > 1.5f || std::fabs(b.top() - a.top() - 20) > 1.5f) bad += " a drag does not move it;";
+    }
+    if (tab()) {  // yellow folds it to its top where it stands, and opens it again; the changed areas are all painted
+      const SkRect a = l->winRect();
+      const auto wrong = [&](const char* when) {
+        SkRect q = a.makeOutset(20, 20);
+        if (q.intersect(SkRect::MakeSize(scr)))
+          if (const int px = r.stale(q, std::string("fold-") + when + "-" + file); px > 12) bad += " " + std::to_string(px) + " pixels are wrong once it is " + when + ";";
+      };
+      r.click(mid(tab()->lights->away));
+      r.settle(0.4);
+      if (!r.win().hasLayer(l)) bad += " yellow closes it;";
+      else {
+        const SkRect b = l->winRect();
+        if (b.height() > 72 || b.height() < 24 || std::fabs(b.width() - a.width()) > 1 || b.left() != a.left() || b.top() != a.top()) bad += " yellow does not fold it;";
+        r.ptr(PointerEvent::Move, {1, 1});
+        r.settle(0.3);
+        wrong("folded");
+        if (tab()) r.click(mid(tab()->lights->away));
+        r.settle(0.4);
+        if (r.win().hasLayer(l) && l->winRect() != a) bad += " it does not open again as it was;";
+        r.ptr(PointerEvent::Move, {1, 1});
+        r.settle(0.3);
+        wrong("open");
+      }
+    }
+    if (tab() && !tab()->lights->full->hidden()) {  // green: all the room, and back; a double-click on the name does the same
+      const SkRect a = l->winRect(), room = r.win().fillRoom();
+      r.click(mid(tab()->lights->full));
+      r.settle(0.4);
+      if (!tab()) bad += " green closes it;";
+      else {
+        if (std::fabs(l->winRect().width() - room.width()) > 1 || std::fabs(l->winRect().height() - room.height()) > 1) bad += " green does not fill the room;";
+        r.ptr(PointerEvent::Move, {1, 1});
+        r.shot("full-" + file, l->winRect());
+        r.twice(grip());
+        r.settle(0.4);
+        if (!tab() || l->winRect() != a) bad += " a double-click does not bring back its size;";
+      }
     }
     bool popup = false;
     if (tab()) {  // taken by its edge: the few points around the window (a pop-up closes on a press outside instead)
@@ -418,13 +433,12 @@ int main(int argc, char** argv) {
       }
     }
     if (tab()) {
-      if (out) comeNear();
       const bool free = tab() && r.win().viewUnder(mid(tab()->shut), nullptr) == tab()->shut;  // no notice lies over it
       if (tab()) r.click(mid(tab()->shut));
       r.settle(0.1);
       if (r.win().hasLayer(l)) {
-        if (free) bad += " the X does not close it;";
-        else std::printf("--   %sa notice lies over its X\n", who.c_str());
+        if (free) bad += " red does not close it;";
+        else std::printf("--   %sa notice lies over its red button\n", who.c_str());
       }
     }
     if (!bad.empty() && std::getenv("WINTAB_TRACE"))

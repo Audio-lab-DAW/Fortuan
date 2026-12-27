@@ -27,7 +27,7 @@ using namespace fn::ui;
 using MenuItem = fn::ui::MenuItem;
 
 namespace {
-constexpr float kBarH = 30, kHead = 16, kKeys = 44, kTall = 340;
+constexpr float kBarH = 30, kHead = 16, kTall = 340;
 const char* const kNames[12] = {"C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"};
 const double kNone = std::numeric_limits<double>::quiet_NaN();
 double r3(double v) { return std::round(v * 1e3) / 1e3; }
@@ -82,14 +82,13 @@ PitchBar::PitchBar(AppCore& app, ArrangeScreen* s) : fApp(app), fS(s) {
   pill("Join", false, "Joins the picked notes that follow each other", [this] { join(); });
   sep();
   fAbB = pill("A/B", false, "Hear clip without pitch edits", [this] { ab(); });
-  fDoneB = pill("Done ✓", false, "Close the Pitch tool on this clip (Esc)", [this] { close(); });
 }
 
 void PitchBar::paint(SkCanvas* c, const Ctx&) {
   paintPicBar(c, bounds());
 }
 
-void PitchBar::say(const std::string& s) { fApp.ui().notify(s, 0); }
+void PitchBar::say(const std::string& s) { if (!lane) fApp.ui().notify(s, 0); }
 
 // ---------------------------------------------------------------------------------------------- open, close, read the audio
 
@@ -115,7 +114,7 @@ double PitchBar::shift() const {
 }
 float PitchBar::rowH() const {
   const float L = fS->timeline()->frame().height() > 50 ? fS->timeline()->frame().height() : 700;
-  return std::round(std::min(kTall, std::max(fS->view().rowH, L * .8f)) * fS->view().scale / fScale0);
+  return std::round(std::min(kTall, std::max(fS->view().rowH, L * .8f - ArrangeScreen::kEditBars)) * fS->view().scale / fScale0);
 }
 
 bool PitchBar::open(const std::string& id) {
@@ -124,6 +123,21 @@ bool PitchBar::open(const std::string& id) {
   if (!S || !S->findClip(id, t, ci)) return false;
   if (S->tracks[t].clips[ci].midi || S->tracks[t].clips[ci].buf.empty()) { say("Pitch tool works on audio clips"); return false; }
   if (id == fId) return true;
+  if (lane) {
+    fId = id;
+    fTrack = t;
+    fKey.clear();
+    fA.reset();
+    fSel.clear();
+    fN.clear();
+    fFound.clear();
+    fDrag = Drag::None;
+    fP0 = fP1 = 0;
+    fNone = false;
+    fWaits = fS->song()->tempo.span(S->tracks[t].clips[ci].start, S->tracks[t].clips[ci].start + S->tracks[t].clips[ci].len) > 180;
+    sync();
+    return true;
+  }
   if (PianoRoll* R = fS->pianoRoll(); R && R->isOpen() && R->inClip) R->close();  // one editor in a clip at a time
   if (fS->audioBar()) fS->audioBar()->close();
   if (fS->tool == ArrangeScreen::Tool::Warp) fS->setTool(ArrangeScreen::Tool::Pointer);
@@ -144,7 +158,7 @@ bool PitchBar::open(const std::string& id) {
   const float lane = fS->timeline()->frame().height(), top = fS->rowTop(t) - fS->view().y0, h = fS->rowHeight(t);
   if (lane > 50) {
     float dy = 0;
-    if (top + h + kBarH + 12 > lane) dy = top + h + kBarH + 12 - lane;
+    if (top + h + ArrangeScreen::kEditBars + 8 > lane) dy = top + h + ArrangeScreen::kEditBars + 8 - lane;
     if (top - dy < 0) dy = top;
     fS->scrollBy(0, dy);
   }
@@ -164,7 +178,8 @@ void PitchBar::close() {
   fBusy = false;
   ++fJob;
   setHidden(true);
-  fS->rowsChanged();
+  fFound.clear();
+  if (!lane) fS->rowsChanged();
 }
 
 // the song changed: the notes as they are now; another part of the recording or other warp markers: read the audio again
@@ -173,15 +188,16 @@ void PitchBar::sync() {
   int t;
   const song::Clip* c = clip(&t);
   if (!c || c->midi) { close(); return; }
-  if (t != fTrack) { fTrack = t; fS->rowsChanged(); }
+  if (t != fTrack) { fTrack = t; if (!lane) fS->rowsChanged(); }
   const Value v = fS->song()->clipValue(fId), pe = v.get("cd").get("pe");
   std::vector<PeNote> N = peNotes(v);
+  if (lane && !pe.get("f").num()) N = fFound;
   if (N.size() != fN.size()) fSel.clear();
   fN = std::move(N);
   fOn = !(pe.get("on").isBool() && !pe.get("on").boolean());
   const std::string k = c->buf + "|" + std::to_string(c->off) + "|" + std::to_string(c->len) + "|" + std::to_string(fS->song()->bpm) + tempoOf(*c) + "|" +
                         std::to_string(c->warpOn) + "|" + c->warpMode + "|" + (c->warpOn ? fm::json::toText(v.get("warp")) : "");
-  if (k != fKey) { fKey = k; load(!pe.get("f").num(), false); }
+  if (k != fKey) { fKey = k; if (!fWaits) load(!pe.get("f").num(), false); }
   paintBar();
   place();
   redraw();
@@ -196,6 +212,7 @@ void PitchBar::load(bool find, bool again) {
   const double a = std::max(0.0, job.offSec() - .25), b = job.offSec() + job.lenSec() + .25;
   const int n = ++fJob;
   fBusy = true;
+  fNone = fWaits = false;
   background(fApp, [this, path, job, a, b, n, id, find, again]() -> std::function<void()> {
     auto A = std::make_shared<PitchAudio>();
     std::vector<PeNote> found;
@@ -221,7 +238,8 @@ void PitchBar::load(bool find, bool again) {
       fBusy = false;
       fA = A;
       if (!err.empty()) say("Can't read clip's audio: " + err);
-      else if (find && found.empty()) say("No sung or played notes found here (the Pitch tool needs one voice or instrument at a time)");
+      else if (find && found.empty()) { fFound.clear(); fNone = true; say("No sung or played notes found here (the Pitch tool needs one voice or instrument at a time)"); }
+      else if (find && lane && !again) { fFound = found; fP0 = fP1 = 0; }
       else if (find) {
         fS->song()->editClip(id, again ? "Find notes again" : "Find notes", [&](Value& v) { v = peWithFound(v, found); return true; });
         fSel.clear();
@@ -244,7 +262,8 @@ bool PitchBar::geo(Geo& g) const {
   if (!c) return false;
   const ArrView& v = fS->view();
   const float y = fS->rowTop(t) - v.y0;
-  g.body = SkRect::MakeLTRB(float((c->start - v.x0) * v.ppb) + .5f, y + 1.5f + kHead, float((c->start + c->len - v.x0) * v.ppb) - .5f, y + fS->rowHeight(t) - 1.5f);
+  if (lane) { if (!lane(g.body) || g.body.height() < 8) return false; }
+  else g.body = SkRect::MakeLTRB(float((c->start - v.x0) * v.ppb) + .5f, y + 1.5f + kHead, float((c->start + c->len - v.x0) * v.ppb) - .5f, y + fS->rowHeight(t) - 1.5f);
   double lo = fP0, hi = fP1;
   if (hi <= lo) {
     lo = 1e9; hi = -1e9;
@@ -272,7 +291,7 @@ PitchBar::Hit PitchBar::hit(SkPoint p) const {
   const song::Clip* c = clip();
   if (!c || !geo(g)) return h;
   h.t = tOf(*c, p.x());
-  h.key = p.x() < std::max(g.body.left(), 0.f) + kKeys;
+  h.key = p.x() < std::max(g.body.left(), 0.f) + keys();
   const double sh = shift();
   double best = 1e9;
   const bool pen = fMode == Mode::Pen;
@@ -382,7 +401,10 @@ void PitchBar::paintClip(SkCanvas* cv, const Ctx& x) {
     cv->drawPath(w, p);
   }
   if (fBusy || !fA || fA->curve.F <= 0) {
-    if (fBusy) textAt(cv, x, fN.empty() ? "Finding notes…" : "Reading pitch…", vx0 + kKeys + 10, top + 20, 12, 0x99ffffff, false, true);
+    const char* say = fBusy ? (fN.empty() ? "Finding notes…" : "Reading pitch…") : fWaits ? "Click to find notes" : nullptr;
+    if (say) textAt(cv, x, say, vx0 + keys() + 10, lane ? (top + bot) / 2 + 4 : top + 20, 12, th.flat ? th.lab : (SkColor)0x99ffffff, false, true);
+  } else if (lane && fN.empty() && fNone) {
+    textAt(cv, x, "No sung or played notes here", vx0 + keys() + 10, (top + bot) / 2 + 4, 12, th.flat ? th.mut : (SkColor)0x99ffffff);
   } else {
     const al::aj::CpeCurve& A = fA->curve;
     const double sh = shift();
@@ -430,7 +452,7 @@ void PitchBar::paintClip(SkCanvas* cv, const Ctx& x) {
       else if (mine && fDrag == Drag::Pen) s = "Pen · " + pr::noteName((int)std::lround(n.p + n.d + sh)) + (fRub ? " · rubbing out" : "");
       else if (fMode == Mode::Formant) s = "Formant " + fmt("%+.1f", n.fm) + " st";
       else if (fMode == Mode::Gain) s = "Gain " + fmt("%+.1f", n.g) + " dB";
-      const float w = textW(x, s, 11) + 16, tx = std::max(vx0 + kKeys + 2, std::min(xOf(*c, n.at(n.s)), vx1 - w - 2)), ty = std::max(top + 2, ys(n.p + n.d + sh) - rh * 1.05f - 20);
+      const float w = textW(x, s, 11) + 16, tx = std::max(vx0 + keys() + 2, std::min(xOf(*c, n.at(n.s)), vx1 - w - 2)), ty = std::max(top + 2, ys(n.p + n.d + sh) - rh * 1.05f - 20);
       cv->drawRoundRect(SkRect::MakeXYWH(tx, ty, w, 18), ctlCorner(9), ctlCorner(9), fillP(th.flat ? th.tip : 0xe0080a12));
       textAt(cv, x, s, tx + 7, ty + 12.5f, 11, 0xffffffff, false, true);
     }
@@ -443,12 +465,12 @@ void PitchBar::paintClip(SkCanvas* cv, const Ctx& x) {
     cv->drawRect(q, fillP(0x14ffffff));
     cv->drawRect(q, p);
   }
-  if (vx1 - vx0 > kKeys + 20) {  // the keys
-    cv->drawRect(SkRect::MakeXYWH(vx0, top, kKeys, bot - top), fillP(th.flat ? th.panel : 0xdb0d0f15));
+  if (vx1 - vx0 > keys() + 20) {  // the keys
+    cv->drawRect(SkRect::MakeXYWH(vx0, top, keys(), bot - top), fillP(th.flat ? th.panel : 0xdb0d0f15));
     for (int m = m0; m <= m1; ++m) {
       const float y = ys(m + .5), h = std::max(1.f, rh - 1);
       cv->drawRect(SkRect::MakeXYWH(vx0 + 2, y, black(m) ? 9 : 14, h), fillP(th.flat ? (black(m) ? th.well : th.ink) : black(m) ? 0xff15171d : 0xffe9ebf0));
-      if (rh >= 9) textAt(cv, x, pr::noteName(m), vx0 + 18, y + h / 2 + 3.5f, 9.5f, ((m % 12) + 12) % 12 == K.root ? col : 0x80ffffff);
+      if (!lane && rh >= 9) textAt(cv, x, pr::noteName(m), vx0 + 18, y + h / 2 + 3.5f, 9.5f, ((m % 12) + 12) % 12 == K.root ? col : 0x80ffffff);
     }
   }
   cv->restore();
@@ -482,6 +504,7 @@ bool PitchBar::press(int phase, SkPoint p, uint32_t mods, int clicks) {
   if (!c || !geo(g)) return false;
   if (phase == 0) {
     if (!g.body.contains(p.x(), p.y())) return false;
+    if (fWaits && !fBusy) { load(!fS->song()->clipValue(fId).get("cd").get("pe").get("f").num(), false); paintBar(); redraw(); return true; }
     if (fBusy || !fA) return true;
     const Hit h = hit(p);
     if (h.key) return true;
@@ -638,12 +661,14 @@ bool PitchBar::escape() {
 // ---------------------------------------------------------------------------------------------- commands
 
 void PitchBar::commit(const char* label) {
-  fS->song()->editClip(fId, label, [&](Value& v) { v = peWithNotes(v, fN); return true; });
+  // the lane's notes come into the song with the first change of one of them
+  fS->song()->editClip(fId, label, [&](Value& v) { v = peWithNotes(v.get("cd").get("pe").get("f").num() ? v : peWithFound(v, {}), fN); return true; });
   fS->edited(false);
   sync();
 }
 void PitchBar::setPe(const char* label, const std::function<Value(const Value&)>& f) {
   fS->song()->editClip(fId, label, [&](Value& v) {
+    if (!v.get("cd").get("pe").get("f").num()) v = peWithFound(v, fN);
     const Value cd = v.get("cd");
     v = fm::objWith(v, fm::key("cd"), fm::objWith(cd, fm::key("pe"), f(cd.get("pe"))));
     return true;
@@ -821,10 +846,11 @@ void PitchBar::paintBar() {
   const Key K = key();
   const std::vector<int> L = targets();
   const bool wait = fBusy || fN.empty();
-  for (PicPill* b : fPills) b->setHidden(wait && b != fDoneB);
+
+  for (PicPill* b : fPills) b->setHidden(wait);
   for (PicSep* s : fSeps) s->setHidden(wait);
   fWait->setHidden(!wait);
-  fWait->setText(fBusy ? "Finding notes…" : "No notes found");
+  fWait->setText(fBusy ? "Finding notes…" : fWaits ? "Click in the pitch lane to find notes" : "No notes found");
   fSnapB->setText(std::string("Snap: ") + kNames[K.root] + " " + K.scale);
   fVibB->setText("Vibrato " + std::to_string(L.empty() ? 100 : (int)std::lround(fN[(size_t)L[0]].vb * 100)) + "%");
   fPitchB->setOn(fMode == Mode::Pitch);
@@ -841,14 +867,15 @@ void PitchBar::place() {
   Geo g;
   if (fId.empty() || !geo(g)) return;
   const SkRect ar = fS->winRect(), tl = fS->timeline()->winRect();
-  const bool seen = g.body.right() > 8 && g.body.left() < tl.width() - 8 && g.body.bottom() > 0 && g.body.top() < tl.height();
+  const bool seen = (!lane || fS->lanesTools == 2) && g.body.right() > 8 && g.body.left() < tl.width() - 8 && g.body.bottom() > 0 && g.body.top() < tl.height();
   if (hidden() == seen) setHidden(!seen);
   if (!seen) return;
   const bool wait = !fWait->hidden();
   const float W = picBarWidth(fPills, wait ? 0 : (int)fSeps.size()) + (wait ? fWait->measure(1e4f, false, 1e4f, false).width() + 8 : 0);
   const float cx = (std::max(g.body.left(), 0.f) + std::min(g.body.right(), tl.width())) / 2;
-  float T = g.body.bottom() + 6;
-  if (T > tl.height() - 38) T = std::max(4.f, g.body.top() + 4);
+  int t = 0;
+  clip(&t);
+  const float r0 = fS->rowTop(t) - fS->view().y0, T = fS->editBarTop(r0, r0 + fS->rowHeight(t), 1);
   YGNodeStyleSetPosition(node(), YGEdgeLeft, tl.left() - ar.left() + std::clamp(cx - W / 2, 4.f, std::max(4.f, tl.width() - W - 4)));
   YGNodeStyleSetPosition(node(), YGEdgeTop, tl.top() - ar.top() + T);
   width(W);

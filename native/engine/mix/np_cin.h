@@ -46,9 +46,7 @@ struct CountIn {
     std::atomic<uint64_t> fired{0}, missed{0}, sets{0}, taken{0};
     CinSet* pending = nullptr;   // the command thread only: sent by 'cin', not yet taken by a 'play'
     // the device's thread only
-    CinSet* cur = nullptr; size_t idx = 0;
-    static const int TN = 64; int tn = 0; int ti[TN]; uint8_t tl[TN];
-    struct V { const float* p = nullptr; int n = 0, k = 0; }; V v[4];
+    CinSet* cur = nullptr; size_t idx = 0; int lead = 0; al::pw::ClickVoices v;
 
     // command thread: 'cin'
     void put(CinSet* s) { delete pending; pending = s; if (s) sets++; }
@@ -60,30 +58,17 @@ struct CountIn {
         delete old.exchange(nullptr); delete next.exchange(s);
     }
     // device thread, once per callback (before the per-sample calls)
-    void begin() {
-        tn = 0;
-        if (CinSet* nx = next.exchange(nullptr)) { CinSet* o = old.exchange(cur); (void)o; cur = nx; idx = 0; for (V& x : v) x.p = nullptr; }   // o is null: 'play' cleared it first (nothing freed here)
+    void begin(int songLead) {
+        lead = songLead;
+        if (CinSet* nx = next.exchange(nullptr)) { CinSet* o = old.exchange(cur); (void)o; cur = nx; idx = 0; v = {}; }   // o is null: 'play' cleared it first (nothing freed here)
     }
     // device thread: sample i of this callback is in the head start, w frames before the song's first sound
     inline void at(int i, long long w) {
         const CinSet* c = cur; if (!c) return;
-        while (idx < c->fr.size() && c->fr[idx] >= w) { if (c->fr[idx] == w && tn < TN) { ti[tn] = i; tl[tn] = c->lv[idx]; tn++; } idx++; }
+        while (idx < c->fr.size() && c->fr[idx] >= w) { if (c->fr[idx] == w) v.put(c->lv[idx], i + lead); idx++; }
     }
     // device thread: after the meters' samples and the listening stage
-    void mix(float* L, float* R, int frames) {
-        bool any = tn > 0; for (const V& x : v) any = any || x.p; if (!any || !cur) return;
-        const float g = cur->gain; int t = 0;
-        for (int i = 0; i < frames; i++) {
-            while (t < tn && ti[t] == i) {
-                const std::vector<float>& s = cur->s[al::pw::clickSlot(tl[t])];
-                if (!s.empty()) { int w = 0; for (int k = 0; k < 4; k++) { if (!v[k].p) { w = k; break; } if (v[k].k > v[w].k) w = k; }
-                                  v[w].p = s.data(); v[w].n = (int)s.size(); v[w].k = 0; fired++; }
-                t++;
-            }
-            float x = 0; for (V& q : v) if (q.p) { x += q.p[q.k]; if (++q.k >= q.n) q.p = nullptr; }
-            if (x != 0.f) { x *= g; L[i] = std::max(-1.f, std::min(1.f, L[i] + x)); R[i] = std::max(-1.f, std::min(1.f, R[i] + x)); }
-        }
-    }
+    void mix(float* L, float* R, int frames, bool rolling) { if (!rolling) v.drop(); if (cur) fired += (uint64_t)v.mix(cur->s, cur->gain, L, R, frames); }
 };
 
 } }

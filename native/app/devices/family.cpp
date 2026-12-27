@@ -31,7 +31,7 @@ const std::vector<DeviceFamily>& families() {
       {"Echo", false, {
           {"delay", "Clean", "Repeats that stay as they are"},
           {"tdelay", "Tape", "Repeats that wobble and wear like tape"},
-          {"etape", "Machines", "Seven tape and analogue echo machines with their own character"},
+          {"etape", "Machines", "Sixteen tape and analogue echo machines, each with its own character"},
           {"bdelay", "Bouncing", "Repeats that come closer and closer together, like a bouncing ball"}}},
       {"Reverb", false, {
           {"reverb", "Room", "Simple room"},

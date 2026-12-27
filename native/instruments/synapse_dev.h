@@ -15,14 +15,18 @@
 // pointer from a pool kept for the device's life; the audio thread never allocates, locks or touches a file. The network runs on the audio thread: measured cost
 // (docs/synapse-engine.md) is a few % of one core for the standard model, so the plan's separate inference thread is not
 // needed (it would only add a buffer of delay). 1 s of silence in (and quiet out): the stream stops, cost about zero; it
-// wakes on the first non-zero sample. At rates other than 48 kHz the input is resampled linearly to 48 kHz and back.
+// wakes on the first non-zero sample. After 2 s of silence it fades out even if the network hums on, and a constant offset it
+// makes is taken away (5 Hz). At rates other than 48 kHz the sound goes to 48 kHz and back through a 32-tap sinc.
 #pragma once
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstring>
 #include <string>
 #include <vector>
 #include "synapse_nn.h"
+#include "../dsp/al_sincread.h"
+#include "../engine/core/kglide.h"
 
 namespace al {
 namespace snps {
@@ -36,12 +40,13 @@ public:
     ~Device() { for (Slot* s : pool_) delete s; }
     // ---- control side ----
     void prepare(double sr) {
-        sr_ = sr > 0 ? sr : 48000; step_ = 48000.0 / sr_;
-        L_ = (int)std::ceil(kLatency / step_) + (step_ == 1.0 ? 0 : 2);
+        sr_ = sr > 0 ? sr : 48000; step_ = 48000.0 / sr_; for (KGlide* g : {&inG_, &levelG_, &mixG_}) g->rate(sr_);
+        L_ = latencyAt(sr_); lowR_ = 1 - 2 * 3.141592653589793 * 5 / sr_;
+        if (step_ != 1.0) { dsp::sincBank(); for (auto* r : {&hostRing_, &netRing_}) r->assign((size_t)kRing, 0.f); }
         if (dry_.size() != (size_t)kDry) dry_.assign((size_t)kDry, 0.f);
         stop();
     }
-    static int latencyAt(double sr) { const double st = 48000.0 / (sr > 0 ? sr : 48000); return (int)std::ceil(kLatency / st) + (st == 1.0 ? 0 : 2); }
+    static int latencyAt(double sr) { const double st = 48000.0 / (sr > 0 ? sr : 48000); return st == 1.0 ? kLatency : (int)std::ceil((kLatency + kSinc) / st) + kSinc; }
     int latency() const { return L_; }
     // name: a built-in id, a path, or an id under AL_SYNAPSE_DIR; "none" = no model (silence at Mix 100 %). Control side: the
     // model and its stream are made here (once per name and device) and kept in the pool for the device's life.
@@ -72,7 +77,7 @@ public:
         if (s == 0) return 0;
         seq = s; for (int k = 0; k < kDrN; k++) o[k] = drV_[k]; return kDrN;
     }
-    void stop() { on_ = false; zeroRun_ = 0; quiet_ = 0; outPos_ = kR; gateG_ = 0; env_ = 0; lastY_ = prevY_ = 0; rsPrev_ = 0; rsPos_ = 0; repAt_ = 0;
+    void stop() { on_ = false; zeroRun_ = 0; quiet_ = 0; outPos_ = kR; gateG_ = 0; env_ = 0; repAt_ = 0; clean();
         if (!dry_.empty()) std::memset(dry_.data(), 0, sizeof(float) * dry_.size()); }
 
     // ---- audio thread: x in, y out (may be the same array), n samples ----
@@ -82,28 +87,30 @@ public:
         { bool sil = true; for (int i = 0; i < n && sil; i++) sil = std::fabs(x[i]) < 1e-6f; if (sil) zeroRun_ += n; else zeroRun_ = 0; }
         Stream* S = cur_ ? &cur_->s : nullptr;
         const bool ready = S && S->M;
-        const double gin = dbg(par_.in), lv = dbg(par_.level), m = par_.mix;
+        const double ginT = dbg(par_.in), lvT = dbg(par_.level), mT = par_.mix;
         Controls k; for (int j = 0; j < 4; j++) k.shape[j] = (float)par_.s[j]; k.width = (float)par_.width; k.noise = (float)dbg(par_.noise);
         const double gate = par_.gate <= -99.9 ? 0.0 : dbg(par_.gate);
         double eIn = 0, eOut = 0;
         for (int i = 0; i < n; i++) {
-            const float raw = x[i];
+            const float raw = x[i]; const double gin = inG_.step(ginT), lv = levelG_.step(lvT), m = mixG_.step(mT);
             dry_[inCnt_ & (kDry - 1)] = raw; inCnt_++;
             const long long d = inCnt_ - 1 - L_; const float dry = d >= 0 ? dry_[d & (kDry - 1)] : 0.f;
             float v = 0.f;
             if (!on_ && ready && raw != 0.f) {   // wake on the first sound: the stream starts at this sample
-                on_ = true; S->reset(); rsPos_ = 0; rsPrev_ = 0; outPos_ = kR; gateG_ = 0; env_ = 0; quiet_ = 0; lastY_ = prevY_ = 0; }
+                on_ = true; S->reset(); outPos_ = kR; gateG_ = 0; env_ = 0; quiet_ = 0; clean(); }
             if (on_) {
                 const float xin = (float)(raw * gin); eIn += (double)xin * xin;
                 if (step_ == 1.0) v = tick(*S, xin, k, gate);
-                else {   // linear resampling to 48 kHz and back: the model's clock runs step_ samples per host sample
-                    rsPos_ += step_; float last = lastY_;
-                    while (rsPos_ >= 1.0) { rsPos_ -= 1.0; const double f = 1.0 - rsPos_ / step_;
-                        const float xi = (float)(rsPrev_ + (xin - rsPrev_) * std::min(1.0, std::max(0.0, f)));
-                        prevY_ = last; last = tick(*S, xi, k, gate); }
-                    lastY_ = last; rsPrev_ = xin;
-                    v = (float)(prevY_ + (last - prevY_) * (1.0 - rsPos_ / step_));
+                else {   // to 48 kHz and back: the network runs step_ frames in a frame of the song
+                    const dsp::SincBank& sinc = dsp::sincBank(); constexpr int M = kRing - 1;
+                    hostRing_[(size_t)(host_ & M)] = xin;
+                    for (; net_ <= (host_ - kSinc) * step_; net_++)
+                        netRing_[(size_t)(net_ & M)] = tick(*S, (float)dsp::sincRead(sinc, [&](long j) { return j < 0 ? 0.f : hostRing_[(size_t)(j & M)]; }, net_ / step_, 1 / step_), k, gate);
+                    v = (float)dsp::sincRead(sinc, [&](long j) { return j < 0 ? 0.f : netRing_[(size_t)(j & M)]; }, (host_ - L_) * step_ + kLatency, step_);
+                    host_++;
                 }
+                const double low = v - lowX_ + lowR_ * lowY_; lowX_ = v; lowY_ = low; v = (float)low;
+                if (zeroRun_ > (long long)(2 * sr_)) { rest_ = std::max(0.0, rest_ - 20 / sr_); v *= (float)rest_; } else rest_ = 1;
                 eOut += (double)v * v;
             }
             const float o = (float)(v * lv * m + dry * (1 - m)); y[i] = std::isfinite(o) ? o : 0.f;
@@ -117,6 +124,8 @@ public:
     }
 
 private:
+    static constexpr int kRing = 1024, kSinc = 17;   // the sinc reads 16 frames ahead
+    void clean() { host_ = net_ = 0; lowX_ = lowY_ = 0; rest_ = 1; std::fill(hostRing_.begin(), hostRing_.end(), 0.f); std::fill(netRing_.begin(), netRing_.end(), 0.f); }
     struct Slot { std::string name, err; std::shared_ptr<const Model> m; Stream s; };
     Slot* find(const std::string& name) const { for (Slot* s : pool_) if (s->name == name) return s; return nullptr; }
     void use(Slot* s) {
@@ -150,13 +159,13 @@ private:
         drSeq_.fetch_add(1, std::memory_order_release);
     }
 
-    Par par_;
+    Par par_; KGlide inG_, levelG_, mixG_;   // Input, Level and Mix glide: a dial or its automation comes once every 128 frames
     bool on_ = false;
     std::string err_; int status_ = 0, L_ = kLatency, outPos_ = kR;
     std::vector<Slot*> pool_; Slot* cur_ = nullptr; std::atomic<Slot*> next_{nullptr};   // pool_: control side; cur_: the audio thread's
     std::vector<float> dry_; long long inCnt_ = 0, zeroRun_ = 0, quiet_ = 0;
-    double sr_ = 48000, step_ = 1, rsPos_ = 0, gateG_ = 0, env_ = 0, lastIn_ = 0, lastOut_ = 0, repAt_ = 0;
-    float rsPrev_ = 0, lastY_ = 0, prevY_ = 0;
+    double sr_ = 48000, step_ = 1, lowR_ = .999, lowX_ = 0, lowY_ = 0, rest_ = 1, gateG_ = 0, env_ = 0, lastIn_ = 0, lastOut_ = 0, repAt_ = 0;
+    std::vector<float> hostRing_, netRing_; long long host_ = 0, net_ = 0;   // other rates than 48 kHz: the last frames of both clocks
     float drV_[kDrN] = {}; std::atomic<uint32_t> drSeq_{0};
 };
 

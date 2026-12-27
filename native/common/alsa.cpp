@@ -23,6 +23,7 @@
 #include "coreaudio.h"
 #include "json.h"
 #include "nulldevice.h"
+#include "web_in.h"
 #include "../engine/sample_convert.h"
 #include <algorithm>
 #include <cerrno>
@@ -30,6 +31,7 @@
 #include <cmath>
 #include <condition_variable>
 #include <csignal>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <future>
@@ -550,6 +552,17 @@ int config(Pcm& p, const Dev& d, bool capture, bool exact) {
     snd_pcm_sw_params_free(sp);
     return e < 0 ? e : snd_pcm_prepare(p.h);
 }
+// Fortuan OS: a card chosen by itself goes through the system's own way to it, with its equalizer, volume and Dim
+// (tools/own-system/system/usr/lib/fortuan-system/sound). "" = there is none, straight to the card
+std::string outName(const std::string& uid) {
+    char id[64]; int dev = 0; snd_config_t* c = nullptr;
+    if (!getenv("FORTUAN_SYSTEM") || sscanf(uid.c_str(), "hw:CARD=%63[^,],DEV=%d", id, &dev) != 2) return "";
+    for (int first : {2 * std::max(0, outPair().load(std::memory_order_relaxed)) + 1, 1}) {   // a pair the card does not have plays on 1 and 2
+        const std::string n = std::string("fortuan_") + id + "_" + std::to_string(dev) + "_" + std::to_string(first);
+        if (snd_config_search(snd_config, ("pcm." + n).c_str(), &c) >= 0) return n;
+    }
+    return "";
+}
 bool openPcm(uint32_t dev, bool capture, Pcm& p, std::string& err) {
     Dev d;
     if (dev == kComputerAudioDevice) {   // what the computer plays: the sound server's own copy of its output
@@ -567,6 +580,13 @@ bool openPcm(uint32_t dev, bool capture, Pcm& p, std::string& err) {
     }
     { std::lock_guard<std::mutex> g(gLock); Dev* x = find(dev); if (!x) { err = "no such device"; return false; } d = *x; }
     if (!(capture ? d.inCh : d.outCh)) { err = capture ? "this device has no inputs" : "this device has no outputs"; return false; }
+    if (!capture) { std::unique_lock<std::mutex> g(gLock); snd_config_update(); const std::string n = outName(d.uid); g.unlock();
+        if (!n.empty() && snd_pcm_open(&p.h, n.c_str(), SND_PCM_STREAM_PLAYBACK, SND_PCM_NONBLOCK) >= 0) {
+            Dev two = d; two.outCh = 2; two.fmts = {0};
+            if (config(p, two, false, false) >= 0) return true;
+            snd_pcm_close(p.h); p.h = nullptr;
+        }
+    }
     int e = -EBUSY;   // a sound server gives an idle card back a moment after it was asked
     for (int i = 0; i < 10 && e == -EBUSY; i++) { if (i) std::this_thread::sleep_for(std::chrono::milliseconds(50)); e = snd_pcm_open(&p.h, d.uid.c_str(), capture ? SND_PCM_STREAM_CAPTURE : SND_PCM_STREAM_PLAYBACK, SND_PCM_NONBLOCK); }
     if (e >= 0) e = config(p, d, capture, !d.shared());
@@ -628,6 +648,7 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
             if (room < 0) { if (recover((int)room)) continue; lost(dev); break; }
             const auto t0 = std::chrono::steady_clock::now();
             fn(user, ch, 2, (int)n);
+            WebIn::get().mix(ch, (int)n, p.rate);   // Fortuan OS: the video beside the song
             const uint64_t ns = (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count();
             callbacks++; framesTotal += n; sumNs += ns;
             if (ns > worstNs.load()) worstNs = ns;
@@ -637,7 +658,12 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
             std::fill(buf.begin(), buf.end(), (uint8_t)0);
             dth.s = ditherState;
             const int c0 = outFirst(p.ch);
-            for (int k = 0; k < std::min(2, p.ch); k++) writeChannel(ch[k], (int)n, buf.data() + (size_t)(c0 + k) * p.f.bytes, (int)frame, sf, !p.f.isFloat && p.f.bits <= 16 && dither16 ? &dth : nullptr);
+            const ChannelFn ef = each.load(std::memory_order_relaxed);   // every output its own sound (speaker setups)
+            for (int k = 0; k < p.ch; k++) {
+                const float* src = ef ? ef(user, k, p.ch, (int)n) : nullptr;
+                if (!src && k >= c0 && k < c0 + std::min(2, p.ch)) src = ch[k - c0];
+                if (src) writeChannel(src, (int)n, buf.data() + (size_t)k * p.f.bytes, (int)frame, sf, !p.f.isFloat && p.f.bits <= 16 && dither16 ? &dth : nullptr);
+            }
             ditherState = dth.s;
             bool ok = true;
             for (size_t done = 0; ok && done < n && r.run.load();) {

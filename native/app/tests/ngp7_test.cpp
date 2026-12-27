@@ -132,6 +132,25 @@ int main(int argc, char** argv) {
     check(y.size() == 6, "on the second pass the !first note plays");
     Value half = parse("[{\"s\":0,\"l\":1,\"p\":60,\"ch\":0.5},{\"s\":1,\"l\":1,\"p\":61,\"ch\":0.5},{\"s\":2,\"l\":1,\"p\":62,\"ch\":0.5},{\"s\":3,\"l\":1,\"p\":63,\"ch\":0.5},"
                        "{\"s\":4,\"l\":1,\"p\":64,\"ch\":0.5},{\"s\":5,\"l\":1,\"p\":65,\"ch\":0.5},{\"s\":6,\"l\":1,\"p\":66,\"ch\":0.5},{\"s\":7,\"l\":1,\"p\":67,\"ch\":0.5}]");
+    {   // what the engine gets: every note with its chance and its dice; the dice and the round give the scene's own roll (tools/native-lab/nb_connect_check.py asks the engine)
+      const Value open = fm::scene::chanceNotes("c1", half, 7, fm::scene::kOpen);
+      bool same = open.size() == 8, differ = false; std::string first;
+      for (int round = 0; round < 6; ++round) {
+        const Value want = fm::scene::chanceNotes("c1", half, 7, round); std::string a, b;
+        for (size_t i = 0; i < want.size(); ++i) a += std::to_string((int)want.at(i).get("p").num()) + " ";
+        for (size_t i = 0; i < open.size(); ++i)
+          if (fm::scene::chanceMix((uint32_t)open.at(i).get("cr").num(), round) / 4294967296.0 < open.at(i).get("ch").num()) b += std::to_string((int)open.at(i).get("p").num()) + " ";
+        same = same && a == b;
+        if (round) differ = differ || a != first; else first = a;
+      }
+      check(same && differ, "chance: every round of a loop rolls anew, and the scene leaves the roll to the engine");
+    }
+    {   // where a Volume Shaper that follows this track starts: the repeats of a ratchet too, and the notes with Chance or "Plays on" say so
+      fm::ObjBuilder c, t; c.set(fm::key("id"), Value::str("c1")); c.set(fm::key("start"), Value::num(4)); c.set(fm::key("len"), Value::num(4)); c.set(fm::key("notes"), notes);
+      t.set(fm::key("clips"), fm::makeArr({c.build()}));
+      std::string got; for (auto& n : fm::scene::noteStartsOf(t.build(), -1, 7)) got += fm::json::toText(Value::num(n.beat)) + (n.luck.isNull() ? " " : "? ");
+      check(got == "4? 5 5.25 5.5 5.75 6? 7 ", "a Volume Shaper starts on the notes that sound: " + got);
+    }
     size_t n1 = fm::scene::chanceNotes("c1", half, 7, 0).size(), n2 = fm::scene::chanceNotes("c1", half, 7, 0).size();
     check(n1 == n2 && n1 > 0 && n1 < 8, "chance 50 %: the same roll each time, some notes play (" + std::to_string(n1) + " of 8)");
     auto sw = rest::rangeShape("swell", 0, 8, 0.5, 0.5);
@@ -220,15 +239,19 @@ int main(int argc, char** argv) {
   // ---- Quality for the whole song: one undo step
   const size_t u0 = S->history().undoSteps().size();
   R.run("sq.cleanAll");
-  int clean = 0, devs = 0;
-  for (int t = 0; t < (int)S->tracks.size(); ++t) {
-    Value F = S->trackValue(t).get("fx");
-    for (size_t i = 0; i < F.size(); ++i) { ++devs; clean += F.at(i).get("q").isStr() && std::string(F.at(i).get("q").str()) == "clean"; }
-  }
-  check(devs > 0 && clean == devs && std::string(S->value().get("sq").str()) == "clean" && S->history().undoSteps().size() == u0 + 1,
-        "High quality everywhere: " + std::to_string(clean) + " of " + std::to_string(devs) + " effects, one undo step");
+  auto quality = [&] {   // how many effects of the scene are told to play at their best, the Master's too, and how many there are
+    const Value sc = fm::scene::Builder(S->value(), {}).build(), N = sc.get("nodes");
+    int clean = 0, devs = 0;
+    auto count = [&](const Value& F) { for (size_t i = 0; i < F.size(); ++i) { ++devs; clean += F.at(i).get("p").get("_sq").str() == "clean"; } };
+    for (size_t n = 0; n < N.size(); ++n) count(N.at(n).get("fx"));
+    count(sc.get("masterFx"));
+    return std::pair<int, int>(clean, devs);
+  };
+  const auto q1 = quality();
+  check(q1.second > 0 && q1.first == q1.second && S->value().get("sq").str() == "clean" && S->history().undoSteps().size() == u0 + 1,
+        "High quality everywhere: " + std::to_string(q1.first) + " of " + std::to_string(q1.second) + " effects, one undo step");
   A->undo();
-  check(!S->trackValue(0).get("fx").at(0).get("q").isStr() || S->value().get("sq").isNull(), "one undo puts it back");
+  check(quality().first == 0 && S->value().get("sq").isNull(), "one undo puts it back");
 
   // ---- timing nudge
   int at = -1;
@@ -375,14 +398,6 @@ int main(int argc, char** argv) {
   settle(0.2);
   check(S->tracks[midiT].clips.size() == clips0 + 1, "Record to arrangement: what the launcher played became a clip at the stop");
   R.run("ses.record");
-
-  // ---- MIDI clip bounced onto audio
-  A->select({midi}, false);
-  A->selectTrack(midiT);  // an instrument track: the audio goes on a new track
-  const size_t nt2 = S->tracks.size();
-  R.run("clip.dropToAudio");
-  for (int i = 0; i < 10; ++i) settle(0.05);
-  check(S->tracks.size() == nt2 + 1 && S->tracks.back().kind == "audio", "a MIDI clip bounced to a new audio track");
 
   // ---- the CPU window and stems by group
   R.run("view.cpuPer");

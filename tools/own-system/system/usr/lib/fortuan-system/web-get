@@ -1,0 +1,44 @@
+#!/bin/bash
+# Fetches Firefox from Mozilla into the home folder: the first press of the Web button does this (web open), and the web itself
+# looks once a day if there is a newer one, which the next start then takes. The image holds no Firefox: Mozilla lets only an
+# unchanged one be passed on, and ours has another first page and another look (docs/native-ui/own-system-web.md).
+# What is fetched is checked down the whole way: Mozilla's key by its fingerprint, the list by that key, the package by the
+# list. Nothing of the package is run while it is unpacked.
+#   web-get say     writes how far it is, or why not, into the web's state file, where Fortuan reads it
+set -uo pipefail
+AT=${FORTUAN_FIREFOX_AT:-https://packages.mozilla.org/apt}
+KEY=35BAA0B33E9EB396F59CA838C0BA5CE6DC6315A3   # support.mozilla.org, "Install Firefox on Linux"
+F=$HOME/.local/share/fortuan-firefox; D=${XDG_RUNTIME_DIR:?}/fortuan-web; SAY=${1:-}
+mkdir -p "$F" "$D"; exec 9> "$F/lock"; flock -n 9 || exit 0   # the other one is at it
+say() { [ -z "$SAY" ] || { echo "$1" > "$D/state.new"; mv "$D/state.new" "$D/state"; }; }
+no() { echo "$1" >&2; say "failed $1"; exit 1; }
+rm -rf "$F"/new.*; T=$(mktemp -d "$F/new.XXXXXX") || no 'The disk is full'; trap 'rm -rf "$T"' EXIT
+export GNUPGHOME=$T/gpg; mkdir -m700 "$GNUPGHOME"
+get() { curl -fsSL --proto '=https,file' --retry 3 --connect-timeout 20 --max-time "${3:-60}" "$1" -o "$2"; }
+say 'get 0'
+# no network yet: is there a cable?
+get "$AT/repo-signing-key.gpg" "$T/key" || { sudo -n /usr/lib/fortuan-system/share net > /dev/null 2>&1; get "$AT/repo-signing-key.gpg" "$T/key"; } || no 'No connection. Is Wi-Fi on?'
+gpg --quiet --batch --no-autostart --import "$T/key" 2> /dev/null
+[ "$(gpg --batch --no-autostart --with-colons --fingerprint | awk -F: '$1 == "fpr" { print $10; exit }')" = $KEY ] || no 'This did not come from Mozilla, so it was thrown away'
+gpg --batch --no-autostart --export $KEY > "$T/ring"
+get "$AT/dists/mozilla/InRelease" "$T/InRelease" || no 'The connection was lost. Try again'
+gpgv --quiet --keyring "$T/ring" --output "$T/Release" "$T/InRelease" 2> /dev/null || no 'This did not come from Mozilla, so it was thrown away'
+sum=$(awk '/^SHA256:/ { on = 1; next } /^[^ ]/ { on = 0 } on && $3 == "main/binary-amd64/Packages" { print $1 }' "$T/Release")
+get "$AT/dists/mozilla/main/binary-amd64/Packages" "$T/Packages" 120 || no 'The connection was lost. Try again'
+echo "$sum  $T/Packages" | sha256sum -c --quiet - > /dev/null 2>&1 || no 'The list came through damaged. Try again'
+awk -v RS= '$0 ~ /(^|\n)Package: firefox\n/ { print; print "" }' "$T/Packages" | awk '/^Version:/ { v = $2 } /^Filename:/ { f = $2 } /^SHA256:/ { s = $2 } /^Size:/ { z = $2 }
+  /^$/ { if (v && f && s && z) print v, f, s, z; v = f = s = z = "" }' | sort -V | tail -1 > "$T/newest"
+read -r version file sha size < "$T/newest" || no 'Mozilla has no Firefox for this computer now'
+have=$(cat "$F/next/fortuan-version" 2>/dev/null || cat "$F/now/fortuan-version" 2>/dev/null)
+[ -z "$have" ] || dpkg --compare-versions "$version" gt "$have" || { touch "$F/looked"; exit 0; }   # never back to an older one
+[ "$(df --output=avail -B1 "$F" | tail -1)" -gt $((size * 5)) ] || no 'The disk is full'
+get "$AT/$file" "$T/deb" 3600 & at=$!
+while kill -0 $at 2> /dev/null; do sleep 1; say "get $(( $(stat -c %s "$T/deb" 2>/dev/null || echo 0) * 95 / size ))"; done
+wait $at || no 'The connection was lost. Try again'
+echo "$sha  $T/deb" | sha256sum -c --quiet - > /dev/null 2>&1 || no 'Firefox came through damaged. Try again'
+dpkg-deb -x "$T/deb" "$T/in" && [ -x "$T/in/usr/lib/firefox/firefox" ] || no 'Firefox could not be unpacked'
+echo "$version" > "$T/in/usr/lib/firefox/fortuan-version"
+sync -f "$T/in"
+rm -rf "$F/next"; mv "$T/in/usr/lib/firefox" "$F/next"; touch "$F/looked"
+say 'get 100'
+echo "Firefox $version"

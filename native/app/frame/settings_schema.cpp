@@ -1,8 +1,10 @@
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 #include "frame/settings.h"
 #include "core/live_parts.h"
+#include "core/pointers.h"
 #include "core/ui/glass_windows.h"
 
 namespace fn::frame {
@@ -34,6 +36,17 @@ R X(std::string id, std::string label, std::string def, std::string hint = "") {
 R A(std::string cmd, std::string label, std::string hint = "", std::string button = "", std::string kw = "") {
   R r; r.kind = R::Action; if (!button.empty()) r.options = {std::move(button)}; r.id = std::move(cmd); r.label = std::move(label); r.hint = std::move(hint); r.keywords = std::move(kw);
   return r;
+}
+std::vector<std::string> toolColours() {
+  std::vector<std::string> v = {"own|Own colours", "white|White", "black|Black"};
+  if (const char* on = std::getenv("FORTUAN_SYSTEM"); on && *on) v.push_back("pointer|As pointer");
+  return v;
+}
+// "1|Fortuan", "2|Round", ...; first = what 0 is
+std::vector<std::string> numbered(const std::string& first, const std::vector<std::string>& names) {
+  std::vector<std::string> v = {"0|" + first};
+  for (size_t i = 0; i < names.size(); ++i) v.push_back(std::to_string(i + 1) + "|" + names[i]);
+  return v;
 }
 R I(std::string id, std::string label, std::string kw = "") {
   R r; r.kind = R::Info; r.id = std::move(id); r.label = std::move(label); r.keywords = std::move(kw);
@@ -113,6 +126,16 @@ std::vector<SettingTab> build() {
     T("look.waveHover", "Quiet waves grow under mouse", true, "Quiet recordings are drawn taller while you point at them. The sound stays as it is", "waveform zoom hover taller"),
     T("look.waveTone", "Low, mid and high in waveforms", true, "Deeper shade where the sound is low, lighter where it is high", "spectrum frequency colour color bass treble tint"),
     T("look.sketches", "Sketch drawings", true, "The faint drawing on \xEF\xBC\x8B Add effect after the last device", "science drawings wave strip"),
+    H("Tool pointers"),
+    C("pointer.tool", "In your hand", "tool", {"tool|Tool itself", "arrow|Arrow with tool", "cross|Cross with tool", "off|Always an arrow"}, "What a tool looks like over tracks and notes", "cursor mouse pointer scissors pencil eraser"),
+    C("pointer.toolSize", "Size", "100", {"100|Normal", "150|Large", "200|Larger"}, "", "cursor mouse pointer big accessibility"),
+    C("pointer.toolColour", "Colour", "own", toolColours(), "", "cursor mouse pointer color"),
+    T("pointer.clicks", "Ring at every click", false, "For somebody who watches or films", "cursor mouse pointer press show teach"),
+    H("While you use a tool"),
+    C("pointer.guide", "Guide line", "time", {"off|Off", "time|Time", "both|Time and height"}, "Where it will land", "cursor mouse pointer crosshair snap"),
+    C("pointer.text", "Beside pointer", "action", {"off|Nothing", "place|Place", "action|Place and action"}, "Such as 6.2 Cut", "cursor mouse pointer position bar beat label"),
+    T("pointer.hideOnDials", "Hide while a dial turns", true, "It stays in its place, and no edge of the screen stops you", "cursor mouse pointer knob lock endless"),
+    T("pointer.arrowAgain", "Arrow after one use", false, "Hold Shift to keep a tool", "cursor mouse pointer tool back one shot"),
     H("Preset picker"),
     C("picker.size", "Preset picker size", "full", {"full|Full", "compact|Compact"}, "Compact is smaller and shows fewer presets at once", "preset picker wheel small"),
     T("picker.bounce", "Steps glide", true, "The blue bar and the list glide to the next preset. Off: they jump", "preset picker wheel animation spring"),
@@ -147,10 +170,19 @@ std::vector<SettingTab> build() {
     A("view.controls", "Customise buttons", "Hide, rename or move any button of the top bar and transport bar. Transport bar parts can sit left, centre or right", "Customise…", "transport bar edit controls hide rename move island left centre right order"),
     A("view.moveButtons", "Customise transport bar", "Drag parts of both bars, add more from a shelf. Right-click a bar, or hold a button, to start", "Move", "transport bar customise rearrange shelf gap"),
     A("view.controlsReset", "Bring all buttons back", "Every button as it came: shown, with its own name, in its old place", "Reset", "transport bar controls hidden"),
-    C("look.mixerButton", "Mixer button", "sliders", {"sliders|Three sliders beside the left and right level", "line|Name over left and right level", "faders|Faders that follow tracks", "bars|Level bars", "volume|Name and master volume"}, "How the Mixer button in the transport bar looks", "transport bar meter"),
+    C("look.mixerButton", "Mixer button", "skyline", {"skyline|Level of every track and master", "sliders|Three sliders beside the left and right level", "line|Name over left and right level", "faders|Faders that follow tracks", "bars|Level bars", "volume|Name and master volume"}, "How the Mixer button in the transport bar looks", "transport bar meter"),
     T("look.barShrink", "Shrink transport bar on small screens", true, "Its parts shrink when the window is narrow. Off: full size, and the bar can be cut off", "transport bar compact"),
     T("look.barIslands", "Bar as three islands", false, "The transport bar. Off: one bar from end to end. On: three islands of glass with the arrangement between them", "transport bar islands full bar floating split"),
     T("look.barMoreTab", "Bar's hover row", false, "Off: Low latency mode stands on the transport bar (and Spectrum, if you put it there). On: they show in a row above its middle while you point at the faint line there. Click the line to keep the row", "transport bar second row shelf more buttons loop dock spectrum low latency tab grip hover"),
+    H("Tracks"),
+    C("look.trackColour", "Track colour", "deep", {"deep|Deeper", "full|Full"}, "Deeper is calmer on the eye. Full is the colour itself. Clips keep the full colour", "tracks header calm bold vivid strong"),
+    C("look.trackShade", "Shade contrast", "auto", {"auto|Fits colour", "faint|Faint", "soft|Soft", "medium|Medium", "strong|Strong"}, "How much darker a track's number strip and controls are. Fits colour: soft on Deeper, strong on Full", "tracks header number strip controls darker"),
+    S("tracks.width", "Track width", 196, 170, 235, 1, " pt", "Or drag the tracks' edge beside the arrangement. Double-click that edge: 196", "tracks header wider narrower"),
+    T("tracks.fxOff", "Effects off button", true, "On every track, after its lanes button", "tracks header bypass fx"),
+    T("tracks.phase", "Phase button", false, "On every track, after Effects off", "tracks header polarity invert"),
+    T("tracks.devices", "Device count", false, "Under a track's number: how many devices it has", "tracks header instrument effects number"),
+    T("tracks.load", "Load line", false, "Under a track's picture, while the song plays: how much processor it needs", "tracks header cpu performance impact"),
+    T("tracks.autoMode", "Automation mode letter", false, "Beside the pencil of a track that writes automation: T, L or W", "tracks header touch latch write"),
     H("Track controls"),
     A("hdr.window", "Track controls", "The buttons and sliders on every track: drag them where you want them", "Customise…", "header layout mute solo pan volume picture compact"),
     A("hdr.reset", "Put track controls back", "The layout they came with. A track's own layout stays in its song", "Reset", "header layout default"),
@@ -262,6 +294,7 @@ std::vector<SettingTab> build() {
     T("mixer.levelWells", "Level meters view", false),
     C("mixer.meterBallistics", "Level speed", "fast", {"fast|At once", "normal|Normal", "slow|Slow"}, "How fast the levels fall when the sound does", "speed of the levels meter speed fall-back ballistics slow fast"),
     T("mixer.peakHold", "Hold peaks", true),
+    C("mixer.buttonColours", "Mixer button colours", "red", {"red|Red when hot", "yellow|Yellow and red", "green|Green, yellow and red", "heat|Heat"}, "What the Mixer button in the transport bar shows by colour. Red: over 0 dB, and it fades in 2 seconds. Yellow: from -6 dB", "transport bar level clip clipping hot warning skyline"),
     C("mixer.sendMode", "New sends are", "post", {"pre|Pre-fader", "post|Post-fader"}),
   }});
   t.push_back({"arrange", "Arrange", {
@@ -416,6 +449,65 @@ std::vector<SettingTab> build() {
     T("cmb.zones", "Push pads in three zones", true, "Two rows of chords, a row that changes the held chord, and a melody below that always fits. Off: as many chord rows as the set has", "push pads chord match layout melody tools hold strum"),
     T("cmb.hint", "Show which chords fit next", true, "Lights the pads of chords that follow well", "hints chord match"),
   }});
+  // Fortuan OS only (os/input.h, docs/native-ui/own-system-settings.md): what a computer's own settings are elsewhere
+  if (const char* on = std::getenv("FORTUAN_SYSTEM"); on && *on) t.push_back({"system", "System", {
+    H("Trackpad"),
+    S("sys.padSpeed", "Speed", 50, 0, 100, 1, "", "How far pointer goes", "trackpad pointer mouse sensitivity tracking"),
+    T("sys.padAccel", "Acceleration", true, "Further when your finger is quick", "trackpad pointer"),
+    T("sys.tap", "Tap to click", true, "", "trackpad"),
+    T("sys.taps", "Trackpad taps back", true, "You feel each click of a MacBook's own trackpad", "haptic feedback force touch vibrate click"),
+    T("sys.grab", "Three fingers grab", false, "Moves windows, clips and text. Desktops then change with four fingers", "trackpad drag gesture"),
+    T("sys.palm", "Rests while you type a name", true, "Not while keys play notes", "trackpad palm typing"),
+    H("Mouse"),
+    S("sys.mouseSpeed", "Speed", 50, 0, 100, 1, "", "How far pointer goes", "mouse pointer sensitivity tracking"),
+    T("sys.mouseAccel", "Acceleration", true, "Further when your hand is quick", "mouse pointer"),
+    T("sys.mouseNatural", "Wheel moves page", false, "Off: wheel moves view", "natural scroll direction reverse"),
+    H("Scrolling"),
+    S("sys.scrollSpeed", "Speed", 50, 0, 100, 1, "", "Two fingers on trackpad", "scroll trackpad"),
+    T("sys.padNatural", "Page follows your fingers", true, "", "natural scroll direction reverse"),
+    T("sys.glide", "Glide after a flick", true, "Lists and song, never dials", "scroll momentum inertia"),
+    H("Pointer on screen"),
+    C("sys.look", "Look", "1", numbered("System", pointerLooks()), "Block is made to be seen", "cursor pointer mac windows style theme visible"),
+    C("sys.lookColour", "Colour", "0", numbered("As drawn", pointerColours()), "", "cursor pointer color"),
+    C("sys.lookEdge", "Edge", "0", {"0|As drawn", "1|Thin", "2|Thick", "3|Double"}, "Double is seen on any ground", "cursor pointer outline contrast"),
+    C("sys.pointer", "Size", "100", {"100|Normal", "150|Large", "200|Larger", "300|Largest"}, "", "cursor pointer big accessibility"),
+    C("sys.lookSee", "Around it", "0", {"0|Nothing", "1|Soft light", "2|Ring"}, "", "cursor pointer halo visible accessibility"),
+    H("Find and hide"),
+    C("sys.find", "Find it", "spot", {"off|Off", "big|Shake: big", "spot|Shake: spotlight", "ctrl|Control twice"}, "Shake quickly from side to side. Control twice: spotlight, and shaking still makes it big", "cursor pointer lost locate"),
+    C("sys.hide", "Hides", "live", {"never|Never", "typing|While you type", "live|Also in Live, after 3 seconds"}, "Comes back when you move it", "cursor pointer stage"),
+    H("Kind of acceleration"),
+    C("sys.accelKind", "Kind", "mac", {"mac|Mac", "linux|Linux", "soft|Soft start", "two|Two speeds", "fine|Fine", "own|Own"}, "", "acceleration curve"),
+    C("sys.accelLive", "While Live is on", "two", {"same|The same", "mac|Mac", "linux|Linux", "soft|Soft start", "two|Two speeds", "fine|Fine", "own|Own"}, "Two speeds: exact when slow, across the screen when quick", "acceleration curve stage"),
+    H("Keys"),
+    C("sys.layout", "Keyboard", "us", {"us|English (US)"}, "Which letters its keys have", "layout language azerty qwerty qwertz"),
+    S("sys.repeatWait", "Repeats after", 400, 150, 1000, 10, " ms", "How long a key is held", "key repeat delay"),
+    S("sys.repeatRate", "Repeats", 30, 5, 60, 1, " a second", "", "key repeat rate"),
+    T("sys.accents", "Hold a letter for é è ë", true, "Only while you type text", "accents umlaut special letters"),
+    H("Double letters"),
+    T("sys.fix", "Stop double letters", false, "For worn or dirty keys: the same key again, sooner than a finger can, does not count", "butterfly keyboard chatter bounce dust"),
+    S("sys.fixMs", "Sooner than", 40, 15, 90, 1, " ms", "Higher stops more. Too high eats real double letters", "butterfly keyboard chatter"),
+    I("sys.doubled", "Doubled so far", "butterfly keyboard chatter"),
+    A("sys.forget", "Count again from zero", "After cleaning keys", "Reset"),
+    H("Wireless"),
+    T("sys.wifiStart", "Wi-Fi from start", false, "Known networks connect by themselves. Off: once you switch it on", "wifi network internet bluetooth headphones"),
+    H("Fans"),
+    C("sys.fans", "Fans", "normal", {"quiet|Quiet", "normal|Normal", "high|High"}, "Quiet slows the computer a little. Live turns them up beforehand", "heat noise cooling"),
+    H("Battery"),
+    T("sys.batteryCare", "Battery care", false, "Charges to 80 % only: for a computer that is mostly plugged in", "battery health limit charge 80"),
+    T("sys.topBattery", "Show in top bar", true, "", "battery percent time left"),
+    H("Clock"),
+    T("sys.topClock", "Show in top bar", true, "", "time clock"),
+    S("sys.setMinutes", "Set length", 0, 0, 240, 5, " min", "While Live is on, top bar counts against it. 0: only counts", "timer concert stage time"),
+    C("sys.zone", "Time zone", "Europe/Brussels", {"Europe/Brussels|Brussels"}, "", "time clock city"),
+    H("Locked screen"),
+    A("sys.lock", "Lock now", "Song plays on. It never locks by itself", "Lock"),
+    C("sys.lockKind", "Opens with", "words", {"words|A password", "numbers|Numbers"}, "Counts for your next new password", "pin password lock"),
+    A("sys.lockNew", "New password", "", "Choose…"),
+    A("sys.lockForget", "No password", "", "Take away"),
+    H("Start again"),
+    A("sys.first", "Questions of first start", "Keyboard, place, pointer, what is plugged in", "Open"),
+    A("sys.fresh", "Start fresh", "Every setting as it came. Songs, sounds and plug-ins stay", "Start…"),
+  }});
   t.push_back({"developer", "Developer", {
     H("Workshop"),
     A("view.workshop", "Workshop: every setting by its id…", "Also the ones without a control here"),
@@ -436,7 +528,7 @@ std::vector<SettingTab> build() {
   addMoreSettings(t);  // task NGP: the rest of the page's rows (settings_more.cpp)
   // The tabs in the order of the list (Ilja, 24 Dec 2026: rearranged so that things are found): how the app looks, the
   // song's two views, sound in and out, files, the machine. The blocks above stay where they are in this file.
-  static const char* const order[] = {"general", "look", "layout", "keys", "arrange", "mixer", "audio", "midi", "chords", "plugins", "project", "export", "performance", "developer"};
+  static const char* const order[] = {"general", "system", "look", "layout", "keys", "arrange", "mixer", "audio", "midi", "chords", "plugins", "project", "export", "performance", "developer"};
   auto place = [](const std::string& id) {
     int n = 0;
     for (const char* o : order) { if (id == o) return n; ++n; }

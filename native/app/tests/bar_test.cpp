@@ -1,5 +1,5 @@
 // Fortuan Native: the transport bar in the whole app, headless: the view switch, the loop's ends with their part of the song,
-// Capture with its notes, the four Mixer buttons, the CPU text, narrow windows. Pictures of the bar at twice the size.
+// Capture with its notes, the Mixer button's looks, the CPU text, narrow windows. Pictures of the bar at twice the size.
 //   fortuan_native_bar_test --out DIR [--song FILE]
 #include <fstream>
 #include <algorithm>
@@ -12,7 +12,7 @@
 
 #include "arrange/bar_buttons.h"
 #include "arrange/bar_parts.h"
-#include "arrange/mini_mixer.h"
+#include "arrange/channels_rise.h"
 #include "arrange/frame_bars.h"
 #include "arrange/settings_mark.h"
 #include "frame/controls.h"
@@ -219,7 +219,10 @@ int main(int argc, char** argv) {
   check(C->count() == 0, "nothing played: nothing on the Capture button");
   const std::string tr = S->tracks[(size_t)A->selTrack].id;
   const int notes[] = {60, 63, 67, 70, 72, 70, 67, 63};
-  for (int i = 0; i < 8; ++i) { A->onPlayed(tr, notes[i], 0.8f, true, 4 - i * 0.5); A->onPlayed(tr, notes[i], 0, false, 3.6 - i * 0.5); }
+  auto play = [&] {
+    for (int i = 0; i < 8; ++i) { A->onPlayed(tr, notes[i], 0.8f, true, 4 - i * 0.5); A->onPlayed(tr, notes[i], 0, false, 3.6 - i * 0.5); }
+  };
+  play();
   r.frames(5);
   check(C->count() == 8, "eight notes played: eight on the button");
   bar("bar-captured");
@@ -269,6 +272,10 @@ int main(int argc, char** argv) {
     C->keeps = keeps;
     C->inputPeak = peak;
   }
+  A->runCmd("capture.forget");  // played again as one phrase: on a slow machine the key above came so late that it was a second one
+  play();
+  r.frames(5);
+  check(C->count() == 8, "played again: eight on the button");
   A->runCmd("transport.capture");
   r.frames(5);
   check(C->count() == 0, "captured: the button is empty again");
@@ -283,7 +290,7 @@ int main(int argc, char** argv) {
     r.frames(120);
     check(C->keeps && (C->turned() > t) == (C->keeps() == ui::CaptureButton::Mix), "the song plays: the reel turns when Capture keeps the mix");
   }
-  for (const char* l : {"faders", "bars", "line", "volume", "sliders"}) {
+  for (const char* l : {"faders", "bars", "line", "volume", "sliders", "skyline"}) {
     r.app->frame().prefs.set("look.mixerButton", frame::Json(l));
     r.frames(30);
     check(M->look == ui::MixerButton::lookOf(l) && std::fabs(M->winRect().width() - M->room()) < 1, std::string("Mixer button: ") + l);
@@ -313,7 +320,7 @@ int main(int argc, char** argv) {
     auto back = [&] { bool ok = still(); for (int i = 0; i < 3; ++i) ok = ok && std::fabs(y(i) - was[i]) < 0.3f; return ok; };
     check(still(), "three sliders: they stand still by themselves");
     r.press(mid(M));
-    check(!A->mixer()->hidden() && A->mixer()->alpha == 0, "it opens the Mixer, which comes out of the button");
+    check(!A->mixer()->hidden() && A->mixer()->alpha == 0, "it opens the Mixer, whose channels come up from the bar");
     check(M->move() == ui::SlidersMove::Open, "the sliders move when it opens");
     r.frames(4);
     bar("bar-mixer-open");
@@ -349,55 +356,182 @@ int main(int argc, char** argv) {
     r.frames(20);
     check(back(), "and is as before within half a second, the sliders in their places");
 
-    // ---- the small mixer over the button: only while the Mixer is closed
-    ui::MiniMixer* Q = A->miniMixer();
-    auto at = [&](SkPoint p, PointerEvent::Kind k, int clicks = 1) { PointerEvent e; e.kind = k; e.x = p.x(); e.y = p.y(); e.clicks = clicks; r.app->pointer(e); };
-    auto cap = [&](int i) { const SkRect w = Q->winRect(); const SkPoint p = Q->cap(i); return SkPoint{w.left() + p.x(), w.top() + p.y()}; };
-    r.away();
-    r.frames(30);
-    check(!Q || Q->hidden(), "nothing over the button at rest");
-    r.rest(mid(M), 8);
-    Q = A->miniMixer();
-    if (!Q) return check(false, "the small mixer is there"), 1;
-    check(r.app->ui().viewAt(cap(0)) == Q, "nothing lies over it");
-    check(Q->shown() && Q->alpha == 1 && Q->winRect().bottom() <= M->winRect().top(), "the pointer comes: three faders stand over it");
+  }
+  r.app->frame().prefs.set("look.mixerButton", frame::Json("skyline"));
+  r.frames(5);
+  A->stop();
+  r.away();
+  r.frames(200);
+  {  // the standard look (Ilja, 27 Dec 2026): the level of every track, the master beside them
+    const int n = (int)S->tracks.size();
+    const SkRect mb = M->winRect(), shot = SkRect::MakeLTRB(mb.left() - 60, mb.top() - 34, mb.right() + 80, mb.bottom() + 8);
+    auto levels = [&](float all, int one = -1, float at = 0, float master = 0) {
+      M->animate();
+      r.frames(1);  // the clock rests while nothing moves; in the app the levels come in a frame
+      std::vector<song::Meter> t((size_t)n);
+      for (int i = 0; i < n; ++i) t[(size_t)i].l = t[(size_t)i].r = i == one ? at : all;
+      M->levels(t, master, master * 0.8f);
+    };
+    auto col = [&](int t) { return t * M->columns() / n; };
+    check(std::fabs(mb.width() - 70) < 1 && M->look == ui::MixerButton::Look::Skyline, "72 points wide with its edge");
+    levels(0.25f, 1, 0.6f, 0.5f);
+    check(M->columns() == std::min(n, 28) && M->columnStep(col(n - 1)) == 20 && M->columnStep(col(1)) == 31, "a column for every track while there is room, as high as it is loud (" + std::to_string(M->columns()) + " for " + std::to_string(n) + ")");
+    r.frames(2);
+    levels(0);
+    check(M->columnStep(col(1)) == 0, "silence is an empty button");
+    r.frames(2);
+    check(r.frames(60) == 0, "and it draws nothing");
+    // red over 0 dB, for two seconds, fading
+    levels(0.25f, 5, 1.1f, 0.5f);
+    check(M->columnRed(col(5)) == 1 && M->columnRed(col(n - 1)) == 0, "a track over 0 dB is red, the others are not");
+    levels(0.25f, 5, 0.95f, 0.5f);
     r.frames(60);
-    r.png(out + "/mini-mixer.png", SkRect::MakeLTRB(Q->winRect().left() - 60, Q->winRect().top() - 12, Q->winRect().right() + 60, M->winRect().bottom() + 8));
-    check(!r.app->ui().tooltipOpen(), "no tooltip lies over them");
-    const int t2 = A->faderTrack(2);
-    const double g0 = S->tracks[(size_t)t2].vol;
-    const float s0 = y(2);
-    const SkPoint c2 = cap(2);
-    at(c2, PointerEvent::Move);
-    r.frames(20);
-    check(Q->shown(), "it stays on the way from the button to a fader");
-    at(c2, PointerEvent::Down);
-    at({c2.x(), c2.y() + 20}, PointerEvent::Move);
-    r.frames(3);
-    check(y(2) > s0 + 1, "the button's slider goes with the hand");
-    at({c2.x(), c2.y() + 20}, PointerEvent::Up);
+    check(M->columnRed(col(5)) > 0.3f && M->columnRed(col(5)) < 0.7f, "a second later the red is half gone (" + std::to_string(M->columnRed(col(5))) + ")");
+    r.frames(80);
+    check(M->columnRed(col(5)) == 0, "after two it is gone");
+    levels(0);
     r.frames(5);
-    const double want = ui::faderGain(ui::faderPos(g0) - 20 / ui::MiniMixer::kFaderH);
-    check(std::fabs(S->tracks[(size_t)t2].vol - want) < 0.01 && A->mixer()->hidden(), "the real fader moved, and the Mixer is still closed (" + std::to_string(S->tracks[(size_t)t2].vol) + " / " + std::to_string(want) + ")");
-    r.png(out + "/mini-mixer-moved.png", SkRect::MakeLTRB(Q->winRect().left() - 60, Q->winRect().top() - 12, Q->winRect().right() + 60, M->winRect().bottom() + 8));
-    r.frames(60);
-    check(std::fabs(Q->cap(2).y() - (c2.y() + 20 - Q->winRect().top())) < 1 && y(2) > s0 + 1, "it stays down, on the icon too");
+    check(r.frames(60) == 0, "then nothing is drawn any more");
+    levels(0.97f, -1, 0, 0.98f);
+    check(M->columnRed(0) == 0, "loud, but under 0 dB: no red");
+    // the four colours
+    auto step = [&](int c) { M->animate(); r.frames(1); std::vector<song::Meter> t((size_t)n); for (int i = 0; i < n; ++i) t[(size_t)i].l = 0.1f + 1.0f * std::fabs(std::sin(i * 1.3f + c)); M->levels(t, 0.9f, 0.7f); };
+    levels(0);
+    r.frames(130);
+    int k = 0;
+    for (const char* id : {"yellow", "green", "heat", "red"}) {
+      r.app->frame().prefs.set("mixer.buttonColours", frame::Json(id));
+      check(M->colours() == ui::MixerButton::coloursOf(id) && (int)M->colours() == (++k) % 4, std::string("Settings: ") + id);
+      step(0);
+      r.frames(2);
+      r.png(out + "/skyline-" + id + ".png", shot);
+      check(std::string(id) != "red" || r.app->frame().prefs.text("mixer.buttonColours") == "red", "red when hot is what it starts with");
+    }
+    {
+      std::vector<ui::MenuItem> m;
+      A->addControlItems(m, "transport.mixer");
+      bool four = false;
+      for (auto& i : m) if (i.label == "Colours") four = i.kids.size() == 4 && i.kids[0].checked;
+      check(four, "the four are in its menu too");
+    }
+    // the pointer: this track's name, volume and fader
+    auto at = [&](SkPoint p) { return SkPoint{mb.left() + p.x(), mb.top() + p.y()}; };
+    auto send = [&](SkPoint p, PointerEvent::Kind kind, uint32_t mods = 0) { PointerEvent e; e.kind = kind; e.x = p.x(); e.y = p.y(); e.clicks = 1; e.mods = mods; r.app->pointer(e); };
+    int t = 0;
+    while (t < n - 1 && (S->tracks[(size_t)t].group || S->tracks[(size_t)t].bus)) ++t;
+    const std::string pid = "t:" + S->tracks[(size_t)t].id + ":vol";
+    const double g0 = S->tracks[(size_t)t].vol;
+    const std::string tip0 = M->tip;
+    r.rest(at(M->spot(t)), 60);
+    check(M->over() == t && M->tag() && !M->tag()->hidden() && M->tag()->text().rfind(S->tracks[(size_t)t].name, 0) == 0, "the pointer means one track: " + (M->tag() ? M->tag()->text() : ""));
+    check(M->tag()->winRect().bottom() < mb.top() && !r.app->ui().tooltipOpen(), "its name and volume stand over the button, no tooltip");
+    step(0);
+    r.frames(2);
+    r.png(out + "/skyline-hover.png", shot);
+    r.frames(130);  // until the red is gone
+    check(r.frames(60) == 0, "at rest under the pointer it asks for no frames");
+    {  // the cost of a level: the button alone is painted
+      double ms = 0;
+      float w = 0, h = 0;
+      int views = 0;
+      for (int i = 0; i < 100; ++i) {
+        std::vector<song::Meter> q((size_t)n);
+        for (int j = 0; j < n; ++j) q[(size_t)j].l = 0.45f + 0.44f * std::sin(i * 0.7f + j);
+        M->levels(q, 0.5f + 0.3f * std::sin((float)i), 0.5f);
+        r.frames(1);
+        const auto& st = r.app->ui().stats();
+        ms += st.paintMs / 100;
+        w = std::max(w, st.dirtyBig.width());
+        h = std::max(h, st.dirtyBig.height());
+        views = std::max(views, st.viewsPainted);
+      }
+      check(w <= mb.width() + 12 && h <= mb.height() + 12, "a level paints the button alone: " + std::to_string((int)w) + " x " + std::to_string((int)h) + " points, " + std::to_string(views) + " views, " + std::to_string(ms) + " ms a frame without a graphics card");
+    }
+    const std::string said = M->tag()->text();
+    const SkPoint p0 = at(M->spot(t));
+    send(p0, PointerEvent::Down);
+    r.frames(1);
+    r.png(out + "/skyline-pressed.png", shot);
+    send({p0.x() + 1, p0.y() + 1}, PointerEvent::Move);
+    send({p0.x(), p0.y() + 11}, PointerEvent::Move);
+    r.frames(3);
+    check(M->tag()->text() != said, "the tag shows the new volume while it is dragged: " + M->tag()->text());
+    send({p0.x(), p0.y() + 11}, PointerEvent::Up);
+    r.frames(5);
+    const double want = ui::faderGain(ui::faderPos(g0) - 11 / ui::MixerButton::kWay);
+    check(std::fabs(S->tracks[(size_t)t].vol - want) < 0.01 && A->mixer()->hidden(), "a drag moves the real fader and opens nothing (" + std::to_string(S->tracks[(size_t)t].vol) + " / " + std::to_string(want) + ")");
     S->undo();
     A->edited(false);
     r.frames(3);
-    check(std::fabs(S->tracks[(size_t)t2].vol - g0) < 1e-6, "one undo takes it back");
+    check(std::fabs(S->tracks[(size_t)t].vol - g0) < 1e-6, "one undo takes it back");
+    r.rest(p0, 10);
+    ScrollEvent w;
+    w.x = p0.x(); w.y = p0.y(); w.dy = 20;
+    r.app->scroll(w);
+    r.frames(120);
+    check(std::fabs(S->tracks[(size_t)t].vol - ui::faderGain(ui::faderPos(g0) + 0.04f)) < 0.01, "the wheel moves it too");
+    S->undo();
+    A->edited(false);
+    r.frames(3);
+    check(std::fabs(S->tracks[(size_t)t].vol - g0) < 1e-6, "one undo for the wheel");
+    const double m0 = S->masterDb;
+    r.rest(at(M->spot(ui::MixerButton::kMaster)), 20);
+    check(M->over() == ui::MixerButton::kMaster && M->tag()->text().rfind("Master", 0) == 0, "at the right end it is the master: " + M->tag()->text());
+    const SkPoint pm = at(M->spot(ui::MixerButton::kMaster));
+    send(pm, PointerEvent::Down);
+    send({pm.x(), pm.y() + 6}, PointerEvent::Move);
+    send({pm.x(), pm.y() + 6}, PointerEvent::Up);
+    r.frames(5);
+    check(S->masterDb < m0 - 1, "and a drag moves the master");
+    S->undo();
+    A->edited(false);
+    check(std::fabs(S->masterDb - m0) < 1e-6, "one undo");
     r.away();
+    check(M->over() == ui::MixerButton::kNone && M->tag()->hidden() && M->tip == tip0, "the pointer leaves: gone");
+    // a click opens, the channels rise; the button is lit and means no track
+    r.rest(p0, 8);
+    send(p0, PointerEvent::Down);
+    send(p0, PointerEvent::Up);
+    check(!A->mixer()->hidden() && A->mixer()->alpha == 0 && A->mixerRise() && A->mixerRise()->running(), "a click opens the Mixer: its channels rise");
+    check(M->over() == ui::MixerButton::kNone && M->tag()->hidden(), "the tag goes");
+    check(A->mixerRise()->cuts.size() > 3 && A->mixerRise()->cuts.front().first <= A->mixer()->winRect().left() && A->mixerRise()->cuts.back().second >= A->mixer()->winRect().right(), "cut into its channels, from edge to edge (" + std::to_string(A->mixerRise()->cuts.size()) + ")");
+    for (int i = 0; i < 6; ++i) { r.frames(1); r.png(out + "/rise-" + std::to_string(i) + ".png"); }
+    r.frames(3);
+    check(A->mixer()->alpha == 1 && !A->mixerRise()->running(), "a tenth of a second later it stands");
+    step(0);
+    r.frames(2);
+    r.png(out + "/skyline-open.png", shot);
+    r.rest(at(M->spot(0)), 20);
+    check(M->over() == ui::MixerButton::kNone, "while the Mixer is open the button means no track");
+    r.press(p0);
+    check(A->mixer()->hidden(), "pressed again it closes");
     r.frames(20);
-    check(Q->hidden() && !M->tip.empty(), "the pointer leaves: gone");
-    r.rest(mid(M), 8);
-    r.press(mid(M));
-    check(Q->hidden() && !A->mixer()->hidden(), "a click opens the Mixer and the small one goes");
+    check(!A->mixerRise()->running(), "and is gone");
+    for (float away : {0.f, 0.4f, 1.f}) {
+      using R = ui::ChannelsRise;
+      float top = 0;
+      for (int i = 0; i <= 100; ++i) top = std::max(top, R::place(i / 100.f, away, false));
+      check(R::place(0, away, false) <= 0.001f && std::fabs(R::place(1, away, false) - 1) < 1e-4f && top > 1.004f && top < 1.03f && R::place(0, away, true) == 1 && R::place(1, away, true) <= 1e-4f, "it lands with a small push and leaves whole (" + std::to_string(top) + ")");
+    }
+    check(ui::ChannelsRise::place(0.3f, 0, false) > ui::ChannelsRise::place(0.3f, 1, false) && ui::ChannelsRise::place(0.3f, 0, true) > ui::ChannelsRise::place(0.3f, 1, true), "the nearest comes first and goes last");
+    // many tracks: a column is the loudest of its tracks
+    std::vector<song::Meter> lots(200);
+    lots[199].l = 0.5f;
+    levels(0);
+    M->levels(lots, 0.2f, 0.2f);
+    check(M->columns() > 20 && M->columns() < 40 && M->columnStep(M->columns() - 1) == 28 && M->columnStep(0) == 0, "200 tracks: " + std::to_string(M->columns()) + " columns, each the loudest of its own");
+    levels(0);
     r.away();
-    r.rest(mid(M), 20);
-    check(Q->hidden(), "it does not come while the Mixer is open");
-    r.press(mid(M));
-    r.away();
-    r.frames(30);
+    r.frames(130);
+    // a picture chosen for the button stands beside the master's level, as before
+    A->setPref("ui.picture.transport.mixer", "cartouche");
+    r.frames(10);
+    check(M->worn.picture && std::fabs(M->winRect().width() - 48) < 1, "with a chosen picture it is the small button");
+    A->setPref("ui.picture.transport.mixer", "");
+    r.frames(10);
+    check(!M->worn.picture && std::fabs(M->winRect().width() - 70) < 1, "and wide again without");
+    A->play(64);
+    r.frames(60);
   }
   A->cpuMeter()->read = [] { return 37.0; };
   A->cpuMeter()->set(37);

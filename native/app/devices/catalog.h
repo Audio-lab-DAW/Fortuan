@@ -128,6 +128,10 @@ struct DeviceDef {
   bool automates() const { return type != "sdly"; }
   fm::Value start;                // an instrument: what a new one starts with ("" preset id: startId)
   std::string startId;            // an effect: the preset a new one starts with ("" = the dials' own start values)
+  const Preset* startPreset() const {
+    for (auto& p : presets) if (!startId.empty() && p.id == startId) return &p;
+    return nullptr;
+  }
   std::string path, uid;          // a VST3 plug-in of this computer (type plugType(path, uid)); "" = a device of the app
   std::string cats;               // a plug-in's categories as the scan gave them ("Fx|Reverb"): its picture's mark (plug_marks.h)
   bool plug() const { return !path.empty(); }
@@ -208,7 +212,8 @@ struct DeviceState {
   std::vector<RemotePage> rc;  // Remote Controls; empty = never changed: one page with the device's first dials
   std::map<std::string, double> nl;  // dials held to a note length, in beats (note_lengths.h)
   double get(const DeviceDef& d, const std::string& k) const;  // value or the parameter's default
-  static DeviceState fresh(const DeviceDef& d, const std::string& id);  // defaults + the first preset's choices
+  static DeviceState fresh(const DeviceDef& d, const std::string& id);  // every dial at its start, every list at its first entry (or the one it names)
+  static DeviceState begin(const DeviceDef& d, const std::string& id);  // what a new effect starts with: fresh, then its start preset
   void apply(const DeviceDef& d, const Preset& p);
   void read(const DeviceDef& d, const fm::Value& o, std::string_view skip);  // an object of the song into v, s, nest
   bool same(const DeviceState& o) const;  // the same settings (id, on/off and preset name aside)

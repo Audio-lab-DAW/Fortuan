@@ -57,7 +57,7 @@ static void partsNodes(BusGraph* g, const PartNow& s, const PartCfg& c, const ui
 // Play or a jump (device's thread, every node just placed at sk): the round starts anew, a held track keeps its distance to the others
 static void partsSeek(BusGraph* g, long long sk) {
     partsTake(E.lvDevCfg); PartNow& s = E.lvDev; const long long d = sk - s.pos;
-    if (!E.lvDevCfg.on || E.lvDevCfg.turn != s.turn) { s.on = s.leave = s.rest = false; for (size_t i = 0; i < g->nodes.size(); i++) { g->nodes[i].hA = g->nodes[i].hB = 0; g->nodes[i].partNext = BusNode::PART_PLACED; if (i < (size_t)Eng::TBN) E.lvHA[i] = E.lvHB[i] = 0; } }
+    if (!E.lvDevCfg.on || E.lvDevCfg.turn != s.turn) { s.on = s.leave = s.rest = s.loop = false; for (size_t i = 0; i < g->nodes.size(); i++) { g->nodes[i].hA = g->nodes[i].hB = 0; g->nodes[i].partNext = BusNode::PART_PLACED; if (i < (size_t)Eng::TBN) E.lvHA[i] = E.lvHB[i] = 0; } }
     else for (auto& n : g->nodes) if (n.heldPart()) n.hBase -= d;
     s.pos = sk; s.rest = false; s.leave = false; s.pass = 1; s.since = s.tick; s.glide = 0; s.seamAt = s.tick; s.seamFrom = s.seamTo = sk; s.seamId = s.id; s.seamPass = 1; s.pa = s.pb = -1;
 }
@@ -66,7 +66,7 @@ static void partsSeek(BusGraph* g, long long sk) {
 static thread_local bool lvApart = false;
 struct PartOf { long long place = 0, from = LLONG_MIN, a = 0, len = 0; uint32_t round = 0, no = 0; };   // no: the part's number (PartCfg::id)
 static inline PartOf partOf(const PartNow* s, int node, long long frame, int Q) {
-    PartOf r; r.place = frame; if (!s || !s->run()) return r;
+    PartOf r; r.place = frame; if (!s || !s->run()) { if (s && s->loop && s->cut >= 0) r.from = s->pos + s->cut; return r; }   // the loop goes round: its beginning's values
     if (node >= 0 && node < Eng::TBN && !lvApart) {
         const long long a = E.lvHA[node].load(std::memory_order_relaxed), b = E.lvHB[node].load(std::memory_order_relaxed);
         if (b > a) {

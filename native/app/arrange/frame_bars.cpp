@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <cstdio>
 #include <unordered_map>
@@ -21,7 +22,6 @@
 #include "arrange/arrange.h"
 #include "pianoroll/piano_roll.h"
 #include "arrange/bar_buttons.h"
-#include "arrange/mini_mixer.h"
 #include "arrange/bar_parts.h"
 #include "arrange/draw_util.h"
 #include "include/core/SkPath.h"
@@ -66,6 +66,7 @@ const Icon kLassoTool{16, {{"M4.6 10.6C2.8 9.8 1.7 8.4 1.7 6.8c0-2.7 2.9-4.9 6.4
 const Icon kMenuTool{16, {{"M3 4h10M3 8h10M3 12h10", 1.4f}}};
 const Icon kUndo{16, {{"M5.5 4 2.5 7l3 3", 1.7f}, {"M3 7h6.5a3.5 3.5 0 0 1 0 7H8", 1.7f}}};
 const Icon kRedo{16, {{"M10.5 4 13.5 7l-3 3", 1.7f}, {"M13 7H6.5a3.5 3.5 0 0 0 0 7H8", 1.7f}}};
+const Icon kWeb{16, {{"M14.2 8a6.2 6.2 0 1 1-12.4 0a6.2 6.2 0 1 1 12.4 0z", 1.4f}, {"M1.8 8h12.4M8 1.8c2.2 1.8 3.1 3.9 3.1 6.2s-.9 4.4-3.1 6.2c-2.2-1.8-3.1-3.9-3.1-6.2s.9-4.4 3.1-6.2z", 1.2f}}};
 const Icon kHelp{16, {{"M14.2 8a6.2 6.2 0 1 1-12.4 0a6.2 6.2 0 1 1 12.4 0z", 1.5f}, {"M6.1 6.3a1.9 1.9 0 1 1 2.7 1.7c-.5.3-.8.6-.8 1.2v.3M8 11.6v.1", 1.6f}}};
 const Icon kFeedback{16, {{"M3.6 2.4h8.8a1.6 1.6 0 0 1 1.6 1.6v5.4a1.6 1.6 0 0 1-1.6 1.6H8.2L5 13.8V11H3.6A1.6 1.6 0 0 1 2 9.4V4a1.6 1.6 0 0 1 1.6-1.6z", 1.5f}, {"M5.2 5.4h5.6M5.2 8h3.4", 1.4f}}};  // a speech bubble with two lines
 // an automation line and an arrow back to it
@@ -1298,6 +1299,24 @@ void ArrangeScreen::buildTopBar() {
   tm->onRightClick = steps(tm, 0);
   tm->grow();
   tm->tip = "Time Machine: every saved version of this song on a timeline. Go back to any point, or fork from it";
+  // Fortuan OS: the web, and how loud its video is while it is open (os/web.cpp)
+  if (const char* own = std::getenv("FORTUAN_SYSTEM"); own && *own) {
+    WebGroup* gw = group(32);
+    auto* wb = fWebBtn = gw->add<WebButton>("", &kWeb, [this] { if (onWeb) onWeb(); });
+    wb->first = true;
+    wb->grow();
+    wb->ground = WebButton::Ghost;
+    wb->tip = "Web: videos, tutorials, downloads. Click again: put it away, and the video floats on. Not while Live is on";
+    wb->onFn = [this] { return webOpen; };
+    auto* v = fWebVolume = bar->add<Slider>(64);
+    v->height(12);
+    v->quiet = true;
+    marginTop(v, 7);
+    v->tip = "Volume of the web's sound. It never gets into the song";
+    v->setHidden(true);
+    v->onChange = v->onDrag = [this](float x) { if (onWebVolume) onWebVolume(x); };
+    barControl("top.web", "Web button", wb, 30, false, wb, true);
+  }
   // help and notices
   WebGroup* gh = group(36);
   auto* hp = gh->add<WebButton>("", &kHelp);
@@ -1767,15 +1786,12 @@ void ArrangeScreen::buildBottom() {
   ga->userHides = [this](const char* id) { return pref && pref(std::string("ui.hide.") + id) == "1"; };
   ga->resized = [bar] { bar->relayout(); };
   fAutoSync = [ga](bool force) { ga->sync(force); };
-  // the Mixer: a key whose three sliders stand as its faders do
+  // the Mixer: the level of every track and of the master, and their faders under the pointer
   WebGroup* gx = group(78);
   auto* mx = gx->add<MixerButton>(this, [this] { toggleMixer(); });
   mx->onRightClick = [this] { toggleMasterPop(); };
   fMixerBtn = mx;
-  mx->onHover = [this, mx](bool over) {
-    if (!fMini && over && window()) fMini = window()->root()->add<MiniMixer>(this, mx);  // the window's last part: over the devices
-    if (fMini) fMini->button(over);
-  };
+  mx->menuMark = false;  // its corner is the master's level
   mx->first = true;
   mx->grow();
   mx->textInk = 0xffdcdee6;
@@ -2023,6 +2039,8 @@ void ArrangeScreen::mixerLook(const std::string& id) {
   if (fTransport) fTransport->relayout();
 }
 
+void ArrangeScreen::mixerColours(const std::string& id) { static_cast<MixerButton*>(fMixerBtn)->setColours(MixerButton::coloursOf(id)); }
+
 void ArrangeScreen::mixerFader(int track, float pos) {
   if (!fSong || track >= (int)fSong->tracks.size()) return;
   fFaderLive[track] = pos;
@@ -2076,7 +2094,6 @@ void ArrangeScreen::mixerFadersSync() {
     pos[i] = faderPos(live(t, mixValue("t:" + k.id + ":vol", k.vol)) * master);
   }
   static_cast<MixerButton*>(fMixerBtn)->faders(pos);
-  if (fMini) fMini->faders();
 }
 
 void ArrangeScreen::captureChanged() {
@@ -2139,6 +2156,14 @@ void ArrangeScreen::partsMenu(LocatorLcd* l, SkPoint at) {
 
 void ArrangeScreen::toggleLoudness() {
   if (Window* w = window()) LoudWindow::toggle(*w, loud, fBottom && !fBottom->hidden() ? fLoudBtn : nullptr, [this] { analysers.show(); });
+}
+
+void ArrangeScreen::webShows(bool runs, bool open, bool allowed, float volume) {
+  if (!fWebBtn) return;
+  if (webOpen != open) { webOpen = open; fWebBtn->invalidate(); }
+  fWebBtn->setEnabled(allowed);
+  if (std::abs(fWebVolume->value() - volume) > .001f) fWebVolume->setValue(volume);
+  if (fWebVolume->hidden() == runs) { fWebVolume->setHidden(!runs); fTopBar->relayout(); }
 }
 
 void ArrangeScreen::levelSpectrum(int track) {

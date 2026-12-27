@@ -28,6 +28,7 @@
 #include <memory>
 #include <mutex>
 #include "../dsp/al_dsp.h"
+#include "../dsp/al_kept.h"
 #include "../engine/core/song_notes.h"
 #include "instrument.h"
 #include "wt_tables.h"
@@ -176,13 +177,13 @@ protected:
             const bool coef = (k_++ & 15) == 0;
             const double pm = pitchMod(sr_);
             // lowpass and highpass: the resonance in dB as the app's filter (10^(res/20)); bandpass: res as its Q
-            const double q = ft_ == dsp::Svf::BP ? std::max(.1, res) : std::pow(10.0, res / 20.0);
+            const double q = ft_ == dsp::Svf::BP ? std::max(.1, res) : q_(res, [](double r) { return std::pow(10.0, r / 20.0); });
             const int nHi = std::min(kUni, (int)std::lround(dsp::clampd(nu, 1, kUni)));
             double outL = 0, outR = 0;
             for (V& v : v_) {
                 if (!v.on) continue;
                 double wsum = 0;
-                for (int k = 0; k < kUni; k++) { const double t = k < nHi ? 1.0 : 0.0; v.w[k] = t + (v.w[k] - t) * kW; if (v.w[k] < 1e-5 && t == 0) v.w[k] = 0; wsum += v.w[k]; }
+                for (int k = 0; k < kUni; k++) { const double t = k < nHi ? 1.0 : 0.0; v.w[k] = std::fabs(v.w[k] - t) < 1e-7 ? t : t + (v.w[k] - t) * kW; if (v.w[k] < 1e-5 && t == 0) v.w[k] = 0; wsum += v.w[k]; }
                 const double nuG = std::max(1.0, wsum);
                 // position: the knob, the scan LFO and the scan envelope (up in 3 ms, down with Env time)
                 v.lph += lfr / sr_; if (v.lph >= 1) v.lph -= 1;
@@ -209,11 +210,12 @@ protected:
                 }
                 const double f = v.f0 * pm;
                 double sl = 0, sr2 = 0, ol = 0, or_ = 0;
+                const double m = v.m(nuG, [](double c) { return 1.1 / std::sqrt(c); });
                 if (v.own && v.ownX < 1) v.ownX = std::min(1.0, v.ownX + 1 / (.01 * sr_));
                 for (int k = 0; k < kUni; k++) {
                     if (v.w[k] <= 0) continue;
                     const double sp = place(k, nuG);
-                    const double inc = f * std::exp2((sp * det + v.jit[k] + (v.keyed ? v.ks[k] * 100 : 0)) / 1200.0) / sr_;
+                    const double inc = f * v.off[k](sp * det + v.jit[k] + (v.keyed ? v.ks[k] * 100 : 0), [](double c) { return std::exp2(c / 1200.0); }) / sr_;
                     const double t = v.ph[k];
                     const float *tA = v.tA, *tB = v.tB; double wfr = v.wfr;
                     if (spo != 0 || v.keyed) {   // its own place in the table, its own level of it
@@ -222,9 +224,9 @@ protected:
                     }
                     const double a = cubic(tA, t), b = cubic(tB, t); double x = (a + (b - a) * wfr) * v.w[k];
                     double ph = t + inc; ph -= std::floor(ph); v.ph[k] = ph;
-                    const double pan = sp * wid / 100, ang = (pan + 1) * dsp::kPi / 4, m = 1.1 / std::sqrt(nuG);
-                    if (v.own) { const double y = v.fk[k].tickMode(x * v.ownX, ft_); ol += y * std::cos(ang) * m; or_ += y * std::sin(ang) * m; x *= 1 - v.ownX; }
-                    sl += x * std::cos(ang) * m; sr2 += x * std::sin(ang) * m;
+                    const double pan = sp * wid / 100, gl = v.gl[k](pan, [](double p) { return std::cos((p + 1) * dsp::kPi / 4); }), gr = v.gr[k](pan, [](double p) { return std::sin((p + 1) * dsp::kPi / 4); });
+                    if (v.own) { const double y = v.fk[k].tickMode(x * v.ownX, ft_); ol += y * gl * m; or_ += y * gr * m; x *= 1 - v.ownX; }
+                    sl += x * gl * m; sr2 += x * gr * m;
                 }
                 if (noi > 1e-4) { const double nz = v.noise.next() * noi / 100 * .5; sl += nz; sr2 += nz; }
                 if (sub > 1e-4) { const double s = std::sin(dsp::kTau * v.sph) * sub / 100 * .8; sl += s; sr2 += s; }
@@ -259,6 +261,7 @@ private:
         bool on = false, rel = false, relAt = false; int pitch = 0, fade = 0, fadeN = 0, tail = 0, tailN = 1, lv = 0; long n = 0, nA = 1, n5 = 240, relN = 0, relEnd = 0; unsigned long born = 0;
         double pk = 0, e = 0, f0 = 440, cD = 0, cR = 0, fe = 1, cF = 0, pe = 0, peUp = 0, cP = 0, lph = 0, sph = 0, wfr = 0, ps = 0, psInc = 0;
         double w[kUni] = {0}, jit[kUni] = {0}, ph[kUni] = {0};
+        dsp::Kept m, off[kUni], gl[kUni], gr[kUni];   // each unison voice's pitch and place, worked out again only while a dial or the number of voices moves
         bool own = false, keyed = false; double ownX = 0, ks[kUni] = {0}; int lk[kUni] = {0}; dsp::Svf fk[kUni];   // a filter for each unison voice; unison in key: semitones, table level
         std::shared_ptr<const Table> tab; const float* tA = nullptr; const float* tB = nullptr;
         dsp::Svf fl, fr; dsp::Noise noise;
@@ -285,6 +288,7 @@ private:
     std::string wt_ = "basic", userK_;
     std::shared_ptr<const Table> tab_, user_;
     dsp::Svf::Mode ft_ = dsp::Svf::LP;
+    dsp::Kept q_;
     dsp::Smoother pos_, lfr_, lam_, pen_, uni_, det_, wid_, cut_, res_, fen_, sub_, noi_, sus_, gain_, og_, spo_, scu_;
     SongNotes notes_; double beat_ = 0, bpf_ = 0, cK_ = 0; int steps_ = 0, way_ = 0;
     unsigned long age_ = 0; unsigned k_ = 0; uint32_t seed_ = 1;

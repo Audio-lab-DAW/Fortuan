@@ -14,8 +14,10 @@
 #include "arrange/measure.h"
 #include "arrange/mouse_tools.h"
 #include "arrange/settings_mark.h"
+#include "arrange/track_look.h"
 #include "arrange/song_grid.h"
 #include "arrange/song_overview.h"
+#include "core/pointers.h"
 #include "core/note_name.h"
 #include "devices/catalog.h"
 #include "core/app_core.h"
@@ -147,7 +149,7 @@ void AppCore::sendListen() {
     l += ex;
   }
   fArr->engine().send(l + "}", nullptr);
-  if (fRoom) fRoom->apply();
+  if (fRoom) fRoom->send();
 }
 
 void AppCore::openAudioDevice(bool say) {
@@ -504,14 +506,48 @@ void AppCore::wireSettings() {
     fArr->shelfTab(p.flag("look.barMoreTab"));
     fArr->barIslands(p.flag("look.barIslands"));
     fArr->mixerLook(p.text("look.mixerButton"));
+    {  // Look > Tracks: the colour, its shades, the width and what else a track shows (track_look.h)
+      const std::string sh = p.text("look.trackShade");
+      ui::TrackLook::full = p.text("look.trackColour") == "full";
+      ui::TrackLook::shade = sh == "faint" ? 1 : sh == "soft" ? 2 : sh == "medium" ? 3 : sh == "strong" ? 4 : 0;
+      ui::TrackLook::fxOff = p.flag("tracks.fxOff");
+      ui::TrackLook::phase = p.flag("tracks.phase");
+      ui::TrackLook::devices = p.flag("tracks.devices");
+      ui::TrackLook::load = p.flag("tracks.load");
+      ui::TrackLook::autoMode = p.flag("tracks.autoMode");
+      if (const double w = p.number("tracks.width"); w > 0) fArr->setHeadWidth((float)w);
+    }
+    fArr->mixerColours(p.text("mixer.buttonColours"));
     fArr->setDensity(p.text("look.density"));
   };
+  fArr->onHeadWidth = [this](float w) { if (fFrame->prefs.number("tracks.width") != w) fFrame->prefs.set("tracks.width", frame::Json((double)w)); };
   look();
   p.observe([this, look](const std::string& id) {
-    if (id != "look.density" && id != "look.clipAlpha" && id != "look.clipFill" && id != "look.caliper" && id != "look.waveScale" && id != "look.waveTone" && id != "look.waveHover" && id != "look.noteContrast" && id != "look.sketches" && id != "look.lfoOrbit" && id != "look.loudSettle" && id != "look.barShrink" && id != "look.barMoreTab" && id != "look.barIslands" && id != "look.mixerButton" && id.rfind("look.grid", 0) != 0 && id.rfind("picker.", 0) != 0 && id != "performance.lightest") return;
+    if (id != "look.density" && id != "look.trackColour" && id != "look.trackShade" && id.rfind("tracks.", 0) != 0 && id != "look.clipAlpha" && id != "look.clipFill" && id != "look.caliper" && id != "look.waveScale" && id != "look.waveTone" && id != "look.waveHover" && id != "look.noteContrast" && id != "look.sketches" && id != "look.lfoOrbit" && id != "look.loudSettle" && id != "look.barShrink" && id != "look.barMoreTab" && id != "look.barIslands" && id != "look.mixerButton" && id != "mixer.buttonColours" && id.rfind("look.grid", 0) != 0 && id.rfind("picker.", 0) != 0 && id != "performance.lightest") return;
     look();
     fUi.invalidateAll();
   });
+
+  // ---- Look > Pointer, and System > Pointer look on Fortuan OS (core/pointers.h)
+  auto pointers = [this] {
+    auto& p = fFrame->prefs;
+    auto n = [&](const char* id) { return std::atoi(p.text(id).c_str()); };
+    const std::string t = p.text("pointer.tool"), c = p.text("pointer.toolColour"), g = p.text("pointer.guide"), w = p.text("pointer.text");
+    PointerLook l;
+    l.tool = t == "arrow" ? PointerLook::WithArrow : t == "cross" ? PointerLook::WithCross : t == "off" ? PointerLook::Off : PointerLook::Itself;
+    l.toolSize = std::clamp(n("pointer.toolSize"), 100, 300) / 100.f;
+    l.toolColour = c == "white" ? 1 : c == "black" ? 2 : c == "pointer" ? 3 : 0;
+    l.look = n("sys.look");  // no such rows elsewhere: 0
+    l.colour = n("sys.lookColour");
+    l.edge = n("sys.lookEdge");
+    l.see = n("sys.lookSee");
+    toolAids() = {g == "off" ? 0 : g == "both" ? 2 : 1, w == "off" ? 0 : w == "place" ? 1 : 2, p.flag("pointer.arrowAgain")};
+    fUi.holdDials = p.flag("pointer.hideOnDials");
+    fUi.clickRings = p.flag("pointer.clicks");
+    if (setPointerLook(l)) fUi.pointersChanged();
+  };
+  pointers();
+  p.observe([pointers](const std::string& id) { if (id.rfind("pointer.", 0) == 0 || id.rfind("sys.look", 0) == 0) pointers(); });
 
   // ---- Look > Theme > Glass windows
   // The parts of the main view joined the list on 26 Dec 2026: who had everything glass before has them too, once.
@@ -603,7 +639,7 @@ void AppCore::wireSettings() {
     m->output = [this] { const SoundPage::Volume v = fSound->volume(); return ui::MixerPanel::OutputInfo{v.name, (float)v.v, v.own, v.bluetooth}; };
     m->setOutput = [this](float v) { fSound->setVolume(v); };
     m->askOutput = [this] { fSound->findDevices(false); };
-    fSound->onVolume = [this, m] { m->outputChanged(); if (fRoom) fRoom->apply(); if (fCards) fCards->apply(); };  // a room's correction is for one output
+    fSound->onVolume = [this, m] { m->outputChanged(); if (fRoom) fRoom->send(); if (fCards) fCards->apply(); };  // a room's correction is for one output
   }
   fRoom = std::make_unique<RoomFix>(*this);
   fCards = std::make_unique<SoundCards>(*this);
@@ -669,8 +705,8 @@ void AppCore::wireSettings() {
     if (id == "plugins.apart" || id == "plugins.standby") { apart(); if (id == "plugins.standby") fStandby->changed(); }
     fSound->changed(id);
     if (id == "room.on") {
-      fRoom->apply();
-      if (p.flag(id) && !fRoom->place()) openRoomWindow(*this);  // nothing measured yet
+      fRoom->send();
+      if (p.flag(id) && !fRoom->applied()) openRoomWindow(*this);  // nothing measured yet
     }
     if (id == "audio.lowMonitor") fArr->engine().reducedLatency(p.flag(id));
     if (id == "export.seedOn") song::fixedSeed = p.flag(id);

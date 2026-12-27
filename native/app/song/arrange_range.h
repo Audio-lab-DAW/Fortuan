@@ -18,7 +18,7 @@ struct RangeSel {
 struct RangeData {
   double len = 0;
   double at = 0;  // of several ranges: how far it began behind the first of them
-  struct Row { int track = 0; bool audio = false; std::vector<fm::Value> clips; };
+  struct Row { int track = 0; std::vector<fm::Value> clips; };
   struct Lane { int track = -1; std::string pid; std::vector<Pt> pts; };  // a dot at 0 and at len always
   std::vector<Row> rows;
   std::vector<Lane> lanes;

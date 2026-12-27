@@ -30,6 +30,7 @@ namespace {
 using namespace al::phy;
 constexpr int kM = 64;       // modes
 constexpr int kV = 8;        // voices
+constexpr double kFadeSec = 0.01;   // a turned dial or another shape: the ringing voice's old pick-up fades into the new one
 constexpr int kBlk = 32;     // control block (Bloom, glide, coefficients)
 constexpr int kDrN = 64;
 enum Shape { Bar, Plate, Bell, Glass, Membrane, Tube, Free, kShapes };
@@ -94,6 +95,7 @@ struct Voice {
     int N = 0;                                // modes sounding (below 0.45 fs)
     double c1[kM], c2[kM], sn[kM], cth[kM], gs[kM], gin[kM], gl[kM], gr[kM], y1[kM], y2[kM], A2[kM];
     double s = 1, xprev = 0;
+    double wl[kM], wr[kM]; int turn = 0, turnN = 1, Nto = 0;   // while turn runs: the gains it comes from (wl, wr, with s in them), and N after it
     Mallet mal; Pluck plk; bool bow = false;
 };
 
@@ -161,11 +163,11 @@ public:
 protected:
     void reset() override {
         for (Voice& v : v_) v = Voice();
-        dcL_ = dcR_ = 0; rng_.seed(0x5EED1234ull); count_ = 0; blk_ = 0; dirty_ = true; inW_ = inR_ = 0; effOn_ = false;
+        dcL_ = dcR_ = 0; rng_.seed(0x5EED1234ull); count_ = 0; blk_ = 0; dirty_ = true; mixNow_ = lvNow_ = -1; inW_ = inR_ = 0; effOn_ = false;
         pitchModReset();
     }
     void onNoteOn(int pitch, double vel) override {
-        update();
+        update(true);
         if (eff_) { effNote(pitch, vel); return; }
         const int poly = (int)std::lround(clampd(p("voices"), 1, 8));
         int live = 0; Voice* slot = nullptr;
@@ -198,8 +200,9 @@ protected:
             double yl = oL - dcL_, yr = oR - dcR_;
             prePeak_ = std::max(prePeak_, std::max(std::fabs(yl), std::fabs(yr)));
             if (!std::isfinite(yl) || !std::isfinite(yr)) { emergency(); yl = yr = 0; }
-            yl *= lvG_; yr *= lvG_;   // Level, ahead of the limiter: chords of loud presets stay clean
-            if (eff_) { const double m = mix_; yl = inx + m * (yl - inx); yr = inx + m * (yr - inx); }
+            glide(lvNow_, lvG_); yl *= lvNow_; yr *= lvNow_;   // Level, ahead of the limiter: chords of loud presets stay clean
+            glide(mixNow_, mix_);
+            if (eff_) { const double m = mixNow_; yl = inx + m * (yl - inx); yr = inx + m * (yr - inx); }
             L[i] = (float)softLimit(yl, 0.9, 1.0); R[i] = (float)softLimit(yr, 0.9, 1.0);   // never above full scale (NB, 9 Dec)
             count_++;
             if (++blk_ == kBlk) { blk_ = 0; blockEnd(); }
@@ -212,8 +215,8 @@ private:
     int shapeA_ = Bar, excA_ = 0, ksrcA_ = 0; bool effA_ = false;
     bool dirty_ = true;
     int shape_ = Bar, exc_ = 0, nModes_ = 32; bool eff_ = false;
-    double size_ = 1, mat_ = 50, damp_ = 1.5, inh_ = 0, bloom_ = 0, mute_ = 0, bright_ = 50, hard_ = 50, bpres_ = 50, bspd_ = 50, noise_ = -90;
-    double strike_ = 36, pick_ = 50, pwid_ = 50, glideMs_ = 0, tune_ = 0, fine_ = 0, mix_ = 1, press_ = 0;
+    double size_ = 1, mat_ = 50, damp_ = 1.5, inh_ = 0, bloom_ = 0, mute_ = 0, bright_ = 50, hard_ = 50, bpres_ = 50, bspd_ = 50, noise_ = -90, noiseG_ = 0;
+    double strike_ = 36, pick_ = 50, pwid_ = 50, glideMs_ = 0, tune_ = 0, fine_ = 0, mix_ = 1, mixNow_ = -1, press_ = 0;
     int knote_ = 60;
     // note-independent tables: ratio (with Inharmonic), shapes at Strike and at the pick-ups, the tilt
     double ratio_[kM], gS_[kM], gL_[kM], gR_[kM];
@@ -226,14 +229,16 @@ private:
     bool effOn_ = false; int effHeld_ = -1;
     double pm_ = 1, pmUsed_ = 1;
     // display
-    double lvG_ = 1;
+    double lvG_ = 1, lvNow_ = -1, glideK_ = 1;   // mixNow_, lvNow_: on their way to the dial (5 ms); below 0: not yet anywhere
+    void glide(double& now, double to) { if (now != to) now = now < 0 || std::fabs(to - now) < 1e-7 ? to : now + (to - now) * glideK_; }
     float drV_[kDrN]; uint32_t drSeq_ = 0; int drBlk_ = 0; double flow8_[8] = {0}, moved_ = 0;
 
     void readAll() {
+        glideK_ = 1 - std::exp(-1 / (0.005 * sr_));
         shape_ = shapeA_; exc_ = excA_; eff_ = effA_;
         nModes_ = (int)std::lround(p("modes")); size_ = p("size"); mat_ = p("mat"); damp_ = p("damp"); inh_ = p("inh");
         bloom_ = p("bloom"); mute_ = p("mute"); bright_ = p("bright"); hard_ = p("hard"); bpres_ = p("bpres"); bspd_ = p("bspd");
-        noise_ = p("noise"); strike_ = p("strike"); pick_ = p("pick"); pwid_ = p("pwid"); glideMs_ = p("glide"); tune_ = p("tune");
+        noise_ = p("noise"); noiseG_ = dbToGain(noise_); strike_ = p("strike"); pick_ = p("pick"); pwid_ = p("pwid"); glideMs_ = p("glide"); tune_ = p("tune");
         fine_ = p("fine"); mix_ = p("mix") / 100; lvG_ = dbToGain(p("lv")); knote_ = (int)std::lround(p("knote"));
         tables();
     }
@@ -297,6 +302,15 @@ private:
         double e = 0; for (int k = 0; k < N; k++) e += v.gs[k] * v.gs[k] * (v.gl[k] * v.gl[k] + v.gr[k] * v.gr[k]) / 2;
         v.s = 0.3 / (std::sqrt(e) + 1e-3);
     }
+    // the same for a voice that rings while a dial turns or its shape changes: it keeps its states, its pick-up fades over
+    void redesign(Voice& v) {
+        const double to = 1 - (double)v.turn / v.turnN, from = 1 - to; const int n = v.N;
+        for (int k = 0; k < n; k++) { v.wl[k] = v.s * v.gl[k] * to + (v.turn ? v.wl[k] * from : 0); v.wr[k] = v.s * v.gr[k] * to + (v.turn ? v.wr[k] * from : 0); }
+        design(v, true); v.Nto = v.N;
+        for (int k = n; k < v.N; k++) v.wl[k] = v.wr[k] = 0;
+        for (int k = v.N; k < n; k++) v.gs[k] = v.gin[k] = v.gl[k] = v.gr[k] = 0;   // modes the new design does without ring on until it is there
+        v.N = std::max(n, v.N); v.turn = v.turnN = std::max(1, (int)(kFadeSec * sr_));
+    }
     // retune only (glide, bend): the angles, the decays kept
     void retune(Voice& v) {
         for (int k = 0; k < v.N; k++) {
@@ -306,7 +320,7 @@ private:
     }
     double noteHz(int note) const { return 440.0 * std::pow(2.0, (note - 69 + tune_ + fine_ / 100) / 12.0); }   // MIDI note (69 = A 440 Hz)
     void start(Voice& v, int note, double vel, double from) {
-        v.on = true; v.held = true; v.note = note; v.vel = vel; v.born = count_; v.fade = 0; v.xprev = 0;
+        v.on = true; v.held = true; v.note = note; v.vel = vel; v.born = count_; v.fade = v.turn = 0; v.xprev = 0;
         v.f0 = noteHz(note); v.fGo = v.f0; v.fNow = (glideMs_ > 0 && from > 0) ? from : v.f0;
         design(v, false); if (pm_ != 1) retune(v);
         v.bow = exc_ == 2;
@@ -317,17 +331,21 @@ private:
     void effNote(int pitch, double vel) {   // the effect's one voice: a played note retunes it
         effHeld_ = pitch; Voice& v = v_[0];
         if (!v.on) { start(v, pitch, 1, -1); return; }
-        v.note = pitch; v.f0 = v.fGo = noteHz(pitch); if (glideMs_ <= 0) { v.fNow = v.f0; design(v, true); }
+        v.note = pitch; v.f0 = v.fGo = noteHz(pitch); if (glideMs_ <= 0) { v.fNow = v.f0; redesign(v); }
         (void)vel;
     }
-    void update() {
+    // now: a note starts, so nothing can wait
+    void update(bool now = false) {
         if (!dirty_) return;
+        if (eff_ != effA_ && !now) {   // between instrument and effect: what rings fades out first
+            bool any = false; for (Voice& v : v_) if (v.on) { any = true; if (!v.fade) v.fade = v.fadeN = std::max(1, (int)(0.003 * sr_)); }
+            if (any) return;
+        }
         dirty_ = false;
-        const int oShape = shape_, oModes = nModes_; const bool oEff = eff_;
+        const bool oEff = eff_;
         readAll();
         for (Voice& v : v_) if (v.on) {
-            if (shape_ != oShape || nModes_ != oModes) { v.N = std::min(v.N, nModes_); design(v, shape_ == oShape); }
-            else design(v, true);
+            redesign(v);
             if (pm_ != 1) retune(v);
             v.bow = v.held && exc_ == 2;
         }
@@ -356,7 +374,7 @@ private:
             x = bowForce(bowSpeed(bspd_) * (v.held ? 1 : 0) - vm, bowPress(bpres_));
         } else if (exc_ == 3 || eff_) x = inx;
         else x = exc_ == 0 ? v.mal.tick() : v.plk.tick();
-        if (noise_ > -89) x += dbToGain(noise_) * 0.05 * rng_.white() * (v.held ? 1 : 0);
+        if (noise_ > -89) x += noiseG_ * 0.05 * rng_.white() * (v.held ? 1 : 0);
         double l = 0, r = 0; const double xp = v.xprev;
         double* __restrict y1 = v.y1; double* __restrict y2 = v.y2;
         for (int k = 0; k < v.N; k++) {
@@ -364,6 +382,12 @@ private:
             y2[k] = y1[k]; y1[k] = y; l += v.gl[k] * y; r += v.gr[k] * y;
         }
         v.xprev = x;
+        if (v.turn > 0) {
+            const double to = 1 - (double)v.turn / v.turnN; double wl = 0, wr = 0;
+            for (int k = 0; k < v.N; k++) { wl += v.wl[k] * y1[k]; wr += v.wr[k] * y1[k]; }
+            l = l * to + wl * (1 - to) / v.s; r = r * to + wr * (1 - to) / v.s;
+            if (--v.turn == 0) v.N = v.Nto;
+        }
         double g = v.s;
         if (v.fade > 0) { g *= (double)v.fade / v.fadeN; if (--v.fade == 0) { v.on = false; return; } }
         oL += g * l; oR += g * r;

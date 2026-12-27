@@ -119,9 +119,9 @@ struct Clouds : Processor {
                 if (++g.t >= g.len) g.on = false;
             }
             for (int ch = 0; ch < 2; ch++) {
-                const double x = ch ? iR[i] : iL[i], y = R * (hy[ch] + x - hx[ch]); hx[ch] = x; hy[ch] = y;
-                const double wv = ch ? wr : wl;
-                if (gw > 1e-4) { double v = (y + c.fb * std::tanh(wv)) * gw; if (v < 1e-30 && v > -1e-30) v = 0; b[ch][(size_t)(wn & M)] = v; }
+                const double x = ch ? iR[i] : iL[i], wv = ch ? wr : wl;
+                const double in = x + c.fb * std::tanh(wv), y = R * (hy[ch] + in - hx[ch]); hx[ch] = in; hy[ch] = y;   // the loop has no constant offset: it would build up in there
+                if (gw > 1e-4) { double v = y * gw; if (v < 1e-30 && v > -1e-30) v = 0; b[ch][(size_t)(wn & M)] = v; }
                 const double o = (x * (1 - c.mix) + wv * c.mix) * c.out;
                 (ch ? oR : oL)[i] = (float)o;
                 const double ao = std::fabs(wv); if (ao > peak) peak = ao;

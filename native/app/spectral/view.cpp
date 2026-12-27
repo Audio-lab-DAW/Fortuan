@@ -771,7 +771,7 @@ void EditorBox::build() {
   top->add<Button>("−", [this] { double s = fCanvas->fB1 - fCanvas->fB0, m = (fCanvas->fB0 + fCanvas->fB1) / 2; fCanvas->setView(m - s, m + s); });
   top->add<Button>("+", [this] { double s = fCanvas->fB1 - fCanvas->fB0, m = (fCanvas->fB0 + fCanvas->fB1) / 2; fCanvas->setView(m - s / 4, m + s / 4); });
   top->add<Button>("Fit", [this] { fCanvas->setView(fCanvas->fLo, fCanvas->fHi); });
-  fTab = addWinTab(this, top, "Spectrum", [this] { closeMe(); });
+  fTab = addWinTab(this, top, "Spectrum", [this] { closeMe(); })->canFill();
 
   View* tools = add<View>();
   tools->row().alignItems(1).gap(6);

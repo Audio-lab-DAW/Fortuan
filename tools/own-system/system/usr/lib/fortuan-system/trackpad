@@ -1,0 +1,51 @@
+#!/bin/bash
+# The driver of the MacBook's own keyboard and trackpad that can also tap back and feel pressure (drivers/trackpad.patch).
+# The computer always starts with the kernel's own. This puts ours in its place before Fortuan's window opens, and goes back
+# by itself whenever the keyboard or the trackpad does not come up:
+#   trackpad start   fortuan-trackpad.service: change over, say so, then wait for the first touch
+#   trackpad stop    its end, when the computer switches off in good order
+# data/trackpad.trying stands there from just before the change until the trackpad was touched or the computer was switched
+# off in good order. Still there at a start: the last try ended badly (it hung, or somebody held the power button because
+# nothing answered), so the taps are switched off (TRACKPAD_TAPS=off). Settings > System or `settings put` tries again.
+# The start menu's "simple picture" never changes over. Nor does the first start after the Mac app: nothing is kept yet, so it could
+# not know the next time that it went wrong.
+set -u
+D=/run/fortuan/disk/data; TRY=$D/trackpad.trying; L=/usr/lib/fortuan-system
+say() { echo "$*"; echo "$*" > /run/fortuan/trackpad; }   # the journal, and the report
+place() {  # <name of the input device>: its /dev/input/event*
+  local i
+  for i in /sys/class/input/event*; do [ "$(cat "$i/device/name" 2>/dev/null)" = "$1" ] && echo "/dev/input/${i##*/}" && return 0; done
+  return 1
+}
+both() {   # wait up to <tenths of a second> for the keyboard and the trackpad
+  local n
+  for ((n = 0; n < $1; n++)); do place "Apple SPI Keyboard" > /dev/null && place "Apple SPI Touchpad" > /dev/null && return 0; sleep 0.1; done
+  return 1
+}
+mark() { : > "$TRY" && sync "$TRY" "$D"; }
+done_() { rm -f "$TRY" && sync "$D"; }
+normal() { modprobe -r applespi-tap; modprobe applespi; both 50; }
+ready() { udevadm settle -t 3; systemd-notify --ready; }
+
+case "${1:-}" in
+start)
+  [ -n "$(ls -d /sys/bus/acpi/devices/APP000D* 2>/dev/null)" ] || { say "no such trackpad"; ready; exit 0; }
+  if [ -e "$TRY" ]; then
+    "$L/settings" put TRACKPAD_TAPS off; done_; say "normal: the last start with taps ended badly"; ready; exit 0
+  fi
+  if grep -qwE 'nomodeset|fortuan.first=1' /proc/cmdline || [ "$(sed -n 's/^TRACKPAD_TAPS=//p' "$D/settings.env" 2>/dev/null | tail -1)" = off ]; then say "normal: switched off"; ready; exit 0; fi
+  both 50 || { say "normal: keyboard and trackpad are not there"; ready; exit 0; }
+  mark || { say "normal: the disk cannot be written"; ready; exit 0; }
+  if modprobe -r applespi && modprobe applespi-tap && both 50; then
+    say "taps"; ready
+  else
+    normal && say "normal: the driver with taps did not bring up keyboard and trackpad" || say "neither driver brings up keyboard and trackpad"
+    "$L/settings" put TRACKPAD_TAPS off; done_; ready; exit 0
+  fi
+  # the first finger on it says that it works. Only what the trackpad itself reports counts: type 3, places
+  exec 3< "$(place 'Apple SPI Touchpad')" || exit 0
+  while t=$(dd bs=24 count=1 <&3 2>/dev/null | od -An -tu2 -j16 -N2) && [ -n "$t" ]; do [ $t = 3 ] && done_ && break; done
+  exit 0 ;;
+stop) done_ ;;
+*) echo "trackpad start|stop" >&2; exit 1 ;;
+esac

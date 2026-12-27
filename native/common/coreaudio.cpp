@@ -256,6 +256,8 @@ static OSStatus ioProc(AudioObjectID, const AudioTimeStamp*, const AudioBufferLi
     UInt32 chanIndex = 0, all = 0;
     for (UInt32 i = 0; i < out->mNumberBuffers; i++) all += out->mBuffers[i].mNumberChannels ? out->mBuffers[i].mNumberChannels : 1;
     const UInt32 c0 = (UInt32)outFirst((int)all);   // the chosen pair of outputs
+    const ChannelFn each = s->each.load(std::memory_order_relaxed);   // every output its own sound (speaker setups)
+    auto sound = [&](UInt32 c) -> const float* { if (const float* x = each ? each(s->user, (int)c, (int)all, (int)frames) : nullptr) return x; return c >= c0 && c < c0 + 2 ? ch[c - c0] : nullptr; };
     for (UInt32 i = 0; i < out->mNumberBuffers; i++) {
         AudioBuffer& b = out->mBuffers[i];
         UInt32 nch = b.mNumberChannels ? b.mNumberChannels : 1;
@@ -270,13 +272,13 @@ static OSStatus ioProc(AudioObjectID, const AudioTimeStamp*, const AudioBufferLi
             UInt32 fri = b.mDataByteSize / (UInt32)stride;
             memset(b.mData, 0, b.mDataByteSize);
             for (UInt32 c = 0; c < nch; c++, chanIndex++) {
-                if (chanIndex >= c0 && chanIndex < c0 + 2) writeChannel(ch[chanIndex - c0], (int)(fri < frames ? fri : frames), (uint8_t*)b.mData + c * sf.bytes, stride, sf, (sf.bits <= 16 && s->dither16) ? &dth : nullptr);
+                if (const float* src = sound(chanIndex)) writeChannel(src, (int)(fri < frames ? fri : frames), (uint8_t*)b.mData + c * sf.bytes, stride, sf, (sf.bits <= 16 && s->dither16) ? &dth : nullptr);
             }
             s->ditherState = dth.s;
             continue;
         }
         for (UInt32 c = 0; c < nch; c++, chanIndex++) {
-            if (chanIndex >= c0 && chanIndex < c0 + 2) { const float* src = ch[chanIndex - c0]; for (UInt32 k = 0; k < fr; k++) d[k * nch + c] = k < frames ? src[k] : 0.f; }
+            if (const float* src = sound(chanIndex)) { for (UInt32 k = 0; k < fr; k++) d[k * nch + c] = k < frames ? src[k] : 0.f; }
             else for (UInt32 k = 0; k < fr; k++) d[k * nch + c] = 0.f;
         }
     }

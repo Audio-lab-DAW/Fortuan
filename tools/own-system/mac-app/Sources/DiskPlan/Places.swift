@@ -17,7 +17,7 @@ public let swapName = "FORTUANSWAP"              // files for both systems
 public let swapSize = 8 * gigabyte
 public let leastRoom = leastPart + startSize + gigabyte  // beside macOS; diskutil keeps a little between parts
 
-public enum Kind: String { case beside, part, disk, stick }
+public enum Kind: String { case beside, part, disk, stick, remove }
 
 public struct Place: Equatable {
   public var kind: Kind
@@ -45,7 +45,7 @@ public func insideChecks(_ inv: Inventory) -> [String] {
 }
 
 /// The disk macOS runs from, its container and that container's part; nil with a reason when anything about it is unusual.
-func insideDisk(_ inv: Inventory) -> Result<(disk: Disk, box: Container, part: Part), Reason> {
+func insideDisk(_ inv: Inventory, movedIn: Bool = false) -> Result<(disk: Disk, box: Container, part: Part), Reason> {
   guard let b = inv.bootContainer, let box = inv.containers.first(where: { $0.id == b }) else { return .failure("The disk macOS runs from was not found.") }
   guard box.stores.count == 1 else { return .failure("macOS is spread over two disks (Fusion Drive).") }
   let holders = inv.disks.filter { $0.parts.contains { $0.id == box.stores[0] } }
@@ -57,7 +57,7 @@ func insideDisk(_ inv: Inventory) -> Result<(disk: Disk, box: Container, part: P
   guard !d.isFailing else { return .failure("This disk reports that it is failing. Save your files first.") }
   guard d.parts.first?.content == "EFI" else { return .failure("The start part of this Mac is not where it should be.") }
   // once Fortuan OS has moved in, its two parts are of the kinds EFI and Linux
-  guard d.parts.filter({ $0.content == "EFI" }).count == 1, !d.parts.contains(where: { $0.content.hasPrefix("Linux") }) else { return .failure("Fortuan OS or another system is on this disk already.") }
+  guard movedIn || (d.parts.filter({ $0.content == "EFI" }).count == 1 && !d.parts.contains { $0.content.hasPrefix("Linux") }) else { return .failure("Fortuan OS or another system is on this disk already.") }
   return .success((d, box, part))
 }
 
@@ -148,7 +148,54 @@ public func places(_ inv: Inventory, only: String? = nil, downloaded: Bool = fal
     else if d.size < leastStick { it.no = "Too small: 4 GB at least." }
     out.append(it)
   }
+  if let r = removal(inv) { out.append(r) }
   return out
+}
+
+/// Taking Fortuan OS off the inside disk again. A part is Fortuan's only when its kind and its name both say so; one part
+/// beside macOS that is neither macOS's nor Fortuan's, and nothing is offered but the reason.
+private func removal(_ inv: Inventory) -> Place? {
+  guard case .success(let (d, box, mac)) = insideDisk(inv, movedIn: true) else { return nil }
+  // free beside macOS, or in macOS's own part but not taken by it yet
+  let ours = fortuanParts(d), left = max(0, d.size - d.parts.reduce(0) { $0 + $1.size }) + max(0, mac.size - box.size)
+  guard !ours.isEmpty || left > gigabyte else { return nil }
+  var it = Place(kind: .remove, target: d.id, name: ours.isEmpty ? "Unused room beside macOS" : "Remove Fortuan OS", note: "Gives \(gb(ours.reduce(0) { $0 + $1.size } + left)) back to macOS", no: nil)
+  it.loses = ours.map { p in p.content.hasPrefix("Linux") ? "Fortuan OS with its songs and settings" : p.name.uppercased() == swapName ? "the shared folder FORTUANSWAP" : p.name.isEmpty ? p.label : p.name }
+  let others = d.parts.dropFirst().filter { p in p.id != mac.id && !ours.contains(p) }
+  if let o = others.first { it.no = "There is another part on this disk, \(o.name.isEmpty ? o.id : o.name). If it is the shared folder under a new name, call it FORTUANSWAP again." }
+  else if ours.contains(where: { $0.uuid.isEmpty }) || mac.uuid.isEmpty { it.no = "macOS does not know these parts well enough. Use Disk Utility." }
+  else { it.no = insideChecks(inv).first }
+  return it
+}
+/// In the order they go: the part the Mac starts from first, so that a half-removed Fortuan OS is never started.
+public func fortuanParts(_ d: Disk) -> [Part] {
+  func order(_ p: Part) -> Int? {
+    switch (p.content, p.name.uppercased(), p.label) {
+    case ("EFI", _, "FORTUAN-START"), ("Microsoft Basic Data", startName, _): return 0
+    case ("Microsoft Basic Data", partName, _): return 1
+    case (let c, _, "Fortuan") where c.hasPrefix("Linux"): return 1
+    case ("Microsoft Basic Data", swapName, _): return 2
+    default: return nil
+    }
+  }
+  return d.parts.dropFirst().compactMap { p in order(p).map { ($0, p) } }.sorted { $0.0 < $1.0 }.map { $0.1 }
+}
+/// While it is removed: the parts that are not Fortuan's have to be there, unchanged. `grown`: at the end, macOS's part has it all.
+public func removeProblems(before: Inventory, after: Inventory, _ p: Place, grown: Bool) -> [String] {
+  guard case .success(let (a, box, mac)) = insideDisk(before, movedIn: true), let b = after.disk(p.target), b.plugged == a.plugged else { return ["The disk was not found again."] }
+  var bad: [String] = []
+  let ours = fortuanParts(a)
+  for old in a.parts where !ours.contains(old) {
+    guard let now = b.parts.first(where: { $0.uuid == old.uuid }), !old.uuid.isEmpty else { bad.append("\(old.name.isEmpty ? old.content : old.name) is missing."); continue }
+    if grown && old.id == mac.id { if now.id != old.id || now.content != old.content || now.size < old.size { bad.append("macOS's part is not as planned.") } }
+    else if now != old { bad.append("\(old.name.isEmpty ? old.content : old.name) has changed.") }
+  }
+  if b.parts.contains(where: { n in !a.parts.contains { $0.uuid == n.uuid } }) { bad.append("There is a new part on the disk.") }
+  if grown && b.parts.contains(where: { n in ours.contains { $0.uuid == n.uuid } }) { bad.append("A part of Fortuan OS is still there.") }
+  if grown, let now = after.containers.first(where: { $0.id == box.id }), let part = b.parts.first(where: { $0.id == mac.id }), part.size - now.size > gigabyte { bad.append("macOS did not take all of the room.") }
+  if grown && b.size - b.parts.reduce(0, { $0 + $1.size }) > gigabyte { bad.append("macOS did not take all of the room.") }
+  if after.bootContainer != before.bootContainer || !Set(box.volumes.map { $0.id }).isSubset(of: after.containers.first(where: { $0.id == box.id })?.volumes.map { $0.id } ?? []) { bad.append("macOS's volumes are not all there.") }
+  return bad
 }
 
 /// What was shown, word for word. The part of the app that writes makes it again from the disks as they are then and stops
@@ -156,7 +203,7 @@ public func places(_ inv: Inventory, only: String? = nil, downloaded: Bool = fal
 public func seal(_ inv: Inventory, _ p: Place, size: Int64) -> String {
   let whole = p.kind == .part ? inv.disks.first { $0.parts.contains { $0.id == p.target } } : inv.disk(p.target)
   guard let d = whole else { return "" }
-  let parts = d.parts.map { "\($0.id)|\($0.content)|\($0.name)|\($0.size)|\($0.uuid)" }
+  let parts = d.parts.map { "\($0.id)|\($0.content)|\($0.name)|\($0.size)|\($0.uuid)|\($0.label)" }
   return (["\(p.kind.rawValue) \(p.target) \(size)", "\(d.id)|\(d.plugged.map { String($0) } ?? "?")|\(d.whole)|\(d.name)|\(d.size)|\(d.scheme)|\(d.isInside.map(String.init) ?? "?")"] + parts + ["loses " + p.loses.joined(separator: "|")]).joined(separator: "\n")
 }
 

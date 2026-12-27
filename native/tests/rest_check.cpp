@@ -112,7 +112,7 @@ int main(int argc, char** argv) {
     never("the reference is heard", [] { thal::referenceLevel(true, 1); }, [] { thal::referenceLevel(false, 1); });
     if (const uint32_t lead = deviceByUid("al-null-1"); lead && deviceByUid("al-null-2"))   // the null devices; no output is open here, so the leader is named by hand
         never("another sound card plays along", [&] { cmd("{\"cmd\":\"cards\",\"list\":\"[{\\\"uid\\\":\\\"al-null-2\\\"}]\"}"); NPK.place(lead); }, [] { cmd("{\"cmd\":\"cards\",\"list\":\"[]\"}"); });
-    never("a room is measured", [] { NPW.arm(SR, SR, 0, -20); }, [] { NPW.disarm(); });
+    never("a room is measured", [] { NPW.arm(SR, SR, 0, .1, al::room::Plan{}, false); }, [] { NPW.disarm(); });
     never("a plug-in's window shows", [] { gShown.did("open", "k", true, true, true); gShown.did("frame", "k", true, true, true); }, [] { gShown.did("app", "", false, true, false); });
     gShown.did("app", "", false, true, true); gShown.gone("k"); check(gShown.n == 0, "a window that is gone is forgotten");
     {   // a tail: the key's echoes and room ring out in full, then five seconds

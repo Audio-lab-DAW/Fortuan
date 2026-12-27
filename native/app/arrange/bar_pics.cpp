@@ -192,6 +192,16 @@ PIC(askBall)
 
 // ---- the Mixer
 
+PIC(mixSkyline)
+  static constexpr float at[8] = {13, 5, 10, 8, 15, 6, 12, 14};
+  SkPathBuilder b;
+  b.moveTo(1, 23);
+  for (int i = 0; i < 8; ++i) b.lineTo(1 + i * 3.4f, at[i] + (t > 0 ? 4 * std::fabs(std::sin(t * 4 + i * 1.7f)) : 0));
+  b.lineTo(24.8f, 23);
+  b.close();
+  c->drawPath(b.detach(), p.in(ink));
+  p.bar(28, 7, 2.4f, 16); p.bar(31.4f, 8.5f, 2.4f, 14.5f);
+}
 PIC(mixSliders)
   static constexpr float rest[3] = {15, 7, 12};
   for (int i = 0; i < 3; ++i) {
@@ -494,7 +504,7 @@ const std::vector<BarPicture>& barPictures(const std::string& control) {
                           {"switches", "Switches", 28, logoSwitches}, {"screw", "Rack screw", 24, logoScrew}}},
       {"transport.assistant", {{"living", "Living axolotl", 24, askLiving}, {"plain", "Still axolotl", 24, askPlain}, {"swimming", "Swimming axolotl", 34, askSwimming}, {"talking", "Talking wave", 27, askTalking},
                                {"ear", "Listening ear", 28, askEar}, {"ball", "Crystal ball", 24, askBall}}},
-      {"transport.mixer", {{"sliders", "Three sliders", 28, mixSliders}, {"cartouche", "Cartouche mixer", 34, mixCartouche}, {"streams", "Streams into one", 36, mixStreams}, {"dials", "Two dials", 34, mixDials},
+      {"transport.mixer", {{"skyline", "Level of every track", 34, mixSkyline}, {"sliders", "Three sliders", 28, mixSliders}, {"cartouche", "Cartouche mixer", 34, mixCartouche}, {"streams", "Streams into one", 36, mixStreams}, {"dials", "Two dials", 34, mixDials},
                            {"needle", "Needle", 30, mixNeedle}, {"rings", "Level rings", 24, mixRings}, {"pyramid", "Step pyramid", 34, mixPyramid}, {"waves", "Woven waves", 34, mixWaves},
                            {"bridge", "Meter bridge", 28, mixBridge}, {"console", "Console", 32, mixConsole}, {"balance", "Balance", 30, mixBalance}, {"shaker", "Cocktail shaker", 24, mixShaker},
                            {"blend", "Blending colours", 30, mixBlend}}},

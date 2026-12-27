@@ -11,6 +11,8 @@ Echo Tape is a tape and analogue echo effect. Instead of repeating a sound clean
 - In **Pattern** the picture is the pattern: drag an echo sideways and up or down, double-click an empty place for a new one, double-click an echo to take it away (up to 16). The dashed line is where the pattern starts again: sideways it is the **Length**, up and down the **Repeats**. The preset group **Patterns** has six to start from.
 - In **Eight heads** the line in the middle is one loop of tape with eight heads on it. Drag a head sideways for its place and up or down for its level; double-click it to lift it off the tape or put it back. The small ring at a head is its tone (up is thinner, down is darker) and its side (left, right). **Loop length** says how long the loop is, up to 8 beats. **Comes round** says what is recorded again: the whole loop, or only what the heads play. The preset group **Eight heads** has six to start from.
 - **Empty the loop** silences what is still going round, useful when Repeats stands above 100 %.
+- The tab **Colour** has three bands. **Low, Mid, High** set the tone of every echo; **per trip** is what each trip round the loop adds, so the echoes get thinner, darker or brighter one after the other. The thin curve in the picture (the fourth echo) shows it. A band that would grow for ever is held: the other two go down instead.
+- **Lean** has two ways (**Lean moves**). **Each further**: every echo leans further than the one before, as it always did. **All alike**: the whole row of echoes moves by the same time, however long it is.
 - Controls of the other modes are pale: they do nothing in this one.
 - The rest of this guide was written for the old web app; what it says about the panel can look different here.
 
@@ -30,7 +32,7 @@ Tip: pick a Machine first, dial in **Time**, **Repeats** and **Blend**, then add
 - **Bounce**: ping-pong echo. The input is summed to mono and bounces left, then right, then left again (left uses the main time, right uses the right time).
 - **Pattern**: up to 16 taps placed along a loop of 1 to 8 beats. Drag taps directly on the picture; **Repeats** repeats the whole pattern.
 
-## The seven machines
+## The sixteen machines
 - **Reel**: studio tape. Smooth, gently warm, only a slight darkening and very slow drift.
 - **Loop** (default): three-head tape echo. Warm, mid-focused (a gentle dip around 500 Hz), with a slower motor-like pitch glide when you turn **Time**.
 - **Worn**: old, tired tape. Darker, wanders randomly in pitch, loses highs quickly on every repeat, and adds audible hiss when **Age** is raised.
@@ -38,12 +40,21 @@ Tip: pick a Machine first, dial in **Time**, **Repeats** and **Blend**, then add
 - **Clean**: digital delay. Exact, colourless repeats; changing time crossfades cleanly without a pitch glide.
 - **Grit**: lo-fi radio character. Narrow mid-range band (about 400 Hz to 3 kHz), harder clip, stepped random wobble, and heavy hiss if **Age** is up.
 - **Haze**: echoes with built-in **Smear** inside the feedback loop, so every repeat melts further into a soft space.
+- **Oil**: an oil can. Dark, wobbling, with a second image behind every echo.
+- **Ensemble**: an analogue pedal with a chorus on its echoes; darker the longer the time.
+- **Drum**: a magnetic drum with a tube in front. Firm mids and a faint double.
+- **Portable**: a pocket cassette player. Narrow, squeezed, unsteady.
+- **Phone**: a telephone line, 380 Hz to 3.1 kHz.
+- **Radio**: a small radio that squeezes everything to one level.
+- **Press**: a hard-working compressor in the loop: loud and soft come back alike. More **Warmth** squeezes more.
+- **Burnt**: an amp driven far too hard, lopsided and dark.
+- **Rack**: an early digital rack. **Warmth** takes away bits.
 
 ## What each control does, in sound terms
 
 **Top bar**
 - **Mode**: One, Two, Bounce, or Pattern.
-- **Machine**: chooses one of the seven machines above.
+- **Machine**: chooses one of the machines above.
 - **Time** (sync selector): **Free** (milliseconds), **Note** (straight musical notes), **Dotted** (1.5x note length), or **Triplet** (2/3 note length).
 - **Note**: musical delay time from **1/2** down to **1/64** (shown when Time is not Free and Mode is not Pattern).
 
@@ -80,7 +91,7 @@ Tip: pick a Machine first, dial in **Time**, **Repeats** and **Blend**, then add
 - **Age**: adds vintage tape hiss into the feedback loop, 0 to 100 % (default 0 %). Builds gently at high Repeats.
 
 **More: saturation, ducking and levels**
-- **Warmth type**: overrides the machine's saturation flavour — **Machine** (default), **Tape** (soft, smooth treble compression), **Tube** (richer even harmonics), **Clip** (harder lo-fi bite), or **Pump** (tape with a gentle breathing compressor).
+- **Warmth type**: overrides the machine's saturation flavour — **Machine** (default), **Tape** (soft, smooth treble compression), **Tube** (richer even harmonics), **Clip** (harder lo-fi bite), **Pump** (tape with a gentle breathing compressor), **Press** (a hard compressor), **Burn** (lopsided overdrive) or **Bits** (fewer and fewer steps).
 - **Loop heat**: how much of the saturation happens inside the feedback loop (0 to 100 %, default 50 %), so each repeat grows dirtier.
 - **Out heat**: extra gentle tape warmth on the final wet output (0 to 100 %, default 0 %).
 - **Drive in**: input gain into the echo path only (-12 to +18 dB). Push it to drive **Warmth** harder without changing the dry level.

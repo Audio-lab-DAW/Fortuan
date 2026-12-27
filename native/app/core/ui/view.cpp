@@ -1,6 +1,8 @@
 // Fortuan Native (task NUI stage 4): see view.h.
+#include "core/pointers.h"
 #include "core/ui/view.h"
 
+#include "include/effects/SkGradientShader.h"
 #include "include/core/SkPaint.h"
 
 #include "include/core/SkRRect.h"
@@ -20,6 +22,7 @@
 #include "include/core/SkRegion.h"
 #include "include/core/SkPicture.h"
 #include "include/core/SkPictureRecorder.h"
+#include "include/core/SkImage.h"
 #include "include/core/SkSurface.h"
 #include "yoga/Yoga.h"
 
@@ -642,7 +645,9 @@ void Window::fitTree(View* v, bool reset, bool& again) {
 
 void Window::layoutLayer(Layer& l) {
   View* v = l.v.get();
-  if (l.modal || v->floats || v->ownSize) v->fitTo(fSize);
+  const SkRect fill = v->filled ? fillRoom ? fillRoom() : SkRect::MakeSize(fSize) : SkRect::MakeEmpty();
+  if (v->filled) v->width(fill.width()).height(fill.height());
+  else if (l.modal || v->floats || v->ownSize) v->fitTo(fSize);
   YGNodeCalculateLayout(v->fNode, YGUndefined, YGUndefined, YGDirectionLTR);
   const SkRect px = pixelFrame(v, 0, 0);
   float w = px.width(), h = px.height();
@@ -654,8 +659,12 @@ void Window::layoutLayer(Layer& l) {
   float x = std::clamp(l.at.x(), 4.f, std::max(4.f, fSize.width() - w - 4));
   const float top = 4 + v->headRoom * v->fScale;  // its pill stays on the screen
   float y = std::clamp(l.at.y(), top, std::max(top, fSize.height() - h - 4));
+  if (v->foldTo > 0) h = std::min(h, v->foldTo * v->fScale);
   if (v->wholeWindow) {
     x = y = 0;
+  } else if (v->filled) {
+    x = fill.left();
+    y = fill.top();
   } else if (l.moved && l.modal) {  // a question that was moved: all of it stays on the screen, its buttons too (Ilja, 13 Dec)
   } else if (l.moved) {  // where the user left it; it may hang over an edge as long as a piece stays to grab
     x = std::clamp(l.at.x(), std::min(4.f, 90 - w), std::max(4.f, fSize.width() - 90));
@@ -1229,7 +1238,7 @@ bool Window::prepare(int widthPx, int heightPx, float scale, double now, bool ho
 bool Window::step(int widthPx, int heightPx, float scale, double now, bool hold) {
   fNow = now;
   fHeld = false;
-  fGrave.clear();
+  freeClosedLayers();
   if (widthPx / scale != fPtsW || heightPx / scale != fPtsH) {
     fPtsW = widthPx / scale;
     fPtsH = heightPx / scale;
@@ -1267,6 +1276,7 @@ bool Window::step(int widthPx, int heightPx, float scale, double now, bool hold)
     }
   }
   const auto t1 = std::chrono::steady_clock::now();
+  if (fHeldPtr && !fCapture) letPointerGo();  // the dial went away under the hand
   if (fLayoutDirty && !hold) layoutAll();
   const auto t2 = std::chrono::steady_clock::now();
   fStats.tickMs = std::chrono::duration<double, std::milli>(t1 - t0).count();
@@ -1293,8 +1303,62 @@ void Window::present(SkCanvas* target, double now) {
   SkPaint copy;
   copy.setBlendMode(SkBlendMode::kSrc);  // a plain copy, no blending
   if (fVeil) copy.setColorFilter(fVeil);
-  fBacking->draw(target, 0, 0, SkSamplingOptions(), &copy);
-  if (!fOverlays.empty()) paintOverlays(target, Ctx{fTheme, fText, now});
+  const auto live = [&](float dx) {
+    fBacking->draw(target, dx, 0, SkSamplingOptions(), &copy);
+    if (fOverlays.empty()) return;
+    target->save();
+    target->translate(dx, 0);
+    target->clipRect(SkRect::MakeIWH(fBacking->width(), fBacking->height()));
+    paintOverlays(target, Ctx{fTheme, fText, now});
+    target->restore();
+  };
+  if (slide && slide(target, live)) return;
+  live(0);
+  if (!fRings.empty() || fSpotLeft > 0 || fSpotUntil >= 0) paintMarks(target, now);
+}
+
+void Window::spotlight(double seconds) {
+  fSpotLeft = seconds;
+  fPresent = true;
+  fHost.requestFrame();
+}
+
+// rings at clicks and the spotlight: over the finished picture, and frames only while there is one
+void Window::paintMarks(SkCanvas* c, double now) {
+  constexpr double kRing = 0.45, kFade = 0.18;
+  c->save();
+  c->scale(pixelScale(), pixelScale());
+  if (fSpotLeft > 0) {
+    if (fSpotUntil < 0) fSpotT = now;
+    fSpotUntil = now + fSpotLeft;
+    fSpotLeft = 0;
+  }
+  if (now >= fSpotUntil) fSpotUntil = -1;
+  if (fSpotUntil >= 0) {
+    const double in = (now - fSpotT) / kFade, out = (fSpotUntil - now) / kFade;
+    const float a = (float)std::clamp(std::min(in, out), 0.0, 1.0);
+    const SkColor cs[] = {0, 0, SkColorSetA(SK_ColorBLACK, (U8CPU)std::lround(200 * a))};
+    const float pos[] = {0, 0.45f, 1};
+    SkPaint p;
+    p.setShader(SkGradientShader::MakeRadial(fPtr, 130, cs, pos, 3, SkTileMode::kClamp));
+    c->drawRect(SkRect::MakeWH(fSize.width(), fSize.height()), p);
+  }
+  for (Ring& r : fRings) {
+    if (r.t < 0) r.t = now;
+    const float q = (float)std::clamp((now - r.t) / kRing, 0.0, 1.0), rad = 5 + 17 * (1 - (1 - q) * (1 - q));
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setStyle(SkPaint::kStroke_Style);
+    p.setStrokeWidth(4);
+    p.setColor(SkColorSetA(SK_ColorBLACK, (U8CPU)std::lround(120 * (1 - q))));
+    c->drawCircle(r.at, rad, p);
+    p.setStrokeWidth(2);
+    p.setColor(SkColorSetA(SK_ColorWHITE, (U8CPU)std::lround(255 * (1 - q))));
+    c->drawCircle(r.at, rad, p);
+  }
+  std::erase_if(fRings, [&](const Ring& r) { return now - r.t >= kRing; });
+  c->restore();
+  if (!fRings.empty() || fSpotUntil >= 0) { fPresent = true; fHost.requestFrame(); }
 }
 
 void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, double now, bool full) {
@@ -1436,6 +1500,8 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
   present(target, now);
 }
 
+sk_sp<SkImage> Window::still() const { return fBacking ? fBacking->makeImageSnapshot() : nullptr; }
+
 // ---- hit testing and input
 
 View* Window::hitIn(View* v, SkPoint p) const {
@@ -1466,7 +1532,7 @@ View* Window::ringLayer(SkPoint p) const {
     if (v == fTip || v->fHidden) continue;
     if (behindOver(v) && hitOver(p)) return nullptr;  // the Mixer lies over that edge
     if (v->fFrame.contains(p.x(), p.y())) return nullptr;
-    if (v->movable && v->fFrame.makeOutset(kRing, kRing).contains(p.x(), p.y())) return v;
+    if (v->movable && !v->filled && v->fFrame.makeOutset(kRing, kRing).contains(p.x(), p.y())) return v;
     if (it->modal) return nullptr;
   }
   return nullptr;
@@ -1544,6 +1610,7 @@ void Window::updateCursor() {
   for (; v && c == Cursor::None; v = v->fParent) c = v->fEnabled ? v->cursorAt(v->toLocal(fPtr), fMods) : Cursor::Arrow;
   if (c == Cursor::None) c = Cursor::Arrow;
   if (!fCapture && ((fMove && fMoving) || (c == Cursor::Arrow && ringLayer(fPtr)))) c = Cursor::Move;  // a window taken by its edge
+  if (pointerLook().tool == PointerLook::Off && toolCursor(c)) c = Cursor::Arrow;
   if (c != fCursor) { fCursor = c; fHost.setCursor(c); }
 }
 
@@ -1756,6 +1823,13 @@ void Window::pointer(const PointerEvent& in) {
   updateHint();
 }
 
+void Window::letPointerGo() {
+  if (!fHeldPtr) return;
+  fHeldPtr = false;
+  fHost.holdPointer(false);
+  fPtr = fHeldAt;
+}
+
 static PointerEvent eventFor(const View* v, PointerEvent e) {
   if (e.button > 2 && !v->sideButtons()) e.button = 2;
   return e;
@@ -1766,6 +1840,11 @@ void Window::route(const PointerEvent& in) {
   e.x /= fTheme.zoom;
   e.y /= fTheme.zoom;
   SkPoint p{e.x, e.y};
+  if (fHeldPtr && e.kind != PointerEvent::Move) {  // it is out of sight: a press or a release happens where the hand has turned to
+    if (e.kind == PointerEvent::Leave) return;
+    p = fPtr;
+    e.x = p.x(), e.y = p.y();
+  }
   auto bit = [](int button) { return button >= 0 && button < 31 ? 1u << button : 0u; };
   if (fPassed && e.kind == PointerEvent::Up && (fPassed & bit(e.button))) { fPassed &= ~bit(e.button); return; }
   if (fCapture && fCapBtn >= 0) {
@@ -1776,7 +1855,8 @@ void Window::route(const PointerEvent& in) {
     // plain moves while that button is held
     if (e.kind == PointerEvent::Down) endPress();
   }
-  if (e.kind == PointerEvent::Down) fPassed = 0;
+  if (fHeldPtr && (!fCapture || !View::alive(fCapture))) { letPointerGo(); return; }  // the dial went away under the hand
+  if (e.kind == PointerEvent::Down) { fPassed = 0; fPressAt = p; fHeldNo = false; if (clickRings) { fRings.push_back({p, -1}); fPresent = true; fHost.requestFrame(); } }
   fPtr = p;
   if (!fWatch.empty()) {  // the pills that come out when the pointer is near
     const std::vector<View*> w = fWatch;
@@ -1799,14 +1879,20 @@ void Window::route(const PointerEvent& in) {
   if (e.kind != PointerEvent::Move || SkPoint::Distance(p, fHoldPt) > 4) fHoldOn = nullptr;
   if (fCapture && e.kind != PointerEvent::Down) {
     View* c = fCapture;
+    if (e.kind == PointerEvent::Move && holdDials && !fHeldPtr && !fHeldNo && SkPoint::Distance(p, fPressAt) > 2 && c->holdsPointer() &&
+        c->cursorAt(c->toLocal(p), fMods) == Cursor::SizeV) {
+      fHeldAt = p;
+      if (!(fHeldPtr = fHost.holdPointer(true))) fHeldNo = true;
+    }
     fPressed = e.kind == PointerEvent::Up ? c : nullptr;
     c->pointer(eventFor(c, e), c->toLocal(p));
     fPressed = nullptr;
     if (e.kind == PointerEvent::Up) {
       fCapture = nullptr;
       fCapBtn = -1;
+      letPointerGo();
       View* layer = nullptr;
-      setHover(hitTest(p, &layer));
+      setHover(hitTest(fPtr, &layer));
     }
     return;
   }
@@ -1858,7 +1944,7 @@ void Window::route(const PointerEvent& in) {
     if (f || !layer) focus(f);
     if (layer) raiseLayer(layer);
     else if (inOver(h)) raiseOver();
-    bool grab = layer && layer->movable && e.button == 0;  // nobody takes the press: it moves the window
+    bool grab = layer && layer->movable && !layer->filled && e.button == 0;  // nobody takes the press: it moves the window
     for (View* v = h; v; v = v->fParent) {
       if (!v->fEnabled || !v->dragsLayer(v->toLocal(p))) grab = false;
       fPressed = v;
@@ -1896,7 +1982,9 @@ void Window::scroll(const ScrollEvent& in) {
   // while the pointer rests, one long scroll stays with the view it began in: between the floating devices, and under a
   // dial that comes by, it does not jump to what is there
   auto rootOf = [](View* v) { while (v && v->fParent) v = v->fParent; return v; };
-  if (fScrollTo && fNow - fScrollAt < 0.25 && fScrollMods == e.mods && SkPoint::Distance(p, fScrollPt) < 3 && hit && shown(fScrollTo) &&
+  // (a trackpad says where one gesture ends: fingers that rest on it for a while have not let go, and the view hears of the end wherever the pointer is)
+  if (fScrollTo && in.phase == Phase::End && shown(fScrollTo)) hit = fScrollTo;
+  else if (fScrollTo && (in.phase == Phase::Change || fNow - fScrollAt < 0.25) && fScrollMods == e.mods && SkPoint::Distance(p, fScrollPt) < 3 && hit && shown(fScrollTo) &&
       rootOf(hit) == rootOf(fScrollTo) && fScrollTo->winArea().contains(p.x(), p.y()))
     hit = fScrollTo;
   fScrollTo = nullptr;
@@ -2034,6 +2122,7 @@ void Window::endPress() {
     c->pointer(eventFor(c, u), c->toLocal(fPtr));
     fCapture = nullptr;
   }
+  letPointerGo();
   setHover(hitTest(fPtr));
 }
 
@@ -2211,6 +2300,47 @@ void Window::homeLayer(View* v) {
   l->at = l->home;
   l->moved = false;
   if (places.erase(layerName(v)) && onPlaced) onPlaced();
+  layoutDirty();
+}
+
+// ---- the yellow and the green button of a window (win_tab.h)
+struct LayerSize {
+  YGValue w, h, least[2], most[2];
+  explicit LayerSize(YGNodeRef n) : w(YGNodeStyleGetWidth(n)), h(YGNodeStyleGetHeight(n)), least{YGNodeStyleGetMinWidth(n), YGNodeStyleGetMinHeight(n)}, most{YGNodeStyleGetMaxWidth(n), YGNodeStyleGetMaxHeight(n)} {}
+  static void put(YGValue v, YGNodeRef n, void (*points)(YGNodeRef, float), void (*pct)(YGNodeRef, float)) {
+    if (v.unit == YGUnitPercent) pct(n, v.value);
+    else points(n, v.unit == YGUnitPoint ? v.value : YGUndefined);
+  }
+  void free(YGNodeRef n) const {
+    YGNodeStyleSetMinWidth(n, YGUndefined); YGNodeStyleSetMinHeight(n, YGUndefined);
+    YGNodeStyleSetMaxWidth(n, YGUndefined); YGNodeStyleSetMaxHeight(n, YGUndefined);
+  }
+  void back(YGNodeRef n) const {
+    put(w, n, YGNodeStyleSetWidth, YGNodeStyleSetWidthPercent); put(h, n, YGNodeStyleSetHeight, YGNodeStyleSetHeightPercent);
+    put(least[0], n, YGNodeStyleSetMinWidth, YGNodeStyleSetMinWidthPercent); put(least[1], n, YGNodeStyleSetMinHeight, YGNodeStyleSetMinHeightPercent);
+    put(most[0], n, YGNodeStyleSetMaxWidth, YGNodeStyleSetMaxWidthPercent); put(most[1], n, YGNodeStyleSetMaxHeight, YGNodeStyleSetMaxHeightPercent);
+  }
+};
+
+void Window::foldLayer(View* v, float to) {
+  Layer* l = layerOf(v);
+  if (!l || v->foldTo == to) return;
+  if (to > 0 && v->foldTo <= 0) l->clipped = v->clips;
+  v->foldTo = to;
+  v->clips = to > 0 || l->clipped;  // what is below its top is laid out as before, but neither drawn nor pressed
+  if (to > 0) l->closeOutside = false;  // a pop-up that was put away waits
+  if (to > 0 && View::alive(fFocus)) for (View* p = fFocus; p; p = p->fParent) if (p == v) { focus(nullptr); break; }
+  invalidateLayer(v);
+  layoutDirty();
+}
+
+void Window::fillLayer(View* v, bool on) {
+  Layer* l = layerOf(v);
+  if (!l || v->filled == on) return;
+  if (on) { foldLayer(v, 0); l->own = std::make_shared<LayerSize>(v->node()); l->own->free(v->node()); }
+  else if (l->own) { l->own->back(v->node()); l->own.reset(); }
+  v->filled = on;
+  invalidateLayer(v);
   layoutDirty();
 }
 

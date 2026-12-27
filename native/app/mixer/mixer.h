@@ -198,6 +198,8 @@ class MixerStrip : public View {
               More };   // the opened section's own controls (index: MixerStrip::moreAt)
   struct Hit { Part part = None; int index = -1; };
   Hit hit(SkPoint p) const;
+  void gripLight(bool on) { if (on != fOnGrip) { fOnGrip = on; invalidate(); } }  // also from the gap beside it (StripsArea)
+  bool gripLit() const { return fOnGrip; }
   std::string helpAt(SkPoint p, SkRect* area) const override;  // arrange/tutorial.cpp
   SkRect faderRect() const { return fFader; }
   std::vector<std::pair<std::string, SkRect>> parts() const;  // the parts with a name at the left of the channels
@@ -296,6 +298,7 @@ class MixerStrip : public View {
   SkRect fFxBlock{0, 0, 0, 0}, fLevelBlock{0, 0, 0, 0};  // the two faint greys behind the effects and the level
   float fMid = 0;                             // the middle of the level's bars
   struct ColumnInks columnInks(const Ctx& x) const;
+  Hit partAt(SkPoint p) const;               // hit() without the edge that sets the width
   bool fOnGrip = false;                       // the pointer is on the edge that sets the width
   // the pan's ghost: where the pan was in the last moments, while automation or a modulator moves it
   struct PanAt { double t; float pan; };
@@ -472,6 +475,8 @@ class MixerPanel : public View {
   void reductionsIn();        // the gain reduction bars take the screen's new values
   void valuesChanged();       // a value changed (mute, solo, vol...) outside the Mixer: redraw the strips
   void open(bool on);
+  void setDesk(bool on);  // a desktop of its own (core/desktops.h): it fills its room and is not moved; off = back to its place
+  bool onDesk() const { return fDesk; }
   void setPanelHeight(float h);
   float panelHeight() const { return fHeight; }  // without the tab, which stands on top of it
   SkPath outline(float inset) const;             // the window and its tab in one shape
@@ -648,6 +653,8 @@ class MixerPanel : public View {
     std::function<void()> save;                                  // asks for a name
   };
   ChannelPresets presets;
+  void fillRoom(bool on);  // the green button: all the room it has, or its own size and place
+  bool filled() const { return fFilled; }
   void openSettings(SkPoint at);  // the ⚙ menu (mixer_menu.cpp): beside the Mixer it stays open while one works here
   bool settingsOpen() const;
   void closeSettings();
@@ -692,7 +699,6 @@ class MixerPanel : public View {
   Cursor cursorAt(SkPoint p, uint32_t) const override { return fResizing || resizeGrip().makeOutset(0, 2).contains(p.x(), p.y()) ? Cursor::SizeV : Cursor::None; }
   bool pointer(const PointerEvent& e, SkPoint p) override;
   void covers(std::vector<SkRRect>& out) const override;  // the outline: a playhead goes on down to the window beside the tab
-  bool hitSelf(SkPoint p) const override;  // not beside the tab: the arrangement shows and works there
 
   // tests
   const std::vector<MixerStrip*>& strips() const { return fStrips; }
@@ -830,7 +836,7 @@ class MixerPanel : public View {
   float levelWidth(int track) const;   // and in the Level meters view: the channels share the window
   float levelsMaster() const;
   float rowRoom() const;      // what the window shows of that row
-  static constexpr float kLeastW = 240;     // the window is never narrower: its pills at their shortest fit in it
+  static constexpr float kLeastW = 270;     // the window is never narrower: its title at its shortest fits in it
   void setWidth();            // the window's width, and its pills to it
   float compareTakes() const; // the room the compare bar takes from the channels: none, one row or two
   float fCmpTook = 0, fBodyH = 0;
@@ -838,7 +844,8 @@ class MixerPanel : public View {
   float masterWidth() const;
   // task CTX: the arrangement got another size: from the place and size the user gave it, as much as fits now
   void fitArea();
-  void wish() { fWish = {fX, fY, fW, fHeight}; }
+  bool fDesk = false, fFilled = false;
+  void wish() { if (!fDesk && !fFilled) fWish = {fX, fY, fW, fHeight}; }
   struct { float x = 10, y = 86, w = 0, h = 420; } fWish;
   SkSize fFitFor{0, 0};
   bool tick(double now) override;

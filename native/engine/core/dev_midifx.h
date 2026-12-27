@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include "../../common/note_devices.h"
 #include "device.h"
 #include "note_play.h"
 
@@ -412,11 +413,7 @@ struct Bouncy : NoteFx {
     }
 };
 
-inline bool isNoteDevice(const std::string& t) {   // the list is also in model/scene.h (noteFxType)
-    static const char* T[] = {"arp", "mutil", "bnotes", "ndelay", "nlen", "nlatch", "nstrum", "nquant", "nvel", "nfilt", "nmono", "nrand", "nrep", "nacc", "nharm", "nseq", "nbend", "nlfo", "ntide", "ncan", "colny", "nhab", "nmet", "nffl", "nans"};
-    for (auto* k : T) if (t == k) return true;
-    return false;
-}
+using al::isNoteDevice;   // common/note_devices.h
 
 }  // namespace midi
 }  // namespace al

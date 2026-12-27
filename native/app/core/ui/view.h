@@ -36,8 +36,8 @@ namespace fn::ui {
 class Window;
 class Label;
 class WinTab;
-// A window's corner radius where the theme names none: the pill's curve seen from its inset (win_tab.h). The theme in use
-// may have another (the flat look: 4): drawing code asks windowCorner() (theme.h). Handed to a Box, or to setCornerRadius(),
+// A window's corner radius: the theme's (12 points, as on a Mac): drawing code asks windowCorner() (theme.h).
+// Handed to a Box, or to setCornerRadius(),
 // this number stands for "the window corner of the theme in use", so an open window follows a change of theme.
 constexpr float kWindowCorner = 13;
 struct Materials;
@@ -135,7 +135,11 @@ class View {
   std::string cmd;           // the command this control runs: its tooltip and hint show that command's current key
   bool question = false;     // a question or a notice with its own answer buttons: it has no pill
   View* ear = nullptr;       // a child that stands outside the frame and still takes the pointer (a window's pill)
-  float headRoom = 0;        // a window keeps this much of the screen free above itself (its pill)
+  float headRoom = 0;        // a window keeps this much of the screen free above itself
+  // The yellow and the green button of a window (win_tab.h). Folded: only its top is there, the rest waits as it was laid
+  // out. Filled: it has the whole room between the song tabs and the transport bar. Set by Window::foldLayer and fillLayer.
+  float foldTo = 0;          // > 0: folded to this height (its own points)
+  bool filled = false;
   float hitPad = 0;          // a small control also takes presses this far outside its frame, where no other control is (points)
   Cursor cursor = Cursor::None;  // the pointer's shape over it
   // Tutorial mode: what is under a point of this view, and the part it is about (the whole view unless changed)
@@ -218,12 +222,14 @@ class View {
   virtual bool keyUp(const KeyEvent& e) { return false; }  // key releases go through the focus chain (keyboard piano)
   virtual bool text(const TextEvent& e) { return false; }
   virtual bool typing() const { return false; }  // letters go into it now (the keyboard piano leaves them alone)
+  virtual float caretX() { return 0; }  // where it writes, in my own points
   View* keysTo = nullptr;  // keys nobody took in here go on to this view, not to the parent (the note window stands beside the arrangement it belongs to)
   virtual bool ownsSpace() const { return false; }  // Space does something of its own here instead of play and stop
   virtual bool canFocus() const { return false; }
   virtual bool enterPresses() const { return false; }  // a button or a tick box: Enter presses it
   virtual bool hitSelf(SkPoint local) const { return true; }  // false = transparent to the pointer (children still hit)
   virtual Cursor cursorAt(SkPoint local, uint32_t mods) const { return cursor; }  // asked when the pointer or the modifier keys change
+  virtual bool holdsPointer() const { return false; }  // a dial: while it is turned the pointer hides and stays in its place (Host::holdPointer)
   virtual bool dragsLayer(SkPoint local) const { return true; }  // false = a press here never moves the window (scroll bars)
   virtual void pointerAt(SkPoint win) {}         // Window::watchPointer: every move of the pointer, wherever it is
   virtual void behind() {}                       // something changed in a view this one stands for (see stand)
@@ -328,7 +334,11 @@ class Window {
   bool linesMove(double now) const { return now - fLineAt < 0.25 && now >= fLineAt; }  // an overlay's line moved a moment ago
   // one colour filter over the whole picture (Night, dim when idle), on the copy to the screen: nothing is painted again
   void setVeil(sk_sp<SkColorFilter> f) { if (f == fVeil) return; fVeil = std::move(f); fPresent = true; fHost.requestFrame(); }
+  const sk_sp<SkColorFilter>& veil() const { return fVeil; }
   bool veiled() const { return fVeil != nullptr; }
+  // the copy to the screen, while desktops slide (core/desktops.h): true = it has drawn. live(x) puts the picture of now there
+  std::function<bool(SkCanvas* target, const std::function<void(float x)>& live)> slide;
+  sk_sp<SkImage> still() const;             // the picture of now, whole window (null before the first frame)
   void presentNext() { fPresent = true; }  // the next frame is presented even when nothing changed
   // Draws into the window's surface. `full` forces a whole redraw (tests compare it with the dirty-area result).
   void draw(SkCanvas* target, int widthPx, int heightPx, float scale, double now, bool full = false);
@@ -346,6 +356,12 @@ class Window {
   void scroll(const ScrollEvent& e);
   void modifiers(uint32_t mods);  // Shift / Cmd / Alt went down or up
   Cursor cursorNow() const { return fCursor; }
+  bool holdDials = true;          // Settings > Look > Pointer: the pointer hides while a dial is turned
+  bool pointerHeld() const { return fHeldPtr; }
+  SkPoint pointerOut() const { return {fPtr.x() * fTheme.zoom, fPtr.y() * fTheme.zoom}; }  // where the platform says it is
+  void pointersChanged() { fHost.pointersChanged(); updateCursor(); }  // other pictures (core/pointers.h)
+  bool clickRings = false;         // a small ring at every press, for somebody who watches
+  void spotlight(double seconds);  // Fortuan OS: dark all around the pointer for a moment, so it is found
   bool key(const KeyEvent& e);   // false = nobody used it (AppCore then tries its menu shortcuts)
   bool runShortcut(const KeyEvent& e);  // only the shortcut table
   bool hasShortcut(Key k, uint32_t mods) const;
@@ -383,7 +399,7 @@ class Window {
   View* openLayer(std::unique_ptr<View> v, SkPoint at, bool modal = false, bool closeOutside = true);
   void closeLayer(View* v);
   void closeLayersAbove(View* keep);  // keep = nullptr closes all non-modal menus
-  void freeClosedLayers() { fGrave.clear(); }  // closed layers now, not at the next frame (the app's teardown)
+  void freeClosedLayers() { while (!fGrave.empty()) { const auto v = std::move(fGrave); fGrave.clear(); } }  // closed layers now, not at the next frame (the app's teardown); one that goes may close another
   bool hasLayer(const View* v) const;
   bool isNotice(const View* v) const;  // one of the messages in the corner
   View* topLayer() const;
@@ -416,6 +432,9 @@ class Window {
   void raise(View* v);  // to the front, under open menus and dialogs
   void homeLayer(View* v);              // back to where it opened, and its remembered place is forgotten
   bool layerMoved(const View* v) const;
+  void foldLayer(View* v, float to);    // a window folds to its top, `to` points high; 0 = as it was
+  void fillLayer(View* v, bool on);     // a window takes all the room of fillRoom, or its own size and place again
+  std::function<SkRect()> fillRoom;     // that room, window points; without it the whole window
   void standLayer(View* v, SkPoint at, bool closeOutside);  // its own place, also for "Back to its first place"; and whether a press outside closes it
   void placeLayer(View* v, SkPoint at, bool byHand = false);  // move (keeps it inside the window; byHand: a piece of it)
   // task MWA: where moved windows were left, by window name; onPlaced runs after a move so the app can store them
@@ -540,6 +559,8 @@ class Window {
     View* back = nullptr;  // what had the keys when it opened: gets them again when it closes
     std::string by;        // the command that opened it
     View* opener = nullptr;  // a dialog: the small button that was pressed for it
+    std::shared_ptr<struct LayerSize> own;  // filled: its own size
+    bool clipped = false;  // folded: it clipped its children before too
     bool behind = false;   // behind `over` while that is on the screen; these are always the first ones in fLayers
   };
   View* hitTest(SkPoint p, View** layerOut = nullptr, const View* skip = nullptr) const;  // skip = as if this layer were not there
@@ -605,6 +626,13 @@ class Window {
   SkPoint fHoldPt{};
   double fHoldAt = -1;       // when it has rested long enough; below 0 = the next frame says
   bool fPressUsed = false;
+  bool fHeldPtr = false, fHeldNo = false;  // the platform holds the pointer; it said no for this press
+  SkPoint fHeldAt{0, 0}, fPressAt{0, 0};   // where it is meanwhile; where the button went down
+  void letPointerGo();
+  struct Ring { SkPoint at; double t; };   // t = the frame it was first drawn in, -1 = none yet
+  std::vector<Ring> fRings;
+  double fSpotLeft = 0, fSpotT = -1, fSpotUntil = -1;
+  void paintMarks(SkCanvas* c, double now);
   uint32_t fMods = 0;
   std::vector<std::pair<std::string, View*>> fNotes;  // the notices with buttons, by key (also in fToasts)
   std::vector<View*> fWithin;  // the hovered view and what it is in

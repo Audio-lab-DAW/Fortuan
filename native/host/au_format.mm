@@ -227,6 +227,7 @@ public:
         if (!active_ || frames < 1 || frames > block_ || !procM_.try_lock()) return false;
         std::lock_guard<std::mutex> g(procM_, std::adopt_lock);
         in_ = in; inHave_ = inCh; tempo_ = c.tempo; beat_ = c.beats(); sample_ = (double)c.samplePos; playing_ = c.playing;
+        sigN_ = c.sigN; sigD_ = c.sigD; bar_ = c.barStart(); loops_ = c.loops(); loopA_ = c.loopA; loopB_ = c.loopB;
         if (midi()) for (int i = 0; i < noteCount; i++) {
             const NoteEvent& n = notes[i];
             const UInt32 ch = (UInt32)(n.channel & 15), at = (UInt32)std::clamp(n.offset, 0, frames - 1), key = (UInt32)(n.pitch & 127);
@@ -512,8 +513,8 @@ private:
     static OSStatus musicalTime(void* ref, UInt32* toNext, Float32* num, UInt32* den, Float64* bar) {
         auto* s = (AuInstance*)ref;
         if (toNext) *toNext = (UInt32)std::lround((std::ceil(s->beat_) - s->beat_) * 60 / std::max(1.0, s->tempo_) * s->rate_);
-        if (num) *num = 4; if (den) *den = 4;
-        if (bar) *bar = std::floor(s->beat_ / 4) * 4;
+        if (num) *num = (Float32)s->sigN_; if (den) *den = (UInt32)s->sigD_;
+        if (bar) *bar = s->bar_;
         return noErr;
     }
     static OSStatus transport(void* ref, Boolean* playing, Boolean* changed, Float64* sample, Boolean* cycling, Float64* a, Float64* b) {
@@ -521,7 +522,7 @@ private:
         if (playing) *playing = s->playing_;
         if (changed) { *changed = s->playing_ != s->was_; s->was_ = s->playing_; }
         if (sample) *sample = s->sample_;
-        if (cycling) *cycling = false; if (a) *a = 0; if (b) *b = 0;
+        if (cycling) *cycling = s->loops_; if (a) *a = s->loopA_; if (b) *b = s->loopB_;
         return noErr;
     }
 
@@ -533,7 +534,7 @@ private:
     std::vector<float> own_[2];
     const float* const* in_ = nullptr;
     int inHave_ = 0, inCh_ = 0, outCh_ = 2, block_ = 0;
-    double rate_ = 48000, at_ = 0, tempo_ = 120, beat_ = 0, sample_ = 0;
+    double rate_ = 48000, at_ = 0, tempo_ = 120, beat_ = 0, sample_ = 0, bar_ = 0, loopA_ = 0, loopB_ = 0; int sigN_ = 4, sigD_ = 4; bool loops_ = false;
     bool playing_ = false, was_ = false;
     std::atomic<bool> active_{false}, latChanged_{false};
     std::atomic<int> latency_{0}, edits_{0}, begins_{0}, ends_{0}, restarts_{0};

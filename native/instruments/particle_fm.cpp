@@ -29,6 +29,7 @@
 #include <cstdlib>
 #include <cstring>
 #include "../dsp/al_dsp.h"
+#include "../dsp/quick_floor.h"
 #include "instrument.h"
 #include "../engine/core/flock.h"
 
@@ -293,7 +294,7 @@ void calc(const Par& P, const double* a, double* o) {
     }
     double st = mT * 24;
     if (P.snap) {
-        const long p = (long)std::floor(st + .5);   // JS Math.round
+        const long p = (long)quickFloor(st + .5);   // JS Math.round
         long best = p;
         auto in = [&](long q) { const int m = (int)(((q % 12) + 12) % 12); for (int i = 0; i < P.snap->n; i++) if (P.snap->st[i] == m) return true; return false; };
         bool ok = false;
@@ -302,7 +303,7 @@ void calc(const Par& P, const double* a, double* o) {
     }
     o[0] = std::exp2((P.cpit + st) / 12 + (P.cfin + mD * 100) / 1200);
     double r = P.rat * std::exp2(mR * 2);
-    if (P.rn) r = r < .75 ? .5 : std::floor(r + .5);
+    if (P.rn) r = r < .75 ? .5 : quickFloor(r + .5);
     o[1] = r < .05 ? .05 : r > 32 ? 32 : r;
     double x = (P.idx + mI * 6) * P.xm; o[2] = x < 0 ? 0 : x > 80 ? 80 : x;
     x = P.pan + mP; o[3] = x < -1 ? -1 : x > 1 ? 1 : x;
@@ -397,6 +398,7 @@ public:
     }
 
 protected:
+    bool leans() const override { return true; }
     void setExtra(const std::string& key, double v) override {
         if (key == "pn") pn_ = v != 0; else if (key == "rn") rn_ = v != 0; else if (key == "x10") x10_ = v != 0;
         else if (key == "kf") kf_ = v != 0; else if (key == "rvs") rv_ = v != 0;
@@ -409,12 +411,12 @@ protected:
         nv_ = 0; ck_ = 0; fieldOn_ = false; cnt_ = 0;
         const auto& P = params();
         nk_ = (int)P.size();
-        for (int i = 0; i < nk_; i++) sm_[i] = p(P[i].key);
+        for (int i = 0; i < nk_; i++) { at_[i] = dial(P[i]); sm_[i] = *at_[i]; }
         const double tick = CK / sr_;
         a_ = 1 - std::exp(-tick / .006);
         pitchModReset();
     }
-    void settle() override { const auto& P = params(); for (int i = 0; i < nk_; i++) sm_[i] = p(P[i].key); }
+    void settle() override { for (int i = 0; i < nk_; i++) sm_[i] = *at_[i]; }
 
     void onNoteOn(int pitch, double vel) override {
         purge();
@@ -512,8 +514,7 @@ private:
     }
 
     void tick() {
-        const auto& PI_ = params();
-        for (int i = 0; i < nk_; i++) { const double t = p(PI_[i].key); sm_[i] += (t - sm_[i]) * a_; if (std::fabs(t - sm_[i]) < 1e-9 * (1 + std::fabs(t))) sm_[i] = t; }
+        for (int i = 0; i < nk_; i++) { const double t = *at_[i]; sm_[i] += (t - sm_[i]) * a_; if (std::fabs(t - sm_[i]) < 1e-9 * (1 + std::fabs(t))) sm_[i] = t; }
         build(par_);
         const Par& P = par_;
         const double sr = sr_, dt = CK / sr;
@@ -578,7 +579,7 @@ private:
     }
 
     static double look(const float* t, double p) { const double f = p * TS; const int i = (int)f; return t[i] + (t[i + 1] - t[i]) * (f - i); }
-    static double wrap(double p) { return p - std::floor(p); }
+    static double wrap(double p) { return p - quickFloor(p); }
     // a modulator: its output times its index (ramped across the tick)
     double mo(V& v, int k, double pm, double pmod) {
         const double y = look(v.tb[k], wrap(v.ph[k] + pm));
@@ -668,7 +669,7 @@ private:
     bool fieldOn_ = false;
     Par par_{};
     V vo_[NV + 4];
-    int nv_ = 0, ck_ = 0, nk_ = 0;
+    int nv_ = 0, ck_ = 0, nk_ = 0; const double* at_[64] = {};   // the dials' numbers, where they are kept
     unsigned long cnt_ = 0;
     double sm_[64] = {}, a_ = .2, oL_[CK] = {}, oR_[CK] = {};
     bool pn_ = false, rn_ = false, x10_ = false, kf_ = true, rv_ = false;

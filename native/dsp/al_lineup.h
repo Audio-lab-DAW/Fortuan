@@ -7,7 +7,7 @@
 namespace al {
 namespace follow {
 
-struct Arrival { bool ok = false; double sec = 0; };
+struct Arrival { bool ok = false; double sec = 0, db = -200; };   // db: how loud it arrived, against the chirp as it was made at full scale
 // one slot of the recording: how far into it the chirp's direct sound comes
 inline Arrival arrival(const float* rec, size_t have, double rate) {
     Arrival r; const std::vector<float> s = chirp(rate, 1);
@@ -23,17 +23,19 @@ inline Arrival arrival(const float* rec, size_t have, double rate) {
     for (size_t i = 0; i < reach; i++) { sum += x[i] * x[i]; if (std::fabs(x[i]) > std::fabs(x[at])) at = i; }
     const double most = std::fabs(x[at]); if (!(most > 0) || most < 8 * std::sqrt(sum / (double)reach)) return r;   // no click stands out: nothing heard
     for (size_t i = at > (size_t)(.03 * rate) ? at - (size_t)(.03 * rate) : 0; i < at; i++) if (std::fabs(x[i]) > .5 * most) { at = i; break; }   // the direct sound, not a stronger echo
-    r.ok = true; r.sec = at / rate; return r;
+    double e = 0; for (size_t i = at > (size_t)(.0005 * rate) ? at - (size_t)(.0005 * rate) : 0; i < std::min(reach, at + (size_t)(.0025 * rate)); i++) e += x[i] * x[i];   // the direct sound's 3 ms: wherever its top falls between two samples
+    r.ok = true; r.sec = at / rate; r.db = 10 * std::log10(std::max(e, 1e-20)); return r;
 }
 // the cards 0..n-1 and the first one again: each one's arrival, the first one's as 0. Empty = not all of them were heard
 // (which: the first that was not)
-inline std::vector<double> lineUp(const std::vector<float>& rec, double rate, int cards, int* which = nullptr) {
-    std::vector<double> t;
+// (db: how loud each arrived, in dB; only what lies between two of them means something)
+inline std::vector<double> lineUp(const std::vector<float>& rec, double rate, int cards, int* which = nullptr, std::vector<double>* db = nullptr) {
+    std::vector<double> t; if (db) db->clear();
     for (int k = 0; k <= cards; k++) {
         const size_t a = (size_t)std::llround(k * kSlot * rate), b = std::min(rec.size(), a + (size_t)(kSlot * rate));
         const Arrival r = a < b ? arrival(rec.data() + a, b - a, rate) : Arrival{};
         if (!r.ok) { if (which) *which = k % cards; return {}; }
-        t.push_back(r.sec);
+        t.push_back(r.sec); if (db && k < cards) db->push_back(r.db);
     }
     const double drift = (t.back() - t[0]) / cards; std::vector<double> v;
     for (int k = 0; k < cards; k++) v.push_back(t[(size_t)k] - t[0] - drift * k);

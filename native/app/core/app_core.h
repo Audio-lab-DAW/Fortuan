@@ -46,6 +46,8 @@ namespace splice { class SplicePage; class Client; }
 namespace dev { class DragMark; }
 namespace ui { class StashPage; }
 class SoundPage;
+class Desktops;
+class DeskSystem;
 class RoomFix;
 class SoundCards;
 namespace clipfx { class ClipFx; class ClipDock; }
@@ -187,7 +189,7 @@ class AppCore {
   splice::Client* spliceClient() const;
   places::FilesPage* filesPage() const;
   places::Scanner* placesScanner() const;
-  bool placeSound(const std::string& path, int track, double beat);  // a clip on that track (not an audio track: on a new one under it)
+  bool placeSound(const std::string& path, int track, double beat);  // a clip on that track (a group, a return, a frozen track: on a new one under it)
   bool placeTracks(const std::string& song, const std::vector<std::string>& ids, int at);  // tracks of another song in front of track `at` (-1 = under the selected one)
   void showDevices(bool on);  // the devices dock under the arrangement (Shift+D)
   void showArrangement(bool on);
@@ -242,6 +244,9 @@ class AppCore {
   void setDecks(std::unique_ptr<decks::DeckSystem> s);  // the macro devices; a pretend system in tests
   tbar::Bar* touchBar() { return fBar.get(); }
   void setTouchBar(std::unique_ptr<tbar::Strip> s);     // nullptr = this computer has none
+
+  Desktops* desktops() const { return fDesktops.get(); }  // Fortuan OS: null elsewhere (core/desktops.h)
+  void setDesktops(std::unique_ptr<DeskSystem> s);
 
   void endNow();                // the system or a script ends the app: unsaved changes into the autosave, then a clean end (no question)
  private:
@@ -384,6 +389,7 @@ class AppCore {
   bool fHadFile = false;    // the song had a file then
   std::string fListenMode = "stereo";
   bool fDim = false;  // the Mixer's Dim: speakers 15 dB down, until the app closes
+  std::unique_ptr<Desktops> fDesktops;
   Host& fHost;
   TextKit fText;
   ui::Window fUi;

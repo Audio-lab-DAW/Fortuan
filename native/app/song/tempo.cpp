@@ -265,8 +265,8 @@ std::string lineScene(const std::string& scene, const TempoMap& m) {
 std::string lineNode(const std::string& node, const TempoMap& m) {
   Value n;
   std::string err;
-  if (!m.on() || !fm::json::read(node, n, err) || !n.get("clips").isArr()) return node;
-  return fm::json::toText(fm::objWith(n, fm::key("clips"), lineClips(n.get("clips"), m)));
+  if (!m.on() || !fm::json::read(node, n, err)) return node;
+  return fm::json::toText(lineNodeValue(n, m));
 }
 
 std::string lineAuto(const std::string& list, const TempoMap& m) {

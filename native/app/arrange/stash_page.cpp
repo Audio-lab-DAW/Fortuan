@@ -488,7 +488,7 @@ void StashPage::toPlayhead(const std::string& id) {
   if (const int t = S->trackIndex(track); t < 0 || !S->fits(t, p->clip)) {
     const int sel = fS->selTrack;
     if (sel < 0 || sel >= (int)S->tracks.size() || !S->fits(sel, p->clip)) {
-      fS->hNotify(p->clip.midi ? "Select an instrument track for this clip" : "Select an audio track for this clip", 0);
+      fS->hNotify("Select a track for this clip", 0);
       return;
     }
     track = S->tracks[(size_t)sel].id;

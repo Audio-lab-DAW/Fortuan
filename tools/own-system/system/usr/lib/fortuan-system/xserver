@@ -1,0 +1,4 @@
+#!/bin/sh
+# X, with fortuan-input.so between its driver and libinput (programs/fortuan-input.c). A script, because xinit puts ":0" right
+# after the program's name. Without the library X says so and starts as ever.
+LD_PRELOAD=/usr/lib/fortuan-system/fortuan-input.so exec /usr/bin/Xorg "$@"

@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <utility>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -367,11 +368,46 @@ class WinWindow : public fn::Host {
     if (!fn::cursorPicture(c, scale(), px, side, hx, hy)) return nullptr;
     for (uint32_t& v : px) v = (v & 0xff00ff00u) | ((v & 0xff) << 16) | ((v >> 16) & 0xff);  // RGBA to BGRA
     HBITMAP col = CreateBitmap(side, side, 1, 32, px.data()), mask = CreateBitmap(side, side, 1, 1, nullptr);
-    ICONINFO ii = {FALSE, (DWORD)(hx * side / 24), (DWORD)(hy * side / 24), mask, col};
+    ICONINFO ii = {FALSE, (DWORD)std::lround(hx * scale()), (DWORD)std::lround(hy * scale()), mask, col};
     pictures[i] = (HCURSOR)CreateIconIndirect(&ii);
     DeleteObject(col);
     DeleteObject(mask);
     return pictures[i];
+  }
+  void pointersChanged() override {
+    SetCursor(LoadCursorW(nullptr, IDC_ARROW));  // one that is on the screen can't be destroyed
+    for (HCURSOR& p : pictures) if (p) DestroyCursor(std::exchange(p, nullptr));
+    if (core) setCursor(core->ui().cursorNow());
+  }
+  // a dial is turned: the pointer is hidden and put back after every step; the steps add up
+  bool held = false;
+  POINT heldPx = {};
+  SkPoint heldAt{0, 0};
+  bool holdPointer(bool on) override {
+    if (on == held) return true;
+    // a finger or a pen on the screen, or a computer far away: the pointer can't be put back there
+    if (on && ((GetMessageExtraInfo() & 0xffffff00) == 0xff515700 || GetSystemMetrics(SM_REMOTESESSION))) return false;  // colour: none, the mark of a finger or a pen
+    held = on;
+    if (on) {
+      GetCursorPos(&heldPx);
+      ScreenToClient(hwnd, &heldPx);
+      heldAt = core->ui().pointerOut();
+    }
+    ShowCursor(!on);
+    return true;
+  }
+  // a mouse message while it is held: true = nothing moved (our own putting back)
+  bool heldStep(fn::PointerEvent& e, LPARAM lp) {
+    const int dx = GET_X_LPARAM(lp) - heldPx.x, dy = GET_Y_LPARAM(lp) - heldPx.y;
+    const float s = scale();
+    heldAt += {dx / s, dy / s};
+    e.x = heldAt.x();
+    e.y = heldAt.y();
+    if (!dx && !dy) return true;
+    POINT to = heldPx;
+    ClientToScreen(hwnd, &to);
+    SetCursorPos(to.x, to.y);
+    return false;
   }
   void requestFrame() override {
     wantFrame = true;
@@ -1048,7 +1084,9 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_MOUSEMOVE: {
       TRACKMOUSEEVENT t = {sizeof(t), TME_LEAVE, h, 0};
       TrackMouseEvent(&t);
-      w->core->pointer(w->ptr(fn::PointerEvent::Move, lp, (wp & MK_RBUTTON) ? 1 : (wp & MK_MBUTTON) ? 2 : (wp & MK_XBUTTON1) ? 3 : (wp & MK_XBUTTON2) ? 4 : 0, 0));
+      fn::PointerEvent e = w->ptr(fn::PointerEvent::Move, lp, (wp & MK_RBUTTON) ? 1 : (wp & MK_MBUTTON) ? 2 : (wp & MK_XBUTTON1) ? 3 : (wp & MK_XBUTTON2) ? 4 : 0, 0);
+      if (w->held && w->heldStep(e, lp)) return 0;
+      w->core->pointer(e);
       return 0;
     }
     case WM_MOUSELEAVE: w->core->pointer({fn::PointerEvent::Leave}); return 0;

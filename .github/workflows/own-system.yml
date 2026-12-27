@@ -43,13 +43,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        program: [stand-in, installer, updates, files, Fortuan]   # all but the last share the checks with a stand-in between them
+        program: [stand-in, installer, updates, files, web, Fortuan]   # all but the last share the checks with a stand-in between them
         include:
           - { program: stand-in, only: 'start,unplug,power,repair,simple,forgotten' }
           - { program: installer, only: install }
           - { program: updates, only: 'update,first' }
           - { program: files, only: files --net }
-          - { program: Fortuan, only: 'start,unplug,power,repair,simple' }
+          - { program: web, only: web }
+          - { program: Fortuan, only: 'start,unplug,power,repair,simple,web,swipe' }
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -58,7 +59,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends mmdebstrap ubuntu-keyring squashfs-tools dosfstools mtools gdisk e2fsprogs \
-            librsvg2-bin libx11-dev libxext-dev libxss-dev libasound2-dev libcairo2-dev pkg-config libfuse3-dev libfsapfs-dev libbfio-dev qemu-system-x86 qemu-utils ovmf imagemagick smbclient hfsprogs exfatprogs > /dev/null
+            librsvg2-bin libx11-dev libxext-dev libxss-dev libasound2-dev libcairo2-dev libx264-dev libxfixes-dev libxrandr-dev pkg-config libfuse3-dev libfsapfs-dev libbfio-dev qemu-system-x86 qemu-utils ovmf imagemagick smbclient hfsprogs exfatprogs > /dev/null
           sudo chmod a+rw /dev/kvm
       - name: The Linux package of Fortuan
         if: matrix.program == 'Fortuan'
@@ -86,11 +87,17 @@ jobs:
           mkdir app; unzip -q app.zip -d app; echo "DEB=$(realpath "$(find app -name '*.deb' | head -1)")" >> "$GITHUB_ENV"
           echo "APP_FROM=$(cut -d' ' -f3 app.txt) $(cut -d' ' -f4 app.txt | cut -c1-8)" >> "$GITHUB_ENV"
           echo "Fortuan's package: branch $(cut -d' ' -f3 app.txt), commit $(cut -d' ' -f4 app.txt | cut -c1-8), built $(cut -d' ' -f2 app.txt)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Settings > System, without a computer around them
+        if: matrix.program == 'stand-in'
+        run: |
+          tools/own-system/test/input_test.sh && tools/own-system/test/settings_test.sh && tools/own-system/test/screens_test.sh && tools/own-system/test/radio_test.py
+          gcc -O2 -DPRETEND -c -Dmain=battery_main -o battery.o tools/own-system/programs/fortuan-battery.c && gcc -o battery_test tools/own-system/test/battery_test.c battery.o && ./battery_test
+          sudo apt-get install -y -qq --no-install-recommends xvfb libxtst-dev libcairo2-dev imagemagick fonts-inter libx264-dev libxfixes-dev libxrandr-dev ffmpeg xclip > /dev/null && tools/own-system/test/lock_test.sh && tools/own-system/test/shot_test.sh
       - name: The MacBook's drivers
         run: |
           . tools/own-system/versions.env
           git fetch -q --depth 1 origin own-system-drivers
-          git show FETCH_HEAD:drivers.tar.zst > drivers.tar.zst
+          git show "FETCH_HEAD:$DRIVERS_FILE" > drivers.tar.zst
           echo "$DRIVERS_SHA  drivers.tar.zst" | sha256sum -c -
       - name: The outputs' equalizer, measured
         run: sudo apt-get install -y -qq --no-install-recommends alsa-utils > /dev/null && tools/own-system/test/eq_test.py

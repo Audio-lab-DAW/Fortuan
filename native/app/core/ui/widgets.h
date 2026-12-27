@@ -201,6 +201,7 @@ struct DialLook {
 class Dial : public ValueView {
  public:
   explicit Dial(std::string name, float size = 30);
+  bool holdsPointer() const override { return true; }
   std::string hintAt(SkPoint) const override;
   bool bipolar = false;  // its rest is the middle: the arc grows from the top
   bool rev = false;      // the arc grows from the right end (a ceiling: what is cut away, not what is let through)
@@ -364,6 +365,7 @@ class NumberField : public View {
   void setValue(double v, bool notify = false);
   double step = 0.1;
   Cursor cursorAt(SkPoint, uint32_t) const override { return fEditing ? Cursor::Text : Cursor::SizeV; }
+  bool holdsPointer() const override { return true; }
   std::string hintAt(SkPoint) const override;
   std::function<void(double)> onChange;
   void paint(SkCanvas* c, const Ctx& x) override;
@@ -410,6 +412,7 @@ class TextField : public View {
   void wake(double now) override;
   void themeChanged() override { fP.reset(); }
   size_t caret() const { return fCaret; }
+  float caretX() override { return 8 + xOf(fCaret) - fScrollX; }
   void selectAll() { fAnchor = 0; fCaret = fText.size(); invalidate(); }  // what is typed next replaces it
   size_t anchor() const { return fAnchor; }
   const std::string& composing() const { return fComp; }

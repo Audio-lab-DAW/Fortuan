@@ -35,7 +35,7 @@
 #include "../../dsp/al_oversample.h"
 #include "biquad.h"
 #include "convolver.h"
-#include "dev_shape.h"
+#include "grid_device.h"
 #include "device.h"
 #include "dyncomp.h"
 #include "json_value.h"

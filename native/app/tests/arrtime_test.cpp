@@ -687,7 +687,7 @@ int main(int argc, char** argv) {
     settle();
     check(A->range.on() && heard(*Q) == snap0, "it stays after the release and changes nothing");
     shot("10-range");
-    const SkPoint g = at(80, r0), g2 = at(112, r0);
+    const SkPoint in{0, 20}, g = at(80, r0) + in, g2 = at(112, r0) + in;  // below the square for its strength
     down(g.x(), g.y());
     move(g.x() + 5, g.y());
     move(g2.x(), g2.y());
@@ -1165,8 +1165,19 @@ int main(int argc, char** argv) {
     down(X(16), mid, kPrimary); move(X(17), mid, kPrimary); move(X(20), mid, kPrimary); up(X(20), mid, kPrimary);
     settle();
     check(eq(A->song()->loopA, 12) && eq(A->song()->loopB, 28) && !A->nameField(), "a drag moves it, with the key too");
-    press1(X(20), mid, 0, 0, 2);
-    check(A->playing(), "a double-click on the loop plays from there, as before");
+    for (const bool on : {true, false}) {  // Ilja, 27 Dec 2026: a double-click names it, as renaming works on a Mac
+      A->setLoopNow(on, 12, 28);
+      settle();
+      press1(X(20), mid);
+      press1(X(20), mid, 0, 0, 2);
+      check(A->nameField() && !A->playing() && A->song()->loopOn && eq(A->song()->loopA, 12) && eq(A->song()->loopB, 28), std::string("a double-click on the loop, ") + (on ? "on" : "off") + ": the name field, it loops, nothing plays");
+      if (A->nameField()) check(std::fabs(A->nameField()->winRect().left() - X(12)) < 1.5f, "the field stands at the loop's start");
+      key(Key::Escape);
+    }
+    check(kept() == "Hook:8-24 ", "Escape keeps nothing (" + kept() + ")");
+    press1(X(40), mid);
+    press1(X(40), mid, 0, 0, 2);
+    check(A->playing() && !A->nameField(), "a double-click beside the loop plays from there, as before");
     A->stop();
     A->locate(100);
     A->loopRange(60, 64);

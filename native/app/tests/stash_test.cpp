@@ -257,7 +257,9 @@ int main(int argc, char** argv) {
   check(S->shelf.size() == 3 && S->tracks[(size_t)inst].clips.size() == before + 1, "Shift: a copy stays in the Stash");
   a.undo();
   a.drag(mid(a.page()->tileRect(id)), a.spot(aud, 8));
-  check(S->shelf.size() == 3 && S->tracks[(size_t)aud].clips.empty(), "a clip of notes does not land on an audio track");
+  check(S->shelf.size() == 2 && S->tracks[(size_t)aud].hasNotes(), "a clip of notes lands on an audio track too");
+  a.undo();
+  check(S->shelf.size() == 3 && S->tracks[(size_t)aud].clips.empty(), "undo puts it back into the Stash");
 
   // ---- its menu
   a.click(mid(a.page()->tileRect(id)), 1);

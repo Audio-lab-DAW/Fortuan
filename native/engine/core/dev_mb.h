@@ -12,7 +12,7 @@
 //     release rising, both the time to 95 %); band gain plus the automatic make-up (0.6 of the reduction at 0 dBFS).
 //   - Look-ahead (`look`, 0 to 10 ms, 0 in a new one; when it is not there, as in songs from before 24 Dec 2026, OTT 6, Multiband 6.2): the audio waits that long behind
 //     the detectors, and lookAhead() tells delay compensation.
-//   - mix (OTT depth) against the dry sound delayed alike, output gain, Listen (solo) of one band (faded over 8 ms).
+//   - mix (OTT depth) against the bands as they were, delayed alike, output gain, Listen (solo) of one band, or of the middle or the sides (faded over 8 ms).
 //   - a key (sidechain, p.sc.src, lane K's row) is split like the sound and read by the detectors.
 // Every knob glides on sounding audio: gains, mix, thresholds, ratios and the upward ceiling over 8 ms, the crossovers
 // over 8 ms (coefficients refreshed every 16 frames while they move). Automation and bounce go through the same set().
@@ -66,19 +66,19 @@ struct Dyn : Processor {
     LookAhead la;
     const double sr;
     Split sa[2], sk[2];
-    DelayLine dry[2], band[3][2];
+    DelayLine band[3][2];
     Smoother x1s, x2s, mixS, outS, soS[3], gS[3], tS[3], rS[3], tuS[3], ruS[3], muS[3];
     double env[3] = {0, 0, 0}, y[3] = {0, 0, 0}, aA[3] = {0, 0, 0}, aR[3] = {0, 0, 0}, W[3] = {6, 6, 6};
     double pa[3] = {-1, -1, -1}, pl[3] = {-1, -1, -1};
     double rc;                  // the 12 ms peak hold's fall
-    bool ms = false, first = true, autoMk = true; int solo = 0, cnt = 0, xcnt = 0;
+    bool ms = false, first = true; double O = 1; int solo = 0, cnt = 0, xcnt = 0;
     double sumG[3] = {0, 0, 0}, pk[3] = {0, 0, 0}, mG[3] = {0, 0, 0}, mL[3] = {0, 0, 0};
     double lastX1 = -1, lastX2 = -1;
 
     Dyn(RenderContext& cx, bool isOtt)
         : c(cx), ott(isOtt), sr(cx.sampleRate) {
         la.init(sr);
-        for (int ch = 0; ch < 2; ch++) { dry[ch].allocate(la.cap + 4); for (int b = 0; b < 3; b++) band[b][ch].allocate(la.cap + 4); }
+        for (int ch = 0; ch < 2; ch++) for (int b = 0; b < 3; b++) band[b][ch].allocate(la.cap + 4);
         rc = std::exp(-1.0 / (0.012 * sr));
         for (Smoother* s : {&x1s, &x2s, &mixS, &outS}) s->setTime(8, sr);
         for (int b = 0; b < 3; b++) for (Smoother* s : {&soS[b], &gS[b], &tS[b], &rS[b], &tuS[b], &ruS[b], &muS[b]}) s->setTime(8, sr);
@@ -92,7 +92,7 @@ struct Dyn : Processor {
         if (ott) {
             const double D = clampd(p.nnNum("depth", 100), 0, 100) / 100, U = clampd(p.nnNum("up", 70), 0, 100) / 100, N = clampd(p.nnNum("down", 75), 0, 100) / 100;
             const double g[3] = {p.nnNum("lo", 0), p.nnNum("mid", 0), p.nnNum("hi", 0)};
-            x1 = 120; x2 = 2500; ms = false; solo = 0; mix = D; out = p.nnNum("out", 0); autoMk = true;
+            x1 = 120; x2 = 2500; ms = false; solo = 0; mix = D; out = p.nnNum("out", 0);
             for (int b = 0; b < 3; b++) {
                 T[b] = -10 - N * 38; R[b] = 2 + N * 14; A[b] = 3; L[b] = clampd(p.nnNum("time", 120), 1, 1000); G[b] = clampd(g[b], -24, 24);
                 TU[b] = -28; RU[b] = 1 + U * 5; MU[b] = U * 18;
@@ -101,7 +101,7 @@ struct Dyn : Processor {
             x1 = clampd(p.nnNum("x1", 200), 20, 1000); x2 = clampd(p.nnNum("x2", 2500), 200, 16000);
             if (x2 < x1 * 1.5) x2 = x1 * 1.5;
             const JValue& md = p.at("mode"); ms = md.t == JValue::String && md.s == "ms";
-            solo = (int)clampd(p.nnNum("solo", 0), 0, 3); mix = 1; out = p.nnNum("out", 0); autoMk = true;
+            solo = (int)clampd(p.nnNum("solo", 0), 0, 3); mix = 1; out = p.nnNum("out", 0);
             static const double dA[3] = {20, 15, 8}, dL[3] = {200, 160, 120};
             for (int b = 0; b < 3; b++) {
                 char k[4] = {'t', (char)('1' + b), 0, 0};
@@ -115,12 +115,12 @@ struct Dyn : Processor {
         auto to = [&](Smoother& s, double v) { if (first) s.snap(v); else s.set(v); };
         to(x1s, x1); to(x2s, x2); to(mixS, mix); to(outS, out);
         for (int b = 0; b < 3; b++) {
-            const double mk = autoMk ? 0.6 * reduce(0, T[b], R[b], W[b]) : 0;
-            to(gS[b], G[b] + mk); to(soS[b], (solo && solo != b + 1) ? 0.0 : 1.0); to(tS[b], T[b]); to(rS[b], R[b]); to(tuS[b], TU[b]); to(ruS[b], RU[b]); to(muS[b], MU[b]);
+            const double mk = 0.6 * reduce(0, T[b], R[b], W[b]);
+            to(gS[b], G[b] + mk); to(soS[b], (solo && solo != b + 1 && !(ms && solo == 3)) ? 0.0 : 1.0); to(tS[b], T[b]); to(rS[b], R[b]); to(tuS[b], TU[b]); to(ruS[b], RU[b]); to(muS[b], MU[b]);
             if (A[b] != pa[b]) { pa[b] = A[b]; aA[b] = std::exp(-3.0 / (A[b] * 0.001 * sr)); }
             if (L[b] != pl[b]) { pl[b] = L[b]; aR[b] = std::exp(-3.0 / (L[b] * 0.001 * sr)); }
         }
-        if (first) { refreshSplit(); first = false; }
+        if (first) { O = std::pow(10.0, out * 0.05); refreshSplit(); first = false; }
     }
     void refreshSplit() {
         const double f1 = x1s.v, f2 = x2s.v;
@@ -169,15 +169,17 @@ struct Dyn : Processor {
                 sumG[b] += yy; if (d[b] > pk[b]) pk[b] = d[b];
                 gl[b] = std::pow(10.0, (yy + G) * 0.05);
             }
-            dry[0].push(xl); dry[1].push(xr);
             for (int b = 0; b < 3; b++) { band[b][0].push(bl[b]); band[b][1].push(br[b]); }
             const size_t D = (size_t)la.d + 1, W = (size_t)la.was + 1;
             double f = 1; const bool fade = la.fading(f);
             auto at = [&](const DelayLine& l) { const double v = l.at(D); return fade ? l.at(W) + f * (v - l.at(W)) : v; };
-            double wl = 0, wr = 0;
-            if (ms) { const double M = at(band[0][0]) * gl[0], S = at(band[1][0]) * gl[1]; wl = M + S; wr = M - S; }
-            else for (int b = 0; b < 3; b++) { const double g = soS[b].tick() * gl[b]; wl += at(band[b][0]) * g; wr += at(band[b][1]) * g; }
-            const double X = mixS.tick(), O = std::pow(10.0, outS.tick() * 0.05), dL = at(dry[0]), dR = at(dry[1]);
+            double wl = 0, wr = 0, dL = 0, dR = 0;
+            if (ms) { const double m = at(band[0][0]), sd = at(band[1][0]), M = m * gl[0] * soS[0].tick(), S = sd * gl[1] * soS[1].tick(); wl = M + S; wr = M - S; dL = m + sd; dR = m - sd; }
+            else for (int b = 0; b < 3; b++) { const double g = soS[b].tick() * gl[b], l = at(band[b][0]), r = at(band[b][1]); wl += l * g; wr += r * g; dL += l; dR += r; }
+            // the dry sound is the bands before their gains: turned in phase by the split just as the wet one is. The input itself,
+            // mixed in half and half, would cancel at both crossovers (120 Hz 16 dB down, 2.5 kHz 14).
+            const double X = mixS.tick();
+            if (outS.moving()) O = std::pow(10.0, outS.tick() * 0.05);
             oL[i] = (float)((dL + X * (wl - dL)) * O); oR[i] = (float)((dR + X * (wr - dR)) * O);
         }
         cnt += n;

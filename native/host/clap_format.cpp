@@ -300,8 +300,14 @@ public:
         const double secs = (double)c.samplePos / c.sampleRate, beats = c.beats();
         t.flags = CLAP_TRANSPORT_HAS_TEMPO | CLAP_TRANSPORT_HAS_BEATS_TIMELINE | CLAP_TRANSPORT_HAS_SECONDS_TIMELINE | CLAP_TRANSPORT_HAS_TIME_SIGNATURE | (c.playing ? CLAP_TRANSPORT_IS_PLAYING : 0);
         t.song_pos_beats = (clap_beattime)std::llround(beats * (double)CLAP_BEATTIME_FACTOR); t.song_pos_seconds = (clap_sectime)std::llround(secs * (double)CLAP_SECTIME_FACTOR);
-        t.tempo = c.tempo; t.tsig_num = 4; t.tsig_denom = 4;
-        t.bar_number = (int32_t)std::floor(beats / 4); t.bar_start = (clap_beattime)std::llround(std::floor(beats / 4) * 4 * (double)CLAP_BEATTIME_FACTOR);
+        t.tempo = c.tempo; t.tsig_num = (uint16_t)c.sigN; t.tsig_denom = (uint16_t)c.sigD;
+        auto beatTime = [](double b) { return (clap_beattime)std::llround(b * (double)CLAP_BEATTIME_FACTOR); };
+        t.bar_number = (int32_t)c.bar(); t.bar_start = beatTime(c.barStart());
+        if (c.loops()) {
+            t.flags |= CLAP_TRANSPORT_IS_LOOP_ACTIVE; t.loop_start_beats = beatTime(c.loopA); t.loop_end_beats = beatTime(c.loopB);
+            auto secAt = [&](double b) { return (clap_sectime)std::llround((secs + (b - beats) * 60 / c.tempo) * (double)CLAP_SECTIME_FACTOR); };   // at the tempo here
+            t.loop_start_seconds = secAt(c.loopA); t.loop_end_seconds = secAt(c.loopB);
+        }
         clap_process_t p{};
         p.steady_time = steady_; p.frames_count = (uint32_t)frames; p.transport = &t;
         p.audio_inputs = inBuf_.data(); p.audio_inputs_count = (uint32_t)inBuf_.size();

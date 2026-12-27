@@ -104,66 +104,6 @@ bool workRange(AppCore& app, double& a, double& b, std::string* from) {
   return false;
 }
 
-// ---------------------------------------------------------------- MIDI clip -> audio
-bool bounceClipToAudio(AppCore& app, const std::string& clipId, int dstTrack, double at) {
-  ui::ArrangeScreen* A = app.arrangement();
-  song::Song* S = songOf(app);
-  int ti, ci;
-  if (!S || !S->findClip(clipId, ti, ci) || !S->tracks[ti].clips[ci].midi) return false;
-  const song::Clip& k = S->tracks[ti].clips[ci];
-  const std::string tid = S->tracks[ti].id, name = (k.name.empty() ? S->tracks[ti].name : k.name) + " (audio)";
-  const double start = k.start, len = k.len;
-  Value sc;
-  std::string err;
-  if (!fm::json::read(S->sceneJsonOnly(48000, S->audioDir(), {tid}), sc, err)) return false;
-  sc = fm::scene::withoutTiming(sc);
-  Value N = sc.get("nodes");
-  std::vector<Value> ns;
-  for (size_t i = 0; i < N.size(); ++i) {
-    Value n = N.at(i);
-    if (n.get("clips").isArr()) {
-      std::vector<Value> keep;
-      if (std::string(n.get("id").str()) == tid) {
-        Value C = n.get("clips");
-        for (size_t j = 0; j < C.size(); ++j) if (std::fabs(C.at(j).get("s").num() - start) < 1e-6) keep.push_back(C.at(j));
-      }
-      n = fm::objWith(n, fm::key("clips"), fm::makeArr(std::move(keep)));
-    }
-    ns.push_back(n);
-  }
-  sc = fm::objWith(sc, fm::key("nodes"), fm::makeArr(std::move(ns)));
-  const std::string work = (fs::temp_directory_path() / "fortuan-render").string();
-  fs::create_directories(work);
-  song::Engine::BounceJob j;
-  j.scene = fm::json::toText(sc);
-  { song::Song::AutoArgs a; a.only = {tid}; j.autoList = S->autoListJson(a); }
-  j.out = work + "/" + clipId + "-bounce.wav";
-  j.from = start;
-  j.to = start + len;
-  j.tail = 1;
-  j.rate = 48000;
-  j.seed = S->exportSeed();
-  const std::string dstId = dstTrack >= 0 && dstTrack < (int)S->tracks.size() ? S->tracks[dstTrack].id : "";
-  AppCore* ap = &app;
-  const std::string out = j.out;
-  const double place = at >= 0 ? at : start;
-  bouncePending(app, 1);
-  A->engine().bounce(j, work, [ap, out, name, dstId, place](bool ok, std::string res) {
-    ui::ArrangeScreen* A = ap->arrangement();
-    song::Song* S = songOf(*ap);
-    files::Pcm pcm;
-    std::string err;
-    bouncePending(*ap, -1);
-    if (!ok || !S || !files::readAudio(out, pcm, err)) { ap->ui().notify("Bounce failed: " + (ok ? err : res), 3); return; }
-    std::string buf = S->addAudio(pcm.L, pcm.R, pcm.sr, err);
-    int tr = -1;
-    if (buf.empty() || S->addAudioClip(dstId.empty() ? -1 : S->trackIndex(dstId), buf, place, name, &tr).empty()) { ap->ui().notify(err, 3); return; }
-    A->edited(true);
-    ap->ui().notify("MIDI clip is audio now: " + name, 1);
-  });
-  return true;
-}
-
 // ---------------------------------------------------------------- engine polling while a bounce runs
 namespace {
 class Poller;
@@ -612,17 +552,6 @@ void installClips(AppCore& app, Reg& C) {
     [ap] { ap->ui().notify("Shift-drag (or Alt-drag) copies a clip; Shift+Cmd/Ctrl-drag makes a linked copy.", 0); });
   C("clip.marquee", "Select clips with a rectangle", "Edit", "marquee box select rectangle",
     [ap] { ap->ui().notify("Drag on empty space (or right-drag anywhere) to select clips in the box.", 0); });
-  C("clip.dropToAudio", "Drop, copy or paste a MIDI clip on an audio track: it is bounced to audio", "Edit", "bounce midi audio render",
-    [ap] {
-      ui::ArrangeScreen* a = ap->arrangement();
-      song::Song* S = songOf(*ap);
-      if (!S) return needSong(*ap);
-      int dst = a->selTrack >= 0 && a->selTrack < (int)S->tracks.size() && S->tracks[a->selTrack].kind == "audio" ? a->selTrack : -1;
-      int n = 0;
-      for (auto& id : a->selected()) n += bounceClipToAudio(*ap, id, dst) ? 1 : 0;
-      if (!n) ap->ui().notify("Select a MIDI clip to bounce, or drag it onto an audio track.", 0);
-    });
-  A->onMidiOnAudio = [ap](const std::string& clipId, int dst, double beat) { bounceClipToAudio(*ap, clipId, dst, beat); };
   A->onStretched = [ap](const std::vector<std::string>& ids) { warpFit(*ap, ids); };
 
   // note chance and slide (the open piano roll's selected notes)
@@ -691,7 +620,7 @@ const std::vector<std::string>& ids() {
     "sq.cleanAll", "sq.classicAll", "lt.nudgeEarly", "lt.nudgeLate", "lt.nudgeReset", "inst.acen.setB", "inst.acen.ab", "inst.quasar.setB",
     "inst.quasar.ab", "fx.blackHole.setB", "fx.blackHole.ab", "inst.acen.abduct", "inst.acen.loadSample", "inst.fila.render",
     "inst.rmat.render", "inst.latt.render", "inst.mlth.render", "inst.topo.render", "inst.acen.render", "inst.cortex.render",
-    "export.groupStems", "clip.linkedDup", "clip.unique", "clip.tie", "clip.lock", "clip.rotateLater", "clip.rotateEarlier", "auto.stay", "clip.dragCopy", "clip.marquee", "clip.dropToAudio", "edit.bounce", "edit.pasteAudio", "note.chance", "note.expr",
+    "export.groupStems", "clip.linkedDup", "clip.unique", "clip.tie", "clip.lock", "clip.rotateLater", "clip.rotateEarlier", "auto.stay", "clip.dragCopy", "clip.marquee", "edit.bounce", "edit.pasteAudio", "note.chance", "note.expr",
     "auto.range", "auto.piece", "auto.curve", "auto.box", "auto.random", "song.key", "clip.splitVoices", "fx.fair", "fx.fairOff", "ses.record",
     // part B
     "ref.panel", "ref.flip", "ref.mode", "ref.loopLoud", "album.page", "album.export", "mix.mfit", "arr.phrases", "arr.build",

@@ -126,7 +126,7 @@ static std::string openDevice(const Msg& m) {
     E.steady = !m.has("buffer");
     if (E.steady) steadyBuffer(want);
     else notes += chosenBuffer(want, (uint32_t)m.num("buffer"));
-    E.rate = deviceInfo(want).rate;
+    E.rate = deviceInfo(want).rate; NPQ.prepare(E.rate.load());
     if (NPR.sec() > 0 && NPR.from.load() == 0) NPR.set(NPR.sec(), E.rate.load());   // task RECB: the sound buffer at the device's rate
     if (E.source.load() == 3) E.rateOk = E.pageRate.load() == E.rate.load();   // another device or rate: the contract is checked again
     if (E.graph && E.graph->sr != E.rate.load() && E.doc.head) notes += "project reloaded at the device's rate: " + loadAgain(true) + "; ";   // task NB
@@ -134,7 +134,7 @@ static std::string openDevice(const Msg& m) {
     { double v0 = -1; if (getVolume(want, v0)) { std::lock_guard<std::mutex> g(E.ceilLock); if (!E.ceiling.count(want)) E.ceiling[want] = v0; } }
     E.stream.dither16 = m.flag("dither", false);   // task NB-R4 (review C7): off unless asked for
     E.nonFinite = 0; E.clipped = 0;
-    bool ok = E.stream.start(want, render, nullptr, err);
+    E.stream.each = leaderChannel; bool ok = E.stream.start(want, render, nullptr, err);
     E.isOpen = ok;
     NPK.place(ok ? want : 0);
     E.watcher.watchDevice(want);
@@ -242,7 +242,7 @@ static void watched(const std::string& w) {
         // "source" again. If the device comes back to the page's rate, sound resumes by itself.
         const double r = deviceRate(E.dev);
         if (r > 0 && r == E.rate.load()) { E.watchSame++; return; }   // task VKS: a repeat at the same rate changes nothing
-        E.rate = r;
+        E.rate = r; NPQ.prepare(r);
         if (E.steady.load()) steadyBuffer(E.dev);   // a headset back from its call mode had a smaller buffer there
         if (E.wantDeepest.load()) { { std::lock_guard<std::mutex> g(E.fmtM); E.deepReq = true; } E.fmtCv.notify_one(); }   // task NB-N1c, not on this thread
         else E.deepBits = deepestIntegerBits(E.dev, r, E.deepMixable.load());

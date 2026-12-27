@@ -438,9 +438,29 @@ void filaChecks() {
         std::printf("INFO fila first instance (table already made: %s) %.1f ms, 64 note-ons %.3f ms\n", "yes", 1e3 * std::chrono::duration<double>(t1 - t0).count(), 1e3 * std::chrono::duration<double>(t2 - t1).count());
     }
 }
+// high notes sound at their own pitch: Lattice lowered every note its grid was too slow for, Filament's stiff string was too long, its
+// flute fell silent (27 Dec 2026)
+void highNotes() {
+    const struct { const char *name, *type, *p; int note; double cents; } T[] = {
+        {"latt plate, G5", "latt", "{\"gshape\":\"Square\",\"grid\":\"12x12\",\"stiff\":85,\"loss\":2,\"hard\":70}", 79, 5},
+        {"latt plate, G6", "latt", "{\"gshape\":\"Square\",\"grid\":\"12x12\",\"stiff\":85,\"loss\":2,\"hard\":70}", 91, 5},
+        {"latt string, G6", "latt", "{\"gshape\":\"String (1D)\",\"grid\":\"24x24\",\"stiff\":20,\"loss\":2,\"hard\":70}", 91, 5},
+        {"fila stiff string, C6", "fila", "{\"body\":\"Stiff string\",\"stiff\":85,\"bright\":80,\"exc\":\"Mallet\"}", 84, 5},
+        {"fila stiff string, C7", "fila", "{\"body\":\"Stiff string\",\"stiff\":100,\"bright\":95,\"exc\":\"Mallet\"}", 96, 5},
+        {"fila flute, C6", "fila", "{\"body\":\"Tube (jet)\",\"exc\":\"Breath\",\"bright\":50,\"hard\":20,\"bpres\":45}", 84, 12},
+        {"fila flute, C7", "fila", "{\"body\":\"Tube (jet)\",\"exc\":\"Breath\",\"bright\":70,\"hard\":30,\"bpres\":50}", 96, 12}};
+    for (const auto& t : T) {
+        auto I = al::inst::makeInstrument(t.type); I->prepare(48000); I->setJson(js(t.p)); I->noteOn(0, t.note, .8);
+        std::vector<float> L(48000), R(48000); for (int i = 0; i < 48000; i += 128) I->process(&L[i], &R[i], std::min(128, 48000 - i));
+        double best = 0, at = 0;   // the strongest tone within four semitones of the note
+        for (int c = -400; c <= 400; c += 4) { const double g = goertzel(L, 9600, 24000, hz(t.note) * std::pow(2.0, c / 1200.0)); if (g > best) { best = g; at = c; } }
+        ok(std::fabs(at) <= t.cents && best > 1e-4, (std::string("in tune: ") + t.name + " (cents)").c_str(), at, 0);
+    }
+}
 }  // namespace
 
 int main() {
+    highNotes();
     prismChecks();
     rmatChecks();
     { const auto t0 = std::chrono::steady_clock::now(); delete al::inst::phy2MakeFila();

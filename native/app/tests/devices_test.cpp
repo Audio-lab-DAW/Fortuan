@@ -587,6 +587,77 @@ static void touchPictures(const std::string& out) {
     walk(v);
     return o;
   };
+  // Throat stands the other way round (Ilja, 27 Dec 2026): the parameters left, the head right, its mouth towards them
+  for (int inst = 0; inst < 2; ++inst) {
+    const DeviceDef& d = inst ? *cat.inst("thrt") : *cat.fx("thrt");
+    const std::string tag = inst ? "Throat" : "Throat (effect)";
+    Rig r(1600, 240);
+    DeviceHost host;
+    auto* p = r.root->add<DevicePanel>(d, DeviceState::fresh(d, "mirror"), &host);
+    r.settle();
+    View *vis = nullptr, *par = nullptr, *bar = nullptr;
+    std::function<void(View*)> walk = [&](View* v) {
+      if (v->hidden()) return;
+      if (v->describe() == "Show / hide visual part") vis = v;
+      if (v->describe() == "Show / hide parameters") par = v;
+      if (v->tip.rfind("Presets: click", 0) == 0) bar = v;
+      for (auto& k : v->children()) walk(k.get());
+    };
+    walk(p);
+    auto* pv = p->picture();
+    const float w0 = p->winRect().width(), l0 = p->winRect().left(), card = bar->winRect().left(), split = par->winRect().right();
+    check(card < l0 + 80 && std::fabs(split - vis->winRect().left()) < .6f && split < pv->winRect().left() && split > pv->winRect().left() - 10 && par->winRect().left() < vis->winRect().left(),
+          tag + ": parameters, then the head; the button's halves stand on their own sides of the border");
+    float lips = -1, tongue = -1, nose = -1;
+    for (auto& h : pv->handles()) {
+      if (h.id == "lips") lips = h.x;
+      if (h.id == "tongue") tongue = h.x;
+      if (h.id == "nose") nose = h.x;
+    }
+    check(lips > 0 && lips < tongue && tongue < nose, tag + ": the mouth is at the left, the throat at the right");
+    // the tongue goes with the hand
+    const double was = p->state().get(d, "front");
+    for (auto& h : pv->handles()) if (h.id == "tongue") {
+      const SkPoint at{pv->winRect().left() + h.x, pv->winRect().top() + h.y};
+      for (auto kind : {PointerEvent::Move, PointerEvent::Down, PointerEvent::Move, PointerEvent::Up}) {
+        PointerEvent e;
+        e.kind = kind;
+        e.x = at.x() - (kind == PointerEvent::Up ? 20 : 0);
+        e.y = at.y();
+        if (kind == PointerEvent::Up) { PointerEvent m = e; m.kind = PointerEvent::Move; r.win.pointer(m); }
+        r.win.pointer(e);
+      }
+      break;
+    }
+    check(p->state().get(d, "front") > was + 10, tag + ": the tongue pulled to the left goes to the front of the mouth");
+    // each half goes and comes; what stands left stays where it is, the head slides evenly
+    std::string jumps;
+    auto slide = [&](View* b, const std::string& what, bool head) {
+      r.click(mid(b));
+      float last = 1e9f, dir = 0;
+      for (int i = 0; i < 26; ++i) {
+        r.settle(1);
+        if (!head && std::fabs(bar->winRect().left() - card) > .6f) jumps += " " + what + ": the presets move;";
+        if (head && !pv->hidden() && last < 1e8f) {
+          const float by = pv->winRect().left() - last;
+          if (by * dir < -.6f || std::fabs(by) > w0 * .6f) jumps += " " + what + ": the head jumps;";
+          if (std::fabs(by) > .6f) dir = by;
+        }
+        if (!pv->hidden()) last = pv->winRect().left();
+      }
+    };
+    slide(vis, "head off", false);
+    check(pv->hidden() && p->winRect().width() < w0 - 300 && vis->winRect().right() < p->winRect().right() && vis->winRect().right() > p->winRect().right() - 20, tag + ": the head hides, the button stands at the right end");
+    if (inst) r.png(out + "/throat-params-only.png", SkIRect::MakeWH(1200, 240));
+    slide(vis, "head on", false);
+    check(!pv->hidden() && std::fabs(p->winRect().width() - w0) < .5f, tag + ": and shows again");
+    slide(par, "parameters off", true);
+    check(!pv->hidden() && !p->paramsShown() && pv->winRect().left() < l0 + 40 && par->winRect().left() < pv->winRect().left() + 10, tag + ": the parameters hide, the head goes to the left");
+    if (inst) r.png(out + "/throat-head-only.png", SkIRect::MakeWH(600, 240));
+    slide(par, "parameters on", true);
+    check(std::fabs(p->winRect().width() - w0) < .5f && std::fabs(par->winRect().right() - split) < .6f && jumps.empty(), tag + ": everything is back where it was, without a jump:" + jumps);
+    r.png(out + (inst ? "/throat.png" : "/throat-fx.png"), SkIRect::MakeWH(1200, 240));
+  }
   // the pen: Kick designer (pitch and level) and Fractal, into the song and back
   for (const char* type : {"kick", "crk"}) {
     const DeviceDef& d = *cat.inst(type);
@@ -1281,7 +1352,8 @@ int main(int argc, char** argv) {
       SkRect pic = p->picture()->winRect();
       const InstPic* ip = ownPic(d.type, inst);
       check(std::fabs(pic.width() - (d.type == "eq" ? 440 : inst && d.type == "grid" ? 640 : ip ? ip->width : 196)) < 0.5f && std::fabs(pic.height() - 202) < 0.5f, tag + ": picture keeps its size");
-      check(pic.left() < box.left() + 40, tag + ": picture on the left (after the side rail)");
+      if (p->mirrored()) check(pic.right() > box.right() - 8 && pic.left() > box.left() + 200, tag + ": picture on the right, the parameters left of it");
+      else check(pic.left() < box.left() + 40, tag + ": picture on the left (after the side rail)");
       bool ok = true;
       std::string uneven;  // the show / hide pair stands on the preset box's lines (Ilja, 24 Dec 2026)
       auto pair = [&](const std::string& when) {
@@ -2324,6 +2396,26 @@ int main(int argc, char** argv) {
         const bool one = vshape::idle("etape", i1, "timeR") && vshape::idle("etape", i1, "patlen") && !vshape::idle("etape", i1, "time") && vshape::idle("etape", i1, "note");
         i1.s["mode"] = "Pattern";
         check(one && vshape::idle("etape", i1, "time") && !vshape::idle("etape", i1, "patlen"), "Echo Tape: the settings of the other modes are drawn pale");
+        {  // Lean moves the whole row by the same time, Swing the second echo; the points still set what they stand for
+          DeviceState le = DeviceState::fresh(et, "t");
+          le.s["mode"] = "One"; le.s["sync"] = "Free"; le.v["time"] = 400; le.v["rep"] = 60;
+          auto sec = [&](float x) { const double u = (x - 12) / (box.width() - 24); return u * u * 4; };
+          const double t1 = sec(has(et, le, "time")->x), t2 = sec(has(et, le, "swing")->x);
+          le.v["lean"] = 40; le.s["leanw"] = "row";
+          const double by = sec(has(et, le, "time")->x) - t1;
+          check(by > .01 && std::fabs(sec(has(et, le, "swing")->x) - t2 - by) < 1e-3 && std::fabs(by - .1 * 60 / picTempo()) < 1e-3, "Echo Tape: Lean moves the first and the second echo by the same time");
+          le.s["leanw"] = "each";
+          check(std::fabs(sec(has(et, le, "time")->x) - t1 - by) < 1e-3 && std::fabs(sec(has(et, le, "swing")->x) - t2 - 2 * by) < 1e-3, "Echo Tape: Lean, each further: the second echo moves twice as far as the first");
+        }
+        for (const char* type : {"delay", "tdelay"}) {
+          const DeviceDef& sd = *Catalog::get().fx(type);
+          DeviceState g = DeviceState::fresh(sd, "t");
+          g.s["sync"] = "1/8"; g.v["swing"] = 30; g.v["lean"] = -20; g.v["feedback"] = 60;
+          const bool all = grabs(sd, g, type) >= 5;
+          const std::optional<PicHandle> ring = has(sd, g, "swing");
+          g.v["swing"] = 0;
+          check(all && ring && ring->x > has(sd, g, "swing")->x + 1, std::string(sd.name) + ": the second repeat stands where Swing puts it, and its ring is grabbed");
+        }
         // ---- Echo Tape, eight heads
         DeviceState hd = DeviceState::fresh(et, "t");
         hd.s["mode"] = "Heads";

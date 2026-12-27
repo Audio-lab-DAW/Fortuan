@@ -1,0 +1,5 @@
+#!/bin/bash
+# The pointer of programs beside Fortuan: the theme Fortuan wrote (native/app/os/pointer_theme.cpp), else the system's.
+theme=Adwaita; [ -s "$HOME/.icons/Fortuan/cursors/left_ptr" ] && theme=Fortuan
+printf 'Xcursor.theme: %s\n' "$theme" | xrdb -merge
+exec xsetroot -cursor_name left_ptr   # also where no program is

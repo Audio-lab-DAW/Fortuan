@@ -1,5 +1,4 @@
-// Fortuan Native: the windows the clip's right-click menu opens, as in the old web app: Bounce to audio (#bncWin),
-// Convert to MIDI (#a2m) and Slice (FTSL).
+// Fortuan Native: the windows the clip's right-click menu opens, as in the old web app: Convert to MIDI (#a2m) and Slice (FTSL).
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -87,149 +86,6 @@ void drawWave(SkCanvas* c, const SkRect& r, const std::vector<float>& x, size_t 
     c->drawRect(SkRect::MakeLTRB(r.left() + i, r.centerY() - std::max(.5f, hi * r.height() * .46f), r.left() + i + 1, r.centerY() + std::max(.5f, -lo * r.height() * .46f)), p);
   }
 }
-
-// =================================================================================================== Bounce to audio
-class MidiBounce : public Sheet {
- public:
-  MidiBounce(AppCore& app, const std::string& id) : Sheet("Bounce", 600), fApp(app), fId(id) {
-    song::Song* S = songOf(app);
-    int t, c;
-    S->findClip(id, t, c);
-    const song::Track& T = S->tracks[t];
-    const song::Clip& k = T.clips[c];
-    fTrack = T.id;
-    fTrackName = T.name;
-    fName = k.name.empty() ? T.name : k.name;
-    fStart = k.start;
-    fLen = k.len;
-    fColor = T.color;
-    fWave = body->add<Canvas>(572.f, 110.f);
-    fWave->draw = [this](SkCanvas* cv, const SkRect& r, const Ctx& x) {
-      cv->drawRect(r, fillOf(SkColorSetA(fColor, 0x50)));
-      if (!fA.L.empty()) drawWave(cv, r.makeOutset(0, -8), fA.L, 0, fA.L.size(), 0xe6ffffff);
-      else {
-        const float w = r.width() * (float)fProg;
-        cv->drawRect(SkRect::MakeWH(w, r.height()), fillOf(0x24ffffff));
-        cv->drawRect(SkRect::MakeXYWH(w, 0, 2, r.height()), fillOf(0xffffffff));
-      }
-      drawText(cv, x, fName + " bounce", 8, 15, 11, 0xffffffff);
-    };
-    fWave->step = [this] {
-      if (!fBusy) return false;
-      const double p = fApp.arrangement()->engine().bounceProgress();
-      if (p > fProg) { fProg = p; note->setText("Rendering… " + std::to_string((int)(p * 100)) + " %"); }
-      return true;
-    };
-    fWave->press = [this](const PointerEvent& e, SkPoint) {  // drag the clip onto a track
-      if (fA.L.empty()) return false;
-      if (e.kind == PointerEvent::Up) dropAt({e.x, e.y});
-      return e.kind != PointerEvent::Leave;
-    };
-    View* r = body->add<View>();
-    r->row().alignItems(1).gap(14).wrap();
-    Pick::Items taps{{"fx", "After effects"}, {"in", "Before effects"}};
-    const Value F = S->trackValue(t).get("fx");
-    for (size_t i = 0; i < F.size(); ++i) {
-      const Value on = F.at(i).get("on");
-      if (on.isBool() && !on.boolean()) continue;
-      const std::string ty(F.at(i).get("type").isStr() ? F.at(i).get("type").str() : "");
-      const dev::DeviceDef* d = dev::Catalog::get().fx(ty);
-      taps.push_back({"d:" + std::to_string(i + 1), "After " + (d ? d->name : ty)});
-    }
-    taps.push_back({"fader", "After fader and pan"});
-    fTap = r->add<Pick>("Record from", [taps] { return taps; }, "fx", [this](const std::string&) { render(); });
-    fTail = r->add<Pick>("Tail", [] { return Pick::Items{{"1", "1 s"}, {"3", "3 s"}, {"6", "6 s"}, {"10", "10 s"}}; }, "3", [this](const std::string&) { render(); });
-    View* kp = r->add<View>();
-    kp->row().alignItems(1).gap(6);
-    fKeep = kp->add<ui::Toggle>(false);
-    kp->add<Label>("Keep original clip playing", 1, Label::Lab)->lines(1).shrink(0);
-    View* b = body->add<View>();
-    b->row().gap(6);
-    fNew = b->add<ui::Button>("New track below", [this] { place(""); });
-    fNew->setOn(true);
-    fPick = b->add<ui::Button>("Choose a track…", [this] {
-      std::vector<MenuItem> m;
-      for (auto& t : songOf(fApp)->tracks) if (t.kind == "audio") { MenuItem i; i.label = t.name; i.run = [this, id = t.id] { place(id); }; m.push_back(i); }
-      if (!m.empty()) m.push_back({"-"});
-      MenuItem n; n.label = "A new audio track below " + fTrackName; n.run = [this] { place(""); };
-      m.push_back(n);
-      const SkRect q = fPick->winRect();
-      ui::openMenu(*window(), m, {q.left(), q.bottom() + 4});
-    })->drop();
-    b->add<View>()->grow();
-    b->add<ui::Button>("Cancel", [this] { close(); });
-  }
-  std::string describe() const override { return "Bounce to audio"; }
-  void render() {
-    song::Song::BouncePart part;
-    part.tracks = {fTrack};
-    part.clips = {fId};
-    const std::string& t = fTap->now();
-    part.fx = t != "in";
-    part.level = t == "fader";
-    if (t.rfind("d:", 0) == 0) part.upTo = std::atoi(t.c_str() + 2);
-    fA = {};
-    fProg = 0;
-    ready(false);
-    note->setText("Rendering…");
-    sign->work(ui::Sign::Press);
-    const int gen = ++fGen;
-    auto live = [this, life = std::weak_ptr<int>(fLife), gen] { return !life.expired() && gen == fGen; };
-    fBusy = true;
-    renderPart(fApp, part, fStart, fStart + fLen, std::atof(fTail->now().c_str()), [this, live](files::Pcm a) {
-      if (!live()) return;
-      fBusy = false;
-      sign->rest();
-      fA = std::move(a);
-      char s[120];
-      std::snprintf(s, sizeof s, "%.1f s of audio. Drag the clip onto any audio track, or pick below.", fA.frames() / fA.sr);
-      note->setText(s);
-      ready(true);
-      fWave->invalidate();
-    }, [this, live] { if (live()) { fBusy = false; sign->rest(); note->setText("Bounce failed"); } });
-    fWave->animate();
-  }
-
- private:
-  std::shared_ptr<int> fLife = std::make_shared<int>(0);  // gone with the window
-  void ready(bool on) { fNew->setEnabled(on); fPick->setEnabled(on); }
-  void dropAt(SkPoint p) {
-    ui::ArrangeScreen* A = fApp.arrangement();
-    const SkRect r = A->timeline()->winRect();
-    if (winRect().contains(p.x(), p.y()) || !r.contains(p.x(), p.y())) return;
-    const int t = A->trackAtY(p.y() - r.top() + A->view().y0);
-    const double at = std::max(0.0, std::round((A->view().x0 + (p.x() - r.left()) / A->view().ppb) * 4) / 4);
-    song::Song* S = songOf(fApp);
-    if (t >= 0 && S->tracks[t].kind != "audio") { fApp.ui().notify("Drop it on an audio track, or below them for a new one", 1); return; }
-    fStart = at;
-    place(t >= 0 ? S->tracks[t].id : "");
-  }
-  void place(const std::string& dst) {
-    if (fA.L.empty()) return;
-    Placed p;
-    p.name = fName + " bounce";
-    p.src = fTrack;
-    p.dst = dst;
-    p.trackName = fTrackName + " bounce";
-    p.at = fStart;
-    if (dst.empty() && !fKeep->on()) p.mute = {fId};  // on a track of your choice the original keeps playing, as before
-    AppCore* app = &fApp;
-    const files::Pcm a = std::move(fA);
-    close();
-    if (placeAudio(*app, a, p, "Bounce to audio")) app->ui().notify(p.mute.empty() ? "Bounced to audio" : "Bounced to \"" + p.trackName + "\". The MIDI clip is muted.", 1);
-  }
-  AppCore& fApp;
-  std::string fId, fTrack, fTrackName, fName;
-  double fStart = 0, fLen = 4, fProg = 0;
-  SkColor fColor = 0xff7a8bff;
-  files::Pcm fA;
-  int fGen = 0;
-  bool fBusy = false;
-  Canvas* fWave;
-  Pick *fTap, *fTail;
-  ui::Toggle* fKeep;
-  ui::Button *fNew, *fPick;
-};
 
 // =================================================================================================== Convert to MIDI
 A2mSettings gA2m;  // the last used settings stay while the app runs
@@ -634,15 +490,6 @@ std::shared_ptr<const clipfx::Buf> soundOf(AppCore& app, const std::string& id) 
 }
 }  // namespace
 
-void openMidiBounce(AppCore& app, const std::string& id) {
-  song::Song* S = songOf(app);
-  int t, c;
-  if (!S || !S->findClip(id, t, c)) return;
-  auto w = std::make_unique<MidiBounce>(app, id);
-  MidiBounce* p = w.get();
-  openSheet(app, "midiBounce", std::move(w));
-  p->render();
-}
 void openAudioToMidi(AppCore& app, const std::string& id) {
   auto b = soundOf(app, id);
   if (!b) return;

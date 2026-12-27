@@ -1,7 +1,6 @@
 // Lattice ('latt'), task LTC (19 Dec 2026, Ilja: "start all 3 of them"; contract docs/physical-devices.md section 4): a
 // mass-spring grid, the shared sound core of the instrument (native/instruments/latt.cpp) and the effect (dev_latt.h).
-// The web engine plays the same samples: index.html's latCore (tools/edits/lat/lat_core.js) is this file line for line; any
-// change here goes there too. Check: tools/native-lab/lat_check.py (in ci_local).
+// Checks: phy_check (high notes in tune), tools/native-lab/body_fx_check.py.
 //
 // The grid: masses on a Square, Rectangle 2:1, Circle or String (1D) grid (8x8 .. 24x24; the string has 2N points), each joined
 // to its 4 (2) neighbours by springs. K is the grid's Laplacian with the edge rule (a Fixed edge pulls to 0, a Free edge does
@@ -10,7 +9,9 @@
 // l2: tension, m2: stiffness (Stiffness moves the highest modes up: membrane ... plate), s0: Decay of the lowest mode, s1: High
 // damping (the highest mode dies 10^(3 x High damping) times faster). The lowest mode is tuned exactly to the note (its
 // eigenvalue D1 per shape x grid x edge is in DT, tools/native-lab/lat_geom.py); the stability limit (a0 + l2 Dm + m2 Dm^2 +
-// 2 s1 Dm < 4, Dm the highest eigenvalue) is kept with a margin: a note too high for the grid is lowered and reported.
+// 2 s1 Dm < 4, Dm the highest eigenvalue) is kept with a margin. A note too high for it runs its grid at 2 or 4 times the rate
+// (the smaller grids: it never costs more than the largest one does), then gives up some Stiffness; only what is still too high is
+// lowered and reported (27 Dec 2026: before, every such note was lowered and played out of tune).
 // Free edges: a weak anchor a0 and a force with no net push (the grid does not drift away).
 // Collisions: Rattle picks a share of the points (a fixed shuffle) that hit a limit Gap away: Snare wires (below, the hits make
 // a sizzle of noise), Loose plate (both sides, bounces), Sitar buzz (below, soft), Chain (both sides, each link its own gap).
@@ -33,7 +34,7 @@ namespace al {
 namespace latt {
 
 constexpr double kPi = 3.14159265358979323846;
-constexpr int kV = 4, kMaxP = 577, kBlk = 32, kDrN = 64, kIn = 8192, kNPar = 21;
+constexpr int kV = 4, kMaxP = 26 * 26, kSubMax = 4, kDecN = 16, kBlk = 32, kDrN = 64, kIn = 8192, kNPar = 21;
 constexpr double kBudget = 3.9;
 static const char* const kGrids[] = {"8x8", "12x12", "16x16", "24x24"};
 static const int kGSide[] = {8, 12, 16, 24};
@@ -117,16 +118,34 @@ struct Voice {
     double ua[kMaxP], ub[kMaxP], la[kMaxP], lb[kMaxP]; int cur;
     double l2, m2, sa, a0, s1, inv, c1, fN, oN, hz; int cap;
     long eK, eW; double eA, eLp, bEnv, nEnv, sz, hpL, pk; long quiet; long hits;
+    double over;   // how many times too high the note is for the grid at one step a sample (1: it fits)
+    int sub, dAt; double dec[2][2 * kDecN * kSubMax];   // steps a sample, and the steps heard, for the filter that brings them back to one
 };
 inline void clearVoice(Voice& v) {   // a new voice (as the page's new Voice()): every number 0 except these
     std::memset(&v, 0, sizeof v);
-    v.note = 60; v.vel = 1; v.fadeN = 1; v.sa = 1; v.inv = 1; v.c1 = 1;
+    v.note = 60; v.vel = 1; v.fadeN = 1; v.sa = 1; v.inv = 1; v.c1 = 1; v.sub = 1; v.over = 1;
 }
-inline void clearGrid(Voice& v) { for (int i = 0; i < kMaxP; i++) { v.ua[i] = v.ub[i] = v.la[i] = v.lb[i] = 0; } }
+inline void clearGrid(Voice& v) { for (int i = 0; i < kMaxP; i++) { v.ua[i] = v.ub[i] = v.la[i] = v.lb[i] = 0; } std::memset(v.dec, 0, sizeof v.dec); }
+
+// 2 or 4 steps a sample back to one: a windowed sinc over 16 samples
+struct Decimator {
+    double h[2][kDecN * kSubMax];
+    Decimator() {
+        for (int q = 0; q < 2; q++) {
+            const int k = q ? 4 : 2, N = kDecN * k; double sum = 0;
+            for (int i = 0; i < N; i++) {
+                const double x = i - (N - 1) / 2.0, w = .42 + .5 * std::cos(2 * kPi * x / N) + .08 * std::cos(4 * kPi * x / N), a = 2 * kPi * .46 * x / k;
+                sum += h[q][i] = w * std::sin(a) / a;
+            }
+            for (int i = 0; i < N; i++) h[q][i] /= sum;
+        }
+    }
+};
+inline const Decimator& decimator() { static const Decimator d; return d; }
 
 class Core {
 public:
-    Core() { for (int k = 0; k < kNPar; k++) vals_[k] = PAR[k].def; v_ = new Voice[kV]; std::memset(drV, 0, sizeof drV); }
+    Core() { for (int k = 0; k < kNPar; k++) vals_[k] = PAR[k].def; v_ = new Voice[kV]; std::memset(drV, 0, sizeof drV); decimator(); }
     ~Core() { delete[] v_; }
     Core(const Core&) = delete;
     Core& operator=(const Core&) = delete;
@@ -138,7 +157,7 @@ public:
     void reset() {
         for (int i = 0; i < kV; i++) clearVoice(v_[i]);
         dcL_ = dcR_ = 0; rng_.seed(0x1A771CE5u); count_ = 0; blk_ = 0; dirty_ = true; repN_ = 0; pm = 1; pmU_ = 1; had_ = 0; drSeq = 0;
-        std::memset(inBuf_, 0, sizeof inBuf_); inW_ = inR_ = 0; clearHb(); gKey_ = -1; rKey_ = -1; readAll();
+        std::memset(inBuf_, 0, sizeof inBuf_); inW_ = inR_ = 0; clearHb(); gKey_ = -1; rKey_ = -1; readAll(); land();
     }
     // a knob by its key (clamped to its range); false: not a knob of Lattice
     bool setNum(const std::string& key, double x) {
@@ -177,6 +196,7 @@ public:
 
     void noteOn(int pitch, double vel) {
         update(); if (!(vel > 0)) { noteOff(pitch); return; }
+        if (voices() == 0) land();
         if (mo_ == 1) return;
         const int poly = (int)lroundJs(clampd(vals_[P_VOICES], 1, 4)); int live = 0; Voice* slot = nullptr;
         for (int i = 0; i < kV; i++) if (v_[i].on && v_[i].fade == 0) live++;
@@ -203,6 +223,9 @@ public:
         double o[2];
         for (int i = 0; i < n; i++) {
             if (blk_ == 0) blockStart();
+            if (gain_ != gainT_) { gain_ += glK_ * (gainT_ - gain_); if (std::fabs(gainT_ - gain_) < 1e-6) gain_ = gainT_; }
+            if (mix_ != mixT_) { mix_ += glK_ * (mixT_ - mix_); if (std::fabs(mixT_ - mix_) < 1e-6) mix_ = mixT_; }
+            if (pfade_ > 0) pfade_ -= glK_;
             double inx = 0;
             if (ex_ == 3 && inR_ < inW_) { inx = inBuf_[inR_ & (kIn - 1)]; inR_++; }
             double sl, sr2;
@@ -231,101 +254,129 @@ private:
     int gr_ = 1, sh_ = 0, ed_ = 0, rt_ = 0, ex_ = 0, mo_ = 0, gKey_ = -1; long rKey_ = -1;
     int C_ = 1, R_ = 1, n_ = 0, nr_ = 0, si_ = 0, ns_ = 0, pL_ = 0, pR_ = 0, knote_ = 48;
     double D1_ = 1, Dm_ = 4, tens_ = 50, stiff_ = 0, loss_ = 1, hiloss_ = 0, rattle_ = 0, gap_ = 0, hard_ = 50, bpres_ = 0, bspd_ = 0, ng_ = 0, pwid_ = 0;
-    double tune_ = 0, fine_ = 0, mix_ = 1, gain_ = 1, gTh_ = 1, aHp_ = 0, szD_ = 0, bAi_ = 0, bRc_ = 0, nAi_ = 0, nRc_ = 0;
-    int nb_[4 * kMaxP]; double deg_[kMaxP]; int gx_[kMaxP], gy_[kMaxP], map_[48 * 48], rp_[kMaxP]; double rg_[kMaxP]; int sp_[5]; double sw_[5];
+    double tune_ = 0, fine_ = 0, mix_ = 1, gain_ = 1, mixT_ = 1, gainT_ = 1, glK_ = .004, pfade_ = 0;
+    int tL_ = 0, tR_ = 0, qL_ = 0, qR_ = 0; double gTh_ = 1, aHp_ = 0, szD_ = 0, bAi_ = 0, bRc_ = 0, nAi_ = 0, nRc_ = 0;
+    int W_ = 3, x0_[24], x1_[24], at_[kMaxP]; double deg_[kMaxP]; int gx_[kMaxP], gy_[kMaxP], map_[24 * 24], rp_[kMaxP]; double rg_[kMaxP]; int sp_[5]; double sw_[5];
     // ---- state ----
     Voice* v_ = nullptr;
     double dcL_ = 0, dcR_ = 0, pmU_ = 1, inBuf_[kIn];
     uint64_t inW_ = 0, inR_ = 0;
     Rng rng_; long long count_ = 0; int blk_ = 0, repN_ = 0, had_ = 0;
 
-    // the grid: active points, their 4 neighbours (missing ones point at the zero slot n), and the spring count (a fixed edge counts)
+    // the grid: rows of active points with a border of points that stay zero (a round grid is one stretch in each row too), so the
+    // four neighbours are the places beside, above and below; deg_ is the spring count (a fixed edge counts)
     void geometry() {
         const int sh = sh_, N = kGSide[gr_], ed = ed_; int C = N, R = N;
         if (sh == 3) { C = 2 * N; R = 1; } else if (sh == 1) { R = N / 2; }
-        C_ = C; R_ = R; int n = 0;
-        for (int y = 0; y < R; y++) for (int x = 0; x < C; x++) {
-            const double dx = x + .5 - C / 2.0, dy = y + .5 - R / 2.0; const bool ok = sh != 2 || dx * dx + dy * dy <= (C / 2.0) * (C / 2.0);
-            map_[y * C + x] = ok ? n : -1; if (ok) { gx_[n] = x; gy_[n] = y; n++; }
+        C_ = C; R_ = R; W_ = C + 2; int n = 0;
+        for (int y = 0; y < R; y++) {
+            x0_[y] = C; x1_[y] = 0;
+            for (int x = 0; x < C; x++) {
+                const double dx = x + .5 - C / 2.0, dy = y + .5 - R / 2.0; const bool ok = sh != 2 || dx * dx + dy * dy <= (C / 2.0) * (C / 2.0);
+                map_[y * C + x] = ok ? (y + 1) * W_ + x + 1 : -1;
+                if (ok) { at_[n] = map_[y * C + x]; gx_[n] = x; gy_[n] = y; n++; if (x < x0_[y]) x0_[y] = x; x1_[y] = x + 1; }
+            }
         }
         n_ = n; const int dn = sh == 3 ? 2 : 4; static const int DX[4] = {-1, 1, 0, 0}, DY[4] = {0, 0, -1, 1};
+        for (int i = 0; i < kMaxP; i++) deg_[i] = 0;
         for (int i = 0; i < n; i++) {
             const int x = gx_[i], y = gy_[i]; double d = 0;
-            for (int k = 0; k < 4; k++) {
-                int j = n;
-                if (k < dn) {
-                    const int xx = x + DX[k], yy = y + DY[k];
-                    if (xx >= 0 && xx < C && yy >= 0 && yy < R && map_[yy * C + xx] >= 0) { j = map_[yy * C + xx]; d += 1; }
-                    else if (ed == 0 || (ed == 2 && x < C / 2.0 && (DX[k] == -1 || sh == 2))) d += 1;
-                }
-                nb_[4 * i + k] = j;
+            for (int k = 0; k < dn; k++) {
+                const int xx = x + DX[k], yy = y + DY[k];
+                if (xx >= 0 && xx < C && yy >= 0 && yy < R && map_[yy * C + xx] >= 0) d += 1;
+                else if (ed == 0 || (ed == 2 && x < C / 2.0 && (DX[k] == -1 || sh == 2))) d += 1;
             }
-            deg_[i] = d;
+            deg_[at_[i]] = d;
         }
         D1_ = DT[sh][gr_][ed][0]; Dm_ = DT[sh][gr_][ed][1];
         for (int k = 0; k < kV; k++) clearGrid(v_[k]);
     }
     // the nearest active point to (fx, fy) in 0..1
-    int near(double fx, double fy) const {
+    int nearest(double fx, double fy) const {
         const int C = C_, R = R_, x = (int)lroundJs(fx * (C - 1)), y = (int)lroundJs(fy * (R - 1));
         if (map_[y * C + x] >= 0) return map_[y * C + x];
         int b = 0; double bd = 1e30;
-        for (int i = 0; i < n_; i++) { const double dx = gx_[i] - x, dy = gy_[i] - y, d = dx * dx + dy * dy; if (d < bd) { bd = d; b = i; } }
+        for (int i = 0; i < n_; i++) { const double dx = gx_[i] - x, dy = gy_[i] - y, d = dx * dx + dy * dy; if (d < bd) { bd = d; b = at_[i]; } }
         return b;
     }
     // the rattling points: a fixed shuffle, the first Rattle share of the points; Chain gives each link its own gap
     void rattlers() {
         const int n = n_; Rng r; r.seed(0xC0111DE5u);
-        for (int i = 0; i < n; i++) rp_[i] = i;
+        for (int i = 0; i < n; i++) rp_[i] = at_[i];
         for (int i = n - 1; i > 0; i--) { const int j = (int)(r.next() % (uint32_t)(i + 1)), t = rp_[i]; rp_[i] = rp_[j]; rp_[j] = t; }
         nr_ = (int)lroundJs(rattle_ * .5 * n);
-        for (int i = 0; i < n; i++) rg_[i] = rt_ == 3 ? .5 + r.uni() : 1;
+        for (int i = 0; i < n; i++) rg_[at_[i]] = rt_ == 3 ? .5 + r.uni() : 1;
     }
     void readAll() {
         hq_ = hqA_; ir_ = sr_ * (hq_ ? 2 : 1); const double sr = ir_;
         gr_ = grA_; sh_ = shA_; ed_ = edA_; rt_ = rtA_; ex_ = exA_; mo_ = moA_; if (mo_ == 1) ex_ = 3;
         const int gk = gr_ * 100 + sh_ * 10 + ed_ + hq_ * 1000; if (gk != gKey_) { gKey_ = gk; geometry(); rKey_ = -1; clearHb(); }
-        tens_ = vals_[P_TENS]; stiff_ = vals_[P_STIFF] / 100; loss_ = vals_[P_LOSS]; hiloss_ = vals_[P_HILOSS] / 100; rattle_ = vals_[P_RATTLE] / 100; gap_ = vals_[P_GAP] / 100;
+        loss_ = vals_[P_LOSS]; hiloss_ = vals_[P_HILOSS] / 100; rattle_ = vals_[P_RATTLE] / 100; gap_ = vals_[P_GAP] / 100;
         hard_ = vals_[P_HARD]; bpres_ = vals_[P_BPRES] / 100; bspd_ = vals_[P_BSPD] / 100; ng_ = vals_[P_NOISE] > -89.5 ? kpow10(vals_[P_NOISE] / 20) : 0; pwid_ = vals_[P_PWID] / 100;
-        tune_ = vals_[P_TUNE]; fine_ = vals_[P_FINE]; knote_ = (int)lroundJs(vals_[P_KNOTE]); mix_ = vals_[P_MIX] / 100; gain_ = kpow10(vals_[P_GAIN] / 20);
+        knote_ = (int)lroundJs(vals_[P_KNOTE]);
         const long rk = (long)gKey_ * 1000 + lroundJs(rattle_ * 200) + (long)rt_ * 500000; if (rk != rKey_) { rKey_ = rk; rattlers(); }
         gTh_ = .03 + gap_ * std::sqrt(gap_);
-        si_ = near(vals_[P_SX] / 100, vals_[P_SY] / 100);
+        si_ = nearest(vals_[P_SX] / 100, vals_[P_SY] / 100);
         // the strike's neighbours share the force more with a soft mallet
         const int s = si_; const double soft = .5 * (1 - hard_ / 100); sp_[0] = s; sw_[0] = 1; int ns = 1;
-        for (int k = 0; k < 4; k++) { const int j = nb_[4 * s + k]; if (j < n_) { sp_[ns] = j; sw_[ns] = soft; ns++; } }
+        for (int j : {s - 1, s + 1, s - W_, s + W_}) if (deg_[j] > 0) { sp_[ns] = j; sw_[ns] = soft; ns++; }
         ns_ = ns;
         double ws = 0; for (int k = 0; k < ns; k++) ws += sw_[k];
         for (int k = 0; k < ns; k++) sw_[k] /= ws;
-        const double pw = pwid_ * .3, ppx = vals_[P_PX] / 100, ppy = vals_[P_PY] / 100; pL_ = near(clampd(ppx - pw, 0, 1), ppy); pR_ = near(clampd(ppx + pw, 0, 1), ppy);
-        aHp_ = 1 - kexp(-2 * kPi * 2500 / sr); szD_ = kexp(-1 / (.004 * sr));
+        const double pw = pwid_ * .3, ppx = vals_[P_PX] / 100, ppy = vals_[P_PY] / 100; tL_ = nearest(clampd(ppx - pw, 0, 1), ppy); tR_ = nearest(clampd(ppx + pw, 0, 1), ppy);
+        glK_ = 1 - kexp(-1 / (.005 * sr_)); aHp_ = 1 - kexp(-2 * kPi * 2500 / sr); szD_ = kexp(-1 / (.004 * sr));
         bAi_ = 1 / (.02 * sr); bRc_ = kexp(-1 / (.03 * sr)); nAi_ = 1 / (.01 * sr); nRc_ = kexp(-1 / (.05 * sr));
+    }
+    // Volume and Mix glide every sample, Tension, Stiffness, Tune and Fine every block: a turned dial never clicks
+    void land() { tens_ = vals_[P_TENS]; stiff_ = vals_[P_STIFF] / 100; tune_ = vals_[P_TUNE]; fine_ = vals_[P_FINE]; mix_ = vals_[P_MIX] / 100; gain_ = kpow10(vals_[P_GAIN] / 20); pL_ = tL_; pR_ = tR_; pfade_ = 0; mixT_ = mix_; gainT_ = gain_; }
+    bool approach() {
+        bool moved = false;
+        const auto go = [&](double& x, double to, double end) { if (x == to) return; x = std::fabs(to - x) < end ? to : x + .15 * (to - x); moved = true; };
+        go(tens_, vals_[P_TENS], .02); go(stiff_, vals_[P_STIFF] / 100, .0002); go(tune_, vals_[P_TUNE], .002); go(fine_, vals_[P_FINE], .2);
+        mixT_ = vals_[P_MIX] / 100; gainT_ = kpow10(vals_[P_GAIN] / 20);
+        if (pfade_ <= 0 && (tL_ != pL_ || tR_ != pR_)) { qL_ = pL_; qR_ = pR_; pL_ = tL_; pR_ = tR_; pfade_ = 1; }   // the pick-ups move over by a crossfade
+        return moved;
     }
     double noteHz(int n) const { return 440 * kpow2((n - 69 + tune_ + fine_ / 100) / 12) * kpow2((tens_ - 50) / 50); }
     // the per-note part: tension and stiffness from the note, the stability limit, the force and output scales
     void design(Voice& v) {
-        const double sr = ir_, D1 = D1_, Dm = Dm_; double f = noteHz(v.note) * pm; if (f > .2 * sr) f = .2 * sr;
+        int k = 1; while (!design(v, k) && n_ <= (k == 1 ? 288 : k == 2 ? 72 : 0)) k *= 2;   // two steps up to half the largest grid, four on the smallest ones and the string
+        if (k != v.sub) {   // another number of steps a sample while it sounds: the same speed, in steps of the new length
+            const double q = (double)v.sub / k; double *u = v.cur ? v.ub : v.ua, *up = v.cur ? v.ua : v.ub, *Lc = v.cur ? v.lb : v.la, *Lp = v.cur ? v.la : v.lb;
+            for (int i = 0; i < kMaxP; i++) { up[i] = u[i] + (up[i] - u[i]) * q; Lp[i] = Lc[i] + (Lp[i] - Lc[i]) * q; }
+            v.sub = k; std::memset(v.dec, 0, sizeof v.dec); v.dAt = 0;
+        }
+    }
+    // with k steps a sample; false: the grid is not stable at this pitch without giving something up
+    bool design(Voice& v, int k) {
+        const double sr = ir_ * k, D1 = D1_, Dm = Dm_; double f = noteHz(v.note) * pm; if (f > .2 * ir_) f = .2 * ir_;
         // losses: the lowest mode dies in Decay, the highest High damping times faster (s1 is the frequency-dependent part, kept stable)
         const double g1 = 6.907755 / (loss_ * sr), gm = g1 * kpow10(3 * hiloss_); double s1 = 2 * (gm - g1) / (Dm - D1); if (s1 > .4 / Dm) s1 = .4 / Dm;
         double s0 = g1 - .5 * s1 * D1; if (s0 < 0) s0 = 0;
         const double As1 = s1 * D1, w0 = 2 * kPi * f / sr, q = std::sqrt((1 + s0) * (1 - s0 - As1));
         const double A1 = 2 - As1 - 2 * kcos(w0) * q, a0 = ed_ == 1 ? .01 * A1 : 0, Ap = A1 - a0, sg = 8 * stiff_ * stiff_ * D1 / Dm;
         double l2 = Ap / (D1 * (1 + sg)), m2 = l2 * sg / D1; const double top = l2 * Dm + m2 * Dm * Dm, room = kBudget - a0 - 2 * s1 * Dm; v.cap = 0;
-        if (top > room) { const double c = room / top; l2 *= c; m2 *= c; v.cap = 1; }
+        const bool fits = top <= room; if (k == 1) v.over = fits ? 1 : std::sqrt(top / room);
+        if (!fits) {   // less Stiffness, the same note; without any left the note is lowered
+            m2 = (room - Ap * Dm / D1) / (Dm * (Dm - D1));
+            if (m2 >= 0) l2 = Ap / D1 - m2 * D1; else { m2 = 0; l2 = room / Dm; v.cap = 1; }
+        }
         const double Ae = a0 + l2 * D1 + m2 * D1 * D1, cw = clampd((2 - Ae - As1) / (2 * q), -1, 1); v.hz = std::acos(cw) * sr / (2 * kPi);
         v.l2 = l2; v.m2 = m2; v.a0 = a0; v.s1 = s1; v.inv = 1 / (1 + s0); v.c1 = 1 - s0;
-        const double sa = std::sqrt(Ae); v.sa = sa; v.fN = sa * GN[sh_][gr_] * (hq_ ? .5 : 1); v.oN = .2 / sa;
+        const double sa = std::sqrt(Ae); v.sa = sa; v.fN = sa * GN[sh_][gr_] * (hq_ ? .5 : 1) / k; v.oN = .2 / sa;
+        return fits;
     }
     void start(Voice& v, int note, double vel) {
         v.on = true; v.held = true; v.note = note; v.vel = vel; v.born = count_; v.fade = 0; v.pk = 0; v.quiet = 0; v.sz = 0; v.hits = 0;
         design(v);
-        const double h = clampd(hard_ + (vel - .7) * 40, 0, 100); long W = lroundJs(ir_ * (4e-4 + 6e-3 * (1 - h / 100) * (1 - h / 100))); if (W < 2) W = 2;
+        const double h = clampd(hard_ + (vel - .7) * 40, 0, 100); long W = lroundJs(ir_ * (4e-4 + 6e-3 * (1 - h / 100) * (1 - h / 100)) / v.over);   // above the grid's own range the mallet gets shorter with the note, or it would hardly move it
+         if (W < 2) W = 2;
         v.eK = 0; v.eW = ex_ == 0 ? W : ex_ == 1 ? lroundJs(.003 * ir_) : 0; v.eA = (.3 + .7 * vel); v.eLp = 0; v.bEnv = 0; v.nEnv = 0;
     }
     void update() {
         if (!dirty_) return;
         dirty_ = false; const int og = gKey_, om = mo_; readAll();
-        if (gKey_ != og || mo_ != om) { for (int i = 0; i < kV; i++) v_[i].on = false; return; }
+        if (gKey_ != og || mo_ != om) { for (int i = 0; i < kV; i++) v_[i].on = false; land(); return; }
         // effect mode: a new Note (or a played note) retunes the ringing surface
         if (mo_ == 1 && v_[0].on) v_[0].note = knote_;
         for (int i = 0; i < kV; i++) if (v_[i].on) design(v_[i]);
@@ -334,34 +385,33 @@ private:
         update();
         if (pmFn) pm = pmFn(pmCtx);
         if (mo_ == 1 && !v_[0].on) { Voice& v = v_[0]; clearGrid(v); v.cur = 0; start(v, knote_, 1); }
-        const bool pmc = pm != pmU_; if (pmc) for (int i = 0; i < kV; i++) if (v_[i].on) design(v_[i]);
+        if (voices() == 0) land();
+        const bool pmc = approach() || pm != pmU_; if (pmc) for (int i = 0; i < kV; i++) if (v_[i].on) design(v_[i]);
         pmU_ = pm;
     }
-    // one sample of one voice: the force at the strike, the grid step, the collisions, the two pick-ups
-    inline void tick(Voice& v, double inx, double* o) {
-        const int n = n_; const int* nb = nb_; const double* deg = deg_;
+    // one step of one voice's grid with the force F at the strike, and the collisions; returns how hard it rattled
+    inline double step(Voice& v, double F) {
+        const int W = W_, R = R_; const double* deg = deg_;
         double* u = v.cur ? v.ub : v.ua; double* up = v.cur ? v.ua : v.ub; double* Lc = v.cur ? v.lb : v.la; double* Lp = v.cur ? v.la : v.lb;
-        double F = 0; const int ex = ex_, si = si_;
-        if (v.eK < v.eW) { if (ex == 0) F = (1 - kcos(2 * kPi * v.eK / v.eW)) * v.eA * .5; else { v.eLp += (.15 + .8 * hard_ / 100) * (rng_.white() - v.eLp); F = v.eLp * v.eA * 2; } v.eK++; }
-        if (ex == 2) {
-            if (v.held) { v.bEnv += bAi_; if (v.bEnv > 1) v.bEnv = 1; } else v.bEnv *= bRc_;
-            if (v.bEnv > 1e-6) { const double dv = (.05 + bspd_) * v.bEnv - (u[si] - up[si]) / v.sa; F += (.05 + .95 * bpres_) * v.bEnv * 2 * dv * .07 / (.0049 + dv * dv) * (hq_ ? 10 : 5); }
-        } else if (ex == 3) F += inx * 2;
-        if (ng_ > 0) { if (v.held) { v.nEnv += nAi_; if (v.nEnv > 1) v.nEnv = 1; } else v.nEnv *= nRc_; if (v.nEnv > 1e-6) F += rng_.white() * ng_ * v.nEnv * .5; }
-        u[n] = 0; Lc[n] = 0;
-        for (int i = 0; i < n; i++) { const int b = 4 * i; Lc[i] = deg[i] * u[i] - u[nb[b]] - u[nb[b + 1]] - u[nb[b + 2]] - u[nb[b + 3]]; }
+        for (int y = 0; y < R; y++) {
+            const int o = (y + 1) * W + 1, n = x1_[y] - x0_[y]; const double *c = u + o + x0_[y], *a = c - W, *b = c + W, *d = deg + o + x0_[y]; double* __restrict l = Lc + o + x0_[y];
+            for (int x = 0; x < n; x++) l[x] = d[x] * c[x] - c[x - 1] - c[x + 1] - a[x] - b[x];
+        }
         const double l2 = v.l2, m2 = v.m2, a0 = v.a0, s1 = v.s1, inv = v.inv, c1 = v.c1;
         // the step (positions past +-8 are held there: never a blow-up)
-        if (m2 > 0) {
-            for (int i = 0; i < n; i++) {
-                const int b = 4 * i; const double x = u[i], lc = Lc[i], mm = deg[i] * lc - Lc[nb[b]] - Lc[nb[b + 1]] - Lc[nb[b + 2]] - Lc[nb[b + 3]];
-                double y = (2 * x - c1 * up[i] - a0 * x - l2 * lc - m2 * mm - s1 * (lc - Lp[i])) * inv; if (y > 8) y = 8; else if (y < -8) y = -8; up[i] = y;
+        for (int y = 0; y < R; y++) {
+            const int o = (y + 1) * W + 1 + x0_[y], n = x1_[y] - x0_[y];
+            const double *c = u + o, *l = Lc + o, *a = l - W, *b = l + W, *d = deg + o, *p = Lp + o; double* __restrict w = up + o;
+            if (m2 > 0) for (int x = 0; x < n; x++) {
+                const double mm = d[x] * l[x] - l[x - 1] - l[x + 1] - a[x] - b[x];
+                const double q = (2 * c[x] - c1 * w[x] - a0 * c[x] - l2 * l[x] - m2 * mm - s1 * (l[x] - p[x])) * inv, t = q > 8 ? 8 : q; w[x] = t < -8 ? -8 : t;
             }
-        } else for (int i = 0; i < n; i++) { const double x = u[i], lc = Lc[i]; double y = (2 * x - c1 * up[i] - a0 * x - l2 * lc - s1 * (lc - Lp[i])) * inv; if (y > 8) y = 8; else if (y < -8) y = -8; up[i] = y; }
+            else for (int x = 0; x < n; x++) { const double q = (2 * c[x] - c1 * w[x] - a0 * c[x] - l2 * l[x] - s1 * (l[x] - p[x])) * inv, t = q > 8 ? 8 : q; w[x] = t < -8 ? -8 : t; }
+        }
         if (F != 0) {
             const double g = F * v.fN * inv;
             for (int k = 0; k < ns_; k++) { const int j = sp_[k]; double y = up[j] + g * sw_[k]; if (y > 8) y = 8; else if (y < -8) y = -8; up[j] = y; }
-            if (ed_ == 1) { const double z = g / n; for (int i = 0; i < n; i++) up[i] -= z; }
+            if (ed_ == 1) { const double z = g / n_; for (int i = 0; i < n_; i++) up[at_[i]] -= z; }
         }
         // the collisions: up is the new position now
         const int nr = nr_; double sz = 0;
@@ -373,10 +423,35 @@ private:
                 else { const double a = std::fabs(x); if (a > g) { const double q = a - g, s = x < 0 ? -1 : 1; up[i] = s * (g - (rt == 1 ? .5 : .3) * q); sz += (rt == 1 ? .3 : .6) * q; v.hits++; } }
             }
         }
+        v.cur ^= 1;
+        return sz;
+    }
+    // one sample of one voice: the force at the strike, the grid's steps, the two pick-ups
+    inline void tick(Voice& v, double inx, double* o) {
+        double F = 0, bow = 0; const int ex = ex_, si = si_, sub = v.sub;
+        if (v.eK < v.eW) { if (ex == 0) F = (1 - kcos(2 * kPi * v.eK / v.eW)) * v.eA * .5; else { v.eLp += (.15 + .8 * hard_ / 100) * (rng_.white() - v.eLp); F = v.eLp * v.eA * 2; } v.eK++; }
+        if (ex == 2) {
+            if (v.held) { v.bEnv += bAi_; if (v.bEnv > 1) v.bEnv = 1; } else v.bEnv *= bRc_;
+            if (v.bEnv > 1e-6) bow = v.bEnv;
+        } else if (ex == 3) F += inx * 2;
+        if (ng_ > 0) { if (v.held) { v.nEnv += nAi_; if (v.nEnv > 1) v.nEnv = 1; } else v.nEnv *= nRc_; if (v.nEnv > 1e-6) F += rng_.white() * ng_ * v.nEnv * .5; }
+        double sz = 0, yl = 0, yr = 0;
+        for (int s = 0; s < sub; s++) {
+            double f = F;
+            if (bow > 0) { const double *u = v.cur ? v.ub : v.ua, *up = v.cur ? v.ua : v.ub, dv = (.05 + bspd_) * bow - (u[si] - up[si]) / v.sa; f += (.05 + .95 * bpres_) * bow * 2 * dv * .07 / (.0049 + dv * dv) * (hq_ ? 10 : 5) * sub; }
+            sz += step(v, f);
+            const double *u = v.cur ? v.ub : v.ua, *up = v.cur ? v.ua : v.ub;
+            yl = (u[pL_] - up[pL_]) * v.oN; yr = (u[pR_] - up[pR_]) * v.oN;
+            if (pfade_ > 0) { yl += pfade_ * ((u[qL_] - up[qL_]) * v.oN - yl); yr += pfade_ * ((u[qR_] - up[qR_]) * v.oN - yr); }
+            if (sub > 1) { const int N = kDecN * sub, i = v.dAt; v.dec[0][i] = v.dec[0][i + N] = yl; v.dec[1][i] = v.dec[1][i + N] = yr; v.dAt = i + 1 == N ? 0 : i + 1; }
+        }
+        if (sub > 1) {
+            const double *h = decimator().h[sub > 2], *a = v.dec[0] + v.dAt, *b = v.dec[1] + v.dAt; yl = yr = 0;
+            for (int i = 0; i < kDecN * sub; i++) { yl += h[i] * a[i]; yr += h[i] * b[i]; }
+        }
         v.sz = v.sz * szD_ + sz; double hs = 0;
         if (v.sz > 1e-7) { const double w = rng_.white(); v.hpL += aHp_ * (w - v.hpL); hs = (w - v.hpL) * v.sz * .3; }
-        const double oN = v.oN, yl = (up[pL_] - u[pL_]) * oN + hs, yr = (up[pR_] - u[pR_]) * oN + hs;
-        v.cur ^= 1;
+        yl += hs; yr += hs;
         const double pa = std::fabs(yl) + std::fabs(yr); if (pa > v.pk) v.pk = pa;
         double g = gain_;
         if (v.fade > 0) { g *= (double)v.fade / v.fadeN; if (--v.fade == 0) { v.on = false; return; } }

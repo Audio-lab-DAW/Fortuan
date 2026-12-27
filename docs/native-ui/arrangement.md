@@ -59,7 +59,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   instead of a tab that stuck out). Pull one = repeat (a chain of clips sharing `rg` / `rgL`); a small box beside the pulled end
   says how many and how long. Clips that touch each keep their own corners. The edge below = resize; on a repeated clip it
   pulls repeats as the corner does (all rules: clip-editing.md, "Repeats"). Anything drawn outside a clip on hover needs
-  `hoverBox`. The fade dots stand under the name strip, 20 points in (`kFadeDot`), clear of the corners.
+  `hoverBox`.
 - A repeated clip is drawn as one clip (Ilja, 24 Dec: RL1; `drawClip`): one strip, one name that stays in sight while any repeat
   is, a notch at the top and the bottom of each seam (cut out of the clip, so the grid shows), the count at the end.
 - The right end of the name strip (Ilja, 26 Dec 2026: TX3 IC2 MO1 LK1 PL0 WN2; `clip_info.cpp`): one quiet line, points between its
@@ -76,8 +76,8 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   hit lands the peaks are a little brighter and more solid and fade back over the tail (Ilja, 24 Dec): `PeakLevels::impact`, made once with
   the levels, a colour per point of the same triangles. How strong: `waveLook` (arrange.h), two numbers. A mix without peaks above its
   own loudness stays plain.
-- Audio clips: fade dots 10 pt inside the top corners (drag = fade in / out, `fi` / `fo` in beats; to the engine in
-  seconds with the clip's envelopes). Warp on (clip menu) draws a short mark at each hit marker and a longer one with a head at
+- Audio clips: handles for gain, fades and sliding the sound, always in sight (clip-editing.md, "Handles"). Fades are `fi` / `fo` in
+  beats, and go to the engine in seconds with the clip's envelopes. Warp on (clip menu) draws a short mark at each hit marker and a longer one with a head at
   each marker set by hand; a clip that is not warped has none, and the warp view draws its own amber ones. Drag a marker, double-click the clip adds one.
 - Empty space: click locates, drag draws a box; right-drag box anywhere; right click = clip / track menu.
 - Scissors (✂; Esc back): click cuts the clip (or the selection) there. Shift+S splits at the playhead,
@@ -234,8 +234,8 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   tracks, stops at the song start); Alt-drag copies. Arrow keys nudge the selection (Shift = 4 steps; Up / Down = track).
 - Side edges, Logic style: upper half of the right edge = repeat (a chain of clips sharing `rg` / `rgL`, × count on the
   last), lower half = resize (a repeated clip: the same as the corner since 27 Dec 2026); left edge = resize (moves the offset). Hover shows a dotted (repeat) or plain (resize) hint.
-- Audio clips: fade dots 10 pt inside the top corners (drag = fade in / out, `fi` / `fo` in beats; to the engine in
-  seconds with the clip's envelopes). Warp on (clip menu) draws markers; drag a marker, double-click the clip adds one.
+- Audio clips: handles for gain, fades and sliding the sound, always in sight (clip-editing.md, "Handles"). Fades are `fi` / `fo` in
+  beats, and go to the engine in seconds with the clip's envelopes. Warp on (clip menu) draws markers; drag a marker, double-click the clip adds one.
 - Empty space: click locates, drag draws a box; right-drag box anywhere; right click = clip / track menu.
 - Scissors (✂; Esc back): click cuts the clip (or the selection) there. Shift+S splits at the playhead,
   Cmd+J glue (MIDI, or audio pieces of one recording end to end), Cmd+D duplicate, Cmd+C / X / V, Delete, Cmd+A,
@@ -340,7 +340,7 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   - Its colour is Settings > Arrange > Loop colour (`arrange.loopColor`: yellow, light grey, bright blue; `loopCol()`): the ruler, the
     hairlines, the loop button, the song overview's line and the playhead inside the loop.
   - No buttons on the band, no tooltip while it moves, and a changed loop counts at once (Ilja). Right-click: off, then gone.
-  - A click on it is on / off, a double-click plays from there, Cmd / Ctrl + click keeps it by name (see "Kept loops").
+  - A click on it is on / off, a double-click keeps it by name (Cmd / Ctrl + click too; beside the loop a double-click plays from there) (see "Kept loops").
 - **Scale** ("1 bar = 2.00 s", `paintGridScale`): grey and faint in the arrangement's lower right corner, no longer on the ruler.
   Off with Settings > Grid coordinates on a key (`look.gridCross`).
 - **Transport bar** and **Map** are made by the screen but live under the devices dock: `AppCore` takes them with
@@ -350,7 +350,13 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
     the arrangement. The Map is a switch beside it.
   - **Loop start and end** (`LocatorLcd::part`): name and colour of the section each one stands in; an end on a border belongs to the
     section before it. Right-click = loop a section.
-  - **Mixer** (`arrange/bar_buttons`, `MixerButton`): three upright sliders beside the master's left and right level (Ilja's pick, 25 Dec 2026; when they move: design-language.md, "Moving buttons"), four other looks in `look.mixerButton`; scroll = master volume.
+  - **Mixer** (`arrange/bar_buttons`, `MixerButton`; the standard look in `mixer_skyline.cpp`): a dark screen of 72 x 26 with one shape as high as
+    each track is loud (first track on the left, `sqrt(peak)`, 0 dB = 20 points) and the master's left and right level beside it (Ilja's pick, 27 Dec 2026).
+    With more tracks than columns (2 points each) a column shows the loudest of its tracks. Colours (`mixer.buttonColours`, Settings > Mixer and the
+    button's menu): red when hot (standard: over -0.05 dB, `kHot`, it fades in two seconds), with yellow from -6 dB, with green under that, or one scale of heat.
+    While the Mixer is closed the track under the pointer lights up, `MixerTag` over the button says its name and volume; drag (44 points = the whole
+    fader) or scroll moves its fader through `holdKnob` / `turnKnob`, a click opens the Mixer. In a Blind test the tracks show nothing.
+    Five older looks in `look.mixerButton`; a picture chosen for the button stands beside the master's level. Scroll at the right end or on an older look = master volume.
   - **Loudness** (`LoudButton`) is a small grey number (short-term LUFS) with a dot: level with the mark = on target, above = louder, below = quieter. The rest is in its window.
   - **Capture** (`CaptureButton`): the caught notes of the selected track, a quiet line when there are none. Before them a reel and its roller, which turn only while a key is held or sound comes into what Capture keeps (design-language.md, "Moving signs").
   - **CPU** is plain text (421Thalamus' load, `Engine::engineLoad`, at most once a second; the drawing load is in the CPU box). The small arrow beside it, or a right-click, opens the heaviest tracks and every setting that matters for the load (mixer.md, "Performance impact").
@@ -399,7 +405,8 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
 
 ## The playhead in the hand (task PHG, the web app's MPH and LGF D)
 
-- Grab: the ruler's marker (6 points), the line over the tracks (7 points; on automation the point wins), the Map
+- Grab: the ruler's marker (6 points; in the loop's row its ends and band come first), the line over the tracks (7 points; on
+  automation the point wins, on a clip its ends, corners and dots: "Where two grab zones meet"), the Map
   overview (6 points). The song pauses while it is held and plays on from where it is let go
   (`ArrangeScreen::grabPlayhead/dragPlayhead/dropPlayhead`); it snaps to the grid, Shift or Alt = free.
   A double-click on the Map's playhead plays from there.
@@ -495,7 +502,7 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   `addLoop`, `setKeptLoop`, `removeLoop`, `sectionFromLoop`, each one undo step). They lie across the sections as they like, and the
   loop that plays (`S.loopRange`) knows nothing of them. Every time edit takes them along (`relayKept`): time opened inside one makes
   it longer, one that is cut in two stays round its longest piece, a copy of time copies the whole ones in it.
-  - Naming (`ArrangeScreen::nameLoop`, `loop.keep`, "Keep loop…"): Cmd / Ctrl + click on the loop. A field (`arrange/name_field.h`, shared with the track
+  - Naming (`ArrangeScreen::nameLoop`, `loop.keep`, "Keep loop…"): a double-click on the loop (Ilja, 27 Dec 2026), or Cmd / Ctrl + click. A field (`arrange/name_field.h`, shared with the track
     names) opens at its start with "Loop 1", "Loop 2", ... selected; Enter or a click elsewhere keeps it, Escape does not. A loop with exactly this range is
     renamed, never kept twice. The double-click was taken: it plays from there, as everywhere on the ruler.
   - In the ruler (`arrange/kept_loops.{h,cpp}`): a bracket along the top edge, a line of 1 point and an end of 7 points at each side, 62 % of the
@@ -540,7 +547,7 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   comes later than what lies low); orange ones squeeze their end. Cmd / Ctrl on the square handles does the same. Every key
   means one thing, also on the marquee's own sides while the handles are off: Shift = finer and off the grid, Alt = both
   sides. A side can repeat the contents instead of stretching them (right-click, A pulled side). The light ends of the blue
-  band change the marquee alone. While one pulls, a dotted outline shows where it was. Pulled across the other side = backwards or upside down. Every handle works on all rows; hidden
+  band, and its edge beside the handles, change the marquee alone (that edge lights up). While one pulls, a dotted outline shows where it was. Pulled across the other side = backwards or upside down. Every handle works on all rows; hidden
   lanes of the tracks only follow in time. A marquee over curves alone, dragged up or down inside, moves them as they are.
   - Everything is worked out from the song as it was at the first handle (`RangeHold`), so going back and forth wears nothing
     out; it starts anew when the song or the range changed otherwise. One undo step a drag.
@@ -833,7 +840,7 @@ On which side of the tracks it stands: "The Map on any side".
 ### The view box (Ilja, 26 and 27 Dec 2026)
 
 - The box in the song's picture shows what the arrangement shows (`ArrOverview`, map_box.cpp). All four sides are the same hairline on whole
-  pixels, a little see-through at rest; the side a press would take is 2 points in the accent colour. Outside it the song is 31 % darker
+  pixels, a little see-through at rest; the side a press would take is 2 points in the accent colour. Outside it the song is 20 % darker
   (`kOutsideDark`), inside it 11 % lighter (`kInsideLift`).
 - Its corners take two sides at once: the time as a drag of the left or right side does (`dragTime`), the tracks as one of the upper or lower
   side does (`dragTracks`), and the opposite corner stays where it is. The mark, two arms of 8 points (`kCornerArm`), is there only while a
@@ -841,23 +848,51 @@ On which side of the tracks it stands: "The Map on any side".
   With thin rows (`collapsed`) or without the clips tracks have no height to change, so there a corner is its left or right side.
 - Its numbers are constants at the top of map_box.cpp, one a choice: `kLine`, `kLineRest`, `kLineHot`, `kLit`, `kOutsideDark`, `kInsideLift`,
   `kOffFoot`, `kGripW` / `kGripH` / `kGripMinW` / `kGripMinH`, and for the playhead `kPlayW`, `kPlayLitW`, `kPlayGap`, `kPlayNear`.
-- It never lies on the picture's own outer lines: `kOffFoot` above the lowest one, `ArrOverview::kFootPad` before the right end.
+- Under the last track the way to the picture's foot stands for the Master row (`mapY`, `contentY`), so the lower side follows the hand all the way.
+- It never lies on the picture's own outer lines: `kOffFoot` above the lowest one (in a column one point more, `offFoot`), `ArrOverview::kFootPad` before the right end.
 - The minutes' numbers are drawn over it, each on a small ground (`kNumberGround`, map_song.cpp), so no line goes through a number.
 - The playhead leaves the box's upper and lower line whole (a gap of `kPlayGap`), and on one of its sides it takes the accent colour.
 
 ### Where two grab zones meet
 
-The rule for two things that can be dragged and lie over each other; here the box's right side and the line between the pictures, and
-the box's side and the playhead (a corner of the box counts as its left or right side). It can be used anywhere in the app:
+Moved: the rule and its places are under "Where two grab zones meet (the whole app)" below. Here it is the box's right side (in a column, a
+Map at the left or right, its lower side) and the line between the pictures, and the box's side and the playhead. A corner of the box
+counts as the side it belongs to; a tie goes to the box. `ArrOverview` decides (`beside`, `pick`, `splitTakes`). `MapSplit` lies over
+the picture and asks it in `hitSelf`; where that says no, the press goes through to the picture. The line keeps at least its outer 4
+points, in a column its lowest 3. Alt takes the other one, and the hint says so only there. A side or corner in the hand keeps its
+distance from the pointer (`fOff`): nothing jumps at the press.
 
-1. Where only one of the two is, it has its whole zone (above and below the box: the other one).
-2. Where both are, they share the room at one border between them; a tie goes to the box's side.
-3. What has the pointer keeps it until the pointer is 2 points past the border (`kHoldOn`), so nothing flickers.
-4. Only one lights up; the pointer's shape and the hint line say the same, and a press takes what is lit.
-5. Alt (Option) takes the other one, and the hint says so only there.
+## Where two grab zones meet (the whole app)
 
-`ArrOverview` decides (`beside`, `pick`, `splitTakes`). `MapSplit` lies over the picture and asks it in `hitSelf`; where that says no, the
-press goes through to the picture. The line keeps at least its outer 4 points. Checks: `fortuan_native_map_test --only box`.
+Ilja, 27 Dec 2026: "intuitive and easy to use everything". The rule for two things that can be grabbed and lie on each other:
+
+1. The smaller or contained thing wins in its own place; what surrounds or crosses it has all the rest.
+2. Of two lines the nearer one that is drawn wins, never the one the code happens to ask first (`firstTakes`, core/ui/grab.h).
+3. Each keeps at least 3 points to hit, and a small object a middle to move it by.
+4. One function answers for what lights up, the pointer's shape, the hint and the press. Only one thing is lit.
+5. What has the pointer keeps it 1.5 points past the border (`kGrabHold`; in the Map 2, `kHoldOn`), so nothing flickers.
+6. Alt takes the other one only where Alt means nothing else: in the Map. Over clips, the marquee and notes it already does.
+
+| Place | Who has what | Asked |
+|---|---|---|
+| Playhead over a clip | ends, corners, fade squares, crossfade and warp marks: the clip. Its body, the gain's line, the lower edge that slides, empty ground, other tracks: the playhead | `ArrTimeline::aimAt` |
+| Playhead over the loop | the loop's row: its ends and band. Under it: the playhead. The ends reach at most a third into the loop | `ArrRuler::takes`, `LoopHand::edgeAt` |
+| Marquee with handles | the drawn handles stretch what is in it. The rest of the edge sizes the marquee; at least 3 points stay free between two handles. At the sides of a box lower than 52 points they fill it, there the ends of the blue band size it; lower than 24 no handle stands at the sides | `RangeBox::part` |
+| Marquee over a clip's gain line or lower edge | the marquee | `ArrTimeline::parts` |
+| Marquee's edge over a clip's end | the nearer line. On one line: the marquee 3 points around it, the clip's end further in, and its corners and dots | `ArrTimeline::clipFirst` |
+| Two clips that touch | the clip the pointer is in; 2 points beside a clip count on empty ground only | `ArrTimeline::hitAt` |
+| Fade squares of a short clip | the closer one; no room for both (27 points): neither | `ArrTimeline::handleAt` |
+| Track header | buttons and sliders whole; the line between two rows has the rest of its 4 points | `ArrHeaders::edgeAt` |
+| Map: view box | above | `ArrOverview::pick`, `beside` |
+| Map: the marks of where you worked | the drawn triangle; around it the box's upper side | `ArrOverview::recentAt` |
+| Note editor: line over the velocity lane | above it a note first; 4 points on the lane's side are the line's | `PrCanvas::laneLineAt` |
+| Note editor: selection box over another note | the handle's drawn square; beside it the note | `PrCanvas::handleAt` |
+| Note editor: a note's ends | 7 and 6 points, only on notes wider than 14 | `PrCanvas::noteEnd` |
+| Mixer: a channel's edge | controls whole; the edge has the free strip beside them and the gap to the next channel | `MixerStrip::hit`, `StripsArea::gapOf` |
+| Mixer: cables | the height handle has the upper 4 points, then the dots, then the cables | `CableLane::takes` |
+
+A new place: write one such function, ask it from `pointer`, `cursorAt` and `hintAt`, and add a line here and a check. Checks:
+`fortuan_native_marquee_test`, `_map_test`, `_headers_test`, `_pianoroll_test`, `_mixer_test`.
 
 ## Notes true to their place
 
@@ -964,8 +999,10 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
   only while it is needed: Back (the arrow back to the line) while a lane is off because its knob was moved by hand;
   "Auto" always (a lane with a red ring at its end; a red dot and "Writing" while it records); how it writes beside it
   while it records (a pen for Write, a fingertip for Touch, a padlock for Latch).
-- **The Mixer flows out of its button** and back into it (`ArrangeScreen::toggleMixer`, the keyboard window's `Genie` with its
-  own `Times`: 0.17 s out, 0.16 s in; Ilja, 26 Dec 2026). It replaces the edge that peeked out under the pointer (MX3).
+- **The Mixer's channels rise from the bar** and drop back behind it (`ArrangeScreen::toggleMixer`, `arrange/channels_rise`, a
+  `Genie` that moves its picture in strips: 0.09 s; Ilja, 27 Dec 2026). The channel nearest to the button comes first, the last one
+  starts at half of the time; each brakes hard and lands about 1 % past its place. Closing is the other way round. The cuts are the
+  channels' own edges (`mixerCuts`), in Focus and Stage twelve even pieces.
 - **A second row on demand** (SH5, `BarShelf`): a solid tray beside the bar's middle, a child of the window's root (as the
   Map while it peeks), so it moves nothing. It comes when the pointer rests 0.16 s on the grip at the bar's edge
   (`ShelfGrip`: a place of 112 x 10 points to rest on with a faint line of 64 in it, clear only under the pointer), goes
@@ -1172,3 +1209,25 @@ are". Off until the user adds one in Settings > Shortcuts > Mouse tools (command
 - The number stops before a note would leave the keyboard or audio its 24 half steps, so nothing is ever squeezed.
 - The song and each track count their half steps (`kmv`). What is not in the song (the note editor's key, the locked keyboard piano, a Chord Match set in the song's key) follows that count, also on Undo.
 - Linked copies of which one moved and another stayed are no longer linked to each other.
+
+## Notes and audio on one track (27 Dec 2026)
+
+Ilja, 26 Dec 2026: "where you have audio clips and MIDI on the same track, possibility like Bitwig"; their pick of 27 Dec is MX1: on a
+track with an instrument, audio clips join right behind the instrument and share the track's effects.
+
+- Every track but a group and a return holds both (`Track::sound()`, `Song::fits`). `Track::kind` stays "audio" or "inst": what the
+  track was made as. It decides what recording takes, what a double-click on its empty row makes and if it has a monitor button.
+  **Which clips lie on it says `clip.midi`, never the kind.** An audio track that gets an instrument, whichever way, becomes "inst"
+  in the same step (`Song::settleKinds`); its audio stays.
+- The engine: a node with an instrument may have "aclips" too. They join behind the instrument and its clip envelopes, before the
+  devices, as late as the instrument is (`BusGraph::clipsJoin`), also when the instrument is bypassed. An instrument that listens
+  (Effect mode) plays beside them; `"ain":true` hands them to it instead, the app does not send that. ARA plug-ins get the clips of
+  tracks without an instrument only.
+- A clip dropped, pasted or brought from the Stash stays what it is. To make audio of notes, bounce them: they stay on their track (clip-editing.md, "Bounce").
+- Notes without an instrument make no sound: "+ Instrument" stands at the end of the track's name (`ArrHeaders::instrumentRect`), a
+  plus alone where the name is short of room. The sign under the track's number shows keys, a wave, or both.
+- Songs from before: an audio clip that lay beside an instrument made no sound. `Song::silentAudio` mutes such clips once, when a song
+  without the mark `mixed` is opened, so it sounds as it did. Anything that builds a song value with such tracks has to set the mark.
+- Song key moves the notes of a track with an instrument; the audio beside them stays.
+- A scene captured from a range takes notes or audio, whichever comes first on the track.
+- Tests: `tests/mixed_test.cpp`, `tools/native-lab/nb_mixed_check.py`.

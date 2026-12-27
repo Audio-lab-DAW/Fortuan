@@ -302,7 +302,7 @@ class IconButton : public ui::View {
 class TwinButton : public ui::View {
  public:
   static constexpr float kHalf = 23, kH = 28, kRailH = 22;  // kH: as high as the preset box with its arrows beside it, on the same lines (Ilja, 24 Dec 2026)
-  TwinButton(bool stacked, std::function<void()> visual, std::function<void()> params);
+  TwinButton(bool stacked, std::function<void()> visual, std::function<void()> params, bool mirror = false);  // mirror: the halves change places
   void setShown(bool visual, bool params);
   std::function<void(SkPoint at)> onMenu;  // right click on either half, window coordinates
   bool pointer(const PointerEvent& e, SkPoint p) override;
@@ -432,6 +432,7 @@ class DevicePanel : public ui::View {
   // stage 9b: the track's levels for analysis pictures (a meter in the picture + the picture drawn from them);
   // other families ignore it. Redraws the picture at most 30 times a second.
   void texts() { for (auto& d : fDials) d.second->refresh(); }  // the read-outs again
+  bool mirrored() const;  // the picture stands right of the parameters (InstPic::mirror)
   bool wantsLive() const { return fD.family == Family::Analysis; }
   void setLive(float l, float r);
   bool wantsNotes() const { return fPic && ((fPic->moves() && !fPic->inst()->song && !fPic->inst()->told) || fGrid) && !fFolded && !fPic->hidden(); }
@@ -546,8 +547,8 @@ class DevicePanel : public ui::View {
   void slideTo(double now);  // the widths and places at this moment of the slide
   void endSlide();
   bool tick(double now) override;
-  float twinX() const;
-  float topPad() const;
+  float twinX() const;   // the twin button's distance from the body's left edge; from its right edge when mirrored
+  float topPad() const;  // the presets row's room for it, on the same side
   int fBefore = 3;  // what showed before it was folded: 1 the picture, 2 the parameters
   void keepShown();
   void stripButtons();
@@ -641,7 +642,14 @@ class ChainPlus : public ui::View {
   bool note() const { return fNote; }
   bool both() const { return fBoth; }
   const std::string& before() const { return fBefore; }
-  float left() const { return std::min(kLeft, fExtra / 2); }  // the row goes this far to the left while it is open
+  float left() const { return std::min(fKept ? fKeepLeft : kLeft, fExtra / 2); }  // the row goes this far to the left while it is open
+  // a swipe past the start of the row pulls it open (DeviceChain::swipe): only the devices move, what stands left of it stays
+  bool bounces() const { return fOn && !fSlot; }
+  bool pulled() const { return fPulled; }
+  float extra() const { return fExtra; }
+  float rest() const { return fOpen || fHeld || fDown || hovered() ? kOpen - ChainGap::kGap : 0; }  // where it goes when it is let go
+  void pull(float extra);
+  void endPull();
   std::function<void()> onSlide;
   bool joined = false;  // as ChainGap's
   void paint(SkCanvas* c, const ui::Ctx& x) override;
@@ -665,6 +673,8 @@ class ChainPlus : public ui::View {
   bool fBoth = false;
   DeviceHost* fHost;
   bool fNote = false, fOn = true, fDown = false, fOpen = false, fSlot = false, fHeld = false, fGo = false, fAsked = false, fStill = false;
+  bool fPulled = false, fKept = false;  // fKept: until it is closed again the row does not go further to the left than fKeepLeft
+  float fKeepLeft = 0;
   double fDue = -1;    // when it opens or closes: a pointer that only passes moves nothing
   float fExtra = 0;    // points more than the gap
   ui::Tween fMove;     // the same, on its way
@@ -823,6 +833,17 @@ class DeviceChain : public ui::View {
   struct Hold { bool on = false, note = false, plug = false; std::string before; } fHold;
   void holdOn(bool atOnce);
   void slid();
+  // a swipe past the start of the row (Ilja, 27 Dec 2026, his pick: elastic, quick, a little bounce, closes as he lets go)
+  bool swipe(const ScrollEvent& e, float d, bool sideways);  // true = taken, the row does not scroll
+  bool swing(double t);  // one step of the spring; false = it stands still
+  void letGo();
+  struct Swipe {
+    bool held = false, on = false, spent = false, news = false, steady = false;  // held: fingers on the pad; spent: the rest of this glide does nothing;
+    float pull = 0, speed = 0;                                                   // steady: the platform tells when the fingers leave
+    double last = -1, heard = -1;
+    float size = 0, peak = 0;  // where nobody tells: a gesture that fades has been let go
+    int fades = 0;
+  } fSwipe;
   int fEdge = 0;
   double fEdgeT = -1;
   std::string fToShow;

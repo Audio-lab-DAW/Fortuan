@@ -12,6 +12,7 @@
 // Pitch bend and the mod wheel as the other built-in instruments (instrument.h); velocity scales the level.
 #include <cmath>
 #include "../dsp/al_dsp.h"
+#include "../dsp/al_kept.h"
 #include "instrument.h"
 #include "space.h"
 
@@ -120,8 +121,8 @@ protected:
             const double pm = pitchMod(sr_);
             // the two waves' levels: Morph between them, or one wave when both are the same
             const double la = same + (1 - same) * (1 - mor), lb = (1 - same) * mor;
-            const double bloom = std::exp2(fenv / 100 * 5) - 1;
-            const double q = std::pow(10.0, res / 20.0) * .7071;
+            const double bloom = bloom_(fenv, [](double x) { return std::exp2(x / 100 * 5) - 1; });
+            const double q = q_(res, [](double x) { return std::pow(10.0, x / 20.0) * .7071; });
             const double nTarget = std::max(1.0, std::min((double)kUni, nu));
             const int nHi = std::min(kUni, (int)std::ceil(nTarget - 1e-9));
             double outL = 0, outR = 0;
@@ -131,7 +132,7 @@ protected:
                 any = true;
                 // unison weights glide to the Voices knob; the spread uses the gliding count
                 double wsum = 0;
-                for (int k = 0; k < kUni; k++) { const double t = k < nHi ? 1.0 : 0.0; v.w[k] = t + (v.w[k] - t) * kW; if (v.w[k] < 1e-5 && t == 0) v.w[k] = 0; wsum += v.w[k]; }
+                for (int k = 0; k < kUni; k++) { const double t = k < nHi ? 1.0 : 0.0; v.w[k] = std::fabs(v.w[k] - t) < 1e-7 ? t : t + (v.w[k] - t) * kW; if (v.w[k] < 1e-5 && t == 0) v.w[k] = 0; wsum += v.w[k]; }
                 const double nrm = .7 / std::sqrt(std::max(1.0, wsum));
                 v.lfoPh += lfr / sr_; if (v.lfoPh >= 1) v.lfoPh -= 1;
                 if (coef || v.n == 0) {
@@ -156,13 +157,13 @@ protected:
                 for (int k = 0; k < kUni; k++) {
                     if (v.w[k] <= 0) continue;
                     const double sp = nuG <= 1.0001 ? 0 : dsp::clampd(k / (nuG - 1) * 2 - 1, -1, 1);
-                    const double fk = std::max(1.0, f * std::exp2((sp * det + v.jit[k]) / 1200.0) + fmHz);
+                    const double fk = std::max(1.0, f * v.off[k](sp * det + v.jit[k], [](double c) { return std::exp2(c / 1200.0); }) + fmHz);
                     double x = 0;
                     if (la > 1e-4) { v.oa[k].setFreq(fk, sr_); x += la * v.oa[k].tick(w1_); }
                     if (lb > 1e-4) { v.ob[k].setFreq(fk, sr_); x += lb * v.ob[k].tick(w2_); }
                     x *= v.w[k] * nrm;
-                    double gl, gr; dsp::panGains(sp * .85 * wid / 100, gl, gr);
-                    sl += x * gl * 1.4142; sr2 += x * gr * 1.4142;
+                    const double pan = sp * .85 * wid / 100; if (pan != v.pan[k]) { v.pan[k] = pan; dsp::panGains(pan, v.gl[k], v.gr[k]); }
+                    sl += x * v.gl[k] * 1.4142; sr2 += x * v.gr[k] * 1.4142;
                 }
                 if (noi > 1e-4) { const double nz = v.noise.next() * noi / 100 * .35; sl += nz; sr2 += nz; }
                 v.fl.tick(sl); v.fr.tick(sr2);
@@ -197,13 +198,16 @@ private:
     struct V {
         bool on = false, rel = false; int pitch = 0, fade = 0, fadeN = 0, tail = 0, tailN = 1; long n = 0, nA = 1, relN = 0, relEnd = 0; unsigned long born = 0;
         double pk = 0, e = 0, f0 = 440, cD = 0, cR = 0, fe = 1, cF = 0, fmE = 1, cFm = 0, lfoPh = 0;
-        double w[kUni] = {0}, jit[kUni] = {0};
+        double w[kUni] = {0}, jit[kUni] = {0}, pan[kUni], gl[kUni], gr[kUni];   // each unison voice's place and (off) pitch, worked out again only while they move
+        dsp::Kept off[kUni];
+        V() { for (double& p : pan) p = NAN; }
         dsp::Osc oa[kUni], ob[kUni], sub, mod; dsp::Svf fl, fr; dsp::Noise noise;
     };
     // a small fixed detune per unison oscillator (+-1 cent), the same every render
     double jitter() { seed_ = seed_ * 1664525u + 1013904223u; return ((seed_ >> 8) & 0xFFFF) / 65535.0 * 2 - 1; }
     V v_[kPoly + 4];
     dsp::Osc::Wave w1_ = dsp::Osc::Saw, w2_ = dsp::Osc::Triangle; bool same_ = false;
+    dsp::Kept q_, bloom_;
     dsp::Smoother cut_, res_, fenv_, uni_, det_, wid_, mor_, fm_, rat_, sub_, noi_, sus_, lfo_, lamt_, spc_, gain_, sameS_;
     SpaceRoom room_;
     unsigned long age_ = 0; unsigned k_ = 0; uint32_t seed_ = 1;

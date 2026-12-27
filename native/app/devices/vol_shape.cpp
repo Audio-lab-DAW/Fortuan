@@ -217,7 +217,7 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     if (key == "swing" || key == "pulse" || key == "patshape" || key == "patpan") if (heads) return true;
     if (key == "time") return pat || !free;
     if (key == "note") return pat || free;
-    if (key == "sync" || key == "lean") return pat;
+    if (key == "sync" || key == "lean" || key == "leanw") return pat;
     if (key == "timeR") return !two || !free;
     if (key == "noteR") return !two || free;
     if (key == "offset") return m != "One";

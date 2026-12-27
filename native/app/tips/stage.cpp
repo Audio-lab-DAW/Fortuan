@@ -260,7 +260,7 @@ void drawHand(SkCanvas* c, Cursor shape, SkPoint at, float k, float pixels) {
   float hx = 0, hy = 0;
   if (cursorPicture(shape, k * pixels, px, side, hx, hy)) {
     SkPixmap pm(SkImageInfo::Make(side, side, kRGBA_8888_SkColorType, kPremul_SkAlphaType), px.data(), (size_t)side * 4);
-    c->drawImageRect(SkImages::RasterFromPixmapCopy(pm), SkRect::MakeXYWH(-hx, -hy, 24, 24), SkSamplingOptions(SkFilterMode::kLinear));
+    c->drawImageRect(SkImages::RasterFromPixmapCopy(pm), SkRect::MakeXYWH(-hx, -hy, side / (k * pixels), side / (k * pixels)), SkSamplingOptions(SkFilterMode::kLinear));
     c->restore();
     return;
   }
@@ -290,7 +290,7 @@ void drawHand(SkCanvas* c, Cursor shape, SkPoint at, float k, float pixels) {
 
 void Stage::paint(SkCanvas* c, const Ctx& x) {
   const SkRect r = bounds();
-  if (!fIn || !fTip) { c->drawRect(r, filled(x.th.bg)); return; }
+  if (!fIn || !fTip) { c->drawRect(r, tips::filled(x.th.bg)); return; }
   const float in = pixelScale(), k = r.width() / fTip->size.width(), px = in * k;
   c->save();
   c->clipRRect(SkRRect::MakeRectXY(r, ui::ctlCorner(6), ui::ctlCorner(6)), true);

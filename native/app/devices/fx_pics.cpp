@@ -157,6 +157,7 @@ struct EchoBox {
   double time, fb, lo, hi, mix, tMax, beat;
   bool tape, ping, band = false;  // band: only the part from b0 to b1 comes back
   double b0 = 300, b1 = 3400;
+  double swing = 0, lean = 0;  // echo_groove.h: every second repeat later, all of them later (seconds)
   std::string sync;      // the time as a note value; "free": the Time dial's milliseconds
   EchoBox(const DeviceDef& d, const V& v, SkSize z) {
     L = 12; R = z.width() - 12; T = 24; B = z.height() - 72; fT = z.height() - 42; fB = z.height() - 12;
@@ -169,7 +170,10 @@ struct EchoBox {
     band = !tape && v.text("part", "all") == "band"; b0 = v("blo", 300); b1 = std::max(b0 * 1.12, v("bhi", 3400));  // as dev_nb.h: two semitones at least
     beat = 60 / std::max(20., picTempo());
     if (synced()) time = clampd(echoBeats(sync) * beat, .001, 4);  // as the engines do: the note value wins over Time
+    swing = clampd(v("swing", 0), -100, 100) / 100;
+    lean = std::max(-std::max(0., time - .008), clampd(v("lean", 0), -100, 100) / 400 * beat);
   }
+  double at(int n) const { return std::max(.001, n * time + lean + (n % 2 ? 0 : swing * time / 3)); }  // when the n-th repeat is heard
   bool synced() const { return echoBeats(sync) > 0; }
   float x(double s) const { return L + (R - L) * (float)std::sqrt(clampd(s, 0, tMax) / tMax); }  // short times get room
   double secs(float px) const { const double u = clampd((px - L) / (R - L), 0, 1); return u * u * tMax; }
@@ -183,7 +187,7 @@ struct EchoBox {
     for (int n = 1; n <= 24 && n * time <= tMax; ++n) {
       level = n == 1 ? std::max(.08, mix * 1.6 + .25) : level * fb;
       if (n > 1 && level < .02) break;
-      f(n, n * time, std::min(1., level));
+      f(n, at(n), std::min(1., level));
     }
   }
   double wow = 0;
@@ -253,21 +257,29 @@ void echoHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
   const double tLo = lo(d, "time", .02), tHi = hi(d, "time", 2), fbHi = hi(d, "feedback", 95);
   const double first = std::max(.08, E.mix * 1.6 + .25);
   // the first repeat: the time. As a note value it steps to the note nearest the pointer
-  o.push_back(handle("time", E.x(E.time), E.y(std::min(1., first)), d.color, "Time " + (E.synced() ? E.sync : msText(E.time)), {"time", "c:sync"},
+  o.push_back(handle("time", E.x(E.at(1)), E.y(std::min(1., first)), d.color, "Time " + (E.synced() ? E.sync : msText(E.time)), {"time", "c:sync"},
                      [E, tLo, tHi](DeviceState& s, SkPoint p, SkPoint) {
-                       if (!E.synced()) { s.v["time"] = clampd(E.secs(p.x()), tLo, tHi); return; }
+                       if (!E.synced()) { s.v["time"] = clampd(E.secs(p.x()) - E.lean, tLo, tHi); return; }
                        const char* best = kEchoNotes[0].name;
                        float off = 1e9f;
                        for (auto& q : kEchoNotes)
-                         if (const float d = std::fabs(E.x(q.beats * E.beat) - p.x()); d < off) { off = d; best = q.name; }
+                         if (const float d = std::fabs(E.x(q.beats * E.beat + E.lean) - p.x()); d < off) { off = d; best = q.name; }
                        s.s["sync"] = best;
                      }));
   // the second repeat: its height against the first is the feedback
-  const float x2 = E.x(std::min(E.tMax, 2 * E.time));
+  const float x2 = E.x(std::min(E.tMax, E.at(2)));
   o.push_back(handle("fb", x2, E.y(std::min(1., first * E.fb)), d.color, "Feedback " + pct(E.fb * 100), {"feedback"},
                      [E, first, fbHi](DeviceState& s, SkPoint p, SkPoint) {
                        s.v["feedback"] = clampd((E.B - p.y()) / (E.B - E.T) / first * 100, 0, fbHi);
                      }));
+  // on the ground under it: Swing, as on Echo Tape
+  PicHandle sw = handle("swing", x2, E.B, kAmber, fmt("Swing %+.0f %%", E.swing * 100), {"swing"}, [E](DeviceState& s, SkPoint p, SkPoint) {
+    const double q = (E.secs(p.x()) - 2 * E.time - E.lean) * 3 / std::max(1e-4, E.time) * 100;
+    s.v["swing"] = clampd(std::fabs(q) < 6 ? 0 : std::round(q), -100, 100);  // it holds on to straight
+  });
+  sw.look = PicHandle::Ring;
+  sw.reach = 8;
+  o.push_back(sw);
   const float mid = (E.fT + E.fB) / 2;
   const double loLo = lo(d, "lowcut", 20), loHi = hi(d, "lowcut", 2000), hiLo = lo(d, "highcut", 1000), hiHi = hi(d, "highcut", 20000);
   o.push_back(handle("lo", E.fx(E.lo), mid, kTone, "Low cut " + hzText(E.lo), {"lowcut"},

@@ -956,7 +956,7 @@ View* openSampleBrowser(Window& w, Library& lib, SampleHost& host, SampleBrowser
   auto box = std::make_unique<PanelBox>(900);
   PanelBox* b = box.get();
   b->height(560);
-  addFloatPill(b, "Sample browser");
+  addFloatPill(b, "Sample browser")->canFill();
   auto* sb = b->add<SampleBrowser>(lib, host, false, sound);
   sb->grow(1);
   if (out) *out = sb;

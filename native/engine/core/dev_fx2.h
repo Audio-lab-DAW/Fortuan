@@ -44,7 +44,8 @@ struct Phaser : Processor {
             ph += rate / sr; if (ph >= 1) ph -= 1;
             if ((cnt++ & 3) == 0) {   // the sweep moves the stages every 4 frames (smooth: under 1 Hz of step at 8 Hz rate)
                 const double f = std::max(20.0, 900 + 700 * dep * std::sin(kTau * ph));
-                for (auto& ch : st) for (Svf& s : ch) s.set(f, .6, sr);
+                Svf& o = st[0][0]; o.set(f, .6, sr);   // all twelve stages stand at the same place
+                for (auto& ch : st) for (Svf& s : ch) { s.k = o.k; s.a1 = o.a1; s.a2 = o.a2; s.a3 = o.a3; }
             }
             const double in[2] = {L[i], R ? R[i] : L[i]};
             for (int c = 0; c < 2; c++) {
