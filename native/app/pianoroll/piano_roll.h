@@ -284,6 +284,7 @@ class PianoRoll : public View {
   SkRect winFit(SkRect r) const;             // inside the arrangement, never smaller than its bars need
   float winMinW() const;
   WinTab* winTab() const { return fWinTab; }
+  void liveTitle(bool onOff);  // what Live says in the title changed, or Live went on or off
   bool winFilled() const { return fFilled; }
   void fillWindow(bool on);
   void paint(SkCanvas* c, const Ctx& x) override;
@@ -533,6 +534,7 @@ class PianoRoll : public View {
   void nameWindow(const std::string& track);
   WinTab* fWinTab = nullptr;
   Button* fInClipBtn = nullptr;
+  Button* fLiveTitle = nullptr;
   std::vector<MenuItem> winMenu();
   enum class Grab { None, Move, Right, Bottom, Corner } fGrab = Grab::None;
   Grab grabAt(SkPoint p) const;

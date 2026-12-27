@@ -313,7 +313,7 @@ class AssistantView : public Panel {
       set.check = true;
       set.checked = !fSettings->hidden();
       return std::vector<ui::MenuItem>{set, {"Undo last answer's changes", [this] { fAi.assistant.undoLast(); }}, {"Clear conversation", [this] { fAi.assistant.clear(); }},
-                                       {"Report an answer…", [this] { fAi.frame.cmds.run("help.report"); }}};
+                                       {"Report an answer…", [this] { fAi.frame.cmds.run("assistant.report"); }}};
     };
     fAxo = add<AxoBehind>();  // first, so that everything else covers it
     fAxo->room = [this] {  // the list under the greeting

@@ -832,8 +832,20 @@ void ClipFx::setDrawing(bool on) {
   if (repaintClip) repaintClip("");
 }
 
+void ClipFx::drawLane(SkCanvas* c, const Ctx& x, const std::string& id, const SkRect& lane) {
+  const Value v = fM->clip(id);
+  const SkRect clip = c->getLocalClipBounds();
+  drawGainLine(c, x, lineOf(v), lineGeo(v, lane, lane.left(), lane.width() / std::max(1e-9, v.get("len").num())), std::max(lane.left(), clip.left()), std::min(lane.right(), clip.right()), true, fGainClip == id ? fGain.dot() : -1);
+}
+bool ClipFx::laneGesture(int phase, const std::string& id, SkPoint p, const SkRect& lane, uint32_t mods, int clicks) { return gainHand(phase, id, p, lane, mods, clicks); }
+void ClipFx::setLine(const std::string& id, const std::vector<GainPt>& g, const char* label) { setCd(*fM, id, {{"gl", g.empty() ? Value() : gainLineValue(g)}}, label); }
+
 bool ClipFx::gainGesture(int phase, const std::string& id, SkPoint p, const SkRect& body, uint32_t mods, int clicks) {
   if (phase == 0 && (!fDrawing || !body.contains(p.x(), p.y()) || p.x() < body.left() + 5 || p.x() > body.right() - 5)) return false;
+  return gainHand(phase, id, p, body, mods, clicks);
+}
+
+bool ClipFx::gainHand(int phase, const std::string& id, SkPoint p, const SkRect& body, uint32_t mods, int clicks) {
   const Value v = fM->clip(id);
   if (!v.isObj() || v.get("notes").isArr()) return false;
   if (phase == 0) fGainClip = id;

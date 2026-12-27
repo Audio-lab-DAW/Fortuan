@@ -27,6 +27,8 @@ class WarpBar : public View {
   explicit WarpBar(ArrangeScreen* s);
   void sync();    // the tool, the selection or the clip changed
   void place();   // the view moved: follow the clip
+  bool inEditor() const;  // it stands in the audio clip's editor (its row of tools for the wave), not in the warp view of its own
+  bool span(float& top, float& bottom) const;  // the rows of its clips, in the timeline's points
   const std::string& clipId() const { return fId; }   // the clip the warp view is on ("" = none)
   const std::vector<std::string>& clips() const { return fIds; }  // with the ones warped together with it, from the top
   bool has(const std::string& id) const { return std::find(fIds.begin(), fIds.end(), id) != fIds.end(); }
@@ -57,6 +59,7 @@ class WarpBar : public View {
   int fTrack = -1;
   Button *fMode = nullptr, *fQ = nullptr, *fA = nullptr, *fB = nullptr, *fSnap = nullptr;
   PicPill *fHits = nullptr, *fClear = nullptr, *fLink = nullptr;
+  View* fShutSep = nullptr;
   Slider *fAmount = nullptr, *fSens = nullptr;
   std::vector<std::string> fIds;
   std::vector<int> fTracks;
@@ -65,8 +68,11 @@ class WarpBar : public View {
   std::vector<double> hits() const;       // the loud starts of all its clips, in seconds of the open clip's recording
   int count() const;                      // the hit markers on the clip
   void syncTools();
+  size_t warped();                        // the clip's warp on, before a command that needs it; how many undo steps there were
+  void step(size_t steps, const char* label);  // with that, one undo step
   void fit();
   bool fTight = false;
+  PicPill* fShut = nullptr;
   float fFitW = 0;                        // the timeline's width the texts were fitted to
   void quantizeMenu();
   void linkMenu();

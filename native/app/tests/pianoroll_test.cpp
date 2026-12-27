@@ -2535,7 +2535,7 @@ int main(int argc, char** argv) {
         ui::WarpBar* wb = A->warpBar();
         const SkRect wr = wb->winRect(), tw = A->timeline()->winRect();
         const float clipBottom = tw.top() + A->rowTop(vt) - A->view().y0 + A->rowHeight(vt);
-        check(wb->clipId() == vid && !wb->hidden() && (std::fabs(wr.top() - clipBottom - 5) < 8 || wr.bottom() <= clipBottom - A->rowHeight(vt)), "Warp tool on an audio clip: the round warp bar floats under it (or over it at the bottom)");
+        check(wb->clipId() == vid && !wb->hidden() && (std::fabs(wr.top() - clipBottom - 40) < 8 || wr.bottom() <= clipBottom - A->rowHeight(vt)), "Warp tool on an audio clip: the warp bar stands under it, below the editor's bar (or over it at the bottom)");
         check(A->clipBar()->hidden(), "the warp view's bar replaces the audio clip edit bar");
         check(wb->findHits(), "Find hits puts warp markers on the clip's loud starts");
         int ti, ci;

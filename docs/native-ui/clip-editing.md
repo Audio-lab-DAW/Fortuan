@@ -69,8 +69,24 @@ split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
 - Test: `fortuan_native_clip_menu_test --engine` right-clicks and clicks every entry. A new entry gets a check there.
 
 ## The audio clip editor inside the clip
-- `arrange/audio_bar.cpp`: a double-click on an audio clip zooms to it, grows its track, loops it and shows the round bar under it (the old app's task AED). A button runs the clip menu's entry of the same name (`ArrangeScreen::clipItems`), so both always do the same. ✕ or Escape puts the view and the loop back.
-- One editor at a time: the note editor, the warp view, another tool, another view or another song closes it.
+
+Ilja's picks ED1 LY3 IN3 AC2 FX1, 27 Dec 2026. A double-click on an audio clip zooms to it, grows its track, loops it, and shows the
+editor. The X or Escape puts the view and the loop back.
+
+- **One bar** right under the clip (`rest/clip_modes.cpp`, `ModeBar`): the tabs All, Slices, Spectrum, Silence; Bounce with its arrow;
+  Turn into (notes, stems, Sampler, similar samples); the dots with the clip's whole right-click menu; the clip's own effects at the
+  right (`c.cd.fx`, click = on or off, right-click = settings, order, remove). Effects without room go into "+n". Its lists run the
+  clip menu's entries (`rest::entryOf`), so both always do the same.
+- **Under it one row of tools**, for what was touched last: `ArrangeScreen::lanesTools` is 0 for the wave (`WarpBar`), 1 for the gain lane
+  (`GainBar`), 2 for the pitch lane (`PitchBar`). Both rows get their place from `ArrangeScreen::editBarTop`.
+- **All** (`arrange/audio_bar.cpp` opens and closes it, `rest/clip_lanes.cpp` draws it, through `ui::ClipLanes`): the wave with its fades and
+  warp markers, the gain lane, the pitch lane, the values. `ArrTimeline::soundRect` is the part of a clip its wave has; all that belongs to
+  the wave goes by it. A double-click on the wave adds a warp marker or takes one away and turns warp on. The gain lane is
+  `ClipFx::drawLane` and `laneGesture`, the pitch lane a second `PitchBar` with `lane` set. The borders between lanes are dragged.
+- **The pitch lane finds its notes by itself** but only puts them in the song with the first change. Longer than three minutes it waits
+  for a click.
+- A clip that plays backwards shows its wave that way and takes no warp markers there.
+- One editor at a time: the note editor, another tool, another view or another song closes it.
 
 ## The Pitch tool on the clip
 - `rest/pitch_bar.cpp` (the old app's task CPT): the clip's track grows and the clip turns into a dark piano roll with its notes as blobs. Drag up or down = retune, sideways = move in time, an end = stretch; Pen, Formant and Note gain change what a drag does; a double-click splits; the wheel scrolls the pitches; Escape lets the notes go, then closes.
@@ -173,10 +189,12 @@ Designed with Ilja in three rounds, 24 and 25 Dec 2026 (it was a small "Strip si
 
 ## The modes of an open clip (1.821)
 
-- `rest/clip_modes.cpp`. `ModeBar` floats under the round bar of whatever editor is open in an audio clip and switches between them:
-  Clip = `ui::AudioBar`, Warp = `ui::WarpBar`, Pitch = `PitchBar`, Slices = `SliceBar`, Spectral = `SpectralBar`. It owns no state of
-  theirs: `ArrangeScreen::onInClip` tells it when one opened, closed or moved.
-- The last three are `InClipEdit`s; `ArrangeScreen::inClip` is the one opened last. They have no view of their own to go back to, so
+- `rest/clip_modes.cpp`. `ModeBar` is the editor's one bar: All = `ui::AudioBar`, Slices = `SliceBar`, Spectrum = `SpectralBar`,
+  Silence = `SilenceBar`. The large warp view (`ui::WarpBar`, the Warp tool) and the Pitch tool (`PitchBar`) count as All. It owns no state
+  of theirs: `ArrangeScreen::onInClip` tells it when one opened, closed or moved.
+- Silence is the Remove silence window's own code in one row (`clipfx::openSilenceRow`): live on the clip, "More…" goes on in the window
+  with the same settings. Leaving the tab without "Remove silence" puts the clip back.
+- All but `AudioBar` and `WarpBar` are `InClipEdit`s; `ArrangeScreen::inClip` is the one opened last. They have no view of their own to go back to, so
   the mode bar keeps it (`fHome`) while one of them was reached through it.
 - Warp turns a clip's warp on. When it was only looked at, the next mode turns it off again.
 - `rest/slice_cuts.cpp` is the slicing itself, shared with the Slice window: hits are found on a worker, the cuts are not in the song.

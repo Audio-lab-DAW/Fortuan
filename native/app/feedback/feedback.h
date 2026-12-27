@@ -1,0 +1,43 @@
+// Fortuan Native: feedback from inside the app (Ilja, 27 Dec 2026: "so the user needs to do the least amount of work and the
+// least amount of clicks"). The button beside ? opens a small window that is ready to be written in; Cmd/Ctrl + Enter sends.
+// It talks to the same small server as the feedback page (feedback/ in the repository), so all answers are read together.
+// Nothing goes out before Send is pressed, not even a look for new questions: those come back with the thank-you.
+// Commands: help.feedback, help.report (the same window), assistant.report (about an answer of the assistant).
+#pragma once
+#include <map>
+#include <string>
+#include <vector>
+
+#include "frame/json.h"
+
+namespace fn {
+class AppCore;
+}
+
+namespace fn::feedback {
+
+extern std::string server;  // "https://..." without a slash at the end; tests put their own here
+
+struct Area { std::string id, name, ask; };
+struct Statement { std::string id, text; bool off = false; };
+struct Votes { double y = 0, n = 0; };
+struct Page {
+  std::vector<Area> areas;
+  std::vector<Statement> statements;
+  std::map<std::string, Votes> tally;
+};
+bool readPage(const std::string& json, Page& out);  // false = not a page, `out` stays as it was
+Page builtInPage();                                 // feedback/public/questions.json as it was when this version was made
+// Which statement to ask next: as public/choose.js does, the less is known about one the likelier it comes, and settled ones
+// (40 votes and clearly to one side) not at all. `dice` gives 0..1. Null = none is left.
+const Statement* choose(const Page& p, const std::vector<std::string>& answered, double (*dice)());
+
+struct Answer {
+  std::string text, area, contact, ver, os, src = "app";
+  std::string vote, says;  // a statement's id and y, n or m
+};
+frame::Json bodyOf(const Answer& a);  // only what is filled in
+
+void install(AppCore& app);
+
+}  // namespace fn::feedback

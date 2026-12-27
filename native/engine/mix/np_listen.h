@@ -73,6 +73,7 @@ struct Listen {
         const double a = std::fabs(x); if (a <= ck) return x;
         const double y = ck + (cc - ck) * std::tanh((a - ck) / (cc - ck)); return x < 0 ? -y : y;
     }
+    double ceilNow() const { return lim ? cc : 1; }    // the device's thread: what comes after this stage keeps under it, too
     std::atomic<int> trimWant{0};                      // hundredths of a dB, -2400..0 (0 = none)
     int trimCur = 0; bool trim = false;                 // the device's thread only; trim: turning down (or gliding back to none)
     double tg = 1, tgT = 1;                             // the gain and its target (it glides with the ceiling's rc)

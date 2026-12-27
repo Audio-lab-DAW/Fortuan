@@ -112,6 +112,7 @@ void HintLine::setHint(const std::string& h, uint32_t mods) {
 
 
 void HintLine::paint(SkCanvas* c, const Ctx& x) {
+  for (auto& k : children()) if (!k->hidden()) return;  // the Live sign stands here
   const std::vector<HintPart> parts = fHint.empty() ? std::vector<HintPart>{{fStatus}} : hintParts(fHint, fMods);
   const SkFont f = x.text.inter(400, 11);
   const float w = bounds().width();
@@ -184,6 +185,11 @@ std::string ArrTimeline::plainHint(SkPoint p) const {
   const bool added = fS->moreLit() >= 0 && tool != T::Pointer;
   if (tool == T::Listen) return h.zone == ArrHit::None ? "Drag: hear the song under the pointer, both ways" : "Hold: hear only this clip, from here · On the ruler: hear the song under the pointer";
   if (aim.what == Aim::Playhead) return "Playhead · Drag: move it · Alt: off the grid · Right-click: how the view follows";
+  if (aim.what == Aim::Clip && tool == T::Pointer && h.clip >= 0 && h.zone == ArrHit::Body && fS->lanesOn(h.clipId)) {  // the open clip: its lanes and values, and the markers on its wave
+    const SkRect r = clipRect(h.track, h.clip);
+    if (const std::string t = fS->clipLanes->hint(p, r); !t.empty()) return t;
+    if (p.y() > bodyTop(r)) return "Double-click: a warp marker here, or takes one away · Drag: move the clip · Right-click: menu";
+  }
   if (!added && h.clip >= 0 && NoteMarks::has(S->tracks[h.track].clips[h.clip]) && NoteMarks::clipMark(wholeRect(h.track, h.clip)).contains(p.x(), p.y())) return "Your note · Click: change it";
   if (tool == T::Lasso) return "Drag: a loose shape around notes or automation dots · Space held: move it while you draw";
   if (tool == T::Marquee) return std::string("Drag: marquee, its edges find the hits · Space held: move it · Double-click: whole phrase · Alt: off the grid") + (fS->range.on() ? " · Shift: one more, the others stay" : "");
@@ -267,6 +273,7 @@ std::string ArrHeaders::hintAt(SkPoint p) const {
   if (!S) return {};
   auto in = [&](const SkRect& r) { return r.contains(p.x(), p.y()); };
   if (in(masterRect(1))) return "Master volume · Drag sideways · Shift: fine · Double-click: 0 dB";
+  if (in(masterLevel())) return "Level of the Master · Click: its spectrum in the analyser";
   if (in(masterRect(0)) || in(masterRect(5))) return {};
   if (noteAt(p) >= 0) return "Your note · Click: change it";
   if (edgeAt(p)) return "Drag: make row taller or shorter";
@@ -307,6 +314,7 @@ std::string ArrHeaders::hintAt(SkPoint p) const {
     for (auto [k, w] : kGrid) if (in(gridRect(t, k))) return w;
   }
   if (in(outRect(t))) return "Output · Where this track goes · Click: change it";
+  if (levelAt(p) == t && !in(stripRect(t))) return "Level · Click: its spectrum beside the Master's in the analyser · A red mark: click it away · Drag: move the track";
   if (in(stripRect(t))) return "Click: track colour · Drag: move the track · Mod: select one more · Shift: up to here";
   return "Click: select · Mod: one more · Shift: up to here · Drag: move, or into a group · Double-click: devices · Right-click: menu";
 }

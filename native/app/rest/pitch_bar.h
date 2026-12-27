@@ -32,6 +32,10 @@ class PitchBar : public ui::View, public ui::InClipEdit {
  public:
   PitchBar(AppCore& app, ui::ArrangeScreen* s);
   bool open(const std::string& clipId);
+  // as the pitch lane under an open audio clip's wave (rest/clip_lanes): where the lane is. It draws and takes presses there only,
+  // the row and the view stay the editor's. The notes it finds are only looked at until one of them is changed
+  std::function<bool(SkRect&)> lane;
+  bool waits() const { return fWaits; }  // a long recording: its notes are found at the first click in the lane
   void close() override;
   ui::View* bar() override { return this; }
   const std::string& clipId() const override { return fId; }
@@ -95,7 +99,9 @@ class PitchBar : public ui::View, public ui::InClipEdit {
   std::vector<PeNote> fN;               // the notes as shown (a drag changes these; release writes them into the song)
   std::set<int> fSel;
   std::shared_ptr<PitchAudio> fA;
-  bool fBusy = false, fOn = true;
+  bool fBusy = false, fOn = true, fWaits = false, fNone = false;  // fNone: listened, and there are no notes
+  std::vector<PeNote> fFound;           // found, and not in the song (the lane)
+  float keys() const { return lane ? 16.f : 44.f; }
   int fJob = 0;
   double fP0 = 0, fP1 = 0;              // the pitches shown (0 0 = fit at the next draw)
   // a gesture
@@ -109,7 +115,7 @@ class PitchBar : public ui::View, public ui::InClipEdit {
   ui::Label* fWait = nullptr;
   std::vector<ui::PicPill*> fPills;
   std::vector<ui::PicSep*> fSeps;
-  ui::PicPill *fPitchB, *fSnapB, *fFlatB, *fVibB, *fPenB, *fFormB, *fGainB, *fAbB, *fDoneB;
+  ui::PicPill *fPitchB, *fSnapB, *fFlatB, *fVibB, *fPenB, *fFormB, *fGainB, *fAbB;
 };
 
 }  // namespace fn::rest

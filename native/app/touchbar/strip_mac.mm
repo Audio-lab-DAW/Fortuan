@@ -15,14 +15,24 @@ namespace fn::tbar { namespace { struct Glass; } }
 @interface FortuanTouchView : NSView
 @property(nonatomic) fn::tbar::Glass* glass;
 @end
+// the sign of Live in the place of Esc: a touch does nothing, held for a second it is one Escape
+@interface FortuanSignView : NSView
+@property(nonatomic) fn::tbar::Glass* glass;
+@property(nonatomic, copy) NSString* words;
+@property(nonatomic, strong) NSColor* ground;
+@property(nonatomic) NSTimeInterval since;
+@end
 @interface FortuanTouchBar : NSObject <NSTouchBarDelegate>
 @property(nonatomic, strong) FortuanTouchView* view;
+@property(nonatomic, strong) FortuanSignView* sign;
 @end
 
 namespace fn::tbar {
 namespace {
 constexpr CGFloat kHighPt = 30;
 NSString* const kItem = @"com.fortuan.421.touchbar.pages";
+NSString* const kSignItem = @"com.fortuan.421.touchbar.sign";
+constexpr NSTimeInterval kHoldSign = 1;  // as the sign of Live in bar.cpp
 
 struct Glass {  // what the view tells the strip
   std::function<void()> tell;
@@ -30,10 +40,46 @@ struct Glass {  // what the view tells the strip
   NSMutableArray* ids = [NSMutableArray array];  // the fingers on the glass, each keeps its place in the list
   SkISize size = SkISize::MakeEmpty();
   int count = 0;
+  bool sign = false;  // the sign stands on the glass
   void call() { if (tell) tell(); }
 };
+
+void pressEsc() {  // only to Fortuan's own window
+  NSWindow* w = NSApp.keyWindow;
+  if (!w) return;
+  NSString* e = @"\x1b";
+  for (NSEventType t : {NSEventTypeKeyDown, NSEventTypeKeyUp})
+    [NSApp postEvent:[NSEvent keyEventWithType:t location:NSZeroPoint modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:w.windowNumber context:nil characters:e charactersIgnoringModifiers:e isARepeat:NO keyCode:53] atStart:NO];
+}
 }  // namespace
 }  // namespace fn::tbar
+
+@implementation FortuanSignView
+- (instancetype)init {
+  if ((self = [super initWithFrame:NSMakeRect(0, 0, 64, fn::tbar::kHighPt)])) self.allowedTouchTypes = NSTouchTypeMaskDirect;
+  return self;
+}
+- (NSSize)intrinsicContentSize { return NSMakeSize(64, fn::tbar::kHighPt); }
+- (void)viewDidMoveToWindow {
+  [super viewDidMoveToWindow];
+  if (!self.glass) return;
+  self.glass->sign = self.window != nil;
+  self.glass->call();
+}
+- (void)drawRect:(NSRect)r {
+  [self.ground setFill];
+  [[NSBezierPath bezierPathWithRoundedRect:self.bounds xRadius:3 yRadius:3] fill];
+  NSDictionary* how = @{NSFontAttributeName : [NSFont systemFontOfSize:15 weight:NSFontWeightSemibold], NSForegroundColorAttributeName : NSColor.whiteColor};
+  const NSSize s = [self.words sizeWithAttributes:how];
+  [self.words drawAtPoint:NSMakePoint((self.bounds.size.width - s.width) / 2, (self.bounds.size.height - s.height) / 2) withAttributes:how];
+}
+- (void)touchesBeganWithEvent:(NSEvent*)e { self.since = e.timestamp; }
+- (void)touchesEndedWithEvent:(NSEvent*)e {
+  if (self.since > 0 && e.timestamp - self.since >= fn::tbar::kHoldSign) fn::tbar::pressEsc();
+  self.since = 0;
+}
+- (void)touchesCancelledWithEvent:(NSEvent*)e { self.since = 0; }
+@end
 
 @implementation FortuanTouchView
 - (instancetype)init {
@@ -94,9 +140,10 @@ struct Glass {  // what the view tells the strip
 
 @implementation FortuanTouchBar
 - (NSTouchBarItem*)touchBar:(NSTouchBar*)bar makeItemForIdentifier:(NSTouchBarItemIdentifier)name {
-  if (![name isEqualToString:fn::tbar::kItem]) return nil;
+  const BOOL sign = [name isEqualToString:fn::tbar::kSignItem];
+  if (!sign && ![name isEqualToString:fn::tbar::kItem]) return nil;
   NSCustomTouchBarItem* item = [[NSCustomTouchBarItem alloc] initWithIdentifier:name];
-  item.view = self.view;
+  item.view = sign ? self.sign : self.view;
   return item;
 }
 @end
@@ -107,6 +154,7 @@ class MacStrip : public Strip {
  public:
   ~MacStrip() override {
     fBar.view.glass = nullptr;
+    fBar.sign.glass = nullptr;
     if (NSApp.touchBar == fShown) NSApp.touchBar = nil;
   }
   void start() override {
@@ -114,6 +162,8 @@ class MacStrip : public Strip {
     fBar = [[FortuanTouchBar alloc] init];
     fBar.view = [[FortuanTouchView alloc] init];
     fBar.view.glass = &fGlass;
+    fBar.sign = [[FortuanSignView alloc] init];
+    fBar.sign.glass = &fGlass;
     fShown = [[NSTouchBar alloc] init];
     fShown.delegate = fBar;
     fShown.defaultItemIdentifiers = @[ kItem ];
@@ -122,7 +172,7 @@ class MacStrip : public Strip {
   SkISize size() const override { return fGlass.size; }
   int connection() const override { return fGlass.count; }
   bool plain() const override { return true; }
-  void show(const SkPixmap& p, const SkIRect&) override {
+  void show(const SkPixmap& p, const SkRegion&) override {
     NSData* d = [NSData dataWithBytes:p.addr() length:p.computeByteSize()];
     CGDataProviderRef from = CGDataProviderCreateWithCFData((__bridge CFDataRef)d);
     CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
@@ -143,7 +193,16 @@ class MacStrip : public Strip {
     fGlass.said.pop_front();
     return true;
   }
-  void key(int) override {}  // macOS has its own Esc and F keys
+  void key(int code) override { if (code == kEsc) pressEsc(); }  // macOS has its own F keys
+  void sign(const char* words, uint32_t col) override {
+    if (words) {
+      fBar.sign.words = [NSString stringWithUTF8String:words];
+      fBar.sign.ground = [NSColor colorWithSRGBRed:((col >> 16) & 255) / 255. green:((col >> 8) & 255) / 255. blue:(col & 255) / 255. alpha:1];
+      fBar.sign.needsDisplay = YES;
+    } else fGlass.sign = false;
+    fShown.escapeKeyReplacementItemIdentifier = words ? kSignItem : nil;
+  }
+  bool signShown() const override { return fGlass.sign; }
 
  private:
   Glass fGlass;

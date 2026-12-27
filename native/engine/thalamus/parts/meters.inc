@@ -94,7 +94,7 @@ static std::function<void(thal::MeterFrame&)> gMeterSink;   // set before the th
 static void meterLoop() {
     const bool typed = (bool)gMeterSink; thal::MeterFrame F;
     dsp::LoudnessMeter lu; dsp::TruePeak tpl, tpr; float tpMax = 0; double luI = -70, luRange = 0; int luN = 0;
-    double luRate = 0; uint64_t rd = 0, sentGen = UINT64_MAX; int quietN = 0;
+    double luRate = 0; uint64_t rd = 0, sentGen = UINT64_MAX; int quietN = 0; bool restSaid = false;
     auto idT = std::chrono::steady_clock::now(); auto next = std::chrono::steady_clock::now();
     std::vector<int16_t> pcm; std::string line; line.reserve(16384);
     uint64_t dropSeen = E.dropN.load(); std::chrono::steady_clock::time_point dropT{};
@@ -113,6 +113,9 @@ static void meterLoop() {
         al::inst::vxsDrain([](const std::string& l) { say(l); });   // the Sing Synth's pitch
         al::sng::drain([](const std::string& l) { say(l); });       // the Sing device's
         al::npsg::drain([](const std::string& l) { say(l); }, E.rate.load());   // task NP 21: user and script devices' read-outs
+        const bool rests = RST.now.load(std::memory_order_acquire);   // the engine sleeps: one more frame says silence, then a look every 50 ms
+        if (!rests) restSaid = false;
+        else if (restSaid) { rd = E.mrW.load(std::memory_order_acquire); std::this_thread::sleep_for(std::chrono::milliseconds(50)); next = std::chrono::steady_clock::now(); continue; }
         if (E.source.load() != 4 || !E.mtWanted.load()) { rd = E.mrW.load(std::memory_order_acquire); quietN = 0; continue; }
         const auto t0 = std::chrono::steady_clock::now();
         // the nodes' last period (handed over at the callback after the previous tick), then ask for the next one
@@ -271,7 +274,7 @@ static void meterLoop() {
         say(line);
         }
         const uint64_t us = (uint64_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - t0).count();
-        E.mtMsgs++; E.mtUsSum += us; if (us > E.mtUsMax.load()) E.mtUsMax = us;
+        restSaid = rests; E.mtMsgs++; E.mtUsSum += us; if (us > E.mtUsMax.load()) E.mtUsMax = us;
     }
 }
 

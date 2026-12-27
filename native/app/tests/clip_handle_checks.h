@@ -153,4 +153,25 @@ void testHandles(Rig& R) {
   R.shot("handles_low");
   R.A->setTrackScale(1);
   R.settle(.3);
+
+  // the playhead's line over them, and the editor open in the clip
+  R.A->setTrackScale(1.4f);
+  R.A->locate(10);
+  R.settle(.3);
+  {
+    const SkRect r = rect("c3");
+    const SkPoint on{r.left() + 2 * R.A->view().ppb + 1, T::lineY(r) + 1};
+    check(R.A->timeline()->aimAt(on).what == T::Aim::Playhead && R.A->timeline()->aimAt(on + SkVector{30, 0}).hit.zone == Z::Gain, "the playhead is taken before the gain's line it crosses");
+    drag(on, on + SkVector{R.A->view().ppb, 20});
+    check(std::fabs(R.A->beatNow() - 11) < .1 && same(R.clip("c3")->gain, 0), "and pulled: the playhead moves, the gain stays (" + std::to_string(R.A->beatNow()) + ")");
+  }
+  R.A->locate(0);
+  twice({rect("c3").centerX(), rect("c3").centerY()});
+  R.settle(1);
+  if (check(R.A->lanesOn("c3"), "a double-click on its middle opens the editor in it"); R.A->lanesOn("c3")) {
+    const SkRect r = rect("c3"), s = R.A->timeline()->soundRect(*R.clip("c3"), r);
+    check(s.bottom() < r.bottom() - 10 && zone({s.centerX(), s.bottom() - 2}) == Z::Slide && zone({s.centerX(), T::lineY(s) + 1}) == Z::Gain && zone({s.centerX(), r.bottom() - 2}) == Z::Body,
+          "in the open clip the handles are on its wave, not on the lanes under it");
+    R.shot("handles_open");
+  }
 }

@@ -160,6 +160,7 @@ if {'start', 'unplug', 'power'} & set(do):
         check(r.get('root') == 'overlay' and r.get('system_locked') is True, 'the system part is locked')
         check(r.get('failed') == '', 'no service failed', r.get('failed'))
         check(r.get('awake') is True, 'fortuan-awake runs')
+        check(r.get('pace') == 'active', 'fortuan-pace decides how fast the computer runs', r.get('pace'))
         check(r.get('can_suspend') in ('no', 'na') and r.get('can_hibernate') in ('no', 'na'), 'the computer cannot sleep', f"suspend {r.get('can_suspend')}, hibernate {r.get('can_hibernate')}")
         usb = [c['id'] for c in r.get('cards', []) if c['usb']]
         check(len(usb) == 1 and r.get('default_card') == usb[0], 'the USB sound card is the default', f"{r.get('default_card')} of {[c['id'] for c in r.get('cards', [])]}")
@@ -183,6 +184,7 @@ if {'start', 'unplug', 'power'} & set(do):
         db = lambda x: float(x[:-2]) if x and x.endswith('dB') else None
         own = [c['id'] for c in r.get('cards', []) if not c['usb']]
         check(usb and db(vol.get(usb[0])) == 0 and own and db(vol.get(own[0])) is not None and db(vol[own[0]]) <= -8.9, "every card has a volume; the computer's own starts quiet", r.get('volume'))
+        ids = sorted(c['id'] for c in r.get('cards', [])); check(ids and sorted(r.get('equalizer', '').split(',')) == ids, 'every card plays through the equalizer', r.get('equalizer'))
         if usb:   # the power button, then Q: silence. Once more: back
             before = tail(m.wav['usb']); got = []
             for want in (lambda v: v is not None and v <= -50, lambda v: v == 0):
@@ -400,6 +402,25 @@ if 'install' in do and not a.deb:
         m.picture('5-from-the-inside-disk')
     finally:
         m.end()
+    # the power is cut while it starts and while it runs: what the Mac starts it from must stay as it is, byte for byte
+    row = rows[names.index('FORTUAN-START')] if 'FORTUAN-START' in names else None
+    if row:
+        lo, hi = (int.from_bytes(row[i:i + 8], 'little') * SS for i in (32, 40)); start = (lo, hi + SS - lo)
+        was = mark(mac, *start); table = mark(mac, 2 * SS, 256 * 4); cut = []
+        for i, after in enumerate((4, 9, 14, 20, 'running')):
+            m = Machine(f'cut{i}', inside=[(mac, 'mac')], image=None)
+            try:
+                if after == 'running': r = m.wait('the program after the cuts', ok, 120); time.sleep(3); cut.append(bool(r) and ok(r))
+                else: time.sleep(after * slow)
+            finally:
+                m.p.kill(); m.p.wait(); m.end()
+        m = Machine('aftercuts', inside=[(mac, 'mac')], image=None)
+        try:
+            r = m.wait('the program after the last cut', ok, 120)
+            check(cut == [True] and bool(r) and ok(r) and r.get('failed') == '', 'the power cut five times, while it starts and while it runs: it still starts', f"{cut}, {r.get('failed')}")
+        finally:
+            m.p.kill(); m.p.wait(); m.end()
+        check(mark(mac, *start) == was and mark(mac, 2 * SS, 256 * 4) == table, 'and the part the Mac starts it from, and the list of parts, are the same, byte for byte')
     m = Machine('outside', outside=[(outside, 'outside')], image=None)
     try:
         r = m.wait('the program, started from the outside disk', ok, 90); seen['outside'] = r
@@ -457,7 +478,7 @@ if 'files' in do and not a.deb:
                 again = subprocess.run([*smb, '-c', f'get Recordings/Phone.m4a {t}.back; put {t}.off Songs/off.421'], capture_output=True, text=True, timeout=120)
                 back = open(t + '.back').read() if os.path.exists(t + '.back') else again.stdout + again.stderr
         text = open(m.serial, errors='replace').read(); seen['files'] = said
-        for l in re.findall(r'LOG ((?:drive|plug|share|get|windows|failed): .*)', text): print('      ' + l.strip()[:800])
+        for l in re.findall(r'LOG ((?:drive|plug|share|get|net|windows|failed): .*)', text): print('      ' + l.strip()[:800])
         check(said.get('read') == 'hello' and said.get('write') == '0', 'a USB drive opens by itself, is read and written', f"{said.get('read')}, {said.get('write')}")
         check('BOOTCAMP' not in said.get('drives', 'BOOTCAMP') and 'EFI' not in said.get('drives', '') and 'Shared_with_macOS' in said.get('drives', '') and said.get('shared-write') == '0', 'of the inside disk only the part shared with macOS opens', said.get('drives'))
         if len(outside) > 1: check('Apple' in said.get('drives', '') and said.get('apple-write') not in ('0', None), 'a Mac OS Extended drive opens and can only be read')
@@ -473,6 +494,8 @@ if 'files' in do and not a.deb:
         check(said.get('arrived') == 'from' and said.get('owner') == 'fortuan', "a song put there from the other computer is Fortuan's own", f"{said.get('arrived')}, {said.get('owner')}")
         check(said.get('share-off') == '0_inactive', 'switched off, nothing listens any more', said.get('share-off'))
         if a.net:
+            if 'no' in [v for k, v in said.items() if k.startswith('get-')]:   # and from the computer around it
+                print('      outside:', subprocess.run('getent ahosts api.github.com; curl -sIo /dev/null -w "%{http_code} %{remote_ip} %{errormsg}" --max-time 20 https://api.github.com/; ip -4 route', shell=True, capture_output=True, text=True).stdout.replace('\n', ' | '))
             gets = {k[4:]: v for k, v in said.items() if k.startswith('get-')}
             check(sum(v == 'here' for v in gets.values()) >= len(gets) - 1 and gets, 'the free plug-ins are fetched from their makers', gets)
             check(said.get('windows') == 'on', 'Windows plug-ins can be switched on', said.get('windows'))

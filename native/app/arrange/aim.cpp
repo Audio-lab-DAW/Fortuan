@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "arrange/arrange.h"
+#include "rest/clip_lanes.h"
 #include "arrange/notes_mark.h"
 #include "arrange/range_box.h"
 #include "core/ui/grab.h"
@@ -22,6 +23,14 @@ bool ArrTimeline::parts(const ArrHit& h) const {
   if (h.zone == ArrHit::Gain || h.zone == ArrHit::Slide) return false;  // so are the gain's line and the lower edge: the playhead and a marquee come first
   const ArrangeScreen::Tool t = fS->toolShown();
   return t == ArrangeScreen::Tool::Pointer || (t == ArrangeScreen::Tool::Warp && h.zone == ArrHit::WarpMarker);
+}
+
+// a lane of the open editor in an audio clip, or a value on it, has the press there
+bool ArrTimeline::laneHas(const ArrHit& h, SkPoint p, Cursor* shape) const {
+  Cursor own = Cursor::None;
+  if (h.clip < 0 || h.zone != ArrHit::Body || fS->toolShown() != ArrangeScreen::Tool::Pointer || !fS->lanesOn(h.clipId) || !fS->clipLanes->cursor(p, clipRect(h.track, h.clip), own)) return false;
+  if (shape) *shape = own;
+  return true;
 }
 
 bool ArrTimeline::drawnPart(const ArrHit& h, SkPoint p) const {
@@ -69,7 +78,7 @@ ArrTimeline::Aim ArrTimeline::aimAt(SkPoint p) const {
   };
   // the playhead, where the tool has nothing else to do with a press
   float play = std::fabs(p.x() - xOf(fS->fBeat));
-  if (play >= kPlayReach + (fAim.what == Aim::Playhead ? kGrabHold : 0) || a.hit.zone == ArrHit::Lane || tool == T::Marquee || tool == T::Lasso || (fS->moreLit() >= 0 && tool != T::Pointer)) play = 1e9f;
+  if (play >= kPlayReach + (fAim.what == Aim::Playhead ? kGrabHold : 0) || laneHas(a.hit, p) || a.hit.zone == ArrHit::Lane || tool == T::Marquee || tool == T::Lasso || (fS->moreLit() >= 0 && tool != T::Pointer)) play = 1e9f;
 
   if (!own && (fS->range.on() || !fS->more.empty())) {
     const ArrangeScreen::Range* q = &fS->range;

@@ -264,33 +264,6 @@ const std::vector<FxPre>& fxPresets() {
   return P;
 }
 
-const char* const kGain[] = {"Flat", "Swell in", "Fade away", "Dip in middle", "Pump every beat", "Gate 1/8"};
-std::vector<GainPt> gainPreset(int i, double off, double len, double start) {
-  std::vector<GainPt> g;
-  auto at = [&](double u, double v, double c = 0) { g.push_back({off + u * len, v, c}); };
-  if (i == 1) { at(0, -18, -.5); at(1, 0); }
-  else if (i == 2) { at(0, 0, .5); at(1, -18); }
-  else if (i == 3) { at(0, 0); at(.3, -6); at(.7, -6); at(1, 0); }
-  else if (i == 4) {
-    for (double k = std::ceil(start - 1e-6); k < start + len; k += 1) {
-      const double b = off + (k - start);
-      if (b < off - 1e-6) continue;
-      g.push_back({b, -14, .6});
-      g.push_back({std::min(off + len, b + .5), 0, 0});
-      if (b + .97 < off + len) g.push_back({b + .97, 0, 0});
-    }
-  } else if (i == 5) {
-    for (double b = 0; b < len - 1e-6; b += .5) {
-      g.push_back({off + b, 0, 0});
-      g.push_back({off + std::min(len, b + .24), 0, 0});
-      g.push_back({off + std::min(len, b + .26), -30, 0});
-      g.push_back({off + std::min(len, b + .49), -30, 0});
-    }
-  }
-  std::stable_sort(g.begin(), g.end(), [](const GainPt& a, const GainPt& b) { return a.x < b.x; });
-  return g;
-}
-
 // ---- Slice & Rearrange: the page's seeded random and its presets, so a seed gives what it gave there
 struct Rng {
   uint32_t a;
@@ -1070,8 +1043,8 @@ class Builder {
     View* top = line(s, 8);
     presets(top, [d] { return std::string(d->job().gl.empty() ? "Flat" : "Custom"); }, [d] {
       std::vector<ui::MenuItem> M;
-      for (int i = 0; i < 6; ++i)
-        M.push_back({kGain[i], [d, i] { setLine(d, gainPreset(i, d->job().off, d->job().len, d->val().get("start").num()), "Gain line preset"); }});
+      for (int i = 0; i < gainPresets(); ++i)
+        M.push_back({gainPresetName(i), [d, i] { setLine(d, gainPreset(i, d->job().off, d->job().len, d->val().get("start").num()), "Gain line preset"); }});
       if (const auto* L = d->fKept.find("gl"))
         for (auto& o : L->a)
           M.push_back({o.get("n"), [d, o] {

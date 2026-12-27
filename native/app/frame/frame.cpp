@@ -112,14 +112,14 @@ void AppFrame::begin() {
   else applyLook();
   prefs.observe([this](const std::string& id) {
     if (id == "look.theme" && !fSwitching) {
-      if (fLive) fLiveOwn = true;
+      if (fLive || fParts) fLiveOwn = true;
       if (const int dark = fHost.systemDark(); dark >= 0 && prefs.flag("look.follow"))  // picked by hand: this half's theme from now on
         prefs.set(dark ? "look.nightTheme" : "look.dayTheme", Json(prefs.text("look.theme")));
     }
     if (id == "look.follow" || id == "look.dayTheme" || id == "look.nightTheme") followDay(true);
     if (id == "look.ownThemes") offerThemes();
-    if (id == "look.stageLive") fLiveOwn = false;
-    if (id == "look.theme" || id == "look.zoom" || id == "look.stageLive" || id == "look.safe" || id == "look.accentTrack") applyLook();
+    if (id == "look.stageLive" || id == "live.black") fLiveOwn = false;
+    if (id == "look.theme" || id == "look.zoom" || id == "look.stageLive" || id == "live.black" || id == "look.safe" || id == "look.accentTrack") applyLook();
     if (fClock) static_cast<ClockView*>(fClock)->saveSoon();
   });
   if (fWin.root() && !fClock) fClock = fWin.root()->add<ClockView>(*this);
@@ -171,7 +171,7 @@ void AppFrame::followDay(bool now) {
 void AppFrame::applyLook() {
   followDay(false);
   std::string id = prefs.text("look.theme");
-  if (fLive && !fLiveOwn && prefs.flag("look.stageLive")) id = "stage";
+  if (!fLiveOwn && ((fLive && prefs.flag("look.stageLive")) || (fParts && prefs.flag("live.black")))) id = "stage";
   const ThemeFlags f{prefs.flag("look.safe"), prefs.flag("look.accentTrack") ? fHue : -1};
   if (id != fWin.theme().id || !(f == themeFlags)) {
     themeFlags = f;
@@ -186,6 +186,13 @@ void AppFrame::liveView(bool on) {
   fLive = on;
   fLiveOwn = false;
   if (prefs.flag("look.stageLive")) applyLook();
+}
+
+void AppFrame::partsLive(bool on) {
+  if (on == fParts) return;
+  fParts = on;
+  fLiveOwn = false;
+  if (prefs.flag("live.black")) applyLook();
 }
 
 void AppFrame::trackColor(uint32_t color) {
@@ -236,6 +243,11 @@ bool AppFrame::themePicture(const std::string& path) {
   return true;
 }
 
+void AppFrame::openFromSystem(const std::string& path) {
+  if (!fStarted) fOpenFirst.push_back(path);
+  else if (openProject) openProject(path);
+}
+
 void AppFrame::showStartup() {
   if (fCrashed) {
     std::string body = "Fortuan did not close properly last time.";
@@ -269,7 +281,9 @@ void AppFrame::showStartup() {
     return true;
   };
   auto after = [this, reopened] {
-    if (!openFirst.empty() && openProject && !fSafe) { openProject(std::exchange(openFirst, {})); *reopened = true; }
+    fStarted = true;
+    if (openProject && !fSafe)
+      for (const std::string& p : std::exchange(fOpenFirst, {})) { openProject(p); *reopened = true; }
     if (!*reopened && (prefs.flag("general.startScreen") || (noSong && noSong())) && !fSafe) cmds.run("file.start");
     fStarting = false;
     checkUpdatesQuietly();
@@ -328,6 +342,7 @@ void AppFrame::checkUpdatesQuietly() {
     return;
   }
   const double t = unixNow();
+  if (jobsWait && jobsWait()) return;  // Energy saver: AppCore::energyTurned() calls again
   if (fUpdateLook > 0 && t - fUpdateLook < 4 * 3600) return;
   fUpdateLook = t;
   updater.check(true);
@@ -515,10 +530,6 @@ void AppFrame::registerCommands() {
                  {"Cancel", "Restart"}, [again](int i) { if (i == 1) again(RestartSafe); });
     });
   C("help.showFolder", "Show settings folder", "Help", [this] { fHost.setClipboardText(fHost.settingsDir()); notices.post("Folder path copied: " + fHost.settingsDir(), 0, Notices::Loud); });
-  C("help.report", "Report a problem or a wrong answer", "Help", [this] {
-      fHost.setClipboardText("https://github.com/Fortuan-Audio/Fortuan/issues");
-      notices.post("Address copied: github.com/Fortuan-Audio/Fortuan/issues. Open it in your browser and tell us there.", 0, Notices::Loud);
-    }, Key::Unknown, 0, "bug issue feedback assistant ai inappropriate support");
   C("help.shortcuts", "Keyboard shortcuts", "Help", [this] { openKeySettings(fWin, prefs, [this](const std::string& id) { runFromSettings(id); }); },
     Key::Unknown, 0, "keys key sheet hotkeys change key set daw keyboard");
   C("view.notifications", "Notifications…", "View", [this] { notices.openList(); });

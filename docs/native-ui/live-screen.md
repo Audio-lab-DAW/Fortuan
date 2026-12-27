@@ -7,7 +7,7 @@ the song's side and the commands are in [live-engine.md](live-engine.md). `fn::p
 
 - **The Live button** (`transport.live`, `ArrangeScreen::liveButton()`) in the transport bar beside Low latency: three parts, the middle
   one plays. Click = `live.on`, right-click = `liveItems()`: when a part takes over, Zoom to the playing part, Low latency while Live is on.
-- **The row of parts** (`LiveRow`, arrange/live_row.*) above the ruler, only while Live is on, 44 points high. One button a part: its colour,
+- **The row of parts** (`LiveRow`, arrange/live_row.*) above the ruler, only while Live is on, 58 points high (44 with `live.bigParts` off). One button a part: its colour,
   name, bars (or when it takes over), its number key. A edge in the loop's colour and a line along the foot = it plays; a dashed blue edge = it waits; a
   dashed grey edge = it stands beside the song. Click = play it. A part of the song answers the press, one beside the song the release,
   because it can be dragged down into the song (`Song::sideIntoSong`). Plus = a new empty part of 4, 8 or 16 bars, or a copy of the playing
@@ -41,6 +41,8 @@ With the setting `live.zoom` the view glides to the part that starts to play (0.
 - `liveSpan(a, b)` = what goes round now, `liveSpanOf(track, a, b)` = for one track. `partMenu`, `newPartMenu`, `liveItems` can be opened
   from any window. `LiveRow::drawLayers` draws the red dot with the number of layers.
 - `rowsTop()` = from the top of the body to the first track, with the row of parts.
+
+The signs that Live is on, and the look around them: [live-signs.md](live-signs.md).
 
 ## What it costs
 

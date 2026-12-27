@@ -153,7 +153,7 @@ class WinKeys : public KeyStore {
 
 }  // namespace
 
-std::unique_ptr<Http> makePlatformHttp() { return std::make_unique<WinHttp>(); }
+std::unique_ptr<Http> makePlatformHttp() { return testHttp ? testHttp() : std::make_unique<WinHttp>(); }
 std::unique_ptr<KeyStore> makePlatformKeyStore() { return std::make_unique<WinKeys>(); }
 
 }  // namespace fn::ai
