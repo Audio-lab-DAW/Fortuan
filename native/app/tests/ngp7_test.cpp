@@ -152,15 +152,14 @@ int main(int argc, char** argv) {
       check(got == "4? 5 5.25 5.5 5.75 6? 7 ", "a Volume Shaper starts on the notes that sound: " + got);
     }
     {   // a Canon's melody, a muted VCA, the effects of a clip: what the engine is told
-      std::string err;
-      const Value song = fm::json::parse(R"({"chSeed":7,"prKey":{"root":2,"scale":"minor"},"chords":[{"b":0,"r":2,"q":"min"},{"b":8,"r":5,"q":"maj"}],"vca":[{"id":"v","db":0,"mute":true}],
+      const Value song = parse(R"({"chSeed":7,"prKey":{"root":2,"scale":"minor"},"chords":[{"b":0,"r":2,"q":"min"},{"b":8,"r":5,"q":"maj"}],"vca":[{"id":"v","db":0,"mute":true}],
         "tracks":[{"id":"t","vol":1,"vca":"v","inst":{"preset":"pluck"},"sends":{"r":0.5},"sendPre":{"r":true},"fx":[{"id":"c","type":"ncan","p":{}}],
-          "clips":[{"id":"c1","start":0,"len":4,"notes":[{"p":60,"s":0,"l":1,"v":0.8},{"p":62,"s":1,"l":1,"v":0.8,"cd":"2:2"}]}]},{"id":"r","kind":"return","vol":1}]})", err);
+          "clips":[{"id":"c1","start":0,"len":4,"notes":[{"p":60,"s":0,"l":1,"v":0.8},{"p":62,"s":1,"l":1,"v":0.8,"cd":"2:2"}]}]},{"id":"r","kind":"return","vol":1}]})");
       const Value scene = fm::scene::build(song), n = scene.get("nodes").at(0), cn = n.get("fx").at(0).get("p").get("cn");
-      check(err.empty() && cn.get("ph").at(0).size() == 9 && fm::json::toText(cn.get("lk")) == R"([0,[1,{"cd":"2:2"}]])", "a Canon reads every note of its melody, with its rounds: " + fm::json::toText(cn));
+      check(cn.get("ph").at(0).size() == 9 && fm::json::toText(cn.get("lk")) == R"([0,[1,{"cd":"2:2"}]])", "a Canon reads every note of its melody, with its rounds: " + fm::json::toText(cn));
       check(n.get("hush").boolean(), "a muted VCA silences its tracks' sends from before the fader too");
       const fm::scene::Builder b(song);
-      auto fx = [&](const char* text) { std::string e; return b.clipKnobs(fm::json::parse(text, e), 6); };
+      auto fx = [&](const char* text) { return b.clipKnobs(parse(text), 6); };
       const Value k = fx(R"({"type":"kstone","p":{"kv":1,"src":"chords"}})");
       check(k.get("kp").num() != 4095 && k.get("tl").size() >= 4 && k.get("tl").at(0).num() == -6 && k.get("tl").at(2).num() == 2, "an effect of a clip knows the song's key and chords, from the clip's own start: " + fm::json::toText(k));
       const Value v = fx(R"({"type":"ftvs","p":{"trig":"note","src":"t"}})");

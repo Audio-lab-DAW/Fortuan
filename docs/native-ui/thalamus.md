@@ -176,7 +176,7 @@ Devices panel (the whole track; for the Master its effects), and into the hint l
 - **The Volume Shaper** that follows a track's notes starts on the notes that sound: ratchets repeat it, and a note with Chance or "Plays on"
   starts it only in the rounds it plays in (`NoteChance`, `core/chance.h`; `noteStartsOf`, `model/scene.h`; alengine 1.98).
 - **Canon and Answer** read another melody (`cn`, `canonNotes` in `model/scene.h`) with its Chance and "Plays on" beside the notes (`lk`), and
-  play each note only in its rounds (alengine 1.99).
+  play each note only in its rounds (alengine 1.99). A track with such an effect is not recorded in the background either (`frzRounds`).
 - **Chord** makes its chord of every note, also of one with a slide or pressure: those then play without their slide, as behind any device
   that changes the notes. Without such a device up to eight of them sound at once, each on an instrument of its own.
 - **A muted VCA** silences its tracks' sends from before the fader too (`hush`), as the tracks' own Mute does.
