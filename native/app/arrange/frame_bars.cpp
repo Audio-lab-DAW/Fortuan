@@ -22,7 +22,6 @@
 #include "arrange/arrange.h"
 #include "pianoroll/piano_roll.h"
 #include "arrange/bar_buttons.h"
-#include "arrange/mini_mixer.h"
 #include "arrange/bar_parts.h"
 #include "arrange/draw_util.h"
 #include "include/core/SkPath.h"
@@ -1787,15 +1786,12 @@ void ArrangeScreen::buildBottom() {
   ga->userHides = [this](const char* id) { return pref && pref(std::string("ui.hide.") + id) == "1"; };
   ga->resized = [bar] { bar->relayout(); };
   fAutoSync = [ga](bool force) { ga->sync(force); };
-  // the Mixer: a key whose three sliders stand as its faders do
+  // the Mixer: the level of every track and of the master, and their faders under the pointer
   WebGroup* gx = group(78);
   auto* mx = gx->add<MixerButton>(this, [this] { toggleMixer(); });
   mx->onRightClick = [this] { toggleMasterPop(); };
   fMixerBtn = mx;
-  mx->onHover = [this, mx](bool over) {
-    if (!fMini && over && window()) fMini = window()->root()->add<MiniMixer>(this, mx);  // the window's last part: over the devices
-    if (fMini) fMini->button(over);
-  };
+  mx->menuMark = false;  // its corner is the master's level
   mx->first = true;
   mx->grow();
   mx->textInk = 0xffdcdee6;
@@ -2043,6 +2039,8 @@ void ArrangeScreen::mixerLook(const std::string& id) {
   if (fTransport) fTransport->relayout();
 }
 
+void ArrangeScreen::mixerColours(const std::string& id) { static_cast<MixerButton*>(fMixerBtn)->setColours(MixerButton::coloursOf(id)); }
+
 void ArrangeScreen::mixerFader(int track, float pos) {
   if (!fSong || track >= (int)fSong->tracks.size()) return;
   fFaderLive[track] = pos;
@@ -2096,7 +2094,6 @@ void ArrangeScreen::mixerFadersSync() {
     pos[i] = faderPos(live(t, mixValue("t:" + k.id + ":vol", k.vol)) * master);
   }
   static_cast<MixerButton*>(fMixerBtn)->faders(pos);
-  if (fMini) fMini->faders();
 }
 
 void ArrangeScreen::captureChanged() {

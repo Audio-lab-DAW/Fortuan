@@ -170,7 +170,7 @@ std::vector<SettingTab> build() {
     A("view.controls", "Customise buttons", "Hide, rename or move any button of the top bar and transport bar. Transport bar parts can sit left, centre or right", "Customise…", "transport bar edit controls hide rename move island left centre right order"),
     A("view.moveButtons", "Customise transport bar", "Drag parts of both bars, add more from a shelf. Right-click a bar, or hold a button, to start", "Move", "transport bar customise rearrange shelf gap"),
     A("view.controlsReset", "Bring all buttons back", "Every button as it came: shown, with its own name, in its old place", "Reset", "transport bar controls hidden"),
-    C("look.mixerButton", "Mixer button", "sliders", {"sliders|Three sliders beside the left and right level", "line|Name over left and right level", "faders|Faders that follow tracks", "bars|Level bars", "volume|Name and master volume"}, "How the Mixer button in the transport bar looks", "transport bar meter"),
+    C("look.mixerButton", "Mixer button", "skyline", {"skyline|Level of every track and master", "sliders|Three sliders beside the left and right level", "line|Name over left and right level", "faders|Faders that follow tracks", "bars|Level bars", "volume|Name and master volume"}, "How the Mixer button in the transport bar looks", "transport bar meter"),
     T("look.barShrink", "Shrink transport bar on small screens", true, "Its parts shrink when the window is narrow. Off: full size, and the bar can be cut off", "transport bar compact"),
     T("look.barIslands", "Bar as three islands", false, "The transport bar. Off: one bar from end to end. On: three islands of glass with the arrangement between them", "transport bar islands full bar floating split"),
     T("look.barMoreTab", "Bar's hover row", false, "Off: Low latency mode stands on the transport bar (and Spectrum, if you put it there). On: they show in a row above its middle while you point at the faint line there. Click the line to keep the row", "transport bar second row shelf more buttons loop dock spectrum low latency tab grip hover"),
@@ -294,6 +294,7 @@ std::vector<SettingTab> build() {
     T("mixer.levelWells", "Level meters view", false),
     C("mixer.meterBallistics", "Level speed", "fast", {"fast|At once", "normal|Normal", "slow|Slow"}, "How fast the levels fall when the sound does", "speed of the levels meter speed fall-back ballistics slow fast"),
     T("mixer.peakHold", "Hold peaks", true),
+    C("mixer.buttonColours", "Mixer button colours", "red", {"red|Red when hot", "yellow|Yellow and red", "green|Green, yellow and red", "heat|Heat"}, "What the Mixer button in the transport bar shows by colour. Red: over 0 dB, and it fades in 2 seconds. Yellow: from -6 dB", "transport bar level clip clipping hot warning skyline"),
     C("mixer.sendMode", "New sends are", "post", {"pre|Pre-fader", "post|Post-fader"}),
   }});
   t.push_back({"arrange", "Arrange", {

@@ -517,12 +517,13 @@ void AppCore::wireSettings() {
       ui::TrackLook::autoMode = p.flag("tracks.autoMode");
       if (const double w = p.number("tracks.width"); w > 0) fArr->setHeadWidth((float)w);
     }
+    fArr->mixerColours(p.text("mixer.buttonColours"));
     fArr->setDensity(p.text("look.density"));
   };
   fArr->onHeadWidth = [this](float w) { if (fFrame->prefs.number("tracks.width") != w) fFrame->prefs.set("tracks.width", frame::Json((double)w)); };
   look();
   p.observe([this, look](const std::string& id) {
-    if (id != "look.density" && id != "look.trackColour" && id != "look.trackShade" && id.rfind("tracks.", 0) != 0 && id != "look.clipAlpha" && id != "look.clipFill" && id != "look.caliper" && id != "look.waveScale" && id != "look.waveTone" && id != "look.waveHover" && id != "look.noteContrast" && id != "look.sketches" && id != "look.lfoOrbit" && id != "look.loudSettle" && id != "look.barShrink" && id != "look.barMoreTab" && id != "look.barIslands" && id != "look.mixerButton" && id.rfind("look.grid", 0) != 0 && id.rfind("picker.", 0) != 0 && id != "performance.lightest") return;
+    if (id != "look.density" && id != "look.trackColour" && id != "look.trackShade" && id.rfind("tracks.", 0) != 0 && id != "look.clipAlpha" && id != "look.clipFill" && id != "look.caliper" && id != "look.waveScale" && id != "look.waveTone" && id != "look.waveHover" && id != "look.noteContrast" && id != "look.sketches" && id != "look.lfoOrbit" && id != "look.loudSettle" && id != "look.barShrink" && id != "look.barMoreTab" && id != "look.barIslands" && id != "look.mixerButton" && id != "mixer.buttonColours" && id.rfind("look.grid", 0) != 0 && id.rfind("picker.", 0) != 0 && id != "performance.lightest") return;
     look();
     fUi.invalidateAll();
   });

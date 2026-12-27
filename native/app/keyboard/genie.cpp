@@ -86,6 +86,21 @@ float Genie::glow(float s, bool in, float inLen, float settle) {
   return smooth(inLen * 0.45f, inLen * 0.92f, s) * (1 - smooth(inLen, inLen + settle, s));
 }
 
+bool Genie::snapshot(SkCanvas* c, bool shrinks) {
+  if (fImg) return true;
+  const SkISize s = fPic->cullRect().roundOut().size();
+  if (s.isEmpty()) return false;
+  const SkImageInfo ii = SkImageInfo::MakeN32Premul(s.width(), s.height(), c->imageInfo().refColorSpace());
+  sk_sp<SkSurface> f = c->makeSurface(ii);
+  if (!f) f = SkSurfaces::Raster(ii);
+  if (!f) return false;
+  f->getCanvas()->clear(SK_ColorTRANSPARENT);
+  f->getCanvas()->drawPicture(fPic);
+  fImg = f->makeImageSnapshot();
+  if (shrinks) if (auto m = fImg->withDefaultMipmaps()) fImg = m;
+  return true;
+}
+
 void Genie::paintOverlay(SkCanvas* c, const Ctx& x) {
   if (!fPic) return;
   if (const float g = glow(fSec, fIn, (float)fTimes.in, (float)fTimes.settle); g > 0.004f) {
@@ -103,18 +118,7 @@ void Genie::paintOverlay(SkCanvas* c, const Ctx& x) {
   }
   const float t = fIn ? std::min(1.f, fSec / (float)fTimes.in) : std::max(0.f, 1 - fSec / (float)fTimes.out);
   if (t >= 1) return;
-  if (!fImg) {
-    const SkISize s = fPic->cullRect().roundOut().size();
-    if (s.isEmpty()) return;
-    const SkImageInfo ii = SkImageInfo::MakeN32Premul(s.width(), s.height(), c->imageInfo().refColorSpace());
-    sk_sp<SkSurface> f = c->makeSurface(ii);
-    if (!f) f = SkSurfaces::Raster(ii);
-    if (!f) return;
-    f->getCanvas()->clear(SK_ColorTRANSPARENT);
-    f->getCanvas()->drawPicture(fPic);
-    fImg = f->makeImageSnapshot();
-    if (auto m = fImg->withDefaultMipmaps()) fImg = m;  // it gets very small on the way
-  }
+  if (!snapshot(c, true)) return;
   SkPoint pos[(kRows + 1) * (kCols + 1)], tex[(kRows + 1) * (kCols + 1)];
   uint16_t idx[kRows * kCols * 6];
   int n = 0, m = 0;

@@ -1,4 +1,4 @@
-// Fortuan Native (Ilja, 22 Dec 2026): the transport bar's own buttons: the Mixer button in five looks, and Capture, whose
+// Fortuan Native (Ilja, 22 Dec 2026): the transport bar's own buttons: the Mixer button in six looks, and Capture, whose
 // face is the notes it holds. Flat, no light: they repaint only when a level moves by a point or a note comes in.
 #pragma once
 #include <functional>
@@ -13,13 +13,36 @@
 
 namespace fn::ui {
 
-// Settings > Look > Mixer button. The wheel on it turns the master up and down
+// the name and the volume of the track under the pointer, over the Mixer button
+class MixerTag : public View {
+ public:
+  MixerTag();
+  void show(const SkRect& button, const std::string& text, SkColor colour);  // window points; colour 0 = the Master, no square
+  const std::string& text() const { return fText; }
+  bool hitSelf(SkPoint) const override { return false; }
+  std::string describe() const override { return "Mixer button tag"; }
+  void paint(SkCanvas* c, const Ctx& x) override;
+
+ private:
+  std::string fText;
+  SkColor fCol = 0;
+};
+
+// Settings > Look > Mixer button. The wheel on it turns the master up and down.
+// Skyline (Ilja's pick, 27 Dec 2026: BT5 CO3 HT2 SZ1 HV2 WD1 PR1; mixer_skyline.cpp): one shape as high as each track is loud,
+// the first track on the left, and the master's left and right level beside it. Red where it clips; the red fades out in two
+// seconds. While the Mixer is closed the track under the pointer lights up with its name and volume: drag or scroll there
+// moves its fader, a click opens the Mixer.
 class MixerButton : public WebButton {
  public:
-  enum class Look { Sliders, Faders, Bars, Line, Volume };
+  enum class Look { Skyline, Sliders, Faders, Bars, Line, Volume };
   static constexpr int kGroups = 4;  // the song's tracks in four groups, in their order: one fader or bar each
   MixerButton(ArrangeScreen* s, std::function<void()> click);
-  Look look = Look::Sliders;
+  Look look = Look::Skyline;
+  enum class Colours { Red, Yellow, Green, Heat };  // Settings > Mixer: red when hot, yellow under it, green under that, one scale
+  static Colours coloursOf(const std::string& id);
+  void setColours(Colours k);
+  Colours colours() const { return fColours; }
   static Look lookOf(const std::string& id);
   void setLook(Look l);  // the levels start again: each look has its own scale
   bool small = false;     // a narrow window: the picture alone
@@ -29,11 +52,24 @@ class MixerButton : public WebButton {
   int level(int side) const { return fLr[side]; }  // Line: 0..88, Sliders: 0..32
   bool scroll(const ScrollEvent& e, SkPoint) override;
   void wake(double) override;
-  // Ilja's picks, 26 Dec 2026: under the pointer three small faders stand over it while the Mixer is closed (MiniMixer);
-  // pressed, it is down at once; when the Mixer goes back into it, it lights up shortly
-  static constexpr float kPress = 0.6f;
-  std::function<void(bool)> onHover;
+  // pressed, it is down at once (Ilja, 26 Dec 2026); the older looks light up shortly when the Mixer closes
+  static constexpr float kPress = 0.8f;
   void hoverChanged() override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  Cursor cursorAt(SkPoint, uint32_t) const override { return fGo ? Cursor::SizeV : cursor; }
+  std::string hintAt(SkPoint p) const override;
+  // ---- Skyline
+  static constexpr int kNone = -2, kMaster = -1, kSteps = 40;
+  static constexpr float kWay = 44;       // a drag this long is the fader's whole way
+  static constexpr float kHot = 0.9943f;  // -0.05 dB: what the app counts as clipped (ArrangeScreen::masterMeter)
+  static constexpr double kFade = 2;      // seconds the red stays after it, fading
+  void leave();                           // the pointer means no track any more, and a fader in the hand is let go
+  int over() const { return fHeld != kNone ? fHeld : fOver; }  // the track that is lit
+  const MixerTag* tag() const { return fTag; }
+  int columns() const { return (int)fSky.size(); }
+  int columnStep(int i) const { return fSky[(size_t)i].h; }     // 0..kSteps
+  float columnRed(int i) const { return fSky[(size_t)i].red / 20.f; }
+  SkPoint spot(int track) const;          // the middle of its place, local points
   bool tick(double now) override;
   void stilled() override;
   void paint(SkCanvas* c, const Ctx& x) override;
@@ -50,6 +86,29 @@ class MixerButton : public WebButton {
   void begin(SlidersMove m);
   bool stepSliders(double now);  // true = goes on
   SkRect slidersBox() const;
+  Look shown() const { return look == Look::Skyline && worn.picture ? Look::Sliders : look; }  // a chosen picture stands beside the level
+  struct Bar { int h = 0, red = 0; double hot = -1e9; };  // its height, how red it still is (0..20), when it was hot last
+  SkRect cell() const;                 // the whole button
+  bool points() const;                 // the pointer means a track now
+  int trackAt(SkPoint p) const;
+  std::string pid(int track) const;
+  float faderAt(int track) const;      // 0..1 on the fader's scale, as it is heard
+  void turn(int track, float pos);
+  void letGo();
+  void aim(int track);
+  void sky(const std::vector<song::Meter>& t, float l, float r);
+  bool redden(double now);             // true = some red is still there
+  void skyline(SkCanvas* c, const Ctx& x);
+  std::vector<Bar> fSky;
+  Bar fLrBar[2];
+  Colours fColours = Colours::Red;
+  Glide fGlow;
+  double fNow = 0;
+  MixerTag* fTag = nullptr;
+  std::string fTip, fHeldPid;          // fTip: the button's own, put away while the tag stands where it would come up
+  int fOver = kNone, fHeld = kNone;
+  bool fGo = false, fTipAway = false;
+  float fY0 = 0, fPos0 = 0, fCap = -1;
   SlidersMove fMove = SlidersMove::None;
   double fMoveAt = -1;  // fMoveAt < 0 = from its first frame
   float fT = 0, fRest[3] = {10.3f, 10.3f, 10.3f};

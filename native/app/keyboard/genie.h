@@ -25,7 +25,8 @@ class Genie : public View {
   void covers(std::vector<SkRRect>&) const override {}  // hides no moving line
   std::string describe() const override { return "genie"; }
 
- private:
+ protected:  // the Mixer has its own way of moving the picture (arrange/channels_rise.h)
+  bool snapshot(SkCanvas* c, bool shrinks);  // the picture as an image, made once; shrinks = it is also drawn much smaller. false = there is none
   void stands();
   Times fTimes;
   View* fWin2 = nullptr;

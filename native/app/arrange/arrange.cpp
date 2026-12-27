@@ -7,7 +7,6 @@
 #include "arrange/auto_editor.h"
 #include "arrange/arrange.h"
 #include "arrange/track_look.h"
-#include "keyboard/genie.h"
 #include "arrange/notes_mark.h"
 #include "arrange/bar_parts.h"
 #include "arrange/tempo_row.h"
@@ -17,7 +16,7 @@
 #include "arrange/sections.h"
 #include "arrange/audio_bar.h"
 #include "arrange/bar_buttons.h"
-#include "arrange/mini_mixer.h"
+#include "arrange/channels_rise.h"
 #include "arrange/warp_bar.h"
 #include "pianoroll/piano_roll.h"
 #include "arrange/draw_util.h"
@@ -203,19 +202,23 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fHear(std::
 
 void ArrangeScreen::toggleMixer() {
   if (fMixer->onDesk() && mixerLeaves && mixerLeaves()) return;
-  // out of its button and back into it, as the keyboard window does, only much faster (Ilja, 26 Dec 2026)
-  if (fMini) fMini->drop();
+  // its channels rise from the transport bar and drop back behind it (Ilja's pick, 27 Dec 2026)
+  static_cast<MixerButton*>(fMixerBtn)->leave();
   Window* w = window();
   const bool was = !fMixer->hidden(), flows = w && !Tween::instant;
-  if (fMixerGenie) fMixerGenie->stop();
+  if (fMixerRise) fMixerRise->stop();
   sk_sp<SkPicture> pic = flows && was ? w->picture(fMixer) : nullptr;
-  const SkRect from = fMixer->winRect();
+  SkRect at = fMixer->winRect();
+  std::vector<ChannelsRise::Cut> cuts;
+  if (pic) cuts = mixerCuts();
   fMixer->open(!was);
   fMixerBtn->setOn(!fMixer->hidden());
   if (flows) {
-    if (!fMixerGenie) fMixerGenie = add<Genie>(Genie::Times{0.085, 0.09, 0.06});
-    if (!was) pic = w->picture(fMixer);
-    fMixerGenie->start(fMixer, pic, was ? from : fMixer->winRect(), fMixerBtn->winRect(), was);
+    if (!fMixerRise) fMixerRise = add<ChannelsRise>();
+    if (!was) { pic = w->picture(fMixer); at = fMixer->winRect(); cuts = mixerCuts(); }  // the picture lays the window out
+    fMixerRise->cuts = std::move(cuts);
+    const SkRect b = fMixerBtn->winRect(), bar = fTransport->winRect();
+    fMixerRise->start(fMixer, pic, at, SkRect::MakeLTRB(b.left(), bar.top(), b.right(), bar.bottom()), was);
   }
   static_cast<MixerButton*>(fMixerBtn)->windowMoved(!fMixer->hidden());
   if (onState) onState();
@@ -224,8 +227,8 @@ void ArrangeScreen::toggleMixer() {
 
 void ArrangeScreen::mixerDesk(bool on) {
   if (on == fMixer->onDesk()) return;
-  if (fMini) fMini->drop();
-  if (fMixerGenie) fMixerGenie->stop();
+  static_cast<MixerButton*>(fMixerBtn)->leave();
+  if (fMixerRise) fMixerRise->stop();
   if (on) fMixerWas = !fMixer->hidden();
   fDeskBack->setHidden(!on);
   fMixer->setDesk(on);
@@ -234,6 +237,27 @@ void ArrangeScreen::mixerDesk(bool on) {
   static_cast<MixerButton*>(fMixerBtn)->windowMoved(!fMixer->hidden());
   if (onState) onState();
   if (fHeaders->metersBehind) wake();
+}
+
+// the Mixer cut into its channels, from edge to edge; a view without channels side by side in even pieces
+std::vector<std::pair<float, float>> ArrangeScreen::mixerCuts() const {
+  const SkRect all = fMixer->winRect();
+  std::vector<float> x;
+  auto edge = [&](const MixerStrip* s) {
+    const SkRect r = s ? s->winRect() : SkRect::MakeEmpty();
+    if (s && !s->hidden() && r.width() > 1 && r.left() > all.left() + 2 && r.left() < all.right() - 2) x.push_back(r.left());
+  };
+  if (!fMixer->focusView() && !fMixer->stageView()) {
+    for (const MixerStrip* s : fMixer->strips()) edge(s);
+    edge(fMixer->master());
+  }
+  std::sort(x.begin(), x.end());
+  if (x.size() < 3) { x.clear(); for (int i = 1; i < 12; ++i) x.push_back(all.left() + all.width() * i / 12); }
+  std::vector<std::pair<float, float>> o;
+  float a = all.left() - fMixer->outset;
+  for (const float z : x) if (z - a > 6) { o.push_back({a, z}); a = z; }
+  o.push_back({a, all.right() + fMixer->outset});
+  return o;
 }
 
 bool ArrangeScreen::undoRedo(bool r) { return r ? redo() : undo(); }
@@ -1839,7 +1863,6 @@ bool ArrangeScreen::tick(double now) {
       loud.step(now, mm, pl);
       // a frame that brings no levels leaves them where they are; only a stop lets them end
       if (changed || !pl) static_cast<MixerButton*>(fMixerBtn)->levels(fMeters, fMasterNow.l, fMasterNow.r);
-      if (fMini && (changed || !pl)) fMini->levels();
       if (pl) mixerFadersSync();  // automation moves the faders while the song plays
       fSpecTail = analysers.step(now, fBeat, pl);
       viz.step(now);

@@ -4,7 +4,7 @@
 #include <cmath>
 
 #include "arrange/arrange.h"
-#include "arrange/mini_mixer.h"
+#include "arrange/bar_buttons.h"
 #include "arrange/draw_util.h"
 #include "arrange/frame_bars.h"
 #include "core/ui/materials.h"
@@ -125,7 +125,7 @@ class MasterPop : public Box {
       const SkRect at = fBar->winRect();
       openMenu(*window(), std::move(m), {at.left(), at.bottom() + 2});
     })->drop();
-    fBar->tip = "Change the Mixer button's picture, move it, hide it or customise it";
+    fBar->tip = "Change the Mixer button's colours or picture, move it, hide it or customise it";
     refresh();
   }
   ~MasterPop() override { *fCell = nullptr; }
@@ -157,7 +157,7 @@ void ArrangeScreen::toggleMasterPop() {
   Window* w = window();
   if (!w || !fSong) return;
   if (*fMasterPop) { w->closeLayer(*fMasterPop); return; }
-  if (fMini) fMini->drop();
+  static_cast<MixerButton*>(fMixerBtn)->leave();
   auto v = std::make_unique<MasterPop>(this, fMasterPop);
   *fMasterPop = v.get();
   const SkRect r = fMixerBtn->winRect();

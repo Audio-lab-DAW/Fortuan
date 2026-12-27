@@ -39,17 +39,9 @@ MixerButton::MixerButton(ArrangeScreen* s, std::function<void()> click) : WebBut
   showText = false;
 }
 
-void MixerButton::hoverChanged() {
-  WebButton::hoverChanged();
-  if (onHover) onHover(hovered());
-}
-
-bool MixerButton::tick(double now) { return stepSliders(now); }
-
-void MixerButton::stilled() { fMove = SlidersMove::None; }
 
 void MixerButton::begin(SlidersMove m) {
-  if ((look != Look::Sliders && m == SlidersMove::Open) || Tween::instant || !window()) return;
+  if (shown() == Look::Skyline || (shown() != Look::Sliders && m == SlidersMove::Open) || Tween::instant || !window()) return;
   fMove = m;
   fMoveAt = -1;
   fT = 0;
@@ -64,7 +56,8 @@ void MixerButton::faders(const float (&pos)[3]) {
     const float y = SlidersPose::at(std::clamp(pos[i], 0.f, 1.f));
     if (std::fabs(y - fRest[i]) >= 0.2f) fRest[i] = y, moved = true;
   }
-  if (moved && look == Look::Sliders) invalidate(slidersBox());
+  if (moved && shown() == Look::Sliders) invalidate(slidersBox());
+  if (shown() == Look::Skyline && over() != kNone && std::fabs(faderAt(over()) - fCap) > 0.004f) aim(over());  // moved elsewhere
 }
 
 bool MixerButton::stepSliders(double now) {
@@ -86,32 +79,35 @@ SkRect MixerButton::slidersBox() const {
 }
 
 MixerButton::Look MixerButton::lookOf(const std::string& id) {
-  return id == "bars" ? Look::Bars : id == "volume" ? Look::Volume : id == "faders" ? Look::Faders : id == "line" ? Look::Line : Look::Sliders;
+  return id == "bars" ? Look::Bars : id == "volume" ? Look::Volume : id == "faders" ? Look::Faders : id == "line" ? Look::Line : id == "sliders" ? Look::Sliders : Look::Skyline;
 }
 
 void MixerButton::setLook(Look l) {
   if (l == look) return;
+  leave();
   stilled();
   look = l;
+  fSky.clear();
+  for (Bar& b : fLrBar) b = {};
   for (int& v : fPx) v = 0;
   for (int& v : fLr) v = 0;
   invalidate();
 }
 
 float MixerButton::room(bool narrow) const {
-  if (look == Look::Sliders) return narrow ? 40 : 48;
+  if (shown() == Look::Skyline) return narrow ? 54 : 70;  // its group is two points wider
+  if (shown() == Look::Sliders) return narrow ? 40 : 48;
   if (look == Look::Line) return narrow ? 46 : 58;  // the name stays
   if (look == Look::Volume) return narrow ? 48 : 88;
   return narrow ? 38 : 76;
 }
 
-bool MixerButton::scroll(const ScrollEvent& e, SkPoint) { fS->nudgeMaster(e.dy); invalidate(); return true; }
-void MixerButton::wake(double) { fS->settleMaster(); invalidate(); }
 
 void MixerButton::levels(const std::vector<song::Meter>& t, float l, float r) {
   if (look == Look::Volume) return;
+  if (shown() == Look::Skyline) return sky(t, l, r);
   bool moved = false;
-  if (look == Look::Sliders) {
+  if (shown() == Look::Sliders) {
     moved = fall(fLr[0], steps(l, kSide, 40));
     moved = fall(fLr[1], steps(r, kSide, 40)) || moved;
   } else if (look == Look::Line) {
@@ -123,7 +119,7 @@ void MixerButton::levels(const std::vector<song::Meter>& t, float l, float r) {
     for (int g = 0; g < kGroups; ++g) moved = fall(fPx[g], steps(pk[g], kH)) || moved;
   }
   if (!moved) return;
-  if (look == Look::Sliders) { const SkRect s = slidersBox(); invalidate(SkRect::MakeXYWH(s.right() + 2, s.top(), 8, s.height() + kPress)); return; }
+  if (shown() == Look::Sliders) { const SkRect s = slidersBox(); invalidate(SkRect::MakeXYWH(s.right() + 2, s.top(), 8, s.height() + kPress)); return; }
   if (look != Look::Line) { invalidate(); return; }
   // The two fine lines only. The whole button was asked for 30 times a second, and its area has the room over it for the
   // sheet that peeks out, which reaches out of the bar (benchmark B1, 24 Dec 2026).
@@ -135,7 +131,7 @@ void MixerButton::levels(const std::vector<song::Meter>& t, float l, float r) {
 void MixerButton::paint(SkCanvas* c, const Ctx& x) {
   SkAutoCanvasRestore ar(c, true);
   if (fPressed && hovered()) c->translate(0, kPress);
-  face(c, x);
+  if (shown() == Look::Skyline) skyline(c, x); else face(c, x);
 }
 
 void MixerButton::light(SkCanvas* c, const Ctx& x) {
@@ -155,7 +151,7 @@ void MixerButton::face(SkCanvas* c, const Ctx& x) {
   const int weight = flat && !on ? 400 : 600;
   const float cy = b.centerY(), top = std::round(cy - kH / 2);
   auto word = [&](const std::string& s, float at, float y, float size, SkColor col) { utf8::draw(c, s, at, y, x.text.inter(weight, size), fillP(col)); };
-  if (look == Look::Sliders) {
+  if (shown() == Look::Sliders) {
     const SkRect s = slidersBox();
     if (!drawWorn(c, worn, SkRect::MakeXYWH(s.left() - 1, cy - 8, s.width() + 2, 16), text)) drawSliders(c, SkRect::MakeXYWH(s.left(), cy - 8, s.width(), 16), pose(), text);
     for (int k = 0; k < 2; ++k) {  // the master's left and right level beside them
