@@ -2,6 +2,7 @@
 # What Settings > System in Fortuan keeps for this computer. As root, from the app (sudoers.d/fortuan-settings):
 #   settings put <key> <value>   one line of data/settings.env, and what it changes happens at once
 #   settings keep                the trackpad's, mice's and keys' settings (/run/fortuan/input, input_shared.h) stay for the next start
+#   settings fresh               the next start has everything as it came: these settings, networks, Bluetooth devices. Songs stay
 #   settings start               from `prepare`: puts both in place
 # D, RUN and ETC can be other folders for the check (test/settings_test.sh).
 set -u
@@ -42,11 +43,16 @@ put)
   esac; exit 0 ;;
 keep)
   [ -s "$RUN/input" ] && cp "$RUN/input" "$D/input.new" && sync "$D/input.new" && mv "$D/input.new" "$D/input" || no "It could not be written" ;;
+fresh) [ -d "$D" ] && : > "$D/fresh" && sync "$D/fresh" || no "It could not be written" ;;   # at the next start: until then the app still writes
 start)
+  if [ -e "$D/fresh" ]; then
+    rm -rf "$D/input" "$D"/wifi/* "$D"/bluetooth/*
+    cp "$ETC/fortuan-system/settings.env" "$D/settings.env.new" && sync "$D/settings.env.new" && mv "$D/settings.env.new" "$D/settings.env" && rm "$D/fresh"
+  fi
   # as big as this version's, or it starts new: the app fills in what Settings say
   size=$("$L/fortuan-input-usual" | wc -c)
   if [ "$(stat -c %s "$D/input" 2>/dev/null)" = "$size" ]; then cp "$D/input" "$RUN/input"; else "$L/fortuan-input-usual" > "$RUN/input"; fi
   chown fortuan: "$RUN/input" 2>/dev/null; chmod 600 "$RUN/input"
   zone "$(sed -n 's/^TIMEZONE=//p' "$D/settings.env" 2>/dev/null | tail -1)"; exit 0 ;;
-*) no "settings put|keep|start" ;;
+*) no "settings put|keep|fresh|start" ;;
 esac

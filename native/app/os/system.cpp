@@ -17,6 +17,7 @@
 #include "os/input.h"
 #include "os/radio.h"
 #include "os/screens.h"
+#include "os/first.h"
 #include "os/status.h"
 #include "platform/linux/main_thread.h"
 #include "rest/rest_util.h"
@@ -100,10 +101,11 @@ System::System(AppCore& a) : app(a), drives(stateDir() + "/drives", [this] { pla
   fInput = std::make_unique<Input>(*this);
   fScreens = std::make_unique<Screens>(*this);
   fStatus = std::make_unique<Status>(*this);
+  fFirst = std::make_unique<First>(*this);
 }
 System::~System() = default;
 
-void System::look() { fInput->look(); fStatus->look(); fScreens->look(); }
+void System::look() { fInput->look(); fStatus->look(); fScreens->look(); fFirst->look(); }
 
 bool System::onStage() const {
   ui::ArrangeScreen* A = app.arrangement();

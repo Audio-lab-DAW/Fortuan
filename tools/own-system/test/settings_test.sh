@@ -28,4 +28,8 @@ printf 'test 1' > "$W/run/pace.d/say"; $S put FANS high; check "$(cat $F/fan1_mi
 : > "$W/run/pace.d/say"; $S put FANS quiet; check "$(cat $F/fan1_min) $(line PACE)" "2000 quiet" "quiet: a cooler processor"
 $S put FANS normal; check "$(line PACE)" "" "and back"
 check "$(grep -c . "$W/data/settings.env")" "$(($(grep -c . "$H/../system/etc/fortuan-system/settings.env") + 1))" "no line is there twice"
+mkdir -p "$W"/data/{wifi,bluetooth/AA,home} "$W/etc/fortuan-system"; cp "$H/../system/etc/fortuan-system/settings.env" "$W/etc/fortuan-system/"; echo x | tee "$W"/data/wifi/n "$W"/data/bluetooth/AA/i > "$W/data/home/song.421"
+$S fresh; $S put TIMEZONE Asia/Tokyo; $S start
+check "$(cmp "$W/data/settings.env" "$W/etc/fortuan-system/settings.env" && ls "$W"/data/wifi "$W"/data/bluetooth | grep -vc ':$\|^$') $(ls "$W/data/home") $(ls "$W/data/fresh" 2>/dev/null)" "0 song.421 " "start fresh: as it came at the next start, songs stay"
+$S put TIMEZONE Asia/Tokyo; $S start; check "$(line TIMEZONE)" Asia/Tokyo "and only once"
 [ $bad = 0 ] && echo "all good"; exit $bad

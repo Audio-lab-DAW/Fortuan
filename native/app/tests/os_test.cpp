@@ -29,6 +29,7 @@
 #include "os/input.h"
 #include "os/radio.h"
 #include "os/screens.h"
+#include "os/first.h"
 #include "os/status.h"
 #include "os/system.h"
 #include "platform/fontmgr.h"
@@ -80,7 +81,7 @@ struct Rig {
   sk_sp<SkSurface> surf;
   double now = 0;
   static constexpr int W = 1280, H = 860;
-  Rig(const std::string& o, const std::string& theme) : out(o), base(fs::absolute(o) / "world"), home(base / "home"), state(base / "run"), media(base / "media"), tools(base / "tools") {
+  Rig(const std::string& o, const std::string& theme, bool first = false) : out(o), base(fs::absolute(o) / "world"), home(base / "home"), state(base / "run"), media(base / "media"), tools(base / "tools") {
     fs::remove_all(base);
     for (const auto& d : {home, state / "drives", media, tools}) fs::create_directories(d);
     setenv("HOME", home.c_str(), 1);
@@ -113,6 +114,20 @@ struct Rig {
     app = std::make_unique<AppCore>(host, 0, false);
     if (!theme.empty()) app->frame().prefs.set("look.theme", frame::Json(theme));
     surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W * 2, H * 2, SkColorSpace::MakeSRGB()));
+    app->frame().prefs.set("os.asked", frame::Json(!first));
+    if (first) {
+      put(state / "disk/data/settings.env", "KEYBOARD=us\nKEYBOARD_VARIANT=\nTIMEZONE=Europe/Brussels\n");
+      put(base / "efi/prev-lang:kbd-7c436110-ab2a-4bbb-a880-fe41995c9f82", std::string("\7\0\0\0fr-CH:18\0", 13));
+      put(base / "gear/input", "N: Name=\"Power Button\"\nH: Handlers=kbd event0 \nB: EV=3\n\n"
+                               "N: Name=\"Apple SPI Keyboard\"\nH: Handlers=sysrq kbd event5 leds \nB: PROP=0\nB: EV=120013\n\n"
+                               "N: Name=\"Apple SPI Touchpad\"\nH: Handlers=mouse0 event6 \nB: PROP=5\nB: EV=b\n\n"
+                               "N: Name=\"Logitech G502\"\nH: Handlers=mouse1 event7 \nB: PROP=0\nB: EV=17\n\n"
+                               "N: Name=\"Logitech G502\"\nH: Handlers=sysrq kbd event8 \nB: PROP=0\nB: EV=100013\n");
+      fs::create_directories(base / "gear/asound/card0/pcm0p"); fs::create_directories(base / "gear/asound/card1/pcm0p"); fs::create_directories(base / "gear/asound/card2/midi0");
+      put(base / "gear/asound/cards", " 0 [PCH            ]: HDA-Intel - HDA Intel PCH\n                      HDA Intel PCH at 0x92f40000 irq 140\n 1 [USB            ]: USB-Audio - Scarlett 2i2 USB\n                      Focusrite Scarlett 2i2 USB at usb\n 2 [Push           ]: USB-Audio - Ableton Push\n");
+      setenv("FORTUAN_OS_EFI", (base / "efi").c_str(), 1);
+      setenv("FORTUAN_OS_GEAR", (base / "gear").c_str(), 1);
+    }
     app->showArrangement(true);
     sys = std::make_unique<os::System>(*app);
     settle(.3);
@@ -457,6 +472,41 @@ void input(const std::string& out, const std::string& theme) {
   for (int i = 0; i < 10; ++i) g.moved(0, 0.5, t += 0.01);
   check(!g.step(t + 0.045, 0.016) && g.next(t + 0.05, 0.016) < 0, "slow scrolling stays where it is");
 }
+// the first start: found, chosen, asked; and starting fresh
+void firstStart(const std::string& out, const std::string& theme) {
+  auto g = [](const char* s) { const os::Guess v = os::guessFrom(s); return v.layout + " " + v.zone; };
+  check(g("fr-BE:6") == "be Europe/Brussels" && g("de:3") == "de:mac Europe/Berlin" && g("en-GB:2") == "gb:mac Europe/London", "the Mac's own keyboard number says letters and place");
+  check(g("en-DE:3") == "de:mac Europe/Berlin" && g("en-US:0") == "us " && g("fr-CA:80") == "ca " && g("nl-BE:1") == "fr:mac Europe/Brussels", "a country with several times is not guessed");
+  check(g("") == " " && g("fr") == " " && g("fr:") == " " && g("xx:99999") == " ", "nothing known: nothing guessed");
+  Rig r(out, theme, true);
+  auto& P = r.app->frame().prefs;
+  auto told = [&] { return got(r.base / "told"); };
+  r.app->arrangement()->livePlay().setOn(true, 0); r.sys->look(); r.settle();
+  check(!r.find("Is this right?", true), "never in Live");
+  r.app->arrangement()->livePlay().setOn(false, 0); r.sys->look(); r.settle();
+  check(r.find("Is this right?", true) && P.text("sys.layout") == "ch:fr_mac" && P.text("sys.zone") == "Europe/Zurich", "the first start asks, with the right ones chosen");
+  check(r.until([&] { return told().find("put KEYBOARD ch:fr_mac") != std::string::npos && told().find("put TIMEZONE Europe/Zurich") != std::string::npos; }, 4), "and they are in use already");
+  check(r.find("Apple SPI Keyboard") && r.find("Apple SPI Touchpad") && r.find("Logitech G502") && r.find("Scarlett 2i2 USB") && r.find("Controller") && r.find("Ableton Push") && !r.find("Power Button"), "it lists what is plugged in");
+  r.png("first-start");
+  P.set("sys.layout", frame::Json("be"));
+  r.settle();
+  check(r.find("Belgian") != nullptr, "another keyboard shows at once");
+  r.press("All right");
+  r.sys->look(); r.settle();
+  check(!r.find("Is this right?", true) && P.flag("os.asked"), "asked once");
+  r.app->frame().cmds.run("sys.fresh");
+  r.settle();
+  r.png("first-fresh");
+  r.press("Cancel");
+  check(told().find("fresh") == std::string::npos && P.text("sys.layout") == "be", "Cancel: nothing happens");
+  setenv("PATH", (r.tools.string() + ":" + std::getenv("PATH")).c_str(), 1);
+  r.tool("systemctl", "echo \"systemctl $@\" >> " + (r.base / "told").string());  // stands in for the real one
+  r.app->frame().cmds.run("sys.fresh");
+  r.settle();
+  r.press("Start fresh");
+  check(r.until([&] { return told().find("systemctl reboot") != std::string::npos; }, 4) && told().find("fresh\n") < told().find("systemctl reboot"), "start fresh: told, then it restarts");
+  check(!P.flag("os.asked") && P.text("sys.layout") == "us" && fs::exists(r.home / "Songs"), "settings as they came, it asks again, songs are there");
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -468,6 +518,7 @@ int main(int argc, char** argv) {
   fs::create_directories(out);
   run(out, theme);
   input(out, theme);
+  firstStart(out, theme);
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   std::fflush(nullptr);
   _exit(gFails ? 1 : 0);

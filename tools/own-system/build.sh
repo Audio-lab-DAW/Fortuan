@@ -26,6 +26,7 @@ gcc -O2 -Wall -Wextra -o "$P/fortuan-pace" "$HERE/programs/fortuan-pace.c" -laso
 gcc -O2 -Wall -Wextra -o "$P/fortuan-shot" "$HERE/programs/fortuan-shot.c" -I/usr/include/cairo -lX11 -lXext -lXfixes -lcairo -l:libx264.a -lm -lpthread -ldl   # x264 built in, as fuse above
 gcc -O2 -Wall -Wextra -o "$P/fortuan-battery" "$HERE/programs/fortuan-battery.c"
 gcc -O2 -Wall -Wextra -o "$P/fortuan-lock" "$HERE/programs/fortuan-lock.c" -I/usr/include/cairo -lX11 -lcairo -lcrypt -lm
+gcc -O2 -Wall -Wextra -o "$P/fortuan-stage" "$HERE/programs/fortuan-stage.c" -I/usr/include/cairo -lX11 -lXrandr -lcairo -lm
 gcc -O2 -Wall -o "$P/fortuan-stagecheck" "$HERE/programs/fortuan-stagecheck.c" -lpthread
 gcc -O2 -Wall -Wextra -Wno-missing-field-initializers -shared -fPIC -DPIC -o "$P/libasound_module_pcm_fortuan.so" "$HERE/programs/fortuan-eq.c" -lasound -lm -lpthread   # the outputs' equalizer, a part of ALSA
 gcc -O2 -Wall -o "$P/fortuan-standin" "$HERE/programs/fortuan-standin.c" -lX11 -lXss -lasound -lm
