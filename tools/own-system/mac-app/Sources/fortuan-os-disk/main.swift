@@ -3,7 +3,8 @@
 //   fortuan-os-disk look                                       the places, as JSON (reads only)
 //   fortuan-os-disk plan KIND TARGET BYTES                     the plan's number (reads only)
 //   fortuan-os-disk beside TARGET BYTES FILES.zip SHA256 PLAN  makes room beside macOS with Apple's diskutil, puts the files in
-//   fortuan-os-disk fill PART FILES.zip SHA256 PLAN            puts the files into room that was made before
+//   fortuan-os-disk fill PART FILES.zip SHA256 PLAN            puts the files into room that was made before; an empty part
+//                                                              FORTUAN made by hand is divided first, with Apple's diskutil
 //   fortuan-os-disk write TARGET IMAGE.img.xz SHA256 PLAN      erases a whole outside disk and writes the image
 //
 // PLAN is a checksum over what the person was shown (DiskPlan's seal). It is made again from the disks as they are at that
@@ -72,6 +73,34 @@ func disks() throws -> (Inventory, only: String?) {
 }
 func number(_ seal: String) -> String { seal.isEmpty ? "" : String(SHA256.hash(data: Data(seal.utf8)).map { String(format: "%02x", $0) }.joined().prefix(24)) }
 
+/// diskutil's exit code and words, also when it fails.
+func run(_ args: [String]) -> (code: Int32, words: String) {
+  let p = Process(), out = Pipe()
+  p.executableURL = URL(fileURLWithPath: "/usr/sbin/diskutil"); p.arguments = args
+  p.environment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "en_US.UTF-8", "LC_ALL": "en_US.UTF-8"]
+  p.standardOutput = out; p.standardError = out; p.standardInput = FileHandle.nullDevice
+  guard (try? p.run()) != nil else { return (-1, "") }
+  let d = out.fileHandleForReading.readDataToEndOfFile(); p.waitUntilExit()
+  return (p.terminationStatus, String(decoding: d, as: UTF8.self))
+}
+/// Only read. nil: macOS does not let it be read; then nothing is known, and an empty part is all that could be lost.
+func firstBlock(_ id: String) -> [UInt8]? {
+  let f = open("/dev/r" + id, O_RDONLY | O_NOFOLLOW)
+  guard f >= 0 else { print("the first block cannot be read: \(errno)"); return nil }
+  defer { close(f) }
+  var b = [UInt8](repeating: 0, count: 4096)
+  return pread(f, &b, 4096, 0) == 4096 ? b : nil
+}
+/// On the disk for sure before the part is divided. A name that is there already goes first: never through a link.
+func keepRecord(_ s: String) -> Bool {
+  unlink(recordFile)
+  let f = open(recordFile, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o644)
+  guard f >= 0 else { return false }
+  defer { close(f) }
+  return s.withCString { write(f, $0, strlen($0)) } == s.utf8.count && fcntl(f, F_FULLFSYNC) != -1
+}
+func forgetRecord() { unlink(recordFile) }
+
 /// The place as it is now, only if it is still what the person saw.
 func confirmed(_ kinds: [Kind], _ target: String, _ size: Int64, _ plan: String) throws -> (Inventory, Place) {
   let (inv, only) = try disks()
@@ -80,6 +109,25 @@ func confirmed(_ kinds: [Kind], _ target: String, _ size: Int64, _ plan: String)
   let now = number(seal(inv, p, size: size))
   guard !now.isEmpty, now == plan else { throw Reason(stringLiteral: "The disk has changed since you chose it. Nothing was changed.") }
   return (inv, p)
+}
+
+/// The three parts are in the list, some without a format: gives those theirs, once nothing can be in them.
+func finished(_ h: Halfway, on disk: String) throws -> (start: Part, own: Part) {
+  // macOS can take a while to show a name: only a part that stays without one has none
+  for _ in 0..<4 { sleep(3); guard halfway(try disks().0) == h else { throw Reason(stringLiteral: "The disk has changed since you chose it. Nothing was changed.") } }
+  let left = finishCommands(h)
+  for l in left { try mustBeBlank(l.part) }  // all of them before the first one is erased
+  say("Finishing the parts", 0.4)
+  for l in left {
+    do { try mustBeBlank(l.part) } catch let r as Reason { throw Reason(stringLiteral: r.text.replacingOccurrences(of: " Nothing was changed.", with: "")) }
+    guard isShut(l.part) else { throw Reason(stringLiteral: "Something in Fortuan's room is open. Close it and try again.") }
+    print(run(l.command).words)
+  }
+  for turn in 0..<5 { if halfway(try disks().0) == nil { break }; sleep(UInt32(turn + 1)) }
+  let now = try disks().0
+  guard halfway(now) == nil, let made = now.disk(disk).flatMap(madeParts) else { throw Reason(stringLiteral: "The parts could not be finished. Restart the Mac and open Fortuan OS again.") }
+  forgetRecord()
+  return made
 }
 
 /// From here on the work goes to its end, also when the app is closed; and the Mac stays awake.
@@ -164,9 +212,82 @@ do {
     _ = try confirmed([.part], a[1], 0, a[4])
     let files = try unpacked(URL(fileURLWithPath: a[2]), sha: a[3]); defer { files.remove() }
     let (inv, p) = try confirmed([.part], a[1], 0, a[4])
-    guard let made = inv.disks.first(where: { $0.parts.contains { $0.id == p.target } }).flatMap(madeParts), made.own.id == p.target else { throw Reason(stringLiteral: "The room is not as it was made. Nothing was changed.") }
+    guard let home = inv.disks.first(where: { $0.parts.contains { $0.id == p.target } }) else { throw Reason(stringLiteral: "The room is not as it was made. Nothing was changed.") }
+    if halfway(inv) == nil {
+      if let made = madeParts(home) { try mustBeWhole(made.start, made.own) }  // macOS can remember names that are no longer on the disk; the record stays then
+      forgetRecord()  // an old one must never speak for a later day
+    }
+    if halfway(inv) == nil, let made = madeParts(home) {
+      guard made.own.id == p.target else { throw Reason(stringLiteral: "The room is not as it was made. Nothing was changed.") }
+      if let b = firstBlock(home.id), !isPlain(b) { throw Reason(stringLiteral: "This disk has a second, older list of parts, as for Windows. Fortuan OS would not start from it. Nothing was changed.") }
+      holdOn()
+      try fill(made.start, own: made.own, with: files)
+      say("DONE", 1)
+      break
+    }
     holdOn()
-    try fill(made.start, own: made.own, with: files)
+    // dividing was cut off once: the parts are there, some without a format
+    if let h = halfway(inv) {
+      guard h.whole, h.parts[0].id == p.target else { throw Reason(stringLiteral: "The room is not as it was made. Nothing was changed.") }
+      if let b = firstBlock(home.id), !isPlain(b) { throw Reason(stringLiteral: "This disk has a second, older list of parts, as for Windows. Fortuan OS would not start from it. Nothing was changed.") }
+      let made = try finished(h, on: home.id)
+      try fill(made.start, own: made.own, with: files)
+      say("DONE", 1)
+      break
+    }
+    // a part made by hand: it is erased when it is divided, so it is proven empty, and shut until then
+    guard let own = home.parts.first(where: { $0.id == p.target }) else { throw Reason(stringLiteral: "The room is not as it was made. Nothing was changed.") }
+    if let b = firstBlock(home.id), !isPlain(b) { throw Reason(stringLiteral: "This disk has a second, older list of parts, as for Windows. Fortuan OS would not start from it. Nothing was changed.") }
+    say("Looking whether the part is empty", 0.3)
+    var ready: (Inventory, Place, [String])?
+    for _ in 0..<3 where ready == nil {
+      try mustBeEmpty(own)
+      let (i, q) = try confirmed([.part], a[1], 0, a[4])
+      let c = try splitCommand(i, q)
+      if isShut(own) { ready = (i, q, c) }  // else somebody opened it meanwhile: look again
+    }
+    guard let (before, now, command) = ready else { throw Reason(stringLiteral: "Something keeps opening the part FORTUAN. Close it and try again. Nothing was changed.") }
+    guard keepRecord(recordText(home, own: own)) else { throw Reason(stringLiteral: "Install the Fortuan OS app again. Nothing was changed.") }
+    do { try mustBeEmpty(own) } catch { forgetRecord(); throw error }  // once more, right before: somebody may have been in it meanwhile
+    say("Dividing the part FORTUAN", 0.4)
+    let (code, words) = run(command)
+    print(words); print("diskutil ended with \(code)")
+    say("Looking again", 0.6)
+    // read again, whatever diskutil said: it has said "finished" when it was not
+    var after: Inventory?, bad: [String] = []
+    for turn in 0..<10 {
+      if turn > 0 { sleep(3) }
+      after = (try? disks())?.0
+      bad = after.map { splitProblems(before: before, after: $0, now) } ?? []
+      // an error code with the disk as it was: nothing more will come. In every other case macOS may still be busy with the parts
+      if let a = after, bad.isEmpty || (code != 0 && turn >= 2 && a.disk(home.id)?.parts == home.parts) { break }
+    }
+    guard let after = after else { throw Reason(stringLiteral: "The part was divided, but macOS does not show its disks now. Restart the Mac and open Fortuan OS again.") }
+    if !bad.isEmpty {
+      print("as macOS shows it: \(after.disk(home.id)?.parts ?? [])")
+      let why = words.split(separator: "\n").last(where: { $0.contains("rror") }).map(String.init) ?? ""
+      if after.disk(home.id)?.parts == home.parts { forgetRecord(); throw Reason(stringLiteral: "macOS could not divide the part. The disk is as it was. \(why)") }
+      let there = after.disk(home.id)?.parts ?? []
+      let box = { (i: Inventory) in i.containers.first { $0.id == i.bootContainer } }
+      let same = home.parts.allSatisfy { $0 == own || there.contains($0) } && box(before) != nil && box(after)?.size == box(before)?.size && box(after)?.stores == box(before)?.stores
+      // divided, but a part did not get its format (something had it open): the same as after a power cut
+      if same, halfway(after)?.whole == true {
+        say("Waiting for macOS", 0.6); sleep(20)
+        do {
+          let now = try disks().0, h = halfway(now)
+          guard let made = try h.map({ try finished($0, on: home.id) }) ?? now.disk(home.id).flatMap(madeParts) else { throw Reason("The new parts are not as planned.") }
+          forgetRecord()
+          try fill(made.start, own: made.own, with: files)
+        } catch { throw Reason(stringLiteral: "The room is there, but not finished yet: \(((error as? Reason)?.text ?? error.localizedDescription).replacingOccurrences(of: " Nothing was changed.", with: "")) Choose Room for Fortuan to go on.") }
+        say("DONE", 1)
+        break
+      }
+      throw Reason(stringLiteral: "Not as planned: " + bad.joined(separator: " ") + " \(why)" + (same ? " macOS's own part is as it was." : "") + " Take a picture of this, then press Choose Again.")
+    }
+    forgetRecord()
+    if let b = firstBlock(home.id), !isPlain(b) { throw Reason(stringLiteral: "The parts are made, but macOS also wrote an older list of parts, and Fortuan OS would not start. Send a picture of this.") }
+    guard let made = after.disk(home.id).flatMap(madeParts) else { throw Reason(stringLiteral: "The new parts are not as planned.") }
+    do { try fill(made.start, own: made.own, with: files) } catch { throw Reason(stringLiteral: "The room is there, but putting the files in did not finish: \((error as? Reason)?.text ?? error.localizedDescription) Choose Room for Fortuan to go on.") }
     say("DONE", 1)
 
   case "remove" where a.count == 3:
@@ -229,7 +350,7 @@ do {
       }
     } catch {
       if !began { for one in shown { _ = did("/usr/sbin/diskutil", ["mount", one.id]) } }  // back in the Finder
-      let why = (error as? Reason)?.text ?? error.localizedDescription
+      let why = ((error as? Reason)?.text ?? error.localizedDescription).replacingOccurrences(of: " Nothing was changed.", with: "")
       let mac = words.split(separator: "\n").last(where: { $0.contains("rror") }).map { " " + $0 } ?? ""
       throw Reason(stringLiteral: why + mac + (began ? " Press Choose Again to go on from here." : " Nothing was removed."))
     }

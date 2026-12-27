@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [package, room, back, stick, beside]   # room and back: removing Fortuan OS
+        part: [given, later, more, cut 0 0.7, cut 2 5, package, room, back, stick, beside]   # the first five: a part FORTUAN made by hand; room and back: removing Fortuan OS
     defaults:
       run:
         working-directory: tools/own-system/mac-app
@@ -39,8 +39,8 @@ jobs:
       - name: On disk images
         if: ${{ matrix.part != 'package' }}
         env:
-          ONLY: ${{ matrix.part }}
-        run: test/disk_images.sh
+          PART: ${{ matrix.part }}
+        run: read -r ONLY CUTS <<<"$PART"; export ONLY CUTS; test/disk_images.sh
 
   mac:   # the package people get, once every trial passed
     needs: trial

@@ -84,8 +84,9 @@ public func places(_ inv: Inventory, only: String? = nil, downloaded: Bool = fal
     beside.limit = max(0, give / gigabyte * gigabyte)
     beside.most = max(0, beside.limit - onTheWay)
     beside.note = "New part, up to \(gb(beside.most))"
-    let ours = d.parts.filter(isFortuan)
-    if d.parts.contains(where: { isWindows($0) && $0.name.isEmpty }) { beside.no = "There is a part without a name on this disk. Look at it in Disk Utility." }
+    let ours = d.parts.filter(isFortuan), half = halfway(inv)
+    if let h = half { beside.no = h.whole ? "Fortuan has its room already." : h.old ? "macOS cannot open the part FORTUAN now. Restart the Mac. If that does not help and nothing in it is needed, erase it in Disk Utility: name FORTUAN, format MS-DOS (FAT)." : "The room for Fortuan is not whole. " + giveBack(h.parts, part) }
+    else if d.parts.contains(where: { isWindows($0) && $0.name.isEmpty }) { beside.no = "There is a part without a name on this disk. Look at it in Disk Utility." }
     else if d.parts.contains(where: isWindows) { beside.no = "Windows is on this disk (Boot Camp)." }
     else if !ours.isEmpty { beside.no = madeParts(d) != nil || ours.contains(where: { $0.name.uppercased() == partName }) ? "Fortuan has its room already." : "The room for Fortuan is not whole. " + giveBack(ours, part) }
     else if d.parts.last(where: { $0.content == "Apple_APFS" })?.id != part.id { beside.no = "This disk is divided in a way the app does not know." }
@@ -96,7 +97,8 @@ public func places(_ inv: Inventory, only: String? = nil, downloaded: Bool = fal
 
     // 2. room that was made before. Only the files for the start are missing, or put there once more; without the small part
     // it is shown, not chosen: Fortuan OS moves in by itself, from a stick
-    for p in ours where p.name.uppercased() == partName {
+    if let h = half, h.whole { out.append(Place(kind: .part, target: h.parts[0].id, name: "Room for Fortuan", note: "Not finished, \(gb(h.parts.reduce(0) { $0 + $1.size })). Fortuan OS goes in now", no: insideChecks(inv).first)) }
+    for p in ours where half == nil && p.name.uppercased() == partName {
       var it = Place(kind: .part, target: p.id, name: p.name, note: "Part for Fortuan, \(gb(p.size))", no: nil)
       if let made = madeParts(d), made.own.id == p.id {
         it.name = "Room for Fortuan"; it.note = "Made before, \(gb(p.size)). Fortuan OS goes in now"
@@ -105,7 +107,12 @@ public func places(_ inv: Inventory, only: String? = nil, downloaded: Bool = fal
       else if ours.count > 1 { it.no = "Fortuan is on this disk already." }
       else if p.content != "Microsoft Basic Data" { it.no = "This part has another format." }
       else if p.size < leastPart { it.no = "Too small: \(gb(leastPart)) at least." }
-      else { it.no = "Ready. Make a stick: Fortuan OS moves in from it." }
+      else if p.size < leastRoom { it.no = "Too small: \(gb(leastRoom)) at least." }
+      else if d.parts.contains(where: isWindows) { it.no = "Windows is on this disk (Boot Camp)." }
+      else if d.parts.last?.id != p.id { it.no = "There is another part behind it. Use Disk Utility." }
+      else if p.uuid.isEmpty { it.no = "macOS does not know this part well enough. Use Disk Utility." }
+      // made by hand in Disk Utility: it is split where it lies, macOS's part is not touched. Only when it is empty (fill looks)
+      else { it.name = "The part FORTUAN"; it.note = "On this disk already, \(gb(p.size)). It has to be empty"; it.no = insideChecks(inv).first }
       out.append(it)
     }
   }
@@ -243,6 +250,84 @@ public func besideProblems(before: Inventory, after: Inventory, _ p: Place, size
   else if zip(new, want).contains(where: { abs($0.size - $1.size) > gigabyte }) { bad.append("The new parts have another size than planned.") }
   if after.bootContainer != before.bootContainer || !Set(box.volumes.map { $0.id }).isSubset(of: after.containers.first(where: { $0.id == box.id })?.volumes.map { $0.id } ?? []) { bad.append("macOS's volumes are not all there.") }
   return bad
+}
+
+/// A part FORTUAN that somebody made by hand: Apple's own call that divides this one part into the same parts that `beside`
+/// makes. It is given nothing but that part's name, so macOS's part and the start part cannot be meant.
+public func splitCommand(_ inv: Inventory, _ p: Place) throws -> [String] {
+  guard p.kind == .part, p.no == nil, case .success(let (d, _, mac)) = insideDisk(inv), let own = d.parts.first(where: { $0.id == p.target }), own.id != mac.id, d.parts.last == own,
+        own.name.uppercased() == partName, own.content == "Microsoft Basic Data", !own.uuid.isEmpty, own.size >= leastRoom, d.parts.filter(isFortuan) == [own] else { throw Reason(stringLiteral: p.no ?? "This part cannot be used.") }
+  let new = newParts(own.size)
+  return ["splitPartition", own.id, "\(new.count)"] + new.enumerated().flatMap { [$0.element.format, $0.element.name, $0.offset == new.count - 1 ? "R" : "\($0.element.size / 4096 * 4096)b"] }
+}
+/// After it: the part is gone, the new ones are there, and every other part and every volume of macOS is exactly as before.
+public func splitProblems(before: Inventory, after: Inventory, _ p: Place) -> [String] {
+  guard case .success(let (a, box, _)) = insideDisk(before), let own = a.parts.first(where: { $0.id == p.target }), let b = after.disk(a.id), b.plugged == a.plugged, b.size == a.size else { return ["The disk was not found again."] }
+  var bad: [String] = []
+  for old in a.parts where old != own && !b.parts.contains(old) { bad.append("\(old.name.isEmpty ? old.content : old.name) has changed.") }
+  // the first new part may keep the number of the one that was divided; what tells them apart is their size and name
+  let rest = a.parts.filter { $0 != own }, new = b.parts.filter { n in !rest.contains { $0.uuid == n.uuid } }, want = newParts(own.size)
+  if b.parts.contains(own) || new.count != want.count || new.dropFirst().contains(where: { $0.uuid == own.uuid }) || Set(new.map { $0.uuid }).count != new.count { bad.append("The part was not divided.") }
+  if new.map({ $0.name.uppercased() }) != want.map({ $0.name }) || new.contains(where: { $0.content != "Microsoft Basic Data" || $0.uuid.isEmpty }) { bad.append("The new parts are not as planned.") }
+  else if zip(new, want).contains(where: { abs($0.size - $1.size) > gigabyte }) { bad.append("The new parts have another size than planned.") }
+  if after.bootContainer != before.bootContainer { bad.append("macOS is not where it was.") }
+  if let now = after.containers.first(where: { $0.id == box.id }), now.stores == box.stores, now.size == box.size, Set(box.volumes.map { $0.id }).isSubset(of: now.volumes.map { $0.id }) {} else { bad.append("macOS's volumes are not all there.") }
+  return bad
+}
+
+/// Dividing was cut off (the power failed). Right before it, `fill` wrote down Fortuan's part and all others: whatever lies on the
+/// disk beside those others now is what became of that part. It was empty then; whether it still is, `fill` has to look at again.
+/// `whole`: the three new parts are all in the list and some only lack their format, so the app can go on by itself.
+public struct Halfway: Equatable { public var parts: [Part]; public var whole: Bool; public var old: Bool }  // old: it was never divided
+public func recordText(_ d: Disk, own: Part) -> String {
+  (["disk \(d.size) \(own.uuid) \(own.size)"] + d.parts.filter { $0 != own }.map { "part \($0.id) \($0.uuid) \($0.size)" }).joined(separator: "\n") + "\nend\n"
+}
+public func halfway(_ inv: Inventory) -> Halfway? {
+  let lines = inv.record.split(separator: "\n").map { $0.split(separator: " ").map(String.init) }
+  guard case .success(let (d, _, mac)) = insideDisk(inv), lines.count >= 4, lines.last == ["end"], let head = lines.first, head.count == 4, head[0] == "disk", Int64(head[1]) == d.size, let size = Int64(head[3]) else { return nil }
+  let others = lines.dropFirst().dropLast()
+  var known: [Part] = []
+  for o in others {
+    guard o.count == 4, o[0] == "part", let p = d.parts.first(where: { $0.id == o[1] && $0.uuid == o[2] && String($0.size) == o[3] }) else { return nil }
+    known.append(p)
+  }
+  let left = d.parts.filter { !known.contains($0) }
+  let want = newParts(size)
+  // the first one begins where the old part began, so macOS can still read the old name there
+  func oldName(_ p: Part) -> Bool { left.count == want.count && p == left[0] && p.name.uppercased() == partName && abs(p.size - startSize) < gigabyte }
+  // a name of its own on every part: nothing is unfinished, and it may be somebody's by now
+  guard known.contains(mac), !left.isEmpty, left.contains(where: { $0.name.isEmpty || oldName($0) }), left.allSatisfy({ $0.content == "Microsoft Basic Data" && !$0.uuid.isEmpty }), left.reduce(0, { $0 + $1.size }) <= size else { return nil }
+  let whole = left.count == want.count && zip(left, want).allSatisfy { ($0.name.isEmpty || $0.name.uppercased() == $1.name) && abs($0.size - $1.size) < gigabyte || oldName($0) }
+  return Halfway(parts: left, whole: whole, old: left.count == 1 && left[0].uuid == head[2] && left[0].size == size)
+}
+/// Apple's own calls that give the parts without a format theirs. A part that has its name already is never erased.
+public func finishCommands(_ h: Halfway) -> [(part: Part, command: [String])] {
+  guard h.whole else { return [] }
+  let want = [("FAT32", startName), ("FAT32", partName), ("ExFAT", swapName)]
+  return zip(h.parts, want).filter { $0.name.uppercased() != $1.1 }.map { ($0, ["eraseVolume", $1.0, $1.1, $0.id]) }
+}
+
+/// What the first 4096 bytes of a part say about it. `rest`: the beginning of the old, larger part, which no longer fits.
+public enum Begins { case nothing, rest, format }
+public func begins(_ b: [UInt8], size: Int64) -> Begins {
+  guard b.count >= 4096 else { return .format }  // not known counts as something
+  func text(_ at: Int, _ s: String) -> Bool { Array(b[at..<at + s.utf8.count]) == Array(s.utf8) }
+  func number(_ at: Int, _ n: Int) -> Int64 { (0..<n).reduce(0) { $0 | Int64(b[at + $1]) << (8 * Int64($1)) } }
+  if text(3, "EXFAT   ") { let shift = b[108]; return shift <= 12 && number(72, 6) << Int64(shift) > size ? .rest : .format }
+  if b[510] == 0x55 && b[511] == 0xaa {
+    if text(82, "FAT32") { return number(11, 2) * number(32, 4) > size ? .rest : .format }
+    return .format
+  }
+  if text(3, "NTFS") || text(32, "NXSB") || text(1024, "H+") || text(1024, "HX") || (b[1080] == 0x53 && b[1081] == 0xef) { return .format }
+  return .nothing
+}
+
+/// Does the first block (4 entries of an older list of parts, for Windows) name nothing but "this disk has a newer list"?
+/// The system's installer refuses any other disk.
+public func isPlain(_ block: [UInt8]) -> Bool {
+  guard block.count >= 512 else { return false }
+  let kinds: [UInt8] = [block[450], block[466], block[482], block[498]]
+  return kinds.filter { $0 != 0 } == [0xee]
 }
 
 /// The two parts that `beside` made, both still as macOS made them. Fortuan OS changes their kind when it moves in, so a disk

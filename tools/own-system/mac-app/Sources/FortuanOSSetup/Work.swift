@@ -126,12 +126,16 @@ final class Work: NSObject, ObservableObject, URLSessionDownloadDelegate {
       ("3-where", set(.place) { w.choose(w.places[0]) }), ("4-room", set(.room) { w.size = 64 }), ("5-ready", set(.ready)),
       ("6-erase", set(.ready) { w.choose(w.places[1]) }), ("7-work", set(.work) { w.step = "Writing Fortuan OS"; w.part = 0.55 }),
       ("8-stopped", set(.work) { w.failed = "The stick gave back something else than was written. It is probably worn out. Take another one." }), ("9-done", set(.done)), ("10-done-beside", set(.done) { w.choose(w.places[0]) }),
-      ("11-where-again", set(.place) {
+      ("11-where-given", set(.place) {
+        var j = i; j.disks[0].parts[1].size = 399 * gigabyte; j.disks[0].parts.append(Part(id: "disk0s3", content: "Microsoft Basic Data", name: "FORTUAN", size: 100 * gigabyte, uuid: "F"))
+        w.inventory = j; w.places = DiskPlan.places(j); w.choose(w.places[1])
+      }), ("12-ready-given", set(.ready)),
+      ("13-where-again", set(.place) {
         var j = i; j.disks[0].parts[1].size = 435 * gigabyte
         j.disks[0].parts += [Part(id: "disk0s3", content: "EFI", name: "FORTUANMAC", size: 2 * gigabyte, uuid: "S", label: "FORTUAN-START"),
           Part(id: "disk0s4", content: "Linux Filesystem", name: "", size: 54 * gigabyte, uuid: "F", label: "Fortuan"), Part(id: "disk0s5", content: "Microsoft Basic Data", name: "FORTUANSWAP", size: 8 * gigabyte, uuid: "W")]
         w.inventory = j; w.places = DiskPlan.places(j); w.choose(w.places.last!)
-      }), ("12-remove", set(.ready)), ("13-removed", set(.done)),
+      }), ("14-remove", set(.ready)), ("15-removed", set(.done)),
     ]
   }
   #endif

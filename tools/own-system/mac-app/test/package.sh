@@ -17,5 +17,5 @@ for f in "$O"/s/*.png; do
   sips -Z 900 -s format jpeg -s formatOptions 60 "$f" --out "${f%.png}.jpg" >/dev/null
   echo "PICTURE $(basename "$f" .png)"; base64 -b 180 -i "${f%.png}.jpg"; echo "END"
 done
-[ "$(ls "$O"/s/*.png | wc -l)" -eq 13 ] && ok "thirteen pages" || no "thirteen pages"
+[ "$(ls "$O"/s/*.png | wc -l)" -eq 15 ] && ok "fifteen pages" || no "fifteen pages"
 echo "$FAILS failed"; [ $FAILS = 0 ]
