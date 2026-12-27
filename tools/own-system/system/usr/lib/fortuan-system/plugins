@@ -223,7 +223,7 @@ def bring_windows(p): bring(p, WINDOWS + '/plug-ins'); sync_windows()
 
 def windows(on):
     if on == 'off':   # the plug-ins stay, only nothing shows them any more
-        for x in (WINDOWS + '/on', PLACE + '/yabridge'):
+        for x in (WINDOWS + '/on', HOME + '/.vst3/yabridge', HOME + '/.clap/yabridge'):
             if os.path.isdir(x) and not os.path.islink(x): shutil.rmtree(x)
             elif os.path.lexists(x): os.remove(x)
         return [], ''
