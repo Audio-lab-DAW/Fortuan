@@ -833,7 +833,7 @@ On which side of the tracks it stands: "The Map on any side".
 ### The view box (Ilja, 26 and 27 Dec 2026)
 
 - The box in the song's picture shows what the arrangement shows (`ArrOverview`, map_box.cpp). All four sides are the same hairline on whole
-  pixels, a little see-through at rest; the side a press would take is 2 points in the accent colour. Outside it the song is 31 % darker
+  pixels, a little see-through at rest; the side a press would take is 2 points in the accent colour. Outside it the song is 20 % darker
   (`kOutsideDark`), inside it 11 % lighter (`kInsideLift`).
 - Its corners take two sides at once: the time as a drag of the left or right side does (`dragTime`), the tracks as one of the upper or lower
   side does (`dragTracks`), and the opposite corner stays where it is. The mark, two arms of 8 points (`kCornerArm`), is there only while a
