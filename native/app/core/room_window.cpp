@@ -360,7 +360,7 @@ class MicTable : public ui::View {
   void paint(SkCanvas* c, const ui::Ctx& x) override {
     const ui::Theme& t = x.th;
     const SkRect b = bounds();
-    const float cols[4] = {b.left() + 6, b.left() + 196, b.left() + 272, b.left() + 500};
+    const float cols[4] = {b.left() + 6, b.left() + 226, b.left() + 306, b.left() + 590};
     const char* heads[4] = {"Type", "Rating", "What it is like", "What Fortuan does"};
     for (int k = 0; k < 4; ++k) textAt(c, x, heads[k], cols[k], b.top() + 14, 11, t.mut);
     const std::string now = fR.place() ? fR.place()->mic : "omni";
@@ -369,7 +369,9 @@ class MicTable : public ui::View {
       const float top = b.top() + kHead + kRow * (float)i;
       c->drawRect(SkRect::MakeXYWH(b.left(), top, b.width(), 1), fillP(t.line));
       if ((int)i == fHot) c->drawRect(SkRect::MakeXYWH(b.left(), top + 1, b.width(), kRow - 1), fillP(withAlpha(t.ink, 0.05f)));
-      textAt(c, x, m.name, cols[0], top + 19, 12.5f, now == m.id ? t.accent : t.ink);
+      const SkColor ink = now == m.id ? t.accent : t.ink;
+      ui::drawGlyph(c, ui::glyphNamed(std::string("mic.") + m.id), {cols[0] + 10, top + 15}, ink, 18);
+      textAt(c, x, m.name, cols[0] + 30, top + 19, 12.5f, ink);
       stars(c, cols[1], top + 15, m.stars, t.warn, withAlpha(t.lab, 0.3f));
       textAt(c, x, m.like, cols[2], top + 19, 12, t.lab);
       textAt(c, x, micDoes(m), cols[3], top + 19, 12, t.lab);
@@ -382,18 +384,6 @@ class MicTable : public ui::View {
   RoomFix& fR;
   int fHot = -1;
 };
-class MicSheet : public rest::Sheet {
- public:
-  explicit MicSheet(AppCore& a) : Sheet("Which microphone?", 790) {
-    body->gap(8);
-    body->add<ui::Label>("Any works: Fortuan adapts to its kind. Best is a measurement microphone with its calibration file. A phone or a clip-on is good enough. Laptop or headset only allow a rough correction.", 2, ui::Label::Lab)->lines(3);
-    auto* tab = body->add<MicTable>(a.room());
-    tab->onPick = [this] { close(); };
-    body->add<ui::Label>("Click a row to use that kind. Ranges are typical for each kind, not measured on yours. Always turn off noise reduction, voice isolation and direct monitoring.", 1, ui::Label::Mut)->lines(2);
-    note->setHidden(true);
-  }
-};
-
 class RoomSheet : public rest::Sheet {
  public:
   explicit RoomSheet(AppCore& a) : Sheet("Room correction", kW), fA(a), fR(a.room()) {
@@ -403,9 +393,9 @@ class RoomSheet : public rest::Sheet {
     ui::View* top = row(body);
     fInput = drop(top, "Input", [this] { inputs(); });
     fLevel = top->add<LevelView>(fR);
-    fMic = drop(top, "Microphone type", [this] { mics(); });
+    fMic = drop(top, "Microphone type", [this] { mics(); }, "mic.omni");
     fStars = top->add<StarsView>();
-    fHelp = top->add<ui::FaceButton>(ui::FaceButton::Key, "help", "", [this] { help(); }, 0, "Which microphone");
+    fHelp = top->add<ui::FaceButton>(ui::FaceButton::Key, "", "?", [this] { help(); }, 0, "Which microphone");
     fHelp->tip = "Which microphone works best";
     top->add<ui::View>()->grow();
     fSpeakers = drop(top, "Speakers", [this] { speakers(); });
@@ -413,7 +403,13 @@ class RoomSheet : public rest::Sheet {
     fKind = drop(top, "Room", [this] { kinds(); });
     fWho = drop(top, "Who should hear it best", [this] { whos(); });
     fName = drop(top, "Another place, its name", [this] { places(); });
-    ui::View* page = body->add<ui::View>();
+    fTable = body->add<ui::View>();  // behind the question mark, in the place of the room and the curve
+    fTable->gap(8);
+    fTable->add<ui::Label>("Any works: Fortuan adapts to its kind. Best is a measurement microphone with its calibration file. A phone or a clip-on is good enough. Laptop or headset only allow a rough correction.", 2, ui::Label::Lab)->lines(3);
+    fTable->add<MicTable>(fR)->onPick = [this] { help(); };
+    fTable->add<ui::Label>("Click a row to use that kind. Ranges are typical for each kind, not measured on yours. Always turn off noise reduction, voice isolation and direct monitoring.", 1, ui::Label::Mut)->lines(2);
+    fTable->setHidden(true);
+    ui::View* page = fPage = body->add<ui::View>();
     page->row().gap(12);
     ui::View* left = page->add<ui::View>();
     left->grow(1.12f).shrink(1).gap(10);
@@ -447,7 +443,7 @@ class RoomSheet : public rest::Sheet {
     fTiming = end->add<ui::Toggle>(false, [this](bool on) { fR.setTiming(on); });
     fTiming->tip = "Lines up bass and middle in time. Sound comes 25 ms later";
     end->add<ui::Label>("Timing", 2, ui::Label::Lab);
-    ui::View* foot = row(body);
+    ui::View* foot = fFootRow = row(body);
     fResetAll = foot->add<ui::FaceButton>(ui::FaceButton::Key, "", "Reset all", [this] { fR.resetAll(); fRoom->chosen = 0; sync(); });
     fFoot = foot->add<ui::Label>("", 2, ui::Label::Lab);
     fFoot->oneLine().grow().shrink(1);
@@ -463,7 +459,6 @@ class RoomSheet : public rest::Sheet {
     sync();
   }
   ~RoomSheet() override {
-    if (rest::Sheet* s = rest::findSheet("room microphones")) s->close();
     if (RoomFix* r = fA.roomIf()) { r->onChanged = r->onLive = nullptr; r->stop(); r->listen(false); r->preview(false); r->compare(false); }
   }
   void sync() {
@@ -476,6 +471,7 @@ class RoomSheet : public rest::Sheet {
     const MicSay& mic = micSay(p ? p->mic : "omni");
     fInput->setText(inputName());
     fMic->setText(p && !p->micName.empty() ? cut(p->micName) : mic.name);
+    fMic->setPic(std::string("mic.") + mic.id);
     fStars->n = p && !p->micName.empty() ? 5 : mic.stars;
     fSpeakers->setText(p && p->speakers == 1 ? "1 small speaker" : "2 speakers");
     fGroup->setText(kGroups[k.group]);
@@ -575,13 +571,14 @@ class RoomSheet : public rest::Sheet {
     sync();
   }
   void help() {
-    if (rest::Sheet* s = rest::findSheet("room microphones")) { s->close(); return; }
-    rest::Sheet* s = rest::openSheet(fA, "room microphones", std::make_unique<MicSheet>(fA));
-    const SkRect r = fHelp->winRect();
-    fA.ui().placeLayer(s, {r.left() - 120, r.bottom() + 6});
+    const bool show = fTable->hidden();
+    fTable->setHidden(!show);
+    fPage->setHidden(show);
+    fFootRow->setHidden(show);
+    body->relayout();
   }
-  ui::FaceButton* drop(ui::View* in, const char* tip, std::function<void()> f) {
-    auto* b = in->add<ui::FaceButton>(ui::FaceButton::Drop, "", "", std::move(f));
+  ui::FaceButton* drop(ui::View* in, const char* tip, std::function<void()> f, const char* pic = "") {
+    auto* b = in->add<ui::FaceButton>(ui::FaceButton::Drop, pic, "-", std::move(f));  // sync() writes its words; without any it would have no room for them
     b->tip = tip;
     return b;
   }
@@ -620,6 +617,7 @@ class RoomSheet : public rest::Sheet {
     for (const MicSay& m : micSays()) {
       ui::MenuItem it = item(m.name, fR.place()->mic == m.id && fR.place()->micName.empty(), [this, id = std::string(m.id)] { fR.setMic(id); });
       it.tip = std::string(m.like) + ". " + micDoes(m);
+      it.icon = [id = std::string("mic.") + m.id](SkCanvas* c, SkPoint at, SkColor ink) { ui::drawGlyph(c, ui::glyphNamed(id), at, ink); };
       it.sideW = kStarsW;
       it.side = [n = m.stars](SkCanvas* c, const ui::Ctx& x, const SkRect& r, bool lit) { stars(c, r.left(), r.centerY(), n, lit ? x.th.onAccent : x.th.warn, withAlpha(lit ? x.th.onAccent : x.th.lab, 0.3f)); };
       v.push_back(std::move(it));
@@ -715,6 +713,7 @@ class RoomSheet : public rest::Sheet {
   RoomView* fRoom = nullptr;
   CurveView* fCurve = nullptr;
   GuideView* fGuide = nullptr;
+  ui::View *fTable = nullptr, *fPage = nullptr, *fFootRow = nullptr;
   LevelView* fLevel = nullptr;
   StarsView* fStars = nullptr;
   ui::Label *fSay = nullptr, *fBig = nullptr, *fFoot = nullptr;

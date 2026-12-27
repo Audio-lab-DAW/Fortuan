@@ -155,9 +155,9 @@ int main(int argc, char** argv) {
     a.click(mid(a.find("Which microphone")->winRect()));
     check(a.find("microphone kinds") != nullptr, "the question mark shows the kinds of microphone");
     a.png("room-1b-microphones.png");
-    a.run("room.correct");
-    check(!a.find("microphone kinds") && !a.find("room from above"), "they close with the window");
-    a.run("room.correct");
+    check(!a.find("room from above"), "in the place of the room");
+    a.click(mid(a.find("Which microphone")->winRect()));
+    check(!a.find("microphone kinds") && a.find("room from above"), "and the room is back");
     if (engine) {
       a.until([&] { return a.app->sound()->volume().name != "No output found"; }, 3);
       r.level = -32;

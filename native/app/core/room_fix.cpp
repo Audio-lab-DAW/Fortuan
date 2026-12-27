@@ -133,7 +133,8 @@ void RoomFix::load() {
         }
       if (old) p.speakers = 1;
       refit(p);
-      if (old && p.fit.ok) p.applied = line(p), p.loud = p.fit.loud * p.amount;
+      // the kept curves are rounded, so their fit differs in the last digits: what was applied and unchanged still is
+      if ((old || yes(q, "same")) && p.fit.ok) p.applied = line(p), p.loud = p.fit.loud * p.amount;
       fPlaces.push_back(std::move(p));
     }
   fNow = std::min((int)fPlaces.size() - 1, std::max(0, (int)j.getNum("now")));
@@ -154,7 +155,7 @@ void RoomFix::save() const {
     }
     q.set("name", p.name).set("output", p.output).set("kind", p.kind).set("who", p.who).set("count", p.count).set("speakers", p.speakers);
     q.set("target", p.target).set("amount", p.amount).set("timing", p.timing).set("mic", p.mic).set("micName", p.micName).set("micCurve", std::move(M));
-    q.set("applied", p.applied).set("loud", p.loud).set("spots", std::move(S));
+    q.set("applied", p.applied).set("same", !p.applied.empty() && line(p) == p.applied).set("loud", p.loud).set("spots", std::move(S));
     L.push(std::move(q));
   }
   j.set("now", std::max(0, fNow)).set("places", std::move(L));

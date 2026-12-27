@@ -85,6 +85,16 @@ const Pic kPics[] = {
     {"preview", Family::View, "M2.5 3H13.5V13H2.5ZM9 3V13M10.8 5.6H11.8M10.8 7.8H11.8"},
     {"sort", Family::Plain, "M4.8 3V13M2.6 10.8L4.8 13L7 10.8M9 4H13.6M9 8H12.4M9 12H11.2"},
     {"wand", Family::Add, "M3 13L10 6M11.5 2.5V4.5M10.5 3.5H12.5M13 7V8.6M12.2 7.8H13.8M7 2.8V4M6.4 3.4H7.6"},
+    // kinds of microphone (Ilja, 27 Dec 2026: "icons for each microphone"), used by room correction
+    {"mic.measure", Family::Sound, "M8 1.67v4.33M7.2 6h1.6l1.2 2.33v5a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1v-5zM6 11.67h4"},
+    {"mic.omni", Family::Sound, "M5.67 1.67h4.67v12.67h-4.67zM5.67 5.33h4.67M5.67 2.87h4.67M5.67 4.13h4.67"},
+    {"mic.lavalier", Family::Sound, "M6 5.67v-1.67a2 2 0 0 1 4 0v1.67zM8 5.67v2M4.33 7.67h7.33v2.33h-7.33zM9.67 7.67v2.33M6.67 10v1.33c0 2.33 2.67 3 5.67 3"},
+    {"mic.phone", Family::Sound, "M6 1.67h4a1.33 1.33 0 0 1 1.33 1.33v10a1.33 1.33 0 0 1 -1.33 1.33h-4a1.33 1.33 0 0 1 -1.33 -1.33v-10a1.33 1.33 0 0 1 1.33 -1.33zM7.13 12.47h1.73"},
+    {"mic.studio", Family::Sound, "M5.67 4.33a2.33 2.33 0 0 1 4.67 0v3.33h-4.67zM5.67 5.67h4.67M8 2v5.67M5.67 7.67l0.47 4h3.73l0.47 -4M3.33 6v3.67a4.67 3.67 0 0 0 9.33 0v-3.67M8 13.33v1.33"},
+    {"mic.stage", Family::Sound, "M8.8 4a2.8 2.8 0 1 1 3.2 3.2M8.8 4l3.2 3.2M8.2 4.6l3.2 3.2M8.2 4.6l-6 7.67 1.53 1.53 7.67 -6"},
+    {"mic.shotgun", Family::Sound, "M1.67 4.67h12.67v3h-12.67zM4.67 4.67v3M6.67 6.17h1.33M9.33 6.17h1.33M12 6.17h0.67M5.67 7.67l1 2.67h2l1 -2.67M7.67 10.33v3.67M6 14h3.33"},
+    {"mic.computer", Family::Sound, "M3.67 3.33h8.67a0.67 0.67 0 0 1 0.67 0.67v6.67h-10v-6.67a0.67 0.67 0 0 1 0.67 -0.67zM1.67 10.67h12.67v1a1 1 0 0 1 -1 1h-10.67a1 1 0 0 1 -1 -1z"},
+    {"mic.headset", Family::Sound, "M3 9.33v-1.67a5 5 0 0 1 10 0v1.67M2.33 8.67h2.33v3.67h-2.33zM11.33 8.67h2.33v3.67h-2.33zM3.47 12.33c0 1.33 1 1.87 3.53 1.87M7 13.33h2v1.67h-2z"},
 };
 
 // Splice's own mark as it stands at the top of splice.com (26 Dec 2026), 192 x 192. Used only as the sign of the Splice tab;
