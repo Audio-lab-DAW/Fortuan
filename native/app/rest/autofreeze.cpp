@@ -31,6 +31,7 @@ std::string AutoFreeze::hint() const {
   const std::string what = "While nothing plays, heavy tracks nobody edits are recorded and play from the recording. Touch a track and it plays itself again. The song stays the same. Uses up to " + std::to_string(kMemoryMB) + " MB of memory";
   if (!on()) return what;
   if (fRunning) return what + ". Recording a track now…";
+  if (fPending && fApp.energy().jobsWait()) return what + ". Waits for power";
   return what + (fFrozen == 0 ? ". No track plays from a recording now" : fFrozen == 1 ? ". 1 track plays from a recording now" : ". " + std::to_string(fFrozen) + " tracks play from a recording now");
 }
 
@@ -44,6 +45,8 @@ void AutoFreeze::look() {
   fQuietAt = now() + kQuietSec;
   if (!fRunning) clock(kQuietSec);  // also while it plays: just after Stop the engine may still say so
 }
+
+void AutoFreeze::resume() { if (fPending && on() && !fRunning) clock(0.02); }
 
 void AutoFreeze::changed() {
   const bool is = on();
@@ -66,6 +69,7 @@ void AutoFreeze::wake(double t) {
   if (!fPending || !on() || A->playing() || A->recording()) return;  // Stop calls look()
   if (t < fQuietAt) return clock(fQuietAt - t);
   if (A->engine().loading()) return clock(0.5);
+  if (fApp.energy().jobsWait()) return;  // AppCore::energyTurned() calls resume()
   step();
 }
 

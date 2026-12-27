@@ -19,6 +19,18 @@ void ArrangeScreen::lowLatencyShows() {
   if (acts && !was && onNowAndThen) { fBoltDue = 0; onNowAndThen(); }
 }
 
+void ArrangeScreen::energyShows(bool there, bool paused, const std::string& tip) {
+  if (!fLeaf) return;
+  fLeaf->tip = tip;
+  fLeaf->setPaused(paused);
+  for (auto& k : fBarControls)
+    if (k.id == "top.energy") {
+      k.tip = tip;
+      if (k.gone == there) { k.gone = !there; applyControls(); }
+      return;
+    }
+}
+
 // every change of the song has its number in the history: another number in the same song turns the hands back
 void ArrangeScreen::historySeen() {
   const uint64_t seq = fSong->store().seq();
@@ -74,7 +86,7 @@ double ArrangeScreen::nowAndThen(double clock, bool may) {
   if (due(fMarkDue, 27, 43, false) && may && !calm) fMark->stir();
   double next = std::min(fAxolotlDue, fMarkDue);
   if (calm) {
-    if (due(fBoltDue, 2.6, 3.4, true) && may) fBolt->pass();
+    if (due(fBoltDue, 2.6, 3.4, true) && may && !stillNow) fBolt->pass();
     next = std::min(next, fBoltDue);
   } else fBoltDue = 0;
   if (fBell->urgent && fBell->urgent()) {  // a pause between two rings: nothing is drawn meanwhile

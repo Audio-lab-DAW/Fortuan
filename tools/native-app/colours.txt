@@ -3,7 +3,7 @@
 72 ai/net.cpp
 13 ai/screens.cpp
 24 ai/stems.cpp
-47 arrange/analyser.cpp
+46 arrange/analyser.cpp
 4 arrange/arrange.cpp
 2 arrange/arrange.h
 14 arrange/arrange_edit.cpp

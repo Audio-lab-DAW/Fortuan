@@ -13,6 +13,7 @@
 #include <string>
 #include <thread>
 
+#include "arrange/live_icons.h"
 #include "core/app_core.h"
 #include "cmds/more_commands.h"
 #include "core/sound_page.h"
@@ -644,6 +645,13 @@ int main(int argc, char** argv) {
     r.run(0.8);
     check(state(ids[1]) == 0 && state(ids[0]) == 1, "an edited track is live, the other one is not touched");
     check(r.until(20, [&] { return state(ids[1]) == 1; }), "and it is recorded again as it is now");
+    P.set("energy.mode", Json("on"));  // Energy saver: jobs wait for power
+    S.addFx(S.trackIndex(ids[1]), "util", {});
+    A->edited(true);
+    r.run(7);
+    check(state(ids[1]) == 0 && live[key].hint().find("Waits for power") != std::string::npos, "Energy saver: an edited track is not recorded again meanwhile, and the row says why");
+    P.set("energy.mode", Json("off"));
+    check(r.until(20, [&] { return state(ids[1]) == 1; }), "saver off: it goes on by itself");
     P.set(key, Json(false));
     r.run(0.5);
     check(state(ids[0]) == 0 && state(ids[1]) == 0 && files() == 0 && F->frozen() == 0, "off again: every track is live, the folder is empty");
@@ -778,7 +786,7 @@ int main(int argc, char** argv) {
     const std::string id = S.tracks[t].id;
     const int usual = buffer();
     A->arm(id, true);
-    check(usual == 512 && r.until(3, [&] { return buffer() == 128; }), "Track is armed: the sound card takes 128 samples");
+    check(usual == 512 && r.until(3, [&] { return buffer() == 128; }), "Track is armed: the sound card takes 128 samples (" + std::to_string(usual) + ", " + std::to_string(buffer()) + ")");
     A->arm(id, false);
     check(r.until(4, [&] { return buffer() == 512; }), "No longer armed: its usual 512");
     P.set("audio.lowMonitor", Json(false));
@@ -787,6 +795,66 @@ int main(int argc, char** argv) {
     check(buffer() == 512, "Reduced latency off: 512, also while it is armed");
     A->arm(id, false);
     P.set("audio.lowMonitor", Json(true));
+  }
+
+  // Energy saver: the engine rests when stopped. The engine's own check (tests/rest_check.cpp) compares the sound sample by sample;
+  // here: that the app asks for it only then, leaves the sleeping engine alone, and that every way to make a sound wakes it
+  {
+    song::Engine& E = A->engine();
+    auto lines = [&] { std::string s; for (auto& l : r.app->frame().engineLines()) s += l + "\n"; return s; };
+    auto wakes = [&] { const Json j = r.ask("{\"cmd\":\"status\"}"); const Json* q = j.find("rest"); return q ? (int)q->getNum("wakes") : -1; };
+    auto stopAt = [&] { A->play(0); r.run(1); A->stop(); return r.now(); };
+    double t = stopAt();
+    r.run(8);
+    check(!E.resting(), "Energy saver off: the engine never rests");
+    P.set("energy.mode", Json("on"));
+    t = stopAt();
+    const bool slept = r.until(25, [&] { return E.resting(); });
+    const double took = r.now() - t;
+    char b[80];
+    std::snprintf(b, sizeof b, " (%.1f s)", took);
+    check(slept && took > 4.9 && took < 20, std::string("on: it rests five seconds after the last sound") + b);
+    check(r.until(4, [&] { return A->cpuMeter()->value() == 0; }) && lines().find("resting") != std::string::npos && live["energy.engineRest"].hint().find("It rests now") != std::string::npos, "the CPU read-out falls to 0, the CPU box and the row say it");
+    const int was = wakes();
+    for (int i = 0; i < 40; ++i) { r.app->pointer({PointerEvent::Move, 200.f + i * 20, 150.f + i * 12}); r.run(0.1); }
+    check(E.resting() && wakes() == was, "the pointer over the window, meters, tips: nothing wakes it");
+    r.app->frame().cmds.run("inst.fila.add");
+    const std::string inst = A->song()->tracks[(size_t)A->selTrack].id;
+    r.run(1);
+    r.ask("{\"cmd\":\"rest\",\"on\":true,\"after\":300}");  // shorter from here on
+    auto again = [&](const char* what) { const bool ok = r.until(25, [&] { return E.resting(); }); check(ok, std::string("it rests again after ") + what); return ok; };
+    auto woken = [&](const char* what, const std::function<void()>& f) { r.until(5, [&] { return E.resting(); }); f(); check(r.until(1, [&] { return !E.resting(); }), std::string("wakes: ") + what); };
+    again("a command");
+    woken("Play", [&] { A->play(0); });
+    r.run(2);
+    check(!E.resting(), "never while the song plays");
+    A->stop();
+    again("Stop");
+    woken("a note", [&] { E.liveNote(inst, true, 60, 0.8f); });
+    r.run(1.5);
+    check(!E.resting(), "never while a key is held");
+    E.liveNote(inst, false, 60, 0);
+    again("the note's tail");
+    woken("a preview", [&] { E.playPreview(std::vector<float>(48000, 0.1f), std::vector<float>(48000, 0.1f), 48000, 0.5f); });
+    again("the preview");
+    A->arm(inst, true);
+    r.run(3);
+    check(!E.resting(), "never while a track is armed");
+    A->arm(inst, false);
+    again("disarming");
+    woken("the leaf: full speed", [&] { A->leafButton()->onClick(); });
+    r.run(1.5);
+    check(!E.resting(), "never while the saver is paused");
+    A->leafButton()->onClick();
+    again("the pause");
+    P.set("energy.engineRest", Json(false));
+    r.run(1.5);
+    check(!E.resting(), "never with its box off");
+    P.reset("energy.engineRest");
+    r.ask("{\"cmd\":\"rest\",\"on\":true,\"after\":5000}");
+    P.set("energy.mode", Json("off"));
+    r.run(0.3);
+    check(!E.resting() && live["energy.engineRest"].hint().find("rests now") == std::string::npos, "off again: awake");
   }
 
   r.app->frame().cmds.run("audio.panic");

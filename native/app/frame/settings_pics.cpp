@@ -231,6 +231,19 @@ void notePic(const P& p, float note, float grid) {
   p.box(-5, -1, 10, 4.5f, p.dim(p.trk, note), 1);
   p.box(5, 5, 12, 4.5f, p.dim(p.trk, note), 1);
 }
+// a window with Live's red edge: 0 a line, 1 half way round, 2 corners, 3 on top, 4 none
+void liveEdge(const P& p, int how, float w) {
+  p.box(-17, -11, 34, 22, p.dim(p.face, 0.7f), 2);
+  if (how == 0) p.frame(-17, -11, 34, 22, p.rec, 1, w);
+  if (how == 1) {
+    p.frame(-17, -11, 34, 22, p.dim(p.rec, 0.3f), 1, w);
+    p.line(-17, -11, 17, -11, p.rec, w);
+    p.line(17, -11, 17, 5, p.rec, w);
+  }
+  if (how == 2)
+    for (float x : {-1.f, 1.f}) for (float y : {-1.f, 1.f}) { p.line(17 * x, 11 * y, 10 * x, 11 * y, p.rec, w); p.line(17 * x, 11 * y, 17 * x, 5 * y, p.rec, w); }
+  if (how == 3) p.line(-17, -11, 17, -11, p.rec, w);
+}
 void playheadLook(const P& p, SkColor col, float w, int style = 1) {
   p.box(-20, -12, 40, 24, p.face, 3);
   p.box(-20, -12, 40, 5, p.dim(p.lo, 0.5f), 2);
@@ -563,6 +576,16 @@ const std::map<std::string, Entry>& table() {
       {"arrange.followResume", {"Follow again", [](const P& p) { p.clock(-9, 0, 8, p.lo); p.text("3", -9, 12.5f, 7, p.lo); p.playhead(12, -11, 11, p.hi); p.arrow(1, 0, 9, 0, p.acc, 2.6f); }}},
       {"live.zoom", {"Zoom to part", [](const P& p) { p.box(-20, -4, 7, 8, p.lo); p.box(-11, -9, 22, 18, p.org, 2); p.box(13, -4, 7, 8, p.lo); }}},
       {"live.lowLatency", {"Low latency", [](const P& p) { for (int i = 0; i < 3; ++i) p.box(-19 + i * 8, -5, 6, 10, i == 1 ? p.org : p.lo); p.poly({{13, -9}, {8, 1}, {12, 1}, {10, 9}, {17, -2}, {13, -2}, {15, -9}}, p.acc, 1, true, true); }}},
+      {"room.on", {"Room correction", [](const P& p) { p.line(-19, 9, 19, 9, p.lo); p.line(-19, 9, -19, -9, p.lo); p.line(19, 9, 19, -9, p.lo); p.box(-14, -9, 6, 8, p.acc); p.box(8, -9, 6, 8, p.acc); p.arc(-11, 0, 5, 30, 100, p.acc); p.arc(11, 0, 5, 50, 100, p.acc); p.dot(0, 3, 2.6f, p.hi); p.line(0, 5, 0, 9, p.hi); }}},
+      {"live.edge=runs", {"Runs with part", [](const P& p) { liveEdge(p, 1, 1.6f); }}},
+      {"live.edge=line", {"Thin line", [](const P& p) { liveEdge(p, 0, 1.6f); }}},
+      {"live.edge=corners", {"Corners", [](const P& p) { liveEdge(p, 2, 1.6f); }}},
+      {"live.edge=top", {"Line on top", [](const P& p) { liveEdge(p, 3, 1.6f); }}},
+      {"live.edge=none", {"None", [](const P& p) { liveEdge(p, 4, 1.6f); }}},
+      {"live.edgeThick", {"Thick edge", [](const P& p) { liveEdge(p, 0, 3.4f); }}},
+      {"live.black", {"Black", [](const P& p) { p.box(-17, -11, 34, 22, SK_ColorBLACK, 2); p.box(-13, -6, 12, 5, p.trk, 1); p.box(1, 1, 12, 5, p.org, 1); }}},
+      {"live.bigParts", {"Larger parts", [](const P& p) { p.box(-19, -8, 11, 16, p.lo); p.box(-6, -8, 12, 16, p.org); p.box(8, -8, 11, 16, p.lo); }}},
+      {"live.stepBack", {"Tools step back", [](const P& p) { for (int i = 0; i < 4; ++i) p.box(-18 + i * 9.5f, -11, 7.5f, 5, p.dim(p.lo, 0.35f)); p.box(-18, -2, 20, 5, p.trk); p.box(-6, 6, 24, 5, p.org); }}},
       {"arrange.phStyle=logic", {"Hairline", [](const P& p) { playheadLook(p, p.hi, 1, 0); }}},
       {"arrange.phStyle=hair", {"Bold", [](const P& p) { playheadLook(p, p.hi, 2.4f, 0); }}},
       {"arrange.phStyle=glow", {"Glow", [](const P& p) { playheadLook(p, p.hi, 1.3f, 2); }}},
@@ -691,6 +714,17 @@ const std::map<std::string, Entry>& table() {
       {"export.stems", {"Stems too", [](const P& p) { static const SkColor a[3] = {kTrack, kOrange, kGreen}; for (int i = 0; i < 3; ++i) { p.sheet(-17 + i * 12, -8, 10, 14); p.box(-17 + i * 12, 8, 10, 2.5f, p.dim(a[i], 1), 1); } }}},
       {"export.stemsByGroup", {"Stems by group", [](const P& p) { p.poly({{-18, -4}, {-18, -9}, {4, -9}, {4, -4}}, p.unit, 1.4f); for (int i = 0; i < 2; ++i) p.box(-16 + i * 10, -5, 8, 9, p.trk, 2); p.arrow(-7, 6, 6, 6, p.acc, 2.6f); p.sheet(9, -8, 10, 15); }}},
       // ------------------------------------------------------------------------------------------------ Performance
+      {"energy.mode=off", {"", [](const P& p) { p.num("Off", "full speed"); }}},
+      {"energy.mode=auto", {"", [](const P& p) { p.num("Auto", "on battery"); }}},
+      {"energy.mode=on", {"", [](const P& p) { p.num("On", "always"); }}},
+      {"energy.frames", {"Fewer frames", [](const P& p) { for (int i = 0; i < 3; ++i) p.box(-18 + i * 13, -7, 10, 14, i == 1 ? p.dim(p.lo, 0.4f) : p.face, 2); p.line(-13, -10, -13, 10, p.acc, 1.6f); }}},
+      {"energy.meters", {"Slower meters", [](const P& p) { static const float h[4] = {9, 15, 6, 12}; for (int i = 0; i < 4; ++i) { p.box(-14 + i * 7.5f, -9, 5, 18, p.dsp, 1.5f); p.box(-14 + i * 7.5f, 9 - h[i], 5, h[i], p.ok, 1.5f); } }}},
+      {"energy.look", {"Lighter look", [](const P& p) { p.box(-18, -9, 24, 16, p.dim(p.lo, 0.4f), 3); p.box(-6, -4, 24, 14, p.face, 3); p.line(-2, 1, 14, 1, p.hi, 1.4f); p.line(-2, 5, 8, 5, p.lo, 1.4f); }}},
+      {"energy.motion", {"Less motion", [](const P& p) { p.ring(0, 0, 9, p.lo, 1.5f); p.box(-3.5f, -4, 2.4f, 8, p.hi, 0.8f); p.box(1.2f, -4, 2.4f, 8, p.hi, 0.8f); }}},
+      {"energy.engineRest", {"Engine rests", [](const P& p) { p.line(-18, 3, 2, 3, p.lo, 1.6f); p.text("z", 7, 4, 11, p.hi, true); p.text("z", 14, -3, 8, p.lo, true); }}},
+      {"energy.jobs", {"Jobs wait", [](const P& p) { p.box(-16, -5, 16, 10, p.face, 3); p.line(-10, -9, -10, -5, p.hi, 1.6f); p.line(-5, -9, -5, -5, p.hi, 1.6f); p.line(0, 0, 8, 0, p.acc, 1.6f); p.ring(13, 0, 4, p.acc, 1.5f); }}},
+      {"energy.lowBattery", {"Under 20 %", [](const P& p) { p.poly({{-15, -7}, {12, -7}, {12, 7}, {-15, 7}, {-15, -7}}, p.hi, 1.5f); p.box(13.5f, -3, 2.5f, 6, p.hi, 1); p.box(-13, -5, 5, 10, p.org, 1); }}},
+      {"energy.sign", {"Sign", [](const P& p) { p.poly({{-9, 8}, {-7, -3}, {2, -8}, {10, -9}, {8, 0}, {2, 7}, {-9, 8}}, p.ok, 1.6f); p.line(-12, 11, 3, -3, p.ok, 1.6f); }}},
       {"performance.frameLimit=display", {"", [](const P& p) { p.num("Max", "as the screen"); }}},
       {"performance.frameLimit=120", {"", [](const P& p) { p.num("120", "a second"); }}},
       {"performance.frameLimit=60", {"", [](const P& p) { p.num("60", "a second"); }}},

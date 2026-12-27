@@ -20,7 +20,9 @@ P=$W/programs; mkdir -p "$P"
 gcc -O2 -Wall -o "$P/fortuan-awake" "$HERE/programs/fortuan-awake.c" -I/usr/include/cairo -lX11 -lXext -lasound -lcairo -lm
 gcc -O2 -Wall -o "$P/fortuan-power" "$HERE/programs/fortuan-power.c" -I/usr/include/cairo -lX11 -lcairo -lm
 gcc -O2 -Wall -Wextra -o "$P/fortuan-apfs" "$HERE/programs/fortuan-apfs.c" $(pkg-config --cflags fuse3) -l:libfuse3.a -lfsapfs -lpthread -ldl  # fuse built in: its library has another number in the system
+gcc -O2 -Wall -Wextra -o "$P/fortuan-pace" "$HERE/programs/fortuan-pace.c" -lasound
 gcc -O2 -Wall -o "$P/fortuan-stagecheck" "$HERE/programs/fortuan-stagecheck.c" -lpthread
+gcc -O2 -Wall -Wextra -Wno-missing-field-initializers -shared -fPIC -DPIC -o "$P/libasound_module_pcm_fortuan.so" "$HERE/programs/fortuan-eq.c" -lasound -lm -lpthread   # the outputs' equalizer, a part of ALSA
 gcc -O2 -Wall -o "$P/fortuan-standin" "$HERE/programs/fortuan-standin.c" -lX11 -lXss -lasound -lm
 strip "$P"/*
 
@@ -76,7 +78,7 @@ chroot "$R" systemctl mask -q sleep.target suspend.target hibernate.target hybri
 # sharing is started by "share on" alone, with its own settings
 chroot "$R" systemctl mask -q smbd.service nmbd.service samba-ad-dc.service winbind.service 2>/dev/null || true
 chroot "$R" systemctl disable -q avahi-daemon.service avahi-daemon.socket
-chroot "$R" systemctl enable -q fortuan-good.service fortuan-starting.service fortuan-session.service fortuan-prepare.service fortuan-report.service fortuan-check.service fortuan-wifi.service NetworkManager.service systemd-timesyncd.service
+chroot "$R" systemctl enable -q fortuan-pace.service fortuan-good.service fortuan-starting.service fortuan-session.service fortuan-prepare.service fortuan-report.service fortuan-check.service fortuan-wifi.service NetworkManager.service systemd-timesyncd.service
 chroot "$R" systemctl set-default -q multi-user.target
 # the first moments take the theme from this alternative, not from plymouthd.conf: without it they show a plain spinner
 T=/usr/share/plymouth/themes; chroot "$R" update-alternatives --quiet --install $T/default.plymouth default.plymouth $T/fortuan/fortuan.plymouth 900

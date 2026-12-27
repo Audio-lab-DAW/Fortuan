@@ -37,10 +37,13 @@ namespace {
 
 SkColor ground(const Theme& th) { return th.lk ? th.lkRuler : shaded(pageC(ArrRuler::kBarTop)); }
 // the row slides out from under the bar above it: what stands in it keeps to its lower edge
-float topOf(const View* v) { return v->bounds().height() - LiveRow::kH + (LiveRow::kH - LiveRow::kButtonH) / 2; }
+float topOf(const View* v, const ArrangeScreen* s) { return v->bounds().height() - (LiveRow::high(s) + LiveRow::buttonHigh(s)) / 2; }
 SkColor quiet(const Theme& th) { return th.mut; }
 
 }  // namespace
+
+float LiveRow::high(const ArrangeScreen* s) { return s->liveLook().big ? 58 : 44; }
+float LiveRow::buttonHigh(const ArrangeScreen* s) { return s->liveLook().big ? 46 : 34; }
 
 // ============================================================================================ the parts
 
@@ -69,17 +72,17 @@ float LiveRow::most() const {
 }
 SkRect LiveRow::partRect(int n) const {
   const float w = buttonW();
-  return SkRect::MakeXYWH(kPad + (float)n * (w + kGap) - fX, topOf(this), w, kButtonH);
+  return SkRect::MakeXYWH(kPad + (float)n * (w + kGap) - fX, topOf(this, fS), w, buttonHigh(fS));
 }
 SkRect LiveRow::recRect() const {
   if (!fS->hasCmd || !fS->hasCmd("live.record")) return SkRect::MakeEmpty();
   const float w = kRec + (fS->liveRec.take ? kTime : 0.f);
-  return SkRect::MakeXYWH(bounds().width() - kPad - w, topOf(this), w, kButtonH);
+  return SkRect::MakeXYWH(bounds().width() - kPad - w, topOf(this, fS), w, buttonHigh(fS));
 }
 SkRect LiveRow::nextRect() const {
   if (fS->liveNext.name.empty()) return SkRect::MakeEmpty();
   const SkRect rec = recRect();
-  return SkRect::MakeXYWH((rec.isEmpty() ? bounds().width() - kPad : rec.left() - kGap) - kNext, topOf(this), kNext, kButtonH);
+  return SkRect::MakeXYWH((rec.isEmpty() ? bounds().width() - kPad : rec.left() - kGap) - kNext, topOf(this, fS), kNext, buttonHigh(fS));
 }
 float LiveRow::endX() const {
   const SkRect next = nextRect(), rec = recRect();
@@ -88,7 +91,7 @@ float LiveRow::endX() const {
 // after the last part, and in sight when the row is longer than its room
 SkRect LiveRow::plusRect() const {
   const float end = endX() - kPlus;
-  return SkRect::MakeXYWH(std::min(end, kPad + (float)count() * (buttonW() + kGap) - fX), topOf(this), kPlus, kButtonH);
+  return SkRect::MakeXYWH(std::min(end, kPad + (float)count() * (buttonW() + kGap) - fX), topOf(this, fS), kPlus, buttonHigh(fS));
 }
 void LiveRow::reveal(int n) {
   const float w = buttonW(), a = (float)n * (w + kGap), end = plusRect().left() - kPad;
@@ -141,6 +144,8 @@ void LiveRow::paint(SkCanvas* c, const Ctx& x) {
   if (!S) return;
   const song::LivePlay& L = fS->livePlay();
   const float r = ctlCorner(5);
+  const bool big = fS->liveLook().big;
+  const float name = big ? 16 : 12, small = big ? 12 : 10, y1 = big ? 20 : 14.5f, y2 = big ? 37 : 27;  // sizes and lines of a button's two texts
   const SkRect plus = plusRect(), rec = recRect();
   c->save();
   const float seen = plus.left() - kGap;  // the row scrolls behind the plus; a part half behind an edge keeps its words where they can be read
@@ -163,13 +168,13 @@ void LiveRow::paint(SkCanvas* c, const Ctx& x) {
     float right = end - 1;
     if (n < 9) {  // its key
       const std::string k = std::to_string(n + 1);
-      const float kw = textW(x, k, 10);
+      const float kw = textW(x, k, small);
       const bool dots = now && fS->liveRec.layers;
-      if (!dots) { if (right - kw >= left) textAt(c, x, k, right - kw, q.top() + 14, 10, th.lab); right -= kw + 5; }
+      if (!dots) { if (right - kw >= left) textAt(c, x, k, right - kw, q.top() + y1 - 0.5f, small, th.lab); right -= kw + 5; }
       else right -= 24;
     }
-    if (right - left > 24) textAt(c, x, cutTo(x, s.name, 12, right - left), left, q.top() + 14.5f, 12, th.ink, false, now);
-    if (end - left > 24) textAt(c, x, cutTo(x, under(n), 10, end - left), left, q.top() + 27, 10, wait ? th.accent : now ? th.ink : th.lab);
+    if (right - left > 24) textAt(c, x, cutTo(x, s.name, name, right - left), left, q.top() + y1, name, th.ink, false, now);
+    if (end - left > 24) textAt(c, x, cutTo(x, under(n), small, end - left), left, q.top() + y2, small, wait ? th.accent : now ? th.ink : th.lab);
     c->restore();
     if (now) {
       SkPaint e = lineP(loopCol(), 1.5f);
@@ -195,8 +200,8 @@ void LiveRow::paint(SkCanvas* c, const Ctx& x) {
     c->drawRRect(SkRRect::MakeRectXY(q, r, r), fillP(fHot == -4 ? shade(th.strip, 0.08f) : th.strip));
     if (N.waits) c->drawRRect(SkRRect::MakeRectXY(q.makeInset(0.75f, 0.75f), r, r), partDashes(th.accent, 1.5f));
     playArrow(c, {q.right() - 11, q.centerY()}, 4, N.waits ? th.accent : N.ready ? th.ink : withAlpha(th.ink, 0.4f));
-    textAt(c, x, cutTo(x, N.name, 12, q.width() - 32), q.left() + 9, q.top() + 14.5f, 12, th.ink);
-    textAt(c, x, cutTo(x, N.words, 10, q.width() - 32), q.left() + 9, q.top() + 27, 10, N.waits ? th.accent : th.lab);
+    textAt(c, x, cutTo(x, N.name, name, q.width() - 32), q.left() + 9, q.top() + y1, name, th.ink);
+    textAt(c, x, cutTo(x, N.words, small, q.width() - 32), q.left() + 9, q.top() + y2, small, N.waits ? th.accent : th.lab);
   }
   if (!rec.isEmpty()) {
     const bool on = fS->liveRec.take;
@@ -364,7 +369,7 @@ bool LiveRow::scroll(const ScrollEvent& e, SkPoint) {
 
 void LiveCell::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
-  const float cy = topOf(this) + LiveRow::kButtonH / 2, w = bounds().width();
+  const float cy = topOf(this, fS) + LiveRow::buttonHigh(fS) / 2, w = bounds().width();
   textAt(c, x, "Live", 10, cy + 4.5f, 12, quiet(th));
   const std::string when = fS->livePlay().when(), say = when == "beat" ? "Next beat" : when == "end" ? "End of part" : when == "now" ? "At once" : "Next bar";
   const SkColor ink = hovered() ? th.ink : quiet(th);

@@ -1,0 +1,13 @@
+[Unit]
+Description=Fortuan: full speed in use, cool while nothing happens
+After=fortuan-prepare.service
+StartLimitIntervalSec=0
+
+[Service]
+EnvironmentFile=-/run/fortuan/disk/data/settings.env
+ExecStart=/usr/lib/fortuan-system/fortuan-pace
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

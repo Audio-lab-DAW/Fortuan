@@ -5,6 +5,14 @@ One press runs the web app's Benchmark B1 in the native C++ app, so the numbers 
 - **Run it:** View > Run Benchmark (B1), or the palette (Cmd/Ctrl+K, "benchmark"), or the Performance window's
   Run benchmark button. Light, Normal and Heavy run one after the other (about 1 min each while steps are missing).
   Command line: `"Fortuan Native" --bench light|normal|heavy|all [--bench-trace] [--bench-quit]`.
+- **Silent, and always stoppable** (27 Dec 2026): on Fortuan OS it had played at full loudness and could not be ended. Now the song is
+  worked out as always, but the output gets silence (`SoundPage::hush`, engine command `outlevel` 0) and no MIDI clock goes out
+  (`rest::syncHold`). Escape, the notice's Stop or Help > Performance > Stop ends it at once.
+- **Heat Test** (Fortuan OS only, Help > Performance > Heat Test, size `heat`, about 4 minutes): the Normal song still, playing and
+  scrolling, each with another setting of the processor and the graphics chip. `fortuan-pace` (tools/own-system/programs) holds the
+  setting and gives the readings (`bench/heat.h`): watts, clocks, degrees, fans, deep sleep, wakes, beside frames a second and late
+  sound buffers. The result stands in a window made to be photographed, and is a report like the others, also on the part of the disk
+  that macOS sees (FORTUANSWAP).
 - **Songs:** `native/app/bench/b1/bench-B1-{light,normal,heavy}.421`, written (tools/native-app/make_bench_b1.py) by the web app itself (`bmkMake(size)` +
   `pfPack`, BMK.VER B1, web 1.786), so the content is the web's to the note. They ship in the app
   (Mac `Contents/Resources/bench`, Windows `bench\` next to the exe). Remake them when BMK.VER changes.

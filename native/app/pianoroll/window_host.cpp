@@ -21,6 +21,7 @@
 #include <cmath>
 
 #include "arrange/arrange.h"
+#include "arrange/live_row.h"
 #include "arrange/draw_util.h"
 #include "arrange/float_glass.h"
 #include "arrange/bar_parts.h"
@@ -68,9 +69,16 @@ void PianoRoll::buildWindow() {
   fWinTab = add<WinTab>("Notes", [this] { close(); }, [this] { return winMenu(); }, true);
   fWinTab->shut->tip = "Close note editor (Esc)";
   fInClipBtn = fWinTab->addTool({"In clip", nullptr, [this] { setHost(true); }, "Edit these notes right in the clip, beside the other clips"});
+  fLiveTitle = fWinTab->addTool(fS->liveTitle());
   fWinTab->leadIn(this);
   fWinTab->setHidden(true);
   fWinTab->lead->setHidden(true);
+}
+
+void PianoRoll::liveTitle(bool onOff) {
+  if (!fLiveTitle) return;
+  if (const bool on = fS->livePlay().on(); onOff && fLiveTitle->hidden() == on) { fLiveTitle->setHidden(!on); fWinTab->relayout(); if (isOpen() && !inClip) placeWindow(); }
+  fLiveTitle->invalidate();
 }
 
 std::vector<MenuItem> PianoRoll::winMenu() {
@@ -157,7 +165,8 @@ SkRect PianoRoll::winFit(SkRect r) const {
   const float minW = std::min(winMinW(), roomW), minH = std::min(kMinH, roomH);
   const bool first = r.isEmpty();
   if (first) {  // a new one: over the timeline (the track list stays in sight), as tall as the room there is allows
-    const SkRect f = clearRoom();
+    SkRect f = clearRoom();
+    if (fS->livePlay().on()) f.fTop = std::max(f.top(), top + LiveRow::high(fS) - kKeep);  // the parts of Live stay in reach
     const float room = std::max(160.f, f.height() - 2 * kKeep);
     const float tl = std::clamp(fS->timeline()->winRect().left() - fS->winRect().left(), 0.f, a.width() * 0.4f) / std::max(0.01f, fS->winScale());
     const float w = std::clamp(std::min(1400.f, f.width() - tl - 2 * kKeep), minW, roomW), h = std::clamp(room * 0.9f, std::min(360.f, room), std::min(700.f, room));
@@ -272,8 +281,8 @@ void PianoRoll::glassFor() {
       ++glassPictures;
     };
   }
-  w->sheet.glass = texturesOn;
-  if (!texturesOn) { fGlassPic.reset(); fGlassAt = SkRect::MakeEmpty(); return; }
+  w->sheet.glass = glassLook();
+  if (!glassLook()) { fGlassPic.reset(); fGlassAt = SkRect::MakeEmpty(); return; }
   // the place it will stand in: this layout's frame is not set yet
   const SkRect p = parent()->winRect();
   const float k = parent()->winScale(), l = pt(YGNodeStyleGetPosition(node(), YGEdgeLeft)), t = pt(YGNodeStyleGetPosition(node(), YGEdgeTop));
@@ -286,10 +295,10 @@ void PianoRoll::paint(SkCanvas* c, const Ctx& x) {
   if (inClip) return;
   const Theme& th = x.th;
   const SkRect b = bounds();
-  if (window() && window()->sheet.v == this && window()->sheet.glass != texturesOn) glassFor();  // Settings > Performance
+  if (window() && window()->sheet.v == this && window()->sheet.glass != glassLook()) glassFor();  // Settings > Performance
   if (!c->quickReject(b.makeOutset(32, 32))) drawPaneShade(c, b, th.light);
   const SkColor body = solidBody(th);
-  if (fGlassPic && texturesOn) {
+  if (fGlassPic && glassLook()) {
     const SkRect w = winRect();
     const float k = std::max(0.01f, winScale());
     const SkRect at = SkRect::MakeXYWH((fGlassAt.left() - w.left()) / k, (fGlassAt.top() - w.top()) / k, fGlassAt.width() / k, fGlassAt.height() / k);

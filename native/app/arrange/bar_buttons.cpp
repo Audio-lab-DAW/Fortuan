@@ -238,7 +238,7 @@ SkRect CaptureButton::signBox() const {
 bool CaptureButton::tick(double now) {
   if (std::exchange(fCame, false)) fUntil = now + kLast;
   if (now >= fUntil) { fRun.rest(); return fTurns = false; }
-  if (fRun.step(now) && !Tween::instant) invalidate(signBox());
+  if (fRun.step(now, true) && !standing()) invalidate(signBox());
   return true;
 }
 

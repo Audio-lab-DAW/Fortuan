@@ -32,7 +32,9 @@ void drawSign(SkCanvas* c, Sign s, SkPoint at, float h, SkColor ink, double turn
 // the seconds a sign has run
 class SignRun {
  public:
-  bool step(double now);        // on a display frame: true = a thirtieth of a second went by, look again
+  // on a display frame: true = a thirtieth of a second went by, look again. pretty: it says nothing by turning, so it stands
+  // while the Energy saver keeps small moves still; a sign of work that is being done goes on
+  bool step(double now, bool pretty = false);
   void rest() { fLast = -1; }   // it stands; it goes on from here
   double turned() const { return fTurned; }
 

@@ -14,19 +14,26 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <deque>
+#include <filesystem>
+#include <fstream>
 #include <mutex>
 #include <thread>
+
+#include "include/core/SkCanvas.h"
 
 extern char** environ;
 
 namespace fn::tbar {
 namespace {
-enum : uint16_t { Hello = 1, RegisterBuffer = 2, SubmitFrame = 3, TapKeys = 4, StepScreen = 8, StepKeys = 9, HelloAck = 0x8001, Ack = 0x8002, Error = 0x8003, FrameReleased = 0x9001, InputFrame = 0x9002 };
+enum : uint16_t { Hello = 1, RegisterBuffer = 2, SubmitFrame = 3, TapKeys = 4, SetScreen = 5, SetKeys = 6, HelloAck = 0x8001, Ack = 0x8002, Error = 0x8003, FrameReleased = 0x9001, InputFrame = 0x9002 };
 enum : uint64_t { kFrames = 1, kInput = 2, kTaps = 4, kScreenLight = 8, kKeysLight = 16 };
 constexpr size_t kHead = 16;
+constexpr int kMostRects = 64;
+constexpr double kLightEvery = 0.025;  // the service refuses a light that changes again within 20 ms
 constexpr int kAnswer = 1500;  // ms without an answer: another program has the Touch Bar
 
 double now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
@@ -70,14 +77,30 @@ class T1Strip final : public Strip {
   int connection() const override { return fCount; }
   bool dark() const override { return fDark; }
   bool has(Light w) const override { return fFeatures & (w == Light::Screen ? kScreenLight : kKeysLight); }
-  void show(const SkPixmap& whole, const SkIRect& changed) override {
+  float level(Light w) const override { return fLamp[(int)w].level; }
+  void setLevel(Light w, float v) override {
+    { std::lock_guard<std::mutex> l(fMu); lamp((int)w, v); }
+    poke();
+  }
+  bool slide(const Slide* s) override {
+    std::lock_guard<std::mutex> l(fMu);
+    fSliding = s != nullptr;
+    if (s) fSlide = *s, fSlideX = s->x0;
+    return true;
+  }
+  void show(const SkPixmap& whole, const SkRegion& changed) override {
     {
       std::lock_guard<std::mutex> l(fMu);
       if (fSize.isEmpty() || whole.dimensions() != fSize) return;
       fPic.resize((size_t)fSize.width() * (size_t)fSize.height());
-      const SkImageInfo to = SkImageInfo::Make(fSize, kBGRA_8888_SkColorType, kPremul_SkAlphaType);
-      whole.readPixels(to, fPic.data(), (size_t)fSize.width() * 4);
-      fChanged.join(changed);
+      SkRegion in(SkIRect::MakeSize(fSize));
+      in.op(changed, SkRegion::kIntersect_Op);
+      for (SkRegion::Iterator i(in); !i.done(); i.next()) {
+        const SkIRect& r = i.rect();
+        whole.readPixels(SkImageInfo::Make(r.size(), kBGRA_8888_SkColorType, kPremul_SkAlphaType), fPic.data() + (size_t)r.top() * (size_t)fSize.width() + (size_t)r.left(), (size_t)fSize.width() * 4, r.left(), r.top());
+      }
+      if (fSliding) paintSlide(fSlide.line());  // the finger may be further than the bar knew when it drew
+      fChanged.op(in, SkRegion::kUnion_Op);
     }
     poke();
   }
@@ -89,7 +112,6 @@ class T1Strip final : public Strip {
     return true;
   }
   void key(int code) override { ask({TapKeys, Bytes().put<uint8_t>(1).put<uint8_t>(0).put<uint16_t>(0).put<uint16_t>((uint16_t)code).put<uint16_t>(0).put<uint32_t>(0).b}); }
-  void light(Light w, bool up) override { if (has(w)) ask({w == Light::Screen ? StepScreen : StepKeys, Bytes().put<uint8_t>(up).b}); }
 
  private:
   struct Ask { uint16_t type; std::vector<uint8_t> body; };
@@ -100,7 +122,77 @@ class T1Strip final : public Strip {
   void poke() { const uint64_t one = 1; (void)!::write(fWake.fd, &one, sizeof one); }
   void said() { if (tell) tell(); }
 
+  // ---- under fMu
+  void paintSlide(const SkIRect& clip) {
+    auto c = SkCanvas::MakeRasterDirect(SkImageInfo::Make(fSize, kBGRA_8888_SkColorType, kPremul_SkAlphaType), fPic.data(), (size_t)fSize.width() * 4);
+    if (!c) return;
+    c->clipIRect(clip);
+    fSlide.paint(c.get(), fSlideX);
+  }
+  // What the eye sees as even steps is not even for the lamp: the square of it. The screen never goes out altogether
+  void lamp(int w, float v) {
+    Lamp& q = fLamp[w];
+    q.level = v = std::clamp(v, 0.f, 1.f);
+    q.want = v <= 0.004f ? (w == (int)Light::Screen ? 1 : 0) : std::max(1, (int)std::lround(v * v * 100));
+  }
+  void follow(const Input& in) {  // the open slider goes with its finger
+    if (!fSliding || fPic.empty()) return;
+    for (const Finger& f : in.down) {
+      if (f.id != fSlide.finger || f.x == fSlideX) continue;
+      SkIRect r = fSlide.between(fSlideX, f.x);
+      fSlideX = f.x;
+      if (!r.intersect(SkIRect::MakeSize(fSize))) return;
+      paintSlide(r);
+      fChanged.op(r, SkRegion::kUnion_Op);
+      if (fSlide.light >= 0) lamp(fSlide.light, fSlide.value(f.x));
+    }
+  }
+
   // ---- the thread
+  static int number(const std::string& file) { int v = -1; std::ifstream(file) >> v; return v; }
+  // the one folder there is, as T1Bridge looks for it
+  void findLamps() {
+    for (int w = 0; w < 2; ++w) {
+      Lamp& q = fLamp[w];
+      q.dir.clear();
+      q.told = -1;
+      std::error_code e;
+      for (std::filesystem::directory_iterator i(fO.sys + (w ? "/leds" : "/backlight"), e), end; !e && i != end; i.increment(e)) {
+        const std::string n = i->path().filename().string();
+        if (!w || n == "kbd_backlight" || n.ends_with(":kbd_backlight")) q.dir = i->path().string();
+      }
+      q.most = q.dir.empty() ? 0 : number(q.dir + "/max_brightness");
+    }
+  }
+  void readLamps() {  // somebody else may have changed them
+    int now[2] = {-1, -1};
+    for (int w = 0; w < 2; ++w) if (fLamp[w].most > 0) now[w] = number(fLamp[w].dir + "/brightness");
+    std::lock_guard<std::mutex> l(fMu);
+    for (int w = 0; w < 2; ++w) {
+      Lamp& q = fLamp[w];
+      if (now[w] < 0) { if (q.told < 0) q.level = 0.5f, q.told = q.want = 25; continue; }
+      const double is = 100.0 * now[w] / q.most;
+      if (q.told >= 0 && (q.want != q.told || std::fabs(is - q.told) < 1.5)) continue;
+      q.level = (float)std::sqrt(std::min(1.0, is / 100));
+      q.want = q.told = (int)std::lround(is);
+    }
+  }
+  // sends what is due; ms until the next one is, -1 = nothing waits
+  int sendLamps(bool& on) {
+    int wait = -1;
+    for (int w = 0; w < 2 && on; ++w) {
+      Lamp& q = fLamp[w];
+      int want;
+      { std::lock_guard<std::mutex> l(fMu); want = q.want; }
+      if (q.told == want || !has((Light)w)) continue;
+      const double left = q.at + kLightEvery - now();
+      if (left > 0) { const int ms = (int)(left * 1000) + 1; wait = wait < 0 ? ms : std::min(wait, ms); continue; }
+      on = send(w ? SetKeys : SetScreen, Bytes().put<uint8_t>((uint8_t)want).b);
+      { std::lock_guard<std::mutex> l(fMu); q.told = want; }
+      q.at = now();
+    }
+    return wait;
+  }
   bool send(uint16_t type, const std::vector<uint8_t>& body, int file = -1) {
     Bytes p;
     p.b = {'T', '1', 'H', 'W'};
@@ -187,7 +279,7 @@ class T1Strip final : public Strip {
     fBufs.clear();
     const uint32_t stride = (uint32_t)size.width() * 4;
     const uint64_t bytes = (uint64_t)stride * (uint64_t)size.height();
-    for (uint32_t i = 1; i <= std::min(2u, most); ++i) {
+    for (uint32_t i = 1; i <= std::min(1u, most); ++i) {
       Fd f(::memfd_create("fortuan-touchbar", MFD_CLOEXEC | MFD_ALLOW_SEALING));
       if (!f || ::ftruncate(f.fd, (off_t)bytes) || ::fcntl(f.fd, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL)) return false;
       void* m = ::mmap(nullptr, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, f.fd, 0);
@@ -203,32 +295,46 @@ class T1Strip final : public Strip {
     }
     return true;
   }
+  // One picture is on its way at a time: sending it to the glass takes the service some milliseconds, and a second one that waits
+  // there would be old when its turn comes. What changes meanwhile goes with the next.
   bool submit() {
-    for (size_t i = 0; i < fBufs.size(); ++i) {
-      Buffer& b = *fBufs[i];
-      if (b.out) continue;
-      SkIRect r;
-      {
-        std::lock_guard<std::mutex> l(fMu);
-        r = fChanged;
-        fChanged.setEmpty();
-        if (r.isEmpty() || fPic.size() * 4 != b.bytes || !r.intersect(SkIRect::MakeSize(fSize))) return true;
-        std::memcpy(b.px, fPic.data(), b.bytes);  // whole: this buffer missed the pictures the other one had
+    if (fBufs.empty() || fBufs[0]->out) return true;
+    Buffer& b = *fBufs[0];
+    Bytes list;
+    uint32_t n = 0;
+    {
+      std::lock_guard<std::mutex> l(fMu);
+      if (fChanged.isEmpty() || fPic.size() * 4 != b.bytes) return true;
+      int rects = 0;
+      for (SkRegion::Iterator i(fChanged); !i.done(); i.next()) ++rects;
+      if (rects > kMostRects) fChanged.setRect(fChanged.getBounds());
+      const size_t w = (size_t)fSize.width();
+      for (SkRegion::Iterator i(fChanged); !i.done(); i.next(), ++n) {
+        const SkIRect& r = i.rect();
+        for (int y = r.top(); y < r.bottom(); ++y) std::memcpy(b.px + (size_t)y * w + (size_t)r.left(), fPic.data() + (size_t)y * w + (size_t)r.left(), (size_t)r.width() * 4);
+        list.put<uint32_t>((uint32_t)r.left()).put<uint32_t>((uint32_t)r.top()).put<uint32_t>((uint32_t)r.width()).put<uint32_t>((uint32_t)r.height());
       }
-      b.out = true;
-      const bool ok = send(SubmitFrame, Bytes().put<uint32_t>((uint32_t)i + 1).put<uint64_t>(++fFrame).put<uint32_t>(1)
-                                           .put<uint32_t>((uint32_t)r.left()).put<uint32_t>((uint32_t)r.top()).put<uint32_t>((uint32_t)r.width()).put<uint32_t>((uint32_t)r.height()).b);
-      b.asked = fAsked;
-      return ok;
+      fSent.swap(fChanged);
+      fChanged.setEmpty();
     }
-    return true;  // both are out: the next one that comes back takes it
+    b.out = true;
+    Bytes m;
+    m.put<uint32_t>(1).put<uint64_t>(++fFrame).put<uint32_t>(n);
+    m.b.insert(m.b.end(), list.b.begin(), list.b.end());
+    const bool ok = send(SubmitFrame, m.b);
+    b.asked = fAsked;
+    return ok;
   }
   bool got(int type, const std::vector<uint8_t>& b, uint32_t to) {
     if (type == FrameReleased && b.size() == 12) {
       const uint32_t id = at<uint32_t>(b.data(), 0);
-      if (id >= 1 && id <= fBufs.size()) fBufs[id - 1]->out = false;
+      if (id >= 1 && id <= fBufs.size()) fBufs[id - 1]->out = false, fRefused = 0;
     } else if (type == Error) {  // refused, so it is ours again
-      for (auto& q : fBufs) if (q->out && q->asked == to) q->out = false;
+      for (auto& q : fBufs) if (q->out && q->asked == to) {
+        q->out = false;
+        std::lock_guard<std::mutex> l(fMu);
+        if (!fRefused++) fChanged.op(fSent, SkRegion::kUnion_Op);  // once more, not for ever
+      }
     } else if (type == InputFrame && b.size() >= 12) {
       const size_t n = b[9];
       if (b.size() != 12 + n * 12) return false;
@@ -238,8 +344,11 @@ class T1Strip final : public Strip {
         const uint8_t* c = b.data() + 12 + i * 12;
         if (c[1]) in.down.push_back({c[0], (float)at<uint32_t>(c, 4), (float)at<uint32_t>(c, 8)});
       }
+      if (in.down.size() > fFingers) readLamps();  // before the bar hears of the touch
+      fFingers = in.down.size();
       {
         std::lock_guard<std::mutex> l(fMu);
+        follow(in);
         // a finger that only moved: the newest place counts
         const auto same = [](const Input& p, const Input& q) {
           return p.fn == q.fn && std::equal(p.down.begin(), p.down.end(), q.down.begin(), q.down.end(), [](const Finger& f, const Finger& g) { return f.id == g.id; });
@@ -268,15 +377,20 @@ class T1Strip final : public Strip {
       fChanged.setEmpty();
       fIn.clear();
       fAsks.clear();
+      fSliding = false;
     }
+    fFingers = 0;
+    findLamps();
+    readLamps();
     ++fCount;
     Fd notes(fO.darkFile.empty() ? -1 : ::inotify_init1(IN_CLOEXEC | IN_NONBLOCK));
     if (notes) ::inotify_add_watch(notes.fd, fO.darkFile.substr(0, fO.darkFile.rfind('/') + 1).c_str(), IN_CREATE | IN_DELETE | IN_MOVED_TO);
     lookDark();
     said();
+    int wait = -1;
     for (bool on = true; on && !fStop;) {
       pollfd p[3] = {{fSock.fd, POLLIN, 0}, {fWake.fd, POLLIN, 0}, {notes.fd, POLLIN, 0}};
-      ::poll(p, notes ? 3 : 2, -1);
+      ::poll(p, notes ? 3 : 2, wait);
       if (p[1].revents) calm();
       if (notes && p[2].revents) {
         char junk[4096];
@@ -289,7 +403,8 @@ class T1Strip final : public Strip {
       std::deque<Ask> asks;
       { std::lock_guard<std::mutex> l(fMu); asks.swap(fAsks); }
       for (auto& a : asks) on = on && send(a.type, a.body);
-      on = on && submit();
+      on = on && submit();  // before the lights: the picture under the finger first
+      wait = sendLamps(on);
     }
     { std::lock_guard<std::mutex> l(fMu); fSize = SkISize::MakeEmpty(); }
     if (!fStop) said();
@@ -309,6 +424,16 @@ class T1Strip final : public Strip {
     }
   }
 
+  struct Lamp {
+    std::atomic<float> level{0};
+    int want = 0, told = -1;  // percent for the service: asked for, sent. want under fMu
+    int most = 0;             // the rest is the thread's own
+    double at = 0;
+    std::string dir;
+  };
+  Lamp fLamp[2];
+  size_t fFingers = 0;
+  int fRefused = 0;
   const T1Options fO;
   Fd fWake, fSock;
   std::vector<std::unique_ptr<Buffer>> fBufs;
@@ -321,7 +446,10 @@ class T1Strip final : public Strip {
   mutable std::mutex fMu;
   SkISize fSize = SkISize::MakeEmpty();  // under fMu
   std::vector<uint32_t> fPic;
-  SkIRect fChanged = SkIRect::MakeEmpty();
+  SkRegion fChanged, fSent;                // not sent yet; in the picture that is on its way
+  bool fSliding = false;
+  Slide fSlide;
+  float fSlideX = 0;
   std::deque<Input> fIn;
   std::deque<Ask> fAsks;
   std::thread fThread;

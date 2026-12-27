@@ -55,11 +55,15 @@ class AppCore::ScanClock : public ui::View {
   }
   void begin() { wakeAt(now()); }  // not in the constructor: a view that stands nowhere yet has no clock
   bool hitSelf(SkPoint) const override { return false; }
+  bool held() const { return fHeld; }
+  void resume() { if (std::exchange(fHeld, false)) wakeAt(now()); }
   void wake(double t) override {
     if (fDone || !fA.fPlug || !fA.fPlug->windows() || fA.fPlug->safeMode() || !fA.fFrame->prefs.flag("plugins.scanAtStart")) return;
     if (fAt < 0) fAt = t + (fA.fPlug->list().when ? 15 : 1);
     if (t < fAt - 1e-6) { wakeAt(fAt); return; }
     if (fA.fArr->playing()) { wakeAt(t + 10); return; }
+    // Energy saver: later (energyTurned). The very first look does not wait: without it there is no plug-in at all
+    if (fA.fEnergy.jobsWait() && fA.fPlug->list().when) { fHeld = true; return; }
     fDone = true;
     fA.fPlug->look([&a = fA](const std::string& err) {
       if (err.empty()) a.tellPlugins(false);
@@ -70,8 +74,11 @@ class AppCore::ScanClock : public ui::View {
  private:
   AppCore& fA;
   double fAt = -1;
-  bool fDone = false;
+  bool fDone = false, fHeld = false;
 };
+
+bool AppCore::scanWaits() const { return fScanClock && static_cast<ScanClock*>(fScanClock)->held(); }
+void AppCore::scanResume() { if (fScanClock) static_cast<ScanClock*>(fScanClock)->resume(); }
 
 void AppCore::tellPlugins(bool asked) {
   const auto& n = fPlug->news();
@@ -186,10 +193,15 @@ void AppCore::wirePlugs(bool atStart) {
       }
     }
   };
-  if (atStart) fUi.root()->add<ScanClock>(*this)->begin();
+  if (atStart) {
+    auto* clock = fUi.root()->add<ScanClock>(*this);
+    fScanClock = clock;
+    clock->begin();
+  }
   dev::setPlugPicText(&fText);
   if (const std::string dir = atStart ? fHost.settingsDir() + "/plug-pics" : std::string(); !dir.empty()) {
     fPics = fUi.root()->add<plug::PicKeeper>(*fPlug, dir, [this] { fHost.wakeFromThread(); });
+    fPics->waits = [this] { return fEnergy.jobsWait(); };
     fPics->playing = [this] { return fArr->playing(); };
     fPics->typeOf = [this](const std::string& key) { return typeOfKey(fArr->song(), key); };
     fPics->onMoved = [this] { if (auto* b = fDevices->browser()) b->invalidate(); };
@@ -198,6 +210,7 @@ void AppCore::wirePlugs(bool atStart) {
   }
   if (atStart && fPlug->windows()) {
     fPresets = fUi.root()->add<plug::PresetKeeper>(*fPlug, fHost.settingsDir() + "/plug-presets", fPlug->engine().presetNames(), [this] { fHost.wakeFromThread(); });
+    fPresets->waits = [this] { return fEnergy.jobsWait(); };
     fPresets->playing = [this] { return fArr->playing(); };
     fPresets->onMoved = [this] {
       if (auto* b = fDevices->browser()) b->plugPresetsMoved();

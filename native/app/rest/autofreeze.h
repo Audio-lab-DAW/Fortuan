@@ -24,6 +24,7 @@ class AutoFreeze : public ui::View {  // a hidden view of the window's root: its
   static std::string folder();              // the recordings; they go when the switch goes off
 
   void look();                              // somebody pressed Stop, edited, selected
+  void resume();                            // background work may go on (Energy saver)
   void changed();                           // the switch
   int frozen() const { return fFrozen; }    // tracks that play from a recording, as the engine last said
   std::string hint() const;                 // the line under the switch
