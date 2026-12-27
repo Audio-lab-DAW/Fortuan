@@ -405,7 +405,7 @@ class RoomSheet : public rest::Sheet {
     fLevel = top->add<LevelView>(fR);
     fMic = drop(top, "Microphone type", [this] { mics(); });
     fStars = top->add<StarsView>();
-    fHelp = top->add<ui::FaceButton>(ui::FaceButton::Key, "help", "", [this] { help(); }, 0, "Which microphone");
+    fHelp = top->add<ui::FaceButton>(ui::FaceButton::Key, "", "?", [this] { help(); }, 0, "Which microphone");
     fHelp->tip = "Which microphone works best";
     top->add<ui::View>()->grow();
     fSpeakers = drop(top, "Speakers", [this] { speakers(); });
@@ -539,22 +539,22 @@ class RoomSheet : public rest::Sheet {
   void words() {
     const RoomLive& l = fR.live();
     const int i = fRoom->chosen, n = fR.takes(i), sp = fR.place() ? fR.place()->speakers : 2;
-    std::string big, small;
+    std::string big, below;
     if (fR.measuring()) {
       if (l.step == "sweep") {
         big = sp == 1 ? "Speaker" : sp == 2 ? (l.speaker ? "Right speaker" : "Left speaker") : "Speaker " + std::to_string(l.speaker + 1);
-        small = hertz(std::max(20.0, l.hz)) + (l.passes > 1 ? ", pass " + std::to_string(l.pass + 1) + " of " + std::to_string(l.passes) : "");
+        below = hertz(std::max(20.0, l.hz)) + (l.passes > 1 ? ", pass " + std::to_string(l.pass + 1) + " of " + std::to_string(l.passes) : "");
       } else if (l.step == "work") big = "Working";
-      else big = "Quiet, please", small = "Listening to room";
-    } else if (!fR.trouble().empty()) big = "Not measured", small = fR.trouble();
+      else big = "Quiet, please", below = "Listening to room";
+    } else if (!fR.trouble().empty()) big = "Not measured", below = fR.trouble();
     else if (n) {
       static const char* grades[4] = {"", "Noisy", "Fair", "Good"};
       big = "Spot " + std::to_string(i + 1) + ": " + grades[fR.grade(i)];
-      small = !fR.hint(i).empty() ? fR.hint(i) : n > 1 ? std::to_string(n) + " passes" : "";
-    } else if (fR.measured()) big = std::to_string(fR.measured()) + " of " + std::to_string(fRoom->count()) + " measured", small = "Microphone to spot " + std::to_string(i + 1);
-    else big = "Nothing measured yet", small = "Choose a spot, press Measure";
+      below = !fR.hint(i).empty() ? fR.hint(i) : n > 1 ? std::to_string(n) + " passes" : "";
+    } else if (fR.measured()) big = std::to_string(fR.measured()) + " of " + std::to_string(fRoom->count()) + " measured", below = "Microphone to spot " + std::to_string(i + 1);
+    else big = "Nothing measured yet", below = "Choose a spot, press Measure";
     say(fBig, big);
-    say(fSay, small);
+    say(fSay, below);
   }
   void live() {
     words();
@@ -581,7 +581,7 @@ class RoomSheet : public rest::Sheet {
     fA.ui().placeLayer(s, {r.left() - 120, r.bottom() + 6});
   }
   ui::FaceButton* drop(ui::View* in, const char* tip, std::function<void()> f) {
-    auto* b = in->add<ui::FaceButton>(ui::FaceButton::Drop, "", "", std::move(f));
+    auto* b = in->add<ui::FaceButton>(ui::FaceButton::Drop, "", "–", std::move(f));
     b->tip = tip;
     return b;
   }
