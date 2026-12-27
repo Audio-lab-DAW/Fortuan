@@ -2496,10 +2496,12 @@ class ArrOverview : public View {
   void holdNone() { fHeld = Held::None; }
   void keysChanged(SkPoint p, uint32_t mods) override;
   Cursor cursorAt(SkPoint p, uint32_t mods) const override;
-  char lit() const;                      // what is lit: l r t b = a side, p = the playhead, m = the box, o = beside it, 0 = nothing
+  char lit() const;                      // what is lit: l r t b = a side, 7 9 1 3 = a corner (as on a number pad), p = the playhead, m = the box, o = beside it, 0 = nothing
 
  private:
-  enum class Grab { None, Out, Move, Left, Right, Top, Bottom, Play };
+  enum class Grab { None, Out, Move, Left, Right, Top, Bottom, Play, TopLeft, TopRight, BottomLeft, BottomRight };
+  static bool has(Grab g, Grab side);    // it is that side, or a corner at its end
+  static bool corner(Grab g) { return g >= Grab::TopLeft; }
   int partAt(SkPoint p) const;           // the part whose name is there, -1 = none
   int recentAt(SkPoint p) const;
   std::string nextText(double beat) const;
@@ -2516,6 +2518,8 @@ class ArrOverview : public View {
   void drawMinutes(SkCanvas* c, const Ctx& x, const Geo& g, bool numbers) const;  // the faint lines, or their numbers
   Held fHeld = Held::None;
   void drawBox(SkCanvas* c, const Ctx& x) const;
+  void dragTime(bool left, float px);    // a drag of the box's left or right side to there
+  void dragTracks(bool top, float py);   // of its upper or lower one
   Grab fGrab = Grab::None, fHoverG = Grab::None;
   ArrangeScreen::ViewState fStart, fBefore;
   ArrangeScreen::RowPos fTopRow, fBotRow, fZoomRow;

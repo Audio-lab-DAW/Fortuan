@@ -1,6 +1,7 @@
 // Fortuan Native: the Map's view box, the way the old app worked. The box is what the arrangement shows, in time and in
-// tracks. Drag it to move, drag a side to zoom that way, press beside it to jump there, turn the wheel to zoom around the
-// pointer (tracks and time together, or time alone: Settings > Arrange > Zoom style), double-click to see the whole song and again to go back.
+// tracks. Drag it to move, drag a side to zoom that way, a corner for both at once, press beside it to jump there, turn the
+// wheel to zoom around the pointer (tracks and time together, or time alone: Settings > Arrange > Zoom style), double-click
+// to see the whole song and again to go back.
 #include <algorithm>
 #include <cmath>
 
@@ -14,13 +15,14 @@
 
 namespace fn::ui {
 namespace {
-// How the box looks (Ilja, 26 Dec 2026: finer, with everything behind it still to be read). One number a choice, points.
+// How the box looks (Ilja, 26 and 27 Dec 2026: finer, with everything behind it still to be read). One number a choice, points.
 constexpr float kLine = 1;              // its four sides
 constexpr float kLineRest = 0.7f;       // how strong they are while the pointer is elsewhere
 constexpr float kLineHot = 1;           // and while it is on the picture or a drag runs
 constexpr float kLit = 2;               // the side a press would take, inward, in the accent colour
-constexpr float kOutsideDark = 0.2f;    // the rest of the song is this much darker
-constexpr float kInsideLift = 0.05f;    // and what is in the box this much lighter
+constexpr float kCornerArm = 8;         // the mark at a corner that a press would take: two arms this long, as thick as kLit
+constexpr float kOutsideDark = 0.31f;   // the rest of the song is this much darker
+constexpr float kInsideLift = 0.11f;    // and what is in the box this much lighter
 constexpr float kOffFoot = 1;           // clear of the picture's lowest line, or of the automation strip's
 constexpr float kGripW = 2, kGripH = 14;        // something to hold on its left and right side
 constexpr float kGripMinW = 14, kGripMinH = 24; // in a box larger than this
@@ -31,6 +33,7 @@ constexpr float kPlayNear = 1.5f;       // this near to a side it takes the acce
 // The mouse
 constexpr float kEdgeBox = 15;          // a view past the song's end: its box waits here, clear of the line that sizes the picture
 constexpr float kSideReach = 8;         // a side is taken from this far
+constexpr float kCornerReach = 9;       // a corner this far along both of its sides (outside the box kSideReach)
 constexpr float kPlayReach = 6;         // the playhead too
 constexpr float kSideOver = 1;          // the box's right side has the pointer up to here past its line, then the pictures' line has it
 constexpr float kHoldOn = 2;            // what is lit stays lit until the pointer is this far past the border
@@ -129,6 +132,16 @@ SkRect ArrOverview::viewBox() const {
   return SkRect::MakeLTRB(x0, y0, x1, y1);
 }
 
+bool ArrOverview::has(Grab g, Grab side) {
+  switch (g) {
+    case Grab::TopLeft: return side == Grab::Top || side == Grab::Left;
+    case Grab::TopRight: return side == Grab::Top || side == Grab::Right;
+    case Grab::BottomLeft: return side == Grab::Bottom || side == Grab::Left;
+    case Grab::BottomRight: return side == Grab::Bottom || side == Grab::Right;
+    default: return g == side;
+  }
+}
+
 ArrOverview::Grab ArrOverview::grabAt(SkPoint p) const {
   const SkRect b = viewBox();
   const float t = kSideReach;
@@ -138,6 +151,16 @@ ArrOverview::Grab ArrOverview::grabAt(SkPoint p) const {
   const float l = std::fabs(p.x() - b.left()), r = std::fabs(p.x() - b.right()), u = std::fabs(p.y() - b.top()), d = std::fabs(p.y() - b.bottom());
   // a small box keeps a middle to move it by
   const float tx = std::min(t, b.width() / 4 + 1), ty = std::min(t, b.height() / 4 + 1);
+  // a corner takes both of its sides, where the tracks can change their height. In a small box it shrinks as the sides do, so a
+  // stretch of each side is left between two corners
+  if (!fS->collapsed) {
+    const float cx = std::min(kCornerReach, b.width() / 4 + 1), cy = std::min(kCornerReach, b.height() / 4 + 1);
+    const bool left = p.x() < b.left() + cx, right = p.x() > b.right() - cx;
+    if (left || right) {
+      if (p.y() < b.top() + cy) return left ? Grab::TopLeft : Grab::TopRight;
+      if (p.y() > b.bottom() - cy) return left ? Grab::BottomLeft : Grab::BottomRight;
+    }
+  }
   const bool inX = p.x() > b.left() + tx && p.x() < b.right() - tx, inY = p.y() > b.top() + ty && p.y() < b.bottom() - ty;
   if (inX && inY) return Grab::Move;
   const float m = std::min({l, r, u, d});
@@ -147,6 +170,7 @@ ArrOverview::Grab ArrOverview::grabAt(SkPoint p) const {
 // ---- where two grab zones meet: one rule, for the box's right side and the line between the pictures, and for the box's side
 // and the playhead. Inside the box's height the two share the room at a border; above and below it the other one has all of
 // its zone. What has the pointer keeps it until kHoldOn past the border. Alt takes the other one where both are in reach.
+// A corner counts as the left or right side it belongs to.
 ArrOverview::Held ArrOverview::beside(SkPoint p) const {
   const MapPane* o = map ? map->pane('O') : nullptr;
   if (!o || map->column() || !o->split || o->split->hidden()) return Held::None;  // no line at its right end: the Map stands upright, or the song is last
@@ -172,9 +196,10 @@ ArrOverview::Grab ArrOverview::pick(SkPoint p, uint32_t mods, bool* shared) cons
   if (std::fabs(p.x() - ph) >= kPlayReach) return g;
   const SkRect b = viewBox();
   const float more = fHeld == Held::Side ? kHoldOn : 0;
-  if ((g != Grab::Left && g != Grab::Right) || p.y() < b.top() - more || p.y() > b.bottom() + more) return Grab::Play;
+  const bool left = has(g, Grab::Left);
+  if ((!left && !has(g, Grab::Right)) || p.y() < b.top() - more || p.y() > b.bottom() + more) return Grab::Play;
   // the nearer of the two lines; as near = the box's side
-  const float side = g == Grab::Left ? b.left() + kLine / 2 : b.right() - kLine / 2;
+  const float side = left ? b.left() + kLine / 2 : b.right() - kLine / 2;
   const float past = (p.x() - (side + ph) / 2) * (ph > side ? 1.f : -1.f);
   bool play = ph != side && past > (fHeld == Held::Side ? kHoldOn : fHeld == Held::Play ? -kHoldOn : 0);
   if (shared) *shared = true;
@@ -184,7 +209,7 @@ ArrOverview::Grab ArrOverview::pick(SkPoint p, uint32_t mods, bool* shared) cons
 
 void ArrOverview::holdAt(SkPoint p) {  // as it is without Alt
   const Grab g = pick(p, 0);
-  fHeld = beside(p) == Held::Split && p.x() >= bounds().width() + 1 - kLineZone ? Held::Split : g == Grab::Play ? Held::Play : g == Grab::Left || g == Grab::Right ? Held::Side : Held::None;
+  fHeld = beside(p) == Held::Split && p.x() >= bounds().width() + 1 - kLineZone ? Held::Split : g == Grab::Play ? Held::Play : has(g, Grab::Left) || has(g, Grab::Right) ? Held::Side : Held::None;
 }
 
 void ArrOverview::hoverAt(SkPoint p, uint32_t mods) {
@@ -201,16 +226,17 @@ void ArrOverview::keysChanged(SkPoint p, uint32_t mods) {
 
 Cursor ArrOverview::cursorAt(SkPoint, uint32_t) const {
   switch (fGrab != Grab::None ? fGrab : fPhDrag ? Grab::Play : fHoverG) {
+    case Grab::TopLeft: case Grab::TopRight: case Grab::BottomLeft: case Grab::BottomRight:  // no slanted shape in Cursor, and Move is a hand on the Mac
     case Grab::Left: case Grab::Right: case Grab::Play: return Cursor::SizeH;
     case Grab::Top: case Grab::Bottom: return Cursor::SizeV;
     default: return cursor;
   }
 }
 
-char ArrOverview::lit() const { return "\0omlrtbp"[(int)(fGrab != Grab::None ? fGrab : fPhDrag ? Grab::Play : fHoverG)]; }
+char ArrOverview::lit() const { return "\0omlrtbp7913"[(int)(fGrab != Grab::None ? fGrab : fPhDrag ? Grab::Play : fHoverG)]; }
 
 // ---- the box: a hairline around what the arrangement shows, the same on all four sides, the rest of the song a little
-// darker; the side a drag would take lights up
+// darker; the side a drag would take lights up, or a mark at the corner
 SkRect ArrOverview::boxLines() const {
   const SkRect v = viewBox();
   return SkRect::MakeLTRB(LinePos::snap(this, v.left()), LinePos::snap(this, v.top()), LinePos::snap(this, v.right()), LinePos::snap(this, v.bottom()));
@@ -241,6 +267,13 @@ void ArrOverview::drawBox(SkCanvas* c, const Ctx& x) const {
   else if (g == Grab::Bottom) rect(b.left(), b.bottom() - z, b.right(), b.bottom(), lit);
   if (hot && b.width() > kGripMinW && b.height() > kGripMinH)  // something to hold
     for (float gx : {b.left(), b.right()}) c->drawRect(SkRect::MakeXYWH(gx - kGripW / 2, LinePos::snap(this, b.centerY()) - kGripH / 2, kGripW, kGripH), fillP(x.th.ink));
+  if (corner(g)) {  // in place of a side, over the grips of a low box: two short arms inward along the box's lines
+    const bool left = has(g, Grab::Left), up = has(g, Grab::Top);
+    const float arm = std::round(kCornerArm * k) / k, ax = std::min(arm, b.width()), ay = std::min(arm, b.height());
+    const float l = left ? b.left() : b.right() - ax, t = up ? b.top() : b.bottom() - ay, y = up ? b.top() : b.bottom() - z, v = left ? b.left() : b.right() - z;
+    rect(l, y, l + ax, y + z, lit);
+    rect(v, t, v + z, t + ay, lit);
+  }
 }
 
 // The playhead: white, over the finished picture. It leaves the box's lines whole where it crosses them, and on one of the
@@ -262,6 +295,26 @@ void ArrOverview::paintOverlay(SkCanvas* c, const Ctx& x) {
 }
 
 // ---- the mouse
+void ArrOverview::dragTime(bool left, float px) {
+  ArrView& v = fS->fV;
+  const double w = fS->timelineWidth(), right = fStart.x0 + w / fStart.ppb;
+  v.ppb = std::clamp(w / std::max(0.25, left ? right - beatAt(px) : beatAt(px) - fStart.x0), ArrangeScreen::kPpbMin, ArrangeScreen::kPpbMax);
+  v.x0 = left ? right - w / v.ppb : fStart.x0;
+}
+
+void ArrOverview::dragTracks(bool top, float py) {  // fewer tracks in the box = taller tracks
+  if (fS->collapsed) return;
+  ArrView& v = fS->fV;
+  const float h = std::max(1.f, fS->fTimeline->frame().height());
+  // measured with the heights the drag started with
+  v.scale = fStart.scale;
+  fS->updateRows();
+  const float c = contentY(py), span = std::max(20.f, top ? fBotY - c : c - fStart.y0);
+  v.scale = std::clamp(fStart.scale * h / span, fS->minTrackScale(), fS->maxTrackScale());
+  fS->updateRows();
+  v.y0 = top ? fS->yAt(fBotRow) - h : fS->yAt(fTopRow);
+}
+
 bool ArrOverview::pointer(const PointerEvent& e, SkPoint p) {
   if (!fS->fSong) return false;
   if (fPart) { if (e.kind == PointerEvent::Up) fPart = false; return true; }
@@ -330,37 +383,14 @@ bool ArrOverview::pointer(const PointerEvent& e, SkPoint p) {
   }
   if (e.kind == PointerEvent::Move && fGrab != Grab::None) {
     const float px = std::clamp(p.x(), 0.f, bounds().width() - kFootPad), py = std::clamp(p.y(), 0.f, geo().end - kOffFoot);
-    const double w = fS->timelineWidth(), right = fStart.x0 + w / fStart.ppb;
-    switch (fGrab) {
-      case Grab::Move:
-        v.x0 = fStart.x0;
-        if (std::fabs(p.x() - fP0.x()) >= 1) v.x0 = std::clamp(fStart.x0, 0.0, std::max(0.0, beatAt(bounds().width() - kEdgeBox))) + beatAt(p.x()) - beatAt(fP0.x());  // from the edge at once
-        if (clipsOn && std::fabs(p.y() - fP0.y()) >= 1) v.y0 = contentY(std::max(geo().clipsA, fMapY0) + p.y() - fP0.y());
-        else v.y0 = fStart.y0;
-        break;
-      case Grab::Right:
-        v.ppb = std::clamp(w / std::max(0.25, beatAt(px) - fStart.x0), ArrangeScreen::kPpbMin, ArrangeScreen::kPpbMax);
-        v.x0 = fStart.x0;
-        break;
-      case Grab::Left:
-        v.ppb = std::clamp(w / std::max(0.25, right - beatAt(px)), ArrangeScreen::kPpbMin, ArrangeScreen::kPpbMax);
-        v.x0 = right - w / v.ppb;
-        break;
-      case Grab::Top:
-      case Grab::Bottom: {  // fewer tracks in the box = taller tracks
-        if (fS->collapsed) return true;
-        const bool top = fGrab == Grab::Top;
-        // measured with the heights the drag started with
-        fS->fV.scale = fStart.scale;
-        fS->updateRows();
-        const float c = contentY(py), span = std::max(20.f, top ? fBotY - c : c - fStart.y0);
-        fS->fV.scale = std::clamp(fStart.scale * h / span, fS->minTrackScale(), fS->maxTrackScale());
-        fS->updateRows();
-        v.y0 = top ? fS->yAt(fBotRow) - h : fS->yAt(fTopRow);
-        break;
-      }
-      default: break;
+    if (fGrab == Grab::Move) {
+      v.x0 = fStart.x0;
+      if (std::fabs(p.x() - fP0.x()) >= 1) v.x0 = std::clamp(fStart.x0, 0.0, std::max(0.0, beatAt(bounds().width() - kEdgeBox))) + beatAt(p.x()) - beatAt(fP0.x());  // from the edge at once
+      if (clipsOn && std::fabs(p.y() - fP0.y()) >= 1) v.y0 = contentY(std::max(geo().clipsA, fMapY0) + p.y() - fP0.y());
+      else v.y0 = fStart.y0;
     }
+    if (has(fGrab, Grab::Left) || has(fGrab, Grab::Right)) dragTime(has(fGrab, Grab::Left), px);  // a corner: both
+    if (has(fGrab, Grab::Top) || has(fGrab, Grab::Bottom)) dragTracks(has(fGrab, Grab::Top), py);
     fS->viewChanged();
     return true;
   }
