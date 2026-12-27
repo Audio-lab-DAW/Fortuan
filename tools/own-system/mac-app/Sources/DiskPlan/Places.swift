@@ -85,7 +85,7 @@ public func places(_ inv: Inventory, only: String? = nil, downloaded: Bool = fal
     beside.most = max(0, beside.limit - onTheWay)
     beside.note = "New part, up to \(gb(beside.most))"
     let ours = d.parts.filter(isFortuan), half = halfway(inv)
-    if let h = half { beside.no = h.whole ? "Fortuan has its room already." : "The room for Fortuan is not whole. " + giveBack(h.parts, part) }
+    if let h = half { beside.no = h.whole ? "Fortuan has its room already." : h.old ? "macOS cannot open the part FORTUAN now. Restart the Mac. If that does not help and nothing in it is needed, erase it in Disk Utility: name FORTUAN, format MS-DOS (FAT)." : "The room for Fortuan is not whole. " + giveBack(h.parts, part) }
     else if d.parts.contains(where: { isWindows($0) && $0.name.isEmpty }) { beside.no = "There is a part without a name on this disk. Look at it in Disk Utility." }
     else if d.parts.contains(where: isWindows) { beside.no = "Windows is on this disk (Boot Camp)." }
     else if !ours.isEmpty { beside.no = madeParts(d) != nil || ours.contains(where: { $0.name.uppercased() == partName }) ? "Fortuan has its room already." : "The room for Fortuan is not whole. " + giveBack(ours, part) }
@@ -227,10 +227,10 @@ public func splitProblems(before: Inventory, after: Inventory, _ p: Place) -> [S
   return bad
 }
 
-/// Dividing was cut off (the power failed). Before it, `fill` proved Fortuan's part empty and wrote down that part and all others:
-/// whatever lies on the disk beside those others now is what became of the empty part. `whole`: the app can go on by itself,
-/// because the parts are all in the list and only their formats are missing.
-public struct Halfway: Equatable { public var parts: [Part]; public var whole: Bool }
+/// Dividing was cut off (the power failed). Right before it, `fill` wrote down Fortuan's part and all others: whatever lies on the
+/// disk beside those others now is what became of that part. It was empty then; whether it still is, `fill` has to look at again.
+/// `whole`: the three new parts are all in the list and some only lack their format, so the app can go on by itself.
+public struct Halfway: Equatable { public var parts: [Part]; public var whole: Bool; public var old: Bool }  // old: it was never divided
 public func recordText(_ d: Disk, own: Part) -> String {
   (["disk \(d.size) \(own.uuid) \(own.size)"] + d.parts.filter { $0 != own }.map { "part \($0.id) \($0.uuid) \($0.size)" }).joined(separator: "\n") + "\nend\n"
 }
@@ -246,16 +246,31 @@ public func halfway(_ inv: Inventory) -> Halfway? {
   let left = d.parts.filter { !known.contains($0) }
   // a name on every part: nothing is unfinished, and it may be somebody's by now
   guard known.contains(mac), !left.isEmpty, left.contains(where: { $0.name.isEmpty }), left.allSatisfy({ $0.content == "Microsoft Basic Data" && !$0.uuid.isEmpty }), left.reduce(0, { $0 + $1.size }) <= size else { return nil }
-  if left.count == 1 && left[0].uuid == head[2] && left[0].size == size { return Halfway(parts: left, whole: true) }
   let want = newParts(size)
-  let whole = left.count == want.count && zip(left, want).allSatisfy { ($0.name.isEmpty || $0.name.uppercased() == $1.name) && abs($0.size - $1.size) < gigabyte }
-  return Halfway(parts: left, whole: whole)
+  // the first one begins where the old part began, so macOS can still read the old name there
+  let whole = left.count == want.count && zip(left, want).allSatisfy { ($0.name.isEmpty || $0.name.uppercased() == $1.name) && abs($0.size - $1.size) < gigabyte || $0 == left[0] && $0.name.uppercased() == partName && abs($0.size - startSize) < gigabyte }
+  return Halfway(parts: left, whole: whole, old: left.count == 1 && left[0].uuid == head[2])
 }
-/// Apple's own calls that give the parts their formats again, one for each.
-public func finishCommands(_ h: Halfway) -> [[String]] {
+/// Apple's own calls that give the parts without a format theirs. A part that has its name already is never erased.
+public func finishCommands(_ h: Halfway) -> [(part: Part, command: [String])] {
   guard h.whole else { return [] }
-  if h.parts.count == 1 { return [["eraseVolume", "FAT32", partName, h.parts[0].id]] }
-  return zip(h.parts, [("FAT32", startName), ("FAT32", partName), ("ExFAT", swapName)]).map { ["eraseVolume", $1.0, $1.1, $0.id] }
+  let want = [("FAT32", startName), ("FAT32", partName), ("ExFAT", swapName)]
+  return zip(h.parts, want).filter { $0.name.uppercased() != $1.1 }.map { ($0, ["eraseVolume", $1.0, $1.1, $0.id]) }
+}
+
+/// What the first 4096 bytes of a part say about it. `rest`: the beginning of the old, larger part, which no longer fits.
+public enum Begins { case nothing, rest, format }
+public func begins(_ b: [UInt8], size: Int64) -> Begins {
+  guard b.count >= 4096 else { return .format }  // not known counts as something
+  func text(_ at: Int, _ s: String) -> Bool { Array(b[at..<at + s.utf8.count]) == Array(s.utf8) }
+  func number(_ at: Int, _ n: Int) -> Int64 { (0..<n).reduce(0) { $0 | Int64(b[at + $1]) << (8 * Int64($1)) } }
+  if text(3, "EXFAT   ") { let shift = b[108]; return shift <= 12 && number(72, 6) << Int64(shift) > size ? .rest : .format }
+  if b[510] == 0x55 && b[511] == 0xaa {
+    if text(82, "FAT32") { return number(11, 2) * number(32, 4) > size ? .rest : .format }
+    return .format
+  }
+  if text(3, "NTFS") || text(32, "NXSB") || text(1024, "H+") || text(1024, "HX") || (b[1080] == 0x53 && b[1081] == 0xef) { return .format }
+  return .nothing
 }
 
 /// Does the first block (4 entries of an older list of parts, for Windows) name nothing but "this disk has a newer list"?

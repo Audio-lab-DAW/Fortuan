@@ -123,6 +123,7 @@ struct Window: View {
           Toggle("Erase \(w.chosen?.name ?? ""), \(w.chosen?.note.components(separatedBy: ", ").dropFirst().first ?? "")", isOn: $w.erase).font(.system(size: 13))
         } else {
           line(w.chosen?.kind == .beside ? "New: \(Int(w.size)) GB for Fortuan beside macOS" : w.chosen?.name == "Room for Fortuan" ? "Fortuan OS goes into the room made before" : "Fortuan OS goes into the part FORTUAN", true)
+          if w.chosen?.note.hasPrefix("Not finished") ?? false { line("Its unfinished parts are erased. If there is a file in one, nothing is changed", true) }
           if w.chosen?.kind == .part && w.chosen?.name != "Room for Fortuan" { line("The part FORTUAN is erased and divided. If there is a file in it, nothing is changed", true) }
           line("Stays as it is: macOS, your files, every other part", true)
           words("This can take some minutes. Keep the charger in.").padding(.top, 8)

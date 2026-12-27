@@ -136,14 +136,20 @@ final class PlacesTests: XCTestCase {
       var left = new; for n in 0..<done { left[n].name = newParts(own.size)[n].name }
       let j = now(left), h = halfway(j)
       XCTAssertEqual(h?.whole, true); XCTAssertEqual(places(j).filter { $0.no == nil }.map { $0.name }, ["Room for Fortuan"]); XCTAssertEqual(places(j)[1].target, "disk0s3")
-      XCTAssertEqual(finishCommands(h!), [["eraseVolume", "FAT32", "FORTUANMAC", "disk0s3"], ["eraseVolume", "FAT32", "FORTUAN", "disk0s4"], ["eraseVolume", "ExFAT", "FORTUANSWAP", "disk0s5"]])
+      XCTAssertEqual(finishCommands(h!).map { $0.command }, Array([["eraseVolume", "FAT32", "FORTUANMAC", "disk0s3"], ["eraseVolume", "FAT32", "FORTUAN", "disk0s4"], ["eraseVolume", "ExFAT", "FORTUANSWAP", "disk0s5"]].dropFirst(done)))
+      XCTAssertTrue(finishCommands(h!).allSatisfy { $0.part.name.isEmpty })  // one that has its name is never erased
       XCTAssertThrowsError(try splitCommand(j, places(j)[1]))
     }
-    // the old part without its format
+    // the old name where the old part began
+    var first = new; first[0].name = "FORTUAN"
+    XCTAssertEqual(halfway(now(first))?.whole, true); XCTAssertEqual(finishCommands(halfway(now(first))!).map { $0.command[2] }, ["FORTUANMAC", "FORTUAN", "FORTUANSWAP"])
+    first[2].name = "FORTUAN"; XCTAssertEqual(halfway(now(first))?.whole, false)
+    // the old part, never divided, without its name: it may be full, so nothing is offered
     var bare = own; bare.name = ""
-    XCTAssertEqual(finishCommands(halfway(now([bare]))!), [["eraseVolume", "FAT32", "FORTUAN", "disk0s3"]])
+    XCTAssertEqual(halfway(now([bare]))?.whole, false); XCTAssertTrue(finishCommands(halfway(now([bare]))!).isEmpty)
+    XCTAssertTrue(places(now([bare]))[0].no!.hasPrefix("macOS cannot open the part FORTUAN now.")); XCTAssertFalse(places(now([bare])).contains { $0.no == nil })
     // something else is left: the way back is said, and nothing is offered
-    let odd = now([new[0]]); XCTAssertEqual(halfway(odd)?.whole, false); XCTAssertEqual(finishCommands(halfway(odd)!), [])
+    let odd = now([new[0]]); XCTAssertEqual(halfway(odd)?.whole, false); XCTAssertTrue(finishCommands(halfway(odd)!).isEmpty)
     XCTAssertTrue(places(odd)[0].no!.contains("sudo diskutil eraseVolume free free disk0s3 && sudo diskutil apfs resizeContainer disk0s2 0")); XCTAssertFalse(places(odd).contains { $0.no == nil })
     // without the note, with another disk's note or a cut-off one, or when anything else has changed: nothing is taken for ours
     var named = new; for n in 0..<3 { named[n].name = "PHOTOS" }
@@ -154,6 +160,16 @@ final class PlacesTests: XCTestCase {
     }
     var linux = new; linux[1].content = "Linux Filesystem"; XCTAssertNil(halfway(now(linux)))
     XCTAssertNil(halfway(now(new + [part(6, "", gigabyte * 20)])))  // more than the old part had room for
+  }
+  func testHowAPartBegins() {
+    let size = 2 * gigabyte, zero = [UInt8](repeating: 0, count: 4096)
+    func put(_ at: Int, _ v: [UInt8], _ b: [UInt8]) -> [UInt8] { var c = b; for (n, x) in v.enumerated() { c[at + n] = x }; return c }
+    XCTAssertEqual(begins(zero, size: size), .nothing); XCTAssertEqual(begins([], size: size), .format)
+    func fat(_ sectors: UInt32) -> [UInt8] { put(82, Array("FAT32".utf8), put(32, (0..<4).map { UInt8(sectors >> (8 * $0) & 255) }, put(11, [0, 16], put(510, [0x55, 0xaa], zero)))) }
+    XCTAssertEqual(begins(fat(24_000_000), size: size), .rest); XCTAssertEqual(begins(fat(480_000), size: size), .format)  // 4096-byte sectors
+    func ex(_ n: UInt32) -> [UInt8] { put(108, [12], put(72, (0..<4).map { UInt8(n >> (8 * $0) & 255) }, put(3, Array("EXFAT   ".utf8), zero))) }
+    XCTAssertEqual(begins(ex(24_000_000), size: size), .rest); XCTAssertEqual(begins(ex(480_000), size: size), .format)
+    for (at, v) in [(510, [0x55, 0xaa]), (3, Array("NTFS".utf8)), (32, Array("NXSB".utf8)), (1024, Array("H+".utf8)), (1080, [0x53, 0xef])] as [(Int, [UInt8])] { XCTAssertEqual(begins(put(at, v, zero), size: size), .format) }
   }
   func testTheFirstBlock() {
     var b = [UInt8](repeating: 0, count: 4096); XCTAssertFalse(isPlain(b))
