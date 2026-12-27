@@ -154,6 +154,7 @@ class B1Runner : public ui::View {
   bool fRunning = false, fTrace = false, fQuit = false;
   uint64_t fLoads0 = 0, fBlit = 0, fSeenLoads = 0, fSeenLayouts = 0;
   double fScrollAt = -1;
+  double fSoundAt = -1;              // when the sound comes back after a run
   Heat fHeat0;                       // the reading once a step's setting has settled
   double fCpuEnd = -1, fBusy = -1;  // the UI thread's CPU time at the last frame's end; its work since then, at this frame's start
   // who asked for a redraw: the views of this frame, and per area group (its rectangle rounded to 8 points) how often each

@@ -397,6 +397,7 @@ void B1Runner::start(const std::string& sizes, bool trace, bool quitAfter) {
   if (s == "all" || s.empty()) fSizes = {"light", "normal", "heavy"};
   else fSizes = {s};
   fDone.clear();
+  fSoundAt = -1;
   if (silent) silent(true);
   fTrace = trace;
   fQuit = quitAfter;
@@ -440,7 +441,8 @@ void B1Runner::stopRun() {
 void B1Runner::ended() {
   fApp.ui().dropNote("bench");
   paceSay("");
-  if (silent) silent(false);
+  fSoundAt = std::max(fNow, fApp.ui().now()) + 3;  // the reverbs' tails end unheard, too
+  wakeAt(fSoundAt);
 }
 
 void B1Runner::frameBegins() {
@@ -742,7 +744,11 @@ bool B1Runner::perFrame() const {
 
 bool B1Runner::advance(double now) {
   fNow = now;
-  if (!fRunning) return false;
+  if (!fRunning) {
+    if (fSoundAt >= 0 && now >= fSoundAt - 0.02) { fSoundAt = -1; if (silent) silent(false); }
+    else if (fSoundAt >= 0) wakeAt(fSoundAt);
+    return false;
+  }
   ui::ArrangeScreen* a = fApp.arrangement();
   switch (fStage) {
     case Loading:
