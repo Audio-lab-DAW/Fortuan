@@ -30,6 +30,7 @@
 #include <cmath>
 #include <condition_variable>
 #include <csignal>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <future>
@@ -550,6 +551,17 @@ int config(Pcm& p, const Dev& d, bool capture, bool exact) {
     snd_pcm_sw_params_free(sp);
     return e < 0 ? e : snd_pcm_prepare(p.h);
 }
+// Fortuan OS: a card chosen by itself goes through the system's own way to it, with its equalizer, volume and Dim
+// (tools/own-system/system/usr/lib/fortuan-system/sound). "" = there is none, straight to the card
+std::string outName(const std::string& uid) {
+    char id[64]; int dev = 0; snd_config_t* c = nullptr;
+    if (!getenv("FORTUAN_SYSTEM") || sscanf(uid.c_str(), "hw:CARD=%63[^,],DEV=%d", id, &dev) != 2) return "";
+    for (int first : {2 * std::max(0, outPair().load(std::memory_order_relaxed)) + 1, 1}) {   // a pair the card does not have plays on 1 and 2
+        const std::string n = std::string("fortuan_") + id + "_" + std::to_string(dev) + "_" + std::to_string(first);
+        if (snd_config_search(snd_config, ("pcm." + n).c_str(), &c) >= 0) return n;
+    }
+    return "";
+}
 bool openPcm(uint32_t dev, bool capture, Pcm& p, std::string& err) {
     Dev d;
     if (dev == kComputerAudioDevice) {   // what the computer plays: the sound server's own copy of its output
@@ -567,6 +579,13 @@ bool openPcm(uint32_t dev, bool capture, Pcm& p, std::string& err) {
     }
     { std::lock_guard<std::mutex> g(gLock); Dev* x = find(dev); if (!x) { err = "no such device"; return false; } d = *x; }
     if (!(capture ? d.inCh : d.outCh)) { err = capture ? "this device has no inputs" : "this device has no outputs"; return false; }
+    if (!capture) { std::unique_lock<std::mutex> g(gLock); snd_config_update(); const std::string n = outName(d.uid); g.unlock();
+        if (!n.empty() && snd_pcm_open(&p.h, n.c_str(), SND_PCM_STREAM_PLAYBACK, SND_PCM_NONBLOCK) >= 0) {
+            Dev two = d; two.outCh = 2; two.fmts = {0};
+            if (config(p, two, false, false) >= 0) return true;
+            snd_pcm_close(p.h); p.h = nullptr;
+        }
+    }
     int e = -EBUSY;   // a sound server gives an idle card back a moment after it was asked
     for (int i = 0; i < 10 && e == -EBUSY; i++) { if (i) std::this_thread::sleep_for(std::chrono::milliseconds(50)); e = snd_pcm_open(&p.h, d.uid.c_str(), capture ? SND_PCM_STREAM_CAPTURE : SND_PCM_STREAM_PLAYBACK, SND_PCM_NONBLOCK); }
     if (e >= 0) e = config(p, d, capture, !d.shared());

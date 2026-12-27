@@ -4,6 +4,8 @@
 # drivers/build.sh), and many USB cards have none either. A card with a real "Master" keeps that one. What was set last is kept in data/volume.
 #   sound        all of it                 sound save    keeps the volumes as they are now     sound watch   does that after every change
 #   sound quiet  silences every card, or brings the sound back (the power button's menu; as the user, in the session)
+#   sound list   every output as JSON, for the Outputs window (native/app/os/outputs.cpp)      sound level <card> <dB>   its volume
+#   sound dim <dB>   the same for outputs without the equalizer, which would do it (programs/fortuan-eq.c); 0 = as it was
 #   sound up     a step louder              sound down    a step quieter: the volume keys (programs/fortuan-awake.c)      sound is-quiet
 set -u
 V=/run/fortuan/disk/data/volume
@@ -29,6 +31,30 @@ quiet)
   else
     for c in /proc/asound/card[0-9]*; do id=$(cat "$c/id" 2>/dev/null) && v=$(level "$id") && [ -n "$v" ] && echo "$id $v" && amixer -q -c "$id" sset Master 0; done > "$Q"
   fi; exit 0 ;;
+list)
+  # "eq": its sound goes through the equalizer. "now": what plays by itself goes there
+  now=$(sed -n 's/^ctl\.!default.*card "\(.*\)".*/\1/p' /run/fortuan/asound.conf 2>/dev/null); sep=
+  printf '{"quiet":%s,"out":[' "$([ -e "$Q" ] && echo true || echo false)"
+  while read -r id; do
+    v=$(level "$id"); [ -n "$v" ] || continue
+    [ -e "$Q" ] && was=$(sed -n "s/^$id //p" "$Q" | tail -1) && [ -n "$was" ] && v=$was
+    c=$(grep -lx "$id" /proc/asound/card[0-9]*/id 2>/dev/null | head -1); c=${c%/id}
+    name=$(sed -n "s/^ *${c##*card} \[.*\]: [^ ]* - //p" /proc/asound/cards | tr -d '"\\' | head -1)
+    printf '%s{"id":"%s","name":"%s","usb":%s,"mac":%s,"eq":%s,"now":%s,"db":%s}' "$sep" "$id" "$name" "$([ -e "$c/usbid" ] && echo true || echo false)" \
+      "$(grep -qs CS8409 "$c"/codec* && echo true || echo false)" "$([ -e "/run/fortuan/plain-$id" ] && echo false || echo true)" "$([ "$id" = "$now" ] && echo true || echo false)" "${v%dB}"; sep=,
+  done < <(sed -n 's/^pcm\.out_\([^ ]*\) .*/\1/p' /run/fortuan/asound.conf 2>/dev/null)
+  echo ']}'; exit 0 ;;
+level)   # while everything is silent it only changes what comes back
+  [[ "${2:-}" =~ ^[A-Za-z0-9_-]+$ && "${3:-}" =~ ^-?[0-9]+(\.[0-9]+)?$ ]] || exit 1
+  if [ -e "$Q" ]; then { grep -v "^$2 " "$Q"; echo "$2 $3dB"; } > "$Q.new"; mv "$Q.new" "$Q"; exit 0; fi
+  amixer -q -c "$2" sset Master -- "$3dB"; exit ;;
+dim)
+  D=${Q%quiet}dimmed; [[ "${2:-}" =~ ^-?[0-9]+$ ]] || exit 1
+  if [ "$2" = 0 ]; then
+    [ -e "$D" ] && while read -r id v; do "$0" level "$id" "${v%dB}"; done < "$D"; rm -f "${D:?}"
+  elif [ ! -e "$D" ]; then
+    for f in /run/fortuan/plain-*; do id=${f#*/plain-}; v=$(level "$id") && [ -n "$v" ] && echo "$id $v" && "$0" level "$id" "$(awk -v v="${v%dB}" -v d="$2" 'BEGIN { x = v + d; print x < -51 ? -51 : x }')"; done > "$D"
+  fi; exit 0 ;;
 save) save; exit 0 ;;
 watch) alsactl monitor 2>/dev/null | while IFS= read -r _; do while IFS= read -r -t 0.5 _; do :; done; save; done; exit 0 ;;
 esac
@@ -47,6 +73,15 @@ volume() {
   if [ -e "/run/fortuan/plain-$1" ]; then rm -f "$T.eq"
   elif [ -e "/run/fortuan/seen-$1" ] || plays "$1" "$T.eq"; then mv "$T.eq" "$T"; else rm -f "$T.eq"; touch "/run/fortuan/plain-$1"; echo "no equalizer on $1" >&2; fi
   grep -q "^pcm.out_$1 " "$T" || echo "pcm.out_$1 { type plug slave.pcm $vol }" >> "$T"
+  # Fortuan can also choose a card by itself, and one pair of its outputs (native/common/alsa.cpp, outName): fortuan_<card>_<device>_<first
+  # output>. These go the same way, so that equalizer, volume and dim count there, too. A pair further on: the same with a route behind it.
+  echo "pcm.fortuan_$1_$2_1 \"out_$1\"" >> "$T"
+  local k n; n=$(sed -n 's/^ *Channels: *//p' "/proc/asound/$1/stream$2" 2>/dev/null | sort -n | tail -1)
+  if [ $speakers = no ] && [ "${n:-2}" -gt 2 ]; then
+    for ((k = 2; k + 1 < n; k += 2)); do
+      grep "^pcm.out_$1 " "$T" | sed "s|^pcm.out_$1 |pcm.fortuan_$1_$2_$((k + 1)) |; s|\"plughw:CARD=$1,DEV=$2\"|{ type route slave { pcm \"plughw:CARD=$1,DEV=$2\" channels $n } ttable { 0.$k 1 1.$((k + 1)) 1 } }|" >> "$T"
+    done
+  fi
   [ -e "/run/fortuan/seen-$1" ] && [ -n "$(level "$1")" ] && return
   # opening it once makes the volume; what plays is a moment of silence. A card that has just come may need a moment
   for _ in 1 2 3 4 5 6; do

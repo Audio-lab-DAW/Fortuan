@@ -190,6 +190,8 @@ if {'start', 'unplug', 'power'} & set(do):
         own = [c['id'] for c in r.get('cards', []) if not c['usb']]
         check(usb and db(vol.get(usb[0])) == 0 and own and db(vol.get(own[0])) is not None and db(vol[own[0]]) <= -8.9, "every card has a volume; the computer's own starts quiet", r.get('volume'))
         ids = sorted(c['id'] for c in r.get('cards', [])); check(ids and sorted(r.get('equalizer', '').split(',')) == ids, 'every card plays through the equalizer', r.get('equalizer'))
+        outs = {o['id']: o for o in (r.get('outputs') or {}).get('out', [])}
+        check(sorted(outs) == ids and all(o['name'] and o['eq'] and o['usb'] == (i in usb) and o['now'] == (i in usb) for i, o in outs.items()), 'the Outputs window gets every card, with its name', outs)
         if usb:   # the power button, then Q: silence. Once more: back
             before = tail(m.wav['usb']); got = []
             for want in (lambda v: v is not None and v <= -50, lambda v: v == 0):
