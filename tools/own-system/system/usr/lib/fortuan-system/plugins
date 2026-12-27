@@ -209,10 +209,13 @@ def wine_env():
 
 def sync_windows():
     ctl, e = WINDOWS + '/yabridge/yabridgectl', wine_env()
-    subprocess.run([ctl, 'set', '--path', WINDOWS + '/yabridge'], env=e, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    subprocess.run([ctl, 'add', WINDOWS + '/plug-ins'], env=e, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    r = subprocess.run([ctl, 'sync', '--no-verify'], env=e, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=120)
-    if r.returncode: raise No('The Windows plug-in could not be made ready: ' + r.stdout.strip()[-160:])
+    at = SHARE + '/yabridge'   # where yabridge looks for itself
+    if not os.path.lexists(at): os.symlink(WINDOWS + '/yabridge', at)
+    for what in (['add', WINDOWS + '/plug-ins'], ['sync', '--no-verify']):
+        r = subprocess.run([ctl, *what], env=e, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=120)
+        if r.returncode:
+            print(f'yabridgectl {what[0]} {r.returncode}:', r.stdout.replace('\n', ' | ')[-600:], file=sys.stderr)
+            raise No('The Windows plug-in could not be made ready')
 
 
 def bring_windows(p): bring(p, WINDOWS + '/plug-ins'); sync_windows()
@@ -250,8 +253,8 @@ def windows(on):
     if r.returncode or not os.path.isdir(WINDOWS + '/prefix/drive_c'):
         print(f'wineboot {r.returncode}:', ' | '.join(r.stdout.split('\n'))[-600:], file=sys.stderr)
         raise No('Wine does not start here')
-    open(WINDOWS + '/on', 'w').close()
     sync_windows()
+    open(WINDOWS + '/on', 'w').close()
     return [], ''
 
 
