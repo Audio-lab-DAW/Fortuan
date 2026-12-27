@@ -1032,7 +1032,7 @@ struct BlackHole : Processor {
                 const V2 df = abs2(mn + v2(all) * hk - dr); const double dv = std::max(df[0], df[1]) + std::fabs(hk[0]) + std::fabs(hk[1]);
                 if (dv > 1e-12 || fadeLeft > 0) idN = 0; else if (std::fabs(dr[0]) + std::fabs(dr[1]) > 1e-6) idN++;
             }
-            const V2 wet = s.hout ? mn : mn + v2(all) * hk, o = (dr + (wet - dr) * v2(mix)) * v2(lev) * v2(dipNow);
+            const V2 wet = aoL ? mn : mn + v2(all) * hk, o = (dr + (wet - dr) * v2(mix)) * v2(lev) * v2(dipNow);
             for (int ch = 0; ch < 2; ch++) {
                 double x = o[ch];
                 if (!std::isfinite(x)) { x = 0; if (!emDone) { emDone = true; emergency(); } }   // AGC 9: once a block

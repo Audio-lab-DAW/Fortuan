@@ -173,6 +173,9 @@ Devices panel (the whole track; for the Master its effects), and into the hint l
 - **"Plays on" and Chance**: the scene writes ratchets out and leaves the decision open (`kOpen` in `model/scene.h`: `ch`, `cd` and the dice
   `cr`); the engine decides when the note comes (`NoteEv::plays`), by the round of the loop, the part or the held track (`BusNode::round`).
   The same song plays the same every time, an export plays round one. A track with such notes is not recorded in the background.
+- **The Volume Shaper** that follows a track's notes starts on the notes that sound: ratchets repeat it, and a note with Chance or "Plays on"
+  starts it only in the rounds it plays in (`NoteChance`, `core/chance.h`; `noteStartsOf`, `model/scene.h`; alengine 1.98).
+- **Note devices** are listed once: `native/common/note_devices.h`.
 - **Mute and Solo**: a track silent by them carries `"hush": true` when it has a pre-fader send, and that send is silent too, also in stems. With
   only the fader down the send goes on.
 - **High quality everywhere** is one setting of the song (`sq`); every effect follows it, on the Master, in Racks and added later.
@@ -184,8 +187,11 @@ Devices panel (the whole track; for the Master its effects), and into the hint l
 
 - **Switching, adding and taking out an effect** fades (`ChainSlot::Join`, 20 ms). Going in: its input opens over 10 ms, the dry sound is
   heard until the device's own has come through its `lookAhead()`, then the one fades into the other. Going out: the old device stays in
-  `Chain::leavers`, where it stood, until it has faded. `stFades` (`parts/scene.inc`) finds what came and went between two graphs. Plug-ins,
-  note devices and the Master's Stage still change at once, and so does a device that only moved.
+  `Chain::leavers`, where it stood, until it has faded. `stFades` (`parts/scene.inc`) finds what came and went between two graphs.
+- **What changes at once has no step** (`mix/seam.h`, alengine 1.98): a moved device, a plug-in switched, another instrument, a track, group or
+  send that comes or goes, a clip moved, cut or taken away under the playhead. `stSeams` (`parts/scene.inc`) arms it where an edit changed
+  something: in front of a track's devices, behind them, and the same two places on the Master. The new sound is there from the first frame;
+  what the old one stood higher fades over 10 ms, the bend over 64 frames. Where the two meet by themselves nothing is added.
 - **The safety limiter** (`mix/np_listen.h`, on by default, only what you hear, never an export) turns both sides down together within 0.5 ms,
   holds for 15 ms, comes back in about 0.2 s, and bends only the last 4.5 % under the ceiling. No look-ahead: it was tried (1 ms) and was
   worse at a kick's start, and it would make playing live later. Held tone at 0 dB: 2.5 % distortion before, none now.
@@ -194,7 +200,7 @@ Devices panel (the whole track; for the Master its effects), and into the hint l
   of `dsp/al_sincread.h`.
 - **Plug-ins** are told the time signature, the bar's first beat, its number and the loop (`core/bars.h`; the scene's `"sigs": [[beat, n, d], ...]`,
   left out in plain 4/4).
-- Checks: `nb_switch_check.py`, `np_ceil_check.py`, `nb_plugtime_check.py` (needs the plug-in kit).
+- Checks: `nb_switch_check.py`, `nb_seam_check.py`, `np_ceil_check.py`, `nb_plugtime_check.py` (needs the plug-in kit).
 
 ## When a sound has ended (27 Dec 2026, alengine 1.97)
 

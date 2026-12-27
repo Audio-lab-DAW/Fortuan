@@ -74,13 +74,6 @@ inline std::string sceneRel(const std::string& dir, const std::string& f) {
 }
 // ---- task NB launch (alengine 0.56, FT-F8b's 'NB needs'): one node's clips as the engine reads them, shared by loadScene and the
 // 'clips' command (a track's clips swapped while the song plays, no reload). Notes with a slide or pressure (task NP 3) go to npX when given.
-// how often a note plays (NoteEv::plays; model/scene.h, chanceNotes): "ch" its chance, "cr" its dice, "cd" its rounds ("2:4", "first", "!first")
-inline void sceneChance(const JValue& nt, NoteEv& e) {
-    e.chance = (float)std::max(0.0, std::min(1.0, nt["ch"].num(1))); e.dice = (uint32_t)nt["cr"].num(0);
-    const std::string& cd = nt["cd"].str();
-    if (cd == "first" || cd == "!first") { e.of = -1; e.nth = cd[0] == '!'; }
-    else if (cd.size() == 3 && cd[1] == ':' && cd[0] >= '0' && cd[0] <= '9' && cd[2] >= '1' && cd[2] <= '9') { e.nth = (int8_t)(cd[0] - '0'); e.of = (int8_t)(cd[2] - '0'); }
-}
 struct SceneNpX { NoteEv note; long on, off; const JValue* ps; const JValue* pp; const JValue* pt; };   // pt: the pad slide, 0..1
 // task NB 1.25: cenv (when given) gets each clip's envelopes and fades (mix/clip_env.h); left empty when no clip has any
 inline void sceneClipNotes(const JValue& clips, double fpb, bool npOk, std::vector<NoteEv>& notes, std::vector<SceneNpX>* npX, std::vector<ClipEnv>* cenv = nullptr, double sr = 48000, bool slides = false) {
@@ -106,7 +99,7 @@ inline void sceneClipNotes(const JValue& clips, double fpb, bool npOk, std::vect
             if (ns < off || ns >= off + cl) continue;
             const double endBeat = std::min(cs + ns - off + nl, cs + cl);   // cut at the clip's end
             NoteEv on; on.frame = std::lround((cs + ns - off) * fpb); on.on = 1; on.pitch = (int)nt["p"].num(60); on.vel = nt["v"].num(0.8);
-            sceneChance(nt, on);
+            noteChance(nt, on.luck);
             NoteEv offE = on; offE.on = 0; offE.frame = std::max(on.frame + 1, std::lround(endBeat * fpb));
             on.len = offE.frame - on.frame;
             if (npX && npOk && nt["nex"].t == JValue::Object) {   // task NP 3

@@ -20,6 +20,7 @@
 // All written for AudioLab, no third-party code.
 #pragma once
 #include "../../dsp/al_biquad.h"
+#include "chance.h"
 #include "device.h"
 #include "look_ahead.h"
 #include "../../dsp/al_dsp.h"
@@ -441,7 +442,9 @@ inline VsBq vsBq(int k, double f, double sr) {   // 0 low pass, 1 high pass, 2 a
 struct Vs : Processor {
     RenderContext& c; double sr;
     struct Pt { double x, y, c; };
-    std::vector<Pt> P; std::vector<double> TB;
+    std::vector<Pt> P;
+    struct Start { double at; NoteChance luck; bool operator<(const Start& o) const { return at < o.at; } };   // a note that starts the curve, if it plays in this round
+    std::vector<Start> TB; long on = -1; uint32_t rd = 0;   // on: the last one that played
     double cyc = 1, ph = 0, d = 1, k = 1, th = .063, f1 = 150, f2 = 2500, X1 = 150, X2 = 2500;   // f1, f2: the crossovers now, on their way to X1, X2
     int tg = 0, bn = 1; bool sm = false, all = true, bs[3] = {true, false, false};
     Glide2 gg; double g = -1, pk = 0, es = INFINITY, lastQ = 0, lastG = 1; long gl = 0; long ti = -1; bool arm = true, u = false;
@@ -473,8 +476,11 @@ struct Vs : Processor {
         if (!u || nb != bn || nb == 1) { bn = nb; f1 = X1; f2 = X2; cross(); std::fill(st, st + 36, 0.0); }
         TB.clear();
         const JValue& t = p.at("tb");
-        if (t.t == JValue::Array) for (auto& v : t.a) if (v.t == JValue::Number && std::isfinite(v.n)) TB.push_back(v.n);
-        std::sort(TB.begin(), TB.end()); ti = -1;
+        if (t.t == JValue::Array) for (auto& v : t.a) {   // a beat, or {"b": beat} with the note's Chance and "Plays on"
+            Start s{v.t == JValue::Object ? v["b"].num(NAN) : v.t == JValue::Number ? v.n : NAN, {}}; if (v.t == JValue::Object) noteChance(v, s.luck);
+            if (std::isfinite(s.at)) TB.push_back(s);
+        }
+        std::stable_sort(TB.begin(), TB.end()); ti = on = -1;
     }
     void set(const JValue& np) override { Processor::set(np); read(); gl = std::lround(.012 * sr); if (g >= 0) gg.snap(g); }
     bool runsOnSilence() const override { return tg == 2; }
@@ -512,9 +518,12 @@ struct Vs : Processor {
                 double e = INFINITY;
                 if (tg == 1) {
                     if (nT) {
-                        if (ti >= nT || (ti >= 0 && TB[(size_t)ti] > beat)) ti = (long)(std::upper_bound(TB.begin(), TB.end(), beat) - TB.begin()) - 1;   // a jump back (loop, seek)
-                        while (ti + 1 < nT && TB[(size_t)ti + 1] <= beat) ti++;
-                        if (ti >= 0) e = beat - TB[(size_t)ti];
+                        if (rd != c.round() || ti >= nT || (ti >= 0 && TB[(size_t)ti].at > beat)) {   // a jump back (loop, seek), another round
+                            rd = c.round(); ti = (long)(std::upper_bound(TB.begin(), TB.end(), Start{beat, {}}) - TB.begin()) - 1;
+                            on = ti; while (on >= 0 && !TB[(size_t)on].luck.plays(rd)) on--;
+                        }
+                        while (ti + 1 < nT && TB[(size_t)ti + 1].at <= beat) { ti++; if (TB[(size_t)ti].luck.plays(rd)) on = ti; }
+                        if (on >= 0) e = beat - TB[(size_t)on].at;
                     }
                 } else {
                     const double kx = kL ? std::max(std::fabs((double)kL[i]), std::fabs((double)kR[i])) : 0;

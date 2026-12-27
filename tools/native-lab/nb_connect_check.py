@@ -87,17 +87,21 @@ def plays(n, k):
     h = ((n["cr"] ^ k) * 0x85ebca6b) & u; h ^= h >> 13; h = h * 0xc2b2ae35 & u; h ^= h >> 16; return h / 2 ** 32 < n["ch"]
 def song(name, arp=False): return put(name, [{"id": "k", "kind": "midi", "vol": 1, "pan": 0, "fx": [{"type": "nvel", "id": "v", "p": {}}] if arp else [], "inst": {"preset": "pluck", "a": .001, "d": .05, "s": 0, "r": .02},
     "clips": [{"s": 0, "l": 8, "off": 0, "notes": [dict({"p": 60, "s": i, "l": .4, "v": .9}, **n) for i, n in enumerate(NOTES)]}]}], bpm=BPM, secs=30)
+# the same notes start a Volume Shaper's curve (full at the start, silent a beat later): the tone is heard in the beats whose note plays
+SHAPER = {"type": "ftvs", "p": {"trig": "note", "cyc": "1/4", "pts": [{"x": 0, "y": 1}, {"x": 1, "y": 0}], "tb": [dict({"b": i}, **n) if n else i for i, n in enumerate(NOTES)]}}
+def shaped(name, master): return put(name, [audio("k", PAD, *([] if master else [SHAPER]))], bpm=BPM, secs=30, master=(SHAPER,) if master else ())
 def heard(x, rounds):
     x = np.abs(x[:, 0]); s = max(200, int(np.argmax(x > .01))); lv = [[float(x[s + (r * 8 + i) * BEAT - 200:][:BEAT // 3].max(initial=0)) for i in range(8)] for r in range(rounds)]
     top = max(map(max, lv)); return [[v > .25 * top for v in r] for r in lv]
-def run(name, two, live=False, arp=False, sel=None):
-    E = engine(name); E.cmd(cmd="project", path=song(name, arp)); E.cmd(cmd="twobuf", on=two, aheadMs=40, **({"live": json.dumps([sel])} if sel else {}))
+def run(name, two, live=False, arp=False, sel=None, shape=None):
+    E = engine(name); E.cmd(cmd="project", path=song(name, arp) if shape is None else shaped(name, shape)); E.cmd(cmd="twobuf", on=two, aheadMs=40, **({"live": json.dumps([sel])} if sel else {}))
     if live: E.cmd(cmd="parts", list=json.dumps({"on": 1, "id": 1, "a": 0, "b": 8, "hold": []}))
     else: E.cmd(cmd="loop", on=True, a=0, b=8)
     E.cmd(cmd="play", beat=0, inMs=50); time.sleep(12.4); E.cmd(cmd="stop"); time.sleep(.1); done(E); return heard(wav_read(E.rec), 6)
 want = [[plays(n, k) for n in NOTES] for k in range(6)]
-RUNS = [("rd0", True), ("rd1", False), ("rd2", True, True), ("rd3", True, False, True), ("rd4", True, False, False, "k")]
-WHAT = ["ahead of time", "on one path", "as a Live part that repeats", "behind a note effect", "as a live track"]
+RUNS = [("rd0", True), ("rd1", False), ("rd2", True, True), ("rd3", True, False, True), ("rd4", True, False, False, "k"),
+        ("rd5", True, False, False, None, False), ("rd6", True, True, False, None, False), ("rd7", False, False, False, None, True)]
+WHAT = ["ahead of time", "on one path", "as a Live part that repeats", "behind a note effect", "as a live track", "for a Volume Shaper that starts on them", "for a Volume Shaper in a Live part", "for a Volume Shaper on the Master"]
 with ThreadPoolExecutor(5) as ex: R = list(ex.map(lambda r: run(*r), RUNS))
 show = lambda m: " ".join("".join(".x"[v] for v in r) for r in m)
 for r, what in zip(R, WHAT): check(r == want, "Plays on and Chance, six rounds, " + what, {"heard": show(r), "want": show(want)})
