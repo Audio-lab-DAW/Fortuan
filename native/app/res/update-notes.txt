@@ -1,3 +1,17 @@
+v1.868 Every track holds notes and audio together. Audio on an instrument track goes through the same effects.
+v1.868 Bounce turns a clip into audio in its place and keeps the notes behind it. The two arrows on the clip turn it back.
+v1.868 Every audio clip has handles: the line at its top is the gain, the squares are the fades, its lower edge slides the sound.
+v1.868 Double-click an audio clip and everything for it is in one place: fades, warp markers, gain, pitch, slices and the clip's own effects.
+v1.868 Tracks are smaller and calmer. Drag their edge to change the width. Settings > Look > Tracks has the choices.
+v1.868 The Mixer button shows how loud every track is. Drag or scroll over a track to change its volume. The Mixer rises from the bar.
+v1.868 Every window looks closer to the Mac: red closes, yellow folds, green makes the big ones fill the app.
+v1.868 Every mouse tool has its own pointer, with a guide line and a few words beside it.
+v1.868 Room correction is new: measure any spot, see the curve grow, hear before and after. Your phone can be the microphone.
+v1.868 Echo Tape has nine new machines and a Colour tab. Echo delay and Timeless Delay have Swing and Lean.
+v1.868 Loops go round without a click, and exports start exactly on the beat. Moving clips, switching effects and turning dials while the song plays no longer clicks.
+v1.868 Sidechains work inside Racks and on the Master, the Limiter keeps the true peak under its ceiling, and many instruments and effects need less of the computer.
+v1.868 Where two things you can grab lie on top of each other, you get the one that lights up.
+v1.868 Fortuan OS: a System page in Settings, an Outputs window with an equalizer for each output and a DIM button, a web browser, desktops you slide between, pointers to choose from, and a button to remove it again.
 v1.867 The Analyser floats as just its curves, and its buttons come out when you point at it. A small live spectrum in the transport bar, a click on a track's level or Shift+V opens it.
 v1.867 While Live is on you can't miss it: a red Live sign, a red line round the window, a black look with larger parts, and a countdown to the next part. Each can be changed in Settings > Arrange.
 v1.867 Measure your room with a microphone and Fortuan corrects what you hear. Several sound cards can play at once, in step.
