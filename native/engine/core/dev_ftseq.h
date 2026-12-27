@@ -26,9 +26,10 @@ struct MultiShaper : Processor {
     struct Pt { double x, y, c; };
     RenderContext& c; double sr;
     std::vector<Pt> P[4]; bool on[4] = {false, false, false, false};
-    double cyc = 4, ph = 0, d = 1, k = 1, Q = .8; bool sm = false, u = false, any = false;
+    double cyc = 4, phT = 0, dT = 1, k = 1, Q = .8, QT = .8; KGlide phG, dG, qG; bool sm = false, u = false, any = false;
     double sv[4] = {1, .5, .5, 0}, st[4] = {0, 0, 0, 0}, co[5] = {1, 0, 0, 0, 0}, hl = 0, hr = 0; int hc = 0; unsigned cn = 0;
-    explicit MultiShaper(RenderContext& cx) : c(cx), sr(cx.sampleRate) { lp(20000); }
+    const int per48;   // frames that stand for one at 48 kHz (and 44.1)
+    explicit MultiShaper(RenderContext& cx) : c(cx), sr(cx.sampleRate), per48(std::max(1, (int)std::lround(cx.sampleRate / 48000))) { for (KGlide* g : {&phG, &dG, &qG}) g->rate(sr); lp(20000); }
     static constexpr const char* K[4] = {"flt", "pan", "wid", "crs"};
     static double base(int j) { return j == 0 ? 1 : j == 3 ? 0 : .5; }
     void lp(double f) { dsp::Biquad::lowpass(std::min(f, sr * .45), Q, sr).coefs(co); }   // the cutoff kept under 0.45 x the rate
@@ -44,12 +45,11 @@ struct MultiShaper : Processor {
             any = any || on[j];
         }
         cyc = md::Vs::cycBeats(p.at("cyc"));
-        const double pv = p.nnNum("phase", 0); ph = std::isfinite(pv) ? pv / 100 : 0;
-        const double dv = p.nnNum("depth", 100); d = cl(std::isfinite(dv) ? dv / 100 : 1, 0, 1);
+        const double pv = p.nnNum("phase", 0); phT = std::isfinite(pv) ? pv / 100 : 0;
+        const double dv = p.nnNum("depth", 100); dT = cl(std::isfinite(dv) ? dv / 100 : 1, 0, 1);
         sm = p.truthy("smooth");
         const double ms = p.orNum("soft", 0); k = std::isfinite(ms) && ms > 0 ? 1 - std::exp(-1 / (ms * sr / 1000)) : 1;
-        const double rv = p.orNum("res", .7); Q = cl(std::isfinite(rv) ? rv : .7, .3, 12);
-        cn = 0;
+        const double rv = p.orNum("res", .7); QT = cl(std::isfinite(rv) ? rv : .7, .3, 12);
     }
     void set(const JValue& np) override { Processor::set(np); read(); }
     double ev(const std::vector<Pt>& A, double x) const {
@@ -65,6 +65,7 @@ struct MultiShaper : Processor {
         if (!any) { for (int i = 0; i < n; i++) { oL[i] = L[i]; oR[i] = R[i]; } return; }
         const double bpm = double(c.bpm) > 1 ? double(c.bpm) : 120, bpf = bpm / 60 / sr, F0 = winStart + winOff;
         for (int i = 0; i < n; i++) {
+            const double d = dG.step(dT), ph = phG.step(phT); Q = qG.step(QT);
             double q = (c.beat0 + (F0 + i) * bpf) / cyc + ph; q -= std::floor(q);
             double l = L[i], r = R[i];
             for (int j = 0; j < 4; j++) if (on[j]) { const double t = base(j) + (ev(P[j], q) - base(j)) * d; sv[j] = k >= 1 ? t : sv[j] + (t - sv[j]) * k; }
@@ -75,7 +76,7 @@ struct MultiShaper : Processor {
             }
             if (on[3]) {
                 const double am = cl(sv[3], 0, 1);
-                if (am > 1e-4) { const double step = std::pow(2.0, 15 - am * 13); const int hold = 1 + (int)std::floor(am * am * 24);
+                if (am > 1e-4) { const double step = std::pow(2.0, 15 - am * 13); const int hold = (1 + (int)std::floor(am * am * 24)) * per48;
                     if (hc <= 0) { hl = std::round(l * step) / step; hr = std::round(r * step) / step; hc = hold; } hc--; l = hl; r = hr; }
                 else hc = 0;
             }
@@ -106,14 +107,15 @@ struct StepFx : Processor {
         m.readAt(r.from + (unsigned)(int)f, at - f, sp, l, o);
     }
     void again(unsigned from, long len, bool heard) { if (heard) { was = run; join = JOIN; } else join = 0; run.from = from; run.c = 0; run.len = len; }
-    int ty[16] = {0}; double amt[16] = {0}; double sl = .25, mix = 1; bool act = false, u = false;
+    int ty[16] = {0}; double amt[16] = {0}; double sl = .25, mixT = 1; KGlide mixG; bool act = false, u = false;
     long long idx = -1; unsigned ws0 = 0; long c0 = 0; int cur = 0, tgt = 0; double w = 0, am = 0, ga = 1, hl = 0, hr = 0; int hc = 0; long ll = 1000;
-    explicit StepFx(RenderContext& cx) : c(cx), sr(cx.sampleRate) { m.make(RN - 64); loud.make(sr); }
+    const int per48;
+    explicit StepFx(RenderContext& cx) : c(cx), sr(cx.sampleRate), per48(std::max(1, (int)std::lround(cx.sampleRate / 48000))) { mixG.rate(sr); m.make(RN - 64); loud.make(sr); }
     void read() {
         const JValue& dv = p.at("div");
         const std::string ds = dv.t == JValue::String ? dv.s : dv.t == JValue::Number ? std::to_string((long long)dv.n) : "16";
         sl = ds == "8" ? .5 : ds == "32" ? .125 : .25;
-        const double mv = p.nnNum("mix", 100); mix = cl(std::isfinite(mv) ? mv / 100 : 1, 0, 1);
+        const double mv = p.nnNum("mix", 100); mixT = cl(std::isfinite(mv) ? mv / 100 : 1, 0, 1);
         least = tape::hitLevel(p.nnNum("hit", -60)); curve = tape::curveOf(p.orStr("curve", "even"));
         const JValue& s = p.at("steps"); act = false;
         for (int i = 0; i < 16; i++) {
@@ -129,7 +131,7 @@ struct StepFx : Processor {
         if (!act && !cur) { for (int i = 0; i < n; i++) { oL[i] = L[i]; oR[i] = R[i]; m.push(L[i], R[i]); loud.push(L[i], R[i]); } idx = -1; return; }
         const double bpm = double(c.bpm) > 1 ? double(c.bpm) : 120, bpf = bpm / 60 / sr, F0 = winStart + winOff, sps = sl * 60 / bpm * sr;
         for (int i = 0; i < n; i++) {
-            const double beat = double(c.beat0) + (F0 + i) * bpf;
+            const double mix = mixG.step(mixT), beat = double(c.beat0) + (F0 + i) * bpf;
             const long long sa = (long long)std::floor(beat / sl + 1e-9); const int ix = (int)(((sa % 16) + 16) % 16);
             const double l0 = L[i], r0 = R[i]; m.push(L[i], R[i]);
             if (sa != idx) {   // a new step: start its effect (or fade the last one out)
@@ -152,10 +154,10 @@ struct StepFx : Processor {
                     this->back(run, fl, fr); run.c++;
                     if (join) { double a, b; this->back(was, a, b); was.c++; double x = 1 - double(join--) / JOIN; x = x * x * (3 - 2 * x); fl = a + (fl - a) * x; fr = b + (fr - b) * x; } }
                 else if (cur == 3) { const double op = std::max(.06, 1 - am * .94), pos = std::min(1.0, c0 / std::max(1.0, sps)), g = pos < op ? 1 : 0;
-                    ga += (g - ga) * .004 * (g ? 4 : 2); fl = l0 * ga; fr = r0 * ga; }                                                 // Gate: cut the step short
-                else if (cur == 4) { const double step = std::pow(2.0, 15 - am * 13); const int hold = 1 + (int)std::floor(am * am * 24);
+                    ga += (g - ga) * .004 * (g ? 4 : 2) / per48; fl = l0 * ga; fr = r0 * ga; }                                                 // Gate: cut the step short
+                else if (cur == 4) { const double step = std::pow(2.0, 15 - am * 13); const int hold = (1 + (int)std::floor(am * am * 24)) * per48;
                     if (hc <= 0) { hl = std::round(l0 * step) / step; hr = std::round(r0 * step) / step; hc = hold; } hc--; fl = hl; fr = hr; }   // Crush
-                w += ((tgt ? 1.0 : 0.0) - w) * (1 / XF);
+                w += ((tgt ? 1.0 : 0.0) - w) * (1 / XF) / per48;
                 if (!tgt && w < 1e-3) { w = 0; cur = 0; }
                 const double wm = w * mix; l = l0 + (fl - l0) * wm; r = r0 + (fr - r0) * wm; c0++;
                 if (kind == 3) { const double g = 1 + (ga - 1) * wm; if (g < drWin) drWin = g; }

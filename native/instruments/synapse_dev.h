@@ -26,6 +26,7 @@
 #include <vector>
 #include "synapse_nn.h"
 #include "../dsp/al_sincread.h"
+#include "../engine/core/kglide.h"
 
 namespace al {
 namespace snps {
@@ -39,7 +40,7 @@ public:
     ~Device() { for (Slot* s : pool_) delete s; }
     // ---- control side ----
     void prepare(double sr) {
-        sr_ = sr > 0 ? sr : 48000; step_ = 48000.0 / sr_;
+        sr_ = sr > 0 ? sr : 48000; step_ = 48000.0 / sr_; for (KGlide* g : {&inG_, &levelG_, &mixG_}) g->rate(sr_);
         L_ = latencyAt(sr_); lowR_ = 1 - 2 * 3.141592653589793 * 5 / sr_;
         if (step_ != 1.0) { dsp::sincBank(); for (auto* r : {&hostRing_, &netRing_}) r->assign((size_t)kRing, 0.f); }
         if (dry_.size() != (size_t)kDry) dry_.assign((size_t)kDry, 0.f);
@@ -86,12 +87,12 @@ public:
         { bool sil = true; for (int i = 0; i < n && sil; i++) sil = std::fabs(x[i]) < 1e-6f; if (sil) zeroRun_ += n; else zeroRun_ = 0; }
         Stream* S = cur_ ? &cur_->s : nullptr;
         const bool ready = S && S->M;
-        const double gin = dbg(par_.in), lv = dbg(par_.level), m = par_.mix;
+        const double ginT = dbg(par_.in), lvT = dbg(par_.level), mT = par_.mix;
         Controls k; for (int j = 0; j < 4; j++) k.shape[j] = (float)par_.s[j]; k.width = (float)par_.width; k.noise = (float)dbg(par_.noise);
         const double gate = par_.gate <= -99.9 ? 0.0 : dbg(par_.gate);
         double eIn = 0, eOut = 0;
         for (int i = 0; i < n; i++) {
-            const float raw = x[i];
+            const float raw = x[i]; const double gin = inG_.step(ginT), lv = levelG_.step(lvT), m = mixG_.step(mT);
             dry_[inCnt_ & (kDry - 1)] = raw; inCnt_++;
             const long long d = inCnt_ - 1 - L_; const float dry = d >= 0 ? dry_[d & (kDry - 1)] : 0.f;
             float v = 0.f;
@@ -158,7 +159,7 @@ private:
         drSeq_.fetch_add(1, std::memory_order_release);
     }
 
-    Par par_;
+    Par par_; KGlide inG_, levelG_, mixG_;   // Input, Level and Mix glide: a dial or its automation comes once every 128 frames
     bool on_ = false;
     std::string err_; int status_ = 0, L_ = kLatency, outPos_ = kR;
     std::vector<Slot*> pool_; Slot* cur_ = nullptr; std::atomic<Slot*> next_{nullptr};   // pool_: control side; cur_: the audio thread's
