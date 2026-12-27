@@ -35,6 +35,7 @@
 #include "samples/library.h"
 #include "song/engine.h"
 #include "song/song.h"
+#include "../../model/scene.h"
 #include "timing/auto_warp.h"
 #include "core/ui/win_tab.h"
 #include "core/safe_text.h"

@@ -1847,7 +1847,7 @@ int main(int argc, char** argv) {
     if (const ui::FxInfo* cp = ui::fxInfo("comp")) {
       S->addFx(b, "comp", cp->defaults);
       M->commit(true);
-      check(run(a, b, "listens to"), "a compressor can listen to the other channel");
+      check(run(a, b, std::string(cp->name) + " in slot " + std::to_string(S->tracks[b].fx.size()) + " listens to"), "a compressor can listen to the other channel");
       bool ok = false;
       for (const ui::Cable& c : L->cables()) ok |= c.kind == ui::Cable::Side && c.fx == (int)S->tracks[b].fx.size() - 1;
       check(ok, "and shows as a cable");
