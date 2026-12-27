@@ -10,7 +10,7 @@
 
 namespace fn::tbar {
 namespace {
-constexpr float kGap = 5, kStep = 30, kLeast = 88;  // between cells; an arrow; the narrowest fader
+constexpr float kGap = 5, kStep = 30, kLeast = 84;  // between cells; an arrow; the narrowest fader
 constexpr float kSlid = 5;
 enum { Before = 1000, After, Next };                // the ids of the buttons beside the faders
 
