@@ -17,7 +17,8 @@ field of several lines, for any window). Test: `fortuan_native_feedback_test`.
   is `feedback::server`. `src` is `app`, or `app-assistant` for an answer of the assistant.
 - Version and system are shown on the tick that sends them. Songs are never sent. PRIVACY.md says the same: change both.
 - The words are kept (`feedback.draft`) until they have arrived: closing the window, a restart or no connection lose nothing.
-- The topic is picked by what is open (note editor, Mixer, Live); one click changes it.
+- The topic is picked by what is open (note editor, Mixer, Live); one click changes it. The plus adds a topic of one's own (Ilja,
+  28 December 2026), sent as `own:<name>`; the last three stay. Topic names are one or two short words.
 - After the thank-you comes one statement at a time, at most three, never one that was answered before.
 
 **Screenshot** (Ilja, 28 December 2026: a button "Screenshot", then "you can draw a box, like a selection, like on Mac";

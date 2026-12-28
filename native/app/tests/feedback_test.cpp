@@ -374,6 +374,29 @@ int main(int argc, char** argv) {
   key(Key::Escape);
   settle(0.3);
 
+  // ---- ten topics with short names, and one's own
+  prefs.reset("feedback.page");
+  click(b);
+  settle(0.4);
+  click(named("+"));
+  settle(0.3);
+  check(win() && U.focused() && U.focused()->typing(), "the plus opens a field, ready to be written in");
+  type("Drums\n");
+  settle(0.3);
+  check(named("Drums") != nullptr && field()->describe() != "", "the new topic is a button of its own");
+  shot("own-topic");
+  type("Own words");
+  n = asked().size();
+  key(Key::Enter, kPrimary);
+  check(until([&] { return asked().size() >= n + 1 && named("Thank you. It arrived."); }) && body(n).get("area") == "own:Drums", "it goes with the words");
+  key(Key::Escape);
+  settle(0.3);
+  click(b);
+  settle(0.4);
+  check(named("Drums") != nullptr, "and is there next time");
+  key(Key::Escape);
+  settle(0.3);
+
   // ---- the start after a crash
   auto crashed = [&] {
     auto r = std::make_unique<crash::Report>();

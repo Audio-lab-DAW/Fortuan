@@ -949,7 +949,7 @@ elseif(APPLE)
 elseif(WIN32)
   add_executable(fortuan_native WIN32 platform/win/main_win.cpp platform/gpu_selftest.cpp platform/win/app.rc)
   target_link_options(fortuan_native PRIVATE /MANIFEST:NO)   # app.rc embeds our own manifest
-  target_link_options(fortuan_native PRIVATE "/MAP:$<TARGET_FILE_DIR:fortuan_native>/Fortuan Native.map")  # its functions by name, for crash reports (tools/native-app/make_symbols.py)
+  target_link_options(fortuan_native PRIVATE "/map:$<TARGET_FILE_DIR:fortuan_native>/Fortuan Native.map")  # its functions by name, for crash reports (tools/native-app/make_symbols.py); small letters: CMake would turn /MAP into a setting that lld-link never gets
   set_target_properties(fortuan_native PROPERTIES OUTPUT_NAME "Fortuan Native")
   target_link_libraries(fortuan_native PRIVATE fn_core shell32 comdlg32 dwmapi shcore imm32)
   # ICU's data file must sit next to the program (Skia's paragraph module loads it at start-up)

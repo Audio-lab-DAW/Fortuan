@@ -50,6 +50,13 @@ const report = v => call('POST', '/api/crashes', typeof v === 'string' ? v : JSO
 const crashes = async (q = '') => (await (await call('GET', '/api/crashes' + q, undefined, key)).json()).crashes;
 const refused = async (r, status) => { assert.equal(r.status, status); assert.equal(typeof (await r.json()).error, 'string'); };
 
+test('a topic of one\'s own is kept, any other unknown one is not', async () => {
+  for (const area of ['own:Drums', 'nonsense', 'mixer']) await call('POST', '/api/answers', JSON.stringify({ text: 'topic ' + area, area }));
+  const rows = (await (await call('GET', '/api/answers', undefined, key)).json()).answers;
+  const got = Object.fromEntries(rows.filter(r => r.text.startsWith('topic ')).map(r => [r.text.slice(6), r.area]));
+  assert.deepEqual(got, { 'own:Drums': 'own:Drums', nonsense: '', mixer: 'mixer' });
+});
+
 test('a crash report is kept, cleaned and cut', async () => {
   const r = await report({ kind: 'crash', what: 'SIGSEGV\u001b at 0x10' + 'x'.repeat(200), up: 12, plat: 'mac-arm64', note: 'n'.repeat(3000),
     stack: ['Fortuan+0x1a', 'bad', 'a+b+0x1', 'Fortuan+0xZZ', 5, ...Array(100).fill('libc+0x2')], trail: Array(90).fill('-1.0s ' + 't'.repeat(120)) });

@@ -73,6 +73,12 @@ struct Desk : std::enable_shared_from_this<Desk> {
 
   frame::Prefs& prefs() { return app.frame().prefs; }
   FeedbackWindow* window() const;
+  std::vector<std::string> ownTopics() {
+    std::vector<std::string> v;
+    const std::string s = prefs().text("feedback.topics") + "\n";
+    for (size_t i = 0, e; (e = s.find('\n', i)) != std::string::npos; i = e + 1) if (e > i) v.push_back(s.substr(i, e - i));
+    return v;
+  }
   std::vector<std::string> answered() {
     std::vector<std::string> v;
     const std::string s = prefs().text("feedback.answered") + " ";
@@ -195,6 +201,27 @@ class FeedbackWindow : public Box {
       b->glows = false;
       fChips.push_back({a.id, b});
     }
+    // topics of one's own: the last three stay, the plus makes a new one
+    for (const std::string& name : fD->ownTopics()) {
+      Button* b = chips->add<Button>(name, [this, id = "own:" + name] {
+        fD->area = fD->area == id ? "" : id;
+        fD->guessed = false;
+        sync();
+        focusText();
+      });
+      b->quiet = true;
+      b->glows = false;
+      fChips.push_back({"own:" + name, b});
+    }
+    if (fNaming) {
+      fTopic = chips->add<TextField>("", "Your topic", 130);
+      fTopic->onEnter = [this](const std::string& t) { later([this, t] { addTopic(t); }); };
+    } else {
+      Button* plus = chips->add<Button>("+", [this] { later([this] { fNaming = true; writePage(); window()->focus(fTopic); }); });
+      plus->quiet = true;
+      plus->glows = false;
+      plus->tip = "Add your own topic";
+    }
     View* pic = fPage->add<View>();
     pic->row().alignItems(1).gap(8);
     if (!fD->shot.empty()) pic->add<Thumb>(fD->shot);
@@ -304,8 +331,26 @@ class FeedbackWindow : public Box {
   }
   void later(std::function<void()> f) { fThen = std::move(f); wakeAt(window()->now()); }  // never inside a button's own click
   void shoot();
+  // a topic the person named: picked at once, and kept for next time
+  void addTopic(const std::string& typed) {
+    std::string name = trimmed(typed);
+    size_t cut = 0, n = 0;  // 20 signs at most, never half of one
+    while (cut < name.size() && n < 20) { ++cut; while (cut < name.size() && ((unsigned char)name[cut] & 0xC0) == 0x80) ++cut; ++n; }
+    name = trimmed(name.substr(0, cut));
+    fNaming = false;
+    if (!name.empty()) {
+      std::string list = name;
+      int kept = 1;
+      for (const std::string& t : fD->ownTopics()) if (t != name && kept < 3) { list += "\n" + t; ++kept; }
+      fD->prefs().set("feedback.topics", frame::Json(list));
+      fD->area = "own:" + name;
+      fD->guessed = false;
+    }
+    writePage();
+    focusText();
+  }
   void clearPage() {
-    fShoot = nullptr; fDrop = nullptr;
+    fShoot = nullptr; fDrop = nullptr; fTopic = nullptr;
     fText = nullptr; fSend = nullptr; fSay = nullptr; fAsk = nullptr; fBack = nullptr;
     fChips.clear();
     if (fPage) removeChild(fPage);
@@ -315,6 +360,8 @@ class FeedbackWindow : public Box {
   std::shared_ptr<Desk> fD;
   View *fPage = nullptr, *fAsk = nullptr;
   TextArea* fText = nullptr;
+  TextField* fTopic = nullptr;
+  bool fNaming = false;
   Button *fSend = nullptr, *fBack = nullptr, *fShoot = nullptr, *fDrop = nullptr;
   Label* fSay = nullptr;
   std::vector<std::pair<std::string, Button*>> fChips;

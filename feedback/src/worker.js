@@ -50,7 +50,8 @@ async function send(req, env) {
     id: crypto.randomUUID(), at: Date.now(),
     src: str(b.src, 40).toLowerCase().replace(/[^a-z0-9-]/g, '') || 'direct',
     text: str(b.text, MAX.text), more: str(b.more, MAX.more), daw: str(b.daw, MAX.daw), contact: str(b.contact, MAX.contact), ver: str(b.ver, MAX.ver), os: str(b.os, MAX.os),
-    area: q.areas.some(x => x.id === b.area) ? b.area : '', used: USED.includes(b.used) ? b.used : ''
+    // one of the page's topics, or one the person named in the app: "own:Drums"
+    area: q.areas.some(x => x.id === b.area) ? b.area : /^own:\S/.test(str(b.area, 40)) ? str(b.area, 28) : '', used: USED.includes(b.used) ? b.used : ''
   };
   if (!a.text && !a.more && !a.area && !Object.keys(votes).length) return json({ error: 'There is nothing to send yet.' }, 400);
   await env.DB.batch([
