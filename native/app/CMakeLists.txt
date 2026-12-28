@@ -393,6 +393,7 @@ target_sources(fn_core PRIVATE rest/pitch_bar.cpp rest/inst_windows.cpp rest/cas
 if(WIN32)
   target_link_libraries(fn_core PRIVATE ws2_32)  # task NGP7: OSC over UDP
 endif()  # task NGP7: the last parity commands
+target_sources(fn_core PRIVATE setup/items.cpp setup/pics.cpp setup/example.cpp setup/setup.cpp)  # the setup of a new app, and "Set up again"
 target_sources(fn_core PRIVATE lessons/lessons.cpp lessons/guide.cpp lessons/hand.cpp lessons/places.cpp lessons/first_steps.cpp lessons/more_steps.cpp lessons/help_menu.cpp)  # Tutorials and the ? menu
 target_sources(fn_core PRIVATE core/ui/text_area.cpp feedback/feedback.cpp feedback/window.cpp)  # Feedback: the window beside ?
 target_sources(fn_core PRIVATE tips/tips.cpp tips/stage.cpp tips/demo_song.cpp tips/tips_window.cpp)  # Tips: every function on the real thing
@@ -500,6 +501,12 @@ if(NOT EMSCRIPTEN)
     target_link_libraries(fortuan_native_mouse_test PRIVATE fn_engine_check)
   else()
     target_link_libraries(fortuan_native_mouse_test PRIVATE fn_core)
+  endif()
+  add_executable(fortuan_native_setup_test tests/setup_test.cpp)  # the setup of a new app: every question, the first start, "Set up again"
+  if(FN_ENGINE)
+    target_link_libraries(fortuan_native_setup_test PRIVATE fn_engine_check)
+  else()
+    target_link_libraries(fortuan_native_setup_test PRIVATE fn_core)
   endif()
   add_executable(fortuan_native_picker_test tests/picker_test.cpp)  # the Tool Picker: its shapes, the gesture, the second picker, on pretend presses
   target_compile_definitions(fortuan_native_picker_test PRIVATE FN_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
@@ -851,6 +858,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME quick COMMAND fortuan_native_quick_test --out ${CMAKE_BINARY_DIR}/quick-out)
   add_test(NAME mixed COMMAND fortuan_native_mixed_test --out ${CMAKE_BINARY_DIR}/mixed-out)
   add_test(NAME mouse COMMAND fortuan_native_mouse_test --out ${CMAKE_BINARY_DIR}/mouse-out)
+  add_test(NAME setup COMMAND fortuan_native_setup_test --out ${CMAKE_BINARY_DIR}/setup-out)
   add_test(NAME picker COMMAND fortuan_native_picker_test --out ${CMAKE_BINARY_DIR}/picker-out)
   add_test(NAME decks COMMAND fortuan_native_decks_test --out ${CMAKE_BINARY_DIR}/decks-out)
   if(UNIX AND NOT APPLE)

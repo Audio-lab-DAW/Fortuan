@@ -1,0 +1,258 @@
+// Fortuan Native: the setup of a new app (setup/): it opens once on a first start and never for somebody who has the app, every
+// question has its drawings and writes real settings, the app builds up, and "Set up again" keeps or puts back each group.
+//   fortuan_native_setup_test --out DIR      (exit 0 = every check passed; DIR gets the pictures)
+#include <algorithm>
+#include <cstdio>
+#include <filesystem>
+#include <functional>
+#include <string>
+#include <vector>
+
+#include "arrange/arrange.h"
+#include "core/app_core.h"
+#include "frame/frame.h"
+#include "frame/settings.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkPixmap.h"
+#include "include/core/SkStream.h"
+#include "include/core/SkSurface.h"
+#include "include/encode/SkPngEncoder.h"
+#include "pianoroll/piano_roll.h"
+#include "platform/fontmgr.h"
+#include "setup/setup.h"
+
+namespace fs = std::filesystem;
+using namespace fn;
+using setup::Setup;
+
+namespace {
+int gFails = 0;
+std::string gOut;
+double gClock = 100;
+void check(bool ok, const std::string& what) {
+  std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
+  if (!ok) ++gFails;
+}
+
+struct TestHost : Host {
+  std::string dir;
+  sk_sp<SkFontMgr> fm = makeSystemFontMgr();
+  std::vector<double> later;
+  void requestFrame() override {}
+  void callLater(double s) override { later.push_back(gClock + s); }
+  void setClipboardText(const std::string&) override {}
+  std::string clipboardText() override { return {}; }
+  void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
+  void toggleFullScreen() override {}
+  void minimize() override {}
+  void quit() override {}
+  std::string settingsDir() override { return dir; }
+  sk_sp<SkFontMgr> fontMgr() override { return fm; }
+  std::string backendName() override { return "CPU raster"; }
+  double displayHz() override { return 60; }
+};
+
+struct Rig {
+  TestHost host;
+  std::unique_ptr<AppCore> app;
+  sk_sp<SkSurface> surf;
+  double now = 0;
+  int W = 1440, H = 900, drawn = 0;
+  // startup: as the program starts, with the first frame opening its windows
+  Rig(const std::string& d, bool startup, int w = 1440, int h = 900) : W(w), H(h) {
+    fs::create_directories(d);
+    host.dir = d;
+    app = std::make_unique<AppCore>(host, 50, startup);
+    app->frame().prefs.set("general.splash", frame::Json(false));
+    surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W * 2, H * 2, SkColorSpace::MakeSRGB()));
+    if (!startup) { app->showArrangement(true); app->newSong(""); }
+    settle();
+  }
+  ~Rig() { app->frame().shutdown(); }
+  frame::Prefs& P() { return app->frame().prefs; }
+  Setup* S() { return setup::current(); }
+  void time(double dt) {
+    now += dt;
+    gClock += dt;
+    std::vector<double> due;
+    std::erase_if(host.later, [&](double t) { if (t > gClock) return false; due.push_back(t); return true; });
+    for (size_t i = 0; i < due.size(); ++i) app->timeUp();
+  }
+  void frame(double dt = 1 / 60.0) {
+    time(dt);
+    if (!app->needsFrame(now)) return;
+    ++drawn;
+    app->draw(surf->getCanvas(), W * 2, H * 2, 2, now);
+    app->frameDone({2.0, -1, dt * 1000});
+  }
+  void settle(double s = .4) { for (double t = 0; t < s; t += 1 / 60.0) frame(); }
+  void shot(const std::string& name, SkRect part = SkRect::MakeEmpty()) {
+    app->draw(surf->getCanvas(), W * 2, H * 2, 2, now, true);
+    if (part.isEmpty()) part = SkRect::MakeWH((float)W, (float)H);
+    SkIRect r = SkRect::MakeLTRB(part.left() * 2, part.top() * 2, part.right() * 2, part.bottom() * 2).round();
+    if (!r.intersect(SkIRect::MakeWH(W * 2, H * 2))) return;
+    SkPixmap pm, cut;
+    surf->peekPixels(&pm);
+    if (!pm.extractSubset(&cut, r)) return;
+    SkFILEWStream f((gOut + "/" + name + ".png").c_str());
+    SkPngEncoder::Encode(&f, cut, {});
+  }
+  void next() { S()->act(Setup::Next); settle(.8); }
+  int tracks() { return app->arrangement()->song() ? (int)app->arrangement()->song()->tracks.size() : -1; }
+};
+
+std::string fresh(const char* name) {
+  const std::string d = gOut + "/" + name;
+  fs::remove_all(d);
+  return d;
+}
+
+void testItems() {
+  Rig r(fresh("items"), false);
+  bool pics = true, defs = true, writes = true, back = true;
+  std::string where;
+  for (auto& s : setup::steps()) {
+    std::vector<std::string> ids = s.items;
+    for (auto& g : setup::itemsOf(s.group)) if (std::find(ids.begin(), ids.end(), g) == ids.end()) ids.push_back(g);
+    for (auto& id : ids) {
+      const setup::Item& i = setup::item(id);
+      if (setup::valueOf(*r.app, i) != i.def) { defs = false; where += " def:" + id; }
+      for (auto& o : setup::optionsOf(*r.app, i)) {
+        if (!setup::hasPic(id, o.value)) { pics = false; where += " pic:" + id + "=" + o.value; }
+        for (auto& [k, j] : o.writes) if (!frame::findSetting(k) && !r.P().defaultOf(k)) { writes = false; where += " set:" + k; }
+        setup::choose(*r.app, i, o.value);
+        if (setup::counts(*r.app, i) && setup::valueOf(*r.app, i) != o.value) { writes = false; where += " take:" + id + "=" + o.value; }
+      }
+      setup::putBack(*r.app, i);
+      if (setup::changed(*r.app, i)) { back = false; where += " back:" + id; }
+    }
+  }
+  check(defs, "a new app has the answer the setup shows as chosen" + where);
+  check(pics, "every option has its drawing");
+  check(writes, "every option takes, and its settings exist");
+  check(back, "every question goes back to its default");
+}
+
+void testFirst(int w, int h, const std::string& tag) {
+  const std::string d = fresh(("first" + tag).c_str());
+  int own = 0;  // tracks of an empty song
+  { Rig e(fresh("empty"), false); own = e.tracks(); }
+  {
+    Rig r(d, true, w, h);
+    r.settle(1);
+    check(r.S() && r.S()->first(), tag + "the first start opens the setup");
+    if (!r.S()) return;
+    check(r.P().text("setup.done") == "open", tag + "it is noted as begun");
+    check(r.tracks() == 4, tag + "over the example song");
+    check(r.S()->covered(Setup::Middle) && r.S()->covered(Setup::Foot), tag + "the app is nearly empty");
+    const SkRect win = SkRect::MakeWH((float)w, (float)h);
+    for (int i = 0; i < Setup::kLast; ++i) {
+      const std::string name = tag + setup::steps()[(size_t)i].id;
+      check(r.S()->step() == i, name + ": its turn");
+      check(win.contains(r.S()->cardRect()), name + ": the card is inside the window");
+      SkRect card = r.S()->cardRect();
+      const SkRect p = r.S()->part();
+      if (w >= 1200) check(p.isEmpty() || !card.intersect(p), name + ": the card is beside its part");
+      r.shot(name);
+      if (!setup::moreOf(*r.app, r.S()->now()).empty()) {
+        r.S()->act(Setup::More);
+        r.settle(.8);
+        check(r.S()->moreOpen() && win.contains(r.S()->cardRect()), name + ": More opens and stays inside");
+        r.shot(name + "-more");
+      }
+      r.next();
+    }
+    bool none = true;
+    for (int i = 0; i < Setup::kCovers; ++i) none = none && !r.S()->covered((Setup::Cover)i);
+    check(r.S()->step() == Setup::kLast && none, tag + "at the end the whole app is there");
+    r.shot(tag + "last");
+    r.settle(1);
+    int asked = 0;  // (a wake that waits keeps the clock running; what counts is that nothing is painted)
+    r.app->ui().onInvalid = [&asked](const ui::View*, const SkRect&) { ++asked; };
+    r.settle(1);
+    r.app->ui().onInvalid = nullptr;
+    check(asked == 0, tag + "it stands still and paints nothing (" + std::to_string(asked) + ")");
+    r.S()->act(Setup::Finish);
+    r.settle(1);
+    check(!r.S() && r.P().text("setup.done") == "done" && r.tracks() == own, tag + "Done leaves an empty song");
+    check(r.app->tabCount() == 1, tag + "in one tab");
+    r.P().save();
+  }
+  Rig r(d, true, w, h);
+  r.settle(1);
+  check(!r.S(), tag + "the second start does not ask");
+}
+
+void testOld() {
+  const std::string d = fresh("old");
+  fs::create_directories(d);
+  { std::FILE* f = std::fopen((d + "/session.json").c_str(), "w"); std::fputs("{}", f); std::fclose(f); }
+  Rig r(d, true);
+  r.settle(1);
+  check(!r.S(), "somebody who has the app already is not asked");
+}
+
+void testNotes() {
+  Rig r(fresh("notes"), true);
+  r.settle(1);
+  if (!r.S()) { check(false, "notes: the setup is open"); return; }
+  r.S()->go(4);
+  r.settle(.8);
+  ui::PianoRoll* R = r.app->arrangement()->pianoRoll();
+  check(R->isOpen(), "notes: the example's notes are open");
+  r.S()->chosen("noteplace", "clip");
+  r.settle(.8);
+  check(R->isOpen() && R->inClip, "notes: in the clip, seen at once");
+  r.shot("notes-clip");
+  r.S()->chosen("noteplace", "window");
+  r.settle(.8);
+  check(R->isOpen() && !R->inClip, "notes: in a window, seen at once");
+  r.shot("notes-window");
+  r.S()->act(Setup::Close);
+  r.settle(1);
+  check(!r.S() && !R->isOpen() && r.P().text("notes.place") == "window", "notes: Skip keeps what was picked");
+}
+
+void testAgain() {
+  Rig r(fresh("again"), false);
+  r.P().set("look.theme", frame::Json("light"));
+  r.P().set("look.zoom", frame::Json(1.25));
+  r.P().set("arrange.hdr.layout", frame::Json::object());
+  setup::choose(*r.app, setup::item("hdr"), "all");
+  setup::choose(*r.app, setup::item("snap"), "bar");
+  r.settle();
+  const song::Song* mine = r.app->arrangement()->song();
+  r.app->frame().cmds.run("help.setup");
+  r.settle(1);
+  check(r.S() && !r.S()->first() && r.S()->step() == Setup::kAgain, "again: it asks what to keep");
+  if (!r.S()) return;
+  check(!r.S()->covered(Setup::Middle) && r.app->arrangement()->song() == mine, "again: the user's own song stays, nothing is covered");
+  r.shot("again");
+  r.S()->keep("song", false);
+  r.settle(.3);
+  r.shot("again-default");
+  r.next();
+  check(r.P().text("look.theme") == "light" && r.P().number("look.zoom") == 1.25, "again: You is kept");
+  check(setup::valueOf(*r.app, setup::item("hdr")) == "std" && r.P().text("arrange.snap") == "auto", "again: Song is as it came");
+  check(fs::exists(r.host.dir + "/settings-backups.json"), "again: a backup was made first");
+  check(r.S() && r.S()->step() == 0, "again: then the questions");
+  for (int i = 0; i < 6; ++i) { r.shot("again-" + setup::steps()[(size_t)i].id); r.next(); }
+  r.S()->act(Setup::Finish);
+  r.settle(1);
+  check(!r.S() && r.app->tabCount() == 1, "again: Done, the same song");
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+  gOut = "setup-out";
+  for (int i = 1; i + 1 < argc; ++i) if (std::string(argv[i]) == "--out") gOut = argv[i + 1];
+  fs::create_directories(gOut);
+  testItems();
+  testFirst(1440, 900, "");
+  testFirst(1000, 640, "low-");
+  testNotes();
+  testOld();
+  testAgain();
+  std::printf("%d failed\n", gFails);
+  return gFails ? 1 : 0;
+}

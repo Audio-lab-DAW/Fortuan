@@ -90,6 +90,7 @@ std::vector<SettingTab> build() {
     A("settings.backups", "Settings backups…", "Restore one, compare it with now, or save it as a file"),
     A("customise.save", "Save my customisations as one file…", "To keep, or for another computer. The sound cards are never in it", "Save…", "export settings"),
     A("customise.open", "Open a customisations file…", "You see what it changes before anything happens"),
+    A("help.setup", "Set up again…", "The questions of the first start. Keep what you changed or not", "", "setup wizard first start welcome"),
     A("view.whatIsChanged", "What is changed", "Every customisation, each with its own way back"),
     A("help.resetAll", "Reset every setting…"),
   }});

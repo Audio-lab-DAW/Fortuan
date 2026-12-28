@@ -2,6 +2,7 @@
 #include "setup/items.h"
 
 #include <algorithm>
+#include <array>
 #include <map>
 
 #include "arrange/arrange.h"
@@ -49,7 +50,7 @@ std::vector<Item> make() {
     v.push_back({id, name, std::move(o), def, later, spot, when, shown});
   };
   std::vector<Option> keys;
-  for (auto& s : ease::keySets()) keys.push_back(O(s.id.c_str(), s.name.c_str(), {{"keys.set", Json(s.id)}}));
+  for (auto& s : ease::keySets()) keys.push_back(O(s.id, s.name, {{"keys.set", Json(std::string(s.id))}}));
   add("keys", "Shortcuts", keys, "fortuan", "Settings > Shortcuts", "", "", 99);
   std::vector<Option> themes = of("look.theme", {{"dark", "Dark"}, {"bright-dark", "Bright dark"}, {"light", "Light"}});
   for (const std::string& id : ui::Theme::ids())
@@ -139,13 +140,18 @@ void setHalf(AppCore& app, const std::function<void(picker::Picker&)>& f) {
 ui::MouseTrigger triggerFor(const std::string& v) { return v == "side" ? ui::MouseTrigger{0, 3} : v == "key" ? ui::holdOf(Key::Q) : ui::MouseTrigger{0, 2}; }
 bool same(const ui::MouseTrigger& a, const ui::MouseTrigger& b) { return a.mods == b.mods && a.button == b.button; }
 
+// (the ways of the top bar come with the Tool Picker's second part; without it the setup offers the other two)
+template <class A> constexpr bool kWays = requires(A* a) { a->toolWay(); a->setToolWay("bar"); };
+template <class A> std::string wayOf(A* a) { if constexpr (kWays<A>) return a->toolWay(); else return "bar"; }
+template <class A> void setWay(A* a, const std::string& v) { if constexpr (kWays<A>) a->setToolWay(v); }
+
 std::string toolsNow(AppCore& app) {
-  if (app.arrangement() && app.arrangement()->toolWay() == "logic") return "logic";
+  if (app.arrangement() && wayOf(app.arrangement()) == "logic") return "logic";
   const picker::Picker* p = half(app);
   return p && p->hasTrigger() ? "half" : "bar";
 }
 void setTools(AppCore& app, const std::string& v) {
-  if (app.arrangement()) app.arrangement()->setToolWay(v == "logic" ? "logic" : "bar");
+  if (app.arrangement()) setWay(app.arrangement(), v == "logic" ? "logic" : "bar");
   setHalf(app, [&](picker::Picker& p) {
     if (v != "half") { p.on = picker::Picker::noTrigger(); return; }
     if (!p.hasTrigger()) p.on = triggerFor("middle");
@@ -187,6 +193,7 @@ bool counts(AppCore& app, const Item& i) {
 }
 
 std::vector<Option> optionsOf(AppCore& app, const Item& i) {
+  if (i.id == "picker" && !kWays<ui::ArrangeScreen>) return {i.options[0], i.options[1]};
   if (i.id != "output" && i.id != "input") return i.options;
   const std::string id = i.id == "output" ? "audio.output" : "audio.input", now = app.frame().prefs.text(id);
   std::vector<Option> o = {{"", "System default", {{id, Json(std::string())}}}};
@@ -217,7 +224,7 @@ std::string valueOf(AppCore& app, const Item& i) {
   if (i.id == "hdr") {
     if (!app.arrangement()) return "";
     const std::string now = app.arrangement()->hdr.norm.json().dump();
-    for (auto& o : i.options) if (ui::HdrLayout::preset(o.value).json().dump() == now) return o.value;
+    for (auto& o : i.options) if (ui::HdrLayout::from(ui::HdrLayout::preset(o.value).json()).json().dump() == now || ui::HdrLayout::preset(o.value).json().dump() == now) return o.value;
     return "";
   }
   if (i.id == "browser") return P.text(kFloat).rfind("1", 0) == 0 ? "float" : P.text(kPlace).rfind("right", 0) == 0 ? "right" : "left";

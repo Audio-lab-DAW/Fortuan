@@ -650,6 +650,7 @@ const BarLine kBar[] = {
     item("Look Around", "help.tour"),
     item("Point at Things", "help.tutorial"),
     item("Tips…", "help.tips"),
+    item("Set Up Again…", "help.setup"),
     item("Learn Push…", "push.learn"),
     item("Assistant", "help.assistant"),
     line(),

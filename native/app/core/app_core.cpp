@@ -59,6 +59,7 @@
 #include "rest/rest.h"
 #include "imports/build.h"
 #include "lessons/lessons.h"
+#include "setup/setup.h"
 #include "feedback/feedback.h"
 #include "tips/tips_window.h"
 #include "workshop/workshop.h"
@@ -661,6 +662,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   br->saveLook = [this](const std::string& t) { fFrame->prefs.set("browser.look", frame::Json(t)); };
   fDevices->setBrowserFloat(fFrame->prefs.text("browser.float"));
   fDevices->saveBrowserFloat = [this](const std::string& t) { fFrame->prefs.set("browser.float", frame::Json(t)); };
+  for (const char* id : {"arrange.toolRight", "arrange.dragMode"}) fFrame->prefs.define(id, frame::Json(std::string()));
   fFrame->prefs.define("browser.place", frame::Json(std::string()));  // left or right of the song, and its width
   fDevices->setBrowserPlace(fFrame->prefs.text("browser.place"));
   fDevices->saveBrowserPlace = [this](const std::string& t) { fFrame->prefs.set("browser.place", frame::Json(t)); };
@@ -1090,6 +1092,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   cmds::installTrackMenu(*this);  // task RST-A: the track menus and the menu under the tracks (cmds/track_menu.cpp)
   rest::install(*this);              // task NGP7: the features behind the last parity commands (rest/)
   lessons::install(*this);           // task NGP4: Lessons (help.lessons, lm.*)
+  setup::install(*this);             // the setup of a new app (help.setup)
   feedback::install(*this);          // the Feedback window (help.feedback, help.report)
   tips::install(*this);              // the Tips window (help.tips)
   tpl::install(*this);               // templates, New song (core/templates.cpp)
