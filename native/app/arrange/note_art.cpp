@@ -13,11 +13,11 @@ namespace fn::ui {
 namespace {
 constexpr double kTone = 2, kApart = 4;  // device pixels between two notes: only tone / only notes
 constexpr double kCell = 2;              // device pixels between two points of the tone
-struct Seg { double a, b; };             // pixels from the clip's start
+struct Seg { double a, b; float f; };    // pixels from the clip's start; f: the share of the ink it has (its velocity)
 struct Bend { double x, d; };            // the strength's slope changes by d at x
 }  // namespace
 
-sk_sp<SkVertices> noteMesh(const song::Clip& c, const std::function<float(int)>& top, float noteH, SkColor ink, double px) {
+sk_sp<SkVertices> noteMesh(const song::Clip& c, const std::function<float(int)>& top, float noteH, SkColor ink, double px, float quiet) {
   if (c.notes.empty() || c.len <= 0 || px <= 0) return nullptr;
   // by pitch, in the order of the song
   static thread_local std::vector<Seg> all, row;
@@ -31,7 +31,7 @@ sk_sp<SkVertices> noteMesh(const song::Clip& c, const std::function<float(int)>&
   all.resize(c.notes.size());
   {
     std::array<uint32_t, 257> to = at;
-    for (const song::Note& n : c.notes) all[to[n.p]++] = {std::max(0.f, n.s) * px, std::min((double)n.s + n.l, c.len) * px};
+    for (const song::Note& n : c.notes) all[to[n.p]++] = {std::max(0.f, n.s) * px, std::min((double)n.s + n.l, c.len) * px, quiet + (1 - quiet) * std::clamp(n.v, 0.f, 1.f)};
   }
   pos.clear();
   col.clear();
@@ -45,7 +45,7 @@ sk_sp<SkVertices> noteMesh(const song::Clip& c, const std::function<float(int)>&
     row.clear();
     for (auto s = from; s != to; ++s) {
       if (s->a >= end) continue;
-      if (!row.empty() && s->a - row.back().a < 1e-4 * px) row.back().b = std::max(row.back().b, s->b);  // twice the same note
+      if (!row.empty() && s->a - row.back().a < 1e-4 * px) { row.back().b = std::max(row.back().b, s->b); row.back().f = std::max(row.back().f, s->f); }  // twice the same note
       else row.push_back(*s);
     }
     bends.clear();
@@ -56,12 +56,12 @@ sk_sp<SkVertices> noteMesh(const song::Clip& c, const std::function<float(int)>&
       // at least a pixel wide while there is room, so that short hits never vanish
       const double b = std::min({std::max(row[i].b, a + std::min(1.0, next / 2)), a + next, end});
       if (b <= a) continue;
-      const double u = std::clamp((std::min(prev, next) - kTone) / (kApart - kTone), 0.0, 1.0), w = u * u * (3 - 2 * u);
+      const double u = std::clamp((std::min(prev, next) - kTone) / (kApart - kTone), 0.0, 1.0), w = u * u * (3 - 2 * u), f = row[i].f, wf = w * f;
       if (w > 0) {  // the note itself: the part of each pixel it covers
-        bends.push_back({a - 0.5, w});
-        bends.push_back({std::min(a + 0.5, b - 0.5), -w});
-        bends.push_back({std::max(a + 0.5, b - 0.5), -w});
-        bends.push_back({b + 0.5, w});
+        bends.push_back({a - 0.5, wf});
+        bends.push_back({std::min(a + 0.5, b - 0.5), -wf});
+        bends.push_back({std::max(a + 0.5, b - 0.5), -wf});
+        bends.push_back({b + 0.5, wf});
       }
       if (w < 1) {  // its share of the tone, on the two points around each part
         const size_t k0 = (size_t)(a / kCell), k1 = std::min((size_t)(b / kCell), cells - 2 + (cells < 2));
@@ -70,8 +70,8 @@ sk_sp<SkVertices> noteMesh(const song::Clip& c, const std::function<float(int)>&
           const float x0 = (float)std::max(0.0, a / kCell - k), x1 = (float)std::min(1.0, b / kCell - k);
           if (x1 <= x0) continue;
           const float r = (x1 * x1 - x0 * x0) / 2;
-          tone[k] += float(1 - w) * (x1 - x0 - r);
-          tone[k + 1] += float(1 - w) * r;
+          tone[k] += float((1 - w) * f) * (x1 - x0 - r);
+          tone[k + 1] += float((1 - w) * f) * r;
         }
         t0 = std::min(t0, k0);
         t1 = std::max(t1, k1 + 1);

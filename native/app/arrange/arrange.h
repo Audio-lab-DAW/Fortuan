@@ -116,6 +116,7 @@ class ArrRuler;
 struct WaveLook { float white = 0.54f, solid = 0.89f; };
 extern WaveLook waveLook;
 extern bool clipFull;   // clips are filled with their track's full colour (look.clipFill), else only their name strip is
+extern bool clipPure;   // the flat look's clips are the pure light colour of their track (look.clipFill, the usual)
 extern float clipTint;  // the strength of a clip's body colour, 1 = the usual (look.clipAlpha)
 class ArrOverview;
 class SongOverview;
@@ -2065,8 +2066,13 @@ class ArrTimeline : public View {
   static float nameSize(const SkRect& r) { return 8.2f + 1.4f * headShare(r); }
   static void drawClipName(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& name, float left, float end, SkColor ink, SkColor ground, float alpha = 1);
   static float clipFill(const Theme& th, bool dim, bool seld);  // the share of its colour in a clip's body
-  static SkColor clipFace(SkCanvas* c, const Theme& th, const SkRect& r, const song::Track& t, const song::Clip& k, bool seld, float strip = 1);  // body and name strip (strip: how much of it shows); the name's ink
-  static void clipEdge(SkCanvas* c, const Theme& th, const SkRect& r, SkColor base, bool seld);  // the thin line around it, in a look that fills its clips
+  // body and name strip (strip: how much of it shows); the name's ink. frame: also the outline of a muted clip (drawClip draws its own, round all repeats)
+  static SkColor clipFace(SkCanvas* c, const Theme& th, const SkRect& r, const song::Track& t, const song::Clip& k, bool seld, float strip = 1, bool frame = true);
+  static SkColor clipPaint(const Theme& th, const song::Track& t, const song::Clip& k, bool seld);  // the colour of a clip's body (of a theme with its own arrangement)
+  static bool pureLook(const Theme& th) { return clipPure && th.lk && th.flat && !th.lkDarkInk && th.toneL > 0; }  // a light theme keeps its pale clips: no dark bars on it
+  static bool hollow(const Theme& th, const song::Track& t, const song::Clip& k);  // muted, in the flat look: no body, only an outline
+  static SkColor hollowLine(const Theme& th, const song::Track& t);
+  static void clipEdge(SkCanvas* c, const Theme& th, const SkRect& r, SkColor base, bool seld, SkColor line = 0);  // the thin line around it, in a look that fills its clips. line: a muted clip's outline
   static SkColor clipInk(SkColor color, const Theme& th, bool mute);  // the notes and waves in a clip
   static SkColor waveBright(SkColor ink, const Theme& th);            // where a wave's ink goes at a hit: white, or black in a look with dark ink
   static SkColor rowColor(const Theme& th, bool selected);            // a track's row behind its clips

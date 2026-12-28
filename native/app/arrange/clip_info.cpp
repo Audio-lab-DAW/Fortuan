@@ -18,6 +18,9 @@ constexpr float kSize = 8.6f;                     // the letters; the name has 9
 constexpr float kPicW = 13, kPicH = 10;           // every picture's box
 constexpr float kGap = 5, kPicGap = 4;            // beside the point between two parts; between two pictures of changes
 const char* const kPoint = "\xC2\xB7";
+// what was changed: the level amber, the time (warp, backwards) blue, the pitch violet, each on a dark chip so that it reads on every colour
+constexpr SkColor kLevel = 0xffefae4a, kTime = 0xff74abff, kPitch = 0xffba97ff, kChip = 0xd00b0c0e;  // colour: the same in every theme, on their own dark chip
+constexpr float kChipPad = 2.5f, kChipH = 12, kChipGap = 3;
 
 SkPath stroked(SkPathBuilder& b, float w) {
   SkPaint p = lineP(SK_ColorBLACK, w);
@@ -81,6 +84,7 @@ struct Part {
   std::string text;
   float w = 0;
   bool change = false;
+  SkColor colour = 0;  // of a change, on its chip
 };
 }  // namespace
 
@@ -102,23 +106,25 @@ void drawClipInfo(SkCanvas* c, const Ctx& x, const ClipInfo& i, float right, flo
   Part all[7];
   int n = 0;
   const float point = textW(x, kPoint, kSize);
-  auto say = [&](std::string t, bool change) { if (!t.empty()) { all[n].w = textW(x, t, kSize); all[n].text = std::move(t); all[n++].change = change; } };
-  auto draw = [&](const SkPath& p, bool change) { all[n].pic = &p; all[n].w = kPicW; all[n++].change = change; };
-  auto between = [&](const Part& a, const Part& b) { return a.change && b.change && a.pic && b.pic ? kPicGap : 2 * kGap + point; };
+  auto pad = [&](SkColor colour) { return colour && !i.quiet ? 2 * kChipPad : 0.f; };
+  auto say = [&](std::string t, bool change, SkColor colour) { if (!t.empty()) { all[n].w = textW(x, t, kSize) + pad(colour); all[n].text = std::move(t); all[n].colour = colour; all[n++].change = change; } };
+  auto draw = [&](const SkPath& p, bool change, SkColor colour) { all[n].pic = &p; all[n].w = kPicW + pad(colour); all[n].colour = colour; all[n++].change = change; };
+  // two chips stand side by side, as two pictures of changes do; everything else has a point between
+  auto between = [&](const Part& a, const Part& b) { return a.change && b.change && !i.quiet ? kChipGap : a.change && b.change && a.pic && b.pic ? kPicGap : 2 * kGap + point; };
   float w = 0;
-  for (int less = i.open ? 0 : 2;; ++less) {  // what goes when room is short: the length, the changes, the mark, the count
+  for (int less = i.open ? 0 : 1;; ++less) {  // what goes when room is short: the length, the changes, the mark, the count
     if (less > 3) return;
     for (int k = 0; k < n; ++k) all[k] = Part();
     n = 0;
-    if (less < 3) draw(i.midi ? notesPic() : wavePic(), false);
+    if (less < 3) draw(i.midi ? notesPic() : wavePic(), false, 0);
     if (less < 2) {
-      say(clipGainText(i.gain), true);
-      if (i.warp) draw(warpPic(), true);
-      if (i.rev) draw(backPic(), true);
-      if (i.pitch) draw(pitchPic(), true);
+      say(clipGainText(i.gain), true, kLevel);
+      if (i.warp) draw(warpPic(), true, kTime);
+      if (i.rev) draw(backPic(), true, kTime);
+      if (i.pitch) draw(pitchPic(), true, kPitch);
     }
-    if (less < 1) say(clipBarsText(i.bars), false);
-    if (i.repeats > 1) say("\xC3\x97" + std::to_string(i.repeats), false);
+    if (less < 1) say(clipBarsText(i.bars), false, 0);
+    if (i.repeats > 1) say("\xC3\x97" + std::to_string(i.repeats), false, 0);
     w = 0;
     for (int k = 0; k < n; ++k) w += all[k].w + (k ? between(all[k - 1], all[k]) : 0);
     if (n && w <= room) break;
@@ -134,15 +140,20 @@ void drawClipInfo(SkCanvas* c, const Ctx& x, const ClipInfo& i, float right, flo
     const Part& p = all[k];
     if (k) {
       const float g = between(all[k - 1], p);
-      if (g > kPicGap) textAt(c, x, kPoint, at + kGap, foot, kSize, withAlpha(ink, SkColorGetA(ink) / 255.f * 0.6f));
+      if (g > kPicGap + 1e-3f && !(all[k - 1].change && p.change && !i.quiet)) textAt(c, x, kPoint, at + kGap, foot, kSize, withAlpha(ink, SkColorGetA(ink) / 255.f * 0.6f));
       at += g;
     }
+    const bool chip = p.colour && !i.quiet;
+    // the chip and its sign come and go with the line's own ink (the name strip fades on a low clip)
+    const float has = std::min(1.f, SkColorGetA(ink) / 255.f / 0.68f);
+    if (chip) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(pixX(at), pixY(mid - kChipH / 2), p.w, kChipH), 2, 2), fillP(withAlpha(kChip, SkColorGetA(kChip) / 255.f * has)));
+    const float in = chip ? at + kChipPad : at;
     if (p.pic) {
       SkAutoCanvasRestore back(c, true);
-      c->translate(pixX(at), pixY(mid - kPicH / 2));
-      c->drawPath(*p.pic, fill);
+      c->translate(pixX(in), pixY(mid - kPicH / 2));
+      c->drawPath(*p.pic, chip ? fillP(withAlpha(p.colour, has)) : fill);
     } else {
-      textAt(c, x, p.text, at, foot, kSize, ink);
+      textAt(c, x, p.text, in, foot, kSize, chip ? withAlpha(p.colour, has) : ink);
     }
     at += p.w;
   }

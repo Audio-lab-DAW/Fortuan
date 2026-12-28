@@ -17,6 +17,7 @@ namespace fn::ui {
 // from 2 pixels down only the tone is left. Rows keep hard edges on whole pixels. Null when there is nothing to draw.
 constexpr double kNoteStretch = 1.09;
 inline bool noteZoomFits(double made, double px) { return made > 0 && px <= made * kNoteStretch && px * kNoteStretch >= made; }
-sk_sp<SkVertices> noteMesh(const song::Clip& c, const std::function<float(int)>& top, float noteH, SkColor ink, double px);
+// quiet: how strong the ink of a note without any velocity is (1 = every note alike); a note in between is in between.
+sk_sp<SkVertices> noteMesh(const song::Clip& c, const std::function<float(int)>& top, float noteH, SkColor ink, double px, float quiet = 1);
 void drawNoteMesh(SkCanvas* c, const sk_sp<SkVertices>& m);
 }  // namespace fn::ui
