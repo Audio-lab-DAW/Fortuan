@@ -125,6 +125,12 @@ int main(int argc, char** argv) {
   click(inHead(A->headers()->masterRect(2)));
   check(A->masterSelected() && shown() && D->chain()->panel("m1") && D->chain()->panel("m0") && !D->chain()->panel("f1"), "FX on the Master row shows the Master's effects");
   png("master-dock.png");
+  {  // the Compressor's listening strip: no Compare here, for the fair compare works on tracks only
+    int cmp = 0;
+    std::function<void(ui::View*)> walk = [&](ui::View* v) { cmp += v->tip.rfind("Compare:", 0) == 0; for (auto& k : v->children()) walk(k.get()); };
+    walk(D->chain()->panel("m1"));
+    check(cmp == 0, "no Compare button on the Master's Compressor");
+  }
   const dev::TrackStrip* st = D->strip();
   const SkRect sr = st->winRect();
   auto at = [&](dev::TrackStrip::Part p) { const SkRect r = st->rect(p); return SkPoint{sr.left() + r.left() + 12, sr.top() + r.centerY()}; };
@@ -132,6 +138,8 @@ int main(int argc, char** argv) {
   check(st->partAt({st->rect(dev::TrackStrip::Mute).centerX(), st->rect(dev::TrackStrip::Mute).centerY()}) == dev::TrackStrip::None, "no Mute, Solo or Pan on the Master");
 
   // a dial of a master effect
+  D->chain()->panel("m0")->showParams(false);  // room for the Compressor in the window
+  settle(0.6);
   ui::Dial* th = D->chain()->panel("m1") ? D->chain()->panel("m1")->dial("threshold") : nullptr;
   check(th != nullptr, "the Master compressor's Threshold dial shows");
   if (!th) return 1;

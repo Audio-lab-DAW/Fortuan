@@ -3,7 +3,7 @@
 // and the place of the word are the same in both, except for the room of a tick box or an arrow.
 //   Key    = the plain button
 //   Tab    = no face: its word; the one that is open stands in a box
-//   Choice = one block of a ChoiceBox: solid accent when chosen
+//   Choice = one block of a ChoiceBox: a mark under it, tinted in the accent when chosen (drawChoiceCell)
 //   Tick   = a tick box and its word (a setting that is on or off)
 //   Drop   = opens a menu: a small arrow at its right end
 //   Main   = what the window is for: solid accent

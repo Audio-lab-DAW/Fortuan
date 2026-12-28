@@ -121,6 +121,11 @@ void drawListArrow(SkCanvas* c, SkPoint centre, SkColor ink);  // the one arrow 
 
 // a tick box, 0 = empty .. 1 = ticked (a Toggle's box; the Mixer's small channel draws its own)
 void drawTick(SkCanvas* c, const Theme& t, const SkRect& r, float k, bool hot);
+// One option of a choice (Ilja's pick CH7, 28 Dec 2026): it lies in the dark well its row draws, with a short mark under it,
+// so a row reads as a switch and not as a screen. The chosen one is tinted in `col` and its mark is longer and in that
+// colour; the one under the pointer is a step lighter. Its words stand kChoiceLift points above the middle.
+void drawChoiceCell(SkCanvas* c, const Theme& t, const SkRect& cell, SkColor col, bool on, bool hot);
+inline constexpr float kChoiceLift = 1;
 
 // ---- on or off: a tick box (it was a phone switch until 24 Dec 2026)
 class Toggle : public View {
@@ -153,6 +158,7 @@ class ValueView : public View {
   std::function<void()> onDone;                        // a slider drag (or its double-click reset) ended
   std::function<std::string(float)> format;            // "−6.0 dB"; unit after the last space is drawn amber
   std::function<void()> onLook;                        // the value changed, however it was set
+  bool catchesLight = false;                           // its rim or its well catches the light of lit buttons and choices near it (devices)
   bool canFocus() const override { return true; }
   bool key(const KeyEvent& e) override;
   virtual void valueChanged() {}
@@ -206,6 +212,7 @@ class Dial : public ValueView {
   bool bipolar = false;  // its rest is the middle: the arc grows from the top
   bool rev = false;      // the arc grows from the right end (a ceiling: what is cut away, not what is let through)
   SkColor color = 0;     // value arc colour (0 = the theme's accent): a device's own colour
+  ValueKind kind = ValueKind::None;  // what it sets: its arc and its number take that kind's colour in place of `color`
   enum Style { Auto, Cap, Lead, Scale, Count, Moved, Needle };
   static constexpr float kLead = 44, kStd = 30, kTrim = 22;
   static constexpr int kMarks = 12;  // a scale has a mark for each position up to here; more of them is a count
@@ -301,6 +308,7 @@ class Slider : public ValueView {
   const std::string& read() const { return fRead; }
   const std::string& name() const { return fName; }
   SkColor color = 0;                 // what it fills with (0 = the theme's accent): a device's own colour
+  ValueKind kind = ValueKind::None;  // what it sets: the bar and its number take that kind's colour in place of `color`
   int steps = 0;                     // how many states it has (2 and up; 0 = smooth): it clicks from one to the next
   std::vector<std::string> options;  // Blocks: what stands in each block
   float nameWidth = 0;               // Named, Under, Blocks: the room of the name in front (0 = what it needs). Sliders in one column share one

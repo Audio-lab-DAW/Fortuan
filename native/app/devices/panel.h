@@ -104,6 +104,7 @@ struct DeviceHost {
   std::function<void(const std::string& id)> change;       // the rail's Change button: try other devices in this place
   std::function<std::vector<ui::MenuItem>(const std::string& id)> modeItems;  // a merged device's modes (family.h)
   std::function<void(const std::string& id)> fair;           // Alt + click on an effect's on/off: fair compare
+  std::function<bool(const std::string& id)> fairHere;       // false: not here (the Master's effects have no fair compare); empty = everywhere
   std::function<void(const std::string& id, std::function<void(bool ok, double db)> done)> match;  // how much louder this effect makes the sound
   std::function<void(DevicePanel& p, SkRect corner)> openCorner;  // the card of the corner's numbers
   std::function<void(const std::string& id)> cornerSync;          // that device changed: the open card follows
@@ -462,7 +463,11 @@ class DevicePanel : public ui::View {
   void build();
   void wireDial(ui::Dial* d, const ParamDef* q);
   void wireSlider(ui::Slider* s, const ParamDef* q);  // a parameter as a one-line slider: all a dial does
-  void addChoice(View* to, const ChoiceDef* ch);
+  void addChoice(View* to, const ChoiceDef* ch, bool tick = false);  // tick: a tick box, for something that is on or off
+  ui::ValueKind kindFor(const ParamDef* q, bool lead) const;
+  void buildFoot(View* side, const Section& s);  // the listening strip (Section::foot)
+  View* fFoot = nullptr;
+  ui::Button *fDiffFoot = nullptr, *fCompare = nullptr;
   View* buildGroup(View* page, const Section& s, bool title);  // a designed group (design.h)
   void packGroups(View* page, const Tab& t, View* header);     // the groups in columns as high as the card
   std::vector<std::pair<std::string, class ChoiceStrip*>> fStrips;
