@@ -756,26 +756,38 @@ int main(int argc, char** argv) {
     const float ind = S->tracks[t].depth * 14.f, y = A->rowTop(t) - A->view().y0;
     const Theme rt = trackTheme(th, S->tracks[t].color, false);
     // Ilja, 27 Dec 2026: the standard is one step deeper than the colour itself, with soft shades; Full with strong shades is a setting
+    // 28 Dec 2026, calm colours: the ground is the clean colour, darker; the strip runs down the whole height in the colour itself
     const float lum0 = SkColorGetR(rt.panel) + SkColorGetG(rt.panel) + SkColorGetB(rt.panel);
     const SkColor own = th.clipCol(S->tracks[t].color);
-    check(like(px(hd, {ind + 2, y + 30}), rt.strip) && like(px(hd, {ind + 48, y + 8}), rt.panel) && like(px(hd, {ind + 21, y + 50}), rt.panel2) && rt.panel != own && lum0 < SkColorGetR(own) + SkColorGetG(own) + SkColorGetB(own),
-          "flat: the header has its track's colour a step deeper, its number strip and the row of small signs are darker steps of it");
+    check(TrackLook::amount == TrackLook::PureLight && like(px(hd, {ind + 2, y + 30}), rt.plate) && like(px(hd, {ind + 2, y + 50}), rt.plate) && like(px(hd, {ind + 48, y + 8}), rt.panel) && like(px(hd, {ind + 21, y + 50}), rt.panel2) && rt.panel != own && lum0 < SkColorGetR(own) + SkColorGetG(own) + SkColorGetB(own),
+          "flat: the header has its track's clean colour, darker; the number strip runs down the whole height, the row of small signs is a darker step");
     {
       auto dark = [](SkColor a, SkColor b) { return (int)SkColorGetR(a) + SkColorGetG(a) + SkColorGetB(a) - ((int)SkColorGetR(b) + SkColorGetG(b) + SkColorGetB(b)); };
       const int soft = dark(rt.panel, rt.strip);
       app->frame().prefs.set("look.trackColour", frame::Json(std::string("full")));
       settle(0.2);
+      check(!TrackLook::calm(), "Full: no calm colours");
       const Theme full = trackTheme(th, S->tracks[t].color, false);
       const int strong = dark(full.panel, full.strip);
       check(TrackLook::full && full.panel == own && like(px(hd, {ind + 48, y + 8}), own) && strong > soft + 20, "Settings, Track colour Full: the colour itself, with strong shades");
       app->frame().prefs.set("look.trackShade", frame::Json(std::string("faint")));
       settle(0.2);
       const Theme faint = trackTheme(th, S->tracks[t].color, false);
-      check(dark(faint.panel, faint.strip) < soft && dark(faint.panel, faint.strip) > 0 && like(px(hd, {ind + 2, y + 30}), faint.strip), "... Shade contrast Faint: the strip is only a little darker");
-      app->frame().prefs.set("look.trackColour", frame::Json(std::string("deep")));
+      check(dark(faint.panel, faint.strip) < soft && dark(faint.panel, faint.strip) > 0 && like(px(hd, {ind + 2, y + 30}), faint.plate), "... Shade contrast Faint: the strip is only a little darker");
       app->frame().prefs.set("look.trackShade", frame::Json(std::string("auto")));
+      int L = 0;  // the calm amounts: each a little lighter than the one before
+      bool up = true;
+      for (const char* id : {"pureDark", "pure", "pureLight"}) {
+        app->frame().prefs.set("look.trackColour", frame::Json(std::string(id)));
+        settle(0.2);
+        const int l = dark(trackTheme(th, S->tracks[t].color, false).panel, SK_ColorBLACK);
+        up = up && l > L + 20;
+        L = l;
+      }
+      check(up, "Pure dark, Pure, Pure light: three strengths");
+      app->frame().prefs.set("look.trackColour", frame::Json(std::string("pureLight")));
       settle(0.2);
-      check(!TrackLook::full && TrackLook::shade == 0 && like(px(hd, {ind + 48, y + 8}), rt.panel), "... and back to Deeper");
+      check(!TrackLook::full && TrackLook::shade == 0 && like(px(hd, {ind + 48, y + 8}), rt.panel), "... and back to Pure light");
     }
     auto corner1 = [&](int b) { const SkRect r = hd->buttonRect(t, b); return px(hd, {r.left() + 2.5f, r.top() + 2.5f}); };
     check(like(corner1(0), rt.panel, 6) && like(corner1(1), rt.panel, 6) && like(corner1(3), rt.panel2) && like(corner1(4), rt.panel2) && like(corner1(6), rt.panel2), "flat: M, S, e, R and the lanes button are letters and signs without a box");
@@ -787,13 +799,64 @@ int main(int argc, char** argv) {
     check(like(corner1(1), th.accentFill, 14), "flat: a lit Solo has the theme's one blue");
     {
       const SkRect r = hd->buttonRect(t, 1);
-      check(like(px(hd, {r.centerX(), r.top() + 0.75f}), rt.ink, 24), "... and a white edge, so that it is seen on a blue track, too");
+      check(!like(px(hd, {r.centerX(), r.top() + 0.75f}), SK_ColorWHITE, 60), "... filled, without a white edge (Ilja, 28 Dec 2026)");
     }
     click(in(hd, mid(hd->buttonRect(t, 1))));
+    {  // colour tells something (Ilja, 28 Dec 2026): how loud a volume is set, where a pan leans, what sounds, what is silent
+      const double v0 = S->tracks[t].vol, p0 = S->tracks[t].pan;
+      auto fill = [&](double v) {
+        S->tracks[t].vol = v;
+        hd->invalidate();
+        settle(0.1);
+        const SkRect r = hd->volRect(t);
+        return px(hd, {r.left() + 1.5f, r.bottom() - 1.5f});
+      };
+      check(like(fill(0.1), TrackLook::kQuiet) && like(fill(0.6), TrackLook::kGood) && like(fill(1.5), TrackLook::kLoud), "a volume: blue when quiet, green up to 0 dB, amber over it");
+      S->tracks[t].vol = v0;
+      auto side = [&](double p) {
+        S->tracks[t].pan = p;
+        hd->invalidate();
+        settle(0.1);
+        const SkRect r = hd->panRect(t);
+        return px(hd, {r.centerX() + (float)p * 6, r.top() + 1.5f});
+      };
+      check(like(side(-0.5), TrackLook::kLeft) && like(side(0.5), TrackLook::kRight), "a pan: blue to the left, pink to the right");
+      S->tracks[t].pan = p0;
+      const SkPoint at{ind + 48, y + 8};
+      hd->invalidate();
+      settle(0.1);
+      const SkColor rest = px(hd, at);
+      const std::vector<song::Meter> was = A->metersForTest();
+      if (A->metersForTest().size() == S->tracks.size()) {
+        A->metersForTest()[t].l = A->metersForTest()[t].r = 0.5f;
+        hd->soundsStep(100, true);
+        hd->soundsStep(101, true);
+        check(hd->sounding(t) == 4, "a track that plays has one step more of its colour");
+        A->metersForTest()[t] = {};
+        hd->soundsStep(101.5, true);
+        check(hd->sounding(t) == 4, "... and keeps it between two hits");
+        hd->soundsStep(103, true);
+        check(hd->sounding(t) == 0, "... until it rests");
+        A->metersForTest()[t].l = 0.5f;
+        hd->soundsStep(104, true);
+        hd->soundsStep(105, true);
+        hd->soundsStep(105.1, false);
+        check(hd->sounding(t) == 0, "Stop: every track is back at once");
+        A->metersForTest() = was;
+      }
+      S->setTrackFlag(t + 1 < (int)S->tracks.size() ? t + 1 : t - 1, "solo", true);
+      A->edited(false);
+      settle(0.3);
+      const SkColor g = px(hd, at);
+      check(!like(g, rest, 10) && like(g, SkColorSetRGB(SkColorGetG(g), SkColorGetG(g), SkColorGetG(g)), 4), "silenced by another track's Solo: no colour at all");
+      S->setTrackFlag(t + 1 < (int)S->tracks.size() ? t + 1 : t - 1, "solo", false);
+      A->edited(false);
+      settle(0.3);
+    }
     const Theme orbit = Theme::load("classic");
     check(litColor(th, 0xff3b6fd8) == th.accentFill && litColor(th, 0xff4c6fd8) == th.accentFill && litColor(th, 0xff4c7fe0) == th.accentFill && litColor(th, 0) == th.accentFill, "flat: the old blues are the one blue");
     check(litColor(th, 0xffe0a03b) == 0xffe0a03b && litColor(th, 0xffd8404a) == 0xffd8404a && litColor(th, 0xff2f9e57) == 0xff2f9e57 && litColor(th, 0xff8b5cf6) == 0xff8b5cf6 && litColor(orbit, 0xff3b6fd8) == 0xff3b6fd8, "... mute, record, read and violet keep their colours, and so does every other theme");
-    check(hdrBare(th, HpRead, true) && !hdrBare(th, HpWrite, true) && hdrBare(th, HpWrite, false) && !hdrBare(th, HpMute, false) && !hdrBare(orbit, HpRead, false), "flat: writing automation is a solid button, reading it a green sign");
+    check(!hdrBare(th, HpRead, true) && hdrBare(th, HpRead, false) && !hdrBare(th, HpLanes, true) && hdrBare(th, HpLanes, false) && !hdrBare(th, HpWrite, true) && hdrBare(th, HpWrite, false) && !hdrBare(th, HpMute, false) && !hdrBare(orbit, HpRead, false), "flat: a sign that is on is a solid button, one that is off has no box");
     check(Lit::stale == 0, "flat: no button is drawn off while its lamp is on");
     shot("flat-headers");
     {  // Ilja's pick of 27 Dec 2026: what else a track shows, Freeze under the pointer, the width in the hand
@@ -811,7 +874,7 @@ int main(int argc, char** argv) {
       ev(PointerEvent::Move, {W - 5.f, H - 5.f});
       settle();
       const SkRect fz = hd->freezeRect(t);
-      check(!fz.isEmpty() && !hd->freezeShown(t) && fz.right() <= hd->stripRect(t).right() && fz.top() >= hd->stripRect(t).bottom() - 1 && fz.bottom() <= A->rowTop(t) - A->view().y0 + A->rowHeight(t),
+      check(!fz.isEmpty() && !hd->freezeShown(t) && fz.right() <= hd->stripRect(t).right() && hd->stripRect(t).contains(fz) && fz.top() > y + 34 && fz.bottom() <= A->rowTop(t) - A->view().y0 + A->rowHeight(t),
             "Freeze has a place in the foot of the number strip and is not shown");
       ev(PointerEvent::Move, in(hd, mid(hd->volRect(t))));
       settle();
@@ -891,7 +954,8 @@ int main(int argc, char** argv) {
         const auto runs = hd->selectedRuns();
         check(runs.size() == 2 && runs[0].first == row[0] && runs[0].last == row[1] && runs[1].first == row[3] && runs[1].last == row[3], "neighbours share one frame, a track that stands apart has its own");
         const float sx = S->tracks[row[3]].depth * 14.f + 2.5f, sy = A->rowTop(row[3]) - A->view().y0 + 36;
-        check(like(px(hd, {sx, sy}), SK_ColorWHITE) && !like(px(hd, {sx, A->rowTop(row[2]) - A->view().y0 + 36}), SK_ColorWHITE), "a selected track has a white number strip, the others have not");
+        auto plate = [&](int k, bool on) { return trackTheme(th, S->tracks[k].color, S->tracks[k].mute, on).plate; };
+        check(like(px(hd, {sx, sy}), plate(row[3], true)) && plate(row[3], true) == plate(row[3], false) && like(px(hd, {S->tracks[row[2]].depth * 14.f + 2.5f, A->rowTop(row[2]) - A->view().y0 + 36}), plate(row[2], false)), "selected or not, a track's number strip keeps its colour");
         check(!hd->swelling(), "the light on the selection has settled: nothing moves any more");
         shot("flat-several");
         A->setTrackSel({});
@@ -899,7 +963,7 @@ int main(int argc, char** argv) {
         check(A->outputOf(row[0]) == (S->tracks[row[0]].grp.empty() ? "Master" : S->tracks[S->trackIndex(S->tracks[row[0]].grp)].name), "a track says where it goes");
         settle(0.4);
         const SkRect s = hd->stripRect(row[1]);
-        click(in(hd, {s.left() + 4, s.bottom() - 4}));
+        click(in(hd, {s.left() + 4, s.top() + 30}));  // over Freeze, which has the foot
         settle(0.2);
         check(app->ui().topLayer() != nullptr, "a click on the number strip opens the colours");
         shot("flat-strip-colours");

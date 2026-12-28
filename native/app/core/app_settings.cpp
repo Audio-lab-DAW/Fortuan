@@ -508,7 +508,10 @@ void AppCore::wireSettings() {
     fArr->mixerLook(p.text("look.mixerButton"));
     {  // Look > Tracks: the colour, its shades, the width and what else a track shows (track_look.h)
       const std::string sh = p.text("look.trackShade");
-      ui::TrackLook::full = p.text("look.trackColour") == "full";
+      const std::string col = p.text("look.trackColour");
+      using T = ui::TrackLook;
+      T::full = col == "full";
+      T::amount = col == "full" || col == "deep" ? T::Off : col == "faint" ? T::Faint : col == "tint" ? T::Tint : col == "pureDark" ? T::PureDark : col == "pure" ? T::Pure : T::PureLight;
       ui::TrackLook::shade = sh == "faint" ? 1 : sh == "soft" ? 2 : sh == "medium" ? 3 : sh == "strong" ? 4 : 0;
       ui::TrackLook::fxOff = p.flag("tracks.fxOff");
       ui::TrackLook::phase = p.flag("tracks.phase");

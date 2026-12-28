@@ -9,6 +9,7 @@
 #include <cstdlib>
 
 #include "arrange/draw_util.h"
+#include "arrange/track_look.h"
 #include "core/ui/widgets.h"
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
@@ -384,6 +385,8 @@ SkRect HdrGrid::rect(const HdrLayout& L, int k) const {
 
 // the colour of a part that is on and shines: its face (drawHdrPart) and its lamp (ArrHeaders::paint) read it here
 SkColor hdrOnColor(int part) {
+  if (TrackLook::calm() && part == HpFreeze) return 0xffbfe3ff;  // colour: ice
+  if (TrackLook::calm() && part == HpPhase) return 0xff8f6fe0;   // colour: a violet of its own, apart from Mute and Effects off
   switch (part) {
     case HpFreeze: return 0xff3b9fd8;
     case HpByp: case HpPhase: return 0xffe0a03b;
@@ -394,6 +397,7 @@ SkColor hdrOnColor(int part) {
 
 bool hdrBare(const Theme& th, int part, bool on) {
   if (!th.flat) return false;
+  if (TrackLook::calm() && (part == HpRead || part == HpLanes || part == HpOut || part == HpSends || part == HpMono)) return !on;  // on: a box in its own colour
   switch (part) {
     case HpEdit: case HpRead: case HpLanes: case HpOut: case HpSends: case HpMono: case HpColor: return true;
     case HpWrite: case HpFreeze: case HpByp: case HpPhase: case HpMon: return !on;
@@ -445,11 +449,14 @@ void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& 
   if (r.isEmpty() || s.gone) return;
   const Theme& th = x.th;
   const float fs = small ? 8.5f : 10.5f;
-  const bool lit1 = s.on && !s.na, bare = hdrBare(th, part, lit1);
+  const bool calm = th.flat && TrackLook::calm(), lit1 = s.on && !s.na && !(calm && part == HpRead && !s.used), bare = hdrBare(th, part, lit1);
   auto face = [&](SkColor onFace, bool on) { if (bare) return; const Face f{.on = on && !s.na, .onColor = onFace, .radius = 3}; if (lit) lit->button(r, f); else flatFace(c, th, r, f); };
   // the flat look: signs in the label grey; one without a box shows that it is on by its colour
   const SkColor off = s.na || (th.onTrack && part == HpRead) ? th.dis : th.lab;
-  const SkColor ink = !th.flat ? (s.na ? 0xff55585f : 0xffd9dce2) : !lit1 ? off : !bare ? SkColor(0xffffffff) : part == HpRead ? th.ok : th.onTrack ? th.ink : mix(th.accent, SK_ColorWHITE, 0.75f);  // a lighter accent: it stands on the track's own colour
+  const SkColor onIce = 0xff10222e;  // colour: dark on Freeze's ice
+  SkColor ink = calm && part == HpFreeze && lit1 ? onIce : !th.flat ? (s.na ? 0xff55585f : 0xffd9dce2) : !lit1 ? off : !bare ? SkColor(0xffffffff) : part == HpRead ? th.ok : th.onTrack ? th.ink : mix(th.accent, SK_ColorWHITE, 0.75f);  // a lighter accent: it stands on the track's own colour
+  const bool drawn = calm && part == HpLanes && !lit1 && s.used && th.fill == SK_ColorWHITE;  // closed lanes with automation in them
+  if (drawn) ink = TrackLook::kLanes;
   SkPaint lp = lineP(ink, small ? 1.1f : 1.3f);
   lp.setAntiAlias(true);
   lp.setStrokeCap(SkPaint::kRound_Cap);
@@ -516,16 +523,18 @@ void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& 
     case HpVol: {
       hdrWell(c, th, r);
       const float v = (float)std::clamp(s.vol, 0.0, 1.0), l = r.left() + 4, sp = r.width() - 8, hx = l + v * sp, zx = l + 0.82f * sp;
+      const SkColor fill = calm && th.fill == SK_ColorWHITE ? TrackLook::volume(s.vol) : th.fill;  // blue, green, over 0 dB amber
       if (small) {  // a thin slider without the number
-        c->drawRect(SkRect::MakeLTRB(l, cy - 1.25f, hx, cy + 1.25f), fillP(th.flat ? th.accent : withAlpha(th.accent, 0.8f)));
-        c->drawRect(SkRect::MakeXYWH(hx - 1.5f, r.top() + 1.5f, 3, r.height() - 3), fillP(pageC(0xfff4f5f7)));
+        c->drawRect(SkRect::MakeLTRB(l, cy - 1.25f, hx, cy + 1.25f), fillP(fill ? fill : th.flat ? th.accent : withAlpha(th.accent, 0.8f)));
+        c->drawRect(SkRect::MakeXYWH(hx - 1.5f, r.top() + 1.5f, 3, r.height() - 3), fillP(calm && s.line ? s.line : pageC(0xfff4f5f7)));
         break;
       }
+      if (th.fill) c->drawRect(SkRect::MakeLTRB(r.left(), r.top(), hx, r.bottom()), fillP(fill));
       const double db = s.vol > 1e-6 ? 20 * std::log10(s.vol) : -99;
       char dv[16];
       std::snprintf(dv, sizeof dv, db <= -60 ? "-inf" : "%.1f", db);
-      textAt(c, x, dv, r.left() + 6, cy + 4.2f, 12, pageC(0xffeef0f3), true);
-      const SkColor hand = th.flat ? th.lab : pageC(0xfff4f5f7);
+      textAt(c, x, dv, r.left() + 6, cy + 4.2f, 12, th.fill ? th.ink : pageC(0xffeef0f3), true);
+      const SkColor hand = calm && s.line ? s.line : th.flat ? th.lab : pageC(0xfff4f5f7);
       if (std::fabs(zx - hx) > 4) c->drawLine(zx, r.top() + 4, zx, r.bottom() - 4, lineP(th.onTrack ? th.dis : pageC(0xff4a4e56)));
       SkPathBuilder h;
       h.moveTo(hx - 4.5f, r.top() + 2); h.lineTo(hx + 4.5f, r.top() + 2); h.lineTo(hx + 1, r.top() + 7); h.lineTo(hx + 1, r.bottom() - 2);
@@ -543,7 +552,7 @@ void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& 
       if (pan == 0) {
         hdrWell(c, th, r);
         const float px = cx + v * (r.width() / 2 - 4);
-        if (std::fabs(v) > 0.01f) c->drawRect(SkRect::MakeLTRB(std::min(cx, px), cy - 2, std::max(cx, px), cy + 2), fillP(th.onTrack ? th.dis : th.flat ? th.accent : withAlpha(th.accent, 0.55f)));
+        if (std::fabs(v) > 0.01f) c->drawRect(SkRect::MakeLTRB(std::min(cx, px), cy - 2, std::max(cx, px), cy + 2), fillP(th.fill == SK_ColorWHITE ? (v < 0 ? TrackLook::kLeft : TrackLook::kRight) : th.onTrack ? th.dis : th.flat ? th.accent : withAlpha(th.accent, 0.55f)));
         c->drawRect(SkRect::MakeXYWH(px - 0.75f, r.top() + 2, 1.5f, r.height() - 4), fillP(pageC(0xfff4f5f7)));
         break;
       }
@@ -555,7 +564,7 @@ void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& 
       SkPaint ap = lineP(th.onTrack ? th.well : pageC(0xff41454c), small ? 1.6f : 2.2f);
       ap.setAntiAlias(true);
       c->drawArc(a, 270 - sweep, sweep * 2, false, ap);
-      ap.setColor(th.accent);
+      ap.setColor(th.fill == SK_ColorWHITE ? (v < 0 ? TrackLook::kLeft : TrackLook::kRight) : th.accent);
       if (std::fabs(v) > 0.01f) c->drawArc(a, 270, sweep * v, false, ap);
       const float an = (270 + sweep * v) * 3.14159265f / 180;
       SkPaint np = lineP(pageC(0xfff4f5f7), small ? 1.3f : 1.7f);
@@ -568,7 +577,11 @@ void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& 
       c->drawCircle(cx, cy, small ? 2.6f : 3.6f, fillP(s.on && !s.na ? pageC(0xffffffff) : ink));
       break;
     case HpEdit: face(0, false); mid(c, x, "e", r, fs, ink); break;
-    case HpRead: face(0xff2f9e57, s.on); mid(c, x, "R", r, fs, s.on && !bare ? 0xffffffff : ink); break;
+    case HpRead:
+      face(0xff2f9e57, lit1);
+      mid(c, x, "R", r, fs, lit1 && !bare ? 0xffffffff : calm ? th.mut : ink);
+      if (calm && !s.on) c->drawLine(P(-5, 0.5f), P(5, 0.5f), lp);  // it does not follow its automation
+      break;
     case HpWrite: face(0xffd8404a, s.on); poly({{-5, 4}, {-1.5f, 0}, {0.5f, 1.5f}, {5, -4}}); break;
     case HpLanes: {
       face(0xff4c6fd8, s.on);

@@ -235,6 +235,8 @@ class ArrangeScreen : public View, public ClipsHost {
   std::string tabText() const;  // what the shown song's tab says
   std::function<void(int tab, TabAct act, SkPoint at, int to)> onTab;
   song::Song* song() const { return fSong.get(); }
+  bool hasAutomation(int track) const;            // a line is drawn for one of its controls or devices
+  SkColor volumeLine(const song::Track& t) const;  // the colour of the line that moves its volume now; 0 = none does
   std::vector<song::Meter>& metersForTest() { return fMeters; }  // tests: the levels of the tracks
   song::Engine& engine() { return *fEngine; }
 
@@ -1519,6 +1521,8 @@ class ArrangeScreen : public View, public ClipsHost {
   void tallFrom(double ppb);             // a height that was changed another way since starts from what is on the screen
   void growRows(double factor, float yContent, float yInView);
   std::vector<song::Meter> fMeters;
+  mutable std::set<std::string> fDrawn;             // hasAutomation(): the tracks with lines, as the song was at fDrawnAt
+  mutable std::pair<const song::Song*, uint64_t> fDrawnAt{nullptr, 0};
   song::Meter fMasterNow;
   bool fSelMaster = false, fSelNone = false;
   int fSelMasterOver = -1;
@@ -2441,6 +2445,8 @@ class ArrHeaders : public View {
   int deviceCount(int track) const;
   SkRect loadRect(int track) const;             // how much of the processor it needs: a line under its picture
   void loadsChanged();                          // a new reading
+  void soundsStep(double now, bool playing);    // calm colours: tracks that play light up a little (track_look.h)
+  int sounding(int track) const;                // 0 .. 4, how far
   // the headers' edge beside the arrangement: dragged, all tracks get wider or narrower
   bool widthAt(SkPoint p) const;
   void themeChanged() override { fS->densityAgain(); }
@@ -2469,6 +2475,9 @@ class ArrHeaders : public View {
   void paintPeak(SkCanvas* c, const Ctx& x);
   std::unordered_map<std::string, float> fTop;  // by track id
   std::set<std::string> fOver;
+  struct Sounds { float v = 0; double last = -9; };
+  std::unordered_map<std::string, Sounds> fSounds;  // by track id
+  double fSoundsAt = 0;
   int fPeakAt = -1;         // the pointer is over this track's level
   std::string fPeakShown;
   void eachCard(const std::function<void(const SkRect& r, float radius)>& f) const;  // on the screen: the tracks, the Master, the buttons between
