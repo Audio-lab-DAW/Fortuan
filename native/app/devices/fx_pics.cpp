@@ -698,6 +698,7 @@ void satHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&
 
 }  // namespace
 
+void echoRowsPic(std::map<std::string, InstPic>& o);  // fx_pics_echo.cpp
 void lastFxPics(std::map<std::string, InstPic>& o);  // fx_pics5.cpp: Echo Tape, Vector Delay, Voice
 void duckAndHolePics(std::map<std::string, InstPic>& o);  // fx_pics6.cpp
 void bounceAndRackPics(std::map<std::string, InstPic>& o);  // fx_pics7.cpp
@@ -749,6 +750,7 @@ const InstPic* fxPic(const std::string& type) {
     shows("sat", satTold, satMove);
     moreFxPics(o);
     lastFxPics(o);
+    echoRowsPic(o);
     duckAndHolePics(o);
     bounceAndRackPics(o);
     singPics(o);

@@ -127,6 +127,11 @@ struct DeviceHost {
   std::function<std::string(const DeviceState&, bool notes)> triggerTrack;
   std::function<std::vector<std::pair<int, std::string>>(const std::string& trackId)> trackNotes;
   std::function<const std::vector<double>&(const DeviceState&)> starts;
+  // the Echo (echo_song.h): its picture gets the bars around the song's place; notes are picked for it (song/echo_parts.h
+  // echoThrow); its Throw button is held
+  std::function<void(const std::string& id, double beat)> echoLook;
+  std::function<void(const std::string& id, const std::string& what)> echoThrow;
+  std::function<void(const std::string& id, bool on)> echoHold;
   // the user's own presets of this kind of device
   std::function<std::vector<std::string>(const DeviceState&)> ownNames;
   std::function<void(const std::string& id, const std::string& name)> ownApply;
@@ -389,6 +394,9 @@ class DevicePanel : public ui::View {
   void showVisual(bool on);
   void showParams(bool on);
   bool visualShown() const { return fShowVis; }
+  void echoTold(const std::vector<float>& report);  // the Echo's lamps
+  void echoLook();                                  // its picture reads the song again
+  class EchoLamps* echoLamps() const { return fEchoLamps; }
   bool paramsShown() const { return fShowPar; }
   ui::Dial* dial(const std::string& k) const;
   ui::Slider* slider(const std::string& k) const;  // the parameter's one-line slider, where the layout chose one
@@ -476,6 +484,17 @@ class DevicePanel : public ui::View {
   View* buildGroup(View* page, const Section& s, bool title);  // a designed group (design.h)
   void packGroups(View* page, const Tab& t, View* header);     // the groups in columns as high as the card
   std::vector<std::pair<std::string, class ChoiceStrip*>> fStrips;
+  // the Echo's own controls (echo_cells.h, echo_panel.cpp)
+  void addEchoCell(ui::View* to, const std::string& k);
+  void syncEcho();
+  void echoHeld(bool down);
+  void echoFix(int lamp, float value);
+  void echoBeat(double beat);
+  class EchoStrip *fEchoUse = nullptr, *fEchoPads = nullptr, *fEchoGroove = nullptr;
+  class EchoLamps* fEchoLamps = nullptr;
+  bool fEchoHeld = false;
+  double fEchoAt = 0;
+  std::vector<std::pair<double, double>> fEchoSpans;  // what played while Throw was held, beats
   std::vector<std::function<void()>> fPairChecks;  // the small pictures between two dials look whether their dials moved
   void buildGrid();
   void buildPen();  // Kick designer, Fractal: Pitch / Amp, Draw, Reset as small buttons on the picture's top left (rules MT1 to MT3)

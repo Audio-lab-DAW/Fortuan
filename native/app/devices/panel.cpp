@@ -17,6 +17,8 @@
 #include "devices/plug_face.h"
 #include "devices/dev_mods.h"
 #include "devices/duck.h"
+#include "devices/echo_cells.h"
+#include "devices/echo_song.h"
 #include "devices/family.h"
 #include "clips/clips.h"
 #include "devices/drum_pads.h"
@@ -1287,7 +1289,7 @@ void DevicePanel::wireDial(Dial* d, const ParamDef* q) {
   d->tip = q->says() + mainNote(fD, q->k);
   d->onChange = [this, q](float t) {
     if (fSyncing) return;
-    fS.v[q->k] = q->unit == "sdlM" ? delaySnap(q->fromNorm(t)) : q->fromNorm(t);
+    fS.v[q->k] = q->unit == "sdlM" ? delaySnap(q->fromNorm(t)) : q->unit == "beat" ? echoSnap(q->fromNorm(t)) : q->fromNorm(t);
     fS.nl.erase(q->k);  // the hand lets the note length go
     fS.preset.clear();
     if (fD.type == "sdly") sync();
@@ -1466,12 +1468,13 @@ View* DevicePanel::buildGroup(View* page, const Section& s, bool title) {
   View* picks = nullptr;
   auto choice = [&](const Cell& cell, const std::vector<Cell>& row) {
     const ChoiceDef* ch = fD.choice(cell.k);
-    const bool tools = cell.k == kToolsCell && fPic->inst() && fPic->inst()->tools;
-    if (!ch && !tools) return;
+    const bool tools = cell.k == kToolsCell && fPic->inst() && fPic->inst()->tools, echo = echoCell(cell.k);
+    if (!ch && !tools && !echo) return;
     if (!picks) {
       picks = body->add<View>();
       picks->row().gap(4).alignItems(3);
     }
+    if (echo) { addEchoCell(picks, cell.k); return; }
     if (tools) {
       picks->add<PicTools>(fPic->inst()->tools)->onPick = [this](const std::string& id) { runTool(id); };
       return;
@@ -1639,7 +1642,8 @@ void DevicePanel::buildFoot(View* side, const Section& s) {
       if (!fHost || !fHost->ear) continue;
       fKeys = foot->add<ListenKeys>([this](ListenKeys::Press k) { fHost->ear(fS.id, k); });
       if (fHost->earOf) fKeys->set(fHost->earOf(fS.id));
-    } else if (cell.k == kCompareCell) {
+    } else if (echoCell(cell.k)) addEchoCell(foot, cell.k);
+    else if (cell.k == kCompareCell) {
       if (fHost && fHost->fair && fS.pad < 0 && (!fHost->fairHere || fHost->fairHere(fS.id)))
         fCompare = button("power", "Compare", "Compare: the song without this effect, at the same loudness. Again: with it", [this] { fHost->fair(fS.id); });
     } else if (cell.k == kDiffCell) {
@@ -1695,6 +1699,12 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
           if (cell.k == kToolsCell) {
             const InstPic* pic = fPic->inst();
             if (pic && pic->tools) { rowW += PicTools::kCell * (float)pic->tools->size(); rowH = std::max(rowH, PicTools::kH); }
+            continue;
+          }
+          if (echoCell(cell.k)) {
+            const SkSize q = echoCellSize(cell.k);
+            rowW += q.width() + (rowW > 0 ? 4 : 0);
+            rowH = std::max(rowH, q.height());
             continue;
           }
           if (cell.choice) {
@@ -1941,6 +1951,7 @@ void DevicePanel::build() {
       return;
     }
     if (k.rfind("tab:", 0) == 0) { selectTab(std::atoi(k.c_str() + 4)); return; }
+    if (k.rfind("echo:", 0) == 0) { if (fHost && fHost->echoThrow) fHost->echoThrow(fS.id, k.substr(5)); return; }  // a note over the Echo's rows
     if (k == "open:rack") {
       if (fHost && fHost->rackWindow) fHost->rackWindow(fS.id);
       return;
@@ -3052,6 +3063,7 @@ void DevicePanel::stripButtons() {
 
 void DevicePanel::setBeat(double beat) {
   if (fModsOpen) fMods->setBeat(beat);
+  if (fD.type == "ech") echoBeat(beat);
   if (!fPic || fPic->hidden() || !fPic->inst()) return;
   if (fPic->inst()->song) { fPic->runs(beat); return; }
   if (!fPic->inst()->head) return;
@@ -3229,6 +3241,7 @@ void DevicePanel::sync() {
     fDelaySmp->setHidden(!smp);
   }
   voiceChanged();
+  if (fD.type == "ech") syncEcho();
   if (fPresetLabel) fPresetLabel->setText(presetText());
   syncRemotes();
   if (fCompare) fCompare->setOn(!fS.on);

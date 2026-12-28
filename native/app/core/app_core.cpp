@@ -39,6 +39,7 @@
 #include "ease/key_sets.h"
 #include "pianoroll/piano_roll.h"
 #include "picker/picker.h"
+#include "song/echo_parts.h"
 #include "plugins/pic_keeper.h"
 #include "plugins/preset_keeper.h"
 #include "arrange/float_glass.h"
@@ -209,6 +210,7 @@ bool keystoneInKey(const fm::Value& f) {
   // Tide: its bands on the song's notes; Tide Notes: its melody
   if (f.get("type").str() == "tide") return !p.get("src").str().empty() && p.get("src").str() != "even";
   if (f.get("type").str() == "ntide") return p.get("src").str() != "held" && p.get("src").str() != "off";
+  if (f.get("type").str() == "ech") return !(p.get("minds").isBool() && !p.get("minds").boolean());  // its echoes keep to the chords
   if (f.get("type").str() != "kstone") return false;
   const auto src = p.get("src").str();
   return p.get("kv").isNum() && p.get("kv").num() == 1 && src != "scale" && src != "learn";
@@ -269,6 +271,24 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (reload && usesProjectKey(*s) && !s->value().get("prKey").isObj()) putKey(*s, fArr->pianoRoll()->root, fArr->pianoRoll()->scaleKey());
     fArr->edited(reload);
   };
+  fDevices->echoView = [this](const std::string& track, const std::string& id, double beat) {
+    song::Song* s = fArr->song();
+    if (!s) return;
+    const double from = song::echoStart(*s, track, beat < 0 ? fArr->beatNow() : beat);
+    static std::map<std::string, std::pair<fm::Value, double>> had;  // what each one shows: read again only when the song or the bars changed
+    auto& h = had[id];
+    if (dev::echoSong(id) && h.first.sameNode(s->value()) && h.second == from) return;
+    if (had.size() > 64) had.clear();
+    had[id] = {s->value(), from};
+    dev::setEchoSong(id, song::echoView(*s, track, from));
+  };
+  fDevices->echoThrow = [this](const std::string& track, const std::string& id, const std::string& what) {
+    song::Song* s = fArr->song();
+    if (!s || !song::echoThrow(*s, track, id, what)) return false;
+    fArr->edited(true);
+    return true;
+  };
+  fDevices->echoHeld = [](const std::string& id) { song::gEchoHeld = id; };
   fDevices->writeEffects = [this](const std::vector<std::pair<int, fm::Value>>& x, const char* label) {
     auto per = x;
     for (auto& p : per) if (isMasterAt(p.first)) p.first = -1;

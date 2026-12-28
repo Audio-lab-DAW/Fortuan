@@ -363,8 +363,34 @@ static void jumps() {
     const double q = dB(top(x.l, 2, 2.3) / std::max(top(y.l, 2, 2.3), top(z.l, 2, 2.3))); check("Echo Tape: the type to Press, the echoes on the tape get no louder (dB)", q < 1.5, q);
 }
 
+// The Echo that knows the song (dev_echo.h): four beats a second would be 240; at 120 a beat is half a second
+static void echo() {
+    const std::string base = "{\"beat\":1,\"mach\":\"Clean\",\"str\":0,\"lowc\":20,\"highc\":20000,\"dark\":0,\"rep\":50,\"lev\":0,\"room\":0,\"swing\":0,\"lean\":0,\"side\":\"Middle\",\"width\":0";
+    Sound hit = make(6, [](double t) { const double x = std::fmod(t, 1.); return t < 3 && x < .02 ? .4 * std::sin(6.283185307179586 * 800 * x) * std::sin(3.141592653589793 * x / .02) : 0; });   // at 0, 1 and 2 s: beats 0, 2 and 4
+    auto at = [&](const Sound& o, double t) { return dB(top(o.l, t - .005, t + .03)); };
+    const Sound a = run("ech", base + ",\"feed\":\"all\",\"minds\":0}", hit);
+    const double e1 = at(a, .5), e2 = at(a, 3.) , e3 = at(a, 3.5);
+    check("Echo: the first echo is as loud as the sound at Level 0 (dB)", std::fabs(e1 - dB(.4)) < 1.5, e1 - dB(.4)); check("Echo: Repeats 50 % halves every echo (dB)", std::fabs(e2 - e3 - 6) < 1, e2 - e3);
+    // only the second hit is a throw: the way in is open from beat 2 to beat 4
+    const Sound b = run("ech", base + ",\"feed\":\"own\",\"minds\":0,\"ev\":[-1000000,0,2,1,4,0]}", hit);
+    check("Echo: a note that is no throw leaves no echo (dB)", at(b, .5) < -80, at(b, .5)); check("Echo: a throw echoes (dB)", std::fabs(at(b, 1.5) - e1) < 1, at(b, 1.5) - e1);
+    check("Echo: after the throw the way in is closed (dB)", at(b, 2.5) < at(b, 1.5) - 12, at(b, 2.5) - at(b, 1.5));
+    const Sound h = run("ech", base + ",\"feed\":\"own\",\"minds\":0,\"hold\":1,\"ev\":[-1000000,0]}", hit); check("Echo: Throw held opens it (dB)", std::fabs(at(h, .5) - e1) < 1, at(h, .5) - e1);
+    // the chord changes at beat 2.5 (1.25 s): the hit at 1 s does not fit the next chord, its echo at 1.5 s steps back; one that fits rings on
+    const Sound f = run("ech", base + ",\"feed\":\"all\",\"minds\":1,\"ev\":[-1000000,1,1.5,3,2.5,5]}", hit), g = run("ech", base + ",\"feed\":\"all\",\"minds\":1,\"ev\":[-1000000,1,2.5,5]}", hit), z = run("ech", base + ",\"feed\":\"all\",\"minds\":0,\"ev\":[-1000000,1,2.5,5]}", hit);
+    const double first = dB(top(z.l, 1.495, 1.53)), back = dB(top(f.l, 1.495, 1.53)), on = dB(top(g.l, 1.495, 1.53));
+    check("Echo: a note that is not in the next chord steps back (dB)", back - first < -8 && back - first > -16, back - first); check("Echo: a note that is in it rings on (dB)", std::fabs(on - first) < .5, on - first);
+    // Make room: a steady tone holds its echoes down by 20 dB, after it they come up
+    const Sound tone = make(4, [](double t) { return t < 2 ? .3 * std::sin(6.283185307179586 * 300 * t) : 0; }); double most[2];
+    for (int k = 0; k < 2; k++) { const Sound o = run("ech", base + ",\"feed\":\"all\",\"minds\":0,\"room\":" + (k ? "100}" : "0}"), tone); std::vector<float> w(o.l.size()); for (size_t i = 0; i < w.size(); i++) w[i] = o.l[i] - tone.l[i]; most[k] = dB(top(w, 1.2, 1.9)); if (k) { const double up = dB(top(w, 2.6, 2.95)); check("Echo: with Make room the echoes come up in the gap (dB over before)", up - most[1] > 8, up - most[1]); } }
+    check("Echo: Make room 100 % holds the echoes down by 20 dB", std::fabs(most[1] - most[0] + 20) < 1.5, most[1] - most[0]);
+    // no click: a throw in the middle of a tone, a chord change in the middle of an echo
+    const Sound t2 = make(3, [](double t) { return .3 * std::sin(6.283185307179586 * 110 * t); }); const Sound c1 = run("ech", base + ",\"feed\":\"own\",\"minds\":1,\"ev\":[-1000000,0,1,3,2.6,5,3.3,8]}", t2);
+    const double v = dB(hiss(c1.l, .4, 2.9)); check("Echo: no click when throws open, close and chords change (dB, highs)", v < -46, v);
+}
+
 int main() {
-    registerCoreDevices();
+    registerCoreDevices(); echo();
     timeless(); groove(); sidechain(); proEq(); choices(); modulation(); detectors(); silence(); limiter(); levels(); jumps();
     printf("device_check: %d of %d passed\n", total - fails, total);
     return fails ? 1 : 0;

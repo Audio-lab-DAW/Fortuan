@@ -277,7 +277,7 @@ std::string carve(Studio& S, const std::string& q) {
     for (size_t i = 0; i < e.tracks.size(); ++i) {
       if (e.kind((int)i) != "return") continue;
       bool space = false;
-      for (auto& f : listOf(e.tracks[i].get("fx"))) space = space || rx(textOf(f.get("type")), "reverb|hall|conv|delay|etape");
+      for (auto& f : listOf(e.tracks[i].get("fx"))) space = space || rx(textOf(f.get("type")), "reverb|hall|conv|delay|etape|^ech$");
       if (!space || !lowCut(e, (int)i, 250)) continue;
       e.setBand((int)i, marked(e, (int)i, "eq", "eq"), 6, {{"t", vStr("lowpass")}, {"f", vNum(10000)}, {"on", vBool(true)}});
       did.push_back({e.name((int)i) + ": low cut 250 Hz, high cut 10 kHz", "The lows and highs of a reverb smear the mix; space is heard in the middle."});

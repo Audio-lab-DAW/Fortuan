@@ -474,6 +474,8 @@ jobs:
           set -o pipefail
           build/fortuan_native_family_test --out nui-out/family | tee family.txt
           { echo "### Linux merged devices"; echo; echo '```'; grep -v '^ok' family.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          build/fortuan_native_echo_test --out nui-out/echo | tee echo.txt
+          { echo "### Linux Echo"; echo; echo '```'; grep -v '^ok' echo.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Automation by hand (pencil, dots, bends, trim, shapes, clip envelopes)
         run: |
           set -o pipefail
@@ -744,6 +746,7 @@ jobs:
           build/Release/fortuan_native_similar_test.exe --out nui-out/similar || bad="$bad similar"
           build/Release/fortuan_native_sound_search_test.exe --out nui-out/sound-search || bad="$bad sound-search"
           build/Release/fortuan_native_family_test.exe --out nui-out/family || bad="$bad family"
+          build/Release/fortuan_native_echo_test.exe --out nui-out/echo || bad="$bad echo"
           build/Release/fortuan_native_lanes_test.exe --out nui-out/lanes || bad="$bad lanes"
           build/Release/fortuan_native_autoed_test.exe --out nui-out/autoed || bad="$bad autoed"
           build/Release/fortuan_native_trim_test.exe --out nui-out/trim || bad="$bad trim"

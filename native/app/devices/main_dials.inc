@@ -126,6 +126,7 @@
     fx("voice", "fm", "pitch");
     fx("duck", "amt", "rl");
     fx("etape", "time", "rep");
+    fx("ech", "beat", "rep");
     fx("bhole", "mass", "hor");
     fx("prism", "amt", "spread");
     fx("rmat", "size", "bright");

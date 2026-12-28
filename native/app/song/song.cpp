@@ -2,6 +2,8 @@
 #include "song/auto_trim.h"
 #include "song/arrange_time.h"
 #include "song/song.h"
+
+#include "song/echo_parts.h"
 #include "song/section_mix.h"
 
 #include "song/auto_colours.h"
@@ -1619,7 +1621,7 @@ void Song::setAudioCuts(const std::string& buf, std::vector<double> cuts) {
 }
 
 Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir, const PlayClips* over, const BouncePart* part) const {
-  Value song = cutAtPageEnd(from);
+  Value song = withPhraseEnds(*this, cutAtPageEnd(from));
   // the launcher's clips in place of the song's own (`over`; with playOnly every other track plays none)
   auto played = [&](const std::string& id) -> const std::vector<Value>* {
     static const std::vector<Value> none;

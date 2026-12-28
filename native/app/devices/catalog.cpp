@@ -12,6 +12,8 @@
 #include "core/note_name.h"
 #include "core/ui/resources.h"
 #include "devices/drum_pads.h"
+#include "devices/echo_song.h"
+#include "devices/inst_pics.h"
 #include "devices/mouth_kit.h"
 #include "frame/json.h"
 #include "json.h"
@@ -71,6 +73,8 @@ std::string ParamDef::format(double v) const {
   auto digits = [&](double x) { x = std::fabs(x); return x >= 99.95 ? 0 : x >= 9.995 ? 1 : 2; };  // 3 significant digits
   // kinds of numbers
   if (count || u == "n") return number(std::round(v), 0);
+  if (u == "beat") return echoTime(v, picTempo());
+  if (u == "echoes") { const int n = echoCount(v); return v >= 99 ? "endless" : n == 8 ? "8 or more" : number(n, 0) + (n > 1 ? " echoes" : " echo"); }
   if (u == "off") return v <= lo + 0.05 ? "off" : number(v, 1) + " dB";
   if (u == "inf") return v >= hi - 0.5 ? "infinite" : number(v, 0) + " %";
   if (u == "pan" || u == "C") return std::fabs(v) < 0.005 ? "C" : number(a * 100, 0) + (v < 0 ? " L" : " R");
@@ -143,7 +147,7 @@ std::string ParamDef::format(double v) const {
 ui::ValueKind ParamDef::kind() const {
   using K = ui::ValueKind;
   auto has = [this](const char* w) { return label.find(w) != std::string::npos; };
-  static const std::set<std::string> kLevel = {"dB", "LUFS", "dBTP"}, kTime = {"s", "ms", "ms1", "s1", "ph:s", "sdlM"},
+  static const std::set<std::string> kLevel = {"dB", "LUFS", "dBTP"}, kTime = {"beat", "s", "ms", "ms1", "s1", "ph:s", "sdlM"},
                                      kHz = {"Hz", "Hz1", "hz2", "cx:hz"}, kPitch = {"st", "ct", "vxst", "note", "cx:oct"};
   if (kLevel.count(unit)) return K::Level;
   if (kTime.count(unit)) return K::Time;

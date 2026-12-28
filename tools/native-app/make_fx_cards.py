@@ -195,6 +195,14 @@ def _repeats(step, ratio, cnt, w=6, grow=0.0, fade=0.0):
         out.append(R(4 + k * step - (ww - w) / 2, BASE - h, ww, h, C, 1 - k * fade))
     return out
 P["delay"] = _repeats(17, .66, 6)
+# the Echo: the melody on top, below it one row per echo, each a step later and fainter
+def _ech():
+    notes = [(6, 17), (30, 11), (45, 20)]
+    out = [R(x, 6, w, 9, INK) for x, w in notes]
+    for k in range(1, 4):
+        out += [R(x + 11 * k, 6 + 13 * k, w, 9, C, 1 - .24 * k) for x, w in notes]
+    return out
+P["ech"] = _ech()
 P["tdelay"] = _repeats(20.5, .7, 5, grow=3.2, fade=0.19) + [S("M22 11c5-5 10 5 15 0s10 5 15 0 10 5 15 0 10 5 15 0", 1.2, C, 0.7)]
 def _bdelay():
     out, arcs, x, gap, h = [R(4, TOP, 6, RANGE, INK)], "", 7.0, 30.0, 0.72
@@ -584,6 +592,7 @@ L = {
     "trans": [lf("M3 20L8 3l3.4 11H21v6z")],
     "reson": [ls("M3 19l3-8 3 8 3-12 3 12 3-7 3 7", 2), lr(2.5, 4, 19, 2.4, 1)],
     "delay": [ld(5, 12, 2.6), ls("M9.5 7.5a6.4 6.4 0 0 1 0 9", 2.6), ls("M14 4.6a10.5 10.5 0 0 1 0 14.8", 2, 0, .75), ls("M18.5 2a14.4 14.4 0 0 1 0 20", 1.4, 0, .5)],
+    "ech": [R(3, 4, 9, 3.6), R(7.5, 10.2, 9, 3.6, 0, .75), R(12, 16.4, 9, 3.6, 0, .5)],
     "tdelay": [ls(circ(7, 9.5, 4)), ls(circ(17, 9.5, 4)), ls("M3.5 19.5h17", 2.6)],
     "bdelay": [ld(5.5, 5.5, 3.2), ls("M4 21q3.5-14 7 0q2.5-9 5 0q1.6-5.5 3.2 0", 2.2)],
     "etape": [ls(circ(12, 12, 8.4)), ld(12, 12, 2.2), ld(12, 6.6, 1.4, 1), ld(7.3, 14.7, 1.4, 1), ld(16.7, 14.7, 1.4, 1)],

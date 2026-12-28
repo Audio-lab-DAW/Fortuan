@@ -84,7 +84,7 @@ Sign signOf(const std::string& t) {
   if (reducesGain(t)) return Sign::Down;
   if (t == "clip") return Sign::Clip;
   if (t == "drive" || t == "sat") return Sign::Drive;
-  static const char* kShape[] = {"eq", "delay", "tdelay", "bdelay", "vdelay", "etape", "reverb", "hall", "conv", "clouds", "blur",  // the engine's Chain::addsSound, and the Pro EQ
+  static const char* kShape[] = {"eq", "ech", "delay", "tdelay", "bdelay", "vdelay", "etape", "reverb", "hall", "conv", "clouds", "blur",  // the engine's Chain::addsSound, and the Pro EQ
                                  "ftms", "shaper.move", "ftsf.move"};         // curves and steps that move the sound without turning it down (signType)
   for (const char* k : kShape) if (t == k) return Sign::Shape;
   return Sign::None;

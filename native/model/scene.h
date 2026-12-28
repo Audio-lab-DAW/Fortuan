@@ -630,6 +630,7 @@ private:
         if (const std::string_view ty = f.get("type").str(); ty == "fila" || ty == "rmat" || ty == "latt") p = bodyKey(p, ty, true);   // Filament, Resonant Matter, Lattice: the song's key
         if (f.get("type").str() == "kstone") p = keystoneKey(p);   // Keystone: the notes its tail keeps, and when they change
         if (songNotesFx(f.get("type").str())) p = songNotes(p, track);   // the notes it may use, and when they change
+        if (f.get("type").str() == "ech") p = objWith(p, key("ev"), echoLine(track, std::string(p.get("feed").str())));   // Echo: which notes echo, and which of them the next chord does not hold
         if (const auto ty = f.get("type").str(); ty == "ncan" || ty == "nans") p = objWith(p, key("cn"), canonNotes(p.get("from").str() == "track" ? idText(p.get("srcM")) : track));   // the melody it reads
         if (const std::string_view ty = f.get("type").str(); (ty == "tide" && p.get("src").str() != "even") || (ty == "ntide" && p.get("src").str() != "held" && p.get("src").str() != "off")) p = keystoneKey(objWith(p, key("kv"), Value::num(1)));   // Tide and Tide Notes: the notes their bands and their melody sit on, from the same three places
         if (f.get("type").str() == "sing") p = singKey(p, track);   // Sing: the key it stays in, the chords it harmonises with
@@ -901,6 +902,81 @@ private:
         o.set(key("sg"), makeArr(std::move(sg)));
         if (!lk.empty()) o.set(key("lk"), makeArr(std::move(lk)));
         return o.build();
+    }
+    // ---- the Echo's own reading of the song (engine/core/dev_echo.h). A note is a throw when it has "th": 1; a sound clip keeps its
+    // throws as "th": [[from, length], ...] in beats of the clip's content, and the app adds the ends of its phrases as "the"
+    // (song/echo_parts.h). A group hears the notes of its tracks, a return those of the tracks that send to it. A phrase ends where at least three quarters of a beat
+    // of quiet follow; the clip's end counts as the next note's place only when a note stands there.
+public:  // the app reads the same notes for the Echo's picture
+    struct EchoNote { double b, e, next; int pc; bool own, last; size_t track, clip, note; };   // where it starts and ends, where the next one starts; track, clip, note: whose it is
+    static constexpr double kPhraseGap = .75;
+    static std::vector<EchoNote> echoNotes(const std::vector<Value>& tracks) {
+        std::vector<EchoNote> o;
+        for (size_t t = 0; t < tracks.size(); t++) for (size_t c = 0; c < tracks[t].get("clips").size(); c++) {
+            const Value C = tracks[t].get("clips").at(c), N = C.get("notes"); if (truthy(C.get("mute"))) continue;
+            const double cs = numOr0(C.get("start")), len = C.get("len").isNull() ? 1e9 : numOr0(C.get("len")), off = numOr0(C.get("off"));
+            for (const char* w : {"th", "the"}) for (size_t i = 0; i < C.get(w).size(); i++) {
+                const Value T = C.get(w); const double s = numOr0(T.at(i).at(0)), l = numOr0(T.at(i).at(1)), a = std::max(s, off), z = std::min(s + l, off + len);
+                if (z > a) o.push_back({cs + a - off, cs + z - off, cs + z - off, 0, !w[2], w[2] != 0, t, c, (size_t)-1});
+            }
+            for (size_t i = 0; i < N.size(); i++) {
+                const Value x = N.at(i); const double s = numOr0(x.get("s")); if (truthy(x.get("m")) || s < off || s >= off + len) continue;
+                const double b = cs + s - off, l = std::max(1e-3, x.get("l").isNull() ? .25 : numOr0(x.get("l"))); const int q = x.get("p").isNull() ? 60 : (int)numOr0(x.get("p"));
+                o.push_back({std::round(b * 1e6) / 1e6, std::round(std::min(b + l, cs + len) * 1e6) / 1e6, 1e18, 1 << (((q % 12) + 12) % 12), truthy(x.get("th")), false, t, c, i});
+            }
+        }
+        std::stable_sort(o.begin(), o.end(), [](const EchoNote& a, const EchoNote& b) { return a.b < b.b; });
+        // notes struck together (a chord, a strum of a few hundredths) are one: what follows is the first later one
+        double end = -1e18, nextAt = 1e18; std::vector<double> till(o.size());
+        for (size_t i = 0; i < o.size(); i++) till[i] = end = std::max(end, o[i].e);
+        for (size_t i = o.size(); i-- > 0;) {
+            if (o[i].note == (size_t)-1) continue;
+            for (size_t k = i + 1; k < o.size(); k++) if (o[k].b > o[i].b + .06) { nextAt = o[k].b; break; }
+            size_t g = i; while (g + 1 < o.size() && o[g + 1].b <= o[i].b + .06) g++;
+            o[i].next = nextAt; o[i].last = nextAt - till[g] >= kPhraseGap - 1e-6;
+        }
+        return o;
+    }
+    // the tracks whose clips an Echo on this track hears: its own; those in the group; those that send to the return
+    static std::vector<Value> echoTracks(const Value& tracks, const std::string& tid) {
+        std::vector<Value> o; std::vector<std::string> in{tid};
+        for (size_t k = 0; k < in.size() && k < 64; k++) for (size_t i = 0; i < tracks.size(); i++) {
+            const Value t = tracks.at(i); const std::string id(t.get("id").str());
+            if (id == in[k]) { if (t.get("clips").size() && !truthy(t.get("mute"))) o.push_back(t); continue; }
+            if ((t.get("grp").str() == in[k] || (k == 0 && numOr0(t.get("sends").get(tid)) > 0)) && std::find(in.begin(), in.end(), id) == in.end()) in.push_back(id);
+        }
+        return o;
+    }
+    // [beat, notes as bits, ...]: the chord lane, or the chords the other tracks play
+    Value echoChords(const std::string& tid) const { return truthy(S_.get("chords")) && S_.get("chords").size() ? keystoneChords() : heardChords(songKeyBits(), tid); }
+private:
+    // [beat, bits, ...]: bit 0 the way into the echo is open, bit 1 a note there is not in the next chord, bits 2 and 3 count the chords
+    Value echoLine(const std::string& tid, const std::string& feed) const {
+        const std::vector<Value> from = echoTracks(S_.get("tracks"), tid);
+        const std::vector<EchoNote> N = echoNotes(from);
+        const Value L = echoChords(tid);
+        struct Ch { double b; int m; }; std::vector<Ch> ch; for (size_t i = 0; i + 1 < L.size(); i += 2) if ((int)L.at(i + 1).num()) ch.push_back({numOr0(L.at(i)), (int)L.at(i + 1).num()});
+        const bool all = feed.empty() || feed == "all" || (feed == "ends" && from.empty());   // no clips to read: every sound echoes
+        std::vector<double> at; at.reserve(N.size() + ch.size() + 1); at.push_back(-1e6); for (auto& x : N) { at.push_back(x.b); if (x.note == (size_t)-1) at.push_back(x.e); } for (auto& x : ch) at.push_back(x.b);
+        std::sort(at.begin(), at.end()); at.erase(std::unique(at.begin(), at.end()), at.end());
+        std::vector<Value> o; int was = -1; size_t seen = 0, k = 0, held = 0, spans = 0; std::vector<const EchoNote*> cut; for (auto& x : N) if (x.note == (size_t)-1 && (feed == "ends" ? x.last : x.own)) cut.push_back(&x);
+        for (double b : at) {
+            while (k < ch.size() && ch[k].b <= b + 1e-6) k++;
+            while (seen < N.size() && N[seen].b <= b + 1e-6) seen++;
+            const int next = k < ch.size() ? ch[k].m : 0; bool open = all, off = false;
+            // the notes that still sound or were struck last
+            while (held < seen && N[held].e <= b + 1e-6 && N[held].next <= b + 1e-6) held++;
+            for (size_t i = held; i < seen; i++) {
+                const EchoNote& x = N[i]; if (x.note == (size_t)-1 || (x.e <= b + 1e-6 && x.next <= b + 1e-6)) continue;
+                const bool on = all || (feed == "ends" ? x.last : x.own);
+                open |= on; if (on && next && !(next & x.pc)) off = true;
+            }
+            while (spans < cut.size() && cut[spans]->e <= b + 1e-6) spans++;
+            if (spans < cut.size() && cut[spans]->b <= b + 1e-6) open = true;
+            const int v = (open ? 1 : 0) | (off ? 2 : 0) | (int)(k & 3) << 2;
+            if (v != was) { o.push_back(Value::num(b)); o.push_back(Value::num(v)); was = v; }
+        }
+        return makeArr(std::move(o));
     }
     // "kv": 1 marks a Keystone saved since the key reaches it. One from before (no kv) kept the notes of C major whatever its
     // panel said (the engine's value without kp): it stays so, a saved song sounds as it did; the app shows it as C major.
