@@ -80,6 +80,16 @@ SkColor litColor(const Theme& t, SkColor own) {
   }
   return own == 0 || (r <= 100 && b > r + 90 && b > g + 50) ? t.accentFill : own;
 }
+SkColor kindColor(const Theme& t, ValueKind k) {
+  switch (k) {
+    case ValueKind::Level: return t.light ? 0xff9a6200 : 0xffe7ba5a;
+    case ValueKind::Time: return t.light ? 0xff1f62c8 : 0xff6aa8ff;
+    case ValueKind::Freq: return t.light ? 0xff7445cf : 0xffb79cf7;
+    case ValueKind::Amount: return mix(t.ink, t.lab, 0.5f);
+    case ValueKind::None: break;
+  }
+  return t.accent;
+}
 SkColor inkOn(SkColor face) { return contrast(SK_ColorWHITE, face) >= 3 ? SK_ColorWHITE : 0xff0b0c0f; }
 
 // the theme's greys, by how light the page's grey is (Orbit night's own tokens sit at these places)

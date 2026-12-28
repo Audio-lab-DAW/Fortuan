@@ -121,6 +121,10 @@ class Lit {
   // The edge is the only light left, so it carries a little more: .8 of the lamp where the two buttons almost touch (it was .644 with the glow).
   static constexpr float kGlow = 0, kCast = 0.8f, kScreen = 0.6f, kOnFace = 0.35f;
   static constexpr float kEdge = 1;  // the lit line on an edge: one point wide, sharp on both sides (Ilja, 24 Dec 2026: "only light up the edges", no fade)
+  // The chosen block of a choice row in a device (Ilja's pick, 28 Dec 2026: faint, reaching further, no glow): half the
+  // light of a lit button, 1.6 times as far
+  static constexpr float kChoice = 0.5f, kChoiceReach = 1.6f;
+  static float choice;  // kChoice; tests draw the rows without their light with 0
   static int stale;  // tests: buttons drawn off while named a lamp (a glow that would stay behind); must stay 0
   // tests: buttons drawn on that were not named a lamp, so they shine on nothing (Ilja, 26 Dec 2026: "make sure no buttons
   // are missed"); must stay 0. darkLog: the first of them, as "view class @ left,top" (set darkKeep to collect them)

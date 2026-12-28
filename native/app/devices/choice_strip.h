@@ -31,11 +31,8 @@ class ChoiceStrip : public ui::View {
   SkPoint placeOf(const std::string& v) const;  // the middle of that choice, window points
   std::string describe() const override { return "choice " + fName; }
 
-  // The chosen block shines on the edges near it (Ilja's pick, 28 Dec 2026: faint, reaching further, with a short fade):
-  // half the light of a lit button, 1.6 times as far, and 120 ms to go over to the next block
-  static constexpr float kLight = 0.5f, kCarry = 1.6f;
+  // the chosen block shines on the edges near it (Lit::kChoice), and its light takes this long to go over to the next one
   static constexpr double kFade = 0.12;
-  static float light;  // kLight; tests draw the row without its light with 0
 
  private:
   int at(SkPoint p) const;
@@ -46,7 +43,7 @@ class ChoiceStrip : public ui::View {
   std::vector<std::pair<std::string, std::string>> fOpts;
   std::vector<float> fW;
   SkColor fColor;
-  bool fWaves = false, fBare = false;
+  bool fWaves = false, fBare = false, fTiles = false;
   int fHot = -1;
   float fAcc = 0;
   int fFrom = -1;     // the block the light leaves (-1: none)

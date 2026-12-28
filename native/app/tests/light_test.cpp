@@ -288,12 +288,12 @@ int main(int argc, char** argv) {
         app.frame().prefs.set("look.theme", frame::Json(std::string(id)));
         settle(0.6);
         const std::string in = std::string(" (") + id + ")";
-        dev::ChoiceStrip::light = 0;
+        ui::Lit::choice = 0;
         q->invalidate();
         settle(0.2);
         const SkBitmap none = grab(true);
         shot(std::string("choice-before-") + id);
-        dev::ChoiceStrip::light = dev::ChoiceStrip::kLight;
+        ui::Lit::choice = ui::Lit::kChoice;
         q->invalidate();
         settle(0.2);
         const SkBitmap with = grab(true);

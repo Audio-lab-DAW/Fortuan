@@ -297,6 +297,7 @@ DevicesDock::DevicesDock() {
   fHost.groupMenu = [this](const std::string& g, SkPoint at) { if (window()) openMenu(*window(), groupMenu(g), at); };
   fHost.modeItems = [this](const std::string& id) { return scoped(modeItems(id)); };
   fHost.fair = [this](const std::string& id) { flush(); if (fair && fTrack >= 0) fair(fTrack, id); };
+  fHost.fairHere = [this](const std::string&) { return !onMaster(); };
   fHost.difference = [this](const std::string& id) { listenDifference(id); };
   fHost.match = [this](const std::string& id, std::function<void(bool, double)> done) {
     flush();
@@ -2899,6 +2900,7 @@ DeviceHost* DevicesDock::floatHost(const std::string& tid) {
   h->modNotes = within(tid, fHost.modNotes);
   h->modPull = within(tid, fHost.modPull);
   h->modMenu = within(tid, fHost.modMenu);
+  h->fairHere = within(tid, fHost.fairHere);
   h->difference = within(tid, fHost.difference);
   h->differs = within(tid, fHost.differs);
   h->addMacros = [this, tid] { if (trackIndex(tid) == fTrack) fHost.addMacros(); };

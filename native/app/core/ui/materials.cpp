@@ -615,6 +615,7 @@ void Lit::edge(const SkRect& r, float radius, bool on) { draw(r, radius, 0, on ?
 void Lit::screen(const SkRect& r, float radius) { draw(r, radius, 1, kScreen); }
 void Lit::well(const SkRect& r, float radius) { draw(r, radius, 1, kScreen, true); }
 
+float Lit::choice = Lit::kChoice;
 int Lit::stale = 0;
 int Lit::dark = 0;
 bool Lit::darkKeep = false;
