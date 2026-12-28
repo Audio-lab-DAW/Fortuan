@@ -99,7 +99,12 @@ class AppFrame {
   // Looks for a new version after the start and when the app comes to the front, at most every 4 hours; no timer.
   void checkUpdatesQuietly();
   bool starting() const { return fStarting; }
+  // After an update the update window opens once with what is new, at the first quiet moment. swapped = Fortuan replaced itself.
+  void lookForNews(bool swapped);
+  bool hasNews() const { return fNews; }
   std::function<bool()> jobsWait;    // true = the look for a new version nobody asked for waits (Energy saver)
+  bool systemEnds = false;           // the computer logs off or shuts down: no time for anything that can wait
+  bool updateTidy = false;           // the updates folder is being cleaned after the start: no look yet
   std::function<bool()> updateBusy;  // true = no window by itself now (playing, recording, benchmark)
 
  private:
@@ -112,8 +117,11 @@ class AppFrame {
   void updateStep(double now);  // the restart that Update and restart asked for: now, in a few seconds, or once nothing is in its way
   bool fUpdateWaited = false;   // it could not restart at once, so it says so for a few seconds first
   double fUpdateAt = -1;        // when those are over (frame clock)
+  bool fetchUpdate();           // Automatic updates: true = nothing to show, the app does it (or will)
   bool offerUpdate();           // opens the Updates window; false = not now
   double fUpdateLook = -1;
+  bool fNews = false;           // this version runs for the first time
+  bool showNews(bool overStart = false);
   bool fStarting = false;       // the splash is up: no look for updates yet
   bool fStarted = false;        // the last song is back (or a fresh one is there)
   std::vector<std::string> fOpenFirst;  // openFromSystem before that

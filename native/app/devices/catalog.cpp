@@ -134,6 +134,21 @@ std::string ParamDef::format(double v) const {
 }
 
 // the page's short names that are abbreviations, in capitals; whole-number controls that carry no unit
+ui::ValueKind ParamDef::kind() const {
+  using K = ui::ValueKind;
+  auto has = [this](const char* w) { return label.find(w) != std::string::npos; };
+  static const std::set<std::string> kLevel = {"dB", "LUFS", "dBTP"}, kTime = {"s", "ms", "ms1", "s1", "ph:s", "sdlM"},
+                                     kHz = {"Hz", "Hz1", "hz2", "cx:hz"}, kPitch = {"st", "ct", "vxst", "note", "cx:oct"};
+  if (kLevel.count(unit)) return K::Level;
+  if (kTime.count(unit)) return K::Time;
+  if (kHz.count(unit)) return hi <= 60 && (has("ate") || has("peed")) ? K::Time : K::Freq;  // an LFO's rate is how fast, not how high
+  if (kPitch.count(unit) || (unit == "oct" && label != "Slope")) return K::Freq;
+  // levels that are written in percent
+  static const std::set<std::string> kNames = {"Level", "Gain", "Volume", "Output"};
+  if (kNames.count(label) || (label.size() > 6 && label.compare(label.size() - 6, 6, " level") == 0) || label.rfind("Level ", 0) == 0) return K::Level;
+  return K::Amount;
+}
+
 static std::string shownLabel(std::string l) {
   static const std::pair<const char*, const char*> kWords[] = {{"Rms", "RMS"}, {"Hpf", "HPF"}, {"Lpf", "LPF"}, {"Lfo", "LFO"}, {"Eq", "EQ"}, {"Fm", "FM"},
                                                                 {"A4 reference", "A reference"}};  // the A of 440 Hz, whatever its octave is called
@@ -563,6 +578,11 @@ void Catalog::setPlugins(std::vector<DeviceDef> list, std::vector<DeviceDef> oth
 }
 size_t Catalog::plugins(bool inst) {
   return (size_t)std::count_if(plugs().now.begin(), plugs().now.end(), [inst](const DeviceDef* d) { return d->inst == inst; });
+}
+std::vector<const DeviceDef*> Catalog::installed() {
+  std::vector<const DeviceDef*> v = plugs().now;
+  v.insert(v.end(), plugs().others.begin(), plugs().others.end());
+  return v;
 }
 uint64_t Catalog::pluginsVersion() { return plugs().version; }
 

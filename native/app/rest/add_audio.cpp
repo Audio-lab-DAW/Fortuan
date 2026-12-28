@@ -109,14 +109,16 @@ class AddAudio : public Sheet {
  public:
   AddAudio(AppCore& app, std::shared_ptr<Ask> q, files::Pcm a) : Sheet("Add \xE2\x80\x9C" + stemOf(q->paths[q->at]) + "\xE2\x80\x9D", 460), fApp(app), fQ(std::move(q)), fA(std::move(a)) {
     song::Song* S = songOf(app);
-    fBpm = guessBpm(fA.L, fA.sr);
+    const bool said = fA.loop && fA.loop->bpm > 0;
+    fBpm = said ? std::round(fA.loop->bpm * 100) / 100 : fA.loop && fA.loop->oneShot ? 0 : guessBpm(fA.L, fA.sr);
     const int secs = (int)(fA.frames() / fA.sr);
     char s[120];
     std::snprintf(s, sizeof s, "%d:%02d  \xC2\xB7  %s  \xC2\xB7  %g kHz", secs / 60, secs % 60, fA.R.empty() ? "mono" : "stereo", std::round(fA.sr / 100) / 10);
     std::string info = s;
-    if (fBpm > 0) { std::snprintf(s, sizeof s, "  \xC2\xB7  about %g BPM", fBpm); info += s; }
+    if (fBpm > 0) { std::snprintf(s, sizeof s, said ? "  \xC2\xB7  %g BPM" : "  \xC2\xB7  about %g BPM", fBpm); info += s; }
+    if (fA.loop && !fA.loop->cuts.empty()) info += "  \xC2\xB7  " + std::to_string(fA.loop->cuts.size() + 1) + " slices";
     body->add<Label>(info, 2, Label::Mut)->lines(1);
-    const char* rows[3][2] = {{"Add as audio", "Put it on an audio track as it is."},
+    const char* rows[3][2] = {{"Add as audio", said ? "Put it on an audio track. It follows the song's tempo." : "Put it on an audio track as it is."},
                               {"Split into stems", "Drums, bass, vocals and the rest, each on its own track."},
                               {"Convert to MIDI", "Turn the melody, chords or drums into notes you can edit."}};
     for (int i = 0; i < 3; ++i) fRows[i] = body->add<ChoiceRow>(rows[i][0], rows[i][1], [this, i] { pick(i); });

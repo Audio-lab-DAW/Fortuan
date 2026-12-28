@@ -409,6 +409,7 @@ bool AppCore::keepAll() {
 // ended from outside (a signal, log-off): no waiting, no windows
 void AppCore::endNow() {
   if (fFrame->down()) return;
+  fFrame->systemEnds = true;
   if (fArr->playing()) fArr->stop();
   versionLeave();
   keepAll();
@@ -418,6 +419,7 @@ void AppCore::endNow() {
 
 bool AppCore::mayQuit(bool system) {
   if (fFrame->down()) return true;
+  fFrame->systemEnds = system;
   if (fFiles2 && fFiles2->recording() && !fQuitWaits) {  // the take becomes a clip first; a second Quit does not wait
     fQuitWaits = true;
     fUi.notify("Keeping recording, then closing…", 0);
@@ -444,6 +446,7 @@ bool AppCore::mayQuit(bool system) {
       return false;
     }
   }
+  if (!system && fFrame->restart == frame::AppFrame::NoRestart && !update && cloudHolds([this] { if (mayQuit()) { fFrame->shutdown(); fHost.quit(); } })) return false;
   if (fArr->playing()) fArr->stop();
   versionLeave();
   if (!keepAll() && !fKeepFailed) {  // said why; the next Quit closes
@@ -461,6 +464,7 @@ void AppCore::leave(const std::vector<int>& gone) {
   if (fArr->playing()) fArr->stop();
   versionLeave();
   if (!keepAll() && !fLetGo) return;  // said why
+  if (!fFrame->updater.armed() && cloudHolds([this, gone] { leave(gone); })) return;
   for (int uid : gone)
     if (const int i = tabAt(uid); i >= 0) {
       fTabs[(size_t)i].gone = true;

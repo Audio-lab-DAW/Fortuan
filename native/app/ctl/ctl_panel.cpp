@@ -12,6 +12,7 @@
 #include "ctl/push1.h"
 #include "ctl/push_view.h"
 #include "core/ui/win_tab.h"
+#include "frame/frame.h"
 #include "frame/store.h"
 
 namespace fn::ctl {
@@ -177,6 +178,7 @@ void CtlPanel::rebuild() {
   fLast = fIn->add<Label>("", 1, Label::Mut);
   showLast();
   devices();
+  network();
   templates();
   links();
   if (fToEnd) wakeAt(now() + 0.001);
@@ -224,7 +226,7 @@ void CtlPanel::devices() {
     }
     const std::string profile = d->s ? d->s->profile() : "";
     if (profile == "mcu" || profile == "hui")
-      fIn->add<Label>("Faders: levels of 8 tracks and the master. Knobs: pan. Plug-in: the selected device. Per track: Rec, Solo, Mute, Select. Bank and Channel move the 8 tracks. Transport, wheel (Shift: bars), Undo (Shift: redo), Save. Arrows: track and device.", 1, Label::Mut)->lines(3);
+      fIn->add<Label>("Faders: 8 tracks and master. Knobs: Pan, Send, EQ, Plug-in or Instrument, press again for more. Flip: knobs on faders. F1 to F8: song parts. Read, Write, Touch, Latch: automation. Marker adds one, hold it with Rewind or Fast forward to jump. Wheel: Shift for bars, Scrub for fine steps.", 1, Label::Mut)->lines(3);
     else if (profile == "grid")
       fIn->add<Label>("8 tracks across, song parts down. A pad or the button on its right plays that part in Live. Arrows move the grid. Launchpad: Keys and Drums play notes. APC: faders on the 8 levels. Shift and track buttons 5, 6, 8: volume, pan, the selected device.", 1, Label::Mut)->lines(3);
     if (!d->halt.empty()) {
@@ -233,6 +235,14 @@ void CtlPanel::devices() {
       fIn->add<Label>(fHalt, 1, Label::Accent);
     }
   }
+}
+
+// phones, tablets and other programs over OSC: their own window
+void CtlPanel::network() {
+  View* row = fIn->add<View>();
+  row->row().gap(10).alignItems(1);
+  row->add<Button>("OSC remote control\xE2\x80\xA6", [this] { fC.frame().cmds.run("osc.panel"); })->tip = "Phone, tablet, lights and visuals on your network";
+  row->add<Label>(fC.osc().on() ? "On" : "Off", 1, Label::Mut);
 }
 
 // Ready sets of links for the plain keyboards and knob boxes (a Push or a surface needs none), and "set up by moving"

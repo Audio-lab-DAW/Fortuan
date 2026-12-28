@@ -395,7 +395,11 @@ class Slicer : public Sheet {
     fK.take(app, id, std::move(b));
     View* r = body->add<View>();
     r->row().alignItems(1).gap(12);
-    r->add<Pick>("Cut at", [] { return Pick::Items{{"hits", "Hits"}, {"grid", "Beat grid"}, {"equal", "Equal parts"}}; }, "hits", [this](const std::string& k) { fK.mode = k; find(); });
+    r->add<Pick>("Cut at", [own = !fK.own.empty()] {
+      Pick::Items v{{"hits", "Hits"}, {"grid", "Beat grid"}, {"equal", "Equal parts"}};
+      if (own) v.insert(v.begin(), {"file", "Slices of file"});
+      return v;
+    }, fK.mode, [this](const std::string& k) { fK.mode = k; find(); });
     fGridV = r->add<Pick>("Every", [] { return Pick::Items{{"0.25", "1/16"}, {"0.5", "1/8"}, {"1", "1/4"}, {"2", "1/2"}, {"4", "1 bar"}}; }, "0.5", [this](const std::string& k) { fK.grid = std::atof(k.c_str()); find(); });
     fPartsV = r->add<View>();
     fPartsV->row().alignItems(1).gap(6);

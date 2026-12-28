@@ -9,11 +9,14 @@
 // the rest is still there for a later, better rule.
 #pragma once
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
 
 namespace fn::imports {
+
+struct FPt { double b = 0, v = 0; bool hold = false; };  // v in the unit the file keeps for that knob
 
 struct FNote {
   double s = 0, l = 0.25;  // beats inside the clip's content
@@ -21,6 +24,7 @@ struct FNote {
   double v = 0.8;          // 0 .. 1
   bool mute = false;
   double chance = 1;       // 0 .. 1
+  std::vector<FPt> slide, press, timbre;  // while it sounds, b from its start: semitones, 0 .. 1, 0 .. 1
 };
 
 struct FWarp { double sec = 0, beat = 0; };  // this second of the recording lies on this beat of the clip's content
@@ -36,6 +40,7 @@ struct FClip {
   int scene = -1;            // a clip of the launcher: its row; -1 = it lies in the arrangement
   bool midi = true;
   std::vector<FNote> notes;
+  std::map<std::string, std::vector<FPt>> ccs;  // controllers beside the notes: "pb" (0 .. 1, 0.5 = the middle) or the number of one (0 .. 1)
   // a recording
   std::string file;          // where it is on this computer, "" = not found
   std::string fileName;      // its name, also when it was not found
@@ -44,14 +49,14 @@ struct FClip {
   std::vector<FWarp> warp;
   double gain = 1;
   double pitch = 0;          // semitones
+  bool pitchOnly = false;    // the pitch moves and the speed stays; false = as the program does it when the clip is not warped
   double fi = 0, fo = 0;     // fades, beats
 };
-
-struct FPt { double b = 0, v = 0; bool hold = false; };  // v in the unit the file keeps for that knob
 
 struct FAuto {
   std::string target;        // "vol", "pan", "send:<n>", "mute", or a device knob's id in the file
   std::vector<FPt> pts;
+  std::function<double(double)> conv;  // the file's unit -> a gain, or a pan of -1 .. 1; none = it counts so already
 };
 
 struct FDevice;
@@ -84,8 +89,8 @@ struct FDevice {
   std::vector<FChain> chains;               // a rack
   std::vector<FSample> samples;
   // a plug-in
-  std::string plugFormat;    // "vst3", "vst2", "au"
-  std::string plugId;        // VST3: its class id as 32 hex digits
+  std::string plugFormat;    // "vst3", "clap", "vst2", "au"
+  std::string plugId;        // VST3: its class id as 32 hex digits; CLAP: its id
   std::string plugState;     // its settings as the file keeps them (raw bytes): the part that makes the sound
   std::string plugControl;   // and the part of its own window
   double value(const std::string& k, double def = 0) const { auto i = num.find(k); return i == num.end() ? def : i->second; }
@@ -101,25 +106,30 @@ struct FTrack {
   int parent = -1;           // the group it sits in: an index into Project::tracks
   double vol = 1, pan = 0;
   bool mute = false, solo = false;
+  int out = -2;              // where it plays: an index into Project::tracks, -1 = the Master, -2 = its group, else the Master
   std::vector<double> sends; // a gain for each return, in the returns' order
+  std::vector<bool> sendPre; // before the fader, in the same order
   std::vector<FDevice> devices;
   std::vector<FClip> clips;
   std::vector<FAuto> autos;
 };
 
-struct FTempo { double b = 0, bpm = 120; bool ramp = false; };
+struct FTempo { double b = 0, bpm = 120; bool ramp = true; };  // ramp: a straight line to the next one
 struct FSig { double b = 0; int n = 4, d = 4; };
-struct FMarker { double b = 0; std::string name; };
-struct FScene { std::string name; double bpm = 0; };
+struct FMarker { double b = 0; std::string name; uint32_t color = 0; };
+struct FScene { std::string name; double bpm = 0; uint32_t color = 0; };
 
 struct Project {
   std::string app;           // "Ableton Live 12.2.7"
   std::string name, file, folder;
   double bpm = 120;
   int sigN = 4, sigD = 4;
+  bool tempoRamp0 = true;    // a straight line from the start to the first change
   std::vector<FTempo> tempo; // changes after the start
   std::vector<FSig> sigs;
   std::vector<FMarker> markers;
+  bool sections = false;     // each marker names the part up to the next one
+  bool launcher = false;     // its scenes go into the clip launcher, also when nothing is arranged
   std::vector<FScene> scenes;
   std::vector<FTrack> tracks;   // as the app shows them, the returns last
   double masterVol = 1;
@@ -128,6 +138,7 @@ struct Project {
   bool loopOn = false;
   double loopA = 0, loopB = 0;
   std::vector<std::string> notes;  // what the reader could not read, in plain sentences
+  std::string temp;          // a folder with sounds unpacked from the file: whoever read it takes it away afterwards
 };
 
 }  // namespace fn::imports

@@ -22,7 +22,7 @@ Without `FN_LINUX_APP` only the checks are built; they need none of these librar
 | `native/common/alsa.cpp` | sound: "System sound" is ALSA's `default` (PipeWire or PulseAudio), the other devices are the cards themselves |
 | `native/engine/plug/plug_ui_x11.cpp`, `native/host/run_loop.cpp` | plug-in windows, and the timers and files plug-ins wait for |
 
-- The window is an X11 window, on a Wayland desktop through XWayland: VST3 and CLAP plug-ins on Linux only know how to draw into one. `FORTUAN_WAYLAND=1` gives a Wayland window without plug-in windows.
+- The window is an X11 window, on a Wayland desktop through XWayland: VST3, CLAP and LV2 plug-ins on Linux only know how to draw into one. `FORTUAN_WAYLAND=1` gives a Wayland window without plug-in windows.
 - `main_thread.h`: work from other threads goes to the main thread with `onMain()`, which wakes the loop.
 - Missing: macro devices such as a Stream Deck (`decks/deck_io_none.cpp`), updates by the app itself (`Host::appPath()` is empty, so it never looks).
 - The Flatpak and the Snap keep plug-ins and folders behind their walls; the AppImage, the .deb and the .rpm see everything.

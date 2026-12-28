@@ -26,6 +26,14 @@ class Controllers::Clock : public ui::View {
   }
 };
 
+class Controllers::OscClock : public ui::View {
+ public:
+  OscRemote* osc = nullptr;
+  void wake(double) override {
+    if (osc) osc->tick();
+  }
+};
+
 namespace {
 double steadyNow() {
   using namespace std::chrono;
@@ -44,7 +52,7 @@ void logLine(const std::string& path, const std::string& text) {
 
 }  // namespace
 
-Controllers::Controllers(frame::AppFrame& fr, ui::Window& w, Model& model, std::unique_ptr<MidiSystem> midi)
+Controllers::Controllers(frame::AppFrame& fr, ui::Window& w, Model& model, std::unique_ptr<MidiSystem> midi, std::function<void()> wake)
     : fFr(fr), fWin(w), fClock(std::make_unique<Clock>()) {
   fHub = std::make_unique<Hub>(std::move(midi), model, &fr.prefs, steadyNow);
   fClock->hub = fHub.get();
@@ -71,6 +79,25 @@ Controllers::Controllers(frame::AppFrame& fr, ui::Window& w, Model& model, std::
   fHub->openWindow = [this] { openWindow(); };
   fHub->editPush = [this](const std::string& id) { openPushEditor(id); };
   fHub->rewake();
+  fOscClock = std::make_unique<OscClock>();
+  fOsc = std::make_unique<OscRemote>(*fHub, fr.prefs, std::move(wake));
+  fOscClock->osc = fOsc.get();
+  fOsc->wakeAt = [this](double due) { fWin.wakeAt(fOscClock.get(), fWin.now() + std::max(0.0, due - fHub->now())); };
+  fOsc->onAsk = [this](uint32_t ip) {
+    fOscNotes.insert(ip);
+    auto say = [this, ip](OscRemote::Is s) { return [this, ip, s] { fOsc->set(ip, s); }; };
+    fWin.notify("osc." + osc::ipText(ip), osc::ipText(ip) + " wants to control Fortuan (OSC)", 2,
+                {{"This time", say(OscRemote::Is::Allowed)}, {"Always", say(OscRemote::Is::Always)}, {"Block", say(OscRemote::Is::Blocked)}});
+  };
+  fOsc->onChanged = [this] {
+    for (auto it = fOscNotes.begin(); it != fOscNotes.end();) {  // decided in the other place, or OSC is off
+      const auto d = fOsc->devices().find(*it);
+      if (d != fOsc->devices().end() && d->second == OscRemote::Is::Asks) { ++it; continue; }
+      fWin.dropNote("osc." + osc::ipText(*it));
+      it = fOscNotes.erase(it);
+    }
+    if (onOsc) onOsc();
+  };
   fObs = fr.prefs.observe([this](const std::string& id) {
     if (id == "midi.padBrightness" || id == "midi.pushHold")
       if (Push1* p = fHub->push()) p->reloadOpts();
@@ -118,6 +145,8 @@ Controllers::~Controllers() {
   for (ui::View* l : fWin.layers())
     if (l->describe() == "Push 1" || l->describe() == "Controllers" || l->describe() == "Push editor" || l->describe() == "Push list") fWin.closeLayer(l);
   fWin.freeClosedLayers();  // they still know the hub
+  fOsc->onChanged = nullptr;
+  fOsc.reset();
   fHub->maps().say = nullptr;
   fHub->onMidi = nullptr;
   fHub->appPaint.clear();

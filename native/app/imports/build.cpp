@@ -7,6 +7,7 @@
 #include <fstream>
 #include <functional>
 #include <set>
+#include <tuple>
 #include <unordered_map>
 
 #include "core/track_presets.h"
@@ -15,6 +16,7 @@
 #include "edits.h"
 #include "files/audio.h"
 #include "imports/als_read.h"
+#include "imports/daw_read.h"
 #include "rest/rest.h"
 #include "samples/library.h"
 #include "song/knobs.h"
@@ -113,6 +115,39 @@ std::string base64(const std::string& d) {
   return o;
 }
 
+// a controller lane: the engine plays its dots as steps, so a line becomes as many as it has values
+Value steps(const std::vector<FPt>& pts) {
+  std::vector<Value> out;
+  auto put = [&](double b, double v) {
+    fm::ObjBuilder o;
+    o.set(K("b"), N(r6(std::max(0.0, b))));
+    o.set(K("v"), N(std::round(std::clamp(v, 0.0, 1.0) * 1e4) / 1e4));
+    out.push_back(o.build());
+  };
+  for (size_t i = 0; i < pts.size(); ++i) {
+    if (i && !pts[i - 1].hold) {
+      const FPt &a = pts[i - 1], &q = pts[i];
+      const int n = (int)std::min({std::ceil(std::fabs(q.v - a.v) * 127), std::ceil((q.b - a.b) * 32), 512.0});
+      for (int k = 1; k < n; ++k) put(a.b + (q.b - a.b) * k / n, a.v + (q.v - a.v) * k / n);
+    }
+    put(pts[i].b, pts[i].v);
+  }
+  return fm::makeArr(std::move(out));
+}
+
+// what a note does while it sounds: [part of the note 0 .. 1, value] with straight lines between
+Value along(const std::vector<FPt>& pts, double len, double lo, double hi) {
+  std::vector<Value> out;
+  auto put = [&](double t, double v) { out.push_back(fm::makeArr({N(std::round(std::clamp(t, 0.0, 1.0) * 1e5) / 1e5), N(std::round(std::clamp(v, lo, hi) * 1e4) / 1e4)})); };
+  for (size_t i = 0; i < pts.size() && out.size() < 512; ++i) {
+    const double t = pts[i].b / len;
+    if (t > 1 + 1e-6) break;
+    if (i && pts[i - 1].hold && std::fabs(pts[i].v - pts[i - 1].v) > 1e-6) put(std::max(pts[i - 1].b / len, t - 1e-3), pts[i - 1].v);
+    put(t, pts[i].v);
+  }
+  return fm::makeArr(std::move(out));
+}
+
 std::string many(size_t n, const char* one, const char* more) { return std::to_string(n) + " " + (n == 1 ? one : more); }
 }  // namespace
 
@@ -135,7 +170,7 @@ bool build(const Project& P, Built& B, std::string& err) {
   bool anyArranged = false, anyLaunch = false;
   for (auto& t : P.tracks) for (auto& c : t.clips) (c.scene < 0 ? anyArranged : anyLaunch) = true;
   // a set that lives in the launcher only: its scenes are laid out one after the other, each a section
-  const bool layScenes = !anyArranged && anyLaunch;
+  const bool layScenes = !anyArranged && anyLaunch && !P.launcher;
   std::vector<double> sceneAt, sceneLen;
   if (layScenes) {
     int rows = 0;
@@ -153,7 +188,14 @@ bool build(const Project& P, Built& B, std::string& err) {
 
   Value pauto = fm::emptyObj();
   double end = 16;
-  size_t launcherLeft = 0, transposed = 0, autoLeft = 0, chance = 0, noteFx = 0;
+  size_t transposed = 0, autoLeft = 0, chance = 0, noteFx = 0;
+  // the clip launcher: a scene for each row that has one or a clip in it
+  int rows = layScenes ? 0 : (int)P.scenes.size();
+  if (!layScenes) for (auto& t : P.tracks) for (auto& c : t.clips) rows = std::max(rows, c.scene + 1);
+  if (!anyLaunch) rows = 0;
+  std::vector<std::string> sceneId;
+  for (int i = 0; i < rows; ++i) sceneId.push_back("sc" + fm::edits::newId());
+  Value slots = fm::emptyObj();
   std::vector<Value> tracks;
   for (size_t ti = 0; ti < P.tracks.size(); ++ti) {
     const FTrack& t = P.tracks[ti];
@@ -165,6 +207,8 @@ bool build(const Project& P, Built& B, std::string& err) {
     b.set(K("name"), Value::str(t.name.empty() ? (t.kind == FTrack::Group ? "Group" : t.kind == FTrack::Return ? "Return" : t.kind == FTrack::Midi ? "Instrument" : "Audio") : t.name));
     b.set(K("color"), Value::str(colorText(t.color, t.kind == FTrack::Midi ? "#7a8bff" : "#4cc9f0")));
     if (t.parent >= 0 && t.parent < (int)ids.size() && t.kind != FTrack::Return) b.set(K("grp"), Value::str(ids[t.parent]));
+    if (t.out == -1 && t.parent >= 0) b.set(K("out"), Value::str("master"));
+    else if (t.out >= 0 && t.out < (int)ids.size() && t.out != (int)ti) b.set(K("out"), Value::str(ids[t.out]));
     b.set(K("vol"), N(std::clamp(t.vol, 0.0, 2.0)));
     b.set(K("pan"), N(std::clamp(t.pan, -1.0, 1.0)));
     b.set(K("mute"), Value::boolean(t.mute));
@@ -173,6 +217,10 @@ bool build(const Project& P, Built& B, std::string& err) {
       fm::ObjBuilder lv;
       for (size_t s = 0; s < returns.size() && s < t.sends.size(); ++s) lv.set(fm::key(ids[returns[s]].c_str()), N(std::clamp(t.sends[s], 0.0, 1.0)));
       b.set(K("sends"), lv.build());
+      fm::ObjBuilder pre;
+      bool any = false;
+      for (size_t s = 0; s < returns.size() && s < t.sendPre.size(); ++s) if (t.sendPre[s]) { pre.set(fm::key(ids[returns[s]].c_str()), Value::boolean(true)); any = true; }
+      if (any) b.set(K("sendPre"), pre.build());
     }
 
     // ---- devices
@@ -201,18 +249,22 @@ bool build(const Project& P, Built& B, std::string& err) {
 
     // ---- clips
     std::vector<Value> clips;
+    Value row = fm::emptyObj();
+    if (t.kind == FTrack::Midi || t.kind == FTrack::Audio)
     for (const FClip& c0 : t.clips) {
       FClip c = c0;
-      if (c.scene >= 0) {
-        if (!layScenes) { ++launcherLeft; continue; }
+      const bool slot = c.scene >= 0 && !layScenes;
+      if (slot) {  // it goes round over its loop, or plays once
+        if (c.loop && c.loopB - c.loopA > 1 / 64.0) { c.off = c.loopA; c.len = c.loopB - c.loopA; }
+        c.start = 0;
+      } else if (c.scene >= 0) {
         if (c.scene >= (int)sceneAt.size() || sceneLen[c.scene] <= 0) continue;
         c.start = sceneAt[c.scene];
         if (c.loop) c.len = sceneLen[c.scene];  // it goes round for the scene's length; a one-shot plays once
         else c.len = std::min(c.len, sceneLen[c.scene]);
       }
       if (c.midi) {
-        if (t.kind != FTrack::Midi) continue;
-        for (const Piece& p : pieces(c)) {
+        for (const Piece& p : slot ? std::vector<Piece>{{0, c.len, c.off}} : pieces(c)) {
           std::vector<song::Song::ENote> notes;
           for (const FNote& n : c.notes) {
             if (n.s + n.l <= p.off + 1e-6 || n.s >= p.off + p.len - 1e-6) continue;
@@ -224,6 +276,11 @@ bool build(const Project& P, Built& B, std::string& err) {
             e.v = n.v;
             e.m = n.mute;
             if (n.chance < 0.999) ++chance;
+            fm::ObjBuilder x;
+            bool shaped = false;
+            for (auto& [key, pts, lo, hi] : {std::tuple{"ps", &n.slide, -48.0, 48.0}, {"pp", &n.press, 0.0, 1.0}, {"pt", &n.timbre, 0.0, 1.0}})
+              if (!pts->empty()) { x.set(K(key), along(*pts, e.l, lo, hi)); shaped = true; }
+            if (shaped) e.raw = fm::objWith(fm::emptyObj(), K("nex"), x.build());
             notes.push_back(e);
           }
           fm::ObjBuilder o;
@@ -235,19 +292,28 @@ bool build(const Project& P, Built& B, std::string& err) {
           R.notesN += (int)notes.size();
           o.set(K("notes"), song::Song::notesValue(notes));
           if (c.mute) o.set(K("mute"), Value::boolean(true));
-          clips.push_back(o.build());
+          if (!c.ccs.empty()) {
+            fm::ObjBuilder cc;
+            for (auto& [key, pts] : c.ccs) cc.set(K(key.c_str()), steps(pts));
+            o.set(K("cc"), cc.build());
+          }
           ++R.clips;
+          if (slot) {
+            if (!c.loop) o.set(K("fa"), fm::objWith(fm::objWith(fm::emptyObj(), K("a"), Value::str("stop")), K("n"), N(1)));
+            row = fm::objWith(row, fm::key(sceneId[c.scene].c_str()), o.build());
+            continue;
+          }
+          clips.push_back(o.build());
           end = std::max(end, p.start + p.len);
         }
         continue;
       }
-      if (t.kind != FTrack::Audio) continue;
       if (c.file.empty()) { ++R.soundsMissing; R.missing.push_back(c.fileName); continue; }
-      if (std::fabs(c.pitch) > 0.005) ++transposed;
+      if (std::fabs(c.pitch) > 0.005 && !c.pitchOnly) ++transposed;
       double shift = 0;  // content beats may begin before the recording: our clips count from 0
       if (c.warped) for (auto& w : c.warp) shift = std::max(shift, -w.beat);
       if (c.off + shift < 0) shift = -c.off;
-      const std::vector<Piece> ps = pieces(c);
+      const std::vector<Piece> ps = slot ? std::vector<Piece>{{0, c.len, c.off}} : pieces(c);
       for (size_t i = 0; i < ps.size(); ++i) {
         AudioAsk a;
         a.track = (int)ti;
@@ -263,6 +329,8 @@ bool build(const Project& P, Built& B, std::string& err) {
         a.warped = c.warped && c.warp.size() >= 2;
         a.mode = c.warpMode;
         a.color = c.color;
+        if (c.pitchOnly) a.pitch = c.pitch;
+        if (slot) { a.scene = sceneId[c.scene]; a.once = !c.loop; }
         if (a.warped) for (auto& w : c.warp) a.warp.push_back({w.sec, w.beat + shift});
         B.audio.push_back(std::move(a));
         ++R.clips;
@@ -270,6 +338,7 @@ bool build(const Project& P, Built& B, std::string& err) {
       }
     }
     b.set(K("clips"), fm::makeArr(std::move(clips)));
+    if (row.size()) slots = fm::objWith(slots, fm::key(id.c_str()), row);
 
     // ---- automation
     std::vector<std::string> shown;
@@ -288,6 +357,9 @@ bool build(const Project& P, Built& B, std::string& err) {
       } else {
         std::string name;
         const FDevice* d = ownerOf(t.devices, a.target, name);
+        for (auto& x : made)
+          if (x.src == d && d && !x.plugKey.empty() && std::any_of(x.links.begin(), x.links.end(), [&](const Link& q) { return q.from == name; })) { pid = x.inst ? "i:" + id + ":" + name : "f:" + id + ":" + x.id + ":" + name; norm = [](double v) { return v; }; }
+        if (pid.empty()) {
         const Made* m = nullptr;
         const Link* l = nullptr;
         if (d) for (auto& x : made) if (x.src == d) { m = &x; for (auto& q : x.links) if (q.from == name) l = &q; }
@@ -296,7 +368,9 @@ bool build(const Project& P, Built& B, std::string& err) {
         if (!pd || (m->inst && !inst.isObj())) { ++autoLeft; continue; }
         pid = m->inst ? "i:" + id + ":" + l->key : "f:" + id + ":" + m->id + ":" + l->key;
         norm = [pd, conv = l->conv](double v) { return std::clamp(pd->toNorm(std::clamp(conv(v), std::min(pd->lo, pd->hi), std::max(pd->lo, pd->hi))), 0.0, 1.0); };
+        }
       }
+      if (a.conv) norm = [norm, conv = a.conv](double v) { return norm(conv(v)); };
       pauto = fm::objWith(pauto, fm::key(pid.c_str()), dots(a.pts, norm, end));
       shown.push_back("p:" + pid);
       ++R.autos;
@@ -326,6 +400,13 @@ bool build(const Project& P, Built& B, std::string& err) {
       const Made* m = nullptr;
       const Link* l = nullptr;
       if (d) for (auto& x : made) if (x.src == d && !x.inst) { m = &x; for (auto& q : x.links) if (q.from == name) l = &q; }
+      if (d) for (auto& x : made) if (x.src == d && !x.inst && !x.plugKey.empty() && std::any_of(x.links.begin(), x.links.end(), [&](const Link& q) { return q.from == name; })) m = &x;
+      if (m && !m->plugKey.empty() && !m->links.empty()) {
+        const std::string pid = std::string("f:") + dev::kMasterId + ":" + m->id + ":" + name;
+        pauto = fm::objWith(pauto, fm::key(pid.c_str()), dots(a.pts, a.conv ? a.conv : [](double v) { return v; }, end));
+        ++R.autos;
+        continue;
+      }
       const dev::DeviceDef* def = m && l ? dev::Catalog::get().fx(std::string(m->value.get("type").str())) : nullptr;
       const dev::ParamDef* pd = def ? def->param(l->key) : nullptr;
       if (!pd) { ++autoLeft; continue; }
@@ -341,13 +422,29 @@ bool build(const Project& P, Built& B, std::string& err) {
   if (P.sigN != 4 || P.sigD != 4) { S.set(K("sigN"), N(P.sigN)); S.set(K("sigD"), N(P.sigD)); }
   if (std::fabs(P.masterVol - 1) > 1e-4) S.set(K("master"), N(P.masterVol <= 0.001 ? -60 : std::clamp(20 * std::log10(P.masterVol), -60.0, 6.0)));
   S.set(K("tracks"), fm::makeArr(std::move(tracks)));
+  S.set(K("mixed"), N(1));  // its tracks may hold notes and audio (Song::silentAudio)
+  if (rows) {
+    std::vector<Value> sc;
+    for (int i = 0; i < rows; ++i) {
+      const std::string nm = i < (int)P.scenes.size() ? P.scenes[i].name : "";
+      fm::ObjBuilder o;
+      o.set(K("id"), Value::str(sceneId[i]));
+      o.set(K("n"), Value::str(nm.empty() ? "Scene " + std::to_string(i + 1) : nm));
+      sc.push_back(o.build());
+    }
+    fm::ObjBuilder o;
+    o.set(K("v"), N(1));
+    o.set(K("sc"), fm::makeArr(std::move(sc)));
+    o.set(K("sl"), slots);
+    S.set(K("ses"), o.build());
+  }
   if (!mfx.empty()) S.set(K("mfx"), fm::makeArr(std::move(mfx)));
   if (pauto.size()) S.set(K("pauto"), pauto);
-  // tempo changes: the file's dots are joined by straight lines; two dots on one beat are a jump
+  // tempo changes: two dots on one beat are a jump
   if (!P.tempo.empty()) {
     struct T { double b, v; bool ramp; };
-    std::vector<T> in{{0, P.bpm, true}}, out;
-    for (auto& q : P.tempo) in.push_back({q.b, q.bpm, true});
+    std::vector<T> in{{0, P.bpm, P.tempoRamp0}}, out;
+    for (auto& q : P.tempo) in.push_back({q.b, q.bpm, q.ramp});
     for (size_t i = 0; i < in.size(); ++i) {
       T q = in[i];
       if (i + 1 < in.size() && std::fabs(in[i + 1].b - q.b) < 1e-9) {  // this one only ends the line before the jump
@@ -381,7 +478,23 @@ bool build(const Project& P, Built& B, std::string& err) {
     }
     S.set(K("sigs"), fm::makeArr(std::move(out)));
   }
-  if (!P.markers.empty()) {
+  if (P.sections && !P.markers.empty()) {  // each one names the part up to the next
+    for (auto& a : B.audio) if (a.scene.empty()) end = std::max(end, a.start + a.len);
+    std::vector<Value> out;
+    for (size_t i = 0; i < P.markers.size(); ++i) {
+      const FMarker& q = P.markers[i];
+      const double to = i + 1 < P.markers.size() ? P.markers[i + 1].b : std::max(end, q.b + 4);
+      if (to - q.b < 0.25) continue;
+      fm::ObjBuilder o;
+      o.set(K("id"), Value::str(fm::edits::newId()));
+      o.set(K("name"), Value::str(q.name.empty() ? "Marker" : q.name));
+      o.set(K("start"), N(q.b));
+      o.set(K("len"), N(to - q.b));
+      o.set(K("color"), Value::str(colorText(q.color, "#4cc9f0")));
+      out.push_back(o.build());
+    }
+    if (!out.empty()) S.set(K("sections"), fm::makeArr(std::move(out)));
+  } else if (!P.markers.empty()) {
     std::vector<Value> out;
     for (auto& q : P.markers) {
       fm::ObjBuilder o;
@@ -410,7 +523,6 @@ bool build(const Project& P, Built& B, std::string& err) {
   }
   B.song = S.build();
 
-  if (launcherLeft) R.notes.push_back("Not carried yet: " + many(launcherLeft, "clip", "clips") + " of Session view");
   if (transposed) R.notes.push_back("Transpose of " + many(transposed, "audio clip", "audio clips") + " not carried");
   if (autoLeft) R.notes.push_back("Not carried: automation of " + many(autoLeft, "knob", "knobs") + " without a dial here");
   if (chance) R.notes.push_back("Note chance not carried: every note plays");
@@ -471,10 +583,19 @@ std::unique_ptr<song::Song> makeSong(Built& B, const std::string& name, std::str
       if (a.fi > 0) c = fm::objWith(c, fm::key("fi"), Value::num(a.fi));
       if (a.fo > 0) c = fm::objWith(c, fm::key("fo"), Value::num(a.fo));
       if (a.mute) c = fm::objWith(c, fm::key("mute"), Value::boolean(true));
+      if (std::fabs(a.pitch) > 0.005) {
+        const double st = std::clamp(std::round(a.pitch), -48.0, 48.0), ct = std::round((a.pitch - st) * 100);
+        Value cd = c.get("cd").isObj() ? c.get("cd") : fm::emptyObj();
+        if (st != 0) cd = fm::objWith(cd, fm::key("st"), Value::num(st));
+        if (std::fabs(ct) >= 1 && std::fabs(ct) <= 50) cd = fm::objWith(cd, fm::key("ct"), Value::num(ct));
+        c = fm::objWith(c, fm::key("cd"), cd);
+      }
+      if (a.once) c = fm::objWith(c, fm::key("fa"), fm::objWith(fm::objWith(fm::emptyObj(), fm::key("a"), Value::str("stop")), fm::key("n"), Value::num(1)));
       if (std::fabs(a.gainDb) > 0.01) c = fm::objWith(c, fm::key("gain"), Value::num(std::clamp(a.gainDb, -80.0, 24.0)));
       if (a.warped && c.get("warp").isObj()) c = fm::objWith(c, fm::key("warp"), fm::objWith(c.get("warp"), fm::key("mode"), Value::str(a.mode)));
       return true;
     });
+    if (!a.scene.empty()) s->slotFromClip(id, a.scene, true);
   }
   for (auto& [key, state] : B.plugStates) s->setPlugState(key, base64(state), true);
   rest::ensureZoneFiles(*s);
@@ -491,17 +612,20 @@ std::unique_ptr<song::Song> makeSong(Built& B, const std::string& name, std::str
 
 std::string trackId(int index) { return "tim" + std::to_string(index); }
 
-bool isForeign(const std::string& path) { return isAbletonSet(path); }
-std::string foreignApp(const std::string& path) { return isAbletonSet(path) ? "Ableton Live" : ""; }
+bool isForeign(const std::string& path) { return isAbletonSet(path) || isDawproject(path); }
+std::string foreignApp(const std::string& path) { return isAbletonSet(path) ? "Ableton Live" : isDawproject(path) ? "DAWproject" : ""; }
+std::string foreignKind(const std::string& path) { return isAbletonSet(path) ? "Ableton Live Set" : foreignApp(path); }
 
 bool readForeign(const std::string& path, Project& out, std::string& err, bool deep) {
   if (isAbletonSet(path)) return readAbleton(path, out, err, deep);
+  if (isDawproject(path)) return readDawproject(path, out, err, deep);
   err = "is not a file of an app Fortuan reads";
   return false;
 }
 
 std::unique_ptr<song::Song> openForeign(const std::string& path, Report& rep, std::string& err) {
   Project p;
+  struct Clean { const Project& p; ~Clean() { std::error_code ec; if (!p.temp.empty()) fs::remove_all(fs::u8path(p.temp), ec); } } clean{p};
   if (!readForeign(path, p, err)) return nullptr;
   Built b;
   if (!build(p, b, err)) return nullptr;

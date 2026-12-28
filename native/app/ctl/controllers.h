@@ -6,6 +6,7 @@
 #include <memory>
 
 #include "ctl/hub.h"
+#include "ctl/osc_remote.h"
 
 namespace fn::frame { class AppFrame; }
 namespace fn::ui { class Window; class View; }
@@ -15,9 +16,12 @@ namespace fn::ctl {
 class Controllers {
  public:
   // midi = makePlatformMidi() in the apps, a VirtualMidi in tests, nullptr = none
-  Controllers(frame::AppFrame& fr, ui::Window& w, Model& model, std::unique_ptr<MidiSystem> midi);
+  // wake: from any thread, so that osc().pump() is called soon
+  Controllers(frame::AppFrame& fr, ui::Window& w, Model& model, std::unique_ptr<MidiSystem> midi, std::function<void()> wake = {});
   ~Controllers();
   Hub& hub() { return *fHub; }
+  OscRemote& osc() { return *fOsc; }  // phones, tablets, lights and visuals (its window: rest/osc_window.cpp)
+  std::function<void()> onOsc;        // its devices or its switch changed
   ui::Window& window() { return fWin; }
   ui::View* openWindow();      // the Controllers window (devices on/off, mappings)
   class PushView* openPush();  // the Push window
@@ -33,6 +37,10 @@ class Controllers {
   ui::Window& fWin;
   std::unique_ptr<Clock> fClock;
   std::unique_ptr<Hub> fHub;
+  class OscClock;
+  std::unique_ptr<OscClock> fOscClock;
+  std::unique_ptr<OscRemote> fOsc;
+  std::set<uint32_t> fOscNotes;  // devices whose question is on the screen
   int fObs = 0;
   bool fHadPush = false;
 };

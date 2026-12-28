@@ -101,6 +101,7 @@ the Bitwig Studio user guide and its shortcut lists.
 | Shift+W | Warp tool | Fortuan (W is Fit width in Live) |
 | Hold a tool's key | That tool only while the key is down: for a short move, or longer than half a second. A tap switches | Bitwig |
 | Hold a key you put a tool on (Settings > Shortcuts > Mouse tools) | That tool only while the key is down, without any timing; a tap does nothing, and the key's command waits until the tool is off it | Fortuan |
+| Middle button, held (any button or key in Settings > Shortcuts > Tool Picker) | Your tools around the pointer: let go on one to take it, in the middle and it stays open ([tool-picker.md](tool-picker.md)) | Fortuan |
 | Y | Listen tool: press on a clip to hear only it; on the ruler or empty ground, pull the song's sound back and forth | Fortuan |
 | Cmd+E held, then Up or Down (or drag) | Chop into 2, 3, 4, 6, 8 ... equal pieces | Live 12 |
 | R | Reverse the selected audio clips | Live |

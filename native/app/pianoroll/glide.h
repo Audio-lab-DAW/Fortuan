@@ -23,6 +23,7 @@ void glideSpan(const Note& n, int& lo, int& hi);  // widens lo..hi by the pitche
 Glide padOf(const Note& n);
 double padAt(const Glide& g, double t);
 void setPad(Note& n, Glide g);
+Glide pressOf(const Note& n);                   // its pressure as it is heard, 0..1; empty = none
 double glidePeak(const Glide& g);               // the value furthest from the note's pitch
 // the note gets another place and length; its points stay where they are in time (what is past the ends goes)
 void reframe(Note& n, double s, double l);

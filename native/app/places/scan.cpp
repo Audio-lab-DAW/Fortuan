@@ -13,6 +13,7 @@
 #include "files/files.h"
 #include "frame/json.h"
 #include "imports/build.h"
+#include "loops/sampled.h"
 #include "samples/library.h"
 #include "song/song.h"
 #include "zip.h"
@@ -271,7 +272,7 @@ bool entryOf(const fs::directory_entry& e, Entry& out) {
     out.kind = Entry::Folder;
   } else if (!e.is_regular_file(ec)) return false;
   else if (isSong(out.name)) out.kind = Entry::Song;
-  else if (smp::isAudioFile(out.name)) out.kind = Entry::Audio;
+  else if (smp::isAudioFile(out.name) || loops::isSampled(out.name)) out.kind = Entry::Audio;
   else return false;
   out.path = str(e.path());
   if (const auto t = e.last_write_time(ec); !ec)
