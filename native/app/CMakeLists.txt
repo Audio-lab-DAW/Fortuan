@@ -385,7 +385,7 @@ target_sources(fn_core PRIVATE cmds/arrange_commands.cpp cmds/live_commands.cpp 
 target_sources(fn_core PRIVATE arrange/track_look.cpp)  # the tracks in full colour
 target_sources(fn_core PRIVATE song/song_key.cpp rest/song_key_window.cpp song/voice_split.cpp rest/voice_window.cpp)  # the song to another key, one track per voice
 target_sources(fn_core PRIVATE arrange/smart_snap.cpp)  # Smart snap, the sums
-target_sources(fn_core PRIVATE song/section_mix.cpp song/limiter_sections.cpp arrange/section_mixes.cpp)  # a mix of its own for a section
+target_sources(fn_core PRIVATE song/section_mix.cpp song/limiter_sections.cpp song/limiter_measure.cpp arrange/section_mixes.cpp)  # a mix of its own for a section
 target_sources(fn_core PRIVATE song/part_macros.cpp arrange/part_hands.cpp arrange/part_map.cpp arrange/live_stage.cpp)  # Live's Stage window: macros, XY pad and Fill of the parts
 target_sources(fn_core PRIVATE rest/rec_computer.cpp rest/mixfind.cpp rest/mixcalc.cpp rest/mixwin.cpp rest/fair.cpp rest/mixstore.cpp rest/autofreeze.cpp rest/standby.cpp rest/mixcheck.cpp rest/references.cpp)
 target_sources(fn_core PRIVATE rest/pitch_bar.cpp rest/inst_windows.cpp rest/casts.cpp rest/cast_windows.cpp)
@@ -578,6 +578,8 @@ if(NOT EMSCRIPTEN)
   add_executable(fortuan_native_overview_test tests/overview_test.cpp)
   target_link_libraries(fortuan_native_overview_test PRIVATE fn_core)
   target_compile_definitions(fortuan_native_overview_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+  add_executable(fortuan_native_limiter_test tests/limiter_test.cpp)  # the Limiter over a whole song: map, artifacts, Learn, Fix
+  target_link_libraries(fortuan_native_limiter_test PRIVATE fn_core)
   add_executable(fortuan_native_even_test tests/even_test.cpp)
   target_link_libraries(fortuan_native_even_test PRIVATE fn_core)
   add_executable(fortuan_native_master_test tests/master_test.cpp)  # the Master's effects in the devices dock
@@ -878,6 +880,7 @@ if(NOT EMSCRIPTEN)
     add_test(NAME listen COMMAND fortuan_native_listen_test --out ${CMAKE_BINARY_DIR}/listen-out)
   endif()
   add_test(NAME knobs COMMAND fortuan_native_knobs_test --out ${CMAKE_BINARY_DIR}/knobs-out)
+  add_test(NAME limiter COMMAND fortuan_native_limiter_test)
   add_test(NAME even COMMAND fortuan_native_even_test --out ${CMAKE_BINARY_DIR}/even-out)
   add_test(NAME map COMMAND fortuan_native_map_test --out ${CMAKE_BINARY_DIR}/map-out)
   add_test(NAME overview COMMAND fortuan_native_overview_test --out ${CMAKE_BINARY_DIR}/overview-out)
