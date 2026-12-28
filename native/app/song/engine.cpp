@@ -75,7 +75,7 @@ double sceneBpm(const std::string& s) {
 void Engine::loadScene(const fm::Value& scene, const std::string& workDir, bool, std::function<void(bool, std::string)> done) { load(fm::json::toText(scene), workDir, std::move(done)); }
 
 bool reducesGain(const std::string& t) {
-  static const char* kTypes[] = {"comp", "limit", "gate", "duck", "glue", "dbus", "ott", "mband", "deess", "side", "ftvs", "reson", "shaper", "ftsf"};
+  static const char* kTypes[] = {"comp", "limit", "mlim", "gate", "duck", "glue", "dbus", "ott", "mband", "deess", "side", "ftvs", "reson", "shaper", "ftsf"};
   for (const char* k : kTypes) if (t == k) return true;
   return false;
 }
@@ -141,7 +141,7 @@ float reductionDb(const std::string& t, const float* v, int n) {
   auto at = [&](int i) { return i < n && std::isfinite(v[i]) ? v[i] : 0.f; };
   auto gain = [&](int i) { return i < n && std::isfinite(v[i]) ? -20 * std::log10(std::clamp(v[i], 1e-4f, 1.f)) : 0.f; };  // a linear gain
   float d = 0;
-  if (t == "limit") d = gain(2);
+  if (t == "limit" || t == "mlim") d = gain(2);
   else if (t == "gate" || t == "duck") d = gain(1);
   else if (t == "dbus") d = -at(5);
   else if (t == "ott" || t == "mband") d = -std::min({at(0), at(1), at(2)});  // the band turned down the most

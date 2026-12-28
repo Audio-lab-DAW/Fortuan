@@ -469,7 +469,7 @@ PostReport postProcess(Pcm& io, const PostOpts& o) {
     for (float& v : io.L) v *= k;
     for (float& v : io.R) v *= k;
   }
-  if (o.limiter) {
+  if (o.limiter && !(o.allow > 0 && g == 0 && rep.before.truePeak <= o.ceiling + o.allow)) {
     const size_t n = io.frames();
     const double ceil = std::pow(10.0, o.ceiling / 20.0);
     std::vector<float> env;

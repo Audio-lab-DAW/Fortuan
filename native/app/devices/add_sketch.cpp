@@ -57,7 +57,7 @@ std::string_view deviceSounds(const std::string& type, bool inst) {
       {"canvs", "Pnl"}, {"vst3", "Lkpq"}};
   static const std::map<std::string, const char*, std::less<>> fx = {
       {"eq", "Ts"}, {"filter", "Tw"}, {"afilt", "Twa"}, {"filter2", "Tx"}, {"comb", "Tm"}, {"reson", "Tc"}, {"prism", "Tr"}, {"comp", "Cs"},
-      {"ott", "Cx"}, {"side", "Cd"}, {"limit", "Cs"}, {"glue", "Cs"}, {"duck", "Cw"}, {"gate", "Cd"}, {"mband", "Ct"}, {"deess", "Cv"},
+      {"ott", "Cx"}, {"side", "Cd"}, {"mlim", "Cs"}, {"limit", "Cs"}, {"glue", "Cs"}, {"duck", "Cw"}, {"gate", "Cd"}, {"mband", "Ct"}, {"deess", "Cv"},
       {"trans", "Dc"}, {"dbus", "Dx"}, {"ftvs", "Cw"}, {"drive", "X"}, {"clip", "Xc"}, {"sat", "X"}, {"crush", "Xn"}, {"bsig", "Xn"},
       {"obsid", "Xm"}, {"delay", "E"}, {"tdelay", "Ew"}, {"vdelay", "En"}, {"bdelay", "Ea"}, {"etape", "Ew"}, {"colib", "Eq"}, {"serp", "Ex"},
       {"pcard", "Ea"}, {"abac", "Et"}, {"tstop", "Ne"}, {"sdly", "Se"}, {"ndelay", "Ea"}, {"ncan", "Eav"}, {"nrep", "Ae"}, {"reverb", "R"},

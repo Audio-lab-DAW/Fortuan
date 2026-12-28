@@ -99,14 +99,14 @@ std::function<void(Edit&)> bellMove(const std::string& id, double hz, double g, 
 }
 std::string masterLimiter(const Value& song) {
   std::string id;
-  for (auto& f : listOf(song.get("mfx"))) if (textOf(f.get("type")) == "limit" && fxOn(f)) id = textOf(f.get("id"));
+  for (auto& f : listOf(song.get("mfx"))) if ((textOf(f.get("type")) == "limit" || textOf(f.get("type")) == "mlim") && fxOn(f)) id = textOf(f.get("id"));
   return id;
 }
 std::function<void(Edit&)> limiterMove(const std::string& id, double d) {
   return [id, d](Edit& e) {
     const double g = fxNum(e, -1, id, "gain"), now = std::clamp(g + d, 0., 24.);
     e.setParam(-1, id, "gain", vNum(r1(now)));
-    if (now != g + d) e.setParam(-1, id, "out", vNum(r1(std::clamp(fxNum(e, -1, id, "out") + g + d - now, -12., 0.))));
+    if (now != g + d && textOf(fxOf(e, -1, id).get("type")) == "limit") e.setParam(-1, id, "out", vNum(r1(std::clamp(fxNum(e, -1, id, "out") + g + d - now, -12., 0.))));
   };
 }
 

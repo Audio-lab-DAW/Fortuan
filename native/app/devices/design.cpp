@@ -20,6 +20,9 @@ const Line kLines[] = {
     // ---- dynamics
     {"comp", false,
      "Level: threshold! + ratio* | Times: attack ^ release | Detail: knee= rms= hpf= look= | ~Output: makeup* / mix"},
+    {"mlim", false,
+     "Main > Loudness: gain! + ceil* / c:tp | Character: c:alg | {alg=own} Style: sty* | {alg=velvet,glass,ember,flint} Its sound: smo* snp* wrm* bdy*"
+     " || Stages > Stages on: c:lvl / c:tips / c:pks | Timing: rls= | Left and right: lnk= lnb= | Extra: c:sub / c:live / ease="},
     {"limit", false,
      "Limit: gain! + ceil* | Style: c:style / c:tp | Timing: rel= look= | ~Output: out"},
     {"gate", false,

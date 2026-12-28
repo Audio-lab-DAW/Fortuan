@@ -66,6 +66,7 @@
     fx("bnotes", "grav", "fric");
     fx("spec", "slope", "smooth");
     fx("loud", "target", "");
+    fx("mlim", "gain", "ceil");
     fx("limit", "ceil", "rel");
     fx("clip", "ceil", "knee");
     fx("afilt", "freq", "env");

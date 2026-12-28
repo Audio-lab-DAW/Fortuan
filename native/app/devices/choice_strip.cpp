@@ -47,9 +47,32 @@ void drawWave(SkCanvas* c, int wave, const SkRect& r, const SkPaint& p) {
   }
   c->drawPath(b.detach(), p);
 }
+
+// The Limiter's characters as tiles: the line is the body, the spikes are the snaps, 32 x 16. What comes after them in the
+// list (sounds by others) stands behind one last tile, which opens the list
+constexpr int kTiles = 5;
+constexpr float kTileW = 46, kTileH = 40;
+bool tiled(const std::vector<std::pair<std::string, std::string>>& o) { return o.size() > kTiles && o[1].first == "velvet"; }
+void drawCharacter(SkCanvas* c, int i, float x, float y, const SkPaint& p) {
+  struct Look { float a, dip, base, up[3]; int curves; };  // the body's ends and its bend, where the snaps stand and how high
+  static const Look k[kTiles] = {{12, 6, 12, {5, 0, 5}, 3}, {12, 8, 11, {2, 0, 2}, 1}, {13, 8, 11, {6, 0, 6}, 3}, {10, 6, 8, {5, 0, 5}, 1}, {14, 14, 14, {2, 7, 2}, 1}};
+  const Look& q = k[i];
+  SkPathBuilder b;
+  const float w = 30.f / q.curves;
+  auto line = [&](float dy) {
+    b.moveTo(x + 1, y + q.a + dy);
+    for (int n = 0; n < q.curves; ++n) b.quadTo(x + 1 + w * (n + .5f), y + q.dip + dy, x + 1 + w * (n + 1), y + q.a + dy);
+  };
+  line(0);
+  if (i == 3) line(3);  // Ember: thick
+  static const float kAt[3] = {8, 11, 24};
+  for (int n = 0; n < 3; ++n) if (q.up[n] > 0) b.moveTo(x + kAt[n], y + q.base).lineTo(x + kAt[n], y + q.up[n]);
+  c->drawPath(b.detach(), p);
+}
 }  // namespace
 
 bool ChoiceStrip::fits(const std::vector<std::pair<std::string, std::string>>& opts) {
+  if (tiled(opts)) return true;
   if (opts.size() < 2 || opts.size() > 5) return false;
   bool waves = true;
   size_t chars = 0;
@@ -67,6 +90,13 @@ ChoiceStrip::ChoiceStrip(std::string name, std::vector<std::pair<std::string, st
   fWaves = true;
   for (auto& [v, l] : fOpts) fWaves = fWaves && waveOf(v);
   float w = 2 * kPad;
+  if (tiled(fOpts)) {
+    fTiles = true;
+    fW.assign(kTiles + 1, kTileW);
+    width(2 * kPad + kTileW * (float)fW.size()).height(kTitle + kTileH + 2 * kPad).shrink(0);
+    tip = fName;
+    return;
+  }
   for (auto& [v, l] : fOpts) {
     fW.push_back(fWaves ? 30 : std::max(26.f, 6.4f * (float)l.size() + 12));
     w += fW.back();
@@ -83,7 +113,7 @@ void ChoiceStrip::setValue(const std::string& v) {
 
 void ChoiceStrip::bare() {
   fBare = true;
-  height(kH);
+  height(fTiles ? kTileH + 2 * kPad : kH);
 }
 
 float ChoiceStrip::title() const { return fBare ? 0 : kTitle; }
@@ -91,17 +121,22 @@ float ChoiceStrip::title() const { return fBare ? 0 : kTitle; }
 SkRect ChoiceStrip::cell(int i) const {
   float x = kPad;
   for (int k = 0; k < i; ++k) x += fW[(size_t)k];
-  return SkRect::MakeXYWH(x, title() + kPad, fW[(size_t)i], kH - 2 * kPad);
+  return SkRect::MakeXYWH(x, title() + kPad, fW[(size_t)i], fTiles ? kTileH : kH - 2 * kPad);
 }
 
 int ChoiceStrip::at(SkPoint p) const {
   if (p.y() < title()) return -1;
-  for (int i = 0; i < (int)fOpts.size(); ++i) if (p.x() >= cell(i).left() && p.x() < cell(i).right()) return i;
+  for (int i = 0; i < (int)fW.size(); ++i) if (p.x() >= cell(i).left() && p.x() < cell(i).right()) return i;
   return -1;
 }
 
 std::string ChoiceStrip::hintAt(SkPoint p) const {
   const int i = at(p);
+  if (fTiles && i >= 0) {
+    static const char* const kSays[] = {"Neutral: adds nothing of its own", "Velvet: smooth, full body, sharp snaps", "Glass: open and pure, nothing added", "Ember: warm and thick, softer snaps",
+                                        "Flint: dry and hard, louder snaps", "Limiters made by others"};
+    return kSays[i];
+  }
   return i < 0 ? fName : fName + ": " + fOpts[(size_t)i].second;
 }
 
@@ -114,11 +149,13 @@ void ChoiceStrip::paint(SkCanvas* c, const ui::Ctx& x) {
   SkPaint f;
   f.setAntiAlias(true);
   f.setColor(wellC);
-  c->drawRRect(cornered(SkRect::MakeXYWH(0, title(), w, kH), 2), f);
+  c->drawRRect(cornered(SkRect::MakeXYWH(0, title(), w, fTiles ? kTileH + 2 * kPad : kH), 2), f);
   const SkColor col = fColor ? fColor : x.th.accent;
-  for (int i = 0; i < (int)fOpts.size(); ++i) {
+  int more = -1;  // the chosen one is behind the last tile
+  if (fTiles) for (int k = kTiles; k < (int)fOpts.size(); ++k) if (fOpts[(size_t)k].first == fValue) more = k;
+  for (int i = 0; i < (int)fW.size(); ++i) {
     const SkRect r = cell(i);
-    const bool on = fOpts[(size_t)i].first == fValue, hot = i == fHot && hovered();
+    const bool on = fTiles && i == kTiles ? more >= 0 : fOpts[(size_t)i].first == fValue, hot = i == fHot && hovered();
     if (on) {
       f.setColor(ui::mix(col, wellC, hot ? 0.5f : 0.42f));
       c->drawRRect(cornered(r, 1.5f), f);
@@ -127,7 +164,22 @@ void ChoiceStrip::paint(SkCanvas* c, const ui::Ctx& x) {
       c->drawRRect(cornered(r, 1.5f), f);
     }
     const SkColor ink = on || hot ? x.th.ink : x.th.lab;
-    if (fWaves) {
+    if (fTiles) {
+      SkPaint p;
+      p.setAntiAlias(true);
+      p.setStyle(SkPaint::kStroke_Style);
+      p.setStrokeWidth(1.4f);
+      p.setStrokeCap(SkPaint::kRound_Cap);
+      p.setColor(on ? x.th.ink : ink);
+      if (i < kTiles) drawCharacter(c, i, r.centerX() - 16, r.top() + 4, p);
+      else {
+        SkPathBuilder b;
+        b.moveTo(r.centerX() - 5, r.top() + 10).lineTo(r.centerX(), r.top() + 15).lineTo(r.centerX() + 5, r.top() + 10);
+        c->drawPath(b.detach(), p);
+      }
+      auto t = x.text.paragraph(i < kTiles ? fOpts[(size_t)i].second : more >= 0 ? fOpts[(size_t)more].second : std::string("Others"), 10.5f, ink, 400, on);
+      t->paint(c, r.centerX() - t->getMaxIntrinsicWidth() / 2, r.bottom() - 16);
+    } else if (fWaves) {
       SkPaint p;
       p.setAntiAlias(true);
       p.setStyle(SkPaint::kStroke_Style);
@@ -154,6 +206,11 @@ bool ChoiceStrip::pointer(const PointerEvent& e, SkPoint p) {
   if (e.button != 0) return false;
   const int i = at(p);
   if (i < 0) return false;
+  if (fTiles && i == kTiles) {
+    const SkRect w = winRect();
+    if (onMenu) onMenu({w.left() + cell(i).left(), w.top() + cell(i).bottom()});
+    return true;
+  }
   if (fOpts[(size_t)i].first != fValue) {
     fValue = fOpts[(size_t)i].first;
     invalidate();
@@ -180,7 +237,7 @@ bool ChoiceStrip::scroll(const ScrollEvent& e, SkPoint) {
 
 SkPoint ChoiceStrip::placeOf(const std::string& v) const {
   const SkRect w = winRect();
-  for (size_t i = 0; i < fOpts.size(); ++i) if (fOpts[i].first == v) { const SkRect r = cell((int)i); return {w.left() + r.centerX(), w.top() + r.centerY()}; }
+  for (size_t i = 0; i < fOpts.size(); ++i) if (fOpts[i].first == v) { const SkRect r = cell(std::min((int)i, (int)fW.size() - 1)); return {w.left() + r.centerX(), w.top() + r.centerY()}; }
   return w.center();
 }
 

@@ -716,6 +716,7 @@ void dunePic(std::map<std::string, InstPic>& o);     // fx_pics_dune.cpp (G3 spe
 void ceibaPics(std::map<std::string, InstPic>& o);  // fx_pics_ceiba.cpp
 void obsidPics(std::map<std::string, InstPic>& o);  // fx_pics_obsid.cpp
 void serpPics(std::map<std::string, InstPic>& o);  // fx_pics_serp.cpp
+void limiterPics(std::map<std::string, InstPic>& o);  // fx_pics_limiter.cpp: the Limiter's mode Master
 // group G5
 void throatFxPic(std::map<std::string, InstPic>& o);  // inst_pics7.cpp
 void bodyFxPics(std::map<std::string, InstPic>& o);   // inst_pics4.cpp: Resonant Matter, Filament, Lattice
@@ -766,6 +767,7 @@ const InstPic* fxPic(const std::string& type) {
     ceibaPics(o);
     obsidPics(o);
     serpPics(o);
+    limiterPics(o);
     // group G5
     throatFxPic(o);
     return o;

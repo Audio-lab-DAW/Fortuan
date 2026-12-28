@@ -177,6 +177,19 @@ static void exportRange(const song::Song& s, const ExportSettings& es, double cu
 }
 
 // a track that can be heard: it has clips, or it sounds without them
+// the song's own Limiter (mode Master) is the last on the Master and holds the ceiling of the export: it is not limited twice
+static bool heldByMaster(const song::Song& s, double ceiling) {
+  const fm::Value fx = s.value().get("mfx");
+  for (size_t i = fx.size(); i-- > 0;) {
+    const fm::Value f = fx.at(i), on = f.get("on"), p = f.get("p");
+    const std::string t(f.get("type").str());
+    if ((on.isBool() && !on.boolean()) || t == "measure" || t == "spec" || t == "loud") continue;
+    if (t != "mlim") return false;
+    const fm::Value tp = p.get("tp"), c = p.get("ceil");
+    return !(tp.isBool() && !tp.boolean()) && (c.isNull() ? -1. : c.num()) <= ceiling + .001;
+  }
+  return false;
+}
 static bool hasStem(const song::Song& s, int track) { return !s.tracks[track].clips.empty() || fm::scene::soundsWithoutClips(s.trackValue(track)); }
 
 std::vector<std::string> exportCheck(const song::Song& s, const ExportSettings& es, double cursor, const std::string& outDir) {
@@ -370,7 +383,8 @@ void Exporter::bounced(bool ok, const std::string& res) {
   for (size_t k = 0; k < fN; ++k) srcs.push_back(bounceFile(k));
   const ExportSettings es = fES;
   const long long seed = fSong.exportSeed();
-  fWorker = std::thread([this, js, es, srcs, seed] {
+  const double allow = heldByMaster(fSong, fES.ceiling) ? .15 : 0;
+  fWorker = std::thread([this, js, es, srcs, seed, allow] {
     // one file: read, finished and written; "" = done, else what went wrong
     auto write = [&](size_t k) -> std::string {
       const Job& j = js[k];
@@ -387,6 +401,7 @@ void Exporter::bounced(bool ok, const std::string& res) {
         po.lufsTarget = mainFile ? es.lufs : 0;
         po.normalizePeak = mainFile ? es.normPeak : 1;
         po.limiter = es.limiter && mainFile;
+        po.allow = allow;
         po.ceiling = es.ceiling;
         PostReport r = postProcess(pcm, po);
         WriteOpts wo;
