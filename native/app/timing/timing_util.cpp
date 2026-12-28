@@ -101,6 +101,31 @@ void soundInto(const Part& p, double a, std::vector<float>& L, std::vector<float
   }
 }
 
+song::Song::LineUp tiedTo(const fm::Value& clip, const Part& second, const std::vector<Part>& leads, const std::vector<Pull>& pulls) {
+  song::Song::LineUp u;
+  u.id = second.id;
+  u.was = clip;
+  u.keep.buf = clip.get("buf").isStr() ? std::string(clip.get("buf").str()) : "";
+  const TimeLine own = turned(second.line);
+  for (const Part& q : leads) u.keep.leads.push_back(q.id);
+  for (const Pull& p : pulls) {
+    if (leads.empty() || p.from < second.a - .02 || p.from > second.z + .02) continue;
+    u.ties.push_back({p.from, p.to});
+    size_t l = 0;  // the lead's clip that sings it
+    auto away = [&](const Part& q) { return std::max({0.0, q.a - p.to, p.to - q.z}); };
+    for (size_t k = 1; k < leads.size(); ++k) if (away(leads[k]) < away(leads[l])) l = k;
+    song::Song::WordSpot s;
+    s.s = along(own, p.from);
+    s.l = along(turned(leads[l].line), p.to);
+    s.d = p.from - p.to;
+    s.lead = (int)l;
+    s.kind = p.kind;
+    s.unsure = !p.sure;
+    u.keep.spots.push_back(s);
+  }
+  return u;
+}
+
 SkPaint fillOf(SkColor c) { SkPaint p; p.setAntiAlias(true); p.setColor(c); return p; }
 double seconds() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 

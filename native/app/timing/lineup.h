@@ -23,6 +23,9 @@ std::vector<Pull> lineUp(const Frames& lead, const Frames& second, double reach)
 struct Spot { int a = 0, z = 0; Pull::Kind kind = Pull::Word; };  // z: where an S ends, else a
 std::vector<Spot> spotsIn(const Frames& f);
 
+// how much the second sounds like the lead sung again once it is lined up (`pulls` of lineUp): 1 = the very same, 0 = something else
+double alike(const Frames& lead, const Frames& second, const std::vector<Pull>& pulls);
+
 // where the sound is, as [from, to) in frames: words, phrases of a guitar
 std::vector<std::pair<int, int>> wordsIn(const Frames& f);
 

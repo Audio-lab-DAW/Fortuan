@@ -67,7 +67,7 @@ place now + (1 - tight) x d + o.
 - `tightenLineUp(clip, tight)`, `moveSpot(clip, i, seconds)`, `checkSpot(clip, i)`: one undo step each, `live` for a drag. No markers pile up.
 - When the lead was moved, the next of these calls follows it. Markers set by hand between two spots go along.
 
-## Doubles from one take (sound and song side, no window yet)
+## Doubles from one take
 
 `timing::makeDouble(lead, set)` sings the take again, without a network and without a download; 30 s of voice take about 0.3 s.
 
@@ -82,6 +82,27 @@ place now + (1 - tight) x d + o.
 `Song::addDoubles(clip, list)` puts them on tracks of their own below the lead: the lead's place, fades, warp, clip devices, sends and
 output, no effects, 7 dB quieter. The clip keeps its settings (`dbl`: of, seed, tight, loose, size, soft) and its spots (`lup`), so it can
 be pulled onto the lead or changed later (`redoDouble`). The sound itself is made off the audio thread and added with `addAudioAs` first.
+
+## The Double tab of the clip editor
+
+Ilja's picks DV1 and PL1, 28 Dec 2026: automatic, then fix, right on the clip. `rest/double_bar.*`, a tab of `ModeBar` beside All, Slices,
+Spectrum and Silence; also "Double vocal…" (`clip.vocalDouble`) in the clip's menu. The clip shows the lead on top and a lane for every double.
+
+- **Doubled by** is one list: Your take (worked out here) and My other takes. A network singer goes into the same list once it can sing; a
+  choice that does nothing yet is not shown.
+- **Double it** makes two doubles (seeds 1 and 2, a quarter of a semitone bigger and smaller, 70 % left and right). **Line up** pulls all takes
+  that were found onto the lead. Each is one undo step. The button goes when its work is done.
+- **Which clips are takes** is heard: audio that plays along for at least half of the lead, lined up on trial, and `timing::alike` from 0.4 on.
+  Measured on VocalSet: the same singer's second take 0.72 to 0.84, another singer or another song 0.06 to 0.49, bass, drums and pads
+  below 0.1. What is left out stands in the same list with its tick off. At most eight clips, the closest tracks first.
+- **Lanes**: from the lead's place a line goes to the word's own place, so upright means together. Orange = unsure: a click says it is right.
+  Dragging moves the word, a double-click puts it back. The speaker at the name turns the double off (the track's mute).
+- **Tight**: worked-out doubles are sung anew (`redoDouble`), takes get other markers (`tightenLineUp`). **Level** is the clips' gain against
+  the lead's, **Width** the tracks' pan, both live (`mixDoubles`). **Soften S**: sung anew, or the De-ess of the take's clip.
+- Listening, singing and the waves run in the background jobs; the picture is drawn with the arrangement, nothing in it runs by itself.
+- Opened from a double or a lined-up take, it shows the lead with all of them (`leadOf`).
+- `InClipEdit::hint` gives an editor inside a clip its own words in the bottom line.
+- Tests: `fortuan_native_clip_menu_test --only double`.
 
 ## Measured on real singers
 

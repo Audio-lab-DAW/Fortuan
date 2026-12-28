@@ -300,7 +300,7 @@ void testMenus(Rig& R) {
   R.A->select({"c1"}, false);
   R.menu("c1");
   sameList(labels(R.app->ui().layers().back()), {"Loop · audio clip", "[Rename]", "[Duplicate]", "[Split]", "[Mute]", "[Delete]", "Lock", "Rotate what is in it", "Chords from this clip → chord lane", "Duplicate as linked copy",
-    "Warp", "Warp markers and quantize", "Groove", "Make tempo follow this clip…", "Line up with lead…", "Split into stems…", "Convert to MIDI…", "Slice…", "Find similar samples", "Edit audio", "Consolidate", "Bounce", "Bounce with options…", "Pitch on clip", "Normalize", "Reverse",
+    "Warp", "Warp markers and quantize", "Groove", "Make tempo follow this clip…", "Line up with lead…", "Double vocal…", "Split into stems…", "Convert to MIDI…", "Slice…", "Find similar samples", "Edit audio", "Consolidate", "Bounce", "Bounce with options…", "Pitch on clip", "Normalize", "Reverse",
     "Remove fades", "Short fades at edges", "Crossfade with next clip", "Crossfade (linear)", "Join with next clip", "Reset clip gain", "Copy", "Cut", "Paste at playhead", "Stash", "Automation editor…", "Lock automation to song", "Show envelope"},
     "the audio clip's menu has every old entry in the old order");
   R.shot("menu_audio");
@@ -964,7 +964,7 @@ void testEditor(Rig& R) {
   R.A->loopNow(on, a, b);
   check(on && a == 0 && b == 8 && !S->loopOn, "the loop is on the clip, the song's own loop stays as it was");
   std::string all;
-  for (const char* t : {"All", "Slices", "Spectrum", "Silence", "Bounce", "Turn into", "+ Effect"}) {
+  for (const char* t : {"All", "Slices", "Spectrum", "Silence", "Double", "Bounce", "Turn into", "+ Effect"}) {
     ui::View* v = Rig::find(M, t);
     if (!v || v->winRect().right() > M->winRect().right() || v->winRect().left() < M->winRect().left()) all += std::string(t) + " ";
   }
@@ -3010,6 +3010,7 @@ int main(int argc, char** argv) {
     if (only.empty() || only == "versions") testVersions(R);
     if (only.empty() || only == "slices") testLongSlices(R);
     if (only.empty() || only == "timing") { testFollow(R); testLineUp(R); testTakes(R); testTimingAlone(R); }
+    if (only.empty() || only == "timing" || only == "double") testDoubleTab(R);
     if (only.empty() || only == "key") testKey(R);
     if (only.empty() || only == "voices") testVoices(R);
     if (only.empty() || only == "names") testNames(R);

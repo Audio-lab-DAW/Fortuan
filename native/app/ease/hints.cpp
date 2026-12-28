@@ -186,6 +186,7 @@ std::string ArrTimeline::plainHint(SkPoint p) const {
   const bool added = fS->moreLit() >= 0 && tool != T::Pointer;
   if (tool == T::Listen) return h.zone == ArrHit::None ? "Drag: hear the song under the pointer, both ways" : "Hold: hear only this clip, from here · On the ruler: hear the song under the pointer";
   if (aim.what == Aim::Playhead) return "Playhead · Drag: move it · Alt: off the grid · Right-click: how the view follows";
+  if (fS->inClip && h.clip >= 0 && h.zone == ArrHit::Body && h.clipId == fS->inClip->clipId()) if (const std::string t = fS->inClip->hint(p); !t.empty()) return t;
   if (aim.what == Aim::Clip && tool == T::Pointer && h.clip >= 0 && h.zone == ArrHit::Body && fS->lanesOn(h.clipId)) {  // the open clip: its lanes and values, and the markers on its wave
     const SkRect r = clipRect(h.track, h.clip);
     if (const std::string t = fS->clipLanes->hint(p, r); !t.empty()) return t;

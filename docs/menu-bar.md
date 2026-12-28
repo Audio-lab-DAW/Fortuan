@@ -253,6 +253,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Groove Window `groove.window`
 - Make Tempo Follow This Clip… `clip.tempoFollow`
 - Line Up with Lead… `clip.lineUp`
+- Double Vocal… `clip.vocalDouble`
 - Create Fade or Crossfade (Ctrl+Alt+F) `clip.fade`
 - Delete Fades (Ctrl+Alt+Backspace) `clip.fadesOff`
 - Crossfade Selected Clips `clip.xfade`

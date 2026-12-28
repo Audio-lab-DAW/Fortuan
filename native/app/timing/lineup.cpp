@@ -356,4 +356,37 @@ std::vector<Pull> lineUp(const Frames& lead, const Frames& second, double reach)
   return r;
 }
 
+double alike(const Frames& lead, const Frames& second, const std::vector<Pull>& pulls) {
+  const int n = second.n(), m = lead.n();
+  if (pulls.size() < 2 || !n || !m) return 0;
+  // where both sing or one of them does, the loudness of every band against its own average: words and vowels, not the voice's colour
+  float top1 = -120, top2 = -120;
+  for (float v : lead.level) top1 = std::max(top1, v);
+  for (float v : second.level) top2 = std::max(top2, v);
+  struct Pair { float a[Frames::kBands], b[Frames::kBands]; };
+  std::vector<Pair> P;
+  size_t k = 1;
+  for (int i = 0; i < n; i += 2) {
+    const double t = i * second.hop;
+    if (t < pulls.front().from || t > pulls.back().from) continue;
+    while (k + 1 < pulls.size() && pulls[k].from < t) ++k;
+    const Pull &u = pulls[k - 1], &w = pulls[k];
+    const int j = (int)std::lround((u.to + (w.to - u.to) * (t - u.from) / std::max(1e-6, w.from - u.from)) / lead.hop);
+    if (j < 0 || j >= m || (lead.level[(size_t)j] < top1 - 35 && second.level[(size_t)i] < top2 - 35)) continue;
+    Pair q;
+    for (int b = 0; b < Frames::kBands; ++b) { q.a[b] = std::max(lead.at(j)[b] - top1, -60.f); q.b[b] = std::max(second.at(i)[b] - top2, -60.f); }
+    P.push_back(q);
+  }
+  if (P.size() < 50) return 0;
+  double ab = 0, aa = 0, bb = 0;
+  for (int b = 0; b < Frames::kBands; ++b) {
+    double ma = 0, mb = 0;
+    for (const Pair& q : P) { ma += q.a[b]; mb += q.b[b]; }
+    ma /= (double)P.size();
+    mb /= (double)P.size();
+    for (const Pair& q : P) { ab += (q.a[b] - ma) * (q.b[b] - mb); aa += (q.a[b] - ma) * (q.a[b] - ma); bb += (q.b[b] - mb) * (q.b[b] - mb); }
+  }
+  return aa > 0 && bb > 0 ? std::max(0.0, ab / std::sqrt(aa * bb)) : 0;
+}
+
 }  // namespace fn::timing

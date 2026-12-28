@@ -392,6 +392,8 @@ class Song {
   struct NewDouble { std::string name, buf; double pan = 0, db = -7; DoubleSetting set; std::vector<WordSpot> spots; };  // buf: addAudioAs, as long as the lead's
   std::vector<std::string> addDoubles(const std::string& clip, const std::vector<NewDouble>& list);  // tracks below the lead, one undo step; their ids
   bool redoDouble(const std::string& clip, const NewDouble& d);  // other settings: the new sound takes the old one's place
+  struct DoubleMix { std::string clip; double db = NAN, pan = NAN, soft = NAN; };  // NAN: as it is. soft: S and T of a take of one's own, by its clip's De-ess
+  bool mixDoubles(const std::vector<DoubleMix>& list, const char* label, bool live = false);
   bool doubleOf(const std::string& clip, std::string& lead, DoubleSetting& set) const;  // false: not a worked-out double
   std::vector<std::pair<double, double>> recordingLine(const std::string& id) const;  // (second of its recording, second of the song)
   double recordingLength(const Clip& c) const;      // seconds, 0 = not known

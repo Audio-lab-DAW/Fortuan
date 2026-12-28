@@ -309,6 +309,7 @@ const BarLine kBar[] = {
     item("Groove Window", "groove.window"),
     item("Make Tempo Follow This Clip…", "clip.tempoFollow"),
     item("Line Up with Lead…", "clip.lineUp"),
+    item("Double Vocal…", "clip.vocalDouble"),
     item("Create Fade or Crossfade", "clip.fade"),
     item("Delete Fades", "clip.fadesOff"),
     item("Crossfade Selected Clips", "clip.xfade"),

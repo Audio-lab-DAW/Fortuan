@@ -244,6 +244,32 @@ bool Song::redoDouble(const std::string& id, const NewDouble& d) {
   return true;
 }
 
+bool Song::mixDoubles(const std::vector<DoubleMix>& list, const char* label, bool live) {
+  fm::Tx t = tx(label, live);
+  bool any = false;
+  auto put = [&](const std::vector<Seg>& at, const Value& was, const Value& now) { if (!fm::equal(was, now)) { t.set(at, now); any = true; } };
+  for (const DoubleMix& m : list) for (const std::string& q : chainOf(m.clip)) {
+    int ti, ci;
+    if (!findClip(q, ti, ci) || held(q)) continue;
+    if (std::isfinite(m.pan)) {
+      const Value T = t.root().get("tracks").at((size_t)ti);
+      put({Seg::key(fm::key("tracks")), Seg::idx((uint32_t)ti)}, T, with(T, "pan", N(std::clamp(m.pan, -1.0, 1.0))));
+    }
+    const Value was = t.root().get("tracks").at((size_t)ti).get("clips").at((size_t)ci);
+    Value c = was;
+    if (std::isfinite(m.db)) c = with(c, "gain", N(std::clamp(m.db, -60.0, 24.0)));
+    if (std::isfinite(m.soft)) {
+      auto obj = [](const Value& v) { return v.isObj() ? v : fm::ObjBuilder().build(); };
+      const Value cd = obj(c.get("cd")), sp = obj(cd.get("sp")), rp = obj(sp.get("rp")), e = obj(rp.get("ess"));
+      Value now = without(rp, "ess");
+      if (m.soft >= .5) now = with(rp, "ess", with(with(e, "on", Value::boolean(true)), "p", with(with(with(obj(e.get("p")), "f", N(4500)), "th", N(-45)), "r", N(m.soft))));
+      if (m.soft >= .5 || rp.find("ess")) c = with(c, "cd", with(cd, "sp", with(sp, "rp", now)));
+    }
+    put(clipPath((size_t)ti, (size_t)ci), was, c);
+  }
+  return any && done(t, live);
+}
+
 bool Song::doubleOf(const std::string& id, std::string& lead, DoubleSetting& s) const {
   const Value v = clipValue(id).get("dbl");
   if (!v.isObj()) return false;

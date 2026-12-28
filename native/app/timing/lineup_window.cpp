@@ -10,6 +10,7 @@
 #include "arrange/arrange.h"
 #include "include/core/SkCanvas.h"
 #include "rest/analysis.h"
+#include "rest/clip_modes.h"
 #include "timing/lineup.h"
 #include "timing/timing_util.h"
 
@@ -159,24 +160,7 @@ class Lineup : public rest::Sheet {
     for (Pull& p : fPulls) { p.from += fA; p.to += fA; if (p.start) { const double d = std::fabs(p.from - p.to); most = std::max(most, d); sum += d; ++words; } }
     for (size_t i = 0; i < fList.size(); ++i) {
       song::Song::LineUp& u = fList[i];
-      const TimeLine own = turned(fSecond[i].line);
-      u.keep.buf = u.was.get("buf").isStr() ? std::string(u.was.get("buf").str()) : "";
-      for (const Part& q : fLeads) u.keep.leads.push_back(q.id);
-      for (const Pull& p : fPulls) {
-        if (p.from < fSecond[i].a - .02 || p.from > fSecond[i].z + .02) continue;
-        u.ties.push_back({p.from, p.to});
-        size_t l = 0;  // the lead's clip that sings it
-        auto away = [&](const Part& q) { return std::max({0.0, q.a - p.to, p.to - q.z}); };
-        for (size_t k = 1; k < fLeads.size(); ++k) if (away(fLeads[k]) < away(fLeads[l])) l = k;
-        song::Song::WordSpot s;
-        s.s = along(own, p.from);
-        s.l = along(turned(fLeads[l].line), p.to);
-        s.d = p.from - p.to;
-        s.lead = (int)l;
-        s.kind = p.kind;
-        s.unsure = !p.sure;
-        u.keep.spots.push_back(s);
-      }
+      u = tiedTo(u.was, fSecond[i], fLeads, fPulls);
     }
     if (!words) {
       fHead->setText("Nothing to line up");
@@ -395,6 +379,8 @@ void openLineUp(AppCore& app, const std::string& id) {
   if (auto w = lineUpWindow(app.arrangement(), id, hooksOf(app))) rest::openSheet(app, "lineUp", std::move(w));
 }
 
+void openDouble(AppCore&, const std::string& id) { if (rest::ModeBar* M = rest::clipModes()) M->open(rest::ModeBar::Double, id); }
+
 void install(AppCore& app, rest::Reg& C) {
   AppCore* ap = &app;
   auto one = [ap](bool audio) -> std::string {  // the picked clip the command means
@@ -412,6 +398,7 @@ void install(AppCore& app, rest::Reg& C) {
   };
   C("clip.tempoFollow", "Make tempo follow this clip…", "Edit", "tempo map follow playing free time beat detect click recording rubato", [ap, one] { if (const std::string id = one(false); !id.empty()) openFollow(*ap, id); });
   C("clip.lineUp", "Line up with lead…", "Edit", "align vocals doubles backing vocalign lead warp tight words di amp", [ap, one] { if (const std::string id = one(true); !id.empty()) openLineUp(*ap, id); });
+  C("clip.vocalDouble", "Double vocal…", "Edit", "double vocal doubling takes adt thicken stack line up align width", [ap, one] { if (const std::string id = one(true); !id.empty()) openDouble(*ap, id); });
 }
 
 }  // namespace fn::timing

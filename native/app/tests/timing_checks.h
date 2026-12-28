@@ -2,6 +2,7 @@
 // Part of clip_menu_test.cpp (--only timing), which brings the Rig.
 #pragma once
 #include "timing/beats.h"
+#include "rest/double_bar.h"
 #include "timing/double.h"
 #include "timing/lineup.h"
 #include "timing/windows.h"
@@ -506,4 +507,154 @@ void testTimingAlone(Rig& R) {
   S->lockClips({id(tips::kGuitar), id(tips::kDrums)}, true);
   check(!timing::lineUpWindow(A, id(tips::kGuitar), h) && !timing::followWindow(A, id(tips::kDrums), h), "a locked clip is neither lined up nor moved for the tempo");
   check(!timing::lineUpWindow(A, id(tips::kBass), h) && !said.empty(), "without an app: a clip with notes is turned down with the reason");
+}
+
+// the Double tab of the clip editor: one click makes two doubles or lines up the other takes; lines are dragged, orange ones checked
+void testDoubleTab(Rig& R) {
+  std::vector<SungWord> A, B;
+  double t = .6;
+  for (int i = 0; i < 16; ++i) { const double len = .24 + .05 * (i * 3 % 6); A.push_back({t, len, 170 + 25.0 * (i * 5 % 7)}); t += len + (i % 4 == 3 ? .45 : .16); }
+  for (int i = 0; i < 16; ++i) { SungWord w = A[(size_t)i]; w.a += .08 * std::sin(i * .7) + .03; B.push_back(w); }
+  const double dur = t + .6;
+  auto xa = sungWithS(A, dur, 1, 5);
+  const auto xb = sungWithS(B, dur, 1.02, 9);
+  std::vector<float> beat(xa.size(), 0.f);
+  for (size_t k = 0; k + 24000 < beat.size(); k += 24000) for (size_t i = 0; i < 6000; ++i) beat[k + i] = .6f * (float)(std::sin(i * .008) * std::exp(-(double)i / 1500));
+  for (size_t i = (size_t)((A[4].a - .1) * 48000); i < (size_t)(A[4].a * 48000); ++i) xa[i] = 0;  // an S that only the other take has
+  char s[2200];
+  const double L = dur * 100 / 60;
+  std::snprintf(s, sizeof s, R"({"bpm":100,"tracks":[
+    {"id":"t0","kind":"audio","name":"Drums","color":"#f9a03f","vol":0.7,"pan":0,"fx":[],"clips":[{"id":"k1","name":"Drums","buf":"db3","start":0,"len":%.4f,"off":0,"dur":%.4f}]},
+    {"id":"t1","kind":"audio","name":"Vocal","color":"#3b6fc0","vol":0.7,"pan":0,"fx":[],"clips":[{"id":"a1","name":"Vocal","buf":"db1","start":0,"len":%.4f,"off":0,"dur":%.4f}]},
+    {"id":"t2","kind":"audio","name":"Vocal take 2","color":"#4cc9f0","vol":0.8,"pan":0,"fx":[],"clips":[{"id":"d1","name":"Take 2","buf":"db2","start":0,"len":%.4f,"off":0,"dur":%.4f}]}]})", L, dur, L, dur, L, dur);
+  openTiming(R, s, {{"db1", xa}, {"db2", xb}, {"db3", beat}});
+  using MB = rest::ModeBar;
+  using DB = rest::DoubleBar;
+  MB* M = rest::clipModes();
+  DB* D = rest::doubleBar();
+  song::Song* S = R.S;
+  auto wait = [&] { R.settle(); R.until([&] { return !D->busy(); }); R.settle(.4); };
+  auto steps = [&] { return S->history().undoSteps().size(); };
+  auto drag = [&](float x0, float x1, float y) {
+    const SkRect q = R.A->timeline()->winRect();
+    R.at(PointerEvent::Move, q.left() + x0, q.top() + y);
+    R.at(PointerEvent::Down, q.left() + x0, q.top() + y);
+    if (x0 != x1) for (int i = 1; i <= 4; ++i) R.at(PointerEvent::Move, q.left() + x0 + (x1 - x0) * i / 4, q.top() + y);
+    R.at(PointerEvent::Up, q.left() + x1, q.top() + y);
+    R.settle();
+  };
+  const Value all = S->value();
+  R.run("a1", "Double vocal…");
+  wait();
+  check(M->mode() == MB::Double && D->clipId() == "a1" && !D->hidden() && D->lanes().empty() && D->source() == DB::Worked, "Double vocal opens the tab");
+  R.shot("double_empty");
+  const size_t n0 = steps();
+  R.clickAt(Rig::find(D, "Double it")->winRect().centerX(), D->winRect().centerY());
+  wait();
+  check(S->tracks.size() == 5 && D->lanes().size() == 2 && steps() == n0 + 1 && M->mode() == MB::Double && D->clipId() == "a1", "one click: two doubles, one undo step, the tab stays open");
+  check(!Rig::find(D, "Double it") && S->tracks[2].pan < -.5 && S->tracks[3].pan > .5, "left and right, and the button is gone");
+  R.shot("double_made");
+  if (D->lanes().size() != 2) return;
+  const std::string one = D->lanes()[0].id;
+  std::vector<ui::Slider*> K;
+  std::function<void(ui::View*)> seek = [&](ui::View* v) { if (v->describe() == "Slider" && !v->hidden()) K.push_back(static_cast<ui::Slider*>(v)); for (auto& c : v->children()) seek(c.get()); };
+  seek(D);
+  check(K.size() == 4, "Tight, Level, Width and Soften S");
+  if (K.size() != 4) return;
+  auto pull = [&](ui::Slider* q, float to) {
+    const SkRect r = q->winRect(), b = q->bar();
+    const float y = r.centerY(), x0 = r.left() + b.left() + 2 + (b.width() - 4) * q->value(), x1 = r.left() + b.left() + 2 + (b.width() - 4) * to;
+    R.at(PointerEvent::Move, x0, y);
+    R.at(PointerEvent::Down, x0, y);
+    for (int i = 1; i <= 4; ++i) { R.at(PointerEvent::Move, x0 + (x1 - x0) * i / 4, y); R.frame(); }
+    R.at(PointerEvent::Up, x1, y);
+    wait();
+  };
+  size_t n = steps();
+  pull(K[2], .3f);
+  check(std::fabs(std::fabs(S->tracks[2].pan) - .3) < .06 && S->tracks[2].pan < 0 && S->tracks[3].pan > 0 && steps() == n + 1, "Width: both nearer to the middle, one undo step (" + std::to_string(S->tracks[2].pan) + ")");
+  n = steps();
+  pull(K[1], .5f);
+  check(std::fabs(R.clip(one)->gain - R.clip("a1")->gain + 12) < 1.5 && steps() == n + 1, "Level: " + std::to_string(R.clip(one)->gain) + " dB");
+  n = steps();
+  const std::string buf = R.clip(one)->buf;
+  auto slack = [&] { double d = 0; for (const auto& m : D->lanes()[0].marks) d += std::fabs(m.own - m.lead); return d / (double)D->lanes()[0].marks.size() * 1000; };
+  const double loose = slack();
+  pull(K[0], 1);
+  check(R.clip(one)->buf != buf && steps() == n + 1 && slack() < loose * .7, "Tight: sung anew and closer, one undo step (" + std::to_string(loose) + " to " + std::to_string(slack()) + " ms)");
+  n = steps();
+  pull(K[3], 1);
+  std::string of;
+  song::Song::DoubleSetting ds;
+  check(S->doubleOf(one, of, ds) && ds.soft > 16 && steps() == n + 1, "Soften S");
+  // a line by hand
+  size_t w = 0;
+  { const auto& m = D->lanes()[0].marks; const float mid = R.A->timeline()->frame().width() / 2; for (size_t i = 1; i + 1 < m.size(); ++i) if (std::fabs(D->markX(0, i) - mid) < std::fabs(D->markX(0, w) - mid) && m[i + 1].own - m[i].own > .1 && m[i].own - m[i - 1].own > .1) w = i; }
+  const double at = D->lanes()[0].marks[w].own;
+  const float x0 = D->markX(0, w), y = D->laneRect(0).bottom() - 12;
+  n = steps();
+  drag(x0, x0 + 8, y);
+  check(std::fabs(D->markX(0, w) - x0 - 8) < 1.5f && steps() == n + 1, "a line is dragged: its word goes along, one undo step");
+  drag(D->markX(0, w), D->markX(0, w), y);
+  { const SkRect q = R.A->timeline()->winRect(); R.clickAt(q.left() + D->markX(0, w), q.top() + y, 0, 2); R.settle(); }
+  check(std::fabs(D->lanes()[0].marks[w].own - at) < .002, "a double-click puts it back");
+  const int tr = D->lanes()[0].track;
+  { const SkRect q = R.A->timeline()->winRect(), l = D->laneRect(0); R.clickAt(q.left() + std::max(0.f, l.left()) + 12, q.top() + l.top() + 24); R.settle(); }
+  check(S->tracks[(size_t)tr].mute && D->lanes()[0].mute, "a click on its name: off");
+  R.shot("double_set");
+  M->open(MB::All, "a1");
+  R.settle();
+  M->open(MB::Double, one);
+  R.settle();
+  check(M->mode() == MB::Double && D->clipId() == "a1" && D->lanes().size() == 2, "opened from a double, it shows the lead with its doubles");
+  while (steps() > n0) S->undo();
+  R.A->edited(true);
+  wait();
+  check(fm::equal(S->value(), all) && D->lanes().empty() && Rig::find(D, "Double it"), "Undo takes it all back, the button is there again");
+  // the other takes
+  D->setSource(DB::Takes);
+  wait();
+  check(D->lanes().size() == 1 && D->lanes()[0].id == "d1" && D->lanes()[0].use && !D->lanes()[0].lined && D->state() == "1 take found, not lined up yet", "My other takes: take 2 is found, the drums are not taken for one");
+  R.shot("double_takes");
+  if (D->lanes().size() != 1) return;
+  R.clickAt(Rig::find(D, "Line up")->winRect().centerX(), D->winRect().centerY());
+  wait();
+  check(D->lanes()[0].lined && steps() == n0 + 1 && slack() < 5 && D->unsure() >= 1, "Line up: every word on the lead, " + std::to_string(D->unsure()) + " unsure");
+  check(D->state().find("Check orange") != std::string::npos, "it says so: " + D->state());
+  R.shot("double_lined");
+  { const SkRect q = R.A->timeline()->winRect(); R.at(PointerEvent::Move, q.left() + D->markX(0, 3), q.top() + D->laneRect(0).bottom() - 12); R.settle(); }
+  { const std::string h = D->hint({D->markX(0, 3), D->laneRect(0).bottom() - 12}); check(h.find("Drag a line") == 0 && h.find("orange") != std::string::npos && h.find("Double-click") != std::string::npos, "the bottom line names what a line can do"); }
+  R.shot("double_hint");
+  size_t u = 0;
+  while (u + 1 < D->lanes()[0].marks.size() && !D->lanes()[0].marks[u].unsure) ++u;
+  const int before = D->unsure();
+  drag(D->markX(0, u), D->markX(0, u), D->laneRect(0).bottom() - 12);
+  check(D->unsure() == before - 1, "a click on an orange line: it is right");
+  K.clear();
+  seek(D);
+  if (K.size() == 4) {
+    n = steps();
+    pull(K[3], .5f);
+    check(R.val("d1").get("cd").get("sp").get("rp").get("ess").get("p").get("r").num() > 7 && steps() == n + 1, "Soften S of a take: its clip's De-ess");
+    pull(K[0], .5f);
+    check(std::fabs(S->linedUpOf("d1").tight - .5) < .06, "Tight of a take");
+    check(D->state().find("50 % tight") != std::string::npos || D->unsure(), "half tight is not called lined up: " + D->state());
+  }
+  const int W = R.W, H = R.H;
+  R.W = 1000;
+  R.H = 640;
+  R.surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(R.W, R.H, SkColorSpace::MakeSRGB()));
+  R.app->devicesDock()->setHidden(true);
+  R.settle(.5);
+  R.shot("double_small");
+  R.app->devicesDock()->setHidden(false);
+  const SkRect bar = D->winRect(), room = R.A->timeline()->winRect();
+  check(bar.left() >= room.left() - 1 && bar.right() <= room.right() + 1, "in a small window the bar has room (" + std::to_string(bar.width()) + " of " + std::to_string(room.width()) + ")");
+  R.W = W;
+  R.H = H;
+  R.surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(R.W, R.H, SkColorSpace::MakeSRGB()));
+  R.settle(.3);
+  M->close();
+  R.settle();
+  check(M->mode() == MB::None && D->hidden(), "closed");
 }
