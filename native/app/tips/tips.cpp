@@ -650,7 +650,7 @@ const std::vector<Tip>& all() {
        },
        [](Act& a) {
          auto strip = [](Screen& A) { dev::DevicesDock* D = devicesOf(A); dev::DevicePanel* p = D ? D->chain()->panel("tips-fx") : nullptr; return p ? inWin(p, 14, 130) : A.window()->pointerPos(); };
-         a.wait(0.4).to(strip).down(2).up().wait(1.2).down(2).up().wait(1).down(2).up().wait(0.6);
+         a.wait(0.4).to(strip).down(2).up().wait(1.2).to(strip).down(2).up().wait(1).to(strip).down(2).up().wait(0.6);  // a fold can move the row of devices
        },
        [](Screen& A) { dev::DevicesDock* D = devicesOf(A); dev::DevicePanel* p = D ? D->chain()->panel("tips-fx") : nullptr; return p && p->folded(); }, "view.foldDevice"},
       {"fx.quick", "Tracks", "Add an effect by typing", "Click + Add effect and type a few letters. Enter adds the marked one. A double-click beside the devices opens it too.",
