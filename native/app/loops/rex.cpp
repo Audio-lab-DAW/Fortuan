@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstring>
 
+#if !defined(__EMSCRIPTEN__)  // the library throws, which the web build can't
 #if defined(__clang__)
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Weverything"
@@ -21,6 +22,7 @@
 #elif defined(__GNUC__)
 #pragma GCC diagnostic pop
 #endif
+#endif
 
 namespace fn::loops {
 
@@ -36,6 +38,13 @@ bool isRex(const std::string& b) {
   return false;
 }
 
+#if defined(__EMSCRIPTEN__)
+bool readRex(const std::string&, std::vector<float>&, std::vector<float>&, double&, LoopInfo& info, std::string& err) {
+  info = LoopInfo();
+  err = "REX files open in the app, not in the browser";
+  return false;
+}
+#else
 bool readRex(const std::string& bytes, std::vector<float>& L, std::vector<float>& R, double& sr, LoopInfo& info, std::string& err) {
   info = LoopInfo();
   L.clear();
@@ -99,5 +108,6 @@ bool readRex(const std::string& bytes, std::vector<float>& L, std::vector<float>
   vl_close(f);
   return true;
 }
+#endif
 
 }  // namespace fn::loops

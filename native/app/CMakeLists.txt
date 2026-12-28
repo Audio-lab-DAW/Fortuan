@@ -423,9 +423,8 @@ target_sources(fn_core PRIVATE workshop/workshop.cpp)  # task NGP5: Workshop
 if(NOT EMSCRIPTEN)
   add_executable(fortuan_native_frame_test tests/frame_test.cpp)
   target_link_libraries(fortuan_native_frame_test PRIVATE fn_core)
-  add_executable(fortuan_native_video_frames_test tests/video_frames_test.cpp ${FN_VIDEO})  # real films, made with ffmpeg
-  target_include_directories(fortuan_native_video_frames_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-  target_link_libraries(fortuan_native_video_frames_test PRIVATE fn_skia ${FN_VIDEO_LIBS})
+  add_executable(fortuan_native_video_frames_test tests/video_frames_test.cpp)  # real films, made with ffmpeg
+  target_link_libraries(fortuan_native_video_frames_test PRIVATE fn_core)
   add_executable(fortuan_native_wintab_test tests/wintab_test.cpp)  # task WCN: the window tab on every window
   target_link_libraries(fortuan_native_wintab_test PRIVATE fn_core)
   add_executable(fortuan_native_again_test tests/again_test.cpp)  # a second press closes what the first one opened
