@@ -279,7 +279,7 @@ int main(int argc, char** argv) {
       }
       check(ok, std::string(l.title) + ": its own id, short words, a place for every step");
     }
-    check(lessons::all().size() == 14 && lessons::ordered().size() == 14, "fourteen tutorials, each under a goal");
+    check(lessons::all().size() == 16 && lessons::ordered().size() == 16, "sixteen tutorials, each under a goal");
     clean(lessonSong());
     // ---- the ? menu
     press(centre(A->helpButton()->winRect()));
@@ -497,6 +497,7 @@ int main(int argc, char** argv) {
             settle(.3);
             continue;
           }
+          if (p.r.isEmpty() && A->playing()) { way += " wait"; for (int k = 0; k < 90 && !lessons::stepOk(); ++k) { frame(); hear(); } continue; }
           if (p.r.isEmpty()) { way += " no place"; break; }
           const SkPoint at = p.hold.x() >= 0 ? p.hold : p.act != lessons::Place::Drag ? SkPoint{p.r.left() + std::min(p.r.width() / 2, 60.f), p.r.centerY()} : centre(p.r);
           way += p.first.empty() ? (p.act == lessons::Place::Draw ? " draw" : p.act == lessons::Place::Drag ? " drag" : p.act == lessons::Place::Twice ? " twice" : p.act == lessons::Place::Right ? " right" : p.act == lessons::Place::Sweep ? " sweep" : !p.type.empty() ? " type" : " click") : " (" + p.first + ")";

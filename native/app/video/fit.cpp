@@ -33,12 +33,13 @@ std::vector<FitRow> fitTempos(const FitAsk& q, int most) {
   double last = 1;
   for (const Hit& h : q.hits) last = std::max(last, h.sec);
   const double step = std::clamp(0.005 * q.lo / last, 0.002, 0.05);
-  std::vector<std::pair<double, double>> all;  // fit, bpm
+  auto mark = [&q](double fit, double bpm) { return q.now > 0 ? fit - 0.04 * std::fabs(std::log2(bpm / q.now)) : fit; };
+  std::vector<std::pair<double, double>> all;  // mark, bpm
   const int n = (int)std::floor((q.hi - q.lo) / step + 1e-9);
   all.reserve((size_t)n + 1);
   for (int i = 0; i <= n; ++i) {
     const double t = q.lo + i * step;
-    all.push_back({fitAt(q, t).fit, t});
+    all.push_back({mark(fitAt(q, t).fit, t), t});
   }
   std::stable_sort(all.begin(), all.end(), [](const auto& a, const auto& b) { return a.first > b.first + 1e-12; });
   for (const auto& [f, t] : all) {
@@ -48,11 +49,11 @@ std::vector<FitRow> fitTempos(const FitAsk& q, int most) {
     double v = t;
     for (double u : {1.0, 0.1, 0.01}) {
       const double w = std::round(t / u) * u;
-      if (w >= q.lo && w <= q.hi && fitAt(q, w).fit >= f - 0.002) { v = w; break; }
+      if (w >= q.lo && w <= q.hi && mark(fitAt(q, w).fit, w) >= f - 0.002) { v = w; break; }
     }
     out.push_back(fitAt(q, v));
   }
-  std::stable_sort(out.begin(), out.end(), [](const FitRow& a, const FitRow& b) { return a.fit > b.fit; });
+  std::stable_sort(out.begin(), out.end(), [&mark](const FitRow& a, const FitRow& b) { return mark(a.fit, a.bpm) > mark(b.fit, b.bpm); });
   return out;
 }
 

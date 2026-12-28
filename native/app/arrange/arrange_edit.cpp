@@ -3928,7 +3928,7 @@ ArrangeScreen::Touched ArrangeScreen::touchKnob(const std::string& id, double v,
     return Touched::Written;
   }
   if (phase == 2 && fMixPush) return Touched::Free;
-  if (fSong->sectionRuled(id)) {  // the mix of a section takes it (Song::putMix)
+  if (fSong->sectionRuled(id) || (k.kind == song::Knob::Vol && fSong->pauto.find(id) == fSong->pauto.end() && fSong->roomRuled(id))) {  // the mix of a section takes it (Song::putMix), or it goes down for speech
     if (phase == 3) fMixPush = true;
     else if (phase != 2) holdMix(id, v);
     if (phase == 3) wake();

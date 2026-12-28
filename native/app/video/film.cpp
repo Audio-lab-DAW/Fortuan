@@ -36,6 +36,7 @@ constexpr size_t kAheadBytes = (size_t)96 << 20;         // frames ahead while p
 constexpr int kAheadMost = 16, kAheadStanding = 2;
 constexpr size_t kStripBytes = (size_t)64 << 20;
 constexpr size_t kAskedMost = 200;
+constexpr double kWaveMost = 20 * 60;                    // seconds: its sound is read whole for the wave
 
 struct Pic {
   double at = 0, len = 0;
@@ -98,6 +99,8 @@ struct Film::Impl {
   bool cutsAsked = false, cutsDone = false;
   std::atomic<float> cutsAt{-1};
   std::vector<Cut> cuts;
+  bool waveAsked = false;
+  std::shared_ptr<const std::vector<uint8_t>> wave;
   std::deque<std::function<void(Sound&&)>> soundAsks;
   std::vector<std::pair<std::function<void(Sound&&)>, Sound>> sounds;
 
@@ -235,7 +238,7 @@ void Film::Impl::workLoop() {
       if (state == 0) return false;
       if (state == 2) return !soundAsks.empty();
       strips = askedNext(a);
-      return strips || !soundAsks.empty() || (cutsAsked && !cutsDone) || (rest && small);
+      return strips || !soundAsks.empty() || (waveAsked && !wave) || (cutsAsked && !cutsDone) || (rest && small);
     });
     if (stop) return;
     if (strips) {
@@ -278,6 +281,27 @@ void Film::Impl::workLoop() {
       g.lock();
       if (stop) return;
       sounds.emplace_back(std::move(done), std::move(s));
+      g.unlock();
+      tell();
+      g.lock();
+    } else if (waveAsked && !wave) {
+      g.unlock();
+      auto w = std::make_shared<std::vector<uint8_t>>();
+      Sound s;
+      if (!small) small = openVideo(path, e, &stop);
+      if (small && small->sound(s.L, s.R, s.rate, &stop, s.err) && s.rate > 0) {
+        w->resize((size_t)std::ceil((double)s.L.size() / s.rate * kWave));
+        for (size_t i = 0; i < w->size(); ++i) {
+          float top = 0;
+          for (size_t k = (size_t)((double)i * s.rate / kWave), z = std::min(s.L.size(), (size_t)((double)(i + 1) * s.rate / kWave)); k < z; ++k)
+            top = std::max({top, std::fabs(s.L[k]), k < s.R.size() ? std::fabs(s.R[k]) : 0.f});
+          (*w)[i] = (uint8_t)std::lround(255 * std::min(1.f, top));
+        }
+      }
+      g.lock();
+      if (stop) return;
+      wave = std::move(w);
+      nStrip = true;
       g.unlock();
       tell();
       g.lock();
@@ -416,6 +440,21 @@ sk_sp<SkImage> Film::thumb(double sec, int h) {
     FN_FILM_WORK(i);
   }
   i.cvWork.notify_one();
+  return nullptr;
+}
+
+std::shared_ptr<const std::vector<uint8_t>> Film::wave() {
+  static const auto none = std::make_shared<const std::vector<uint8_t>>();
+  if (fI->state != 1) return nullptr;
+  if (!fI->info.sound || fI->info.dur > kWaveMost) return none;
+  {
+    std::lock_guard<std::mutex> g(fI->m);
+    if (fI->wave) return fI->wave;
+    if (fI->waveAsked) return nullptr;
+    fI->waveAsked = true;
+    FN_FILM_WORK(*fI);
+  }
+  fI->cvWork.notify_one();
   return nullptr;
 }
 

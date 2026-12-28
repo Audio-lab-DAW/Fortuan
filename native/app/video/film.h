@@ -49,6 +49,11 @@ class Film {
   struct Sound { std::vector<float> L, R; double rate = 48000; std::string err; };
   void readSound(std::function<void(Sound&&)> done);
 
+  // how loud its sound is, for a small wave: the peaks of kWave stretches a second, 0..255. null = not read yet (asked for with
+  // the first call, onStrip when it came), empty = it has none, or is too long to be read for that
+  static constexpr int kWave = 100;
+  std::shared_ptr<const std::vector<uint8_t>> wave();
+
   // no view shows it: pictures and strip stop, their decoders and the frames ahead go. Cuts and sound that were asked for go on
   void rest(bool on);
   void pump();

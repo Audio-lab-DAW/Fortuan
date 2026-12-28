@@ -469,6 +469,10 @@ class Song {
   struct AutoArgs { std::vector<std::string> only; std::string held; double heldV = 0; std::map<std::string, double> along; std::vector<std::string>* pids = nullptr; bool live = false; std::vector<std::string>* silent = nullptr; bool sections = true; const PartsAuto* parts = nullptr; };  // sections false: without the sections' mixes; parts: Live is on, what its parts bring lies over the lanes
   std::string autoListJson() const { return autoListJson(AutoArgs()); }
   std::string autoListJson(const AutoArgs& a) const;
+  // the room the music leaves for the film's speech (S.video.room): 0..1 along the beats, 1 = all of it; empty = none
+  std::vector<Pt> speechRoom() const;
+  bool roomRuled(const std::string& pid) const;     // a volume that goes down there
+  static constexpr double kSpeechRoom = -4;         // dB
   double liveGain(int track) const;
   bool audible(int track, bool anySolo) const;  // heard with these Mute / Solo buttons (the scene's law; anySolo: a track is soloed)
   std::vector<char> heard() const;              // audible() of every track
@@ -668,6 +672,14 @@ class Song {
   bool renameVersion(int track, int i, const std::string& name);
   bool deleteVersion(int track, int i);
   static void readVersions(const fm::Value& track, Track& k);
+  // ---- takes of the music for one film (docs/native-ui/video.md): A, B and C, each with its own tempo, sections and clips on
+  // every track that does not stay with the film. What plays lives where it always does; the others wait in S.takes
+  static constexpr int kTakes = 3;
+  int take() const;                                 // the one that plays, 0 = A
+  bool takeUsed(int i) const;                       // it was opened before (or plays)
+  const char* noTakes() const;                      // why they cannot be changed now, null = they can
+  bool useTake(int i);                              // one that is new begins as a copy of what plays
+  bool dropTake(int i);                             // a waiting one is new again
   void readKeptLoops();
   // a range stretched with its clips, notes and automation: split it first, then live from what openRangeStretch kept
   bool openRangeStretch(const RangeSel& r, RangeStretch& s) const;
@@ -1259,6 +1271,8 @@ class Song {
   std::vector<char> heardIn(int track, const std::vector<std::string>& only) const;  // per mix
   std::vector<Pt> sectionSteps(const std::string& pid, const Knob& k) const;
   std::vector<Pt> mutedLane(const std::vector<Pt>& lane, const std::vector<char>& heard) const;
+  // a line that goes through another one: a new dot wherever `gate` has one, and `at(beat, value)` says what each becomes
+  static std::vector<Pt> laneThrough(const std::vector<Pt>& lane, const std::vector<Pt>& gate, const std::function<double(double, double)>& at);
   void sectionList(const AutoArgs& a, const std::vector<std::string>& listed, std::string& out) const;
   static Knob gateKnob(const fm::Value& tracks, const std::string& pid);
   std::string fMixId;

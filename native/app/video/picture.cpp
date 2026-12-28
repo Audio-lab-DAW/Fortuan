@@ -19,7 +19,7 @@
 namespace fn::video {
 using namespace ui;
 namespace {
-constexpr double kAhead = 2;  // seconds the bar needs to cross the picture
+constexpr double kAhead = 2;  // seconds the ring needs to fill
 bool pref(Scorer& s, const char* k) { return s.app().frame().prefs.text(k) != "off"; }
 void setPref(Scorer& s, const char* k, bool on) { s.app().frame().prefs.set(k, frame::Json(std::string(on ? "on" : "off"))); }
 }  // namespace
@@ -29,9 +29,27 @@ Picture::Picture(Scorer& s) : Box(Panel2, 8, true), fS(s) {
   winId = "film";
   View* top = add<View>();
   top->row().alignItems(1).padding(6, 8).height(30).shrink(0);
-  addWinTab(this, top, "Film", [this] { fS.showPicture(false); }, [this] { return own(); })->canFill();
+  WinTab* tab = addWinTab(this, top, "Film", [this] { fS.showPicture(false); }, [this] { return own(); })->canFill();
+  for (int i = 0; i < song::Song::kTakes; ++i) {
+    TabTool t;
+    t.name = std::string(1, (char)('A' + i));
+    t.run = [this, i] { fS.useTake(i); };
+    t.lit = [this, i] { return fS.take() == i; };
+    t.tip = "Take " + t.name + ": Other music and tempo for same film. A new one begins as a copy";
+    Button* b = tab->addTool(t);
+    b->onRightClick = [this, b, i] {
+      ui::MenuItem m;
+      m.label = "Empty Take";
+      const song::Song* S = fS.app().arrangement()->song();
+      m.disabled = !S || i == S->take() || !S->takeUsed(i);
+      m.run = [this, i] { if (song::Song* S = fS.app().arrangement()->song(); S && S->dropTake(i)) fS.app().arrangement()->edited(false); };
+      ui::openMenu(*window(), {m}, {b->winRect().left(), b->winRect().bottom()});
+    };
+    b->menuMark = false;
+    fTakes[i] = b;
+  }
   fScreen = add<Screen>(s);
-  fScreen->bars = pref(s, "video.streamer");
+  fScreen->rings = pref(s, "video.streamer");
   fScreen->flash = pref(s, "video.punch");
   fScreen->words = pref(s, "video.words");
   size((float)std::atof(s.app().frame().prefs.text("video.width").c_str()));
@@ -70,7 +88,7 @@ std::vector<ui::MenuItem> Picture::own() {
     m.run = [this, key, what] { fScreen->*what = !(fScreen->*what); setPref(fS, key, fScreen->*what); fScreen->invalidate(); };
     v.push_back(std::move(m));
   };
-  tick("Bar before Moments", "video.streamer", &Screen::bars);
+  tick("Ring before Moments", "video.streamer", &Screen::rings);
   tick("Flash on Musts", "video.punch", &Screen::flash);
   tick("Next Moment in Words", "video.words", &Screen::words);
   v.push_back({"-", nullptr});
@@ -84,7 +102,7 @@ std::vector<ui::MenuItem> Picture::own() {
 }
 void Picture::playhead() { fScreen->playhead(); }
 void Picture::frameCame() { playhead(); }
-void Picture::refresh() { fScreen->invalidate(); fScreen->playhead(); }
+void Picture::refresh() { invalidate(); fScreen->invalidate(); fScreen->playhead(); }
 
 // ============================================================================================ the picture
 
@@ -102,12 +120,12 @@ const Moment* Screen::coming(double* in) const {
     if (m.s >= t - 1e-4) { if (in) *in = m.s - t; return &m; }
   return nullptr;
 }
-float Screen::streamer() const {
-  if (!bars || fS.now() < 0) return -1;
-  for (const Moment& m : fS.sc.moments) {  // a cut is seen by itself: only one that must land has a bar
+float Screen::ring(const Moment** of) const {
+  if (!rings || fS.now() < 0) return -1;
+  for (const Moment& m : fS.sc.moments) {  // a cut is seen by itself: only one that must land has a ring
     if (m.kind == Kind::Cut && !m.must) continue;
     const double in = m.s - fS.now();
-    if (in >= 0 && in < kAhead) return float(1 - in / kAhead);
+    if (in >= 0 && in < kAhead) { if (of) *of = &m; return float(1 - in / kAhead); }
   }
   return -1;
 }
@@ -174,13 +192,20 @@ void Screen::paint(SkCanvas* c, const Ctx& x) {
 void Screen::paintOverlay(SkCanvas* c, const Ctx& x) {
   if (!fS.sc.on) return;
   const SkRect r = room();
-  if (const float at = streamer(); at >= 0) {
-    const Moment* m = nullptr;
-    for (const Moment& q : fS.sc.moments) if (q.s >= fS.now() && (q.kind != Kind::Cut || q.must)) { m = &q; break; }
-    if (m) {
-      const float w = (m->must ? 6.f : 3.f) * std::max(1.f, r.width() / 640);
-      c->drawRect(SkRect::MakeXYWH(LinePos::snap(this, r.left() + at * (r.width() - w)), r.top(), w, r.height()), fillP(withAlpha(kindCol(x.th.screen ? *x.th.screen : x.th, m->kind), m->must ? 0.85f : 0.55f)));
-    }
+  const Moment* m = nullptr;
+  if (const float at = ring(&m); at >= 0 && m && r.width() > 120) {
+    const float d = std::clamp(r.width() / 9, 44.f, 72.f), k = d / 44;
+    const SkPoint o{r.right() - 10 * k - d / 2, r.top() + 10 * k + d / 2};
+    const SkRect e = SkRect::MakeLTRB(o.x() - 19 * k, o.y() - 19 * k, o.x() + 19 * k, o.y() + 19 * k);
+    const SkColor col = kindCol(x.th.screen ? *x.th.screen : x.th, m->kind);
+    c->drawCircle(o, d / 2, fillP(withAlpha(SK_ColorBLACK, 0.6f)));
+    SkPaint p = lineP(withAlpha(SK_ColorWHITE, 0.2f), 2.5f * k);
+    p.setAntiAlias(true);
+    c->drawCircle(o, 19 * k, p);
+    p.setColor(col);
+    p.setStrokeWidth((m->must ? 4.f : 2.5f) * k);
+    c->drawArc(e, -90, 360 * std::round(at * 120) / 120, false, p);
+    drawIcon(c, m->kind, SkRect::MakeXYWH(o.x() - 9 * k, o.y() - 9 * k, 18 * k, 18 * k), col);
   }
   if (punch()) c->drawCircle(r.centerX(), r.centerY(), r.height() / 12, fillP(withAlpha(SK_ColorWHITE, 0.92f)));
 }

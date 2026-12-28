@@ -589,10 +589,14 @@ std::vector<Pt> Song::mutedLane(const std::vector<Pt>& L, const std::vector<char
   const MixPlan& P = mixPlan();
   if (L.empty() || std::count(heard.begin(), heard.end(), 1) == (long)heard.size()) return L;
   const std::vector<Pt> gate = stepsOf(P, std::vector<double>(heard.begin(), heard.end()), true);
+  return laneThrough(L, gate, [&](double b, double y) { return y * ptsAt(gate, b, 1); });
+}
+
+std::vector<Pt> Song::laneThrough(const std::vector<Pt>& L, const std::vector<Pt>& gate, const std::function<double(double, double)>& at) {
   std::set<double> bs;
   for (const Pt& p : gate) bs.insert(p.b);
   std::vector<Pt> out;
-  auto dot = [&](double b, double y) { Pt p; p.b = b; p.v = y * ptsAt(gate, b, 1); out.push_back(p); };
+  auto dot = [&](double b, double y) { Pt p; p.b = b; p.v = at(b, y); out.push_back(p); };
   for (size_t i = 0; i + 1 < L.size(); ++i) {  // a bend a step falls into is laid out in straight pieces
     const bool cut = std::any_of(gate.begin(), gate.end(), [&](const Pt& p) { return p.b > L[i].b && p.b < L[i + 1].b; });
     if (!cut || L[i].c == 0) continue;

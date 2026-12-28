@@ -270,6 +270,8 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Tutorial: Sidechain kick and bass |  | `lm.sidechain` |
 | Tutorial: A build with a filter sweep |  | `lm.filterBuild` |
 | Tutorial: Mixing a drop |  | `lm.mixDrop` |
+| Tutorial: Music to a film |  | `lm.musicToFilm` |
+| Tutorial: Speech, takes and export |  | `lm.finishFilm` |
 | Send feedback… |  | `help.feedback` |
 | Report a problem… |  | `help.report` |
 | Report an assistant answer… |  | `assistant.report` |
@@ -815,6 +817,12 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Add film's sound |  | `video.sound` |
 | Put mix into film… |  | `video.export` |
 | Cue sheet… |  | `video.cueSheet` |
+| Add practice film |  | `video.practice` |
+| Room for speech |  | `video.room` |
+| Copy notes for editor |  | `video.notes` |
+| Music for film: Take A |  | `video.takeA` |
+| Music for film: Take B |  | `video.takeB` |
+| Music for film: Take C |  | `video.takeC` |
 | New cut of film… |  | `video.newCut` |
 | Selected track stays with film |  | `video.lockTrack` |
 
@@ -922,4 +930,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-833 commands.
+841 commands.
