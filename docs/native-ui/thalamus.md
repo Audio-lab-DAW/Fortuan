@@ -198,7 +198,9 @@ Devices panel (the whole track; for the Master its effects), and into the hint l
 - **What changes at once has no step** (`mix/seam.h`, alengine 1.98): a moved device, a plug-in switched, another instrument, a track, group or
   send that comes or goes, a clip moved, cut or taken away under the playhead. `stSeams` (`parts/scene.inc`) arms it where an edit changed
   something: in front of a track's devices, behind them, and the same two places on the Master. The new sound is there from the first frame;
-  what the old one stood higher fades over 10 ms, the bend over 64 frames. Where the two meet by themselves nothing is added.
+  what the old one stood higher fades over 10 ms, the bend over 64 frames. Where the two meet by themselves
+  nothing is added: neither a step nor a kink sharper than the eight frames on each side (`seamMeets`). Clips are compared exactly (`clipsStep`).
+  An edit right after another one takes along what the first still fades.
   With the song stopped the same holds while a key or the input sounds, for the tracks that are rendered then (alengine 1.99).
 - **The safety limiter** (`mix/np_listen.h`, on by default, only what you hear, never an export) turns both sides down together within 0.5 ms,
   holds for 15 ms, comes back in about 0.2 s, and bends only the last 4.5 % under the ceiling. No look-ahead: it was tried (1 ms) and was

@@ -872,23 +872,33 @@ struct BusGraph {
     static bool edgeStep(const BusNode& o, const std::vector<AClip>& was, bool lost, long end, const BusNode& n, long to, int join, float& dl, float& dr) {
         float a[2] = {}, b[2] = {}; if (!lost) clipsAt(o, was, end - 1, a[0], a[1], join, true); clipsAt(n, n.aclips, to - 1, b[0], b[1], join, true);
         dl = a[0] - b[0]; dr = a[1] - b[1]; if (dl == 0 && dr == 0) return false; if (lost) return true;
-        float x[4][2]; const long at[4] = {end - 2, end - 1, to, to + 1}; for (int i = 0; i < 4; i++) clipsAt(i < 2 ? o : n, i < 2 ? was : n.aclips, at[i], x[i][0], x[i][1], join, false);
-        auto meets = [&](int c) { return std::fabs(x[2][c] - x[1][c]) <= 2 * std::max(std::fabs(x[1][c] - x[0][c]), std::fabs(x[3][c] - x[2][c])) + 1e-6f; };
-        return !(meets(0) && meets(1));
+        return !clipsGoOn(o, was, end, n, to, join);
+    }
+    static bool clipsGoOn(const BusNode& o, const std::vector<AClip>& was, long end, const BusNode& n, long to, int join) {   // the two meet by themselves
+        float a[2][SEAM_N], b[2][SEAM_N];
+        for (int i = 0; i < SEAM_N; i++) { clipsAt(o, was, end - SEAM_N + i, a[0][i], a[1][i], join, false); clipsAt(n, n.aclips, to + i, b[0][i], b[1][i], join, false); }
+        return seamMeets(a[0], b[0]) && seamMeets(a[1], b[1]);
     }
     // clips that were moved, cut or taken away at frame P of the song, under the playhead: no step there. lost: nothing played before
     static void clipsMeet(const BusNode& o, const std::vector<AClip>& was, bool lost, BusNode& n, long P, double sr) {
         if (n.cutN >= 0) return;   // a part's seam in the same quantum looks after it
-        float d[2], b[2] = {};
-        if (edgeStep(o, was, lost, P, n, P, 0, d[0], d[1])) {
+        float d[2], b[2];
+        if (clipsStep(o, was, lost, n, P, 0, d, b)) {
             if (n.inst) { n.dcL = d[0]; n.dcR = d[1]; n.dcK = BusNode::CUT_SOFT; n.dcAt = 0; }   // they join behind the instrument (clipsJoin)
-            else {
-                float x[2][2] = {}, y[2][2]; for (int i = 0; i < 2; i++) { if (!lost) clipsAt(o, was, P - 2 + i, x[i][0], x[i][1], 0, true); clipsAt(n, n.aclips, P - 2 + i, y[i][0], y[i][1], 0, true); }
-                for (int c = 0; c < 2; c++) b[c] = (x[1][c] - x[0][c]) - (y[1][c] - y[0][c]);
-                n.srcSeam.begin(d, b, sr);
-            }
+            else n.srcSeam.begin(d, b, sr);
         }
-        for (int j = 0; j < 2; j++) if (edgeStep(o, was, lost, P, n, P, j + 1, d[0], d[1])) { BusNode::Joined& q = n.joined[j]; q.dcL = d[0]; q.dcR = d[1]; q.dcK = BusNode::CUT_SOFT; }
+        for (int j = 0; j < 2; j++) if (clipsStep(o, was, lost, n, P, j + 1, d, b)) { BusNode::Joined& q = n.joined[j]; q.dcL = d[0]; q.dcR = d[1]; q.dcK = BusNode::CUT_SOFT; }
+    }
+    // how far the old clips lie above the new ones in the frame before P, and how much more they rise there. Both are known, so an edit
+    // that leaves them as they are is told from one that changes them exactly
+    static bool clipsStep(const BusNode& o, const std::vector<AClip>& was, bool lost, const BusNode& n, long P, int join, float* d, float* b) {
+        float x[2][2] = {}, y[2][2]; bool same = true, silent = true;
+        for (int i = 0; i < 2; i++) { if (!lost) clipsAt(o, was, P - 2 + i, x[i][0], x[i][1], join, true); clipsAt(n, n.aclips, P - 2 + i, y[i][0], y[i][1], join, true); }
+        for (int i = 0; i < 2; i++) for (int c = 0; c < 2; c++) { same &= x[i][c] == y[i][c]; silent &= y[i][c] == 0; }
+        if (same || (silent && !lost && clipsGoOn(o, was, P, n, P, join))) return false;
+        if (!lost) for (int i = 0; i < 2; i++) clipsAt(o, was, P - 2 + i, x[i][0], x[i][1], join, false);   // what was heard last, also of a clip that ends right here
+        for (int c = 0; c < 2; c++) { d[c] = x[1][c] - y[1][c]; b[c] = d[c] - (x[0][c] - y[0][c]); }
+        return true;
     }
     // old: the place the track came to (PART_LOST: nowhere), n: the seam's frame in this quantum, to: its place from there on.
     // chase: notes that began before `to` and still sound there start now
