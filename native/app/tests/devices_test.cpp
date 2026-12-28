@@ -1148,6 +1148,7 @@ static void plateSheet(const std::string& out) {
     int shot = 0;
     double slowest = 0;
     std::vector<int> lit;
+    std::vector<std::vector<uint32_t>> frames;
     for (int i = 0; i < 100; ++i) {
       h.now = i / 30.;
       const float in = i < 3 ? .8f : 0;
@@ -1157,12 +1158,11 @@ static void plateSheet(const std::string& out) {
       const auto t0 = std::chrono::steady_clock::now();
       pic.move(one->getCanvas(), SkSize::Make(W, 202), a, PicUi{});
       slowest = std::max(slowest, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
-      if (i == 2 || i == 8 || i == 25 || i == 90) {
+      if (i == 2 || i == 8 || i == 25 || i == 90 || i == 99) {
         SkPixmap pm;
         one->peekPixels(&pm);
-        int n = 0;
-        for (int k = 0; k < W * 202; ++k) n += pm.addr32()[k] != 0;
-        lit.push_back(n);
+        frames.emplace_back(pm.addr32(), pm.addr32() + W * 202);
+        if (i == 99) continue;
         c->save();
         c->translate((float)(W * shot++), 0);
         pic.paint(c, SkSize::Make(W, 202), a, PicUi{});
@@ -1170,7 +1170,12 @@ static void plateSheet(const std::string& out) {
         c->restore();
       }
     }
-    check(lit[0] > 50 && lit[1] > 50 && lit[2] > 50 && lit[3] == 0, "plate: a hit runs down the sheet and ends (" + std::to_string(lit[0]) + ", " + std::to_string(lit[1]) + ", " + std::to_string(lit[2]) + ", " + std::to_string(lit[3]) + " points)");
+    for (int k = 0; k < 4; ++k) {  // against the sheet long after it: the wave of the settings, still
+      int n = 0;
+      for (size_t q = 0; q < frames[4].size(); ++q) n += frames[(size_t)k][q] != frames[4][q];
+      lit.push_back(n);
+    }
+    check(lit[0] > 50 && lit[1] > 50 && lit[2] > 50 && lit[3] == 0, "plate: a hit moves the sheet, then it is still again (" + std::to_string(lit[0]) + ", " + std::to_string(lit[1]) + ", " + std::to_string(lit[2]) + ", " + std::to_string(lit[3]) + " points)");
     std::printf("     plate: slowest live frame %.2f ms\n", slowest);
     SkPixmap pm;
     live->peekPixels(&pm);

@@ -1,7 +1,9 @@
 // Fortuan Native: the plate reverb's picture (Hall with Type Plate; Ilja, 28 Dec 2026: "each function should have its own shape
 // on the visual part ... you can understand how the sound would sound just by looking at it"). It is the sheet itself, seen from
 // the front, with the wave one hit makes in it: left to right is time, front to back low to high notes, the height is how loud.
-// Nothing swings for show: every line stands where the engine's own numbers (engine/core/dev_hall.h) put it.
+// Nothing swings for show: every point stands where the engine's own numbers (engine/core/dev_hall.h) put it, and it moves only
+// with the sound. The surface is lit (height field, light from the slope); a real plate's highs run ahead of its lows, which is
+// left out because this reverb does not do it.
 //   Decay       how far the wave runs along the sheet        Pre-delay   the still part before it starts
 //   Damping     the back (highs) goes flat sooner            Low cut     the front (lows) lies flat
 //   Size        how far apart the crests stand               Diffusion   sharp single crests, or one that swells together
@@ -14,6 +16,7 @@
 
 #include "devices/inst_pics_kit.h"
 #include "devices/live_kit.h"
+#include "include/core/SkVertices.h"
 
 namespace fn::dev {
 using namespace pic;
@@ -70,31 +73,134 @@ struct Sheet {
   double sag(double t, double v) const { return pressed(t) * 17 * (.55 + .45 * std::sin(3.1416 * v)); }
   // ---- its crests
   double gap() const { return 15 * size; }  // points from crest to crest on the front edge
-  double bend(double v) const {
+  double bend(double v, double phase = 0) const {
     const double turns = .5 + 2.5 * std::log(rate / .05) / std::log(60.);
-    return mod * 16 * std::sin(6.2832 * turns * v);
+    return mod * 16 * std::sin(6.2832 * turns * v + phase);
   }
-  double turn(double uu, double v) const { return ((uu - u(pre)) * (R - L) - bend(v)) / gap(); }
-  double crest(double uu, double v) const {
-    const double k = (dif - .6) / .4, c = .5 + .5 * std::cos(6.2832 * turn(uu, v)), rest = .04 + .5 * k;
+  double turn(double uu, double by) const { return ((uu - u(pre)) * (R - L) - by) / gap(); }
+  double crest(double uu, double by) const {
+    const double k = (dif - .6) / .4, c = .5 + .5 * std::cos(6.2832 * turn(uu, by)), rest = .04 + .5 * k;
     return rest + (1 - rest) * std::pow(c, 5 - 4 * k);
   }
-  double tooth(double uu, double v) const { return std::pow(.5 + .5 * std::cos(6.2832 * (2 * turn(uu, v) + .5)), 6); }
+  double tooth(double uu, double by) const { const double c = .5 + .5 * std::cos(6.2832 * (2 * turn(uu, by) + .5)); return c * c * c * c * c * c; }
 };
 
+constexpr int kDeep = 2 * kRows;  // the surface's rows of points, back to front; every other one carries a line
 double rowDepth(int i) { return (i + .5) / kRows; }
+
+// what moves the sheet while sound passes. All of it is the sound: nothing here swings by itself
+struct Flow {
+  const Past* past = nullptr;  // null: the picture at rest, the wave one hit would make
+  double now = 0;
+  double rest = 1;    // how much of that wave is there: it steps aside while a real one runs
+  double held = 0;    // Freeze: how loud the held sound is
+  double sway = 0;    // points the free end swings: how loud the reverb is
+  double press = 1;   // how hard Duck presses now
+};
+
+// The sheet as a lit surface: the height of every point, its light from the slope beside it, the back first so that what stands
+// in front hides what is behind. One strip of triangles and at most one line and one row of teeth per row.
+void surface(SkCanvas* c, const Sheet& S, SkColor col, const Flow& F) {
+  const int n = std::max(24, (int)((S.R - S.L) / 2.2f)), W = n + 1;
+  static std::vector<SkPoint> at, strip;
+  static std::vector<float> high, bite, tall;  // where a point is, its share of teeth, the wave alone
+  static std::vector<SkColor> ink, inks;
+  static std::vector<double> secs, lit;
+  at.resize((size_t)(W * (kDeep + 1))); high.assign(at.size(), 0); bite.assign(at.size(), 0); tall.assign(at.size(), 0); ink.resize(at.size());
+  secs.resize((size_t)W); lit.resize((size_t)W);
+  for (int k = 0; k <= n; ++k) {
+    secs[(size_t)k] = S.secs((double)k / n);
+    lit[(size_t)k] = !F.past ? 0 : S.frozen ? F.held : 1 + F.past->db(secs[(size_t)k]) / 60;
+  }
+  const double beat = 6.2832 * S.rate * F.now;
+  const SkColor ground = wellGround(0xff07080c), dark = ui::mix(col, ground, .06f);
+  const float most = (float)std::max(1., S.top(0));
+  for (int j = 0; j <= kDeep; ++j) {
+    const double v = 1 - (double)j / kDeep, f = S.hz(v), full = S.top(v) * S.keeps(f), loss = S.loss(f) / 60;
+    const float x0 = S.at(0, v), x1 = S.at(1, v), y0 = S.ground(v);
+    // Mod rate at its true speed: the bend runs through the crests as often a second as it says
+    const double swing = F.past ? S.bend(v, beat) : S.bend(v);
+    for (int k = 0; k <= n; ++k) {
+      const double u = (double)k / n, t = secs[(size_t)k], after = t - S.pre;
+      double h = 0, q = 0;
+      if (after >= 0) {
+        const double fall = std::max(0., 1 - loss * after), down = 1 - S.pressed(t) * F.press;
+        if (F.rest > 0) { h = F.rest * full * fall * down * S.crest(u, S.bend(v)); q = F.rest * S.teeth(t, v) * S.tooth(u, S.bend(v)); }
+        if (F.past) {
+          const double x = clampd(lit[(size_t)k] - loss * after, 0, 1), run = swing + F.now * 1.1 * S.gap();  // the crests run on
+          if (x > .01) h += full * std::pow(x, 1.5) * down * S.crest(u, run);
+          if (S.shim > 0 && lit[(size_t)k] > .01) q += S.teeth(t, v) * std::pow(clampd(lit[(size_t)k], 0, 1), 1.5) * S.tooth(u, run);
+        }
+      }
+      const size_t i = (size_t)(j * W + k);
+      const double lie = F.press * S.sag(t, v) + (F.sway > 0 ? F.sway * u * std::sin(6.2832 * (.9 * u + .25 * v - .5 * F.now)) : 0);
+      high[i] = (float)(h + q - lie);
+      bite[i] = (float)q;
+      tall[i] = (float)(h + q);
+      at[i] = {x0 + (x1 - x0) * (float)u, y0 - high[i]};
+    }
+  }
+  // the light comes from the upper left, from behind the shoulder
+  const float dx = (S.R - S.L) / n, dy = 5;  // a row stands further away than it looks: the sheet is seen at a slant
+  for (int j = 0; j <= kDeep; ++j)
+    for (int k = 0; k <= n; ++k) {
+      const size_t i = (size_t)(j * W + k);
+      const float sx = (high[i + (k < n ? 1 : 0)] - high[i - (k > 0 ? 1 : 0)]) / (dx * (k > 0 && k < n ? 2 : 1));
+      const float sy = (high[i + (size_t)(j < kDeep ? W : 0)] - high[i - (size_t)(j > 0 ? W : 0)]) / (dy * (j > 0 && j < kDeep ? 2 : 1));
+      const float len = std::sqrt(1 + sx * sx + sy * sy), light = (.62f + .62f * sx - .3f * sy) / (len * 1.1f);
+      const float up = (float)clampd(tall[i] / most, 0, 1), lum = (float)clampd(.05 + .47 * up + .55 * (light - .56), .03, .92);
+      SkColor k0 = ui::mix(col, dark, lum);
+      if (light > .74f) k0 = ui::mix(SK_ColorWHITE, k0, std::min(.55f, (light - .74f) * 2.6f));  // the edge that shines
+      if (bite[i] > .5f) k0 = ui::mix(kTeeth, k0, std::min(.85f, bite[i] / 10));
+      ink[i] = k0;
+    }
+  strip.resize((size_t)(2 * W)); inks.resize((size_t)(2 * W));
+  for (int j = 0; j <= kDeep; ++j) {
+    if (j) {
+      for (int k = 0; k <= n; ++k) {
+        const size_t a = (size_t)((j - 1) * W + k), b = (size_t)(j * W + k);
+        strip[(size_t)(2 * k)] = at[a]; strip[(size_t)(2 * k + 1)] = at[b];
+        inks[(size_t)(2 * k)] = ink[a]; inks[(size_t)(2 * k + 1)] = ink[b];
+      }
+      c->drawVertices(SkVertices::MakeCopy(SkVertices::kTriangleStrip_VertexMode, 2 * W, strip.data(), nullptr, inks.data()), SkBlendMode::kDst, SkPaint());
+    }
+    const bool edge = j == 0 || j == kDeep;
+    if (!edge && !(j & 1)) continue;
+    SkPathBuilder flat, wave, teeth;
+    int pen = -1;
+    for (int k = 0; k <= n; ++k) {
+      const size_t i = (size_t)(j * W + k);
+      const int with = edge ? 0 : bite[i] > 2 ? 2 : tall[i] > .8f ? 1 : 0;
+      SkPathBuilder& b = with == 2 ? teeth : with == 1 ? wave : flat;
+      if (with != pen) b.moveTo(at[k ? i - 1 : i]);
+      b.lineTo(at[i]);
+      pen = with;
+    }
+    c->drawPath(flat.detach(), stroke(white(edge ? (S.frozen ? .5f : .3f) : .07f), j == kDeep ? 2.f : 1.f));  // the front edge is thicker: it is a sheet
+    if (!edge) c->drawPath(wave.detach(), stroke(ui::mix(SK_ColorWHITE, col, F.past ? .45f : .12f), 1.1f));
+    if (S.shim > 0) c->drawPath(teeth.detach(), stroke(kTeeth, 1.2f));
+  }
+}
+
+// where each pitch has died away: it stays to be seen while the sheet moves
+void reach(SkCanvas* c, const Sheet& S, SkColor col) {
+  if (S.frozen) return;
+  SkPathBuilder b;
+  bool on = false;
+  for (int j = 0; j <= kDeep; ++j) {
+    const double v = 1 - (double)j / kDeep, t = S.pre + 60 / S.loss(S.hz(v));
+    const SkPoint p{S.at(S.u(t), v), S.ground(v)};
+    if (on) b.lineTo(p); else b.moveTo(p);
+    on = true;
+  }
+  c->drawPath(b.detach(), stroke(withAlpha(col, .55f), 1, true, 2, 3));
+}
 
 void sheetPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   const Sheet S(a.d, a.s, z);
-  const SkColor col = a.col, ground = wellGround(0xff07080c);
+  const SkColor col = a.col;
   text(c, a, "Plate", S.L - 4, 13, col, 9.5f, 0, true);
   text(c, a, S.frozen ? std::string("held") : msText(S.decay) + " \xC2\xB7 after " + msText(S.pre), S.L + 28, 13, white(.5f), 9);
-  // the sheet
-  SkPathBuilder rim;
-  rim.moveTo(S.at(0, 0), S.yF).lineTo(S.at(0, 1), S.yB).lineTo(S.at(1, 1), S.yB).lineTo(S.at(1, 0), S.yF).close();
-  c->drawPath(rim.snapshot(), fill(withAlpha(col, .07f)));
-  c->drawPath(rim.detach(), stroke(white(S.frozen ? .5f : .22f), 1));
-  c->drawRect(SkRect::MakeLTRB(S.at(0, 0), S.yF, S.at(1, 0), S.yF + 3), fill(white(S.frozen ? .5f : .22f)));  // its edge: it is thin
   for (double t : {.1, 1., 10.}) {
     const float x = S.at(S.u(t), 0);
     c->drawLine(x, S.yF + 3, x, S.yF + 6, stroke(white(.3f), 1));
@@ -103,32 +209,7 @@ void sheetPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   // the sound itself: a post at the back, as high as Mix leaves it
   const float px = S.at(0, 1), ph = 34 * (float)(std::sqrt(1 - S.mix) * std::min(1.1, S.out));
   if (ph > 1) c->drawRRect(cornered(SkRect::MakeLTRB(px - 2, S.yB - ph, px + 2, S.yB), 2), fill(white(a.under ? .25f : .85f)));
-  // the wave, from the back to the front: what stands in front hides what is behind it
-  for (int i = kRows - 1; i >= 0; --i) {
-    const double v = rowDepth(i);
-    const float y0 = S.ground(v), x0 = S.at(0, v), x1 = S.at(1, v);
-    const int n = (int)((x1 - x0) / 1.5f);
-    SkPathBuilder line, wave, teeth;
-    bool on = false, bites = false;
-    for (int k = 0; k <= n; ++k) {
-      const double u = (double)k / n, t = S.secs(u), h = S.high(t, v);
-      const float x = x0 + (x1 - x0) * (float)u, base = y0 + (float)S.sag(t, v), y = base - (float)(h * S.crest(u, v));
-      if (k) line.lineTo(x, y); else line.moveTo(x, y);
-      if (h > .7) { if (on) wave.lineTo(x, y); else wave.moveTo(x, y); }
-      on = h > .7;
-      const double q = S.teeth(t, v) * S.tooth(u, v);
-      if (q > .7) { if (bites) teeth.lineTo(x, y - (float)q); else teeth.moveTo(x, y); teeth.lineTo(x, y - (float)q); }
-      else if (bites) teeth.lineTo(x, y);
-      bites = q > .7;
-    }
-    SkPathBuilder body(line.snapshot());
-    const float under = y0 + (S.yF - S.yB) / kRows + 1 + (float)(S.duck * 17);
-    body.lineTo(x1, std::min(under, S.yF)).lineTo(x0, std::min(under, S.yF)).close();
-    c->drawPath(body.detach(), fill(ui::mix(col, ground, .08f)));
-    c->drawPath(line.detach(), stroke(white(.13f), 1));
-    c->drawPath(wave.detach(), stroke(withAlpha(col, 1 - .35f * (float)v), 1.4f));
-    if (S.shim > 0) c->drawPath(teeth.detach(), stroke(kTeeth, 1.2f));
-  }
+  if (!a.under) { surface(c, S, col, Flow{}); reach(c, S, col); }
   // which side is which
   text(c, a, "Low", S.at(0, 0) - 10, S.yF + 14, kTone, 8);
   if (!S.frozen) text(c, a, "High", S.at(1, 1) + 1, S.yB - 4, kTone, 8, 2);
@@ -139,34 +220,32 @@ void sheetPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   if (w > 12) { text(c, a, "L", m - w - 7, S.foot + 3, white(.5f), 8, 2); text(c, a, "R", m + w + 9, S.foot + 3, white(.5f), 8); }
 }
 
-// while it sounds: every hit runs down the sheet as loud as it was, in every pitch as long as that pitch lasts. With Freeze no
-// moment is left to tell, so the wave stands as high as the held sound is loud
+// While it sounds the sheet itself moves: every hit runs down it as loud as it was, in every pitch as long as that pitch lasts,
+// the free end swings as far as the reverb is loud, Duck presses as hard as it does now. When the sound has gone the wave of
+// the settings is back. With Freeze no moment is left to tell, so the wave stands as high as the held sound is loud
 void sheetMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   const Sheet S(a.d, a.s, z);
-  const Past& p = past(a, S.pre + S.decay + .1);
-  const double held = clampd(1 + dbOf(a.heard->rep(0)) / 60, 0, 1);
+  const Past& p = past(a, std::max(1.5, S.pre + S.decay + .1));
+  const double wet = clampd(1 + dbOf(a.heard->rep(0)) / 60, 0, 1);
+  double loud = S.frozen ? wet : 0, hit = 0;  // the highest wave on the sheet now; how hard the hits of the last second still press
+  const double slow = S.loss(200) / 60;
+  for (const auto& q : p.v) {
+    const double ago = p.now - q.t, was = 1 + q.db / 60;
+    if (!S.frozen) loud = std::max(loud, was - slow * std::max(0., ago - S.pre));
+    if (ago < 1.5) hit = std::max(hit, std::pow(10., q.db / 20) * std::exp(-ago / .3));
+  }
+  const std::vector<double>& soft = falling(a, {{1 - clampd(loud / .25, 0, 1), 5}, {wet, .8}});
+  Flow F;
+  F.past = &p;
+  F.now = a.heard->now;
+  F.rest = soft[0];
+  F.held = wet;
+  F.sway = 7 * soft[1] * soft[1] * (1 - soft[0]);
+  F.press = std::max(soft[0], std::min(1., hit * 3));
   const float px = S.at(0, 1), ph = 34 * (float)(std::sqrt(1 - S.mix) * std::min(1.1, S.out) * clampd(1 + p.db(0) / 60, 0, 1));
   if (ph > 1) c->drawRect(SkRect::MakeLTRB(px - 2, S.yB - ph, px + 2, S.yB), fill(white(.9f)));
-  for (int i = kRows - 1; i >= 0; --i) {
-    const double v = rowDepth(i), f = S.hz(v), most = S.top(v) * S.keeps(f), loss = S.loss(f) / 60;
-    if (most < .7) continue;
-    const float y0 = S.ground(v), x0 = S.at(0, v), x1 = S.at(1, v);
-    const int n = (int)((x1 - x0) / 2.5f);
-    SkPathBuilder b;
-    bool on = false;
-    for (int k = (int)(S.u(S.pre) * n); k <= n; ++k) {
-      const double u = (double)k / n, t = S.secs(u);
-      const double now = S.frozen ? held : 1 + p.db(t) / 60 - loss * std::max(0., t - S.pre);
-      if (!S.frozen && 1 - loss * (t - S.pre) <= 0) break;  // nothing of this pitch lasts longer
-      const double h = most * clampd(now, 0, 1) * (1 - S.pressed(t));
-      if (h > .7) {
-        const float x = x0 + (x1 - x0) * (float)u, y = y0 + (float)(S.sag(t, v) - h * S.crest(u, v));
-        if (on) b.lineTo(x, y); else b.moveTo(x, y);
-      }
-      on = h > .7;
-    }
-    c->drawPath(b.detach(), stroke(white(.85f - .35f * (float)v), 1.4f));
-  }
+  surface(c, S, a.col, F);
+  reach(c, S, a.col);
 }
 
 void sheetHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
