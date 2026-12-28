@@ -552,9 +552,9 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Add a Rosetta track (two sounds in one note that melt into each other) |  | `inst.meldo.add` |
 | Add an Electrum track (melts any two instruments into one) |  | `inst.etrum.add` |
 | Add a Carousel track (a turning drum that plucks and bows a ring of strings, bells or wood) |  | `inst.carou.add` |
-| Add a Throat track (a voice built from a real throat) |  | `inst.thrt.add` |
+| Add a Vocal track (a voice built from a real throat) |  | `inst.thrt.add` |
 | Add a Canvas track (paint sound) |  | `inst.canvs.add` |
-| Add Throat to selected track |  | `fx.thrt.add` |
+| Add Talk Box to selected track |  | `fx.thrt.add` |
 | Add Black Hole to selected track |  | `fx.blackHole.add` |
 | Add Filament to selected track |  | `fx.fila.add` |
 | Add Lattice to selected track |  | `fx.latt.add` |

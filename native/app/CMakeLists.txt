@@ -75,6 +75,7 @@ endforeach()
 list(APPEND _embed "notes/update-notes.txt" "${CMAKE_CURRENT_SOURCE_DIR}/res/update-notes.txt")  # task NGP: What is new
 list(APPEND _embed "feedback/questions.json" "${CMAKE_CURRENT_SOURCE_DIR}/../../feedback/public/questions.json")  # the feedback page's topics and statements
 list(APPEND _embed "plugins/plug_catalog.txt" "${CMAKE_CURRENT_SOURCE_DIR}/plugins/plug_catalog.txt")  # well-known plug-ins and what they do (devices/plug_marks.h)
+list(APPEND _embed "singing/words.bin" "${CMAKE_CURRENT_SOURCE_DIR}/../singing/words.bin")  # English words and their sounds (singing/words.h)
 list(APPEND _embed "devices/catalog.json" "${CMAKE_CURRENT_SOURCE_DIR}/devices/catalog.json")  # stage 9 device catalog
 list(APPEND _embed "devices/inst_presets.json" "${CMAKE_CURRENT_SOURCE_DIR}/devices/inst_presets.json")  # the instruments' presets and start values
 list(APPEND _embed "devices/casts.json" "${CMAKE_CURRENT_SOURCE_DIR}/devices/casts.json")  # the recorded sounds that come with Ballistic (devices/cast_sounds.cpp)
@@ -384,6 +385,7 @@ target_sources(fn_core PRIVATE imports/als_read.cpp imports/translate.cpp import
 target_sources(fn_core PRIVATE cmds/arrange_commands.cpp cmds/live_commands.cpp song/arrange_time.cpp arrange/sections.cpp arrange/swatches.cpp arrange/track_name.cpp song/arrange_range.cpp song/range_shape.cpp arrange/range.cpp arrange/range_box.cpp arrange/marquee_draw.cpp arrange/range_stretch.cpp arrange/snap.cpp arrange/loop_hand.cpp arrange/kept_loops.cpp arrange/places.cpp song/kept_loops.cpp arrange/live_row.cpp arrange/live_screen.cpp arrange/live_signs.cpp arrange/live_paint.cpp song/links.cpp song/warp_group.cpp song/groove.cpp song/stretch.cpp song/turn.cpp song/lane_carry.cpp song/auto_trim.cpp song/try_clips.cpp song/clip_hold.cpp song/clip_group.cpp song/blend.cpp song/rotate.cpp arrange/clip_marks.cpp arrange/clip_blend.cpp song/pieces.cpp song/repeats.cpp arrange/clip_repeats.cpp song/track_versions.cpp arrange/track_versions.cpp arrange/rename_many.cpp arrange/notes_mark.cpp arrange/turn_mark.cpp arrange/tool_aim.cpp)
 target_sources(fn_core PRIVATE arrange/track_look.cpp)  # the tracks in full colour
 target_sources(fn_core PRIVATE song/song_key.cpp rest/song_key_window.cpp song/voice_split.cpp rest/voice_window.cpp)  # the song to another key, one track per voice
+target_sources(fn_core PRIVATE song/vocals.cpp ../singing/words.cpp)  # words that are sung or rapped
 target_sources(fn_core PRIVATE arrange/smart_snap.cpp)  # Smart snap, the sums
 target_sources(fn_core PRIVATE song/section_mix.cpp arrange/section_mixes.cpp)  # a mix of its own for a section
 target_sources(fn_core PRIVATE song/part_macros.cpp arrange/part_hands.cpp arrange/part_map.cpp arrange/live_stage.cpp)  # Live's Stage window: macros, XY pad and Fill of the parts
@@ -692,6 +694,8 @@ if(NOT EMSCRIPTEN)
   else()
     target_link_libraries(fortuan_native_mix_test PRIVATE fn_core)
   endif()
+  add_executable(fortuan_native_vocals_test tests/vocals_test.cpp)  # words that are sung or rapped
+  target_link_libraries(fortuan_native_vocals_test PRIVATE fn_core)
   add_executable(fortuan_native_ngp7_test tests/ngp7_test.cpp)  # task NGP7: the last parity commands (rest/)
   target_compile_definitions(fortuan_native_ngp7_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
   target_link_libraries(fortuan_native_ngp7_test PRIVATE fn_core)
@@ -872,6 +876,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME ease COMMAND fortuan_native_ease_test --out ${CMAKE_BINARY_DIR}/ease-out)
   add_test(NAME keysets COMMAND fortuan_native_keysets_test --out ${CMAKE_BINARY_DIR}/keysets-out)
   add_test(NAME mix COMMAND fortuan_native_mix_test --out ${CMAKE_BINARY_DIR}/mix-out)
+  add_test(NAME vocals COMMAND fortuan_native_vocals_test --out ${CMAKE_BINARY_DIR}/vocals-out)
   add_test(NAME ngp7 COMMAND fortuan_native_ngp7_test --out ${CMAKE_BINARY_DIR}/ngp7-out)
   if(FN_ENGINE)
     add_test(NAME ngp8 COMMAND fortuan_native_ngp8_test --out ${CMAKE_BINARY_DIR}/ngp8-out --engine)

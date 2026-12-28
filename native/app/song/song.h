@@ -958,7 +958,7 @@ class Song {
   bool setChords(std::vector<LaneChord> cs, const char* label = "Edit chord lane");
   // stage 10b: generic edits of one track / clip value (one undo step; f returns false = nothing changed). Keys the typed
   // copy does not know (steps, chf, tk, clnG ...) live only in the value and travel through every edit and save.
-  bool editTrack(int track, const char* label, const std::function<bool(fm::Value&)>& f);
+  bool editTrack(int track, const char* label, const std::function<bool(fm::Value&)>& f, bool live = false);
   void setTop(const char* key, fm::Value v, const char* label);  // a key of the song itself; null = taken out. One undo step
   bool editClip(const std::string& clipId, const char* label, const std::function<bool(fm::Value&)>& f, bool live = false);
   // versions of a MIDI clip (song/clip_versions.cpp): their letters in order; the clip plays `now`, the others are kept in it

@@ -690,7 +690,7 @@ void installMoreCommands(AppCore& app) {
   C("inst.meldo.add", "Add a Rosetta track (two sounds in one note that melt into each other)", "Insert", "rosetta two-part synth melt morph meld nahual two sounds halves", instAdd("meldo"));
   C("inst.etrum.add", "Add an Electrum track (melts any two instruments into one)", "Insert", "electrum melt morph merge combine layer stack split two instruments container meld", instAdd("etrum"));
   C("inst.carou.add", "Add a Carousel track (a turning drum that plucks and bows a ring of strings, bells or wood)", "Insert", "carousel music box hurdy gurdy wheel pins strings bells marimba", instAdd("carou"));
-  C("inst.thrt.add", "Add a Throat track (a voice built from a real throat)", "Insert", "throat voice mouth vowel formant choir talk sing", instAdd("thrt"));
+  C("inst.thrt.add", "Add a Vocal track (a voice built from a real throat)", "Insert", "vocal throat voice mouth vowel formant choir talk sing", instAdd("thrt"));
   C("inst.canvs.add", "Add a Canvas track (paint sound)", "Insert", "canvas paint draw picture photo spectral image drawing", instAdd("canvs"));
   auto fxAdd = [ap](const char* type) {
     return [ap, type] {
@@ -699,7 +699,7 @@ void installMoreCommands(AppCore& app) {
       else ap->ui().notify("Select a track first", 0);
     };
   };
-  C("fx.thrt.add", "Add Throat to selected track", "Insert", "throat talk box mouth vowel formant vocoder copy singer", fxAdd("thrt"));
+  C("fx.thrt.add", "Add Talk Box to selected track", "Insert", "throat talk box mouth vowel formant vocoder copy singer", fxAdd("thrt"));
   C("fx.blackHole.add", "Add Black Hole to selected track", "Insert", "black hole reverb", fxAdd("bhole"));
   C("fx.fila.add", "Add Filament to selected track", "Insert", "filament", fxAdd("fila"));
   C("fx.latt.add", "Add Lattice to selected track", "Insert", "lattice", fxAdd("latt"));

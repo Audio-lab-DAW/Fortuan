@@ -10,6 +10,7 @@
 //   - the tube has its own clock, so a throat of any length from 5 to 50 cm is exact and can be turned while it sings; it is played out through a
 //     2:1 filter and a windowed-sinc read. So the sound is the same at every sample rate too;
 //   - Singers: up to five, each with its own throat, pitch, vibrato and place.
+//   - with words on its track it sings them (vox.h): every singer has a line of its own there, and none of the voices below plays.
 // A voice renders in pieces of 32 samples (64 at 96 kHz) from its own first sample: the same bits for every block size.
 #include <array>
 #include <cstring>
@@ -22,6 +23,7 @@
 #include "space.h"
 #include "inst_dsp.h"
 #include "instrument.h"
+#include "vox.h"
 
 namespace al {
 namespace inst {
@@ -177,6 +179,23 @@ public:
         else if (key == "play") mono_ = v == "mono";
     }
     bool liveText(const std::string& key, const std::string&) const override { return key == "word" || key == "once" || key == "tsync" || key == "play"; }
+    // ---- words (vox.h)
+    void setJson(const JValue& o) override {
+        Instrument::setJson(o); choir_.read(o, (int)std::lround(p("sing"))); placed_ = false;
+        for (size_t i = 0; i < lines_.size(); i++) { lines_[i].take(i < choir_.parts.size() ? &choir_.parts[i] : nullptr); seat_[i] = Seat(); }
+        for (size_t i = 0; i < keys_.size(); i++) { keys_[i].take(choir_.any() ? &choir_.parts[0] : nullptr, true); seat_[lines_.size() + i] = Seat(); }
+    }
+    void songLoop(double a, double b) override { if (a == loopA_ && b == loopB_) return; loopA_ = a; loopB_ = b; placed_ = false; }
+    void songBeat(double beat, double bpf, bool rolling) override {
+        if (!choir_.any()) return;
+        const double due = u_ + (double)done_ * bpf_, round = loopB_ - loopA_; hand_ += (double)done_ * bpf_; bpf_ = bpf; done_ = 0;
+        if (!rolling) { if (rolling_) for (auto& l : lines_) l.stop(); rolling_ = placed_ = false; u_ = beat; return; }
+        rolling_ = true;
+        if (placed_ && std::fabs(beat + turn_ - due) > .01) { if (round > 0 && std::fabs(beat + turn_ + round - due) < .01) turn_ += round; else placed_ = false; }
+        if (!placed_) { turn_ = 0; placed_ = true; for (auto& l : lines_) l.place(beat, loopA_, loopB_); }
+        u_ = beat + turn_;
+        for (auto& l : lines_) if (!l.idle() || l.nextBeat() - u_ < 2 * bpf * sr_) { stir(); break; }   // awake two seconds before a word
+    }
     int drRead(float* o, uint32_t& seq) const override { if (!seq_) return 0; seq = seq_; std::memcpy(o, dr_, sizeof dr_); return kSay; }
 
 protected:
@@ -189,6 +208,23 @@ protected:
     void settle() override { const auto& P = params(); for (int i = 0; i < kN; i++) g_[i].v = g_[i].t = p(P[i].key); gain_ = gainT(); space_ = p("space") / 100; wet_ = space_ > 0; }
     void changed(const std::string& key) override { const auto& P = params(); for (int i = 0; i < kN; i++) if (P[i].key == key) { g_[i].t = p(key); return; } }
 
+    void setExtra(const std::string& key, double v) override {   // how loud the lead, the doubles, the harmonies and the answers are, how sharp an s is, how exactly on the note, how far away all of them: percent
+        static const char* const K[] = {"vlead", "vdbl", "vhar", "vans", "vess", "vtune", "vdist"};
+        for (int i = 0; i < 7; i++) if (key == K[i]) mix_[i] = std::max(0.0, std::min(i < 5 ? 200.0 : 100.0, v)) / 100;
+    }
+    void onNoteOnLen(int pitch, double vel, long len) override {
+        if (!choir_.any()) { onNoteOn(pitch, vel); return; }
+        const double u = u_ + (double)done_ * bpf_;
+        if (len >= 0) { if (!choir_.holds(u - turn_)) onNoteOn(pitch, vel); return; }   // a note of a clip with words: its line sings it
+        if (choir_.words.empty()) return;
+        // a key played by hand sings: the word that is due while the song plays, else the next one
+        size_t k = word2_ % choir_.words.size();
+        if (rolling_) { double best = 1e18; for (size_t i = 0; i < choir_.words.size(); i++) { const double d = std::fabs(choir_.words[i].b - (u - turn_)); if (d < best) { best = d; k = i; } } }
+        word2_ = k + 1;
+        sung::Note n = choir_.words[k]; n.m = (float)pitch; n.loud = (float)(.42 + .55 * vel); n.late = 0; n.nps = 0; n.sung = true;
+        sung::Line* to = &keys_[0]; for (auto& l : keys_) { if (l.key == pitch || l.idle()) { to = &l; break; } if (l.born < to->born) to = &l; }
+        to->key = pitch; to->born = ++age_; to->keyDown(n, hand_ + (double)done_ * bpf_);
+    }
     void onNoteOn(int pitch, double vel) override {
         for (int i = 0; i < nh_; i++) if (held_[i] == pitch) { for (int j = i + 1; j < nh_; j++) held_[j - 1] = held_[j]; nh_--; break; }
         if (nh_ < 32) held_[nh_++] = pitch;
@@ -203,21 +239,25 @@ protected:
         b->begin(now_, pitch, vel, ++age_, was);
     }
     void onNoteOff(int pitch) override {
+        for (auto& l : keys_) if (l.key == pitch) { l.keyUp(hand_ + (double)done_ * bpf_); l.key = -1; }
         for (int i = 0; i < nh_; i++) if (held_[i] == pitch) { for (int j = i + 1; j < nh_; j++) held_[j - 1] = held_[j]; nh_--; break; }
         if (mono_ && nh_) { for (Voice& v : v_) if (v.on && !v.rel && !v.kill && v.key == pitch) { v.key = held_[nh_ - 1]; v.noteT = v.key; lastNote_ = v.key; if (g_[GLIDE].t < .001) v.note = v.key; } return; }
         for (Voice& v : v_) if (v.on && v.key == pitch) v.rel = true;
     }
-    void onAllOff() override { nh_ = 0; for (Voice& v : v_) if (v.on) v.rel = v.kill = true; }
+    void onAllOff() override { for (auto& l : lines_) l.stop(); for (auto& l : keys_) { l.stop(); l.key = -1; } placed_ = false; nh_ = 0; for (Voice& v : v_) if (v.on) v.rel = v.kill = true; }
 
     void renderSpan(float* L, float* R, int n) override {
-        double send[CMAX], ret[CMAX]; const int CT = now_.ct;
+        double send[CMAX], ret[CMAX]; const int CT = now_.ct; const bool words = choir_.any();
         for (int i = 0; i < n;) {
             bool any = false; for (Voice& v : v_) any |= v.on || v.pos < CMAX;
-            if (!any && !room_.ringing()) { for (int q = i; q < n; q++) { L[q] = R[q] = 0; pitchMod(sr_); } left_ = 0; pmSt_ = 0; for (Glide& g : g_) g.v = g.t; return; }
+            if (words && !any) { any = wPos_ < CMAX; for (auto& l : lines_) any |= !l.idle() || (rolling_ && l.nextBeat() - (u_ + (double)done_ * bpf_) < 2 * bpf_ * sr_); for (auto& l : keys_) any |= !l.idle(); }
+            if (!any && !room_.ringing()) { for (int q = i; q < n; q++) { L[q] = R[q] = 0; pitchMod(sr_); } left_ = 0; pmSt_ = 0; for (Glide& g : g_) g.v = g.t; done_ += n - i; return; }
             if (left_ <= 0) { look(); left_ = CT; }
             int m = std::min(n - i, left_);
             for (Voice& v : v_) if (v.on || v.pos < CMAX) m = std::min(m, v.pos < CMAX ? CMAX - v.pos : CT);
+            if (words) { if (wPos_ >= CMAX) singWords(); m = std::min(m, CMAX - wPos_); }
             for (int q = 0; q < m; q++) L[i + q] = R[i + q] = 0;
+            if (words) { for (int q = 0; q < m; q++) { L[i + q] = wL_[wPos_ + q]; R[i + q] = wR_[wPos_ + q]; } wPos_ += m; done_ += m; }
             for (Voice& v : v_) {
                 if (v.pos >= CMAX) { if (!v.on) continue; fill(); v.tick(now_); }
                 for (int q = 0; q < m; q++) { L[i + q] += v.oL[v.pos + q]; R[i + q] += v.oR[v.pos + q]; }
@@ -229,6 +269,7 @@ protected:
             room_.process(send, ret, L + i, R + i, m);
             const double gt = gainT();
             for (int q = 0; q < m; q++) { gain_ += (gt - gain_) * kc_; L[i + q] *= (float)gain_; R[i + q] *= (float)gain_; }
+            if (!words) done_ = 0;
             i += m; left_ -= m; tell(m);
         }
     }
@@ -241,11 +282,35 @@ private:
         now_.kg = keyGlide();
         now_.v[SINGERS] = g_[SINGERS].t; now_.v[SEED] = g_[SEED].t; now_.word = word_; now_.once = once_; now_.wordSec = wordB_ > 0 ? wordB_ * 60 / bpm_ : g_[TRATE].v; now_.pmSt = pmSt_; now_.sr = sr_;
     }
+    // the next piece of every line, summed left and right
+    void singWords() {
+        fill(); const int CT = now_.ct; wPos_ = CMAX - CT; std::memset(wL_, 0, sizeof wL_); std::memset(wR_, 0, sizeof wR_);
+        const double *v = now_.v, u = u_ + (double)done_ * bpf_; sung::Knobs K; K.sr = sr_; K.ct = CT; K.cm = v[SIZE]; K.walls = v[WALLS] / 100; K.press = v[PRESS] / 100; K.breath = v[BREATH] / 100; K.rasp = v[RASP] / 100; K.human = std::min(1.0, v[HUMAN] * .016); K.vib = v[VIB] * .016; K.rate = v[VRATE];
+        K.tune = mix_[5]; K.hiss = mix_[4]; K.voice = v[VOICE] / 100; K.shift = v[TUNE] + v[FINE] / 100 + now_.pmSt;
+        const double hc = std::exp(-dsp::TAU * 85 / sr_); float o[CMAX];
+        auto one = [&](sung::Line& l, Seat& s, double u) {
+            if (l.idle() && s.quiet) { l.piece(K, u, bpf_ * sr_, o); if (l.idle()) return; } else l.piece(K, u, bpf_ * sr_, o);
+            const sung::Part* p = l.part(); const double d_ = p->away(mix_[6]); const float g = p->gain * p->loudAt(d_) * (float)mix_[p->role], pan = p->pan * (float)(v[WIDTH] / 70), a = (float)dsp::clamp(pan, -1, 1), gl = g * std::sqrt(.5f * (1 - a)) * 1.414f, gr = g * std::sqrt(.5f * (1 + a)) * 1.414f;
+            if (s.quiet) { s = Seat(); s.gl = gl; s.gr = gr; } s.quiet = l.idle();
+            const double top = std::min(p->topAt(d_), v[CUT]), G = std::tan(dsp::PI * dsp::clamp(top, 60, std::min(20000.0, .42 * sr_)) / sr_), d = 1 / (1 + G * (G + 1.5)); const bool calm = top < 17000; const float dl = (gl - s.gl) / (float)CT, dr = (gr - s.gr) / (float)CT;
+            for (int i = 0; i < CT; i++) {
+                s.z2 = hc * (s.z2 + o[i] - s.z1); s.z1 = o[i]; double x = s.z2; const double v3 = x - s.s2, v1 = d * (s.s1 + G * v3), v2 = s.s2 + G * v1; s.s1 = 2 * v1 - s.s1; s.s2 = 2 * v2 - s.s2; if (calm) x = v2;
+                s.gl += dl; s.gr += dr; wL_[wPos_ + i] += (float)x * s.gl; wR_[wPos_ + i] += (float)x * s.gr;
+            }
+            s.s1 = dsp::flush(s.s1); s.s2 = dsp::flush(s.s2); s.z2 = dsp::flush(s.z2);
+        };
+        for (size_t i = 0; i < choir_.parts.size(); i++) one(lines_[i], seat_[i], u);
+        for (size_t i = 0; i < keys_.size(); i++) one(keys_[i], seat_[lines_.size() + i], hand_ + (double)done_ * bpf_);
+    }
     // for the picture: the newest voice's loudness, the mouth as it stands, the size, the folds' pitch
     void tell(int m) {
         if ((say_ -= m) > 0) return;
         say_ = (long)(sr_ / 40);
         const Voice* b = nullptr; for (const Voice& v : v_) if (v.on && (!b || v.born > b->born)) b = &v;
+        if (choir_.any()) {   // the lead, or the key played last
+            const sung::Line* l = lines_[0].idle() ? nullptr : &lines_[0]; for (auto& k : keys_) if (!k.idle() && (!l || k.born > l->born)) l = &k;
+            if (l) { const float o[kSay] = {(float)l->loud() * 2, l->mouth(0), l->mouth(1), l->mouth(2), l->mouth(3), l->mouth(4), 0, (float)now_.v[SIZE], (float)l->pitch(), l->mouth(6)}; std::memcpy(dr_, o, sizeof o); seq_++; return; }
+        }
         if (!b) return;
         const tract::Mouth& w = b->limbs.at;
         const float o[kSay] = {(float)b->heard, (float)w.front, (float)w.open, (float)w.lips, (float)w.tip, (float)w.nose, (float)w.squeeze, (float)b->size, (float)b->note, (float)b->limbs.voice};
@@ -254,6 +319,10 @@ private:
 
     Voice v_[NV]; std::array<Glide, kN> g_; Now now_{}; SpaceRoom room_;
     double gain_ = 1, space_ = 0, wet_ = 0, kc_ = .01, pmSt_ = 0, lastNote_ = -1, wordB_ = 0; long say_ = 0; int left_ = 0, nh_ = 0, held_[32] = {};
+    struct Seat { double z1 = 0, z2 = 0, s1 = 0, s2 = 0; float gl = 0, gr = 0; bool quiet = true; };   // where a line stands: its low cut, its distance, left and right
+    sung::Choir choir_; std::array<sung::Line, sung::Choir::kMost> lines_; std::array<sung::Line, sung::Choir::kKeys> keys_; std::array<Seat, sung::Choir::kMost + sung::Choir::kKeys> seat_;
+    double mix_[7] = {1, 1, 1, 1, 1, 0, 0}, u_ = 0, bpf_ = 1 / 24000.0, turn_ = 0, loopA_ = -1, loopB_ = -1, hand_ = 0;   // hand_: beats that go on when the song stands, for the keys
+    long done_ = 0; bool rolling_ = false, placed_ = false; int wPos_ = CMAX; float wL_[CMAX] = {}, wR_[CMAX] = {}; size_t word2_ = 0;
     int word_ = 0; bool once_ = false, mono_ = false; unsigned long age_ = 0; static constexpr int kSay = 10; float dr_[kSay] = {}; uint32_t seq_ = 0;
 };
 

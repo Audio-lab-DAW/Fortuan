@@ -590,7 +590,7 @@ static void touchPictures(const std::string& out) {
   // Throat stands the other way round (Ilja, 27 Dec 2026): the parameters left, the head right, its mouth towards them
   for (int inst = 0; inst < 2; ++inst) {
     const DeviceDef& d = inst ? *cat.inst("thrt") : *cat.fx("thrt");
-    const std::string tag = inst ? "Throat" : "Throat (effect)";
+    const std::string tag = inst ? "Vocal" : "Talk Box";
     Rig r(1600, 240);
     DeviceHost host;
     auto* p = r.root->add<DevicePanel>(d, DeviceState::fresh(d, "mirror"), &host);
