@@ -65,6 +65,7 @@ class System {
   First& first() { return *fFirst; }
   Accents& accents() { return *fAccents; }
   Outputs& outputs() { return *fOutputs; }
+  Web& web() { return *fWeb; }
 
   AppCore& app;
   Drives drives;

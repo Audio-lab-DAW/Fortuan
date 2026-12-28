@@ -527,6 +527,24 @@ void outputs(const std::string& out, const std::string& theme) {
   check(std::fabs(O.curve("PCH").points[1].f - 800) < 12, "and the point moves");
   r.app->arrangement()->livePlay().setOn(false, 0);
   munmap(m, sizeof *m);
+  // ---- the web's own fader: there while it runs, beside the outputs
+  const auto state = [&](const std::string& t) { put(r.base / "fortuan-web/new", t + "\n"); fs::rename(r.base / "fortuan-web/new", r.base / "fortuan-web/state"); };
+  check(!r.find("source Web"), "no web, no fader for it");
+  state("open");
+  check(r.until([&] { r.settle(.3); return r.find("source Web") != nullptr; }), "it runs: a fader");
+  O.setVolume(os::Outputs::kWeb, -12);
+  check(std::fabs(r.app->frame().prefs.number("web.volume") - .501) < .002 && std::fabs(al::WebIn::get().gain - .2512f) < .001f && got(r.base / "told").find("@web") == std::string::npos, "it is the volume at the top, and no card's");
+  r.app->arrangement()->onWebVolume(.8f);
+  r.settle(.4);
+  check(std::fabs(O.of(os::Outputs::kWeb)->db + 3.876) < .01, "and the other way round");
+  O.setMuted(os::Outputs::kWeb, true);
+  check(al::WebIn::get().gain == 0.f && O.muted(os::Outputs::kWeb), "mute");
+  O.setMuted(os::Outputs::kWeb, false);
+  check(std::fabs(al::WebIn::get().gain - .64f) < .001f, "and back");
+  al::WebIn::get().peakL = .3f; al::WebIn::get().peakR = .25f;
+  r.png("os-web");
+  state("none");
+  check(r.until([&] { r.settle(.3); return !r.find("source Web"); }), "it ends: gone");
   // ---- help, and everything kept
   r.press("Help for outputs");
   check(r.find("help for outputs") && !r.find("equalizer curve") && r.find("DIM"), "the question mark explains, and DIM stays in sight");

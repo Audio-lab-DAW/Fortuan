@@ -34,6 +34,7 @@ struct Output {
   std::string id, name;           // the sound card's id, the name it is shown with
   bool mac = false, usb = false, eq = true, now = false;  // the MacBook's own; its sound goes through the equalizer; what plays by itself goes there
   double db = 0;                  // the volume, kLow (nothing heard) to 0
+  bool web = false;               // no card: what the web browser plays, a source
 };
 
 // Finds feedback in what an output plays: one frequency that stands far above everything around it, has no overtones, stays where
@@ -56,8 +57,9 @@ class Outputs {
   static constexpr size_t kMostPoints = 12, kMostNotches = 8;
   std::function<void()> onChange;                       // the window, if it is open
 
-  const std::vector<Output>& list() const { return fList; }
-  const Output* of(const std::string& id) const;
+  static constexpr const char* kWeb = "@web";           // no card can have this id
+  const std::vector<Output>& list() const { return fList; }   // the cards only
+  const Output* of(const std::string& id) const;        // also kWeb, while the browser runs
   void ask();                                           // the system's cards and volumes again
   void setVolume(const std::string& id, double db);
   bool muted(const std::string& id) const { return fMuted.count(id) > 0; }
@@ -107,6 +109,7 @@ class Outputs {
   void addTop();                                        // the button and DIM at the top of Fortuan (outputs_window.cpp)
   System& fSys;
   std::vector<Output> fList;
+  mutable Output fWebOut;
   std::vector<Place> fPlaces;
   int fPlace = 0;
   std::map<std::string, double> fMuted;                 // the volume that comes back
