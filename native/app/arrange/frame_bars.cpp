@@ -20,6 +20,7 @@
 #include <unordered_map>
 
 #include "arrange/arrange.h"
+#include "video/film_row.h"
 #include "pianoroll/piano_roll.h"
 #include "arrange/bar_buttons.h"
 #include "arrange/bar_parts.h"
@@ -2336,7 +2337,7 @@ void ArrangeScreen::setFoot(float h) {
   // sideways the arrangement goes on behind the tracks, to the window's edge
   const float w = fRightV->hidden() ? 0 : fLeftV->frame().width() + fLineV->frame().width(), l = fHdrRight ? 0 : w, r = w - l;
   for (View* v : {fRightV, (View*)fTimeline, (View*)fRangeBox, fTimeline->parent(), fAutoHold}) if (v) v->setUnder(h, l, r);
-  for (View* v : {(View*)fLiveRow, (View*)fRuler, (View*)fTempoRow, (View*)sectionRow, (View*)chordRow, arcRow, (View*)fLive}) v->setUnder(0, l, r);
+  for (View* v : {(View*)fLiveRow, (View*)fRuler, (View*)fTempoRow, (View*)sectionRow, (View*)chordRow, arcRow, (View*)filmRow, (View*)fLive}) v->setUnder(0, l, r);
 }
 
 void ArrangeScreen::setHeadersRight(bool on) {

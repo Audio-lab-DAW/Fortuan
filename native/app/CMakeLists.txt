@@ -393,6 +393,21 @@ target_sources(fn_core PRIVATE arrange/smart_snap.cpp)  # Smart snap, the sums
 target_sources(fn_core PRIVATE rest/link_sync.cpp)  # Ableton Link
 target_sources(fn_core PRIVATE song/section_mix.cpp arrange/section_mixes.cpp)  # a mix of its own for a section
 target_sources(fn_core PRIVATE song/part_macros.cpp arrange/part_hands.cpp arrange/part_map.cpp arrange/live_stage.cpp)  # Live's Stage window: macros, XY pad and Fill of the parts
+# music and sound to picture: the video's frames, strip, cuts and sound (docs/native-ui/video.md)
+set(FN_VIDEO video/frames_common.cpp video/film.cpp)
+set(FN_VIDEO_LIBS)
+if(APPLE AND NOT EMSCRIPTEN)
+  list(APPEND FN_VIDEO video/frames_mac.mm)
+  set_source_files_properties(video/frames_mac.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+  set(FN_VIDEO_LIBS "-framework AVFoundation" "-framework CoreMedia" "-framework CoreVideo" "-framework CoreGraphics" "-framework Foundation")
+elseif(WIN32)
+  list(APPEND FN_VIDEO video/frames_win.cpp)
+  set(FN_VIDEO_LIBS mfuuid ole32)   # ids only: Media Foundation's DLLs are opened by hand, Windows N has none
+elseif(NOT EMSCRIPTEN)
+  list(APPEND FN_VIDEO video/frames_linux.cpp)
+endif()
+target_sources(fn_core PRIVATE ${FN_VIDEO} video/fit.cpp video/score.cpp video/mix_in.cpp video/scorer.cpp video/film_row.cpp video/picture.cpp video/steps.cpp video/icons.cpp)
+target_link_libraries(fn_core PUBLIC ${FN_VIDEO_LIBS})
 target_sources(fn_core PRIVATE rest/rec_computer.cpp rest/mixfind.cpp rest/mixcalc.cpp rest/mixwin.cpp rest/fair.cpp rest/mixstore.cpp rest/autofreeze.cpp rest/standby.cpp rest/mixcheck.cpp rest/references.cpp)
 target_sources(fn_core PRIVATE rest/pitch_bar.cpp rest/inst_windows.cpp rest/casts.cpp rest/cast_windows.cpp)
 if(WIN32)
@@ -407,6 +422,9 @@ target_sources(fn_core PRIVATE workshop/workshop.cpp)  # task NGP5: Workshop
 if(NOT EMSCRIPTEN)
   add_executable(fortuan_native_frame_test tests/frame_test.cpp)
   target_link_libraries(fortuan_native_frame_test PRIVATE fn_core)
+  add_executable(fortuan_native_video_frames_test tests/video_frames_test.cpp ${FN_VIDEO})  # real films, made with ffmpeg
+  target_include_directories(fortuan_native_video_frames_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+  target_link_libraries(fortuan_native_video_frames_test PRIVATE fn_skia ${FN_VIDEO_LIBS})
   add_executable(fortuan_native_wintab_test tests/wintab_test.cpp)  # task WCN: the window tab on every window
   target_link_libraries(fortuan_native_wintab_test PRIVATE fn_core)
   add_executable(fortuan_native_again_test tests/again_test.cpp)  # a second press closes what the first one opened
@@ -524,6 +542,13 @@ if(NOT EMSCRIPTEN)
     target_link_libraries(fortuan_native_clip_menu_test PRIVATE fn_engine_check)
   else()
     target_link_libraries(fortuan_native_clip_menu_test PRIVATE fn_core)
+  endif()
+  # music and sound to picture: film, moments, tempo, sounds, a new cut, the mix put into the film
+  add_executable(fortuan_native_video_test tests/video_test.cpp)
+  if(FN_ENGINE)
+    target_link_libraries(fortuan_native_video_test PRIVATE fn_engine_check)
+  else()
+    target_link_libraries(fortuan_native_video_test PRIVATE fn_core)
   endif()
   # grooves: read, put on, taken off, seen and heard
   add_executable(fortuan_native_groove_test tests/groove_test.cpp)
@@ -882,6 +907,8 @@ if(NOT EMSCRIPTEN)
   add_test(NAME names COMMAND fortuan_native_names_test --out ${CMAKE_BINARY_DIR}/names-out)
   add_test(NAME monkey COMMAND fortuan_native_monkey_test --out ${CMAKE_BINARY_DIR}/monkey-out --steps 400)
   add_test(NAME update COMMAND fortuan_native_update_test --out ${CMAKE_BINARY_DIR}/update-out)
+  add_test(NAME video COMMAND fortuan_native_video_test --out ${CMAKE_BINARY_DIR}/video-out)
+  add_test(NAME video_frames COMMAND fortuan_native_video_frames_test --out ${CMAKE_BINARY_DIR}/video-frames-out)
   add_test(NAME files COMMAND fortuan_native_files_test --out ${CMAKE_BINARY_DIR}/files-out)
   add_test(NAME ngp2 COMMAND fortuan_native_ngp2_test --out ${CMAKE_BINARY_DIR}/ngp2-out)
   add_test(NAME tempo COMMAND fortuan_native_tempo_test --out ${CMAKE_BINARY_DIR}/tempo-out)

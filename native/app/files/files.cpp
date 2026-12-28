@@ -174,6 +174,7 @@ std::string exportFileName(const std::string& pattern, const std::string& songNa
 
 static void exportRange(const song::Song& s, const ExportSettings& es, double cursor, double& from, double& to) {
   if (es.range == "loop" && s.loopB > s.loopA) { from = s.loopA; to = s.loopB; }
+  else if (es.range == "film" && es.to > es.from) { from = es.from; to = es.to; }
   else if (es.range == "playhead") { from = std::max(0.0, cursor); to = std::max(from + 1, s.endBeat); }
   else { from = 0; to = std::max(1.0, s.endBeat); }
 }

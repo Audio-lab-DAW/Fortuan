@@ -22,6 +22,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Import
   - Audio File at Playhead… `arr.placeAudio`
   - MIDI File… `file.importMidi`
+  - Film… `video.open`
   - DAWproject (Bitwig, Studio One, Cubase)… `file.importDawproject`
   - Ableton Live Set… `file.importAbleton`
   - Projects from Old Fortuan App `file.importElectron`
@@ -36,6 +37,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - MIDI (Ctrl+Shift+E) `project.exportMidi`
   - Selected Track as a MIDI File `track.exportMidi`
   - DAWproject (Bitwig, Studio One, Cubase)… `file.exportDawproject`
+  - Mix into Film… `video.export`
   - Send Bundle and Notes per Bar `file.bundle`
   - Take to Fortuan OS… `plugins.take`
   - Mastering Page (Album Sequence)… `album.page`
@@ -236,6 +238,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Simplify Automation `auto.simplify`
   - Lock Automation to Song `auto.stay`
   - Back to Automation `auto.back`
+- Stay with Film `video.lockTrack`
 
 - Colour Tracks with Theme's Colours `track.lookColors`
 
@@ -453,6 +456,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Sections and Markers `view.sections`
   - Tempo and Time Signature Lane `view.tempoLane`
   - Song Overview (Ctrl+Alt+O / Shift+O) `view.overview`
+  - Film `video.show`
   - Song Picture in Map `view.mapOverview`
   - Hide Map `view.mapHide`
   - Energy Arc `ni.energyArc`

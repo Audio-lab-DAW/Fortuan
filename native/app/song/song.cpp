@@ -723,6 +723,7 @@ void Song::rebuild() {
   sideFrom = kNoSide;
   if (const Value L = S.get("sections"); L.isArr()) for (size_t i = 0; i < L.size(); ++i) if (truthy(L.at(i).get("side"))) sideFrom = std::min(sideFrom, num(L.at(i).get("start")));
   auto ends = [this](double start, double end) { allEnd = std::max(allEnd, end); if (start < sideFrom - 1e-6) endBeat = std::max(endBeat, end); };
+  if (const Value V = S.get("video"); V.isObj()) allEnd = std::max(allEnd, tempo.beatOf(num(V.get("at"), 0) + num(V.get("dur"), 0)));  // the film may run on
   Value T = S.get("tracks");
   std::unordered_map<std::string, std::string> grpOf;
   std::unordered_map<std::string, std::vector<std::pair<int, int>>> links;  // linked clips by c.link
@@ -737,6 +738,7 @@ void Song::rebuild() {
     k.color = parseColor(t.get("color").str(), 0xff7a8bff);
     k.mute = truthy(t.get("mute"));
     k.solo = truthy(t.get("solo"));
+    k.film = truthy(t.get("film"));
     k.autoArm = truthy(t.get("autoArm"));
     k.clipWrite = truthy(t.get("aw"));
     k.read = !t.find("read") || truthy(t.get("read"));
@@ -933,6 +935,7 @@ bool Song::clearSolos() {
 void Song::setBpm(double b, bool live) {
   fm::Tx t = live && fLive ? fStore.amend() : fStore.begin("Tempo");
   t.set({fm::Seg::key(fm::key("bpm"))}, Value::num(std::clamp(b, 20.0, 999.0)));
+  holdToFilm(t, tempo, tempoOf(t.root(), std::clamp(b, 20.0, 999.0)));
   t.commit();
   if (live) fLive = true;
 }

@@ -79,6 +79,8 @@
 #include "pf421.h"
 #include "scene.h"
 #include "touchbar/place.h"
+#include "video/frames.h"
+#include "video/scorer.h"
 
 namespace fn {
 
@@ -1094,6 +1096,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   cmds::installArrangeCommands(*this);  // task W1-C: sections, markers, scenes as a song
   cmds::installTrackMenu(*this);  // task RST-A: the track menus and the menu under the tracks (cmds/track_menu.cpp)
   rest::install(*this);              // task NGP7: the features behind the last parity commands (rest/)
+  fVideo = std::make_unique<video::Scorer>(*this);  // a film and its music
   lessons::install(*this);           // task NGP4: Lessons (help.lessons, lm.*)
   feedback::install(*this);          // the Feedback window (help.feedback, help.report)
   wireCloud();                       // the user's own cloud (cloud.open)
@@ -2057,6 +2060,7 @@ void AppCore::engineReady() {
   splicePump();  // Splice answered
   if (fRoom) fRoom->pump();  // a phone as microphone
   cloudPump();   // a song was sent, or one came
+  if (fVideo) fVideo->pump();  // a frame, the cuts or the sound of the film
 }
 
 void AppCore::noteAwake() {
@@ -2303,6 +2307,7 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
     for (const std::string& p : paths) fAi->trainer.add(p);
     return;
   }
+  if (paths.size() == 1 && fVideo && video::isVideoFile(paths[0]) && fArr && !fArr->hidden() && fArr->song() && !none) { fVideo->dropped(paths[0]); return; }
   if (setListTakes(*this, paths, x / fUi.zoom(), y / fUi.zoom())) return;
   if (paths.size() == 1 && frame::onThemePage(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom())) && fFrame->themePicture(paths[0])) return;
   auto sound = [](const std::string& p) {  // never a song: no "damaged song" message for it
