@@ -8,6 +8,9 @@
 // sty, lnk, lnb, live and the stage switches are for ours alone. No Mix: with the untouched sound beside it the ceiling would not hold.
 // "velvet", "glass", "ember" and "flint" are our characters (limiter_char.h): body and snap apart, one engine, four dials each 0 to 100
 // with 50 as the character is meant: smo (Smooth), snp (Snap), wrm (Warmth), bdy (Body). They take gain, ceil, tp, sub, ease, rls, live and the stage switches.
+// chr: the character as a number, for a song whose sections have different ones (it moves like a dial, `alg` does not): 0 ours, 1 velvet,
+// 2 glass, 3 ember, 4 flint; it rules over `alg` while it is there. both: the song has ours and a character in turn, so both run all the
+// time, equally late, and a border is a fade of 12 ms.
 #pragma once
 #include <memory>
 #include "device.h"
@@ -23,22 +26,29 @@ struct MasterLim : Processor {
     double sr; mlim::Core full, quick; const mlim::Core full0, quick0; mlim::Ceiling fin; const mlim::Ceiling fin0;
     std::unique_ptr<mlim::Algo> other[mlim::kAlgos]; int alg = -1, ran = -2; bool was = false;   // alg: -1 ours, 0.. by others, kChar.. a character
     static constexpr int kChar = 16; mlim::Char cfull, cquick; const mlim::Char cfull0, cquick0; mlim::Core lfull, lquick; const mlim::Core lfull0, lquick0; double sums[4] = {}; float body = 0, snap = 0;
+    float mixTo = 0, mixNow = -1; int lastKind = 0; std::vector<float> pad[2], bo[2]; size_t padAt = 0;   // both: how much of the character is heard, the shorter way's delay line, ours
     KGlide gain, ceil; double h[2][2] = {}; std::vector<float> a, b, c, d, e;
     float in = 0, out = 0, lastIn = 0, lastOut = 0; int cnt = 0; uint32_t seq = 0; mlim::Work work, last;
     explicit MasterLim(RenderContext& ctx) : sr(ctx.sampleRate), full(sr, false), quick(sr, true), full0(full), quick0(quick), fin0(make(sr)), cfull(sr, false), cquick(sr, true), cfull0(cfull), cquick0(cquick), lfull(sr, false, 3.5), lquick(sr, true), lfull0(lfull), lquick0(lquick), a(kBlock), b(kBlock), c(kBlock), d(kBlock), e(kBlock) {
+        for (auto& q : pad) q.assign((size_t)std::max(1, std::max(std::abs(full.delay - cfull.delay - lfull.delay), std::abs(quick.delay - cquick.delay - lquick.delay))), 0.f); for (auto& q : bo) q.assign(kBlock, 0.f);
         fin = fin0; gain.rate(sr); ceil.rate(sr); for (int k = 0; k < mlim::kAlgos; k++) other[k] = mlim::makeAlgo(k, sr);
     }
     void ready() override { pick(); }
     void set(const JValue& np) override { Processor::set(np); pick(); }
-    int lookAhead() const override { return alg >= kChar ? (p.truthy("live") ? cquick.delay + lquick.delay : cfull.delay + lfull.delay) : alg >= 0 ? other[alg]->delay + fin.delay : p.truthy("live") ? quick.delay : full.delay; }
+    int lookAhead() const override { if (two()) return p.truthy("live") ? std::max(quick.delay, cquick.delay + lquick.delay) : std::max(full.delay, cfull.delay + lfull.delay); const int alg = now(); return alg >= kChar ? (p.truthy("live") ? cquick.delay + lquick.delay : cfull.delay + lfull.delay) : alg >= 0 ? other[alg]->delay + fin.delay : p.truthy("live") ? quick.delay : full.delay; }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
-        const bool live = p.truthy("live"), sub = p.truthy("sub");
-        if (ran != alg || ((alg < 0 || alg >= kChar) && live != was)) { if (ran != -2 && !(ran >= kChar && alg >= kChar && live == was)) clear(); ran = alg; was = live; }   // from character to character nothing is thrown away
+        const bool live = p.truthy("live"), sub = p.truthy("sub"), pair = two();
+        const int alg = now(); if (alg >= kChar) lastKind = alg - kChar;
+        if (pair != wasPair) { if (ran != -2) clear(); ran = alg; was = live; wasPair = pair; mixNow = -1; }
+        mixTo = alg >= kChar ? 1.f : 0.f; if (mixNow < 0) mixNow = mixTo;
+        if (pair) { if (live != was) clear(); ran = alg; was = live; }
+        else if (ran != alg || ((alg < 0 || alg >= kChar) && live != was)) { if (ran != -2 && !(ran >= kChar && alg >= kChar && live == was)) clear(); ran = alg; was = live; }   // from character to character nothing is thrown away
         mlim::Core& core = live ? quick : full; mlim::Char& chr = live ? cquick : cfull; mlim::Core& lim = live ? lquick : lfull;
         mlim::Set s; s.style(num("sty", 1, 0, 2), num("rls", 0, -100, 100) / 100); s.linkHits = num("lnk", 50, 0, 100) / 100; s.linkBody = num("lnb", 100, 0, 100) / 100;
-        const mlim::Tone tone = mlim::kind(alg >= kChar ? alg - kChar : 0).tone(num("smo", 50, 0, 100), num("snp", 50, 0, 100), num("wrm", 50, 0, 100), num("bdy", 50, 0, 100), s.rel);
-        if (alg >= kChar) { s.style(tone.sty, num("rls", 0, -100, 100) / 100); s.tips = tone.tips; s.peaks = tone.peaks; s.linkHits = s.linkBody = 1; }   // the limiter behind a character: its style, left and right as one
-        s.tp = p.notFalse("tp"); s.lvl = p.notFalse("lvl"); s.tip = p.notFalse("tips"); s.pks = p.notFalse("pks");
+        const mlim::Tone tone = mlim::kind(alg >= kChar ? alg - kChar : pair ? lastKind : 0).tone(num("smo", 50, 0, 100), num("snp", 50, 0, 100), num("wrm", 50, 0, 100), num("bdy", 50, 0, 100), s.rel);
+        mlim::Set own = s;
+        if (alg >= kChar || pair) { s.style(tone.sty, num("rls", 0, -100, 100) / 100); s.tips = tone.tips; s.peaks = tone.peaks; s.linkHits = s.linkBody = 1; }   // the limiter behind a character: its style, left and right as one
+        for (mlim::Set* q : {&s, &own}) { q->tp = p.notFalse("tp"); q->lvl = p.notFalse("lvl"); q->tip = p.notFalse("tips"); q->pks = p.notFalse("pks"); }
         const double g = mlim::lin(num("gain", 0, -24, 24) + num("ease", 0, -24, 0)), ce = mlim::lin(num("ceil", -1, -24, 0));
         const double w = std::tan(3.14159265358979 * 25 / sr), k = 1.4142135623731, dn = 1 / (1 + w * (w + k));   // the low cut
         for (int at = 0; at < n; at += kBlock) {
@@ -50,7 +60,18 @@ struct MasterLim : Processor {
                 in = std::max(in, std::max(std::fabs(a[(size_t)i]), std::fabs(b[(size_t)i])));
             }
             const float* x[2] = {a.data(), b.data()}; float* y[2] = {oL + at, oR + at};
-            if (alg < 0) core.run(s, x, c.data(), y, m);
+            if (pair) {
+                float* o[2] = {bo[0].data(), bo[1].data()}; core.run(own, x, c.data(), o, m);
+                float* t[2] = {d.data(), e.data()}; chr.run(tone, x, c.data(), t, m); const float* u[2] = {d.data(), e.data()}; lim.run(s, u, c.data(), y, m);
+                const int late = core.delay - chr.delay - lim.delay; const size_t len = (size_t)std::abs(late); const float step = (float)(1 / (.012 * sr));
+                for (int i = 0; i < m; i++) {
+                    if (len) { for (int q = 0; q < 2; q++) { float& w = late > 0 ? y[q][i] : o[q][i]; std::swap(w, pad[q][padAt]); } padAt = (padAt + 1) % len; }
+                    mixNow += std::max(-step, std::min(step, mixTo - mixNow));
+                    for (int q = 0; q < 2; q++) y[q][i] = o[q][i] + (y[q][i] - o[q][i]) * mixNow;
+                }
+                (alg >= kChar ? core.work : lim.work) = mlim::Work();   // the one that is not heard is not told of
+            }
+            else if (alg < 0) core.run(s, x, c.data(), y, m);
             else if (alg >= kChar) { float* t[2] = {d.data(), e.data()}; chr.run(tone, x, c.data(), t, m); const float* u[2] = {d.data(), e.data()}; lim.run(s, u, c.data(), y, m); }
             else {
                 float* t[2] = {d.data(), e.data()}; other[alg]->run(s, x, c.data(), t, m); const double aim = other[alg]->aim;
@@ -75,9 +96,12 @@ struct MasterLim : Processor {
     std::vector<std::pair<std::string, double>> meters() const override { float o[DR_MAX]; uint32_t q; drRead(o, q); return {{"i", o[0]}, {"o", o[1]}, {"g", o[2]}}; }
     void flushTiny() override { for (auto& q : h) for (double& v : q) z(v); cfull.tidy(); cquick.tidy(); }
 private:
+    bool wasPair = false;
+    int now() const { const double v = p.nnNum("chr", -1); return v >= 0 && v < 5 && (alg < 0 || alg >= kChar) ? (v < .5 ? -1 : kChar + (int)(v - .5)) : alg; }
+    bool two() const { return p.truthy("both") && (alg < 0 || alg >= kChar); }
     static mlim::Ceiling make(double sr) { mlim::Ceiling q; q.init(sr); return q; }
     void pick() { alg = -1; const JValue& v = p.at("alg"); if (v.t == JValue::String) { alg = mlim::algoOf(v.s.c_str()); const int k = mlim::kindOf(v.s.c_str()); if (k >= 0) alg = kChar + k; } }
-    void clear() { full = full0; quick = quick0; fin = fin0; cfull = cfull0; cquick = cquick0; lfull = lfull0; lquick = lquick0; for (auto& o : other) o->clear(); }   // copies into what is there: nothing is allocated
+    void clear() { full = full0; quick = quick0; fin = fin0; cfull = cfull0; cquick = cquick0; lfull = lfull0; lquick = lquick0; for (auto& q : pad) std::fill(q.begin(), q.end(), 0.f); padAt = 0; for (auto& o : other) o->clear(); }   // copies into what is there: nothing is allocated
     double num(const char* k, double def, double lo, double hi) const { const double v = p.nnNum(k, def); return v == v ? std::max(lo, std::min(hi, v)) : def; }
 };
 

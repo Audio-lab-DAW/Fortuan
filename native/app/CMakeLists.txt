@@ -385,7 +385,7 @@ target_sources(fn_core PRIVATE cmds/arrange_commands.cpp cmds/live_commands.cpp 
 target_sources(fn_core PRIVATE arrange/track_look.cpp)  # the tracks in full colour
 target_sources(fn_core PRIVATE song/song_key.cpp rest/song_key_window.cpp song/voice_split.cpp rest/voice_window.cpp)  # the song to another key, one track per voice
 target_sources(fn_core PRIVATE arrange/smart_snap.cpp)  # Smart snap, the sums
-target_sources(fn_core PRIVATE song/section_mix.cpp arrange/section_mixes.cpp)  # a mix of its own for a section
+target_sources(fn_core PRIVATE song/section_mix.cpp song/limiter_sections.cpp arrange/section_mixes.cpp)  # a mix of its own for a section
 target_sources(fn_core PRIVATE song/part_macros.cpp arrange/part_hands.cpp arrange/part_map.cpp arrange/live_stage.cpp)  # Live's Stage window: macros, XY pad and Fill of the parts
 target_sources(fn_core PRIVATE rest/rec_computer.cpp rest/mixfind.cpp rest/mixcalc.cpp rest/mixwin.cpp rest/fair.cpp rest/mixstore.cpp rest/autofreeze.cpp rest/standby.cpp rest/mixcheck.cpp rest/references.cpp)
 target_sources(fn_core PRIVATE rest/pitch_bar.cpp rest/inst_windows.cpp rest/casts.cpp rest/cast_windows.cpp)

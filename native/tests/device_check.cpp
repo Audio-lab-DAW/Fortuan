@@ -263,6 +263,16 @@ static void limiter() {
                            "{\"smo\":100,\"snp\":100,\"wrm\":100,\"bdy\":100}", "{\"live\":true}", "{\"sub\":true}", "{\"tp\":false}", "{\"ease\":-6}"}) {
         const double v = dB(hiss(run("mlim", vel + "}", still, to, (size_t)SR).l, .99, 1.1)); check(std::string("Master Limiter, velvet: no click on ") + to + " (dB, highs)", v < -46, v);
     }
+    {   // sections with different characters: both run, equally late, and a border does not click
+        const std::string two = ma + ",\"gain\":2,\"both\":true,\"chr\":";
+        for (const char* to : {"{\"chr\":1}", "{\"chr\":4}"}) { const double v = dB(hiss(run("mlim", two + "0}", still, to, (size_t)SR).l, .99, 1.1)); check(std::string("Master Limiter, sections: no click from ours to ") + to + " (dB, highs)", v < -46, v); }
+        const double back = dB(hiss(run("mlim", two + "1}", still, "{\"chr\":0}", (size_t)SR).l, .99, 1.1)); check("Master Limiter, sections: no click back to ours (dB, highs)", back < -46, back);
+        const Sound ours = run("mlim", ma + ",\"gain\":6}", still), same = run("mlim", ma + ",\"gain\":6,\"both\":true,\"chr\":0}", still), vel = run("mlim", ma + ",\"gain\":6,\"alg\":\"velvet\"}", still), num = run("mlim", ma + ",\"gain\":6,\"both\":true,\"chr\":1}", still), one = run("mlim", ma + ",\"gain\":6,\"chr\":1}", still);
+        double a = 0, b = 0, c = 0; RenderContext cx; cx.sampleRate = SR; auto lateOf = [&](const char* q) { auto x = deviceRegistry().at("mlim")(cx); x->init(jv(q)); x->ready(); return (size_t)x->lookAhead(); };
+        const size_t both = lateOf("{\"both\":true,\"chr\":0}"), dA = both - lateOf("{}"), dB_ = both - lateOf("{\"alg\":\"velvet\"}");   // the shorter way waits for the longer one
+        for (size_t i = both; i < std::min(ours.l.size(), vel.l.size()); i++) { a = std::max(a, (double)std::fabs(ours.l[i - dA] - same.l[i])); b = std::max(b, (double)std::fabs(vel.l[i - dB_] - num.l[i])); c = std::max(c, (double)std::fabs(vel.l[i] - one.l[i])); }
+        check("Master Limiter, sections: ours is ours, a character is that character", a < 1e-6 && b < 1e-6 && c == 0, std::max(a, std::max(b, c)));
+    }
     {   // body and snap add up to the sound itself: with every amount at nothing, what leaves is what came, only later (to -180 dB)
         for (bool quick : {false, true}) for (double sr : {44100., 48000., 96000.}) {
             mlim::Char q(sr, quick); mlim::Tone t; const int n = (int)(sr * .5); std::vector<float> a((size_t)n), b((size_t)n), ya((size_t)n), yb((size_t)n), ce((size_t)n, .9f); uint32_t z = 7;

@@ -1264,13 +1264,13 @@ void quick(const std::string& out) {
   check(q.left() < s.centerX() && q.right() > s.centerX() - 40 && q.right() <= 1280 && q.bottom() <= 940, "right at the pointer, whole on the screen");
   check(a.app->ui().focused() == Q->searchField() && Q->list()->count() > 40, "it is ready to type, with all effects under it: " + std::to_string(Q->list()->count()));
   type(a, "limi");
-  check(Q->list()->selected() == 0 && Q->list()->at(0)->def->type == "limit", "typed: the best one is marked: " + Q->list()->at(0)->name);
+  check(Q->list()->selected() == 0 && Q->list()->at(0)->def->type == "mlim", "typed: the best one is marked: " + Q->list()->at(0)->name);
   a.png("51-quick-typed.png");
   key(a, Key::Down);
   check(Q->list()->selected() == 1, "the arrows mark the next");
   key(a, Key::Up);
   key(a, Key::Enter);
-  check(!D->quickWindow() && types(a, 0) == was + (was.empty() ? "" : " ") + "limit", "Enter adds it at the end and closes the window: " + types(a, 0) + " (before: " + was + ")");
+  check(!D->quickWindow() && types(a, 0) == was + (was.empty() ? "" : " ") + "mlim", "Enter adds it at the end and closes the window: " + types(a, 0) + " (before: " + was + ")");
   // ---- between two devices
   D->showDevice("");
   a.settle(.6);

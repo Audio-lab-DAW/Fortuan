@@ -1205,6 +1205,12 @@ class Song {
   fm::Value captureMix(bool settings = true) const;      // the mix that shows, as a snapshot holds it
   bool addSnap(fm::Value snapshot);
   double masterGainNow(double db, bool live) const;      // the Master's gain at this level, with the headroom guard
+  // ---- a Limiter with settings for each section (song/limiter_sections.h); track -1 = the Master. Each one undo step
+  bool setLimiterSections(int track, const std::string& id, bool on);
+  bool setLimiterSection(int track, const std::string& id, const std::string& section, const std::string& key, fm::Value v, bool live = false);  // null v: as the whole song
+  bool setLimiterSectionOff(int track, const std::string& id, const std::string& section, bool off);
+  bool copyLimiterSection(int track, const std::string& id, const std::string& from, const std::vector<std::string>& to);
+  std::vector<std::pair<double, std::string>> sectionSpans() const;  // from each beat on the id of the section there, "" = none
   bool mixesOn() const;                                  // some section has a mix (and the song plays with them)
   unsigned mixWrites = 0;                                // counts the moves that went into a section's mix
   std::string keepMix(const std::string& name);          // a new snapshot of it; its id
@@ -1258,6 +1264,8 @@ class Song {
   std::vector<Pt> sectionSteps(const std::string& pid, const Knob& k) const;
   std::vector<Pt> mutedLane(const std::vector<Pt>& lane, const std::vector<char>& heard) const;
   void sectionList(const AutoArgs& a, const std::vector<std::string>& listed, std::string& out) const;
+  bool editLimiter(const char* label, int track, const std::string& id, bool live, const std::function<fm::Value(fm::Value)>& f);
+  void limiterList(const AutoArgs& a, std::vector<std::string>& listed, std::string& out) const;
   static Knob gateKnob(const fm::Value& tracks, const std::string& pid);
   std::string fMixId;
   double fMixBeat = 0;

@@ -61,7 +61,7 @@ static const FxDef kFxDefs[] = {
   {"glue", "Glue Compressor", "Glue", {}},
   {"hall", "Hall", "Hall", {}},
   {"imager", "Stereo Imager", "StImgr", {}},
-  {"limit", "Limiter", "Limiter", {}},
+  {"limit", "Simple Limiter", "SmpLim", {}},
   {"loud", "Loudness", "Loudns", {}},
   {"mlim", "Limiter", "Limiter", {}},
   {"mband", "Multiband Dynamics", "MBDyn", {}},

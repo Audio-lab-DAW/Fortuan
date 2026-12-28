@@ -81,6 +81,9 @@ DEVICE = {'type': 'mlim', 'kind': 'fx', 'name': 'Limiter', 'group': 'Dynamics', 
 if __name__ == '__main__':
     d = json.load(open(CATALOG, encoding='utf-8'))
     fx = [f for f in d['fx'] if f['type'] != 'mlim']
+    for f in fx:
+        if f['type'] == 'limit':
+            f['name'] = 'Simple Limiter'  # two called Limiter would stand in the lists
     fx.insert(next(i for i, f in enumerate(fx) if f['type'] == 'limit'), DEVICE)
     d['fx'] = fx
     with open(CATALOG, 'w', encoding='utf-8') as f:
