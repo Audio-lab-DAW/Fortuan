@@ -58,8 +58,8 @@ jobs:
       - name: Put it on the release
         run: gh release upload "$REL" dist/Fortuan-Windows-Setup.exe --repo "$GITHUB_REPOSITORY" --clobber
 
-  # GitHub's Windows machine stood still in that test on 26 and 27 Dec 2026, and a step's own time limit did not help: once more,
-  # on a fresh machine
+  # GitHub's Windows machine stood still in that test on 26 and 27 Dec 2026, after the Direct3D check that the test then had
+  # (test_installer.ps1). Should it happen again: once more, on a fresh machine
   windows-again:
     needs: windows
     if: ${{ always() && needs.windows.result != 'success' }}
