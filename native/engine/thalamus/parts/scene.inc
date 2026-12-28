@@ -97,7 +97,7 @@ static void stLine(DelayRing& n, DelayRing& o, int d) {
 }
 static void stConns(const BusGraph* old, const BusGraph* g, std::vector<BusConn>& was, std::vector<BusConn>& now, bool again) {
     for (BusConn& c : now) for (BusConn& w : was)
-        if (w.send == c.send && w.pre == c.pre && w.auxDev == c.auxDev && old->nodes[(size_t)w.from].id == g->nodes[(size_t)c.from].id) { stLine(c.dl, w.dl, c.late); c.levelNow = w.levelNow; if (again) c.level = w.level; break; }
+        if (w.send == c.send && w.pre == c.pre && w.auxDev == c.auxDev && old->nodes[(size_t)w.from].id == g->nodes[(size_t)c.from].id) { stLine(c.dl, w.dl, c.late); c.levelNow = w.levelNow; std::copy(&w.end[0][0], &w.end[0][0] + 4, &c.end[0][0]); if (again) c.level = w.level; break; }
 }
 // What an edit changes at once while something sounds goes on without a step (mix/seam.h): another instrument, clips under the playhead,
 // tracks or sends that come and go, a moved device, a plug-in switched. The devices that fade (stFades) do so beside it.
@@ -112,7 +112,7 @@ static void stFeeds(const BusGraph* old, const std::vector<BusConn>& was, const 
     for (auto& c : was) if (!in(old, c, g, now)) for (int k = 0; k < 4; k++) x[k >> 1][k & 1] += c.end[k >> 1][k & 1];
     for (auto& c : now) if (c.aux < 0 && !in(g, c, old, was)) if (const int oi = old->find(id(g, c)); oi >= 0) {
         const BusNode& n = old->nodes[(size_t)oi]; const bool pre = c.pre && n.preUsed; const std::vector<float>*f[2] = {pre ? &n.preL : &n.oL, pre ? &n.preR : &n.oR};
-        for (int k = 0; k < 4; k++) if (const auto& v = *f[k >> 1]; v.size() > 1) x[k >> 1][k & 1] -= v[v.size() - 2 + (size_t)(k & 1)] * (c.send ? c.level : 1.f);
+        for (int k = 0; k < 4; k++) if (const auto& v = *f[k >> 1]; v.size() > 1) x[k >> 1][k & 1] -= c.end[k >> 1][k & 1] = v[v.size() - 2 + (size_t)(k & 1)] * (c.send ? c.level : 1.f);   // end: if the next edit comes before a block does
     }
     if (!x[0][0] && !x[0][1] && !x[1][0] && !x[1][1]) return;
     const float step[2] = {x[0][1], x[1][1]}, bend[2] = {x[0][1] - x[0][0], x[1][1] - x[1][0]}; s.begin(step, bend, g->sr);
@@ -173,6 +173,7 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
         n.volNow = o.volNow; n.panNow = o.panNow; n.panLNow = o.panLNow; n.panRNow = o.panRNow; n.fresh = o.fresh; n.monG = o.monG;   // the faders glide on from where they are
         if (again) { n.vol = o.vol; n.pan = o.pan; n.panL = o.panL; n.panR = o.panR; }
         if (heard(p.oi)) stSeams(old, g, p, at, rolling);
+        if (n.oL.size() == o.oL.size()) { n.oL = o.oL; n.oR = o.oR; } if (n.preL.size() == o.preL.size()) { n.preL = o.preL; n.preR = o.preR; }   // its last block, for an edit that comes before the next one
         const int devs = p.slot.empty() ? 0 : stDevices(*o.chain, *n.chain, p.slot, p.ni, all, again, ghost, msgs);
         k.devices += devs; if (p.chain) k.chains++;
         if (heard(p.oi)) stFades(o.chain.get(), n.chain.get(), p.slot, p.chain, ghost);

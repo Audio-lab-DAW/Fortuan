@@ -49,6 +49,22 @@ def run(k):
     return {"above 3 kHz": worst, "loudest": round(peak, 2)}
 with ThreadPoolExecutor(3) as ex: R = list(ex.map(run, CASES))
 for k, r in zip(CASES, R): check(isinstance(r, dict) and max(r["above 3 kHz"]) < .006 and r["loudest"] > .05, "no click: " + k, r)
+# the same at many moments, wherever in the wave the edit lands, and every third one straight after the one before it (28 Dec 2026)
+def often(k, again=3):
+    steps = CASES[k]; n = "o%d" % list(CASES).index(k); worst = []
+    for two in (False, True):
+        seq = [put("%s%d_%d" % (n, two, i), *(steps[0] if i == 0 else steps[1 + (i - 1) % (len(steps) - 1)]), secs=30) for i in range(33)]
+        E = engine(n + str(int(two))); E.cmd(cmd="edit", path=seq[0]); E.cmd(cmd="twobuf", on=two, aheadMs=40); E.cmd(cmd="play", beat=0, inMs=50); time.sleep(.8)
+        for i, q in enumerate(seq[1:]):
+            r = E.cmd(cmd="edit", path=q); time.sleep(.004 if i % 3 == 0 else .13 + .0017 * (i * 7 % 11))
+            if not r.get("ok"): return "edit: " + str(r)
+        tb = E.cmd(cmd="status").get("twoBuf", {}); E.cmd(cmd="stop"); time.sleep(.1); done(E)
+        x = wav_read(E.rec)[:, 0]; on = np.nonzero(np.abs(x) > 1e-3)[0]; y = np.convolve(x, HP, "same")[on[0] + 9600:on[-1] - 4800]; worst.append(round(float(np.abs(y).max()), 5))
+        if tb.get("late", 0) + tb.get("rearmGaps", 0) and again: return often(k, again - 1)   # the machine was too busy for a block: that gap is not what is asked here
+    return {"above 3 kHz": worst}
+OFTEN = [k for k in CASES if "clip taken" in k or "send" in k or "track" in k or "group" in k]
+with ThreadPoolExecutor(3) as ex: R = list(ex.map(often, OFTEN))
+for k, r in zip(OFTEN, R): check(isinstance(r, dict) and max(r["above 3 kHz"]) < .004, "no click at any of 32 moments: " + k, r)
 LOW = {"type": "filter", "p": {"freq": 900, "q": .7}}
 def stopped(k):   # the song stands still, a held key sounds
     E = engine("held%d" % k); K = dict(keys("pad"), clips=[], vol=.2)
