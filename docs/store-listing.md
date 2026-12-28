@@ -23,7 +23,7 @@ Answer the questionnaire as it is: no violence, no gambling, no purchases, no ch
 Say yes where it asks about AI that writes answers or about access to online services: the assistant can be connected to one.
 
 ## Description
-As saved in submission 2 (26 Dec 2026). The README carries the same points.
+As saved in submission 2 (26 Dec 2026) and kept in submission 3. The README carries the same points.
 ```
 ( /\/\/\~~~ ) |
 F O R T U A N   -   A L P H A
@@ -77,8 +77,8 @@ Short description:
 > Fortuan is an open source DAW, now in alpha. Record, make beats and melodies, mix your song and play it live.
 > Then as points: 49 instruments and 100 effects and MIDI tools; Mix in 3D; Reshape many tracks at once; Advanced automation; Split songs into vocals and drums; VST3 and CLAP plug-ins; Ableton Push 1 support.
 
-What's new (rewrite for each version):
-> A calmer Mixer you set up your own way; Mix in 3D on the new Stage; Stretch, tilt or bend many tracks at once with the Marquee; A new Automation editor; A new Map of your song and a new Browser; Move the buttons of the bottom bar where you want them; Bright dark theme and a flatter look; 80 new drawings for Add effect; Tools on your mouse buttons and short lessons.
+What's new (rewrite for each version). Submission 3 (1.868, sent 28 Dec 2026):
+> Notes and audio on one track; Room correction: measure your room, hear it corrected; Everything for an audio clip in one place; Bounce a clip to audio and turn it back; Open Ableton Live Sets; Nine new echo machines; Fewer clicks, lighter instruments and effects
 
 Product features (one per box): the points of the description.
 
@@ -87,7 +87,7 @@ Search terms (7 at most): `music maker`, `beat maker`, `recording studio`, `DAW`
 Copyright and licence: the owner's name, then `GPL-3.0-or-later`, https://github.com/Fortuan-Audio/Fortuan/blob/main/LICENSE
 
 ## Pictures
-The copies in `docs/store/` are the current set (1920 x 1080; the Store has them at 3840 x 2160). Screenshots 1 to 10; `0-logo-wall.jpg` is the "16:9 Super hero art" (no words may be in it); `logo-square.png` is "1:1 Box art" and `logo-poster.png` is "9:16 Poster art". `social-preview.jpg` (1280 x 640) is for GitHub: repository Settings > General > Social preview.
+The copies in `docs/store/` are the current set (1920 x 1080; the Store has them at 3840 x 2160). Screenshots 1 to 10 (submission 3 has nine, without 8); `0-logo-wall.jpg` is the "16:9 Super hero art" (no words may be in it); `logo-square.png` is "1:1 Box art" and `logo-poster.png` is "9:16 Poster art". `social-preview.jpg` (1280 x 640) is for GitHub: repository Settings > General > Social preview.
 Microsoft's guide asks for no added logos or marketing messages in screenshots: https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/screenshots-and-images
 
 ## Notes for certification
