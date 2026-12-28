@@ -38,6 +38,11 @@ std::vector<std::string> split(const std::string& s, char by) {
   return v;
 }
 
+std::string keyId(Key k) {  // no sign in it that the setting's text is cut at
+  return k == Key::Plus ? "Plus" : k == Key::Minus ? "Minus" : k == Key::Semicolon ? "Semicolon" : k == Key::Slash ? "Slash" : workshop::keyText(k, 0);
+}
+}  // namespace
+
 bool readTrigger(const std::string& s, MouseTrigger& t) {
   t = {};
   const std::vector<std::string> p = split(s, '+');
@@ -61,9 +66,6 @@ bool readTrigger(const std::string& s, MouseTrigger& t) {
   }
   return !p.empty() && goodTrigger(t);
 }
-std::string keyId(Key k) {  // no sign in it that the setting's text is cut at
-  return k == Key::Plus ? "Plus" : k == Key::Minus ? "Minus" : k == Key::Semicolon ? "Semicolon" : k == Key::Slash ? "Slash" : workshop::keyText(k, 0);
-}
 std::string writeTrigger(const MouseTrigger& t) {
   std::string s;
   if (t.mods & kPrimary) s += "mod+";
@@ -74,7 +76,6 @@ std::string writeTrigger(const MouseTrigger& t) {
   if (isHoldKey(t.button)) return s + "hold." + keyId(keyOfHold(t.button));
   return s + (t.button < 3 ? kButtonId[t.button] : "b" + std::to_string(t.button + 1));
 }
-}  // namespace
 
 bool canHold(Key k) {
   switch (k) {

@@ -32,6 +32,8 @@ bool canHold(Key k);  // letters, digits, signs, F keys, the keypad; not Space, 
 std::vector<MouseTool> readMouseTools(const std::string& text);
 std::string writeMouseTools(const std::vector<MouseTool>& tools);
 
+bool readTrigger(const std::string& text, MouseTrigger& t);  // one of them: "mod+left", "middle", "hold.Z"; false = not a trigger
+std::string writeTrigger(const MouseTrigger& t);
 bool goodTrigger(const MouseTrigger& t);                 // not a plain left or right click: these have their own tool
 std::string triggerName(const MouseTrigger& t);          // "⌘ + click", "Ctrl + right click", "Middle button"
 std::string triggerKeys(uint32_t mods);                  // "⌥⌘", "Ctrl+Alt"; empty without a key
