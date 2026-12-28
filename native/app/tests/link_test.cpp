@@ -37,6 +37,8 @@ struct AppHost : Host {
   std::string dir;
   sk_sp<SkFontMgr> fm = makeSystemFontMgr();
   void requestFrame() override {}
+  double at = 0, due = -1;  // the timer
+  void callLater(double s) override { if (due < 0 || at + s < due) due = at + s; }
   void setClipboardText(const std::string&) override {}
   std::string clipboardText() override { return {}; }
   void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
@@ -64,11 +66,13 @@ int main(int argc, char** argv) {
   const int W = 1500, H = 900;
   auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W * 2, H * 2));
   double now = 0;
-  int drawn = 0;
+  int drawn = 0, looks = 0;
   auto frames = [&](int n) {
-    drawn = 0;
+    drawn = looks = 0;
     for (int i = 0; i < n; ++i) {
       now += 1 / 60.0;
+      host.at = now;
+      if (host.due >= 0 && now >= host.due - 1e-6) { host.due = -1; ++looks; rest::linkTimeUp(*app, now); }
       if (!app->needsFrame(now)) continue;
       ++drawn;
       app->draw(surf->getCanvas(), W * 2, H * 2, 2, now);
@@ -96,6 +100,8 @@ int main(int argc, char** argv) {
   check(P.text("link.on") == "off" && !E.linkWant.on && !L.on, "Disabled until somebody enables it");
   check(sign && sign->hidden(), "and no sign in the bar");
   frames(60);
+  frames(60);
+  const int before = drawn;
 
   // ---- alone
   S->setBpm(100);
@@ -106,19 +112,20 @@ int main(int argc, char** argv) {
   check(!sign->hidden() && sign->others() == 0, "the sign is there, nobody else yet");
   check(S->bpm == 100 && L.bpm == 100, "alone: the network has the song's tempo");
   A->setBpm(104.5);
-  frames(6);
+  frames(20);
   check(L.bpm == 104.5, "a tempo set here goes out");
   frames(60);
   frames(60);
-  const int still = drawn;
-  check(still <= 2, "nothing changes: nothing is drawn (" + std::to_string(still) + " pictures a second)");
+  const int still = drawn, asked = looks;
+  check(still == before && asked >= 3 && asked <= 5, "nothing changes: no frame is drawn, and 4 looks a second at the network (" + std::to_string(still) + ", " + std::to_string(asked) + ")");
 
   // ---- others
   L.peers = 2;
   L.bpm = 127.000003;   // the network counts whole microseconds a beat
-  frames(6);
+  frames(20);
   check(S->bpm == 127, "the others' tempo comes into the song, as a round number (" + std::to_string(S->bpm) + ")");
   check(sign->others() == 2, "the sign counts them");
+  frames(60);
   L.bpm = 90; frames(4); L.bpm = 91; frames(4); L.bpm = 92.25; frames(60);
   check(S->bpm == 92.25, "somebody turns the tempo: the song goes along");
   A->undo();
