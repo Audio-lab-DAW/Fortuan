@@ -323,7 +323,7 @@ int main(int argc, char** argv) {
   std::function<dev::IconButton*(ui::View*)> delta = [&](ui::View* v) -> dev::IconButton* {
     if (v->hidden()) return nullptr;
     if (v->tip.rfind("Difference:", 0) == 0)  // the Compressor has a second one along its foot, of another kind: this is the rail's
-      if (auto* b = dynamic_cast<dev::IconButton*>(v)) return b;
+      if (v->describe() == v->tip) return static_cast<dev::IconButton*>(v);  // an IconButton says its tip
     for (auto& k : v->children()) if (auto* b = delta(k.get())) return b;
     return nullptr;
   };
