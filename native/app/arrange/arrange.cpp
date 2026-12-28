@@ -1885,6 +1885,7 @@ bool ArrangeScreen::tick(double now) {
     }
     if (redTail && !pl) fMixerTail = true;
     if (changed) { ++stats.meterUpdates; fHeaders->peaksIn(); }
+    fHeaders->soundsStep(now, pl);
     // the load line under a track's picture (Settings > Look > Tracks): the Mixer's reading, twice a second, only while the song plays
     if (TrackLook::load && pl && flatLook() && fMixer->impact.step(now)) fHeaders->loadsChanged();
     if (fSongOv->isOpen()) fHeaders->metersBehind |= changed;
@@ -2737,7 +2738,7 @@ SkRect ArrHeaders::stripRect(int t) const {
   if (!flatLook()) return SkRect::MakeEmpty();
   if (const HdrLayout* L = fS->hdrGrid(t)) return L->on[HpStrip] ? gridRect(t, HpStrip) : SkRect::MakeEmpty();
   const SkRect f = faceRect(t);
-  return SkRect::MakeLTRB(f.left(), f.top(), f.left() + TrackLook::kStrip, std::min(f.bottom(), bandTop(t)));
+  return SkRect::MakeLTRB(f.left(), f.top(), f.left() + TrackLook::kStrip, f.bottom());  // down the whole height, on every track (Ilja, 28 Dec 2026)
 }
 SkRect ArrHeaders::levelBox(int t) const {
   if (flatLook() && !fS->hdrGrid(t)) return meterRect(t);  // two thin lines: no box around them
@@ -2982,6 +2983,36 @@ void ArrHeaders::peaksIn() {
   }
   if (more) showOver();
   if (fPeakAt >= 0 && peakText(fPeakAt) != fPeakShown) invalidate(peakBox(fPeakAt).makeOutset(1, 1));
+}
+
+// Calm colours: a track that plays has one step more of its colour. It comes and goes softly in four small steps, and a track
+// that rests for a moment between two hits stays lit. Only the headers that change are drawn again.
+void ArrHeaders::soundsStep(double now, bool playing) {
+  if (!fS->fSong || !flatLook() || (!playing && fSounds.empty())) return;
+  const auto& T = fS->fSong->tracks;
+  const bool on = playing && TrackLook::calm();
+  const float by = fSoundsAt > 0 ? (float)std::clamp((now - fSoundsAt) / 0.18, 0.0, 1.0) : 0;
+  fSoundsAt = on ? now : 0;
+  for (size_t i = 0; i < T.size() && i < fS->fMeters.size(); ++i) {
+    const bool hears = on && std::max(fS->fMeters[i].l, fS->fMeters[i].r) > 0.002f;
+    auto it = fSounds.find(T[i].id);
+    if (it == fSounds.end()) {
+      if (!hears) continue;
+      it = fSounds.emplace(T[i].id, Sounds()).first;
+    }
+    Sounds& s = it->second;
+    if (hears) s.last = now;
+    const int was = (int)std::lround(s.v * 4);
+    const float to = on && now - s.last < 1.2 ? 1.f : 0.f;
+    s.v = !on || Tween::instant ? to : to > s.v ? std::min(to, s.v + by) : std::max(to, s.v - by);
+    if ((int)std::lround(s.v * 4) != was && i < fS->fRowY.size() && fS->rowShown((int)i))
+      if (const SkRect r = faceRect((int)i).makeOffset(0, fS->shiftOf((int)i)); r.bottom() > area().top() && r.top() < area().bottom()) invalidate(r);
+  }
+  if (!on) fSounds.clear();
+}
+int ArrHeaders::sounding(int t) const {
+  const auto it = fSounds.find(fS->fSong->tracks[(size_t)t].id);
+  return it == fSounds.end() ? 0 : (int)std::lround(it->second.v * 4);
 }
 
 void ArrHeaders::peaksAnew() {

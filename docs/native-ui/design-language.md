@@ -223,12 +223,26 @@ Only a theme with `flat` (key `lkFlat`) does what follows; Orbit night and the o
 As in the drawing Ilja picked from. Everything below is `Theme::flat` only; every other theme is drawn as before.
 
 - **A track's header** has its track's colour (Ilja, 26 Dec 2026; `arrange/track_look.h`): one lightness and strength for every
-  hue (`Theme::tone`, OKLCH), so white writing reads on all of them. The number strip and the controls are one darker step of it,
+  hue (`Theme::tone`, OKLCH), so white writing reads on all of them. The controls are one darker step of it (Deeper and Full: the number strip too),
   the row of small signs about half that step. A row is painted with a theme of its own (`trackTheme`): a new part uses `panel`,
   `strip`, `ink`, `lab`, `mut`, `dis` and `accent` as anywhere else and fits. A group shows by the indent alone.
   Mute, Solo and record are together as wide as the pan box and line up with it. A muted track is nearly grey and darker.
+- **Calm colours** (Ilja, 28 Dec 2026, the standard; `TrackLook::calm`): colour tells something. The ground is the track's clean
+  colour, darker (`TrackLook::pure`, Pure light: lightness .495, strength .9). It never gets calmer by mixing grey in: that looked
+  muddy. The number strip runs down the whole height of every track, in the colour itself, selected or not.
+  - One step more colour: selected (with the white frame), sounding (in 0.18 s, `ArrHeaders::soundsStep`) and under the pointer
+    (a silent track too). No colour: muted, or silenced by another track's Solo or its group's Mute, with fainter writing.
+  - Volume, from its left end to the handle: blue below -12 dB, green up to 0 dB, amber over it. The handle has the colour of the line that
+    moves it. Pan, from the middle: blue to the left, pink to the right.
+  - Signs that are on are solid boxes without a white edge: R green (only on a track that has automation; reading without any it is
+    faint, switched off struck through), Write red, open lanes blue, Effects off amber, Phase violet, Freeze ice. The lanes sign is
+    light blue on a track with automation whose lanes are closed. FX has a turquoise box while effects work on the track.
+  - The output has a small arrow down (it is a menu), and a box in its group's colour where that is not the Master.
+  - The level is green, yellow from -9 dB, red from -3 dB, on every track.
+  - Settings > Look > Tracks > Track colour has the amounts: Faint, Tint, Pure dark, Pure, Pure light. Deeper and Full are the look of
+    27 Dec, described below, without calm colours.
 - **Smaller and calmer** (Ilja's pick of 27 Dec 2026, `TrackLook`): a track is 57 points high and 196 wide, tracks stand 2 points
-  apart. The standard colour is one step deeper than the tone (lightness -0.09) with soft shades; Settings > Look > Tracks has
+  apart. Deeper is one step deeper than the tone (lightness -0.09) with soft shades; Settings > Look > Tracks has
   Full with strong shades, and the shade contrast on its own (faint, soft, medium, strong). Clips keep the full colour.
   The name is 12 points and medium, not bold (`textMid`). White is for what can be changed; soft white (72 %, `mut`) for what only
   informs: number, kind, picture, the instrument's name. The picture has a small box (24).
@@ -238,10 +252,10 @@ As in the drawing Ilja picked from. Everything below is `Theme::flat` only; ever
   **Effects off** stands after the lanes button on every track. Settings > Look > Tracks adds Phase, the device count (under the
   number), the load line (under the picture, the Mixer's reading, only while the song plays) and the automation mode's letter.
   The track's output is 9.5 points and has the rest of that row.
-- **Selected tracks:** a thin white frame, one for neighbours, a white number strip, a slightly lighter colour, a light band behind
+- **Selected tracks:** a thin white frame, one for neighbours (Deeper and Full: a white number strip), a slightly lighter colour, a light band behind
   their clips, and from two tracks on how many there are. A change lights them up once for 0.22 s; nothing moves after that. Under the
   pointer a header has a faint line.
-- **A track's level** is two thin lines (5 points) on the darker step, in the track's colour, yellow from -9 dB and red from -3 dB;
+- **A track's level** is two thin lines (5 points) on the darker step, green (Deeper and Full: in the track's colour), yellow from -9 dB and red from -3 dB;
   one white line at the peak. Its highest level since Play shows beside it while the pointer is on it.
 - **A click on the number strip** opens the track's colours; the arrow at the right end of the small signs says where the track goes.
 - **What has a box:** the picture, volume and pan (the darker step, no rim), and M, S and record once they are on.

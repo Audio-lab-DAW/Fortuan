@@ -118,6 +118,8 @@ struct HdrState {
   SplitPan::Part held = SplitPan::None;
   TrackSign sign;                 // before the name, where the layout has no picture
   int lanes = 0;
+  bool used = false;              // R: the track has automation
+  SkColor line = 0;               // a volume that automation moves: the colour of its line
   float arrow = 0;                // the lanes button's arrow: 0 right (closed), 1 down (open)
   float indent = 0;               // room left of the name (a group's fold arrow)
   std::function<void(SkCanvas*, SkRect)> icon;

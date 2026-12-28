@@ -314,6 +314,7 @@ int main(int argc, char** argv) {
         const char* key = q.key;
         const auto loads = A->stats.loads, sent = A->stats.levelsSent;
         const double vol0 = S->liveVols()[q.heard];
+        const std::vector<char> heard0 = S->heard();
         A->toggleTrack(q.t, key);
         frame();
         const double share = app.ui().stats().dirtyShare;
@@ -333,7 +334,11 @@ int main(int argc, char** argv) {
         check(A->stats.loads == loads && A->stats.levelsSent == sent + 1 && A->engine().lastParams.find("\"k\":\"vol\"") != std::string::npos,
               k + ": the engine gets the tracks' levels live, not the song again (" + A->engine().lastParams.substr(0, 60) + ")");
         check((S->liveVols()[q.heard] == 0) != (vol0 == 0), k + ": a track turns silent or comes back");
-        check(share < 0.35, k + ": only the track's row is redrawn, not the arrangement (" + std::to_string(share) + " of the window)");
+        // tracks that turn silent with it lose their colour (28 Dec 2026): their headers too, and the glass panel the lower ones lie under
+        int others = 0;
+        const std::vector<char> heard1 = S->heard();
+        for (int i = 0; i < (int)heard1.size() && i < (int)heard0.size(); ++i) others += i != q.t && heard0[i] != heard1[i];
+        check(share < (others ? 0.95 : 0.35), k + ": only the track's row is redrawn, not the arrangement (" + std::to_string(share) + " of the window, " + std::to_string(others) + " more headers)");
         // an area that ends inside a shape (here a small arrow of a button that floats over the rows) draws a few of its
         // edge pixels a shade differently, as every partly redrawn frame does (up to 25 on tracks in full colour); a row left stale would be thousands of pixels
         check(d <= 32 && many <= 96, k + ": the picture is the same as when all of it is drawn again (" + std::to_string(many) + " values differ, by " + std::to_string(d) + " at most" + where + ")");

@@ -30,7 +30,25 @@ struct TrackLook {
   static float pair(float width) { return std::round(std::max(38.f, kPair - std::max(0.f, kWidth - width) * 0.5f)); }  // narrow tracks: these give way first
 
   // Settings > Look > Tracks
-  static inline bool full = false;   // look.trackColour: the tracks' full colour; standard is one step deeper
+  static inline bool full = false;   // look.trackColour: the tracks' full colour
+  // Calm colours (Ilja's pick of 28 Dec 2026: AM9 ITv MOps MK0 MB2 BO2 LO4 RE2 OU4 LC3 INchu QU3; later the pointer and FX3): colour tells something. The
+  // ground is calmer than the clips' colour, the number strip runs down the whole height in the track's own colour; a track that
+  // is selected, sounds or is under the pointer has one step more, a silent one none. Signs that are on are boxes in their own colour, the level is
+  // green, a volume over 0 dB amber. Off (Deeper, Full) = the look of 27 Dec 2026.
+  enum Amount { Off, Faint, Tint, PureDark, Pure, PureLight };
+  static inline Amount amount = PureLight;
+  static bool calm() { return amount != Off; }
+  // The clean colour of the headers' standard ground, for whatever else shows a track's colour as calmly (the clips): one lightness
+  // and strength for every hue, `lighter` or darker by a step.
+  static SkColor pure(const Theme& th, SkColor colour, float lighter = 0) { return th.tone(colour, kPureL + lighter - th.toneL, kPureC); }
+  static constexpr float kPureL = 0.495f, kPureC = 0.9f;
+  static constexpr SkColor kLevelGreen = 0xff4fae6c;  // colour: the level's own, the same on every track
+  // How loud a volume is set: quiet below -12 dB, up to 0 dB, over it. And which side a pan leans to.
+  static constexpr SkColor kQuiet = 0xff3f86c9, kGood = 0xff3f9d63, kLoud = 0xffa87416;  // colour: the volume's, on every track
+  static constexpr SkColor kLeft = 0xff3f86c9, kRight = 0xffcf6a9f;                      // colour: the pan's two sides
+  static constexpr SkColor kLanes = 0xff8ab8ff;  // colour: the lanes sign of a track with automation whose lanes are closed
+  static constexpr SkColor kEffects = 0xff23879a;  // colour: FX on a track whose effects work
+  static SkColor volume(double gain) { return gain > 1.006 ? kLoud : gain >= 0.2512 ? kGood : kQuiet; }
   static inline int shade = 0;       // look.trackShade: 0 goes with the colour (soft on deeper, strong on full), 1 faint, 2 soft, 3 medium, 4 strong
   static inline bool fxOff = true;   // tracks.fxOff: Effects off in the row of small signs
   static inline bool phase = false;  // tracks.phase
@@ -41,7 +59,7 @@ struct TrackLook {
   static float strength() { return full ? 1 : 0.95f; }
   static float step() {                                     // strip and controls: this much darker than the ground
     static constexpr float kSteps[] = {0, 0.05f, 0.105f, 0.15f, 0.2025f};
-    return kSteps[shade >= 1 && shade <= 4 ? shade : full ? 4 : 2];
+    return kSteps[shade >= 1 && shade <= 4 ? shade : full ? 4 : 2] * (calm() ? 0.8f : 1);
   }
 };
 
@@ -49,6 +67,8 @@ struct TrackLook {
 // ink, small signs = lab, something off = dis, a level or an amount = accent. Kept for the colours in use; the reference is good
 // until the theme changes. Classic (not flat): the theme itself.
 // `picked`: a selected track, a little lighter and with a white number strip (Ilja, 26 Dec 2026: SE7 MV1 LF1 OT0 MK1 LB1 NR1 HV1).
-const Theme& trackTheme(const Theme& th, SkColor colour, bool muted, bool picked = false);
+// `sounds` 0 .. 4 (calm colours): how far it has lit up because it plays or the pointer is on it, in quarters of a step. `muted`: also one that another
+// track's Solo or its group's Mute silences.
+const Theme& trackTheme(const Theme& th, SkColor colour, bool muted, bool picked = false, int sounds = 0);
 
 }  // namespace fn::ui
