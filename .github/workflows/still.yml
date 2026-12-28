@@ -1,0 +1,19 @@
+name: Windows standing still
+on: { push: { branches: [win-still-trial] } }
+permissions: { contents: read, statuses: write }
+env: { GH_TOKEN: "${{ github.token }}" }
+jobs:
+  try:
+    strategy: { fail-fast: false, matrix: { n: [1, 2, 3, 4, 5, 6, 7, 8] } }
+    runs-on: windows-2025
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+      - shell: bash
+        run: gh release download --repo "$GITHUB_REPOSITORY" --pattern Fortuan-Windows-Setup.exe --dir dist
+      - shell: pwsh
+        timeout-minutes: 4
+        run: |
+          $b = Start-Process pwsh -ArgumentList '-File', 'tools/tmp/beat.ps1', '-Id', '${{ matrix.n }}' -PassThru -WindowStyle Hidden
+          tools/native-app/windows/test_installer.ps1 -Installer dist/Fortuan-Windows-Setup.exe -Out installer-test | ForEach-Object { Add-Content test.txt $_; "$(Get-Date -Format HH:mm:ss) $_" }
+          Start-Sleep 9; Stop-Process $b
