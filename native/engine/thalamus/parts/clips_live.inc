@@ -33,7 +33,9 @@ static std::string clipsRead(BusGraph* g, int k, const JValue& v, const std::str
     if (v["clips"].t == JValue::Array) {
         if (!nd.inst) return "the track has no instrument here";
         std::vector<SceneNpX> npX;
-        sceneClipNotes(v["clips"], fpb, !nd.noteBus, c.notes, &npX, &c.cenv, g->sr, !nd.slide.k.empty() || v["slide"].t == JValue::Object);   // task NB 1.25
+        const bool plugs = nd.inst->fingers();
+        sceneClipNotes(v["clips"], fpb, !nd.noteBus, c.notes, &npX, &c.cenv, g->sr, plugs || !nd.slide.k.empty() || v["slide"].t == JValue::Object);   // task NB 1.25
+        if (plugs) scenePlugFingers(npX, c.notes);
         if (!npX.empty()) return "the clips have slides or pressure";
         BusGraph::sortNotes(c.notes); c.hasNotes = true;
     }

@@ -2,6 +2,7 @@
 
 #include "fn_version.h"
 
+#include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -31,6 +32,7 @@ namespace {
 
 fs::path P(const std::string& s) { return fs::u8path(s); }
 std::string U(const fs::path& p) { auto s = p.u8string(); return std::string(s.begin(), s.end()); }
+std::atomic<bool> gStop{false};  // stopPreparing
 void nap(int ms) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
 
 #if defined(_WIN32)
@@ -76,7 +78,9 @@ int run(const std::vector<std::string>& args, double waitS, const std::string& c
   int code = 0;
   if (waitS > 0) {
     DWORD c = 0;
-    if (WaitForSingleObject(pi.hProcess, (DWORD)(waitS * 1000)) == WAIT_OBJECT_0 && GetExitCodeProcess(pi.hProcess, &c)) code = (int)c;
+    DWORD w = WAIT_TIMEOUT;
+    for (double t = 0; t < waitS && !gStop && w == WAIT_TIMEOUT; t += 0.05) w = WaitForSingleObject(pi.hProcess, 50);
+    if (w == WAIT_OBJECT_0 && GetExitCodeProcess(pi.hProcess, &c)) code = (int)c;
     else { TerminateProcess(pi.hProcess, 1); code = -1; }
   }
   CloseHandle(pi.hThread);
@@ -96,7 +100,7 @@ int run(const std::vector<std::string>& args, double waitS, const std::string& c
   posix_spawnattr_destroy(&at);
   if (e) return -1;
   if (waitS <= 0) return 0;
-  for (double t = 0; t < waitS; t += 0.02) {
+  for (double t = 0; t < waitS && !gStop; t += 0.02) {
     int st = 0;
     const pid_t r = waitpid(pid, &st, WNOHANG);
     if (r == pid) return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
@@ -282,8 +286,46 @@ bool swapFiles(const std::vector<SwapPair>& list, std::string* err, double retry
   return true;
 }
 
-bool startFinish(const std::string& payload, const std::string& app, const std::string& resultFile, const std::string& label) {
-  if (run({programIn(payload), "--update-finish", std::to_string(ownPid()), payload, app, resultFile, label}, 0, U(P(payload).parent_path())) == 0) return true;
+void stopPreparing(bool stop) { gStop = stop; }
+
+namespace {
+// Beside the result file: "swap" = files are being replaced, with the number of the process that does it (0 = it is only
+// starting); "open" = the user opened the app meanwhile.
+fs::path swapMark(const fs::path& updates) { return updates / "swap"; }
+fs::path openMark(const fs::path& updates) { return updates / "open"; }
+void mark(const fs::path& p, long long n) { std::ofstream(p, std::ios::binary) << n; }
+
+// Is the swap that left this mark still at work? Never for long: a mark that a power cut left must not keep the app shut.
+bool atWork(const fs::path& p) {
+  long long pid = -1;
+  { std::ifstream f(p, std::ios::binary); f >> pid; }
+  std::error_code ec;
+  const auto at = fs::last_write_time(p, ec);
+  if (ec) return false;
+  const double age = std::chrono::duration<double>(fs::file_time_type::clock::now() - at).count();
+  if (pid <= 0) return age < 20;
+  return age < 180 && !waitGone(pid, 0.05);
+}
+}  // namespace
+
+bool swapRunning(const std::string& settingsDir) {
+  const fs::path dir = P(settingsDir) / "updates";
+  std::error_code ec;
+  if (!fs::exists(swapMark(dir), ec)) return false;
+  mark(openMark(dir), 1);  // first the wish, then the second look: the swap looks the other way round, so one of the two opens the app
+  if (atWork(swapMark(dir))) return true;
+  fs::remove(openMark(dir), ec);
+  fs::remove(swapMark(dir), ec);
+  return false;
+}
+
+bool startFinish(const std::string& payload, const std::string& app, const std::string& resultFile, const std::string& label, bool open) {
+  const fs::path dir = P(resultFile).parent_path();
+  std::error_code ec;
+  fs::remove(openMark(dir), ec);
+  mark(swapMark(dir), 0);
+  if (run({programIn(payload), "--update-finish", std::to_string(ownPid()), payload, app, resultFile, label, open ? "open" : "closed"}, 0, U(P(payload).parent_path())) == 0) return true;
+  fs::remove(swapMark(dir), ec);
   writeResult(resultFile, false, label, "New version could not be started.");
   return false;
 }
@@ -375,16 +417,22 @@ bool updateChild(int argc, const char* const* argv, int& code) {
   }
   if (a == "--update-finish" && argc > 6) {
     const std::string payload = argv[3], app = argv[4], result = argv[5], label = argv[6];
+    const bool open = argc <= 7 || std::string(argv[7]) != "closed";
+    const fs::path dir = P(result).parent_path();
+    std::error_code ec;
+    mark(swapMark(dir), ownPid());
     code = 1;
     if (!waitGone(std::atoll(argv[2]), 120)) {
       writeResult(result, false, label, "Fortuan did not close, so nothing was changed.");
+      fs::remove(swapMark(dir), ec);
       return true;
     }
     std::string err;
     const bool ok = swapFiles(swapList(payload, app), &err);
     writeResult(result, ok, label, err);
     if (ok) refreshIcon(app, U(P(result).parent_path().parent_path()));  // the result lies in the settings folder's updates/
-    openApp(app);  // the new one, or after a failure the old one, which is still whole
+    fs::remove(swapMark(dir), ec);
+    if (fs::remove(openMark(dir), ec) || open) openApp(app);  // the new one, or after a failure the old one, which is still whole
     code = ok ? 0 : 1;
     return true;
   }

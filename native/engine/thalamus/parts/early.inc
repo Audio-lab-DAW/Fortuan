@@ -47,7 +47,7 @@ static std::string earlyCmd(const Msg& m) {
     auto off = [&](const std::string& r) { gEarWant = false; { std::lock_guard<std::mutex> l(gEar.m); gEar.set(0, 0, 0); } inputIdle(); return r; };
     if (!sec || a.a.empty()) return off("\"ok\":true,\"sec\":0");
     const std::string uid = m.str("uid");
-    const uint32_t dev = uid == "computer" ? 0 : uid.empty() ? defaultInputDevice() : deviceByUid(uid);
+    const uint32_t dev = uid == "computer" || uid == "link" ? 0 : uid.empty() ? defaultInputDevice() : deviceByUid(uid);
     if (dev && deviceInfo(dev).transport.rfind("Bluetooth", 0) == 0) return off("\"ok\":true,\"sec\":0,\"why\":\"bluetooth\"");
     gEarWant = true; gEarUid = uid;
     if (!E.recRun.load() && (!E.inOn.load() || (gInUid != uid && !E.monWant.load() && !gHear.on.load()))) {

@@ -26,6 +26,25 @@ struct MidiEventTime {  // for one message
   ~MidiEventTime() { midiEventNs() = 0; }
 };
 
+// MIDI 2.0 (ctl/ump.h): the fine value of the message being handled, when it came with one: velocity, pressure or controller 0..1,
+// the bend -1..1. The bytes beside it are always a whole MIDI 1.0 message.
+struct MidiFine {
+  bool on = false;
+  double v = 0;
+};
+inline MidiFine& midiFine() { static MidiFine f; return f; }
+struct MidiFineValue {  // for one message
+  explicit MidiFineValue(MidiFine f) { midiFine() = f; }
+  ~MidiFineValue() { midiFine() = {}; }
+};
+// What only MIDI 2.0 can say: one note moves by itself. Bend -1..1 (of the channel's range for notes), Pitch in semitones from the
+// note, Slide 0..1, Reset: as a new note
+struct MidiNoteMove {
+  enum Kind { None, Bend, Pitch, Slide, Reset } kind = None;
+  int ch = 0, note = 0;
+  double v = 0;
+};
+
 struct MidiPort {
   std::string id;        // stable while plugged in ("in:<uid>" / "out:<uid>")
   std::string name;      // "Ableton Push Live Port"
@@ -37,6 +56,7 @@ struct MidiPort {
 class MidiSystem {
  public:
   virtual ~MidiSystem() = default;
+  void deliver(const std::string& inId, const struct MidiIn& m, int64_t at);  // for the backends, UI thread: to the callback it belongs to (ctl/ump.h)
   virtual std::string name() const = 0;  // "Core MIDI", "Windows MIDI", "virtual"
   virtual std::string error() const { return {}; }  // why MIDI could not start ("" = running)
   virtual std::vector<MidiPort> ports() = 0;
@@ -45,6 +65,7 @@ class MidiSystem {
   virtual bool send(const std::string& outId, const uint8_t* bytes, size_t n) = 0;  // one complete message (or SysEx)
   // UI thread: one complete message from an open input (SysEx whole, running status already expanded)
   std::function<void(const std::string& inId, const uint8_t* bytes, size_t n)> onMessage;
+  std::function<void(const std::string& inId, const MidiNoteMove& m)> onNoteMove;  // UI thread, MIDI 2.0 only
   std::function<void()> onPortsChanged;  // UI thread: a device was plugged in or out
   // UI thread (task NGP8): MIDI clock and time code from an open input, kept away from onMessage (controllers and MIDI
   // learn never see them): F8 clock, FA start, FB continue, FC stop (one byte each), F2 song position (3), F1 time code
@@ -77,6 +98,7 @@ class VirtualMidi : public MidiSystem {
   void setPorts(std::vector<MidiPort> p) { fPorts = std::move(p); if (onPortsChanged) onPortsChanged(); }  // the whole list
   void unplug(const std::string& name);
   void inject(const std::string& inId, std::vector<uint8_t> msg);  // as if it came from the device (sync goes to onSync)
+  void injectUmp(const std::string& inId, const std::vector<uint32_t>& words);  // the same from a MIDI 2.0 device
   bool isOpen(const std::string& id) const;
   struct Sent { std::string port; std::vector<uint8_t> b; int64_t at = 0; };  // at = when it was sent (midiNowNs)
   std::vector<Sent> sent;  // everything sent, in order (tests clear it)

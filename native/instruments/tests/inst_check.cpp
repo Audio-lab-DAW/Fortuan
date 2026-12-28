@@ -765,6 +765,37 @@ int main(int argc, char** argv) {
             line(finite(a) && rmsAt(a, 1.5, 1.9) > .01 && a.L != a.R && peakOf(a, (long)(2.9 * SR)) < 1e-6, "Grains hold a user sample, spread, end", d); }
         {   const Render a = play(base, false, 60, .5, 1.0);
             line(finite(a) && peakOf(a) == 0, "a sample that has not reached the engine: silence", "no crash"); }
+        {   // the zones of a sampled instrument: loop, envelope, layers, a class that stops itself, pan, velocity
+            auto zs = [&](const std::string& z, std::vector<N> notes, double total) {
+                std::string js = base; js.replace(js.find("\"oneshot\""), 9, "\"classic\""); js.replace(js.find("\"r\":0.05"), 8, "\"r\":0.01"); js.insert(js.size() - 1, ",\"npz\":[" + z + "]");
+                const al::JValue v = obj(js);
+                auto I = fresh("sampler"); I->setJson(v);
+                for (size_t i = 0; i < v["npz"].a.size(); i++) I->setZoneSample(i, l, r);
+                return render(*I, notes, 128, total, 0);
+            };
+            const std::string all = "\"f\":\"x\",\"lo\":0,\"hi\":127,\"root\":60,\"vlo\":1,\"vhi\":127";
+            const Render plain = zs("{" + all + "}", {{.01, .8, 60, 1}}, 1.2);
+            const Render lp = zs("{" + all + ",\"lm\":1,\"ls\":0.1,\"le\":0.2,\"env\":[0,0,0.1,1,0.05]}", {{.01, 2, 60, 1}}, 2.6);
+            std::snprintf(d, sizeof d, "rms at 1.5-1.9 s %.3f, 2.4 s %.1e", rmsAt(lp, 1.5, 1.9), rmsAt(lp, 2.4, 2.5));
+            line(finite(lp) && rmsAt(lp, 1.5, 1.9) > .2 && rmsAt(lp, 2.4, 2.5) < 1e-5, "a zone's own loop holds, its release ends", d);
+            const Render sh = zs("{" + all + ",\"lm\":3}", {{.01, .05, 60, 1}}, 1.2);
+            line(rmsAt(sh, .3, .4) > .05 && rmsAt(plain, .1, .2) > .1, "a zone that plays whole does not mind the key", "");
+            const Render two = zs("{" + all + ",\"ly\":1},{" + all + ",\"ly\":2}", {{.01, .8, 60, 1}}, 1.2), one = zs("{" + all + "},{" + all + "}", {{.01, .8, 60, 1}}, 1.2);
+            const double r1 = rmsAt(one, .1, .2) / rmsAt(plain, .1, .2), r2 = rmsAt(two, .1, .2) / rmsAt(plain, .1, .2);
+            std::snprintf(d, sizeof d, "two layers %.2f times as loud, two that take turns %.2f", r2, r1);
+            line(std::fabs(r2 - 2) < .02 && std::fabs(r1 - 1) < .02, "layers sound together, the others take turns", d);
+            const std::string hat = "{" + all + ",\"lm\":3,\"xg\":1}";
+            const Render cut = zs(hat, {{.01, .05, 60, 1}, {.2, .05, 60, .01}}, 1.2), let = zs("{" + all + ",\"lm\":3}", {{.01, .05, 60, 1}, {.2, .05, 60, .01}}, 1.2);
+            std::snprintf(d, sizeof d, "rms at 0.3-0.4 s %.4f, without the class %.4f", rmsAt(cut, .3, .4), rmsAt(let, .3, .4));
+            line(rmsAt(cut, .3, .4) < .05 * rmsAt(let, .3, .4), "notes of one class stop each other", d);
+            const Render pn = zs("{" + all + ",\"pan\":-1,\"vt\":1,\"db\":-6.0206}", {{.01, .8, 60, .5}}, 1.2);
+            double pr = 0; for (float x : pn.R) pr = std::max(pr, (double)std::fabs(x));
+            const double lv = rmsAt(pn, .1, .2) / rmsAt(plain, .1, .2);
+            std::snprintf(d, sizeof d, "right %.1e, left %.4f (%.4f expected)", pr, lv, .25 * .5 * std::sqrt(2.0));
+            line(pr < 1e-6 && std::fabs(lv - .1768) < .006, "pan, level and squared velocity", d);
+            const Render ct = zs("{" + all + ",\"ct\":1200}", {{.01, .8, 60, 1}}, 1.2), kt = zs("{" + all + ",\"kt\":0}", {{.01, .8, 72, 1}}, 1.2);
+            line(std::abs(ups(ct, .05, .35) - 132) <= 3 && std::abs(ups(kt, .05, .35) - 66) <= 2, "cents, and a zone with one pitch on every key", "");
+        }
         if (sOk != sN) fails++;
         std::printf("sampler  %d of %d checks pass\n", sOk, sN);
     }

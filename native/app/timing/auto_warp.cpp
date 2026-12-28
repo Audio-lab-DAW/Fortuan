@@ -50,6 +50,20 @@ bool steady(const float* L, const float* R, size_t n, double sr, double songBpm,
   if (P - first < 0.012) first = 0;  // a hair before a beat
   return true;
 }
+
+bool putWarp(song::Song& s, const std::string& clipId, const NewWarp& w, size_t steps) {
+  if (!(w.bpm > 0)) return false;
+  if (!s.setWarp(clipId, true, &w.pts, false)) return false;
+  s.editClip(clipId, "Warp", [&](fm::Value& v) {
+    using fm::Value;
+    fm::Value q = fm::objWith(v.get("warp"), fm::key("mode"), Value::str(w.drums ? "beats" : "cx"));
+    v = fm::objWith(v, fm::key("warp"), fm::objWith(q, fm::key("au"), Value::num(1)));  // au: the mode was picked by listening
+    v = fm::objWith(fm::objWith(v, fm::key("off"), Value::num(w.off)), fm::key("len"), Value::num(std::max(0.0625, w.len)));
+    return true;
+  });
+  s.squashSince(steps, "Add audio");
+  return true;
+}
 }  // namespace
 
 NewWarp fitToTempo(const float* L, const float* R, size_t n, double sr, const std::string& name, double songBpm) {
@@ -88,18 +102,25 @@ bool warpNewClip(song::Song& s, const std::string& clipId, const float* L, const
   int t, c;
   if (!s.findClip(clipId, t, c)) return false;
   const double start = s.tracks[(size_t)t].clips[(size_t)c].start;
-  const NewWarp w = fitToTempo(L, R, n, sr, name, s.tempo.bpmAt(start));
-  if (!(w.bpm > 0)) return false;
-  if (!s.setWarp(clipId, true, &w.pts, false)) return false;
-  s.editClip(clipId, "Warp", [&](fm::Value& v) {
-    using fm::Value;
-    fm::Value q = fm::objWith(v.get("warp"), fm::key("mode"), Value::str(w.drums ? "beats" : "cx"));
-    v = fm::objWith(v, fm::key("warp"), fm::objWith(q, fm::key("au"), Value::num(1)));  // au: the mode was picked by listening
-    v = fm::objWith(fm::objWith(v, fm::key("off"), Value::num(w.off)), fm::key("len"), Value::num(std::max(0.0625, w.len)));
-    return true;
-  });
-  s.squashSince(steps, "Add audio");
-  return true;
+  return putWarp(s, clipId, fitToTempo(L, R, n, sr, name, s.tempo.bpmAt(start)), steps);
+}
+
+bool settleNewClip(song::Song& s, const std::string& clipId, bool autoWarp, const loops::LoopInfo* info, const float* L, const float* R, size_t n,
+                   double sr, const std::string& name, size_t steps) {
+  int t, c;
+  if (!s.findClip(clipId, t, c)) return false;
+  const song::Clip& clip = s.tracks[(size_t)t].clips[(size_t)c];
+  if (info && !info->cuts.empty()) s.setAudioCuts(clip.buf, info->cuts);
+  if (info && info->oneShot) return false;
+  if (!info || !info->follows()) return autoWarp && warpNewClip(s, clipId, L, R, n, sr, name, steps);
+  NewWarp w;
+  w.bpm = octave(info->bpm, s.tempo.bpmAt(clip.start));
+  w.len = (double)n / sr * w.bpm / 60;
+  if (const double whole = std::round(w.len); whole >= 1 && std::fabs(w.len - whole) < 0.01) w.len = whole;
+  w.pts = {{0, 0}, {(double)n / sr, w.len}};
+  const std::vector<double> hits = al::aj::onsets(L, R ? R : L, n, sr);
+  w.drums = hits.size() >= 4 && al::aj::drum(L, R ? R : L, n, sr, hits) >= 6;
+  return putWarp(s, clipId, w, steps);
 }
 
 }  // namespace fn::timing

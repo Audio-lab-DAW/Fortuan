@@ -37,7 +37,7 @@ namespace fn::ui {
 class Window;
 class Label;
 class WinTab;
-// A window's corner radius: the theme's (12 points, as on a Mac): drawing code asks windowCorner() (theme.h).
+// A window's corner radius: the theme's (the flat look: 4): drawing code asks windowCorner() (theme.h).
 // Handed to a Box, or to setCornerRadius(),
 // this number stands for "the window corner of the theme in use", so an open window follows a change of theme.
 constexpr float kWindowCorner = 13;
@@ -137,7 +137,7 @@ class View {
   bool question = false;     // a question or a notice with its own answer buttons: it has no pill
   View* ear = nullptr;       // a child that stands outside the frame and still takes the pointer (a window's pill)
   float headRoom = 0;        // a window keeps this much of the screen free above itself
-  // The yellow and the green button of a window (win_tab.h). Folded: only its top is there, the rest waits as it was laid
+  // A window folded to its title or in full size (win_tab.h). Folded: only its top is there, the rest waits as it was laid
   // out. Filled: it has the whole room between the song tabs and the transport bar. Set by Window::foldLayer and fillLayer.
   float foldTo = 0;          // > 0: folded to this height (its own points)
   bool filled = false;
@@ -248,6 +248,10 @@ class View {
   // the song knobs this view shows (ids as in song/knobs.h, local rectangles): MIDI learn picks and outlines them
   struct KnobSpot { std::string pid; SkRect r; };
   virtual void knobSpots(std::vector<KnobSpot>& out) const {}
+  // the buttons it paints itself (a track's Mute, a channel's Solo), local rectangles: the Tool Picker's Map cable finds them
+  // (picker/control_at.h). id: "track:<solo mute arm>:@<track id>", or a name of the view's own, which is pressed where it stands
+  struct ActionSpot { std::string id, name; SkRect r; };
+  virtual void actionSpots(std::vector<ActionSpot>& out) const {}
   virtual std::string describe() const { return {}; }  // for tests and accessibility later
   virtual const class FloatHolder* asFloatHolder() const { return nullptr; }
   virtual WinTab* asWinTab() { return nullptr; }           // the window tab (core/ui/win_tab.h)

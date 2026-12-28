@@ -1,0 +1,45 @@
+@prefix atom: <http://lv2plug.in/ns/ext/atom#> .
+@prefix bufs: <http://lv2plug.in/ns/ext/buf-size#> .
+@prefix doap: <http://usefulinc.com/ns/doap#> .
+@prefix foaf: <http://xmlns.com/foaf/0.1/> .
+@prefix lv2:  <http://lv2plug.in/ns/lv2core#> .
+@prefix midi: <http://lv2plug.in/ns/ext/midi#> .
+@prefix opts: <http://lv2plug.in/ns/ext/options#> .
+@prefix patch: <http://lv2plug.in/ns/ext/patch#> .
+@prefix pset: <http://lv2plug.in/ns/ext/presets#> .
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix state: <http://lv2plug.in/ns/ext/state#> .
+@prefix time: <http://lv2plug.in/ns/ext/time#> .
+@prefix units: <http://lv2plug.in/ns/extensions/units#> .
+@prefix urid: <http://lv2plug.in/ns/ext/urid#> .
+@prefix work: <http://lv2plug.in/ns/ext/worker#> .
+
+# "Tilt" is a dial that takes messages instead of a port
+<https://fortuan.example/test/tone#tilt> a lv2:Parameter ; rdfs:label "Tilt" ; rdfs:range atom:Float ; lv2:default 0.0 ; lv2:minimum -1.0 ; lv2:maximum 1.0 .
+
+<https://fortuan.example/test/tone> a lv2:InstrumentPlugin , lv2:Plugin ;
+  doap:name "Fortuan Test Tone LV2" ; doap:maintainer [ foaf:name "Fortuan" ] ; lv2:minorVersion 1 ; lv2:microVersion 0 ;
+  lv2:requiredFeature urid:map , work:schedule , opts:options , bufs:boundedBlockLength ;
+  opts:requiredOption bufs:maxBlockLength ;
+  lv2:extensionData state:interface , work:interface ;
+  patch:writable <https://fortuan.example/test/tone#tilt> ;
+  lv2:port [ a lv2:InputPort , atom:AtomPort ; atom:bufferType atom:Sequence ; atom:supports midi:MidiEvent , time:Position , patch:Message ; lv2:designation lv2:control ; lv2:index 0 ; lv2:symbol "in" ; lv2:name "In" ] ,
+    [ a lv2:OutputPort , atom:AtomPort ; atom:bufferType atom:Sequence ; atom:supports patch:Message ; lv2:index 1 ; lv2:symbol "tell" ; lv2:name "Tell" ] ,
+    [ a lv2:OutputPort , lv2:AudioPort ; lv2:index 2 ; lv2:symbol "left" ; lv2:name "Left" ] ,
+    [ a lv2:OutputPort , lv2:AudioPort ; lv2:index 3 ; lv2:symbol "right" ; lv2:name "Right" ] ,
+    [ a lv2:InputPort , lv2:ControlPort ; lv2:index 4 ; lv2:symbol "level" ; lv2:name "Level" ; lv2:default -12.0 ; lv2:minimum -60.0 ; lv2:maximum 0.0 ; units:unit units:db ] ,
+    [ a lv2:InputPort , lv2:ControlPort ; lv2:index 5 ; lv2:symbol "steps" ; lv2:name "Steps" ; lv2:default 2 ; lv2:minimum 0 ; lv2:maximum 4 ; lv2:portProperty lv2:integer ] ,
+    [ a lv2:OutputPort , lv2:ControlPort ; lv2:index 6 ; lv2:symbol "latency" ; lv2:name "Latency" ; lv2:designation lv2:latency ; lv2:portProperty lv2:integer ; lv2:default 0 ; lv2:minimum 0 ; lv2:maximum 100 ] .
+
+<https://fortuan.example/test/tone#quiet> lv2:port [ lv2:symbol "level" ; pset:value -40.0 ] .
+
+# one input and one output: a host makes it twice for a stereo track
+<https://fortuan.example/test/gain> a lv2:EQPlugin , lv2:Plugin ;
+  doap:name "Fortuan Test Gain LV2" ; doap:maintainer [ foaf:name "Fortuan" ] ; lv2:minorVersion 1 ; lv2:microVersion 0 ;
+  lv2:optionalFeature lv2:hardRTCapable ;
+  lv2:port [ a lv2:InputPort , lv2:AudioPort ; lv2:index 0 ; lv2:symbol "in" ; lv2:name "In" ] ,
+    [ a lv2:OutputPort , lv2:AudioPort ; lv2:index 1 ; lv2:symbol "out" ; lv2:name "Out" ] ,
+    [ a lv2:InputPort , lv2:ControlPort ; lv2:index 2 ; lv2:symbol "level" ; lv2:name "Level" ; lv2:default -12.0 ; lv2:minimum -60.0 ; lv2:maximum 0.0 ; units:unit units:db ] ,
+    [ a lv2:InputPort , lv2:ControlPort ; lv2:index 3 ; lv2:symbol "mode" ; lv2:name "Mode" ; lv2:default 0 ; lv2:minimum 0 ; lv2:maximum 3 ; lv2:portProperty lv2:integer , lv2:enumeration ;
+      lv2:scalePoint [ rdfs:label "Plain" ; rdf:value 0 ] , [ rdfs:label "Flip" ; rdf:value 3 ] ] .

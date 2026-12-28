@@ -47,7 +47,7 @@ void testNoteLengths(const std::string& out) {
    {"id":"ta","name":"Kick","kind":"inst","color":"#7a8bff","vol":0.8,"pan":0,"inst":{"preset":"kick"},"sends":{},"lanes":[],"clips":[],
     "fx":[{"id":"d1","type":"delay","on":true,"p":{}},{"id":"c1","type":"comp","on":true,"p":{}},{"id":"q1","type":"etape","on":true,"p":{}}]}]})",
        out + "/notelen0.421");
-  App a(out, out + "/notelen0.421", 2400);
+  App a(out, out + "/notelen0.421", 2900);  // the Compressor stands in the window too
   a.app->arrangement()->selectTrack(0);
   a.settle();
   auto P = [&](const char* id) { return a.dock()->chain()->panel(id); };
@@ -165,7 +165,7 @@ void testNoteLengths(const std::string& out) {
     a.settle(.6);
     ui::Dial* r = P("c1")->remoteDial(0);
     check(r && r->format(r->value()) == "1/16", "a Remote Control reads the note too");
-    if (r) { menu(r); check(a.find("Note length") != nullptr, "and has the menu"); a.app->key({true, false, Key::Escape, 0}); a.settle(.2); }
+    if (r) { menu(r); a.png("note-length-remote.png"); check(a.find("Note length") != nullptr, "and has the menu"); a.app->key({true, false, Key::Escape, 0}); a.settle(.2); }
     P("c1")->showRemotes(false);
     a.settle(.4);
   }

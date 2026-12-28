@@ -66,9 +66,10 @@ void installA(AppCore& app, Reg& C);
 void installClips(AppCore& app, Reg& C);
 void installB(AppCore& app, Reg& C);      // listen.cpp: references, album, Fit to headroom
 void installViews(AppCore& app, Reg& C);  // song_views.cpp: phrases, build, energy arc, maps, tour
-void installC(AppCore& app, Reg& C);      // files_c.cpp: DAWproject, bundle, signing, OSC, device import, zones, warp tool
+void installC(AppCore& app, Reg& C);      // files_c.cpp: DAWproject, bundle, signing, device import, zones, warp tool
 void installRefs(AppCore& app, Reg& C);   // references.cpp: reference tracks
 void refsPlaced(AppCore& app);            // the playhead was moved, started or stopped
+void installOsc(AppCore& app, Reg& C);    // osc_window.cpp: phones, tablets, lights and visuals over OSC
 void installFair(AppCore& app, Reg& C);   // fair.cpp: a bypass with the level matched
 void installMix(AppCore& app, Reg& C);    // mixcheck.cpp: the Mix check window (task W1-E)
 void installInstWindows(AppCore& app);    // inst_windows.cpp
@@ -78,8 +79,11 @@ void openSerpent(AppCore& app, const std::string& track, const std::string& fx);
 void installBounce(AppCore& app, Reg& C);  // bounce.cpp
 void installPitch(AppCore& app, Reg& C);
 void installSongKey(AppCore& app, Reg& C);  // song_key_window.cpp: the whole song to another key
+void installSampled(AppCore& app, Reg& C);  // sampled_window.cpp: SoundFont and SFZ files
 void installVoices(AppCore& app, Reg& C);   // voice_window.cpp: one track per voice of the selected clips
+void installTake(AppCore& app, Reg& C);     // take_window.cpp: plug-ins and songs for Fortuan OS
 void installSync(AppCore& app, Reg& C);
+void installLink(AppCore& app, Reg& C);   // link_sync.cpp: Ableton Link
 void installRecComputer(AppCore& app, Reg& C);   // rec_computer.cpp (task NGP8)   // midi_sync.cpp: MIDI clock and time code (task NGP8)  // pitch_tool.cpp: the Pitch tool and its render stage (task NGP8)  // racks.cpp: Rack chains, macros, saved racks (task NGP8)
 bool saveBundle(AppCore& app, const std::string& out, std::string& err);
 bool exportAlbum(AppCore& app, const std::string& outWav, std::function<void(bool, std::string)> done);

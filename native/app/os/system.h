@@ -11,6 +11,7 @@
 #include "frame/json.h"
 #include "os/file_list.h"
 #include "os/os.h"
+#include "plugins/os_bag.h"
 
 namespace fn { class AppCore; }
 namespace fn::os {
@@ -49,6 +50,9 @@ class System {
   void openShelf();
   bool windowsPlugins() const;
   void windowsWords() const;         // says where Wine lies, for the plug-ins' own processes that start from now on
+  // what another computer took along for this one (os/bag.cpp, plugins/os_bag.h): a card asks, nothing comes by itself
+  static constexpr const char* kFreeAsk = "os.freeFromMac";  // free plug-ins on its list: off until it is switched on
+  void bags();                       // looks on every open drive again
   // another Mac, a phone
   void openShare();
   bool sharing() const { return fShare.getNum("on") > 0; }
@@ -61,6 +65,7 @@ class System {
   First& first() { return *fFirst; }
   Accents& accents() { return *fAccents; }
   Outputs& outputs() { return *fOutputs; }
+  Web& web() { return *fWeb; }
 
   AppCore& app;
   Drives drives;
@@ -69,6 +74,10 @@ class System {
  private:
   void came(const Drive& d);
   void card(const Drive& d);
+  void bag(const Drive& d);
+  void bagCard(const std::string& part, const plug::Bag& b, const std::string& mark);
+  void freeCard(const std::string& part, std::vector<plug::BagFree> v);
+  void getFree(std::vector<plug::BagFree> v, std::vector<std::string> got);
   void readShare();
   std::unique_ptr<Radio> fRadio;  // before the other: the settings page asks both
   std::unique_ptr<Input> fInput;
@@ -81,7 +90,7 @@ class System {
   std::unique_ptr<Web> fWeb;
   frame::Json fShare;
   std::vector<Drive> fLater;         // came while Live was on
-  bool fCopyDue = false, fCopyRuns = false;
+  bool fCopyDue = false, fCopyRuns = false, fBags = false;
 };
 
 // the lines the system's plug-in tool answers with: {"added":["Surge XT"],"why":""}

@@ -2,6 +2,7 @@
 // MIDI with MIDI learn) talk only to this interface; the app's screens (song, engine, devices, browser, Mixer, clip
 // launcher) implement it. Tests use a made-up model. Everything is called on the UI thread.
 #pragma once
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <string>
@@ -118,6 +119,7 @@ class Model {
 
   // ---- parameters (one id space with MIDI learn and automation)
   virtual CParam param(const std::string& id) = 0;
+  virtual double place(const std::string& id) { const CParam p = param(id); return p.valid() ? p.norm : -1; }  // 0..1 alone, without its name and text; -1 = none
   virtual void setParam(const std::string& id, double norm) = 0;
   virtual void gestureBegin(const std::string& id) {}  // a hand is on a touch-sensitive knob
   virtual void gestureEnd(const std::string& id) {}   // a turn ended: one undo step per gesture
@@ -166,6 +168,7 @@ class Model {
   virtual double tempoNow() { return bpm(); }  // the tempo at the song position
   struct BarPos { int bar = 0; double start = 0, len = 4, beat = 1; };  // 0-based; the bar's first beat and length, one count of it
   virtual BarPos barAt(double b) { const int k = (int)std::floor(b / 4 + 1e-9); return {k, k * 4.0, 4, 1}; }
+  virtual double seconds(double b) { return b * 60 / std::max(1.0, bpm()); }  // from the start of the song to a beat
   virtual void setBpm(double b) = 0;
   virtual bool metronome() { return false; }
   virtual void setMetronome(bool on) {}
@@ -193,6 +196,8 @@ class Model {
   virtual std::vector<std::string> masterParams() { return {"ms"}; }  // the Master's volume, then its effects' knobs in chain order
   virtual void showMaster(bool on) {}                        // the Master is the one selected in the app
   virtual std::string nextAutoMode() { return {}; }          // Read, Write, Touch, Latch: the next one, by name
+  virtual std::string autoMode() { return "Read"; }           // the one it is in
+  virtual void setAutoMode(const std::string& name) {}
   virtual bool autoRecording() { return false; }             // one of the three that write is on
   virtual int fixedBars(bool* on = nullptr) { if (on) *on = false; return 4; }  // recordings end by themselves after so many bars
   virtual void setFixedBars(int bars, bool on) {}

@@ -7,6 +7,7 @@
 
 #include "clipfx/model.h"
 #include "devices/add_sketch.h"
+#include "scene.h"
 #include "song/song.h"
 
 namespace fn::clipfx {
@@ -33,6 +34,11 @@ class SongModel : public ClipModel {
     for (const song::WarpPt& q : S()->plainWarp(S()->tracks[(size_t)t].clips[(size_t)c]))
       o.push_back(fm::objWith(fm::objWith(fm::emptyObj(), fm::key("s"), Value::num(q.s)), fm::key("b"), Value::num(q.b)));
     return o;
+  }
+  void songKnobs(ClipJob& j, const Value& clip) const override {
+    if (!S()) return;
+    if (!fScene || !fSceneOf.sameNode(S()->value())) { fSceneOf = S()->value(); fScene = std::make_unique<fm::scene::Builder>(fSceneOf); }
+    for (FxSpec& f : j.fx) if (f.on) f.p = fScene->clipKnobs(fm::objWith(fm::objWith(fm::emptyObj(), fm::key("type"), Value::str(f.type)), fm::key("p"), f.p), clip.get("start").isNum() ? clip.get("start").num() : 0);
   }
   std::vector<std::string> audioClips() const override {
     std::vector<std::string> r;
@@ -144,6 +150,7 @@ class SongModel : public ClipModel {
  private:
   SongHooks fH;
   bool fLive = false;
+  mutable Value fSceneOf; mutable std::unique_ptr<fm::scene::Builder> fScene;  // the song as songKnobs read it last
 };
 
 std::mutex gSrcM;

@@ -249,9 +249,14 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     // three switches the menus had, which did nothing until 25 Dec 2026 (ctl/hub.cpp, arrange/frame_bars.cpp)
     after(t, "midi.pushHold", T("view.midiio", "MIDI In / Out lights", true, "Two lights in the transport bar while a MIDI device is on: one for in, one for out", "midi activity display indicator input output monitor"));
     after(t, "midi.pushHold", T("midi.pressure", "Pad and key pressure", true, "Pressing harder on a held pad or key changes its sound", "aftertouch channel polyphonic pressure"));
-    after(t, "midi.pushHold", T("midi.mpe", "MPE input", false, "For keyboards where every finger bends and presses its own note, like Seaboard, LinnStrument or Osmose. Built-in instruments follow every finger; slide is not played yet", "mpe polyphonic expression roli seaboard linnstrument osmose per note bend"));
+    after(t, "midi.pushHold", C("midi.mpe", "MPE input", "auto", {"auto|Automatic", "on|Always", "off|Off"}, "Every finger bends, presses and slides its own note. Automatic: with Seaboard, LinnStrument, Osmose, Push 3 and other keyboards that play MPE or MIDI 2.0. Always: with every keyboard", "mpe polyphonic expression roli seaboard linnstrument osmose per note bend slide midi 2.0 ump"));
     after(t, "ctl.mappings", o);
     after(t, "ctl.mappings", s);
+#ifndef __EMSCRIPTEN__
+    after(t, "ctl.mappings", T("link.startStop", "Ableton Link: start and stop together", true, "Play and Stop reach everyone who has this on", "ableton link transport sync"));
+    after(t, "ctl.mappings", C("link.audio", "Ableton Link Audio", "off", {"off|Disabled", "on|Enabled"}, "Sound to and from the same apps. Choose what in its window. A cable is best on stage", "ableton link audio network sound stream wifi share send receive jam"));
+    after(t, "ctl.mappings", C("link.on", "Ableton Link", "off", {"off|Disabled", "on|Enabled"}, "Same tempo and beat as other music apps on this network. Play waits for the bar", "ableton link sync jam network wifi tempo beat together ipad"));
+#endif
     after(t, "audio.balance", T("browser.listen", "Play a sample when you click it", true, "In the browser, before you put it in the song", "preview audition browser samples listen"));
 #ifndef __EMSCRIPTEN__  // the browser preview cannot run its model
     after(t, "browser.listen", T("samples.soundSearch", "Search samples by sound", false, "Finds samples that sound like what you type. Downloads its model once", "browser samples find audio ai listen clap"));
@@ -271,6 +276,9 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     R tools; tools.kind = R::Action; tools.id = "tool.more"; tools.label = "Mouse tools…"; tools.options = {"Open"};
     tools.hint = "A tool on a held key, the middle button or a side button. As many as you like";
     tools.keywords = "third tool command click middle button scissors marquee pointer eraser left right mouse trackball logitech razer";
+    R pick; pick.kind = R::Action; pick.id = "picker.page"; pick.label = "Tool Picker…"; pick.options = {"Open"};
+    pick.hint = "Hold the wheel button: your tools stand around the pointer. Any button, shape and slots";
+    pick.keywords = "tools at pointer radial pie wheel menu middle button circle grid fan slots map cable macro tool picker";
     R deck; deck.kind = R::Action; deck.id = "deck.page"; deck.label = "Macro devices…"; deck.options = {"Open"};
     deck.hint = "What the keys and dials of your Stream Deck, Loupedeck or other macro device do. Found when you plug it in";
     deck.keywords = "stream deck elgato loupedeck razer stream controller mirabox ajazz logitech mx creative console tourbox contour shuttle x-keys powermate macro pad keypad dial knob";
@@ -285,6 +293,8 @@ void addMoreSettings(std::vector<SettingTab>& t) {
       X("keyboard.keepKeys", "Keys that stay shortcuts", "", "Keyboard piano on: type the keys one after another, such as AF. They do their shortcut and play no note"),
       H("Mouse tools"),  // Settings > Shortcuts > Mouse tools draws them itself (frame/settings_mouse.cpp)
       tools,
+      H("Tool Picker"),  // frame/settings_picker.cpp
+      pick,
       H("Macro devices"),  // frame/settings_decks.cpp
       deck,
     }});

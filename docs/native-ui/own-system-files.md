@@ -5,7 +5,7 @@ FU2 FS1 FD2 SH2 FB2 VK2 PG3 PM2 PC2 PS2). The app's part is `native/app/os/` (Li
 `FORTUAN_SYSTEM`; the system's part is `tools/own-system/system/usr/lib/fortuan-system/` (drives, share, phone-page, plugins).
 
 ## Folders
-`~/Songs`, `Samples`, `Recordings`, `Exports`, `Plug-ins`: made at every start if they are missing. `~/.vst3` and `~/.clap` are
+`~/Songs`, `Samples`, `Recordings`, `Exports`, `Plug-ins`: made at every start if they are missing. `~/.vst3`, `~/.clap` and `~/.lv2` are
 links to Plug-ins, so the plug-in scanner needs no setting. Everything lies in the system's data folder and survives updates.
 
 ## Drives
@@ -37,11 +37,23 @@ with six random letters that takes files and shows nothing. Both see only the fi
 start, and Live switches it off.
 
 ## Plug-ins
-- `plugins add`: .vst3 and .clap, also out of .zip, .tar.* and .deb; the file itself says which computer it is for.
+- `plugins add`: .vst3, .clap and .lv2, also out of .zip, .tar.* and .deb; the file itself says which computer it is for.
 - `plugins get`: the shelf (list in the tool). The newest release is asked from its maker's page on GitHub, and the file must have
   the checksum published there.
 - `plugins windows on`: Wine 9.0 (Ubuntu 24.04's packages) and yabridge 5.1.1, each with a pinned checksum, into `~/.local/share/fortuan-windows`. A test: yellow in the lists.
 - Kept apart, and recordings that stand in: [plugins.md](plugins.md).
+
+## Taken along from another computer (Ilja's pick TL3 TF2 TW2 TG2, 27 Dec 2026)
+- On Mac, Windows and other Linux: `plugins.take`, the window Take to Fortuan OS (`rest/take_window.cpp`), all plug-ins or only the
+  song's. How each one comes along is in `plugins/os_ways.txt` (compiled in, `plugins/os_ways.h`). "Get" opens the maker's page;
+  the window itself never goes online.
+- What goes along lies in `For Fortuan OS` on any place both systems open (`plugins/os_bag.*`): `Plug-ins`, `Songs`, `free.json`.
+  On a Mac the shared part `/Volumes/FORTUANSWAP` is suggested.
+- Fortuan OS looks there at its start and when a drive comes (`os/bag.cpp`) and shows a card: Bring in, Not now, Don't ask again.
+  Never in Live or while recording.
+- Free plug-ins on the list are offered only once "Offer free ones from my Mac" is on in Free plug-ins (`os.freeFromMac`, off by
+  default), and it asks before it gets them.
+- Not built yet: Windows installers (.exe), playable copies, sound prints, a second Mac over a cable.
 
 ## Checks
 `fortuan_native_os_test` (the windows, with pretend drives), `tools/own-system/test/start_test.py --only files` (the real system in

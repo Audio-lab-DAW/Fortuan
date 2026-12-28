@@ -351,6 +351,7 @@ struct Reader {
       std::sort(c.warp.begin(), c.warp.end(), [](const FWarp& a, const FWarp& b) { return a.beat < b.beat; });
       c.gain = std::clamp(numOf(&n, "SampleVolume", 1), 0.0, 8.0);
       c.pitch = numOf(&n, "PitchCoarse", 0) + numOf(&n, "PitchFine", 0) / 100;
+      c.pitchOnly = c.warped && c.warpMode != "pitch";
       if (const XmlNode* F = n.child("Fades")) {
         const double k = c.warped ? 1 : bps;
         c.fi = std::max(0.0, numOf(F, "FadeInLength", 0)) * k;
@@ -491,8 +492,6 @@ struct Reader {
           (void)jump;
           P.tempo.push_back({q.b, v, true});
         }
-        // two dots on one beat are a jump: the first of them only ends the ramp before it
-        for (size_t i = 0; i + 1 < P.tempo.size(); ++i) if (std::fabs(P.tempo[i].b - P.tempo[i + 1].b) < 1e-9) P.tempo[i + 1].ramp = false;
         if (!P.tempo.empty() && std::all_of(P.tempo.begin(), P.tempo.end(), [&](const FTempo& q) { return std::fabs(q.bpm - P.bpm) < 1e-6; })) P.tempo.clear();
         it = P.masterAutos.erase(it);
       } else if (it->target == "sig") {

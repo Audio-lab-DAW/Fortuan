@@ -106,5 +106,26 @@ with ThreadPoolExecutor(5) as ex: R = list(ex.map(lambda r: run(*r), RUNS))
 show = lambda m: " ".join("".join(".x"[v] for v in r) for r in m)
 for r, what in zip(R, WHAT): check(r == want, "Plays on and Chance, six rounds, " + what, {"heard": show(r), "want": show(want)})
 subprocess.run([albus, song("rdx"), path("rdx.wav")], capture_output=True); x = heard(wav_read(path("rdx.wav")), 1); check(x == want[:1], "an export plays the first round", show(x))
+# ---- the Canon reads its melody round by round too: its second voice plays alone, in step with the track, which makes no sound of its own
+MELODY = {"ph": [[8] + [v for i in range(8) for v in (i, .4, 60, .9)]], "sg": [0, 8, 0], "lk": [0, [v for i, n in enumerate(NOTES) if n for v in (i, n)]]}
+def canon(name): return put(name, [{"id": "k", "kind": "midi", "vol": 1, "pan": 0, "fx": [{"type": "ncan", "id": "v", "p": {"on2": True, "sp2": "1", "lv2": 100, "thru": False, "cn": MELODY}}],
+    "inst": {"preset": "pluck", "a": .001, "d": .05, "s": 0, "r": .02}, "clips": []}], bpm=BPM, secs=30)
+def round_by_round(name, two):
+    E = engine(name); E.cmd(cmd="project", path=canon(name)); E.cmd(cmd="twobuf", on=two, aheadMs=40); E.cmd(cmd="loop", on=True, a=0, b=8)
+    E.cmd(cmd="play", beat=0, inMs=50); time.sleep(12.4); E.cmd(cmd="stop"); time.sleep(.1); done(E); return heard(wav_read(E.rec), 6)
+with ThreadPoolExecutor(2) as ex: R = list(ex.map(round_by_round, ("cn0", "cn1"), (False, True)))
+check(R == [want, want], "Plays on and Chance, six rounds, in the Canon's melody", {"heard": show(R[0]), "want": show(want)})
+
+# ---- a note with a slide goes through Chord like any other
+def chorded(name, **nex): return offline(name, [{"id": "k", "kind": "midi", "vol": 1, "pan": 0, "fx": [{"type": "chord", "id": "c", "p": {"notes": [0, 4, 7], "strum": 0, "vel": 85, "cp": "x"}}],
+    "inst": {"preset": "pluck", "a": .001, "d": .5, "s": .5, "r": .02}, "clips": [{"s": 0, "l": 4, "off": 0, "notes": [dict({"p": 60, "s": 0, "l": 2, "v": .9}, **nex)]}]}])
+a, b = chorded("ch0"), chorded("ch1", nex={"ps": [[0, 0], [1, 2]]})
+check(np.abs(a).max() > .05 and worst(a, b) < 1e-6, "Chord makes its chord of a note with a slide too", [float(np.abs(a).max()), worst(a, b)])
+
+# ---- six notes with a slide at once all sound to their end (there were four lanes, and the fifth note took one away)
+def slides(name, ps): return offline(name, [{"id": "k", "kind": "midi", "vol": 1, "pan": 0, "fx": [], "inst": {"preset": "saw", "wave": "sine", "det": 0, "a": .01, "d": .1, "s": 1, "r": .02},
+    "clips": [{"s": 0, "l": 6, "off": 0, "notes": [{"p": p, "s": i * .25, "l": 5, "v": .6, "nex": {"ps": [[0, 0], [1, 0]]}} for i, p in enumerate(ps)]}]}])
+x = slides("sl6", (48, 55, 60, 64, 67, 71))[SR:2 * SR, 0]; f = np.abs(np.fft.rfft(x * np.hanning(SR))); lv = [float(f[int(round(440 * 2 ** ((p - 69) / 12))) - 3:][:7].max()) for p in (48, 55, 60, 64, 67, 71)]
+check(min(lv) > .2 * max(lv), "six notes with a slide at once all sound", [round(v / max(lv), 2) for v in lv])
 print("%d of %d checks passed" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)

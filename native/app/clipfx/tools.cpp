@@ -34,7 +34,7 @@ double fadeShape(double u, double curve, bool s) {
 
 Buf clipSound(ClipModel& m, const std::string& id, bool withLevel) { return clipSound(m, m.clip(id), withLevel); }
 Buf clipSound(ClipModel& m, const Value& c, bool withLevel) {
-  ClipJob j = m.job(c);
+  ClipJob j = m.renderJob(c);
   auto src = m.source(j.buf);
   if (!src) return {};
   Buf x;

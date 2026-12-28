@@ -12,6 +12,7 @@
 #include "frame/splash.h"
 #include "frame/settings_theme.h"
 #include "frame/settings_tools.h"
+#include "frame/update_install.h"
 #include "yoga/Yoga.h"
 
 namespace fn::frame {
@@ -60,6 +61,7 @@ AppFrame::AppFrame(Host& host, Window& win, FrameInfo i)
   prefs.define("updates.later", Json(""));   // the version the user said Later to, and when
   prefs.define("updates.laterAt", Json(0));
   prefs.define("updates.olderStayed", Json(""));  // the older copies of the app that could not go to the Trash
+  prefs.define("updates.refused", Json(""));  // a version that could not be put in place: Automatic updates leaves it to a click
   prefs.define("updates.checked", Json(0));  // when the update page last answered
   prefs.define("live.recordTo", Json("auto"));  // what Record does while Live is on: auto, song or part (files/live_rec.h)
   prefs.define("updates.skip", Json(""));    // the version the user went back from: not offered by itself any more
@@ -117,6 +119,12 @@ void AppFrame::begin() {
       if (const int dark = fHost.systemDark(); dark >= 0 && prefs.flag("look.follow"))  // picked by hand: this half's theme from now on
         prefs.set(dark ? "look.nightTheme" : "look.dayTheme", Json(prefs.text("look.theme")));
     }
+    if (id == "general.autoUpdate" && prefs.flag(id)) {  // switched on: at once, also for a version the user said Later to
+      prefs.set("updates.later", Json(""));
+      prefs.set("updates.refused", Json(""));
+      fUpdateLook = -1;
+      checkUpdatesQuietly();
+    }
     if (id == "look.follow" || id == "look.dayTheme" || id == "look.nightTheme") followDay(true);
     if (id == "look.ownThemes") offerThemes();
     if (id == "look.stageLive" || id == "live.black") fLiveOwn = false;
@@ -131,7 +139,7 @@ void AppFrame::begin() {
   updater.setOrigin("https://github.com/Audio-lab-DAW/", "https://github.com/Fortuan-Audio/");  // the account before and after its rename
   updater.onFound = [this] {
     const std::string v = updater.manifest().label();
-    if (saidLater(v)) return;
+    if (saidLater(v) || fetchUpdate()) return;
     fOffer = !offerUpdate();  // something is open or playing: a line now, the window when the user comes back to the app
     if (fOffer) notices.post("Fortuan " + v + " is out. Help > Check for Updates installs it.", 0, updateBusy && updateBusy() ? Notices::Once : Notices::Loud);
   };
@@ -152,8 +160,16 @@ void AppFrame::begin() {
       updateStep(-1);
       return;
     }
+    if (updater.bySelf() && updater.installsOnClose()) {
+      if (!updater.view) notices.post("Fortuan " + updater.manifest().version + " installs when you close Fortuan.", 0, Notices::Once);
+      return;
+    }
     if (!updater.view) notices.post("Fortuan " + updater.manifest().version + " is ready. Help > Check for Updates puts it in place.", 1, Notices::Loud);
   };
+  updater.automatic = [this] { return prefs.flag("general.autoUpdate"); };
+  updater.setAutomatic = [this](bool on) { prefs.set("general.autoUpdate", Json(on)); };
+  updater.onHeld = [this] { if (fClock) static_cast<ClockView*>(fClock)->wakeAt(fWin.now() + 2); };
+  updater.onRefused = [this] { prefs.set("updates.refused", Json(updater.manifest().label())); };
   updater.onFail = [this] {
     if (!updater.view) notices.post("Update did not work. " + updater.error(), 2, Notices::Loud);
   };
@@ -288,6 +304,7 @@ void AppFrame::showStartup() {
       for (const std::string& p : std::exchange(fOpenFirst, {})) { openProject(p); *reopened = true; }
     if (!*reopened && (prefs.flag("general.startScreen") || (noSong && noSong())) && !fSafe) cmds.run("file.start");
     fStarting = false;
+    showNews(true);
     checkUpdatesQuietly();
     if (sendWaiting) sendWaiting();
   };
@@ -306,6 +323,14 @@ bool AppFrame::saidLater(const std::string& v) const {
   return prefs.text("updates.later") == v && unixNow() - prefs.number("updates.laterAt") < 24 * 3600;
 }
 
+bool AppFrame::fetchUpdate() {
+  if (!prefs.flag("general.autoUpdate") || !updater.whyNot().empty()) return false;
+  if (prefs.text("updates.refused") == updater.manifest().label()) return false;  // the window says why, after a click
+  fOffer = !updater.waitFor().empty();  // the next time the app comes to the front
+  if (!fOffer) updater.fetchBySelf();
+  return true;
+}
+
 bool AppFrame::offerUpdate() {
   if ((updateBusy && updateBusy()) || fWin.topLayer()) return false;  // (a message in the corner is no open window)
   openUpdates(fWin, updater);
@@ -314,6 +339,11 @@ bool AppFrame::offerUpdate() {
 
 // now = -1: not on a frame, the clock may stand still since a while
 void AppFrame::updateStep(double now) {
+  if (updater.held()) {  // fetched by itself while a song plays: the rest waits for its end
+    updater.goOn();
+    if (updater.held() && fClock) static_cast<ClockView*>(fClock)->wakeAt((now < 0 ? fWin.now() : now) + 2);
+    return;
+  }
   if (!updater.going() || updater.state() != Updater::Ready) { fUpdateAt = -1; return; }
   std::string why = updater.waitFor();  // (a button that is held may be Later)
   const View* top = fWin.topLayer();
@@ -337,11 +367,28 @@ void AppFrame::updateStep(double now) {
   if (fClock) static_cast<ClockView*>(fClock)->wakeAt(now < 0 ? fWin.now() : fUpdateAt >= 0 ? std::min(fUpdateAt, now + 1) : now + 1);
 }
 
+void AppFrame::lookForNews(bool swapped) {
+  const std::string seen = prefs.text("updates.seen");  // the version whose changes were shown last
+  fNews = seen.empty() ? swapped : compareVersions(updater.current(), seen) > 0;
+  if (!fNews) prefs.set("updates.seen", Json(updater.current()));
+}
+
+bool AppFrame::showNews(bool overStart) {
+  if (!fNews || fStarting || (updateBusy && updateBusy()) || (!overStart && fWin.topLayer())) return false;
+  fNews = false;
+  const std::string seen = prefs.text("updates.seen");
+  prefs.set("updates.seen", Json(updater.current()));
+  openChanges(fWin, updater, true, seen);
+  return true;
+}
+
 void AppFrame::checkUpdatesQuietly() {
-  if (fStarting || !prefs.flag("general.checkUpdates") || !updater.hasIO() || !updater.fromCI()) return;
+  showNews();
+  if (fStarting || updateTidy || (!prefs.flag("general.checkUpdates") && !prefs.flag("general.autoUpdate")) || !updater.hasIO() || !updater.fromCI()) return;
   if (updateBusy && updateBusy()) return;
   if (fOffer && updater.state() == Updater::Available) {
-    if (saidLater(updater.manifest().label()) || offerUpdate()) fOffer = false;
+    if (saidLater(updater.manifest().label())) fOffer = false;
+    else if (!fetchUpdate() && offerUpdate()) fOffer = false;
     return;
   }
   const double t = unixNow();
@@ -365,7 +412,9 @@ void AppFrame::shutdown() {
   fn::frame::saveSession(fHost.settingsDir(), session);
   crash::end();
   guard.finish();
-  updater.closing();  // the user clicked Update and restart: the swap waits until this process is gone
+  // the user clicked Update and restart, or Automatic updates has one ready: the swap waits until this process is gone
+  updater.closing(restart == NoRestart, systemEnds);
+  stopPreparing(true);  // one that is still being unpacked must not hold up the end
   if (restart == NoRestart) return;
   if (restart == RestartSafe) std::ofstream(safeNextFile()) << "1";
   if (relaunch) relaunch();
