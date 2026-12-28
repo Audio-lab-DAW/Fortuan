@@ -343,6 +343,13 @@ struct Export {
     return true;
   }
 
+  static bool known(const dev::DeviceState& d) {
+    const auto p = d.s.find("path"), u = d.s.find("uid");
+    std::string path = p == d.s.end() ? "" : p->second;
+    for (char& c : path) c = (char)std::tolower((unsigned char)c);
+    if (path.rfind("au:", 0) == 0 || (path.size() > 5 && path.compare(path.size() - 5, 5, ".clap") == 0)) return true;
+    return u != d.s.end() && std::count_if(u->second.begin(), u->second.end(), [](unsigned char c) { return std::isxdigit(c) != 0; }) == 32;
+  }
   void chain(const Value& track, const std::string& in, bool off) {
     if (!track.isObj()) return;
     const std::string tid = text(track.get("id"));
@@ -351,6 +358,11 @@ struct Export {
     for (const dev::DeviceState& d : dev::devicesOfTrack(track)) {
       const std::string pre = d.inst ? "i:" + tid + ":" : "f:" + tid + ":" + d.id + ":";
       const bool isPlug = d.type == "vst3";
+      if (isPlug && !known(d)) {  // a format the file has no place for (LV2)
+        const auto n = d.s.find("name");
+        (d.inst ? instruments : devices).insert(n == d.s.end() ? "Plug-in" : n->second);
+        continue;
+      }
       const bool goes = isPlug || (!d.inst && (d.type == "eq" || d.type == "comp" || d.type == "gate" || d.type == "limit"));
       if (!goes) {
         const dev::DeviceDef* def = dev::Catalog::get().find(d.type, d.inst);

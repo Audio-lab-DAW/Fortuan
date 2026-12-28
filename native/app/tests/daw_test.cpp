@@ -269,6 +269,17 @@ int main(int argc, char** argv) {
     check(stem >= 0 && f->tracks[(size_t)stem].clips.size() == 1 && f->tracks[0].mute && !f->tracks[(size_t)stem].mute, "its group plays, the track with the notes is muted");
   } else check(false, "opens again " + err);
 
+  {  // a plug-in of a format DAWproject does not know (LV2)
+    Value v;
+    song::Song L;
+    fm::json::read(R"({"bpm":120,"tracks":[{"id":"a","kind":"audio","name":"A","clips":[],"fx":[{"id":"x","type":"vst3","p":{"path":"/none/Odd.lv2","uid":"urn:odd","key":"k1","name":"Odd One"}}]}]})", v, err);
+    left.clear();
+    const std::string odd = (out / "odd.dawproject").string();
+    check(L.openValue(v, "Odd") && rest::exportDawproject(L, odd, err, &left) && says(left, "Odd One"), "a plug-in of another format is named as left out " + err);
+    imports::Project q;
+    check(imports::readForeign(odd, q, err, false) && q.tracks.size() == 1 && q.tracks[0].devices.empty(), "and not written as something it is not");
+  }
+
   // files that are none
   std::ofstream(out / "broken.dawproject", std::ios::binary) << "no zip";
   check(!imports::openForeign((out / "broken.dawproject").string(), rep2, err) && !err.empty(), "a broken file is refused with a reason: " + err);
