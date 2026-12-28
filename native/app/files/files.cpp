@@ -1,5 +1,7 @@
 // Fortuan Native (task NUI stage 16): see files.h.
 #include "files/files.h"
+
+#include "edits.h"
 #include "core/ui/materials.h"
 #include "core/ui/notice_heard.h"
 #include "pianoroll/midi_file.h"
@@ -476,6 +478,12 @@ void Exporter::poll() {
   }
 }
 
+std::vector<Exporter::Stem> Exporter::stems() const {
+  std::vector<Stem> v;
+  for (const Job& j : fJobs) if (!j.only.empty()) v.push_back({j.only.front(), j.out});
+  return v;
+}
+
 void Exporter::finish(bool ok, const std::string& msg) {
   fState = Idle;
   fOk = ok;
@@ -743,6 +751,48 @@ class ExportPanel : public Box {
   double fWaveT = 0;
 };
 
+// an export without the Export window: how far it is, and a way out. The exporter goes on only while somebody asks it
+class RenderBox : public Box {
+ public:
+  RenderBox(Exporter& ex, const std::string& title) : Box(Box::Panel2, 8, true), fEx(ex) {
+    width(380).padding(16).gap(10);
+    outset = 14;
+    add<Label>(title, 1, Label::Ink);
+    View* now = add<View>();
+    now->row().alignItems(1).gap(12);
+    fSign = now->add<ui::SignView>(ui::Sign::Cartouche, 32);
+    fSign->value(0);
+    fSign->run(true);
+    fStatus = now->add<Label>(ex.status(), 2, Label::Lab);
+    fStatus->shrink(1);
+    View* row = add<View>();
+    row->row();
+    row->add<View>()->grow();
+    row->add<Button>("Cancel", [this] { fEx.cancel(); });
+  }
+  void attached() { animate(); }
+  bool tick(double) override {
+    ui::Window* w = window();
+    fEx.poll();  // may open the next window: this one is only closed after it
+    if (!fEx.busy()) { w->closeLayer(this); return false; }
+    if (fStatus->text() != fEx.status()) fStatus->setText(fEx.status());
+    fSign->value((float)fEx.progress());
+    return true;
+  }
+  bool key(const KeyEvent& e) override {
+    if (e.key == Key::Escape) fEx.cancel();
+    return true;
+  }
+
+ private:
+  Exporter& fEx;
+  Label* fStatus;
+  ui::SignView* fSign;
+};
+void showRender(ui::Window& w, Exporter& ex, const std::string& title) {
+  static_cast<RenderBox*>(w.openLayer(std::make_unique<RenderBox>(ex, title), {0, 0}, true))->attached();
+}
+
 // an audio file as the song's own: WAV, FLAC, OGG, M4A and MP3 by their bytes, AIFF through the Sample browser's reader. It keeps its
 // own sample rate; the engine converts it when the song is loaded.
 bool loadForSong(const std::string& path, Pcm& p, std::string& err) {
@@ -775,7 +825,15 @@ FileServices::FileServices(Host& host, ui::Window& win, frame::AppFrame& frame, 
   installRecord();
   if (fArr) installSound();
 }
-FileServices::~FileServices() { frame::settingLive()["export.seed"] = {}; uninstallRecord(); uninstallSound(); }
+FileServices::~FileServices() {
+  frame::settingLive()["export.seed"] = {};
+  uninstallRecord();
+  uninstallSound();
+  if (fTracksDir.empty()) return;  // closed while the tracks were rendered
+  fExp.reset();
+  std::error_code ec;
+  fs::remove_all(fTracksDir, ec);
+}
 
 void FileServices::registerCommands() {
   auto C = [this](const char* id, const char* title, const char* group, std::function<void()> run, Key key = Key::Unknown, uint32_t mods = 0,
@@ -936,8 +994,38 @@ void FileServices::quickExport(bool stems) {
     std::string err;
     if (!ex->start(es, out, fArr->cursor(), err)) { fWin.notify("Could not start export: " + err, 3); return; }
     rememberExport(out, false);
-    fWin.notify(es.stems ? "Exporting stems…" : "Exporting song…", 0);
+    showRender(fWin, *ex, es.stems ? "Exporting stems" : "Exporting song");
   });
+}
+
+void FileServices::renderTracks(std::function<void(const std::vector<Exporter::Stem>&)> done) {
+  if (!fArr || !fArr->song()) { fWin.notify("Open a song first", 2); return; }
+  if (fExp && fExp->busy()) { fWin.notify("An export is running already", 2); return; }
+  if (fArr->playing()) fArr->stop();
+  ExportSettings es;  // the plain sound: nothing made louder, nothing limited
+  es.mix = es.report = es.limiter = false;
+  es.stems = true;
+  es.dither = "off";  // 24 bit; silence stays silence and takes no room
+  const std::string dir = (fs::temp_directory_path() / ("fortuan-tracks-" + fm::edits::newId())).string();
+  std::error_code ec;
+  fs::create_directories(dir, ec);
+  fTracksDir = dir;
+  fExp = std::make_unique<Exporter>(*fArr->song(), fArr->engine(), dir);
+  Exporter* ex = fExp.get();
+  ex->onDone = [this, ex, dir, done] {
+    if (!ex->ok()) fWin.notify(ex->summary(), 3);
+    done(ex->ok() ? ex->stems() : std::vector<Exporter::Stem>());
+    std::error_code e2;
+    fs::remove_all(dir, e2);
+    fTracksDir.clear();
+  };
+  std::string err;
+  if (!ex->start(es, (fs::path(dir) / "song.wav").string(), 0, err)) {
+    fs::remove_all(dir, ec);
+    fWin.notify("Could not start export: " + err, 3);
+    return done({});
+  }
+  showRender(fWin, *ex, "Rendering tracks");
 }
 
 void FileServices::saveAs(std::function<void(bool)> done) {

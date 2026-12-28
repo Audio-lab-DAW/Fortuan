@@ -63,71 +63,45 @@ void showLeftOut(AppCore& app, const std::string& title, const std::vector<std::
   for (auto& l : left) body += (body.empty() ? "" : "\n") + ("\u2022 " + l + ".");
   ui::openDialog(app.ui(), title, body, {"OK"}, [](int) {});
 }
-void exportDaw(AppCore& app) {
+void writeDaw(AppCore& app, const std::string& path, const DawExtra& extra) {
   song::Song* S = songOf(app);
-  if (!S) return needSong(app);
+  std::string err;
+  std::vector<std::string> left;
+  if (!S) return;
+  if (!exportDawproject(*S, path, err, &left, extra)) { app.ui().notify("DAWproject export failed: " + err, 3); return; }
+  const auto name = fs::u8path(path).filename().u8string();
+  app.ui().notify("Exported " + std::string(name.begin(), name.end()), 1);
+  showLeftOut(app, "What Other Apps Get", left);
+}
+// asks whether the tracks' own sound goes along as audio, then where to, then writes
+void exportDaw(AppCore& app) {
+  if (!songOf(app)) return needSong(app);
   AppCore* ap = &app;
-  app.host().saveFileDialog((S->name.empty() ? std::string("Song") : S->name) + ".dawproject", [ap](std::string path) {
+  const std::string body =
+      "Opens in Bitwig Studio, Cubase, Studio One, n-Track Studio and VST Live. Not in Ableton Live, Logic, Pro Tools or FL Studio.\n\n"
+      "Goes along: tracks, notes, audio, tempo, automation, and plug-ins with their settings.\n\n"
+      "Stays here: Fortuan's own instruments and effects. With finished sound, each track also comes as audio.";
+  ui::openDialog(app.ui(), "Export as DAWproject", body, {"Cancel", "Without Sound", "With Finished Sound"}, [ap](int which) {
     song::Song* S = songOf(*ap);
-    if (!S || path.empty()) return;
-    if (fs::path(path).extension() != ".dawproject") path += ".dawproject";
-    std::string err;
-    std::vector<std::string> left;
-    if (!exportDawproject(*S, path, err, &left)) { ap->ui().notify("DAWproject export failed: " + err, 3); return; }
-    ap->ui().notify("Exported " + fs::path(path).filename().string(), 1);
-    showLeftOut(*ap, "Not in DAWproject", left);
+    if (which < 1 || !S) return;
+    ap->host().saveFileDialog((S->name.empty() ? std::string("Song") : S->name) + ".dawproject", [ap, S, which](std::string path) {
+      if (path.empty() || songOf(*ap) != S) return;
+      if (imports::foreignKind(path) != "DAWproject") path += ".dawproject";
+      if (which == 1) return writeDaw(*ap, path, {});
+      ap->fileServices().renderTracks([ap, S, path](const std::vector<files::Exporter::Stem>& files) {
+        if (files.empty()) return;
+        if (songOf(*ap) != S) { ap->ui().notify("Export stopped: another song is open", 2); return; }
+        DawExtra extra;
+        for (auto& f : files) {
+          files::WavInfo w;
+          if (const int t = S->trackIndex(f.track); t >= 0 && files::wavInfo(f.file, w)) extra.stems.push_back({t, f.file, w.secs, w.rate, w.channels});
+        }
+        writeDaw(*ap, path, extra);
+      });
+    });
   });
 }
 }  // namespace
-
-bool importDawprojectFile(AppCore& app, const std::string& path, std::string& err) {
-  Value v;
-  std::vector<DawAudioClip> audio;
-  const std::string tmp = (fs::temp_directory_path() / ("fortuan-daw-" + fm::edits::newId())).string();
-  std::error_code ec;
-  fs::create_directories(tmp, ec);
-  std::vector<std::string> left;
-  if (!readDawproject(path, tmp, v, audio, err, &left)) return false;
-  auto s = std::make_unique<song::Song>();
-  if (!s->openValue(v, fs::path(path).stem().string())) { err = "cannot read the song"; return false; }
-  std::string e2;
-  s->writeAudio(tmp + "/audio", e2);  // the song's audio folder: the imported audio goes there
-  std::unordered_map<std::string, std::string> bufs;  // several clips can play one file
-  size_t unread = 0;
-  for (auto& a : audio) {
-    auto have = bufs.find(a.file);
-    if (have == bufs.end()) {
-      files::Pcm p;
-      const std::string buf = files::readAudio(a.file, p, e2) ? s->addAudio(p.L, p.R, p.sr, e2) : "";
-      if (buf.empty()) ++unread;
-      have = bufs.emplace(a.file, buf).first;
-    }
-    const std::string buf = have->second;
-    if (buf.empty()) continue;
-    std::string id = s->addAudioClip(a.track, buf, a.start, a.name);
-    if (id.empty()) continue;
-    if (!a.warp.empty()) {
-      std::vector<song::WarpPt> w;
-      for (auto& q : a.warp) w.push_back({q.first, q.second});
-      s->setWarp(id, true, &w, false);
-    }
-    s->editClip(id, "Import", [&](Value& c) {
-      c = fm::objWith(c, fm::key("len"), Value::num(a.len));
-      c = fm::objWith(c, fm::key("off"), Value::num(a.off));
-      if (a.fi > 0) c = fm::objWith(c, fm::key("fi"), Value::num(a.fi));
-      if (a.fo > 0) c = fm::objWith(c, fm::key("fo"), Value::num(a.fo));
-      if (a.mute) c = fm::objWith(c, fm::key("mute"), Value::boolean(true));
-      return true;
-    });
-  }
-  if (unread) left.push_back(std::to_string(unread) + (unread == 1 ? " sound file" : " sound files") + " could not be read");
-  s->store().restoreSteps({}, {});  // building it is not something to undo
-  s->setUnsaved();  // no .421 holds it yet
-  ui::ArrangeScreen* A = app.arrangement();
-  if (!A || !app.openInNewTab(std::move(s))) { err = "cannot open the song"; return false; }
-  showLeftOut(app, "Not taken over from DAWproject", left);
-  return true;
-}
 
 bool openOtherApp(AppCore& app, const std::string& path) {
   const auto name8 = fs::u8path(path).filename().u8string();
@@ -596,15 +570,14 @@ void installC(AppCore& app, Reg& C) {
     [ap] {
       ap->host().openFileDialog([ap](std::vector<std::string> paths) {
         if (paths.empty()) return;
-        std::string err;
-        if (importDawprojectFile(*ap, paths[0], err)) ap->ui().notify("Opened " + fs::path(paths[0]).filename().string() + " as a new song", 1);
-        else ap->ui().notify("Can't open DAWproject: " + err, 3);
+        if (imports::foreignKind(paths[0]) != "DAWproject") { ap->ui().notify("Not a DAWproject (.dawproject)", 2); return; }
+        openOtherApp(*ap, paths[0]);
       });
     });
   C("file.importAbleton", "Open Ableton Live Set…", "File", "ableton live set als import open other app daw", [ap] {
     ap->host().openFileDialog([ap](std::vector<std::string> paths) {
       if (paths.empty()) return;
-      if (!imports::isForeign(paths[0])) { ap->ui().notify("Not an Ableton Live Set (.als)", 2); return; }
+      if (imports::foreignApp(paths[0]) != "Ableton Live") { ap->ui().notify("Not an Ableton Live Set (.als)", 2); return; }
       openOtherApp(*ap, paths[0]);
     });
   });

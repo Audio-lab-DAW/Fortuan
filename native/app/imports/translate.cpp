@@ -433,17 +433,119 @@ void drumRack(const FDevice& d, Ctx& c) {
   c.say(Grade::Close, d);
 }
 
-// a plug-in: the same plug-in with the settings the set holds, when it is installed here as VST3
-void plugin(const FDevice& d, Ctx& c) {
-  const dev::DeviceDef* hit = nullptr;
-  if (d.plugFormat == "vst3" && d.plugId.size() == 32) {
-    const std::string want = hexOnly(d.plugId);
-    for (const auto* list : {&dev::Catalog::get().instruments(), &dev::Catalog::get().effects()})
-      for (auto& x : *list) if (x.plug() && hexOnly(x.uid) == want) { hit = &x; break; }
+// ---------------------------------------------------------------- DAWproject's own devices (each number in the unit the file names)
+using Conv = std::function<double(double)>;
+Conv plain() { return [](double v) { return v; }; }
+Conv dbIn(const FDevice& d, const std::string& k) { const std::string u = d.str(k + ".unit"); return u == "linear" || u == "normalized" ? Conv(dbOf) : plain(); }
+Conv msIn(const FDevice&, const std::string&) { return [](double v) { return v * 1000; }; }  // the format counts in seconds
+// "percent": how much of what is over the threshold goes away (100 = a limiter); else the ratio itself
+Conv ratioIn(const FDevice& d, const std::string& k) {
+  const std::string u = d.str(k + ".unit");
+  const double full = u == "percent" ? 100 : u == "normalized" ? 1 : 0;
+  return [full](double v) { return full > 0 ? 1 / std::max(1e-3, 1 - std::clamp(v / full, 0.0, 1.0)) : v; };
+}
+// a dial from the file's number, and its automation
+void take(Dev& e, std::vector<Link>& L, const FDevice& d, const std::string& from, const char* key, Conv conv) {
+  if (!d.has(from)) return;
+  e.num(key, conv(d.value(from)));
+  L.push_back({from, key, std::move(conv)});
+}
+void finish(Dev& e, std::vector<Link>& L, const FDevice& d, Ctx& c) {
+  Made m = e.made(d);
+  m.links = std::move(L);
+  c.out.push_back(std::move(m));
+  c.say(Grade::Close, d);
+}
+
+void dawEq(const FDevice& d, Ctx& c) {
+  Dev e("eq", false);
+  if (!e) return c.say(Grade::Left, d);
+  e.s.bands.clear();
+  for (int i = 0; i < 64; ++i) {
+    const std::string p = "Band." + std::to_string(i) + "/", type = d.str(p + "type");
+    if (type.empty()) break;
+    dev::Band b;
+    b.t = type == "highPass" ? "highpass" : type == "lowPass" ? "lowpass" : type == "bandPass" ? "bandpass" : type == "highShelf" ? "highshelf" : type == "lowShelf" ? "lowshelf" : type == "notch" ? "notch" : "peaking";
+    const double f = d.value(p + "Freq", 1000);
+    b.f = std::clamp(d.str(p + "Freq.unit") == "semitones" ? 440 * std::pow(2.0, (f - 69) / 12) : f, 10.0, 22000.0);
+    b.g = std::clamp(dbIn(d, p + "Gain")(d.value(p + "Gain")), -30.0, 30.0);
+    b.q = std::clamp(d.value(p + "Q", 0.71), 0.1, 18.0);
+    b.on = d.value(p + "Enabled", 1) != 0;
+    e.s.bands.push_back(b);
   }
+  std::vector<Link> L;
+  const double in = d.has("InputGain") ? dbIn(d, "InputGain")(d.value("InputGain")) : 0;
+  take(e, L, d, "OutputGain", "out", [in, f = dbIn(d, "OutputGain")](double v) { return f(v) + in; });
+  if (!d.has("OutputGain")) e.num("out", in);
+  finish(e, L, d, c);
+}
+
+void dawCompressor(const FDevice& d, Ctx& c) {
+  Dev e("comp", false);
+  if (!e) return c.say(Grade::Left, d);
+  std::vector<Link> L;
+  const double in = d.has("InputGain") ? dbIn(d, "InputGain")(d.value("InputGain")) : 0;  // louder into it = a lower threshold and as much more after it
+  e.num("makeup", 0);
+  take(e, L, d, "Threshold", "threshold", [in, f = dbIn(d, "Threshold")](double v) { return f(v) - in; });
+  take(e, L, d, "Ratio", "ratio", ratioIn(d, "Ratio"));
+  take(e, L, d, "Attack", "attack", msIn(d, "Attack"));
+  take(e, L, d, "Release", "release", msIn(d, "Release"));
+  const double out = in + (d.has("OutputGain") ? dbIn(d, "OutputGain")(d.value("OutputGain")) : 0);
+  if (out >= 0) take(e, L, d, "OutputGain", "makeup", [in, f = dbIn(d, "OutputGain")](double v) { return f(v) + in; });
+  if (out >= 0) e.num("makeup", out); else e.num("og", out);
+  if (d.value("AutoMakeup") != 0) c.note("Compressor auto makeup not carried: check level");
+  finish(e, L, d, c);
+}
+
+void dawGate(const FDevice& d, Ctx& c) {
+  Dev e("gate", false);
+  if (!e) return c.say(Grade::Left, d);
+  std::vector<Link> L;
+  take(e, L, d, "Threshold", "thr", dbIn(d, "Threshold"));
+  take(e, L, d, "Attack", "att", msIn(d, "Attack"));
+  take(e, L, d, "Release", "rel", msIn(d, "Release"));
+  take(e, L, d, "Range", "floor", [f = dbIn(d, "Range")](double v) { return -std::fabs(f(v)); });
+  const double ratio = d.has("Ratio") ? ratioIn(d, "Ratio")(d.value("Ratio")) : 100;
+  e.pick("mode", ratio >= 20 ? "gate" : "expander");
+  if (ratio < 20) take(e, L, d, "Ratio", "ratio", ratioIn(d, "Ratio"));
+  finish(e, L, d, c);
+}
+
+void dawLimiter(const FDevice& d, Ctx& c) {
+  Dev e("limit", false);
+  if (!e) return c.say(Grade::Left, d);
+  std::vector<Link> L;
+  const double in = d.has("InputGain") ? dbIn(d, "InputGain")(d.value("InputGain")) : 0;
+  if (in >= 0) take(e, L, d, "InputGain", "gain", dbIn(d, "InputGain")); else e.num("og", in);
+  take(e, L, d, "Threshold", "ceil", dbIn(d, "Threshold"));
+  take(e, L, d, "Release", "rel", msIn(d, "Release"));
+  take(e, L, d, "OutputGain", "out", dbIn(d, "OutputGain"));
+  finish(e, L, d, c);
+}
+
+std::string lower(std::string s) { for (char& x : s) x = (char)std::tolower((unsigned char)x); return s; }
+bool isAu(const dev::DeviceDef& x) { return x.path.rfind("au:", 0) == 0; }
+bool isClap(const dev::DeviceDef& x) { return x.path.size() > 5 && lower(x.path.substr(x.path.size() - 5)) == ".clap"; }
+
+// a plug-in: the same plug-in with the settings the file holds, when it is installed here. Is it here in another format
+// only, that one opens as it starts: the settings of one format mean nothing to the other
+void plugin(const FDevice& d, Ctx& c) {
+  const dev::DeviceDef *hit = nullptr, *twin = nullptr;
+  const std::string hex = hexOnly(d.plugId), name = lower(d.name);
+  for (const dev::DeviceDef* def : dev::Catalog::installed()) {
+    const dev::DeviceDef& x = *def;
+    const bool named = !name.empty() && lower(x.name) == name;
+    const bool it = d.plugFormat == "vst3" ? !isAu(x) && !isClap(x) && hex.size() == 32 && hexOnly(x.uid) == hex
+                  : d.plugFormat == "clap" ? isClap(x) && (d.plugId.empty() ? named : x.uid == d.plugId)
+                  : d.plugFormat == "au" ? isAu(x) && (named || (hex.size() == 24 && hexOnly(x.path.substr(3)) == hex)) : false;
+    if (it && !hit) hit = &x;
+    if (named && !twin && x.inst == d.instrument) twin = &x;
+  }
+  const bool other = !hit && twin;
+  if (other) { hit = twin; c.note(d.name + ": here in another plug-in format, opens with its start settings"); }
   if (!hit) {
-    c.note(d.plugFormat == "vst3" ? "VST3 plug-ins not installed here are left out"
-                                  : "VST2 and Audio Unit plug-ins not loaded: Fortuan hosts VST3, CLAP and LV2");
+    c.note(d.plugFormat == "vst2" ? "VST2 plug-ins are not loaded: install their VST3, CLAP or Audio Unit version"
+                                  : "Plug-ins not installed here are left out");
     if (d.instrument) {
       Dev k("keys", true);
       if (k) { c.out.push_back(k.made(d)); return c.say(Grade::StandIn, d); }
@@ -458,7 +560,11 @@ void plugin(const FDevice& d, Ctx& c) {
   if (!hit->inst) m.value = fm::objWith(m.value, fm::key("on"), Value::boolean(d.on));
   const Value p = hit->inst ? m.value.get("vst3") : m.value.get("p");
   m.plugKey = std::string(p.get("key").str());
-  if (!d.plugState.empty()) {  // the engine's own packing: "ALV3", the sound part, the window part, each with its length
+  if (other || (d.plugState.empty() && d.plugControl.empty())) {
+    // as it starts
+  } else if (isClap(*hit)) m.plugState = "ALCP" + d.plugState;
+  else if (isAu(*hit)) m.plugState = "ALAU" + d.plugState;
+  else {  // the engine's own packing: "ALV3", the sound part, the window part, each with its length
     auto put = [&](uint32_t v) { for (int i = 0; i < 4; ++i) m.plugState.push_back((char)(v >> (8 * i))); };
     m.plugState = "ALV3";
     put((uint32_t)d.plugState.size());
@@ -466,8 +572,11 @@ void plugin(const FDevice& d, Ctx& c) {
     put((uint32_t)d.plugControl.size());
     m.plugState += d.plugControl;
   }
+  if (!other) for (auto& [id, key] : d.knob) if (key.size() > 1 && key[0] == 'p') m.links.push_back(link(key.c_str(), key.c_str()));
   c.out.push_back(std::move(m));
-  c.say(Grade::Same, d);
+  const bool asSaved = d.str("state") != "unread" && !(d.plugState.empty() && d.plugControl.empty());
+  if (!other && !asSaved) c.note(d.name + " opens with its start settings");
+  c.say(!other && asSaved ? Grade::Same : Grade::Close, d);
 }
 
 const std::unordered_map<std::string, Rule>& rules() {
@@ -487,6 +596,11 @@ const std::unordered_map<std::string, Rule>& rules() {
       {"ableton:DrumGroupDevice", drumRack},
       {"ableton:PluginDevice", plugin},
       {"ableton:AuPluginDevice", plugin},
+      {"daw:Equalizer", dawEq},
+      {"daw:Compressor", dawCompressor},
+      {"daw:NoiseGate", dawGate},
+      {"daw:Limiter", dawLimiter},
+      {"daw:plugin", plugin},
   };
   return r;
 }

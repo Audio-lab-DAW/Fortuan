@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstring>
 #include <deque>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 
@@ -301,6 +302,29 @@ bool parseWav(const std::string& s, Pcm& out, std::string& err) {
   return true;
 }
 
+bool wavInfo(const std::string& path, WavInfo& out) {
+  std::ifstream f(std::filesystem::u8path(path), std::ios::binary);
+  char h[12], c[8];
+  if (!f.read(h, 12) || std::memcmp(h, "RIFF", 4) || std::memcmp(h + 8, "WAVE", 4)) return false;
+  auto n = [](const char* p, int k) { uint32_t v = 0; for (int i = 0; i < k; ++i) v |= (uint32_t)(uint8_t)p[i] << (8 * i); return v; };
+  uint32_t frame = 0;
+  while (f.read(c, 8)) {
+    const uint32_t size = n(c + 4, 4);
+    if (!std::memcmp(c, "fmt ", 4) && size >= 16) {
+      char q[16];
+      if (!f.read(q, 16)) return false;
+      out.channels = (int)n(q + 2, 2);
+      out.rate = n(q + 4, 4);
+      frame = n(q + 12, 2);
+      f.seekg(size - 16 + (size & 1), std::ios::cur);
+    } else if (!std::memcmp(c, "data", 4)) {
+      if (!frame || out.rate <= 0) return false;
+      out.secs = size / (double)frame / out.rate;
+      return true;
+    } else f.seekg((std::streamoff)size + (size & 1), std::ios::cur);
+  }
+  return false;
+}
 bool readAudioBytes(const std::string& s, Pcm& out, std::string& err) {
   if (s.size() >= 4 && s.compare(0, 4, "fLaC") == 0) {
     unsigned int ch = 0, sr = 0;

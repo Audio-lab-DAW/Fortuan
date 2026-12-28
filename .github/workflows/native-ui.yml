@@ -408,10 +408,11 @@ jobs:
           build/fortuan_native_places_test --out nui-out/places | tee places.txt
           build/fortuan_native_places_test --out nui-out/places-orbit --theme orbit | tee -a places.txt
           { echo "### Linux Files tab"; echo; echo '```'; grep -v '^ok' places.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      - name: Projects of other programs (an Ableton Live Set opened as a song)
+      - name: Projects of other programs (an Ableton Live Set opened as a song, DAWproject in and out)
         run: |
           set -o pipefail
           build/fortuan_native_imports_test --out nui-out/imports | tee imports.txt
+          build/fortuan_native_daw_test --out nui-out/daw | tee -a imports.txt
           { echo "### Linux projects of other programs"; echo; echo '```'; grep -v '^ok' imports.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: The Browser's Stash tab (clips out of the song and back)
         run: |
@@ -696,6 +697,7 @@ jobs:
           build/Release/fortuan_native_groups_test.exe --out nui-out/groups || bad="$bad groups"
           build/Release/fortuan_native_places_test.exe --out nui-out/places || bad="$bad places"
           build/Release/fortuan_native_imports_test.exe --out nui-out/imports || bad="$bad imports"
+          build/Release/fortuan_native_daw_test.exe --out nui-out/daw || bad="$bad daw"
           build/Release/fortuan_native_stash_test.exe --out nui-out/stash || bad="$bad stash"
           build/Release/fortuan_native_live_screen_test.exe --out nui-out/live-screen || bad="$bad live-screen"
           build/Release/fortuan_native_set_list_test.exe --out nui-out/set-list || bad="$bad set-list"

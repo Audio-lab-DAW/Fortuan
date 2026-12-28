@@ -97,6 +97,8 @@ class Exporter {
   bool ok() const { return fOk; }
   const std::vector<std::string>& written() const { return fWritten; }
   const std::string& summary() const { return fSummary; }
+  struct Stem { std::string track, file; };
+  std::vector<Stem> stems() const;  // the stems it was asked for: the (first) track in each, and its file
   std::function<void()> onDone;
 
  private:
@@ -132,6 +134,9 @@ class FileServices {
   ~FileServices();
   void openExport(bool stems, bool only = false);  // only = the stems without the mix
   void quickExport(bool stems);  // straight to the save dialog, with the settings the Export window has now
+  // every track as it sounds, from the song's start, as WAV files in a folder of ours (Export as DAWproject). done: the files,
+  // which are gone once it returns; none = it did not work, and the person knows why
+  void renderTracks(std::function<void(const std::vector<Exporter::Stem>& files)> done);
   void exportAgain();  // the last export of this song once more, with the choices of now, under the next version number
   void saveAs(std::function<void(bool saved)> done = nullptr);
   std::function<void()> onSavedAs;  // the song has a new name and place (its tab says so)
@@ -211,6 +216,7 @@ class FileServices {
   frame::AppFrame& fFrame;
   ui::ArrangeScreen* fArr;
   std::unique_ptr<Exporter> fExp;
+  std::string fTracksDir;  // where renderTracks puts them, "" = none now
   enum Rec { RecOff, RecStarting, RecOn, RecStopping } fRec = RecOff;
   // ---- record.cpp
   class RecTick;  // the frame clock wakes it (record.cpp)

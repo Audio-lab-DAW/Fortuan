@@ -19,6 +19,8 @@ struct Pcm {
 // reading: WAV, FLAC, OGG (stb_vorbis), M4A (FAAD2) or MP3 (dr_mp3), told apart by the file's first bytes
 bool readAudio(const std::string& path, Pcm& out, std::string& err);
 bool readAudioBytes(const std::string& bytes, Pcm& out, std::string& err);
+struct WavInfo { double secs = 0, rate = 0; int channels = 0; };
+bool wavInfo(const std::string& path, WavInfo& out);  // from the head of a WAV file, without reading its sound
 
 enum class Format { Wav, Flac, Mp3 };
 struct WriteOpts {
