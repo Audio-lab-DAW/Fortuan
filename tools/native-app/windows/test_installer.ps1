@@ -2,7 +2,7 @@
 #   pwsh tools/native-app/windows/test_installer.ps1 -Installer dist/Fortuan-Windows-Setup.exe -Out <dir> [-Name Fortuan] [-Shots]
 # -Line: a filled-in install.ps1 to try as well.
 # -Shots also opens the real installer once and saves pictures of its pages (needs a desktop; a failure there only warns).
-param([Parameter(Mandatory)][string]$Installer, [string]$Out = "installer-test", [string]$Name = "Fortuan", [switch]$Shots, [string]$Line = "")
+param([Parameter(Mandatory)][string]$Installer, [string]$Out = "installer-test", [string]$Name = "Fortuan", [switch]$Shots, [string]$Line = "", [string]$Kind = "gpu")
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Out = (Resolve-Path $Out).Path
@@ -39,8 +39,13 @@ $cmd = (Get-ItemProperty 'HKCU:\Software\Classes\Fortuan.Song\shell\open\command
 Check 'a .421 opens with the installed program' ($cmd -eq "`"$exe`" `"%1`"")
 Check '.421 names Fortuan' ($null -ne (Get-ItemProperty 'HKCU:\Software\Classes\.421\OpenWithProgids' -ErrorAction SilentlyContinue).'Fortuan.Song')
 "$(Get-Date -Format HH:mm:ss) --- the installed program runs"
+if ($Kind -eq 'gpu') {
 $code = Run $exe @('--selftest', "$Out\gpu") 300
 Check "its own check passes (ended with $code)" ($code -eq 0 -and (Test-Path "$Out\gpu\summary.json"))
+} else {
+$code = Run $exe @('--update-probe', "$Out\probe.json") 60
+Check "it starts (ended with $code): $(Get-Content "$Out\probe.json" -Raw)" ($code -eq 0 -and (Test-Path "$Out\probe.json"))
+}
 "$(Get-Date -Format HH:mm:ss) --- install again over it (an update by installer)"
 Set-Content (Join-Path $app 'added-by-an-update.txt') 'x'
 Check 'the installer ends with 0' ((Run $Installer ($silent + "/LOG=`"$Out\again.log`"")) -eq 0)

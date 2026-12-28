@@ -8,5 +8,5 @@ while ($true) {
   $free = [int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1024)
   $t = "$n $(Get-Date -Format HH:mm:ss) $free MB " + (($top | ForEach-Object { "$($_.N):$([int]$_.D)" }) -join ' ') + " | $last"
   gh api "repos/$env:GITHUB_REPOSITORY/statuses/$env:GITHUB_SHA" -f state=pending -f "context=still-$Id" -f "description=$($t.Substring(0, [Math]::Min(139, $t.Length)))" --silent
-  Start-Sleep 4
+  Start-Sleep 6
 }

@@ -4,7 +4,7 @@ permissions: { contents: read, statuses: write }
 env: { GH_TOKEN: "${{ github.token }}" }
 jobs:
   try:
-    strategy: { fail-fast: false, matrix: { kind: [gpu, probe], n: [1, 2, 3, 4, 5, 6, 7, 8] } }
+    strategy: { fail-fast: false, matrix: { kind: [gpu, probe], n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18] } }
     runs-on: windows-2025
     timeout-minutes: 9
     steps:
@@ -15,5 +15,5 @@ jobs:
         timeout-minutes: 6
         run: |
           $b = Start-Process pwsh -ArgumentList '-File', 'tools/tmp/beat.ps1', '-Id', '${{ matrix.kind }}${{ matrix.n }}' -PassThru -WindowStyle Hidden
-          tools/tmp/loop.ps1 -Kind ${{ matrix.kind }} | ForEach-Object { Add-Content test.txt $_; "$(Get-Date -Format HH:mm:ss) $_" }
+          tools/native-app/windows/test_installer.ps1 -Installer dist/Fortuan-Windows-Setup.exe -Out installer-test -Kind ${{ matrix.kind }} | ForEach-Object { Add-Content test.txt $_; "$(Get-Date -Format HH:mm:ss) $_" }
           Start-Sleep 9; Stop-Process $b
