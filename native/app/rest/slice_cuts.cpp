@@ -49,10 +49,15 @@ bool SliceCuts::take(AppCore& app, const std::string& clipId, std::shared_ptr<co
   int t, c;
   if (!S || !b || !S->findClip(clipId, t, c)) return false;
   if (b != buf) heard = false;
+  const bool other = id != clipId;
   id = clipId;
   buf = std::move(b);
   clip = S->tracks[t].clips[c];
   track = S->tracks[t].id;
+  const auto a = S->audio.find(clip.buf);
+  own = a != S->audio.end() ? a->second.cuts : std::vector<double>();
+  if (own.empty() && mode == "file") mode = "hits";
+  else if (other && !own.empty()) mode = "file";  // the file knows its slices
   spb = S->tempo.span(clip.start, clip.start + clip.len) / std::max(1e-6, clip.len);
   if (!clip.warpOn) clip.off *= 60 / S->bpm / spb;  // both in beats of the clip's tempo
   f0 = std::clamp(sec(clip.off), 0.0, buf->seconds());
@@ -83,6 +88,8 @@ void SliceCuts::find() {
   if (mode == "hits") {
     if (!heard) { hits = listen(*buf); heard = true; }
     for (double s : hits) if (s > f0 + .02 && s < f1 - .02) cuts.push_back(s);
+  } else if (mode == "file") {
+    for (double s : own) if (s > f0 + .002 && s < f1 - .002) cuts.push_back(s);
   } else if (mode == "grid") {
     for (double b = std::ceil(clip.off / grid - 1e-9) * grid; b < clip.off + clip.len - 1e-6; b += grid) { const double s = sec(b); if (s > f0 + .005 && s < f1 - .005) cuts.push_back(s); }
   } else for (int i = 1; i < parts; ++i) cuts.push_back(f0 + (f1 - f0) * i / parts);

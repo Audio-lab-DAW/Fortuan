@@ -79,6 +79,7 @@ void openSerpent(AppCore& app, const std::string& track, const std::string& fx);
 void installBounce(AppCore& app, Reg& C);  // bounce.cpp
 void installPitch(AppCore& app, Reg& C);
 void installSongKey(AppCore& app, Reg& C);  // song_key_window.cpp: the whole song to another key
+void installSampled(AppCore& app, Reg& C);  // sampled_window.cpp: SoundFont and SFZ files
 void installVoices(AppCore& app, Reg& C);   // voice_window.cpp: one track per voice of the selected clips
 void installTake(AppCore& app, Reg& C);     // take_window.cpp: plug-ins and songs for Fortuan OS
 void installSync(AppCore& app, Reg& C);

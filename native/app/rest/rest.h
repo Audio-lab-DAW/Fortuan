@@ -59,6 +59,7 @@ std::string hmacHex(const std::string& key, const std::string& msg);            
 std::string signingKey(const std::string& settingsDir);                                // this computer's key (made once)
 std::string signatureJson(const song::Song& s, const std::string& key);
 bool signatureOk(const song::Song& s, const std::string& sigJson, const std::string& key);
+void openSampled(AppCore& app, const std::string& path, int under);  // a SoundFont or SFZ file as a new Sampler track under that one
 int ensureZoneFiles(const song::Song& s);  // the zones' samples where 421Thalamus reads them
 bool addZone(AppCore& app, int track, const std::string& file, int lo, int hi, int root, std::string& err);
 

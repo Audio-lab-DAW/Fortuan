@@ -802,6 +802,7 @@ bool loadForSong(const std::string& path, Pcm& p, std::string& err) {
     smp::Pcm a;
     if (!smp::decodeFile(path, a, 1e9, &err)) return false;
     p.sr = a.sr;
+    p.loop = a.loop;
     p.L = std::move(a.L);
     if (a.ch > 1) p.R = std::move(a.R); else p.R.clear();
     return true;
@@ -882,7 +883,7 @@ void FileServices::registerCommands() {
     if (deleteExportPreset(fFrame.prefs)) fWin.notify("Preset deleted", 1);
     else fWin.notify("Pick one of your own presets to delete it. The built-in ones stay", 0);
   }, Key::Unknown, 0, "mixdown settings");
-  C("arr.placeAudio", "Place an audio file at playhead…", "File", [this] { importAudio(); }, Key::I, kPrimary | kShift, "import wav flac mp3 aiff ogg m4a aac");
+  C("arr.placeAudio", "Place an audio file at playhead…", "File", [this] { importAudio(); }, Key::I, kPrimary | kShift, "import wav flac mp3 aiff ogg m4a aac caf acid apple loop");
   C("transport.record", "Record", "Transport", [this] { toggleRecord(); }, Key::R, 0, "record take input microphone notes midi overdub");
   if (auto* r = fFrame.cmds.find("transport.record")) {
     frame::CommandDef d = *r;
@@ -1069,7 +1070,7 @@ std::string FileServices::placePcm(const Pcm& p, const std::string& name, int tr
   const size_t steps = s.history().undoSteps().size();
   std::string id = s.addAudioClip(track, buf, beat, name, &t);
   if (id.empty()) { err = "the clip could not be added"; return ""; }
-  if (fArr->autoWarp) timing::warpNewClip(s, id, p.L.data(), p.R.empty() ? nullptr : p.R.data(), p.frames(), p.sr, name, steps);
+  timing::settleNewClip(s, id, fArr->autoWarp, p.loop.get(), p.L.data(), p.R.empty() ? nullptr : p.R.data(), p.frames(), p.sr, name, steps);
   fArr->selTrack = t;
   fArr->edited(true);
   return id;

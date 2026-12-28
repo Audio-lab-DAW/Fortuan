@@ -9,6 +9,7 @@
 #include "arrange/loop_hand.h"
 #include "cloud/cloud.h"
 #include "core/app_core.h"
+#include "loops/sampled.h"
 #include "core/desktops.h"
 #include "core/preset_sounds.h"
 #include "devices/plug_pics.h"
@@ -2307,11 +2308,17 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
   auto sound = [](const std::string& p) {  // never a song: no "damaged song" message for it
     std::string x = std::filesystem::path(p).extension().string();
     for (char& c : x) c = (char)std::tolower((unsigned char)c);
-    for (const char* k : {".wav", ".wave", ".flac", ".aif", ".aiff", ".mp3", ".m4a", ".ogg"}) if (x == k) return true;
+    for (const char* k : {".wav", ".wave", ".flac", ".aif", ".aiff", ".aifc", ".caf", ".mp3", ".m4a", ".aac", ".ogg", ".oga", ".rx2", ".rex", ".rcy"}) if (x == k) return true;
     return false;
   };
   if (fDevices && !paths.empty() && (sound(paths[0]) || dev::canvasPhotoFile(paths[0])) && fDevices->canvasDrop(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()), paths[0])) return;
   if (fDevices && !paths.empty() && sound(paths[0]) && fDevices->castDrop(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()), paths[0])) return;  // Ballistic's picture: a cast
+  if (!paths.empty() && loops::isSampled(paths[0]) && fArr && fArr->song()) {  // SoundFont, SFZ: a Sampler on a new track
+    midiwin::Hub::DropSpot d;
+    if (midiwin::hub().dropAt) d = midiwin::hub().dropAt(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()));
+    rest::openSampled(*this, paths[0], d.ok ? d.track : fArr->selTrack);
+    return;
+  }
   for (const std::string& p : paths)
     if (!sound(p) && openSong(p)) { fFrame->session.project = p; fFrame->session.addRecent(p); return; }
   if (!paths.empty() && !fArr->hidden() && fArr->takesReference(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()))) {  // the Master row, the Map, the Mixer
@@ -2336,7 +2343,7 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
     for (const std::string& p : paths) {
       std::string low = p;
       for (char& c : low) c = (char)std::tolower((unsigned char)c);
-      for (const std::string e : {".wav", ".wave", ".flac", ".mp3", ".aif", ".aiff", ".m4a", ".ogg"})
+      for (const std::string e : {".wav", ".wave", ".flac", ".mp3", ".aif", ".aiff", ".aifc", ".caf", ".m4a", ".aac", ".ogg", ".oga", ".rx2", ".rex", ".rcy"})
         if (low.size() > e.size() && low.compare(low.size() - e.size(), e.size(), e) == 0) { audio.push_back(p); break; }
     }
     if (!audio.empty()) { rest::addAudioFiles(*this, std::move(audio), track, beat); return; }

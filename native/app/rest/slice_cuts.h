@@ -28,7 +28,7 @@ struct SliceCuts {
   void hear(AppCore& app, int slice) const;
   std::string make(AppCore& app, bool pads, bool clipToo);  // a new track; says what was made
 
-  std::string id, track, mode = "hits";  // hits | grid | equal
+  std::string id, track, mode = "hits";  // hits | file | grid | equal
   double grid = .5;                      // beats
   int parts = 8;
   song::Clip clip;
@@ -36,6 +36,7 @@ struct SliceCuts {
   double spb = .5, f0 = 0, f1 = 1;       // seconds per beat; the used part of the recording
   bool heard = false;
   std::vector<double> cuts, hits;        // cuts: the first is the clip's start
+  std::vector<double> own;               // the cuts the sound file came with, seconds
 };
 
 fm::Value notesOf(const std::vector<HeardNote>& notes);  // as a clip keeps them
