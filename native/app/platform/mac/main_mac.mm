@@ -159,6 +159,11 @@ uint32_t modsOf(NSEventModifierFlags f) {
 static uint8_t posOf(NSEvent* e) {
   static const uint8_t code[46] = {50, 18, 19, 20, 21, 23, 22, 26, 28, 25, 29, 27, 24, 12, 13, 14, 15, 17, 16, 32, 34, 31, 35, 33, 30,
                                    0, 1, 2, 3, 5, 4, 38, 40, 37, 41, 39, 6, 7, 8, 9, 11, 45, 46, 43, 47, 44};
+  if (e.keyCode == 42) return 47;
+  if (e.keyCode == 10 || e.keyCode == 50) {  // on a European keyboard the keys left of 1 and left of Z have changed codes (input_devices_mac.cpp)
+    const bool iso = fn::platform::europeanKeyboard();
+    return (e.keyCode == 50) == iso ? 48 : 1;
+  }
   for (int i = 0; i < 46; ++i) if (code[i] == e.keyCode) return (uint8_t)(i + 1);
   return 0;
 }
@@ -203,7 +208,7 @@ fn::Key keyOf(NSEvent* e) {
   }
   NSString* s = e.charactersIgnoringModifiers.lowercaseString;
   // a dead key, or a character that is no key: what stands there on an American keyboard
-  const fn::Key there = e.keyCode == 42 ? fn::Key::Backslash : fn::keyAtPos(posOf(e));
+  const fn::Key there = e.keyCode == 50 ? fn::Key::Grave : e.keyCode == 10 ? fn::Key::Unknown : fn::keyAtPos(posOf(e));
   if (s.length != 1) return there;
   const unichar ch = [s characterAtIndex:0];
   if (ch == '+' || ch == '=') return fn::Key::Plus;

@@ -101,6 +101,8 @@ static uint8_t posOf(LPARAM lp) {
   if (sc >= 0x10 && sc <= 0x1B) return (uint8_t)(14 + sc - 0x10);  // Q row
   if (sc >= 0x1E && sc <= 0x28) return (uint8_t)(26 + sc - 0x1E);  // A row
   if (sc >= 0x2C && sc <= 0x35) return (uint8_t)(37 + sc - 0x2C);  // Z row
+  if (sc == 0x2B) return 47;                                       // the \ key
+  if (sc == 0x56) return 48;                                       // between Shift and Z
   return 0;
 }
 fn::Key keyOf(WPARAM vk) {

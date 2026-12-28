@@ -60,6 +60,22 @@ class KeyboardPic : public View {
   SkRect capOfMod(uint32_t bit) const;  // the left one
   static float heightFor(float width);  // it keeps its shape: the height at this width
 
+  // the keys of a keyboard, for whoever draws it in a way of their own (the keyboard piano): in key widths, all of it kWide by
+  // kHigh, the F keys' row kTopRow high
+  struct Cap {
+    SkRect r;
+    Key key = Key::Unknown;
+    uint32_t mod = 0;    // a modifier
+    std::string text;
+    bool tall = false;   // the Enter key of a European keyboard: r is its upper half, it goes on for one key below
+    bool plain = false;  // Caps Lock, fn: nothing can be put on it
+    int place = 0;       // KeyboardInfo::label, 0 = no letter, number or sign key
+  };
+  static constexpr float kWide = 15, kHigh = 5.72f, kTopRow = 0.72f;
+  static std::vector<Cap> capsOf(const KeyboardInfo& k);
+  // one key at r, `u` = a key's width there; for a tall one r reaches down to its foot
+  static void drawCap(SkCanvas* c, const SkRect& r, bool tall, float u, SkColor face, SkColor rim, float rimW);
+
   std::string describe() const override { return "Keyboard: " + fK.name; }
   SkSize measure(float maxW, bool wExact, float maxH, bool hExact) override;
   void paint(SkCanvas* c, const Ctx& x) override;
@@ -71,14 +87,6 @@ class KeyboardPic : public View {
   bool canFocus() const override { return pressed; }
 
  private:
-  struct Cap {
-    SkRect r;            // in key widths
-    Key key = Key::Unknown;
-    uint32_t mod = 0;    // a modifier
-    std::string text;
-    bool tall = false;   // the Enter key of a European keyboard
-    bool plain = false;  // Caps Lock, fn: nothing can be put on it
-  };
   void build();
   int at(SkPoint p) const;
   float unit() const;

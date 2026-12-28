@@ -66,6 +66,7 @@
 #include "workshop/workshop.h"
 #include "include/core/SkCanvas.h"
 #include "frame/settings_playhead.h"
+#include "frame/keyboard_pic.h"
 #include "frame/settings_mouse.h"
 #include "frame/settings_theme.h"
 #include "frame/windows_more.h"  // task NGP settings
@@ -756,6 +757,9 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fFrame->prefs.define("keyboard.state", frame::Json(std::string()));
   fKeys->onSettings = [this] { if (const std::string s = fKeys->settings(); fFrame->prefs.text("keyboard.state") != s) fFrame->prefs.set("keyboard.state", frame::Json(s)); };
   fKeys->onState = [this] { fArr->frameStateChanged(); };
+  fKeys->askKeyboard = [this] { return frame::keyboardInUse(fUi.host(), fFrame->prefs); };
+  fKeys->chooseKeyboard = [this](SkPoint at) { frame::openKeyboardList(fUi, fFrame->prefs, at, fKeys); };
+  fKeys->keyboardChanged();
   fKeys->onSilent = [this](const KeyEvent& e) {
     const frame::CommandDef* c = fFrame->cmds.hit("arrange", e);
     if (!c) c = fFrame->cmds.hit("", e);
