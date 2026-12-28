@@ -38,7 +38,7 @@ Plain-language guides to the instruments and effects in Fortuan: what each devic
 - [Rosetta](rosetta.md) — Two whole sounds in one note, A and B, and one dial that melts one into the other.
 - [Electrum](electrum.md) — Melts any two of your instruments into one: one stands in A, one in B, and one dial turns the first into the second, with your hand or while the note lasts.
 - [Carousel](carousel.md) — A turning drum that plucks a ring of strings, bells, wood, skins or glass; turned fast, the plucks melt into a bow.
-- [Throat](throat.md) — A voice built from vocal folds, a throat, a tongue and lips that sings and talks; also an effect that any sound can speak through, copying a singer on another track.
+- [Vocal and Talk Box](throat.md) — A voice built from vocal folds, a throat, a tongue and lips that sings and talks; also an effect that any sound can speak through, copying a singer on another track.
 - [Canvas](canvas.md) — Paint the sound: left to right is time, up is pitch, bright is loud; free or on the song's notes, with a photo or a sound under the brush.
 - [Sub](sub.md) — Alias-free overtone sub-bass synth with exact harmonics, Phones and Top small-speaker layers, exact Drive, 808 pitch drop, glide, phase lock, stereo Width above 150 Hz, and one-click kick ducking.
 - [Tom Designer](tom-designer.md) — Zero-latency synthesized tom, conga, bongo, timbale, and syndrum designer (`60–520 Hz` sweeping sine `Body`, fifth-interval `Skin` overtone, `2.5 kHz` slap `Click`, shell `Noise`, `80 ms–1.4 s` `Decay`, auto-levelled `Drive`, `Vel to tone`, 4-take `Variation`, and `Key track` around `C3`) with interactive `Tune`/`Decay` waveform handles and 16 presets.

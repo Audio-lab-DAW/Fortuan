@@ -9,6 +9,7 @@
 #pragma once
 #include "value.h"
 #include "json.h"
+#include "vocals.h"
 #include "../common/note_devices.h"
 #include "../dsp/al_stage_room.h"   // the Stage's rooms and walls by name (numbers only, no sound code)
 #include <algorithm>
@@ -305,9 +306,9 @@ public:
             if (!bus && truthy(inst)) {
                 Value I = instOf(inst);
                 if (std::string_view p = I.get("preset").str(); p == "vxsyn" || p == "vxkit") I = objWith(I, key("npvk"), Value::str(idText(t.get("id"))));  // the name these two answer the microphone under
-                n.set(key("inst"), I);
                 std::vector<Value> clips;
                 Value cl = t.get("clips");
+                const bool words = vocals::sings(t, I.get("preset").str()); vocals::Score score;   // the Throat sings from a score (model/vocals.h)
                 for (size_t c = 0; c < cl.size(); c++) {
                     Value C = cl.at(c);
                     if (!truthy(C.get("notes")) || truthy(C.get("mute"))) continue;
@@ -315,7 +316,8 @@ public:
                     if (!C.get("start").isNull()) o.set(key("s"), C.get("start"));
                     if (!C.get("len").isNull()) o.set(key("l"), C.get("len"));
                     o.set(key("off"), truthy(C.get("off")) ? C.get("off") : Value::num(0));
-                    o.set(key("notes"), chanceNotes(idText(C.get("id")), C.get("notes"), (int32_t)numOr0(S_.get("chSeed")), kOpen));
+                    if (words && vocals::sings(C)) { const Value N = chanceNotes(idText(C.get("id")), C.get("notes"), (int32_t)numOr0(S_.get("chSeed")), 0); score.add(C, N); o.set(key("notes"), vocals::plainNotes(N)); }
+                    else o.set(key("notes"), chanceNotes(idText(C.get("id")), C.get("notes"), (int32_t)numOr0(S_.get("chSeed")), kOpen));
                     Value cc = C.get("cc");
                     if (cc.isObj()) {
                         ObjBuilder cb; bool any = false;
@@ -330,6 +332,11 @@ public:
                     }
                     clips.push_back(o.build());
                 }
+                if (!score.empty()) {
+                    I = score.into(I);
+                    if (vocals::harmonies(I)) I = objWith(I, key("vk"), fitNotes(idText(t.get("id"))));
+                }
+                n.set(key("inst"), I);
                 n.set(key("clips"), makeArr(std::move(clips)));
                 // audio beside the notes: it joins behind the instrument (bus_graph.h clipsJoin)
                 for (size_t c = 0; c < cl.size(); c++)
@@ -466,6 +473,7 @@ public:
     }
 
     // the same notes for a modulator that goes in key (engine/core/mod_graph.h InKey): the song's key, or the chords of the chord lane
+    Value fitNotes(const std::string& self) const { return songNotes(objWith(emptyObj(), key("src"), Value::str("fit")), self); }   // the scale and chords a track's notes should fit (vocals)
     Value knobNotes(bool chords) const { return songNotes(chords ? objWith(emptyObj(), key("src"), Value::str("chords")) : emptyObj()); }
 
 private:

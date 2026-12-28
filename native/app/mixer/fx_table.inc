@@ -23,7 +23,7 @@ static const FxDef kFxDefs[] = {
   {"colib", "Colibri", "Colibri", {}},
   {"bsig", "Bad Signal", "BadSig", {}},
   {"pcard", "Punch Card", "Punch", {}},
-  {"thrt", "Throat", "Throat", {}},  // group G5
+  {"thrt", "Talk Box", "Talk Box", {}},  // group G5
   {"afilt", "Auto Filter", "AutoFlt", {}},
   {"arp", "Arpeggiator", "Arp", {}},
   {"bdelay", "Bounce Delay", "BncDly", {}},
