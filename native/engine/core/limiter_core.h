@@ -115,9 +115,10 @@ private:
 
 struct Core {
     double sr; bool quick; int delay = 0; Work work;
-    explicit Core(double rate, bool q) : sr(rate), quick(q), ck(&cutKern()), pk(&peakKern()) {
+    // ahead: how far Level looks ahead, ms (5 for ours; the characters, which are late already, take less)
+    explicit Core(double rate, bool q, double ahead = 5) : sr(rate), quick(q), ck(&cutKern()), pk(&peakKern()) {
         auto fr = [&](double ms) { return std::max(2, (int)std::lround(ms * sr / 1000)); };
-        const int La = fr(quick ? 1 : 5), Op = quick ? 1 : std::max(1, (int)std::lround(.001 * sr)), A = La * 2 / 3;
+        const int La = fr(quick ? 1 : ahead), Op = quick ? 1 : std::max(1, (int)std::lround(.001 * sr)), A = La * 2 / 3;
         for (int k = 0; k < 4; k++) { ep[k].init(Op); dl[k].init(Op); }
         for (int c = 0; c < 2; c++) { hb[c].init(La + 12 + fr(25)); ht[c].init(La + 1); a1[c].init(A, 1); a2[c].init(La - A + 1, 1); }
         const int dS = La - 1 + Op - 1 + 12, fL = fr(1.5);

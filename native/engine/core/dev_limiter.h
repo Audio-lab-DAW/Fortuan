@@ -6,11 +6,14 @@
 // alg: whose sound. "own" or nothing is ours (limiter_core.h); "zita", "adclip" and "calf" are by others (limiter_algos.h). They take
 // gain, ceil, tp, sub and ease, zita and calf rls too, and the Ceiling stands behind each of them, so nothing ever leaves above `ceil`.
 // sty, lnk, lnb, live and the stage switches are for ours alone. No Mix: with the untouched sound beside it the ceiling would not hold.
+// "velvet", "glass", "ember" and "flint" are our characters (limiter_char.h): body and snap apart, one engine, four dials each 0 to 100
+// with 50 as the character is meant: smo (Smooth), snp (Snap), wrm (Warmth), bdy (Body). They take gain, ceil, tp, sub, ease, rls, live and the stage switches.
 #pragma once
 #include <memory>
 #include "device.h"
 #include "kglide.h"
 #include "limiter_algos.h"
+#include "limiter_char.h"
 #include "limiter_core.h"
 
 namespace al {
@@ -18,20 +21,23 @@ namespace al {
 struct MasterLim : Processor {
     static constexpr int kBlock = 256;
     double sr; mlim::Core full, quick; const mlim::Core full0, quick0; mlim::Ceiling fin; const mlim::Ceiling fin0;
-    std::unique_ptr<mlim::Algo> other[mlim::kAlgos]; int alg = -1, ran = -2; bool was = false;
+    std::unique_ptr<mlim::Algo> other[mlim::kAlgos]; int alg = -1, ran = -2; bool was = false;   // alg: -1 ours, 0.. by others, kChar.. a character
+    static constexpr int kChar = 16; mlim::Char cfull, cquick; const mlim::Char cfull0, cquick0; mlim::Core lfull, lquick; const mlim::Core lfull0, lquick0; double sums[4] = {}; float body = 0, snap = 0;
     KGlide gain, ceil; double h[2][2] = {}; std::vector<float> a, b, c, d, e;
     float in = 0, out = 0, lastIn = 0, lastOut = 0; int cnt = 0; uint32_t seq = 0; mlim::Work work, last;
-    explicit MasterLim(RenderContext& ctx) : sr(ctx.sampleRate), full(sr, false), quick(sr, true), full0(full), quick0(quick), fin0(make(sr)), a(kBlock), b(kBlock), c(kBlock), d(kBlock), e(kBlock) {
+    explicit MasterLim(RenderContext& ctx) : sr(ctx.sampleRate), full(sr, false), quick(sr, true), full0(full), quick0(quick), fin0(make(sr)), cfull(sr, false), cquick(sr, true), cfull0(cfull), cquick0(cquick), lfull(sr, false, 3.5), lquick(sr, true), lfull0(lfull), lquick0(lquick), a(kBlock), b(kBlock), c(kBlock), d(kBlock), e(kBlock) {
         fin = fin0; gain.rate(sr); ceil.rate(sr); for (int k = 0; k < mlim::kAlgos; k++) other[k] = mlim::makeAlgo(k, sr);
     }
     void ready() override { pick(); }
     void set(const JValue& np) override { Processor::set(np); pick(); }
-    int lookAhead() const override { return alg >= 0 ? other[alg]->delay + fin.delay : p.truthy("live") ? quick.delay : full.delay; }
+    int lookAhead() const override { return alg >= kChar ? (p.truthy("live") ? cquick.delay + lquick.delay : cfull.delay + lfull.delay) : alg >= 0 ? other[alg]->delay + fin.delay : p.truthy("live") ? quick.delay : full.delay; }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         const bool live = p.truthy("live"), sub = p.truthy("sub");
-        if (ran != alg || (alg < 0 && live != was)) { if (ran != -2) clear(); ran = alg; was = live; }
-        mlim::Core& core = live ? quick : full;
+        if (ran != alg || ((alg < 0 || alg >= kChar) && live != was)) { if (ran != -2 && !(ran >= kChar && alg >= kChar && live == was)) clear(); ran = alg; was = live; }   // from character to character nothing is thrown away
+        mlim::Core& core = live ? quick : full; mlim::Char& chr = live ? cquick : cfull; mlim::Core& lim = live ? lquick : lfull;
         mlim::Set s; s.style(num("sty", 1, 0, 2), num("rls", 0, -100, 100) / 100); s.linkHits = num("lnk", 50, 0, 100) / 100; s.linkBody = num("lnb", 100, 0, 100) / 100;
+        const mlim::Tone tone = mlim::kind(alg >= kChar ? alg - kChar : 0).tone(num("smo", 50, 0, 100), num("snp", 50, 0, 100), num("wrm", 50, 0, 100), num("bdy", 50, 0, 100), s.rel);
+        if (alg >= kChar) { s.style(tone.sty, num("rls", 0, -100, 100) / 100); s.tips = tone.tips; s.peaks = tone.peaks; s.linkHits = s.linkBody = 1; }   // the limiter behind a character: its style, left and right as one
         s.tp = p.notFalse("tp"); s.lvl = p.notFalse("lvl"); s.tip = p.notFalse("tips"); s.pks = p.notFalse("pks");
         const double g = mlim::lin(num("gain", 0, -24, 24) + num("ease", 0, -24, 0)), ce = mlim::lin(num("ceil", -1, -24, 0));
         const double w = std::tan(3.14159265358979 * 25 / sr), k = 1.4142135623731, dn = 1 / (1 + w * (w + k));   // the low cut
@@ -45,6 +51,7 @@ struct MasterLim : Processor {
             }
             const float* x[2] = {a.data(), b.data()}; float* y[2] = {oL + at, oR + at};
             if (alg < 0) core.run(s, x, c.data(), y, m);
+            else if (alg >= kChar) { float* t[2] = {d.data(), e.data()}; chr.run(tone, x, c.data(), t, m); const float* u[2] = {d.data(), e.data()}; lim.run(s, u, c.data(), y, m); }
             else {
                 float* t[2] = {d.data(), e.data()}; other[alg]->run(s, x, c.data(), t, m); const double aim = other[alg]->aim;
                 for (int i = 0; i < m; i++) { const double z[2] = {d[(size_t)i], e[(size_t)i]}; fin.step(c[(size_t)i], s.tp, z, &y[0][i], &y[1][i], s.tp ? aim : .9995); }
@@ -52,20 +59,25 @@ struct MasterLim : Processor {
             for (int i = 0; i < m; i++) out = std::max(out, std::max(std::fabs(oL[at + i]), std::fabs(oR[at + i])));
         }
         // what each stage took. Another algorithm's work stands at the stage it is most like
-        if (alg < 0) { const mlim::Work& q = core.work; work.level = std::min(work.level, q.level); work.tips = std::min(work.tips, q.tips); work.peaks = std::min(work.peaks, q.peaks); work.ceil = std::min(work.ceil, q.ceil); core.work = mlim::Work(); }
+        if (alg >= kChar) { mlim::Work& q = lim.work; work.level = std::min(work.level, q.level); work.tips = std::min(work.tips, q.tips); work.peaks = std::min(work.peaks, q.peaks); work.ceil = std::min(work.ceil, q.ceil); q = mlim::Work(); for (int k = 0; k < 4; k++) { sums[k] += chr.sum[k]; chr.sum[k] = 0; } }
+        else if (alg < 0) { const mlim::Work& q = core.work; work.level = std::min(work.level, q.level); work.tips = std::min(work.tips, q.tips); work.peaks = std::min(work.peaks, q.peaks); work.ceil = std::min(work.ceil, q.ceil); core.work = mlim::Work(); }
         else { mlim::Algo& o = *other[alg]; float& to = o.stage == 1 ? work.tips : o.stage == 2 ? work.peaks : work.level; to = std::min(to, (float)mlim::db(o.least)); o.least = 1; work.ceil = std::min(work.ceil, (float)mlim::db(fin.least)); fin.least = 1; }
-        if ((cnt += n) >= 1024) { cnt = 0; lastIn = in; lastOut = out; last = work; work = mlim::Work(); in = out = 0; seq++; }
+        if ((cnt += n) >= 1024) {
+            // a character: how much louder or softer body and snap leave than they came (0 where there is none)
+            body = sums[0] > 1e-12 ? (float)(4.342944819 * std::log((sums[1] + 1e-30) / sums[0])) : 0; snap = sums[2] > 1e-12 ? (float)(4.342944819 * std::log((sums[3] + 1e-30) / sums[2])) : 0; for (double& v : sums) v = 0;
+            cnt = 0; lastIn = in; lastOut = out; last = work; work = mlim::Work(); in = out = 0; seq++; }
     }
-    // in, out (peaks), the lowest gain, then what Level, Tips, Peaks and the Ceiling took, dB
+    // in, out (peaks), the lowest gain, then what Level, Tips, Peaks and the Ceiling took, dB; then, for a character, how the body
+    // and how the snaps leave against how they came, dB (before the stages)
     int drRead(float* o, uint32_t& sq) const override {
-        sq = seq; o[0] = lastIn; o[1] = lastOut; o[2] = (float)mlim::lin(last.level + last.tips + last.peaks + last.ceil); o[3] = last.level; o[4] = last.tips; o[5] = last.peaks; o[6] = last.ceil; return 7;
+        sq = seq; o[0] = lastIn; o[1] = lastOut; o[2] = (float)mlim::lin(last.level + last.tips + last.peaks + last.ceil); o[3] = last.level; o[4] = last.tips; o[5] = last.peaks; o[6] = last.ceil; o[7] = std::max(-60.f, body); o[8] = std::max(-60.f, snap); return 9;
     }
     std::vector<std::pair<std::string, double>> meters() const override { float o[DR_MAX]; uint32_t q; drRead(o, q); return {{"i", o[0]}, {"o", o[1]}, {"g", o[2]}}; }
-    void flushTiny() override { for (auto& q : h) for (double& v : q) z(v); }
+    void flushTiny() override { for (auto& q : h) for (double& v : q) z(v); cfull.tidy(); cquick.tidy(); }
 private:
     static mlim::Ceiling make(double sr) { mlim::Ceiling q; q.init(sr); return q; }
-    void pick() { alg = -1; const JValue& v = p.at("alg"); if (v.t == JValue::String) alg = mlim::algoOf(v.s.c_str()); }
-    void clear() { full = full0; quick = quick0; fin = fin0; for (auto& o : other) o->clear(); }   // copies into what is there: nothing is allocated
+    void pick() { alg = -1; const JValue& v = p.at("alg"); if (v.t == JValue::String) { alg = mlim::algoOf(v.s.c_str()); const int k = mlim::kindOf(v.s.c_str()); if (k >= 0) alg = kChar + k; } }
+    void clear() { full = full0; quick = quick0; fin = fin0; cfull = cfull0; cquick = cquick0; lfull = lfull0; lquick = lquick0; for (auto& o : other) o->clear(); }   // copies into what is there: nothing is allocated
     double num(const char* k, double def, double lo, double hi) const { const double v = p.nnNum(k, def); return v == v ? std::max(lo, std::min(hi, v)) : def; }
 };
 

@@ -4,6 +4,7 @@
 #include "../engine/core/json_value.h"
 #include "../engine/core/dev_dynamics.h"
 #include "../engine/core/dev_md.h"
+#include "../engine/core/limiter_char.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -213,7 +214,11 @@ static void limiter() {
         return m;
     };
     const char* const kinds[] = {"", ",\"live\":true", ",\"lvl\":false", ",\"tips\":false", ",\"pks\":false", ",\"lvl\":false,\"tips\":false,\"pks\":false", ",\"sty\":0", ",\"sty\":2", ",\"tp\":false", ",\"sub\":true",
-        ",\"alg\":\"own\"", ",\"alg\":\"zita\"", ",\"alg\":\"adclip\"", ",\"alg\":\"calf\"", ",\"alg\":\"zita\",\"tp\":false", ",\"alg\":\"adclip\",\"tp\":false"};
+        ",\"alg\":\"own\"", ",\"alg\":\"zita\"", ",\"alg\":\"adclip\"", ",\"alg\":\"calf\"", ",\"alg\":\"zita\",\"tp\":false", ",\"alg\":\"adclip\",\"tp\":false",
+        // the characters: as they are meant, live, every dial at its ends, without true peak
+        ",\"alg\":\"velvet\"", ",\"alg\":\"glass\"", ",\"alg\":\"ember\"", ",\"alg\":\"flint\"", ",\"alg\":\"velvet\",\"live\":true", ",\"alg\":\"flint\",\"live\":true",
+        ",\"alg\":\"velvet\",\"smo\":100,\"snp\":100,\"wrm\":100,\"bdy\":100", ",\"alg\":\"flint\",\"smo\":100,\"snp\":100,\"wrm\":100,\"bdy\":100", ",\"alg\":\"ember\",\"smo\":0,\"snp\":0,\"wrm\":0,\"bdy\":0",
+        ",\"alg\":\"glass\",\"tp\":false", ",\"alg\":\"ember\",\"sub\":true", ",\"alg\":\"velvet\",\"rls\":100"};
     for (const char* kind : kinds) for (double sr : {44100., 48000., 96000.}) {
         const std::string name = std::string("Master Limiter {") + (kind + (*kind ? 1 : 0)) + "} at " + std::to_string((int)sr) + ": ", p = std::string("{\"ceil\":-1") + kind;
         const bool tp = !std::strstr(kind, "\"tp\":false"), sub = std::strstr(kind, "sub") != nullptr;
@@ -229,7 +234,7 @@ static void limiter() {
         size_t k = 0; for (size_t i = 0; i < h.l.size(); i++) if (std::fabs(h.l[i]) > std::fabs(h.l[k])) k = i;
         if (!sub) check(name + "as late as it says (frames)", (long)k - (long)hitAt == h.late, (double)k - (double)hitAt - h.late);
         check(name + "at most 10 ms late (2 ms live)", h.late <= sr * (std::strstr(kind, "live") ? .0021 : .0101), h.late * 1000 / sr);
-        check(name + "reports in, out, gain and four stages", h.nums == 7, h.nums);
+        check(name + "reports in, out, gain, four stages, body and snap", h.nums == 9, h.nums);
     }
     const std::string ma = "{\"ceil\":-1";
     for (const char* live : {"false", "true"}) {
@@ -246,11 +251,54 @@ static void limiter() {
     // a switch while it plays: no click
     const Sound still = sine(110, .3); const std::string from = ma + ",\"gain\":2}";
     for (const char* to : {"{\"live\":true}", "{\"sub\":true}", "{\"sty\":2,\"gain\":4}", "{\"ease\":-6}", "{\"tp\":false}", "{\"lvl\":false}", "{\"tips\":false}", "{\"pks\":false}", "{\"lvl\":false,\"tips\":false,\"pks\":false}",
-                           "{\"alg\":\"zita\"}", "{\"alg\":\"adclip\"}", "{\"alg\":\"calf\"}"}) {
+                           "{\"alg\":\"zita\"}", "{\"alg\":\"adclip\"}", "{\"alg\":\"calf\"}", "{\"alg\":\"velvet\"}", "{\"alg\":\"glass\"}", "{\"alg\":\"ember\"}", "{\"alg\":\"flint\"}"}) {
         const double v = dB(hiss(run("mlim", from, still, to, (size_t)SR).l, .99, 1.1)); check(std::string("Master Limiter: no click on ") + to + " (dB, highs)", v < -46, v);
     }
-    for (const char* a : {"zita", "adclip", "calf"}) {
+    for (const char* a : {"zita", "adclip", "calf", "velvet", "glass", "ember", "flint"}) {
         const double v = dB(hiss(run("mlim", ma + ",\"gain\":2,\"alg\":\"" + a + "\"}", still, "{\"alg\":\"own\"}", (size_t)SR).l, .99, 1.1)); check(std::string("Master Limiter: no click from ") + a + " back to ours (dB, highs)", v < -46, v);
+    }
+    // the characters (limiter_char.h): from one to another, a dial thrown from end to end, live on and off
+    const std::string vel = ma + ",\"gain\":2,\"alg\":\"velvet\"";
+    for (const char* to : {"{\"alg\":\"flint\"}", "{\"alg\":\"ember\"}", "{\"alg\":\"glass\"}", "{\"smo\":100}", "{\"smo\":0}", "{\"snp\":100}", "{\"snp\":0}", "{\"wrm\":100}", "{\"wrm\":0}", "{\"bdy\":100}", "{\"bdy\":0}",
+                           "{\"smo\":100,\"snp\":100,\"wrm\":100,\"bdy\":100}", "{\"live\":true}", "{\"sub\":true}", "{\"tp\":false}", "{\"ease\":-6}"}) {
+        const double v = dB(hiss(run("mlim", vel + "}", still, to, (size_t)SR).l, .99, 1.1)); check(std::string("Master Limiter, velvet: no click on ") + to + " (dB, highs)", v < -46, v);
+    }
+    {   // body and snap add up to the sound itself: with every amount at nothing, what leaves is what came, only later (to -180 dB)
+        for (bool quick : {false, true}) for (double sr : {44100., 48000., 96000.}) {
+            mlim::Char q(sr, quick); mlim::Tone t; const int n = (int)(sr * .5); std::vector<float> a((size_t)n), b((size_t)n), ya((size_t)n), yb((size_t)n), ce((size_t)n, .9f); uint32_t z = 7;
+            for (int i = 0; i < n; i++) { z = z * 1664525u + 1013904223u; const double k = std::fmod(i / sr, .125); a[(size_t)i] = (float)(.5 * std::sin(P * 52 * i / sr) + .3 * std::sin(P * 3100 * k) * std::exp(-k * 300) + ((z >> 8) / 16777216. - .5) * .1); b[(size_t)i] = (float)(.4 * std::sin(P * 440 * i / sr) + .5 * (k < 2 / sr)); }
+            const float* x[2] = {a.data(), b.data()}; float* y[2] = {ya.data(), yb.data()}; q.run(t, x, ce.data(), y, n);
+            double d = 0; for (int i = q.delay; i < n; i++) d = std::max(d, (double)std::max(std::fabs(ya[(size_t)i] - a[(size_t)(i - q.delay)]), std::fabs(yb[(size_t)i] - b[(size_t)(i - q.delay)])));
+            check(std::string("Characters") + (quick ? ", live" : "") + " at " + std::to_string((int)sr) + ": body and snap add up to the sound (the largest difference)", d < 1e-9 && q.share > .9, d);
+        }
+    }
+    {   // what is a snap: a click on a tone is one, a soft one as well; a steady tone, a chord that beats, a bass and a hiss are none
+        auto share = [&](const std::function<double(double)>& f) {
+            mlim::Char q(SR, false); mlim::Tone t; const int n = (int)SR; std::vector<float> a((size_t)n), ya((size_t)n), yb((size_t)n), ce((size_t)n, .9f);
+            for (int i = 0; i < n; i++) a[(size_t)i] = (float)f(i / SR);
+            const float* x[2] = {a.data(), a.data()}; float* y[2] = {ya.data(), yb.data()}; q.run(t, x, ce.data(), y, n / 2); q.share = 0; const float* x2[2] = {a.data() + n / 2, a.data() + n / 2}; q.run(t, x2, ce.data(), y, n - n / 2); return (double)q.share;   // the second half: the start of a sound is new, too
+        };
+        auto click = [&](double t, double lv) { const double k = std::fmod(t, .25); return lv * std::sin(P * 6000 * k) * std::exp(-k * 1500); };
+        uint32_t z = 3; double v = share([&](double t) { return .3 * std::sin(P * 220 * t) + click(t, .3); }); check("Characters: a click on a tone is a snap (share)", v > .9, v);
+        v = share([&](double t) { return .003 * std::sin(P * 220 * t) + click(t, .003); }); check("Characters: a soft click, 40 dB lower, is a snap as well (share)", v > .9, v);
+        v = share([&](double t) { return .5 * std::sin(P * 997 * t); }); check("Characters: a steady tone is no snap (share)", v < .01, v);
+        v = share([&](double t) { return (std::sin(P * 220 * t) + std::sin(P * 277 * t) + std::sin(P * 330 * t)) / 2.6; }); check("Characters: a chord that beats is no snap (share)", v < .01, v);
+        v = share([&](double t) { double s = 0; for (int h = 1; h < 40; h++) s += std::sin(P * 55 * h * t) / h; return .3 * s; }); check("Characters: a buzzing bass is no snap (share)", v < .01, v);
+        v = share([&](double) { z = z * 1664525u + 1013904223u; return ((z >> 8) / 16777216. - .5) * .4; }); check("Characters: a hiss is no snap (share)", v < .05, v);
+    }
+    {   // what each is for, on clicks over a tone under the ceiling: flint lets the clicks through louder than ember, glass adds no overtone, ember does
+        const Sound ticks = make(2, [&](double t) { const double k = std::fmod(t, .25); return .25 * std::sin(P * 110 * t) + .2 * std::sin(P * 6000 * k) * std::exp(-k * 1500); });
+        auto tick = [&](const char* a) { return dB(hiss(run("mlim", ma + ",\"gain\":0,\"alg\":\"" + a + "\"}", ticks).l, 1, 1.9)); };
+        const double fl = tick("flint"), em = tick("ember"); check("Characters: flint lets clicks through louder than ember (dB)", fl - em > 2, fl - em);
+        const Sound low = sine(110, .4); auto over = [&](const char* a, const char* more) { const Sound o = run("mlim", ma + ",\"gain\":0,\"alg\":\"" + a + "\"" + more + "}", low); return std::max(tone(o.l, 220, 1, 1.9), tone(o.l, 330, 1, 1.9)) - tone(o.l, 110, 1, 1.9); };
+        double v = over("glass", ""); check("Characters: glass adds no overtone to a tone under the ceiling (dB)", v < -90, v);
+        v = over("ember", ""); check("Characters: ember adds low overtones (dB)", v > -50 && v < -25, v);
+        v = over("ember", ",\"wrm\":0"); check("Characters: ember with Warmth at 0 adds none (dB)", v < -90, v);
+        // the overtones are the body's: with Warmth full, a click train alone gets none below it
+        const Sound hi = make(2, [&](double t) { const double k = std::fmod(t, .25); return .3 * std::sin(P * 700 * k) * std::exp(-k * 800); });
+        const Sound o = run("mlim", ma + ",\"gain\":0,\"alg\":\"ember\",\"wrm\":100,\"smo\":0,\"bdy\":0,\"snp\":50}", hi), o0 = run("mlim", ma + ",\"gain\":0,\"alg\":\"ember\",\"wrm\":0,\"smo\":0,\"bdy\":0,\"snp\":50}", hi);
+        double d = 0, m = 0; for (size_t i = (size_t)SR; i < (size_t)(1.01 * SR) + 600; i++) { d = std::max(d, (double)std::fabs(o.l[i] - o0.l[i])); m = std::max(m, (double)std::fabs(o0.l[i])); }
+        check("Characters: Warmth leaves the first milliseconds of a hit alone (dB under it)", dB(d / m) < -40, dB(d / m));
     }
 }
 static void levels() {
