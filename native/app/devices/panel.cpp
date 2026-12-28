@@ -991,7 +991,7 @@ class GroupTitle : public View {
 // A designed group: what belongs together stands in one thin grey outline, or on a slightly lighter ground (Section::field)
 class GroupBox : public View {
  public:
-  static constexpr float kV = 3, kH = 5;  // the room inside its line
+  static constexpr float kV = 2, kH = 5;  // the room inside its line
   explicit GroupBox(bool field) : fField(field) { padding(kV, kH); }
   void paint(SkCanvas* c, const Ctx& x) override {
     SkPaint p;
@@ -1011,8 +1011,8 @@ class GroupBox : public View {
 // the strip along a device's foot: a thin line over what is there to listen with
 class FootStrip : public View {
  public:
-  static constexpr float kH = 26, kRoom = 28;  // its height, and what the groups over it give up
-  FootStrip() { YGNodeStyleSetAlignSelf(node(), YGAlignStretch); row().alignItems(1).gap(4).height(kH).shrink(0); YGNodeStyleSetPadding(node(), YGEdgeTop, 5); }
+  static constexpr float kH = 23, kRoom = 28;  // its height, and what the groups over it give up
+  FootStrip() { YGNodeStyleSetAlignSelf(node(), YGAlignStretch); row().alignItems(1).gap(4).height(kH).shrink(0); YGNodeStyleSetPadding(node(), YGEdgeTop, 3); }
   void paint(SkCanvas* c, const Ctx& x) override {
     SkPaint p;
     p.setColor(x.th.line);
@@ -1448,7 +1448,7 @@ static float choiceRoom(const ChoiceDef& ch) {
 
 View* DevicePanel::buildGroup(View* page, const Section& s, bool title) {
   View* sec = page->add<GroupBox>(s.field);
-  sec->gap(3).shrink(0);
+  sec->gap(2).shrink(0);
   if (title && !s.name.empty()) sec->add<GroupTitle>(s.name, fD.color, s.step);
   // one sunk-in screen for all the group's dials: columns side by side, each a stack; choices stand over or under it
   View* body = sec->add<View>();
@@ -1627,7 +1627,7 @@ void DevicePanel::buildFoot(View* side, const Section& s) {
   if (!s.name.empty()) foot->add<GroupTitle>(s.name, fD.color);
   for (auto& col : s.cols) for (auto& row : col) for (auto& cell : row) {
     if (cell.k == kCompareCell) {
-      if (fHost && fHost->fair && fS.pad < 0)
+      if (fHost && fHost->fair && fS.pad < 0 && (!fHost->fairHere || fHost->fairHere(fS.id)))
         fCompare = button("power", "Compare", "Compare: the song without this effect, at the same loudness. Again: with it", [this] { fHost->fair(fS.id); });
     } else if (cell.k == kDiffCell) {
       if (!fDiffBtn) continue;
@@ -1670,7 +1670,7 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
   // how much room a group will take, from what it holds (nothing is laid out yet while the panel is built). Rather a
   // little too much than too little: a group that is thought smaller than it is would fall out of the card.
   auto size = [this](const Section& s) {
-    float w = s.name.empty() ? 0 : 6.6f * s.name.size() + 12 + (s.step ? GroupTitle::kNumber : 0), h = s.name.empty() ? 0 : 14, picksH = 0, dialsW = 0, dialsH = 0;
+    float w = s.name.empty() ? 0 : 6.6f * s.name.size() + 12 + (s.step ? GroupTitle::kNumber : 0), h = s.name.empty() ? 0 : 13, picksH = 0, dialsW = 0, dialsH = 0;
     for (auto& col : s.cols) {
       std::vector<SkSize> stack;
       std::set<size_t> pairAt;  // after these dials stands a pair's small picture
@@ -1717,7 +1717,8 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
       dialsW += (float)pairAt.size() * (PairMark::kW + 4);
       if (linesH > 0) { dialsW += linesName + kSliderGap + linesBar + 4; dialsH = std::max(dialsH, linesH); }
     }
-    if (dialsH > 0) { w = std::max(w, dialsW + 2); h += dialsH + 2; }
+    if (dialsH > 0) { w = std::max(w, dialsW + 2); h += dialsH; }
+    else if (picksH > 0) picksH -= 4;  // nothing under the last row
     return SkSize::Make(w + 2 * GroupBox::kH, h + picksH + 2 * GroupBox::kV);
   };
   // Every way to cut the row of groups into columns and shelves (a shelf = groups side by side) keeps the order of the
@@ -1751,6 +1752,9 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
     for (auto& m : fam->modes) longest = std::max(longest, m.label.size());
     switchW = 6.8f * (float)(fam->name.size() + 2 + longest) + 34;
   }
+  // the same for the corner's numbers, where the narrowest way would reach far under them (cornerRoom has the narrow cases)
+  const bool numbers = !fD.inst && (fD.type == "tstop" || fD.type == "duck" || fD.type == "limit" || fD.type == "imager");
+  if (numbers) switchW = std::max(switchW, DeviceCorner::widest(fD) + 10);
   std::vector<int> cut(n, 0), best;  // before group i: 0 beside, 1 a new shelf, 2 a new column
   float bestW = 1e9f;
   std::function<void(size_t)> walk = [&](size_t i) {
@@ -1775,7 +1779,7 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
         // A merged device's mode switch stands in the card's lower right corner: nothing may reach under it. In the last
         // column only the groups of its bottom shelf that stand under the switch count (a short Output group beside a tall
         // one leaves the corner free); of the columns before it, as far as the switch reaches, the whole height.
-        const float low = (fFoot ? room + 1 : room - 30) + 0.5f, top = colH - shH;  // a listening strip keeps the corner free by itself
+        const float low = (fFoot ? room + 1 : room - 30) + (numbers ? -8 : 4.5f), top = colH - shH;  // a listening strip keeps the corner free by itself
         float from = colW - shW;  // from the card's right edge to the bottom shelf's right end
         if (from > 0.5f && top - gap > low) ok = false;  // right of the shelf, what stands above it ends too low
         for (size_t k = n; k-- > shelf0 && from < switchW; from += z[k].width() + 6)
@@ -2131,7 +2135,7 @@ void DevicePanel::build() {
     fPages.push_back(page);
   }
   if (fFoot) {  // under all of them, whatever the page's height
-    side->add<View>()->grow(1);
+    YGNodeStyleSetMarginAuto(fFoot->node(), YGEdgeTop);
     side->addChild(side->takeChild(fFoot));
   }
   // the card's free lower right corner: the switch between a merged device's modes, then the Mix and the Gain in the bend of its line

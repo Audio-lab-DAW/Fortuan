@@ -1198,7 +1198,7 @@ int main(int argc, char** argv) {
     check(cmp.size() == 1 && dif.size() == 1, "listening strip: Compare and Difference stand there once");
     if (cmp.size() == 1 && dif.size() == 1) {
       const SkRect a = cmp[0]->winRect(), b = dif[0]->winRect(), box = p->winRect();
-      check(a.top() == b.top() && a.right() < b.left() && a.top() > box.centerY() && b.bottom() <= box.bottom(), "listening strip: in one row along the foot");
+      check(a.top() == b.top() && a.right() < b.left() && a.top() > box.centerY() && b.bottom() <= box.bottom() - 7, "listening strip: in one row along the foot");
       r.click(a.center());
       r.click(b.center());
       check(fair == 1 && diff == 1, "listening strip: both buttons do their work");
