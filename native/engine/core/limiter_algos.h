@@ -1,6 +1,7 @@
 // The Master Limiter's other sounds (`alg`, dev_limiter.h): limiters and a clipper by others, written anew here after their sources.
 // Each takes the sound already pushed and hands it on `delay` frames late, no sample above the ceiling as far as it can; the Ceiling
-// (limiter_core.h) stands behind every one. They take Release (Set::rel) and, where it says so, how much left and right move together.
+// (limiter_core.h) stands behind every one. zita and calf take Release (Set::rel); both move left and right together, adclip
+// cuts each side on its own.
 //
 //   zita    Fons Adriaensen's peak limiter (zita-dpl1), as in Robin Gareus' dpl.lv2: src/peaklim.cc
 //           Copyright (C) 2010-2018 Fons Adriaensen, (C) 2021 Robin Gareus. GPL-3.0-or-later. https://github.com/x42/dpl.lv2

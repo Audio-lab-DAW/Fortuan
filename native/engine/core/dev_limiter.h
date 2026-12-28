@@ -3,8 +3,9 @@
 // lnk and lnb how much left and right move together (hits, body, %), ease (dB, a part of the song turned down before it is pushed),
 // tp true peak, sub a low cut at 25 Hz, live the quick version for playing.
 // lvl, tips, pks: the stages Level, Tips and Peaks, each on unless it says false. The Ceiling is always there.
-// alg: whose sound. "own" or nothing is ours (limiter_core.h); the others (limiter_algos.h) take gain, ceil, rls, lnk, tp, sub and ease,
-// and the Ceiling stands behind each of them, so nothing ever leaves above `ceil`.
+// alg: whose sound. "own" or nothing is ours (limiter_core.h); "zita", "adclip" and "calf" are by others (limiter_algos.h). They take
+// gain, ceil, tp, sub and ease, zita and calf rls too, and the Ceiling stands behind each of them, so nothing ever leaves above `ceil`.
+// sty, lnk, lnb, live and the stage switches are for ours alone. No Mix: with the untouched sound beside it the ceiling would not hold.
 #pragma once
 #include <memory>
 #include "device.h"
