@@ -80,6 +80,7 @@ std::vector<SettingTab> build() {
     T("general.tooltips", "Show tooltips with short explanations when hovering", true),
     T("general.hints", "Show in the top bar what the thing under the mouse does", true),
     T("general.tourButton", "Help button in top bar", true, "The question mark. F1 works without it too", "guided tour help"),
+    T("crash.send", "Send crash reports", true, "Where in the program and your last steps. Never your songs or their names", "privacy report bug fault problem crashed"),
     H("Updates"),
     T("general.checkUpdates", "Look for new versions by itself", true, "Tells you when a new version is out", "update upgrade version"),
     T("general.autoUpdate", "Automatic updates", false, "Installs new versions when you close Fortuan", "auto update upgrade install background"),

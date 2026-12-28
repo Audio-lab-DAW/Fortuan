@@ -31,6 +31,7 @@
 #include <vector>
 
 #include "fn_version.h"
+#include "crash/crash.h"
 #include "bench/b1.h"
 #include "core/app_core.h"
 #include "core/desktops.h"
@@ -1110,6 +1111,7 @@ int main(int argc, char** argv) {
     SDL_SetWindowSize(w.win, (int)b.w, (int)b.h);
     SDL_SetWindowPosition(w.win, (int)b.x, (int)b.y);
   }
+  if (installed) fn::crash::begin(w.settingsDir(), FN_DAW_VERSION, FN_BUILD_NUMBER, FN_APP_PLATFORM);
   gGpu.openShaders(w.settingsDir());  // before AppCore: its crash guard sets the mark this looks for
   w.core = std::make_unique<fn::AppCore>(w);  // the window check (--selftest-window) measures the app as it opens
   if (envText("FLATPAK_ID").empty()) w.core->frame().relaunch = fn::frame::relaunchApp;  // a Flatpak's programs all end with the app

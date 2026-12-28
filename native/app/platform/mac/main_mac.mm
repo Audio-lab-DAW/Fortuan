@@ -33,6 +33,7 @@
 #include <string>
 
 #include "fn_version.h"
+#include "crash/crash.h"
 #include "fn_preview.h"
 #include "core/app_core.h"
 #include "core/safe_text.h"
@@ -1384,6 +1385,7 @@ int main(int argc, const char* argv[]) {
       const fn::Box& b = mw.place.box;
       [mw.window setFrame:NSMakeRect(b.x, b.y, b.w, b.h) display:NO];
     }
+    if (selftestWindow.empty() && bench.empty()) fn::crash::begin(mw.settingsDir(), FN_DAW_VERSION, FN_BUILD_NUMBER, FN_APP_PLATFORM);
     gGpu.openShaders(mw.settingsDir());  // before AppCore: its crash guard sets the mark this looks for
     mw.core = std::make_unique<fn::AppCore>(mw);  // the window check (--selftest-window) measures the app as it opens
     mw.core->frame().relaunch = fn::frame::relaunchApp;
