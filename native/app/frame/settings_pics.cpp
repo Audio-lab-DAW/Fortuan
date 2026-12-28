@@ -409,6 +409,7 @@ const std::map<std::string, Entry>& table() {
       {"general.tourButton", {"Help button", [](const P& p) { p.ring(0, 0, 10, p.acc, 1.6f); p.text("?", 0, 5, 14, p.hi, true); }}},
       {"general.restoreSession", {"Reopen last song", [](const P& p) { p.sheet(-14, -10); p.turn(9, 1, 7, p.acc); }}},
       {"general.checkUpdates", {"Look for updates", [](const P& p) { p.arrow(0, -11, 0, 2, p.hi, 4, 1.7f); p.poly({{-10, 3}, {-10, 9}, {10, 9}, {10, 3}}, p.lo, 1.6f); p.dot(11, -8, 3, p.ok); }}},
+      {"general.autoUpdate", {"", [](const P& p) { p.turn(0, 0, 10, p.acc); p.arrow(0, -5, 0, 4, p.hi, 3, 1.7f); }}},
       {"general.notifications=all", {"All", [](const P& p) { p.frame(-19, -12, 38, 24, p.lo, 3); for (int i = 0; i < 3; ++i) p.box(1, -9 + i * 6.7f, 15, 5, i == 0 ? p.acc : i == 1 ? p.org : p.hi, 1.5f); }}},
       {"general.notifications=important", {"Warnings only", [](const P& p) { p.frame(-19, -12, 38, 24, p.lo, 3); p.box(1, 4.4f, 15, 5, p.org, 1.5f); p.text("!", -8, 5, 14, p.org, true); }}},
       {"general.notifications=off", {"Off", [](const P& p) { p.frame(-19, -12, 38, 24, p.lo, 3); p.box(1, 4.4f, 15, 5, p.dim(p.lo, 0.5f), 1.5f); p.line(-2, 12, 19, 1, p.lo, 1.5f); }}},

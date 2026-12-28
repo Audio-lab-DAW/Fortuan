@@ -1630,7 +1630,7 @@ AppCore::~AppCore() {
   fSet.reset();      // so is the next song of the set list
   frame::axolotlHost().later = nullptr;
   ui::noticeHeard = nullptr;
-  for (const char* id : {"energy.now", "energy.engineRest", "general.checkUpdates", "plugins.scanAtStart"}) frame::settingLive().erase(id);
+  for (const char* id : {"energy.now", "energy.engineRest", "general.checkUpdates", "general.autoUpdate", "plugins.scanAtStart"}) frame::settingLive().erase(id);
   dev::pickerSettings = nullptr;
   frame::mouseToolsOf() = nullptr;
   frame::mouseKeysOf() = nullptr;
