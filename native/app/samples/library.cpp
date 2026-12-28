@@ -1,6 +1,8 @@
 // Fortuan Native (task NGP samples): the sample library (see library.h).
 #include "samples/library.h"
 
+#include "loops/rex.h"
+
 #include "../../dsp/al_level.h"
 
 #include <algorithm>
@@ -324,7 +326,7 @@ double tempoFromAudio(const float* L, const float* R, size_t n, double sr, doubl
 
 bool isAudioFile(const std::string& path) {
   std::string e = lower(U8(P8(path).extension()));
-  return e == ".wav" || e == ".wave" || e == ".aif" || e == ".aiff" || e == ".aifc" || e == ".flac" || e == ".mp3" || e == ".ogg" || e == ".oga" || e == ".m4a" || e == ".aac" || e == ".caf";
+  return e == ".wav" || e == ".wave" || e == ".aif" || e == ".aiff" || e == ".aifc" || e == ".flac" || e == ".mp3" || e == ".ogg" || e == ".oga" || e == ".m4a" || e == ".aac" || e == ".caf" || e == ".rx2" || e == ".rex" || e == ".rcy";
 }
 
 bool decodeFile(const std::string& path, Pcm& out, double maxSecs, std::string* err) {
@@ -333,6 +335,19 @@ bool decodeFile(const std::string& path, Pcm& out, double maxSecs, std::string* 
   bool ok = false;
   if (ext == ".flac") {
     ok = readFlac(path, out, maxSecs, e);
+  } else if (ext == ".rx2" || ext == ".rex" || ext == ".rcy") {
+    std::string b;
+    auto loop = std::make_shared<loops::LoopInfo>();
+    if (!frame::readFile(path, &b)) e = "cannot open";
+    else if (!loops::isRex(b)) e = "not a REX file";
+    else if ((ok = loops::readRex(b, out.L, out.R, out.sr, *loop, e))) {
+      out.frames = (int64_t)out.L.size();
+      const size_t want = (size_t)std::min(1e18, maxSecs * out.sr);
+      if (out.L.size() > want) { out.L.resize(want); if (!out.R.empty()) out.R.resize(want); }
+      out.ch = out.R.empty() ? 1 : 2;
+      if (out.R.empty()) out.R = out.L;
+      out.loop = loop;
+    }
   } else if (ext == ".ogg" || ext == ".oga" || ext == ".m4a" || ext == ".aac" || ext == ".caf") {
     auto* read = ext[1] == 'o' ? files::readOgg : ext == ".caf" ? files::readCaf : files::readM4a;
     std::string b;
@@ -354,7 +369,7 @@ bool decodeFile(const std::string& path, Pcm& out, double maxSecs, std::string* 
     }
   }
   if (ok && !(out.sr > 0)) ok = false, e = "no sample rate";
-  if (ok) if (const loops::LoopInfo i = loops::infoOfFile(path); i.any()) out.loop = std::make_shared<loops::LoopInfo>(i);
+  if (ok && !out.loop) if (const loops::LoopInfo i = loops::infoOfFile(path); i.any()) out.loop = std::make_shared<loops::LoopInfo>(i);
   if (!ok && err) *err = e;
   return ok;
 }

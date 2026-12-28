@@ -34,7 +34,7 @@ struct Pcm {
   std::shared_ptr<const loops::LoopInfo> loop;  // what the file says about tempo, key and cuts; null = nothing
   std::vector<float> L, R;         // what was read (R = L for mono)
 };
-bool isAudioFile(const std::string& path);  // .wav .wave .aif .aiff .aifc .flac .mp3 .ogg .oga .m4a .aac .caf
+bool isAudioFile(const std::string& path);  // .wav .wave .aif .aiff .aifc .flac .mp3 .ogg .oga .m4a .aac .caf .rx2 .rex .rcy
 bool decodeFile(const std::string& path, Pcm& out, double maxSecs, std::string* err = nullptr);
 bool writeWav(const std::string& path, const std::vector<float>& L, const std::vector<float>& R, int sr);  // tests
 

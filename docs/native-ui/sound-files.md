@@ -11,6 +11,7 @@ Ilja, 27 Dec 2026: SFZ, more sound files, "a sound file that is more complex, wh
 | CAF | PCM, AAC, Apple Lossless | Apple Loops: beats, key; their beat markers |
 | M4A | AAC, Apple Lossless | |
 | FLAC, MP3, OGG, AAC | | |
+| RX2, REX, RCY | 16 and 24-bit | Tempo, beats, signature, slices, muted slices |
 | SF2, SF3 | 16-bit, Ogg Vorbis | a whole sampled instrument |
 | SFZ | WAV, AIFF, FLAC, OGG, MP3 beside it | a whole sampled instrument |
 
@@ -39,9 +40,17 @@ Zones say more than the Sampler zones window shows (keys: top of `native/instrum
   SFZ controllers count as they stand at the start; of keyswitches the default one is read.
 - More than 256 MB of sound: loudness steps are left out first, then keys, and the message says so.
 
-## REX (.rx2)
+## REX (.rx2, .rex, .rcy)
 
-Not in yet. Reason Studios' own library is not free software, so it cannot be part of a GPL program. An open source reader (VelociLoops,
-public domain) waits for Ilja's go-ahead.
+Ilja, 27 Dec 2026: "I would like to add rex, so .rx2. We do need that." Read by VelociLoops (`native/third_party/velociloops`, public domain;
+Ilja allowed it on 28 Dec). Reason Studios' own library is not used: it is not free software and cannot be part of a GPL program.
+
+- `loops/rex` gives the loop as it was recorded, between its two ends, with its tempo, beats and signature, and its slices as cut points.
+  From there it is a loop like any other: warp stretches it, instead of moving the slices apart as ReCycle does. Slicing it to the
+  Sampler or pads gives the other way.
+- Muted slices and the gate are heard as silence; a loop with every slice muted plays whole. The level is that of the file (its default
+  is 1.6 dB under the recording, as in other programs).
+- Not read: the file's Transient Shaper (attack, decay, stretch), pitch, and creator's name. Files over 10 minutes are refused.
+- Checked with the library's own test loops against its reference WAV files, and with 7,800 damaged files (no crash).
 
 Test: `fortuan_native_loops_test`; the Sampler's zones: `inst_check sampler`. The small files in `native/app/tests/data` were made for the tests.

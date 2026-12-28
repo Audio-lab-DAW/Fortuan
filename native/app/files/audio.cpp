@@ -1,5 +1,7 @@
 // Fortuan Native (task NUI stage 16): see audio.h.
 #include "files/audio.h"
+
+#include "loops/rex.h"
 #include "../../dsp/al_level.h"
 #include "../../dsp/al_loudness.h"
 
@@ -305,6 +307,11 @@ bool parseWav(const std::string& s, Pcm& out, std::string& err) {
 bool readAudioBytes(const std::string& s, Pcm& out, std::string& err) {
   out.loop.reset();
   if (const loops::LoopInfo i = loops::infoOf(s); i.any()) out.loop = std::make_shared<loops::LoopInfo>(i);
+  if (loops::isRex(s)) {
+    const auto loop = std::make_shared<loops::LoopInfo>();
+    out.loop = loop;
+    return loops::readRex(s, out.L, out.R, out.sr, *loop, err);
+  }
   if (s.size() >= 4 && s.compare(0, 4, "fLaC") == 0) {
     unsigned int ch = 0, sr = 0;
     drflac_uint64 n = 0;

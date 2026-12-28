@@ -74,7 +74,7 @@ Kind kindOf(const std::string& path, bool dir) {
   if (e == ".vst3" || e == ".clap") return Kind::Plugin;
   if (dir) return Kind::Folder;
   if (e == ".421") return Kind::Song;
-  for (const char* s : {".wav", ".aif", ".aiff", ".flac", ".mp3", ".ogg", ".m4a", ".aac", ".caf", ".opus", ".w64"}) if (e == s) return Kind::Sound;
+  for (const char* s : {".wav", ".aif", ".aiff", ".flac", ".mp3", ".ogg", ".m4a", ".aac", ".caf", ".opus", ".w64", ".rx2", ".rex", ".rcy"}) if (e == s) return Kind::Sound;
   return Kind::Other;
 }
 std::string folderFor(Kind k) {

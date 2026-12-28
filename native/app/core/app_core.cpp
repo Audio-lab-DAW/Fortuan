@@ -2295,7 +2295,7 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
   auto sound = [](const std::string& p) {  // never a song: no "damaged song" message for it
     std::string x = std::filesystem::path(p).extension().string();
     for (char& c : x) c = (char)std::tolower((unsigned char)c);
-    for (const char* k : {".wav", ".wave", ".flac", ".aif", ".aiff", ".aifc", ".caf", ".mp3", ".m4a", ".aac", ".ogg", ".oga"}) if (x == k) return true;
+    for (const char* k : {".wav", ".wave", ".flac", ".aif", ".aiff", ".aifc", ".caf", ".mp3", ".m4a", ".aac", ".ogg", ".oga", ".rx2", ".rex", ".rcy"}) if (x == k) return true;
     return false;
   };
   if (fDevices && !paths.empty() && (sound(paths[0]) || dev::canvasPhotoFile(paths[0])) && fDevices->canvasDrop(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()), paths[0])) return;
@@ -2330,7 +2330,7 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
     for (const std::string& p : paths) {
       std::string low = p;
       for (char& c : low) c = (char)std::tolower((unsigned char)c);
-      for (const std::string e : {".wav", ".wave", ".flac", ".mp3", ".aif", ".aiff", ".aifc", ".caf", ".m4a", ".aac", ".ogg", ".oga"})
+      for (const std::string e : {".wav", ".wave", ".flac", ".mp3", ".aif", ".aiff", ".aifc", ".caf", ".m4a", ".aac", ".ogg", ".oga", ".rx2", ".rex", ".rcy"})
         if (low.size() > e.size() && low.compare(low.size() - e.size(), e.size(), e) == 0) { audio.push_back(p); break; }
     }
     if (!audio.empty()) { rest::addAudioFiles(*this, std::move(audio), track, beat); return; }

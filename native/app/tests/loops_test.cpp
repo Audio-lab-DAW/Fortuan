@@ -22,6 +22,8 @@
 #include "include/encode/SkPngEncoder.h"
 #include "json.h"
 #include "loops/loop_info.h"
+#include "loops/rex.h"
+#include "../../third_party/velociloops/velociloops.h"
 #include "loops/sampled.h"
 #include "platform/fontmgr.h"
 #include "rest/clip_menu.h"
@@ -334,6 +336,64 @@ double rmsOf(const files::Pcm& p, double a, double b) {
   return std::sqrt(s / (double)std::max<size_t>(1, n));
 }
 
+// a REX loop written by the library that reads it: three slices of a 2.4 s loop, 4 beats at 100, the middle one muted if asked
+std::string rexOf(const std::vector<float>& x, bool muted) {
+  VLError e = VL_OK;
+  const VLFile f = vl_create_new(1, 44100, 100000, &e);
+  if (!f) return {};
+  VLFileInfo i{};
+  vl_get_info(f, &i);
+  i.original_tempo = 100000;
+  i.ppq_length = 4 * 15360;
+  i.total_frames = i.loop_end = 105840;  // the length counts before the slices come
+  vl_set_info(f, &i);
+  const int at[4] = {0, 26460, 52920, 105840};  // beats 0, 1 and 2
+  for (int k = 0; k < 3; ++k) vl_add_slice(f, at[k] / 26460 * 15360, x.data() + at[k], nullptr, at[k + 1] - at[k]);
+  if (muted) vl_set_slice_info(f, 1, VL_SLICE_FLAG_MUTED, 0x7fff);
+  size_t n = 0;
+  vl_save_to_memory(f, nullptr, &n);
+  std::string b(n, '\0');
+  e = vl_save_to_memory(f, b.data(), &n);
+  vl_close(f);
+  b.resize(n);
+  return e == VL_OK ? b : std::string();
+}
+
+void testRex(Rig& R) {
+  const std::vector<float> x = hits(2.4, .3);
+  const std::string path = gOut + "/Break.rx2", bytes = rexOf(x, false);
+  put(path, bytes);
+  files::Pcm p;
+  std::string err;
+  check(loops::isRex(bytes) && !loops::isRex(wavOf(x, "")) && files::readAudio(path, p, err), "a REX loop opens " + err);
+  check(p.loop && is(p.loop->bpm, 100, .01) && is(p.loop->beats, 4) && p.loop->cuts.size() == 2 && is(p.loop->cuts[0], .6, 1e-3) && is(p.loop->cuts[1], 1.2, 1e-3), "4 beats at 100 BPM, cut at .6 and 1.2 s");
+  double xy = 0, xx = 0, off = 0;
+  for (size_t i = 0; i < std::min(p.L.size(), x.size()); ++i) xy += p.L[i] * x[i], xx += x[i] * x[i];
+  const double g = xy / xx;
+  for (size_t i = 0; i < std::min(p.L.size(), x.size()); ++i) off = std::max(off, std::fabs(p.L[i] - g * x[i]));
+  check(std::llabs((long long)p.L.size() - (long long)x.size()) <= 1 && off < 2e-4 && g > .8 && g <= 1.001, "its sound is the recording (gain " + std::to_string(g) + ", off " + std::to_string(off) + ")");
+  put(gOut + "/muted.rx2", rexOf(x, true));
+  check(files::readAudio(gOut + "/muted.rx2", p, err) && p.L.size() > 100000 && std::fabs(p.L[26460 + 100]) == 0 && std::fabs(p.L[52920 + 100]) > 0, "a muted slice is silent " + err);
+  std::string cut = bytes;
+  cut.resize(bytes.size() / 2);
+  put(gOut + "/cut.rx2", cut);
+  const bool half = files::readAudio(gOut + "/cut.rx2", p, err);
+  check(!half && !err.empty(), "half a file is refused: " + err);
+  err.clear();
+  smp::Pcm q;
+  check(smp::isAudioFile("A.RX2") && smp::isAudioFile("a.rcy") && smp::decodeFile(path, q, 1, &err) && q.L.size() == 44100 && q.R.size() == 44100 && q.loop && is(q.loop->bpm, 100, .01), "the Samples tab hears it and knows its tempo " + err);
+
+  R.fresh();
+  check(R.app->placeSound(path, 0, 0) && R.S->tracks[0].clips.size() == 1, "it is placed in the song");
+  if (R.S->tracks[0].clips.empty()) return;
+  const std::string id = R.S->tracks[0].clips[0].id, file = gOut + "/rex.421";
+  check(R.S->tracks[0].clips[0].warpOn && is(R.S->tracks[0].clips[0].len, 4, 1e-3), "and follows the song: 4 beats long at 120");
+  check(R.S->save(file, err), "saved " + err);
+  auto again = std::make_unique<Song>();
+  check(again->open(file, err) && again->audio.at(again->tracks[0].clips[0].buf).cuts.size() == 2, "opened again with its slices " + err);
+  check(R.S->splitAtHits(id, .5) && R.S->tracks[0].clips.size() == 3, "Split at hits cuts at its slices");
+}
+
 void testSong(Rig& R) {
   R.fresh();
   const std::string loop = gOut + "/Break.wav", shot = gOut + "/Kick 90bpm.wav";
@@ -445,7 +505,7 @@ int readReal(const std::string& path) {
   if (loops::isSampled(path)) { const bool ok = loops::readSfz(path, s, err); return line(s.name, ok, s) ? 0 : 1; }
   files::Pcm a;
   const bool ok = files::readAudio(path, a, err);
-  const auto i = loops::infoOfFile(path);
+  const auto i = a.loop ? *a.loop : loops::LoopInfo();
   std::printf("%zu frames at %g, %g BPM, %g beats, key %d %d, one-shot %d, %zu cuts\n", a.frames(), a.sr, i.bpm, i.beats, i.root, i.minor, (int)i.oneShot, i.cuts.size());
   return ok ? 0 : 1;
 }
@@ -472,6 +532,7 @@ int main(int argc, char** argv) {
   testSfz();
   {
     Rig R(gOut + "/app");
+    testRex(R);
     testSong(R);
     testSampled(R);
   }
