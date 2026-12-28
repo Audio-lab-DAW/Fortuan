@@ -8,12 +8,13 @@ Auto Filter is Fortuan's self-moving multimode filter. It combines **twelve filt
 
 ## The idea in one minute
 1. **Pick a preset or choose a Type.** A newly added Auto Filter loads **Sweeps > Slow low-pass sweep** (**Low-pass 24**, gently drifting with the LFO) so you hear movement right away. Open **Preset** for 40 starting points across **Sweeps**, **Wah and envelope**, **Rhythmic**, **Formant**, **Comb and metal**, **Utility**, and **Psytrance**.
-2. **Read the live display:**
-   - **Gold curve (`20 Hz` to `20 kHz`, `−48` to `+24 dB`):** shows the filter's base tonal shape (including **Mix**), filled toward `0 dB` over a live amber spectrum of the filtered output. **Low-pass** and **High-pass** types add a cutoff corner tick along the bottom; **Band-pass**, **Notch**, and **Peak** add an octave-width caliper across the band.
-   - **Translucent cyan band:** shows the full **LFO** sweep range around your base **Cutoff** (up to `±4 octaves` at `100 %`).
-   - **Glowing cyan vertical line + Hz readout:** tracks the live modulated cutoff as the **LFO** and **Envelope follower** move it in real time.
-   - **Bottom-right status line:** shows the active **Type** and active LFO speed (such as `· LFO 1/4` when synced or `· LFO 0.08 Hz` when free).
-3. **Drag the three dots on the picture, or fine-tune in the side rail.** Auto Filter opens with its side rail visible; click the **eye** button at the top right whenever you want to collapse or reopen the controls.
+2. **Read the live display: a dot in a field.** Everything on it says something:
+   - **The field:** left to right is pitch, up is loudness. A point in the device's colour: that much of this pitch comes through. **Red:** it is taken away. **White:** it comes out louder than it went in. The dashed line is "as loud as it came".
+   - **The dot:** where the filter stands now. It grows with the sound and turns orange with **Drive**.
+   - **Blue:** the **LFO**. The row of dots is the dot's way, one every 1/30 second: close together it is slow there, far apart fast. A **Sine** crowds at both ends, a **Saw** stands even, a **Square** is two heaps. The ring is its clock: one turn is one cycle, a larger ring takes longer.
+   - **Green:** the envelope follower. The arm shows how far a loud sound pushes the dot and which way, its white dots (one every 80 ms) how fast it falls back (**Env speed**).
+   - While sound passes, the dot, its trail, the clock and both arms move as the engine moves the filter. Without sound nothing moves.
+3. **Drag the dot and the rings on the picture, or fine-tune in the side rail.** Auto Filter opens with its side rail visible; click the **eye** button at the top right whenever you want to collapse or reopen the controls.
 
 Tips:
 - **Layer LFO and Envelope together:** the LFO and Envelope follower add together onto the same cutoff, so a bass or synth can wobble rhythmically on the beat *and* snap brighter whenever a louder note hits.
@@ -21,9 +22,11 @@ Tips:
 
 ## Direct picture handles
 You can shape the main filter and modulation settings right on the display:
-- **Gold dot (on the curve):** drag **left or right** to set **Cutoff** (`30 to 18000 Hz`), and **up or down** to adjust **Resonance** (`0.3 to 20.0`).
-- **Cyan dot (top edge):** drag **left or right** to widen or narrow **LFO amount** (`0 to 100 %`, spanning up to `±4 octaves` around Cutoff).
-- **Red dot (bottom edge):** drag **left or right** to set **Env amount** (`−100 to +100 %`) — drag to the **right** of Cutoff so loud hits open the filter, or to the **left** of Cutoff so loud hits close it.
+- **The dot:** drag **left or right** to set **Cutoff** (`30 to 18000 Hz`), and **up or down** to adjust **Resonance** (`0.3 to 20.0`).
+- **Blue ring on the LFO line:** the far end of its way, **LFO amount** (`0 to 100 %`, up to `±4 octaves` around Cutoff).
+- **Blue ring on the clock:** pull the clock wider for a slower **LFO rate**. With **Rate sync** on the song sets it.
+- **Green ring on the Env line:** **Env amount** (`−100 to +100 %`): to the **right** of Cutoff loud hits open the filter, to the **left** they close it.
+- **Type** set to **One dial**: the ring along the top turns through the types.
 
 ## The twelve filter types
 - **Low-pass 12**: gentle 2-pole (`12 dB/oct`) low-pass for natural darkening and open, musical sweeps.

@@ -353,14 +353,20 @@ struct AutoFilter : Processor {
     }
     void run(const float* L, const float* R, float* oL, float* oR, int n, double inc) {
         for (int i = 0; i < n; i++) {
-            const double lv = lfoAt(ph); ph += inc; if (ph >= 1) ph -= 1;
+            const double lv = lfoAt(ph); ph += inc; drPk = std::max(drPk, (double)std::max(std::fabs(L[i]), std::fabs(R ? R[i] : L[i]))); if (ph >= 1) ph -= 1;
             const double e = envLp.tickMode(0.5 * (std::fabs(L[i]) + std::fabs(R ? R[i] : L[i])), Svf::LP);
-            dsm = dsk * dsm + (1 - dsk) * clampd(lv * la.tick() + e * ea.tick(), -12000, 12000);   // 2 ms: square and saw edges do not click
+            const double byL = lv * la.tick(), byE = e * ea.tick();
+            if (++drCnt >= 512) { drCnt = 0; drSeq++; dr[0] = (float)dsm; dr[1] = (float)byL; dr[2] = (float)byE; dr[3] = (float)ph; dr[4] = std::isfinite(drPk) ? (float)drPk : 0; drPk = 0; }
+            dsm = dsk * dsm + (1 - dsk) * clampd(byL + byE, -12000, 12000);   // 2 ms: square and saw edges do not click
             det[i] = dsm;
         }
         lastCents = n ? det[n - 1] : lastCents;
         core.run(L, R, oL, oR, n, det.data());
     }
+    // the display report every 512 frames: how far the cutoff is from its knob, the LFO's and the follower's share of it (cents),
+    // where the LFO's cycle is, the peak that came in
+    float dr[5] = {0, 0, 0, 0, 0}; double drPk = 0; int drCnt = 0; uint32_t drSeq = 0;
+    int drRead(float* o, uint32_t& seq) const override { seq = drSeq; for (int i = 0; i < 5; i++) o[i] = dr[i]; return 5; }
     std::vector<std::pair<std::string, double>> meters() const override { return {{"ph", ph}, {"cents", lastCents}}; }
     void flushTiny() override { core.flushTiny(); }
 };

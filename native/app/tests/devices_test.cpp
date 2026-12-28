@@ -73,6 +73,8 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
   if (type == "clip") return {cut / 2, lin * 1.6f, std::min(lin * 1.6f, .9f)};
   if (type == "drive") return {lin * 45, 1, lin * 45};  // into the curve: the Drive raises it first
   if (type == "sat") return {lin * 45, 1, lin * 45, lin * 9, lin * .6f};
+  if (type == "afilt") return {quiet ? 0 : 2400 * w - 1200, quiet ? 0 : 1800 * w - 900, quiet ? 0 : 600 * w - 300, .3f, quiet ? 0 : lin};
+  if (type == "phaser") return {(float)std::fmod(t, 1), quiet ? 0 : lin};
   if (type == "side") return {quiet ? 1 : .2f + .7f * w};
   if (type == "reson") return {cut, cut / 4};
   if (type == "pcorr") return {quiet ? 0 : 220 * std::pow(2.f, (.6f * w - .3f) / 12), 57, std::pow(2.f, (.3f - .6f * w) / 12)};
@@ -1074,6 +1076,107 @@ void sketchChecks(const std::string&) {
 
 #include "sound_dials_checks.h"
 
+// Auto Filter and Phaser: a dot in a field (fx_pics_field.cpp; Ilja, 28 Dec 2026): every control changes the picture, the grab
+// points stand at their values, and the live dot stands where the engine says
+static void dotField(const std::string& out) {
+  Rig r(100, 100);
+  constexpr int W = 236, H = 202;
+  struct Look { std::string name; const DeviceDef* d; DeviceState s; Heard* h = nullptr; };
+  std::vector<Look> looks;
+  auto draw = [&](SkCanvas* c, const Look& l) {
+    PicArgs a{*l.d, l.s, l.d->color, r.win.theme()};
+    a.text = &r.text;
+    a.under = l.h != nullptr;
+    const InstPic& pic = *fxPic(l.d->type);
+    c->drawRect(SkRect::MakeWH(W, H), SkPaint(SkColor4f::FromColor(0xff07080c)));
+    pic.paint(c, SkSize::Make(W, H), a, PicUi{});
+    a.heard = l.h;
+    if (l.h) pic.move(c, SkSize::Make(W, H), a, PicUi{});
+  };
+  auto bits = [&](const Look& l) {
+    auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H));
+    draw(surf->getCanvas(), l);
+    SkPixmap pm;
+    surf->peekPixels(&pm);
+    return std::vector<uint32_t>(pm.addr32(), pm.addr32() + W * H);
+  };
+  std::vector<Heard> heard(3);
+  for (const char* type : {"afilt", "phaser"}) {
+    const DeviceDef& d = *Catalog::get().fx(type);
+    const InstPic& pic = *fxPic(type);
+    const bool ph = d.type == "phaser";
+    DeviceState s0 = DeviceState::fresh(d, "field");
+    if (ph) for (auto& [k, v] : std::map<std::string, double>{{"rate", .35}, {"depth", 70}, {"fb", 45}, {"mix", 50}}) s0.v[k] = v;
+    else {
+      for (auto& [k, v] : std::map<std::string, double>{{"freq", 700}, {"res", 3}, {"drive", 0}, {"lamt", 35}, {"lrate", 1}, {"env", 40}, {"erel", 200}, {"mix", 100}, {"vowel", 1}, {"out", 0}, {"ty", 40}}) s0.v[k] = v;
+      s0.s["type"] = "lp24"; s0.s["lshape"] = "sine"; s0.s["lsync"] = "free";
+    }
+    const Look first{d.name, &d, s0};
+    looks.push_back(first);
+    const auto base = bits(first);
+    auto also = [&](const std::string& name, DeviceState s) {
+      looks.push_back({name, &d, std::move(s)});
+      const auto now = bits(looks.back());
+      int other = 0;
+      for (int y = 18; y < H; ++y) for (int x = 0; x < W; ++x) other += base[(size_t)(y * W + x)] != now[(size_t)(y * W + x)];
+      check(other > 30, "field: " + d.name + ", " + name + " shows (" + std::to_string(other) + " points)");
+    };
+    using Set = std::vector<std::pair<std::string, double>>;
+    for (auto& [k, v] : ph ? Set{{"rate", 3}, {"depth", 20}, {"depth", 100}, {"fb", 0}, {"fb", 90}, {"mix", 0}, {"mix", 100}}
+                           : Set{{"freq", 200}, {"freq", 5000}, {"res", .5}, {"res", 15}, {"drive", 100}, {"lamt", 0}, {"lamt", 80}, {"lrate", 5}, {"env", -60}, {"env", 100}, {"erel", 1000}, {"mix", 40}, {"out", -12}}) {
+      DeviceState s = s0;
+      s.v[k] = v;
+      also(d.param(k)->label + " " + std::to_string((int)v), s);
+    }
+    if (!ph) {
+      for (const char* t : {"hp24", "bp", "notch", "peak", "formant", "comb", "ladder", "dial"}) { DeviceState s = s0; s.s["type"] = t; if (std::string(t) == "comb") s.v["res"] = .9; also(t, s); }
+      for (const char* t : {"triangle", "sawtooth", "square"}) { DeviceState s = s0; s.s["lshape"] = t; also(t, s); }
+    }
+    std::vector<PicHandle> hs;
+    pic.handles(d, s0, SkSize::Make(W, H), PicUi{}, hs);
+    check(hs.size() == (ph ? 3u : 4u), "field: " + d.name + " has its grab points");
+    for (auto& h : hs) for (auto& k : h.keys) {
+      DeviceState s = s0;
+      h.set(s, {h.x, h.y}, {0, 0});
+      check(std::fabs(d.param(k)->toNorm(s.v[k]) - d.param(k)->toNorm(s0.v[k])) < .01, "field: " + h.id + " stands at its " + k + " (" + std::to_string(s0.v[k]) + ", " + std::to_string(s.v[k]) + ")");
+    }
+    // while it sounds
+    Heard& h = heard[ph ? 2 : 0];
+    for (int i = 0; i < 24; ++i) {
+      const double t = i / 30.;
+      const float l = (float)(1680 * std::sin(6.2832 * t)), e = (float)(3000 * std::exp(-t * 3));
+      h.now = t;
+      h.report = ph ? std::vector<float>{(float)std::fmod(t * .35, 1), .6f} : std::vector<float>{l + e, l, e, (float)std::fmod(t, 1), .6f};
+      if (i < 23) (void)bits({"", &d, s0, &h});
+    }
+    check(pic.told(h.report) && !pic.told(ph ? std::vector<float>{.2f, 0} : std::vector<float>{0, 0, 0, .2f, 0}), "field: " + d.name + " moves with the sound and rests without it");
+    looks.push_back({"while it plays", &d, s0, &h});
+    const auto now = bits(looks.back());
+    int other = 0;
+    for (size_t q = 0; q < now.size(); ++q) other += now[q] != base[q];
+    check(other > 300, "field: " + d.name + " shows the sound (" + std::to_string(other) + " points)");
+  }
+  const int cols = 7, rows = ((int)looks.size() + cols - 1) / cols;
+  auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(cols * (W + 10) * 2, rows * (H + 26) * 2, SkColorSpace::MakeSRGB()));
+  SkCanvas* c = surf->getCanvas();
+  c->clear(0xff1b1c1f);
+  c->scale(2, 2);
+  for (size_t i = 0; i < looks.size(); ++i) {
+    c->save();
+    c->translate(5.f + (float)(i % cols) * (W + 10), 20.f + (float)(i / cols) * (H + 26));
+    fn::TextStyle st;
+    st.size = 12;
+    st.color = SK_ColorWHITE;
+    r.text.layout(looks[i].name, st, 230)->paint(c, 2, -17);
+    draw(c, looks[i]);
+    c->restore();
+  }
+  SkPixmap pm;
+  surf->peekPixels(&pm);
+  SkFILEWStream f((out + "/dot-field.png").c_str());
+  check(SkPngEncoder::Encode(&f, pm, {}), "field: the page of pictures");
+}
+
 int main(int argc, char** argv) {
   std::string out = "devices-out", ids = "";
   for (int i = 1; i + 1 < argc; ++i) {
@@ -1088,6 +1191,11 @@ int main(int argc, char** argv) {
     turnWaves(out);
     bothWaves(out);
     ballisticMoves(out);
+    std::printf("%d checks, %d failed\n", gChecks, gFails);
+    return gFails ? 1 : 0;
+  }
+  if (argc > 1 && std::string(argv[argc - 1]) == "--field") {
+    dotField(out);
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;
   }
@@ -1460,6 +1568,7 @@ int main(int argc, char** argv) {
     diceChecks(say);
     padSlideChecks(say);
   }
+  dotField(out);
   touchPictures(out);
   turnWaves(out);
   bothWaves(out);

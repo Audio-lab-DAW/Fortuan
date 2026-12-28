@@ -48,6 +48,8 @@ struct Phaser : Processor {
                 for (auto& ch : st) for (Svf& s : ch) { s.k = o.k; s.a1 = o.a1; s.a2 = o.a2; s.a3 = o.a3; }
             }
             const double in[2] = {L[i], R ? R[i] : L[i]};
+            drPk = std::max(drPk, std::max(std::fabs(in[0]), std::fabs(in[1])));
+            if (++drCnt >= 512) { drCnt = 0; drSeq++; dr[0] = (float)ph; dr[1] = std::isfinite(drPk) ? (float)drPk : 0; drPk = 0; }
             for (int c = 0; c < 2; c++) {
                 double x = in[c] + fb * last[c];
                 for (Svf& s : st[c]) x = s.tickMode(x, Svf::AllPass);
@@ -56,6 +58,9 @@ struct Phaser : Processor {
             }
         }
     }
+    // the display report every 512 frames: where the sweep's cycle is, the peak that came in
+    float dr[2] = {0, 0}; double drPk = 0; int drCnt = 0; uint32_t drSeq = 0;
+    int drRead(float* o, uint32_t& seq) const override { seq = drSeq; o[0] = dr[0]; o[1] = dr[1]; return 2; }
     std::vector<std::pair<std::string, double>> meters() const override { return {{"ph", ph}}; }
     void flushTiny() override { z(last[0]); z(last[1]); }
 };

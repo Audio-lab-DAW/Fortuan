@@ -8,10 +8,10 @@ Phaser sweeps a series of deep, vocal frequency notches back and forth through a
 
 ## The idea in one minute
 1. **Pick a preset or drag right on the display.** A newly added Phaser loads **Init > Default settings** (`Rate: 0.35 Hz`, `Depth: 70%`, `Fb: 45%`, `Mix: 50%`) — a smooth, medium-slow swirl ready for leads, keys, and guitars. Open **Preset** in the top header bar for 22 starting points across six groups, or drag the three coloured dots straight on the graph.
-2. **Read the live notch display (`40 Hz` to `12 kHz`):**
-   - **Faint green ghost curves:** mark the lowest and highest points your sweep will travel to (`200 Hz` at the bottom up to `1600 Hz` at the top when **Depth** is `100%`), against vertical frequency guides at **`100`**, **`1k`**, and **`10k`** Hz.
-   - **Bright glowing green curve:** shows the exact live frequency response (from `−30 dB` to `+12 dB`) gliding back and forth between those two limits at your **Rate**. Turn up **Fb** and watch the peaks between notches sharpen; turn up **Mix** and watch the notches carve deeper.
-   - **Top-left readout:** prints the live sweep speed and depth (for example, `0.35 Hz sweep · 70% deep`).
+2. **Read the live display: a dot in a field.**
+   - **The field:** left to right is pitch, up is loudness. A point in the device's colour: that much of this pitch comes through. **Red:** it is taken away. **White:** it comes out louder than it went in. The dashed line is "as loud as it came".
+   - **The dot:** where the sweep stands now, at the height of the peak there. It grows with the sound, and the notches beside it move along.
+   - **Blue:** the sweep. The row of dots is its way, one every 1/30 second, the line under the field how far it goes (**Depth**), the ring its clock: one turn is one cycle, a larger ring takes longer (**Rate**).
 3. **Closed rail by default:** because Phaser has only four controls, a newly added device starts with its side rail collapsed and a compact hover dock along the bottom (**Rate**, **Depth**, **Fb**, **Mix**). Click the **eye** button at top right to pin the side rail open, or open the device menu and choose **On the picture** to place **Rate** and **Depth** beside the green dot, **Fb** beside the purple dot, and **Mix** beside the blue dot.
 
 Tips:
@@ -20,10 +20,10 @@ Tips:
 - **Park the notches for static vocal tone:** set **Depth** to **`0%`** to freeze all six stages at `900 Hz`, turning Phaser into a stationary comb/nasal tone shaper without any movement.
 
 ## Direct picture handles
-You can dial all four controls straight on the live curve without opening the side rail:
-- **Green dot (inside the plot):** drag **left or right** for **Rate** (`0.02 to 8 Hz`, logarithmic scale), and **up or down** for **Depth** (`0 to 100%`).
-- **Purple dot (left edge):** drag **up or down** for **Feedback** (`0 to 90%`).
-- **Blue dot (right edge):** drag **up or down** for **Mix** (`0 to 100%`).
+You can dial three of the four controls on the picture without opening the side rail (**Mix** has its own dial):
+- **The dot:** drag **up or down** for **Feedback** (`0 to 90%`).
+- **Blue ring on the LFO line:** **Depth** (`0 to 100%`).
+- **Blue ring on the clock:** pull the clock wider for a slower **Rate** (`0.02 to 8 Hz`).
 
 ## What each control does, in sound terms
 

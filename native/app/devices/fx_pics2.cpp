@@ -2,13 +2,13 @@
 // part). The same touch engine as fx_pics.cpp: a picture says how it is drawn and where its grab points are. Pure
 // functions of the device's values: nothing is drawn while nothing changes, and nothing here has a timer.
 //   Filters          what the filter lets through over the frequencies. The dot on the curve is the cutoff (left and
-//   (Low-pass,       right) and the resonance (up and down); the Auto Filter also shows how far its LFO sweeps
-//   Auto, Filter)
+//   (Low-pass,       right) and the resonance (up and down). Auto Filter and Phaser: fx_pics_field.cpp
+//   Filter)
 //   Limiter          level in to level out: the gain lifts the line, the ceiling stops it
 //   Gate             level in to level out: under the threshold the sound falls to the floor (or along the ratio)
 //   Drive            the bend the sound goes through: more drive bends it harder, the bias moves it off the middle
 //   Glue Compressor  the level curve with the threshold and the make-up on it
-//   Chorus, Phaser   the wave that moves the sound: how long one wave is and how deep it goes
+//   Chorus           the wave that moves the sound: how long one wave is and how deep it goes
 //   Bitcrusher       one wave on its steps: up and down the bit depth, left and right how long a sample is held
 //   De-Esser         what is taken away at the band: where, how much at most, how wide
 //   Transient Shaper one hit: its spike and what rings after it
@@ -59,7 +59,7 @@ namespace {
 // ================================================================================================= Filters
 struct FiltBox {
   float L, R, T, B;
-  double f, fLo, fHi, q, sweep = 0;
+  double f, fLo, fHi, q;
   std::string qk, kind = "lp", own;  // own: a model of 25 Dec 2026 (engine/core/filter_models.h)
   double ty = 0, dirt = 0, skin = 0;
   ParamDef qp;
@@ -71,13 +71,7 @@ struct FiltBox {
     if (const ParamDef* p = d.param(qk)) { qp = *p; hasQ = true; }
     const double raw = v(qk.c_str(), 1);
     q = qp.unit == "%" ? .5 + raw / 100 * 11.5 : std::max(.1, raw);  // the peak's sharpness the curve is drawn with
-    if (d.type == "afilt") {
-      const std::string t = v.text("type", "lp12");
-      kind = t.rfind("lp", 0) == 0 ? "lp" : t.rfind("hp", 0) == 0 ? "hp" : t == "formant" ? "bp" : t;
-      steep = t == "lp24" || t == "hp24";
-      sweep = v("lamt", 0);
-      if (t == "dial") own = t;
-    } else if (d.type == "filter2") {
+    if (d.type == "filter2") {
       const std::string m = v.text("model", "ladder");
       kind = m == "comb" || m == "formant" ? "bp" : v.text("mode", "lp");
       steep = m == "ladder" || m == "diode" || m == "svf24";
@@ -140,10 +134,6 @@ void filtPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     text(c, a, "from " + hzText(F.f), F.L + w + 6, 13, white(.5f), 9);
     return;
   }
-  if (F.sweep > .5) {  // how far the LFO carries the cutoff: up to four octaves each way (dev_filt.h: 4800 cents)
-    const double oct = F.sweep / 100 * 4;
-    c->drawRRect(cornered(SkRect::MakeLTRB(F.x(F.f / std::pow(2., oct)), F.B - 4, F.x(F.f * std::pow(2., oct)), F.B - 1), 1.5f), fill(withAlpha(kSoft, .55f)));
-  }
   SkPathBuilder p;
   for (int i = 0; i <= 160; ++i) {
     const double hz = 20 * std::pow(1000., i / 160.);
@@ -194,14 +184,6 @@ void filtHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
     const ParamDef* t = d.param("ty");
     PicHandle h = handle("type", F.L + (F.R - F.L) * (float)F.ty, F.T + 2, kSoft, "Type " + (t ? t->format(F.ty * 100) : std::string()), {"ty"},
                          [F](DeviceState& s, SkPoint p, SkPoint) { s.v["ty"] = clampd((p.x() - F.L) / (F.R - F.L), 0, 1) * 100; });
-    h.look = PicHandle::Ring;
-    h.reach = 9;
-    o.push_back(h);
-  }
-  if (d.param("lamt")) {  // the far end of the LFO's sweep
-    const double oct = std::max(.06, F.sweep / 100 * 4);
-    PicHandle h = handle("sweep", F.x(F.f * std::pow(2., oct)), F.B - 2, kSoft, "LFO amount " + pct(F.sweep), {"lamt"},
-                         [F](DeviceState& s, SkPoint p, SkPoint) { s.v["lamt"] = clampd(std::log2(std::max(1e-6, F.hz(p.x()) / F.f)) / 4 * 100, 0, 100); });
     h.look = PicHandle::Ring;
     h.reach = 9;
     o.push_back(h);
@@ -464,7 +446,7 @@ void driveMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   c->drawPath(W.wave(peak, true), stroke(a.col, 2));
 }
 
-// ================================================================================================= Chorus, Phaser
+// ================================================================================================= Chorus
 // The wave that moves the sound. The faster it is, the more waves fit the picture; the deeper, the higher they are.
 struct WaveBox {
   float L, R, T, B, mid, amp;
@@ -2827,6 +2809,8 @@ void ownNotePics(std::map<std::string, InstPic>& o);  // fx_pics_own.cpp: Colony
 void noteFxPics(std::map<std::string, InstPic>& o);  // fx_pics3.cpp: the note effects, Phase Rotate, Sample Delay
 void meterPics(std::map<std::string, InstPic>& o);   // fx_pics4.cpp: Spectrum, Loudness, Meter, Tuner
 
+void fieldPics(std::map<std::string, InstPic>& o);  // fx_pics_field.cpp: Auto Filter and Phaser, a dot in a field
+
 void moreFxPics(std::map<std::string, InstPic>& o) {
   // a press beside the grab points takes the nearest one, which then moves with the pointer: the whole picture is a
   // place to drag, as it was with the family's picture
@@ -2836,14 +2820,13 @@ void moreFxPics(std::map<std::string, InstPic>& o) {
     o[type] = p;
   };
   add("filter", 236, filtPaint, filtHandles);
-  add("afilt", 236, filtPaint, filtHandles);
   add("filter2", 236, filtPaint, filtHandles);
   add("limit", 196, limPaint, limHandles);
   add("gate", 196, gatePaint, gateHandles);
   add("glue", 196, gluePaint, glueHandles);
   add("drive", 196, drivePaint, driveHandles);
   add("chorus", 196, wavePaint, waveHandles);
-  add("phaser", 196, wavePaint, waveHandles);
+  fieldPics(o);
   add("crush", 196, crushPaint, crushHandles);
   add("deess", 216, deessPaint, deessHandles);
   add("trans", 196, transPaint, transHandles);
