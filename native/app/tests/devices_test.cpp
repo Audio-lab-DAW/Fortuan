@@ -1212,6 +1212,39 @@ int main(int argc, char** argv) {
     check(dif.size() == 1 && dif[0]->winRect().left() < p->winRect().left() + 40, "Difference goes back to the rail while the controls are hidden");
     p->showParams(true);  // this is remembered for every Compressor after it
   }
+  {  // folded, the same: the whole name where it fits, else the short one (Ilja, 27 Dec 2026). The buttons that say nothing make room
+    Rig r(300, 250);
+    r.root->row().gap(8);
+    DeviceHost host;
+    host.remotesView = [](const std::string&) { return std::pair<bool, int>(false, 0); };
+    host.setRemotesView = [](const std::string&, bool, int) {};
+    host.drag = [](const std::string&, int, SkPoint, bool) {};
+    host.change = host.difference = [](const std::string&) {};
+    host.delay = [](const std::string&) { return std::string("no delay"); };
+    host.modsView = [](const std::string&) { return std::pair<bool, std::string>(false, ""); };
+    host.setModsView = [](const std::string&, bool, const std::string&) {};
+    host.modsTrack = host.modsTracks = [] { return fm::emptyObj(); };
+    const std::pair<const char*, bool> want[] = {{"trans", true}, {"comb", true}, {"reson", true}, {"comp", false}, {"mband", true}, {"gate", false}, {"filter", false}};  // shortened?
+    std::vector<DevicePanel*> ps;
+    for (auto& [type, brief] : want) {
+      ps.push_back(r.root->add<DevicePanel>(*cat.fx(type), DeviceState::fresh(*cat.fx(type), type), &host));
+      ps.back()->setFolded(true);
+    }
+    r.settle(30);
+    r.png(out + "/rail-short-names-folded.png");
+    auto brief = [&](size_t i) { return r.win.tipText(ps[i]->children()[0].get()).rfind(cat.fx(want[i].first)->name + " \xC2\xB7 no delay\n", 0) == 0; };
+    for (size_t i = 0; i < ps.size(); ++i)
+      check(brief(i) == want[i].second, "folded, " + cat.fx(want[i].first)->name + (want[i].second ? ": the short name" : ": the whole name"));
+    View* diff = nullptr;
+    for (auto& k : ps[3]->children()[0]->children()) if (k->describe().rfind("Difference", 0) == 0) diff = k.get();
+    check(diff && diff->hidden(), "folded: no Difference button while it is off");
+    ps[3]->setDifference(true);
+    r.settle(6);
+    check(diff && !diff->hidden() && diff->winRect().height() > 10, "folded: it shows while it plays, so it can be ended there");
+    ps[3]->setDifference(false);
+    r.settle(6);
+    check(diff && diff->hidden(), "folded: and goes again");
+  }
   {  // the "+ Add effect" strip (Ilja, 25 Dec 2026): slim, one button, a drawing that is never pulled and has nothing on it
     int off = 0, empty = 0, twice = 0;
     std::set<std::string> ids;
