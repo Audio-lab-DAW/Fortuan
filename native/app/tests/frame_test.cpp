@@ -904,13 +904,16 @@ void testUpdater(const std::string& out) {
         if (v->describe() == "note row") rows.push_back(v);
         for (auto& k : v->children()) walk(k.get());
       };
-      q.app->scroll({(float)q.centre(w).x(), (float)q.centre(w).y() + 60, 0, -300, true});
-      q.settle(0.5);
-      walk(list);
-      q.app->pointer({PointerEvent::Move, w->winRect().left() + 30, w->winRect().top() + 60, 0, 0, 0});
-      q.settle(0.3);
-      View* row = nullptr;
-      for (View* v : rows) if (!row && v->winRect().top() > w->winRect().centerY() - 40 && v->winRect().bottom() < w->winRect().bottom() - 120) row = v;
+      View* row = nullptr;  // the big changes stand above the columns, so scroll until a line of a column is in the middle
+      for (int i = 0; i < 12 && !row; ++i) {
+        q.app->scroll({(float)q.centre(w).x(), (float)q.centre(w).y() + 60, 0, i ? -100.f : -300.f, true});
+        q.settle(0.5);
+        rows.clear();
+        walk(list);
+        q.app->pointer({PointerEvent::Move, w->winRect().left() + 30, w->winRect().top() + 60, 0, 0, 0});
+        q.settle(0.3);
+        for (View* v : rows) if (!row && v->winRect().top() > w->winRect().centerY() - 40 && v->winRect().bottom() < w->winRect().bottom() - 120) row = v;
+      }
       check(row != nullptr && (!q.findAny("note") || q.findAny("note")->hidden()), "What is new: names in columns, no sentence at first");
       if (row) {
         const SkRect last = rows.back()->winRect();
