@@ -1696,11 +1696,11 @@ void AppCore::timeUp() {
   if (fMoveDue > 0 && std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count() >= fMoveDue - 0.02) nowAndThen();
   if (fArr) fArr->settingsMark()->turn();
   frame::axolotlTimeUp();
+  rest::linkTimeUp(*this, std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count());
   if (fComfort) fComfort->later();
   energyLater();
   if (fDecks) fDecks->timeUp();
   if (fFiles2) fFiles2->hearLater();
-  rest::linkTimeUp(*this, std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count());
 }
 
 void AppCore::appShown(bool shown) {
