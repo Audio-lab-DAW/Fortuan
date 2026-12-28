@@ -72,7 +72,7 @@ std::vector<SettingTab> build() {
     T("look.reduceMotion", "Fewer animations", false, "Fades and slides become instant", "motion accessibility"),
     T("look.systemMotion", "Follow the computer's Reduce motion and Dim flashing lights", true, "Accessibility settings of the Mac, animation effects on Windows. Off: Fortuan always moves and flashes", "accessibility animation photosensitive"),
     H("When Fortuan starts"),
-    T("general.splash", "Show Fortuan splash screen at start", true),
+    T("general.splash", "Show Fortuan splash screen at start", !std::getenv("FORTUAN_SYSTEM")),
     T("general.fullScreen", "Always start in full screen", false, "Off: Fortuan opens as you left it, with the same size and place", "fullscreen maximize window start-up"),
     T("general.startScreen", "Show start screen at start-up", false, "Recent projects, templates, open a file"),
     T("general.restoreSession", "Reopen last song at start", true, "As you left it, unsaved work too", "session reopen last"),
