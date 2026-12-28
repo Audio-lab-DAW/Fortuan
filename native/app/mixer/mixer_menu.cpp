@@ -166,6 +166,10 @@ class MixerMenu : public View {
     View* b = low ? column(body, 290.f) : a;
     fSide = low ? column(body, fW) : nullptr;
 
+    auto levelColour = [&](View* to) {
+      addSegments(section(to, "Level colour"), fB, "mixer.levelColour", {{"plain", "Plain"}, {"heat", "Heat"}, {"track", "Track colour"}}, "Plain: the same grey on every channel. Heat: blue when quiet, orange when loud. Over 0 dB is red in both");
+    };
+    if (low) levelColour(b);  // the open column is as high as it can be there
     // ---- what is chosen now, each behind its arrow
     LookDrop* f = drop(section(a, "Fader and level"), Fader, "Fader and level");
     f->look = [this] { return "fader." + get("mixer.fader"); };
@@ -176,6 +180,7 @@ class MixerMenu : public View {
       const std::string kinds = "Both: peak and average. VU: slow classic needle. PPM: quick up, slow down. K-14: both, with a target mark. LUFS: streaming loudness over 0.4 or 3 seconds. True peak: also between samples";
       addSegments(levels, fB, "mixer.levelShows", {{"both", "Both"}, {"peak", "Peak"}, {"rms", "Average"}, {"vu", "VU"}, {"ppm", "PPM"}}, kinds);
       addSegments(levels, fB, "mixer.levelShows", {{"k14", "K-14"}, {"lufsfast", "LUFS fast"}, {"lufsslow", "LUFS slow"}, {"truepeak", "True peak"}}, kinds);
+      if (!low) levelColour(p);
       addSegments(section(p, "dB numbers"), fB, "mixer.scaleNumbers", {{"faint", "Faint"}, {"small", "Small"}, {"marks", "With marks"}, {"three", "Only three"}}, "Numbers beside each level");
     }
     View* two = a;
@@ -442,6 +447,7 @@ class MixerMenu : public View {
     if (id == "mixer.stripPx") return std::to_string((int)std::lround(o.stripW));
     if (id == "mixer.fader") return std::to_string(o.fader);
     if (id == "mixer.levelShows") return MixerOpts::showsId(o.shows);
+    if (id == "mixer.levelColour") return MixerOpts::levelColourId(o.levelColour);
     if (id == "mixer.scaleNumbers") return MixerOpts::numbersId(o.numbers);
     if (id == "mixer.panControl") return MixerOpts::panId(o.panKind);
     if (id == "mixer.panGhost") return MixerOpts::ghostId(o.ghost);
@@ -464,6 +470,7 @@ class MixerMenu : public View {
     else if (id == "mixer.stripPx") { o.stripW = (float)std::atof(v.c_str()); o.compact = false; }  // (Compact would hide the choice)
     else if (id == "mixer.fader") o.fader = std::atoi(v.c_str());
     else if (id == "mixer.levelShows") o.shows = MixerOpts::showsOf(v);
+    else if (id == "mixer.levelColour") o.levelColour = MixerOpts::levelColourOf(v);
     else if (id == "mixer.scaleNumbers") o.numbers = MixerOpts::numbersOf(v);
     else if (id == "mixer.panControl") o.panKind = MixerOpts::panOf(v);
     else if (id == "mixer.panGhost") o.ghost = MixerOpts::ghostOf(v);

@@ -894,12 +894,14 @@ void MeterView::setLook(float bar, float segOn, float segGap, int tint) {
   invalidate();
 }
 
+SkColor MeterView::heatAt(float share) { return HistoryView::heatColor(0.14f + 0.74f * std::clamp(share, 0.f, 1.f)); }
+
 void MeterView::column(const Theme& th, const SkRect& b, std::vector<SkRect>& rs, std::vector<SkColor>& top, std::vector<SkColor>& bot,
                        std::vector<size_t>* lines) const {
   const float left = b.left() + fLead, H = b.height();
   const float bw = std::min(fBar > 0 ? fBar : (b.right() - left - 1) / 2, (b.right() - left) / 2), gap = b.right() - left - 2 * bw;
   const float zero = fZero;  // 0 dB: what stands above it is drawn white
-  const SkColor over = 0xffffffff;
+  const SkColor light = 0xffffffff, over = fRedOver ? th.meter[3] : light;
   auto yAt = [&](float v) { return b.bottom() - v * H; };
   auto put = [&](float x0, float x1, float a, float z, SkColor k) {
     if (z <= a) return;
@@ -907,13 +909,20 @@ void MeterView::column(const Theme& th, const SkRect& b, std::vector<SkRect>& rs
     top.push_back(k);
     bot.push_back(k);
   };
+  // below 0 dB: one colour, or in small even steps from cold to warm (steps, so a level that lies down is the same)
+  auto body = [&](float x0, float x1, float a, float z, float alpha) {
+    if (!fHeat) { put(x0, x1, a, z, withAlpha(fColumn, alpha)); return; }
+    constexpr int n = 28;
+    for (int i = (int)(a / zero * n); i < n && zero * i / n < z; ++i)
+      put(x0, x1, std::max(a, zero * i / n), std::min(z, zero * (i + 1) / n), withAlpha(heatAt((i + 0.5f) / n), alpha));
+  };
   for (int ch = 0; ch < 2; ++ch) {
     const float x0 = left + ch * (bw + gap), x1 = x0 + bw, lv = fShown[ch], av = fAvg[ch];
     if (fSegOn > 0) {  // in steps, as lamps: a step is lit when the level reaches its middle; amber from -6 dB, red from 0
       const float step = fSegOn + fSegGap, amber = zero * 0.7079f;
       for (float y = 0; y + fSegOn <= H + 0.5f && (y + fSegOn / 2) / H <= lv; y += step) {
         const float at = (y + fSegOn / 2) / H, y1 = b.bottom() - y;
-        const SkColor k0 = at > zero ? th.meter[3] : at > amber ? th.meter[2] : fColumn, k = at <= av ? k0 : withAlpha(k0, 0.45f);
+        const SkColor k0 = at > zero ? th.meter[3] : fHeat ? heatAt(at / zero) : at > amber ? th.meter[2] : fColumn, k = at <= av ? k0 : withAlpha(k0, 0.45f);
         auto brick = [&](float in, float cut) { rs.push_back(SkRect::MakeLTRB(x0 + in, y1 - fSegOn + cut, x1 - in, y1 - cut)); top.push_back(k); bot.push_back(k); };
         if (!roundSteps) brick(0, 0);
         else {
@@ -924,19 +933,19 @@ void MeterView::column(const Theme& th, const SkRect& b, std::vector<SkRect>& rs
       }
       continue;
     }
-    put(x0, x1, std::min(av, zero), std::min(lv, zero), withAlpha(fColumn, 0.34f));  // the peak, light, over the average
+    body(x0, x1, std::min(av, zero), std::min(lv, zero), 0.34f);  // the peak, light, over the average
     put(x0, x1, std::max(av, zero), lv, withAlpha(over, 0.34f));
-    put(x0, x1, 0, std::min(av, zero), fColumn);                                      // the average, solid
+    body(x0, x1, 0, std::min(av, zero), 1);                                           // the average, solid
     put(x0, x1, zero, av, over);
     if (holdPeaks && fPeak[ch] > 0.01f) {
       const float y = yAt(fPeak[ch]);
       if (lines) lines->push_back(rs.size());
       rs.push_back(SkRect::MakeLTRB(x0, y, x1, std::min(b.bottom(), y + 1.5f)));
-      top.push_back(fPeak[ch] > zero + 0.004f ? th.meter[3] : withAlpha(over, 0.85f));  // red once it went over 0 dB
+      top.push_back(fPeak[ch] > zero + 0.004f ? th.meter[3] : withAlpha(light, 0.85f));  // red once it went over 0 dB
       bot.push_back(top.back());
     }
   }
-  if (fLead >= 2 && fHi > fLo) put(b.left(), b.left() + 2, fLo, fHi, withAlpha(mix(fColumn, over, 0.65f), 0.6f));
+  if (fLead >= 2 && fHi > fLo) put(b.left(), b.left() + 2, fLo, fHi, withAlpha(mix(fColumn, light, 0.65f), 0.6f));
 }
 
 void MeterView::quads(const Theme& th, std::vector<SkRect>& rs, std::vector<SkColor>& top,

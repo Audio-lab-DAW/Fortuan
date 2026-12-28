@@ -161,6 +161,8 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     C("mixer.fader", "Fader and meter design", "7", faderDesigns(), "Also: right-click a fader in Mixer", "look cap groove led zones vintage neon"),
     C("mixer.levelShows", "Levels show", "both", {"both|Peak and average", "peak|Peak", "rms|Average", "vu|VU", "ppm|PPM", "k14|K-14", "lufsfast|LUFS fast", "lufsslow|LUFS slow", "truepeak|True peak"},
       "Peak: where it clips. Average: how loud it feels. VU: slow classic needle. PPM: quick up, slow down. K-14: both, with a target mark. LUFS: streaming loudness over 0.4 or 3 seconds. True peak: also between samples", "rms meter level vu ppm k14 loudness lufs momentary short-term true peak"),
+    C("mixer.levelColour", "Level colour", "plain", {"plain|Plain", "heat|Heat", "track|Track colour"},
+      "Plain: the same grey on every channel. Heat: blue when quiet, orange when loud. Over 0 dB is red in both", "meter color heat red clip grey"),
     C("mixer.scaleNumbers", "dB numbers", "faint", {"faint|Faint", "small|Small", "marks|With marks", "three|Only three"}, "Numbers beside each level", "scale"),
     T("mixer.showPan", "Pan", true, "Pan screen above fader"),
     T("mixer.showValue", "Volume number", true, "The fader setting in dB under the fader"),

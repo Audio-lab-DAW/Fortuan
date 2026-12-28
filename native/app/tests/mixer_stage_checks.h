@@ -503,6 +503,23 @@ inline void mixerStageChecks(MixRig& R) {
     check(M->opts.stYaw > yaw + 0.1f, "dragging the ground turns the room");
     const size_t un = undos();
     tap(P, P->partRect(SP::ZoomB, 1));
+    {  // a larger room goes on under the lower edge, not behind the buttons (Ilja, 28 Dec 2026)
+      const MO at = M->opts;
+      M->opts.stYaw = MO().stYaw;
+      M->opts.stPitch = MO().stPitch;
+      M->opts.stCam = ui::RoomCam::Outside;
+      for (float z : {1.f, 1.3f, 1.6f}) {
+        M->opts.stZoom = z;
+        P->moveAll();
+        const SkRect v = P->viewRect();
+        int hid = 0;
+        for (int t = 0; t < (int)S->tracks.size(); ++t) if (const SP::Seen q = P->seen(t); q.track == t && q.in && q.at.y() < P->partRect(SP::PlaceB).bottom()) ++hid;
+        check(!hid && v.contains(P->youAt().x(), P->youAt().y()), "at " + num(z) + " times the size no sound is behind the buttons (" + std::to_string(hid) + ") and the listener is in sight");
+        R.shot("stage-large-" + num(z));
+      }
+      M->opts = at;
+      P->moveAll();
+    }
     check(M->opts.stZoom > 1.1f && undos() == un, "+ makes it larger; looking is no undo step");
     tap(P, P->partRect(SP::CamB, 1));
     check(M->opts.stCam == ui::RoomCam::Inside, "Inside");
