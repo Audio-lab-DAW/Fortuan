@@ -858,23 +858,25 @@ private:
         return o.build();
     }
     // ---- the Echo's own reading of the song (engine/core/dev_echo.h). A note is a throw when it has "th": 1; a sound clip keeps its
-    // throws as "th": [[from, length], ...] in beats of the clip's content. A phrase ends where at least three quarters of a beat
+    // throws as "th": [[from, length], ...] in beats of the clip's content, and the app adds the ends of its phrases as "the"
+    // (song/echo_parts.h). A group hears the notes of its tracks, a return those of the tracks that send to it. A phrase ends where at least three quarters of a beat
     // of quiet follow; the clip's end counts as the next note's place only when a note stands there.
-    struct EchoNote { double b, e, next; int pc; bool own, last; size_t clip, note; };   // where it starts and ends, where the next one starts; clip, note: whose it is
+public:  // the app reads the same notes for the Echo's picture
+    struct EchoNote { double b, e, next; int pc; bool own, last; size_t track, clip, note; };   // where it starts and ends, where the next one starts; track, clip, note: whose it is
     static constexpr double kPhraseGap = .75;
-    static std::vector<EchoNote> echoNotes(const Value& track) {
-        std::vector<EchoNote> o; const Value cl = track.get("clips");
-        for (size_t c = 0; c < cl.size(); c++) {
-            const Value C = cl.at(c), N = C.get("notes"), T = C.get("th"); if (truthy(C.get("mute"))) continue;
+    static std::vector<EchoNote> echoNotes(const std::vector<Value>& tracks) {
+        std::vector<EchoNote> o;
+        for (size_t t = 0; t < tracks.size(); t++) for (size_t c = 0; c < tracks[t].get("clips").size(); c++) {
+            const Value C = tracks[t].get("clips").at(c), N = C.get("notes"); if (truthy(C.get("mute"))) continue;
             const double cs = numOr0(C.get("start")), len = C.get("len").isNull() ? 1e9 : numOr0(C.get("len")), off = numOr0(C.get("off"));
-            for (size_t i = 0; i < T.size(); i++) {
-                const double s = numOr0(T.at(i).at(0)), l = numOr0(T.at(i).at(1)), a = std::max(s, off), z = std::min(s + l, off + len);
-                if (z > a) o.push_back({cs + a - off, cs + z - off, cs + z - off, 0, true, true, c, (size_t)-1});
+            for (const char* w : {"th", "the"}) for (size_t i = 0; i < C.get(w).size(); i++) {
+                const Value T = C.get(w); const double s = numOr0(T.at(i).at(0)), l = numOr0(T.at(i).at(1)), a = std::max(s, off), z = std::min(s + l, off + len);
+                if (z > a) o.push_back({cs + a - off, cs + z - off, cs + z - off, 0, !w[2], w[2] != 0, t, c, (size_t)-1});
             }
             for (size_t i = 0; i < N.size(); i++) {
                 const Value x = N.at(i); const double s = numOr0(x.get("s")); if (truthy(x.get("m")) || s < off || s >= off + len) continue;
                 const double b = cs + s - off, l = std::max(1e-3, x.get("l").isNull() ? .25 : numOr0(x.get("l"))); const int q = x.get("p").isNull() ? 60 : (int)numOr0(x.get("p"));
-                o.push_back({std::round(b * 1e6) / 1e6, std::round(std::min(b + l, cs + len) * 1e6) / 1e6, 1e18, 1 << (((q % 12) + 12) % 12), truthy(x.get("th")), false, c, i});
+                o.push_back({std::round(b * 1e6) / 1e6, std::round(std::min(b + l, cs + len) * 1e6) / 1e6, 1e18, 1 << (((q % 12) + 12) % 12), truthy(x.get("th")), false, t, c, i});
             }
         }
         std::stable_sort(o.begin(), o.end(), [](const EchoNote& a, const EchoNote& b) { return a.b < b.b; });
@@ -889,23 +891,36 @@ private:
         }
         return o;
     }
+    // the tracks whose clips an Echo on this track hears: its own; those in the group; those that send to the return
+    static std::vector<Value> echoTracks(const Value& tracks, const std::string& tid) {
+        std::vector<Value> o; std::vector<std::string> in{tid};
+        for (size_t k = 0; k < in.size() && k < 64; k++) for (size_t i = 0; i < tracks.size(); i++) {
+            const Value t = tracks.at(i); const std::string id(t.get("id").str());
+            if (id == in[k]) { if (t.get("clips").size() && !truthy(t.get("mute"))) o.push_back(t); continue; }
+            if ((t.get("grp").str() == in[k] || (k == 0 && numOr0(t.get("sends").get(tid)) > 0)) && std::find(in.begin(), in.end(), id) == in.end()) in.push_back(id);
+        }
+        return o;
+    }
+    // [beat, notes as bits, ...]: the chord lane, or the chords the other tracks play
+    Value echoChords(const std::string& tid) const { return truthy(S_.get("chords")) && S_.get("chords").size() ? keystoneChords() : heardChords(songKeyBits(), tid); }
+private:
     // [beat, bits, ...]: bit 0 the way into the echo is open, bit 1 a note there is not in the next chord, bits 2 and 3 count the chords
     Value echoLine(const std::string& tid, const std::string& feed) const {
-        const auto it = byId_.find(tid); if (it == byId_.end()) return makeArr({});
-        const std::vector<EchoNote> N = echoNotes(it->second);
-        const Value L = truthy(S_.get("chords")) && S_.get("chords").size() ? keystoneChords() : heardChords(songKeyBits(), tid);
+        const std::vector<Value> from = echoTracks(S_.get("tracks"), tid);
+        const std::vector<EchoNote> N = echoNotes(from);
+        const Value L = echoChords(tid);
         struct Ch { double b; int m; }; std::vector<Ch> ch; for (size_t i = 0; i + 1 < L.size(); i += 2) if ((int)L.at(i + 1).num()) ch.push_back({numOr0(L.at(i)), (int)L.at(i + 1).num()});
-        const bool all = feed.empty() || feed == "all";
+        const bool all = feed.empty() || feed == "all" || (feed == "ends" && from.empty());   // no clips to read: every sound echoes
         std::vector<double> at; at.reserve(N.size() + ch.size() + 1); at.push_back(-1e6); for (auto& x : N) { at.push_back(x.b); if (x.note == (size_t)-1) at.push_back(x.e); } for (auto& x : ch) at.push_back(x.b);
         std::sort(at.begin(), at.end()); at.erase(std::unique(at.begin(), at.end()), at.end());
-        std::vector<Value> o; int was = -1; size_t from = 0, k = 0, held = 0, spans = 0; std::vector<const EchoNote*> cut; for (auto& x : N) if (x.note == (size_t)-1) cut.push_back(&x);
+        std::vector<Value> o; int was = -1; size_t seen = 0, k = 0, held = 0, spans = 0; std::vector<const EchoNote*> cut; for (auto& x : N) if (x.note == (size_t)-1 && (feed == "ends" ? x.last : x.own)) cut.push_back(&x);
         for (double b : at) {
             while (k < ch.size() && ch[k].b <= b + 1e-6) k++;
-            while (from < N.size() && N[from].b <= b + 1e-6) from++;
+            while (seen < N.size() && N[seen].b <= b + 1e-6) seen++;
             const int next = k < ch.size() ? ch[k].m : 0; bool open = all, off = false;
             // the notes that still sound or were struck last
-            while (held < from && N[held].e <= b + 1e-6 && N[held].next <= b + 1e-6) held++;
-            for (size_t i = held; i < from; i++) {
+            while (held < seen && N[held].e <= b + 1e-6 && N[held].next <= b + 1e-6) held++;
+            for (size_t i = held; i < seen; i++) {
                 const EchoNote& x = N[i]; if (x.note == (size_t)-1 || (x.e <= b + 1e-6 && x.next <= b + 1e-6)) continue;
                 const bool on = all || (feed == "ends" ? x.last : x.own);
                 open |= on; if (on && next && !(next & x.pc)) off = true;

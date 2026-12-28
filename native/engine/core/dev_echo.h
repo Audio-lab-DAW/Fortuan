@@ -6,7 +6,7 @@
 //   chords      echoes of notes that are not in the next chord step back when it comes, the others ring on
 //   lamps       how much the echoes muddy the lows, cover the dry sound and lose in mono (drRead)
 //
-// Settings: sync, note, time (as Echo Tape), rep 0..100 %, lev -30..6 dB, room 0..100 %, mach (its sixteen machines), str 0..100 %
+// Settings: beat (the time, in beats of the song: it follows the tempo), rep 0..100 %, lev -30..6 dB, room 0..100 %, mach (its sixteen machines), str 0..100 %
 // (warmth and wobble together), lowc, highc (Hz), dark 0..100 % (what each repeat loses on top), side 'Middle' | 'Bounce' | 'Wide',
 // width 0..100 %, swing, lean -100..100 %, feed 'all' | 'ends' | 'own', hold 0/1 (Throw is held: the way in is open), minds 0/1 (chords)
 //   ev (from the scene): [beat, bits, beat, bits, ...]: bit 0 the way in is open, bit 1 the notes there are not in the next chord,
@@ -39,7 +39,7 @@ struct Echo : Processor {
 
     explicit Echo(RenderContext& cx) : c(cx), sr(cx.sampleRate), at((size_t)kSteps), bits((size_t)kSteps), down((size_t)kBlock),
         aUp(1 - std::exp(-1 / (.004 * sr))), aDn(1 - std::exp(-1 / (.11 * sr))), aTop(std::exp(-1 / (6 * sr))), aLow(1 - std::exp(-dsp::kTau * 200 / sr)), aSum(1 - std::exp(-1 / (3 * sr))) {
-        static const char* const T[][2] = {{"mode", "One"}, {"mach", "Reel"}, {"sync", "note"}, {"note", "1/8"}, {"noteR", "1/8"}, {"leanw", "row"}};
+        static const char* const T[][2] = {{"mode", "One"}, {"mach", "Reel"}, {"sync", "free"}, {"note", "1/8"}, {"noteR", "1/8"}, {"leanw", "row"}};
         static const struct { const char* k; double v; } N[] = {{"time", 300}, {"timeR", 300}, {"rep", 50}, {"blend", 100}, {"warm", 30}, {"drag", 20}, {"lowc", 180}, {"highc", 5200}, {"fade", 20}, {"eh", 0},
             {"swing", 0}, {"lean", 0}, {"spread", 80}, {"offset", 0}, {"duck", 0}, {"cfh", 3500}};
         JValue o; o.t = JValue::Object;
@@ -60,12 +60,12 @@ struct Echo : Processor {
     // the dials in the machines' own words
     void hand() {
         dirty = false;
-        const std::string side = p.orStr("side", "Bounce"), mach = p.orStr("mach", "Reel"), sync = p.orStr("sync", "note"), note = p.orStr("note", "1/8");
-        const double w = num("width", 55, 0, 100), str = num("str", 45, 0, 100), dark = num("dark", 35, 0, 100), time = num("time", 300, 1.5, 3000);
+        const std::string side = p.orStr("side", "Bounce"), mach = p.orStr("mach", "Reel"); bpm = double(c.bpm);
+        const double w = num("width", 55, 0, 100), str = num("str", 45, 0, 100), dark = num("dark", 35, 0, 100), time = dsp::clampd(num("beat", .75, .01, 8) * 60000 / std::max(20.0, bpm), 1.5, 3000);
         for (Unit& q : u) {
             auto text = [&](const char* k, const std::string& v) { JValue& x = q.dev->p.v.o[(size_t)q.dev->numIdx(k)].second; if (x.s != v) x.s = v; };
             auto put = [&](const char* k, double v) { q.dev->p.v.o[(size_t)q.dev->numIdx(k)].second.n = v; };
-            text("mode", side == "Bounce" ? "Bounce" : "One"); text("mach", mach); text("sync", sync); text("note", note); text("noteR", note);
+            text("mode", side == "Bounce" ? "Bounce" : "One"); text("mach", mach);
             put("time", time); put("timeR", time); put("rep", num("rep", 50, 0, 100)); put("warm", str); put("drag", str * .8);
             put("lowc", num("lowc", 180, 20, 1000)); put("highc", num("highc", 5200, 1000, 20000)); put("fade", dark * .8); put("eh", -3.5 * dark / 100);
             put("swing", num("swing", 0, -100, 100)); put("lean", num("lean", 0, -100, 100));
@@ -80,7 +80,7 @@ struct Echo : Processor {
     }
 
     void process(const float* L, const float* R, float* oL, float* oR, int len) override {
-        if (dirty) hand();
+        if (dirty || bpm != double(c.bpm)) hand();
         const bool roll = RenderContext::rolling(), minds = num("minds", 1, 0, 1) >= .5, held = num("hold", 0, 0, 1) >= .5;
         const bool open = p.orStr("feed", "all") == "all" || !roll || held || !n;
         const double room = num("room", 55, 0, 100) / 100, level = dsp::dbToGain(num("lev", -7, -60, 12)), bpf = std::max(20.0, double(c.bpm)) / 60 / sr;
@@ -140,7 +140,7 @@ struct Echo : Processor {
     std::vector<std::pair<std::string, double>> meters() const override { return {{"mud", rep[2]}, {"crowd", rep[3]}, {"mono", rep[4]}}; }
     void flushTiny() override { for (Unit& q : u) q.dev->flushTiny(); for (double* v : {&env, &low1, &low2, &sLow, &sDry, &sMid, &sAll, &sOver}) z(*v); }
 private:
-    double low1 = 0, low2 = 0, sLow = 0, sDry = 0, sMid = 0, sAll = 0, sOver = 0; float pkWet = 0, pkIn = 0, rep[6] = {}; int cnt = 0; uint32_t seq = 0;
+    double low1 = 0, low2 = 0, sLow = 0, sDry = 0, sMid = 0, sAll = 0, sOver = 0; float pkWet = 0, pkIn = 0, rep[6] = {}; int cnt = 0; uint32_t seq = 0; double bpm = 0;
 };
 
 }  // namespace ech

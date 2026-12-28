@@ -103,6 +103,23 @@ DevicesDock::DevicesDock() {
     }
     return k.at;
   };
+  fHost.echoLook = [this](const std::string& id, double beat) { if (echoView) echoView(trackId(), id, beat); };
+  fHost.echoThrow = [this](const std::string& id, const std::string& what) {
+    flush();  // a dial still on its way goes first: this edits the song itself
+    if (echoThrow && !echoThrow(trackId(), id, what) && window() && what != "none") window()->notify("There is no note there to pick.");
+  };
+  fHost.echoHold = [this](const std::string& id, bool on) {
+    if (echoHeld) echoHeld(on ? id : "");
+    const fm::Value F = trackValue().get("fx");
+    for (size_t i = 0; i < F.size(); ++i)
+      if (F.at(i).get("id").str() == id) {
+        DeviceState s;
+        s.type = "ech";
+        s.id = id;
+        s.v["hold"] = on ? 1 : 0;  // never in the song: only the engine hears of it
+        if (const std::string e = paramsEntry(trackId(), sceneFxIndex(F, (int)i, fxOff()), s, "hold"); params && !e.empty()) { params("[" + e + "]"); ++paramsSent; }
+      }
+  };
   fHost.modulators = [this](const std::string& id) {
     if (onMaster()) { if (window()) window()->notify("Modulators work on tracks, not on the Master."); return; }
     if (modulators) modulators(id);
@@ -1002,6 +1019,7 @@ void DevicesDock::setTracks(const fm::Value& tracks) {
     DevicePanel* p = panelOf(fModsFor);
     fMods->set(trackValue().get("mods"), trackId(), p ? &p->def() : nullptr, fModsFor);
   }
+  for (DevicePanel* p : fChain->panels()) if (p->def().type == "ech") p->echoLook();
   looks();
   syncMods();
 }
@@ -3205,8 +3223,9 @@ void DevicesDock::swapDuck(const std::string& id) {
 
 void DevicesDock::eachTelling(const std::function<void(const std::string&, const TakeReport&)>& f) {
   auto panel = [&](DevicePanel& p) {
-    if (!p.state().on || !p.visualShown()) return;
+    if (!p.state().on || (!p.visualShown() && !p.echoLamps())) return;
     if (p.def().type == "duck") f(p.state().id, [&p](int n, const std::vector<float>& v) { if (v.size() > 1) p.picture()->setDuck(n, v[0], v[1]); });
+    else if (p.def().type == "ech") f(p.state().id, [&p](int, const std::vector<float>& v) { p.echoTold(v); });
     else if (p.picture()->inst() && p.picture()->inst()->told) f(p.state().id, [&p](int, const std::vector<float>& v) { p.picture()->told(v); });
   };
   if (!hidden()) for (DevicePanel* p : fChain->panels()) panel(*p);

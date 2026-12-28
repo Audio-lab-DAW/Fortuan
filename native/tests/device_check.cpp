@@ -213,7 +213,7 @@ static void jumps() {
 
 // The Echo that knows the song (dev_echo.h): four beats a second would be 240; at 120 a beat is half a second
 static void echo() {
-    const std::string base = "{\"sync\":\"note\",\"note\":\"1/4\",\"mach\":\"Clean\",\"str\":0,\"lowc\":20,\"highc\":20000,\"dark\":0,\"rep\":50,\"lev\":0,\"room\":0,\"swing\":0,\"lean\":0,\"side\":\"Middle\",\"width\":0";
+    const std::string base = "{\"beat\":1,\"mach\":\"Clean\",\"str\":0,\"lowc\":20,\"highc\":20000,\"dark\":0,\"rep\":50,\"lev\":0,\"room\":0,\"swing\":0,\"lean\":0,\"side\":\"Middle\",\"width\":0";
     Sound hit = make(6, [](double t) { const double x = std::fmod(t, 1.); return t < 3 && x < .02 ? .4 * std::sin(6.283185307179586 * 800 * x) * std::sin(3.141592653589793 * x / .02) : 0; });   // at 0, 1 and 2 s: beats 0, 2 and 4
     auto at = [&](const Sound& o, double t) { return dB(top(o.l, t - .005, t + .03)); };
     const Sound a = run("ech", base + ",\"feed\":\"all\",\"minds\":0}", hit);

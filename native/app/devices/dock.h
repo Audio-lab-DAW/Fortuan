@@ -61,6 +61,10 @@ class DevicesDock : public ui::View {
   fm::Value instNow();
   void putInst(const fm::Value& v, const std::string& preset);
   std::function<void(const std::string& what, int dir, SkPoint at)> onSimilar;
+  // the Echo (echo_song.h): the song's bars for its picture, the notes picked for it, the one whose Throw is held ("" = none)
+  std::function<void(const std::string& track, const std::string& id, double beat)> echoView;
+  std::function<bool(const std::string& track, const std::string& id, const std::string& what)> echoThrow;
+  std::function<void(const std::string& id)> echoHeld;
   std::function<bool(int phase)> tryStep;     // as presetStep: the devices tried one after the other are one undo step
   std::function<void(int phase)> changeStep;  // 0 it begins, 1 kept (join the steps), 2 back (take them away again)
   void closeBrowser(bool back = false);  // back: Escape, what was only tried or changed goes; else it stays
