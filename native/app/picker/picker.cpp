@@ -1,0 +1,524 @@
+#include "picker/picker.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <utility>
+
+#include "core/app_core.h"
+#include "core/parts_live.h"
+
+namespace fn::picker {
+
+double (*clock)() = [] { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
+
+namespace {
+constexpr double kDwell = 0.18;  // a slot that opens more, pointed at for so long, opens
+constexpr double kStill = 0.15;  // "move at once = move the view": held still for so long it is the picker
+constexpr float kSteady = 4;     // points a still hand may move
+constexpr double kEarly = 0.012; // a timer may come this much too soon
+
+uint32_t bit(int button) { return button >= 0 && button < 31 ? 1u << button : 0u; }
+// the key of a trigger that is one: held, or sent by a button of the mouse
+Key keyOf(const ui::MouseTrigger& t) { return ui::isHoldKey(t.button) ? ui::keyOfHold(t.button) : ui::isKeyButton(t.button) ? Key(t.button - ui::kKeyButton) : Key::Unknown; }
+float gap(const SkRect& r, SkPoint p) {
+  const float x = std::max({r.left() - p.x(), 0.f, p.x() - r.right()}), y = std::max({r.top() - p.y(), 0.f, p.y() - r.bottom()});
+  return std::hypot(x, y);
+}
+}  // namespace
+
+System::System(AppCore& app, Actions::App a) : fApp(app), W(app.ui()), fAct([&] {
+  a.pickerName = [this](const std::string& id) { const Picker* p = fSets.find(id); return p ? p->name : std::string(); };
+  return std::move(a);
+}()) {
+  frame::Prefs& p = app.frame().prefs;
+  p.define(kPref, toJson(defaults()));
+  p.define(kWheel, frame::Json("picker"));
+  read();
+  fToken = p.observe([this](const std::string& id) { if (id == kPref) read(); });
+}
+System::~System() {
+  endHand();
+  drop();
+  fState = State::Closed;
+  fApp.frame().prefs.unobserve(fToken);
+}
+
+void System::read() {
+  Sets s = fromJson(fApp.frame().prefs.get(kPref));
+  if (s == fSets) return;
+  cancel();
+  fSets = std::move(s);
+}
+void System::set(Sets s) { fApp.frame().prefs.set(kPref, toJson(s)); }  // read() hears of it
+
+std::string System::clash(const Picker& p) const {
+  if (!p.hasTrigger()) return {};
+  for (const ui::MouseTool& m : fApp.arrangement()->moreTools())
+    if (m.on == p.on) return ui::triggerName(p.on) + " has a tool: " + ui::toolInfo(m.tool).name;
+  for (const Picker& o : fSets.all) {
+    if (o.id == p.id) break;
+    if (o.on == p.on) return ui::triggerName(p.on) + " opens " + o.name;
+  }
+  return {};
+}
+
+int System::forPress(uint32_t mods, int button) const {
+  if (button < 0 || button >= ui::kKeyButton) return -1;
+  for (int i = 0; i < (int)fSets.all.size(); ++i) {
+    const Picker& p = fSets.all[(size_t)i];
+    if (p.on.button == button && p.on.mods == (mods & ui::kTriggerMods) && ui::goodTrigger(p.on) && !p.slots.empty()) return clash(p).empty() ? i : -1;
+  }
+  return -1;
+}
+int System::forKey(const KeyEvent& e) const {
+  for (int i = 0; i < (int)fSets.all.size(); ++i) {
+    const Picker& p = fSets.all[(size_t)i];
+    const Key k = keyOf(p.on);
+    if (k == Key::Unknown || (e.key != k && e.pad != k) || p.on.mods != (e.mods & ui::kTriggerMods) || p.slots.empty()) continue;
+    return clash(p).empty() ? i : -1;
+  }
+  return -1;
+}
+
+bool System::may(SkPoint p, bool byKey, int button) const {
+  ui::ArrangeScreen* A = fApp.arrangement();
+  if (!A || !A->song() || A->hidden() || fApp.noSong()) return false;
+  if (W.captured() || W.movingLayer() || W.dialogOpen() || W.keyCapture || W.menuOpen(W.root())) return false;
+  if (byKey && W.keysElsewhere()) return false;
+  bool raw = false;
+  for (const ui::View* v = W.viewUnder(p, *fCell); v; v = v->parent()) {
+    if (v == A || v == A->pianoRoll()) return true;
+    raw |= v->sideButtons();
+  }
+  // not over a picture of the settings that waits for just this press; and a click with a key held means other things outside
+  // the arrangement
+  return byKey || (button > 1 && !raw);
+}
+
+// ============================================================================================ open and close
+
+void System::begin(int i, SkPoint p) {
+  drop();
+  fIndex = i;
+  fNow = fSets.all[(size_t)i];
+  fAt = fP = p;
+  fT = clock();
+  fDwell = -1;
+  fHand = Hand::None;
+  fUsed = false;
+  fSong = fApp.arrangement()->song();
+  fSongs = fApp.arrangement()->songsOpened();
+  fApp.arrangement()->timeline()->stopGlide();  // as any press there does
+  bool notes = false;
+  for (const ui::View* v = W.viewUnder(p, nullptr); v; v = v->parent()) notes |= v == fApp.arrangement()->pianoRoll();
+  fAct.overNotes(notes);
+  fAct.noteTool();
+}
+
+bool System::draw(int i) {
+  if (*fCell) return true;
+  if (i < 0 || fNow.slots.empty()) return false;
+  // nothing under it stays lit, no tooltip comes up
+  PointerEvent l;
+  l.kind = PointerEvent::Leave;
+  l.x = fP.x() * W.zoom();
+  l.y = fP.y() * W.zoom();
+  l.mods = fMods;
+  W.pointer(l);
+  auto v = std::make_unique<Layer>(fNow, fAct, W, fAt, fCell);
+  Layer* up = *fCell = v.get();
+  W.openLayer(std::move(v), {0, 0}, false, false);
+  up->wakeUp();  // it comes in by itself, the pointer need not move
+  return true;
+}
+
+void System::drop() {
+  if (Layer* l = *fCell) {
+    *fCell = nullptr;
+    if (W.hasLayer(l)) W.closeLayer(l);
+  }
+}
+
+void System::endHand() {
+  const Hand h = std::exchange(fHand, Hand::None);
+  if (h == Hand::Rows) fAct.release();
+  if (h == Hand::Slide) { fAct.slideEnd(); if (*fCell) (*fCell)->slide(-1, false); }
+  if (h == Hand::Hold && fSlot >= 0) fAct.held(slotAt(fSlot), false);
+}
+
+void System::close(int chosen, SkPoint p, bool tell) {
+  endHand();
+  fState = State::Closed;
+  fDwell = -1;
+  if (std::exchange(fByKey, false)) fSpent = fKey;  // it may still be down
+  if (*fCell && !W.hasLayer(*fCell)) *fCell = nullptr;  // "close every window" took it
+  if (Layer* l = *fCell) l->leave(chosen, p);
+  if (!tell) return;
+  PointerEvent m;  // what is under the hand lights up again
+  m.x = p.x() * W.zoom();
+  m.y = p.y() * W.zoom();
+  m.mods = fMods;
+  W.pointer(m);
+}
+
+void System::cancel() {
+  if (fState == State::Closed) return;
+  close(-1, fP, false);
+}
+
+void System::lost() {
+  cancel();
+  fSpent = {};
+  fEat = 0;
+  fAte = false;
+}
+
+bool System::alive() {
+  if (fState == State::Closed) return false;
+  ui::ArrangeScreen* A = fApp.arrangement();
+  const bool gone = A->song() != fSong || A->songsOpened() != fSongs || W.dialogOpen() || (*fCell && (!W.hasLayer(*fCell) || (*fCell)->room() != W.size())) || (!*fCell && fState == State::Open);
+  if (gone) cancel();
+  return !gone;
+}
+
+bool System::show(const std::string& id, SkPoint at) {
+  int i = -1;
+  for (int k = 0; k < (int)fSets.all.size(); ++k) if (fSets.all[(size_t)k].id == id) i = k;
+  if (i < 0 || fSets.all[(size_t)i].slots.empty() || !fApp.arrangement()->song()) return false;
+  cancel();
+  begin(i, at);
+  fState = State::Open;
+  return draw(i);
+}
+
+// ============================================================================================ the hand
+
+void System::pointAt(int slot) {
+  Layer* l = *fCell;
+  if (!l || slot == l->hover()) return;
+  l->point(slot);
+  const Kind k = slot < 0 ? Kind::None : l->board().kinds[(size_t)slot];
+  const bool opens = k == Kind::More || (fState == State::Held && (k == Kind::Slide || k == Kind::Held));
+  fDwell = opens && !l->board().faces[(size_t)slot].dim ? clock() + kDwell : -1;
+  if (opens) fApp.host().callLater(kDwell);
+}
+
+void System::openList(int slot, SkPoint p) {
+  Layer* l = *fCell;
+  if (!l) return;
+  fDwell = -1;
+  l->openList(slot, fAct.list(slotAt(slot)), p);
+}
+
+void System::move(SkPoint p, bool hold) {
+  const SkPoint was = std::exchange(fP, p);
+  Layer* l = *fCell;
+  if (!l) return;
+  if (fHand == Hand::Slide) {
+    // out to the side: a hand on its way to another slot
+    if (hold && std::fabs(p.x() - fFrom.x()) > 60 && std::fabs(p.x() - fFrom.x()) > std::fabs(p.y() - fFrom.y())) endHand();
+    else { fAct.slideTo(fFrom.y() - p.y()); l->renew(); return; }
+  }
+  if (fHand == Hand::Rows) {
+    if (const ListBox* b = l->list()) {
+      const int row = b->at(p);
+      l->pointRow(row);
+      if (row >= 0) {
+        const std::string id = b->list.rows[(size_t)row].id;
+        fAct.over(id);
+        l->renewList(fAct.list(slotAt(b->slot)));
+      }
+    }
+    return;
+  }
+  if (const ListBox* b = l->list()) {
+    // on it, on its way to it, or resting beside it: it stays. Back to the others: they are there again
+    if (b->holds(p) || gap(b->r, p) < gap(b->r, was) - 0.2f || p == was) {
+      l->pointRow(b->at(p));
+      const SkRect v = b->rows();
+      const float in = style().edge, side = b->r.contains(p.x(), std::clamp(p.y(), b->r.top(), b->r.bottom())) ? 1.f : 0.f;
+      l->edgeRun(side == 0 || b->most <= 0 ? 0.f : p.y() > v.bottom() - in ? style().run : p.y() < v.top() + in && p.y() > b->r.top() ? -style().run : 0.f);
+      return;
+    }
+    l->closeList();
+  }
+  if (l->onSlider(p)) return;
+  const int i = l->board().L.hit(p, hold);
+  if (l->slider() >= 0 && i != l->slider()) l->slide(-1, false);
+  if (fHand == Hand::Hold) { if (i == fSlot) return; endHand(); }
+  pointAt(i);
+}
+
+void System::timeUp() {
+  if (fState == State::Closed || !alive()) return;
+  const double t = clock() + kEarly;
+  if (fState == State::Wait) {
+    if (t < fT + kStill) return;
+    fState = State::Held;
+    draw(fIndex);
+    return;
+  }
+  if (fState == State::Held && !*fCell) {
+    if (t < fT + fNow.delay) return;
+    draw(fIndex);
+    move(fP, true);
+  }
+  Layer* l = *fCell;
+  if (!l || fDwell < 0 || t < fDwell || l->hover() < 0 || fHand != Hand::None || l->list()) return;
+  fDwell = -1;
+  const int i = l->hover();
+  const Kind k = l->board().kinds[(size_t)i];
+  if (k == Kind::More) openList(i, fP);
+  if (fState != State::Held) return;
+  if (k == Kind::Slide) {
+    fHand = Hand::Slide;
+    fSlot = i;
+    fFrom = fP;
+    fAct.slideStart(slotAt(i));
+    l->slide(i, true);
+  }
+  if (k == Kind::Held) {
+    fHand = Hand::Hold;
+    fSlot = i;
+    fAct.held(slotAt(i), true);
+    l->renew();
+  }
+}
+
+// a slot was chosen: by a release, a flick or a click
+void System::act(int slot, SkPoint p, bool other) {
+  if (slot < 0) { close(-1, p); return; }
+  const Slot s = slotAt(slot);
+  const std::string id = fNow.id;
+  switch (fAct.kind(s)) {
+    case Kind::None:
+      close(-1, p);
+      if (onEmpty) onEmpty(id, slot, p);
+      return;
+    case Kind::More:
+    case Kind::Slide:
+      fState = State::Open;
+      if (std::exchange(fByKey, false)) fSpent = fKey;
+      if (!draw(fIndex)) { close(-1, p); return; }
+      if (fAct.kind(s) == Kind::More) { if (!fAct.face(s).dim) openList(slot, p); }
+      else (*fCell)->slide(slot, true);  // it waits for the press that pulls it
+      return;
+    case Kind::Other: {
+      const std::string to = s.id.substr(s.id.find(':') + 1);
+      const SkPoint at = fAt;
+      close(-1, p, false);
+      if (to != id && show(to, at)) fP = p; else W.pointerShape();
+      return;
+    }
+    case Kind::Held:
+    case Kind::Do:
+      if (fAct.face(s).dim) { close(-1, p); return; }
+      close(slot, p);
+      fAct.run(s, other);
+      return;
+  }
+}
+
+void System::letGo(SkPoint p) {
+  move(p, true);
+  if (fState != State::Held) return;
+  if (std::exchange(fByKey, false)) fSpent = {};
+  Layer* l = *fCell;
+  const float far_ = SkPoint::Distance(p, fAt);
+  auto stay = [&] {
+    fState = State::Open;
+    if (!draw(fIndex)) close(-1, p);
+  };
+  if (!l || !l->drawn()) {  // nobody has seen it yet: only a clear move counts
+    if (far_ <= style().place.flick) { stay(); return; }
+    int i;
+    if (l) i = l->board().L.flick(p);
+    else i = Board(fNow, fAct, W.theme(), W.text(), fAt, W.size()).L.flick(p);
+    act(i, p, fMods & kPrimary);
+    return;
+  }
+  if (fHand == Hand::Slide || fHand == Hand::Hold) { close(fSlot, p); return; }
+  if (fHand == Hand::Rows || fUsed) { close(-1, p); return; }  // the left button has done it already
+  if (const ListBox* b = l->list()) {
+    const int row = b->at(p), slot = b->slot;
+    if (row == ListBox::kNone) { fState = State::Open; return; }  // beside the rows: it stays for a click
+    const std::string id = row >= 0 ? b->list.rows[(size_t)row].id : "";
+    const Slot s = slotAt(slot);
+    close(slot, p);
+    if (row == ListBox::kClear) fAct.clear(s); else fAct.pick(s, id, fMods & kPrimary);
+    return;
+  }
+  if (l->board().L.still(p)) { stay(); return; }
+  act(l->hover(), p, fMods & kPrimary);
+}
+
+// the left button, while it is open or beside the button that holds it
+void System::press(SkPoint p, bool other) {
+  move(p, false);
+  Layer* l = *fCell;
+  if (!l) return;
+  if (const ListBox* b = l->list()) {
+    const int row = b->at(p);
+    const Slot s = slotAt(b->slot);
+    if (row == ListBox::kClear) { fAct.clear(s); l->renewList(fAct.list(s)); return; }
+    if (row < 0) return;
+    const std::string id = b->list.rows[(size_t)row].id;
+    if (b->list.toggles) {  // a switch: the list stays, so that several can be set, one by one or in one slide
+      fHand = Hand::Rows;
+      fUsed = true;
+      fAct.press(s, id, other);
+      l->renewList(fAct.list(s));
+      return;
+    }
+    close(b->slot, p);
+    fAct.pick(s, id, other);
+    return;
+  }
+  const int i = l->onSlider(p) ? l->slider() : l->board().L.hit(p, false);
+  const Kind k = i < 0 ? Kind::None : l->board().kinds[(size_t)i];
+  if (i >= 0 && !l->board().faces[(size_t)i].dim && (k == Kind::Slide || k == Kind::Held)) {
+    pointAt(i);
+    fDwell = -1;
+    fSlot = i;
+    fFrom = p;
+    fHand = k == Kind::Slide ? Hand::Slide : Hand::Hold;
+    if (k == Kind::Slide) { fAct.slideStart(slotAt(i)); l->slide(i, true); }
+    else { fAct.held(slotAt(i), true); l->renew(); }
+    return;
+  }
+  act(i, p, other);
+}
+
+void System::pressEnd() {
+  if (fHand == Hand::Rows) { endHand(); return; }
+  if (fHand == Hand::Slide || fHand == Hand::Hold) close(fSlot, fP);
+}
+
+// ============================================================================================ what comes in
+
+bool System::pointer(const PointerEvent& e) {
+  const SkPoint p{e.x / W.zoom(), e.y / W.zoom()};
+  if (e.kind != PointerEvent::Leave) fMods = e.mods;
+  if (fState != State::Closed) alive();
+  const uint32_t b = bit(e.button);
+  const int mine = fByKey || fState == State::Closed ? -1 : fNow.on.button;
+  if (e.kind == PointerEvent::Up && (fEat & b)) {
+    fEat &= ~b;
+    if (fState == State::Wait && e.button == mine) {  // a tap: it stays open
+      fState = State::Open;
+      if (!draw(fIndex)) close(-1, p);
+    } else if (fState == State::Held && e.button == mine) letGo(p);
+    else if (fState != State::Closed && e.button == 0) { fP = p; pressEnd(); }
+    return true;
+  }
+  if (e.kind == PointerEvent::Down) {
+    if (fState == State::Wait || fState == State::Held) {
+      // the same button once more, or the platform says that it is not down: its release never came
+      if (mine >= 0 && (e.button == mine || (e.held >= 0 && bit(mine) && !((uint32_t)e.held & bit(mine))))) { fEat &= ~bit(mine); cancel(); }
+    }
+    if (fState == State::Closed) {
+      fEat &= ~b;
+      const int i = forPress(e.mods, e.button);
+      if (i < 0 || !may(p, false, e.button)) return false;
+      begin(i, p);
+      fByKey = false;
+      fEat |= b;
+      fDown = e;
+      const bool plain = fNow.on == ui::MouseTrigger{0, 2};
+      if (plain && fApp.frame().prefs.text(kWheel) == "move") {
+        fState = State::Wait;
+        fApp.host().callLater(kStill);
+        return true;
+      }
+      fState = State::Held;
+      if (fNow.delay <= 0) draw(i); else fApp.host().callLater(fNow.delay);
+      return true;
+    }
+    if (fState == State::Wait) {  // another button beside it: neither
+      cancel();
+      fEat |= b;
+      return true;
+    }
+    fEat |= b;
+    if (e.button == 0) { if (*fCell) press(p, e.mods & kPrimary); return true; }
+    if (fState == State::Open && e.button == mine && !(*fCell && (*fCell)->board().L.still(p))) { press(p, e.mods & kPrimary); return true; }
+    close(-1, p);  // the right button, the picker's own once more in the middle, any other
+    return true;
+  }
+  if (fState == State::Closed) return false;
+  if (e.kind == PointerEvent::Leave) {
+    if (fState == State::Open && *fCell && fHand == Hand::None) { pointAt(-1); (*fCell)->pointRow(ListBox::kNone); (*fCell)->edgeRun(0); }
+    return true;
+  }
+  if (e.kind != PointerEvent::Move) return false;  // a release of a press from before
+  if (fState == State::Wait) {
+    if (SkPoint::Distance(p, fAt) <= kSteady) { fP = p; timeUp(); return true; }
+    // moved at once: it was a drag of the view. The press goes in where it was, and all that follows goes past the picker
+    fState = State::Closed;
+    fEat &= ~bit(fNow.on.button);
+    W.pointer(fDown);
+    return false;
+  }
+  move(p, fState == State::Held);
+  timeUp();
+  return true;
+}
+
+bool System::scroll(const ScrollEvent& e) {
+  if (fState == State::Closed || !alive()) return false;
+  if (*fCell && (*fCell)->wheel(e.dy)) { const SkPoint p{e.x / W.zoom(), e.y / W.zoom()}; if (const ListBox* b = (*fCell)->list()) (*fCell)->pointRow(b->at(p)); return true; }
+  if (fState == State::Open) { cancel(); return false; }
+  return true;
+}
+
+bool System::key(const KeyEvent& e) {
+  if (e.down) fAte = false;
+  if (Layer* l = *fCell; l && fState == State::Closed && e.down) drop();  // its last motion: the key is for what is under it
+  if (!e.down || e.repeat) {
+    if (fByKey && fState != State::Closed && fKey.is(e)) {
+      if (!e.down) { if (alive() && fState == State::Held) letGo(fP); else if (fState != State::Closed) fByKey = false; }
+      else fAte = true;
+      return true;
+    }
+    if (fSpent.is(e)) {
+      if (!e.down) fSpent = {}; else fAte = true;
+      return true;
+    }
+    // it went down in a menu or another program that is gone now: neither its picker nor its command
+    return fAte = e.down && forKey(e) >= 0 && !W.keysElsewhere();
+  }
+  if (fSpent.is(e)) fSpent = {};  // down again: its release never came
+  if (fState != State::Closed && alive()) {
+    if (e.key == Key::Escape) { close(-1, fP); return true; }
+    if (fState == State::Held && fByKey && fKey.is(e)) { cancel(); fSpent = {}; }  // the same: a fresh press
+    else if (fState == State::Open && keyOf(fNow.on) != Key::Unknown && forKey(e) == fIndex) {
+      close(-1, fP);
+      fSpent = {e.key, e.pos};
+      return fAte = true;
+    } else { cancel(); return false; }  // another key: it is for the app
+  }
+  const int i = forKey(e);
+  if (i < 0) return false;
+  if (partsLive && fApp.arrangement()->livePlay().on() && e.key >= Key::Num0 && e.key <= Key::Num9 && !e.mods) return false;  // 1 to 9 play the parts
+  SkPoint p = W.pointerPos();
+  const SkSize z = W.size();
+  if (p.x() < 0 || p.y() < 0 || p.x() > z.width() || p.y() > z.height()) p = {z.width() / 2, z.height() / 2};
+  if (!may(p, true, 0)) return false;
+  fMods = e.mods;
+  begin(i, p);
+  fByKey = true;
+  fKey = {e.key, e.pos};
+  fState = State::Held;
+  if (fNow.delay <= 0) draw(i); else fApp.host().callLater(fNow.delay);
+  return fAte = true;
+}
+
+// On a Mac the release of a letter may not arrive while Command is held, and never does when Command goes on to another program
+void System::mods(uint32_t m) {
+  const bool cmd = (m ^ fMods) & kCmd;
+  fMods = m;
+  if (cmd && fByKey && fState == State::Held) cancel();
+}
+
+}  // namespace fn::picker

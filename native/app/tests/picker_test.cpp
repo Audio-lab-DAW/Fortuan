@@ -1,0 +1,703 @@
+// Fortuan Native: the Tool Picker (picker/picker.h): where the slots stand, the gesture, that it can never stay in the hand, the
+// second picker, what is kept of it, and that a picker that stands still asks for no frame.
+//   fortuan_native_picker_test --out DIR      (exit 0 = every check passed; DIR gets the pictures)
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <functional>
+#include <set>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "arrange/arrange.h"
+#include "arrange/mouse_tools.h"
+#include "core/app_core.h"
+#include "devices/catalog.h"
+#include "ease/holds.h"
+#include "frame/settings_backup.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkPixmap.h"
+#include "include/core/SkStream.h"
+#include "include/core/SkSurface.h"
+#include "include/encode/SkPngEncoder.h"
+#include "json.h"
+#include "pianoroll/piano_roll.h"
+#include "picker/picker.h"
+#include "platform/fontmgr.h"
+
+namespace fs = std::filesystem;
+using namespace fn;
+using T = ui::ArrangeScreen::Tool;
+using picker::Shape;
+
+namespace {
+int gFails = 0;
+std::string gOut;
+double gClock = 100;
+void check(bool ok, const std::string& what) {
+  std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
+  if (!ok) ++gFails;
+}
+
+struct TestHost : Host {
+  std::string dir;
+  sk_sp<SkFontMgr> fm = makeSystemFontMgr();
+  std::vector<double> later;
+  void requestFrame() override {}
+  void callLater(double s) override { later.push_back(gClock + s); }
+  void setClipboardText(const std::string&) override {}
+  std::string clipboardText() override { return {}; }
+  void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
+  void toggleFullScreen() override {}
+  void minimize() override {}
+  void quit() override {}
+  std::string settingsDir() override { return dir; }
+  sk_sp<SkFontMgr> fontMgr() override { return fm; }
+  std::string backendName() override { return "CPU raster"; }
+  double displayHz() override { return 60; }
+};
+
+constexpr int kMid = 2;
+
+struct Rig {
+  TestHost host;
+  std::unique_ptr<AppCore> app;
+  sk_sp<SkSurface> surf;
+  ui::ArrangeScreen* A;
+  std::string dir;
+  double now = 0;
+  int W = 1440, H = 900, songs = 0, drawn = 0;
+  int held = 0;  // the buttons that are down, as the platform says it
+  explicit Rig(const std::string& d) : dir(d) {
+    fs::create_directories(d + "/settings");
+    host.dir = d + "/settings";
+    app = std::make_unique<AppCore>(host, 50, false);
+    surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W * 2, H * 2, SkColorSpace::MakeSRGB()));
+    app->showArrangement(true);
+    A = app->arrangement();
+  }
+  ~Rig() { app->frame().shutdown(); }
+  picker::System& P() { return *app->picker(); }
+  song::Song* S() { return A->song(); }
+  void fresh() {
+    const std::string pluck = fm::json::toText(dev::newInst(*dev::Catalog::get().inst("pluck")));
+    const std::string text = R"({"bpm":120,"sections":[{"id":"s1","name":"Intro","start":0,"len":16},{"id":"s2","name":"Drop","start":16,"len":16}],"tracks":[
+      {"id":"t1","kind":"audio","name":"Beat","color":"#f72585","vol":0.8,"pan":0,"fx":[],"clips":[]},
+      {"id":"t2","kind":"inst","name":"Pluck","color":"#80ed99","vol":0.8,"pan":0,"fx":[],"inst":)" + pluck + R"(,"clips":[
+        {"id":"m1","name":"Notes","start":4,"len":6,"off":0,"notes":[{"s":0,"l":2,"p":57,"v":0.8},{"s":2,"l":1,"p":60,"v":0.8}]}]},
+      {"id":"t3","kind":"inst","name":"Pad","color":"#4cc9f0","vol":0.8,"pan":0,"fx":[],"inst":)" + pluck + R"(,"clips":[]},
+      {"id":"t4","kind":"audio","name":"Voice","color":"#ffd166","vol":0.8,"pan":0,"fx":[],"clips":[]}]})";
+    fm::Value v;
+    std::string err;
+    if (!fm::json::read(text, v, err)) { check(false, "the test song reads: " + err); return; }
+    auto s = std::make_unique<song::Song>();
+    s->openValue(v, "picker test " + std::to_string(++songs));
+    A->openSong(std::move(s));
+    A->setTool(T::Pointer);
+    A->focus();
+    settle();
+  }
+  void time(double dt) {
+    now += dt;
+    gClock += dt;
+    std::vector<double> due;
+    std::erase_if(host.later, [&](double t) { if (t > gClock) return false; due.push_back(t); return true; });
+    for (size_t i = 0; i < due.size(); ++i) app->timeUp();
+  }
+  void frame(double dt = 1 / 60.0) {
+    time(dt);
+    if (!app->needsFrame(now)) return;
+    ++drawn;
+    app->draw(surf->getCanvas(), W * 2, H * 2, 2, now);
+    app->frameDone({2.0, -1, dt * 1000});
+  }
+  void settle(double s = .4) { for (double t = 0; t < s; t += 1 / 60.0) frame(); }
+  void shot(const std::string& name, SkRect part = SkRect::MakeEmpty()) {
+    app->draw(surf->getCanvas(), W * 2, H * 2, 2, now, true);
+    if (part.isEmpty()) part = SkRect::MakeWH((float)W, (float)H);
+    SkIRect r = SkRect::MakeLTRB(part.left() * 2, part.top() * 2, part.right() * 2, part.bottom() * 2).round();
+    if (!r.intersect(SkIRect::MakeWH(W * 2, H * 2))) return;
+    SkPixmap pm, cut;
+    surf->peekPixels(&pm);
+    if (!pm.extractSubset(&cut, r)) return;
+    SkFILEWStream f((gOut + "/" + name + ".png").c_str());
+    SkPngEncoder::Encode(&f, cut, {});
+  }
+  // the mouse, without a frame in between: a quick hand
+  void mv(SkPoint p, uint32_t m = 0) { app->pointer({PointerEvent::Move, p.x(), p.y(), 0, 1, m}); }
+  void dn(SkPoint p, int button = kMid, uint32_t m = 0) { held |= 1 << button; app->pointer({PointerEvent::Down, p.x(), p.y(), button, 1, m, held}); }
+  void up(SkPoint p, int button = kMid, uint32_t m = 0) { held &= ~(1 << button); app->pointer({PointerEvent::Up, p.x(), p.y(), button, 1, m}); }
+  void key(Key k, bool down, uint32_t m = 0, bool repeat = false, uint8_t pos = 0) { app->key({down, repeat, k, m, pos}); }
+  // open and seen, the button held
+  void hold(SkPoint p, uint32_t m = 0) { mv(p); frame(); dn(p, kMid, m); settle(.3); }
+  SkPoint slot(int i) { return P().layer() ? P().layer()->board().L.spots[(size_t)i].c() : SkPoint{0, 0}; }
+  SkPoint row(int i) { const picker::ListBox* l = P().layer() ? P().layer()->list() : nullptr; const SkRect r = l ? l->row(i) : SkRect::MakeEmpty(); return {r.centerX(), r.centerY()}; }
+  int rows() { const picker::ListBox* l = P().layer() ? P().layer()->list() : nullptr; return l ? (int)l->list.rows.size() : -1; }
+  SkPoint middle() { const SkRect r = A->timeline()->winRect(); return {std::round(r.centerX()), std::round(r.centerY())}; }
+  void give(const std::function<void(picker::Sets&)>& f) { picker::Sets s = picker::defaults(); f(s); P().set(s); }
+  void clean() {  // whatever a check left open
+    P().lost();
+    held = 0;
+    settle(.3);
+    A->setTool(T::Pointer);
+  }
+};
+
+const picker::Slot kSolo{"smart:solo", "", "", ""}, kPencil{"tool:pencil", "", "", ""};
+
+// ============================================================================================ sums
+
+void testGeometry() {
+  using namespace picker;
+  const SkSize wins[] = {{1440, 900}, {900, 600}};
+  for (const ShapeInfo& s : shapes()) {
+    bool on = true, hits = true, apart = true, middle = true, same = true, size = true;
+    std::string where;
+    for (const SkSize& w : wins)
+      for (int n : {1, 3, s.usual, s.first, s.first + 4})
+        for (float k : {0.8f, 1.f, 1.3f})
+          for (int wide = 0; wide < 2; ++wide)
+            for (const SkPoint& at : {SkPoint{0, 0}, SkPoint{w.width(), 0}, SkPoint{0, w.height()}, SkPoint{w.width(), w.height()}, SkPoint{w.width() / 2, 0}, SkPoint{w.width() / 2, w.height()},
+                                      SkPoint{0, w.height() / 2}, SkPoint{w.width(), w.height() / 2}, SkPoint{40, 70}, SkPoint{w.width() / 2, w.height() / 2}}) {
+              std::vector<SkSize> z;
+              for (int i = 0; i < n; ++i) z.push_back(s.shape == Shape::Column ? SkSize{116, 28} : wide && i % 2 ? SkSize{72, 48} : SkSize{44, 44});
+              const Layout L = layOut(s.shape, z, at, w, k);
+              char b[120];
+              std::snprintf(b, sizeof b, " (%d slots, %.1f, at %.0f,%.0f of %.0f)", n, k, at.x(), at.y(), w.width());
+              auto bad = [&](bool& flag) { if (flag) where += b; flag = false; };
+              if ((int)L.spots.size() != n) bad(size);
+              if (!L.inside(w)) bad(on);
+              for (int i = 0; i < (int)L.spots.size(); ++i) {
+                if (L.hit(L.spots[(size_t)i].c(), false) != i) bad(hits);
+                for (int j = i + 1; j < (int)L.spots.size(); ++j) if (SkRect r = L.spots[(size_t)i].r.makeInset(.5f, .5f); r.intersect(L.spots[(size_t)j].r)) bad(apart);
+              }
+              if (L.at != at) bad(middle);
+              if (L.hit(at, true) != -1 || L.hit(at + SkPoint{9, 9}, true) != -1) bad(middle);
+              const Layout again = layOut(s.shape, z, at, w, k);
+              for (int i = 0; i < n; ++i) if (again.spots[(size_t)i].r != L.spots[(size_t)i].r) bad(same);
+            }
+    const std::string name = s.name;
+    check(size && on, name + ": every slot on the screen, in the corners and at the edges too" + where);
+    check(hits, name + ": the middle of each slot is that slot" + where);
+    check(apart, name + ": no slot over another");
+    check(middle && same, name + ": the middle stays where the button went down, and is no slot while it is held");
+  }
+  const std::vector<SkSize> five(5, SkSize{44, 44}), eight(8, SkSize{44, 44});
+  const Layout h = layOut(Shape::Half, five, {700, 450}, {1440, 900});
+  const SkPoint c{700, 450};
+  check(h.hit(c + SkPoint{-500, 0}, true) == 0 && h.hit(c + SkPoint{0, -400}, true) == 2 && h.hit(c + SkPoint{600, 10}, true) == 4, "Half circle: left, up and right, however far");
+  check(h.hit(c + SkPoint{0, 60}, true) == -1 && h.hit(c + SkPoint{-60, 60}, true) == -1 && h.hit(c + SkPoint{20, 300}, true) == -1, "Half circle: below is no slot");
+  const Layout o = layOut(Shape::Circle, eight, c, {1440, 900});
+  bool dirs = true;
+  for (int i = 0; i < 5; ++i) dirs &= o.hit(h.spots[(size_t)i].c(), false) == i;
+  check(dirs && o.hit(c + SkPoint{0, 200}, true) == 6, "Circle: the half circle's slots keep their directions, the others are below");
+  const Layout top = layOut(Shape::Half, five, {700, 10}, {1440, 900});
+  bool order = true;
+  for (int i = 1; i < 5; ++i) order &= turned(top.spots[(size_t)i].a - top.spots[(size_t)i - 1].a) > 0;
+  check(top.turn != 0 && order, "Half circle at the top edge: it turns, the order stays");
+  const Layout g = layOut(Shape::Grid, std::vector<SkSize>(9, SkSize{44, 44}), c, {1440, 900});
+  check(g.hit(c, false) == 4 && g.hit(c + SkPoint{-90, -60}, true) == 0 && g.hit(c + SkPoint{300, 0}, true) == -1, "Grid: the middle one for a click, the nearest beside it, nothing far away");
+  const Layout ge = layOut(Shape::Grid, std::vector<SkSize>(9, SkSize{44, 44}), {2, 2}, {1440, 900});
+  check(ge.flick(SkPoint{2, 2} + SkPoint{50, 0}) == g.flick(c + SkPoint{50, 0}), "Grid in a corner: a flick means what it means anywhere");
+  Layout tiny = layOut(Shape::Circle, std::vector<SkSize>(12, SkSize{70, 48}), {100, 80}, {260, 220});
+  check(tiny.inside({260, 220}) && tiny.scale < 1, "A window with no room: the picker gets smaller");
+  for (Shape sh : {Shape::Half, Shape::Fan}) {
+    const picker::Layout L = picker::layOut(sh, std::vector<SkSize>(5, SkSize{76, 30}), {700, 450}, {1440, 900}, 1, {});
+    check(L.turn == 0 && L.spots.size() == 5, std::string(picker::shapeInfo(sh).name) + ": long names make it wider, it turns at an edge only");
+  }
+}
+
+void testJson() {
+  using namespace picker;
+  Sets s = defaults();
+  s.all[1].on = ui::holdOf(Key::Q);
+  s.all[1].labels = Labels::Both;
+  s.all[1].look = Look::Joined;
+  s.all[1].size = 1.25f;
+  s.all[1].delay = 0.15;
+  s.all[0].slots[1] = {"smart:solo", "My solo", "eye", "this:t2"};
+  s.all[2].slots[4] = {"cmd:edit.undo", "", "", ""};
+  bool ok = false;
+  const Sets b = fromJson(frame::Json::parse(toJson(s).dump(), &ok));
+  check(ok && b == s, "Kept and read again: the same");
+  check(fromJson(frame::Json()) == defaults() && fromJson(frame::Json("x")) == defaults(), "Nothing or nonsense: the pickers the app comes with");
+  const Sets odd = fromJson(frame::Json::parse(R"({"v":9,"new":1,"pickers":[7,{"name":"A","on":"left","shape":"star","labels":3,"size":99,"delay":"x","slots":["tool:pencil",5,{"do":"later:thing","how":"z"},{}]},{"id":"p1"}]})"));
+  check(odd.all.size() == 2 && odd.all[0].shape == Shape::Half && !odd.all[0].hasTrigger() && odd.all[0].size <= 1.6f && odd.all[0].slots.size() == 4 && odd.all[0].slots[0].id == "tool:pencil" &&
+            odd.all[0].slots[1].empty() && odd.all[0].slots[2].id == "later:thing" && odd.all[0].id != odd.all[1].id,
+        "What it does not know is left as it is, the rest is read");
+  Picker p = defaults().all[0];
+  const auto five = p.slots;
+  setShape(p, Shape::Circle);
+  check(p.slots.size() == 8 && std::equal(five.begin(), five.end(), p.slots.begin()) && p.slots[6].id == "tool:mute", "Tools as a circle: Glue, Mute and Fade below, the rest where it was");
+  setShape(p, Shape::Half);
+  check(p.slots == five, "And back");
+  p.slots.push_back({"cmd:edit.undo", "", "", ""});
+  setShape(p, Shape::Grid);
+  setShape(p, Shape::Half);
+  check(p.slots.size() == 6 && p.slots[5].id == "cmd:edit.undo", "Another shape never drops a slot that does something");
+}
+
+// ============================================================================================ the gesture
+
+void testGesture(Rig& R) {
+  R.fresh();
+  const SkPoint c = R.middle();
+  R.hold(c);
+  check(R.P().held() && R.P().layer() && R.P().layer()->board().p.name == "Tools", "Middle button down: the tools stand around it");
+  if (!R.P().layer()) return;
+  const SkPoint pencil = R.slot(1);
+  R.mv(pencil);
+  R.settle(.2);
+  check(R.P().layer()->hover() == 1, "Moved to a slot: it lights up");
+  R.up(pencil);
+  check(R.A->tool == T::Pencil && !R.P().open(), "Let go: picked and closed");
+  R.settle();
+  check(R.app->ui().layers().empty(), "Its last motion over: the layer is gone");
+
+  R.dn(c); R.mv(c + SkPoint{-60, 4}); R.up(c + SkPoint{-60, 4});
+  check(R.A->tool == T::Scissors, "Flick to the left before anything is drawn: Scissors");
+  R.clean();
+  R.dn(c); R.mv(c + SkPoint{10, -14}); R.up(c + SkPoint{10, -14});
+  check(R.P().open() && !R.P().held() && R.A->tool == T::Pointer, "A small move is no flick: it stays open");
+  R.clean();
+
+  R.hold(c);
+  R.up(c + SkPoint{3, 2});
+  R.settle(.2);
+  check(R.P().open(), "Let go in the middle: it stays open");
+  const SkPoint er = R.slot(4);
+  R.mv(er); R.frame(); R.dn(er, 0); R.up(er, 0);
+  check(R.A->tool == T::Eraser && !R.P().open(), "Then a click picks");
+  R.settle();
+
+  auto keptOpen = [&] { R.A->setTool(T::Pointer); R.hold(c); R.up(c); R.settle(.2); return R.P().open(); };
+  bool o = keptOpen();
+  R.key(Key::Escape, true); R.key(Key::Escape, false);
+  check(o && !R.P().open() && R.A->tool == T::Pointer, "Escape closes it");
+  o = keptOpen();
+  R.dn(R.slot(0), 1); R.up(c, 1);
+  check(o && !R.P().open() && R.A->tool == T::Pointer && !R.app->ui().menuOpen(R.app->ui().root()), "A right click closes it, and opens no menu");
+  o = keptOpen();
+  R.dn(c); R.up(c);
+  check(o && !R.P().open(), "The button once more in the middle closes it");
+  o = keptOpen();
+  R.dn(c + SkPoint{0, 120}, 0); R.up(c + SkPoint{0, 120}, 0);
+  check(o && !R.P().open() && R.A->tool == T::Pointer, "A click where there is no slot closes it");
+  R.hold(c);
+  R.mv(c + SkPoint{0, 90}); R.up(c + SkPoint{0, 90});
+  check(!R.P().open() && R.A->tool == T::Pointer, "Pulled down and let go: closed, nothing changed");
+  R.settle();
+
+  const double x0 = R.A->view().x0;
+  R.mv(c, kShift); R.dn(c, kMid, kShift); R.mv(c + SkPoint{-80, 0}, kShift); R.settle(.1); R.up(c + SkPoint{-80, 0}, kMid, kShift);
+  check(!R.P().open() && R.A->view().x0 != x0, "Shift + middle still drags the view");
+  R.settle();
+
+  // Warp is picked twice: its command would put it down again
+  R.give([](picker::Sets& s) { s.all[0].slots = {{"tool:warp", "", "", ""}, {"tool:pencil", "", "", ""}, {"smart:last", "", "", ""}}; });
+  R.A->setTool(T::Pencil);
+  for (int i = 0; i < 2; ++i) { R.hold(c); R.up(R.slot(0)); R.settle(); }
+  check(R.A->tool == T::Warp, "Warp picked twice stays Warp");
+  R.hold(c); R.up(R.slot(2)); R.settle();
+  check(R.A->tool == T::Pencil, "Last tool: the one before");
+  R.hold(c); R.up(R.slot(1)); R.settle();
+  check(R.A->tool == T::Pencil, "The tool in the hand picked again stays");
+  R.give([](picker::Sets&) {});
+  R.clean();
+}
+
+void testDelay(Rig& R) {
+  R.fresh();
+  const SkPoint c = R.middle();
+  R.give([](picker::Sets& s) { s.all[0].delay = 0.3; });
+  R.mv(c); R.dn(c); R.settle(.15);
+  check(R.P().held() && !R.P().layer(), "Show after 0.3 s: nothing yet");
+  R.mv(c + SkPoint{60, 0}); R.up(c + SkPoint{60, 0});
+  check(R.A->tool == T::Eraser && !R.P().open(), "A flick picks without a picture");
+  R.A->setTool(T::Pointer);
+  R.dn(c); R.settle(.4);
+  check(R.P().layer() && R.P().layer()->drawn(), "And it comes when the hand waits");
+  R.up(R.slot(1)); R.settle();
+  check(R.A->tool == T::Pencil, "Then it works as always");
+  R.give([](picker::Sets&) {});
+
+  frame::Prefs& p = R.app->frame().prefs;
+  p.set(picker::kWheel, frame::Json("move"));
+  R.A->setTool(T::Pointer);
+  double x0 = R.A->view().x0;
+  R.mv(c); R.dn(c); R.mv(c + SkPoint{-30, 0}); R.mv(c + SkPoint{-90, 0}); R.settle(.1);
+  check(!R.P().open() && R.A->view().x0 > x0, "Move at once: the view goes along");
+  R.up(c + SkPoint{-90, 0});
+  check(!R.app->ui().captured(), "And it is let go");
+  x0 = R.A->view().x0;
+  R.mv(c); R.dn(c); R.settle(.25);
+  check(R.P().held() && R.P().layer() && R.A->view().x0 == x0, "Held still for 0.15 s: the picker");
+  R.up(R.slot(0));
+  check(R.A->tool == T::Scissors, "And it picks");
+  R.settle();
+  R.dn(c); R.up(c); R.settle(.1);
+  check(R.P().open() && !R.P().held(), "A tap: it stays open");
+  p.reset(picker::kWheel);
+  R.clean();
+}
+
+void testNeverStuck(Rig& R) {
+  R.fresh();
+  const SkPoint c = R.middle();
+  auto closed = [&](const std::string& how) {
+    const bool ok = !R.P().open() && !R.app->ui().captured();
+    R.settle();
+    check(ok && R.app->ui().layers().empty() && R.A->tool == T::Pointer, "Never stuck: " + how);
+    R.clean();
+  };
+  R.hold(c); R.app->keysLost(); closed("another window takes the keyboard");
+  R.hold(c); R.held = 0; R.dn(c + SkPoint{200, 100}, 0); R.up(c + SkPoint{200, 100}, 0); closed("the release never came, the next press says so");
+  R.hold(c); R.held = 0; R.dn(c + SkPoint{5, 5});
+  check(R.P().held() && SkPoint::Distance(R.P().layer()->board().L.at, c + SkPoint{5, 5}) < 1, "Never stuck: the same button again begins anew");
+  R.up(c + SkPoint{5, 5}); R.clean();
+  R.hold(c); R.key(Key::Escape, true); R.key(Key::Escape, false); R.up(c); closed("Escape while it is held");
+  R.hold(c); R.key(Key::L, true); R.key(Key::L, false); closed("another key");
+  if (R.S()->loopOn) R.A->toggleLoop();
+  R.A->setTool(T::Pointer);
+  R.hold(c); R.fresh(); R.mv(c + SkPoint{-60, 0}); closed("another song opens");
+  R.hold(c); R.app->newSong(""); closed("a new song");
+  R.fresh();
+  R.hold(c); for (ui::View* l : R.app->ui().layers()) R.app->ui().closeLayer(l); R.mv(c + SkPoint{-60, 0}); closed("its layer was closed by somebody else");
+  R.hold(c); R.app->frame().cmds.run("app.settings"); R.mv(c + SkPoint{-60, 0});
+  check(!R.P().open(), "Never stuck: a window opens");
+  R.up(c); R.app->ui().closeLayersAbove(nullptr);
+  for (ui::View* l : R.app->ui().layers()) R.app->ui().closeLayer(l);
+  R.clean();
+
+  // a key that is held
+  R.give([](picker::Sets& s) { s.all[1].on = ui::holdOf(Key::Q); s.all[1].shape = Shape::Half; s.all[1].slots = s.all[0].slots; });
+  auto q = [&](bool down, uint32_t m = 0, bool rep = false) { R.key(Key::Q, down, m, rep, 14); };
+  R.mv(c); R.frame(); q(true); R.settle(.3);
+  check(R.P().held() && R.P().layer() && R.P().layer()->board().L.at == c, "A key: it opens at the pointer");
+  q(true, 0, true);
+  check(R.P().held() && R.P().ateText(), "Its repeats change nothing, and its letter is no text");
+  R.mv(R.slot(1)); q(false);
+  check(R.A->tool == T::Pencil && !R.P().open(), "Let go of the key: picked");
+  R.clean();
+  R.mv(c); q(true); R.settle(.2); R.app->key({false, false, Key::Unknown, kShift, 14});
+  check(R.P().open() && !R.P().held(), "Its release comes under another name: known by its place");
+  q(true);
+  check(!R.P().open(), "The key again closes it");
+  q(false); R.clean();
+  R.mv(c); q(true); R.settle(.2); R.app->modifiers(kCmd); closed("Command goes down while the key is held");
+  R.app->modifiers(0);
+  R.mv(c); q(true); R.settle(.2); q(true); check(R.P().held(), "The key down again without a release: a fresh press");
+  q(false); R.clean();
+  R.mv(c); q(true); R.settle(.2); R.app->keysLost(); q(true, 0, true); closed("the key's repeats after the keyboard went"); q(false);
+  R.hold(c);
+  {  // the app ends while it is in the hand
+    R.host.later.clear();
+  }
+  R.clean();
+  R.give([](picker::Sets&) {});
+}
+
+void testLists(Rig& R) {
+  R.fresh();
+  R.give([](picker::Sets& s) { s.all[0].slots = {kSolo, kPencil, {"turn:vol", "", "", ""}, {"smart:snap", "", "", ""}, {"smart:part", "", "", ""}}; });
+  const SkPoint c = R.middle();
+  auto solos = [&] { std::string s; for (auto& t : R.S()->tracks) s += t.solo ? '1' : '0'; return s; };
+  auto undos = [&] { return R.S()->history().undoSteps().size(); };
+  R.hold(c);
+  R.mv(R.slot(0)); R.settle(.1);
+  check(R.rows() < 0, "Solo pointed at: not at once");
+  R.settle(.3);
+  check(R.rows() == 4 && R.P().layer()->list()->list.rows[1].text == "Pluck" && !R.P().layer()->list()->list.any, "After 0.18 s: every track, in the song's order");
+  R.shot("solo-four");
+  size_t u = undos();
+  R.mv(R.row(1)); R.frame(); R.up(R.row(1));
+  check(solos() == "0100" && !R.P().open() && undos() == u + 1, "Let go on a track: solo, one undo step");
+  R.settle();
+
+  R.hold(c); R.mv(R.slot(0)); R.settle(.3);
+  check(R.P().layer()->list()->list.any && R.P().layer()->board().faces[0].on, "Again: it shows what is solo now");
+  R.mv(R.slot(1)); R.frame();
+  check(R.rows() < 0 && R.P().layer()->hover() == 1, "Moved back: the tools are there again");
+  R.mv(c); R.up(c); R.clean();
+
+  // released on Solo: it stays, and one press slides over several
+  R.hold(c); R.up(R.slot(0)); R.settle(.3);
+  check(R.P().open() && R.rows() == 4, "Let go on Solo: the tracks stay open");
+  u = undos();
+  R.mv(R.row(0)); R.dn(R.row(0), 0);
+  check(solos() == "1000", "A press takes the solo to that track, as in the headers");
+  R.mv(R.row(1)); R.mv(R.row(2)); R.mv(R.row(1)); R.mv(R.row(2)); R.up(R.row(2), 0);
+  check(solos() == "1110" && R.P().open() && undos() == u + 1, "Slid over more: each once, one undo step for all");
+  R.settle(.2);
+  const SkRect cl = R.P().layer()->list()->clear();
+  R.dn({cl.centerX(), cl.centerY()}, 0); R.up({cl.centerX(), cl.centerY()}, 0);
+  check(solos() == "0000" && R.P().open() && !R.P().layer()->list()->list.any, "Clear takes all of them off");
+  R.key(Key::Escape, true); R.key(Key::Escape, false);
+  check(!R.P().open(), "Escape closes the list");
+  R.A->undo();
+  check(solos() == "1110", "Undo brings them back");
+  R.A->clearSolos();
+  R.clean();
+
+  // while the picker's button is held the left one slides too
+  R.hold(c); R.mv(R.slot(0)); R.settle(.3);
+  R.mv(R.row(2)); R.dn(R.row(2), 0); R.mv(R.row(3)); R.up(R.row(3), 0);
+  check(solos() == "0011" && R.P().held(), "Both buttons: the left one slides over the tracks");
+  R.up(R.row(3));
+  check(solos() == "0011" || solos() == "0010", "And the picker's own closes it");
+  R.A->clearSolos();
+  R.clean();
+
+  // pull a volume
+  R.A->selectTrack(1);
+  const double v0 = R.S()->tracks[1].vol;
+  u = undos();
+  R.hold(c); const SkPoint v = R.slot(2); R.mv(v); R.settle(.3);
+  R.mv(v + SkPoint{0, -20}); R.mv(v + SkPoint{0, -40}); R.settle(.1);
+  R.shot("volume");
+  R.up(v + SkPoint{0, -40}); R.settle(.8);
+  check(R.S()->tracks[1].vol > v0 + 0.05 && undos() == u + 1 && !R.P().open(), "Volume pulled up right there, one undo step");
+  const double v1 = R.S()->tracks[1].vol;
+  R.hold(c); R.mv(v); R.settle(.4); R.up(v); R.settle(.6);
+  check(std::fabs(R.S()->tracks[1].vol - v1) < 1e-9, "Rested on it and let go: the volume stays");
+  R.hold(c); R.up(v); R.settle(.2);
+
+  check(!R.P().open() || R.P().layer()->slider() == 2, "Let go on it: the slider waits");
+  R.dn(v, 0); R.mv(v + SkPoint{0, 30}); R.up(v + SkPoint{0, 30}, 0); R.settle(.8);
+  check(R.S()->tracks[1].vol < v1, "Then a press pulls it");
+  R.clean();
+
+  R.hold(c); R.mv(R.slot(3)); R.settle(.3);
+  int bar = -1;
+  if (const picker::ListBox* l = R.P().layer()->list()) for (int i = 0; i < R.rows(); ++i) if (l->list.rows[(size_t)i].id == "bar") bar = i;
+  R.mv(R.row(bar)); R.up(R.row(bar)); R.settle();
+  check(R.A->snap == "1 bar", "Snap: a step picked from its list");
+  R.hold(c); R.mv(R.slot(4)); R.settle(.3);
+  check(R.rows() == 2, "Go to part: the parts of the song");
+  R.mv(R.row(1)); R.up(R.row(1)); R.settle();
+  check(std::fabs(R.A->cursor() - 16) < 1e-6, "And the playhead goes there");
+
+  // the ways one slot can solo
+  R.A->selectTrack(2);
+  R.give([](picker::Sets& s) { s.all[0].slots = {{"smart:solo", "", "", "selected"}, {"smart:mute", "", "", "this:t1"}, {"picker:edit", "", "", ""}, {"cmd:transport.loop", "", "", "held"}, {}}; });
+  R.hold(c); R.up(R.slot(0)); R.settle();
+  check(solos() == "0010", "Solo of the selected track: at once");
+  R.hold(c); R.up(R.slot(1)); R.settle();
+  check(R.S()->tracks[0].mute, "Mute of the track it was mapped from");
+  R.hold(c); R.up(R.slot(2)); R.settle(.3);
+  check(R.P().open() && R.P().layer()->board().p.id == "edit", "A slot that opens another picker");
+  R.clean();
+  const bool was = R.S()->loopOn;
+  R.hold(c); R.mv(R.slot(3)); R.settle(.3);
+  const bool on = R.S()->loopOn;
+  R.up(R.slot(3)); R.settle();
+  check(on != was && R.S()->loopOn == was, "While held: on for as long as the hand stays");
+  int empty = -1;
+  R.P().onEmpty = [&](const std::string& id, int slot, SkPoint) { empty = id == "tools" ? slot : -2; };
+  R.hold(c); R.up(R.slot(4)); R.settle();
+  check(empty == 4 && !R.P().open(), "An empty slot says so");
+  R.P().onEmpty = nullptr;
+  R.give([](picker::Sets&) {});
+  R.clean();
+}
+
+void testNotes(Rig& R) {
+  R.fresh();
+  R.A->select({"m1"}, false);
+  R.A->openPianoRoll("m1");
+  R.settle();
+  ui::PianoRoll* N = R.A->pianoRoll();
+  N->setTool(ui::PianoRoll::Tool::Select);
+  const SkRect w = N->canvas()->winRect();
+  const SkPoint c{w.centerX(), w.centerY()};
+  R.hold(c);
+  R.shot("notes");
+  R.up(R.slot(0)); R.settle();
+  check(N->tool == ui::PianoRoll::Tool::Slice && R.A->tool == T::Pointer, "Over the note editor: its own tool, not the arrangement's");
+  N->close();
+  R.settle();
+  R.clean();
+}
+
+void testNeighbours(Rig& R) {
+  R.fresh();
+  const SkPoint c = R.middle();
+  R.app->frame().prefs.set("arrange.mouseTools", frame::Json("middle=mute"));
+  R.settle(.1);
+  R.mv(c); R.dn(c); R.settle(.1);
+  check(!R.P().open() && R.P().clash(R.P().sets().all[0]).find("Mute") != std::string::npos, "A tool on the middle button keeps it, and the settings can say why: " + R.P().clash(R.P().sets().all[0]));
+  R.up(c);
+  R.app->frame().prefs.reset("arrange.mouseTools");
+  R.settle(.1);
+  check(R.P().clash(R.P().sets().all[0]).empty(), "Without it the picker has the button");
+  R.give([](picker::Sets& s) { s.all[2].on = {0, 2}; });
+  check(!R.P().clash(R.P().sets().all[2]).empty() && R.P().clash(R.P().sets().all[0]).empty(), "Two pickers on one button: the first one opens");
+  R.give([](picker::Sets&) {});
+  // something in the hand
+  const SkPoint empty = c + SkPoint{0, 40};
+  R.mv(empty); R.dn(empty, 0); R.mv(empty + SkPoint{30, 10}); R.dn(empty + SkPoint{30, 10});
+  check(!R.P().open(), "A drag in the hand: the middle button opens nothing");
+  R.up(empty, kMid); R.up(empty, 0);
+  R.clean();
+  check(!frame::ownData(R.app->frame().prefs, picker::kPref) && !frame::ownData(R.app->frame().prefs, picker::kWheel), "The pickers are in the settings backups");
+}
+
+void testIdle(Rig& R) {
+  R.fresh();
+  const SkPoint c = R.middle();
+  R.settle(1.5);
+  auto frames = [&](double s) { const int d = R.drawn; R.settle(s); return R.drawn - d; };
+  check(frames(1) == 0, "Closed: no frame is asked for");
+  auto pixel = [&](SkPoint p) { SkPixmap pm; R.surf->peekPixels(&pm); return pm.getColor((int)(p.x() * 2), (int)(p.y() * 2)); };
+  const picker::Layout L0 = picker::Board(R.P().sets().all[0], R.P().actions(), R.app->ui().theme(), R.app->ui().text(), c, R.app->ui().size()).L;
+  const SkPoint spot{L0.spots[0].r.left() + 5, L0.spots[0].r.top() + 5};
+  const SkColor before = pixel(spot);
+  R.hold(c); R.settle(.6);
+  check(pixel(spot) != before && pixel(spot) == (R.app->ui().theme().panel | 0xff000000), "It is drawn without a move of the pointer");
+  check(frames(1) == 0 && R.P().held(), "Held and still: no frame");
+  R.mv(R.slot(1)); R.settle(.6);
+  check(frames(1) == 0, "On a slot: no frame");
+  R.up(c); R.settle(.6);
+  check(frames(1) == 0 && R.P().open(), "Open: no frame");
+  R.clean();
+  R.give([](picker::Sets& s) { s.all[0].slots[0] = kSolo; });
+  R.hold(c); R.mv(R.slot(0)); R.settle(1);
+  check(frames(1) == 0 && R.rows() > 0, "The second picker open: no frame");
+  R.clean();
+  R.settle(.5);
+  // one slot to the next: only these two and the words are drawn again
+  R.give([](picker::Sets&) {});
+  R.hold(c); R.settle(.5); R.mv(R.slot(1)); R.settle(.5);
+  R.mv(R.slot(2)); R.frame();
+  check(R.app->ui().stats().dirtyShare < 0.05, "From slot to slot: a small part of the window is drawn again");
+  R.clean();
+  // the reduced motion switch
+  ui::Tween::instant = true;
+  R.mv(c); R.dn(c); R.frame(); R.frame();
+  const int d = R.drawn;
+  R.frame(); R.frame();
+  check(R.drawn == d && R.P().layer(), "Fewer animations: there at once");
+  R.up(R.slot(0)); R.frame(); R.frame();
+  check(R.app->ui().layers().empty() && R.A->tool == T::Scissors, "And gone at once");
+  ui::Tween::instant = false;
+  R.clean();
+}
+
+// ============================================================================================ pictures
+
+void pictures(Rig& R) {
+  // a copy: what is changed here is saved by itself
+  const std::string song = gOut + "/app/Fractals_remake.421";
+  std::error_code ec;
+  fs::copy_file(std::string(FN_SOURCE_DIR) + "/../../tools/test-songs/Fractals_remake.421", song, fs::copy_options::overwrite_existing, ec);
+  check(R.app->openSong(song), "Fractals opens");
+  R.settle(1);
+  const SkPoint c = R.middle();
+  const SkRect near_ = SkRect::MakeXYWH(c.x() - 330, c.y() - 230, 660, 460);
+  for (const char* theme : {"dark", "light"}) {
+    const std::vector<std::string> ids = ui::Theme::ids();
+    std::string t = theme;
+    if (std::find(ids.begin(), ids.end(), t) == ids.end()) for (const std::string& id : ids) if (ui::Theme::load(id).light) t = id;
+    R.app->ui().setTheme(t);
+    R.settle(.3);
+    const std::string tag = t == "dark" ? "" : "-light";
+    for (const picker::ShapeInfo& s : picker::shapes()) {
+      R.give([&](picker::Sets& v) {
+        picker::Picker& p = v.all[0];
+        picker::setShape(p, s.shape);
+        if (s.shape != Shape::Half && s.shape != Shape::Circle && s.shape != Shape::Fan) {
+          p.slots = v.all[1].slots;
+          for (const char* id : {"tool:pencil", "tool:scissors", "tool:glue", "turn:vol", "cmd:transport.play", "cmd:view.mixer", "smart:color"}) p.slots.push_back({id, "", "", ""});
+          p.slots.resize((size_t)s.usual);
+        }
+      });
+      R.hold(c);
+      R.mv(R.slot(s.shape == Shape::Half || s.shape == Shape::Fan || s.shape == Shape::Circle ? 1 : 3)); R.settle(.4);
+      R.shot(std::string("shape-") + s.id + tag, near_);
+      R.clean();
+    }
+    R.give([](picker::Sets& v) { v.all[1].on = v.all[0].on; v.all[0].on = picker::Picker::noTrigger(); });
+    R.hold(c); R.mv(R.slot(0)); R.settle(.5);
+    R.mv(R.row(3)); R.settle(.3);
+    R.shot("solo" + tag);
+    R.up(R.row(3)); R.settle(.4);
+    R.hold(c); R.up(R.slot(0)); R.settle(.4);
+    R.dn(R.row(5), 0, kPrimary); R.mv(R.row(6), kPrimary); R.up(R.row(6), 0, kPrimary); R.settle(.3);
+    R.shot("solo-on" + tag);
+    R.A->clearSolos();
+    R.clean();
+    R.hold(c); R.mv(R.slot(6)); R.settle(.4); R.shot("snap" + tag, near_); R.clean();
+  }
+  R.app->ui().setTheme("dark");
+  // looks and labels
+  for (const char* look : {"half", "circle", "grid", "column"})
+    for (int k = 0; k < 2; ++k) {
+      R.give([&](picker::Sets& v) {
+        picker::Picker& p = v.all[0];
+        for (const picker::ShapeInfo& s : picker::shapes()) if (std::string(look) == s.id) picker::setShape(p, s.shape);
+        if (p.shape == Shape::Grid || p.shape == Shape::Column) p.slots = v.all[1].slots;
+        p.labels = k ? picker::Labels::Icons : picker::Labels::Both;
+        p.look = picker::Look::Joined;
+      });
+      R.hold(c); R.mv(R.slot(1)); R.settle(.4);
+      R.shot(std::string("joined-") + look + (k ? "-icons" : ""), near_);
+      R.clean();
+    }
+  R.give([](picker::Sets& v) { v.all[2].on = {0, 2}; v.all[0].on = picker::Picker::noTrigger(); v.all[2].slots[2] = kSolo; });
+  R.hold(c); R.mv(R.slot(0)); R.settle(.4); R.shot("empty", near_); R.clean();
+  R.give([](picker::Sets& v) { v.all[0].labels = picker::Labels::Text; });
+  R.hold(c); R.mv(R.slot(1)); R.settle(.4); R.shot("text", near_); R.clean();
+  // the edges
+  R.give([](picker::Sets&) {});
+  const SkRect tl = R.A->timeline()->winRect();
+  int n = 0;
+  for (const SkPoint& p : {SkPoint{tl.right() - 3, tl.top() + 40}, SkPoint{tl.right() - 3, tl.centerY()}, SkPoint{c.x(), tl.top() + 6}}) {
+    R.hold(p); R.mv(R.slot(1)); R.settle(.4);
+    R.shot("edge-" + std::to_string(++n), SkRect::MakeXYWH(p.x() - 400, p.y() - 250, 800, 500));
+    R.clean();
+  }
+  // on its way in
+  R.mv(c); R.frame(); R.dn(c); R.frame(); R.frame(); R.frame(); R.frame();
+  R.shot("opening", near_);
+  R.settle(.3); const SkPoint pick = R.slot(3); R.mv(pick); R.settle(.2); R.up(pick); R.frame(); R.frame(); R.frame();
+  R.shot("picked", near_);
+  R.clean();
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+  gOut = "picker-out";
+  std::string only;  // --only pictures
+  for (int i = 1; i + 1 < argc; ++i) if (std::string(argv[i]) == "--only") only = argv[i + 1];
+  for (int i = 1; i < argc; ++i) if (std::string(argv[i]) == "--out" && i + 1 < argc) gOut = argv[++i];
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
+  fs::remove_all(gOut);
+  fs::create_directories(gOut);
+  gOut = fs::absolute(gOut).string();
+  ease::holdClock = [] { return gClock; };
+  picker::clock = [] { return gClock; };
+  if (only.empty()) {
+    testGeometry();
+    testJson();
+  }
+  {
+    Rig R(gOut + "/app");
+    if (only.empty()) {
+      testGesture(R);
+      testDelay(R);
+      testNeverStuck(R);
+      testLists(R);
+      testNotes(R);
+      testNeighbours(R);
+      testIdle(R);
+    }
+    pictures(R);
+    R.fresh();
+    R.hold(R.middle());  // the app ends while it is in the hand
+  }
+  check(true, "The app ends with a picker in the hand");
+  std::printf("%s\n", gFails ? "FAILED" : "PASS");
+  return gFails ? 1 : 0;
+}

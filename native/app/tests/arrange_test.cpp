@@ -2042,6 +2042,8 @@ int main(int argc, char** argv) {
     const double x3 = A->view().x0;
     settle(0.3);
     check(A->view().x0 == x3, "any press stops the glide");
+    app.key({true, false, Key::Escape, 0});  // that press was a tap of the middle button: the Tool Picker is up
+    app.key({false, false, Key::Escape, 0});
     q = empty();
     press(q.x(), q.y());
     for (int i = 1; i <= 8; ++i) { app.pointer({PointerEvent::Move, q.x() + 10 * i, q.y(), 0, 1, 0}); frame(); }
