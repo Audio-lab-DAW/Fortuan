@@ -864,6 +864,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
     m.sub("Groove", Menu{grooveMenu(ap, id, sel)}).tip = kGrooveTip;
     m.add("Make tempo follow this clip…", [ap, id] { timing::openFollow(*ap, id); }, "Finds the beats of a free recording and moves the song's bars onto them", "=clip.tempoFollow");
     m.add("Line up with lead…", [ap, id] { timing::openLineUp(*ap, id); }, "Moves this clip's words onto the lead's; the lead stays as it is", "=clip.lineUp");
+    m.add("Double vocal…", [ap, id] { timing::openDouble(*ap, id); }, "Two doubles from this take, or its other takes lined up", "=clip.vocalDouble");
     m.sep();
     m.add("Split into stems…", [ap, id] {
       const song::Clip* c = clipOf(songOf(*ap), id);
