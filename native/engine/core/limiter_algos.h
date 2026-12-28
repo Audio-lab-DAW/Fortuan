@@ -6,8 +6,6 @@
 //           Copyright (C) 2010-2018 Fons Adriaensen, (C) 2021 Robin Gareus. GPL-3.0-or-later. https://github.com/x42/dpl.lv2
 //   adclip  Airwindows ADClip8 (one stage, "Normal"; its dither is left out), with ClipOnly2 inside
 //           Copyright (c) airwindows (Chris Johnson). MIT. https://github.com/airwindows/airwindows
-//   smith   the Limiter of Signalsmith Basics: include/signalsmith-basics/limiter.h
-//           Copyright 2022+ Signalsmith Audio Ltd. / Geraint Luff. MIT. https://github.com/Signalsmith-Audio/basics
 //   calf    Calf Studio Gear's lookahead limiter with ASC: src/audio_fx.cpp (lookahead_limiter)
 //           Copyright (C) 2001-2010 Krzysztof Foltman, Markus Schmidt, Thor Harald Johansen and others. LGPL-2.0-or-later.
 //           https://github.com/calf-studio-gear/calf
@@ -22,6 +20,7 @@ namespace mlim {
 
 struct Algo {
     int delay = 0, stage = 0;   // stage: where its work is shown, 0 Level, 1 Tips, 2 Peaks
+    double aim = .9995;         // how far under the ceiling the Ceiling behind it reads: lower where flat tops stand higher than they are read
     double least = 1;           // the lowest gain since it was last asked
     virtual ~Algo() = default;
     virtual void clear() = 0;
@@ -78,7 +77,7 @@ struct Zita : Algo {
 // and the one that leaves it are bent towards it (ClipOnly2). Left and right each on their own
 struct AdClip : Algo {
     double lastS[2] = {}, dry[2] = {}; bool wasPos[2] = {}, wasNeg[2] = {};   // one frame late at every rate, as the original is
-    explicit AdClip(double) { delay = 1; stage = 1; }
+    explicit AdClip(double) { delay = 1; stage = 1; aim = .982; }
     void clear() override { for (int c = 0; c < 2; c++) { lastS[c] = dry[c] = 0; wasPos[c] = wasNeg[c] = false; } least = 1; }
     void run(const Set&, const float* const x[2], const float* ceil, float* const y[2], int n) override {
         const double R = 1.618033988749894, H = 0.618033988749894, S = 0.381966011250105;
@@ -94,30 +93,6 @@ struct AdClip : Algo {
             std::swap(v, last);
             const double o = v * H * C; y[c][i] = (float)o;
             if (was * least > C) least = C / was;   // what it takes off the top
-        }
-    }
-};
-
-// ---- smith: the gain is held over the attack, let go on one curve and smoothed by two averages, on the squared gain
-struct Smith : Algo {
-    double sr; int att; SlideMin hold[2]; Box s1[2], s2[2]; Wait dl[2]; Up up[2]; const Kern* pk; double rel[2] = {1, 1};
-    explicit Smith(double rate) : sr(rate), pk(&peakKern()) { att = (int)std::ceil(5e-3 * sr); delay = att + 12; stage = 0; clear(); }
-    void clear() override {
-        const int split = (int)std::lround(att * 0.5822419);
-        for (int c = 0; c < 2; c++) { hold[c].init(att + (int)std::ceil(5e-3 * sr)); s1[c].init(split + 1, 1); s2[c].init(att - split + 1, 1); dl[c].init(att + 12); up[c] = Up(); rel[c] = 1; }
-        least = 1;
-    }
-    void run(const Set& s, const float* const x[2], const float* ceil, float* const y[2], int n) override {
-        const double ln2 = 0.69314718056, slew = ln2 / (.030 * s.rel * sr * 2 + ln2), link = std::max(0., std::min(1., s.linkHits));   // Release: 30 ms on top of attack and hold
-        for (int i = 0; i < n; i++) {
-            const double C = ceil[i]; double g[2], lo = 1;
-            for (int c = 0; c < 2; c++) { up[c].push(x[c][i], s.tp ? (float)(C * .5) : 1e9f); g[c] = C / std::max(C, (double)up[c].peak(*pk)); lo = std::min(lo, g[c]); }
-            for (int c = 0; c < 2; c++) {
-                double q = g[c] + (lo - g[c]) * link; q *= q;
-                q = hold[c].push((float)q); rel[c] += (q - rel[c]) * slew; rel[c] = std::min(q, rel[c]);
-                q = std::sqrt(std::max(0., s1[c].push(s2[c].push(rel[c]))));
-                const float d = dl[c].push(x[c][i]); y[c][i] = (float)(d * q); if (q < least) least = q;
-            }
         }
     }
 };
@@ -182,12 +157,12 @@ struct Calf : Algo {
     }
 };
 
-constexpr int kAlgos = 4;
-inline const char* algoId(int k) { static const char* const id[kAlgos] = {"zita", "adclip", "smith", "calf"}; return id[k]; }
+constexpr int kAlgos = 3;
+inline const char* algoId(int k) { static const char* const id[kAlgos] = {"zita", "adclip", "calf"}; return id[k]; }
 // which one a name means; -1: ours
 inline int algoOf(const char* name) { for (int k = 0; k < kAlgos; k++) if (!std::strcmp(name, algoId(k))) return k; return -1; }
 inline std::unique_ptr<Algo> makeAlgo(int k, double sr) {
-    switch (k) { case 0: return std::make_unique<Zita>(sr); case 1: return std::make_unique<AdClip>(sr); case 2: return std::make_unique<Smith>(sr); default: return std::make_unique<Calf>(sr); }
+    switch (k) { case 0: return std::make_unique<Zita>(sr); case 1: return std::make_unique<AdClip>(sr); default: return std::make_unique<Calf>(sr); }
 }
 
 }  // namespace mlim

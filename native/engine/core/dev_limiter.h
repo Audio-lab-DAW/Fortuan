@@ -45,8 +45,8 @@ struct MasterLim : Processor {
             const float* x[2] = {a.data(), b.data()}; float* y[2] = {oL + at, oR + at};
             if (alg < 0) core.run(s, x, c.data(), y, m);
             else {
-                float* t[2] = {d.data(), e.data()}; other[alg]->run(s, x, c.data(), t, m);
-                for (int i = 0; i < m; i++) { const double z[2] = {d[(size_t)i], e[(size_t)i]}; fin.step(c[(size_t)i], s.tp, z, &y[0][i], &y[1][i]); }
+                float* t[2] = {d.data(), e.data()}; other[alg]->run(s, x, c.data(), t, m); const double aim = other[alg]->aim;
+                for (int i = 0; i < m; i++) { const double z[2] = {d[(size_t)i], e[(size_t)i]}; fin.step(c[(size_t)i], s.tp, z, &y[0][i], &y[1][i], s.tp ? aim : .9995); }
             }
             for (int i = 0; i < m; i++) out = std::max(out, std::max(std::fabs(oL[at + i]), std::fabs(oR[at + i])));
         }

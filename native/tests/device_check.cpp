@@ -213,7 +213,7 @@ static void limiter() {
         return m;
     };
     const char* const kinds[] = {"", ",\"live\":true", ",\"lvl\":false", ",\"tips\":false", ",\"pks\":false", ",\"lvl\":false,\"tips\":false,\"pks\":false", ",\"sty\":0", ",\"sty\":2", ",\"tp\":false", ",\"sub\":true",
-        ",\"alg\":\"own\"", ",\"alg\":\"zita\"", ",\"alg\":\"adclip\"", ",\"alg\":\"smith\"", ",\"alg\":\"calf\"", ",\"alg\":\"zita\",\"tp\":false", ",\"alg\":\"adclip\",\"tp\":false"};
+        ",\"alg\":\"own\"", ",\"alg\":\"zita\"", ",\"alg\":\"adclip\"", ",\"alg\":\"calf\"", ",\"alg\":\"zita\",\"tp\":false", ",\"alg\":\"adclip\",\"tp\":false"};
     for (const char* kind : kinds) for (double sr : {44100., 48000., 96000.}) {
         const std::string name = std::string("Master Limiter {") + (kind + (*kind ? 1 : 0)) + "} at " + std::to_string((int)sr) + ": ", p = std::string("{\"ceil\":-1") + kind;
         const bool tp = !std::strstr(kind, "\"tp\":false"), sub = std::strstr(kind, "sub") != nullptr;
@@ -238,14 +238,18 @@ static void limiter() {
         for (size_t i = (size_t)(.5 * SR); i < (size_t)(1.5 * SR); i++) v = std::max(v, (double)std::fabs(soft.l[i + (size_t)late] - in.l[i])); check(std::string("Master Limiter") + (live[0] == 't' ? ", live" : "") + ": under the ceiling nothing changes (dB)", dB(v) < -120, dB(v));
     }
     // what bass becomes: how much of the third overtone a pushed 50 Hz tone gets
-    const Sound low = run("mlim", ma + ",\"gain\":8,\"sty\":0}", sine(50, .9)); const double dirt = tone(low.l, 150, 1, 1.9) - tone(low.l, 50, 1, 1.9); check("Master Limiter: a pushed bass tone stays clean (dB)", dirt < -60, dirt);
+    const Sound low = run("mlim", ma + ",\"gain\":8,\"sty\":0}", sine(50, .9)); const double dirt = tone(low.l, 150, 1, 1.9) - tone(low.l, 50, 1, 1.9); check("Master Limiter: a pushed bass tone stays clean (dB)", dirt < -90, dirt);
+    // a steady tone stays one: what stands beside a pushed 997 Hz tone (the gain trembling with the waves), Clean
+    const Sound mid = run("mlim", ma + ",\"gain\":6,\"sty\":0}", sine(997, .9)); const double beside = std::max(tone(mid.l, 853, 1, 1.9), tone(mid.l, 1141, 1, 1.9)) - tone(mid.l, 997, 1, 1.9); check("Master Limiter: a pushed steady tone stays a steady tone, Clean (dB beside it)", beside < -95, beside);
+    // a high tone on a low wave: the low wave is not heard in the high tone (7 kHz on 60 Hz, what stands 120 Hz beside it), Clean
+    const Sound two = run("mlim", ma + ",\"gain\":6,\"sty\":0}", make(2, [&](double t) { return .8 * std::sin(P * 60 * t) + .2 * std::sin(P * 7000 * t); })); const double rough = std::max(tone(two.l, 6880, 1, 1.9), tone(two.l, 7120, 1, 1.9)) - tone(two.l, 7000, 1, 1.9); check("Master Limiter: bass is not heard in a high tone, Clean (dB beside it)", rough < -55, rough);
     // a switch while it plays: no click
     const Sound still = sine(110, .3); const std::string from = ma + ",\"gain\":2}";
     for (const char* to : {"{\"live\":true}", "{\"sub\":true}", "{\"sty\":2,\"gain\":4}", "{\"ease\":-6}", "{\"tp\":false}", "{\"lvl\":false}", "{\"tips\":false}", "{\"pks\":false}", "{\"lvl\":false,\"tips\":false,\"pks\":false}",
-                           "{\"alg\":\"zita\"}", "{\"alg\":\"adclip\"}", "{\"alg\":\"smith\"}", "{\"alg\":\"calf\"}"}) {
+                           "{\"alg\":\"zita\"}", "{\"alg\":\"adclip\"}", "{\"alg\":\"calf\"}"}) {
         const double v = dB(hiss(run("mlim", from, still, to, (size_t)SR).l, .99, 1.1)); check(std::string("Master Limiter: no click on ") + to + " (dB, highs)", v < -46, v);
     }
-    for (const char* a : {"zita", "adclip", "smith", "calf"}) {
+    for (const char* a : {"zita", "adclip", "calf"}) {
         const double v = dB(hiss(run("mlim", ma + ",\"gain\":2,\"alg\":\"" + a + "\"}", still, "{\"alg\":\"own\"}", (size_t)SR).l, .99, 1.1)); check(std::string("Master Limiter: no click from ") + a + " back to ours (dB, highs)", v < -46, v);
     }
 }

@@ -1,9 +1,13 @@
-// The sound of the Limiter's mode Master (27 Dec 2026): four stages one after the other, each for its own length of time.
-//   1 Level    slow and always linked: what stands longer than a tip (1 ms) comes down before it arrives, and goes back at two speeds
+// The sound of the Master Limiter (dev_limiter.h, 27 Dec 2026): four stages one after the other, each for its own length of time.
+//   1 Level    slow and always linked: what stands longer than a tip (1 ms) comes down before it arrives, and goes back at two speeds.
+//              It leaves the Tips only as much as they are willing to cut at the moment
 //   2 Tips     a clipper between the samples (8x). Only what is cut goes through its low pass, so the rest of the sound is untouched.
-//              It listens whether the music hides the cut, and hands the work to the other stages where it does not
-//   3 Peaks    a fast limiter for what the clipper leaves over
+//              It listens whether the music hides the cut (in four ranges), and hands the work to the other stages where it does not.
+//              Clean cuts nothing
+//   3 Peaks    a fast limiter for what the clipper leaves over: a peak on its own is let go within milliseconds, one that rides on
+//              a low wave is held, so that bass is not heard in everything else
 //   4 Ceiling  the last tenth of a dB, for certain (true peak)
+// The last 0.05 dB of every stage go back slowly, so that a steady tone stays a steady tone (-105 dB and less beside it in Clean).
 // Quick (for playing live) is 1 and 4 alone, 2 ms late instead of about 10.
 // Everything is allocated when it is made. Numbers it is steered by may change with every block.
 #pragma once
@@ -74,15 +78,17 @@ struct Set {
     double gain = 0, ceil = -1;                       // dB
     double tips = 2, peaks = .5, hide = -24, duty = .3;   // the character: see style()
     double relF = 60, relS = 250;                     // how fast Level goes back, ms
+    double pkF = 5, pkS = 30, pkLow = 200, pkRide = .5;   // Peaks: back at two speeds (ms); slowly (ms) where the peak rides on a low wave this high (of the ceiling)
+    double round = 1;                                 // a top this close over its body is body too: the round top of a bass wave is no tip (Clean)
     double rel = 1;                                   // Release as a factor, a quarter to four: for the other algorithms
     double linkHits = .5, linkBody = 1;               // how much left and right move together, 0..1
     bool tp = true;                                   // true peak: between the samples too
     bool lvl = true, tip = true, pks = true;          // a stage that is off lets everything through, as late as before
     // 0 Clean, 1 Punch, 2 Loud, and everything between (measured: no bad spot on the way)
     void style(double s, double release) {
-        static const double T[3][6] = {{2, 2, -60, .06, 60, 250}, {2, .5, -24, .3, 60, 250}, {3, 0, -20, .8, 40, 150}};
-        s = std::max(0., std::min(2., s)); const int i = s >= 1 ? 1 : 0; const double f = s - i; double* o[6] = {&tips, &peaks, &hide, &duty, &relF, &relS};
-        for (int k = 0; k < 6; k++) *o[k] = T[i][k] + (T[i + 1][k] - T[i][k]) * f;
+        static const double T[3][7] = {{2, 2, -60, .06, 60, 250, 1.12}, {2, .5, -22, .3, 60, 250, 1}, {3, 0, -18, .8, 40, 150, 1}};
+        s = std::max(0., std::min(2., s)); const int i = s >= 1 ? 1 : 0; const double f = s - i; double* o[7] = {&tips, &peaks, &hide, &duty, &relF, &relS, &round};
+        for (int k = 0; k < 7; k++) *o[k] = T[i][k] + (T[i + 1][k] - T[i][k]) * f;
         const double r = std::pow(4., std::max(-1., std::min(1., release))); relF *= r; relS *= r; rel = r;   // Release: a quarter to four times
     }
 };
@@ -96,10 +102,10 @@ struct Ceiling {
         for (int c = 0; c < 2; c++) { tu[c] = Up(); tx[c].init(tL - 1 + 12); }
         tm.init(tL + 6); t1.init(tL / 2, 1); t2.init(tL - tL / 2 + 1, 1); te = 0; least = 1; delay = tL - 1 + 12; pk = &peakKern(); tk = 1 - std::exp(-1000 / (8 * sr));
     }
-    void step(double C, bool tp, const double* z, float* y0, float* y1) {
+    void step(double C, bool tp, const double* z, float* y0, float* y1, double aim = .9995) {
         const float low = tp ? (float)(C * .5) : 1e9f;
         float q = 0; for (int c = 0; c < 2; c++) { tu[c].push((float)z[c], low); q = std::max(q, tu[c].peak(*pk)); }
-        const double g4 = tm.push(q > C * .9995 ? (float)(C * .9995 / q) : 1.f), h = g4 >= 1 ? 0 : db(g4); te = h < te ? h : te + (h - te) * tk; if (te > -1e-7) te = 0;
+        const double g4 = tm.push(q > C * aim ? (float)(C * aim / q) : 1.f), h = g4 >= 1 ? 0 : db(g4); te = h < te ? h : te + (h - te) * tk * (h - te < .05 ? .02 : 1);   // the last 0.05 dB slowly, see Core::back if (te > -1e-7) te = 0;
         const double gg = t2.push(t1.push(te == 0 ? 1 : lin(te))); if (gg < least) least = gg;
         *y0 = (float)std::max(-C, std::min(C, tx[0].push((float)z[0]) * gg)); *y1 = (float)std::max(-C, std::min(C, tx[1].push((float)z[1]) * gg));
     }
@@ -120,23 +126,24 @@ struct Core {
             fm[c].init(fL + fr(4)); f1[c].init(fL / 2, 1); f2[c].init(fL - fL / 2 + 1, 1); fx[c].init(fL - 1 + 12);
         }
         last.init(sr); delay = dS + last.delay + (quick ? 0 : 23 + fL - 1 + 12);
-        op = Op;
+        op = Op; fmW[0] = (uint32_t)(fL + fr(1)); fmW[1] = (uint32_t)(fL + fr(4)); klf = 1 - std::exp(-2 * 3.14159265358979 * 150 / sr);
         const double f[4] = {350, 1000, 3000, 8000}; for (int k = 0; k < 4; k++) bk[k] = (float)(1 - std::exp(-2 * 3.14159265358979 * f[k] / sr));
-        kc = tc(400); kd = tc(60); fkf = tc(30); fks = tc(200); fkc = tc(120); kh = (float)tc(40);
+        kc = tc(400); kd = tc(60); fkc = tc(120); kh = (float)tc(40);
     }
     // x is already as loud as it shall be pushed; C, the ceiling (linear), may move with every frame
     void run(const Set& s, const float* const x[2], const float* ceil, float* const y[2], int n) {
-        const double kf = tc(s.relF), ks = tc(s.relS), T = quick ? 0 : s.tips, P0 = std::min(s.peaks, T), room = lin(T), k0 = lin(P0), knl = lin(-1), lb = std::max(0., std::min(1., s.linkBody)), lh = std::max(0., std::min(1., s.linkHits));
+        const double kf = tc(s.relF), ks = tc(s.relS), T = quick ? 0 : s.tips, P0 = std::min(s.peaks, T), k0 = lin(P0), knl = lin(-1), lb = std::max(0., std::min(1., s.linkBody)), lh = std::max(0., std::min(1., s.linkHits));
         const bool one = lb >= 1;
+        pkf = tc(s.pkF); pks = tc(s.pkS); pkl = tc(s.pkLow);
         for (int i = 0; i < n; i++) {
-            const double C = ceil[i]; const float low = (float)(C * .5);
+            const double C = ceil[i], room = roomNow; const float low = (float)(C * .5);
             // 1 Level
             double need[2], z[2];
             for (int c = 0; c < 2; c++) {
                 const float v = x[c][i]; float body = std::fabs(v), p;
                 if (op > 1) { body = 0; for (int g = 0; g < 2; g++) { const int k = c * 2 + g; body = std::max(body, -dl[k].push(-ep[k].push(std::max(0.f, g ? -v : v)))); } }
                 pu[c].push(v, s.tp ? low : 1e9f); p = xt[c].push(pu[c].peak(*pk));
-                const double nb = body > C ? C / body : 1, nt = p > C * room ? C * room / p : 1;
+                const double top = std::min((double)p, body * s.round), nb = top > C ? C / top : 1, nt = p > C * room ? C * room / p : 1;
                 need[c] = std::min(hb[c].push((float)nb), ht[c].push((float)nt));
             }
             const double both = std::min(need[0], need[1]); double gl[2] = {1, 1};
@@ -156,8 +163,8 @@ struct Core {
     }
 
 private:
-    const Kern *ck, *pk; int op = 1;   // pointers, so that a fresh one can be copied over a used one without allocating
-    double kc, kd, fkf, fks, fkc; float kh, bk[4];
+    const Kern *ck, *pk; int op = 1, wait = 0; uint32_t fmW[2] = {1, 1}; double q1[2] = {}, q2[2] = {}, klf = 0, roomNow = 1, pkf = 0, pks = 0, pkl = 0;   // pointers, so that a fresh one can be copied over a used one without allocating
+    double kc, kd, fkc; float kh, bk[4];
     double lv = 1, tv = 1, pv = 1, cv = 1;
     SlideMin ep[4], dl[4], hb[2], ht[2]; Box a1[2], a2[2]; Wait x1[2], xt[2]; Up pu[2]; double e[2] = {}, sl[2] = {};
     Up cu[2]; float er[2][24][8] = {}; bool used[2][24] = {}; int ew = 0, idle = 9999; Wait cw[2];
@@ -168,11 +175,15 @@ private:
     double tc(double ms) const { return 1 - std::exp(-1000 / (ms * sr)); }
     static void least(double& a, double b) { if (b < a) a = b; }
     // two speeds back up: quickly to where it has been lately, slowly from there
-    static double back(double at, double to, double lately, double fast, double slow) { return to <= at ? to : at + (to - at) * (at < lately ? fast : slow); }
+    // The last 0.05 dB go back fifty times slower: a steady tone is read a hair differently wave by wave, and the gain would
+    // tremble with it
+    static double back(double at, double to, double lately, double fast, double slow) { return to <= at ? to : at + (to - at) * (at < lately ? fast : slow) * (to - at < .05 ? .02 : 1); }
 
     // 2 the Tips
     void tips(const Set& s, double C, double T, double k0, double P0, double knl, double* z) {
+        if (s.hide <= -59.5) dep = 0;   // Clean: nothing is cut at all
         const double K0 = C * k0, open = dep * std::max(0., 1 - dut / s.duty);
+        if (!(cn & 15)) roomNow = lin(P0 + open * (T - P0));   // Level leaves the Tips only what they are willing to cut now
         const double Kc = C * (open <= 0 ? lin(T + 1) : lin(P0 + (1 - open) * (T - P0 + 1))), Kt = Kc * knl;
         const float low = (float)(std::min(Kt, K0) * .5); bool over = false; float top = 0; double most = 1;
         for (int c = 0; c < 2; c++) {
@@ -205,8 +216,8 @@ private:
         if (s.hide >= 0 || (dep <= 0 && idle > (int)(.5 * sr))) return;
         float a[4] = {in[0], in[1], in[2], in[3]};
         for (int k = 3; k >= 0; k--) for (int j = 0; j < 4; j++) {
-            l1[k][j] += (in[j] - l1[k][j]) * bk[k]; l2[k][j] += (l1[k][j] - l2[k][j]) * bk[k];
-            const float d = a[j] - l2[k][j]; a[j] = l2[k][j]; be[k][j] += (d * d - be[k][j]) * kh;
+            l1[k][j] += (a[j] - l1[k][j]) * bk[k]; l2[k][j] += (l1[k][j] - l2[k][j]) * bk[k];
+            const float d = a[j] - 2 * l1[k][j] + l2[k][j]; a[j] = l2[k][j]; be[k][j] += (d * d - be[k][j]) * kh;   // above this edge, and what is under it goes on
         }
         if (cn & 15) return;
         double o = -99; for (int k = 0; k < 4; k++) o = std::max(o, 4.342944819 * std::log((be[k][0] + be[k][1] + 1e-14) / (be[k][2] + be[k][3] + 1e-10)) - s.hide);
@@ -214,11 +225,20 @@ private:
     }
     // 3 the Peaks
     void peaks(double C, double link, const Set& s, float low, double* z) {
-        float nd[2]; for (int c = 0; c < 2; c++) { fu[c].push((float)z[c], s.tp ? low : 1e9f); const float q = fu[c].peak(*pk); nd[c] = q > C ? (float)(C / q) : 1.f; }
-        const float both = std::min(nd[0], nd[1]);
+        float nd[2]; double lf = 0;
         for (int c = 0; c < 2; c++) {
+            fu[c].push((float)z[c], s.tp ? low : 1e9f); const float q = fu[c].peak(*pk); nd[c] = q > C ? (float)(C / q) : 1.f;
+            q1[c] += klf * (z[c] - q1[c]); q2[c] += klf * (q1[c] - q2[c]); lf = std::max(lf, std::fabs(q2[c]));
+        }
+        const float both = std::min(nd[0], nd[1]);
+        // A peak that rides on a low wave comes again with the next wave: then the gain waits (20 ms) and goes back slowly, or the
+        // bass would be heard in everything else. A peak on its own is let go at once
+        if (both < 1 && lf > C * s.pkRide) wait = (int)(.020 * sr); else if (wait > 0) wait--;
+        const double pf = wait > 0 ? pkl : pkf, ps = wait > 0 ? pkl : pks;
+        for (int c = 0; c < 2; c++) {
+            fm[c].W = fmW[wait > 0];   // held 1 ms, 4 ms on a low wave
             const float g = link >= 1 || nd[c] == both ? both : std::min(nd[c], (float)(std::pow((double)both, link) * std::pow((double)nd[c], 1 - link))), h = fm[c].push(g);
-            fe[c] = back(fe[c], h >= 1 ? 0 : db(h), fs[c], fkf, fks); fs[c] += (fe[c] - fs[c]) * fkc; if (fe[c] > -1e-7) fe[c] = 0;
+            fe[c] = back(fe[c], h >= 1 ? 0 : db(h), fs[c], pf, ps); fs[c] += (fe[c] - fs[c]) * fkc; if (fe[c] > -1e-7) fe[c] = 0;
             const double gg = f2[c].push(f1[c].push(fe[c] == 0 || !s.pks ? 1 : lin(fe[c]))); least(pv, gg); z[c] = fx[c].push((float)z[c]) * gg;
         }
     }
