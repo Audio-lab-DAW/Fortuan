@@ -3,6 +3,7 @@ v1.869 [new! Files] REX, Acid and Apple Loops. They follow the song's tempo and 
 v1.869 [new! Tracks] Music to film. Drop a film on the song: six steps lead from its moments to a tempo that fits and a finished mix in it.
 v1.869 [new! Controllers] Every finger plays its own note. MPE keyboards bend, press and slide each note, in plug-ins too. MIDI 2.0 works on Mac and Linux.
 v1.869 [new Mouse and keys] Tool Picker. Hold the middle button and your tools stand around the pointer. Move and let go to pick one.
+v1.869 [new Tracks] Clip BPM for warp. Set the tempo a recording really has, or halve and double it. The song tempo stays.
 v1.869 [new Instruments] SoundFont and SFZ. They open as a new track with the Sampler.
 v1.869 [new Files] Your own cloud. The same songs on all your computers, through a folder, Nextcloud, a NAS or your own server.
 v1.869 [new Export] DAWproject both ways. Songs go to and from Bitwig Studio, Cubase and Studio One, with plug-ins and their settings.

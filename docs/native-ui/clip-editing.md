@@ -230,6 +230,9 @@ copied clips to be in the song still: after Cut it says so.
 - `song/warp_group.cpp` holds the rules, `arrange/warp_bar.*` the bar, `arrange/warp_bar_draw.cpp` the picture. A slider step is one
   live edit (`Song::tx(live)`), letting go ends the undo step and the clip is rendered again; until that render is there it plays
   the one from before (`ArrangeScreen::prepareWarps`).
+- **Clip BPM** (the recording's own tempo, apart from the song's): the warp bar and clip menu > Warp. It is not stored: it is what the
+  markers say (`Song::clipBpm`, first to last). `Song::setClipBpm` is a stretch (`song/stretch.cpp`) by new / old, so the clip keeps
+  the same part of its recording, the markers stay on their hits, and the song tempo is never written. The target is the song tempo.
 - Hit markers carry `pts[i].h`. Sensitivity (`c.warp.hs`) replaces those only; a marker moved by hand loses the mark and stays. The
   button counts them and takes them away when pressed again.
 - Quantize is a setting of the clip: `c.warp.qg` (beats, triplets too) and `qa` (Amount). A marker it moved keeps its own place in
