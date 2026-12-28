@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "picker/actions.h"
+#include "picker/edit.h"
 #include "picker/layer.h"
 #include "picker/model.h"
 #include "platform/platform.h"
@@ -23,6 +24,9 @@ class AppCore;
 namespace fn::picker {
 
 extern double (*clock)();  // seconds; a test has its own
+
+class System;
+System*& systemOf();  // the app's, for the settings page; null while there is none
 
 class System {
  public:
@@ -36,9 +40,15 @@ class System {
   // Why this picker's button or key does not open it ("" = it does): an added mouse tool or an earlier picker has it. Whoever
   // had the button first keeps it, so nobody loses a set-up that works; the settings page says this line beside the trigger
   std::string clash(const Picker& p) const;
+  void useHere(const std::string& id);  // whoever has its button gives it up: the added mouse tool goes, the other picker has none
   // Opens it as if its button was pressed and let go there (window points): a click picks. For a command and "Try it"
   bool show(const std::string& id, SkPoint at);
-  // a click or a release on an empty slot, after the picker has closed: the settings open there. Null = it only closes
+  // ---- changing the slots, right where the picker stands (picker/edit.h). slot: chosen at once, -1 = none
+  Editor* edit(const std::string& id, SkPoint at, int slot = -1, std::function<void()> done = {});
+  Editor* editLast();                    // the one used last, where it was; the first one at the pointer
+  Editor* editor() const { return *fEditor; }
+
+  // a click or a release on an empty slot, after the picker has closed. Null = the editor opens there
   std::function<void(const std::string& picker, int slot, SkPoint at)> onEmpty;
 
   // ---- what the app hands over. true = used up
@@ -89,6 +99,10 @@ class System {
   Sets fSets;
   int fToken = 0;
   std::shared_ptr<Layer*> fCell = std::make_shared<Layer*>(nullptr);
+  std::shared_ptr<Editor*> fEditor = std::make_shared<Editor*>(nullptr);
+  std::string fLastId;                        // the picker that was open last, where and until when
+  SkPoint fLastAt{0, 0};
+  double fLastT = -1e9;
   State fState = State::Closed;
   Hand fHand = Hand::None;
   Picker fNow;                                // the open one, as it was when it opened

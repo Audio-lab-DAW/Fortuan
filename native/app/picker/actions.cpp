@@ -60,6 +60,7 @@ bool plainPicture(const std::string& id) {
 constexpr SkColor kMuteLit = 0xffe0a03b, kArmLit = 0xffd8404a;  // colour: the same as in the headers (arrange/arrange_edit.cpp)
 SkColor litOf(char sign) { return sign == 'S' ? ui::kSoloBlue : sign == 'M' ? kMuteLit : sign == 'R' ? kArmLit : 0; }
 bool canArm(const song::Track& t) { return !t.group && !t.bus; }
+bool pressed(const std::string& id) { return starts(id, "bar:") || starts(id, "spot:") || starts(id, "ui:"); }  // no command: the button itself
 constexpr float kPull = 180, kStep = 10;  // points: a whole knob; one step of what goes by steps
 }  // namespace
 
@@ -184,6 +185,14 @@ Face Actions::face(const Slot& s) {
     f.family = Family::Sound;
     f.dim = !p.valid();
     f.level = p.valid() ? (float)std::clamp(p.norm, 0.0, 1.0) : -1;
+  } else if (pressed(s.id)) {
+    const Ground g = ground();
+    f.text = "Button";
+    if (starts(s.id, "bar:")) { if (const ui::BarControl* k = A.deck.arr->findControl(after(s.id))) { f.text = k->name; f.on = k->button && k->button->on(); } }
+    else if (starts(s.id, "ui:")) { const size_t a = s.id.find('|'), b = s.id.rfind('|'); if (a < b) f.text = s.id.substr(a + 1, b - a - 1); }
+    if (const ui::Glyph q = ui::menuGlyph(s.label.empty() ? f.text : s.label)) f.icon = [q](SkCanvas* c, const SkRect& r, SkColor col) { ui::drawGlyph(c, q, {r.centerX(), r.centerY()}, col, r.width()); };
+    f.dim = !g.win || !pressable(g, s.id);
+    if (f.dim) f.value = "not on screen";
   } else {
     const decks::Face d = fDeck.face(s.id);
     f.text = d.text;
@@ -220,6 +229,7 @@ void Actions::run(const Slot& s, bool other) {
     return;
   }
   if (starts(s.id, "cmd:")) { A.deck.cmds->tap(after(s.id)); return; }
+  if (pressed(s.id)) { if (arr->window()) picker::press(ground(), s.id); return; }
   if (starts(s.id, "turn:") || starts(s.id, "knob:")) {
     const std::string p = knob(s);
     if (p.empty() || !A.deck.model->param(p).valid()) return;
@@ -389,6 +399,21 @@ std::string Actions::ofControl(const std::string& control) const {
   for (auto& [c, a] : k) if (control == c) return a;
   for (auto& t : ui::arrangeTools()) if (const std::string c = ui::toolCommand(t.tool); !c.empty() && c == control) return std::string("tool:") + t.id;
   return A.deck.cmds->find(control) ? "cmd:" + control : "";
+}
+
+Slot Actions::slotOf(const Control& c, std::string& track) const {
+  Slot s;
+  track.clear();
+  if (starts(c.id, "track:")) {
+    const size_t at = c.id.find(":@");
+    s.id = "smart:" + c.id.substr(6, at - 6);
+    track = at == std::string::npos ? "" : c.id.substr(at + 2);
+    return s;
+  }
+  s.id = c.id;
+  if (starts(c.id, "cmd:") || starts(c.id, "bar:")) if (const std::string known = ofControl(after(c.id)); !known.empty()) s.id = known;
+  if (starts(c.id, "spot:")) s.label = c.name.substr(0, c.name.find(", "));  // it is asked for by its number, not by its name
+  return s;
 }
 
 const std::vector<std::string>& Actions::smart() {

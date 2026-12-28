@@ -36,10 +36,13 @@ struct Style {
   float open = 0.18f, openDamp = 0.86f, light = 0.11f, second = 0.16f;
   double pick = 0.11, others = 0.075, gone = 0.08;
   float shrink = 0.45f;                       // the picked slot on its way into the pointer
-  float aside = 0.35f;                        // the first picker while the second one is open
+  float aside = 0.6f;                        // the first picker while the second one is open
   double twitch = 0.15;                       // a press shorter than this, moved less than a flick, is a tap
 };
 const Style& style();
+
+float widthOf(const TextKit& t, const std::string& s, float size);
+std::string fitted(const TextKit& t, const std::string& s, float size, float room);  // with … where it has no room
 
 // One picker laid out: what the layer draws, and the picture of a picker in the settings
 struct Board {
@@ -53,6 +56,8 @@ struct Board {
     int hover = -1;
     const std::vector<float>* heat = nullptr;  // how lit each slot is, 0 .. 1; null: the hover, at once
     int only = -1, but = -1;       // one slot alone; all but one
+    int sel = -1;                  // the slot that is worked on: a line around it
+    bool marks = true;             // the arrows, corners and lamps
     bool hub = true;               // the dot in the middle
   };
   Board() = default;
@@ -64,13 +69,16 @@ struct Board {
   void tag(SkCanvas* c, const ui::Ctx& x, int i) const;
   SkRect tagRect(int i) const { return i >= 0 && i < (int)tags.size() ? tags[(size_t)i] : SkRect::MakeEmpty(); }
   SkRect area(int i) const { return L.area(i).makeOutset(3, 3); }
+  // a place for something of this size next to a slot: on its way out, over no slot, on the screen. `without`: what else to keep clear of
+  SkRect beside(int i, SkSize z, float gap = 7, const SkRect& without = SkRect::MakeEmpty()) const;
 
  private:
   std::vector<SkRect> tags;
   SkSize fRoom{0, 0};
-  SkRect tagFor(int i, float w) const;
   void slot(SkCanvas* c, const ui::Ctx& x, int i, const Pose& pose, float heat) const;
 };
+
+void drawShape(SkCanvas* c, const SkRect& r, Shape s, bool joined, SkColor col);  // a small drawing of a shape (settings)
 
 // The second picker
 struct ListBox {

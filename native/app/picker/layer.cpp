@@ -17,16 +17,7 @@ using ui::withAlpha;
 
 const Style& style() { static const Style s; return s; }
 
-namespace {
-// there after about `response` seconds; damping 1 = never past it
-ui::Spring spring(float response, float damping = 1) {
-  ui::Spring s;
-  const float w = 6.2831853f / response;
-  s.stiff = w * w;
-  s.damp = 2 * damping * w;
-  return s;
-}
-SkFont fontOf(const TextKit& t, float size) { SkFont f = t.ui(); f.setSize(size); return f; }
+static SkFont fontOf(const TextKit& t, float size) { SkFont f = t.ui(); f.setSize(size); return f; }
 float widthOf(const TextKit& t, const std::string& s, float size) { return utf8::width(fontOf(t, size), s); }
 std::string fitted(const TextKit& t, const std::string& s, float size, float room) {
   const SkFont f = fontOf(t, size);
@@ -35,6 +26,16 @@ std::string fitted(const TextKit& t, const std::string& s, float size, float roo
   while (!k.empty() && utf8::width(f, k + "…") > room) utf8::pop(k);
   while (!k.empty() && k.back() == ' ') k.pop_back();
   return k + "…";
+}
+
+namespace {
+// there after about `response` seconds; damping 1 = never past it
+ui::Spring spring(float response, float damping = 1) {
+  ui::Spring s;
+  const float w = 6.2831853f / response;
+  s.stiff = w * w;
+  s.damp = 2 * damping * w;
+  return s;
 }
 SkRRect box(const SkRect& r, float corner) { return SkRRect::MakeRectXY(r, corner, corner); }
 void line(SkCanvas* c, const SkRRect& r, SkColor col, float w = 1) {
@@ -117,13 +118,12 @@ void Board::refresh(Actions& a, const TextKit& text) {
     float w = widthOf(text, p.slots[(size_t)i].empty() ? "Empty" : f.text, S.tagText);
     if (!f.value.empty()) w += 7 + widthOf(text, f.value, S.tagText);
     if (!f.key.empty()) w += 9 + widthOf(text, f.key, S.tagText);
-    tags.push_back(tagFor(i, std::ceil(std::min(w, 240.f)) + 2 * S.tagPad));
+    tags.push_back(beside(i, {std::ceil(std::min(w, 240.f)) + 2 * S.tagPad, S.tagH}, S.tagGap));
   }
 }
 
-SkRect Board::tagFor(int i, float w) const {
-  const Style& S = style();
-  const float h = S.tagH;
+SkRect Board::beside(int i, SkSize z, float gap, const SkRect& without) const {
+  const float w = z.width(), h = z.height();
   const SkPoint from = L.spots[(size_t)i].c();
   SkPoint way = from - L.mid;
   if (p.shape == Shape::Column) way = {1, 0};
@@ -135,28 +135,35 @@ SkRect Board::tagFor(int i, float w) const {
     return r;
   };
   auto over = [&](const SkRect& r) {
-    const SkRect wide = r.makeOutset(S.tagGap, S.tagGap);
+    const SkRect wide = r.makeOutset(gap, gap);
+    if (SkRect::Intersects(wide, without)) return true;
     for (int k = 0; k < (int)L.spots.size(); ++k) {
       const Spot& s = L.spots[(size_t)k];
       if (SkRect::Intersects(wide, L.wedges ? s.r : L.area(k))) return true;
       if (!L.wedges) continue;
+      const int down = h > 30 ? 3 : 1;  // points of the box that are looked at, from the middle to its edge
       for (int u = -4; u <= 4; ++u)
-        for (int v = -1; v <= 1; ++v) {
-          const SkPoint q{r.centerX() + (float)u * w / 8, r.centerY() + (float)v * h / 2};
+        for (int v = -down; v <= down; ++v) {
+          const SkPoint q{r.centerX() + (float)u * w / 8, r.centerY() + (float)v * h / (2.f * (float)down)};
           const float d = SkPoint::Distance(q, L.mid);
-          if (d > s.r0 - S.tagGap && d < s.r1 + S.tagGap && std::fabs(turned(bearing(L.mid, q) - s.a)) <= (s.a1 - s.a0) / 2 + 3) return true;
+          if (d > s.r0 - gap && d < s.r1 + gap && std::fabs(turned(bearing(L.mid, q) - s.a)) <= (s.a1 - s.a0) / 2 + 3) return true;
         }
     }
     return false;
   };
   SkRect r = at(from);
-  for (float t = 0; t < 700 && over(r); t += 3) r = at(from + way * t);
+  for (float t = 0; t < 700 && over(r); t += 3) {
+    r = at(from + way * t);
+    if (SkRect::Intersects(r.makeOutset(gap, gap), without)) break;  // never on the far side of it
+  }
   r = kept(r);
   if (!over(r)) return r;
   const SkRect b = L.bounds();
-  const float dy = h / 2 + S.tagGap, dx = w / 2 + S.tagGap;
+  const float dy = h / 2 + gap + 1, dx = w / 2 + gap + 1;
+  float best = 1e9f;  // the free place beside the picker that is closest to the slot
   for (const SkPoint& q : {SkPoint{from.x(), b.top() - dy}, SkPoint{from.x(), b.bottom() + dy}, SkPoint{b.right() + dx, from.y()}, SkPoint{b.left() - dx, from.y()}, SkPoint{L.mid.x(), b.top() - dy}, SkPoint{L.mid.x(), b.bottom() + dy}})
-    if (const SkRect k = kept(at(q)); !over(k)) return k;
+    if (const SkRect k = kept(at(q)); !over(k))
+      if (const float d = SkPoint::Distance({k.centerX(), k.centerY()}, from); d < best) { best = d; r = k; }
   return r;
 }
 
@@ -171,6 +178,7 @@ void Board::slot(SkCanvas* c, const Ctx& x, int i, const Pose& pose, float heat)
   SkAutoCanvasRestore back(c, true);
   const SkPoint at = L.mid + (s.c() - L.mid) * way;
   const SkRect r = SkRect::MakeXYWH(-s.r.width() / 2 / k, -s.r.height() / 2 / k, s.r.width() / k, s.r.height() / k);
+  const bool worked = pose.sel == i;
   const SkColor plain = blend(th.strip | 0xff000000, th.ink, mine ? S.held : 0.f), edge = th.btnEdge;
   const SkColor ground = empty ? withAlpha(blend(plain, th.accentFill, heat * 0.5f), 0.5f + 0.4f * heat) : blend(plain, th.accentFill, heat);
   auto shape = [&](const SkPath& path) {
@@ -180,6 +188,12 @@ void Board::slot(SkCanvas* c, const Ctx& x, int i, const Pose& pose, float heat)
       c->drawPath(path, e);
     }
     c->drawPath(path, fillP(ground));
+    if (!worked) return;
+    SkAutoCanvasRestore in(c, true);
+    c->clipPath(path, true);
+    SkPaint e = lineP(th.accent, 4);  // its inner half is seen
+    e.setAntiAlias(true);
+    c->drawPath(path, e);
   };
   if (L.wedges) shape(wedgePath(L.mid, std::max(4.f, s.r0 * way), s.r1 * way, s.a0, s.a1));
   else if (L.hex > 0) shape(hexPath(at, (L.hex - (p.look == Look::Joined ? 0.f : 1.5f)) * z));
@@ -189,6 +203,7 @@ void Board::slot(SkCanvas* c, const Ctx& x, int i, const Pose& pose, float heat)
     const float corner = ui::ctlCorner(p.look == Look::Joined ? 1.f : S.corner);
     if (!empty) c->drawRRect(box(r.makeOutset(1, 1), corner > 0 ? corner + 1 : 0), fillP(edge));
     c->drawRRect(box(r, corner), fillP(ground));
+    if (worked) line(c, box(r, corner), th.accent, 2);
   }
   if (empty) {
     SkPaint q = lineP(blend(th.mut, th.onAccent, heat), 1.4f);
@@ -219,6 +234,7 @@ void Board::slot(SkCanvas* c, const Ctx& x, int i, const Pose& pose, float heat)
       textAt(c, x, t, -widthOf(x.text, t, S.text) / 2, picture ? top + S.icon + 2 + S.text * 0.9f : S.text * 0.36f, S.text, picture ? ink : blend(f.dim ? th.dis : th.ink, lit, heat));
     }
   }
+  if (!pose.marks) return;
   // the marks: a lamp = on, a corner = opens more, two arrows = pulled up and down. In a wedge they stand at its content
   const SkRect m = L.wedges ? r.makeOutset(3, 3) : L.hex > 0 ? r.makeOutset(0, 1) : r;
   if (f.on && !tool) c->drawRect(column ? SkRect::MakeXYWH(m.right() - 9, -5, 2, 10) : SkRect::MakeXYWH(-5, m.bottom() - 5, 10, 2), fillP(blend(lamp, lit, heat)));
@@ -256,6 +272,27 @@ void Board::tag(SkCanvas* c, const Ctx& x, int i) const {
   at += widthOf(x.text, name, S.tagText);
   if (!f.value.empty()) { textAt(c, x, f.value, at + 7, y, S.tagText, withAlpha(x.th.tipInk, 0.66f)); at += 7 + widthOf(x.text, f.value, S.tagText); }
   if (!f.key.empty()) textAt(c, x, f.key, at + 9, y, S.tagText, withAlpha(x.th.tipInk, 0.5f));
+}
+
+void drawShape(SkCanvas* c, const SkRect& r, Shape s, bool joined, SkColor col) {
+  const int n = std::max(shapeInfo(s).usual, s == Shape::Fan ? 9 : 0);
+  Metrics m;
+  m.joined = joined;
+  const bool rows = s == Shape::Column, line_ = s == Shape::Row;
+  const Layout L = layOut(s, std::vector<SkSize>((size_t)std::min(n, 12), rows ? SkSize{104, 28} : line_ ? SkSize{40, 60} : SkSize{38, 38}), {1000, 1000}, {2000, 2000}, 1, m);
+  const SkRect b = L.bounds();
+  const float k = std::min(r.width() / b.width(), r.height() / b.height());
+  SkAutoCanvasRestore back(c, true);
+  c->translate(r.centerX() - b.centerX() * k, r.centerY() - b.centerY() * k);
+  c->scale(k, k);
+  const float thin = joined ? 1.1f / k : 0;  // the cuts must be seen when it is this small
+  for (const Spot& q : L.spots) {
+    if (L.wedges) {
+      const float cut = std::min(4.f, thin / std::max(1.f, q.r0) * 57.3f / 2);
+      c->drawPath(wedgePath(L.mid, q.r0 + thin / 2, q.r1 - thin / 2, q.a0 + cut, q.a1 - cut), fillP(col));
+    } else if (L.hex > 0) c->drawPath(hexPath(q.c(), L.hex - thin / 2 - (joined ? 0 : 1.5f)), fillP(col));
+    else c->drawRRect(box(q.r.makeInset(thin / 2, thin / 2), 2), fillP(col));
+  }
 }
 
 // ============================================================================================ the second picker

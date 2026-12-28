@@ -12,6 +12,11 @@ namespace fn::picker {
 
 double (*clock)() = [] { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
 
+System*& systemOf() {
+  static System* s = nullptr;
+  return s;
+}
+
 namespace {
 constexpr double kDwell = 0.18;  // a slot that opens more, pointed at for so long, opens
 constexpr double kStill = 0.15;  // "move at once = move the view": held still for so long it is the picker
@@ -35,9 +40,12 @@ System::System(AppCore& app, Actions::App a) : fApp(app), W(app.ui()), fAct([&] 
   p.define(kPref, toJson(defaults()));
   p.define(kWheel, frame::Json("picker"));
   read();
+  systemOf() = this;
   fToken = p.observe([this](const std::string& id) { if (id == kPref) read(); });
 }
 System::~System() {
+  if (systemOf() == this) systemOf() = nullptr;
+  if (Editor* e = *fEditor) { e->onDone = nullptr; e->done(); }
   endHand();
   drop();
   fState = State::Closed;
@@ -49,18 +57,53 @@ void System::read() {
   if (s == fSets) return;
   cancel();
   fSets = std::move(s);
+  if (*fEditor) (*fEditor)->renewed();
 }
 void System::set(Sets s) { fApp.frame().prefs.set(kPref, toJson(s)); }  // read() hears of it
 
 std::string System::clash(const Picker& p) const {
   if (!p.hasTrigger()) return {};
   for (const ui::MouseTool& m : fApp.arrangement()->moreTools())
-    if (m.on == p.on) return ui::triggerName(p.on) + " has a tool: " + ui::toolInfo(m.tool).name;
+    if (m.on == p.on) return ui::triggerName(p.on) + " is " + ui::toolInfo(m.tool).name + " in Tool Bar";
   for (const Picker& o : fSets.all) {
     if (o.id == p.id) break;
     if (o.on == p.on) return ui::triggerName(p.on) + " opens " + o.name;
   }
   return {};
+}
+
+void System::useHere(const std::string& id) {
+  Sets s = fSets;
+  const Picker* p = s.find(id);
+  if (!p || !p->hasTrigger()) return;
+  const ui::MouseTrigger on = p->on;
+  std::vector<ui::MouseTool> tools = fApp.arrangement()->moreTools();
+  if (std::erase_if(tools, [&](const ui::MouseTool& m) { return m.on == on; })) fApp.arrangement()->setMoreTools(std::move(tools));
+  for (Picker& o : s.all) if (o.id != id && o.on == on) o.on = Picker::noTrigger();
+  set(std::move(s));
+}
+
+Editor* System::edit(const std::string& id, SkPoint at, int slot, std::function<void()> done) {
+  const Picker* p = fSets.find(id);
+  if (!p || p->slots.empty() || !fApp.arrangement()) return nullptr;
+  cancel();
+  drop();
+  if (Editor* e = *fEditor) { e->onDone = nullptr; e->done(); }
+  auto v = std::make_unique<Editor>(*this, W, id, slot, at, fEditor);
+  Editor* e = *fEditor = v.get();
+  e->onDone = std::move(done);
+  W.openLayer(std::move(v), {0, 0}, false, false);
+  W.focus(e);
+  return e;
+}
+Editor* System::editLast() {
+  if (fState != State::Closed) { const std::string id = fNow.id; const SkPoint at = fAt; return edit(id, at); }
+  if (clock() - fLastT < 0.5) return edit(fLastId, fLastAt);  // a key closed it just now, and that key was this command's
+  const std::string id = fSets.find(fLastId) ? fLastId : fSets.all.empty() ? "" : fSets.all[0].id;
+  const SkRect t = fApp.arrangement()->timeline()->winRect();
+  SkPoint p = W.pointerPos();
+  if (!t.contains(p.x(), p.y())) p = {std::round(t.centerX()), std::round(t.centerY())};
+  return edit(id, p);
 }
 
 int System::forPress(uint32_t mods, int button) const {
@@ -84,7 +127,7 @@ int System::forKey(const KeyEvent& e) const {
 bool System::may(SkPoint p, bool byKey, int button) const {
   ui::ArrangeScreen* A = fApp.arrangement();
   if (!A || !A->song() || A->hidden() || fApp.noSong()) return false;
-  if (W.captured() || W.movingLayer() || W.dialogOpen() || W.keyCapture || W.menuOpen(W.root())) return false;
+  if (*fEditor || W.captured() || W.movingLayer() || W.dialogOpen() || W.keyCapture || W.menuOpen(W.root())) return false;
   if (byKey && W.keysElsewhere()) return false;
   bool raw = false;
   for (const ui::View* v = W.viewUnder(p, *fCell); v; v = v->parent()) {
@@ -93,7 +136,7 @@ bool System::may(SkPoint p, bool byKey, int button) const {
   }
   // not over a picture of the settings that waits for just this press; and a click with a key held means other things outside
   // the arrangement
-  return byKey || (button > 1 && !raw);
+  return !raw && (byKey || button > 1);
 }
 
 // ============================================================================================ open and close
@@ -150,6 +193,9 @@ void System::endHand() {
 void System::close(int chosen, SkPoint p, bool tell) {
   endHand();
   fState = State::Closed;
+  fLastId = fNow.id;
+  fLastAt = fAt;
+  fLastT = clock();
   fDwell = -1;
   if (std::exchange(fByKey, false)) fSpent = fKey;  // it may still be down
   if (*fCell && !W.hasLayer(*fCell)) *fCell = nullptr;  // "close every window" took it
@@ -168,6 +214,7 @@ void System::cancel() {
 }
 
 void System::lost() {
+  if (*fEditor) (*fEditor)->letGo();
   cancel();
   fSpent = {};
   fEat = 0;
@@ -295,6 +342,7 @@ void System::act(int slot, SkPoint p, bool other) {
     case Kind::None:
       close(-1, p);
       if (onEmpty) onEmpty(id, slot, p);
+      else { drop(); edit(id, fAt, slot); }  // to be filled right there
       return;
     case Kind::More:
     case Kind::Slide:

@@ -7,6 +7,7 @@
 
 #include "core/ui/menu_icons.h"
 #include "decks/actions.h"
+#include "picker/control_at.h"
 #include "picker/model.h"
 
 namespace fn::picker {
@@ -91,6 +92,9 @@ class Actions {
   std::vector<How> hows(const std::string& id, const std::string& track = "") const;
   // the action of a control of the bars (ArrangeScreen::controlAt), "" = it has none
   std::string ofControl(const std::string& control) const;
+  // what the Map cable found, as a slot; track: whose button it was, "" = nobody's
+  Slot slotOf(const Control& c, std::string& track) const;
+  Ground ground() const { return {A.deck.arr->window(), A.deck.arr, A.deck.cmds, A.deck.model}; }
   std::string name(const Slot& s) { return face(s).text; }
   static const std::vector<std::string>& smart();  // every "smart:" there is
 

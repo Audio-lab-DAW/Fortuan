@@ -4,8 +4,10 @@
 //   model.h    what is kept, its text, the pickers it comes with
 //   layout.h   where every slot stands and what a point means: sums only
 //   actions.h  what a slot shows and does
+//   control_at.h  which control is under a point, for the Map cable, and pressing it later
 //   layer.h    how it is drawn and how it moves
 //   picker.h   the gesture: a button goes down, comes up, a flick, a click
+//   edit.h     changing its slots right where it stands: drag, the tray, the Map cable, the question
 #pragma once
 #include <string>
 #include <vector>
@@ -28,6 +30,7 @@ enum class Look : uint8_t { Boxes, Joined };             // every slot a box of 
 //   smart:solo mute arm    the tracks as a second picker (how: which track)
 //   smart:track part snap color    choices as a second picker; color = the selected track's
 //   smart:last       the tool before this one         picker:<id>  another picker, at the same place
+//   bar: spot: ui:   a button that has no command, pressed where it stands (picker/control_at.h)
 struct Slot {
   std::string id;     // "" = empty
   std::string label;  // the user's own name, "" = its usual one
