@@ -400,7 +400,7 @@ void outputs(const std::string& out, const std::string& theme) {
   check(near_(os::eqDb({'b', 1000, 6, 1}, 1000), 6) && near_(os::eqDb({'l', 200, -4, .7}, 20), -4) && near_(os::eqDb({'h', 4000, 3, .7}, 20000), 3) && near_(os::eqDb({'b', 1000, -12, 14}, 2000), 0), "a bell, both shelves, a notch filter");
   // ---- the window
   const auto top = [&](const char* t) { const SkRect b = r.in(r.app->arrangement()->topBar(), t, false)->winRect(); r.click({b.centerX(), b.centerY()}); };
-  check(r.in(r.app->arrangement()->topBar(), "Outputs", false) && r.in(r.app->arrangement()->topBar(), "DIM at top", false), "its button and DIM at the top of Fortuan");
+  check(r.in(r.app->arrangement()->topBar(), "Outputs", false) && !r.in(r.app->arrangement()->topBar(), "DIM", true), "its button at the top of Fortuan, and no DIM there");
   r.png("os-top");
   top("Outputs");
   check(r.find("outputs window") && r.find("output Speakers") && r.find("output ZOOM AMS-24"), "the button opens it: one strip an output");
@@ -462,10 +462,12 @@ void outputs(const std::string& out, const std::string& theme) {
     r.press("DIM");
     r.press("Mono");
     check(!O.dim() && !O.mono() && !fs::exists(r.base / "fortuan.monitor"), "both off: nothing of it is left");
-    top("DIM at top");
-    check(O.dim(), "the one at the top does the same");
     r.app->frame().cmds.run("os.dim");
-    check(!O.dim(), "and a command, so that a key can have it");
+    auto* b = static_cast<ui::Button*>(r.in(r.app->arrangement()->topBar(), "Outputs", false));
+    check(O.dim() && b && b->on() && b->tip.find("DIM is on") != std::string::npos, "a command, so that a key can have it; Outputs at the top turns red");
+    r.png("os-dim-top");
+    r.app->frame().cmds.run("os.dim");
+    check(!O.dim() && !b->on(), "and off");
   }
   const std::string loud = got(r.base / "sound");
   put(r.base / "sound", std::string(loud).replace(loud.find("false"), 5, "true"));
