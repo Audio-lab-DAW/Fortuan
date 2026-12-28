@@ -1,6 +1,7 @@
 // Fortuan Native: what is new in a version (Ilja, 28 Dec 2026): the lines of native/app/res/update-notes.txt and the list the
-// update window makes of them. The big changes stand on top as cards with a picture, the others as short names under the part
-// of the app they belong to, the repairs folded into one line. How a line is written: docs/design/change-notes.md.
+// update window makes of them. The big changes stand on top as cards with a picture, the others as short names in three
+// columns, New, Better and Fixed; the sentence about one comes under the pointer (Ilja's pick, 28 Dec 2026: WY1 LO1 BI1 SM2 KI3
+// SE3 AU2). How a line is written: docs/design/change-notes.md.
 #pragma once
 #include <functional>
 #include <string>
@@ -22,27 +23,26 @@ std::string embeddedUpdateNotes();                                // native/app/
 // only the lines newer than `since` and no newer than `upTo` (either may be empty: no limit)
 std::vector<NoteLine> notesBetween(const std::vector<NoteLine>& all, const std::string& since, const std::string& upTo);
 
-struct ChangeGroup {
-  std::string area;
-  std::vector<const NoteLine*> lines;
-};
-// what the list shows, in its order: the part with the most new things first, new before better
+// what the list shows, in its order: in each column the part of the app with the most new things first, its lines together
 struct ChangeOrder {
-  std::vector<const NoteLine*> big;
-  std::vector<ChangeGroup> groups;
-  std::vector<const NoteLine*> fixed;
+  std::vector<const NoteLine*> big, added, better, fixed, plain;  // plain = lines without a sign
 };
 ChangeOrder orderChanges(const std::vector<NoteLine>& lines);
 
 void fillChanges(ui::View* into, std::vector<NoteLine> lines);           // clears `into` first
 void addEarlier(ui::View* into, const std::vector<NoteLine>& all, const std::string& before);  // a folded line per older version
 
-// a button without a box: faint words that get clear under the pointer
+// a small tick box and faint words, without a button's box; both get clear under the pointer
 class QuietButton : public ui::Button {
  public:
   QuietButton(std::string text, std::function<void()> onClick);
-  void paint(SkCanvas*, const ui::Ctx&) override {}
+  void setTicked(bool on) { if (on != fTicked) { fTicked = on; invalidate(); } }
+  bool ticked() const { return fTicked; }
+  void paint(SkCanvas*, const ui::Ctx&) override;
   void hoverChanged() override;
+
+ private:
+  bool fTicked = false;
 };
 
 }  // namespace fn::frame

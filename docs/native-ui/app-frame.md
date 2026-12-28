@@ -63,11 +63,11 @@ tools/native-app/splash-wall/README.md. The turning axolotl of the earlier splas
   (`updates.checked`), under them what is new; the size of the app and of the download in small print. Its logo is the plain pill with the gold line
   (`ui::drawFortuanLogo`): it stands, and only while something is downloaded or checked it morphs into the version kept for later (`LogoLook::other`), with
   even gold waves that run.
-  "Turn on automatic updates" is a `QuietButton`: faint words without a box, clear under the pointer; gone once the setting is on.
+  "Turn on automatic updates" is a `QuietButton`: a small tick box and faint words, clear under the pointer; gone once the setting is on.
 - **What is new** (same window, `openChanges`): opens by itself once after an update, at the first quiet moment (`AppFrame::lookForNews`, `showNews`,
   pref `updates.seen` = the version told last), with everything since then, and stays until it is closed. Help > What Is New opens it with this
-  version and the older ones folded below. The list (`frame/changes.*`): big changes as cards, the others as names under their part of the app,
-  a click opens the sentence, fixes in one line. How the lines are written: docs/design/change-notes.md.
+  version and the older ones folded below. The list (`frame/changes.*`): big changes as cards, the others as names with a dot in
+  three columns, New, Better and Fixed; the sentence lies under the pointer (`NoteBox`, over the lines, nothing moves). How the lines are written: docs/design/change-notes.md.
 - **Going back:** Help > Revert to Older Version (or the same button in the update window) is a menu of the builds before this one: a line each, the
   picked one with what was new in it, and one button, "Revert to 1.845". It goes through the same download, checks and swap. The version left behind is not offered by itself again (`updates.skip`; versions from before this list only wait a day), by hand it is.
   When a new build is published, `tools/native-app/keep_older.py` moves the replaced one into the single pre-release "Older versions" (tag

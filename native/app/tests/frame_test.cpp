@@ -896,6 +896,37 @@ void testUpdater(const std::string& out) {
     check(w && q.findAny("Updated to Fortuan " + cur) != nullptr && q.findAny("Here is what changed since 1.866.") != nullptr && q.findAny("logo") != nullptr,
           "What is new: after an update the window says so, and the logo stands");
     q.shot("updates-updated");
+    {  // the sentence comes under the pointer and moves nothing
+      View* list = w;
+      std::vector<View*> rows;
+      std::function<void(View*)> walk = [&](View* v) {
+        if (v->hidden()) return;
+        if (v->describe() == "note row") rows.push_back(v);
+        for (auto& k : v->children()) walk(k.get());
+      };
+      q.app->scroll({(float)q.centre(w).x(), (float)q.centre(w).y() + 60, 0, -300, true});
+      q.settle(0.5);
+      walk(list);
+      q.app->pointer({PointerEvent::Move, w->winRect().left() + 30, w->winRect().top() + 60, 0, 0, 0});
+      q.settle(0.3);
+      View* row = nullptr;
+      for (View* v : rows) if (!row && v->winRect().top() > w->winRect().centerY() - 40 && v->winRect().bottom() < w->winRect().bottom() - 120) row = v;
+      check(row != nullptr && (!q.findAny("note") || q.findAny("note")->hidden()), "What is new: names in columns, no sentence at first");
+      if (row) {
+        const SkRect last = rows.back()->winRect();
+        q.app->pointer({PointerEvent::Move, row->winRect().centerX(), row->winRect().centerY(), 0, 0, 0});
+        q.settle(0.3);
+        View* box = q.findAny("note");
+        check(box && !box->hidden() && box->winRect().height() > row->winRect().height() + 10 && std::abs(box->winRect().left() - row->winRect().left()) < 1 &&
+                  rows.back()->winRect() == last, "What is new: the sentence comes under the pointer, and no line moves");
+        q.shot("updates-sentence");
+        q.app->pointer({PointerEvent::Move, w->winRect().left() + 30, w->winRect().top() + 60, 0, 0, 0});
+        q.settle(0.3);
+        check(box && box->hidden(), "What is new: the sentence goes with the pointer");
+      }
+      q.app->scroll({(float)q.centre(w).x(), (float)q.centre(w).y() + 60, 0, 3000, true});
+      q.settle(0.5);
+    }
     for (int i = 1; i <= 3 && w; ++i) {
       q.app->scroll({(float)q.centre(w).x(), (float)q.centre(w).y() + 60, 0, -300, true});
       q.shot("updates-updated-" + std::to_string(i));

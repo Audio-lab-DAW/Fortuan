@@ -526,6 +526,7 @@ class UpdateView : public Box {
     const bool on = can && fU.automatic();
     fAuto->setHidden(!can || (on && !fAutoSaid));
     const std::string t = on ? "Automatic updates are on" : "Turn on automatic updates";
+    fAuto->setTicked(on);
     if (t != fAuto->label()->text()) { fAuto->setText(t); relayout(); }
   }
   void refreshTelling() {

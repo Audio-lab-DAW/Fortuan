@@ -1676,8 +1676,11 @@ void testNotesAndKeys() {
             q[0].text == "Volume from the button. Drag there.", "Change notes: kind, size, part, name and detail");
   check(q[1].title == "Seams" && q[4].kind == NoteLine::Plain && q[4].text == "[odd] stays" && !q[4].big, "Change notes: a sign that is none stays text");
   const ChangeOrder o = orderChanges(q);
-  check(o.big.size() == 1 && o.fixed.size() == 1 && o.groups.size() == 3 && o.groups[0].area == "Clips" && o.groups[1].area == "Tracks" && o.groups[2].area.empty(),
-        "Change notes: big ones apart, the part with the most new things first, old lines last");
+  check(o.big.size() == 1 && o.added.size() == 1 && o.better.size() == 1 && o.fixed.size() == 1 && o.plain.size() == 2, "Change notes: big ones apart, then new, better, fixed, and old lines");
+  const auto many = parseUpdateNotes("v2.0 [new Look] A\nv2.0 [new Fortuan OS] B\nv2.0 [new Clips] C\nv2.0 [new Look] D\nv2.0 [new Clips] E\nv2.0 [better Clips] F\n");
+  std::string way;
+  for (auto* n : orderChanges(many).added) way += n->title;
+  check(way == "CEADB", "Change notes: the part with the most new things first, its lines together, Fortuan OS last (" + way + ")");
   check(notesBetween(q, "1.2", "1.3").size() == 5 && notesBetween(q, "", "1.2").size() == 1, "Change notes: only what is newer than the version before");
   check(snapForArrangement("bar") == "1 bar" && snapForArrangement("off") == "Off" && snapForArrangement("1/8") == "1/8",
         "Snap: setting values in the arrangement's words");

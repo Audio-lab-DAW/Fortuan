@@ -71,7 +71,7 @@ const std::map<std::string, const char*>& areaPictures() {
 }
 
 SkColor kindInk(const Theme& t, NoteLine::Kind k) {
-  return k == NoteLine::New ? t.accent : k == NoteLine::Better ? t.ok : k == NoteLine::Fixed ? t.unit : t.mut;
+  return k == NoteLine::New ? t.accent : k == NoteLine::Better ? t.ok : k == NoteLine::Fixed ? t.warn : t.mut;
 }
 const char* kindWord(NoteLine::Kind k) {
   return k == NoteLine::New ? "New" : k == NoteLine::Better ? "Better" : k == NoteLine::Fixed ? "Fixed" : "";
@@ -90,26 +90,16 @@ class AreaPicture : public View {
   const char* fKey = "";
 };
 
-// what kind of change it is: a plus (new), an arrow up (better), a tick (fixed), a dot (an old line)
+// a dot in the colour of its column (New, Better, Fixed); a small grey one for an old line
 class KindMark : public View {
  public:
-  explicit KindMark(NoteLine::Kind k) : fKind(k) { width(12).height(16).shrink(0); }
+  explicit KindMark(NoteLine::Kind k) : fKind(k) { width(8).height(16).shrink(0); }
   bool hitSelf(SkPoint) const override { return false; }
   void paint(SkCanvas* c, const Ctx& x) override {
-    const float X = bounds().centerX(), Y = bounds().centerY();
     SkPaint p;
     p.setAntiAlias(true);
     p.setColor(kindInk(x.th, fKind));
-    if (fKind == NoteLine::Plain) { c->drawCircle(X, Y, 1.8f, p); return; }
-    p.setStyle(SkPaint::kStroke_Style);
-    p.setStrokeWidth(1.8f);
-    p.setStrokeCap(SkPaint::kRound_Cap);
-    p.setStrokeJoin(SkPaint::kRound_Join);
-    SkPathBuilder b;
-    if (fKind == NoteLine::New) b.moveTo(X - 4, Y).lineTo(X + 4, Y).moveTo(X, Y - 4).lineTo(X, Y + 4);
-    else if (fKind == NoteLine::Better) b.moveTo(X, Y + 4).lineTo(X, Y - 4).moveTo(X - 3.5f, Y - 0.5f).lineTo(X, Y - 4).lineTo(X + 3.5f, Y - 0.5f);
-    else b.moveTo(X - 4, Y).lineTo(X - 1, Y + 3).lineTo(X + 4, Y - 3.5f);
-    c->drawPath(b.detach(), p);
+    c->drawCircle(bounds().centerX(), bounds().centerY(), fKind == NoteLine::Plain ? 1.8f : 3.f, p);
   }
 
  private:
@@ -176,20 +166,94 @@ Label* wide(View* to, const std::string& t, int size, Label::Role role, int weig
   return l;
 }
 
+// an old line without a sign: its sentences can be long, they open with a click
 void addLine(View* to, const NoteLine& n) {
   std::function<void(View*)> more;
   if (!n.detail.empty())
     more = [detail = n.detail](View* b) {
-      YGNodeStyleSetPadding(b->node(), YGEdgeLeft, 26);
+      YGNodeStyleSetPadding(b->node(), YGEdgeLeft, 22);
       YGNodeStyleSetPadding(b->node(), YGEdgeRight, 22);
       YGNodeStyleSetPadding(b->node(), YGEdgeBottom, 5);
       b->add<Label>(detail, 2, Label::Mut)->lines(12);
     };
   View* h = to->add<FoldLine>(std::move(more))->head();
-  h->tip = kindWord(n.kind);
   h->add<KindMark>(n.kind);
   wide(h, n.title, 2, Label::Ink, 400, 2);
 }
+
+// dot and name of a line in a column; the same in the column and in the box over it, so nothing moves
+void fillName(View* to, const NoteLine& n) {
+  to->row().gap(8).padding(3, 6);
+  to->add<KindMark>(n.kind);
+  wide(to, n.title, 2, Label::Ink, 400, 3);
+}
+
+// The box with the sentence about the line under the pointer. It lies over the lines below instead of pushing them away, so
+// the list stands still while the pointer goes down it. One for the whole list; the pointer goes through it.
+class NoteBox : public View {
+ public:
+  NoteBox() {
+    YGNodeStyleSetPositionType(node(), YGPositionTypeAbsolute);
+    setHidden(true);
+  }
+  bool hitSelf(SkPoint) const override { return false; }
+  std::string describe() const override { return "note"; }
+  void show(View* row, const NoteLine& n) {
+    fRow = row;
+    clearChildren();
+    fillName(add<View>(), n);
+    View* more = add<View>();
+    YGNodeStyleSetPadding(more->node(), YGEdgeLeft, 22);
+    YGNodeStyleSetPadding(more->node(), YGEdgeRight, 6);
+    YGNodeStyleSetPadding(more->node(), YGEdgeBottom, 6);
+    Label* l = more->add<Label>(n.detail, 2, Label::Lab);
+    const float k = std::max(0.01f, parent()->winScale());
+    const SkRect r = row->winRect(), base = parent()->winRect();
+    const float w = r.width() / k, h = l->measure(w - 28, true, 1e6f, false).height() + 6;
+    float top = (r.top() - base.top()) / k;
+    const View* room = parent();  // what it scrolls in: at its foot the box moves up as far as it must
+    while (room && !room->clips) room = room->parent();
+    if (room) top = std::min(top, std::max((room->winRect().top() - base.top()) / k, (room->winRect().bottom() - base.top()) / k - r.height() / k - h - 2));
+    YGNodeStyleSetPosition(node(), YGEdgeLeft, (r.left() - base.left()) / k);
+    YGNodeStyleSetPosition(node(), YGEdgeTop, top);
+    width(w);
+    setHidden(false);
+    relayout();
+  }
+  void leave(const View* row) {
+    if (fRow != row) return;
+    fRow = nullptr;
+    setHidden(true);
+  }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    SkPaint p;
+    p.setAntiAlias(true);
+    const SkRRect r = SkRRect::MakeRectXY(bounds(), ctlCorner(4), ctlCorner(4));
+    p.setColor(SkColorSetA(x.th.panel2, 255));
+    c->drawRRect(r, p);
+    p.setColor(quietFace(x.th, true));
+    c->drawRRect(r, p);
+  }
+
+ private:
+  const View* fRow = nullptr;
+};
+
+class NoteRow : public View {
+ public:
+  NoteRow(const NoteLine* n, std::shared_ptr<std::vector<NoteLine>> keep, NoteBox* box) : fN(n), fKeep(std::move(keep)), fBox(box) { fillName(this, *n); }
+  std::string describe() const override { return fN->detail.empty() ? "" : "note row"; }
+  void hoverChanged() override {
+    if (fN->detail.empty()) return;
+    if (hovered()) fBox->show(this, *fN);
+    else fBox->leave(this);
+  }
+
+ private:
+  const NoteLine* fN;
+  std::shared_ptr<std::vector<NoteLine>> fKeep;  // the lines live as long as the rows
+  NoteBox* fBox;
+};
 
 // a big change: its picture, its name large, and the sentence about it
 void addCard(View* to, const NoteLine& n) {
@@ -256,21 +320,17 @@ std::vector<NoteLine> notesBetween(const std::vector<NoteLine>& all, const std::
 
 ChangeOrder orderChanges(const std::vector<NoteLine>& lines) {
   ChangeOrder o;
-  for (auto& n : lines) {
-    if (n.big) { o.big.push_back(&n); continue; }
-    if (n.kind == NoteLine::Fixed) { o.fixed.push_back(&n); continue; }
-    auto g = std::find_if(o.groups.begin(), o.groups.end(), [&](const ChangeGroup& q) { return q.area == n.area; });
-    if (g == o.groups.end()) g = o.groups.insert(o.groups.end(), ChangeGroup{n.area, {}});
-    g->lines.push_back(&n);
-  }
-  auto weight = [](const ChangeGroup& g) {  // lines without a part of the app come last, before them the system few people run
-    int w = 0;
-    if (g.area == "Fortuan OS") return 0;
-    for (auto* n : g.lines) w += n->kind == NoteLine::New ? 3 : 1;
-    return g.area.empty() ? -1 : w;
-  };
-  std::stable_sort(o.groups.begin(), o.groups.end(), [&](const ChangeGroup& a, const ChangeGroup& b) { return weight(a) > weight(b); });
-  for (auto& g : o.groups) std::stable_sort(g.lines.begin(), g.lines.end(), [](const NoteLine* a, const NoteLine* b) { return a->kind == NoteLine::New && b->kind != NoteLine::New; });
+  std::map<std::string, int> weight;  // of a part of the app: a new thing counts three times one that got better
+  for (auto& n : lines)
+    if (!n.big && n.kind != NoteLine::Plain) weight[n.area] += n.kind == NoteLine::New ? 3 : 1;
+  weight["Fortuan OS"] = 0;  // the system few people run comes last
+  for (auto& n : lines)
+    (n.big ? o.big : n.kind == NoteLine::New ? o.added : n.kind == NoteLine::Better ? o.better : n.kind == NoteLine::Fixed ? o.fixed : o.plain).push_back(&n);
+  for (auto* col : {&o.added, &o.better, &o.fixed})
+    std::stable_sort(col->begin(), col->end(), [&](const NoteLine* a, const NoteLine* b) {
+      const int p = weight[a->area], q = weight[b->area];
+      return p != q ? p > q : a->area < b->area;
+    });
   return o;
 }
 
@@ -287,30 +347,26 @@ void fillChanges(View* c, std::vector<NoteLine> given) {
     if (i % 2 == 0) { pair = c->add<View>(); pair->row().gap(8); }
     addCard(pair, *o.big[i]);
   }
-  for (auto& g : o.groups) {
-    View* r = c->add<View>();
-    r->row().gap(10);
-    if (!g.area.empty()) {
-      View* head = r->add<View>();
-      head->width(96).shrink(0);
-      head->alignItems(1).gap(2).padding(3, 0);
-      head->add<AreaPicture>(g.area);
-      head->add<Label>(g.area, 1, Label::Mut, 600)->oneLine().center();
-    }
-    View* rows = r->add<View>();
-    rows->grow().shrink(1);
-    rows->width(0);
-    rows->justify(1);
-    for (auto* n : g.lines) addLine(rows, *n);
+  View* columns = nullptr;
+  NoteBox* box = nullptr;
+  std::vector<std::pair<View*, const std::vector<const NoteLine*>*>> lists;
+  for (auto* col : {&o.added, &o.better, &o.fixed}) {
+    if (col->empty()) continue;
+    if (!columns) { columns = c->add<View>(); columns->row().gap(8); }
+    View* b = columns->add<Box>(Box::Panel, 7, true);
+    b->grow().shrink(1).padding(9, 5);
+    b->width(0);
+    View* head = b->add<View>();
+    head->padding(0, 6);
+    YGNodeStyleSetPadding(head->node(), YGEdgeBottom, 4);
+    Label* l = head->add<Label>(kindWord((*col)[0]->kind), 2, Label::Custom, 600);
+    l->colorFn = [kind = (*col)[0]->kind](const Theme& t) { return kindInk(t, kind); };
+    lists.push_back({b, col});
   }
-  if (!o.fixed.empty()) {
-    View* h = c->add<FoldLine>([lines, fixed = o.fixed](View* b) {
-      YGNodeStyleSetPadding(b->node(), YGEdgeLeft, 20);
-      for (auto* n : fixed) addLine(b, *n);
-    })->head();
-    h->add<KindMark>(NoteLine::Fixed);
-    wide(h, count(o.fixed.size(), "fix", "fixes"), 2, Label::Lab, 600, 1);
-  }
+  for (auto* n : o.plain) addLine(c, *n);
+  if (columns) box = c->add<NoteBox>();  // the last child: it lies over all lines
+  for (auto& [b, col] : lists)
+    for (auto* n : *col) b->add<NoteRow>(n, lines, box);
 }
 
 void addEarlier(View* c, const std::vector<NoteLine>& all, const std::string& before) {
@@ -331,12 +387,25 @@ void addEarlier(View* c, const std::vector<NoteLine>& all, const std::string& be
   }
 }
 
-// ---------------------------------------------------------------- a button without a box
+// ---------------------------------------------------------------- a tick box with faint words
 
 QuietButton::QuietButton(std::string text, std::function<void()> click) : Button(std::move(text), std::move(click)) {
   glows = false;
   padding(3, 0);
+  YGNodeStyleSetPadding(node(), YGEdgeLeft, Toggle::kSide + 7);
   label()->colorFn = [this](const Theme& t) { return hovered() ? t.ink : t.dis; };
+}
+
+void QuietButton::paint(SkCanvas* c, const Ctx& x) {
+  const float s = Toggle::kSide;
+  const SkRect r = SkRect::MakeXYWH(0, std::round(bounds().centerY() - s / 2), s, s);
+  if (fTicked || hovered()) { drawTick(c, x.th, r, fTicked ? 1.f : 0.f, hovered()); return; }
+  SkPaint p;  // at rest only its outline, as faint as the words
+  p.setAntiAlias(true);
+  p.setStyle(SkPaint::kStroke_Style);
+  p.setStrokeWidth(1.2f);
+  p.setColor(x.th.dis);
+  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.6f, 0.6f), ctlCorner(3), ctlCorner(3)), p);
 }
 
 void QuietButton::hoverChanged() {
