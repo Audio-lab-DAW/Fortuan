@@ -80,6 +80,11 @@ routing, input routing, Max for Live devices.
 The open exchange format (github.com/bitwig/dawproject, version 1.0): a ZIP with `project.xml`, the sounds and the saved
 settings of the plug-ins.
 
+**Tried with Bitwig Studio 6.0 Beta 5** (28 Dec 2026, Ilja's Mac): tracks, groups, sends, routing, markers, clips,
+the launcher, note slides and pressure, EQ, compressor, limiter and missing plug-ins arrive. That beta cuts every
+automation line and the tempo changes at beat 8 on the way in, also in a four track probe file that passes the
+official rules check. Its export writes a note's timbre as -1 .. 1, which the reader turns back into 0 .. 1.
+
 **Who reads and writes it** (checked 27 Dec 2026): Bitwig Studio 5.0.9, Studio One 6.5 (now Fender Studio Pro), Cubase 14,
 Cubasis 3.7.1, VST Live 2.2, n-Track Studio 10.2.2, each from that version on. REAPER only with an extension made by others.
 Not: Ableton Live, Logic, Pro Tools, FL Studio.
