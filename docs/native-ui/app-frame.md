@@ -22,7 +22,8 @@ wakes from the window's frame clock (settings are saved 0.5 s after the last cha
 under it a dark band with "Fortuan", the version and "Starting Fortuan…" / "Ready" (`frame/splash.cpp`). It is the real
 loading screen: the last song opens under it in steps, one a frame. The cartouche wakes in 2.6 s while that runs, or
 within 0.75 s of being ready when the song opens faster; ready, the card stays one second and dives out. `frame/wall.h`
-mixes three pictures of the wall (torch, cartouche, lit signs) in one shader. Another wall: replace the three pictures,
+mixes three pictures of the wall (torch, cartouche, lit signs) in one shader. The card is 720 x 459 at most (Ilja, 28 Dec
+2026: a little larger than Cubase's and Bitwig's; 960 x 612 before). Another wall: replace the three pictures,
 tools/native-app/splash-wall/README.md. The turning axolotl of the earlier splash stays on the Settings card.
 
 ## Updates inside the app (task IAU, 22 Dec 2026)
