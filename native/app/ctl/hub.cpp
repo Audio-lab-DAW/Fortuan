@@ -371,7 +371,7 @@ void Hub::setOn(const std::string& name, bool on) {
     fPrefs->set("midi.devices", sw);
   }
   d->halt.clear();
-  d->count = d->echoes = d->own = 0;
+  d->count = d->echoes = 0;
   if (on && fStopped) { stopAll(false); return; }  // the switch says "use it": that starts the controllers again
   if (on && !d->s) startSurface(*d);
   if (!on) stopSurface(*d);
@@ -500,7 +500,7 @@ void Hub::send(const std::string& outId, const uint8_t* b, size_t n) {
 // doing it, or floods us, is stopped with a line to the user.
 bool Hub::guard(Device& d, const uint8_t* b, size_t n) {
   const double t = now();
-  if (t - d.t0 > 1) { d.t0 = t; d.count = d.echoes = d.own = 0; }
+  if (t - d.t0 > 1) { d.t0 = t; d.count = d.echoes = 0; }
   ++d.count;
   const int c = n ? b[0] & 0xF0 : 0;
   const std::string profile = d.s->profile();
@@ -518,10 +518,11 @@ bool Hub::guard(Device& d, const uint8_t* b, size_t n) {
   // (a Mackie button sends 127 too, the same as its light)
   const bool finger = n == 3 && !d.echoes && (profile == "push1" ? c == 0xB0 && (b[2] == 127 || b[2] == 0) : profile == "mcu" && c == 0x90 && b[2] == 127);
   if (ago <= 1 && !finger) ++d.echoes;
-  // the lights around a Mackie's knobs and its clock: no box ever sends those itself, so they can only be our own
-  if (ago <= 1 && profile == "mcu" && c == 0xB0 && b[1] >= 0x30 && b[1] < 0x4C) ++d.own;
+  // the lights around a Mackie's knobs and its clock: no box ever sends those itself, so they can only be our own:
+  // they weigh more
+  if (ago <= 1 && profile == "mcu" && c == 0xB0 && b[1] >= 0x30 && b[1] < 0x4C) d.echoes += 8;
   // ten fingers that bend and press send thousands of messages a second
-  const bool flood = d.count > (mpe() && profile == "generic" ? 12000 : 1500), loop = d.own >= 8 || (d.echoes >= 24 && d.echoes >= d.count * 0.6);
+  const bool flood = d.count > (mpe() && profile == "generic" ? 12000 : 1500), loop = d.echoes >= 24 && d.echoes >= d.count * 0.6;
   if (flood || loop) {
     stopSurface(d);
     d.halt = flood ? "flood" : "loop";
