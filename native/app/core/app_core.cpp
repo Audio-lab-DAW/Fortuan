@@ -77,6 +77,7 @@
 #include "pf421.h"
 #include "scene.h"
 #include "touchbar/place.h"
+#include "vocal/window.h"
 
 namespace fn {
 
@@ -1094,6 +1095,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   wireClipDock();
   library::install(*this);           // the user's library (core/library.cpp)
   trackpresets::install(*this);      // your own track presets (core/track_presets.cpp)
+  vocal::install(*this);             // the Vocal window (vocal/window.cpp)
   fComfort = std::make_unique<Comfort>(*this);
   ui::SettingsMark* mark = fArr->settingsMark();
   mark->front = [this] { return !fInBack && !fComfort->idle(); };

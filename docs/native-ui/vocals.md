@@ -17,6 +17,18 @@ takes come from other parts and use what is here. Nothing here draws, and no loo
 The instrument is shown as Vocal (Ilja, 28 December 2026); its type stays `thrt`. The effect of the same type is still Throat.
 Slide and vibrato of a note are its own once they are set (the window's left and right dot); without `sc` or `vb` the singer decides.
 
+## The window
+
+`native/app/vocal/` (wave 2, 28 December 2026): four steps in one window, Voice, Words, Melody, Sound. It opens from the Vocal
+device (Words & melody), from a Vocal clip's menu (Sing words) and from the command palette (Vocal window). It works on the
+picked clip of a Vocal track, else on the track's clip with words; with no Vocal track the first typed words make track and clip.
+
+- A melody the window wrote is written anew when the words, the singer or the Fits choice change. A melody changed by hand stays,
+  and the new words go over its notes.
+- Echo is the mix of an Echo delay on the track, put there by the dial's first turn. Shine is the instrument's `vair`.
+- No algorithm menu yet: it shows once a voice network is there.
+- Test: `native/app/tests/vocal_window_test.cpp` uses every control and saves a picture of each state.
+
 ## In the song
 
 A clip has `voc` (the text, sing or rap, the take of each line), a note has `ly` (its letters, its sounds, line, word, slide, vibrato,

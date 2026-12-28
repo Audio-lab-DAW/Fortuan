@@ -165,7 +165,7 @@ add_library(fn_core STATIC
   pianoroll/note_moves.cpp pianoroll/moves_window.cpp pianoroll/moves_canvas.cpp
   pianoroll/several_clips.cpp pianoroll/quiet_tools.cpp pianoroll/note_snap.cpp pianoroll/wave_ghost.cpp pianoroll/canvas_look.cpp pianoroll/note_calm.cpp pianoroll/canvas_glide.cpp pianoroll/glide.cpp pianoroll/drum_rows.cpp pianoroll/canvas_drums.cpp pianoroll/canvas_lane.cpp pianoroll/feel.cpp pianoroll/feel_windows.cpp pianoroll/note_bars.cpp pianoroll/note_boxes.cpp pianoroll/select_box.cpp pianoroll/pick_notes.cpp pianoroll/sing.cpp pianoroll/sing_window.cpp pianoroll/chord_lane.cpp pianoroll/chord_window.cpp keyboard/key_piano.cpp keyboard/genie.cpp keyboard/mini_push.cpp
   ai/net.cpp ai/audio.cpp ai/onnx.cpp ai/models.cpp ai/child.cpp ai/train.cpp ai/stems.cpp ai/voice.cpp ai/listen.cpp ai/mix.cpp ai/assistant.cpp ai/generate.cpp
-  ai/gen_maker.cpp ai/generate_window.cpp
+  ai/gen_maker.cpp ai/generate_window.cpp vocal/window.cpp vocal/parts.cpp vocal/roll.cpp
   ai/skills.cpp ai/screens.cpp ai/ai.cpp
   ai/rx.cpp ai/song_edit.cpp ai/studio.cpp ai/measure.cpp ai/ear.cpp ai/moves.cpp ai/skills_listen.cpp ai/skills_checks.cpp ai/skills_fixit.cpp ai/skills_mix.cpp ai/skills_arrange.cpp ai/skills_write.cpp
   "${CMAKE_BINARY_DIR}/fn_resources.cpp")
@@ -696,6 +696,8 @@ if(NOT EMSCRIPTEN)
   endif()
   add_executable(fortuan_native_vocals_test tests/vocals_test.cpp)  # words that are sung or rapped
   target_link_libraries(fortuan_native_vocals_test PRIVATE fn_core)
+  add_executable(fortuan_native_vocal_window_test tests/vocal_window_test.cpp)  # the Vocal window, used by hand
+  target_link_libraries(fortuan_native_vocal_window_test PRIVATE fn_core)
   add_executable(fortuan_native_ngp7_test tests/ngp7_test.cpp)  # task NGP7: the last parity commands (rest/)
   target_compile_definitions(fortuan_native_ngp7_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
   target_link_libraries(fortuan_native_ngp7_test PRIVATE fn_core)
@@ -877,6 +879,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME keysets COMMAND fortuan_native_keysets_test --out ${CMAKE_BINARY_DIR}/keysets-out)
   add_test(NAME mix COMMAND fortuan_native_mix_test --out ${CMAKE_BINARY_DIR}/mix-out)
   add_test(NAME vocals COMMAND fortuan_native_vocals_test --out ${CMAKE_BINARY_DIR}/vocals-out)
+  add_test(NAME vocal_window COMMAND fortuan_native_vocal_window_test --out ${CMAKE_BINARY_DIR}/vocal-window-out)
   add_test(NAME ngp7 COMMAND fortuan_native_ngp7_test --out ${CMAKE_BINARY_DIR}/ngp7-out)
   if(FN_ENGINE)
     add_test(NAME ngp8 COMMAND fortuan_native_ngp8_test --out ${CMAKE_BINARY_DIR}/ngp8-out --engine)

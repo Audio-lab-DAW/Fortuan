@@ -9,7 +9,7 @@
 // The Throat  "vox": {"who": a person of singing/tune.h, "crew": [{"id", "k": lead dbl up dn oct spot adl, "x": -1 left .. 1 right,
 //                     "y": 0 in front .. 1 at the back, "who", "off", "vol": percent}],
 //                     "alg": who does the singing: "both" (SoulX leads, Scylla's Band doubles; also when it is missing), "soulx", "scylla", "sketch" (this voice alone)};
-//                     "vlead" "vdbl" "vhar" "vans" "vess" (100), "vtune" and "vdist" (0): percent
+//                     "vlead" "vdbl" "vhar" "vans" "vess" (100), "vtune", "vdist" and "vair" (air on top) (0): percent
 // The song    "say": {"word": its sounds}, the song's own way to say a word
 //
 // The engine sings from "vs", "vr" and "vk" beside these (native/instruments/vox.h), made here and never saved.

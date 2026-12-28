@@ -205,12 +205,13 @@ protected:
         now_.ct = sr_ > 130000 ? 128 : sr_ > 65000 ? 64 : 32;             // pieces of the same length in time at every sample rate
         room_.prepare(sr_); pitchModReset(); settle(); age_ = 0; seq_ = 0; nh_ = 0; left_ = 0; pmSt_ = 0; say_ = 0; lastNote_ = -1;
     }
-    void settle() override { const auto& P = params(); for (int i = 0; i < kN; i++) g_[i].v = g_[i].t = p(P[i].key); gain_ = gainT(); space_ = p("space") / 100; wet_ = space_ > 0; }
+    void settle() override { const auto& P = params(); for (int i = 0; i < kN; i++) g_[i].v = g_[i].t = p(P[i].key); gain_ = gainT(); space_ = p("space") / 100; wet_ = space_ > 0; airNow_ = air_; airL_ = airR_ = 0; }
     void changed(const std::string& key) override { const auto& P = params(); for (int i = 0; i < kN; i++) if (P[i].key == key) { g_[i].t = p(key); return; } }
 
-    void setExtra(const std::string& key, double v) override {   // how loud the lead, the doubles, the harmonies and the answers are, how sharp an s is, how exactly on the note, how far away all of them: percent
+    void setExtra(const std::string& key, double v) override {   // how loud the lead, the doubles, the harmonies and the answers are, how sharp an s is, how exactly on the note, how far away all of them, how much air is on top of it all: percent
         static const char* const K[] = {"vlead", "vdbl", "vhar", "vans", "vess", "vtune", "vdist"};
         for (int i = 0; i < 7; i++) if (key == K[i]) mix_[i] = std::max(0.0, std::min(i < 5 ? 200.0 : 100.0, v)) / 100;
+        if (key == "vair") air_ = std::max(0.0, std::min(100.0, v)) / 100;
     }
     void onNoteOnLen(int pitch, double vel, long len) override {
         if (!choir_.any()) { onNoteOn(pitch, vel); return; }
@@ -267,6 +268,14 @@ protected:
             pmSt_ = pm == 1 ? 0 : 12 * std::log2(pm);
             for (int q = 0; q < m; q++) { wet_ += ((g_[SPACE].t > 0) - wet_) * kc_; send[q] = .7 * wet_ * wet_ * (L[i + q] + R[i + q]); space_ += (g_[SPACE].t / 100 - space_) * kc_; ret[q] = space_ < 1e-5 ? 0 : space_ * 1.2; }
             room_.process(send, ret, L + i, R + i, m);
+            if (air_ > 0 || airNow_ > 0) {   // air: what lies above 6 kHz comes up by as much as 12 dB; at 0 nothing is touched
+                const double k = 1 - std::exp(-dsp::TAU * 6000 / sr_);
+                for (int q = 0; q < m; q++) {
+                    airNow_ += (air_ - airNow_) * kc_; airL_ += k * (L[i + q] - airL_); airR_ += k * (R[i + q] - airR_);
+                    L[i + q] += (float)(3 * airNow_ * (L[i + q] - airL_)); R[i + q] += (float)(3 * airNow_ * (R[i + q] - airR_));
+                }
+                if (air_ <= 0 && airNow_ < 1e-4) airNow_ = airL_ = airR_ = 0;
+            }
             const double gt = gainT();
             for (int q = 0; q < m; q++) { gain_ += (gt - gain_) * kc_; L[i + q] *= (float)gain_; R[i + q] *= (float)gain_; }
             if (!words) done_ = 0;
@@ -321,6 +330,7 @@ private:
     double gain_ = 1, space_ = 0, wet_ = 0, kc_ = .01, pmSt_ = 0, lastNote_ = -1, wordB_ = 0; long say_ = 0; int left_ = 0, nh_ = 0, held_[32] = {};
     struct Seat { double z1 = 0, z2 = 0, s1 = 0, s2 = 0; float gl = 0, gr = 0; bool quiet = true; };   // where a line stands: its low cut, its distance, left and right
     sung::Choir choir_; std::array<sung::Line, sung::Choir::kMost> lines_; std::array<sung::Line, sung::Choir::kKeys> keys_; std::array<Seat, sung::Choir::kMost + sung::Choir::kKeys> seat_;
+    double air_ = 0, airNow_ = 0, airL_ = 0, airR_ = 0;
     double mix_[7] = {1, 1, 1, 1, 1, 0, 0}, u_ = 0, bpf_ = 1 / 24000.0, turn_ = 0, loopA_ = -1, loopB_ = -1, hand_ = 0;   // hand_: beats that go on when the song stands, for the keys
     long done_ = 0; bool rolling_ = false, placed_ = false; int wPos_ = CMAX; float wL_[CMAX] = {}, wR_[CMAX] = {}; size_t word2_ = 0;
     int word_ = 0; bool once_ = false, mono_ = false; unsigned long age_ = 0; static constexpr int kSay = 10; float dr_[kSay] = {}; uint32_t seq_ = 0;

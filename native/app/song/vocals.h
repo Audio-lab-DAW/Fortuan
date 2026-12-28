@@ -48,6 +48,15 @@ bool shapeNote(Song& s, const std::string& clip, int note, const NoteWord& to, b
 // how the song says a word from now on, "S IH1 NG"; "" = as in the word list. Every note with this word follows
 bool setSay(Song& s, const std::string& word, const std::string& sounds);
 
+// ---- the notes themselves, as the window edits them. Places are clip beats (0 = the clip's start). After adding or taking away a
+// note the syllables go over the notes again in order, none split: those left over wait for a note
+bool addNote(Song& s, const std::string& clip, double at, double len, int pitch);
+bool removeNote(Song& s, const std::string& clip, int note);
+bool moveNote(Song& s, const std::string& clip, int note, double at, double len, int pitch, bool live = false);
+bool splitNote(Song& s, const std::string& clip, int note);  // two halves; the second holds the vowel
+bool clearNotes(Song& s, const std::string& clip);
+int waiting(const fm::Value& clip, const vox::Said& own);  // syllables of the text that have no note
+
 // ---- who sings (the track's Throat)
 struct Singer {
   int id = 0;
@@ -69,6 +78,11 @@ struct Algorithm { const char *id, *name; };
 const std::vector<Algorithm>& algorithms();  // both (the first choice), soulx, scylla, sketch
 std::string algorithm(const fm::Value& track);
 bool setAlgorithm(Song& s, int track, const std::string& id);
+
+// the singer of a track: the chosen person, else the one nearest its mouth's size
+const vox::Person& singerOf(const fm::Value& track);
+// what writeMelody / writeFlow would write for this text, in clip beats, without writing it (the window's ideas)
+std::vector<vox::Sung> draft(const Song& s, const std::string& clip, bool rap, int idea, int seed = 0, const std::string& like = "");
 
 // ---- what fits: the chords and the key at a clip, in clip beats
 vox::Fits fitsAt(const Song& s, const std::string& clip, const std::string& like = "");

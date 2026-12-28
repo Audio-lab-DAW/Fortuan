@@ -1,0 +1,16 @@
+// Fortuan Native: the Vocal window (28 Dec 2026, wave 2 of the vocals): four steps in one window. Who sings, what they sing,
+// which tune, how it sounds. It works on a clip of a Vocal track (the picked one, else the track's first), and makes the track
+// and the clip with the first words where there is none. docs/native-ui/vocals.md.
+#pragma once
+#include "core/ui/view.h"
+
+namespace fn {
+class AppCore;
+}
+
+namespace fn::vocal {
+
+ui::View* open(AppCore& app);   // opens it, or brings it to the front
+void install(AppCore& app);     // its command and the entry in a Vocal clip's menu
+
+}  // namespace fn::vocal

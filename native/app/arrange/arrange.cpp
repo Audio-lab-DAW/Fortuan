@@ -1717,6 +1717,7 @@ bool ArrangeScreen::tick(double now) {
       if (stageWin) stageWin->beatTo(b);
     }
     fPiano->playheadTo(b);
+    for (auto& [who, told] : beatWatch) told(b, pl);
     // task SPB: the numbers (clock, the lanes' values in the headers) go with the meters, 30 a second: the frames between
     // only move the playhead
     const bool numbers = !pl || (now - fLastMeterT >= MeterView::gapNow() && onBeat);

@@ -335,6 +335,7 @@ jobs:
         run: |
           set -o pipefail
           build/fortuan_native_vocals_test --out nui-out/vocals
+          build/fortuan_native_vocal_window_test --out nui-out/vocal-window
           build/fortuan_native_ngp7_test --out nui-out/ngp7 | tee ngp7.txt
           { echo "### Linux last commands"; echo; echo '```'; grep -v '^ok' ngp7.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Racks, Pitch tool, MIDI clock, computer sound (engine and app; task NGP8)
@@ -667,6 +668,7 @@ jobs:
           build/Release/fortuan_native_ease_test.exe --out nui-out/ease || bad="$bad ease"
           build/Release/fortuan_native_keysets_test.exe --out nui-out/keysets || bad="$bad keysets"
           build/Release/fortuan_native_vocals_test.exe --out nui-out/vocals || bad="$bad vocals"
+          build/Release/fortuan_native_vocal_window_test.exe --out nui-out/vocal-window || bad="$bad vocal-window"
           build/Release/fortuan_native_ngp7_test.exe --out nui-out/ngp7 || bad="$bad ngp7"
           build/Release/fortuan_native_ngp8_test.exe --out nui-out/ngp8 || bad="$bad ngp8"
           build/Release/fortuan_native_mix_test.exe --out nui-out/mix || bad="$bad mix"

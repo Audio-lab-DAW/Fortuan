@@ -1,0 +1,400 @@
+// Fortuan Native: the Vocal window's melody grid (parts.h). Notes stand with their words, the line through them is the pitch as
+// it will be sung, the chords stand at the top. A note is moved and stretched by hand; the two dots of a picked one set how
+// it slides in and how much vibrato it has.
+#include <algorithm>
+#include <cmath>
+
+#include "core/ui/theme.h"
+#include "core/ui/view.h"
+#include "include/core/SkPath.h"
+#include "include/core/SkPathBuilder.h"
+#include "include/core/SkRRect.h"
+#include "vocal/parts.h"
+
+namespace fn::vocal {
+
+namespace {
+constexpr float kLeft = 30, kTop = 17, kHandle = 6, kEdge = 7, kDrop = 20, kStep = 7;
+SkColor sungInk() { return 0xffffc98a; }  // colour: the sung pitch, orange over the blue notes
+SkColor dotInk() { return 0xffffb35c; }   // colour: the two dots of a picked note
+SkColor ghostInk() { return 0x70ffb35c; }  // colour: an idea under the pointer, seen through
+const char* const kPitch[12] = {"C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"};
+
+// the name of a chord from its twelve bits
+std::string chordName(uint16_t m) {
+  struct Kind { const char* tail; uint16_t bits; };
+  // bits from the root: major, minor, seventh chords, suspended, diminished
+  static const Kind kKinds[] = {{"", 0x091}, {"m", 0x089}, {"7", 0x491}, {"m7", 0x489}, {"maj7", 0x891}, {"sus4", 0x0A1}, {"sus2", 0x085}, {"dim", 0x049}};
+  for (const Kind& k : kKinds)
+    for (int r = 0; r < 12; ++r) {
+      const uint16_t at = (uint16_t)(((k.bits << r) | (k.bits >> (12 - r))) & 0xFFF);
+      if (at == m) return std::string(kPitch[r]) + k.tail;
+    }
+  return {};
+}
+
+class WordField : public ui::TextField {
+ public:
+  WordField(const std::string& text) : TextField(text, "Word", 126) {}
+  std::function<void(bool keep)> done;
+  bool key(const KeyEvent& e) override {
+    if (e.down && e.key == Key::Escape) {
+      if (done) done(false);
+      return true;
+    }
+    return TextField::key(e);
+  }
+  void focusChanged() override {
+    TextField::focusChanged();
+    if (focused()) had = true;
+    else if (had && done) done(true);
+  }
+  bool had = false;
+};
+}  // namespace
+
+SkRect Roll::grid() const { return SkRect::MakeLTRB(kLeft, kTop, bounds().width() - 2, bounds().height()); }
+float Roll::row() const { return grid().height() / (float)(fHi - fLo + 1); }
+double Roll::span() const { return std::max(1.0, std::min(M.len, M.bar * 8)); }  // eight bars in sight, the rest is scrolled to
+float Roll::xOf(double b) const { return grid().left() + (float)((b - fView) / span()) * grid().width(); }
+float Roll::yOf(double p) const { return grid().bottom() - ((float)(p - fLo) + .5f) * row(); }
+double Roll::beatAt(float x) const { return fView + (x - grid().left()) / std::max(1.f, grid().width()) * span(); }
+void Roll::viewTo(double beat) {
+  const double to = std::clamp(beat, 0.0, std::max(0.0, M.len - span()));
+  if (std::fabs(to - fView) > 1e-6) fView = to, endWord(true), invalidate();
+}
+SkRect Roll::thumb() const {
+  if (M.len <= span() + 1e-6) return SkRect::MakeEmpty();
+  const SkRect g = grid();
+  return SkRect::MakeXYWH(g.left() + (float)(fView / M.len) * g.width(), g.bottom() - 6, (float)(span() / M.len) * g.width(), 4);
+}
+bool Roll::scroll(const ScrollEvent& e, SkPoint) {
+  if (M.len <= span() + 1e-6) return false;
+  const float d = std::fabs(e.dx) > std::fabs(e.dy) ? e.dx : e.dy;
+  viewTo(fView - d / std::max(1.f, grid().width()) * span());
+  return true;
+}
+int Roll::pitchAt(float y) const { return std::clamp(fLo + (int)std::floor((grid().bottom() - y) / std::max(1.f, row())), fLo, fHi); }
+SkPoint Roll::pointAt(double beat, int pitch) const { return {xOf(beat), yOf(pitch)}; }
+
+// the rows in sight: the singer's range (where they talk, for a rap) and every note
+void Roll::range() {
+  int lo = M.rap ? (int)M.who->talk - 7 : (int)M.who->lo - 1, hi = M.rap ? (int)M.who->talk + 10 : (int)M.who->hi + 1;
+  for (const vox::Sung& n : M.notes) lo = std::min(lo, (int)n.m - 1), hi = std::max(hi, (int)n.m + 2);
+  fLo = std::max(0, lo);
+  fHi = std::min(127, hi);
+}
+
+void Roll::changed() {
+  if (fG == G::None) range();  // the rows hold still while a note is dragged
+  fView = std::clamp(fView, 0.0, std::max(0.0, M.len - span()));
+  if (fField && (fFieldNote >= (int)M.notes.size())) endWord(false);
+  invalidate();
+}
+
+SkRect Roll::noteRect(int i) const {
+  if (i < 0 || i >= (int)M.notes.size()) return SkRect::MakeEmpty();
+  const vox::Sung& n = M.notes[(size_t)i];
+  const float y = yOf(n.m), h = std::max(5.f, row() - 1);
+  return SkRect::MakeLTRB(xOf(n.b), y - h / 2, std::max(xOf(n.b) + 5, xOf(n.b + n.l) - 1), y + h / 2);
+}
+SkPoint Roll::handleAt(int i, bool vibrato) const {
+  const SkRect r = noteRect(i);
+  if (r.isEmpty() || M.rap) return {-1, -1};
+  const vox::Sung& n = M.notes[(size_t)i];
+  if (vibrato && n.l < 1) return {-1, -1};  // a short note has no room for it
+  const double v = std::clamp(vibrato ? n.vib : n.scoop, 0.0, 3.0);
+  return {vibrato ? r.right() - 5 : r.left() + 5, r.bottom() + kDrop - (float)v * kStep};
+}
+int Roll::hit(SkPoint p) const {
+  for (int i = (int)M.notes.size() - 1; i >= 0; --i)
+    if (noteRect(i).makeOutset(0, 2).contains(p.x(), p.y())) return i;
+  return -1;
+}
+// the nearest pitch of the key
+int Roll::scalePitch(double beat, int pitch) const {
+  const uint16_t s = M.fits.scaleAt(beat);
+  for (int d = 0; d < 7; ++d)
+    for (int q : {pitch + d, pitch - d})
+      if (vox::Fits::in(s, q)) return q;
+  return pitch;
+}
+
+void Roll::paint(SkCanvas* c, const ui::Ctx& x) {
+  useOverlay();
+  const SkRect b = bounds(), g = grid();
+  c->drawRRect(SkRRect::MakeRectXY(b, x.th.radius, x.th.radius), fill(x.th.display));
+  c->save();
+  c->clipRect(b);
+  const float h = row();
+  for (int p = fLo; p <= fHi; ++p)
+    if (((p % 12) + 12) % 12 == (M.fits.root >= 0 ? M.fits.root : 0)) say(c, x, std::string(kPitch[p % 12]) + std::to_string(p / 12 - 1), g.left() - 5, yOf(p) + 3.5f, x.th.fs1, x.th.mut, 400, 2);
+  c->save();
+  c->clipRect(SkRect::MakeLTRB(g.left(), 0, g.right(), b.height()));
+  for (int p = fLo; p <= fHi; ++p) {
+    const SkRect r = SkRect::MakeLTRB(g.left(), yOf(p) - h / 2, g.right(), yOf(p) + h / 2);
+    if (vox::Fits::in(M.fits.scale, p)) c->drawRect(r, fill(ui::withAlpha(x.th.ink, .065f)));  // the key's own rows stand out
+    if (!M.rap && (p < M.who->lo || p > M.who->hi)) c->drawRect(r, fill(ui::withAlpha(x.th.rec, .09f)));
+  }
+  for (int beat = 0; beat <= (int)std::ceil(M.len); ++beat) {
+    const bool bar = std::fabs(std::fmod((double)beat, M.bar)) < 1e-6;
+    const float px = std::round(xOf(beat));
+    c->drawRect(SkRect::MakeXYWH(px, bar ? 0 : g.top(), 1, b.height()), fill(ui::withAlpha(x.th.ink, bar ? .22f : .07f)));
+  }
+  // the chords, where they change
+  uint16_t last = 0;
+  auto chordAt = [&](double beat) {
+    const uint16_t m = M.fits.chordAt(std::max(0.0, beat));
+    if (m && m != last) {
+      const std::string name = chordName(m);
+      if (!name.empty()) say(c, x, name, xOf(std::max(0.0, beat)) + 5, 13, x.th.fs3, x.th.ink, 600);
+      last = m;
+    }
+  };
+  chordAt(0);
+  for (const vox::Fits::At& a : M.fits.at)
+    if (a.b > 0 && a.b < M.len) chordAt(a.b);
+
+  for (const vox::Sung& n : M.ghost) {
+    const float y = yOf(n.m), nh = std::max(5.f, h - 1);
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(xOf(n.b), y - nh / 2, xOf(n.b + n.l) - 1, y + nh / 2), 2, 2), fill(ghostInk()));
+  }
+  const int at = noteAt(M, M.beat);
+  const SkColor blue = ui::mix(x.th.accent, x.th.display, .75f), bright = ui::mix(SK_ColorWHITE, x.th.accent, .2f);
+  for (int i = 0; i < (int)M.notes.size(); ++i) {
+    const vox::Sung& n = M.notes[(size_t)i];
+    const SkRect r = noteRect(i);
+    const bool out = !M.rap && (n.m < M.who->lo || n.m > M.who->hi);
+    c->drawRRect(SkRRect::MakeRectXY(r, 2, 2), fill(out ? ui::mix(x.th.rec, x.th.display, .75f) : i == M.sel || i == at ? bright : blue));
+    if (i == M.sel) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(.5f, .5f), 2, 2), stroke(x.th.ink, 1));
+  }
+  // the pitch as it will be sung: it slides into a note and swings on a long one; a rap has none
+  if (!M.rap && !M.notes.empty()) {
+    SkPathBuilder line;
+    double end = -1;
+    float py = 0;
+    for (const vox::Sung& n : M.notes) {
+      const bool joined = end >= 0 && n.b - end < .05;
+      const float y = yOf(n.m), x0 = xOf(n.b), x1 = xOf(n.b + n.l) - 1;
+      const float slide = std::min((x1 - x0) * .4f, (float)(n.scoop * .16 / std::max(1.0, M.len) * g.width()));
+      const float from = joined ? py : y + (float)n.scoop * h * 1.2f;
+      if (joined) line.lineTo(x0, from);
+      else line.moveTo(x0, from);
+      line.cubicTo(x0 + slide * .5f, from, x0 + slide * .5f, y, x0 + slide, y);
+      if (n.vib > 0 && n.l >= 1) {
+        const float start = x0 + (x1 - x0) * .4f, amp = (float)n.vib * h * .18f, wave = (float)(.36 / std::max(1.0, M.len)) * g.width();
+        line.lineTo(start, y);
+        for (float u = start; u < x1; u += 2) line.lineTo(u, y + amp * std::sin((u - start) / wave * 6.2831853f) * std::min(1.f, (u - start) / 24));
+      }
+      line.lineTo(x1, y);
+      end = n.b + n.l;
+      py = y;
+    }
+    SkPaint p = stroke(sungInk(), 1.6f);
+    p.setStrokeCap(SkPaint::kRound_Cap);
+    p.setStrokeJoin(SkPaint::kRound_Join);
+    c->drawPath(line.detach(), p);
+  }
+  float taken = -1e9f, row_ = 0;  // a word that would lie on the one before it is left out
+  for (int i = 0; i < (int)M.notes.size(); ++i) {
+    const vox::Sung& n = M.notes[(size_t)i];
+    if (n.text.empty()) continue;
+    const SkRect r = noteRect(i);
+    if (i != at && i != M.sel && r.left() + 3 < taken && std::fabs(r.top() - row_) < 12) continue;
+    taken = r.left() + 5 + saidWidth(x, n.text, x.th.fs2);
+    row_ = r.top();
+    if (i == at) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(r.left(), r.top() - 15, saidWidth(x, n.text, x.th.fs2) + 6, 14), 3, 3), fill(x.th.accent));
+    say(c, x, n.text, r.left() + 3, r.top() - 4, x.th.fs2, i == at ? x.th.onAccent : x.th.ink);
+  }
+  if (M.sel >= 0 && M.sel < (int)M.notes.size())
+    for (bool vib : {false, true}) {
+      const SkPoint q = handleAt(M.sel, vib);
+      if (q.x() < 0) continue;
+      const SkRect r = noteRect(M.sel);
+      c->drawLine(q.x(), r.bottom(), q.x(), q.y(), stroke(ui::withAlpha(dotInk(), .5f), 1));
+      c->drawCircle(q.x(), q.y(), kHandle, fill(dotInk()));
+      // while a dot is in the hand, what it sets stands beside it
+      if (fG == (vib ? G::Vib : G::Slide)) {
+        const vox::Sung& n = M.notes[(size_t)M.sel];
+        const std::string t = std::string(vib ? "Vibrato " : "Slide in ") + std::to_string((int)std::lround((vib ? n.vib : n.scoop) * 100)) + " %";
+        say(c, x, t, vib ? q.x() - 10 : q.x() + 10, q.y() + 4, x.th.fs1, x.th.ink, 600, vib ? 2 : 0);
+      }
+    }
+  c->restore();
+  if (const SkRect t = thumb(); !t.isEmpty()) c->drawRRect(SkRRect::MakeRectXY(t, 2, 2), fill(ui::withAlpha(x.th.ink, .35f)));
+  c->restore();
+}
+
+void Roll::paintOverlay(SkCanvas* c, const ui::Ctx& x) {
+  if (M.beat < fView || M.beat > fView + span()) return;
+  const float px = ui::LinePos::snap(this, xOf(M.beat));
+  c->drawRect(ui::LinePos::line(this, px, 1.5f, grid().top(), grid().bottom()), fill(x.th.ink));
+}
+
+void Roll::beatMoved(double was) {
+  if (M.beat >= 0 && fG == G::None && (M.beat < fView || M.beat >= fView + span())) viewTo(std::floor(M.beat / M.bar) * M.bar);  // the page follows
+  if (noteAt(M, was) != noteAt(M, M.beat)) invalidate();
+  const double a = xOf(std::max(0.0, was)), b = xOf(std::max(0.0, M.beat));
+  if ((was < 0) != (M.beat < 0) || std::lround(a * pixelScale()) != std::lround(b * pixelScale())) {
+    overlayMoved();
+  }
+}
+
+Cursor Roll::cursorAt(SkPoint p, uint32_t) const {
+  if (M.sel >= 0)
+    for (bool vib : {false, true}) {
+      const SkPoint q = handleAt(M.sel, vib);
+      if (q.x() >= 0 && std::hypot(p.x() - q.x(), p.y() - q.y()) <= kHandle + 2) return Cursor::SizeV;
+    }
+  const int i = hit(p);
+  if (i < 0) return Cursor::None;
+  return p.x() > noteRect(i).right() - kEdge ? Cursor::SizeH : Cursor::Move;
+}
+
+bool Roll::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.kind == PointerEvent::Down) {
+    if (e.button != 0) return true;
+    focus();
+    endWord(true);
+    fDownB = beatAt(p.x());
+    fMoved = false;
+    fG = G::None;
+    if (const SkRect t = thumb(); !t.isEmpty() && p.y() >= t.top() - 3) {  // the bar at the foot: the view is dragged along it
+      fG = G::Bar;
+      viewTo((p.x() - grid().left()) / grid().width() * M.len - span() / 2);
+      return true;
+    }
+    if (M.sel >= 0 && M.sel < (int)M.notes.size())
+      for (bool vib : {false, true}) {
+        const SkPoint q = handleAt(M.sel, vib);
+        if (q.x() >= 0 && std::hypot(p.x() - q.x(), p.y() - q.y()) <= kHandle + 2) {
+          fG = vib ? G::Vib : G::Slide;
+          fAt = M.sel;
+          invalidate();
+          return true;
+        }
+      }
+    const int i = hit(p);
+    if (i >= 0) {
+      if (e.clicks >= 2) {
+        editWord(i);
+        return true;
+      }
+      const vox::Sung n = M.notes[(size_t)i];
+      fG = p.x() > noteRect(i).right() - kEdge ? G::Size : G::Move;
+      fAt = i;
+      fB0 = n.b, fL0 = n.l, fP0 = (int)std::lround(n.m);
+      if (onSelect) onSelect(i);
+      return true;
+    }
+    if (e.clicks >= 2 && grid().contains(p.x(), p.y()) && onAdd) {
+      const double at = std::clamp(std::floor(beatAt(p.x()) * 2) / 2, 0.0, std::max(0.0, M.len - .5));
+      double len = std::min(1.0, M.len - at);
+      for (const vox::Sung& n : M.notes)
+        if (n.b > at + 1e-6) len = std::min(len, n.b - at);
+      onAdd(at, std::max(.25, len), scalePitch(at, pitchAt(p.y())));
+      return true;
+    }
+    if (onSelect) onSelect(-1);
+    return true;
+  }
+  if (e.kind == PointerEvent::Move && fG == G::Bar) {
+    viewTo((p.x() - grid().left()) / grid().width() * M.len - span() / 2);
+    return true;
+  }
+  if (e.kind == PointerEvent::Move && fG != G::None) {
+    if (fAt < 0 || fAt >= (int)M.notes.size()) return true;
+    if (fG == G::Slide || fG == G::Vib) {
+      const SkRect r = noteRect(fAt);
+      if (onShape) onShape(fAt, fG == G::Vib, std::clamp((r.bottom() + kDrop - p.y()) / kStep, 0.f, 3.f));
+      fMoved = true;
+      return true;
+    }
+    const double db = std::round((beatAt(p.x()) - fDownB) * 4) / 4;
+    double at = fB0, len = fL0;
+    int pitch = fP0;
+    if (fG == G::Move) {
+      at = std::clamp(fB0 + db, 0.0, std::max(0.0, M.len - fL0));
+      const int want = pitchAt(p.y());
+      pitch = want == fP0 ? fP0 : scalePitch(at, want);
+    } else {
+      len = std::clamp(fL0 + db, .25, std::max(.25, M.len - fB0));
+    }
+    const vox::Sung& n = M.notes[(size_t)fAt];
+    if (std::fabs(at - n.b) < 1e-6 && std::fabs(len - n.l) < 1e-6 && pitch == (int)std::lround(n.m)) return true;
+    fMoved = true;
+    if (onMove) onMove(fAt, at, len, pitch);
+    return true;
+  }
+  if (e.kind == PointerEvent::Up && fG != G::None) {
+    fG = G::None;
+    if (fMoved && onDone) onDone();
+    changed();
+    return true;
+  }
+  return fG != G::None;
+}
+
+bool Roll::key(const KeyEvent& e) {
+  if (!e.down || M.sel < 0 || M.sel >= (int)M.notes.size() || (e.mods & (kPrimary | kAlt))) return false;
+  const vox::Sung n = M.notes[(size_t)M.sel];
+  if (e.key == Key::Delete || e.key == Key::Backspace) {
+    if (onDelete) onDelete();
+    return true;
+  }
+  if (e.key == Key::Escape) {
+    if (onSelect) onSelect(-1);
+    return true;
+  }
+  if (e.key == Key::Enter) {
+    editWord(M.sel);
+    return true;
+  }
+  double at = n.b;
+  int pitch = (int)std::lround(n.m);
+  if (e.key == Key::Left) at = std::max(0.0, at - .25);
+  else if (e.key == Key::Right) at = std::min(std::max(0.0, M.len - n.l), at + .25);
+  else if (e.key == Key::Up) ++pitch;
+  else if (e.key == Key::Down) --pitch;
+  else return false;
+  if (onMove) onMove(M.sel, at, n.l, std::clamp(pitch, 0, 127));
+  if (onDone) onDone();
+  if (at < fView) viewTo(at);
+  else if (at + n.l > fView + span()) viewTo(at + n.l - span());
+  return true;
+}
+
+void Roll::editWord(int i) {
+  if (i < 0 || i >= (int)M.notes.size() || !onWord) return;
+  endWord(true);
+  for (size_t k = children().size(); k-- > 0;)  // the field of the time before
+    removeChild(children()[k].get());
+  if (onSelect) onSelect(i);
+  // the whole word of this note
+  const vox::Sung& n = M.notes[(size_t)i];
+  std::string word;
+  for (const vox::Sung& q : M.notes)
+    if (q.sung && n.sung && q.line == n.line && q.wi == n.wi) word += q.text;
+  auto* f = add<WordField>(word);
+  const SkRect r = noteRect(i);
+  f->placeNow(SkRect::MakeXYWH(std::clamp(r.left(), 0.f, std::max(0.f, bounds().width() - 126)), std::max(0.f, r.top() - 28), 126, 26));
+  fField = f;
+  fFieldNote = i;
+  f->onEnter = [this](const std::string&) { endWord(true); };
+  f->done = [this](bool keep) { endWord(keep); };
+  f->selectAll();
+  f->focus();
+}
+void Roll::endWord(bool keep) {
+  if (!fField) return;
+  ui::TextField* f = fField;
+  const int note = fFieldNote;
+  const std::string to = f->value();
+  fField = nullptr;
+  fFieldNote = -1;
+  // the field may be in the middle of its own key or focus call: it goes after it
+  f->setHidden(true);
+  if (keep && !to.empty() && onWord) onWord(note, to);
+}
+
+}  // namespace fn::vocal
