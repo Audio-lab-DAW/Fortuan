@@ -363,8 +363,8 @@ void AppFrame::shutdown() {
   for (auto& id : cmds.recent()) last.push(Json(id));
   session.extra.set("recentCommands", last);
   fn::frame::saveSession(fHost.settingsDir(), session);
-  guard.finish();
   crash::end();
+  guard.finish();
   updater.closing();  // the user clicked Update and restart: the swap waits until this process is gone
   if (restart == NoRestart) return;
   if (restart == RestartSafe) std::ofstream(safeNextFile()) << "1";

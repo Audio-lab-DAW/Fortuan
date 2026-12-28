@@ -1041,6 +1041,15 @@ jobs:
             tools/native-app/keep_older.py
           sparse-checkout-cone-mode: false
           path: src
+      - name: The names of its functions, for reading crash reports (docs/native-ui/crash-reports.md)
+        continue-on-error: true   # it holds no update back
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # one release holds them for all builds
+          gh release view crash-symbols > /dev/null 2>&1 || gh release create crash-symbols --prerelease --latest=false --title "Function names for crash reports" --notes "Not the app. Used to read crash reports (docs/native-ui/crash-reports.md)."
+          gh release upload crash-symbols symbols/*.gz --clobber
       - name: Publish the app as the Latest release on its own tag (fortuan-<version>-build<run>)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1063,9 +1072,6 @@ jobs:
             --mac dist/Fortuan-Native-mac-universal.zip --win dist/Fortuan-Native-windows-x64.zip --notes src/native/app/res/update-notes.txt --out dist/fortuan-native-manifest.json
           # a new tag per build: GitHub keeps sorting a re-made tag (the old rolling 'fortuan-native-preview') at its first date
           gh release create "$T" dist/Fortuan-Native-mac-universal.zip dist/Fortuan-Native-windows-x64.zip dist/fortuan-native-manifest.json $(ls dist/Fortuan-Native-linux-x64.* 2>/dev/null) --latest --title "$N" --notes "$B" --target "$GITHUB_SHA"
-          # the names of its functions, for reading crash reports (docs/native-ui/crash-reports.md): one release holds them for all builds
-          gh release view crash-symbols > /dev/null 2>&1 || gh release create crash-symbols --prerelease --latest=false --title "Function names for crash reports" --notes "Not the app. Used to read crash reports (docs/native-ui/crash-reports.md)."
-          gh release upload crash-symbols symbols/*.gz --clobber || echo "::warning title=Crash symbols::not uploaded, crash reports of this build cannot be read by name"
           # the builds this one replaces move into the one release "Older versions", for Revert to older version in the app
           python3 src/tools/native-app/keep_older.py --repo "$GH_REPO" --link-repo "$LINK_REPO" --new "$T" || echo "::warning title=Older versions::not updated this time"
           # Ilja 21 Dec: every other old release is deleted (Electron/web app native-app-*, v*, lab tests), so the page shows one app;
