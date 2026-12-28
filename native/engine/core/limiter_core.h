@@ -83,6 +83,7 @@ struct Set {
     double rel = 1;                                   // Release as a factor, a quarter to four: for the other algorithms
     double linkHits = .5, linkBody = 1;               // how much left and right move together, 0..1
     bool tp = true;                                   // true peak: between the samples too
+    bool light = false;                               // for a track (quick): only the Ceiling looks between the samples, and only close to it. Half the work
     bool lvl = true, tip = true, pks = true;          // a stage that is off lets everything through, as late as before
     // 0 Clean, 1 Punch, 2 Loud, and everything between (measured: no bad spot on the way)
     void style(double s, double release) {
@@ -102,8 +103,8 @@ struct Ceiling {
         for (int c = 0; c < 2; c++) { tu[c] = Up(); tx[c].init(tL - 1 + 12); }
         tm.init(tL + 6); t1.init(tL / 2, 1); t2.init(tL - tL / 2 + 1, 1); te = 0; least = 1; delay = tL - 1 + 12; pk = &peakKern(); tk = 1 - std::exp(-1000 / (8 * sr));
     }
-    void step(double C, bool tp, const double* z, float* y0, float* y1, double aim = .9995) {
-        const float low = tp ? (float)(C * .5) : 1e9f;
+    void step(double C, bool tp, const double* z, float* y0, float* y1, double aim = .9995, double from = .5) {
+        const float low = tp ? (float)(C * from) : 1e9f;
         float q = 0; for (int c = 0; c < 2; c++) { tu[c].push((float)z[c], low); q = std::max(q, tu[c].peak(*pk)); }
         const double g4 = tm.push(q > C * aim ? (float)(C * aim / q) : 1.f), h = g4 >= 1 ? 0 : db(g4); te = h < te ? h : te + (h - te) * tk * (h - te < .05 ? .02 : 1);   // the last 0.05 dB slowly, see Core::back if (te > -1e-7) te = 0;
         const double gg = t2.push(t1.push(te == 0 ? 1 : lin(te))); if (gg < least) least = gg;
@@ -123,7 +124,7 @@ struct Core {
         for (int c = 0; c < 2; c++) { hb[c].init(La + 12 + fr(25)); ht[c].init(La + 1); a1[c].init(A, 1); a2[c].init(La - A + 1, 1); }
         const int dS = La - 1 + Op - 1 + 12, fL = fr(1.5);
         for (int c = 0; c < 2; c++) {
-            x1[c].init(dS); xt[c].init(Op - 1); cw[c].init(23);
+            x1[c].init(dS); ld[c].init(12); xt[c].init(Op - 1); cw[c].init(23);
             fm[c].init(fL + fr(4)); f1[c].init(fL / 2, 1); f2[c].init(fL - fL / 2 + 1, 1); fx[c].init(fL - 1 + 12);
         }
         last.init(sr); delay = dS + last.delay + (quick ? 0 : 23 + fL - 1 + 12);
@@ -143,7 +144,7 @@ struct Core {
             for (int c = 0; c < 2; c++) {
                 const float v = x[c][i]; float body = std::fabs(v), p;
                 if (op > 1) { body = 0; for (int g = 0; g < 2; g++) { const int k = c * 2 + g; body = std::max(body, -dl[k].push(-ep[k].push(std::max(0.f, g ? -v : v)))); } }
-                pu[c].push(v, s.tp ? low : 1e9f); p = xt[c].push(pu[c].peak(*pk));
+                if (s.light) p = xt[c].push(ld[c].push(std::fabs(v))); else { pu[c].push(v, s.tp ? low : 1e9f); p = xt[c].push(pu[c].peak(*pk)); }
                 const double top = std::min((double)p, body * s.round), nb = top > C ? C / top : 1, nt = p > C * room ? C * room / p : 1;
                 need[c] = std::min(hb[c].push((float)nb), ht[c].push((float)nt));
             }
@@ -156,7 +157,7 @@ struct Core {
             if (one) { gl[1] = gl[0]; e[1] = e[0]; sl[1] = sl[0]; }
             for (int c = 0; c < 2; c++) z[c] = x1[c].push(x[c][i]) * gl[c];
             if (!quick) { tips(s, C, T, k0, P0, knl, z); peaks(C, lh, s, low, z); }
-            last.step(C, s.tp, z, &y[0][i], &y[1][i]);
+            last.step(C, s.tp, z, &y[0][i], &y[1][i], .9995, s.light ? .75 : .5);
         }
         cv = last.least; last.least = 1;
         work.level = std::min(work.level, (float)db(lv)); work.tips = std::min(work.tips, (float)db(tv)); work.peaks = std::min(work.peaks, (float)db(pv)); work.ceil = std::min(work.ceil, (float)db(cv));
@@ -167,7 +168,7 @@ private:
     const Kern *ck, *pk; int op = 1, wait = 0; uint32_t fmW[2] = {1, 1}; double q1[2] = {}, q2[2] = {}, klf = 0, roomNow = 1, pkf = 0, pks = 0, pkl = 0;   // pointers, so that a fresh one can be copied over a used one without allocating
     double kc, kd, fkc; float kh, bk[4];
     double lv = 1, tv = 1, pv = 1, cv = 1;
-    SlideMin ep[4], dl[4], hb[2], ht[2]; Box a1[2], a2[2]; Wait x1[2], xt[2]; Up pu[2]; double e[2] = {}, sl[2] = {};
+    SlideMin ep[4], dl[4], hb[2], ht[2]; Box a1[2], a2[2]; Wait x1[2], xt[2]; Up pu[2]; Wait ld[2]; double e[2] = {}, sl[2] = {};
     Up cu[2]; float er[2][24][8] = {}; bool used[2][24] = {}; int ew = 0, idle = 9999; Wait cw[2];
     float l1[4][4] = {}, l2[4][4] = {}, be[4][4] = {}; double dep = 0, dut = 0; uint32_t cn = 0;
     Up fu[2]; SlideMin fm[2]; Box f1[2], f2[2]; Wait fx[2]; double fe[2] = {}, fs[2] = {};

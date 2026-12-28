@@ -105,4 +105,33 @@ private:
     double num(const char* k, double def, double lo, double hi) const { const double v = p.nnNum(k, def); return v == v ? std::max(lo, std::min(hi, v)) : def; }
 };
 
+// The Simple Limiter (type `slim`, 28 Dec 2026), for tracks: the first and the last stage of the big one, 2 ms late, light enough for
+// every track. gain (the push), ceil, rls -100 faster to 100 slower, tp true peak (on unless it says false).
+struct SimpleLim : Processor {
+    static constexpr int kBlock = 256;
+    double sr; mlim::Core core; KGlide gain, ceil; std::vector<float> a, b, c;
+    float in = 0, out = 0, lastIn = 0, lastOut = 0, least = 0; int cnt = 0; uint32_t seq = 0;
+    explicit SimpleLim(RenderContext& ctx) : sr(ctx.sampleRate), core(sr, true), a(kBlock), b(kBlock), c(kBlock) { gain.rate(sr); ceil.rate(sr); }
+    int lookAhead() const override { return core.delay; }
+    void process(const float* L, const float* R, float* oL, float* oR, int n) override {
+        mlim::Set s; s.style(0, num("rls", 0, -100, 100) / 100); s.light = true; s.tp = p.notFalse("tp");
+        const double g = mlim::lin(num("gain", 0, -24, 24)), ce = mlim::lin(num("ceil", -1, -24, 0));
+        for (int at = 0; at < n; at += kBlock) {
+            const int m = std::min(kBlock, n - at);
+            for (int i = 0; i < m; i++) {
+                const double gi = gain.step(g); a[(size_t)i] = (float)(L[at + i] * gi); b[(size_t)i] = (float)(R[at + i] * gi); c[(size_t)i] = (float)ceil.step(ce);
+                in = std::max(in, std::max(std::fabs(a[(size_t)i]), std::fabs(b[(size_t)i])));
+            }
+            const float* x[2] = {a.data(), b.data()}; float* y[2] = {oL + at, oR + at}; core.run(s, x, c.data(), y, m);
+            for (int i = 0; i < m; i++) out = std::max(out, std::max(std::fabs(oL[at + i]), std::fabs(oR[at + i])));
+        }
+        if ((cnt += n) >= 1024) { cnt = 0; lastIn = in; lastOut = out; least = core.work.level + core.work.ceil; core.work = mlim::Work(); in = out = 0; seq++; }
+    }
+    int drRead(float* o, uint32_t& sq) const override { sq = seq; o[0] = lastIn; o[1] = lastOut; o[2] = (float)mlim::lin(least); return 3; }   // in, out (peaks), the lowest gain
+    std::vector<std::pair<std::string, double>> meters() const override { return {{"i", lastIn}, {"o", lastOut}, {"g", mlim::lin(least)}}; }
+    void flushTiny() override {}   // the sound stands in delay lines alone, the gain stops at 0 by itself
+private:
+    double num(const char* k, double def, double lo, double hi) const { const double v = p.nnNum(k, def); return v == v ? std::max(lo, std::min(hi, v)) : def; }
+};
+
 }  // namespace al

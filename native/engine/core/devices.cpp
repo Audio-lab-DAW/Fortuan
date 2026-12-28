@@ -67,6 +67,7 @@ void registerCoreDevices() {
     deviceRegistry()["stage"] = mk<stagedev::Place>();       // the Stage's room (the song model puts them into the scene)
     deviceRegistry()["stagetail"] = mk<stagedev::Ring>();
     deviceRegistry()["limit"] = mk<dyn::Lim>();
+    deviceRegistry()["slim"] = mk<SimpleLim>();   // the Simple Limiter, for tracks (dev_limiter.h)
     deviceRegistry()["mlim"] = mk<MasterLim>();   // the Master Limiter (dev_limiter.h)
     deviceRegistry()["gate"] = mk<dyn::Gate>();
     deviceRegistry()["deess"] = mk<dyn::Dss>();

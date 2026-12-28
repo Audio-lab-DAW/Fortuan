@@ -200,7 +200,7 @@ class GainWin : public MixWin {
     const int m = fHad->find("@master");
     const double pk = m >= 0 ? fHad->per[m].outPeakDb : -140;
     std::string lim;
-    for (auto& f : songOf(fApp)->masterFx) if (f.on && (f.type == "mlim" || f.type.find("limit") != std::string::npos || f.type.find("clip") != std::string::npos || f.type.find("maxim") != std::string::npos)) { const auto* D = dev::Catalog::get().fx(f.type); lim = D ? D->name : f.type; }
+    for (auto& f : songOf(fApp)->masterFx) if (f.on && (f.type == "mlim" || f.type == "slim" || f.type.find("limit") != std::string::npos || f.type.find("clip") != std::string::npos || f.type.find("maxim") != std::string::npos)) { const auto* D = dev::Catalog::get().fx(f.type); lim = D ? D->name : f.type; }
     if (pk > -1 && lim.empty()) rows.push_back({-1, {GainNote::Master, "peaks at " + fmt("%+.1f dBFS", pk) + (pk >= 0 ? ": it clips" : ": under 1 dB of headroom"), "Lower the loudest tracks, or all faders, to peak around -6 dBFS.", pk}});
     std::stable_sort(rows.begin(), rows.end(), [](const R& a, const R& b) { return a.n.kind != b.n.kind ? a.n.kind < b.n.kind : a.n.peak > b.n.peak; });
     fN = (int)rows.size();
@@ -1154,7 +1154,7 @@ class ClipWin : public MixWin {
         refill();
       })->tip = "So this peak lands at -0.5 dBFS. One undo step";
     int lim = -1;
-    for (size_t i = 0; i < S->masterFx.size(); ++i) if (S->masterFx[i].type == "limit" || S->masterFx[i].type == "mlim") lim = (int)i;
+    for (size_t i = 0; i < S->masterFx.size(); ++i) if (S->masterFx[i].type == "limit" || S->masterFx[i].type == "mlim" || S->masterFx[i].type == "slim") lim = (int)i;
     if (w.ok && (w.peakDb > 0 || w.truePeakDb > 0) && !(lim >= 0 && S->masterFx[lim].on))
       fx->add<ui::Button>(lim >= 0 ? "Turn master limiter on" : "Limiter on master", [this, lim] {
         song::Song* S = songOf(fApp);

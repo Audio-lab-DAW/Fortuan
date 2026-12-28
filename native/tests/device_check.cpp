@@ -248,6 +248,16 @@ static void limiter() {
     const Sound mid = run("mlim", ma + ",\"gain\":6,\"sty\":0}", sine(997, .9)); const double beside = std::max(tone(mid.l, 853, 1, 1.9), tone(mid.l, 1141, 1, 1.9)) - tone(mid.l, 997, 1, 1.9); check("Master Limiter: a pushed steady tone stays a steady tone, Clean (dB beside it)", beside < -95, beside);
     // a high tone on a low wave: the low wave is not heard in the high tone (7 kHz on 60 Hz, what stands 120 Hz beside it), Clean
     const Sound two = run("mlim", ma + ",\"gain\":6,\"sty\":0}", make(2, [&](double t) { return .8 * std::sin(P * 60 * t) + .2 * std::sin(P * 7000 * t); })); const double rough = std::max(tone(two.l, 6880, 1, 1.9), tone(two.l, 7120, 1, 1.9)) - tone(two.l, 7000, 1, 1.9); check("Master Limiter: bass is not heard in a high tone, Clean (dB beside it)", rough < -55, rough);
+    {   // the Simple Limiter: the ceiling (between the samples too), nothing under it, clean on bass, light, no click
+        const std::string sl = "{\"ceil\":-1"; RenderContext c; c.sampleRate = SR; auto proc = deviceRegistry().at("slim")(c); proc->init(jv(sl + "}")); proc->ready(); const int late = proc->lookAhead();
+        check("Simple Limiter: 2 ms late (frames)", late > 0 && late <= 96, late);
+        const Sound soft = run("slim", sl + "}", sine(300, .5)), was = sine(300, .5); double v = 0;
+        for (size_t i = (size_t)(.5 * SR); i < (size_t)(1.5 * SR); i++) v = std::max(v, (double)std::fabs(soft.l[i + (size_t)late] - was.l[i])); check("Simple Limiter: under the ceiling nothing changes (dB)", dB(v) < -120, dB(v));
+        const Sound bass = run("slim", sl + ",\"gain\":8}", sine(50, .9)); const double dirt = tone(bass.l, 150, 1, 1.9) - tone(bass.l, 50, 1, 1.9); check("Simple Limiter: a pushed bass tone stays clean (dB)", dirt < -90, dirt);
+        double top = 0; uint32_t z = 5; const Sound noise = run("slim", sl + ",\"gain\":12}", make(2, [&](double t) { z = z * 1664525u + 1013904223u; return .5 * std::sin(P * 11025.3 * t) + .4 * ((double)z / 2147483648. - 1); }));
+        for (float q : noise.l) top = std::max(top, (double)std::fabs(q)); check("Simple Limiter: never above its ceiling (dB)", dB(top) <= -.99999, dB(top));
+        for (const char* to : {"{\"gain\":4}", "{\"ceil\":-6}", "{\"rls\":100}", "{\"tp\":false}"}) { const double k = dB(hiss(run("slim", sl + ",\"gain\":2}", sine(110, .3), to, (size_t)SR).l, .99, 1.1)); check(std::string("Simple Limiter: no click on ") + to + " (dB, highs)", k < -46, k); }
+    }
     // a switch while it plays: no click
     const Sound still = sine(110, .3); const std::string from = ma + ",\"gain\":2}";
     for (const char* to : {"{\"live\":true}", "{\"sub\":true}", "{\"sty\":2,\"gain\":4}", "{\"ease\":-6}", "{\"tp\":false}", "{\"lvl\":false}", "{\"tips\":false}", "{\"pks\":false}", "{\"lvl\":false,\"tips\":false,\"pks\":false}",

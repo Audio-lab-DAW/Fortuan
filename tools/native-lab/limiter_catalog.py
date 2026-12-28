@@ -78,14 +78,30 @@ DEVICE = {'type': 'mlim', 'kind': 'fx', 'name': 'Limiter', 'group': 'Dynamics', 
           'desc': 'Makes a song or a track louder and keeps every peak under the ceiling', 'p': P, 'sel': SEL, 'presets': PRESETS, 'start': 'start',
           'sec': None, 'tabs': None}
 
+S_BASE = {'an': 'post', 'auto': False, 'gs': 100, 'lin': False, 'gain': 0, 'ceil': -1, 'rls': 0, 'tp': True}
+
+
+def small(i, name, **v):
+    return {'id': i, 'name': name, 'v': dict(sorted({**S_BASE, **v}.items()))}
+
+
+SIMPLE = {'type': 'slim', 'kind': 'fx', 'name': 'Simple Limiter', 'group': 'Dynamics', 'color': '#ff9a3c', 'midi': False, 'viz': True,
+          'desc': 'Light limiter for tracks: louder, clean, never above the ceiling',
+          'p': [P[0], P[1], dial('rls', 'Release', -100, 100, 0, '', 'How soon it lets go: below 0 faster, above 0 slower')],
+          'sel': [tick('tp', 'True peak', True, 'Peaks between samples stay under the ceiling too')],
+          'presets': [small('peaks', 'Tracks|Just catch peaks'), small('level', 'Tracks|A little louder', gain=3), small('bass', 'Tracks|Even bass', gain=5, rls=20),
+                      small('drums', 'Tracks|Tight drums', gain=4, rls=-40), small('voice', 'Tracks|Voice, up front', gain=5, ceil=-2), small('pads', 'Tracks|Calm pads', gain=3, rls=60)],
+          'start': 'peaks', 'sec': None, 'tabs': None}
+
 if __name__ == '__main__':
     d = json.load(open(CATALOG, encoding='utf-8'))
-    fx = [f for f in d['fx'] if f['type'] != 'mlim']
+    fx = [f for f in d['fx'] if f['type'] not in ('mlim', 'slim')]
     for f in fx:
         if f['type'] == 'limit':
-            f['name'] = 'Simple Limiter'  # two called Limiter would stand in the lists
-    fx.insert(next(i for i, f in enumerate(fx) if f['type'] == 'limit'), DEVICE)
+            f['name'] = 'Classic Limiter'  # the one of older songs, a mode of the Simple Limiter
+    at = next(i for i, f in enumerate(fx) if f['type'] == 'limit')
+    fx[at:at] = [DEVICE, SIMPLE]
     d['fx'] = fx
     with open(CATALOG, 'w', encoding='utf-8') as f:
         f.write(json.dumps(d, ensure_ascii=False, separators=(',', ':')))
-    print('Limiter, mode Master:', len(PRESETS), 'presets')
+    print('Limiter, mode Master:', len(PRESETS), 'presets, Simple Limiter:', len(SIMPLE['presets']))

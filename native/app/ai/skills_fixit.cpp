@@ -99,7 +99,7 @@ std::function<void(Edit&)> bellMove(const std::string& id, double hz, double g, 
 }
 std::string masterLimiter(const Value& song) {
   std::string id;
-  for (auto& f : listOf(song.get("mfx"))) if ((textOf(f.get("type")) == "limit" || textOf(f.get("type")) == "mlim") && fxOn(f)) id = textOf(f.get("id"));
+  for (auto& f : listOf(song.get("mfx"))) if ((textOf(f.get("type")) == "limit" || textOf(f.get("type")) == "mlim" || textOf(f.get("type")) == "slim") && fxOn(f)) id = textOf(f.get("id"));
   return id;
 }
 std::function<void(Edit&)> limiterMove(const std::string& id, double d) {

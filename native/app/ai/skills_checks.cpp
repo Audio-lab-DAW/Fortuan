@@ -557,7 +557,7 @@ std::string exportFix(Studio& S, std::shared_ptr<ExportSeen> seen) {
   bool song = false;
   if (seen->truePeak > -.95 || seen->clips) {
     std::string lim;
-    for (auto& f : listOf(e.top("mfx"))) if ((textOf(f.get("type")) == "limit" || textOf(f.get("type")) == "mlim") && fxOn(f)) lim = textOf(f.get("id"));
+    for (auto& f : listOf(e.top("mfx"))) if ((textOf(f.get("type")) == "limit" || textOf(f.get("type")) == "mlim" || textOf(f.get("type")) == "slim") && fxOn(f)) lim = textOf(f.get("id"));
     if (!lim.empty()) {
       e.setParam(-1, lim, "ceil", vNum(std::min(fxNum(e, -1, lim, "ceil", -.3), -1.)));
       e.setParam(-1, lim, "tp", vBool(true));
