@@ -2399,7 +2399,7 @@ void DevicesDock::setBrowserAt(BrowserAt at) {
   floatSaved();
 }
 
-void DevicesDock::sideSaved() { if (saveBrowserPlace) saveBrowserPlace((fRight ? "right " : "left ") + std::to_string((int)fSideW)); }
+void DevicesDock::sideSaved() { if (saveBrowserPlace) saveBrowserPlace(!fRight && (int)fSideW == (int)kSideW ? std::string() : (fRight ? "right " : "left ") + std::to_string((int)fSideW)); }
 void DevicesDock::setBrowserPlace(const std::string& s) {
   std::string how;
   float w = 0;
@@ -2464,7 +2464,7 @@ void DevicesDock::pullBrowser(SkPoint at, SkPoint grab, bool done) {
 }
 
 void DevicesDock::floatSaved() {
-  if (saveBrowserFloat) saveBrowserFloat(std::to_string((int)fFloat) + " " + std::to_string((int)fFloatSize.width()) + " " + std::to_string((int)fFloatSize.height()));
+  if (saveBrowserFloat) saveBrowserFloat(!fFloat && fFloatSize.isEmpty() ? std::string() : std::to_string((int)fFloat) + " " + std::to_string((int)fFloatSize.width()) + " " + std::to_string((int)fFloatSize.height()));
 }
 void DevicesDock::setBrowserFloat(const std::string& s) {
   int on = 0;
@@ -2472,6 +2472,18 @@ void DevicesDock::setBrowserFloat(const std::string& s) {
   std::istringstream(s) >> on >> w >> h;
   fFloat = on != 0;
   fFloatSize = {std::max(0.f, w), std::max(0.f, h)};
+}
+// the settings changed elsewhere (a reset, the setup): only what differs, so that saving them does not come back
+void DevicesDock::browserFrom(const std::string& place, const std::string& floating) {
+  const bool right = fRight, was = fFloat;
+  const float w = fSideW;
+  if (place.empty()) { fRight = false; fSideW = kSideW; }
+  setBrowserPlace(place.empty() ? "left" : place);
+  setBrowserFloat(floating);
+  if ((right != fRight || was != fFloat || w != fSideW) && browserOpen()) {
+    placeBrowser(wanted());
+    if (onSide) onSide();
+  }
 }
 void DevicesDock::browserHome() {
   if (place() == Place::Drawer) return;

@@ -23,6 +23,7 @@ bool ownData(const Prefs& p, const std::string& id) {
   // hidden and renamed controls, and choices made in a window of their own
   if (id.rfind("ui.hide.", 0) == 0 || id.rfind("ui.name.", 0) == 0 || id.rfind("ui.order.", 0) == 0 || id.rfind("ui.space.", 0) == 0 || id.rfind("ui.picture.", 0) == 0 || id == "ui.extras" || id == "ui.bars") return false;
   if (id.rfind("picker.", 0) == 0) return false;  // the Tool Picker's pickers and what the wheel button does (picker/model.h)
+  if (id == "browser.place" || id == "browser.float" || id == "arrange.toolRight" || id == "arrange.mouseTools" || id == "arrange.dragMode" || id == "arrange.hdr.layout") return false;
   if (id == "automation.mode" || id == "automation.glide" || id == "loud.target" || id == "transport.flash") return false;
   if (id == "arrange.masterScale") return true;  // the Master row's height: part of the arrangement, not a setting
   const Json* d = p.defaultOf(id);

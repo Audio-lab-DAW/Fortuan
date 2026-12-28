@@ -232,6 +232,8 @@ void addMoreSettings(std::vector<SettingTab>& t) {
   });
   after(t, "rec.early", C("rec.bits", "Bit depth of recordings", "24", {"16|16", "24|24", "32|32 float"},
     "24: right for every sound card. 16: small files. 32 float: every bit of a floating-point card, much larger files", "bit depth resolution quality record float"));
+  after(t, "look.noteContrast", C("notes.place", "Notes open", "last", {"last|As last time", "clip|In the clip", "window|In a window"},
+    "Where a double-click on a clip opens its notes. The switch on the note editor moves them at any moment", "note editor piano roll in clip window opens place"));
   after(t, "look.noteContrast", C("look.middleC", "Middle C is called", "3", {"3|C3", "4|C4"},
     "Only names change, not sound. C3: as in Ableton Live. C4: as in Pro Tools and most music books", "octave note names c3 c4 yamaha roland"));
   // ---- what only a menu or a window had until 25 Dec 2026, when all of Settings was held against the other DAWs' settings

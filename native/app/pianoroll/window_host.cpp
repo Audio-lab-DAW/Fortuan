@@ -67,7 +67,18 @@ SkPaint edgeP(SkColor c, float w) {
 
 void PianoRoll::buildWindow() {
   fWinTab = add<WinTab>("Notes", [this] { close(); }, [this] { return winMenu(); }, true);
-  fInClipBtn = fWinTab->addTool({"In clip", nullptr, [this] { setHost(true); }, "Edit these notes right in the clip, beside the other clips"});
+  // one switch of two halves (Ilja's pick NB3): the lit half is where the notes are
+  for (const bool clip : {true, false}) {
+    TabTool t;
+    t.name = clip ? "In clip" : "Window";
+    t.icon = clip ? +[](SkCanvas* c, SkRect r, SkColor ink) { notePlacePic(c, true, r.centerX(), r.centerY(), ink, r.height() / 16); }
+                  : +[](SkCanvas* c, SkRect r, SkColor ink) { notePlacePic(c, false, r.centerX(), r.centerY(), ink, r.height() / 16); };
+    t.tip = clip ? "Notes in the clip, beside the other clips" : "Notes in a window";
+    t.half = clip ? 1 : 2;
+    if (clip) t.run = [this] { setHost(true); };
+    t.lit = [clip] { return !clip; };  // the title is only there while the notes are in the window
+    (clip ? fInClipBtn : fInWinBtn) = fWinTab->addTool(std::move(t));
+  }
   fLiveTitle = fWinTab->addTool(fS->liveTitle());
   fWinTab->leadIn(this);
   fWinTab->shut->tip = "Close note editor (Esc)";

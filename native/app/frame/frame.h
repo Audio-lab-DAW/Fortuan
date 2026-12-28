@@ -60,6 +60,7 @@ class AppFrame {
   bool down() const { return fDown; }
   bool crashed() const { return fCrashed; }
   bool safeMode() const { return fSafe; }
+  bool newcomer() const { return fNewcomer; }  // this settings folder had never been used when the app started
   // start again once this run has ended cleanly (Restart Fortuan, Restart in safe mode)
   enum Restart { NoRestart, RestartNormal, RestartSafe } restart = NoRestart;
   std::function<bool()> relaunch;  // starts a second copy that waits for this one to end (frame/relaunch.cpp; tests replace it)
@@ -67,6 +68,7 @@ class AppFrame {
   std::function<void(const std::string& path)> openProject;     // load a project file
   std::function<void(const Template&)> newProject;
   std::function<bool()> noSong;                                 // the last song tab was closed: nothing is behind the start screen
+  std::function<bool()> firstSetup;                             // the first start: true = the setup opened, so nothing else does
   std::function<void()> freshSong;                              // the app opens with nothing to bring back
   std::function<sk_sp<SkImage>(const std::string& path, int width)> songPicture;  // a song file's own picture (files/song_picture.cpp)
   std::function<std::vector<Template>()> myTemplates;           // your own templates, for the start screen
@@ -130,7 +132,7 @@ class AppFrame {
   double fHueAt = -1;
   int fHueStep = 0;
   std::filesystem::path safeNextFile() const;  // its presence starts the next run in safe mode
-  bool fCrashed = false, fSafe = false, fDown = false, fSplashShown = false;
+  bool fCrashed = false, fSafe = false, fDown = false, fSplashShown = false, fNewcomer = false;
   friend class ClockView;
 };
 

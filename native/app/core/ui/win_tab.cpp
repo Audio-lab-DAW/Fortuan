@@ -41,7 +41,8 @@ class Piece : public Button {  // the gear, the X or a window's own button: only
     YGNodeStyleSetMinHeight(node(), 0);
     float w = kGlyph;
     if (fKind == Tool && !fT.icon && !fT.square) w = fT.wide > 0 ? fT.wide : 10 + .62f * kFont * (float)fT.name.size() + (fT.arrow ? kArrow : 0);
-    width(w).height(kBox);
+    if (fT.half) w = 21;
+    width(w).height(fT.half ? kBox + 3 : kBox);
   }
   void setBrief(bool on) { if (on != fBrief) { fBrief = on; width(on ? fT.brief : fT.wide); invalidate(); } }
   std::string describe() const override { return fKind == Gear ? "Window menu" : fKind == Shut ? "Close" : fT.name; }
@@ -61,6 +62,14 @@ class Piece : public Button {  // the gear, the X or a window's own button: only
     if (fOn && !word) { patch(c, h, face); lit.edge(h, ctlCorner(3), true); }  // off it is a sign without a box: nothing to catch light
     if (hovered()) patch(c, h, withAlpha(fKind == Shut ? kRed : bright, fKind == Shut ? .28f : .1f));
     const float mx = b.centerX(), my = b.centerY(), s = .75f;
+    if (fT.half) {  // the frame that makes the two one switch, and the line between them
+      const float k = ctlCorner(3);
+      c->save();
+      c->clipRect(b);
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(b.left() + (fT.half == 2 ? -9 : .5f), b.top() + .5f, b.right() + (fT.half == 1 ? 9 : -.5f), b.bottom() - .5f), k, k), line(th.line, 1));
+      if (fT.half == 2) c->drawLine(b.left(), b.top(), b.left(), b.bottom(), line(th.line, 1));
+      c->restore();
+    }
     if (fKind == Tool && fT.square) {  // only an arrow: down = it opens something under the title, up = it is open
       const bool open = fT.square();
       const float d = open ? -1.f : 1.f;

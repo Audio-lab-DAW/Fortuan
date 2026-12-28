@@ -82,6 +82,12 @@ void ArrangeScreen::hdrReset() {
 }
 
 // the saved layouts; Null = the ones here changed: the tracks follow
+void ArrangeScreen::hdrFrom(const frame::Json& j) {
+  if ((j.isNull() ? ui::HdrLayouts().json() : j).dump() == hdr.json().dump()) return;  // written by itself just now
+  if (j.isNull()) hdr = HdrLayouts();
+  loadHdr(j);
+}
+
 void ArrangeScreen::loadHdr(const frame::Json& j) {
   if (!j.isNull()) hdr.load(j);
   hdr.changed();

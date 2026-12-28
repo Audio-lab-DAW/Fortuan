@@ -774,6 +774,11 @@ void AppCore::wireSettings() {
   p.observe([this](const std::string& id) {
     if (id.rfind("ui.hide.", 0) == 0 || id.rfind("ui.name.", 0) == 0 || id.rfind("ui.order.", 0) == 0 || id.rfind("ui.space.", 0) == 0 || id.rfind("ui.picture.", 0) == 0 || id == "ui.extras") fArr->applyControls();
     if (id == "arrange.mouseTools") fArr->setMoreTools(ui::readMouseTools(fFrame->prefs.text(id)));
+    // these are set where they are used; a reset, a backup or the setup changes them from here
+    if (id == "arrange.toolRight" || id == "arrange.dragMode") fArr->toolsFrom(fFrame->prefs.text("arrange.toolRight"), fFrame->prefs.text("arrange.dragMode"));
+    if (id == "arrange.hdr.layout") fArr->hdrFrom(fFrame->prefs.get(id));
+    if (id == "browser.place" || id == "browser.float") fDevices->browserFrom(fFrame->prefs.text("browser.place"), fFrame->prefs.text("browser.float"));
+    if (id == "notes.place") fArr->pianoRoll()->opensIn(fFrame->prefs.text(id));
     // the Tutorial button's switch on the General page and "Hide" in the button's own menu are one setting
     auto& p = fFrame->prefs;
     if (id == "general.tourButton" && p.flag(id) == (p.text("ui.hide.top.help") == "1")) fArr->hideControl("top.help", !p.flag(id));

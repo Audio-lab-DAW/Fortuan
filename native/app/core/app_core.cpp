@@ -746,6 +746,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   fFrame->prefs.define("pianoroll.state", frame::Json(std::string()));
   fArr->pianoRoll()->applySettings(fFrame->prefs.text("pianoroll.state"));
+  fArr->pianoRoll()->opensIn(fFrame->prefs.text("notes.place"));
   // the keyboard piano: over the whole window, under menus and dialogs
   fKeys = fUi.root()->add<ui::KeyPiano>(fArr);
   fArr->overNotes = fKeys;

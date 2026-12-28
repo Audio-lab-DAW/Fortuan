@@ -674,6 +674,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void setToolRight(Tool t);
   int dragMode = 0;                   // a dropped clip on another: 0 Overlap, 1 No overlap, 2 X-fade, 3 Shuffle
   void setDragMode(int m);
+  void toolsFrom(const std::string& right, const std::string& drag);  // the settings changed elsewhere
   void loadTools();                   // right tool, added tools and drag mode from the settings
   void toolItems(std::vector<MenuItem>& items, bool right);
   void dragModeMenu(View* at);
@@ -1083,6 +1084,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void hdrCopyToCompact();
   void hdrOwnClear();                               // the selected track is like all others again
   void hdrReset();
+  void hdrFrom(const frame::Json& j);               // the setting changed elsewhere (a reset, the setup); null = as it came
   void loadHdr(const frame::Json& j);               // the saved setting
   std::function<void()> onHdrLayout;                // the shared layouts changed: save them
   HdrState hdrState(int track, int part) const;

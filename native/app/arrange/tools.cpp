@@ -53,6 +53,15 @@ void ArrangeScreen::setDragMode(int m) {
   frameStateChanged();
 }
 
+// from the settings, while the app runs: only what differs, so that writing them here does not come back
+void ArrangeScreen::toolsFrom(const std::string& right, const std::string& drag) {
+  const int m = drag == "noover" ? 1 : drag == "xfade" ? 2 : drag == "shuffle" ? 3 : 0;
+  Tool t = Tool::Menu;
+  for (auto& i : arrangeTools()) if (right == i.id && i.tool != Tool::Pointer) t = i.tool;
+  if (m != dragMode) setDragMode(m);
+  if (t != toolRight) setToolRight(t);
+}
+
 // the two bar tools as they were at the end of the last run
 void ArrangeScreen::loadTools() {
   if (!pref) return;

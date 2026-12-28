@@ -107,6 +107,7 @@ void AppFrame::begin() {
   offerThemes();
   bool found = false;
   session = loadSession(host().settingsDir(), &found);
+  fNewcomer = !found && !prefs.changedCount();
   perf.setDisplayHz(fHost.displayHz());
   if (fSafe) fWin.setTheme(Theme::kDefault);
   else applyLook();
@@ -284,7 +285,8 @@ void AppFrame::showStartup() {
     fStarted = true;
     if (openProject && !fSafe)
       for (const std::string& p : std::exchange(fOpenFirst, {})) { openProject(p); *reopened = true; }
-    if (!*reopened && (prefs.flag("general.startScreen") || (noSong && noSong())) && !fSafe) cmds.run("file.start");
+    if (!*reopened && !fSafe && firstSetup && firstSetup()) {}
+    else if (!*reopened && (prefs.flag("general.startScreen") || (noSong && noSong())) && !fSafe) cmds.run("file.start");
     fStarting = false;
     checkUpdatesQuietly();
   };

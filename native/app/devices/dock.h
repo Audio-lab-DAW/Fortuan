@@ -76,6 +76,7 @@ class DevicesDock : public ui::View {
   ModulatorsView* modulatorsView() const { return fMods; }
   bool browserOpen() const { return !fBrowser->hidden(); }
   bool browserFloats() const { return fBrowserWin != nullptr; }
+  void browserFrom(const std::string& place, const std::string& floating);
   void setBrowserFloat(const std::string& s);  // as saveBrowserFloat gave it: "1 900 520"
   std::function<void(const std::string&)> saveBrowserFloat;
   void browserHome();  // the app's shutdown: back into the dock before the windows go
