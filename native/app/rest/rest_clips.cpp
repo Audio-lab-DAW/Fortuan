@@ -658,6 +658,7 @@ void install(AppCore& app) {
   installBounce(app, C);
   installSongKey(app, C);
   installVoices(app, C);
+  installTake(app, C);
   installSync(app, C);
   installLink(app, C);
   installRecComputer(app, C);

@@ -1,0 +1,58 @@
+# Fortuan ways to Fortuan OS 1
+# How well-known plug-ins of Mac and Windows come along to Fortuan OS, which is Linux. Looked up in December 2026.
+#
+# @ Maker, other spellings | page to get it from
+# name = way       "Serum 2*" also fits "Serum 2 FX"; letters and digits count, nothing else does. The first that fits counts.
+#   linux          the maker has a Linux version
+#   windows        no Linux version; the Windows one is reported to work on Linux by people who use it
+#   untried        no Linux version; no report on the Windows one was found
+#   none           no Linux version, and the Windows one is reported not to work
+#   free:ID        free, with a Linux version in Fortuan OS's own list (fortuan-system/plugins, SHELF)
+# What is not listed is "not known".
+
+@ Xfer Records, Xfer | https://xferrecords.com
+Serum 2* = linux
+
+@ Sinevibes | https://www.sinevibes.com
+* = linux
+
+@ Native Instruments | https://www.native-instruments.com
+Kontakt 7 = windows
+Kontakt 8 = windows
+
+@ Arturia | https://www.arturia.com
+Pigments* = windows
+
+@ Kilohearts | https://kilohearts.com/download
+* = windows
+
+@ FabFilter | https://www.fabfilter.com/download
+* = windows
+
+@ Valhalla DSP, ValhallaDSP, Valhalla | https://valhalladsp.com
+ValhallaRoom = windows
+* = untried
+
+@ Cableguys | https://www.cableguys.com
+* = untried
+
+@ Baby Audio, BABY Audio | https://babyaud.io
+* = untried
+
+@ Goodhertz | https://goodhertz.com
+* = untried
+
+@ iZotope | https://www.izotope.com
+* = none
+
+@ Surge Synth Team | https://surge-synthesizer.github.io
+Surge XT* = free:surge-xt
+OB-Xf = free:ob-xf
+
+@ Tilr, tiagolr | https://github.com/tiagolr
+TetraOP = free:tetraop
+RipplerX = free:ripplerx
+QDelay = free:qdelay
+REEV-R = free:reevr
+FILT-R = free:filtr
+GATE-12 = free:gate12

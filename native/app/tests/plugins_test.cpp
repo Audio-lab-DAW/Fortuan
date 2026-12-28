@@ -24,6 +24,8 @@
 #include "platform/fontmgr.h"
 #include "frame/settings.h"
 #include "plugins/plugins.h"
+#include "plugins/os_bag.h"
+#include "plugins/os_ways.h"
 #include "plugins/pic_keeper.h"
 #include "plugins/preset_keeper.h"
 #include "devices/plug_face.h"
@@ -210,8 +212,10 @@ struct TestHost : Host {
   void setClipboardText(const std::string&) override {}
   std::string clipboardText() override { return ""; }
   std::vector<std::string> picked;
+  std::string folder, page;
   void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done(picked); }
-  void openFolderDialog(std::function<void(std::string)> done) override { done(picked.empty() ? std::string() : picked[0]); }
+  void openFolderDialog(std::function<void(std::string)> done) override { done(!folder.empty() ? folder : picked.empty() ? std::string() : picked[0]); }
+  bool openUrl(const std::string& u) override { page = u; return true; }
   void toggleFullScreen() override {}
   void minimize() override {}
   void quit() override {}
@@ -317,6 +321,86 @@ void jobsWait(const std::string& out) {
     check(scans() == 2, "once");
   }
 }
+// Take to Fortuan OS (plugins/os_ways.*, plugins/os_bag.*, rest/take_window.cpp)
+void takeAlong(const std::string& out) {
+  using plug::Way;
+  auto way = [](const char* n, const char* m) { return plug::osWayOf(n, m).way; };
+  check(way("Serum 2", "Xfer Records") == Way::Linux && way("Serum 2 FX", "Xfer Records") == Way::Linux && way("Serum", "Xfer Records") == Way::Unknown, "ways: Serum 2 has a Linux version, the first Serum is not known");
+  check(way("Pro-Q 4", "FabFilter") == Way::Windows && way("ValhallaRoom", "Valhalla DSP, LLC") == Way::Windows && way("ValhallaPlate", "Valhalla DSP, LLC") == Way::Untried && way("Ozone 11", "iZotope, Inc.") == Way::None, "ways: by maker, a name of its own first");
+  check(plug::osWayOf("Surge XT", "Surge Synth Team").id == "surge-xt" && way("Surge XT", "") == Way::Free && way("Something", "") == Way::Unknown && way("Something", "Nobody") == Way::Unknown, "ways: free ones by their name in Fortuan OS's list");
+
+  const fs::path base = fs::path(out) / "take", get = base / "got", place = base / "Stick";
+  std::error_code ec;
+  fs::remove_all(base, ec);
+  auto put = [](const fs::path& p, const std::string& s) { fs::create_directories(p.parent_path()); std::ofstream(p, std::ios::binary) << s; };
+  put(get / "Lin.vst3/Contents/x86_64-linux/Lin.so", "\x7f" "ELF one");
+  put(get / "Win.vst3", "MZ");
+  put(get / "Mac.vst3/Contents/MacOS/Mac", "x");
+  put(get / "Setup.exe", "MZ");
+  put(get / "Pack.zip", "PK");
+  std::string why;
+  check(plug::canTake((get / "Lin.vst3").string(), why) && plug::canTake((get / "Win.vst3").string(), why) && plug::canTake((get / "Pack.zip").string(), why), "files: Linux, Windows and an archive go along");
+  check(!plug::canTake((get / "Mac.vst3").string(), why) && why == "is for the Mac" && !plug::canTake((get / "Setup.exe").string(), why) && why.find("installer") != std::string::npos, "files: a Mac one and an installer don't, and it says why");
+  fs::create_directories(place);
+  check(plug::putInBag(place.string(), (get / "Lin.vst3").string(), false).empty() && plug::readBag(place.string()).plugins.size() == 1, "folder: a bundle is copied whole");
+  put(get / "Lin.vst3/Contents/x86_64-linux/Lin.so", "\x7f" "ELF two!");
+  put(place / "For Fortuan OS/Plug-ins/Cut.vst3.part", "x");
+  put(place / "For Fortuan OS/Plug-ins/._Lin.vst3", "x");
+  check(plug::putInBag(place.string(), (get / "Lin.vst3").string(), false).empty() && plug::readBag(place.string()).plugins.size() == 1 &&
+        fs::file_size(place / "For Fortuan OS/Plug-ins/Lin.vst3/Contents/x86_64-linux/Lin.so", ec) == 9, "folder: a newer one takes its place, half a copy and the Mac's own files don't count");
+  check(!plug::putInBag(place.string(), (get / "Not there.vst3").string(), false).empty() && !plug::putInBag((get / "Win.vst3").string(), (get / "Pack.zip").string(), false).empty(), "folder: a file that is gone, or a place that is none, says so");
+  check(plug::writeFree(place.string(), {{"surge-xt", "Surge XT"}}) && plug::readBag(place.string()).free.size() == 1 && plug::writeFree(place.string(), {}) && plug::readBag(place.string()).free.empty(), "folder: the list of free ones");
+  fs::remove_all(place / "For Fortuan OS", ec);
+
+  Rig r((base / "settings").string(), out);
+  r.settle();
+  plug::ScanList l;
+  l.when = 1;
+  auto add = [&](const char* n, const char* m, const std::string& path) { plug::Found f; f.name = n; f.vendor = m; f.path = path; f.uid = n; f.fx = true; l.plugins.push_back(f); };
+  add("Pro-Q 4", "FabFilter", "/x/Pro-Q 4.vst3");
+  add("Pro-Q 4", "FabFilter", "/x/Pro-Q 4.clap");
+  add("Lin", "Someone", (get / "Lin.vst3").string());
+  add("Ozone 11", "iZotope", "/x/Ozone 11.vst3");
+  add("Serum 2", "Xfer Records", "/x/Serum2.vst3");
+  add("Surge XT", "Surge Synth Team", "/x/Surge XT.vst3");
+  add("Unheard", "Nobody", "/x/Unheard.vst3");
+  r.app->plugins().setList(l);
+  r.app->frame().cmds.run("plugins.take");
+  r.settle();
+  check(r.findAny("Take to Fortuan OS window") && r.findAny("6 \xC2\xB7 3 for Linux \xC2\xB7 1 for Windows"), "window: each plug-in once, and how many come along");
+  check(r.findAny("Someone \xC2\xB7 Comes along as it is") && r.findAny("iZotope \xC2\xB7 Doesn't run there") && r.findAny("Nobody \xC2\xB7 Not known") && r.findAny("No place yet"), "window: says how");
+  if (View* v = r.findAny("Get")) r.click(v);
+  check(r.host.page == "https://xferrecords.com", "window: Get opens the maker's page and fetches nothing");
+  r.host.folder = place.string();
+  auto wait = [&](const char* t) { for (int i = 0; i < 400; ++i) { r.settle(2); if (r.findAny(t)) return true; std::this_thread::sleep_for(std::chrono::milliseconds(5)); } return false; };
+  if (View* v = r.findAny("Surge XT on the list")) r.click(v);
+  r.settle();
+  check(plug::readBag(place.string()).free.size() == 1 && r.findAny("To Stick \xC2\xB7 1 plug-in, 0 songs"), "window: a free one asks for a place first, then stands on the list");
+  if (View* v = r.findAny("Take")) r.click(v);
+  check(wait("1 plug-in is there") && plug::readBag(place.string()).plugins.size() == 1, "window: one that holds a Linux version is copied");
+  r.host.picked = {(get / "Mac.vst3").string()};
+  if (View* v = r.findAny("Add plug-in files\xE2\x80\xA6")) r.click(v);
+  r.settle();
+  check(r.findAny("Mac.vst3 is for the Mac") != nullptr, "window: a Mac file is turned down");
+  r.host.picked = {(get / "Win.vst3").string(), (get / "Pack.zip").string()};
+  if (View* v = r.findAny("Add plug-in files\xE2\x80\xA6")) r.click(v);
+  check(wait("2 plug-ins are there") && plug::readBag(place.string()).plugins.size() == 3, "window: files the user got are copied");
+  r.shot("take-window");
+  if (View* v = r.findAny("This song")) r.click(v);
+  r.settle();
+  if (View* v = r.findAny("Take song")) r.click(v);
+  r.settle();
+  check(plug::readBag(place.string()).songs.empty(), "window: a song without a file isn't taken");
+  if (song::Song* S = r.app->arrangement()->song()) {
+    std::string err;
+    S->save((base / "Night train.421").string(), err);
+    r.app->frame().cmds.run("plugins.take");
+    r.settle();
+    if (View* v = r.findAny("Take song")) r.click(v);
+    check(wait("Song is there. Fortuan OS asks at its next start") && plug::readBag(place.string()).songs.size() == 1, "window: the saved song is copied");
+  }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -422,6 +506,7 @@ int main(int argc, char** argv) {
 
   // ---- the app on the fake engine ---------------------------------------------------------------------------------------------
   song::setEngineFactory(&makeFake);
+  takeAlong(out);
   {
     Rig r(dir, out);
     r.settle();

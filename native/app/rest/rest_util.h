@@ -79,6 +79,7 @@ void installBounce(AppCore& app, Reg& C);  // bounce.cpp
 void installPitch(AppCore& app, Reg& C);
 void installSongKey(AppCore& app, Reg& C);  // song_key_window.cpp: the whole song to another key
 void installVoices(AppCore& app, Reg& C);   // voice_window.cpp: one track per voice of the selected clips
+void installTake(AppCore& app, Reg& C);     // take_window.cpp: plug-ins and songs for Fortuan OS
 void installSync(AppCore& app, Reg& C);
 void installLink(AppCore& app, Reg& C);   // link_sync.cpp: Ableton Link
 void installRecComputer(AppCore& app, Reg& C);   // rec_computer.cpp (task NGP8)   // midi_sync.cpp: MIDI clock and time code (task NGP8)  // pitch_tool.cpp: the Pitch tool and its render stage (task NGP8)  // racks.cpp: Rack chains, macros, saved racks (task NGP8)

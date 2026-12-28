@@ -71,6 +71,7 @@ const BarLine kBar[] = {
     item("Selected Track as a MIDI File", "track.exportMidi"),
     item("DAWproject (Bitwig, Studio One, Cubase)…", "file.exportDawproject"),
     item("Send Bundle and Notes per Bar", "file.bundle"),
+    item("Take to Fortuan OS…", "plugins.take"),
     line(),
     item("Mastering Page (Album Sequence)…", "album.page"),
     item("Export Album…", "album.export"),

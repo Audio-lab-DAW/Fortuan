@@ -71,11 +71,13 @@ System::System(AppCore& a) : app(a), drives(stateDir() + "/drives", [this] { pla
   makeFolders();
   frame::Prefs& P = app.frame().prefs;
   P.define("os.second", Json(std::string()));
+  P.define(kFreeAsk, Json(false));
+  P.define("os.bagSeen", Json(std::string()));
   if (P.text("project.folder").empty()) P.set("project.folder", Json(folder("songs")));
   drives.onChange = [this] { filesChanged(*this, true); };
   drives.onCame = [this](const Drive& d) { came(d); };
   drives.onGone = [this](const Drive& d) {
-    app.ui().dropNote("drive " + d.part);
+    for (const char* k : {"drive ", "bag ", "bag free "}) app.ui().dropNote(k + d.part);
     fLater.erase(std::remove_if(fLater.begin(), fLater.end(), [&](const Drive& o) { return o.part == d.part; }), fLater.end());
   };
   fWatch = std::make_unique<FolderWatch>(folder("songs"), 4000, [this] { platform::onMain([this] { fCopyDue = true; pump(); }); });
@@ -108,6 +110,7 @@ System::System(AppCore& a) : app(a), drives(stateDir() + "/drives", [this] { pla
   fFirst = std::make_unique<First>(*this);
   fAccents = std::make_unique<Accents>(app.ui());
   fOutputs = std::make_unique<Outputs>(*this);
+  platform::onMain([this] { bags(); });
 }
 System::~System() = default;
 
@@ -122,12 +125,13 @@ void System::played() { fWeb->step(); }
 
 void System::pump() {
   fWeb->step();
-  if (!fCopyDue && fLater.empty() && !sharing()) return;
+  if (!fCopyDue && fLater.empty() && !fBags && !sharing()) return;
   if (onStage()) {
     if (sharing()) setSharing(false, [this](std::string) { app.ui().notify("Sharing is off while Live is on", 0); });
     return;
   }
   for (const Drive& d : std::exchange(fLater, {})) came(d);
+  if (std::exchange(fBags, false)) bags();
   if (fCopyDue && !fCopyRuns) { fCopyDue = false; copySecond(false); }
 }
 
@@ -135,6 +139,7 @@ void System::pump() {
 void System::came(const Drive& d) {
   if (onStage()) { fLater.push_back(d); return; }
   if (!d.open()) { app.ui().notify(d.name + " does not open. " + d.why, 2); return; }
+  bag(d);
   if (d.shared) return;
   card(d);
   if (!second().empty() && d.uuid == second()) copySecond(true);

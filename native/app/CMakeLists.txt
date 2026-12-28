@@ -75,6 +75,7 @@ endforeach()
 list(APPEND _embed "notes/update-notes.txt" "${CMAKE_CURRENT_SOURCE_DIR}/res/update-notes.txt")  # task NGP: What is new
 list(APPEND _embed "feedback/questions.json" "${CMAKE_CURRENT_SOURCE_DIR}/../../feedback/public/questions.json")  # the feedback page's topics and statements
 list(APPEND _embed "plugins/plug_catalog.txt" "${CMAKE_CURRENT_SOURCE_DIR}/plugins/plug_catalog.txt")  # well-known plug-ins and what they do (devices/plug_marks.h)
+list(APPEND _embed "plugins/os_ways.txt" "${CMAKE_CURRENT_SOURCE_DIR}/plugins/os_ways.txt")  # how well-known plug-ins come along to Fortuan OS (plugins/os_ways.h)
 list(APPEND _embed "devices/catalog.json" "${CMAKE_CURRENT_SOURCE_DIR}/devices/catalog.json")  # stage 9 device catalog
 list(APPEND _embed "devices/inst_presets.json" "${CMAKE_CURRENT_SOURCE_DIR}/devices/inst_presets.json")  # the instruments' presets and start values
 list(APPEND _embed "devices/casts.json" "${CMAKE_CURRENT_SOURCE_DIR}/devices/casts.json")  # the recorded sounds that come with Ballistic (devices/cast_sounds.cpp)
@@ -158,6 +159,7 @@ add_library(fn_core STATIC
   plugins/pics.cpp plugins/pic_keeper.cpp plugins/preset_files.cpp plugins/preset_keeper.cpp devices/plug_presets.cpp plugins/logo_net.cpp devices/plug_pics.cpp devices/plug_marks.cpp
   devices/plug_face.cpp
   plugins/ara_host.cpp
+  plugins/os_ways.cpp plugins/os_bag.cpp rest/take_window.cpp  # plug-ins and songs taken along to Fortuan OS
   bench/b1.cpp
   bench/heat.cpp
   pianoroll/note_ops.cpp pianoroll/midi_file.cpp pianoroll/piano_roll.cpp pianoroll/quantize_window.cpp pianoroll/quant_edit.cpp
@@ -902,7 +904,7 @@ endif()
 
 if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)  # with or without the window app: the checks are built without it
   # Fortuan OS (tools/own-system): files, drives, plug-ins and sharing where no desktop is around the app
-  add_library(fn_os STATIC os/os.cpp os/file_list.cpp os/ask.cpp os/files_window.cpp os/input.cpp os/input_page.cpp os/pointer_theme.cpp os/radio.cpp os/status.cpp os/screens.cpp os/first.cpp os/accents.cpp os/shelf.cpp os/share.cpp os/system.cpp os/outputs.cpp os/outputs_window.cpp os/web.cpp)
+  add_library(fn_os STATIC os/os.cpp os/file_list.cpp os/ask.cpp os/files_window.cpp os/input.cpp os/input_page.cpp os/pointer_theme.cpp os/radio.cpp os/status.cpp os/screens.cpp os/first.cpp os/accents.cpp os/shelf.cpp os/share.cpp os/system.cpp os/bag.cpp os/outputs.cpp os/outputs_window.cpp os/web.cpp)
   target_include_directories(fn_os PUBLIC ../../tools/own-system/programs)  # out-ring.h
   target_link_libraries(fn_os PUBLIC fn_core)
   add_executable(fortuan_native_os_test tests/os_test.cpp)  # its windows and its copying, on pretend drives

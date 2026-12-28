@@ -437,7 +437,8 @@ class Song {
   struct Standby { std::string sig, flac, last; double gain = 1, sr = 48000; int fx = 0; };  // fx: the effects it holds, last: the last one's id
   std::vector<fm::Value> standbyPlugs(int track) const;                 // the plug-ins such a recording holds; empty = it needs none
   bool plugsMissing(int track) const;
-  std::vector<std::string> missingPlugs() const;                        // the names of the song's plug-ins that are not here
+  std::vector<std::string> plugNames(bool missingOnly = false) const;   // the names of the song's plug-ins, each once
+  std::vector<std::string> missingPlugs() const { return plugNames(true); }  // those that are not here
   static std::string standbySig(const std::string& scene, const std::string& autoList, double to);
   bool standbyHas(const std::string& track, const std::string& sig = "") const;
   void putStandby(const std::string& track, const Standby& s);

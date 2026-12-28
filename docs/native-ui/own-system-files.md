@@ -43,6 +43,18 @@ start, and Live switches it off.
 - `plugins windows on`: Wine 9.0 (Ubuntu 24.04's packages) and yabridge 5.1.1, each with a pinned checksum, into `~/.local/share/fortuan-windows`. A test: yellow in the lists.
 - Kept apart, and recordings that stand in: [plugins.md](plugins.md).
 
+## Taken along from another computer (Ilja's pick TL3 TF2 TW2 TG2, 27 Dec 2026)
+- On Mac, Windows and other Linux: `plugins.take`, the window Take to Fortuan OS (`rest/take_window.cpp`), all plug-ins or only the
+  song's. How each one comes along is in `plugins/os_ways.txt` (compiled in, `plugins/os_ways.h`). "Get" opens the maker's page;
+  the window itself never goes online.
+- What goes along lies in `For Fortuan OS` on any place both systems open (`plugins/os_bag.*`): `Plug-ins`, `Songs`, `free.json`.
+  On a Mac the shared part `/Volumes/FORTUANSWAP` is suggested.
+- Fortuan OS looks there at its start and when a drive comes (`os/bag.cpp`) and shows a card: Bring in, Not now, Don't ask again.
+  Never in Live or while recording.
+- Free plug-ins on the list are offered only once "Offer free ones from my Mac" is on in Free plug-ins (`os.freeFromMac`, off by
+  default), and it asks before it gets them.
+- Not built yet: Windows installers (.exe), playable copies, sound prints, a second Mac over a cable.
+
 ## Checks
 `fortuan_native_os_test` (the windows, with pretend drives), `tools/own-system/test/start_test.py --only files` (the real system in
 a virtual machine, with a second computer beside it), `fortuan_native_play_test --plugins-apart`.
