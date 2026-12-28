@@ -10,7 +10,7 @@
 #include "arrange/frame_bars.h"
 #include "frame/json.h"
 #include "include/core/SkRRect.h"
-#include "keyboard/genie.h"
+#include "keyboard/glissando.h"
 #include "keyboard/mini_push.h"
 #include "midiwin/midiwin.h"
 #include "pianoroll/piano_roll.h"
@@ -585,7 +585,7 @@ void KeyPiano::flow(const std::function<void()>& change) {
   }
   const SkRect to = buttonRect ? buttonRect() : SkRect::MakeEmpty();
   if (Tween::instant || to.isEmpty()) { if (fGenie) fGenie->stop(); return; }
-  if (!fGenie) fGenie = parent()->add<Genie>();
+  if (!fGenie) fGenie = parent()->add<Glissando>();
   if (was) fGenie->start(this, pic, r, to, true);
   else { pic = w->picture(this); fGenie->start(this, pic, winRect(), to, false); }
 }

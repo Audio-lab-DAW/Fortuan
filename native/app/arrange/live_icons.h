@@ -146,11 +146,11 @@ class LeafButton : public WebButton {
   bool fPaused = false;
 };
 
-// The keyboard window: four white and three black keys, hollow. A key fills while its note is held
+// The keyboard: three white keys and the gaps of two black ones. A key lights up while its note is held
 class KeysButton : public MovingButton {
  public:
   explicit KeysButton(std::function<void()> click);
-  static uint32_t keyOf(int pitch);  // the bit of the key that stands for a note: 0 to 3 the white ones, 4 to 6 the black ones
+  static uint32_t keyOf(int pitch);  // the bit of the key that stands for a note: 0 to 2 the white ones, 3 and 4 the black ones
   void hold(uint32_t keys);
   uint32_t shown() const { return fShown; }
 
@@ -173,25 +173,13 @@ class BoltButton : public MovingButton {
   void picture(SkCanvas* c, const Ctx& x, const SkRect& r, SkColor ink) const override;
 };
 
-// Record automation: the line is the automation that plays now, as far as the last second and a half; while a control is
-// written down the dot at its end becomes a red pen
-class CurveButton : public WebButton {
+// Record automation: a line with its points. It stays the same button whether it is on or off (Ilja, 28 Dec 2026)
+class AutoButton : public WebButton {
  public:
-  CurveButton(std::string text, std::function<void()> click);
-  static constexpr int kN = 25;           // one place a point
-  static constexpr double kStep = 0.064;  // seconds between two of them
-  void heard(double now, double v, bool writing);  // the value now, 0..1; below 0 = nothing plays
-  void rest();                                     // another song: the line it has without one
-  bool writing() const { return fPen; }
-  const std::vector<float>& line() const { return fY; }
+  AutoButton(std::string text, std::function<void()> click);
 
  protected:
   void picture(SkCanvas* c, const Ctx& x, const SkRect& r, SkColor ink) const override;
-
- private:
-  std::vector<float> fY;
-  double fLast = -1;
-  bool fPen = false;
 };
 
 // the assistant's axolotl, `t` seconds into its move (a blink, a look to both sides, its gills wave); -1 = it stands

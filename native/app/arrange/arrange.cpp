@@ -1739,7 +1739,6 @@ bool ArrangeScreen::tick(double now) {
     if (numbers) {
       fClock->playing(pl);
       fClock->set(b, fSong.get());
-      curveStep(b, now);
       liveSignsTo(b, pl);
       if (fMetro) fMetro->beatAt(b, pl && cmdOn && cmdOn("transport.metronome"));
       loopSignTo(b, pl && !only);

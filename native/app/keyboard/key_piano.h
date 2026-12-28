@@ -19,7 +19,7 @@ namespace fn::ui {
 class ArrangeScreen;
 class MiniPush;  // the pads of a Push, Launchpad or APC (mini_push.h)
 
-class Genie;  // the window being sucked into its button (genie.h)
+class Genie;  // how the window comes and goes (glissando.h)
 
 namespace kp {  // pure parts, tested on their own
 struct ScaleDef { const char *id, *name; std::vector<int> notes; };
