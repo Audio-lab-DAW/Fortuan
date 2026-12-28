@@ -637,7 +637,7 @@ void Lit::button(const SkRect& r, Face f) {
   f.lamp = f.on && LightEngine::power > 0;
   flatFace(fC, fDress ? *fDress : fX.th, r, f);
   draw(r, f.radius < 0 ? fX.th.radius + 1 : f.radius, 0, f.on ? kOnFace : 1);
-  if (fDress && f.on) {  // a lit button on a track of nearly its own colour: a white line shows that it is on (a blue Solo on a blue track)
+  if (fDress && fRim && f.on) {  // a lit button on a track of nearly its own colour: a white line shows that it is on (a blue Solo on a blue track)
     SkPaint e = solid(fDress->ink);
     e.setStyle(SkPaint::kStroke_Style);
     e.setStrokeWidth(1.5f);

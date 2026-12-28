@@ -105,7 +105,8 @@ class Lit {
  public:
   Lit(View* v, SkCanvas* c, const Ctx& x) : fV(v), fC(c), fX(x) {}
   void lamp(const SkRect& r, SkColor color, float k = 1, float carry = 1) { if (!r.isEmpty() && k > 0) fOwn.push_back({r, color, k, carry}); }
-  void dress(const Theme* t) { fDress = t; }  // the buttons from here on stand on a row in its track's colour (null: on the panel)
+  // the buttons from here on stand on a row in its track's colour (null: on the panel); rim: a lit one has a white edge
+  void dress(const Theme* t, bool rim = true) { fDress = t; fRim = rim; }
   void ready();
   void halo(const SkRect& area, float strength = 1);  // the glow around the view's own lamps; strength < 1 = a quieter place (the Mixer)
   void button(const SkRect& r, Face f);
@@ -134,6 +135,7 @@ class Lit {
 
  private:
   const Theme* fDress = nullptr;
+  bool fRim = true;
   void draw(const SkRect& r, float radius, int mode, float reflects, bool inside = false);
   View* fV;
   SkCanvas* fC;
