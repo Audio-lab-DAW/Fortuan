@@ -13,10 +13,13 @@
 #include "core/app_core.h"
 #include "core/ui/text_area.h"
 #include "core/ui/widgets.h"
+#include "crash/crash.h"
 #include "feedback/feedback.h"
 #include "fn_version.h"
 #include "frame/frame.h"
+#include "include/codec/SkJpegDecoder.h"
 #include "include/core/SkCanvas.h"
+#include "include/core/SkData.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
@@ -295,6 +298,138 @@ int main(int argc, char** argv) {
   check(until([&] { return asked().size() >= n + 1; }) && body(n).get("src") == "app-assistant", "and its own mark");
   settle(0.5);
   check(!win(), "closed while it is on its way: it stays closed");
+
+  // ---- a screenshot: press, draw a box, it stands in the window and goes with the words
+  auto layer = [&](const std::string& name) -> View* { for (View* l : U.layers()) if (l->describe() == name) return l; return nullptr; };
+  click(b);
+  settle(0.4);
+  type("This part");
+  click(named("Screenshot"));
+  settle(0.4);
+  check(!win() && layer("Screenshot"), "Screenshot: the window steps aside");
+  ptr(PointerEvent::Move, {300, 200});
+  ptr(PointerEvent::Down, {300, 200});
+  ptr(PointerEvent::Move, {500, 260});
+  ptr(PointerEvent::Move, {700, 420});
+  settle(0.1);
+  shot("screenshot-box");
+  ptr(PointerEvent::Up, {700, 420});
+  settle(0.4);
+  check(win() && !layer("Screenshot") && named("Screenshot picture") && field()->value() == "This part", "the box is drawn: the window is back with the picture and the words");
+  shot("screenshot-taken");
+  n = asked().size();
+  key(Key::Enter, kPrimary);
+  check(until([&] { return asked().size() >= n + 2 && named("Thank you. It arrived."); }), "words and picture are sent");
+  if (asked().size() >= n + 2) {
+    const auto r = asked()[n + 1];
+    check(body(n).get("text") == "This part" && r.method == "PUT" && r.url == feedback::server + "/api/answers/11111111-2222-3333-4444-555555555555/picture", "the picture goes to its answer");
+    const auto codec = SkJpegDecoder::Decode(SkData::MakeWithCopy(r.body.data(), r.body.size()), nullptr);
+    check(codec && codec->dimensions() == SkISize::Make(800, 440), "it is a JPEG of the box, as sharp as the screen");
+    if (codec) {
+      const SkImageInfo ii = SkImageInfo::MakeN32Premul(800, 440);
+      SkBitmap got;
+      got.allocPixels(ii);
+      codec->getPixels(ii, got.getPixels(), got.rowBytes());
+      SkPixmap pm;
+      surf->peekPixels(&pm);
+      int far_ = 0;
+      for (int y = 20; y < 440; y += 40) for (int x = 20; x < 800; x += 40) {
+        const SkColor p = got.getColor(x, y), q = pm.getColor(600 + x, 400 + y);
+        if (std::abs((int)SkColorGetG(p) - (int)SkColorGetG(q)) > 24) ++far_;
+      }
+      check(far_ <= 12, "it shows what was there, not dimmed (" + std::to_string(far_) + " of 220 points differ)");
+    }
+    check(r.headers.back().second == "image/jpeg", "and says so");
+  }
+  key(Key::Escape);
+  settle(0.3);
+  click(b);
+  settle(0.4);
+  check(!named("Screenshot picture"), "it is gone after sending");
+  click(named("Screenshot"));
+  settle(0.4);
+  key(Key::Escape);
+  settle(0.3);
+  check(win() && !named("Screenshot picture"), "Escape takes no picture");
+  click(named("Screenshot"));
+  settle(0.4);
+  click(layer("Screenshot"));  // no drag
+  settle(0.3);
+  check(named("Screenshot picture") != nullptr, "a click takes the whole window");
+  n = asked().size();
+  key(Key::Enter, kPrimary);
+  check(until([&] { return asked().size() >= n + 2; }) && body(n).get("text") == "Screenshot" && asked()[n + 1].body.size() < 500000, "a picture alone can be sent, and it is not too big");
+  until([&] { return named("Thank you. It arrived.") != nullptr; });
+  key(Key::Escape);
+  settle(0.3);
+  click(b);
+  settle(0.3);
+  click(named("Screenshot"));
+  settle(0.4);
+  click(layer("Screenshot"));
+  settle(0.3);
+  click(named("Remove"));
+  settle(0.3);
+  check(win() && !named("Screenshot picture") && named("Screenshot"), "Remove takes it out again");
+  key(Key::Escape);
+  settle(0.3);
+
+  // ---- the start after a crash
+  auto crashed = [&] {
+    auto r = std::make_unique<crash::Report>();
+    r->kind = "crash"; r->what = "SIGSEGV at 0x0"; r->thread = "main"; r->ver = "1.868"; r->build = "1000"; r->plat = "mac-arm64";
+    r->os = "macOS 15.2, arm64"; r->gpu = "Metal, Apple M4"; r->now = "12 tracks, playing, Mixer open"; r->up = 1260;
+    r->stack = {"Fortuan+0x1a2b", "Fortuan+0x3c4d", "AppKit+0x99"};
+    r->trail = {"-14.2s play", "-9.1s command mixer.toggle", "-3.0s edit: Volume *", "-0.4s command edit.undo"};
+    crash::setLast(std::move(r));
+  };
+  int gone = -9;
+  auto ask = [&] { gone = -9; return app->frame().askCrash("Start normally, or in safe mode: default look, no plug-ins.", [&](int i) { gone = i; }); };
+  const std::string unsent = host.dir + "/crash-unsent.json";
+  check(!ask(), "no report: the plain question comes");
+  crashed();
+  check(ask() && !crash::last(), "a report: its own window");
+  settle(0.4);
+  View* cw = layer("Crash report");
+  check(cw != nullptr, "it is open");
+  if (!cw) return 1;
+  auto in = [&](const std::string& t) { return findIn(cw, [&](View* v) { return v != cw && v->describe() == t; }); };
+  shot("crash-window");
+  click(in("Show report"));
+  settle(0.3);
+  shot("crash-window-report");
+  check(asked().size() >= n, "nothing is sent yet");
+  click(in("You can leave this empty"));
+  type("I undid a fader");
+  n = asked().size();
+  click(in("Start normally"));
+  check(until([&] { return asked().size() > n; }) && gone == 1 && !layer("Crash report"), "one press goes on and sends it");
+  check(asked()[n].url == feedback::server + "/api/crashes" && body(n).get("note") == "I undid a fader" && body(n).get("what") == "SIGSEGV at 0x0" && body(n).find("trail")->a.size() == 4 && body(n).getNum("up") == 1260, "with the last steps and the words");
+  check(until([&] { return !fs::exists(unsent); }), "sent: nothing waits");
+  crashed();
+  ask();
+  settle(0.3);
+  cw = layer("Crash report");
+  answers(0);
+  n = asked().size();
+  click(in("Safe mode"));
+  check(until([&] { return asked().size() > n; }) && gone == 0 && fs::exists(unsent), "no connection: it waits");
+  settle(0.5);
+  answers(200);
+  n = asked().size();
+  app->frame().sendWaiting();
+  check(until([&] { return asked().size() > n && !fs::exists(unsent); }) && body(n).get("kind") == "crash", "and goes at the next start");
+  crashed();
+  ask();
+  settle(0.3);
+  cw = layer("Crash report");
+  n = asked().size();
+  click(findIn(cw, [](View* v) { return v->describe() == "Send crash report"; })->parent()->children()[0].get());
+  click(in("Start normally"));
+  settle(0.5);
+  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  settle(0.2);
+  check(asked().size() == n && !fs::exists(unsent) && !prefs.flag("crash.send") && gone == 1, "without the tick nothing is sent, and it stays off");
   prefs.set("look.theme", frame::Json(std::string("light")));
   click(b);
   settle(0.5);

@@ -61,6 +61,7 @@ Stage briefs: `/mnt/project-files/cpp-ui/stage-briefs.md` in the project (COMMON
 - [tutorials.md](tutorials.md): the ? menu, pointing at things and the 14 tutorials. Read before adding a tutorial.
 - [desktops.md](desktops.md): Fortuan OS: the song, the Mixer and other programs side by side, sliding with the fingers.
 - [feedback.md](feedback.md): the Feedback window beside ?, what it sends and when.
+- [crash-reports.md](crash-reports.md): what is kept while the app runs, what a crash report holds and who reads it.
 - [tips.md](tips.md): the Tips window, which plays every shortcut on a small real Fortuan. A new gesture or shortcut gets a tip there.
 - [energy-saver.md](energy-saver.md): Energy saver: what it switches, and the class every feature that costs energy asks.
 - [parity.md](parity.md): the parity list, one checkbox per line, grouped by stage, then the switch audit. Each stage thread starts

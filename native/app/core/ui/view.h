@@ -21,6 +21,7 @@
 #include "include/core/SkColorFilter.h"
 #include "include/core/SkMatrix.h"
 #include "include/core/SkRRect.h"
+#include "include/core/SkBitmap.h"
 #include "include/core/SkRect.h"
 #include "include/core/SkRefCnt.h"
 #include "platform/platform.h"
@@ -339,6 +340,7 @@ class Window {
   // the copy to the screen, while desktops slide (core/desktops.h): true = it has drawn. live(x) puts the picture of now there
   std::function<bool(SkCanvas* target, const std::function<void(float x)>& live)> slide;
   sk_sp<SkImage> still() const;             // the picture of now, whole window (null before the first frame)
+  SkBitmap photo();                         // the same with its moving lines, in ordinary memory (a screenshot; empty when it did not work)
   void presentNext() { fPresent = true; }  // the next frame is presented even when nothing changed
   // Draws into the window's surface. `full` forces a whole redraw (tests compare it with the dirty-area result).
   void draw(SkCanvas* target, int widthPx, int heightPx, float scale, double now, bool full = false);

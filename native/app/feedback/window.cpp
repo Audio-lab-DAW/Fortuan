@@ -10,8 +10,12 @@
 #include "core/ui/theme.h"
 #include "core/ui/win_tab.h"
 #include "feedback/feedback.h"
+#include "feedback/screenshot.h"
 #include "fn_version.h"
 #include "frame/frame.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkImage.h"
+#include "include/core/SkRRect.h"
 #include "mixer/mixer.h"
 #include "pianoroll/piano_roll.h"
 
@@ -48,6 +52,8 @@ std::string systemLine(Host& h) {
 }
 
 class FeedbackWindow;
+struct Desk;
+void open(const std::shared_ptr<Desk>& d, const std::string& src);
 
 // What stays while the window is closed: the words, and an answer that is on its way
 struct Desk : std::enable_shared_from_this<Desk> {
@@ -61,6 +67,8 @@ struct Desk : std::enable_shared_from_this<Desk> {
   bool guessed = false;                       // the area was picked by what is open, not by hand
   bool busy = false;
   std::string error;
+  SkBitmap shot;                              // the screenshot that goes with the words; only in memory
+  std::string pic;                            // the same as it is sent
   View* win = nullptr;
 
   frame::Prefs& prefs() { return app.frame().prefs; }
@@ -74,7 +82,8 @@ struct Desk : std::enable_shared_from_this<Desk> {
   bool online() const { return app.ai() && app.ai()->http; }
 
   // done(ok, body): on the UI thread; body = the answer, or what went wrong in plain words
-  void call(const std::string& method, const std::string& path, const std::string& body, std::function<void(bool, std::string)> done) {
+  void call(const std::string& method, const std::string& path, const std::string& body, std::function<void(bool, std::string)> done,
+            const char* type = "application/json") {
     if (!online()) { done(false, "This copy of Fortuan cannot go online."); return; }
     ai::HttpRequest r;
     r.method = method;
@@ -82,7 +91,7 @@ struct Desk : std::enable_shared_from_this<Desk> {
     r.body = body;
     r.timeoutS = 15;
     r.headers = {{"Cache-Control", "no-cache"}};
-    if (!body.empty()) r.headers.push_back({"Content-Type", "application/json"});
+    if (!body.empty()) r.headers.push_back({"Content-Type", type});
     app.ai()->work([http = app.ai()->http.get(), r, done](ai::Jobs::Cancel) -> std::function<void()> {
       const ai::HttpResponse a = http->send(r);
       std::string say = a.body;
@@ -95,8 +104,35 @@ struct Desk : std::enable_shared_from_this<Desk> {
     });
   }
   void send();
+  void arrived();
   void takeBack();
   void vote(const Statement& s, const char* says);
+};
+
+// the screenshot, small
+class Thumb : public View {
+ public:
+  explicit Thumb(const SkBitmap& b) : fImage(SkImages::RasterFromBitmap(b)) {
+    const float k = std::min(120.f / b.width(), 64.f / b.height());
+    width(std::max(12.f, b.width() * k)).height(std::max(12.f, b.height() * k));
+    shrink(0);
+  }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    const SkRRect r = SkRRect::MakeRectXY(bounds(), 4, 4);
+    c->save();
+    c->clipRRect(r, true);
+    c->drawImageRect(fImage, bounds(), SkSamplingOptions(SkFilterMode::kLinear, SkMipmapMode::kLinear));
+    c->restore();
+    SkPaint edge;
+    edge.setAntiAlias(true);
+    edge.setStyle(SkPaint::kStroke_Style);
+    edge.setColor(x.th.line);
+    c->drawRRect(r, edge);
+  }
+  std::string describe() const override { return "Screenshot picture"; }
+
+ private:
+  sk_sp<SkImage> fImage;
 };
 
 // a tick with its words: a click on the words counts too
@@ -159,6 +195,16 @@ class FeedbackWindow : public Box {
       b->glows = false;
       fChips.push_back({a.id, b});
     }
+    View* pic = fPage->add<View>();
+    pic->row().alignItems(1).gap(8);
+    if (!fD->shot.empty()) pic->add<Thumb>(fD->shot);
+    fShoot = pic->add<Button>(fD->shot.empty() ? "Screenshot" : "New screenshot", [this] { later([this] { shoot(); }); });
+    fShoot->tip = "Draw a box around what you mean. Windows of plug-ins are not in it";
+    fShoot->quiet = true;
+    if (!fD->shot.empty()) {
+      fDrop = pic->add<Button>("Remove", [this] { later([this] { fD->shot.reset(); fD->pic.clear(); writePage(); focusText(); }); });
+      fDrop->quiet = true;
+    }
     auto* who = fPage->add<TextField>(fD->prefs().text("feedback.contact"), "Email or Discord name, if you want an answer", kIn);
     who->onChange = [this](const std::string& t) { fD->prefs().set("feedback.contact", frame::Json(t)); };
     who->onEnter = [this](const std::string&) { fD->send(); };
@@ -198,7 +244,9 @@ class FeedbackWindow : public Box {
 
   void sync() {
     if (!fSend) return;
-    const bool can = !trimmed(fD->text).empty() && !fD->busy;
+    const bool can = (!trimmed(fD->text).empty() || !fD->pic.empty()) && !fD->busy;
+    fShoot->setEnabled(!fD->busy);
+    if (fDrop) fDrop->setEnabled(!fD->busy);
     fText->setEnabled(!fD->busy);
     fSend->setEnabled(can);
     fSend->setOn(can);
@@ -255,7 +303,9 @@ class FeedbackWindow : public Box {
     relayout();
   }
   void later(std::function<void()> f) { fThen = std::move(f); wakeAt(window()->now()); }  // never inside a button's own click
+  void shoot();
   void clearPage() {
+    fShoot = nullptr; fDrop = nullptr;
     fText = nullptr; fSend = nullptr; fSay = nullptr; fAsk = nullptr; fBack = nullptr;
     fChips.clear();
     if (fPage) removeChild(fPage);
@@ -265,7 +315,7 @@ class FeedbackWindow : public Box {
   std::shared_ptr<Desk> fD;
   View *fPage = nullptr, *fAsk = nullptr;
   TextArea* fText = nullptr;
-  Button *fSend = nullptr, *fBack = nullptr;
+  Button *fSend = nullptr, *fBack = nullptr, *fShoot = nullptr, *fDrop = nullptr;
   Label* fSay = nullptr;
   std::vector<std::pair<std::string, Button*>> fChips;
   int fAsked = 0;
@@ -276,9 +326,10 @@ class FeedbackWindow : public Box {
 FeedbackWindow* Desk::window() const { return static_cast<FeedbackWindow*>(win); }
 
 void Desk::send() {
-  if (busy || trimmed(text).empty()) return;
+  if (busy || (trimmed(text).empty() && pic.empty())) return;
   Answer a;
   a.text = trimmed(text);
+  if (a.text.empty()) a.text = "Screenshot";  // the picture says it
   a.area = area;
   a.contact = trimmed(prefs().text("feedback.contact"));
   a.src = src;
@@ -298,17 +349,30 @@ void Desk::send() {
       return;
     }
     d.last = id;
-    d.text.clear();
-    d.area.clear();
-    d.guessed = false;
-    d.src = "app";
-    d.prefs().reset("feedback.draft");
-    if (!d.win) { d.app.frame().notices.post("Feedback arrived. Thank you", 1, frame::Notices::Loud); return; }
-    d.window()->thanksPage();
-    // the newest questions, for the next time
-    d.call("GET", "/api/page", "", [me](bool there, const std::string& page) {
-      if (there && readPage(page, me->page)) me->prefs().set("feedback.page", frame::Json(page));
-    });
+    if (d.pic.empty()) { d.arrived(); return; }
+    d.busy = true;  // the words are there, now the picture
+    d.call("PUT", "/api/answers/" + id + "/picture", d.pic, [me](bool there, const std::string&) {
+      me->busy = false;
+      if (!there) me->app.frame().notices.post("Your words arrived, screenshot did not", 2, frame::Notices::Loud);
+      me->arrived();
+    }, "image/jpeg");
+  });
+}
+
+void Desk::arrived() {
+  text.clear();
+  shot.reset();
+  pic.clear();
+  auto self = shared_from_this();
+  area.clear();
+  guessed = false;
+  src = "app";
+  prefs().reset("feedback.draft");
+  if (!win) { app.frame().notices.post("Feedback arrived. Thank you", 1, frame::Notices::Loud); return; }
+  window()->thanksPage();
+  // the newest questions, for the next time
+  call("GET", "/api/page", "", [self](bool there, const std::string& page) {
+    if (there && readPage(page, self->page)) self->prefs().set("feedback.page", frame::Json(page));
   });
 }
 
@@ -366,9 +430,20 @@ void open(const std::shared_ptr<Desk>& d, const std::string& src) {
   W.openLayer(std::move(v), {std::clamp(r.right() - FeedbackWindow::kW, 6.f, std::max(6.f, W.size().width() - FeedbackWindow::kW - 6)), low ? r.top() - 330 : r.bottom() + 16}, false, false);
   w->focusText();
 }
+
+void FeedbackWindow::shoot() {
+  const std::shared_ptr<Desk> d = fD;  // the window goes, or it would be in the picture
+  Window* W = window();
+  W->closeLayer(this);
+  pickScreenshot(*W, [d](SkBitmap b) {
+    if (std::string pic = jpegOf(b); !pic.empty()) { d->shot = std::move(b); d->pic = std::move(pic); }
+    open(d, d->src);
+  });
+}
 }  // namespace
 
 void install(AppCore& app) {
+  installCrash(app);
   auto desk = std::make_shared<Desk>(app);
   frame::Registry& R = app.frame().cmds;
   auto C = [&](const char* id, const char* title, const char* src, const char* words) {

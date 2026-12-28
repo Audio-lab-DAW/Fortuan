@@ -33,6 +33,7 @@
 #undef small
 #endif
 #include "fn_version.h"
+#include "crash/crash.h"
 #include "bench/b1.h"
 #include "core/app_core.h"
 #include "frame/relaunch.h"
@@ -1338,6 +1339,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     SetWindowPos(ww.hwnd, nullptr, (int)b.x, (int)b.y, (int)b.w, (int)b.h, SWP_NOZORDER | SWP_NOACTIVATE);
     ww.resize();
   }
+  if (ww.installed) fn::crash::begin(ww.settingsDir(), FN_DAW_VERSION, FN_BUILD_NUMBER, FN_APP_PLATFORM);
   gGpu.openShaders(ww.settingsDir());  // before AppCore: its crash guard sets the mark this looks for
   ww.core = std::make_unique<fn::AppCore>(ww);  // the window check (--selftest-window) measures the app as it opens
   ww.core->frame().relaunch = fn::frame::relaunchApp;

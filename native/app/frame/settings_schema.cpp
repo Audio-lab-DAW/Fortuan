@@ -81,6 +81,7 @@ std::vector<SettingTab> build() {
     T("general.hints", "Show in the top bar what the thing under the mouse does", true),
     T("general.tourButton", "Help button in top bar", true, "The question mark. F1 works without it too", "guided tour help"),
     H("Updates"),
+    T("crash.send", "Send crash reports", true, "Where in the program and your last steps. Never your songs or their names", "privacy report bug fault problem crashed"),
     T("general.checkUpdates", "Look for new versions by itself", true, "Shows them; nothing is installed until you click", "update upgrade version"),
     A("help.checkUpdates", "Check for updates", "Download and install a new version of Fortuan"),
     H("Notifications"),

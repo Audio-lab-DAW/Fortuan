@@ -19,3 +19,11 @@ field of several lines, for any window). Test: `fortuan_native_feedback_test`.
 - The words are kept (`feedback.draft`) until they have arrived: closing the window, a restart or no connection lose nothing.
 - The topic is picked by what is open (note editor, Mixer, Live); one click changes it.
 - After the thank-you comes one statement at a time, at most three, never one that was answered before.
+
+**Screenshot** (Ilja, 28 December 2026: a button "Screenshot", then "you can draw a box, like a selection, like on Mac";
+`feedback/screenshot.*`). The window steps aside, Fortuan stands still and dim, the drawn box stays bright. A click takes the whole
+window, Escape none. The picture is made from what Fortuan has drawn itself (`Window::photo()`), so no right to record the
+screen is needed; other programs and the windows of plug-ins are not in it. It is only in memory, is sent after the words
+(PUT `/api/answers/<id>/picture`, JPEG, at most 1600 pixels wide and 480 KB), and a picture without words can be sent too.
+
+The start after a crash is in the same folder: [crash-reports.md](crash-reports.md).

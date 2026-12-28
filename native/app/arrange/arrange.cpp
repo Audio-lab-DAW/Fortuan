@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 6): the arrangement screen (see arrange.h).
 #include "core/parts_live.h"
+#include "crash/crash.h"
 #include "core/ui/notice_heard.h"
 #include "core/ui/win_tab.h"
 #include "core/ui/label_text.h"
@@ -1320,6 +1321,7 @@ void ArrangeScreen::pressStop() {
 }
 void ArrangeScreen::play(double beat) {
   if (!fSong) return;
+  crash::step("play");
   if (std::exchange(fPlayEnd, -1) >= 0) restLoop(false);
   const bool was = playing();
   if (fSong->liveOn && beat >= fSong->liveBeats()) beat = 0;
@@ -1379,6 +1381,7 @@ void ArrangeScreen::pressPlay() {
   if (song) play(fCursor);
 }
 void ArrangeScreen::stop() {
+  crash::step("stop");
   if (!playing()) fEngine->send("{\"cmd\":\"stop\",\"hush\":true}", nullptr);  // Stop again ends every tail and held note (Ilja 14 Dec 2026)
   fEngine->stop();
   fStarting = false;

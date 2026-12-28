@@ -1,4 +1,5 @@
 #include "frame/frame.h"
+#include "crash/crash.h"
 #include "frame/settings_keys.h"
 
 #include <algorithm>
@@ -249,15 +250,16 @@ void AppFrame::openFromSystem(const std::string& path) {
 }
 
 void AppFrame::showStartup() {
-  if (fCrashed) {
+  if (fCrashed || crash::last()) {  // a crash while closing: the guard had finished already
     std::string body = "Fortuan did not close properly last time.";
     if (fSafe) body += " It has happened " + std::to_string(guard.consecutiveCrashes()) + " times in a row, so it started in safe mode: the default look and no plug-ins.";
     else body += " Start normally, or in safe mode: default look, no plug-ins.";
-    openDialog(fWin, "Start in safe mode?", body, {"Safe mode", "Start normally"}, [this](int i) {
+    auto go = [this](int i) {
       if (i == 0) { fSafe = true; notices.post("Safe mode: default look, plug-ins off", 2, Notices::Loud); }
       else { fSafe = false; applyLook(); }
       if (!fSafe) showStartup();  // the normal start continues
-    });
+    };
+    if (!askCrash || !askCrash(body, go)) openDialog(fWin, "Start in safe mode?", body, {"Safe mode", "Start normally"}, go);
     fCrashed = false;  // asked once
     return;
   }
@@ -287,6 +289,7 @@ void AppFrame::showStartup() {
     if (!*reopened && (prefs.flag("general.startScreen") || (noSong && noSong())) && !fSafe) cmds.run("file.start");
     fStarting = false;
     checkUpdatesQuietly();
+    if (sendWaiting) sendWaiting();
   };
   // task SPN: the splash is the loading screen: it shows first, the project opens under it, the start screen follows it
   if (!fSplashShown && prefs.flag("general.splash")) {
@@ -361,6 +364,7 @@ void AppFrame::shutdown() {
   session.extra.set("recentCommands", last);
   fn::frame::saveSession(fHost.settingsDir(), session);
   guard.finish();
+  crash::end();
   updater.closing();  // the user clicked Update and restart: the swap waits until this process is gone
   if (restart == NoRestart) return;
   if (restart == RestartSafe) std::ofstream(safeNextFile()) << "1";

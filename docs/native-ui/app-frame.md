@@ -69,7 +69,7 @@ tools/native-app/splash-wall/README.md. The turning axolotl of the earlier splas
 
 ## Start-up order (AppCore -> AppFrame)
 `begin()` (crash check, load settings + session, apply theme and Interface size) in the constructor; `showStartup()` on the first drawn frame:
-crash offer (safe mode / start normally) -> else reopen the last project (Settings > General) -> else the start screen. Tests pass `startup=false`.
+crash offer (safe mode / start normally; with a crash report its own window, [crash-reports.md](crash-reports.md)) -> else reopen the last project (Settings > General) -> else the start screen. Tests pass `startup=false`.
 
 ## What the other stages plug in
 - Song layer (stage 2/6): set `openProject`, `newProject`, `snapshotProject`, `restoreProject`, `history` on the frame. Time Machine snapshots are bytes.

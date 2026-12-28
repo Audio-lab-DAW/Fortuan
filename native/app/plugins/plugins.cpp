@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 13): VST3 plug-ins in the native app (see plugins.h).
 #include "plugins/plugins.h"
+#include "crash/crash.h"
 
 #include "yoga/Yoga.h"
 #include "core/safe_text.h"
@@ -433,6 +434,7 @@ void PluginHost::state(const std::string& key, std::function<void(std::string)> 
 
 void PluginHost::load(const std::string& key, const std::string& state, std::function<void(std::string)> done) {
   Json c = Json::object();
+  crash::step("plug-in loads");
   c.set("cmd", Json("plugload")).set("key", Json(key)).set("state", Json(state));
   send(c, [this, key, done](const Json& a) {
     if (okOf(a)) touched(key);
@@ -446,6 +448,7 @@ void PluginHost::editor(const std::string& key, const std::string& action, Json 
     return;
   }
   Json c = Json::object();
+  if (action == "open") crash::step("plug-in window");
   c.set("cmd", Json("editor")).set("key", Json(key)).set("action", Json(action));
   if (args.type == Json::Obj) for (auto& kv : args.o) c.set(kv.first, kv.second);
   if (action == "open")
