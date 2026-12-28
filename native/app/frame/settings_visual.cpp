@@ -125,19 +125,10 @@ class Seg : public View {
     const Theme& t = x.th;
     const SkRect r = bounds();
     const bool on = fRow->value() == fValue, hot = hovered();
-    // the chosen value is filled with the accent (Ilja, 24 Dec 2026, his pick CS2: a setting's value in the accent, not
-    // a tinted outline). A row with a colour of its own (the pages of a tab) is no value: it keeps its tint and outline.
-    const float rad = std::min(3.5f, t.radius + 1);
-    if (on && fRow->color) {
-      const SkColor col = fRow->color(t);
-      c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), inkOf(withAlpha(col, t.light ? 0.9f : 0.26f)));  // white letters need a full colour on a light well
-      c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad), penOf(withAlpha(col, 0.75f), 1));
-    } else if (on) {
-      c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), inkOf(t.accentFill));
-    } else if (hot) {
-      c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), inkOf(withAlpha(SK_ColorWHITE, 0.07f)));
-    }
-    lookText(c, x, fLabel, r.centerX(), r.centerY() + 3.8f, 10.5f, on ? (fRow->color ? SK_ColorWHITE : t.onAccent) : hot ? t.ink : t.lab, r.width() - 6, true, on);
+    // every choice of the app looks the same (Ilja, 28 Dec 2026): a mark under each option, the chosen one tinted. A row with
+    // a colour of its own (the pages of a tab) is tinted in that one
+    drawChoiceCell(c, t, r, fRow->color ? fRow->color(t) : t.accent, on, hot);
+    lookText(c, x, fLabel, r.centerX(), r.centerY() + 3.8f - kChoiceLift, 10.5f, on || hot ? t.ink : t.lab, r.width() - 6, true, on);
   }
   bool pointer(const PointerEvent& e, SkPoint p) override {
     if (e.kind == PointerEvent::Down) { fDown = true; return true; }
