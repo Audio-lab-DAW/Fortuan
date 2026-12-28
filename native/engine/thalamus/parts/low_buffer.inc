@@ -15,9 +15,10 @@ struct LowBuffer {
 } gLowB;
 static bool lowCard(const DeviceInfo& d) { return d.bufferSettable && d.transport.rfind("Bluetooth", 0) != 0 && d.transport != "AirPlay"; }
 // how many frames of input stay in hand: a quantum and the larger of the two cards' chunks
+static bool inCard() { return gInUid != "computer" && gInUid != "link"; }   // the input is a sound card
 static void lowMargin(uint32_t outBuf) {
     const double k = E.input.rate > 0 && E.rate.load() > 0 ? E.rate.load() / E.input.rate : 1;
-    const uint32_t inBuf = E.inOn.load() && gInUid != "computer" ? (uint32_t)std::lround(deviceBuffer(E.input.dev) * k) : 0;
+    const uint32_t inBuf = E.inOn.load() && inCard() ? (uint32_t)std::lround(deviceBuffer(E.input.dev) * k) : 0;
     const int most = 128 + (int)std::max<uint32_t>({256, outBuf, inBuf});
     E.monMargin = gLowB.set ? std::min(most, 128 + (int)std::max(outBuf, inBuf) + gLowB.extra) : most;
 }
@@ -33,7 +34,7 @@ static void lowStreams(bool outToo) {
 #else
     (void)outToo;
 #endif
-    if (E.inOn.load() && gInUid != "computer" && !E.recRun.load()) { const uint32_t d = E.input.dev; if (!E.input.start(d, onInput, nullptr, e)) E.inOn = false; }
+    if (E.inOn.load() && inCard() && !E.recRun.load()) { const uint32_t d = E.input.dev; if (!E.input.start(d, onInput, nullptr, e)) E.inOn = false; }
 }
 static bool lowUsed(int64_t now) {
     if (E.monWant.load() || E.recArmed.load()) return true;
@@ -47,7 +48,7 @@ static void lowSet(uint32_t want) {
     if (want) {
         if (!B.set) { B.dev = E.dev; B.normal = deviceBuffer(E.dev); }
         out = lowPut(E.dev, want);
-        const uint32_t in = E.inOn.load() && gInUid != "computer" ? E.input.dev : 0;
+        const uint32_t in = E.inOn.load() && inCard() ? E.input.dev : 0;
         if (in && in != E.dev) { const DeviceInfo d = deviceInfo(in); if (lowCard(d) && (d.buffer > want || B.inDev == in)) { if (!B.inDev) { B.inDev = in; B.inNormal = d.buffer; } lowPut(in, want); } }
         B.set = want;
     } else {
@@ -86,7 +87,7 @@ static void lowTick(bool soon) {
     if (!soon && !E.monLive.load() && now - E.loudNs.load() < LowBuffer::QUIET) return;
     if (!may) { lowSet(0); return; }
     if (B.set && !(B.counting && drops - B.drops >= 3)) {
-        if (!E.inOn.load() || B.inDev || gInUid == "computer" || E.input.dev == E.dev || E.input.dev == B.inSeen) return;   // an input that came later gets its small buffer too
+        if (!E.inOn.load() || B.inDev || !inCard() || E.input.dev == E.dev || E.input.dev == B.inSeen) return;   // an input that came later gets its small buffer too
         B.inSeen = E.input.dev;
         const DeviceInfo d = deviceInfo(E.input.dev); if (!lowCard(d) || d.buffer <= B.set) return;
         B.inDev = E.input.dev; B.inNormal = d.buffer; lowPut(B.inDev, B.set); lowStreams(false); lowMargin(deviceBuffer(E.dev)); return;

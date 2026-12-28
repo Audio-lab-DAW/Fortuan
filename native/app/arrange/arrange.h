@@ -49,6 +49,7 @@
 #include "arrange/master_map.h"
 #include "song/song.h"
 
+namespace fn::video { class FilmRow; class FilmHead; }
 namespace fn::ui {
 
 struct HearOne;
@@ -120,6 +121,7 @@ class ArrOverview;
 class SongOverview;
 class ArrClock;
 class MidiLights;
+class LinkSign;
 class HintLine;
 class LiveSigns;
 class LivePlate;
@@ -227,11 +229,12 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void()> onSongDue;             // Live came to rest for the next song of the set list
   std::function<void(std::unique_ptr<song::Song>)> onPark;  // openSong hands over the song that was shown (else it is gone)
   // the song tabs of the top bar (core/song_tabs.cpp owns the songs)
-  struct TabInfo { std::string name; bool dirty = false; };
-  enum class TabAct { Pick, Close, Rename, Menu, Move };
+  struct TabInfo { std::string name; bool dirty = false; int cloud = 0; std::string cloudText = {}; };  // cloud: cloud::Sign, 0 = no sign
+  enum class TabAct { Pick, Close, Rename, Menu, Move, Cloud };
   void setTabs(const std::vector<TabInfo>& tabs, int shown);
   double tabSignTurned() const;  // seconds the cartouche in the open song's tab has run (tests)
   SkRect tabSignBox() const;     // where it stands, window points; empty = the tab is too narrow for it
+  SkRect tabCloudBox(int tab) const;  // the cloud in a song's tab, window points; empty = none
   std::string tabText() const;  // what the shown song's tab says
   std::function<void(int tab, TabAct act, SkPoint at, int to)> onTab;
   song::Song* song() const { return fSong.get(); }
@@ -515,6 +518,8 @@ class ArrangeScreen : public View, public ClipsHost {
   void midiSeen(int note);                                // a note came in from a keyboard or controller
   void midiLight(bool out);                               // any MIDI message came in (or went out): its light in the transport bar
   void midiThere(bool on);                                // a MIDI device is on: the lights have a place in the bar
+  void linkShow(bool on, int others, bool waits);         // Ableton Link: its sign in the bar, there while it is Enabled
+  LinkSign* linkSign() const { return fLinkSign; }
   MidiLights* midiLights() const { return fMidiLights; }
   std::function<void()> wakeApp;                          // any thread: AppCore looks again soon (Host::wakeFromThread)
   const std::vector<BarExtra*>& extras() const { return fExtras; }
@@ -924,6 +929,7 @@ class ArrangeScreen : public View, public ClipsHost {
   ViewState boxBack, boxView;  // before and after a zoom box
   ViewState viewState() const { return {false, fV.x0, fV.ppb, fV.y0, fV.scale, fV.laneH}; }
   void fitSongToggle(const ViewState* before = nullptr);      // the whole song in the view, and back
+  void showBeats(double a, double b);                         // these fill the width, the rows stay
   float trackScale() const { return fV.scale; }
   void setLaneHeight(float h);  // every automation lane (hands.cpp)
   void showInMixer(int track);  // the Mixer, scrolled to this track's channel (-1 = Master)
@@ -1235,6 +1241,12 @@ class ArrangeScreen : public View, public ClipsHost {
   ArrClock* clock() const { return fClock; }
   View* chordRow = nullptr;
   bool chordRowOn = false, chordRowOff = false;  // shown by hand, hidden by hand; neither = shown when the song has chords
+  // music and sound to picture (video/scorer.h fills them): the steps over it all, the film under the ruler and its head
+  View* filmBar = nullptr;
+  video::FilmRow* filmRow = nullptr;
+  video::FilmHead* filmHead = nullptr;
+  void showFilmRow(bool on);
+  std::function<void(double beat)> onHead;  // the playhead moved: every frame while it plays
   View *arcRow = nullptr, *arcHead = nullptr;  // the energy arc's lane under the ruler and its label (rest/song_views.cpp fills them)
   void showArcRow(bool on);
   void updateChordRow();
@@ -1917,6 +1929,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void placeMapTab(MapDock& d, bool seen);
   CpuMeter* fCpu = nullptr;
   MidiLights* fMidiLights = nullptr;
+  LinkSign* fLinkSign = nullptr;
   uint64_t fClockSent = 0;
   SettingsMark* fMark = nullptr;
   LoudButton* fLoudBtn = nullptr;
@@ -2353,6 +2366,7 @@ class ArrHeaders : public View {
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void knobSpots(std::vector<KnobSpot>& out) const override;
+  void actionSpots(std::vector<ActionSpot>& out) const override;
   void metersChanged();
   // the highest level of every track since Play, and the red mark of those that went over 0 dB
   void peaksIn();          // from the screen's levels

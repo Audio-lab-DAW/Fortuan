@@ -8,6 +8,7 @@
 #include <memory>
 #include <string_view>
 
+#include "files/alac.h"
 #include "neaacdec.h"
 
 namespace fn::files {
@@ -50,8 +51,7 @@ struct Track {
   double skip = 0, len = -1;         // seconds of the encoder's silence at the start, of real sound (-1 = not said)
 };
 
-std::string decoderConfig(View es) {  // esds: descriptors inside each other, 3 > 4 > 5
-  size_t at = 4;
+std::string decoderConfig(View es, size_t at = 4) {  // esds: descriptors inside each other, 3 > 4 > 5
   while (at + 2 <= es.size()) {
     const int tag = (uint8_t)es[at++];
     size_t n = 0;
@@ -87,6 +87,11 @@ bool readTrack(View file, View trak, double movieScale, Track& t) {
     View es = box(entry.substr(head), {"esds"});
     if (es.empty()) es = box(entry.substr(head), {"wave", "esds"});
     t.config = decoderConfig(es);
+    if (t.codec == "alac") {
+      View a = box(entry.substr(head), {"alac"});
+      if (a.empty()) a = box(entry.substr(head), {"wave", "alac"});
+      t.config = std::string(a.substr(std::min<size_t>(4, a.size())));
+    }
   }
   // where each packet is
   const View stsz = box(stbl, {"stsz"}), stsc = box(stbl, {"stsc"});
@@ -142,37 +147,11 @@ bool itunesGap(View moov, double& skip, double& len) {
 }
 
 struct Closer { void operator()(void* h) const { NeAACDecClose(h); } };
-}  // namespace
 
-bool isM4a(const std::string& b) {
-  if (b.size() >= 12 && b.compare(4, 4, "ftyp") == 0) return true;
-  return b.size() >= 8 && (uint8_t)b[0] == 0xFF && ((uint8_t)b[1] & 0xF6) == 0xF0;  // an ADTS frame
-}
-
-bool readM4a(const std::string& b, int64_t maxFrames, std::vector<float>& left, std::vector<float>& right, double& sr, int64_t& total, std::string& err) {
-  left.clear();
-  right.clear();
-  const View file(b);
-  const bool mp4 = b.size() >= 12 && b.compare(4, 4, "ftyp") == 0;
-  err = "the M4A file could not be read";
-  Track t;
-  double gapSkip = 0, gapLen = 0;
-  bool gap = false;
-  if (mp4) {
-    const View moov = box(file, {"moov"}), mvhd = box(moov, {"mvhd"});
-    const double movie = (double)be(mvhd, be(mvhd, 0, 1) == 1 ? 20 : 12, 4);
-    bool found = false;
-    boxes(moov, [&](View type, View c) {
-      if (type == "trak") { Track q; if (readTrack(file, c, movie, q)) { t = std::move(q); found = true; } }
-      return !found;
-    });
-    if (!found) { err = "there is no sound in this M4A file that can be read"; return false; }
-    if (t.codec == "alac") { err = "M4A files with Apple Lossless sound cannot be read yet. Save it as WAV, AIFF or FLAC first"; return false; }
-    if (t.codec == "drms") { err = "this M4A file is copy-protected"; return false; }
-    if (t.codec != "mp4a" || t.config.empty()) return false;
-    gap = itunesGap(moov, gapSkip, gapLen);
-  }
-
+// `bare` = AAC without a container, else empty: the track's packets are read
+bool aac(const Track& t, View bare, bool gap, double gapSkip, double gapLen, int64_t maxFrames, std::vector<float>& left, std::vector<float>& right,
+         double& sr, int64_t& total, std::string& err) {
+  const bool mp4 = bare.empty();
   std::unique_ptr<void, Closer> dec(NeAACDecOpen());
   if (!dec) return false;
   NeAACDecConfigurationPtr cfg = NeAACDecGetCurrentConfiguration(dec.get());
@@ -185,7 +164,7 @@ bool readM4a(const std::string& b, int64_t maxFrames, std::vector<float>& left, 
   if (mp4) {
     if (NeAACDecInit2(dec.get(), (unsigned char*)t.config.data(), (unsigned long)t.config.size(), &rate, &ch) < 0) return false;
   } else {
-    const long used = NeAACDecInit(dec.get(), (unsigned char*)b.data(), (unsigned long)std::min<size_t>(b.size(), 1 << 20), &rate, &ch);
+    const long used = NeAACDecInit(dec.get(), (unsigned char*)bare.data(), (unsigned long)std::min<size_t>(bare.size(), 1 << 20), &rate, &ch);
     if (used < 0) return false;
     at = (size_t)used;
   }
@@ -198,7 +177,7 @@ bool readM4a(const std::string& b, int64_t maxFrames, std::vector<float>& left, 
   int bad = 0;
   const size_t packets = mp4 ? t.packets.size() : SIZE_MAX;
   while (packet < packets && (int64_t)left.size() < maxFrames && (want < 0 || (int64_t)left.size() < want)) {
-    View p = mp4 ? t.packets[packet] : file.substr(std::min(at, b.size()), 1 << 16);
+    View p = mp4 ? t.packets[packet] : bare.substr(std::min(at, bare.size()), 1 << 16);
     if (p.empty()) break;
     NeAACDecFrameInfo in{};
     const float* s = (const float*)NeAACDecDecode(dec.get(), &in, (unsigned char*)p.data(), (unsigned long)p.size());
@@ -245,6 +224,118 @@ bool readM4a(const std::string& b, int64_t maxFrames, std::vector<float>& left, 
   if ((int64_t)left.size() < maxFrames) total = (int64_t)left.size();  // all of it was read
   err.clear();
   return true;
+}
+}  // namespace
+
+bool isM4a(const std::string& b) {
+  if (b.size() >= 12 && b.compare(4, 4, "ftyp") == 0) return true;
+  return b.size() >= 8 && (uint8_t)b[0] == 0xFF && ((uint8_t)b[1] & 0xF6) == 0xF0;  // an ADTS frame
+}
+
+bool readM4a(const std::string& b, int64_t maxFrames, std::vector<float>& left, std::vector<float>& right, double& sr, int64_t& total, std::string& err) {
+  left.clear();
+  right.clear();
+  const View file(b);
+  const bool mp4 = b.size() >= 12 && b.compare(4, 4, "ftyp") == 0;
+  err = "the M4A file could not be read";
+  Track t;
+  double gapSkip = 0, gapLen = 0;
+  bool gap = false;
+  if (mp4) {
+    const View moov = box(file, {"moov"}), mvhd = box(moov, {"mvhd"});
+    const double movie = (double)be(mvhd, be(mvhd, 0, 1) == 1 ? 20 : 12, 4);
+    bool found = false;
+    boxes(moov, [&](View type, View c) {
+      if (type == "trak") { Track q; if (readTrack(file, c, movie, q)) { t = std::move(q); found = true; } }
+      return !found;
+    });
+    if (!found) { err = "there is no sound in this M4A file that can be read"; return false; }
+    if (t.codec == "drms") { err = "this M4A file is copy-protected"; return false; }
+    if ((t.codec != "mp4a" && t.codec != "alac") || t.config.empty()) return false;
+    gap = itunesGap(moov, gapSkip, gapLen);
+  }
+
+  if (t.codec == "alac") return decodeAlac(t.config, t.packets, gap ? gapSkip : t.skip * t.scale, gap ? gapLen : t.len > 0 ? t.len * t.scale : -1, maxFrames, left, right, sr, total, err);
+  return aac(t, mp4 ? View() : file, gap, gapSkip, gapLen, maxFrames, left, right, sr, total, err);
+}
+
+bool isCaf(const std::string& b) { return b.size() >= 8 && b.compare(0, 4, "caff") == 0; }
+
+bool readCaf(const std::string& bytes, int64_t maxFrames, std::vector<float>& left, std::vector<float>& right, double& sr, int64_t& total, std::string& err) {
+  left.clear();
+  right.clear();
+  err = "the CAF file could not be read";
+  if (!isCaf(bytes)) return false;
+  const View b(bytes);
+  View desc, kuki, pakt, data;
+  for (size_t at = 8; at + 12 <= b.size();) {
+    const View id = b.substr(at, 4);
+    const uint64_t n = std::min<uint64_t>(be(b, at + 4, 8), b.size() - at - 12);  // -1 = up to the end
+    const View c = b.substr(at + 12, (size_t)n);
+    if (id == "desc") desc = c;
+    else if (id == "kuki") kuki = c;
+    else if (id == "pakt") pakt = c;
+    else if (id == "data") data = c.substr(std::min<size_t>(4, c.size()));  // after its edit count
+    at += 12 + (size_t)n;
+  }
+  if (desc.size() < 32 || data.empty()) return false;
+  const uint64_t rate = be(desc, 0, 8);
+  std::memcpy(&sr, &rate, 8);
+  if (!(sr >= 1000 && sr <= 1e6)) return false;
+  const View codec = desc.substr(8, 4);
+  const uint32_t flags = (uint32_t)be(desc, 12, 4), packetBytes = (uint32_t)be(desc, 16, 4), packetFrames = (uint32_t)be(desc, 20, 4);
+  const uint32_t ch = (uint32_t)be(desc, 24, 4), bits = (uint32_t)be(desc, 28, 4);
+  if (codec == "lpcm") {
+    const bool flt = flags & 1, little = flags & 2;
+    if (!ch || ch > 64 || !packetBytes || packetBytes % ch) return false;
+    const size_t w = packetBytes / ch;
+    if (flt ? (w != 4 && w != 8) : (w < 1 || w > 4 || bits != w * 8)) { err = "this CAF sample format is not supported"; return false; }
+    total = (int64_t)(data.size() / packetBytes);
+    const size_t n = (size_t)std::min(total, maxFrames);
+    left.resize(n);
+    if (ch > 1) right.resize(n);
+    for (size_t i = 0; i < n; ++i)
+      for (uint32_t c = 0; c < std::min(ch, 2u); ++c) {
+        const char* p = data.data() + i * packetBytes + c * w;
+        uint64_t u = 0;
+        for (size_t k = 0; k < w; ++k) u = u << 8 | (uint8_t)p[little ? w - 1 - k : k];
+        double v;
+        if (!flt) v = (double)(int32_t)((uint32_t)u << (32 - 8 * w)) / 2147483648.0;
+        else if (w == 8) std::memcpy(&v, &u, 8);
+        else { const uint32_t u4 = (uint32_t)u; float f; std::memcpy(&f, &u4, 4); v = f; }
+        (c ? right : left)[i] = std::isfinite(v) ? (float)v : 0.f;
+      }
+    if (n) err.clear();
+    return n > 0;
+  }
+  if (codec != "alac" && codec != "aac ") { err = "CAF files with " + std::string(codec) + " sound cannot be read"; return false; }
+  // the packet table: how many, how much of it is sound, then each packet's size
+  Track t;
+  t.scale = sr;
+  const uint64_t count = be(pakt, 0, 8), valid = be(pakt, 8, 8);
+  const uint32_t before = (uint32_t)be(pakt, 16, 4);
+  size_t at = 24, from = 0;
+  auto number = [&] {
+    uint64_t v = 0;
+    while (at < pakt.size()) { const uint8_t c = (uint8_t)pakt[at++]; v = v << 7 | (c & 0x7f); if (!(c & 0x80)) break; }
+    return v;
+  };
+  for (uint64_t i = 0; i < count && at < pakt.size(); ++i) {
+    const uint64_t n = packetBytes ? packetBytes : number();
+    if (!packetFrames) number();
+    if (!n || n > data.size() - from) break;
+    t.packets.push_back(data.substr(from, (size_t)n));
+    from += (size_t)n;
+  }
+  if (t.packets.empty()) return false;
+  const double skip = before < 1u << 20 ? before : 0, len = valid > 0 && valid < 1ull << 40 ? (double)valid : -1;
+  if (codec == "alac") {
+    if (kuki.size() >= 36 && kuki.substr(4, 4) == "frma") kuki = kuki.substr(24);  // older ones: two boxes around it
+    return decodeAlac(std::string(kuki), t.packets, skip, len, maxFrames, left, right, sr, total, err);
+  }
+  t.config = decoderConfig(kuki, 0);
+  if (t.config.empty()) { const View es = box(kuki, {"esds"}); t.config = decoderConfig(es); }
+  return !t.config.empty() && aac(t, View(), len > 0, skip, len, maxFrames, left, right, sr, total, err);
 }
 
 }  // namespace fn::files

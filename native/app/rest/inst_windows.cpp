@@ -45,7 +45,7 @@ std::string trimmed(const std::string& s) {
 }
 
 // ================================================================================================= the Sampler's zones
-struct Zone { std::string name, file, builtIn; int lo = 0, hi = 127, root = 60, vlo = 1, vhi = 127; };
+struct Zone { std::string name, file, builtIn; int lo = 0, hi = 127, root = 60, vlo = 1, vhi = 127; Value rest; };  // rest: all the song keeps of it
 std::vector<Zone> zonesOf(const Value& inst) {
   std::vector<Zone> o;
   const Value Z = inst.get("npz");
@@ -53,7 +53,7 @@ std::vector<Zone> zonesOf(const Value& inst) {
   for (size_t i = 0; i < Z.size(); ++i) {
     const Value z = Z.at(i);
     o.push_back({std::string(z.get("name").str()), std::string(z.get("f").str()), std::string(z.get("b").str()), n(z.get("lo"), 0), n(z.get("hi"), 127),
-                 n(z.get("root"), 60), std::max(1, n(z.get("vlo"), 1)), n(z.get("vhi"), 127)});
+                 n(z.get("root"), 60), std::max(1, n(z.get("vlo"), 1)), n(z.get("vhi"), 127), z});
     if (o.back().name.empty()) o.back().name = "Zone " + std::to_string(i + 1);
   }
   return o;
@@ -61,16 +61,17 @@ std::vector<Zone> zonesOf(const Value& inst) {
 Value zonesValue(const std::vector<Zone>& zs) {
   std::vector<Value> o;
   for (auto& z : zs) {
-    fm::ObjBuilder b;
-    if (!z.file.empty()) b.set(fm::key("f"), Value::str(z.file));
-    if (!z.builtIn.empty()) b.set(fm::key("b"), Value::str(z.builtIn));
-    b.set(fm::key("lo"), Value::num(z.lo));
-    b.set(fm::key("hi"), Value::num(z.hi));
-    b.set(fm::key("root"), Value::num(z.root));
-    b.set(fm::key("vlo"), Value::num(z.vlo));
-    b.set(fm::key("vhi"), Value::num(z.vhi));
-    b.set(fm::key("name"), Value::str(z.name));
-    o.push_back(b.build());
+    Value b = z.rest.isObj() ? z.rest : fm::ObjBuilder().build();  // a sampled instrument's zones say more than this window shows
+    auto put = [&b](const char* k, Value v) { b = fm::objWith(b, fm::key(k), std::move(v)); };
+    if (!z.file.empty()) put("f", Value::str(z.file));
+    if (!z.builtIn.empty()) put("b", Value::str(z.builtIn));
+    put("lo", Value::num(z.lo));
+    put("hi", Value::num(z.hi));
+    put("root", Value::num(z.root));
+    put("vlo", Value::num(z.vlo));
+    put("vhi", Value::num(z.vhi));
+    put("name", Value::str(z.name));
+    o.push_back(b);
   }
   return fm::makeArr(std::move(o));
 }

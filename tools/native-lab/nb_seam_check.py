@@ -3,7 +3,8 @@
     python3 tools/native-lab/nb_seam_check.py build/alengine build/albus [outdir]
 
 Any machine; the engine on its null device, its output recorded. A low tone plays while a device moves to another place, a clip is
-moved, cut, taken away or put back under the playhead, a track or a group comes and goes, or the instrument is exchanged. Whatever
+moved, cut, taken away or put back under the playhead, a track or a group comes and goes, or the instrument is exchanged. The same with
+the song stopped and a key held. Whatever
 stands above 3 kHz then is the click. Before, each of these was a step as high as the sound stood.
 """
 import os, sys, tempfile, time
@@ -48,5 +49,35 @@ def run(k):
     return {"above 3 kHz": worst, "loudest": round(peak, 2)}
 with ThreadPoolExecutor(3) as ex: R = list(ex.map(run, CASES))
 for k, r in zip(CASES, R): check(isinstance(r, dict) and max(r["above 3 kHz"]) < .006 and r["loudest"] > .05, "no click: " + k, r)
+# the same at many moments, wherever in the wave the edit lands, and every third one straight after the one before it (28 Dec 2026)
+def often(k, again=3):
+    steps = CASES[k]; n = "o%d" % list(CASES).index(k); worst = []
+    for two in (False, True):
+        seq = [put("%s%d_%d" % (n, two, i), *(steps[0] if i == 0 else steps[1 + (i - 1) % (len(steps) - 1)]), secs=30) for i in range(33)]
+        E = engine(n + str(int(two))); E.cmd(cmd="edit", path=seq[0]); E.cmd(cmd="twobuf", on=two, aheadMs=40); E.cmd(cmd="play", beat=0, inMs=50); time.sleep(.8)
+        for i, q in enumerate(seq[1:]):
+            r = E.cmd(cmd="edit", path=q); time.sleep(.004 if i % 3 == 0 else .13 + .0017 * (i * 7 % 11))
+            if not r.get("ok"): return "edit: " + str(r)
+        tb = E.cmd(cmd="status").get("twoBuf", {}); E.cmd(cmd="stop"); time.sleep(.1); done(E)
+        x = wav_read(E.rec)[:, 0]; on = np.nonzero(np.abs(x) > 1e-3)[0]; y = np.convolve(x, HP, "same")[on[0] + 9600:on[-1] - 4800]; worst.append(round(float(np.abs(y).max()), 5))
+        if tb.get("late", 0) + tb.get("rearmGaps", 0) and again: return often(k, again - 1)   # the machine was too busy for a block: that gap is not what is asked here
+    return {"above 3 kHz": worst}
+OFTEN = [k for k in CASES if "clip taken" in k or "send" in k or "track" in k or "group" in k]
+with ThreadPoolExecutor(3) as ex: R = list(ex.map(often, OFTEN))
+for k, r in zip(OFTEN, R): check(isinstance(r, dict) and max(r["above 3 kHz"]) < .004, "no click at any of 32 moments: " + k, r)
+LOW = {"type": "filter", "p": {"freq": 900, "q": .7}}
+def stopped(k):   # the song stands still, a held key sounds
+    E = engine("held%d" % k); K = dict(keys("pad"), clips=[], vol=.2)
+    way = [dict(K, fx=[dict(x, id=x["type"]) for x in f]) for f in ((UP, LOW), (LOW,), (), (UP, LOW))] if k == 0 else [K, K, K]
+    master = [(), (UP,), ()]
+    E.cmd(cmd="edit", path=put("h%d_0" % k, [way[0]], None, secs=20)); E.cmd(cmd="live", n="k", t="on", p=57, v=.8, req=1); time.sleep(.8)
+    for i, w in enumerate(way[1:], 1):
+        r = E.cmd(cmd="edit", path=put("h%d_%d" % (k, i), [w], None, secs=20, **({"master": master[i]} if k else {}))); time.sleep(.413)
+        if not r.get("ok"): return "edit: " + str(r)
+    E.cmd(cmd="live", n="k", t="off", p=57, req=2); time.sleep(.3); done(E)
+    x = wav_read(E.rec)[:, 0]; on = np.nonzero(np.abs(x) > 1e-3)[0]; y = np.convolve(x, HP, "same")[on[0] + 9600:on[-1] - 9600]
+    return {"above 3 kHz": round(float(np.abs(y).max()), 5), "loudest": round(float(np.abs(x).max()), 2)}
+with ThreadPoolExecutor(3) as ex: R = list(ex.map(stopped, (0, 1)))
+for k, r in zip(("devices taken away and put back", "a device on the Master comes and goes"), R): check(isinstance(r, dict) and r["above 3 kHz"] < .006 and r["loudest"] > .05, "no click while the song is stopped and a key is held: " + k, r)
 print("%d of %d checks passed" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)

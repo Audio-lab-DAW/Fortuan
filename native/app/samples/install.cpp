@@ -88,7 +88,7 @@ bool ArrangeSampleHost::insert(const Sample& s, std::string* why) {
   const size_t steps = S->history().undoSteps().size();
   const std::string id = S->addAudioClip(fArr->selTrack, buf, fArr->cursor(), s.name, &t);
   if (id.empty()) { if (why) *why = "Clip could not be added"; return false; }
-  if (fArr->autoWarp) timing::warpNewClip(*S, id, p.L.data(), p.ch > 1 ? p.R.data() : nullptr, p.L.size(), p.sr, s.name, steps);
+  timing::settleNewClip(*S, id, fArr->autoWarp, p.loop.get(), p.L.data(), p.ch > 1 ? p.R.data() : nullptr, p.L.size(), p.sr, s.name, steps);
   fArr->selTrack = t;
   fArr->edited(true);
   if (why) *why = s.name + " added to " + (t >= 0 && t < (int)S->tracks.size() ? S->tracks[t].name : std::string("a new track"));

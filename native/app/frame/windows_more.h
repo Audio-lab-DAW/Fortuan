@@ -34,12 +34,4 @@ ui::View* openCpuBox(ui::Window& w, PerfRecorder& r, double displayHz, std::func
                      std::function<std::vector<std::string>()> engineLines,
                      std::function<std::string()> latency, std::function<void()> openReport);
 
-// ---- what is new
-struct NoteLine {
-  std::string version, text;  // "1.787", "Chord Match: ..."
-};
-std::vector<NoteLine> parseUpdateNotes(const std::string& text);  // newest version first
-std::string embeddedUpdateNotes();                                 // desktop/update-notes.txt as compiled in
-ui::View* openWhatsNew(ui::Window& w, const std::vector<NoteLine>& notes, const std::string& appVersion);
-
 }  // namespace fn::frame

@@ -7,6 +7,7 @@
 #include <filesystem>
 
 #include "core/app_core.h"
+#include "picker/picker.h"
 #include "arrange/live_icons.h"
 #include "devices/gauge.h"
 #include "json.h"
@@ -69,6 +70,7 @@ std::string AppCore::versionsKey(song::Song& s) { return s.path.empty() ? "unsav
 
 // another song is on screen; `back` = a tab that was open already
 void AppCore::songOpened(bool back) {
+  if (fPicker) fPicker->cancel();  // its tracks are another song's
   song::Song* s = fArr->song();
   fSnapT = fVersionDue = -1;
   fSeenSeq = fSaveSeq = ~0ull;

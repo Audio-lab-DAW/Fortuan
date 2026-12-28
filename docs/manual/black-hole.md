@@ -71,7 +71,6 @@ Tip: start with only Mass and Horizon. Add one section at a time.
 - Radiation: brings back a quiet version of what was swallowed (off at -90).
 - Temperature: small mass is hotter, so a thinner, brighter ghost.
 - Delay: the ghost comes back later (up to 2 s, can follow the tempo).
-- To output 2: sends the ghost to a second output, so it can go to its own track.
 
 **Orbit** (the loop)
 - Capture: how much of the falling sound is caught in a loop.

@@ -25,6 +25,9 @@ struct AudioAsk {
   std::string mode;
   std::vector<FWarp> warp;
   uint32_t color = 0;
+  double pitch = 0;    // semitones, at the same speed
+  std::string scene;   // the launcher's scene it goes into, "" = the arrangement
+  bool once = false;   // there: it plays once
 };
 
 struct Built {
@@ -42,6 +45,7 @@ std::unique_ptr<song::Song> makeSong(Built& b, const std::string& name, std::str
 
 bool isForeign(const std::string& path);          // a file of another app this build can read
 std::string foreignApp(const std::string& path);  // "Ableton Live", "" = none
+std::string foreignKind(const std::string& path); // "Ableton Live Set": what such a file is called
 bool readForeign(const std::string& path, Project& out, std::string& err, bool deep = true);
 std::unique_ptr<song::Song> openForeign(const std::string& path, Report& rep, std::string& err);
 // the same song as a .421 in the temp folder, made once for each state of the file; "" + err = it could not

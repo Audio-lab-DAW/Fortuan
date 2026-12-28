@@ -42,6 +42,13 @@ void hear(P* p, const clap_event_transport_t* t) {
 void event(P* p, const clap_event_header_t* h) {
     if (h->space_id != CLAP_CORE_EVENT_SPACE_ID) return;
     if (h->type == CLAP_EVENT_PARAM_VALUE) { auto* v = (const clap_event_param_value_t*)h; (v->param_id == 7 ? p->level : p->steps) = v->value; }
+    if (const char* f = std::getenv("FORTUAN_TEST_FINGERS"))   // what the host says about notes, a line each (mpe_plug_check.py)
+        if (FILE* o = std::fopen(f, "a")) {
+            auto* n = (const clap_event_note_t*)h; auto* e = (const clap_event_note_expression_t*)h;
+            if (h->type == CLAP_EVENT_NOTE_ON || h->type == CLAP_EVENT_NOTE_OFF) std::fprintf(o, "%s ch %d p %d id %d v %.2f\n", h->type == CLAP_EVENT_NOTE_ON ? "on" : "off", n->channel, n->key, (int)n->note_id, n->velocity);
+            if (h->type == CLAP_EVENT_NOTE_EXPRESSION) std::fprintf(o, "expr type %d id %d v %.5f\n", (int)e->expression_id, (int)e->note_id, e->value);
+            std::fclose(o);
+        }
     if (h->type == CLAP_EVENT_NOTE_ON) p->key = ((const clap_event_note_t*)h)->key;
     if (h->type == CLAP_EVENT_NOTE_OFF && ((const clap_event_note_t*)h)->key == p->key) p->key = -1;
 }

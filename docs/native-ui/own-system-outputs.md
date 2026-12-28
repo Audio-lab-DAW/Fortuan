@@ -24,12 +24,15 @@ Equalizer and Room Correction one button each. Round three (DI, DW, DO, SW, HE) 
   it for about a second, without overtones. Then one button cuts it with a notch filter (-12 dB, Q 14), at most 8 an output.
 - What an output plays is read from a ring in memory (`programs/out-ring.h`), which exists only while the window is open.
 
+- The web browser's sound is a source: its strip stands left of the outputs, behind a line, only while the browser runs. It is the same volume
+  as the slider in the top bar (`os/web.*`), it can't be chosen, and it has no equalizer of its own: it goes through those of the outputs.
+
 ## Files
 - `outputs.json` in the settings folder: places, points, notches. `data/eq/<card>`: what the equalizer reads. `fortuan.monitor` in the
   runtime folder: dim and mono.
 
 ## Not yet
-- Bluetooth headphones and the web browser's sound have no strip. A card has one strip, also when it has several pairs.
+- Bluetooth headphones have no strip. A card has one strip, also when it has several pairs.
 - Not heard on a real MacBook: the split at 2.5 kHz, its headphone jack.
 
 Checks: `os_test --only outputs`, `tools/own-system/test/eq_test.py`; in the virtual machine `start_test.py` looks at `sound list`.

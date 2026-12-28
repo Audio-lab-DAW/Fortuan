@@ -360,6 +360,10 @@ public:
     RunState runState() const override { RunState r; r.active = r.processing = active_; r.blocks = blocks_; r.lastProcessNs = lastNs_; r.why = why_; return r; }
 
 private:
+    int perNote() const override {
+        UInt32 on = 0, n = sizeof on;
+        return midi() && AudioUnitGetProperty(unit, kAudioUnitProperty_SupportsMPE, kAudioUnitScope_Global, 0, &on, &n) == noErr && on ? 1 : 0;
+    }
     bool midi() const { return pinfo.isInstrument || pinfo.path.compare(3, 8, "61756d66") == 0; }   // 'aumf', an effect that takes notes
     const AuParam* find(uint32_t id) const { const auto i = byId_.find(id); return i == byId_.end() ? nullptr : &params_[i->second]; }
     void touch(uint32_t id) { std::lock_guard<std::mutex> g(touchM_); if (touched_.size() < 100000) touched_.insert(id); }

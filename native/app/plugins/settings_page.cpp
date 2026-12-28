@@ -169,6 +169,12 @@ class Page : public View {
     for (auto& f : formatsHere())
       tiles->add<FormatTile>(fP, f, (int)std::count_if(L.plugins.begin(), L.plugins.end(), [&](const Found& p) { return formatOf(p.path) == f; }));
 
+    if (fH && fH->take) {
+      auto* b = top->add<Button>("Take to Fortuan OS…", [this] { if (fH->take) fH->take(); });
+      b->tip = "Which of them have a Linux version, and what comes along";
+      b->alignSelf(0);
+    }
+
     addPicturesCard(fFound);
     if (fP.flag("plugins.presets")) addPresetsCard(fFound);
     if (!L.bad.empty()) failed(L);

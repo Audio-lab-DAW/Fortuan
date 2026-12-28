@@ -32,6 +32,29 @@ function(al_link_thalamus tgt lib)
   target_link_libraries(${tgt} PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,${lib}>")
 endfunction()
 
+# Ableton Link (tempo and beat with other programs on the network; GPL-2.0-or-later) with its copy of Asio (BSL-1.0), both header only.
+# Compiled only in engine/thalamus/link.cpp. -DABLETON_LINK_ROOT=/path/to/link uses a clone that is already there (with its submodule).
+if(NOT ABLETON_LINK_ROOT)
+  include(FetchContent)
+  FetchContent_Declare(ableton_link GIT_REPOSITORY https://github.com/Ableton/link.git
+    GIT_TAG 5ba907ae027a8c2ec8824463e37296dcefc5e9be   # Link-4.1.1
+    GIT_SUBMODULES modules/asio-standalone SOURCE_SUBDIR none)
+  FetchContent_MakeAvailable(ableton_link)
+  set(ABLETON_LINK_ROOT "${ableton_link_SOURCE_DIR}")
+endif()
+function(al_add_link tgt)
+  target_sources(${tgt} PRIVATE engine/thalamus/link.cpp)
+  set_source_files_properties(engine/thalamus/link.cpp TARGET_DIRECTORY ${tgt} PROPERTIES
+    INCLUDE_DIRECTORIES "${ABLETON_LINK_ROOT}/include;${ABLETON_LINK_ROOT}/modules/asio-standalone/include"
+    COMPILE_DEFINITIONS "ASIO_STANDALONE=1;ASIO_NO_TYPEID=1;ASIO_VERSION_NAMESPACE=fortuan_link_asio;$<IF:$<BOOL:${WIN32}>,LINK_PLATFORM_WINDOWS=1;INCL_EXTRA_HTON_FUNCTIONS=1;_WIN32_WINNT=0x0A00;WIN32_LEAN_AND_MEAN=1;NOMINMAX=1,LINK_PLATFORM_UNIX=1;$<IF:$<BOOL:${APPLE}>,LINK_PLATFORM_MACOSX=1,LINK_PLATFORM_LINUX=1>>"
+    COMPILE_OPTIONS "-w")
+  if(WIN32)
+    target_link_libraries(${tgt} PUBLIC ws2_32 mswsock iphlpapi winmm)
+  elseif(NOT APPLE)
+    target_link_libraries(${tgt} PUBLIC atomic)
+  endif()
+endfunction()
+
 # ---- test A: no SDK needed -------------------------------------------------------------------------
 if(NOT WIN32)   # task NB W1: Core Audio and the engine's socket; Windows gets them in W1b (pipe, CreateProcess) and W2 (WASAPI)
 add_executable(alnative alnative/main.cpp common/coreaudio.cpp)
@@ -55,6 +78,7 @@ target_include_directories(thalamus PUBLIC engine/thalamus)
 # task NB, the bridge: the engine plays the project with the core's devices and the instruments
 target_compile_options(thalamus PRIVATE -ffp-contract=off)
 target_link_libraries(thalamus PUBLIC al_jsmath al_fdlibm al_rustfft al_instruments)
+al_add_link(thalamus)
 if(APPLE)
   target_link_libraries(thalamus PUBLIC "-framework CoreAudio" "-framework CoreFoundation" objc)   # objc: the computer-audio tap (task NGP8)
 else()
@@ -68,6 +92,7 @@ if(AL_WITH_ALSA)
   target_compile_definitions(thalamus_alsa PUBLIC AL_ALSA)
   target_compile_options(thalamus_alsa PRIVATE -ffp-contract=off)
   target_link_libraries(thalamus_alsa PUBLIC al_jsmath al_fdlibm al_rustfft al_instruments pthread dl ALSA::ALSA)
+  al_add_link(thalamus_alsa)
 endif()
 add_executable(alengine engine/alengine_main.cpp)
 target_compile_options(alengine PRIVATE -ffp-contract=off)
@@ -85,6 +110,26 @@ if(APPLE)
 else()
   target_link_libraries(alrestcheck PRIVATE pthread)
 endif()
+add_executable(allinknet tests/link_net.cpp)   # two Links on this computer, over the network code
+add_executable(allinkaudio tests/link_audio.cpp)   # two Links on this computer, over the network code
+target_include_directories(allinknet PRIVATE ${ABLETON_LINK_ROOT}/include ${ABLETON_LINK_ROOT}/modules/asio-standalone/include)
+target_include_directories(allinkaudio PRIVATE ${ABLETON_LINK_ROOT}/include ${ABLETON_LINK_ROOT}/modules/asio-standalone/include)
+target_compile_definitions(allinknet PRIVATE ASIO_STANDALONE=1 ASIO_NO_TYPEID=1 ASIO_VERSION_NAMESPACE=fortuan_link_asio LINK_PLATFORM_UNIX=1 $<IF:$<BOOL:${APPLE}>,LINK_PLATFORM_MACOSX=1,LINK_PLATFORM_LINUX=1>)
+target_compile_definitions(allinkaudio PRIVATE ASIO_STANDALONE=1 ASIO_NO_TYPEID=1 ASIO_VERSION_NAMESPACE=fortuan_link_asio LINK_PLATFORM_UNIX=1 $<IF:$<BOOL:${APPLE}>,LINK_PLATFORM_MACOSX=1,LINK_PLATFORM_LINUX=1>)
+target_compile_options(allinknet PRIVATE -w)
+target_compile_options(allinkaudio PRIVATE -w)
+al_link_thalamus(allinknet thalamus)
+al_link_thalamus(allinkaudio thalamus)
+# Ableton Link: the song against a made-up session (the same way; no network)
+add_executable(allinkcheck tests/link_check.cpp engine/thalamus/render_fx.cpp common/coreaudio.cpp common/nulldevice.cpp engine/core/devices.cpp)
+target_include_directories(allinkcheck PRIVATE engine/thalamus)
+target_compile_options(allinkcheck PRIVATE -ffp-contract=off)
+target_link_libraries(allinkcheck PRIVATE al_jsmath al_fdlibm al_rustfft al_instruments)
+if(APPLE)
+  target_link_libraries(allinkcheck PRIVATE "-framework CoreAudio" "-framework CoreFoundation" objc)
+else()
+  target_link_libraries(allinkcheck PRIVATE pthread)
+endif()
 # the ring under two real threads (task NB-R1); CI builds it with -fsanitize=thread as well
 add_executable(alringstress tests/ring_stress.cpp)
 if(NOT APPLE)
@@ -99,9 +144,11 @@ add_library(thalamus STATIC engine/thalamus/engine.cpp engine/thalamus/render_fx
 target_include_directories(thalamus PUBLIC engine/thalamus)
 target_compile_definitions(thalamus PUBLIC AL_WASAPI)
 target_link_libraries(thalamus PUBLIC al_jsmath al_fdlibm al_rustfft al_instruments ole32 avrt)
+al_add_link(thalamus)
 add_library(thalamus_null STATIC engine/thalamus/engine.cpp engine/thalamus/render_fx.cpp engine/plat_win.cpp common/coreaudio.cpp common/nulldevice.cpp engine/core/devices.cpp)
 target_include_directories(thalamus_null PUBLIC engine/thalamus)
 target_link_libraries(thalamus_null PUBLIC al_jsmath al_fdlibm al_rustfft al_instruments)
+al_add_link(thalamus_null)
 add_executable(alengine engine/alengine_main.cpp)   # plat_win.cpp comes with the library
 al_link_thalamus(alengine thalamus)
 add_executable(alengine_null engine/alengine_main.cpp)
@@ -316,6 +363,9 @@ if(VST3_SDK_ROOT)   # task NB N3 W4: also on Windows (module_win32, the scanner 
   set(AL_HOST_SOURCES
     host/vst3_format.cpp
     host/clap_format.cpp   # CLAP headers: third_party/clap (MIT)
+    host/lv2_format.cpp    # LV2 headers: third_party/lv2 (ISC)
+    host/lv2_parts.cpp
+    host/lv2_world.cpp
     host/scan.cpp
     host/diag.cpp
     ${VST3_SDK_ROOT}/public.sdk/source/vst/hosting/plugprovider.cpp
@@ -327,13 +377,16 @@ if(VST3_SDK_ROOT)   # task NB N3 W4: also on Windows (module_win32, the scanner 
     set_source_files_properties(${VST3_SDK_ROOT}/public.sdk/source/vst/hosting/module_mac.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
     list(APPEND AL_HOST_SOURCES host/au_format.mm)   # Audio Units
     set_source_files_properties(host/au_format.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+    list(APPEND AL_HOST_SOURCES host/lv2_view_mac.mm)
+    set_source_files_properties(host/lv2_view_mac.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
   elseif(WIN32)   # task NB N3 W4
-    list(APPEND AL_HOST_SOURCES ${VST3_SDK_ROOT}/public.sdk/source/vst/hosting/module_win32.cpp host/proc_win.cpp)
+    list(APPEND AL_HOST_SOURCES host/lv2_view.cpp ${VST3_SDK_ROOT}/public.sdk/source/vst/hosting/module_win32.cpp host/proc_win.cpp)
   else()
-    list(APPEND AL_HOST_SOURCES ${VST3_SDK_ROOT}/public.sdk/source/vst/hosting/module_linux.cpp host/run_loop.cpp)
+    list(APPEND AL_HOST_SOURCES ${VST3_SDK_ROOT}/public.sdk/source/vst/hosting/module_linux.cpp host/run_loop.cpp host/lv2_view.cpp)
   endif()
   add_library(alhost STATIC ${AL_HOST_SOURCES})
   target_include_directories(alhost PUBLIC ${VST3_SDK_ROOT})
+  target_include_directories(alhost PRIVATE third_party/lv2)
   target_link_libraries(alhost PUBLIC sdk_hosting)
   if(APPLE)
     target_link_libraries(alhost PUBLIC "-framework CoreFoundation" "-framework Foundation" "-framework Cocoa" "-framework AudioToolbox" "-framework AVFoundation" "-framework CoreAudioKit")
@@ -348,6 +401,7 @@ if(VST3_SDK_ROOT)   # task NB N3 W4: also on Windows (module_win32, the scanner 
   if(AL_SDK_EXAMPLES)
     add_subdirectory(testapp/strictsynth)
     add_subdirectory(testapp/claptest)
+    add_subdirectory(testapp/lv2test)
   endif()
 
   if(NOT WIN32)   # task NB N3 W4: the command line host stays a Mac and Linux tool

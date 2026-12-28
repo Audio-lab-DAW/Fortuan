@@ -244,7 +244,7 @@ class AboutView : public View {
     const Feat feats[6] = {
         {&kTracks, "Record and arrange", "Sound and notes on one timeline"},
         {&kKeys, some(i.instruments, "instruments"), "Synths, basses, drums and keys"},
-        {&kDial, some(i.effects, "effects"), "Plus your VST3 and CLAP plug-ins"},
+        {&kDial, some(i.effects, "effects"), "Plus your VST3, CLAP and LV2 plug-ins"},
         {&kRoom, "Mix in 3D", "Every sound has its place in a room"},
         {&kPlay, "Live", "Play your song's parts by hand"},
         {&kStems, "Stem splitter", "Vocals and drums from any song"}};
