@@ -31,13 +31,15 @@ class ChoiceStrip : public ui::View {
 
  private:
   int at(SkPoint p) const;
+  int chosen() const;  // its place in the list
+  void openPics();     // the list with pictures
   float title() const;  // the room its name takes
   SkRect cell(int i) const;
   std::string fName, fValue;
   std::vector<std::pair<std::string, std::string>> fOpts;
   std::vector<float> fW;
   SkColor fColor;
-  bool fWaves = false, fBare = false, fTiles = false;
+  bool fWaves = false, fBare = false, fPics = false;
   int fHot = -1;
   float fAcc = 0;
 };

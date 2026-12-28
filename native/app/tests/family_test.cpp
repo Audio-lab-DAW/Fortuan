@@ -141,7 +141,9 @@ void pure() {
     check(p.get("tp").isBool() && p.get("tp").boolean() && p.get("lvl").boolean() && p.get("live").isBool() && !p.get("live").boolean() && p.get("alg").str() == "own" && p.get("ceil").num() == -1,
           "Limiter: true peak and its stages on, live off, in the song's own form");
     const dev::DeviceFamily* f = dev::familyOfType("limit", false);
-    check(f && f->name == "Limiter" && f->modes.size() == 3 && f == dev::familyOfType("clip", false) && f == dev::familyOfType("mlim", false), "Limiter: Master, Clip and Simple are one device");
+    check(f && f->name == "Simple Limiter" && f->modes.size() == 2 && f == dev::familyOfType("slim", false), "Simple Limiter: the clean one and the one of older songs are one device");
+    const dev::DeviceFamily* m = dev::familyOfType("mlim", false);
+    check(m && m != f && m->name == "Limiter" && m->modes.size() == 2 && m == dev::familyOfType("clip", false), "Limiter: Master and Clip are one device, beside the Simple Limiter");
   }
   const dev::Catalog& cat = dev::Catalog::get();
   int ways = 0;

@@ -66,6 +66,7 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
   const float w = .5f + .5f * (float)std::sin(t * 9), lin = quiet ? 0 : .3f + .5f * w, cut = quiet ? 0 : -3 - 9 * w;
   if (type == "comp") return {cut, lin};
   if (type == "limit") return {lin * 2, std::min(lin * 2, .98f), quiet ? 1 : 1 - .5f * w};
+  if (type == "slim") return {lin * 2, std::min(lin * 2, .89f), quiet ? 1 : 1 - .5f * w};
   if (type == "mlim") return {lin * 2, std::min(lin * 2, .89f), quiet ? 1 : .6f, cut / 4, cut / 6, cut / 5, 0, 1.2f, 2.1f};
   if (type == "gate") return {quiet ? -120 : -30 + 26 * w, quiet ? 0 : w, quiet || w < .5f ? 0.f : 1.f};
   if (type == "glue") return {cut / 3, lin, lin * .8f};
@@ -1111,6 +1112,7 @@ int main(int argc, char** argv) {
         DeviceHost dev;
         dev.remotesView = [](const std::string&) { return std::pair<bool, int>(false, 0); };
         dev.setRemotesView = [](const std::string&, bool, int) {};
+        dev.fair = dev.difference = [](const std::string&) {};
         auto* p = root->add<DevicePanel>(d, DeviceState::fresh(d, "d1"), &dev);
         win.setRoot(std::move(root));
         for (int i = 1; i < 9; ++i) win.draw(surf->getCanvas(), W * 2, H * 2, 2, i / 60.0, i == 8);
@@ -1153,7 +1155,7 @@ int main(int argc, char** argv) {
     host.drag = [](const std::string&, int, SkPoint, bool) {};
     host.change = host.difference = host.modulators = [](const std::string&) {};
     host.delay = [](const std::string&) { return std::string("no delay"); };
-    const std::pair<const char*, bool> want[] = {{"trans", true}, {"comb", true}, {"reson", true}, {"comp", true}, {"gate", false}, {"clip", false}};  // shortened?
+    const std::pair<const char*, bool> want[] = {{"trans", true}, {"comb", true}, {"reson", true}, {"comp", false}, {"gate", false}, {"clip", false}};  // shortened?
     std::vector<DevicePanel*> ps;
     for (auto& [type, brief] : want) {
       const DeviceDef& d = *cat.fx(type);
@@ -1166,6 +1168,51 @@ int main(int argc, char** argv) {
       check((tip.rfind(name + " \xC2\xB7 no delay\n", 0) == 0) == want[i].second && (tip.rfind("no delay\n", 0) == 0) != want[i].second,
             name + (want[i].second ? ": the short name stands on the rail, the tooltip says the whole one" : ": the whole name fits, nothing is shortened"));
     }
+  }
+  {  // the control language (Ilja, 28 Dec 2026; docs/native-ui/control-language.md)
+    const DeviceDef& d = *cat.fx("comp");
+    const auto kind = [&](const char* k) { return d.param(k)->kind(); };
+    check(kind("threshold") == ui::ValueKind::Level && kind("makeup") == ui::ValueKind::Level && kind("attack") == ui::ValueKind::Time &&
+              kind("release") == ui::ValueKind::Time && kind("hpf") == ui::ValueKind::Freq && kind("mix") == ui::ValueKind::Amount,
+          "value colours: a level, a time, a frequency and an amount are told apart");
+    int steps = 0, foot = 0;
+    for (auto& t : d.tabs) for (auto& s : t.sections) { if (s.step) steps = steps * 10 + s.step; foot += s.foot; }
+    check(steps == 123 && foot == 1, "Compressor: three numbered steps and a listening strip");
+    int fair = 0, diff = 0;
+    DeviceHost host;
+    host.fair = [&](const std::string&) { ++fair; };
+    host.difference = [&](const std::string&) { ++diff; };
+    Rig r(1200, 250);
+    auto* p = r.root->add<DevicePanel>(d, DeviceState::fresh(d, "c1"), &host);
+    r.settle(30);
+    r.png(out + "/control-language-comp.png");
+    auto shown = [&](const std::string& name) {  // the shown button of that name; the strip's button and the rail's are two
+      std::vector<View*> all;
+      std::function<void(View*)> walk = [&](View* v) {
+        if (v->hidden()) return;
+        if (v->tip.rfind(name + ":", 0) == 0) all.push_back(v);
+        for (auto& k : v->children()) walk(k.get());
+      };
+      walk(p);
+      return all;
+    };
+    auto cmp = shown("Compare"), dif = shown("Difference");
+    check(cmp.size() == 1 && dif.size() == 1, "listening strip: Compare and Difference stand there once");
+    if (cmp.size() == 1 && dif.size() == 1) {
+      const SkRect a = cmp[0]->winRect(), b = dif[0]->winRect(), box = p->winRect();
+      check(a.top() == b.top() && a.right() < b.left() && a.top() > box.centerY() && b.bottom() <= box.bottom(), "listening strip: in one row along the foot");
+      r.click(a.center());
+      r.click(b.center());
+      check(fair == 1 && diff == 1, "listening strip: both buttons do their work");
+      p->setDifference(true);
+      check(static_cast<ui::Button*>(dif[0])->on(), "listening strip: Difference is lit while it is heard");
+      p->setDifference(false);
+    }
+    p->showParams(false);
+    r.settle(30);
+    dif = shown("Difference");
+    check(dif.size() == 1 && dif[0]->winRect().left() < p->winRect().left() + 40, "Difference goes back to the rail while the controls are hidden");
+    p->showParams(true);  // this is remembered for every Compressor after it
   }
   {  // the "+ Add effect" strip (Ilja, 25 Dec 2026): slim, one button, a drawing that is never pulled and has nothing on it
     int off = 0, empty = 0, twice = 0;

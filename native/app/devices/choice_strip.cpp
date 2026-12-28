@@ -8,6 +8,7 @@
 #include "core/text.h"
 #include "core/ui/materials.h"
 #include "core/ui/theme.h"
+#include "core/ui/widgets.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPaint.h"
 #include "include/core/SkPathBuilder.h"
@@ -16,7 +17,6 @@
 
 namespace fn::dev {
 using ui::cornered;
-using ui::withAlpha;
 
 namespace {
 constexpr float kTitle = 13, kH = 24, kPad = 2;
@@ -48,31 +48,40 @@ void drawWave(SkCanvas* c, int wave, const SkRect& r, const SkPaint& p) {
   c->drawPath(b.detach(), p);
 }
 
-// The Limiter's characters as tiles: the line is the body, the spikes are the snaps, 32 x 16. What comes after them in the
-// list (sounds by others) stands behind one last tile, which opens the list
-constexpr int kTiles = 5;
-constexpr float kTileW = 46, kTileH = 40;
-bool tiled(const std::vector<std::pair<std::string, std::string>>& o) { return o.size() > kTiles && o[1].first == "velvet"; }
-void drawCharacter(SkCanvas* c, int i, float x, float y, const SkPaint& p) {
-  struct Look { float a, dip, base, up[3]; int curves; };  // the body's ends and its bend, where the snaps stand and how high
-  static const Look k[kTiles] = {{12, 6, 12, {5, 0, 5}, 3}, {12, 8, 11, {2, 0, 2}, 1}, {13, 8, 11, {6, 0, 6}, 3}, {10, 6, 8, {5, 0, 5}, 1}, {14, 14, 14, {2, 7, 2}, 1}};
+// The Limiter's characters: one button with the picture of the sound and its name, which opens the list with a picture
+// before every name (Ilja, 28 Dec 2026). Blue blocks are the body, the yellow bars before them the snaps. What comes
+// after the five in the list are limiters made by others: no picture, under a heading
+constexpr int kPics = 5;
+constexpr float kPicW = 126;
+bool pictured(const std::vector<std::pair<std::string, std::string>>& o) { return o.size() > kPics && o[1].first == "velvet"; }
+void drawCharacter(SkCanvas* c, int i, SkPoint mid) {
+  struct Look { float body, snap; };  // how high the two stand, of 14
+  static const Look k[kPics] = {{6, 9}, {8.5f, 11}, {6, 9}, {9, 10}, {2.8f, 13}};
   const Look& q = k[i];
-  SkPathBuilder b;
-  const float w = 30.f / q.curves;
-  auto line = [&](float dy) {
-    b.moveTo(x + 1, y + q.a + dy);
-    for (int n = 0; n < q.curves; ++n) b.quadTo(x + 1 + w * (n + .5f), y + q.dip + dy, x + 1 + w * (n + 1), y + q.a + dy);
-  };
-  line(0);
-  if (i == 3) line(3);  // Ember: thick
-  static const float kAt[3] = {8, 11, 24};
-  for (int n = 0; n < 3; ++n) if (q.up[n] > 0) b.moveTo(x + kAt[n], y + q.base).lineTo(x + kAt[n], y + q.up[n]);
-  c->drawPath(b.detach(), p);
+  SkPaint f, line;
+  f.setAntiAlias(true);
+  f.setColor(0xff2f8cc4);
+  line = f;
+  line.setStyle(SkPaint::kStroke_Style);
+  line.setStrokeWidth(1);
+  line.setColor(0xff58ade0);
+  const float x0 = mid.x() - 13, base = mid.y() + 7;
+  for (int n = 0; n < (i == 1 ? 1 : 2); ++n) {
+    const float x = x0 + 14 * (float)n;
+    if (i == 1) {  // Velvet: one round body
+      SkPathBuilder b;
+      b.moveTo(x, base).cubicTo(x + 3, base - q.body * 1.1f, x + 9, base - q.body, x + 13, base - q.body).cubicTo(x + 17, base - q.body, x + 23, base - q.body * 1.1f, x + 26, base).close();
+      c->drawPath(b.detach(), f);
+    } else if (i == 2) c->drawRect(SkRect::MakeLTRB(x + .5f, base - q.body, x + 11.5f, base - .5f), line);  // Glass: only its outline
+    else c->drawRect(SkRect::MakeLTRB(x, base - q.body, x + 12, base), f);
+  }
+  f.setColor(0xffffe26b);
+  for (int n = 0; n < 2; ++n) c->drawRect(SkRect::MakeXYWH(x0 + 14 * (float)n, base - q.snap, 2, q.snap), f);
 }
 }  // namespace
 
 bool ChoiceStrip::fits(const std::vector<std::pair<std::string, std::string>>& opts) {
-  if (tiled(opts)) return true;
+  if (pictured(opts)) return true;
   if (opts.size() < 2 || opts.size() > 5) return false;
   bool waves = true;
   size_t chars = 0;
@@ -90,10 +99,10 @@ ChoiceStrip::ChoiceStrip(std::string name, std::vector<std::pair<std::string, st
   fWaves = true;
   for (auto& [v, l] : fOpts) fWaves = fWaves && waveOf(v);
   float w = 2 * kPad;
-  if (tiled(fOpts)) {
-    fTiles = true;
-    fW.assign(kTiles + 1, kTileW);
-    width(2 * kPad + kTileW * (float)fW.size()).height(kTitle + kTileH + 2 * kPad).shrink(0);
+  if (pictured(fOpts)) {
+    fPics = true;
+    fW.assign(1, kPicW - 2 * kPad);
+    width(kPicW).height(kTitle + kH).shrink(0);
     tip = fName;
     return;
   }
@@ -113,7 +122,7 @@ void ChoiceStrip::setValue(const std::string& v) {
 
 void ChoiceStrip::bare() {
   fBare = true;
-  height(fTiles ? kTileH + 2 * kPad : kH);
+  height(kH);
 }
 
 float ChoiceStrip::title() const { return fBare ? 0 : kTitle; }
@@ -121,7 +130,7 @@ float ChoiceStrip::title() const { return fBare ? 0 : kTitle; }
 SkRect ChoiceStrip::cell(int i) const {
   float x = kPad;
   for (int k = 0; k < i; ++k) x += fW[(size_t)k];
-  return SkRect::MakeXYWH(x, title() + kPad, fW[(size_t)i], fTiles ? kTileH : kH - 2 * kPad);
+  return SkRect::MakeXYWH(x, title() + kPad, fW[(size_t)i], kH - 2 * kPad);
 }
 
 int ChoiceStrip::at(SkPoint p) const {
@@ -132,11 +141,7 @@ int ChoiceStrip::at(SkPoint p) const {
 
 std::string ChoiceStrip::hintAt(SkPoint p) const {
   const int i = at(p);
-  if (fTiles && i >= 0) {
-    static const char* const kSays[] = {"Neutral: adds nothing of its own", "Velvet: smooth, full body, sharp snaps", "Glass: open and pure, nothing added", "Ember: warm and thick, softer snaps",
-                                        "Flint: dry and hard, louder snaps", "Limiters made by others"};
-    return kSays[i];
-  }
+  if (fPics) return fName;
   return i < 0 ? fName : fName + ": " + fOpts[(size_t)i].second;
 }
 
@@ -144,42 +149,40 @@ void ChoiceStrip::paint(SkCanvas* c, const ui::Ctx& x) {
   if (!fBare) x.text.paragraph(fName, 10, x.th.lab, 400)->paint(c, 1, -1);
   float w = 2 * kPad;
   for (float v : fW) w += v;
-  // flat blocks on one well, the chosen one filled in the device's colour: the look of a slider's blocks (ui::Slider)
+  // one well with a mark under each option, the chosen one tinted in the device's colour (ui::drawChoiceCell)
   const SkColor wellC = x.th.light ? ui::shade(x.th.line, -0.06f) : x.th.display;
   SkPaint f;
   f.setAntiAlias(true);
   f.setColor(wellC);
-  c->drawRRect(cornered(SkRect::MakeXYWH(0, title(), w, fTiles ? kTileH + 2 * kPad : kH), 2), f);
+  c->drawRRect(cornered(SkRect::MakeXYWH(0, title(), w, kH), 2), f);
   const SkColor col = fColor ? fColor : x.th.accent;
-  int more = -1;  // the chosen one is behind the last tile
-  if (fTiles) for (int k = kTiles; k < (int)fOpts.size(); ++k) if (fOpts[(size_t)k].first == fValue) more = k;
-  for (int i = 0; i < (int)fW.size(); ++i) {
-    const SkRect r = cell(i);
-    const bool on = fTiles && i == kTiles ? more >= 0 : fOpts[(size_t)i].first == fValue, hot = i == fHot && hovered();
-    if (on) {
-      f.setColor(ui::mix(col, wellC, hot ? 0.5f : 0.42f));
-      c->drawRRect(cornered(r, 1.5f), f);
-    } else if (hot) {
-      f.setColor(withAlpha(x.th.ink, 0.07f));
+  if (fPics) {
+    const int now = chosen();
+    const SkRect r = cell(0);
+    if (hovered()) {
+      f.setColor(ui::withAlpha(x.th.ink, 0.07f));
       c->drawRRect(cornered(r, 1.5f), f);
     }
+    if (now < kPics) drawCharacter(c, now, {r.left() + 20, r.centerY()});
+    auto t = x.text.paragraph(fOpts[(size_t)now].second, 11, x.th.ink, 400, true);
+    t->paint(c, r.left() + (now < kPics ? 41 : 9), r.centerY() - t->getHeight() / 2);
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setStyle(SkPaint::kStroke_Style);
+    p.setStrokeWidth(1.3f);
+    p.setStrokeCap(SkPaint::kRound_Cap);
+    p.setColor(x.th.lab);
+    SkPathBuilder b;
+    b.moveTo(r.right() - 14, r.centerY() - 2).lineTo(r.right() - 10, r.centerY() + 2).lineTo(r.right() - 6, r.centerY() - 2);
+    c->drawPath(b.detach(), p);
+    return;
+  }
+  for (int i = 0; i < (int)fW.size(); ++i) {
+    const SkRect r = cell(i);
+    const bool on = fOpts[(size_t)i].first == fValue, hot = i == fHot && hovered();
+    ui::drawChoiceCell(c, x.th, r, col, on, hot);
     const SkColor ink = on || hot ? x.th.ink : x.th.lab;
-    if (fTiles) {
-      SkPaint p;
-      p.setAntiAlias(true);
-      p.setStyle(SkPaint::kStroke_Style);
-      p.setStrokeWidth(1.4f);
-      p.setStrokeCap(SkPaint::kRound_Cap);
-      p.setColor(on ? x.th.ink : ink);
-      if (i < kTiles) drawCharacter(c, i, r.centerX() - 16, r.top() + 4, p);
-      else {
-        SkPathBuilder b;
-        b.moveTo(r.centerX() - 5, r.top() + 10).lineTo(r.centerX(), r.top() + 15).lineTo(r.centerX() + 5, r.top() + 10);
-        c->drawPath(b.detach(), p);
-      }
-      auto t = x.text.paragraph(i < kTiles ? fOpts[(size_t)i].second : more >= 0 ? fOpts[(size_t)more].second : std::string("Others"), 10.5f, ink, 400, on);
-      t->paint(c, r.centerX() - t->getMaxIntrinsicWidth() / 2, r.bottom() - 16);
-    } else if (fWaves) {
+    if (fWaves) {
       SkPaint p;
       p.setAntiAlias(true);
       p.setStyle(SkPaint::kStroke_Style);
@@ -187,10 +190,10 @@ void ChoiceStrip::paint(SkCanvas* c, const ui::Ctx& x) {
       p.setStrokeJoin(SkPaint::kRound_Join);
       p.setStrokeCap(SkPaint::kRound_Cap);
       p.setColor(on ? ui::mix(col, SK_ColorWHITE, 0.45f) : ink);
-      drawWave(c, waveOf(fOpts[(size_t)i].first), SkRect::MakeXYWH(r.centerX() - 8, r.centerY() - 5, 16, 10), p);
+      drawWave(c, waveOf(fOpts[(size_t)i].first), SkRect::MakeXYWH(r.centerX() - 8, r.centerY() - 5 - ui::kChoiceLift, 16, 9), p);
     } else {
       auto t = x.text.paragraph(fOpts[(size_t)i].second, 10.5f, ink, 400, on);
-      t->paint(c, r.centerX() - t->getMaxIntrinsicWidth() / 2, r.centerY() - t->getHeight() / 2);
+      t->paint(c, r.centerX() - t->getMaxIntrinsicWidth() / 2, r.centerY() - ui::kChoiceLift - t->getHeight() / 2);
     }
   }
 }
@@ -206,17 +209,46 @@ bool ChoiceStrip::pointer(const PointerEvent& e, SkPoint p) {
   if (e.button != 0) return false;
   const int i = at(p);
   if (i < 0) return false;
-  if (fTiles && i == kTiles) {
-    const SkRect w = winRect();
-    if (onMenu) onMenu({w.left() + cell(i).left(), w.top() + cell(i).bottom()});
-    return true;
-  }
+  if (fPics) { openPics(); return true; }
   if (fOpts[(size_t)i].first != fValue) {
     fValue = fOpts[(size_t)i].first;
     invalidate();
     if (onPick) onPick(fValue);
   }
   return true;
+}
+
+int ChoiceStrip::chosen() const {
+  for (size_t k = 0; k < fOpts.size(); ++k) if (fOpts[k].first == fValue) return (int)k;
+  return 0;
+}
+
+void ChoiceStrip::openPics() {
+  if (!window()) return;
+  static const char* const kSays[kPics] = {"Adds nothing", "Smooth, sharp snaps", "Open and pure", "Warm and full", "Dry, with hard snaps"};
+  std::vector<ui::MenuItem> items;
+  for (int k = 0; k < (int)fOpts.size(); ++k) {
+    if (k == kPics) {
+      ui::MenuItem h;
+      h.label = "By others";
+      h.head = true;
+      items.push_back(std::move(h));
+    }
+    ui::MenuItem m{fOpts[(size_t)k].second, [this, v = fOpts[(size_t)k].first] {
+      if (v == fValue) return;
+      setValue(v);
+      if (onPick) onPick(v);
+    }};
+    m.check = true;
+    m.checked = k == chosen();
+    if (k < kPics) {
+      m.sub = kSays[k];
+      m.icon = [k](SkCanvas* c, SkPoint at, SkColor) { drawCharacter(c, k, at); };
+    }
+    items.push_back(std::move(m));
+  }
+  const SkRect w = winRect();
+  openMenu(*window(), std::move(items), {w.left(), w.top() + title() + kH + 2});
 }
 
 bool ChoiceStrip::scroll(const ScrollEvent& e, SkPoint) {

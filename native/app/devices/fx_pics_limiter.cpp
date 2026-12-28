@@ -3,6 +3,7 @@
 // orange the slow stage (Level), orange the clipped tips of hits (Tips), cream the fast stage (Peaks). The white line is the
 // ceiling: pull it. The dot pushes the sound against it. The bar along the foot says which stage did most of the work, and
 // with a character two numbers say how it treats the body and the snaps.
+// The Simple Limiter has the same picture, narrower: one colour for all it takes, and no bar.
 #include <algorithm>
 #include <cmath>
 
@@ -21,7 +22,8 @@ struct LimWall {
   float L, R, T, B;
   double gain, ceil;
   std::string alg;
-  LimWall(const V& v, SkSize z) : L(8), R(z.width() - 8), T(26), B(z.height() - kFoot - 8), gain(v("gain", 0)), ceil(v("ceil", -1)), alg(v.text("alg", "own")) {}
+  bool one;  // the Simple Limiter: one gain, so no stages
+  LimWall(const V& v, SkSize z) : L(8), R(z.width() - 8), T(26), B(z.height() - 8 - (v.d.type == "slim" ? 0 : kFoot)), gain(v("gain", 0)), ceil(v("ceil", -1)), alg(v.text("alg", "own")), one(v.d.type == "slim") {}
   float y(double db) const { return B - (B - T) * (float)clampd((db - kLo) / (kHi - kLo), 0, 1); }
   double db(float py) const { return kLo + clampd((B - py) / (B - T), 0, 1) * (kHi - kLo); }
   bool character() const { return alg == "velvet" || alg == "glass" || alg == "ember" || alg == "flint"; }
@@ -40,7 +42,7 @@ void limPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   hline(c, W.y(W.ceil), W.L, W.R, stroke(white(.75f), 1.2f));
   text(c, a, fmt("Ceiling %.1f dB", W.ceil), W.L, 15, white(.7f), 10);
   const float b = z.height() - 8;
-  c->drawRect(SkRect::MakeLTRB(W.L, b - kFoot + 4, W.R, b), fill(white(.05f)));
+  if (!W.one) c->drawRect(SkRect::MakeLTRB(W.L, b - kFoot + 4, W.R, b), fill(white(.05f)));
 }
 
 void limHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
@@ -61,7 +63,9 @@ void limMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   if (!a.heard->kept) a.heard->kept = std::make_shared<LimPast>();
   std::vector<LimPast::At>& v = std::static_pointer_cast<LimPast>(a.heard->kept)->v;
   const double now = a.heard->now;
-  if (v.empty() || now > v.back().t)
+  if (W.one) {
+    if (v.empty() || now > v.back().t) v.push_back({now, (float)dbOf(a.heard->rep(1)), {0, (float)-dbOf(a.heard->rep(2)), 0}});
+  } else if (v.empty() || now > v.back().t)
     v.push_back({now, (float)dbOf(a.heard->rep(1)), {(float)-a.heard->rep(3), (float)-a.heard->rep(4), (float)-(a.heard->rep(5) + a.heard->rep(6))}});
   size_t old = 0;
   while (old < v.size() && v[old].t < now - kSecs) ++old;
@@ -86,6 +90,7 @@ void limMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   hline(c, W.y(W.ceil), W.L, W.R, stroke(SK_ColorWHITE, 1.2f));
   const LimPast::At& n = v.back();
   text(c, a, fmt("takes %.1f dB", n.cut[0] + n.cut[1] + n.cut[2]), W.R, 15, kWarm[1], 10, 2, true);
+  if (W.one) return;
   // which stage works most
   const double all = sum[0] + sum[1] + sum[2];
   const float b = z.height() - 8, t = b - kFoot + 4;
@@ -112,5 +117,8 @@ void limiterPics(std::map<std::string, InstPic>& o) {
   p.told = limTold;
   p.move = limMove;
   o["mlim"] = p;
+  p.told = [](const std::vector<float>& r) { return r.size() >= 3 && r[0] > kQuiet; };
+  p.width = 230;
+  o["slim"] = p;
 }
 }  // namespace fn::dev

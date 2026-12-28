@@ -1338,7 +1338,7 @@ void quick(const std::string& out) {
   type(a, "limi");
   a.png("54-mixer-add.png");
   key(a, Key::Enter);
-  check(types(a, 0) == before + " limit", "the Mixer's Add effect takes typing and Enter too: " + types(a, 0));
+  check(types(a, 0) == before + " mlim", "the Mixer's Add effect takes typing and Enter too: " + types(a, 0));
 }
 
 // one click on a preset gives a sound, with the real engine
@@ -1438,13 +1438,13 @@ void live(const std::string& out) {
   auto last = [&] { const Value F = a.track(0).get("fx"); return F.at(F.size() - 1); };
   a.app->showBrowserTab(BrowserDrawer::Effects);
   a.settle();
-  tap("limit");
-  check(types(a, 0) == more + "limit" && D->browserOpen(), "one click adds the effect");
+  tap("mlim");
+  check(types(a, 0) == more + "mlim" && D->browserOpen(), "one click adds the effect");
   const std::string k = turn(std::string(last().get("id").str()), .7);
   const std::string lim = text(last());
   tap("comp");
   check(types(a, 0) == more + "comp", "the next click takes its place: " + types(a, 0));
-  tap("limit");
+  tap("mlim");
   check(text(last()) == lim, "and back with its settings (" + k + ")");
   key(a, Key::Escape);
   a.settle();
@@ -1463,18 +1463,18 @@ void live(const std::string& out) {
   a.app->pointer({PointerEvent::Up, at.x(), at.y() + 40, 0, 1, 0});
   a.settle();
   check(types(a, 0) == before && D->browserOpen(), "a drag back into the Browser adds nothing");
-  tap("limit", 2);
-  check(types(a, 0) == before + " limit" && !D->browserOpen(), "a double-click adds one, once: " + types(a, 0));
+  tap("mlim", 2);
+  check(types(a, 0) == before + " mlim" && !D->browserOpen(), "a double-click adds one, once: " + types(a, 0));
   a.app->showBrowserTab(BrowserDrawer::Effects);
   tap("delay");
-  check(types(a, 0) == before + " limit delay", "the next visit adds beside the kept one: " + types(a, 0));
+  check(types(a, 0) == before + " mlim delay", "the next visit adds beside the kept one: " + types(a, 0));
   a.song()->undo();
   a.app->arrangement()->edited(true);
   a.settle(.4);
   tap("comp");
-  check(types(a, 0) == before + " limit comp", "after an Undo a click begins anew: " + types(a, 0));
+  check(types(a, 0) == before + " mlim comp", "after an Undo a click begins anew: " + types(a, 0));
   key(a, Key::Escape);
-  check(types(a, 0) == before + " limit", "Escape takes only that one away: " + types(a, 0));
+  check(types(a, 0) == before + " mlim", "Escape takes only that one away: " + types(a, 0));
   // ---- Change in a device's side rail: the settings stay there too
   const std::string id(last().get("id").str());
   turn(id, .3);
@@ -1485,7 +1485,7 @@ void live(const std::string& out) {
   check(types(a, 0) == before + " comp" && D->changing(), "Change: one click swaps this device");
   turn(std::string(last().get("id").str()), .6);
   const std::string comp = text(last());
-  tap("limit");
+  tap("mlim");
   check(text(last()) == mine, "back to the first one, as it was");
   tap("comp");
   check(text(last()) == comp, "and to the second one, as it was turned");
