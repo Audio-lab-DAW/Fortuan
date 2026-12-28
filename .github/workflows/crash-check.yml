@@ -14,7 +14,7 @@ jobs:
       - run: |
           export PATH="$PATH:/c/Program Files/LLVM/bin"
           clang++ --version | head -1
-          clang++ -std=c++20 -O2 -DNOMINMAX -I. -I.. crash/crash.cpp frame/json.cpp tests/crash_test.cpp -o ct.exe -Wl,/MAP:ct.map
+          clang++ -std=c++20 -O2 -DNOMINMAX -w -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH -I. -I.. crash/crash.cpp frame/json.cpp tests/crash_test.cpp -o ct.exe -Wl,/MAP:ct.map
           ./ct.exe --out o || true
           mkdir r; ./ct.exe --child write r || true; ./ct.exe --look r; echo
           grep -E "writes|deeper|child@|Preferred" ct.map | head
