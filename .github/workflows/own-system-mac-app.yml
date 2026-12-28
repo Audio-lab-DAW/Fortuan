@@ -18,17 +18,36 @@ on:
 
 permissions:
   contents: read
+  actions: read   # to find the run that tried this same app code
 
 concurrency:
   group: own-system-mac-app-${{ github.ref }}-${{ inputs.release_tag }}   # a push never stops a release's run
   cancel-in-progress: true
 
 jobs:
+  # A release whose app code and trials are the same as in a run where all of them passed needs no second round: the trials
+  # never use the release's image, only made-up ones. GitHub has few Intel Macs, and the download is missing until this is done.
+  same:
+    if: ${{ inputs.release_tag != '' && inputs.parts == '' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      tried: ${{ steps.look.outputs.tried }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/own-system/mac-app/test/tried_before.py
+
   trial:   # side by side, so that a fault shows within minutes
+    needs: same
+    if: ${{ !cancelled() && needs.same.outputs.tried == '' }}
     runs-on: macos-15-intel   # the MacBook is an Intel Mac too
     timeout-minutes: 90
     strategy:
       fail-fast: false
+      max-parallel: 3   # GitHub gives up on a job that waits too long for an Intel Mac (six of eleven at 1.869)
       matrix:
         # the first six: a part FORTUAN made by hand; room and back: removing Fortuan OS
         part: ${{ fromJSON(inputs.parts || '["given","later","blank","more","cut 0 0.7","cut 2 5","package","room","back","stick","beside"]') }}
@@ -47,8 +66,8 @@ jobs:
         run: read -r ONLY CUTS <<<"$PART"; export ONLY CUTS; test/disk_images.sh
 
   mac:   # the package people get, once every trial passed
-    needs: trial
-    if: ${{ inputs.release_tag != '' }}
+    needs: [same, trial]
+    if: ${{ !cancelled() && inputs.release_tag != '' && (needs.trial.result == 'success' || (needs.trial.result == 'skipped' && needs.same.outputs.tried != '')) }}
     runs-on: macos-15-intel
     timeout-minutes: 30
     defaults:
@@ -73,7 +92,7 @@ jobs:
   # Only by hand, with release_tag. The app is of no use before the image, the zip and their checksums are there (own-system.yml).
   release:
     needs: mac
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag != '' && github.ref == 'refs/heads/main' }}
+    if: ${{ !cancelled() && needs.mac.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.release_tag != '' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
