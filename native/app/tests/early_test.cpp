@@ -320,10 +320,11 @@ int main(int argc, char** argv) {
   A->selectTrack(ti);
   D->showClip(false);
   settle(0.5);
-  std::function<dev::IconButton*(ui::View*)> delta = [&](ui::View* v) -> dev::IconButton* {
+  // where the listening strip shows (the Compressor) the button stands in it and the rail's is hidden
+  auto rail = [](ui::View* v) { return v->describe() == v->tip; };  // an IconButton says its tip, a Button its words
+  std::function<ui::View*(ui::View*)> delta = [&](ui::View* v) -> ui::View* {
     if (v->hidden()) return nullptr;
-    if (v->tip.rfind("Difference:", 0) == 0)  // the Compressor has a second one along its foot, of another kind: this is the rail's
-      if (v->describe() == v->tip) return static_cast<dev::IconButton*>(v);  // an IconButton says its tip
+    if (v->tip.rfind("Difference:", 0) == 0) return v;
     for (auto& k : v->children()) if (auto* b = delta(k.get())) return b;
     return nullptr;
   };
@@ -334,7 +335,7 @@ int main(int argc, char** argv) {
     const SkRect r = b->winRect();
     swipe({r.centerX(), r.centerY()}, {r.centerX(), r.centerY()});
   };
-  auto lit = [&](const char* fx) { auto* b = button(fx); return b && b->on; };
+  auto lit = [&](const char* fx) { auto* b = button(fx); return b && (rail(b) ? static_cast<dev::IconButton*>(b)->on : static_cast<ui::Button*>(b)->on()); };
   auto isOff = [&] { return !D->differs() && sent.find("\"on\":false") != std::string::npos; };
   check(button("d1") && button("d2") && !lit("d1") && !lit("d2"), "every effect has the button, none is lit");
   const std::string scene = S->sceneJson(48000, ""), live = S->sceneJsonLive(48000, "");
