@@ -13,6 +13,8 @@ Parts of this repository and libraries it uses keep their own licences, all comp
 | LLVM libc maths | `native/third_party/llvm-libc/` | Apache-2.0 with LLVM exception ([LICENSE.TXT](native/third_party/llvm-libc/LICENSE.TXT)) |
 | fdlibm (Sun) | `native/third_party/fdlibm/` | Sun permissive notice ([LICENSE](native/third_party/fdlibm/LICENSE)) |
 | miniz 3.0.2 (deflate for `.421` files in the native app) | `native/third_party/miniz/` | MIT ([LICENSE](native/third_party/miniz/LICENSE)) |
+| SoulX-Singer (Soul-AILab), the network's layout rewritten in C++; its weights are not in the repository. ggml (MIT) is fetched when the lab program is built. Not in the app yet | `tools/soulx-lab/` | Apache-2.0 |
+| VocalSet, singer f3 (Wilkins, Seetharaman, Wahl, Pardo), a voice sample for the timing test | `tools/soulx-lab/case-f3.gguf` | CC BY 4.0 |
 | ONNX Runtime 1.22.0 C API header (Microsoft); the runtime library itself is downloaded on first use with a pinned SHA-256 | `native/third_party/onnxruntime/` (stem split, Cortex in the native app) | MIT ([LICENSE](native/third_party/onnxruntime/LICENSE)) |
 | CMU Pronouncing Dictionary (Carnegie Mellon University): how English words sound, packed | `native/singing/words.bin` (made by `tools/singing/make_words.py`) | BSD-2-Clause style ([LICENSE](native/singing/LICENSE-cmudict)) |
 | wordfreq 3.1.1 (Robyn Speer): one bit per word, whether it is among the 30,000 most used | `native/singing/words.bin` | data CC BY-SA 4.0, code Apache-2.0 |
