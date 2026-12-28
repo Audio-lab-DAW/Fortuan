@@ -401,8 +401,8 @@ SkRect Setup::part() const {
   }
   if (id == "tools") { SkRect r = control("top.toolLeft"); r.join(control("top.toolRight")); return r; }
   if (id == "notes" && fFirst && A->pianoRoll() && A->pianoRoll()->isOpen()) return onScreen(A->pianoRoll());
-  if (id == "sound") {  // the transport bar alone: all that is not taller than a bar around its first button
-    const BarControl* b = A->findControl("transport.logo");
+  if (id == "sound") {  // the transport bar alone: all that is not taller than a bar around Play
+    const BarControl* b = A->findControl("transport.play");
     const View* v = b ? b->view : nullptr;
     while (v && v->parent() && v->parent()->winRect().height() < 90) v = v->parent();
     return onScreen(v);
