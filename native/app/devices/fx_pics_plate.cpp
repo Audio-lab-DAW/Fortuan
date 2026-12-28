@@ -2,8 +2,10 @@
 // on the visual part ... you can understand how the sound would sound just by looking at it"). It is the sheet itself, seen from
 // the front, with the wave one hit makes in it: left to right is time, front to back low to high notes, the height is how loud.
 // Nothing swings for show: every point stands where the engine's own numbers (engine/core/dev_hall.h) put it, and it moves only
-// with the sound. The surface is lit (height field, light from the slope); a real plate's highs run ahead of its lows, which is
-// left out because this reverb does not do it.
+// with the sound. The surface is lit (height field, light from the slope).
+//   Sheet       its colour, how long its highs last, and how far they run ahead of the lows: the crests lean (steel: not at all)
+//   Swell       the wave starts flat and rises along the sheet before it falls
+//   Step aside  the amber line: how far the wave runs while something plays
 //   Decay       how far the wave runs along the sheet        Pre-delay   the still part before it starts
 //   Damping     the back (highs) goes flat sooner            Low cut     the front (lows) lies flat
 //   Size        how far apart the crests stand               Diffusion   sharp single crests, or one that swells together
@@ -14,8 +16,9 @@
 #include <algorithm>
 #include <cmath>
 
+#include "../../engine/core/hall_sheets.h"
 #include "devices/inst_pics_kit.h"
-#include "devices/live_kit.h"
+#include "devices/num_kit.h"
 #include "include/core/SkVertices.h"
 
 namespace fn::dev {
@@ -25,11 +28,14 @@ using namespace pic::fxc;
 namespace {
 constexpr int kRows = 15;
 constexpr SkColor kTeeth = kRod[7];
+constexpr struct { const char* name; SkColor col; } kMetal[5] = {{"Steel", 0}, {"Gold foil", 0xffdcae3e}, {"Tin", 0xffb4c3cd}, {"Bronze", 0xffc77b45}, {"Glass", 0xff8fe0d6}};
 
 struct Sheet {
   float L, R, yF, yB, foot;  // the sheet's front corners, the heights of its front and back edge, the pickups' line
-  double pre, decay, damp, lowcut, size, dif, mod, rate, shim, duck, width, mix, out, tMax, preHi, decLo, decHi;
+  double pre, decay, damp, lowcut, size, dif, mod, rate, shim, duck, width, mix, out, tMax, preHi, decLo, decHi, swell, aside;
+  int metal;
   bool frozen;
+  double ahead;  // points the crests lean from the front to the back
   double trip;  // seconds the sound takes round the plate's lines once (dev_hall.h tOld)
   Sheet(const DeviceDef& d, const DeviceState& s, SkSize z) {
     const V v{d, s};
@@ -41,7 +47,13 @@ struct Sheet {
     preHi = hi(d, "pdl", 500) / 1000; decLo = lo(d, "decay", .2); decHi = hi(d, "decay", 30); tMax = preHi + decHi;
     const std::string f = v.text("freeze", "");
     frozen = f == "1" || f == "true";
-    trip = 594. / 44100 * size;
+    metal = al::hall::sheetOf(v.text("sheet", "steel"));
+    swell = clampd(v("swell", 0) / 100, 0, 1); aside = clampd(v("aside", 0) / 100, 0, 1);
+    const al::hall::Sheet& M = al::hall::sheet(metal);
+    trip = 594. / 44100 * size * M.span; damp = std::min(20000., damp * M.top); mod = std::min(1.6, mod * M.swing);
+    // the chain of all-passes in front of it holds the lows back by (1 + b) / (1 - b) samples a stage, the highs by the inverse; drawn
+    // twelve times as long as it is, or nobody could see it
+    ahead = M.stages * ((1 + M.bend) / (1 - M.bend) - (1 - M.bend) / (1 + M.bend)) / 48000 * 12 * 300;
   }
   // ---- where things stand
   float ground(double v) const { return yF + (yB - yF) * (float)v; }
@@ -56,12 +68,20 @@ struct Sheet {
   // ---- how loud it is
   // dB a second a pitch loses: Decay, the low pass at Damping once per trip, and the very top
   double loss(double f) const { return frozen ? 0 : 60 / decay + (10 * std::log10(1 + (f / damp) * (f / damp)) + .79 * std::min(4., (f / 8000) * (f / 8000))) / trip; }
+  double rise() const { return std::max(.05, std::min(decay * .55, 2.6)); }  // seconds a full swell takes (dev_hall.h)
+  // the wave's height `after` it began, 0 to 1: the plain fall, and the share of it that swells up first
+  double shape(double after, double loss) const {
+    const double plain = std::max(0., 1 - loss * after);
+    if (swell <= 0 || frozen) return plain;
+    const double t = rise(), up = after < t ? std::pow(after / t, 1.4) : std::max(0., 1 - loss * (after - t));
+    return std::max((1 - swell) * plain, swell * up);
+  }
   double keeps(double f) const { const double q = (f / lowcut) * (f / lowcut); return std::sqrt(q / (1 + q)); }
   double pressed(double t) const { return duck * std::exp(-t / .3); }  // 300 ms until it is back (dev_hall.h)
   double top(double v) const { return 30 * (1 - .25 * v) * out * std::sqrt(mix) * 1.15; }
   double high(double t, double v) const {  // the wave's height without its crests, `t` after the hit
     if (t < pre) return 0;
-    return top(v) * keeps(hz(v)) * std::max(0., 1 - loss(hz(v)) * (t - pre) / 60) * (1 - pressed(t));
+    return top(v) * keeps(hz(v)) * shape(t - pre, loss(hz(v)) / 60) * (1 - pressed(t));
   }
   double teeth(double t, double v) const {  // Shimmer: an octave more for every stretch of time, so the back gets it later
     if (shim <= 0 || t < pre) return 0;
@@ -72,10 +92,10 @@ struct Sheet {
   }
   double sag(double t, double v) const { return pressed(t) * 17 * (.55 + .45 * std::sin(3.1416 * v)); }
   // ---- its crests
-  double gap() const { return 15 * size; }  // points from crest to crest on the front edge
+  double gap() const { return 15 * size * std::sqrt(al::hall::sheet(metal).span); }  // points from crest to crest on the front edge
   double bend(double v, double phase = 0) const {
     const double turns = .5 + 2.5 * std::log(rate / .05) / std::log(60.);
-    return mod * 16 * std::sin(6.2832 * turns * v + phase);
+    return mod * 16 * std::sin(6.2832 * turns * v + phase) - ahead * (v - .5);
   }
   double turn(double uu, double by) const { return ((uu - u(pre)) * (R - L) - by) / gap(); }
   double crest(double uu, double by) const {
@@ -124,10 +144,10 @@ void surface(SkCanvas* c, const Sheet& S, SkColor col, const Flow& F) {
       const double u = (double)k / n, t = secs[(size_t)k], after = t - S.pre;
       double h = 0, q = 0;
       if (after >= 0) {
-        const double fall = std::max(0., 1 - loss * after), down = 1 - S.pressed(t) * F.press;
+        const double fall = S.shape(after, loss), down = 1 - S.pressed(t) * F.press;
         if (F.rest > 0) { h = F.rest * full * fall * down * S.crest(u, S.bend(v)); q = F.rest * S.teeth(t, v) * S.tooth(u, S.bend(v)); }
         if (F.past) {
-          const double x = clampd(lit[(size_t)k] - loss * after, 0, 1), run = swing + F.now * 1.1 * S.gap();  // the crests run on
+          const double x = clampd(lit[(size_t)k] - 1 + S.shape(after, loss), 0, 1), run = swing + F.now * 1.1 * S.gap();  // the crests run on
           if (x > .01) h += full * std::pow(x, 1.5) * down * S.crest(u, run);
           if (S.shim > 0 && lit[(size_t)k] > .01) q += S.teeth(t, v) * std::pow(clampd(lit[(size_t)k], 0, 1), 1.5) * S.tooth(u, run);
         }
@@ -183,24 +203,34 @@ void surface(SkCanvas* c, const Sheet& S, SkColor col, const Flow& F) {
 }
 
 // where each pitch has died away: it stays to be seen while the sheet moves
+double ends(const Sheet& S, double v, double quick) {  // seconds; quick: how many times faster it dies
+  return S.pre + S.swell * S.rise() + 60 / (S.loss(S.hz(v)) + 60 / S.decay * (quick - 1));
+}
 void reach(SkCanvas* c, const Sheet& S, SkColor col) {
   if (S.frozen) return;
-  SkPathBuilder b;
-  bool on = false;
-  for (int j = 0; j <= kDeep; ++j) {
-    const double v = 1 - (double)j / kDeep, t = S.pre + 60 / S.loss(S.hz(v));
-    const SkPoint p{S.at(S.u(t), v), S.ground(v)};
-    if (on) b.lineTo(p); else b.moveTo(p);
-    on = true;
+  for (double quick : {1 + 5 * S.aside, 1.}) {
+    if (quick == 1 || S.aside > 0) {
+      SkPathBuilder b;
+      for (int j = 0; j <= kDeep; ++j) {
+        const double v = 1 - (double)j / kDeep;
+        const SkPoint p{S.at(S.u(ends(S, v, quick)), v), S.ground(v)};
+        if (j) b.lineTo(p); else b.moveTo(p);
+      }
+      c->drawPath(b.detach(), quick > 1 ? stroke(num::kLevel, 1.3f) : stroke(withAlpha(col, .55f), 1, true, 2, 3));
+    }
   }
-  c->drawPath(b.detach(), stroke(withAlpha(col, .55f), 1, true, 2, 3));
 }
+SkColor metalCol(const Sheet& S, SkColor device) { return S.metal ? kMetal[S.metal].col : device; }
 
 void sheetPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   const Sheet S(a.d, a.s, z);
-  const SkColor col = a.col;
-  text(c, a, "Plate", S.L - 4, 13, col, 9.5f, 0, true);
-  text(c, a, S.frozen ? std::string("held") : msText(S.decay) + " \xC2\xB7 after " + msText(S.pre), S.L + 28, 13, white(.5f), 9);
+  const SkColor col = metalCol(S, a.col);
+  float x = S.L - 4;
+  x += text(c, a, kMetal[S.metal].name, x, 13, col, 9.5f, 0, true) + 8;
+  x += text(c, a, S.frozen ? std::string("Held") : num::ms(S.decay), x, 13, white(.85f), 9.5f) + 8;
+  if (S.aside > 0 && !S.frozen) x += text(c, a, num::ms(S.decay / (1 + 5 * S.aside)) + " while it plays", x, 13, num::kLevel, 9.5f) + 8;
+  x += text(c, a, "After " + num::ms(S.pre), x, 13, num::kTime, 9.5f) + 8;
+  if (S.swell > 0) text(c, a, "Rises " + num::ms(S.rise()), x, 13, num::kTime, 9.5f);
   for (double t : {.1, 1., 10.}) {
     const float x = S.at(S.u(t), 0);
     c->drawLine(x, S.yF + 3, x, S.yF + 6, stroke(white(.3f), 1));
@@ -211,8 +241,8 @@ void sheetPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   if (ph > 1) c->drawRRect(cornered(SkRect::MakeLTRB(px - 2, S.yB - ph, px + 2, S.yB), 2), fill(white(a.under ? .25f : .85f)));
   if (!a.under) { surface(c, S, col, Flow{}); reach(c, S, col); }
   // which side is which
-  text(c, a, "Low", S.at(0, 0) - 10, S.yF + 14, kTone, 8);
-  if (!S.frozen) text(c, a, "High", S.at(1, 1) + 1, S.yB - 4, kTone, 8, 2);
+  text(c, a, S.lowcut > 25 ? "Low, from " + num::hz(S.lowcut) : std::string("Low"), S.at(0, 0) - 10, S.foot + 3, num::kPitch, 9);
+  if (!S.frozen) text(c, a, "High", S.at(1, 1) + 1, S.yB - 4, num::kPitch, 9, 2);
   // the two pickups
   const float m = (S.L + S.R) / 2, w = 52 * (float)S.width;
   c->drawLine(m - w, S.foot, m + w, S.foot, stroke(white(.25f), 1));
@@ -225,13 +255,15 @@ void sheetPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
 // the settings is back. With Freeze no moment is left to tell, so the wave stands as high as the held sound is loud
 void sheetMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   const Sheet S(a.d, a.s, z);
-  const Past& p = past(a, std::max(1.5, S.pre + S.decay + .1));
+  const Past& p = past(a, std::max(1.5, S.pre + S.decay + S.swell * S.rise() + .1));
+  Sheet Q = S;  // Step aside: the sheet as short as it is now
+  if (!S.frozen) Q.decay = std::max(.05, S.decay / clampd(a.heard->rep(2, 1), 1, 6));
   const double wet = clampd(1 + dbOf(a.heard->rep(0)) / 60, 0, 1);
   double loud = S.frozen ? wet : 0, hit = 0;  // the highest wave on the sheet now; how hard the hits of the last second still press
-  const double slow = S.loss(200) / 60;
+  const double slow = Q.loss(200) / 60;
   for (const auto& q : p.v) {
     const double ago = p.now - q.t, was = 1 + q.db / 60;
-    if (!S.frozen) loud = std::max(loud, was - slow * std::max(0., ago - S.pre));
+    if (!S.frozen) loud = std::max(loud, was - slow * std::max(0., ago - S.pre - S.swell * S.rise()));
     if (ago < 1.5) hit = std::max(hit, std::pow(10., q.db / 20) * std::exp(-ago / .3));
   }
   const std::vector<double>& soft = falling(a, {{1 - clampd(loud / .25, 0, 1), 5}, {wet, .8}});
@@ -244,8 +276,8 @@ void sheetMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   F.press = std::max(soft[0], std::min(1., hit * 3));
   const float px = S.at(0, 1), ph = 34 * (float)(std::sqrt(1 - S.mix) * std::min(1.1, S.out) * clampd(1 + p.db(0) / 60, 0, 1));
   if (ph > 1) c->drawRect(SkRect::MakeLTRB(px - 2, S.yB - ph, px + 2, S.yB), fill(white(.9f)));
-  surface(c, S, a.col, F);
-  reach(c, S, a.col);
+  surface(c, Q, metalCol(S, a.col), F);
+  reach(c, S, metalCol(S, a.col));
 }
 
 void sheetHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
@@ -257,15 +289,23 @@ void sheetHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicU
   const double front = rowDepth(0), third = rowDepth(kRows / 3), us = S.u(S.pre);
   put("mix", S.at(0, 1), S.yB - 34 * std::sqrt(1 - S.mix) * std::min(1.1, S.out), SK_ColorWHITE, "Mix " + pct(S.mix * 100), "mix",
       [S](SkPoint p) { const double h = clampd((S.yB - p.y()) / (34 * std::min(1.1, S.out)), 0, 1); return 100 * (1 - h * h); });
-  put("pre", S.at(us, front), S.ground(front) - 20, d.color, "Pre-delay " + msText(S.pre), "pdl", [S, front](SkPoint p) { return 1000 * S.secs(S.uOf(p.x(), front)); });
+  put("pre", S.at(us, front), S.ground(front) - 20, d.color, "Pre-delay " + num::ms(S.pre), "pdl", [S, front](SkPoint p) { return 1000 * S.secs(S.uOf(p.x(), front)); });
   put("decay", S.at(S.u(S.pre + S.decay), front), S.ground(front), d.color, "Decay " + msText(S.decay), "decay", [S, front](SkPoint p) { return S.secs(S.uOf(p.x(), front)) - S.pre; });
   const double x3 = us + 3 * S.gap() / (S.R - S.L);
+  const double asideAt = .4, full = 60 / S.loss(S.hz(asideAt)), rest = S.loss(S.hz(asideAt)) - 60 / S.decay;
+  put("aside", S.at(S.u(ends(S, asideAt, 1 + 5 * S.aside)), asideAt), S.ground(asideAt), num::kLevel, "Step aside " + pct(S.aside * 100), "aside", [S, asideAt, full, rest](SkPoint p) {
+    const double t = std::min(full, std::max(.02, S.secs(S.uOf(p.x(), asideAt)) - S.pre - S.swell * S.rise()));
+    return 100 * ((60 / t - rest) * S.decay / 60 - 1) / 5;
+  });
+  put("swell", S.at(us + (S.u(S.pre + S.rise()) - us) * S.swell, .75), S.ground(.75) - 26, num::kTime, "Swell " + pct(S.swell * 100), "swell",
+      [S, us](SkPoint p) { return 100 * (S.uOf(p.x(), .75) - us) / std::max(1e-6, S.u(S.pre + S.rise()) - us); });
   put("size", S.at(x3, third), S.ground(third) - S.high(S.secs(x3), third), kSoft, fmt("Size %.2f x", S.size), "size",
       [S, third, us](SkPoint p) { return (S.uOf(p.x(), third) - us) * (S.R - S.L) / 45; });
   auto pitch = [S](SkPoint p) { return S.hz((S.yF - p.y()) / (S.yF - S.yB)); };
   const double vl = S.depth(S.lowcut), vd = S.depth(S.damp);
   put("lo", S.at(0, vl), S.ground(vl), kTone, "Low cut " + hzText(S.lowcut), "lowcut", pitch);
-  put("hi", S.at(1, vd), S.ground(vd), kTone, "Damping " + hzText(S.damp), "damp", pitch);
+  const double top = al::hall::sheet(S.metal).top;
+  put("hi", S.at(1, vd), S.ground(vd), kTone, "Damping " + hzText(S.damp / top), "damp", [pitch, top](SkPoint p) { return pitch(p) / top; });
   put("shim", S.at(.74, 1), S.yB - 4 - 28 * S.shim, kTeeth, "Shimmer " + pct(S.shim * 100), "shim", [S](SkPoint p) { return 100 * (S.yB - 4 - p.y()) / 28; });
   put("duck", S.at(0, front) + 12, S.ground(front) + 2 + 17 * S.duck, kAmber, "Duck " + pct(S.duck * 100), "duck", [S, front](SkPoint p) { return 100 * (p.y() - S.ground(front) - 2) / 17; });
   put("width", (S.L + S.R) / 2 + 52 * S.width, S.foot, SK_ColorWHITE, "Width " + pct(S.width * 100), "width", [S](SkPoint p) { return 100 * (p.x() - (S.L + S.R) / 2) / 52; });

@@ -134,6 +134,10 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     r[40] = w; r[41] = 6; r[42] = 2; r[43] = -1; r[44] = 0x6c8c;
     return r;
   }
+  if (type == "move") return {(float)std::sin(t * 6), lin * .8f, lin, (float)(t * 2)};           // the mover, how loud it comes out and went in, the song's beat
+  if (type == "heat") return {lin, lin * .8f, quiet ? 0.f : .6f * w, lin * 9};                    // in, out, how far held back, how deep into the curve
+  if (type == "widen") return {lin, lin * .5f, lin * .4f, 9 + 5 * w, -8 - 5 * w, 15 + 20 * w, 21 + 24 * w};  // the sound, two copies, their cents, their ms
+  if (type == "chop") return {lin, lin * .7f, 1 - .5f * w, (float)(t * 2)};                       // the sound, the pieces, how far they step back, the song's beat
   if (type == "colib") {  // 32 flowers, the sixteenth the song is at, then a flower, a speed and a level for each of four birds
     std::vector<float> r(45, 0.f);
     for (size_t i = 0; i < 32; ++i) r[i] = quiet ? 0.f : .05f + .3f * std::fabs((float)std::sin((double)i));
@@ -1122,7 +1126,7 @@ static void plateSheet(const std::string& out) {
   std::vector<PicHandle> hs;
   const DeviceState s0 = [&] { DeviceState s = start(); s.v["shim"] = 50; s.v["duck"] = 50; return s; }();
   pic.handles(d, s0, SkSize::Make(W, H), PicUi{}, hs);
-  check(hs.size() == 9, "plate: nine grab points");
+  check(hs.size() == 11, "plate: eleven grab points");
   for (auto& h : hs) {
     const std::string k = h.keys[0];
     DeviceState s = s0;

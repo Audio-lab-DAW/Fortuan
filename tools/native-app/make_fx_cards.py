@@ -478,6 +478,27 @@ def _colib():
         return [F(f"M{n(x - 9)} {n(y - 1)}q6 -6 13 0l8 5l-9 -2q-6 4 -12 -3l-8 4z", C, a), F(f"M{n(x - 2)} {n(y - 3)}l-7 -10l11 8z", INK, .8 * a)]
     return out + bird(36, 17, 1) + bird(84, 22, .6)
 P["colib"] = _colib()
+def _move():   # a field in flat steps, the way through it and the dot
+    out = [R(2, 4 + i * 13, 100, 13, C, a) for i, a in enumerate((0, .55, .38, .22))]
+    return out + [S("M2 17H102", 2.4, C), S("M16 46Q52 40 88 12", 1.2, INK, .7, 2), D(16, 46, 2, INK, .6), D(66, 27, 6.5, INK)]
+P["move"] = _move()
+def _heat():   # before and after: grey hits, what they become over them
+    out = []
+    for i in range(24):
+        h = 24 * math.exp(-(i % 8) * .34)
+        out += [R(5 + i * 4, 30 - h, 3, 2 * h, GHOST), R(5 + i * 4, 30 - min(h, 13), 3, 2 * min(h, 13), C, 1 if h > 13 else .6)]
+    return out
+P["heat"] = _heat()
+P["widen"] = [S("M8 50H96", 1.2, GHOST), S("M20 50V22M84 50V16", 1.6, GHOST), S("M20 22L84 16", 1.4, C, .7), S(circ(20, 22, 9), 1.2, C, .5), S(circ(84, 16, 11), 1.2, C, .5), D(20, 22, 5, C), D(84, 16, 5, C), D(52, 50, 6, INK)]
+def _chop():   # three rows of pieces, each later than the one under it
+    out = []
+    for k, (x0, col, a) in enumerate(((4, INK, .9), (28, C, 1), (52, C, .55))):
+        y = 56 - k * 18
+        for i in range(4):
+            h = 14 * math.exp(-i * .45) * (1 - .15 * k)
+            out.append(R(x0 + i * 10, y - h, 8 if k else 9.6, h, col, a))
+    return out
+P["chop"] = _chop()
 def _bsig():   # a television, its card in blocks, a strip gone
     out = [S("M22 6h60a5 5 0 0 1 5 5v36a5 5 0 0 1-5 5h-60a5 5 0 0 1-5-5v-36a5 5 0 0 1 5-5z", 1.6, INK, .8)]
     for i in range(7):
@@ -669,6 +690,10 @@ L = {
     "serp": [ls("M9.5 5C5.5 6.2 3 9.5 3 13c0 4.7 4 8 9 8s9-3.5 9-8c0-2.3-1.1-4.2-2.7-5.6", 2.8), lf("M8.5 5.5C9.5 1.5 14 1.5 18 3.5L12.5 5.7L16.5 9C12.5 9.8 8.8 9 8.5 5.5Z", 1)],
     # creative devices, group G5
     "thrt": [lf("M2.5 12C6 6 9.5 5 12 7.2C14.5 5 18 6 21.5 12C18 17.500 15 19 12 19C9 19 6 17.500 2.5 12ZM6.2 12C9 14.6 10.500 15.2 12 15.2C13.5 15.2 15 14.6 17.8 12C15 10 13.5 10 12 11C10.500 10 9 10 6.2 12Z")],
+    "move": [ls("M4 18C9 18 13 6 20 5", 2.2, 0, .6), ld(13.5, 10.5, 4, 1)],
+    "heat": [ls("M3 12C5 3 8 3 10.5 7H13.5C16 7 14 17 17 17C19 17 20 15 21 12", 2.6)],
+    "widen": [ld(12, 16, 3.2, 1), ld(4.5, 9, 2.8), ld(19.5, 7, 2.8), ls("M7.3 8.700L16.7 7.4", 1.6, 0, .6)],
+    "chop": [lr(3, 15.5, 5, 5), lr(9.5, 9.5, 5, 5, 1), lr(16, 3.5, 5, 5)],
 }
 
 # every effect is a brand of its own, so the plates differ: 0 dark with the mark in the colour, 1 the solid colour with

@@ -36,6 +36,7 @@
 #include "../../dsp/al_dsp.h"
 #include "../../dsp/al_ring.h"
 #include "device.h"
+#include "hall_sheets.h"
 #include "tape_read.h"
 
 namespace al {
@@ -46,15 +47,6 @@ using namespace al::dsp;
 // the old device's eight lines, in samples at 44.1 kHz: its span, its loudness and its damping come from them
 constexpr int kOldHall[8] = {1553, 1867, 2237, 2677, 3187, 3733, 4339, 5051};
 constexpr int kOldPlate[8] = {353, 419, 503, 577, 673, 761, 853, 1013};
-
-// The five sheets. steel is what Plate always was.
-struct Sheet { double span, top, topDb, swing, bend; int stages; double vol; };
-inline const Sheet& sheet(int i) {
-    static const Sheet S[5] = {{1, 1, 1, 1, 0, 0, 1}, {.66, .95, .8, .7, .35, 8, .68}, {.8, 1.6, .7, .5, .72, 20, .9}, {1.45, .55, 1.1, 1.7, .5, 12, 1.25}, {1.15, 2.6, .35, 2.2, .2, 6, 1}};
-    return S[i < 0 || i > 4 ? 0 : i];
-}
-inline int sheetOf(const std::string& s) { return s == "gold" ? 1 : s == "tin" ? 2 : s == "bronze" ? 3 : s == "glass" ? 4 : 0; }
-inline double swellSec(double swell, double decay) { return swell * std::min(decay * .55, 2.6); }
 
 // What the knobs ask of the ring, and how loud it must be for the old device's level
 struct HallPlan {
@@ -159,9 +151,9 @@ struct Hall : Processor {
     }
     // the ring's settings while it steps aside: the same, losing `held` times as fast
     ring::Set heldSet() const { ring::Set s = base; if (held > 1 && !freeze) { for (double& r : s.rt) r = std::max(.12, r / held); } return s; }
-    // for the picture: how many times faster the ring dies now, and how loud the sound that comes in is
+    // for the picture: the first two are the chain's (what it adds, what goes in; ChainSlot::wetTap), then how many times faster the ring dies now
     float rep_[2] = {1, 0}; uint32_t seq_ = 0; int cnt = 0;
-    int drRead(float* o, uint32_t& seq) const override { seq = seq_; o[0] = rep_[0]; o[1] = rep_[1]; return 2; }
+    int drRead(float* o, uint32_t& seq) const override { seq = seq_; o[0] = 0; o[1] = rep_[1]; o[2] = rep_[0]; return 3; }
     double outGain() { if (outS.moving()) og_ = dbToGain(outS.tick()); return og_; }
 
     void process(const float* iL, const float* iR, float* oL, float* oR, int n) override {

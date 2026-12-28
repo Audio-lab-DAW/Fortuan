@@ -69,12 +69,12 @@ struct Chop : Processor {
             oL[i] = (float)(l * dk + w[0] * wk); oR[i] = (float)(r * dk + w[1] * wk);
             w0 = std::max(w0, (float)std::max(std::fabs(l), std::fabs(r))); w1 = std::max(w1, (float)(std::max(std::fabs(w[0]), std::fabs(w[1])) * du)); w2 = (float)du;
         }
-        if ((cnt += n) >= 512) { rr[0] = w0; rr[1] = w1; rr[2] = w2; w0 = w1 = 0; cnt = 0; seq_++; }
+        if ((cnt += n) >= 512) { rr[0] = w0; rr[1] = w1; rr[2] = w2; rr[3] = (float)(b0 + n / beat); w0 = w1 = 0; cnt = 0; seq_++; }
     }
     void flushTiny() override { for (auto& a : z) for (auto& b : a) for (double& v : b) if (std::fabs(v) < 1e-30) v = 0; }
-    // for the picture: how loud the sound and the pieces are, and how far the pieces stepped back (1: not at all)
-    float rr[3] = {0, 0, 1}, w0 = 0, w1 = 0, w2 = 1; int cnt = 0; uint32_t seq_ = 0;
-    int drRead(float* o, uint32_t& seq) const override { seq = seq_; for (int i = 0; i < 3; i++) o[i] = rr[i]; return 3; }
+    // for the picture: how loud the sound and the pieces are, and how far the pieces stepped back (1: not at all), the song's beat
+    float rr[4] = {0, 0, 1, 0}, w0 = 0, w1 = 0, w2 = 1; int cnt = 0; uint32_t seq_ = 0;
+    int drRead(float* o, uint32_t& seq) const override { seq = seq_; for (int i = 0; i < 4; i++) o[i] = rr[i]; return 4; }
 };
 
 }  // namespace chop

@@ -60,6 +60,7 @@ std::string_view deviceSounds(const std::string& type, bool inst) {
       {"ott", "Cx"}, {"side", "Cd"}, {"limit", "Cs"}, {"glue", "Cs"}, {"duck", "Cw"}, {"gate", "Cd"}, {"mband", "Ct"}, {"deess", "Cv"},
       {"trans", "Dc"}, {"dbus", "Dx"}, {"ftvs", "Cw"}, {"drive", "X"}, {"clip", "Xc"}, {"sat", "X"}, {"crush", "Xn"}, {"bsig", "Xn"},
       {"obsid", "Xm"}, {"delay", "E"}, {"tdelay", "Ew"}, {"vdelay", "En"}, {"bdelay", "Ea"}, {"etape", "Ew"}, {"colib", "Eq"}, {"serp", "Ex"},
+      {"move", "Wt"}, {"heat", "Xc"}, {"widen", "Sw"}, {"chop", "En"},
       {"pcard", "Ea"}, {"abac", "Et"}, {"tstop", "Ne"}, {"sdly", "Se"}, {"ndelay", "Ea"}, {"ncan", "Eav"}, {"nrep", "Ae"}, {"reverb", "R"},
       {"hall", "R"}, {"conv", "Rm"}, {"kstone", "Rk"}, {"bhole", "Rn"}, {"blur", "Rn"}, {"clouds", "Rn"}, {"tide", "Wr"}, {"ntide", "Aw"},
       {"chorus", "W"}, {"phaser", "W"}, {"shaper", "Wc"}, {"ftms", "Wt"}, {"ftsf", "Nd"}, {"fshift", "Wx"}, {"tala", "Wm"}, {"chim", "Wv"},

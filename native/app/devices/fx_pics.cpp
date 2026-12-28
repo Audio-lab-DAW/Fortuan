@@ -720,6 +720,10 @@ void abacusPics(std::map<std::string, InstPic>& o);  // fx_pics_abac.cpp
 void colibriPics(std::map<std::string, InstPic>& o);  // fx_pics_colib.cpp
 void badSignalPics(std::map<std::string, InstPic>& o);  // fx_pics_bsig.cpp
 void punchCardPics(std::map<std::string, InstPic>& o);  // fx_pics_pcard.cpp
+void moverPics(std::map<std::string, InstPic>& o);  // fx_pics_move.cpp
+void heatPics(std::map<std::string, InstPic>& o);   // fx_pics_heat.cpp: Distort
+void widenPics(std::map<std::string, InstPic>& o);  // fx_pics_widen.cpp
+void chopPics(std::map<std::string, InstPic>& o);   // fx_pics_chop.cpp
 void talaveraPic(std::map<std::string, InstPic>& o);  // fx_pics_tala.cpp (G3 spectrum)
 void chimeraPic(std::map<std::string, InstPic>& o);  // fx_pics_chim.cpp (G3 spectrum)
 void dunePic(std::map<std::string, InstPic>& o);     // fx_pics_dune.cpp (G3 spectrum)
@@ -774,6 +778,10 @@ const InstPic* fxPic(const std::string& type) {
     colibriPics(o);
     badSignalPics(o);
     punchCardPics(o);
+    moverPics(o);
+    heatPics(o);
+    widenPics(o);
+    chopPics(o);
     // group Ringing and feedback
     ceibaPics(o);
     obsidPics(o);

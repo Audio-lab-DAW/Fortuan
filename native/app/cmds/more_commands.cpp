@@ -710,6 +710,10 @@ void installMoreCommands(AppCore& app) {
   C("fx.colib.add", "Add Colibri to selected track", "Insert", "colibri hummingbird loops grains", fxAdd("colib"));
   C("fx.bsig.add", "Add Bad Signal to selected track", "Insert", "bad signal bit crusher dither codec mp3 packet loss cd skip radio lo-fi glitch", fxAdd("bsig"));
   C("fx.pcard.add", "Add Punch Card to selected track", "Insert", "punch card beat repeat reverse half speed stutter roll glitch permute", fxAdd("pcard"));
+  C("fx.move.add", "Add Move to selected track", "Insert", "move filter phaser pan tremolo wobble sweep", fxAdd("move"));
+  C("fx.heat.add", "Add Distort to selected track", "Insert", "distort saturate overdrive warm squash heat", fxAdd("heat"));
+  C("fx.widen.add", "Add Widen to selected track", "Insert", "widen wide stereo double detune", fxAdd("widen"));
+  C("fx.chop.add", "Add Chop to selected track", "Insert", "chop pieces slices pitch echo granular", fxAdd("chop"));
   C("fx.ceiba.add", "Add Ceiba to selected track", "Insert", "ceiba tree ring resonator", fxAdd("ceiba"));
   C("fx.obsid.add", "Add Crystal Forest to selected track", "Insert", "crystal obsidian glass crack shatter distortion", fxAdd("obsid"));
   C("fx.serp.add", "Add Serpent to selected track", "Insert", "serpent snake feedback loop echo drone", fxAdd("serp"));

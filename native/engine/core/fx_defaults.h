@@ -71,6 +71,7 @@ static const FxDefault kFxDefaults[] = {
     {"heat", "squash", 20}, {"heat", "heat", 40}, {"heat", "low", 0}, {"heat", "mid", 0}, {"heat", "high", 0}, {"heat", "mix", 100}, {"heat", "out", 0},
     {"move", "swing", 0}, {"move", "edge", 70}, {"move", "fil", 55}, {"move", "pha", 0}, {"move", "pan", 35}, {"move", "vol", 0}, {"move", "freq", 1300}, {"move", "res", 30}, {"move", "warm", 20}, {"move", "s1", 100}, {"move", "s2", 20}, {"move", "s3", 70}, {"move", "s4", 20}, {"move", "s5", 100}, {"move", "s6", 40}, {"move", "s7", 10}, {"move", "s8", 60},
     {"widen", "width", 60}, {"widen", "cents", 9}, {"widen", "gap", 15}, {"widen", "above", 280},
+    {"hall", "swell", 0}, {"hall", "aside", 0},
     {"chop", "pitch", 12}, {"chop", "soft", 50}, {"chop", "scat", 0}, {"chop", "rep", 45}, {"chop", "room", 40}, {"chop", "mix", 35},
     {"tala", "size", 80}, {"tala", "layers", 4}, {"tala", "faith", 100}, {"tala", "stick", 40}, {"tala", "rhythm", 100}, {"tala", "pitch", 0}, {"tala", "rev", 0}, {"tala", "keep", 0}, {"tala", "width", 100}, {"tala", "seed", 1}, {"tala", "mix", 100},   // G3 spectrum
     {"chim", "colour", 100}, {"chim", "rhythm", 100}, {"chim", "note", 0}, {"chim", "breath", 40}, {"chim", "size", 0}, {"chim", "detail", 80}, {"chim", "smooth", 0}, {"chim", "keep", 0}, {"chim", "mix", 100},   // G3

@@ -17,14 +17,16 @@ const std::vector<DeviceFamily>& families() {
           {"ftvs", "Drawn curve", "Ducks along a curve you draw"}}},
       {"Shaper", false, {
           {"shaper", "One curve", "One drawn curve moves the volume, a filter or the pan"},
-          {"ftms", "Four curves", "Filter, pan, width and crush, each with a curve of its own"}}},
+          {"ftms", "Four curves", "Filter, pan, width and crush, each with a curve of its own"},
+          {"move", "Move", "One mover drives a filter, a phaser, the sides and the level together"}}},
       {"Filter", false, {
           {"filter", "Low-pass", "A plain low-pass: cutoff and resonance"},
           {"afilt", "Moving", "A filter with an LFO and an envelope follower"},
           {"filter2", "Models", "Filters modelled on old synths"}}},
       {"Saturate", false, {
           {"drive", "Simple", "One drive for whole sound"},
-          {"sat", "Three bands", "Low, mid and high driven apart"}}},
+          {"sat", "Three bands", "Low, mid and high driven apart"},
+          {"heat", "Distort", "Squash, then heat in five metals, then tone; the loudness stays put"}}},
       {"Multiband", false, {
           {"ott", "OTT", "Three bands squashed from above and below at once"},
           {"mband", "Three compressors", "A compressor each for lows, mids and highs, or middle and sides"}}},
@@ -36,7 +38,7 @@ const std::vector<DeviceFamily>& families() {
       {"Reverb", false, {
           {"reverb", "Room", "Simple room"},
           {"hall", "Hall", "A big hall with movement and shimmer", "mode", "hall"},
-          {"hall", "Plate", "A dense metal plate", "mode", "plate"},
+          {"hall", "Plate", "Five sheets of metal and glass that fade, swell or step aside", "mode", "plate"},
           {"conv", "Real spaces", "Eight spaces that answer like a real room, or your own recording"},
           {"kstone", "In key", "A big reverb that keeps only notes of the key or chord"}}},
       {"Step FX", false, {
