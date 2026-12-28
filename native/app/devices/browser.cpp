@@ -511,7 +511,7 @@ void BrowserDrawer::setSlim(bool on) {
   const BrowseLook l = on ? fNarrow : fWide;
   fPill->setHidden(on);
   if (fPill->rowRoom) fPill->rowRoom->setHidden(on);
-  for (View* v : {(View*)fPill->lights, fPill->lead}) if (ui::View::alive(v)) v->setHidden(on);  // beside the song the tabs need the whole row
+  if (ui::View::alive(fPill->lead)) fPill->lead->setHidden(on);  // beside the song the tabs need the whole row
   fSideBtns->setHidden(!on);
   fGap->setHidden(on);
   fBar->gap(on ? 0 : 6);
