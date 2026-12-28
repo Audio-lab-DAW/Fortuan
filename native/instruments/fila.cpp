@@ -63,6 +63,11 @@ static const int kBodyN[5] = {0, 4, 5, 4, 3};
 // ---- the stiff string's loop design (physical-dsp.md 3, "Stiff string") ----
 inline double stiffB(double stiffPct) { return 0.003 * (stiffPct / 100) * (stiffPct / 100); }
 inline double loopC(double brightPct) { return 0.85 * (1 - brightPct / 100); }
+// a loop filter's coefficient c, written for 48 kHz, at a higher rate: it takes as much from each trip at every frequency
+inline double loopAt(double c, double fs) {
+    if (fs <= 48000 || c <= 0) return c;
+    const double k = c / ((1 - c) * (1 - c)) * (fs / 48000) * (fs / 48000); return (2 * k + 1 - std::sqrt(4 * k + 1)) / (2 * k);
+}
 // the loop's total phase at w (radians, as a positive delay x w) without the integer part
 inline double loopPhase(double w, double eta, double c, double a, int M) { return -ap1Phase(eta, w) - lp1Phase(c, w) - (M ? M * ap1Phase(a, w) : 0.0); }
 inline double loopGroup(double w, double eta, double c, double a, int M) { return ap1Group(eta, w) + lp1Group(c, w) + (M ? M * ap1Group(a, w) : 0.0); }
@@ -297,7 +302,7 @@ private:
     // settings (A: as set; the rest: read at a block start)
     int modelA_ = MString, excA_ = EPluck, sysA_ = 1, bodyA_ = 0, ksrcA_ = 0, krootA_ = -1; bool effA_ = false, kminA_ = false, dirty_ = true;
     int model_ = MString, exc_ = EPluck, sys_ = 1, body_ = 0, kroot_ = -1; bool eff_ = false, kmin_ = false;
-    double loss_ = 4, bright_ = 60, stiff_ = 0, len_ = 1, nonlin_ = 0, symp_ = -90, hard_ = 50, bpres_ = 50, bspd_ = 50, noise_ = -90;
+    double hot_ = 1, syC_ = 0.2, loss_ = 4, bright_ = 60, stiff_ = 0, len_ = 1, nonlin_ = 0, symp_ = -90, hard_ = 50, bpres_ = 50, bspd_ = 50, noise_ = -90;
     double strike_ = 23, pick_ = 20, pwid_ = 50, glideMs_ = 0, tune_ = 0, fine_ = 0, mix_ = 1, mixNow_ = -1; int knote_ = 60;
     // memory
     std::vector<double> mem_; unsigned mask_ = 1023; int lineN_ = 1024;
@@ -329,7 +334,7 @@ private:
         v.w = 0;
     }
     void readAll() {
-        glideK_ = 1 - std::exp(-1 / (0.005 * sr_));
+        glideK_ = 1 - std::exp(-1 / (0.005 * sr_)); hot_ = overRate(sr_);
         model_ = modelA_; exc_ = excA_; sys_ = sysA_; body_ = bodyA_; eff_ = effA_; kroot_ = krootA_; kmin_ = kminA_;
         loss_ = p("loss"); bright_ = p("bright"); stiff_ = p("stiff"); len_ = p("len"); nonlin_ = p("nonlin"); symp_ = p("symp");
         hard_ = p("hard"); bpres_ = p("bpres"); bspd_ = p("bspd"); noise_ = p("noise"); strike_ = p("strike"); pick_ = p("pick");
@@ -367,7 +372,7 @@ private:
             v.rend = std::min(0.995, std::pow(10.0, -3.0 / (loss_ * f * 2)));
             return;
         }
-        v.c = loopC(bright_);
+        v.c = loopAt(loopC(bright_), sr_);
         v.M = (model_ == MStiff && stiff_ > 0) ? kMd : 0;
         v.a = v.M ? aLookup(stiff_, f / sr_, v.c) : 0;
         if (v.M) {   // a very stiff high note: the allpasses alone last longer than its period. Fewer and weaker ones then, the same note
@@ -402,7 +407,7 @@ private:
                 for (int k = 0; k < 3; k++) { fr[k] = b[k] * std::pow(2.0, std::ceil(std::log2(f0 / b[k]))); fr[k + 3] = 2 * fr[k]; }
             }
         }
-        const double c = 0.2;
+        const double c = syC_ = loopAt(0.2, sr_);
         for (int k = 0; k < kSy; k++) {
             const double f = fr[k];
             if (!(f > 0 && f < 0.4 * sr_)) continue;
@@ -423,8 +428,8 @@ private:
         if (v.fNow != v.f0 || eff_) clearLines(v); else clearTail(v);   // a glide or the effect's retunes: the whole lines
         v.mal.k = v.mal.W = 0; v.plk.n = v.plk.k = 0;
         if (!tube() && !eff_) {
-            if (exc_ == EMallet) v.mal.start(hard_, vel, sr_);
-            else if (exc_ == EPluck) v.plk.start(hard_, vel, sr_, rng_);
+            if (exc_ == EMallet) v.mal.start(hard_, vel * overRate(sr_), sr_);
+            else if (exc_ == EPluck) v.plk.start(hard_, vel * overRate(sr_), sr_, rng_);
         }
     }
     void effNote(int pitch) {
@@ -517,9 +522,9 @@ private:
             double nv;
             if (eff_ || exc_ == EAudio) nv = inx;
             else if (exc_ == EBow) { const double dv = stkBowSpeed(bspd_) * (v.held ? 1 : 0) - (bref + nref); nv = dv * stkBow(dv, stkBowPress(bpres_)) * 0.25; }
-            else if (exc_ == EBreath) nv = 0.05 * (0.25 + 0.55 * bpres_ / 100) * v.vel * v.bAtt * v.bRel * gauss();
+            else if (exc_ == EBreath) nv = 0.05 * (0.25 + 0.55 * bpres_ / 100) * v.vel * v.bAtt * v.bRel * hot_ * gauss();
             else nv = exc_ == EMallet ? v.mal.tick() : v.plk.tick();
-            if (ng_ > 0 && v.held) nv += ng_ * 0.05 * gauss();
+            if (ng_ > 0 && v.held) nv += ng_ * 0.05 * hot_ * gauss();
             N[w & m] = softLimit(bref + nv, 4, 8); B[w & m] = softLimit(nref + nv, 4, 8);
             v.en += ea_ * (yb * yb - v.en);
             v.shiftC = shift;
@@ -529,7 +534,7 @@ private:
                 for (int k = 0; k < v.nsy; k++) {
                     Sym& s = v.sy[k]; double* S = line(v, 3 + k);
                     double y = S[(w - v.at.sy[k]) & m]; if (old > 0) y += (S[(w - v.was.sy[k]) & m] - y) * old;
-                    s.lp = 0.8 * y + 0.2 * s.lp;
+                    s.lp = (1 - syC_) * y + syC_ * s.lp;
                     const double tt = s.g * s.lp, ya2 = s.eta * tt + s.ax - s.eta * s.ay; s.ax = tt; s.ay = ya2;
                     S[w & m] = softLimit(ya2 + x, 4, 8);
                     tot += y; s.lvl = std::max(s.lvl, std::fabs(y));

@@ -108,6 +108,9 @@ struct Ramp {
     inline double next() { if (left > 0) { v += step; left--; } return v; }
 };
 
+// Strikes, plucks and noise have a fixed energy in samples: above 48 kHz a string needs this much more of them for the same loudness, a mode this much less
+inline double overRate(double fs) { return fs > 48000 ? std::sqrt(fs / 48000) : 1; }
+
 // ==== Part 2 (with Resonant Matter): exciters and helpers (physical-dsp.md 2, "Exciters") ====
 // a small fixed random generator (xorshift64*), seeded per instance or per note: renders are repeatable
 struct Rng {

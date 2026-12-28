@@ -88,13 +88,14 @@ double barShape(double b, double p) {
     return (std::cos(b * p) - s * std::sin(b * p) + 0.5 * ex + 0.5 * std::exp(-b * p) * (1 + s)) / 2.0;
 }
 
+constexpr double kTop = 16;
 struct Voice {
     bool on = false, held = false; int note = 60; long long born = 0;
     KeyPath kp{}; double vel = 1, f0 = 261.6, fGo = 261.6, fNow = 261.6;   // fGo: glide target, fNow: the note frequency the modes are at
     int fade = 0, fadeN = 1;
     int N = 0;                                // modes sounding (below 0.45 fs)
     double c1[kM], c2[kM], sn[kM], cth[kM], gs[kM], gin[kM], gl[kM], gr[kM], y1[kM], y2[kM], A2[kM];
-    double s = 1, xprev = 0;
+    double s = 1, xprev = 0, top = kTop;    // top: the most power the modes may hold
     double wl[kM], wr[kM]; int turn = 0, turnN = 1, Nto = 0;   // while turn runs: the gains it comes from (wl, wr, with s in them), and N after it
     Mallet mal; Pluck plk; bool bow = false;
 };
@@ -229,16 +230,17 @@ private:
     bool effOn_ = false; int effHeld_ = -1;
     double pm_ = 1, pmUsed_ = 1;
     // display
-    double lvG_ = 1, lvNow_ = -1, glideK_ = 1;   // mixNow_, lvNow_: on their way to the dial (5 ms); below 0: not yet anywhere
+    double lvG_ = 1, lvNow_ = -1, glideK_ = 1, topFall_ = 1, rate_ = 1;   // rate_: above 48 kHz a force pushes the modes this many times as often
+      // mixNow_, lvNow_: on their way to the dial (5 ms); below 0: not yet anywhere
     void glide(double& now, double to) { if (now != to) now = now < 0 || std::fabs(to - now) < 1e-7 ? to : now + (to - now) * glideK_; }
     float drV_[kDrN]; uint32_t drSeq_ = 0; int drBlk_ = 0; double flow8_[8] = {0}, moved_ = 0;
 
     void readAll() {
-        glideK_ = 1 - std::exp(-1 / (0.005 * sr_));
+        rate_ = std::max(1.0, sr_ / 48000); glideK_ = 1 - std::exp(-1 / (0.005 * sr_)); topFall_ = std::exp(-kBlk / (0.3 * sr_));
         shape_ = shapeA_; exc_ = excA_; eff_ = effA_;
         nModes_ = (int)std::lround(p("modes")); size_ = p("size"); mat_ = p("mat"); damp_ = p("damp"); inh_ = p("inh");
         bloom_ = p("bloom"); mute_ = p("mute"); bright_ = p("bright"); hard_ = p("hard"); bpres_ = p("bpres"); bspd_ = p("bspd");
-        noise_ = p("noise"); noiseG_ = dbToGain(noise_); strike_ = p("strike"); pick_ = p("pick"); pwid_ = p("pwid"); glideMs_ = p("glide"); tune_ = p("tune");
+        noise_ = p("noise"); noiseG_ = dbToGain(noise_) / overRate(sr_); strike_ = p("strike"); pick_ = p("pick"); pwid_ = p("pwid"); glideMs_ = p("glide"); tune_ = p("tune");
         fine_ = p("fine"); mix_ = p("mix") / 100; lvG_ = dbToGain(p("lv")); knote_ = (int)std::lround(p("knote"));
         tables();
     }
@@ -299,14 +301,41 @@ private:
             N++;
         }
         v.N = N;
-        double e = 0; for (int k = 0; k < N; k++) e += v.gs[k] * v.gs[k] * (v.gl[k] * v.gl[k] + v.gr[k] * v.gr[k]) / 2;
-        v.s = 0.3 / (std::sqrt(e) + 1e-3);
+        v.s = loud(v, v.gs, N);
     }
-    // the same for a voice that rings while a dial turns or its shape changes: it keeps its states, its pick-up fades over
+    // the output gain that makes up for how strongly the exciter (gs) and the pick-ups meet the modes
+    static double loud(const Voice& v, const double* gs, int N) {
+        double e = 0; for (int k = 0; k < N; k++) e += gs[k] * gs[k] * (v.gl[k] * v.gl[k] + v.gr[k] * v.gr[k]) / 2;
+        return 0.3 / (std::sqrt(e) + 1e-3);
+    }
+    // the power the modes put out now
+    static double heard(const Voice& v, int N) {
+        double e = 0;
+        for (int k = 0; k < N; k++) {
+            const double a = (v.y1[k] * v.y1[k] + v.y2[k] * v.y2[k] - 2 * v.cth[k] * v.y1[k] * v.y2[k]) / std::max(v.sn[k] * v.sn[k], 1e-6);
+            e += a * (v.gl[k] * v.gl[k] + v.gr[k] * v.gr[k]);
+        }
+        return e * v.s * v.s;
+    }
+    // the same for a voice that rings while a dial turns or its shape changes: it keeps its states, its pick-up fades over.
+    // Brightness, Strike and the shape change how hard the exciter hits and make up for it in the output gain: what rings was hit
+    // the old way, so its states take that gain on them. Without it a bright new hit was heard through the old, high gain (a burst).
     void redesign(Voice& v) {
         const double to = 1 - (double)v.turn / v.turnN, from = 1 - to; const int n = v.N;
         for (int k = 0; k < n; k++) { v.wl[k] = v.s * v.gl[k] * to + (v.turn ? v.wl[k] * from : 0); v.wr[k] = v.s * v.gr[k] * to + (v.turn ? v.wr[k] * from : 0); }
+        double was[kM], cw[kM], sw[kM]; std::copy(v.gs, v.gs + n, was); std::copy(v.cth, v.cth + n, cw); std::copy(v.sn, v.sn + n, sw);
+        const double before = v.bow ? heard(v, n) : 0;
         design(v, true); v.Nto = v.N;
+        // a mode that jumps to another pitch goes on as loud and in the same phase: the state's second half belongs to the pitch
+        for (int k = 0; k < std::min(n, v.N); k++) if (v.cth[k] != cw[k] && sw[k] > 1e-6) v.y2[k] = v.y1[k] * v.cth[k] - (v.y1[k] * cw[k] - v.y2[k]) / sw[k] * v.sn[k];
+        if (!v.bow) {
+            const double q = loud(v, was, std::min(n, v.N)) / v.s;
+            for (int k = 0; k < n; k++) { v.y1[k] *= q; v.y2[k] *= q; v.wl[k] /= q; v.wr[k] /= q; }
+            v.top = std::max(kTop, v.top * q * q);   // a louder state is no fault here: the ceiling comes back down slowly
+        } else if (const double after = heard(v, std::min(n, v.N)); after > before) {   // the bow brings the new sound up, what rings gets no louder
+            const double q = std::sqrt(before / after);
+            for (int k = 0; k < n; k++) { v.y1[k] *= q; v.y2[k] *= q; v.wl[k] /= q; v.wr[k] /= q; }
+        }
         for (int k = n; k < v.N; k++) v.wl[k] = v.wr[k] = 0;
         for (int k = v.N; k < n; k++) v.gs[k] = v.gin[k] = v.gl[k] = v.gr[k] = 0;   // modes the new design does without ring on until it is there
         v.N = std::max(n, v.N); v.turn = v.turnN = std::max(1, (int)(kFadeSec * sr_));
@@ -320,13 +349,13 @@ private:
     }
     double noteHz(int note) const { return 440.0 * std::pow(2.0, (note - 69 + tune_ + fine_ / 100) / 12.0); }   // MIDI note (69 = A 440 Hz)
     void start(Voice& v, int note, double vel, double from) {
-        v.on = true; v.held = true; v.note = note; v.vel = vel; v.born = count_; v.fade = v.turn = 0; v.xprev = 0;
+        v.on = true; v.held = true; v.note = note; v.vel = vel; v.born = count_; v.fade = v.turn = 0; v.xprev = 0; v.top = kTop;
         v.f0 = noteHz(note); v.fGo = v.f0; v.fNow = (glideMs_ > 0 && from > 0) ? from : v.f0;
         design(v, false); if (pm_ != 1) retune(v);
         v.bow = exc_ == 2;
         v.mal.k = v.mal.W = 0; v.plk.n = v.plk.k = 0;
-        if (exc_ == 0) v.mal.start(hard_, vel, sr_);
-        else if (exc_ == 1) v.plk.start(hard_, strike_, v.f0, vel, sr_, rng_);
+        if (exc_ == 0) v.mal.start(hard_, vel / overRate(sr_), sr_);
+        else if (exc_ == 1) v.plk.start(hard_, strike_, v.f0, vel / overRate(sr_), sr_, rng_);
     }
     void effNote(int pitch, double vel) {   // the effect's one voice: a played note retunes it
         effHeld_ = pitch; Voice& v = v_[0];
@@ -371,8 +400,8 @@ private:
         double x;
         if (v.bow) {
             double vm = 0; for (int k = 0; k < v.N; k++) vm += v.gs[k] * ((v.c1[k] * v.y1[k] - v.c2[k] * v.y2[k]) - v.y1[k]);
-            x = bowForce(bowSpeed(bspd_) * (v.held ? 1 : 0) - vm, bowPress(bpres_));
-        } else if (exc_ == 3 || eff_) x = inx;
+            x = bowForce(bowSpeed(bspd_) * (v.held ? 1 : 0) - vm * rate_, bowPress(bpres_)) / rate_;
+        } else if (exc_ == 3 || eff_) x = inx / rate_;
         else x = exc_ == 0 ? v.mal.tick() : v.plk.tick();
         if (noise_ > -89) x += noiseG_ * 0.05 * rng_.white() * (v.held ? 1 : 0);
         double l = 0, r = 0; const double xp = v.xprev;
@@ -422,7 +451,8 @@ private:
                 }
                 bloomErr_ = std::max(bloomErr_, std::fabs(sum) / (tot + 1e-30));
             }
-            if (tot > 16) { const double g = std::sqrt(16 / tot); for (int k = 0; k < N; k++) { v.y1[k] *= g; v.y2[k] *= g; } }
+            if (tot > v.top) { const double g = std::sqrt(v.top / tot); for (int k = 0; k < N; k++) { v.y1[k] *= g; v.y2[k] *= g; } }
+            if (v.top > kTop) v.top = std::max(kTop, v.top * topFall_);
             for (int k = 0; k < N; k++) { flush(v.y1[k]); flush(v.y2[k]); }
             // a voice is over once its exciter is done and its power fell below -150 dB
             const bool exciting = v.bow || (!v.mal.done()) || (!v.plk.done()) || (eff_ && &v == &v_[0]) || exc_ == 3 || (noise_ > -89 && v.held);
