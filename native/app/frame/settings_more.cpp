@@ -252,6 +252,11 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     after(t, "midi.pushHold", C("midi.mpe", "MPE input", "auto", {"auto|Automatic", "on|Always", "off|Off"}, "Every finger bends, presses and slides its own note. Automatic: with Seaboard, LinnStrument, Osmose, Push 3 and other keyboards that play MPE or MIDI 2.0. Always: with every keyboard", "mpe polyphonic expression roli seaboard linnstrument osmose per note bend slide midi 2.0 ump"));
     after(t, "ctl.mappings", o);
     after(t, "ctl.mappings", s);
+#ifndef __EMSCRIPTEN__
+    after(t, "ctl.mappings", T("link.startStop", "Ableton Link: start and stop together", true, "Play and Stop reach everyone who has this on", "ableton link transport sync"));
+    after(t, "ctl.mappings", C("link.audio", "Ableton Link Audio", "off", {"off|Disabled", "on|Enabled"}, "Sound to and from the same apps. Choose what in its window. A cable is best on stage", "ableton link audio network sound stream wifi share send receive jam"));
+    after(t, "ctl.mappings", C("link.on", "Ableton Link", "off", {"off|Disabled", "on|Enabled"}, "Same tempo and beat as other music apps on this network. Play waits for the bar", "ableton link sync jam network wifi tempo beat together ipad"));
+#endif
     after(t, "audio.balance", T("browser.listen", "Play a sample when you click it", true, "In the browser, before you put it in the song", "preview audition browser samples listen"));
 #ifndef __EMSCRIPTEN__  // the browser preview cannot run its model
     after(t, "browser.listen", T("samples.soundSearch", "Search samples by sound", false, "Finds samples that sound like what you type. Downloads its model once", "browser samples find audio ai listen clap"));

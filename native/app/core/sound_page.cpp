@@ -60,6 +60,7 @@ SoundPage::SoundPage(ui::ArrangeScreen& a, frame::AppFrame& f, ui::Window& w, st
     : fArr(a), fFrame(f), fUi(w), fOpen(std::move(openOutput)) {
   frame::settingChoices()["audio.output"] = {"|System default"};
   frame::settingChoices()["audio.input"] = {"|System default"};
+  fArr.engine().inputIsNetwork = fFrame.prefs.text("audio.input") == "link";
   frame::settingChoices()["audio.outPair"] = {"0|1 + 2"};
   std::vector<std::string> prof = {"|Automatic"};
   for (auto& [id, name] : deviceProfiles()) prof.push_back(id + "|" + name);
@@ -202,13 +203,14 @@ void SoundPage::changed(const std::string& id) {
   else if (id == "audio.setup") { if (!fBusy && p.text(id) != fSetup) setup(p.text(id)); }
   else if (id == "audio.outPair") e.send("{\"cmd\":\"outpair\",\"pair\":" + std::to_string(std::atoi(p.text(id).c_str())) + "}", nullptr);
   else if (id == "audio.threads") e.send("{\"cmd\":\"twobuf\",\"threads\":" + std::to_string(std::atoi(p.text(id).c_str())) + "}", nullptr);
+  else if (id == "link.on" || id == "link.audio") findDevices(false);
   else if (id == "audio.recOffset") e.send("{\"cmd\":\"recoffset\",\"ms\":" + num(p.number(id), 2) + "}", nullptr);
   else if (id == "audio.toneKind" || id == "audio.toneHz" || id == "audio.toneDb") { if (fTone) sendTone(); }
   else if (id == "audio.output" || id == "audio.input") {  // another card: its own pairs, its own delay
     fHeard = false;
     fMeasured.clear();
     if (id == "audio.output") { fGone.clear(); fUi.dropNote("unplug"); }
-    if (id == "audio.input") { fTested.clear(); if (fTesting) testInput(false); }
+    if (id == "audio.input") { fArr.engine().inputIsNetwork = p.text(id) == "link"; fTested.clear(); if (fTesting) testInput(false); }
     if (!fBusy) keepChoice();
     findDevices(false, [this] { checkOutput(); });
   }
@@ -256,6 +258,10 @@ void SoundPage::findDevices(bool say, std::function<void()> then) {
       if (n > 2 && (chosen.empty() ? def && def->boolean() : uid == chosen)) chans = n;
     }
     for (int k = 0; k < std::min(32, chans / 2); ++k) pairs.push_back(std::to_string(k) + "|" + std::to_string(2 * k + 1) + " + " + std::to_string(2 * k + 2));
+    if (fFrame.prefs.text("link.on") == "on" && fFrame.prefs.text("link.audio") == "on") {  // others on the network (rest/link_sync.cpp)
+      in.push_back("link|Ableton Link Audio");
+      frame::inputChannels()["link"] = 8;
+    }
     if (say) fUi.notify(std::to_string(out.size() - 1) + (out.size() == 2 ? " output and " : " outputs and ") + std::to_string(in.size() - 1) + (in.size() == 2 ? " input found" : " inputs found"), 1);
     // a chosen card that is not connected stays in its list by name, so the choice is not lost
     auto keep = [](const std::string& id, std::vector<std::string>& now, const std::string& uid) {

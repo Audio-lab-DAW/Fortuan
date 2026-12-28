@@ -261,6 +261,13 @@ void ArrangeScreen::midiThere(bool on) {
     if (k.id == "transport.midi" && k.gone == on) { k.gone = !on; applyControls(); return; }
 }
 
+void ArrangeScreen::linkShow(bool on, int others, bool waits) {
+  if (!fLinkSign) return;
+  if (on) fLinkSign->show(others, waits);
+  for (auto& k : fBarControls)
+    if (k.id == "transport.link" && k.gone == on) { k.gone = !on; applyControls(); return; }
+}
+
 void ArrangeScreen::midiSeen(int note) {
   if (!window()) return;
   extraState.midiNote = note;

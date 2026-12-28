@@ -120,6 +120,7 @@ class ArrOverview;
 class SongOverview;
 class ArrClock;
 class MidiLights;
+class LinkSign;
 class HintLine;
 class LiveSigns;
 class LivePlate;
@@ -515,6 +516,8 @@ class ArrangeScreen : public View, public ClipsHost {
   void midiSeen(int note);                                // a note came in from a keyboard or controller
   void midiLight(bool out);                               // any MIDI message came in (or went out): its light in the transport bar
   void midiThere(bool on);                                // a MIDI device is on: the lights have a place in the bar
+  void linkShow(bool on, int others, bool waits);         // Ableton Link: its sign in the bar, there while it is Enabled
+  LinkSign* linkSign() const { return fLinkSign; }
   MidiLights* midiLights() const { return fMidiLights; }
   std::function<void()> wakeApp;                          // any thread: AppCore looks again soon (Host::wakeFromThread)
   const std::vector<BarExtra*>& extras() const { return fExtras; }
@@ -1917,6 +1920,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void placeMapTab(MapDock& d, bool seen);
   CpuMeter* fCpu = nullptr;
   MidiLights* fMidiLights = nullptr;
+  LinkSign* fLinkSign = nullptr;
   uint64_t fClockSent = 0;
   SettingsMark* fMark = nullptr;
   LoudButton* fLoudBtn = nullptr;

@@ -386,6 +386,7 @@ target_sources(fn_core PRIVATE cmds/arrange_commands.cpp cmds/live_commands.cpp 
 target_sources(fn_core PRIVATE arrange/track_look.cpp)  # the tracks in full colour
 target_sources(fn_core PRIVATE song/song_key.cpp rest/song_key_window.cpp song/voice_split.cpp rest/voice_window.cpp)  # the song to another key, one track per voice
 target_sources(fn_core PRIVATE arrange/smart_snap.cpp)  # Smart snap, the sums
+target_sources(fn_core PRIVATE rest/link_sync.cpp)  # Ableton Link
 target_sources(fn_core PRIVATE song/section_mix.cpp arrange/section_mixes.cpp)  # a mix of its own for a section
 target_sources(fn_core PRIVATE song/part_macros.cpp arrange/part_hands.cpp arrange/part_map.cpp arrange/live_stage.cpp)  # Live's Stage window: macros, XY pad and Fill of the parts
 target_sources(fn_core PRIVATE rest/rec_computer.cpp rest/mixfind.cpp rest/mixcalc.cpp rest/mixwin.cpp rest/fair.cpp rest/mixstore.cpp rest/autofreeze.cpp rest/standby.cpp rest/mixcheck.cpp rest/references.cpp)
@@ -422,6 +423,8 @@ if(NOT EMSCRIPTEN)
   add_executable(fortuan_native_clips_test tests/clips_test.cpp)
   target_link_libraries(fortuan_native_clips_test PRIVATE fn_core)
   target_compile_definitions(fortuan_native_clips_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+  add_executable(fortuan_native_link_test tests/link_test.cpp)  # Ableton Link: rest/link_sync.cpp
+  target_link_libraries(fortuan_native_link_test PRIVATE fn_core)
   add_executable(fortuan_native_energy_test tests/energy_test.cpp)  # Energy saver: core/energy.h and what it changes
   target_link_libraries(fortuan_native_energy_test PRIVATE fn_core)
   target_compile_definitions(fortuan_native_energy_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
@@ -828,6 +831,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME layout COMMAND fortuan_native_layout_test --out ${CMAKE_BINARY_DIR}/layout-out)
   add_test(NAME arrange COMMAND fortuan_native_arrange_test --out ${CMAKE_BINARY_DIR}/arrange-out)
   add_test(NAME clips COMMAND fortuan_native_clips_test --out ${CMAKE_BINARY_DIR}/clips-out)
+  add_test(NAME link COMMAND fortuan_native_link_test --out ${CMAKE_BINARY_DIR}/link-out)
   add_test(NAME energy COMMAND fortuan_native_energy_test --out ${CMAKE_BINARY_DIR}/energy-out)
   add_test(NAME settings COMMAND fortuan_native_settings_test --out ${CMAKE_BINARY_DIR}/settings-out)
   add_test(NAME ctl COMMAND fortuan_native_ctl_test --out ${CMAKE_BINARY_DIR}/ctl-out)

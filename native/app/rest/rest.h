@@ -107,6 +107,10 @@ void syncInput(const std::string& port, const unsigned char* b, int n, double tS
 uint64_t syncSent();  // clock and time code messages that went out so far (the MIDI Out light)
 void syncShutdown();  // the clock sender thread stops (AppCore teardown: before the MIDI system and the engine go)
 int syncFollowApply(AppCore& app);   // what the followed device did since the last call, applied (bits of SyncFollow)
+// Ableton Link (link_sync.cpp)
+void linkApply(AppCore& app);              // a link.* setting changed
+void linkTimeUp(AppCore& app, double now);  // AppCore::timeUp: the next look, when it is time
+bool linkStep(AppCore& app, double now);   // one look at the others: their tempo, Play and Stop; false = Link is off
 // task NGP8: Record computer audio (rec_computer.cpp)
 int computerTrack(const song::Song& s);   // the track marked for the computer's sound, -1 none
 bool recComputerStart(AppCore& app);      // starts recording what the computer plays (false: no song or already recording)

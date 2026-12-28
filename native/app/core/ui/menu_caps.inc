@@ -53,6 +53,7 @@
     {"Add it to my samples", "Add It to My Samples"},
     {"Add it to selected track", "Add It to Selected Track"},
     {"Add macros", "Add Macros"},
+    {"Add others in Ableton Link\u2026", "Add Others in Ableton Link\u2026"},
     {"Add step sequencer clip here", "Add Step Sequencer Clip Here"},
     {"Add this group with its tracks", "Add This Group with Its Tracks"},
     {"Add this track to this song", "Add This Track to This Song"},

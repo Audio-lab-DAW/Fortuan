@@ -94,6 +94,7 @@ const std::vector<GlassGroup>& glassGroups() {
           {"push", "Push editor", "Push editor|Push 1", false},
           {"mapping", "Mapping", "Mapping", false},
           {"setlist", "Set list", "Set list", false},
+          {"link", "Ableton Link", "Ableton Link", false},
           {"clock", "MIDI clock and time code", "MIDI clock and time code", false},
           {"osc", "OSC remote control", "OSC remote control", false}}},
       {"App itself", {

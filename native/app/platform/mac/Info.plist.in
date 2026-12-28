@@ -36,6 +36,7 @@
     <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>421</string></array></dict>
   </dict></array>
   <key>NSMicrophoneUsageDescription</key><string>Fortuan plays instruments such as Cortex with your voice and records from your audio inputs.</string>
+  <key>NSLocalNetworkUsageDescription</key><string>Fortuan plays in time with other music apps on your network when you enable Ableton Link.</string>
   <key>NSAudioCaptureUsageDescription</key><string>Fortuan records what your computer plays when you choose Record computer audio.</string>
 </dict>
 </plist>
