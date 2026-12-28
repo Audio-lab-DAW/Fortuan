@@ -29,7 +29,7 @@ const Theme& trackTheme(const Theme& th, SkColor colour, bool muted, bool picked
     static constexpr Of kOf[] = {{}, {0.345f, 0.12f, 0.045f, 0.2f}, {0.375f, 0.32f, 0.045f, 0.2f},
                                  {0.355f, 0.72f, 0.035f, 0.05f}, {0.425f, 0.82f, 0.035f, 0.05f}, {TrackLook::kPureL, TrackLook::kPureC, 0.035f, 0.05f}};
     const Of& o = kOf[TrackLook::amount];
-    const float more = (picked ? 1 : 0) + (muted ? 0 : sounds / 4.f), d = TrackLook::step();
+    const float more = (picked ? 1 : 0) + sounds / 4.f, d = TrackLook::step();
     auto at = [&](float l, float c) { return th.tone(colour, l - th.toneL, muted ? 0 : c); };
     auto ground = [&](float lighter, float c) { return at(o.l + o.dl * more + lighter, (o.c + o.dc * more) * c); };
     t.panel = ground(0, 1);

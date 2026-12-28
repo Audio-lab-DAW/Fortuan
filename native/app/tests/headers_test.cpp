@@ -823,6 +823,7 @@ int main(int argc, char** argv) {
       check(like(side(-0.5), TrackLook::kLeft) && like(side(0.5), TrackLook::kRight), "a pan: blue to the left, pink to the right");
       S->tracks[t].pan = p0;
       const SkPoint at{ind + 48, y + 8};
+      ev(PointerEvent::Move, {W - 5.f, H - 5.f});  // the last click left the pointer on the track
       hd->invalidate();
       settle(0.1);
       const SkColor rest = px(hd, at);
@@ -843,6 +844,15 @@ int main(int argc, char** argv) {
         hd->soundsStep(105.1, false);
         check(hd->sounding(t) == 0, "Stop: every track is back at once");
         A->metersForTest() = was;
+      }
+      {  // the pointer on a track: one step more (Ilja's pick, 28 Dec 2026)
+        ev(PointerEvent::Move, in(hd, at));
+        settle(0.2);
+        const SkColor over = px(hd, {at.x(), at.y()});
+        check(like(over, trackTheme(th, S->tracks[t].color, false, false, 4).panel) && !like(over, rest), "the pointer on a track: one step more of its colour");
+        ev(PointerEvent::Move, {W - 5.f, H - 5.f});
+        settle(0.2);
+        check(like(px(hd, at), rest), "... and back when it leaves");
       }
       S->setTrackFlag(t + 1 < (int)S->tracks.size() ? t + 1 : t - 1, "solo", true);
       A->edited(false);
@@ -871,6 +881,21 @@ int main(int argc, char** argv) {
       check(by.isBool() && by.boolean(), "a click on it switches the track's effects off");
       click(in(hd, mid(fx)));
       check(!(rawT("fxByp").isBool() && rawT("fxByp").boolean()), "... and on again");
+      {  // FX3 (Ilja's pick of 28 Dec 2026): a turquoise box while effects work on the track
+        auto box = [&](bool on) {
+          if (on) S->tracks[t].fx.push_back({"fxtest", "reverb", true});
+          else S->tracks[t].fx.clear();
+          hd->invalidate();
+          settle(0.1);
+          return px(hd, {fx.left() + 1.5f, fx.centerY()});
+        };
+        const auto was = S->tracks[t].fx;
+        const SkColor none = box(false), works = box(true);
+        check(like(works, TrackLook::kEffects, 6) && !like(none, TrackLook::kEffects, 20), "FX has a turquoise box while effects work, none without effects");
+        S->tracks[t].fx = was;
+        hd->invalidate();
+        settle(0.1);
+      }
       ev(PointerEvent::Move, {W - 5.f, H - 5.f});
       settle();
       const SkRect fz = hd->freezeRect(t);

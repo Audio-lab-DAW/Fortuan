@@ -2463,7 +2463,7 @@ HdrState ArrangeScreen::hdrState(int ti, int part) const {
     case HpWrite: s.on = t.autoArm; break;
     case HpLanes: s.used = hasAutomation(ti); s.on = !t.lanes.empty(); s.arrow = fHeaders->laneArrow(ti); break;
     case HpFreeze: s.na = bus; s.on = t.frozen; break;
-    case HpByp: { const fm::Value v = raw().get("fxByp"); s.on = v.isBool() && v.boolean(); break; }
+    case HpByp: { const fm::Value v = raw().get("fxByp"); s.on = v.isBool() && v.boolean(); s.used = std::any_of(t.fx.begin(), t.fx.end(), [](auto& f) { return f.on; }); break; }
     case HpOut: s.na = ret; s.on = !t.grp.empty(); break;
     case HpSends: s.na = ret; s.on = std::any_of(t.sends.begin(), t.sends.end(), [](auto& q) { return q.second > 0; }); break;
     case HpPhase: { const fm::Value v = raw().get("phase"); s.on = v.isBool() && v.boolean(); break; }
@@ -2761,7 +2761,9 @@ void ArrHeaders::paintRow(SkCanvas* c, const Ctx& page, int i, Lit& lit) {
   const song::Song* S = fS->fSong.get();
   const song::Track& t = S->tracks[(size_t)i];
   const bool calmLook = page.th.flat && TrackLook::calm();
-  const Theme& th = trackTheme(page.th, t.color, t.mute || (calmLook && !S->audible(i, S->anySolo())), fS->trackPicked(i), sounding(i));
+  const bool silent = t.mute || (calmLook && !S->audible(i, S->anySolo()));
+  // under the pointer: one step more, as while it plays (a silent track too)
+  const Theme& th = trackTheme(page.th, t.color, silent, fS->trackPicked(i), i == fRowOver ? 4 : silent ? 0 : sounding(i));
   const Ctx x{th, page.text, page.now};
   std::optional<ScreenColours> white;  // pageC() answers with light writing in a light theme too
   if (th.flat && page.th.light) white.emplace();
@@ -3048,6 +3050,11 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
   }
   // task LGT: the lit buttons of every row on screen are lamps: M, S, record, R, automation write, the lanes button and the lanes' switches
   Lit lit(this, c, x);
+  auto lampOf = [&](int part, const SkRect& r, const HdrState& s) {
+    if (s.na) return;
+    if (s.on && !hdrBare(th, part, true)) lit.lamp(r, hdrOnColor(part));
+    else if (part == HpByp && s.used && th.flat && TrackLook::calm()) lit.lamp(r, TrackLook::kEffects);  // FX on effects that work
+  };
   for (size_t i = 0; i < S->tracks.size(); ++i) {
     const song::Track& t = S->tracks[i];
     if (!fS->rowShown((int)i) || fS->fRowY[i] - fS->fV.y0 > View::area().bottom() || fS->fRowY[i + 1] - fS->fV.y0 < View::area().top()) continue;
@@ -3068,7 +3075,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       const SkRect r = part == HpFreeze ? (freezeShown(k) ? freezeRect(k) : SkRect::MakeEmpty()) : extraRect(k, part);
       if (r.isEmpty()) continue;
       const HdrState s = fS->hdrState(k, part);
-      if (s.on && !s.na && !hdrBare(th, part, true)) lit.lamp(r, hdrOnColor(part));
+      lampOf(part, r, s);
     }
     if (const HdrLayout* L = fS->hdrGrid(k)) {  // the extra buttons only a grid layout has (Ilja, 23 Dec 2026: phase was drawn on without its light)
       const HdrGrid g = HdrGrid::of(*L, SkRect::MakeXYWH(0, fS->fRowY[i] - fS->fV.y0, w, fS->rowHeight(k)), t.depth * 14.f);
@@ -3077,7 +3084,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
         const SkRect r = g.rect(*L, part);
         if (r.isEmpty()) continue;
         const HdrState s = fS->hdrState(k, part);
-        if (s.on && !s.na && !hdrBare(th, part, true)) lit.lamp(r, hdrOnColor(part));
+        lampOf(part, r, s);
       }
     }
   }

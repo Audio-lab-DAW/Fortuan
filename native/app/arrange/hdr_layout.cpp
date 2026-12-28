@@ -449,7 +449,9 @@ void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& 
   if (r.isEmpty() || s.gone) return;
   const Theme& th = x.th;
   const float fs = small ? 8.5f : 10.5f;
-  const bool calm = th.flat && TrackLook::calm(), lit1 = s.on && !s.na && !(calm && part == HpRead && !s.used), bare = hdrBare(th, part, lit1);
+  const bool calm = th.flat && TrackLook::calm(), lit1 = s.on && !s.na && !(calm && part == HpRead && !s.used);
+  const bool works = calm && part == HpByp && !s.on && !s.na && s.used;  // effects that work on the track: a turquoise box
+  const bool bare = hdrBare(th, part, lit1 || works);
   auto face = [&](SkColor onFace, bool on) { if (bare) return; const Face f{.on = on && !s.na, .onColor = onFace, .radius = 3}; if (lit) lit->button(r, f); else flatFace(c, th, r, f); };
   // the flat look: signs in the label grey; one without a box shows that it is on by its colour
   const SkColor off = s.na || (th.onTrack && part == HpRead) ? th.dis : th.lab;
@@ -602,7 +604,7 @@ void drawHdrPart(SkCanvas* c, const Ctx& x, int part, SkRect r, const HdrState& 
       face(hdrOnColor(HpFreeze), s.on);
       for (int q = 0; q < 3; ++q) { const float an = 1.5707963f + q * 1.0471976f, dx = std::cos(an) * 5, dy = std::sin(an) * 5; poly({{-dx, -dy}, {dx, dy}}); }
       break;
-    case HpByp: face(hdrOnColor(HpByp), s.on); mid(c, x, "FX", r, small ? 7 : 9, s.on ? 0xff101114 : ink); break;
+    case HpByp: face(works ? TrackLook::kEffects : hdrOnColor(HpByp), s.on || works); mid(c, x, "FX", r, small ? 7 : 9, s.on ? 0xff101114 : works ? SK_ColorWHITE : ink); break;
     case HpOut: face(hdrOnColor(HpOut), s.on); poly({{-6, 0}, {2, 0}}); poly({{-1, -3.5f}, {2.5f, 0}, {-1, 3.5f}}); poly({{5.5f, -5}, {5.5f, 5}}); break;
     case HpSends: face(hdrOnColor(HpSends), s.on); poly({{5, -5}, {5, -0.5f}, {2, 2.5f}, {-5, 2.5f}}); poly({{-2, -0.5f}, {-5, 2.5f}, {-2, 5.5f}}); break;
     case HpColor: face(0, false); c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(cx - 5 * u, cy - 5 * u, cx + 5 * u, cy + 5 * u), 2, 2), fillP(th.onTrack ? th.ink : s.color)); break;
