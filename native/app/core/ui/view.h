@@ -247,6 +247,10 @@ class View {
   // the song knobs this view shows (ids as in song/knobs.h, local rectangles): MIDI learn picks and outlines them
   struct KnobSpot { std::string pid; SkRect r; };
   virtual void knobSpots(std::vector<KnobSpot>& out) const {}
+  // the buttons it paints itself (a track's Mute, a channel's Solo), local rectangles: the Tool Picker's Map cable finds them
+  // (picker/control_at.h). id: "track:<solo mute arm>:@<track id>", or a name of the view's own, which is pressed where it stands
+  struct ActionSpot { std::string id, name; SkRect r; };
+  virtual void actionSpots(std::vector<ActionSpot>& out) const {}
   virtual std::string describe() const { return {}; }  // for tests and accessibility later
   virtual const class FloatHolder* asFloatHolder() const { return nullptr; }
   virtual WinTab* asWinTab() { return nullptr; }           // the window tab (core/ui/win_tab.h)

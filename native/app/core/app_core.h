@@ -42,6 +42,7 @@ namespace smp { class SamplesFeature; }
 namespace rest { class AutoFreeze; class Standby; }
 namespace video { class Scorer; }
 namespace plug { class PicKeeper; class PresetKeeper; }
+namespace picker { class System; }
 namespace places { struct Drag; class FilesPage; class Scanner; }
 namespace splice { class SplicePage; class Client; }
 namespace cloud { class Cloud; }
@@ -106,7 +107,7 @@ class AppCore {
   // The platform tells it when the window loses the keyboard or the app goes to the back (Mac: windowDidResignKey, Windows:
   // WM_KILLFOCUS, web: blur). Everything that lasts as long as a key or a button is held ends here
   void keysLost();
-  void modifiers(uint32_t mods) { if (heldMods) heldMods(mods); fUi.modifiers(mods); }  // Shift / Cmd / Alt went down or up (the pointer's shape)
+  void modifiers(uint32_t mods) { pickerMods(mods); if (heldMods) heldMods(mods); fUi.modifiers(mods); }  // Shift / Cmd / Alt went down or up (the pointer's shape)
   void capsLock(bool lit);  // the platform tells it with every key and when the app comes to the front
   void text(const TextEvent& e);
   void filesDropped(const std::vector<std::string>& paths, float x, float y);
@@ -245,6 +246,7 @@ class AppCore {
   files::FileServices& fileServices() { return *fFiles2; }
   ctl::Controllers* controllers() { return fCtl.get(); }
   decks::Decks* decks() { return fDecks.get(); }
+  picker::System* picker() { return fPicker.get(); }  // the Tool Picker at the pointer (picker/picker.h); null while the app closes
   void setDecks(std::unique_ptr<decks::DeckSystem> s);  // the macro devices; a pretend system in tests
   tbar::Bar* touchBar() { return fBar.get(); }
   void setTouchBar(std::unique_ptr<tbar::Strip> s);     // nullptr = this computer has none
@@ -254,6 +256,8 @@ class AppCore {
 
   void endNow();                // the system or a script ends the app: unsaved changes into the autosave, then a clean end (no question)
  private:
+  decks::Actions::App actionApp();  // what a macro key or a slot of the Tool Picker works on
+  void pickerMods(uint32_t mods);
   bool hudPointer(const PointerEvent& e);  // task MWA: drag it, double-click = simple / full, right-click = its menu
   bool fHudDrag = false, fHudPlaced = false;
   bool fVizSet = false;  // the Visualizer writes its own settings
@@ -515,6 +519,7 @@ class AppCore {
   std::unique_ptr<ctl::SongModel> fCtlModel;  // the controllers' view of the open song
   std::unique_ptr<ctl::Controllers> fCtl;  // after fFrame: destroyed first (goodbye to the Push)
   std::unique_ptr<decks::Decks> fDecks;    // the macro devices; after fCtl, whose followed knobs they turn
+  std::unique_ptr<picker::System> fPicker;  // as the macro devices
   std::unique_ptr<tbar::Bar> fBar;         // the touch strip above the keyboard
   bool fStartup = false;
   FrameStats fStats;
