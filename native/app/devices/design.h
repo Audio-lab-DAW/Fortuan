@@ -17,6 +17,11 @@
 //   or switch; "c:@tools" = the row of small buttons that change the whole picture (InstPic::tools). A group named "~Name" floats: its dials stand free on the card, not in a sunk-in screen.
 //   "{key} Name" = a group that shows only while that setting is on (not 0), "{!key} Name" = only while it is off. A control
 //   may stand in two groups that never show together. "& Name" = a group under the one before it, in the same column.
+//   "1 Catch" = a step: its number stands before the title. Only groups that are done in that order have one, at most six.
+//   "_Name" = a group on a lighter ground in place of the outline: where its controls are black wells. One per device at most.
+//   "$Listen: c:listen c:@compare c:@diff" = the listening buttons, in one strip along the device's foot. "@compare" switches the
+//   effect off at the same loudness, "@diff" is Difference, which then leaves the side rail. Only where a device has more than
+//   Difference to listen with. All of it: docs/native-ui/control-language.md.
 //   The groups are packed into columns that use the card's whole height; the first column starts under the presets, the
 //   others beside them (Ilja, 23 Dec 2026: compact, no empty room, around the preset button).
 // A control the line forgets is not lost: it lands in a last group "More" (and designProblems() names it, so a test fails).
@@ -28,6 +33,7 @@
 
 namespace fn::dev {
 
+inline constexpr const char *kCompareCell = "@compare", *kDiffCell = "@diff";  // the two listening buttons every effect can have
 inline constexpr const char* kToolsCell = "@tools";  // the row of the picture's tools, a "choice" that is no setting
 
 void applyDesign(DeviceDef& d);  // replaces d.tabs when there is a design for d.type; else nothing changes

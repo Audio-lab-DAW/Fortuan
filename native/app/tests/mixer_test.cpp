@@ -264,7 +264,7 @@ int main(int argc, char** argv) {
   {  // task MFL: the Mixer floats: its tab moves it, its right edge sizes it, clicks beside it reach the arrangement
     SkRect w0 = M->winRect(), tab = M->tabRect().makeOffset(w0.left(), w0.top());
     check(!tab.isEmpty() && tab.right() <= w0.right() + 0.5f && tab.top() <= w0.top() + 0.5f, "the Mixer has its title at its upper edge");
-    drag(tab.left() + 80, tab.centerY(), tab.left() + 80 + 40, tab.centerY() + 60, 8);
+    drag(tab.left() + 26, tab.centerY(), tab.left() + 26 + 40, tab.centerY() + 60, 8);
     SkRect w1 = M->winRect();
     check(std::fabs(w1.left() - w0.left() - 40) < 1.5f && std::fabs(w1.top() - w0.top() - 60) < 1.5f,
           "dragging the tab moves the Mixer (" + std::to_string(w1.left() - w0.left()) + ", " + std::to_string(w1.top() - w0.top()) + ")");
@@ -281,12 +281,12 @@ int main(int argc, char** argv) {
     check(M->stripsArea()->winRect().top() >= M->winRect().top() + M->tabRect().bottom() - 0.5f, "the tab covers nothing of the channels");
     check(M->winRect().width() < W - 100, "the arrangement shows beside the floating Mixer");
     SkRect t1 = M->tabRect().makeOffset(M->winRect().left(), M->winRect().top());
-    drag(t1.left() + 80, t1.centerY(), -2000, -2000, 6);
+    drag(t1.left() + 26, t1.centerY(), -2000, -2000, 6);
     check(M->winRect().top() >= 0 && M->winRect().right() >= 150, "it cannot be dragged off the screen (" + std::to_string(M->winRect().left()) + ")");
     shot("mixer-floating");
     // back where it was, full width (the rest of the test measures the open Mixer)
     SkRect t2 = M->tabRect().makeOffset(M->winRect().left(), M->winRect().top());
-    drag(t2.left() + 80, t2.top() + 9, t2.left() + 80 + (w0.left() - M->winRect().left()), t2.top() + 9 + (w0.top() - M->winRect().top()), 6);
+    drag(t2.left() + 26, t2.top() + 9, t2.left() + 26 + (w0.left() - M->winRect().left()), t2.top() + 9 + (w0.top() - M->winRect().top()), 6);
     M->setPanelWidth(w0.width());
     settle(0.2);
     check(std::fabs(M->winRect().left() - w0.left()) < 1.5f && std::fabs(M->winRect().width() - w0.width()) < 1.5f, "dragged back");
@@ -1634,7 +1634,7 @@ int main(int argc, char** argv) {
       M->optsChanged();
       settle(0.2);
       const SkRect a0 = menu->winRect(), t = M->tabRect(), mw = M->winRect();
-      drag(mw.left() + t.left() + 80, mw.top() + 9, mw.left() + t.left() + 380, mw.top() + 9);
+      drag(mw.left() + t.left() + 26, mw.top() + 9, mw.left() + t.left() + 326, mw.top() + 9);
       settle(0.2);
       check(M->winRect().left() > mw.left() + 200 && app.ui().hasLayer(menu) && menu->winRect() != a0 && covered() < 1 && whole(), "Mixer menu: the Mixer is moved under it, and it steps aside");
       auto named = [&](ui::View* in, const std::string& n) { std::function<ui::View*(ui::View*)> f = [&](ui::View* v) -> ui::View* { for (auto& k : v->children()) { if (k->hidden()) continue; if (k->describe() == n) return k.get(); if (ui::View* r = f(k.get())) return r; } return nullptr; }; return f(in); };

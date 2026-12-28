@@ -35,8 +35,8 @@ struct Found {
   std::string name, vendor, version, path, uid, cats;
   bool inst = false, fx = false, ara = false;
 };
-std::string formatOf(const std::string& path);         // "vst3", "clap" or "au" (its path is "au:" and a code)
-const char* formatName(const std::string& format);     // "VST3", "CLAP", "AU"
+std::string formatOf(const std::string& path);         // "vst3", "clap", "lv2" or "au" (its path is "au:" and a code)
+const char* formatName(const std::string& format);     // "VST3", "CLAP", "LV2", "AU"
 bool forWindows(const std::string& path);              // a Windows plug-in through yabridge (Fortuan OS): a test, marked yellow
 bool apartHere();                                      // plug-ins can run in processes of their own (Linux)
 std::vector<std::string> formatsHere();                // those this system has, the one to prefer first
@@ -109,6 +109,7 @@ class PluginHost {
   const std::set<std::string>& formats() const { return fFormats; }    // the ones in use
   const std::vector<std::string>& more() const { return fMore; }       // folders besides the system's
   std::function<void(std::function<void(const std::string&)>)> pickFolder;  // the system's window to choose a folder
+  std::function<void()> take;                                          // opens Take to Fortuan OS; none on Fortuan OS itself
   std::function<void(std::vector<std::string>)> onMore;                // the user changed the folders
   static PluginHost* current();                                        // the app's one (the Settings page asks it)
   void setList(ScanList l);  // tests; saved to plugins.json
@@ -151,6 +152,7 @@ class PluginHost {
   struct Listener {
     std::function<void(const std::string& k, uint32_t id)> plug;
     std::function<void(bool open, int w, int h)> editor;
+    std::function<void(float dx, float dy, bool end)> drag;  // pulled by an empty spot of the plug-in's own picture (engine/plug/plug_drag.h)
   };
   void listen(const std::string& key, void* owner, Listener l);
   void unlisten(void* owner);
@@ -280,6 +282,7 @@ class EditorFrame : public ui::View {
   ~EditorFrame() override;
   const std::string& key() const { return fKey; }
   SkSize hole() const { return {(float)fPW, (float)fPH}; }  // the plug-in's view in the screen's points
+  void handMove(float dx, float dy, bool end);              // the same points: from where it was at the press
   SkRect holeRect() const;                                  // the same in this view, at any Interface size
   void fitTo(SkSize space) override;
   double zoom() const { return fZoom; }
@@ -334,7 +337,7 @@ class EditorFrame : public ui::View {
   double fZoom = 1;
   Json fSentFrame;
   bool fGrip = false, fMove = false;
-  SkPoint fDown{0, 0};
+  SkPoint fDown{0, 0}, fMoveAt{0, 0};
   SkSize fGripStart{0, 0};
   double fGripZoom = 1, fGripAt = 1;
   float fBarW = 0;  // what the row on top needs

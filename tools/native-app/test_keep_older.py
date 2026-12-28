@@ -2,22 +2,25 @@
 """keep_older.py against a page of releases that is a folder in memory."""
 import hashlib, json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from keep_older import FIRST, INDEX, MAC, MANIFEST, TAG, WIN, keep_older
+from keep_older import FIRST, INDEX, MAC, MANIFEST, TAG, WIN, keep_older, named
 
-NOTES = '\n'.join(f'v1.{n} Change {n}' for n in range(840, 800, -1))
+NOTES = '\n'.join(f'v1.{n} Change {n}' for n in range(880, 800, -1))
 
 
 class Fake:
     def __init__(self):
         self.page, self.broken = {}, None
 
-    def app(self, n, build, manifest=True):
+    def app(self, n, build, manifest=True, apart=False):  # apart: the zips are on "Older versions" from the start
         t = f'fortuan-1.{n}-build{build}'
         f = {MAC: b'mac%d' % build, WIN: b'win%d' % build}
         if manifest:
-            e = lambda k: {'url': 'x', 'size': len(f[k]), 'sha256': hashlib.sha256(f[k]).hexdigest()}
+            e = lambda k: {'url': f'https://github.com/o/r/releases/download/{TAG if apart else t}/{named(k, f"1.{n}", build) if apart else k}', 'size': len(f[k]), 'sha256': hashlib.sha256(f[k]).hexdigest()}
             notes = NOTES[NOTES.index(f'v1.{n} '):]
             f[MANIFEST] = json.dumps({'version': f'1.{n}', 'build': build, 'notes': notes, **e(MAC), 'macx64': e(MAC), 'win': e(WIN)}).encode()
+        if apart:
+            for k in (MAC, WIN):
+                self.page[TAG][named(k, f'1.{n}', build)] = f.pop(k)
         self.page[t] = f
         return t
 
@@ -67,5 +70,23 @@ check(len(g.page[TAG]) == 5, 'the files that made room are gone')
 before = dict(g.page[TAG])
 keep_older(g, 'o/r', n2, 'main', 2)
 check(g.page[TAG] == before and n2 in g.page, 'nothing to move: nothing changes')
+# since 1.869: the zips are there before the release is
+n3 = g.app(869, 500, apart=True)
+now = [named(k, '1.869', 500) for k in (MAC, WIN)]
+keep_older(g, 'o/r', n3, 'main', 30)
+check([e['version'] for e in g.list()][0] == '1.822' and n2 not in g.page and all(x in g.page[TAG] for x in now), 'the zips the newest build offers stay, though the list does not name them')
+n4 = g.app(870, 510, apart=True)
+keep_older(g, 'o/r', n4, 'main', 30)
+v = g.list()[0]
+check(v['version'] == '1.869' and v['win']['url'].endswith(f'/{TAG}/{now[1]}') and n3 not in g.page, 'its line in the list needs no second upload')
+check(hashlib.sha256(g.page[TAG][now[0]]).hexdigest() == v['sha256'] and v['notes'].count('\n') >= 0, 'and names the right file')
+g.app(871, 520, apart=True)
+n5 = g.app(872, 530, apart=True)
+real = Fake.download
+Fake.download = lambda s, t, k, f: (_ for _ in ()).throw(OSError('no network')) if t == n5 else real(s, t, k, f)
+have = set(g.page[TAG])
+keep_older(g, 'o/r', n5, 'main', 1)
+check(have <= set(g.page[TAG]), 'when the newest manifest cannot be read, no file is deleted')
+Fake.download = real
 print(f'{fails} failed')
 sys.exit(fails > 0)

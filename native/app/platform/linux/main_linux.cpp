@@ -1101,6 +1101,7 @@ int main(int argc, char** argv) {
 #endif
 #endif
   const bool installed = selftestWindow.empty() && bench.empty();
+  if (installed && fn::frame::swapRunning(w.settingsDir())) return 0;  // its files are being replaced: the new version opens in a moment
   w.setSmallest();
   if (const auto d = LinuxWindow::displays(); installed && !d.empty()) {  // the self-tests and benchmarks measure a window of a known size
     w.keepsPlace = true;

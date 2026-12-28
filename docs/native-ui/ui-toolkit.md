@@ -66,34 +66,35 @@ cut one byte at a time). So text goes to an SkFont through `utf8::draw()` and `u
 names full of special characters and fails when half a character is drawn.
 
 ## The window's title (task WCN)
-One design language for every window, close to the Mac since 27 Dec 2026 (Ilja: "let's make all the windows look closer to
-the Mac, mixed in with our own UI design philosophy"; picks WB1, WC1, WT1). It replaces the title that hid until the
-pointer came near. `core/ui/win_tab.h`.
-- **Three round buttons at the left** (`WinLights`, 12 points wide, 20 apart), always in the Mac's colours, their signs while
-  the pointer is over them. The name stands beside them, the window's own buttons and the gear at the right. Nothing of it
-  fades or hides.
-- **Red** closes. **Yellow** puts the window away: it folds to its top where it stands (`View::foldTo`,
-  `Window::foldLayer`), and opens there again. A window with a button of its own goes back into that (`WinTab::onAway`: the
-  Mixer). Pressing the button that opened a folded window opens it too.
-- **Green** only where the window can use the room: `addWinTab(...)->canFill()`. It fills the app between the row of the song
+One design language for every window, Fortuan's own. The Mac's round buttons of 27 Dec 2026 are gone again (Ilja, 28 Dec: "I
+did not want every window to look like a Mac window. Put back my normal Windows system, and let's actually improve it, make it
+a little bit easier to use. And easier to look at, because now with the parts sticking out, it's actually hard to look at"). Only
+the web window of Fortuan OS has them (own-system-web.md). `core/ui/win_tab.h`.
+- **One line inside the window:** the name at the left; at the right the window's own buttons, the gear, full size and the X:
+  quiet grey signs that light up under the pointer, each a place of 22 x 18 points and 3 more around it. Nothing stands out
+  above a window's edge, nothing fades or hides.
+- **Full size** only where the window can use the room: `addWinTab(...)->canFill()`. It fills the app between the row of the song
   tabs and the transport bar (`Window::fillRoom`, set by AppCore), so playing stays in reach; again, and it has its own size
   and place back. A window that is no layer (Mixer, note editor) or asks somebody else for its size (a plug-in) sets
   `onFull` and `isFull`.
-- A double-click on the title is the green button, or the yellow one where there is no green.
-- Inside, where the window's first row has room: `addWinTab(window, firstRow, name, close, ownMenuItems)`. The buttons and the
-  name are the first things in that row (`WinTab::lights`, `WinTab::lead`); the gear stands at its right end, and the row
-  keeps its room free. The window's own buttons (`WinTab::addTool`) stand before the gear.
+- **Folded to its title** (`WinTab::putAway`, `View::foldTo`, `Window::foldLayer`): in the window's menu. While folded, an
+  arrow stands in the place of full size and opens it. Pressing the button that opened a folded window opens it too. A window
+  that folds by itself (the note editor) sets `onAway` and `isAway`.
+- A double-click on the title is full size; where there is none, it folds the window.
+- Inside, where the window's first row has room: `addWinTab(window, firstRow, name, close, ownMenuItems)`. The name is the first
+  thing in that row (`WinTab::lead`); the signs stand at its right end, and the row keeps their room free. The window's own buttons (`WinTab::addTool`) stand before the gear.
 - A bar, where there is no such row: `addFloatPill(window, name, close, ownMenuItems)` (the name is from the time of the
   pills). It is 28 points high, on the window's own ground, and moves the content down by itself. `addSideTool` puts a
   button beside the name, `addEndTool` one after the gear.
+  The name and the X are in line with the content under them.
 - While on, a word has an accent line under it, a sign a filled accent square with the theme's control corner.
-- Every window has the Mac's round corner of 12 points on all four sides: the theme's `radiusW`, read with `windowCorner()` or
+- Every window has the same corner on all four sides: the theme's `radiusW` (4 in the flat look), read with `windowCorner()` or
   `WinTab::corner()`. Both calls set it: a Box given `kWindowCorner` follows the theme by itself; a
   window drawn by hand asks `windowCorner()` when it paints, never the constant.
 - A window narrower than its title: `WinTab::fit` (by itself in every layout) shortens the name; tools with a step
-  (`TabTool::goes`, `comes`, `briefAt`) go into a "…" menu first. The round buttons and the gear always stay. The Mixer is
+  (`TabTool::goes`, `comes`, `briefAt`) go into a "…" menu first. The gear, full size and the X always stay. The Mixer is
   the example.
-- The gear, and a right-click on the title, open the window's menu: its own entries, then "Back to its first place",
+- The gear, and a right-click on the title, open the window's menu: its own entries, then "Full size", "Fold to title", "Back to its first place",
   "Close the other windows", "Close". A window with a settings pop-up of its own sets `WinTab::onGear`; one without
   settings calls `noGear()`.
 - Moving: a press no control uses moves the window (every empty place), the title does, and so do the 6 points around the

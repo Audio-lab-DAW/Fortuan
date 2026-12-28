@@ -34,6 +34,9 @@ void plugUiPump(int ms);
 // app reads the plug-in's settings a moment later, as many plug-ins do not report what was changed. The app opens windows by
 // itself with their track, so an open window alone is no hand on the plug-in; this is. It goes out as {"ev":"editor","key":...,"hand":true} (vst3_nodes.cpp).
 void plugUiHand(const std::string& key);
+// The plug-in's window is pulled by an empty spot of its own picture (plug_drag.h): dx, dy from where it was at the press, in the
+// app's points; end: the button is up. It goes out as {"ev":"editor","key":...,"drag":true,"dx":...,"dy":...}, drag false at the end; the app moves the frame.
+void plugUiDrag(const std::string& key, double dx, double dy, bool end);
 
 // These run on the main thread (call them through plugUiSync).
 // Opens the instance's window, or brings it to the front when open. onClosed: the user closed it (main thread).

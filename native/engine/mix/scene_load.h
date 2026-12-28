@@ -128,6 +128,45 @@ inline void sceneClipNotes(const JValue& clips, double fpb, bool npOk, std::vect
         }
     }
 }
+// a note's path [[t, v], ...] (t 0..1 along the note), read with straight lines between its points
+inline double sceneNexAt(const JValue& P, double t, double def) {
+    if (P.t != JValue::Array || P.a.empty()) return def;
+    auto T = [&](size_t i) { return P.a[i].a.size() > 0 ? P.a[i].a[0].num(0) : 0.0; };
+    auto V = [&](size_t i) { return P.a[i].a.size() > 1 ? P.a[i].a[1].num(def) : def; };
+    if (t <= T(0)) return V(0);
+    for (size_t i = 1; i < P.a.size(); i++) if (t < T(i)) {
+        const double a0 = T(i - 1); double f = (t - a0) / std::max(1e-6, T(i) - a0);
+        if (P.a[i].a.size() > 2 && P.a[i].a[2].num(0) != 0) f = f * f * (3 - 2 * f);   // [t, v, 1]: eased into this point (the native note editor's glides)
+        return V(i - 1) + (V(i) - V(i - 1)) * f;
+    }
+    return V(P.a.size() - 1);
+}
+// A plug-in plays the notes with a slide or pressure itself (engine/plug/fingers.h): each gets a finger, the one that has been up the
+// longest, and the finger's moves go into the track's own list, 128 frames apart and only what changes
+inline void scenePlugFingers(std::vector<SceneNpX>& npX, std::vector<NoteEv>& notes) {
+    std::stable_sort(npX.begin(), npX.end(), [](const SceneNpX& a, const SceneNpX& z) { return a.on < z.on; });
+    long ends[FingerCtl::COUNT - FingerCtl::LIVE]; std::fill(std::begin(ends), std::end(ends), LONG_MIN);
+    for (const SceneNpX& x : npX) {
+        int k = 0; for (int i = 1; i < (int)(sizeof ends / sizeof *ends); i++) if (ends[i] < ends[k]) k = i;
+        NoteEv a = x.note, z = a; z.on = 0; z.frame = x.off; z.len = -1;
+        if (ends[k] <= x.on) {   // (more notes at once than fingers: a plain one)
+            ends[k] = x.off; const int f = FingerCtl::LIVE + k; a.finger = z.finger = (int8_t)(1 + f);
+            const long span = std::max(1L, x.off - x.on);
+            NoteEv e; e.on = 2; e.pitch = 0; e.luck = a.luck;
+            auto lane = [&](FingerCtl::What w, const JValue* P, double none, double lo, double hi) {
+                e.ctl = FingerCtl::of(f, w); double was = NAN;
+                for (long t = x.on;; t += 128) {
+                    e.frame = std::min(t, x.off - 1); e.vel = P ? std::max(lo, std::min(hi, sceneNexAt(*P, (double)(e.frame - x.on) / span, none))) : none;
+                    if (e.vel != was) { notes.push_back(e); was = e.vel; }
+                    if (!P || t >= x.off - 1) break;
+                }
+            };
+            lane(FingerCtl::Bend, x.ps, 0, -48, 48); lane(FingerCtl::Press, x.pp, 0, 0, 1); lane(FingerCtl::Slide, x.pt, .5, 0, 1);
+        }
+        notes.push_back(a); notes.push_back(z);
+    }
+    npX.clear();
+}
 // the audio clips of one node; a clip may name its sound by the page's "key" (the 'clips' command: the shell's safeKey rule,
 // <key>.wav next to the scene, as task NP 2's zones) instead of "file". lenient: a missing file is left out and named
 inline bool sceneAudioClips(const JValue& ac, double sr, double fpb, const std::string& dir, SceneOpts& opt, std::vector<AClip>& out, std::string& err) {
@@ -398,7 +437,7 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
             const std::string preset = n["inst"]["preset"].str();
             // task SM: what a playing graph needs to hand this track's instrument over (see BusNode::instSig)
             if (ko && opt.keep->same[nodeAt] && ko->inst) b.instSig = ko->instSig;
-            else if (preset == "vst3") b.instSig = "V";   // the plug-in itself says whether it is the same one (Instrument::shared)
+            else if (preset == "vst3") b.instSig = "V" + n["inst"]["vst3"]["mpe"].str();   // the plug-in itself says whether it is the same one (Instrument::shared)
             else { b.instSig = "I"; instCfgSig(n["inst"], b.instSig); b.instSig += "|m"; stSig(n["npmpe"], b.instSig); }
             if (ko && ko->inst && preset != "vst3" && ko->instSig == b.instSig && (opt.keep->live || (!koDirty && sameValue(ko->instCfg(), n["inst"])))) { b.instKept = true; b.lanesKept = opt.keep->clips[nodeAt] != 0; }
             auto makeInst = [&](bool kept) -> std::unique_ptr<inst::Instrument> { if (kept) return std::unique_ptr<inst::Instrument>(new KeptInstrument(ko->instLat, ko->inst->wantsInput())); auto made = inst::makeInstrument(preset); if (made) made->setLive(opt.taps); return made; };
@@ -483,35 +522,25 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
             // task NP 3: the notes with a slide or pressure (nex), for the expression lanes below (not on a plug-in)
             // (task NB launch: the notes are read by sceneClipNotes, above loadScene)
             std::vector<SceneNpX> npX; bool noteFx = false;   // a note device changes the notes: they play without their own slide and pressure lanes
-            if (n["fx"].t == JValue::Array) for (auto& d : n["fx"].a) if (midi::isNoteDevice(d["type"].str()) && !(d["on"].t == JValue::Bool && !d["on"].b)) noteFx = true;
-            const bool npOk = b.inst && preset != "vst3" && !noteFx;
+            if (n["fx"].t == JValue::Array) for (auto& d : n["fx"].a) if ((midi::isNoteDevice(d["type"].str()) || d["type"].str() == "chord") && !(d["on"].t == JValue::Bool && !d["on"].b)) noteFx = true;
+            const bool npOk = b.inst && preset != "vst3" && !noteFx, plugs = b.inst && b.inst->fingers() && !noteFx;
             if (npOk && n["slide"].t == JValue::Object) {   // the pad slide (BusNode::Slide): a dial this instrument has
                 const JValue& s = n["slide"]; const std::string k = s["k"].str();
                 for (const inst::ParamInfo& pi : b.inst->params()) if (pi.key == k) { b.slide.k = k; b.slide.a = std::max(-1.0, std::min(1.0, s["a"].num(0))); b.slide.lo = s["lo"].num(pi.min); b.slide.hi = s["hi"].num(pi.max); b.slide.log = s["log"].t == JValue::Bool && s["log"].b; }
                 if (!(b.slide.hi > b.slide.lo)) b.slide = BusNode::Slide();
             }
-            sceneClipNotes(n["clips"], fpb, npOk, b.notes, &npX, &b.cenv, g.sr, !b.slide.k.empty());   // task NB 1.25: &b.cenv
+            sceneClipNotes(n["clips"], fpb, npOk || plugs, b.notes, &npX, &b.cenv, g.sr, plugs || !b.slide.k.empty());   // task NB 1.25: &b.cenv
+            if (plugs) scenePlugFingers(npX, b.notes);
             // ---- task NP 3: the expression lanes (see BusNode::NxLane). A path [[t, v], ...] (t 0..1 along the note) is read with
             // straight lines between its points, or eased into one that has a third value; the bend is sent every 64 frames (the instrument glides 5 ms)
             if (!npX.empty()) {
                 std::stable_sort(npX.begin(), npX.end(), [](const SceneNpX& a, const SceneNpX& z) { return a.on < z.on; });
-                auto at = [](const JValue& P, double t, double def) {
-                    if (P.t != JValue::Array || P.a.empty()) return def;
-                    auto T = [&](size_t i) { return P.a[i].a.size() > 0 ? P.a[i].a[0].num(0) : 0.0; };
-                    auto V = [&](size_t i) { return P.a[i].a.size() > 1 ? P.a[i].a[1].num(def) : def; };
-                    if (t <= T(0)) return V(0);
-                    for (size_t i = 1; i < P.a.size(); i++) if (t < T(i)) {
-                        const double a0 = T(i - 1); double f = (t - a0) / std::max(1e-6, T(i) - a0);
-                        if (P.a[i].a.size() > 2 && P.a[i].a[2].num(0) != 0) f = f * f * (3 - 2 * f);   // [t, v, 1]: eased into this point (the native note editor's glides)
-                        return V(i - 1) + (V(i) - V(i - 1)) * f;
-                    }
-                    return V(P.a.size() - 1);
-                };
-                std::vector<long> ends; bool pads = false; for (const SceneNpX& x : npX) pads = pads || x.pt;   // played on pads, every finger has its slide: 8 lanes, as live
+                const auto at = sceneNexAt;
+                std::vector<long> ends; bool pads = false; for (const SceneNpX& x : npX) pads = pads || x.pt;   // played on pads: every finger has its slide
                 for (const SceneNpX& x : npX) {
                     int li = -1;
-                    for (size_t k = 0; k < ends.size(); k++) if (ends[k] <= x.on) { li = (int)k; break; }
-                    if (li < 0 && ends.size() < (pads ? 8u : 4u)) {
+                    for (size_t k = 0; k < ends.size(); k++) if (ends[k] <= x.on && (li < 0 || ends[k] < ends[(size_t)li])) li = (int)k;   // the one that has been quiet the longest: a note that still rings keeps its bend
+                    if (li < 0 && ends.size() < (size_t)BusNode::LANES) {
                         BusNode::NxLane L; L.inst = makeInst(b.lanesKept);
                         if (L.inst) { L.inst->prepare(g.sr); L.inst->setTempo(g.ctx.lineBpm()); L.inst->setJson(n["inst"]); L.inst->keyNotes(n["inst"]);
                             sameFiles(*L.inst);
@@ -547,10 +576,10 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
                 for (auto& L : b.nx) for (const NoteEv& e : b.notes) if (e.on == 2) L.notes.push_back(e);
             }
             // ---- end task NP 3 ----
-            // ---- task NP 23: live MPE lanes ("npmpe": N, 1..8; the page sends it while MPE input is on; see BusNode::NpLv).
+            // ---- task NP 23: live MPE lanes ("npmpe": N, 1..15; the page sends it while MPE input is on; see BusNode::NpLv).
             // Not on a plug-in or an instrument that listens to the input.
             if (npOk && n["npmpe"].t == JValue::Number && !b.inst->wantsInput()) {
-                const int nl = std::max(0, std::min(8, (int)n["npmpe"].num(0)));
+                const int nl = std::max(0, std::min(BusNode::LANES, (int)n["npmpe"].num(0)));
                 for (int li = 0; li < nl; li++) {
                     BusNode::NpLv L; L.inst = makeInst(b.instKept);
                     if (!L.inst) break;

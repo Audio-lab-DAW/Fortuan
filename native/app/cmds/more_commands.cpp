@@ -859,7 +859,7 @@ void installMoreCommands(AppCore& app) {
             std::string cid = s->addMidiClip(t, at, last.start + last.len - at);
             if (cid.empty()) continue;
             std::vector<song::Song::ENote> en;
-            for (auto& n : v) { song::Song::ENote e; e.s = n.beat; e.l = n.len; e.p = n.p; e.v = n.v / 127.0; en.push_back(e); }
+            for (auto& n : v) { song::Song::ENote e; e.s = n.beat; e.l = n.len; e.p = n.p; e.v = n.v / 127.0; if (n.raw.isObj()) e.raw = n.raw; en.push_back(e); }
             s->amendNext();
             s->setClipNotes(cid, en, false, "Import MIDI");
             s->editTrack(t, "Name", [&](Value& tv) { tv = fm::objWith(tv, fm::key("name"), Value::str(fs::u8path(p).stem().string() + (by.size() > 1 ? " " + std::to_string(k + 1) : ""))); return true; });

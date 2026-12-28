@@ -36,6 +36,8 @@ Glyph sign(const char* name) {
   if (all.empty())
     for (const auto& [n, d] : std::initializer_list<std::pair<const char*, const char*>>{
              {"laptop", "M3.2 3.4H12.8V10.4H3.2ZM1.6 12.8H14.4"},
+             {"web", "M2.200 8a5.800 5.800 0 1 0 11.600 0a5.800 5.800 0 1 0 -11.600 0M2.200 8H13.800M8 2.200C5 5 5 11 8 13.800M8 2.200C11 5 11 11 8 13.800"},
+             {"into", "M2 8H13M9.600 4.600L13 8L9.600 11.400"},
              {"card", "M1.8 4.2H14.2V11.8H1.8ZM3.7 8a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0 -2.6 0M8 8a1.1 1.1 0 1 0 2.2 0a1.1 1.1 0 1 0 -2.2 0M12.2 6.4V9.6"},
              {"dim", "M1.6 6V10H4L7.4 13V3L4 6ZM11.8 4V11.4M9.6 9.2L11.8 11.4L14 9.2"},
              {"mono", "M2.4 8a5.6 5.6 0 1 0 11.2 0a5.6 5.6 0 1 0 -11.2 0M6.7 8a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0 -2.6 0"},
@@ -73,7 +75,7 @@ float pos(double db) { return db <= Outputs::kLow + .2 ? 0.f : (float)std::sqrt(
 double dbAt(float p) { return p <= .053f ? Outputs::kLow : 40 * std::log10(std::min(p, 1.f)); }
 std::string dbText(double db) { if (db <= Outputs::kLow + .2) return "Off"; char t[24]; std::snprintf(t, sizeof t, "%.1f dB", std::abs(db) < .05 ? 0.0 : db); return t; }
 std::string hzText(double f) { char t[24]; std::snprintf(t, sizeof t, f < 1000 ? "%.0f Hz" : "%.1f kHz", f < 1000 ? f : f / 1000); return t; }
-const char* pictureOf(const Output& o) { return o.usb ? "card" : o.mac || o.name == "Speakers" ? "laptop" : "phones"; }
+const char* pictureOf(const Output& o) { return o.web ? "web" : o.usb ? "card" : o.mac || o.name == "Speakers" ? "laptop" : "phones"; }
 
 // ------------------------------------------------------------------------------------------------- one output
 class Strip : public View {
@@ -87,12 +89,12 @@ class Strip : public View {
     fMute = add<SignButton>("speaker", "", [this] { fO.setMuted(fId, !fO.muted(fId)); }, "Mute");
   }
   const std::string& id() const { return fId; }
-  std::string describe() const override { const Output* o = fO.of(fId); return "output " + (o ? o->name : fId); }
+  std::string describe() const override { const Output* o = fO.of(fId); return (o && o->web ? "source " : "output ") + (o ? o->name : fId); }
   bool chosen = false;
   void sync() {
     fMute->setOn(fO.muted(fId));
     fMute->setPic(fO.muted(fId) ? "mute" : "speaker");
-    fMute->tip = fO.muted(fId) ? "Sound back on" : "Mute this output";
+    fMute->tip = fO.muted(fId) ? "Sound back on" : fId == Outputs::kWeb ? "Mute web" : "Mute this output";
     invalidate();
   }
   void level(const Outputs::Heard& h) {
@@ -128,7 +130,8 @@ class Strip : public View {
     textAt(c, x, n, b.centerX() - textW(x, n, 11.5f) / 2, 41, 11.5f, t.ink, false, chosen);
     // its curve, small
     const SkRect m = SkRect::MakeXYWH(7, 49, kStripW - 14, 24);
-    c->drawRect(m, fillP(t.display));
+    if (o->web) drawGlyph(c, sign("into"), {m.centerX(), m.centerY()}, t.mut, 16);  // it goes into the outputs beside it
+    else c->drawRect(m, fillP(t.display));
     if (o->eq) {
       const Curve& k = fO.curve(fId);
       SkPathBuilder w;
@@ -182,7 +185,7 @@ class Strip : public View {
   }
   Cursor cursorAt(SkPoint p, uint32_t) const override { return p.y() > lane().top() - 12 && p.y() < lane().bottom() + 12 ? Cursor::SizeV : Cursor::Arrow; }
   bool dragsLayer(SkPoint) const override { return false; }
-  std::string helpAt(SkPoint, SkRect*) const override { const Output* o = fO.of(fId); return o ? o->name + (o->now ? ". Plays now" : "") + (o->eq ? "" : ". This card works without equalizer") : ""; }
+  std::string helpAt(SkPoint, SkRect*) const override { const Output* o = fO.of(fId); if (o && o->web) return "Volume of web's sound. It never gets into a song"; return o ? o->name + (o->now ? ". Plays now" : "") + (o->eq ? "" : ". This card works without equalizer") : ""; }
 
  private:
   static constexpr float kMid = 37, kTop = 90;
@@ -485,6 +488,12 @@ class HelpView : public View {
   }
 };
 
+class Rule : public View {  // between sources and outputs
+ public:
+  Rule() { width(1).height(kTall); }
+  void paint(SkCanvas* c, const Ctx& x) override { c->drawRect(bounds(), fillP(x.th.line)); }
+};
+
 class Limit : public View {  // the limiter's sign
  public:
   Limit() { width(22).height(24); tip = "Limiter: lights up when it holds back a peak"; }
@@ -596,6 +605,7 @@ class OutputsSheet : public rest::Sheet {
         }
       }
     }
+    if (const Output* w = fO.of(Outputs::kWeb); (w ? w->db : 1) != fWebDb) { fWebDb = w ? w->db : 1; sync(); }  // it came, went, or its fader at the top moved
     if (fO.live() != fLive) { fLive = fO.live(); if (fLive) fO.unlock(false); sync(); }
     if (fS.app.room().on() != fRoom->on()) sync();
     wakeAt(t + (plays ? 1 / 30.0 : .25));
@@ -603,15 +613,20 @@ class OutputsSheet : public rest::Sheet {
 
   void sync() {
     std::vector<std::string> ids;
+    const bool web = fO.of(Outputs::kWeb);
+    if (web) ids.push_back(Outputs::kWeb);  // sources first, a line, then where it all goes
     for (const Output& o : fO.list()) ids.push_back(o.id);
     if (ids != fIds) {
       fIds = ids;
       fList.clear();
       fStrips->clearChildren();
-      if (!fO.of(fSel)) { fSel = ids.empty() ? "" : ids[0]; for (const Output& o : fO.list()) if (o.now) fSel = o.id; }
-      for (const std::string& id : ids) fList.push_back(fStrips->add<Strip>(fO, id, [this](const std::string& i) { pick(i); }, [this](const std::string& i, SkPoint at) { menu(i, at); }));
-      if (ids.empty()) { Label* l = fStrips->add<Label>("No sound card found", 1, Label::Mut); l->width(kStripW); l->lines(3); }
-      width((float)std::max<size_t>(1, ids.size()) * (kStripW + 6) - 6 + kCurveW + 12 + 28);
+      if (!fO.of(fSel)) { fSel = fO.list().empty() ? "" : fO.list()[0].id; for (const Output& o : fO.list()) if (o.now) fSel = o.id; }
+      for (const std::string& id : ids) {
+        fList.push_back(fStrips->add<Strip>(fO, id, [this](const std::string& i) { pick(i); }, [this](const std::string& i, SkPoint at) { menu(i, at); }));
+        if (id == Outputs::kWeb) fStrips->add<Rule>();
+      }
+      if (fO.list().empty()) { Label* l = fStrips->add<Label>("No sound card found", 1, Label::Mut); l->width(kStripW); l->lines(3); }
+      width((float)(std::max<size_t>(1, fO.list().size()) + (web ? 1 : 0)) * (kStripW + 6) + (web ? 7 : 0) - 6 + kCurveW + 12 + 28);
       relayout();
     }
     for (Strip* s : fList) { s->chosen = s->id() == fSel; s->sync(); }
@@ -666,7 +681,7 @@ class OutputsSheet : public rest::Sheet {
   CurveView* curveView() { return fCurve; }
 
  private:
-  void pick(const std::string& id) { if (id == fSel) return; fSel = id; fCurve->sel = 0; fCurve->rest(); fEar.clear(); sync(); }
+  void pick(const std::string& id) { if (id == fSel || id == Outputs::kWeb) return; fSel = id; fCurve->sel = 0; fCurve->rest(); fEar.clear(); sync(); }
   template <class F> void edit(F f) { Curve c = fO.curve(fSel); f(c); fO.setCurve(fSel, c); }
   template <class F> void point(F f) {
     const int i = fCurve->sel;
@@ -688,7 +703,7 @@ class OutputsSheet : public rest::Sheet {
   }
   void menu(const std::string& id, SkPoint at) {
     const Output* o = fO.of(id);
-    if (!o) return;
+    if (!o || o->web) return;
     std::vector<ui::MenuItem> m;
     ui::MenuItem p{"Play Through This Output", [this, id] { fO.play(id); }};
     m.push_back(std::move(p));
@@ -714,7 +729,7 @@ class OutputsSheet : public rest::Sheet {
   Limit* fLimit = nullptr;
   std::vector<float> fSpec;
   FeedbackEar fEar;
-  double fNext = 0;
+  double fNext = 0, fWebDb = 1;
   int fAt = -1;
   bool fLive = false;
   std::shared_ptr<int> fHere = std::make_shared<int>(0);

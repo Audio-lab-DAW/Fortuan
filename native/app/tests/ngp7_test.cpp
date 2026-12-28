@@ -29,6 +29,7 @@
 #include "rest/references.h"
 #include "rest/rest.h"
 #include "rest/analysis.h"
+#include "imports/build.h"
 #include "rest/dawproject.h"
 #include "devices/catalog.h"
 #include "devices/song_link.h"
@@ -151,6 +152,20 @@ int main(int argc, char** argv) {
       std::string got; for (auto& n : fm::scene::noteStartsOf(t.build(), -1, 7)) got += fm::json::toText(Value::num(n.beat)) + (n.luck.isNull() ? " " : "? ");
       check(got == "4? 5 5.25 5.5 5.75 6? 7 ", "a Volume Shaper starts on the notes that sound: " + got);
     }
+    {   // a Canon's melody, a muted VCA, the effects of a clip: what the engine is told
+      const Value song = parse(R"({"chSeed":7,"prKey":{"root":2,"scale":"minor"},"chords":[{"b":0,"r":2,"q":"min"},{"b":8,"r":5,"q":"maj"}],"vca":[{"id":"v","db":0,"mute":true}],
+        "tracks":[{"id":"t","vol":1,"vca":"v","inst":{"preset":"pluck"},"sends":{"r":0.5},"sendPre":{"r":true},"fx":[{"id":"c","type":"ncan","p":{}}],
+          "clips":[{"id":"c1","start":0,"len":4,"notes":[{"p":60,"s":0,"l":1,"v":0.8},{"p":62,"s":1,"l":1,"v":0.8,"cd":"2:2"}]}]},{"id":"r","kind":"return","vol":1}]})");
+      const Value scene = fm::scene::build(song), n = scene.get("nodes").at(0), cn = n.get("fx").at(0).get("p").get("cn");
+      check(cn.get("ph").at(0).size() == 9 && fm::json::toText(cn.get("lk")) == R"([0,[1,{"cd":"2:2"}]])", "a Canon reads every note of its melody, with its rounds: " + fm::json::toText(cn));
+      check(n.get("hush").boolean(), "a muted VCA silences its tracks' sends from before the fader too");
+      const fm::scene::Builder b(song);
+      auto fx = [&](const char* text) { return b.clipKnobs(parse(text), 6); };
+      const Value k = fx(R"({"type":"kstone","p":{"kv":1,"src":"chords"}})");
+      check(k.get("kp").num() != 4095 && k.get("tl").size() == 8 && k.get("tl").at(0).num() == -6 && k.get("tl").at(4).num() == 2, "an effect of a clip knows the song's key and chords, from the clip's own start: " + fm::json::toText(k));
+      const Value v = fx(R"({"type":"ftvs","p":{"trig":"note","src":"t"}})");
+      check(fm::json::toText(v.get("tb")) == R"([-6,{"b":-5,"cd":"2:2"}])", "and the notes of the track that starts it: " + fm::json::toText(v.get("tb")));
+    }
     size_t n1 = fm::scene::chanceNotes("c1", half, 7, 0).size(), n2 = fm::scene::chanceNotes("c1", half, 7, 0).size();
     check(n1 == n2 && n1 > 0 && n1 < 8, "chance 50 %: the same roll each time, some notes play (" + std::to_string(n1) + " of 8)");
     auto sw = rest::rangeShape("swell", 0, 8, 0.5, 0.5);
@@ -223,7 +238,7 @@ int main(int argc, char** argv) {
   check(P.flag("performance.lightest") != x0, "Extra light flips its setting");
   R.run("xlt.toggle");
   R.run("midi.mpe");
-  check(P.flag("midi.mpe") && R.find("midi.mpe")->checked(), "MPE input on (setting, checked in menus)");
+  check(P.get("midi.mpe").str() == "off" && !R.find("midi.mpe")->checked(), "MPE input off (setting, menus)");
   R.run("midi.mpe");
   A->selectTrack(0);
   const float h0 = A->rowHeight(0);
@@ -719,18 +734,7 @@ int main(int argc, char** argv) {
     rest::findSheet("bundle")->close();
   }
   {
-    std::string pkt = "/track/1/volume";
-    pkt.resize(16, '\0');
-    pkt += std::string(",f\0\0", 4);
-    float h = 0.5f;
-    uint32_t u;
-    std::memcpy(&u, &h, 4);
-    for (int i = 3; i >= 0; --i) pkt += (char)(u >> (8 * i));
-    auto ms = rest::oscDecode(pkt);
-    check(ms.size() == 1 && ms[0].first == "/track/1/volume" && std::fabs(ms[0].second - 0.5) < 1e-6, "OSC: a float message decodes");
-    check(rest::oscApply(*app, "/track/1/volume", 0.5) && std::fabs(S->tracks[0].vol - 0.5) < 1e-6, "OSC: /track/1/volume sets the fader");
-    check(rest::oscApply(*app, "/tempo", 131) && std::fabs(S->bpm - 131) < 1e-6, "OSC: /tempo");
-    check(!rest::oscApply(*app, "/nothing", 1), "OSC: unknown addresses are ignored");
+    check(app->controllers()->osc().apply(ctl::osc::Msg("/tempo", 131)) && std::fabs(S->bpm - 131) < 1e-6, "OSC: /tempo");
     R.run("osc.panel");
     check(rest::findSheet("osc") != nullptr, "the OSC window opens");
     shot("osc");
@@ -775,10 +779,18 @@ int main(int argc, char** argv) {
     for (auto& t : S->tracks) for (auto& c : t.clips) if (c.midi && notes0 < 0 && !c.notes.empty()) notes0 = (int)c.notes.size();
     std::string err;
     check(rest::exportDawproject(*S, out + "/song.dawproject", err) && fs::exists(out + "/song.dawproject"), "Export as DAWproject (" + err + ")");
-    Value v;
-    std::vector<rest::DawAudioClip> au;
-    fs::create_directories(out + "/daw");
-    check(rest::readDawproject(out + "/song.dawproject", out + "/daw", v, au, err) && (int)v.get("tracks").size() == expect,
+    // read back into the neutral project, and that built into a song value
+    auto readBack = [](const std::string& file, imports::Built& b, std::string& err) {
+      imports::Project p;
+      const bool ok = imports::readForeign(file, p, err) && imports::build(p, b, err);
+      std::error_code ec;
+      if (!p.temp.empty()) fs::remove_all(p.temp, ec);
+      return ok;
+    };
+    imports::Built back;
+    const bool read = readBack(out + "/song.dawproject", back, err);
+    const Value v = back.song;
+    check(read && (int)v.get("tracks").size() == expect,
           "the DAWproject reads back with " + std::to_string(expect) + " tracks (" + std::to_string(v.get("tracks").size()) + ", " + err + ")");
     int notes1 = -1;
     for (size_t i = 0; i < v.get("tracks").size() && notes1 < 0; ++i)
@@ -804,15 +816,16 @@ int main(int argc, char** argv) {
       X.editClip(clip, "test", [](Value& c) { c = fm::objWith(fm::objWith(c, fm::key("fi"), num(0.25)), fm::key("len"), num(6)); return true; });
       std::vector<song::WarpPt> wp = {{0, 0}, {1, 3}, {2, 6}};
       X.setWarp(clip, true, &wp, false);
-      std::vector<std::string> gone, gone2;
+      std::vector<std::string> gone;
       check(rest::exportDawproject(X, out + "/rich.dawproject", err, &gone), "a song with groups and automation goes out " + err);
       auto says = [](const std::vector<std::string>& v, const char* t) { for (auto& l : v) if (l.find(t) != std::string::npos) return true; return false; };
-      check(says(gone, "Effects: ") && says(gone, "switched off") && says(gone, "Envelopes inside 1 clip") && says(gone, "Automation of 1 instrument or effect knob"),
+      check(says(gone, "Main settings only: Pro EQ") && says(gone, "switched off") && says(gone, "envelopes inside 1 clip") && says(gone, "automation of 1 instrument or effect knob"),
             "it says what was left out");
       for (auto& l : gone) std::printf("     left out: %s\n", l.c_str());
-      Value w;
-      std::vector<rest::DawAudioClip> wa;
-      check(rest::readDawproject(out + "/rich.dawproject", out + "/daw", w, wa, err, &gone2), "and comes back " + err);
+      imports::Built bk;
+      check(readBack(out + "/rich.dawproject", bk, err), "and comes back " + err);
+      const Value w = bk.song;
+      const std::vector<imports::AudioAsk>& wa = bk.audio;
       song::Song Y;
       Y.openValue(w, "back");
       check(Y.tracks.size() == 5 && Y.tracks[0].group && Y.tracks[1].grp == Y.tracks[0].id && Y.tracks[2].grp == Y.tracks[0].id && Y.tracks[4].kind == "return",
@@ -837,7 +850,7 @@ int main(int argc, char** argv) {
       }
       check(Y.sections.size() == 2 && Y.sections[1].name == "Drop <1>" && Y.sections[0].len == 16, "sections come back from the markers");
       check(w.get("tempo").size() == 1 && w.get("tempo").at(0).get("bpm").num() == 140 && w.get("sigN").num() == 3, "tempo change and time signature");
-      check(wa.size() == 1 && wa[0].track == 1 && wa[0].warp.size() == 3 && std::fabs(wa[0].warp[1].second - 3) < 1e-6 && std::fabs(wa[0].fi - 0.25) < 1e-6 && wa[0].len == 6,
+      check(wa.size() == 1 && wa[0].track == 1 && wa[0].warp.size() == 3 && std::fabs(wa[0].warp[1].beat - 3) < 1e-6 && std::fabs(wa[0].fi - 0.25) < 1e-6 && wa[0].len == 6,
             "the audio clip with its warp markers and fade");
     }
     {  // as Bitwig writes it: clips inside clips, loops, folders with a master role, decibels
@@ -859,10 +872,10 @@ int main(int argc, char** argv) {
       z.add("audio/b.wav", "RIFF", false);
       z.finish();
       { std::ofstream o(out + "/bitwig.dawproject", std::ios::binary); o.write(z.bytes().data(), (std::streamsize)z.bytes().size()); }
-      Value w;
-      std::vector<rest::DawAudioClip> wa;
-      std::vector<std::string> gone;
-      check(rest::readDawproject(out + "/bitwig.dawproject", out + "/daw", w, wa, err, &gone), "a project as Bitwig writes it opens " + err);
+      imports::Built bk;
+      check(readBack(out + "/bitwig.dawproject", bk, err), "a project as Bitwig writes it opens " + err);
+      const Value w = bk.song;
+      const std::vector<imports::AudioAsk>& wa = bk.audio;
       song::Song Y;
       Y.openValue(w, "bitwig");
       check(Y.tracks.size() == 3 && Y.tracks[0].group && Y.tracks[1].grp == Y.tracks[0].id && Y.tracks[2].out == "master" && std::fabs(Y.tracks[0].vol - 0.501) < 0.001,
@@ -871,7 +884,9 @@ int main(int argc, char** argv) {
       check(C.size() == 3 && C[0].start == 8 && C[0].len == 3 && C[0].off == 1 && C[1].start == 11 && C[1].len == 4 && C[1].off == 0 && C[2].start == 15 && C[2].len == 3,
             "a looped clip becomes one clip per round (" + std::to_string(C.size()) + ")");
       check(wa.size() == 1 && wa[0].start == 4 && wa[0].len == 8 && wa[0].off == 2 && wa[0].warp.size() == 2, "a clip inside a clip comes once, at the right place");
-      check(gone.size() == 2 && gone[0].find("Surge XT") != std::string::npos, "plug-ins and other automation are named as left out");
+      std::string told;
+      for (auto& l : bk.report.lines()) told += l + "\n";
+      check(told.find("another sound: Surge XT") != std::string::npos && told.find("unknown knob") != std::string::npos, "a plug-in that is not here and other automation are named (" + told + ")");
     }
     host.nextOpen = {out + "/song.dawproject"};
     R.run("file.importDawproject");

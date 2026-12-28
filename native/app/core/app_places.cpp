@@ -14,6 +14,8 @@
 #include "imports/build.h"
 #include "midiwin/midiwin.h"
 #include "mixer/mixer.h"
+#include "loops/sampled.h"
+#include "rest/rest.h"
 #include "places/files_page.h"
 #include "places/scan.h"
 #include "samples/install.h"
@@ -57,6 +59,7 @@ void AppCore::placesPump() {
 
 // 421Thalamus's preview voice, also while the song plays; at most 60 s are read
 void AppCore::hearFile(const std::string& path) {
+  if (loops::isSampled(path)) { fUi.notify("Add this instrument to hear it: double-click or drag it into the song", 0); return; }
   smp::Pcm p;
   std::string err;
   if (!smp::decodeFile(path, p, 60, &err) || p.L.empty()) { fUi.notify("That sound could not be read" + (err.empty() ? std::string() : ": " + err), 2); return; }
@@ -120,6 +123,7 @@ places::Scanner* AppCore::placesScanner() const { return fPlaces ? &fPlaces->sca
 bool AppCore::placeSound(const std::string& path, int track, double beat) {
   song::Song* S = fArr->song();
   if (!S) return false;
+  if (loops::isSampled(path)) { rest::openSampled(*this, path, track); return true; }
   std::string err, name = stemOf(path);
   files::Pcm p;
   if (!fFiles2->readForSong(path, p, err) || p.L.empty()) { fUi.notify("Sound could not be read" + (err.empty() ? std::string() : ": " + err), 3); return false; }
@@ -132,7 +136,7 @@ bool AppCore::placeSound(const std::string& path, int track, double beat) {
   const std::string id = own || track < 0 || track >= n ? S->addAudioClip(own ? track : -1, buf, beat, name, &t)
                                                         : S->addAudioTrack(track, name, buf, beat, name, "Add audio", &t);
   if (id.empty()) { fUi.notify("Clip could not be added", 3); return false; }
-  if (fArr->autoWarp) timing::warpNewClip(*S, id, p.L.data(), p.R.empty() ? nullptr : p.R.data(), p.frames(), p.sr, name, steps);
+  timing::settleNewClip(*S, id, fArr->autoWarp, p.loop.get(), p.L.data(), p.R.empty() ? nullptr : p.R.data(), p.frames(), p.sr, name, steps);
   fArr->selTrack = t;
   fArr->edited(true);
   fArr->tellMixed({id});

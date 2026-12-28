@@ -70,10 +70,10 @@ bool Song::plugsMissing(int ti) const {
   return false;
 }
 
-std::vector<std::string> Song::missingPlugs() const {
+std::vector<std::string> Song::plugNames(bool missingOnly) const {
   std::vector<std::string> out;
   auto add = [&](const Value& p) {
-    if (!gone(p)) return;
+    if (!p.isObj() || (missingOnly && !gone(p))) return;
     const std::string n = text(p.get("name"));
     if (std::find(out.begin(), out.end(), n) == out.end()) out.push_back(n);
   };

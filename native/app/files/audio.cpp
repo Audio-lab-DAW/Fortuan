@@ -1,5 +1,7 @@
 // Fortuan Native (task NUI stage 16): see audio.h.
 #include "files/audio.h"
+
+#include "loops/rex.h"
 #include "../../dsp/al_level.h"
 #include "../../dsp/al_loudness.h"
 
@@ -8,6 +10,7 @@
 #include <cstdio>
 #include <cstring>
 #include <deque>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 
@@ -277,7 +280,7 @@ bool parseWav(const std::string& s, Pcm& out, std::string& err) {
     p = body + len + (len & 1);
   }
   if (!dataAt || !ch || !rate || !bits) { err = "the WAV file has no audio"; return false; }
-  if (!(fmt == 1 && (bits == 16 || bits == 24 || bits == 32)) && !(fmt == 3 && (bits == 32 || bits == 64))) {
+  if (!(fmt == 1 && (bits == 8 || bits == 16 || bits == 24 || bits == 32)) && !(fmt == 3 && (bits == 32 || bits == 64))) {
     err = "this WAV sample format is not supported";
     return false;
   }
@@ -293,6 +296,7 @@ bool parseWav(const std::string& s, Pcm& out, std::string& err) {
       double v = 0;
       if (fmt == 3 && bits == 32) { float f; std::memcpy(&f, q, 4); v = f; }
       else if (fmt == 3) { double f; std::memcpy(&f, q, 8); v = f; }
+      else if (bits == 8) v = ((int)(uint8_t)q[0] - 128) / 128.0;
       else if (bits == 16) v = (int16_t)rd16(q) / 32768.0;
       else if (bits == 24) v = (int32_t)(((uint32_t)(uint8_t)q[0] << 8 | (uint32_t)(uint8_t)q[1] << 16 | (uint32_t)(uint8_t)q[2] << 24)) / 2147483648.0;
       else v = (int32_t)rd32(q) / 2147483648.0;
@@ -301,7 +305,37 @@ bool parseWav(const std::string& s, Pcm& out, std::string& err) {
   return true;
 }
 
+bool wavInfo(const std::string& path, WavInfo& out) {
+  std::ifstream f(std::filesystem::u8path(path), std::ios::binary);
+  char h[12], c[8];
+  if (!f.read(h, 12) || std::memcmp(h, "RIFF", 4) || std::memcmp(h + 8, "WAVE", 4)) return false;
+  auto n = [](const char* p, int k) { uint32_t v = 0; for (int i = 0; i < k; ++i) v |= (uint32_t)(uint8_t)p[i] << (8 * i); return v; };
+  uint32_t frame = 0;
+  while (f.read(c, 8)) {
+    const uint32_t size = n(c + 4, 4);
+    if (!std::memcmp(c, "fmt ", 4) && size >= 16) {
+      char q[16];
+      if (!f.read(q, 16)) return false;
+      out.channels = (int)n(q + 2, 2);
+      out.rate = n(q + 4, 4);
+      frame = n(q + 12, 2);
+      f.seekg(size - 16 + (size & 1), std::ios::cur);
+    } else if (!std::memcmp(c, "data", 4)) {
+      if (!frame || out.rate <= 0) return false;
+      out.secs = size / (double)frame / out.rate;
+      return true;
+    } else f.seekg((std::streamoff)size + (size & 1), std::ios::cur);
+  }
+  return false;
+}
 bool readAudioBytes(const std::string& s, Pcm& out, std::string& err) {
+  out.loop.reset();
+  if (const loops::LoopInfo i = loops::infoOf(s); i.any()) out.loop = std::make_shared<loops::LoopInfo>(i);
+  if (loops::isRex(s)) {
+    const auto loop = std::make_shared<loops::LoopInfo>();
+    out.loop = loop;
+    return loops::readRex(s, out.L, out.R, out.sr, *loop, err);
+  }
   if (s.size() >= 4 && s.compare(0, 4, "fLaC") == 0) {
     unsigned int ch = 0, sr = 0;
     drflac_uint64 n = 0;
@@ -322,6 +356,10 @@ bool readAudioBytes(const std::string& s, Pcm& out, std::string& err) {
   if (isM4a(s)) {
     int64_t total = 0;
     return readM4a(s, INT64_MAX, out.L, out.R, out.sr, total, err);
+  }
+  if (isCaf(s)) {
+    int64_t total = 0;
+    return readCaf(s, INT64_MAX, out.L, out.R, out.sr, total, err);
   }
   const bool sync = s.size() >= 4 && (uint8_t)s[0] == 0xFF && ((uint8_t)s[1] & 0xE6) == 0xE2;  // a layer III frame
   if (sync || (s.size() >= 10 && s.compare(0, 3, "ID3") == 0)) {

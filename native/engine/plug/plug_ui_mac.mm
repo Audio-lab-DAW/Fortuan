@@ -5,6 +5,7 @@
 #import <Cocoa/Cocoa.h>
 #import <QuartzCore/QuartzCore.h>
 #include "plug_ui.h"
+#include "plug_drag.h"
 #include "plug_snap.h"
 #include "../../host/plugin_api.h"
 #include <algorithm>
@@ -110,6 +111,52 @@ void applySize(OpenWin& o, int vw, int vh) {
 }
 }  // namespace
 
+// an empty spot of the plug-in's picture moves its window (plug_drag.h)
+namespace {
+al::PlugDrag gDrag;
+std::string gDragKey;
+NSTimer* gDragTimer = nil;
+NSPoint gDragIn = {0, 0};   // the press in its window, y down
+int editsOf(const OpenWin& o) { if (!o.p) return 0; const al::EditStats s = o.p->editStats(); return s.performs + s.begins; }
+bool plainCursor() {   // no hand, no arrows, no text bar
+    NSCursor* c = NSCursor.currentCursor;
+    if (!c) return true;
+    for (NSCursor* k in @[NSCursor.pointingHandCursor, NSCursor.openHandCursor, NSCursor.closedHandCursor, NSCursor.IBeamCursor, NSCursor.crosshairCursor,
+                          NSCursor.resizeUpDownCursor, NSCursor.resizeLeftRightCursor, NSCursor.resizeUpCursor, NSCursor.resizeDownCursor,
+                          NSCursor.resizeLeftCursor, NSCursor.resizeRightCursor]) if (c == k) return false;
+    return true;
+}
+void dragTick() {
+    auto it = gOpen.find(gDragKey);
+    const bool on = it != gOpen.end() && (NSEvent.pressedMouseButtons & 1);
+    const NSPoint at = NSEvent.mouseLocation;
+    using Do = al::PlugDrag::Do;
+    const Do what = gDrag.tick(NSProcessInfo.processInfo.systemUptime, at.x, -at.y, on, plainCursor(), it != gOpen.end() ? editsOf(it->second) : 0);
+    if (what == Do::Shoot) {
+        const double r = al::PlugDrag::kAround;
+        const NSSize s = it->second.win.frame.size;
+        const double x0 = std::max(0.0, gDragIn.x - r), y0 = std::max(0.0, gDragIn.y - r), x1 = std::min((double)s.width, gDragIn.x + r), y1 = std::min((double)s.height, gDragIn.y + r);
+        const unsigned press = gDrag.press;
+        if (x1 - x0 < 8 || y1 - y0 < 8) gDrag.shot(0, {});
+        else al::plugSnapPatch((unsigned long)it->second.win.windowNumber, x0, y0, x1 - x0, y1 - y0, [press](al::PlugPatch p) {
+            if (press == gDrag.press) gDrag.shot(NSProcessInfo.processInfo.systemUptime, std::move(p));
+        });
+    } else if (what != Do::Nothing) { const std::string key = gDragKey; al::plugUiDrag(key, gDrag.dx, gDrag.dy, what == Do::End); }
+    if (!gDrag.busy()) { [gDragTimer invalidate]; gDragTimer = nil; }
+}
+void dragDown(const std::string& key, NSEvent* e) {
+    auto it = gOpen.find(key);
+    if (it == gOpen.end() || !it->second.panel || (e.modifierFlags & (NSEventModifierFlagShift | NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagCommand))) return;
+    const NSPoint at = NSEvent.mouseLocation, in = e.locationInWindow;
+    gDragKey = key;
+    gDragIn = NSMakePoint(in.x, it->second.win.frame.size.height - in.y);
+    gDrag.down(NSProcessInfo.processInfo.systemUptime, at.x, -at.y, editsOf(it->second));
+    if (gDragTimer) return;
+    gDragTimer = [NSTimer timerWithTimeInterval:1.0 / 60 repeats:YES block:^(NSTimer*) { dragTick(); }];
+    [NSRunLoop.mainRunLoop addTimer:gDragTimer forMode:NSRunLoopCommonModes];   // also while the plug-in follows the mouse in a loop of its own
+}
+}  // namespace
+
 // task NB N1 part 1: a key the plug-in does not use ends at its window without the system's beep (the page plays it)
 @interface ALPlugWindow : NSWindow
 @end
@@ -137,6 +184,7 @@ void applySize(OpenWin& o, int vw, int vh) {
             if (rolls && kv.second.handAt > 0 && e.timestamp - kv.second.handAt < 1) break;
             if (rolls) kv.second.handAt = e.timestamp;
             const std::string key = kv.first;
+            if (t == NSEventTypeLeftMouseDown) dragDown(key, e);
             al::plugUiHand(key);
             break;
         }

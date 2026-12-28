@@ -20,6 +20,7 @@
 #include "json.h"
 #include "places/files_page.h"
 #include "places/scan.h"
+#include "rest/dawproject.h"
 #include "samples/folder_tree.h"
 #include "samples/install.h"
 #include "samples/views.h"
@@ -93,7 +94,7 @@ struct App {
   // the Browser's window is moved under the tracks by its title, so that sounds can be let go on them
   void windowDown() {
     const SkRect w = B()->winRect();
-    const SkPoint p{w.left() + 100, w.top() + 14};
+    const SkPoint p{w.left() + 26, w.top() + 14};  // on its name
     app->pointer({PointerEvent::Move, p.x(), p.y()});
     app->pointer({PointerEvent::Down, p.x(), p.y(), 0, 1, 0});
     for (int i = 1; i <= 4; ++i) app->pointer({PointerEvent::Move, p.x(), p.y() + 140 * i});
@@ -983,6 +984,40 @@ void otherApp(const std::string& out) {
   a.png("43-live-set-opened.png");
 }
 
+// the same with a DAWproject: this song written as one, in the list, a track of it dragged in, and the file dropped on the window
+void dawFile(const std::string& out) {
+  const fs::path disk = fs::absolute(fs::path(out) / "daw");
+  fs::remove_all(disk);
+  fs::create_directories(disk);
+  App a(out, out + "/here.421");
+  std::string err;
+  const std::string file = (disk / "swap song.dawproject").string();
+  check(rest::exportDawproject(*a.song(), file, err), "the song goes out as a DAWproject " + err);
+  const size_t n0 = a.song()->tracks.size();
+  const std::string first = a.song()->tracks[0].name;
+  FilesPage* P = a.page();
+  a.app->devicesDock()->openBrowser(true);
+  a.settle();
+  a.press("Files");
+  P->showPlace(disk.string());
+  a.read();
+  check(a.row("swap song", FilesPage::Song) >= 0, "a DAWproject stands in its folder as a song");
+  if (a.row("swap song", FilesPage::Song) < 0) return;
+  a.fold("swap song");
+  size_t listed = 0;
+  for (auto& r : P->rows()) listed += r.kind == FilesPage::Track;
+  check(listed == n0, "it folds open into its tracks: " + std::to_string(listed) + " of " + std::to_string(n0));
+  a.png("44-dawproject-open.png");
+  if (a.row(first, FilesPage::Track) >= 0) {
+    a.drag(a.row(first, FilesPage::Track), a.spot(1, 0.1f, 6));
+    check(a.song()->tracks.size() > n0, "a track of it is dragged into the song: " + a.names());
+  }
+  a.app->filesDropped({file}, 700, 300);
+  a.settle(0.5);
+  check(a.song()->tracks.size() == n0 && a.song()->path.empty() && a.song()->tracks[0].name == first, "dropped on the window it opens as a new song: " + a.names());
+  a.png("45-dawproject-dropped.png");
+}
+
 int main(int argc, char** argv) {
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   std::string out = "places-out";
@@ -994,6 +1029,7 @@ int main(int argc, char** argv) {
   fs::create_directories(out + "/state");
   whole(out);
   otherApp(out);
+  dawFile(out);
   {
     App v(out, out + "/here.421");
     v.app->devicesDock()->openBrowser(true);

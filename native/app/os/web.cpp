@@ -128,11 +128,12 @@ void Web::press() {
 void Web::setVolume(float v) {
   v = std::clamp(v, 0.f, 1.f);
   al::WebIn::get().gain = v * v;
-  if (frame::Prefs& P = s.app.frame().prefs; std::abs(P.number("web.volume") - v) > .001) P.set("web.volume", Json((double)v));
+  if (std::abs(volume() - v) > .001f) { s.app.frame().prefs.set("web.volume", Json((double)v)); show(); }
 }
+float Web::volume() const { return (float)s.app.frame().prefs.number("web.volume"); }
 
 void Web::show() {
-  if (ui::ArrangeScreen* A = s.app.arrangement()) A->webShows(fRuns, fOpen, !fLive, (float)s.app.frame().prefs.number("web.volume"));
+  if (ui::ArrangeScreen* A = s.app.arrangement()) A->webShows(fRuns, fOpen, !fLive, volume());
 }
 
 void Web::readState() {  // "open", "away", "none", and "small" while the small video floats (programs/fortuan-web-window.c)

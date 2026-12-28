@@ -2,6 +2,7 @@
 // plugged in or out (the sequencer announces it); both go to the main thread at once. Ports are named as Windows names them,
 // because the controller profiles know those names: a box's first port has the box's name, the next ones are "MIDIIN2 (box)".
 #include <alsa/asoundlib.h>
+#include <dlfcn.h>
 #include <poll.h>
 #include <sys/eventfd.h>
 #include <unistd.h>
@@ -10,9 +11,10 @@
 #include <cerrno>
 #include <map>
 #include <mutex>
+#include <set>
 #include <thread>
 
-#include "ctl/midi.h"
+#include "ctl/ump.h"
 #include "platform/linux/main_thread.h"
 
 namespace fn::ctl {
@@ -31,6 +33,18 @@ struct Seq {  // one connection to the sequencer; a connection belongs to one th
   }
 };
 
+// MIDI 2.0: the sequencer of Linux 6.5 and alsa-lib 1.2.10 hands whole packets over. The app is built with an older alsa-lib, so the calls are
+// looked up while it runs; without them MIDI 2.0 devices play as MIDI 1.0, which the kernel makes of them.
+struct Ump {
+  struct Event { unsigned char type, flags, tag, queue; unsigned time[2]; snd_seq_addr_t source, dest; uint32_t words[4]; };  // snd_seq_ump_event_t
+  static constexpr unsigned char kFlag = 1 << 5;  // SND_SEQ_EVENT_UMP
+  int (*setVersion)(snd_seq_t*, int) = (int (*)(snd_seq_t*, int))dlsym(RTLD_DEFAULT, "snd_seq_set_client_midi_version");
+  int (*version)(const snd_seq_client_info_t*) = (int (*)(const snd_seq_client_info_t*))dlsym(RTLD_DEFAULT, "snd_seq_client_info_get_midi_version");
+  int (*input)(snd_seq_t*, Event**) = (int (*)(snd_seq_t*, Event**))dlsym(RTLD_DEFAULT, "snd_seq_ump_event_input");
+  bool there() const { return setVersion && version && input; }
+};
+static_assert(sizeof(Ump::Event) == 32);
+
 class AlsaMidi : public MidiSystem {
  public:
   AlsaMidi() : fAlive(std::make_shared<bool>(true)) {
@@ -40,6 +54,10 @@ class AlsaMidi : public MidiSystem {
     if (e < 0) {
       fError = e == -ENOENT ? "This computer has no MIDI sequencer (the kernel module snd-seq)" : std::string("MIDI did not start: ") + snd_strerror(e);
       return;
+    }
+    if (fUmp.there() && (fIn2.open(SND_SEQ_OPEN_INPUT, SND_SEQ_NONBLOCK, SND_SEQ_PORT_CAP_WRITE | SND_SEQ_PORT_CAP_NO_EXPORT) < 0 || fUmp.setVersion(fIn2.h, 2) < 0) && fIn2.h) {
+      snd_seq_close(fIn2.h);  // an older kernel
+      fIn2.h = nullptr;
     }
     snd_seq_connect_from(fIn.h, fIn.port, SND_SEQ_CLIENT_SYSTEM, SND_SEQ_PORT_SYSTEM_ANNOUNCE);
     fWake = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
@@ -64,6 +82,7 @@ class AlsaMidi : public MidiSystem {
     std::vector<MidiPort> out;
     if (!fError.empty()) return out;
     fAt.clear();
+    fWhole.clear();
     snd_seq_client_info_t* ci;
     snd_seq_client_info_malloc(&ci);
     snd_seq_port_info_t* pi;
@@ -75,6 +94,9 @@ class AlsaMidi : public MidiSystem {
       if (client == SND_SEQ_CLIENT_SYSTEM || own(client)) continue;
       std::string box = snd_seq_client_info_get_name(ci);
       const bool card = snd_seq_client_info_get_type(ci) == SND_SEQ_KERNEL_CLIENT;
+      // a MIDI 2.0 device: its first port has everything in whole packets, the others the same again as MIDI 1.0, one for each group
+      const bool whole = fIn2.h && fUmp.version(ci) == 2;
+      if (whole) fWhole.insert(client);
       int nIn = 0, nOut = 0;
       snd_seq_port_info_set_client(pi, client);
       snd_seq_port_info_set_port(pi, -1);
@@ -94,8 +116,8 @@ class AlsaMidi : public MidiSystem {
           out.push_back(std::move(p));
         };
         constexpr unsigned kFrom = SND_SEQ_PORT_CAP_READ | SND_SEQ_PORT_CAP_SUBS_READ, kTo = SND_SEQ_PORT_CAP_WRITE | SND_SEQ_PORT_CAP_SUBS_WRITE;
-        if ((caps & kFrom) == kFrom) add(true, nIn);
-        if ((caps & kTo) == kTo) add(false, nOut);
+        if ((caps & kFrom) == kFrom && (!whole || at.second == 0)) add(true, nIn);
+        if ((caps & kTo) == kTo && (!whole || at.second != 0)) add(false, nOut);
       }
     }
     snd_seq_port_info_free(pi);
@@ -165,18 +187,19 @@ class AlsaMidi : public MidiSystem {
 
  private:
   using At = std::pair<int, int>;  // client, port
-  struct Msg { At from; std::vector<uint8_t> b; int64_t at = 0; };
+  struct Msg { At from; MidiIn m; int64_t at = 0; };
 
-  bool own(int client) const { return client == snd_seq_client_id(fIn.h) || client == snd_seq_client_id(fOut.h) || client == snd_seq_client_id(fList.h); }
+  bool own(int client) const { return client == snd_seq_client_id(fIn.h) || client == snd_seq_client_id(fOut.h) || client == snd_seq_client_id(fList.h) || (fIn2.h && client == snd_seq_client_id(fIn2.h)); }
   // asked by the input connection itself: the system lets nobody else link a port that is not shown to other programs
   // (one call to the system, so it may happen while the thread waits for messages)
   int link(int client, int port, bool on) {
     snd_seq_port_subscribe_t* s;
     snd_seq_port_subscribe_malloc(&s);
-    const snd_seq_addr_t from{(unsigned char)client, (unsigned char)port}, to{(unsigned char)snd_seq_client_id(fIn.h), (unsigned char)fIn.port};
+    const Seq& in = fWhole.count(client) ? fIn2 : fIn;
+    const snd_seq_addr_t from{(unsigned char)client, (unsigned char)port}, to{(unsigned char)snd_seq_client_id(in.h), (unsigned char)in.port};
     snd_seq_port_subscribe_set_sender(s, &from);
     snd_seq_port_subscribe_set_dest(s, &to);
-    const int e = on ? snd_seq_subscribe_port(fIn.h, s) : snd_seq_unsubscribe_port(fIn.h, s);
+    const int e = on ? snd_seq_subscribe_port(in.h, s) : snd_seq_unsubscribe_port(in.h, s);
     snd_seq_port_subscribe_free(s);
     return e;
   }
@@ -196,10 +219,13 @@ class AlsaMidi : public MidiSystem {
     snd_midi_event_new(16, &text);
     snd_midi_event_no_status(text, 1);  // every message whole
     std::map<At, std::vector<uint8_t>> sysex;
-    std::vector<pollfd> f((size_t)snd_seq_poll_descriptors_count(fIn.h, POLLIN) + 1);
+    std::map<At, UmpReader> whole;
+    const size_t n1 = (size_t)snd_seq_poll_descriptors_count(fIn.h, POLLIN), n2 = fIn2.h ? (size_t)snd_seq_poll_descriptors_count(fIn2.h, POLLIN) : 0;
+    std::vector<pollfd> f(1 + n1 + n2);
     bool changed = false;
     while (!fQuit) {
-      snd_seq_poll_descriptors(fIn.h, f.data() + 1, (unsigned)f.size() - 1, POLLIN);
+      snd_seq_poll_descriptors(fIn.h, f.data() + 1, (unsigned)n1, POLLIN);
+      if (n2) snd_seq_poll_descriptors(fIn2.h, f.data() + 1 + n1, (unsigned)n2, POLLIN);
       f[0] = {fWake, POLLIN, 0};
       if (poll(f.data(), f.size(), changed ? 300 : -1) == 0) {  // a box brings its ports one after the other
         changed = false;
@@ -224,22 +250,32 @@ class AlsaMidi : public MidiSystem {
           auto& s = sysex[from];
           if (ev->data.ext.len && p[0] == 0xF0) s.clear();
           if (s.size() < 1 << 20) s.insert(s.end(), p, p + ev->data.ext.len);
-          if (!s.empty() && s.back() == 0xF7) { got.push_back({from, std::move(s), now}); s.clear(); }
+          if (!s.empty() && s.back() == 0xF7) { got.push_back({from, {std::move(s), {}, {}}, now}); s.clear(); }
           continue;
         }
         uint8_t b[16];
         const long n = snd_midi_event_decode(text, b, sizeof b, ev);
         if (n <= 0 || b[0] == 0xFE || b[0] == 0xFF) continue;  // active sensing
-        got.push_back({from, std::vector<uint8_t>(b, b + n), now});
+        got.push_back({from, {std::vector<uint8_t>(b, b + n), {}, {}}, now});
+      }
+      for (Ump::Event* ev = nullptr; fIn2.h;) {
+        const int e = fUmp.input(fIn2.h, &ev);
+        if (e == -ENOSPC) continue;
+        if (e < 0 || !ev) break;
+        if (!(ev->flags & Ump::kFlag)) continue;
+        const At from{ev->source.client, ev->source.port};
+        std::vector<MidiIn> in;
+        whole[from].read(ev->words, UmpReader::length(ev->words[0]), in);
+        for (MidiIn& m : in) got.push_back({from, std::move(m), now});
       }
       // said at once: a box that is back a moment later is a new one, and is greeted again
       if (gone) platform::onMain([this, alive = fAlive] { if (*alive && onPortsChanged) onPortsChanged(); });
       if (got.empty()) continue;
-      platform::onMain([this, alive = fAlive, got = std::move(got)] { if (*alive) deliver(got); });
+      platform::onMain([this, alive = fAlive, got = std::move(got)] { if (*alive) hand(got); });
     }
     snd_midi_event_free(text);
   }
-  void deliver(const std::vector<Msg>& got) {
+  void hand(const std::vector<Msg>& got) {
     for (const Msg& m : got) {
       std::string id;
       {
@@ -248,13 +284,13 @@ class AlsaMidi : public MidiSystem {
         if (it == fFrom.end()) continue;
         id = it->second;
       }
-      MidiEventTime when(m.at);
-      const auto& f = isSyncMessage(m.b.data(), m.b.size()) ? onSync : onMessage;
-      if (f) f(id, m.b.data(), m.b.size());
+      deliver(id, m.m, m.at);
     }
   }
 
-  Seq fIn, fOut, fList;  // the thread's, the senders' (under fOutM), the main thread's
+  Seq fIn, fIn2, fOut, fList;  // the thread's (fIn2: MIDI 2.0), the senders' (under fOutM), the main thread's
+  const Ump fUmp;
+  std::set<int> fWhole;  // the clients that send MIDI 2.0 (main thread)
   std::string fError;
   std::map<std::string, At> fAt;
   std::map<At, std::string> fFrom;  // open inputs, under fM

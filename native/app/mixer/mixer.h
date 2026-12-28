@@ -162,6 +162,7 @@ class MixerStrip : public View {
   void hoverChanged() override;
   void wake(double now) override;  // the ghost behind a moving pan has run out
   void knobSpots(std::vector<KnobSpot>& out) const override;
+  void actionSpots(std::vector<ActionSpot>& out) const override;
   void place(float h);  // lays out its parts for the strip height h (meters and scope are child views)
   void meter(const song::Meter& m);
   MeterView* meterView() const { return fMeter; }

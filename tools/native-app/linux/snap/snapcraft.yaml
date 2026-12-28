@@ -7,7 +7,7 @@ adopt-info: fortuan
 summary: Record, make beats and melodies, mix and play live
 description: |
   Fortuan is an open source music studio, now in alpha: audio and MIDI tracks, 49 instruments, 100 effects and MIDI tools,
-  VST3 and CLAP plug-ins, a Mixer you set up your own way, and clips you launch live.
+  VST3, CLAP and LV2 plug-ins, a Mixer you set up your own way, and clips you launch live.
   No account, no ads, no tracking.
 
   For the lowest delay and for MIDI devices, allow the sound card once:
@@ -27,7 +27,7 @@ apps:
     desktop: usr/share/applications/com.fortuan.Fortuan.desktop
     common-id: com.fortuan.Fortuan
     extensions: [gnome]
-    plugs: [audio-playback, audio-record, alsa, home, removable-media, network, screen-inhibit-control]
+    plugs: [audio-playback, audio-record, alsa, home, removable-media, network, network-bind, screen-inhibit-control]
     environment:
       ALSA_CONFIG_PATH: $SNAP/asound.conf
       ALSA_PLUGIN_DIR: $SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/alsa-lib

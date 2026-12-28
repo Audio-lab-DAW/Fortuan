@@ -1,9 +1,10 @@
 # Projects of other programs
 
 Fortuan opens the project files of other music programs as a new song. Ableton Live is the first (27 Dec 2026, Ilja's
-ask); the frame below is made so the next ones (FL Studio, Logic, Cubase, Bitwig, REAPER) only add a reader.
+ask), DAWproject the second: it brings songs from Bitwig Studio, Cubase, Studio One and others, and takes Fortuan's to
+them. The frame below is made so the next ones (FL Studio, REAPER) only add a reader.
 
-Code: `native/app/imports/`. Tests: `tests/imports_test.cpp`, the Files tab part in `tests/places_test.cpp`.
+Code: `native/app/imports/`. Tests: `tests/imports_test.cpp`, `tests/daw_test.cpp`, the Files tab part in `tests/places_test.cpp`.
 
 ## What the user gets
 
@@ -19,7 +20,7 @@ Code: `native/app/imports/`. Tests: `tests/imports_test.cpp`, the Files tab part
 | Program | Reads | How far |
 | --- | --- | --- |
 | Bitwig Studio | `.als` (Live 8.1+), `.flp` | Arrangement and launcher clips, tempo, time signatures, cue markers, automation, groups with routing, warp (its closest mode), MPE, note chance. VST2/VST3 plug-ins with their settings and automation. Simpler and Sampler become its Sampler. Common EQs, compressors and reverbs become its own with the main settings. Racks become containers. A device it cannot make is left as an empty, named device in the chain. No Audio Units, no input routing. From `.flp`: no native devices, no automation. |
-| Studio One, Cubase, Bitwig | DAWproject | An open exchange format: tracks, clips, notes, warp, automation, plug-in states. Built-in devices only as a small generic set (EQ, compressor, gate, limiter). Fortuan reads and writes it (`rest/dawproject.*`). |
+| Studio One, Cubase, Bitwig | DAWproject | An open exchange format: tracks, clips, notes, warp, automation, plug-in states. Built-in devices only as a small generic set (EQ, compressor, gate, limiter). Fortuan reads it (`imports/daw_read.*`) and writes it (`rest/dawproject.*`), see below. |
 | Logic, Pro Tools, Cubase | AAF, OMF | Audio clips at their places with fades and levels. No MIDI devices, no effects. |
 | REAPER, Ardour | Their own formats, some third-party converters | Text formats, well documented. |
 | DawVert (open source, GPL-3) | 30+ formats to each other | Goes through one neutral model, with tables that say which knob of one program is which of another. The same idea as here. |
@@ -32,7 +33,8 @@ each device came, or check the result **by ear against the other program**. Thos
 
 ```
  .als ──► reader (als_read) ──► neutral project (foreign.h) ──► device rules (translate) ──► builder (build) ──► song
- .flp ──► reader (later)   ──┘                                                                └──► report
+ .dawproject ► (daw_read) ──┤                                                                └──► report
+ .flp ──► reader (later)   ──┘
 ```
 
 1. **A reader per program** (`als_read.cpp`). It only reads: every track, clip, note, warp marker, automation dot, and
@@ -60,6 +62,8 @@ each device came, or check the result **by ear against the other program**. Thos
   Audio: place, start inside the file, gain, fades, mute, **warp markers and warp mode** (Beats, Tones, Texture,
   Re-Pitch, Complex). Recordings that are not warped keep their own speed.
 - Sets that only live in the Session view: laid out scene by scene, each scene a section.
+- Session view clips beside an arrangement: in the clip launcher, a scene for each row.
+- Audio clip transpose, where the clip is warped (Live keeps its length then).
 - Automation of level, pan, sends and of every device dial a rule names, with straight lines kept straight.
 - Sounds: looked for where the file says, then beside the set, then by name anywhere in the set's project folder (so a
   moved or copied project still finds them). WAV, AIFF, FLAC, MP3, OGG, M4A. They are stored inside the song.
@@ -68,9 +72,39 @@ each device came, or check the result **by ear against the other program**. Thos
 
 ### Not carried yet (the report says so each time)
 
-Session view clips beside an arrangement, clip envelopes, note chance, MPE, take lanes, audio clip transpose, VST2 and
-Audio Unit plug-ins, parallel rack chains, effects inside Drum Rack pads, Live's synths as their own sound, sidechain
+Clip envelopes, note chance, MPE, take lanes, VST2 plug-ins, parallel rack chains, effects inside Drum Rack pads, Live's synths as their own sound, sidechain
 routing, input routing, Max for Live devices.
+
+## DAWproject (27 Dec 2026)
+
+The open exchange format (github.com/bitwig/dawproject, version 1.0): a ZIP with `project.xml`, the sounds and the saved
+settings of the plug-ins.
+
+**Who reads and writes it** (checked 27 Dec 2026): Bitwig Studio 5.0.9, Studio One 6.5 (now Fender Studio Pro), Cubase 14,
+Cubasis 3.7.1, VST Live 2.2, n-Track Studio 10.2.2, each from that version on. REAPER only with an extension made by others.
+Not: Ableton Live, Logic, Pro Tools, FL Studio.
+
+**File > Import > DAWproject…**, a drop on the window and the Files tab open one, as with an `.als`. **File > Export >
+DAWproject…** first says who opens it and what goes along, then asks: *Without Sound* or *With Finished Sound*. The second
+renders every track and puts it as audio into a group "Finished sound"; the tracks they come from are muted. That is the way
+to a program that has none of Fortuan's instruments. After writing, a window lists what stayed behind.
+
+| | Out | In |
+| --- | --- | --- |
+| Tempo, time signatures, sections (as markers) | yes | yes |
+| Tracks, groups, returns, sends (before or after the fader), outputs | yes | yes, a VCA fader is left out |
+| Notes with slides, pressure, timbre; pedal, bend, other controllers | yes, muted notes are left out | yes |
+| Recordings: warp markers, fades, gain, transpose | yes, edits inside a clip are left out | yes, clips inside clips too |
+| Clip launcher | yes (Studio One does not read it) | yes |
+| VST3, CLAP, Audio Unit plug-ins with settings and automation | yes | yes, when installed here; the same plug-in in another format opens with its start settings |
+| VST2 plug-ins | there are none | named in the report |
+| EQ, compressor, gate, limiter | main settings, as the format's own | yes |
+| Fortuan's other devices | no: finished sound | |
+| Clip envelopes, macros, modulators | no | |
+
+Checking what was written against the format's own rules: `Project.xsd` from its repository, then
+`xmllint --noout --schema Project.xsd project.xml` for the files `fortuan_native_daw_test --out DIR` leaves in DIR.
+Not yet tried with a file saved by a real other program: `fortuan_native_daw_test --files DIR` opens every one in a folder.
 
 ## How a rule is matched by ear (the plan for "closest sounding")
 
@@ -95,15 +129,13 @@ no rule has been matched by ear yet: the formulas come from the file's units and
 3. **Live's synths**: Operator to FM6, Wavetable and Analog to Fortuan's nearest synths, with oscillators, filter and
    envelopes carried. Until a rule exists, an option to **render the track in Ableton** is not possible from here, so
    the stand-in stays honest in the report.
-4. **Session view into Fortuan's launcher** when the set also has an arrangement.
-5. **Clip envelopes** and audio clip transpose (Fortuan has both).
-6. **A "missing sounds" step**: point at a folder once, every lost sound is found there by name.
-7. **Plug-in knob automation** for VST3 (by parameter id).
-8. **Drum Rack in full**: more than 16 pads, each pad's own effects, choke groups.
-9. **The DAWproject reader moved onto the same neutral project**, so both share the builder and the report.
-10. **Next readers**: FL Studio (`.flp`, binary, documented by PyFLP), REAPER (`.rpp`, text), Bitwig (through
+4. **Clip envelopes** (Fortuan has them).
+5. **A "missing sounds" step**: point at a folder once, every lost sound is found there by name.
+6. **Plug-in knob automation** from an `.als` (from a `.dawproject` it is there).
+7. **Drum Rack in full**: more than 16 pads, each pad's own effects, choke groups.
+9. **Next readers**: FL Studio (`.flp`, binary, documented by PyFLP), REAPER (`.rpp`, text), Bitwig (through
     DAWproject), Logic and Cubase (through DAWproject or AAF: their own files are closed).
-11. **The way back**: write an `.als` from a Fortuan song (tracks, clips, notes, audio, automation), so a song can go
+10. **The way back**: write an `.als` from a Fortuan song (tracks, clips, notes, audio, automation), so a song can go
     to a collaborator who works in Live.
 
 ## Adding a reader for another program
