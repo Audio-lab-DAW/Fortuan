@@ -14,6 +14,7 @@
 #include <thread>
 
 #include "arrange/range_box.h"
+#include "crash/crash.h"
 #include "core/ui/grab.h"
 #include "core/ui/type_value.h"
 #include "song/auto_trim.h"
@@ -167,6 +168,7 @@ void ArrangeScreen::refreshButtons() {
 
 void ArrangeScreen::edited(bool reload) {
   if (!fSong) return;
+  if (const auto& u = fSong->history().undoSteps(); !u.empty()) crash::step("edit: " + u.back().label);
   ++phEpoch;
   syncLive();
   if (int a, b; !sel.empty() && fSong->findClip(*sel.begin(), a, b)) { for (ArrOverview* o : fOverviews) o->editedAt(fSong->tracks[(size_t)a].clips[(size_t)b].start); }
