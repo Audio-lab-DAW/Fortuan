@@ -145,7 +145,7 @@ add_library(fn_core STATIC
   ctl/push_list.cpp ctl/focus_box.cpp
   arrange/audio_bar.cpp
   arrange/map_wave.cpp arrange/map_panel.cpp arrange/map_looks.cpp arrange/map_song.cpp
-  arrange/playhead.cpp arrange/playhead_live.cpp frame/settings_playhead.cpp frame/settings_mouse.cpp frame/settings_keys.cpp platform/logi_receiver.cpp decks/models.cpp decks/proto.cpp decks/link.cpp decks/actions.cpp decks/draw.cpp decks/decks.cpp frame/settings_decks.cpp frame/keyboard_pic.cpp frame/pick_list.cpp mice/mice.cpp mice/mice_data.cpp frame/settings_theme.cpp frame/settings_glass.cpp
+  arrange/playhead.cpp arrange/playhead_live.cpp frame/settings_playhead.cpp frame/settings_mouse.cpp frame/settings_keys.cpp platform/logi_receiver.cpp decks/models.cpp decks/proto.cpp decks/link.cpp decks/actions.cpp decks/draw.cpp decks/decks.cpp frame/settings_decks.cpp frame/settings_picker.cpp frame/keyboard_pic.cpp frame/pick_list.cpp mice/mice.cpp mice/mice_data.cpp frame/settings_theme.cpp frame/settings_glass.cpp
   song/vector_map.cpp devices/vector_map.cpp
   song/sigil.cpp song/weather.cpp song/web.cpp song/morph.cpp song/mod_dials.cpp devices/sigil.cpp devices/weather.cpp devices/web.cpp devices/morph.cpp devices/mods_move.cpp song/tide_mod.cpp devices/tide_mod.cpp devices/mods_tide.cpp
   devices/pic_controls.cpp
@@ -377,6 +377,7 @@ target_link_libraries(fortuan_native_headless PRIVATE fn_core)
 target_sources(fn_core PRIVATE frame/settings_more.cpp frame/windows_more.cpp)
 # task NGP3: the parity list's missing commands (one file over the app's features)
 target_sources(fn_core PRIVATE cmds/more_commands.cpp cmds/metronome.cpp cmds/track_menu.cpp rest/spectrum_overlay.cpp)
+target_sources(fn_core PRIVATE picker/model.cpp picker/layout.cpp picker/control_at.cpp picker/actions.cpp picker/layer.cpp picker/edit.cpp picker/picker.cpp)  # the Tool Picker at the pointer
 target_sources(fn_core PRIVATE ease/keys.cpp ease/holds.cpp ease/daw_keys.cpp ease/key_sets.cpp ease/set_commands.cpp ease/cursors.cpp ease/hints.cpp ease/again.cpp ease/screens.cpp)  # task EASE
 target_sources(fn_core PRIVATE rest/rest_a.cpp rest/rest_clips.cpp rest/clip_menu.cpp rest/bounce.cpp rest/bounce_box.cpp rest/clip_windows.cpp rest/slice_cuts.cpp rest/clip_modes.cpp rest/clip_lanes.cpp rest/groove_window.cpp rest/add_audio.cpp rest/audio_notes.cpp rest/analysis.cpp rest/listen.cpp rest/preset_listen.cpp rest/song_views.cpp rest/dawproject.cpp rest/files_c.cpp rest/racks.cpp rest/pitch_tool.cpp rest/midi_sync.cpp)
 # projects of other programs (Ableton Live first): read into one neutral model, translated device by device, built as a song
@@ -499,6 +500,13 @@ if(NOT EMSCRIPTEN)
     target_link_libraries(fortuan_native_mouse_test PRIVATE fn_engine_check)
   else()
     target_link_libraries(fortuan_native_mouse_test PRIVATE fn_core)
+  endif()
+  add_executable(fortuan_native_picker_test tests/picker_test.cpp)  # the Tool Picker: its shapes, the gesture, the second picker, on pretend presses
+  target_compile_definitions(fortuan_native_picker_test PRIVATE FN_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+  if(FN_ENGINE)
+    target_link_libraries(fortuan_native_picker_test PRIVATE fn_engine_check)
+  else()
+    target_link_libraries(fortuan_native_picker_test PRIVATE fn_core)
   endif()
   add_executable(fortuan_native_decks_test tests/decks_test.cpp)  # macro devices: how they talk, what their keys do, their settings page, on pretend devices
   if(FN_ENGINE)
@@ -843,6 +851,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME quick COMMAND fortuan_native_quick_test --out ${CMAKE_BINARY_DIR}/quick-out)
   add_test(NAME mixed COMMAND fortuan_native_mixed_test --out ${CMAKE_BINARY_DIR}/mixed-out)
   add_test(NAME mouse COMMAND fortuan_native_mouse_test --out ${CMAKE_BINARY_DIR}/mouse-out)
+  add_test(NAME picker COMMAND fortuan_native_picker_test --out ${CMAKE_BINARY_DIR}/picker-out)
   add_test(NAME decks COMMAND fortuan_native_decks_test --out ${CMAKE_BINARY_DIR}/decks-out)
   if(UNIX AND NOT APPLE)
     add_test(NAME touchbar COMMAND fortuan_native_touchbar_test --out ${CMAKE_BINARY_DIR}/touchbar-out)

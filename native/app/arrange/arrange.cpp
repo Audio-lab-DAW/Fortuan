@@ -2809,6 +2809,21 @@ void ArrHeaders::knobSpots(std::vector<KnobSpot>& out) const {
   }
   out.push_back({"ms", masterRect(1)});
 }
+void ArrHeaders::actionSpots(std::vector<ActionSpot>& out) const {
+  const song::Song* s = fS->song();
+  if (!s || mixHidden()) return;
+  static constexpr struct { const char *id, *name; } kWhat[] = {{"track:mute", "Mute"}, {"track:solo", "Solo"}, {"track:arm", "Record arm"}, {"head:devices", "Devices"},
+                                                                {"head:read", "Read"}, {"head:write", "Write"}, {"head:lanes", "Lanes"}, {"head:monitor", "Monitor"}};
+  for (int t = 0; t < (int)s->tracks.size() && t < (int)fS->fRowY.size(); ++t) {
+    const song::Track& k = s->tracks[(size_t)t];
+    const float top = fS->fRowY[(size_t)t] - fS->fV.y0;
+    if (top + fS->rowHeight(t) < area().top() || top > area().bottom()) continue;
+    for (int b = 0; b < 8; ++b) {
+      if (b == 2 && (k.group || k.bus)) continue;  // nothing to record there
+      if (const SkRect r = buttonRect(t, b); !r.isEmpty() && r.left() >= 0) out.push_back({std::string(kWhat[b].id) + ":@" + k.id, std::string(kWhat[b].name) + ", " + k.name, r.makeOutset(1, 1)});
+    }
+  }
+}
 bool ArrHeaders::signInPicture(int t) const {
   const SkRect r = iconRect(t);
   return r.left() >= 0 && std::min(r.width(), r.height()) >= 18;

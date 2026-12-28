@@ -36,6 +36,7 @@
 #include "ease/holds.h"
 #include "ease/key_sets.h"
 #include "pianoroll/piano_roll.h"
+#include "picker/picker.h"
 #include "plugins/pic_keeper.h"
 #include "plugins/preset_keeper.h"
 #include "arrange/float_glass.h"
@@ -1111,6 +1112,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     return false;
   };
   wireSettings();
+  fPicker = std::make_unique<picker::System>(*this, picker::Actions::App{actionApp(), {}});
   // the loudness target is the app's, as in the web app; the window opens from its button or the palette
   fFrame->prefs.define("loud.target", frame::Json(std::string("spot")));
   fArr->loud.setTarget(fFrame->prefs.text("loud.target"));
@@ -1621,6 +1623,7 @@ void AppCore::feedNotes() {
 }
 
 AppCore::~AppCore() {
+  fPicker.reset();   // whatever is in the hand is let go while all of it is still there
   fDesktops.reset();
   fBar.reset();      // it reads the song and the sound page
   if (fSimilar) fSimilar->close();  // its prints are saved; a render that is still out finds nobody
@@ -1699,6 +1702,7 @@ void AppCore::timeUp() {
   if (fComfort) fComfort->later();
   energyLater();
   if (fDecks) fDecks->timeUp();
+  if (fPicker) fPicker->timeUp();
   if (fFiles2) fFiles2->hearLater();
 }
 
@@ -2000,8 +2004,7 @@ void AppCore::browserSounds() {
   B->marksChanged();
 }
 
-void AppCore::setDecks(std::unique_ptr<decks::DeckSystem> s) {
-  fDecks.reset();
+decks::Actions::App AppCore::actionApp() {
   decks::Actions::App a;
   a.cmds = &fFrame->cmds;
   a.model = fCtlModel.get();
@@ -2009,6 +2012,12 @@ void AppCore::setDecks(std::unique_ptr<decks::DeckSystem> s) {
   a.arr = fArr;
   a.notes = [this] { return ease::noteEditorHasKeys(*this); };
   a.now = [] { return decks::Decks::clock(); };
+  return a;
+}
+
+void AppCore::setDecks(std::unique_ptr<decks::DeckSystem> s) {
+  fDecks.reset();
+  decks::Actions::App a = actionApp();
   fDecks = std::make_unique<decks::Decks>(*fFrame, fUi, std::move(a), std::move(s), [this] { fHost.wakeFromThread(); }, [this](const std::string& name) { return fHost.programRuns(name); }, [this](double s) { fHost.callLater(s); });
   decks::decksOf() = fDecks.get();
 }
@@ -2171,6 +2180,7 @@ void AppCore::pointer(const PointerEvent& e) {
   touched();
   if (fArr) fArr->acted(fUi.now());
   if (fArr && e.kind == PointerEvent::Down) fArr->picLand();  // the zoom into a clip gives way at once
+  if (fPicker && fPicker->pointer(e)) return;  // the Tool Picker: its button, and everything while it is open
   if (heldPointer) heldPointer(e, false);
   if (!hudPointer(e)) fUi.pointer(e);
   if (e.kind == PointerEvent::Down && e.button == 0 && !fUi.menuOpen(fUi.root())) fEqPress = fUi.captured();
@@ -2182,6 +2192,7 @@ void AppCore::pointer(const PointerEvent& e) {
 void AppCore::scroll(const ScrollEvent& e) {
   touched();
   if (fArr) { fArr->acted(fUi.now()); fArr->picLand(); }
+  if (fPicker && fPicker->scroll(e)) return;
   fUi.scroll(e);
 }
 
@@ -2246,6 +2257,7 @@ void AppCore::key(const KeyEvent& ev) {
       return;
     }
   }
+  if (fPicker && fPicker->key(e)) return;  // the key that holds a Tool Picker open; Escape closes one
   if (fUi.keyButton(e)) { syncClipDock(); return; }
   if (heldKey && heldKey(e)) return;
   if (toPiano && fKeys->keyEvent(e)) return;
@@ -2271,13 +2283,17 @@ void AppCore::key(const KeyEvent& ev) {
   if (e.key == Key::Q && !keyUsed(Key::Q, e.mods & (kShift | kAlt | kCtrl | kCmd))) command(Command::Quit);  // FL Studio's Ctrl+Q quantizes
 }
 
+void AppCore::pickerMods(uint32_t mods) { if (fPicker) fPicker->mods(mods); }
+
 void AppCore::keysLost() {
+  if (fPicker) fPicker->lost();
   fUi.keysLost();  // the press in the hand first: it ends with the tool it began with
   if (heldLost) heldLost();
   if (std::exchange(fFillKey, false) && fArr) fArr->setFill(false);
 }
 
 void AppCore::text(const TextEvent& e) {
+  if (fPicker && fPicker->ateText()) return;
   if (heldText && heldText()) return;  // the letter of a key that is held for its tool
   fUi.text(e);
 }

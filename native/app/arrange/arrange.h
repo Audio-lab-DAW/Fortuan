@@ -2353,6 +2353,7 @@ class ArrHeaders : public View {
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void knobSpots(std::vector<KnobSpot>& out) const override;
+  void actionSpots(std::vector<ActionSpot>& out) const override;
   void metersChanged();
   // the highest level of every track since Play, and the red mark of those that went over 0 dB
   void peaksIn();          // from the screen's levels

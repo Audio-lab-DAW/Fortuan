@@ -721,6 +721,16 @@ void MixerStrip::knobSpots(std::vector<KnobSpot>& out) const {
     for (size_t k = 0; k < fOpenFx[i].dials.size(); ++k) if (openShows(fOpenFx[i].dials[k])) out.push_back({fOpenFx[i].pids[k], fOpenFx[i].dials[k]});
 }
 
+void MixerStrip::actionSpots(std::vector<ActionSpot>& out) const {
+  if (master() || !trk()) return;
+  const std::string at = ":@" + trk()->id, of = ", " + trk()->name;
+  auto put = [&](const char* id, const char* name, const SkRect& r) { if (!r.isEmpty()) out.push_back({id + at, name + of, r}); };
+  put("track:mute", "Mute", fMute);
+  put("track:solo", "Solo", fSolo);
+  put("track:arm", "Record arm", fArm);
+  if (!fP->opts.meters && !slim()) put("strip:out", "Output", fOut);
+}
+
 double MixerStrip::sendShown(int i, const std::string& ret) const {
   return fLiveSend >= 0 && ((fDrag == Send && fDragIndex == i) || fSendOf == ret) ? fLiveSend : sendLevel(*trk(), ret);
 }
