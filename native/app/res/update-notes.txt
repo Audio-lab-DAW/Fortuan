@@ -1,3 +1,25 @@
+v1.869 [better! Look] Fortuan's own windows are back. The name on the left, the gear and the X on the right, and plug-in windows move again.
+v1.869 [new! Files] REX, Acid and Apple Loops. They follow the song's tempo and bring their own slices.
+v1.869 [new! Tracks] Music to film. Drop a film on the song: six steps lead from its moments to a tempo that fits and a finished mix in it.
+v1.869 [new! Controllers] Every finger plays its own note. MPE keyboards bend, press and slide each note, in plug-ins too. MIDI 2.0 works on Mac and Linux.
+v1.869 [new Mouse and keys] Tool Picker. Hold the middle button and your tools stand around the pointer. Move and let go to pick one.
+v1.869 [new Instruments] SoundFont and SFZ. They open as a new track with the Sampler.
+v1.869 [new Files] Your own cloud. The same songs on all your computers, through a folder, Nextcloud, a NAS or your own server.
+v1.869 [new Export] DAWproject both ways. Songs go to and from Bitwig Studio, Cubase and Studio One, with plug-ins and their settings.
+v1.869 [new Playing] Ableton Link. Play in time with other music apps on your network, send them sound and record theirs.
+v1.869 [new Plug-ins] LV2 plug-ins. On every system.
+v1.869 [new Updates] Automatic updates. Switch them on in Settings > General. They install when you close Fortuan.
+v1.869 [better Updates] What is new, at a glance. After an update, the biggest changes stand on top.
+v1.869 [better Controllers] Mackie Control and HUI are complete. Levels, sends, EQ, Flip, F1 to F8 and the automation buttons work.
+v1.869 [better Controllers] OSC only for devices you allow. Phones, tablets, lights and visuals get answers back.
+v1.869 [better Effects] Controls you can read at a glance. Marked choices, tick boxes, outlined groups, and one colour each for levels, times and frequencies.
+v1.869 [better Effects] Compressor in three steps. With Compare and Difference along its foot.
+v1.869 [better Effects] More room for the name of a folded device.
+v1.869 [fixed Sound] No bursts when a dial jumps. In Resonant Matter, Timeless Delay and Echo Tape. The physical instruments sound the same at 96 kHz.
+v1.869 [fixed Notes] Canon and Answer follow Chance. Chord plays notes with a slide too.
+v1.869 [fixed Mixer] A muted VCA silences its tracks' sends.
+v1.869 [new Fortuan OS] Take your plug-ins and songs along. File > Take to Fortuan OS shows which plug-ins have a version for it.
+v1.869 [new Fortuan OS] A fader for the web browser. In the Outputs window.
 v1.868 [new! Tracks] Notes and audio on one track. Every track holds both. Audio on an instrument track goes through the same effects.
 v1.868 [new! Sound] Room correction. Measure any spot, see the curve grow, hear before and after. Your phone can be the microphone.
 v1.868 [new! Clips] Everything for an audio clip in one place. Double-click a clip for fades, warp markers, gain, pitch, slices and its own effects.
