@@ -321,8 +321,7 @@ int main(int argc, char** argv) {
   D->showClip(false);
   settle(0.5);
   std::function<dev::IconButton*(ui::View*)> delta = [&](ui::View* v) -> dev::IconButton* {
-    if (v->hidden()) return nullptr;
-    if (v->tip.rfind("Difference:", 0) == 0) return static_cast<dev::IconButton*>(v);
+    if (v->tip.rfind("Difference:", 0) == 0 && v->bounds().width() < 30) return static_cast<dev::IconButton*>(v);
     for (auto& k : v->children()) if (auto* b = delta(k.get())) return b;
     return nullptr;
   };
