@@ -21,12 +21,13 @@ namespace al {
 namespace tdl {
 
 struct TDelay : Processor {
+    struct Bend { dsp::Os24 os; dsp::AdState aD, aT; dsp::AdaaFlat fD, fT; };   // one rate's filters and curves
     struct Side {
-        std::vector<float> line; dsp::Biquad hp, lp; nb::EchoAp ap; dsp::Os24 os; dsp::AdState aD, aT; dsp::AdaaFlat fD, fT;
+        std::vector<float> line; dsp::Biquad hp, lp; nb::EchoAp ap; Bend b, was;   // was: the rate before, while it fades out
         double dull = 0, x1 = 0, y1 = 0;   // the tape's low pass and its DC block
     };
     RenderContext& c; const double sr; Side S[2], E[2]; EchoGroove gv;   // E: the second pair of lines, for Swing (echo_groove.h)
-    int w = 0, mask = 0, os = 1;
+    int w = 0, mask = 0, os = 1, osWas = 1, turn = 0, turnN = 1; double early = 0, earlyK = 0;   // early: what the 2x and 4x filters hold back, in frames
     dsp::Smoother tm, fb, wet, wow, wid, lc, hc, drv, tape, tapeOn, pp; double ph = -1, dif = 0, env = 0, dg = 1; bool first = true;
     double tk = 1, bias = 0, kt = 1, tb = 0, nt = 1, ca = 1;   // the curves' numbers for the Drive and the Tape heard now
     const dsp::FracKernel& frac = dsp::FracKernel::get(); const dsp::AdCurve& bend = vfilt::Curves::get().bend;
@@ -56,7 +57,11 @@ struct TDelay : Processor {
         const std::string q = p.at("_sq").t == JValue::String ? p.at("_sq").s : std::string();
         const bool bright = p.nnNum("highcut", 4500) > 7000;
         const int o = q == "clean" ? 4 : q == "classic" || q == "eco" ? 1 : bright || (os > 1 && !first) ? 2 : 1;
-        if (o != os) { os = o; for (Side* q : {S, E}) for (int k = 0; k < 2; k++) q[k].os = {}; }
+        if (o != os && turn == 0) {   // the new rate fades in over 20 ms while the read place moves by what it holds back
+            osWas = os; os = o; turnN = first ? 0 : (int)(.02 * sr); turn = turnN;
+            for (Side* q : {S, E}) for (int k = 0; k < 2; k++) { q[k].was = q[k].b; q[k].b = {}; }
+            const double to = os == 4 ? 5.6 : os == 2 ? 4.6 : 0; if (first) early = to; else earlyK = (to - early) / turnN;
+        }
         if (first) {
             for (dsp::Smoother* s : {&tm, &fb, &wet, &wow, &wid, &pp, &lc, &hc, &drv, &tape, &tapeOn}) s->snap(s->target);
             dif = pc("diff", 0); ph = c.currentTime() * p.nnNum("rate", .6); shape(true); first = false;
@@ -78,8 +83,7 @@ struct TDelay : Processor {
         const double q = (dsp::clampd(u, -8, 7.999) + 8) * dsp::AdCurve::kPer; const int i = (int)q; const double* e = &bend.t[2 * (size_t)i + 1];
         return (e[0] + (e[2] - e[0]) * (q - i)) * dsp::AdCurve::kPer;
     }
-    // Drive: tanh(k x) / tanh(k). Tape: a lopsided tanh, a low pass and a DC block, faded in by `on`
-    double curves(Side& s, double x, double on, double rDc) {
+    double curve(Bend& s, int os, double x, double on) {
         const double k = drv.v; double b[4]; s.os.up(os, x, b);
         for (int j = 0; j < os; j++) {
             double v = b[j];
@@ -87,7 +91,12 @@ struct TDelay : Processor {
             if (on > 0) { const double u = kt * v + bias, o = os > 1 ? s.fT.tick(bend.tick(s.aT, u)) : soft(u); v += ((o - tb) * nt - v) * on; }
             b[j] = v;
         }
-        double v = s.os.down(os, b);
+        return s.os.down(os, b);
+    }
+    // Drive: tanh(k x) / tanh(k). Tape: a lopsided tanh, a low pass and a DC block, faded in by `on`
+    double curves(Side& s, double x, double on, double rDc) {
+        double v = curve(s.b, os, x, on);
+        if (turn > 0) v += (curve(s.was, osWas, x, on) - v) * turn / turnN;
         if (on > 0) {
             s.dull += ca * (v - s.dull); const double y = s.dull - s.x1 + rDc * s.y1; s.x1 = s.dull; s.y1 = y;
             v += (y - v) * on;
@@ -98,7 +107,6 @@ struct TDelay : Processor {
         targets();
         const double inc = dsp::clampd(p.nnNum("rate", .6), 0, 40) / sr, dT = dsp::clampd(p.nnNum("diff", 0), 0, 100) / 100, duck = dsp::clampd(p.nnNum("duck", 0), 0, 100) / 100;
         const double rDc = std::exp(-dsp::kTau * 20 / sr), cA = std::exp(-1 / (.003 * sr)), cR = std::exp(-1 / (.25 * sr)), cG = std::exp(-1 / (.002 * sr));
-        const double early = os == 4 ? 5.6 : os == 2 ? 4.6 : 0;   // what the 2x and 4x filters hold back
         if (duck == 0 && dg > .99999) { env = 0; dg = 1; }
         auto pm = [&](const char* k) { return dsp::clampd(p.nnNum(k, 0), -100, 100) / 100; };
         gv.set(pm("swing"), pm("lean"), tm.target * sr, 60.0 / std::max(20.0, double(c.bpm)) * sr, pp.target > .5);
@@ -122,6 +130,7 @@ struct TDelay : Processor {
                 h[0] = gv.heard(0, gv.odd.v) + gv.heard(2, gv.even.v); h[1] = gv.heard(1, gv.odd.v + x * (gv.even.v - gv.odd.v)) + gv.heard(3, gv.even.v);
                 q = gv.second.v * (1 - x); for (int k = 0; k < 2; k++) { y[k] = gv.back(k); z2[k] = gv.back(2 + k); }
             }
+            if (turn > 0) { early += earlyK; if (--turn == 0) early = os == 4 ? 5.6 : os == 2 ? 4.6 : 0; }
             const double l = L[i], r = R[i];
             w = (w + 1) & mask;
             if (gr) {
@@ -143,7 +152,7 @@ struct TDelay : Processor {
     }
     void flushTiny() override {
         z(env);
-        for (Side* q : {S, E}) for (int k = 0; k < 2; k++) { Side& s = q[k]; s.hp.flushState(); s.lp.flushState(); s.os.flushAll(); s.fD.flushAll(); s.fT.flushAll(); z(s.dull); z(s.x1); z(s.y1); }
+        for (Side* q : {S, E}) for (int k = 0; k < 2; k++) { Side& s = q[k]; s.hp.flushState(); s.lp.flushState(); s.b.os.flushAll(); s.b.fD.flushAll(); s.b.fT.flushAll(); z(s.dull); z(s.x1); z(s.y1); }
     }
     std::vector<std::pair<std::string, double>> meters() const override { return {{"delayFrames", tm.v * sr}}; }
 };
