@@ -540,6 +540,12 @@ void PluginHost::event(const std::string& line) {
   }
   // a click, key or scroll went into its own window: from here a window the app opened by itself is a hand on it too
   // and it is asked for its settings once it rests: many plug-ins do not report a knob that is no parameter (Phase Plant)
+  if (ev == "editor" && e.find("drag")) {
+    const bool end = !e.find("drag")->boolean();
+    auto all = fListen;
+    for (auto& x : all) if (x.key == key && x.l.drag) x.l.drag((float)e.getNum("dx"), (float)e.getNum("dy"), end);
+    return;
+  }
   if (ev == "editor" && e.find("hand")) { fQuiet.erase(key); touched(key); return; }
   if (ev == "editor" && e.find("open") && !e.find("open")->boolean() && fWindows.erase(key)) windowGone(key);
   auto copy = fListen;  // a listener may unlisten
@@ -1045,7 +1051,7 @@ EditorFrame::EditorFrame(PluginHost& host, std::string key, std::string name, in
   fH.listen(fKey, this, {{}, [this](bool open, int w2, int h2) {
                            if (!open) { fH.unlisten(this); if (onClosed) onClosed(); if (window()) window()->closeLayer(this); return; }
                            if (w2 > 0 && h2 > 0) { setHoleSize(w2, h2); refit(); }
-                         }});
+                         }, [this](float dx, float dy, bool end) { handMove(dx, dy, end); }});
 }
 
 EditorFrame::~EditorFrame() {
@@ -1210,7 +1216,7 @@ SkSize EditorFrame::mostInApp() const {
 
 // the plug-in made its view bigger, or the app's window got smaller: it is fitted in again (once per size: it may refuse)
 void EditorFrame::refit() {
-  if (!window() || fGrip || fOpening) return;
+  if (!window() || fGrip || fMove || fOpening) return;
   const SkSize most = mostInApp(), is = hole();
   if (is.width() <= most.width() + 1 && is.height() <= most.height() + 1) { tuckIn(); return; }
   if (is == fRefitted.first && window()->size() == fRefitted.second) return;
@@ -1223,6 +1229,7 @@ void EditorFrame::refit() {
 
 // its corner back into the app, when all of it has room there
 void EditorFrame::tuckIn() {
+  if (fMove) return;  // the hand has it
   const SkRect r = winRect();
   const SkSize s = window()->size(), is = fSized;
   const SkPoint to{std::min(r.left(), std::max(4.f, s.width() - is.width() - 4)), std::min(r.top(), std::max(4.f, s.height() - is.height() - 4))};
@@ -1432,10 +1439,23 @@ void EditorFrame::paintOver(SkCanvas* c, const Ctx& x) {
   }
 }
 
-// the strip under the plug-in moves the window (its corner resizes), as the pills and the ring around it do
+// every place beside the plug-in's own view moves the window: its title, the strip under it, the black at its sides (the corner resizes)
 Cursor EditorFrame::cursorAt(SkPoint p, uint32_t) const {
   const SkRect b = bounds();
-  return fMove ? Cursor::Grabbing : p.y() > b.bottom() - kGrip && p.x() < b.right() - 16 ? Cursor::Grab : Cursor::None;
+  if (fMove) return Cursor::Grabbing;
+  return !holeRect().contains(p.x(), p.y()) && !(p.x() > b.right() - 16 && p.y() > b.bottom() - kGrip - 4) ? Cursor::Grab : Cursor::None;
+}
+
+void EditorFrame::handMove(float dx, float dy, bool end) {
+  if (!window() || fFilled || fGrip) return;  // at full size only its title takes it along
+  if (!fMove && !end) {
+    fMove = true;
+    fOpening = 0;
+    fMoveAt = {winRect().left(), winRect().top()};
+  }
+  const float z = window()->zoom();
+  if (fMove) window()->placeLayer(this, {fMoveAt.x() + dx / z, fMoveAt.y() + dy / z}, true);
+  if (end) fMove = false;
 }
 
 bool EditorFrame::pointer(const PointerEvent& e, SkPoint pt) {
@@ -1444,15 +1464,25 @@ bool EditorFrame::pointer(const PointerEvent& e, SkPoint pt) {
     fDown = {e.x, e.y};
     fOpening = 0;  // the user's hand decides from here
     if (pt.x() > b.right() - 16 && pt.y() > b.bottom() - kGrip - 4) { fGrip = true; fGripStart = {(float)fPW, (float)fPH}; fGripZoom = fGripAt = fZoom; return true; }
-    if (pt.y() > b.bottom() - kGrip) { fMove = true; return true; }
+    fMove = foldTo > 0 || !holeRect().contains(pt.x(), pt.y());
+    fMoveAt = {winRect().left(), winRect().top()};
     return true;
   }
   if (e.kind == PointerEvent::Move && (fGrip || fMove) && window()) {
     float dx = e.x - fDown.x(), dy = e.y - fDown.y();
     if (fMove) {
-      SkRect r = winRect();
-      window()->placeLayer(this, {r.left() + dx, r.top() + dy}, true);
-      fDown = {e.x, e.y};
+      if (fFilled) {  // pulled away from full size it takes its own size again, under the pointer
+        if (std::hypot(dx, dy) < 6) return true;
+        const SkRect r = winRect();
+        const float z = window()->zoom(), part = std::clamp((fDown.x() - r.left()) / std::max(1.f, r.width()), 0.f, 1.f);
+        const SkPoint to{e.x - part * std::max(fUnfilled.width() / z, fBarW), r.top() + dy};
+        fillApp(false);
+        window()->placeLayer(this, fMoveAt = to, true);
+        fDown = {e.x, e.y};
+        return true;
+      }
+      // from where it was grabbed: several moves may come before it is laid out again, and none may be lost
+      window()->placeLayer(this, {fMoveAt.x() + dx, fMoveAt.y() + dy}, true);
       return true;
     }
     const float z0 = window()->zoom();

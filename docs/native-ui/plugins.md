@@ -61,13 +61,13 @@ Its C headers are in third_party/lv2 (ISC); the host is our own, without lilv an
   Mac: the view is shown scaled by its parent (`plugUiZoom`); Windows: `PluginInstance::scaleEditor` (VST3 content scale,
   CLAP set_scale; one that has neither says so). A drag sends one request at a time (`EditorFrame::ask`).
 - `EditorFrame`: the in-app window. The title every window has stands over the plug-in as a bar
-  (`addFloatPill`, 27 Dec 2026; before, it stood on the upper edge and hid); a plug-in that takes a size has the green
-  button (`fillApp`), and while the window is folded the plug-in's own view is hidden; the strip under the
+  (`addFloatPill`, 27 Dec 2026; before, it stood on the upper edge and hid); a plug-in that takes a size has
+  full size (`fillApp`), and while the window is folded the plug-in's own view is hidden; the strip under the
   plug-in moves it and its corner resizes or scales. The
   plug-in's view is a borderless panel the engine puts over the frame's black hole: `Host::screenPoint` gives the screen
   place (Mac points top-left of the main screen, Windows pixels); `place()` sends `frame` only when the place changed
   (layout, layer move, `AppCore::windowMoved` from windowDidMove / WM_MOVE).
-- The top of the window: three round buttons, the name, then (`WinTab::addSideTool`) on/off (`Song::plugOn`, `setPlugOn`) with the
+- The top of the window: the name, then (`WinTab::addSideTool`) on/off (`Song::plugOn`, `setPlugOn`) with the
   preset arrows and list of a plug-in that has presets (they come when its face is read); gear and X.
 - Opening (Ilja, 23 Dec 2026; core/plug_keep.cpp, "a plug-in's window and its device"): the device's picture shows the
   plug-in (`drawPlugPic`) and is the door (`PlugDoor` in devices/panel.cpp: a click opens, the next closes, an accent rim
@@ -85,6 +85,13 @@ Its C headers are in third_party/lv2 (ISC); the host is our own, without lilv an
 - A window is never bigger than the app (`EditorFrame::mostInApp`: it leaves the app's top row free): the corner stops at the
   app's edge, a scale is capped, and a window that got too big or lost its corner (the plug-in's own doing, a smaller app
   window, a remembered place) is fitted in again (`refit`, `tuckIn`).
+- Moving it (Ilja, 28 Dec 2026): the title, the strip under the plug-in and the black at its sides move the window. A pull on the
+  title at full size gives it its own size back, under the pointer.
+- An empty spot of the plug-in's own picture moves it too (`native/engine/plug/plug_drag.h`, the same rules on every system). The
+  press goes to the plug-in as always. The window follows only when the pointer went 6 points, the plug-in reported no edit, the
+  pointer is a plain arrow, and the picture 18 points around the press is plain and stays the same for a moment. An edit that
+  comes later ends it. Not with a key held, not at full size, and on the Mac only since macOS 14.4 (its picture comes from the
+  window server). It goes to the app as `{"ev":"editor","drag":true,"dx":..,"dy":..}` (`EditorFrame::handMove`).
 - The opening animation (`plug::flyOpen`): the window grows out of the device's picture in 0.2 s, a touch past its size
   and back; the plug-in's own view shows when it has landed. Not with the computer's "Reduce motion".
 - Cover rules (AppCore::plugCovered): a layer above an editor frame that overlaps it (menu, palette, Settings) sends

@@ -1793,7 +1793,6 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
   // the x on the pill goes the Mixer button's way, so that the button at the bottom goes out with it (hands-on test of 1.845)
   WinTab* tab = add<WinTab>("Mixer", [this] { if (!hidden()) fS->toggleMixer(); }, nullptr, false);
   fHeader = tab;
-  tab->onAway = [this] { if (!hidden()) fS->toggleMixer(); };  // it has a button of its own: it goes back into that
   tab->isFull = [this] { return fFilled; };
   tab->onFull = [this](bool on) { fillRoom(on); };
   tab->canFill();
@@ -1851,8 +1850,8 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
   fLiveTitle = tab->addSideTool(fS->liveTitle());
   // What the Mixer shows, behind one button: the picture, the level meters, the cables, the output's volume, the history.
   // The steps in which the title lets go of buttons in a narrow Mixer (WinTab::fit): 2 the three views become one button,
-  // 3 Show, 6 the name, 7 Ref, 8 "2 linked", 9 the compare arrow. They stand in the "…" menu then. A, B, the gear and
-  // the round buttons never go.
+  // 3 Show, 6 the name, 7 Ref, 8 "2 linked", 9 the compare arrow. They stand in the "…" menu then. A, B, the gear,
+  // full size and the X never go.
   {
     TabTool show{"Show"};
     show.wide = 54;
@@ -1916,8 +1915,6 @@ MixerPanel::MixerPanel(ArrangeScreen* s) : fS(s) {
   fSetBtn->tip = "Mixer settings: what the strips show, strip width, VCA, snapshots, routing, guard";
   tab->shut->tip = "Close Mixer";
   tab->shut->cmd = "view.mixer";
-  tab->lights->away->tip = "Put Mixer back into its button";
-  tab->lights->away->cmd = "view.mixer";
   fHeader->tip = "Drag tab to move Mixer";
 }
 
@@ -2659,7 +2656,7 @@ SkSize MixerPanel::room() const {
 
 void MixerPanel::clampPlace() {
   const SkSize a = room();
-  // Its round buttons stay in view: it does not leave the screen at the left; to the right it gets narrower down to its
+  // Its name and its X stay in view: it does not leave the screen at the left; to the right it gets narrower down to its
   // least width and goes no further.
   fX = std::clamp(fX, 0.f, std::max(0.f, a.width() - kLeastW - 10));
   fY = std::clamp(fY, 0.f, std::max(0.f, a.height() - tabH() - 8));
@@ -2682,7 +2679,7 @@ void MixerPanel::setPlace(float x, float y, float w, float h) {
   if (!hidden()) fitArea();
 }
 
-// the green button: all the room it has, and back
+// full size: all the room it has, and back
 void MixerPanel::fillRoom(bool on) {
   if (on == fFilled) return;
   if (window()) window()->invalidateWin(winRect().makeOutset(outset, outset));  // where it was
@@ -2908,16 +2905,16 @@ void MixerPanel::paint(SkCanvas* c, const Ctx& x) {
     c->drawLine(b.right() - 4 - i * 4, b.bottom() - 2, b.right() - 2, b.bottom() - 4 - i * 4, strokeP(rs ? th.accent : th.mut, 1));
 }
 
-// The Master stands on a lighter panel over the whole height of the window, with a bright line where it begins, so that
+// The Master stands on a lighter panel from the title down to the window's foot, with a bright line where it begins, so that
 // the channels clearly go on under it
 void MixerPanel::paintMasterPanel(SkCanvas* c, float left, const SkPath& win) const {
   if (opts.meters) return;  // a card there
   const SkRect b = bounds();
   c->save();
-  c->clipRect(SkRect::MakeLTRB(std::round(left), 0, b.right(), b.bottom()));
+  c->clipRect(SkRect::MakeLTRB(std::round(left), tabH(), b.right(), b.bottom()));
   c->drawPath(win, fillP(glassOn() ? withAlpha(masterGround(), 0.5f) : masterGround()));
   c->restore();
-  c->drawRect(SkRect::MakeLTRB(std::round(left), 0, std::round(left) + 1, b.bottom()), fillP(masterLine()));
+  c->drawRect(SkRect::MakeLTRB(std::round(left), tabH(), std::round(left) + 1, b.bottom()), fillP(masterLine()));
 }
 
 // not kept in view, it scrolls with the row: the same panel around it

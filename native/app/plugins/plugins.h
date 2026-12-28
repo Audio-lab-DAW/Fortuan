@@ -152,6 +152,7 @@ class PluginHost {
   struct Listener {
     std::function<void(const std::string& k, uint32_t id)> plug;
     std::function<void(bool open, int w, int h)> editor;
+    std::function<void(float dx, float dy, bool end)> drag;  // pulled by an empty spot of the plug-in's own picture (engine/plug/plug_drag.h)
   };
   void listen(const std::string& key, void* owner, Listener l);
   void unlisten(void* owner);
@@ -281,6 +282,7 @@ class EditorFrame : public ui::View {
   ~EditorFrame() override;
   const std::string& key() const { return fKey; }
   SkSize hole() const { return {(float)fPW, (float)fPH}; }  // the plug-in's view in the screen's points
+  void handMove(float dx, float dy, bool end);              // the same points: from where it was at the press
   SkRect holeRect() const;                                  // the same in this view, at any Interface size
   void fitTo(SkSize space) override;
   double zoom() const { return fZoom; }
@@ -335,7 +337,7 @@ class EditorFrame : public ui::View {
   double fZoom = 1;
   Json fSentFrame;
   bool fGrip = false, fMove = false;
-  SkPoint fDown{0, 0};
+  SkPoint fDown{0, 0}, fMoveAt{0, 0};
   SkSize fGripStart{0, 0};
   double fGripZoom = 1, fGripAt = 1;
   float fBarW = 0;  // what the row on top needs
