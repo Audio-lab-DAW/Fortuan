@@ -1074,6 +1074,136 @@ void sketchChecks(const std::string&) {
 
 #include "sound_dials_checks.h"
 
+// The plate reverb's sheet (fx_pics_plate.cpp; Ilja, 28 Dec 2026): every control has a shape of its own on it, and pulling a
+// grab point where it stands changes nothing
+static void plateSheet(const std::string& out) {
+  const DeviceDef& d = *Catalog::get().fx("hall");
+  const InstPic& pic = *fxPic("hall");
+  Rig r(100, 100);
+  constexpr int W = 300, H = 236;
+  const auto start = [&] {
+    DeviceState s = DeviceState::fresh(d, "plate");
+    for (auto& [k, v] : std::map<std::string, double>{{"decay", 2}, {"size", 1.2}, {"pdl", 20}, {"damp", 7000}, {"lowcut", 80}, {"diff", 70}, {"mod", 35}, {"rate", .6}, {"shim", 0}, {"duck", 0}, {"width", 100}, {"mix", 40}, {"out", 0}}) s.v[k] = v;
+    s.s["mode"] = "plate";
+    s.s["freeze"] = "";
+    return s;
+  };
+  struct Look { std::string name; DeviceState s; };
+  std::vector<Look> looks{{"start", start()}};
+  for (auto& [k, v] : std::vector<std::pair<std::string, double>>{{"decay", .4}, {"decay", 12}, {"pdl", 0}, {"pdl", 250}, {"damp", 1200}, {"damp", 20000}, {"lowcut", 20}, {"lowcut", 700}, {"size", .5}, {"size", 2}, {"diff", 100},
+                                                                  {"mod", 0}, {"mod", 100}, {"rate", .05}, {"rate", 3}, {"shim", 40}, {"shim", 100}, {"duck", 50}, {"duck", 100}, {"width", 0}, {"width", 200}, {"mix", 10}, {"mix", 100}, {"out", -12}, {"out", 12}}) {
+    DeviceState s = start();
+    s.v[k] = v;
+    looks.push_back({d.param(k)->label + " " + std::to_string((int)v), s});
+  }
+  { DeviceState s = start(); s.s["freeze"] = "1"; looks.push_back({"Freeze", s}); }
+  auto draw = [&](SkCanvas* c, const DeviceState& s) {
+    PicArgs a{d, s, d.color, r.win.theme()};
+    a.text = &r.text;
+    c->drawRect(SkRect::MakeWH(W, H), SkPaint(SkColor4f::FromColor(0xff07080c)));
+    pic.paint(c, SkSize::Make(W, H), a, PicUi{});
+  };
+  auto bits = [&](const DeviceState& s) {
+    auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H));
+    draw(surf->getCanvas(), s);
+    SkPixmap pm;
+    surf->peekPixels(&pm);
+    return std::vector<uint32_t>(pm.addr32(), pm.addr32() + W * H);
+  };
+  const auto base = bits(looks[0].s);
+  for (auto& l : looks) {
+    if (l.name == "start") continue;
+    const auto now = bits(l.s);
+    int other = 0;
+    for (int y = 18; y < H; ++y) for (int x = 0; x < W; ++x) other += base[(size_t)(y * W + x)] != now[(size_t)(y * W + x)];  // the numbers at the top do not count
+    check(other > 60, "plate: " + l.name + " shows on the sheet (" + std::to_string(other) + " points)");
+  }
+  // the grab points stand where their values are: taking one without moving it changes nothing, pulling it does
+  std::vector<PicHandle> hs;
+  const DeviceState s0 = [&] { DeviceState s = start(); s.v["shim"] = 50; s.v["duck"] = 50; return s; }();
+  pic.handles(d, s0, SkSize::Make(W, H), PicUi{}, hs);
+  check(hs.size() == 9, "plate: nine grab points");
+  for (auto& h : hs) {
+    const std::string k = h.keys[0];
+    DeviceState s = s0;
+    h.set(s, {h.x, h.y}, {0, 0});
+    const double span = d.param(k)->hi - d.param(k)->lo, was = s0.v.at(k);
+    check(std::fabs(s.v[k] - was) < std::max(.03 * was, .012 * span) || k == "size", "plate: " + h.id + " stands at its value (" + std::to_string(was) + ", " + std::to_string(s.v[k]) + ")");
+    bool moves = false;
+    for (SkPoint to : {SkPoint{-14, 14}, SkPoint{14, -14}}) { DeviceState t = s0; h.set(t, {h.x + to.x(), h.y + to.y()}, to); moves = moves || std::fabs(t.v[k] - was) > .01 * span; }
+    check(moves && h.x >= 0 && h.x <= W && h.y >= 0 && h.y <= H, "plate: pulling " + h.id + " moves it, inside the picture");
+  }
+  // a short hit while it is looked at: its wave runs down the sheet, and is gone when the sound is
+  {
+    auto live = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W * 4 * 2, 202 * 2, SkColorSpace::MakeSRGB()));
+    SkCanvas* c = live->getCanvas();
+    c->clear(0xff07080c);
+    c->scale(2, 2);
+    const DeviceState s = start();
+    Heard h;
+    PicArgs a{d, s, d.color, r.win.theme()};
+    a.text = &r.text;
+    a.heard = &h;
+    a.under = true;
+    int shot = 0;
+    double slowest = 0;
+    std::vector<int> lit;
+    std::vector<std::vector<uint32_t>> frames;
+    for (int i = 0; i < 100; ++i) {
+      h.now = i / 30.;
+      const float in = i < 3 ? .8f : 0;
+      h.report = {in / 3, in};
+      auto one = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, 202));
+      one->getCanvas()->clear(SK_ColorTRANSPARENT);
+      const auto t0 = std::chrono::steady_clock::now();
+      pic.move(one->getCanvas(), SkSize::Make(W, 202), a, PicUi{});
+      slowest = std::max(slowest, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+      if (i == 2 || i == 8 || i == 25 || i == 90 || i == 99) {
+        SkPixmap pm;
+        one->peekPixels(&pm);
+        frames.emplace_back(pm.addr32(), pm.addr32() + W * 202);
+        if (i == 99) continue;
+        c->save();
+        c->translate((float)(W * shot++), 0);
+        pic.paint(c, SkSize::Make(W, 202), a, PicUi{});
+        pic.move(c, SkSize::Make(W, 202), a, PicUi{});
+        c->restore();
+      }
+    }
+    for (int k = 0; k < 4; ++k) {  // against the sheet long after it: the wave of the settings, still
+      int n = 0;
+      for (size_t q = 0; q < frames[4].size(); ++q) n += frames[(size_t)k][q] != frames[4][q];
+      lit.push_back(n);
+    }
+    check(lit[0] > 50 && lit[1] > 50 && lit[2] > 50 && lit[3] == 0, "plate: a hit moves the sheet, then it is still again (" + std::to_string(lit[0]) + ", " + std::to_string(lit[1]) + ", " + std::to_string(lit[2]) + ", " + std::to_string(lit[3]) + " points)");
+    std::printf("     plate: slowest live frame %.2f ms\n", slowest);
+    SkPixmap pm;
+    live->peekPixels(&pm);
+    SkFILEWStream f((out + "/plate-live.png").c_str());
+    SkPngEncoder::Encode(&f, pm, {});
+  }
+  // for the eye: all of them on one page
+  const int cols = 5, rows = ((int)looks.size() + cols - 1) / cols;
+  auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(cols * (W + 10) * 2, rows * (H + 30) * 2, SkColorSpace::MakeSRGB()));
+  SkCanvas* c = surf->getCanvas();
+  c->clear(0xff1b1c1f);
+  c->scale(2, 2);
+  for (size_t i = 0; i < looks.size(); ++i) {
+    c->save();
+    c->translate(5.f + (float)(i % cols) * (W + 10), 22.f + (float)(i / cols) * (H + 30));
+    fn::TextStyle st;
+    st.size = 12;
+    st.color = SK_ColorWHITE;
+    r.text.layout(looks[i].name, st, 300)->paint(c, 2, -18);
+    draw(c, looks[i].s);
+    c->restore();
+  }
+  SkPixmap pm;
+  surf->peekPixels(&pm);
+  SkFILEWStream f((out + "/plate-sheet.png").c_str());
+  check(SkPngEncoder::Encode(&f, pm, {}), "plate: the page of pictures");
+}
+
 int main(int argc, char** argv) {
   std::string out = "devices-out", ids = "";
   for (int i = 1; i + 1 < argc; ++i) {
@@ -1088,6 +1218,11 @@ int main(int argc, char** argv) {
     turnWaves(out);
     bothWaves(out);
     ballisticMoves(out);
+    std::printf("%d checks, %d failed\n", gChecks, gFails);
+    return gFails ? 1 : 0;
+  }
+  if (argc > 1 && std::string(argv[argc - 1]) == "--plate") {
+    plateSheet(out);
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;
   }
@@ -1539,6 +1674,7 @@ int main(int argc, char** argv) {
     diceChecks(say);
     padSlideChecks(say);
   }
+  plateSheet(out);
   touchPictures(out);
   turnWaves(out);
   bothWaves(out);

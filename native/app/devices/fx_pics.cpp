@@ -431,6 +431,17 @@ void spaceHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicU
                      [hz, hiLo, hiHi](DeviceState& s, SkPoint p, SkPoint) { s.v["damp"] = clampd(hz(p.x()), hiLo, hiHi); }));
 }
 
+// Hall: its Plate is a sheet of its own (fx_pics_plate.cpp), the rest is the reverbs' picture
+}  // namespace
+bool isPlate(const DeviceState& s);
+void platePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u);
+void plateMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u);
+void plateHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi& u, std::vector<PicHandle>& o);
+namespace {
+void hallPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u) { (isPlate(a.s) ? platePaint : spacePaint)(c, z, a, u); }
+void hallMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi& u) { (isPlate(a.s) ? plateMove : spaceMove)(c, z, a, u); }
+void hallHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi& u, std::vector<PicHandle>& o) { (isPlate(s) ? plateHandles : spaceHandles)(d, s, z, u, o); }
+
 // ================================================================================================= Keystone
 // The reverbs' room picture, and under it the twelve notes: the ones the tail keeps are lit, the root is amber. A click on
 // a note makes a scale of its own from there (Key from "Own scale", that Root); the song's scale is taken along.
@@ -733,11 +744,12 @@ const InstPic* fxPic(const std::string& type) {
     o["delay"] = {300, echoPaint, echoHandles};
     o["tdelay"] = {300, echoPaint, echoHandles};
     o["reverb"] = {300, spacePaint, spaceHandles};
-    o["hall"] = {300, spacePaint, spaceHandles};
+    o["hall"] = {300, hallPaint, hallHandles};
     o["conv"] = {300, spacePaint, spaceHandles};
     for (const char* type : {"delay", "tdelay"}) { shows(type, addsTold, echoMove); o[type].waits = echoWaits; }
     o["delay"].twice = echoTwice;
     for (const char* type : {"reverb", "hall", "conv"}) { shows(type, addsTold, spaceMove); o[type].waits = spaceWaits; }
+    o["hall"].move = hallMove;
     InstPic key{260, keyRoomPaint, keyRoomHandles};  // In key: the same room picture as the other reverbs, and the notes it keeps
     key.tap = keyRoomTap;
     o["kstone"] = key;
