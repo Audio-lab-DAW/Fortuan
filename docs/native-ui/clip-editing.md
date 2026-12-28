@@ -73,7 +73,7 @@ split at hits and crop were already there), `window:bncWin`, `window:cdmWin`.
 Ilja's picks ED1 LY3 IN3 AC2 FX1, 27 Dec 2026. A double-click on an audio clip zooms to it, grows its track, loops it, and shows the
 editor. The X or Escape puts the view and the loop back.
 
-- **One bar** right under the clip (`rest/clip_modes.cpp`, `ModeBar`): the tabs All, Slices, Spectrum, Silence; the clip's sides; Bounce with its arrow;
+- **One bar** right under the clip (`rest/clip_modes.cpp`, `ModeBar`): the tabs All, Slices, Spectrum, Silence, Double (vocals: docs/native-ui/tempo-lineup.md); the clip's sides; Bounce with its arrow;
   Turn into (notes, stems, Sampler, similar samples); the dots with the clip's whole right-click menu; the clip's own effects at the
   right (`c.cd.fx`, click = on or off, right-click = settings, order, remove). Effects without room go into "+n". Its lists run the
   clip menu's entries (`rest::entryOf`), so both always do the same.

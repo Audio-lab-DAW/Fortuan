@@ -179,6 +179,7 @@ struct InClipEdit {
   virtual bool wheel(SkPoint p, float dy) = 0;    // false = not over it
   virtual void paintClip(SkCanvas* c, const Ctx& x) = 0;
   virtual bool press(int phase, SkPoint p, uint32_t mods, int clicks) = 0;
+  virtual std::string hint(SkPoint) const { return {}; }  // the bottom line's words over its clip; "" = the arrangement's own
   virtual void close() = 0;
   virtual View* bar() = 0;                        // its round bar
 };

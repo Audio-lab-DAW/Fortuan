@@ -406,6 +406,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Random range of selected automation dots |  | `auto.random` |
 | Make tempo follow this clip… |  | `clip.tempoFollow` |
 | Line up with lead… |  | `clip.lineUp` |
+| Double vocal… |  | `clip.vocalDouble` |
 | Warp tool: widen an audio clip in place and drag its hits | Shift+W (arrangement) | `wz.tool` |
 | Fair compare: the selected track's last effect off and on |  | `fx.fair` |
 | Difference: hear only what the last effect changes, or the song again |  | `fx.difference` |
