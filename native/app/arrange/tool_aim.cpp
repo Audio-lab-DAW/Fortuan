@@ -34,9 +34,10 @@ SkRect toolAimArea(const ToolAim& a, const SkRect& room) {
 }
 
 void drawToolAim(SkCanvas* c, const Ctx& x, const View* v, const ToolAim& a, const SkRect& room) {
-  const SkColor bright = withAlpha(mix(x.th.accent, SK_ColorWHITE, 0.45f), 0.6f);
-  if (a.x >= room.left()) c->drawRect(LinePos::line(v, a.x, 1, room.top(), room.bottom()), fillP(bright));
-  if (a.y >= room.top()) c->drawRect(SkRect::MakeXYWH(room.left(), std::floor(a.y), room.width(), 1), fillP(bright));
+  // very faint, one pixel of the screen thin (Ilja, 28 Dec 2026)
+  const SkColor faint = withAlpha(x.th.ink, 0.22f);
+  if (a.x >= room.left()) c->drawRect(LinePos::line(v, a.x, 0, room.top(), room.bottom()), fillP(faint));
+  if (a.y >= room.top()) c->drawRect(SkRect::MakeXYWH(room.left(), LinePos::snap(v, a.y), room.width(), 1 / v->pixelScale()), fillP(faint));
   if (a.say.empty()) return;
   SkRect r = wordsRoom(a, room);
   SkFont f = x.text.ui();

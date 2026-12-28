@@ -763,11 +763,11 @@ void testPointer(Rig& r) {
   A->setTool(Tool::Scissors);
   at(body);
   const ToolAim cut = A->box()->aimed();
-  check(cut.say.find("  Cut") != std::string::npos && std::isdigit((unsigned char)cut.say[0]) && cut.x >= 0 && cut.y < 0, "Pointer: the place and what a click does (" + cut.say + ")");
-  P.set("pointer.guide", frame::Json("both"));
+  check(cut.say.find("  Cut") != std::string::npos && std::isdigit((unsigned char)cut.say[0]) && cut.x >= 0 && cut.y >= 0, "Pointer: the place and what a click does (" + cut.say + ")");
+  P.set("pointer.guide", frame::Json("time"));
   P.set("pointer.text", frame::Json("place"));
   at(body + SkPoint{1, 0});
-  check(A->box()->aimed().y >= 0 && A->box()->aimed().say.find("Cut") == std::string::npos && !A->box()->aimed().say.empty(), "Pointer: the height too, and the place alone");
+  check(A->box()->aimed().x >= 0 && A->box()->aimed().y < 0 && A->box()->aimed().say.find("Cut") == std::string::npos && !A->box()->aimed().say.empty(), "Pointer: the time alone, and the place alone");
   P.set("pointer.guide", frame::Json("off"));
   P.set("pointer.text", frame::Json("off"));
   at(body);

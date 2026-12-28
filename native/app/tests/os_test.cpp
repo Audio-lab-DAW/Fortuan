@@ -671,7 +671,7 @@ void input(const std::string& out, const std::string& theme) {
   rest.moved(10.2);
   check(!rest.hidden(10.3, true, true, false), "moving brings it back");
   // the pointer of other programs
-  check(pointerLook().look == 1, "Fortuan's own pointer from the start");
+  check(pointerLook().look == 7, "the cross from the start (Ilja, 28 Dec 2026)");
   const fs::path icons = r.base / "icons/Fortuan";
   PointerLook look;
   look.look = 5;
