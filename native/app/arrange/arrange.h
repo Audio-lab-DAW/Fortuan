@@ -228,11 +228,12 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void()> onSongDue;             // Live came to rest for the next song of the set list
   std::function<void(std::unique_ptr<song::Song>)> onPark;  // openSong hands over the song that was shown (else it is gone)
   // the song tabs of the top bar (core/song_tabs.cpp owns the songs)
-  struct TabInfo { std::string name; bool dirty = false; };
-  enum class TabAct { Pick, Close, Rename, Menu, Move };
+  struct TabInfo { std::string name; bool dirty = false; int cloud = 0; std::string cloudText = {}; };  // cloud: cloud::Sign, 0 = no sign
+  enum class TabAct { Pick, Close, Rename, Menu, Move, Cloud };
   void setTabs(const std::vector<TabInfo>& tabs, int shown);
   double tabSignTurned() const;  // seconds the cartouche in the open song's tab has run (tests)
   SkRect tabSignBox() const;     // where it stands, window points; empty = the tab is too narrow for it
+  SkRect tabCloudBox(int tab) const;  // the cloud in a song's tab, window points; empty = none
   std::string tabText() const;  // what the shown song's tab says
   std::function<void(int tab, TabAct act, SkPoint at, int to)> onTab;
   song::Song* song() const { return fSong.get(); }

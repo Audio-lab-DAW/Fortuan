@@ -16,6 +16,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Save (Ctrl+S) `project.save`
 - Save As… (Ctrl+Shift+S) `file.saveAs`
 - Save a Copy… `project.saveCopy`
+- Cloud… `cloud.open`
 - Save as Template… `project.saveTemplate`
 
 - Import
