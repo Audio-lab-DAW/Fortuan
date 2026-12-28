@@ -235,19 +235,34 @@ do {
       say("DONE", 1)
       break
     }
-    // a part made by hand: it is erased when it is divided, so it is proven empty, and shut until then
-    guard let own = home.parts.first(where: { $0.id == p.target }) else { throw Reason(stringLiteral: "The room is not as it was made. Nothing was changed.") }
+    // a part made by hand: the person agreed that it is erased
+    guard let old = home.parts.first(where: { $0.id == p.target }) else { throw Reason(stringLiteral: "The room is not as it was made. Nothing was changed.") }
     if let b = firstBlock(home.id), !isPlain(b) { throw Reason(stringLiteral: "This disk has a second, older list of parts, as for Windows. Fortuan OS would not start from it. Nothing was changed.") }
-    say("Looking whether the part is empty", 0.3)
+    say("Erasing the part FORTUAN", 0.3)
+    guard shut(old, force: false) else { throw Reason(stringLiteral: "Something in the part FORTUAN is open. Close it and try again. Nothing was changed.") }
+    let (was, chosen) = try confirmed([.part], a[1], 0, a[4])
+    let (wiped, said) = run(try emptyCommand(was, chosen))
+    print(said); print("diskutil ended with \(wiped)")
+    var plan = ""
+    for turn in 0..<10 where plan.isEmpty {
+      if turn > 0 { sleep(3) }
+      guard let i = (try? disks())?.0 else { continue }
+      if wiped == 0, let q = emptied(before: was, after: i, chosen) { plan = number(seal(i, q, size: 0)) }
+      else if wiped != 0 && turn >= 2 { break }
+    }
+    guard !plan.isEmpty, let fresh = (try disks()).0.disk(home.id), let own = fresh.parts.first(where: { $0.id == p.target }) else {
+      throw Reason(stringLiteral: "macOS could not erase the part FORTUAN. Restart the Mac and try again. macOS and your other files are as they were. \(said.split(separator: "\n").last(where: { $0.contains("rror") }).map(String.init) ?? "")")
+    }
+    say("Looking whether the part is empty", 0.35)
     var ready: (Inventory, Place, [String])?
     for _ in 0..<3 where ready == nil {
       try mustBeEmpty(own)
-      let (i, q) = try confirmed([.part], a[1], 0, a[4])
+      let (i, q) = try confirmed([.part], a[1], 0, plan)
       let c = try splitCommand(i, q)
       if isShut(own) { ready = (i, q, c) }  // else somebody opened it meanwhile: look again
     }
     guard let (before, now, command) = ready else { throw Reason(stringLiteral: "Something keeps opening the part FORTUAN. Close it and try again. Nothing was changed.") }
-    guard keepRecord(recordText(home, own: own)) else { throw Reason(stringLiteral: "Install the Fortuan OS app again. Nothing was changed.") }
+    guard keepRecord(recordText(fresh, own: own)) else { throw Reason(stringLiteral: "Install the Fortuan OS app again. Nothing was changed.") }
     do { try mustBeEmpty(own) } catch { forgetRecord(); throw error }  // once more, right before: somebody may have been in it meanwhile
     say("Dividing the part FORTUAN", 0.4)
     let (code, words) = run(command)
@@ -260,16 +275,16 @@ do {
       after = (try? disks())?.0
       bad = after.map { splitProblems(before: before, after: $0, now) } ?? []
       // an error code with the disk as it was: nothing more will come. In every other case macOS may still be busy with the parts
-      if let a = after, bad.isEmpty || (code != 0 && turn >= 2 && a.disk(home.id)?.parts == home.parts) { break }
+      if let a = after, bad.isEmpty || (code != 0 && turn >= 2 && a.disk(home.id)?.parts == fresh.parts) { break }
     }
     guard let after = after else { throw Reason(stringLiteral: "The part was divided, but macOS does not show its disks now. Restart the Mac and open Fortuan OS again.") }
     if !bad.isEmpty {
       print("as macOS shows it: \(after.disk(home.id)?.parts ?? [])")
       let why = words.split(separator: "\n").last(where: { $0.contains("rror") }).map(String.init) ?? ""
-      if after.disk(home.id)?.parts == home.parts { forgetRecord(); throw Reason(stringLiteral: "macOS could not divide the part. The disk is as it was. \(why)") }
+      if after.disk(home.id)?.parts == fresh.parts { forgetRecord(); throw Reason(stringLiteral: "macOS could not divide the part. The disk is as it was. \(why)") }
       let there = after.disk(home.id)?.parts ?? []
       let box = { (i: Inventory) in i.containers.first { $0.id == i.bootContainer } }
-      let same = home.parts.allSatisfy { $0 == own || there.contains($0) } && box(before) != nil && box(after)?.size == box(before)?.size && box(after)?.stores == box(before)?.stores
+      let same = fresh.parts.allSatisfy { $0 == own || there.contains($0) } && box(before) != nil && box(after)?.size == box(before)?.size && box(after)?.stores == box(before)?.stores
       // divided, but a part did not get its format (something had it open): the same as after a power cut
       if same, halfway(after)?.whole == true {
         say("Waiting for macOS", 0.6); sleep(20)

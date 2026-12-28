@@ -170,11 +170,9 @@ has "macOS's part is refused" "$(inside fill "$C" "$ZIP" "$ZS" "$P")" "not there
 has "a damaged download is refused" "$(inside fill "$PART" "$ZIP" "${ZS//[0-9]/a}" "$P")" "damaged"
 has "the real program refuses the disk image" "$(sudo "$R" fill "$PART" "$ZIP" "$ZS" "$P")" "Nothing was changed\|not there any more"
 say_no() { has "$1" "$(inside fill "$PART" "$ZIP" "$ZS" "$P" 2>&1)" "$2"; }
-into "$PART"; put song.421; out; say_no "a file in it is said" "There are files in the part"
-into "$PART"; is "and it is still there" "$(cat "$W/f/song.421")" mine; sudo rm "$W/f/song.421"; put .hidden; out; say_no "a hidden file too" "There are files in the part"
-into "$PART"; is "and it is still there" "$(cat "$W/f/.hidden")" mine; sudo rm "$W/f/.hidden"; put .Trashes/501/old.421; out; say_no "and one in the Trash" "The Trash holds files"
-into "$PART"; is "and it is still there" "$(cat "$W/f/.Trashes/501/old.421")" mine; sudo rm "$W/f/.Trashes/501/old.421"; put open.421; exec 9<"$W/f/open.421"
-say_no "a part in use is said" "is open"; exec 9<&-; into "$PART"; sudo rm "$W/f/open.421"; out
+into "$PART"; put open.421; exec 9<"$W/f/open.421"; say_no "a part in use is said" "is open"
+is "and the file is still there" "$(cat "$W/f/open.421")" mine; exec 9<&-
+into "$PART"; put .hidden; put .Trashes/501/old.421; put .PKInstallSandboxManager/x; out  # all of it is erased, as the window says
 is "and nothing has changed" "$(table "$D")" "$B4"
 inside fill "$PART" "$ZIP" "$ZS" "$P" && ok "it is in" || no "it is in"
 diskutil info "${D}s3" | grep "Partition UUID"; echo "(the number of the old part, and of the first new one)"
@@ -253,6 +251,9 @@ is "and nothing has changed" "$(table "$D")" "$B4"; drop "$D"
 
 echo "== the same with an ExFAT part"
 given exfat ExFAT; MACS=$(macs); inside fill "$PART" "$ZIP" "$ZS" "$(inside plan part "$PART" 0)" | tail -1; good; drop "$D"
+
+echo "== the same with a Mac OS Extended part that has files in it"
+given journaled JHFS+; MACS=$(macs); echo mine | sudo tee /Volumes/FORTUAN/song.421 >/dev/null; sync; inside fill "$PART" "$ZIP" "$ZS" "$(inside plan part "$PART" 0)" | tail -1; good; drop "$D"
 
 echo "== the same, stopped on the way"
 given stopped FAT32; MACS=$(macs); P=$(inside plan part "$PART" 0)
