@@ -37,7 +37,7 @@ class ChoiceStrip : public ui::View {
   std::vector<std::pair<std::string, std::string>> fOpts;
   std::vector<float> fW;
   SkColor fColor;
-  bool fWaves = false, fBare = false;
+  bool fWaves = false, fBare = false, fTiles = false;
   int fHot = -1;
   float fAcc = 0;
 };

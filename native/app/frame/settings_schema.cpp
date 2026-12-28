@@ -81,7 +81,8 @@ std::vector<SettingTab> build() {
     T("general.hints", "Show in the top bar what the thing under the mouse does", true),
     T("general.tourButton", "Help button in top bar", true, "The question mark. F1 works without it too", "guided tour help"),
     H("Updates"),
-    T("general.checkUpdates", "Look for new versions by itself", true, "Shows them; nothing is installed until you click", "update upgrade version"),
+    T("general.checkUpdates", "Look for new versions by itself", true, "Tells you when a new version is out", "update upgrade version"),
+    T("general.autoUpdate", "Automatic updates", false, "Installs new versions when you close Fortuan", "auto update upgrade install background"),
     A("help.checkUpdates", "Check for updates", "Download and install a new version of Fortuan"),
     H("Notifications"),
     C("general.notifications", "Notifications", "all", {"all|All", "important|Only warnings and errors", "off|Off"}, "What corner cards show"),
@@ -252,6 +253,7 @@ std::vector<SettingTab> build() {
   t.push_back({"plugins", "Plug-ins", {
     T("plugins.vst3", "Use VST3 plug-ins", true, "", "vst plugin format"),
     T("plugins.clap", "Use CLAP plug-ins", true, "", "clap plugin format"),
+    T("plugins.lv2", "Use LV2 plug-ins", true, "", "lv2 plugin format linux"),
 #ifdef __APPLE__
     T("plugins.au", "Use Audio Units", true, "", "au audio unit component plugin format"),
 #endif
@@ -261,7 +263,7 @@ std::vector<SettingTab> build() {
     T("plugins.apart", "Keep plug-ins apart from Fortuan", true, "One that crashes stops alone and is loaded again. For plug-ins loaded from now on", "crash sandbox process separate bridge"),
 #endif
     T("plugins.windowsFollow", "Open a plug-in's window with its track", true, "Its window opens by itself when its track is shown. One you closed stays closed", "vst window open automatically auto follow track"),
-    T("plugins.everyFormat", "Show a plug-in once for each format", false, "Off: a plug-in in several formats shows once, VST3 first", "duplicate double vst au clap"),
+    T("plugins.everyFormat", "Show a plug-in once for each format", false, "Off: a plug-in in several formats shows once, VST3 first", "duplicate double vst au clap lv2"),
     T("audio.araClips", "ARA plug-ins edit audio clips", true, "Melodyne and other ARA plug-ins see the track's clips, play them and keep their edits in the song. Off: they work as plain effects", "melodyne ara pitch vocalign spectralayers"),
     T("plugins.onlineLogos", "Look online for makers' logos", true, "Gets a known maker's icon from its web site once, and newer plug-in lists from GitHub. Nothing about you is sent. Off: no site is visited", "logo picture image internet web online vst icon"),
     T("plugins.presets", "Show plug-ins' presets in browser", true, "Opens each plug-in that lists its presets once, out of sight. Never while a song plays", "preset vst list bank patch factory"),
@@ -372,6 +374,9 @@ std::vector<SettingTab> build() {
     C("project.undoKeep", "Undo steps kept in file", "40", {"20|20", "40|40", "80|80"}),
     T("project.pictures", "Save a picture of the song into the file", true, "For Finder and Explorer: title, BPM, key, length, tracks and cover. Updates when you save"),
     T("project.pngNext", "Also save the picture next to the song as a .png file", false),
+    H("Cloud"),
+    A("cloud.open", "Songs on all computers", "In a folder, Nextcloud or your own server. No account", "Cloud…", "sync dropbox icloud onedrive webdav nas"),
+    T("cloud.onSave", "Send songs when you save", true, "Off: only with “Send to cloud now”"),
     H("Files"),
     X("project.folder", "Projects folder", "", "Where Save As starts for a new song"),
     H("Time Machine"),

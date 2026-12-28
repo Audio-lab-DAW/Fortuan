@@ -57,8 +57,10 @@ struct Entry {
 class Reader {
 public:
     static constexpr size_t kMaxEntries = 100000;
-    // bytes stays owned by the caller and must outlive the reader
-    bool open(std::string_view bytes, std::string& err) {
+    // bytes stays owned by the caller and must outlive the reader.
+    // foreign: a ZIP another program wrote (a .dawproject): any name is taken as it stands ("audio/Drums 1.wav", also with
+    // umlauts), folders are skipped, of two parts with one name the first counts. A name is only ever looked up, never a path
+    bool open(std::string_view bytes, std::string& err, bool foreign = false) {
         b_ = bytes; entries_.clear(); byName_.clear();
         if (b_.size() < 22) return fail(err, "is too short to be a song file");
         size_t lo = b_.size() > 65557 ? b_.size() - 65557 : 0, e = std::string::npos;
@@ -94,7 +96,8 @@ public:
                 x = d + len;
             }
             p += 46 + nl + xl + cl;
-            if (!nameOk(en.name)) return fail(err, "has a part with a bad name: " + en.name);
+            if (foreign && (en.name.empty() || en.name.back() == '/' || byName_.count(en.name))) continue;
+            if (!foreign && !nameOk(en.name)) return fail(err, "has a part with a bad name: " + en.name);
             if (en.method != 0 && en.method != 8) return fail(err, "uses an unknown compression in " + en.name);
             if (byName_.count(en.name)) return fail(err, "has two parts named " + en.name);
             byName_[en.name] = entries_.size();
@@ -145,6 +148,8 @@ public:
     explicit Writer(uint32_t dosTime = 0x00210000u) : dos_(dosTime) {}   // default 1980-01-01 00:00; saveTo() sets the real time
     const std::string& bytes() const { return o_; }
     std::string& bytes() { return o_; }
+    // what is there so far, for a file that is written piece by piece (one with many sounds): the rest goes on behind it
+    std::string take() { std::string r; r.swap(o_); gone_ += r.size(); return r; }
     bool has(std::string_view name) const { return names_.count(std::string(name)) != 0; }
     // deflate: compress (method 8); otherwise stored. noZip64: plain header (the front group of spec item 1)
     bool add(std::string_view name, std::string_view data, bool deflate) {
@@ -156,7 +161,7 @@ public:
     // a raw copy of an entry from another file (its compressed bytes, method, CRC and sizes)
     bool addRaw(const Entry& e, std::string_view rawBytes) { return put(e.name, e.method, e.crc, e.usize, rawBytes); }
     void finish() {
-        uint64_t cdOff = o_.size();
+        uint64_t cdOff = gone_ + o_.size();
         for (auto& e : list_) {
             bool z = e.usize >= 0xFFFFFFFFu || e.csize >= 0xFFFFFFFFu || e.local >= 0xFFFFFFFFu;
             wr32(o_, 0x02014b50); wr16(o_, z ? 45 : 20); wr16(o_, z ? 45 : 20); wr16(o_, 0); wr16(o_, e.method); wr32(o_, dos_); wr32(o_, e.crc);
@@ -166,10 +171,10 @@ public:
             o_ += e.name;
             if (z) { wr16(o_, 1); wr16(o_, 24); wr64(o_, e.usize); wr64(o_, e.csize); wr64(o_, e.local); }
         }
-        uint64_t cdSize = o_.size() - cdOff, n = list_.size();
+        uint64_t cdSize = gone_ + o_.size() - cdOff, n = list_.size();
         bool z = n > 65534 || cdOff >= 0xFFFFFFFFu || cdSize >= 0xFFFFFFFFu;
         if (z) {
-            uint64_t z64 = o_.size();
+            uint64_t z64 = gone_ + o_.size();
             wr32(o_, 0x06064b50); wr64(o_, 44); wr16(o_, 45); wr16(o_, 45); wr32(o_, 0); wr32(o_, 0); wr64(o_, n); wr64(o_, n); wr64(o_, cdSize); wr64(o_, cdOff);
             wr32(o_, 0x07064b50); wr32(o_, 0); wr64(o_, z64); wr32(o_, 1);
         }
@@ -185,7 +190,7 @@ public:
 private:
     bool put(std::string_view name, uint16_t method, uint32_t crc, uint64_t usize, std::string_view c) {
         if (!nameOk(name) || has(name)) return false;
-        Entry e; e.name = std::string(name); e.method = method; e.crc = crc; e.usize = usize; e.csize = c.size(); e.local = o_.size();
+        Entry e; e.name = std::string(name); e.method = method; e.crc = crc; e.usize = usize; e.csize = c.size(); e.local = gone_ + o_.size();
         bool z = usize >= 0xFFFFFFFFu || c.size() >= 0xFFFFFFFFu;
         wr32(o_, 0x04034b50); wr16(o_, z ? 45 : 20); wr16(o_, 0); wr16(o_, method); wr32(o_, dos_); wr32(o_, crc);
         wr32(o_, z ? 0xFFFFFFFFu : (uint32_t)c.size()); wr32(o_, z ? 0xFFFFFFFFu : (uint32_t)usize);
@@ -198,6 +203,7 @@ private:
         return true;
     }
     std::string o_;
+    uint64_t gone_ = 0;  // taken out already
     std::vector<Entry> list_;
     std::unordered_set<std::string> names_;
     uint32_t dos_;

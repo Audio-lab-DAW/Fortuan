@@ -194,7 +194,7 @@ public:
     mutable std::atomic<int> lat{0};                   // its latency as last seen: asked for by the audio thread
     std::atomic<uint64_t> blocks{0}; std::atomic<int64_t> lastNs{0};
     int64_t tail = 0;
-    bool maps[130] = {};
+    bool maps[130] = {}; int fingers = 0;
     // audio thread
     AutoVal autos[kAutos]; int nAutos = 0;
     std::mutex blockM; bool pending = false; int64_t sentAt = 0; int32_t prioSet = -1;
@@ -236,16 +236,17 @@ public:
     std::string paramText(uint32_t pid, double v) const override { In r; return ask(opText, Out().v(pid).v(v), r) ? r.s() : ""; }
 
     // what a process says about a plug-in it has set up
-    struct Setup { bool ok = false; std::string err; BusLayout bl; int64_t tail = 0; bool maps[130] = {}; std::vector<std::string> lines; };
+    struct Setup { bool ok = false; std::string err; BusLayout bl; int64_t tail = 0; bool maps[130] = {}; int fingers = 0; std::vector<std::string> lines; };
     static Setup setUp(Line& l, double sr, int block, bool offline) {
         Setup s; In r;
         if (!l.proc->call(opPrepare, l.id, Out().v(sr).v(block).v(offline), r, 60) || r.bad) { s.err = l.proc->dead.load() ? l.proc->why : "it ended while it was being set up"; return s; }
         s.ok = r.v<bool>(); s.err = r.s(); s.bl = r.v<BusLayout>(); s.tail = r.v<int64_t>();
         for (bool& m : s.maps) m = r.v<bool>();
+        s.fingers = r.v<int>();
         s.lines.assign(std::min<uint32_t>(r.v<uint32_t>(), 1000), ""); for (auto& x : s.lines) x = r.s();
         return s;
     }
-    void take(Setup& s) { bl = s.bl; tail = s.tail; std::copy(s.maps, s.maps + 130, maps); d.setup = std::move(s.lines); }
+    void take(Setup& s) { bl = s.bl; tail = s.tail; std::copy(s.maps, s.maps + 130, maps); fingers = s.fingers; d.setup = std::move(s.lines); }
     bool prepare(double r, int b, bool offline, std::string& err) override {
         prepared = false; sr = r; block = b; off = offline;
         Setup s = setUp(*ln(), r, b, offline); err = s.err; if (!s.ok) return false;
@@ -304,6 +305,7 @@ public:
     int latencySamples() const override { return lat.load(std::memory_order_relaxed); }
     bool stuck() const override { return gone.load(std::memory_order_relaxed); }
     bool mapsController(int k) const override { return k >= 0 && k < 130 && maps[k]; }
+    int perNote() const override { return fingers; }
     int64_t tailSamples() const override { return tail; }
     bool getState(std::vector<uint8_t>& o) const override { In r; if (!ask(opGetState, {}, r, 30) || !r.v<bool>()) return false; o = r.d(); return !r.bad; }
     bool setState(const std::vector<uint8_t>& s) override { In r; { std::lock_guard<std::mutex> g(valM); valsAt = 0; } return ask(opSetState, Out().d(s), r, 60) && r.v<bool>(); }
@@ -439,6 +441,7 @@ struct Child {
 };
 Out layout(PluginInstance& p, bool ok, const std::string& err) {
     Out o; o.v(ok).s(err).v(p.buses()).v(p.tailSamples()); for (int i = 0; i < 130; i++) o.v(p.mapsController(i));
+    o.v(p.perNote());
     const HostDiag d = p.diag(); o.v((uint32_t)d.setup.size()); for (auto& l : d.setup) o.s(l);
     return o;
 }

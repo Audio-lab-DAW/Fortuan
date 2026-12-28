@@ -20,7 +20,8 @@ class Web {
   bool runs() const { return fRuns; }
   bool open() const { return fOpen; }
   bool small() const { return fSmall; }
-  void setVolume(float v);
+  void setVolume(float v);              // 0 to 1, also from the Outputs window
+  float volume() const;
 
  private:
   void readState();

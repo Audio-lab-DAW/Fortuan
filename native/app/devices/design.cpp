@@ -19,7 +19,7 @@ struct Line {
 const Line kLines[] = {
     // ---- dynamics
     {"comp", false,
-     "Level: threshold! + ratio* | Times: attack ^ release | Detail: knee= rms= hpf= look= | ~Output: makeup* / mix"},
+     "1 Catch: threshold! + ratio* + knee | 2 Shape: attack* ^ release* | 3 Level: makeup* + mix | Side chain: hpf= rms= look= | $Listen: c:@compare c:@diff"},
     {"limit", false,
      "Limit: gain! + ceil* | Style: c:style / c:tp | Timing: rel= look= | ~Output: out"},
     {"gate", false,
@@ -66,7 +66,7 @@ const Line kLines[] = {
      " || Horizon > Horizon: c:hsync / c:hnote / hor* plunge* + edge= hold= tex="
      " || Bend > Redshift: c:blue / shift* bend dim dilate | Tidal: tilt* tstr / smear tear | Disk: grain= heat= turb= | Quality: c:pol / c:q"
      " || Spin > Spin: c:ssync / c:snote / spin* srate | Direction: c:sdir | Stereo: kepler= dopp= swid="
-     " || Light > Photon ring: ring* orbits + pgap= pfade= glow= | Hawking: c:hdsync / c:hdnote / hawk* htemp hdel | Second output: c:hout"
+     " || Light > Photon ring: ring* orbits + pgap= pfade= glow= | Hawking: c:hdsync / c:hdnote / hawk* htemp hdel"
      " || Orbit > Orbit: c:osync / c:onote / cap* oper | Loop: odec= insp= loop="
      " || Space > Place: c:place / c:shold c:smute | Room: sp! + curve exp | Light delay: c:pdsync / c:pdnote / pdel | Tone: lo= hi= res= | Drift: drift drate"},
     {"voice", false,
@@ -114,7 +114,7 @@ const Line kLines[] = {
      " || Hole > Mass: mass! + depth sense / hold tex | Horizon: c:hsync / c:hnote / hor* plunge edge | Freeze: hang= linger= | Quality: c:pol / c:q"
      " || Bend > Redshift: c:blue / shift! + bend* dim dilate | Tidal: tilt tstr / smear tear | Gas: grain heat turb"
      " || Spin > Spin: spin! + srate* | Rate: c:ssync / c:snote | Direction: c:sdir | Stereo: kepler= dopp= swid="
-     " || Light > Photon ring: ring! + orbits* glow / pgap pfade | Hawking: hawk* htemp hdel / c:hdsync / c:hdnote | Second output: c:hout"
+     " || Light > Photon ring: ring! + orbits* glow / pgap pfade | Hawking: hawk* htemp hdel / c:hdsync / c:hdnote"
      " || Orbit > Orbit: cap! + oper* | Period: c:osync / c:onote | Loop: odec insp loop*"
      " || Space > Place: c:place / c:shold c:smute | Room: sp! + curve exp | Light delay: pdel / c:pdsync / c:pdnote | Tone: lo= hi= res= | Drift: drift= drate="},
     {"acen", true,
@@ -295,7 +295,7 @@ const Line kLines[] = {
     {"prism", false,
      "Prism: amt! + pitch* spread* / fb tone | Sweep: c:dir / c:sync / c:band | Detail: sdepth= trans= / xlo= xhi= | ~Output: mix*"},
     {"tstop", false,
-     "Pattern: c:@tools | Effect: c:fx / c:hold | ~Stop: stop! | Step size: c:rate | Stutter size: c:slen | Reverse: c:curve / hit"},
+     "Pattern: c:@tools | Effect: c:fx / c:hold | ~Stop: stop! | Step size: c:rate | Stutter size: c:slen | Reverse: c:curve / hit="},
     // ---- stereo and tools
     {"imager", false,
      "Width: w1* w2* w3* w4* | Splits: x1= x2= x3= | Mid and side: mg= sg= | Listen: c:bmono / c:solo | ~Output: out"},
@@ -387,7 +387,7 @@ const Line kLines[] = {
      " || Grains > Grains: pos! + size* dens* | Motion: scan* | Scatter: spray / prand"},
     {"bball", true,
      "Ball > Ball: c:bmode / c:hold / grav! + fric* | Motion: speed* life / mass rdir | Rhythm: c:sync / c:ivl / c:auto | Height: vh"
-     " || Sound > Material: c:mat / hard! + bfol* | Ring: dec* dmp / clk dyn | Pitch: tune= fine= spr= | Voices: voices / seed"},
+     " || Sound > Material: c:mat / hard! + bfol* | Ring: dec* dmp / clk dyn | Pitch: tune= fine= spr= | & Voices: voices seed"},
     {"emit", true,
      "Emitter 1 > Emitter: c:on1 / c:bip1 c:ym1 / ang1* wid1 | Force: frc1* fri1 | Flow: rate1* bur1 / spr1 grn1 | Grain: life1* pit1 / gl1 blur1 | Filter: fw1 / fq1 | Level: lv1*"
      " || Emitter 2 > Emitter: c:on2 / c:bip2 c:ym2 / ang2* wid2 | Force: frc2* fri2 | Flow: rate2* bur2 / spr2 grn2 | Grain: life2* pit2 / gl2 blur2 | Filter: fw2 / fq2 | Level: lv2*"
@@ -496,6 +496,9 @@ std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<
           if (bad && !d.param(k) && !d.choice(k)) bad->push_back(d.type + ": no setting '" + k + "'");
         }
         if (!sec.name.empty() && sec.name[0] == '~') { sec.floats = true; sec.name = sec.name.substr(1); }
+        if (!sec.name.empty() && sec.name[0] == '_') { sec.field = true; sec.name = sec.name.substr(1); }
+        if (!sec.name.empty() && sec.name[0] == '$') { sec.foot = true; sec.name = sec.name.substr(1); }
+        if (sec.name.size() > 2 && sec.name[0] >= '1' && sec.name[0] <= '6' && sec.name[1] == ' ') { sec.step = sec.name[0] - '0'; sec.name = sec.name.substr(2); }
         cols = cols.substr(c + 2);
       }
       for (auto& colText : split(cols, " + ")) {
@@ -513,14 +516,16 @@ std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<
             else if (!w.empty() && w.back() == '=') { cell.job = 3; w.pop_back(); }  // a one-line slider
             else if (!w.empty() && w.back() == '-') w.pop_back();
             cell.k = w;
-            const bool there = w == kToolsCell ? hasTools(d) : cell.choice ? d.choice(w) != nullptr : d.param(w) != nullptr;
+            const bool ear = cell.choice && (w == kCompareCell || w == kDiffCell);
+            if (ear && !sec.foot && bad) bad->push_back(d.type + ": '" + w + "' stands outside the listening strip");
+            const bool there = ear ? !d.inst && !d.midi : w == kToolsCell ? hasTools(d) : cell.choice ? d.choice(w) != nullptr : d.param(w) != nullptr;
             const std::string id = (cell.choice ? "c:" : "") + w;
             if (!there) { if (bad) bad->push_back(d.type + ": no control '" + id + "'"); continue; }
             if (auto [was, first] = seen.emplace(id, sec.when); !first) {
               const bool never = !sec.when.empty() && !was->second.empty() && ("!" + sec.when == was->second || "!" + was->second == sec.when);
               if (!never) { if (bad) bad->push_back(d.type + ": '" + id + "' stands twice"); continue; }  // twice on screen
             }
-            if (w != kToolsCell) (cell.choice ? sec.choices : sec.params).push_back(w);
+            if (w != kToolsCell && !ear) (cell.choice ? sec.choices : sec.params).push_back(w);
             row.push_back(cell);
           }
           if (!row.empty()) col.push_back(row);

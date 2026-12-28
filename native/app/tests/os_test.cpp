@@ -230,7 +230,7 @@ struct Rig {
 void run(Rig& r) {
   // ---- the ready-made folders
   for (const char* f : {"Songs", "Samples", "Recordings", "Exports", "Plug-ins"}) check(fs::is_directory(r.home / f), std::string("ready-made folder ") + f);
-  check(fs::equivalent(r.home / ".vst3", r.home / "Plug-ins") && fs::equivalent(r.home / ".clap", r.home / "Plug-ins"), "plug-ins are looked for in Plug-ins");
+  check(fs::equivalent(r.home / ".vst3", r.home / "Plug-ins") && fs::equivalent(r.home / ".clap", r.home / "Plug-ins") && fs::equivalent(r.home / ".lv2", r.home / "Plug-ins"), "plug-ins are looked for in Plug-ins");
   put(r.home / "Songs/Night train.421", "song one");
   put(r.home / "Songs/Harbour.421", "song two, longer");
   put(r.home / "Exports/Harbour mix.wav", std::string(4000, 'w'));
@@ -341,6 +341,30 @@ void run(Rig& r) {
   r.press("Free plug-ins…");
   check(r.until([&] { return r.find("QDelay") != nullptr; }), "the shelf is there");
   r.png("8-shelf");
+  // ---- taken along from another computer: a stick with a folder "For Fortuan OS"
+  {
+    const fs::path b = r.media / "FORTUANSWAP/For Fortuan OS";
+    put(b / "Plug-ins/Gain.vst3/Contents/x86_64-linux/Gain.so", "x");
+    put(b / "Songs/Loop idea.421", "song");
+    put(b / "free.json", "[{\"id\":\"a\",\"name\":\"Surge XT\"}]");
+    auto again = [&] { fs::remove(r.state / "drives/nvme0n1p5.json"); r.until([&] { return !r.sys->drives.of((r.media / "FORTUANSWAP").string()); }, 3); r.drive("nvme0n1p5", "FORTUANSWAP", true, true); };
+    again();
+    check(r.says("From your other computer: 1 plug-in, 1 song"), "a card says what was taken along");
+    check(!r.find("Linux version", true), "free ones are not offered: that is off");
+    r.png("8b-bag");
+    r.press("Bring in");
+    check(r.until([&] { return fs::exists(r.home / "Songs/Loop idea.421") && fs::exists(r.home / "Plug-ins/Gain.vst3"); }), "Bring in copies both");
+    again();
+    r.settle(.6);
+    check(!r.find("From your other computer", true), "the same things are not asked about twice");
+    r.press("Offer free ones from my Mac");
+    check(r.says("Surge XT has a free Linux version. Get it?"), "switched on, it asks");
+    r.png("8c-free");
+    r.press("Get");
+    check(r.says("Surge XT is here now"), "and gets it after a yes");
+    fs::remove(r.state / "drives/nvme0n1p5.json");
+    r.until([&] { return !r.sys->drives.of((r.media / "FORTUANSWAP").string()); }, 3);
+  }
   r.press("Get");
   check(r.says("QDelay is here now"), "one is fetched");
   r.sys->openShelf();
@@ -503,6 +527,24 @@ void outputs(const std::string& out, const std::string& theme) {
   check(std::fabs(O.curve("PCH").points[1].f - 800) < 12, "and the point moves");
   r.app->arrangement()->livePlay().setOn(false, 0);
   munmap(m, sizeof *m);
+  // ---- the web's own fader: there while it runs, beside the outputs
+  const auto state = [&](const std::string& t) { put(r.base / "fortuan-web/new", t + "\n"); fs::rename(r.base / "fortuan-web/new", r.base / "fortuan-web/state"); };
+  check(!r.find("source Web"), "no web, no fader for it");
+  state("open");
+  check(r.until([&] { r.settle(.3); return r.find("source Web") != nullptr; }), "it runs: a fader");
+  O.setVolume(os::Outputs::kWeb, -12);
+  check(std::fabs(r.app->frame().prefs.number("web.volume") - .501) < .002 && std::fabs(al::WebIn::get().gain - .2512f) < .001f && got(r.base / "told").find("@web") == std::string::npos, "it is the volume at the top, and no card's");
+  r.app->arrangement()->onWebVolume(.8f);
+  r.settle(.4);
+  check(std::fabs(O.of(os::Outputs::kWeb)->db + 3.876) < .01, "and the other way round");
+  O.setMuted(os::Outputs::kWeb, true);
+  check(al::WebIn::get().gain == 0.f && O.muted(os::Outputs::kWeb), "mute");
+  O.setMuted(os::Outputs::kWeb, false);
+  check(std::fabs(al::WebIn::get().gain - .64f) < .001f, "and back");
+  al::WebIn::get().peakL = .3f; al::WebIn::get().peakR = .25f;
+  r.png("os-web");
+  state("none");
+  check(r.until([&] { r.settle(.3); return !r.find("source Web"); }), "it ends: gone");
   // ---- help, and everything kept
   r.press("Help for outputs");
   check(r.find("help for outputs") && !r.find("equalizer curve") && r.find("DIM"), "the question mark explains, and DIM stays in sight");

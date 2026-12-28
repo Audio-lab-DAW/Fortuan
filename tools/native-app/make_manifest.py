@@ -8,6 +8,8 @@ Size and SHA-256 are those of the files given here. The Mac zip is universal, so
 (block macx64) name the same file. An app only offers what is newer than itself, and refuses a file that differs."""
 import argparse, hashlib, json, os, re, sys
 
+from check_notes import plain
+
 
 def entry(path, base):
     h = hashlib.sha256()
@@ -31,12 +33,12 @@ def main():
         sys.exit('the app only takes downloads from https://github.com/')
     with open(a.notes, encoding='utf-8') as f:
         notes = [l.strip() for l in f if re.match(r'v\d+(\.\d+)+ ', l)][:40]  # newest first; the app shows those newer than itself
-    m = {'version': a.version, 'build': int(a.build), 'notes': '\n'.join(notes), **entry(a.mac, a.base)}
+    m = {'version': a.version, 'build': int(a.build), 'notes': '\n'.join(map(plain, notes)), 'changes': '\n'.join(notes), **entry(a.mac, a.base)}
     m['macx64'] = entry(a.mac, a.base)
     m['win'] = entry(a.win, a.base)
     with open(a.out, 'w', encoding='utf-8') as f:
         json.dump(m, f, ensure_ascii=False, indent=1)
-    print(json.dumps({k: v for k, v in m.items() if k != 'notes'}, indent=1))
+    print(json.dumps({k: v for k, v in m.items() if k not in ('notes', 'changes')}, indent=1))
 
 
 main()

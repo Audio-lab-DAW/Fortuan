@@ -1331,6 +1331,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   if (ww.selftestDir.empty()) fn::song::useThalamus();  // stage 6: 421Thalamus linked in-process (not in the GPU checks)
   #endif
   ww.installed = selftestWindow.empty() && bench.empty();
+  if (ww.installed && fn::frame::swapRunning(ww.settingsDir())) return 0;  // its files are being replaced: the new version opens in a moment
   if (const auto d = WinWindow::displays(); ww.installed && !d.empty()) {  // the self-tests and benchmarks measure a window of a known size
     ww.keepsPlace = true;
     ww.place = fn::placeFrom(fn::readPlace(ww.settingsDir()), d, 640 * s, 400 * s);

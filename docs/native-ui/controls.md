@@ -7,7 +7,8 @@ own dial or slider. Every control below is shown in the gallery (`core/ui/galler
 
 Flat: no control gives light, none has a screen behind it, none glows. Colours come from the theme's tokens only: the
 well is `display`, a cap is the one control face (`btnTop` / `btnBot`), a track is a step lighter than `line`, the value
-is the control's `color` (a device's own colour; 0 = the accent).
+is the colour of what it sets (`kind`: level, time, frequency, amount; control-language.md), or the control's `color` where it
+has no kind (a device's lead in the device's own colour; 0 = the accent).
 
 ## Dial (`ui::Dial`, core/ui/widgets.h)
 
@@ -68,7 +69,7 @@ One family: a bar on the well that fills in the control's `color`, the number in
 | `Plain` (the default) | the bar alone, its texts stand beside it (Settings rows, tool windows) | 18 |
 | `Named` | the standard slider of a device: the name in front, the bar with the number inside | 18 |
 | `Under` | two ways from the middle: the number over a thin line that grows out of the middle mark | 18 |
-| `Blocks` | a choice: one block for each of `options`, the chosen one filled. Without options an amount in `steps` steps: the blocks fill up to the value, the number stands behind them | 18 |
+| `Blocks` | a choice: one well with a mark under each of `options`, the chosen one tinted (`drawChoiceCell`). Without options an amount in `steps` steps: the blocks fill up to the value, the number stands behind them | 18 |
 | `Text` | narrow places: the name inside the bar | 18 |
 | `Flat` | the same, taller | 24 |
 

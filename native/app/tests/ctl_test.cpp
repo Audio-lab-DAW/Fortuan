@@ -2,6 +2,7 @@
 // MIDI learn, and the Push 1 profile byte for byte (hello, screen lines, pads, buttons, modes, hold menus, arpeggiator,
 // browser, pressure, stepped pulses, brightness, goodbye), plus a picture of the app's Push window.
 //   fortuan_native_ctl_test --out DIR      (exit code 0 = every check passed)
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -249,13 +250,15 @@ struct TestHost : Host {
   double displayHz() override { return 60; }
 };
 
-// MPE Input: every finger bends and presses its own note (channels 2 to 16), and the switch for pressure
+// MPE Input: every finger bends and presses its own note (channels 2 to 16), and the switch for pressure; who is played that way when it
+// is Automatic; MIDI 2.0
 void mpeChecks(const std::string& out) {
   std::error_code ec;
   fs::remove_all(out + "/mpe", ec);
   fs::create_directories(out + "/mpe");
   frame::Prefs P(out + "/mpe");
-  P.define("midi.mpe", frame::Json(false));
+  P.define("midi.mpe", frame::Json("auto"));
+  P.set("midi.mpe", frame::Json("off"));
   P.define("midi.pressure", frame::Json(true));
   Fake model;
   double now = 10;
@@ -280,12 +283,12 @@ void mpeChecks(const std::string& out) {
   check(in == 1 && sentOut == 0, "the In light hears about it");
   msg({0x81, 60, 0});
   rpn(0, 6, 15);
-  rpn(0, 6, 15);
-  check(said.size() == 1 && has(said[0], "MPE Input"), "MPE off and an MPE controller says hello: one line tells of the switch");
-
-  P.set("midi.mpe", frame::Json(true));
   hub.appChanged();
-  check(model.voices == std::vector<int>{0}, "MPE on: the selected track gets voices for the fingers");
+  check(model.voices.empty(), "MPE off: also when the controller says it plays MPE");
+
+  P.set("midi.mpe", frame::Json("auto"));
+  hub.appChanged();
+  check(model.voices == std::vector<int>{0}, "MPE automatic: a Seaboard is known, the selected track gets voices for the fingers");
   model.notes.clear();
   bendTo(1, 0, 48);
   msg({0x91, 60, 100});
@@ -335,7 +338,7 @@ void mpeChecks(const std::string& out) {
   check(model.fingers.back().kind == "off" && model.fingers.back().t == 0, "another track selected while a key is held: the note ends where it began");
   check(model.voices == std::vector<int>{2}, "the new track gets the voices");
   msg({0x93, 67, 90});
-  P.set("midi.mpe", frame::Json(false));
+  P.set("midi.mpe", frame::Json("off"));
   hub.appChanged();
   check(model.fingers.back().kind == "off" && model.fingers.back().p == 67 && model.voices.empty(), "MPE switched off while a key is held: the note ends, the voices go");
   // a plain keyboard with pressure off
@@ -347,6 +350,73 @@ void mpeChecks(const std::string& out) {
   P.set("midi.pressure", frame::Json(true));
   msg({0xD0, 91});
   check(model.press.size() == 1, "and again when it is on");
+  msg({0x80, 60, 0});
+
+  // ---- Automatic: a keyboard nobody knows
+  P.set("midi.mpe", frame::Json("auto"));
+  m.unplug("Seaboard Block");
+  m.plug({"in:kbd", "Studio Keys", "Someone", true, false}, {});
+  auto key = [&](std::vector<uint8_t> b) { now += 0.01; m.inject("in:kbd", b); };
+  model.notes.clear();
+  model.fingers.clear();
+  key({0x91, 60, 100});
+  key({0xE1, 0, 80});
+  check(model.fingers.empty() && model.notes.size() == 1 && model.bent != 0, "Automatic: a plain keyboard on channel 2 stays one, its wheel bends the track");
+  key({0x92, 64, 100});
+  key({0xE2, 0, 80});
+  check(model.fingers.empty(), "Automatic: a layer that bends together is no MPE");
+  key({0xE2, 0, 20});
+  check(!model.notes.back().on, "Automatic: two held notes bend apart, it plays with fingers from now on and what was held ends");
+  key({0x91, 60, 100});
+  check(model.fingers.size() >= 1 && model.fingers[0].kind == "on" && model.fingers[0].ch == 1, "Automatic: the next note has a finger");
+  key({0x81, 60, 0});
+  m.unplug("Studio Keys");
+  m.plug({"in:kbd", "Studio Keys", "Someone", true, false}, {});
+  model.fingers.clear();
+  for (auto b : {std::vector<uint8_t>{0xB0, 101, 0}, {0xB0, 100, 6}, {0xB0, 6, 15}, {0x91, 60, 100}, {0x81, 60, 0}}) key(b);
+  check(model.fingers.size() == 2, "Automatic: it says it plays MPE, so it does");
+  for (auto b : {std::vector<uint8_t>{0xB0, 101, 0}, {0xB0, 100, 6}, {0xB0, 6, 0}, {0x91, 60, 100}, {0x81, 60, 0}}) key(b);
+  check(model.fingers.size() == 2, "Automatic: and it can take that back");
+
+  // ---- MIDI 2.0
+  m.plug({"in:two", "Fine Keys", "Someone", true, false}, {});
+  auto ump = [&](std::vector<uint32_t> w) { now += 0.01; m.injectUmp("in:two", w); };
+  model.notes.clear();
+  model.fingers.clear();
+  ump({0x40903C00, 0x80000000});
+  check(model.notes.size() == 1 && model.notes[0].p == 60 && std::fabs(model.notes[0].v - .5f) < 1e-3, "MIDI 2.0: a note with 16 bits of velocity");
+  ump({0x40803C00, 0});
+  check(model.notes.size() == 2 && !model.notes[1].on, "MIDI 2.0: and its end");
+  ump({0x40E00000, 0xC0000000});
+  check(std::fabs(model.bent - .5) < 1e-6, "MIDI 2.0: the wheel, finer than MIDI 1.0 has it");
+  ump({0x40E00000, 0x80000000});
+  ump({0x40604000, 0x80000000 + 0x80000000u / 48 * 3});  // before the note: where it begins
+  ump({0x40904000, 0xFFFF0000, 0x40904300, 0xFFFF0000});
+  check(model.fingers.size() >= 3 && model.fingers[0].kind == "on" && model.fingers[0].p == 64 && model.fingers[1].kind == "bend" && std::fabs(model.fingers[1].v - 3) < 1e-3 && model.fingers[2].p == 67 && model.fingers[2].ch != model.fingers[0].ch,
+        "MIDI 2.0: two notes on one channel, each a finger; one begins three semitones up");
+  ump({0x40604300, 0x80000000 - 0x80000000u / 48});
+  check(model.fingers.back().kind == "bend" && model.fingers.back().p == 67 && std::fabs(model.fingers.back().v + 1) < 1e-3, "MIDI 2.0: one note bends by itself");
+  ump({0x40A04300, 0xFFFFFFFF});
+  check(model.fingers.back().kind == "press" && model.fingers.back().p == 67 && std::fabs(model.fingers.back().v - 1) < 1e-6, "MIDI 2.0: one note is pressed");
+  ump({0x4000404A, 0xFFFFFFFF});
+  check(model.fingers.back().kind == "slide" && model.fingers.back().p == 64 && model.fingers.back().v == 1, "MIDI 2.0: one note slides");
+  ump({0x40004003, (uint32_t)(65.5 * 33554432)});
+  check(model.fingers.back().kind == "bend" && std::fabs(model.fingers.back().v - 1.5) < 1e-3, "MIDI 2.0: one note's pitch, as a number between the keys");
+  ump({0x40200007, 0x18000000, 0x40604000, 0xFFFFFFFF});
+  check(std::fabs(model.fingers.back().v - 12) < 1e-3, "MIDI 2.0: the range of one note's bend is the keyboard's own (12 semitones)");
+  ump({0x40804000, 0, 0x40804300, 0});
+  check(model.fingers.back().kind == "off" && model.fingers[model.fingers.size() - 2].kind == "off", "MIDI 2.0: both end");
+  {
+    std::vector<std::vector<uint8_t>> in;
+    int clocks = 0;
+    VirtualMidi v;
+    v.onMessage = [&](const std::string&, const uint8_t* b, size_t n) { in.emplace_back(b, b + n); };
+    v.onSync = [&](const std::string&, const uint8_t*, size_t) { ++clocks; };
+    v.open("x");
+    v.injectUmp("x", {0x30167E7F, 0x06010203, 0x30320405, 0, 0x10F80000, 0x10FE0000, 0x20914064, 0x20C10500, 0x40C00001, 0x07000203, 0x00200000, 0xF0000000, 0, 0, 0, 0x40B00700, 0x80000000, 0x40900100, 0});
+    const std::vector<std::vector<uint8_t>> want = {{0xF0, 0x7E, 0x7F, 6, 1, 2, 3, 4, 5, 0xF7}, {0x91, 0x40, 0x64}, {0xC1, 5}, {0xB0, 0, 2}, {0xB0, 32, 3}, {0xC0, 7}, {0xB0, 7, 64}, {0x90, 1, 1}};
+    check(in == want && clocks == 1, "MIDI 2.0 packets: a SysEx in pieces, a clock, MIDI 1.0 inside, a program with its bank, what we do not use is passed over, velocity 0 is a note");
+  }
 }
 }  // namespace
 
@@ -396,6 +466,87 @@ int pushAppChecks(const std::string& out);  // push_app_test.cpp
 int pushWindowChecks(const std::string& out);   // push_window_test.cpp
 int learnAppChecks(const std::string& out);  // tests/learn_app_test.cpp
 int surfacesAppChecks(const std::string& out);  // tests/surfaces_app_test.cpp
+int oscAppChecks(const std::string& out);       // tests/osc_app_test.cpp
+
+// Mackie Control and HUI on the made-up song: the level meters, and the motors while faders and knobs are swapped
+void meterChecks(const std::string& out) {
+  std::error_code ec;
+  fs::remove_all(out + "/meters", ec);
+  fs::create_directories(out + "/meters");
+  frame::Prefs P(out + "/meters");
+  Fake model;
+  double now = 10;
+  auto vm = std::make_unique<VirtualMidi>();
+  VirtualMidi& m = *vm;
+  Hub hub(std::move(vm), model, &P, [&] { return now; });
+  auto advance = [&](double dt) {
+    const double end = now + dt;
+    for (int guard = 0; guard < 10000; guard++) {
+      const double due = hub.nextDue();
+      if (due < 0 || due > end) break;
+      now = std::max(now, due);
+      hub.tick();
+    }
+    now = end;
+  };
+  auto got = [&](const std::vector<uint8_t>& b) { return std::any_of(m.sent.begin(), m.sent.end(), [&](auto& s) { return s.b == b; }); };
+  auto count = [&](uint8_t st) { return std::count_if(m.sent.begin(), m.sent.end(), [&](auto& s) { return s.b[0] == st; }); };
+  const std::string X = "X-Touch INT", H = "HUI Mixer";
+  m.plug({"in:x", X, "", true, false}, {"out:x", X, "", false, false});
+  hub.setSurface(X, true);
+  advance(8);
+  check(hub.surfaces("mcu") == 1 && count(0xD0) == 0, "Mackie: no meters while the song is stopped");
+  m.sent.clear();
+  model.play_ = true;
+  hub.appChanged();
+  advance(.2);
+  check(got({0xD0, 0x14}) && got({0xD0, 0x3B}) && count(0xD0) >= 6, "Mackie: a track at -30 dB lights 4 parts of its meter, one at -3 dB 11, and they are said again");
+  model.lv[3] = 1;
+  advance(.2);
+  check(got({0xD0, 0x3E}), "Mackie: over 0 dB the red light goes on");
+  model.lv[3] = -3;
+  advance(2.5);
+  check(got({0xD0, 0x3F}), "Mackie: and off again two seconds later");
+  model.play_ = false;
+  hub.appChanged();
+  advance(.2);
+  m.sent.clear();
+  advance(1);
+  check(m.sent.empty(), "Mackie: stopped, nothing is sent any more");
+  // a button pressed in the very moment its own light changes: a finger, no echo of the light
+  model.ts[2].solo = true;
+  hub.appChanged();
+  for (int k = 0; k < 100 && !got({0x90, 90, 127}); ++k) advance(.002);
+  const bool lit = got({0x90, 90, 127});
+  m.inject("in:x", {0x90, 90, 127});
+  m.inject("in:x", {0x90, 90, 0});
+  check(lit && !model.ts[2].solo, "Mackie: a button pressed right when its light goes on still works");
+  hub.setOn(X, false);
+
+  // a surface whose output comes back into its input
+  const std::string L = "MCU Loop";
+  m.plug({"in:l", L, "", true, false}, {"out:l", L, "", false, false});
+  m.sent.clear();
+  hub.setSurface(L, true);
+  size_t seen = 0;
+  for (int k = 0; k < 300; ++k) {
+    for (; seen < m.sent.size() && seen < 5000; ++seen) { const auto b = m.sent[seen].b; m.inject("in:l", b); }
+    advance(.01);
+  }
+  const auto* ld = hub.find(L);
+  check(ld && ld->halt == "loop" && seen < 1000, "a surface that hears itself is stopped");
+  hub.setOn(L, false);
+
+  m.plug({"in:h", H, "", true, false}, {"out:h", H, "", false, false});
+  hub.setSurface(H, true);
+  advance(1);
+  check(hub.surfaces("hui") == 1, "a HUI is on");
+  m.sent.clear();
+  model.play_ = true;
+  hub.appChanged();
+  advance(.2);
+  check(got({0xA0, 1, 4}) && got({0xA0, 1, 0x14}) && count(0xA0) == 8, "HUI: both sides of the meter, only when the level changed");
+}
 int miniPushAppChecks(const std::string& out);
 int midiAppChecks(const std::string& out);  // tests/midi_app_test.cpp
 
@@ -1470,7 +1621,9 @@ int main(int argc, char** argv) {
   gFails += pushAppChecks(out + "/app");
   gFails += pushWindowChecks(out + "/app");
   gFails += learnAppChecks(out + "/app");
+  meterChecks(out);
   gFails += surfacesAppChecks(out + "/app");
+  gFails += oscAppChecks(out + "/app");
   gFails += miniPushAppChecks(out + "/app");
   gFails += midiAppChecks(out + "/app");
   std::printf("%s: %d failed\n", gFails ? "FAILED" : "all passed", gFails);

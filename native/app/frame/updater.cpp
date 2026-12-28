@@ -8,19 +8,9 @@
 #include <fstream>
 #include <sstream>
 
-#include "arrange/fortuan_logo.h"
-#include "core/ui/live_sign.h"
-#include "core/ui/materials.h"
 #include "frame/store.h"
-#include "include/core/SkCanvas.h"
-#include "include/core/SkRRect.h"
-#include "core/ui/win_tab.h"
-#include "yoga/Yoga.h"
 
 namespace fn::frame {
-using namespace ui;
-
-static const char* const kDownloadPage = "https://github.com/Fortuan-Audio/Fortuan/releases/latest";
 
 int compareVersions(const std::string& a, const std::string& b) {
   auto parts = [](const std::string& s) {
@@ -128,6 +118,7 @@ Manifest Manifest::parse(const Json& j, const std::string& platform) {
   }
   m.version = j.get("version");
   m.notes = j.get("notes");
+  m.changes = j.get("changes");
   m.date = j.get("date");
   m.build = (int)j.getNum("build");
   m.url = src->get("url", j.get("url"));
@@ -191,7 +182,30 @@ void Updater::download(bool go) {
   if (fState != Available) return;
   stay();
   fGoing = go;
+  fSelf = false;
   start();
+}
+
+void Updater::fetchBySelf() {
+  if (fState != Available) return;
+  stay();
+  fSelf = true;
+  start();
+}
+
+void Updater::goOn() {
+  if (!fHeld || !waitFor().empty()) return;
+  fHeld = false;
+  verify();
+}
+
+void Updater::takeOver(const Manifest& m, const std::string& payload) {
+  if ((fState != Idle && fState != UpToDate) || !newer(m)) return;
+  fMan = m;
+  fPayload = payload;
+  fBack = false;
+  fSelf = true;
+  set(Ready);
 }
 
 void Updater::measure() {
@@ -230,6 +244,7 @@ void Updater::revert(const Manifest& m) {
   if (fState == Checking || fState == Downloading || fState == Preparing || !m.valid) return;
   fMan = Manifest(m);
   fBack = true;
+  fSelf = false;
   stay();
   fError.clear();
   start();
@@ -270,8 +285,10 @@ void Updater::start() {
                },
                [this](bool ok, std::string err) {
                  if (!ok) { fail("Download did not finish" + (err.empty() ? "." : ": " + err)); return; }
+                 fHeld = fSelf && !waitFor().empty();  // unpacking and the trial start would take power from the song
                  set(Preparing);
-                 verify();
+                 if (!fHeld) verify();
+                 else if (onHeld) onHeld();
                });
 }
 
@@ -310,15 +327,19 @@ void Updater::installNow() {
   else closing();
 }
 
-void Updater::closing() {
-  if (!fArmed) return;
-  fArmed = false;
-  if (fIO.install) fIO.install(fPayload, fMan.label());
+void Updater::closing(bool bySelf, bool systemEnds) {
+  const bool asked = std::exchange(fArmed, false);
+  if (!asked && !(bySelf && installsOnClose())) return;
+  if (!asked && systemEnds) {
+    if (fIO.keep) fIO.keep(fPayload, fMan);
+    return;
+  }
+  if (fIO.install) fIO.install(fPayload, fMan.label(), asked);
 }
 
 std::vector<std::string> Updater::newSince() const {
   std::vector<std::string> r;
-  std::istringstream is(fMan.notes);
+  std::istringstream is(fMan.changes.empty() ? fMan.notes : fMan.changes);
   for (std::string l; std::getline(is, l);) {
     size_t i = l.find_first_not_of('v');
     std::string rest = l.substr(i == std::string::npos ? 0 : i);
@@ -326,450 +347,6 @@ std::vector<std::string> Updater::newSince() const {
     if (!ver.empty() && ver[0] >= '0' && ver[0] <= '9' && compareVersions(ver, fCur) > 0) r.push_back(l);
   }
   return r;
-}
-
-// ---- window
-
-namespace {
-// a line of the notes without its end, cut between words
-std::string shortLine(const std::string& l, size_t n = 90) {
-  if (l.size() <= n) return l;
-  size_t k = l.rfind(' ', n);
-  if (k == std::string::npos) for (k = n; k > 0 && ((unsigned char)l[k] & 0xC0) == 0x80;) --k;
-  return l.substr(0, k) + "…";
-}
-
-// "v1.829 The devices panel…" without its number
-std::string bareLine(const std::string& l) {
-  const size_t k = l.find(' ');
-  return l.size() > 1 && l[0] == 'v' && l[1] >= '0' && l[1] <= '9' && k != std::string::npos ? l.substr(k + 1) : l;
-}
-
-// a note as a short point: its first sentence, or as many whole parts of it as fit
-std::string pointOf(const std::string& l, size_t n = 76) {
-  std::string t = bareLine(l);
-  size_t end = std::string::npos;
-  for (const char* stop : {". ", ": ", "; "}) end = std::min(end, t.find(stop));
-  if (end != std::string::npos) t.resize(end);
-  while (!t.empty() && t.back() == '.') t.pop_back();
-  if (t.size() <= n) return t;
-  const size_t k = t.rfind(", ", n);
-  return k != std::string::npos && k > 24 ? t.substr(0, k) : shortLine(t, n);
-}
-
-class ShareBar : public View {  // how much of the download is there; repaints only when the number changes
- public:
-  ShareBar() { height(6); }
-  void setShare(double s) { if (s != fS) { fS = s; invalidate(); } }
-  void paint(SkCanvas* c, const Ctx& x) override {
-    SkRect r = bounds();
-    SkPaint p;
-    p.setAntiAlias(true);
-    p.setColor(x.th.line);
-    c->drawRRect(SkRRect::MakeRectXY(r, ui::ctlCorner(3), ui::ctlCorner(3)), p);
-    r.fRight = r.fLeft + r.width() * (float)fS;
-    p.setColor(x.th.accent);
-    if (r.width() > 1) c->drawRRect(SkRRect::MakeRectXY(r, ui::ctlCorner(3), ui::ctlCorner(3)), p);
-  }
-
- private:
-  double fS = 0;
-};
-
-// "2026-12-22" as "22 Dec 2026"
-std::string dayText(const std::string& d) {
-  static const char* const mon[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-  int y = 0, m = 0, n = 0;
-  if (std::sscanf(d.c_str(), "%4d-%2d-%2d", &y, &m, &n) != 3 || m < 1 || m > 12) return "";
-  return std::to_string(n) + " " + mon[m - 1] + " " + std::to_string(y);
-}
-
-std::string megabytes(double b) { return std::to_string((long long)(b / 1e6 + 0.5)) + " MB"; }
-
-// "Today 14:05", "Yesterday 09:10", "20 Dec 2026"
-std::string checkedText(double t) {
-  if (t <= 0) return "Never";
-  auto day = [](std::time_t s) { std::tm m = *std::localtime(&s); return m; };
-  const std::time_t now = std::time(nullptr);
-  const std::tm a = day((std::time_t)t), b = day(now), y = day(now - 86400);
-  auto same = [](const std::tm& p, const std::tm& q) { return p.tm_year == q.tm_year && p.tm_yday == q.tm_yday; };
-  char s[40];
-  if (same(a, b) || same(a, y)) std::snprintf(s, sizeof s, "%s %02d:%02d", same(a, b) ? "Today" : "Yesterday", a.tm_hour, a.tm_min);
-  else {
-    std::snprintf(s, sizeof s, "%04d-%02d-%02d", a.tm_year + 1900, a.tm_mon + 1, a.tm_mday);
-    return dayText(s);
-  }
-  return s;
-}
-
-class LogoView : public View {
- public:
-  LogoView() { width(52).height(52); shrink(0); }
-  bool hitSelf(SkPoint) const override { return false; }
-  void paint(SkCanvas* c, const Ctx& x) override { drawFortuanLogo(c, bounds(), logoLook(x.th.flat ? x.th.panel : x.th.panel2, true)); }
-};
-
-// a sunk-in box with a name and a value; its walls catch the light of the lit button near it
-class FactBox : public View {
- public:
-  FactBox(const std::string& name) {
-    padding(9, 12).gap(3);
-    grow().shrink(1);
-    width(0);
-    add<Label>(name, 1, Label::Mut)->oneLine();
-    fV = add<Label>("", 3, Label::Ink, 600);
-    fV->oneLine();
-    fS = add<Label>("", 1, Label::Mut);
-    fS->oneLine();
-  }
-  void set(const std::string& v, const std::string& s, bool lit = false) {
-    if (v != fV->text()) fV->setText(v);
-    if (s != fS->text()) fS->setText(s);
-    fV->setRole(lit ? Label::Accent : Label::Ink);
-  }
-  bool hitSelf(SkPoint) const override { return false; }
-  void paint(SkCanvas* c, const Ctx& x) override {
-    Lit lit(this, c, x);
-    lit.ready();
-    SkPaint p;
-    p.setAntiAlias(true);
-    p.setColor(x.th.display);
-    c->drawRRect(SkRRect::MakeRectXY(bounds(), ui::cardCorner(7), ui::cardCorner(7)), p);
-    lit.screen(bounds(), ui::ctlCorner(7));
-  }
-
- private:
-  Label *fV, *fS;
-};
-
-// a line of the version menu: number, day, and the first thing that was new in it
-class VersionRow : public View {
- public:
-  VersionRow(const Manifest& m, std::function<void(int clicks)> click) : fClick(std::move(click)) {
-    cursor = Cursor::Point;
-    row().alignItems(1).gap(12).padding(0, 10);
-    height(kHeight).shrink(0);
-    fV = add<Label>(m.version, 3, Label::Ink, 600);
-    fV->width(46).shrink(0);
-    fV->oneLine();
-    fD = add<Label>(dayText(m.date), 1, Label::Mut);
-    fD->width(74).shrink(0);
-    fD->oneLine();
-    fW = add<Label>(pointOf(m.notes.substr(0, m.notes.find('\n'))), 2, Label::Lab);
-    fW->grow().shrink(1);
-    fW->width(0);
-    fW->oneLine();
-  }
-  static constexpr float kHeight = 28;
-  void setPicked(bool on) {
-    if (on == fOn) return;
-    fOn = on;
-    fD->setRole(on ? Label::Ink : Label::Mut);  // grey is hard to read on the blue line
-    fW->setRole(on ? Label::Ink : Label::Lab);
-    invalidate();
-  }
-  bool picked() const { return fOn; }
-  void paint(SkCanvas* c, const Ctx& x) override {
-    if (!fOn && !hovered()) return;
-    SkPaint p;
-    p.setAntiAlias(true);
-    p.setColor(fOn ? x.th.accentFill : ui::faceBody(withAlpha(x.th.accentFill, 0.4f)));
-    c->drawRRect(SkRRect::MakeRectXY(bounds(), ui::ctlCorner(x.th.radius), ui::ctlCorner(x.th.radius)), p);
-  }
-  bool pointer(const PointerEvent& e, SkPoint) override {
-    if (e.kind == PointerEvent::Up && e.button == 0) { fClick(e.clicks); return true; }
-    return e.kind == PointerEvent::Down;
-  }
-  std::string describe() const override { return "version " + fV->text(); }
-
- private:
-  std::function<void(int)> fClick;
-  Label *fV, *fD, *fW;
-  bool fOn = false;
-};
-
-class UpdateView : public Box {
- public:
-  UpdateView(Updater& u, bool older) : Box(Box::Panel2, 8, true), fU(u) {
-    width(520).padding(18).gap(12);
-    outset = 14;
-    addFloatPill(this, "Updates", [this] { later(); });
-    View* top = add<View>();
-    top->row().gap(12).alignItems(1);
-    View* words = top->add<View>();
-    words->grow().shrink(1).gap(5);
-    words->width(0);
-    fTitle = words->add<Label>("", 4, Label::Ink, 600);
-    fBody = words->add<Label>("", 2, Label::Lab);
-    fBody->lines(6);
-    top->add<LogoView>();
-    fFacts = add<View>();
-    fFacts->row().gap(8);
-    fInstalled = fFacts->add<FactBox>("Installed");
-    fNewest = fFacts->add<FactBox>("Newest");
-    View* apart = fFacts->add<View>();  // the time stands on its own
-    apart->width(8);
-    fChecked = fFacts->add<FactBox>("Last checked");
-    fPoints = add<View>();
-    fPoints->gap(5);
-    View* way = add<View>();
-    way->row().alignItems(1).gap(10);
-    fDish = way->add<ui::SignView>(ui::Sign::Dish, 28);
-    fDish->setHidden(true);
-    fBar = way->add<ShareBar>();
-    fBar->grow();
-    fSizes = add<Label>("", 1, Label::Mut);
-    fScroll = add<ScrollView>();
-    fScroll->height(VersionRow::kHeight * 8);
-    YGNodeStyleSetPadding(fScroll->content()->node(), YGEdgeRight, 12);  // the scroll bar stands beside the rows
-    fPicked = add<View>();
-    fPicked->gap(5);
-    fPicked->height(98);  // always the same, so the list stays under the pointer when another line is picked
-    View* row = add<View>();
-    row->row().gap(8).justify(2);
-    fOlder = row->add<Button>("Revert to older version…", [this] { showOlder(true); });
-    row->add<View>()->grow();
-    fLater = row->add<Button>("Later", [this] { later(); });
-    fGo = row->add<Button>("Update and restart", [this] { act(); });
-    fGo->setOn(true);
-    fU.view = this;
-    fU.onChange = [this] { refresh(); };
-    fU.measure();
-    if (older) showOlder(true, true);
-    else refresh();
-  }
-  ~UpdateView() override { if (fU.view == this) { fU.view = nullptr; fU.onChange = nullptr; } }
-  std::string describe() const override { return "updates"; }
-  bool key(const KeyEvent& e) override {
-    if (e.key == Key::Escape) { later(); return true; }
-    if (fList) {
-      if (e.key == Key::Up || e.key == Key::Down) pick(fPick + (e.key == Key::Down ? 1 : -1));
-      else if (e.key == Key::Enter) act();
-      return e.key != Key::Tab;
-    }
-    if (e.key == Key::Enter) { act(); return true; }
-    return e.key != Key::Tab;
-  }
-
-  // the window is open already: the menu bar can still switch it to the versions
-  void showOlder(bool on, bool direct = false) {
-    fDirect = on && direct;
-    if (on && busy()) on = false;  // a download is on its way: its progress is what counts
-    fList = on;
-    fPick = 0;
-    if (on) fU.findOlder();
-    refresh();
-  }
-
- private:
-  bool busy() const { return fU.state() == Updater::Downloading || fU.state() == Updater::Preparing; }
-  bool canRevert() const { return !busy() && fU.state() != Updater::Checking && fPick < (int)fU.older().size() && fU.whyNot().empty(); }
-  void later() {
-    if (fList && !fDirect) { showOlder(false); return; }
-    if (fU.reverting()) fU.cancelRevert();
-    else if (fU.state() == Updater::Available && fU.onLater) fU.onLater();
-    else if (fU.state() == Updater::Ready) fU.stay();
-    window()->closeLayer(this);
-  }
-  void act() {
-    if (fList) {
-      if (!canRevert()) return;
-      const Manifest m = fU.older()[fPick];
-      fList = false;
-      fU.revert(m);
-      refresh();
-      return;
-    }
-    switch (fU.state()) {
-      case Updater::Available:
-        if (fU.whyNot().empty()) fU.download(true);
-        else {
-          window()->host().setClipboardText(kDownloadPage);
-          window()->notify("Address of download page copied", 1);
-        }
-        break;
-      case Updater::Ready: fU.installNow(); break;
-      case Updater::Failed:
-        if (fU.reverting()) fU.revert(fU.manifest());
-        else fU.check();
-        break;
-      case Updater::Idle: case Updater::UpToDate: fU.check(); break;
-      default: break;
-    }
-  }
-  // the menu: one line per version, the picked one with what was new in it below
-  void fillList() {
-    View* c = fScroll->content();
-    c->clearChildren();
-    fRows.clear();
-    fScroll->scrollTo(0);
-    for (size_t i = 0; i < fU.older().size(); ++i)
-      fRows.push_back(c->add<VersionRow>(fU.older()[i], [this, i](int clicks) { pick((int)i); if (clicks > 1) act(); }));
-    pick(fPick);
-  }
-  void pick(int i) {
-    if (fRows.empty()) return;
-    fPick = std::clamp(i, 0, (int)fRows.size() - 1);
-    for (size_t k = 0; k < fRows.size(); ++k) fRows[k]->setPicked((int)k == fPick);
-    const float top = fPick * VersionRow::kHeight, page = VersionRow::kHeight * 8;
-    if (top < fScroll->offset()) fScroll->scrollTo(top);
-    else if (top + VersionRow::kHeight > fScroll->offset() + page) fScroll->scrollTo(top + VersionRow::kHeight - page);
-    const Manifest& m = fU.older()[fPick];
-    fPicked->clearChildren();
-    fPicked->add<Label>("New in " + m.version, 2, Label::Ink, 600);
-    std::istringstream is(m.notes);
-    int n = 0;
-    for (std::string l; std::getline(is, l);)
-      if (++n <= 3) fPicked->add<Label>("• " + pointOf(l), 2, Label::Lab)->oneLine();
-    if (n > 3) fPicked->add<Label>("and " + std::to_string(n - 3) + " more", 1, Label::Mut);
-    fGo->setText("Revert to " + m.version);
-    relayout();
-  }
-  void refreshList() {
-    const auto st = fU.olderState();
-    std::string b = "You have version " + fU.current() + ". ";
-    if (st == Updater::Asking) b += "Looking for older versions…";
-    else if (st != Updater::Listed) b = "The list of older versions could not be reached. Are you online?";
-    else if (fU.older().empty()) b += "There is no older version to go back to yet.";
-    else if (const std::string why = fU.whyNot(); !why.empty()) b = why;
-    else b += "Pick the version you want back. It replaces this one, so there is only ever one Fortuan. A song you saved in " + fU.current() +
-              " may not open completely in it.";
-    fTitle->setText("Revert to older version");
-    fBody->setText(b);
-    fBar->setHidden(true);
-    fDish->rest();
-    for (View* v : {(View*)fFacts, (View*)fPoints, (View*)fSizes}) v->setHidden(true);
-    fOlder->setHidden(true);
-    const bool any = st == Updater::Listed && !fU.older().empty();
-    fGo->setHidden(!any);
-    fGo->setEnabled(canRevert());
-    fLater->setText(fDirect ? "Close" : "Back");
-    fScroll->setHidden(!any);
-    fPicked->setHidden(!any);
-    if (fListShown != (int)st) { fillList(); relayout(); }
-    fListShown = st;
-    fShown = -1;
-  }
-  // short points: what is new since this version
-  void fillPoints(bool on) {
-    const std::string key = on ? fU.manifest().label() : "";
-    if (key == fPointsOf) return;
-    fPointsOf = key;
-    fPoints->clearChildren();
-    fPoints->setHidden(!on);
-    if (on) {
-      const auto lines = fU.newSince();
-      if (!lines.empty()) fPoints->add<Label>("What's new", 2, Label::Ink, 600);
-      for (size_t i = 0; i < lines.size() && i < 5; ++i) fPoints->add<Label>("• " + pointOf(lines[i]), 2, Label::Lab)->lines(2);
-      if (lines.size() > 5) fPoints->add<Label>("and " + std::to_string(lines.size() - 5) + " more", 1, Label::Mut);
-    }
-    relayout();
-  }
-  void refreshFacts() {
-    auto build = [](int b) { return b ? "Build " + std::to_string(b) : std::string("Built by hand"); };
-    const Manifest& n = fU.newest();
-    const bool newer = n.valid && fU.newer(n);
-    fInstalled->set(fU.current(), build(fU.build()));
-    if (n.valid) fNewest->set(newer ? n.version : fU.current(), build(newer ? n.build : fU.build()), newer);
-    else fNewest->set("–", "Not known yet");
-    const std::string when = checkedText(fU.lastCheck);
-    const size_t gap = when.find(' ');
-    const bool time = when.find(':') != std::string::npos;
-    fChecked->set(time ? when.substr(gap + 1) : when, time ? when.substr(0, gap) : "");
-    std::string s;
-    if (fU.appSize() > 0) s = "Fortuan is " + megabytes(fU.appSize()) + " on this computer";
-    const auto st = fU.state();
-    if ((st == Updater::Available || st == Updater::Downloading) && fU.manifest().size > 5e5)
-      s += (s.empty() ? "Download is " : ", the download ") + megabytes(fU.manifest().size);
-    if (s != fSizes->text()) { fSizes->setText(s); relayout(); }
-    fSizes->setHidden(s.empty());
-  }
-  void refresh() {
-    if (fList) { refreshList(); return; }
-    fFacts->setHidden(false);
-    fPoints->setHidden(fPointsOf.empty());
-    refreshFacts();
-    fListShown = -1;
-    fScroll->setHidden(true);
-    fPicked->setHidden(true);
-    fGo->setHidden(false);
-    const bool back = fU.reverting();
-    std::string t, b, g = "Update and restart", l = "Later";
-    const auto st = fU.state();
-    switch (st) {
-      case Updater::Idle: t = "Check for updates"; b = "See whether there is a newer Fortuan."; g = "Check now"; break;
-      case Updater::Checking: t = "Looking for a new version…"; g = "Checking"; l = "Close"; break;
-      case Updater::UpToDate:
-        t = "Fortuan is up to date";
-        b = fU.error().empty() ? "You have newest version." : fU.error();
-        g = "Check again"; l = "Close";
-        break;
-      case Updater::Available: {
-        t = "New update available";
-        b = "Fortuan " + fU.manifest().version + " is out. One click downloads it and restarts Fortuan.";
-        const std::string why = fU.whyNot();
-        if (!why.empty()) { b = why; g = "Copy download address"; }
-        break;
-      }
-      case Updater::Downloading:
-        t = "Downloading " + fU.manifest().version + "… " + std::to_string((int)(fU.progress() * 100)) + " %";
-        b = fU.going() ? "Fortuan restarts by itself when done. You can keep working." : "You can keep working.";
-        g = "Downloading"; l = "Hide";
-        break;
-      case Updater::Preparing: t = "Checking download…"; b = fU.going() ? "Fortuan restarts in a moment." : "You can keep working."; g = "Checking"; l = "Hide"; break;
-      case Updater::Ready:
-        t = (back ? "Ready to go back to " : "Ready to install ") + fU.manifest().version;
-        b = !fU.error().empty() ? fU.error()
-            : back ? "Fortuan closes, version " + fU.manifest().version + " takes its place and opens by itself. Nothing happens until you click."
-                   : "Fortuan closes, the new version takes its place and opens by itself. Nothing happens until you click.";
-        g = back ? "Restart and go back" : "Restart and update";
-        if (back) l = "Cancel";
-        if (fU.going()) { b = fU.wait().empty() ? "Fortuan restarts now." : fU.wait(); g = "Restart now"; }
-        break;
-      case Updater::Failed: t = back ? "Going back did not work" : "Update did not work"; b = fU.error() + "\nYour Fortuan was not changed."; g = "Try again"; l = "Close"; break;
-    }
-    fillPoints(!back && (st == Updater::Available || st == Updater::Downloading || st == Updater::Preparing || st == Updater::Ready));
-    fTitle->setText(t);
-    fBody->setText(b);
-    fBar->setHidden(st != Updater::Downloading && st != Updater::Preparing);
-    fBar->setShare(st == Updater::Preparing ? 1 : fU.progress());
-    if (st == Updater::Downloading) fDish->work(ui::Sign::Dish, (float)fU.progress());
-    else fDish->rest();
-    fOlder->setHidden(st == Updater::Checking || st == Updater::Downloading || st == Updater::Preparing || st == Updater::Ready);
-    fLater->setText(l);
-    fGo->setText(g);
-    fGo->setEnabled(st != Updater::Checking && st != Updater::Downloading && st != Updater::Preparing);
-    if (st != fShown || t.size() != fLen) relayout();
-    fShown = st;
-    fLen = t.size();
-  }
-  Updater& fU;
-  Label *fTitle, *fBody;
-  View *fFacts, *fPoints;
-  FactBox *fInstalled, *fNewest, *fChecked;
-  Label* fSizes;
-  std::string fPointsOf;
-  ShareBar* fBar;
-  ui::SignView* fDish;
-  ScrollView* fScroll;
-  View* fPicked;
-  std::vector<VersionRow*> fRows;
-  bool fDirect = false;  // opened from the menu bar as the list of versions: closing it does not lead to the update page
-  int fPick = 0;  // the line of the older versions that is picked
-  Button *fLater, *fGo, *fOlder;
-  bool fList = false;  // the older versions are shown
-  int fShown = -1, fListShown = -1;
-  size_t fLen = 0;
-};
-}  // namespace
-
-View* openUpdates(Window& w, Updater& u, bool older) {
-  for (View* l : w.layers())
-    if (l->describe() == "updates") {
-      if (older) static_cast<UpdateView*>(l)->showOlder(true);
-      return l;
-    }
-  return w.openLayer(std::make_unique<UpdateView>(u, older), {0, 0}, true);
 }
 
 }  // namespace fn::frame

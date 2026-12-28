@@ -27,7 +27,15 @@ struct SwapPair { std::string from, to; };
 std::vector<SwapPair> swapList(const std::string& payload, const std::string& app);
 bool swapFiles(const std::vector<SwapPair>& list, std::string* err, double retrySeconds = 10);
 
-bool startFinish(const std::string& payload, const std::string& app, const std::string& resultFile, const std::string& label);
+// open = the app opens after the swap. Without it (the user closed Fortuan) it opens only when the user did so meanwhile.
+bool startFinish(const std::string& payload, const std::string& app, const std::string& resultFile, const std::string& label, bool open = true);
+
+// First thing once the settings folder is known: true = the files of this app are being replaced right now. End this
+// process; the swap opens the new version in a moment.
+bool swapRunning(const std::string& settingsDir);
+
+// The app closes: an unpacking or trial start that still runs ends now.
+void stopPreparing(bool stop);
 
 struct UpdateResult { bool found = false, ok = false; std::string label, error; };
 UpdateResult takeUpdateResult(const std::string& resultFile);  // reads it and deletes it

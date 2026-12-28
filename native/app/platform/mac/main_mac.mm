@@ -1377,6 +1377,7 @@ int main(int argc, const char* argv[]) {
     if (mw.selftestDir.empty()) fn::song::useThalamus(argv[0]);  // stage 6: 421Thalamus linked in-process (not in the GPU checks)
     #endif
     mw.installed = selftestWindow.empty() && bench.empty() && [NSBundle.mainBundle.bundlePath hasSuffix:@".app"];
+    if (mw.installed && fn::frame::swapRunning(mw.settingsDir())) _exit(0);  // its files are being replaced: the new version opens in a moment
     if (mw.installed && !mw.displays().empty()) {  // not in the self-tests and benchmarks, which measure a window of a known size
       mw.keepsPlace = true;
       mw.place = fn::placeFrom(fn::readPlace(mw.settingsDir()), mw.displays(), mw.window.minSize.width, mw.window.minSize.height);

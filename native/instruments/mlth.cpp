@@ -189,7 +189,7 @@ private:
     // ---- settings ----
     int ntA_ = 0, tpA_ = 4, otA_ = 2, roA_ = 0, vmA_ = 0; bool dirty_ = true;
     int nt_ = 0, tp_ = 4, ot_ = 2, ro_ = 0, vm_ = 0, nl_ = 4;
-    double imp_ = 0, ihard_ = 0, idiff_ = 0, nlev_ = 0, vsens_ = 0, aC_ = 0, nNorm_ = 0, nRate_ = 0, nAinc_ = 0, nDc_ = 0, nSus_ = 0, nRc_ = 0; long nDelN_ = 0;
+    double imp_ = 0, ihard_ = 0, idiff_ = 0, nlev_ = 0, vsens_ = 0, aC_ = 0, nNorm_ = 0, rate_ = 1, white_ = 1, tick_ = 1, nRate_ = 0, nAinc_ = 0, nDc_ = 0, nSus_ = 0, nRc_ = 0; long nDelN_ = 0;
     double mlev_ = 0, mdec_ = 0, mtilt_ = 0, mpick_ = 0, olev_ = 0, osize_ = 1, odec_ = 0, olow_ = 0, ohigh_ = 0, odisp_ = 0, ocoup_ = 0, ocoll_ = 0, opos_ = 0, opmod_ = 0;
     double xlev_ = 0, spread_ = 0, rdamp_ = 0, gain_ = 1, glideMs_ = 0, tune_ = 0, fine_ = 0, aL_ = 0, aH_ = 0, osg_ = 1, apA_ = 0, thC_ = 0, cc_ = 1, ss_ = 0, nSc_ = 0, oin_ = 4;
     double ratio_[kB] = {0}, bg_[kB] = {0};
@@ -201,10 +201,12 @@ private:
 
     void stackDrop(int pitch) { int j = 0; for (int i = 0; i < nStk_; i++) if (stk_[i] != pitch) stk_[j++] = stk_[i]; nStk_ = j; }
     void readAll() {
-        const double sr = sr_;
+        const double sr = sr_; rate_ = std::max(1.0, sr / 48000);
         nt_ = ntA_; tp_ = tpA_; ot_ = otA_; ro_ = roA_; vm_ = vmA_;
         imp_ = p("imp") / 100; ihard_ = p("ihard"); idiff_ = p("idiff") / 100; nlev_ = p("nlev") / 100; vsens_ = p("vsens") / 100;
-        const double fc = std::min(100 * std::pow(2.0, p("ncol") * .073), .45 * sr); aC_ = 1 - std::exp(-2 * kPi * fc / sr); nNorm_ = std::sqrt((2 - aC_) / aC_); nRate_ = p("nrate") / sr;
+        const double fc = std::min(100 * std::pow(2.0, p("ncol") * .073), .45 * sr); aC_ = 1 - std::exp(-2 * kPi * fc / sr); nNorm_ = std::sqrt((2 - aC_) / aC_); white_ = std::sqrt(rate_);
+        const double a48 = 1 - std::exp(-2 * kPi * fc / (sr / rate_)); tick_ = rate_ > 1 ? a48 * std::min(4.0, std::sqrt((2 - a48) / a48)) / aC_ : std::min(4.0, nNorm_);   // Crackle: grains as high as at 48 kHz
+        nRate_ = p("nrate") / sr;
         nAinc_ = 1 / std::max(1.0, p("natt") * 1e-3 * sr); nDc_ = std::exp(-4.6 / std::max(1.0, p("ndec") * 1e-3 * sr)); nSus_ = p("nsus") / 100;
         nRc_ = std::exp(-4.6 / std::max(1.0, p("nrel") * 1e-3 * sr)); nDelN_ = lroundJs(p("ndel") * 1e-3 * sr);
         mlev_ = p("mlev") / 100; mdec_ = p("mdec"); mtilt_ = p("mtilt") / 100; mpick_ = p("mpick") / 100;
@@ -311,21 +313,23 @@ private:
                 else if (v.nSt == 1) v.nEnv = nSus_ + (v.nEnv - nSus_) * nDc_;
                 else { v.nEnv *= nRc_; if (v.nEnv < 1e-5) { v.nEnv = 0; v.nSt = 3; } }
                 double src;
-                if (nt_ == 0) src = rng_.white();
+                if (nt_ == 0) src = white_ * rng_.white();
                 else if (nt_ == 1) { v.nLp += aC_ * (rng_.white() - v.nLp); src = v.nLp * nNorm_; }
-                else if (nt_ == 2) { double s = 0; if (rng_.uni() < nRate_) s = 3 * rng_.white(); v.nLp += aC_ * (s - v.nLp); src = v.nLp * std::min(4.0, nNorm_); }
+                else if (nt_ == 2) { double s = 0; if (rng_.uni() < nRate_) s = 3 * rng_.white(); v.nLp += aC_ * (s - v.nLp); src = v.nLp * tick_; }
                 else {
                     const double dt = v.fNow / sr_; v.ph += dt; if (v.ph >= 1) v.ph -= 1; const double t = v.ph; double b = 0;
                     if (t < dt) { const double x = t / dt; b = x + x - x * x - 1; } else if (t > 1 - dt) { const double x = (t - 1) / dt; b = x * x + x + x + 1; }
                     v.nLp += aC_ * ((2 * t - 1 - b) - v.nLp); src = v.nLp * .2;
                 }
-                ex += src * v.nEnv * nlev_ * nSc_ * v.amp;
+                ex += src * v.nEnv * nlev_ * nSc_ * v.amp / rate_;
             }
         }
         mL_ = mR_ = ms_ = oL_ = oR_ = os_ = 0;
-        if (ro_ == 2) { objectT(v, ex); modalT(v, os_ * .02); } else { modalT(v, ex); objectT(v, ro_ == 1 ? ms_ * .02 : ex); }
+        // the bars add up what comes in, sample for sample; the object's loops and the ear take it as a wave, which above 48 kHz is higher
+        const double wave = ex * rate_;
+        if (ro_ == 2) { objectT(v, wave); modalT(v, os_ * .02 / rate_); } else { modalT(v, ex); objectT(v, ro_ == 1 ? ms_ * .02 : wave); }
         const double os = os_;
-        const double l = xlev_ * ex + mlev_ * .25 * mL_ + olev_ * oL_, r = xlev_ * ex + mlev_ * .25 * mR_ + olev_ * oR_;
+        const double l = xlev_ * wave + mlev_ * .25 * mL_ + olev_ * oL_, r = xlev_ * wave + mlev_ * .25 * mR_ + olev_ * oR_;
         const double pa = std::fabs(l) + std::fabs(r); if (pa > v.pk) v.pk = pa;
         const double ao = std::fabs(os); if (ao > v.env) v.env = ao; else v.env *= .9995;
         double g = gain_;

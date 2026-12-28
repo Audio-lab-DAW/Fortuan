@@ -205,6 +205,9 @@ public:
         return false;
     }
     static constexpr double kBendSt = 2.0;
+    // true: it moves every finger's note by itself (a plug-in, engine/plug/fingers.h: control() takes FingerCtl's kinds), so the engine
+    // makes no copies of it for the fingers
+    virtual bool fingers() const { return false; }
     double sampleRate() const { return sr_; }
     // frames the output comes late (oversampled instruments): the engine's delay compensation adds it
     // task NB (alengine 0.79, QS2's 'NB needs'): the instrument's display report, as Processor::drRead for effects: up to 64 (Processor::DR_MAX, alengine 0.81; was 8)

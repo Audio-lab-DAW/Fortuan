@@ -11,6 +11,8 @@
 #include "frame/json.h"
 #include "frame/settings_decks.h"
 #include "frame/settings_mouse.h"
+#include "frame/settings_picker.h"
+#include "picker/picker.h"
 #include "song/song.h"
 
 namespace fn::cmds {
@@ -118,6 +120,10 @@ void installArrangeCommands(AppCore& app) {
   C("tool.range", "Marquee tool (time range)", "Edit", "time range select tracks lanes", [A] { A->setTool(A->tool == ui::ArrangeScreen::Tool::Marquee ? ui::ArrangeScreen::Tool::Pointer : ui::ArrangeScreen::Tool::Marquee); },
     [A] { return A->tool == ui::ArrangeScreen::Tool::Marquee; });
   C("tool.more", "More mouse tools…", "Edit", "third tool add key hold command click middle side button settings logic", [ap] { frame::openMouseSettings(ap->frame().window(), ap->frame().prefs, [ap](const std::string& id) { ap->frame().cmds.run(id); }); });
+  C("picker.page", "Tool Picker…", "Edit", "tools at pointer middle mouse button radial pie wheel menu circle grid slots settings", [ap] {
+      frame::openPickerSettings(ap->frame().window(), ap->frame().prefs, [ap](const std::string& id) { ap->frame().cmds.run(id); });
+    });
+  C("picker.edit", "Edit Tool Picker", "Edit", "tools at pointer slots map cable add button change", [ap] { if (ap->picker()) ap->picker()->editLast(); });
   C("deck.page", "Macro devices…", "Edit", "stream deck loupedeck razer mirabox ajazz logitech creative console tourbox shuttle x-keys macro pad keys dials knobs settings", [ap] {
       frame::openDeckSettings(ap->frame().window(), ap->frame().prefs, [ap](const std::string& id) { ap->frame().cmds.run(id); });
     });

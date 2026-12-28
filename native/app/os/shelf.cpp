@@ -27,6 +27,15 @@ class ShelfSheet : public rest::Sheet {
     ui::Label* t = w->add<ui::Label>("Test", 1, ui::Label::Custom, 600);
     t->colorFn = [](const ui::Theme& th) { return th.meter[2]; };
     fWin->setOn(s.windowsPlugins());
+    fFree = body->add<ui::FaceButton>(ui::FaceButton::Tick, "", "Offer free ones from my Mac", [this] {
+      frame::Prefs& P = fS.app.frame().prefs;
+      P.set(System::kFreeAsk, Json(!P.flag(System::kFreeAsk)));
+      fFree->setOn(P.flag(System::kFreeAsk));
+      if (P.flag(System::kFreeAsk)) fS.bags();
+    });
+    fFree->tip = "Those you put on the list in Take to Fortuan OS. It asks before it gets one";
+    fFree->alignSelf(0);
+    fFree->setOn(s.app.frame().prefs.flag(System::kFreeAsk));
     list();
     busy();
   }
@@ -87,7 +96,7 @@ class ShelfSheet : public rest::Sheet {
   }
   System& fS;
   ui::View* fRows = nullptr;
-  ui::FaceButton* fWin = nullptr;
+  ui::FaceButton *fWin = nullptr, *fFree = nullptr;
   std::map<std::string, ui::Button*> fGet;
 };
 }  // namespace

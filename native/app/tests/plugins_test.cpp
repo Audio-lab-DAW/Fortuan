@@ -24,10 +24,13 @@
 #include "platform/fontmgr.h"
 #include "frame/settings.h"
 #include "plugins/plugins.h"
+#include "plugins/os_bag.h"
+#include "plugins/os_ways.h"
 #include "plugins/pic_keeper.h"
 #include "plugins/preset_keeper.h"
 #include "devices/plug_face.h"
 #include "devices/plug_presets.h"
+#include "../../engine/plug/plug_drag.h"
 #include "../../engine/plug/plug_frame.h"
 #include "core/ui/win_tab.h"
 #include "arrange/arrange.h"
@@ -210,8 +213,10 @@ struct TestHost : Host {
   void setClipboardText(const std::string&) override {}
   std::string clipboardText() override { return ""; }
   std::vector<std::string> picked;
+  std::string folder, page;
   void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done(picked); }
-  void openFolderDialog(std::function<void(std::string)> done) override { done(picked.empty() ? std::string() : picked[0]); }
+  void openFolderDialog(std::function<void(std::string)> done) override { done(!folder.empty() ? folder : picked.empty() ? std::string() : picked[0]); }
+  bool openUrl(const std::string& u) override { page = u; return true; }
   void toggleFullScreen() override {}
   void minimize() override {}
   void quit() override {}
@@ -317,12 +322,138 @@ void jobsWait(const std::string& out) {
     check(scans() == 2, "once");
   }
 }
+// Take to Fortuan OS (plugins/os_ways.*, plugins/os_bag.*, rest/take_window.cpp)
+void takeAlong(const std::string& out) {
+  using plug::Way;
+  auto way = [](const char* n, const char* m) { return plug::osWayOf(n, m).way; };
+  check(way("Serum 2", "Xfer Records") == Way::Linux && way("Serum 2 FX", "Xfer Records") == Way::Linux && way("Serum", "Xfer Records") == Way::Unknown, "ways: Serum 2 has a Linux version, the first Serum is not known");
+  check(way("Pro-Q 4", "FabFilter") == Way::Windows && way("ValhallaRoom", "Valhalla DSP, LLC") == Way::Windows && way("ValhallaPlate", "Valhalla DSP, LLC") == Way::Untried && way("Ozone 11", "iZotope, Inc.") == Way::None, "ways: by maker, a name of its own first");
+  check(plug::osWayOf("Surge XT", "Surge Synth Team").id == "surge-xt" && way("Surge XT", "") == Way::Free && way("Something", "") == Way::Unknown && way("Something", "Nobody") == Way::Unknown, "ways: free ones by their name in Fortuan OS's list");
+
+  const fs::path base = fs::path(out) / "take", get = base / "got", place = base / "Stick";
+  std::error_code ec;
+  fs::remove_all(base, ec);
+  auto put = [](const fs::path& p, const std::string& s) { fs::create_directories(p.parent_path()); std::ofstream(p, std::ios::binary) << s; };
+  put(get / "Lin.vst3/Contents/x86_64-linux/Lin.so", "\x7f" "ELF one");
+  put(get / "Win.vst3", "MZ");
+  put(get / "Mac.vst3/Contents/MacOS/Mac", "x");
+  put(get / "Setup.exe", "MZ");
+  put(get / "Pack.zip", "PK");
+  std::string why;
+  check(plug::canTake((get / "Lin.vst3").string(), why) && plug::canTake((get / "Win.vst3").string(), why) && plug::canTake((get / "Pack.zip").string(), why), "files: Linux, Windows and an archive go along");
+  check(!plug::canTake((get / "Mac.vst3").string(), why) && why == "is for the Mac" && !plug::canTake((get / "Setup.exe").string(), why) && why.find("installer") != std::string::npos, "files: a Mac one and an installer don't, and it says why");
+  fs::create_directories(place);
+  check(plug::putInBag(place.string(), (get / "Lin.vst3").string(), false).empty() && plug::readBag(place.string()).plugins.size() == 1, "folder: a bundle is copied whole");
+  put(get / "Lin.vst3/Contents/x86_64-linux/Lin.so", "\x7f" "ELF two!");
+  put(place / "For Fortuan OS/Plug-ins/Cut.vst3.part", "x");
+  put(place / "For Fortuan OS/Plug-ins/._Lin.vst3", "x");
+  check(plug::putInBag(place.string(), (get / "Lin.vst3").string(), false).empty() && plug::readBag(place.string()).plugins.size() == 1 &&
+        fs::file_size(place / "For Fortuan OS/Plug-ins/Lin.vst3/Contents/x86_64-linux/Lin.so", ec) == 9, "folder: a newer one takes its place, half a copy and the Mac's own files don't count");
+  check(!plug::putInBag(place.string(), (get / "Not there.vst3").string(), false).empty() && !plug::putInBag((get / "Win.vst3").string(), (get / "Pack.zip").string(), false).empty(), "folder: a file that is gone, or a place that is none, says so");
+  check(plug::writeFree(place.string(), {{"surge-xt", "Surge XT"}}) && plug::readBag(place.string()).free.size() == 1 && plug::writeFree(place.string(), {}) && plug::readBag(place.string()).free.empty(), "folder: the list of free ones");
+  fs::remove_all(place / "For Fortuan OS", ec);
+
+  Rig r((base / "settings").string(), out);
+  r.settle();
+  plug::ScanList l;
+  l.when = 1;
+  auto add = [&](const char* n, const char* m, const std::string& path) { plug::Found f; f.name = n; f.vendor = m; f.path = path; f.uid = n; f.fx = true; l.plugins.push_back(f); };
+  add("Pro-Q 4", "FabFilter", "/x/Pro-Q 4.vst3");
+  add("Pro-Q 4", "FabFilter", "/x/Pro-Q 4.clap");
+  add("Lin", "Someone", (get / "Lin.vst3").string());
+  add("Ozone 11", "iZotope", "/x/Ozone 11.vst3");
+  add("Serum 2", "Xfer Records", "/x/Serum2.vst3");
+  add("Surge XT", "Surge Synth Team", "/x/Surge XT.vst3");
+  add("Unheard", "Nobody", "/x/Unheard.vst3");
+  r.app->plugins().setList(l);
+  r.app->frame().cmds.run("plugins.take");
+  r.settle();
+  check(r.findAny("Take to Fortuan OS window") && r.findAny("6 \xC2\xB7 3 for Linux \xC2\xB7 1 for Windows"), "window: each plug-in once, and how many come along");
+  check(r.findAny("Someone \xC2\xB7 Comes along as it is") && r.findAny("iZotope \xC2\xB7 Doesn't run there") && r.findAny("Nobody \xC2\xB7 Not known") && r.findAny("No place yet"), "window: says how");
+  if (View* v = r.findAny("Get")) r.click(v);
+  check(r.host.page == "https://xferrecords.com", "window: Get opens the maker's page and fetches nothing");
+  r.host.folder = place.string();
+  auto wait = [&](const char* t) { for (int i = 0; i < 400; ++i) { r.settle(2); if (r.findAny(t)) return true; std::this_thread::sleep_for(std::chrono::milliseconds(5)); } return false; };
+  if (View* v = r.findAny("Surge XT on the list")) r.click(v);
+  r.settle();
+  check(plug::readBag(place.string()).free.size() == 1 && r.findAny("To Stick \xC2\xB7 1 plug-in, 0 songs"), "window: a free one asks for a place first, then stands on the list");
+  if (View* v = r.findAny("Take")) r.click(v);
+  check(wait("1 plug-in is there") && plug::readBag(place.string()).plugins.size() == 1, "window: one that holds a Linux version is copied");
+  r.host.picked = {(get / "Mac.vst3").string()};
+  if (View* v = r.findAny("Add plug-in files\xE2\x80\xA6")) r.click(v);
+  r.settle();
+  check(r.findAny("Mac.vst3 is for the Mac") != nullptr, "window: a Mac file is turned down");
+  r.host.picked = {(get / "Win.vst3").string(), (get / "Pack.zip").string()};
+  if (View* v = r.findAny("Add plug-in files\xE2\x80\xA6")) r.click(v);
+  check(wait("2 plug-ins are there") && plug::readBag(place.string()).plugins.size() == 3, "window: files the user got are copied");
+  r.shot("take-window");
+  if (View* v = r.findAny("This song")) r.click(v);
+  r.settle();
+  if (View* v = r.findAny("Take song")) r.click(v);
+  r.settle();
+  check(plug::readBag(place.string()).songs.empty(), "window: a song without a file isn't taken");
+  if (song::Song* S = r.app->arrangement()->song()) {
+    std::string err;
+    S->save((base / "Night train.421").string(), err);
+    r.app->frame().cmds.run("plugins.take");
+    r.settle();
+    if (View* v = r.findAny("Take song")) r.click(v);
+    check(wait("Song is there. Fortuan OS asks at its next start") && plug::readBag(place.string()).songs.size() == 1, "window: the saved song is copied");
+  }
+}
+
+
+// when an empty spot of a plug-in's own picture takes its window along, and when it must not (Ilja, 28 Dec 2026)
+void emptySpots() {
+  using D = al::PlugDrag;
+  using Do = D::Do;
+  auto patch = [](std::function<int(int, int)> at) {
+    al::PlugPatch p;
+    p.w = p.h = 36;
+    for (int y = 0; y < 36; ++y) for (int x = 0; x < 36; ++x) for (int c = 0; c < 3; ++c) p.px.push_back((uint8_t)at(x, y));
+    return p;
+  };
+  const al::PlugPatch grey = patch([](int, int) { return 60; }), shaded = patch([](int x, int y) { return 60 + y / 3 + (x * 7 + y * 5) % 4; });
+  const al::PlugPatch label = patch([](int x, int y) { return x > 20 && x < 24 && y > 10 && y < 20 ? 200 : 60; }), box = patch([](int x, int y) { return x == 20 || y == 20 ? 72 : 60; });
+  check(D::plain(grey) && D::plain(shaded) && !D::plain(label) && !D::plain(box) && !D::plain({}), "empty spot: a plain or shaded plate is one, a letter, a line and no picture are not");
+  // a pull of 40 points in 400 ms; what the plug-in does meanwhile
+  auto pull = [&](const al::PlugPatch& one, const al::PlugPatch& two, double editAt, bool arrow, bool& ended) {
+    D d;
+    ended = false;
+    double went = 0;
+    d.down(0, 100, 100, 3);
+    for (int i = 1; i <= 27; ++i) {
+      const double t = i * 0.016;
+      const Do w = d.tick(t, 100 + std::min(40.0, t * 100), 100, i < 27, arrow, t >= editAt ? 4 : 3);
+      if (w == Do::Shoot) d.shot(t, t < 0.13 ? one : two);
+      if (w == Do::Move) went = d.dx;
+      if (w == Do::End) ended = true;
+    }
+    if (d.busy()) went = -1;
+    return went;
+  };
+  bool end = false;
+  const double went = pull(shaded, shaded, 9, true, end);
+  check(std::fabs(went - 40) < 1.5 && end, "empty spot: the window goes as far as the pointer (" + std::to_string(went) + ")");
+  check(pull(label, label, 9, true, end) == 0 && !end, "empty spot: beside a control nothing moves");
+  check(pull(grey, box, 9, true, end) == 0, "empty spot: a box being drawn is the plug-in's");
+  check(pull(grey, grey, 0, true, end) == 0, "empty spot: nor while a parameter is moved");
+  check(pull(grey, grey, 9, false, end) == 0, "empty spot: nor under a hand or a text pointer");
+  const double some = pull(grey, grey, 0.3, true, end);
+  check(some > 0 && some < 32 && end, "empty spot: an edit that comes later ends it (" + std::to_string(some) + ")");
+  D d;
+  d.down(0, 100, 100, 0);
+  bool still = true;
+  for (int i = 1; i < 60; ++i) still &= d.tick(i * 0.016, 103, 102, true, true, 0) == Do::Nothing;
+  check(still, "empty spot: a click with an unsteady hand moves nothing");
+}
 }  // namespace
 
 int main(int argc, char** argv) {
   std::string out = "plugins-out";
   for (int i = 1; i + 1 < argc; ++i) if (std::string(argv[i]) == "--out") out = argv[i + 1];
   fs::create_directories(out);
+  emptySpots();
 
   // ---- pure parts -------------------------------------------------------------------------------------------------------
   {
@@ -365,6 +496,7 @@ int main(int argc, char** argv) {
     e.poll();
     check(browserDefs(h.list()).size() == 4 && browserDefs(h.list(), {}, true).size() == 5, "browser: a plug-in in two formats shows once, or for each format");
     check(browserDefs(h.list(), {"clap"}).size() == 2, "browser: a format that is off gives way to the other one");
+    check(formatOf("/L/Calf.lv2") == "lv2" && formatOf("/L/b_synth/manifest.ttl") == "lv2" && formatOf("/C/Bloom.clap") == "clap" && formatOf("/V/Old.vst3") == "vst3" && std::string(formatName("lv2")) == "LV2" && formatsHere().back() == "lv2", "formats: LV2 is told by its folder, or its manifest where that has another name");
     {
       bool all = true;
       for (auto& d : browserDefs(h.list(), {}, true)) all = all && dev::Catalog::get().find(d.type, d.inst);
@@ -422,6 +554,7 @@ int main(int argc, char** argv) {
 
   // ---- the app on the fake engine ---------------------------------------------------------------------------------------------
   song::setEngineFactory(&makeFake);
+  takeAlong(out);
   {
     Rig r(dir, out);
     r.settle();
@@ -1114,6 +1247,37 @@ int main(int argc, char** argv) {
     if (View* b = r.findAny("Open its window")) r.click(b);
     r.settle(30);
     check(window() != nullptr, "window: and it opens again");
+    if (EditorFrame* ed = window()) {  // Ilja, 28 Dec 2026: plug-in windows were stuck, their title moved nothing
+      auto drag = [&](SkPoint from, float dx, float dy) {
+        r.app->pointer({PointerEvent::Move, from.x(), from.y()});
+        r.app->pointer({PointerEvent::Down, from.x(), from.y(), 0, 1, 0});
+        for (int i = 1; i <= 5; ++i) r.app->pointer({PointerEvent::Move, from.x() + dx * i / 5, from.y() + dy * i / 5, 0, 1, 0});
+        r.settle(3);
+        r.app->pointer({PointerEvent::Up, from.x() + dx, from.y() + dy, 0, 1, 0});
+        r.settle(3);
+      };
+      r.win().placeLayer(ed, {120, 90}, true);
+      r.settle(3);
+      const SkRect a = ed->winRect();
+      const std::string sent = ed->lastFrame().dump();
+      drag({a.centerX(), a.top() + 14}, 50, 30);
+      const SkRect b = ed->winRect();
+      check(std::fabs(b.left() - a.left() - 50) < 1 && std::fabs(b.top() - a.top() - 30) < 1, "window: its title moves it (" + std::to_string(b.left() - a.left()) + ", " + std::to_string(b.top() - a.top()) + ")");
+      check(ed->lastFrame().dump() != sent, "window: the plug-in's own view goes with it");
+      drag({b.left() + 40, b.top() + 14}, -50, -30);
+      check(std::fabs(ed->winRect().left() - a.left()) < 1 && std::fabs(ed->winRect().top() - a.top()) < 1, "window: so does the name in its title");
+      drag({a.left() + 60, a.bottom() - 5}, 20, 10);
+      check(std::fabs(ed->winRect().left() - a.left() - 20) < 1, "window: and the strip under it (" + std::to_string(ed->winRect().left() - a.left()) + ")");
+      drag({ed->winRect().centerX(), ed->winRect().centerY()}, 40, 0);
+      check(std::fabs(ed->winRect().left() - a.left() - 20) < 1, "window: a press on the plug-in's own view is the plug-in's");
+      const SkRect c = ed->winRect();  // an empty spot of its picture (engine/plug/plug_drag.h decides)
+      gEngine->onEvent(R"({"ev":"editor","key":"k1","drag":true,"dx":12,"dy":8})");
+      r.settle(2);
+      gEngine->onEvent(R"({"ev":"editor","key":"k1","drag":true,"dx":30,"dy":-10})");
+      gEngine->onEvent(R"({"ev":"editor","key":"k1","drag":false,"dx":30,"dy":-10})");
+      r.settle(3);
+      check(window() == ed && std::fabs(ed->winRect().left() - c.left() - 30) < 1 && std::fabs(ed->winRect().top() - c.top() + 10) < 1, "window: an empty spot of the plug-in moves it");
+    }
     if (EditorFrame* ed = window()) {  // the Mixer goes in front of a plug-in when it opens, until the plug-in is grabbed (Ilja, 24 Dec 2026)
       ui::ArrangeScreen* A = r.app->arrangement();
       const bool open = !A->mixer()->hidden();

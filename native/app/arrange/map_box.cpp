@@ -12,6 +12,7 @@
 #include "core/ui/anim.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
+#include "video/film_row.h"
 
 namespace fn::ui {
 namespace {
@@ -59,6 +60,12 @@ float ArrangeScreen::yAt(const RowPos& r) const {
   return fRowY[r.track] + r.in * (fRowY[r.track + 1] - fRowY[r.track]);
 }
 
+void ArrangeScreen::showBeats(double a, double b) {
+  fV.ppb = std::clamp(timelineWidth() / (std::max(4.0, b - a) * 1.02), kPpbMin, kPpbMax);
+  fV.x0 = a;
+  fFitBack.on = false;
+  viewChanged();
+}
 void ArrangeScreen::fitSongToggle(const ViewState* before) {
   if (!fSong) return;
   if (fFitBack.on) {
@@ -78,6 +85,7 @@ void ArrangeScreen::fitSongToggle(const ViewState* before) {
   double a = 1e18, b = 0;
   for (const song::Track& t : fSong->tracks)
     for (const song::Clip& c : t.clips) { a = std::min(a, c.start); b = std::max(b, c.start + c.len); }
+  if (!filmRow->hidden()) { a = std::min(a, 0.0); b = std::max(b, fSong->allEnd); }
   if (a > b) { a = 0; b = std::max(8.0, fSong->endBeat); }
   fV.ppb = std::clamp(timelineWidth() / (std::max(8.0, b - a) + 2), kPpbMin, kPpbMax);
   fV.x0 = a - 1;

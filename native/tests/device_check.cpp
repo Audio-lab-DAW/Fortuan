@@ -195,9 +195,25 @@ static void levels() {
     check("Bitcrusher: Downsample leaves as many steps a second at 96 kHz as at 48", std::abs(held[0] - held[1]) < 12 && held[0] > 500, held[1] - held[0]);
 }
 
+// a dial or a type that jumps in the middle of a sound (measured on 1.868): what rings on gets no louder and there is no step
+static void jumps() {
+    const Sound low = make(2, [](double t) { return .04 * std::sin(6.283185307179586 * 220 * t) * std::min(1.0, t / .05); });
+    for (const char* b : {"75", "100"}) {
+        const std::string p = "{\"mode\":\"Effect\",\"exc\":\"Audio\",\"mix\":100,\"bright\":"; const size_t at = (size_t)(SR / 128) * 128;
+        const Sound a = run("rmat", p + "50}", low), o = run("rmat", p + "50}", low, std::string("{\"bright\":") + b + "}", at);
+        const double v = dB(top(o.l, 1, 1.2) / top(a.l, .8, 1)); check(std::string("Resonant Matter: Brightness from 50 to ") + b + ", no burst (dB)", v < .5, v);
+    }
+    const Sound s = sine(220, .3); const std::string t = "{\"time\":0.05,\"feedback\":60,\"mix\":100,\"wow\":0,\"drive\":20,\"highcut\":";
+    const Sound o = run("tdelay", t + "4500}", s, "{\"highcut\":18000}", 48000), a = run("tdelay", t + "4500}", s), b = run("tdelay", t + "18000}", s);
+    const double k = dB(kink(o.l, .99, 1.1) / std::max(kink(a.l, .99, 1.1), kink(b.l, .99, 1.1))); check("Timeless Delay: High cut opened at once, no step (dB)", k < 12, k);   // 45 when it clicks
+    const Sound n = make(3, [](double t) { return .3 * std::sin(6.283185307179586 * 220 * t); }); const std::string e = "{\"mach\":\"Loop\",\"time\":300,\"warm\":60,\"blend\":100,\"wtype\":";
+    const Sound x = run("etape", e + "\"Tape\"}", n, "{\"wtype\":\"Press\"}", 96000), y = run("etape", e + "\"Tape\"}", n), z = run("etape", e + "\"Press\"}", n);
+    const double q = dB(top(x.l, 2, 2.3) / std::max(top(y.l, 2, 2.3), top(z.l, 2, 2.3))); check("Echo Tape: the type to Press, the echoes on the tape get no louder (dB)", q < 1.5, q);
+}
+
 int main() {
     registerCoreDevices();
-    timeless(); groove(); sidechain(); proEq(); choices(); modulation(); detectors(); silence(); levels();
+    timeless(); groove(); sidechain(); proEq(); choices(); modulation(); detectors(); silence(); levels(); jumps();
     printf("device_check: %d of %d passed\n", total - fails, total);
     return fails ? 1 : 0;
 }
