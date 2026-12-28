@@ -169,7 +169,7 @@ bool hearChannel(AppCore& app, const song::Engine::LinkChan& c) {
   if (t < 0) return false;
   const std::string in = std::to_string(2 * k + 1) + "+" + std::to_string(2 * k + 2);
   S->amendNext();  // one undo step with the new track
-  S->editTrack(t, "Add a track from the network", [&](Value& v) {
+  S->editTrack(t, "Add a track from network", [&](Value& v) {
     v = fm::objWith(v, fm::key("name"), Value::str(c.name));
     v = fm::objWith(v, fm::key("recIn"), Value::str(in));
     v = fm::objWith(v, fm::key("mon"), Value::str("in"));
@@ -199,7 +199,7 @@ void fillSound(AppCore& app, Sheet* sh) {
   }
   if (P.text("link.audio") != "on") return;
   {
-    View* r = row("Send the mix");
+    View* r = row("Send mix");
     r->add<ui::Toggle>(P.flag("link.sendMain"), [ap](bool on) { ap->frame().prefs.set("link.sendMain", Json(on)); });
   }
   song::Song* S = songOf(app);
@@ -252,7 +252,7 @@ void fillSound(AppCore& app, Sheet* sh) {
       setHeard(*S, l);
       soundNow(*ap);
       fillLink(*ap, sh);
-    })->tip = "Its track stays, without the sound";
+    })->tip = "Its track stays, without sound";
   };
   for (auto& c : offers) show(c, std::find(heard.begin(), heard.end(), c) != heard.end());
   for (auto& c : heard) if (!c.name.empty() && std::find(offers.begin(), offers.end(), c) == offers.end()) show({c.peer, c.name}, true);

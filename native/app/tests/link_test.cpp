@@ -197,7 +197,11 @@ int main(int argc, char** argv) {
   // ---- sound over the network
   auto pressIn = [&](const std::string& label) {  // a button of the window
     std::function<bool(ui::View*)> go = [&](ui::View* v) {
-      if (auto* b = dynamic_cast<ui::Button*>(v); b && !b->hidden() && b->text() == label && b->onClick) { b->onClick(); return true; }
+      if (!v->hidden() && v->describe() == label) {  // a button comes before the words on it
+        auto* b = static_cast<ui::Button*>(v);
+        if (b->onClick) b->onClick();
+        return true;
+      }
       for (auto& k : v->children()) if (go(k.get())) return true;
       return false;
     };
@@ -213,14 +217,14 @@ int main(int argc, char** argv) {
   E.linkOffers = {{"Live", "Drums"}, {"Live", "Bass"}};
   R.run("link.panel");
   frames(30);
-  const size_t before = S->tracks.size();
+  const size_t had = S->tracks.size();
   check(pressIn("Add track"), "the window lists what others send");
-  check(S->tracks.size() == before + 1 && S->tracks.back().name == "Drums", "Add track: a new audio track with its name");
+  check(S->tracks.size() == had + 1 && S->tracks.back().name == "Drums", "Add track: a new audio track with its name");
   check(P.text("audio.input") == "link" && E.inputIsNetwork && E.linkSoundNow.from.size() == 1 && E.linkSoundNow.from[0].name == "Drums", "which listens to it");
   A->selectTrack(0);
   check(pressIn("Add selected") && E.linkSoundNow.tracks.size() == 1 && E.linkSoundNow.tracks[0].id == S->tracks[0].id, "a track of ours goes out by itself");
   shot("link-sound");
-  check(pressIn("Stop") && E.linkSoundNow.from.empty() && S->tracks.size() == before + 1, "Stop: no more sound, the track stays");
+  check(pressIn("Stop") && E.linkSoundNow.from.empty() && S->tracks.size() == had + 1, "Stop: no more sound, the track stays");
   P.set("link.audio", frame::Json("off"));
   frames(30);
   check(!E.linkSoundNow.on, "Disabled: nothing goes out");

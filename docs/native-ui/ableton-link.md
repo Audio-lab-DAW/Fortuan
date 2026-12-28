@@ -33,6 +33,9 @@ send) and other Fortuans, on this network only, over Wi-Fi or cable. The code: `
 - **In time:** sound cannot arrive at the moment it is made. Fortuan's whole song waits for it (`Sync::behindMs`, shown in the window), so
   what comes in meets the song on the beat, in the speakers and in a take. The wait is as short as the network allows; it grows when
   buffers come late and gets shorter only while the song stands.
+- **A take** stands where its sound was heard: it has its own reader of the network's sound, apart from what the listening tracks have in hand,
+  and the wait never changes while a take runs.
+- **Not yet:** while Play waits for the bar, a listening track is silent (with any input).
 - **Which ones** is kept with the song (view values `linkOut`, `linkIn`), by name: a channel that comes back is heard again.
 
 Why this one (28 Dec 2026): **NDI**'s licence does not fit open source. **AES67** and Dante want a cable, special clocks and studio gear.
@@ -50,5 +53,6 @@ Licence: GPL-2.0-or-later, which fits ours. Systems: a Mac asks once whether For
   0.015 and 0.03 % wrong, jumps, loops, tempo both ways, start and stop. `LINK_SHOW=1` lists the clicks.
 - `allinknet SCENE.json`: a second real Link in the same program over the network. Without multicast it says so and passes.
 - `allinkaudio SCENE.json DIR`: sound both ways over the network. The other plays on the half beat at 44.1 kHz; it has to land between the
-  song's beats in what Fortuan plays and records.
+  song's beats in what Fortuan plays and records (live 1.1 ms off at most, a take 0.24 ms, 28 Dec 2026). The other program needs its own copy
+  of the library: it keeps a receive buffer in a static, so two in one process overwrite each other's sound.
 - `fortuan_native_link_test`: the app.
