@@ -36,7 +36,9 @@ With **Type** on **Plate** the picture is the metal sheet itself, with the wave 
 | **Output** | how high all of it stands |
 | **Freeze** | the wave runs on to the end without falling |
 
-Pull the shapes themselves for Mix, Pre-delay, Decay, Size, Low cut, Damping, Shimmer, Duck and Width. While sound passes, white waves run over the sheet as loud and as long as the reverb sounds.
+Pull the shapes themselves for Mix, Pre-delay, Decay, Size, Low cut, Damping, Shimmer, Duck and Width. The dotted line shows where each pitch has died away.
+
+While sound passes, the sheet itself moves: every hit runs down it as loud as it was, the crests sway as fast as **Mod rate** says, **Duck** presses as hard as it does at that moment, and the free end swings as far as the reverb is loud. When the sound has gone, the wave of the settings is back.
 
 ## Direct picture handles
 These are the ones of **Hall**.
