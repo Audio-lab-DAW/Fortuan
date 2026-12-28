@@ -529,6 +529,50 @@ int main(int argc, char** argv) {
     }
   }
 
+  // the box slides to the next thing: never a jump, its arrow is there first, then it stands
+  if (part("slide")) {
+    int n = 0;
+    for (const char* id : {"lm.lookAround", "lm.mixDrop"}) {
+      clean(lessonSong());
+      if (!lessons::start(id)) { check(false, std::string(id) + " starts"); continue; }
+      settle(1);
+      const int steps = (int)R->les->steps.size();
+      for (int i = 1; i < steps; ++i) {
+        const std::string what = std::string(id) + " to step " + std::to_string(i + 1);
+        lessons::Guide* g = R->guide;
+        const SkRect b0 = g->boxRect();
+        const SkPoint t0 = g->tip();
+        lessons::jump(i);
+        frame();
+        SkRect last = R->guide->boxRect();
+        check(std::hypot(last.x() - b0.x(), last.y() - b0.y()) < 2, what + ": it starts where it stood, not " + std::to_string((int)(last.x() - b0.x())) + ", " + std::to_string((int)(last.y() - b0.y())) + " beside it");
+        std::vector<std::pair<SkPoint, SkPoint>> way;  // box, tip
+        float most = 0;
+        double end = 0;
+        for (double t = 0; t < 1.5; t += 1 / 60.0) {
+          frame();
+          g = R->guide;
+          const SkRect b = g->boxRect();
+          most = std::max(most, (float)std::hypot(b.x() - last.x(), b.y() - last.y()));
+          if (g->slides()) end = t;
+          last = b;
+          way.push_back({{b.x(), b.y()}, g->tip()});
+          if (n < 3 && (way.size() == 8 || way.size() == 16 || way.size() == 22 || way.size() == 28)) shot("slide-" + std::to_string(n) + "-" + std::to_string(way.size()));
+        }
+        const float far1 = std::hypot(last.x() - b0.x(), last.y() - b0.y()), tipWay = std::hypot(g->tip().x() - t0.x(), g->tip().y() - t0.y());
+        check(!g->slides() && end < .9, what + ": it stands after " + std::to_string(end).substr(0, 4) + " s");
+        if (far1 < 60) continue;
+        ++n;
+        check(most < far1 * .2f + 4, what + ": no jump, " + std::to_string((int)most) + " of " + std::to_string((int)far1) + " in one picture");
+        auto there = [&](bool tip, float all) { for (size_t k = 0; k < way.size(); ++k) { const SkPoint a = tip ? way[k].second : way[k].first, e = tip ? way.back().second : way.back().first; if (std::hypot(a.x() - e.x(), a.y() - e.y()) < all * .1f + 2) return k; } return way.size(); };
+        if (tipWay > 60) check(there(true, tipWay) < there(false, far1), what + ": the arrow is there first");
+      }
+      lessons::end();
+      settle(.1);
+    }
+    check(n >= 4, "it slides (" + std::to_string(n) + " times)");
+  }
+
   if (part("look")) {
     for (const auto& les : lessons::all()) {
       if (!mine(les)) continue;
@@ -536,7 +580,7 @@ int main(int argc, char** argv) {
       lessons::start(les.id);
       for (int i = 0; i < (int)les.steps.size(); ++i) {
         const std::string n = std::string(les.id).substr(3) + "-" + std::to_string(i + 1), what = std::string(les.id) + " step " + std::to_string(i + 1);
-        settle(.5);
+        settle(.8);  // it has slid there
         lessons::Guide* g = R->guide;
         const SkRect b = g->boxRect();
         SkRect m = g->marks().r;

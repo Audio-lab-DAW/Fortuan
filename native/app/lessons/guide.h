@@ -1,6 +1,7 @@
 // Fortuan Native: what a tutorial puts on the screen: a ring around the thing the step is about, the result in green (notes to
 // place, the part of a dial, the number to reach), a hand while it shows or does the step, and the box that stands beside that
-// thing with an arrow and never covers it. A layer over the whole window that lets every press through except on its box.
+// thing and never covers it. Box and arrow are one shape with one line around it, and it slides to the next thing: the arrow
+// goes first, the box follows (Ilja's pick of 28 Dec 2026). A layer over the whole window that lets every press through except on its box.
 #pragma once
 #include <string>
 #include <vector>
@@ -20,6 +21,8 @@ class Guide : public ui::View {
   const Place& marks() const { return fPlace; }
   SkRect boxRect() const { return fBox->winRect(); }
   char side() const { return fSide; }  // where the box stands to the thing: b(elow) a(bove) r(ight) l(eft), 0 = free
+  bool slides() const { return fSlides; }
+  SkPoint tip() const { return fAt.tip; }  // where the arrow points now
   enum Do { None, Skip, Show, DoIt, Close, Stop, Keep, Take, Next, List };
   void act(Do a) { fDo = a; wakeAt(window()->now()); }  // on the next frame, never inside a button's own click
   void jumpTo(int step) { fJump = step; wakeAt(window()->now()); }
@@ -43,6 +46,19 @@ class Guide : public ui::View {
   SkRect reach() const;         // what the marks cover
   SkRect chipRect() const;
   SkRect handRect() const;
+  // what slides: the box, the point of its arrow (inside the box = no arrow) and the ring
+  struct Look {
+    SkRect box = SkRect::MakeEmpty(), ring = SkRect::MakeEmpty();
+    SkPoint tip{0, 0};
+    bool operator==(const Look& o) const { return box == o.box && ring == o.ring && tip == o.tip; }
+  };
+  SkPoint grip() const;         // the spot of the thing to press
+  SkPoint tipAt(const SkRect& box) const;
+  void aim(bool jump);          // to where stand() put it
+  bool glide(double now);       // the next picture of a slide; false = it stands
+  void show(const Look& l);
+  float slid() const;           // 0 to 1
+  SkRect shape() const;         // what box and arrow cover
   Runner& R;
   ui::Box* fBox;
   ui::View *fSteps, *fRow;
@@ -54,6 +70,12 @@ class Guide : public ui::View {
   SkRect fStands = SkRect::MakeEmpty(), fHandWas = SkRect::MakeEmpty();
   SkSize fSized{0, 0};
   char fSide = 0;
+  Look fAt, fFrom, fTo;
+  SkRect fDrew = SkRect::MakeEmpty();
+  SkSize fWas{0, 0};            // the window it stood in
+  bool fSeen = false, fSlides = false;
+  int fStep = -1;               // the step it stands at
+  double fGo = -1, fNow = 0, fSecs = 0;
   double fFresh = 0;            // something moved then: it looks at every frame for a moment
   Do fDo = None;
   int fJump = -1;
