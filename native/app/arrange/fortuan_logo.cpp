@@ -94,4 +94,6 @@ void drawFortuanLogo(SkCanvas* c, const SkRect& box, const LogoLook& k) {
   c->restore();
 }
 
+SkPath logoWave(float run, float phase, float other) { return wave(1, run, phase, other); }
+
 }  // namespace fn::ui

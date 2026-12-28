@@ -180,7 +180,7 @@ int main(int argc, char** argv) {
   auto id = [&](int n) { const auto o = S->partOrder(); return S->sections[(size_t)o[(size_t)n]].id; };
 
   // ---- off: nothing of it is there
-  check(A->liveButton() && A->liveButton()->parent() == A->findControl("transport.latency")->view->parent(), "the Live button stands beside Low latency");
+  check(A->liveButton() && A->liveButton()->winRect().right() > A->findControl("transport.performance")->view->winRect().right() && A->findControl("transport.latency")->view->hidden(), "the Live button stands at the far right; Low latency has no button of its own");
   check(A->liveRow()->hidden() && A->liveRowH() == 0 && A->holdCol()->frame().width() == ui::ArrangeScreen::kHeadGap, "Live is off: no row, no Hold buttons");
   const float top0 = A->timeline()->winRect().top(), left0 = A->timeline()->winRect().left();
   a.png("off.png");
@@ -288,6 +288,7 @@ int main(int argc, char** argv) {
 
   // ---- Low latency goes with it
   const int was = A->latency;
+  P.set("live.lowLatency", frame::Json(false));
   A->setLatency(0);
   check(!A->latencyActive(), "Low latency is off");
   P.set("live.lowLatency", frame::Json(true));
@@ -295,7 +296,7 @@ int main(int argc, char** argv) {
   check(A->latencyActive(), "with the setting it is on while Live is");
   a.run("live.on");
   check(!L.on() && !A->latencyActive(), "and off with it");
-  P.set("live.lowLatency", frame::Json(false));
+  check(P.isDefault("live.lowLatency"), "that is how it comes (Ilja, 28 Dec 2026)");
   A->setLatency(was);
 
   // ---- the arrow on a part's name

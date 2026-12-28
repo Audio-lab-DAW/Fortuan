@@ -53,10 +53,11 @@ namespace {
 // the row over the panel: only its button (and the Clip | Track switch) lie over the arrangement, the rest lets it through
 class OverBar : public View {
  public:
+  const View* bare = nullptr;  // draws its own ground
   void paint(SkCanvas* c, const Ctx& x) override {
     for (auto& k : children()) {
       const Label* l = k->asLabel();
-      if (k->hidden() || k->frame().width() < 1 || (l && l->text().empty())) continue;
+      if (k.get() == bare || k->hidden() || k->frame().width() < 1 || (l && l->text().empty())) continue;
       SkPaint p;
       p.setAntiAlias(true);
       p.setColor(pageC(0xff17181d));
@@ -352,12 +353,16 @@ DevicesDock::DevicesDock() {
     if (inst) quickInstrument(window()->pointerPos(), {}); else quickAdd(window()->pointerPos());
   };
 
-  // task WLP: the web dock: no button bar, only the "Devices" button at the top left: a click folds the panel, a right-click has the browsers, drawers and tracks
-  View* bar = add<OverBar>();
+  // no button bar, only a small arrow at the top left (Ilja's pick, 28 Dec 2026), as wide as the Browser's books under it in the
+  // transport bar: a click folds the panel, a right-click has the browsers, drawers and tracks
+  auto* bar = add<OverBar>();
   fBar = bar;
   bar->row().alignItems(1).justify(0).gap(8).padding(2, 0).height(26);
-  // over the first card, the track's strip (Ilja, 23 Dec 2026)
-  fTrackBtn = bar->add<ui::PillButton>("Devices", [this] { setFolded(!fFolded); }, true);  // the window pill's look
+  auto* arrow = bar->add<ui::PillButton>("Devices", [this] { setFolded(!fFolded); }, true);
+  arrow->onlyArrow(40, 14);
+  arrow->alignSelf(2);  // on the devices' edge
+  YGNodeStyleSetMargin(arrow->node(), YGEdgeLeft, 8);  // the padding of the transport bar (BottomBar::kPad)
+  bar->bare = fTrackBtn = arrow;
   fTrackBtn->onRightClick = [this] { devicesMenu(); };
   fTrackBtn->tip = "Fold the devices away, or bring them back. Right-click: the Browser, Chord sets and which track shows here";
   fClipBtns = bar->add<View>();  // Clip | Track: only while an audio clip is selected
@@ -602,7 +607,7 @@ void DevicesDock::setFolded(bool on) {
   syncDifference();
   syncEar();
   fMain->setHidden(on);
-  static_cast<ui::PillButton*>(fTrackBtn)->setOpen(!on);  // its arrow: down = open, right = folded away
+  static_cast<ui::PillButton*>(fTrackBtn)->setOpen(!on);  // its arrow: down = open, up = folded away
   relayout();
   if (window()) window()->invalidateAll();  // the arrangement takes the room, or gives it back
 }

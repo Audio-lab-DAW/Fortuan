@@ -333,8 +333,8 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 
 Ilja asked for a better place for the Browser button and picked BR2 and BR7 (drawings: `/mnt/project-files/browser-place/`).
 
-- The button (bar control `top.samples`, `ArrangeScreen::buildTopBar`) stands left of the song tabs, a picture without its name, blue
-  while the Browser is open. It never moves with the tabs. A clip dropped on it goes to the Stash.
+- The button (bar control `top.samples`, `ArrangeScreen::buildBottom`) stands at the left end of the transport bar (28 Dec 2026), books without a
+  button face, in line under the small arrow over the devices; blue while the Browser is open. A clip dropped on it goes to the Stash.
 - The Browser has three places (Ilja, 26 Dec: "only be in the docked mode on the left or the right, or as a window"): a panel left of
   the song, the same panel right of it, or a window of its own. The panel goes down to the transport bar. The tracks, the devices
   and the Mixer move over by its width; nothing is covered. It stands on its own: the devices may be hidden, and nothing of the song
@@ -378,7 +378,7 @@ Ilja asked for a better place for the Browser button and picked BR2 and BR7 (dra
 
 ## Browser drawer (`browser.h`)
 - A search also looks at the other kind: "synapse" in Instruments says that it is an effect, with a button that shows it there (`otherKind`).
-- The Browser button at the top left (`ArrangeScreen::onSamples`, bar control id `top.samples`) opens it at the tab it was left at
+- The Browser button at the left end of the transport bar (`ArrangeScreen::onSamples`, bar control id `top.samples`) opens it at the tab it was left at
   (pref `browser.tab`). Plain tabs: Instruments | Effects | Presets | Samples. After a line, as round pills in their own colours,
   the user's own tabs: Favourites and all eight colour tags, renamed in their place by a double-click (Ilja, 23 Dec 2026). Where
   the tags don't fit beside the other tabs with their names, they get a row of their own (`placeTags`). All = everything together.
@@ -522,8 +522,8 @@ better name than parked." The name Stash and everything below is our choice.
 - Tab `Stash` (number 10), given with `setStashView` like the Files page. The data is the song's own:
   `Song::shelf` (key `shelf`; an entry: `id`, `c` = the clip, `tk` = its track, `at` = the beat it stood at, `rep` = its repeats).
   Clips parked by older versions have no `at`: they show, and "Put back where it was" is grey for them.
-- In: drag clips out of the song onto the page, onto the tab (the Browser shows the Stash at once) or onto the Browser button in
-  the top row (held there it opens the Browser on the Stash; let go there works too). Several picked clips go together. While they
+- In: drag clips out of the song onto the page, onto the tab (the Browser shows the Stash at once) or onto the Browser button on
+  the transport bar (held there it opens the Browser on the Stash; let go there works too). Several picked clips go together. While they
   are over the Stash they wait at home (`ArrTimeline::carryOut`, `ArrangeScreen::onCarryOut`). Also "Stash" in a clip's menu, the
   command `clip.stash`; both work with the Browser shut. A clip with its repeats is one entry. Locked clips stay.
 - Out: drag a clip onto a track of its kind, double-click or Enter (at the playhead), "Put back where it was". It leaves the Stash.

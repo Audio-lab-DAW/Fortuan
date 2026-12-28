@@ -7,6 +7,7 @@
 #pragma once
 #include "include/core/SkCanvas.h"
 #include "include/core/SkColor.h"
+#include "include/core/SkPath.h"
 #include "include/core/SkRect.h"
 
 namespace fn::ui {
@@ -40,5 +41,9 @@ LogoLook logoLook(SkColor surface, bool dots = false);
 
 // draws the logo as large as fits into `box`, around the box's centre
 void drawFortuanLogo(SkCanvas* c, const SkRect& box, const LogoLook& look);
+
+// the wave alone, in the logo's own units (the pill: 131 to 773 across, 317 to 707 down). `run`, `phase` and `other` as above;
+// the Settings button turns its wave into the kept one without opening the pill
+SkPath logoWave(float run, float phase, float other);
 
 }  // namespace fn::ui

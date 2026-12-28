@@ -273,7 +273,7 @@ Built 24 December from the drawing on the review page. Other themes keep their s
 - **Song tabs** (`SongTab`, arrange/frame_bars.cpp): as high as the row and square. The song that shows is a piece of
   the song ground (`bg`) between two thin lines, its name in the text colour and semibold. The others stand on the bar
   in the label grey. No blue line.
-- **`WebButton::ground`** says what a bar's button stands on. `Ghost` (top row): nothing until the pointer is over it.
+- **`WebButton::ground`** says what a bar's button stands on (the Browser, Keys and other `signLit` buttons have no solid block: only their sign takes the accent). `Ghost` (top row): nothing until the pointer is over it.
   `Well` (Arrange / Clips / Live, the loudness): a sunk row, the chosen one a solid block. `Own` (everything else): the
   control grey of its group, one line of the panel between two buttons. On is a solid colour in all three:
   `litColor(theme, litTop)`, with `inkOn` for the writing, so an old blue is the accent and the loop stays violet.
@@ -293,8 +293,8 @@ Built 24 December from the drawing on the review page. Other themes keep their s
   "Loop start" and "Loop end" where the loop begins or ends outside every part.
 - **Read-outs** (`drawLcd`): the `display` grey and nothing else. Numbers in the text colour, words in the muted grey,
   T+ in `warn`. The ticks, the tempo's ruler and its gliding stay.
-- **Metronome**: no face; a solid accent block while it is on. **Assistant**: the same bubble and movement, one grey, the
-  axolotl in pink.
+- **Metronome**: no face; a solid accent block while it is on. **Assistant**: one bubble, tail at the right, one grey, the
+  axolotl in the writing colour.
 - **Map**: `mapGround` and `mapLine` (arrange/draw_util.h), its switches with the app's own tick (`drawTick`).
 
 ## Tick boxes, values, numbers and labels (step 3, every theme)
@@ -352,7 +352,7 @@ Ilja's picks from 32 designs, 25 Dec 2026. One file draws them all, `native/app/
 |---|---|---|
 | Browser (Files, Samples, Splice) | Cassette, in the row of the sound that is heard | turns until the sound is over (`HeardSound`, `song::Engine::soundingPreview`) |
 | The open song's tab | Cartouche | turns while the song plays; its tape is wound as far as the song is. Always there, so no tab moves at Play |
-| Capture | Reel and roller, beside the small picture of the notes | turns only while Capture takes something in: a key is held, or sound over -54 dBFS comes into what it keeps (the mix or the input) |
+| Capture | A tape that runs behind a cassette reel: notes in their track's colour, the sound behind them | runs only while something on it is seen |
 | Export window | Cartouche, 32 high (`SignView`) | its tape winds from left to right with the progress |
 | Split into stems | Prism | one colour after the other comes out with the progress; the dish while the model is downloaded |
 | Track header, freezing | Ice crystal, in the picture box as the microphone below | grows with the progress until the track is frozen (`ArrangeScreen::making`) |
@@ -376,13 +376,13 @@ draws them and holds their short moves (`MovingButton`), `arrange/live_moves.cpp
 
 | Button | Picture | It moves |
 |---|---|---|
-| Settings | the logo (settings_mark.cpp) | the wave runs while the pointer is on it, and softly for 2.4 s about twice a minute |
+| Settings (top left, before the song tabs) | the logo's pill, its gold end line beside it (settings_mark.cpp) | under the pointer the line bends and the wave runs; while Settings is open the line is a gold rim round the pill; the wave also runs softly for 2.4 s about twice a minute |
 | Assistant | the axolotl | blinks, looks around, its gills wave: 2.8 s, three or four times a minute |
-| Keyboard window | hollow keys | a key fills while its note is held, from any keyboard or pad |
+| Keys | three white keys, the gaps of two black ones | a key lights while its note is held, from any keyboard or pad |
 | Mixer | the level of every track as one shape, the master's two bars beside it (arrangement.md, "Mixer") | with the levels. Pressed, it is down at once. The Mixer's channels rise from the bar within 0.09 s (Ilja's picks, 27 Dec 2026). The older look "Three sliders" (`drawSliders`; `look.mixerButton`): they stand where the Mixer's faders stand (`ArrangeScreen::mixerFadersSync`), each a third of the tracks (`faderTrack`), held still in a Blind test, with a short move when the Mixer opens (0.26 s) |
 | Low latency | solid bolt | two faint streaks every three seconds, only while the mode acts |
 | Metronome | case with a solid foot, arm with a weight | with the beat while it is on and the song plays; once over and back under the pointer |
-| Record automation | the line of the automation that plays, the last second and a half | with that automation (`curvePick`: the one that moves most, the selected track's first); while a control is written the dot is a red pen |
+| Record automation | a line with its points | does not move; solid red while on, same shape |
 | Clock | T+ while the song stands, a moon round its planet while it plays (once in four bars) | the T becomes the planet and the + the moon, 0.7 s |
 | Messages | bell | rings once for an error; rings again every few seconds only for `ui::kMustSee` (a song that could not be saved or loaded) until the list is opened |
 | Time Machine | clock with an arrow back | its hands run back once when the song changes, under the pointer, and when another version is picked in its window |
@@ -393,7 +393,7 @@ draws them and holds their short moves (`MovingButton`), `arrange/live_moves.cpp
 - At rest there is no frame. What moves by itself waits on the platform (`Host::callLater`, `AppCore::nowAndThen`), never on
   the frame clock (`wakeAt` keeps it awake), and not behind another app.
 - While Low latency mode acts, everything that only decorates stands still (`MovingButton::calm`). With Fewer animations all
-  of it does; keys, pen, moon and the open book still show.
+  of it does; keys, moon and the open book still show.
 - `notify(text, ui::kMustSee)` is for the very few errors that cost work if nobody sees them. An error is kind 3.
 
 ### The picture on a button
@@ -402,7 +402,7 @@ Ilja, 25 Dec 2026: "options to change the different icons with different animati
 13 pictures each (`native/app/arrange/bar_pics.{h,cpp}`): Settings, the assistant, the Mixer, Capture, the metronome, Record
 automation, the keyboard, Low latency and the clock. Right-click > Change the picture, or the blue corner a button has while
 everything can be moved. The first of a list is the one in the table above; the button draws it itself, with everything it knows
-(the notes, the real automation). Another one is the setting `ui.picture.<control id>` and is kept in a saved bar.
+(the notes, the keys held). Another one is the setting `ui.picture.<control id>` and is kept in a saved bar.
 
 - A chosen picture moves for the same reasons as the button's own (`ArrangeScreen::pictureMoves`), 30 times a second at most;
   the metronome and the clock take their time from the song's beat. One small view holds the clock for all of them.

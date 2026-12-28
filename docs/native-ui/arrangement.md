@@ -92,7 +92,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
 - Top bar: ↶ ↷ (labels in the tips), ✂, Archive (n): bring back / delete for good / bring all back.
 - Add automation (`arrange/lane_list.cpp`): the + on a track's first lane, or the menu; suggested controls first, search, Shift adds more.
 - The buttons' right-click menus (`arrange/auto_menus.cpp`): `lanesMenuItems` (a track's pencil and lanes buttons), `autoMenuItems` (Record
-  automation, top bar). Write / Touch / Latch is `autoMode`; the button turns recording on and off. Clip write puts volume and pan
+  automation, transport bar; the arrow beside it opens the same). Write / Touch / Latch is `autoMode`; the button turns recording on and off. Clip write puts volume and pan
   moves into the playing clip's envelopes. `Track::read` off: the track's lanes and envelopes are kept, not played.
 - Lanes open and close with a slide of 0.18 s (`ArrHeaders::rowsLaid`, `track_drag.cpp`, the same glide as folding a group): the
   layout is new at once, only `rowShift` and `masterShift` are drawn behind it; closed lanes stay in `lanesLeaving` until they are
@@ -185,7 +185,7 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
   - It follows the clip that is clicked on its track (`clipPicked`); the clip that is left gets its old line back and its changes
     are kept aside (8 clips) for the Back button.
   - Nothing runs while it is idle. Test: `fortuan_native_autoed_test --out DIR`.
-- Touch / Latch (top bar "Auto: Read / Touch / Latch"): `ArrangeScreen::touchParam(track, "vol"|"pan", v, phase)` is
+- Touch / Latch (the arrow beside Record automation on the transport bar): `ArrangeScreen::touchParam(track, "vol"|"pan", v, phase)` is
   the knob hook (the header's pan arc is one; the Mixer can call it). While writing, the line lives in the typed copy
   only (drawing + the engine's list) and goes into the history once, at the end, with a 250 ms glide back to the old
   line (Touch) or at Stop (Latch). Read: moving an automated knob turns its lane off.
@@ -318,9 +318,9 @@ code, behind that switch.
 
 Ilja asked for the old web app's look back around the arrangement. `arrange/frame_bars.{h,cpp}` builds it:
 
-- **Top tab bar** (27 pt): the song tab (✕ = New project), ＋ (new / open), Samples (the dock's Samples drawer), My toolbar,
+- **Top tab bar** (27 pt): the Settings cartouche, the song tab (✕ = New project), ＋ (new / open), My toolbar,
   the status line, then Grid (snap), Overlap (only Overlap works natively; the other drag modes are listed, greyed),
-  the left/right tool picks, Auto (Read / Touch / Latch), Archive, Follow, undo/redo, Time Machine, help, notices.
+  the left/right tool picks, Archive, Follow, undo/redo, Time Machine, help, notices.
 - **The top as in Logic Pro** (Ilja, 23 Dec 2026): the tab bar, the corner and the ruler are one flat grey bar, lighter than the tracks;
   the groups of buttons are flat, without outlines (`WebGroup` with `top`). The time that moved along the top bar with the playhead is
   gone (Ilja: it is on the ruler already), so the hint line has the whole width.
@@ -354,12 +354,12 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
     each track is loud (first track on the left, `sqrt(peak)`, 0 dB = 20 points) and the master's left and right level beside it (Ilja's pick, 27 Dec 2026).
     With more tracks than columns (2 points each) a column shows the loudest of its tracks. Colours (`mixer.buttonColours`, Settings > Mixer and the
     button's menu): red when hot (standard: over -0.05 dB, `kHot`, it fades in two seconds), with yellow from -6 dB, with green under that, or one scale of heat.
-    While the Mixer is closed the track under the pointer lights up, `MixerTag` over the button says its name and volume; drag (44 points = the whole
+    While the Mixer is closed the track under the pointer lights up, `MixerTag` over the button says its name and volume; drag (44 points = the whole The word "Mixer" stands written at its top left, always, and there is no sign (Ilja, 28 Dec 2026).
     fader) or scroll moves its fader through `holdKnob` / `turnKnob`, a click opens the Mixer. In a Blind test the tracks show nothing.
     Five older looks in `look.mixerButton`; a picture chosen for the button stands beside the master's level. Scroll at the right end or on an older look = master volume.
-  - **Loudness** (`LoudButton`) is a small grey number (short-term LUFS) with a dot: level with the mark = on target, above = louder, below = quieter. The rest is in its window.
-  - **Capture** (`CaptureButton`): the caught notes of the selected track, a quiet line when there are none. Before them a reel and its roller, which turn only while a key is held or sound comes into what Capture keeps (design-language.md, "Moving signs").
-  - **CPU** is plain text (421Thalamus' load, `Engine::engineLoad`, at most once a second; the drawing load is in the CPU box). The small arrow beside it, or a right-click, opens the heaviest tracks and every setting that matters for the load (mixer.md, "Performance impact").
+  - **Loudness** (`LoudButton`) is a box joined to the Mixer: short-term LUFS, "LUFS" small under it, and a light (green on target or under, amber louder, grey while silent). The rest is in its window.
+  - **Capture** (`CaptureButton`): a tape that runs behind a cassette reel. Notes come in at the right in their track's colour, the sound behind them; it runs only while something on it is seen.
+  - **CPU** is text over a thin meter line (421Thalamus' load, `Engine::engineLoad`, at most once a second; the drawing load is in the CPU box). A right-click opens the heaviest tracks and every setting that matters for the load (mixer.md, "Performance impact").
   - Test: `fortuan_native_bar_test --out DIR --song FILE` (pictures at 2x).
 - **Floating panels** (Ilja, 22 Dec 2026): the devices panel and the transport bar float over the foot of the tracks, which go on
   behind them down to the Map. `arrange/float_glass.h` (`FloatHolder`) is the column that holds them. The tracks' views are laid out
@@ -388,10 +388,10 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
     and `view.live` (Shift + Tab).
     Put away for now, see "The live parts are put away for now".
   - Follow rests while you move the view during playing (`followRests()`): its button goes dim, a click brings the view back.
-  - Back to automation and Record automation are one pill on the transport bar (see "The transport bar in three islands").
+  - Back to automation and Record automation are one pill on the transport bar (see "The transport bar").
   - Devices: `View::card` > 0 (the radius) marks an opaque floating card: every device, the track's strip, Macros, Add effect, the
     clip devices. What holds cards paints nothing; `DevicesDock::eachCard` tells `FloatHolder` where they are, `FloatHolder::moved`
-    after a scroll. A new kind of device card must fill its whole rounded rectangle. The Devices button is first, over the track's strip.
+    after a scroll. A new kind of device card must fill its whole rounded rectangle. The small arrow tab that folds the devices is first, over the track's strip (down = a click closes, up = opens).
   - A soft dark glow and shadow lie under every device (`Panel::shade`, `drawShade` in `float_glass.cpp`): one small picture,
     blurred once and stretched to each card, painted only when the place around a card is painted anyway.
   - One long scroll stays with the view it began in while the pointer rests (`Window::scroll`), so a gap between devices does not
@@ -908,23 +908,21 @@ Ilja, 23 Dec 2026: evenly spaced notes have to look evenly spaced at every zoom,
 - The Master row's columns count from the song's start, each with all the cells under it.
 - Test: `fortuan_native_even_test --out DIR` (16th notes from 0.8 to 30 pixels apart; `--shots 1` pictures, `--time 1` a song with 160,000 notes).
 
-## The transport bar (Ilja's picks, 23 and 24 Dec 2026)
-Ilja picked these from a page of 60 looks (codes in brackets) and changed some after trying them. Code:
+## The transport bar (Ilja's picks, 23 to 28 Dec 2026)
+Ilja picked the first parts from a page of 60 looks (codes in brackets); the bar was set in one system on 28 December. Code:
 `arrange/bar_parts.{h,cpp}` (the parts), `arrange/bar_place.cpp` (where the parts that lie over the bar stand, and when
 they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBottom()` in `arrange/frame_bars.cpp`. Test:
 `fortuan_native_bar_test` (pictures at twice the size).
 - **One bar of smoked glass, no outline** (BG2; Ilja, 24 Dec 2026: one full bar is the standard again). `BottomBar` is one
   Yoga row with a left, a centre and a right part; two gap views divide it, and the centre stands in the middle of the
-  window (`wantRoom()`). As they come: left the Settings pill and the assistant; alone between left and centre, Capture;
-  centre the loop's ends, the
-  transport with the automation pill beside Record, tempo, BAR and T+, the Mixer and the loudness right beside it (they
-  belong together); right the keyboard first, then Low latency mode, CPU. The glass is one pane (`FloatHolder::Panel::rim = 0`: no white hairline, the
+  window (`wantRoom()`). As they come, from the left: Browser, Mixer with its loudness | Keys with its arrow, Capture; centre:
+  the transport | Automation with its arrow | metronome, tempo, clock | loop start, loop end; right: the assistant, Low latency
+  (hidden until brought in), CPU; Live at the far right. `|` = a thin line, drawn between two groups (`BottomBar::groups`,
+  `lines()`). Parts are 28 high, corner 2. No words under the signs unless Settings > Look > Words on transport bar
+  (`look.barWords`). The Settings cartouche is not here: it stands at the top left, before the song tabs.
+  The glass is one pane (`FloatHolder::Panel::rim = 0`: no white hairline, the
   pane only gets darker at its very edge and has the soft shadow).
-- **Capture floats** (Ilja, 24 Dec 2026): `BottomBar::floater` is the first part after the left gap and stands in the
-  middle of the free room between what is seen of the assistant at rest and the loop start, 14 points or more from each
-  (`wantRoom()` gives the gap's width and the margin on its other side). The centre is measured without it. Put anywhere
-  else it is a part like the others. Its name in the saved order is `+transport.capture.free`, so an order saved before
-  that day does not hold it on the left. With three islands it has a pane of its own (the last of `isles()`).
+- **Capture is a part like the others** (28 Dec 2026): it no longer floats in the free room.
 - **The Spectrum is not on the bar as built** (Ilja, 24 Dec 2026: "too much out in the open"): `BarControl::off`. It has
   its place in the Map's corner (below). Customise the buttons can put it on the bar; then `ui.hide.<id>` is "0". Every
   reader of that setting asks `controlHidden()`.
@@ -945,12 +943,12 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
   standard; `BottomBar::islands`, `ArrangeScreen::barIslands`). Then `isles()` gives three rectangles, each one pane of
   glass, and between them the arrangement shows and takes the pointer. An island with nothing on it is not drawn. In the
   code the three parts are "islands" in both looks.
-- **Every part can stand on another part of the bar.** The two gaps are in the bar's order (`ui.order.transport`, keys `|1`
+- **Every part can stand on another part of the bar.** The two gaps are in the bar's order (`ui.order.bar`, keys `|1`
   and `|2` in `arrange/controls.cpp`), so a part that changes places with a gap changes sides. Settings › Look ›
   Customise the buttons lists the bar as left, centre and right with Left / Centre / Right and ← →; a part's right-click
   menu has "Put it" (`ArrangeScreen::setIsland`, `islandOf`).
 - **Icons with very small names** (Ilja, 24 Dec 2026; `WebButton::stacked`: a 14 point icon over its name at 7.5 points).
-  Spectrum, Low latency mode (a bolt) and the three parts of the automation pill are drawn so.
+  Spectrum and Low latency mode (a bolt) are drawn so; the bar's other signs have no name unless `look.barWords` is on.
 - **The loop button** (`LoopButton`; Ilja's picks 4 and 15 out of 24, 25 Dec 2026): one flat, wide loop that runs into its
   own arrow. While the loop is on its face has the colour of the ruler's loop. While the song plays inside the loop the
   face darkens from the left as far as the pass has come, and the arrow runs round the sign, one turn a bar (a whole
@@ -961,12 +959,14 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
   loop's ends use Inter, not the typewriter face. Its digits are not all as wide as each other, so each digit stands
   centred in a cell as wide as the widest (`fn::utf8::digitCell`, `digitsWidth`, `drawDigits` in `core/safe_text.h`):
   a number that counts does not shake. The ticks, the names under the numbers and "T+" stay.
-- **Play and Stop are one button** (TR6), 38 wide beside 32: a triangle while stopped, a square on a green face while the
+- **Play and Stop are one button** (TR6), as wide as its neighbours (34): a triangle while stopped, a square on a green face while the
   song plays (`PlayStop`, a morph of a fifth of a second). There is no Stop button; `transport.stop` and the keys stay.
-- **The assistant** is a speech bubble with the axolotl (AX3), 40 wide at rest. Under the pointer it grows to 68 and says
-  "Ask"; its island grows with it, its room in the row is fixed, so nothing else moves (`AskButton`). That works only
-  for the last part of an island: with a part behind it (`BottomBar::stretchIsLast`) the bubble keeps its 40 points and
-  the word takes the axolotl's place.
+- **The assistant** is a speech bubble with the axolotl (AX3), its tail at the right (`AskButton`). It keeps its size and
+  says nothing under the pointer; "Ask" stands under it only with words on.
+- **Keys** (`KeysPart`): the button turns playing from the computer's keys on and off, the arrow beside it opens the keyboard
+  window. Nothing slides out.
+- **Live** (`LiveButton`, far right): a red block while on. Low latency comes on with it (`live.lowLatency`, on as it comes)
+  and a small bolt shows on it while low latency acts. Right-click: Only Low Latency, Show Low Latency Button, and Live's own rows.
 - **Tempo** (BP5): the metronome is the left end of the tempo box (`MetroButton`; its arm swings with the beat while it is
   on and the song plays, moved by the playhead's own 30 steps a second, and once under the pointer). The number is big at rest; under the pointer it
   gets smaller and − + and the ruler come (`TempoLcd::opened()`). Its three small decimals: controls.md, "Tempo".
@@ -993,12 +993,10 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
 - **The click in the engine**: four levels ("at":"beat:level"): 2 accent (`hi`), 1 beat (`lo`), 3 soft (`s3`), 4 between
   the beats (`s4`); `s3` and `s4` are sent only when used, so a plain metronome sends what it always sent (alengine 1.78,
   `native/engine/mix/pw_click.h`, `np_cin.h`). The level alone goes as `{"cmd":"click","gain":g}`.
-- **BAR and T+** (PT4): each number has its name under it (bar, beat, 16th, tick; h, min, sec, ms), the tick strips scroll
-  while the song plays as before. Short of room they stack: BAR over T+ (PT2, `ArrClock::setStacked`).
-- **Automation** is one pill of up to three parts (AU2, `AutoPill`), each an icon over a very small name. A part is there
-  only while it is needed: Back (the arrow back to the line) while a lane is off because its knob was moved by hand;
-  "Auto" always (a lane with a red ring at its end; a red dot and "Writing" while it records); how it writes beside it
-  while it records (a pen for Write, a fingertip for Touch, a padlock for Latch).
+- **The clock** (PT2): BAR over T+ always, one box, with a scrolling tick strip at its foot.
+- **Automation** is one pill (`AutoPill`): Back (the arrow back to the line) only while a lane is off because its knob was
+  moved by hand; Record automation, which keeps its shape and is solid red while on; and an arrow that opens Write, Touch,
+  Latch and the glide back time.
 - **The Mixer's channels rise from the bar** and drop back behind it (`ArrangeScreen::toggleMixer`, `arrange/channels_rise`, a
   `Genie` that moves its picture in strips: 0.09 s; Ilja, 27 Dec 2026). The channel nearest to the button comes first, the last one
   starts at half of the time; each brakes hard and lands about 1 % past its place. Closing is the other way round. The cuts are the
@@ -1007,10 +1005,11 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
   Map while it peeks), so it moves nothing. It comes when the pointer rests 0.16 s on the grip at the bar's edge
   (`ShelfGrip`: a place of 112 x 10 points to rest on with a faint line of 64 in it, clear only under the pointer), goes
   0.3 s after the pointer left it, and a click on the grip keeps it. The grip is there only while the row holds something.
-  As standard it is empty: Low latency mode stands on the bar (Ilja, 24 Dec 2026). Settings › Look ›
-  Bar's hover row (`look.barMoreTab`, `ArrangeScreen::shelfTab`, `fChips`) sends the
-  three switches there (the two that are off the bar only once they are put on it). A narrow window folds in this order: Mixer small, BAR over T+, then the three switches, the CPU text,
-  loudness, the keyboard, the loop's ends and last Capture move into the row (`BottomBar::folds`; a part goes back to its
+  As standard it is empty: Low latency mode and Spectrum are not on the bar (Ilja, 28 Dec 2026). Settings › Look ›
+  Bar's hover row (`look.barMoreTab`, `ArrangeScreen::shelfTab`, `fChips`) sends
+  two switches (Spectrum, Low latency) there (only once they are put on the bar). A narrow window folds in this order: the small spectrum, the
+  two switches, the MIDI lights, Mixer small, the loop's ends, the CPU, loudness, the keyboard and last Capture move into the row
+  (`BottomBar::folds`; a part goes back to its
   place in the built order).
 - **The Map's tab** (MP1, then Ilja's pick MT1 of 24 Dec 2026, `MapHandle`): a tab of 36 x 14 in the bar's colour that
   grows out of the bar's edge towards the Map (it takes a press 6 points around itself), with an arrow that nods twice
@@ -1043,7 +1042,8 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
   pointer is over the Map, blue while the spectrum is open; the whole corner takes the click. A right-click opens the
   Map's menu. While the Map is hidden: the menu of the Map's tab, and the command.
 - **Low latency mode** (LL1): the old Latency switch. Off by default, a blue dot on the Settings pill while it acts (a
-  ring: on Auto and waiting), in the pill's right-click menu with Off / Auto / On, and as a button on the bar. It only
+  ring: on Auto and waiting), in the pill's right-click menu with Off / Auto / On, and as a button on the bar once brought in
+  (Live's right-click: Show Low Latency Button). It only
   draws the arrangement simply; it bypasses no plug-in. A right-click on the bar's button (`latencyMenu()`, 25 Dec 2026) also has the
   buffer size and "Reduced latency when monitoring", the same rows as in Settings › Audio; both leave the menu open.
 - Cost: no part owns a timer. Each moves on the window's frame clock while it changes and then asks for no frame. The

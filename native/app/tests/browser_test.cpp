@@ -14,6 +14,7 @@
 #include <thread>
 #include <tuple>
 
+#include "arrange/live_icons.h"
 #include "arrange/arrange.h"
 #include "core/app_core.h"
 #include "core/ui/menu_icons.h"
@@ -455,11 +456,9 @@ void whole(const std::string& out) {
   std::string favName, blueName;
   {
     App a(out, file);
-    // ---- the button at the top left
-    ui::View* top = nullptr;
-    std::function<void(ui::View*)> go = [&](ui::View* v) { if (v->hidden() || top) return; if (v->describe() == "Browser") { top = v; return; } for (auto& k : v->children()) go(k.get()); };
-    go(a.app->arrangement());
-    check(top != nullptr, "the Browser button is at the top left");
+    // ---- the button at the left end of the transport bar
+    ui::View* top = a.app->arrangement()->browserButton();
+    check(top && !top->hidden() && top->describe() == "Browser" && top->winRect().left() < 100, "the Browser button is at the left end of the transport bar");
     if (top) a.click({top->winRect().centerX(), top->winRect().centerY()});
     check(a.dock()->browserOpen(), "a click opens the Browser");
     check(a.B()->hasSamples() && a.in(a.B(), "Samples"), "Samples is a tab in it");
@@ -722,7 +721,11 @@ void side(const std::string& out) {
   BrowserDrawer* B = a.B();
   const ui::View* btn = A->findControl("top.samples")->view;
   const float at = btn->winRect().left();
-  check(at < 100, "the Browser button stands at the left end of the top row: " + std::to_string((int)at));
+  check(at < 100 && A->transportRow()->winRect().contains(btn->winRect().centerX(), btn->winRect().centerY()), "the Browser button stands at the left end of the transport bar: " + std::to_string((int)at));
+  {  // in line with the small arrow over the devices (Ilja, 28 Dec 2026)
+    const ui::View* arrow = D->foldButton();
+    check(arrow && std::fabs(arrow->winRect().left() - btn->winRect().left()) < 1.5f && std::fabs(arrow->winRect().width() - btn->winRect().width()) < 1.5f, "in line with the arrow over the devices: " + std::to_string(arrow->winRect().left()) + " and " + std::to_string(btn->winRect().left()));
+  }
   auto head = [&] { return A->headers()->winRect(); };
   const SkRect head0 = head(), dev0 = D->winRect(), bar0 = A->transportRow()->winRect();
   a.png("40-side-closed.png");
@@ -882,7 +885,7 @@ void right(const std::string& out) {
   check(std::fabs(A->headers()->winRect().left() - head0.left()) < 1 && std::fabs(A->timeline()->winRect().right() - time0.right() + p.width()) < 2, "the tracks end where it begins, their headers did not move");
   check(D->winRect().right() <= p.left() + 1 && D->winRect().left() <= dev0.left() + 1, "so do the devices");
   check(std::fabs(A->transportRow()->winRect().width() - bar0.width()) < 1, "the transport bar keeps the whole width");
-  check(A->findControl("top.samples")->view->winRect().left() < 100, "its button stays at the top left");
+  check(A->findControl("top.samples")->view->winRect().left() < 100, "its button stays at the left");
   check(pref() == "right 312", "the side is kept: " + pref());
   a.png("71-right.png");
   // ---- the grip is on its left edge

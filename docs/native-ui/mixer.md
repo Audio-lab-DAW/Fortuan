@@ -3,7 +3,7 @@
 Task NUI stage 8 (21 Dec 2026). Code `native/app/mixer/` (`mixer.h/.cpp`, `fx_table.inc`), check `fortuan_native_mixer_test`.
 
 ## What is there
-- `MixerPanel`: floats over the arrangement (under the top bar and overview), full width. Open/close: top bar **Mixer**
+- `MixerPanel`: floats over the arrangement (under the top bar and overview), full width. Open/close: transport bar **Mixer**
   button or **X**. Header: Level meters, Settings, close. Its **bottom border** drags the height; every pointer move lays
   the strips out again (no rebuild), so it follows smoothly. Strips scroll sideways (wheel/trackpad); the **Master** sits
   outside the scrolling row, pinned on the right.
@@ -757,7 +757,7 @@ that room was counted without the buttons between the gear and the X (A, B, the 
 ## Performance impact (24 Dec 2026)
 
 Ilja asked for Ableton's performance impact in the Mixer, but better: more to see, and still simple. Off at first
-(`mixer.impact`). Three ways in: the arrow beside CPU in the transport bar (or a right-click on it), Settings > Mixer and
+(`mixer.impact`). Three ways in: a right-click on CPU in the transport bar, Settings > Mixer and
 the ⚙ menu's small channel, and Mix > Performance Impact in the menu bar.
 
 What a channel shows at its foot (`MixerStrip::paintImpact`, mixer/impact.cpp):

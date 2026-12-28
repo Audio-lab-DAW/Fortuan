@@ -237,25 +237,27 @@ void drawLoudHistory(SkCanvas* c, const Ctx& x, const LoudModel& m, const SkRect
 
 LoudButton::LoudButton(LoudModel& m, std::function<void()> f) : WebButton("", nullptr, std::move(f)), fM(m), fAlive(m.alive) {
   m.button = this;
+  outset = 1;  // it fills its group to the edge
   onFn = [this] { return fM.window != nullptr; };
   tip = "Master loudness over the last 3 seconds (LUFS). Dot above the mark: louder than the target. Below: quieter. Click: details and history. Right-click: the target";
 }
 LoudButton::~LoudButton() { if (!fAlive.expired() && fM.button == this) fM.button = nullptr; }
 
-// a small grey number and a dot beside it: level with the mark = on target, over it = louder, under it = quieter
+// A box that belongs to the Mixer beside it (Ilja's pick, 28 Dec 2026): the number, LUFS very small under it, and a light: green
+// on target or under it, amber louder, grey while nothing sounds
 void LoudButton::paint(SkCanvas* c, const Ctx& x) {
-  WebButton::paint(c, x);
-  const SkRect b = bounds();
-  const float cy = b.centerY(), cx = b.left() + 7, T = fM.target().lufs;
-  const bool sounds = fM.S > kNone, hot = hovered();
-  c->drawRect(SkRect::MakeXYWH(cx - 3, cy - 0.5f, 6, 1), fillP(pageC(SkColorSetARGB(sounds ? 90 : 50, 255, 255, 255))));
-  if (sounds) {
-    const float off = fM.S - T;
-    SkPaint p = fillP(std::fabs(off) <= 1 ? withAlpha(kGreen, 0.8f) : off > 0 ? withAlpha(kAmber, 0.85f) : pageC(0xff8a8f9c));
-    p.setAntiAlias(true);
-    c->drawCircle(cx, cy - std::clamp(off, -9.f, 9.f) * 0.9f, 2, p);
-  }
-  utf8::draw(c, loudNumber(fM.S), b.left() + 15, cy + 4, x.text.inter(500, 11), fillP(pageC(hot ? 0xffdcdee6 : 0xff8a8f9c)));
+  const SkRect b = bounds().makeOutset(1, 1);
+  const bool flat = x.th.flat, sounds = fM.S > kNone, hot = hovered(), on = onFn && onFn();
+  if (!flat) drawLcd(c, b);
+  else if (on || hot) c->drawRRect(SkRRect::MakeRectXY(b, ctlCorner(4), ctlCorner(4)), fillP(on ? mix(x.th.accent, shaded(x.th.well), 0.24f) : mix(shaded(x.th.well), SK_ColorWHITE, 0.94f)));
+  SkPaint p = fillP(!sounds ? (flat ? x.th.dis : pageC(0xff5d6270)) : fM.S > fM.target().lufs + 1 ? kAmber : kGreen);
+  p.setAntiAlias(true);
+  c->drawCircle(b.left() + 6.5f, b.top() + 12, 2.2f, p);
+  const SkFont num = x.text.inter(600, 11.5f), unit = x.text.inter(600, 5.5f);
+  const std::string t = loudNumber(fM.S);
+  const SkColor ink = flat ? x.th.ink : SK_ColorWHITE;
+  utf8::draw(c, t, b.right() - 5 - utf8::width(num, t), b.top() + 16, num, fillP(sounds || hot ? ink : withAlpha(ink, 0.6f)));
+  utf8::draw(c, "LUFS", b.right() - 5 - utf8::width(unit, "LUFS"), b.top() + 23.3f, unit, fillP(flat ? x.th.lab : pageC(0xff8a8f9c)));
 }
 
 // ============================================================================================ the window

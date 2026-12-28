@@ -142,7 +142,6 @@ class LeafButton;
 class MagnetButton;
 class KeysButton;
 class KeysPart;
-class CurveButton;
 class BoltButton;
 class AskButton;
 class AutoEditor;
@@ -155,10 +154,12 @@ struct BarLook;
 struct BarControl {
   std::string id, name, tip, text;
   View* view = nullptr;
+  bool plain = false;   // its button is no WebButton (a meter that can be pressed)
   Button* button = nullptr;
   View* group = nullptr;  // the button group it sits in
   View* home = nullptr;   // the group it was built in (another one, or none, while it stands by itself: bar_plan.cpp)
   float width = 0;      // its share of its button group
+  float wordy = 0;      // the same with words under the signs (0 = the same)
   bool keep = false;    // Fortuan always shows it
   bool rename = true;   // its text is a name (not a state such as "Read")
   bool gone = false;    // not there at all now: the button of a tool that was not added
@@ -495,7 +496,6 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void()> onLeaf;  // it was clicked: pause, or go on
   MagnetButton* magnetButton() const { return fMagnet; }
   KeysButton* pianoButton() const { return fKeysLit; }
-  CurveButton* curveButton() const { return fCurve; }
   BoltButton* boltButton() const { return fBolt; }
   AskButton* askButton() const { return fAsk; }
   std::function<std::vector<int>()> heldNotes;             // the notes that are held now, from any keyboard (midiwin)
@@ -511,9 +511,11 @@ class ArrangeScreen : public View, public ClipsHost {
   void mixerFader(int track, float pos);                  // a fader moves (track < 0 = the master): the Mixer button shows it
   void captureChanged();                                  // a note came in, or was captured
   CaptureButton* captureButton() const { return fCapture; }
+  SkColor shownColour(const std::string& track) const;  // a track's colour as this look shows it, light if there is none
   void partsMenu(LocatorLcd* l, SkPoint at);
   void shrinkBar(bool on);                                // Settings > Layout > Shrink the transport bar
   void shelfTab(bool on);                                 // Settings > Layout > Bar's hover row
+  void barWords(bool on);                                 // Settings > Look > Words on transport bar
   void barIslands(bool on);                               // Settings > Layout > Bar as three islands
   void midiSeen(int note);                                // a note came in from a keyboard or controller
   void midiLight(bool out);                               // any MIDI message came in (or went out): its light in the transport bar
@@ -1401,6 +1403,7 @@ class ArrangeScreen : public View, public ClipsHost {
   float rowsTop() const;                              // from the row's top to the first track
   bool liveSpan(double& a, double& b) const;          // what goes round in Live now, song beats; false = Live is off
   bool liveSpanOf(int track, double& a, double& b) const;  // the same for this track, which may be held in another part
+  void addLiveLatency(std::vector<MenuItem>& items);  // Low latency alone, and its button
   std::vector<MenuItem> liveItems();                  // when a part takes over, and what the screen does
   void liveMenu(SkPoint at);
   // ---- the macros, the XY pad and the Fill of Live's parts (part_hands.cpp, song/part_macros.h). m: 0..7 a macro, 8 and 9 the
@@ -1614,17 +1617,13 @@ class ArrangeScreen : public View, public ClipsHost {
   Slider* fWebVolume = nullptr;
   MagnetButton* fMagnet = nullptr;
   KeysButton* fKeysLit = nullptr;
-  CurveButton* fCurve = nullptr;
   BoltButton* fBolt = nullptr;
   AskButton* fAsk = nullptr;
   const void* fSeqOf = nullptr;  // the song and the state of its history the Time Machine's hands were last turned for
   uint64_t fSeqSeen = 0;
-  std::string fCurvePid;         // the automation the Record automation button draws
-  double fCurveLook = -1, fAxolotlDue = 0, fMarkDue = 0, fBoltDue = 0, fBellDue = 0;
+  double fAxolotlDue = 0, fMarkDue = 0, fBoltDue = 0, fBellDue = 0;
   uint32_t fChance = 0x2f6fe6;
   void historySeen();
-  void curveStep(double beat, double now);
-  std::string curvePick(double beat) const;
   song::Launcher fLaunch;
   song::LivePlay fPartPlay;
   LiveRow* fLiveRow = nullptr;
