@@ -54,7 +54,7 @@ concurrency:
 jobs:
   linux:
     runs-on: ubuntu-24.04
-    timeout-minutes: 130
+    timeout-minutes: 180   # a slow machine took 130 and was stopped in the last test (28 Dec 2026)
     defaults:
       run:
         shell: bash   # = -eo pipefail: a check that fails or crashes in "test | tee" fails the job
