@@ -2,7 +2,7 @@
 
 The Limiter makes a song or a track louder and keeps every peak under a ceiling. Use it last on the Master. It also works on a track. For many tracks, or for a light safety net, use the [Simple Limiter](simple-limiter.md).
 
-The card has two modes, chosen with the switch in its lower right corner. **Master** is this Limiter. **Clip** cuts the peaks at the ceiling, hard or soft. See [Clipper](clipper.md).
+To cut the peaks hard or soft, use the [Clipper](clipper.md). The Limiter of older songs is now called [Classic Limiter](classic-limiter.md).
 
 ## Make a song louder, step by step
 

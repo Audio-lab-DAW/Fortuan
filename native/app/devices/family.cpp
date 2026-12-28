@@ -15,12 +15,6 @@ const std::vector<DeviceFamily>& families() {
           {"side", "Song pump", "Ducks on every beat of the song, no other track needed"},
           {"duck", "Another track", "Ducks when another track plays: pick it with Sidechain"},
           {"ftvs", "Drawn curve", "Ducks along a curve you draw"}}},
-      {"Limiter", false, {
-          {"mlim", "Master", "Loud and clean: four stages and four characters"},
-          {"clip", "Clip", "Cuts peaks at the ceiling, hard or soft"}}},
-      {"Simple Limiter", false, {
-          {"slim", "Clean", "Light and clean, for tracks"},
-          {"limit", "Classic", "The Limiter of older songs, with five styles"}}},
       {"Shaper", false, {
           {"shaper", "One curve", "One drawn curve moves the volume, a filter or the pan"},
           {"ftms", "Four curves", "Filter, pan, width and crush, each with a curve of its own"}}},
