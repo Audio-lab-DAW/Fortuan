@@ -16,11 +16,16 @@
 namespace fn::ui {
 
 class ArrangeScreen;
+class Label;
 class PicPill;
 class WinTab;
 
 // the loud starts (hits) of a recording, in seconds + shift. sens 0.5 = the plain thresholds; more takes quieter and softer starts
 void loudStarts(const song::Peaks& P, double sens, double shift, std::vector<double>& out);
+
+// the Clip BPM commands of an audio clip (the warp bar's and the clip menu's): type it, halve, double. The song tempo stays
+std::vector<MenuItem> clipBpmItems(ArrangeScreen* s, const std::string& id);
+std::string clipBpmText(ArrangeScreen* s, const std::string& id);  // "120", "" = the clip is not warped
 
 class WarpBar : public View {
  public:
@@ -57,7 +62,7 @@ class WarpBar : public View {
   WinTab* fPill = nullptr;
   std::string fId;
   int fTrack = -1;
-  Button *fMode = nullptr, *fQ = nullptr, *fA = nullptr, *fB = nullptr, *fSnap = nullptr;
+  Button *fBpm = nullptr, *fMode = nullptr, *fQ = nullptr, *fA = nullptr, *fB = nullptr, *fSnap = nullptr;
   PicPill *fHits = nullptr, *fClear = nullptr, *fLink = nullptr;
   View* fShutSep = nullptr;
   Slider *fAmount = nullptr, *fSens = nullptr;
@@ -80,6 +85,7 @@ class WarpBar : public View {
   void syncSnap();
   float barWidth() const;
   std::vector<PicPill*> fPills;
+  Label *fAmountName = nullptr, *fSensName = nullptr;  // short in a narrow window
 };
 
 }  // namespace fn::ui

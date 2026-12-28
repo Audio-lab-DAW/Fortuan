@@ -13,6 +13,7 @@
 #include "arrange/arrange.h"
 #include "arrange/notes_mark.h"
 #include "arrange/rename_many.h"
+#include "arrange/warp_bar.h"
 #include "clipfx/panel.h"
 #include "clipfx/tools.h"
 #include "cmds/track_menu.h"
@@ -676,6 +677,9 @@ Menu warpMenu(AppCore* ap, const std::string& id) {
   Menu m;
   m.add("Warp in arrangement", [ap, id] { openWarp(*ap, id); }, "Open the warp view inside the clip: drag the hits, quantize, find hits", "W");
   m.add("Reset warp markers", [ap, id] { warpReset(*ap, id); }, "Only first and last marker stay").disabled = !on;
+  MenuItem& bpm = m.sub("Clip BPM", Menu{ui::clipBpmItems(A, id)});
+  bpm.value = ui::clipBpmText(A, id);
+  bpm.tip = "The recording's own tempo. The song tempo stays";
   m.head("Warp mode");
   std::vector<MenuItem> modes{chip("Auto", au, [ap, id] { warpAuto(*ap, id); })};
   for (auto [k, l] : {std::pair{"beats", "Beats"}, {"cx", "Complex"}, {"pitch", "Re-Pitch"}, {"ton", "Tones"}, {"tex", "Texture"}, {"", "Smooth"}})
