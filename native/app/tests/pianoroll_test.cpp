@@ -1328,6 +1328,47 @@ int main(int argc, char** argv) {
     check(R->settingsJson().find("\"opens\":\"window\"") != std::string::npos, "Window is remembered");
     R->applySettings(R->settingsJson());
     check(!R->inClip, "the remembered Window host comes back");
+    // Settings > "Notes open" (notes.place), and the two halves of the switch: the lit one is where the notes are
+    {
+      // in the window the switch is on the window's tab, in the clip on the clip's bar
+      std::function<ui::Button*(ui::View*, const std::string&)> tabHalf = [&](ui::View* v, const std::string& n) -> ui::Button* {
+        if (v->hidden() || v == R->bar()) return nullptr;
+        if (v->describe() == n) return static_cast<ui::Button*>(v);
+        for (auto& k : v->children()) if (ui::Button* f = tabHalf(k.get(), n)) return f;
+        return nullptr;
+      };
+      auto halves = [&](bool inClipNow, const std::string& when) {
+        bool there, c = false, w = false;
+        if (inClipNow) {
+          auto *a = R->bar()->keyNamed("In clip"), *b = R->bar()->keyNamed("Window");
+          if ((there = a && b)) { c = a->on(); w = b->on(); }
+        } else {
+          ui::Button *a = tabHalf(R, "In clip"), *b = tabHalf(R, "Window");
+          if ((there = a && b)) { c = a->on(); w = b->on(); }
+        }
+        check(there && c == inClipNow && w != inClipNow, when + ": both halves are there, " + (inClipNow ? "In clip" : "Window") + " lit");
+      };
+      auto openedFrom = [&](const char* place, bool before) {
+        app.frame().prefs.set("notes.place", frame::Json(std::string(place)));
+        R->setHost(before);
+        R->close();
+        settle(0.3);
+        const SkRect r = A->timeline()->clipRect(pad, 0), w = A->timeline()->winRect();
+        const float x = w.left() + r.left() + 20, y = w.top() + r.centerY();
+        click(x, y);
+        click(x, y, 0, 0, 2);
+        settle(0.5);
+        check(R->isOpen() && R->clipId == cid, std::string("notes.place ") + place + ": the clip opens");
+        return R->inClip;
+      };
+      check(openedFrom("clip", false), "notes.place = clip: opens in the clip, though the window was used last");
+      halves(true, "in the clip");
+      check(!openedFrom("window", true), "notes.place = window: opens in a window, though the clip was used last");
+      halves(false, "in a window");
+      check(openedFrom("last", true), "notes.place = last: in the clip again when that was last");
+      check(!openedFrom("last", false), "notes.place = last: in a window when that was last");
+      app.frame().prefs.reset("notes.place");
+    }
     R->link = false; R->velLane = true; R->refreshBar();  // the window host's own defaults for the checks below (In clip turned Link on)
     R->canvas()->fit();
   }

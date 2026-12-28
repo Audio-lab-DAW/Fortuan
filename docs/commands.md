@@ -270,6 +270,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Tutorial: Sidechain kick and bass |  | `lm.sidechain` |
 | Tutorial: A build with a filter sweep |  | `lm.filterBuild` |
 | Tutorial: Mixing a drop |  | `lm.mixDrop` |
+| Set up again… |  | `help.setup` |
 | Send feedback… |  | `help.feedback` |
 | Report a problem… |  | `help.report` |
 | Report an assistant answer… |  | `assistant.report` |
@@ -907,4 +908,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-823 commands.
+824 commands.

@@ -56,6 +56,7 @@ Stage briefs: `/mnt/project-files/cpp-ui/stage-briefs.md` in the project (COMMON
 - [own-system-outputs.md](own-system-outputs.md): the Outputs window and DIM on Fortuan OS. Read before touching the way sound takes out of the computer.
 - [design-language.md](design-language.md): how the app looks (flat, uniform): the rules, Ilja's picks of 24 Dec 2026, which dial
   and slider stands where, and the theme Fortuan flat. Read it before changing how any part looks.
+- [setup.md](setup.md): the setup of a new app and "Set up again": the questions, when it opens, how to add one (28 Dec 2026).
 - [tempo-lineup.md](tempo-lineup.md): the tempo follows a recording, a second voice lined up with the lead (24 Dec 2026).
 - [names-notes-screens.md](names-notes-screens.md): rename several, notes on tracks and clips, the screens on Alt+1 to 9, "do that again".
 - [tutorials.md](tutorials.md): the ? menu, pointing at things and the 14 tutorials. Read before adding a tutorial.

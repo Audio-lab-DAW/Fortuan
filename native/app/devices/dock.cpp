@@ -2395,8 +2395,10 @@ void DevicesDock::setBrowserAt(BrowserAt at) {
     if (onSide) onSide();
     fBrowser->focus();
   }
+  fSaving = true;  // the side is written first, while the window's setting is still the old one
   sideSaved();
   floatSaved();
+  fSaving = false;
 }
 
 void DevicesDock::sideSaved() { if (saveBrowserPlace) saveBrowserPlace(!fRight && (int)fSideW == (int)kSideW ? std::string() : (fRight ? "right " : "left ") + std::to_string((int)fSideW)); }
@@ -2475,6 +2477,7 @@ void DevicesDock::setBrowserFloat(const std::string& s) {
 }
 // the settings changed elsewhere (a reset, the setup): only what differs, so that saving them does not come back
 void DevicesDock::browserFrom(const std::string& place, const std::string& floating) {
+  if (fSaving) return;
   const bool right = fRight, was = fFloat;
   const float w = fSideW;
   if (place.empty()) { fRight = false; fSideW = kSideW; }

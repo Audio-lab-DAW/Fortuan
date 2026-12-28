@@ -91,7 +91,7 @@ int SettingsBackups::restore(const SettingsBackup& b) {
     if (ownData(fP, id) || (b.fromFile && soundCard(id))) return;
     const std::string was = fP.get(id).dump();
     const Json* d = fP.defaultOf(id);
-    if (v && (!d || d->type == v->type)) fP.set(id, *v); else fP.reset(id);
+    if (v && (!d || d->isNull() || d->type == v->type)) fP.set(id, *v); else fP.reset(id);  // a default of nothing takes any form (arrange.hdr.layout)
     n += fP.get(id).dump() != was;
   };
   for (auto& id : fP.changedIds()) if (!b.values.find(id)) put(id, nullptr);

@@ -470,6 +470,7 @@ class DevicesDock : public ui::View {
   // the browser in a window of its own: the same view, moved over; closed, it is back in the dock (hidden)
   BrowserWindow* fBrowserWin = nullptr;
   bool fFloat = false;             // where it opens
+  bool fSaving = false;            // it is writing its own two settings: browserFrom must not read them back half done
   SkSize fFloatSize{0, 0};         // 0 = made to fit
   void showBrowser(bool on);
   void floatBrowser(bool on);

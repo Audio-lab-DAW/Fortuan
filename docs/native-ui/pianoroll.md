@@ -57,6 +57,10 @@ trackValue / notesValue` (one undo step; keys the typed copy does not know trave
 - In clip (PIC design A): "In clip" / "Window" in the bar. The same PianoRoll becomes an absolute overlay on the clip
   (keys just left of it, at least 560 wide, 300 high, bar wraps), time locked to the arrangement (`place()` on every
   view change and after `fit()`), velocity lane off. The host is remembered.
+- The switch (28 Dec 2026): "In clip | Window" is one switch of two halves with pictures; the lit half is where the notes are.
+  In a window it stands on the window's tab (`TabTool::half`), in the clip at the end of the bar.
+- Where notes open: setting `notes.place` (Settings > Look, "Notes open"). `last` = as the last time (the usual), `clip`, `window`.
+  `PianoRoll::opensIn` takes it, for a note editor that was closed. A launched clip has no place in the timeline: always a window.
 - Step sequencer clips (`c.steps`, the page's FT-F9 shape): track menu "Add step sequencer clip at the playhead", clip
   menu "Make step sequencer clip" / "Make a normal clip". The open step clip shows `StepGrid` (16/32/64, 1/8-1/32,
   click set/clear, drag = level, right-click accent / slide / chance / ratchet); pattern + notes are one undo step.

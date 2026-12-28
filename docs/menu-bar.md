@@ -542,6 +542,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Look Around `help.tour`
 - Point at Things (F1) `help.tutorial`
 - Tips… `help.tips`
+- Set Up Again… `help.setup`
 - Learn Push… `push.learn`
 - Assistant `help.assistant`
 

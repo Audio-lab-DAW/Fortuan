@@ -924,7 +924,7 @@ void right(const std::string& out) {
   a.press("Browser menu");
   a.pick("Left");
   a.settle();
-  check(B->winRect().left() < 2 && std::fabs(A->timeline()->winRect().right() - time0.right()) < 1 && pref() == "left 312", "and back at the left");
+  check(B->winRect().left() < 2 && std::fabs(A->timeline()->winRect().right() - time0.right()) < 1 && pref().empty(), "and back at the left");
   // ---- its own window, and docked again by hand
   a.press("Browser menu");
   a.pick("Own window");

@@ -239,6 +239,11 @@ jobs:
           set -o pipefail
           build/fortuan_native_picker_test --out nui-out/picker | tee picker.txt
           { echo "### Linux tool picker"; echo; echo '```'; grep -v '^ok' picker.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Setup of a new app, its questions, Set up again
+        run: |
+          set -o pipefail
+          build/fortuan_native_setup_test --out nui-out/setup | tee setup.txt
+          { echo "### Linux setup"; echo; echo '```'; grep -v '^ok' setup.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Macro devices, how they talk, their settings page
         run: |
           set -o pipefail
@@ -646,6 +651,7 @@ jobs:
           build/Release/fortuan_native_mixed_test.exe --out nui-out/mixed || bad="$bad mixed"
           build/Release/fortuan_native_mouse_test.exe --out nui-out/mouse || bad="$bad mouse"
           build/Release/fortuan_native_picker_test.exe --out nui-out/picker || bad="$bad picker"
+          build/Release/fortuan_native_setup_test.exe --out nui-out/setup || bad="$bad setup"
           build/Release/fortuan_native_decks_test.exe --out nui-out/decks || bad="$bad decks"
           build/Release/fortuan_native_clip_menu_test.exe --out nui-out/clip-menu --engine || bad="$bad clip_menu"
           build/Release/fortuan_native_groove_test.exe --out nui-out/groove --engine || bad="$bad groove"

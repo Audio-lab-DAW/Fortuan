@@ -1,0 +1,47 @@
+# Setup of a new app
+
+Ilja's picks, 28 Dec 2026: a short card beside the part of the app each question is about. Code: `native/app/setup/`. Test:
+`fortuan_native_setup_test --out DIR` (with pictures). Command: `help.setup`, "Set up again…" (Help menu and Settings).
+
+## When it opens
+
+- On the first start of a new settings folder only (`AppFrame::newcomer`). Whoever has the app already is not asked.
+- The stored setting `setup.done`: empty = never begun, `open` = begun, `done` = finished, skipped or closed. A setup left in
+  the middle (the app was quit) comes back at the next start, unless a song is brought back.
+- A start with a song to open (or one brought back) does not open it.
+
+## The first start
+
+- The app lies over a small example song (`setup/example.cpp`), counted as a new song nobody touched.
+- It starts nearly empty, and each question "builds up" a part: the middle of the app and the track headers come first, then
+  the bar over the tracks, then the foot.
+- A line goes from the card to the part it is about. A dashed line goes from the pointed question to the button that
+  changes it later, which shows through the cover.
+- Done, Skip and the X put an empty song in its place. "Look around" then starts the tour.
+
+## The questions
+
+Six, in three groups: You (from which program, look), Song (tracks, tools, notes), Sound (speakers and microphone).
+"More" opens the other settings of a question's chapters. Every option is a setting the app has anyway (`Option::writes`),
+so an answer and a change in Settings are the same thing. Picking takes effect at once. Under the pointer an option's drawing
+slides in over the current one.
+
+## Set up again
+
+The same card, without the example song and the covers. Its first page has each group with what differs from a new app, as
+pictures: "Keep mine" or "Default" per group. Before anything goes back, a settings backup is made ("before Set up again"); if
+it cannot be saved, nothing is reset. Then the six questions.
+
+## Adding a question
+
+1. A row in `setup/items.cpp` (`make()`): id, name, options (value, label, the settings each one writes), the default, where
+   it is changed later, the button for that (`spot`), and `when` if it only counts after another answer. Put the id in a step
+   (`steps()`) or a chapter of "More" (`chapters()`). A setting that writes more than plain values needs its own case in
+   `valueOf`, `choose` and `putBack`.
+2. A drawing per option in `setup/pics.inc`, keyed `"item=value"`. Themes, sound cards and "Notes open" draw themselves.
+
+A drawing is made of shapes in a box of 32 x 22 points, one a line:
+`kind|line width|strength|colour|dashes|x y scale|path`.
+Kinds: `l` line, `q` quiet line, `a` accent line, `s` solid, `f` faint solid, `A` accent solid, `t` text (the path field is
+`x y size words`, x = the middle). An empty field takes the usual. The colour is hex or `bg`. The path is an SVG path.
+`setup/pics.cpp` reads them.

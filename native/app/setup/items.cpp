@@ -65,7 +65,7 @@ std::vector<Item> make() {
   add("picker", "Tools", {O("bar", "Tool Bar"), O("half", "Half circle"), O("logic", "Logic Style")}, "half", "Settings > Shortcuts");
   add("trigger", "Opens with", {O("middle", "Middle button"), O("side", "Side button"), O("key", "Hold Q")}, "middle", "Settings > Shortcuts", "", "picker=half");
   add("labels", "Half circle shows", {O("mix", "Smart mix"), O("icons", "Icons"), O("text", "Words"), O("both", "Both")}, "mix", "Settings > Shortcuts", "", "picker=half");
-  add("noteplace", "Notes open", of("notes.place", {{"clip", "In the clip"}, {"window", "In a window"}, {"last", "As last time"}}), "last", "The button on the note editor");
+  add("noteplace", "Notes open", of("notes.place", {{"clip", "In clip"}, {"window", "In a window"}, {"last", "As last time"}}), "last", "Button on note editor");
   add("output", "Speakers", {}, "", "Settings > Audio", "", "", 3);
   add("input", "Microphone", {}, "", "Settings > Audio", "", "", 3);
   add("browser", "Browser", {O("left", "Left"), O("right", "Right"), O("float", "Own window")}, "left", "Buttons in its title");
@@ -78,7 +78,7 @@ std::vector<Item> make() {
   add("trackcol", "Track colour", of("look.trackColour", {{"deep", "Deeper"}, {"full", "Full"}}), "deep", "Settings > Look");
   add("clipfill", "Clip colour", of("look.clipFill", {{"head", "Strong header"}, {"full", "Full colour"}}), "head", "Settings > Look");
   add("grid", "Grid lines", numbers("look.gridBright", {{10, "Faint"}, {30, "Normal"}, {70, "Bright"}}), "30", "Settings > Look");
-  add("snap", "Snap", of("arrange.snap", {{"auto", "Smart"}, {"bar", "Bar"}, {"off", "Off"}}), "auto", "Grid button over the tracks", "top.snap");
+  add("snap", "Snap", of("arrange.snap", {{"auto", "Smart"}, {"bar", "Bar"}, {"off", "Off"}}), "auto", "Grid button over tracks", "top.snap");
   add("scroll", "Zoom", of("arrange.zoomStyle", {{"picture", "Like a picture"}, {"wide", "Wider only"}}), "picture", "Settings > Arrange");
   add("around", "Zoom around", of("arrange.zoomAround", {{"mouse", "Mouse"}, {"playhead", "Playhead"}}), "mouse", "Settings > Arrange");
   add("righttool", "Right button", {O("menu", "Menu", {{"arrange.toolRight", S("")}}), O("pencil", "Pencil", {{"arrange.toolRight", S("pencil")}}),
@@ -173,7 +173,7 @@ const std::vector<Step>& steps() {
       {"tracks", "Tracks", "What do you want on a track?", "song", {"hdr", "density", "layout"}, {"layout", "tracks", "clips"}},
       {"tools", "Tools", "How do you pick a tool?", "song", {"picker", "trigger"}, {"mouse"}},
       {"notes", "Notes", "Where do notes open?", "song", {"noteplace"}, {"notes", "play"}},
-      {"sound", "Sound", "Where does the sound go?", "sound", {"output", "input"}, {"rec", "sound", "files"}}};
+      {"sound", "Sound", "Where should sound go?", "sound", {"output", "input"}, {"rec", "sound", "files"}}};
   return v;
 }
 const std::vector<Group>& groups() {
