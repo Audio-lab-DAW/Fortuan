@@ -95,6 +95,7 @@ void DevicePanel::echoHeld(bool down) {
   if (down) {
     if (fHost->echoHold) fHost->echoHold(fS.id, true);
     if (fHost->echoThrow && (feed == fS.s.end() || feed->second.empty() || feed->second == "all")) fHost->echoThrow(fS.id, "none");  // from here on only what is thrown
+    if (fHost->echoLook) fHost->echoLook(fS.id, -1);
     fEchoSpans.clear();
     fEchoHeld = true;
     return;

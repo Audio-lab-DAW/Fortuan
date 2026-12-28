@@ -655,6 +655,8 @@ if(NOT EMSCRIPTEN)
   # merged devices: the mode switch in the whole app
   add_executable(fortuan_native_family_test tests/family_test.cpp)
   target_link_libraries(fortuan_native_family_test PRIVATE fn_core)
+  add_executable(fortuan_native_echo_test tests/echo_test.cpp)  # the Echo: which notes echo, its picture, throws, lamps
+  target_link_libraries(fortuan_native_echo_test PRIVATE fn_core)
   # the marquee: drawing it, its handles, the lasso, driven with pointer events
   add_executable(fortuan_native_marquee_test tests/marquee_test.cpp)
   target_link_libraries(fortuan_native_marquee_test PRIVATE fn_core)
@@ -835,6 +837,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME plug_pics COMMAND fortuan_native_plug_pics_test --out ${CMAKE_BINARY_DIR}/plug-pics-out)
   add_test(NAME plug_presets COMMAND fortuan_native_plug_presets_test --out ${CMAKE_BINARY_DIR}/plug-presets-out)
   add_test(NAME mixer COMMAND fortuan_native_mixer_test --out ${CMAKE_BINARY_DIR}/mixer-out)
+  add_test(NAME echo COMMAND fortuan_native_echo_test --out ${CMAKE_BINARY_DIR}/echo-out)
   add_test(NAME light COMMAND fortuan_native_light_test --out ${CMAKE_BINARY_DIR}/light-out)
   add_test(NAME spectral COMMAND fortuan_native_spectral_test --out ${CMAKE_BINARY_DIR}/spectral-out)
   add_test(NAME pianoroll COMMAND fortuan_native_pianoroll_test --out ${CMAKE_BINARY_DIR}/pianoroll-out)

@@ -45,8 +45,8 @@ const Line kLines[] = {
      "Suppress: c:mode / depth! + max* | Detail: sel= sharp= | Range: lo [] hi | Times: att ^ rel | ~Output: mix*"},
     // ---- echoes
     {"ech", false,
-     "Main > Start with: c:@use | Echo: beat! + rep* lev* / c:@groove | Which notes: c:feed c:@throw | Character: c:@pads / str= | Room: room* | $: c:@lamps"
-     " || More > Tone: lowc [] highc / dark= | Sides: c:side / width= | Groove: swing= lean= | Chords: c:minds"},
+     "Main > Start with: c:@use | &Which notes: c:feed c:@throw | Echo: beat! + rep* lev* / c:@groove | Character: c:@pads / str= | Room: room* | $: c:@lamps"
+     " || More > Tone: lowc [] highc / dark= | Sides: c:side / width= | Groove: swing= lean= | &Chords: c:minds"},
     {"delay", false,
      "Echo: feedback! + time* diff / c:sync | Groove: swing= lean= | Tone: lowcut [] highcut | What comes back: c:part / blo [] bhi / blv | ~Output: mix* / duck / c:ping"},
     {"tdelay", false,
@@ -530,6 +530,7 @@ std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<
               if (!never) { if (bad) bad->push_back(d.type + ": '" + id + "' stands twice"); continue; }  // twice on screen
             }
             if (w != kToolsCell && !ear && !echoCell(w)) (cell.choice ? sec.choices : sec.params).push_back(w);
+            if (w == "@pads") seen.emplace("c:mach", sec.when);  // the six characters and the list of the others are that choice
             row.push_back(cell);
           }
           if (!row.empty()) col.push_back(row);

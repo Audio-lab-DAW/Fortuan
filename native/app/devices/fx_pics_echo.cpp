@@ -51,7 +51,7 @@ struct Rows {
   }
   bool lit(const EchoSong::Chip& c) const { return feed == "all" || (feed == "ends" ? c.last : c.own); }
   float x(double b) const { return (float)((b - e.from) / EchoSong::kLen) * w; }
-  double at(int k) const { return k * beat + (k % 2 ? swing * beat / 3 : 0) + lean * .25; }  // the k-th echo, beats after its note (dev_echotape.h, a row that leans)
+  double at(int k) const { return k * beat + (k % 2 ? 0 : swing * beat / 3) + lean * .25; }  // the k-th echo, beats after its note (dev_echotape.h, a row that leans)
   int row(SkPoint p) const { const int i = (int)std::floor((p.y() - top) / h); return p.y() >= top && i < n ? i : -1; }
   int chip(SkPoint p) const {
     if (p.y() > kChipB + 2) return -1;
@@ -61,7 +61,8 @@ struct Rows {
   }
 };
 
-SkColor rowColor(SkColor col, int k) { return ui::mix(0xff16323c, col, 1 - std::min(.72f, .1f * (float)k)); }
+constexpr SkColor kDeep = 0xff16323c, kInk = 0xff101216, kAsk = 0xffffcf5a;  // colour: a picture's own screen is dark in every theme
+SkColor rowColor(SkColor col, int k) { return ui::mix(kDeep, col, 1 - std::min(.72f, .1f * (float)k)); }
 
 void waveIn(SkCanvas* c, const std::vector<float>& v, float x0, float step, float mid, float half, const SkPaint& p) {
   SkPathBuilder b;
@@ -94,7 +95,7 @@ void rowsPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     if (x1 < 0 || x0 > R.w) continue;
     const SkRect r = SkRect::MakeLTRB(x0 + .5f, Rows::kChipT, x1, Rows::kChipB);
     c->drawRoundRect(r, 2, 2, fill(on ? a.col : white(.13f)));
-    if (!q.sound && r.width() > 13) text(c, a, noteClass(q.pc), r.centerX(), Rows::kChipB - 3.6f, on ? 0xff06161c : white(.6f), 9, 1, true);
+    if (!q.sound && r.width() > 13) text(c, a, noteClass(q.pc), r.centerX(), Rows::kChipB - 3.6f, on ? kInk : white(.6f), 9, 1, true);
   }
   const float step = R.w / (float)nShow;
   std::vector<float> dry(e.wave.begin() + (long)std::min(bins, nBack), e.wave.begin() + (long)std::min(bins, nBack + nShow));
@@ -130,12 +131,12 @@ void rowsPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
         const std::string t = echoTime(R.beat, picTempo());
         const float tw = 5.3f * (float)t.size() + 8;
         c->drawRoundRect(SkRect::MakeXYWH(x + 3, y0 + 1, tw, 13), 2, 2, fill(white(.92f)));
-        text(c, a, t, x + 3 + tw / 2, y0 + 11, 0xff101216, 9, 1, true);
+        text(c, a, t, x + 3 + tw / 2, y0 + 11, kInk, 9, 1, true);
       }
     }
   }
   if (!first && R.feed != "all" && !a.thumb)
-    text(c, a, e.chips.empty() ? "Hold Throw while the song plays" : R.feed == "ends" ? "No phrase ends here" : "Click a note above: it echoes", R.w / 2, R.top + 40, 0xffffcf5a, 10.5f, 1);
+    text(c, a, e.chips.empty() ? "Hold Throw while the song plays" : R.feed == "ends" ? "No phrase ends here" : "Click a note above: it echoes", R.w / 2, R.top + 40, kAsk, 10.5f, 1);
 }
 
 void noHandles(const DeviceDef&, const DeviceState&, SkSize, const PicUi&, std::vector<PicHandle>&) {}
@@ -157,7 +158,7 @@ bool rowPress(const DeviceDef& d, const DeviceState& s, SkSize z, SkPoint p, Pic
   held.set = [way, beat, rep, per, lo_, hi_](DeviceState& q, SkPoint, SkPoint by) {
     if (!*way && std::max(std::fabs(by.x()), std::fabs(by.y())) > 3) *way = std::fabs(by.x()) >= std::fabs(by.y()) ? 1 : 2;
     if (*way == 1) q.v["beat"] = std::clamp(echoSnap(beat + by.x() * per), lo_, hi_);
-    if (*way == 2) q.v["rep"] = std::clamp(rep + by.y() * .45, 0.0, 95.0);
+    if (*way == 2) q.v["rep"] = std::clamp(rep - by.y() * .45, 0.0, 95.0);
   };
   return true;
 }

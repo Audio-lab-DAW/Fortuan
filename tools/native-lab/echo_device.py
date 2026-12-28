@@ -27,7 +27,7 @@ P = [
 
 MACHINES = ['Clean', 'Reel', 'Worn', 'Bucket', 'Phone', 'Oil', 'Loop', 'Grit', 'Haze', 'Ensemble', 'Drum', 'Portable', 'Radio', 'Press', 'Burnt', 'Rack']
 SEL = [
-    {'chk': False, 'k': 'feed', 'l': 'Echo', 'def': 'all', 't': 'Which notes echo', 'o': [['all', 'All'], ['ends', 'Phrase ends'], ['own', 'Picked']]},
+    {'chk': False, 'k': 'feed', 'l': 'Which notes', 'def': 'all', 't': 'Which notes echo', 'o': [['all', 'All'], ['ends', 'Ends'], ['own', 'Picked']]},
     {'chk': False, 'k': 'mach', 'l': 'Character', 'def': 'Reel', 't': 'The machine the echoes run through', 'o': [[m, m] for m in MACHINES]},
     {'chk': False, 'k': 'side', 'l': 'Sides', 'def': 'Bounce', 't': 'Where the echoes stand', 'o': [['Middle', 'Middle'], ['Bounce', 'Bounce'], ['Wide', 'Wide']]},
     {'chk': True, 'k': 'minds', 'l': 'Mind the chords', 'o': [], 'def': '1', 't': 'Echoes that do not fit the next chord step back when it comes'},

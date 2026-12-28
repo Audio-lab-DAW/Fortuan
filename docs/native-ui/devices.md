@@ -1057,3 +1057,12 @@ A cast is a recorded sound as a wavetable that keeps how it moves: single cycles
 - `src` (key, chords, track) gets `kp` and `tl` from the scene builder like Keystone (`keystoneKey`), read by `engine/core/key_line.h`.
 - Presets and controls: `tools/native-lab/water_devices.py` writes both catalog entries. After a conflict in catalog.json run it before
   `fx_preset_loudness.py --apply`.
+
+## The Echo (`ech`, 28 Dec 2026)
+- Sound: `native/engine/core/dev_echo.h` (three EchoTape units). The scene gives it `ev`, which notes echo and which of them the next
+  chord does not hold (`echoLine` in `native/model/scene.h`). A picked note has `"th": 1`; a sound clip has `"th": [[from, length], ...]`.
+- App: `song/echo_parts.*` (words in a recording, the bars for the picture, `echoThrow` = pick notes, one undo step), `devices/echo_song.h`
+  (what the picture reads), `fx_pics_echo.cpp` (the rows), `echo_cells.*` (the buttons, named `c:@use`, `c:@pads`, `c:@groove`, `c:@throw`,
+  `c:@lamps` in the design line), `echo_panel.cpp` (what they do).
+- While Throw is held, `hold` goes to the engine only; it is never in the song (`song::gEchoHeld` puts it into a scene built meanwhile).
+- Catalog entry: `tools/native-lab/echo_device.py`, run again after a conflict in catalog.json. Test: `fortuan_native_echo_test`.

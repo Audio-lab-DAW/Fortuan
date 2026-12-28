@@ -2,7 +2,7 @@
 static const FxCat kFxCats[] = {
   {"Dynamics", {"comp", "glue", "limit", "gate", "ott", "mband", "trans", "deess", "side", "reson", "loud", "duck"}},
   {"EQ & filter", {"eq", "filter", "afilt", "comb", "tide"}},
-  {"Space & time", {"ech", "delay", "tdelay", "reverb", "conv", "blur", "tstop"}},
+  {"Space & time", {"ech", "delay", "tdelay", "reverb", "conv", "blur"}},
   {"Colour & distortion", {"drive", "clip", "crush", "dbus", "sat"}},
   {"Modulation", {"chorus", "phaser", "shaper", "fshift", "ftvs", "ftms", "ftsf"}},
   {"Pitch & voice", {"pshift", "pcorr", "tuner", "vocoder"}},
@@ -12,7 +12,7 @@ static const FxCat kFxCats[] = {
   {"Stereo & utility", {"ftrot", "sdly"}},
   {"More", {"prism"}},
   // creative devices, group Time
-  {"Time & glitch", {"abac", "colib", "bsig", "pcard"}},
+  {"Time & glitch", {"abac", "colib", "bsig", "pcard", "tstop"}},
   {"Spectrum", {"tala", "chim", "dune"}},  // G3, 25 Dec 2026
   // group Ringing and feedback
   {"Ringing & feedback", {"ceiba", "obsid", "serp"}},

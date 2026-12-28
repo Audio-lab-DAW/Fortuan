@@ -172,7 +172,7 @@ bool EchoLamps::pointer(const PointerEvent& e, SkPoint p) {
   return true;
 }
 std::string EchoLamps::hintAt(SkPoint p) const {
-  static const char* const kSays[3] = {"Mud: low notes pile up in the echoes", "Crowded: the echoes cover the melody", "Mono: the echoes lose loudness on a mono speaker"};
+  static const char* const kSays[3] = {"Mud: low notes pile up in the echoes", "Crowded: echoes cover melody", "Mono: the echoes lose loudness on a mono speaker"};
   for (int k = 0; k < 3; ++k) if (cell(k).contains(p.x(), p.y())) return std::string(kSays[k]) + (fLit[k] ? ". Click to repair" : "");
   return "";
 }
