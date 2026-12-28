@@ -41,6 +41,9 @@ void ArrangeScreen::setToolRight(Tool t) {
   toolRight = t;
   if (setPref) setPref("arrange.toolRight", t == Tool::Menu ? "" : toolInfo(t).id);
   if (fToolR) { fToolR->setOn(t != Tool::Menu); fToolR->tip = std::string("Right-click tool: ") + toolInfo(t).name; }
+  // Logic Style has no button for the right one, unless it was given a tool in the settings
+  const bool gone = toolWay() == "logic" && t == Tool::Menu;
+  for (auto& k : fBarControls) if (k.id == "top.toolRight" && k.gone != gone) { k.gone = gone; applyControls(); break; }
   frameStateChanged();
 }
 
@@ -60,6 +63,38 @@ void ArrangeScreen::toolsFrom(const std::string& right, const std::string& drag)
   for (auto& i : arrangeTools()) if (right == i.id && i.tool != Tool::Pointer) t = i.tool;
   if (m != dragMode) setDragMode(m);
   if (t != toolRight) setToolRight(t);
+}
+
+std::string ArrangeScreen::toolWay() const {
+  const std::string w = pref ? pref("arrange.toolWay") : "";
+  return w == "logic" || w == "click" ? w : "bar";
+}
+
+void ArrangeScreen::setToolWay(const std::string& way) {
+  const std::string was = toolWay();
+  if (way == was || !pref || !setPref || (way != "bar" && way != "logic" && way != "click")) return;
+  const std::string at = "arrange.toolWay.";
+  setPref(at + was, std::string(toolInfo(toolRight).id) + "|" + writeMouseTools(fMore));
+  std::string kept = pref(at + way);
+  const bool first = kept.empty();
+  if (first) kept = pref(at + "bar");  // the user's own tools go along
+  const size_t cut = kept.find('|');
+  Tool right = Tool::Menu;
+  for (auto& i : arrangeTools()) if (kept.substr(0, cut) == i.id) right = i.tool;
+  std::vector<MouseTool> tools = readMouseTools(cut == std::string::npos ? "" : kept.substr(cut + 1));
+  if (first && way == "logic") {
+    right = Tool::Menu;
+    MouseTool cmd{{kPrimary, 0}, Tool::Marquee, ""};
+    for (const MouseTool& t : tools) if (t.on == cmd.on) cmd = t;
+    std::erase_if(tools, [&](const MouseTool& t) { return t.on == cmd.on; });
+    tools.insert(tools.begin(), cmd);  // the first one has the third button
+  } else if (first && way == "click") {
+    for (const MouseTool& t : {MouseTool{{kPrimary, 0}, Tool::Marquee, ""}, MouseTool{{kPrimary, 1}, Tool::Scissors, ""}, MouseTool{{kShift, 1}, Tool::Eraser, ""}})
+      if (std::none_of(tools.begin(), tools.end(), [&](const MouseTool& o) { return o.on == t.on; })) tools.push_back(t);
+  }
+  setPref("arrange.toolWay", way == "bar" ? "" : way);
+  setMoreTools(std::move(tools));
+  setToolRight(right);
 }
 
 // the two bar tools as they were at the end of the last run

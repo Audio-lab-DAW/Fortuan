@@ -7,6 +7,7 @@
 
 #include "core/app_core.h"
 #include "core/parts_live.h"
+#include "mixer/mixer.h"
 
 namespace fn::picker {
 
@@ -67,7 +68,7 @@ std::string System::clash(const Picker& p) const {
     if (m.on == p.on) return ui::triggerName(p.on) + " is " + ui::toolInfo(m.tool).name + " in Tool Bar";
   for (const Picker& o : fSets.all) {
     if (o.id == p.id) break;
-    if (o.on == p.on) return ui::triggerName(p.on) + " opens " + o.name;
+    if (o.sameTrigger(p)) return ui::triggerName(p.on) + " opens " + o.name;
   }
   return {};
 }
@@ -79,7 +80,8 @@ void System::useHere(const std::string& id) {
   const ui::MouseTrigger on = p->on;
   std::vector<ui::MouseTool> tools = fApp.arrangement()->moreTools();
   if (std::erase_if(tools, [&](const ui::MouseTool& m) { return m.on == on; })) fApp.arrangement()->setMoreTools(std::move(tools));
-  for (Picker& o : s.all) if (o.id != id && o.on == on) o.on = Picker::noTrigger();
+  const Picker mine = *p;
+  for (Picker& o : s.all) if (o.id != id && o.sameTrigger(mine)) o.on = Picker::noTrigger();
   set(std::move(s));
 }
 
@@ -106,21 +108,32 @@ Editor* System::editLast() {
   return edit(id, p);
 }
 
-int System::forPress(uint32_t mods, int button) const {
-  if (button < 0 || button >= ui::kKeyButton) return -1;
-  for (int i = 0; i < (int)fSets.all.size(); ++i) {
-    const Picker& p = fSets.all[(size_t)i];
-    if (p.on.button == button && p.on.mods == (mods & ui::kTriggerMods) && ui::goodTrigger(p.on) && !p.slots.empty()) return clash(p).empty() ? i : -1;
+Place System::placeAt(SkPoint p) const {
+  const ui::ArrangeScreen* A = fApp.arrangement();
+  for (const ui::View* v = W.viewUnder(p, *fCell); v; v = v->parent()) {
+    if (v == A->pianoRoll()) return Place::Notes;
+    if (v == A->mixer()) return Place::Mixer;
   }
+  return Place::Arrange;
+}
+
+int System::forPress(uint32_t mods, int button, Place here) const {
+  if (button < 0 || button >= ui::kKeyButton) return -1;
+  for (const Place place : {here, Place::Any})
+    for (int i = 0; i < (int)fSets.all.size(); ++i) {
+      const Picker& p = fSets.all[(size_t)i];
+      if (p.place == place && p.on.button == button && p.on.mods == (mods & ui::kTriggerMods) && ui::goodTrigger(p.on) && !p.slots.empty()) return clash(p).empty() ? i : -1;
+    }
   return -1;
 }
-int System::forKey(const KeyEvent& e) const {
-  for (int i = 0; i < (int)fSets.all.size(); ++i) {
-    const Picker& p = fSets.all[(size_t)i];
-    const Key k = keyOf(p.on);
-    if (k == Key::Unknown || (e.key != k && e.pad != k) || p.on.mods != (e.mods & ui::kTriggerMods) || p.slots.empty()) continue;
-    return clash(p).empty() ? i : -1;
-  }
+int System::forKey(const KeyEvent& e, Place here) const {
+  for (const Place place : {here, Place::Any})
+    for (int i = 0; i < (int)fSets.all.size(); ++i) {
+      const Picker& p = fSets.all[(size_t)i];
+      const Key k = keyOf(p.on);
+      if (p.place != place || k == Key::Unknown || (e.key != k && e.pad != k) || p.on.mods != (e.mods & ui::kTriggerMods) || p.slots.empty()) continue;
+      return clash(p).empty() ? i : -1;
+    }
   return -1;
 }
 
@@ -145,6 +158,9 @@ void System::begin(int i, SkPoint p) {
   drop();
   fIndex = i;
   fNow = fSets.all[(size_t)i];
+  fFeel = fSets.feel;
+  fPlace = placeAt(p);
+  fOut = false;
   fAt = fP = p;
   fT = clock();
   fDwell = -1;
@@ -169,10 +185,24 @@ bool System::draw(int i) {
   l.y = fP.y() * W.zoom();
   l.mods = fMods;
   W.pointer(l);
-  auto v = std::make_unique<Layer>(fNow, fAct, W, fAt, fCell);
+  auto v = std::make_unique<Layer>(fNow, fAct, W, fAt, fCell, fFeel);
   Layer* up = *fCell = v.get();
   W.openLayer(std::move(v), {0, 0}, false, false);
   up->wakeUp();  // it comes in by itself, the pointer need not move
+  if (fState == State::Open) stays();
+  return true;
+}
+
+bool System::rests() const {
+  return fFeel.last && fFeel.middle != Middle::Cross && !fAct.lastTool().empty() &&
+         std::any_of(fNow.slots.begin(), fNow.slots.end(), [](const Slot& s) { return s.id.rfind("tool:", 0) == 0; });
+}
+void System::stays() { if (*fCell && rests()) (*fCell)->rest("Back to " + fAct.face(fAct.lastTool()).text); }
+bool System::lastTool(SkPoint p) {
+  if (!rests()) return false;
+  const Slot s = fAct.lastTool();
+  close(-1, p);
+  fAct.run(s);
   return true;
 }
 
@@ -261,6 +291,7 @@ void System::openList(int slot, SkPoint p) {
 void System::move(SkPoint p, bool hold) {
   const SkPoint was = std::exchange(fP, p);
   Layer* l = *fCell;
+  fOut |= SkPoint::Distance(p, fAt) > style().place.dead;
   if (!l) return;
   if (fHand == Hand::Slide) {
     // out to the side: a hand on its way to another slot
@@ -283,9 +314,7 @@ void System::move(SkPoint p, bool hold) {
     // on it, on its way to it, or resting beside it: it stays. Back to the others: they are there again
     if (b->holds(p) || gap(b->r, p) < gap(b->r, was) - 0.2f || p == was) {
       l->pointRow(b->at(p));
-      const SkRect v = b->rows();
-      const float in = style().edge, side = b->r.contains(p.x(), std::clamp(p.y(), b->r.top(), b->r.bottom())) ? 1.f : 0.f;
-      l->edgeRun(side == 0 || b->most <= 0 ? 0.f : p.y() > v.bottom() - in ? style().run : p.y() < v.top() + in && p.y() > b->r.top() ? -style().run : 0.f);
+      l->edgeRun(b->pull(p) * style().run);
       return;
     }
     l->closeList();
@@ -295,6 +324,7 @@ void System::move(SkPoint p, bool hold) {
   if (l->slider() >= 0 && i != l->slider()) l->slide(-1, false);
   if (fHand == Hand::Hold) { if (i == fSlot) return; endHand(); }
   pointAt(i);
+  if (fFeel.by == By::Through && hold && fState == State::Held && i >= 0 && l->drawn() && l->board().kinds[(size_t)i] == Kind::Do && l->board().L.past(i, p)) act(i, p, fMods & kPrimary);
 }
 
 void System::timeUp() {
@@ -376,12 +406,22 @@ void System::letGo(SkPoint p) {
   const float far_ = SkPoint::Distance(p, fAt);
   auto stay = [&] {
     fState = State::Open;
-    if (!draw(fIndex)) close(-1, p);
+    if (!draw(fIndex)) close(-1, p); else stays();
   };
+  // let go in the middle. Where nothing stays open: without a move the tool before this one, after one the way out
+  auto middle = [&] {
+    if (fFeel.by != By::LetGo) stay();
+    else if (fOut || !lastTool(p)) close(-1, p);
+  };
+  if (fFeel.by == By::Click && fHand == Hand::None && !fUsed) {  // the button only brings it
+    if (l && l->list()) fState = State::Open; else stay();
+    return;
+  }
   const bool tap = clock() < fT + style().twitch && far_ <= style().place.flick;  // a hand that jerks while it taps picks nothing
-  if (tap && fHand == Hand::None) { stay(); return; }
+  if (tap) fOut = false;
+  if (tap && fHand == Hand::None) { middle(); return; }
   if (!l || !l->drawn()) {  // nobody has seen it yet: only a clear move counts
-    if (far_ <= style().place.flick) { stay(); return; }
+    if (far_ <= style().place.flick) { middle(); return; }
     int i;
     if (l) i = l->board().L.flick(p);
     else i = Board(fNow, fAct, W.theme(), W.text(), fAt, W.size()).L.flick(p);
@@ -399,7 +439,7 @@ void System::letGo(SkPoint p) {
     if (row == ListBox::kClear) fAct.clear(s); else fAct.pick(s, id, fMods & kPrimary);
     return;
   }
-  if (l->board().L.still(p)) { stay(); return; }
+  if (l->board().L.still(p)) { middle(); return; }
   act(l->hover(), p, fMods & kPrimary);
 }
 
@@ -445,6 +485,7 @@ void System::press(SkPoint p, bool other) {
     else { fAct.held(slotAt(i), true); l->renew(); }
     return;
   }
+  if (i < 0 && SkPoint::Distance(p, l->board().L.mid) <= l->board().L.dead && lastTool(p)) return;
   act(i, p, other);
 }
 
@@ -465,7 +506,7 @@ bool System::pointer(const PointerEvent& e) {
     fEat &= ~b;
     if (fState == State::Wait && e.button == mine) {  // a tap: it stays open
       fState = State::Open;
-      if (!draw(fIndex)) close(-1, p);
+      if (!draw(fIndex)) close(-1, p); else stays();
     } else if (fState == State::Held && e.button == mine) letGo(p);
     else if (fState != State::Closed && e.button == 0) { fP = p; pressEnd(); }
     return true;
@@ -477,7 +518,7 @@ bool System::pointer(const PointerEvent& e) {
     }
     if (fState == State::Closed) {
       fEat &= ~b;
-      const int i = forPress(e.mods, e.button);
+      const int i = forPress(e.mods, e.button, placeAt(p));
       if (i < 0 || !may(p, false, e.button)) return false;
       begin(i, p);
       fByKey = false;
@@ -502,9 +543,9 @@ bool System::pointer(const PointerEvent& e) {
     if (e.button == 0) { if (*fCell) press(p, e.mods & kPrimary); return true; }
     if (fState == State::Open && e.button == mine && !(*fCell && (*fCell)->board().L.still(p))) {
       if (away(p)) {  // once more, somewhere else: it is there now
-        const int again = fIndex;
         close(-1, p, false);
-        if (!may(p, false, e.button)) return true;
+        const int again = forPress(e.mods, e.button, placeAt(p));
+        if (again < 0 || !may(p, false, e.button)) return true;
         begin(again, p);
         fByKey = false;
         fDown = e;
@@ -515,6 +556,7 @@ bool System::pointer(const PointerEvent& e) {
       press(p, e.mods & kPrimary);
       return true;
     }
+    if (fState == State::Open && e.button == mine && lastTool(p)) return true;
     close(-1, p);  // the right button, the picker's own once more in the middle, any other
     return true;
   }
@@ -558,19 +600,19 @@ bool System::key(const KeyEvent& e) {
       return true;
     }
     // it went down in a menu or another program that is gone now: neither its picker nor its command
-    return fAte = e.down && forKey(e) >= 0 && !W.keysElsewhere();
+    return fAte = e.down && forKey(e, placeAt(W.pointerPos())) >= 0 && !W.keysElsewhere();
   }
   if (fSpent.is(e)) fSpent = {};  // down again: its release never came
   if (fState != State::Closed && alive()) {
     if (e.key == Key::Escape) { close(-1, fP); return true; }
     if (fState == State::Held && fByKey && fKey.is(e)) { cancel(); fSpent = {}; }  // the same: a fresh press
-    else if (fState == State::Open && keyOf(fNow.on) != Key::Unknown && forKey(e) == fIndex) {
-      close(-1, fP);
+    else if (fState == State::Open && keyOf(fNow.on) != Key::Unknown && forKey(e, fPlace) == fIndex) {
+      if (!(*fCell && (*fCell)->board().L.still(fP) && lastTool(fP))) close(-1, fP);
       fSpent = {e.key, e.pos};
       return fAte = true;
     } else { cancel(); return false; }  // another key: it is for the app
   }
-  const int i = forKey(e);
+  const int i = forKey(e, placeAt(W.pointerPos()));
   if (i < 0) return false;
   if (partsLive && fApp.arrangement()->livePlay().on() && e.key >= Key::Num0 && e.key <= Key::Num9 && !e.mods) return false;  // 1 to 9 play the parts
   SkPoint p = W.pointerPos();

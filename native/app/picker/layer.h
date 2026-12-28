@@ -28,12 +28,18 @@ struct Style {
   float tagH = 18, tagText = 11, tagPad = 6, tagGap = 7;
   // the second picker
   float listMin = 134, listMost = 280, listRow = 24, listHead = 28, listBar = 3, listGap = 9, swatch = 24;
+  float fanW = 92, fanMost = 128, fanH = 22;  // as a fan: its boxes
+  float colW = 30, colH = 112;                // as columns
   float edge = 24, run = 420;                 // held at its end it scrolls: how close, points a second
   // the slide
   float slideW = 46, slideH = 150;
   // motion: a spring's response in seconds and its damping
   float from = 0.6f, scaleFrom = 0.85f, bright = 1.8f;  // where the slots come from; how fast they are seen
-  float open = 0.18f, openDamp = 0.86f, light = 0.11f, second = 0.16f;
+  float open = 0.18f, openDamp = 0.86f, light = 0.11f, second = 0.16f, pop = 0.14f;
+  double after = 0.014;                       // one by one: so long after the slot before it
+  // the pointed slot: lifted so far out, so much bigger; a band on its edge
+  float lift = 5, bigger = 0.07f, band = 3;
+  float below = 22, disc = 13;                // the name under the middle; the disc of the tool or the cross
   double pick = 0.11, others = 0.075, gone = 0.08;
   float shrink = 0.45f;                       // the picked slot on its way into the pointer
   float aside = 0.6f;                        // the first picker while the second one is open
@@ -47,6 +53,7 @@ std::string fitted(const TextKit& t, const std::string& s, float size, float roo
 // One picker laid out: what the layer draws, and the picture of a picker in the settings
 struct Board {
   Picker p;
+  Feel feel;
   std::vector<Face> faces;
   std::vector<Kind> kinds;
   Layout L;
@@ -55,26 +62,41 @@ struct Board {
     float open = 1;                // 0 .. 1
     int hover = -1;
     const std::vector<float>* heat = nullptr;  // how lit each slot is, 0 .. 1; null: the hover, at once
+    const std::vector<float>* each = nullptr;  // one by one: how far each slot is, instead of `open`
+    bool picked = false;           // the slot that was taken, on its way: solid, whatever a pointed one looks like
     int only = -1, but = -1;       // one slot alone; all but one
     int sel = -1;                  // the slot that is worked on: a line around it
     bool marks = true;             // the arrows, corners and lamps
-    bool hub = true;               // the dot in the middle
+    bool hub = true;               // what stands in the middle
   };
   Board() = default;
-  Board(const Picker& p, Actions& a, const ui::Theme& th, const TextKit& text, SkPoint at, SkSize room);
+  Board(const Picker& p, Actions& a, const ui::Theme& th, const TextKit& text, SkPoint at, SkSize room, const Feel& feel = {});
   void refresh(Actions& a, const TextKit& text);  // what is on changed: the slots stay where they are
   bool named(int i) const;         // its name stands on it
   void paint(SkCanvas* c, const ui::Ctx& x, const Pose& pose) const;
   // the name of a slot that does not say it, with what it is now and its key: beside it, over no other slot
   void tag(SkCanvas* c, const ui::Ctx& x, int i) const;
+  // "Back to Pencil": what the middle does while the picker stays open. Empty = nothing
+  std::string rest;
+  SkRect restRect() const { return fRest; }
+  void paintRest(SkCanvas* c, const ui::Ctx& x) const;
   SkRect tagRect(int i) const { return i >= 0 && i < (int)tags.size() ? tags[(size_t)i] : SkRect::MakeEmpty(); }
-  SkRect area(int i) const { return L.area(i).makeOutset(3, 3); }
+  SkRect area(int i) const;        // all that a slot may touch, pointed at or not
   // a place for something of this size next to a slot: on its way out, over no slot, on the screen. `without`: what else to keep clear of
   SkRect beside(int i, SkSize z, float gap = 7, const SkRect& without = SkRect::MakeEmpty()) const;
 
  private:
   std::vector<SkRect> tags;
+  SkRect fRest = SkRect::MakeEmpty();
+  Draw fHub;                       // the tool in the middle
   SkSize fRoom{0, 0};
+  bool wedged() const { return p.look != Look::Boxes; }
+  bool grounds() const { return p.look == Look::Boxes || p.look == Look::Joined; }  // every slot has its own
+  SkRect kept(SkRect r) const;     // on the screen
+  bool covers(const SkRect& r, float gap) const;  // it is over a slot
+  SkRect middleTag(int i, SkSize z) const;
+  void plate(SkCanvas* c, const ui::Ctx& x, float open) const;
+  void hub(SkCanvas* c, const ui::Ctx& x, float open) const;
   void slot(SkCanvas* c, const ui::Ctx& x, int i, const Pose& pose, float heat) const;
 };
 
@@ -84,22 +106,34 @@ void drawShape(SkCanvas* c, const SkRect& r, Shape s, bool joined, SkColor col);
 struct ListBox {
   static constexpr int kNone = -1, kClear = -2;
   List list;
+  Tracks form = Tracks::List;
   int slot = -1;
   SkRect r = SkRect::MakeEmpty(), from = SkRect::MakeEmpty();  // the panel; what it stands beside
   float scroll = 0, most = 0;
   bool left = false;  // it stands to the left of its slot
-  void build(List l, int slot, SkRect from, bool leftward, const ui::Theme& th, const TextKit& text, SkSize room);
+  // want: the form tracks shall have. A fan needs a round picker and room for all of them; without it, it is a list
+  void build(List l, int slot, SkRect from, bool leftward, const ui::Theme& th, const TextKit& text, SkSize room, Tracks want, const Layout& L);
   SkRect rows() const;
   SkRect row(int i) const;
   SkRect clear() const;
   int at(SkPoint p) const;        // a row, kClear, kNone
   bool holds(SkPoint p) const;    // on it, or on the way to it
+  float pull(SkPoint p) const;    // held at one of its ends: which way it scrolls, -1, 0, 1
   void paint(SkCanvas* c, const ui::Ctx& x, int hover) const;
+
+ private:
+  bool buildFan(const TextKit& text, SkSize room, const Layout& L);
+  void drawRow(SkCanvas* c, const ui::Ctx& x, int i, const SkRect& r, bool lit) const;
+  void drawColumn(SkCanvas* c, const ui::Ctx& x, int i, const SkRect& r, bool lit) const;
+  void lamp(SkCanvas* c, const ui::Ctx& x, const SkRect& k, bool on, bool lit) const;
+  std::vector<SkRect> fan;        // Clear first where there is one, then the rows
+  SkPoint mid{0, 0};
+  float rim = 0;                  // where the picker ends, from its middle
 };
 
 class Layer : public ui::View {
  public:
-  Layer(const Picker& p, Actions& a, ui::Window& w, SkPoint at, std::shared_ptr<Layer*> cell);
+  Layer(const Picker& p, Actions& a, ui::Window& w, SkPoint at, std::shared_ptr<Layer*> cell, const Feel& feel = {});
   ~Layer() override;
 
   const Board& board() const { return fB; }
@@ -120,6 +154,7 @@ class Layer : public ui::View {
   void slide(int slot, bool on);               // the slider beside a slot
   int slider() const { return fSlide; }        // whose it is, -1 = none
   bool onSlider(SkPoint p) const { return fSlide >= 0 && slideArea().makeOutset(8, 8).contains(p.x(), p.y()); }
+  void rest(const std::string& says);          // it stays open: what the middle does now
   void renew();                                // what a slot shows changed
   SkSize room() const { return fRoom; }        // the window it was laid out for
   void wakeUp();                               // it moves until everything stands
@@ -141,8 +176,9 @@ class Layer : public ui::View {
   SkSize fRoom;
   SkSize fFit{-1, -1};
   int fHover = -1, fRow = ListBox::kNone, fSlide = -1, fChosen = -1;
-  std::vector<ui::Spring> fHeat;
-  std::vector<float> fHeatNow;
+  std::vector<ui::Spring> fHeat, fEach;
+  std::vector<float> fHeatNow, fEachNow;
+  double fBegan = -1;                          // one by one: when the first slot went
   ui::Spring fOpen, fSecond;
   ui::Glide fGone;
   bool fListOn = false, fDrawn = false, fLeaving = false, fMoves = false;

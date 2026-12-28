@@ -50,6 +50,7 @@ struct List {
   char sign = 0;          // the letter of its lamps: S, M, R
   SkColor lit = 0;
   bool any = false;       // one is on, so there is something to clear
+  bool tracks = false;    // rows are tracks: it can stand as a fan or as columns, too
 };
 
 struct How { std::string id, name, glyph; };  // a small picture (menu_icons.h) with one or two words
@@ -66,6 +67,8 @@ class Actions {
   void overNotes(bool on) { fNotes = on; }
   bool overNotes() const { return fNotes; }
   void noteTool();                                 // looks which tool is in the hand, for "last tool"
+  Slot handTool() const;                           // the tool in the hand here, as a slot
+  Slot lastTool() const;                           // the one before it, empty = there is none yet
 
   Face face(const Slot& s);
   Kind kind(const Slot& s) const;
@@ -108,7 +111,7 @@ class Actions {
   App A;
   bool fNotes = false;
   decks::Actions fDeck;
-  std::string fNow = "pointer", fLast = "pointer";  // tools by id
+  std::string fNow[2], fLast[2];                    // tools by id: over the tracks, over the notes
   struct Slide { std::string id, pid; double from = 0; int steps = 0; } fSlide;
   Flag fFlag = Flag::Solo;
   std::vector<std::string> fPassed;                 // track ids of the press under way

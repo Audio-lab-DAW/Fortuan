@@ -130,6 +130,10 @@ void testItems() {
   check(defs, "a new app has the answer the setup shows as chosen" + where);
   check(pics, "every option has its drawing");
   check(writes, "every option takes, and its settings exist");
+  check(setup::optionsOf(*r.app, setup::item("picker")).size() == 3, "tools: Tool Bar, Half circle, Logic Style");
+  setup::choose(*r.app, setup::item("picker"), "logic");
+  check(!setup::counts(*r.app, setup::item("trigger")) && !setup::counts(*r.app, setup::item("labels")), "what opens the half circle is asked only with it");
+  setup::putBack(*r.app, setup::item("picker"));
   check(back, "every question goes back to its default");
 }
 

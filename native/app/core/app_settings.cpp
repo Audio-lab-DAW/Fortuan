@@ -776,6 +776,7 @@ void AppCore::wireSettings() {
     if (id == "arrange.mouseTools") fArr->setMoreTools(ui::readMouseTools(fFrame->prefs.text(id)));
     // these are set where they are used; a reset, a backup or the setup changes them from here
     if (id == "arrange.toolRight" || id == "arrange.dragMode") fArr->toolsFrom(fFrame->prefs.text("arrange.toolRight"), fFrame->prefs.text("arrange.dragMode"));
+    if (id == "arrange.toolWay") fArr->setToolRight(fArr->toolRight);  // Logic Style has no button for it
     if (id == "arrange.hdr.layout") fArr->hdrFrom(fFrame->prefs.get(id));
     if (id == "browser.place" || id == "browser.float") fDevices->browserFrom(fFrame->prefs.text("browser.place"), fFrame->prefs.text("browser.float"));
     if (id == "notes.place") fArr->pianoRoll()->opensIn(fFrame->prefs.text(id));

@@ -7,12 +7,18 @@ so you don't have to travel your mouse that far". Code: `native/app/picker/`. Te
 
 - **Hold the middle button** (or any other button, a key with a button, or a key you hold): the tools stand around the pointer. Let go on one: it is
   taken. Let go in the middle: it stays open, and a click takes one. A quick flick in a direction works before it is drawn.
+- **The middle once more**, while it stays open: the tool before this one. The middle says so: "Back to Pencil". Only where the picker holds a tool.
+- **It follows the place**: pickers made for the notes or the Mixer (`Place`) win there over the one for everywhere, on the same button.
 - **Several pickers**, each with its own button or key, shape (half circle, circle, compass, fan, two rings, honeycomb, grid, column, row),
-  names, look and size. It comes with Tools (middle button), Mix and edit, and My buttons (no button yet).
+  labels, look and size. It comes with Tools, Notes and Mixer (all three the middle button), Mix and edit, and My buttons (no button yet).
 - **Solo, Mute, Record arm** open the tracks as a list in their own colours, in the order of the song. A slide with the left button over the
   boxes switches several. Volume, tempo, any dial: a slot that is slid up and down.
 - **Tool Bar** is what the older way is called: the tool buttons in the bar, with left, right and added mouse tools
-  (arrangement.md, "More mouse tools"). It works as before, beside the picker. A button that an added tool has already stays with that
+  (arrangement.md, "More mouse tools"). It works as before, beside the picker. Ilja, 28 Dec 2026: "we will have toolbar as standards, and then you
+  can turn on logic style or click tools". The setting `arrange.toolWay` (`ArrangeScreen::setToolWay`, `tools.cpp`): empty = Tool Bar; `logic` = one
+  tool for a click, one for Cmd or Ctrl + click (Marquee at first), the right button is the menu and its pick is gone from the bar; `click` = every
+  click has its own (added: Cmd + click Marquee, Cmd + right click Scissors, Shift + right click Eraser). Each way keeps its own tools
+  (`arrange.toolWay.<way>`), so turning one on and off again changes nothing. A button that an added tool has already stays with that
   tool until "Use it here" is pressed.
 
 ## Changing it
@@ -23,6 +29,22 @@ so you don't have to travel your mouse that far". Code: `native/app/picker/`. Te
   one: they change places. Drag it out: gone. The tray beside it is dragged or clicked into a slot. Every step has an undo until it closes.
 - **Map**: a cable from the slot to the pointer. What it can take lights up with its name; a click takes it and does not press it. Then two or
   three small drawings ask how it should work, where there is more than one way. A click elsewhere leaves the first.
+
+## All pickers (`Feel`)
+
+Ilja's pick, 28 Dec 2026: `SH1.3.2 SL1 LB1.1.1 SZ1 MO1 PT2 MD2 PK3 WD1 TR1 MP1`, and "Let's add all of the shapes and the settings. They're all
+good. The main one will be the half circle." So his line is how it starts, and every other choice is on the page:
+
+| Setting | Choices, the usual one first |
+|---|---|
+| Opening | Spring out, Unfold, Pop, One by one, None. Reduced motion is always None |
+| Pointing | Lift, Fill, Line, Edge |
+| Middle | Name, Dot, Tool (what a click there brings), Cross (a click there only closes) |
+| Pick by | Both, Let go, Click, Pass through (going out over a slot's edge picks; never a slot that opens more) |
+| Track list | List, Fan (beside round pickers, up to 16 tracks, else a list), Columns |
+| Map asks | Drawings, Words, Nothing |
+
+A new choice: a value at the end of its enum, a line in its list (`model.cpp`), its drawing on the page. `testFeel` goes through all of them.
 
 ## Files
 

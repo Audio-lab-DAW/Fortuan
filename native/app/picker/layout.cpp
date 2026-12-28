@@ -172,6 +172,13 @@ Layout layOut(Shape s, const std::vector<SkSize>& sizes, SkPoint at, SkSize wind
   return L;
 }
 
+bool Layout::past(int i, SkPoint p) const {
+  if (i < 0) return false;
+  const Spot& s = spots[(size_t)i];
+  if (rings) return !(split > 0 && s.ring == 0) && SkPoint::Distance(p, mid) > s.r1 + 10;  // behind the inner ring is the outer one
+  return !bounds().makeOutset(10, 10).contains(p.x(), p.y());
+}
+
 SkRect Layout::area(int i) const {
   const Spot& s = spots[(size_t)i];
   if (hex > 0) return boxAt(s.c(), {2 * hex, 1.7321f * hex});

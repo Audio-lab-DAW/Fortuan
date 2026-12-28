@@ -676,6 +676,10 @@ class ArrangeScreen : public View, public ClipsHost {
   void setDragMode(int m);
   void toolsFrom(const std::string& right, const std::string& drag);  // the settings changed elsewhere
   void loadTools();                   // right tool, added tools and drag mode from the settings
+  // Which way the bar's tools work (Ilja, 28 Dec 2026): "bar" one for the left and one for the right button, "logic" one for a click
+  // and one for Cmd + click, "click" every click has its own. Each way keeps its own tools (arrange.toolWay.<way>)
+  std::string toolWay() const;
+  void setToolWay(const std::string& way);
   void toolItems(std::vector<MenuItem>& items, bool right);
   void dragModeMenu(View* at);
   bool glueNext(int track, const std::string& id);
