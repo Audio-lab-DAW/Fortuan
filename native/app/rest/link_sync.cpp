@@ -107,21 +107,21 @@ std::string sayState(const song::Engine::LinkNow& n, bool ownTempo) {
   return s;
 }
 
-// asks the engine 50 times a second while Link is on, and draws nothing itself
+// What the last look at the others found. The looks come from Host::callLater, so they draw no frame: 4 a second alone, 12 with others,
+// 50 while they turn the tempo. The beat needs none of this, the engine keeps it
 class LinkPump : public View {
  public:
   explicit LinkPump(AppCore& app) : fApp(app) { width(0).height(0); setHidden(true); }
   ~LinkPump() override;
-  void wake(double now) override {
-    if (linkStep(fApp, now)) wakeAt(now + 0.02);
-  }
+  void next(double now) { due = now + (run ? 0.02 : others ? 0.08 : 0.25); fApp.host().callLater(due - now); }
   bool hitSelf(SkPoint) const override { return false; }
 
   // what was there at the last step
   const song::Song* song = nullptr;
   double mine = 0, tried = 0, followedAt = -10, movedAt = -10, offSince = -1;
+  double due = -1;  // -1: no look is asked for
   bool joined = false, run = false, plays = false, theirs = false, pending = false;
-  int leads = 0;
+  int leads = 0, others = 0;
   double soundAt = -10;
   std::vector<song::Engine::LinkChan> offers;
   song::Engine::LinkWant sent;
@@ -299,6 +299,7 @@ bool linkStep(AppCore& app, double now) {
   if (w.on != p->sent.on || w.startStop != p->sent.startStop || w.bar != p->sent.bar || w.offsetMs != p->sent.offsetMs) E.linkSet(p->sent = w);
   song::Engine::LinkNow n = E.linkNow();
   if (!n.on) { p->joined = p->run = p->pending = false; p->song = nullptr; showState(app, n); return false; }
+  p->others = n.peers;
   song::Song* S = songOf(app);
   if (!S) { showState(app, n); return true; }
 
@@ -369,7 +370,15 @@ void linkApply(AppCore& app) {
   const bool on = app.frame().prefs.text("link.on") == "on";
   if (!on && !gPump) return;  // never used: nothing of it is made
   if (!gPump || gPump->window() != &app.ui()) gPump = app.ui().root()->add<LinkPump>(app);
-  gPump->wakeAt(0);
+  gPump->due = 0;
+  app.host().callLater(0.01);
+}
+
+void linkTimeUp(AppCore& app, double now) {
+  LinkPump* p = gPump;
+  if (!p || p->due < 0 || now < p->due - 0.003) return;  // somebody else's time
+  p->due = -1;
+  if (linkStep(app, now) && gPump == p) p->next(now);
 }
 
 void installLink(AppCore& app, Reg& C) {
