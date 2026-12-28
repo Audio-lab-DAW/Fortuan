@@ -20,9 +20,11 @@ field of several lines, for any window). Test: `fortuan_native_feedback_test`.
 - The topic is picked by what is open (note editor, Mixer, Live); one click changes it.
 - After the thank-you comes one statement at a time, at most three, never one that was answered before.
 
-**Screenshot** (Ilja, 28 December 2026: a button "Screenshot", then "you can draw a box, like a selection, like on Mac";
-`feedback/screenshot.*`). The window steps aside, Fortuan stands still and dim, the drawn box stays bright. A click takes the whole
-window, Escape none. The picture is made from what Fortuan has drawn itself (`Window::photo()`), so no right to record the
+**Screenshot** (Ilja, 28 December 2026: a button "Screenshot"; then: the box "like the marquee tool or like a transformer",
+with handles, "draw it, then resize it, and then you press take a screenshot on a button"; `feedback/screenshot.*`). The window
+steps aside, Fortuan stands still and dim, the drawn box stays bright with the marquee's walking line and eight handles; drag
+inside moves it. "Take screenshot" under the box (or Enter, or a double click in it) takes it, without a box the whole window;
+Escape or Cancel none. The picture is made from what Fortuan has drawn itself (`Window::photo()`), so no right to record the
 screen is needed; other programs and the windows of plug-ins are not in it. It is only in memory, is sent after the words
 (PUT `/api/answers/<id>/picture`, JPEG, at most 1600 pixels wide and 480 KB), and a picture without words can be sent too.
 

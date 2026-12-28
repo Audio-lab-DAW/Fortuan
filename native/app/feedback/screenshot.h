@@ -13,8 +13,8 @@ class Window;
 
 namespace fn::feedback {
 
-// The window stands still and grows dim; the box that is drawn stays bright. A click takes all of it, Escape none
-// (an empty bitmap). Pixels as the screen has them. Whatever should not be in the picture is closed before.
+// The window stands still and grows dim; the box that is drawn stays bright and has handles. "Take screenshot" (or Enter) takes
+// it, without a box all of the window; Escape none (an empty bitmap). Pixels as the screen has them. Whatever should not be in the picture is closed before.
 void pickScreenshot(ui::Window& w, std::function<void(SkBitmap)> done);
 
 // JPEG as the server takes it: small enough, and still easy to read. "" = it did not work

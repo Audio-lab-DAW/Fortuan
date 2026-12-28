@@ -314,6 +314,15 @@ int main(int argc, char** argv) {
   settle(0.1);
   shot("screenshot-box");
   ptr(PointerEvent::Up, {700, 420});
+  settle(0.3);
+  auto inPick = [&](const std::string& t) -> View* { View* l = layer("Screenshot"); return l ? findIn(l, [&](View* v) { return v != l && v->describe() == t; }) : nullptr; };
+  check(layer("Screenshot") && !win() && inPick("Take screenshot"), "the box stays, to be changed; nothing is taken yet");
+  auto drag = [&](SkPoint a, SkPoint z) { ptr(PointerEvent::Move, a); ptr(PointerEvent::Down, a); ptr(PointerEvent::Move, z); ptr(PointerEvent::Up, z); settle(0.1); };
+  drag({700, 420}, {640, 380});  // the corner handle
+  drag({300, 290}, {340, 290});  // the left side
+  drag({500, 250}, {560, 270});  // inside: it moves
+  shot("screenshot-handles");
+  click(inPick("Take screenshot"));
   settle(0.4);
   check(win() && !layer("Screenshot") && named("Screenshot picture") && field()->value() == "This part", "the box is drawn: the window is back with the picture and the words");
   shot("screenshot-taken");
@@ -324,20 +333,20 @@ int main(int argc, char** argv) {
     const auto r = asked()[n + 1];
     check(body(n).get("text") == "This part" && r.method == "PUT" && r.url == feedback::server + "/api/answers/11111111-2222-3333-4444-555555555555/picture", "the picture goes to its answer");
     const auto codec = SkJpegDecoder::Decode(SkData::MakeWithCopy(r.body.data(), r.body.size()), nullptr);
-    check(codec && codec->dimensions() == SkISize::Make(800, 440), "it is a JPEG of the box, as sharp as the screen");
+    check(codec && codec->dimensions() == SkISize::Make(600, 360), "it is a JPEG of the box as it was left, as sharp as the screen");
     if (codec) {
-      const SkImageInfo ii = SkImageInfo::MakeN32Premul(800, 440);
+      const SkImageInfo ii = SkImageInfo::MakeN32Premul(600, 360);
       SkBitmap got;
       got.allocPixels(ii);
       codec->getPixels(ii, got.getPixels(), got.rowBytes());
       SkPixmap pm;
       surf->peekPixels(&pm);
       int far_ = 0;
-      for (int y = 20; y < 440; y += 40) for (int x = 20; x < 800; x += 40) {
-        const SkColor p = got.getColor(x, y), q = pm.getColor(600 + x, 400 + y);
+      for (int y = 20; y < 360; y += 40) for (int x = 20; x < 600; x += 40) {
+        const SkColor p = got.getColor(x, y), q = pm.getColor(800 + x, 440 + y);
         if (std::abs((int)SkColorGetG(p) - (int)SkColorGetG(q)) > 24) ++far_;
       }
-      check(far_ <= 12, "it shows what was there, not dimmed (" + std::to_string(far_) + " of 220 points differ)");
+      check(far_ <= 8, "it shows what was there, not dimmed (" + std::to_string(far_) + " of 135 points differ)");
     }
     check(r.headers.back().second == "image/jpeg", "and says so");
   }
@@ -353,9 +362,12 @@ int main(int argc, char** argv) {
   check(win() && !named("Screenshot picture"), "Escape takes no picture");
   click(named("Screenshot"));
   settle(0.4);
-  click(layer("Screenshot"));  // no drag
+  click(layer("Screenshot"));  // no drag: no box
   settle(0.3);
-  check(named("Screenshot picture") != nullptr, "a click takes the whole window");
+  check(layer("Screenshot") != nullptr, "a click alone takes nothing");
+  key(Key::Enter);
+  settle(0.3);
+  check(named("Screenshot picture") != nullptr, "without a box, Take screenshot (or Enter) takes the whole window");
   n = asked().size();
   key(Key::Enter, kPrimary);
   check(until([&] { return asked().size() >= n + 2; }) && body(n).get("text") == "Screenshot" && asked()[n + 1].body.size() < 500000, "a picture alone can be sent, and it is not too big");
@@ -366,7 +378,7 @@ int main(int argc, char** argv) {
   settle(0.3);
   click(named("Screenshot"));
   settle(0.4);
-  click(layer("Screenshot"));
+  key(Key::Enter);
   settle(0.3);
   click(named("Remove"));
   settle(0.3);

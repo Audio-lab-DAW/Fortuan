@@ -13,9 +13,9 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - run: |
           mkdir t; echo 'int main(){return 0;}' > t/a.cpp
-          printf '%s\n' 'cmake_minimum_required(VERSION 3.28)' 'project(t CXX)' 'add_executable(fortuan_native a.cpp)' 'target_link_options(fortuan_native PRIVATE /MANIFEST:NO)' 'target_link_options(fortuan_native PRIVATE "/MAP:$<TARGET_FILE_DIR:fortuan_native>/Fortuan Native.map")' 'set_target_properties(fortuan_native PROPERTIES OUTPUT_NAME "Fortuan Native")' > t/CMakeLists.txt
+          printf '%s\n' 'cmake_minimum_required(VERSION 3.28)' 'project(t CXX)' 'add_executable(fortuan_native a.cpp)' 'target_link_options(fortuan_native PRIVATE /MANIFEST:NO)' 'target_link_options(fortuan_native PRIVATE "/map:$<TARGET_FILE_DIR:fortuan_native>/Fortuan Native.map")' 'set_target_properties(fortuan_native PROPERTIES OUTPUT_NAME "Fortuan Native")' > t/CMakeLists.txt
           . tools/native-lab/win_cmake.sh
           al_win_cmake t b c.txt || exit 1
           cmake --build b --config Release -- -v:n > build.txt 2>&1 || true
           grep -i -E "link\.exe|lld-link|MAP" build.txt | head -8
-          grep -i map b/*.vcxproj | head; find . -iname '*.map*' | head; ls b/Release
+          grep -i map b/*.vcxproj | head; find . -iname '*.map*' | head; ls b/Release; grep -m3 -E "Preferred| main " "b/Release/Fortuan Native.map"
