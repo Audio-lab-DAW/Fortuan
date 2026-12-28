@@ -21,6 +21,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Import
   - Audio File at Playhead… `arr.placeAudio`
   - MIDI File… `file.importMidi`
+  - Film… `video.open`
   - DAWproject (Bitwig, Studio One, Cubase)… `file.importDawproject`
   - Ableton Live Set… `file.importAbleton`
   - Projects from Old Fortuan App `file.importElectron`
@@ -35,6 +36,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - MIDI (Ctrl+Shift+E) `project.exportMidi`
   - Selected Track as a MIDI File `track.exportMidi`
   - DAWproject (Bitwig, Studio One, Cubase)… `file.exportDawproject`
+  - Mix into Film… `video.export`
   - Send Bundle and Notes per Bar `file.bundle`
   - Mastering Page (Album Sequence)… `album.page`
   - Export Album… `album.export`
@@ -84,6 +86,8 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - 16 Pieces `clip.chop16`
 - Join Clips and Fill Gaps (Ctrl+J) `clip.glue`
 - Bounce (Ctrl+B) `edit.bounce`
+- Bounce Options… `clip.bounce`
+- Turn Clip Around `clip.turn`
 
 - Song Key… `song.key`
 - Time
@@ -232,6 +236,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Simplify Automation `auto.simplify`
   - Lock Automation to Song `auto.stay`
   - Back to Automation `auto.back`
+- Stay with Film `video.lockTrack`
 
 - Colour Tracks with Theme's Colours `track.lookColors`
 
@@ -275,7 +280,6 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Slice… `smp.slice`
   - Slice to Drum Pads `clip.toDrumPads`
   - Consolidate… `clip.consolidate`
-  - Bounce in Place… `clip.bounce`
   - Split into Stems… `audio.splitStems`
   - Sing with Another Voice… `audio.voiceAi`
 - Notes
@@ -450,6 +454,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Sections and Markers `view.sections`
   - Tempo and Time Signature Lane `view.tempoLane`
   - Song Overview (Ctrl+Alt+O / Shift+O) `view.overview`
+  - Film `video.show`
   - Song Picture in Map `view.mapOverview`
   - Hide Map `view.mapHide`
   - Energy Arc `ni.energyArc`

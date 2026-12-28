@@ -49,6 +49,7 @@
 #include "arrange/master_map.h"
 #include "song/song.h"
 
+namespace fn::video { class FilmRow; class FilmHead; }
 namespace fn::ui {
 
 struct HearOne;
@@ -924,6 +925,7 @@ class ArrangeScreen : public View, public ClipsHost {
   ViewState boxBack, boxView;  // before and after a zoom box
   ViewState viewState() const { return {false, fV.x0, fV.ppb, fV.y0, fV.scale, fV.laneH}; }
   void fitSongToggle(const ViewState* before = nullptr);      // the whole song in the view, and back
+  void showBeats(double a, double b);                         // these fill the width, the rows stay
   float trackScale() const { return fV.scale; }
   void setLaneHeight(float h);  // every automation lane (hands.cpp)
   void showInMixer(int track);  // the Mixer, scrolled to this track's channel (-1 = Master)
@@ -1235,6 +1237,12 @@ class ArrangeScreen : public View, public ClipsHost {
   ArrClock* clock() const { return fClock; }
   View* chordRow = nullptr;
   bool chordRowOn = false, chordRowOff = false;  // shown by hand, hidden by hand; neither = shown when the song has chords
+  // music and sound to picture (video/scorer.h fills them): the steps over it all, the film under the ruler and its head
+  View* filmBar = nullptr;
+  video::FilmRow* filmRow = nullptr;
+  video::FilmHead* filmHead = nullptr;
+  void showFilmRow(bool on);
+  std::function<void(double beat)> onHead;  // the playhead moved: every frame while it plays
   View *arcRow = nullptr, *arcHead = nullptr;  // the energy arc's lane under the ruler and its label (rest/song_views.cpp fills them)
   void showArcRow(bool on);
   void updateChordRow();

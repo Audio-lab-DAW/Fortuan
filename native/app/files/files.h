@@ -39,7 +39,8 @@ struct ExportSettings {
   Format format = Format::Wav;
   int bits = 24, mp3Kbps = 320;
   double rate = 48000;
-  std::string range = "song";  // song | loop | playhead
+  std::string range = "song";  // song | loop | playhead | film (from..to, beats)
+  double from = 0, to = 0;
   double tail = 2;
   double lufs = 0;             // 0 = off
   double normPeak = 1;         // 1 = off

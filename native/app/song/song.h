@@ -168,6 +168,7 @@ struct Track {
   SkColor color = 0xff7a8bff;
   int depth = 0;  // how many groups it sits in
   bool mute = false, solo = false, bus = false, group = false, fold = false;
+  bool film = false;  // it stays with the film: its clips keep their seconds when the tempo changes (docs/native-ui/video.md)
   bool hidden = false;  // inside a folded group
   bool inst = false;    // it has an instrument (a frozen track keeps its own)
   bool frozen = false;  // task RST-A: plays its recording (t.frz keeps the clips and effects it was made from)
@@ -352,7 +353,7 @@ class Song {
   bool versionsRead = false;    // the versions in the song's file are in the Time Machine's list
   void setUnsaved() { fSavedSeq = ~(uint64_t)0; fSavedRoot = fm::Value(); ++otherEdits; }  // it holds work no file has yet (a kept or imported song), until it is saved
   double bpm = 120, endBeat = 64;
-  double allEnd = 64;         // endBeat, or the end of the last part beside the song
+  double allEnd = 64;         // endBeat, or the end of the last part beside the song or of its film
   double sideFrom = kNoSide;  // where the parts beside the song begin (kNoSide: there are none)
   static constexpr double kNoSide = 1e12;
   bool playSides = false;     // Live is on: the engine gets the parts beside the song too (never an export)
@@ -365,6 +366,7 @@ class Song {
   double skipA = 0, skipB = 0;
   bool setTempoMap(const std::vector<TempoPt>& L, bool live, const char* label = "Tempo change");  // [0] = the first tempo
   // ---- song/tempo_follow.cpp: the tempo follows a recording, a second voice goes onto the lead (docs/native-ui/tempo-lineup.md)
+  void holdToFilm(fm::Tx& t, const TempoMap& from, const TempoMap& to) const;  // tracks with `film`, in every step that changes the tempo
   FollowPlan followPlan(const FollowAsk& q) const;  // what followClip would write
   bool followClip(const FollowAsk& q);              // one undo step: the tempo map, and the clips that keep their seconds
   // ties = (second of the song where a word is, where the lead has it), rising; amount 0..1; `was` = the clip before any of it

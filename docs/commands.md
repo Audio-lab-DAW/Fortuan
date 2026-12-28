@@ -801,6 +801,23 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 |---|---|---|
 | Fit to headroom (the loudest moments and the tracks behind them) |  | `mix.mfit` |
 
+## Film
+
+| Command | Key | Id |
+|---|---|---|
+| Add film… |  | `video.open` |
+| Film and its steps |  | `video.show` |
+| Film picture |  | `video.picture` |
+| Mark a moment in film here |  | `video.moment` |
+| Find cuts of film |  | `video.cuts` |
+| Find tempo that fits film |  | `video.fit` |
+| Bend tempo so musts land |  | `video.bend` |
+| Add film's sound |  | `video.sound` |
+| Put mix into film… |  | `video.export` |
+| Cue sheet… |  | `video.cueSheet` |
+| New cut of film… |  | `video.newCut` |
+| Selected track stays with film |  | `video.lockTrack` |
+
 ## Tracks
 
 | Command | Key | Id |
@@ -905,4 +922,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-821 commands.
+833 commands.
