@@ -275,6 +275,8 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Tutorial: Sidechain kick and bass |  | `lm.sidechain` |
 | Tutorial: A build with a filter sweep |  | `lm.filterBuild` |
 | Tutorial: Mixing a drop |  | `lm.mixDrop` |
+| Tutorial: Music to a film |  | `lm.musicToFilm` |
+| Tutorial: Speech, takes and export |  | `lm.finishFilm` |
 | Set up again… |  | `help.setup` |
 | Send feedback… |  | `help.feedback` |
 | Report a problem… |  | `help.report` |
@@ -412,6 +414,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Fair compare: the selected track's last effect off and on |  | `fx.fair` |
 | Difference: hear only what the last effect changes, or the song again |  | `fx.difference` |
 | End fair compare: switch the compared device back on |  | `fx.fairOff` |
+| Limiter: learn loudness from whole song |  | `limiter.learn` |
 | Pitch tool: retune the notes of an audio clip right on the clip |  | `cpt.tool` |
 | Bounce | Cmd/Ctrl+B (arrangement) | `edit.bounce` |
 | Bounce options… |  | `clip.bounce` |
@@ -825,6 +828,12 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Add film's sound |  | `video.sound` |
 | Put mix into film… |  | `video.export` |
 | Cue sheet… |  | `video.cueSheet` |
+| Add practice film |  | `video.practice` |
+| Room for speech |  | `video.room` |
+| Copy notes for editor |  | `video.notes` |
+| Music for film: Take A |  | `video.takeA` |
+| Music for film: Take B |  | `video.takeB` |
+| Music for film: Take C |  | `video.takeC` |
 | New cut of film… |  | `video.newCut` |
 | Selected track stays with film |  | `video.lockTrack` |
 
@@ -932,4 +941,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-842 commands.
+852 commands.
