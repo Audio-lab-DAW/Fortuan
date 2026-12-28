@@ -316,8 +316,8 @@ struct Answer : Player {
         nq0 = 0; askAt = a; const JValue& cn = p.at("cn"); const auto &g = cn["sg"].a, &f = cn["ph"].a;
         for (size_t i = 0; i + 2 < g.size(); i += 3) {
             const double s = g[i].num(), e = s + g[i + 1].num(); const size_t w = (size_t)g[i + 2].num(); if (e <= a || s >= z || w >= f.size() || f[w].a.empty()) continue;
-            const auto& n = f[w].a; const double P = std::max(.25, n[0].num(4));
-            for (double r = s + std::floor((std::max(a, s) - s) / P) * P; r < std::min(z, e); r += P) for (size_t j = 1; j + 3 < n.size() && nq0 < kNotes; j += 4) { const double at = r + n[j].num(); if (at >= a - 1e-6 && at < std::min(z, e) - 1e-6) que[nq0++] = {std::max(0.0, at - a), std::min(n[j + 1].num(), z - at), (int)n[j + 2].num(60), n[j + 3].num(.8)}; }
+            const auto& n = f[w].a; const double P = std::max(.25, n[0].num(4)); const JValue& lk = luckOf(cn, w);
+            for (double r = s + std::floor((std::max(a, s) - s) / P) * P; r < std::min(z, e); r += P) for (size_t j = 1, li = 0; j + 3 < n.size() && nq0 < kNotes; j += 4) { NoteChance luck; noteLuck(lk, li, j / 4, luck); if (!luck.plays(RenderContext::round())) continue; const double at = r + n[j].num(); if (at >= a - 1e-6 && at < std::min(z, e) - 1e-6) que[nq0++] = {std::max(0.0, at - a), std::min(n[j + 1].num(), z - at), (int)n[j + 2].num(60), n[j + 3].num(.8)}; }
         }
         std::sort(que, que + nq0, [](const N& x, const N& y) { return x.s != y.s ? x.s < y.s : x.p < y.p; });
     }

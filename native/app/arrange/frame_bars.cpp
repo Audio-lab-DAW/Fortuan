@@ -20,6 +20,7 @@
 #include <unordered_map>
 
 #include "arrange/arrange.h"
+#include "video/film_row.h"
 #include "pianoroll/piano_roll.h"
 #include "arrange/bar_buttons.h"
 #include "arrange/bar_parts.h"
@@ -180,6 +181,44 @@ class SongTab : public View {
   bool playing = false;
   double turned = 0;
   float wound = 0;
+  // the song in the user's own cloud (cloud/): a small cloud before the ✕. 1 in its place, 2 on its way (an arrow up),
+  // 3 waits here (a dot), 4 a newer one waits there (an arrow down)
+  int cloud = 0;
+  std::string cloudText;
+  void setCloud(int v, const std::string& t) {
+    cloudText = t;
+    if (v == cloud) return;
+    if (!v != !cloud) { YGNodeStyleSetPadding(node(), YGEdgeRight, v ? 44 : 24); relayout(); }
+    cloud = v;
+    invalidate();
+  }
+  SkRect cloudRect() const {
+    const SkRect x = closeRect();
+    return cloud ? SkRect::MakeXYWH(x.left() - 19, x.centerY() - 6, 17, 12) : SkRect::MakeEmpty();
+  }
+  void drawCloud(SkCanvas* c, const Theme& th) {
+    if (!cloud) return;
+    const SkRect r = cloudRect();
+    const SkColor col = cloud == 1 ? th.ok : cloud == 2 ? th.accent : th.warn;
+    SkPath p;
+    p.addCircle(r.left() + 4.5f, r.bottom() - 4, 3.6f);
+    p.addCircle(r.left() + 8.5f, r.top() + 5, 4.4f);
+    p.addCircle(r.right() - 4, r.bottom() - 3.8f, 3.4f);
+    p.addRect(SkRect::MakeLTRB(r.left() + 4.5f, r.bottom() - 4, r.right() - 4, r.bottom() - 0.4f));
+    SkPaint f = fillP(cloudHot ? mix(th.ink, col, 0.25f) : col);
+    f.setAntiAlias(true);
+    c->drawPath(p, f);
+    if (cloud == 1) return;
+    SkPaint m = lineP(inkOn(col), 1.3f);
+    m.setAntiAlias(true);
+    m.setStrokeCap(SkPaint::kRound_Cap);
+    const float cx = r.left() + 8.5f, y0 = r.top() + 3.6f, y1 = r.bottom() - 2.2f, tip = cloud == 2 ? y0 : y1, d = cloud == 2 ? 2.2f : -2.2f;
+    if (cloud == 3) { c->drawCircle(cx, r.centerY() + 0.7f, 1.6f, fillP(inkOn(col))); return; }
+    c->drawLine(cx, y0, cx, y1, m);
+    c->drawLine(cx, tip, cx - 2.2f, tip + d, m);
+    c->drawLine(cx, tip, cx + 2.2f, tip + d, m);
+  }
+  bool cloudHot = false;
   void themeChanged() override {
     stand();
     name->setWeight(on && flatLook() ? 600 : 400);
@@ -188,6 +227,7 @@ class SongTab : public View {
     if (x.th.flat) {
       paintFlat(c, x.th);
       drawSignOn(c, x.th);
+      drawCloud(c, x.th);
       cross(c);
       return;
     }
@@ -204,6 +244,7 @@ class SongTab : public View {
       c->restore();
     }
     drawSignOn(c, x.th);
+    drawCloud(c, x.th);
     cross(c);
   }
   bool lit = false;  // the pointer is over it
@@ -249,7 +290,7 @@ class TabStrip : public View {
     themeChanged();
     shrink(1);
     height(kTabH);
-    tip = "Click: this song. Double-click: rename. Drag: move the tab. Right-click: save, copy, backups. ✕ closes it; unsaved work is kept";
+    tip = kTip;
     set({{"No song open", false}}, 0);
   }
   void themeChanged() override { gap(flatLook() ? 0 : 2); }  // flat tabs share the line between them
@@ -268,6 +309,7 @@ class TabStrip : public View {
       v->playing = song && fPlays;
       v->wound = fWound;
       v->turned = fRun.turned();
+      v->setCloud(t[i].cloud, t[i].cloudText);
       v->name->setText((t[i].dirty ? "• " : "") + t[i].name);
       v->name->setWeight(v->on && flatLook() ? 600 : 400);
       v->name->refresh();
@@ -279,7 +321,8 @@ class TabStrip : public View {
   bool pointer(const PointerEvent& e, SkPoint p) override {
     const int i = at(p);
     const bool x = i >= 0 && fTabs[i]->closeRect().contains(p.x() - fTabs[i]->frame().left(), p.y());
-    hover(i, x);
+    const bool cl = i >= 0 && fTabs[i]->cloudRect().makeOutset(2, 5).contains(p.x() - fTabs[i]->frame().left(), p.y());
+    hover(i, x, cl);
     auto tell = [&](int tab, ArrangeScreen::TabAct a, int to = -1) {
       const SkRect r = winRect();
       if (fS->onTab) fS->onTab(tab, a, {r.left() + p.x(), r.top() + p.y()}, to);
@@ -291,6 +334,7 @@ class TabStrip : public View {
       fX = x;
       fX0 = p.x();
       fMoved = false;
+      if (cl && e.button == 0) { fDown = -1; tell(i, ArrangeScreen::TabAct::Cloud); return true; }
       if (!x && e.button == 0) tell(i, e.clicks == 2 ? ArrangeScreen::TabAct::Rename : ArrangeScreen::TabAct::Pick);
       return true;
     }
@@ -328,6 +372,11 @@ class TabStrip : public View {
     }
   }
   double turned() const { return fRun.turned(); }
+  SkRect cloudBox(int i) const {
+    if (i < 0 || i >= fN || !fTabs[i]->cloud) return SkRect::MakeEmpty();
+    const SkRect w = fTabs[i]->winRect();
+    return fTabs[i]->cloudRect().makeOffset(w.left(), w.top());
+  }
   SkRect signBox() const {
     for (int i = 0; i < fN; ++i)
       if (fTabs[i]->sign) { const SkRect w = fTabs[i]->winRect(); return fTabs[i]->signBox().makeOffset(w.left(), w.top()); }
@@ -342,10 +391,13 @@ class TabStrip : public View {
     for (int i = 0; i < fN; ++i) if (fTabs[i]->frame().contains(p.x(), std::clamp(p.y(), 1.f, kTabH - 1))) return i;
     return -1;
   }
-  void hover(int i, bool x) {
+ private:
+  static constexpr const char* kTip = "Click: this song. Double-click: rename. Drag: move the tab. Right-click: save, copy, backups. ✕ closes it; unsaved work is kept";
+  void hover(int i, bool x, bool cl = false) {
+    tip = cl ? fTabs[i]->cloudText : kTip;
     for (int k = 0; k < fN; ++k) {
       const bool l = k == i, xh = l && x;
-      if (fTabs[k]->lit != l || fTabs[k]->xHover != xh) { fTabs[k]->lit = l; fTabs[k]->xHover = xh; fTabs[k]->invalidate(); }
+      if (fTabs[k]->lit != l || fTabs[k]->xHover != xh || fTabs[k]->cloudHot != (l && cl)) { fTabs[k]->lit = l; fTabs[k]->xHover = xh; fTabs[k]->cloudHot = l && cl; fTabs[k]->invalidate(); }
     }
   }
   ArrangeScreen* fS;
@@ -1038,6 +1090,29 @@ void MidiLights::paint(SkCanvas* c, const Ctx& x) {
   }
 }
 
+void LinkSign::show(int others, bool waits) {
+  if (others == fOthers && waits == fWaits) return;
+  fOthers = others;
+  fWaits = waits;
+  invalidate();
+}
+
+void LinkSign::paint(SkCanvas* c, const Ctx& x) {
+  const SkRect b = bounds();
+  const bool flat = x.th.flat, hot = hovered();
+  const SkColor quiet = flat ? (hot ? x.th.lab : x.th.mut) : pageC(hot ? 0xffc9ccd4 : 0xff8a8f9c), ink = flat ? x.th.ink : pageC(0xffffffff);
+  const SkColor on = fWaits ? pageC(0xfff5c542) : fOthers ? pageC(0xff3ecf8e) : quiet;
+  const float y = b.centerY();
+  SkPaint line = fillP(withAlpha(on, fOthers ? 1.f : 0.45f));
+  line.setStyle(SkPaint::kStroke_Style);
+  line.setStrokeWidth(1.5f);
+  c->drawLine(8, y, 18, y, line);
+  c->drawCircle(7, y, 3.2f, fillP(fOthers ? on : quiet));
+  if (fOthers) c->drawCircle(19, y, 3.2f, fillP(on));
+  else c->drawCircle(19, y, 2.8f, line);  // nobody there yet: an empty ring
+  utf8::draw(c, fOthers > 9 ? "9+" : std::to_string(fOthers), 25, y + 3.8f, x.text.inter(flat ? 400 : 500, 11), fillP(fOthers ? ink : quiet));
+}
+
 void CpuMeter::sample(bool playing) {
   if (!read || !window() || (fAt >= 0 && window()->now() - fAt < 0.95)) return;
   fAt = window()->now();
@@ -1104,6 +1179,7 @@ void ArrangeScreen::tabSignTo(double beat, double now, bool playing) {
   static_cast<TabStrip*>(fTabStrip)->songAt(std::clamp(beat / std::max(1.0, fSong->endBeat), 0.0, 1.0), now, playing);
 }
 double ArrangeScreen::tabSignTurned() const { return static_cast<TabStrip*>(fTabStrip)->turned(); }
+SkRect ArrangeScreen::tabCloudBox(int tab) const { return static_cast<TabStrip*>(fTabStrip)->cloudBox(tab); }
 SkRect ArrangeScreen::tabSignBox() const { return static_cast<TabStrip*>(fTabStrip)->signBox(); }
 
 std::string ArrangeScreen::tabText() const { return fName ? fName->text() : ""; }
@@ -1741,6 +1817,9 @@ void ArrangeScreen::buildBottom() {
   fMidiLights = bar->add<MidiLights>();
   fMidiLights->tip = "MIDI In / Out: lights when MIDI comes in or goes out. Click: Controllers and MIDI mappings";
   fMidiLights->onClick = [this] { if (runCmd) runCmd("ctl.mappings"); };
+  fLinkSign = bar->add<LinkSign>();
+  fLinkSign->tip = "Ableton Link: how many others play in time with you. Yellow: Play waits for the bar. Click: its window";
+  fLinkSign->onClick = [this] { if (runCmd) runCmd("link.panel"); };
   // the master's spectrum, small and live: a click opens the analyser (Ilja's pick, 27 Dec 2026)
   auto* mini = fSpecMini = bar->add<AnaMini>(analysers, [this] { miniSpectrum(); });
   mini->tip = "Spectrum of the Master, live. Click: the analyser, large and over everything";
@@ -1850,6 +1929,7 @@ void ArrangeScreen::buildBottom() {
   away({mini});
   bar->folds.push_back({0, [this](bool on) { fChipsFolded = on; fChips(); }, {gs}});
   away({fMidiLights});
+  away({fLinkSign});
   bar->folds.push_back({0, [mx, fit](bool on) { mx->small = on; fit(); }});
   fit();
   away({fLocL, fLocR});
@@ -1858,10 +1938,10 @@ void ArrangeScreen::buildBottom() {
   away({gk});
   away({gc});
   // ---- the groups as they come (Ilja's pick, 28 Dec 2026). "Move the buttons" puts a part anywhere else
-  std::vector<View*> built{gb, gx, gl, gk, gc, bar->gapL, gt, ga, tbox, fClock, fLocL, fLocR, bar->gapR, ai, fMidiLights, mini, gs, fCpu};
+  std::vector<View*> built{gb, gx, gl, gk, gc, bar->gapL, gt, ga, tbox, fClock, fLocL, fLocR, bar->gapR, ai, fLinkSign, fMidiLights, mini, gs, fCpu};
   if (gv) built.push_back(gv);
   bar->orderChildren(built);
-  bar->groups = {{gb, gx, gl}, {gk, gc}, {gt}, {ga}, {tbox, fClock}, {fLocL, fLocR}, {ai, fMidiLights, mini, gs, fCpu}, {gv}};
+  bar->groups = {{gb, gx, gl}, {gk, gc}, {gt}, {ga}, {tbox, fClock}, {fLocL, fLocR}, {ai, fLinkSign, fMidiLights, mini, gs, fCpu}, {gv}};
   for (auto& k : bar->children()) fBarBuilt.push_back(k.get());
   // what can be hidden and renamed, by the old app's names (bar_menus.cpp)
   barControl("top.samples", "Browser button", smp, 40, false, smp, true);
@@ -1885,6 +1965,7 @@ void ArrangeScreen::buildBottom() {
   barControl("transport.tempo", "tempo box", fTempo, 92, false, nullptr, true);
   barControl("transport.mixer", "Mixer button", mx, 70, false, mx, true);
   barControl("transport.midi", "MIDI In / Out lights", fMidiLights, MidiLights::kW, false, fMidiLights);
+  barControl("transport.link", "Ableton Link sign", fLinkSign, LinkSign::kW, false, fLinkSign);
   barControl("transport.performance", "performance meter", fCpu, CpuMeter::kW, true, fCpu);
   barControl("transport.clock", "position and clock", fClock, ArrClock::kW);
   barControl("top.backToAutomation", "Back to automation button", back, AutoPill::kBack, false, back, true);
@@ -1897,8 +1978,8 @@ void ArrangeScreen::buildBottom() {
   barControl("transport.loudness", "loudness box", lb, 46, true, nullptr, true);
   for (auto& k : fBarControls) if (k.id == "transport.play" || k.id == "top.backToAutomation" || k.id == "track.recordAutomation" || k.id == "transport.latency" || k.id == "transport.spectrum" || k.id == "transport.live" || k.id == "transport.spectrumMini" || k.id == "transport.assistant") k.rename = false;  // their text is a state, or the very small name under an icon
   for (auto& k : fBarControls) if (k.id == "transport.spectrum" || k.id == "transport.spectrumMini" || k.id == "transport.latency") { k.off = true; k.view->setHidden(true); if (k.id != "transport.spectrumMini") k.wordy = k.id == "transport.latency" ? 64 : 50; }
-  for (auto& k : fBarControls) if (k.id == "transport.midi" || k.id == "transport.performance" || k.id == "transport.spectrumMini") k.plain = true;
-  for (auto& k : fBarControls) if (k.id == "transport.midi") { k.gone = true; k.rename = false; k.view->setHidden(true); }  // until a MIDI device is on
+  for (auto& k : fBarControls) if (k.id == "transport.midi" || k.id == "transport.link" || k.id == "transport.performance" || k.id == "transport.spectrumMini") k.plain = true;
+  for (auto& k : fBarControls) if (k.id == "transport.midi" || k.id == "transport.link") { k.gone = true; k.rename = false; k.view->setHidden(true); }  // until a MIDI device is on
   gs->setHidden(true);
   lat->first = true;
   ga->sync(true);
@@ -2164,7 +2245,7 @@ void ArrangeScreen::setFoot(float h) {
   // sideways the arrangement goes on behind the tracks, to the window's edge
   const float w = fRightV->hidden() ? 0 : fLeftV->frame().width() + fLineV->frame().width(), l = fHdrRight ? 0 : w, r = w - l;
   for (View* v : {fRightV, (View*)fTimeline, (View*)fRangeBox, fTimeline->parent(), fAutoHold}) if (v) v->setUnder(h, l, r);
-  for (View* v : {(View*)fLiveRow, (View*)fRuler, (View*)fTempoRow, (View*)sectionRow, (View*)chordRow, arcRow, (View*)fLive}) v->setUnder(0, l, r);
+  for (View* v : {(View*)fLiveRow, (View*)fRuler, (View*)fTempoRow, (View*)sectionRow, (View*)chordRow, arcRow, (View*)filmRow, (View*)fLive}) v->setUnder(0, l, r);
 }
 
 void ArrangeScreen::setHeadersRight(bool on) {

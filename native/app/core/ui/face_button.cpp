@@ -68,7 +68,7 @@ void FaceButton::room() {
 SkColor FaceButton::ink(const Theme& t) const {
   if (!enabled()) return t.dis;
   if (!flatNow()) return fOn ? SK_ColorWHITE : t.btnInk;
-  if (fFace == Main || (fOn && (fFace == Choice || fFace == Drop))) return t.onAccent;
+  if (fFace == Main || (fOn && fFace == Drop)) return t.onAccent;
   return fOn || fFace == Drop ? t.ink : t.lab;
 }
 
@@ -85,7 +85,7 @@ void FaceButton::paint(SkCanvas* c, const Ctx& x) {
   const bool hot = hovered() && enabled(), down = fPressed && hovered();
   const float rad = t.radius + 1;
   // on = a lamp, where on fills its face (a tab has a line, a tick box its tick). Main is always blue: an action, not a state
-  const bool chip = fFace == Choice || (fFace == Tick && fBrief);
+  const bool chip = fFace == Tick && fBrief;
   Lit lit(this, c, x);
   if (fOn && (chip || fFace == Drop)) lit.lamp(chip ? b.makeInset(2, 2) : b, t.accentFill);
   lit.ready();
@@ -100,9 +100,7 @@ void FaceButton::paint(SkCanvas* c, const Ctx& x) {
       } else if (hot) box(c, b, rad, withAlpha(t.ink, down ? 0.1f : 0.06f));
       break;
     case Choice:
-      if (fOn) box(c, b.makeInset(2, 2), t.radius, hot ? mix(t.accentFill, SK_ColorWHITE, 0.92f) : t.accentFill);
-      else if (hot) box(c, b.makeInset(2, 2), t.radius, withAlpha(t.ink, down ? 0.12f : 0.07f));
-      if (fOn) lit.edge(b.makeInset(2, 2), t.radius, true);
+      drawChoiceCell(c, t, b.makeInset(2, 2), t.accent, fOn, hot);
       break;
     case Tick:
       if (fBrief) {  // no room for the box: the picture on the chosen colour

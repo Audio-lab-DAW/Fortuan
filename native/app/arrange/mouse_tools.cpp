@@ -38,6 +38,11 @@ std::vector<std::string> split(const std::string& s, char by) {
   return v;
 }
 
+std::string keyId(Key k) {  // no sign in it that the setting's text is cut at
+  return k == Key::Plus ? "Plus" : k == Key::Minus ? "Minus" : k == Key::Semicolon ? "Semicolon" : k == Key::Slash ? "Slash" : workshop::keyText(k, 0);
+}
+}  // namespace
+
 bool readTrigger(const std::string& s, MouseTrigger& t) {
   t = {};
   const std::vector<std::string> p = split(s, '+');
@@ -61,9 +66,6 @@ bool readTrigger(const std::string& s, MouseTrigger& t) {
   }
   return !p.empty() && goodTrigger(t);
 }
-std::string keyId(Key k) {  // no sign in it that the setting's text is cut at
-  return k == Key::Plus ? "Plus" : k == Key::Minus ? "Minus" : k == Key::Semicolon ? "Semicolon" : k == Key::Slash ? "Slash" : workshop::keyText(k, 0);
-}
 std::string writeTrigger(const MouseTrigger& t) {
   std::string s;
   if (t.mods & kPrimary) s += "mod+";
@@ -74,7 +76,6 @@ std::string writeTrigger(const MouseTrigger& t) {
   if (isHoldKey(t.button)) return s + "hold." + keyId(keyOfHold(t.button));
   return s + (t.button < 3 ? kButtonId[t.button] : "b" + std::to_string(t.button + 1));
 }
-}  // namespace
 
 bool canHold(Key k) {
   switch (k) {
@@ -516,6 +517,11 @@ std::vector<MenuItem> ArrangeScreen::moreItems(int i) {
   set.sub = "Add or reassign";
   set.run = [this] { if (runCmd) runCmd("tool.more"); };
   v.push_back(std::move(set));
+  MenuItem pick;
+  pick.label = "Tool Picker…";
+  pick.sub = "Tools at pointer";
+  pick.run = [this] { if (runCmd) runCmd("picker.page"); };
+  v.push_back(std::move(pick));
   MenuItem gone;
   gone.label = "Remove this tool";
   gone.run = [change] { change([](std::vector<MouseTool>& a, size_t k) { a.erase(a.begin() + (long)k); }); };

@@ -27,6 +27,15 @@ void AppCore::wireEnergy() {
     frame::settingLive()[id].hint = [row, say] { const std::string s = say(); return s.empty() ? row : row + ". " + s; };
   };
   waits("general.checkUpdates", [this] { return fEnergy.jobsWait() ? "Waits for power" : ""; });
+  waits("general.autoUpdate", [this]() -> std::string {
+    auto& u = fFrame->updater;
+    if (const std::string by = fHost.updatesBy(); !by.empty()) return by + " does this for your copy";
+    if (!u.hasIO()) return "Not available in this copy";
+    if (!fFrame->prefs.flag("general.autoUpdate")) return "";
+    if (u.installsOnClose()) return u.manifest().version + " is ready";
+    if (u.state() == frame::Updater::Downloading) return "Downloading " + u.manifest().version;
+    return fEnergy.jobsWait() ? "Waits for power" : "";
+  });
   waits("plugins.scanAtStart", [this] { return scanWaits() ? "Waits for power" : ""; });
   waits("energy.engineRest", [this] { return fArr->engine().resting() ? "It rests now" : ""; });
   fFrame->jobsWait = [this] { return fEnergy.jobsWait(); };

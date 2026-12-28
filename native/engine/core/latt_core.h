@@ -254,7 +254,7 @@ private:
     int gr_ = 1, sh_ = 0, ed_ = 0, rt_ = 0, ex_ = 0, mo_ = 0, gKey_ = -1; long rKey_ = -1;
     int C_ = 1, R_ = 1, n_ = 0, nr_ = 0, si_ = 0, ns_ = 0, pL_ = 0, pR_ = 0, knote_ = 48;
     double D1_ = 1, Dm_ = 4, tens_ = 50, stiff_ = 0, loss_ = 1, hiloss_ = 0, rattle_ = 0, gap_ = 0, hard_ = 50, bpres_ = 0, bspd_ = 0, ng_ = 0, pwid_ = 0;
-    double tune_ = 0, fine_ = 0, mix_ = 1, gain_ = 1, mixT_ = 1, gainT_ = 1, glK_ = .004, pfade_ = 0;
+    double tune_ = 0, fine_ = 0, mix_ = 1, gain_ = 1, mixT_ = 1, gainT_ = 1, glK_ = .004, pfade_ = 0, rate_ = 1, white_ = 1, aPl_ = .5;   // rate_: above 48 kHz a force pushes the grid this many times as often
     int tL_ = 0, tR_ = 0, qL_ = 0, qR_ = 0; double gTh_ = 1, aHp_ = 0, szD_ = 0, bAi_ = 0, bRc_ = 0, nAi_ = 0, nRc_ = 0;
     int W_ = 3, x0_[24], x1_[24], at_[kMaxP]; double deg_[kMaxP]; int gx_[kMaxP], gy_[kMaxP], map_[24 * 24], rp_[kMaxP]; double rg_[kMaxP]; int sp_[5]; double sw_[5];
     // ---- state ----
@@ -308,7 +308,7 @@ private:
         for (int i = 0; i < n; i++) rg_[at_[i]] = rt_ == 3 ? .5 + r.uni() : 1;
     }
     void readAll() {
-        hq_ = hqA_; ir_ = sr_ * (hq_ ? 2 : 1); const double sr = ir_;
+        hq_ = hqA_; ir_ = sr_ * (hq_ ? 2 : 1); const double sr = ir_; rate_ = std::max(1.0, sr_ / 48000); white_ = std::sqrt(rate_);
         gr_ = grA_; sh_ = shA_; ed_ = edA_; rt_ = rtA_; ex_ = exA_; mo_ = moA_; if (mo_ == 1) ex_ = 3;
         const int gk = gr_ * 100 + sh_ * 10 + ed_ + hq_ * 1000; if (gk != gKey_) { gKey_ = gk; geometry(); rKey_ = -1; clearHb(); }
         loss_ = vals_[P_LOSS]; hiloss_ = vals_[P_HILOSS] / 100; rattle_ = vals_[P_RATTLE] / 100; gap_ = vals_[P_GAP] / 100;
@@ -324,6 +324,7 @@ private:
         double ws = 0; for (int k = 0; k < ns; k++) ws += sw_[k];
         for (int k = 0; k < ns; k++) sw_[k] /= ws;
         const double pw = pwid_ * .3, ppx = vals_[P_PX] / 100, ppy = vals_[P_PY] / 100; tL_ = nearest(clampd(ppx - pw, 0, 1), ppy); tR_ = nearest(clampd(ppx + pw, 0, 1), ppy);
+        aPl_ = .15 + .8 * hard_ / 100; if (rate_ > 1) aPl_ = 1 - std::pow(1 - aPl_, 1 / rate_);
         glK_ = 1 - kexp(-1 / (.005 * sr_)); aHp_ = 1 - kexp(-2 * kPi * 2500 / sr); szD_ = kexp(-1 / (.004 * sr));
         bAi_ = 1 / (.02 * sr); bRc_ = kexp(-1 / (.03 * sr)); nAi_ = 1 / (.01 * sr); nRc_ = kexp(-1 / (.05 * sr));
     }
@@ -363,7 +364,7 @@ private:
         }
         const double Ae = a0 + l2 * D1 + m2 * D1 * D1, cw = clampd((2 - Ae - As1) / (2 * q), -1, 1); v.hz = std::acos(cw) * sr / (2 * kPi);
         v.l2 = l2; v.m2 = m2; v.a0 = a0; v.s1 = s1; v.inv = 1 / (1 + s0); v.c1 = 1 - s0;
-        const double sa = std::sqrt(Ae); v.sa = sa; v.fN = sa * GN[sh_][gr_] * (hq_ ? .5 : 1) / k; v.oN = .2 / sa;
+        const double sa = std::sqrt(Ae); v.sa = sa; v.fN = sa * GN[sh_][gr_] * (hq_ ? .5 : 1) / k / rate_; v.oN = .2 / sa;
         return fits;
     }
     void start(Voice& v, int note, double vel) {
@@ -429,16 +430,16 @@ private:
     // one sample of one voice: the force at the strike, the grid's steps, the two pick-ups
     inline void tick(Voice& v, double inx, double* o) {
         double F = 0, bow = 0; const int ex = ex_, si = si_, sub = v.sub;
-        if (v.eK < v.eW) { if (ex == 0) F = (1 - kcos(2 * kPi * v.eK / v.eW)) * v.eA * .5; else { v.eLp += (.15 + .8 * hard_ / 100) * (rng_.white() - v.eLp); F = v.eLp * v.eA * 2; } v.eK++; }
+        if (v.eK < v.eW) { if (ex == 0) F = (1 - kcos(2 * kPi * v.eK / v.eW)) * v.eA * .5; else { v.eLp += aPl_ * (rng_.white() * white_ - v.eLp); F = v.eLp * v.eA * 2; } v.eK++; }
         if (ex == 2) {
             if (v.held) { v.bEnv += bAi_; if (v.bEnv > 1) v.bEnv = 1; } else v.bEnv *= bRc_;
             if (v.bEnv > 1e-6) bow = v.bEnv;
         } else if (ex == 3) F += inx * 2;
-        if (ng_ > 0) { if (v.held) { v.nEnv += nAi_; if (v.nEnv > 1) v.nEnv = 1; } else v.nEnv *= nRc_; if (v.nEnv > 1e-6) F += rng_.white() * ng_ * v.nEnv * .5; }
+        if (ng_ > 0) { if (v.held) { v.nEnv += nAi_; if (v.nEnv > 1) v.nEnv = 1; } else v.nEnv *= nRc_; if (v.nEnv > 1e-6) F += rng_.white() * white_ * ng_ * v.nEnv * .5; }
         double sz = 0, yl = 0, yr = 0;
         for (int s = 0; s < sub; s++) {
             double f = F;
-            if (bow > 0) { const double *u = v.cur ? v.ub : v.ua, *up = v.cur ? v.ua : v.ub, dv = (.05 + bspd_) * bow - (u[si] - up[si]) / v.sa; f += (.05 + .95 * bpres_) * bow * 2 * dv * .07 / (.0049 + dv * dv) * (hq_ ? 10 : 5) * sub; }
+            if (bow > 0) { const double *u = v.cur ? v.ub : v.ua, *up = v.cur ? v.ua : v.ub, dv = (.05 + bspd_) * bow - (u[si] - up[si]) / v.sa; f += (.05 + .95 * bpres_) * bow * 2 * dv * .07 / (.0049 + dv * dv) * (hq_ ? 10 : 5) * sub * rate_; }
             sz += step(v, f);
             const double *u = v.cur ? v.ub : v.ua, *up = v.cur ? v.ua : v.ub;
             yl = (u[pL_] - up[pL_]) * v.oN; yr = (u[pR_] - up[pR_]) * v.oN;
@@ -449,7 +450,7 @@ private:
             const double *h = decimator().h[sub > 2], *a = v.dec[0] + v.dAt, *b = v.dec[1] + v.dAt; yl = yr = 0;
             for (int i = 0; i < kDecN * sub; i++) { yl += h[i] * a[i]; yr += h[i] * b[i]; }
         }
-        v.sz = v.sz * szD_ + sz; double hs = 0;
+        v.sz = v.sz * szD_ + sz * sub * rate_; double hs = 0;   // a hit goes in by one step's way, which is shorter with more steps a sample
         if (v.sz > 1e-7) { const double w = rng_.white(); v.hpL += aHp_ * (w - v.hpL); hs = (w - v.hpL) * v.sz * .3; }
         yl += hs; yr += hs;
         const double pa = std::fabs(yl) + std::fabs(yr); if (pa > v.pk) v.pk = pa;

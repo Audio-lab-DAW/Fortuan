@@ -3,6 +3,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
+
+#include "files/note_rec.h"
+#include "pianoroll/glide.h"
 
 namespace fn::pr {
 
@@ -18,6 +22,40 @@ void vlq(std::string& o, uint32_t v) {
   while (n--) o += b[n];
 }
 struct Ev { uint32_t t; int order; std::string bytes; };
+// MPE: channel 1 is for the whole track (its plain notes), 2 to 16 are fingers, the one that has been up the longest plays next
+void fingers(std::vector<Ev>& ev, std::vector<song::Song::ENote>& notes, int plain) {
+  auto cc = [](int ch, int num, int v) { return std::string{char(0xB0 | ch), char(num), char(v)}; };
+  for (Ev& e : ev) if (((uint8_t)e.bytes[0] & 15) == plain) e.bytes[0] = char((uint8_t)e.bytes[0] & 0xF0);
+  for (const auto& [num, v] : {std::pair{101, 0}, {100, 6}, {6, 15}}) ev.push_back({0, -1, cc(0, num, v)});
+  for (int ch = 1; ch < 16; ++ch) for (const auto& [num, v] : {std::pair{101, 0}, {100, 0}, {6, 48}}) ev.push_back({0, -1, cc(ch, num, v)});
+  std::stable_sort(notes.begin(), notes.end(), [](const auto& a, const auto& b) { return a.s < b.s; });
+  double up[16] = {};
+  for (const auto& n : notes) {
+    int ch = 1;
+    for (int c = 2; c < 16; ++c) if (up[c] < up[ch]) ch = c;
+    up[ch] = std::max(up[ch], n.s + n.l);
+    const uint32_t t0 = (uint32_t)std::lround(n.s * TPQ), t1 = std::max(t0 + 1, (uint32_t)std::lround((n.s + n.l) * TPQ));
+    const Glide bend = glideOf(n), pad = padOf(n);
+    const Glide press = pressOf(n);
+    int was[3] = {-1, -1, -1};
+    for (uint32_t t = t0;; t += 8) {
+      t = std::min(t, t1 - 1);  // (what comes with the note's end is the next note's)
+      const double at = t == t0 ? 0 : t == t1 - 1 ? 1 : double(t - t0) / (t1 - t0);
+      const int b = std::clamp((int)std::lround(8192 + glideAt(bend, at) / 48 * 8192), 0, 16383);
+      const int p = press.empty() ? 0 : std::clamp((int)std::lround((padAt(press, at) - .45) / .55 * 127), 0, 127);  // as a keyboard sends it (ctl/hub.cpp, sendPress)
+      const double s = padAt(pad, at);
+      const int y = std::clamp((int)std::lround(s <= .5 ? 128 * s : 64 + 126 * (s - .5)), 0, 127);
+      const int order = t == t0 ? 1 : 4;  // where the finger is, before its note
+      if (b != was[0]) ev.push_back({t, order, {char(0xE0 | ch), char(b & 127), char(b >> 7)}});
+      if (p != was[1] && (!press.empty() || was[1] < 0)) ev.push_back({t, order, {char(0xD0 | ch), char(p)}});
+      if (y != was[2]) ev.push_back({t, order, cc(ch, 74, y)});
+      was[0] = b, was[1] = p, was[2] = y;
+      if (t == t1 - 1) break;
+    }
+    ev.push_back({t0, 3, {char(0x90 | ch), char(n.p), char(std::clamp((int)std::lround(n.v * 127), 1, 127))}});
+    ev.push_back({t1, 0, {char(0x80 | ch), char(n.p), char(0)}});
+  }
+}
 std::string chunk(const std::vector<Ev>& in, const std::string& name) {
   std::vector<Ev> ev = in;
   std::stable_sort(ev.begin(), ev.end(), [](const Ev& a, const Ev& b) { return a.t < b.t || (a.t == b.t && a.order < b.order); });
@@ -39,6 +77,7 @@ std::string midiFile(const song::Song& s, const std::vector<std::string>& ids) {
   for (size_t ti = 0; ti < s.tracks.size(); ++ti) {
     const song::Track& t = s.tracks[ti];
     std::vector<Ev> ev;
+    std::vector<song::Song::ENote> moved;  // at song beats: they bend, press or slide
     int ch = (int)(trks.size() % 16);
     if (ch == 9) ch = 10;  // keep channel 10 for drums out of the way
     for (const song::Clip& c : t.clips) {
@@ -51,11 +90,19 @@ std::string midiFile(const song::Song& s, const std::vector<std::string>& ids) {
         double sb = c.start + (a - c.off), eb = c.start + (b - c.off);
         uint32_t t0 = (uint32_t)std::lround(sb * TPQ), t1 = std::max(t0 + 1, (uint32_t)std::lround(eb * TPQ));
         int v = std::clamp((int)std::lround(n.v * 127), 1, 127);
-        ev.push_back({t0, 1, {char(0x90 | ch), char(n.p), char(v)}});
+        if (n.raw.isObj() && n.raw.get("nex").isObj()) {
+          moved.push_back(n);
+          moved.back().s = sb;
+          moved.back().l = eb - sb;
+          ++count;
+          continue;
+        }
+        ev.push_back({t0, 3, {char(0x90 | ch), char(n.p), char(v)}});
         ev.push_back({t1, 0, {char(0x80 | ch), char(n.p), char(0)}});
         ++count;
       }
     }
+    if (!moved.empty()) fingers(ev, moved, ch);
     if (!ev.empty()) trks.push_back(chunk(ev, t.name));
   }
   if (!count) return "";
@@ -101,7 +148,16 @@ std::vector<MidiNote> readMidi(const std::string& b, double* bpm, MidiTime* time
     size_t q = p + 8, end = std::min(b.size(), q + len);
     uint32_t t = 0;
     uint8_t run = 0;
-    std::vector<std::pair<int, uint32_t>> on[128];
+    std::map<int, std::vector<std::pair<int, uint32_t>>> on;  // channel and key: velocity, tick
+    const size_t first = r.size();
+    std::vector<int> chOf;                                    // of each of this track's notes
+    struct Move { uint32_t t; int kind; float v; };           // 0 bend (-1..1), 1 pressure, 2 slide
+    std::vector<Move> moves[16];
+    int range[16], hi[16], lo[16];
+    std::fill(range, range + 16, 48);
+    std::fill(hi, hi + 16, 127);
+    std::fill(lo, lo + 16, 127);
+    bool mpe = false;                                         // it says so
     while (q < end) {
       uint32_t d = 0;
       while (q < end) { uint8_t c = u8(q++); d = d << 7 | (c & 0x7f); if (!(c & 0x80)) break; }
@@ -122,13 +178,46 @@ std::vector<MidiNote> readMidi(const std::string& b, double* bpm, MidiTime* time
       }
       run = st;
       uint8_t k = u8(q), v = u8(q + 1);
+      const int ch = st & 15, key = ch << 7 | (k & 127);
       q += (st & 0xf0) == 0xc0 || (st & 0xf0) == 0xd0 ? 1 : 2;
-      if ((st & 0xf0) == 0x90 && v) on[k & 127].push_back({v, t});
-      else if (((st & 0xf0) == 0x80 || (st & 0xf0) == 0x90) && !on[k & 127].empty()) {
-        auto [vel, t0] = on[k & 127].front();
-        on[k & 127].erase(on[k & 127].begin());
+      if ((st & 0xf0) == 0x90 && v) on[key].push_back({v, t});
+      else if (((st & 0xf0) == 0x80 || (st & 0xf0) == 0x90) && !on[key].empty()) {
+        auto [vel, t0] = on[key].front();
+        on[key].erase(on[key].begin());
         r.push_back({tr, t0 / double(tpq), (t - t0) / double(tpq), k, vel});
+        chOf.push_back(ch);
+      } else if ((st & 0xf0) == 0xe0) moves[ch].push_back({t, 0, (float)(((v & 127) << 7 | (k & 127)) - 8192) / 8192.f});
+      else if ((st & 0xf0) == 0xd0) moves[ch].push_back({t, 1, .45f + .55f * (k & 127) / 127.f});
+      else if ((st & 0xf0) == 0xb0) {
+        if (k == 74) moves[ch].push_back({t, 2, v <= 64 ? v / 128.f : .5f + (v - 64) / 126.f});
+        else if (k == 101) hi[ch] = v;
+        else if (k == 100) lo[ch] = v;
+        else if (k == 6 && hi[ch] == 0 && lo[ch] == 0) range[ch] = std::min<int>(v, 96);
+        else if (k == 6 && hi[ch] == 0 && lo[ch] == 6 && ch == 0) mpe = v > 0;
       }
+    }
+    // the notes of an MPE track, each with what its channel did while it sounded
+    if (mpe) for (size_t i = first; i < r.size(); ++i) {
+      const int ch = chOf[i - first];
+      if (ch == 0) continue;
+      files::RecNote n;
+      n.s = r[i].beat;
+      n.e = r[i].beat + std::max(1e-6, r[i].len);
+      float now[3] = {0, .45f, .5f};
+      auto add = [&](double b, int kind, float x) { (kind == 0 ? n.bend : kind == 1 ? n.press : n.slide).emplace_back(b, kind == 0 ? std::clamp(x * range[ch], -48.f, 48.f) : x); };
+      bool begun = false, pressed = false;
+      auto begin = [&] { if (!begun) for (int k = 0; k < 3; ++k) add(n.s, k, now[k]); begun = true; };
+      for (const Move& m : moves[ch]) {
+        const double b = m.t / double(tpq);
+        if (b >= n.e - 1e-9) break;
+        if (b <= n.s + 1e-9) { now[m.kind] = m.v; continue; }
+        begin();
+        add(b, m.kind, m.v);
+      }
+      begin();
+      for (auto& x : n.press) pressed = pressed || x.second > .451f;
+      if (!pressed) n.press.clear();
+      r[i].raw = files::exprOf(n);
     }
     p = p + 8 + len;
   }

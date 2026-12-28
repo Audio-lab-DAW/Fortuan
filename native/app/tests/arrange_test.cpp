@@ -2042,6 +2042,8 @@ int main(int argc, char** argv) {
     const double x3 = A->view().x0;
     settle(0.3);
     check(A->view().x0 == x3, "any press stops the glide");
+    app.key({true, false, Key::Escape, 0});  // that press was a tap of the middle button: the Tool Picker is up
+    app.key({false, false, Key::Escape, 0});
     q = empty();
     press(q.x(), q.y());
     for (int i = 1; i <= 8; ++i) { app.pointer({PointerEvent::Move, q.x() + 10 * i, q.y(), 0, 1, 0}); frame(); }
@@ -3145,7 +3147,7 @@ int main(int argc, char** argv) {
     };
     lineAt(m.left() + 200, body, false, "at its title");
     shot("mixer-playhead");
-    lineAt(m.left() + 3, body + 3, true, "at its round corner");  // which starts lower
+    lineAt(m.left() + 3, body + (ui::windowCorner() > 8 ? 3.f : 0.f), true, "at its corner");  // a round one starts lower
     A->phLook = lookWas;
     A->playheadLookChanged();
     A->toggleMixer();

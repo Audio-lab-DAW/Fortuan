@@ -5,6 +5,7 @@
 #include "frame/settings_playhead.h"
 #include "frame/settings_decks.h"
 #include "frame/settings_mouse.h"
+#include "frame/settings_picker.h"
 #include "frame/settings_keys.h"
 #include "frame/settings_theme.h"
 #include "plugins/settings_page.h"
@@ -732,6 +733,7 @@ class SettingsView : public Box {
   void setSearch(const std::string& q) { fSearch->setValue(q); fill(); }
   bool key(const KeyEvent& e) override {
     if (fKeys && fKeys->key(e)) return true;  // a line of the Shortcuts page waits for its new keys, Esc too
+    if (View* f = window()->focused(); f && f != this && window()->keyCapture && f->key(e)) return true;  // a field waits for a key (Tool Picker)
     if (e.key == Key::Escape) { window()->closeLayer(this); return true; }
     return false;
   }
@@ -770,6 +772,7 @@ class SettingsView : public Box {
       const SettingTab& t = settingsSchema()[fTab];
       const auto subs = settingSubPages(t.id);
       if (!fSearch->value().empty()) fInfo->set("Search", "", "Every setting and every shortcut that matches, from all tabs. Clear the field to go back to the tabs");
+      else if (!subs.empty() && subs[std::min<size_t>(fSub, subs.size() - 1)] == "Tool Picker") fInfo->set(t.title + " › Tool Picker", "", "Hold its button: your tools stand around the pointer. Let go on one to take it");
       else fInfo->set(t.title + (subs.empty() ? "" : " › " + subs[std::min<size_t>(fSub, subs.size() - 1)]), "", tabAbout(t.id) + (t.id == "mixer" || t.id == "plugins" || t.id == "chords" ? "" : ". Point at a row to read about it; right-click resets it"));
       return;
     }
@@ -824,6 +827,10 @@ class SettingsView : public Box {
       else if (t.id == "arrange" && fSub < (int)subs.size() && subs[fSub] == "Playhead") addPlayheadPage(c, fPrefs, line);  // the small playhead that shows what its rows do
       else if (t.id == "keys" && fSub < (int)subs.size() && subs[fSub] == "Mouse tools") {
         fPlaced = addMousePage(c, fPrefs);
+        if (window()) std::exchange(fPlaced, nullptr)();
+      }
+      else if (t.id == "keys" && fSub < (int)subs.size() && subs[fSub] == "Tool Picker") {
+        fPlaced = addPickerPage(c, fPrefs);
         if (window()) std::exchange(fPlaced, nullptr)();
       }
       else if (t.id == "keys" && fSub < (int)subs.size() && subs[fSub] == "Macro devices") {

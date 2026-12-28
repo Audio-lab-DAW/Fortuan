@@ -276,6 +276,23 @@ class MidiLights : public Button {
   bool fOn[2] = {false, false};
 };
 
+// Ableton Link: there while it is Enabled. Two dots with a line between them and how many others play along; yellow while Play waits for
+// the bar. Drawn again only when one of these changes.
+class LinkSign : public Button {
+ public:
+  static constexpr float kW = 38;
+  LinkSign() : Button("") { width(kW); height(28); fLabel->setHidden(true); menuMark = false; }
+  void show(int others, bool waits);
+  int others() const { return fOthers; }
+  bool waits() const { return fWaits; }
+  void paint(SkCanvas* c, const Ctx& x) override;
+  std::string describe() const override { return "Ableton Link, " + std::to_string(fOthers) + (fOthers == 1 ? " other" : " others"); }
+
+ private:
+  int fOthers = 0;
+  bool fWaits = false;
+};
+
 }  // namespace fn::ui
 
 #include "arrange/map_panel.h"  // the Map: it builds on the buttons above

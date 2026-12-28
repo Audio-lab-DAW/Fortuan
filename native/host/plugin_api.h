@@ -1,6 +1,6 @@
 // AudioLab plug-in host layer: the one interface the engine talks to, whatever the plug-in format is.
-// Task NM1. Three implementations: VST3 (vst3_format.cpp), CLAP (clap_format.cpp) and, on the Mac, Audio Units
-// (au_format.mm). Nothing in here names a format's own types, so the engine, the mixer, the project file and the tests do
+// Task NM1. Four implementations: VST3 (vst3_format.cpp), CLAP (clap_format.cpp), LV2 (lv2_format.cpp) and, on the Mac,
+// Audio Units (au_format.mm). Nothing in here names a format's own types, so the engine, the mixer, the project file and the tests do
 // not change when one is added. Which format a plug-in has is told by its path (formatOf).
 #pragma once
 #include <cmath>
@@ -15,7 +15,7 @@
 namespace al {
 
 struct PluginInfo {
-    std::string format;      // "vst3", "clap" or "au"
+    std::string format;      // "vst3", "clap", "lv2" or "au"
     std::string path;        // the bundle or file on disk; an Audio Unit: "au:" and its three codes (the system finds the file)
     std::string uid;         // the format's own id of this plug-in inside the bundle
     std::string name, vendor, version, categories, sdk;
@@ -131,6 +131,10 @@ public:
                          const NoteEvent* notes, int noteCount, const ProcessContext& ctx) = 0;
     virtual int latencySamples() const = 0;
     virtual bool mapsController(int) const { return false; }           // task NB, live notes: 0..127, 128 pressure, 129 bend                          // for delay compensation
+    // Every finger's note by itself (MPE): 0 it says nothing about it, 1 it says it plays MPE (a zone of channels 2 to 16, MIDI), 2 the format
+    // has its own way (VST3 and CLAP note expression). Notes and controllers on channels 1..15 of a NoteEvent are then the fingers' (bend
+    // over 48 semitones, pressure, controller 74), see engine/plug/fingers.h. Read after prepare.
+    virtual int perNote() const { return 0; }
     virtual int64_t tailSamples() const = 0;                         // -1 = endless
     virtual bool getState(std::vector<uint8_t>& out) const = 0;      // goes into the project file as is
     virtual bool setState(const std::vector<uint8_t>& in) = 0;
@@ -208,11 +212,14 @@ public:
 
 PluginFormat* vst3Format();
 PluginFormat* clapFormat();
+PluginFormat* lv2Format();
 PluginFormat* auFormat();                          // null where there are no Audio Units
 std::vector<PluginFormat*> pluginFormats();        // those of this system, the one to prefer first
-PluginFormat* formatOf(const std::string& path);   // by the path: ".clap", "au:...", else VST3
+PluginFormat* formatOf(const std::string& path);   // by the path: ".clap", ".lv2", "au:...", else VST3
 // a plug-in may ask for a call on the main thread: how such a call gets there (returns at once)
 void setPluginMainPost(std::function<void(std::function<void()>)> post);
+void postPluginMain(std::function<void()> f);      // such a call; nothing happens while nobody has said how
+bool isLv2(const std::string& path);               // a folder that ends in .lv2, or a manifest.ttl in one that does not
 std::vector<std::string> findPluginFiles(const std::vector<std::string>& folders, const std::string& extension);
 std::string bundleStamp(const std::string& bundle);
 

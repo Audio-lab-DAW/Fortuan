@@ -42,9 +42,11 @@ std::string bundleArchs(const std::string& bundle) {
 #ifdef __APPLE__
     namespace fs = std::filesystem;
     std::error_code ec;
-    fs::path dir = fs::path(bundle) / "Contents" / "MacOS";
+    const bool lv2 = isLv2(bundle);   // its programs lie beside its texts
+    fs::path dir = lv2 ? fs::is_directory(bundle, ec) ? fs::path(bundle) : fs::path(bundle).parent_path() : fs::path(bundle) / "Contents" / "MacOS";
     std::string out;
     for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        if (lv2 && it->path().extension() != ".dylib" && it->path().extension() != ".so") continue;
         std::ifstream f(it->path(), std::ios::binary);
         unsigned char h[4096] = {0};
         f.read((char*)h, sizeof h);
@@ -99,7 +101,9 @@ std::string bundleStamp(const std::string& bundle) {
         t = std::max(t, (uint64_t)w.time_since_epoch().count());
         const auto s = fs::file_size(p, ec); if (!ec) n += (uint64_t)s;
     };
-    if (!fs::is_directory(bundle, ec)) add(bundle);
+    if (isLv2(bundle))   // everything lies side by side: the program and the texts that describe it
+        for (fs::directory_iterator it(fs::is_directory(bundle, ec) ? fs::path(bundle) : fs::path(bundle).parent_path(), ec), end; !ec && it != end; it.increment(ec)) { std::error_code e; if (it->is_regular_file(e)) add(it->path()); }
+    else if (!fs::is_directory(bundle, ec)) add(bundle);
     else for (const char* d : {"MacOS", "x86_64-win", "arm64ec-win", "arm64-win", "x86_64-linux", "aarch64-linux"})
         for (fs::directory_iterator it(fs::path(bundle) / "Contents" / d, ec), end; !ec && it != end; it.increment(ec)) add(it->path());
     return std::to_string(t) + ":" + std::to_string(n);
@@ -108,11 +112,17 @@ std::string bundleStamp(const std::string& bundle) {
 std::vector<PluginFormat*> pluginFormats() {
     std::vector<PluginFormat*> f{vst3Format(), clapFormat()};
     if (PluginFormat* a = auFormat()) f.push_back(a);
+    f.push_back(lv2Format());
     return f;
+}
+bool isLv2(const std::string& path) {
+    const auto ends = [&](const char* s) { const size_t n = strlen(s); return path.size() > n && path.compare(path.size() - n, n, s) == 0; };
+    return ends(".lv2") || ends("manifest.ttl");
 }
 PluginFormat* formatOf(const std::string& path) {
     if (path.rfind("au:", 0) == 0 && auFormat()) return auFormat();
     if (path.size() > 5 && path.compare(path.size() - 5, 5, ".clap") == 0) return clapFormat();
+    if (isLv2(path)) return lv2Format();
     return vst3Format();
 }
 #ifndef __APPLE__

@@ -9,6 +9,7 @@
 // windows' own events and the plug-ins' descriptors and timers come through the run loop (host/run_loop.h).
 // Set AL_ENGINE_NO_UI=1 to run without the windows.
 #include "plug_ui.h"
+#include "plug_drag.h"
 #include "plug_snap.h"
 #include "../../host/plugin_api.h"
 #include "../../host/run_loop.h"
@@ -132,13 +133,63 @@ void closeOne(const std::string& key) {
     if (w.p) w.p->closeEditor();
     XDestroyWindow(gDpy, w.win); XFlush(gDpy);
 }
+
+// an empty spot of the plug-in's picture moves its window (plug_drag.h)
+al::PlugDrag gDrag;
+std::string gDragKey;
+int gDragTimer = 0;
+double nowS() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+int editsOf(const OpenWin& o) { if (!o.p) return 0; const al::EditStats s = o.p->editStats(); return s.performs + s.begins; }
+// the picture around (x, y) of the screen, from the innermost window there: a parent does not hold what a child of another depth drew
+al::PlugPatch patchAt(Window win, int x, int y) {
+    al::PlugPatch out;
+    const Window root = DefaultRootWindow(gDpy);
+    Window at = win, child = 0; int px = 0, py = 0;
+    for (int deep = 0; deep < 16; ++deep) {
+        if (!XTranslateCoordinates(gDpy, root, at, x, y, &px, &py, &child)) return out;
+        if (!child) break;
+        at = child;
+    }
+    XWindowAttributes a{};
+    if (!XGetWindowAttributes(gDpy, at, &a) || a.map_state != IsViewable) return out;
+    const int r = (int)std::lround(al::PlugDrag::kAround * scale());
+    const int x0 = std::max(0, px - r), y0 = std::max(0, py - r), x1 = std::min(a.width, px + r), y1 = std::min(a.height, py + r);
+    if (x1 - x0 < 8 || y1 - y0 < 8) return out;
+    XImage* im = XGetImage(gDpy, at, x0, y0, (unsigned)(x1 - x0), (unsigned)(y1 - y0), AllPlanes, ZPixmap);
+    if (!im) return out;
+    out.w = x1 - x0; out.h = y1 - y0; out.px.reserve((size_t)out.w * out.h * 3);
+    for (int j = 0; j < out.h; ++j)
+        for (int i = 0; i < out.w; ++i) {
+            const unsigned long v = XGetPixel(im, i, j);
+            for (int c = 0; c < 3; ++c) out.px.push_back((uint8_t)(v >> (8 * c)));
+        }
+    XDestroyImage(im);
+    return out;
+}
+void dragTick() {
+    auto it = gOpen.find(gDragKey);
+    Window root = 0, child = 0; int x = 0, y = 0, wx = 0, wy = 0; unsigned mask = 0;
+    const bool on = it != gOpen.end() && XQueryPointer(gDpy, DefaultRootWindow(gDpy), &root, &child, &x, &y, &wx, &wy, &mask) && (mask & Button1Mask);
+    using Do = al::PlugDrag::Do;
+    const Do what = gDrag.tick(nowS(), x / scale(), y / scale(), on, true, it != gOpen.end() ? editsOf(it->second) : 0);
+    if (what == Do::Shoot) gDrag.shot(nowS(), patchAt(it->second.win, (int)std::lround(gDrag.x0() * scale()), (int)std::lround(gDrag.y0() * scale())));
+    else if (what != Do::Nothing) al::plugUiDrag(std::string(gDragKey), gDrag.dx, gDrag.dy, what == Do::End);
+    if (!gDrag.busy() && gDragTimer) { al::RunLoop::remove(gDragTimer); gDragTimer = 0; }
+}
+void dragDown(const std::string& key, const XButtonEvent& e) {
+    auto it = gOpen.find(key);
+    if (e.button != Button1 || (e.state & (ShiftMask | ControlMask | Mod1Mask | Mod4Mask)) || it == gOpen.end() || !it->second.panel) return;
+    gDragKey = key;
+    gDrag.down(nowS(), e.x_root / scale(), e.y_root / scale(), editsOf(it->second));
+    if (!gDragTimer) gDragTimer = al::RunLoop::addTimer(16, [] { dragTick(); });
+}
 void events() {
     while (XPending(gDpy)) {
         XEvent e; XNextEvent(gDpy, &e);
         const std::string* k = keyOf(e.xany.window);
         if (e.type == ButtonPress) {   // seen before the plug-in sees it (the grab below), then handed on
             XAllowEvents(gDpy, ReplayPointer, e.xbutton.time); XFlush(gDpy);
-            if (k) { const std::string key = *k; al::plugUiHand(key); }
+            if (k) { const std::string key = *k; dragDown(key, e.xbutton); al::plugUiHand(key); }
         } else if (e.type == ClientMessage && k && e.xclient.message_type == gProtocols && (Atom)e.xclient.data.l[0] == gDelete) {
             const std::string key = *k; const std::function<void()> cb = gOpen[key].onClosed;
             closeOne(key);

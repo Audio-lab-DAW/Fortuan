@@ -2,6 +2,7 @@
 // as a card with four outputs, two sequencer ports as an Ableton Push). Needs root and the kernel modules, so it is no ctest:
 //   modprobe snd-seq && modprobe snd-aloop && fortuan_linux_devices_test
 #include <alsa/asoundlib.h>
+#include <dlfcn.h>
 #include <sys/stat.h>
 
 #include <algorithm>
@@ -107,6 +108,40 @@ void midi() {
     check(until([&] { return changes > 0; }, 0.25) && pushes().empty(), "Push: noticed at once when it is pulled out" + when);
     check(!m->send(outId, light, 3), "Push: nothing is sent to a box that is gone" + when);
   }
+}
+
+// A MIDI 2.0 keyboard: its packets arrive whole, with the fine values and a note's own bend
+void midi2() {
+  struct Event { unsigned char type, flags, tag, queue; unsigned time[2]; snd_seq_addr_t source, dest; uint32_t w[4]; };
+  auto version = (int (*)(snd_seq_t*, int))dlsym(RTLD_DEFAULT, "snd_seq_set_client_midi_version");
+  auto put = (int (*)(snd_seq_t*, Event*))dlsym(RTLD_DEFAULT, "snd_seq_ump_event_output_direct");
+  if (!version || !put) { std::printf("--    MIDI 2.0: this alsa-lib has none\n"); return; }
+  Box box("Fine Keys");
+  if (version(box.h, 2) < 0) { std::printf("--    MIDI 2.0: this kernel has none\n"); return; }
+  auto m = fn::ctl::makePlatformMidi();
+  std::vector<std::vector<uint8_t>> in;
+  std::vector<double> fine;
+  std::vector<fn::ctl::MidiNoteMove> moves;
+  m->onMessage = [&](const std::string&, const uint8_t* b, size_t n) { in.emplace_back(b, b + n); fine.push_back(fn::ctl::midiFine().on ? fn::ctl::midiFine().v : -1); };
+  m->onNoteMove = [&](const std::string&, const fn::ctl::MidiNoteMove& v) { moves.push_back(v); };
+  std::string id;
+  int n = 0;
+  for (auto& p : m->ports()) if (p.input && p.name.find("Fine Keys") != std::string::npos) { ++n; id = p.id; }
+  check(n == 1 && m->open(id), "MIDI 2.0: the keyboard is one input, and opens");
+  auto send = [&](uint32_t a, uint32_t b) {
+    Event e{};
+    e.flags = 1 << 5;
+    e.source.port = (unsigned char)box.port[0];
+    e.dest = {SND_SEQ_ADDRESS_SUBSCRIBERS, 0};
+    e.queue = SND_SEQ_QUEUE_DIRECT;
+    e.w[0] = a;
+    e.w[1] = b;
+    return put(box.h, &e);
+  };
+  send(0x40903C00, 0x80000000);
+  send(0x40603C00, 0xC0000000);
+  check(until([&] { return in.size() == 1 && moves.size() == 1; }) && in[0] == std::vector<uint8_t>{0x90, 60, 64} && std::fabs(fine[0] - .5) < 1e-3 && moves[0].note == 60 && std::fabs(moves[0].v - .5) < 1e-6,
+        "MIDI 2.0: a note with its fine velocity, and its own bend");
 }
 
 double phase = 0;
@@ -256,6 +291,7 @@ int main() {
   systemIs("Loopback");
   setenv("ALSA_CONFIG_PATH", kConf, 1);
   midi();
+  midi2();
   sound();
   systemSound();
   std::printf("%d failed\n", bad);

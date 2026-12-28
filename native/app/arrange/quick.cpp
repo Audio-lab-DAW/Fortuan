@@ -94,6 +94,7 @@ void ArrangeScreen::placeHead(double b) {
   fTimeline->playheadTo(b);
   fRuler->playheadTo(b);
   sectionRow->playheadTo(b);
+  if (onHead) onHead(b);
   overviewsTo(b);
   fSongOv->playheadTo(b);
   fPiano->playheadTo(b);

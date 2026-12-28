@@ -78,5 +78,14 @@ try:
     tidy(g, 'o/r'); check(False, 'another release is refused')
 except SystemExit:
     check(g.calls == [], 'another release is refused and left alone')
+# since 1.869 the update zips are not on the page
+class Apart(Fake):
+    def read(self, asset): return json.dumps({'notes': NOTES, 'url': 'https://github.com/o/r/releases/download/older-versions/m.zip', 'win': {'url': 'https://github.com/o/r/releases/download/older-versions/w.zip'}})
+g = Apart(['Fortuan-macOS.pkg', 'Fortuan-Windows-Setup.exe', MANIFEST])
+tidy(g, 'o/r')
+check('.zip' not in g.body and 'Fortuan-macOS.pkg' in g.body and f'`{MANIFEST}` is for the updates' in g.body, 'with both installers no zip is named')
+g = Apart(['Fortuan-macOS.pkg', MANIFEST])
+tidy(g, 'o/r')
+check(f'[`{WIN}`](https://github.com/o/r/releases/download/older-versions/w.zip)' in g.body and 'm.zip' not in g.body, 'a missing installer: the zip is linked where it is')
 print(f'{fails} failed')
 sys.exit(fails > 0)

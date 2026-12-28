@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 """Plug-ins for Fortuan on Fortuan OS. Runs as the user; writes only into the home folder.
-   plugins add <file or folder>...   brings in .vst3 and .clap, also out of a .zip, .tar.* or .deb
+   plugins add <file or folder>...   brings in .vst3, .clap and .lv2, also out of a .zip, .tar.* or .deb
    plugins shelf                     the free ones that can be fetched, as JSON
    plugins get <id>                  fetches one from its maker and brings it in
    plugins windows on|off            Windows plug-ins, a test: Wine and yabridge, fetched into the home folder
@@ -13,6 +13,7 @@ HOME = os.path.expanduser('~')
 PLACE = os.environ.get('FORTUAN_PLUGINS', HOME + '/Plug-ins')
 SHARE = HOME + '/.local/share'
 WINDOWS = SHARE + '/fortuan-windows'
+ENDS = ('.vst3', '.clap', '.lv2')
 MOST = 4 << 30   # no plug-in archive unpacks to more
 
 # Free and open source, with a Linux version its maker publishes. The newest version is asked for when it is fetched, and the
@@ -136,6 +137,9 @@ def made_for(path):
 
 def kind(p):
     if os.path.isfile(p): return made_for(p)
+    if p.lower().endswith('.lv2'):   # its programs lie side by side with the texts that describe it, for several systems at times
+        all_ = {made_for(os.path.join(p, x)) for x in os.listdir(p)} - {''}
+        return next((k for k in ('linux', 'arm', 'mac') if k in all_), 'windows LV2' if 'windows' in all_ else '')
     c = os.path.join(p, 'Contents')
     here = os.listdir(c) if os.path.isdir(c) else []
     if 'x86_64-linux' in here: return 'linux'
@@ -144,13 +148,13 @@ def kind(p):
 
 def look(root):   # the plug-ins in a folder; a bundle is one
     low = root.lower()
-    if low.endswith(('.vst3', '.clap')): yield root; return
+    if low.endswith(ENDS): yield root; return
     if os.path.isfile(root): return
     for d, dirs, files in os.walk(root):
         for x in sorted(dirs):
-            if x.lower().endswith(('.vst3', '.clap')): dirs.remove(x); yield os.path.join(d, x)
+            if x.lower().endswith(ENDS): dirs.remove(x); yield os.path.join(d, x)
         for x in sorted(files):
-            if x.lower().endswith(('.vst3', '.clap')): yield os.path.join(d, x)
+            if x.lower().endswith(ENDS): yield os.path.join(d, x)
 
 
 def stem(p): return os.path.splitext(os.path.basename(p))[0]
@@ -184,9 +188,10 @@ def add(paths):
             elif low.endswith(('.pkg', '.dmg', '.component')): no.append(f'{os.path.basename(p)} is for the Mac. Get its Linux version'); continue
             else: root = p
             seen = list(look(root))
-            if not seen: no.append(f'No plug-in in {os.path.basename(p)}. Wanted: .vst3 or .clap'); continue
+            if not seen: no.append(f'No plug-in in {os.path.basename(p)}. Wanted: .vst3, .clap or .lv2'); continue
             for x in seen:
                 k = kind(x)
+                if not k and x.lower().endswith('.lv2') and os.path.isfile(x + '/manifest.ttl'): k = 'linux'   # only presets
                 if k == 'linux':
                     bring(x)
                     if stem(x) not in added: added.append(stem(x))
@@ -217,11 +222,11 @@ def real(n): return '__MACOSX/' not in n and not os.path.basename(n).startswith(
 
 
 def contents(p):
-    if p.lower().endswith(('.vst3', '.clap')): return dict(plugins=[stem(p)], sounds=0, songs=0)
+    if p.lower().endswith(ENDS): return dict(plugins=[stem(p)], sounds=0, songs=0)
     plugs, sounds, songs = [], 0, 0
     for n in filter(real, names(p)):
         parts = n.split('/')
-        at = next((x for x in parts if x.lower().endswith(('.vst3', '.clap'))), '')
+        at = next((x for x in parts if x.lower().endswith(ENDS)), '')
         if at:
             if stem(at) not in plugs: plugs.append(stem(at))
         elif n.lower().endswith(SOUNDS): sounds += 1

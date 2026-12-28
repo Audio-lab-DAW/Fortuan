@@ -809,6 +809,7 @@ std::vector<ui::MenuItem> DevicesDock::areaMenu(const std::string& id) {
   paste.sub = clip.empty() ? "Copy a device first" : clip.size() == 1 ? fxTitle(clip[0]) : "";
   items.push_back(std::move(paste));
   if (ui::MenuItem slide = song::padSlideItem(trackValue(), [this](const fm::Value& v) { setPadSlide(v); }); !slide.label.empty()) items.push_back(std::move(slide));
+  if (ui::MenuItem mpe = song::plugFingersItem(trackValue(), [this](const fm::Value& v) { flush(); put("inst", v, true); }); !mpe.label.empty()) items.push_back(std::move(mpe));
   if (const DevicePanel* p = panelOf("inst"); p && !diceGroups(p->def()).empty()) {
     ui::MenuItem m{"Dice\xE2\x80\xA6", [this] { openDice(); }};
     m.tip = "Roll this instrument's dials for a new sound, close or strange. Lock what you like";

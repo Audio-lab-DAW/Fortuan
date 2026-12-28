@@ -14,6 +14,7 @@
 #include "arrange/range_box.h"
 #include "arrange/song_overview.h"
 #include "arrange/sections.h"
+#include "video/film_row.h"
 #include "arrange/audio_bar.h"
 #include "arrange/bar_buttons.h"
 #include "arrange/channels_rise.h"
@@ -103,6 +104,8 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fHear(std::
   noteTap = [this](const std::string& t, int p, float v, bool on, double beat, int) { return fSlotRec.note(t, p, v, on, beat); };
   // ---- body: headers | ruler + timeline
   analysers.top = add<View>();  // docked analysers: nothing there until one is
+  filmBar = add<View>();  // the steps from a film to its music (video/steps.h)
+  filmBar->shrink(0).setHidden(true);
   View* body = add<View>();
   // The tracks float over the arrangement, which goes on behind them (Ilja, 23 Dec 2026): their column is painted after it,
   // so the children stand from right to left
@@ -128,6 +131,8 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fHear(std::
   sectionRow->setHidden(true);
   fTempoRow = right->add<ArrTempoRow>(this);
   fTempoRow->setHidden(true);
+  filmRow = right->add<video::FilmRow>(this);
+  filmRow->setHidden(true);
   chordRow = right->add<ArrChordRow>(this);
   chordRow->setHidden(true);
   arcRow = right->add<View>();
@@ -159,6 +164,8 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fHear(std::
   fSectionSpacer->setHidden(true);
   fTempoHead = left->add<ArrTempoHead>(this);  // task RST-A: beside the tempo lane
   fTempoHead->setHidden(true);
+  filmHead = left->add<video::FilmHead>(this);
+  filmHead->setHidden(true);
   fChordSpacer = left->add<Spacer>();  // beside the chord lane row (stage 10b)
   fChordSpacer->height(22);
   fChordSpacer->setHidden(true);
@@ -1147,6 +1154,7 @@ void ArrangeScreen::viewChanged() {
   if (fTempoRow && !fTempoRow->hidden()) fTempoRow->invalidate();
   if (sectionRow && !sectionRow->hidden()) sectionRow->invalidate();
   if (arcRow && !arcRow->hidden()) arcRow->invalidate();
+  if (filmRow && !filmRow->hidden()) filmRow->invalidate();
   if (onInClip) onInClip();
 }
 
@@ -1154,6 +1162,13 @@ void ArrangeScreen::showArcRow(bool on) {
   if (on == !arcRow->hidden()) { arcRow->invalidate(); return; }
   arcRow->setHidden(!on);
   arcHead->setHidden(!on);
+  relayout();
+}
+
+void ArrangeScreen::showFilmRow(bool on) {
+  if (on == !filmRow->hidden()) return;
+  filmRow->setHidden(!on);
+  filmHead->setHidden(!on);
   relayout();
 }
 
@@ -1423,7 +1438,7 @@ void ArrangeScreen::locate(double b) {
     phKick();
   }
   if (playing()) { fCursor = fPartPlay.playFrom(fCursor); if (fPartPlay.on()) liveLog.jumped(fCursor); fEngine->play(fCursor); fLaunch.jumped(fCursor); }
-  else { fBeat = fCursor; fTimeline->playheadTo(fBeat); fRuler->playheadTo(fBeat); sectionRow->playheadTo(fBeat); overviewsTo(fBeat); fSongOv->playheadTo(fBeat); fClock->set(fBeat, fSong.get()); fTempoHead->beatTo(fBeat); fOrbit->beat(fBeat, fSong.get()); updateLiveValues(fBeat); fMixer->playheadMoved(); }
+  else { fBeat = fCursor; fTimeline->playheadTo(fBeat); fRuler->playheadTo(fBeat); sectionRow->playheadTo(fBeat); if (onHead) onHead(fBeat); overviewsTo(fBeat); fSongOv->playheadTo(fBeat); fClock->set(fBeat, fSong.get()); fTempoHead->beatTo(fBeat); fOrbit->beat(fBeat, fSong.get()); updateLiveValues(fBeat); fMixer->playheadMoved(); }
   if (autoEd) autoEd->playheadTo(fBeat);
   if (!playing()) { mixFollows(); sendSectionMix(); }
   wake();
@@ -1711,6 +1726,7 @@ bool ArrangeScreen::tick(double now) {
       fTimeline->playheadTo(b);
       fRuler->playheadTo(b);
       sectionRow->playheadTo(b);
+      if (onHead) onHead(b);
       overviewsTo(b);
       fSongOv->playheadTo(b);
       if (fPartPlay.on()) { fLiveRow->beatTo(b); fTimeline->heldTo(); }
@@ -2441,6 +2457,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
     if (slot.top() > area.top()) c->drawRect(SkRect::MakeLTRB(area.left(), area.top(), area.right(), std::min(slot.top(), area.bottom())), p);
     if (slot.bottom() < area.bottom()) c->drawRect(SkRect::MakeLTRB(area.left(), std::max(slot.bottom(), area.top()), area.right(), area.bottom()), p);
   }
+  if (fS->filmRow) fS->filmRow->paintLines(c, x, SkRect::MakeLTRB(area.left(), area.top(), area.right(), area.bottom()));
   // notes open in a clip: everything around it is a little darker (Ilja, 23 Dec 2026). Part of this painting, no layer of its own.
   if (const float sh = fS->picShade(); sh > 0) {
     const auto& m = fS->fPicMove;
@@ -2807,6 +2824,21 @@ void ArrHeaders::knobSpots(std::vector<KnobSpot>& out) const {
     out.push_back({"t:" + s->tracks[t].id + ":pan", p});
   }
   out.push_back({"ms", masterRect(1)});
+}
+void ArrHeaders::actionSpots(std::vector<ActionSpot>& out) const {
+  const song::Song* s = fS->song();
+  if (!s || mixHidden()) return;
+  static constexpr struct { const char *id, *name; } kWhat[] = {{"track:mute", "Mute"}, {"track:solo", "Solo"}, {"track:arm", "Record arm"}, {"head:devices", "Devices"},
+                                                                {"head:read", "Read"}, {"head:write", "Write"}, {"head:lanes", "Lanes"}, {"head:monitor", "Monitor"}};
+  for (int t = 0; t < (int)s->tracks.size() && t < (int)fS->fRowY.size(); ++t) {
+    const song::Track& k = s->tracks[(size_t)t];
+    const float top = fS->fRowY[(size_t)t] - fS->fV.y0;
+    if (top + fS->rowHeight(t) < area().top() || top > area().bottom()) continue;
+    for (int b = 0; b < 8; ++b) {
+      if (b == 2 && (k.group || k.bus)) continue;  // nothing to record there
+      if (const SkRect r = buttonRect(t, b); !r.isEmpty() && r.left() >= 0) out.push_back({std::string(kWhat[b].id) + ":@" + k.id, std::string(kWhat[b].name) + ", " + k.name, r.makeOutset(1, 1)});
+    }
+  }
 }
 bool ArrHeaders::signInPicture(int t) const {
   const SkRect r = iconRect(t);

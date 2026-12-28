@@ -28,6 +28,7 @@
 #include "json.h"
 #include "pianoroll/midi_file.h"
 #include "platform/fontmgr.h"
+#include "imports/build.h"
 #include "rest/dawproject.h"
 #include "song/song.h"
 
@@ -166,10 +167,14 @@ void follow(const std::string& dir) {
   // DAWproject and back: the recording plays at its own speed through the change
   S.editClip(id, "Fade", [](fm::Value& x) { x = fm::objWith(x, fm::key("fi"), fm::Value::num(1.5)); return true; });
   check(rest::exportDawproject(S, dir + "/follow.dawproject", err), "DAWproject export " + err);
-  fm::Value w2;
-  std::vector<rest::DawAudioClip> au;
-  check(rest::readDawproject(dir + "/follow.dawproject", dir + "/daw", w2, au, err) && au.size() == 1, "and import " + err);
-  if (au.size() == 1) check(au[0].warp.empty() && about(au[0].off, off, 1e-3) && about(au[0].start, 10) && about(au[0].fi, 1.5), "the recording comes back unwarped at its place, the fade 1.5 beats long (" + n2(au[0].off) + ", " + n2(au[0].fi) + ")");
+  imports::Project dp;
+  imports::Built db;
+  check(imports::readForeign(dir + "/follow.dawproject", dp, err) && imports::build(dp, db, err) && db.audio.size() == 1, "and import " + err);
+  std::error_code dec;
+  std::filesystem::remove_all(dp.temp, dec);
+  const fm::Value w2 = db.song;
+  const std::vector<imports::AudioAsk>& au = db.audio;
+  if (au.size() == 1) check(!au[0].warped && about(au[0].off, off, 1e-3) && about(au[0].start, 10) && about(au[0].fi, 1.5), "the recording comes back unwarped at its place, the fade 1.5 beats long (" + n2(au[0].off) + ", " + n2(au[0].fi) + ")");
   song::Song B;
   check(B.openValue(w2, "back") && B.tempo == S.tempo && B.sigs.list.size() == 2 && B.sigs.list[1].n == 7, "tempo changes, glide and signature come back");
 }

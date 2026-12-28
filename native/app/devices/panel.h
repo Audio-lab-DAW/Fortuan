@@ -462,7 +462,11 @@ class DevicePanel : public ui::View {
   void build();
   void wireDial(ui::Dial* d, const ParamDef* q);
   void wireSlider(ui::Slider* s, const ParamDef* q);  // a parameter as a one-line slider: all a dial does
-  void addChoice(View* to, const ChoiceDef* ch);
+  void addChoice(View* to, const ChoiceDef* ch, bool tick = false);  // tick: a tick box, for something that is on or off
+  ui::ValueKind kindFor(const ParamDef* q, bool lead) const;
+  void buildFoot(View* side, const Section& s);  // the listening strip (Section::foot)
+  View* fFoot = nullptr;
+  ui::Button *fDiffFoot = nullptr, *fCompare = nullptr;
   View* buildGroup(View* page, const Section& s, bool title);  // a designed group (design.h)
   void packGroups(View* page, const Tab& t, View* header);     // the groups in columns as high as the card
   std::vector<std::pair<std::string, class ChoiceStrip*>> fStrips;

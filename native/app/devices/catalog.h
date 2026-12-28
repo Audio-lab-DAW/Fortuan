@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "include/core/SkColor.h"
+#include "core/ui/theme.h"
 #include "value.h"
 
 namespace fn::dev {
@@ -29,6 +30,7 @@ struct ParamDef {
   std::string says() const { return tip.empty() ? label : label + ": " + tip; }
   double toNorm(double v) const;    // real value -> 0..1 (log scale where the page uses one)
   double fromNorm(double t) const;  // 0..1 -> real value
+  ui::ValueKind kind() const;          // a level, a time, a frequency or another amount: the colour of its dial or slider
   std::string format(double v) const;  // "-18.0 dB", "2.20 s", "4.0:1"; the unit after the last space
 };
 
@@ -60,6 +62,10 @@ struct Section {                  // a named group of parameters (and choices) s
   bool floats = false;            // its dials stand free on the card, not in a sunk-in screen
   std::string when;               // the group shows only while this setting is not 0 ("!key": while it is); "" = always
   bool under = false;             // it stands under the group before it, in the same column
+  // docs/native-ui/control-language.md
+  int step = 0;                   // the place of this group in the order of work, shown as a number before its title; 0 = no step
+  bool field = false;             // a lighter ground in place of the outline: for a group of black wells, one per device at most
+  bool foot = false;              // the listening buttons: they stand in one strip along the device's foot, on every tab
 };
 
 struct Tab {
@@ -162,6 +168,7 @@ class Catalog {
   // others: not offered (the CLAP of a plug-in that is there as VST3), but found by type: a list by format can add them.
   static void setPlugins(std::vector<DeviceDef> list, std::vector<DeviceDef> others = {});
   static size_t plugins(bool inst);
+  static std::vector<const DeviceDef*> installed();  // every plug-in of this computer, the offered ones first
   static uint64_t pluginsVersion();  // grows with every setPlugins
   // the note names in its lists, after "Middle C is called" changed (core/note_name.h)
   static void renameNotes();

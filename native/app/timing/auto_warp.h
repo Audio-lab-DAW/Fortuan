@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "loops/loop_info.h"
 #include "song/song.h"
 
 namespace fn::timing {
@@ -22,5 +23,10 @@ NewWarp fitToTempo(const float* L, const float* R, size_t n, double sr, const st
 // The same for a clip that was just put into the song. `steps` = how many undo steps there were before that: both are one.
 // False and nothing changed when it has no steady beat. `name` = the file's name
 bool warpNewClip(song::Song& s, const std::string& clipId, const float* L, const float* R, size_t n, double sr, const std::string& name, size_t steps);
+
+// For every clip that comes in from a file. A file that says its own tempo (Acid WAV, Apple Loops) always follows the song, a single
+// sound never; any other file is listened to when `autoWarp` is on. The file's cut points go to the recording (Song::setAudioCuts).
+bool settleNewClip(song::Song& s, const std::string& clipId, bool autoWarp, const loops::LoopInfo* info, const float* L, const float* R, size_t n,
+                   double sr, const std::string& name, size_t steps);
 
 }  // namespace fn::timing

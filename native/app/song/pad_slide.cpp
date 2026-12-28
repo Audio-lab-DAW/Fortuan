@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <tuple>
 
 #include "devices/main_dials.h"
 #include "devices/song_link.h"
@@ -87,6 +88,27 @@ Value withPadSlides(Value scene, const Value& tracks) {
     out.push_back(n);
   }
   return any ? fm::objWith(scene, fm::key("nodes"), fm::makeArr(std::move(out))) : scene;
+}
+
+ui::MenuItem plugFingersItem(const Value& track, std::function<void(const Value&)> set) {
+  ui::MenuItem m;
+  const Value I = track.get("inst");
+  if (I.get("preset").str() != "vst3" || !I.get("vst3").isObj()) return m;
+  const Value P = I.get("vst3");
+  const std::string now(P.get("mpe").str());
+  m.label = "MPE";
+  m.value = now == "on" ? "On" : now == "off" ? "Off" : "Automatic";
+  m.tip = "Every finger bends, presses and slides its own note in this plug-in. Some need MPE turned on in their own window too";
+  for (auto [id, label, tip] : {std::tuple{"", "Automatic", "On when plug-in can play it"}, {"on", "On", "For a plug-in that plays MPE and does not say so"}, {"off", "Off", "All fingers bend together"}}) {
+    ui::MenuItem k{label, [set, I, P, id = std::string(id)] {
+      set(fm::objWith(I, fm::key("vst3"), id.empty() ? fm::objWithout(P, fm::key("mpe")) : fm::objWith(P, fm::key("mpe"), Value::str(id))));
+    }};
+    k.check = true;
+    k.checked = now == id;
+    k.tip = tip;
+    m.kids.push_back(std::move(k));
+  }
+  return m;
 }
 
 ui::MenuItem padSlideItem(const Value& track, std::function<void(const Value&)> set) {
