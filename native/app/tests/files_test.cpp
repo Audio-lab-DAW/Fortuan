@@ -258,6 +258,12 @@ int main(int argc, char** argv) {
     lim.ceiling = -1;
     files::PostReport r2 = files::postProcess(hot, lim);
     check(r2.after.truePeak <= -0.85 && r2.limitedDb < -3, "true-peak limiter: +3 dBFS comes out at or under -1 dBTP (" + fmt(r2.after.truePeak) + ", " + fmt(r2.limitedDb) + " dB)");
+    files::Pcm held = sine(1000, .8995, 2.0);  // -0.92 dBFS: what a Limiter on the Master at -1 dB may leave
+    const std::vector<float> was = held.L;
+    lim.allow = .15;
+    const bool same = files::postProcess(held, lim).limitedDb == 0 && held.L == was;
+    files::Pcm loud = sine(1000, 1.4, 2.0);
+    check(same && files::postProcess(loud, lim).limitedDb < -3, "a song that the Limiter on the Master holds is not limited twice, one that is too loud still is");
     files::Pcm n = sine(997, 0.5, 2.0);
     files::PostOpts np;
     np.normalizePeak = -0.1;

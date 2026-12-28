@@ -14,7 +14,7 @@ using namespace pic;
 
 namespace {
 constexpr double kSecs = 6, kLo = -36, kHi = 9;
-constexpr SkColor kSound = 0xff2f8cc4, kWarm[3] = {0xffb24a17, 0xffff9a3d, 0xffffe0b2}, kSnap = 0xffffe26b;
+constexpr SkColor kSound = 0xff2f8cc4, kWarm[3] = {0xffb24a17, 0xffff9a3d, 0xffffe0b2}, kSnap = 0xffffe26b, kBodyInk = 0xffa9cfe8, kOnWarm = 0xff1a1408;  // colour: the sound cool, what is taken warm, in every theme (the picture is always dark)
 constexpr float kFoot = 18;
 
 struct LimWall {
@@ -95,13 +95,13 @@ void limMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     for (int k = 0; k < 3; ++k) {
       const float w = (W.R - W.L) * (float)(sum[k] / all);
       c->drawRect(SkRect::MakeLTRB(x, t, x + w, b), fill(kWarm[k]));
-      if (w > 44) text(c, a, kNames[k], x + 5, b - 3.5f, k ? 0xff1a1408 : SK_ColorWHITE, 9.5f, 0, true);
+      if (w > 44) text(c, a, kNames[k], x + 5, b - 3.5f, k ? kOnWarm : SK_ColorWHITE, 9.5f, 0, true);
       x += w;
     }
   }
   if (W.character()) {
-    text(c, a, fmt("Body %+.1f", a.heard->rep(7)), W.L + 4, W.T + 13, 0xffa9cfe8, 10, 0, true);
-    text(c, a, fmt("Snap %+.1f dB", a.heard->rep(8)), W.L + 66, W.T + 13, kSnap, 10, 0, true);
+    text(c, a, fmt("Body %+.1f", a.heard->rep(7)), W.L + 96, 15, kBodyInk, 10, 0, true);
+    text(c, a, fmt("Snap %+.1f dB", a.heard->rep(8)), W.L + 152, 15, kSnap, 10, 0, true);
   }
 }
 }  // namespace

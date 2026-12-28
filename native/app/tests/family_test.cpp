@@ -136,6 +136,13 @@ const char* kSong = R"({"bpm":120,"master":0,"mfx":[{"id":"mm","type":"spec","on
 
 // every family by itself: each type exists, every way from mode to mode keeps the knobs both have, and back is as it was
 void pure() {
+  {  // the Limiter, mode Master, as the engine reads it: its switches are true and false, its character a word
+    const Value p = dev::newFx(*dev::Catalog::get().fx("mlim"), "x1").get("p");
+    check(p.get("tp").isBool() && p.get("tp").boolean() && p.get("lvl").boolean() && p.get("live").isBool() && !p.get("live").boolean() && p.get("alg").str() == "own" && p.get("ceil").num() == -1,
+          "Limiter: true peak and its stages on, live off, in the song's own form");
+    const dev::DeviceFamily* f = dev::familyOfType("limit", false);
+    check(f && f->name == "Limiter" && f->modes.size() == 3 && f == dev::familyOfType("clip", false) && f == dev::familyOfType("mlim", false), "Limiter: Master, Clip and Simple are one device");
+  }
   const dev::Catalog& cat = dev::Catalog::get();
   int ways = 0;
   bool types = true, kept = true, slot = true, back = true, once = true;
