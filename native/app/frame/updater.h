@@ -24,6 +24,7 @@ bool sha256File(const std::string& path, std::string* hex);
 
 struct Manifest {
   std::string version, url, sha256, notes, date;  // date: older versions only
+  std::string changes;  // the notes with their signs (docs/design/change-notes.md); "" = an older manifest
   double size = 0;
   int build = 0;
   bool valid = false;
@@ -72,6 +73,7 @@ class Updater {
   std::function<void()> onHeld;
   std::function<void()> onRefused; // what it fetched by itself did not pass the checks: not again by itself
   std::function<bool()> automatic; // the setting
+  std::function<void(bool)> setAutomatic;
   bool installsOnClose() const { return fState == Ready && !fBack && automatic && automatic(); }
   void takeOver(const Manifest& m, const std::string& payload);  // Ready with what the last run had fetched and checked
   bool going() const { return fGoing; }  // the user asked for the restart already
@@ -151,8 +153,11 @@ class Updater {
   bool fQuiet = false, fArmed = false, fBack = false, fGoing = false, fSelf = false, fHeld = false;
 };
 
-// "Updates" window: New update available, three short bullets, Later / Update and restart, the list of older versions; progress; errors in plain words. Opens once.
+// "Updates" window (update_window.cpp): one window for every step, always the same size. Opens once.
 // older = straight to the menu of older versions.
 ui::View* openUpdates(ui::Window& w, Updater& u, bool older = false);
+// The same window with what is new: after an update everything since the version before it (updated = true; since may be ""),
+// from the Help menu this version, and the older ones folded below.
+ui::View* openChanges(ui::Window& w, Updater& u, bool updated = false, const std::string& since = {});
 
 }  // namespace fn::frame

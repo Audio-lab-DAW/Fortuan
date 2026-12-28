@@ -30,7 +30,8 @@ void AppCore::wireUpdates() {
 
   // how the last one went, then its leftovers go
   const auto last = frame::takeUpdateResult(resultFile);
-  if (last.found && last.ok) fFrame->notices.post("Updated to Fortuan " + last.label, 1, frame::Notices::Loud);
+  fFrame->lookForNews(last.found && last.ok);
+  if (last.found && last.ok && !fFrame->hasNews()) fFrame->notices.post("Updated to Fortuan " + last.label, 1, frame::Notices::Loud);
   else if (last.found) fFrame->notices.post("Update to " + last.label + " did not work. " + last.error + " Your Fortuan was not changed.", 3, frame::Notices::Loud);
   if (last.found && !last.ok) fFrame->prefs.set("updates.refused", frame::Json(last.label));  // Automatic updates does not try it at every start
   frame::stopPreparing(false);
@@ -55,6 +56,7 @@ void AppCore::wireUpdates() {
       if (parsed && j.type == frame::Json::Obj) {
         m.version = j.get("version");
         m.notes = j.get("notes");
+        m.changes = j.get("changes");
         m.build = (int)j.getNum("build");
         payload = frame::findPayload(dir + "/unpacked");
       }
@@ -146,7 +148,7 @@ void AppCore::wireUpdates() {
   io.install = [app, resultFile](const std::string& payload, const std::string& label, bool open) { frame::startFinish(payload, app, resultFile, label, open); };
   io.keep = [dir](const std::string&, const frame::Manifest& m) {
     frame::Json j = frame::Json::object();
-    j.set("version", m.version).set("build", m.build).set("notes", m.notes);
+    j.set("version", m.version).set("build", m.build).set("notes", m.notes).set("changes", m.changes);
     std::ofstream(fs::u8path(dir + "/kept.json"), std::ios::binary) << j.dump();
   };
   u.setIO(std::move(io));

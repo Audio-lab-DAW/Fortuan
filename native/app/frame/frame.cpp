@@ -166,6 +166,7 @@ void AppFrame::begin() {
     if (!updater.view) notices.post("Fortuan " + updater.manifest().version + " is ready. Help > Check for Updates puts it in place.", 1, Notices::Loud);
   };
   updater.automatic = [this] { return prefs.flag("general.autoUpdate"); };
+  updater.setAutomatic = [this](bool on) { prefs.set("general.autoUpdate", Json(on)); };
   updater.onHeld = [this] { if (fClock) static_cast<ClockView*>(fClock)->wakeAt(fWin.now() + 2); };
   updater.onRefused = [this] { prefs.set("updates.refused", Json(updater.manifest().label())); };
   updater.onFail = [this] {
@@ -301,6 +302,7 @@ void AppFrame::showStartup() {
       for (const std::string& p : std::exchange(fOpenFirst, {})) { openProject(p); *reopened = true; }
     if (!*reopened && (prefs.flag("general.startScreen") || (noSong && noSong())) && !fSafe) cmds.run("file.start");
     fStarting = false;
+    showNews(true);
     checkUpdatesQuietly();
   };
   // task SPN: the splash is the loading screen: it shows first, the project opens under it, the start screen follows it
@@ -362,7 +364,23 @@ void AppFrame::updateStep(double now) {
   if (fClock) static_cast<ClockView*>(fClock)->wakeAt(now < 0 ? fWin.now() : fUpdateAt >= 0 ? std::min(fUpdateAt, now + 1) : now + 1);
 }
 
+void AppFrame::lookForNews(bool swapped) {
+  const std::string seen = prefs.text("updates.seen");  // the version whose changes were shown last
+  fNews = seen.empty() ? swapped : compareVersions(updater.current(), seen) > 0;
+  if (!fNews) prefs.set("updates.seen", Json(updater.current()));
+}
+
+bool AppFrame::showNews(bool overStart) {
+  if (!fNews || fStarting || (updateBusy && updateBusy()) || (!overStart && fWin.topLayer())) return false;
+  fNews = false;
+  const std::string seen = prefs.text("updates.seen");
+  prefs.set("updates.seen", Json(updater.current()));
+  openChanges(fWin, updater, true, seen);
+  return true;
+}
+
 void AppFrame::checkUpdatesQuietly() {
+  showNews();
   if (fStarting || updateTidy || (!prefs.flag("general.checkUpdates") && !prefs.flag("general.autoUpdate")) || !updater.hasIO() || !updater.fromCI()) return;
   if (updateBusy && updateBusy()) return;
   if (fOffer && updater.state() == Updater::Available) {

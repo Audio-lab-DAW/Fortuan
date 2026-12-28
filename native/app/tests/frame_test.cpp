@@ -558,7 +558,7 @@ void testUpdater(const std::string& out) {
   check(r.findAny("New update available") != nullptr, "Updates window: 'New update available'");
   r.shot("updates");
   check(r.findAny("Installed") != nullptr && r.findAny("99.5") != nullptr && r.findAny("Last checked") != nullptr && r.findAny("Today") != nullptr, "Updates window: installed, newest and last checked stand in their boxes");
-  check(r.findAny("• New window") != nullptr && r.findAny("• Older") == nullptr, "Updates window: short points, only what is newer than this version");
+  check(r.findAny("New window") != nullptr && r.findAny("Older") == nullptr, "Updates window: what is new, only what is newer than this version");
   check(r.findAny("Fortuan is 212 MB on this computer") != nullptr, "Updates window: the size of the app");
   check(r.fr().prefs.number("updates.checked") > 1.6e9, "The time of the last look is kept");
   r.click(r.findAny("Update and restart"));
@@ -594,6 +594,10 @@ void testUpdater(const std::string& out) {
       Rig q(dirFor("updone"), out);
       begin(q);
       check(closed == 0 && q.findAny("Fortuan restarts by itself when done. You can keep working.") != nullptr, "One click: the window says that Fortuan restarts by itself");
+      check(q.findAny("logo at work") != nullptr, "One click: the logo moves while it downloads");
+      q.settle(0.2);
+      q.shot("updates-one-click-start");
+      q.settle(1);
       q.shot("updates-one-click");
       arrive();
       check(closed == 1, "One click: with the window open it restarts as soon as the download is checked");
@@ -871,6 +875,53 @@ void testUpdater(const std::string& out) {
   check(s.findAny("updates") != nullptr, "After the splash it looks, and the window opens");
   s.closeAll();
   s.fr().shutdown();
+
+  {  // after an update: the same window, once, with what is new
+    Rig q(dirFor("updnews"), out);
+    const std::string cur = q.fr().updater.current();
+    q.fr().updater.setIO(io);
+    q.fr().updater.setBuild(1);
+    q.fr().lookForNews(false);
+    check(!q.fr().hasNews() && q.fr().prefs.text("updates.seen") == cur, "What is new: a first start tells nothing");
+    q.fr().prefs.set("updates.seen", Json("1.866"));
+    q.fr().lookForNews(true);
+    bool plays = true;
+    q.fr().updateBusy = [&] { return plays; };
+    q.fr().checkUpdatesQuietly();
+    check(q.findAny("updates") == nullptr && q.fr().hasNews(), "What is new: not while a song plays");
+    plays = false;
+    q.fr().checkUpdatesQuietly();
+    q.settle(0.3);
+    View* w = q.findAny("updates");
+    check(w && q.findAny("Updated to Fortuan " + cur) != nullptr && q.findAny("Here is what changed since 1.866.") != nullptr && q.findAny("logo") != nullptr,
+          "What is new: after an update the window says so, and the logo stands");
+    q.shot("updates-updated");
+    for (int i = 1; i <= 3 && w; ++i) {
+      q.app->scroll({(float)q.centre(w).x(), (float)q.centre(w).y() + 60, 0, -300, true});
+      q.shot("updates-updated-" + std::to_string(i));
+    }
+    const SkRect told = w ? w->winRect() : SkRect();
+    q.settle(20);
+    check(q.findAny("updates") != nullptr, "What is new: it does not go away by itself");
+    q.click(q.findAny("Turn on automatic updates"));
+    q.settle(0.3);
+    check(q.fr().prefs.flag("general.autoUpdate") && q.findAny("Automatic updates are on") != nullptr, "The quiet button switches automatic updates on");
+    q.click(q.findAny("Automatic updates are on"));
+    q.settle(0.3);
+    check(!q.fr().prefs.flag("general.autoUpdate"), "A second click switches them off again");
+    q.click(q.findAny("Done"));
+    q.settle(0.3);
+    check(q.findAny("updates") == nullptr && q.fr().prefs.text("updates.seen") == cur, "What is new: Done closes it");
+    q.fr().lookForNews(false);
+    check(!q.fr().hasNews(), "What is new: shown once");
+    q.fr().cmds.run("help.checkUpdates");
+    q.settle(0.3);
+    w = q.findAny("updates");
+    check(w && w->winRect() == told, "Updates window: the same size and place at every step");
+    q.shot("updates-found-real-notes");
+    q.closeAll();
+    q.fr().shutdown();
+  }
 }
 
 #if defined(__linux__)

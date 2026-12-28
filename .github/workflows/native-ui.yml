@@ -60,6 +60,8 @@ jobs:
         shell: bash   # = -eo pipefail: a check that fails or crashes in "test | tee" fails the job
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+      - name: Update notes - every line has its sign and a short name (docs/design/change-notes.md)
+        run: python3 tools/native-app/check_notes.py
       - name: Tools
         run: sudo apt-get update -q && sudo apt-get install -y -q ninja-build libfontconfig1-dev fonts-dejavu-core > /dev/null
       - uses: actions/cache@v4
@@ -108,6 +110,7 @@ jobs:
           V=$(head -n1 native/app/res/daw-version.txt | tr -d '[:space:]')
           python3 tools/native-app/make_manifest.py --version "$V" --build "$GITHUB_RUN_NUMBER" --base "https://github.com/$GITHUB_REPOSITORY/releases/download/check" \
             --mac nui-out/update/package.zip --win nui-out/update/package.zip --notes native/app/res/update-notes.txt --out nui-out/manifest.json
+          python3 tools/native-app/check_notes.py --manifest nui-out/manifest.json
           python3 tools/native-app/test_keep_older.py | tee -a update.txt
           { echo "### Linux updates"; echo; echo '```'; tail -5 update.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Settings rows and small frame windows (task NGP)
@@ -998,6 +1001,7 @@ jobs:
             native/app/res/daw-version.txt
             native/app/res/update-notes.txt
             tools/native-app/make_manifest.py
+            tools/native-app/check_notes.py
             tools/native-app/keep_older.py
           sparse-checkout-cone-mode: false
           path: src

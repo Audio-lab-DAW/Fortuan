@@ -58,8 +58,16 @@ tools/native-app/splash-wall/README.md. The turning axolotl of the earlier splas
   hand put there. The Dock keeps drawn icons in its own file (`com.apple.dock.iconcache` in the user's cache folder), which outlives a restart of the
   Dock: the file goes and the Dock starts again. On Windows Explorer is told first, then the pinned, desktop and Start menu shortcuts are written once
   more; the other order leaves the taskbar on the old icon. Once per icon: `<settings>/icon-shown` against `FN_ICON_ID` (a hash of `icon.ico`).
-- **The window** (Ilja, 11 Dec 2026): boxes Installed, Newest and, apart, Last checked (`updates.checked`); short points of what is new; the size of the app
-  (measured once on a worker when the window opens) and of the download in small print; the logo is `ui::drawFortuanLogo` (arrange/fortuan_logo.h), the one the whole app uses.
+- **The window** (Ilja, 28 Dec 2026; `frame/update_window.cpp`): one window for the whole way, 640 x 590 at every step, nothing else pops up. Four
+  pictures on a line (Found, Download, Install, What's new); the line fills with the download. Boxes Installed, Newest and, apart, Last checked
+  (`updates.checked`), under them what is new; the size of the app and of the download in small print. Its logo is the plain pill with the gold line
+  (`ui::drawFortuanLogo`): it stands, and only while something is downloaded or checked it morphs into the version kept for later (`LogoLook::other`), with
+  even gold waves that run.
+  "Turn on automatic updates" is a `QuietButton`: faint words without a box, clear under the pointer; gone once the setting is on.
+- **What is new** (same window, `openChanges`): opens by itself once after an update, at the first quiet moment (`AppFrame::lookForNews`, `showNews`,
+  pref `updates.seen` = the version told last), with everything since then, and stays until it is closed. Help > What Is New opens it with this
+  version and the older ones folded below. The list (`frame/changes.*`): big changes as cards, the others as names under their part of the app,
+  a click opens the sentence, fixes in one line. How the lines are written: docs/design/change-notes.md.
 - **Going back:** Help > Revert to Older Version (or the same button in the update window) is a menu of the builds before this one: a line each, the
   picked one with what was new in it, and one button, "Revert to 1.845". It goes through the same download, checks and swap. The version left behind is not offered by itself again (`updates.skip`; versions from before this list only wait a day), by hand it is.
   When a new build is published, `tools/native-app/keep_older.py` moves the replaced one into the single pre-release "Older versions" (tag
@@ -124,8 +132,8 @@ Left out: Export "Pick a folder first when the browser allows it" (browser only)
 Shortcuts tab's per-key editor (not in the parity rows; the keys window lists the Registry's keys read-only).
 
 Windows: Keyboard shortcuts (since 25 Dec 2026 the page Settings > Shortcuts, `help.shortcuts` opens it there), CPU and frame box (#cpuPop: fps, UI ms median/95 %, load = UI ms / display frame, dropped frames of the last 5 s, latency from the
-buffer setting, engine lines; one wake a second; `view.cpu`), What is new (#uywM: desktop/update-notes.txt compiled in as
-`notes/update-notes.txt`, newest first, Copy; `help.whatsNew`). Toast (#toast) and notifications were already there (notices.cpp).
+buffer setting, engine lines; one wake a second; `view.cpu`), What is new (`help.whatsNew`; since 28 Dec 2026 a page of the update window, see
+"What is new" above). Toast (#toast) and notifications were already there (notices.cpp).
 Not done: Grid (#gridWin) is the Grid instrument's big module editor (stage 9 devices, not a frame window); Fit to headroom (#fhWin) needs an
 offline render of the song and of each track (stage 15/16); #tmStyle is only the page's `<style>` element of the Time Machine (nothing to port);
 Lessons (#lmg, #lmgO) and Workshop (#xtWs) are too big for this task.
