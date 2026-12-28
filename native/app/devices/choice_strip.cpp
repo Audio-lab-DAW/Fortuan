@@ -115,9 +115,34 @@ ChoiceStrip::ChoiceStrip(std::string name, std::vector<std::pair<std::string, st
 }
 
 void ChoiceStrip::setValue(const std::string& v) {
-  if (v == fValue) return;
+  if (v != fValue) choose(v, false);
+}
+
+void ChoiceStrip::choose(const std::string& v, bool byHand) {
+  fFrom = -1;
+  for (int i = 0; i < (int)fOpts.size(); ++i) if (fOpts[(size_t)i].first == fValue) fFrom = std::min(i, (int)fW.size() - 1);
   fValue = v;
+  for (int i = 0; i < (int)fOpts.size(); ++i) if (fOpts[(size_t)i].first == v && std::min(i, (int)fW.size() - 1) == fFrom) fFrom = -1;  // both behind the last tile
+  fGo = {};
+  fGo.w.jump(1);
+  fGo.to = 1;
+  if (byHand && fFrom >= 0 && window() && !ui::standing() && ui::LightEngine::power > 0) {
+    fGo.w.jump(0);
+    fGo.to = 0;
+    fGo.aim(1, kFade);
+    animate();
+  } else {
+    fFrom = -1;
+  }
   invalidate();
+}
+
+// one step of the fade: the block that goes out, the one that lights up and the edges they reach
+bool ChoiceStrip::tick(double now) {
+  const bool more = fGo.step(now);
+  if (!more) fFrom = -1;
+  invalidate();
+  return more;
 }
 
 void ChoiceStrip::bare() {
@@ -177,10 +202,24 @@ void ChoiceStrip::paint(SkCanvas* c, const ui::Ctx& x) {
     c->drawPath(b.detach(), p);
     return;
   }
+  // the light of the chosen block. Eight steps on the way over: the light engine keeps each as a small picture and draws it again next time
+  const float go = fFrom < 0 ? 1.f : std::round(std::clamp(fGo.at(x.now), 0.f, 1.f) * 8) / 8;
+  auto isOn = [&](int i) { return fOpts[(size_t)i].first == fValue; };
+  auto lamp = [&](int i) { return isOn(i) ? go : i == fFrom ? 1 - go : 0.f; };
+  ui::Lit lit(this, c, x);
+  for (int i = 0; i < (int)fW.size() && alpha >= 1; ++i) lit.lamp(cell(i), col, ui::Lit::choice * lamp(i), ui::Lit::kChoiceReach);  // pale: the choice does nothing now, so it does not shine
+  lit.ready();
+  lit.well(SkRect::MakeXYWH(0, title(), w, kH), ui::flatCorner(2));
   for (int i = 0; i < (int)fW.size(); ++i) {
     const SkRect r = cell(i);
-    const bool on = fOpts[(size_t)i].first == fValue, hot = i == fHot && hovered();
-    ui::drawChoiceCell(c, x.th, r, col, on, hot);
+    const bool on = isOn(i), hot = i == fHot && hovered();
+    const float k = lamp(i);  // the filled block fades over with its light
+    if (k < 1) ui::drawChoiceCell(c, x.th, r, col, false, hot);
+    if (k > 0) {
+      if (k < 1) c->saveLayerAlphaf(&r, k);
+      ui::drawChoiceCell(c, x.th, r, col, true, hot);
+      if (k < 1) c->restore();
+    }
     const SkColor ink = on || hot ? x.th.ink : x.th.lab;
     if (fWaves) {
       SkPaint p;
@@ -211,8 +250,7 @@ bool ChoiceStrip::pointer(const PointerEvent& e, SkPoint p) {
   if (i < 0) return false;
   if (fPics) { openPics(); return true; }
   if (fOpts[(size_t)i].first != fValue) {
-    fValue = fOpts[(size_t)i].first;
-    invalidate();
+    choose(fOpts[(size_t)i].first, true);
     if (onPick) onPick(fValue);
   }
   return true;
@@ -260,8 +298,7 @@ bool ChoiceStrip::scroll(const ScrollEvent& e, SkPoint) {
   const int to = std::clamp(i + (fAcc > 0 ? -1 : 1), 0, (int)fOpts.size() - 1);
   fAcc = 0;
   if (to != i) {
-    fValue = fOpts[(size_t)to].first;
-    invalidate();
+    choose(fOpts[(size_t)to].first, true);
     if (onPick) onPick(fValue);
   }
   return true;

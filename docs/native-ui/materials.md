@@ -69,6 +69,19 @@ Done that day: "=" (track strip), P and Before / After of the Mixer's sends, sig
 (Design, On / Off, link), `LitButton`, the Mixer's compare bar and Stage, Live Hold and Fill, the way back to the song (Clips),
 the spectrum's Peak and pin, track control layouts, the grid's Editor, Export presets, song templates, analyser modules.
 
+### The chosen block of a choice row (28 Dec 2026)
+Ilja's pick (`LT1 WY2 BL1 MV2`): the chosen block of a device's choice row (`dev::ChoiceStrip`) shines faintly on the edges
+near it, further than a button, and goes over to the next block with a short fade. No glow, the block itself looks as before.
+- Strength `Lit::kChoice` 0.5 of a lit button, reach `Lit::kChoiceReach` 1.6 times a lit button's, fade `ChoiceStrip::kFade` 120 ms.
+  A slider that is a choice (`Slider::Blocks` with options) looks the same and shines the same; its block slides over.
+- A lamp with a reach over 1 (`Spec::carry`) uses the curve of the pick page: `1 / (1 + (d/s)^2)` from the lamp's nearest
+  point, times the cosine to the edge and the soft end. It carries to the next controls, which stand further off than two buttons do.
+- `Lit::well` is `screen()` for a box whose lamps stand inside it: they light its own walls.
+- In devices these catch light too (from lit buttons as well): the caps of dials and the wells of sliders
+  (`ValueView::catchesLight`), and the wall of the picture. Dials and sliders elsewhere do not.
+- The fade has eight steps, so each is a cached small picture the second time. A pale row (it does nothing now) does not
+  shine; with fewer animations it changes at once.
+
 Not changed on 22 Dec: dial screens' value light (`DialRow`), the gallery's point lamps (`LightEngine::band/pool`).
 
 ## Tests (fortuan_native_headless, golden `materials.png`)

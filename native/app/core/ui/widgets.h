@@ -158,6 +158,7 @@ class ValueView : public View {
   std::function<void()> onDone;                        // a slider drag (or its double-click reset) ended
   std::function<std::string(float)> format;            // "−6.0 dB"; unit after the last space is drawn amber
   std::function<void()> onLook;                        // the value changed, however it was set
+  bool catchesLight = false;                           // its rim or its well catches the light of lit buttons and choices near it (devices)
   bool canFocus() const override { return true; }
   bool key(const KeyEvent& e) override;
   virtual void valueChanged() {}
