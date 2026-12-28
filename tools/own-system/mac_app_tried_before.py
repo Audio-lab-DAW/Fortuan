@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Has this same app code passed every trial before? Writes tried=<run id> for the workflow, or nothing: then all of them run.
+Also package=yes when that run still holds the package it made: the same code, so the release gets that very file.
 Same means, byte for byte, the whole folder tools/own-system/mac-app and what the workflow's job "trial" runs, and on which
 machine. This file is outside that folder, so that a change here does not count. Any doubt counts as no."""
 import base64, json, os, re, subprocess
@@ -52,5 +53,10 @@ if __name__ == "__main__":
         print(f"::notice::all trials passed on this same code in run {found}")
         with open(os.environ["GITHUB_OUTPUT"], "a") as f:
             f.write(f"tried={found}\n")
+            try:
+                if any(a["name"] == "Fortuan-OS-MacBook-app" and not a["expired"] for a in api(f"actions/runs/{found}/artifacts")["artifacts"]):
+                    f.write("package=yes\n")
+            except Exception as e:   # then it is built again
+                print(f"::warning::could not look for its package: {e}")
     else:
         print("not tried before: all trials run")
