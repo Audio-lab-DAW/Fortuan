@@ -35,8 +35,9 @@ class Http {
   virtual ~Http() = default;
   virtual HttpResponse send(const HttpRequest& r) = 0;
   // Streams a big file to `path` (written as path + ".part", renamed when whole). progress(got, total) may be called often.
+  // Setting `cancel` (or stop) ends it within about a second, also while nothing arrives; no file is left then.
   virtual HttpResponse download(const std::string& url, const std::string& path,
-                                const std::function<void(int64_t, int64_t)>& progress);
+                                const std::function<void(int64_t, int64_t)>& progress, const std::atomic<bool>* cancel = nullptr);
 };
 
 class KeyStore {
@@ -92,8 +93,8 @@ class Jobs {
   bool fQuit = false;
 };
 
-// SHA-256 of bytes / of a file (model checks); hex lower case. "" when the file cannot be read.
+// SHA-256 of bytes / of a file (model checks); hex lower case. "" when the file cannot be read or `cancel` was set.
 std::string sha256(const void* data, size_t n);
-std::string sha256File(const std::string& path);
+std::string sha256File(const std::string& path, const std::atomic<bool>* cancel = nullptr);
 
 }  // namespace fn::ai

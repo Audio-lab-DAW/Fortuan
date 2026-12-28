@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 #include "../instrument.h"
+#include "../../engine/core/sung_shelf.h"
 
 static bool gWatch = false; static long gMade = 0;
 void* operator new(std::size_t n) { if (gWatch) gMade++; if (void* p = std::malloc(n ? n : 1)) return p; std::abort(); }
@@ -72,5 +73,32 @@ int main() {
       auto I = make(sr, crew + S), J = make(sr, S); Run r; const auto x = sing(*I, r), y = sing(*J, r); check(rms(x, .5, 4, sr) > rms(y, .5, 4, sr) * 1.02, "doubles and harmonies join", rms(x, .5, 4, sr), rms(y, .5, 4, sr)); }
     { auto I = make(sr, S), J = make(sr, "\"vdist\":100," + S), K = make(sr, "\"vox\":{\"crew\":[{\"id\":1,\"k\":\"lead\",\"vol\":50}]}," + S); Run r; const auto x = sing(*I, r), y = sing(*J, r), z = sing(*K, r); const double a = rms(x, .5, 4, sr);
       check(rms(y, .5, 4, sr) < a * .6 && hissOf(y, .5, 4, sr) / rms(y, .5, 4, sr) < .8 * hissOf(x, .5, 4, sr) / a, "further away: softer and duller", rms(y, .5, 4, sr), a); check(std::fabs(rms(z, .5, 4, sr) / a - .5) < .02, "a singer's own level", rms(z, .5, 4, sr) / a); }
+    // a line a voice network has finished (sung_shelf.h): it takes the lead's place, from the beat its sound starts at
+    {
+        using namespace al::shelf;
+        auto put = [](uint64_t id, double hz, double bpm, float gain) {
+            auto w = std::make_shared<std::vector<float>>((size_t)(2.6 * kRate)); const double n = (double)w->size();   // 0.3 s before beat 0, 2 s of song, 0.3 s after
+            for (size_t i = 0; i < w->size(); i++) (*w)[i] = (float)(.3 * std::sin(6.283185307 * hz * (double)i / kRate) * std::min({1., (double)i / 480, (n - (double)i) / 480}));
+            auto s = std::make_unique<Set>(); s->id = id; s->bps = bpm / 60; Line l; l.at = -.3 * s->bps; l.from = -.2 * s->bps; l.to = 4; l.wav = w; if (gain != 1) l.gain = {{0.f, gain}, {9.f, gain}}; s->lines.push_back(l); Shelf::get().put(std::move(s));
+        };
+        put(1, 440, 120, 1); put(2, 440, 120, .5f); put(3, 440, 100, 1); const auto vn = [](uint64_t id) { return ",\"vn\":\"" + nameOf(id) + "\""; };
+        check(idOf(nameOf(0xfedcba9876543210ull)) == 0xfedcba9876543210ull && !idOf("xyz"), "a set's name and back");
+        Run r; r.to = 10; auto I = make(sr, S + vn(1)); const auto x = sing(*I, r); auto P = make(sr, S); const auto plain = sing(*P, r);
+        double p = pitchOf(x, 1.0, sr); check(std::fabs(p - 69) < .03, "the finished line sounds in place of the sketch", p, 69);
+        double res = 0, all = 0; for (size_t i = (size_t)(.5 * sr); i < (size_t)(1.9 * sr); i++) { const double c = 2 * std::cos(6.283185307 * 440 / sr), e = x[i + 1] - c * x[i] + x[i - 1]; res += e * e; all += x[i] * (double)x[i]; }
+        check(std::sqrt(res / all) < 2e-3, "nothing of the sketch under it, and it is clean", std::sqrt(res / all));
+        check(rms(x, 2.5, 3.4, sr) > .4 * rms(plain, 2.5, 3.4, sr), "the next line is the sketch again", rms(x, 2.5, 3.4, sr), rms(plain, 2.5, 3.4, sr));
+        auto H = make(sr, S + vn(2)); const auto h = sing(*H, r); check(std::fabs(rms(h, .5, 1.9, sr) / rms(x, .5, 1.9, sr) - .5) < .01, "as loud as it is told", rms(h, .5, 1.9, sr), rms(x, .5, 1.9, sr));
+        auto T = make(sr, S + vn(3)); const auto t = sing(*T, r); p = pitchOf(t, 1.3, sr); check(t == plain, "sung at another tempo: the sketch", p);
+        // it arrives while the song plays, and goes again
+        auto V = make(sr, S); std::vector<float> L(48000 * 4), R(L.size()); double jump = 0; long k = 0; const std::string on = nameOf(1), off; gMade = 0;
+        for (size_t q = 0; q + 128 <= L.size(); q += 128, k++) { gWatch = true; if (k == 300) V->setText("vn", on); if (k == 560) V->setText("vn", off); V->songLoop(0, -1); V->songBeat((double)q / sr * 2, 2 / sr, true); V->process(&L[q], &R[q], 128); gWatch = false; }
+        for (size_t i = (size_t)(1.0 * sr); i < L.size(); i++) jump = std::max(jump, (double)std::fabs(L[i] - L[i - 1]));
+        p = pitchOf(L, 1.2, sr); check(gMade == 0 && std::fabs(p - 69) < .1 && V->liveText("vn", on), "it comes in while the song plays, without memory", p, (double)gMade);
+        // round a loop of two beats: the line starts again at every turn
+        auto O = make(sr, S + vn(1)); Run lp; lp.to = 12; lp.loop = 2; const auto o = sing(*O, lp); p = pitchOf(o, 4.5, sr); check(std::fabs(p - 69) < .05 && rms(o, 4.2, 4.8, sr) > .8 * rms(o, .2, .8, sr), "round the loop", p, rms(o, 4.2, 4.8, sr));
+        check(Shelf::get().count() == 3, "three sets lie there"); Shelf::get().sweep({}); check(Shelf::get().has(1) && Shelf::get().has(2) && Shelf::get().has(3), "a set that an instrument holds stays");
+        I.reset(); O.reset(); V.reset(); H.reset(); T.reset(); Shelf::get().sweep({2}); check(Shelf::get().count() == 1 && Shelf::get().has(2), "the others are freed", Shelf::get().count());
+    }
     std::printf("vox_check: %d failed\n", fails); return fails ? 1 : 0;
 }

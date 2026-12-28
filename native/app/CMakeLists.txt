@@ -386,6 +386,7 @@ target_sources(fn_core PRIVATE cmds/arrange_commands.cpp cmds/live_commands.cpp 
 target_sources(fn_core PRIVATE arrange/track_look.cpp)  # the tracks in full colour
 target_sources(fn_core PRIVATE song/song_key.cpp rest/song_key_window.cpp song/voice_split.cpp rest/voice_window.cpp)  # the song to another key, one track per voice
 target_sources(fn_core PRIVATE song/vocals.cpp ../singing/words.cpp)  # words that are sung or rapped
+target_sources(fn_core PRIVATE singer/singer_files.cpp singer/download_window.cpp)  # singing networks: download and its window
 target_sources(fn_core PRIVATE arrange/smart_snap.cpp)  # Smart snap, the sums
 target_sources(fn_core PRIVATE song/section_mix.cpp arrange/section_mixes.cpp)  # a mix of its own for a section
 target_sources(fn_core PRIVATE song/part_macros.cpp arrange/part_hands.cpp arrange/part_map.cpp arrange/live_stage.cpp)  # Live's Stage window: macros, XY pad and Fill of the parts
@@ -696,6 +697,16 @@ if(NOT EMSCRIPTEN)
   endif()
   add_executable(fortuan_native_vocals_test tests/vocals_test.cpp)  # words that are sung or rapped
   target_link_libraries(fortuan_native_vocals_test PRIVATE fn_core)
+  add_executable(fortuan_native_singer_dl_test tests/singer_dl_test.cpp)  # singing networks: download and its window
+  target_link_libraries(fortuan_native_singer_dl_test PRIVATE fn_core)
+  if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)  # Linux: the real libcurl layer in place of the headless one, so its stop is checked too
+    find_package(CURL QUIET)
+    if(CURL_FOUND)
+      target_sources(fortuan_native_singer_dl_test PRIVATE platform/linux/net_linux.cpp)
+      target_include_directories(fortuan_native_singer_dl_test PRIVATE ${CURL_INCLUDE_DIRS})
+      target_compile_definitions(fortuan_native_singer_dl_test PRIVATE FN_TEST_CURL=1)
+    endif()
+  endif()
   add_executable(fortuan_native_ngp7_test tests/ngp7_test.cpp)  # task NGP7: the last parity commands (rest/)
   target_compile_definitions(fortuan_native_ngp7_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
   target_link_libraries(fortuan_native_ngp7_test PRIVATE fn_core)
@@ -877,6 +888,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME keysets COMMAND fortuan_native_keysets_test --out ${CMAKE_BINARY_DIR}/keysets-out)
   add_test(NAME mix COMMAND fortuan_native_mix_test --out ${CMAKE_BINARY_DIR}/mix-out)
   add_test(NAME vocals COMMAND fortuan_native_vocals_test --out ${CMAKE_BINARY_DIR}/vocals-out)
+  add_test(NAME singer_dl COMMAND fortuan_native_singer_dl_test --out ${CMAKE_BINARY_DIR}/singer-dl-out)
   add_test(NAME ngp7 COMMAND fortuan_native_ngp7_test --out ${CMAKE_BINARY_DIR}/ngp7-out)
   if(FN_ENGINE)
     add_test(NAME ngp8 COMMAND fortuan_native_ngp8_test --out ${CMAKE_BINARY_DIR}/ngp8-out --engine)
@@ -1013,4 +1025,15 @@ if(TARGET fortuan_native AND NOT EMSCRIPTEN)
   add_custom_command(TARGET fortuan_native POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory "${_b1dir}"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_b1} "${_b1dir}/")
+endif()
+
+# Vocal's real singers: the program that runs the network, beside the app (singer/CMakeLists.txt)
+option(FN_SINGER "Build fortuan-singer, which runs the singing networks" ON)
+if(FN_SINGER AND NOT EMSCRIPTEN)
+  add_subdirectory(singer)
+  if(TARGET fortuan_native)
+    add_dependencies(fortuan_native fortuan_singer)
+    add_custom_command(TARGET fortuan_native POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:fortuan_singer>" "$<TARGET_FILE_DIR:fortuan_native>/")
+  endif()
 endif()

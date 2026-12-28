@@ -173,7 +173,7 @@ struct FakePhone {
   }
 } gPhone;
 struct PhoneHttp : ai::Http {
-  ai::HttpResponse download(const std::string&, const std::string&, const std::function<void(int64_t, int64_t)>&) override { return {}; }
+  ai::HttpResponse download(const std::string&, const std::string&, const std::function<void(int64_t, int64_t)>&, const std::atomic<bool>*) override { return {}; }
   ai::HttpResponse send(const ai::HttpRequest& r) override {
     ai::HttpResponse a;
     a.status = 204;
@@ -203,7 +203,7 @@ std::string gOut;
 struct CurlHttp : ai::Http {
   std::string base;
   CurlHttp() { static int n = 0; base = gOut + "/http" + std::to_string(n++); }
-  ai::HttpResponse download(const std::string&, const std::string&, const std::function<void(int64_t, int64_t)>&) override { return {}; }
+  ai::HttpResponse download(const std::string&, const std::string&, const std::function<void(int64_t, int64_t)>&, const std::atomic<bool>*) override { return {}; }
   ai::HttpResponse send(const ai::HttpRequest& r) override {
     { std::ofstream(base + ".up", std::ios::binary) << r.body; }
     const std::string cmd = "curl -s --noproxy '*' -m " + std::to_string((int)r.timeoutS) + " -o '" + base + ".down' -w '%{http_code}' " + (r.method == "POST" ? "--data-binary '@" + base + ".up' " : "") + "'" + r.url + "' > '" + base + ".code'";
