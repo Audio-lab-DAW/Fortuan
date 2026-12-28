@@ -13,6 +13,8 @@ Parts of this repository and libraries it uses keep their own licences, all comp
 | LLVM libc maths | `native/third_party/llvm-libc/` | Apache-2.0 with LLVM exception ([LICENSE.TXT](native/third_party/llvm-libc/LICENSE.TXT)) |
 | fdlibm (Sun) | `native/third_party/fdlibm/` | Sun permissive notice ([LICENSE](native/third_party/fdlibm/LICENSE)) |
 | miniz 3.0.2 (deflate for `.421` files in the native app) | `native/third_party/miniz/` | MIT ([LICENSE](native/third_party/miniz/LICENSE)) |
+| SoulX-Singer (Soul-AILab), the network's layout rewritten in C++; its weights are not in the repository. ggml (MIT) is fetched when the lab program is built. Not in the app yet | `tools/soulx-lab/` | Apache-2.0 |
+| VocalSet, singer f3 (Wilkins, Seetharaman, Wahl, Pardo), a voice sample for the timing test | `tools/soulx-lab/case-f3.gguf` | CC BY 4.0 |
 | ONNX Runtime 1.22.0 C API header (Microsoft); the runtime library itself is downloaded on first use with a pinned SHA-256 | `native/third_party/onnxruntime/` (stem split, Cortex in the native app) | MIT ([LICENSE](native/third_party/onnxruntime/LICENSE)) |
 | VocalSet voice blends (tone colours of the three built-in AI voices, from the page's table); the OpenVoice V2 model itself (MyShell, MIT; ONNX export moonbox-dev, MIT) is downloaded on first use with pinned SHA-256s | `native/app/ai/voice.cpp` | CC BY 4.0 (VocalSet, Wilkins et al. 2018) |
 | LAION CLAP `clap-htsat-unfused` (LAION, exported to ONNX and quantized by Xenova), the model behind the sample library's search by sound; downloaded on first use with pinned SHA-256s, not in the repository | `native/app/samples/sound_model.cpp` | Apache-2.0 |
