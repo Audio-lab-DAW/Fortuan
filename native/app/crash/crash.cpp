@@ -38,6 +38,7 @@
 #else
 #include <execinfo.h>
 #include <sys/prctl.h>
+#include <sys/uio.h>
 #include <ucontext.h>
 #endif
 #endif
@@ -353,10 +354,18 @@ char gSelf[512];
 
 void walk(void* context) {
   static void* at[kFrames + 16];
-  const auto* u = static_cast<const ucontext_t*>(context);
+  auto* u = static_cast<ucontext_t*>(context);
 #if defined(__x86_64__)
-  const uint64_t pc = (uint64_t)u->uc_mcontext.gregs[REG_RIP];
+  auto& g = u->uc_mcontext.gregs;
+  const greg_t rip = g[REG_RIP], rsp = g[REG_RSP];
+  if (!rip) {  // a call to nowhere: the caller's address lies on the stack. backtrace() goes on from what stands here
+    greg_t back = 0;
+    iovec to{&back, sizeof back}, from_{(void*)rsp, sizeof back};
+    if (process_vm_readv(getpid(), &to, 1, &from_, 1, 0) == (ssize_t)sizeof back) { g[REG_RIP] = back; g[REG_RSP] = rsp + 8; }
+  }
+  const uint64_t pc = (uint64_t)g[REG_RIP];
 #elif defined(__aarch64__)
+  if (!u->uc_mcontext.pc) u->uc_mcontext.pc = u->uc_mcontext.regs[30];
   const uint64_t pc = u->uc_mcontext.pc;
 #else
   const uint64_t pc = 0;
@@ -365,6 +374,10 @@ void walk(void* context) {
   int n = 0;
   if (pc) pcs[n++] = pc;
   const int all = backtrace(at, (int)std::size(at));
+#if defined(__x86_64__)
+  g[REG_RIP] = rip;  // the program goes on, to its end, as it was
+  g[REG_RSP] = rsp;
+#endif
   int from = 0;  // the crash itself comes after the frames of this very function and of the system's way here
   for (int i = 0; i < all; ++i) if ((uint64_t)at[i] == pc) from = i + 1;
   if (!from) from = std::min(all, 3);
