@@ -22,7 +22,7 @@ using ui::View;
 
 namespace {
 constexpr float kW = 720, kRow = 92, kGap = 34;
-constexpr double kReach = .5;  // how far apart the same word may be, seconds
+constexpr double kReach = .8;  // how far apart the same word may be, seconds
 
 bool reversed(const Value& c) { const Value v = c.get("cd").get("rev"); return v.isBool() ? v.boolean() : v.isNum() && v.num() != 0; }
 
@@ -116,7 +116,7 @@ class Lineup : public rest::Sheet {
     work(fHooks, [this, me, gen, L = fLeads, R = fSecond, a = fA, z = fZ]() -> std::function<void()> {
       struct Heard { Wave w1, w2; std::vector<Pull> pulls; };
       auto H = std::make_shared<Heard>();
-      H->pulls = lineUp(framesIn(L, a, z), framesIn(R, a, z), kReach);
+      H->pulls = lineUp(framesIn(L, a, z, true), framesIn(R, a, z, true), kReach);
       H->w1 = waveOf(L, a, z);
       H->w2 = waveOf(R, a, z);
       return [this, me, gen, H] {
@@ -157,8 +157,27 @@ class Lineup : public rest::Sheet {
     int words = 0;
     fPulls = pulls;
     for (Pull& p : fPulls) { p.from += fA; p.to += fA; if (p.start) { const double d = std::fabs(p.from - p.to); most = std::max(most, d); sum += d; ++words; } }
-    for (size_t i = 0; i < fList.size(); ++i)
-      for (const Pull& p : fPulls) if (p.from > fSecond[i].a - .02 && p.from < fSecond[i].z + .02) fList[i].ties.push_back({p.from, p.to});
+    for (size_t i = 0; i < fList.size(); ++i) {
+      song::Song::LineUp& u = fList[i];
+      const TimeLine own = turned(fSecond[i].line);
+      u.keep.buf = u.was.get("buf").isStr() ? std::string(u.was.get("buf").str()) : "";
+      for (const Part& q : fLeads) u.keep.leads.push_back(q.id);
+      for (const Pull& p : fPulls) {
+        if (p.from < fSecond[i].a - .02 || p.from > fSecond[i].z + .02) continue;
+        u.ties.push_back({p.from, p.to});
+        size_t l = 0;  // the lead's clip that sings it
+        auto away = [&](const Part& q) { return std::max({0.0, q.a - p.to, p.to - q.z}); };
+        for (size_t k = 1; k < fLeads.size(); ++k) if (away(fLeads[k]) < away(fLeads[l])) l = k;
+        song::Song::WordSpot s;
+        s.s = along(own, p.from);
+        s.l = along(turned(fLeads[l].line), p.to);
+        s.d = p.from - p.to;
+        s.lead = (int)l;
+        s.kind = p.kind;
+        s.unsure = !p.sure;
+        u.keep.spots.push_back(s);
+      }
+    }
     if (!words) {
       fHead->setText("Nothing to line up");
       note->setText("No words were found that both recordings have.");

@@ -35,7 +35,7 @@ struct Wave {  // the peaks of what plays from `a` on, in bins of `bin` seconds
   float at(double s0, double s1) const;  // the highest between two seconds of the song
 };
 Wave waveOf(const std::vector<Part>& ps, double a, double z);
-Frames framesIn(const std::vector<Part>& ps, double a, double z);  // what plays from a to z, frame 0 = a
+Frames framesIn(const std::vector<Part>& ps, double a, double z, bool voice = false);  // what plays from a to z, frame 0 = a; `voice` as framesOf
 void soundInto(const Part& p, double a, std::vector<float>& L, std::vector<float>& R, double sr);  // adds it; sample 0 = a
 
 class Canvas : public ui::View {

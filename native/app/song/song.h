@@ -369,8 +369,30 @@ class Song {
   bool followClip(const FollowAsk& q);              // one undo step: the tempo map, and the clips that keep their seconds
   // ties = (second of the song where a word is, where the lead has it), rising; amount 0..1; `was` = the clip before any of it
   fm::Value linedUp(const fm::Value& was, const std::vector<std::pair<double, double>>& ties, double amount) const;
-  struct LineUp { std::string id; fm::Value was; std::vector<std::pair<double, double>> ties; };
+  // what a lined-up clip keeps (clip key "lup", song/voice_lineup.cpp): each spot by its place in both recordings, so it stays true when
+  // clips are moved, cut or trimmed, and can be pulled tighter, looser or by hand later on
+  struct WordSpot {
+    double s = 0, l = 0;  // seconds of this clip's recording, and of the lead's
+    double d = 0;         // how much later than the lead it was sung, seconds
+    double o = 0;         // moved by hand, seconds
+    int lead = 0;         // which clip of `leads`
+    int kind = 0;         // timing::Pull::Kind
+    bool unsure = false;  // worth a look
+  };
+  struct LinedUp { std::string buf; std::vector<std::string> leads; double tight = 1; std::vector<WordSpot> spots; };
+  struct LineUp { std::string id; fm::Value was; std::vector<std::pair<double, double>> ties; LinedUp keep; };
   bool lineUpClips(const std::vector<LineUp>& list, double amount);  // one undo step (after amendNext() part of the newest)
+  // ---- song/voice_lineup.cpp: a lined-up clip later on, and doubles worked out from one take (timing/double.h)
+  static fm::Value linedUpValue(const LinedUp& k);
+  LinedUp linedUpOf(const std::string& clip) const;  // no spots: it is not lined up, or its sound was exchanged since
+  bool tightenLineUp(const std::string& clip, double tight, bool live = false);  // 0 = as it was sung, 1 = on the lead
+  bool moveSpot(const std::string& clip, size_t spot, double off, bool live = false);  // by hand, seconds beside its place; it is sure then
+  bool checkSpot(const std::string& clip, size_t spot);  // it is right as it is: no longer unsure
+  struct DoubleSetting { double seed = 1, tight = 0.6, loose = 1, size = 0.25, soft = 6; };  // timing::DoubleSet, kept in the clip ("dbl")
+  struct NewDouble { std::string name, buf; double pan = 0, db = -7; DoubleSetting set; std::vector<WordSpot> spots; };  // buf: addAudioAs, as long as the lead's
+  std::vector<std::string> addDoubles(const std::string& clip, const std::vector<NewDouble>& list);  // tracks below the lead, one undo step; their ids
+  bool redoDouble(const std::string& clip, const NewDouble& d);  // other settings: the new sound takes the old one's place
+  bool doubleOf(const std::string& clip, std::string& lead, DoubleSetting& set) const;  // false: not a worked-out double
   std::vector<std::pair<double, double>> recordingLine(const std::string& id) const;  // (second of its recording, second of the song)
   double recordingLength(const Clip& c) const;      // seconds, 0 = not known
   bool setSigMap(const std::vector<SigPt>& L, bool live, const char* label = "Time signature");
@@ -1306,6 +1328,7 @@ class Song {
   void pasteLanes(fm::Tx& t, const std::vector<PastedLanes>& in);
   void holdFlags();
   std::string named(const char* own) { return fLabel.empty() ? std::string(own) : std::exchange(fLabel, {}); }  // label()'s name for the next step, else its own
+  bool lineUpAgain(const std::string& clip, const LinedUp& k, const char* label, bool live);  // song/voice_lineup.cpp
   fm::Tx tx(const char* label, bool live);
   bool done(fm::Tx& t, bool live);
   std::unordered_map<std::string, std::string> fWav;  // buffer id -> wav file name in the audio dir (or an absolute path)

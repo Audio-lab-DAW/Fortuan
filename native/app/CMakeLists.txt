@@ -197,7 +197,7 @@ target_sources(fn_core PRIVATE places/scan.cpp places/files_page.cpp core/app_pl
 # the Browser's Splice tab: Splice's own connection, the page, the sign-in's way back
 target_sources(fn_core PRIVATE splice/client.cpp splice/loopback.cpp splice/page.cpp core/app_splice.cpp)
 # the tempo follows a recording, a second voice lined up with the lead (docs/native-ui/tempo-lineup.md)
-target_sources(fn_core PRIVATE timing/frames.cpp timing/beats.cpp timing/auto_warp.cpp timing/lineup.cpp timing/timing_util.cpp timing/follow_window.cpp timing/lineup_window.cpp song/tempo_follow.cpp)
+target_sources(fn_core PRIVATE timing/frames.cpp timing/beats.cpp timing/auto_warp.cpp timing/lineup.cpp timing/double.cpp timing/timing_util.cpp timing/follow_window.cpp timing/lineup_window.cpp song/tempo_follow.cpp song/voice_lineup.cpp)
 # similar sounds (Ilja, 24 Dec 2026): swap a drum pad, a kit, a preset, a sample or a clip for one that sounds alike
 target_sources(fn_core PRIVATE similar/prints.cpp similar/sounds.cpp similar/listener.cpp similar/swap.cpp similar/install.cpp)
 set_source_files_properties(samples/library.cpp timing/beats.cpp timing/auto_warp.cpp PROPERTIES INCLUDE_DIRECTORIES

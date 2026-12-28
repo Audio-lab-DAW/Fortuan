@@ -333,7 +333,8 @@ bool Song::lineUpClips(const std::vector<LineUp>& list, double amount) {
   for (const LineUp& u : list) {
     int ti, ci;
     if (!findClip(u.id, ti, ci)) continue;
-    const Value now = amount > 1e-6 && !u.ties.empty() ? linedUp(u.was, u.ties, amount) : u.was;
+    Value now = amount > 1e-6 && !u.ties.empty() ? linedUp(u.was, u.ties, amount) : u.was;
+    if (amount > 1e-6 && !u.keep.spots.empty()) { LinedUp k = u.keep; k.tight = amount; now = with(now, "lup", linedUpValue(k)); }
     if (fm::equal(now, clipValue(u.id))) continue;
     t.set(clipPath((size_t)ti, (size_t)ci), now);
     any = true;

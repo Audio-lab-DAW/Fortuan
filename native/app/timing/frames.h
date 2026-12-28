@@ -10,9 +10,11 @@ struct Frames {
   double hop = 0.005;                // seconds from one frame to the next; frame i is centred on i * hop
   std::vector<float> band;           // kBands a frame, dB
   std::vector<float> level;          // the whole frame, dB
+  std::vector<float> air;            // 4.5 to 16 kHz, dB: S, T and the like (only with `voice`)
+  std::vector<float> pitch;          // the note that is sung, MIDI, 0 = none (only with `voice`)
   int n() const { return (int)level.size(); }
   const float* at(int i) const { return band.data() + (size_t)i * kBands; }
 };
-Frames framesOf(const float* L, const float* R, size_t n, double sr, double hop = 0.005);
+Frames framesOf(const float* L, const float* R, size_t n, double sr, double hop = 0.005, bool voice = false);
 
 }  // namespace fn::timing

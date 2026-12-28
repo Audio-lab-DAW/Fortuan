@@ -2,6 +2,7 @@
 // Part of clip_menu_test.cpp (--only timing), which brings the Rig.
 #pragma once
 #include "timing/beats.h"
+#include "timing/double.h"
 #include "timing/lineup.h"
 #include "timing/windows.h"
 #include "tips/demo_song.h"
@@ -267,6 +268,176 @@ void testLineUp(Rig& R) {
     check(S->history().undoSteps().size() == steps + 1 && !fm::equal(S->clipValue("d1"), was), "Line up works again after Undo" + which);
     R.click("Close");
   }
+}
+
+// S, T and unsure spots in what was heard; what a lined-up clip keeps; a double worked out from one take
+std::vector<float> sungWithS(const std::vector<SungWord>& W, double secs, double pitch, uint32_t seed) {  // an S or a T before every other word
+  std::vector<float> x = sung(W, secs, pitch);
+  uint32_t r = seed;
+  float was = 0;
+  for (size_t w = 0; w < W.size(); w += 2) {
+    const bool t = w % 4 == 2;
+    const double len = t ? .02 : .09;
+    for (size_t i = 0, a = (size_t)((W[w].a - len) * 48000); i < (size_t)(len * 48000) && a + i < x.size(); ++i) {
+      r = r * 1664525u + 1013904223u;
+      const float v = (float)((r >> 8) / 16777216.0 - .5), p = (float)i / (float)(len * 48000);
+      x[a + i] += .22f * (v - was) * (t ? std::exp(-5 * p) : std::min({1.f, p * 8, (1 - p) * 8}));
+      was = v;
+    }
+  }
+  return x;
+}
+void testTakes(Rig& R) {
+  std::vector<SungWord> A, B;
+  double t = .6;
+  for (int i = 0; i < 16; ++i) { const double len = .24 + .05 * (i * 3 % 6); A.push_back({t, len, 170 + 25.0 * (i * 5 % 7)}); t += len + (i % 4 == 3 ? .45 : .16); }
+  for (int i = 0; i < 16; ++i) { SungWord w = A[(size_t)i]; w.a += .08 * std::sin(i * .7) + .03; B.push_back(w); }
+  const double dur = t + .6;
+  const auto xa = sungWithS(A, dur, 1, 5), xb = sungWithS(B, dur, 1.02, 9);
+  char s[1800];
+  std::snprintf(s, sizeof s, R"({"bpm":100,"tracks":[
+    {"id":"t1","kind":"audio","name":"Lead","color":"#f72585","vol":0.7,"pan":0,"fx":[],"clips":[{"id":"a1","name":"Lead","buf":"tk1","start":4,"len":%.4f,"off":0,"dur":%.4f}]},
+    {"id":"t2","kind":"audio","name":"Take 2","color":"#4cc9f0","vol":0.8,"pan":0,"fx":[],"clips":[{"id":"d1","name":"Take 2","buf":"tk2","start":4,"len":%.4f,"off":0,"dur":%.4f}]},
+    {"id":"t3","kind":"audio","name":"Below","color":"#80ed99","vol":0.8,"pan":0,"fx":[],"clips":[]}]})",
+    dur * 100 / 60, dur, dur * 100 / 60, dur);
+  openTiming(R, s, {{"tk1", xa}, {"tk2", xb}});
+  song::Song* S = R.S;
+  const auto fa = timing::framesOf(xa.data(), nullptr, xa.size(), 48000, .005, true), fb = timing::framesOf(xb.data(), nullptr, xb.size(), 48000, .005, true);
+  int hiss = 0, right = 0;
+  for (const auto& p : timing::lineUp(fa, fb, .8)) {
+    if (p.kind != timing::Pull::Hiss && p.kind != timing::Pull::Hit) continue;
+    ++hiss;
+    double best = 9;
+    for (size_t w = 0; w < A.size(); w += 2) if (std::fabs(B[w].a - p.from) < .13) best = std::min(best, std::fabs((p.to - A[w].a) - (p.from - B[w].a)));
+    right += best < .012 && p.sure;
+  }
+  check(hiss == 8 && right == 8, "every S and T goes onto the lead's own (" + std::to_string(right) + " of 8 within 12 ms, " + std::to_string(hiss) + " found)");
+  {  // an S the lead does not have
+    auto xc = xa;
+    for (size_t i = (size_t)((A[4].a - .1) * 48000); i < (size_t)(A[4].a * 48000); ++i) xc[i] = 0;
+    int unsure = 0, there = 0;
+    for (const auto& p : timing::lineUp(timing::framesOf(xc.data(), nullptr, xc.size(), 48000, .005, true), fb, .8)) { unsure += !p.sure; there += !p.sure && std::fabs(p.from - B[4].a) < .15; }
+    check(there == 1 && unsure <= 2, "an S that only one of them sings is marked as unsure (" + std::to_string(unsure) + ")");
+  }
+  auto apart = [&](song::Song& Q, double lead = 0) {
+    const auto a = Q.recordingLine("a1"), b = Q.recordingLine("d1");
+    double d = 0;
+    for (size_t i = 0; i < A.size(); ++i) d += std::fabs(lineAt(b, B[i].a) - lineAt(a, A[i].a) - lead);
+    return d / (double)A.size() * 1000;
+  };
+  const Value was = S->clipValue("d1");
+  const double before = apart(*S);
+  R.run("d1", "Line up with lead…");
+  rest::Sheet* w = rest::findSheet("lineUp");
+  if (!w) { check(false, "the window opens"); return; }
+  R.until([&] { return !Rig::find(w, "Listening…"); });
+  R.click("Line up");
+  R.settle();
+  R.click("Close");
+  const double after = apart(*S);
+  const song::Song::LinedUp k = S->linedUpOf("d1");
+  check(after < 12 && before > 40, "a second take with S and T: " + std::to_string(before) + " ms apart before, " + std::to_string(after) + " after");
+  check(k.spots.size() > 20 && k.tight == 1 && k.leads == std::vector<std::string>{"a1"}, "the clip keeps where its words lie in both recordings (" + std::to_string(k.spots.size()) + ")");
+  const size_t steps = S->history().undoSteps().size(), marks = R.clip("d1")->warp.size();
+  check(S->tightenLineUp("d1", .5) && S->history().undoSteps().size() == steps + 1, "looser later on: one undo step");
+  const double half = apart(*S);
+  check(half > before * .35 && half < before * .65, "half as tight: half of its own timing is back (" + std::to_string(half) + " ms)");
+  check(S->tightenLineUp("d1", 0) && std::fabs(apart(*S) - before) < 1, "tight 0: as it was sung (" + std::to_string(apart(*S)) + " ms)");
+  check(S->tightenLineUp("d1", 1) && std::fabs(apart(*S) - after) < 1 && R.clip("d1")->warp.size() == marks, "and tight again: the same markers, none added");
+  size_t word = 0;
+  while (word < k.spots.size() && std::fabs(k.spots[word].s - B[7].a) > .02) ++word;
+  if (word + 2 < k.spots.size()) {
+    const double p0 = lineAt(S->recordingLine("d1"), k.spots[word].s), n0 = lineAt(S->recordingLine("d1"), k.spots[word + 2].s);
+    check(S->moveSpot("d1", word, .02) && std::fabs(lineAt(S->recordingLine("d1"), k.spots[word].s) - p0 - .02) < .001 && std::fabs(lineAt(S->recordingLine("d1"), k.spots[word + 2].s) - n0) < 1e-4, "one spot moved by hand by 20 ms: the others stay");
+    S->moveSpot("d1", word, 5);
+    const auto L = S->recordingLine("d1");
+    check(lineAt(L, k.spots[word].s) < lineAt(L, k.spots[word + 1].s) - .003, "it can not be moved across the next one");
+    check(S->moveSpot("d1", word, 0) && std::fabs(lineAt(S->recordingLine("d1"), k.spots[word].s) - p0) < 1e-3, "and back to its place");
+  } else check(false, "a word's spot is there");
+  // the lead goes elsewhere: the next pull follows it
+  S->moveClips({{"a1", 4.05}}, false, false);
+  S->tightenLineUp("d1", .99);
+  check(apart(*S) < 14, "the lead was moved: lined up again it follows (" + std::to_string(apart(*S)) + " ms)");
+  {
+    Value v;
+    std::string err;
+    song::Song T;
+    check(fm::json::read(fm::json::toText(S->value()), v, err), "the song reads again");
+    T.openValue(v, "again");
+    const auto q = T.linedUpOf("d1");
+    check(q.spots.size() == k.spots.size() && std::fabs(q.spots[3].l - k.spots[3].l) < 1e-5 && T.tightenLineUp("d1", .5), "saved and opened again it can still be made looser");
+  }
+  while (S->history().undoSteps().size() > steps - 1) S->undo();
+  check(fm::equal(S->clipValue("d1"), was), "Undo brings the take back as it was sung");
+
+  // ---- a double from one take
+  clipfx::Buf lead;
+  lead.ch = {xa};
+  timing::DoubleSet set;
+  const timing::Doubled one = timing::makeDouble(lead, set), same = timing::makeDouble(lead, set);
+  set.seed = 2;
+  const timing::Doubled two = timing::makeDouble(lead, set);
+  check(one.sound.ch == same.sound.ch && one.sound.ch != two.sound.ch, "the same settings make the same double, another seed another one");
+  double lo = 9, hi = 0, off = 0;
+  for (const auto& p : one.ties) off = std::max(off, std::fabs(p.d - p.s));
+  auto rms = [](const std::vector<float>& x, size_t a, size_t z) { double e = 0; for (size_t i = a; i < z; ++i) e += x[i] * x[i]; return std::sqrt(e / (double)(z - a)); };
+  for (const SungWord& q : A) { const size_t a = (size_t)((q.a + .08) * 48000), z = (size_t)((q.a + q.len - .08) * 48000); const double g = rms(one.sound.ch[0], a, z) / rms(xa, a, z); lo = std::min(lo, g); hi = std::max(hi, g); }
+  check(one.sound.frames() == xa.size() && lo > .75 && hi < 1.33, "it is as long and as loud as the lead, word by word (" + std::to_string(lo) + " to " + std::to_string(hi) + ")");
+  check(one.ties.size() > 20 && off > .003 && off <= .08, "its words are a little beside the lead's (at most " + std::to_string(off * 1000) + " ms)");
+  double s0 = 0, s1 = 0;
+  for (size_t q = 0; q < A.size(); q += 4) { const size_t a = (size_t)((A[q].a - .07) * 48000), z = (size_t)((A[q].a - .02) * 48000); s0 += rms(xa, a, z); s1 += rms(one.sound.ch[0], a, z); }
+  check(s1 < s0 * .72 && s1 > s0 * .3, "S and T are quieter in it (" + std::to_string(s1 / s0) + ")");
+  for (float v : one.sound.ch[0]) if (!std::isfinite(v) || std::fabs(v) > 1.5f) { check(false, "a sample that is no sound"); break; }
+  clipfx::Buf none;
+  none.ch = {std::vector<float>(48000, 0.f)};
+  check(timing::makeDouble(none, set).sound.frames() == 48000 && timing::makeDouble(clipfx::Buf{}, set).sound.frames() == 0, "silence and nothing at all are no trouble");
+  auto spots = [](const timing::Doubled& d) { std::vector<song::Song::WordSpot> r; for (const auto& p : d.ties) { song::Song::WordSpot q; q.s = p.d; q.l = p.s; q.d = p.d - p.s; q.kind = p.kind; r.push_back(q); } return r; };
+  std::string err;
+  S->addAudioAs("w1", one.sound.ch[0], one.sound.ch[0], 48000, err);
+  S->addAudioAs("w2", two.sound.ch[0], two.sound.ch[0], 48000, err);
+  const Value all = S->value();
+  const size_t n0 = S->history().undoSteps().size();
+  song::Song::NewDouble d1, d2;
+  d1.name = "Lead double 1"; d1.buf = "w1"; d1.pan = -.6; d1.spots = spots(one);
+  d2.name = "Lead double 2"; d2.buf = "w2"; d2.pan = .6; d2.set.seed = 2; d2.spots = spots(two);
+  const auto ids = S->addDoubles("a1", {d1, d2});
+  R.A->edited(true);
+  R.settle();
+  check(ids.size() == 2 && S->tracks.size() == 5 && S->tracks[1].name == "Lead double 1" && S->tracks[2].name == "Lead double 2" && S->tracks[3].id == "t2" && S->history().undoSteps().size() == n0 + 1, "two doubles below the lead, one undo step");
+  if (ids.size() != 2) return;
+  const song::Clip *L = R.clip("a1"), *D = R.clip(ids[0]);
+  check(D && D->start == L->start && D->len == L->len && !D->warpOn && std::fabs(D->gain - L->gain + 7) < 1e-9 && std::fabs(S->tracks[1].pan + .6) < 1e-9, "each lies where the lead lies, quieter and to one side");
+  std::string of;
+  song::Song::DoubleSetting ds;
+  check(S->doubleOf(ids[1], of, ds) && of == "a1" && ds.seed == 2 && !S->doubleOf("a1", of, ds), "a double knows its lead and its settings");
+  if (gEngine) {
+    const files::Pcm a = heardFrom(R, "t1", "a1"), b = heardFrom(R, S->tracks[1].id, ids[0]);
+    double e = 0, f = 0;
+    for (float v : a.L) e += v * v;
+    for (float v : b.L) f += v * v;
+    check(e > 1 && f > e * .08 && f < e * .35, "421Thalamus plays it (" + std::to_string(10 * std::log10(f / e)) + " dB against the lead)");
+  }
+  check(S->tightenLineUp(ids[0], 1), "a double can be pulled onto the lead like a take");
+  {
+    const auto a = S->recordingLine("a1"), b = S->recordingLine(ids[0]);
+    double d = 0;
+    for (const auto& p : one.ties) d = std::max(d, std::fabs(lineAt(b, p.d) - lineAt(a, p.s)));
+    check(d < .015, "then its words are on the lead's (" + std::to_string(d * 1000) + " ms at most)");
+  }
+  d2.set.seed = 1;
+  S->addAudioAs("w3", two.sound.ch[0], two.sound.ch[0], 48000, err);
+  d2.buf = "w3";
+  const size_t n1 = S->history().undoSteps().size();
+  check(S->redoDouble(ids[0], d2) && R.clip(ids[0])->buf == "w3" && S->history().undoSteps().size() == n1 + 1 && S->linedUpOf(ids[0]).tight == 1, "other settings: the new sound takes its place, still lined up, one undo step");
+  {
+    const auto a = S->recordingLine("a1"), b = S->recordingLine(ids[0]);
+    double d = 0;
+    for (const auto& p : two.ties) d = std::max(d, std::fabs(lineAt(b, p.d) - lineAt(a, p.s)));
+    check(d < .015, "its words are on the lead's too (" + std::to_string(d * 1000) + " ms at most)");
+  }
+  while (S->history().undoSteps().size() > n0) S->undo();
+  check(fm::equal(S->value(), all), "Undo takes the doubles away");
+  R.A->edited(true);
 }
 
 // both windows on a screen with no app around it, as the Tips show them, with the Tips' own song
