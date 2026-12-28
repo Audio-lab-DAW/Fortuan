@@ -75,7 +75,7 @@ jobs:
           for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
           cmake -S native/app -B build -G Ninja -DSKIA_DIR="$SK" -DVST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" -DAL_SDK_EXAMPLES=ON
           cmake --build build
-          cmake --build build --target al-strict-synth al-clap-test alengine > /dev/null
+          cmake --build build --target al-strict-synth al-clap-test al-lv2-test alengine > /dev/null
       - name: App icon files
         run: python3 tools/native-app/check_icon.py
       - name: No new literal colours (a colour comes from the theme)
@@ -166,6 +166,7 @@ jobs:
           build/fortuan_native_plug_presets_test --out nui-out/plug-presets
           build/fortuan_native_play_test --plugins build/VST3/Release | tee plugins-e2e.txt
           build/fortuan_native_play_test --plugins build/CLAP | tee plugins-clap.txt
+          build/fortuan_native_play_test --plugins build/LV2 | tee plugins-lv2.txt
           build/fortuan_native_play_test --plugin-lanes build/CLAP | tee plugins-lanes.txt
           # kept apart: the same sound, a killed process, back again; and the recordings that stand in
           mkdir -p strict && cp -rL build/VST3/Release/al-strict-synth.vst3 strict/

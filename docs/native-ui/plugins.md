@@ -1,16 +1,33 @@
-# Fortuan Native: plug-ins (VST3, CLAP, and Audio Units on the Mac)
+# Fortuan Native: plug-ins (VST3, CLAP, LV2, and Audio Units on the Mac)
 
 421Thalamus hosts the plug-ins (native/engine/plug/, built with the VST 3 SDK) and is linked into the app, so the
 plug-ins run in the app's own process. The app side is native/app/plugins/ (one module, one owner).
 
 ## Formats
-- One interface, `al::PluginInstance` (native/host/plugin_api.h), with three implementations: `vst3_format.cpp`,
-  `clap_format.cpp` (CLAP's own C headers in third_party/clap, MIT) and `au_format.mm` (Mac; the version 2 C interface, which
-  also reaches version 3 units). Nothing above it knows formats: the path tells which one it is (`formatOf`: `.clap`, `au:` and
+- One interface, `al::PluginInstance` (native/host/plugin_api.h), with four implementations: `vst3_format.cpp`,
+  `clap_format.cpp` (CLAP's own C headers in third_party/clap, MIT), `lv2_format.cpp` (see "LV2" below) and `au_format.mm` (Mac; the version 2 C interface, which
+  also reaches version 3 units). Nothing above it knows formats: the path tells which one it is (`formatOf`: `.clap`, `.lv2`, `au:` and
   24 hexadecimal digits, else VST3), and in a song every plug-in is a device of type `vst3`, whatever its format.
-- A plug-in that is there in several formats shows once, VST3 before CLAP before AU (`browserDefs`; Settings > Plug-ins,
+- A plug-in that is there in several formats shows once, VST3 before CLAP before AU before LV2 (`browserDefs`; Settings > Plug-ins,
   "Show a plug-in once for each format").
-- `native/testapp/claptest`: a small CLAP plug-in for the checks (target `al-clap-test`).
+- `native/testapp/claptest`: a small CLAP plug-in for the checks (target `al-clap-test`); `native/testapp/lv2test` the same for LV2
+  (`al-lv2-test`).
+
+## LV2
+Its C headers are in third_party/lv2 (ISC); the host is our own, without lilv and its four libraries.
+- `lv2_ttl.h` reads Turtle, `lv2_world.cpp` turns a bundle's texts into ports, dials, windows and presets, `lv2_parts.cpp` has the
+  worker, the pipes and the settings, `lv2_view.cpp` / `lv2_view_mac.mm` the windows, `lv2_format.cpp` the plug-in itself.
+- A folder with any other name than `*.lv2` goes by its `manifest.ttl` (`isLv2`).
+- A dial's id is a hash of its port's symbol, so it stays the same when a new version adds ports. The plug-in's id is its address,
+  the same on every system: a song finds it on another computer.
+- One input and one output: made twice, and the second runs from the first block on in which left and right differ.
+  Inputs only (a meter): the sound goes past it. Side chains and CV inputs get silence and their default.
+- Settings ("ALV2"): the dials, what the plug-in's state interface stores, the files it made. Addresses go along as text, as their
+  numbers only count while one program runs.
+- Windows: X11, then GTK 2 or 3 (`GtkPlug`; one of the two in a process), Cocoa, HWND. Qt and "external" windows have none: the
+  app's own dials show. Libraries of windows stay loaded.
+- Left out: plug-ins that only take and give notes, as in the other formats.
+- To look at many: `alvst3 try --plugin DIR.lv2`; `lv2ls` and `lv2info` (lilv-utils) say what others see.
 
 ## Finding plug-ins
 - `PluginHost::look` opens only files that are new or changed: the list keeps each file's time stamp (`bundleStamp`: the time and

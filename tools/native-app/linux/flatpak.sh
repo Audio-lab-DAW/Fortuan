@@ -15,7 +15,7 @@ mkdir -p "$W/app/files/extensions/Plugins"
 flatpak build-finish "$W/app" --command=fortuan --share=ipc --share=network --socket=x11 --socket=pulseaudio --device=all \
   --filesystem=home --filesystem=/media --filesystem=/run/media --filesystem=/mnt --system-talk-name=org.freedesktop.RealtimeKit1 \
   --extension=org.freedesktop.LinuxAudio.Plugins=directory=extensions/Plugins --extension=org.freedesktop.LinuxAudio.Plugins=version=$R \
-  --extension=org.freedesktop.LinuxAudio.Plugins=merge-dirs='vst3;clap' --extension=org.freedesktop.LinuxAudio.Plugins=subdirectories=true \
+  --extension=org.freedesktop.LinuxAudio.Plugins=merge-dirs='vst3;clap;lv2' --extension=org.freedesktop.LinuxAudio.Plugins=subdirectories=true \
   --extension=org.freedesktop.LinuxAudio.Plugins=no-autodownload=true
 flatpak build-export "$W/repo" "$W/app" stable
 flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo "$W/repo" "$OUT" $ID stable

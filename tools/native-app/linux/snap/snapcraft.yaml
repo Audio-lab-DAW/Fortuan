@@ -7,7 +7,7 @@ adopt-info: fortuan
 summary: Record, make beats and melodies, mix and play live
 description: |
   Fortuan is an open source music studio, now in alpha: audio and MIDI tracks, 49 instruments, 100 effects and MIDI tools,
-  VST3 and CLAP plug-ins, a Mixer you set up your own way, and clips you launch live.
+  VST3, CLAP and LV2 plug-ins, a Mixer you set up your own way, and clips you launch live.
   No account, no ads, no tracking.
 
   For the lowest delay and for MIDI devices, allow the sound card once:

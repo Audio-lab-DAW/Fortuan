@@ -230,7 +230,7 @@ struct Rig {
 void run(Rig& r) {
   // ---- the ready-made folders
   for (const char* f : {"Songs", "Samples", "Recordings", "Exports", "Plug-ins"}) check(fs::is_directory(r.home / f), std::string("ready-made folder ") + f);
-  check(fs::equivalent(r.home / ".vst3", r.home / "Plug-ins") && fs::equivalent(r.home / ".clap", r.home / "Plug-ins"), "plug-ins are looked for in Plug-ins");
+  check(fs::equivalent(r.home / ".vst3", r.home / "Plug-ins") && fs::equivalent(r.home / ".clap", r.home / "Plug-ins") && fs::equivalent(r.home / ".lv2", r.home / "Plug-ins"), "plug-ins are looked for in Plug-ins");
   put(r.home / "Songs/Night train.421", "song one");
   put(r.home / "Songs/Harbour.421", "song two, longer");
   put(r.home / "Exports/Harbour mix.wav", std::string(4000, 'w'));

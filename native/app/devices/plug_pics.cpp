@@ -93,7 +93,7 @@ std::string plugKindOf(const DeviceDef& d) { return plugKind(d.name, plugMaker(d
 
 std::string plugMaker(const DeviceDef& d) {  // browserDefs() writes "maker · VST3 · version 2"
   const std::string m = d.desc.substr(0, d.desc.find(" \xC2\xB7 "));
-  return m == "VST3" || m == "CLAP" || m == "AU" ? "" : m;
+  return m == "VST3" || m == "CLAP" || m == "LV2" || m == "AU" ? "" : m;
 }
 
 std::string plugInitials(const std::string& name, const std::string& maker) {

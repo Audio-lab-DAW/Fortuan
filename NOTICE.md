@@ -36,6 +36,7 @@ Parts of this repository and libraries it uses keep their own licences, all comp
 | Asio, the version without Boost (Christopher M. Kohlhoff), the network layer of Ableton Link | fetched at build time with it | BSL-1.0 |
 | VST3 SDK (Steinberg) | fetched at build time | MIT |
 | CLAP 1.2 plug-in interface headers (Alexandre Bique) | `native/third_party/clap/` | MIT ([LICENSE](native/third_party/clap/LICENSE)) |
+| LV2 1.18.10 plug-in interface headers (Steve Harris, David Robillard and others) | `native/third_party/lv2/` | ISC ([LICENSE](native/third_party/lv2/LICENSE)) |
 | Skia (Google), prebuilt by JetBrains skia-pack, with HarfBuzz, ICU, FreeType, libpng, zlib, expat, libwebp, libjpeg-turbo, wuffs | native app (`native/app/`), fetched at build time (`native/app/skia.lock`) | BSD-3-Clause (Skia, libjpeg-turbo, libwebp); MIT (HarfBuzz, expat); Unicode licence (ICU); FreeType licence (FTL); libpng and zlib licences; Apache-2.0 (wuffs, skia-pack scripts) |
 | Inter (Rasmus Andersson) and JetBrains Mono (JetBrains) fonts | native app (`native/app/`), every build: compiled into the program at build time (`tools/native-app/fetch_fonts.sh`) | SIL Open Font License 1.1 (texts ship in the web zip) |
 | Schibsted Grotesk (Schibsted) font | the feedback page (`feedback/`) and the phone page (`phone/`), not in the app | SIL Open Font License 1.1 (`feedback/public/font-license.txt`) |

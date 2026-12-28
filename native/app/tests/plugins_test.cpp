@@ -449,6 +449,7 @@ int main(int argc, char** argv) {
     e.poll();
     check(browserDefs(h.list()).size() == 4 && browserDefs(h.list(), {}, true).size() == 5, "browser: a plug-in in two formats shows once, or for each format");
     check(browserDefs(h.list(), {"clap"}).size() == 2, "browser: a format that is off gives way to the other one");
+    check(formatOf("/L/Calf.lv2") == "lv2" && formatOf("/L/b_synth/manifest.ttl") == "lv2" && formatOf("/C/Bloom.clap") == "clap" && formatOf("/V/Old.vst3") == "vst3" && std::string(formatName("lv2")) == "LV2" && formatsHere().back() == "lv2", "formats: LV2 is told by its folder, or its manifest where that has another name");
     {
       bool all = true;
       for (auto& d : browserDefs(h.list(), {}, true)) all = all && dev::Catalog::get().find(d.type, d.inst);

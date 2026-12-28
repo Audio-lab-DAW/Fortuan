@@ -95,7 +95,7 @@ System::System(AppCore& a) : app(a), drives(stateDir() + "/drives", [this] { pla
   app.frame().cmds.add(c);
   c.id = "os.shelf";
   c.title = "Free plug-ins…";
-  c.keywords = "vst clap get download surge install";
+  c.keywords = "vst clap lv2 get download surge install";
   c.run = [this] { openShelf(); };
   app.frame().cmds.add(c);
   app.frame().cmds.install(app.ui());

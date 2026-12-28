@@ -24,7 +24,7 @@ F O R T U A N   -   A L P H A
 - 49 built-in instruments
 - 100 built-in effects and MIDI tools
 - Modulators that move any dial
-- Your own VST3 and CLAP plug-ins, with ARA
+- Your own VST3, CLAP and LV2 plug-ins, with ARA
 
 **Mix**
 - A Mixer you set up your own way
