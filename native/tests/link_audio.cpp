@@ -20,7 +20,7 @@ static void nap(int ms) { std::this_thread::sleep_for(std::chrono::milliseconds(
 static bool until(int ms, const std::function<bool()>& f) { for (int i = 0; i < ms / 10; i++) { if (f()) return true; nap(10); } return f(); }
 static std::mutex sayM; static std::string said;   // the last answer of a command
 static std::string cmd(const std::string& c) { { std::lock_guard<std::mutex> g(sayM); said.clear(); } thal::command(c); until(3000, [] { std::lock_guard<std::mutex> g(sayM); return !said.empty(); }); std::lock_guard<std::mutex> g(sayM); const std::string r = said; if (r.find("\"ok\":true") == std::string::npos) printf("     %s\n     %s\n", c.c_str(), r.c_str()); return r; }
-static const double BPM = 120, TONE = getenv("TONE") ? atof(getenv("TONE")) : 0.5;
+static const double BPM = 120, TONE = 0.5;
 
 // what a channel of Fortuan's sends, as onsets: the beat of every sound after 60 ms of quiet. sharp: only what changes fast, the tone and not the drum
 struct Ear {
