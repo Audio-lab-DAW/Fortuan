@@ -444,7 +444,29 @@ void meterChecks(const std::string& out) {
   m.sent.clear();
   advance(1);
   check(m.sent.empty(), "Mackie: stopped, nothing is sent any more");
+  // a button pressed in the very moment its own light changes: a finger, no echo of the light
+  model.ts[2].solo = true;
+  hub.appChanged();
+  for (int k = 0; k < 100 && !got({0x90, 90, 127}); ++k) advance(.002);
+  const bool lit = got({0x90, 90, 127});
+  m.inject("in:x", {0x90, 90, 127});
+  m.inject("in:x", {0x90, 90, 0});
+  check(lit && !model.ts[2].solo, "Mackie: a button pressed right when its light goes on still works");
   hub.setOn(X, false);
+
+  // a surface whose output comes back into its input
+  const std::string L = "MCU Loop";
+  m.plug({"in:l", L, "", true, false}, {"out:l", L, "", false, false});
+  m.sent.clear();
+  hub.setSurface(L, true);
+  size_t seen = 0;
+  for (int k = 0; k < 300; ++k) {
+    for (; seen < m.sent.size() && seen < 5000; ++seen) { const auto b = m.sent[seen].b; m.inject("in:l", b); }
+    advance(.01);
+  }
+  const auto* ld = hub.find(L);
+  check(ld && ld->halt == "loop" && seen < 1000, "a surface that hears itself is stopped");
+  hub.setOn(L, false);
 
   m.plug({"in:h", H, "", true, false}, {"out:h", H, "", false, false});
   hub.setSurface(H, true);

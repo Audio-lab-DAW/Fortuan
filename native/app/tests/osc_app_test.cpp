@@ -198,7 +198,7 @@ int oscAppChecks(const std::string& out) {
   has.clear();
   listen();
   check(!has.count("/track/1/volume"), "its own move is not sent back while it moves");
-  wait(700);
+  wait(2500);
   listen();
   came = 0;
   wait(300);
@@ -261,7 +261,12 @@ int oscAppChecks(const std::string& out) {
   has.clear();
   double longest = 0;
   int ticks = 0;
-  for (int k = 0; k < 400 && !has.count("/track/" + std::to_string(std::min(128, (int)S->tracks.size())) + "/pan"); ++k, ++ticks) {
+  const int shown = std::min(128, (int)S->tracks.size());
+  auto whole = [&] {
+    for (int k = 1; k <= shown; ++k) if (!has.count("/track/" + std::to_string(k) + "/pan")) return false;
+    return true;
+  };
+  for (int k = 0; k < 400 && !whole(); ++k, ++ticks) {
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
     if (O.nextDue() < 0) break;
     const auto a0 = std::chrono::steady_clock::now();
@@ -270,7 +275,27 @@ int oscAppChecks(const std::string& out) {
     listen();
   }
   std::printf("     osc: %d tracks, the whole picture in %d ticks, the longest %.2f ms\n", (int)S->tracks.size(), ticks, longest);
-  check(has.count("/track/" + std::to_string(std::min(128, (int)S->tracks.size())) + "/pan") && has.count("/track/1/pan"), "a large song comes in parts, whole");
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));  // the last ones are still on their way
+  listen();
+  std::string gone;
+  for (int k = 1; k <= shown; ++k) if (!has.count("/track/" + std::to_string(k) + "/pan")) gone += " " + std::to_string(k);
+  check(whole(), "a large song comes in parts, whole" + (gone.empty() ? "" : ", missing:" + gone));
+  // the network loses a message: what changed comes once more
+  for (int k = 0; k < 400 && O.nextDue() >= 0; ++k) { std::this_thread::sleep_for(std::chrono::milliseconds(10)); O.tick(); listen(); }
+  M.setMute(2, !S->tracks[2].mute);
+  A->edited(true);
+  wait(250);
+  listen();
+  const bool first = has["/track/3/mute"].num == (S->tracks[2].mute ? 1 : 0);
+  has.clear();
+  wait(1500);
+  listen();
+  check(first && has.count("/track/3/mute") && has["/track/3/mute"].num == (S->tracks[2].mute ? 1 : 0), "a change is sent a second time, in case the network lost the first");
+  has.clear();
+  came = 0;
+  wait(1500);
+  listen();
+  check(came == 0, "and then no more");
   O.setOn(false);
   return gFails;
 }

@@ -40,6 +40,7 @@ go) does nothing. Values are 0 to 1 and held in their range.
 - Only what changed, in bundles of at most 1200 bytes. While the song plays: beat, count, time, section and levels up to 20 times a second
   and once more exactly on each count; faders that automation moves 5 times a second. Stopped and nothing moves: nothing is sent, no wakes.
 - A value a device sent itself is not sent back to it for 0.4 s, so its fader does not shake under the finger.
+- UDP does not tell when a message is lost: what changed is sent a second time after a second (not bar, count, beat, time and levels).
 - The first 128 tracks.
 
 ## Not done

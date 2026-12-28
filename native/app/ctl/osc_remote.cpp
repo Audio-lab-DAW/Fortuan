@@ -16,6 +16,7 @@ using osc::Msg;
 
 namespace {
 constexpr int kTracks = 128;       // of a very large song: the first ones
+constexpr double kAgain = 1;        // seconds until what changed is said once more
 constexpr double kHold = 0.4;      // a fader moved on the phone is not told back while it moves
 bool cut(std::string& s, const char* head) {
   const size_t n = std::char_traits<char>::length(head);
@@ -38,6 +39,10 @@ bool glides(const std::string& a) {
   for (const char* e : {"/volume", "/pan", "/tempo", "/beat"})
     if (const size_t n = std::char_traits<char>::length(e); a.size() >= n && a.compare(a.size() - n, n, e) == 0) return true;
   return a.find("/send/") != std::string::npos || (a.rfind("/knob/", 0) == 0 && a.find('/', 6) == std::string::npos);
+}
+// what goes on by itself while the song plays: the next one is right again
+bool running(const std::string& a) {
+  return a == "/beat" || a == "/time" || a == "/count" || a == "/bar" || (a.size() > 6 && a.compare(a.size() - 6, 6, "/level") == 0);
 }
 bool same(const osc::Arg& a, const osc::Arg& b) { return a.isText == b.isText && a.text == b.text && std::fabs(a.num - b.num) < 1e-4; }
 }  // namespace
@@ -272,7 +277,7 @@ bool OscRemote::apply(const Msg& m, uint32_t from) {
   if (a == "/device/next" || a == "/device/prev") { if (press) F.command(a == "/device/next" ? "devNext" : "devPrev"); return true; }
   if (a == "/knobs/next" || a == "/knobs/prev") { if (press) F.command(a == "/knobs/next" ? "bankNext" : "bankPrev"); return true; }
   if (a == "/refresh") {
-    for (Out& o : fOuts) if (o.ip == from) { o.sent.clear(); o.hold.clear(); }
+    for (Out& o : fOuts) if (o.ip == from) { o.sent.clear(); o.hold.clear(); o.again.clear(); o.againAt = -1; }
     fStale = true;
     soon();
     return true;
@@ -376,6 +381,15 @@ void OscRemote::strip(std::vector<Msg>& r, const std::vector<CTrack>& ts, const 
     if (const double s = M.place("t:" + t.id + ":sd-" + returns[k].first); s >= 0) r.push_back({h + "send/" + std::to_string(k + 1), s});
 }
 
+// UDP tells nobody when a message is lost, and a Mute that stays wrong on the phone is a trap: what changed goes out a second time,
+// as it is now, a part at a time
+void OscRemote::sayAgain(Out& o, double t) {
+  std::vector<Msg> r;
+  for (auto it = o.again.begin(); it != o.again.end() && r.size() < 200; it = o.again.erase(it))
+    if (auto s = o.sent.find(*it); s != o.sent.end() && !o.hold.count(*it)) { Msg m(*it); m.args.push_back(s->second); r.push_back(std::move(m)); }
+  for (const std::string& p : osc::bundles(r)) fPort.send(o.ip, o.port, p);
+  o.againAt = o.again.empty() ? -1 : t + 0.033;
+}
 void OscRemote::ask(double due) {
   if (fDue >= 0 && fDue <= due) return;
   fDue = due;
@@ -431,6 +445,10 @@ void OscRemote::tick() {
       news.push_back(m);
     }
     for (const std::string& p : osc::bundles(news)) fPort.send(o.ip, o.port, p);
+    for (const Msg& m : news)
+      if (!running(m.addr)) { o.again.insert(m.addr); if (o.againAt < 0) o.againAt = t + kAgain; }
+    if (o.againAt >= 0 && o.againAt <= t + .002) sayAgain(o, t);
+    if (o.againAt >= 0) ask(o.againAt);
   }
   if (playing) {  // the next count exactly, so that a light goes on with it
     const double b = M.beat();

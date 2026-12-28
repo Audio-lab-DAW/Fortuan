@@ -50,7 +50,7 @@ struct Device {
   std::string halt;            // why it was stopped by itself: "loop" (what we sent came straight back), "flood"
   // the guard's count of the last second
   double t0 = -10;
-  int count = 0, echoes = 0;
+  int count = 0, echoes = 0, own = 0;
 };
 
 class PushMap;

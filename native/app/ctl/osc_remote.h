@@ -59,6 +59,8 @@ class OscRemote {
     int port = 0;
     std::map<std::string, osc::Arg> sent;
     std::map<std::string, double> hold;  // moved there just now: not sent back before this time
+    std::set<std::string> again;         // sent since: comes once more, a network may lose a message
+    double againAt = -1;
   };
   void changed() { if (onChanged) onChanged(); }
   void listen();
@@ -69,6 +71,7 @@ class OscRemote {
   void rest(std::vector<osc::Msg>& r, int tracks);    // transport, master, the 8 knobs
   void strip(std::vector<osc::Msg>& r, const std::vector<CTrack>& ts, const std::vector<std::pair<std::string, std::string>>& returns, int i, bool selected);
   void letGo(uint32_t from);
+  void sayAgain(Out& o, double t);
   bool toTrack(const std::string& rest, const osc::Msg& m, uint32_t from);
   bool turn(const std::string& id, double v);
 
