@@ -254,6 +254,7 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     after(t, "ctl.mappings", s);
 #ifndef __EMSCRIPTEN__
     after(t, "ctl.mappings", T("link.startStop", "Ableton Link: start and stop together", true, "Play and Stop reach everyone who has this on", "ableton link transport sync"));
+    after(t, "ctl.mappings", C("link.audio", "Ableton Link Audio", "off", {"off|Disabled", "on|Enabled"}, "Sound to and from the same apps. Choose what in its window. A cable is best on stage", "ableton link audio network sound stream wifi share send receive jam"));
     after(t, "ctl.mappings", C("link.on", "Ableton Link", "off", {"off|Disabled", "on|Enabled"}, "Same tempo and beat as other music apps on this network. Play waits for the bar", "ableton link sync jam network wifi tempo beat together ipad"));
 #endif
     after(t, "audio.balance", T("browser.listen", "Play a sample when you click it", true, "In the browser, before you put it in the song", "preview audition browser samples listen"));

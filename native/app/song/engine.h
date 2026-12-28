@@ -447,7 +447,7 @@ class Engine {
   // Ableton Link (native/engine/thalamus/thalamus.h has the whole story): the song keeps tempo and beat with others on this network.
   // Without a sound engine nothing is there; tests put what the others do into `linkSim`
   struct LinkWant { bool on = false, startStop = false; double bpm = 120, bar = 4, offsetMs = 0; } linkWant;
-  struct LinkNow { bool can = false, on = false, playing = false, held = false; int peers = 0; double bpm = 0, beat = 0, waitBeats = 0, offMs = 0; } linkSim;
+  struct LinkNow { bool can = false, on = false, playing = false, held = false; int peers = 0; double bpm = 0, beat = 0, waitBeats = 0, offMs = 0, behindMs = 0; } linkSim;
   int linkJoins = 0;
   virtual void linkSet(const LinkWant& w) { linkWant = w; if (linkSim.can) { if (w.on && !linkSim.on && !linkSim.peers) linkSim.bpm = w.bpm; linkSim.on = w.on; } }
   virtual LinkNow linkNow() { return linkSim; }
@@ -455,6 +455,16 @@ class Engine {
   virtual void linkFresh() {}                                             // another song was opened
   virtual void linkJoinStart() { ++linkJoins; }                           // before a Play that somebody else pressed
   virtual void linkTempo(double bpm) { if (linkSim.on) linkSim.bpm = bpm; }  // the song's tempo, to the others
+  // sound over the network with it (native/engine/mix/np_link_audio.h): the mix and copies of tracks go out, others' channels are the input
+  // "link", a stereo pair for each of `from`
+  struct LinkChan { std::string peer, name; bool operator==(const LinkChan& o) const { return peer == o.peer && name == o.name; } };
+  struct LinkTrack { std::string id, name; bool operator==(const LinkTrack& o) const { return id == o.id && name == o.name; } };
+  struct LinkSound { bool on = false, mix = false; std::vector<LinkTrack> tracks; std::vector<LinkChan> from;
+    bool operator==(const LinkSound& o) const { return on == o.on && mix == o.mix && tracks == o.tracks && from == o.from; } } linkSoundNow;
+  std::vector<LinkChan> linkOffers;   // tests: what the others offer
+  bool inputIsNetwork = false;        // the input in use is "link": no microphone is asked for
+  virtual void linkSound(const LinkSound& w) { linkSoundNow = w; }
+  virtual std::vector<LinkChan> linkChannels() { return linkOffers; }
   // task NTE: Sing to notes. hear opens or closes the microphone (uid "" = the default input); hearTake appends what it heard
   // since the last call, mono, in blocks with the song beat heard at each block's start (NAN = the song stands still), and
   // returns the rate. Here, without a sound card, tests put the sound into `heard`.

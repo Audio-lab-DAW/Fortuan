@@ -663,6 +663,8 @@ static al::np::Cards NPK;
 static const float* leaderChannel(void*, int ch, int chans, int n) { return NPK.channel(ch, chans, n); }   // speakers: each output of the open device
 #include "../mix/np_buses.h"   // a track or group to speakers of its own
 static al::np::Buses NPB;
+static al::np::Buses LKB{true};                // copies of tracks for the network (mix/np_link_audio.h)
+void linkTaps(const std::vector<al::np::Buses::Want>& v) { if (!v.empty() || LKB.ready.load()) LKB.set(v); }
 static std::atomic<double> gRecOffMs{0};   // Settings > Audio: takes land this much earlier (below 0: later)
 #include "../mix/np_sync.h"   // task NGP8: MIDI clock and time code out (np_sync.h), sample-timed on the device's thread
 // the generator's settings arrive through atomics; its messages go to the app through a ring of 256 (dropped when full)
@@ -714,6 +716,7 @@ using namespace al;
 #include "parts/clips_live.inc"
 static double framesPerBeat();
 #include "../mix/np_link.h"   // Ableton Link
+#include "../mix/np_link_audio.h"   // and sound with it
 al::link::Sync& linkSync() { static al::link::Sync s; return s; }   // the network's half (thalamus/link.cpp) finds it here
 static al::link::Sync& LNK = linkSync();
 void (*gLinkEnd)() = nullptr;                  // set by it once Link was used: ends its threads

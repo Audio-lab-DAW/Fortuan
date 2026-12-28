@@ -138,7 +138,7 @@ struct Eng {
     std::atomic<uint64_t> monW{0}, monR{0}, monDrop{0}, monUnder{0}, monSkip{0}; std::atomic<bool> monWant{false}, monLive{false}; std::atomic<int> monCh{0};
     struct MonSlot { char id[48] = {}; int c0 = 0, c1 = 0, mode = 0; bool armed = false; float gain = 1.f; };   // task NP 25: mode 3 = "add", gain
     MonSlot monCfg[2][64]; int monCnt[2] = {0, 0}; std::atomic<uint32_t> monGen{0}, monAck{0}; std::atomic<int> monMargin{384};
-    uint32_t monSeen = 0; const void* monGraph = nullptr; int monMap[64] = {}; int monMapN = 0; bool monPrimed = false;
+    uint32_t monSeen = 0; const void* monGraph = nullptr; int monMap[64] = {}; int monMapN = 0; std::atomic<bool> monPrimed{false};
     // task NB, live notes (alengine 0.13, the 'live' command): keys, pitch bend and controllers played on the keyboard,
     // a MIDI keyboard, Pads or Push, for one track. The command thread writes them into liveQ (one writer: commands run
     // one at a time) and the device's thread applies them at the start of its next callback (lock-free, no allocation).
@@ -163,6 +163,7 @@ struct Eng {
     MtSlot mt[MTN]; std::atomic<uint32_t> mtTick{0}, mtNodes{0}; uint32_t mtSeen = 0; std::atomic<uint64_t> mtPubGen{0}; std::chrono::steady_clock::time_point mtLast{};
     static constexpr size_t MRN = 1u << 15;
     float mrL[MRN] = {}, mrR[MRN] = {}; std::atomic<uint64_t> mrW{0};
+    std::atomic<int64_t> cbAtNs{0}; std::atomic<int> cbFrames{0};   // when the last callback came, whatever it did, and its size
     std::atomic<int> mrB{0}; std::atomic<int64_t> mrNs{0};   // the size of the block that came last, and when: with a big buffer the meters read it as it is heard
     std::shared_ptr<al::eqs::Ring> mrSpec;   // task RST-A: the master's live spectrum ("trk:@master"), made with the first project
     std::mutex mtIdM; std::string mtIds = "[]"; std::vector<std::string> mtIdL; uint64_t mtGen = 0;

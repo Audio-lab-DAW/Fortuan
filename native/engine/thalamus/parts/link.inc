@@ -46,7 +46,7 @@ static void linkRender(BusGraph* g, float** out, int frames) {
     const long long wait = std::max(0LL, E.waitFrames.load());
     if (made == frames) renderProject(out[0], out[1], frames);
     else { renderProject(gSlip[2], gSlip[3], made); for (int c = 0; c < 2; c++) al::link::slip(gSlip[2 + c], made, out[c], frames); }
-    NPB.slip(made, frames, gSlip[1]);
+    NPB.slip(made, frames, gSlip[1]); LKB.slip(made, frames, gSlip[1]);
     if (!g || !E.playing.load() || !E.madeN) return;
     const long long now = E.playFrame.load() - (E.qFill - E.qRead);                       // the next frame to hand out
     gLinkLoads = E.loads; gLinkNext = linkBeats((double)now);
@@ -56,4 +56,11 @@ static void linkRender(BusGraph* g, float** out, int frames) {
         const double f0 = E.startOff >= 0 ? (double)E.startFrame : (double)(now - E.madeN);
         LNK.went(at, linkBeats(f0), linkBeats(f0 + E.madeN) - linkBeats(f0), E.graphLead.load());
     } else { const double f0 = (double)std::max(0LL, now - E.madeN); LNK.went(-1, 0, linkBeats(f0 + E.madeN) - linkBeats(f0), E.graphLead.load()); }
+}
+// to whoever listens (mix/np_link_audio.h): channel 0 the mix, 1 to 4 the copies. With the beat they are heard at
+static void linkSend(float* const* out, int frames) {
+    if (!LNK.s || !LNK.s->sends()) return;
+    const double rate = E.rate.load(std::memory_order_relaxed), beat = LNK.beatAt(0), bar = LNK.bar.load(std::memory_order_relaxed);
+    LNK.s->send(0, out[0], out[1], frames, beat, bar, rate);
+    if (float* const* t = LKB.done(1)) for (int k = 0; k < al::np::Buses::N; k++) LNK.s->send(1 + k, t[2 * k], t[2 * k + 1], frames, beat, bar, rate);
 }

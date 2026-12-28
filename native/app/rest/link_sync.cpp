@@ -4,6 +4,9 @@
 //   Tempo   the session's tempo is the truth once somebody else is there. A tempo set here goes out at once (linkTempo), so a difference
 //           that is left came from the others, or was there when we joined. A song with its own tempo changes leads instead: they go out,
 //           and nobody rewrites them.
+//   Sound   Settings > Ableton Link Audio, off until it is Enabled too. The mix goes out as "Main" (link.sendMain), up to four tracks as
+//           copies of their own, and up to four channels of others come in on tracks: they are the input "link". Which ones is kept in the
+//           song's view values: "linkOut" (track ids) and "linkIn" ([{p: program, n: channel}], by place in the input).
 //   Play    only a change counts. Whoever joins while the others play is not started by it.
 // The name: always "Ableton Link", and its state always Enabled or Disabled (Ableton's guidelines, docs/native-ui/ableton-link.md).
 #include <algorithm>
@@ -12,6 +15,7 @@
 #include <string>
 
 #include "arrange/arrange.h"
+#include "cmds/more_commands.h"
 #include "core/app_core.h"
 #include "frame/frame.h"
 #include "frame/json.h"
@@ -26,6 +30,9 @@ using frame::Json;
 
 namespace {
 using al::link::sameTempo;
+using fm::Value;
+
+std::string text(const Value& v) { return v.isStr() ? std::string(v.str()) : std::string(); }
 
 song::Engine::LinkWant wantOf(AppCore& app) {
   frame::Prefs& P = app.frame().prefs;
@@ -42,6 +49,49 @@ song::Engine::LinkWant wantOf(AppCore& app) {
   return w;
 }
 
+constexpr size_t kMost = 4;  // tracks that go out, channels that come in (np_link_audio.h)
+
+bool soundOn(AppCore& app) { return app.frame().prefs.text("link.on") == "on" && app.frame().prefs.text("link.audio") == "on"; }
+
+// a track the others can have for themselves feeds the master directly: not one inside a group
+bool canSend(const song::Song& S, int t) { return t >= 0 && t < (int)S.tracks.size() && text(S.trackValue(t).get("grp")).empty(); }
+
+std::vector<std::string> sentTracks(const song::Song& S) {
+  std::vector<std::string> r;
+  const Value v = S.viewValue("linkOut");
+  for (size_t i = 0; i < v.size() && r.size() < kMost; ++i)
+    if (const std::string id = text(v.at(i)); canSend(S, S.trackIndex(id))) r.push_back(id);
+  return r;
+}
+void setSent(song::Song& S, const std::vector<std::string>& ids) {
+  std::vector<Value> v;
+  for (auto& id : ids) v.push_back(Value::str(id));
+  S.setViewValue("linkOut", fm::makeArr(std::move(v)));
+}
+std::vector<song::Engine::LinkChan> heardChannels(const song::Song& S) {
+  std::vector<song::Engine::LinkChan> r;
+  const Value v = S.viewValue("linkIn");
+  for (size_t i = 0; i < v.size() && i < kMost; ++i) r.push_back({text(v.at(i).get("p")), text(v.at(i).get("n"))});
+  return r;
+}
+void setHeard(song::Song& S, const std::vector<song::Engine::LinkChan>& l) {
+  std::vector<Value> v;
+  for (auto& c : l) v.push_back(fm::objWith(fm::objWith(fm::emptyObj(), fm::key("p"), Value::str(c.peer)), fm::key("n"), Value::str(c.name)));
+  S.setViewValue("linkIn", fm::makeArr(std::move(v)));
+}
+
+song::Engine::LinkSound soundOf(AppCore& app) {
+  song::Engine::LinkSound w;
+  w.on = soundOn(app);
+  if (!w.on) return w;
+  w.mix = app.frame().prefs.flag("link.sendMain");
+  if (song::Song* S = songOf(app)) {
+    for (auto& id : sentTracks(*S)) w.tracks.push_back({id, S->tracks[(size_t)S->trackIndex(id)].name});
+    if (app.frame().prefs.text("audio.input") == "link") w.from = heardChannels(*S);  // another input: nobody here listens
+  }
+  return w;
+}
+
 std::string others(int n) { return n == 1 ? "1 other" : std::to_string(n) + " others"; }
 
 std::string sayState(const song::Engine::LinkNow& n, bool ownTempo) {
@@ -52,6 +102,7 @@ std::string sayState(const song::Engine::LinkNow& n, bool ownTempo) {
   snprintf(t, sizeof t, "%.2f BPM", n.bpm);
   std::string s = "Enabled. " + others(n.peers) + ", " + t;
   if (n.waitBeats > 0) s += ". Waits for the bar";
+  else if (n.behindMs > 0) { snprintf(t, sizeof t, "%.0f ms", n.behindMs); s += std::string(". The song waits ") + t + " for their sound"; }
   else if (ownTempo) s += ". This song's tempo changes lead";
   return s;
 }
@@ -71,6 +122,8 @@ class LinkPump : public View {
   double mine = 0, tried = 0, followedAt = -10, movedAt = -10, offSince = -1;
   bool joined = false, run = false, plays = false, theirs = false, pending = false;
   int leads = 0;
+  double soundAt = -10;
+  std::vector<song::Engine::LinkChan> offers;
   song::Engine::LinkWant sent;
 
  private:
@@ -86,6 +139,123 @@ void showState(AppCore& app, const song::Engine::LinkNow& n) {
     const std::string t = sayState(n, S && S->tempo.on());
     if (sh->note->text() != t) sh->note->setText(t);
   }
+}
+
+void soundNow(AppCore& app) {
+  song::Engine& E = app.arrangement()->engine();
+  const song::Engine::LinkSound w = soundOf(app);
+  if (w == E.linkSoundNow) return;
+  E.linkSoundNow = w;
+  E.linkSound(w);
+}
+
+void fillLink(AppCore& app, Sheet* sh);
+
+// a channel of somebody else onto a new audio track, which plays it at once; true = there was room
+bool hearChannel(AppCore& app, const song::Engine::LinkChan& c) {
+  song::Song* S = songOf(app);
+  if (!S) { needSong(app); return false; }
+  frame::Prefs& P = app.frame().prefs;
+  auto l = heardChannels(*S);
+  size_t k = 0;
+  while (k < l.size() && !l[k].name.empty()) ++k;
+  if (k >= kMost) { app.ui().notify("Four channels at most", 2); return false; }
+  if (k == l.size()) l.push_back(c); else l[k] = c;
+  setHeard(*S, l);
+  const bool other = P.text("audio.input") != "link";
+  if (other) P.set("audio.input", Json(std::string("link")));
+  soundNow(app);
+  const int t = cmds::addAudioTrackAtEnd(app);
+  if (t < 0) return false;
+  const std::string in = std::to_string(2 * k + 1) + "+" + std::to_string(2 * k + 2);
+  S->amendNext();  // one undo step with the new track
+  S->editTrack(t, "Add a track from the network", [&](Value& v) {
+    v = fm::objWith(v, fm::key("name"), Value::str(c.name));
+    v = fm::objWith(v, fm::key("recIn"), Value::str(in));
+    v = fm::objWith(v, fm::key("mon"), Value::str("in"));
+    return true;
+  });
+  app.arrangement()->edited(true);
+  app.ui().notify("You hear " + c.peer + " on a new track. Record it like any input." + (other ? " Input device is now Ableton Link Audio." : ""), 1);
+  return true;
+}
+
+void fillSound(AppCore& app, Sheet* sh) {
+  AppCore* ap = &app;
+  frame::Prefs& P = app.frame().prefs;
+  auto row = [&](const std::string& label) {
+    View* r = sh->body->add<View>();
+    r->row().alignItems(1).gap(6);
+    r->add<ui::Label>(label, 2, ui::Label::Ink)->grow();
+    return r;
+  };
+  {
+    View* r = row("Ableton Link Audio");
+    for (const char* v : {"off", "on"}) {
+      const std::string k = v;
+      auto* b = r->add<ui::Button>(k == "on" ? "Enabled" : "Disabled", [ap, k, sh] { ap->frame().prefs.set("link.audio", Json(k)); fillLink(*ap, sh); });
+      b->toggles().setOn(P.text("link.audio") == k);
+    }
+  }
+  if (P.text("link.audio") != "on") return;
+  {
+    View* r = row("Send the mix");
+    r->add<ui::Toggle>(P.flag("link.sendMain"), [ap](bool on) { ap->frame().prefs.set("link.sendMain", Json(on)); });
+  }
+  song::Song* S = songOf(app);
+  if (!S) return;
+  {
+    View* r = row("Send tracks");
+    const auto ids = sentTracks(*S);
+    for (auto& id : ids) {
+      auto* b = r->add<ui::Button>(S->tracks[(size_t)S->trackIndex(id)].name + "  \u00d7", [ap, id, sh] {
+        song::Song* S = songOf(*ap);
+        if (!S) return;
+        auto l = sentTracks(*S);
+        l.erase(std::remove(l.begin(), l.end(), id), l.end());
+        setSent(*S, l);
+        soundNow(*ap);
+        fillLink(*ap, sh);
+      });
+      b->tip = "Send no more";
+    }
+    if (ids.size() < kMost)
+      r->add<ui::Button>("Add selected", [ap, sh] {
+        song::Song* S = songOf(*ap);
+        if (!S) return;
+        const int t = ap->arrangement()->selTrack;
+        if (!canSend(*S, t)) { ap->ui().notify("Select a track outside a group, or the group", 0); return; }
+        auto l = sentTracks(*S);
+        const std::string id = S->tracks[(size_t)t].id;
+        if (std::find(l.begin(), l.end(), id) == l.end()) l.push_back(id);
+        setSent(*S, l);
+        soundNow(*ap);
+        fillLink(*ap, sh);
+      })->tip = "Others get the selected track by itself, up to four";
+  }
+  const auto offers = app.arrangement()->engine().linkChannels();
+  const auto heard = P.text("audio.input") == "link" ? heardChannels(*S) : std::vector<song::Engine::LinkChan>();
+  if (gPump) gPump->offers = offers;
+  sh->body->add<ui::Label>(offers.empty() ? "Nobody sends sound yet" : "From others", 1, ui::Label::Mut);
+  auto show = [&](const song::Engine::LinkChan& c, bool on) {
+    View* r = row(c.peer + ": " + c.name);
+    if (!on) {
+      r->add<ui::Button>("Add track", [ap, c, sh] { if (hearChannel(*ap, c)) fillLink(*ap, sh); })->tip = "A new track plays it, in time with your song";
+      return;
+    }
+    r->add<ui::Button>("Stop", [ap, c, sh] {
+      song::Song* S = songOf(*ap);
+      if (!S) return;
+      auto l = heardChannels(*S);
+      for (auto& x : l) if (x == c) x = {};
+      while (!l.empty() && l.back().name.empty()) l.pop_back();
+      setHeard(*S, l);
+      soundNow(*ap);
+      fillLink(*ap, sh);
+    })->tip = "Its track stays, without the sound";
+  };
+  for (auto& c : offers) show(c, std::find(heard.begin(), heard.end(), c) != heard.end());
+  for (auto& c : heard) if (!c.name.empty() && std::find(offers.begin(), offers.end(), c) == offers.end()) show({c.peer, c.name}, true);
 }
 
 void fillLink(AppCore& app, Sheet* sh) {
@@ -116,6 +286,7 @@ void fillLink(AppCore& app, Sheet* sh) {
     f->width(80);
     f->onChange = [ap](double v) { ap->frame().prefs.set("link.offsetMs", Json(v)); };
   }
+  if (P.text("link.on") == "on") fillSound(app, sh);
 }
 }  // namespace
 
@@ -132,7 +303,7 @@ bool linkStep(AppCore& app, double now) {
   if (!S) { showState(app, n); return true; }
 
   // ---- the tempo
-  if (S != p->song) {  // another song: the others keep their tempo, and it comes along
+  if (S != p->song) { p->soundAt = -10;  // another song: the others keep their tempo, and it comes along
     if (p->song) E.linkFresh();
     p->song = S;
     p->mine = S->bpm;
@@ -168,6 +339,14 @@ bool linkStep(AppCore& app, double now) {
     if (p->run && now - p->followedAt > 0.5) { p->run = false; S->endGesture(); }
   }
 
+  // ---- sound: four looks a second are enough for a track's new name or somebody who comes
+  if (now - p->soundAt > 0.25) {
+    p->soundAt = now;
+    soundNow(app);
+    if (Sheet* sh = findSheet("abletonlink"); sh && soundOn(app))
+      if (auto l = E.linkChannels(); !(l == p->offers)) { p->offers = std::move(l); fillLink(app, sh); }
+  }
+
   // ---- Play and Stop
   if (A->playing() != p->plays) { p->plays = A->playing(); p->movedAt = now; }
   if (!p->joined) { p->joined = true; p->theirs = n.playing; }
@@ -200,6 +379,8 @@ void installLink(AppCore& app, Reg& C) {
   P.define("link.on", Json(std::string("off")));
   P.define("link.startStop", Json(true));
   P.define("link.offsetMs", Json(0.0));
+  P.define("link.audio", Json(std::string("off")));
+  P.define("link.sendMain", Json(true));
   linkApply(app);
   C("link.panel", "Ableton Link\u2026", "Transport", "ableton link sync tempo beat network wifi jam together", [ap] {
     Sheet* sh = openSheet(*ap, "abletonlink", std::make_unique<Sheet>("Ableton Link", 420));

@@ -77,6 +77,10 @@ struct HearRing {
         w.store(W + (uint64_t)n, std::memory_order_release); bw.store(K + 1, std::memory_order_release);
     }
 } gHear;
+// how long ago the input's samples were played, in its frames
+static al::link::NetIn NETIN;                                       // sound from the network as an input (mix/np_link_audio.h)
+static double inLate() { return NETIN.on() ? NETIN.lateFrames() : (double)E.input.latencyFrames; }
+static void inStop() { NETIN.stop(); E.input.stop(); }
 static void onInput(void*, const float* const* in, int ch, int frames) {
     const int64_t nowNs = steadyNs();
     if (E.inHoldNs.load(std::memory_order_relaxed) > nowNs) return;   // alengine 0.16: a test holds the input back (a stall)
@@ -89,7 +93,8 @@ static void onInput(void*, const float* const* in, int ch, int frames) {
     E.inPeak.store(pk, std::memory_order_relaxed);
     if (E.monWant.load(std::memory_order_relaxed)) {   // alengine 0.17: input monitoring
         const int C = std::min(ch, E.monCh.load(std::memory_order_relaxed)), M = Eng::MONS; const uint64_t w = E.monW.load(std::memory_order_relaxed), r = E.monR.load(std::memory_order_acquire);
-        const double ir = E.input.rate, orr = E.rate.load(std::memory_order_relaxed);
+        const double ir = E.input.rate, orr = E.rate.load(std::memory_order_relaxed); const bool net = NETIN.on(); const float* const* heard = in;
+        const float* const* in = net ? NETIN.live() : heard;   // the network's sound for these tracks comes ahead of what is recorded
         if (ir > 0 && orr > 0 && std::fabs(ir - orr) > 0.5) { if (!cxrPush(in, C, frames, ir / orr)) E.monDrop += (uint64_t)frames; }   // task CXR: another rate
         else if (w - r + (uint64_t)frames > Eng::MONCAP) E.monDrop += (uint64_t)frames;
         else {
@@ -102,7 +107,7 @@ static void onInput(void*, const float* const* in, int ch, int frames) {
         const long long pb = E.outPub.load(); double bt = NAN;
         if (E.playing.load() && E.source.load() == 4 && pb >= 0 && E.outFpb.load() > 0) {   // as a take's beat below, at this buffer's end
             const double k = E.input.rate > 0 ? E.rate.load() / E.input.rate : 1.0;
-            bt = ((double)pb + (double)(steadyNs() - E.outPubNs.load()) * 1e-9 * E.rate.load() - E.outLat.load() - (double)E.input.latencyFrames * k + frames * k - gRecOffMs.load() * 1e-3 * E.rate.load() - E.graphLead.load()) / E.outFpb.load();
+            bt = ((double)pb + (double)(steadyNs() - E.outPubNs.load()) * 1e-9 * E.rate.load() - E.outLat.load() - inLate() * k + frames * k - gRecOffMs.load() * 1e-3 * E.rate.load() - E.graphLead.load()) / E.outFpb.load();
         }
         NPR.feed(1, in[c0], in[c1 < ch ? c1 : c0], frames, bt);
     }
@@ -112,7 +117,7 @@ static void onInput(void*, const float* const* in, int ch, int frames) {
         double bt = NAN;
         if (E.playing.load() && E.source.load() == 4 && pub >= 0 && E.seekReq.load() < 0 && E.outFpb.load() > 0) {   // as a take's beat below, at this buffer's end
             const double k = E.input.rate > 0 ? E.rate.load() / E.input.rate : 1.0;
-            bt = ((double)pub + (double)(nowNs - E.outPubNs.load()) * 1e-9 * E.rate.load() - E.outLat.load() - (double)E.input.latencyFrames * k + frames * k - gRecOffMs.load() * 1e-3 * E.rate.load() - E.graphLead.load()) / E.outFpb.load();
+            bt = ((double)pub + (double)(nowNs - E.outPubNs.load()) * 1e-9 * E.rate.load() - E.outLat.load() - inLate() * k + frames * k - gRecOffMs.load() * 1e-3 * E.rate.load() - E.graphLead.load()) / E.outFpb.load();
         }
         gEar.push(in, ch, frames, bt, nowNs); early = gEar.w.load(std::memory_order_relaxed) - (uint64_t)frames;
     }
@@ -120,19 +125,19 @@ static void onInput(void*, const float* const* in, int ch, int frames) {
         double bt = NAN;
         if (E.playing.load() && E.source.load() == 4 && pub >= 0 && E.seekReq.load() < 0 && E.outFpb.load() > 0) {
             const double k = E.input.rate > 0 ? E.rate.load() / E.input.rate : 1.0;
-            bt = ((double)pub + (double)(nowNs - E.outPubNs.load()) * 1e-9 * E.rate.load() - E.outLat.load() - (double)E.input.latencyFrames * k - E.graphLead.load()) / E.outFpb.load();
+            bt = ((double)pub + (double)(nowNs - E.outPubNs.load()) * 1e-9 * E.rate.load() - E.outLat.load() - inLate() * k - E.graphLead.load()) / E.outFpb.load();
         }
         gHear.push(in, ch, frames, bt);
     }
     // alengine 0.15: a take starts only once the device has taken the play's seek (seekReq consumed, outPub fresh); a
     // stale outPub from an earlier play (stopped by an export or a reload, not by the callback) placed takes 30 beats late
-    const bool want = E.recArmed.load() && E.playing.load() && E.source.load() == 4 && pub >= 0 && E.seekReq.load() < 0 && !exporting() && E.inCap > 0;
+    const bool want = E.recArmed.load() && E.playing.load() && E.source.load() == 4 && pub >= 0 && E.seekReq.load() < 0 && !exporting() && E.inCap > 0 && (!NETIN.on() || NETIN.ready());
     if (!want) { if (E.recOn.load()) { recPushEv(2, E.inW.load(std::memory_order_relaxed), 0); E.recOn = false; } return; }
     if (!E.recOn.load()) {
         // the graph frame the device takes now, less the way out (output latency) and the way in (input latency, this
         // buffer included): the frame that was heard when this buffer's first sample came in; less the lead: the beat
         const double nowFrame = (double)pub + (double)(steadyNs() - E.outPubNs.load()) * 1e-9 * E.rate.load();
-        const double f0 = nowFrame - E.outLat.load() - (double)E.input.latencyFrames * (E.input.rate > 0 ? E.rate.load() / E.input.rate : 1.0) - gRecOffMs.load() * 1e-3 * E.rate.load() - E.graphLead.load();
+        const double f0 = nowFrame - E.outLat.load() - inLate() * (E.input.rate > 0 ? E.rate.load() / E.input.rate : 1.0) - gRecOffMs.load() * 1e-3 * E.rate.load() - E.graphLead.load();
         recPushEv(1, E.inW.load(std::memory_order_relaxed), f0 / E.outFpb.load(), early);
         E.recOn = true;
     }
@@ -268,25 +273,41 @@ static void recWriter() {
     closeAll();
 }
 static void inputIdle();
+// what waits between the network input and the speakers, in seconds: the samples that listening tracks have in hand, and the output
+static double netAhead() {
+    const double rate = E.rate.load(); if (!(rate > 0)) return 0;
+    if (E.monLive.load() && !E.monPrimed) return -1;                       // nobody takes from it now, as while Play waits for the bar: what was measured before stays
+    const int64_t last = E.cbAtNs.load(std::memory_order_relaxed);         // when the last callback came
+    const double since = last ? std::max(0.0, std::min(0.2, (double)(steadyNs() - last) * 1e-9)) : 0;
+    const double fill = E.monLive.load() ? (double)(E.monW.load() - E.monR.load()) : 0;
+    return fill / rate + E.cbFrames.load() / rate - since + (E.outLat.load() + E.graphLead.load()) / rate;
+}
+static bool netStart(std::string& err) {
+    if (!NETIN.start(&LNK, E.rate.load() > 0 ? E.rate.load() : 48000, netAhead, [] { return E.recOn.load(); }, onInput, err)) return false;
+    E.input.dev = 0; E.input.channels = al::link::NetIn::CH; E.input.rate = NETIN.rate(); E.input.latencyFrames = 0; return true;
+}
 static std::string inputCmd(const Msg& m) {
     if (!m.flag("on")) {
         if (E.recArmed.load() || E.recRun.load()) return "\"ok\":false,\"error\":\"recording: send record off first\"";
-        E.monWant = false; if (gHear.on.load()) return "\"ok\":true,\"on\":true"; if (retroInput() || gEarWant) { inputIdle(); return "\"ok\":true,\"on\":true"; } E.monCh = 0; E.input.stop(); E.inOn = false; return "\"ok\":true,\"on\":false";
+        E.monWant = false; if (gHear.on.load()) return "\"ok\":true,\"on\":true"; if (retroInput() || gEarWant) { inputIdle(); return "\"ok\":true,\"on\":true"; } E.monCh = 0; inStop(); E.inOn = false; return "\"ok\":true,\"on\":false";
     }
     if (E.recRun.load()) return "\"ok\":false,\"error\":\"recording: send record off first\"";
-    const bool comp = m.str("uid") == "computer";   // task NGP8: the computer's own sound (coreaudio.h, kComputerAudioDevice)
-    uint32_t dev = comp ? kComputerAudioDevice : m.has("uid") && !m.str("uid").empty() ? deviceByUid(m.str("uid")) : defaultInputDevice();
-    if (!dev) return m.has("uid") && !m.str("uid").empty() ? "\"ok\":false,\"error\":\"the chosen input is not connected\"" : "\"ok\":false,\"error\":\"no input is connected\"";
+    const bool net = m.str("uid") == "link", comp = m.str("uid") == "computer";   // task NGP8: the computer's own sound (coreaudio.h, kComputerAudioDevice)
+    uint32_t dev = net ? 0 : comp ? kComputerAudioDevice : m.has("uid") && !m.str("uid").empty() ? deviceByUid(m.str("uid")) : defaultInputDevice();
+    if (!dev && !net) return m.has("uid") && !m.str("uid").empty() ? "\"ok\":false,\"error\":\"the chosen input is not connected\"" : "\"ok\":false,\"error\":\"no input is connected\"";
     std::string err;
     gRetroIn = false;
     { std::lock_guard<std::mutex> l(gEar.m); if (!gEarWant || gEarUid != m.str("uid") || gInUid != gEarUid) gEar.cut(); }
-    if (!E.input.start(dev, onInput, nullptr, err)) { E.inOn = false; return "\"ok\":false,\"error\":" + jstr(err); }
+    NETIN.stop();
+    if (net) { E.input.stop(); if (!netStart(err)) { E.inOn = false; return "\"ok\":false,\"error\":" + jstr(err); } }
+    else if (!E.input.start(dev, onInput, nullptr, err)) { E.inOn = false; return "\"ok\":false,\"error\":" + jstr(err); }
     gInUid = m.str("uid");
     if (gEarWant && gInUid == gEarUid) { std::lock_guard<std::mutex> l(gEar.m); if (const uint64_t c = gEar.channels()) gEar.on = gEar.set(gEar.sec, E.input.rate, c); }   // the sound from before Record goes on
     if (retroInput() && gInUid == gRetroUid) gRetroIn = NPR.set(NPR.sec(), E.input.rate);   // the sound buffer goes on, at this input's rate
     E.inOn = true; E.monCh = std::min(E.input.channels, (int)Eng::MONS);   // alengine 0.17: monitoring reads these
-    DeviceInfo d = comp ? DeviceInfo() : deviceInfo(dev);
+    DeviceInfo d = comp || net ? DeviceInfo() : deviceInfo(dev);
     if (comp) { d.name = "Computer audio"; d.uid = "computer"; }
+    if (net) { d.name = "Ableton Link Audio"; d.uid = "link"; }
     const std::string warn = "";
     return "\"ok\":true,\"on\":true,\"device\":" + jstr(d.name) + ",\"uid\":" + jstr(d.uid) + ",\"channels\":" + std::to_string(E.input.channels) + ",\"rate\":" + jnum(E.input.rate) + ",\"latencyFrames\":" + std::to_string(E.input.latencyFrames) + ",\"warning\":" + jstr(warn);
 }
@@ -664,7 +685,7 @@ static std::string monitorCmd(const Msg& m, bool addOk = false) {   // task NP 2
     E.monGen.store(ng, std::memory_order_release); frzMonitored();
     if (sl.empty()) inputIdle();
     const double rt = E.rate.load() > 0 ? E.rate.load() : 48000;
-    const double in = (double)E.input.latencyFrames * (rsOn && E.input.rate > 0 ? rt / E.input.rate : 1.0) + (rsOn ? CxrRs::HALF : 0) + E.monMargin.load();   // "inMs": from the microphone to the instrument
+    const double in = inLate() * (rsOn && E.input.rate > 0 ? rt / E.input.rate : 1.0) + (rsOn ? CxrRs::HALF : 0) + E.monMargin.load();   // "inMs": from the microphone to the instrument
     const double lat = in + (double)(od.latency + od.safetyOffset + od.streamLatency + od.buffer);
     return "\"ok\":true,\"monitoring\":" + std::to_string(sl.size()) + ",\"channels\":" + std::to_string(E.monCh.load()) + ",\"latencyMs\":" + jnum(std::round(lat * 10000.0 / rt) / 10) + ",\"inMs\":" + jnum(std::round(in * 10000.0 / rt) / 10) + ",\"resampled\":" + (rsOn ? "true" : "false") + ",\"inRate\":" + jnum(E.input.rate);
 }
@@ -679,7 +700,7 @@ static void inputIdle() {
         if (gInUid == gRetroUid) return;
         Msg on; on.v["on"] = "true"; if (!gRetroUid.empty()) on.v["uid"] = gRetroUid; inputCmd(on); return;
     }
-    gRetroIn = false; E.monCh = 0; E.input.stop(); E.inOn = false;
+    gRetroIn = false; E.monCh = 0; inStop(); E.inOn = false;
 }
 // task NP 26 (alengine 0.98): {"cmd":"retro","sec":0..600,"peaks":B,"out":path,"n":frames}: sec sets the ring (0 = off; the
 // same sec keeps it), peaks answers B peaks oldest to newest, out writes the last n frames as a 32-bit float stereo WAV.

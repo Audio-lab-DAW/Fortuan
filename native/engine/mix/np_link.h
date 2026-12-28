@@ -36,6 +36,9 @@ struct Session {
     virtual void setBeat(double beat, double us, double bar) = 0;   // only while alone
     virtual void setPlaying(bool on, double us) = 0;
     virtual bool sharesPlay() = 0;
+    // sound for the others (np_link_audio.h): a stereo channel, its first sample heard at `beat`
+    virtual bool sends() { return false; }
+    virtual void send(int channel, const float* L, const float* R, int frames, double beat, double bar, double rate) { (void)channel; (void)L; (void)R; (void)frames; (void)beat; (void)bar; (void)rate; }
 };
 
 inline double wrap(double v, double bar) { const double m = std::fmod(v, bar); return m < 0 ? m + bar : m; }                 // 0 to bar
@@ -81,22 +84,24 @@ struct Sync {
     static constexpr double FAR = 0.040, FROM = 0.0005, TO = 0.00005, FASTEST = 0.006, HEAD = 0.025;   // seconds; FASTEST: of the speed (10 cents)
     // what the app sets (any thread)
     std::atomic<Session*> session{nullptr}; std::atomic<bool> on{false}, joinStart{false}, fresh{false};
-    std::atomic<double> bar{4}, offsetMs{0}, follow[32] = {}; std::atomic<uint32_t> followN{0};
+    std::atomic<double> bar{4}, offsetMs{0}, behindMs{0} /* sound comes over the network: the song waits this long for it (np_link_audio.h) */, follow[32] = {}; std::atomic<uint32_t> followN{0};
     void followed(double bpm) { follow[followN.fetch_add(1) % 32].store(bpm); }
     // what the app reads
-    std::atomic<double> waitBeats{0}, offMs{0}; std::atomic<uint64_t> slips{0}, jumps{0}, blocks{0}; std::atomic<bool> held{false};
+    std::atomic<double> waitBeats{0}, offMs{0}; std::atomic<uint64_t> slips{0}, jumps{0}, blocks{0}; std::atomic<bool> held{false}, plays{false};
 
     // ---- the device's thread. begin: once per callback, before the song is made; true = Link is on
     Session* s = nullptr; double t0 = 0, sr = 48000; int others = 0;
     bool begin(int frames, double rate, double outLatency) {
         s = on.load(std::memory_order_acquire) ? session.load(std::memory_order_acquire) : nullptr;
         if (!s) { if (was) { was = rolling = false; clock.reset(); tempoSeen = 0; waitBeats = 0; held = false; } return false; }
-        was = true; sr = rate; s->take(); others = s->peers(); if (std::abs(input) > 8) input = 0;
-        t0 = clock.next((double)s->now(), frames, rate) + outLatency / rate * 1e6 + offsetMs.load(std::memory_order_relaxed) * 1e3;
+        const double bm = behindMs.load(std::memory_order_relaxed); if (std::fabs(bm - behind) > 3) leap = true;   // a wait for the network that begins, changes or ends: one jump, not seconds of sliding
+        behind = bm; was = true; sr = rate; s->take(); others = s->peers(); if (std::abs(input) > 8) input = 0;
+        t0 = clock.next((double)s->now(), frames, rate) + outLatency / rate * 1e6 + (offsetMs.load(std::memory_order_relaxed) - bm) * 1e3;
         blocks.fetch_add(1, std::memory_order_relaxed);
         return true;
     }
     double heardAt(double frame) const { return t0 + frame / sr * 1e6; }       // sample `frame` of this callback
+    double beatAt(double frame) const { return s->beatAt(heardAt(frame), bar.load(std::memory_order_relaxed)); }
     // the song's tempo here and now
     void tempo(double bpm) {
         if (!(bpm > 0)) return;
@@ -146,7 +151,8 @@ struct Sync {
         offMs.store(e * 1e3, std::memory_order_relaxed);
         if (!sameTempo(tempoSeen, bpm)) { steady = 0; held = false; return 0; }              // the app is still handing the new tempo to the song
         steady += frames / sr; held.store(std::fabs(e) < 0.003, std::memory_order_relaxed);
-        if (std::fabs(e) > FAR) { if (steady > 0.1 && mayJump) { again = true; steady = 0; jumps++; } return 0; }
+        if (std::fabs(e) < 0.002) leap = false;
+        if (std::fabs(e) > (leap && mayJump ? 0.002 : FAR)) { if (steady > 0.1 && mayJump) { again = true; leap = false; steady = 0; jumps++; } return 0; }
         if (!maySlip) return 0;
         steering = std::fabs(e) > (steering ? TO : FROM); if (!steering) { rest = 0; return 0; }
         rest -= std::max(-FASTEST, std::min(FASTEST, 2 * e)) * frames;
@@ -166,18 +172,18 @@ struct Sync {
         count += beats; beatNow += beats;
     }
     void moved(double beats) { count += beats; beatNow += beats; }   // the song was changed and stands elsewhere since the last callback
-    void end(bool plays) {
-        if (!plays) {
+    void end(bool on_) {
+        if (!on_) {
             if (playsWas && s->sharesPlay() && s->playing()) { s->setPlaying(false, heardAt(0)); dirty = true; }
             rolling = waiting = false; waitBeats = 0; held = false; steering = false;
         }
-        playsWas = plays;
+        playsWas = on_; plays.store(on_, std::memory_order_relaxed);
         if (dirty) { s->give(); dirty = false; }
     }
     bool rolling = false; int input = 0;                     // input: samples the listening tracks have to make up for (monFetch)
 private:
     void settle() { ref = s->beatAt(heardAt(lead), bar.load(std::memory_order_relaxed)) - count; }
-    CallbackClock clock; bool was = false, dirty = false, waiting = false, steering = false, playsWas = false;
+    CallbackClock clock; bool was = false, dirty = false, waiting = false, steering = false, playsWas = false, leap = false; double behind = 0;
     double tempoSeen = 0, startBeat = 0, startLead = 0, count = 0, ref = 0, beatNow = 0, lead = 0, rest = 0, steady = 0;
 };
 

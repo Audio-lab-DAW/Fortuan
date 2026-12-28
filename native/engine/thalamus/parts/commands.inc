@@ -532,7 +532,7 @@ static void shutdownEngine() {
     if (E.recRun.load()) { Msg off; off.v["off"] = "true"; recordCmd(off); }   // task NB, recording: the takes are closed
     NPX.cancel = true; if (gTripThread.joinable()) gTripThread.join();
     NPW.cancel = true; NPW.listens = false; NPK.cancel = true; gRoomQuit = true; if (gRoomThread.joinable()) gRoomThread.join(); gRoomQuit = false;
-    E.input.stop();
+    inStop();
     E.source = 0;
     setShutdown();   // the set list: the next song's thread and the one that rings out
     quiesce(); E.tbThRun = false; if (E.tbThread.joinable()) E.tbThread.join(); E.tbPool.reset();   // task NB H26

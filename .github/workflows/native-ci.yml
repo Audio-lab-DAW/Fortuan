@@ -145,6 +145,7 @@ jobs:
           build-asan/alrestcheck out/rest-asan > out/rest-asan.txt || { cat out/rest-asan.txt; exit 1; }
           build/allinkcheck out/link > out/link.txt || { cat out/link.txt; exit 1; }; tail -1 out/link.txt   # Ableton Link: the song holds to a made-up session (28 Dec)
           build/allinknet out/link/link-1200.json | tee out/linknet.txt   # and to a second real one over the network; says so and passes where there is no multicast
+          build/allinkaudio out/link/link-1200.json out/link | tee out/linkaudio.txt   # and sound both ways (28 Dec)
           python3 tools/native-lab/nb_sleep_check.py build/albus out/sleep | tee out/engine-sleep.txt   # silent instruments and devices are not rendered (22 Dec)
           python3 tools/native-lab/nb_cores_check.py build/alengine build/albus out/cores | tee out/engine-cores.txt   # several processor cores: same sound, the setting, a gap names its track (22 Dec)
           python3 tools/native-lab/nb_autofreeze_check.py build/alengine build/albus out/autofreeze | tee out/engine-autofreeze.txt; grep -q ' 0 failed' out/engine-autofreeze.txt   # heavy tracks play from a recording made in the background (22 Dec)

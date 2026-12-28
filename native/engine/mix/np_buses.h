@@ -22,6 +22,8 @@ namespace al {
 namespace np {
 
 struct Buses {
+    explicit Buses(bool copy_ = false) : copy(copy_) {}
+    const bool copy;                                                // true: the tracks stay in the master and a copy goes over the network (BusGraph::tapQ)
     static constexpr int N = BusGraph::SPKB, CH = 2 * N, MOSTQ = 8192, CAP = 16384, ROUTES = 32, IDLEN = 96;
     struct Want { std::string track; int bus = 0; };
 
@@ -47,7 +49,7 @@ struct Buses {
             for (auto& nd : g->nodes) {
                 int b = -1; const int c = count.load(std::memory_order_relaxed);
                 for (int i = 0; i < c && b < 0; i++) if (std::strncmp(tab[i].id, nd.id.c_str(), IDLEN) == 0) b = tab[i].bus.load(std::memory_order_relaxed);
-                nd.spk = (int8_t)b; any = any || b >= 0;
+                (copy ? nd.tap : nd.spk) = (int8_t)b; any = any || b >= 0;
             }
             if (gen.load(std::memory_order_acquire) == q) { seenG = g; seenWhich = which; seenGen = q; }   // (written meanwhile: once more at the next callback)
         }
@@ -55,10 +57,10 @@ struct Buses {
         if (frames > CAP) return;
         for (auto& o : out) std::memset(o.data(), 0, sizeof(float) * (size_t)frames);
         live = true; was = any;
-        if (g && any && g->quantum <= MOSTQ) for (int c = 0; c < CH; c++) g->spkQ[c] = quantum[c].data();
+        if (g && any && g->quantum <= MOSTQ) for (int c = 0; c < CH; c++) (copy ? g->tapQ : g->spkQ)[c] = quantum[c].data();
         else for (auto& v : quantum) std::memset(v.data(), 0, sizeof(float) * (size_t)MOSTQ);
     }
-    void end(BusGraph* g) { if (g) for (int c = 0; c < CH; c++) g->spkQ[c] = nullptr; }
+    void end(BusGraph* g) { if (g) for (int c = 0; c < CH; c++) (copy ? g->tapQ : g->spkQ)[c] = nullptr; }
     // sample i of the callback is sample q of the quantum in hand, this much of it
     void put(int i, int q, float gain) { if (live && q < MOSTQ) for (int c = 0; c < CH; c++) out[c][(size_t)i] = quantum[c][(size_t)q] * gain; }
     // Ableton Link made `made` samples for a callback of `want` (np_link.h)
