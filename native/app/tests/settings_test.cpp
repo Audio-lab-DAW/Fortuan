@@ -1897,7 +1897,7 @@ void testWindows(const std::string& out) {
     std::vector<std::string> ids;
     for (const char* t : {"Parts of a channel", "Parts of Master"})
       if (auto* m = static_cast<ui::ChannelMap*>(r.findAny(t))) for (auto& q : m->parts()) if (q.id != "pic.on") ids.push_back(q.id);  // (pic.on = mixer.picture, which has its tiles)
-    for (const char* q : {"mixer.meterBallistics", "mixer.peakHold", "mixer.levelWells", "mixer.pinMaster", "mixer.clipFlash", "mixer.groupBand", "mixer.names", "mixer.tileLook", "mixer.picture", "mixer.stereoPicture", "mixer.fader", "mixer.panControl", "mixer.panGhost", "mixer.levelShows", "mixer.scaleNumbers", "mixer.sendMode",
+    for (const char* q : {"mixer.meterBallistics", "mixer.peakHold", "mixer.levelWells", "mixer.pinMaster", "mixer.clipFlash", "mixer.groupBand", "mixer.names", "mixer.tileLook", "mixer.picture", "mixer.stereoPicture", "mixer.fader", "mixer.panControl", "mixer.panGhost", "mixer.levelShows", "mixer.levelColour", "mixer.scaleNumbers", "mixer.sendMode",
                           "mixer.sendsOnOpen", "mixer.stripPx", "mixer.compact", "mixer.masterPx", "mixer.faderPx", "mixer.buttonColours"}) ids.push_back(q);
     for (auto& t : settingsSchema())
       if (t.id == "mixer") for (auto& q : t.rows) if (q.kind != SettingRow::Header) check(std::count(ids.begin(), ids.end(), q.id) == 1, "Mixer page: shows " + q.id);

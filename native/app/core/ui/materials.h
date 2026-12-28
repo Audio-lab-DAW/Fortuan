@@ -225,6 +225,10 @@ class MeterView : public View {
   // solid over it, what is over 0 dB white, the highest level of the last moment as a tick, and left of the bars a thin
   // line from the quietest to the loudest moment of the last seconds (lead = the room it has, 0 = no line).
   void setColumn(SkColor colour, float lead, float zero = 60.f / 66);
+  // Column without a track's colour (Ilja, 28 Dec 2026): heat = blue where it is quiet to orange below 0 dB; redOver = what
+  // is over 0 dB is red instead of white
+  void setHeat(bool heat, bool redOver) { if (heat != fHeat || redOver != fRedOver) { fHeat = heat; fRedOver = redOver; invalidate(); } }
+  static SkColor heatAt(float share);      // the colour at a share (0..1) of the way up to 0 dB
   void setAverage(float l, float r = -1);  // 0..1, the same scale as setLevel
   float average(int ch = 0) const { return fAvg[ch]; }
   float rangeLow() const { return fLo; }   // tests: the line's ends, 0..1 (low > high = no line yet)
@@ -258,6 +262,7 @@ class MeterView : public View {
   int fTint = Gradient;
   float fPend[2] = {0, 0}, fShown[2] = {0, 0}, fPeak[2] = {0, 0};
   SkColor fColumn = 0xffffffff;
+  bool fHeat = false, fRedOver = false;
   float fZero = 60.f / 66;  // where 0 dB stands on the scale its levels are given in
   float fLead = 0, fAvgPend[2] = {0, 0}, fAvg[2] = {0, 0};
   static constexpr int kSpan = 12;        // quarter seconds the range line looks back

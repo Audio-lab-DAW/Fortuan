@@ -167,6 +167,7 @@ class StripsArea : public View {
   // A light shadow where channels go on under the Master, or under the parts' names at the left, and only while they do
   // (Ilja, 25 Dec 2026: it must be clear where the Master starts). Twelve plain steps, no blur.
   void paintOver(SkCanvas* c, const Ctx&) override {
+    paintPicked(c);
     if (fP->focusView()) return;
     float end = 0;
     for (auto& k : children()) if (!k->hidden()) end = std::max(end, k->frame().right());
@@ -180,6 +181,25 @@ class StripsArea : public View {
   }
 
  private:
+  // One white frame around the selected channels; neighbours share it, one that stands apart has its own, as the selected
+  // tracks have it in the arrangement (Ilja, 28 Dec 2026). The Master draws its own (MixerStrip::paintOver).
+  void paintPicked(SkCanvas* c) const {
+    if (fP->stageView()) return;  // the one channel beside the room is the selected one
+    SkAutoCanvasRestore keep(c, true);
+    c->clipRect(bounds());
+    c->translate(scrollOff.x(), scrollOff.y());
+    SkRect run = SkRect::MakeEmpty();
+    auto draw = [&] {
+      if (!run.isEmpty()) c->drawRect(run.makeInset(kPickW / 2, kPickW / 2), strokeP(pickC(), kPickW));
+      run = SkRect::MakeEmpty();
+    };
+    for (const MixerStrip* s : fP->strips()) {
+      if (s->hidden() || s->parent() != this) continue;
+      if (fP->isSelected(s->track())) run.join(s->frame());
+      else draw();
+    }
+    draw();
+  }
   int edgeAt(SkPoint p) const {
     if (fP->opts.compact || fP->view() != MixerOpts::kConsole) return -1;  // every channel has the same width there
     const float px = p.x() - scrollOff.x();
@@ -659,8 +679,6 @@ void MixerStrip::paint(SkCanvas* c, const Ctx& x) {
   lit.halo(b);
   c->drawRRect(card, strokeP(pageC(0xff0c0d10)));
   c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(3, 0, b.right() - 3, 2.2f), 1, 1), fillP(master() ? withAlpha(th.ink, 0.5f) : col));
-  if (t && selected())  // a selected track
-    c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.75f, 0.75f), corner(5.5f, kBoxR), corner(5.5f, kBoxR)), strokeP(withAlpha(col, 0.9f), 1.5f));
   if (t && fP->opts.groupBand && !t->grp.empty())  // the colour of its group
     if (int g = S->trackIndex(t->grp); g >= 0) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(3, 2.6f, b.right() - 3, 5), 1, 1), fillP(shownCol(S->tracks[g].color)));
   // header: group fold chip, number in the track's colour, name
@@ -700,10 +718,11 @@ void MixerStrip::paintOver(SkCanvas* c, const Ctx& x) {
   if (slim()) paintRowOver(c, x);
   else if (!fP->opts.meters) paintConsoleOver(c, x);
   else {
-    if (fP->focused(fTrack)) c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(1, 1), corner(5, kBoxR), corner(5, kBoxR)), strokeP(x.th.accent, 2));
+    if (fP->focused(fTrack)) c->drawRRect(SkRRect::MakeRectXY(edgeBox(), corner(5, kBoxR), corner(5, kBoxR)), strokeP(x.th.accent, 2));
     paintLevelsOver(c, x);
-    if (fFlashT > 0) c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(1, 1), corner(5.5f, kBoxR), corner(5.5f, kBoxR)), strokeP(calmFlash ? 0x80ff3b3b : 0xffff3b3b, 2));  // it clipped
+    if (fFlashT > 0) c->drawRRect(SkRRect::MakeRectXY(edgeBox(), corner(5.5f, kBoxR), corner(5.5f, kBoxR)), strokeP(calmFlash ? 0x80ff3b3b : 0xffff3b3b, 2));  // it clipped
   }
+  if (master() && selected()) c->drawRect(bounds().makeInset(kPickW / 2, kPickW / 2), strokeP(pickC(), kPickW));
   // Ref: the reference song sounds in the mix's place, so the channels step back (their levels still show the mix)
   if (fP->refShown() && !master()) c->drawRect(bounds(), fillP(withAlpha(pageC(kSlate), 0.6f)));
 }
@@ -2383,6 +2402,9 @@ void MixerPanel::liveTitle(bool onOff) {
 }
 
 void MixerPanel::valuesChanged() {
+  std::vector<int> picked;
+  for (const MixerStrip* s : fStrips) if (isSelected(s->track())) picked.push_back(s->track());
+  if (picked != fPickedSeen) { fPickedSeen = std::move(picked); fArea->invalidate(); }  // the frame also stands between the channels
   for (MixerStrip* s : fStrips) s->invalidate();
   if (fMaster) fMaster->invalidate();
   if (opts.cables) fLane->refresh();

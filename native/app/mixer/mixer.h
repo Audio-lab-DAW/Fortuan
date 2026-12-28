@@ -87,6 +87,12 @@ struct MixerOpts {
   static int ghostOf(const std::string& id) { for (int k = 0; k < 5; ++k) if (id == ghostId(k)) return k; return 0; }
   static const char* panId(int k) { static const char* const n[] = {"auto", "slider", "half", "full", "under", "arc", "bar"}; return n[k < 0 || k > 6 ? 1 : k]; }
   static int panOf(const std::string& id) { for (int k = 0; k < 7; ++k) if (id == panId(k)) return k; return 1; }
+  // the colour of every level, the same on all channels: a quiet grey, or heat from blue to orange; over 0 dB is red in both
+  // (Ilja, 28 Dec 2026: in a red channel's own colour it looked like clipping). The channel's colour can still be chosen
+  enum LevelColour { kPlain, kHeat, kTrackColour };
+  static const char* levelColourId(int k) { static const char* const n[] = {"plain", "heat", "track"}; return n[k < 0 || k > 2 ? 0 : k]; }
+  static int levelColourOf(const std::string& id) { for (int k = 0; k < 3; ++k) if (id == levelColourId(k)) return k; return 0; }
+  int levelColour = kPlain;
   int shows = kPeakRms;
   enum Numbers { kFaint, kSmall, kMarked, kThree };
   int numbers = kFaint;                      // the dB numbers beside a level
@@ -165,6 +171,7 @@ class MixerStrip : public View {
   void place(float h);  // lays out its parts for the strip height h (meters and scope are child views)
   void meter(const song::Meter& m);
   MeterView* meterView() const { return fMeter; }
+  void dressLevel(float zero);  // its colour; zero = where 0 dB stands on its scale
   MeterView* reductionView() const { return fRed; }  // hidden when nothing on the track turns it down
   // The live effect signs (docs/native-ui/mixer.md, "Live effect signs"): a thin bar along the lower edge of an effect's
   // tile (in an opened channel: under the effect's name), as long as the effect does much right now, in the colour of what
@@ -293,7 +300,8 @@ class MixerStrip : public View {
   void paintConsoleOver(SkCanvas* c, const Ctx& x);
   void paintKey(SkCanvas* c, const Ctx& x, bool selected);
   SkRect columnRect() const { return fCol; }  // the level's well (tests)
-  bool selected() const;                      // the channel is one of the selected tracks (the Master: it is the selected one)
+  bool selected() const;
+  SkRect edgeBox() const { const float k = selected() ? 3.f : 1.f; return bounds().makeInset(k, k); }  // for a line around the channel: inside the frame of a selected one                      // the channel is one of the selected tracks (the Master: it is the selected one)
   SkRect fCol{0, 0, 0, 0};
   SkRect fFxBlock{0, 0, 0, 0}, fLevelBlock{0, 0, 0, 0};  // the two faint greys behind the effects and the level
   float fMid = 0;                             // the middle of the level's bars
@@ -771,6 +779,7 @@ class MixerPanel : public View {
   // compare (mixer/compare.cpp)
   bool fCmpOpen = false, fMatch = true, fBlind = false, fBlindSwap = false, fOnBar = false;
   View *fCmpBar = nullptr, *fBlindView = nullptr, *fTextPop = nullptr;
+  std::vector<int> fPickedSeen;  // the channels the frame was last drawn around
   int fWaitMix = -1, fMixSeen = 0, fDifferSeen = -1;
   double fWaitBeat = 0, fWaitLast = 0;
   song::Song* fHistSong = nullptr;

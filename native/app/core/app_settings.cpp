@@ -321,6 +321,7 @@ void AppCore::wireSettings() {
     o.clashMarks = p.flag("mixer.clashMarks");
     o.panKind = ui::MixerOpts::panOf(p.text("mixer.panControl"));
     o.shows = ui::MixerOpts::showsOf(p.text("mixer.levelShows"));
+    o.levelColour = ui::MixerOpts::levelColourOf(p.text("mixer.levelColour"));
     o.numbers = ui::MixerOpts::numbersOf(p.text("mixer.scaleNumbers"));
     o.ghost = ui::MixerOpts::ghostOf(p.text("mixer.panGhost"));
     o.faderH = (float)p.number("mixer.faderPx");
@@ -407,6 +408,7 @@ void AppCore::wireSettings() {
     p.set("mixer.fader", frame::Json(std::to_string(o.fader)));
     p.set("mixer.panControl", frame::Json(std::string(ui::MixerOpts::panId(o.panKind))));
     p.set("mixer.levelShows", frame::Json(std::string(ui::MixerOpts::showsId(o.shows))));
+    p.set("mixer.levelColour", frame::Json(std::string(ui::MixerOpts::levelColourId(o.levelColour))));
     p.set("mixer.scaleNumbers", frame::Json(std::string(ui::MixerOpts::numbersId(o.numbers))));
     p.set("mixer.panGhost", frame::Json(std::string(ui::MixerOpts::ghostId(o.ghost))));
     p.set("mixer.showPeak", frame::Json(o.peak));
