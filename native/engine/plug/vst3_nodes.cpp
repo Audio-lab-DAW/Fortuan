@@ -807,5 +807,9 @@ std::string vst3PresetJson(const std::string& key, int index, const std::string&
     return "\"ok\":true,\"key\":" + jstr(key) + (ref.empty() ? ",\"i\":" + std::to_string(index) : ",\"ref\":" + jstr(ref)) + ",\"vals\":" + s;
 }
 void plugUiHand(const std::string& key) { sayHand(key); }
+void plugUiDrag(const std::string& key, double dx, double dy, bool end) {
+    std::function<void(const std::string&)> out; { std::lock_guard<std::mutex> g(vrcOutM); out = vrcOut; }
+    if (out) out("{\"ev\":\"editor\",\"key\":" + jstr(key) + ",\"drag\":" + (end ? "false" : "true") + ",\"dx\":" + jnum(dx) + ",\"dy\":" + jnum(dy) + "}");
+}
 
 }  // namespace al

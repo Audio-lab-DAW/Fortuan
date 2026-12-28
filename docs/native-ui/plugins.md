@@ -68,6 +68,13 @@ plug-ins run in the app's own process. The app side is native/app/plugins/ (one 
 - A window is never bigger than the app (`EditorFrame::mostInApp`: it leaves the app's top row free): the corner stops at the
   app's edge, a scale is capped, and a window that got too big or lost its corner (the plug-in's own doing, a smaller app
   window, a remembered place) is fitted in again (`refit`, `tuckIn`).
+- Moving it (Ilja, 28 Dec 2026): the title, the strip under the plug-in and the black at its sides move the window. A pull on the
+  title at full size gives it its own size back, under the pointer.
+- An empty spot of the plug-in's own picture moves it too (`native/engine/plug/plug_drag.h`, the same rules on every system). The
+  press goes to the plug-in as always. The window follows only when the pointer went 6 points, the plug-in reported no edit, the
+  pointer is a plain arrow, and the picture 18 points around the press is plain and stays the same for a moment. An edit that
+  comes later ends it. Not with a key held, not at full size, and on the Mac only since macOS 14.4 (its picture comes from the
+  window server). It goes to the app as `{"ev":"editor","drag":true,"dx":..,"dy":..}` (`EditorFrame::handMove`).
 - The opening animation (`plug::flyOpen`): the window grows out of the device's picture in 0.2 s, a touch past its size
   and back; the plug-in's own view shows when it has landed. Not with the computer's "Reduce motion".
 - Cover rules (AppCore::plugCovered): a layer above an editor frame that overlaps it (menu, palette, Settings) sends

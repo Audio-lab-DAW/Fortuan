@@ -28,6 +28,7 @@
 #include "plugins/preset_keeper.h"
 #include "devices/plug_face.h"
 #include "devices/plug_presets.h"
+#include "../../engine/plug/plug_drag.h"
 #include "../../engine/plug/plug_frame.h"
 #include "core/ui/win_tab.h"
 #include "arrange/arrange.h"
@@ -317,12 +318,58 @@ void jobsWait(const std::string& out) {
     check(scans() == 2, "once");
   }
 }
+
+// when an empty spot of a plug-in's own picture takes its window along, and when it must not (Ilja, 28 Dec 2026)
+void emptySpots() {
+  using D = al::PlugDrag;
+  using Do = D::Do;
+  auto patch = [](std::function<int(int, int)> at) {
+    al::PlugPatch p;
+    p.w = p.h = 36;
+    for (int y = 0; y < 36; ++y) for (int x = 0; x < 36; ++x) for (int c = 0; c < 3; ++c) p.px.push_back((uint8_t)at(x, y));
+    return p;
+  };
+  const al::PlugPatch grey = patch([](int, int) { return 60; }), shaded = patch([](int x, int y) { return 60 + y / 3 + (x * 7 + y * 5) % 4; });
+  const al::PlugPatch label = patch([](int x, int y) { return x > 20 && x < 24 && y > 10 && y < 20 ? 200 : 60; }), box = patch([](int x, int y) { return x == 20 || y == 20 ? 72 : 60; });
+  check(D::plain(grey) && D::plain(shaded) && !D::plain(label) && !D::plain(box) && !D::plain({}), "empty spot: a plain or shaded plate is one, a letter, a line and no picture are not");
+  // a pull of 40 points in 400 ms; what the plug-in does meanwhile
+  auto pull = [&](const al::PlugPatch& one, const al::PlugPatch& two, double editAt, bool arrow, bool& ended) {
+    D d;
+    ended = false;
+    double went = 0;
+    d.down(0, 100, 100, 3);
+    for (int i = 1; i <= 27; ++i) {
+      const double t = i * 0.016;
+      const Do w = d.tick(t, 100 + std::min(40.0, t * 100), 100, i < 27, arrow, t >= editAt ? 4 : 3);
+      if (w == Do::Shoot) d.shot(t, t < 0.13 ? one : two);
+      if (w == Do::Move) went = d.dx;
+      if (w == Do::End) ended = true;
+    }
+    if (d.busy()) went = -1;
+    return went;
+  };
+  bool end = false;
+  const double went = pull(shaded, shaded, 9, true, end);
+  check(std::fabs(went - 40) < 1.5 && end, "empty spot: the window goes as far as the pointer (" + std::to_string(went) + ")");
+  check(pull(label, label, 9, true, end) == 0 && !end, "empty spot: beside a control nothing moves");
+  check(pull(grey, box, 9, true, end) == 0, "empty spot: a box being drawn is the plug-in's");
+  check(pull(grey, grey, 0, true, end) == 0, "empty spot: nor while a parameter is moved");
+  check(pull(grey, grey, 9, false, end) == 0, "empty spot: nor under a hand or a text pointer");
+  const double some = pull(grey, grey, 0.3, true, end);
+  check(some > 0 && some < 32 && end, "empty spot: an edit that comes later ends it (" + std::to_string(some) + ")");
+  D d;
+  d.down(0, 100, 100, 0);
+  bool still = true;
+  for (int i = 1; i < 60; ++i) still &= d.tick(i * 0.016, 103, 102, true, true, 0) == Do::Nothing;
+  check(still, "empty spot: a click with an unsteady hand moves nothing");
+}
 }  // namespace
 
 int main(int argc, char** argv) {
   std::string out = "plugins-out";
   for (int i = 1; i + 1 < argc; ++i) if (std::string(argv[i]) == "--out") out = argv[i + 1];
   fs::create_directories(out);
+  emptySpots();
 
   // ---- pure parts -------------------------------------------------------------------------------------------------------
   {
@@ -1114,6 +1161,37 @@ int main(int argc, char** argv) {
     if (View* b = r.findAny("Open its window")) r.click(b);
     r.settle(30);
     check(window() != nullptr, "window: and it opens again");
+    if (EditorFrame* ed = window()) {  // Ilja, 28 Dec 2026: plug-in windows were stuck, their title moved nothing
+      auto drag = [&](SkPoint from, float dx, float dy) {
+        r.app->pointer({PointerEvent::Move, from.x(), from.y()});
+        r.app->pointer({PointerEvent::Down, from.x(), from.y(), 0, 1, 0});
+        for (int i = 1; i <= 5; ++i) r.app->pointer({PointerEvent::Move, from.x() + dx * i / 5, from.y() + dy * i / 5, 0, 1, 0});
+        r.settle(3);
+        r.app->pointer({PointerEvent::Up, from.x() + dx, from.y() + dy, 0, 1, 0});
+        r.settle(3);
+      };
+      r.win().placeLayer(ed, {120, 90}, true);
+      r.settle(3);
+      const SkRect a = ed->winRect();
+      const std::string sent = ed->lastFrame().dump();
+      drag({a.centerX(), a.top() + 14}, 50, 30);
+      const SkRect b = ed->winRect();
+      check(std::fabs(b.left() - a.left() - 50) < 1 && std::fabs(b.top() - a.top() - 30) < 1, "window: its title moves it (" + std::to_string(b.left() - a.left()) + ", " + std::to_string(b.top() - a.top()) + ")");
+      check(ed->lastFrame().dump() != sent, "window: the plug-in's own view goes with it");
+      drag({b.left() + 40, b.top() + 14}, -50, -30);
+      check(std::fabs(ed->winRect().left() - a.left()) < 1 && std::fabs(ed->winRect().top() - a.top()) < 1, "window: so does the name in its title");
+      drag({a.left() + 60, a.bottom() - 5}, 20, 10);
+      check(std::fabs(ed->winRect().left() - a.left() - 20) < 1, "window: and the strip under it (" + std::to_string(ed->winRect().left() - a.left()) + ")");
+      drag({ed->winRect().centerX(), ed->winRect().centerY()}, 40, 0);
+      check(std::fabs(ed->winRect().left() - a.left() - 20) < 1, "window: a press on the plug-in's own view is the plug-in's");
+      const SkRect c = ed->winRect();  // an empty spot of its picture (engine/plug/plug_drag.h decides)
+      gEngine->onEvent(R"({"ev":"editor","key":"k1","drag":true,"dx":12,"dy":8})");
+      r.settle(2);
+      gEngine->onEvent(R"({"ev":"editor","key":"k1","drag":true,"dx":30,"dy":-10})");
+      gEngine->onEvent(R"({"ev":"editor","key":"k1","drag":false,"dx":30,"dy":-10})");
+      r.settle(3);
+      check(window() == ed && std::fabs(ed->winRect().left() - c.left() - 30) < 1 && std::fabs(ed->winRect().top() - c.top() + 10) < 1, "window: an empty spot of the plug-in moves it");
+    }
     if (EditorFrame* ed = window()) {  // the Mixer goes in front of a plug-in when it opens, until the plug-in is grabbed (Ilja, 24 Dec 2026)
       ui::ArrangeScreen* A = r.app->arrangement();
       const bool open = !A->mixer()->hidden();

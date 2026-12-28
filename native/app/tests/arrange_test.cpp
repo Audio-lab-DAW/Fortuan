@@ -3145,7 +3145,7 @@ int main(int argc, char** argv) {
     };
     lineAt(m.left() + 200, body, false, "at its title");
     shot("mixer-playhead");
-    lineAt(m.left() + 3, body + 3, true, "at its round corner");  // which starts lower
+    lineAt(m.left() + 3, body + (ui::windowCorner() > 8 ? 3.f : 0.f), true, "at its corner");  // a round one starts lower
     A->phLook = lookWas;
     A->playheadLookChanged();
     A->toggleMixer();
