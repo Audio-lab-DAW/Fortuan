@@ -72,6 +72,9 @@ tools/native-app/splash-wall/README.md. The turning axolotl of the earlier splas
   picked one with what was new in it, and one button, "Revert to 1.845". It goes through the same download, checks and swap. The version left behind is not offered by itself again (`updates.skip`; versions from before this list only wait a day), by hand it is.
   When a new build is published, `tools/native-app/keep_older.py` moves the replaced one into the single pre-release "Older versions" (tag
   `older-versions`, the 30 newest, one build per version, from 1.811 on) and writes its list `older-versions.json`. Keep that tag: the publish job skips it.
+- **Where the update zips are** (Ilja, 26 Dec 2026: off the download page): since 1.869 the publish job puts a build's two zips on that same pre-release
+  first, fetches both back through the addresses installed copies get, and only then makes the build the Latest release, which holds the manifest and
+  the files people download. The app needs no change: it follows the address in the manifest. Scripts fetch the zips with `tools/native-app/get_zip.py`.
 - **One Fortuan** (Ilja, 24 Dec 2026: "I just want one single application"): an update or a revert replaces the app, no version is kept on the disk.
   At each start on a Mac `olderCopies()` looks in `/Applications` and the user's own Applications folder for other copies that are no newer, known by
   bundle id: the web-based apps before this one always, native copies when the running one stands in one of the two folders itself. They go to the

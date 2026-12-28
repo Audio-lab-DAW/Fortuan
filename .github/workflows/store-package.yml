@@ -46,7 +46,8 @@ jobs:
             $tag = gh api "repos/$env:GH_REPO/releases/latest" --jq .tag_name
             if ($tag -notmatch '^fortuan-(\d+\.\d+)-build(\d+)$') { throw "unexpected release $tag" }
             $version = $Matches[1]; $build = $Matches[2]
-            gh release download $tag -p Fortuan-Native-windows-x64.zip -D dl
+            python tools/native-app/get_zip.py --repo $env:GH_REPO --tag $tag --dir dl win
+            if ($LASTEXITCODE) { throw "the Windows app of $tag was not fetched" }
           }
           if (!(Test-Path dl/Fortuan-Native-windows-x64.zip)) { throw 'no Windows app' }
           Expand-Archive dl/Fortuan-Native-windows-x64.zip app

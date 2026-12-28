@@ -6,7 +6,11 @@
 Run by native-ui.yml after a new release is out. Every older app release (fortuan-<version>-build<n>) moves into ONE release,
 "Older versions" (tag older-versions, a pre-release, so it is never the Latest one), and is deleted from the page. The app
 reads its list, older-versions.json: newest first, one build per version, each with its own changes and, per platform, url,
-size and SHA-256 (the fields of make_manifest.py). A release that could not be moved stays where it is until the next time."""
+size and SHA-256 (the fields of make_manifest.py). A release that could not be moved stays where it is until the next time.
+
+Since 1.869 a build's two zips are on "Older versions" from the start (native-ui.yml puts them there before the build becomes
+the Latest one), so that the page shows only what a person downloads. Such a build only gets its line in the list, and the
+zips that the manifest of a release still on the page names are never deleted here."""
 import argparse, hashlib, json, os, re, subprocess, sys, tempfile
 
 TAG, INDEX, MANIFEST = 'older-versions', 'older-versions.json', 'fortuan-native-manifest.json'
@@ -16,6 +20,11 @@ FIRST = (1, 811)  # versions before this one cannot take part in an update
 
 def num(v):
     return tuple(int(x) for x in v.split('.'))
+
+
+def named(platform_file, version, build):
+    """A zip's name on "Older versions"."""
+    return platform_file.replace('Fortuan-Native-', f'Fortuan-Native-{version}-build{build}-')
 
 
 class Gh:
@@ -103,14 +112,15 @@ def keep_older(gh, repo, new_tag, target, keep):  # repo: the name the download 
                         gh.create(TAG, target)
                         have = True
                     for name, block in ((MAC, m), (WIN, m['win'])):
-                        path = gh.download(r['tag'], name, tmp)
-                        if sha(path) != block['sha256']:
-                            raise ValueError(f'{name} differs from its manifest')
-                        named = name.replace('Fortuan-Native-', f'Fortuan-Native-{version}-build{build}-')
-                        os.replace(path, os.path.join(tmp, named))
-                        gh.upload(TAG, os.path.join(tmp, named))
-                        os.remove(os.path.join(tmp, named))
-                        e = {'url': f'{base}/{named}', 'size': block['size'], 'sha256': block['sha256']}
+                        there = named(name, version, build)
+                        if there not in names:
+                            path = gh.download(r['tag'], name, tmp)
+                            if sha(path) != block['sha256']:
+                                raise ValueError(f'{name} differs from its manifest')
+                            os.replace(path, os.path.join(tmp, there))
+                            gh.upload(TAG, os.path.join(tmp, there))
+                            os.remove(os.path.join(tmp, there))
+                        e = {'url': f'{base}/{there}', 'size': block['size'], 'sha256': block['sha256']}
                         if name == MAC:
                             entry.update(e)
                             entry['macx64'] = e
@@ -130,9 +140,17 @@ def keep_older(gh, repo, new_tag, target, keep):  # repo: the name the download 
                 json.dump({'versions': versions}, f, ensure_ascii=False, indent=1)
             gh.upload(TAG, path)
             used = {e[k]['url'].rsplit('/', 1)[1] if k else e['url'].rsplit('/', 1)[1] for e in versions for k in ('', 'win')}
-            for name in gh.assets(TAG):
-                if name != INDEX and name not in used:
-                    gh.drop_asset(TAG, name)
+            try:  # what installed copies are being offered right now
+                for r in rel:
+                    if r['tag'] not in moved and re.fullmatch(r'fortuan-\d+(\.\d+)+-build\d+', r['tag']) and MANIFEST in gh.assets(r['tag']):
+                        with open(gh.download(r['tag'], MANIFEST, tmp), encoding='utf-8') as f:
+                            m = json.load(f)
+                        used |= {m['url'].rsplit('/', 1)[1], m['win']['url'].rsplit('/', 1)[1]}
+                for name in gh.assets(TAG):
+                    if name != INDEX and name not in used:
+                        gh.drop_asset(TAG, name)
+            except Exception as e:  # not sure what is still needed: nothing is deleted this time
+                print(f'::warning title=Older versions::old files stay for now: {getattr(e, "stderr", None) or e}')
         for tag in moved:  # only now: the list that names the moved files is up
             gh.drop_release(tag)
     print(f'moved {len(added)}, deleted {len(moved)} releases')
