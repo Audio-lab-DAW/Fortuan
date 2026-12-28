@@ -1099,7 +1099,7 @@ drags), `ease/holds.{h,cpp}` (keys that act while they are held), `song/pieces.c
 
 Ilja, as in Logic: "you can add a third tool ... when you hold command, that's the third tool", "up to how many tools there actually
 are". Off until the user adds one in Settings > Shortcuts > Mouse tools (command `tool.more`, also in the tool buttons' menus).
-This way of choosing a tool is called Tool Bar. The tools at the pointer are the Tool Picker: [tool-picker.md](tool-picker.md).
+This way of choosing a tool is called Tool Bar; Logic Style and Click Tools are two ready sets of it (`setToolWay`, tool-picker.md). The tools at the pointer are the Tool Picker: [tool-picker.md](tool-picker.md).
 
 - **What has a tool.** Shift, Alt, Cmd or Ctrl with the left or right button; another button of the mouse, with or without such a key; or a
   **hold key**: a letter, digit, sign or F key that lends the tool to the left button for as long as it is down (Ilja, 26 Dec 2026). The

@@ -74,8 +74,9 @@ class System {
   };
   enum class Hand : uint8_t { None, Rows, Slide, Hold };  // what a press inside is doing
   void read();
-  int forPress(uint32_t mods, int button) const;  // which picker, -1 = none
-  int forKey(const KeyEvent& e) const;
+  Place placeAt(SkPoint p) const;
+  int forPress(uint32_t mods, int button, Place here) const;  // which picker, -1 = none. One made for this place comes first
+  int forKey(const KeyEvent& e, Place here) const;
   bool may(SkPoint p, bool byKey, int button) const;
   void begin(int i, SkPoint p);
   bool draw(int i);
@@ -87,6 +88,9 @@ class System {
   void openList(int slot, SkPoint p);
   void close(int chosen, SkPoint p, bool tell = true);
   void endHand();
+  bool rests() const;                         // the middle has something to do now: the tool before this one
+  void stays();                               // it waits for a click
+  bool lastTool(SkPoint p);                   // and that is done
   void drop();                                // the layer goes now, without its last motion
   bool away(SkPoint p) const;
   bool alive();                               // false = the song or the layer went, or the window has another size: closed
@@ -106,6 +110,9 @@ class System {
   State fState = State::Closed;
   Hand fHand = Hand::None;
   Picker fNow;                                // the open one, as it was when it opened
+  Feel fFeel;
+  Place fPlace = Place::Arrange;              // where it opened
+  bool fOut = false;                          // the hand has left the middle since the press
   int fIndex = -1;
   SkPoint fAt{0, 0}, fP{0, 0};                // where it went down; where the hand is
   double fT = 0, fDwell = -1;                 // when it went down; when the pointed slot opens by itself, -1 = it does not

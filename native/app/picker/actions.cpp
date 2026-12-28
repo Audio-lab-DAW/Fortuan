@@ -89,9 +89,15 @@ int Actions::trackFor(const Slot& s) const {
 }
 
 void Actions::noteTool() {
-  const std::string now = ui::toolInfo(A.deck.arr->tool).id;
-  if (now != fNow) { fLast = fNow; fNow = now; }
+  std::string now;
+  if (!fNotes) now = ui::toolInfo(A.deck.arr->tool).id;
+  else for (const ui::ToolInfo& t : ui::arrangeTools()) if (NT n; now.empty() && ui::sameNoteTool(t.tool, n) && n == A.deck.arr->pianoRoll()->tool) now = t.id;
+  if (now.empty() || now == fNow[fNotes]) return;
+  fLast[fNotes] = fNow[fNotes];
+  fNow[fNotes] = now;
 }
+Slot Actions::handTool() const { return {fNow[fNotes].empty() ? "" : "tool:" + fNow[fNotes], "", "", ""}; }
+Slot Actions::lastTool() const { return {fLast[fNotes].empty() ? "" : "tool:" + fLast[fNotes], "", "", ""}; }
 
 Kind Actions::kind(const Slot& s) const {
   if (s.empty()) return Kind::None;
@@ -156,9 +162,8 @@ Face Actions::face(const Slot& s) {
       f.value = ui::snapChoice(A.deck.arr->snap).button;
     } else if (s.id == "smart:last") {
       noteTool();
-      Slot last;
-      last.id = "tool:" + fLast;
-      const Face l = face(last);
+      const Slot last = lastTool();
+      const Face l = face(last.empty() ? handTool() : last);
       f.value = l.text;
       if (l.icon) f.icon = l.icon;
     }
@@ -218,7 +223,9 @@ void Actions::run(const Slot& s, bool other) {
   ui::ArrangeScreen* arr = A.deck.arr;
   if (const ui::ToolInfo* t = toolOf(s.id)) {
     if (fNotes) {
+      noteTool();
       if (NT n; ui::sameNoteTool(t->tool, n) && arr->pianoRoll()->tool != n) arr->pianoRoll()->setTool(n);
+      noteTool();
       return;
     }
     noteTool();
@@ -241,7 +248,7 @@ void Actions::run(const Slot& s, bool other) {
     if (const int t = trackFor(s); t >= 0) arr->pressFlag(f, {t}, other);
     return;
   }
-  if (s.id == "smart:last") { Slot last; last.id = "tool:" + fLast; run(last); return; }
+  if (s.id == "smart:last") { if (const Slot last = lastTool(); !last.empty()) run(last); return; }
   if (s.id == "smart:snap") A.deck.cmds->run("snap.next");
   if (s.id == "smart:track") A.deck.cmds->run("track.selNext");
   if (s.id == "smart:part") arr->goToSection(1);
@@ -265,6 +272,7 @@ List Actions::list(const Slot& s) {
   Flag f = Flag::Solo;
   l.toggles = flagOf(s.id, f);
   if (l.toggles || s.id == "smart:track") {
+    l.tracks = true;
     const int sel = selected();
     for (int i = 0; i < (int)S->tracks.size(); ++i) {
       const song::Track& t = S->tracks[(size_t)i];
