@@ -205,7 +205,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Ceiba `fx.ceiba.add`
   - Crystal Forest `fx.obsid.add`
   - Serpent `fx.serp.add`
-  - Throat `fx.thrt.add`
+  - Talk Box `fx.thrt.add`
   - Device from a File… `device.import`
 - Effect Rack
   - Put Track's Effects in a Rack `fx.rack`

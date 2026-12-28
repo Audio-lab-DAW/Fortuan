@@ -14,7 +14,7 @@ takes come from other parts and use what is here. Nothing here draws, and no loo
 | The voice | `native/instruments/vox.h`, `thrt.cpp` |
 | Checks | `native/instruments/tests/vox_check.cpp`, `native/app/tests/vocals_test.cpp` |
 
-The instrument is shown as Vocal (Ilja, 28 December 2026); its type stays `thrt`. The effect of the same type is still Throat.
+The instrument is shown as Vocal (Ilja, 28 December 2026); its type stays `thrt`. The effect of the same type is shown as Talk Box.
 Slide and vibrato of a note are its own once they are set (the window's left and right dot); without `sc` or `vb` the singer decides.
 
 ## In the song
