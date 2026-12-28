@@ -34,6 +34,7 @@
 namespace fn::dev {
 
 inline constexpr const char *kCompareCell = "@compare", *kDiffCell = "@diff";  // the two listening buttons every effect can have
+inline constexpr const char* kListenCell = "@listen";  // the Limiter's own: Match, and Dry with its = (listen_keys.h)
 inline constexpr const char* kToolsCell = "@tools";  // the row of the picture's tools, a "choice" that is no setting
 
 void applyDesign(DeviceDef& d);  // replaces d.tabs when there is a design for d.type; else nothing changes

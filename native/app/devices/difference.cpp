@@ -11,12 +11,12 @@
 
 namespace fn::dev {
 
-int DevicesDock::diffSlot() const {
-  const int t = trackIndex(fDiffTrack);
+int DevicesDock::slotIn(const std::string& track, const std::string& fx) const {
+  const int t = trackIndex(track);
   if (t < 0) return -1;
   const fm::Value T = fTracks.at((size_t)t), F = T.get("fx");
   for (size_t i = 0; i < F.size(); ++i)
-    if (F.at(i).get("id").str() == fDiffFx) return sceneFxIndex(F, (int)i, fm::scene::truthy(T.get("fxByp")));
+    if (F.at(i).get("id").str() == fx) return sceneFxIndex(F, (int)i, fm::scene::truthy(T.get("fxByp")));
   return -1;
 }
 

@@ -21,10 +21,10 @@ const Line kLines[] = {
     {"comp", false,
      "1 Catch: threshold! + ratio* + knee | 2 Shape: attack* ^ release* | 3 Level: makeup* + mix | Side chain: hpf= rms= look= | $Listen: c:@compare c:@diff"},
     {"mlim", false,
-     "Main > 1 Loudness: gain! + ceil* / c:tp | 2 Character: c:alg | & {alg=own} Style: sty= | & {alg=velvet,glass,ember,flint} Its sound: smo* snp* wrm* bdy* | $Listen: c:@compare c:@diff"
+     "Main > 1 Loudness: gain! + ceil* / c:tp | 2 Character: c:alg | & {alg=own} Style: sty= | & {alg=velvet,glass,ember,flint} Its sound: smo* snp* wrm* bdy* | $Listen: c:@listen c:@diff"
      " || Stages > Stages on: c:lvl / c:tips / c:pks | Timing: rls= | Left and right: lnk= lnb= | Extra: c:sub / c:live / ease="},
     {"slim", false,
-     "Limit: gain! + ceil* | Timing: rls= / c:tp"},
+     "Limit: gain! + ceil* + rls* / c:tp"},
     {"limit", false,
      "Limit: gain! + ceil* | Style: c:style / c:tp | Timing: rel= look= | ~Output: out"},
     {"gate", false,
@@ -521,7 +521,7 @@ std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<
             else if (!w.empty() && w.back() == '=') { cell.job = 3; w.pop_back(); }  // a one-line slider
             else if (!w.empty() && w.back() == '-') w.pop_back();
             cell.k = w;
-            const bool ear = cell.choice && (w == kCompareCell || w == kDiffCell);
+            const bool ear = cell.choice && (w == kCompareCell || w == kDiffCell || w == kListenCell);
             if (ear && !sec.foot && bad) bad->push_back(d.type + ": '" + w + "' stands outside the listening strip");
             const bool there = ear ? !d.inst && !d.midi : w == kToolsCell ? hasTools(d) : cell.choice ? d.choice(w) != nullptr : d.param(w) != nullptr;
             const std::string id = (cell.choice ? "c:" : "") + w;

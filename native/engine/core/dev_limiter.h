@@ -21,6 +21,30 @@
 
 namespace al {
 
+// How it is listened to, never saved and never in an export (the app sends the number `ear` alone, live): 0 as it is, 1 Match: as loud as
+// the sound that came in, so that sound is judged and not loudness, 2 Dry: the sound that came in, just as late. The louder a
+// limiter makes a song the better it seems; K-weighting is not needed here, a high-pass at 100 Hz keeps deep bass from ruling
+struct Ear {
+    static constexpr size_t kSize = 1 << 15;
+    std::vector<float> ring[2]; size_t pos = 0; double lowIn[2] = {}, lowOut[2] = {}, eIn = 0, eOut = 0, step, hp, slow, down, up; double dry = 0, turn = 1;
+    explicit Ear(double sr) : step(1 / (.012 * sr)), hp(1 - std::exp(-628.3185307 / sr)), slow(1 / (3 * sr)), down(1 - std::exp(-1 / (.02 * sr))), up(1 - std::exp(-1 / (.12 * sr))) { for (auto& q : ring) q.assign(kSize, 0.f); }
+    double match() const { return eIn > 1e-9 && eOut > 1e-9 ? std::max(.05, std::min(4., std::sqrt(eIn / eOut))) : 1; }
+    void take(const float* L, const float* R, int n) { for (int i = 0; i < n; i++) { const size_t q = (pos + (size_t)i) & (kSize - 1); ring[0][q] = L[i]; ring[1][q] = R[i]; } }
+    void give(float* L, float* R, int n, int late, int mode) {
+        const double to = mode == 2 ? 1 : 0, want = mode ? match() : 1; const bool rest = !mode && dry == 0 && std::fabs(turn - 1) < 1e-5; if (rest) turn = 1;
+        for (int i = 0; i < n; i++) {
+            const size_t q = (pos + (size_t)i - (size_t)late) & (kSize - 1); const double d[2] = {ring[0][q], ring[1][q]}, o[2] = {L[i], R[i]}; double a = 0, b = 0;
+            for (int c = 0; c < 2; c++) { lowIn[c] += hp * (d[c] - lowIn[c]); lowOut[c] += hp * (o[c] - lowOut[c]); a += (d[c] - lowIn[c]) * (d[c] - lowIn[c]); b += (o[c] - lowOut[c]) * (o[c] - lowOut[c]); }
+            if (a > 1e-8) { eIn += slow * (a - eIn); eOut += slow * (b - eOut); }   // silence tells nothing
+            if (rest) continue;
+            dry += std::max(-step, std::min(step, to - dry)); turn += (want < turn ? down : up) * (want - turn);
+            L[i] = (float)(o[0] * turn + (d[0] - o[0] * turn) * dry); R[i] = (float)(o[1] * turn + (d[1] - o[1] * turn) * dry);
+        }
+        pos = (pos + (size_t)n) & (kSize - 1);
+        for (double* v : {lowIn, lowOut}) for (int c = 0; c < 2; c++) if (std::fabs(v[c]) < 1e-15) v[c] = 0;
+    }
+};
+
 struct MasterLim : Processor {
     static constexpr int kBlock = 256;
     double sr; mlim::Core full, quick; const mlim::Core full0, quick0; mlim::Ceiling fin; const mlim::Ceiling fin0;
@@ -28,8 +52,8 @@ struct MasterLim : Processor {
     static constexpr int kChar = 16; mlim::Char cfull, cquick; const mlim::Char cfull0, cquick0; mlim::Core lfull, lquick; const mlim::Core lfull0, lquick0; double sums[4] = {}; float body = 0, snap = 0;
     float mixTo = 0, mixNow = -1; int lastKind = 0; std::vector<float> pad[2], bo[2]; size_t padAt = 0;   // both: how much of the character is heard, the shorter way's delay line, ours
     KGlide gain, ceil; double h[2][2] = {}; std::vector<float> a, b, c, d, e;
-    float in = 0, out = 0, lastIn = 0, lastOut = 0; int cnt = 0; uint32_t seq = 0; mlim::Work work, last;
-    explicit MasterLim(RenderContext& ctx) : sr(ctx.sampleRate), full(sr, false), quick(sr, true), full0(full), quick0(quick), fin0(make(sr)), cfull(sr, false), cquick(sr, true), cfull0(cfull), cquick0(cquick), lfull(sr, false, 3.5), lquick(sr, true), lfull0(lfull), lquick0(lquick), a(kBlock), b(kBlock), c(kBlock), d(kBlock), e(kBlock) {
+    float in = 0, out = 0, lastIn = 0, lastOut = 0; int cnt = 0; uint32_t seq = 0; mlim::Work work, last; Ear ear;
+    explicit MasterLim(RenderContext& ctx) : sr(ctx.sampleRate), ear(ctx.sampleRate), full(sr, false), quick(sr, true), full0(full), quick0(quick), fin0(make(sr)), cfull(sr, false), cquick(sr, true), cfull0(cfull), cquick0(cquick), lfull(sr, false, 3.5), lquick(sr, true), lfull0(lfull), lquick0(lquick), a(kBlock), b(kBlock), c(kBlock), d(kBlock), e(kBlock) {
         for (auto& q : pad) q.assign((size_t)std::max(1, std::max(std::abs(full.delay - cfull.delay - lfull.delay), std::abs(quick.delay - cquick.delay - lquick.delay))), 0.f); for (auto& q : bo) q.assign(kBlock, 0.f);
         fin = fin0; gain.rate(sr); ceil.rate(sr); for (int k = 0; k < mlim::kAlgos; k++) other[k] = mlim::makeAlgo(k, sr);
     }
@@ -37,6 +61,7 @@ struct MasterLim : Processor {
     void set(const JValue& np) override { Processor::set(np); pick(); }
     int lookAhead() const override { if (two()) return p.truthy("live") ? std::max(quick.delay, cquick.delay + lquick.delay) : std::max(full.delay, cfull.delay + lfull.delay); const int alg = now(); return alg >= kChar ? (p.truthy("live") ? cquick.delay + lquick.delay : cfull.delay + lfull.delay) : alg >= 0 ? other[alg]->delay + fin.delay : p.truthy("live") ? quick.delay : full.delay; }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
+        ear.take(L, R, n);
         const bool live = p.truthy("live"), sub = p.truthy("sub"), pair = two();
         const int alg = now(); if (alg >= kChar) lastKind = alg - kChar;
         if (pair != wasPair) { if (ran != -2) clear(); ran = alg; was = live; wasPair = pair; mixNow = -1; }
@@ -79,6 +104,7 @@ struct MasterLim : Processor {
             }
             for (int i = 0; i < m; i++) out = std::max(out, std::max(std::fabs(oL[at + i]), std::fabs(oR[at + i])));
         }
+        ear.give(oL, oR, n, lookAhead(), (int)num("ear", 0, 0, 2));
         // what each stage took. Another algorithm's work stands at the stage it is most like
         if (alg >= kChar) { mlim::Work& q = lim.work; work.level = std::min(work.level, q.level); work.tips = std::min(work.tips, q.tips); work.peaks = std::min(work.peaks, q.peaks); work.ceil = std::min(work.ceil, q.ceil); q = mlim::Work(); for (int k = 0; k < 4; k++) { sums[k] += chr.sum[k]; chr.sum[k] = 0; } }
         else if (alg < 0) { const mlim::Work& q = core.work; work.level = std::min(work.level, q.level); work.tips = std::min(work.tips, q.tips); work.peaks = std::min(work.peaks, q.peaks); work.ceil = std::min(work.ceil, q.ceil); core.work = mlim::Work(); }
@@ -89,9 +115,9 @@ struct MasterLim : Processor {
             cnt = 0; lastIn = in; lastOut = out; last = work; work = mlim::Work(); in = out = 0; seq++; }
     }
     // in, out (peaks), the lowest gain, then what Level, Tips, Peaks and the Ceiling took, dB; then, for a character, how the body
-    // and how the snaps leave against how they came, dB (before the stages)
+    // and how the snaps leave against how they came, dB (before the stages); last, what Match turns it by, dB
     int drRead(float* o, uint32_t& sq) const override {
-        sq = seq; o[0] = lastIn; o[1] = lastOut; o[2] = (float)mlim::lin(last.level + last.tips + last.peaks + last.ceil); o[3] = last.level; o[4] = last.tips; o[5] = last.peaks; o[6] = last.ceil; o[7] = std::max(-60.f, body); o[8] = std::max(-60.f, snap); return 9;
+        sq = seq; o[0] = lastIn; o[1] = lastOut; o[2] = (float)mlim::lin(last.level + last.tips + last.peaks + last.ceil); o[3] = last.level; o[4] = last.tips; o[5] = last.peaks; o[6] = last.ceil; o[7] = std::max(-60.f, body); o[8] = std::max(-60.f, snap); o[9] = (float)mlim::db(ear.match()); return 10;
     }
     std::vector<std::pair<std::string, double>> meters() const override { float o[DR_MAX]; uint32_t q; drRead(o, q); return {{"i", o[0]}, {"o", o[1]}, {"g", o[2]}}; }
     void flushTiny() override { for (auto& q : h) for (double& v : q) z(v); cfull.tidy(); cquick.tidy(); }

@@ -1626,7 +1626,11 @@ void DevicePanel::buildFoot(View* side, const Section& s) {
   };
   if (!s.name.empty()) foot->add<GroupTitle>(s.name, fD.color);
   for (auto& col : s.cols) for (auto& row : col) for (auto& cell : row) {
-    if (cell.k == kCompareCell) {
+    if (cell.k == kListenCell) {
+      if (!fHost || !fHost->ear) continue;
+      fKeys = foot->add<ListenKeys>([this](ListenKeys::Press k) { fHost->ear(fS.id, k); });
+      if (fHost->earOf) fKeys->set(fHost->earOf(fS.id));
+    } else if (cell.k == kCompareCell) {
       if (fHost && fHost->fair && fS.pad < 0)
         fCompare = button("power", "Compare", "Compare: the song without this effect, at the same loudness. Again: with it", [this] { fHost->fair(fS.id); });
     } else if (cell.k == kDiffCell) {

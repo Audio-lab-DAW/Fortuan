@@ -908,8 +908,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   browserStash();
   fArr->onOpenFile = [this] { fFrame->cmds.run("file.open"); };
   fFiles2 = std::make_unique<files::FileServices>(host, fUi, *fFrame, fArr);
-  fFiles2->onSavedAs = [this] { noteTab(); showTabs(); fDevices->endDifference(); };
-  fArr->onSaved = [this] { fDevices->endDifference(); };
+  fFiles2->onSavedAs = [this] { noteTab(); showTabs(); fDevices->endDifference(); fDevices->endEar(); };
+  fArr->onSaved = [this] { fDevices->endDifference(); fDevices->endEar(); };
   fFiles2->front = [this] { return !fInBack; };
   fFiles2->addAudio = [this](std::vector<std::string> p, int track, double beat) { rest::addAudioFiles(*this, std::move(p), track, beat); };
   if (files::VoiceIn* v = fFiles2->voice()) {

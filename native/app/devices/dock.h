@@ -173,6 +173,7 @@ class DevicesDock : public ui::View {
   // hear only what an effect changes (difference.cpp): the engine's side; at = the effect's place in the scene
   std::function<void(const std::string& track, int at, const std::string& fx, bool on, std::function<void(bool ok)> done)> difference;
   void listenDifference(const std::string& id);  // of the shown track: on, or off when it is this one
+  void endEar();                                 // Match and Dry off
   void endDifference();                          // the song plays again
   bool differs(const std::string& track, const std::string& fx) const { return !fDiffFx.empty() && fDiffFx == fx && fDiffTrack == track; }
   bool differs() const { return !fDiffFx.empty(); }
@@ -348,10 +349,18 @@ class DevicesDock : public ui::View {
   };
   std::vector<std::unique_ptr<Float>> fFloats;
   std::string fDiffTrack, fDiffFx;  // the effect whose difference is heard, "" = none
-  int diffSlot() const;             // its place in the scene, -1 = it does not play
+  int slotIn(const std::string& track, const std::string& fx) const;  // an effect's place in the scene, -1 = it does not play
+  int diffSlot() const { return slotIn(fDiffTrack, fDiffFx); }  // its place in the scene, -1 = it does not play
   bool diffFolded(const std::string& track, const std::string& fx) const;  // its group is folded: the button does not show
   void syncDifference();            // ends it when its button is out of sight or the effect off
   void differenceLooks();
+  std::string fEarTrack, fEarFx;    // the Limiter that is listened to with Match or Dry (listen_keys.cpp)
+  EarState fEar;
+  EarState earOf(const std::string& track, const std::string& fx) const;
+  void pressEar(const std::string& id, ListenKeys::Press k);
+  bool sendEar(int mode);
+  void syncEar();
+  void earLooks();
   struct Duck { std::string tid, fid; DuckWindow* win = nullptr; };
   std::vector<Duck> fDucks;
   DiceWindow* fDice = nullptr;
