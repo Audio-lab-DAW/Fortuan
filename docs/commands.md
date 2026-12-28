@@ -347,6 +347,8 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Colour of selected track… |  | `track.colour` |
 | Marquee tool (time range) | 2 (arrangement) | `tool.range` |
 | More mouse tools… |  | `tool.more` |
+| Tool Picker… |  | `picker.page` |
+| Edit Tool Picker |  | `picker.edit` |
 | Macro devices… |  | `deck.page` |
 | New empty version of track |  | `track.versionNew` |
 | New version of the track as a copy |  | `track.versionCopy` |
@@ -905,4 +907,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-821 commands.
+823 commands.
