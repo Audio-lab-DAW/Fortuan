@@ -1,0 +1,72 @@
+# temporary, only on the branch crash-reports-check: the crash reports on real Windows and Mac machines
+name: Crash check
+on:
+  push:
+    branches: [crash-reports-check]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 130
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/cache/restore@v4
+        with: { path: ~/skia, key: "skia-${{ runner.os }}-${{ hashFiles('native/app/skia.lock') }}" }
+      - name: Build
+        env: { RUSTFLAGS: '-C target-feature=+crt-static' }
+        run: |
+          SK=$(tools/native-app/fetch_skia.sh windows-Release-x64 ~/skia)
+          git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk"
+          . tools/native-lab/win_cmake.sh
+          al_win_cmake native/app build cmake.txt -DSKIA_DIR="$(cygpath -m "$SK")" -DVST3_SDK_ROOT="$(cygpath -m "$RUNNER_TEMP/vst3sdk")" -DAL_SDK_EXAMPLES=OFF || exit 1
+          cmake --build build --config Release --parallel 4 --target fortuan_native fortuan_native_crash_test fortuan_native_feedback_test fortuan_native_frame_test fortuan_native_settings_test fortuan_native_headless > build.txt 2>&1 || { grep -E ' error |error:|LNK[0-9]+' build.txt | head -60; tail -30 build.txt; exit 1; }
+      - name: Tests
+        run: |
+          bad=""
+          for t in crash feedback frame settings; do echo "== $t"; build/Release/fortuan_native_${t}_test.exe --out out/$t > $t.txt || bad="$bad $t"; [ $t = crash ] && cat crash.txt; grep -E '^FAIL|failed' $t.txt || tail -3 $t.txt; done
+          echo "failed:$bad"; [ -z "$bad" ]
+      - name: Names
+        if: ${{ !cancelled() }}
+        run: |
+          export PATH="$PATH:/c/Program Files/LLVM/bin"
+          python tools/native-app/make_symbols.py --plat win-x64 --bin "build/Release/Fortuan Native.map" --version 1.0 --build 1 --out symbols
+          python -c "import gzip,glob;l=gzip.open(glob.glob('symbols/*.gz')[0],'rt',encoding='utf-8').read().split('\n');print('\n'.join(l[::len(l)//25]))"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: { name: win, path: "out/crash\nout/feedback\nsymbols\n*.txt", retention-days: 3 }
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/cache/restore@v4
+        with: { path: ~/skia, key: "skia-${{ runner.os }}-${{ hashFiles('native/app/skia.lock') }}" }
+      - name: Build
+        run: |
+          rustup target add x86_64-apple-darwin aarch64-apple-darwin
+          git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk"
+          sed -i '' 's/^TESTS=.*/TESTS="crash_test feedback_test frame_test"/' tools/native-app/build_mac.sh
+          VST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" FN_ARCHS=arm64 bash tools/native-app/build_mac.sh "$HOME/skia" nui-out
+      - name: Tests
+        run: |
+          bad=""
+          for t in crash feedback frame; do echo "== $t"; build-arm64/fortuan_native_${t}_test --out out/$t > $t.txt || bad="$bad $t"; [ $t != crash ] || cat crash.txt; grep -E '^FAIL|failed' $t.txt || tail -3 $t.txt; done
+          echo "failed:$bad"; [ -z "$bad" ]
+      - name: Names, and a real crash read with them
+        if: ${{ !cancelled() }}
+        run: |
+          python3 tools/native-app/make_symbols.py --plat mac-arm64 --bin "build-arm64/Fortuan Native.app/Contents/MacOS/Fortuan Native" --version 1.0 --build 1 --out symbols
+          mkdir -p r; build-arm64/fortuan_native_crash_test --child write r || true
+          build-arm64/fortuan_native_crash_test --look r | tee r/report.json
+          xcrun nm -n -C -arch arm64 build-arm64/fortuan_native_crash_test > r/names.txt
+          python3 - <<'P'
+          import json,bisect
+          t=sorted((int(l.split(' ',2)[0],16)-0x100000000,l.split(' ',2)[2].strip()) for l in open('r/names.txt') if l[:1] in '0123456789abcdef' and l.split(' ',2)[1] in 'tT')
+          for f in json.load(open('r/report.json'))['stack']:
+              m,o=f.split('+0x'); o=int(o,16); print(f, t[bisect.bisect_right(t,(o,'~'))-1][1] if m=='Fortuan' else '')
+          P
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: { name: mac, path: "out/crash\nout/feedback\nsymbols\n*.txt", retention-days: 3 }
