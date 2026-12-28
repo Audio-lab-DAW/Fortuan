@@ -17,7 +17,7 @@ namespace fn::picker {
 
 // Slots are counted from the left, clockwise: slot 0 points left, in the half circle and in the circle. So a half circle that
 // becomes a circle keeps the direction of every tool, and the hand does not learn again
-enum class Shape : uint8_t { Half, Circle, Fan, Grid, Column, Row, Rings, Honey };
+enum class Shape : uint8_t { Half, Circle, Fan, Grid, Column, Row, Rings, Honey, Compass };
 enum class Labels : uint8_t { Mix, Icons, Text, Both };  // Mix: a name only where the picture does not say it
 enum class Look : uint8_t { Boxes, Joined };             // every slot a box of its own, or one panel cut into slots
 
@@ -43,7 +43,7 @@ struct Picker {
   ui::MouseTrigger on = noTrigger();
   Shape shape = Shape::Half;
   Labels labels = Labels::Mix;
-  Look look = Look::Boxes;
+  Look look = Look::Joined;
   float size = 1;    // 0.75 .. 1.6
   double delay = 0;  // seconds until it is drawn; the flick works from the first moment
   std::vector<Slot> slots;

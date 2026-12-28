@@ -52,7 +52,8 @@ const Smart* smartOf(const std::string& id) {
 // pictures everybody reads without a word
 bool plainPicture(const std::string& id) {
   static const char* const v[] = {"tool:pointer", "tool:pencil", "tool:scissors", "tool:eraser", "cmd:transport.play", "cmd:transport.stop", "cmd:transport.record",
-                                  "cmd:transport.loop", "cmd:edit.undo", "cmd:edit.redo", "cmd:edit.delete", "cmd:edit.copy", "cmd:edit.cut", "cmd:project.save"};
+                                  "cmd:transport.loop", "cmd:edit.undo", "cmd:edit.redo", "cmd:edit.delete", "cmd:edit.copy", "cmd:edit.cut", "cmd:project.save", "smart:solo", "smart:arm",
+                                  "cmd:transport.metronome"};
   return std::any_of(std::begin(v), std::end(v), [&](const char* s) { return id == s; });
 }
 // the lamps of the track headers

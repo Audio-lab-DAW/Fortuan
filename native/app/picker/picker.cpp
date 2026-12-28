@@ -330,6 +330,8 @@ void System::letGo(SkPoint p) {
     fState = State::Open;
     if (!draw(fIndex)) close(-1, p);
   };
+  const bool tap = clock() < fT + style().twitch && far_ <= style().place.flick;  // a hand that jerks while it taps picks nothing
+  if (tap && fHand == Hand::None) { stay(); return; }
   if (!l || !l->drawn()) {  // nobody has seen it yet: only a clear move counts
     if (far_ <= style().place.flick) { stay(); return; }
     int i;
@@ -351,6 +353,14 @@ void System::letGo(SkPoint p) {
   }
   if (l->board().L.still(p)) { stay(); return; }
   act(l->hover(), p, fMods & kPrimary);
+}
+
+// beside all of it: the picker, its list, its slider
+bool System::away(SkPoint p) const {
+  const Layer* l = *fCell;
+  if (!l) return true;
+  if (l->onSlider(p) || (l->list() && l->list()->holds(p))) return false;
+  return !l->board().L.bounds().makeOutset(style().place.click, style().place.click).contains(p.x(), p.y());
 }
 
 // the left button, while it is open or beside the button that holds it
@@ -442,7 +452,21 @@ bool System::pointer(const PointerEvent& e) {
     }
     fEat |= b;
     if (e.button == 0) { if (*fCell) press(p, e.mods & kPrimary); return true; }
-    if (fState == State::Open && e.button == mine && !(*fCell && (*fCell)->board().L.still(p))) { press(p, e.mods & kPrimary); return true; }
+    if (fState == State::Open && e.button == mine && !(*fCell && (*fCell)->board().L.still(p))) {
+      if (away(p)) {  // once more, somewhere else: it is there now
+        const int again = fIndex;
+        close(-1, p, false);
+        if (!may(p, false, e.button)) return true;
+        begin(again, p);
+        fByKey = false;
+        fDown = e;
+        fState = State::Held;
+        if (fNow.delay <= 0) draw(again); else fApp.host().callLater(fNow.delay);
+        return true;
+      }
+      press(p, e.mods & kPrimary);
+      return true;
+    }
     close(-1, p);  // the right button, the picker's own once more in the middle, any other
     return true;
   }

@@ -18,134 +18,127 @@ bool apart(const std::vector<Spot>& v, float gap) {
     }
   return true;
 }
-bool within(const std::vector<Spot>& v, SkSize w, float margin) {
-  return std::all_of(v.begin(), v.end(), [&](const Spot& s) {
-    return s.r.left() >= margin && s.r.top() >= margin && s.r.right() <= w.width() - margin && s.r.bottom() <= w.height() - margin;
-  });
-}
-SkRect around(const std::vector<Spot>& v) {
-  SkRect b = SkRect::MakeEmpty();
-  for (const Spot& s : v) b.join(s.r);
-  return b;
-}
 // so far must something go that it is between lo and hi; too big for that: to the middle
 float push(float a, float b, float lo, float hi) {
   if (b - a > hi - lo) return (lo + hi - a - b) / 2;
   return a < lo ? lo - a : b > hi ? hi - b : 0;
 }
+// all of it into the window; the hand's own middle stays (Layout::at)
+void shift(Layout& L, SkSize window, float margin) {
+  const SkRect b = L.bounds();
+  const SkPoint d{push(b.left(), b.right(), margin, window.width() - margin), push(b.top(), b.bottom(), margin, window.height() - margin)};
+  for (Spot& s : L.spots) s.r.offset(d);
+  L.mid += d;
+}
 
-// the slots of one ring. n slots over `span` degrees around the direction `mid`; a whole circle begins at the left
-void ring(std::vector<Spot>& out, const std::vector<SkSize>& sizes, size_t from, size_t n, int which, SkPoint c, float r, float turn, float span, float k) {
-  const bool whole = span >= 360;
-  const float step = whole ? 360.f / (float)n : n > 1 ? span / (float)(n - 1) : 0;
-  const float half = whole || n > 1 ? step / 2 : span / 2;
+// The slots of one ring around L.mid, as narrow as they can stand. Returns where it ends
+float ring(Layout& L, const std::vector<SkSize>& sizes, const std::vector<size_t>& ids, int which, float span, float start, float least, float k, const Metrics& m) {
+  const size_t n = ids.size();
+  if (!n) return 0;
+  const bool compass = L.shape == Shape::Compass && which == 0;
+  const float step = span / (float)n, gap = (L.wedges ? m.cut : m.gap) * k;
+  std::vector<Spot> own(n);
+  std::vector<SkSize> z(n);
+  float deep = 0;
   for (size_t i = 0; i < n; ++i) {
-    Spot s;
-    s.a = turned(whole ? -90 + step * (float)i : n > 1 ? turn - span / 2 + step * (float)i : turn);
+    Spot& s = own[i];
+    s.ring = which;
+    s.a = span < 360 ? -span / 2 + step * ((float)i + 0.5f) : ((float)i - std::round((float)n / 4)) * step;
+    float half = step / 2;
+    if (compass) { s.a = ((float)i - 2) * 45; half = i % 2 ? 15.f : 30.f; }  // the straight ways are the ones a hand hits best
+    s.a = turned(s.a + (span < 360 ? L.turn : 0));
     s.a0 = s.a - half;
     s.a1 = s.a + half;
-    s.ring = which;
-    const SkSize z = sizes[from + i];
-    s.r = boxAt(along(c, s.a, r), {z.width() * k, z.height() * k});
-    out.push_back(s);
+    z[i] = {sizes[ids[i]].width() * k, sizes[ids[i]].height() * k};
+    deep = std::max(deep, std::fabs(std::sin(s.a / kDeg)) * z[i].width() / 2 + std::fabs(std::cos(s.a / kDeg)) * z[i].height() / 2);
   }
+  deep += m.rim * k;
+  float r = std::max(start * k, least + deep);
+  for (; r < 1400; r += 2) {
+    for (size_t i = 0; i < n; ++i) own[i].r = boxAt(along(L.mid, own[i].a, r), z[i]);
+    bool ok = apart(own, gap);
+    for (const Spot& o : L.spots) for (const Spot& s : own) ok = ok && apart({o, s}, gap);
+    if (L.wedges && n > 1)
+      for (const Spot& s : own)
+        for (int c = 0; c < 4 && ok; ++c) {
+          const SkPoint p{c & 1 ? s.r.right() - 1 : s.r.left() + 1, c & 2 ? s.r.bottom() - 1 : s.r.top() + 1};
+          ok = std::fabs(turned(bearing(L.mid, p) - s.a)) <= (s.a1 - s.a0) / 2;
+        }
+    if (ok) break;
+  }
+  for (Spot& s : own) { s.r0 = r - deep; s.r1 = r + deep; L.spots.push_back(s); }
+  return r + deep;
+}
+
+void arcs(Layout& L, const std::vector<SkSize>& sizes, float part, float k, const Metrics& m) {
+  const size_t n = sizes.size(), first = std::min(n, (size_t)shapeInfo(L.shape).first);
+  std::vector<size_t> a, b;
+  for (size_t i = 0; i < n; ++i) (i < first ? a : b).push_back(i);
+  L.spots.clear();
+  const float start = L.shape == Shape::Half ? m.half : L.shape == Shape::Fan ? m.fan : L.shape == Shape::Rings ? m.rings : L.shape == Shape::Compass ? m.compass : m.circle;
+  const float span = L.shape == Shape::Half ? m.halfSpan : L.shape == Shape::Fan ? m.fanSpan : 360, span2 = L.shape == Shape::Fan ? m.fanSpan2 : span;
+  const float end = ring(L, sizes, a, 0, L.open ? span * part : 360, start, m.dead + 8, k, m);
+  L.split = b.empty() ? 0 : end + 1;
+  ring(L, sizes, b, 1, L.open ? span2 * part : 360, 0, end + 1.5f * k, k, m);
 }
 
 bool rounds(Layout& L, const std::vector<SkSize>& sizes, SkSize window, float k, const Metrics& m) {
-  const size_t n = sizes.size(), first = std::min(n, (size_t)shapeInfo(L.shape).first), rest = n - first;
-  float deep = 0;
-  for (const SkSize& s : sizes) deep = std::max({deep, s.width(), s.height()});
   L.rings = true;
   L.open = L.shape == Shape::Half || L.shape == Shape::Fan;
-  L.thick = deep * k;
-  const float least = (L.shape == Shape::Fan ? m.fan : m.radius) * k, gap = m.gap * k;
-  float step = L.thick + gap;  // from ring to ring
-  auto build = [&](float r, float turn, float span) {
-    L.spots.clear();
-    L.radius[0] = r;
-    L.radius[1] = rest ? r + step : 0;
-    L.turn = turn;
-    L.span = span;
-    ring(L.spots, sizes, 0, first, 0, L.mid, r, turn, span, k);
-    if (rest) ring(L.spots, sizes, first, rest, 1, L.mid, L.radius[1], turn, span, k);
-  };
-  L.mid = L.at;
-  if (rest)  // boxes that stand behind each other on a diagonal need more than their height
-    for (const float most = step * 1.45f; step < most; step += 2 * k) {
-      build(least * 3, 0, L.open ? 180.f : 360.f);
-      const std::vector<Spot> all = L.spots;
-      bool clear = true;
-      for (size_t i = 0; i < first && clear; ++i)
-        for (size_t j = first; j < n && clear; ++j) clear = apart({all[i], all[j]}, gap);
-      if (clear) break;
-    }
   if (!L.open) {
-    float r = least;
-    do { build(r, 0, 360); r += 4 * k; } while (!apart(L.spots, gap) && r < 1200);
-    const SkRect b = around(L.spots);
-    L.mid = L.at + SkPoint{push(b.left(), b.right(), m.margin, window.width() - m.margin), push(b.top(), b.bottom(), m.margin, window.height() - m.margin)};
-    build(L.radius[0], 0, 360);
-    return within(L.spots, window, m.margin - 0.5f);
+    arcs(L, sizes, 1, k, m);
+    shift(L, window, m.margin);
+    return L.inside(window, m.margin - 0.5f);
   }
-  const float full = L.shape == Shape::Half ? 180.f : std::min(120.f, 30.f * (float)std::max<size_t>(1, first - 1));
-  // where there is room: straight up and whole, as wide as its words need
-  for (float r = least; r < least + 380 * k; r += 4 * k) {
-    build(r, 0, full);
-    if (!within(L.spots, window, m.margin)) break;
-    if (apart(L.spots, gap)) return true;
-  }
-  for (const float wide : {step, (L.thick + gap) * 1.45f}) {
-    step = wide;
-    for (float r = least; r < least + 380 * k; r += 6 * k)
-      for (float part : {1.f, 0.9f, 0.8f, 0.7f, 0.6f, 0.5f, 0.4f})
-        for (float turn : {0.f, 45.f, -45.f, 90.f, -90.f, 135.f, -135.f, 180.f}) {
-          build(r, turn, full * part);
-          if (within(L.spots, window, m.margin) && apart(L.spots, gap)) return true;
-        }
-    if (!rest) break;
-  }
-  build(least, 0, full);
+  for (const float part : {1.f, 0.85f, 0.7f, 0.55f, 0.4f, 0.3f})
+    for (int t = 0; t <= 180; t += 15)
+      for (const int turn : {t, -t}) {
+        L.turn = (float)turn;
+        arcs(L, sizes, part, k, m);
+        if (L.inside(window, m.margin - 0.5f)) return true;
+        if (t == 0 || t == 180) break;
+      }
+  L.turn = 0;
+  arcs(L, sizes, 1, k, m);
   return false;
 }
 
 void cells(Layout& L, const std::vector<SkSize>& sizes, SkSize window, float k, const Metrics& m) {
   const int n = (int)sizes.size(), first = shapeInfo(L.shape).first;
-  SkSize z{0, 0};
-  for (const SkSize& s : sizes) z = {std::max(z.width(), s.width() * k), std::max(z.height(), s.height() * k)};
-  const float gap = m.gap * k;
-  if (L.shape == Shape::Honey) {  // the pointer's place in the middle, 6 around it, 12 around these ... from the left, clockwise
-    const float w = std::max(z.width(), z.height() * 1.06f) + gap, h = std::max(z.height() + gap, w * 0.866f);
-    // one ring's corners: left, up left, up right, right, down right, down left
-    const SkPoint corner[6] = {{-w, 0}, {-w / 2, -h}, {w / 2, -h}, {w, 0}, {w / 2, h}, {-w / 2, h}};
+  float w = 0, h = 0;
+  for (const SkSize& s : sizes) { w = std::max(w, s.width() * k); h = std::max(h, s.height() * k); }
+  const float gap = (m.joined ? m.cut : m.gap) * k, dx = w + gap, dy = h + gap, free_ = std::max(m.hole * k, 2 * m.dead + 4);
+  auto put = [&](float x, float y) {
+    Spot s;
+    s.r = boxAt(L.mid + SkPoint{x, y}, {w, h});
+    L.spots.push_back(s);
+  };
+  // on both sides of the free place: number i of `a` before it, the others behind it
+  auto beside = [&](int i, int a, float size, float step) { return i < a ? -(free_ / 2 + size / 2 + (float)(a - 1 - i) * step) : free_ / 2 + size / 2 + (float)(i - a) * step; };
+  if (L.shape == Shape::Honey) {  // the pointer's place in the middle, 6 around it, 12 around these ... clockwise
+    L.hex = w / 2 + 3;
+    while (L.hex * 0.866f < h / 2 + 2 || L.hex - h / 3.464f < w / 2 + 1) L.hex += 1;
+    const float d = 2 * L.hex * 0.866f + (m.joined ? 1.5f : m.gap) * k;
     for (int left = n, q = 1; left > 0; ++q)
       for (int side = 0; side < 6 && left > 0; ++side)
         for (int i = 0; i < q && left > 0; ++i, --left) {
-          const SkPoint a = corner[side], b = corner[(side + 1) % 6];
-          const SkPoint p{a.x() * (float)(q - i) + b.x() * (float)i, a.y() * (float)(q - i) + b.y() * (float)i};
-          Spot s;
-          s.ring = q - 1;
-          s.r = boxAt(L.at + p, z);
-          L.spots.push_back(s);
+          const SkPoint a = along({0, 0}, -120.f + 60.f * (float)side, d * (float)(q - i)), b = along({0, 0}, -60.f + 60.f * (float)side, d * (float)i);
+          put(a.x() + b.x(), a.y() + b.y());
         }
-  } else {
-    int cols = 1, rows = 1;
-    if (L.shape == Shape::Grid) cols = n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : n <= 20 ? 4 : 6;
-    if (L.shape == Shape::Row) cols = std::min(n, first);
-    if (L.shape == Shape::Column) cols = (n + first - 1) / first;
-    rows = (n + cols - 1) / cols;
-    if (L.shape == Shape::Column) rows = std::min(n, first);
-    const SkPoint a = L.at - SkPoint{((z.width() + gap) * (float)cols - gap) / 2, ((z.height() + gap) * (float)rows - gap) / 2};
+  } else if (L.shape == Shape::Grid && n <= 8) {  // three by three around the pointer
+    const float px = std::max(dx, m.dead + 3 + w / 2), py = std::max(dy, m.dead + 3 + h / 2);
+    for (int i = 0; i < n; ++i) { const int q = i < 4 ? i : i + 1; put((float)(q % 3 - 1) * px, (float)(q / 3 - 1) * py); }
+  } else if (L.shape == Shape::Grid) {
+    const int cols = n <= 16 ? 4 : 6, rows = (n + cols - 1) / cols;
+    for (int i = 0; i < n; ++i) put(beside(i % cols, cols / 2, w, dx), ((float)(i / cols) - (float)(rows - 1) / 2) * dy);
+  } else {  // a column, a row; more than one holds go beside it
+    const int lines = (n + first - 1) / first, most = std::min(n, first), a = (most + 1) / 2;
     for (int i = 0; i < n; ++i) {
-      const int col = L.shape == Shape::Column ? i / rows : i % cols, row = L.shape == Shape::Column ? i % rows : i / cols;
-      Spot s;
-      s.r = SkRect::MakeXYWH(a.x() + (float)col * (z.width() + gap), a.y() + (float)row * (z.height() + gap), z.width(), z.height());
-      L.spots.push_back(s);
+      const float over = (float)(i / first) - (float)(lines - 1) / 2;
+      if (L.shape == Shape::Column) put(over * dx, beside(i % first, a, h, dy)); else put(beside(i % first, a, w, dx), over * dy);
     }
   }
-  const SkRect b = around(L.spots);
-  const SkPoint d{push(b.left(), b.right(), m.margin, window.width() - m.margin), push(b.top(), b.bottom(), m.margin, window.height() - m.margin)};
-  for (Spot& s : L.spots) s.r.offset(d);
-  L.mid = L.at + d;
+  shift(L, window, m.margin);
 }
 }  // namespace
 
@@ -165,58 +158,79 @@ Layout layOut(Shape s, const std::vector<SkSize>& sizes, SkPoint at, SkSize wind
     L.at = L.mid = at;
     L.scale = k * smaller;
     L.dead = m.dead;
-    L.reach = m.reach;
+    L.click = m.click;
     if (sizes.empty()) return L;
-    if (s == Shape::Half || s == Shape::Fan || s == Shape::Circle || s == Shape::Rings) {
+    const bool rings = s == Shape::Half || s == Shape::Fan || s == Shape::Circle || s == Shape::Rings || s == Shape::Compass;
+    L.wedges = m.joined && rings;
+    if (rings) {
       if (rounds(L, sizes, window, L.scale, m)) break;
     } else {
       cells(L, sizes, window, L.scale, m);
-      if (within(L.spots, window, m.margin - 0.5f)) break;
+      if (L.inside(window, m.margin - 0.5f)) break;
     }
   }
   return L;
 }
 
-SkRect Layout::bounds() const { return around(spots); }
-bool Layout::inside(SkSize w, float margin) const { return within(spots, w, margin); }
+SkRect Layout::area(int i) const {
+  const Spot& s = spots[(size_t)i];
+  if (hex > 0) return boxAt(s.c(), {2 * hex, 1.7321f * hex});
+  SkRect b = s.r;
+  if (!wedges) return b;
+  auto with = [&](float a, float r) { const SkPoint p = along(mid, a, r); b.join(SkRect::MakeXYWH(p.x() - 0.5f, p.y() - 0.5f, 1, 1)); };
+  for (const float a : {s.a0, s.a, s.a1}) { with(a, s.r0); with(a, s.r1); }
+  for (const float a : {-360.f, -270.f, -180.f, -90.f, 0.f, 90.f, 180.f, 270.f, 360.f}) if (a > s.a0 && a < s.a1) with(a, s.r1);
+  return b;
+}
+SkRect Layout::bounds() const {
+  SkRect b = SkRect::MakeEmpty();
+  for (int i = 0; i < (int)spots.size(); ++i) b.join(area(i));
+  return b;
+}
+bool Layout::inside(SkSize w, float margin) const {
+  const SkRect b = bounds();
+  return b.left() >= margin && b.top() >= margin && b.right() <= w.width() - margin && b.bottom() <= w.height() - margin;
+}
 
-int Layout::near_(SkPoint p) const {
+int Layout::closest(SkPoint p) const {
+  const float d = SkPoint::Distance(p, mid);
+  if (d <= dead) return -1;
   int best = -1;
   if (rings) {
-    const float d = SkPoint::Distance(p, mid);
-    if (d <= dead) return -1;
     const float a = bearing(mid, p);
-    if (open && std::fabs(turned(a - turn)) > span / 2 + std::min(22.f, spots.size() > 1 ? (spots[0].a1 - spots[0].a0) / 2 : 90.f)) return -1;
-    const int ring = radius[1] > 0 && d > (radius[0] + radius[1]) / 2 ? 1 : 0;
-    float off = 1e9f;
-    for (int i = 0; i < (int)spots.size(); ++i)
-      if (spots[(size_t)i].ring == ring)
-        if (const float o = std::fabs(turned(a - spots[(size_t)i].a)); o < off) off = o, best = i;
-    return best;
+    auto of = [&](int ring) {
+      float least = 1e9f;
+      best = -1;
+      for (int i = 0; i < (int)spots.size(); ++i) {
+        const Spot& s = spots[(size_t)i];
+        const float off = std::fabs(turned(a - s.a)), half = (s.a1 - s.a0) / 2;
+        if (s.ring == ring && (!open || off <= half + 5) && off / half < least) least = off / half, best = i;
+      }
+      return best;
+    };
+    const int ring = split > 0 && d > split ? 1 : 0;
+    return of(ring) >= 0 || split <= 0 ? best : of(1 - ring);
   }
   float least = 1e18f;
   for (int i = 0; i < (int)spots.size(); ++i) {
     const SkRect& r = spots[(size_t)i].r;
-    const float x = (p.x() - r.centerX()) / std::max(1.f, r.width()), y = (p.y() - r.centerY()) / std::max(1.f, r.height());
-    if (const float d = x * x + y * y; d < least) least = d, best = i;
+    const float x = std::max({0.f, r.left() - p.x(), p.x() - r.right()}), y = std::max({0.f, r.top() - p.y(), p.y() - r.bottom()});
+    if (const float q = std::hypot(x, y) + SkPoint::Distance(p, spots[(size_t)i].c()) * 0.001f; q < least) least = q, best = i;
   }
-  if (best < 0) return -1;
-  if (shape == Shape::Honey && SkPoint::Distance(p, mid) < SkPoint::Distance(p, spots[(size_t)best].c())) return -1;  // the free place in the middle
-  const SkRect b = bounds().makeOutset(reach, reach);
-  return b.contains(p.x(), p.y()) ? best : -1;
+  return best;
 }
 
 int Layout::hit(SkPoint p, bool hold) const {
   if (hold && still(p)) return -1;
   for (int i = 0; i < (int)spots.size(); ++i) if (spots[(size_t)i].r.contains(p.x(), p.y())) return i;
-  if (rings && still(p)) return -1;
-  return near_(p);
+  if (!hold && !bounds().makeOutset(click, click).contains(p.x(), p.y())) return -1;
+  return closest(p);
 }
 
 int Layout::flick(SkPoint p) const {
   const SkPoint q = p + (mid - at);  // the shape moved in from an edge: nobody has seen that, so the hand's own direction counts
   for (int i = 0; i < (int)spots.size(); ++i) if (spots[(size_t)i].r.contains(q.x(), q.y())) return i;
-  return near_(q);
+  return closest(q);
 }
 
 }  // namespace fn::picker

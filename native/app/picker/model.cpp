@@ -18,7 +18,7 @@ const char* nameOf(T v, const std::pair<const char*, T> (&list)[N]) {
   return list[0].first;
 }
 constexpr std::pair<const char*, Labels> kLabels[] = {{"mix", Labels::Mix}, {"icons", Labels::Icons}, {"text", Labels::Text}, {"both", Labels::Both}};
-constexpr std::pair<const char*, Look> kLooks[] = {{"boxes", Look::Boxes}, {"joined", Look::Joined}};
+constexpr std::pair<const char*, Look> kLooks[] = {{"joined", Look::Joined}, {"boxes", Look::Boxes}};
 
 std::vector<Slot> slotsOf(std::initializer_list<const char*> ids) {
   std::vector<Slot> v;
@@ -29,9 +29,9 @@ std::vector<Slot> slotsOf(std::initializer_list<const char*> ids) {
 
 const std::vector<ShapeInfo>& shapes() {
   static const std::vector<ShapeInfo> v{
-      {Shape::Half, "half", "Half circle", 5, 7}, {Shape::Circle, "circle", "Circle", 8, 12}, {Shape::Fan, "fan", "Fan", 5, 7},
-      {Shape::Grid, "grid", "Grid", 9, 12},       {Shape::Column, "column", "Column", 7, 9},  {Shape::Row, "row", "Row", 7, 9},
-      {Shape::Rings, "rings", "Two rings", 16, 8}, {Shape::Honey, "honey", "Honeycomb", 6, 6}};
+      {Shape::Half, "half", "Half circle", 5, 7},  {Shape::Circle, "circle", "Circle", 8, 12}, {Shape::Compass, "compass", "Compass", 8, 8},
+      {Shape::Fan, "fan", "Fan", 5, 5},            {Shape::Rings, "rings", "Two rings", 12, 6}, {Shape::Honey, "honey", "Honeycomb", 6, 6},
+      {Shape::Grid, "grid", "Grid", 8, 8},         {Shape::Column, "column", "Column", 8, 10}, {Shape::Row, "row", "Row", 8, 10}};
   return v;
 }
 const ShapeInfo& shapeInfo(Shape s) {
@@ -55,12 +55,12 @@ Sets defaults() {
   edit.id = "edit";
   edit.name = "Mix and edit";
   edit.shape = Shape::Grid;
-  edit.slots = slotsOf({"smart:solo", "smart:mute", "smart:arm", "cmd:edit.undo", "smart:part", "cmd:edit.redo", "smart:snap", "cmd:transport.loop", "cmd:transport.metronome"});
+  edit.slots = slotsOf({"smart:solo", "smart:mute", "smart:arm", "cmd:edit.undo", "cmd:edit.redo", "smart:part", "cmd:transport.loop", "turn:vol"});
   Picker mine;
   mine.id = "mine";
   mine.name = "My buttons";
-  mine.shape = Shape::Grid;
-  mine.slots.resize(9);
+  mine.shape = Shape::Circle;
+  mine.slots.resize(8);
   s.all = {std::move(tools), std::move(edit), std::move(mine)};
   return s;
 }
@@ -68,11 +68,11 @@ Sets defaults() {
 void setShape(Picker& p, Shape s) {
   p.shape = s;
   const size_t usual = (size_t)shapeInfo(s).usual;
-  // the tools' half circle goes on below as the brief has it, where nobody has put something else
+  // the tools' half circle goes on below, where nobody has put something else
   static const std::vector<Slot> below = slotsOf({"tool:glue", "tool:mute", "tool:fade"});
-  const bool round = s == Shape::Circle && p.id == "tools" && p.slots.size() == 5;
-  if (round) p.slots.insert(p.slots.end(), below.begin(), below.end());
-  else if ((s == Shape::Half || s == Shape::Fan) && p.id == "tools" && p.slots.size() == 8 && std::equal(below.begin(), below.end(), p.slots.begin() + 5)) p.slots.resize(5);
+  const bool part = s == Shape::Half || s == Shape::Fan;
+  if (!part && p.id == "tools" && p.slots.size() == 5) p.slots.insert(p.slots.end(), below.begin(), below.end());
+  else if (part && p.id == "tools" && p.slots.size() == 8 && std::equal(below.begin(), below.end(), p.slots.begin() + 5)) p.slots.resize(5);
   while (p.slots.size() > usual && p.slots.back().empty()) p.slots.pop_back();
   if (p.slots.size() < usual) p.slots.resize(usual);
 }
@@ -117,7 +117,7 @@ Sets fromJson(const Json& j) {
     const std::string shape = o.get("shape");
     for (const ShapeInfo& i : shapes()) if (shape == i.id) p.shape = i.shape;
     p.labels = byName(o.get("labels"), kLabels, Labels::Mix);
-    p.look = byName(o.get("look"), kLooks, Look::Boxes);
+    p.look = byName(o.get("look"), kLooks, Look::Joined);
     const double size = o.getNum("size", 1), delay = o.getNum("delay", 0);
     p.size = std::isfinite(size) ? (float)std::clamp(size, 0.75, 1.6) : 1;
     p.delay = std::isfinite(delay) ? std::clamp(delay, 0.0, 1.0) : 0;

@@ -78,6 +78,7 @@ class System {
   void close(int chosen, SkPoint p, bool tell = true);
   void endHand();
   void drop();                                // the layer goes now, without its last motion
+  bool away(SkPoint p) const;
   bool alive();                               // false = the song or the layer went, or the window has another size: closed
   void pointAt(int slot);
   const Slot& slotAt(int i) const { return fNow.slots[(size_t)i]; }

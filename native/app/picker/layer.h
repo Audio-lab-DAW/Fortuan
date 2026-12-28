@@ -16,25 +16,28 @@ namespace fn::picker {
 // Every number of the look in one place (points, seconds)
 struct Style {
   Metrics place;
-  // slots
-  float icon = 18, boxW = 44, boxH = 44;      // a picture on its own
-  float bothW = 56, bothH = 48, textH = 30;   // picture over name; name on its own
-  float rowW = 116, rowH = 28;                // a slot of a column: picture beside name
-  float mostText = 84, text = 11;
-  float corner = 4, grow = 0.07f;             // the pointed slot is so much bigger
+  // slots, in the middle size
+  float side = 44, icon = 18, text = 10.5f;
+  float low = 28;                             // a slot of names alone, a row of a column
+  float mostText = 92;
+  float corner = 3;
   float mark = 5;                             // the corner mark of a slot that opens more
-  // the words of the pointed slot
-  float capH = 24, capText = 13, capOff = 36;
+  float compass = 0.72f;                      // the slots between its four main ones
+  float held = 0.09f;                         // the tool in the hand: its slot so much lighter
+  // the name beside the pointed slot
+  float tagH = 18, tagText = 11, tagPad = 6, tagGap = 7;
   // the second picker
-  float listMin = 168, listMost = 280, listRow = 26, listHead = 30, listBar = 4, listGap = 6, swatch = 24;
-  float edge = 24, run = 420;                 // held at its end it scrolls: how near, points a second
+  float listMin = 134, listMost = 280, listRow = 24, listHead = 28, listBar = 3, listGap = 9, swatch = 24;
+  float edge = 24, run = 420;                 // held at its end it scrolls: how close, points a second
   // the slide
   float slideW = 46, slideH = 150;
-  // motion
-  float from = 0.6f, scaleFrom = 0.85f;
-  float open = 0.22f, light = 0.12f, second = 0.2f;  // spring responses
-  double fade = 0.09, pick = 0.11, others = 0.08;
+  // motion: a spring's response in seconds and its damping
+  float from = 0.6f, scaleFrom = 0.85f, bright = 1.8f;  // where the slots come from; how fast they are seen
+  float open = 0.18f, openDamp = 0.86f, light = 0.11f, second = 0.16f;
+  double pick = 0.11, others = 0.075, gone = 0.08;
+  float shrink = 0.45f;                       // the picked slot on its way into the pointer
   float aside = 0.35f;                        // the first picker while the second one is open
+  double twitch = 0.15;                       // a press shorter than this, moved less than a flick, is a tap
 };
 const Style& style();
 
@@ -50,18 +53,22 @@ struct Board {
     int hover = -1;
     const std::vector<float>* heat = nullptr;  // how lit each slot is, 0 .. 1; null: the hover, at once
     int only = -1, but = -1;       // one slot alone; all but one
-    bool hub = true;               // rings: the mark in the middle
+    bool hub = true;               // the dot in the middle
   };
   Board() = default;
   Board(const Picker& p, Actions& a, const ui::Theme& th, const TextKit& text, SkPoint at, SkSize room);
-  void refresh(Actions& a);        // what is on changed: the slots stay where they are
+  void refresh(Actions& a, const TextKit& text);  // what is on changed: the slots stay where they are
   bool named(int i) const;         // its name stands on it
   void paint(SkCanvas* c, const ui::Ctx& x, const Pose& pose) const;
-  void caption(SkCanvas* c, const ui::Ctx& x, int i, SkSize room) const;
-  SkRect captionArea(SkSize room) const;  // where it can be
-  SkRect area(int i) const { return L.spots[(size_t)i].r.makeOutset(8, 8); }
+  // the name of a slot that does not say it, with what it is now and its key: beside it, over no other slot
+  void tag(SkCanvas* c, const ui::Ctx& x, int i) const;
+  SkRect tagRect(int i) const { return i >= 0 && i < (int)tags.size() ? tags[(size_t)i] : SkRect::MakeEmpty(); }
+  SkRect area(int i) const { return L.area(i).makeOutset(3, 3); }
 
  private:
+  std::vector<SkRect> tags;
+  SkSize fRoom{0, 0};
+  SkRect tagFor(int i, float w) const;
   void slot(SkCanvas* c, const ui::Ctx& x, int i, const Pose& pose, float heat) const;
 };
 
@@ -129,7 +136,7 @@ class Layer : public ui::View {
   std::vector<ui::Spring> fHeat;
   std::vector<float> fHeatNow;
   ui::Spring fOpen, fSecond;
-  ui::Glide fFade, fGone;
+  ui::Glide fGone;
   bool fListOn = false, fDrawn = false, fLeaving = false, fMoves = false;
   float fRun = 0;
   double fRunAt = -1;

@@ -158,12 +158,14 @@ void testGeometry() {
     for (const SkSize& w : wins)
       for (int n : {1, 3, s.usual, s.first, s.first + 4})
         for (float k : {0.8f, 1.f, 1.3f})
-          for (int wide = 0; wide < 2; ++wide)
+          for (int wide = 0; wide < 4; ++wide)
             for (const SkPoint& at : {SkPoint{0, 0}, SkPoint{w.width(), 0}, SkPoint{0, w.height()}, SkPoint{w.width(), w.height()}, SkPoint{w.width() / 2, 0}, SkPoint{w.width() / 2, w.height()},
                                       SkPoint{0, w.height() / 2}, SkPoint{w.width(), w.height() / 2}, SkPoint{40, 70}, SkPoint{w.width() / 2, w.height() / 2}}) {
               std::vector<SkSize> z;
-              for (int i = 0; i < n; ++i) z.push_back(s.shape == Shape::Column ? SkSize{116, 28} : wide && i % 2 ? SkSize{72, 48} : SkSize{44, 44});
-              const Layout L = layOut(s.shape, z, at, w, k);
+              for (int i = 0; i < n; ++i) z.push_back(s.shape == Shape::Column ? SkSize{116, 28} : wide % 2 && i % 2 ? SkSize{72, 40} : SkSize{44, 44});
+              Metrics m;
+              m.joined = wide > 1;
+              const Layout L = layOut(s.shape, z, at, w, k, m);
               char b[120];
               std::snprintf(b, sizeof b, " (%d slots, %.1f, at %.0f,%.0f of %.0f)", n, k, at.x(), at.y(), w.width());
               auto bad = [&](bool& flag) { if (flag) where += b; flag = false; };
@@ -175,7 +177,7 @@ void testGeometry() {
               }
               if (L.at != at) bad(middle);
               if (L.hit(at, true) != -1 || L.hit(at + SkPoint{9, 9}, true) != -1) bad(middle);
-              const Layout again = layOut(s.shape, z, at, w, k);
+              const Layout again = layOut(s.shape, z, at, w, k, m);
               for (int i = 0; i < n; ++i) if (again.spots[(size_t)i].r != L.spots[(size_t)i].r) bad(same);
             }
     const std::string name = s.name;
@@ -197,9 +199,10 @@ void testGeometry() {
   bool order = true;
   for (int i = 1; i < 5; ++i) order &= turned(top.spots[(size_t)i].a - top.spots[(size_t)i - 1].a) > 0;
   check(top.turn != 0 && order, "Half circle at the top edge: it turns, the order stays");
-  const Layout g = layOut(Shape::Grid, std::vector<SkSize>(9, SkSize{44, 44}), c, {1440, 900});
-  check(g.hit(c, false) == 4 && g.hit(c + SkPoint{-90, -60}, true) == 0 && g.hit(c + SkPoint{300, 0}, true) == -1, "Grid: the middle one for a click, the nearest beside it, nothing far away");
-  const Layout ge = layOut(Shape::Grid, std::vector<SkSize>(9, SkSize{44, 44}), {2, 2}, {1440, 900});
+  const Layout g = layOut(Shape::Grid, eight, c, {1440, 900});
+  check(g.hit(c, false) == -1 && g.hit(c + SkPoint{-90, -60}, true) == 0 && g.hit(c + SkPoint{300, 0}, true) == 4 && g.hit(c + SkPoint{80, 0}, false) == 4 && g.hit(c + SkPoint{300, 0}, false) == -1,
+        "Grid: the middle is free, the nearest slot counts for a hand that holds; a click a long way off is none");
+  const Layout ge = layOut(Shape::Grid, eight, {2, 2}, {1440, 900});
   check(ge.flick(SkPoint{2, 2} + SkPoint{50, 0}) == g.flick(c + SkPoint{50, 0}), "Grid in a corner: a flick means what it means anywhere");
   Layout tiny = layOut(Shape::Circle, std::vector<SkSize>(12, SkSize{70, 48}), {100, 80}, {260, 220});
   check(tiny.inside({260, 220}) && tiny.scale < 1, "A window with no room: the picker gets smaller");
@@ -214,7 +217,7 @@ void testJson() {
   Sets s = defaults();
   s.all[1].on = ui::holdOf(Key::Q);
   s.all[1].labels = Labels::Both;
-  s.all[1].look = Look::Joined;
+  s.all[1].look = Look::Boxes;
   s.all[1].size = 1.25f;
   s.all[1].delay = 0.15;
   s.all[0].slots[1] = {"smart:solo", "My solo", "eye", "this:t2"};
@@ -289,6 +292,30 @@ void testGesture(Rig& R) {
   R.mv(c + SkPoint{0, 90}); R.up(c + SkPoint{0, 90});
   check(!R.P().open() && R.A->tool == T::Pointer, "Pulled down and let go: closed, nothing changed");
   R.settle();
+  R.mv(c); R.frame(); R.dn(c); R.frame(); R.mv(c + SkPoint{-20, 0}); R.up(c + SkPoint{-20, 0});
+  check(R.P().open() && !R.P().held() && R.A->tool == T::Pointer, "A quick tap of a hand that jerks picks nothing, though it is drawn");
+  const SkPoint there = c + SkPoint{-260, 0};
+  R.settle(.2); R.mv(there); R.dn(there); R.settle(.2);
+  check(R.P().held() && R.P().layer() && R.P().layer()->board().L.at == there, "The button once more somewhere else: it opens there");
+  R.up(there); R.settle(.2);
+  R.dn(there + SkPoint{-300, 0}, 0); R.up(there + SkPoint{-300, 0}, 0);
+  check(!R.P().open() && R.A->tool == T::Pointer, "A click a long way beside it closes it");
+  R.settle();
+
+  bool clear = true;  // the names stand on the screen and over no slot
+  for (const picker::ShapeInfo& s : picker::shapes())
+    for (const SkPoint& at : {c, SkPoint{3, 3}, SkPoint{1437, 450}, SkPoint{700, 897}}) {
+      picker::Picker p = picker::defaults().all[1];
+      picker::setShape(p, s.shape);
+      p.labels = picker::Labels::Icons;
+      const picker::Board b(p, R.P().actions(), R.app->ui().theme(), R.app->ui().text(), at, {1440, 900});
+      for (int i = 0; i < (int)p.slots.size(); ++i) {
+        const SkRect t = b.tagRect(i);
+        clear &= t.left() >= 3.5f && t.top() >= 3.5f && t.right() <= 1436.5f && t.bottom() <= 896.5f;
+        for (const picker::Spot& o : b.L.spots) clear &= !SkRect::Intersects(t, o.r);
+      }
+    }
+  check(clear, "Names: on the screen and over no slot, in every shape and at the edges");
 
   const double x0 = R.A->view().x0;
   R.mv(c, kShift); R.dn(c, kMid, kShift); R.mv(c + SkPoint{-80, 0}, kShift); R.settle(.1); R.up(c + SkPoint{-80, 0}, kMid, kShift);
@@ -555,7 +582,7 @@ void testIdle(Rig& R) {
   const SkPoint spot{L0.spots[0].r.left() + 5, L0.spots[0].r.top() + 5};
   const SkColor before = pixel(spot);
   R.hold(c); R.settle(.6);
-  check(pixel(spot) != before && pixel(spot) == (R.app->ui().theme().panel | 0xff000000), "It is drawn without a move of the pointer");
+  check(pixel(spot) != before && pixel(spot) == (R.app->ui().theme().strip | 0xff000000), "It is drawn without a move of the pointer");
   check(frames(1) == 0 && R.P().held(), "Held and still: no frame");
   R.mv(R.slot(1)); R.settle(.6);
   check(frames(1) == 0, "On a slot: no frame");
@@ -628,7 +655,7 @@ void pictures(Rig& R) {
     R.shot("solo-on" + tag);
     R.A->clearSolos();
     R.clean();
-    R.hold(c); R.mv(R.slot(6)); R.settle(.4); R.shot("snap" + tag, near_); R.clean();
+    R.hold(c); R.mv(R.slot(5)); R.settle(.4); R.shot("part" + tag, near_); R.clean();
   }
   R.app->ui().setTheme("dark");
   // looks and labels
@@ -639,10 +666,10 @@ void pictures(Rig& R) {
         for (const picker::ShapeInfo& s : picker::shapes()) if (std::string(look) == s.id) picker::setShape(p, s.shape);
         if (p.shape == Shape::Grid || p.shape == Shape::Column) p.slots = v.all[1].slots;
         p.labels = k ? picker::Labels::Icons : picker::Labels::Both;
-        p.look = picker::Look::Joined;
+        p.look = picker::Look::Boxes;
       });
       R.hold(c); R.mv(R.slot(1)); R.settle(.4);
-      R.shot(std::string("joined-") + look + (k ? "-icons" : ""), near_);
+      R.shot(std::string("boxes-") + look + (k ? "-icons" : ""), near_);
       R.clean();
     }
   R.give([](picker::Sets& v) { v.all[2].on = {0, 2}; v.all[0].on = picker::Picker::noTrigger(); v.all[2].slots[2] = kSolo; });
