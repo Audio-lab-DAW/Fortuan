@@ -310,7 +310,7 @@ public:
     // the choices and switches with which an effect's sound jumps (measured: a click above -40 dB), so that it fades over them (WorkletShell::set)
     static const char* jumps(const std::string& type) {
         static const char* const k[][2] = {
-            {"afilt", " type q "}, {"filter2", " model mode os "}, {"comb", " mode "}, {"tide", " mode bands "}, {"prism", " band dir "}, {"voice", " rg ch "},
+            {"afilt", " type q "}, {"filter2", " model mode os "}, {"comb", " mode "}, {"tide", " mode bands "}, {"prism", " band dir "}, {"voice", " rg ch one keep "},
             {"clip", " ph os tp delta "}, {"limit", " style tp "}, {"mband", " mode "}, {"gate", " listen "}, {"deess", " listen "}, {"trans", " focus "}, {"dbus", " shape comp "},
             {"duck", " ls fo "}, {"util", " bmf "}, {"imager", " solo "}, {"crush", " shape "}, {"fshift", " mode dir "}, {"chorus", " mode shape "}, {"snps", " m "}, {"bsig", " edge kind "},
             {"shaper", " tgt "}, {"ftvs", " bs bnd "}, {"ftms", " on_flt "}, {"crk", " md "}, {"serp", " lap "}, {"bhole", " q pol "}, {"etape", " mach wtype "}, {"vdelay", " ft ty "},

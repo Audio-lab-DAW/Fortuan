@@ -4,7 +4,8 @@
 //
 // Settings (the page's p): ch = [{id, n, g (dB), pan (-1..1), m (mute), s (solo), fx: [{id, type, on, p}]}], out (dB, the rack's
 // output), m1..m4 (macros, 0..100), mm = [{d (device id), k (knob), m (macro 1..4), lo, hi (0..1 of the knob's range),
-// s: [min, max, log] (the knob's range, added by the app from the device catalog)}].
+// s: [min, max, log] (the knob's range, added by the app from the device catalog)}], back (0..100 %, how much of the chains' sum
+// goes into them again), after (5..500 ms, how much later).
 //
 // Each chain hears the rack's input, runs its devices in series, then its gain (g dB x out dB) and pan; the chains are summed.
 // With a soloed chain only soloed chains play; otherwise every chain that is not muted. A rack with no chains passes its input
@@ -87,6 +88,56 @@ inline std::string shape(const JValue& rp) {
     return o;
 }
 
+// The way from the chains' sum back to their start. What goes round is never louder than what was played into the rack: that level
+// is kept while the sound is there and sinks slowly after it, so a rack that adds level sings on and then dies away.
+struct BackIn {
+    std::vector<float> L, R; size_t mask = 0; long long now = 0;
+    double sr = 48000, amt = 0, amtTo = 0, late = 0, next = 0, fade = 1, step = 0;   // late: the time heard, next: the one it fades to
+    double top = 0, peak = 0, g = 1, loL = 0, loR = 0, cAmt = 0, cG = 0, cLow = 0, fallTop = 0, fallPeak = 0; bool runs = false; long long still = 0;
+    void make(double rate) {
+        sr = rate; size_t z = 1; while (z < (size_t)(sr * .52) + 64) z <<= 1;
+        L.assign(z, 0.f); R.assign(z, 0.f); mask = z - 1; step = 1 / (.02 * sr);
+        cAmt = 1 - std::exp(-1 / (.015 * sr)); cG = 1 - std::exp(-1 / (.001 * sr)); cLow = 1 - std::exp(-kTau * 25 / sr);
+        fallTop = std::exp(-1 / (3 * sr)); fallPeak = std::exp(-1 / (.12 * sr));
+    }
+    void want(double pct, double ms) {
+        const bool fresh = !runs; amtTo = clampd(pct, 0, 100) / 100; next = std::floor(clampd(ms, 5, 500) * .001 * sr);
+        if (amtTo > 0 && !runs && !L.empty()) { runs = true; still = 0; std::fill(L.begin(), L.end(), 0.f); std::fill(R.begin(), R.end(), 0.f); amt = top = peak = loL = loR = 0; g = 1; }
+        if (fresh || late <= 0) { late = next; fade = 1; goal = next; }
+    }
+    double goal = 0;
+    int most() const { return (int)std::max(64., std::min({late, goal, next})); }   // so many frames can be worked out before the loop needs them
+    // adds what comes round to the n frames that go in
+    void in(float* l, float* r, int n) {
+        for (int i = 0; i < n; i++) {
+            const double e = std::max(std::fabs(l[i]), std::fabs(r[i])); top = std::max(e, top * fallTop);
+            if (fade >= 1 && goal != next) { goal = next; fade = 0; }
+            const long long t = now + i; double a = L[(size_t)(t - (long long)late) & mask], b = R[(size_t)(t - (long long)late) & mask];
+            if (fade < 1) {
+                const size_t k = (size_t)(t - (long long)goal) & mask; a += (L[k] - a) * fade; b += (R[k] - b) * fade;
+                if ((fade += step) >= 1) { late = goal; fade = 1; }
+            }
+            amt += (amtTo - amt) * cAmt; l[i] += (float)(a * amt); r[i] += (float)(b * amt);
+        }
+    }
+    // keeps what came out of the chains, without what lies under 25 Hz and held at the level that was played
+    void out(const float* l, const float* r, int n) {
+        double most = 0;
+        for (int i = 0; i < n; i++) {
+            loL += (l[i] - loL) * cLow; loR += (r[i] - loR) * cLow; const double a = l[i] - loL, b = r[i] - loR;
+            peak = std::max({std::fabs(a), std::fabs(b), peak * fallPeak}); const double to = peak > top ? top / peak : 1; g += (to - g) * cG;
+            const double x = held(a * g), y = held(b * g); const size_t k = (size_t)(now + i) & mask; L[k] = (float)x; R[k] = (float)y; most = std::max({most, std::fabs(x), std::fabs(y)});
+        }
+        now += n; still = most < 1e-7 ? still + n : 0;
+        if (std::fabs(loL) < 1e-20) loL = 0;
+        if (std::fabs(loR) < 1e-20) loR = 0;
+        if (peak < 1e-20) peak = 0;
+        if (top < 1e-12) top = 0;
+        if (amtTo == 0 && amt < 1e-5) runs = false;
+    }
+    double held(double v) const { const double a = std::fabs(v); return a <= top ? v : std::copysign(top + .25 * top * std::tanh(top > 0 ? (a - top) / (.25 * top) : 0), v); }
+};
+
 struct Rack : Processor {
     explicit Rack(RenderContext& c) : ctx(c) {}
     RenderContext& ctx;
@@ -110,7 +161,8 @@ struct Rack : Processor {
         return {};
     }
     void pads() { const int l = lookAhead(); for (auto& b : br) b.want = l - latOf(b); }
-    float outG = 1;
+    float outG = 1, outWas = 1;
+    BackIn loop;
     std::string sig;
     bool worklet() const override { return false; }
     void ready() override { build(); }
@@ -135,7 +187,7 @@ struct Rack : Processor {
                 b.L.assign(kMaxBlock, 0.f); b.R.assign(kMaxBlock, 0.f);
                 br.push_back(std::move(b));
             }
-        levels(); pads(); findTurns();
+        loop.make(ctx.sampleRate); levels(); pads(); findTurns();
         if (br.size() > 1) {   // room for the look-ahead knobs and linear-phase switches of the devices in it
             int room = lookAhead() + (int)(ctx.sampleRate * .03);
             for (auto& b : br) for (size_t k = 0; k < b.chain->size(); k++) if (b.chain->slot(k).type == "eq") room += 2048;
@@ -143,6 +195,7 @@ struct Rack : Processor {
         }
     }
     void levels() {
+        if (br.empty()) loop.want(0, 30); else loop.want(p.orNum("back", 0), p.nnNum("after", 30));
         outG = dbGain(Params::toNumber(p.v["out"]));
         const JValue& ch = p.v["ch"]; if (ch.t != JValue::Array) return;
         bool solo = false; for (auto& c : ch.a) solo |= c.t == JValue::Object && Params::truthy(c["s"]);
@@ -201,6 +254,26 @@ struct Rack : Processor {
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         monoOut = false;
         if (br.empty()) { for (int i = 0; i < n; i++) { oL[i] = L[i] * outG; oR[i] = R[i] * outG; } return; }
+        if (!loop.runs) { chainsOf(L, R, oL, oR, n, outG, keyPos, monoIn); outWas = outG; return; }
+        // the chains in pieces that are shorter than the way back; the rack's own level comes after them
+        const float was = outWas, k = outG; const double f0 = ctx.currentFrame;
+        for (auto& b : br) if (b.was > 0 && !round) b.was = was > 1e-6f ? b.was / was : -1;
+        round = true;
+        float iL[kMaxBlock], iR[kMaxBlock];
+        for (int i = 0; i < n;) {
+            const int m = std::min(n - i, loop.most());
+            for (int j = 0; j < m; j++) { iL[j] = L[i + j]; iR[j] = R[i + j]; }
+            loop.in(iL, iR, m); ctx.currentFrame = f0 + i;
+            chainsOf(iL, iR, oL + i, oR + i, m, 1.f, keyPos + i, false);
+            loop.out(oL + i, oR + i, m); i += m;
+        }
+        ctx.currentFrame = f0;
+        for (int i = 0; i < n; i++) { const float g = was + (k - was) * (float)(i + 1) / (float)n; oL[i] *= g; oR[i] *= g; }
+        outWas = k;
+        if (!loop.runs) { round = false; for (auto& b : br) if (b.was > 0) b.was *= k; }
+    }
+    bool round = false;   // the last block went the way with the loop: a chain's level is kept without the rack's own
+    void chainsOf(const float* L, const float* R, float* oL, float* oR, int n, float outG, int keyAt, bool monoIn) {
         for (int i = 0; i < n; i++) { oL[i] = 0; oR[i] = 0; }
         float pL[kMaxBlock], pR[kMaxBlock];
         for (auto& b : br) {
@@ -210,7 +283,7 @@ struct Rack : Processor {
             float* bl = b.L.data(); float* bR = b.R.data();
             for (int i = 0; i < n; i++) { bl[i] = L[i]; bR[i] = R[i]; }
             bool mono = monoIn;
-            for (size_t k = 0; k < b.chain->size(); k++) b.chain->slot(k).dev->callOff = keyPos;   // their keys are the track's whole block
+            for (size_t k = 0; k < b.chain->size(); k++) b.chain->slot(k).dev->callOff = keyAt;   // their keys are the track's whole block
             b.chain->process(bl, bR, n, &mono);
             b.pad.run(bl, bR, n, b.want, std::max(64, (int)(ctx.sampleRate * .02)));
             panFixed(b.pan, bl, bR, mono, pL, pR, (size_t)n);

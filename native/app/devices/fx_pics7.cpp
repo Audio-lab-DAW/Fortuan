@@ -297,15 +297,18 @@ void setChain(DeviceState& s, size_t i, const char* k, fm::Value v) {
   for (size_t q = 0; q < ch.size(); ++q) xs.push_back(q == i ? fm::objWith(ch.at(q), fm::key(k), v) : ch.at(q));
   s.nest["ch"] = fm::makeArr(std::move(xs));
 }
+// The line under the chains is the way back: it grows from their outputs on the right towards their start on the left. The
+// longer the way takes, the wider its dashes stand (After).
 struct RackBox {
   static constexpr float gL = 172, gR = 244, pL = 256, pR = 290;
   fm::Value ch;
   size_t n, shown;
   bool alone = false;
-  float T = 22, h;
+  float T = 22, h, foot;
   RackBox(const DeviceState& s, SkSize z) : ch(rackChains(s)), n(ch.size()), shown(std::min<size_t>(n, 7)) {
     for (size_t i = 0; i < n; ++i) alone |= ch.at(i).get("s").boolean();
-    h = std::min(38.f, (z.height() - 22 - T) / std::max<size_t>(shown, 1));
+    foot = z.height() - 26;
+    h = std::min(38.f, (foot - 5 - T) / std::max<size_t>(shown, 1));
   }
   bool plays(size_t i) const { return alone ? ch.at(i).get("s").boolean() : !ch.at(i).get("m").boolean(); }
   SkRect row(size_t i) const { return SkRect::MakeLTRB(8, T + i * h, 294, T + (i + 1) * h - 3); }
@@ -315,6 +318,7 @@ struct RackBox {
   static double at(double db) { const double u = clampd((db + 60) / 72, 0, 1); return u * u; }
   static double db(double u) { return std::sqrt(clampd(u, 0, 1)) * 72 - 60; }
   float gx(size_t i) const { return gL + (gR - gL) * (float)at(chainNumber(ch.at(i), "g")); }
+  float bx(double back) const { return 290 - 260 * (float)clampd(back / 100, 0, 1); }
   float px(size_t i) const { return (pL + pR) / 2 + (pR - pL) / 2 * (float)clampd(chainNumber(ch.at(i), "pan"), -1, 1); }
 };
 std::string fxName(const fm::Value& d) {
@@ -330,7 +334,7 @@ void rackPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   V v{a.d, a.s};
   const SkColor col = a.col;
   const float w = text(c, a, M.n == 0 ? "No chains" : M.n == 1 ? "1 chain" : fmt("%zu chains", M.n), 10, 14, col, 9.5f, 0, true);
-  text(c, a, M.n == 0 ? "the sound passes unchanged" : M.n > M.shown ? fmt("the first %zu shown", M.shown) : "side by side, added up", 10 + w + 7, 14, white(.55f), 9.5f);
+  text(c, a, M.n == 0 ? "the sound passes unchanged" : M.n > M.shown ? fmt("the first %zu shown", M.shown) : v("back", 0) > 0 ? "" : "side by side, added up", 10 + w + 7, 14, white(.55f), 9.5f);
   if (!M.n) {
     for (int i = 0; i < 3; ++i) {  // where the chains will be
       const float y = 62 + i * 26, m = 112;
@@ -402,6 +406,25 @@ void rackPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
       text(c, a, std::fabs(p) < .005 ? "C" : fmt(p < 0 ? "L%.0f" : "R%.0f", std::fabs(p) * 100), (RackBox::pL + RackBox::pR) / 2, r.centerY() - 4, white(.6f * lit), 8.5f, 1);
     }
   }
+  // ---- back in
+  {
+    const double back = clampd(v("back", 0), 0, 100), after = clampd(v("after", 30), 5, 500);
+    const float y = M.foot, x0 = M.bx(back);
+    hline(c, y, 30, 290, stroke(white(.1f), 1));
+    if (back > 0) {
+      SkPaint p = stroke(kAmber, 2);
+      const float gap = 2 + 10 * (float)(std::log(after / 5) / std::log(100.));
+      const SkScalar dash[] = {6, gap};
+      p.setPathEffect(SkDashPathEffect::Make(dash, 0));
+      c->drawLine(290, y, x0 + 7, y, p);
+      vline(c, 290, y - 6, y, stroke(kAmber, 2));
+      SkPathBuilder t;  // which way it goes
+      t.moveTo(x0 + 6, y - 4).lineTo(x0 - 1, y).lineTo(x0 + 6, y + 4).close();
+      c->drawPath(t.detach(), fill(kAmber));
+      const std::string says = fmt("%.0f %% back in, ", back) + msText(after / 1000) + " later";
+      text(c, a, says, 294, 14, kAmber, 9.5f, 2);
+    }
+  }
   // ---- what the macros move
   c->save();
   c->clipRect(SkRect::MakeLTRB(8, z.height() - 20, 294, z.height()));
@@ -433,6 +456,14 @@ void rackPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
 }
 void rackHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   const RackBox M(s, z);
+  if (M.n) {
+    const double back = V{d, s}("back", 0);
+    PicHandle b = handle("back", M.bx(back), M.foot, kAmber, back > 0 ? fmt("Back in %.0f %%", back) : "Back in: off", {"back"}, [](DeviceState& s, SkPoint p, SkPoint) {
+      s.v["back"] = clampd(std::round((290 - p.x()) / 2.6), 0, 100);
+    });
+    b.reach = 9;
+    o.push_back(std::move(b));
+  }
   for (size_t i = 0; i < M.shown; ++i) {
     const std::string n = std::to_string(i);
     const float y = M.barY(i);

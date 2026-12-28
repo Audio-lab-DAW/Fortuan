@@ -1333,7 +1333,7 @@ void DevicePanel::wireSlider(Slider* s, const ParamDef* q) {
 namespace {
 bool hearsOnly(const ChoiceDef& ch) { return ch.check && (ch.k == "listen" || ch.k == "ls" || ch.label == "Hear what is cut"); }
 bool ticks(const ChoiceDef& ch, const std::vector<Cell>& row) {
-  if (!ch.check || hearsOnly(ch)) return false;
+  if (!ch.tick() || hearsOnly(ch)) return false;
   for (auto& c : row) if (c.k != ch.k && c.job == 3) return false;
   return true;
 }
@@ -1344,7 +1344,7 @@ void DevicePanel::addChoice(View* cr, const ChoiceDef* ch, bool tick) {
   Button* b = tick ? cr->add<ui::FaceButton>(ui::FaceButton::Tick, "", ch->label, std::function<void()>()) : cr->add<Button>(ch->label);
   if (tick) YGNodeStyleSetMargin(b->node(), YGEdgeLeft, -5);  // its box begins where the other controls of the group begin
   b->tip = ch->says();
-  if (ch->check) {
+  if (ch->tick()) {
     b->toggles();
     b->onClick = [this, ch, b] {
       fS.s[ch->k] = b->on() ? "1" : "0";
@@ -1469,7 +1469,7 @@ View* DevicePanel::buildGroup(View* page, const Section& s, bool title) {
       return;
     }
     if (castChoice(ch->k)) { addCast(picks, ch); return; }
-    if (!ch->check && !ch->action() && !ch->presets() && !tableChoice(ch->k) && !modelChoice(ch->k) && ChoiceStrip::fits(ch->opts)) {
+    if (!ch->tick() && !ch->action() && !ch->presets() && !tableChoice(ch->k) && !modelChoice(ch->k) && ChoiceStrip::fits(ch->opts)) {
       auto* st = picks->add<ChoiceStrip>(shortChoiceName(ch->label), ch->opts, fD.color);
       if (title && ch->label == s.name) st->bare();
       st->onPick = [this, ch](const std::string& v) {
@@ -1482,7 +1482,7 @@ View* DevicePanel::buildGroup(View* page, const Section& s, bool title) {
       st->onMenu = [this, ch](SkPoint at) { choiceMenu(ch, at); };
       fStrips.push_back({ch->k, st});
     } else {
-      const bool own = std::any_of(row.begin(), row.end(), [&](const Cell& c) { const ChoiceDef* o = c.choice ? fD.choice(c.k) : nullptr; return o && !o->check; });
+      const bool own = std::any_of(row.begin(), row.end(), [&](const Cell& c) { const ChoiceDef* o = c.choice ? fD.choice(c.k) : nullptr; return o && !o->tick(); });
       addChoice(picks, ch, ticks(*ch, row) && !own);
     }
   };
@@ -1687,7 +1687,7 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
           if (cell.choice) {
             const ChoiceDef* ch = fD.choice(cell.k);
             if (!ch) continue;
-            const bool strip = !ch->check && !ch->action() && !ch->presets() && !tableChoice(ch->k) && !modelChoice(ch->k) && ChoiceStrip::fits(ch->opts);
+            const bool strip = !ch->tick() && !ch->action() && !ch->presets() && !tableChoice(ch->k) && !modelChoice(ch->k) && ChoiceStrip::fits(ch->opts);
             float cw = 18;
             if (strip) { for (auto& o : ch->opts) cw += 6.4f * o.second.size() + 14; }
             else cw = choiceRoom(*ch) + (ticks(*ch, cells) ? 18 : 0);  // the box of a tick
@@ -3117,7 +3117,7 @@ void DevicePanel::sync() {
       continue;
     }
     std::string v = ch->presets() ? fS.preset : fS.s.count(k) ? fS.s.at(k) : "";
-    if (ch->check) b->setOn(v == "1" || v == "true");
+    if (ch->tick()) b->setOn(v == "1" || v == "true");
     else {
       // "Name: choice". The page describes some choices in whole sentences: those go in the tip, the button gets a short
       // name or only the choice (task CTX: never a text that stops in the middle)

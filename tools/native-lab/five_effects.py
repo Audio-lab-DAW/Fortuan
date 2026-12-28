@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Move, Distort, Widen, Chop and the plate's sheets (Ilja, 28 Dec 2026): their dials, choices and presets in
+"""Move, Distort, Widen, Chop, the plate's sheets, one note and tape speed for Voice, Back in for the Rack (Ilja, 28 Dec 2026): their dials, choices and presets in
 native/app/devices/catalog.json. Run again after a conflict in that file; run twice it changes nothing.
 
   five_effects.py            writes them
   five_effects.py --check    only says what would change
 
-The engine: native/engine/core/dev_move.h, dev_heat.h, dev_widen.h, dev_chop.h, dev_hall.h."""
+The engine: native/engine/core/dev_move.h, dev_heat.h, dev_widen.h, dev_chop.h, dev_hall.h, dev_voice.h, dev_rack.h."""
 import json
 import sys
 
@@ -138,7 +138,28 @@ def plate(**v):
     return p
 
 
+# -------------------------------------------------------------------------------------------- Voice (dev_voice.h) and the Rack (dev_rack.h)
+VOICE = {'an': 'post', 'auto': False, 'ch': 'none', 'corr': 0, 'dbl': 0, 'det': 0, 'fm': 0, 'fsp': 0, 'gs': 100, 'harm': 'uni', 'keep': True, 'key': 0, 'lin': False, 'mix': 100,
+         'nv': 1, 'pitch': 0, 'rg': 'n', 'scaleN': 'chrom', 'spd': 40, 'spr': 0, 'tune': 0, 'wd': 80, 'one': False, 'note': 48}
+
+
+def voice(**v):
+    return {**VOICE, **v}
+
+
 UPGRADES = [
+    ('voice', [dial('note', 'Note', 24, 84, 48, 'note')],
+     [{'chk': True, 'k': 'keep', 'l': 'Size', 'o': [['1', 'Natural'], ['0', 'Tape speed']], 'def': '1',
+       't': 'When the pitch moves: the voice keeps its own size, or it grows and shrinks with it, like a tape that runs slower or faster'},
+      tick('one', 'One note', False, 'Everything is sung on the one note of the dial beside it')], [
+        ('o-robot', 'One note|Every word on one note', voice(one=True)),
+        ('o-low', 'One note|Low and large', voice(one=True, note=36, fm=-4)),
+        ('o-high', 'One note|High little machine', voice(one=True, note=60, fm=3, dbl=25)),
+        ('o-chord', 'One note|One word, a whole chord', voice(one=True, note=48, nv=6, harm='triad', scaleN='minor', spr=12, det=6, wd=90)),
+        ('t-slow', 'Tape speed|Slower tape', voice(keep=False, pitch=-5)),
+        ('t-night', 'Tape speed|Slow double behind you', voice(keep=False, pitch=-12, dbl=30, mix=45)),
+        ('t-fast', 'Tape speed|A little too fast', voice(keep=False, pitch=3))]),
+    ('ftrack', [dial('back', 'Back in', 0, 100, 0, '%'), dial('after', 'After', 5, 500, 30, 'ms', 1)], [], []),
     ('hall', [dial('swell', 'Swell', 0, 100, 0, '%'), dial('aside', 'Step aside', 0, 100, 0, '%')],
      [choice('sheet', 'Sheet', [('steel', 'Steel'), ('gold', 'Gold foil'), ('tin', 'Tin'), ('bronze', 'Bronze'), ('glass', 'Glass')], 'steel')], [
         ('p-gold', 'Sheets|Gold on a voice', plate(sheet='gold', pdl=40, lowcut=205, aside=40, out=2)),

@@ -31,7 +31,7 @@ static const FxDefault kFxDefaults[] = {
     {"filter2", "freq", 1200}, {"filter2", "res", 25}, {"filter2", "drive", 0}, {"filter2", "vowel", 0}, {"filter2", "mix", 100}, {"filter2", "out", 0},
     {"fshift", "shift", 0}, {"fshift", "fb", 0}, {"fshift", "mix", 100}, {"fshift", "lfoRate", 0}, {"fshift", "lfoDepth", 0}, {"fshift", "out", 0},
     {"ftms", "depth", 100}, {"ftms", "soft", 2}, {"ftms", "phase", 0}, {"ftms", "res", 0.8},
-    {"ftrack", "m1", 0}, {"ftrack", "m2", 0}, {"ftrack", "m3", 0}, {"ftrack", "m4", 0}, {"ftrack", "out", 0},
+    {"ftrack", "m1", 0}, {"ftrack", "m2", 0}, {"ftrack", "m3", 0}, {"ftrack", "m4", 0}, {"ftrack", "out", 0}, {"ftrack", "back", 0}, {"ftrack", "after", 30},
     {"ftrot", "deg", 0}, {"ftrot", "hz", 50},
     {"ftsf", "mix", 100}, {"ftsf", "hit", -60},
     {"ftvs", "depth", 100}, {"ftvs", "soft", 1}, {"ftvs", "phase", 0},
@@ -61,7 +61,7 @@ static const FxDefault kFxDefaults[] = {
     {"tuner", "ref", 440}, {"tuner", "trans", 0},
     {"vdelay", "num", 6}, {"vdelay", "sc", 100}, {"vdelay", "spd", 100}, {"vdelay", "mix", 35}, {"vdelay", "time", 250}, {"vdelay", "glide", 0}, {"vdelay", "fb", 45}, {"vdelay", "pitch", 0}, {"vdelay", "fine", 0}, {"vdelay", "pan", 0}, {"vdelay", "gain", 80}, {"vdelay", "cut", 7000}, {"vdelay", "q", 0.7}, {"vdelay", "ax", 100}, {"vdelay", "ay", 50}, {"vdelay", "ad", 35}, {"vdelay", "as", 0}, {"vdelay", "am", 0}, {"vdelay", "grav", 30}, {"vdelay", "mag", 0}, {"vdelay", "cen", 40}, {"vdelay", "drag", 0}, {"vdelay", "flow", 50}, {"vdelay", "det", 30}, {"vdelay", "dri", 30}, {"vdelay", "mass", 1}, {"vdelay", "rm", 30}, {"vdelay", "chg", 50}, {"vdelay", "kick", 50}, {"vdelay", "seed", 1}, {"vdelay", "burst", 1}, {"vdelay", "life", 2}, {"vdelay", "skip", 0}, {"vdelay", "fade", 50}, {"vdelay", "fsh", 0}, {"vdelay", "ea", 90}, {"vdelay", "ew", 60},
     {"vocoder", "bands", 16}, {"vocoder", "pitch", 48}, {"vocoder", "detune", 8}, {"vocoder", "oct", 0}, {"vocoder", "noise", 12}, {"vocoder", "sib", 40}, {"vocoder", "formant", 0}, {"vocoder", "bw", 1.2}, {"vocoder", "att", 3}, {"vocoder", "rel", 40}, {"vocoder", "mix", 100}, {"vocoder", "out", 0},
-    {"voice", "corr", 0}, {"voice", "spd", 40}, {"voice", "pitch", 0}, {"voice", "fm", 0}, {"voice", "nv", 1}, {"voice", "spr", 0}, {"voice", "det", 0}, {"voice", "fsp", 0}, {"voice", "wd", 80}, {"voice", "dbl", 0}, {"voice", "tune", 0}, {"voice", "mix", 100},
+    {"voice", "corr", 0}, {"voice", "spd", 40}, {"voice", "pitch", 0}, {"voice", "fm", 0}, {"voice", "nv", 1}, {"voice", "spr", 0}, {"voice", "det", 0}, {"voice", "fsp", 0}, {"voice", "wd", 80}, {"voice", "dbl", 0}, {"voice", "tune", 0}, {"voice", "note", 48}, {"voice", "mix", 100},
     // creative devices, group Time (written by hand)
     {"abac", "b0", 0}, {"abac", "b1", 0}, {"abac", "b2", 0}, {"abac", "b3", 0}, {"abac", "b4", 0}, {"abac", "b5", 0}, {"abac", "b6", 0}, {"abac", "b7", 0}, {"abac", "slide", 100}, {"abac", "rep", 0}, {"abac", "width", 50}, {"abac", "mix", 100},
     {"colib", "birds", 2}, {"colib", "oct", 50}, {"colib", "rev", 0}, {"colib", "seed", 1}, {"colib", "lo", 90}, {"colib", "width", 70}, {"colib", "mix", 45}, {"colib", "p1", 0}, {"colib", "p2", 0}, {"colib", "p3", 0}, {"colib", "p4", 0},
