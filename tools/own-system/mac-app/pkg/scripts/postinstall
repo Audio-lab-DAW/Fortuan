@@ -1,0 +1,7 @@
+#!/bin/sh
+# Opens the app for the person at the screen, so that step 2 follows by itself. Not for `installer -pkg` on a command line.
+[ -z "$COMMAND_LINE_INSTALL" ] || exit 0
+WHO=$(stat -f %Su /dev/console)
+[ -n "$WHO" ] && [ "$WHO" != root ] || exit 0
+sudo -H -u "$WHO" open "/Applications/Fortuan OS.app" || true
+exit 0

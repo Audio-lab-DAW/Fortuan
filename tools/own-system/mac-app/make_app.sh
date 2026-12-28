@@ -37,6 +37,7 @@ if [ -n "${TRIAL:-}" ]; then ditto "$APP" "$OUT/Fortuan OS trial.app"; exit 0; f
 pkgbuild --analyze --root "$W/root" "$W/parts.plist" >/dev/null
 /usr/libexec/PlistBuddy -c 'Set :0:BundleIsRelocatable false' "$W/parts.plist"
 pkgbuild --quiet --root "$W/root" --install-location / --ownership recommended --identifier com.fortuan.os.setup \
-  --version "$VERSION" --component-plist "$W/parts.plist" "$W/app.pkg"
-productbuild --quiet --package "$W/app.pkg" "$OUT/Fortuan-OS-MacBook.pkg"
+  --version "$VERSION" --component-plist "$W/parts.plist" --scripts pkg/scripts "$W/app.pkg"
+sed "s/@VERSION@/$VERSION/" pkg/distribution.xml > "$W/distribution.xml"
+productbuild --quiet --distribution "$W/distribution.xml" --resources pkg/resources --package-path "$W" "$OUT/Fortuan-OS-MacBook.pkg"
 ls -l "$OUT/Fortuan-OS-MacBook.pkg"

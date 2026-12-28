@@ -1,7 +1,8 @@
 # Fortuan OS, the Mac app
 
 Runs in macOS and finds a place for Fortuan OS: beside macOS, on an outside USB disk, or on a USB stick. `make_app.sh`
-makes `Fortuan-OS-MacBook.pkg` from it.
+makes `Fortuan-OS-MacBook.pkg` from it. Apple's installer (`pkg/`) only puts the app on the Mac: it asks for no disk, says that this
+is step 1 of 2, and opens the app, where the person chooses the place.
 
 | Part | What it does |
 | --- | --- |

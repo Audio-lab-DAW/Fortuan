@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Apple's installer puts only the small app on the Mac, always beside the other apps: no page asks for a disk, because that
+     would look like the choice of the part for Fortuan OS. That choice is made in the app, which opens by itself afterwards. -->
+<installer-gui-script minSpecVersion="2">
+  <title>Fortuan OS</title>
+  <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+  <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+  <welcome file="welcome.html" mime-type="text/html"/>
+  <conclusion file="conclusion.html" mime-type="text/html"/>
+  <volume-check><allowed-os-versions><os-version min="12.0"/></allowed-os-versions></volume-check>
+  <choices-outline><line choice="app"/></choices-outline>
+  <choice id="app" visible="false"><pkg-ref id="com.fortuan.os.setup"/></choice>
+  <pkg-ref id="com.fortuan.os.setup" version="@VERSION@" onConclusion="none">app.pkg</pkg-ref>
+</installer-gui-script>
