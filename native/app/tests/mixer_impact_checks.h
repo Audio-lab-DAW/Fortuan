@@ -101,11 +101,11 @@ inline void mixerImpactChecks(MixRig& R) {
   A->play(0);
   R.settle(1.5);
   check(asked == 0 && st(a)->impactRect().isEmpty(), "off: the engine is not asked, no channel gives room for it");
-  // ---- the arrow beside CPU
+  // ---- right-click on CPU
   ui::CpuMeter* cpu = A->cpuMeter();
-  auto arrow = [&] { const SkPoint p = at(cpu, cpu->arrowRect()); R.click(p.x(), p.y(), 1, 0); R.settle(0.2); return app.ui().topLayer(); };
-  ui::View* menu = arrow();
-  check(menu && find(menu, "CPU: 41%") && find(menu, "Heaviest tracks") && find(menu, S->tracks[(size_t)a].name), "the arrow beside CPU opens a menu with the load and the heaviest tracks");
+  auto cpuMenu = [&] { const SkPoint p = at(cpu, SkRect::MakeXYWH(4, 4, 20, 20)); R.click(p.x(), p.y(), 1, 1); R.settle(0.2); return app.ui().topLayer(); };
+  ui::View* menu = cpuMenu();
+  check(menu && find(menu, "CPU: 41%") && find(menu, "Heaviest tracks") && find(menu, S->tracks[(size_t)a].name), "right-click on CPU opens a menu with the load and the heaviest tracks");
   bool every = menu != nullptr;
   for (const char* n : {"Performance impact in Mixer", "Buffer", "Processing threads", "Low latency mode", "Freeze heavy tracks", "Frame limit", "Mixer levels", "Lightest look", "CPU and frame box", "CPU per track", "Performance settings"})
     if (!find(menu, n)) { every = false; std::printf("     missing: %s\n", n); }
@@ -115,13 +115,6 @@ inline void mixerImpactChecks(MixRig& R) {
   R.settle(0.3);
   check(M->opts.impact && app.frame().prefs.flag("mixer.impact"), "its switch turns the performance impact on, and Settings knows");
   closeAll();
-  {
-    const SkPoint p = at(cpu, SkRect::MakeXYWH(4, 4, 20, 20));
-    R.click(p.x(), p.y(), 1, 1);
-    R.settle(0.2);
-    check(app.ui().topLayer() && find(app.ui().topLayer(), "Heaviest tracks"), "a right-click on the number opens the same menu");
-    closeAll();
-  }
 
   // ---- what a channel shows
   R.settle(4);

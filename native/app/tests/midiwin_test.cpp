@@ -879,6 +879,7 @@ void windowChecks(const std::string& out) {
   {
     clk += 120;
     for (int i = 0; i < 6; ++i) rig.settle();
+    for (int i = 0; i < 45; ++i) rig.frame(0.1);  // the last note is on the Capture button's reel
     const uint64_t d0 = rig.win().stats().framesDrawn;
     for (int i = 0; i < 20; ++i) rig.frame(0.1);
     check(rig.win().stats().framesDrawn == d0, "with nothing played the open window draws nothing (" + std::to_string(rig.win().stats().framesDrawn - d0) + " frames in 2 s)");

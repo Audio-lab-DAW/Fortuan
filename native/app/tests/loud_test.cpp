@@ -788,9 +788,9 @@ int main(int argc, char** argv) {
   L.setTarget("spot");
   // moved by its title
   SkRect w0 = L.window->winRect();
-  r.drag({w0.left() + 60, w0.top() + 18}, {w0.left() - 240, w0.top() - 182});
+  r.drag({w0.left() + 60, w0.top() + 18}, {w0.left() + 360, w0.top() - 182});
   SkRect w1 = L.window->winRect();
-  check(std::fabs(w1.left() - w0.left() + 300) < 2 && std::fabs(w1.top() - w0.top() + 200) < 2, "the window moves by its title");
+  check(std::fabs(w1.left() - w0.left() - 300) < 2 && std::fabs(w1.top() - w0.top() + 200) < 2, "the window moves by its title");
   // pinned: small, see-through, stays open
   r.press(mid(find(L.window, "Pin: stays open while you work, as see-through glass")));
   check(L.window && L.window->pinned() && std::fabs(L.window->winRect().left() - w1.left()) < 1, "Pin keeps its place");

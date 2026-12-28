@@ -505,6 +505,7 @@ void AppCore::wireSettings() {
     fArr->shrinkBar(p.flag("look.barShrink"));
     fArr->shelfTab(p.flag("look.barMoreTab"));
     fArr->barIslands(p.flag("look.barIslands"));
+    fArr->barWords(p.flag("look.barWords"));
     fArr->mixerLook(p.text("look.mixerButton"));
     {  // Look > Tracks: the colour, its shades, the width and what else a track shows (track_look.h)
       const std::string sh = p.text("look.trackShade");

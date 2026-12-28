@@ -781,6 +781,7 @@ const std::map<std::string, Entry>& table() {
       {"view.controls", {"", [](const P& p) { for (int i = 0; i < 3; ++i) p.box(-17 + i * 12, -5, 10, 10, i == 1 ? p.acc : p.face, 2); p.pointer(3, 0, p.hi); }}},
       {"view.moveButtons", {"", [](const P& p) { p.box(-17, 2, 9, 10, p.face, 2); p.box(-4, -9, 9, 10, p.acc, 2); p.box(9, 2, 9, 10, p.face, 2); }}},
       {"view.controlsReset", {"", [](const P& p) { for (int i = 0; i < 2; ++i) p.box(-17 + i * 11, -5, 9, 10, p.face, 2); p.turn(11, 0, 6, p.acc); }}},
+      {"look.barWords", {"", [](const P& p) { p.box(-7, -10, 14, 11, p.hi, 2); p.text("abc", 0, 10, 8, p.hi, true); }}},
       {"look.barIslands", {"", [](const P& p) { p.box(-18, -4, 10, 8, p.hi, 3); p.box(-6, -4, 12, 8, p.hi, 3); p.box(8, -4, 10, 8, p.hi, 3); }}},
       {"look.barMoreTab", {"", [](const P& p) { p.box(-17, -8, 34, 8, p.face, 2); p.box(-8, 2, 16, 7, p.acc, 2); }}},
       {"look.trackColour=deep", {"Deeper", [](const P& p) { p.box(-16, -9, 32, 18, p.dim(p.trk, 0.72f), 2); p.box(-16, -9, 7, 18, p.dim(p.trk, 0.5f), 2); }}},

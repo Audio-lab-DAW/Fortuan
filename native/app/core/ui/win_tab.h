@@ -152,11 +152,12 @@ class PillButton : public Button {
   void hoverChanged() override;
   bool tick(double now) override;
   std::string describe() const override { return fName; }
+  void onlyArrow(float w, float h);  // a small tab with the arrow alone: down = a click folds away, up = it opens
 
  private:
   float wide(const TextKit* text) const;
   std::string fName;
-  bool fArrow, fOpen = true, fSized = false;
+  bool fArrow, fOpen = true, fSized = false, fTab = false;
   float fTurn = 0;  // 0 = as its state says, 1 = turned to what a click does
   double fLast = 0;
 };

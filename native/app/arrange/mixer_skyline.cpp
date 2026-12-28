@@ -358,7 +358,12 @@ void MixerButton::skyline(SkCanvas* c, const Ctx& x) {
       cap.setAntiAlias(true);
       c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(a - 0.4f, y - 1.1f, z + 0.4f, y + 1.1f), 0.7f, 0.7f), cap);
     }
-    if (word > 0.01f) {
+    if (!words) {  // no name anywhere on the bar: a small sign says what it is
+      const SkRect at = SkRect::MakeXYWH(b.left() + 4, b.top() + 3.5f, 10, 10);
+      SlidersPose p;
+      drawSliders(c, at, p, mix(on || hovered() ? (SkColor)SK_ColorWHITE : th.ink, ground, 0.85f));
+    }
+    if (words && word > 0.01f) {
       const std::string& name = fLabel->text();
       const SkFont f8 = x.text.inter(600, 7.5f);
       SkPaint line = fillP(withAlpha(ground, word));

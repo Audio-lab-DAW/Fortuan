@@ -7,6 +7,7 @@
 #pragma once
 #include "include/core/SkCanvas.h"
 #include "include/core/SkColor.h"
+#include "include/core/SkPath.h"
 #include "include/core/SkRect.h"
 
 namespace fn::ui {
@@ -22,6 +23,11 @@ struct LogoLook {
   float drawn = 1;            // how much of the wave is drawn, from its left end (0 to 1)
   float run = 0;              // the wave runs like sound instead of standing (0 to 1), and how far it has run
   float phase = 0;
+  // the logo on its way to the version Ilja kept for later (0 = the logo, 1 = that one): the pill opens to an outline and
+  // the wave turns gold, as tall at its end as at its start; `phase` moves that wave along. Its curve is wave() in
+  // fortuan_logo.cpp, the one place for every part of the app that morphs
+  float other = 0;
+  SkColor otherWave = 0xfff5c84c;  // colour: the logo's gold, the same in every theme
   float barOut = 0;           // the end line moved out to the right, in the logo's own units (the pill is 642 wide)
   float room = 0;             // room kept on the right for barOut, so that the logo's size does not change while it moves
   float scale = 1;            // times the size that fits
@@ -35,5 +41,9 @@ LogoLook logoLook(SkColor surface, bool dots = false);
 
 // draws the logo as large as fits into `box`, around the box's centre
 void drawFortuanLogo(SkCanvas* c, const SkRect& box, const LogoLook& look);
+
+// the wave alone, in the logo's own units (the pill: 131 to 773 across, 317 to 707 down). `run`, `phase` and `other` as above;
+// the Settings button turns its wave into the kept one without opening the pill
+SkPath logoWave(float run, float phase, float other);
 
 }  // namespace fn::ui
