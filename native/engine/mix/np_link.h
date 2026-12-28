@@ -6,7 +6,7 @@
 //   Others   Play waits until the session is at the same place of the bar as the song's start; a jump while playing lands as far into
 //            the bar as the session is; while it plays, the song is held to the session's beat. The sound card's crystal and the
 //            network's clock differ by a few thousandths of a percent: the song gives way one sample at a time (`slip`). Further off
-//            than FAR it jumps once.
+//            than OFFMOST it jumps once.
 //   Tempo    the song's tempo goes to the session when it changes here. A change that came from the session (`followed`) does not go
 //            back. What the others change reaches the song through the app (app/rest/link_sync.cpp), as an edit like any other.
 // Times are microseconds of the session's clock, and mean the moment a sample leaves the speakers.
@@ -81,7 +81,7 @@ inline void slip(const float* in, int m, float* out, int n) {
 }
 
 struct Sync {
-    static constexpr double FAR = 0.040, FROM = 0.0005, TO = 0.00005, FASTEST = 0.006, HEAD = 0.025;   // seconds; FASTEST: of the speed (10 cents)
+    static constexpr double OFFMOST = 0.040, FROM = 0.0005, TO = 0.00005, FASTEST = 0.006, HEAD = 0.025;   // seconds; FASTEST: of the speed (10 cents)
     // what the app sets (any thread)
     std::atomic<Session*> session{nullptr}; std::atomic<bool> on{false}, joinStart{false}, fresh{false};
     std::atomic<double> bar{4}, offsetMs{0}, behindMs{0} /* sound comes over the network: the song waits this long for it (np_link_audio.h) */, follow[32] = {}; std::atomic<uint32_t> followN{0};
@@ -152,7 +152,7 @@ struct Sync {
         if (!sameTempo(tempoSeen, bpm)) { steady = 0; held = false; return 0; }              // the app is still handing the new tempo to the song
         steady += frames / sr; held.store(std::fabs(e) < 0.003, std::memory_order_relaxed);
         if (std::fabs(e) < 0.002) leap = false;
-        if (std::fabs(e) > (leap && mayJump ? 0.002 : FAR)) { if (steady > 0.1 && mayJump) { again = true; leap = false; steady = 0; jumps++; } return 0; }
+        if (std::fabs(e) > (leap && mayJump ? 0.002 : OFFMOST)) { if (steady > 0.1 && mayJump) { again = true; leap = false; steady = 0; jumps++; } return 0; }
         if (!maySlip) return 0;
         steering = std::fabs(e) > (steering ? TO : FROM); if (!steering) { rest = 0; return 0; }
         rest -= std::max(-FASTEST, std::min(FASTEST, 2 * e)) * frames;

@@ -4,6 +4,13 @@
 #include "thalamus.h"
 #include "../mix/np_buses.h"
 #include "../mix/np_link_audio.h"
+#ifdef _WIN32
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <windows.h>
+#include <iphlpapi.h>
+#undef interface                   // Windows makes it a word for struct, Ableton's headers have variables of that name
+#endif
 #include <ableton/LinkAudio.hpp>   // last: the terminal's headers it brings define B0 and the like
 #include <array>
 #include <memory>
@@ -36,13 +43,13 @@ struct Real : al::link::Session {
 
     // ---- sound (mix/np_link_audio.h). Channel 0 is the mix, 1 to 4 copies of tracks. A sink exists while it is shared: the others see
     // it by its name, and it sends only while somebody listens. out[k].m: the device's thread never waits for it, it leaves a block out
-    static constexpr int OUT = 1 + al::np::Buses::N;
-    struct Out { std::mutex m; std::unique_ptr<ableton::LinkAudioSink> sink; } out[OUT]; std::atomic<int> outs{0};
+    static constexpr int OUTS = 1 + al::np::Buses::N;
+    struct Out { std::mutex m; std::unique_ptr<ableton::LinkAudioSink> sink; } out[OUTS]; std::atomic<int> outs{0};
     struct In { thal::LinkChan want; std::unique_ptr<ableton::LinkAudioSource> src; ableton::ChannelId id{}; bool there = false; } in[al::link::NetIn::FEEDS];
     std::atomic<bool> changed{true}; thal::LinkSound sound;
     bool sends() override { return outs.load(std::memory_order_relaxed) > 0; }
     void send(int k, const float* L, const float* R, int frames, double beat, double bar, double rate) override {
-        if (k < 0 || k >= OUT) return;
+        if (k < 0 || k >= OUTS) return;
         std::unique_lock<std::mutex> l(out[k].m, std::try_to_lock); if (!l.owns_lock() || !out[k].sink) return;
         ableton::LinkAudioSink::BufferHandle b(*out[k].sink); if (!b || b.maxNumSamples < (size_t)frames * 2) return;   // nobody listens
         for (int i = 0; i < frames; i++) {
@@ -54,7 +61,7 @@ struct Real : al::link::Session {
     void share(const thal::LinkSound& w) {
         const bool any = w.on && net.isEnabled(); int n = 0; std::vector<al::np::Buses::Want> taps;
         if (any != net.isLinkAudioEnabled()) net.enableLinkAudio(any);
-        for (int k = 0; k < OUT; k++) {
+        for (int k = 0; k < OUTS; k++) {
             const bool is = any && (k ? (size_t)k <= w.tracks.size() : w.mix); const std::string name = k == 0 ? "Main" : is ? w.tracks[(size_t)k - 1].name : "";
             if (k && is) taps.push_back({w.tracks[(size_t)k - 1].id, k - 1});
             std::unique_ptr<ableton::LinkAudioSink> made;

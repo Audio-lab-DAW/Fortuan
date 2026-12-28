@@ -33,7 +33,7 @@ struct Ear {
     }
     void clear() { std::lock_guard<std::mutex> g(m); hits.clear(); sharp.clear(); top = 0; skipped = 0; }
     // the hits near `at` of a beat: their mean and spread in ms from there
-    int near(double at, double& mean, double& spread) {
+    int nearTo(double at, double& mean, double& spread) {
         std::lock_guard<std::mutex> g(m); std::vector<double> v; for (double h : at == 0 ? hits : sharp) { double d = std::fmod(h - at + 1000, 1); if (d > 0.5) d -= 1; if (std::fabs(d) < 0.2) v.push_back(d * 60000 / BPM); }
         mean = 0; for (double x : v) mean += x / std::max<size_t>(1, v.size());
         spread = 0; for (double x : v) spread = std::max(spread, std::fabs(x - mean));
@@ -66,8 +66,8 @@ int main(int argc, char** argv) {
     };
     hearMix = hear("Main", mix); hearOne = hear("Kick", one); check(hearMix && hearOne, "by their names");
     thal::play(0); nap(2500); mix.clear(); one.clear(); nap(6000);
-    double m0, sp, m1, sp1; int n = mix.near(0, m0, sp); check(n >= 11 && std::fabs(m0) < 5 && sp < 0.3, "the mix arrives on the beat, ms", m0); check(sp < 0.3, "evenly", sp); check(mix.skipped == 0, "nothing is lost", (double)mix.skipped);
-    n = one.near(0, m1, sp1); check(n >= 2 && n <= 4 && std::fabs(m1) < 5, "the track alone: only the first beat of each bar", n); check(one.top > 0.1 && mix.top > 0.1, "at its level", one.top);
+    double m0, sp, m1, sp1; int n = mix.nearTo(0, m0, sp); check(n >= 11 && std::fabs(m0) < 5 && sp < 0.3, "the mix arrives on the beat, ms", m0); check(sp < 0.3, "evenly", sp); check(mix.skipped == 0, "nothing is lost", (double)mix.skipped);
+    n = one.nearTo(0, m1, sp1); check(n >= 2 && n <= 4 && std::fabs(m1) < 5, "the track alone: only the first beat of each bar", n); check(one.top > 0.1 && mix.top > 0.1, "at its level", one.top);
 
     // ---- Fortuan listens: the other plays a short tone on every half beat, at 44.1 kHz, in blocks of its own
     std::atomic<bool> run{true}; std::thread play([&] {
@@ -88,8 +88,8 @@ int main(int argc, char** argv) {
     check(in.find("\"ok\":true") != std::string::npos, "the input opens and a track listens");
     nap(3500); const double wait = thal::linkNow().behindMs; check(wait > 5 && wait < 150, "the song waits for it, ms", wait);
     mix.clear(); nap(8000); check(thal::linkNow().behindMs < 200, "and no longer than it has to", thal::linkNow().behindMs);
-    n = mix.near(0, m1, sp1); check(n >= 14 && std::fabs(m1 - m0) < 1, "the song is still on the beat, ms", m1); printf("     %d sounds, %.2f ms spread, held %d, %.2f ms off, %d slips, %d jumps\n", n, sp1, thal::linkNow().held, thal::linkNow().offMs, (int)thal::linkNow().slips, (int)thal::linkNow().jumps);
-    n = mix.near(0.5, m1, sp1); check(n >= 14, "every tone of the other is in the mix", n); check(std::fabs(m1) < 1.5, "in time with the song, ms off", m1); check(sp1 < 1, "evenly", sp1);
+    n = mix.nearTo(0, m1, sp1); check(n >= 14 && std::fabs(m1 - m0) < 1, "the song is still on the beat, ms", m1); printf("     %d sounds, %.2f ms spread, held %d, %.2f ms off, %d slips, %d jumps\n", n, sp1, thal::linkNow().held, thal::linkNow().offMs, (int)thal::linkNow().slips, (int)thal::linkNow().jumps);
+    n = mix.nearTo(0.5, m1, sp1); check(n >= 14, "every tone of the other is in the mix", n); check(std::fabs(m1) < 1.5, "in time with the song, ms off", m1); check(sp1 < 1, "evenly", sp1);
     // ---- and records
     thal::stop(); nap(300); const std::string r0 = cmd("{\"cmd\":\"record\",\"uid\":\"link\",\"dir\":\"" + dir + "\",\"tracks\":\"[{\\\"id\\\":\\\"net\\\",\\\"ch\\\":[0,1]}]\"}"); check(r0.find("\"ok\":true") != std::string::npos, "it records");
     thal::play(0); nap(6000); thal::stop(); nap(100); const std::string r = cmd("{\"cmd\":\"record\",\"off\":true}");
@@ -101,7 +101,7 @@ int main(int argc, char** argv) {
       }
       check(got >= 5, "the take has the tones", got); check(worst < 1.5, "where they belong in the song, ms off at most", worst); }
     // ---- the other goes away, and everything off again
-    run = false; play.join(); check(until(4000, [&] { return thal::linkChannels().empty(); }), "the other stops: its channel is gone"); nap(200); mix.clear(); nap(2500); n = mix.near(0.5, m1, sp1); check(n == 0, "and silence from it", n);
+    run = false; play.join(); check(until(4000, [&] { return thal::linkChannels().empty(); }), "the other stops: its channel is gone"); nap(200); mix.clear(); nap(2500); n = mix.nearTo(0.5, m1, sp1); check(n == 0, "and silence from it", n);
     cmd("{\"cmd\":\"monitor\",\"tracks\":\"[]\"}"); check(until(1000, [&] { return thal::linkNow().behindMs == 0; }), "nobody listens: the song waits for nothing");
     thal::linkSound({}); check(until(4000, [&] { return other.channels().empty(); }), "off: nothing is offered");
     hearMix.reset(); hearOne.reset(); hearTheirs.reset(); thal::stop(); nap(50); thal::shutdown(); printf("%s\n", bad ? "FAILED" : "all ok"); return bad ? 1 : 0;
