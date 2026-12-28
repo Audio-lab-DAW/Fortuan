@@ -10,7 +10,9 @@ Code: `native/app/lessons/`, `native/app/arrange/tutorial.cpp` (pointing). Test:
   value now. Esc or the chip at the top ends it. The words are the tips themselves (`tip`, `View::helpAt`), so a new button needs only its tip.
 - **Tutorials** (`help.lessons`): one window with all 14 tutorials by goal, and the short films (tips.md) under them. `help.tour` starts
   Look around.
-- **A tutorial**: a box beside the thing, with an arrow, that never covers it. All steps are listed and can be clicked. The step has a
+- **A tutorial**: a box beside the thing that never covers it. Box and arrow are one shape with one blue line around it (green when the step
+  is done). To the next thing it slides in about half a second: the arrow goes first, the box follows, the ring fades over (`Guide::aim`,
+  `glide`, `show`; at once with Fewer animations). All steps are listed and can be clicked. The step has a
   title, one line, and a live line with the value it checks. A ring marks the thing, green shows the result, a chip says what the hand
   does if it is not a plain click (Double-click, Right-click, a key).
 - **Show me** plays the step with a drawn hand and puts it back; **Do it for me** does it and keeps it. Both work in any open song, also
@@ -39,5 +41,6 @@ ring stands where that very press does the step; one line of text per step, shor
 
 - `mouse`, `mouseEmpty`, `mousePiano` do every step only by pressing where the ring stands.
 - `alone0` to `alone5` do Show me and Do it for me in six different songs.
+- `slide` checks that the box never jumps, that its arrow is there first and that it comes to rest.
 - `look` makes a picture of every step (`--tut melody`, `--theme light`, `--size 1100 700`) and checks that the box never covers the thing.
 - `--engine` runs the levels with the real sound engine.

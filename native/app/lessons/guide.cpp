@@ -1,7 +1,10 @@
 // Fortuan Native: the box, the ring, the green result and the hand of a tutorial (guide.h).
 #include "lessons/guide.h"
 
+#include <cmath>
+
 #include "core/safe_text.h"
+#include "core/ui/anim.h"
 #include "include/core/SkPathBuilder.h"
 #include "tips/stage.h"
 #include "yoga/Yoga.h"
@@ -11,7 +14,53 @@ namespace fn::lessons {
 using namespace fn::ui;
 
 namespace {
-constexpr float kBox = 324, kGap = 14;
+constexpr float kBox = 324, kGap = 32;  // the gap holds the arrow
+constexpr float kLine = 1.9f, kRing = 4, kShort = 6;  // the line around box and arrow, the ring's distance, where the arrow stops before it
+constexpr double kSlide = .4;           // seconds; a long way takes up to half as long again, and the arrow going first a quarter
+
+float ease(float p) { p = std::clamp(p, 0.f, 1.f); return p < .5f ? 4 * p * p * p : 1 - std::pow(2 - 2 * p, 3.f) / 2; }
+float mix(float a, float b, float t) { return a + (b - a) * t; }
+SkPoint mix(SkPoint a, SkPoint b, float t) { return {mix(a.x(), b.x(), t), mix(a.y(), b.y(), t)}; }
+
+// The arrow: it grows out of the side of the box and ends in a round point at `t`. It starts at the nearest place inside the
+// box, so while the box slides it wanders around the corners by itself. Empty when the point is inside the box.
+SkPath arrowOf(const SkRect& b, SkPoint t) {
+  if (b.contains(t.x(), t.y())) return SkPath();
+  const float ix = std::min(34.f, b.width() / 2), iy = std::min(34.f, b.height() / 2);
+  const SkPoint r{std::clamp(t.x(), b.left() + ix, b.right() - ix), std::clamp(t.y(), b.top() + iy, b.bottom() - iy)};
+  SkPoint d = t - r;
+  const float all = d.length();
+  if (all < 3) return SkPath();
+  float u = 1;  // how far along the way the box ends
+  if (d.x() > 0) u = std::min(u, (b.right() - r.x()) / d.x());
+  if (d.x() < 0) u = std::min(u, (b.left() - r.x()) / d.x());
+  if (d.y() > 0) u = std::min(u, (b.bottom() - r.y()) / d.y());
+  if (d.y() < 0) u = std::min(u, (b.top() - r.y()) / d.y());
+  const SkPoint e{r.x() + d.x() * u, r.y() + d.y() * u};
+  const float len = all * (1 - u);
+  if (len < 2) return SkPath();
+  d.scale(1 / all);
+  const SkPoint n{-d.y(), d.x()};
+  const float wide = std::min(30.f, .4f * (std::fabs(n.x()) * b.width() + std::fabs(n.y()) * b.height()));
+  auto at = [&](float along, float side) { return SkPoint{e.x() + d.x() * along + n.x() * side, e.y() + d.y() * along + n.y() * side}; };
+  const float back = -std::min(1.f, 2 * std::fabs(d.x() * d.y())) * wide - 1, point = std::min(4.5f, len / 2);
+  auto foot = [&](float side) {  // never beside the box
+    SkPoint q = at(back, side);
+    if (std::fabs(d.y()) <= .9f) q.fY = std::clamp(q.y(), b.top() + 7, b.bottom() - 7);
+    if (std::fabs(d.x()) <= .9f) q.fX = std::clamp(q.x(), b.left() + 7, b.right() - 7);
+    return q;
+  };
+  SkPathBuilder p;
+  p.moveTo(foot(-wide)).quadTo(at(len * .2f, -wide * .66f), at(len - point, -3.4f)).quadTo(at(len + 1, 0), at(len - point, 3.4f)).quadTo(at(len * .2f, wide * .66f), foot(wide)).close();
+  return p.detach();
+}
+
+// the box has its place, its clicks and its corner, and nothing to paint: Guide::paint draws box and arrow as one shape
+class Body : public Box {
+ public:
+  Body() : Box(Box::Panel2, kWindowCorner, false) {}
+  void paint(SkCanvas*, const Ctx&) override {}
+};
 
 SkPaint fillOf(SkColor c) { SkPaint p; p.setAntiAlias(true); p.setColor(c); return p; }
 SkPaint lineOf(SkColor c, float w) { SkPaint p = fillOf(c); p.setStyle(SkPaint::kStroke_Style); p.setStrokeWidth(w); p.setStrokeCap(SkPaint::kRound_Cap); p.setStrokeJoin(SkPaint::kRound_Join); return p; }
@@ -84,7 +133,7 @@ Guide::Guide(Runner& r) : R(r) {
   dimsUnder = false;
   outset = 0;
   winId = "tutorial";
-  fBox = add<Box>(Box::Panel2, kWindowCorner, true);
+  fBox = add<Body>();
   fBox->width(kBox).padding(11).gap(5);
   YGNodeStyleSetPositionType(fBox->node(), YGPositionTypeAbsolute);
   fBox->alpha = 0;  // until it has its place
@@ -143,7 +192,13 @@ void Guide::open(Runner& r) {
   auto g = std::make_unique<Guide>(r);
   Guide* p = g.get();
   r.guide = p;
-  if (was) W.closeLayer(was);
+  if (was) {  // it goes on from where the one before stands
+    p->fAt = p->fTo = was->fAt;
+    p->fSeen = was->fSeen;
+    p->fSide = was->fSide;
+    p->fWas = was->fWas;
+    W.closeLayer(was);
+  }
   W.openLayer(std::move(g), {0, 0}, false, false);
   p->refresh();
   p->wakeAt(W.now());
@@ -275,16 +330,17 @@ void Guide::stand() {
   auto put = [&](float x, float y, char s) { L.push_back({SkRect::MakeXYWH(std::round(x), std::round(y), w, h), s}); };
   if (!fPlace.r.isEmpty()) {
     const SkRect t = keep;
-    const float ax = std::clamp(fPlace.r.centerX() - w / 2, 8.f, std::max(8.f, W.width() - w - 8)), ay = std::clamp(fPlace.r.centerY() - h / 2, 8.f, std::max(8.f, W.height() - h - 8));
+    const SkPoint grip = this->grip();
+    const float ax = std::clamp(grip.x() - w / 2, 8.f, std::max(8.f, W.width() - w - 8)), ay = std::clamp(grip.y() - h / 2, 8.f, std::max(8.f, W.height() - h - 8));
     std::string order = "brla";
     if (t.top() > W.height() * .55f) order = "arlb";                                       // the bars and devices at the foot: above them
     else if (t.width() < 260 && t.left() < W.width() * .35f && t.top() > 90) order = "rbal";  // the headers: beside them
     if (fSide) order.insert(order.begin(), fSide);                                         // where it stands, as long as it can
-    for (char s : order) {
-      if (s == 'b') put(ax, t.bottom() + kGap, s);
-      if (s == 'a') put(ax, t.top() - kGap - h, s);
-      if (s == 'r') put(t.right() + kGap, ay, s);
-      if (s == 'l') put(t.left() - kGap - w, ay, s);
+    for (float gap : {kGap, kGap * .6f}) for (char s : order) {  // closer rather than away from it
+      if (s == 'b') put(ax, t.bottom() + gap, s);
+      if (s == 'a') put(ax, t.top() - gap - h, s);
+      if (s == 'r') put(t.right() + gap, ay, s);
+      if (s == 'l') put(t.left() - gap - w, ay, s);
     }
   } else if (!fStands.isEmpty()) {
     put(fStands.left(), std::min(fStands.top(), W.height() - h - 8), 0);
@@ -304,16 +360,108 @@ void Guide::stand() {
       if (a < least) { least = a; best = &L[k]; }
     }
   }
-  const bool shown = fBox->alpha > 0;
-  if (best->r == fStands && best->side == fSide && shown) return;
-  invalidate(fStands.makeOutset(20, 20));
-  fStands = best->r;
+  const bool shown = fBox->alpha > 0, moved = best->r != fStands || !shown, other = W != fWas;
   fSide = best->side;
-  YGNodeStyleSetPosition(fBox->node(), YGEdgeLeft, fStands.left());
-  YGNodeStyleSetPosition(fBox->node(), YGEdgeTop, fStands.top());
-  fBox->alpha = 1;
-  fBox->relayout();
-  invalidate(fStands.makeOutset(20, 20));
+  fWas = W;
+  if (moved) {
+    fStands = best->r;
+    YGNodeStyleSetPosition(fBox->node(), YGEdgeLeft, fStands.left());
+    YGNodeStyleSetPosition(fBox->node(), YGEdgeTop, fStands.top());
+    fBox->alpha = 1;
+    fBox->relayout();
+  }
+  aim(other && fSeen);
+}
+
+// ---- the slide
+SkPoint Guide::grip() const {
+  const SkRect& r = fPlace.r;
+  if (fPlace.hold.x() >= 0) return fPlace.hold;
+  return {fPlace.act != Place::Drag && r.width() > 140 ? r.left() + 60 : r.centerX(), r.centerY()};
+}
+// just before the ring, and before a green result or a menu that lies between
+SkPoint Guide::tipAt(const SkRect& b) const {
+  if (!fSide || fPlace.r.isEmpty()) return {b.centerX(), b.centerY()};
+  const SkPoint g = grip();
+  SkRect r = fPlace.r.makeOutset(kRing, kRing);
+  const bool upright = fSide == 'a' || fSide == 'b';
+  auto past = [&](const SkRect& o) {
+    if (o.isEmpty() || (upright ? g.x() < o.left() - 8 || g.x() > o.right() + 8 : g.y() < o.top() - 8 || g.y() > o.bottom() + 8)) return;
+    r.join(o);
+  };
+  for (auto& o : fPlace.ghost) past(o);
+  past(chipRect());
+  past(fPlace.around);
+  if (fSide == 'b') return {g.x(), std::min(r.bottom() + kShort, b.top() - 3)};
+  if (fSide == 'a') return {g.x(), std::max(r.top() - kShort, b.bottom() + 3)};
+  if (fSide == 'r') return {std::min(r.right() + kShort, b.left() - 3), g.y()};
+  return {std::max(r.left() - kShort, b.right() + 3), g.y()};
+}
+void Guide::aim(bool jump) {
+  Look to;
+  to.box = fStands;
+  to.ring = fPlace.r;
+  to.tip = tipAt(fStands);
+  if (fSeen && to == fTo) return;
+  auto way = [](SkPoint a, SkPoint b) { return SkPoint::Distance(a, b); };
+  const float d = std::max(way({to.box.centerX(), to.box.centerY()}, {fTo.box.centerX(), fTo.box.centerY()}), way(to.tip, fTo.tip));
+  if (!fSeen || jump || Tween::instant || (!fSlides && d < (fStep == R.i ? 30 : 2))) {  // the thing itself moved a little (the song scrolls): it stays at it
+    fStep = R.i;
+    fSeen = true;
+    fSlides = false;
+    fTo = to;
+    show(to);
+  } else if (d < 30) {
+    fTo = to;  // on its way already
+    show(fAt);  // fStands is new: it stays where it is seen
+  } else {
+    fStep = R.i;
+    fFrom = fAt;
+    if (fSlides) fFrom.ring = slid() < .5f ? fFrom.ring : fTo.ring;
+    fTo = to;
+    fSlides = true;
+    fGo = -1;
+    fSecs = kSlide * (.8 + .5 * std::min(1.f, d / 700)) * 1.25;
+    show(fFrom);
+    animate();
+  }
+}
+float Guide::slid() const { return !fSlides ? 1.f : fGo < 0 ? 0.f : (float)std::clamp((fNow - fGo) / fSecs, 0., 1.); }
+bool Guide::glide(double now) {
+  if (!fSlides) return false;
+  for (const View* v = window()->captured(); v; v = v->parent())
+    if (v == fBox) {  // the mouse is down on one of its buttons: it waits, so the click counts
+      if (fGo >= 0) fGo += now - fNow;
+      fNow = now;
+      return true;
+    }
+  if (fGo < 0) fGo = now;  // the first picture after a rest starts the clock
+  fNow = now;
+  const float p = slid();
+  if (p >= 1 || Tween::instant) { fSlides = false; show(fTo); return false; }
+  const float e = ease((p - .3f) / .7f), first = ease(p / .55f);
+  Look l = fTo;
+  const SkPoint q = mix({fFrom.box.left(), fFrom.box.top()}, {fTo.box.left(), fTo.box.top()}, e);
+  l.box.offsetTo(q.x(), q.y());
+  l.tip = mix(fFrom.tip, fTo.tip, first);
+  show(l);
+  return true;
+}
+void Guide::show(const Look& l) {
+  fAt = l;
+  const float k = std::max(1.f, pixelScale());
+  const SkPoint off{std::round((l.box.left() - fStands.left()) * k) / k, std::round((l.box.top() - fStands.top()) * k) / k};
+  invalidate(fDrew);
+  if (off != scrollOff) { scrollOff = off; relayout(); }  // the box moves as it is: nothing is measured again
+  fDrew = shape();
+  invalidate(fDrew);
+  if (!fFrom.ring.isEmpty()) invalidate(fFrom.ring.makeOutset(12, 12));
+  if (!fPlace.r.isEmpty()) invalidate(reach().makeOutset(16, 16));
+}
+SkRect Guide::shape() const {
+  SkRect r = SkRect::MakeXYWH(fAt.box.left(), fAt.box.top(), fStands.width(), fStands.height());
+  r.join(SkRect::MakeXYWH(fAt.tip.x() - 1, fAt.tip.y() - 1, 2, 2));
+  return r.makeOutset(14, 14);
 }
 
 void Guide::refresh() {
@@ -338,6 +486,7 @@ void Guide::refresh() {
 
 bool Guide::tick(double now) {
   if (!R.les) return false;
+  const bool more = glide(now);
   if (R.hand.on) {
     const SkRect was = fHandWas;
     R.handStep(now);
@@ -349,7 +498,7 @@ bool Guide::tick(double now) {
     return true;
   }
   if (!fHandWas.isEmpty()) { invalidate(fHandWas); fHandWas = SkRect::MakeEmpty(); }
-  if (now - fFresh >= .3) return false;
+  if (now - fFresh >= .3) return more;
   refresh();
   return true;
 }
@@ -394,7 +543,17 @@ void Guide::wake(double now) {
 // ---- the marks
 void Guide::paint(SkCanvas* c, const Ctx& x) {
   const Theme& t = x.th;
-  if (!fPlace.r.isEmpty()) {
+  const float at = slid(), old = std::clamp(1 - at / .4f, 0.f, 1.f), in = fSlides ? std::clamp((at - .6f) / .4f, 0.f, 1.f) : 1;
+  const float q = ctlCorner(7);
+  auto ringAt = [&](const SkRect& r, SkColor col) {
+    c->drawRRect(SkRRect::MakeRectXY(r.makeOutset(kRing, kRing), q, q), lineOf(withAlpha(col, .22f), 7));
+    c->drawRRect(SkRRect::MakeRectXY(r.makeOutset(kRing, kRing), q, q), lineOf(col, 2));
+  };
+  // the ring fades over: out at the thing before, in at the next one
+  auto faded = [&](const SkRect& around, float a) { const SkRect all = around.makeOutset(16, 16); c->saveLayerAlphaf(&all, a); };
+  if (fSlides && old > 0 && !fFrom.ring.isEmpty()) { faded(fFrom.ring, old); ringAt(fFrom.ring, t.accent); c->restore(); }
+  if (!fPlace.r.isEmpty() && in > 0) {
+    if (in < 1) faded(reach(), in);
     const SkColor col = R.ok ? t.ok : t.accent;
     for (auto& g : fPlace.ghost) {
       const float r = std::min(3.f, g.height() / 3);
@@ -412,32 +571,25 @@ void Guide::paint(SkCanvas* c, const Ctx& x) {
         c->drawArc(SkRect::MakeLTRB(r.centerX() - k, r.centerY() - k, r.centerX() + k, r.centerY() + k), 135 + 270 * a, 270 * (b - a), false, p);
       }
     }
-    const SkRect ring = fPlace.r.makeOutset(4, 4);
-    const float q = ctlCorner(7);
-    c->drawRRect(SkRRect::MakeRectXY(ring, q, q), lineOf(withAlpha(col, .22f), 7));
-    c->drawRRect(SkRRect::MakeRectXY(ring, q, q), lineOf(col, 2));
+    ringAt(fPlace.r, col);
     if (const SkRect k = chipRect(); !k.isEmpty()) {
       const SkColor back = fPlace.goal.empty() ? t.accent : t.ok;  // how to press it, or the number it should reach
       c->drawRRect(SkRRect::MakeRectXY(k, 5, 5), fillOf(back));
       const SkFont f = x.text.inter(600, 11.5f);
       utf8::draw(c, fChip, k.centerX() - utf8::width(f, fChip) / 2, k.centerY() + 4, f, fillOf(inkOn(back)));
     }
+    if (in < 1) c->restore();
   }
-  // the arrow from the box to it, half of it under the box
-  if (fSide && !fPlace.r.isEmpty() && fBox->alpha > 0) {
-    const SkRect b = fBox->winRect();
-    SkPoint m;
-    const float cx = std::clamp(fPlace.r.centerX(), b.left() + 20, b.right() - 20), cy = std::clamp(fPlace.r.centerY(), b.top() + 20, b.bottom() - 20);
-    if (fSide == 'b') m = {cx, b.top()};
-    else if (fSide == 'a') m = {cx, b.bottom()};
-    else if (fSide == 'r') m = {b.left(), cy};
-    else m = {b.right(), cy};
-    SkPathBuilder d;
-    d.moveTo(m.x(), m.y() - 8).lineTo(m.x() + 8, m.y()).lineTo(m.x(), m.y() + 8).lineTo(m.x() - 8, m.y()).close();
-    const SkPath dp = d.detach();
-    c->drawPath(dp, fillOf(t.flat ? t.panel : t.panel2));
-    c->drawPath(dp, lineOf(t.flat ? t.tipEdge : t.line, 1));
-  }
+  // box and arrow, one shape: a fat line around both, then both filled over it, so no line is left between them
+  if (fBox->alpha <= 0 || !fSeen) return;
+  const float k = fBox->cornerRadius();
+  const SkRect b = fBox->winRect();
+  const SkRRect box = SkRRect::MakeRectXY(b, k, k);
+  const SkPath arrow = arrowOf(b, fAt.tip);
+  auto both = [&](const SkPaint& p) { c->drawRRect(box, p); if (!arrow.isEmpty()) c->drawPath(arrow, p); };
+  both(lineOf(SkColorSetARGB(t.light ? 36 : 72, 0, 0, 0), 13));
+  both(lineOf(R.ok || (R.ended && R.finished) ? t.ok : t.accent, 2 * kLine));
+  both(fillOf(t.flat ? t.panel : t.panel2));
 }
 void Guide::paintOver(SkCanvas* c, const Ctx& x) {
   if (!R.hand.on) return;
