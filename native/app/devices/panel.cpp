@@ -510,6 +510,7 @@ const char* PictureView::turnsAt(SkPoint p) const {
 
 std::string PictureView::hintAt(SkPoint p) const {
   if (const char* t = slidesAt(p)) return t;
+  if (fInst && fInst->says) { const char* t = fInst->says(fS, SkSize::Make(bounds().width(), bounds().height()), p); return t ? t : ""; }
   if (const char* t = fDrag ? nullptr : turnsAt(p)) return t;
   if (!fInst || !fInst->pads) return {};
   int part = 0;

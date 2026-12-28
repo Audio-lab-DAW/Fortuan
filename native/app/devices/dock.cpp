@@ -8,6 +8,7 @@
 #include "devices/main_dials.h"
 #include "devices/note_lengths.h"
 #include "devices/dock.h"
+#include "devices/limiter_song.h"
 #include "devices/quick_add.h"
 #include "devices/sketch_picker.h"
 #include "devices/plug_pics.h"
@@ -2501,6 +2502,10 @@ void DevicesDock::changed(const DeviceState& st, const std::string& key) {
   if (cur() < 0) return;
   DeviceState s = st;  // (the panel's own state: it can be read again from the song below)
   fm::Value t = trackValue();
+  if (s.type == "mlim" && key == "sty" && s.s["aus"] != "0") {  // a hand on Style: Learn leaves it alone from now on
+    s.s["aus"] = "0";
+    if (DevicePanel* p = panelOf(s.id)) p->setState(s);
+  }
   if (s.type == "sdly" && !s.inst) { delayChanged(s, key); return; }
   // a moved number goes to the engine live; everything else (on, preset, choices) needs a new scene
   bool live = key != "on" && key != "preset" && (s.v.count(key) || liveText(s, key) || key.rfind("band", 0) == 0 || (key == "steps" && !s.steps.empty()));
@@ -2511,6 +2516,14 @@ void DevicesDock::changed(const DeviceState& st, const std::string& key) {
   int slot = -1;
   for (size_t i = 0; i < F.size(); ++i)
     if (F.at(i).get("id").str() == s.id) slot = (int)i;
+  if (live && s.type == "mlim" && slot >= 0 && lims::ownKey(key) && !lims::chosen(F.at((size_t)slot)).empty()) {
+    // the Limiter's dials are for one section: that is a step in the automation the engine plays, not a dial's value
+    std::vector<fm::Value> xs;
+    for (size_t i = 0; i < F.size(); ++i) xs.push_back((int)i == slot ? fxValue(F.at(i), s) : F.at(i));
+    put("fx", fm::makeArr(std::move(xs)), false);
+    fPending.scene = true;
+    return;
+  }
   int owned = 0;
   if (live && touch && s.pad < 0 && !pads::own(key)) {
     const DeviceDef* d = defOf(s);

@@ -195,4 +195,16 @@ void DevicesDock::earLooks() {
   eachFloat([this](int t, DevicePanel& p) { if (p.listenKeys() && t >= 0) p.listenKeys()->set(earOf(std::string(fTracks.at((size_t)t).get("id").str()), p.state().id)); });
 }
 
+// the Limiter's picture has something new of the song (limiter_song.h)
+void DevicesDock::limiterLooks() {
+  flush();
+  setTracks(fm::Value(fTracks));
+  limiterDraw();
+}
+void DevicesDock::limiterDraw() {
+  auto draw = [](DevicePanel& p) { if (p.state().type == "mlim" && p.picture()) p.picture()->invalidate(); };
+  for (DevicePanel* p : fChain->panels()) draw(*p);
+  eachFloat([&](int, DevicePanel& p) { draw(p); });
+}
+
 }  // namespace fn::dev

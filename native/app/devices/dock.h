@@ -173,6 +173,9 @@ class DevicesDock : public ui::View {
   // hear only what an effect changes (difference.cpp): the engine's side; at = the effect's place in the scene
   std::function<void(const std::string& track, int at, const std::string& fx, bool on, std::function<void(bool ok)> done)> difference;
   void listenDifference(const std::string& id);  // of the shown track: on, or off when it is this one
+  void limiterDraw();
+  DevicePanel* limiterPanel(const std::string& id) const { return panelOf(id); }
+  void limiterLooks();                                   // what the Limiter's picture knows of the song is new: draw it, and read the dials again
   void endEar();                                 // Match and Dry off
   void endDifference();                          // the song plays again
   bool differs(const std::string& track, const std::string& fx) const { return !fDiffFx.empty() && fDiffFx == fx && fDiffTrack == track; }

@@ -34,6 +34,7 @@ SEL = [
     {'chk': False, 'k': 'alg', 'l': 'Character', 'def': 'own', 't': 'Whose sound it has', 'o': [
         ['own', 'Neutral'], ['velvet', 'Velvet'], ['glass', 'Glass'], ['ember', 'Ember'], ['flint', 'Flint'],
         ['zita', 'Zita'], ['adclip', 'ADClip'], ['calf', 'Calf']]},
+    tick('aus', 'Auto', True, 'Learn picks Style for your song. Moving Style turns it off'),
     tick('tp', 'True peak', True, 'Peaks between samples stay under the ceiling too'),
     tick('sub', 'Sub cut', False, 'Takes rumble under 25 Hz away'),
     tick('live', 'Quick', False, '2 ms delay for playing live. Off sounds best'),
@@ -43,7 +44,7 @@ SEL = [
 ]
 
 BASE = {'an': 'post', 'auto': False, 'gs': 100, 'lin': False, 'gain': 0, 'ceil': -1, 'sty': 1, 'smo': 50, 'snp': 50, 'wrm': 50, 'bdy': 50, 'rls': 0,
-        'lnk': 50, 'lnb': 100, 'ease': 0, 'alg': 'own', 'tp': True, 'sub': False, 'live': False, 'lvl': True, 'tips': True, 'pks': True}
+        'lnk': 50, 'lnb': 100, 'ease': 0, 'alg': 'own', 'aus': True, 'tp': True, 'sub': False, 'live': False, 'lvl': True, 'tips': True, 'pks': True}
 
 
 def preset(i, name, **v):
