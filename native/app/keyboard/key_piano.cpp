@@ -9,6 +9,7 @@
 #include "arrange/draw_util.h"
 #include "arrange/frame_bars.h"
 #include "frame/json.h"
+#include "frame/keyboard_pic.h"
 #include "include/core/SkRRect.h"
 #include "keyboard/genie.h"
 #include "keyboard/mini_push.h"
@@ -56,28 +57,48 @@ std::vector<int> scaleNotes(const Cfg& c, int lo, int hi) {
 constexpr int kRow0[4] = {37, 26, 14, 1}, kRowN[4] = {10, 11, 12, 13};
 }  // namespace
 
+const char* const kLayoutNames[kLayouts] = {"Piano style", "4ths", "3rds", "Octaves", "One long row"};
+
 std::vector<int> keyMap(const Cfg& c, bool piano) {
   std::vector<int> m(kKeys + 1, kNone);
-  if (!(c.lock && c.inKey)) {  // the tracker layout: Z row and A row one octave, Q row and numbers the next
-    static const int z[] = {0, 2, 4, 5, 7, 9, 11, 12, 14, 16}, a[] = {kNone, 1, 3, kNone, 6, 8, 10, kNone, 13, 15, kNone};
-    static const int q[] = {12, 14, 16, 17, 19, 21, 23, 24, 26, 28, 29, 31}, n[] = {kNone, kNone, 13, 15, kNone, 18, 20, 22, kNone, 25, 27, kNone, 30};
+  const int lay = piano ? c.layPiano : c.layQwerty;
+  const bool all = !(c.lock && c.inKey);  // every half step
+  // the \\ key goes on after ] or, on other keyboards, after '; the one left of Z comes before it
+  if (all && lay == 0) {  // the tracker layout: Z row and A row one octave, Q row and numbers the next. Where a piano has no
+    // black key the key plays the white one at its right, so none is silent
+    static const int z[] = {0, 2, 4, 5, 7, 9, 11, 12, 14, 16}, a[] = {-1, 1, 3, 5, 6, 8, 10, 12, 13, 15, 17};
+    static const int q[] = {12, 14, 16, 17, 19, 21, 23, 24, 26, 28, 29, 31}, n[] = {10, 11, 13, 15, 17, 18, 20, 22, 24, 25, 27, 29, 30};
     for (int i = 0; i < 10; ++i) m[37 + i] = z[i];
     for (int i = 0; i < 11; ++i) m[26 + i] = a[i];
     for (int i = 0; i < 12; ++i) m[14 + i] = q[i];
     for (int i = 0; i < 13; ++i) m[1 + i] = n[i];
+    m[47] = c.iso ? 18 : 33;
+    m[48] = -2;
     return m;
   }
-  const std::vector<int> A = scaleNotes(c, -24, 120);
+  std::vector<int> A;
+  if (all) for (int p = -24; p <= 120; ++p) A.push_back(p);
+  else A = scaleNotes(c, -24, 120);
   int st = 0;
-  while (st < (int)A.size() && A[st] < (c.fixed ? 0 : c.root)) ++st;
-  const int n = (int)scales()[c.scale].notes.size(), lay = piano ? c.layPiano : c.layQwerty;
+  while (st < (int)A.size() && A[st] < (all || c.fixed ? 0 : c.root)) ++st;
+  const int n = all ? 12 : (int)scales()[c.scale].notes.size();
   auto put = [&](int pos, int d) { if (st + d >= 0 && st + d < (int)A.size()) m[pos] = A[st + d]; };
   if (lay == 0) {  // piano style: the two lower rows zig-zag up the scale, the two upper rows the same an octave higher
     for (int i = 0; i < 21; ++i) put(i % 2 == 0 ? 26 + i / 2 : 37 + i / 2, i - 1);
     for (int i = 0; i < 25; ++i) put(i < 2 ? 1 + i : i % 2 == 0 ? 14 + (i - 2) / 2 : 3 + (i - 3) / 2, n + i - 2);
+    put(47, c.iso ? 21 : n + 24);
+    put(48, -2);
   } else {
-    const int step = lay == 1 ? 3 : lay == 2 ? 2 : n;
-    for (int r = 0; r < 4; ++r) for (int i = 0; i < kRowN[r]; ++i) put(kRow0[r] + i, r * step + i);
+    // rows as on a Push: each starts a 4th, a 3rd or an octave above the one below, or goes on where that one ends
+    const int step = lay == 1 ? (all ? 5 : 3) : lay == 2 ? (all ? 4 : 2) : n;
+    int at = 0;
+    for (int r = 0; r < 4; ++r) {
+      for (int i = 0; i < kRowN[r]; ++i) put(kRow0[r] + i, at + i);
+      const bool more = r == (c.iso ? 1 : 2);
+      if (more) put(47, at + kRowN[r]);
+      at += lay == 4 ? kRowN[r] + more : step;
+    }
+    put(48, -1);
   }
   return m;
 }
@@ -103,14 +124,11 @@ std::vector<int> chordNotes(const Cfg& c, int p) {
 }
 
 static const char* const kNames[kKeys + 1] = {"", "`", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "[", "]",
-                                              "A", "S", "D", "F", "G", "H", "J", "K", "L", ";", "'", "Z", "X", "C", "V", "B", "N", "M", ",", ".", "/"};
+                                              "A", "S", "D", "F", "G", "H", "J", "K", "L", ";", "'", "Z", "X", "C", "V", "B", "N", "M", ",", ".", "/", "\\", "<"};
 const char* posName(int pos) { return pos > 0 && pos <= kKeys ? kNames[pos] : ""; }
 
 int posOfKey(Key k) {
-  if (k == Key::Comma) return 44;
-  if (k == Key::Minus) return 12;
-  if (k == Key::Plus) return 13;
-  for (int i = 1; i <= kKeys; ++i) if (kNames[i][0] >= '0' && kNames[i][0] <= 'Z' && kNames[i][0] != ';' && kNames[i][0] != '=' && letterKey(kNames[i][0]) == k) return i;
+  for (int i = 1; i <= kKeys; ++i) if (k != Key::Unknown && keyAtPos((uint8_t)i) == k) return i;
   return 0;
 }
 
@@ -126,7 +144,7 @@ int padOfPos(int pos) {
 namespace {
 constexpr const char* kNN[12] = {"C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"};
 constexpr const char* kPads[16] = {"Kick", "Rim", "Snare", "Clap", "Snare 2", "Tom low", "Hat closed", "Tom", "Hat pedal", "Tom", "Hat open", "Tom", "Tom high", "Crash", "Tom", "Ride"};
-constexpr float kMin[8] = {22, 300, 326, 18, 300, 256, 380, 260}, kMax[8] = {60, 1100, 620, 48, 760, 440, 1000, 800};
+constexpr float kMin[8] = {22, 360, 326, 18, 300, 256, 380, 260}, kMax[8] = {60, 1100, 620, 48, 760, 440, 1000, 800};
 constexpr int kMouse = 1000;
 constexpr float kBtnH = 20, kHeadTop = 5, kHeadH = kHeadTop + kBtnH + 5;  // the row with the buttons, above the keys
 constexpr float kNear = 16;        // this close to the keys the row comes out
@@ -237,6 +255,20 @@ class Body : public View {
  public:
   explicit Body(KeyPiano* k) : fK(k) {}
   struct Hit { SkRect r; int off; bool blk; };
+  using Cap = KeyboardPic::Cap;
+  static constexpr int kUp = 1001, kDown = 1002;  // the arrow keys: an octave up or down
+  // the user's keyboard in local points; compact = without the row of the F keys
+  std::vector<Cap> caps() const {
+    std::vector<Cap> v = KeyboardPic::capsOf(fK->keyboard()), o;
+    const float u = bounds().width() / KeyboardPic::kWide, g = 0.035f * u, top = fK->compact ? KeyboardPic::kTopRow : 0;
+    for (Cap& c : v) {
+      if (c.r.top() < top - .01f) continue;
+      c.r = SkRect::MakeLTRB(c.r.left() * u + g, (c.r.top() - top) * u + g, c.r.right() * u - g, (c.r.bottom() - top) * u - g);
+      if (c.tall) c.r.fBottom += u;
+      o.push_back(std::move(c));
+    }
+    return o;
+  }
 
   std::vector<Hit> hits() const {
     std::vector<Hit> h;
@@ -248,10 +280,8 @@ class Body : public View {
     }
     const std::vector<int> map = kp::keyMap(fK->cfg, fK->mode == 0);
     if (fK->mode == 1) {
-      static const float in[4] = {0, 1.5f, 1.8f, 2.3f};
-      static const int first[4] = {1, 14, 26, 37}, n[4] = {13, 12, 11, 10};
-      const float g = 4, w = (W - 12 * g) / 13.05f, k = (H - 3 * g) / 4;
-      for (int r = 0; r < 4; ++r) for (int i = 0; i < n[r]; ++i) h.push_back({SkRect::MakeXYWH(in[r] * w * 0.33f + i * (w + g), r * (k + g), w, k), first[r] + i, false});
+      for (const Cap& c : caps())
+        if (const int at = c.place ? c.place : c.key == Key::Up ? kUp : c.key == Key::Down ? kDown : 0) h.push_back({c.r, at, false});
       return h;  // off = the place here
     }
     const int R = fK->rows;
@@ -261,7 +291,10 @@ class Body : public View {
       int lo, hi;
       if (R == 1) {
         lo = 0; hi = 31;
-        if (fK->act() && fK->cfg.inKey) { for (int o : map) if (o != kp::kNone) { lo = std::min(lo, o); hi = std::max(hi, o); } hi = std::min(hi, lo + 47); }
+        if ((fK->act() && fK->cfg.inKey) || fK->cfg.layPiano) {
+          for (int i = 1; i <= kp::kKeys; ++i) if (!fK->keyName(i).empty() && map[i] != kp::kNone) { lo = std::min(lo, map[i]); hi = std::max(hi, map[i]); }
+          hi = std::min(hi, lo + 47);
+        }
       } else if (R == 2) { lo = row == 0 ? 12 : 0; hi = lo + (row == 0 ? 19 : 16); }
       else { lo = 12 * (R - 1 - row - e); hi = lo + 16; }
       while (black(lo + fK->octave * 12)) --lo;
@@ -284,6 +317,8 @@ class Body : public View {
   }
 
   bool pointer(const PointerEvent& e, SkPoint p) override {
+    if (e.kind == PointerEvent::Down && e.button == 0 && fK->mode == 1)
+      if (const int o = offAt(p); o == kUp || o == kDown) { fK->shiftOctave(o == kUp ? 1 : -1); return true; }
     if (e.kind == PointerEvent::Down && e.button == 0) {
       fNow = kp::kNone;
       play(p);
@@ -311,7 +346,7 @@ class Body : public View {
     const std::vector<Hit> hs = hits();
     if (fK->mode == 0) {
       std::vector<std::string> labels(200);
-      for (int i = 1; i <= kp::kKeys; ++i) if (map[i] != kp::kNone && map[i] > -60 && map[i] < 130) { std::string& s = labels[map[i] + 60]; s += (s.empty() ? "" : " ") + fK->keyName(i); }
+      for (int i = 1; i <= kp::kKeys; ++i) if (!fK->keyName(i).empty() && map[i] != kp::kNone && map[i] > -60 && map[i] < 130) { std::string& s = labels[map[i] + 60]; s += (s.empty() ? "" : " ") + fK->keyName(i); }
       for (int pass = 0; pass < 2; ++pass)
         for (const Hit& k : hs) {
           if (k.blk != (pass == 1)) continue;
@@ -335,18 +370,27 @@ class Body : public View {
           if (!k.blk && p % 12 == 0 && !fK->compact) { const std::string n = fK->noteLabel(p); textAt(c, x, n, k.r.centerX() - textW(x, n, 8.5f) / 2, k.r.bottom() - 4, 8.5f, L ? held : g(0xff6a6f7c)); }
         }
     } else if (fK->mode == 1) {
-      for (const Hit& k : hs) {
-        const int o = map[k.off], p = o == kp::kNone ? -1 : fK->pitchOf(o);
+      const float u = bounds().width() / KeyboardPic::kWide;
+      for (const Cap& k : caps()) {
+        const SkRect& r = k.r;
+        if (!k.place) {  // no note: quiet, so the keys that play stand out. The arrows change the octave
+          const bool oct = k.key == Key::Up || k.key == Key::Down;
+          const float f = std::clamp(u * (k.text.size() > 3 ? 0.24f : 0.28f), 6.5f, 14.f) * (r.height() < u * 0.8f ? 0.85f : 1);
+          KeyboardPic::drawCap(c, r, k.tall, u, mix(x.th.ink, x.th.panel, oct ? 0.14f : 0.05f), withAlpha(x.th.ink, 0.08f), 1);
+          textAt(c, x, k.text, r.centerX() + (k.tall ? 0.12f * u : 0) - textW(x, k.text, f) / 2, r.centerY() + f * 0.36f, f, withAlpha(oct ? x.th.ink : x.th.mut, letters));
+          continue;
+        }
+        const int o = map[k.place], p = o == kp::kNone ? -1 : fK->pitchOf(o);
         const bool L = p >= 0 && isLit(p), bl = p >= 0 && black(p), root = p >= 0 && fK->act() && ((p - fK->cfg.root) % 12 + 12) % 12 == 0;
-        SkColor col = L ? on : p < 0 ? g(0xff202229) : bl ? g(0xff30333d) : g(0xffdfe2e9);
+        SkColor col = L ? on : p < 0 ? g(0xff202229) : bl ? g(0xff474b57) : g(0xffdfe2e9);
         if (p >= 0 && !L && fK->act() && !kp::inScale(fK->cfg, p)) col = mix(col, 0xff000000, 0.45f);
-        c->drawRoundRect(k.r, q5, q5, fillP(col));
-        if (root) c->drawRoundRect(k.r.makeInset(1, 1), ctlCorner(4), ctlCorner(4), lineP(withAlpha(on, 0.85f), 2));
+        KeyboardPic::drawCap(c, r, false, u, col, root ? withAlpha(on, 0.9f) : withAlpha(x.th.ink, 0.1f), root ? 2 : 1);
         const SkColor ink = p < 0 ? g(0xff555a66) : L ? held : bl ? g(0xffe6e8ee) : g(0xff1d2027);
-        const float fs = std::clamp(k.r.width() * 0.34f, 8.f, 20.f), n = std::clamp(k.r.width() * 0.22f, 7.f, 12.f);
-        const std::string s = fK->keyName(k.off);
-        textAt(c, x, s, k.r.left() + k.r.width() * 0.14f, k.r.top() + fs + 2, fs, withAlpha(ink, letters), false, true);
-        if (p >= 0) { const std::string t = fK->noteLabel(p); textAt(c, x, t, k.r.right() - textW(x, t, n) - 4, k.r.bottom() - 4, n, withAlpha(ink, 0.7f)); }
+        const float fs = std::clamp(r.width() * 0.34f, 8.f, 20.f), n = std::clamp(r.width() * 0.25f, 7.f, 13.f);
+        const std::string s = fK->keyName(k.place);
+        if (fK->compact) { textAt(c, x, s, r.centerX() - textW(x, s, fs) / 2, r.centerY() + fs * 0.36f, fs, withAlpha(ink, letters), false, true); continue; }
+        textAt(c, x, s, r.left() + r.width() * 0.14f, r.top() + fs + 2, fs, withAlpha(ink, letters), false, true);
+        if (p >= 0) { const std::string t = fK->noteLabel(p); textAt(c, x, t, r.right() - textW(x, t, n) - r.width() * 0.1f, r.bottom() - r.height() * 0.12f, n, withAlpha(ink, 0.8f)); }
       }
     } else {
       for (const Hit& k : hs) {
@@ -375,7 +419,7 @@ class Body : public View {
     if (o == kp::kNone) return;
     if (fK->mode == 2) { fK->press(kMouse, 36 + o, 0.9f, false); return; }
     int off = o;
-    if (fK->mode == 1) off = kp::keyMap(fK->cfg, false)[o];
+    if (fK->mode == 1) off = o > kp::kKeys ? kp::kNone : kp::keyMap(fK->cfg, false)[o];
     if (off == kp::kNone) return;
     fK->press(kMouse, fK->pitchOf(fK->mode == 0 ? fK->snapIn(off) : off), 0.85f);
   }
@@ -400,7 +444,7 @@ KeyPiano::KeyPiano(ArrangeScreen* a) : fA(a) {
   fPower->tip = "Keyboard piano. On: your keys play notes. Off: they are shortcuts again";
   fGrip = h->add<Grip>();
   fScale = h->add<Button>("Scale", [this] { cfg.lock = !cfg.lock; changed(); });
-  fScale->tip = "Scale lock on / off: every key plays a note of the scale. The arrow and a right-click open its settings";
+  fScale->tip = "Chromatic: every key a half step. Or in a key: only notes of its scale. The arrow opens key, scale and rows";
   fScale->onRightClick = [this] { below(fScale, scaleMenu()); };
   fScaleMore = h->add<Button>("▾", [this] { below(fScale, scaleMenu()); });
   fScaleMore->tip = "Scale settings";
@@ -411,17 +455,17 @@ KeyPiano::KeyPiano(ArrangeScreen* a) : fA(a) {
   fChordMore->tip = "Chord settings";
   fInfo = h->add<Label>("", 1, Label::Mut);
   fInfo->grow();
-  fDown = h->add<Button>("↓", [this] { octave = std::max(0, octave - 1); changed(); });
+  fDown = h->add<Button>("↓", [this] { shiftOctave(-1); });
   fDown->tip = "One octave down (arrow down)";
   fOct = h->add<Label>(noteLabel(60), 1, Label::Lab, 600);
-  fUp = h->add<Button>("↑", [this] { octave = std::min(7, octave + 1); changed(); });
+  fUp = h->add<Button>("↑", [this] { shiftOctave(1); });
   fUp->tip = "One octave up (arrow up)";
   fMode[3] = h->add<IconText>("Push", &kPushIcon, [this] { mode = 3; fPadsPick = true; changed(); });
   fMode[3]->tip = "Your pads as they are lit, your notes, and clips in Session mode";
-  static const char* mn[3] = {"Piano", "QWERTY", "Pads"};
+  static const char* mn[3] = {"Piano", "Keyboard", "Pads"};
   static const Icon* mi[3] = {&kPianoIcon, &kQwertyIcon, &kPadsIcon};
-  static const char* mt[3] = {"Piano keys with the letters that play them", "Your computer keyboard: which key plays which note", "Sixteen drum pads: Z X C V, A S D F, Q W E R, 1 2 3 4"};
-  for (int i = 0; i < 3; ++i) {
+  static const char* mt[3] = {"Piano keys with the letters that play them", "Your own keyboard: which key plays which note. A right-click chooses another one", "Sixteen drum pads: Z X C V, A S D F, Q W E R, 1 2 3 4"};
+  for (int i : {1, 0, 2}) {
     fMode[i] = h->add<IconText>(mn[i], mi[i], [this, i] { mode = i; fPadsPick = false; changed(); });
     fMode[i]->tip = mt[i];
     if (i == 0) {
@@ -435,6 +479,7 @@ KeyPiano::KeyPiano(ArrangeScreen* a) : fA(a) {
       fRows->tip = "How many rows piano has";
     }
   }
+  fMode[1]->onRightClick = [this] { if (chooseKeyboard) chooseKeyboard({fMode[1]->winRect().left(), fMode[1]->winRect().bottom() + 4}); };
   fCompact = h->add<IconText>("Compact", &kCompactIcon, [this] { compact = !compact; changed(); });
   fHide = h->add<IconText>("Hide", &kHideIcon, [this] { hide(); });
   fHide->tip = "Hide the window. Your keys keep playing. The button beside the keyboard button brings it back";
@@ -542,8 +587,7 @@ bool KeyPiano::keyEvent(const KeyEvent& e) {
   if (!active()) return false;
   if (e.key == Key::Up || e.key == Key::Down) {
     if (window() && window()->topLayer()) return false;  // an open menu or window uses the arrows itself
-    octave = std::clamp(octave + (e.key == Key::Up ? 1 : -1), 0, 7);
-    changed();
+    shiftOctave(e.key == Key::Up ? 1 : -1);
     return true;
   }
   if (!owns(e)) return false;
@@ -553,7 +597,11 @@ bool KeyPiano::keyEvent(const KeyEvent& e) {
   };
   if (e.key >= Key::A && e.key <= Key::Z) {  // the letter this layout has there (AZERTY, QWERTZ)
     const std::string l(1, char('A' + int(e.key) - int(Key::A)));
-    if (fNames[pos] != l) { fNames[pos] = l; fBody->invalidate(); }
+    if (fNames[pos] != l) {  // another layout than the picture's: ask the computer again, what is typed goes before it
+      keyboardChanged(false);
+      fNames[pos] = l;
+      fBody->invalidate();
+    }
   }
   if (keys() == 2) {
     const int pad = kp::padOfPos(pos);
@@ -574,6 +622,7 @@ void KeyPiano::flow(const std::function<void()>& change) {
   sk_sp<SkPicture> pic = w && was ? w->picture(this) : nullptr;
   const SkRect r = winRect();
   change();
+  if (!was && visible()) keyboardChanged();  // another keyboard may be plugged in
   changed();
   if (onState) onState();
   if (!w || was == !hidden()) return;
@@ -646,6 +695,7 @@ void KeyPiano::capsLock(bool lit) {
   fCaps = fCapsPlay = fCapsWin = lit;
   if (!play) shown = false;  // brought back by hand while Caps Lock held the keys: it goes with them
   if (!active()) releaseAll();
+  if (visible()) keyboardChanged();
   refresh();  // not saved: the key itself holds this state
   if (onState) onState();
 }
@@ -673,6 +723,22 @@ void KeyPiano::padsChanged(bool start) {
   refresh();
 }
 
+void KeyPiano::shiftOctave(int by) { octave = std::clamp(octave + by, 0, 7); changed(); }
+
+void KeyPiano::keyboardChanged(bool names) {
+  KeyboardInfo k = askKeyboard ? askKeyboard() : KeyboardInfo{};
+  if (k.shape == KeyboardInfo::Unknown) k.shape = KeyboardInfo::Ansi;
+  if (k == fKb && !names) return;
+  if (!(k == fKb)) releaseAll();
+  fKb = std::move(k);
+  cfg.iso = fKb.shape != KeyboardInfo::Ansi;
+  for (int i = 1; i <= kp::kKeys; ++i) {
+    fNames[i] = frame::capText(fKb, i);
+    if (fNames[i].empty() && (i < 48 || fKb.shape == KeyboardInfo::Iso)) fNames[i] = kp::posName(i);
+  }
+  fBody->invalidate();
+}
+
 void KeyPiano::changed() {
   if (!fHeld.empty()) releaseAll();
   refresh();
@@ -681,7 +747,7 @@ void KeyPiano::changed() {
 
 SkSize KeyPiano::bodySize() const {
   const float u = curUnit();
-  if (mode == 1) return {u, u / 3.3f};
+  if (mode == 1) return {u, u * (KeyboardPic::kHigh - (compact ? KeyboardPic::kTopRow : 0)) / KeyboardPic::kWide};
   if (mode == 2) return {u, u};
   if (mode == 3) return {u, (u - 26) * 0.73f + (compact ? 0 : 32)};  // the pads keep the shape they have on a Push
   const float kh = u * (compact ? (rows > 1 ? 1.45f : 1.7f) : (rows > 1 ? 2.6f : 4.f));
@@ -717,7 +783,7 @@ void KeyPiano::refresh() {
   window()->watchPointer(this);
   fPower->setOn(active(), false);
   const char* sn = kp::scales()[cfg.scale].name;
-  fScale->setText(cfg.lock ? std::string(kNN[cfg.root]) + " " + sn + (cfg.inKey ? "" : " · chromatic") : "Scale");
+  fScale->setText(cfg.lock ? std::string(kNN[cfg.root]) + " " + sn + (cfg.inKey ? "" : " · chromatic") : "Chromatic");
   fScale->setOn(cfg.lock);
   fChord->setText(cfg.chord >= 0 ? kp::chords()[cfg.chord].name : "Chord");
   fChord->setOn(cfg.chord >= 0);
@@ -725,7 +791,11 @@ void KeyPiano::refresh() {
   std::string name = "select an instrument track";
   const std::vector<std::string> t = targets();
   if (S && !t.empty()) for (auto& k : S->tracks) if (k.id == t[0]) name = k.name;
-  fInfo->setText(!active() ? "off: your keys are shortcuts" : name + " · " + noteLabel(octave * 12) + " to " + noteLabel(octave * 12 + 31) + (fCapsPlay ? " · Caps Lock" : ""));
+  int lo = 200, hi = -200;
+  const std::vector<int> map = kp::keyMap(cfg, keys() == 0);
+  for (int i = 1; i <= kp::kKeys; ++i) if (!fNames[i].empty()) { lo = std::min(lo, map[i]); hi = std::max(hi, map[i]); }
+  if (keys() == 2) { lo = 36 - octave * 12; hi = lo + 15; }
+  fInfo->setText(!active() ? "off: your keys are shortcuts" : name + " · " + noteLabel(pitchOf(lo)) + " to " + noteLabel(pitchOf(hi)) + (fCapsPlay ? " · Caps Lock" : ""));
   fOct->setText(noteLabel(octave * 12));
   if (mode < 3) fKeysAs = mode;
   for (int i = 0; i < 4; ++i) fMode[i]->setOn(mode == i);
@@ -870,17 +940,17 @@ void KeyPiano::stilled() {  // hidden: it comes back with the row away
 
 std::vector<MenuItem> KeyPiano::scaleMenu() {
   std::vector<MenuItem> m;
-  m.push_back(tickd("Scale lock", cfg.lock, [this] { cfg.lock = !cfg.lock; changed(); }));
-  m.push_back(tickd("In key: every key plays a note of the scale", cfg.inKey, [this] { cfg.inKey = true; cfg.lock = true; changed(); }));
-  m.push_back(tickd("Chromatic: keys stay, notes outside are dimmed", !cfg.inKey, [this] { cfg.inKey = false; cfg.lock = true; changed(); }));
+  m.push_back(tickd("Chromatic: every key a half step", !cfg.lock, [this] { cfg.lock = false; changed(); }));
+  m.push_back(tickd("In key: only notes of scale", cfg.lock && cfg.inKey, [this] { cfg.inKey = true; cfg.lock = true; changed(); }));
+  m.push_back(tickd("Chromatic, notes outside scale dimmed", cfg.lock && !cfg.inKey, [this] { cfg.inKey = false; cfg.lock = true; changed(); }));
   m.push_back(tickd("Fixed: lowest key stays on C", cfg.fixed, [this] { cfg.fixed = !cfg.fixed; changed(); }));
   m.push_back(sep());
-  MenuItem r = item("Root", nullptr), s = item("Scale", nullptr), k = item(mode == 0 ? "Key rows in Piano" : "Key rows in QWERTY", nullptr);
+  MenuItem r = item("Root", nullptr), s = item("Scale", nullptr), k = item("Key rows", nullptr);
   static const int fifths[] = {0, 7, 2, 9, 4, 11, 5, 10, 3, 8, 1, 6};
   for (int n : fifths) r.kids.push_back(tickd(kNN[n], cfg.root == n, [this, n] { cfg.root = n; cfg.lock = true; changed(); }));
   for (int i = 0; i < (int)kp::scales().size(); ++i) s.kids.push_back(tickd(kp::scales()[i].name, cfg.scale == i, [this, i] { cfg.scale = i; cfg.lock = true; changed(); }));
-  static const char* lay[] = {"Piano style", "4ths", "3rds", "Octaves"};
-  for (int i = 0; i < 4; ++i) k.kids.push_back(tickd(lay[i], (mode == 0 ? cfg.layPiano : cfg.layQwerty) == i, [this, i] { (mode == 0 ? cfg.layPiano : cfg.layQwerty) = i; cfg.lock = true; changed(); }));
+  int& lay = keys() == 0 ? cfg.layPiano : cfg.layQwerty;
+  for (int i = 0; i < kp::kLayouts; ++i) k.kids.push_back(tickd(kp::kLayoutNames[i], lay == i, [this, &lay, i] { lay = i; changed(); }));
   m.push_back(r); m.push_back(s); m.push_back(k);
   return m;
 }
@@ -905,7 +975,7 @@ std::vector<MenuItem> KeyPiano::chordMenu() {
 std::string KeyPiano::settings() const {
   frame::Json j = frame::Json::object();
   j.set("play", play); j.set("window", shown);
-  j.set("mode", keys()); j.set("pads", fPadsPick); j.set("rows", rows); j.set("octave", octave); j.set("compact", compact);
+  j.set("v", 2); j.set("mode", keys()); j.set("pads", fPadsPick); j.set("rows", rows); j.set("octave", octave); j.set("compact", compact);
   j.set("x", px); j.set("y", py);
   for (int i = 0; i < 8; ++i) j.set("unit" + std::to_string(i), unit[i]);
   j.set("lock", cfg.lock); j.set("inKey", cfg.inKey); j.set("fixed", cfg.fixed); j.set("root", cfg.root); j.set("scale", std::string(kp::scales()[cfg.scale].id));
@@ -924,13 +994,15 @@ void KeyPiano::apply(const std::string& text) {
     else { play = b("on", false) && b("power", true); shown = b("on", false) && b("shown", true); }  // before 1.837: one button for both
     if (!play) shown = false;  // 1.837 to 1.861 had a window that did not play
     compact = b("compact", compact); fPadsPick = b("pads", fPadsPick);
-    mode = n("mode", mode, 0, 2); rows = n("rows", rows, 1, 5); octave = n("octave", octave, 0, 7);
+    mode = n("mode", mode, 0, 2);
+    if (j.getNum("v", 1) < 2 && mode == 0) { mode = 1; unit[1] = std::max(unit[1], 760.f); }  // before 1.869 the piano was the standard
+    rows = n("rows", rows, 1, 5); octave = n("octave", octave, 0, 7);
     px = (float)j.getNum("x", px); py = (float)j.getNum("y", py);
     for (int i = 0; i < 8; ++i) unit[i] = std::clamp((float)j.getNum("unit" + std::to_string(i), unit[i]), kMin[i], kMax[i]);
     cfg.lock = b("lock", cfg.lock); cfg.inKey = b("inKey", cfg.inKey); cfg.fixed = b("fixed", cfg.fixed); cfg.root = n("root", 0, 0, 11);
     const std::string sc = j.get("scale", "major");
     for (int i = 0; i < (int)kp::scales().size(); ++i) if (sc == kp::scales()[i].id) cfg.scale = i;
-    cfg.layPiano = n("layPiano", 0, 0, 3); cfg.layQwerty = n("layQwerty", 1, 0, 3);
+    cfg.layPiano = n("layPiano", 0, 0, kp::kLayouts - 1); cfg.layQwerty = n("layQwerty", 1, 0, kp::kLayouts - 1);
     const int last = (int)kp::chords().size() - 1;
     cfg.chord = n("chord", -1, -1, last); cfg.chordLast = n("chordLast", 0, 0, last); cfg.voicing = n("voicing", 0, 0, 3); cfg.inversion = n("inversion", 0, 0, 3);
   }

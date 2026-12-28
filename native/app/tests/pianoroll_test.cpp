@@ -19,6 +19,7 @@
 #include "arrange/warp_bar.h"
 #include "core/app_core.h"
 #include "core/ui/anim.h"
+#include "frame/keyboard_pic.h"
 #include "keyboard/genie.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
@@ -983,7 +984,24 @@ int main(int argc, char** argv) {
     using namespace ui::kp;
     Cfg k;
     auto m = keyMap(k, true);
-    check(m[37] == 0 && m[27] == 1 && m[14] == 12 && m[25] == 31 && m[26] == kNone, "keyboard: Z = C, S = C#, Q = the C above, A plays nothing");
+    check(m[37] == 0 && m[27] == 1 && m[14] == 12 && m[25] == 31 && m[29] == 5, "piano style: Z = C, S = C#, Q = the C above, F the white key beside it");
+    m = keyMap(k, false);
+    check(m[37] == 0 && m[38] == 1 && m[39] == 2 && m[26] == 5 && m[14] == 10 && m[1] == 15, "the keyboard, chromatic: every key a half step on, rows a 4th apart as on a Push");
+    for (bool iso : {false, true}) for (bool lock : {false, true}) for (bool piano : {false, true}) for (int lay = 0; lay < kLayouts; ++lay) for (int sc = 0; sc < (int)scales().size(); ++sc) {
+      Cfg a; a.iso = iso; a.lock = lock; a.scale = sc; a.root = 4; a.layPiano = a.layQwerty = lay;
+      const auto q = keyMap(a, piano);
+      bool plays = true, inKey = true;
+      for (int i = 1; i <= kKeys; ++i) { plays &= q[i] != kNone; inKey &= !lock || inScale(a, q[i]); }
+      if (!plays || !inKey) check(false, std::string("every key plays, in the scale while it is locked: ") + kLayoutNames[lay] + ", " + scales()[sc].name);
+    }
+    { Cfg a; a.layQwerty = 4;
+      std::vector<int> q = keyMap(a, false); q.erase(q.begin()); std::sort(q.begin(), q.end());
+      bool each = true;
+      for (int i = 0; i < kKeys; ++i) each &= q[i] == i - 1;
+      check(each, "one long row: 48 half steps without a gap");
+      a.iso = true;
+      const auto w = keyMap(a, false);
+      check(w[47] == w[36] + 1 && w[14] == w[47] + 1, "a European keyboard: the key after ' goes on there"); }
     k.lock = true; k.root = 9; k.scale = 1;
     m = keyMap(k, true);
     check(m[37] == 9 && m[27] == 11 && m[26] == 7, "scale lock in A minor: Z = A, S = B, A = G");
@@ -998,6 +1016,8 @@ int main(int argc, char** argv) {
 
     ui::KeyPiano* K = app.keyPiano();
     A->selectTrack(pad);
+    check(K->mode == 1, "the user's own keyboard is the standard view");
+    K->mode = 0;
     auto keyUp = [&](Key kk, uint8_t pos = 0) { app.key({false, false, kk, 0, pos}); frame(); };
     auto& eng = A->engine();
     check(!K->active() && K->hidden(), "the keyboard piano starts off");
@@ -1179,6 +1199,51 @@ int main(int argc, char** argv) {
     K->rows = 3; K->refresh(); settle(0.1); shot("keys-piano-3-rows");
     K->rows = 2; K->cfg.lock = true; K->cfg.root = 9; K->cfg.scale = 1; K->refresh(); settle(0.1); shot("keys-piano-2-rows-scale");
     K->rows = 1; K->mode = 1; K->refresh(); settle(0.1); shot("keys-qwerty");
+    {  // the user's own keyboard: every key of it plays, from the hand and from the mouse
+      auto& p = app.frame().prefs;
+      p.set("keys.layout", frame::Json(std::string("us")));
+      K->cfg.lock = false; K->setUnit(1000); K->moveTo(100, 100, false); settle(0.2); shot("keys-keyboard");
+      auto all = [&] {
+        int silent = 0;
+        for (int i = 1; i <= ui::kp::kKeys; ++i) {
+          const int n = eng.notesOn;
+          app.key({true, false, keyAtPos((uint8_t)i), 0, (uint8_t)i});
+          if (eng.notesOn != n + 1 || K->lit().size() != 1) ++silent;
+          app.key({false, false, keyAtPos((uint8_t)i), 0, (uint8_t)i});
+        }
+        frame();
+        return silent;
+      };
+      check(all() == 0, "chromatic: no letter, number or sign is silent");
+      K->cfg.lock = true; K->refresh();
+      check(all() == 0, "in A minor: none either");
+      settle(0.1); shot("keys-keyboard-scale");
+      // the mouse: every cap where the picture has it
+      auto caps = [&](bool notes) {
+        int bad = 0;
+        const SkRect b = K->body()->winRect();
+        const float u = b.width() / ui::KeyboardPic::kWide;
+        for (const auto& c : ui::KeyboardPic::capsOf(K->keyboard())) {
+          if ((c.place != 0) != notes || c.key == Key::Up || c.key == Key::Down) continue;
+          const int n = eng.notesOn;
+          click(b.left() + c.r.centerX() * u, b.top() + c.r.centerY() * u);
+          bad += (eng.notesOn - n) != (notes ? 1 : 0);
+        }
+        return bad;
+      };
+      check(caps(true) == 0 && caps(false) == 0, "a click on each key plays its note, on Shift or F1 nothing");
+      const SkRect b = K->body()->winRect();
+      const float u = b.width() / ui::KeyboardPic::kWide;
+      for (const auto& c : ui::KeyboardPic::capsOf(K->keyboard())) if (c.key == Key::Up) click(b.left() + c.r.centerX() * u, b.top() + c.r.centerY() * u);
+      check(K->octave == 4, "a click on the arrow up: an octave higher");
+      K->shiftOctave(-1);
+      p.set("keys.layout", frame::Json(std::string("be"))); settle(0.1); shot("keys-keyboard-belgian");
+      check(K->keyboard().shape == KeyboardInfo::Iso && K->keyName(14) == "A" && K->keyName(48) == "<" && all() == 0 && caps(true) == 0, "a Belgian keyboard: its own shape and letters, all of them play");
+      K->compact = true; K->refresh(); settle(0.1); shot("keys-keyboard-compact"); K->compact = false;
+      p.reset("keys.layout"); settle(0.1);
+      check(K->keyboard().shape == KeyboardInfo::Ansi && K->keyName(14) == "Q", "and back");
+      K->setUnit(760);
+    }
     K->cfg.lock = false; K->mode = 2; K->refresh(); settle(0.1); shot("keys-pads");
     key(Key::X);
     check(K->lit() == std::vector<int>({37}), "Pads: X plays the second drum pad");
@@ -1269,6 +1334,10 @@ int main(int argc, char** argv) {
     K->setPlay(false);
     key(Key::J); keyUp(Key::J);
     check(eng.notesOn == n0 + 1 && K->hidden(), "switched off: keys are shortcuts again, the window goes");
+    K->apply("{\"play\":false,\"mode\":0}");
+    check(K->mode == 1, "a piano kept before 1.869 comes up as the keyboard, once");
+    K->mode = 0; K->apply(K->settings());
+    check(K->mode == 0, "a piano chosen since stays");
     K->apply("{\"play\":false,\"window\":true}");
     check(!K->active() && K->hidden(), "kept as a window that does not play: it comes up as not shown");
     K->apply("{\"play\":true,\"window\":true}");
