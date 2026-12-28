@@ -15,6 +15,7 @@ Fortuan; the Mac's and Windows' own ones are protected, "Round" and "Classic" ar
 ## Tools, everywhere (Settings > Look > Pointer, ids `pointer.`)
 - Guide line and words: `ArrTimeline::toolAim`, `PrCanvas::toolAim` (arrange/tool_aim.cpp) say them, the overlay draws them. The line
   stands where the click will land, snapped as the tool snaps; tools that take what is under them get it at the pointer.
+  Both lines are one pixel of the screen thin and very faint (Ilja, 28 Dec 2026).
 - Arrow after one use: at the release, for the chosen tool only (a tool on a key or another button ends by itself). Not for Warp and
   Pitch, which are ways of working. Shift keeps it.
 - Hide while a dial turns: a view says `holdsPointer()` and shows up-down; after 2 points of movement the window asks
@@ -29,3 +30,7 @@ Fortuan; the Mac's and Windows' own ones are protected, "Round" and "Classic" ar
   start from then on have it; open ones keep theirs.
 - Find: shaking (own-system-settings.md), with a spotlight, or Control twice within 0.4 s. Hide: at the first letter in a text field,
   and in Live after 3 seconds without a move; `platform/linux/pointer_life.h`.
+
+## What it starts with (Ilja's pick, 28 Dec 2026)
+Cross as the look, white, thin edge; hides while you type; guide line for time and height; each tool itself in its own colour, with
+place and action beside it. Codes: PT7 CL2 ED1 SZ1 SE0 FN2 HD2 TC1 TS1 TK3 GL2 RO2 DR2 AF1 CK0.

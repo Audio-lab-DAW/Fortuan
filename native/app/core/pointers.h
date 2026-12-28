@@ -26,7 +26,7 @@ bool setPointerLook(const PointerLook& l);  // true = it changed: tell the host 
 
 // what helps while a tool is in the hand (Settings > Look > Pointer)
 struct ToolAids {
-  int guide = 1;           // a line where it will land: 0 off, 1 its time, 2 its time and its height
+  int guide = 2;           // a line where it will land: 0 off, 1 its time, 2 its time and its height
   int text = 2;            // beside the pointer: 0 nothing, 1 the place ("6.2"), 2 the place and what a click does ("6.2 Cut")
   bool arrowAgain = false; // after one use the arrow comes back; Shift keeps the tool
 };
