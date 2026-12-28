@@ -59,6 +59,7 @@ const Pic kPics[] = {
     {"into", Family::Sound, "M2.5 8H10M7.5 5.5L10 8L7.5 10.5M13 3.5V12.5"},
     {"sliders", Family::Plain, "M2.5 4.5H9M13 4.5H13.5M2.5 11.5H3M7 11.5H13.5M9 4.5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M3 11.5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"},
     {"find", Family::View, "M3 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0M10 10L13.5 13.5"},
+    {"difference", Family::Sound, "M8 3L13.5 13H2.5Z"},
     {"power", Family::Plain, "M8 2.5V7.5M4.8 4.6a5 5 0 1 0 6.4 0"},
     {"tracks", Family::Plain, "M2.5 3H8V5.6H2.5ZM6 6.8H13.5V9.4H6ZM3.5 10.6H10V13.2H3.5Z"},
     {"target", Family::Sound, "M2.5 8a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0M6 8a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"},

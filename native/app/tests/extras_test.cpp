@@ -263,6 +263,8 @@ void testChordKeys(const std::string& out) {
   check(a.param(0, 1, "ping").isStr() && a.param(0, 1, "sync").str() == "1/8", "Tape delay: opening an older song changes nothing in it");
   a.png("fx-chord.png");
   // Pitch Correction: a press on its row of notes is a click there, one above it takes the nearest grab point along
+  a.dock()->chain()->panel("td")->showParams(false);  // room for it in the window
+  a.settle(.6);
   auto* T = a.dock()->chain()->panel("pc")->picture();
   check(a.param(0, 2, "cus").isNull() && a.param(0, 2, "mask").isNull(), "Pitch Correction: a song without own notes opens without them");
   click(T, 10 + 1.5f * (T->bounds().width() - 18) / 12, T->bounds().height() - 17);
