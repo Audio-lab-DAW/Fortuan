@@ -67,6 +67,11 @@ static const FxDefault kFxDefaults[] = {
     {"colib", "birds", 2}, {"colib", "oct", 50}, {"colib", "rev", 0}, {"colib", "seed", 1}, {"colib", "lo", 90}, {"colib", "width", 70}, {"colib", "mix", 45}, {"colib", "p1", 0}, {"colib", "p2", 0}, {"colib", "p3", 0}, {"colib", "p4", 0},
     {"pcard", "tears", 0}, {"pcard", "slack", 5}, {"pcard", "skip", 0}, {"pcard", "seed", 1}, {"pcard", "hit", -60}, {"pcard", "mix", 100},
     {"bsig", "squeeze", 60}, {"bsig", "lost", 25}, {"bsig", "jump", 20}, {"bsig", "recep", 85}, {"bsig", "crush", 0}, {"bsig", "clock", 8000}, {"bsig", "hop", 0}, {"bsig", "flips", 0}, {"bsig", "ride", 50}, {"bsig", "low", 150}, {"bsig", "seed", 1}, {"bsig", "hold", 0}, {"bsig", "mix", 100},
+    // Distort, Move, Widen, Chop
+    {"heat", "squash", 20}, {"heat", "heat", 40}, {"heat", "low", 0}, {"heat", "mid", 0}, {"heat", "high", 0}, {"heat", "mix", 100}, {"heat", "out", 0},
+    {"move", "swing", 0}, {"move", "edge", 70}, {"move", "fil", 55}, {"move", "pha", 0}, {"move", "pan", 35}, {"move", "vol", 0}, {"move", "freq", 1300}, {"move", "res", 30}, {"move", "warm", 20}, {"move", "s1", 100}, {"move", "s2", 20}, {"move", "s3", 70}, {"move", "s4", 20}, {"move", "s5", 100}, {"move", "s6", 40}, {"move", "s7", 10}, {"move", "s8", 60},
+    {"widen", "width", 60}, {"widen", "cents", 9}, {"widen", "gap", 15}, {"widen", "above", 280},
+    {"chop", "pitch", 12}, {"chop", "soft", 50}, {"chop", "scat", 0}, {"chop", "rep", 45}, {"chop", "room", 40}, {"chop", "mix", 35},
     {"tala", "size", 80}, {"tala", "layers", 4}, {"tala", "faith", 100}, {"tala", "stick", 40}, {"tala", "rhythm", 100}, {"tala", "pitch", 0}, {"tala", "rev", 0}, {"tala", "keep", 0}, {"tala", "width", 100}, {"tala", "seed", 1}, {"tala", "mix", 100},   // G3 spectrum
     {"chim", "colour", 100}, {"chim", "rhythm", 100}, {"chim", "note", 0}, {"chim", "breath", 40}, {"chim", "size", 0}, {"chim", "detail", 80}, {"chim", "smooth", 0}, {"chim", "keep", 0}, {"chim", "mix", 100},   // G3
     {"dune", "sift", 0}, {"dune", "trails", 0}, {"dune", "wind", 0}, {"dune", "slide", 0}, {"dune", "drift", 0}, {"dune", "damp", 30}, {"dune", "hits", 0}, {"dune", "glit", 0}, {"dune", "pitch", 0}, {"dune", "width", 0}, {"dune", "keep", 0}, {"dune", "mix", 100},
