@@ -86,9 +86,7 @@ Every measurement renders through 421Thalamus's offline bounce (`renderAll`: one
 - **Sign the files I save** (`share.sign`, files.sign): every save adds sign/signature.json to the .421: the SHA-256 of
   the song value and an HMAC-SHA256 of it with this computer's own key (settings sign-key.txt, made once). It proves the
   file was saved unchanged by this computer; it is not a public-key signature others can check without the key.
-- **OSC remote control** (`osc.panel`, osc.on, osc.port 9000): UDP on all interfaces while on; /play, /stop, /record,
-  /loop 0|1, /tempo bpm, /track/N/volume 0..1, /track/N/mute, /track/N/solo (bundles too). The receive thread queues
-  messages; the window drains them on the frame clock 20 times a second only while OSC is on.
+- **OSC remote control** (`osc.panel`): rebuilt since, see [osc.md](osc.md).
 - **Add a device from a file** (`device.import`): a JSON device ({"device":{...}} or the device itself): an effect type
   joins the selected track's chain with its "p"; an instrument type replaces the selected instrument track's instrument.
 - **Sampler zones and round robin** (`smp.zones`): t.inst.npz [{f, lo, hi, root, vlo, vhi, name}] and t.inst.zrr

@@ -734,18 +734,7 @@ int main(int argc, char** argv) {
     rest::findSheet("bundle")->close();
   }
   {
-    std::string pkt = "/track/1/volume";
-    pkt.resize(16, '\0');
-    pkt += std::string(",f\0\0", 4);
-    float h = 0.5f;
-    uint32_t u;
-    std::memcpy(&u, &h, 4);
-    for (int i = 3; i >= 0; --i) pkt += (char)(u >> (8 * i));
-    auto ms = rest::oscDecode(pkt);
-    check(ms.size() == 1 && ms[0].first == "/track/1/volume" && std::fabs(ms[0].second - 0.5) < 1e-6, "OSC: a float message decodes");
-    check(rest::oscApply(*app, "/track/1/volume", 0.5) && std::fabs(S->tracks[0].vol - 0.5) < 1e-6, "OSC: /track/1/volume sets the fader");
-    check(rest::oscApply(*app, "/tempo", 131) && std::fabs(S->bpm - 131) < 1e-6, "OSC: /tempo");
-    check(!rest::oscApply(*app, "/nothing", 1), "OSC: unknown addresses are ignored");
+    check(app->controllers()->osc().apply(ctl::osc::Msg("/tempo", 131)) && std::fabs(S->bpm - 131) < 1e-6, "OSC: /tempo");
     R.run("osc.panel");
     check(rest::findSheet("osc") != nullptr, "the OSC window opens");
     shot("osc");

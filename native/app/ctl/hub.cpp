@@ -581,8 +581,8 @@ void Hub::send(const std::string& outId, const uint8_t* b, size_t n) {
   const double t = now();  // before it goes out: an echo can be back before send() returns
   fMidi->send(outId, b, n);
   if (onMidi)
-    for (auto& d : fDevs)  // the lights and the screen of a pad controller are its picture, not music that goes out
-      if (d->outId == outId && d->s && std::string(d->s->profile()) != "push1" && std::string(d->s->profile()) != "grid") onMidi(true);
+    for (auto& d : fDevs)  // the lights, meters and screen of a surface are its picture, not music that goes out
+      if (d->outId == outId && d->s && std::string(d->s->profile()) == "generic") onMidi(true);
   if (n < 1 || n > 3) return;
   if (fEcho.size() > 4096) {
     for (auto it = fEcho.begin(); it != fEcho.end();) it = t - it->second > 1 ? fEcho.erase(it) : std::next(it);
@@ -611,8 +611,12 @@ bool Hub::guard(Device& d, const uint8_t* b, size_t n) {
     }
   // 127 and 0 are what a Push button sends, and also what a glowing light is stepped through: a finger, unless other
   // lights came back in this second too
-  const bool finger = c == 0xB0 && n == 3 && (b[2] == 127 || b[2] == 0) && profile == "push1" && !d.echoes;
+  // (a Mackie button sends 127 too, the same as its light)
+  const bool finger = n == 3 && !d.echoes && (profile == "push1" ? c == 0xB0 && (b[2] == 127 || b[2] == 0) : profile == "mcu" && c == 0x90 && b[2] == 127);
   if (ago <= 1 && !finger) ++d.echoes;
+  // the lights around a Mackie's knobs and its clock: no box ever sends those itself, so they can only be our own:
+  // they weigh more
+  if (ago <= 1 && profile == "mcu" && c == 0xB0 && b[1] >= 0x30 && b[1] < 0x4C) d.echoes += 8;
   // ten fingers that bend and press send thousands of messages a second
   const bool flood = d.count > (d.s->fingers() ? 12000 : 1500), loop = d.echoes >= 24 && d.echoes >= d.count * 0.6;
   if (flood || loop) {
@@ -770,7 +774,7 @@ void Hub::appChanged() {
 
 void Hub::appChangedSoon() {
   if (fStale >= 0) return;
-  bool any = false;
+  bool any = !appPaint.empty();
   for (auto& d : fDevs) any |= d->s != nullptr;
   if (!any) return;
   fStale = now();

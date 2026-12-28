@@ -1,34 +1,13 @@
 // Fortuan Native (task NGP7 part C): DAWproject export / import, the send bundle with notes pinned to bars, signing the
-// files you save, OSC remote control, a device from a file, the Sampler's zones and round robin, the warp tool.
+// files you save, a device from a file, the Sampler's zones and round robin, the warp tool.
 #include <algorithm>
-#include <atomic>
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
-#include <deque>
 #include <filesystem>
 #include <fstream>
-#include <mutex>
 #include <random>
-#include <thread>
-
-#ifdef _WIN32
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#undef min
-#undef max
-#undef near
-#undef far
-#undef small
-#else
-#include <arpa/inet.h>
-#include <netinet/in.h>
-#include <sys/socket.h>
-#include <sys/time.h>
-#include <unistd.h>
-#endif
 
 #include "arrange/arrange.h"
 #include "devices/catalog.h"
@@ -252,213 +231,6 @@ bool signatureOk(const song::Song& s, const std::string& sigJson, const std::str
 }
 
 namespace {
-// ---------------------------------------------------------------- OSC
-struct OscMsg { std::string addr; std::vector<double> nums; };
-bool oscString(const char* p, size_t n, size_t& i, std::string& out) {
-  const size_t a = i;
-  while (i < n && p[i]) ++i;
-  if (i >= n) return false;
-  out.assign(p + a, i - a);
-  i = (i + 4) & ~(size_t)3;
-  return i <= n;
-}
-void oscParse(const char* p, size_t n, std::vector<OscMsg>& out, int depth = 0) {
-  if (n < 8 || depth > 4) return;
-  if (std::strncmp(p, "#bundle", 8) == 0) {
-    size_t i = 16;
-    while (i + 4 <= n) {
-      const uint32_t len = (uint32_t)((uint8_t)p[i] << 24 | (uint8_t)p[i + 1] << 16 | (uint8_t)p[i + 2] << 8 | (uint8_t)p[i + 3]);
-      i += 4;
-      if (len > n - i) return;
-      oscParse(p + i, len, out, depth + 1);
-      i += len;
-    }
-    return;
-  }
-  size_t i = 0;
-  OscMsg m;
-  std::string tags;
-  if (!oscString(p, n, i, m.addr) || m.addr.empty() || m.addr[0] != '/') return;
-  if (i < n && p[i] == ',') {
-    if (!oscString(p, n, i, tags)) return;
-    for (size_t k = 1; k < tags.size(); ++k) {
-      auto be32 = [&](uint32_t& v) {
-        if (i + 4 > n) return false;
-        v = (uint32_t)((uint8_t)p[i] << 24 | (uint8_t)p[i + 1] << 16 | (uint8_t)p[i + 2] << 8 | (uint8_t)p[i + 3]);
-        i += 4;
-        return true;
-      };
-      uint32_t v;
-      if (tags[k] == 'f') { if (!be32(v)) return; float f; std::memcpy(&f, &v, 4); m.nums.push_back(f); }
-      else if (tags[k] == 'i') { if (!be32(v)) return; m.nums.push_back((int32_t)v); }
-      else if (tags[k] == 'T') m.nums.push_back(1);
-      else if (tags[k] == 'F') m.nums.push_back(0);
-      else if (tags[k] == 's') { std::string s; if (!oscString(p, n, i, s)) return; }
-      else return;
-    }
-  }
-  out.push_back(std::move(m));
-}
-}  // namespace
-
-std::vector<std::pair<std::string, double>> oscDecode(const std::string& packet) {
-  std::vector<OscMsg> ms;
-  oscParse(packet.data(), packet.size(), ms);
-  std::vector<std::pair<std::string, double>> out;
-  for (auto& m : ms) out.push_back({m.addr, m.nums.empty() ? 1.0 : m.nums[0]});
-  return out;
-}
-
-namespace {
-class OscServer {
- public:
-  ~OscServer() { stop(); }
-  bool start(int port, std::string& err) {
-    stop();
-#ifdef _WIN32
-    WSADATA wd;
-    WSAStartup(MAKEWORD(2, 2), &wd);
-#endif
-    fSock = (long long)socket(AF_INET, SOCK_DGRAM, 0);
-    if (fSock < 0) { err = "no socket"; return false; }
-    sockaddr_in a{};
-    a.sin_family = AF_INET;
-    a.sin_port = htons((uint16_t)port);
-    a.sin_addr.s_addr = htonl(INADDR_ANY);
-#ifdef _WIN32
-    DWORD tv = 200;
-    setsockopt((SOCKET)fSock, SOL_SOCKET, SO_RCVTIMEO, (const char*)&tv, sizeof tv);
-#else
-    timeval tv{0, 200000};
-    setsockopt((int)fSock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
-#endif
-    if (bind((decltype(socket(0, 0, 0)))fSock, (sockaddr*)&a, sizeof a) != 0) { err = "port " + std::to_string(port) + " is taken"; closeSock(); return false; }
-    fRun = true;
-    fT = std::thread([this] { loop(); });
-    return true;
-  }
-  void stop() {
-    fRun = false;
-    if (fT.joinable()) fT.join();
-    closeSock();
-  }
-  bool running() const { return fRun; }
-  std::vector<std::pair<std::string, double>> take() {
-    std::lock_guard<std::mutex> l(fM);
-    std::vector<std::pair<std::string, double>> v(fQ.begin(), fQ.end());
-    fQ.clear();
-    return v;
-  }
-  int received = 0;
-
- private:
-  void closeSock() {
-    if (fSock < 0) return;
-#ifdef _WIN32
-    closesocket((SOCKET)fSock);
-#else
-    close((int)fSock);
-#endif
-    fSock = -1;
-  }
-  void loop() {
-    char buf[2048];
-    while (fRun) {
-      const auto n = recv((decltype(socket(0, 0, 0)))fSock, buf, sizeof buf, 0);
-      if (n <= 0) continue;
-      auto ms = oscDecode(std::string(buf, (size_t)n));
-      std::lock_guard<std::mutex> l(fM);
-      for (auto& m : ms) if (fQ.size() < 512) fQ.push_back(m);
-    }
-  }
-  long long fSock = -1;
-  std::atomic<bool> fRun{false};
-  std::thread fT;
-  std::mutex fM;
-  std::deque<std::pair<std::string, double>> fQ;
-};
-OscServer& osc() { static OscServer s; return s; }
-
-// drains the OSC queue on the frame clock, 20 times a second while OSC is on (no own timer or thread on the UI side)
-class OscPump;
-OscPump* gOscPump = nullptr;
-class OscPump : public View {
- public:
-  explicit OscPump(AppCore& app) : fApp(app) { width(0).height(0); setHidden(true); }
-  ~OscPump() override { if (gOscPump == this) gOscPump = nullptr; osc().stop(); }
-  void startPolling() { wakeAt(0); }
-  void wake(double now) override {
-    if (!osc().running()) return;
-    for (auto& m : osc().take()) oscApply(fApp, m.first, m.second);
-    wakeAt(now + 0.05);
-  }
-  bool hitSelf(SkPoint) const override { return false; }
-
- private:
-  AppCore& fApp;
-};
-}  // namespace
-
-// what one OSC message does (the addresses the OSC window lists)
-bool oscApply(AppCore& app, const std::string& addr, double v) {
-  ui::ArrangeScreen* A = app.arrangement();
-  frame::Registry& R = app.frame().cmds;
-  if (!A) return false;
-  if (addr == "/play") { if (!A->playing()) R.run("transport.play"); return true; }
-  if (addr == "/stop") { R.run("transport.stop"); return true; }
-  if (addr == "/record") { R.run("transport.record"); return true; }
-  if (addr == "/loop") { bool on = false; double a, b; if (A->loopNow(on, a, b) && (v > 0.5) != on) R.run("transport.loop"); return true; }
-  song::Song* S = songOf(app);
-  if (!S) return false;
-  if (addr == "/tempo") { S->setBpm(std::clamp(v, 20.0, 999.0)); A->edited(true); return true; }
-  int n = 0;
-  char what[32] = {0};
-  if (std::sscanf(addr.c_str(), "/track/%d/%31s", &n, what) == 2 && n >= 1 && n <= (int)S->tracks.size()) {
-    const int t = n - 1;
-    const std::string w = what;
-    if (w == "volume") {
-      const double g = std::clamp(v, 0.0, 1.0) * 1.0;
-      char b[160];
-      std::snprintf(b, sizeof b, "[{\"n\":\"%s\",\"k\":\"vol\",\"v\":%.5f}]", S->tracks[t].id.c_str(), g * S->vcaGain(S->tracks[t]));
-      A->engine().params(b);
-      S->setTrackNum(t, "vol", g);
-      A->edited(false);
-      return true;
-    }
-    if (w == "mute" || w == "solo") { S->setTrackFlag(t, w.c_str(), v > 0.5); A->edited(true); return true; }
-  }
-  return false;
-}
-
-namespace {
-void fillOsc(AppCore& app, Sheet* sh) {
-  AppCore* ap = &app;
-  frame::Prefs& P = app.frame().prefs;
-  sh->body->clearChildren();
-  View* r = sh->body->add<View>();
-  r->row().alignItems(1).gap(8);
-  r->add<ui::Toggle>(osc().running(), [ap, sh](bool on) {
-    frame::Prefs& P = ap->frame().prefs;
-    P.set("osc.on", Json(on));
-    std::string err;
-    if (on) {
-      if (!osc().start((int)P.number("osc.port"), err)) { ap->ui().notify("OSC: " + err, 3); P.set("osc.on", Json(false)); }
-      else {
-        if (!gOscPump || gOscPump->window() != &ap->ui()) gOscPump = ap->ui().root()->add<OscPump>(*ap);
-        gOscPump->startPolling();
-      }
-    } else osc().stop();
-    fillOsc(*ap, sh);
-  });
-  r->add<ui::Label>(osc().running() ? "Listening on UDP port" : "Off · port", 2, ui::Label::Lab);
-  auto* port = r->add<ui::NumberField>(P.number("osc.port"), 1024, 65535, "", 0);
-  port->step = 1;
-  port->onChange = [ap](double v) { ap->frame().prefs.set("osc.port", Json(std::round(v))); };
-  for (const char* l : {"/play  /stop  /record  /loop 0|1", "/tempo 128", "/track/1/volume 0..1   /track/1/mute 0|1   /track/1/solo 0|1"})
-    sh->body->add<ui::Label>(l, 1, ui::Label::Ink)->table();  // addresses to type: code
-  sh->note->setText("Send OSC from a phone, tablet or program on the same network to this address and port. Tracks count from 1, in arrangement order.");
-}
-
 // ---------------------------------------------------------------- a device from a file
 bool importDevice(AppCore& app, const std::string& path, std::string& err) {
   song::Song* S = songOf(app);
@@ -560,8 +332,6 @@ void installC(AppCore& app, Reg& C) {
   AppCore* ap = &app;
   frame::Prefs& P = app.frame().prefs;
   frame::Prefs* pp = &P;
-  P.define("osc.on", Json(false));
-  P.define("osc.port", Json(9000.0));
   P.define("files.sign", Json(false));
 
   C("file.exportDawproject", "Export as DAWproject (for Bitwig, Studio One, Cubase and other apps)…", "File", "dawproject export bitwig studio one cubase",
@@ -600,9 +370,6 @@ void installC(AppCore& app, Reg& C) {
     ap->ui().notify(v ? "Saved songs are signed by this computer (sign/signature.json in the file)" : "Saved songs are not signed", 0);
   }, [pp] { return pp->flag("files.sign"); });
 
-  C("osc.panel", "OSC remote control…", "View", "osc remote control phone tablet network touchosc", [ap] {
-    fillOsc(*ap, openSheet(*ap, "osc", std::make_unique<Sheet>("OSC remote control", 460)));
-  });
   C("device.import", "Add a device from a file", "Insert", "import device preset file", [ap] {
     ap->host().openFileDialog([ap](std::vector<std::string> paths) {
       if (paths.empty()) return;

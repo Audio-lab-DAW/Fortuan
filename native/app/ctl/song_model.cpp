@@ -145,6 +145,7 @@ CParam SongModel::param(const std::string& id) {
   p.bipolar = k.kind == song::Knob::Pan || (k.kind == song::Knob::Stage && k.key != "z") || (k.def && k.def->lo < 0 && std::fabs(k.def->lo + k.def->hi) < 1e-9);
   return p;
 }
+double SongModel::place(const std::string& id) { return fArr.song() ? fArr.knobNow(pid(id)) : -1; }
 void SongModel::setParam(const std::string& id, double n) { fArr.turnKnob(pid(id), n); }
 void SongModel::gestureBegin(const std::string& id) { fArr.holdKnob(pid(id), true); }
 void SongModel::gestureEnd(const std::string& id) { fArr.holdKnob(pid(id), false); }
@@ -340,6 +341,10 @@ double SongModel::beat() { return fArr.playing() ? fArr.beatNow() : fArr.cursor(
 void SongModel::setBeat(double b) { fArr.locate(std::max(0.0, b)); }
 double SongModel::bpm() { return fArr.song() ? fArr.song()->bpm : 120; }
 double SongModel::tempoNow() { return fArr.song() ? fArr.song()->tempo.bpmAt(beat()) : 120; }
+double SongModel::seconds(double b) {
+  auto* s = fArr.song();
+  return s && s->tempo.on() ? s->tempo.span(0, b) : Model::seconds(b);
+}
 Model::BarPos SongModel::barAt(double b) {
   if (!fArr.song()) return Model::barAt(b);
   const song::SigMap::Pos p = fArr.song()->sigs.pos(std::max(0.0, b));
@@ -935,15 +940,25 @@ std::vector<std::string> SongModel::masterParams() {
 void SongModel::showMaster(bool on) { if (fArr.song() && on != fArr.masterSelected()) fArr.selectMaster(on); }
 
 bool SongModel::autoRecording() { return fArr.autoRec != ui::ArrangeScreen::AutoRec::Off; }
+static constexpr struct { ui::ArrangeScreen::AutoRec mode; const char* name; } kAutoModes[] = {
+    {ui::ArrangeScreen::AutoRec::Off, "Read"}, {ui::ArrangeScreen::AutoRec::Write, "Write"}, {ui::ArrangeScreen::AutoRec::Touch, "Touch"}, {ui::ArrangeScreen::AutoRec::Latch, "Latch"}};
+std::string SongModel::autoMode() {
+  for (auto& m : kAutoModes) if (m.mode == fArr.autoRec) return m.name;
+  return "Read";
+}
+void SongModel::setAutoMode(const std::string& name) {
+  for (auto& m : kAutoModes) {
+    if (name != m.name) continue;
+    if (m.mode != ui::ArrangeScreen::AutoRec::Off) fArr.setAutoMode(m.mode);  // the settings keep it
+    fArr.setAutoRec(m.mode);
+  }
+}
 std::string SongModel::nextAutoMode() {
-  using M = ui::ArrangeScreen::AutoRec;
-  static constexpr struct { M mode; const char* name; } kAll[] = {{M::Off, "Read"}, {M::Write, "Write"}, {M::Touch, "Touch"}, {M::Latch, "Latch"}};
+  const std::string now = autoMode();
   size_t i = 0;
-  while (i < 3 && kAll[i].mode != fArr.autoRec) ++i;
-  i = (i + 1) % 4;
-  if (kAll[i].mode != M::Off) fArr.setAutoMode(kAll[i].mode);  // the settings keep it
-  fArr.setAutoRec(kAll[i].mode);
-  return kAll[i].name;
+  while (i < 3 && now != kAutoModes[i].name) ++i;
+  setAutoMode(kAutoModes[(i + 1) % 4].name);
+  return kAutoModes[(i + 1) % 4].name;
 }
 
 midiwin::Hub* SongModel::chordMatch() { return &midiwin::hub(); }
