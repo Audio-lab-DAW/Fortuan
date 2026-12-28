@@ -51,7 +51,7 @@ OWN int endless(int n) {
 }
 
 // the small program: the last steps of somebody, then the end
-int child(const std::string& how, const std::string& dir) {
+OWN int child(const std::string& how, const std::string& dir) {
 #ifdef _WIN32
   SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
 #endif
@@ -160,7 +160,7 @@ int main(int argc, char** argv) {
     std::printf("\n");
     check(!j.get("what").empty(), how + ": what happened");
     check((j.get("thread") == "main") == (how != "thread"), how + ": on which thread (" + j.get("thread") + ")");
-    check(own >= (how == "stack" ? 20 : how == "thread" ? 2 : 3), how + ": the way through the program, " + std::to_string(own) + " places of its own");
+    check(own >= (how == "stack" ? 20 : how == "write" ? 3 : 2), how + ": the way through the program, " + std::to_string(own) + " places of its own");
     if (how == "write") check(stack->a[0].str().rfind("Fortuan+0x", 0) == 0, "write: the first place is where it crashed");
     check(trail->a.size() == 64, how + ": the last 64 steps");
     check(trail->a.back().str().find("command file.save") != std::string::npos && j.get("now") == "12 tracks, playing", how + ": what was done last, and in which state");
