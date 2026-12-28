@@ -17,6 +17,8 @@
 #include "devices/catalog.h"
 #include "ease/holds.h"
 #include "frame/settings_backup.h"
+#include "frame/settings_mouse.h"
+#include "frame/settings_picker.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPixmap.h"
 #include "include/core/SkStream.h"
@@ -612,6 +614,337 @@ void testIdle(Rig& R) {
   R.clean();
 }
 
+// ============================================================================================ changing it where it stands
+
+// a painted button or dial of any view that shows, by its id, window points
+SkRect spotOf(Rig& R, const std::string& id) {
+  SkRect found = SkRect::MakeEmpty();
+  std::function<void(ui::View*)> walk = [&](ui::View* v) {
+    if (v->hidden() || !found.isEmpty()) return;
+    std::vector<ui::View::ActionSpot> a;
+    std::vector<ui::View::KnobSpot> k;
+    v->actionSpots(a);
+    v->knobSpots(k);
+    const SkRect w = v->winRect();
+    for (auto& s : a) if (found.isEmpty() && s.id == id) found = s.r.makeOffset(w.left(), w.top());
+    for (auto& s : k) if (found.isEmpty() && s.pid == id) found = s.r.makeOffset(w.left(), w.top());
+    for (auto& c : v->children()) walk(c.get());
+  };
+  for (ui::View* l : R.app->ui().layers()) walk(l);
+  walk(R.app->ui().root());
+  return found;
+}
+SkPoint mid(const SkRect& r) { return {r.centerX(), r.centerY()}; }
+SkPoint barSpot(Rig& R, const std::string& id) { const ui::BarControl* k = R.A->findControl(id); return k && k->view ? mid(k->view->winRect()) : SkPoint{0, 0}; }
+void click(Rig& R, SkPoint p, uint32_t m = 0) { R.mv(p, m); R.dn(p, 0, m); R.up(p, 0, m); R.settle(.15); }
+void drag(Rig& R, SkPoint a, SkPoint b) { R.mv(a); R.dn(a, 0); R.mv(a + SkPoint{5, 5}); R.frame(); R.mv(b); R.frame(); R.up(b, 0); R.settle(.15); }
+std::string ids(Rig& R, int which = 0) { std::string s; for (const picker::Slot& k : R.P().sets().all[(size_t)which].slots) s += (k.id.empty() ? "-" : k.id) + (k.how.empty() ? "" : "/" + k.how) + " "; return s; }
+
+void testEdit(Rig& R) {
+  R.fresh();
+  const SkPoint c = R.middle();
+  R.give([](picker::Sets& s) { s.all[0].slots.push_back({}); });
+  const int n = (int)R.P().sets().all[0].slots.size();
+  const std::string first = ids(R);
+  picker::Editor* E = R.P().edit("tools", c);
+  R.settle();
+  check(E && R.P().editor() == E && !R.P().open(), "Edit: the picker stands open, with its tray");
+  const SkSize win = R.app->ui().size();
+  const SkRect all = E->board().L.bounds();
+  check(E->tray().left() >= 0 && E->tray().right() <= win.width() && E->tray().top() >= 0 && E->tray().bottom() <= win.height() && !SkRect::Intersects(E->tray(), all), "The tray is on the screen and beside the picker");
+  auto slot = [&](int i) { return E->board().L.spots[(size_t)i].c(); };
+  auto id = [&](int i) { return R.P().sets().all[0].slots[(size_t)i].id; };
+  const std::string a = id(0), b = id(2);
+  drag(R, slot(0), slot(2));
+  check(id(0) == b && id(2) == a, "A slot dragged onto another one: they change places");
+  drag(R, slot(1), {all.left() - 60, all.bottom() + 60});
+  check(id(1).empty(), "Dragged out: it is gone");
+  R.key(Key::Z, true, kPrimary); R.settle(.1);
+  check(!id(1).empty() && id(0) == b, "Undo: it is back");
+  R.key(Key::Z, true, kPrimary); R.settle(.1);
+  check(ids(R) == first, "Undo: and the first two");
+  click(R, mid(E->buttonRect("redo")));
+  check(id(0) == b, "Redo with its button");
+  click(R, mid(E->buttonRect("undo")));
+  drag(R, mid(E->chipRect("smart:solo")), slot(1));
+  check(id(1) == "smart:solo" && E->chosen() == 1, "From the tray into a slot");
+  click(R, slot(1)); check(E->chosen() == -1, "A click on the chosen slot: none is chosen");
+  click(R, mid(E->chipRect("cmd:transport.play")));
+  check(id(n - 1) == "cmd:transport.play", "A click in the tray: into the first empty slot");
+  click(R, slot(3)); click(R, mid(E->chipRect("smart:last")));
+  check(id(3) == "smart:last", "Or into the chosen one: Last tool");
+  click(R, mid(E->buttonRect("clear")));
+  check(id(3).empty(), "The cross at a slot empties it");
+  click(R, mid(E->buttonRect("more"))); click(R, mid(E->buttonRect("more")));
+  check((int)R.P().sets().all[0].slots.size() == n + 2, "+ makes room for more");
+  click(R, mid(E->buttonRect("less")));
+  check((int)R.P().sets().all[0].slots.size() == n + 1, "- takes the last one away");
+  click(R, slot(3)); click(R, mid(E->buttonRect("any"))); R.settle(.3);
+  check(R.app->ui().layers().size() > 1, "Any command: a list to search");
+  for (char ch : std::string("duplicate")) R.app->text({std::string(1, ch)});
+  R.settle(.2);
+  R.key(Key::Enter, true); R.settle(.3);
+  check(R.P().editor() == E && id(3).rfind("cmd:", 0) == 0, "And one of it goes into the slot: " + id(3));
+  const T before = R.A->tool;
+  R.key(Key::M, true); R.settle(.1);
+  check(!R.S()->tracks[0].mute && R.A->tool == before, "No letter works on the song behind it");
+  R.mv(c); R.dn(c); R.settle(.2);
+  check(!R.P().open(), "Its own button opens nothing over it");
+  R.up(c);
+  R.dn(slot(0), 0); R.mv(slot(1)); R.frame(); R.P().lost(); R.settle(.1);
+  R.up(slot(1), 0);
+  check(R.P().editor() == E && id(0) == a, "Another program comes in front with a slot in the hand: it goes back");
+  R.key(Key::Escape, true); R.settle();
+  check(!R.P().editor() && R.app->ui().layers().empty(), "Escape closes it");
+  R.app->frame().cmds.run("picker.edit"); R.settle();
+  check(R.P().editor() && R.P().editor()->picker().id == "tools", "Edit Tool Picker opens the last one");
+  click(R, mid(R.P().editor()->buttonRect("done")));
+  R.settle();
+  check(!R.P().editor(), "Done closes it");
+  R.give([](picker::Sets& s) { s.all[0].slots[1] = {}; });
+  R.hold(c); R.up(R.slot(1)); R.settle();
+  check(R.P().editor() && R.P().editor()->chosen() == 1, "An empty slot let go on: it opens there, that slot chosen");
+  R.fresh();
+  check(R.P().editor() || R.app->ui().layers().empty(), "Another song: nothing is stuck");
+  if (R.P().editor()) R.P().editor()->done();
+  R.settle();
+  R.give([](picker::Sets&) {});
+  R.clean();
+}
+
+void testMap(Rig& R) {
+  R.fresh();
+  const SkPoint c = R.middle();
+  R.give([](picker::Sets&) {});
+  const picker::Ground G = R.P().actions().ground();
+  auto at = [&](SkPoint p) { return picker::controlAt(G, p, nullptr); };
+  check(at(mid(spotOf(R, "track:solo:@t2"))).id == "track:solo:@t2" && at(mid(spotOf(R, "track:solo:@t2"))).name == "Solo, Pluck", "Found: Solo in a track header");
+  check(at(mid(spotOf(R, "track:mute:@t3"))).id == "track:mute:@t3", "Found: Mute in a track header");
+  check(at(barSpot(R, "transport.play")).id == "cmd:transport.play", "Found: Play");
+  check(!at(c), "The empty arrangement is nothing: " + at(c).id);
+
+  auto open = [&](int slot) { picker::Editor* E = R.P().edit("tools", c, slot); R.settle(); return E; };
+  auto slot0 = [&] { return R.P().sets().all[0].slots[0]; };
+  auto solos = [&] { std::string s; for (auto& t : R.S()->tracks) s += t.solo ? '1' : '0'; return s; };
+  auto cable = [&](SkPoint p) {
+    picker::Editor* E = R.P().editor();
+    click(R, mid(E->buttonRect("map")));
+    check(E->mapping(), "Map: the cable hangs");
+    R.mv(p); R.frame(); R.frame();
+  };
+  auto close = [&] { if (R.P().editor()) R.P().editor()->done(); R.settle(); };
+
+  picker::Editor* E = open(0);
+  const std::string old = slot0().id;
+  cable(mid(spotOf(R, "track:solo:@t2")));
+  check(E->under().name == "Solo, Pluck", "The button under the pointer says its name");
+  R.key(Key::Escape, true); R.settle(.1);
+  check(!E->mapping() && R.P().editor() == E && slot0().id == old, "Escape stops the cable, nothing changed");
+  // the question, its three ways
+  for (int way = 0; way < 3; ++way) {
+    cable(mid(spotOf(R, "track:solo:@t2")));
+    click(R, mid(spotOf(R, "track:solo:@t2")));
+    check(solos() == "0000" && slot0().id == "smart:solo" && E->asking() && E->ways().size() == 3, "A click maps it and does not press it; the question comes");
+    if (!E->asking()) break;
+    const SkRect q = E->askRect(way);
+    const std::string how = E->ways()[(size_t)way].id;
+    check(q.left() >= 0 && q.right() <= R.W && q.top() >= 0 && !SkRect::Intersects(q, E->tray()), "Its drawings are on the screen, beside the tray");
+    click(R, mid(q));
+    check(!E->asking() && slot0().how == (way ? how : ""), "One tap answers: " + E->ways()[0].id + slot0().how);
+    close();
+    R.A->selectTrack(2);
+    R.hold(c); R.up(R.slot(0)); R.settle();
+    if (how == "choose") { check(R.P().open() && R.rows() >= 4, "Choose track: the tracks stand there"); R.up(R.row(1), 0); R.clean(); }
+    else check(solos() == (how == "selected" ? "0010" : "0100"), how + ": this one solos " + solos());
+    R.A->clearSolos();
+    R.clean();
+    E = open(0);
+  }
+  cable(mid(spotOf(R, "track:mute:@t1"))); click(R, mid(spotOf(R, "track:mute:@t1")));
+  click(R, {40, (float)R.H - 40});
+  check(!E->asking() && slot0() == picker::Slot{"smart:mute", "", "", ""}, "A click beside the question: the first way stays");
+  // pulled out of the button in one drag
+  {
+    const SkPoint a = mid(E->buttonRect("map")), b = barSpot(R, "transport.play");
+    R.mv(a); R.dn(a, 0); R.mv(a + SkPoint{-20, -20}); R.frame(); R.mv(b); R.frame(); R.up(b, 0); R.settle(.1);
+    check(slot0().id == "cmd:transport.play" && !E->asking() && !E->mapping(), "The cable pulled onto Play: a plain action asks nothing");
+  }
+  close();
+  const bool ran = R.A->playing();
+  R.hold(c); R.up(R.slot(0)); R.settle(.2);
+  check(R.A->playing() != ran, "And the slot plays");
+  R.app->frame().cmds.run("transport.stop"); R.settle(.2);
+  R.clean();
+
+  // the Mixer, its buttons and dials: the cable stands above it
+  R.app->frame().cmds.run("view.mixer"); R.settle(.6);
+  E = open(0);
+  SkRect mute = SkRect::MakeEmpty(), vol = SkRect::MakeEmpty();
+  const SkRect tl = R.A->headers()->winRect();
+  for (float y = 60; y < (float)R.H - 4 && (mute.isEmpty() || vol.isEmpty()); y += 5)
+    for (float x = 4; x < (float)R.W - 4 && (mute.isEmpty() || vol.isEmpty()); x += 5) {
+      if (tl.contains(x, y)) continue;
+      const picker::Control k = picker::controlAt(G, {x, y}, E);
+      if (k.id == "track:mute:@t2" && mute.isEmpty()) mute = k.r;
+      if (k.id.rfind("knob:", 0) == 0 && k.id.find("t2") != std::string::npos && vol.isEmpty()) vol = k.r;
+    }
+  check(!mute.isEmpty() && !vol.isEmpty(), "Found in the Mixer: Mute and a fader or dial");
+  cable(mid(mute));
+  check(E->under().id == "track:mute:@t2", "The cable reaches the Mixer");
+  R.shot("cable-mixer");
+  click(R, mid(mute));
+  check(slot0().id == "smart:mute" && !R.S()->tracks[1].mute, "Mapped from the Mixer, not pressed");
+  if (E->asking()) click(R, mid(E->askRect(0)));
+  cable(mid(vol)); click(R, mid(vol));
+  check(slot0().id.rfind("knob:", 0) == 0 && E->asking() && E->ways().size() == 2, "A fader: slide or reset: " + slot0().id);
+  if (E->asking()) click(R, mid(E->askRect(0)));
+  close();
+  R.app->frame().cmds.run("view.mixer"); R.settle(.6);
+  R.clean();
+
+  // a dial of a device
+  R.A->selectTrack(1);
+  R.settle(.8);
+  SkRect dial = SkRect::MakeEmpty();
+  std::string pid;
+  for (int turn = 0; turn < 2 && dial.isEmpty(); ++turn) {
+    if (turn) { R.app->frame().cmds.run("view.devices"); R.settle(.8); }
+  for (float y = (float)R.H * .5f; y < (float)R.H - 4 && dial.isEmpty(); y += 5)
+    for (float x = 200; x < (float)R.W - 4 && dial.isEmpty(); x += 5)
+      if (const picker::Control k = at({x, y}); k.id.rfind("knob:", 0) == 0 && !R.A->headers()->winRect().contains(x, y)) { dial = k.r; pid = k.id; }
+  }
+  check(!dial.isEmpty(), "Found: a dial of a device: " + pid);
+  if (!dial.isEmpty()) {
+    E = open(0);
+    cable(mid(dial));
+    R.shot("cable-dial");
+    click(R, mid(dial));
+    check(slot0().id == pid && E->asking(), "Mapped: " + slot0().id);
+    if (E->asking()) click(R, mid(E->askRect(0)));
+    close();
+    const picker::Face f0 = R.P().actions().face(slot0());
+    R.hold(c); R.mv(R.slot(0)); R.dn(R.slot(0), 0); R.mv(R.slot(0) + SkPoint{0, -40}); R.frame(); R.mv(R.slot(0) + SkPoint{0, 40}); R.frame(); R.mv(R.slot(0) + SkPoint{0, -25}); R.frame();
+    const picker::Face f1 = R.P().actions().face(slot0());
+    R.up(R.slot(0), 0); R.clean();
+    check(f0.value != f1.value, "And its slot turns it: " + f0.value + " > " + f1.value);
+  }
+
+  // a button that has no command: pressed where it stands
+  struct Lamp : ui::View {
+    int n = 0;
+    Lamp() { ownSize = true; movable = false; dimsUnder = false; width(120); height(40); cursor = Cursor::Point; }
+    std::string describe() const override { return "Lamp"; }
+    bool pointer(const PointerEvent& e, SkPoint) override { n += e.kind == PointerEvent::Down; return true; }
+  };
+  auto own = std::make_unique<Lamp>();
+  Lamp* lamp = own.get();
+  R.app->ui().openLayer(std::move(own), {30, 500}, false, false);
+  R.settle(.3);
+  const picker::Control l = at(mid(lamp->winRect()));
+  check(l.id.rfind("ui:", 0) == 0 && l.name == "Lamp", "Found: a button without a command: " + l.id);
+  E = open(0);
+  cable(mid(lamp->winRect())); click(R, mid(lamp->winRect()));
+  check(slot0().id == l.id && lamp->n == 0, "Mapped, not pressed");
+  close();
+  check(!R.P().actions().face(slot0()).dim, "While it is on the screen: bright");
+  R.hold(c); R.up(R.slot(0)); R.settle(.2);
+  check(lamp->n == 1, "The slot presses it where it stands");
+  R.clean();
+  R.app->ui().closeLayer(lamp); R.settle(.3);
+  check(R.P().actions().face(slot0()).dim, "Not on the screen: dim");
+  R.hold(c); R.mv(R.slot(0)); R.settle(.3); R.shot("dim", SkRect::MakeXYWH(c.x() - 330, c.y() - 230, 660, 460)); R.up(R.slot(0)); R.settle();
+  check(!R.P().open(), "And it does nothing");
+  // kept and read again
+  const picker::Sets s = R.P().sets();
+  check(picker::fromJson(picker::toJson(s)) == s, "What was mapped is kept as it is");
+  R.give([](picker::Sets&) {});
+  R.clean();
+}
+
+ui::View* pageOf(Rig& R) {
+  std::function<bool(ui::View*)> has = [&](ui::View* v) { if (v->describe() == "Tool Picker…: page") return true; for (auto& k : v->children()) if (has(k.get())) return true; return false; };
+  for (ui::View* l : R.app->ui().layers()) if (has(l)) return l;
+  return nullptr;
+}
+SkRect named(ui::View* v, const std::string& what) {
+  if (!v || v->hidden()) return SkRect::MakeEmpty();
+  if (v->describe() == what) return v->winRect();
+  for (auto& k : v->children()) if (const SkRect r = named(k.get(), what); !r.isEmpty()) return r;
+  return SkRect::MakeEmpty();
+}
+
+void testPage(Rig& R) {
+  R.fresh();
+  R.give([](picker::Sets&) {});
+  frame::pickerChosen().clear();
+  R.app->frame().cmds.run("picker.page"); R.settle(.5);
+  ui::View* L = pageOf(R);
+  check(L != nullptr, "Tool Picker… opens its page");
+  if (!L) return;
+  auto P0 = [&](size_t i) { return R.P().sets().all[i]; };
+  R.shot("page-first");
+  for (const picker::ShapeInfo& s : picker::shapes()) if (frame::pickerChoiceRect(L, "shape", s.id).isEmpty()) check(false, std::string("no drawing for ") + s.name);
+  const int n = (int)P0(0).slots.size();
+  click(R, mid(frame::pickerChoiceRect(L, "shape", "circle")));
+  check(P0(0).shape == Shape::Circle && (int)P0(0).slots.size() >= n, "Shape: a click on its drawing");
+  click(R, mid(frame::pickerChoiceRect(L, "names", "icons")));
+  check(P0(0).labels == picker::Labels::Icons, "Names");
+  click(R, mid(frame::pickerChoiceRect(L, "look", "boxes")));
+  check(P0(0).look == picker::Look::Boxes, "Look");
+  click(R, mid(frame::pickerChoiceRect(L, "size", "1.23")));
+  check(P0(0).size > 1.1f, "Size");
+  click(R, mid(named(L, "Reset")));
+  check(P0(0) == picker::defaults().all[0], "Reset: as it came");
+  // its button
+  auto field = [&] { return mid(named(L, "The button or key that opens it")); };
+  R.mv(field()); R.dn(field(), 3); R.up(field(), 3); R.settle(.2);
+  check(P0(0).on == ui::MouseTrigger{0, 3}, "Side button pressed on the field: it opens with it");
+  click(R, field()); R.key(Key::J, true); R.key(Key::J, false); R.settle(.2);
+  check(P0(0).on == ui::holdOf(Key::J), "A click, then a key: it opens while J is held: " + ui::triggerName(P0(0).on));
+  click(R, field()); R.key(Key::Escape, true); R.settle(.2);
+  check(pageOf(R) == L && P0(0).on == ui::holdOf(Key::J), "Escape there keeps it, and the page stays");
+  click(R, field()); R.key(Key::Space, true); R.key(Key::Space, false); R.settle(.2);
+  check(P0(0).on == ui::holdOf(Key::J), "Space keeps its own job");
+  R.mv(field()); R.dn(field(), 1); R.up(field(), 1); R.settle(.2);
+  check(P0(0).on == ui::holdOf(Key::J), "So does the plain right button");
+  click(R, mid(named(L, "Off")));
+  check(!P0(0).hasTrigger(), "Off: no button");
+  // the button is another tool's
+  R.app->frame().prefs.set("arrange.mouseTools", frame::Json("middle=mute")); R.settle(.2);
+  check(named(L, "Use it here").isEmpty(), "No clash without a button");
+  R.mv(field()); R.dn(field()); R.up(field()); R.settle(.2);
+  check(P0(0).on == ui::MouseTrigger{0, kMid} && R.P().clash(P0(0)).find("Tool Bar") != std::string::npos, "The middle button is a tool's: " + R.P().clash(P0(0)));
+  R.shot("page-clash");
+  const SkRect use = named(L, "Use it here");
+  check(!use.isEmpty(), "The page says so, with Use it here");
+  click(R, mid(use));
+  check(R.P().clash(P0(0)).empty() && R.app->frame().prefs.text("arrange.mouseTools").find("middle") == std::string::npos && named(L, "Use it here").isEmpty(), "Use it here: the button is the picker's now");
+  R.app->frame().prefs.reset("arrange.mouseTools");
+  // the wheel, another picker, its slots
+  click(R, mid(frame::pickerChoiceRect(L, "wheel", "move")));
+  check(R.app->frame().prefs.text(picker::kWheel) == "move", "The wheel, dragged: it moves the view");
+  R.settle(.2);
+  click(R, mid(frame::pickerChoiceRect(L, "wheel", "picker")));
+  const size_t many = R.P().sets().all.size();
+  click(R, mid(frame::pickerCardRect(L, ""))); R.key(Key::Down, true); R.key(Key::Enter, true); R.settle(.4);
+  check(R.P().sets().all.size() == many + 1 && frame::pickerChosen() == R.P().sets().all.back().id, "+: another picker, and it is the chosen one");
+  click(R, mid(named(L, "Remove")));
+  check(R.P().sets().all.size() == many, "Remove");
+  click(R, mid(frame::pickerCardRect(L, R.P().sets().all[1].id)));
+  check(frame::pickerChosen() == R.P().sets().all[1].id, "A click on a picture chooses it");
+  click(R, mid(named(L, "Edit slots"))); R.settle(.5);
+  check(R.P().editor() && R.P().editor()->picker().id == R.P().sets().all[1].id && !pageOf(R), "Edit slots: the page goes, the picker stands in the arrangement");
+  if (R.P().editor()) click(R, mid(R.P().editor()->buttonRect("done")));
+  R.settle(.5);
+  L = pageOf(R);
+  check(L != nullptr, "Done: back on the page");
+  if (L) R.app->ui().closeLayer(L);
+  R.app->frame().prefs.reset(picker::kWheel);
+  R.give([](picker::Sets&) {});
+  R.settle(.3);
+  R.clean();
+}
+
 // ============================================================================================ pictures
 
 void pictures(Rig& R) {
@@ -691,6 +1024,59 @@ void pictures(Rig& R) {
   R.settle(.3); const SkPoint pick = R.slot(3); R.mv(pick); R.settle(.2); R.up(pick); R.frame(); R.frame(); R.frame();
   R.shot("picked", near_);
   R.clean();
+  // changing it: edit mode, the cable, the question, the page
+  for (const char* theme : {"dark", "light"}) {
+    std::string t = theme;
+    const std::vector<std::string> ids = ui::Theme::ids();
+    if (std::find(ids.begin(), ids.end(), t) == ids.end()) for (const std::string& id : ids) if (ui::Theme::load(id).light) t = id;
+    R.app->ui().setTheme(t);
+    const std::string tag = t == "dark" ? "" : "-light";
+    R.give([](picker::Sets& v) { v.all[0].slots.resize(7); v.all[0].slots[5] = kSolo; });
+    R.settle(.3);
+    picker::Editor* E = R.P().edit("tools", c);
+    R.settle();
+    auto slot = [&](int i) { return E->board().L.spots[(size_t)i].c(); };
+    R.shot("edit" + tag);
+    click(R, slot(5)); R.mv(slot(5) + SkPoint{0, 60}); R.settle(.2);
+    R.shot("edit-slot" + tag);
+    R.mv(mid(E->chipRect("cmd:transport.play"))); R.dn(mid(E->chipRect("cmd:transport.play")), 0); R.mv(slot(6) + SkPoint{20, 8}); R.settle(.2); R.mv(slot(6) + SkPoint{6, 4}); R.settle(.2);
+    R.shot("edit-drag" + tag);
+    R.up(slot(6), 0); R.settle(.2);
+    click(R, slot(5)); click(R, mid(E->buttonRect("map")));
+    const SkRect solo = spotOf(R, "track:solo:@" + R.S()->tracks[3].id);
+    R.mv(mid(solo)); R.settle(.6);
+    R.shot("cable" + tag);
+    R.mv(barSpot(R, "transport.play")); R.settle(.4);
+    R.shot("cable-play" + tag);
+    R.mv(mid(solo)); click(R, mid(solo)); R.settle(.3);
+    R.shot("question" + tag);
+    click(R, mid(E->askRect(1)));
+    click(R, slot(2)); click(R, mid(E->buttonRect("any"))); R.settle(.3);
+    R.shot("any-command" + tag);
+    R.key(Key::Escape, true); R.settle(.2);
+    E->done(); R.settle();
+    for (const char* shape : {"circle", "grid", "column", "rings"}) {
+      R.give([&](picker::Sets& v) { for (const picker::ShapeInfo& s : picker::shapes()) if (std::string(shape) == s.id) picker::setShape(v.all[0], s.shape); v.all[0].slots[0] = kSolo; });
+      E = R.P().edit("tools", c, 0); R.settle();
+      if (E->buttonRect("mode").isEmpty()) check(false, "no mode button"); else click(R, mid(E->buttonRect("mode")));
+      R.settle(.2);
+      R.shot(std::string("edit-") + shape + tag);
+      E->done(); R.settle();
+    }
+    R.give([](picker::Sets&) {});
+    frame::pickerChosen().clear();
+    R.app->frame().cmds.run("picker.page"); R.settle(.6);
+    R.shot("page" + tag);
+    if (ui::View* L = pageOf(R)) {
+      click(R, mid(frame::pickerCardRect(L, R.P().sets().all[1].id))); R.settle(.3);
+      R.shot("page-second" + tag);
+      R.app->ui().closeLayer(L);
+    }
+    R.settle(.3);
+  }
+  R.app->ui().setTheme("dark");
+  R.give([](picker::Sets&) {});
+  R.clean();
 }
 }  // namespace
 
@@ -718,6 +1104,9 @@ int main(int argc, char** argv) {
       testLists(R);
       testNotes(R);
       testNeighbours(R);
+      testEdit(R);
+      testMap(R);
+      testPage(R);
       testIdle(R);
     }
     pictures(R);
