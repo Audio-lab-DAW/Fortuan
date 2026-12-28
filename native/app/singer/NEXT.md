@@ -1,5 +1,7 @@
 # Real singers in Vocal: where this stands (28 Dec 2026, paused)
 
+The owner, 28 Dec 2026: the vocals are very important. Work resumes when the owner says usage is added (around New Year), split between Fable and Opus. The sound of 4 steps with model-mf is approved by ear.
+
 Works, checked on Linux:
 - `singer_files.*`, `download_window.cpp`: the optional download and its window (`singer_dl_test`: 50 checks). Real cancel in `ai/net*`.
 - `sing_main.cpp`, `soulx.*`, `soulx_score.*`, `CMakeLists.txt`: `fortuan-singer`, the program beside the app that runs the network. Sang 5 test lines, in tune within about 10 cents on most notes, vowels on the beat.
