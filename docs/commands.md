@@ -46,6 +46,8 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Open Ableton Live Set… |  | `file.importAbleton` |
 | Send bundle and notes per bar |  | `file.bundle` |
 | Sign the files I save (on or off) |  | `share.sign` |
+| Open SoundFont or SFZ… |  | `file.importSampled` |
+| Take to Fortuan OS… |  | `plugins.take` |
 | Cloud… |  | `cloud.open` |
 | Send to cloud now |  | `cloud.sendNow` |
 | Keep song out of cloud |  | `cloud.keepOut` |
@@ -155,10 +157,10 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Load a reference song… |  | `ref.add` |
 | Remove reference |  | `ref.remove` |
 | Map: reference song as a line |  | `ref.line` |
+| OSC remote control… |  | `osc.panel` |
 | Energy arc on / off (loudness, tracks playing and brightness) |  | `ni.energyArc` |
 | Draw your energy line |  | `ni.drawArc` |
 | Harmonic ruler on / off (note names along every spectrum view) |  | `ni.harmonicRuler` |
-| OSC remote control… |  | `osc.panel` |
 | Check my mix (levels, clashes, mono, high-pass) |  | `ni.mixCheck` |
 | Gain staging check (tracks too hot or too quiet, the master's headroom) |  | `ni.gainStaging` |
 | Show clashes between tracks |  | `ni.clashes` |
@@ -651,6 +653,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Next listening mode (stereo, mono, side, sub, small speaker) |  | `ref.mode` |
 | Loop the loudest 8 bars (each reference at its loudest part) |  | `ref.loopLoud` |
 | MIDI clock and time code… |  | `midi.sync` |
+| Ableton Link… |  | `link.panel` |
 | Record computer audio |  | `rec.computer` |
 | Stop all sound (panic) |  | `transport.panic` |
 | Restart audio engine |  | `audio.restart` |
@@ -927,4 +930,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-824 commands.
+841 commands.

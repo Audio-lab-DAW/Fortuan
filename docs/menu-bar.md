@@ -25,6 +25,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Film… `video.open`
   - DAWproject (Bitwig, Studio One, Cubase)… `file.importDawproject`
   - Ableton Live Set… `file.importAbleton`
+  - SoundFont or SFZ… `file.importSampled`
   - Projects from Old Fortuan App `file.importElectron`
 - Export
   - Export… (Ctrl+Shift+R) `file.export`
@@ -377,6 +378,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Phrases and DJ Check `arr.phrases`
   - Build Designer… `arr.build`
 
+- Ableton Link… `link.panel`
 - MIDI Clock and Time Code… `midi.sync`
 - Stop All Sound `transport.panic`
 - Restart Audio Engine `audio.restart`
