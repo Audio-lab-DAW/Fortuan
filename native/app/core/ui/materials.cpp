@@ -626,7 +626,7 @@ void Lit::button(const SkRect& r, Face f) {
   if (!f.on)
     for (const auto& s : fOwn)
       if (s.r.contains(r.centerX(), r.centerY()) && r.contains(s.r.centerX(), s.r.centerY())) ++stale;
-  if (f.on && !f.dim && LightEngine::power > 0 && !fC->quickReject(r)) {  // and a button drawn on must have been named one: else it is lit and lights nothing beside it
+  if (f.on && !f.dim && !f.waits && LightEngine::power > 0 && !fC->quickReject(r)) {  // and a button drawn on must have been named one: else it is lit and lights nothing beside it
     bool named = false;
     for (const auto& s : fOwn) named = named || (s.r.contains(r.centerX(), r.centerY()) && r.contains(s.r.centerX(), s.r.centerY()));
     if (!named) {

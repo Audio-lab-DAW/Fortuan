@@ -516,6 +516,7 @@ struct Face {
   bool lamp = false;     // on and shining: the colour at nearly full strength (class Lit, materials.h)
   SkColor onColor = 0;   // 0 = the theme's
   float radius = -1;     // -1 = the theme's
+  bool waits = false;    // on, but it only stands out in grey (a track's Auto while nothing is heard): it lights nothing beside it
 };
 void flatFace(SkCanvas* c, const Theme& t, const SkRect& r, const Face& f);
 

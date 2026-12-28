@@ -308,15 +308,13 @@ Map run(const Input& in, const std::vector<Part>& parts, const std::atomic<bool>
   }
   std::vector<float> x, y;
   monos(in, all, parts, 0, x, y);
-  th.clear();
-  for (size_t w = 0; w < kWays; ++w) th.emplace_back([&, w] {
+  sideBySide(kWays, [&](size_t w) {
     for (size_t i = w; i < (size_t)kSlices && !stopped(stop); i += kWays) {
       const size_t a = i * n / kSlices, b = (i + 1) * n / kSlices;
       const auto q = artifacts({x.begin() + (long)a, x.begin() + (long)b}, {y.begin() + (long)a, y.begin() + (long)b}, in.sr);
       for (size_t k = 0; k < (size_t)kKinds; ++k) m.raw[k][i] = q[k];
     }
   });
-  for (auto& t : th) t.join();
   m.lufs = loudnessOf(all.L, all.R, in.sr, 0, n);
   for (const Part& p : parts) m.parts.push_back(loudnessOf(all.L, all.R, in.sr, (size_t)std::max(0.0, p.a * in.sr), (size_t)std::max(0.0, p.b * in.sr)));
   m.ok = !stopped(stop);
