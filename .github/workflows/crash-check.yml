@@ -1,0 +1,76 @@
+name: Crash check Linux app
+on:
+  push:
+    branches: [crash-reports-check-linux]
+permissions:
+  contents: read
+jobs:
+  linux-app:
+    # the Linux window app and its packages. Built on Ubuntu 22.04, so that they run on every distribution from 2022 on
+    runs-on: ubuntu-24.04
+    container: ubuntu:22.04
+    timeout-minutes: 130
+    defaults:
+      run:
+        shell: bash
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Tools
+        run: |
+          apt-get update -q > /dev/null
+          apt-get install -y -q git curl ca-certificates unzip python3-pip ninja-build pkg-config g++-12 file \
+            libasound2-dev libfontconfig1-dev libcurl4-openssl-dev libdbus-1-dev libgl-dev libegl-dev libxkbcommon-dev \
+            libx11-dev libxext-dev libxcursor-dev libxfixes-dev libxi-dev libxrandr-dev libxss-dev libxtst-dev \
+            libwayland-dev wayland-protocols libdecor-0-dev dpkg-dev rpm squashfs-tools xvfb libgl1-mesa-dri desktop-file-utils > /dev/null
+          pip3 install -q 'cmake>=3.28,<4'
+          curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal > /dev/null
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+      - name: Build
+        env:
+          CC: gcc-12
+          CXX: g++-12
+        run: |
+          SK=$(tools/native-app/fetch_skia.sh linux-Release-x64 "$RUNNER_TEMP/skia")
+          for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
+          cmake -S native/app -B build -G Ninja -DFN_LINUX_APP=ON -DSKIA_DIR="$SK" -DVST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk"
+          cmake --build build --target fortuan_native fortuan_linux_devices_test fortuan_native_crash_test
+          build/fortuan_native_crash_test --out out
+      - name: Names of the functions, for reading crash reports
+        run: |
+          V=$(head -n1 native/app/res/daw-version.txt | tr -d '[:space:]')
+          python3 tools/native-app/make_symbols.py --plat linux-x64 --bin build/fortuan --version "$V" --build "${{ github.run_number }}" --out symbols
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: crash-symbols-linux
+          path: symbols/
+          retention-days: 30
+      - name: Packages (AppImage, deb, rpm)
+        run: |
+          tools/native-app/linux/package.sh build dist
+          cp build/fortuan_linux_devices_test dist/ && tar -C dist -czf dist/tree.tgz tree fortuan_linux_devices_test
+      - name: GPU and window check (Mesa's software driver)
+        run: |
+          mkdir -p nui-out/window
+          xvfb-run -a -s "-screen 0 1600x1000x24" dist/tree/usr/bin/fortuan --selftest nui-out/gpu
+          xvfb-run -a -s "-screen 0 1600x1000x24" timeout 90 dist/tree/usr/bin/fortuan --selftest-window nui-out/window
+          { echo "### Linux app"; echo; echo '```'; cat nui-out/gpu/summary.json nui-out/window/window.json; ls -la dist; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          ! grep -q error nui-out/window/window.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: fortuan-native-linux-app
+          path: dist/Fortuan-Native-linux-x64.*
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: linux-app-tree
+          path: dist/tree.tgz
+          retention-days: 3
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: fortuan-native-linux-app-checks
+          path: nui-out/
+          retention-days: 14
+
