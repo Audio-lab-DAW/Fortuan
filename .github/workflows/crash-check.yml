@@ -1,0 +1,20 @@
+name: Crash check small Windows
+on:
+  push:
+    branches: [crash-reports-check-win]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults: { run: { shell: bash, working-directory: native/app } }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - run: |
+          export PATH="$PATH:/c/Program Files/LLVM/bin"
+          clang++ --version | head -1
+          clang++ -std=c++20 -O2 -DNOMINMAX -I. -I.. crash/crash.cpp frame/json.cpp tests/crash_test.cpp -o ct.exe -Wl,/MAP:ct.map
+          ./ct.exe --out o || true
+          mkdir r; ./ct.exe --child write r || true; ./ct.exe --look r; echo
+          grep -E "writes|deeper|child@|Preferred" ct.map | head
