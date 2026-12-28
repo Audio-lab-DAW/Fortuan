@@ -76,9 +76,35 @@ ChoiceStrip::ChoiceStrip(std::string name, std::vector<std::pair<std::string, st
 }
 
 void ChoiceStrip::setValue(const std::string& v) {
-  if (v == fValue) return;
+  if (v != fValue) choose(v, false);
+}
+
+float ChoiceStrip::light = ChoiceStrip::kLight;
+
+void ChoiceStrip::choose(const std::string& v, bool byHand) {
+  fFrom = -1;
+  for (int i = 0; i < (int)fOpts.size(); ++i) if (fOpts[(size_t)i].first == fValue) fFrom = i;
   fValue = v;
+  fGo = {};
+  fGo.w.jump(1);
+  fGo.to = 1;
+  if (byHand && fFrom >= 0 && window() && !ui::standing() && ui::LightEngine::power > 0) {
+    fGo.w.jump(0);
+    fGo.to = 0;
+    fGo.aim(1, kFade);
+    animate();
+  } else {
+    fFrom = -1;
+  }
   invalidate();
+}
+
+// one step of the fade: the block that goes out, the one that lights up and the edges they reach
+bool ChoiceStrip::tick(double now) {
+  const bool more = fGo.step(now);
+  if (!more) fFrom = -1;
+  invalidate();
+  return more;
 }
 
 void ChoiceStrip::bare() {
@@ -116,11 +142,21 @@ void ChoiceStrip::paint(SkCanvas* c, const ui::Ctx& x) {
   f.setColor(wellC);
   c->drawRRect(cornered(SkRect::MakeXYWH(0, title(), w, kH), 2), f);
   const SkColor col = fColor ? fColor : x.th.accent;
+  // eight steps of light on the way over: the light engine keeps each as a small picture and draws it again next time
+  const float go = fFrom < 0 ? 1.f : std::round(std::clamp(fGo.at(x.now), 0.f, 1.f) * 8) / 8;
+  ui::Lit lit(this, c, x);
+  for (int i = 0; i < (int)fOpts.size() && alpha >= 1; ++i) {  // pale: the choice does nothing now, so it does not shine
+    const float k = fOpts[(size_t)i].first == fValue ? go : i == fFrom ? 1 - go : 0;
+    if (k > 0) lit.lamp(cell(i), col, light * k, kCarry);
+  }
+  lit.ready();
+  lit.well(SkRect::MakeXYWH(0, title(), w, kH), ui::flatCorner(2));
   for (int i = 0; i < (int)fOpts.size(); ++i) {
     const SkRect r = cell(i);
     const bool on = fOpts[(size_t)i].first == fValue, hot = i == fHot && hovered();
-    if (on) {
-      f.setColor(ui::mix(col, wellC, hot ? 0.5f : 0.42f));
+    const float k = on ? go : i == fFrom ? 1 - go : 0;  // the filled block fades over with its light
+    if (k > 0) {
+      f.setColor(ui::mix(ui::mix(col, wellC, on && hot ? 0.5f : 0.42f), wellC, k));
       c->drawRRect(cornered(r, 1.5f), f);
     } else if (hot) {
       f.setColor(withAlpha(x.th.ink, 0.07f));
@@ -155,8 +191,7 @@ bool ChoiceStrip::pointer(const PointerEvent& e, SkPoint p) {
   const int i = at(p);
   if (i < 0) return false;
   if (fOpts[(size_t)i].first != fValue) {
-    fValue = fOpts[(size_t)i].first;
-    invalidate();
+    choose(fOpts[(size_t)i].first, true);
     if (onPick) onPick(fValue);
   }
   return true;
@@ -171,8 +206,7 @@ bool ChoiceStrip::scroll(const ScrollEvent& e, SkPoint) {
   const int to = std::clamp(i + (fAcc > 0 ? -1 : 1), 0, (int)fOpts.size() - 1);
   fAcc = 0;
   if (to != i) {
-    fValue = fOpts[(size_t)to].first;
-    invalidate();
+    choose(fOpts[(size_t)to].first, true);
     if (onPick) onPick(fValue);
   }
   return true;

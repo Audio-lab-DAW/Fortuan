@@ -60,7 +60,9 @@ class LightEngine {
   struct Spec {
     SkRect r;       // the lit button
     SkColor color;
-    bool operator==(const Spec& o) const { return r == o.r && color == o.color; }
+    float k = 1;    // how strong, of a lit button's light
+    float carry = 1;  // how far it reaches, of a lit button's reach; over 1 = the wide light of a chosen block (kLitSkSL)
+    bool operator==(const Spec& o) const { return r == o.r && color == o.color && k == o.k && carry == o.carry; }
   };
   static constexpr float kPower = 1.08f;  // the full strength: 35% more than the .8 of 22 Dec (Ilja, 23 Dec 2026)
   static float power;  // the light of every button lamp; 0 = no light (Settings > Performance > the lightest look)
@@ -102,7 +104,7 @@ class LightEngine {
 class Lit {
  public:
   Lit(View* v, SkCanvas* c, const Ctx& x) : fV(v), fC(c), fX(x) {}
-  void lamp(const SkRect& r, SkColor color) { if (!r.isEmpty()) fOwn.push_back({r, color}); }
+  void lamp(const SkRect& r, SkColor color, float k = 1, float carry = 1) { if (!r.isEmpty() && k > 0) fOwn.push_back({r, color, k, carry}); }
   void dress(const Theme* t) { fDress = t; }  // the buttons from here on stand on a row in its track's colour (null: on the panel)
   void ready();
   void halo(const SkRect& area, float strength = 1);  // the glow around the view's own lamps; strength < 1 = a quieter place (the Mixer)
@@ -110,6 +112,7 @@ class Lit {
   // the light on a raised control's edge; on = its face is lit itself (its own light drowns most of what falls on it)
   void edge(const SkRect& r, float radius, bool on = false);
   void screen(const SkRect& r, float radius);  // the light on a sunk-in box's walls
+  void well(const SkRect& r, float radius);    // the same for a box whose lamps stand inside it (a choice row): they light its walls too
   static constexpr float kHalo = 20;           // the room around a lamp that is drawn again with it, points (the glow reached this far)
   // The strengths, each times LightEngine::power (Ilja, 22 Dec 2026). The glow was .88 of the lamp's colour at the button's edge: 80% weaker = .176.
   // Light caught by an edge was .805 at the lamp: 20% weaker = .644. A sunk-in black screen gives back .6 of what a
@@ -127,7 +130,7 @@ class Lit {
 
  private:
   const Theme* fDress = nullptr;
-  void draw(const SkRect& r, float radius, int mode, float reflects);
+  void draw(const SkRect& r, float radius, int mode, float reflects, bool inside = false);
   View* fV;
   SkCanvas* fC;
   const Ctx& fX;
