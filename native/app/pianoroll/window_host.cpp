@@ -69,6 +69,7 @@ void PianoRoll::buildWindow() {
   fWinTab = add<WinTab>("Notes", [this] { close(); }, [this] { return winMenu(); }, true);
   fInClipBtn = fWinTab->addTool({"In clip", nullptr, [this] { setHost(true); }, "Edit these notes right in the clip, beside the other clips"});
   fLiveTitle = fWinTab->addTool(fS->liveTitle());
+  fWinTab->lay(this);
   fWinTab->leadIn(this);
   fWinTab->shut->tip = "Close note editor (Esc)";
   fWinTab->isFull = [this] { return fFilled; };
@@ -77,6 +78,7 @@ void PianoRoll::buildWindow() {
   fWinTab->onAway = [this] { fFolded = !fFolded; placeWindow(); };
   fWinTab->isAway = [this] { return fFolded; };
   fWinTab->setHidden(true);
+  fWinTab->band->setHidden(true);
   fWinTab->lead->setHidden(true);
 }
 
@@ -109,6 +111,7 @@ void PianoRoll::nameWindow(const std::string& track) {
 void PianoRoll::hostLook() {
   fWinTab->setHidden(inClip);
   fWinTab->lead->setHidden(inClip);
+  fWinTab->band->setHidden(inClip);
   fSide->setHidden(inClip);
   if (inClip) fTabs->setHidden(true);
   if (!inClip) fTrackBoxes->setHidden(true);
