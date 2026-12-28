@@ -159,7 +159,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Resonant Matter `inst.rmat.add`
   - Starlings `inst.starl.add`
   - Butterfly `inst.bfly.add`
-  - Throat `inst.thrt.add`
+  - Vocal `inst.thrt.add`
   - Canvas `inst.canvs.add`
   - Carousel `inst.carou.add`
   - Rosetta `inst.meldo.add`

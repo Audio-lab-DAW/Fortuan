@@ -690,7 +690,7 @@ void installMoreCommands(AppCore& app) {
   C("inst.meldo.add", "Add a Rosetta track (two sounds in one note that melt into each other)", "Insert", "rosetta two-part synth melt morph meld nahual two sounds halves", instAdd("meldo"));
   C("inst.etrum.add", "Add an Electrum track (melts any two instruments into one)", "Insert", "electrum melt morph merge combine layer stack split two instruments container meld", instAdd("etrum"));
   C("inst.carou.add", "Add a Carousel track (a turning drum that plucks and bows a ring of strings, bells or wood)", "Insert", "carousel music box hurdy gurdy wheel pins strings bells marimba", instAdd("carou"));
-  C("inst.thrt.add", "Add a Throat track (a voice built from a real throat)", "Insert", "throat voice mouth vowel formant choir talk sing", instAdd("thrt"));
+  C("inst.thrt.add", "Add a Vocal track (a voice built from a real throat)", "Insert", "vocal throat voice mouth vowel formant choir talk sing", instAdd("thrt"));
   C("inst.canvs.add", "Add a Canvas track (paint sound)", "Insert", "canvas paint draw picture photo spectral image drawing", instAdd("canvs"));
   auto fxAdd = [ap](const char* type) {
     return [ap, type] {

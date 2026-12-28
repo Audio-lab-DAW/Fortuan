@@ -91,13 +91,13 @@ bool Song::setClipNotes(const std::string& id, std::vector<ENote> ns, bool live,
   return done(t, live);
 }
 
-bool Song::editTrack(int ti, const char* label, const std::function<bool(fm::Value&)>& f) {
+bool Song::editTrack(int ti, const char* label, const std::function<bool(fm::Value&)>& f, bool live) {
   if (ti < 0 || ti >= (int)tracks.size()) return false;
-  fm::Tx t = tx(label, false);
+  fm::Tx t = tx(label, live);
   Value v = t.root().get("tracks").at(ti);
   if (!f(v)) return false;
   t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)ti)}, v);
-  return done(t, false);
+  return done(t, live);
 }
 
 bool Song::setCortexModel(int ti, const std::string& key, const std::string& id, Value model, const char* label) {
