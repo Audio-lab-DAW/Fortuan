@@ -271,6 +271,9 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     R tools; tools.kind = R::Action; tools.id = "tool.more"; tools.label = "Mouse tools…"; tools.options = {"Open"};
     tools.hint = "A tool on a held key, the middle button or a side button. As many as you like";
     tools.keywords = "third tool command click middle button scissors marquee pointer eraser left right mouse trackball logitech razer";
+    R pick; pick.kind = R::Action; pick.id = "picker.page"; pick.label = "Tool Picker…"; pick.options = {"Open"};
+    pick.hint = "Hold the wheel button: your tools stand around the pointer. Any button, shape and slots";
+    pick.keywords = "tools at pointer radial pie wheel menu middle button circle grid fan slots map cable macro tool picker";
     R deck; deck.kind = R::Action; deck.id = "deck.page"; deck.label = "Macro devices…"; deck.options = {"Open"};
     deck.hint = "What the keys and dials of your Stream Deck, Loupedeck or other macro device do. Found when you plug it in";
     deck.keywords = "stream deck elgato loupedeck razer stream controller mirabox ajazz logitech mx creative console tourbox contour shuttle x-keys powermate macro pad keypad dial knob";
@@ -285,6 +288,8 @@ void addMoreSettings(std::vector<SettingTab>& t) {
       X("keyboard.keepKeys", "Keys that stay shortcuts", "", "Keyboard piano on: type the keys one after another, such as AF. They do their shortcut and play no note"),
       H("Mouse tools"),  // Settings > Shortcuts > Mouse tools draws them itself (frame/settings_mouse.cpp)
       tools,
+      H("Tool Picker"),  // frame/settings_picker.cpp
+      pick,
       H("Macro devices"),  // frame/settings_decks.cpp
       deck,
     }});

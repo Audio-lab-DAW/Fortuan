@@ -517,6 +517,11 @@ std::vector<MenuItem> ArrangeScreen::moreItems(int i) {
   set.sub = "Add or reassign";
   set.run = [this] { if (runCmd) runCmd("tool.more"); };
   v.push_back(std::move(set));
+  MenuItem pick;
+  pick.label = "Tool Picker…";
+  pick.sub = "Tools at the pointer";
+  pick.run = [this] { if (runCmd) runCmd("picker.page"); };
+  v.push_back(std::move(pick));
   MenuItem gone;
   gone.label = "Remove this tool";
   gone.run = [change] { change([](std::vector<MouseTool>& a, size_t k) { a.erase(a.begin() + (long)k); }); };

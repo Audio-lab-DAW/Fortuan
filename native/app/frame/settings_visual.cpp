@@ -281,6 +281,7 @@ const std::vector<SubDef>& subDefs() {
       {"layout", "", {"", "Map", "Visualizer", "Over tracks", "Top bar and transport bar", "Track controls", "Floating extras"}},
       {"keys", "Keys", {"Your keyboard"}, true},
       {"keys", "Mouse tools", {"Mouse tools"}, true},
+      {"keys", "Tool Picker", {"Tool Picker"}, true},
       {"keys", "Macro devices", {"Macro devices"}, true},
       {"arrange", "Arrangement", {"Grid", "Loop", "Live", "How Live shows", "Zoom and scroll", "Time clock"}},
       {"arrange", "Playing and clips", {"Stop, solo and record", "New clips"}},
