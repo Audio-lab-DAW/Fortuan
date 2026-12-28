@@ -5,8 +5,9 @@
 
 Run by downloads.yml after native-ui.yml has published (no --tag: the Latest release), and by whoever adds a file to the
 page later. Running it twice changes nothing. It renames by GitHub's own "rename a file of a release", so no file is sent
-again, and it never touches the two zips of the app's own updates or fortuan-native-manifest.json: installed copies find
-their update through those names (native/app/frame/updater.h). --dry only reads, and prints what it would write."""
+again, and it never touches fortuan-native-manifest.json: installed copies find their update through that name
+(native/app/frame/updater.h). The two zips it names are on the release "Older versions" since 1.869; the page links to one only
+when its installer is missing. --dry only reads, and prints what it would write."""
 import argparse, json, re, subprocess, sys
 
 # on the page -> as the build writes it
@@ -48,11 +49,11 @@ def new_in(notes, version):
     return [m[1] for m in (re.match(rf'v{re.escape(version)} (.+)', l.strip()) for l in notes.split('\n')) if m]
 
 
-def text(repo, tag, version, names, notes, tail):
-    """The page's text for the files that are there."""
-    link = lambda n: f'[`{n}`](https://github.com/{repo}/releases/download/{tag}/{n})'
+def text(repo, tag, version, names, notes, tail, zips={}):
+    """The page's text for the files that are there. zips: the addresses of the update zips that are not on this page."""
+    link = lambda n: f'[`{n}`]({zips.get(n) or f"https://github.com/{repo}/releases/download/{tag}/{n}"})'
     doc = f'https://github.com/{repo}/blob/main/docs/install.md'
-    first = lambda *c: next((n for n in c if n in names), None)
+    first = lambda *c: next((n for n in c if n in names or n in zips), None)
     rows = []  # in Ilja's order: Mac, Windows, Linux, Fortuan OS (names line of 26 Dec 2026: NS3 MW2 LN1 SY1 SD1 VN1 TB2)
     mac = first('Fortuan-macOS.pkg', 'Fortuan-Native-mac-universal.zip')
     if mac:
@@ -122,15 +123,19 @@ def tidy(gh, repo, tag=None, rid=None):
     m = re.fullmatch(r'fortuan-(\d+(?:\.\d+)+)-build(\d+)', r['tag_name'])
     if not m:
         sys.exit(f'{r["tag_name"]} is not an app release')
-    notes = ''
+    notes, zips = '', {}
     if MANIFEST in have:
         try:
-            notes = json.loads(gh.read(have[MANIFEST])).get('notes', '')
+            man = json.loads(gh.read(have[MANIFEST]))
+            notes = man.get('notes', '')
+            for n, b in (('Fortuan-Native-mac-universal.zip', man), ('Fortuan-Native-windows-x64.zip', man.get('win', {}))):
+                if n not in have and b.get('url'):
+                    zips[n] = b['url']
         except Exception as e:  # the page is fine without the list of changes
             print(f'::warning title=Download page::the changes were not read: {getattr(e, "stderr", None) or e}')
     tail = next((l.strip() for l in (r.get('body') or '').split('\n') if re.match(r'\s*(Commit|Build) ', l)), '')
     tail = re.sub(r'^Commit (\w+), run (\d+)\.?$', rf'Build {m[2]}, commit \1, run \2.', tail)
-    title, body = f'Fortuan {m[1]}', text(repo, r['tag_name'], m[1], set(have), notes, tail)
+    title, body = f'Fortuan {m[1]}', text(repo, r['tag_name'], m[1], set(have), notes, tail, zips)
     if (r.get('name'), (r.get('body') or '').replace('\r\n', '\n')) != (title, body):
         gh.write(r['id'], title, body)
         print('title and text written')

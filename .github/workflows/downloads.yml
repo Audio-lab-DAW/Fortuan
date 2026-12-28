@@ -43,7 +43,7 @@ jobs:
         run: |
           REL=${TAG:-$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)}
           echo "REL=$REL" >> "$GITHUB_ENV"
-          gh release download "$REL" --repo "$GITHUB_REPOSITORY" --pattern Fortuan-Native-windows-x64.zip --dir dist
+          python tools/native-app/get_zip.py --repo "$GITHUB_REPOSITORY" --tag "$REL" --dir dist win
       - name: Make Fortuan-Windows-Setup.exe
         shell: pwsh
         run: tools/native-app/windows/make_installer.ps1 -Zip dist/Fortuan-Native-windows-x64.zip -Out dist | Tee-Object -FilePath made.txt
@@ -83,7 +83,7 @@ jobs:
         run: |
           REL=${TAG:-$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)}
           echo "REL=$REL" >> "$GITHUB_ENV"
-          gh release download "$REL" --repo "$GITHUB_REPOSITORY" --pattern Fortuan-Native-mac-universal.zip --dir dist
+          python3 tools/native-app/get_zip.py --repo "$GITHUB_REPOSITORY" --tag "$REL" --dir dist mac
       - name: Make Fortuan-macOS.pkg
         run: tools/native-app/mac/make_pkg.sh dist/Fortuan-Native-mac-universal.zip dist | tee made.txt
       - name: Install it, look at the Mac, run Fortuan, install over it, remove it
@@ -119,7 +119,8 @@ jobs:
       - name: One line for Terminal and PowerShell
         run: |
           REL=${TAG:-$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)}
-          gh release download "$REL" --repo "$GITHUB_REPOSITORY" --pattern 'Fortuan-Linux.*' --pattern Fortuan-Native-mac-universal.zip --pattern Fortuan-Windows-Setup.exe --dir dist
+          gh release download "$REL" --repo "$GITHUB_REPOSITORY" --pattern 'Fortuan-Linux.*' --pattern Fortuan-Windows-Setup.exe --dir dist
+          python3 tools/native-app/get_zip.py --repo "$GITHUB_REPOSITORY" --tag "$REL" --dir dist mac
           python3 tools/native-app/fill_lines.py --repo "$GITHUB_REPOSITORY" --tag "$REL" --out lines dist/*
           gh release upload "$REL" lines/* --repo "$GITHUB_REPOSITORY" --clobber
           python3 tools/native-app/release_page.py --repo "$GITHUB_REPOSITORY" --tag "$REL" | tee -a out.txt
