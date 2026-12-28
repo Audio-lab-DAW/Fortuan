@@ -20,6 +20,7 @@
 #include "core/pointers.h"
 #include "core/note_name.h"
 #include "devices/catalog.h"
+#include "cloud/cloud.h"
 #include "core/app_core.h"
 #include "core/ui/materials.h"
 #include "core/ui/glass_windows.h"
@@ -791,6 +792,7 @@ void AppCore::wireSettings() {
     if (id == "energy.sign" && p.flag(id) == (p.text("ui.hide.top.energy") == "1")) fArr->hideControl("top.energy", !p.flag(id));
     else if (id == "ui.hide.top.energy" && p.flag("energy.sign") == (p.text(id) == "1")) p.set("energy.sign", frame::Json(p.text(id) != "1"));
     if (id == "midi.sync.out") midiLightsPlace();
+    if (id.rfind("link.", 0) == 0) rest::linkApply(*this);
   });
   fCtl->hub().onMidi = [this](bool out) { if (!out) fEnergy.touched(); fArr->midiLight(out); };
   fCtl->hub().appPaint[&fCtl] = [this] { midiLightsPlace(); };
@@ -811,6 +813,7 @@ void AppCore::wireSettings() {
   };
   song::Song::afterSave = [this](const song::Song& s) {
     dropKept(s);  // the song's own file is newer now
+    if (fCloud) fCloud->saved(s.path);
     if (fFrame->prefs.flag("project.pngNext"))
       for (auto& [n, png] : files::songPreviews(s, fHost.fontMgr()))
         if (n == "preview/wide.png") frame::writeFileAtomic(str(u8(s.path).replace_extension(".png")), png);

@@ -145,6 +145,7 @@ SliceBar::SliceBar(AppCore& app, ArrangeScreen* s) : InClipBar(app, s) {
   fBy = pill("Cut at: Hits", true, "Where the clip is cut. Click a slice: hear it. Double-click: add or remove a cut. Drag: move it. Alt-click: remove it", nullptr);
   fBy->onClick = [this, list, item] {
     std::vector<MenuItem> m;
+    if (!fK.own.empty()) m.push_back(item("Slices of file", fK.mode == "file", [this] { fK.mode = "file"; find(); }));
     for (auto [k, l] : {std::pair{"hits", "Hits"}, {"grid", "Beat grid"}, {"equal", "Equal parts"}}) m.push_back(item(l, fK.mode == k, [this, k = std::string(k)] { fK.mode = k; find(); }));
     list(fBy, m);
   };
@@ -217,8 +218,8 @@ void SliceBar::find() {
 }
 
 void SliceBar::show() {
-  fBy->setText(fK.mode == "hits" ? "Cut at: Hits" : fK.mode == "grid" ? "Cut at: Grid" : "Cut at: Parts");
-  fEvery->setHidden(fK.mode == "hits");
+  fBy->setText(fK.mode == "hits" ? "Cut at: Hits" : fK.mode == "file" ? "Cut at: File" : fK.mode == "grid" ? "Cut at: Grid" : "Cut at: Parts");
+  fEvery->setHidden(fK.mode == "hits" || fK.mode == "file");
   if (fK.mode == "equal") fEvery->setText(std::to_string(fK.parts) + " parts");
   else for (auto [g, l] : {std::pair{.25, "1/16"}, {.5, "1/8"}, {1.0, "1/4"}, {2.0, "1/2"}, {4.0, "1 bar"}}) if (fK.grid == g) fEvery->setText(std::string("Every ") + l);
   fCount->setText(fBusy ? "Listening…" : std::to_string(fK.slices().size()) + " slices");

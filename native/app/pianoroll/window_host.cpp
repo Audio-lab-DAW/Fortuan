@@ -86,8 +86,8 @@ void PianoRoll::buildWindow() {
   fWinTab->onFull = [this](bool on) { fFolded = false; fillWindow(on); };
   fWinTab->canFill();
   fWinTab->onAway = [this] { fFolded = !fFolded; placeWindow(); };
+  fWinTab->isAway = [this] { return fFolded; };
   fWinTab->setHidden(true);
-  fWinTab->lights->setHidden(true);
   fWinTab->lead->setHidden(true);
 }
 
@@ -120,7 +120,6 @@ void PianoRoll::nameWindow(const std::string& track) {
 void PianoRoll::hostLook() {
   fWinTab->setHidden(inClip);
   fWinTab->lead->setHidden(inClip);
-  fWinTab->lights->setHidden(inClip);
   fSide->setHidden(inClip);
   if (inClip) fTabs->setHidden(true);
   if (!inClip) fTrackBoxes->setHidden(true);
@@ -234,15 +233,14 @@ void PianoRoll::placeWindow() {
   YGNodeStyleSetPosition(node(), YGEdgeLeft, r.left());
   YGNodeStyleSetPosition(node(), YGEdgeTop, r.top());
   width(r.width());
-  const float mid = NoteBar::kTop + NoteBar::kTitleH + NoteBar::kKeyH / 2, lit = fWinTab->lights->wide();
+  const float mid = NoteBar::kTop + NoteBar::kTitleH + NoteBar::kKeyH / 2;
   clips = fFolded;
   height(fFolded ? 2 * mid : r.height());  // folded to its first row, the rest is laid out as before
-  // on top the round buttons, the name, the keys and the gear; under them the notes, the boxes at the right, the hint line at the foot
+  // on top the name, the keys, the gear, full size and the X; under them the notes, the boxes at the right, the hint line at the foot
   const float W = r.width(), H = r.height();
   const float named = std::min(150.f, fWinTab->leadWidth());
-  fHeadH = fBar->layWindow(W, fWinTab->fullWidth() + 2 * WinTab::kInset, lit + 6 + named + 14);
-  setAbs(fWinTab->lights, NoteBar::kPadX - 2, mid - WinTab::kH / 2, lit, WinTab::kH);
-  setAbs(fWinTab->lead, NoteBar::kPadX + lit + 6, mid - WinTab::kH / 2, named, WinTab::kH);  // in line with the buttons
+  fHeadH = fBar->layWindow(W, fWinTab->fullWidth() + 2 * WinTab::kInset, named + 14);
+  setAbs(fWinTab->lead, NoteBar::kPadX, mid - WinTab::kH / 2, named, WinTab::kH);  // in line with the buttons
   setAbs(fBar, 0, 0, W, fHeadH);
   const float ch = std::max(40.f, H - fHeadH - kIn - kHint), cw = W - 2 * kIn - kColumn - 7;
   const float row = fTabs->sync() ? ClipTabs::kH + 4 : 0;  // one clip and no ghosts: no tabs

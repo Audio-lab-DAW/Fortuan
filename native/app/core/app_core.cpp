@@ -7,7 +7,9 @@
 #include "arrange/settings_mark.h"
 #include "arrange/warp_bar.h"
 #include "arrange/loop_hand.h"
+#include "cloud/cloud.h"
 #include "core/app_core.h"
+#include "loops/sampled.h"
 #include "core/desktops.h"
 #include "core/preset_sounds.h"
 #include "devices/plug_pics.h"
@@ -79,6 +81,8 @@
 #include "pf421.h"
 #include "scene.h"
 #include "touchbar/place.h"
+#include "video/frames.h"
+#include "video/scorer.h"
 
 namespace fn {
 
@@ -838,16 +842,16 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   });
   {
     frame::CommandDef d;
-    d.id = "plugins.list"; d.title = "Plug-ins…"; d.group = "View"; d.keywords = "vst vst3 clap au plugin scan ara melodyne";
+    d.id = "plugins.list"; d.title = "Plug-ins…"; d.group = "View"; d.keywords = "vst vst3 clap lv2 au plugin scan ara melodyne";
     d.run = [this] { plug::openPluginsWindow(fUi, *fPlug, [this](const plug::Found& p) { addPlugin(p); }); };
     fFrame->cmds.add(std::move(d));
     frame::CommandDef b;
-    b.id = "plugins.add"; b.title = "Add a plug-in…"; b.group = "Insert"; b.keywords = "vst vst3 clap au plugin effect instrument browser";
+    b.id = "plugins.add"; b.title = "Add a plug-in…"; b.group = "Insert"; b.keywords = "vst vst3 clap lv2 au plugin effect instrument browser";
     b.run = [this] { browserRoom(); fDevices->openPluginBrowser(false); };
     fFrame->cmds.add(std::move(b));
     fDevices->browser()->onScan = [this] { fFrame->cmds.run("plugins.scan"); };
     frame::CommandDef s;
-    s.id = "plugins.scan"; s.title = "Look for new plug-ins"; s.group = "View"; s.keywords = "vst vst3 clap au plugin scan rescan";
+    s.id = "plugins.scan"; s.title = "Look for new plug-ins"; s.group = "View"; s.keywords = "vst vst3 clap lv2 au plugin scan rescan";
     s.run = [this] {
       fPlug->look([this](const std::string& err) { if (err.empty()) tellPlugins(true); else fUi.notify("Plug-ins: " + err, 2); });
     };
@@ -855,7 +859,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   }
   // controllers (stage 12): the real MIDI system only in the app itself, never in the gallery tests
   fCtlModel = std::make_unique<ctl::SongModel>(*fArr);
-  fCtl = std::make_unique<ctl::Controllers>(*fFrame, fUi, *fCtlModel, startup ? ctl::makePlatformMidi() : nullptr);
+  fCtl = std::make_unique<ctl::Controllers>(*fFrame, fUi, *fCtlModel, startup ? ctl::makePlatformMidi() : nullptr,
+                                             [this] { fHost.wakeFromThread(); });
   fCtl->livePage = [this] { return makeLiveSetup(*this); };
   fKeys->setHub(&fCtl->hub());
   fCtl->padsShown = [this] { return fKeys && fKeys->visible(); };
@@ -890,6 +895,10 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
       items.push_back({"Remove link to " + ctl::Maps::messageName(*m), [&maps, pid] { maps.unmap(pid); }});
   };
   setDecks(startup ? decks::makeDeckSystem() : nullptr);
+  if (startup) {
+    fCtl->osc().start();
+    if (!fCtl->osc().error().empty()) fUi.notify("OSC is off: " + fCtl->osc().error(), 2);
+  }
   setTouchBar(startup ? tbar::makeStrip() : nullptr);
   fArr->onHeard = [this] { fDevices->invalidate(); };
   fArr->onState = [this] { trainHold(); if (fCtl) fCtl->hub().appChangedSoon(); if (fDecks) fDecks->soon(); };  // the controllers' lights and screens follow the app
@@ -1091,9 +1100,11 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   cmds::installArrangeCommands(*this);  // task W1-C: sections, markers, scenes as a song
   cmds::installTrackMenu(*this);  // task RST-A: the track menus and the menu under the tracks (cmds/track_menu.cpp)
   rest::install(*this);              // task NGP7: the features behind the last parity commands (rest/)
+  fVideo = std::make_unique<video::Scorer>(*this);  // a film and its music
   lessons::install(*this);           // task NGP4: Lessons (help.lessons, lm.*)
   setup::install(*this);             // the setup of a new app (help.setup)
   feedback::install(*this);          // the Feedback window (help.feedback, help.report)
+  wireCloud();                       // the user's own cloud (cloud.open)
   tips::install(*this);              // the Tips window (help.tips)
   tpl::install(*this);               // templates, New song (core/templates.cpp)
   wireClipDock();
@@ -1635,7 +1646,7 @@ AppCore::~AppCore() {
   fSet.reset();      // so is the next song of the set list
   frame::axolotlHost().later = nullptr;
   ui::noticeHeard = nullptr;
-  for (const char* id : {"energy.now", "energy.engineRest", "general.checkUpdates", "plugins.scanAtStart"}) frame::settingLive().erase(id);
+  for (const char* id : {"energy.now", "energy.engineRest", "general.checkUpdates", "general.autoUpdate", "plugins.scanAtStart"}) frame::settingLive().erase(id);
   dev::pickerSettings = nullptr;
   frame::mouseToolsOf() = nullptr;
   frame::mouseKeysOf() = nullptr;
@@ -1657,6 +1668,7 @@ AppCore::~AppCore() {
   fDevices->clearDrawers();
   fDevices->browserHome();  // out of its own window: the windows go below
   dropBrowserStash();
+  dropCloud();
   dropBrowserSplice();
   dropBrowserFiles();
   fDevices->browser()->dropSamplesView();
@@ -1703,11 +1715,13 @@ void AppCore::timeUp() {
   if (fMoveDue > 0 && std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count() >= fMoveDue - 0.02) nowAndThen();
   if (fArr) fArr->settingsMark()->turn();
   frame::axolotlTimeUp();
+  rest::linkTimeUp(*this, std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count());
   if (fComfort) fComfort->later();
   energyLater();
   if (fDecks) fDecks->timeUp();
   if (fPicker) fPicker->timeUp();
   if (fFiles2) fFiles2->hearLater();
+  cloudTimeUp();
 }
 
 void AppCore::appShown(bool shown) {
@@ -1718,6 +1732,7 @@ void AppCore::appShown(bool shown) {
   if (shown && fComfort) readPower();
   if (shown && fComfort) { fComfort->input(); fComfort->apply("comfort.night"); }  // the computer may have slept past the hour
   applyRates();
+  cloudShown(shown);
   if (shown && fDecks) fDecks->front();
   if (!shown) songTick(true);
   else if (!fStartup) fFrame->checkUpdatesQuietly();  // (before the first frame the start itself looks, once the splash is gone)
@@ -2050,12 +2065,15 @@ void AppCore::engineReady() {
   if (fAi) fAi->jobs.pump();  // the training helper said something
   if (fPics) fPics->pump();
   if (fDecks) fDecks->pump();  // a key of a macro device
+  if (fCtl) fCtl->osc().pump();  // a phone or tablet moved something
   if (fBar) fBar->pump();
   if (fPresets) fPresets->pump();
   if (fSamples) fSamples->sound.pump();  // the words of a search were read
   placesPump();  // a folder is read, a song's tracks are known
   splicePump();  // Splice answered
   if (fRoom) fRoom->pump();  // a phone as microphone
+  cloudPump();   // a song was sent, or one came
+  if (fVideo) fVideo->pump();  // a frame, the cuts or the sound of the film
 }
 
 void AppCore::noteAwake() {
@@ -2309,16 +2327,23 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
     for (const std::string& p : paths) fAi->trainer.add(p);
     return;
   }
+  if (paths.size() == 1 && fVideo && video::isVideoFile(paths[0]) && fArr && !fArr->hidden() && fArr->song() && !none) { fVideo->dropped(paths[0]); return; }
   if (setListTakes(*this, paths, x / fUi.zoom(), y / fUi.zoom())) return;
   if (paths.size() == 1 && frame::onThemePage(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom())) && fFrame->themePicture(paths[0])) return;
   auto sound = [](const std::string& p) {  // never a song: no "damaged song" message for it
     std::string x = std::filesystem::path(p).extension().string();
     for (char& c : x) c = (char)std::tolower((unsigned char)c);
-    for (const char* k : {".wav", ".wave", ".flac", ".aif", ".aiff", ".mp3", ".m4a", ".ogg"}) if (x == k) return true;
+    for (const char* k : {".wav", ".wave", ".flac", ".aif", ".aiff", ".aifc", ".caf", ".mp3", ".m4a", ".aac", ".ogg", ".oga", ".rx2", ".rex", ".rcy"}) if (x == k) return true;
     return false;
   };
   if (fDevices && !paths.empty() && (sound(paths[0]) || dev::canvasPhotoFile(paths[0])) && fDevices->canvasDrop(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()), paths[0])) return;
   if (fDevices && !paths.empty() && sound(paths[0]) && fDevices->castDrop(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()), paths[0])) return;  // Ballistic's picture: a cast
+  if (!paths.empty() && loops::isSampled(paths[0]) && fArr && fArr->song()) {  // SoundFont, SFZ: a Sampler on a new track
+    midiwin::Hub::DropSpot d;
+    if (midiwin::hub().dropAt) d = midiwin::hub().dropAt(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()));
+    rest::openSampled(*this, paths[0], d.ok ? d.track : fArr->selTrack);
+    return;
+  }
   for (const std::string& p : paths)
     if (!sound(p) && openSong(p)) { fFrame->session.project = p; fFrame->session.addRecent(p); return; }
   if (!paths.empty() && !fArr->hidden() && fArr->takesReference(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()))) {  // the Master row, the Map, the Mixer
@@ -2343,7 +2368,7 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
     for (const std::string& p : paths) {
       std::string low = p;
       for (char& c : low) c = (char)std::tolower((unsigned char)c);
-      for (const std::string e : {".wav", ".wave", ".flac", ".mp3", ".aif", ".aiff", ".m4a", ".ogg"})
+      for (const std::string e : {".wav", ".wave", ".flac", ".mp3", ".aif", ".aiff", ".aifc", ".caf", ".m4a", ".aac", ".ogg", ".oga", ".rx2", ".rex", ".rcy"})
         if (low.size() > e.size() && low.compare(low.size() - e.size(), e.size(), e) == 0) { audio.push_back(p); break; }
     }
     if (!audio.empty()) { rest::addAudioFiles(*this, std::move(audio), track, beat); return; }

@@ -40,10 +40,12 @@ namespace tpl { struct NewSong; }
 namespace bench { class B1Runner; }
 namespace smp { class SamplesFeature; }
 namespace rest { class AutoFreeze; class Standby; }
+namespace video { class Scorer; }
 namespace plug { class PicKeeper; class PresetKeeper; }
 namespace picker { class System; }
 namespace places { struct Drag; class FilesPage; class Scanner; }
 namespace splice { class SplicePage; class Client; }
+namespace cloud { class Cloud; }
 namespace dev { class DragMark; }
 namespace ui { class StashPage; }
 class SoundPage;
@@ -76,6 +78,7 @@ class AppCore {
 
   // Frame contract: draw only when needsFrame(now) is true. Everything is in points; scale = pixels per point.
   bool needsFrame(double now) const;
+  video::Scorer* video() const { return fVideo.get(); }
   void engineReady();  // after Host::wakeFromThread(): the engine has answers or events, taken without a frame
   // full = redraw everything (tests compare it with the dirty-area result)
   // task SPB: the first half of a frame, before the platform takes a drawable: animation ticks and layout. false = nothing
@@ -194,6 +197,7 @@ class AppCore {
   bool placeTracks(const std::string& song, const std::vector<std::string>& ids, int at);  // tracks of another song in front of track `at` (-1 = under the selected one)
   void showDevices(bool on);  // the devices dock under the arrangement (Shift+D)
   void showArrangement(bool on);
+  cloud::Cloud* cloudIf() { return fCloud.get(); }
   SetList* setListIf() { return fSet.get(); }  // null while the app closes: windows go after it
   SetList& setList() { return *fSet; }      // songs in a row for a show (core/set_list.h)
   bool openSong(const std::string& path);   // false: not a song, or it could not be read (said in a notification)
@@ -302,6 +306,15 @@ class AppCore {
   void showTabs();
   void lookBack(const SongTab& t, bool place = true);  // place: the playhead too
   friend class SetList;
+  friend class cloud::Cloud;
+  std::unique_ptr<cloud::Cloud> fCloud;  // songs in the user's own cloud (cloud/); null in the web build and while the app closes
+  void wireCloud();
+  void dropCloud();
+  void cloudPump();
+  void cloudTouched();
+  void cloudTimeUp();
+  void cloudShown(bool front);
+  bool cloudHolds(std::function<void()> then);  // Quit waits for a song that is going out
   std::unique_ptr<SetList> fSet;
   // a song of the set list, on screen: read already (own), waiting in a tab, or now = the engine plays it
   void showSetSong(std::unique_ptr<song::Song> own, const song::Song* tab, const ui::ArrangeScreen::Adopted* now);
@@ -366,7 +379,7 @@ class AppCore {
   void energyLater();        // the time asked for with callLater is over
   void energyAsk();          // the next look at the power supply, if one is needed
   void readPower();
-  void touched() { fEnergy.touched(); fComfort->input(); }  // any key, click, move, scroll or controller
+  void touched() { fEnergy.touched(); fComfort->input(); cloudTouched(); }  // any key, click, move, scroll or controller
   bool fInBack = false, fKeepFailed = false, fQuitWaits = false;
   double fMoveDue = 0;      // when nowAndThen() has something to do; 0 = nothing waits
   bool fSessionLive = false;  // the last session was looked at, or a song was opened: from now on this run writes it
@@ -517,6 +530,7 @@ class AppCore {
   std::unique_ptr<SoundCards> fCards;  // several sound cards (core/sound_cards.cpp)
   std::unique_ptr<RoomFix> fRoom;     // room correction (core/room_fix.cpp)
   std::unique_ptr<SoundPage> fSound;  // Settings > Audio (core/sound_page.cpp); last: destroyed first
+  std::unique_ptr<video::Scorer> fVideo;  // music and sound to picture (video/scorer.h)
 };
 
 }  // namespace fn

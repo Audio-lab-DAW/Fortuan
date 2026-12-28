@@ -33,6 +33,8 @@ class Surface {
   virtual void attach() = 0;                         // hello: modes, screen, lights
   virtual void detach() = 0;                         // goodbye: screen cleared, lights dark, held notes released
   virtual bool message(const uint8_t* b, size_t n) = 0;  // true = used
+  virtual bool fingers() const { return false; }     // every finger bends and presses by itself: thousands of messages a second
+  virtual void move(const MidiNoteMove& m) {}        // MIDI 2.0: one note moves by itself
   virtual void tick(double now) {}                   // a wake came due (hub clock, seconds)
   virtual double nextDue() const { return -1; }      // when it needs the next tick (-1 = nothing pending)
   virtual bool saysAgain() const { return false; }   // the box may still be starting up at attach(): sayAgain() a few times after it
@@ -96,7 +98,13 @@ class Hub {
   Templates& templates() { return fTemplates; }
   PushMap& pushMap() { return *fPushMap; }     // what the Push 1's buttons do and how they light
   // where the mixing surfaces and grids stand, shared, so an extender stays beside its main unit
-  struct Desk { int first = 0; bool plug = false; int grid = 0; } desk;
+  struct Desk {
+    int first = 0, grid = 0;
+    // the mixing surfaces: what the knobs turn ("pan", "send", "plug", "eq", "inst", "track"), which send, which 8 of the knobs
+    std::string knobs = "pan";
+    int send = 0, page = 0;
+    bool flip = false, levels = false, clock = false;  // faders and knobs swapped; levels on the display; time instead of bars
+  } desk;
   int surfaces(const std::string& profile) const;  // how many of a kind are on
   // what a device works as: "" = by its name, "generic", "mcu", "hui", or a grid's kind (ctl/grid.h)
   std::string worksAs(const std::string& name) const;
@@ -108,7 +116,8 @@ class Hub {
   struct Last { std::string dev; char type = 0; int ch = 0, num = 0, val = 0; } last;
   std::function<void()> onActivity;
   std::function<void(bool out)> onMidi;  // a message came in, or went out to a device that is no pad controller (the lights in the bar)
-  bool mpe() const;       // Settings: MPE input
+  bool mpe() const;       // Settings: MPE input is not off: a controller that plays MPE is played as one
+  bool mpeAll() const;    // it is Always: every keyboard is
   bool pressure() const;  // Settings: pad and key pressure
   std::function<void(const std::string&)> say;  // a line for the user (linked, a device was stopped)
 
@@ -128,6 +137,7 @@ class Hub {
   std::string fLogged;
   void changed() { if (onChanged) onChanged(); paintApp(); }
   void message(const std::string& inId, const uint8_t* b, size_t n);
+  void move(const std::string& inId, const MidiNoteMove& m);
   void startSurface(Device& d);
   std::string kindOf(const Device& d) const;  // the profile it gets
   void stopSurface(Device& d);

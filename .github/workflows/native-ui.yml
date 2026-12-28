@@ -60,6 +60,8 @@ jobs:
         shell: bash   # = -eo pipefail: a check that fails or crashes in "test | tee" fails the job
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+      - name: Update notes - every line has its sign and a short name (docs/design/change-notes.md)
+        run: python3 tools/native-app/check_notes.py
       - name: Tools
         run: sudo apt-get update -q && sudo apt-get install -y -q ninja-build libfontconfig1-dev fonts-dejavu-core > /dev/null
       - uses: actions/cache@v4
@@ -73,7 +75,7 @@ jobs:
           for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
           cmake -S native/app -B build -G Ninja -DSKIA_DIR="$SK" -DVST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" -DAL_SDK_EXAMPLES=ON
           cmake --build build
-          cmake --build build --target al-strict-synth al-clap-test alengine > /dev/null
+          cmake --build build --target al-strict-synth al-clap-test al-lv2-test alengine > /dev/null
       - name: App icon files
         run: python3 tools/native-app/check_icon.py
       - name: No new literal colours (a colour comes from the theme)
@@ -108,6 +110,7 @@ jobs:
           V=$(head -n1 native/app/res/daw-version.txt | tr -d '[:space:]')
           python3 tools/native-app/make_manifest.py --version "$V" --build "$GITHUB_RUN_NUMBER" --base "https://github.com/$GITHUB_REPOSITORY/releases/download/check" \
             --mac nui-out/update/package.zip --win nui-out/update/package.zip --notes native/app/res/update-notes.txt --out nui-out/manifest.json
+          python3 tools/native-app/check_notes.py --manifest nui-out/manifest.json
           python3 tools/native-app/test_keep_older.py | tee -a update.txt
           { echo "### Linux updates"; echo; echo '```'; tail -5 update.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Settings rows and small frame windows (task NGP)
@@ -163,11 +166,14 @@ jobs:
           build/fortuan_native_plug_presets_test --out nui-out/plug-presets
           build/fortuan_native_play_test --plugins build/VST3/Release | tee plugins-e2e.txt
           build/fortuan_native_play_test --plugins build/CLAP | tee plugins-clap.txt
+          build/fortuan_native_play_test --plugins build/LV2 | tee plugins-lv2.txt
           build/fortuan_native_play_test --plugin-lanes build/CLAP | tee plugins-lanes.txt
           # kept apart: the same sound, a killed process, back again; and the recordings that stand in
           mkdir -p strict && cp -rL build/VST3/Release/al-strict-synth.vst3 strict/
           # what a plug-in is told: time signature, bar, loop
           mkdir -p both && cp -rL build/VST3/Release/al-strict-synth.vst3 build/CLAP/*.clap both/ && python3 tools/native-lab/nb_plugtime_check.py build/engine-lab/alengine both | tee plugtime.txt
+          # every finger's bend, pressure and slide in a plug-in
+          python3 tools/native-lab/mpe_plug_check.py build/engine-lab/alengine both | tee mpe-plug.txt
           build/fortuan_native_play_test --plugins-apart "$PWD/strict" | tee plugins-apart.txt
           build/fortuan_native_standby_test --out nui-out/standby --plugins "$PWD/strict" | tee standby.txt
           build/fortuan_native_standby_test --out nui-out/standby --again | tee -a standby.txt
@@ -257,6 +263,9 @@ jobs:
           set -o pipefail
           build/fortuan_native_clip_menu_test --out nui-out/clip-menu --engine | tee clip-menu.txt
           build/fortuan_native_groove_test --out nui-out/groove --engine | tee groove.txt
+          build/fortuan_native_loops_test --out nui-out/loops --engine | tee loops.txt
+          build/fortuan_native_video_frames_test --out nui-out/video-frames | tee video-frames.txt   # music to picture; without ffmpeg only the sums
+          build/fortuan_native_video_test --out nui-out/video --engine | tee video.txt
           { echo "### Linux clip menu"; echo; echo '```'; tail -4 clip-menu.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Audio clip devices (task NGP clipfx - render pipeline, gain line, Clip FX, slices, Strip silence, Bounce)
         run: |
@@ -320,6 +329,12 @@ jobs:
           set -o pipefail
           build/fortuan_native_feedback_test --out nui-out/feedback | tee feedback.txt
           { echo "### Linux feedback"; echo; echo '```'; grep -v '^ok' feedback.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Cloud (songs between two computers, a made-up server, the own server's program)
+        run: |
+          set -o pipefail
+          python3 tools/own-server/test_server.py
+          build/fortuan_native_cloud_test --out nui-out/cloud | tee cloud.txt
+          { echo "### Linux cloud"; echo; echo '```'; grep -v '^ok' cloud.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Tips (every tip played on the real arrangement, with its proof)
         run: |
           set -o pipefail
@@ -351,6 +366,11 @@ jobs:
           set -o pipefail
           build/fortuan_native_ngp8_test --out nui-out/ngp8 --engine | tee ngp8.txt
           { echo "### Linux racks, pitch, sync, computer sound"; echo; echo '```'; grep -v '^ok' ngp8.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Ableton Link in the app (tempo, Play and Stop with others)
+        run: |
+          set -o pipefail
+          build/fortuan_native_link_test --out nui-out/link | tee link.txt
+          { echo "### Linux Ableton Link"; echo; echo '```'; grep -v '^ok' link.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Mix check windows and fair compare (engine and app)
         run: |
           set -o pipefail
@@ -401,10 +421,11 @@ jobs:
           build/fortuan_native_places_test --out nui-out/places | tee places.txt
           build/fortuan_native_places_test --out nui-out/places-orbit --theme orbit | tee -a places.txt
           { echo "### Linux Files tab"; echo; echo '```'; grep -v '^ok' places.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      - name: Projects of other programs (an Ableton Live Set opened as a song)
+      - name: Projects of other programs (an Ableton Live Set opened as a song, DAWproject in and out)
         run: |
           set -o pipefail
           build/fortuan_native_imports_test --out nui-out/imports | tee imports.txt
+          build/fortuan_native_daw_test --out nui-out/daw | tee -a imports.txt
           { echo "### Linux projects of other programs"; echo; echo '```'; grep -v '^ok' imports.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: The Browser's Stash tab (clips out of the song and back)
         run: |
@@ -639,6 +660,7 @@ jobs:
           build/Release/fortuan_native_windowtop_test.exe --out nui-out/windowtop || bad="$bad windowtop"
           build/Release/fortuan_native_settings_test.exe --out nui-out/settings || bad="$bad settings"
           build/Release/fortuan_native_energy_test.exe --out nui-out/energy || bad="$bad energy"
+          build/Release/fortuan_native_link_test.exe --out nui-out/link || bad="$bad link"
           build/Release/fortuan_native_layout_test.exe --out nui-out/layout --part controls || bad="$bad layout"
           build/Release/fortuan_native_devices_test.exe --out nui-out/devices --ids docs/ids-devices.txt || bad="$bad devices"
           build/Release/fortuan_native_plugins_test.exe --out nui-out/plugins || bad="$bad plugins"
@@ -655,6 +677,9 @@ jobs:
           build/Release/fortuan_native_decks_test.exe --out nui-out/decks || bad="$bad decks"
           build/Release/fortuan_native_clip_menu_test.exe --out nui-out/clip-menu --engine || bad="$bad clip_menu"
           build/Release/fortuan_native_groove_test.exe --out nui-out/groove --engine || bad="$bad groove"
+          build/Release/fortuan_native_loops_test.exe --out nui-out/loops --engine || bad="$bad loops"
+          build/Release/fortuan_native_video_frames_test.exe --out nui-out/video-frames || bad="$bad video_frames"
+          build/Release/fortuan_native_video_test.exe --out nui-out/video --engine || bad="$bad video"
           build/Release/fortuan_native_clipfx_test.exe --out nui-out/clipfx || bad="$bad clipfx"
           build/Release/fortuan_native_samples_test.exe --out nui-out/samples || bad="$bad samples"
           build/Release/fortuan_native_ngp2_test.exe --out nui-out/ngp2 --engine || bad="$bad ngp2"
@@ -673,6 +698,7 @@ jobs:
           build/Release/fortuan_native_section_mix_test.exe --out nui-out/section-mix || bad="$bad section-mix"
           build/Release/fortuan_native_lessons_test.exe --out nui-out/lessons || bad="$bad lessons"
           build/Release/fortuan_native_feedback_test.exe --out nui-out/feedback || bad="$bad feedback"
+          build/Release/fortuan_native_cloud_test.exe --out nui-out/cloud || bad="$bad cloud"
           build/Release/fortuan_native_tips_test.exe --out nui-out/tips || bad="$bad tips"
           build/Release/fortuan_native_workshop_test.exe --out nui-out/workshop || bad="$bad workshop"
           build/Release/fortuan_native_ease_test.exe --out nui-out/ease || bad="$bad ease"
@@ -689,6 +715,7 @@ jobs:
           build/Release/fortuan_native_groups_test.exe --out nui-out/groups || bad="$bad groups"
           build/Release/fortuan_native_places_test.exe --out nui-out/places || bad="$bad places"
           build/Release/fortuan_native_imports_test.exe --out nui-out/imports || bad="$bad imports"
+          build/Release/fortuan_native_daw_test.exe --out nui-out/daw || bad="$bad daw"
           build/Release/fortuan_native_stash_test.exe --out nui-out/stash || bad="$bad stash"
           build/Release/fortuan_native_live_screen_test.exe --out nui-out/live-screen || bad="$bad live-screen"
           build/Release/fortuan_native_set_list_test.exe --out nui-out/set-list || bad="$bad set-list"
@@ -1010,6 +1037,7 @@ jobs:
             native/app/res/daw-version.txt
             native/app/res/update-notes.txt
             tools/native-app/make_manifest.py
+            tools/native-app/check_notes.py
             tools/native-app/keep_older.py
           sparse-checkout-cone-mode: false
           path: src
@@ -1026,15 +1054,32 @@ jobs:
           T="fortuan-$V-build${{ github.run_number }}"
           N="Fortuan $V (native app, build ${{ github.run_number }})"
           B="Fortuan $V, the native C++ app with 421Thalamus inside. The web app and the Electron shell are gone since 21 Dec, and so are their releases.
-          Mac (Apple Silicon and Intel): download Fortuan-Native-mac-universal.zip, unzip, move Fortuan Native.app to Applications (replace any older Fortuan Native.app), then right-click it > Open the first time (it is not notarized).
-          Windows: unzip Fortuan-Native-windows-x64.zip, run Fortuan Native.exe (SmartScreen: More info > Run anyway).
+          The installers for Mac and Windows follow in a few minutes.
           Linux (64-bit PC): Fortuan-Native-linux-x64.AppImage runs on every distribution (allow it to run as a program, then open it); .deb is for Ubuntu, Debian and Mint, .rpm for Fedora and openSUSE, and there are a .flatpak and a .snap.
           Commit ${GITHUB_SHA::10}, run ${{ github.run_id }}."
+          # the two zips of the app's own updates go to the release "Older versions" (Ilja, 26 Dec 2026: off the page), before
+          # anything names them. That release is never the Latest one.
+          O=older-versions
+          MAC="Fortuan-Native-$V-build${{ github.run_number }}-mac-universal.zip"; WIN="Fortuan-Native-$V-build${{ github.run_number }}-windows-x64.zip"
+          mkdir -p up && mv dist/Fortuan-Native-mac-universal.zip "up/$MAC" && mv dist/Fortuan-Native-windows-x64.zip "up/$WIN"
+          gh release view "$O" --json tagName > /dev/null || gh release create "$O" --prerelease --latest=false --target "$GITHUB_SHA" --title "Older versions" \
+            --notes "Files for the app itself: its updates, and earlier builds for Help > Revert to Older Version. To install Fortuan, take the release marked Latest."
+          gh release upload "$O" "up/$MAC" "up/$WIN" --clobber
           # what the installed app reads to find this build (native/app/frame/updater.h): always from releases/latest
-          python3 src/tools/native-app/make_manifest.py --version "$V" --build "${{ github.run_number }}" --base "https://github.com/$LINK_REPO/releases/download/$T" \
-            --mac dist/Fortuan-Native-mac-universal.zip --win dist/Fortuan-Native-windows-x64.zip --notes src/native/app/res/update-notes.txt --out dist/fortuan-native-manifest.json
+          python3 src/tools/native-app/make_manifest.py --version "$V" --build "${{ github.run_number }}" --base "https://github.com/$LINK_REPO/releases/download/$O" \
+            --mac "up/$MAC" --win "up/$WIN" --notes src/native/app/res/update-notes.txt --out dist/fortuan-native-manifest.json
+          # both addresses must give exactly these files, as an installed copy fetches them, before a copy hears of the build
+          python3 - <<'PY'
+          import json
+          m = json.load(open('dist/fortuan-native-manifest.json', encoding='utf-8'))
+          open('sums.txt', 'w').write(''.join(f"{b['sha256']} {b['url']}\n" for b in (m, m['win'])))
+          PY
+          while read -r want url; do
+            curl -fsSL --retry 5 --retry-all-errors "$url" | sha256sum | grep -q "^$want " || { echo "::error::$url does not give the file that was uploaded"; exit 1; }
+            echo "checked: $url"
+          done < sums.txt
           # a new tag per build: GitHub keeps sorting a re-made tag (the old rolling 'fortuan-native-preview') at its first date
-          gh release create "$T" dist/Fortuan-Native-mac-universal.zip dist/Fortuan-Native-windows-x64.zip dist/fortuan-native-manifest.json $(ls dist/Fortuan-Native-linux-x64.* 2>/dev/null) --latest --title "$N" --notes "$B" --target "$GITHUB_SHA"
+          gh release create "$T" dist/fortuan-native-manifest.json $(ls dist/Fortuan-Native-linux-x64.* 2>/dev/null) --latest --title "$N" --notes "$B" --target "$GITHUB_SHA"
           # the builds this one replaces move into the one release "Older versions", for Revert to older version in the app
           python3 src/tools/native-app/keep_older.py --repo "$GH_REPO" --link-repo "$LINK_REPO" --new "$T" || echo "::warning title=Older versions::not updated this time"
           # Ilja 21 Dec: every other old release is deleted (Electron/web app native-app-*, v*, lab tests), so the page shows one app;

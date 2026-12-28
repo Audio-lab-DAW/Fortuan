@@ -18,8 +18,10 @@
 #include <ole2.h>
 #include <process.h>
 #include "plug_ui.h"
+#include "plug_drag.h"
 #include "plug_snap.h"
 #include "../../host/plugin_api.h"
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -120,6 +122,72 @@ void setClient(HWND h, int cw, int ch, bool keepTopLeft) {
     SetWindowPos(h, nullptr, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOMOVE);
 }
 
+// an empty spot of the plug-in's picture moves its window (plug_drag.h)
+al::PlugDrag gDrag;
+std::string gDragKey;
+UINT_PTR gDragTimer = 0;
+double nowS() { return GetTickCount64() / 1000.0; }
+int editsOf(const OpenWin& o) { if (!o.p) return 0; const al::EditStats s = o.p->editStats(); return s.performs + s.begins; }
+bool plainCursor() {   // no hand, no arrows, no text bar, and not hidden as many plug-ins do while a dial turns
+    CURSORINFO ci{}; ci.cbSize = sizeof(ci);
+    if (!GetCursorInfo(&ci)) return true;
+    if (!(ci.flags & CURSOR_SHOWING)) return false;
+    for (const int id : {32513 /* I-beam */, 32515 /* cross */, 32642, 32643, 32644, 32645, 32646 /* sizes */, 32648 /* no */, 32649 /* hand */})
+        if (ci.hCursor == LoadCursorW(nullptr, MAKEINTRESOURCEW(id))) return false;
+    return true;
+}
+al::PlugPatch patchAt(HWND win, int x, int y) {   // off the screen, so it has what the graphics card drew
+    al::PlugPatch out;
+    RECT cr{}; POINT o{0, 0};
+    if (!GetClientRect(win, &cr) || !ClientToScreen(win, &o)) return out;
+    const int r = (int)std::lround(al::PlugDrag::kAround * dpiOf(win) / 96.0);
+    const int x0 = std::max((int)o.x, x - r), y0 = std::max((int)o.y, y - r), x1 = std::min((int)(o.x + cr.right), x + r), y1 = std::min((int)(o.y + cr.bottom), y + r);
+    const int w = x1 - x0, h = y1 - y0;
+    if (w < 8 || h < 8) return out;
+    BITMAPINFO bi{};
+    bi.bmiHeader.biSize = sizeof(bi.bmiHeader); bi.bmiHeader.biWidth = w; bi.bmiHeader.biHeight = -h;
+    bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
+    void* bits = nullptr;
+    HDC scr = GetDC(nullptr), dc = CreateCompatibleDC(scr);
+    HBITMAP bmp = CreateDIBSection(scr, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (dc && bmp && bits) {
+        HGDIOBJ was = SelectObject(dc, bmp);
+        if (BitBlt(dc, 0, 0, w, h, scr, x0, y0, SRCCOPY)) {
+            GdiFlush();
+            out.w = w; out.h = h; out.px.reserve((size_t)w * h * 3);
+            const auto* s = (const unsigned char*)bits;
+            for (int i = 0; i < w * h; ++i) for (int c = 0; c < 3; ++c) out.px.push_back(s[i * 4 + c]);
+        }
+        SelectObject(dc, was);
+    }
+    if (bmp) DeleteObject(bmp);
+    if (dc) DeleteDC(dc);
+    ReleaseDC(nullptr, scr);
+    return out;
+}
+void dragStop() { if (gDragTimer) KillTimer(gSync, gDragTimer); gDragTimer = 0; }
+void CALLBACK dragTick(HWND, UINT, UINT_PTR, DWORD) {
+    auto it = gOpen.find(gDragKey);
+    POINT p{0, 0};
+    const bool on = it != gOpen.end() && GetCursorPos(&p) && (GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON) & 0x8000);
+    const double k = it != gOpen.end() ? dpiOf(it->second.win) / 96.0 : 1;
+    using Do = al::PlugDrag::Do;
+    const Do what = gDrag.tick(nowS(), p.x / k, p.y / k, on, plainCursor(), it != gOpen.end() ? editsOf(it->second) : 0);
+    if (what == Do::Shoot) gDrag.shot(nowS(), patchAt(it->second.win, (int)std::lround(gDrag.x0() * k), (int)std::lround(gDrag.y0() * k)));
+    else if (what != Do::Nothing) { const std::string key = gDragKey; al::plugUiDrag(key, gDrag.dx, gDrag.dy, what == Do::End); }
+    if (!gDrag.busy()) dragStop();
+}
+void dragDown(const std::string& key) {
+    auto it = gOpen.find(key);
+    if (it == gOpen.end() || !it->second.panel || GetKeyState(VK_SHIFT) < 0 || GetKeyState(VK_CONTROL) < 0 || GetKeyState(VK_MENU) < 0) return;
+    POINT p{0, 0};
+    if (!GetCursorPos(&p)) return;
+    const double k = dpiOf(it->second.win) / 96.0;
+    gDragKey = key;
+    gDrag.down(nowS(), p.x / k, p.y / k, editsOf(it->second));
+    if (!gDragTimer) gDragTimer = SetTimer(gSync, 1, 15, dragTick);
+}
+
 LRESULT CALLBACK plugProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     switch (m) {
         case WM_CLOSE: {   // the close button or Alt-F4: tell the engine, then close
@@ -133,7 +201,11 @@ LRESULT CALLBACK plugProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         }
         case WM_MOUSEACTIVATE: {   // every click into a window that is not the active one, also on the plug-in's own child windows
             OpenWin* o = findWin(h);
-            if (o) if (const std::string* k = keyOf(h)) { const std::string key = *k; al::plugUiHand(key); }
+            if (o) if (const std::string* k = keyOf(h)) {
+                const std::string key = *k;
+                if (HIWORD(lp) == WM_LBUTTONDOWN) dragDown(key);
+                al::plugUiHand(key);
+            }
             if (o && o->panel) return MA_NOACTIVATE;   // a click on a knob keeps the app in front with the keyboard
             break;
         }

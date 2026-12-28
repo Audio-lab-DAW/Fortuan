@@ -66,7 +66,7 @@ const Line kLines[] = {
      " || Horizon > Horizon: c:hsync / c:hnote / hor* plunge* + edge= hold= tex="
      " || Bend > Redshift: c:blue / shift* bend dim dilate | Tidal: tilt* tstr / smear tear | Disk: grain= heat= turb= | Quality: c:pol / c:q"
      " || Spin > Spin: c:ssync / c:snote / spin* srate | Direction: c:sdir | Stereo: kepler= dopp= swid="
-     " || Light > Photon ring: ring* orbits + pgap= pfade= glow= | Hawking: c:hdsync / c:hdnote / hawk* htemp hdel | Second output: c:hout"
+     " || Light > Photon ring: ring* orbits + pgap= pfade= glow= | Hawking: c:hdsync / c:hdnote / hawk* htemp hdel"
      " || Orbit > Orbit: c:osync / c:onote / cap* oper | Loop: odec= insp= loop="
      " || Space > Place: c:place / c:shold c:smute | Room: sp! + curve exp | Light delay: c:pdsync / c:pdnote / pdel | Tone: lo= hi= res= | Drift: drift drate"},
     {"voice", false,
@@ -114,7 +114,7 @@ const Line kLines[] = {
      " || Hole > Mass: mass! + depth sense / hold tex | Horizon: c:hsync / c:hnote / hor* plunge edge | Freeze: hang= linger= | Quality: c:pol / c:q"
      " || Bend > Redshift: c:blue / shift! + bend* dim dilate | Tidal: tilt tstr / smear tear | Gas: grain heat turb"
      " || Spin > Spin: spin! + srate* | Rate: c:ssync / c:snote | Direction: c:sdir | Stereo: kepler= dopp= swid="
-     " || Light > Photon ring: ring! + orbits* glow / pgap pfade | Hawking: hawk* htemp hdel / c:hdsync / c:hdnote | Second output: c:hout"
+     " || Light > Photon ring: ring! + orbits* glow / pgap pfade | Hawking: hawk* htemp hdel / c:hdsync / c:hdnote"
      " || Orbit > Orbit: cap! + oper* | Period: c:osync / c:onote | Loop: odec insp loop*"
      " || Space > Place: c:place / c:shold c:smute | Room: sp! + curve exp | Light delay: pdel / c:pdsync / c:pdnote | Tone: lo= hi= res= | Drift: drift= drate="},
     {"acen", true,

@@ -39,11 +39,7 @@ namespace al {
 namespace {
 std::mutex gPostM;
 std::function<void(std::function<void()>)> gPost;
-void postMain(std::function<void()> f) {
-    std::function<void(std::function<void()>)> p;
-    { std::lock_guard<std::mutex> g(gPostM); p = gPost; }
-    if (p) p(std::move(f));
-}
+void postMain(std::function<void()> f) { postPluginMain(std::move(f)); }
 
 thread_local bool tAudio = false;   // this thread is inside a plug-in's audio call
 struct AudioMark { bool was = tAudio; AudioMark() { tAudio = true; } ~AudioMark() { tAudio = was; } };
@@ -326,6 +322,7 @@ public:
     }
     int latencySamples() const override { return latency_; }
     bool mapsController(int) const override { return midi_; }
+    int perNote() const override { return clapNotes_ ? 2 : mpe_ ? 1 : 0; }
     int64_t tailSamples() const override { const uint32_t t = tailExt_ ? tailExt_->get(plug) : 0; return t >= 0x7fffffffu ? -1 : (int64_t)t; }
 
     // ---- its settings
@@ -431,6 +428,7 @@ private:
         std::vector<Any> v = std::vector<Any>((size_t)kMax);
         int n = 0;
         void clear() { n = 0; }
+        bool room() const { return n < kMax - 1; }
         clap_input_events_t list() {
             return {this, [](const clap_input_events_t* l) { return (uint32_t)((Events*)l->ctx)->n; },
                     [](const clap_input_events_t* l, uint32_t i) -> const clap_event_header_t* { return &((Events*)l->ctx)->v[i].h; }};
@@ -459,13 +457,14 @@ private:
                 (d == 0 ? in_ : out_).push_back(std::move(p));
             }
         }
-        notesIn_ = midi_ = false; clapNotes_ = false;
+        notesIn_ = midi_ = mpe_ = false; clapNotes_ = false;
         auto* np = (const clap_plugin_note_ports_t*)plug->get_extension(plug, CLAP_EXT_NOTE_PORTS);
         if (np && np->count(plug, true) > 0) {
             clap_note_port_info_t ni{};
             if (np->get(plug, 0, true, &ni)) {
                 notesIn_ = true;
                 clapNotes_ = (ni.supported_dialects & CLAP_NOTE_DIALECT_CLAP) != 0;
+                mpe_ = !clapNotes_ && (ni.supported_dialects & CLAP_NOTE_DIALECT_MIDI_MPE) != 0;
                 midi_ = (ni.supported_dialects & (CLAP_NOTE_DIALECT_MIDI | CLAP_NOTE_DIALECT_MIDI_MPE)) != 0;
             }
         }
@@ -507,8 +506,18 @@ private:
         set_.erase(set_.begin(), set_.begin() + (std::ptrdiff_t)k);   // (keeps its memory)
         setM_.unlock();
     }
+    // a finger's bend, pressure or slide (channels 2 to 16, see plugin_api.h): CLAP has them for each note. What comes before the finger's
+    // note waits for it
+    void express(int ch, int w, uint32_t at) {
+        if (!events_.room()) return;
+        static const clap_note_expression id[3] = {CLAP_NOTE_EXPRESSION_TUNING, CLAP_NOTE_EXPRESSION_PRESSURE, CLAP_NOTE_EXPRESSION_BRIGHTNESS};
+        const Finger& f = finger_[ch];
+        Any& e = events_.v[(size_t)events_.n++];
+        e.expr = {}; e.expr.header = {sizeof(clap_event_note_expression_t), at, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_NOTE_EXPRESSION, CLAP_EVENT_IS_LIVE};
+        e.expr.expression_id = id[w]; e.expr.note_id = f.id; e.expr.port_index = 0; e.expr.channel = (int16_t)ch; e.expr.key = (int16_t)f.key; e.expr.value = f.v[w];
+    }
     void note(const NoteEvent& n, int frames) {
-        if (!notesIn_) return;
+        if (!notesIn_ || !events_.room()) return;
         const uint32_t at = (uint32_t)std::clamp(n.offset, 0, frames - 1);
         const int ch = n.channel & 15, key = n.pitch & 127;
         Any& e = events_.v[(size_t)events_.n];
@@ -517,10 +526,23 @@ private:
             e.midi.data[0] = (uint8_t)(a | ch); e.midi.data[1] = (uint8_t)std::clamp(b, 0, 127); e.midi.data[2] = (uint8_t)std::clamp(c, 0, 127);
             events_.n++;
         };
+        if (ch > 0 && clapNotes_ && (n.kind >= 2 || (n.kind == 1 && n.pitch == 74))) {
+            const int w = n.kind == 2 ? 0 : n.kind == 3 ? 1 : 2;
+            finger_[ch].v[w] = w ? std::clamp((double)n.velocity, 0.0, 1.0) : n.velocity * 48.0;
+            if (finger_[ch].key >= 0) express(ch, w, at);
+            return;
+        }
         if (n.kind == 0 && clapNotes_) {
             e.note = {}; e.note.header = {sizeof(clap_event_note_t), at, CLAP_CORE_EVENT_SPACE_ID, (uint16_t)(n.on ? CLAP_EVENT_NOTE_ON : CLAP_EVENT_NOTE_OFF), CLAP_EVENT_IS_LIVE};
             e.note.note_id = -1; e.note.port_index = 0; e.note.channel = (int16_t)ch; e.note.key = (int16_t)key; e.note.velocity = n.on ? std::clamp((double)n.velocity, 0.0, 1.0) : 0;
             events_.n++;
+            if (ch > 0) {   // a finger's note has a name of its own, so its moves reach it alone
+                Finger& f = finger_[ch];
+                if (n.on) { f.id = nextId_; nextId_ = nextId_ >= 0x3fffffff ? 1 : nextId_ + 1; f.key = key; }
+                e.note.note_id = f.key == key ? f.id : -1;
+                if (n.on) { for (int w = 0; w < 3; w++) express(ch, w, at); }
+                else if (f.key == key) f.key = -1;
+            }
         } else if (n.kind == 0) midi(n.on ? 0x90 : 0x80, key, n.on ? std::max(1, (int)std::lround(n.velocity * 127)) : 0);
         else if (midi_ && n.kind == 1) midi(0xB0, key, (int)std::lround(n.velocity * 127));
         else if (midi_ && n.kind == 3) midi(0xD0, (int)std::lround(n.velocity * 127), 0);
@@ -594,7 +616,7 @@ private:
             [](const clap_host_t*, clap_id, clap_param_clear_flags) {},
             [](const clap_host_t* h) { self(h)->flushAsked_ = true; Pulse::get().wake(); }};
         static const clap_host_audio_ports_t ports = {[](const clap_host_t*, uint32_t) { return false; }, [](const clap_host_t* h, uint32_t) { self(h)->reload_ = true; }};
-        static const clap_host_note_ports_t notePorts = {[](const clap_host_t*) -> uint32_t { return CLAP_NOTE_DIALECT_CLAP | CLAP_NOTE_DIALECT_MIDI; }, [](const clap_host_t*, uint32_t) {}};
+        static const clap_host_note_ports_t notePorts = {[](const clap_host_t*) -> uint32_t { return CLAP_NOTE_DIALECT_CLAP | CLAP_NOTE_DIALECT_MIDI | CLAP_NOTE_DIALECT_MIDI_MPE; }, [](const clap_host_t*, uint32_t) {}};
         static const clap_host_timer_support_t timers = {
             [](const clap_host_t* h, uint32_t ms, clap_id* id) {
                 Instance* s = self(h); ms = std::max<uint32_t>(ms, 15);
@@ -666,6 +688,8 @@ private:
     std::atomic<int64_t> lastNs_{0};
     int64_t steady_ = 0;
     int block_ = 0;
+    struct Finger { int key = -1; int32_t id = -1; double v[3] = {0, 0, 64.0 / 127}; };   // the note a finger holds; bend in semitones, pressure, slide
+    Finger finger_[16]; int32_t nextId_ = 1; bool mpe_ = false;
     bool notesIn_ = false, clapNotes_ = false, midi_ = false, open_ = false, steadyGui_ = false, wasOffline_ = false;
     std::vector<Timer> timers_;
 #ifdef __linux__
@@ -756,6 +780,11 @@ void setPluginMainPost(std::function<void(std::function<void()>)> post) {
     RunLoop::setPost(post);
 #endif
     std::lock_guard<std::mutex> g(gPostM); gPost = std::move(post);
+}
+void postPluginMain(std::function<void()> f) {
+    std::function<void(std::function<void()>)> p;
+    { std::lock_guard<std::mutex> g(gPostM); p = gPost; }
+    if (p) p(std::move(f));
 }
 PluginFormat* clapFormat() { static ClapFormat f; return &f; }
 

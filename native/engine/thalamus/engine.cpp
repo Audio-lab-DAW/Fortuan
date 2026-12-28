@@ -191,6 +191,9 @@
 //   bit) with "High quality off everywhere"; the halfband filters stand in dsp/al_halfband.h (check inst_check, section SE6).
 // 27 Dec 2026, rest: {"cmd":"rest","on":true}: Energy saver: the engine sleeps while the song stands and nothing sounds, listens or is armed
 //   (parts/rest.inc); status "rest". Not asked, not one bit changes. Checks tests/rest_check.cpp, tools/native-lab/nb_rest_check.py.
+// alengine 1.99 (27 Dec, the same ask): the notes of "cn" (Canon, Answer) can have "lk", their Chance and "Plays on", decided round by round
+//   (core/dev_canon.h); a note with a slide or pressure goes through Chord like any other, and up to eight of them sound at once (there were
+//   four); an edit with the song stopped has no step either while a key or the input sounds.
 // alengine 1.98 (27 Dec, the same ask): what an edit changes at once while the song plays has no step (mix/seam.h, stSeams in parts/scene.inc;
 //   check nb_seam_check.py); a Volume Shaper's start "tb" also takes {"b": beat, "ch", "cr", "cd"}: only in the rounds that note plays in;
 //   Black Hole's "To output 2" keeps the sound in the main output while no track takes it.
@@ -663,6 +666,8 @@ static al::np::Cards NPK;
 static const float* leaderChannel(void*, int ch, int chans, int n) { return NPK.channel(ch, chans, n); }   // speakers: each output of the open device
 #include "../mix/np_buses.h"   // a track or group to speakers of its own
 static al::np::Buses NPB;
+static al::np::Buses LKB{true};                // copies of tracks for the network (mix/np_link_audio.h)
+void linkTaps(const std::vector<al::np::Buses::Want>& v) { if (!v.empty() || LKB.ready.load()) LKB.set(v); }
 static std::atomic<double> gRecOffMs{0};   // Settings > Audio: takes land this much earlier (below 0: later)
 #include "../mix/np_sync.h"   // task NGP8: MIDI clock and time code out (np_sync.h), sample-timed on the device's thread
 // the generator's settings arrive through atomics; its messages go to the app through a ring of 256 (dropped when full)
@@ -713,11 +718,18 @@ using namespace al;
 #include "parts/values.inc"
 #include "parts/clips_live.inc"
 static double framesPerBeat();
+#include "../mix/np_link.h"   // Ableton Link
+#include "../mix/np_link_audio.h"   // and sound with it
+al::link::Sync& linkSync() { static al::link::Sync s; return s; }   // the network's half (thalamus/link.cpp) finds it here
+static al::link::Sync& LNK = linkSync();
+void (*gLinkEnd)() = nullptr;                  // set by it once Link was used: ends its threads
 #include "parts/live.inc"
 #include "parts/bridge.inc"
 #include "parts/difference.inc"
 #include "parts/levels.inc"
 #include "parts/rest.inc"
+static void renderProject(float* L, float* R, int frames);
+#include "parts/link.inc"
 #include "parts/render.inc"
 #include "parts/meters.inc"
 #include "parts/twobuf.inc"
@@ -841,7 +853,7 @@ bool pingLine(const std::string& line) {
     double v = 0; std::string e; if (m.has("req") && numArg(m, "req", -9007199254740991.0, 9007199254740991.0, false, v, e)) rq = ",\"req\":" + jnum(v);
     ::say(pingJson(rq)); return true;
 }
-void shutdown() { shutdownEngine(); }
+void shutdown() { shutdownEngine(); if (gLinkEnd) gLinkEnd(); }
 int selftest() { return ::selftest(); }
 std::string devicesLine() {
 #ifdef __APPLE__

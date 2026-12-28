@@ -176,6 +176,30 @@ class ThalEngine : public Engine {
     for (auto& e : ev) out.push_back({e.ns, std::move(e.bytes)});
     return n;
   }
+  void linkSet(const LinkWant& w) override { thal::linkSet({w.on, w.startStop, w.bpm, w.bar, w.offsetMs}); }
+  LinkNow linkNow() override {
+    const thal::LinkNow n = thal::linkNow();
+    LinkNow r;
+    r.can = n.can; r.on = n.on; r.playing = n.playing; r.held = n.held; r.peers = n.peers;
+    r.bpm = n.bpm; r.beat = n.beat; r.waitBeats = n.waitBeats; r.offMs = n.offMs; r.behindMs = n.behindMs;
+    return r;
+  }
+  void linkFollowed(double bpm) override { thal::linkFollowed(bpm); }
+  void linkFresh() override { thal::linkFresh(); }
+  void linkJoinStart() override { thal::linkJoinStart(); }
+  void linkSound(const LinkSound& w) override {
+    thal::LinkSound s;
+    s.on = w.on; s.mix = w.mix;
+    for (auto& t : w.tracks) s.tracks.push_back({t.id, t.name});
+    for (auto& c : w.from) s.from.push_back({c.peer, c.name});
+    thal::linkSound(s);
+  }
+  std::vector<LinkChan> linkChannels() override {
+    std::vector<LinkChan> r;
+    for (auto& c : thal::linkChannels()) r.push_back({c.peer, c.name});
+    return r;
+  }
+  void linkTempo(double bpm) override { thal::linkTempo(bpm); }
   void play(double beat) override { postOf([beat = fMap.line(beat)] { thal::play(std::max(0.0, beat)); }); restartPass(); }
   void playIn(double beat, double inMs) override { lastCountInMs = inMs; postOf([beat = fMap.line(beat), inMs] { thal::play(std::max(0.0, beat), std::max(0.0, inMs)); }); restartPass(); }
   void stop() override { post([] { thal::stop(); }); }
@@ -742,9 +766,9 @@ class ThalEngine : public Engine {
       fAskDone.insert(std::this_thread::get_id());
     });
   }
-  int microphone(bool ask) override { return al::micAccess(ask); }
+  int microphone(bool ask) override { return inputIsNetwork ? 1 : al::micAccess(ask); }
   void recordStart(const std::string& tracks, const std::string& dir, std::function<void(bool, std::string)> done) override {
-    if (recordInput != "computer") {
+    if (recordInput != "computer" && recordInput != "link") {
       const int mic = al::micAccess(true);
       if (mic <= 0) { done(false, std::string("\"ok\":false,\"error\":\"") + (mic < 0 ? "microphone refused" : "microphone asked") + "\""); return; }
     }

@@ -11,7 +11,6 @@
 
 #include "core/ui/value_table.h"
 #include "core/ui/win_tab.h"
-#include "core/ui/resources.h"
 
 namespace fn::frame {
 using namespace ui;
@@ -86,19 +85,6 @@ class CpuView : public PopBox {
   Box *fBar, *fFill;
 };
 
-// "1.10" > "1.2": part by part as whole numbers
-bool versionNewer(const std::string& a, const std::string& b) {
-  size_t i = 0, j = 0;
-  while (i < a.size() || j < b.size()) {
-    long x = 0, y = 0;
-    while (i < a.size() && a[i] != '.') x = x * 10 + (a[i++] - '0');
-    while (j < b.size() && b[j] != '.') y = y * 10 + (b[j++] - '0');
-    if (x != y) return x > y;
-    ++i; ++j;
-  }
-  return false;
-}
-
 }  // namespace
 
 // ---------------------------------------------------------------- CPU box
@@ -123,66 +109,6 @@ View* openCpuBox(Window& w, PerfRecorder& r, double hz, std::function<double()> 
   View* l = w.openLayer(std::move(v), {std::max(8.f, w.size().width() - 320), 44}, false, true);
   p->wakeAt(w.now() + 1.0);
   return l;
-}
-
-// ---------------------------------------------------------------- what is new
-
-std::vector<NoteLine> parseUpdateNotes(const std::string& text) {
-  std::vector<NoteLine> out;
-  std::istringstream in(text);
-  std::string line;
-  while (std::getline(in, line)) {
-    while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
-    if (line.empty()) continue;
-    size_t i = (line[0] == 'v' || line[0] == 'V') ? 1 : 0;
-    size_t j = i;
-    while (j < line.size() && (std::isdigit((unsigned char)line[j]) || line[j] == '.')) ++j;
-    if (j == i) continue;  // not a release line
-    NoteLine n;
-    n.version = line.substr(i, j - i);
-    size_t k = j;
-    if (k < line.size() && line[k] == ':') ++k;
-    while (k < line.size() && line[k] == ' ') ++k;
-    n.text = line.substr(k);
-    out.push_back(std::move(n));
-  }
-  std::stable_sort(out.begin(), out.end(), [](const NoteLine& a, const NoteLine& b) { return versionNewer(a.version, b.version); });
-  return out;
-}
-
-std::string embeddedUpdateNotes() {
-  const res::Blob* b = res::find("notes/update-notes.txt");
-  return b ? std::string((const char*)b->data, b->size) : std::string();
-}
-
-View* openWhatsNew(Window& w, const std::vector<NoteLine>& notes, const std::string& appVersion) {
-  auto box = std::make_unique<PopBox>(620);
-  PopBox* b = box.get();
-  b->height(520);
-  View* top = b->add<View>();
-  top->row().alignItems(1).gap(10);
-  top->add<Label>("Fortuan " + appVersion + (notes.empty() ? "" : " · newest change " + notes[0].version), 2, Label::Lab);
-  addWinTab(b, top, "What is new");
-  ScrollView* sv = b->add<ScrollView>();
-  sv->grow();
-  View* c = sv->content();
-  for (auto& n : notes) {
-    View* r = c->add<View>();
-    r->row().gap(10).padding(4, 4);
-    Label* v = r->add<Label>(n.version, 2, Label::Accent, 600);
-    v->mono();
-    v->width(56);
-    r->add<Label>(n.text, 2, Label::Ink)->lines(5).grow().shrink(1);
-  }
-  if (notes.empty()) c->add<Label>("No update notes in this build.", 2, Label::Mut);
-  View* row = b->add<View>();
-  row->row().gap(8).justify(2);
-  Window* win = &w;
-  std::string all;
-  for (auto& n : notes) all += n.version + "  " + n.text + "\n";
-  row->add<Button>("Copy", [win, all] { win->host().setClipboardText(all); win->notify("Copied", 1); });
-  row->add<Button>("Close", [win, b] { win->closeLayer(b); })->setOn(true);
-  return w.openLayer(std::move(box), {0, 0}, true);
 }
 
 // ---------------------------------------------------------------- wiring
@@ -217,7 +143,7 @@ void installMore(AppFrame& f, MoreHooks h) {
                  [F] { F->cmds.run("view.performance"); });
     }, "cpu load fps dropped performance");
   C("help.whatsNew", "What is new", "Help", [F] {
-      openWhatsNew(F->window(), parseUpdateNotes(embeddedUpdateNotes()), F->info.version);
+      openChanges(F->window(), F->updater);
     }, "update notes release changes changelog");
   // rows whose native code is on main: Snap and Follow reach the arrangement
   auto apply = [F, h](const std::string& id) {

@@ -26,6 +26,7 @@
 #include "midiwin/midiwin.h"
 #include "midiwin/sound.h"
 #include "frame/frame.h"
+#include "frame/changes.h"
 #include "frame/windows_more.h"
 #include "frame/settings_backup.h"
 #include "frame/settings_look.h"
@@ -721,7 +722,7 @@ void testAskSave(const std::string& out) {
       A->song()->setBpm(141);
       int swaps = 0;
       UpdateIO io;
-      io.install = [&](const std::string&, const std::string&) { ++swaps; };
+      io.install = [&](const std::string&, const std::string&, bool) { ++swaps; };
       r.fr().updater.setIO(io);
       r.fr().updater.arm();
       r.fr().cmds.run("app.quit");
@@ -851,7 +852,7 @@ void testAskSave(const std::string& out) {
     auto& up = r.fr().updater;
     int swaps = 0;
     UpdateIO io;
-    io.install = [&](const std::string&, const std::string&) { ++swaps; };
+    io.install = [&](const std::string&, const std::string&, bool) { ++swaps; };
     up.setIO(io);
     r.fr().prefs.set("general.restoreSession", Json(false));
     up.arm();
@@ -1672,6 +1673,17 @@ void testNotesAndKeys() {
   check(sorted && !notes.empty() && !notes[0].text.empty() && notes[0].text[0] != ':', "What is new: newest first, 'v1.785 x' and '1.787: x' both read");
   auto p = parseUpdateNotes("v1.2 Old\n\n1.10: Newer\nnot a line\n");
   check(p.size() == 2 && p[0].version == "1.10" && p[0].text == "Newer", "What is new: parser (1.10 after 1.2)");
+  auto q = parseUpdateNotes("v1.3 [new! Mixer] Volume from the button. Drag there.\nv1.3 [fixed Clips] Seams.\nv1.3 [better Tracks] Calmer\nv1.3 [new Clips] Bounce in place. It keeps its notes.\nv1.3 [odd] stays\nv1.2 Old line\n");
+  check(q.size() == 6 && q[0].big && q[0].kind == NoteLine::New && q[0].area == "Mixer" && q[0].title == "Volume from the button" && q[0].detail == "Drag there." &&
+            q[0].text == "Volume from the button. Drag there.", "Change notes: kind, size, part, name and detail");
+  check(q[1].title == "Seams" && q[4].kind == NoteLine::Plain && q[4].text == "[odd] stays" && !q[4].big, "Change notes: a sign that is none stays text");
+  const ChangeOrder o = orderChanges(q);
+  check(o.big.size() == 1 && o.added.size() == 1 && o.better.size() == 1 && o.fixed.size() == 1 && o.plain.size() == 2, "Change notes: big ones apart, then new, better, fixed, and old lines");
+  const auto many = parseUpdateNotes("v2.0 [new Look] A\nv2.0 [new Fortuan OS] B\nv2.0 [new Clips] C\nv2.0 [new Look] D\nv2.0 [new Clips] E\nv2.0 [better Clips] F\n");
+  std::string way;
+  for (auto* n : orderChanges(many).added) way += n->title;
+  check(way == "CEADB", "Change notes: the part with the most new things first, its lines together, Fortuan OS last (" + way + ")");
+  check(notesBetween(q, "1.2", "1.3").size() == 5 && notesBetween(q, "", "1.2").size() == 1, "Change notes: only what is newer than the version before");
   check(snapForArrangement("bar") == "1 bar" && snapForArrangement("off") == "Off" && snapForArrangement("1/8") == "1/8",
         "Snap: setting values in the arrangement's words");
 }
@@ -1806,6 +1818,7 @@ void testWindows(const std::string& out) {
   r.fr().cmds.run("help.whatsNew");
   check(r.layers() == 1 && r.findAny("What is new") != nullptr, "What is new: opens");
   double msNew = r.shot("whats-new");
+  check(r.findAny("Copy") != nullptr && r.findAny("Done") != nullptr && r.findAny("Earlier") != nullptr, "What is new: Copy, Done and the older versions");
   r.closeAll();
 
   // Settings pages with the new rows

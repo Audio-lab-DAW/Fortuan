@@ -4,6 +4,7 @@
 #import <Cocoa/Cocoa.h>
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
 #import <objc/runtime.h>
+#include "plug_drag.h"
 #include "plug_snap.h"
 #include <algorithm>
 #include <cmath>
@@ -92,6 +93,44 @@ bool plugSnapWindow(const PlugSnapSpot& s, const std::string& file, std::string&
     }
     err = "only since macOS 14.4";
     return false;
+}
+
+void plugSnapPatch(unsigned long window, double x, double y, double w, double h, std::function<void(PlugPatch)> done) {
+    if (@available(macOS 14.4, *)) {
+        const int W = (int)std::lround(w), H = (int)std::lround(h);
+        auto tell = std::make_shared<std::function<void(PlugPatch)>>(std::move(done));
+        void (^out)(CGImageRef) = ^(CGImageRef im) {
+            PlugPatch p;
+            std::vector<unsigned char> px((size_t)W * H * 4, 0);
+            CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+            CGContextRef c = im ? CGBitmapContextCreate(px.data(), W, H, 8, (size_t)W * 4, cs, (CGBitmapInfo)kCGImageAlphaNoneSkipLast) : nullptr;
+            CGColorSpaceRelease(cs);
+            if (c) {
+                CGContextDrawImage(c, CGRectMake(0, 0, W, H), im);
+                CGContextRelease(c);
+                p.w = W; p.h = H; p.px.reserve((size_t)W * H * 3);
+                for (size_t i = 0; i < px.size(); i += 4) p.px.insert(p.px.end(), {px[i], px[i + 1], px[i + 2]});
+            }
+            auto one = std::make_shared<PlugPatch>(std::move(p));
+            dispatch_async(dispatch_get_main_queue(), ^{ (*tell)(std::move(*one)); });
+        };
+        [SCShareableContent getCurrentProcessShareableContentWithCompletionHandler:^(SCShareableContent* own, NSError*) {
+            SCWindow* win = nil;
+            for (SCWindow* s in own.windows) if (s.windowID == (CGWindowID)window) win = s;
+            if (!win) { out(nullptr); return; }
+            SCContentFilter* f = [[SCContentFilter alloc] initWithDesktopIndependentWindow:win];
+            SCStreamConfiguration* c = [[SCStreamConfiguration alloc] init];
+            c.sourceRect = CGRectMake(x, y, w, h);
+            c.width = (size_t)W;
+            c.height = (size_t)H;
+            c.showsCursor = NO;
+            c.ignoreShadowsSingleWindow = YES;
+            c.ignoreGlobalClipSingleWindow = YES;
+            [SCScreenshotManager captureImageWithFilter:f configuration:c completionHandler:^(CGImageRef im, NSError*) { out(im); }];
+        }];
+        return;
+    }
+    done(PlugPatch{});
 }
 
 bool plugSnapView(void* view, int, int, const std::string& file, std::string& err) {

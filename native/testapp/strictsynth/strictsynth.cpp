@@ -21,12 +21,16 @@
 #include "public.sdk/source/common/pluginview.h"
 #include "pluginterfaces/gui/iplugview.h"
 #include "pluginterfaces/vst/ivstevents.h"
+#include "pluginterfaces/vst/ivstmidicontrollers.h"
+#include "pluginterfaces/vst/ivstnoteexpression.h"
+#include "pluginterfaces/vst/ivstphysicalui.h"
 #include "pluginterfaces/vst/ivstmessage.h"
 #include "pluginterfaces/vst/ivstparameterchanges.h"
 #include "base/source/fstreamer.h"
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -41,6 +45,16 @@ static const FUID ProcUID(0x4A1C0D01, 0x5E3B4F21, 0x9A7C2B11, 0x7D30AA01);
 static const FUID CtrlUID(0x4A1C0D02, 0x5E3B4F21, 0x9A7C2B11, 0x7D30AA02);
 static const FUID Proc33UID(0x4A1C0D03, 0x5E3B4F21, 0x9A7C2B11, 0x7D30AA03);
 enum : ParamID { kLevel = 1, kLoud = 2, kSneaky = 3, kDrift = 4, kSpread = 5, kSymbols = 6, kPrograms = 100 };
+
+// FORTUAN_TEST_FINGERS = a file: every note, note expression and MIDI controller the host sends, a line each (mpe_plug_check.py). Only then
+// does the controller offer IMidiMapping, and note expression when FORTUAN_TEST_EXPRESSION is set too
+static void finger(const char* f, ...) {
+    const char* p = std::getenv("FORTUAN_TEST_FINGERS"); if (!p) return;
+    va_list a; va_start(a, f);
+    if (FILE* o = fopen(p, "a")) { vfprintf(o, f, a); fclose(o); }
+    va_end(a);
+}
+enum : ParamID { kMidi = 100000 };   // + channel * 200 + controller
 
 class StrictProcessor : public AudioEffect {
 public:
@@ -92,6 +106,7 @@ public:
                 if (!q || q->getPointCount() < 1) continue;
                 int32 off = 0; ParamValue v = 0;
                 if (q->getPoint(q->getPointCount() - 1, off, v) != kResultOk) continue;
+                if (q->getParameterId() >= kMidi) finger("cc ch %d num %d at %d v %.4f\n", (int)(q->getParameterId() - kMidi) / 200, (int)(q->getParameterId() - kMidi) % 200, (int)off, v);
                 if (q->getParameterId() == kLevel) level = (float)(v * 2.0);
                 else if (q->getParameterId() == kLoud) loud = v > 0.5;
             }
@@ -100,6 +115,10 @@ public:
             int n = d.inputEvents->getEventCount();
             for (int i = 0; i < n; i++) {
                 Event e{}; if (d.inputEvents->getEvent(i, e) != kResultOk) continue;
+                if (e.type == Event::kNoteOnEvent) finger("on ch %d p %d id %d v %.2f\n", e.noteOn.channel, e.noteOn.pitch, (int)e.noteOn.noteId, e.noteOn.velocity);
+                else if (e.type == Event::kNoteOffEvent) finger("off ch %d p %d id %d\n", e.noteOff.channel, e.noteOff.pitch, (int)e.noteOff.noteId);
+                else if (e.type == Event::kNoteExpressionValueEvent) finger("expr type %d id %d v %.5f\n", (int)e.noteExpressionValue.typeId, (int)e.noteExpressionValue.noteId, e.noteExpressionValue.value);
+                else if (e.type == Event::kPolyPressureEvent) finger("poly ch %d p %d id %d v %.4f\n", e.polyPressure.channel, e.polyPressure.pitch, (int)e.polyPressure.noteId, e.polyPressure.pressure);
                 if (e.type == Event::kNoteOnEvent && e.noteOn.velocity > 0) { freq = 440.0 * std::pow(2.0, (e.noteOn.pitch - 69) / 12.0); env = e.noteOn.velocity; vel = e.noteOn.velocity; }
                 else if (e.type == Event::kNoteOffEvent || (e.type == Event::kNoteOnEvent && e.noteOn.velocity == 0)) env *= 0.3;
             }
@@ -149,8 +168,28 @@ public:
 static void put16(String128 out, const char16_t* s) { int i = 0; for (; s[i] && i < 127; i++) out[i] = (TChar)s[i]; out[i] = 0; }
 static void ascii16(String128 out, int& at, const char* s) { for (; *s && at < 127; s++) out[at++] = (TChar)*s; out[at] = 0; }
 
-class StrictController : public EditControllerEx1 {
+class StrictController : public EditControllerEx1, public IMidiMapping, public INoteExpressionController, public INoteExpressionPhysicalUIMapping {
 public:
+    tresult PLUGIN_API queryInterface(const TUID iid, void** obj) override {
+        if (std::getenv("FORTUAN_TEST_FINGERS")) {
+            QUERY_INTERFACE(iid, obj, IMidiMapping::iid, IMidiMapping)
+            if (std::getenv("FORTUAN_TEST_EXPRESSION")) {
+                QUERY_INTERFACE(iid, obj, INoteExpressionController::iid, INoteExpressionController)
+                QUERY_INTERFACE(iid, obj, INoteExpressionPhysicalUIMapping::iid, INoteExpressionPhysicalUIMapping)
+            }
+        }
+        return EditControllerEx1::queryInterface(iid, obj);
+    }
+    REFCOUNT_METHODS(EditControllerEx1)
+    tresult PLUGIN_API getMidiControllerAssignment(int32, int16 ch, CtrlNumber n, ParamID& id) override { id = kMidi + (ParamID)ch * 200 + (ParamID)n; return kResultTrue; }
+    int32 PLUGIN_API getNoteExpressionCount(int32, int16) override { return 2; }
+    tresult PLUGIN_API getNoteExpressionInfo(int32, int16, int32 i, NoteExpressionTypeInfo& t) override { t = {}; t.typeId = i ? kCustomStart + 1 : (NoteExpressionTypeID)kTuningTypeID; return i >= 0 && i < 2 ? kResultOk : kResultFalse; }
+    tresult PLUGIN_API getNoteExpressionStringByValue(int32, int16, NoteExpressionTypeID, NoteExpressionValue, String128) override { return kResultFalse; }
+    tresult PLUGIN_API getNoteExpressionValueByString(int32, int16, NoteExpressionTypeID, const TChar*, NoteExpressionValue&) override { return kResultFalse; }
+    tresult PLUGIN_API getPhysicalUIMapping(int32, int16, PhysicalUIMapList& l) override {   // the slide is its own expression, the pressure has none
+        for (uint32 i = 0; i < l.count; i++) l.map[i].noteExpressionTypeID = l.map[i].physicalUITypeID == kPUIYMovement ? kCustomStart + 1 : (NoteExpressionTypeID)kInvalidTypeID;
+        return kResultOk;
+    }
     static FUnknown* make(void*) { return (IEditController*)new StrictController; }
     tresult PLUGIN_API initialize(FUnknown* ctx) override {
         tresult r = EditControllerEx1::initialize(ctx);

@@ -4,7 +4,8 @@
 // CANON. One melody read by up to four heads. The first is the melody as it is written; each other one has its own speed,
 // direction, height, level and start, and may turn the melody upside down. Where a head stands follows from the song's beat
 // alone, so playback, an export and a start in the middle give the same notes.
-//   cn   from the scene (model/scene.h canonNotes): {"ph": [[P, s,l,p,v, s,l,p,v, ...], ...], "sg": [start, len, phrase, ...]}
+//   cn   from the scene (model/scene.h canonNotes): {"ph": [[P, s,l,p,v, s,l,p,v, ...], ...], "sg": [start, len, phrase, ...],
+//        "lk": [phrase, [note, {its Chance and "Plays on"}, ...], ...]}; a head plays a note in the rounds in which it sounds
 //        the phrases of the track's clips (P beats long) and where in the song each is played; repeats beside each other
 //        are one piece, so a slow head can go on through them
 // Without a clip under it, the Canon keeps what is played live for one phrase and plays from that.
@@ -19,9 +20,19 @@
 namespace al {
 namespace midi {
 
+// what "cn" says of the Chance and the "Plays on" of a phrase's notes; li walks along with the notes
+inline const JValue& luckOf(const JValue& cn, size_t phrase) {
+    const auto& a = cn["lk"].a; for (size_t i = 0; i + 1 < a.size(); i += 2) if ((size_t)a[i].num() == phrase) return a[i + 1];
+    static const JValue none; return none;
+}
+inline void noteLuck(const JValue& lk, size_t& li, size_t note, NoteChance& to) {
+    while (li + 1 < lk.a.size() && (size_t)lk.a[li].num() < note) li += 2;
+    if (li + 1 < lk.a.size() && (size_t)lk.a[li].num() == note) noteChance(lk.a[li + 1], to);
+}
+
 struct Canon : NoteFx {
     static constexpr int kHeads = 3, kNotes = 4096, kPhrases = 512, kPieces = 1024, kLive = 128, kPage = 28;
-    struct N { double s, l; uint8_t p; float v; };
+    struct N { double s, l; uint8_t p; float v; NoteChance luck; };
     struct Phrase { double P = 4, longest = 0; int at = 0, n = 0; };          // its notes stand in fwd[at..at+n), sorted by start
     struct Piece { double start = 0, len = 0; int ph = 0; };
     struct Head { bool on = false; double speed = 1, lv = 1, wait = 0; int dir = 0, up = 0; bool mirror = false; };
@@ -85,9 +96,11 @@ struct Canon : NoteFx {
         const JValue& cn = p.at("cn"); if (cn.t != JValue::Object) return;
         for (auto& f : cn["ph"].a) {
             if (nPh >= kPhrases) break;
+            const JValue& lk = luckOf(cn, (size_t)nPh); size_t li = 0;
             Phrase& q = ph[(size_t)nPh]; q = Phrase(); q.at = used; if (!f.a.empty()) q.P = std::max(.25, f.a[0].num(4)); if (cut > 0) q.P = std::min(q.P, cut);
             for (size_t i = 1; i + 3 < f.a.size() && used < kNotes; i += 4) {
-                N x{f.a[i].num(), std::max(1e-3, f.a[i + 1].num(.25)), (uint8_t)std::max(0, std::min(127, (int)f.a[i + 2].num(60))), (float)f.a[i + 3].num(.8)};
+                N x{f.a[i].num(), std::max(1e-3, f.a[i + 1].num(.25)), (uint8_t)std::max(0, std::min(127, (int)f.a[i + 2].num(60))), (float)f.a[i + 3].num(.8), {}};
+                noteLuck(lk, li, i / 4, x.luck);
                 if (x.s < 0 || x.s >= q.P - 1e-6) continue;
                 x.l = std::min(x.l, q.P - x.s); fwd[(size_t)used++] = x; q.n++;
             }
@@ -131,7 +144,7 @@ struct Canon : NoteFx {
             Phrase& q = ph[(size_t)(kPhrases + slot)]; q = Phrase(); q.P = P; q.at = kNotes + slot * kLive;
             for (int i = 0; i < nRec; i++) { const double s = rec[i].on - from; if (s < -.2) continue;
                 if (s >= P - .12) { rec[kept++] = rec[i]; continue; }   // a little before the line: it is the first note of the next one
-                fwd[(size_t)(q.at + q.n++)] = {std::max(0.0, s), std::min(P - std::max(0.0, s), rec[i].len > 0 ? rec[i].len : P), (uint8_t)rec[i].p, (float)rec[i].v}; }
+                fwd[(size_t)(q.at + q.n++)] = {std::max(0.0, s), std::min(P - std::max(0.0, s), rec[i].len > 0 ? rec[i].len : P), (uint8_t)rec[i].p, (float)rec[i].v, {}}; }
             sortPhrase(q); live[slot] = {to, keep * P, kPhrases + slot};
             Piece& old = live[1 - slot]; if (old.len > 0) old.len = std::max(0.0, std::min(old.len, to - old.start));   // the new one takes over
         }
@@ -165,6 +178,7 @@ struct Canon : NoteFx {
                 const N* n = &(back ? rev : fwd)[(size_t)f.at]; const N* e = n + f.n;
                 const N* k = std::lower_bound(n, e, x0 - cy * f.P, [](const N& q, double v) { return q.s < v; });
                 for (; k < e && cy * f.P + k->s < x1; ++k) {
+                    if (!k->luck.plays(RenderContext::round())) continue;
                     const double at = s0 + (cy * f.P + k->s) / h.speed;
                     int q = k->p; if (h.mirror) q = 2 * (int)fwd[(size_t)f.at].p - q;
                     q = SongNotes::snap(q + h.up, song->landing(at)); while (q < 0) q += 12; while (q > 127) q -= 12;
