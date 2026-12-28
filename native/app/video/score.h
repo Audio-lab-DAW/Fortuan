@@ -1,6 +1,6 @@
 // Fortuan Native: what a song knows of its film (docs/native-ui/video.md). S.video = {path, name, at, dur, fps, w, h, tc, snd,
 // moments [{id, kind, name, s, len, must}], cuts [seconds], sounds [{id, kind, name, a, b, done}], mood [[second, 0..1]],
-// lufs}. Every time in it is a second of the film; `at` = the song's second at which the film begins. Nothing in it follows
+// lufs, room}. Every time in it is a second of the film; `at` = the song's second at which the film begins. Nothing in it follows
 // the tempo or an edit of the song's time: the film stays, the music moves. A track with `film` true stays with it
 // (song/tempo_follow.cpp: its clips keep their seconds when the tempo changes).
 #pragma once
@@ -47,6 +47,7 @@ struct Score {
   int w = 0, h = 0;
   bool sound = false;                // the file has sound
   double lufs = -14;                 // the loudness to aim at, 0 = none
+  bool room = true;                  // the music goes down a little under speech (Song::speechRoom)
   std::vector<double> cuts;          // the first frame of every shot but the first
   std::vector<Moment> moments;       // by time
   std::vector<Need> needs;           // by start

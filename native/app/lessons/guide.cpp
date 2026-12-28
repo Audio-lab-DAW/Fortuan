@@ -208,7 +208,7 @@ void Guide::build() {
 }
 void Guide::words() {
   if (fFor != R.les) build();
-  const bool busy = R.hand.on, end = R.ended, ask = end && !R.answered && !R.added().empty();
+  const bool busy = R.hand.on, end = R.ended, film = R.filmAdded(), ask = end && !R.answered && (film || !R.added().empty());
   fName->setText(R.les->title);
   for (size_t k = 0; k < fSteps->children().size(); ++k) static_cast<StepRow*>(fSteps->children()[k].get())->set(R.did.count((int)k) > 0, !end && (int)k == R.i);
   fSteps->setHidden(end);
@@ -217,7 +217,7 @@ void Guide::words() {
   if (end) {
     const size_t n = R.added().size();
     fTitle->setText(R.finished ? "Done" : "Tutorial closed");
-    fHow->setText(ask ? (n == 1 ? "It added one track to your song. Keep it?" : "It added " + std::to_string(n) + " tracks to your song. Keep them?")
+    fHow->setText(ask ? (film ? std::string("It added practice film") + (n ? " and " + std::to_string(n) + (n == 1 ? " track" : " tracks") : "") + " to your song. Keep " + (n ? "them?" : "it?") : n == 1 ? "It added one track to your song. Keep it?" : "It added " + std::to_string(n) + " tracks to your song. Keep them?")
                   : R.answered ? (R.kept ? "What it added stays in your song." : "What it added is gone. Undo brings it back.") : "Every step stays in your song.");
     fHow->setHidden(false);
     fLive->setHidden(true);

@@ -7,6 +7,7 @@
 #include "lessons/runner.h"
 #include "mixer/mixer.h"
 #include "pianoroll/piano_roll.h"
+#include "video/scorer.h"
 
 namespace fn::lessons {
 
@@ -48,6 +49,14 @@ Runner::Look Runner::look() const {
   k.write = (int)a->autoRec;
   if (ui::PianoRoll* r = a->pianoRoll(); r->isOpen()) k.clip = r->clipId;
   for (auto& t : S()->tracks) if (a->armed(t.id)) k.armed.push_back(t.id);
+  if (const video::Scorer* v = app.video()) {
+    k.film = v->shown();
+    k.filmTools = v->tools;
+    k.filmPicture = v->picture() != nullptr;
+    k.filmStep = (int)v->step;
+    k.filmPicked = v->picked;
+    k.filmAt = v->now();
+  }
   return k;
 }
 
@@ -69,6 +78,14 @@ void Runner::lookBack(const Look& was) {
   if (is.count != was.count) p.set("midi.countIn", frame::Json(was.count));
   if (is.stems != was.stems) p.set("export.stems", frame::Json(was.stems));
   if (is.preset != was.preset) p.set("export.preset", frame::Json(was.preset));
+  if (video::Scorer* v = app.video()) {
+    if (is.film != was.film) v->show(was.film);
+    if (is.filmStep != was.filmStep) v->setStep((video::Step)was.filmStep);
+    if (v->tools != was.filmTools) { v->tools = was.filmTools; v->changed(); }
+    if (is.filmPicked != was.filmPicked) v->pick(was.filmPicked);
+    if (v->sc.on && !was.play && std::fabs(is.filmAt - was.filmAt) > 0.01) v->go(was.filmAt);
+    if (v->sc.on && is.filmPicture != was.filmPicture) v->showPicture(was.filmPicture);
+  }
   if (is.exporting && !was.exporting) if (ui::View* v = exportWindow(*this)) app.ui().closeLayer(v);
 }
 
