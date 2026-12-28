@@ -354,7 +354,7 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
     each track is loud (first track on the left, `sqrt(peak)`, 0 dB = 20 points) and the master's left and right level beside it (Ilja's pick, 27 Dec 2026).
     With more tracks than columns (2 points each) a column shows the loudest of its tracks. Colours (`mixer.buttonColours`, Settings > Mixer and the
     button's menu): red when hot (standard: over -0.05 dB, `kHot`, it fades in two seconds), with yellow from -6 dB, with green under that, or one scale of heat.
-    While the Mixer is closed the track under the pointer lights up, `MixerTag` over the button says its name and volume; drag (44 points = the whole
+    While the Mixer is closed the track under the pointer lights up, `MixerTag` over the button says its name and volume; drag (44 points = the whole The word "Mixer" stands written at its top left, always, and there is no sign (Ilja, 28 Dec 2026).
     fader) or scroll moves its fader through `holdKnob` / `turnKnob`, a click opens the Mixer. In a Blind test the tracks show nothing.
     Five older looks in `look.mixerButton`; a picture chosen for the button stands beside the master's level. Scroll at the right end or on an older look = master volume.
   - **Loudness** (`LoudButton`) is a box joined to the Mixer: short-term LUFS, "LUFS" small under it, and a light (green on target or under, amber louder, grey while silent). The rest is in its window.
