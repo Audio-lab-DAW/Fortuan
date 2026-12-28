@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Has this same app code passed every trial before? Writes tried=<run id> for the workflow, or nothing: then all of them run.
-Same means the whole folder tools/own-system/mac-app and the workflow file, byte for byte. Any doubt counts as no."""
-import json, os, re, subprocess
+Same means, byte for byte, the whole folder tools/own-system/mac-app and what the workflow's job "trial" runs, and on which
+machine. This file is outside that folder, so that a change here does not count. Any doubt counts as no."""
+import base64, json, os, re, subprocess
 
 FOLDER, FLOW = "tools/own-system/mac-app", ".github/workflows/own-system-mac-app.yml"
 REPO = os.environ["GITHUB_REPOSITORY"]
@@ -11,13 +12,16 @@ def api(path):
     return json.loads(subprocess.run(["gh", "api", f"repos/{REPO}/{path}"], check=True, capture_output=True, text=True).stdout)
 
 
+def trial_job(flow):
+    """The trials' machine, list and steps out of the workflow's text."""
+    job = re.search(r"^  trial:.*?(?=^  mac:)", flow, re.S | re.M).group(0)
+    return re.search(r"runs-on: (\S+)", job).group(1), job[job.index("        part: "):]
+
+
 def code(sha):
-    """The numbers git gives the folder and the workflow file at a commit."""
-    ids = []
-    for path in (FOLDER, FLOW):
-        up, name = os.path.split(path)
-        ids.append(next(e["sha"] for e in api(f"contents/{up}?ref={sha}") if e["name"] == name))
-    return ids
+    up, name = os.path.split(FOLDER)
+    folder = next(e["sha"] for e in api(f"contents/{up}?ref={sha}") if e["name"] == name)
+    return folder, trial_job(base64.b64decode(api(f"contents/{FLOW}?ref={sha}")["content"]).decode())
 
 
 def trials():

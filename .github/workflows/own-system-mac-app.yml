@@ -38,7 +38,7 @@ jobs:
       - id: look
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 tools/own-system/mac-app/test/tried_before.py
+        run: python3 tools/own-system/mac_app_tried_before.py
 
   trial:   # side by side, so that a fault shows within minutes
     needs: same
@@ -68,7 +68,7 @@ jobs:
   mac:   # the package people get, once every trial passed
     needs: [same, trial]
     if: ${{ !cancelled() && inputs.release_tag != '' && (needs.trial.result == 'success' || (needs.trial.result == 'skipped' && needs.same.outputs.tried != '')) }}
-    runs-on: macos-15-intel
+    runs-on: macos-15   # builds for both kinds of Mac by itself, and GitHub has many of these
     timeout-minutes: 30
     defaults:
       run:
@@ -83,6 +83,12 @@ jobs:
           set -euo pipefail
           [ "$TAG" != latest ] || TAG=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
           ./make_app.sh "$RUNNER_TEMP/dist" "$(sed -nE 's/^fortuan-([0-9.]+)-build[0-9]+$/\1/p' <<<"$TAG" | grep .)"
+          # installed here, the Intel half must be in both programs and run
+          sudo installer -pkg "$RUNNER_TEMP/dist/Fortuan-OS-MacBook.pkg" -target /
+          tool="/Library/Application Support/Fortuan OS/fortuan-os-disk"
+          for p in "$tool" "/Applications/Fortuan OS.app/Contents/MacOS/FortuanOSSetup"; do lipo "$p" -verify_arch x86_64 arm64; done
+          arch -x86_64 "$tool" look >/dev/null
+          codesign --verify --deep --strict "/Applications/Fortuan OS.app"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
           name: Fortuan-OS-MacBook-app
