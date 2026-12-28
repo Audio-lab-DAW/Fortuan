@@ -100,7 +100,7 @@ void ArrangeScreen::toolItems(std::vector<MenuItem>& items, bool right) {
   items.push_back(more);
   MenuItem pick;
   pick.label = "Tool Picker…";
-  pick.sub = "Tools at the pointer";
+  pick.sub = "Tools at pointer";
   pick.run = [this] { runCmd("picker.page"); };
   items.push_back(pick);
 }

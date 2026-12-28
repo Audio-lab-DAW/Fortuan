@@ -65,9 +65,9 @@ class Drawings : public View {
   std::string describe() const override { return "Drawings: " + fOf; }
   const std::string& of() const { return fOf; }
   SkSize measure(float w, bool, float, bool) override {
-    const float all = (float)fAll.size() * (fW + 4) - 4;
-    fFor = w >= fW ? std::min(w, all) : all;  // asked without a width: all of them beside each other
-    return {fFor, r((int)fAll.size() - 1).bottom()};
+    const float all = (float)fAll.size() * (fW + 4) - 4, use = w >= fW ? std::min(w, all) : all;
+    const int per = inRow(use);
+    return {use, (float)(((int)fAll.size() + per - 1) / per) * (fH + 4) - 4};
   }
   SkRect boxOf(const std::string& v) { for (size_t i = 0; i < fAll.size(); ++i) if (fAll[i].value == v) return r((int)i); return SkRect::MakeEmpty(); }
   void paint(SkCanvas* c, const Ctx& x) override {
@@ -93,15 +93,16 @@ class Drawings : public View {
   void hoverChanged() override { if (!hovered() && fHot >= 0) { fHot = -1; invalidate(); } }
 
  private:
+  int inRow(float w) const { return std::max(1, (int)((w + 4.5f) / (fW + 4))); }
   SkRect r(int i) const {
-    const int per = std::max(1, (int)((fFor + 4) / (fW + 4)));
+    const int per = inRow(bounds().width());
     return SkRect::MakeXYWH((float)(i % per) * (fW + 4), (float)(i / per) * (fH + 4), fW, fH);
   }
   std::string fOf;
   std::vector<One> fAll;
   std::function<std::string()> fNow;
   std::function<void(const std::string&)> fPick;
-  float fW, fH, fFor = 400;
+  float fW, fH;
   int fHot = -1;
 };
 
@@ -110,7 +111,7 @@ class TriggerField : public View {
  public:
   explicit TriggerField(PickerPage& p) : fPage(p) { width(210); height(28); shrink(0); cursor = Cursor::Point; }
   ~TriggerField() override { wait(false); }
-  std::string describe() const override { return "The button or key that opens it"; }
+  std::string describe() const override { return "Button or key that opens it"; }
   bool sideButtons() const override { return true; }
   bool canFocus() const override { return true; }
   bool keyIsButton(Key k, uint32_t, SkPoint) const override { return canHold(k); }
@@ -220,12 +221,13 @@ class PickerPage : public View {
 float PickerCards::place(float w) {
   fCards.clear();
   float x = 0, y = 0;
+  const float n = (float)fPage.all().size(), wide = std::clamp((w - kPlusW - n * 8) / std::max(1.f, n), 116.f, kCardW);  // a narrow page: smaller, so the + stays beside them
   auto put = [&](const std::string& id, float wide) {
     if (x > 0 && x + wide > w) { x = 0; y += kCardH + 8; }
     fCards.push_back({id, SkRect::MakeXYWH(x, y, wide, kCardH)});
     x += wide + 8;
   };
-  for (const Picker& p : fPage.all()) put(p.id, kCardW);
+  for (const Picker& p : fPage.all()) put(p.id, std::floor(wide));
   if ((int)fPage.all().size() < picker::kMostPickers) put("", kPlusW);
   return y + kCardH;
 }
@@ -443,13 +445,10 @@ void PickerPage::build() {
   };
   r->add<Drawings>("wheel", std::vector<Drawings::One>{{"picker", "Opens picker", wheel(true)}, {"move", "Moves view", wheel(false)}}, [this] { return fP.text(picker::kWheel) == "move" ? std::string("move") : std::string("picker"); },
                    [this](const std::string& s) { fP.set(picker::kWheel, Json(s)); }, 92.f, 54.f)->shrink(0);
-  View* t = r->add<View>();
-  t->gap(3).shrink(1);
-  const bool moves = fP.text(picker::kWheel) == "move";
-  t->add<Label>(moves ? "Held still it opens the picker" : "Shift + wheel button moves view", 1, Label::Mut);
-  t->add<Label>("Tool Bar works beside it", 1, Label::Mut);
   r->add<View>()->grow(1);
-  r->add<Button>("Mouse tools…", [] { if (Registry* R = mouseKeysOf()) R->run("tool.more"); });
+  Button* bar = r->add<Button>("Tool Bar…", [] { if (Registry* R = mouseKeysOf()) R->run("tool.more"); });
+  bar->tip = "Left, right and added mouse tools. They work beside the picker";
+  line(c, "")->add<Label>(fP.text(picker::kWheel) == "move" ? "Hold it still: opens picker" : "Shift + wheel button moves view", 1, Label::Mut);
   relayout();
 }
 

@@ -896,7 +896,7 @@ void testPage(Rig& R) {
   click(R, mid(named(L, "Reset")));
   check(P0(0) == picker::defaults().all[0], "Reset: as it came");
   // its button
-  auto field = [&] { return mid(named(L, "The button or key that opens it")); };
+  auto field = [&] { return mid(named(L, "Button or key that opens it")); };
   R.mv(field()); R.dn(field(), 3); R.up(field(), 3); R.settle(.2);
   check(P0(0).on == ui::MouseTrigger{0, 3}, "Side button pressed on the field: it opens with it");
   click(R, field()); R.key(Key::J, true); R.key(Key::J, false); R.settle(.2);

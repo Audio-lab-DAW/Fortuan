@@ -519,7 +519,7 @@ std::vector<MenuItem> ArrangeScreen::moreItems(int i) {
   v.push_back(std::move(set));
   MenuItem pick;
   pick.label = "Tool Picker…";
-  pick.sub = "Tools at the pointer";
+  pick.sub = "Tools at pointer";
   pick.run = [this] { if (runCmd) runCmd("picker.page"); };
   v.push_back(std::move(pick));
   MenuItem gone;

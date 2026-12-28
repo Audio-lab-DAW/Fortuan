@@ -72,6 +72,7 @@ class Editor : public ui::View {
   SkRect rectOf(Hit h) const;
   void lay();                       // everything's place anew, and all of it drawn again
   void layTray(SkSize room, const SkRect& beside, int cols);
+  SkRect shrunk(const SkRect& r) const;                // from the tray at its full size to the window
   void change(const std::function<void(Picker&)>& f);  // one step of undo
   void take(Picker p);              // into the settings
   void hot(Hit h);
@@ -99,6 +100,7 @@ class Editor : public ui::View {
   SkPoint fAt;                      // where the picker stands
   SkSize fRoom, fFit{-1, -1};
   SkRect fTray = SkRect::MakeEmpty();
+  float fZ = 1;                     // how big the tray is drawn
   std::vector<Chip> fChips;
   std::vector<Head> fHeads;
   std::vector<Btn> fBtns;

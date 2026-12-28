@@ -141,9 +141,10 @@ void Editor::layTray(SkSize room, const SkRect& pic, int cols) {
   h += 6 + kChipH + kFoot;
   // to the right of the picker, or to the left
   const float away = 74;  // the picker keeps room for the small buttons at its slots
-  const bool right = pic.right() + away + w <= room.width() - 8 || pic.left() - away - w < 8;
-  const float x = std::clamp(right ? pic.right() + away : pic.left() - away - w, 8.f, std::max(8.f, room.width() - 8 - w));
-  fTray = SkRect::MakeXYWH(std::round(x), std::round(std::clamp(pic.centerY() - h / 2, 8.f, std::max(8.f, room.height() - 8 - h))), w, h);
+  const float W = w * fZ, H = h * fZ;
+  const bool right = pic.right() + away + W <= room.width() - 8 || pic.left() - away - W < 8;
+  const float x = std::clamp(right ? pic.right() + away : pic.left() - away - W, 8.f, std::max(8.f, room.width() - 8 - W));
+  fTray = SkRect::MakeXYWH(std::round(x), std::round(std::clamp(pic.centerY() - H / 2, 8.f, std::max(8.f, room.height() - 8 - H))), w, h);
   float y = fTray.top() + kTop;
   for (auto& [name, v] : all) {
     fHeads.push_back({name, {fTray.left() + kPad + 1, y + 14}});
@@ -157,17 +158,27 @@ void Editor::layTray(SkSize room, const SkRect& pic, int cols) {
   }
 }
 
+SkRect Editor::shrunk(const SkRect& r) const {
+  const float x = fTray.left(), y = fTray.top();
+  return SkRect::MakeLTRB(x + (r.left() - x) * fZ, y + (r.top() - y) * fZ, x + (r.right() - x) * fZ, y + (r.bottom() - y) * fZ);
+}
+
 void Editor::lay() {
   ui::Window* w = window();
   if (!w || fRoom.isEmpty()) return;
   const TextKit& T = w->text();
-  SkPoint at = fAt;
+  SkPoint at{std::clamp(fAt.x(), 0.f, fRoom.width()), std::clamp(fAt.y(), 0.f, fRoom.height())};  // the window can be smaller now
   for (int turn = 0; turn < 2; ++turn) {
     fB = Board(fP, A, w->theme(), T, at, fRoom);
     const SkRect pic = fB.L.bounds();
-    for (int cols = 2; cols <= 5; ++cols) { layTray(fRoom, pic, cols); if (fTray.height() <= fRoom.height() - 16) break; }
-    if (turn || !SkRect::Intersects(fTray, pic.makeOutset(20, 20))) break;
-    at.fX = std::max(pic.width() / 2 + 24, fTray.left() - 60 - pic.width() / 2);  // no room at either side: the picker makes some
+    bool fits = false;  // more columns, then smaller: at 200 % the window has half the points, and the tray is still easy to read
+    for (fZ = 1; !fits; fZ -= fits ? 0 : 0.1f)
+      for (int cols = 2; cols <= 5 && !fits; ++cols) {
+        layTray(fRoom, pic, cols);
+        fits = fZ < 0.45f || (fTray.height() * fZ <= fRoom.height() - 16 && fTray.width() * fZ <= std::max(120.f, fRoom.width() - pic.width() - 48));
+      }
+    if (turn || !SkRect::Intersects(shrunk(fTray), pic.makeOutset(20, 20))) break;
+    at.fX = std::max(pic.width() / 2 + 12, fTray.left() - 60 - pic.width() / 2);  // no room at either side: the picker makes some
   }
   fBtns.clear();
   fTiles.clear();
@@ -184,6 +195,9 @@ void Editor::lay() {
   fCount = SkRect::MakeXYWH(t.left() + kPad + 22, foot + 6, 50, 22);
   put("more", "", "", SkRect::MakeXYWH(fCount.right(), foot + 6, 22, 22), (int)fP.slots.size() < kMost);
   put("done", "Done", "", SkRect::MakeXYWH(t.right() - kPad - 58, foot + 6, 58, 22), true, true);
+  for (Btn& b : fBtns) b.r = shrunk(b.r);
+  for (Chip& k : fChips) k.r = shrunk(k.r);
+  fTray = shrunk(fTray);  // from here on as it stands in the window; heads and the count are drawn only
   if (fSel >= (int)fP.slots.size()) fSel = -1;
   if (fAsk >= (int)fP.slots.size()) fAsk = -1;
   if (fAsk >= 0) {
@@ -586,25 +600,36 @@ void Editor::paint(SkCanvas* c, const Ctx& x) {
   }
   fB.paint(c, x, pose);
 
-  plate(c, x, fTray);
-  textAt(c, x, fitted(x.text, fP.name, 12, fTray.width() - 90), fTray.left() + kPad + 1, fTray.top() + 21, 12, th.ink, false, true);
+  auto whole = [&](const SkRect& r) {  // the place it has while the tray is drawn at its full size
+    const float l = fTray.left(), t = fTray.top();
+    return SkRect::MakeLTRB(l + (r.left() - l) / fZ, t + (r.top() - t) / fZ, l + (r.right() - l) / fZ, t + (r.bottom() - t) / fZ);
+  };
+  c->save();
+  c->translate(fTray.left(), fTray.top());
+  c->scale(fZ, fZ);
+  c->translate(-fTray.left(), -fTray.top());
+  plate(c, x, whole(fTray));
+  textAt(c, x, fitted(x.text, fP.name, 12, fTray.width() / fZ - 90), fTray.left() + kPad + 1, fTray.top() + 21, 12, th.ink, false, true);
   for (const Head& h : fHeads) textAt(c, x, h.text, h.at.x(), h.at.y(), 10.5f, th.lab);
   const float round = ui::ctlCorner(2);
   for (size_t i = 0; i < fChips.size(); ++i) {
     const Chip& k = fChips[i];
+    const SkRect r = whole(k.r);
     const bool on = fHot == Hit{What::Chip, (int)i} || (fDown == Hit{What::Chip, (int)i} && fMoved);
-    c->drawRRect(box(k.r, round), fillP(on ? th.accentFill : th.strip | 0xff000000));
+    c->drawRRect(box(r, round), fillP(on ? th.accentFill : th.strip | 0xff000000));
     const SkColor ink = on ? th.onAccent : th.ink;
-    if (k.face.icon) k.face.icon(c, SkRect::MakeXYWH(k.r.left() + 7, k.r.centerY() - 7, 14, 14), on ? th.onAccent : k.face.family == ui::Family::Plain ? th.ink : ui::familyColor(th, k.face.family));
-    textAt(c, x, fitted(x.text, k.face.text, kText, k.r.width() - 34), k.r.left() + 26, k.r.centerY() + 4, kText, ink);
-    if (k.kind == Kind::More || k.kind == Kind::Other) corner(c, k.r, on ? th.onAccent : th.mut);
+    if (k.face.icon) k.face.icon(c, SkRect::MakeXYWH(r.left() + 7, r.centerY() - 7, 14, 14), on ? th.onAccent : k.face.family == ui::Family::Plain ? th.ink : ui::familyColor(th, k.face.family));
+    textAt(c, x, fitted(x.text, k.face.text, kText, r.width() - 34), r.left() + 26, r.centerY() + 4, kText, ink);
+    if (k.kind == Kind::More || k.kind == Kind::Other) corner(c, r, on ? th.onAccent : th.mut);
   }
   words(c, x, std::to_string(fP.slots.size()) + (fP.slots.size() == 1 ? " slot" : " slots"), fCount, kText, th.ink);
-  auto button = [&](size_t i) {
-    const Btn& b = fBtns[i];
-    const bool on = fHot == Hit{What::Btn, (int)i}, bare = b.r.width() <= 22 && b.id != "less" && b.id != "more" && b.id != "clear";
+  auto button = [&](size_t i, bool inTray) {
+    Btn b = fBtns[i];
+    if (fTray.contains(b.r) != inTray) return;
+    if (inTray) b.r = whole(b.r);
+    const bool on = fHot == Hit{What::Btn, (int)i}, bare = b.r.width() < 23 && b.id != "less" && b.id != "more" && b.id != "clear";
     const SkColor face = b.strong ? (on ? ui::mix(th.onAccent, th.accentFill, 0.14f) : th.accentFill) : on ? ui::mix(th.ink, th.strip | 0xff000000, 0.12f) : th.strip | 0xff000000;
-    if (!fTray.contains(b.r)) c->drawRRect(box(b.r.makeOutset(1, 1), round + 1), fillP(th.btnEdge));
+    if (!inTray) c->drawRRect(box(b.r.makeOutset(1, 1), round + 1), fillP(th.btnEdge));
     if (!bare || on) c->drawRRect(box(b.r, round), fillP(face));
     const SkColor ink = !b.on ? th.dis : b.strong ? th.onAccent : th.ink;
     const float y = b.r.centerY();
@@ -624,7 +649,9 @@ void Editor::paint(SkCanvas* c, const Ctx& x) {
     sign(c, b.glyph.c_str(), {b.r.left() + 14, y}, ink, 14);
     textAt(c, x, b.text, b.r.left() + 26, y + 4, kText, ink, false, b.strong);
   };
-  for (size_t i = 0; i < fBtns.size(); ++i) button(i);
+  for (size_t i = 0; i < fBtns.size(); ++i) button(i, true);
+  c->restore();
+  for (size_t i = 0; i < fBtns.size(); ++i) button(i, false);
 
   if (fTiles.empty()) {
     if (fHot.what == What::Slot && fSel != fHot.i && !fMoved) fB.tag(c, x, fHot.i);
