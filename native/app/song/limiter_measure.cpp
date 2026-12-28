@@ -18,6 +18,16 @@ constexpr int kStep = 480, kBlock = 256, kFft = 2048, kHop = 1024;
 constexpr double kPi = 3.14159265358979323846;
 double dB(double power) { return 10 * std::log10(power + 1e-30); }
 bool stopped(const std::atomic<bool>* s) { return s && *s; }
+// f(0) .. f(n - 1), each on a thread of its own; one after the other in the web preview, which has none
+template <class F> void sideBySide(size_t n, F f) {
+#ifdef __EMSCRIPTEN__
+  for (size_t i = 0; i < n; ++i) f(i);
+#else
+  std::vector<std::thread> th;
+  for (size_t i = 0; i < n; ++i) th.emplace_back([&f, i] { f(i); });
+  for (auto& t : th) t.join();
+#endif
+}
 
 double gainOf(const Value& p) { const Value g = p.get("gain"); return g.isNum() ? g.num() : 0; }
 
@@ -271,10 +281,8 @@ Map run(const Input& in, const std::vector<Part>& parts, const std::atomic<bool>
   // the song in four stretches side by side, each a second and a half ahead of itself, so the slow stage stands where it would
   constexpr size_t kWays = 4;
   std::array<Run, kWays> r;
-  std::vector<std::thread> th;
   const size_t each = (n / kWays / kBlock + 1) * kBlock;
-  for (size_t k = 0; k < kWays; ++k) th.emplace_back([&, k] { r[k] = through(in, parts, std::min(n, k * each), std::min(n, (k + 1) * each), 1.5, stop); });
-  for (auto& t : th) t.join();
+  sideBySide(kWays, [&](size_t k) { r[k] = through(in, parts, std::min(n, k * each), std::min(n, (k + 1) * each), 1.5, stop); });
   if (stopped(stop)) return m;
   Run all;
   for (size_t k = 0; k < kWays; ++k) {
@@ -341,10 +349,9 @@ struct Tried { float hurt = 0; double loud = -120; };
 // how much these places suffer with these settings: the worst of each, the most of all
 Tried tryAt(const Input& in, const std::vector<Spot>& spots, const Value& p, const std::atomic<bool>* stop) {
   std::vector<Tried> got(spots.size());
-  std::vector<std::thread> th;
   const std::vector<Part> one{{0, in.seconds(), "", p}};
   constexpr size_t kWays = 4;
-  for (size_t w = 0; w < std::min(kWays, spots.size()); ++w) th.emplace_back([&, w] { for (size_t i = w; i < spots.size(); i += kWays) {
+  sideBySide(std::min(kWays, spots.size()), [&](size_t w) { for (size_t i = w; i < spots.size(); i += kWays) {
     const Run r = through(in, one, spots[i].a, std::min(spots[i].b, in.L.size()), 1, stop);
     if (r.L.empty()) continue;
     std::vector<float> x, y;
@@ -353,7 +360,6 @@ Tried tryAt(const Input& in, const std::vector<Spot>& spots, const Value& p, con
     for (int k = 0; k < kKinds; ++k) got[i].hurt = std::max(got[i].hurt, hurt(k, q[(size_t)k]));
     got[i].loud = loudnessOf(r.L, r.R, in.sr, 0, r.L.size());
   } });
-  for (auto& t : th) t.join();
   Tried o;
   for (const Tried& t : got) { o.hurt = std::max(o.hurt, t.hurt); o.loud = std::max(o.loud, t.loud); }
   return o;
