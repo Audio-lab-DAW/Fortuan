@@ -454,6 +454,7 @@ void CornerCard::put(const std::string& k, double v) { if (DevicePanel* p = who(
 
 void CornerCard::addSlider(View* to, const ParamDef* q, const char* name) {
   auto* s = to->add<Slider>();
+  s->catchesLight = true;
   s->setLook(Slider::Named, name);
   s->nameWidth = 56;
   s->alignSelf(3);

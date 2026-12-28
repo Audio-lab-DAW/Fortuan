@@ -66,6 +66,8 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
   const float w = .5f + .5f * (float)std::sin(t * 9), lin = quiet ? 0 : .3f + .5f * w, cut = quiet ? 0 : -3 - 9 * w;
   if (type == "comp") return {cut, lin};
   if (type == "limit") return {lin * 2, std::min(lin * 2, .98f), quiet ? 1 : 1 - .5f * w};
+  if (type == "slim") return {lin * 2, std::min(lin * 2, .89f), quiet ? 1 : 1 - .5f * w};
+  if (type == "mlim") return {lin * 2, std::min(lin * 2, .89f), quiet ? 1 : .6f, cut / 4, cut / 6, cut / 5, 0, 1.2f, 2.1f};
   if (type == "gate") return {quiet ? -120 : -30 + 26 * w, quiet ? 0 : w, quiet || w < .5f ? 0.f : 1.f};
   if (type == "glue") return {cut / 3, lin, lin * .8f};
   if (type == "deess") return {cut, quiet ? -120 : -40 + 30 * w};
@@ -2869,6 +2871,35 @@ int main(int argc, char** argv) {
             if (!in && name == (d.type == "filter2" ? "p4-plate" : "new")) still += " " + d.type;
             if (out) over += " " + d.type + "/" + name;
           }
+        }
+        {  // the Limiter's picture after six seconds of a beat
+          const DeviceDef& d = *Catalog::get().fx("mlim");
+          const InstPic* pic = fxPic("mlim");
+          DeviceState st = DeviceState::fresh(d, "t");
+          for (auto& pr : d.presets) if (pr.id == "smooth") st.apply(d, pr);
+          Heard hd;
+          PicArgs a{d, st, d.color, r.win.theme()};
+          a.text = &r.text;
+          const SkSize z = SkSize::Make(pic->width, 202);
+          auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul((int)z.width() * 2, 404));
+          SkCanvas* c = surf->getCanvas();
+          for (int f = 0; f < 190; ++f) {
+            hd.now += 1 / 30.;
+            const float beat = std::fmod((float)hd.now * 2.4f, 1.f), hit = std::exp(-beat * 7), in = .5f + 1.4f * hit;
+            hd.report = {in, std::min(.89f, in), .5f, -1 - 2 * hit, -2.5f * hit * hit, -3 * hit, 0, 1.4f, 2.2f};
+            c->restoreToCount(1); c->save(); c->clear(0xff17181b); c->scale(2, 2);
+            a.heard = nullptr;
+            pic->paint(c, z, a, PicUi{});
+            a.heard = &hd;
+            pic->move(c, z, a, PicUi{});
+          }
+          std::vector<PicHandle> hs;
+          pic->handles(d, st, z, PicUi{}, hs);
+          paintHandles(c, z, a, hs, "", false);
+          SkFILEWStream f((out + "/limiter-live.png").c_str());
+          SkPixmap pm;
+          surf->peekPixels(&pm);
+          check(SkPngEncoder::Encode(&f, pm, {}) && hs.size() == 2, "Limiter: the sound runs through its picture, with the ceiling and the loudness to pull");
         }
         check(shown >= 42 && mute.empty(), std::to_string(shown) + " effects' pictures move while sound passes and rest without it:" + mute);
         check(still.empty() && over.empty(), "they draw what the engine tells, inside the picture, in every preset and at both ends:" + still + over);

@@ -1,6 +1,6 @@
 // made by tools/native-app/mixer_fx_table.py from index.html (FXCAT, SDL_FX, SDL_INST) and native/model/params.json (the page is gone: edit here now)
 static const FxCat kFxCats[] = {
-  {"Dynamics", {"comp", "glue", "limit", "gate", "ott", "mband", "trans", "deess", "side", "reson", "loud", "duck"}},
+  {"Dynamics", {"comp", "glue", "mlim", "slim", "limit", "gate", "ott", "mband", "trans", "deess", "side", "reson", "loud", "duck"}},
   {"EQ & filter", {"eq", "filter", "afilt", "comb", "tide"}},
   {"Space & time", {"delay", "tdelay", "reverb", "conv", "blur", "tstop"}},
   {"Colour & distortion", {"drive", "clip", "crush", "dbus", "sat"}},
@@ -61,8 +61,10 @@ static const FxDef kFxDefs[] = {
   {"glue", "Glue Compressor", "Glue", {}},
   {"hall", "Hall", "Hall", {}},
   {"imager", "Stereo Imager", "StImgr", {}},
-  {"limit", "Limiter", "Limiter", {}},
+  {"limit", "Classic Limiter", "ClsLim", {}},
+  {"slim", "Simple Limiter", "SmpLim", {}},
   {"loud", "Loudness", "Loudns", {}},
+  {"mlim", "Limiter", "Limiter", {}},
   {"mband", "Multiband Dynamics", "MBDyn", {}},
   {"mutil", "MIDI Toolkit", "MIDITlk", {}},
   {"nacc", "Accent", "Accent", {}},

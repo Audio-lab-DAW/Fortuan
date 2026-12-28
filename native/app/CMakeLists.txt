@@ -129,7 +129,7 @@ add_library(fn_core STATIC
   arrange/mixer_skyline.cpp arrange/channels_rise.cpp arrange/bar_buttons.cpp arrange/bar_extras.cpp arrange/bar_parts.cpp arrange/bar_place.cpp
   song/song.cpp song/edit.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/knob_turn.cpp
   ctl/hub.cpp ctl/maps.cpp ctl/follow.cpp ctl/templates.cpp ctl/mackie.cpp ctl/osc.cpp ctl/osc_remote.cpp ctl/grid.cpp ctl/learn_view.cpp ctl/ctl_panel.cpp ctl/push1.cpp ctl/arp.cpp ctl/push_view.cpp ctl/controllers.cpp ctl/song_model.cpp
-  files/early.cpp arrange/early_sound.cpp devices/difference.cpp devices/corner.cpp devices/catalog.cpp devices/main_dials.cpp devices/dice.cpp devices/dice_window.cpp devices/melt_places.cpp devices/pictures.cpp devices/emblems.cpp devices/fx_cards.cpp devices/panel.cpp devices/add_sketch.cpp devices/preset_wheel.cpp devices/eq.cpp devices/eq_panel.cpp devices/remotes.cpp devices/dev_mods.cpp devices/duck.cpp devices/browser.cpp devices/browser_list.cpp devices/browse_look.cpp devices/browser_columns.cpp devices/browser_preview.cpp devices/browse_part.cpp devices/overview_plan.cpp devices/tags.cpp
+  files/early.cpp arrange/early_sound.cpp devices/difference.cpp devices/listen_keys.cpp devices/limiter_song.cpp devices/corner.cpp devices/catalog.cpp devices/main_dials.cpp devices/dice.cpp devices/dice_window.cpp devices/melt_places.cpp devices/pictures.cpp devices/emblems.cpp devices/fx_cards.cpp devices/panel.cpp devices/add_sketch.cpp devices/preset_wheel.cpp devices/eq.cpp devices/eq_panel.cpp devices/remotes.cpp devices/dev_mods.cpp devices/duck.cpp devices/browser.cpp devices/browser_list.cpp devices/browse_look.cpp devices/browser_columns.cpp devices/browser_preview.cpp devices/browse_part.cpp devices/overview_plan.cpp devices/tags.cpp
   song/devices_edit.cpp song/fx_groups.cpp song/double_clip.cpp song/join.cpp song/knobs.cpp song/pad_slide.cpp song/plugs.cpp song/standby.cpp devices/song_link.cpp devices/note_lengths.cpp devices/own_presets.cpp devices/macros.cpp arrange/macro_turn.cpp devices/track_pick.cpp devices/dock.cpp devices/dock_groups.cpp devices/mods.cpp devices/track_strip.cpp  # stage 9 part 2
   devices/family.cpp devices/drag.cpp devices/quick_add.cpp devices/sketch_picker.cpp  # task W2-A
   ctl/ump.cpp  # MIDI 2.0
@@ -137,7 +137,7 @@ add_library(fn_core STATIC
   devices/fx_pics_abac.cpp devices/fx_pics_colib.cpp devices/fx_pics_bsig.cpp devices/fx_pics_pcard.cpp  # creative devices, group Time
   devices/fx_pics_play.cpp devices/fx_pics_own.cpp  # creative devices, the notes
   devices/fx_pics_tala.cpp devices/fx_pics_chim.cpp devices/fx_pics_dune.cpp  # creative devices, group Spectrum
-  devices/fx_pics_ceiba.cpp devices/fx_pics_obsid.cpp devices/fx_pics_serp.cpp rest/serpent.cpp  # group Ringing and feedback
+  devices/fx_pics_ceiba.cpp devices/fx_pics_obsid.cpp devices/fx_pics_serp.cpp devices/fx_pics_limiter.cpp rest/serpent.cpp  # group Ringing and feedback
   devices/inst_pics.cpp devices/inst_pics2.cpp devices/drum_pads.cpp devices/inst_sound.cpp devices/inst_sound_psy.cpp devices/inst_sound_wt.cpp devices/inst_sound_ball.cpp
   devices/inst_pics3.cpp devices/inst_pics4.cpp devices/inst_pics5.cpp devices/inst_pics6.cpp devices/inst_pics7.cpp devices/inst_pics8.cpp devices/inst_pics9.cpp devices/inst_pics_meldo.cpp devices/inst_pics_etrum.cpp devices/wave_stack.cpp devices/mouth_kit.cpp devices/inst_sound_emit.cpp devices/inst_sound_grain.cpp devices/inst_sound_echo.cpp devices/inst_sound_sing.cpp devices/inst_sound_field.cpp devices/inst_sound_topo.cpp
   devices/grid_patch.cpp devices/grid_view.cpp
@@ -392,7 +392,7 @@ target_sources(fn_core PRIVATE arrange/track_look.cpp)  # the tracks in full col
 target_sources(fn_core PRIVATE song/song_key.cpp rest/song_key_window.cpp song/voice_split.cpp rest/voice_window.cpp)  # the song to another key, one track per voice
 target_sources(fn_core PRIVATE arrange/smart_snap.cpp)  # Smart snap, the sums
 target_sources(fn_core PRIVATE rest/link_sync.cpp)  # Ableton Link
-target_sources(fn_core PRIVATE song/section_mix.cpp arrange/section_mixes.cpp)  # a mix of its own for a section
+target_sources(fn_core PRIVATE song/section_mix.cpp song/limiter_sections.cpp song/limiter_measure.cpp arrange/section_mixes.cpp)  # a mix of its own for a section
 target_sources(fn_core PRIVATE song/part_macros.cpp arrange/part_hands.cpp arrange/part_map.cpp arrange/live_stage.cpp)  # Live's Stage window: macros, XY pad and Fill of the parts
 # music and sound to picture: the video's frames, strip, cuts and sound (docs/native-ui/video.md)
 set(FN_VIDEO video/frames_common.cpp video/film.cpp)
@@ -409,7 +409,7 @@ elseif(NOT EMSCRIPTEN)
 endif()
 target_sources(fn_core PRIVATE ${FN_VIDEO} video/fit.cpp video/score.cpp video/mix_in.cpp video/scorer.cpp video/film_row.cpp video/picture.cpp video/steps.cpp video/icons.cpp)
 target_link_libraries(fn_core PUBLIC ${FN_VIDEO_LIBS})
-target_sources(fn_core PRIVATE rest/rec_computer.cpp rest/mixfind.cpp rest/mixcalc.cpp rest/mixwin.cpp rest/fair.cpp rest/mixstore.cpp rest/autofreeze.cpp rest/standby.cpp rest/mixcheck.cpp rest/references.cpp)
+target_sources(fn_core PRIVATE rest/rec_computer.cpp rest/mixfind.cpp rest/mixcalc.cpp rest/mixwin.cpp rest/fair.cpp rest/limiter_scan.cpp rest/mixstore.cpp rest/autofreeze.cpp rest/standby.cpp rest/mixcheck.cpp rest/references.cpp)
 target_sources(fn_core PRIVATE rest/pitch_bar.cpp rest/inst_windows.cpp rest/casts.cpp rest/cast_windows.cpp)
 if(WIN32)
   target_link_libraries(fn_core PRIVATE ws2_32)  # OSC over UDP (ctl/osc.cpp)
@@ -634,6 +634,15 @@ if(NOT EMSCRIPTEN)
   add_executable(fortuan_native_overview_test tests/overview_test.cpp)
   target_link_libraries(fortuan_native_overview_test PRIVATE fn_core)
   target_compile_definitions(fortuan_native_overview_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+  add_executable(fortuan_native_limiter_test tests/limiter_test.cpp)  # the Limiter over a whole song: map, artifacts, Learn, Fix
+  target_link_libraries(fortuan_native_limiter_test PRIVATE fn_core)
+  add_executable(fortuan_native_limiter_app_test tests/limiter_app_test.cpp)  # the same in the whole app: clicks in its picture
+  if(FN_ENGINE)
+    target_link_libraries(fortuan_native_limiter_app_test PRIVATE fn_engine_check)
+    target_compile_definitions(fortuan_native_limiter_app_test PRIVATE FN_ENGINE=1)
+  else()
+    target_link_libraries(fortuan_native_limiter_app_test PRIVATE fn_core)
+  endif()
   add_executable(fortuan_native_even_test tests/even_test.cpp)
   target_link_libraries(fortuan_native_even_test PRIVATE fn_core)
   add_executable(fortuan_native_master_test tests/master_test.cpp)  # the Master's effects in the devices dock
@@ -947,6 +956,8 @@ if(NOT EMSCRIPTEN)
     add_test(NAME listen COMMAND fortuan_native_listen_test --out ${CMAKE_BINARY_DIR}/listen-out)
   endif()
   add_test(NAME knobs COMMAND fortuan_native_knobs_test --out ${CMAKE_BINARY_DIR}/knobs-out)
+  add_test(NAME limiter COMMAND fortuan_native_limiter_test)
+  add_test(NAME limiter_app COMMAND fortuan_native_limiter_app_test --out ${CMAKE_BINARY_DIR}/limiter-app-out)
   add_test(NAME even COMMAND fortuan_native_even_test --out ${CMAKE_BINARY_DIR}/even-out)
   add_test(NAME map COMMAND fortuan_native_map_test --out ${CMAKE_BINARY_DIR}/map-out)
   add_test(NAME overview COMMAND fortuan_native_overview_test --out ${CMAKE_BINARY_DIR}/overview-out)

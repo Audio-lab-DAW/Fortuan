@@ -724,6 +724,7 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
   auto cap = [&](float r) {
     c->drawCircle(cx, cy, r * k, fill(capCol));
     c->drawCircle(cx, cy, r * k, stroke(track, 1));
+    if (catchesLight) { const float q = r * k + 0.5f; Lit(this, c, x).edge(SkRect::MakeLTRB(cx - q, cy - q, cx + q, cy + q), q); }
   };
   const float av = 135 + 270 * V, from = bipolar ? 270.f : rev ? 405.f : 135.f;
   // while the change stands inside the cap, the pointer is short and at the rim
@@ -1156,6 +1157,13 @@ void Slider::paint(SkCanvas* c, const Ctx& x) {
       utf8::draw(c, read, r.right() - w, base, vf, fill(num));
       fNumL = r.right() - w, fNumR = r.right();
     }
+    if (catchesLight) {
+      Lit lit(this, c, x);
+      if (!amount && on <= 0 && alpha >= 1) lit.lamp(SkRect::MakeXYWH(b0.left() + pos * step, b0.top(), b0.width(), b0.height()), kc, Lit::choice, Lit::kChoiceReach);
+      lit.ready();
+      if (amount) for (int k = 0; k < n; ++k) lit.screen(block(k), rad);
+      else lit.well(b, rad);
+    }
     sliderMarks(c, t, fMarks, b, l, e, V, kc);
     return;
   }
@@ -1201,6 +1209,7 @@ void Slider::paint(SkCanvas* c, const Ctx& x) {
   }
   if (fDragging) c->drawRect(SkRect::MakeLTRB(std::clamp(xv, b.left() + 0.5f, b.right() - 0.5f) - 0.5f, b.top(), std::clamp(xv, b.left() + 0.5f, b.right() - 0.5f) + 0.5f, b.bottom()), fill(ink));
   c->restore();
+  if (catchesLight && !quiet) Lit(this, c, x).screen(b, rad);
   const bool inside = fLook == Text || fLook == Flat;
   float nx = b.right();  // where the number begins: a name inside is cut there
   if (fLook != Plain || (number && fDragging)) {

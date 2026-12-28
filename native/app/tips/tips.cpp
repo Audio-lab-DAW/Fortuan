@@ -670,7 +670,7 @@ const std::vector<Tip>& all() {
          for (const char* s : {"l", "li", "lim", "limi"}) a.run(letter(s)).wait(0.18);
          a.wait(0.7).key(Key::Enter, 0, [](Screen& A) { if (auto* D = devicesOf(A)) if (dev::QuickAdd* q = D->quickWindow()) q->use(-1); }).wait(0.8);
        },
-       [](Screen& A) { const fm::Value F = A.song()->trackValue(kDrums).get("fx"); return F.size() > 1 && F.at(F.size() - 1).get("type").str() == "limit"; }},
+       [](Screen& A) { const fm::Value F = A.song()->trackValue(kDrums).get("fx"); return F.size() > 1 && F.at(F.size() - 1).get("type").str() == "mlim"; }},
       {"fx.corner", "Tracks", "Let an effect touch only a part of the sound", "Right-click the Gain in a device's corner. Cut the effect's bass, or let it work on the sides only.",
        {{0, Key::Unknown, "right-click the numbers in the corner"}}, kStage,
        [](Screen& A) {

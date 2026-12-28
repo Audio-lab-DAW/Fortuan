@@ -651,6 +651,7 @@ private:
         }
         // the name a Pro EQ's live spectrum and a measuring device's readings come under (eqs_spec.h, dev_tap.h)
         if (const std::string_view ty = f.get("type").str(); id.isStr() && (ty == "eq" || ty == "loud" || ty == "spec" || ty == "tuner" || ty == "measure")) p = objWith(p, key("_nbid"), id);
+        if (f.get("type").str() == "mlim" && truthy(f.get("sec").get("on"))) p = limiterSections(f, p);
         // Quality: "High quality everywhere" is the song's own "sq" ('clean'), so it holds for every device, one added later, one on the
         // Master and one in a Rack alike. An older song wrote it at each effect ("q", 'clean' or 'classic'): that one goes first.
         // The devices read it as p._sq. A saved p._sq wins.
@@ -665,6 +666,31 @@ private:
             p = objWith(p, key("ch"), makeArr(std::move(chains)));
         }
         return p;
+    }
+public:
+    // The Limiter's characters as numbers (engine/core/dev_limiter.h, chr); -1: an algorithm by others, which sections cannot change
+    static int limiterCharacter(std::string_view alg) {
+        static const char* const names[] = {"own", "velvet", "glass", "ember", "flint"};
+        if (alg.empty()) return 0;
+        for (int i = 0; i < 5; i++) if (alg == names[i]) return i;
+        return -1;
+    }
+private:
+    // A Limiter with settings for each section (song/limiter_sections.h) tells the engine when both of its ways have to run: when
+    // Neutral and a character are heard in turn. The settings themselves come with the automation list
+    Value limiterSections(const Value& f, Value p) const {
+        const int own = limiterCharacter(p.get("alg").str());
+        if (own < 0) return p;
+        bool plain = own == 0, coloured = own > 0;
+        const Value by = f.get("sec").get("by"), L = S_.get("sections");
+        for (size_t i = 0; i < L.size(); i++) {
+            const Value q = by.get(idText(L.at(i).get("id")));
+            if (!q.isObj()) continue;
+            const Value a = q.get("p").get("alg"); const int c = truthy(q.get("off")) ? 0 : a.isStr() ? limiterCharacter(a.str()) : own;
+            plain = plain || c <= 0; coloured = coloured || c > 0;
+        }
+        p = objWith(p, key("chr"), Value::num(own));
+        return plain && coloured ? objWith(p, key("both"), Value::boolean(true)) : p;
     }
 public:
     // the same for an effect of a clip that begins at a beat of the song: it is rendered from its own beat 0

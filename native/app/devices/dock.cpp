@@ -8,6 +8,7 @@
 #include "devices/main_dials.h"
 #include "devices/note_lengths.h"
 #include "devices/dock.h"
+#include "devices/limiter_song.h"
 #include "devices/quick_add.h"
 #include "devices/sketch_picker.h"
 #include "devices/plug_pics.h"
@@ -297,6 +298,8 @@ DevicesDock::DevicesDock() {
   fHost.groupMenu = [this](const std::string& g, SkPoint at) { if (window()) openMenu(*window(), groupMenu(g), at); };
   fHost.modeItems = [this](const std::string& id) { return scoped(modeItems(id)); };
   fHost.fair = [this](const std::string& id) { flush(); if (fair && fTrack >= 0) fair(fTrack, id); };
+  fHost.ear = [this](const std::string& id, ListenKeys::Press k) { pressEar(id, k); };
+  fHost.earOf = [this](const std::string& id) { return cur() < 0 ? EarState() : earOf(trackId(), id); };
   fHost.fairHere = [this](const std::string&) { return !onMaster(); };
   fHost.difference = [this](const std::string& id) { listenDifference(id); };
   fHost.match = [this](const std::string& id, std::function<void(bool, double)> done) {
@@ -565,6 +568,7 @@ void DevicesDock::showClip(bool on) {
   fChain->setHidden(on);
   fInfo->setHidden(on);
   syncDifference();
+  syncEar();
   relayout();
   invalidate();
 }
@@ -579,6 +583,7 @@ void DevicesDock::setFolded(bool on) {
   }
   fFolded = on;
   syncDifference();
+  syncEar();
   fMain->setHidden(on);
   static_cast<ui::PillButton*>(fTrackBtn)->setOpen(!on);  // its arrow: down = open, right = folded away
   relayout();
@@ -985,6 +990,7 @@ void DevicesDock::setTracks(const fm::Value& tracks) {
   syncDice();
   syncMacros();
   syncDifference();
+  syncEar();
   if (shape() != fShape) { later(); return; }
   syncSketch();
   if (fTrack >= 0) stripTrack();
@@ -1326,7 +1332,8 @@ bool DevicesDock::tick(double t) {
 }
 
 void DevicesDock::updateLooks(double beat) {
-  syncDifference();  // the devices may have gone out of sight with their page
+  syncDifference();
+  syncEar();  // the devices may have gone out of sight with their page
   if ((hidden() && !floats()) || !look || beat == fLookBeat) return;
   if (fLookBeat >= 0) fBeatT = now();  // the beat moves: the song's frames feed the dials, tick() stands back
   if (now() - fLookT < ui::MeterView::gapNow() && now() >= fLookT) return;
@@ -1507,6 +1514,7 @@ void DevicesDock::setTrack(int i) {
   if (i != fTrack) fPicks.clear(), fPickFrom.clear();
   fTrack = i;
   syncDifference();
+  syncEar();
   rebuild();
 }
 
@@ -2511,6 +2519,10 @@ void DevicesDock::changed(const DeviceState& st, const std::string& key) {
   if (cur() < 0) return;
   DeviceState s = st;  // (the panel's own state: it can be read again from the song below)
   fm::Value t = trackValue();
+  if (s.type == "mlim" && key == "sty" && s.s["aus"] != "0") {  // a hand on Style: Learn leaves it alone from now on
+    s.s["aus"] = "0";
+    if (DevicePanel* p = panelOf(s.id)) p->setState(s);
+  }
   if (s.type == "sdly" && !s.inst) { delayChanged(s, key); return; }
   // a moved number goes to the engine live; everything else (on, preset, choices) needs a new scene
   bool live = key != "on" && key != "preset" && (s.v.count(key) || liveText(s, key) || key.rfind("band", 0) == 0 || (key == "steps" && !s.steps.empty()));
@@ -2521,6 +2533,14 @@ void DevicesDock::changed(const DeviceState& st, const std::string& key) {
   int slot = -1;
   for (size_t i = 0; i < F.size(); ++i)
     if (F.at(i).get("id").str() == s.id) slot = (int)i;
+  if (live && s.type == "mlim" && slot >= 0 && lims::ownKey(key) && !lims::chosen(F.at((size_t)slot)).empty()) {
+    // the Limiter's dials are for one section: that is a step in the automation the engine plays, not a dial's value
+    std::vector<fm::Value> xs;
+    for (size_t i = 0; i < F.size(); ++i) xs.push_back((int)i == slot ? fxValue(F.at(i), s) : F.at(i));
+    put("fx", fm::makeArr(std::move(xs)), false);
+    fPending.scene = true;
+    return;
+  }
   int owned = 0;
   if (live && touch && s.pad < 0 && !pads::own(key)) {
     const DeviceDef* d = defOf(s);
@@ -2918,6 +2938,8 @@ DeviceHost* DevicesDock::floatHost(const std::string& tid) {
   h->modMenu = within(tid, fHost.modMenu);
   h->fairHere = within(tid, fHost.fairHere);
   h->difference = within(tid, fHost.difference);
+  h->ear = [this, tid](const std::string& id, ListenKeys::Press k) { const Scope in(this, trackIndex(tid)); pressEar(id, k); };
+  h->earOf = [this, tid](const std::string& id) { return earOf(tid, id); };
   h->differs = within(tid, fHost.differs);
   h->addMacros = [this, tid] { if (trackIndex(tid) == fTrack) fHost.addMacros(); };
   h->unfloat = within(tid, fHost.unfloat);
@@ -3225,7 +3247,7 @@ void DevicesDock::eachTelling(const std::function<void(const std::string&, const
   auto panel = [&](DevicePanel& p) {
     if (!p.state().on || !p.visualShown()) return;
     if (p.def().type == "duck") f(p.state().id, [&p](int n, const std::vector<float>& v) { if (v.size() > 1) p.picture()->setDuck(n, v[0], v[1]); });
-    else if (p.picture()->inst() && p.picture()->inst()->told) f(p.state().id, [&p](int, const std::vector<float>& v) { p.picture()->told(v); });
+    else if (p.picture()->inst() && p.picture()->inst()->told) f(p.state().id, [&p](int, const std::vector<float>& v) { p.picture()->told(v); if (p.listenKeys()) p.listenKeys()->told(v); });
   };
   if (!hidden()) for (DevicePanel* p : fChain->panels()) panel(*p);
   eachFloat([&](int, DevicePanel& p) { panel(p); });

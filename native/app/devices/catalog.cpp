@@ -91,6 +91,12 @@ std::string ParamDef::format(double v) const {
   if (u == "deg" || u == "\xC2\xB0") return number(v, 0) + "\xC2\xB0";
   if (u == ":1") return number(v, 1) + ":1";
   if (u == "/s") return number(v, 0) + " /s";
+  if (u == "sty") {  // the Limiter's Style: three sounds, and what lies between two of them
+    static const char* const kNames[3] = {"Clean", "Punch", "Loud"};
+    const double at = std::clamp(v, 0.0, 2.0), part = at - std::floor(at);
+    if (part < .005 || part > .995) return kNames[(int)std::lround(at)];
+    return number(part * 100, 0) + " % " + kNames[(int)at + 1];
+  }
   if (u == "bit") return number(v, 0) + " bit";
   if (u == "bands") return number(v, 0);
   if (u == "stg") return number(v, 0) + " stages";

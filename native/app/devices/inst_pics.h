@@ -90,6 +90,7 @@ struct InstPic {
   bool (*paper)(SkSize, SkPoint) = nullptr;  // a press there beside the grab points paints (sheetStroke)
   bool tapFirst = false;  // with jump: a press beside the grab points is that click where there is something to click, and takes the nearest one along elsewhere
   const char* (*turns)(const DeviceState&, SkSize, SkPoint) = nullptr;  // a drag there turns the picture (the pointer is an open hand): what to say about it; null: it does not
+  const char* (*says)(const DeviceState&, SkSize, SkPoint) = nullptr;    // what a click there does, as a tooltip; null: nothing
   const char* (*slides)(const DeviceState&, SkSize, SkPoint) = nullptr;  // a drag there slides a value: what to say about it; asked before turns
   int (*pitchAt)(const DeviceState&, SkSize, SkPoint) = nullptr;  // the note a click there plays (a key, a pad), -1 = none; unset: hearPitch
   // what moves while it plays, drawn over the still picture (a.heard is set). Keep it cheap: up to 30 times a second. Null: nothing moves

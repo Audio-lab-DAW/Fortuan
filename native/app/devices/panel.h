@@ -13,6 +13,7 @@
 #include "include/core/SkImage.h"
 #include "include/core/SkPath.h"
 #include "core/ui/widgets.h"
+#include "devices/listen_keys.h"
 #include "devices/catalog.h"
 #include "devices/corner.h"
 #include "devices/eq.h"
@@ -109,6 +110,8 @@ struct DeviceHost {
   std::function<void(DevicePanel& p, SkRect corner)> openCorner;  // the card of the corner's numbers
   std::function<void(const std::string& id)> cornerSync;          // that device changed: the open card follows
   std::function<void(const std::string& id)> difference;     // hear only what this effect changes, or the song again (difference.cpp)
+  std::function<void(const std::string& id, ListenKeys::Press k)> ear;  // Match and Dry (listen_keys.h)
+  std::function<EarState(const std::string& id)> earOf;
   std::function<bool(const std::string& id)> differs;        // is it this one that is heard so?
   std::function<void(bool inst)> browse;                    // "+ Add effect" / instrument swap: open the browser
   // a "+" between two devices: choose a device for this place. note = a note effect (before the instrument); before = the
@@ -402,6 +405,7 @@ class DevicePanel : public ui::View {
   void setLevel(const LevelNow& l);                 // what the engine measures at it now
   const LevelNow& levelNow() const { return fLevelNow; }
   // the dials' lane dots and modulation ranges. moving: only the ones that move, on the page that shows (while the song plays)
+  ListenKeys* listenKeys() const { return fKeys; }  // Match and Dry of the Limiter; null = it has none
   void setDifference(bool on);  // its Difference button is lit
   void updateLooks(bool moving);
   bool modsMove() const { return fModsMove; }  // after updateLooks: a shown dial has a modulator whose place can be drawn
@@ -468,6 +472,7 @@ class DevicePanel : public ui::View {
   void buildFoot(View* side, const Section& s);  // the listening strip (Section::foot)
   View* fFoot = nullptr;
   ui::Button *fDiffFoot = nullptr, *fCompare = nullptr;
+  ListenKeys* fKeys = nullptr;
   View* buildGroup(View* page, const Section& s, bool title);  // a designed group (design.h)
   void packGroups(View* page, const Tab& t, View* header);     // the groups in columns as high as the card
   std::vector<std::pair<std::string, class ChoiceStrip*>> fStrips;

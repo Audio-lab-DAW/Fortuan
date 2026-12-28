@@ -54,7 +54,7 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   reach lights up; a drag moves its keys and shows the value; places are frozen at the press. Types without one keep `touchPair`.
 - Effects' own pictures with grab points (`fxPic(type)`): `fx_pics.cpp` (Compressor, Delay, Tape Echo, the reverbs, Clipper, Saturate)
   and `fx_pics2.cpp` (Low-pass filter, Auto Filter, Filter: a dot on the response curve, left and right the cutoff, up and down the
-  resonance, the Auto Filter also a ring for the LFO's sweep; Limiter, Gate, Glue Compressor: level in against level out with the
+  resonance, the Auto Filter also a ring for the LFO's sweep; Classic Limiter, Gate, Glue Compressor: level in against level out with the
   ceiling, gain, threshold, floor or ratio, hysteresis and make-up on the line; Drive: the bend with drive and bias; Chorus, Phaser:
   the moving wave with depth on its first crest and rate at the end of its first wave; Bitcrusher: one wave on its steps, up and
   down the bit depth, left and right the downsampling; De-Esser: the dip at its band with cutoff, most reduction and band width;
@@ -972,6 +972,41 @@ device goes to another track.
 - Controls and presets: `tools/native-lab/meld_filters.py` (catalog.json), `meld_grid.py` (three Grid presets). After a conflict take the
   other side's file and run them again. Checks: `alfiltcheck`, `grid_verb_check`.
 
+## Limiter (type `mlim`, `fx_pics_limiter.cpp`, `rest/limiter_scan.cpp`, 28 Dec 2026)
+- A device of its own: no limiter is a mode of another one (Ilja's pick, 28 Dec 2026). The Clipper (`clip`) stays apart. Engine:
+  `engine/core/dev_limiter.h`, the four stages in `limiter_core.h`, the characters Velvet, Glass, Ember and Flint in
+  `limiter_char.h`, Zita, ADClip and Calf in `limiter_algos.h`. Dials and presets: `tools/native-lab/limiter_catalog.py`
+  writes them into `catalog.json`. Layout: `design.cpp` (tabs Main and Stages).
+- The picture (`fx_pics_limiter.cpp`): Colours, Map, Wall, Marks and Per section; the song's sections; the song map; the wall
+  (last six seconds); the stage bar; Learn, four meters (Transients, Low end, Distortion, Pumping) and Fix. How it is looked
+  at (`lims::Look`) is one for all Limiters and is not saved. What it knows of the song is `limiter_song.h`.
+- Nothing renders by itself. The song in front of the Limiter is rendered only for Learn, Fix or a click on the empty map,
+  and only while the song is stopped, for a Limiter on the Master or on a track (not a bus or group). When that sound changes,
+  the map says so and waits. Dials, sections and presets need no new render: the map is worked out again from the kept sound
+  about 0.6 s after a dial rests, on a thread of its own, with the engine's own device (`song/limiter_measure.h`).
+- Learn sets Loudness (and Style, for Neutral with Auto on) as high as it stays clean, per section when Per section is on,
+  for the chosen section only when one is chosen. Fix turns down only the worst place. With one setting for the whole song
+  it first switches Per section on. A hand on Style switches Auto off (`dock.cpp`).
+- Saved: the dials in `fx.p`, the sections' own in `fx.sec = {on, by: {<section id>: {off, p}}}` (`song/limiter_sections.h`).
+  A section can have its own Loudness, Style, Character, Smooth, Snap, Warmth and Body. Ceiling, True peak, Release and the
+  rest are one for the whole song. The map and Match and Dry are not saved.
+- The dials of a chosen section go through `lims::overlay` (to show) and `lims::apart` (to write), so the song's own dials
+  stay. The engine gets the sections as steps in its automation list (`Song::limiterList`), so playing and export are the
+  same; an automation lane wins. The character is the number `chr` there; `model/scene.h` sets `both` when Neutral and a
+  character are heard in turn.
+- Listening keys (`listen_keys.h`, design cell `@listen`): Match, and Dry with its `=`. The engine hears only a live number
+  (`ear`), so no song, export or undo step holds them. One Limiter at a time is listened to.
+- Export does not limit twice: when the last device on the Master (meters aside) is this Limiter, on, with True peak and a
+  Ceiling at or under the export's, the export's safety limiter leaves a file that is at most 0.15 dB over as it is
+  (`heldByMaster` in `files/files.cpp`), unless the export also changes the level.
+
+## Simple Limiter (type `slim`, 28 Dec 2026)
+- A device of its own. The Limiter of older songs (`limit`) is another one, named Classic Limiter. It keeps its type, dials and engine (`dev_dynamics.h`), so old songs sound as before.
+- `SimpleLim` in `dev_limiter.h`: the Peaks and Ceiling stages of the big one (its quick version), 2 ms late. Loudness,
+  Ceiling, Release and True peak; six presets under Tracks. Saved like any effect.
+- The picture is the wall alone (`fx_pics_limiter.cpp`): one colour for what is taken, "takes N dB", a dot for Loudness and
+  one for Ceiling. No map, no sections, no stage bar and no listening keys.
+
 ## Not done yet
 - The Tuner has no pitch from the engine yet (needle = balance).
 
@@ -1029,7 +1064,7 @@ A cast is a recorded sound as a wavetable that keeps how it moves: single cycles
   times shape between them, `hpf [] lpf` the band two cuts leave; the second cut fills its arc from its far end, so the
   two face each other. The picture is drawn from where the two dials stand (`PairMark` in panel.cpp) and follows them,
   also when a lane moves one. It costs 22 pt of width.
-- The pattern, shown on Compressor, Limiter, Gate, Glue Compressor and Resonance Suppressor: one lead (`!`) first; what
+- The pattern, shown on Compressor, Classic Limiter, Gate, Glue Compressor and Resonance Suppressor: one lead (`!`) first; what
   is played is a dial (five in a group at most), what is set once is a one-line slider (`=`) in a group of its own, so
   the packer can stand it under another group; times and cuts are pairs; Output floats last, Mix under it as a needle.
 - A choice of few short names (`ChoiceStrip`) is a row of flat blocks on one well, the chosen one filled in the

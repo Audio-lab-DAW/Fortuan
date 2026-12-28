@@ -108,6 +108,7 @@ uniform float pw;
 uniform float px;
 uniform float4 lr[8];  // lamp l t r b
 uniform float4 lc[8];  // lamp colour, spread
+uniform float4 lk[8];  // lamp strength, 1 = the wide light of a chosen block
 // How much of the half circle in front of an edge one side of a lit button (a to b) fills, seen from the point p on
 // that edge: (sin tb - sin ta) / 2, the angles taken from the edge's normal. This is the exact light a flat, evenly
 // shining strip throws on a matte wall (Lambert's cosine law, summed over the strip): 1 when the strip fills the
@@ -146,7 +147,6 @@ half4 main(float2 p) {
   float2 s = sign(p - c);
   float2 nrm = q.x > 0.0 && q.y > 0.0 ? normalize(q) * s : (q.x > q.y ? float2(s.x, 0.0) : float2(0.0, s.y));
   if (mode > 0.5) nrm = -nrm;  // a sunk-in box: the wall looks into the box
-  const float cap = 4.0;       // how high a lit cap stands over the panel, points
   float3 acc = float3(0.0);
   float al = 0.0;
   for (int i = 0; i < 8; i++) {
@@ -161,10 +161,16 @@ half4 main(float2 p) {
       // the cap is low: from further away it fills less of the view upwards (cap / distance), which with the
       // width above gives the inverse square law far away and an even light close by
       float dd = length(clamp(p, L.xy, L.zw) - p);
+      const float cap = 4.0;  // how high a lit cap stands over the panel, points
       float up = cap / sqrt(cap * cap + dd * dd);
       float t = clamp(dd / (lc[i].w * 2.6), 0.0, 1.0);
       float win = 1.0 - t * t * t * t;  // a soft end at the reach, where the light is under 3% anyway
-      float a = pw * e * up * win * win;
+      float I = e * up;
+      if (lk[i].y > 0.5) {  // a chosen block (Ilja's pick, 28 Dec 2026): inverse square with the lamp's own size, from its nearest point, so it carries further
+        float x = dd / lc[i].w;
+        I = max(dot(nrm, clamp(p, L.xy, L.zw) - p), 0.0) / max(dd, 0.001) / (1.0 + x * x);
+      }
+      float a = pw * lk[i].x * I * win * win;
       acc += lc[i].rgb * a;
       al += a;
     }
@@ -182,7 +188,7 @@ SkRuntimeEffect* litEffect() {
   return e.get();
 }
 float spreadOf(const SkRect& r) { return (6 + 0.3f * std::min(30.f, std::max(r.width(), r.height()))) * 1.3f; }
-float reachOf(const SkRect& r) { return spreadOf(r) * 2.6f; }
+float reachOf(const LightEngine::Spec& s) { return spreadOf(s.r) * 2.6f * s.carry; }
 float gapOf(const SkRect& a, const SkRect& b) {
   float dx = std::max({a.left() - b.right(), 0.f, b.left() - a.right()}), dy = std::max({a.top() - b.bottom(), 0.f, b.top() - a.bottom()});
   return std::sqrt(dx * dx + dy * dy);
@@ -397,7 +403,7 @@ void LightEngine::relightAround(View* v, const Own& o, const SkRect& redrawn) {
   lastRelit = 0;
   for (const Spec& s : o.s) {
     const SkRect w = s.r.makeOffset(o.at.x(), o.at.y());
-    const float R = reachOf(s.r);
+    const float R = reachOf(s);
     if (v && Lit::kGlow > 0) {  // the glow's room; without a glow only what catches the light changes
       SkRect g = w.makeOutset(Lit::kHalo, Lit::kHalo);
       if (!redrawn.contains(g)) fWin.invalidateFrom(nullptr, g);
@@ -446,8 +452,8 @@ void LightEngine::gather(View* v, std::vector<Spec>& out) const {
     const SkRect ow = o->winRect();
     for (const Spec& s : own.s) {
       SkRect w = s.r.makeOffset(ow.x(), ow.y());
-      if (!SkRect::Intersects(w, vis) || gapOf(w, me) > reachOf(s.r)) continue;
-      out.push_back({w.makeOffset(-wr.x(), -wr.y()), s.color});
+      if (!SkRect::Intersects(w, vis) || gapOf(w, me) > reachOf(s)) continue;
+      out.push_back({w.makeOffset(-wr.x(), -wr.y()), s.color, s.k, s.carry});
     }
   }
 }
@@ -477,7 +483,7 @@ std::unordered_map<std::string, LitTile>& litTiles() {
 // draws the light `u` (rc at 0,0) over `area` (local points, relative to rc's corner) with rc's corner at `at`
 struct LitUniforms {
   float w = 0, h = 0, rad = 0, bw = 0, mode = 0, n = 0, pw = 0, px = 1;
-  SkV4 lr[8] = {}, lc[8] = {};
+  SkV4 lr[8] = {}, lc[8] = {}, lk[8] = {};
 };
 void drawLight(SkCanvas* c, SkPoint at, const SkRect& area, LitUniforms& u) {
   const SkMatrix m = c->getTotalMatrix();
@@ -499,6 +505,7 @@ void drawLight(SkCanvas* c, SkPoint at, const SkRect& area, LitUniforms& u) {
     sb.uniform("px") = u.px;
     sb.uniform("lr").set(u.lr, 8);
     sb.uniform("lc").set(u.lc, 8);
+    sb.uniform("lk").set(u.lk, 8);
     SkPaint p;
     p.setShader(sb.makeShader());
     return p;
@@ -563,7 +570,7 @@ void Lit::halo(const SkRect& area, float strength) {
   }
 }
 
-void Lit::draw(const SkRect& r, float radius, int mode, float reflects) {
+void Lit::draw(const SkRect& r, float radius, int mode, float reflects, bool inside) {
   Window* w = fV->window();
   if (!w || LightEngine::power <= 0) return;
   LightEngine& L = w->materials().light;
@@ -578,9 +585,9 @@ void Lit::draw(const SkRect& r, float radius, int mode, float reflects) {
   int n = 0;
   for (const auto& s : fNear) {
     if (n == 32) break;
-    if (r.contains(s.r.centerX(), s.r.centerY())) continue;  // its own lamp lights no edge of itself
+    if (!inside && r.contains(s.r.centerX(), s.r.centerY())) continue;  // its own lamp lights no edge of itself
     float d = gapOf(s.r, r);
-    if (d < reachOf(s.r)) near[n++] = {d, &s};
+    if (d < reachOf(s)) near[n++] = {d, &s};
   }
   if (!n || !litEffect()) return;
   std::sort(near, near + n, [](const Near& a, const Near& b) { return a.d < b.d; });
@@ -597,7 +604,8 @@ void Lit::draw(const SkRect& r, float radius, int mode, float reflects) {
     const auto& s = *near[i].s;
     u.lr[i] = {s.r.left() - r.left(), s.r.top() - r.top(), s.r.right() - r.left(), s.r.bottom() - r.top()};
     SkColor4f k = SkColor4f::FromColor(mix(s.color, SK_ColorWHITE, 0.86f));
-    u.lc[i] = {k.fR, k.fG, k.fB, spreadOf(s.r)};
+    u.lc[i] = {k.fR, k.fG, k.fB, spreadOf(s.r) * s.carry};
+    u.lk[i] = {s.k, s.carry > 1 ? 1.f : 0.f, 0, 0};
   }
   drawLight(fC, {r.left(), r.top()}, SkRect::MakeWH(u.w, u.h), u);
   ++L.bandsDrawn;
@@ -605,7 +613,9 @@ void Lit::draw(const SkRect& r, float radius, int mode, float reflects) {
 
 void Lit::edge(const SkRect& r, float radius, bool on) { draw(r, radius, 0, on ? kOnFace : 1); }
 void Lit::screen(const SkRect& r, float radius) { draw(r, radius, 1, kScreen); }
+void Lit::well(const SkRect& r, float radius) { draw(r, radius, 1, kScreen, true); }
 
+float Lit::choice = Lit::kChoice;
 int Lit::stale = 0;
 int Lit::dark = 0;
 bool Lit::darkKeep = false;
@@ -616,7 +626,7 @@ void Lit::button(const SkRect& r, Face f) {
   if (!f.on)
     for (const auto& s : fOwn)
       if (s.r.contains(r.centerX(), r.centerY()) && r.contains(s.r.centerX(), s.r.centerY())) ++stale;
-  if (f.on && !f.dim && LightEngine::power > 0 && !fC->quickReject(r)) {  // and a button drawn on must have been named one: else it is lit and lights nothing beside it
+  if (f.on && !f.dim && !f.waits && LightEngine::power > 0 && !fC->quickReject(r)) {  // and a button drawn on must have been named one: else it is lit and lights nothing beside it
     bool named = false;
     for (const auto& s : fOwn) named = named || (s.r.contains(r.centerX(), r.centerY()) && r.contains(s.r.centerX(), s.r.centerY()));
     if (!named) {

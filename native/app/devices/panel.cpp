@@ -381,7 +381,10 @@ void PictureView::paint(SkCanvas* c, const Ctx& x) {
     }
     paintHandles(c, z, args, handles(), fHot, fDrag);
     c->restore();
-    if (!x.th.flat) c->drawRRect(rr, line(0x8c000000, 1));
+    if (!x.th.flat) {
+      c->drawRRect(rr, line(0x8c000000, 1));
+      ui::Lit(this, c, x).screen(bounds(), 6);
+    }
     return;
   }
   if (fD.type == "grid" && fD.inst) return;  // the patch lies over it (GridView)
@@ -510,6 +513,7 @@ const char* PictureView::turnsAt(SkPoint p) const {
 
 std::string PictureView::hintAt(SkPoint p) const {
   if (const char* t = slidesAt(p)) return t;
+  if (fInst && fInst->says) { const char* t = fInst->says(fS, SkSize::Make(bounds().width(), bounds().height()), p); return t ? t : ""; }
   if (const char* t = fDrag ? nullptr : turnsAt(p)) return t;
   if (!fInst || !fInst->pads) return {};
   int part = 0;
@@ -803,7 +807,9 @@ void DevicePanel::paint(SkCanvas* c, const Ctx& x) {
     p.setColor(withAlpha(x.th.display, fPic->alpha));
     SkAutoCanvasRestore keep(c, true);
     if (mirrored()) c->clipRRect(rr, true);  // the well ends at the device's rounded right corners
-    c->drawRect(SkRect::MakeLTRB(std::max(at.left(), kRailW), 1, std::min(fBig ? b.right() - 1 : at.right(), b.right() - 1), fBig ? at.bottom() + kPad : b.bottom() - 1), p);
+    const SkRect well = SkRect::MakeLTRB(std::max(at.left(), kRailW), 1, std::min(fBig ? b.right() - 1 : at.right(), b.right() - 1), fBig ? at.bottom() + kPad : b.bottom() - 1);
+    c->drawRect(well, p);
+    ui::Lit(this, c, x).screen(well, 0);  // its wall catches the light of the choices beside it
   }
   c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad), line(cardEdge(withAlpha(pageC(SK_ColorWHITE), fS.on ? 0.1f : 0.06f)), 1));
 }
@@ -1301,10 +1307,12 @@ void DevicePanel::wireDial(Dial* d, const ParamDef* q) {
 // count of a few steps is a row of blocks that fills up to it, a longer count clicks. It does all a dial does: the value,
 // the hand taking and letting go (automation Touch), the right-click menu, the lane dot and the modulators' range.
 void DevicePanel::wireSlider(Slider* s, const ParamDef* q) {
+  s->catchesLight = true;
   const int states = q->count && q->hi - q->lo < 128 ? (int)std::lround(q->hi - q->lo) + 1 : 0;
   const bool twoWay = q->lo < 0 && q->hi > 0 && !states;
   s->setLook(twoWay ? Slider::Under : states >= 2 && states <= 6 ? Slider::Blocks : Slider::Named, q->label);
   s->steps = states;
+  if (q->unit == "sty") s->stops = {0, .5f, 1};
   s->color = fD.color;
   s->kind = kindFor(q, false);
   s->defaultValue = (float)q->toNorm(q->def);
@@ -1550,6 +1558,7 @@ View* DevicePanel::buildGroup(View* page, const Section& s, bool title) {
               stack->gap(1).alignItems(1);
             }
             Dial* dl = stack->add<Dial>(q->label, size);
+            dl->catchesLight = true;
             dl->color = fD.color;
             wireDial(dl, q);
             continue;
@@ -1626,7 +1635,11 @@ void DevicePanel::buildFoot(View* side, const Section& s) {
   };
   if (!s.name.empty()) foot->add<GroupTitle>(s.name, fD.color);
   for (auto& col : s.cols) for (auto& row : col) for (auto& cell : row) {
-    if (cell.k == kCompareCell) {
+    if (cell.k == kListenCell) {
+      if (!fHost || !fHost->ear) continue;
+      fKeys = foot->add<ListenKeys>([this](ListenKeys::Press k) { fHost->ear(fS.id, k); });
+      if (fHost->earOf) fKeys->set(fHost->earOf(fS.id));
+    } else if (cell.k == kCompareCell) {
       if (fHost && fHost->fair && fS.pad < 0 && (!fHost->fairHere || fHost->fairHere(fS.id)))
         fCompare = button("power", "Compare", "Compare: the song without this effect, at the same loudness. Again: with it", [this] { fHost->fair(fS.id); });
     } else if (cell.k == kDiffCell) {

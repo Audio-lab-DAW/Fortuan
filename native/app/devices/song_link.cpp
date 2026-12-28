@@ -1,4 +1,5 @@
 // Fortuan Native (task NUI stage 9): devices <-> the song value and the engine (song_link.h).
+#include "devices/limiter_song.h"
 #include "devices/song_link.h"
 #include "devices/melt_places.h"
 #include "devices/plug_face.h"
@@ -242,6 +243,7 @@ std::vector<DeviceState> devicesOfTrack(const Value& t) {
   for (size_t i = 0; i < F.size(); ++i) {
     Value f = F.at(i);
     std::string type(f.get("type").str());
+    if (type == "mlim") f = lims::overlay(f);  // the Limiter per section: the dials show the chosen section
     if (type == "vst3") {  // a plug-in slot: name and key for its own panel
       out.push_back(plugDevice(f, f.get("id").isStr() ? std::string(f.get("id").str()) : "fx" + std::to_string(i)));
       continue;
@@ -394,7 +396,8 @@ Value fxValue(const Value& old, const DeviceState& s) {
     }
     if (!hears && !s.keySrc.empty()) p = fm::objWith(p, fm::key(trig == "note" ? "src" : "src0"), Value::str(s.keySrc));
   }
-  return fm::objWith(withRemotes(o, s), fm::key("p"), p);
+  o = fm::objWith(withRemotes(o, s), fm::key("p"), p);
+  return s.type == "mlim" ? lims::apart(old, o) : o;
 }
 
 Value newFx(const DeviceDef& d, const std::string& id) {
