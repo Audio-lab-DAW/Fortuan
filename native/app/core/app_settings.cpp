@@ -607,7 +607,7 @@ void AppCore::wireSettings() {
     fKeys->keepKeys = fFrame->prefs.text("keyboard.keepKeys");
   };
   pianoKeys();
-  p.observe([pianoKeys](const std::string& id) { if (id == "keyboard.shiftKeys" || id == "keyboard.keepKeys") pianoKeys(); });
+  p.observe([this, pianoKeys](const std::string& id) { if (id == "keyboard.shiftKeys" || id == "keyboard.keepKeys") pianoKeys(); else if (id == "keys.layout" && fKeys) fKeys->keyboardChanged(); });
 
   // ---- rows of what only menus and windows had before (25 Dec 2026): the commands and those windows write the same settings
   p.observe([this](const std::string& id) {

@@ -623,17 +623,18 @@ void testDawKeys(Rig& r) {
     tap(Key::A); tap(Key::S);
     const size_t kept = ran.size();
     tap(Key::F);
-    check(kept == 2 && ran.size() == 2 && eng.notesOn == n, "Keys that stay shortcuts: A and S are, F is not (" + std::to_string(kept) + ")");
+    check(kept == 2 && ran.size() == 2 && eng.notesOn == n + 1, "Keys that stay shortcuts: A and S are, F is a note (" + std::to_string(kept) + ")");
     prefs.reset("keyboard.keepKeys");
     prefs.set("keyboard.shiftKeys", frame::Json(true));
     ran.clear();
+    n = eng.notesOn;
     tap(Key::A, kShift); tap(Key::S, kShift);
     const std::vector<std::string> shifted = ran;
     const auto& R = r.app->frame().cmds;
     auto plain = [&](Key k) { const frame::CommandDef* c = R.keyed("arrange", k, 0); return c ? c->id : R.keyed("", k, 0) ? R.keyed("", k, 0)->id : std::string("none"); };
     check(shifted == std::vector<std::string>({plain(Key::A), plain(Key::S)}) && eng.notesOn == n, "Shift + key is a shortcut: Shift+A does what A does, no note");
     tap(Key::A); tap(Key::S);
-    check(ran.size() == 2 && eng.notesOn == n + 1, "and without Shift they are the piano's");
+    check(ran.size() == 2 && eng.notesOn == n + 2, "and without Shift they are the piano's");
     prefs.reset("keyboard.shiftKeys");
     r.app->frame().cmds.onKey = onKey;
     // a tool on a held key: the piano wins, and a tool held when the piano comes on is let go
