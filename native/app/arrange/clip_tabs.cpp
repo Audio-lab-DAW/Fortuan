@@ -19,6 +19,9 @@ namespace fn::ui {
 
 namespace {
 constexpr float kReach = 2;   // a corner is grabbed from this far outside the clip
+// the pure light clip (Ilja's pick AM9, 28 Dec 2026): the track's colour with no grey mixed in, only darker (OKLCH lightness of the
+// body, the share of the strength it keeps, how much darker than the colour the name strip is)
+constexpr float kPureL = 0.495f, kPureC = 0.9f, kPureStrip = -0.05f;
 }  // namespace
 
 // the share of the clip's colour in its body, in a theme with an arrangement of its own (Settings > Look > Clip transparency)
@@ -32,11 +35,28 @@ SkColor ArrTimeline::clipBase(const Theme& th, const song::Track& t, const song:
   return th.clipCol(t.color);
 }
 
+bool ArrTimeline::hollow(const Theme& th, const song::Track& t, const song::Clip& k) {
+  return th.lk && th.flat && ((t.mute && !mixHidden()) || k.mute);
+}
+
+SkColor ArrTimeline::hollowLine(const Theme& th, const song::Track& t) { return mix(th.clipCol(t.color), th.lkLane, 0.6f); }
+
+SkColor ArrTimeline::clipPaint(const Theme& th, const song::Track& t, const song::Clip& k, bool seld) {
+  if (hollow(th, t, k)) return th.lkLane;
+  const bool dim = (t.mute && !mixHidden()) || k.mute;
+  if (pureLook(th)) {  // Clip transparency: under the usual strength the lane shows through, over it the colour goes on to the track's tone
+    const SkColor pure = th.tone(t.color, kPureL - th.toneL, kPureC);
+    return clipTint <= 1 ? mix(pure, th.lkLane, clipTint) : mix(th.clipCol(t.color), pure, std::min(1.f, (clipTint - 1) * 1.5f));
+  }
+  return mix(clipBase(th, t, k), th.lkLane, clipFill(th, dim, seld));
+}
+
 SkColor ArrTimeline::clipHead(const Theme& th, const song::Track& t, const song::Clip& k, bool seld, SkColor* ink) {
   const bool dim = (t.mute && !mixHidden()) || k.mute;
   const SkColor base = clipBase(th, t, k);
   if (th.lk) {
-    const SkColor head = seld ? mix(base, SK_ColorWHITE, 0.35f) : th.lkHead > 8 ? mix(base, th.lkLane, clipFill(th, dim, seld))  : shade(base, clipFull && th.flat ? -0.2f : th.lkHead);
+    const SkColor head = seld ? mix(base, SK_ColorWHITE, 0.35f) : pureLook(th) && !dim ? th.tone(t.color, kPureStrip)
+                       : th.lkHead > 8 ? mix(base, th.lkLane, clipFill(th, dim, seld)) : shade(base, clipFull && th.flat ? -0.2f : th.lkHead);
     const bool bright = th.flat && !seld ? false : 0.299f * SkColorGetR(head) + 0.587f * SkColorGetG(head) + 0.114f * SkColorGetB(head) > 118;
     *ink = withAlpha(bright ? 0xff08090b : 0xfff6f6f8, dim ? 0.75f : 1.f);
     return head;
@@ -47,14 +67,18 @@ SkColor ArrTimeline::clipHead(const Theme& th, const song::Track& t, const song:
 
 // task WLP5d: the old page's clip (drawClip + dsClipEdge, 8264f85b): a see-through tint of the track colour over a 30% dark
 // wash (the grid shows through), a 1.5 pt line of the full colour on top, the name in a light tint of the colour
-SkColor ArrTimeline::clipFace(SkCanvas* c, const Theme& th, const SkRect& r, const song::Track& t, const song::Clip& k, bool seld, float strip) {
+SkColor ArrTimeline::clipFace(SkCanvas* c, const Theme& th, const SkRect& r, const song::Track& t, const song::Clip& k, bool seld, float strip, bool frame) {
   const bool dim = (t.mute && !mixHidden()) || k.mute;
   const SkColor base = clipBase(th, t, k);
   // a selected low clip keeps a thin line of its strip
   const SkRect rim = SkRect::MakeLTRB(r.left(), r.top(), r.right(), std::min(r.bottom(), r.top() + 2.5f));
   const SkRect top = SkRect::MakeLTRB(r.left(), r.top(), r.right(), std::min(r.bottom(), r.top() + kClipHead));
   if (th.lk) {  // a look of another DAW: a filled body, its title bar (none for some), white on the selected clip, the name in what reads on it
-    const SkColor body = mix(base, th.lkLane, clipFill(th, dim, seld));
+    if (hollow(th, t, k)) {  // muted: an empty box (Ilja's pick MU3, 28 Dec 2026)
+      if (frame) clipEdge(c, th, r, base, seld, hollowLine(th, t));
+      return th.lab;
+    }
+    const SkColor body = clipPaint(th, t, k, seld);
     c->drawRect(r, fillP(body));
     SkColor ink;
     const SkColor head = clipHead(th, t, k, seld, &ink);
@@ -88,7 +112,14 @@ SkColor ArrTimeline::clipFace(SkCanvas* c, const Theme& th, const SkRect& r, con
   return dim ? pageC(0xffa9adb5) : mix(base, pageC(0xffffffff), 0.58f);  // shade(col, .42)
 }
 
-void ArrTimeline::clipEdge(SkCanvas* c, const Theme& th, const SkRect& r, SkColor base, bool seld) {
+void ArrTimeline::clipEdge(SkCanvas* c, const Theme& th, const SkRect& r, SkColor base, bool seld, SkColor line) {
+  if (line) {  // the outline of a muted clip, just inside it; white (the theme's ink) while it is selected
+    const float w = seld ? 1.5f : 1.f;
+    SkPaint p = lineP(seld ? th.ink : line, w);
+    p.setAntiAlias(true);
+    c->drawRRect(SkRRect::MakeRectXY(r.makeInset(w / 2, w / 2), th.lkRadius, th.lkRadius), p);
+    return;
+  }
   if (th.flat && seld) return;  // its light name strip shows it, no frame (Ilja's pick SE2)
   // the flat look: a line of the ground's grey just inside the clip, so clips side by side stay apart without a frame around each
   SkPaint p = lineP(th.flat ? withAlpha(th.lkLane, 0.55f) : seld ? SK_ColorWHITE : shade(base, th.lkClipA < 0.5f ? 0.15f : -0.45f));

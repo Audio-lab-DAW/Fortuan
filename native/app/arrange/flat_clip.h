@@ -23,14 +23,14 @@ inline SkColor flatClip(SkCanvas* c, const Theme& th, const SkRect& r, const son
   if (playing) {
     c->drawRect(r, fillP(full));
     ink = inkOn(full);
-  } else if (r.height() >= kFlatClipHead) {
+  } else if (r.height() >= kFlatClipHead || ArrTimeline::hollow(th, t, k)) {
     ink = ArrTimeline::clipFace(c, th, r, t, k, false);
   } else {
-    c->drawRect(r, fillP(mix(full, th.lkLane, th.lkClipA)));
+    c->drawRect(r, fillP(ArrTimeline::pureLook(th) ? ArrTimeline::clipPaint(th, t, k, false) : mix(full, th.lkLane, th.lkClipA)));
     ink = th.ink;
   }
   c->restore();
-  ArrTimeline::clipEdge(c, th, r, full, false);
+  if (playing || !ArrTimeline::hollow(th, t, k)) ArrTimeline::clipEdge(c, th, r, full, false);
   return ink;
 }
 

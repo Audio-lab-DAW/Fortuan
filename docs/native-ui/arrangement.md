@@ -63,11 +63,16 @@ it). The typed copy the screen draws is rebuilt by the store's listener after ea
 - A repeated clip is drawn as one clip (Ilja, 24 Dec: RL1; `drawClip`): one strip, one name that stays in sight while any repeat
   is, a notch at the top and the bottom of each seam (cut out of the clip, so the grid shows), the count at the end.
 - The right end of the name strip (Ilja, 26 Dec 2026: TX3 IC2 MO1 LK1 PL0 WN2; `clip_info.cpp`): one quiet line, points between its
-  parts. A small mark says notes or sound, and a repeated clip says how many repeats it has (×3; CN2 of 27 Dec, in place of RC2's
-  block for each pass). These two always show. On the selected clip and the one under the pointer also: what was changed on a sound
-  clip (gain, warped, backwards, pitch edit) and the length of the whole clip in bars. The name is never cut for it. When room is short
-  the length goes first, then the changes, the mark, the count. Low clips and clips with their notes open have only the name.
-- Selected clip: light name strip with dark letters, the body 5.5 % brighter, no frame (`clipFace`).
+  parts. A small mark says notes or sound, what was changed on a sound clip stands on small dark chips (gain amber, warped and
+  backwards blue, pitch edit violet; CH2 of 28 Dec), and a repeated clip says how many repeats it has (×3; CN2 of 27 Dec, in place of
+  RC2's block for each pass). These always show. On the selected clip and the one under the pointer also the length of the whole clip
+  in bars. The name is never cut for it. When room is short the length goes first, then the changes, the mark, the count. Low clips
+  and clips with their notes open have only the name.
+- Colour (Ilja, 28 Dec 2026: AM9 NT4 CH2 RP1 PY1 MU3 SL1): the body is the pure light colour of the track, no grey mixed in
+  (`clipPaint`; Settings > Look > Clip colour has the two looks before it; a light theme keeps its pale clips), the name strip a step darker than the header's tone.
+  Notes and waves are a very light step of the same colour, quiet notes (velocity) and quiet sound fainter. A muted clip is an
+  empty box: a thin outline, grey notes, no colour on its signs.
+- Selected clip: light name strip with dark letters, no frame (`clipFace`); a muted one has a white outline instead.
 - Low clips (Ilja, 25 Dec 2026, `clip_name.cpp`): from 54 points of height down to 30 the name strip goes (`headShare`), gradually.
   Below that the wave, the notes and the folded automation have the whole clip (`clipBody`, `noteBox`), and the name floats over
   them, small, whole letters only (`drawClipName`). The pointer within 10 points of it: it steps back to 65 % in 0.35 s. A selected

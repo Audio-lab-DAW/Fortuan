@@ -1000,6 +1000,7 @@ SkRect ArrTimeline::clipRect(int ti, int ci) const {
 
 float clipTint = 1;
 bool clipFull = false;
+bool clipPure = true;
 
 void ArrTimeline::drawWaveIn(SkCanvas* c, const Theme& th, int ti, int ci, const SkRect& r, float alpha) {
   const song::Clip& k = fS->fSong->tracks[ti].clips[ci];
@@ -1054,6 +1055,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   const SkColor base = clipBase(th, t, k);
   const float CR = th.lk ? th.lkRadius : 3;
   SkPath piece;  // a repeat: round at the clip's own ends, half a notch at each seam
+  float notchW = 0, notchH = 0;
   if (chained) {
     // an end inside a repeat is toothed below the name strip: the repeat goes on there, but it is cut (Ilja, 27 Dec 2026: CN2)
     const float tooth = std::min(r.height() < 40 ? 3.f : 4.f, r.width() / 3), t0 = r.top() + tabHeight(r), room = r.bottom() - t0;
@@ -1062,6 +1064,8 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     float n = std::min(5.f, float(k.rgL * fS->fV.ppb) / 5);
     float m = std::min(6.f, r.height() / 6);
     if (n < 1.5f) n = m = 0;
+    notchW = n;
+    notchH = m;
     // a clip hidden under this one would show in the notch: the lane's ground over it first
     if ((n > 0 || cutL || cutR) && std::any_of(t.clips.begin(), t.clips.end(), [&](const song::Clip& q) { return q.chain != k.chain && q.start < k.start + k.len - 1e-6 && q.start + q.len > k.start + 1e-6; })) {
       const SkPaint ground = fillP(!th.lk ? pageC(0xff1e2023) : fS->trackShown(ti) ? th.lkSel : th.lkLane);
@@ -1113,7 +1117,8 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   // a low clip has no name strip: its content fills it and the name floats over that (headShare). The colours of the strip change
   // within a few points of height, so the name is never long between dark and light
   const float tall = headShare(r), strip = stripShare(r);
-  const SkColor nameInk = clipFace(c, th, r, t, k, seld, strip);
+  const SkColor nameInk = clipFace(c, th, r, t, k, seld, strip, false);
+  const bool empty = hollow(th, t, k);  // a muted clip of the flat look: an outline only, drawn with the edge
   const float bpx = float(4 * fS->fV.ppb);
   if (bpx >= 14)  // the clip's own bar lines, faint
     for (double b = 4 - std::fmod(k.off, 4.0); b < k.len; b += 4) c->drawRect(SkRect::MakeXYWH(std::round(xOf(k.start + b) * dpr) / dpr, bodyTop(r), 1, r.bottom() - bodyTop(r)), fillP(SkColorSetARGB(26, 0, 0, 0)));  // on the song grid's own pixels
@@ -1131,7 +1136,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     const float nw = utf8::width(x.text.inter(500, NS), nm);
     c->save();
     c->clipRect(SkRect::MakeLTRB(whole.left() + 3, top.top(), whole.right() - 3, top.bottom()));
-    const SkColor ground = th.lk ? mix(base, th.lkLane, clipFill(th, dim, seld)) : mix(base, pageC(0xff1e2023), 0.62f);
+    const SkColor ground = th.lk ? clipPaint(th, t, k, seld) : mix(base, pageC(0xff1e2023), 0.62f);
     drawClipName(c, x, r, nm, lx, whole.right() - 4, nameInk, ground, 1 - 0.35f * (1 - strip) * nameBack(head->id));
     float after = lx + nw + 6;
     if (k.linked && after + 18 < end && r.height() >= 14) {  // linked copy: a small chain on a dark chip
@@ -1150,9 +1155,10 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     if (!fS->picHas(k.id) && strip > 0) {  // on a low clip only the name
       info.bars = fS->song() ? fS->song()->sigs.barsIn(from, to) : (to - from) / 4;
       info.midi = head->midi;
+      info.quiet = empty;
       if (!head->midi) { info.gain = fG == G::Gain && fMoved && (head->id == fClipId || (k.chain >= 0 && std::any_of(t.clips.begin(), t.clips.end(), [&](const song::Clip& q) { return q.chain == k.chain && q.id == fClipId; }))) ? 0 : head->gain; info.warp = head->warpOn; info.rev = head->rev; info.pitch = head->pitchEdit; }
       const bool dark = 0.299f * SkColorGetR(nameInk) + 0.587f * SkColorGetG(nameInk) + 0.114f * SkColorGetB(nameInk) < 110;  // a light strip: selected, or a light colour
-      drawClipInfo(c, x, info, end, r.top() + 5.5f + 3 * tall, end - lx - std::max(nw * 1.15f, after - lx) - 4, withAlpha(seld || dark ? nameInk : SkColor(0xffffffff), (seld ? 0.78f : 0.68f) * strip));
+      drawClipInfo(c, x, info, end, r.top() + 5.5f + 3 * tall, end - lx - std::max(nw * 1.15f, after - lx) - 4, withAlpha(seld || dark || empty ? nameInk : SkColor(0xffffffff), (seld ? 0.78f : 0.68f) * strip));
     }
     c->restore();
   };
@@ -1210,7 +1216,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   // the page's gain read-out at the bottom left of audio clips: a small ramp and "0 dB"
   if (!k.midi && !work && !later && !lanes && r.height() >= 45 && r.width() > 60 && !gainHeld(k)) {
     const float lx = std::max(r.left(), 0.f) + 5, by = r.bottom() - 3 - (k.warpOn ? 14 : 0);
-    const SkColor ink = dim ? pageC(0xffa9adb5) : mix(base, pageC(0xffffffff), 0.58f);
+    const SkColor ink = dim ? pageC(0xffa9adb5) : pureLook(th) ? clipInk(t.color, th, false) : mix(base, pageC(0xffffffff), 0.58f);
     c->drawPath(tri({lx, by}, {lx + 8, by}, {lx + 8, by - 7}), fillP(ink));
     char gl[32];
     if (k.gain == 0) std::snprintf(gl, sizeof gl, "0 dB");
@@ -1242,7 +1248,17 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   c->save();
   if (chained) c->clipPath(piece, true);  // the thin line goes round the whole clip, not round each repeat
   if (th.lk) {
-    clipEdge(c, th, whole, base, seld);
+    clipEdge(c, th, whole, base, seld, empty ? hollowLine(th, t) : SkColor(0));
+    if (empty && notchW > 0) {  // the outline goes round the notches of its seams too
+      SkPaint p = lineP(seld ? th.ink : hollowLine(th, t), seld ? 3.f : 2.f);  // half of it is cut away
+      p.setAntiAlias(true);
+      for (const bool right : {false, true}) {
+        if (!(right ? more : later)) continue;
+        const float edge = right ? r.right() : r.left(), in = right ? -notchW : notchW;
+        c->drawLine(edge + in, r.top(), edge, r.top() + notchH, p);
+        c->drawLine(edge, r.bottom() - notchH, edge + in, r.bottom(), p);
+      }
+    }
   } else if (!seld && fS->fV.ppb >= 8) {  // a thin darker edge; a selected clip has no frame, its light name strip shows it (shade(col, -.45) at 60%)
     SkPaint p = lineP(withAlpha(mix(base, 0xff000000, 0.55f), 0.6f), 1);
     p.setAntiAlias(true);

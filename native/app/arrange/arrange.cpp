@@ -37,6 +37,9 @@
 #include <tuple>
 
 #include "include/core/SkCanvas.h"
+#include "include/core/SkData.h"
+#include "include/core/SkImage.h"
+#include "include/core/SkShader.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkPictureRecorder.h"
 #include "include/core/SkVertices.h"
@@ -2049,6 +2052,7 @@ bool ArrangeScreen::key(const KeyEvent& e) {
 // notes and waves in a clip (task WLP5d: the page's ink, shade(col, .42))
 SkColor ArrTimeline::clipInk(SkColor color, const Theme& th, bool mute) {
   if (mute) return withAlpha(th.lab, 0.55f);
+  if (pureLook(th)) return th.tone(color, 0.9f - th.toneL);  // a very light step of the track colour
   if (clipFull && th.flat && !th.lkDarkInk) return shade(th.clipCol(color), 0.85f);  // on the full colour
   return th.lk ? shade(th.clipCol(color), th.lkDarkInk ? -0.74f : 0.42f) : mix(color, pageC(0xffffffff), 0.58f);
 }
@@ -2081,10 +2085,11 @@ void ArrTimeline::drawNotes(SkCanvas* c, const song::Clip& k, SkColor color, con
   if (n.h <= 0 || want * room < n.h || want > n.h * room) { n.h = want; n.px = 0; }
   const float nh = noteH ? noteH(n.h) : 5;
   char kb[96];
-  std::snprintf(kb, sizeof kb, "%.6f|%.6f|%u|%zu|%.1f", k.len, k.off, (unsigned)ink, k.notes.size(), nh);
+  const float quiet = th.lk && th.flat ? 0.3f : 1.f;  // quiet notes are fainter (Ilja's pick NT4, 28 Dec 2026)
+  std::snprintf(kb, sizeof kb, "%.6f|%.6f|%u|%zu|%.1f|%.1f", k.len, k.off, (unsigned)ink, k.notes.size(), nh, quiet);
   if (!noteZoomFits(n.px, px) || n.key != kb) {
     const NoteRows rows = noteRows(k.lo, k.hi, n.h, nh);  // the notes spread over the whole body; one pitch sits in the middle
-    n.mesh = noteMesh(k, [&](int p) { return rows.top(p); }, rows.noteH, ink, px);
+    n.mesh = noteMesh(k, [&](int p) { return rows.top(p); }, rows.noteH, ink, px, quiet);
     n.px = px;
     n.key = kb;
     ++picturesBuilt;
@@ -2175,6 +2180,32 @@ sk_sp<SkPicture> ArrTimeline::clipPicture(const song::Clip& c, SkColor color, co
 // An audio clip's waveform, from the level with about one pair per screen pixel. The picture covers the stretch on screen
 // rounded out to 1024 pairs, so scrolling and small zooms reuse it.
 static constexpr float kPeakAlpha = 0.45f;
+// The share of its ink a stretch of sound has by how loud it is (its 30 ms RMS): all of it from -10 dB up, 0.35 from -36 dB down
+static float loudShare(float loud) {
+  const float db = 20 * std::log10(std::max(loud, 1.f) / 32767.f);
+  return 0.35f + 0.65f * std::clamp((db + 36) / 26, 0.f, 1.f);
+}
+// That share along the wave as a strip of texels, for one path to take it in one draw. xs: where pair i0 + i lies (beats)
+static sk_sp<SkShader> loudShade(const std::vector<float>& xs, const uint16_t* loud, int i0, int i1) {
+  const float x0 = xs.front(), x1 = xs.back();
+  const int n = i1 - i0, m = std::clamp(n, 1, 2048);
+  if (x1 - x0 <= 0 || n <= 0) return nullptr;
+  sk_sp<SkData> data = SkData::MakeUninitialized((size_t)m);
+  uint8_t* a = static_cast<uint8_t*>(data->writable_data());
+  for (int j = 0, i = 0; j < m; ++j) {
+    const float end = x0 + (x1 - x0) * (j + 1) / m;
+    float sum = 0;
+    int count = 0;
+    for (; i < n && xs[(size_t)i] < end; ++i) sum += loud[i0 + i], ++count;
+    // fewer pairs than texels: the pair before goes on
+    a[j] = (uint8_t)std::lround(255 * loudShare(count ? sum / count : loud[i0 + std::clamp(i - 1, 0, n - 1)]));
+  }
+  sk_sp<SkImage> img = SkImages::RasterFromData(SkImageInfo::MakeA8(m, 1), std::move(data), (size_t)m);
+  if (!img) return nullptr;
+  SkMatrix at = SkMatrix::Scale((x1 - x0) / m, 1);
+  at.postTranslate(x0, 0);
+  return img->makeShader(SkTileMode::kClamp, SkTileMode::kClamp, SkSamplingOptions(SkFilterMode::kLinear), &at);
+}
 WaveLook waveLook;
 sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float pxPerPoint) {
   const song::Track& t = fS->fSong->tracks[ti];
@@ -2230,6 +2261,8 @@ sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float
   WavePic& w = fWavePics[c.id];
   std::string key = c.buf + kb;
   if (back) key += "|back";
+  const bool fade = th.lk && th.flat && loud;  // quiet sound is fainter (Ilja's pick NT4, 28 Dec 2026)
+  if (fade) key += "|fade";
   std::snprintf(kb, sizeof kb, "|%g|%g", waveLook.white, waveLook.solid);
   key += kb;
   if (tm.on()) {
@@ -2276,8 +2309,9 @@ sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float
       col.reserve(2 * xs.size());
       bool any = false;
       for (int i = i0; i <= i1; ++i) {
-        const float t = hits->impact((i - wide) * fpp, (i + wide) * fpp);
-        const SkColor q = t > 0 ? withAlpha(mix(bright, ink, waveLook.white * t), a * (kPeakAlpha + (waveLook.solid - kPeakAlpha) * t)) : plain;
+        const float t = hits->impact((i - wide) * fpp, (i + wide) * fpp), share = fade ? loudShare(loud[std::min(i, i1 - 1)]) : 1.f;
+        const SkColor q = t > 0 ? withAlpha(mix(bright, ink, waveLook.white * t), a * share * (kPeakAlpha + (waveLook.solid - kPeakAlpha) * t))
+                          : fade ? withAlpha(ink, a * share * kPeakAlpha) : plain;
         any |= q != plain;
         for (int s : {1, 0}) { p.push_back({xs[(size_t)(i - i0)], peak(i, s)}); col.push_back(q); }
       }
@@ -2295,7 +2329,9 @@ sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float
     path.moveTo(p[0]);
     for (size_t i = 1; i < p.size(); ++i) path.lineTo(p[i]);
     path.close();
-    pc->drawPath(path, fillP(ink));
+    SkPaint solid = fillP(ink);
+    if (fade) solid.setShader(loudShade(xs, loud, i0, i1));
+    pc->drawPath(path, solid);
   }
   w.key = std::move(key);
   w.pic = rec.finishRecordingAsPicture();
