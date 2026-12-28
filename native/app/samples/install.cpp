@@ -181,6 +181,7 @@ SamplesFeature::SamplesFeature(frame::AppFrame& f, ui::Window& w, ui::ArrangeScr
     // playing as the meter hook last saw it; a hook that went quiet for 1.5 s means the transport stopped
     return playing.load() && wallNow() - lastTick.load() < 1.5;
   });
+  lib.lookLater(10);  // files put into the folders since the last time (Ilja, 28 Dec 2026)
   f.prefs.define(kSoundSearchPref, frame::Json(false));
   if (f.prefs.flag(kSoundSearchPref) && !(fLater = sound.downloadMb() >= 1)) sound.start();
   f.prefs.observe([this, p = &f.prefs](const std::string& id) {  // the switch in Settings, a reset, a restored backup

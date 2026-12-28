@@ -1243,7 +1243,7 @@ void testSplashLoading(const std::string& out) {
     r.surf->peekPixels(&pm);
     double pill = 0, beside = 0;
     for (int i = -30; i <= 30; i += 3) {
-      const SkColor p = pm.getColor(r.W / 2 - 90 + i, r.H / 2 - 95), b = pm.getColor(r.W / 2 + i, r.H / 2 - 122);
+      const SkColor p = pm.getColor(r.W / 2 - 68 + i, r.H / 2 - 71), b = pm.getColor(r.W / 2 + i, r.H / 2 - 92);
       pill += SkColorGetG(p) / 21.0;
       beside += SkColorGetG(b) / 21.0;
     }
