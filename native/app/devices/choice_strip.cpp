@@ -60,11 +60,11 @@ void drawCharacter(SkCanvas* c, int i, SkPoint mid) {
   const Look& q = k[i];
   SkPaint f, line;
   f.setAntiAlias(true);
-  f.setColor(0xff2f8cc4);
+  f.setColor(0xff2f8cc4);  // colour: the picture is dark in every theme
   line = f;
   line.setStyle(SkPaint::kStroke_Style);
   line.setStrokeWidth(1);
-  line.setColor(0xff58ade0);
+  line.setColor(0xff58ade0);  // colour: as above
   const float x0 = mid.x() - 13, base = mid.y() + 7;
   for (int n = 0; n < (i == 1 ? 1 : 2); ++n) {
     const float x = x0 + 14 * (float)n;
@@ -75,7 +75,7 @@ void drawCharacter(SkCanvas* c, int i, SkPoint mid) {
     } else if (i == 2) c->drawRect(SkRect::MakeLTRB(x + .5f, base - q.body, x + 11.5f, base - .5f), line);  // Glass: only its outline
     else c->drawRect(SkRect::MakeLTRB(x, base - q.body, x + 12, base), f);
   }
-  f.setColor(0xffffe26b);
+  f.setColor(0xffffe26b);  // colour: as above
   for (int n = 0; n < 2; ++n) c->drawRect(SkRect::MakeXYWH(x0 + 14 * (float)n, base - q.snap, 2, q.snap), f);
 }
 }  // namespace

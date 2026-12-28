@@ -25,6 +25,7 @@ constexpr SkColor kSound = 0xff2f8cc4, kSnap = 0xffffe26b, kOnWarm = 0xff1a1408;
 constexpr float kFoot = 14, kWide = 480;
 constexpr SkColor kBands[3] = {0xff3f51b5, 0xff2f8cc4, 0xff5cc8c0}, kBad = 0xffe5483d, kNearly = 0xffffcf5a, kGood = 0xff2e9e5b, kBox = 0xff26282d, kLit = 0xff2b62b8;  // colour: bass, middle and highs
 constexpr SkColor kStage[2][3] = {{0xffb24a17, 0xffff9a3d, 0xffffe0b2}, {0xff8f5bd6, 0xffff9a3d, 0xffffe26b}};  // colour: the three stages, warm or one each
+constexpr SkColor kMapGround = 0xff0d0e10, kOnWhite = 0xff111318, kGreySong = 0xff6a6e78, kQuietBlue = 0xff24407a;  // colour: the picture is dark in every theme
 constexpr double kMapLo = -34, kMapHi = -4;
 
 // where everything stands, from top to bottom
@@ -108,7 +109,7 @@ void drawBtn(SkCanvas* c, const PicArgs& a, const Btn& b) {
 SkColor songColour(const lims::Song& S, int col, int band) {
   const lims::Look& k = lims::look();
   const double f = (col + .5) / song::lim::kCols;
-  if (k.colours == 1) { const double t = clampd((dbOf(S.map.ok ? S.map.out[(size_t)col] : S.in->peak[(size_t)col]) + 24) / 24, 0, 1); return ui::mix(0xff24407a, kBands[2], (float)t); }
+  if (k.colours == 1) { const double t = clampd((dbOf(S.map.ok ? S.map.out[(size_t)col] : S.in->peak[(size_t)col]) + 24) / 24, 0, 1); return ui::mix(kQuietBlue, kBands[2], (float)t); }
   if (k.colours == 2) {
     float v = 0;
     const int q = std::min(song::lim::kSlices - 1, (int)(f * song::lim::kSlices));
@@ -116,10 +117,10 @@ SkColor songColour(const lims::Song& S, int col, int band) {
     return v >= 1.6f ? kBad : v >= 1 ? kNearly : kGood;
   }
   if (k.colours == 3) { for (auto& s : S.secs) if (f >= s.a && f < s.b) return s.col; return kBands[1]; }
-  return k.colours == 4 ? 0xff6a6e78 : kBands[band];
+  return k.colours == 4 ? kGreySong : kBands[band];
 }
 void drawSong(SkCanvas* c, const PicArgs& a, const lims::Song& S, const Rows& W) {
-  c->drawRect(SkRect::MakeLTRB(W.L, W.mapT, W.R, W.mapB), fill(0xff0d0e10));
+  c->drawRect(SkRect::MakeLTRB(W.L, W.mapT, W.R, W.mapB), fill(kMapGround));
   if (!S.in) {
     text(c, a, S.busy ? "Listening to song\xE2\x80\xA6" : "Click to see whole song here", (W.L + W.R) / 2, (W.mapT + W.mapB) / 2 + 4, white(.7f), 11, 1);
     return;
@@ -155,18 +156,18 @@ void drawSong(SkCanvas* c, const PicArgs& a, const lims::Song& S, const Rows& W)
   if (S.per) for (auto& s : S.secs) {
     const float x0 = W.x(s.a), x1 = W.x(s.b);
     const bool on = s.id == S.sel;
-    if (s.off) { c->drawRect(SkRect::MakeLTRB(x0, W.mapT, x1, W.mapB), fill(withAlpha(0xff0b0c0e, .75f))); continue; }
+    if (s.off) { c->drawRect(SkRect::MakeLTRB(x0, W.mapT, x1, W.mapB), fill(withAlpha(kMapGround, .75f))); continue; }
     if (s.lufs > -100) c->drawRect(SkRect::MakeLTRB(x0 + 1, W.my(s.lufs) - (on ? 1.2f : .6f), x1 - 1, W.my(s.lufs) + (on ? 1.2f : .6f)), fill(white(on ? 1 : .55f)));
     if (on) c->drawRect(SkRect::MakeLTRB(x0 + .75f, W.mapT + .75f, x1 - .75f, W.mapB - .75f), stroke(SK_ColorWHITE, 1.5f));
   } else if (S.map.ok && S.map.lufs > -100) c->drawRect(SkRect::MakeLTRB(W.L, W.my(S.map.lufs) - .75f, W.R, W.my(S.map.lufs) + .75f), fill(SK_ColorWHITE));
   if (S.map.ok) {  // how loud, on a white label
     const float x = W.R - 88, y = clampd(S.per ? W.mapT + 8 : W.my(S.map.lufs), W.mapT + 8, W.mapB - 8);
     c->drawRect(SkRect::MakeLTRB(x, y - 7, W.R, y + 7), fill(SK_ColorWHITE));
-    text(c, a, fmt("Song %.1f LUFS", S.map.lufs), W.R - 4, y + 3.4f, 0xff111318, 9.5f, 2, true);
+    text(c, a, fmt("Song %.1f LUFS", S.map.lufs), W.R - 4, y + 3.4f, kOnWhite, 9.5f, 2, true);
   }
   if (lims::look().colours == 0 && W.mapB - W.mapT > 30) {  // the legend: small squares with names, on a ground of its own
     static const char* const kNames[3] = {"Bass", "Mid", "Highs"};
-    c->drawRect(SkRect::MakeXYWH(W.L + 3, W.mapB - 17, 98, 12), fill(withAlpha(0xff0b0c0e, .8f)));
+    c->drawRect(SkRect::MakeXYWH(W.L + 3, W.mapB - 17, 98, 12), fill(withAlpha(kMapGround, .8f)));
     for (int i = 0; i < 3; ++i) {
       const float x = W.L + 7 + (i == 0 ? 0 : i == 1 ? 34.f : 62.f);
       c->drawRect(SkRect::MakeXYWH(x, W.mapB - 14, 6, 6), fill(kBands[i]));
@@ -174,7 +175,7 @@ void drawSong(SkCanvas* c, const PicArgs& a, const lims::Song& S, const Rows& W)
     }
   }
   if (S.old || S.busy) {
-    c->drawRect(SkRect::MakeXYWH(W.L, W.mapT, S.busy ? 104 : 152, 16), fill(withAlpha(0xff0b0c0e, .9f)));
+    c->drawRect(SkRect::MakeXYWH(W.L, W.mapT, S.busy ? 104 : 152, 16), fill(withAlpha(kMapGround, .9f)));
     text(c, a, S.busy ? "Listening to song\xE2\x80\xA6" : "Song has changed. Click Learn", W.L + 6, W.mapT + 11.5f, kNearly, 9.5f, 0, true);
   }
 }
@@ -187,7 +188,7 @@ void drawSections(SkCanvas* c, const PicArgs& a, const lims::Song& S, const Rows
     c->clipRect(SkRect::MakeLTRB(x0, W.secT, x1 - 1, W.secB));
     c->drawRect(SkRect::MakeLTRB(x0, W.secT, x1 - 1, W.secB), fill(on ? SK_ColorWHITE : withAlpha(s.col, S.per ? s.off ? .15f : .5f : .28f)));
     c->drawRect(SkRect::MakeLTRB(x0, W.secT, x1 - 1, W.secT + 2), fill(s.col));
-    const SkColor ink = on ? 0xff111318 : white(s.off ? .4f : .85f);
+    const SkColor ink = on ? kOnWhite : white(s.off ? .4f : .85f);
     text(c, a, s.name, x0 + 4, W.secB - 3, ink, 9.5f, 0, on);
     if (S.per && x1 - x0 > 74) text(c, a, s.off ? "off" : s.lufs > -100 ? fmt("%.1f", s.lufs) : "", std::min(x1 - 5, W.R - 13), W.secB - 3, ink, 9.5f, 2, on);
     c->restore();
