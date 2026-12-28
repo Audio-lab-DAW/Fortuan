@@ -54,7 +54,7 @@ std::vector<Btn> buttons(const lims::Song& S, SkSize z) {
   left("map", "Map", "overview", 50, k.map, "Show whole song");
   left("wall", "Wall", "wave", 50, k.wall, "Show last seconds");
   left("marks", "Marks", "info", 56, k.marks, "Yellow and red marks where it is too loud");
-  x = W.R;
+  x = W.R - 11;  // the buttons for picture and dials reach over the corner
   auto right = [&](const char* id, const char* word, const char* g, float w, bool on, const char* tip) { x -= w; o.push_back({id, word, g, tip, SkRect::MakeXYWH(x, 6, w, 18), on}); x -= 3; };
   right("per", "Per section", "columns", 86, S.per, S.per ? "One setting for whole song. Section settings are kept" : "Different settings for each section of song");
   if (const lims::Sec* c = S.chosen()) {
@@ -77,6 +77,7 @@ double shownLoud(const lims::Song& S) { const lims::Sec* c = S.chosen(); return 
 bool onLoud(const lims::Song& S, const Rows& W, SkPoint p) {
   if (!lims::look().map || shownLoud(S) < -100 || p.y() < W.mapT || p.y() > W.mapB) return false;
   const lims::Sec* c = S.chosen();
+  if (S.per && !c) return false;  // each section has its line then, and none is taken
   return std::fabs(p.y() - W.my(shownLoud(S))) < 5 && (!c || (p.x() >= W.x(c->a) && p.x() <= W.x(c->b)));
 }
 
@@ -159,7 +160,7 @@ void drawSong(SkCanvas* c, const PicArgs& a, const lims::Song& S, const Rows& W)
     if (on) c->drawRect(SkRect::MakeLTRB(x0 + .75f, W.mapT + .75f, x1 - .75f, W.mapB - .75f), stroke(SK_ColorWHITE, 1.5f));
   } else if (S.map.ok && S.map.lufs > -100) c->drawRect(SkRect::MakeLTRB(W.L, W.my(S.map.lufs) - .75f, W.R, W.my(S.map.lufs) + .75f), fill(SK_ColorWHITE));
   if (S.map.ok) {  // how loud, on a white label
-    const float x = W.R - 76, y = clampd(S.per ? W.mapT + 8 : W.my(S.map.lufs), W.mapT + 8, W.mapB - 8);
+    const float x = W.R - 88, y = clampd(S.per ? W.mapT + 8 : W.my(S.map.lufs), W.mapT + 8, W.mapB - 8);
     c->drawRect(SkRect::MakeLTRB(x, y - 7, W.R, y + 7), fill(SK_ColorWHITE));
     text(c, a, fmt("Song %.1f LUFS", S.map.lufs), W.R - 4, y + 3.4f, 0xff111318, 9.5f, 2, true);
   }
@@ -172,7 +173,10 @@ void drawSong(SkCanvas* c, const PicArgs& a, const lims::Song& S, const Rows& W)
       text(c, a, kNames[i], x + 9, W.mapB - 8, white(.8f), 8.5f);
     }
   }
-  if (S.old || S.busy) text(c, a, S.busy ? "Listening to song\xE2\x80\xA6" : "Song has changed. Click Learn", W.L + 6, W.mapT + 12, kNearly, 9.5f, 0, true);
+  if (S.old || S.busy) {
+    c->drawRect(SkRect::MakeXYWH(W.L, W.mapT, S.busy ? 104 : 152, 16), fill(withAlpha(0xff0b0c0e, .9f)));
+    text(c, a, S.busy ? "Listening to song\xE2\x80\xA6" : "Song has changed. Click Learn", W.L + 6, W.mapT + 11.5f, kNearly, 9.5f, 0, true);
+  }
 }
 void drawSections(SkCanvas* c, const PicArgs& a, const lims::Song& S, const Rows& W) {
   if (S.secs.empty()) { text(c, a, "Song has no sections yet", W.L, W.secB - 4, white(.45f), 9.5f); return; }
@@ -185,7 +189,7 @@ void drawSections(SkCanvas* c, const PicArgs& a, const lims::Song& S, const Rows
     c->drawRect(SkRect::MakeLTRB(x0, W.secT, x1 - 1, W.secT + 2), fill(s.col));
     const SkColor ink = on ? 0xff111318 : white(s.off ? .4f : .85f);
     text(c, a, s.name, x0 + 4, W.secB - 3, ink, 9.5f, 0, on);
-    if (S.per && x1 - x0 > 74) text(c, a, s.off ? "off" : s.lufs > -100 ? fmt("%.1f", s.lufs) : "", x1 - 5, W.secB - 3, ink, 9.5f, 2, on);
+    if (S.per && x1 - x0 > 74) text(c, a, s.off ? "off" : s.lufs > -100 ? fmt("%.1f", s.lufs) : "", std::min(x1 - 5, W.R - 13), W.secB - 3, ink, 9.5f, 2, on);
     c->restore();
   }
 }
@@ -200,7 +204,7 @@ void drawMeters(SkCanvas* c, const PicArgs& a, const lims::Song& S, const Rows& 
     const song::lim::Worst q = song::lim::worst(S.map, i);
     const float v = std::max(0.f, q.v), raw = S.map.raw[(size_t)i][(size_t)q.slice];
     c->drawRect(SkRect::MakeXYWH(r.left(), y, r.width() * std::min(1.f, v / 1.6f * .8f), h), fill(v >= 1.6f ? kBad : v >= 1 ? kNearly : kGood));
-    text(c, a, fmt("%.1f dB", raw), r.right(), r.top() + 9, white(.95f), 9.5f, 2, true);
+    text(c, a, fmt("%.1f", raw), r.right(), r.top() + 9, white(.95f), 9.5f, 2, true);
   }
 }
 

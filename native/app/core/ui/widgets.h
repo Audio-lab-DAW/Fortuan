@@ -314,7 +314,9 @@ class Slider : public ValueView {
   bool quiet = false;                // Plain, Text: the empty part is a faint tint, not a dark well (quietFace)
   float numberRoom = 30;             // Blocks without options: the room of the number behind the blocks
   static float nameRoom(std::string_view name);  // about how wide a name is written, before anything is drawn
-  float snapped(float v) const { return steps > 1 ? std::round(std::clamp(v, 0.f, 1.f) * (steps - 1)) / (steps - 1) : v; }
+  std::vector<float> stops;          // smooth, but it clicks in at these places (0..1)
+  float snapped(float v) const { return steps > 1 ? std::round(std::clamp(v, 0.f, 1.f) * (steps - 1)) / (steps - 1) : clicked(v); }
+  float clicked(float v) const { for (float s : stops) if (std::fabs(v - s) < .04f) return s; return v; }
   SkRect bar() const;  // where its bar (its line, its blocks) is, in its own points; the travel stops 2 points inside each end
   // a slider that is a device's parameter shows what a dial shows: the red dot of its lane (hollow when the lane is
   // off), the modulators' range as a thin line along its lower edge and a short block where they hold it now

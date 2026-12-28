@@ -20,6 +20,7 @@ namespace fn::song {
 const std::vector<std::string>& limiterSectionKeys();
 bool limiterSectionsOn(const fm::Value& fx);                                  // the switch Per section
 fm::Value limiterSection(const fm::Value& fx, const std::string& sectionId);  // {off, p}, null = as the whole song
+bool limiterWholeOnly(const std::string& alg);  // an algorithm by others: it can't change while the song plays, so it is always the whole song's
 fm::Value limiterSectionDials(const fm::Value& fx, const std::string& sectionId);  // all its dials as they are heard there
 
 }  // namespace fn::song

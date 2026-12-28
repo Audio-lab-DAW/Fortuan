@@ -14,7 +14,7 @@ def dial(k, label, lo, hi, start, unit, tip):
 P = [
     dial('gain', 'Loudness', 0, 24, 0, 'dB', 'How hard the sound is pushed against the ceiling'),
     dial('ceil', 'Ceiling', -12, 0, -1, 'dB', 'No peak comes out above it'),
-    dial('sty', 'Style', 0, 2, 1, '', '0 is clean, 1 keeps hits punchy, 2 is loud. Between them it blends'),
+    dial('sty', 'Style', 0, 2, 1, 'sty', '0 is clean, 1 keeps hits punchy, 2 is loud. Between them it blends'),
     dial('smo', 'Smooth', 0, 100, 50, '%', 'How even the body is made'),
     dial('snp', 'Snap', 0, 100, 50, '%', 'How loud clicks and attacks pass'),
     dial('wrm', 'Warmth', 0, 100, 50, '%', 'Low overtones for the body, never for the snaps'),

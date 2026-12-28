@@ -28,6 +28,7 @@ Value overlay(const Value& fx) {
   Value p = fx.get("p");
   const Value own = song::limiterSection(fx, id).get("p");
   for (uint32_t i = 0; own.isObj() && i < own.obj()->size(); ++i) p = fm::objWith(p, own.obj()->keyAt(i), own.obj()->valAt(i));
+  if (const Value a = fx.get("p").get("alg"); song::limiterWholeOnly(std::string(a.str()))) p = fm::objWith(p, fm::key("alg"), a);
   return fm::objWith(fx, fm::key("p"), p);
 }
 
@@ -44,6 +45,11 @@ Value apart(const Value& old, const Value& now) {
   };
   one("alg");
   for (const std::string& k : song::limiterSectionKeys()) one(k);
+  const std::string alg(to.get("alg").str()), before(was.get("alg").str());
+  if (alg != before) {  // an algorithm by others is the whole song's, and so is leaving it
+    if (song::limiterWholeOnly(alg)) { p = fm::objWith(p, fm::key("alg"), to.get("alg")); own = fm::objWithout(own, fm::key("alg")); }
+    else if (song::limiterWholeOnly(before)) p = fm::objWith(p, fm::key("alg"), Value::str("own"));
+  }
   by = fm::objWith(by, fm::key(id), fm::objWith(mine, fm::key("p"), own));
   return fm::objWith(fm::objWith(now, fm::key("p"), p), fm::key("sec"), fm::objWith(s, fm::key("by"), by));
 }

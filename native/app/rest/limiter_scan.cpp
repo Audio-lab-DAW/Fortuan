@@ -71,7 +71,7 @@ Made madeOf(song::Song& S, int track, int slot) {
   const Value v = S.value(), t = track < 0 ? v : v.get("tracks").at((size_t)track), F = t.get(track < 0 ? "mfx" : "fx");
   for (int i = 0; i < slot; ++i) m.parts.push_back(F.at((size_t)i));
   if (track < 0) for (const char* k : {"tracks", "master", "tempo", "auto"}) m.parts.push_back(v.get(k));
-  else for (const char* k : {"clips", "inst"}) m.parts.push_back(t.get(k));
+  else for (const char* k : {"clips", "inst", "lanes"}) m.parts.push_back(t.get(k));
   return m;
 }
 
@@ -128,7 +128,8 @@ bool follow(song::Song& S, const std::string& fx) {
   L.old = old;
   if (!per) L.copying = false;
   if (L.sel.size() && std::none_of(L.secs.begin(), L.secs.end(), [&](const lims::Sec& s) { return s.id == L.sel; })) L.sel.clear();
-  if (L.in && textOf(partsOf(S, f)) != gWork[fx].ran && gEye) gEye->soon(fx);
+  const Made& was = gWork[fx].made;
+  if (L.in && was.bpm == S.bpm && was.end == S.endBeat && textOf(partsOf(S, f)) != gWork[fx].ran && gEye) gEye->soon(fx);
   return news;
 }
 
@@ -450,7 +451,7 @@ void installLimiter(AppCore& app, Reg& C) {
     if (!S) return needSong(*ap);
     const Value F = S->value().get("mfx");
     for (size_t i = 0; i < F.size(); ++i) if (F.at(i).get("type").str() == "mlim") return act(*ap, std::string(F.at(i).get("id").str()), "learn", "", 0);
-    ap->ui().notify("Put the Limiter on the Master first", 0);
+    ap->ui().notify("Put a Limiter on Master first", 0);
   });
 }
 

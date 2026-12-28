@@ -50,7 +50,7 @@ class ListenKeys::Line : public ui::View {
 // Dry: a click switches it, a longer hold is a quick look
 class ListenKeys::HoldKey : public ui::FaceButton {
  public:
-  HoldKey(ListenKeys* k) : FaceButton(Key, "bypass", "Dry", [] {}), fK(k) {}
+  HoldKey(ListenKeys* k) : FaceButton(Key, "dry", "Dry", [] {}), fK(k) {}
   bool pointer(const PointerEvent& e, SkPoint p) override {
     if (e.kind == PointerEvent::Down && e.button == 0) { fWas = fK->fS.dry; fAt = now(); if (!fWas) fK->fPress(Dry); }
     const bool r = FaceButton::pointer(e, p);
@@ -70,10 +70,10 @@ class ListenKeys::HoldKey : public ui::FaceButton {
 
 ListenKeys::ListenKeys(std::function<void(Press)> press) : fPress(std::move(press)) {
   row().alignItems(1).shrink(0);
-  match = add<ui::FaceButton>(ui::FaceButton::Key, "", "Match", [this] { fPress(Match); });
+  match = add<ui::FaceButton>(ui::FaceButton::Key, "equals", "Match", [this] { fPress(Match); });
   match->tip = "Match: hear it as loud as song without it, so you judge sound, not loudness. Never exported";
   match->height(20);
-  match->minWidth(76);
+  match->minWidth(84);
   add<ui::View>()->width(6).height(20).shrink(0);
   dry = add<HoldKey>(this);
   dry->tip = "Dry: song without the Limiter. Hold for a quick look. Never exported";
@@ -86,7 +86,7 @@ ListenKeys::ListenKeys(std::function<void(Press)> press) : fPress(std::move(pres
 
 void ListenKeys::says() {
   char t[24] = "Match";
-  if (fS.match) std::snprintf(t, sizeof t, "= %s%.1f dB", fDb < -.05f ? "\xE2\x88\x92" : fDb > .05f ? "+" : "", std::fabs(fDb));
+  if (fS.match) std::snprintf(t, sizeof t, "%s%.1f dB", fDb < -.05f ? "\xE2\x88\x92" : fDb > .05f ? "+" : "", std::fabs(fDb));
   if (match->label()->text() != t) match->label()->setText(t);
 }
 

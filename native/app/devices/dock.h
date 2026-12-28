@@ -174,6 +174,7 @@ class DevicesDock : public ui::View {
   std::function<void(const std::string& track, int at, const std::string& fx, bool on, std::function<void(bool ok)> done)> difference;
   void listenDifference(const std::string& id);  // of the shown track: on, or off when it is this one
   void limiterDraw();
+  const EarState& ear() const { return fEar; }  // what Match and Dry stand at
   DevicePanel* limiterPanel(const std::string& id) const { return panelOf(id); }
   void limiterLooks();                                   // what the Limiter's picture knows of the song is new: draw it, and read the dials again
   void endEar();                                 // Match and Dry off

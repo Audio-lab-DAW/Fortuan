@@ -1306,6 +1306,7 @@ void DevicePanel::wireSlider(Slider* s, const ParamDef* q) {
   const bool twoWay = q->lo < 0 && q->hi > 0 && !states;
   s->setLook(twoWay ? Slider::Under : states >= 2 && states <= 6 ? Slider::Blocks : Slider::Named, q->label);
   s->steps = states;
+  if (q->unit == "sty") s->stops = {0, .5f, 1};
   s->color = fD.color;
   s->kind = kindFor(q, false);
   s->defaultValue = (float)q->toNorm(q->def);

@@ -35,11 +35,14 @@ Value limiterSection(const Value& fx, const std::string& id) { return id.empty()
 Value limiterSectionDials(const Value& fx, const std::string& id) {
   Value p = fx.get("p").isObj() ? fx.get("p") : fm::emptyObj();
   const Value s = limiterSection(fx, id);
+  if (fm::scene::truthy(s.get("off")) && limiterWholeOnly(text(p.get("alg")))) return fm::objWith(p, K("gain"), Value::num(0));
   if (fm::scene::truthy(s.get("off"))) return fm::objWith(fm::objWith(fm::objWith(p, K("gain"), Value::num(0)), K("alg"), Value::str("own")), K("sty"), Value::num(0));
   const Value own = s.get("p");
   for (uint32_t i = 0; own.isObj() && i < own.obj()->size(); ++i) p = fm::objWith(p, own.obj()->keyAt(i), own.obj()->valAt(i));
+  if (const Value a = fx.get("p").get("alg"); limiterWholeOnly(text(a)) || limiterWholeOnly(text(p.get("alg")))) p = a.isNull() ? fm::objWithout(p, K("alg")) : fm::objWith(p, K("alg"), a);
   return p;
 }
+bool limiterWholeOnly(const std::string& alg) { return fm::scene::Builder::limiterCharacter(alg) < 0; }
 
 namespace {
 // `track`'s effect `id` with f applied to it, as the whole list; null = no such effect
