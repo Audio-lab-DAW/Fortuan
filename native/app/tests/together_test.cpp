@@ -1,10 +1,13 @@
 // Fortuan Native: one song, several people (docs/native-ui/together.md): the rules, damaged folders, a thousand random steps with
 // a sync program between three people, and the whole app on two computers.
-//   fortuan_native_together_test --out DIR [--rounds N] [--seeds N]      (exit 0 = every check passed)
+//   fortuan_native_together_test --out DIR [--rounds N] [--seeds N] [--only rules|offers]      (exit 0 = every check passed)
 #include <cmath>
 
 #include "arrange/arrange.h"
+#include "cmds/track_menu.h"
 #include "core/app_core.h"
+#include "devices/catalog.h"
+#include "json.h"
 #include "core/ui/widgets.h"
 #include "frame/frame.h"
 #include "files/files.h"
@@ -57,19 +60,24 @@ ui::View* findIn(ui::View* v, F&& f) {
   return nullptr;
 }
 
+std::vector<float> tone(double hz, size_t n) { std::vector<float> v(n); for (size_t i = 0; i < n; ++i) v[i] = 0.4f * (float)std::sin(2 * 3.14159265 * hz * (double)i / 48000); return v; }
+
 constexpr int W = 1280, H = 800;
 
 // one computer with the app. Only one runs at a time, as the app expects
 struct Desk {
-  std::string out, name, songs, drop;
+  std::string out, name, songs, drop, pics;
   TestHost host;
   std::unique_ptr<AppCore> app;
   sk_sp<SkSurface> surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W * 2, H * 2, SkColorSpace::MakeSRGB()));
   double now = 0;
   int renders = 0;
   bool fake = true;  // finished sounds without the engine
+  bool real = false;  // but sounds that can be played
+  std::vector<std::string> made;  // the tracks of the last ones
+  std::set<std::string> lacks;    // plug-ins that are not on this computer, by name
 
-  Desk(const std::string& o, const std::string& n) : out(o), name(n), songs(o + "/" + n + "/Songs"), drop(o + "/" + n + "/Drop") {
+  Desk(const std::string& o, const std::string& n) : out(o), name(n), songs(o + "/" + n + "/Songs"), drop(o + "/" + n + "/Drop"), pics(o) {
     host.dir = o + "/" + n + "/state";
     host.folder = drop;
     for (auto& d : {songs, drop, host.dir}) fs::create_directories(u8(d));
@@ -81,10 +89,19 @@ struct Desk {
     if (T()->myName() != name) T()->setName(name);
     if (fake) T()->render = [this](const std::vector<std::string>& ids, std::function<void(bool, Together::Sounds)> got) {
       Together::Sounds s;
+      made = ids;
+      if (real) {
+        song::Song x;
+        std::string err;
+        x.writeAudio(out + "/" + name + "/scratch", err);
+        for (auto& id : ids) { const auto v = tone(200 + 50 * renders++, 96000); s.push_back({id, x.soundBytes(x.addAudio(v, v, 48000, err))}); }
+        return got(true, std::move(s));
+      }
       for (auto& id : ids) { s.push_back({id, "finished " + id + " by " + name}); ++renders; }
       got(true, std::move(s));
     };
   }
+  void has() { song::Song::plugPlace = [this](const std::string& path, const std::string&, const std::string& n) { return song::PlugPlace{path, "", !lacks.count(n)}; }; }
   void stop() { app.reset(); }
   Together* T() { return app->togetherIf(); }
   ui::ArrangeScreen* A() { return app->arrangement(); }
@@ -101,7 +118,7 @@ struct Desk {
   void shot(const std::string& n) {
     settle(0.6);
     app->draw(surf->getCanvas(), W * 2, H * 2, 2, now, true);
-    SkFILEWStream f((out + "/" + n + ".png").c_str());
+    SkFILEWStream f((pics + "/" + n + ".png").c_str());
     SkPixmap pm;
     if (surf->peekPixels(&pm)) SkPngEncoder::Encode(&f, pm, {});
   }
@@ -128,7 +145,6 @@ struct Desk {
   void send() { T()->send(); done(); }
 };
 void sync(Desk& from, Desk& to) { rules::sync(from.drop, to.drop); }
-std::vector<float> tone(double hz, size_t n) { std::vector<float> v(n); for (size_t i = 0; i < n; ++i) v[i] = 0.4f * (float)std::sin(2 * 3.14159265 * hz * (double)i / 48000); return v; }
 size_t filesIn(const std::string& d) { size_t n = 0; for (auto& e : fs::recursive_directory_iterator(u8(d))) n += e.is_regular_file(); return n; }
 
 void theApp(const std::string& out) {
@@ -428,6 +444,281 @@ void theApp(const std::string& out) {
   ben.stop();
 }
 
+// the scene's node of a track
+fm::Value nodeOf(const fm::Value& scene, const std::string& id) {
+  const fm::Value N = scene.get("nodes");
+  for (size_t i = 0; i < N.size(); ++i) if (N.at(i).get("id").str() == id) return N.at(i);
+  return {};
+}
+bool finishedNode(const fm::Value& scene, const std::string& id) {
+  const fm::Value n = nodeOf(scene, id), a = n.get("aclips");
+  return a.size() == 1 && std::string(a.at(0).get("file").str()).find("/fin_") != std::string::npos && !n.get("inst").isObj();
+}
+fm::Value json(const std::string& t) { fm::Value v; std::string err; fm::json::read(t, v, err); return v; }
+
+void theOffers(const std::string& out) {
+  std::printf("---- offers, finished sounds and what everybody has\n");
+  Desk ana(out + "/offers", "Ana"), ben(out + "/offers", "Ben");
+  ana.real = ben.real = true;
+  ana.pics = ben.pics = out;
+  ben.lacks = {"Serum"};
+  const std::string box = ana.drop + "/Tide Together";
+  auto live = [](Desk& d) { return d.S()->sceneLive(48000, d.S()->audioDir()); };
+  auto window = [](Desk& d) { if (!rest::findSheet("together")) d.app->frame().cmds.run("together.open"); d.done(); d.settle(0.3); };
+  auto pathOf = [](Desk& d) { return d.S()->path; };
+  // ---------------- a song with a plug-in Ben has not
+  ana.start();
+  ana.app->newSong("");
+  ana.has();
+  ana.settle(0.3);
+  std::string err;
+  for (const char* n : {"Bass", "Guitar", "Keys"}) {
+    const auto v = tone(220, 96000);
+    ana.S()->addAudioTrack((int)ana.S()->tracks.size() - 1, n, ana.S()->addAudio(v, v, 48000, err), 0, std::string(n) + " take", "Add track");
+  }
+  ana.S()->editTracks({ana.track("Keys")}, "Add plug-in", [](fm::Value& t) {
+    t = fm::objWith(t, fm::key("fx"), json(R"([{"id":"fx1","type":"eq","on":true,"p":{}},{"id":"fx2","type":"vst3","on":true,"p":{"path":"/none/Serum.vst3","uid":"5E12","name":"Serum","key":"k1"}}])"));
+  });
+  ana.A()->edited(true);
+  check(ana.S()->save(ana.songs + "/Tide.421", err), "a song with a plug-in " + err);
+  ana.S()->name = "Tide";
+  ana.T()->start(ana.drop);
+  ana.done();
+  check(ana.T()->on() && ana.made.size() == 3, "it is shared, with three finished sounds");
+  check(ana.S()->finished.empty() && !ana.T()->missingHere(ana.id("Keys")), "Ana has the plug-in: nothing stands in");
+  const std::string anaSong = pathOf(ana);
+  ana.stop();
+  sync(ana, ben);
+
+  // ---------------- the stand-in
+  ben.start();
+  ben.has();
+  ben.host.folder = ben.drop;
+  ben.T()->join(ben.drop);
+  ben.done();
+  ben.done();
+  if (!ben.T()->on()) return check(false, "Ben joins");
+  const std::string keys = ben.id("Keys"), benSong = pathOf(ben);
+  check(ben.S()->devicesMissing(ben.track("Keys")) && finishedNode(live(ben), keys), "Ben lacks Serum: Keys plays its finished sound");
+  {
+    const fm::Value n = nodeOf(live(ben), keys), F = n.get("fx");
+    check(F.size() == 2 && F.at(0).get("type").str() == "standin" && F.at(1).get("type").str() == "standin", "its effects keep their places and do nothing");
+    check(std::fabs(n.get("aclips").at(0).get("dur").num() - 2) < 0.01 && n.get("aclips").at(0).get("at").num() == 0, "the whole sound, from the start");
+    check(!finishedNode(live(ben), ben.id("Bass")) && finishedNode(json(ben.S()->sceneJson(48000, ben.S()->audioDir())), keys), "the others play as they are; an export has it too");
+    song::Song::BouncePart raw;
+    raw.tracks = {keys};
+    raw.level = false;
+    check(!finishedNode(json(ben.S()->sceneJsonPart(48000, ben.S()->audioDir(), raw)), keys), "but nothing that is made of the track itself");
+    const std::string text = fm::json::toText(ben.S()->value());
+    check(text.find("standin") == std::string::npos && text.find("fin_") == std::string::npos && text.find("Serum") != std::string::npos, "the song knows nothing of it");
+    ben.A()->save();
+    ben.done();
+    song::Song again;
+    const bool ok = again.open(benSong, err);
+    const std::string kept = ok ? fm::json::toText(again.value()) : "";
+    check(ok && kept.find("Serum") != std::string::npos && kept.find("standin") == std::string::npos && kept.find("fin_") == std::string::npos && again.finished.empty(), "nor does its file");
+    check(ben.T()->unsent().empty() && ben.T()->sign() == Sign::InPlace, "and there is nothing to send");
+  }
+  window(ben);
+  check(ben.inRow("Keys", "Finished sound") != nullptr, "the window says so");
+  ben.shot("p2-1-stand-in");
+  {
+    const size_t steps = ben.S()->history().undoSteps().size();
+    check(!cmds::freezeTracks(*ben.app, {ben.track("Keys")}, song::Song::Render::Post) && !cmds::bounceTrack(*ben.app, ben.track("Keys")) && ben.S()->history().undoSteps().size() == steps, "it can't be frozen or bounced into the song");
+  }
+  // without the folder, after a restart
+  ben.stop();
+  fs::rename(u8(ben.drop), u8(ben.drop + " off"));
+  ben.start();
+  ben.has();
+  ben.open(benSong);
+  ben.done();
+  check(ben.T()->trouble() && finishedNode(live(ben), keys), "it plays without the folder too");
+  fs::rename(u8(ben.drop + " off"), u8(ben.drop));
+  ben.look();
+
+  // ---------------- send and accept
+  window(ben);
+  ben.press("Send and accept");
+  ben.done();
+  check(ben.T()->free() && ben.A()->holderOf(ben.id("Bass")).empty(), "Ben turns to Send and accept: nobody holds a track");
+  ben.setVol("Bass", 0.3);
+  ben.setVol("Keys", 0.42);
+  check(ben.vol("Bass") == 0.3, "he can change Bass");
+  ben.S()->renameTrack(ben.track("Guitar"), "Guitar 2");
+  {
+    const auto v = tone(440, 48000);
+    ben.S()->addAudioTrack((int)ben.S()->tracks.size() - 1, "Voice", ben.S()->addAudio(v, v, 48000, err), 0, "Voice take", "Add track");
+    ben.S()->editTracks({ben.track("Bass")}, "Clip", [](fm::Value& t) {
+      fm::Value C = t.get("clips");
+      t = fm::objWith(t, fm::key("clips"), fm::makeArr({fm::objWith(C.at(0), fm::key("start"), fm::Value::num(4))}));
+    });
+    ben.A()->edited(true);
+  }
+  ben.made.clear();
+  ben.send();
+  check(ben.made.size() == 2 && !std::count(ben.made.begin(), ben.made.end(), keys) && !std::count(ben.made.begin(), ben.made.end(), ben.id("Guitar 2")), "a sound for what sounds otherwise, none for a fader, a name or a missing plug-in");
+  check(ben.T()->sign() == Sign::InPlace && finishedNode(live(ben), keys), "sent; Keys still plays its sound");
+  window(ben);
+  ben.shot("p2-2-send-and-accept");
+  ben.stop();
+  sync(ben, ana);
+
+  // ---------------- Ana hears of it
+  ana.start();
+  ana.has();
+  ana.open(anaSong);
+  ana.done();
+  const fm::Value before = ana.S()->value();
+  auto offer = [](Desk& d, const std::string& name) { for (auto& o : d.T()->offers()) if (d.T()->partName(o.part) == name) return o; return together::Offer{}; };
+  check(ana.T()->free() && ana.T()->offers().size() >= 4 && ana.vol("Bass") != 0.3 && ana.track("Voice") < 0, "Ana gets offers, and her song is as it was (" + std::to_string(ana.T()->offers().size()) + ")");
+  check(ana.T()->sign() == Sign::New && ana.T()->signText().find("offers from Ben") != std::string::npos, "the tab says: " + ana.T()->signText());
+  check(ana.T()->words(offer(ana, "Bass")) == "clips, mix" && ana.T()->words(offer(ana, "Voice")) == "new" && ana.T()->words(offer(ana, "Guitar")) == "name" && ana.T()->words(offer(ana, "Keys")) == "mix",
+        "what is otherwise: " + ana.T()->words(offer(ana, "Bass")) + " | " + ana.T()->words(offer(ana, "Voice")) + " | " + ana.T()->words(offer(ana, "Guitar")) + " | " + ana.T()->words(offer(ana, "Keys")));
+  window(ana);
+  ana.shot("p2-3-offers");
+  // Listen
+  {
+    const size_t steps = ana.S()->history().undoSteps().size();
+    ana.press(ana.inRow("Bass", "Listen"));
+    ana.done();
+    check(ana.S()->listenTo && finishedNode(live(ana), ana.id("Bass")), "Listen: Ben's Bass is heard");
+    check(!finishedNode(json(ana.S()->sceneJson(48000, ana.S()->audioDir())), ana.id("Bass")), "an export has Ana's");
+    ana.shot("p2-4-listening");
+    check(ana.S()->value().sameNode(before) && ana.S()->history().undoSteps().size() == steps, "no change of the song, no undo step");
+    ana.A()->stop();
+    ana.settle(0.2);
+    check(!ana.S()->listenTo && !finishedNode(live(ana), ana.id("Bass")), "until Stop");
+    ana.T()->listen(offer(ana, "Voice"));
+    ana.done();
+    const fm::Value sc = live(ana);
+    const std::string voice = offer(ana, "Voice").part;
+    check(finishedNode(sc, voice) && fm::json::toText(sc.get("inputs").get("@master")).find(voice) != std::string::npos && ana.track("Voice") < 0, "a track that is not here can be heard too");
+    ana.T()->listen(offer(ana, "Voice"));
+    check(!ana.S()->listenTo, "pressed again: over");
+    ana.A()->stop();
+    ana.settle(0.1);
+  }
+  // Take it, Leave it
+  const int kept = ana.versions("before");
+  ana.press(ana.inRow("Bass", "Take it"));
+  ana.done();
+  check(ana.vol("Bass") == 0.3 && ana.versions("before") == kept + 1 && ana.track("Voice") < 0 && !offer(ana, "Bass").what.rev.size(), "Take it: Bass is Ben's, nothing else is");
+  ana.S()->undo();
+  ana.A()->edited(true);
+  check(ana.vol("Bass") == 0.3, "Undo doesn't take it apart");
+  ana.press(ana.inRow("Voice", "Take it"));
+  ana.done();
+  check(ana.track("Voice") >= 0 && ana.S()->audio.size() == 4, "a new track comes with its recording");
+  ana.press(ana.inRow("Guitar", "Leave it"));
+  ana.done();
+  check(ana.track("Guitar") >= 0 && !offer(ana, "Guitar").what.rev.size() && ana.T()->otherwise(ana.id("Guitar")) == "Differs from Ben", "Leave it: the offer goes, Guitar stays: " + ana.T()->otherwise(ana.id("Guitar")));
+  ana.look();
+  check(!offer(ana, "Guitar").what.rev.size(), "and it doesn't come back");
+  window(ana);
+  ana.shot("p2-5-after");
+  // Ana deletes a track: an offer to Ben, no deletion
+  ana.S()->deleteTrack(ana.track("Voice"));
+  ana.A()->edited(true);
+  ana.send();
+
+  // ---------------- playing the finished sound by choice
+  {
+    const std::string bass = ana.id("Bass");
+    check(ana.T()->canPlayFinished(bass), "Bass has a sound of this very version");
+    bool there = false;
+    for (auto& i : ana.A()->trackMenuFill(ana.track("Bass"), 0, true, {300, 300}).top) if (i.label == "Play finished sound") { there = true; i.run(); }
+    ana.done();
+    check(there && finishedNode(live(ana), bass) && ana.S()->value().get("tracks").size() && fm::json::toText(ana.S()->value()).find("fin_") == std::string::npos, "the track's menu: it plays its finished sound");
+    ana.setVol("Bass", 0.55);
+    check(finishedNode(live(ana), bass) && ana.T()->playsFinished(bass), "its fader goes on working");
+    ana.A()->save();
+    ana.done();
+    ana.stop();
+    ana.start();
+    ana.has();
+    ana.open(anaSong);
+    ana.done();
+    check(finishedNode(live(ana), bass), "it stays so when the song is opened again");
+    ana.S()->editTracks({ana.track("Bass")}, "Clip", [](fm::Value& t) { t = fm::objWith(t, fm::key("clips"), fm::makeArr({fm::objWith(t.get("clips").at(0), fm::key("start"), fm::Value::num(8))})); });
+    ana.A()->edited(true);
+    check(!finishedNode(live(ana), bass), "an edit is heard at once: it plays live again");
+    ana.settle(0.3);
+    check(!ana.T()->playsFinished(bass) && ana.S()->finished.empty(), "and stays live");
+    ana.S()->undo();
+    ana.A()->edited(true);
+    ana.settle(0.2);
+  }
+  // idle, with offers and a window that was open: no frame, no job
+  {
+    if (ui::View* w = rest::findSheet("together")) static_cast<rest::Sheet*>(w)->close();
+    ana.settle(12);
+    int drawn = 0;
+    for (int i = 0; i < 300; ++i) { ana.now += 1 / 60.0; if (ana.app->needsFrame(ana.now)) { ++drawn; ana.app->draw(ana.surf->getCanvas(), W * 2, H * 2, 2, ana.now); } }
+    check(drawn == 0 && !ana.T()->runs(), "five idle seconds: no frame and no look (" + std::to_string(drawn) + ")");
+  }
+  ana.send();
+  ana.stop();
+  sync(ana, ben);
+
+  ben.start();
+  ben.has();
+  ben.open(benSong);
+  ben.done();
+  check(ben.track("Voice") >= 0 && ben.T()->words(offer(ben, "Voice")) == "deleted", "Ana's deletion is an offer, Ben's track is still there");
+  check(ben.T()->otherwise(ben.id("Guitar 2")) == "Ana kept own version", "and she kept her Guitar: " + ben.T()->otherwise(ben.id("Guitar 2")));
+  window(ben);
+  ben.shot("p2-6-deleted-and-kept");
+  ben.press(ben.inRow("Voice", "Take it"));
+  ben.done();
+  check(ben.track("Voice") < 0, "Take it: it goes here too");
+
+  // ---------------- what everybody has: Cem has less
+  {
+    const std::string people = ben.drop + "/Tide Together/Fortuan/people";
+    together::Person cem;
+    bool read = false;
+    for (auto& e : fs::directory_iterator(u8(people))) if (together::Person p; together::readPerson(slurp(e.path()), p) && p.name == "Ana") { cem = p; read = true; }
+    cem.id = "cem0000001";
+    cem.name = "Cem";
+    cem.modeN = 0;
+    cem.have = json(R"({"plugs":[],"devices":["comp","delay"]})");
+    rules::spit(u8(people + "/cem0000001.json"), together::personText(cem));
+    auto count = [](bool all) { size_t n = 0; for (bool inst : {true, false}) for (auto& g : dev::Catalog::get().groups(inst, all)) n += g.items.size(); return n; };
+    const size_t all = count(true);
+    ben.look();
+    check(read && ben.T()->people().size() == 3 && count(false) == all, "three people; every device is offered");
+    check(ben.T()->lacking(keys) == "Cem lacks Pro EQ" && ben.T()->lacking(ben.id("Bass")).empty(), "who lacks what: " + ben.T()->lacking(keys));
+    window(ben);
+    ui::View* only = ben.named("Shared only");
+    check(only != nullptr, "the switch is there");
+    if (only) ben.clickAt({only->winRect().left() - 13, only->winRect().centerY()});
+    ben.settle(0.2);
+    size_t left = 0;
+    for (auto& g : dev::Catalog::get().groups(false)) for (auto* d : g.items) left += d->type == "comp" || d->type == "delay";
+    check(ben.T()->sharedOnly() && count(false) == left && left > 0 && count(true) == all, "Shared only: just what all three have (" + std::to_string(left) + " of " + std::to_string(all) + ")");
+    ben.shot("p2-7-shared-only");
+    ben.app->newSong("");
+    ben.settle(0.2);
+    check(count(false) == all, "another song shows everything");
+  }
+  ben.open(benSong);
+  // ---------------- back to turns
+  window(ben);
+  ben.press("Take turns");
+  ben.shot("p2-8-turns-again");
+  ben.press("Cancel");
+  check(ben.T()->free(), "Cancel: it stays");
+  ben.press("Take turns");
+  ui::View* yes = nullptr;
+  for (ui::View* l : ben.app->ui().layers()) if (l != rest::findSheet("together")) if (ui::View* v = findIn(l, [](ui::View* x) { return x->describe() == "Take turns"; })) yes = v;
+  ben.press(yes);
+  ben.done();
+  check(!ben.T()->free() && !ben.T()->state()->holder(ben.id("Bass")).by.empty(), "Take turns: every track has a holder again");
+  ben.shot("p2-9-turns");
+  ben.stop();
+}
+
 #ifdef FN_WITH_ENGINE
 void theEngine(const std::string& out) {
   std::printf("---- a finished sound from 421Thalamus\n");
@@ -458,6 +749,38 @@ void theEngine(const std::string& out) {
   double sr = 0, peak = 0;
   check(song::decodeSound(bytes, au, L, Q, sr, err), "that can be read " + err);
   for (float x : L) peak = std::max(peak, (double)std::fabs(x));
+  // the song with it in place of its devices is as loud as with them: fader, pan and Width go on working on it
+  auto level = [&](double& l, double& r) {
+    song::Engine::BounceJob b;
+    b.rate = 48000;
+    b.scene = d.S()->sceneJson(48000, d.S()->audioDir());
+    b.autoList = d.S()->autoListJson({});
+    b.out = d.out + "/mix.wav";
+    b.from = 0;
+    b.to = 4;
+    b.tail = 0;
+    bool over = false, ok = false;
+    d.A()->engine().bounce(b, d.out + "/work", [&](bool o, std::string) { over = true; ok = o; });
+    for (int i = 0; i < 600 && !over; ++i) { d.A()->engine().poll(); d.settle(0.03); std::this_thread::sleep_for(std::chrono::milliseconds(10)); }
+    files::Pcm p;
+    if (!ok || !files::readAudio(b.out, p, err)) return false;
+    l = r = 0;
+    for (size_t i = 0; i < p.L.size(); ++i) { l += p.L[i] * p.L[i]; r += p.R.empty() ? 0 : p.R[i] * p.R[i]; }
+    return true;
+  };
+  fs::create_directories(u8(d.out + "/work"));
+  d.S()->editTracks({d.track("Bass")}, "Track", [](fm::Value& t) {
+    t = fm::objWith(fm::objWith(fm::objWith(t, fm::key("pan"), fm::Value::num(-0.6)), fm::key("vol"), fm::Value::num(0.5)), fm::key("width"), fm::Value::num(150));
+  });
+  d.A()->edited(true);
+  double l0 = 0, r0 = 0, l1 = 0, r1 = 0;
+  const bool a0 = level(l0, r0);
+  d.T()->playFinished(d.id("Bass"), true);
+  d.done();
+  check(d.T()->finishedOf(d.id("Bass")), "Bass plays its finished sound");
+  const bool a1 = level(l1, r1);
+  auto db = [](double a, double b) { return 10 * std::log10(std::max(a, 1e-12) / std::max(b, 1e-12)); };
+  check(a0 && a1 && l0 > 1 && std::fabs(db(l1, l0)) < 0.1 && std::fabs(db(r1, r0)) < 0.1, "as loud as its devices, left and right (" + std::to_string(db(l1, l0)) + ", " + std::to_string(db(r1, r0)) + " dB)");
   check(L.size() > 90000 && peak > 0.2 && peak < 0.7, "as loud as before the fader (" + std::to_string(peak) + ", " + std::to_string(L.size()) + " samples)");
 }
 #endif
@@ -465,19 +788,26 @@ void theEngine(const std::string& out) {
 
 int main(int argc, char** argv) {
   std::string out = "together-out";
+  std::string only;
   int rounds = 1000, seeds = 6;
   for (int i = 1; i + 1 < argc; ++i) {
     if (std::string(argv[i]) == "--out") out = argv[i + 1];
     if (std::string(argv[i]) == "--rounds") rounds = std::atoi(argv[i + 1]);
+    if (std::string(argv[i]) == "--only") only = argv[i + 1];
     if (std::string(argv[i]) == "--seeds") seeds = std::atoi(argv[i + 1]);
   }
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   out = str(fs::absolute(u8(out)));
   fs::remove_all(u8(out));
   fs::create_directories(u8(out));
+  if (only != "offers") {
   rules::ruleTests(out);
-  for (int i = 1; i <= seeds; ++i) rules::fuzz(out, rounds, (unsigned)i);
-  theApp(out);
+  rules::offerTests(out);
+  for (int how = 0; how < 3; ++how) for (int i = 1; i <= seeds; ++i) rules::fuzz(out, rounds, (unsigned)i, how);
+  }
+  if (only == "rules") { std::printf("%d failed\n", rules::gFails); return rules::gFails ? 1 : 0; }
+  if (only != "offers") theApp(out);
+  theOffers(out);
 #ifdef FN_WITH_ENGINE
   theEngine(out);
 #endif

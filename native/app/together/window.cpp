@@ -12,7 +12,17 @@ namespace fn {
 namespace together {
 using namespace fn::ui;
 namespace {
-constexpr float kWide = 460;
+constexpr float kWide = 500;
+class Row : public View {  // right click: its menu
+ public:
+  std::function<void(SkPoint at)> onMenu;
+  bool pointer(const PointerEvent& e, SkPoint p) override {
+    if (e.kind != PointerEvent::Down || e.button != 1 || !onMenu) return false;
+    const SkRect r = winRect();
+    onMenu({r.left() + p.x(), r.top() + p.y()});
+    return true;
+  }
+};
 }
 
 class TogetherWindow : public rest::Sheet {
@@ -25,7 +35,10 @@ class TogetherWindow : public rest::Sheet {
     if (fT.busy()) state += " busy";
     if (const State* s = fT.state()) {
       for (const std::string& n : fT.people()) state += "|" + n;
-      for (const std::string& id : rows()) state += "|" + id + fT.partName(id) + s->holder(id).by + std::to_string(s->asking(id).size()) + (s->holds(id) ? "m" : "");
+      for (const std::string& id : rows()) state += "|" + id + fT.partName(id) + s->holder(id).by + std::to_string(s->asking(id).size()) + (s->holds(id) ? "m" : "") + fT.otherwise(id) + sound(id) + fT.lacking(id);
+      for (const Offer& o : fT.offers()) state += "|" + o.part + fT.partName(o.part) + fT.who(o) + fT.words(o) + (o.what.sound.empty() ? "" : "s") + (fT.listens(o) ? "l" : "");
+      state += fT.free() ? "|free" : "";
+      state += fT.sharedOnly() ? "|shared" : "";
       state += "|" + std::to_string(fT.unsent().size()) + (fT.plan().any() ? "new" : "") + (fT.needsNewer() ? "old" : "");
     }
     if (state == fState && !again) return;
@@ -53,6 +66,14 @@ class TogetherWindow : public rest::Sheet {
     std::vector<std::string> v = {kSong};
     if (const song::Song* s = fA.arrangement() ? fA.arrangement()->song() : nullptr) for (auto& t : s->tracks) v.push_back(t.id);
     return v;
+  }
+  // what a row says about the sound of its track; "" = its devices play
+  std::string sound(const std::string& id) const {
+    if (id == kSong) return "";
+    const bool gone = fT.missingHere(id);
+    if (gone && !fT.finishedOf(id)) return fT.hasSound(id) ? "Plug-in missing" : "Plug-in missing, no sound yet";
+    if (!fT.finishedOf(id)) return "";
+    return gone && !fT.soundFits(id) ? "Sound is older" : "Finished sound";
   }
   void start() {
     body->add<Label>("One song, several people", 3, Label::Ink, 600);
@@ -102,6 +123,35 @@ class TogetherWindow : public rest::Sheet {
     send->setEnabled(!fT.busy() && !fT.needsNewer());
     send->tip = "Saves song and sends what is new, with finished sound";
 
+    View* way = body->add<View>();
+    way->row().alignItems(1).wrap().gap(6);
+    auto mode = [&](const char* name, bool free, const char* tip) {
+      Button* b = way->add<Button>(name, [this, free] { turn(free); });
+      b->setOn(fT.free() == free);
+      b->setEnabled(!fT.busy() && !fT.needsNewer());
+      b->tip = tip;
+    };
+    mode("Take turns", false, "One person at a time has a track");
+    mode("Send and accept", true, "Everybody changes everything and takes what they like");
+    way->add<View>()->grow();
+    Toggle* only = way->add<Toggle>(fT.sharedOnly(), [this](bool on) { fT.setSharedOnly(on); });
+    only->tip = "Browser and menus show only what everybody has";
+    way->add<Label>("Shared only", 1, Label::Lab);
+
+    if (!fT.offers().empty()) {
+      body->add<Label>("Offers", 2, Label::Ink, 600);
+      View* to = body;
+      if (fT.offers().size() > 6) {
+        auto* sv = body->add<ScrollView>();
+        sv->height(180);
+        to = sv->content()->add<View>();
+      } else {
+        to = body->add<View>();
+      }
+      to->gap(2);
+      for (const Offer& o : fT.offers()) offer(to, o);
+      body->add<Label>("Tracks", 2, Label::Ink, 600);
+    }
     const std::vector<std::string> all = rows();
     View* list = body;
     if (all.size() > 11) {
@@ -124,25 +174,77 @@ class TogetherWindow : public rest::Sheet {
     off->quiet = true;
     off->setEnabled(!fT.busy());
   }
-  void row(View* list, const State& s, const std::string& id) {
-    const Holder h = s.holder(id);
-    const bool mine = !s.locked(id);
+  void turn(bool free) {
+    if (fT.free() == free) return;
+    if (free) return fT.setMode(true);
+    Together* T = &fT;
+    openDialog(*window(), "Take turns again?", "Each track has one holder then. Versions that differ wait as offers", {"Cancel", "Take turns"}, [T](int i) { if (i == 1) T->setMode(false); });
+  }
+  void offer(View* list, const Offer& o) {
     View* r = list->add<View>();
-    r->row().alignItems(1).gap(8).height(26);
+    r->row().alignItems(1).gap(6).height(26);
+    dot(r, o.part);
+    View* t = r->add<View>();
+    t->row().alignItems(1).grow().shrink(1).gap(8);
+    t->add<Label>(fT.partName(o.part), 2, Label::Ink, 500)->oneLine();
+    const std::string w = fT.words(o);
+    t->add<Label>(fT.who(o) + (w.empty() ? "" : ": " + w), 1, Label::Mut)->oneLine();
+    auto button = [&](const char* name, std::function<void()> f, const char* tip) {
+      Button* b = r->add<Button>(name, std::move(f));
+      b->shrink(0);
+      b->setEnabled(!fT.busy());
+      b->tip = tip;
+      return b;
+    };
+    if (!o.gone && o.part != kSong) {
+      const bool on = fT.listens(o);
+      Button* b = button(on ? "Stop" : "Listen", [this, o] { fT.listen(o); }, o.what.sound.empty() ? "It came without a finished sound" : "Heard in place of yours until Stop. Changes nothing");
+      b->setOn(on);
+      if (o.what.sound.empty()) b->setEnabled(false);
+    }
+    button("Take it", [this, o] { fT.takeOffer(o); }, o.gone ? "Deletes it here too. Time Machine keeps it" : "Yours stays in Time Machine");
+    button("Leave it", [this, o] { fT.leaveOffer(o); }, "Yours stays. You are not asked again");
+  }
+  void dot(View* r, const std::string& id) {
     SkColor col = 0;
     if (const song::Song* S = fA.arrangement()->song()) if (const int i = S->trackIndex(id); i >= 0) col = S->tracks[(size_t)i].color;
-    auto* dot = r->add<rest::Paint>([col](SkCanvas* c, const SkRect& b, const Ctx& x) {
+    auto* d = r->add<rest::Paint>([col](SkCanvas* c, const SkRect& b, const Ctx& x) {
       SkPaint p;
       p.setAntiAlias(true);
       p.setColor(col ? x.th.clipCol(col) : x.th.mut);
       c->drawRRect(SkRRect::MakeRectXY(b, 3, 3), p);
     }, 12.f);
-    dot->width(12);
-    dot->shrink(0);
+    d->width(12);
+    d->shrink(0);
+  }
+  void row(View* list, const State& s, const std::string& id) {
+    const Holder h = s.holder(id);
+    const bool mine = !s.locked(id);
+    Row* r = list->add<Row>();
+    r->row().alignItems(1).gap(8).height(26);
+    r->onMenu = [this, id](SkPoint at) {
+      const bool on = fT.playsFinished(id);
+      if (!on && !fT.canPlayFinished(id)) return;
+      ui::MenuItem m{"Play finished sound", [this, id, on] { fT.playFinished(id, !on); }};
+      m.sub = "Saves CPU. An edit plays it live again";
+      m.check = true;
+      m.checked = on;
+      openMenu(*window(), {m}, at, this);
+    };
+    dot(r, id);
     View* t = r->add<View>();
     t->row().alignItems(1).grow().shrink(1).gap(8);
     t->add<Label>(fT.partName(id), 2, Label::Ink, 500)->oneLine();
     if (id == kSong) t->add<Label>("tempo, sections, master", 1, Label::Mut)->oneLine();
+    if (const std::string x = sound(id); !x.empty()) {
+      Label* l = t->add<Label>(x, 1, Label::Mut);
+      l->oneLine();
+      if (x[0] != 'F') l->colorFn = [](const Theme& t) { return t.warn; };  // not as the track is meant to sound
+    }
+    if (const std::string x = fT.lacking(id); !x.empty()) {
+      t->add<Label>(x, 1, Label::Mut)->oneLine();
+      r->tip = "Heard there as its finished sound";
+    }
     std::vector<std::string> askers;
     bool asked = false;
     for (const std::string& p : s.asking(id)) if (s.isMe(p)) asked = true; else askers.push_back(s.nameOf(p));
@@ -154,7 +256,10 @@ class TogetherWindow : public rest::Sheet {
       return b;
     };
     auto holder = [&](const std::string& n, Label::Role ink) { Label* l = r->add<Label>(n, 1, ink); l->oneLine(); l->shrink(0); };
-    if (mine && !askers.empty()) {
+    if (fT.free()) {
+      const std::string x = fT.otherwise(id);
+      if (!x.empty()) holder(x, Label::Mut);
+    } else if (mine && !askers.empty()) {
       holder(askers[0] + " asks", Label::Accent);
       button("Give", [this, id, to = askers[0]] { fT.give(id, person(to)); }, "This person can change it then, and you can't");
       button("Not now", [this, id] { fT.notNow(id); }, "Keep it");
@@ -239,23 +344,27 @@ void AppCore::wireTogether() {
     fUi.notify("Select a track first", 0);
     return "";
   };
+  auto everybody = [this] {  // send and accept: no turns
+    if (fTogether->free()) fUi.notify("Everybody can change this track", 0);
+    return fTogether->free();
+  };
   C("together.open", "Work together…", "share song people band friends collaborate folder dropbox icloud nas turns", [this] { fTogether->open(); });
   C("together.send", "Send changes", "work together share upload", [this] { fTogether->send(); });
-  C("together.ask", "Ask for track", "work together turn", [this, track] {
+  C("together.ask", "Ask for track", "work together turn", [this, track, everybody] {
     const std::string t = track();
-    if (t.empty()) return;
+    if (t.empty() || everybody()) return;
     if (fTogether->holderIsOther(t)) fTogether->ask(t);
     else fUi.notify("Nobody else has this track", 0);
   });
-  C("together.give", "Give track to anyone", "work together turn free", [this, track] {
+  C("together.give", "Give track to anyone", "work together turn free", [this, track, everybody] {
     const std::string t = track();
-    if (t.empty()) return;
+    if (t.empty() || everybody()) return;
     if (fTogether->state()->holds(t)) fTogether->give(t, "");
     else fUi.notify(fTogether->refusal(t).empty() ? "Send this track first" : fTogether->refusal(t), 0);
   });
-  C("together.take", "Take free track", "work together turn", [this, track] {
+  C("together.take", "Take free track", "work together turn", [this, track, everybody] {
     const std::string t = track();
-    if (t.empty()) return;
+    if (t.empty() || everybody()) return;
     const together::Holder h = fTogether->state()->holder(t);
     if (h.by.empty() && !h.gone && fTogether->state()->locked(t)) fTogether->take(t);
     else fUi.notify(fTogether->holderIsOther(t) ? fTogether->refusal(t) : "You have this track", 0);
@@ -266,6 +375,8 @@ void AppCore::dropTogether() { fTogether.reset(); }
 void AppCore::togetherPump() { if (fTogether) fTogether->pump(); }
 void AppCore::togetherTouched() { if (fTogether) fTogether->touched(); }
 void AppCore::togetherShown(bool front) { if (fTogether) fTogether->shown(front); }
+void AppCore::togetherSettled() { if (fTogether) fTogether->settled(); }
+void AppCore::togetherPlugs() { if (fTogether) fTogether->plugsChanged(); }
 void AppCore::togetherSaved(const song::Song& s) { if (fTogether) fTogether->saved(s); }
 void AppCore::togetherSong() { if (fTogether) fTogether->songShown(); }
 bool AppCore::togetherHolds(std::function<void()> then) { return fTogether && fTogether->holds(std::move(then)); }

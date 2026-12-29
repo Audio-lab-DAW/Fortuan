@@ -142,6 +142,10 @@ void Together::load() {
     if (readState(x.get("saved"), saved)) { k.saved = saved.recs; k.savedAt = saved.at; }
     k.pending = x.get("pending").boolean();
     k.pieces = x.get("pieces");
+    k.shared = x.get("shared").boolean();
+    k.haveSha = text(x.get("have"));
+    each(x.get("play"), [&](const std::string& t, const Value& h) { k.play[t] = text(h); });
+    for (size_t i = 0; i < x.get("kept").size(); ++i) k.kept.insert(text(x.get("kept").at(i)));
     fSongs[id] = std::move(k);
   });
 }
@@ -158,6 +162,14 @@ void Together::store() {
     x.set(fm::key("saved"), stateValue(saved));
     x.set(fm::key("pending"), Value::boolean(k.pending));
     x.set(fm::key("pieces"), k.pieces.isObj() ? k.pieces : fm::emptyObj());
+    if (k.shared) x.set(fm::key("shared"), Value::boolean(true));
+    if (!k.haveSha.empty()) x.set(fm::key("have"), Value::str(k.haveSha));
+    fm::ObjBuilder play;
+    for (auto& [t, h] : k.play) play.set(fm::key(t), Value::str(h));
+    if (!k.play.empty()) x.set(fm::key("play"), play.build());
+    std::vector<Value> kept;
+    for (auto& h : k.kept) kept.push_back(Value::str(h));
+    if (!kept.empty()) x.set(fm::key("kept"), fm::makeArr(std::move(kept)));
     L.set(fm::key(id), x.build());
   }
   o.set(fm::key("v"), Value::num(1));
@@ -191,7 +203,7 @@ const Cuts& Together::cuts() {
 void Together::detach() {  // (the song itself may be gone already: its guard asks whether it is still the one)
   fT = nullptr;
   fSong = nullptr;
-  fCopy = fHeal = fTakeAsked = fRefused = fFetchFailed = false;
+  fCopy = fHeal = fTakeWaits = fTakeAsked = fRefused = fFetchFailed = false;
   fW = std::make_shared<Work>();
   fCuts = {};
   fCutOf = {};
@@ -205,6 +217,15 @@ void Together::detach() {  // (the song itself may be gone already: its guard as
   fShas.clear();
   fNewsTold.clear();
   fSaid.clear();
+  fOffers.clear();
+  fPieces.clear();
+  fNoPiece.clear();
+  fListen.reset();  // (the song forgets it when it leaves the screen: ArrangeScreen::openSong)
+  fListenPlays = fStandLate = false;
+  fGetting.clear();
+  fNoSound.clear();
+  fBase.clear();
+  share();
   if (fSending) endSend(false);
 }
 
@@ -246,7 +267,7 @@ void Together::attach(Tied& t, song::Song& s, bool fits) {
   }
   for (auto& [id, r] : t.s.recs)
     if (r.piece.empty())  // it was made of the folder a moment ago
-      if (auto c = cuts().parts.find(id); c != cuts().parts.end()) { r.piece = c->second.pieceHash; r.extra = c->second.extraHash; r.core = c->second.coreHash; }
+      if (auto c = cuts().parts.find(id); c != cuts().parts.end()) { r.piece = c->second.pieceHash; r.extra = c->second.extraHash; r.core = c->second.coreHash; r.tone = c->second.toneHash; }
   if (std::any_of(t.saved.begin(), t.saved.end(), [](auto& x) { return x.second.piece.empty(); })) { t.saved = t.s.recs; t.savedAt = t.s.at; }
   fW->share = std::make_shared<Share>(t.folder);
   fW->share->takeNotes(t.pieces);
@@ -256,6 +277,8 @@ void Together::attach(Tied& t, song::Song& s, bool fits) {
   std::map<std::string, std::string> who;
   for (const std::string& id : fLocked) if (id != kSong) who[id] = t.s.nameOf(t.s.holder(id).by);
   fA.fArr->setHolders(std::move(who));
+  share();
+  stand();
   look(true);
 }
 
@@ -361,12 +384,13 @@ void Together::run(std::function<std::function<void()>()> f) {
 void Together::pump() {
   if (fJobs) fJobs->pump();
   if (fRefused && !fA.fUi.captured()) { fRefused = false; if (song()) fA.fArr->edited(true); }
+  if (fTakeWaits && !fA.fUi.captured()) { fTakeWaits = false; proceed(); }
 }
 void Together::touched() {
   if (!fT) return;
   if (fRefused && !fA.fUi.captured()) pump();
   if (fRuns) return;
-  if (fPlan.any() && mayTakeNow(false) && fetched()) return proceed();
+  if (fPlan.any() && mayTakeNow(fTakeAsked) && fetched()) return proceed();
   if (clock() >= fNext) look(false);
 }
 void Together::shown(bool front) { if (front && fT) look(true); }
@@ -434,7 +458,7 @@ void Together::arrived(const std::string&, Look r, std::shared_ptr<Cuts>) {
   else fPlan = planOf(t.s, cuts(), fHeal);
   for (auto& [id, p] : fPlan.same) {
     const Cut& c = cuts().parts.at(id);
-    Rec x{p, {}, c.pieceHash, c.extraHash, c.coreHash};
+    Rec x{p, {}, c.pieceHash, c.extraHash, c.coreHash, c.toneHash};
     x.part.say = {};
     t.s.recs[id] = std::move(x);
   }
@@ -442,11 +466,13 @@ void Together::arrived(const std::string&, Look r, std::shared_ptr<Cuts>) {
   if (news) {
     std::vector<std::string> got;
     for (const std::string& id : t.s.mine) if (!had.count(id) && !had.empty()) got.push_back(partName(id));
-    if (!got.empty()) fA.fUi.notify(listed(got) + (got.size() == 1 ? " is" : " are") + " yours now", 1);
+    if (!got.empty() && !t.s.free()) fA.fUi.notify(listed(got) + (got.size() == 1 ? " is" : " are") + " yours now", 1);
     t.pieces = fW->share->notes();
     store();
   }
-  tellAsks();
+  if (t.haveSha != shaOf(fm::json::toText(have()))) t.pending = true;  // plug-ins came or went here
+  if (!t.s.free()) tellAsks();
+  fNoPiece.clear();
   refresh();
   proceed();
 }
@@ -487,7 +513,8 @@ void Together::takeIn() {
   if (fSong->liveOn) { fA.fUi.notify("Leave Live page first", 2); return; }
   fTakeAsked = true;
   fFetchFailed = false;
-  proceed();
+  if (fA.fUi.captured()) { fTakeWaits = true; fA.fHost.wakeFromThread(); }  // the button that asks is still held
+  else proceed();
 }
 std::string Together::soundHash(const std::string& id) {
   if (auto i = fShas.find(id); i != fShas.end()) return i->second;
@@ -552,9 +579,16 @@ bool Together::takeInNow() {
   if (!fPlan.any() || !fetched()) return false;
   const Plan plan = fPlan;
   std::vector<std::string> names, parts, lost, gone;
+  const bool picked = !s.chosen.empty();
   auto note = [](std::vector<std::string>& L, const std::string& x) { if (!x.empty() && std::find(L.begin(), L.end(), x) == L.end()) L.push_back(x); };
   for (auto& t : plan.takes) { note(names, s.nameOf(t.by)); note(parts, partName(t.part)); if (t.keep) note(lost, partName(t.part)); }
-  for (auto& id : plan.gone) { note(names, s.nameOf(s.holder(id).from)); note(gone, partName(id)); }
+  for (auto& id : plan.gone) {
+    auto c = s.chosen.find(id);
+    note(names, s.nameOf(c != s.chosen.end() ? c->second : s.holder(id).from));
+    note(gone, partName(id));
+  }
+  // of a track I had and chose somebody's version of
+  for (auto& t : plan.takes) if (t.part != kSong && s.chosen.count(t.part) && cuts().parts.count(t.part)) note(lost, partName(t.part));
   for (auto& id : plan.goneKept) note(lost, partName(id));
   const std::string who = names.empty() ? s.nameOf(s.holder(kSong).by).empty() ? "others" : s.nameOf(s.holder(kSong).by) : listed(names, 2);
   // 1. the way back: without it nothing is touched
@@ -628,10 +662,11 @@ bool Together::takeInNow() {
   store();
   fA.fArr->edited(true);
   if (!fA.fArr->playing()) fA.keepSong(S);
-  if (!parts.empty()) fA.fUi.notify("New from " + who + ": " + listed(parts), 1);
+  if (!parts.empty() && !who.empty()) fA.fUi.notify("New from " + who + ": " + listed(parts), 1);
   else if (gone.empty()) fA.fUi.notify("New from " + who + ": order of tracks", 1);
-  if (!gone.empty()) fA.fUi.notify(who + " deleted " + listed(gone), 1);
-  if (!lost.empty()) fA.fUi.notify(who + (names.size() > 1 ? " have " : " has ") + listed(lost) + " now. Yours is in Time Machine", 2);
+  if (!gone.empty()) fA.fUi.notify(picked ? "Deleted " + listed(gone) + ", as " + who + " did. It is in Time Machine" : who + " deleted " + listed(gone), 1);
+  if (!lost.empty() && picked) fA.fUi.notify("Your version of " + listed(lost) + " is in Time Machine", 1);
+  else if (!lost.empty()) fA.fUi.notify(who + (names.size() > 1 ? " have " : " has ") + listed(lost) + " now. Yours is in Time Machine", 2);
   if (sends && !gone.empty()) fA.fUi.notify(listed(gone) + (gone.size() == 1 ? " is" : " are") + " gone. Sends to it are off", 2);
   if (bad) fA.fUi.notify(std::to_string(bad) + (bad == 1 ? " sound" : " sounds") + " can't be read and will be silent", 2);
   refresh();
@@ -664,11 +699,19 @@ void Together::sendNow() {
   if ((fSong->dirty() || fT->path != fSong->path) && !fA.fArr->save()) return endSend(false);
   fT->s.heard({}, cuts());
   std::vector<std::string> ids;
-  for (const std::string& id : fT->s.unsent(cuts())) {
-    const int i = fSong->trackIndex(id);
-    if (i < 0 || !fT->s.changed(id, cuts())) continue;
-    const song::Track& t = fSong->tracks[(size_t)i];
-    if (!t.group && !t.bus && !t.clips.empty()) ids.push_back(id);
+  const std::vector<std::string> unsent = fT->s.unsent(cuts());
+  const std::string tempo = tempoKey(fSong->value());
+  for (size_t i = 0; i < fSong->tracks.size(); ++i) {
+    const song::Track& t = fSong->tracks[i];
+    auto r = fT->s.recs.find(t.id);
+    auto c = cuts().parts.find(t.id);
+    if (t.group || t.bus || t.clips.empty() || c == cuts().parts.end()) continue;
+    const bool changed = std::count(unsent.begin(), unsent.end(), t.id) && fT->s.changed(t.id, cuts());
+    // only its name or its fader: the sound it has is right. An untouched one is made again when the tempo is another one and somebody needs it
+    const bool right = r != fT->s.recs.end() && !r->second.part.sound.empty() && r->second.tone == c->second.toneHash && r->second.part.soundOf == r->second.part.piece && r->second.part.tempo == tempo;
+    const bool needed = r != fT->s.recs.end() && !r->second.part.sound.empty() && (free() || fT->s.holds(t.id)) && r->second.part.tempo != tempo && !lacking(t.id).empty();
+    if (right || !(changed || needed) || fSong->devicesMissing((int)i)) continue;  // (without its devices the old sound is the better one)
+    ids.push_back(t.id);
   }
   if (ids.empty()) return soundsCame(true, {});
   fRendering = true;
@@ -696,7 +739,7 @@ void Together::soundsCame(bool, Sounds sounds) {
   State& s = fT->s;
   s.heard({}, cuts());
   const std::vector<std::string> all = s.unsent(cuts());
-  if (!all.empty()) {
+  if (!all.empty() || !sounds.empty()) {
     State next;
     personOf(s, cuts(), true, next);
     s = std::move(next);
@@ -712,6 +755,7 @@ void Together::soundsCame(bool, Sounds sounds) {
       if (bytes.empty() || r == s.recs.end()) continue;
       r->second.part.sound = shaOf(bytes);
       r->second.part.soundOf = r->second.part.piece;
+      r->second.part.tempo = tempoKey(fSong->value());
       double end = 0;
       if (const int i = fSong->trackIndex(id); i >= 0) for (auto& c : fSong->tracks[(size_t)i].clips) end = std::max(end, c.start + c.len);
       r->second.part.secs = fSong->tempo.secOf(end);
@@ -722,16 +766,6 @@ void Together::soundsCame(bool, Sounds sounds) {
     store();
   }
   publish();
-}
-
-Value Together::have() const {
-  std::vector<Value> plugs, devices;
-  if (fA.fPlug) for (auto& f : fA.fPlug->list().plugins) if (const std::string k = plug::formatOf(f.path); !f.uid.empty()) plugs.push_back(Value::str(k + ":" + f.uid));
-  for (auto* L : {&dev::Catalog::get().effects(), &dev::Catalog::get().instruments()}) for (auto& d : *L) devices.push_back(Value::str(d.type));
-  fm::ObjBuilder o;
-  o.set(fm::key("plugs"), fm::makeArr(std::move(plugs)));
-  o.set(fm::key("devices"), fm::makeArr(std::move(devices)));
-  return o.build();
 }
 
 // my file, after everything it names
@@ -793,6 +827,7 @@ void Together::publish() {
       if (a) {
         fT->pending = false;
         fT->pieces = notes;
+        fT->haveSha = shaOf(fm::json::toText(p.have));
         fOut = {};
         auto fill = [&](std::map<std::string, Rec>& L) {
           for (auto& [id, r] : L) if (auto x = p.parts.find(id); x != p.parts.end() && x->second.piece == r.part.piece) r.part.sounds = x->second.sounds;
@@ -807,7 +842,7 @@ void Together::publish() {
       }
       if (fLeaving) return left();
       refresh();
-      if (sent) endSend((bool)a);
+      if (sent) { endSend((bool)a); changed(); }
       if (a) proceed();
     };
   });
@@ -815,7 +850,7 @@ void Together::publish() {
 
 // ---------------------------------------------------------------- who has what
 void Together::said(const std::string& part, const char* kind, const std::string& to) {
-  if (!fT || fT->newer) return;
+  if (!fT || fT->newer || free()) return;
   State& s = fT->s;
   s.heard({}, cuts());
   Say& x = s.says[part];
@@ -875,22 +910,131 @@ void Together::refresh() {
     fLocked.insert(id);
     if (id != kSong && !h.by.empty()) who[id] = s.nameOf(h.by);
   }
-  for (auto& t : fPlan.takes) fLocked.insert(t.part);
+  if (!s.free()) for (auto& t : fPlan.takes) fLocked.insert(t.part);
   fA.fArr->setHolders(std::move(who));
   const auto u = s.unsent(cuts());
   fUnsent = {u.begin(), u.end()};
+  readOffers();
+  share();
+  stand();
   changed();
+}
+
+// ---------------------------------------------------------------- offers
+std::string Together::who(const Offer& o) const {
+  std::vector<std::string> n;
+  for (const std::string& id : o.by) if (const std::string x = fT->s.isMe(id) ? "You" : fT->s.nameOf(id); std::find(n.begin(), n.end(), x) == n.end()) n.push_back(x);
+  return n.size() == 2 ? n[0] + " and " + n[1] : listed(n, 2);
+}
+std::string Together::words(const Offer& o) const {
+  if (o.gone) return "deleted";
+  if (o.fresh) return "new";
+  const auto p = fPieces.find(o.what.piece), x = fPieces.find(o.what.extra);
+  const auto c = fCuts.parts.find(o.part);
+  return p == fPieces.end() || x == fPieces.end() || c == fCuts.parts.end() ? "" : changedWords(&c->second, p->second, x->second);
+}
+
+void Together::readOffers() {
+  fOffers = fT->newer ? std::vector<Offer>() : offersOf(fT->s, cuts());
+  if (fListen && std::none_of(fOffers.begin(), fOffers.end(), [&](const Offer& o) { return listens(o); })) stopListening();
+  std::set<std::string> need, here;
+  for (const Offer& o : fOffers)
+    if (!o.gone) for (const std::string& h : {o.what.piece, o.what.extra}) { here.insert(h); if (!fPieces.count(h) && !fNoPiece.count(h)) need.insert(h); }
+  for (auto it = fPieces.begin(); it != fPieces.end();) it = here.count(it->first) ? std::next(it) : fPieces.erase(it);
+  // said once for each version
+  std::map<std::string, std::vector<std::string>> news;
+  for (const Offer& o : fOffers) {
+    if (std::all_of(o.by.begin(), o.by.end(), [&](const std::string& id) { return fT->s.isMe(id); })) continue;
+    std::string key = "o" + fT->s.song + o.part + (o.gone ? "-" : "");
+    for (auto& [p, n] : o.what.rev) key += p + std::to_string(n);
+    if (fTold.insert(key).second) news[who(o)].push_back(partName(o.part));
+  }
+  for (auto& [w, parts] : news) fA.fUi.notify(w + (w.find(" and ") == std::string::npos ? " offers " : " offer ") + listed(parts), 1);
+  if (need.empty()) return;
+  for (auto& h : need) fNoPiece.insert(h);  // asked for: not twice before the next look
+  ++fExtra;
+  run([this, w = fW, need]() -> std::function<void()> {
+    std::map<std::string, Value> got;
+    for (auto& h : need) if (Value v; readValue(*w->share, h, v)) got[h] = v;
+    return [this, w, got] {
+      --fExtra;
+      if (w != fW) return;
+      for (auto& [h, v] : got) { fPieces[h] = v; fNoPiece.erase(h); }
+      changed();
+    };
+  });
+}
+
+void Together::takeOffer(const Offer& offer) {
+  if (!fT || !fSong || fT->newer || offer.by.empty()) return;
+  const Offer o = offer;  // (the list it is in is made again)
+  if (quiet()) return fA.fUi.notify("Stop recording or Live first", 2);
+  if (fSong->liveOn) return fA.fUi.notify("Leave Live page first", 2);
+  stopListening();
+  if (fA.fDevices) fA.fDevices->flush();
+  State& s = fT->s;
+  s.heard({}, cuts());
+  s.chosen[o.part] = o.by[0];
+  fPlan = planOf(s, cuts());
+  if (!fPlan.any()) { s.chosen.erase(o.part); return refresh(); }
+  takeIn();
+}
+void Together::leaveOffer(const Offer& offer) {
+  if (!fT || fT->newer) return;
+  const Offer o = offer;
+  if (listens(o)) stopListening();
+  together::leaveOffer(fT->s, o);
+  fT->s.heard({}, cuts());
+  fPlan = planOf(fT->s, cuts());
+  fT->pending = true;  // the other one sees it
+  store();
+  refresh();
+  proceed();
+}
+std::string Together::otherwise(const std::string& part) const {
+  if (!free()) return "";
+  std::vector<std::string> other, kept;
+  const auto r = fT->s.recs.find(part);
+  for (auto& [id, p] : fT->s.people) {
+    if (fT->s.isMe(id)) continue;
+    auto& L = together::kept(fT->s, part, id) ? kept : other;
+    const auto x = p.parts.find(part);
+    if (x == p.parts.end() || x->second.piece.empty()) {
+      if (x == p.parts.end() || x->second.rev.empty()) continue;  // not there yet
+    } else if (r != fT->s.recs.end() && x->second.piece == r->second.part.piece && x->second.extra == r->second.part.extra) {
+      continue;
+    }
+    if (std::find(L.begin(), L.end(), p.name) == L.end()) L.push_back(p.name);
+  }
+  if (!kept.empty()) return listed(kept, 2) + " kept " + (kept.size() > 1 ? "theirs" : "own version");
+  return other.empty() ? "" : "Differs from " + listed(other, 2);
+}
+void Together::setMode(bool on) {
+  if (!fT || fT->newer || fT->s.free() == on || busy()) return;
+  State& s = fT->s;
+  s.setMode(on ? "offers" : "turns");
+  s.chosen.clear();
+  s.heard({}, cuts());
+  fPlan = planOf(s, cuts());
+  fT->pending = true;
+  store();
+  refresh();
+  proceed();
 }
 
 Sign Together::sign() const {
   if (!fT) return Sign::None;
-  if (fPlan.any()) return Sign::New;
+  if (fPlan.any() || !fOffers.empty()) return Sign::New;
   return !fUnsent.empty() || (fT->pending && !fLast) ? Sign::NotSent : Sign::InPlace;
 }
 std::string Together::signText() const {
   switch (sign()) {
     case Sign::New: {
       std::vector<std::string> n;
+      if (!fPlan.any()) {
+        for (auto& o : fOffers) if (const std::string x = who(o); std::find(n.begin(), n.end(), x) == n.end()) n.push_back(x);
+        return std::to_string(fOffers.size()) + (fOffers.size() == 1 ? " offer" : " offers") + " from " + listed(n, 2) + (fUnsent.empty() ? "" : ", " + std::to_string(fUnsent.size()) + " not sent");
+      }
       for (auto& t : fPlan.takes) if (const std::string x = fT->s.nameOf(t.by); std::find(n.begin(), n.end(), x) == n.end()) n.push_back(x);
       return "New from " + (n.empty() ? "others" : listed(n, 2)) + ". Click to take it in";
     }
@@ -1119,6 +1263,9 @@ void Together::left() {
   detach();
   fSongs.erase(id);
   store();
+  sweep();
+  s->finished.clear();
+  s->listenTo.reset();
   s->layIn([](const Value& root) { return root.find(fm::key("tog")) ? fm::objWithout(root, fm::key("tog")) : root; });
   fA.fArr->setHolders({});
   fA.fArr->edited(false);
@@ -1149,7 +1296,7 @@ void Together::finish() {
   for (int i = 0; i < 400; ++i) {
     if (fJobs) fJobs->wait();
     pump();
-    if (!fRuns && !fBusy && !fRendering) return;
+    if (!fRuns && !fBusy && !fRendering && !fExtra) return;
   }
 }
 

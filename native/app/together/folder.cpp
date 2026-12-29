@@ -125,7 +125,7 @@ Look Share::look(const std::string& song, const std::string& me, const std::map<
   fNewer = s.newer;
   bool open = any || fThere.empty();
   for (auto& [id, p] : fPeople) {
-    fNewer |= p.mode != "turns";
+    fNewer |= (p.mode != "turns" && p.mode != "offers");
     if (id == me) { r.mySeq = p.seq; continue; }
     auto k = known.find(id);
     open |= (k == known.end() || p.seq > k->second);

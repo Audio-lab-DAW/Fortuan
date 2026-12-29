@@ -11,6 +11,7 @@
 #include <map>
 #include <set>
 #include <memory>
+#include <optional>
 #include <algorithm>
 #include <string>
 #include <unordered_map>
@@ -339,6 +340,13 @@ struct Parked {
   double span = 0, times = 1;   // its length in the song with its repeats, and how many repeats that is
 };
 
+// a track's finished sound (from before its fader) as a sound file; still: does it still stand for the track in this song? (null = always)
+struct Finished {
+  std::string wav;
+  double secs = 0;
+  std::function<bool(const fm::Value& song, const std::string& track)> still;
+};
+
 class Song {
  public:
   Song();
@@ -470,6 +478,12 @@ class Song {
   bool standbyHas(const std::string& track, const std::string& sig = "") const;
   void putStandby(const std::string& track, const Standby& s);
   void readStandby();                                                    // after writeAudio, or when another plug-in went missing
+  // ---- a track's finished sound in place of its devices (song/finished.cpp). Only in the engine's scene: never in the song or its file
+  std::unordered_map<std::string, Finished> finished;                    // by track
+  struct Listen { std::string track; Finished sound; double vol = 1, pan = 0; };
+  std::optional<Listen> listenTo;                                        // a track as somebody offers it, until Stop
+  bool devicesMissing(int track) const;                                  // a plug-in or a device of it is not here
+  bool playsFinished(int track) const;
   void tidyStandby();                                                    // those of tracks that need none any more go
   // writes the song as a .421 (an .audiolab is saved as a .421 beside it); path "" = where it came from
   bool save(const std::string& path, std::string& err);
@@ -960,7 +974,7 @@ class Song {
   std::vector<fm::Value> songClips(const std::string& track) const;               // a track's song clips as stored
   // the engine's node text {"clips":[...]} / {"aclips":[...]} for a track playing these clips; its own song clips
   std::string playNodeJson(const std::string& track, const std::vector<fm::Value>& clips) const;
-  std::string trackClipsJson(const std::string& track) const { return playNodeJson(track, heardClips(track)); }
+  std::string trackClipsJson(const std::string& track) const;
   std::vector<fm::Value> heardClips(const std::string& track) const;             // those the engine has: without the parts beside the song while Live is off
   bool dragging() const { return fLive; }  // between the first step of a drag and its end
   void endGesture() { if (fLive && sideFrom < kNoSide) { fLive = false; settleNow(); } fStore.closeStep(); fLive = false; fCarryRoot = {}; }
@@ -1379,6 +1393,8 @@ class Song {
   void readEven();
   std::set<std::string> fRecorded;                    // the buffers addRecording made (this run)
   std::vector<fm::pf::SaveInfo::Part> fNewParts;      // audio added since the file was read (written at the next save)
+  fm::Value finishedInScene(const fm::Value& scene, const fm::Value& from, const std::function<bool(const std::string& track)>& launched) const;
+  fm::Value listenInScene(const fm::Value& scene) const;
   fm::Value sceneFrom(const fm::Value& song, double sr, const std::string& audioDir, const PlayClips* over = nullptr, const BouncePart* part = nullptr) const;
 };
 

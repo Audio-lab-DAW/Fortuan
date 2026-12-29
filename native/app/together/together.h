@@ -5,12 +5,16 @@
 //   - It costs nothing while idle: no timer, no watcher. It looks when the app comes to the front, after a Send, and at most every
 //     30 s (120 s with the energy saver) while somebody uses the app; never in Live or while recording.
 //   - Nothing is written over silently: a version that loses stays in Time Machine and is offered in the folder.
+//   - The other way of working, "Send and accept": nobody holds a track, and what others send waits as an offer until it is taken.
+//   - sound.cpp: finished sounds that play where a plug-in is missing, by choice, or to listen to an offer. They are only in what
+//     the engine gets, never in the song. have.cpp: what everybody has.
 // Commands: together.open, together.send, together.ask, together.give, together.take.
 #pragma once
 #include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -86,6 +90,33 @@ class Together {
   std::function<void(const std::vector<std::string>& tracks, std::function<void(bool go, Sounds)>)> render;
   bool runs() const { return fRuns; }
 
+  // ---- offers, and the way of working (docs/native-ui/together.md, section 4)
+  bool free() const { return fT && fT->s.free(); }  // send and accept
+  void setMode(bool free);
+  const std::vector<Offer>& offers() const { return fOffers; }
+  std::string who(const Offer& o) const;            // "Ben", "Ben and Cem"
+  std::string words(const Offer& o) const;          // "notes, mix"; "" = not read yet
+  void takeOffer(const Offer& o);
+  void leaveOffer(const Offer& o);
+  std::string otherwise(const std::string& part) const;  // send and accept: "Differs from Ben", "Ben kept his"; "" = the same everywhere
+  // ---- sound.cpp
+  void listen(const Offer& o);                      // the same one again: stops
+  void stopListening();
+  bool listens(const Offer& o) const { return fListen && fListen->part == o.part && fListen->what.rev == o.what.rev; }
+  bool finishedOf(const std::string& part) const;   // it plays its finished sound now
+  bool missingHere(const std::string& part) const;  // because a plug-in or a device of it is not here
+  bool hasSound(const std::string& part) const;
+  bool soundFits(const std::string& part);          // the sound was made of the track as it is, at this tempo
+  bool canPlayFinished(const std::string& part);
+  bool playsFinished(const std::string& part) const;  // chosen by hand
+  void playFinished(const std::string& part, bool on);
+  void settled();                                   // Stop, an edit, a value
+  // ---- have.cpp
+  std::string lacking(const std::string& part) const;  // "Ben lacks Serum"
+  bool sharedOnly() const;
+  void setSharedOnly(bool on);
+  void plugsChanged();
+
  private:
   struct Tied {                       // a song that is worked on together, on this computer
     std::string folder, path, name;
@@ -95,6 +126,10 @@ class Together {
     bool pending = false;             // my file in the folder is behind
     bool newer = false;               // somebody uses a newer Fortuan: nothing is taken or sent
     fm::Value pieces;                 // Share::notes
+    bool shared = false;              // "Shared only"
+    std::map<std::string, std::string> play;  // tracks set to their finished sound by hand -> Cut::toneHash
+    std::set<std::string> kept;       // the sounds this computer keeps a copy of
+    std::string haveSha;              // of the list of plug-ins the folder has from me
   };
   struct Work {                       // for the worker; one job at a time, the song is cut by either thread
     std::mutex m;
@@ -140,6 +175,16 @@ class Together {
   std::string soundHash(const std::string& id);
   void tellAsks();
   fm::Value have() const;
+  std::map<std::string, std::set<std::string>> theyHave() const;
+  void share();
+  void readOffers();                  // what is offered: the words for it, and who hears of it
+  struct Stand { std::string wav; double secs = 0; };
+  std::string cacheDir() const;
+  const Part* soundFor(const std::string& track) const;
+  void getSound(const std::string& sha, bool keep, std::function<void()> then);
+  const Stand* heard(const std::string& sha) const;
+  void stand();
+  void sweep();
 
   AppCore& fA;
   std::map<std::string, Tied> fSongs;  // by the song's id
@@ -159,7 +204,7 @@ class Together {
   std::string fSaid;
   std::set<std::string> fLocked, fUnsent, fTold;  // fTold: asks that were said already
   std::string fNewsTold;
-  bool fRuns = false, fAgain = false, fBusy = false, fSending = false, fRendering = false, fTakeAsked = false, fGo = false, fFetchFailed = false;
+  bool fRuns = false, fAgain = false, fBusy = false, fSending = false, fRendering = false, fTakeAsked = false, fTakeWaits = false, fGo = false, fFetchFailed = false;
   bool fRefused = false, fLeaving = false;
   std::string fSameFolder;
   double fNext = 0, fSaidAt = -100;
@@ -167,6 +212,17 @@ class Together {
   std::vector<std::function<void()>> fThen;
   ui::View* fAsk = nullptr;
   std::map<std::string, std::string> fShas;
+  std::vector<Offer> fOffers;
+  std::map<std::string, fm::Value> fPieces;       // of the offers, by hash
+  std::set<std::string> fNoPiece;
+  std::optional<Offer> fListen;
+  bool fListenPlays = false, fStandLate = false;
+  std::map<std::string, Stand> fHeard;            // sound files made in this run, by folder and hash
+  std::set<std::string> fGetting, fNoSound;
+  std::map<std::string, fm::Value> fBase;         // the song as it was when a track was set to its finished sound
+  int fExtra = 0;                                 // reads on the side (words, sounds)
+  std::map<std::string, std::set<std::string>> fTheirs;
+  std::shared_ptr<std::map<std::string, std::set<std::string>>> fShared;  // what the lists are cut down to now
   std::unique_ptr<ai::Jobs> fJobs;    // made with the first use; goes first
 };
 

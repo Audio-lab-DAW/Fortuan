@@ -28,6 +28,7 @@
 #include "rest/rest_util.h"
 #include "rest/spectrum_overlay.h"
 #include "scene.h"
+#include "together/together.h"
 
 namespace fn::cmds {
 using fm::Value;
@@ -189,6 +190,17 @@ std::string recordingAuto(const Song& S, int ti, bool fxToo) {
 
 bool freezing() { return gBusy > 0; }
 
+// a track that plays its finished sound because a plug-in is missing (together/): a recording made here would be without it, and
+// would go into the song in place of the real track
+bool lacksDevices(AppCore& app, const Song& S, const std::vector<int>& ts) {
+  for (int t : ts)
+    if (S.finished.count(S.tracks[(size_t)t].id) && S.devicesMissing(t)) {
+      app.ui().notify("“" + S.tracks[(size_t)t].name + "” needs a plug-in that is not here, so it can't be recorded", 2);
+      return true;
+    }
+  return false;
+}
+
 bool freezeTracks(AppCore& app, const std::vector<int>& in, Song::Render mode) {
   Song* S = songOf(app);
   if (!S) return false;
@@ -196,6 +208,7 @@ bool freezeTracks(AppCore& app, const std::vector<int>& in, Song::Render mode) {
   std::vector<std::string> ids;
   for (int t : toFreeze(*S, in)) ids.push_back(S->tracks[t].id);
   if (ids.empty()) { app.ui().notify("There is nothing to freeze here.", 0); return false; }
+  if (lacksDevices(app, *S, toFreeze(*S, in))) return false;
   ++gBusy;
   freezeNext(&app, ids, 0, mode, 0);
   return true;
@@ -206,6 +219,7 @@ bool freezeUpTo(AppCore& app, int ti, const std::string& fx) {
   if (!S || ti < 0 || ti >= (int)S->tracks.size() || S->tracks[ti].frozen) return false;
   if (gBusy) { app.ui().notify("Another track is still being recorded.", 0); return false; }
   if (S->tracks[ti].group || S->tracks[ti].bus || S->trackEnd(ti) <= 0) { app.ui().notify("There is nothing to freeze here.", 0); return false; }
+  if (lacksDevices(app, *S, {ti})) return false;
   int at = -1;
   const Value F = S->trackValue(ti).get("fx");
   for (size_t i = 0; i < F.size(); ++i) if (F.at(i).get("id").str() == fx) at = (int)i;
@@ -221,6 +235,7 @@ bool freezeAsk(AppCore& app, const std::vector<int>& in) {
   if (!S) return false;
   const std::vector<int> ts = toFreeze(*S, in);
   if (ts.empty()) { app.ui().notify("There is nothing to freeze here.", 0); return false; }
+  if (lacksDevices(app, *S, ts)) return false;
   int n = 0;
   for (int t : ts) n += liveAudioFx(*S, t);
   if (!n) return freezeTracks(app, ts, Song::Render::Post);
@@ -259,6 +274,7 @@ bool bounceTrack(AppCore& app, int ti) {
   if (!S || ti < 0 || ti >= (int)S->tracks.size()) return false;
   if (gBusy) { app.ui().notify("Another track is still being recorded.", 0); return false; }
   if (S->trackEnd(ti) <= 0) { app.ui().notify("There is nothing to bounce on this track.", 0); return false; }
+  if (lacksDevices(app, *S, {ti})) return false;
   const std::string id = S->tracks[ti].id, name = S->tracks[ti].name;
   AppCore* ap = &app;
   ++gBusy;
@@ -606,6 +622,12 @@ struct Menu {
     MenuItem bo = item("Bounce to new track", on(id, [m = *this](int t) { bounceTrack(*m.ap, t); }), "With effects, mutes original");
     bo.disabled = t.frozen;
     v.push_back(bo);
+    if (auto* T = ap->togetherIf(); T && T->canPlayFinished(id)) {  // a song several people work on
+      MenuItem fi = item("Play finished sound", on(id, [m = *this, id](int) { if (auto* T = m.ap->togetherIf()) T->playFinished(id, !T->playsFinished(id)); }), "Saves CPU. An edit plays it live again");
+      fi.check = true;
+      fi.checked = T->playsFinished(id);
+      v.push_back(std::move(fi));
+    }
     v.push_back({"-"});
     v.push_back(item("Add audio track below", on(id, [m = *this](int t) { m.select(t); m.ap->frame().cmds.run("track.newAudio"); })));
     v.push_back(item("Add instrument track below…", on(id, [m = *this](int t) { m.select(t); m.ap->frame().cmds.run("track.newInstrument"); })));

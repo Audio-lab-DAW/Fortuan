@@ -3,6 +3,7 @@
 // versions went into it (cloud::Seen), so every computer that has the same files comes to the same answer: no server, no clock.
 // This file knows no folders and no windows: folder.h reads and writes, together.cpp is the app's side.
 #pragma once
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -19,6 +20,7 @@ namespace fn::together {
 using cloud::Order;
 using cloud::Seen;
 using cloud::orderOf;
+inline void merge(Seen& into, const Seen& s) { for (auto& [k, n] : s) into[k] = std::max(into[k], n); }
 
 extern const std::string kSong;  // the id of the part that is no track
 bool personId(const std::string& s);  // 10 of a-z and 0-9
@@ -39,6 +41,8 @@ struct Part {
   std::map<std::string, std::string> sounds;  // sound id -> piece
   std::string sound, soundOf;                 // its finished sound (before the fader), and the piece it was made of
   double secs = 0;
+  std::string tempo;                          // of the song when the sound was made (tempoKey)
+  Seen no;                                    // versions this person left: asked for once, not again
   std::string name, kind;
 };
 // people/<id>.json: all one person has now. Only that computer writes it
@@ -62,6 +66,7 @@ struct Cut {
   std::string id;
   fm::Value node, piece, extra;       // node: the track in the song (what the cache knows it by)
   std::string pieceHash, extraHash, coreHash;  // coreHash: both without what plug-ins report by themselves
+  std::string toneHash;                // what its finished sound is made of: without name, fader, pan and sends
   std::string name, kind;
   std::set<std::string> sounds;
   bool present() const { return !pieceHash.empty(); }
@@ -84,7 +89,7 @@ class Cutter {
  private:
   struct Known {
     fm::Value node, piece;
-    std::string hash, extraHash, coreHash;
+    std::string hash, extraHash, coreHash, tone, toneHash;
     std::set<std::string> strings;
     std::set<int64_t> numbers;
     std::vector<fm::Value> made;  // what the extra was made of
@@ -96,6 +101,11 @@ class Cutter {
 };
 bool localKey(std::string_view k);      // of the song: never travels (loop, click, Stash, archive...)
 bool lookKey(std::string_view k);       // of a track: how it is shown here (solo, fold, lanes...)
+std::string tempoKey(const fm::Value& song);  // of a song, or of its part "song": its tempo, all of it, as a short name
+// does the track sound the same in both songs, up to its fader? Compares nodes, so an untouched one costs next to nothing
+bool sameTone(const fm::Value& a, const fm::Value& b, const std::string& track);
+// what is otherwise in one version of a part than in another, in a few words: "notes, mix". now: the part here, null = not here
+std::string changedWords(const Cut* now, const fm::Value& piece, const fm::Value& extra);
 
 // ---- laying what came into a song
 struct Coming {
@@ -119,7 +129,7 @@ std::string touches(const fm::Value& now, const fm::Value& next, const std::func
 struct Rec {               // a part as it was when this computer last sent it or took it in
   Part part;               // (without say)
   std::set<std::string> off;       // deleted tracks it still names in the folder: when one comes back, so does the send to it
-  std::string piece, extra, core;  // its hashes here: not the ones above when a sound got another name. "" = the song as it opens
+  std::string piece, extra, core, tone;  // its hashes here: not the ones above when a sound got another name. "" = the song as it opens
 };
 struct Holder {
   std::string by;          // the person, "" = free
@@ -140,7 +150,13 @@ struct State {
   std::map<std::string, Part> offers;
   std::map<std::string, Person> people;     // the others, as they last came whole
   std::vector<std::string> order;
+  int64_t modeN = 0;                        // what this computer said about the way of working; the highest (n, person) counts
+  std::string modeV = "turns";
+  std::map<std::string, Seen> no;           // versions I left (Leave it), or that I had before I took another one
+  std::map<std::string, std::string> chosen;  // Take it: part -> the person it comes from. Goes in with the next plan; not kept
 
+  bool free() const { return mode() == "offers"; }  // send and accept: nobody holds a track, everybody decides what to take
+  void setMode(const std::string& v);
   std::string nameOf(const std::string& person) const;
   bool isMe(const std::string& person) const;     // this computer, or another one of the same person
   Holder holder(const std::string& part) const;
@@ -160,13 +176,26 @@ fm::Value stateValue(const State& s);  // for the settings of this computer
 bool readState(const fm::Value& v, State& s);
 
 struct Plan {
-  struct Take { std::string part, by; Part what; bool keep = false; };  // keep: my own version goes, so it becomes an offer
+  struct Take { std::string part, by; Part what; bool keep = false, offer = false; };  // keep: my own version goes, so it becomes an offer; offer: a lost version I chose, it becomes my change
   std::vector<Take> takes;
   std::vector<std::string> gone, goneKept;       // deleted by somebody else; goneKept: of these the ones I had changed
   std::vector<std::pair<std::string, Part>> same;  // I have it already, only the note about it is missing
+  std::map<std::string, Seen> goneRev;           // (send and accept) which versions the deletion is about
+  std::set<std::string> dirty;                   // (send and accept) changed here and not sent
   bool order = false;                            // the tracks stand otherwise at whoever has "song"
   bool any() const { return !takes.empty() || !gone.empty() || order; }
 };
+// ---- offers: versions somebody may take, or leave
+struct Offer {
+  std::string part;
+  std::vector<std::string> by;                   // the people who have it so
+  Part what;
+  bool gone = false, fresh = false;              // the track was deleted there; it is not here
+};
+// Send and accept: whatever others have that this song has not seen. Turns: versions that lost, for whoever has the track now
+std::vector<Offer> offersOf(const State& s, const Cuts& now);
+void leaveOffer(State& s, const Offer& o);
+bool kept(const State& s, const std::string& part, const std::string& person);  // this person saw my version and stays with another one
 // heal: a song that was just opened: parts of others that do not look as they did when they were taken in are laid in again
 Seen nextRev(const State& s, const std::string& part);  // of a version I made here: all that went into it, and one more of mine
 Plan planOf(const State& s, const Cuts& now, bool heal = false);

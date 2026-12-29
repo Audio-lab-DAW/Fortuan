@@ -74,6 +74,7 @@ struct Mate {
     return true;
   }
   Cuts cuts() {
+    if (!song.root().size()) return {};  // Join: no song yet
     Beside b;
     b.plugKeys = [](const Value&) { return std::vector<std::string>(); };
     b.sound = [this](const std::string& id) { return sounds.count(id) ? J("{\"enc\":\"flac\",\"sr\":48000,\"ch\":1,\"len\":" + std::to_string(sounds[id].size()) + "}") : Value(); };
@@ -152,6 +153,24 @@ struct Mate {
     if (taking && plan.any()) take();
     if (pending) write();
   }
+  // ---- send and accept
+  void mode(const std::string& v) { s.heard({}, cuts()); const Cuts c = cuts(); s.heard({}, c); setModeKeeping(v, c); plan = planOf(s, cuts()); write(); }
+  void setModeKeeping(const std::string& v, const Cuts& c) { std::vector<std::string> d; for (auto& [id, x] : c.parts) if (s.changed(id, c)) d.push_back(id); s.setMode(v); s.heard({}, c); if (!s.free()) for (auto& id : d) if (!s.mine.count(id)) s.edited.insert(id); }
+  std::vector<Offer> offers() { return offersOf(s, cuts()); }
+  std::string offerText() {
+    std::string t;
+    auto seen = [](const Seen& r) { std::string x; for (auto& [k, n] : r) x += k.substr(0, 2) + std::to_string(n) + " "; return x; };
+    for (auto& o : offers()) t += " [" + o.part + " by " + s.nameOf(o.by[0]) + (o.gone ? " gone" : o.fresh ? " new" : "") + " rev " + seen(o.what.rev) + "mine " + (s.recs.count(o.part) ? seen(s.recs.at(o.part).part.rev) : "-") + "]";
+    return t;
+  }
+  const Offer* offer(const std::string& part, const std::string& by = "") {
+    static std::vector<Offer> L;
+    L = offers();
+    for (auto& o : L) if (o.part == part && (by.empty() || std::count(o.by.begin(), o.by.end(), by))) return &o;
+    return nullptr;
+  }
+  bool takeIt(const Offer o) { s.chosen[o.part] = o.by[0]; const bool r = take(); s.chosen.clear(); if (pending) write(); return r; }
+  void leaveIt(const Offer o) { leaveOffer(s, o); write(); }
   void send() {
     look();
     s.heard({}, cuts());
@@ -593,12 +612,108 @@ inline void ruleTests(const std::string& out) {
   }
 }
 
-// ---- three people, a folder each, and a sync program that brings some files late and some cut off
-inline void fuzz(const std::string& out, int rounds, unsigned seed) {
-  std::printf("---- %d rounds with three people, seed %u\n", rounds, seed);
+inline void offerTests(const std::string& out) {
+  std::printf("---- send and accept\n");
+  const std::string box = out + "/offers/box";
+  fs::remove_all(u8(out + "/offers"));
+  fs::create_directories(u8(out + "/offers"));
+  Mate a(box, "Ana", "song000001"), b(box, "Ben", "song000001"), c(box, "Cem", "song000001");
+  a.sounds["akick"] = "kick";
+  a.song.load(J(kSong1));
+  a.share->start({"song000001", "Tide", a.s.me, false});
+  a.send(); b.look(); c.look();
+  a.mode("offers");
+  b.look();
+  check(b.s.free() && !b.s.locked("tbass") && b.offers().empty(), "Ana switches: Ben hears it, everybody may change everything" + b.offerText());
+  check(b.setKey("tbass", "vol", Value::num(0.31)) && b.s.unsent(b.cuts()) == std::vector<std::string>({"tbass"}), "Ben changes Ana's Bass");
+  b.send();
+  std::string was = a.text();
+  a.look();
+  check(a.text() == was && a.offer("tbass", b.s.me) && !a.offer("tbass")->fresh, "it comes as an offer, Ana's song stays as it is");
+  { std::string p, e; const Offer o = *a.offer("tbass"); a.share->get(o.what.piece, p); a.share->get(o.what.extra, e); const Cuts k = a.cuts(); check(changedWords(&k.parts.at("tbass"), J(p), J(e)) == "mix", "what changed: mix"); }
+  const size_t before = a.before.size();
+  a.takeIt(*a.offer("tbass"));
+  check(a.track("tbass").get("vol").num() == 0.31 && a.before.size() == before + 1 && a.offers().empty() && a.s.unsent(a.cuts()).empty(), "Take it: it is in, the song from before is kept");
+  b.look();
+  check(b.offers().empty(), "and Ben hears no news from that");
+  // both change it
+  a.setKey("tbass", "vol", Value::num(0.41)); a.send();
+  b.setKey("tbass", "pan", Value::num(0.2)); b.look();
+  check(b.offer("tbass") && b.track("tbass").get("pan").num() == 0.2, "Ben's own change, not sent yet, is not written over");
+  b.leaveIt(*b.offer("tbass"));
+  check(b.offers().empty(), "Leave it: gone");
+  b.look();
+  check(b.offers().empty() && b.track("tbass").get("vol").num() == 0.31, "and stays gone, Ben's stays");
+  b.send(); a.look();
+  check(a.offer("tbass") && kept(a.s, "tbass", b.s.me), "Ana gets Ben's, and hears that he kept his");
+  a.leaveIt(*a.offer("tbass"));
+  c.look();
+  check(c.offers().size() == 2, "Cem may choose between both: " + std::to_string(c.offers().size()));
+  c.takeIt(*c.offer("tbass", b.s.me));
+  check(c.track("tbass").get("pan").num() == 0.2 && c.offer("tbass", a.s.me), "he takes Ben's, Ana's still waits");
+  c.takeIt(*c.offer("tbass", a.s.me));
+  check(c.track("tbass").get("vol").num() == 0.41 && c.offers().empty(), "then Ana's: Ben's doesn't come again");
+  a.setKey("tbass", "vol", Value::num(0.42)); a.send(); b.look();
+  check(b.offer("tbass"), "a newer one of Ana's is offered again");
+  b.leaveIt(*b.offer("tbass"));
+  // a leave that nobody made: a version of his before a refusal is no news
+  a.look();
+  check(a.offers().empty(), "Ben's refusal is no offer");
+  // new, deleted
+  a.add(J(R"({"id":"thall","name":"Hall","kind":"return","vol":1,"clips":[]})"));
+  a.setKey("tdrums", "sends", J(R"({"tverb":0.5,"thall":0.7})"));
+  a.send(); b.look();
+  check(b.offer("thall") && b.offer("thall")->fresh && !b.track("thall").isObj(), "a new track is an offer");
+  b.takeIt(*b.offer("tdrums"));
+  check(!b.track("tdrums").get("sends").get("thall").isNum() && b.s.unsent(b.cuts()).empty(), "a send to a track that wasn't taken is off, and no change of Ben's");
+  b.takeIt(*b.offer("thall"));
+  check(b.track("tdrums").get("sends").get("thall").num() == 0.7 && b.offers().empty(), "it comes back with the track");
+  a.drop("thall"); a.send(); b.look();
+  check(b.track("thall").isObj() && b.offer("thall") && b.offer("thall")->gone, "a deleted track stays, and the deletion is an offer");
+  b.leaveIt(*b.offer("thall"));
+  a.look();
+  check(!a.offer("thall"), "Ben keeps it, and Ana is not asked again");
+  c.look();
+  check(!c.track("thall").isObj() && c.offer("thall") && c.offer("thall")->fresh, "Cem can have it");
+  b.setKey("thall", "vol", Value::num(0.5)); b.send(); a.look();
+  check(a.offer("thall") && a.offer("thall")->fresh, "changed since: offered to Ana as new");
+  // order, song
+  { std::vector<Value> T = b.tracks(); std::swap(T[0], T[1]); b.put(with(b.song.root(), "tracks", fm::makeArr(std::move(T)))); }
+  b.setTop("bpm", Value::num(101)); b.send(); was = a.text(); a.look();
+  check(a.text() == was && a.offer(kSong), "tempo and order are one offer: Song");
+  a.takeIt(*a.offer(kSong));
+  check(a.song.root().get("bpm").num() == 101 && a.ids()[0] == b.ids()[0], "taken: both");
+  { std::vector<Value> T = a.tracks(); std::swap(T[0], T[1]); a.put(with(a.song.root(), "tracks", fm::makeArr(std::move(T)))); }
+  a.send(); b.look();
+  check(b.offer(kSong), "the order alone is one, too");
+  { State u; check(readState(stateValue(b.s), u) && u.free() && fm::json::toText(stateValue(u)) == fm::json::toText(stateValue(b.s)), "this computer's notes keep the mode and what was left"); }
+  // joining
+  Mate d(box, "Dan", "song000001");
+  d.look();
+  check(d.track("tbass").isObj() && d.s.free(), "Dan joins and gets every track");
+  // back to turns: Ben left Ana's Bass and Ana has the turn
+  b.setKey("tbass", "pan", Value::num(0.3)); b.send();
+  const double ana = a.track("tbass").get("vol").num();
+  a.mode("turns");
+  for (int i = 0; i < 3; ++i) for (Mate* m : {&a, &b, &c, &d}) { m->send(); m->look(); }
+  check(a.track("tbass").get("vol").num() == ana && b.track("tbass").get("vol").num() == ana && c.text() == a.text() && b.text() == a.text() && d.text() == a.text(), "back to turns: whoever has a track, has it for all");
+  check(b.s.offers.count("tbass") && a.offer("tbass"), "Ben's waits as an offer to Ana");
+  check(!c.offer("tbass") && !b.offer("tbass"), "and to nobody else");
+  if (!a.offer("tbass")) return;
+  a.takeIt(*a.offer("tbass"));
+  check(a.track("tbass").get("pan").num() == 0.3 && a.s.unsent(a.cuts()).size() == 1, "she takes it: her change, not sent yet");
+  a.send(); b.look(); c.look();
+  check(b.text() == a.text() && b.s.offers.empty() && a.offers().empty() && c.text() == a.text(), "sent, everybody has it and the offer is over");
+}
+
+// ---- three people, a folder each, and a sync program that brings some files late and some cut off. how: 0 turns, 1 send and
+// accept, 2 somebody changes the way of working now and then
+inline void fuzz(const std::string& out, int rounds, unsigned seed, int how = 0) {
+  static const char* const kHow[] = {"turns", "send and accept", "both ways"};
+  std::printf("---- %d rounds with three people, %s, seed %u\n", rounds, kHow[how], seed);
   std::mt19937 g(seed);
   auto R = [&](unsigned n) { return g() % n; };
-  const std::string base = out + "/fuzz" + std::to_string(seed);
+  const std::string base = out + "/fuzz" + std::to_string(how) + "-" + std::to_string(seed);
   fs::remove_all(u8(base));
   std::vector<std::unique_ptr<Mate>> M;
   for (const char* n : {"Ana", "Ben", "Cem"}) M.push_back(std::make_unique<Mate>(base + "/" + n, n, "song000001"));
@@ -608,6 +723,8 @@ inline void fuzz(const std::string& out, int rounds, unsigned seed) {
   M[0]->share->start({"song000001", "Tide", M[0]->s.me, false});
   M[0]->send();
   for (int i = 1; i < 3; ++i) { sync(M[0]->dir, M[(size_t)i]->dir); M[(size_t)i]->look(); }
+  if (how == 1) M[0]->mode("offers");
+  int taken = 0, left = 0, over = 0;
   int made = 0, edits = 0, refused = 0, sends = 0, takes = 0, halves = 0;
   auto worth = [](const std::string& id, const Value& piece) { return id + "=" + std::to_string(piece.get(id == kSong ? "bpm" : "vol").num()); };
   struct Sent { std::string part, piece; Seen rev; };
@@ -618,7 +735,8 @@ inline void fuzz(const std::string& out, int rounds, unsigned seed) {
     for (auto& [id, r] : m.s.recs) if (auto& L = saw[m.s.me + id]; L.empty() || L.back() != r.part.rev) L.push_back(r.part.rev);
     for (auto& [id, r] : m.s.recs) if (std::string t; r.part.rev.count(m.s.me) && m.share->get(r.part.piece, t)) sent[id + r.part.piece + r.part.extra] = {id, worth(id, J(t)), r.part.rev};
     for (auto& [id, o] : m.s.offers) offers.push_back({id, o.piece, o.rev});
-    for (auto& [id, x] : m.s.left) if (auto y = m.s.says.find(id); y != m.s.says.end() && y->second.kind == "drop") offers.push_back({id, "", x}); };  // deleted by hand by somebody who had it
+    for (auto& [id, x] : m.s.no) if (!x.empty()) offers.push_back({id, "", x});  // left by hand, or it lies in Time Machine: what went before Take it
+    for (auto& [id, x] : m.s.left) if (auto y = m.s.says.find(id); m.s.free() || (y != m.s.says.end() && y->second.kind == "drop")) offers.push_back({id, "", x}); };  // deleted by hand by somebody who had it
   std::map<int, double> values;      // every value anybody ever set, and where it must be found
   for (int round = 0; round < rounds; ++round) {
     Mate& m = *M[R(3)];
@@ -638,8 +756,16 @@ inline void fuzz(const std::string& out, int rounds, unsigned seed) {
         else if (m.ids().size() > 1) { auto T = m.tracks(); std::swap(T[0], T[R((unsigned)T.size())]); m.put(with(m.song.root(), "tracks", fm::makeArr(std::move(T)))); }
         break;
       case 4: m.send(); note(m); ++sends; break;
-      case 5: { const size_t n = m.before.size(); m.look(); note(m); takes += (int)(m.before.size() - n); break; }
+      case 5: { const size_t n = m.before.size(); const std::string was = m.text(); m.look(); over += m.s.free() && m.text() != was; note(m); takes += (int)(m.before.size() - n); break; }
       case 6: {
+        if (how == 2 && R(12) == 0) { m.mode(m.s.free() ? "turns" : "offers"); note(m); break; }
+        if (const auto L = m.offers(); !L.empty() && (m.s.free() || R(2))) {
+          const Offer o = L[R((unsigned)L.size())];
+          if (R(3)) { m.takeIt(o); ++taken; } else { m.leaveIt(o); offers.push_back({o.part, "", o.what.rev}); ++left; }
+          note(m);
+          break;
+        }
+        if (m.s.free()) break;
         const auto k = m.s.known();
         if (k.empty()) break;
         auto it = k.begin();
@@ -681,6 +807,27 @@ inline void fuzz(const std::string& out, int rounds, unsigned seed) {
   // all files everywhere, everything sent and taken
   std::string last;
   int turns = 0;
+  const bool free = how == 1;
+  if (how == 2) { for (int i = 0; i < 3; ++i) { for (auto& x : M) for (auto& y : M) if (x != y) sync(x->dir, y->dir); for (auto& x : M) x->look(false); } M[0]->mode("turns"); note(*M[0]); }
+  if (free) {
+    for (int k = 0; k < 3; ++k) { for (auto& x : M) for (auto& y : M) if (x != y) sync(x->dir, y->dir); for (auto& x : M) { x->send(); note(*x); } }
+    for (auto& x : M) { x->s.no.clear(); }  // everybody thinks again about what was left
+    for (size_t i = 0; i < 3; ++i) {
+      Mate& x = *M[i];
+      x.look();
+      int n = 0;
+      for (; n < 400; ++n) {
+        const auto L = x.offers();
+        auto o = std::find_if(L.begin(), L.end(), [&](const Offer& f) { return !i || std::count(f.by.begin(), f.by.end(), M[0]->s.me); });
+        if (o == L.end()) break;
+        x.takeIt(*o);
+      }
+      check(n < 400, x.s.myName + " takes " + std::to_string(n) + " offers, and then there are none");
+      x.send(); note(x);
+      for (auto& y : M) if (y.get() != &x) sync(x.dir, y->dir);
+    }
+    for (auto& x : M) x->look();
+  }
   for (; turns < 30; ++turns) {
     for (auto& x : M) for (auto& y : M) if (x != y) sync(x->dir, y->dir);
     for (auto& x : M) { x->send(); x->look(); note(*x); }
@@ -691,7 +838,10 @@ inline void fuzz(const std::string& out, int rounds, unsigned seed) {
     last = now;
   }
   std::printf("     %d edits, %d refused, %d sends, %d times taken in, %d files cut off, quiet after %d turns, %zu tracks\n", edits, refused, sends, takes, halves, turns, M[0]->ids().size());
-  const bool same = M[0]->text() == M[1]->text() && M[1]->text() == M[2]->text();
+  if (how) std::printf("     %d offers taken, %d left\n", taken, left);
+  check(!over, "in send and accept, looking changes nobody's song");
+  auto content = [&](Mate& m) { const std::string t = m.text(); return free ? t.substr(t.find('\n')) : t; };  // (the order comes with Song only)
+  const bool same = content(*M[0]) == content(*M[1]) && content(*M[1]) == content(*M[2]);
   check(same, "all three have the same song");
   if (!same) {
     std::set<std::string> parts;
@@ -714,7 +864,7 @@ inline void fuzz(const std::string& out, int rounds, unsigned seed) {
   }
   bool quiet = true;
   for (auto& x : M) quiet &= x->s.unsent(x->cuts()).empty() && !planOf(x->s, x->cuts()).any();
-  check(quiet, "and nothing is left to send or to take");
+  if (!free) check(quiet, "and nothing is left to send or to take");
   // every version that was ever sent is the current one, went into it, is offered, or lies in Time Machine
   for (auto& x : M) for (auto& [id, r] : x->byHand) offers.push_back({id, "", r});
   size_t lost = 0;

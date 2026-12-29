@@ -327,6 +327,8 @@ class AppCore {
   void togetherShown(bool front);
   void togetherSaved(const song::Song& s);
   void togetherSong();                 // another song is on screen
+  void togetherSettled();              // Stop, an edit, a value
+  void togetherPlugs();                // a scan found other plug-ins
   bool togetherHolds(std::function<void()> then);  // unsent changes: "Send changes first?"
   std::unique_ptr<SetList> fSet;
   // a song of the set list, on screen: read already (own), waiting in a tab, or now = the engine plays it

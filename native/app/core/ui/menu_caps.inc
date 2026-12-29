@@ -445,6 +445,7 @@
     {"Place it", "Place It"},
     {"Play On from Where It Stopped", "Play On From Where It Stopped"},
     {"Play button flash", "Play Button Flash"},
+    {"Play finished sound", "Play Finished Sound"},
     {"Play it", "Play It"},
     {"Play this part", "Play This Part"},
     {"Played with song stopped", "Played with Song Stopped"},

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <random>
+#include <utility>
 
 #include "../../model/json.h"
 #include "../../model/pf421.h"
@@ -23,6 +24,25 @@ template <class F> void each(const Value& o, F f) {
   if (const fm::ObjRep* r = o.obj()) for (uint32_t i = 0; i < r->size(); ++i) f(fm::keyText(r->keyAt(i)), r->valAt(i));
 }
 bool same(const Value& a, const Value& b) { return a.sameNode(b) || fm::equal(a, b); }
+bool mixLane(const std::string& id, const std::string& key) {  // the automation of its fader, pan and sends
+  const std::string own = "t:" + id + ":";
+  if (key.rfind(own, 0) != 0) return false;
+  const std::string k = key.substr(own.size());
+  return k == "vol" || k == "pan" || k == "panl" || k == "panr" || k == "width" || k == "mute" || k.rfind("sd-", 0) == 0;
+}
+Value toneOf(const std::string& id, const Value& extra) {  // of what the song keeps for a track: what is heard before its fader
+  const Value A = extra.get("a");
+  if (!A.isObj()) return extra;
+  fm::ObjBuilder maps;
+  each(A, [&](const std::string& m, const Value& L) {
+    if (m == "acol") return;
+    fm::ObjBuilder o;
+    size_t n = 0;
+    each(L, [&](const std::string& k, const Value& v) { if (!mixLane(id, k)) { o.set(fm::key(k), v); ++n; } });
+    if (n) maps.set(fm::key(m), o.build());
+  });
+  return with(extra, "a", maps.build());
+}
 
 // the automation maps of the song: "t:<track>:<control>" belongs to the track ("p:t:..." in the colours)
 const char* const kSplit[] = {"pauto", "pautoL", "pautoOff", "pautoT", "pautoTrim", "acol"};
@@ -30,6 +50,9 @@ const char* const kSplit[] = {"pauto", "pautoL", "pautoOff", "pautoT", "pautoTri
 const char* const kNumbered[] = {"casts", "wtu"};
 const char* const kModels = "crxModels";
 const char* const kLocal[] = {"tog", "loop", "loopRange", "click", "pins", "work", "shelf", "arch", "grooves"};
+// of a track: what comes after its finished sound, or says nothing about it
+const char* const kMix[] = {"vol", "pan", "split", "mute", "sends", "sendPre", "vca", "grp", "out", "width", "phase", "bmono", "sp"};
+const char* const kLabels[] = {"id", "name", "color", "colour", "icon", "note", "autoArm", "ltNg"};
 const char* const kLook[] = {"solo", "fold", "lanes", "lanesPrev", "hczd", "mxw", "mxv"};
 template <size_t N> bool in(const char* const (&L)[N], std::string_view k) { for (const char* x : L) if (k == x) return true; return false; }
 bool libKey(std::string_view k) { return k == kModels || in(kNumbered, k); }
@@ -90,7 +113,9 @@ Value partValue(const Part& p) {
   }
   put("sound", p.sound);
   put("soundOf", p.soundOf);
+  put("tempo", p.tempo);
   if (p.secs > 0) o.set(fm::key("secs"), num(std::round(p.secs * 1000) / 1000));
+  if (!p.no.empty()) o.set(fm::key("left"), seenValue(p.no));
   put("name", p.name);
   put("kind", p.kind);
   return o.build();
@@ -116,7 +141,8 @@ bool readPart(const Value& v, Part& p) {
   if (v.get("secs").isNum()) p.secs = v.get("secs").num();
   for (const std::string* h : {&p.piece, &p.extra, &p.sound, &p.soundOf}) if (!h->empty() && !pieceName(*h)) return false;
   if (p.piece.empty() != p.extra.empty()) return false;
-  if (!readSeen(v.get("rev"), p.rev)) return false;
+  if (!readSeen(v.get("rev"), p.rev) || !readSeen(v.get("left"), p.no)) return false;
+  p.tempo = text(v.get("tempo")).substr(0, 64);
   if (const Value s = v.get("say"); s.isObj() && !readSay(s, p.say)) return false;
   bool ok = true;
   each(v.get("sounds"), [&](const std::string& id, const Value& h) { if (id.empty() || !pieceName(text(h))) ok = false; else p.sounds[id] = text(h); });
@@ -138,6 +164,70 @@ std::string newPersonId() {
 }
 bool localKey(std::string_view k) { return in(kLocal, k); }
 bool lookKey(std::string_view k) { return in(kLook, k); }
+
+std::string tempoKey(const Value& song) {
+  return shaOf(fm::json::toText(song.get("bpm")) + "|" + fm::json::toText(song.get("tempo"))).substr(0, 16);
+}
+
+bool sameTone(const Value& a, const Value& b, const std::string& id) {
+  if (a.sameNode(b)) return true;
+  auto find = [&](const Value& s) {
+    const Value T = s.get("tracks");
+    for (size_t i = 0; i < T.size(); ++i) if (text(T.at(i).get("id")) == id) return T.at(i);
+    return Value();
+  };
+  const Value x = find(a), y = find(b);
+  if (!x.isObj() || !y.isObj()) return false;
+  auto counts = [](const std::string& k) { return !in(kMix, k) && !in(kLabels, k) && !in(kLook, k); };
+  bool is = true;
+  each(x, [&](const std::string& k, const Value& v) { if (is && counts(k)) is = same(v, y.get(k.c_str())); });
+  each(y, [&](const std::string& k, const Value&) { if (is && counts(k) && !x.find(fm::key(k))) is = false; });
+  if (!is || !same(a.get("ses").get("sl").get(id.c_str()), b.get("ses").get("sl").get(id.c_str()))) return false;
+  for (const char* m : kSplit) {
+    const Value p = a.get(m), q = b.get(m);
+    if (p.sameNode(q) || std::string_view(m) == "acol") continue;
+    auto ours = [&](const std::string& k) { return ownerOf(m, k) == id && !mixLane(id, k); };
+    each(p, [&](const std::string& k, const Value& v) { if (is && ours(k)) is = same(v, q.get(k.c_str())); });
+    each(q, [&](const std::string& k, const Value&) { if (is && ours(k) && !(p.isObj() && p.find(fm::key(k)))) is = false; });
+  }
+  return is;
+}
+
+std::string changedWords(const Cut* now, const Value& piece, const Value& extra) {
+  std::vector<std::string> w;
+  auto say = [&](const char* x) { if (std::find(w.begin(), w.end(), x) == w.end()) w.push_back(x); };
+  if (!now) return "new";
+  const Value &P = now->piece, &E = now->extra;
+  auto other = [&](const char* k) { return !same(P.get(k), piece.get(k)); };
+  if (now->id == kSong) {
+    if (other("bpm") || other("tempo")) say("tempo");
+    if (other("sigN") || other("sigD") || other("sigs")) say("time signature");
+    if (other("sections")) say("sections");
+    if (other("mfx") || other("master") || !same(E, extra)) say("master");
+    if (other("ses")) say("scenes");
+    if (w.empty() && !same(P, piece)) say("settings");
+    if (w.empty()) say("order of tracks");
+  } else {
+    if (other("clips") || !same(E.get("slots"), extra.get("slots"))) {
+      const Value C = piece.get("clips").size() ? piece.get("clips") : P.get("clips");
+      bool notes = false;
+      for (size_t i = 0; i < C.size(); ++i) notes |= C.at(i).get("notes").isArr();
+      say(notes ? "notes" : "clips");
+    }
+    if (other("fx") || other("inst") || other("fxByp") || other("fxAB") || other("mods") || !same(E.get("plugs"), extra.get("plugs"))) say("devices");
+    for (const char* k : kMix) if (other(k)) say("mix");
+    if (other("trim")) say("mix");
+    const Value A = E.get("a"), B = extra.get("a");
+    if (!same(without(A.isObj() ? A : fm::emptyObj(), "acol"), without(B.isObj() ? B : fm::emptyObj(), "acol"))) say("automation");
+    if (other("name")) say("name");
+    if (other("color")) say("colour");
+    if (other("frz")) say("freeze");
+    if (w.empty()) say("settings");
+  }
+  std::string s;
+  for (size_t i = 0; i < w.size() && i < 3; ++i) s += (i ? ", " : "") + w[i];
+  return s;
+}
 
 // ---------------------------------------------------------------- a person's file
 std::set<std::string> Person::pieces() const {
@@ -298,6 +388,14 @@ Cuts Cutter::cut(const Value& song, const Beside& b) {
     c.extra = k.extra;
     c.extraHash = k.extraHash;
     c.coreHash = k.coreHash;
+    if (k.tone.empty() && id != kSong) {
+      Value t = k.piece;
+      for (const char* x : kMix) t = without(t, x);
+      for (const char* x : kLabels) t = without(t, x);
+      k.tone = shaOf(fm::json::toText(t));
+    }
+    if (!known && id != kSong) k.toneHash = shaOf(k.tone + fm::json::toText(toneOf(id, k.extra)));
+    c.toneHash = k.toneHash;
     r.parts[id] = std::move(c);
   };
 
@@ -613,6 +711,7 @@ Holder State::holder(const std::string& part) const {
   return h;
 }
 bool State::locked(const std::string& part) const {
+  if (free()) return false;
   const Holder h = holder(part);
   if (h.n) return !isMe(h.by) && !(h.gone && isMe(h.from));
   if (recs.count(part)) return true;
@@ -635,15 +734,21 @@ std::set<std::string> State::known() const {
 }
 std::set<std::string> State::dead(const Cuts& now, const Plan& p) const {
   std::set<std::string> r;
-  for (const std::string& id : known()) if (holder(id).gone || (id != kSong && recs.count(id) && !now.parts.count(id))) r.insert(id);
+  const bool all = free();  // whatever is not here: a track that came may send to one that was not taken
+  for (const std::string& id : known()) if (all ? id != kSong && !now.parts.count(id) : holder(id).gone || (id != kSong && recs.count(id) && !now.parts.count(id))) r.insert(id);
   for (auto& t : p.takes) r.erase(t.part);
   return r;
 }
 std::string State::mode() const {
-  int64_t n = -1;
-  std::string v = "turns";
-  for (auto& [id, p] : people) if (p.modeN >= n) { n = p.modeN; v = p.mode; }  // (people is in the order of their ids)
+  int64_t n = modeN;
+  std::string v = modeV, who = me;
+  for (auto& [id, p] : people) if (p.modeN > n || (p.modeN == n && id > who)) { n = p.modeN; v = p.mode; who = id; }
   return v;
+}
+void State::setMode(const std::string& v) {
+  for (auto& [id, p] : people) modeN = std::max(modeN, p.modeN);
+  ++modeN;
+  modeV = v;
 }
 int64_t State::next() {
   for (auto& [id, p] : people) for (auto& [k, x] : p.parts) top = std::max({top, x.say.n, x.say.ask});
@@ -670,11 +775,17 @@ bool State::changed(const std::string& part, const Cuts& now) const {
   auto r = recs.find(part);
   if (r == recs.end()) return true;
   if (!differs(r->second, *c)) return false;
-  return mine.count(part) || edited.count(part) || (holder(part).gone && holder(part).from == me);
+  return free() || mine.count(part) || edited.count(part) || (holder(part).gone && holder(part).from == me);
 }
 
 std::vector<std::string> State::unsent(const Cuts& now) const {
   std::vector<std::string> r;
+  if (free()) {
+    for (auto& [id, c] : now.parts) if (changed(id, now)) r.push_back(id);
+    for (auto& [id, x] : recs) if (id != kSong && !cutOf(now, id)) r.push_back(id);  // deleted here
+    if (moved(now) && !std::count(r.begin(), r.end(), kSong)) r.push_back(kSong);
+    return r;
+  }
   for (auto& [id, c] : now.parts) {
     const Holder h = holder(id);
     if (changed(id, now) || (h.gone && isMe(h.from))) r.push_back(id);
@@ -694,11 +805,23 @@ bool State::moved(const Cuts& now) const {  // a track that came or went does no
 
 void State::heard(std::vector<Person> came, const Cuts& now) {
   std::set<std::string> dirty;
-  for (const std::string& id : mine) if (changed(id, now)) dirty.insert(id);
+  const bool was = free();
+  if (was) { for (auto& [id, c] : now.parts) if (recs.count(id) && changed(id, now)) dirty.insert(id); }
+  else for (const std::string& id : mine) if (changed(id, now)) dirty.insert(id);
   for (Person& p : came) if (p.song == song && p.id != me) people[p.id] = std::move(p);
   mine.clear();
   for (const std::string& id : known()) if (holds(id)) mine.insert(id);
-  for (const std::string& id : dirty) if (!mine.count(id)) edited.insert(id);  // it was mine when it was changed
+  if (!free()) for (const std::string& id : dirty) if (!mine.count(id)) edited.insert(id);  // it was mine when it was changed
+  // a version of mine that went into the one that counts is no offer any more
+  for (auto it = offers.begin(); it != offers.end();) {
+    const Holder h = holder(it->first);
+    const Seen* rev = nullptr;
+    if (auto r = recs.find(it->first); r != recs.end() && (free() || h.by == me)) rev = &r->second.part.rev;
+    else if (auto p = people.find(h.by); !free() && p != people.end())
+      if (auto x = p->second.parts.find(it->first); x != p->second.parts.end() && !x->second.piece.empty()) rev = &x->second.rev;
+    const Order o = rev ? orderOf(*rev, it->second.rev) : Order::Apart;
+    it = o == Order::After || o == Order::Same ? offers.erase(it) : std::next(it);
+  }
 }
 
 static Seen leftOf(const State& s, const std::string& part) { auto i = s.left.find(part); return i == s.left.end() ? Seen() : i->second; }
@@ -711,9 +834,11 @@ Seen nextRev(const State& s, const std::string& part) {
 Value stateValue(const State& s) {
   Person p;  // the notes are what a person's file is made of
   p.song = s.song; p.id = s.me; p.name = s.myName; p.seq = std::max<int64_t>(1, s.seq); p.order = s.order; p.offers = s.offers;
+  p.modeN = s.modeN; p.mode = s.modeV;
   for (auto& [id, r] : s.recs) p.parts[id] = r.part;
   for (auto& [id, x] : s.left) if (!s.recs.count(id)) p.parts[id].rev = x;
   for (auto& [id, x] : s.says) p.parts[id].say = x;
+  for (auto& [id, x] : s.no) p.parts[id].no = x;
   auto numbers = [](const auto& m) { fm::ObjBuilder o; for (auto& [k, n] : m) o.set(fm::key(k), num((double)n)); return o.build(); };
   auto names = [](const std::set<std::string>& L) { std::vector<Value> v; for (auto& x : L) v.push_back(Value::str(x)); return fm::makeArr(std::move(v)); };
   fm::ObjBuilder o, here, people;
@@ -724,7 +849,7 @@ Value stateValue(const State& s) {
   o.set(fm::key("used"), numbers(s.used));
   o.set(fm::key("mine"), names(s.mine));
   o.set(fm::key("edited"), names(s.edited));
-  for (auto& [id, r] : s.recs) here.set(fm::key(id), fm::makeArr({Value::str(r.piece), Value::str(r.extra), Value::str(r.core), names(r.off)}));
+  for (auto& [id, r] : s.recs) here.set(fm::key(id), fm::makeArr({Value::str(r.piece), Value::str(r.extra), Value::str(r.core), names(r.off), Value::str(r.tone)}));
   o.set(fm::key("here"), here.build());
   for (auto& [id, q] : s.people) people.set(fm::key(id), Value::str(personText(q)));
   o.set(fm::key("people"), people.build());
@@ -735,6 +860,7 @@ bool readState(const Value& v, State& s) {
   if (!readPerson(text(v.get("own")), p)) return false;
   s = State();
   s.song = p.song; s.me = p.id; s.myName = p.name; s.order = p.order; s.offers = p.offers;
+  s.modeN = p.modeN; s.modeV = p.mode.empty() ? "turns" : p.mode;
   s.seq = std::max<int64_t>(0, whole(v.get("seq")));
   s.top = std::max<int64_t>(0, whole(v.get("top")));
   s.at = std::max<int64_t>(0, whole(v.get("at")));
@@ -743,9 +869,10 @@ bool readState(const Value& v, State& s) {
   for (size_t i = 0; i < v.get("edited").size(); ++i) s.edited.insert(text(v.get("edited").at(i)));
   const Value here = v.get("here");
   for (auto& [id, x] : p.parts) {
+    if (!x.no.empty()) s.no[id] = std::exchange(x.no, {});
     if (!x.say.kind.empty() || x.say.ask) s.says[id] = x.say;
-    if (const Value h = here.get(id.c_str()); h.size() == 4) {
-      Rec r{x, {}, text(h.at(0)), text(h.at(1)), text(h.at(2))};
+    if (const Value h = here.get(id.c_str()); h.size() >= 4) {
+      Rec r{x, {}, text(h.at(0)), text(h.at(1)), text(h.at(2)), h.size() > 4 ? text(h.at(4)) : ""};
       for (size_t i = 0; i < h.at(3).size(); ++i) r.off.insert(text(h.at(3).at(i)));
       r.part.say = {};
       s.recs[id] = std::move(r);
@@ -755,7 +882,100 @@ bool readState(const Value& v, State& s) {
   return true;
 }
 
+// ---------------------------------------------------------------- offers
+static bool under(const Seen& a, const Seen& b) { const Order o = orderOf(a, b); return o == Order::Before || o == Order::Same; }
+
+std::vector<Offer> offersOf(const State& s, const Cuts& now) {
+  std::vector<Offer> r;
+  const bool free = s.free();
+  auto look = [&](const std::string& who, const std::string& id, const Part& x) {
+    const Cut* c = cutOf(now, id);
+    auto rec = s.recs.find(id);
+    if (x.rev.empty() || (x.piece.empty() && (!c || id == kSong))) return;
+    if (auto n = s.no.find(id); n != s.no.end() && under(x.rev, n->second)) return;
+    const Seen own = c && (rec == s.recs.end() || s.changed(id, now)) ? nextRev(s, id) : rec != s.recs.end() ? rec->second.part.rev : leftOf(s, id);
+    const Order o = orderOf(x.rev, own);
+    if (o == Order::Before || (o == Order::Same && !x.piece.empty())) return;
+    for (Offer& f : r)
+      if (f.part == id && f.gone == x.piece.empty() && f.what.rev == x.rev && f.what.piece == x.piece) {
+        if (std::find(f.by.begin(), f.by.end(), who) == f.by.end()) f.by.push_back(who);
+        return;
+      }
+    Offer f;
+    f.part = id;
+    f.by = {who};
+    f.what = x;
+    f.what.say = {};
+    f.what.no = {};
+    f.gone = x.piece.empty();
+    f.fresh = !c;
+    r.push_back(std::move(f));
+  };
+  auto decides = [&](const std::string& id) { const Holder h = s.holder(id); return s.isMe(h.gone ? h.from : h.by); };
+  for (auto& [who, p] : s.people) {
+    if (free) for (auto& [id, x] : p.parts) look(who, id, x);
+    for (auto& [id, x] : p.offers) if (!x.piece.empty() && (free || decides(id))) look(who, id, x);
+  }
+  for (auto& [id, x] : s.offers) if (free || decides(id)) look(s.me, id, x);
+  // one that went into another one is said with it
+  std::vector<Offer> out;
+  for (const Offer& f : r)
+    if (std::none_of(r.begin(), r.end(), [&](const Offer& g) { return g.part == f.part && g.gone == f.gone && orderOf(f.what.rev, g.what.rev) == Order::Before; })) out.push_back(f);
+  auto place = [&](const std::string& id) { return id == kSong ? -1 : (int)(std::find(now.order.begin(), now.order.end(), id) - now.order.begin()); };
+  std::stable_sort(out.begin(), out.end(), [&](const Offer& a, const Offer& b) { return place(a.part) < place(b.part); });
+  return out;
+}
+
+void leaveOffer(State& s, const Offer& o) {
+  merge(s.no[o.part], o.what.rev);
+  if (auto c = s.chosen.find(o.part); c != s.chosen.end() && std::count(o.by.begin(), o.by.end(), c->second)) s.chosen.erase(c);
+  if (s.free() && s.holder(o.part).gone) { Say& x = s.says[o.part]; x.n = s.next(); x.kind = "have"; x.to.clear(); x.ask = 0; }  // it stays: also for a song that goes back to turns
+}
+
+bool kept(const State& s, const std::string& part, const std::string& person) {
+  auto r = s.recs.find(part);
+  auto p = s.people.find(person);
+  if (r == s.recs.end() || p == s.people.end()) return false;
+  auto x = p->second.parts.find(part);
+  return x != p->second.parts.end() && !x->second.piece.empty() && !x->second.no.empty() && under(r->second.part.rev, x->second.no) && !under(r->second.part.rev, x->second.rev);
+}
+
+// Take it: the chosen ones, and nothing else
+static void addChosen(const State& s, const Cuts& now, Plan& r) {
+  if (s.chosen.empty()) return;
+  const bool free = s.free();
+  for (const Offer& o : offersOf(s, now)) {
+    auto c = s.chosen.find(o.part);
+    if (c == s.chosen.end() || !std::count(o.by.begin(), o.by.end(), c->second)) continue;
+    auto here = [&](const std::string& id) { return id == o.part; };
+    if (std::any_of(r.takes.begin(), r.takes.end(), [&](auto& t) { return here(t.part); }) || std::any_of(r.gone.begin(), r.gone.end(), here)) continue;
+    if (o.gone) { r.gone.push_back(o.part); r.goneRev[o.part] = o.what.rev; }
+    else r.takes.push_back({o.part, c->second, o.what, false, !free});
+  }
+}
+
+static Plan planFree(const State& s, const Cuts& now) {
+  Plan r;
+  for (auto& [id, c] : now.parts) {
+    if (s.recs.count(id)) { if (s.changed(id, now)) r.dirty.insert(id); continue; }
+    const Part* like = nullptr;  // a song that came back without its notes: is it one of these?
+    for (auto& [who, p] : s.people)
+      if (auto x = p.parts.find(id); x != p.parts.end() && x->second.piece == c.pieceHash && x->second.extra == c.extraHash && (!like || orderOf(x->second.rev, like->rev) == Order::After)) like = &x->second;
+    if (like) { r.same.push_back({id, *like}); r.same.back().second.no = {}; }
+    else r.dirty.insert(id);
+  }
+  addChosen(s, now, r);
+  std::set<std::string> back, taken;
+  for (auto& t : r.takes) { taken.insert(t.part); if (!cutOf(now, t.part)) back.insert(t.part); if (t.part == kSong) r.order = true; }
+  for (auto& [id, rec] : s.recs)  // a track that comes brings the sends to it back
+    if (cutOf(now, id) && !taken.count(id) && !r.dirty.count(id) && !std::count(r.gone.begin(), r.gone.end(), id) &&
+        std::any_of(rec.off.begin(), rec.off.end(), [&](const std::string& g) { return back.count(g); }))
+      r.takes.push_back({id, "", rec.part, false, false});
+  return r;
+}
+
 Plan planOf(const State& s, const Cuts& now, bool heal) {
+  if (s.free() && !now.parts.empty()) return planFree(s, now);  // (with no song yet: Join picks as with turns)
   Plan r;
   bool returned = false;  // a track I deleted comes back, because somebody else has it now: so do the sends to it
   std::set<std::string> ids = s.known();
@@ -799,6 +1019,23 @@ Plan planOf(const State& s, const Cuts& now, bool heal) {
     }
     if (!own.piece.empty()) all.push_back({s.me, &own});
     if (all.empty()) continue;
+    // what whoever has the track left (Leave it, or a time of send and accept) doesn't come back over it
+    bool left = false;
+    if (auto p = s.people.find(h.by); h.by == s.me || p != s.people.end()) {
+      const Seen* no = nullptr;
+      if (h.by == s.me) { if (auto n = s.no.find(id); n != s.no.end()) no = &n->second; }
+      else if (auto x = p->second.parts.find(id); x != p->second.parts.end() && !x->second.no.empty()) no = &x->second.no;
+      const Part* his = nullptr;
+      for (auto& v : all) if (v.by == h.by) his = v.p;
+      if (no && his) {
+        const Seen rev = his->rev;
+        all.erase(std::remove_if(all.begin(), all.end(), [&](const Version& v) {
+          if (v.by == h.by || !under(v.p->rev, *no) || under(v.p->rev, rev)) return false;
+          left |= v.by == s.me;
+          return true;
+        }), all.end());
+      }
+    }
     // the ones no other has seen. One: it has seen all there is, whoever made it. More: what the holder has counts
     std::vector<Version> tops;
     for (auto& v : all) {
@@ -827,7 +1064,8 @@ Plan planOf(const State& s, const Cuts& now, bool heal) {
     if (pick && pick->by != s.me) {
       Plan::Take t{id, pick->by, *pick->p, false};
       returned |= !c && (rec != s.recs.end() || s.left.count(id));
-      t.keep = c && (dirty || orderOf(pick->p->rev, own.rev) == Order::Apart);
+      t.what.no = {};
+      t.keep = c && (dirty || left || orderOf(pick->p->rev, own.rev) == Order::Apart);
       r.takes.push_back(std::move(t));
     } else if (c && rec != s.recs.end() && !dirty && !s.isMe(h.by)) {
       // laid in again: into an older file of the song or one that was not saved, or because a deleted track it sent to is back
@@ -844,6 +1082,7 @@ Plan planOf(const State& s, const Cuts& now, bool heal) {
     for (auto& id : now.order) if (std::count(o.begin(), o.end(), id)) b.push_back(id);
     r.order = a != b;
   }
+  addChosen(s, now, r);
   return r;
 }
 
@@ -874,23 +1113,54 @@ std::vector<std::string> keepMine(State& s, const Plan& p, const Cuts& now) {
 }
 
 void tookIn(State& s, const Plan& p, const Cuts& now, const Broken& broken) {
-  const bool moved = s.holds(kSong) && s.moved(now);  // I have the order, and it is not sent yet
-  for (auto& t : p.takes)
+  const bool free = s.free(), song = std::any_of(p.takes.begin(), p.takes.end(), [](auto& t) { return t.part == kSong; });
+  const bool moved = (free ? !song : s.holds(kSong)) && s.moved(now);  // I have the order, and it is not sent yet
+  std::set<std::string> mine = free ? p.dirty : std::set<std::string>();  // changed here: a send that went off is one more change
+  for (auto& t : p.takes) {
+    mine.erase(t.part);
+    s.chosen.erase(t.part);
+    auto was = s.recs.find(t.part);
+    if (t.offer) {  // it is my change now: the next Send has seen both
+      if (was != s.recs.end()) { merge(was->second.part.rev, t.what.rev); if (!s.holds(t.part)) s.edited.insert(t.part); }
+      else merge(s.left[t.part], t.what.rev);
+      continue;
+    }
+    if (free && !t.by.empty()) {  // what I had before is no news when somebody else still has it
+      const Seen old = p.dirty.count(t.part) ? nextRev(s, t.part) : was != s.recs.end() ? was->second.part.rev : leftOf(s, t.part);
+      if (!old.empty()) merge(s.no[t.part], old);
+      if (p.dirty.count(t.part)) s.used[t.part] = std::max(s.used[t.part], old.at(s.me));
+    }
     if (const Cut* c = cutOf(now, t.part)) {
-      Rec r{t.what, {}, c->pieceHash, c->extraHash, c->coreHash};
+      Rec r{t.what, {}, c->pieceHash, c->extraHash, c->coreHash, c->toneHash};
       r.part.say = {};
+      r.part.no = {};
       s.recs[t.part] = std::move(r);
       s.edited.erase(t.part);
     }
-  for (auto& id : p.gone) { if (auto r = s.recs.find(id); r != s.recs.end()) s.left[id] = r->second.part.rev; s.recs.erase(id); s.edited.erase(id); }
+  }
+  for (auto& id : p.gone) {
+    if (auto r = s.recs.find(id); r != s.recs.end()) s.left[id] = r->second.part.rev;
+    if (auto g = p.goneRev.find(id); g != p.goneRev.end()) merge(s.left[id], g->second);
+    s.recs.erase(id);
+    s.edited.erase(id);
+    s.chosen.erase(id);
+  }
   for (auto& [id, off] : broken)
-    if (auto r = s.recs.find(id); r != s.recs.end() && !s.holds(id))
-      if (const Cut* c = cutOf(now, id)) { r->second.off.insert(off.begin(), off.end()); r->second.piece = c->pieceHash; r->second.extra = c->extraHash; r->second.core = c->coreHash; }
+    if (auto r = s.recs.find(id); r != s.recs.end() && (free ? !mine.count(id) : !s.holds(id)))
+      if (const Cut* c = cutOf(now, id)) { r->second.off.insert(off.begin(), off.end()); r->second.piece = c->pieceHash; r->second.extra = c->extraHash; r->second.core = c->coreHash; r->second.tone = c->toneHash; }
   if (!moved) s.order = now.order;
   s.heard({}, now);
 }
 
 std::vector<std::string> orderFor(const State& s, std::map<std::string, std::string>* after) {
+  if (s.free() && !s.recs.empty()) {  // each track as it stands where it comes from; the whole order comes with "song"
+    for (auto& [id, who] : s.chosen)
+      if (auto p = s.people.find(who); after && p != s.people.end())
+        if (auto i = std::find(p->second.order.begin(), p->second.order.end(), id); i != p->second.order.end() && i != p->second.order.begin()) (*after)[id] = *(i - 1);
+    auto c = s.chosen.find(kSong);
+    auto p = c == s.chosen.end() ? s.people.end() : s.people.find(c->second);
+    return p == s.people.end() ? std::vector<std::string>() : p->second.order;
+  }
   if (after)
     for (const std::string& id : s.known()) {
       const Holder h = s.holder(id);
@@ -917,16 +1187,20 @@ Person personOf(const State& s, const Cuts& now, bool all, State& next) {
   p.song = s.song; p.id = s.me; p.name = s.myName;
   p.seq = ++next.seq;
   auto say = [&](const std::string& id, const char* kind) { Say& x = next.says[id]; x.n = next.next(); x.kind = kind; x.to.clear(); x.ask = 0; };
+  const bool free = s.free();
   if (all) {
     for (auto& [id, c] : now.parts) {
       const Holder h = s.holder(id);
-      const bool fresh = !h.n || (h.gone && s.isMe(h.from));
+      const bool touched = s.changed(id, now) || (free && id == kSong && s.moved(now));
+      const bool fresh = !h.n || (h.gone && (free ? touched : s.isMe(h.from)));
       if (fresh) say(id, "have");  // a new track is its maker's; one whose deletion was undone too
-      if (!s.changed(id, now) && !(fresh && !s.recs.count(id))) continue;
-      if (s.isMe(h.by) && h.from != s.me) say(id, "have");  // given to me, or my other computer had it: from now on this one counts
+      if (!touched && !(fresh && !s.recs.count(id))) continue;
+      if (!free && s.isMe(h.by) && h.from != s.me) say(id, "have");  // given to me, or my other computer had it: from now on this one counts
       auto r = s.recs.find(id);
       Rec n = r == s.recs.end() ? Rec() : r->second;
       n.part.rev = nextRev(s, id);
+      if (!n.tone.empty() && n.tone == c.toneHash && n.part.soundOf == n.part.piece) n.part.soundOf = c.pieceHash;  // only its name or its fader: it sounds the same
+      n.tone = c.toneHash;
       next.used[id] = n.part.rev[s.me];
       n.part.piece = n.piece = c.pieceHash;
       n.part.extra = n.extra = c.extraHash;
@@ -941,7 +1215,7 @@ Person personOf(const State& s, const Cuts& now, bool all, State& next) {
       next.edited.erase(id);
     }
     for (auto& [id, r] : s.recs)
-      if (id != kSong && !cutOf(now, id) && s.holds(id)) { say(id, "drop"); next.left[id] = r.part.rev; next.recs.erase(id); next.offers.erase(id); }
+      if (id != kSong && !cutOf(now, id) && (free || s.holds(id))) { if (!free) say(id, "drop"); next.left[id] = r.part.rev; next.recs.erase(id); next.offers.erase(id); }
     next.order = now.order;
   }
   p.order = next.order;
@@ -949,9 +1223,12 @@ Person personOf(const State& s, const Cuts& now, bool all, State& next) {
   for (auto& [id, x] : next.left) if (!next.recs.count(id)) p.parts[id].rev = x;  // so others know which versions the deletion is about
   for (auto& [id, x] : next.says) p.parts[id].say = x;
   for (auto& [id, x] : next.offers) { p.offers[id] = x; p.offers[id].say = {}; }
+  for (auto& [id, x] : next.no) if (!x.empty()) p.parts[id].no = x;
   p.mode = s.mode();
-  p.modeN = 0;
+  p.modeN = s.modeV == p.mode ? s.modeN : 0;
   for (auto& [id, q] : s.people) if (q.mode == p.mode) p.modeN = std::max(p.modeN, q.modeN);
+  next.modeN = p.modeN;
+  next.modeV = p.mode;
   next.mine.clear();
   for (const std::string& id : next.known()) if (next.holds(id)) next.mine.insert(id);
   return p;

@@ -1413,7 +1413,7 @@ Value Song::sceneLive(double sr, const std::string& audioDir) const {
   if (!hearClip.empty()) if (Value one = sceneOfClip(hearClip, sr, audioDir); one.isObj()) return one;
   // as the playhead finds it: the mix of its section. The sends any mix opens are connected (fm::scene::Builder)
   const Value now = fMixId.empty() ? value() : fm::objWith(shown(), fm::key("mixOwn"), value().get("tracks"));
-  Value sc = sceneFrom(playSides ? now : withoutSides(now), sr, audioDir, playOnly || !playClips.empty() ? &playClips : nullptr);
+  Value sc = listenInScene(sceneFrom(playSides ? now : withoutSides(now), sr, audioDir, playOnly || !playClips.empty() ? &playClips : nullptr));
   if (fair.empty() && even.empty() && mpeTracks.empty()) return sc;
   Value N = sc.get("nodes");
   std::vector<Value> out;
@@ -1474,6 +1474,7 @@ std::string Song::clipScene(int ti, int ci, double sr, const std::string& audioD
   s = fm::objWith(s, fm::key("mfx"), fm::makeArr({}));
   s = fm::objWith(s, fm::key("master"), Value::num(1));
   s = fm::objWithout(s, fm::key("space"));  // a clip on its own is not in the Stage's room
+  s = fm::objWith(s, fm::key("noStandby"), Value::boolean(true));
   return fm::json::toText(sceneFrom(s, sr, audioDir));
 }
 
@@ -1870,6 +1871,7 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
     sc = fm::objWith(sc, fm::key("nodes"), fm::makeArr(std::move(out)));
   }
   if (!over && !part) sc = standbyInScene(sc, fm::scene::truthy(from.get("noStandby")));
+  if (!part && !fm::scene::truthy(from.get("noStandby"))) sc = finishedInScene(sc, from, [&](const std::string& id) { return played(id) != nullptr; });
   if (const SigMap m = sigsOf(song); !m.flat()) {  // the time signatures, for the plug-ins (engine/core/bars.h)
     std::vector<Value> all;
     for (const SigPt& q : m.list) all.push_back(fm::makeArr({Value::num(q.b), Value::num(q.n), Value::num(q.d)}));
