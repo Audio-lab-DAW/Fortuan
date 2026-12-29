@@ -30,6 +30,8 @@ picked clip of a Vocal track, else on the track's clip with words; with no Vocal
   voice is shown only as **Robot effect**: a card of its own after the six singers. While the network is not on the computer
   the Voice step offers its download (size, Get real voice). The drop-down offers only what can sing now (SoulX). How far the
   lines are comes from `Keeper::state`, told through `Host::shows`, `vocal::singerShows`.
+- In the melody: silent notes are hollow, with "Being sung" (never sung), or "No voice yet" (network not here; Play then
+  points at Get real voice). An edited line keeps its notes and says "Renewing". The top row counts in percent.
 - Test: `native/app/tests/vocal_window_test.cpp` uses every control and saves a picture of each state.
 
 ## In the song
