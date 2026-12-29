@@ -3,7 +3,7 @@
 Task NUI stage 8 (21 Dec 2026). Code `native/app/mixer/` (`mixer.h/.cpp`, `fx_table.inc`), check `fortuan_native_mixer_test`.
 
 ## What is there
-- `MixerPanel`: floats over the arrangement (under the top bar and overview), full width. Open/close: top bar **Mixer**
+- `MixerPanel`: floats over the arrangement (under the top bar and overview), full width. Open/close: transport bar **Mixer**
   button or **X**. Header: Level meters, Settings, close. Its **bottom border** drags the height; every pointer move lays
   the strips out again (no rebuild), so it follows smoothly. Strips scroll sideways (wheel/trackpad); the **Master** sits
   outside the scrolling row, pinned on the right.
@@ -595,6 +595,20 @@ and an older one differ, this one counts.
   fader and the clip flash go by it too.
 - Settings from before this look are set to it once (`window.mixerCalm`).
 
+## Selected channels, level colour (28 Dec 2026)
+
+Ilja, 28 Dec 2026: it was not clear which channel is selected, above all with several; and a red channel's level in its own
+colour looked like clipping.
+- **Selected**: one white frame of 2 points around the selected channels. Neighbours share it, one that stands apart has its
+  own, as the selected tracks have it. `paintPicked` in the row's `paintOver` (mixer.cpp) draws it in the Console, the Focus
+  rows and the Level meters view; the Master draws its own; the Stage shows only the selected channel, without a frame. The
+  ground is a clear step lighter (`strip::selectedGround`) and the number stands on a white chip. Lines around a channel (the
+  keyboard's focus, the red clip flash) use `MixerStrip::edgeBox`, inside the frame.
+- **Level colour** (`mixer.levelColour`, Settings > Mixer and the gear menu): Plain (standard), the Master's grey on every
+  channel; Heat, blue to orange by the level (`MeterView::heatAt`, in even steps, so a level that lies down looks the same);
+  Track colour, as before. In Plain and Heat what is over 0 dB is red, so red always means too loud. It colours the levels
+  in the "Column" kind; the older designs with colours of their own keep them. `MixerStrip::dressLevel`.
+
 ## The Focus view (24 Dec 2026, Mixer redesign part 6)
 
 The Mixer has views, chosen in its title beside the name: **Console** (everything above), **Focus** and **Stage** (part 7,
@@ -669,7 +683,8 @@ turns it round the head. It stops 15 cm before a wall. The pan follows the place
 is on, so does the volume: twice as far away is 6 dB quieter. All of it is one undo step. While it is dragged only the engine
 hears it, the song is written when the hand lets go (`StagePane::turn`, `Drag::light`); a sound with a lane on one of these
 goes through the song at every step, because the lane has to be switched off. A drag on the ground turns the room, the wheel
-zooms, a double-click puts the camera back.
+zooms, a double-click puts the camera back. A room larger than the picture goes on under its lower edge and not behind the buttons,
+as far as the listener and the wall they face stay in sight (`RoomCam::set`, Ilja, 28 Dec 2026).
 
 **The other way round** (`MixerPanel::along...`): a volume or a pan moved anywhere in the app (any Mixer view, linked
 channels, a controller, a device's strip) moves the place in the same undo step. Distance times volume stays the same, a
@@ -757,7 +772,7 @@ that room was counted without the buttons between the gear and the X (A, B, the 
 ## Performance impact (24 Dec 2026)
 
 Ilja asked for Ableton's performance impact in the Mixer, but better: more to see, and still simple. Off at first
-(`mixer.impact`). Three ways in: the arrow beside CPU in the transport bar (or a right-click on it), Settings > Mixer and
+(`mixer.impact`). Three ways in: a right-click on CPU in the transport bar, Settings > Mixer and
 the ⚙ menu's small channel, and Mix > Performance Impact in the menu bar.
 
 What a channel shows at its foot (`MixerStrip::paintImpact`, mixer/impact.cpp):

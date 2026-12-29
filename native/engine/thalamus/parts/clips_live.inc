@@ -29,6 +29,10 @@ static void bounceYield();   // parts/bounce.inc
 static std::string clipsRead(BusGraph* g, int k, const JValue& v, const std::string& dir, Eng::ClipSwap& c) {
     const BusNode& nd = g->nodes[(size_t)k]; std::string err; c.node = k;
     if (!nd.nx.empty()) return "the track plays slides or pressure lanes";
+    if (nd.instCfg()["preset"].str() == "thrt") {   // words are sung from a score that is part of the instrument (instruments/vox.h)
+        bool words = nd.instCfg()["vs"].t == JValue::Array; for (auto& cl : v["clips"].a) for (auto& n : cl["notes"].a) words = words || n["ly"]["ph"].t == JValue::String;
+        if (words) return "the track sings words";
+    }
     const double fpb = g->sr * 60.0 / g->ctx.lineBpm();
     if (v["clips"].t == JValue::Array) {
         if (!nd.inst) return "the track has no instrument here";

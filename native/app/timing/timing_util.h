@@ -9,7 +9,9 @@
 
 #include "clipfx/audio.h"
 #include "rest/rest_util.h"
+#include "song/song.h"
 #include "timing/frames.h"
+#include "timing/lineup.h"
 #include "timing/windows.h"
 
 namespace fn::timing {
@@ -35,8 +37,11 @@ struct Wave {  // the peaks of what plays from `a` on, in bins of `bin` seconds
   float at(double s0, double s1) const;  // the highest between two seconds of the song
 };
 Wave waveOf(const std::vector<Part>& ps, double a, double z);
-Frames framesIn(const std::vector<Part>& ps, double a, double z);  // what plays from a to z, frame 0 = a
+Frames framesIn(const std::vector<Part>& ps, double a, double z, bool voice = false);  // what plays from a to z, frame 0 = a; `voice` as framesOf
 void soundInto(const Part& p, double a, std::vector<float>& L, std::vector<float>& R, double sr);  // adds it; sample 0 = a
+
+// what lineUpClips needs for one clip that moves: where the words lie in it and in the lead (`pulls`: seconds of the song)
+song::Song::LineUp tiedTo(const fm::Value& clip, const Part& second, const std::vector<Part>& leads, const std::vector<Pull>& pulls);
 
 class Canvas : public ui::View {
  public:
@@ -84,6 +89,7 @@ void work(const Hooks& h, std::function<std::function<void()>()> w);
 // ---- the windows in the app
 void openFollow(AppCore& app, const std::string& clipId);
 void openLineUp(AppCore& app, const std::string& clipId);
+void openDouble(AppCore& app, const std::string& clipId);  // the Double tab of the clip's editor
 void install(AppCore& app, rest::Reg& C);
 
 }  // namespace fn::timing

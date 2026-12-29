@@ -7,6 +7,7 @@
 
 #include "arrange/draw_util.h"
 #include "arrange/mouse_tools.h"
+#include "core/ui/face_button.h"
 #include "frame/settings_look.h"
 #include "frame/settings_mouse.h"
 #include "picker/picker.h"
@@ -137,7 +138,7 @@ class PickerPage : public View {
   explicit PickerPage(Prefs& p) : fP(p) {
     gap(12);
     fObs = p.observe([this](const std::string& id) {
-      if (id == "arrange.mouseTools") { again(); return; }
+      if (id == "arrange.mouseTools" || id == "arrange.toolWay") { again(); return; }
       if (id != picker::kPref && id != picker::kWheel) return;
       if (fMine) { if (fCards) fCards->invalidate(); } else again();
     });
@@ -159,6 +160,12 @@ class PickerPage : public View {
     for (Picker& p : s.all) if (p.id == id) f(p);
     write(std::move(s), quiet);
   }
+  void feel(const std::function<void(picker::Feel&)>& f) {
+    Sets s = picker::systemOf()->sets();
+    f(s.feel);
+    write(std::move(s), false);
+  }
+  picker::Feel how() const { return picker::systemOf() ? picker::systemOf()->sets().feel : picker::Feel{}; }
   void trigger(const MouseTrigger& t) { change([&](Picker& p) { p.on = t; }); }
   void say(const std::string& s) { fSay = s; again(); }
   void more(SkPoint at) {
@@ -202,6 +209,36 @@ class PickerPage : public View {
     picker::systemOf()->set(std::move(s));
     fMine = false;
   }
+  // a choice as the chosen picker itself, small: what is chosen is seen, not read
+  using Set = std::function<void(Picker&, picker::Feel&, picker::Board::Pose&, const std::string&)>;
+  std::vector<Drawings::One> board(std::vector<std::pair<std::string, std::string>> all, Set set) {
+    std::vector<Drawings::One> v;
+    for (auto& [id, name] : all)
+      v.push_back({id, name, [this, id = id, set](SkCanvas* cv, const Ctx& x, const SkRect& q, SkColor, SkColor) {
+        picker::System* S = picker::systemOf();
+        if (!S || !now()) return;
+        Picker k = *now();
+        k.size = 1;
+        if (k.shape != picker::Shape::Half) picker::setShape(k, picker::Shape::Half);
+        k.labels = picker::Labels::Icons;
+        k.slots.resize(5);
+        picker::Feel f = S->sets().feel;
+        picker::Board::Pose o;
+        o.marks = false;
+        o.hover = 3;
+        set(k, f, o, id);
+        const picker::Board b(k, S->actions(), x.th, x.text, {400, 400}, {800, 800}, f);
+        SkRect all = b.L.bounds();
+        all.join(b.tagRect(3));
+        const float z = std::min(q.width() / all.width(), q.height() / all.height()) * 1.12f;
+        SkAutoCanvasRestore back(cv, true);
+        cv->translate(q.centerX() - all.centerX() * z, q.centerY() - all.centerY() * z);
+        cv->scale(z, z);
+        b.paint(cv, x, o);
+        if (o.hover >= 0 && f.middle == picker::Middle::Name) b.tag(cv, x, o.hover);
+      }});
+    return v;
+  }
   View* line(Card* c, const char* name) {
     View* r = c->add<View>();
     r->row().gap(8);
@@ -221,7 +258,7 @@ class PickerPage : public View {
 float PickerCards::place(float w) {
   fCards.clear();
   float x = 0, y = 0;
-  const float n = (float)fPage.all().size(), wide = std::clamp((w - kPlusW - n * 8) / std::max(1.f, n), 116.f, kCardW);  // a narrow page: smaller, so the + stays beside them
+  const float n = (float)fPage.all().size(), wide = std::clamp((w - kPlusW - n * 8) / std::max(1.f, n), 104.f, kCardW);  // a narrow page: smaller, so the + stays beside them
   auto put = [&](const std::string& id, float wide) {
     if (x > 0 && x + wide > w) { x = 0; y += kCardH + 8; }
     fCards.push_back({id, SkRect::MakeXYWH(x, y, wide, kCardH)});
@@ -344,6 +381,14 @@ void PickerPage::build() {
     TextField* f = r->add<TextField>(p->name, "Name", 210.f);
     f->onChange = [this](const std::string& s) { change([&](Picker& k) { k.name = s; }, true); };
     r->add<View>()->grow(1);
+    r->add<Button>("Try it", [this, id] {
+      View* top = this;
+      while (top->parent()) top = top->parent();
+      Window* w = window();
+      const SkRect t = mouseToolsOf() ? mouseToolsOf()->timeline()->winRect() : SkRect::MakeWH(w->size().width(), w->size().height());
+      w->closeLayer(top);
+      picker::systemOf()->show(id, {std::round(t.centerX()), std::round(t.centerY())});
+    });
     r->add<Button>("Edit slots", [this, id] {
       View* top = this;
       while (top->parent()) top = top->parent();
@@ -378,8 +423,14 @@ void PickerPage::build() {
       if (!s.empty()) line(c, "")->add<Label>(s, 1, Label::Mut);
     }
 
+    r = line(c, "Opens over");
+    std::vector<std::pair<std::string, std::string>> places;
+    for (const auto& w : picker::kPlaces) places.push_back({w.id, w.name});
+    SegRow* over = r->add<SegRow>(places, "Opens over", [this](const std::string& s) { change([&](Picker& k) { k.place = picker::wordOf(picker::kPlaces, s); }); });
+    over->setValue(picker::idOf(picker::kPlaces, p->place));
+
     std::vector<Drawings::One> v;
-    const bool joined = p->look == picker::Look::Joined;
+    const bool joined = p->look != picker::Look::Boxes;
     for (const picker::ShapeInfo& i : picker::shapes())
       v.push_back({i.id, i.name, [s = i.shape, joined](SkCanvas* cv, const Ctx&, const SkRect& q, SkColor ink, SkColor) { picker::drawShape(cv, q, s, joined, ink); }});
     r = line(c, "Shape");
@@ -387,7 +438,6 @@ void PickerPage::build() {
       change([&](Picker& k) { for (const picker::ShapeInfo& i : picker::shapes()) if (s == i.id) picker::setShape(k, i.shape); });
     })->grow(1).shrink(1);
 
-    using L = picker::Labels;
     auto slot = [](const char* tool, const char* word, bool picture) {  // one slot: its picture, its word or both
       return [=](SkCanvas* cv, const Ctx& x, const SkRect& q, SkColor ink, float cx) {
         if (picture) for (const ToolInfo& t : arrangeTools()) if (std::string(t.id) == tool) drawToolIcon(cv, t.tool, SkRect::MakeXYWH(cx - 6, *word ? q.top() - 3 : q.centerY() - 6, 12, 12), ink);
@@ -397,17 +447,18 @@ void PickerPage::build() {
     auto two = [slot](bool pic, const char* a, const char* b) {
       return [one = slot("scissors", a, pic), other = slot("glue", b, pic)](SkCanvas* cv, const Ctx& x, const SkRect& q, SkColor ink, SkColor) { one(cv, x, q, ink, q.left() + 11); other(cv, x, q, ink, q.right() - 11); };
     };
-    r = line(c, "Names");
-    r->add<Drawings>("names", std::vector<Drawings::One>{{"mix", "Smart", two(true, "", "Glue")}, {"icons", "Icons", two(true, "", "")}, {"text", "Words", two(false, "Cut", "Glue")}, {"both", "Both", two(true, "Cut", "Glue")}},
-      [this] { const L l = now() ? now()->labels : L::Mix; return std::string(l == L::Icons ? "icons" : l == L::Text ? "text" : l == L::Both ? "both" : "mix"); },
-      [this](const std::string& s) { change([&](Picker& k) { k.labels = s == "icons" ? L::Icons : s == "text" ? L::Text : s == "both" ? L::Both : L::Mix; }); })->grow(1).shrink(1);
+    r = line(c, "Labels");
+    r->add<Drawings>("names", std::vector<Drawings::One>{{"mix", "Smart mix", two(true, "", "Glue")}, {"icons", "Icons", two(true, "", "")}, {"text", "Words", two(false, "Cut", "Glue")}, {"both", "Both", two(true, "Cut", "Glue")}},
+      [this] { return std::string(picker::idOf(picker::kLabels, now() ? now()->labels : picker::Labels::Mix)); },
+      [this](const std::string& s) { change([&](Picker& k) { k.labels = picker::wordOf(picker::kLabels, s); }); })->grow(1).shrink(1);
 
-    auto shaped = [this](bool one) { return [this, one](SkCanvas* cv, const Ctx&, const SkRect& q, SkColor ink, SkColor) { picker::drawShape(cv, q, now() ? now()->shape : picker::Shape::Half, one, ink); }; };
     r = line(c, "Look");
-    r->add<Drawings>("look", std::vector<Drawings::One>{{"joined", "One panel", shaped(true)}, {"boxes", "Boxes", shaped(false)}},
-      [this] { return std::string(now() && now()->look == picker::Look::Boxes ? "boxes" : "joined"); },
-      [this](const std::string& s) { change([&](Picker& k) { k.look = s == "boxes" ? picker::Look::Boxes : picker::Look::Joined; }); });
-    r->add<Label>("Size", 2, Label::Lab)->margin(0);
+    r->add<Drawings>("look", board({{"joined", "Wedges"}, {"boxes", "Buttons"}, {"plate", "One plate"}, {"bare", "No ground"}}, [](Picker& k, picker::Feel&, picker::Board::Pose& o, const std::string& s) {
+      k.look = picker::wordOf(picker::kLooks, s);
+      o.hover = -1;
+    }), [this] { return std::string(picker::idOf(picker::kLooks, now() ? now()->look : picker::Look::Joined)); },
+      [this](const std::string& s) { change([&](Picker& k) { k.look = picker::wordOf(picker::kLooks, s); }); }, 72.f, 62.f)->shrink(0);
+    r = line(c, "Size");
     auto sized = [](float s) { return [s](SkCanvas* cv, const Ctx&, const SkRect& q, SkColor ink, SkColor) { cv->drawRRect(box(SkRect::MakeXYWH(q.centerX() - s / 2, q.centerY() - s / 2, s, s), ctlCorner(2)), fillP(ink)); }; };
     r->add<Drawings>("size", std::vector<Drawings::One>{{"0.82", "Small", sized(12)}, {"1", "Medium", sized(18)}, {"1.23", "Large", sized(25)}},
       [this] { const float z = now() ? now()->size : 1; return std::string(z < 0.92f ? "0.82" : z > 1.1f ? "1.23" : "1"); },
@@ -427,9 +478,80 @@ void PickerPage::build() {
     });
   }
 
+  // ---- what is the same for all of them
   Card* c = add<Card>();
-  c->padding(12, 12).gap(8);
-  View* r = line(c, "Drag wheel");
+  c->padding(12, 12).gap(10);
+  c->add<Label>("All pickers", 2, Label::Ink);
+  using picker::Feel;
+  using Pose = picker::Board::Pose;
+  auto choice = [&](const char* name, const char* of, std::vector<Drawings::One> all, auto words, auto Feel::*member, float w = 72, float h = 62) {
+    View* q = line(c, name);
+    q->add<Drawings>(of, std::move(all), [this, words, member] { return std::string(picker::idOf(*words, how().*member)); },
+                     [this, words, member](const std::string& s) { feel([&](Feel& f) { f.*member = picker::wordOf(*words, s); }); }, w, h)->shrink(0);
+    return q;
+  };
+  choice("Opening", "motion", board({{"spring", "Spring out"}, {"unfold", "Unfold"}, {"pop", "Pop"}, {"each", "One by one"}, {"none", "None"}}, [](Picker&, Feel& f, Pose& o, const std::string& s) {
+    f.motion = picker::wordOf(picker::kMotions, s);
+    o.hover = -1;
+    static const std::vector<float> each{1, 1, 0.75f, 0.35f, 0};
+    if (s == "each") o.each = &each; else if (s != "none") o.open = s == "pop" ? 0.f : 0.5f;
+  }), &picker::kMotions, &Feel::motion);
+  choice("Pointing", "pointing", board({{"lift", "Lift"}, {"fill", "Fill"}, {"line", "Line"}, {"edge", "Edge"}}, [](Picker&, Feel& f, Pose&, const std::string& s) { f.pointing = picker::wordOf(picker::kPointings, s); }),
+         &picker::kPointings, &Feel::pointing);
+  choice("Middle", "middle", board({{"name", "Name"}, {"dot", "Dot"}, {"tool", "Tool"}, {"cross", "Cross"}}, [](Picker&, Feel& f, Pose&, const std::string& s) { f.middle = picker::wordOf(picker::kMiddles, s); }),
+         &picker::kMiddles, &Feel::middle);
+  View* r = line(c, "");
+  if (how().middle == picker::Middle::Cross) r->add<Label>("Click in middle closes", 1, Label::Mut);
+  else {
+    FaceButton* last = r->add<FaceButton>(FaceButton::Tick, "", "Click in middle: last tool", [this] { feel([](Feel& f) { f.last = !f.last; }); });
+    last->setOn(how().last);
+    last->tip = "While the picker stays open. Its button once more does the same";
+  }
+
+  // a hand that holds, lets go, clicks or passes: the button above, the way of the pointer below
+  auto by = [](const std::string& s) {
+    return [s](SkCanvas* cv, const Ctx&, const SkRect& q, SkColor ink, SkColor grey) {
+      const float y = q.centerY(), l = q.centerX() - 24;
+      drawMouse(cv, SkRect::MakeXYWH(l, y - 7, 10, 14), s == "click" ? 0 : 2, ink);
+      auto dot = [&](float at, bool full) { if (full) cv->drawCircle(at, y, 4, fillP(ink)); else cv->drawCircle(at, y, 3.25f, ring(ink, 1.5f)); };
+      const float a = l + 20, b = l + 44;
+      cv->drawRect(SkRect::MakeLTRB(a, y - 0.75f, s == "through" ? b + 6 : b - 4, y + 0.75f), fillP(grey));
+      if (s == "through") {
+        cv->drawRect(SkRect::MakeXYWH(b - 5, y - 9, 2, 18), fillP(ink));
+        const SkPoint v[3] = {{b + 8, y}, {b + 2, y - 4}, {b + 2, y + 4}};
+        cv->drawPath(SkPath::Polygon({v, 3}, true), fillP(ink));
+      } else if (s == "both") { dot(b, false); cv->drawCircle(b, y, 1.5f, fillP(ink)); }
+      else dot(b, s == "click");
+    };
+  };
+  choice("Pick by", "by", {{"both", "Both", by("both")}, {"letgo", "Let go", by("letgo")}, {"click", "Click", by("click")}, {"through", "Pass through", by("through")}}, &picker::kBys, &Feel::by, 80, 48);
+  static const char* const said[] = {"Let go on a slot, or let go in middle and click", "Let go on a slot. In middle: closes", "Button opens it, a click picks", "As Both. Passing a slot's outer edge picks, too"};
+  line(c, "")->add<Label>(said[(int)how().by], 1, Label::Mut);
+
+  auto tracks = [](const std::string& s) {
+    return [s](SkCanvas* cv, const Ctx& x, const SkRect& q, SkColor ink, SkColor grey) {
+      static const SkColor own[] = {0xfff72585, 0xff80ed99, 0xff4cc9f0, 0xffffd166};  // colour: four tracks of a song, the same in every theme
+      const float cx = q.centerX(), cy = q.centerY();
+      for (int i = 0; i < 4; ++i) {
+        const float d = (float)i - 1.5f;
+        SkRect b = s == "columns" ? SkRect::MakeXYWH(cx + d * 9 - 3.5f, cy - 11, 7, 22) : SkRect::MakeXYWH(cx - 15 + (s == "fan" ? 9 - d * d * 4 : 0), cy + d * 7 - 2.5f, 30, 5);
+        cv->drawRect(b, fillP(i == 1 ? ink : withAlpha(grey, 0.55f)));
+        cv->drawRect(s == "columns" ? SkRect::MakeXYWH(b.left(), b.top(), b.width(), 3) : SkRect::MakeXYWH(b.left(), b.top(), 3, b.height()), fillP(x.th.clipCol(own[i])));
+      }
+    };
+  };
+  choice("Track list", "tracks", {{"list", "List", tracks("list")}, {"fan", "Fan", tracks("fan")}, {"columns", "Columns", tracks("columns")}}, &picker::kTracks, &Feel::tracks, 72, 52);
+  auto asks = [](const std::string& s) {
+    return [s](SkCanvas* cv, const Ctx&, const SkRect& q, SkColor ink, SkColor grey) {
+      const float cx = q.centerX(), cy = q.centerY();
+      if (s == "words") for (int i = 0; i < 3; ++i) cv->drawRect(SkRect::MakeXYWH(cx - 12, cy - 8 + (float)i * 6.5f, i == 1 ? 18.f : 24.f, 2.5f), fillP(i ? grey : ink));
+      else if (s == "pictures") for (int i = 0; i < 3; ++i) cv->drawRRect(box(SkRect::MakeXYWH(cx - 19 + (float)i * 13.5f, cy - 6, 11, 12), ctlCorner(2)), i ? ring(grey, 1.3f) : fillP(ink));
+      else cv->drawRect(SkRect::MakeXYWH(cx - 7, cy - 0.75f, 14, 1.5f), fillP(ink));
+    };
+  };
+  choice("Map asks", "asks", {{"pictures", "Drawings", asks("pictures")}, {"words", "Words", asks("words")}, {"nothing", "Nothing", asks("nothing")}}, &picker::kAsks, &Feel::asks, 72, 48);
+
+  r = line(c, "Drag wheel");
   auto wheel = [](bool picks) {
     return [picks](SkCanvas* cv, const Ctx&, const SkRect& q, SkColor ink, SkColor grey) {
       drawMouse(cv, SkRect::MakeXYWH(q.centerX() - 26, q.centerY() - 7, 10, 14), 2, ink);
@@ -445,10 +567,36 @@ void PickerPage::build() {
   };
   r->add<Drawings>("wheel", std::vector<Drawings::One>{{"picker", "Opens picker", wheel(true)}, {"move", "Moves view", wheel(false)}}, [this] { return fP.text(picker::kWheel) == "move" ? std::string("move") : std::string("picker"); },
                    [this](const std::string& s) { fP.set(picker::kWheel, Json(s)); }, 92.f, 54.f)->shrink(0);
-  r->add<View>()->grow(1);
-  Button* bar = r->add<Button>("Tool Bar…", [] { if (Registry* R = mouseKeysOf()) R->run("tool.more"); });
-  bar->tip = "Left, right and added mouse tools. They work beside the picker";
   line(c, "")->add<Label>(fP.text(picker::kWheel) == "move" ? "Hold it still: opens picker" : "Shift + wheel button moves view", 1, Label::Mut);
+
+  // ---- the tools in the bar, beside it
+  ArrangeScreen* A = mouseToolsOf();
+  if (!A) { relayout(); return; }
+  c = add<Card>();
+  c->padding(12, 12).gap(10);
+  c->add<Label>("Tools in bar", 2, Label::Ink);
+  auto way = [](const std::string& s) {
+    return [s](SkCanvas* cv, const Ctx& x, const SkRect& q, SkColor ink, SkColor grey) {
+      const float y = q.centerY();
+      auto one = [&](float l, int button, const std::string& key, ArrangeScreen::Tool t) {
+        if (!key.empty()) { textAt(cv, x, key, l, y + 4, 10.5f, grey); l += textW(x, key, 10.5f) + 2; }
+        drawMouse(cv, SkRect::MakeXYWH(l, y - 7, 10, 14), button, ink);
+        drawToolIcon(cv, t, SkRect::MakeXYWH(l + 13, y - 6.5f, 13, 13), ink);
+      };
+      using T = ArrangeScreen::Tool;
+      const std::string cmd = triggerKeys(kPrimary);
+      if (s == "bar") { one(q.centerX() - 34, 0, "", T::Pointer); one(q.centerX() + 6, 1, "", T::Menu); }
+      if (s == "logic") { one(q.centerX() - 40, 0, "", T::Pointer); one(q.centerX() - 2, 0, cmd, T::Marquee); }
+      if (s == "click") { one(q.left() - 4, 0, "", T::Pointer); one(q.left() + 26, 0, cmd, T::Marquee); one(q.right() - 24 - textW(x, cmd, 10.5f), 1, cmd, T::Scissors); }
+    };
+  };
+  r = line(c, "Works as");
+  r->add<Drawings>("way", std::vector<Drawings::One>{{"bar", "Tool Bar", way("bar")}, {"logic", "Logic Style", way("logic")}, {"click", "Click Tools", way("click")}}, [A] { return A->toolWay(); },
+                   [A](const std::string& s) { A->setToolWay(s); }, 136.f, 50.f)->shrink(0);
+  const std::string cmd = triggerName({kPrimary, 0});
+  line(c, "")->add<Label>(A->toolWay() == "logic" ? "One tool for a click, one for " + cmd : A->toolWay() == "click" ? "Every click has its own tool: no switching" : "One tool on left, one on right button", 1, Label::Mut);
+  r = line(c, "");
+  r->add<Button>("Mouse tools…", [] { if (Registry* R = mouseKeysOf()) R->run("tool.more"); })->tip = "Every button and key with its tool";
   relayout();
 }
 

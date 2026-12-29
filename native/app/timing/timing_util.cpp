@@ -61,21 +61,26 @@ Wave waveOf(const std::vector<Part>& ps, double a, double z) {
   }
   return w;
 }
-Frames framesIn(const std::vector<Part>& ps, double a, double z) {
+Frames framesIn(const std::vector<Part>& ps, double a, double z, bool voice) {
   Frames o;
   const int n = std::max(1, (int)((z - a) / o.hop));
   o.level.assign((size_t)n, -120.f);
   o.band.assign((size_t)n * Frames::kBands, -120.f);
+  if (voice) { o.air.assign((size_t)n, -120.f); o.pitch.assign((size_t)n, 0.f); }
   for (const Part& p : ps) {
     const TimeLine back = turned(p.line);
     const double sr = p.buf->sr, len = p.buf->seconds();
     const double s0 = std::clamp(along(back, std::max(a, p.a)) - .1, 0.0, len), s1 = std::clamp(along(back, std::min(z, p.z)) + .1, 0.0, len);
     const size_t f0 = (size_t)(s0 * sr), f1 = std::min(p.buf->frames(), (size_t)(s1 * sr));
     if (f1 < f0 + 64) continue;
-    const Frames F = framesOf(p.buf->ch[0].data() + f0, p.buf->ch.back().data() + f0, f1 - f0, sr, o.hop);
+    const Frames F = framesOf(p.buf->ch[0].data() + f0, p.buf->ch.back().data() + f0, f1 - f0, sr, o.hop, voice);
     for (int i = std::max(0, (int)std::ceil((p.a - a) / o.hop)); i < n && a + i * o.hop < p.z; ++i) {
       const int k = (int)std::lround((along(back, a + i * o.hop) - (double)f0 / sr) / F.hop);
       if (k < 0 || k >= F.n()) continue;
+      if (voice) {
+        o.air[(size_t)i] = std::max(o.air[(size_t)i], F.air[(size_t)k] + (float)p.gain);
+        if (F.pitch[(size_t)k] > 0) o.pitch[(size_t)i] = F.pitch[(size_t)k];
+      }
       o.level[(size_t)i] = std::max(o.level[(size_t)i], F.level[(size_t)k] + (float)p.gain);
       for (int b = 0; b < Frames::kBands; ++b) { float& v = o.band[(size_t)i * Frames::kBands + (size_t)b]; v = std::max(v, F.at(k)[b] + (float)p.gain); }
     }
@@ -94,6 +99,31 @@ void soundInto(const Part& p, double a, std::vector<float>& L, std::vector<float
     L[i] += g * (x[k] * (1 - f) + x[k + 1] * f);
     R[i] += g * (y[k] * (1 - f) + y[k + 1] * f);
   }
+}
+
+song::Song::LineUp tiedTo(const fm::Value& clip, const Part& second, const std::vector<Part>& leads, const std::vector<Pull>& pulls) {
+  song::Song::LineUp u;
+  u.id = second.id;
+  u.was = clip;
+  u.keep.buf = clip.get("buf").isStr() ? std::string(clip.get("buf").str()) : "";
+  const TimeLine own = turned(second.line);
+  for (const Part& q : leads) u.keep.leads.push_back(q.id);
+  for (const Pull& p : pulls) {
+    if (leads.empty() || p.from < second.a - .02 || p.from > second.z + .02) continue;
+    u.ties.push_back({p.from, p.to});
+    size_t l = 0;  // the lead's clip that sings it
+    auto away = [&](const Part& q) { return std::max({0.0, q.a - p.to, p.to - q.z}); };
+    for (size_t k = 1; k < leads.size(); ++k) if (away(leads[k]) < away(leads[l])) l = k;
+    song::Song::WordSpot s;
+    s.s = along(own, p.from);
+    s.l = along(turned(leads[l].line), p.to);
+    s.d = p.from - p.to;
+    s.lead = (int)l;
+    s.kind = p.kind;
+    s.unsure = !p.sure;
+    u.keep.spots.push_back(s);
+  }
+  return u;
 }
 
 SkPaint fillOf(SkColor c) { SkPaint p; p.setAntiAlias(true); p.setColor(c); return p; }

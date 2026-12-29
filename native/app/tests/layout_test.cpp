@@ -121,6 +121,21 @@ void controls(const std::string& out) {
       walk(root, look);
       walk(menu, look);
     }
+  {  // a list of 200 keeps its size, opens at its choice and scrolls (Ilja, 28 Dec 2026: every keyboard there is, drawn too small to read)
+    win.setZoom(1);
+    std::vector<ui::MenuItem> many;
+    for (int i = 0; i < 200; ++i) { many.push_back(ui::MenuItem{"Keyboard " + std::to_string(i)}); many.back().check = true; many.back().checked = i == 150; }
+    View* list = openMenu(win, many, {330, 10});
+    for (int i = 0; i < 12; ++i) win.draw(surf->getCanvas(), 1400, 700, 1, now += 0.05);
+    auto row = [&](int i) { return list->children()[(size_t)i]->winRect(); };
+    check(list->fitScale() == 1 && row(150).height() >= 23 && row(150).top() > 0 && row(150).bottom() < 700 && list->winRect().height() < 700, "a long list is not drawn smaller, and opens where the choice is");
+    ScrollEvent e;
+    e.precise = true; e.dy = 100000;
+    list->scroll(e, {10, 10});
+    for (int i = 0; i < 3; ++i) win.draw(surf->getCanvas(), 1400, 700, 1, now += 0.05);
+    check(row(0).top() >= list->winRect().top() && row(0).top() < 30 && row(199).top() > 700, "and scrolls to its first row");
+    win.closeLayer(list);
+  }
   check(bad == 0, "buttons, dials and menus: every text on one line, whole and centred (" + std::to_string(texts) + " looks, " + std::to_string(bad) + " bad)");
 
   // pictures at retina size, at interface sizes where the text used to break

@@ -1,3 +1,33 @@
+v1.870 [better Clips] Colour that tells you more. Quiet notes are fainter, changes show in colour, muted clips are outlines.
+v1.870 [new! Look] New transport bar. One order, one size and one style for every part. Words on it are off at first, in Settings > Look.
+v1.870 [new! Effects] New Limiter for the whole song. See the song from start to end, press Learn, and give each section its own loudness and character.
+v1.870 [new! Effects] Echo that knows your song. See every echo under your notes, pick which ones echo, and let it make room and mind the chords.
+v1.870 [new! Clips] Double a vocal in one click. Or line up your other takes, with every S and T on the lead.
+v1.870 [new Help] First-time setup. Six short questions set up the app, and Help > Set Up Again brings them back.
+v1.870 [new Help] Screenshot in Feedback. Press Screenshot, draw a box, fit it with its handles and take it.
+v1.870 [new Help] Crash reports. After a crash Fortuan sends where it happened and your last steps. Untick to keep it to yourself.
+v1.870 [new Effects] Simple Limiter for tracks. Three dials, clean on bass, light on the computer.
+v1.870 [better Tracks] Calmer track colours. A clean, darker colour that tells what is on, how loud a track is and where it sits.
+v1.870 [better Playing] Every key plays. The keyboard piano plays letters, numbers and signs, and its window shows your own keyboard.
+v1.870 [better Live] Live turns red. It stands at the far right, and Low latency comes on with it.
+v1.870 [better Notes] Capture is a tape. Notes run into the reel in their track's colour, with the sound behind them.
+v1.870 [better Notes] Two buttons for where notes open. In the clip or in a window.
+v1.870 [better Effects] Light from the chosen block. The chosen option of a row shines faintly on the edges near it.
+v1.870 [better Export] Export doesn't limit twice. With a Limiter on Master, it does the work.
+v1.870 [better Mixer] Selected channels and level colour. A white frame shows what is selected, and every level has the same colour, Plain or Heat.
+v1.870 [better Mixer] Stage clear of its buttons. An enlarged room stays clear of the buttons above it.
+v1.870 [better Instruments] Throat is now called Vocal. Its sound is the same, and the effect is now Talk Box.
+v1.870 [better Tracks] Music to film. Tabs, a countdown ring, takes A B C, room for speech, and two tutorials with a practice film.
+v1.870 [better Mouse and keys] Fainter guide line. A hairline shows the time and the height where a tool will land.
+v1.870 [better Help] Tutorials slide. The box and its arrow are one shape that slides to the next step.
+v1.870 [better Browser] New samples show by themselves. Sample folders are checked after each start.
+v1.870 [better Look] Smaller splash. The start picture takes less room.
+v1.870 [better Fortuan OS] Calmer Outputs window. DIM is small, and Equalizer and Room Correction have switches.
+v1.870 [fixed Files] Bitwig note timbre. Songs from Bitwig keep the timbre of their notes.
+v1.870 [fixed Fortuan OS] Pinch zoom. It follows your fingers.
+v1.870 [better Fortuan OS] Mouse and trackpad. A calmer mouse, and you choose how hard to press and how strong the haptic feedback is.
+v1.870 [better Fortuan OS] Start animation. It always plays to its end.
+v1.870 [better Look] Long menus. They stay readable and scroll.
 v1.869 [better! Look] Fortuan's own windows are back. The name on the left, the gear and the X on the right, and plug-in windows move again.
 v1.869 [new! Files] REX, Acid and Apple Loops. They follow the song's tempo and bring their own slices.
 v1.869 [new! Tracks] Music to film. Drop a film on the song: six steps lead from its moments to a tempo that fits and a finished mix in it.

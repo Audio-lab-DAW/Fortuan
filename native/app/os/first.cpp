@@ -42,7 +42,8 @@ Guess guessFrom(const std::string& s) {
   const int id = std::atoi(s.c_str() + c + 1);
   std::string land;
   for (const auto& k : K) if (k.id == id) { g.layout = k.layout; land = k.land; }
-  if (const size_t d = s.find_first_of("-_"); d != std::string::npos && d + 3 <= c && std::isupper((unsigned char)s[d + 1]) && std::isupper((unsigned char)s[d + 2]) && d + 3 == c) land = s.substr(d + 1, 2);
+  // not "en-GB": that is macOS's English in every country, and a Mac in Brussels got London's time (Ilja, 28 Dec 2026)
+  if (const size_t d = s.find_first_of("-_"); s.rfind("en-GB", 0) != 0 && s.rfind("en_GB", 0) != 0 && d != std::string::npos && d + 3 <= c && std::isupper((unsigned char)s[d + 1]) && std::isupper((unsigned char)s[d + 2]) && d + 3 == c) land = s.substr(d + 1, 2);
   if (land.empty() || land == "US" || land == "CA" || land == "AU" || land == "BR") return g;  // several time zones: it does not guess
   std::ifstream f("/usr/share/zoneinfo/zone.tab");
   for (std::string l; std::getline(f, l);) {

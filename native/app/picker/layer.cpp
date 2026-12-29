@@ -81,10 +81,10 @@ bool Board::named(int i) const {
   return p.labels == Labels::Text || p.labels == Labels::Both || !f.icon || (p.labels == Labels::Mix && (!f.clear || p.shape == Shape::Column));
 }
 
-Board::Board(const Picker& pick, Actions& a, const ui::Theme&, const TextKit& text, SkPoint at, SkSize room) : p(pick), fRoom(room) {
+Board::Board(const Picker& pick, Actions& a, const ui::Theme&, const TextKit& text, SkPoint at, SkSize room, const Feel& how) : p(pick), feel(how), fRoom(room) {
   const Style& S = style();
   for (const Slot& s : p.slots) { faces.push_back(a.face(s)); kinds.push_back(a.kind(s)); }
-  const bool joined = p.look == Look::Joined, column = p.shape == Shape::Column;
+  const bool joined = wedged(), column = p.shape == Shape::Column;
   const bool cells = column || p.shape == Shape::Grid || p.shape == Shape::Row || p.shape == Shape::Honey;
   std::vector<SkSize> sizes;
   for (int i = 0; i < (int)p.slots.size(); ++i) {
@@ -112,14 +112,73 @@ void Board::refresh(Actions& a, const TextKit& text) {
   kinds.clear();
   tags.clear();
   for (const Slot& s : p.slots) { faces.push_back(a.face(s)); kinds.push_back(a.kind(s)); }
+  fHub = {};
+  if (feel.middle == Middle::Tool) {
+    const Slot was = feel.last ? a.lastTool() : Slot{}, now = was.empty() ? a.handTool() : was;  // what a click there brings
+    if (!now.empty()) fHub = a.face(now).icon;
+  }
+  fRest = rest.empty() ? SkRect::MakeEmpty() : middleTag(-1, {std::ceil(widthOf(text, rest, S.tagText)) + 2 * S.tagPad, S.tagH});
   for (int i = 0; i < (int)L.spots.size(); ++i) {
     const Face& f = faces[(size_t)i];
-    if (named(i) && f.value.empty() && widthOf(text, f.text, S.text) <= S.mostText) { tags.push_back(SkRect::MakeEmpty()); continue; }  // it says it itself
+    if (feel.middle != Middle::Name && named(i) && f.value.empty() && widthOf(text, f.text, S.text) <= S.mostText) { tags.push_back(SkRect::MakeEmpty()); continue; }  // it says it itself
     float w = widthOf(text, p.slots[(size_t)i].empty() ? "Empty" : f.text, S.tagText);
     if (!f.value.empty()) w += 7 + widthOf(text, f.value, S.tagText);
     if (!f.key.empty()) w += 9 + widthOf(text, f.key, S.tagText);
-    tags.push_back(beside(i, {std::ceil(std::min(w, 240.f)) + 2 * S.tagPad, S.tagH}, S.tagGap));
+    const SkSize z{std::ceil(std::min(w, 240.f)) + 2 * S.tagPad, S.tagH};
+    tags.push_back(feel.middle == Middle::Name ? middleTag(i, z) : beside(i, z, S.tagGap));
   }
+}
+
+SkRect Board::area(int i) const {
+  SkRect r = L.area(i);
+  r.outset(3, 3);
+  if (feel.pointing == Pointing::Lift) { const float o = (style().lift + style().band) * L.scale + r.width() * style().bigger / 2; r.outset(o, o); }
+  if (feel.pointing == Pointing::Line) r.join(SkRect::MakeXYWH(L.mid.x() - 2, L.mid.y() - 2, 4, 4));
+  return r;
+}
+
+SkRect Board::kept(SkRect r) const {
+  r.offset(std::max(0.f, 4 - r.left()) + std::min(0.f, fRoom.width() - 4 - r.right()), std::max(0.f, 4 - r.top()) + std::min(0.f, fRoom.height() - 4 - r.bottom()));
+  return r;
+}
+
+bool Board::covers(const SkRect& r, float gap) const {
+  const SkRect wide = r.makeOutset(gap, gap);
+  for (int k = 0; k < (int)L.spots.size(); ++k) {
+    const Spot& s = L.spots[(size_t)k];
+    if (SkRect::Intersects(wide, L.wedges ? s.r : L.area(k))) return true;
+    if (!L.wedges) continue;
+    const int down = r.height() > 30 ? 3 : 1;  // points of the box that are looked at, from the middle to its edge
+    for (int u = -4; u <= 4; ++u)
+      for (int v = -down; v <= down; ++v) {
+        const SkPoint q{r.centerX() + (float)u * r.width() / 8, r.centerY() + (float)v * r.height() / (2.f * (float)down)};
+        const float d = SkPoint::Distance(q, L.mid);
+        if (d > s.r0 - gap && d < s.r1 + gap && std::fabs(turned(bearing(L.mid, q) - s.a)) <= (s.a1 - s.a0) / 2 + 3) return true;
+      }
+  }
+  return false;
+}
+
+// The name in the middle: under it where the picker is open there; in a ring on the side the hand is not, where it has room;
+// else as near as it is free. i = -1: nothing is pointed at
+SkRect Board::middleTag(int i, SkSize z) const {
+  const Style& S = style();
+  auto at = [&](SkPoint c) { return SkRect::MakeXYWH(std::round(c.x() - z.width() / 2), std::round(c.y() - z.height() / 2), z.width(), z.height()); };
+  if (L.spots.empty()) return SkRect::MakeEmpty();
+  if (L.open) {
+    for (float t = S.below; t < 90; t += 2)
+      if (const SkRect r = at(along(L.mid, L.turn + 180, t)); kept(r) == r && !covers(r, 3)) return r;
+  } else if (L.rings) {
+    SkPoint way{0, -1};
+    if (i >= 0) { way = L.spots[(size_t)i].c() - L.mid; way.normalize(); }
+    for (const float t : {16.f, 12.f, 8.f, 0.f})
+      if (const SkRect r = at(L.mid - way * t); !covers(r, 2)) return r;
+  }
+  if (i >= 0) return beside(i, z, S.tagGap);
+  const SkRect b = L.bounds();
+  for (const float y : {b.bottom() + S.tagGap + z.height() / 2, b.top() - S.tagGap - z.height() / 2})
+    if (const SkRect r = at({L.mid.x(), y}); kept(r).top() == r.top()) return kept(r);
+  return beside(0, z, S.tagGap);
 }
 
 SkRect Board::beside(int i, SkSize z, float gap, const SkRect& without) const {
@@ -130,27 +189,7 @@ SkRect Board::beside(int i, SkSize z, float gap, const SkRect& without) const {
   if (p.shape == Shape::Row) way = {0, -1};
   if (!way.normalize()) way = {0, -1};
   auto at = [&](SkPoint c) { return SkRect::MakeXYWH(std::round(c.x() - w / 2), std::round(c.y() - h / 2), w, h); };
-  auto kept = [&](SkRect r) {
-    r.offset(std::max(0.f, 4 - r.left()) + std::min(0.f, fRoom.width() - 4 - r.right()), std::max(0.f, 4 - r.top()) + std::min(0.f, fRoom.height() - 4 - r.bottom()));
-    return r;
-  };
-  auto over = [&](const SkRect& r) {
-    const SkRect wide = r.makeOutset(gap, gap);
-    if (SkRect::Intersects(wide, without)) return true;
-    for (int k = 0; k < (int)L.spots.size(); ++k) {
-      const Spot& s = L.spots[(size_t)k];
-      if (SkRect::Intersects(wide, L.wedges ? s.r : L.area(k))) return true;
-      if (!L.wedges) continue;
-      const int down = h > 30 ? 3 : 1;  // points of the box that are looked at, from the middle to its edge
-      for (int u = -4; u <= 4; ++u)
-        for (int v = -down; v <= down; ++v) {
-          const SkPoint q{r.centerX() + (float)u * w / 8, r.centerY() + (float)v * h / (2.f * (float)down)};
-          const float d = SkPoint::Distance(q, L.mid);
-          if (d > s.r0 - gap && d < s.r1 + gap && std::fabs(turned(bearing(L.mid, q) - s.a)) <= (s.a1 - s.a0) / 2 + 3) return true;
-        }
-    }
-    return false;
-  };
+  auto over = [&](const SkRect& r) { return SkRect::Intersects(r.makeOutset(gap, gap), without) || covers(r, gap); };
   SkRect r = at(from);
   for (float t = 0; t < 700 && over(r); t += 3) {
     r = at(from + way * t);
@@ -174,39 +213,79 @@ void Board::slot(SkCanvas* c, const Ctx& x, int i, const Pose& pose, float heat)
   const Spot& s = L.spots[(size_t)i];
   const bool empty = p.slots[(size_t)i].empty(), column = p.shape == Shape::Column;
   const bool tool = p.slots[(size_t)i].id.rfind("tool:", 0) == 0, mine = f.on && tool;  // the tool in the hand; a switch has a lamp
-  const float o = pose.open, k = L.scale, way = S.from + (1 - S.from) * o, z = S.scaleFrom + (1 - S.scaleFrom) * o;
+  const Pointing how = pose.picked ? Pointing::Fill : feel.pointing;
+  const float o = pose.each ? (*pose.each)[(size_t)i] : pose.open, k = L.scale;
+  const float up = how == Pointing::Lift ? S.lift * k * heat : 0;
+  float way = 1, z = 1, dir = s.a, half = (s.a1 - s.a0) / 2;  // on its way in
+  if (o != 1) {
+    if (feel.motion == Motion::Pop) way = z = 0.88f + 0.12f * o;
+    else if (feel.motion == Motion::Unfold && L.rings) { dir = L.turn + turned(s.a - L.turn) * o; half *= 0.3f + 0.7f * o; }
+    else if (feel.motion == Motion::Unfold) { way = 0.25f + 0.75f * o; z = 0.9f + 0.1f * o; }
+    else if (feel.motion != Motion::None) { way = S.from + (1 - S.from) * o; z = S.scaleFrom + (1 - S.scaleFrom) * o; }
+  }
+  if (how == Pointing::Lift) z *= 1 + S.bigger * heat;
+  SkPoint out = s.c() - L.mid;
+  const float far_ = out.length();
+  if (dir != s.a) out = along({0, 0}, dir, far_);
+  SkPoint unit = out;
+  if (!unit.normalize()) unit = {0, -1};
+  const SkPoint at = L.mid + out * way + unit * up;
   SkAutoCanvasRestore back(c, true);
-  const SkPoint at = L.mid + (s.c() - L.mid) * way;
   const SkRect r = SkRect::MakeXYWH(-s.r.width() / 2 / k, -s.r.height() / 2 / k, s.r.width() / k, s.r.height() / k);
-  const bool worked = pose.sel == i;
-  const SkColor plain = blend(th.strip | 0xff000000, th.ink, mine ? S.held : 0.f), edge = th.btnEdge;
-  const SkColor ground = empty ? withAlpha(blend(plain, th.accentFill, heat * 0.5f), 0.5f + 0.4f * heat) : blend(plain, th.accentFill, heat);
+  const bool worked = pose.sel == i, own_ = grounds();
+  const SkColor strip = th.strip | 0xff000000, plain = blend(strip, th.ink, mine ? S.held : 0.f), edge = th.btnEdge;
+  const SkColor hot = how == Pointing::Fill ? th.accentFill : blend(strip, th.ink, how == Pointing::Lift ? 0.15f : 0.07f);
+  SkColor ground = empty ? withAlpha(blend(plain, hot, heat * 0.5f), 0.5f + 0.4f * heat) : blend(plain, hot, heat);
+  if (!own_) ground = withAlpha(ground, std::max(heat * (empty ? 0.6f : 1.f), mine ? 1.f : 0.f));  // only the pointed one, and the tool in the hand
+  const float lined = how == Pointing::Line ? heat : 0;
   auto shape = [&](const SkPath& path) {
-    if (!empty) {
+    if (!empty && own_) {
       SkPaint e = lineP(edge, 2);
       e.setAntiAlias(true);
       c->drawPath(path, e);
     }
     c->drawPath(path, fillP(ground));
-    if (!worked) return;
+    if (!worked && lined <= 0) return;
     SkAutoCanvasRestore in(c, true);
     c->clipPath(path, true);
-    SkPaint e = lineP(th.accent, 4);  // its inner half is seen
+    SkPaint e = lineP(withAlpha(th.accent, worked ? 1.f : lined), worked ? 4.f : 3.f);  // its inner half is seen
     e.setAntiAlias(true);
     c->drawPath(path, e);
   };
-  if (L.wedges) shape(wedgePath(L.mid, std::max(4.f, s.r0 * way), s.r1 * way, s.a0, s.a1));
-  else if (L.hex > 0) shape(hexPath(at, (L.hex - (p.look == Look::Joined ? 0.f : 1.5f)) * z));
+  const float band = how == Pointing::Edge && !empty ? heat : 0;
+  if (L.wedges) {
+    const float r0 = std::max(4.f, s.r0 * way + up), r1 = s.r1 * way + up + (how == Pointing::Lift ? S.band * k * heat : 0);
+    shape(wedgePath(L.mid, r0, r1, dir - half, dir + half));
+    if (band > 0) c->drawPath(wedgePath(L.mid, r1 - S.band, r1, dir - half, dir + half), fillP(withAlpha(th.accent, band)));
+  } else if (L.hex > 0) {
+    const SkPath cell = hexPath(at, (L.hex - (wedged() ? 0.f : 1.5f)) * z);
+    shape(cell);
+    if (band > 0) {  // along its outer side
+      SkAutoCanvasRestore in(c, true);
+      c->clipPath(cell, true);
+      const SkRect b = cell.getBounds();
+      c->drawRect(unit.y() < 0 ? SkRect::MakeLTRB(b.left(), b.top(), b.right(), b.top() + S.band) : SkRect::MakeLTRB(b.left(), b.bottom() - S.band, b.right(), b.bottom()), fillP(withAlpha(th.accent, band)));
+    }
+  }
   c->translate(at.x(), at.y());
   c->scale(k * z, k * z);
-  if (!L.rings || !L.wedges) if (L.hex <= 0) {
-    const float corner = ui::ctlCorner(p.look == Look::Joined ? 1.f : S.corner);
-    if (!empty) c->drawRRect(box(r.makeOutset(1, 1), corner > 0 ? corner + 1 : 0), fillP(edge));
+  if (!L.wedges && L.hex <= 0) {
+    const float corner = ui::ctlCorner(wedged() ? 1.f : S.corner);
+    if (!empty && own_) c->drawRRect(box(r.makeOutset(1, 1), corner > 0 ? corner + 1 : 0), fillP(edge));
     c->drawRRect(box(r, corner), fillP(ground));
-    if (worked) line(c, box(r, corner), th.accent, 2);
+    if (worked || lined > 0) line(c, box(r, corner), withAlpha(th.accent, worked ? 1.f : lined), worked ? 2.f : 1.5f);
+    if (band > 0) {
+      const bool side = column || std::fabs(unit.x()) > std::fabs(unit.y());
+      const float w = S.band;
+      c->drawRect(side ? (unit.x() > 0 && !column ? SkRect::MakeLTRB(r.right() - w, r.top(), r.right(), r.bottom()) : SkRect::MakeLTRB(r.left(), r.top(), r.left() + w, r.bottom()))
+                       : (unit.y() > 0 ? SkRect::MakeLTRB(r.left(), r.bottom() - w, r.right(), r.bottom()) : SkRect::MakeLTRB(r.left(), r.top(), r.right(), r.top() + w)),
+                  fillP(withAlpha(th.accent, band)));
+    }
   }
+  // on a solid blue slot everything is white; on a lighter one it stays what it is
+  const SkColor over = how == Pointing::Fill ? th.onAccent : th.ink;
   if (empty) {
-    SkPaint q = lineP(blend(th.mut, th.onAccent, heat), 1.4f);
+    SkPaint q = lineP(blend(th.mut, over, heat), 1.4f);
     q.setAntiAlias(true);
     c->drawLine(-5, 0, 5, 0, q);
     c->drawLine(0, -5, 0, 5, q);
@@ -214,30 +293,43 @@ void Board::slot(SkCanvas* c, const Ctx& x, int i, const Pose& pose, float heat)
   }
   const SkColor lamp = lampOf(th, f.lit);
   const SkColor own = f.dim ? th.dis : f.on && !tool ? lamp : f.family == ui::Family::Plain ? th.ink : ui::familyColor(th, f.family);
-  const SkColor lit = f.dim ? withAlpha(th.onAccent, 0.55f) : th.onAccent;
-  const SkColor pic = blend(own, lit, heat), ink = blend(f.dim ? th.dis : mine ? th.ink : th.lab, lit, heat);
+  const SkColor lit = how != Pointing::Fill ? (f.dim ? th.dis : th.ink) : f.dim ? withAlpha(th.onAccent, 0.55f) : th.onAccent;
+  const SkColor pic = how == Pointing::Fill ? blend(own, lit, heat) : own, ink = blend(f.dim ? th.dis : mine ? th.ink : th.lab, lit, heat);
   const bool words = named(i), picture = f.icon && p.labels != Labels::Text;
+  // without a ground it stands on the song itself: a dark or light rim keeps it readable
+  const bool rimmed = p.look == Look::Bare && heat < 0.99f && !mine;
+  auto stand = [&](SkColor col, const std::function<void(SkColor)>& draw) {
+    if (rimmed)
+      for (const SkPoint& d : {SkPoint{-1.2f, 0}, SkPoint{1.2f, 0}, SkPoint{0, -1.2f}, SkPoint{0, 1.2f}, SkPoint{-0.9f, -0.9f}, SkPoint{0.9f, -0.9f}, SkPoint{-0.9f, 0.9f}, SkPoint{0.9f, 0.9f}}) {
+        SkAutoCanvasRestore in(c, true);
+        c->translate(d.x(), d.y());
+        draw(strip);
+      }
+    draw(col);
+  };
+  auto icon = [&](const SkRect& q) { stand(pic, [&](SkColor col) { f.icon(c, q, col); }); };
+  auto name = [&](const std::string& t, float l, float y, SkColor col) { stand(col, [&](SkColor q) { textAt(c, x, t, l, y, S.text, q); }); };
   if (column) {
     float tx = r.left() + 10;
     if (picture) {
       const float l = words ? r.left() + 9 : -S.icon / 2;
-      f.icon(c, SkRect::MakeXYWH(l, -S.icon / 2, S.icon, S.icon), pic);
+      icon(SkRect::MakeXYWH(l, -S.icon / 2, S.icon, S.icon));
       tx = r.left() + S.icon + 16;
     }
-    if (words) textAt(c, x, fitted(x.text, f.text, S.text, S.mostText), tx, S.text * 0.36f, S.text, blend(f.dim ? th.dis : th.ink, lit, heat));
+    if (words) name(fitted(x.text, f.text, S.text, S.mostText), tx, S.text * 0.36f, blend(f.dim ? th.dis : th.ink, lit, heat));
   } else {
     const float w = p.shape == Shape::Compass && i < 8 && i % 2 ? std::round(S.icon * 0.86f) : S.icon;
     const float top = -(S.icon + 2 + S.text) / 2 - 1;
-    if (picture) f.icon(c, SkRect::MakeXYWH(-w / 2, words ? top : -w / 2, w, w), pic);
+    if (picture) icon(SkRect::MakeXYWH(-w / 2, words ? top : -w / 2, w, w));
     if (words) {
       const std::string t = fitted(x.text, f.text, S.text, S.mostText);
-      textAt(c, x, t, -widthOf(x.text, t, S.text) / 2, picture ? top + S.icon + 2 + S.text * 0.9f : S.text * 0.36f, S.text, picture ? ink : blend(f.dim ? th.dis : th.ink, lit, heat));
+      name(t, -widthOf(x.text, t, S.text) / 2, picture ? top + S.icon + 2 + S.text * 0.9f : S.text * 0.36f, picture ? ink : blend(f.dim ? th.dis : th.ink, lit, heat));
     }
   }
   if (!pose.marks) return;
   // the marks: a lamp = on, a corner = opens more, two arrows = pulled up and down. In a wedge they stand at its content
   const SkRect m = L.wedges ? r.makeOutset(3, 3) : L.hex > 0 ? r.makeOutset(0, 1) : r;
-  if (f.on && !tool) c->drawRect(column ? SkRect::MakeXYWH(m.right() - 9, -5, 2, 10) : SkRect::MakeXYWH(-5, m.bottom() - 5, 10, 2), fillP(blend(lamp, lit, heat)));
+  if (f.on && !tool) c->drawRect(column ? SkRect::MakeXYWH(m.right() - 9, -5, 2, 10) : SkRect::MakeXYWH(-5, m.bottom() - 5, 10, 2), fillP(how == Pointing::Fill ? blend(lamp, lit, heat) : lamp));
   const SkColor sign = blend(th.mut, lit, heat);
   const float e = S.mark, cx = m.right() - 4, cy = m.bottom() - 4;
   if (kinds[(size_t)i] == Kind::More || kinds[(size_t)i] == Kind::Other) tri(c, {cx, cy - e}, {cx, cy}, {cx - e, cy}, sign);
@@ -248,12 +340,93 @@ void Board::slot(SkCanvas* c, const Ctx& x, int i, const Pose& pose, float heat)
   }
 }
 
+// one plate under all slots
+void Board::plate(SkCanvas* c, const Ctx& x, float open) const {
+  const float k = feel.motion == Motion::None ? 1.f : 0.9f + 0.1f * open, pad = 4 * L.scale;
+  SkPaint edge = lineP(x.th.btnEdge, 2);
+  edge.setAntiAlias(true);
+  const SkPaint ground = fillP(x.th.strip | 0xff000000);
+  std::vector<SkPath> parts;
+  if (L.rings) {
+    for (int ring = 0; ring < 2; ++ring) {
+      float r0 = 1e9f, r1 = 0, lo = 1e9f, hi = -1e9f;
+      for (const Spot& s : L.spots) {
+        if (s.ring != ring) continue;
+        r0 = std::min(r0, s.r0); r1 = std::max(r1, s.r1);
+        const float a = turned(s.a - L.turn), half = (s.a1 - s.a0) / 2;
+        lo = std::min(lo, a - half); hi = std::max(hi, a + half);
+      }
+      if (r1 <= 0) continue;
+      if (L.open) { parts.push_back(wedgePath(L.mid, std::max(4.f, r0 * k), r1 * k, L.turn + lo - 2, L.turn + hi + 2)); continue; }
+      SkPathBuilder b;
+      b.addCircle(L.mid.x(), L.mid.y(), r1 * k);
+      b.addCircle(L.mid.x(), L.mid.y(), r0 * k);
+      b.setFillType(SkPathFillType::kEvenOdd);
+      parts.push_back(b.detach());
+    }
+  } else if (L.hex > 0) {
+    for (const Spot& s : L.spots) parts.push_back(hexPath(L.mid + (s.c() - L.mid) * k, L.hex + 3));
+  } else {  // a column and a row have the hand between their two halves
+    SkRect half[2] = {SkRect::MakeEmpty(), SkRect::MakeEmpty()};
+    for (const Spot& s : L.spots) half[(p.shape == Shape::Column && s.c().y() > L.mid.y()) || (p.shape == Shape::Row && s.c().x() > L.mid.x())].join(s.r);
+    for (const SkRect& h : half)
+      if (!h.isEmpty()) {
+        const SkRect q = h.makeOutset(pad, pad);
+        parts.push_back(SkPath::RRect(box(SkRect::MakeLTRB(L.mid.x() + (q.left() - L.mid.x()) * k, L.mid.y() + (q.top() - L.mid.y()) * k, L.mid.x() + (q.right() - L.mid.x()) * k, L.mid.y() + (q.bottom() - L.mid.y()) * k), ui::ctlCorner(4))));
+      }
+  }
+  for (const SkPath& q : parts) c->drawPath(q, edge);
+  for (const SkPath& q : parts) c->drawPath(q, ground);
+}
+
+// what stands in the middle. The name is a tag of the pointed slot (tag())
+void Board::hub(SkCanvas* c, const Ctx& x, float open) const {
+  const float a = std::clamp((open - 0.3f) * 2, 0.f, 1.f);
+  if (a <= 0 || feel.middle == Middle::Name) return;
+  if (feel.middle == Middle::Dot) { c->drawCircle(L.mid, 2, fillP(withAlpha(x.th.lab, a))); return; }
+  if (feel.middle == Middle::Tool && !fHub) return;
+  const float r = style().disc;
+  c->drawCircle(L.mid, r + 1, fillP(withAlpha(x.th.btnEdge, a)));
+  c->drawCircle(L.mid, r, fillP(withAlpha(x.th.panel | 0xff000000, a)));
+  if (feel.middle == Middle::Tool) { fHub(c, SkRect::MakeXYWH(L.mid.x() - 7, L.mid.y() - 7, 14, 14), withAlpha(x.th.ink, a)); return; }
+  SkPaint q = lineP(withAlpha(x.th.lab, a), 1.4f);
+  q.setAntiAlias(true);
+  c->drawLine(L.mid.x() - 4, L.mid.y() - 4, L.mid.x() + 4, L.mid.y() + 4, q);
+  c->drawLine(L.mid.x() - 4, L.mid.y() + 4, L.mid.x() + 4, L.mid.y() - 4, q);
+}
+
 void Board::paint(SkCanvas* c, const Ctx& x, const Pose& pose) const {
   const auto heat = [&](int i) { return pose.heat ? (*pose.heat)[(size_t)i] : i == pose.hover ? 1.f : 0.f; };
+  if (p.look == Look::Plate && pose.only < 0) plate(c, x, pose.open);
   for (int turn = 0; turn < 2; ++turn)  // the pointed one last: its edge is whole
-    for (int i = 0; i < (int)L.spots.size(); ++i)
-      if ((heat(i) > 0.01f) == (turn == 1) && (pose.only < 0 || pose.only == i) && pose.but != i) slot(c, x, i, pose, heat(i));
-  if (pose.hub && pose.only < 0) c->drawCircle(L.mid, 2, fillP(withAlpha(x.th.lab, std::clamp((pose.open - 0.3f) * 2, 0.f, 1.f))));
+    for (int i = 0; i < (int)L.spots.size(); ++i) {
+      const float h = heat(i);
+      if ((h > 0.01f) != (turn == 1) || (pose.only >= 0 && pose.only != i) || pose.but == i) continue;
+      if (h > 0.01f && feel.pointing == Pointing::Line && !pose.picked) {  // from the middle to it
+        const Spot& s = L.spots[(size_t)i];
+        SkPoint u = s.c() - L.mid;
+        const float d = u.length(), end = L.wedges ? s.r0 : d - std::min(s.r.width(), s.r.height()) / 2;
+        SkPaint q = lineP(withAlpha(x.th.accent, h), 1.5f);
+        q.setAntiAlias(true);
+        if (u.normalize() && end > L.dead) c->drawLine(L.mid + u * L.dead, L.mid + u * end, q);
+      }
+      const float a = pose.each ? std::clamp((*pose.each)[(size_t)i] * style().bright, 0.f, 1.f) : 1.f;
+      if (a <= 0.004f) continue;
+      if (a >= 0.996f) { slot(c, x, i, pose, h); continue; }
+      const SkRect b = L.bounds().makeOutset(4, 4);
+      c->saveLayerAlphaf(&b, a);
+      slot(c, x, i, pose, h);
+      c->restore();
+    }
+  if (pose.hub && pose.only < 0) hub(c, x, pose.open);
+}
+
+void Board::paintRest(SkCanvas* c, const Ctx& x) const {
+  if (fRest.isEmpty()) return;
+  const Style& S = style();
+  c->drawRRect(box(fRest, ui::ctlCorner(2)), fillP(x.th.tip | 0xff000000));
+  line(c, box(fRest, ui::ctlCorner(2)), x.th.tipEdge);
+  textAt(c, x, rest, fRest.left() + S.tagPad, fRest.centerY() + S.tagText * 0.36f, S.tagText, x.th.tipInk);
 }
 
 void Board::tag(SkCanvas* c, const Ctx& x, int i) const {
@@ -297,11 +470,79 @@ void drawShape(SkCanvas* c, const SkRect& r, Shape s, bool joined, SkColor col) 
 
 // ============================================================================================ the second picker
 
-void ListBox::build(List l, int i, SkRect near_, bool leftward, const ui::Theme&, const TextKit& text, SkSize room) {
+// Boxes in an arch around the picker, from top to bottom (or from left to right, above and below it). false = no room
+bool ListBox::buildFan(const TextKit& text, SkSize room, const Layout& L) {
+  const Style& S = style();
+  const int extra = list.toggles ? 1 : 0, n = (int)list.rows.size() + extra;
+  if (!L.rings || list.rows.empty() || n > 16) return false;
+  float w = S.fanW;
+  for (const Row& q : list.rows) w = std::max(w, widthOf(text, q.text, 12) + (q.icon ? 24 : 0) + S.listBar + (list.sign ? 50 : 30));
+  w = std::ceil(std::min(w, S.fanMost));
+  const float h = S.fanH;
+  mid = L.mid;
+  rim = 0;
+  for (const Spot& s : L.spots) rim = std::max({rim, s.r1, SkPoint::Distance(s.c(), mid)});
+  auto places = [&](float middle, float step) {
+    std::vector<SkRect> v;
+    for (int k = 0; k < n; ++k) {
+      const float a = middle + ((float)k - (float)(n - 1) / 2) * step, u = std::sin(a / 57.29578f), t = std::cos(a / 57.29578f);
+      const float d = rim + 12 + std::fabs(u) * (w / 2) + std::fabs(t) * (h / 2);
+      const SkPoint p = along(mid, a, d);
+      v.push_back(SkRect::MakeXYWH(std::round(p.x() - w / 2), std::round(p.y() - h / 2), w, h));
+    }
+    return v;
+  };
+  auto good = [&](const std::vector<SkRect>& v) {
+    for (size_t a = 0; a < v.size(); ++a) {
+      if (v[a].left() < 6 || v[a].top() < 6 || v[a].right() > room.width() - 6 || v[a].bottom() > room.height() - 6) return false;
+      for (size_t b = a + 1; b < v.size(); ++b) if (SkRect::Intersects(v[a].makeOutset(1, 1), v[b])) return false;
+    }
+    return true;
+  };
+  const float own = bearing(mid, {from.centerX(), from.centerY()});
+  for (int away = 0; away <= 180; away += 10)
+    for (const int way : {away, -away})
+      for (float step = 8; step * (float)n < 350; step += 1) {
+        fan = places(own + (float)way, step);
+        if (!good(fan)) continue;
+        const bool upright = std::fabs(std::sin((own + (float)way) / 57.29578f)) > 0.6f;
+        std::stable_sort(fan.begin(), fan.end(), [&](const SkRect& a, const SkRect& b) { return upright ? a.top() < b.top() : a.left() < b.left(); });
+        r = fan[0];
+        for (const SkRect& q : fan) r.join(q);
+        most = scroll = 0;
+        left = r.centerX() < mid.x();
+        return true;
+      }
+  fan.clear();
+  return false;
+}
+
+void ListBox::build(List l, int i, SkRect near_, bool leftward, const ui::Theme&, const TextKit& text, SkSize room, Tracks want, const Layout& L) {
   const Style& S = style();
   list = std::move(l);
   slot = i;
   from = near_;
+  fan.clear();
+  form = list.tracks && !list.rows.empty() ? want : Tracks::List;
+  if (form == Tracks::Fan) { if (buildFan(text, room, L)) return; form = Tracks::List; }
+  if (form == Tracks::Columns) {
+    const float all = (float)list.rows.size() * (S.colW + 2) + 14, high = S.listHead + S.colH + 8, edge = 8;
+    const float w = std::min(std::max(all, S.listMin), room.width() - 2 * edge);
+    most = std::max(0.f, all - w);
+    scroll = 0;
+    if (most > 0) for (size_t q = 0; q < list.rows.size(); ++q) if (list.rows[q].on) { scroll = std::clamp(8 + ((float)q + 0.5f) * (S.colW + 2) - w / 2, 0.f, most); break; }
+    // beside its slot; as wide as many tracks are, above the whole picker or below it
+    left = from.centerX() < L.mid.x();
+    const SkRect b = L.bounds();
+    float x = left ? from.left() - S.listGap - w : from.right() + S.listGap, y = from.centerY() - high / 2;
+    if (x < edge || x + w > room.width() - edge) {
+      const bool above = b.top() - S.listGap - high >= edge;
+      x = from.centerX() - w / 2;
+      y = above ? b.top() - S.listGap - high : b.bottom() + S.listGap;
+    }
+    r = SkRect::MakeXYWH(std::round(std::clamp(x, edge, std::max(edge, room.width() - edge - w))), std::round(std::clamp(y, edge, std::max(edge, room.height() - edge - high))), w, high);
+    return;
+  }
   float w = 0, h = 0;
   const int n = (int)list.rows.size();
   if (list.swatches) {
@@ -331,12 +572,31 @@ void ListBox::build(List l, int i, SkRect near_, bool leftward, const ui::Theme&
 SkRect ListBox::rows() const { return SkRect::MakeLTRB(r.left(), r.top() + style().listHead, r.right(), r.bottom() - 2); }
 SkRect ListBox::row(int i) const {
   const Style& S = style();
+  if (form == Tracks::Fan) return fan[(size_t)i + (list.toggles ? 1 : 0)];
+  if (form == Tracks::Columns) return SkRect::MakeXYWH(r.left() + 8 + (float)i * (S.colW + 2) - scroll, r.top() + S.listHead, S.colW, S.colH);
   if (list.swatches) return SkRect::MakeXYWH(r.left() + 8 + (float)(i % 6) * (S.swatch + 4), r.top() + S.listHead + (float)(i / 6) * (S.swatch + 4), S.swatch, S.swatch);
   return SkRect::MakeXYWH(r.left(), r.top() + S.listHead + (float)i * S.listRow - scroll, r.width(), S.listRow);
 }
-SkRect ListBox::clear() const { return list.any ? SkRect::MakeXYWH(r.right() - 60, r.top(), 60, style().listHead) : SkRect::MakeEmpty(); }
+SkRect ListBox::clear() const { return form == Tracks::Fan ? (list.any ? fan[0] : SkRect::MakeEmpty()) : list.any ? SkRect::MakeXYWH(r.right() - 60, r.top(), 60, style().listHead) : SkRect::MakeEmpty(); }
 int ListBox::at(SkPoint p) const {
   if (clear().contains(p.x(), p.y())) return kClear;
+  if (form == Tracks::Fan) {  // farther out than the boxes: the nearest one
+    if (fan[0].contains(p.x(), p.y()) && list.toggles) return kNone;
+    int best = kNone;
+    float least = SkPoint::Distance(p, mid) > rim + 8 ? 60.f : 1.f;
+    for (int i = 0; i < (int)list.rows.size(); ++i) {
+      const SkRect q = row(i);
+      const float d = std::hypot(std::max({0.f, q.left() - p.x(), p.x() - q.right()}), std::max({0.f, q.top() - p.y(), p.y() - q.bottom()}));
+      if (d < least) least = d, best = i;
+    }
+    return best;
+  }
+  if (form == Tracks::Columns) {
+    const SkRect a = rows();
+    if (p.x() < a.left() || p.x() >= a.right() || p.y() < a.top() || p.y() >= r.bottom() + 30) return kNone;
+    for (int i = 0; i < (int)list.rows.size(); ++i) if (const SkRect q = row(i); p.x() >= q.left() - 1 && p.x() < q.right() + 1) return i;
+    return kNone;
+  }
   // a hand that shoots past the outer edge still means the row
   const SkRect a = rows();
   if (p.y() < a.top() || p.y() >= a.bottom() || p.x() < r.left() - (left ? 40 : 0) || p.x() > r.right() + (left ? 0 : 40)) return kNone;
@@ -344,15 +604,80 @@ int ListBox::at(SkPoint p) const {
     if (const SkRect q = row(i); p.y() >= q.top() && p.y() < q.bottom() + (list.swatches ? 4 : 0) && (!list.swatches || (p.x() >= q.left() - 2 && p.x() < q.right() + 2))) return i;
   return kNone;
 }
+float ListBox::pull(SkPoint p) const {
+  if (most <= 0) return 0;
+  const float in = style().edge;
+  const SkRect v = rows();
+  if (form == Tracks::Columns) return p.y() < r.top() || p.y() > r.bottom() + 30 ? 0.f : p.x() > v.right() - in ? 1.f : p.x() < v.left() + in ? -1.f : 0.f;
+  if (p.x() < r.left() || p.x() >= r.right()) return 0;
+  return p.y() > v.bottom() - in ? 1.f : p.y() < v.top() + in && p.y() > r.top() ? -1.f : 0.f;
+}
 bool ListBox::holds(SkPoint p) const {
+  if (form == Tracks::Fan) return at(p) != kNone || SkPoint::Distance(p, mid) > rim || from.makeOutset(4, 4).contains(p.x(), p.y());
   SkRect wide = r.makeOutset(10, 14);
   if (left) wide.fLeft -= 32; else wide.fRight += 32;
   return wide.contains(p.x(), p.y()) || from.makeOutset(4, 4).contains(p.x(), p.y());
 }
 
+// a row in a box of its own size: the track's colour, picture, name, and the lamp of a switch
+void ListBox::drawRow(SkCanvas* c, const Ctx& x, int i, const SkRect& b, bool lit) const {
+  const Style& S = style();
+  const ui::Theme& th = x.th;
+  const Row& q = list.rows[(size_t)i];
+  const SkColor own = q.color ? th.clipCol(q.color) : 0;
+  if (lit) c->drawRect(b.makeInset(1, 0), fillP(th.accentFill));
+  else if (q.on && !list.toggles) c->drawRect(b.makeInset(1, 0), fillP(withAlpha(th.accent, 0.2f)));  // the one it is now, of a list where one counts
+  float l = b.left() + 8 + (form == Tracks::Fan ? 0.f : (float)std::min(q.depth, 6) * 12);
+  if (own) c->drawRect(SkRect::MakeXYWH(l, b.top() + 4, S.listBar, b.height() - 8), fillP(own));
+  if (own) l += S.listBar + 8; else l += 4;
+  if (q.icon) { q.icon(c, SkRect::MakeXYWH(l, b.centerY() - 7.5f, 15, 15), lit ? th.onAccent : own ? own : th.lab); l += 23; }
+  const float end = b.right() - (list.sign ? 32 : 12);
+  textAt(c, x, fitted(x.text, q.text, 12, end - l), l, b.centerY() + 4.3f, 12, lit ? th.onAccent : th.ink);
+  if (list.sign) lamp(c, x, SkRect::MakeXYWH(b.right() - 27, b.centerY() - 8, 18, 16), q.on, lit);
+}
+
+// the same lamp as in the track's header
+void ListBox::lamp(SkCanvas* c, const Ctx& x, const SkRect& k, bool on, bool lit) const {
+  const ui::Theme& th = x.th;
+  const std::string s(1, list.sign);
+  const SkColor face = ui::litColor(th, list.lit);
+  if (on) c->drawRRect(box(k, ui::ctlCorner(3)), fillP(face));
+  else line(c, box(k, ui::ctlCorner(3)), lit ? withAlpha(th.onAccent, 0.6f) : th.tipEdge);
+  if (on && lit) line(c, box(k, ui::ctlCorner(3)), th.onAccent);
+  textAt(c, x, s, k.centerX() - widthOf(x.text, s, 10.5f) / 2, k.centerY() + 3.8f, 10.5f, on ? ui::inkOn(face) : lit ? th.onAccent : th.mut, false, true);
+}
+
+// a track as a channel of the Mixer: its name runs up
+void ListBox::drawColumn(SkCanvas* c, const Ctx& x, int i, const SkRect& b, bool lit) const {
+  const ui::Theme& th = x.th;
+  const Row& q = list.rows[(size_t)i];
+  const SkColor own = q.color ? th.clipCol(q.color) : 0;
+  c->drawRect(b, fillP(lit ? th.accentFill : blend(th.strip | 0xff000000, th.accent, q.on && !list.toggles ? 0.25f : 0.f)));
+  if (own) c->drawRect(SkRect::MakeXYWH(b.left(), b.top(), b.width(), style().listBar), fillP(own));
+  const float foot = list.sign ? 22 : 4;
+  if (q.icon) q.icon(c, SkRect::MakeXYWH(b.centerX() - 7.5f, b.top() + 8, 15, 15), lit ? th.onAccent : own ? own : th.lab);
+  {
+    SkAutoCanvasRestore back(c, true);
+    c->translate(b.centerX(), b.bottom() - foot - 2);
+    c->rotate(-90);
+    textAt(c, x, fitted(x.text, q.text, 11.5f, b.height() - foot - 34), 0, 4, 11.5f, lit ? th.onAccent : th.ink);
+  }
+  if (list.sign) lamp(c, x, SkRect::MakeXYWH(b.centerX() - 9, b.bottom() - 20, 18, 16), q.on, lit);
+}
+
 void ListBox::paint(SkCanvas* c, const Ctx& x, int hover) const {
   const Style& S = style();
   const ui::Theme& th = x.th;
+  if (form == Tracks::Fan) {
+    for (size_t k = 0; k < fan.size(); ++k) panel(c, x, fan[k], ui::ctlCorner(3));
+    if (list.toggles) {  // always at its place, so that no track moves
+      const bool on = hover == kClear;
+      if (on) c->drawRRect(box(fan[0].makeInset(1, 1), ui::ctlCorner(2)), fillP(th.accentFill));
+      textAt(c, x, "Clear", fan[0].centerX() - widthOf(x.text, "Clear", 12) / 2, fan[0].centerY() + 4.3f, 12, !list.any ? th.dis : on ? th.onAccent : th.ink);
+    }
+    for (int i = 0; i < (int)list.rows.size(); ++i) drawRow(c, x, i, row(i).makeInset(0, 1), i == hover);
+    return;
+  }
   panel(c, x, r, ui::cardCorner(6));
   const float base = r.top() + S.listHead / 2 + 4.3f;
   textAt(c, x, list.title, r.left() + 12, base, 12, th.lab, false, true);
@@ -364,47 +689,31 @@ void ListBox::paint(SkCanvas* c, const Ctx& x, int hover) const {
   }
   if (list.rows.empty()) { textAt(c, x, "Nothing here yet", r.left() + 12, r.top() + S.listHead + 17, 12, th.mut); return; }
   SkAutoCanvasRestore back(c, true);
-  c->clipRect(rows().makeInset(1, 0));
   const SkRect view = rows();
+  c->clipRect(view.makeInset(form == Tracks::Columns ? 6 : 1, 0));
   for (int i = 0; i < (int)list.rows.size(); ++i) {
     const Row& q = list.rows[(size_t)i];
     const SkRect b = row(i);
-    if (b.bottom() < view.top() || b.top() > view.bottom()) continue;
-    const SkColor own = q.color ? th.clipCol(q.color) : 0;
-    if (list.swatches) {
-      c->drawRRect(box(b, ui::ctlCorner(4)), fillP(own));
-      if (i == hover || q.on) line(c, box(b.makeOutset(i == hover ? 2.f : 0.f, i == hover ? 2.f : 0.f), ui::ctlCorner(5)), i == hover ? th.accent : th.ink, 2);
-      continue;
-    }
-    const bool lit = i == hover, mine = q.on && !list.toggles;  // the one it is now, of a list where one counts
-    if (lit) c->drawRect(b.makeInset(1, 0), fillP(th.accentFill));
-    else if (mine) c->drawRect(b.makeInset(1, 0), fillP(withAlpha(th.accent, 0.2f)));
-    float l = b.left() + 8 + (float)std::min(q.depth, 6) * 12;
-    if (own) c->drawRect(SkRect::MakeXYWH(l, b.top() + 4, S.listBar, b.height() - 8), fillP(own));
-    if (own) l += S.listBar + 8; else l += 4;
-    if (q.icon) { q.icon(c, SkRect::MakeXYWH(l, b.centerY() - 7.5f, 15, 15), lit ? th.onAccent : own ? own : th.lab); l += 23; }
-    const float end = b.right() - (list.sign ? 32 : 12);
-    textAt(c, x, fitted(x.text, q.text, 12, end - l), l, b.centerY() + 4.3f, 12, lit ? th.onAccent : th.ink);
-    if (list.sign) {  // the same lamp as in the track's header
-      const SkRect k = SkRect::MakeXYWH(b.right() - 27, b.centerY() - 8, 18, 16);
-      const std::string s(1, list.sign);
-      const SkColor face = ui::litColor(th, list.lit);
-      if (q.on) c->drawRRect(box(k, ui::ctlCorner(3)), fillP(face));
-      else line(c, box(k, ui::ctlCorner(3)), lit ? withAlpha(th.onAccent, 0.6f) : th.tipEdge);
-      if (q.on && lit) line(c, box(k, ui::ctlCorner(3)), th.onAccent);
-      textAt(c, x, s, k.centerX() - widthOf(x.text, s, 10.5f) / 2, k.centerY() + 3.8f, 10.5f, q.on ? ui::inkOn(face) : lit ? th.onAccent : th.mut, false, true);
-    }
+    if (!SkRect::Intersects(b, view)) continue;
+    if (form == Tracks::Columns) { drawColumn(c, x, i, b, i == hover); continue; }
+    if (!list.swatches) { drawRow(c, x, i, b, i == hover); continue; }
+    c->drawRRect(box(b, ui::ctlCorner(4)), fillP(q.color ? th.clipCol(q.color) : 0));
+    if (i == hover || q.on) line(c, box(b.makeOutset(i == hover ? 2.f : 0.f, i == hover ? 2.f : 0.f), ui::ctlCorner(5)), i == hover ? th.accent : th.ink, 2);
   }
-  if (most > 0) {
-    const float h = view.height() * view.height() / (view.height() + most);
-    c->drawRect(SkRect::MakeXYWH(r.right() - 4, view.top() + (view.height() - h) * scroll / most, 2, h), fillP(withAlpha(th.ink, 0.35f)));
+  if (most <= 0) return;
+  if (form == Tracks::Columns) {
+    const float w = view.width() * view.width() / (view.width() + most);
+    c->drawRect(SkRect::MakeXYWH(view.left() + (view.width() - w) * scroll / most, r.bottom() - 4, w, 2), fillP(withAlpha(th.ink, 0.35f)));
+    return;
   }
+  const float h = view.height() * view.height() / (view.height() + most);
+  c->drawRect(SkRect::MakeXYWH(r.right() - 4, view.top() + (view.height() - h) * scroll / most, 2, h), fillP(withAlpha(th.ink, 0.35f)));
 }
 
 // ============================================================================================ the layer
 
-Layer::Layer(const Picker& p, Actions& a, ui::Window& w, SkPoint at, std::shared_ptr<Layer*> cell)
-    : A(a), fB(p, a, w.theme(), w.text(), at, w.size()), fCell(std::move(cell)), fRoom(w.size()) {
+Layer::Layer(const Picker& p, Actions& a, ui::Window& w, SkPoint at, std::shared_ptr<Layer*> cell, const Feel& feel)
+    : A(a), fB(p, a, w.theme(), w.text(), at, w.size(), feel), fCell(std::move(cell)), fRoom(w.size()) {
   ownSize = wholeWindow = true;
   movable = false;
   onTop = true;
@@ -412,11 +721,13 @@ Layer::Layer(const Picker& p, Actions& a, ui::Window& w, SkPoint at, std::shared
   outset = 0;
   stays = true;  // its keys go through the gesture
   const Style& S = style();
-  fOpen = spring(S.open, S.openDamp);
+  fOpen = feel.motion == Motion::Pop ? spring(S.pop) : spring(S.open, S.openDamp);
+  if (feel.motion == Motion::Each) { fEach.assign(p.slots.size(), spring(S.open, S.openDamp)); fEachNow.assign(p.slots.size(), 0.f); }
   fSecond = spring(S.second);
   fHeat.assign(p.slots.size(), spring(S.light));
   fHeatNow.assign(p.slots.size(), 0.f);
   fOpen.aim(1);
+  if (feel.motion == Motion::None) fOpen.end();
 }
 Layer::~Layer() { if (*fCell == this) *fCell = nullptr; }
 
@@ -430,8 +741,9 @@ void Layer::fitTo(SkSize s) {
 void Layer::wakeUp() { fMoves = true; animate(); }
 
 SkRect Layer::all() const {
-  SkRect r = fB.L.bounds().makeOutset(8, 8);
-  r.join(SkRect::MakeXYWH(fB.L.mid.x() - 4, fB.L.mid.y() - 4, 8, 8));
+  SkRect r = fB.L.bounds().makeOutset(16, 16);
+  r.join(SkRect::MakeXYWH(fB.L.mid.x() - 15, fB.L.mid.y() - 15, 30, 30));
+  if (!fB.restRect().isEmpty()) r.join(fB.restRect().makeOutset(2, 2));
   if (fHover >= 0) r.join(fB.tagRect(fHover).makeOutset(2, 2));
   if (fListOn) r.join(fBox.r.makeOutset(18, 6));
   if (fSlide >= 0) r.join(slideArea());
@@ -439,8 +751,17 @@ SkRect Layer::all() const {
   return r;
 }
 
+void Layer::rest(const std::string& says) {
+  if (says == fB.rest) return;
+  invalidate(all());
+  fB.rest = says;
+  fB.refresh(A, window()->text());
+  invalidate(all());
+}
+
 void Layer::point(int slot) {
   if (slot == fHover) return;
+  if (!fB.restRect().isEmpty()) invalidate(fB.restRect().makeOutset(2, 2));
   for (int i : {fHover, slot})
     if (i >= 0) {
       fHeat[(size_t)i].aim(i == slot ? 1.f : 0.f);
@@ -456,7 +777,7 @@ void Layer::openList(int slot, List l, SkPoint pointer) {
   // beside the slot; a hand that is far out on the slot's direction gets it where it is
   SkRect from = fB.L.area(slot);
   if (!from.makeOutset(40, 40).contains(pointer.x(), pointer.y())) from = SkRect::MakeXYWH(pointer.x() - 10, pointer.y() - 10, 20, 20);
-  fBox.build(std::move(l), slot, from, from.centerX() < fB.L.mid.x() - 12, window()->theme(), window()->text(), fRoom);
+  fBox.build(std::move(l), slot, from, from.centerX() < fB.L.mid.x() - 12, window()->theme(), window()->text(), fRoom, fB.feel.tracks, fB.L);
   fListOn = true;
   fRow = ListBox::kNone;
   fSecond = spring(style().second);
@@ -560,10 +881,17 @@ bool Layer::tick(double now) {
   if (ui::standing()) {  // no motion: everything is where it goes
     fOpen.end(); fSecond.end();
     for (auto& h : fHeat) h.end();
+    for (size_t i = 0; i < fEach.size(); ++i) { fEach[i].aim(1); fEach[i].end(); fEachNow[i] = 1; }
   }
   bool on = false;
   const bool o = fOpen.step(now), s = fListOn && fSecond.step(now);
   on = o || s;
+  if (!fEach.empty() && fBegan < 0) fBegan = now;
+  for (size_t i = 0; i < fEach.size(); ++i) {
+    if (now - fBegan >= style().after * (double)i) fEach[i].aim(1); else on = true;
+    on |= fEach[i].step(now);
+    fEachNow[i] = fEach[i].at;
+  }
   if (on) invalidate(all());
   for (size_t i = 0; i < fHeat.size(); ++i) {
     const bool m = fHeat[i].step(now);
@@ -597,7 +925,7 @@ void Layer::paint(SkCanvas* c, const Ctx& x) {
   if (fB.L.spots.empty()) return;
   const Style& S = style();
   fDrawn = true;
-  const float open = std::clamp(fOpen.at, 0.f, 1.1f), shown = std::clamp(open * S.bright, 0.f, 1.f);
+  const float open = std::clamp(fOpen.at, 0.f, 1.1f), shown = !fEach.empty() ? 1.f : std::clamp(open * (fB.feel.motion == Motion::Pop ? 1.4f : S.bright), 0.f, 1.f);
   auto faded = [&](float a, const SkRect& area, const std::function<void()>& draw) {
     if (a <= 0.004f) return;
     if (a >= 0.996f) { draw(); return; }
@@ -610,6 +938,7 @@ void Layer::paint(SkCanvas* c, const Ctx& x) {
   pose.open = open;
   pose.hover = fHover;
   pose.heat = &fHeatNow;
+  if (!fEach.empty()) pose.each = &fEachNow;
   if (fLeaving) {
     const float g = std::clamp(fGone.at(x.now), 0.f, 1.f), rest = std::clamp(1 - g * (float)(S.pick / S.others), 0.f, 1.f);
     pose.but = fChosen;
@@ -618,6 +947,7 @@ void Layer::paint(SkCanvas* c, const Ctx& x) {
     if (fChosen < 0) return;
     pose.but = -1;
     pose.only = fChosen;
+    pose.picked = true;
     faded(1 - g * g, b, [&] {
       SkAutoCanvasRestore back(c, true);
       const SkPoint from = fB.L.spots[(size_t)fChosen].c();
@@ -638,7 +968,7 @@ void Layer::paint(SkCanvas* c, const Ctx& x) {
     pose.only = mine;
     faded(shown, b, [&] { fB.paint(c, x, pose); });
   } else {
-    faded(shown, b, [&] { fB.paint(c, x, pose); fB.tag(c, x, fHover); });
+    faded(shown, b, [&] { fB.paint(c, x, pose); if (fHover >= 0) fB.tag(c, x, fHover); else fB.paintRest(c, x); });
   }
   if (fSlide >= 0) paintSlide(c, x);
   if (fListOn)

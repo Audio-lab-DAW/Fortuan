@@ -6,7 +6,7 @@
 //   says "test <a> <b>"  the heat test holds one setting: a = processor full|even|rest, b = graphics auto|core|low
 // While "test" stands there, /run/fortuan/heat is written once a second: sums since the start and the readings now.
 //   PACE=full in data/settings.env: always full speed (but the heat test still tries the others), and the firmware's own heat limits stay.
-//   PACE=quiet: the same as without it, but the processor may take less power, also while playing. A change: restart fortuan-pace.service.
+//   PACE=quiet: the same as without it, but the processor may take less power and chooses its own speed, also while playing; never while Live is on. A change: restart fortuan-pace.service.
 #define _GNU_SOURCE
 #include <alsa/asoundlib.h>
 #include <fcntl.h>
@@ -243,7 +243,8 @@ int main(void) {
     const int want = always || busy || t - used < kAfter;
     if (test) { processor(a); graphics(b); full = 1; used = t; }
     else {
-      if (want) { processor("full"); graphics("auto"); } else { graphics("core"); processor("rest"); }
+      if (want && quiet && !live) { graphics("core"); processor("even"); }   // the heat test on the MacBook: 7 degrees less while playing, still 60 pictures a second
+      else if (want) { processor("full"); graphics("auto"); } else { graphics("core"); processor("rest"); }
       if (want != full) printf("%s\n", want ? "full speed" : "rests");
       full = want;
     }

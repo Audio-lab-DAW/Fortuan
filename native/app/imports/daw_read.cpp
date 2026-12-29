@@ -87,6 +87,7 @@ struct Piece { double start = 0, len = 4, off = 0; };  // content beats [off, of
 struct Reader {
   Project& P;
   bool deep;
+  bool bitwig = false;  // Bitwig writes timbre as -1 .. 1 (unit "linear"), its middle is 0
   fm::zip::Reader* zip = nullptr;
   const XmlNode* root = nullptr;
   song::TempoMap map;
@@ -346,6 +347,8 @@ struct Reader {
           if (e.empty()) continue;
           std::vector<FPt> pts = dots(k, in(k, s2), bps);
           std::vector<FPt>* to = e == "transpose" ? &q.slide : e == "pressure" || e == "polyPressure" ? &q.press : e == "timbre" ? &q.timbre : nullptr;
+          if (e == "timbre" && bitwig && k.attr("unit") == "linear")
+            for (FPt& d : pts) d.v = std::clamp(0.5 + d.v / 2, 0.0, 1.0);
           if (to && !pts.empty()) *to = std::move(pts); else if (!to) ++expr;
         }
       };
@@ -714,6 +717,7 @@ bool readDawproject(const std::string& path, Project& out, std::string& err, boo
   Reader r{out, deep};
   r.zip = deep ? &z : nullptr;
   r.root = &root;
+  r.bitwig = out.app.rfind("Bitwig", 0) == 0;
   r.read();
   return true;
 }

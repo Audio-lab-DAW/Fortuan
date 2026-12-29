@@ -41,6 +41,7 @@ Battery readBattery(const std::string& given) {
     if (b.percent < 0) continue;
     b.there = true;
     const std::string s = line(p / "status");
+    if (s == "Full") b.percent = 100;  // a worn battery that is full can be a little over half of what it was when new
     b.charging = s == "Charging";
     b.plugged |= b.charging || s == "Full" || s == "Not charging";
     double now = number(p / "charge_now"), full = number(p / "charge_full"), flow = std::fabs(number(p / "current_now"));

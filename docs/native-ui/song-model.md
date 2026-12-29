@@ -263,3 +263,5 @@ the journal (autosave) which reuses pieces and the history, and collaboration be
   - `scene::build(song)` is nbScene with trkAudible, mxDestT (outputs, groups, loop guard), nbSdRids (sends and send lanes), nbFx and niSmpInst (Grid patch, own wavetables). Under 0.4 ms for Fractals.
   - Ilja (21 Dec): plays, not bit-equal. So no page-scene compare and no bounce compare. Left out: audio clips and the Sampler's own file (audio decoding is a later stage), mfxNotes (arpeggiator, MIDI tools), the timing nudge, sqOf.
   - Check: the three ref songs and Fractals_remake.audiolab: albus renders sound with nothing non-finite, alengine on the null device loads each with `project` (every instrument, nothing skipped) and plays it.
+
+Words that are sung (28 December 2026): `voc` on a clip, `ly` on a note, `vox` on the Throat, `say` on the song. The format stands at the top of `native/model/vocals.h`; [vocals.md](vocals.md) says how the parts fit.

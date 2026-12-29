@@ -372,8 +372,32 @@ class Song {
   bool followClip(const FollowAsk& q);              // one undo step: the tempo map, and the clips that keep their seconds
   // ties = (second of the song where a word is, where the lead has it), rising; amount 0..1; `was` = the clip before any of it
   fm::Value linedUp(const fm::Value& was, const std::vector<std::pair<double, double>>& ties, double amount) const;
-  struct LineUp { std::string id; fm::Value was; std::vector<std::pair<double, double>> ties; };
+  // what a lined-up clip keeps (clip key "lup", song/voice_lineup.cpp): each spot by its place in both recordings, so it stays true when
+  // clips are moved, cut or trimmed, and can be pulled tighter, looser or by hand later on
+  struct WordSpot {
+    double s = 0, l = 0;  // seconds of this clip's recording, and of the lead's
+    double d = 0;         // how much later than the lead it was sung, seconds
+    double o = 0;         // moved by hand, seconds
+    int lead = 0;         // which clip of `leads`
+    int kind = 0;         // timing::Pull::Kind
+    bool unsure = false;  // worth a look
+  };
+  struct LinedUp { std::string buf; std::vector<std::string> leads; double tight = 1; std::vector<WordSpot> spots; };
+  struct LineUp { std::string id; fm::Value was; std::vector<std::pair<double, double>> ties; LinedUp keep; };
   bool lineUpClips(const std::vector<LineUp>& list, double amount);  // one undo step (after amendNext() part of the newest)
+  // ---- song/voice_lineup.cpp: a lined-up clip later on, and doubles worked out from one take (timing/double.h)
+  static fm::Value linedUpValue(const LinedUp& k);
+  LinedUp linedUpOf(const std::string& clip) const;  // no spots: it is not lined up, or its sound was exchanged since
+  bool tightenLineUp(const std::string& clip, double tight, bool live = false);  // 0 = as it was sung, 1 = on the lead
+  bool moveSpot(const std::string& clip, size_t spot, double off, bool live = false);  // by hand, seconds beside its place; it is sure then
+  bool checkSpot(const std::string& clip, size_t spot);  // it is right as it is: no longer unsure
+  struct DoubleSetting { double seed = 1, tight = 0.6, loose = 1, size = 0.25, soft = 6; };  // timing::DoubleSet, kept in the clip ("dbl")
+  struct NewDouble { std::string name, buf; double pan = 0, db = -7; DoubleSetting set; std::vector<WordSpot> spots; };  // buf: addAudioAs, as long as the lead's
+  std::vector<std::string> addDoubles(const std::string& clip, const std::vector<NewDouble>& list);  // tracks below the lead, one undo step; their ids
+  bool redoDouble(const std::string& clip, const NewDouble& d);  // other settings: the new sound takes the old one's place
+  struct DoubleMix { std::string clip; double db = NAN, pan = NAN, soft = NAN; };  // NAN: as it is. soft: S and T of a take of one's own, by its clip's De-ess
+  bool mixDoubles(const std::vector<DoubleMix>& list, const char* label, bool live = false);
+  bool doubleOf(const std::string& clip, std::string& lead, DoubleSetting& set) const;  // false: not a worked-out double
   std::vector<std::pair<double, double>> recordingLine(const std::string& id) const;  // (second of its recording, second of the song)
   double recordingLength(const Clip& c) const;      // seconds, 0 = not known
   bool setSigMap(const std::vector<SigPt>& L, bool live, const char* label = "Time signature");
@@ -471,6 +495,10 @@ class Song {
   struct AutoArgs { std::vector<std::string> only; std::string held; double heldV = 0; std::map<std::string, double> along; std::vector<std::string>* pids = nullptr; bool live = false; std::vector<std::string>* silent = nullptr; bool sections = true; const PartsAuto* parts = nullptr; };  // sections false: without the sections' mixes; parts: Live is on, what its parts bring lies over the lanes
   std::string autoListJson() const { return autoListJson(AutoArgs()); }
   std::string autoListJson(const AutoArgs& a) const;
+  // the room the music leaves for the film's speech (S.video.room): 0..1 along the beats, 1 = all of it; empty = none
+  std::vector<Pt> speechRoom() const;
+  bool roomRuled(const std::string& pid) const;     // a volume that goes down there
+  static constexpr double kSpeechRoom = -4;         // dB
   double liveGain(int track) const;
   bool audible(int track, bool anySolo) const;  // heard with these Mute / Solo buttons (the scene's law; anySolo: a track is soloed)
   std::vector<char> heard() const;              // audible() of every track
@@ -674,6 +702,14 @@ class Song {
   bool renameVersion(int track, int i, const std::string& name);
   bool deleteVersion(int track, int i);
   static void readVersions(const fm::Value& track, Track& k);
+  // ---- takes of the music for one film (docs/native-ui/video.md): A, B and C, each with its own tempo, sections and clips on
+  // every track that does not stay with the film. What plays lives where it always does; the others wait in S.takes
+  static constexpr int kTakes = 3;
+  int take() const;                                 // the one that plays, 0 = A
+  bool takeUsed(int i) const;                       // it was opened before (or plays)
+  const char* noTakes() const;                      // why they cannot be changed now, null = they can
+  bool useTake(int i);                              // one that is new begins as a copy of what plays
+  bool dropTake(int i);                             // a waiting one is new again
   void readKeptLoops();
   // a range stretched with its clips, notes and automation: split it first, then live from what openRangeStretch kept
   bool openRangeStretch(const RangeSel& r, RangeStretch& s) const;
@@ -966,7 +1002,7 @@ class Song {
   bool setChords(std::vector<LaneChord> cs, const char* label = "Edit chord lane");
   // stage 10b: generic edits of one track / clip value (one undo step; f returns false = nothing changed). Keys the typed
   // copy does not know (steps, chf, tk, clnG ...) live only in the value and travel through every edit and save.
-  bool editTrack(int track, const char* label, const std::function<bool(fm::Value&)>& f);
+  bool editTrack(int track, const char* label, const std::function<bool(fm::Value&)>& f, bool live = false);
   void setTop(const char* key, fm::Value v, const char* label);  // a key of the song itself; null = taken out. One undo step
   bool editClip(const std::string& clipId, const char* label, const std::function<bool(fm::Value&)>& f, bool live = false);
   // versions of a MIDI clip (song/clip_versions.cpp): their letters in order; the clip plays `now`, the others are kept in it
@@ -1214,6 +1250,12 @@ class Song {
   fm::Value captureMix(bool settings = true) const;      // the mix that shows, as a snapshot holds it
   bool addSnap(fm::Value snapshot);
   double masterGainNow(double db, bool live) const;      // the Master's gain at this level, with the headroom guard
+  // ---- a Limiter with settings for each section (song/limiter_sections.h); track -1 = the Master. Each one undo step
+  bool setLimiterSections(int track, const std::string& id, bool on);
+  bool setLimiterSection(int track, const std::string& id, const std::string& section, const std::string& key, fm::Value v, bool live = false);  // null v: as the whole song
+  bool setLimiterSectionOff(int track, const std::string& id, const std::string& section, bool off);
+  bool copyLimiterSection(int track, const std::string& id, const std::string& from, const std::vector<std::string>& to);
+  std::vector<std::pair<double, std::string>> sectionSpans() const;  // from each beat on the id of the section there, "" = none
   bool mixesOn() const;                                  // some section has a mix (and the song plays with them)
   unsigned mixWrites = 0;                                // counts the moves that went into a section's mix
   std::string keepMix(const std::string& name);          // a new snapshot of it; its id
@@ -1266,7 +1308,11 @@ class Song {
   std::vector<char> heardIn(int track, const std::vector<std::string>& only) const;  // per mix
   std::vector<Pt> sectionSteps(const std::string& pid, const Knob& k) const;
   std::vector<Pt> mutedLane(const std::vector<Pt>& lane, const std::vector<char>& heard) const;
+  // a line that goes through another one: a new dot wherever `gate` has one, and `at(beat, value)` says what each becomes
+  static std::vector<Pt> laneThrough(const std::vector<Pt>& lane, const std::vector<Pt>& gate, const std::function<double(double, double)>& at);
   void sectionList(const AutoArgs& a, const std::vector<std::string>& listed, std::string& out) const;
+  bool editLimiter(const char* label, int track, const std::string& id, bool live, const std::function<fm::Value(fm::Value)>& f);
+  void limiterList(const AutoArgs& a, std::vector<std::string>& listed, std::string& out) const;
   static Knob gateKnob(const fm::Value& tracks, const std::string& pid);
   std::string fMixId;
   double fMixBeat = 0;
@@ -1315,6 +1361,7 @@ class Song {
   void pasteLanes(fm::Tx& t, const std::vector<PastedLanes>& in);
   void holdFlags();
   std::string named(const char* own) { return fLabel.empty() ? std::string(own) : std::exchange(fLabel, {}); }  // label()'s name for the next step, else its own
+  bool lineUpAgain(const std::string& clip, const LinedUp& k, const char* label, bool live);  // song/voice_lineup.cpp
   fm::Tx tx(const char* label, bool live);
   bool done(fm::Tx& t, bool live);
   std::unordered_map<std::string, std::string> fWav;  // buffer id -> wav file name in the audio dir (or an absolute path)

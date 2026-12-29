@@ -56,6 +56,7 @@ struct PostOpts {
   double lufsTarget = 0;    // 0 = off, else e.g. -14
   double normalizePeak = 1; // 1 = off, else the peak in dBFS (e.g. -1.0)
   bool limiter = true;      // true-peak safety limiter
+  double allow = 0;         // dB: a file that a Limiter on the Master holds already may be this much over the ceiling and stays as it is
   double ceiling = -1.0;    // dBTP
 };
 struct PostReport {

@@ -90,7 +90,8 @@ struct KeyEvent {
   bool repeat = false;
   Key key = Key::Unknown;
   uint32_t mods = 0;
-  // the key's place whatever the layout (keyboard piano): 1..13 number row, 14..25 Q row, 26..36 A row, 37..46 Z row, 0 = another key
+  // the key's place whatever the layout (keyboard piano): 1..13 number row, 14..25 Q row, 26..36 A row, 37..46 Z row, then as
+  // KeyboardInfo::label 47 the \\ key (near Enter) and 48 the key between Shift and Z of a European keyboard; 0 = another key
   uint8_t pos = 0;
   // pressed on the numeric keypad: which key there (Pad0 ... PadPeriod). A shortcut of the keypad key comes first, then `key`
   Key pad = Key::Unknown;
@@ -98,11 +99,11 @@ struct KeyEvent {
 // The key at a place of the keyboard (KeyEvent::pos) as an American keyboard has it: for a shortcut on a layout, or with
 // Shift, where the key gives a character that is no key of its own (Shift+1, the ( of a French keyboard)
 inline Key keyAtPos(uint8_t pos) {
-  static constexpr Key K[47] = {Key::Unknown, Key::Grave, Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9, Key::Num0,
+  static constexpr Key K[49] = {Key::Unknown, Key::Grave, Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9, Key::Num0,
       Key::Minus, Key::Plus, Key::Q, Key::W, Key::E, Key::R, Key::T, Key::Y, Key::U, Key::I, Key::O, Key::P, Key::LeftBracket, Key::RightBracket,
       Key::A, Key::S, Key::D, Key::F, Key::G, Key::H, Key::J, Key::K, Key::L, Key::Semicolon, Key::Quote,
-      Key::Z, Key::X, Key::C, Key::V, Key::B, Key::N, Key::M, Key::Comma, Key::Period, Key::Slash};
-  return pos < 47 ? K[pos] : Key::Unknown;
+      Key::Z, Key::X, Key::C, Key::V, Key::B, Key::N, Key::M, Key::Comma, Key::Period, Key::Slash, Key::Backslash, Key::Iso};
+  return pos < 49 ? K[pos] : Key::Unknown;
 }
 
 // Committed text from the keyboard or an input method; composing (marked) text comes as TextEvent with composing=true.

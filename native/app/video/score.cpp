@@ -53,6 +53,7 @@ Score Score::of(const Value& v) {
   r.h = (int)num(v.get("h"));
   r.sound = yes(v.get("snd"));
   r.lufs = std::clamp(num(v.get("lufs"), -14), -60.0, 0.0);
+  r.room = !v.get("room").isBool() || yes(v.get("room"));
   const Value C = v.get("cuts"), M = v.get("moments"), S = v.get("sounds"), E = v.get("mood");
   for (size_t i = 0; i < C.size(); ++i) if (const double s = num(C.at(i), -1); s > 0 && s < r.dur) r.cuts.push_back(s);
   for (size_t i = 0; i < M.size(); ++i) {
@@ -95,6 +96,7 @@ Value Score::value() const {
   if (tc >= 0) set(o, "tc", N(tc));
   set(o, "snd", Value::boolean(sound));
   set(o, "lufs", N(lufs));
+  if (!room) set(o, "room", Value::boolean(false));
   std::vector<Value> c, m, n, e;
   for (double s : cuts) c.push_back(N(s));
   for (const Moment& q : moments) {

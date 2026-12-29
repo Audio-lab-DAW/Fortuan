@@ -194,6 +194,64 @@ void Song::readVersions(const Value& t, Track& k) {
   }
 }
 
+// ------------------------------------------------------------------------------------------------ takes of the music for a film
+//   S.takes = {cur: "B", A: {bpm, tempo, sections, ..., tracks: {<track id>: {clips, lanes, tk?, pauto, ...}}}, C: ...}
+// The one that plays has no entry. A track without one in the take that comes was made in another: it is empty there.
+
+namespace {
+constexpr const char* kTakeKeys[] = {"bpm", "tempoRamp0", "tempo", "sigN", "sigD", "sigs", "sections", "chords"};
+const char* takeName(int i) { static const char* const n[] = {"A", "B", "C"}; return n[i]; }
+}  // namespace
+
+int Song::take() const {
+  const std::string c = text(value().get("takes").get("cur"));
+  for (int i = 1; i < kTakes; ++i) if (c == takeName(i)) return i;
+  return 0;
+}
+bool Song::takeUsed(int i) const { return i == take() || (i >= 0 && i < kTakes && value().get("takes").get(takeName(i)).isObj()); }
+
+const char* Song::noTakes() const {
+  if (liveOn) return "Takes belong to the song. Go back to Arrange to change them.";
+  for (const Track& t : tracks) if (t.frozen && !t.film) return "A track is frozen. Unfreeze it to change the take.";
+  return nullptr;
+}
+
+bool Song::useTake(int i) {
+  const int was = take();
+  if (i < 0 || i >= kTakes || i == was || noTakes()) return false;
+  fm::Tx t = tx((std::string("Take ") + takeName(i)).c_str(), false);
+  const Value all = t.root().get("takes").isObj() ? t.root().get("takes") : fm::emptyObj(), next = all.get(takeName(i));
+  const bool fresh = !next.isObj();
+  Value mine = fm::emptyObj(), held = fm::emptyObj();
+  for (const char* k : kTakeKeys) if (t.root().find(k)) mine = with(mine, k, t.root().get(k));
+  for (size_t n = 0; n < tracks.size(); ++n) {
+    if (tracks[n].film || tracks[n].bus || tracks[n].group) continue;
+    Work w(t, (int)n);
+    const Value now = w.stash(fm::emptyObj());
+    held = with(held, tracks[n].id.c_str(), now);
+    const Value in = next.get("tracks").get(tracks[n].id);
+    w.load(fresh ? with(now, "clips", ownIds(now.get("clips"))) : in.isObj() ? in : fm::emptyObj());
+    w.write();
+  }
+  mine = with(mine, "tracks", held);
+  if (!fresh)
+    for (const char* k : kTakeKeys) {
+      if (next.find(k)) t.set({Seg::key(K(k))}, next.get(k));
+      else if (t.root().find(k)) t.erase({}, K(k));
+    }
+  const Value bpm0 = t.root().get("bpm");
+  holdToFilm(t, tempo, tempoOf(t.root(), bpm0.isNum() ? bpm0.num() : 120));
+  t.set({Seg::key(K("takes"))}, with(with(without(all, takeName(i)), takeName(was), mine), "cur", Str(takeName(i))));
+  return done(t, false);
+}
+
+bool Song::dropTake(int i) {
+  if (i < 0 || i >= kTakes || i == take() || !takeUsed(i)) return false;
+  fm::Tx t = tx("Empty take", false);
+  t.set({Seg::key(K("takes"))}, without(t.root().get("takes"), takeName(i)));
+  return done(t, false);
+}
+
 Value relayVersions(const Value& t, const std::vector<TimeSeg>& segs) {
   std::vector<Value> L = items(t.get("tv").get("list"));
   bool any = false;

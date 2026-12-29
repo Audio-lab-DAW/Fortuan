@@ -21,11 +21,14 @@ inline constexpr SkColor kBarBg = 0xf01a1f30, kBarEdge = 0x24ffffff, kPillInk = 
                   kOnInk = 0xffffe39a, kOnBg = 0x33ffd35a, kOnEdge = 0x99ffd35a, kAmber = 0xffffd35a;
 
 enum class Ic { None, Select, Pencil, Brush, Velocity, Eraser, Scissors, Mute, Hand, Phones, Magnet, Lock, Chord, Bars, Quantize, Dots,
-                Link, Ghost, Mic, Note, Close, Window, Zoom, Speaker, Fold, Down, Loop, Keys, Mirror, Reverse, Legato, Longer, Shorter, Glide };
+                Link, Ghost, Mic, Note, Close, Window, Zoom, Speaker, Fold, Down, Loop, Keys, Mirror, Reverse, Legato, Longer, Shorter, Glide, InClip, OwnWindow };
 
 SkPaint picStroke(SkColor c, float w = 1.4f);
 // a small line icon in a 14 x 14 box around (cx, cy)
 void picIcon(SkCanvas* c, Ic ic, float cx, float cy, SkColor ink);
+// where notes are edited, as a pair (Ilja's pick NI1, 28 Dec 2026): the same three notes, once in a clip with the editor's bar
+// under it, once in a window. 16 x 16 around (cx, cy), drawn `k` times as big
+void notePlacePic(SkCanvas* c, bool clip, float cx, float cy, SkColor ink, float k = 1);
 
 // a pill of the round bar: an icon, a text, or both; `drop` adds the drop-down chevron
 class PicPill : public Button {

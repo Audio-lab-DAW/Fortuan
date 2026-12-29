@@ -10,6 +10,7 @@
 
 #include "arrange/arrange.h"
 #include "core/app_core.h"
+#include "core/ui/resources.h"
 #include "files/files.h"
 #include "frame/frame.h"
 #include "song/song.h"
@@ -229,6 +230,48 @@ void Scorer::choose() {
   fApp.host().openFileDialog([this](std::vector<std::string> p) { if (!p.empty()) open(p[0]); });
 }
 
+// A film of 16 seconds, drawn for this (tools/native-app/make_practice_film.py). What is known of it stands here, so the song
+// has all of it at once
+namespace {
+constexpr const char* kPractice = "Practice film.mp4";
+constexpr double kPracticeCuts[] = {4, 8, 11};
+}  // namespace
+bool Scorer::practiceFilm(const std::string& path) { return U(P(path).filename()) == kPractice; }
+
+void Scorer::practice() {
+  song::Song* S = fApp.arrangement()->song();
+  if (!S) { fApp.ui().notify("Open a song first", 0); return; }
+  const res::Blob* b = res::find("video/practice.mp4");
+  const std::string dir = fApp.host().settingsDir(), at = U(P(dir) / kPractice);
+  std::error_code ec;
+  if (b && (!there(at) || fs::file_size(P(at), ec) != b->size)) {
+    fs::create_directories(P(dir), ec);
+    std::ofstream f(P(at), std::ios::binary);
+    f.write((const char*)b->data, (std::streamsize)b->size);
+  }
+  if (!there(at)) { fApp.ui().notify("Practice film cannot be written to disk", 3); return; }
+  sc = Score();
+  sc.on = true;
+  sc.path = at;
+  sc.name = "Practice film";
+  sc.dur = 16;
+  sc.fps = 25;
+  sc.w = 640;
+  sc.h = 360;
+  sc.sound = true;
+  sc.cuts.assign(std::begin(kPracticeCuts), std::end(kPracticeCuts));
+  fShown = true;
+  step = Step::Film;
+  picked.clear();
+  fAdding.clear();
+  write("Add film");
+  load(at);
+  songChanged();
+  showPicture(true);
+  ui::ArrangeScreen* A = fApp.arrangement();
+  if (beatOf(sc.dur) > A->view().x0 + A->timeline()->frame().width() / A->view().ppb) A->showBeats(0, beatOf(sc.dur));
+}
+
 void Scorer::open(const std::string& path) {
   song::Song* S = fApp.arrangement()->song();
   if (!S) { fApp.ui().notify("Open a song first", 0); return; }
@@ -417,7 +460,7 @@ FitAsk Scorer::hits(std::vector<int>* which) const {
       q.hits.push_back({sc.at + c, false});
       if (which) which->push_back(-1);
     }
-  if (const song::Song* S = fApp.arrangement()->song()) q.bar = S->sigs.list[0].barLen();
+  if (const song::Song* S = fApp.arrangement()->song()) { q.bar = S->sigs.list[0].barLen(); q.now = S->tempo.pts.back().bpm; }
   return q;
 }
 void Scorer::search() {
@@ -448,7 +491,59 @@ void Scorer::straight() {
   if (S && S->tempo.on()) take(S->tempo.pts.back().bpm);
 }
 
+std::vector<Scorer::EditNote> Scorer::editNotes(size_t most) const {
+  std::vector<EditNote> r;
+  const song::Song* S = fApp.arrangement()->song();
+  if (!S) return r;
+  for (double c : sc.cuts) {
+    if (r.size() >= most) break;
+    if (std::any_of(sc.moments.begin(), sc.moments.end(), [c](const Moment& m) { return m.must && std::fabs(m.s - c) < 0.02; })) continue;
+    const double b = beatOf(c), off = S->tempo.secOf(b) - S->tempo.secOf(std::round(b));
+    if (std::fabs(off) * 1000 <= kLands || std::fabs(off) > 0.17) continue;
+    r.push_back({c, std::max(1, (int)std::lround(std::fabs(off) * sc.fps)), off > 0});
+  }
+  return r;
+}
+std::string Scorer::say(const EditNote& n) const {
+  return "Cut at " + sc.clock(n.s) + ": " + std::to_string(n.frames) + (n.frames == 1 ? " frame " : " frames ") + (n.earlier ? "earlier" : "later") + " would land";
+}
+void Scorer::copyNotes() {
+  std::string t;
+  for (const EditNote& n : editNotes(1000)) t += say(n) + "\n";
+  if (t.empty()) return;
+  fApp.host().setClipboardText(t);
+  fApp.ui().notify("Notes copied", 1);
+}
+
+// ============================================================================================ takes
+
+int Scorer::take() const {
+  const song::Song* S = fApp.arrangement()->song();
+  return S ? S->take() : 0;
+}
+void Scorer::useTake(int i) {
+  ui::ArrangeScreen* A = fApp.arrangement();
+  song::Song* S = A->song();
+  if (!S || i == S->take()) return;
+  if (const char* no = fApp.fileServices().recording() ? "Stop recording first." : S->noTakes()) { fApp.ui().notify(no, 0); return; }
+  const double s = fNow;
+  const song::TempoMap was = S->tempo;
+  const bool fresh = !S->takeUsed(i);
+  if (!S->useTake(i)) return;
+  fits.clear();
+  A->edited(true);
+  if (!(was == S->tempo)) go(s);  // the film stays where it was
+  const std::string name(1, (char)('A' + i));
+  if (fresh) fApp.ui().notify("Take " + name + " begins as a copy. Change its music and tempo", 0);
+  changed();
+}
+
 // ============================================================================================ sounds
+
+void Scorer::setRoom(bool on) {
+  sc.room = on;
+  write(on ? "Room for speech" : "No room for speech");
+}
 
 std::string Scorer::addNeed(Sound k, double a, double b) {
   if (!sc.on) return "";
@@ -606,6 +701,7 @@ std::string Scorer::cueText() const {
   for (const Cue& c : L) o += std::to_string(++n) + "\t" + sc.clock(c.a) + "\t" + sc.clock(c.b) + "\t" + plain.clock(c.b - c.a) + "\t" + c.name + "\t" + c.track + "\n";
   if (!sc.moments.empty()) o += "\nMoments\n";
   for (const Moment& m : sc.moments) o += sc.clock(m.s) + "\t" + kindName(m.kind) + (m.must ? ", must land" : "") + (m.name.empty() ? "" : "\t" + m.name) + "\n";
+  if (const auto N = editNotes(1000); !N.empty()) { o += "\nFor the editor\n"; for (const EditNote& n : N) o += say(n) + "\n"; }
   if (!sc.needs.empty()) o += "\nSounds\n";
   for (const Need& q : sc.needs) o += sc.clock(q.a) + "\t" + sc.clock(q.b) + "\t" + soundName(q.kind) + "\t" + (q.done ? "done" : "open") + (q.name.empty() ? "" : "\t" + q.name) + "\n";
   return o;
@@ -895,6 +991,14 @@ void Scorer::installCommands() {
   C("video.sound", "Add film's sound", "Film", "video audio dialogue speech track", [this, film] { if (film()) addSound(); });
   C("video.export", "Put mix into film…", "Film", "video export render movie", [this, film] { if (film()) exportFilm(); });
   C("video.cueSheet", "Cue sheet…", "Film", "video list television music rights", [this, film] { if (film()) cueSheet(); });
+  C("video.practice", "Add practice film", "Film", "video movie example demo tutorial try", [this] { practice(); });
+  C("video.room", "Room for speech", "Film", "video duck dialogue voice music lower", [this, film] { if (film()) setRoom(!sc.room); }, [this] { return sc.on && sc.room; });
+  C("video.notes", "Copy notes for editor", "Film", "video cuts frames earlier later beat", [this, film] { if (film()) copyNotes(); });
+  for (int i = 0; i < song::Song::kTakes; ++i) {
+    static const char* const id[] = {"video.takeA", "video.takeB", "video.takeC"};
+    static const char* const name[] = {"Music for film: Take A", "Music for film: Take B", "Music for film: Take C"};
+    C(id[i], name[i], "Film", "video version alternative other music compare", [this, film, i] { if (film()) useTake(i); }, [this, i] { return sc.on && take() == i; });
+  }
   C("video.newCut", "New cut of film…", "Film", "video conform reconform version edit", [this, film] { if (film()) newCut(); });
   C("video.lockTrack", "Selected track stays with film", "Film", "video lock seconds timecode tempo", [this] {
     ui::ArrangeScreen* A = fApp.arrangement();

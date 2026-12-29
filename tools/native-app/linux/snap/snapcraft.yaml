@@ -13,8 +13,8 @@ description: |
   For the lowest delay and for MIDI devices, allow the sound card once:
   sudo snap connect fortuan:alsa
 license: GPL-3.0-or-later
-website: https://github.com/Fortuan-Audio/Fortuan
-issues: https://github.com/Fortuan-Audio/Fortuan/issues
+website: https://github.com/Fortuan421/Fortuan
+issues: https://github.com/Fortuan421/Fortuan/issues
 grade: stable
 confinement: strict
 compression: lzo

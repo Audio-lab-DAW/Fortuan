@@ -88,7 +88,7 @@ int miniPushAppChecks(const std::string& out) {
   Hub& hub = app->controllers()->hub();
   app->frame().cmds.run("view.keyboard");  // the window, and the keys play with it
   frames(60);
-  check(K->mode == 0 && K->pads() && K->pads()->hidden(), "no controller: the piano, and no Push button");
+  check(K->mode == 1 && K->pads() && K->pads()->hidden(), "no controller: the keyboard, and no Push button");
 
   auto vm = std::make_unique<VirtualMidi>();
   VirtualMidi& m = *vm;
@@ -241,7 +241,7 @@ int miniPushAppChecks(const std::string& out) {
   K->setUnit(550);
   m.unplug("Ableton Push Live Port");
   frames(5);
-  check(!hub.push() && K->mode == 0 && P->hidden() && !K->body()->hidden(), "unplugged: the piano is back");
+  check(!hub.push() && K->mode == 1 && P->hidden() && !K->body()->hidden(), "unplugged: the keyboard is back");
 
   // ---- a Launchpad: the same view
   m.plug({"in:lp", "LPMiniMK3 MIDI", "Novation", true, false}, {"out:lp", "LPMiniMK3 MIDI", "Novation", false, false});

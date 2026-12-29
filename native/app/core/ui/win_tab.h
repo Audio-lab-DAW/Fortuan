@@ -27,6 +27,7 @@ struct TabTool {
   std::function<int()> dot;                            // a red dot before that text: 0 none, 1 a ring, 2 filled (Live)
   std::function<bool()> lit;                           // shown as on while this says so
   SkColor lamp = 0;                                    // not 0: while on it is a lit button of the light engine in this colour, the same size on and off
+  int half = 0;                                        // 1 the left, 2 the right half of one switch of two signs
   bool arrow = false;                                  // a text that opens a menu: a small arrow at its right end
   std::function<bool()> square;                        // a square button with only an arrow that opens something under the title:
                                                        // down while this says closed, up while it says open (the Mixer's compare bar)
@@ -141,11 +142,12 @@ class PillButton : public Button {
   void hoverChanged() override;
   bool tick(double now) override;
   std::string describe() const override { return fName; }
+  void onlyArrow(float w, float h);  // a small tab with the arrow alone: down = a click folds away, up = it opens
 
  private:
   float wide(const TextKit* text) const;
   std::string fName;
-  bool fArrow, fOpen = true, fSized = false;
+  bool fArrow, fOpen = true, fSized = false, fTab = false;
   float fTurn = 0;  // 0 = as its state says, 1 = turned to what a click does
   double fLast = 0;
 };

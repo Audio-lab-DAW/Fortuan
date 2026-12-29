@@ -116,7 +116,7 @@ class MixerButton : public WebButton {
   int fPx[kGroups] = {0, 0, 0, 0}, fLr[2] = {0, 0};  // heights in points of 16, the master in half points of kLine
 };
 
-struct BarNote { double a, b; int p; };  // seconds of playing time, MIDI note
+struct BarNote { double a, b; int p; SkColor c = 0xffd5d6da; };  // colour: only until it is given its track's. a, b: seconds on the button's clock; p: MIDI note
 
 class CaptureButton : public WebButton {
  public:
@@ -127,28 +127,35 @@ class CaptureButton : public WebButton {
   enum Keeps { NoSound, Mix, Input };
   std::function<Keeps()> keeps;
   std::function<float()> inputPeak;
+  std::function<double()> clock;      // the time the notes are in (midiwin's), else the window's
+  std::function<SkColor()> trackNow;  // the colour the sound is drawn in: the selected track's
   void refresh();
-  void mixLevel(float peak) { if (peak >= kHeard && keeps && keeps() == Mix) came(); }  // the master's level, as the meters bring it
+  void mixLevel(float peak) { if (peak >= kHeard && keeps && keeps() == Mix) heard(peak); }  // the master's level, as the meters bring it
   void listen();                                                                        // another choice of what is kept
   int count() const { return (int)fNotes.size(); }
   void paint(SkCanvas* c, const Ctx& x) override;
   void wake(double) override { refresh(); fListens = false; listen(); }
   void stilled() override { fListens = fTurns = false; fRun.rest(); }
-  bool tick(double now) override;  // its reel turns only while a key is held or sound comes in (Ilja, 25 Dec 2026)
+  bool tick(double now) override;  // the tape runs only while something on it is seen (Ilja, 25 and 28 Dec 2026)
   double turned() const { return fRun.turned(); }
   bool turns() const { return fTurns; }
   std::shared_ptr<bool> alive = std::make_shared<bool>(true);
 
  private:
-  static constexpr float kSignH = 15;
   static constexpr float kHeard = 0.002f;  // -54 dBFS: quieter is no stretch of sound either (midiwin::SoundBuffer::parts)
   static constexpr double kLast = 0.4;     // a short note still shows, and the reel does not stutter between two looks
-  void came() { fCame = true; if (!fTurns) { fTurns = true; animate(); } }
-  SkRect signBox() const;
+  static constexpr float kReelX = 14.5f, kReel = 11.5f, kEnd = 99.5f, kSpeed = 24;  // the reel's middle and size; the tape's right end, points a second
+  struct Level { double t; float v; SkColor c; };  // a moment of sound
+  double time() const;
+  void heard(float peak);
+  void came();
+  void paintSound(SkCanvas* c, const SkRect& tape, float strength) const;
+  void paintReel(SkCanvas* c, const Ctx& x, SkPoint m, bool full) const;
+  std::vector<Level> fSound;
+  double fNewest = -1e9, fAt = 0, fFrame = -1;  // the newest thing on the tape; the moment the tape is drawn at; the last picture's time
   std::vector<BarNote> fNotes;
   SignRun fRun;
-  double fUntil = 0;
-  bool fCame = false, fTurns = false, fListens = false;
+  bool fTurns = false, fListens = false;
 };
 
 }  // namespace fn::ui

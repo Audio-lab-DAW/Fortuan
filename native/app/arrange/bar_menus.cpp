@@ -119,12 +119,16 @@ void ArrangeScreen::applyControls() {
     const bool hide = k.gone || controlHidden(k);
     const std::string name = pref("ui.name." + k.id);
     k.view->setHidden(hide);
-    float w = k.width;
+    float w = WebButton::words && k.wordy > 0 ? k.wordy : k.width;
+    if (k.wordy > 0) k.view->width(w);
     if (!name.empty() || k.named) {
       k.view->tip = name.empty() ? k.tip : name + ". " + k.tip;
-      if (k.button && (!k.text.empty() || k.id == "top.samples") && k.rename) {  // the Browser's is a picture alone until the user names it
-        k.button->setText(name.empty() ? k.text : name);
-        if (k.group && YGNodeStyleGetFlexGrow(k.view->node()) > 0) w += std::max(0.f, ((float)name.size() - (float)k.text.size()) * 6.5f);
+      if (k.button && !k.text.empty() && k.rename) {
+        auto* b = static_cast<WebButton*>(k.button);
+        b->setText(name.empty() ? k.text : name);
+        b->named = !name.empty();
+        if (b->stacked) w = std::max(w, (float)b->label()->text().size() * 4.6f + 6);  // the very small name under its sign
+        else if (k.group && YGNodeStyleGetFlexGrow(k.view->node()) > 0) w += std::max(0.f, ((float)name.size() - (float)k.text.size()) * 6.5f);
       }
     }
     k.named = !name.empty();
@@ -261,7 +265,7 @@ void ArrangeScreen::addCmd(std::vector<MenuItem>& items, const char* label, cons
   items.push_back(entry(label, [this, id = std::string(id)] { if (runCmd) runCmd(id); }, key));
 }
 
-// The arrow beside CPU, as in Ableton (Ilja, 24 Dec 2026): what makes the load, and what can be done about it
+// Right-click on CPU (Ilja, 24 Dec 2026): what makes the load, and what can be done about it
 void ArrangeScreen::cpuMenu() {
   if (!fCpu || !window()) return;
   std::vector<MenuItem> v;
@@ -324,6 +328,23 @@ std::vector<MenuItem> ArrangeScreen::latencyMenu() {
   v.push_back(std::move(low));
   addCmd(v, "Audio settings…", "settings.audio");
   return v;
+}
+
+// Right-click on Live (Ilja, 28 Dec 2026): only Low latency, without Live, and its own button for the bar
+void ArrangeScreen::addLiveLatency(std::vector<MenuItem>& items) {
+  std::vector<MenuItem> v;
+  MenuItem only = entry("Only low latency", [this] { setLatency(latency == 2 ? 0 : 2); });
+  only.check = true;
+  only.checked = latency == 2;
+  v.push_back(std::move(only));
+  if (const BarControl* k = findControl("transport.latency"); k && setPref) {
+    MenuItem show = entry("Show low latency button", [this, there = !controlHidden(*k)] { hideControl("transport.latency", there); });
+    show.check = true;
+    show.checked = !controlHidden(*k);
+    v.push_back(std::move(show));
+  }
+  v.push_back(line());
+  items.insert(items.begin(), std::make_move_iterator(v.begin()), std::make_move_iterator(v.end()));
 }
 
 void ArrangeScreen::logoMenu(View* at) {

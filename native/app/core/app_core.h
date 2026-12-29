@@ -209,6 +209,7 @@ class AppCore {
   std::string tabName(int i) const;
   bool noSong() const { return fNoSong; }  // the last tab was closed: a plain grey window until a song is made or opened
   bool openInNewTab(std::unique_ptr<song::Song> s);
+  bool openExample(std::unique_ptr<song::Song> s);  // counts as a new song nobody touched: the next one takes its place (setup/)
   bool switchTab(int i);
   // unsaved work: Ask = the question first (false: nothing is closed yet), Keep = into File > Unsaved songs without one
   enum class Close { Ask, Keep };

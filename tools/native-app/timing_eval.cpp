@@ -112,7 +112,7 @@ int main(int argc, char** argv) {
       }
       for (size_t j = 1; j < B.size(); ++j) B[j - 1].len = std::min(B[j - 1].len, std::max(.08, B[j].a - B[j - 1].a - (q == "legato" ? 0 : .02)));
       const auto a = sing(A, t + 1, 1, 1, .0005, true), b = sing(B, t + 1, q == "octave" ? 2 : q == "backing" ? 1.26 : 1, q == "di+amp" ? .5 : 1.1, .001, true);
-      const auto P = lineUp(framesOf(a.data(), nullptr, a.size(), 48000), framesOf(b.data(), nullptr, b.size(), 48000), .5);
+      const auto P = lineUp(framesOf(a.data(), nullptr, a.size(), 48000, .005, true), framesOf(b.data(), nullptr, b.size(), 48000, .005, true), .8);
       auto put = [&](double x) {
         if (P.empty()) return x;
         if (x <= P[0].from) return x + P[0].to - P[0].from;

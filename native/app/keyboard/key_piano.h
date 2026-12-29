@@ -1,6 +1,6 @@
 // Fortuan Native (task NTE): the keyboard piano window of the old web app (its tasks KBR, KBS and KQP). The computer's
 // keys play the armed instrument tracks, or the selected one, at any time, with no clip open. The window shows which key
-// plays which note (Piano with 1 to 5 rows, QWERTY, Pads), can be played with the mouse, moved, scaled, made compact, and
+// plays which note (Keyboard: the user's own keyboard as it is, Piano with 1 to 5 rows, Pads), can be played with the mouse, moved, scaled, made compact, and
 // hidden while the keys go on playing. While the pointer is away only the keys show, a little see-through; near them the row
 // with the buttons comes out above the keys, which stay where they are (Ilja, 23 Dec 2026). Scale lock and chords as on Push.
 // AppCore gives it every key before the shortcuts; keys go by their place on the keyboard (KeyEvent::pos), so every
@@ -19,7 +19,7 @@ namespace fn::ui {
 class ArrangeScreen;
 class MiniPush;  // the pads of a Push, Launchpad or APC (mini_push.h)
 
-class Genie;  // the window being sucked into its button (genie.h)
+class Genie;  // how the window comes and goes (glissando.h)
 
 namespace kp {  // pure parts, tested on their own
 struct ScaleDef { const char *id, *name; std::vector<int> notes; };
@@ -29,11 +29,16 @@ const std::vector<ChordDef>& chords();
 struct Cfg {
   bool lock = false, inKey = true, fixed = false;
   int root = 0, scale = 0;
-  int layPiano = 0, layQwerty = 1;  // piano style, 4ths, 3rds, octaves
+  int layPiano = 0, layQwerty = 1;  // piano style, 4ths, 3rds, octaves, one long row (layouts())
+  bool iso = false;                 // the \ key stands in the A row (every keyboard but an American one); not saved
   int chord = -1, chordLast = 0, voicing = 0, inversion = 0;
 };
-constexpr int kKeys = 46;  // places: 1..13 number row, 14..25 Q row, 26..36 A row, 37..46 Z row; 0 = none of them
-// the note offset from the octave's C for every place (index 0 unused); kNone = plays nothing
+constexpr int kKeys = 48;  // places: 1..13 number row, 14..25 Q row, 26..36 A row, 37..46 Z row, 47 the \ key, 48 left of Z; 0 = none of them
+constexpr int kLayouts = 5;
+extern const char* const kLayoutNames[kLayouts];
+// The note offset from the octave's C for every place (index 0 unused); kNone = plays nothing. Every key plays a note (Ilja,
+// 28 Dec 2026: "let's have all buttons work ... almost like the pads on an Ableton Push"): the next half step, or the next
+// note of the scale while it is locked in key
 constexpr int kNone = -1000;
 std::vector<int> keyMap(const Cfg& c, bool piano);
 bool inScale(const Cfg& c, int pitch);
@@ -50,15 +55,16 @@ class KeyPiano : public View {
   // the computer's keys play notes, and the window shows. The window only shows while they play (Ilja, 26 Dec 2026): it goes
   // when they stop, and showing it switches them on. It can be hidden while they go on playing.
   bool play = false, shown = false;
-  int mode = 0;            // 0 piano, 1 QWERTY, 2 pads, 3 the small Push (only while a pad controller is on)
+  int mode = 1;            // 0 piano, 1 the user's keyboard (the standard, Ilja, 28 Dec 2026), 2 pads, 3 the small Push (only while a pad controller is on)
   int rows = 1, octave = 3;
   bool compact = false;
   kp::Cfg cfg;
-  float unit[8] = {38, 720, 330, 24, 340, 256, 550, 340};  // the size per mode, per mode while compact, then both of the small Push
+  float unit[8] = {38, 760, 330, 24, 400, 256, 550, 340};  // the size per mode, per mode while compact, then both of the small Push
   float px = -1, py = -1;  // place in the window; -1 = not placed yet
 
   void togglePlay();       // the transport's button: the keys play notes / are shortcuts, and no window
   void setPlay(bool v);
+  void shiftOctave(int by);
   void toggleWindow();     // the small one beside it: shows or hides the window, with its animation
   void setAway(bool v);    // no song is open: neither, until the next song
   void capsLock(bool on);  // Caps Lock switches both on too, for as long as it is lit
@@ -75,6 +81,10 @@ class KeyPiano : public View {
   std::string keepKeys;              // these stay shortcuts and play nothing: "AFK"
   bool owns(const KeyEvent& e) const;  // this press is the piano's and no shortcut
   bool shiftRuns(const KeyEvent& e) const;  // this press with Shift is the shortcut of the key alone
+  std::function<KeyboardInfo()> askKeyboard;  // the keyboard in use, its shape and letters
+  std::function<void(SkPoint)> chooseKeyboard;  // the list of keyboards, at a point of the window
+  void keyboardChanged(bool names = true);  // asks again; names = what was typed since no longer goes before its letters
+  const KeyboardInfo& keyboard() const { return fKb; }
   std::function<bool(const KeyEvent&)> onSilent;  // a key without a note was pressed; true = the user was told, don't ask again
   void releaseAll();
   std::vector<int> lit() const;
@@ -144,6 +154,7 @@ class KeyPiano : public View {
   MiniPush* fPads = nullptr;
   std::string fPadsName;             // "Push", "" = no pad controller is on
   bool fPadsPick = true;             // the small Push is what the user wants to see while there is one
-  int fKeysAs = 0;
+  KeyboardInfo fKb;
+  int fKeysAs = 1;
 };
 }  // namespace fn::ui

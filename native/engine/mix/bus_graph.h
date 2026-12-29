@@ -1448,7 +1448,7 @@ struct BusGraph {
         }
     }
     void songBeat(inst::Instrument& in, size_t pos) const {
-        const double bpf = std::max(1.0, (double)ctx.bpm) / (60.0 * sr); const double b = (double)ctx.beat0 + (double)(long)pos * bpf; in.keyBeat(b); in.songBeat(b, bpf, !liveOnly);
+        const double bpf = std::max(1.0, (double)ctx.bpm) / (60.0 * sr); const double b = (double)ctx.beat0 + (double)(long)pos * bpf; in.keyBeat(b); in.songLoop(bars.loopA.load(std::memory_order_relaxed), bars.loopB.load(std::memory_order_relaxed)); in.songBeat(b, bpf, !liveOnly);
     }
     // a node's sound before the delay compensation: its source (instrument, clips or inputs), the monitored input and the devices
     void nodeSound(int ni, size_t pos, float* const* w, const float* const* srcL, const float* const* srcR, const float* monIn, bool& mono, bool tc, uint64_t tc0, uint64_t& tcI, uint64_t& tcD) {

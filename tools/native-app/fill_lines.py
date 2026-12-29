@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Writes install.sh and install.ps1 for one release: its tag, version and the checksums of its files.
 
-  fill_lines.py --repo Fortuan-Audio/Fortuan --tag <release tag> --out <dir> <file> [<file> ...]
+  fill_lines.py --repo Fortuan421/Fortuan --tag <release tag> --out <dir> <file> [<file> ...]
 
 The files are the release's own downloads on this disk; only their names and contents count. With fortuan-native-manifest.json
 among them the Mac's zip is fetched from the address in it (get_zip.py), without it from the release itself. A script whose file is not
