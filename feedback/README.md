@@ -7,6 +7,8 @@ A page where people say what they would change in Fortuan. `public/` is the page
 - `?from=` in a link says which post somebody came from.
 - The desktop app also sends crash reports (`/api/crashes`) and one picture per answer (JPEG, within 15 minutes of the answer). Taking an answer back deletes its picture. Kept: the newest 5,000 reports for a year, the newest 450 pictures for 180 days. Only the owner can read them.
 
+`/wishes` is the public wish list: a visitor taps a top three (3, 2 and 1 points), everybody sees the counts. The wishes are written by the owner (`desk/wishes.json`, `node tools/wish.mjs put`), never by strangers directly; ideas sent through the page or the app are merged into them. No account is needed, so somebody determined could vote more than once (Cloudflare limits how fast).
+
 Try it here: `npm i`, `npm run dev`.
 Put it online: `npx wrangler login`, `npm run deploy`, then once `npx wrangler secret put OWNER_KEY`.
 

@@ -118,6 +118,40 @@ async function since(table, pick, url, env) {
   return results;
 }
 
+// The wish list with each wish's points: a first choice counts 3, a second 2, a third 1.
+async function wishes(env) {
+  const [list, all] = await env.DB.batch([
+    env.DB.prepare(`SELECT w.id, w.title, w.about, w.icon, w.state, COALESCE(SUM(v.pts), 0) AS points, COUNT(v.id) AS people FROM wishes w
+      LEFT JOIN (SELECT a AS id, 3 AS pts FROM ballots UNION ALL SELECT b, 2 FROM ballots UNION ALL SELECT c, 1 FROM ballots) v ON v.id = w.id
+      WHERE w.state != 'hidden' GROUP BY w.id ORDER BY points DESC, people DESC, w.at, w.rowid`),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM ballots')
+  ]);
+  return json({ wishes: list.results, voters: all.results[0].n });
+}
+
+// A new top three replaces the one this browser sent before; an empty one takes it away.
+async function ballot(req, env) {
+  const { b, no } = await body(req, env); if (no) return no;
+  const voter = str(b.voter, 36);
+  if (!/^[0-9a-f-]{36}$/.test(voter) || !Array.isArray(b.picks)) return json({ error: 'That could not be read.' }, 400);
+  const { results } = await env.DB.prepare("SELECT id FROM wishes WHERE state IN ('open','building')").all();
+  const open = new Set(results.map(r => r.id)), picks = [...new Set(b.picks)].filter(id => open.has(id)).slice(0, 3);
+  if (!picks.length) await env.DB.prepare('DELETE FROM ballots WHERE voter = ?').bind(voter).run();
+  else await env.DB.prepare('INSERT INTO ballots (voter,at,a,b,c) VALUES (?1,?2,?3,?4,?5) ON CONFLICT(voter) DO UPDATE SET at=?2, a=?3, b=?4, c=?5')
+    .bind(voter, Date.now(), picks[0], picks[1] || '', picks[2] || '').run();
+  return json({ picks });
+}
+
+// The owner's: add or change wishes. One that is left out stays as it is; 'hidden' takes it off the page.
+async function putWishes(req, env) {
+  const list = await req.json().catch(() => null);
+  const ok = w => /^[a-z0-9-]{1,40}$/.test(w?.id) && str(w.title, 60) && ['open', 'building', 'done', 'hidden'].includes(w.state);
+  if (!Array.isArray(list) || !list.length || !list.every(ok)) return json({ error: 'Not a wish list' }, 400);
+  await env.DB.batch(list.map(w => env.DB.prepare('INSERT INTO wishes (id,at,title,about,icon,state) VALUES (?1,?2,?3,?4,?5,?6) ON CONFLICT(id) DO UPDATE SET title=?3, about=?4, icon=?5, state=?6')
+    .bind(w.id, Date.now(), str(w.title, 60), str(w.about, 140), str(w.icon, 20), w.state)));
+  return json({ ok: true });
+}
+
 export default {
   async fetch(req, env) {
     const path = new URL(req.url).pathname, m = req.method;
@@ -126,6 +160,8 @@ export default {
         const { results } = await env.DB.prepare('SELECT * FROM tally').all();
         return json({ ...await page(env), tally: Object.fromEntries(results.map(({ id, ...t }) => [id, t])) });
       }
+      if (path === '/api/wishes' && m === 'GET') return await wishes(env);
+      if (path === '/api/ballot' && m === 'PUT') return await ballot(req, env);
       if (path === '/api/answers' && m === 'POST') return await send(req, env);
       if (path === '/api/crashes' && m === 'POST') return await crash(req, env);
       const one = path.match(/^\/api\/answers\/([0-9a-f-]{36})$/);
@@ -146,6 +182,7 @@ export default {
           const results = await since('crashes', 'SELECT * FROM crashes', req.url, env);
           return json({ crashes: results.map(r => ({ ...r, stack: JSON.parse(r.stack), trail: JSON.parse(r.trail) })) });
         }
+        if (path === '/api/wishes' && m === 'PUT') return await putWishes(req, env);
         if (path === '/api/page' && m === 'PUT') {
           const q = await req.json();
           if (!Array.isArray(q?.areas) || !Array.isArray(q?.statements) || !q.statements.every(s => /^[a-z0-9-]{1,40}$/.test(s.id) && typeof s.text === 'string')) return json({ error: 'Not a page' }, 400);
