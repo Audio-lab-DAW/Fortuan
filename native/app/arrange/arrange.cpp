@@ -2313,7 +2313,8 @@ sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float
       bool any = false;
       for (int i = i0; i <= i1; ++i) {
         const float t = hits->impact((i - wide) * fpp, (i + wide) * fpp), share = fade ? loudShare(loud[std::min(i, i1 - 1)]) : 1.f;
-        const SkColor q = t > 0 ? withAlpha(mix(bright, ink, waveLook.white * t), a * share * (kPeakAlpha + (waveLook.solid - kPeakAlpha) * t))
+        // a hit is never faded for being short: a click in a quiet stretch shows as well as at any other zoom
+        const SkColor q = t > 0 ? withAlpha(mix(bright, ink, waveLook.white * t), a * (share + (1 - share) * std::min(1.f, 2 * t)) * (kPeakAlpha + (waveLook.solid - kPeakAlpha) * t))
                           : fade ? withAlpha(ink, a * share * kPeakAlpha) : plain;
         any |= q != plain;
         for (int s : {1, 0}) { p.push_back({xs[(size_t)(i - i0)], peak(i, s)}); col.push_back(q); }
