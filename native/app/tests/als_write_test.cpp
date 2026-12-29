@@ -185,6 +185,7 @@ std::vector<Probe> probes(const fs::path& dir) {
     for (auto& x : q.p.tempo) pts.push_back({x.b, x.bpm, x.ramp});
     m.set(120, false, pts);
     Pcm b = silence(m.secOf(52));
+    if (b.L.size() % 2) b.L.push_back(0);  // 24 bits and one channel: an even number of bytes
     std::vector<FNote> n;
     for (int i = 0; i < 52; ++i) { beep(b, m.secOf(i), (i < 40 ? i % 4 : (i - 40) % 3) ? 440 : 880); n.push_back(note(i, 0.25, 72, 0.8)); }
     FTrack t = track(FTrack::Audio, "Finished sound", 0xffFFA374, "p1"), k = track(FTrack::Midi, "Beats", 0xffAE98E5, "p2");
@@ -385,7 +386,10 @@ void odd(const fs::path& out) {  // things a song may hold that a set may not
   check(writeAbleton(p, file, err, &n), "odd names and overlaps go out " + err);
   rules(file);
   Project b;
-  check(readAbleton(file, b, err) && b.tracks[0].name.rfind("A <b> & \"c\"", 0) == 0, "a name with signs XML uses: " + b.tracks[0].name);
+  const bool back = readAbleton(file, b, err) && b.tracks.size() == 2 && b.tracks[0].clips.size() == 2;
+  check(back, "odd names and overlaps read back " + err);
+  if (!back) return;
+  check(b.tracks[0].name.rfind("A <b> & \"c\"", 0) == 0, "a name with signs XML uses: " + b.tracks[0].name);
   check(b.sigN == 7 && b.sigD == 8 && nearly(b.bpm, 87.654321), "7/8 and a tempo with decimals");
   check(b.tracks[0].clips.size() == 2 && nearly(b.tracks[0].clips[0].len, 2), "a later clip cuts the one before it");
   check(b.tracks[0].clips[0].notes.size() == 2 && nearly(b.tracks[0].clips[0].notes[0].l, 1), "a later note cuts the one before it");
@@ -467,13 +471,19 @@ void aSong(const fs::path& out) {
   if (!back) return;
   check(back->tracks.size() == 8 && back->tracks[2].clips.size() == 1 && back->tracks[2].clips[0].notes.size() == 2 && back->tracks[1].grp == back->tracks[0].id, "tracks, groups and notes are there");
   check(nearly(back->tempo.secOf(20), s.tempo.secOf(20), 1e-3) && nearly(back->masterDb, -6, 1e-3), "tempo with its change, Master");
-  if (back->tracks[4].clips.size() == 2) {
-    const song::Clip &a = back->tracks[4].clips[0], &b = back->tracks[4].clips[1];
+  size_t rec = 0;  // the members of a group stand together there
+  while (rec + 1 < back->tracks.size() && back->tracks[rec].name != "Take") ++rec;
+  if (back->tracks[rec].clips.size() == 2) {
+    const song::Clip &a = back->tracks[rec].clips[0], &b = back->tracks[rec].clips[1];
     check(nearly(a.start, 2) && nearly(a.len, 3, 1e-3) && nearly(a.off, 1, 1e-3), "a recording that is not warped: start, length, offset");
     const song::Clip* o = nullptr;
     for (auto& c : s.tracks[3].clips) if (c.id == late) o = &c;
     check(o && nearly(b.start, 14) && nearly(b.len, o->len, 1e-3), "one over the tempo change is as long as before");
-  } else check(false, "both recordings are there");
+  } else {
+    std::string is;
+    for (auto& c : back->tracks[rec].clips) is += " " + c.name + " " + std::to_string(c.start) + "+" + std::to_string(c.len);
+    check(false, "both recordings are there:" + is);
+  }
 
   // level and pan go into the finished sound as the engine plays them
   Pcm p;
