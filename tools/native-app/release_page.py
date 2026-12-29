@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The download page of a release: short file names, a plain title and a text that says what each file is for.
 
-  release_page.py --repo Fortuan-Audio/Fortuan [--tag fortuan-1.863-build1500 | --id 123] [--dry]
+  release_page.py --repo Fortuan421/Fortuan [--tag fortuan-1.863-build1500 | --id 123] [--dry]
 
 Run by downloads.yml after native-ui.yml has published (no --tag: the Latest release), and by whoever adds a file to the
 page later. Running it twice changes nothing. It renames by GitHub's own "rename a file of a release", so no file is sent

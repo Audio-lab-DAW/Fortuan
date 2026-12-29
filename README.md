@@ -9,7 +9,7 @@
 F O R T U A N   -   A L P H A
 ```
 
-**[Get it from the Microsoft Store](https://apps.microsoft.com/detail/9P05V47HX6KB)** · [Releases for Windows, Mac and Linux](https://github.com/Fortuan-Audio/Fortuan/releases/latest) · [Manual](docs/manual/index.md)
+**[Get it from the Microsoft Store](https://apps.microsoft.com/detail/9P05V47HX6KB)** · [Releases for Windows, Mac and Linux](https://github.com/Fortuan421/Fortuan/releases/latest) · [Manual](docs/manual/index.md)
 
 ## Features
 
@@ -76,13 +76,13 @@ The AI assistant is optional. It answers questions and changes your song when yo
 ![Your tools on real buttons](docs/store/10-stream-deck-and-loupedeck.jpg)
 
 ## Download
-**[Install Fortuan](https://fortuan-audio.github.io/Fortuan/install/)**: one button for your computer.
+**[Install Fortuan](https://fortuan421.github.io/Fortuan/install/)**: one button for your computer.
 
 It is free. The Windows and Mac downloads on GitHub are not signed yet, so the computer asks once before the first start: [how to answer it](docs/install.md).
 - **Windows 10 or 11 (64-bit):** get [Fortuan from the Microsoft Store](https://apps.microsoft.com/detail/9P05V47HX6KB). Microsoft signs that copy, so Windows opens it without a warning, and the Store keeps it up to date.
-  - Without the Store: get `Fortuan-Windows-Setup.exe` from the [Releases page](https://github.com/Fortuan-Audio/Fortuan/releases/latest) and open it. It can be newer than the Store's copy, but it is not signed yet, so Windows asks first: More info > Run anyway.
-- **Mac (Apple Silicon and Intel):** get `Fortuan-macOS.pkg` from the [Releases page](https://github.com/Fortuan-Audio/Fortuan/releases/latest) and open it. The first time, allow it in System Settings > Privacy & Security > Open Anyway.
-- **Linux (64-bit PC, 2022 or newer):** get one of these from the [Releases page](https://github.com/Fortuan-Audio/Fortuan/releases/latest).
+  - Without the Store: get `Fortuan-Windows-Setup.exe` from the [Releases page](https://github.com/Fortuan421/Fortuan/releases/latest) and open it. It can be newer than the Store's copy, but it is not signed yet, so Windows asks first: More info > Run anyway.
+- **Mac (Apple Silicon and Intel):** get `Fortuan-macOS.pkg` from the [Releases page](https://github.com/Fortuan421/Fortuan/releases/latest) and open it. The first time, allow it in System Settings > Privacy & Security > Open Anyway.
+- **Linux (64-bit PC, 2022 or newer):** get one of these from the [Releases page](https://github.com/Fortuan421/Fortuan/releases/latest).
   - `Fortuan-Linux.AppImage` runs on every distribution: allow it in its Properties to run as a program, then double-click it.
   - `Fortuan-Linux.deb` for Ubuntu, Debian and Mint, `Fortuan-Linux.rpm` for Fedora and openSUSE: open it to install.
   - Fortuan does not update itself on Linux yet. Download the new file and open it the same way.

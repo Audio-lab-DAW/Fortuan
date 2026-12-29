@@ -23,7 +23,7 @@
 namespace fn::frame {
 using namespace ui;
 
-static const char* const kDownloadPage = "https://github.com/Fortuan-Audio/Fortuan/releases/latest";
+static const char* const kDownloadPage = "https://github.com/Fortuan421/Fortuan/releases/latest";
 
 // ---- window
 

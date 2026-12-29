@@ -10,7 +10,7 @@ enum Page: Int, CaseIterable { case welcome, checks, place, room, ready, work, d
 struct Check: Identifiable { let id: Int; let text: String; let fine: Bool }
 
 final class Work: NSObject, ObservableObject, URLSessionDownloadDelegate {
-  static let releases = "https://api.github.com/repos/Fortuan-Audio/Fortuan/releases?per_page=50"
+  static let releases = "https://api.github.com/repos/Fortuan421/Fortuan/releases?per_page=50"
   static let disk = "/Library/Application Support/Fortuan OS/fortuan-os-disk"
   static let image = "Fortuan-OS-MacBook.img.xz"  // for a whole disk or stick
   static let files = "Fortuan-OS-MacBook.zip"     // for the room beside macOS
