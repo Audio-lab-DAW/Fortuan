@@ -340,8 +340,8 @@ int main(int argc, char** argv) {
   ai::testHttp = fake;
   auto& net = singer::netFilesForTests();
   const auto real = net;
-  check(net.size() == 1 && net[0].id == "soulx" && net[0].urls.size() == 2 && net[0].urls[0].find("Fortuan-Audio/Fortuan/releases/download/singer-models/soulx-q8.gguf") != std::string::npos &&
-            net[0].urls[1].find("Audio-lab-DAW/Fortuan421/") != std::string::npos,
+  check(net.size() == 1 && net[0].id == "soulx" && net[0].urls.size() == 2 && net[0].urls[0].find("Fortuan421/Fortuan/releases/download/singer-models/soulx-q8.gguf") != std::string::npos &&
+            net[0].urls[1].find("Fortuan-Audio/Fortuan/") != std::string::npos,
         "one network, two addresses");
   check(std::lround(net[0].file.mb) == 722, "its size: " + std::to_string(net[0].file.mb) + " MB");
   net[0].file.sha256 = ai::sha256(gNet.body.data(), gNet.body.size());
