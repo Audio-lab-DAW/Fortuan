@@ -21,7 +21,7 @@ const all = async what => {
   }
 };
 
-const PLATS = ['mac-arm64', 'mac-x64', 'win-x64', 'linux-x64'], RELEASE = 'https://github.com/Fortuan-Audio/Fortuan/releases/download/crash-symbols/';
+const PLATS = ['mac-arm64', 'mac-x64', 'win-x64', 'linux-x64'], RELEASE = 'https://github.com/Fortuan421/Fortuan/releases/download/crash-symbols/';
 const folder = process.env.SYMBOLS || join(data, 'symbols'), tables = new Map();
 async function table({ ver, build, plat }) {
   // Strangers sent these three: nothing else may reach a path or an address.

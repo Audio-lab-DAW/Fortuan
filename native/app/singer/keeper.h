@@ -1,5 +1,6 @@
-// Fortuan Native: Vocal's real voice, line by line (28 Dec 2026, wave 2 of the vocals). The quick sketch sings at once; behind it a network
-// (network.h) sings the song's lines one after the other, and each one takes the sketch's place as soon as it is there.
+// Fortuan Native: Vocal's real voices, line by line (28 Dec 2026, wave 2 of the vocals). A network (network.h) sings the lines of the lead, the
+// doubles and the harmonies one after the other. A line never sung before is silent until it is there; one that was edited goes on in its last
+// version until then. Nothing else stands in for it (Ilja, 29 Dec 2026: no robot voice where a real one is meant).
 //
 //   dress()   called while a scene is made (song/song.h, setSungLines): the lines of one Vocal that are finished lie on the engine's shelf
 //             (engine/core/sung_shelf.h), and the scene gets their name. For the song that plays it also notes what is still to sing.
@@ -15,6 +16,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "../engine/core/sung_shelf.h"
 #include "core/ui/view.h"
 #include "singer/network.h"
 #include "song/tempo.h"
@@ -35,17 +37,22 @@ class Keeper : public ui::View {
   Keeper(std::unique_ptr<Network> net, std::string folder, Host host);
   ~Keeper() override;
 
-  std::string dress(const std::string& track, const fm::Value& inst, const song::TempoMap& tempo, bool live);  // the name for "vn", "" = only the sketch
+  std::string dress(const std::string& track, const fm::Value& inst, const song::TempoMap& tempo, bool live);  // the name for "vn"; "" = the robot effect, or no words
   void liveDone();                       // a scene of the playing song is complete: tracks that were not in it have nothing to sing
   void look();                           // something changed that it may wait for (Stop, power, a download)
   void letGo();                          // the network's file goes away
   void quit();                           // the app ends: nobody is called any more
 
-  struct State { int lines = 0, ready = 0, failed = 0; bool singing = false; std::string waits, broken; };  // of one Vocal, or of all of them ("")
+  struct State {
+    int lines = 0, ready = 0, failed = 0, renewing = 0;  // renewing: not ready, but the last version is heard; what is left is silent
+    bool singing = false, missing = false;               // missing: the network has to be downloaded first
+    std::string waits, broken;
+  };  // of one Vocal, or of all of them ("")
   State state(const std::string& track = "") const;
-  std::string exportNote() const;        // "" = every line is there, or there is no network
-  enum class Is { Sketch, Waiting, Singing, Ready, Failed };
-  Is lineIs(const std::string& track, double beat) const;  // the line that is sung at this song beat
+  std::string exportNote() const;        // "" = every line is there
+  enum class Is { None, Waiting, Singing, Ready, Failed };
+  Is lineIs(const std::string& track, double beat) const;  // the lead's line at this song beat
+  bool renews(const std::string& track, double beat) const;  // and whether its last version is heard meanwhile
   Network& network() { return *fNet; }
 
   static constexpr double kRest = 60;    // seconds without work until the network's memory is given back
@@ -57,12 +64,13 @@ class Keeper : public ui::View {
   void wake(double now) override;
 
  private:
-  struct Sound { std::shared_ptr<const std::vector<float>> wav; float level = 1; };  // level: what makes it as loud as the sketch
-  struct Want { Line line; std::string key; };
-  struct Track { std::vector<Want> lines; bool seen = false; };
+  struct Sound { std::shared_ptr<const std::vector<float>> wav; float level = 1; };  // level: what makes every line as loud as the others
+  struct Want { Line line; std::string key; bool old = false; };  // old: its last version is heard
+  struct Track { std::vector<Want> lines; std::vector<al::shelf::Line> heard; bool seen = false; };  // heard: what the engine has now
   const Sound* sound(const std::string& key);  // from memory or the folder; null = not sung yet
   std::string fileOf(const std::string& key) const;
   const Want* next() const;
+  const Want* leadAt(const std::string& track, double beat) const;
   bool wanted(const std::string& key) const;
   void begin(const Want& w);
   void finished(const std::string& key, bool ok, const std::string& why);

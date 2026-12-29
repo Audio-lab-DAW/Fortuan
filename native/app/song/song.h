@@ -1397,7 +1397,7 @@ SkColor parseColor(std::string_view css, SkColor fallback);
 
 // the file of a Cortex's model: `id` as in inst.ma, `model` = the song's own one ({name, g, b64, p64}) or nothing; "" = none
 void setCortexFiles(std::function<std::string(const std::string& id, const fm::Value& model)> file);
-// Vocal's real voice (singer/keeper.h): the name of this track's finished lines on the engine's shelf, "" = only the sketch.
+// Vocal's real voice (singer/keeper.h): the name of this track's finished lines on the engine's shelf, "" = the robot effect.
 // live: this is the scene of the song that plays (ArrangeScreen::reloadEngine), so what is missing may be sung
 void setSungLines(std::function<std::string(const std::string& track, const fm::Value& inst, const TempoMap& tempo, bool live)> lines);
 struct SungLive { SungLive(); ~SungLive(); };  // while it lives, scenes are made for the song that plays

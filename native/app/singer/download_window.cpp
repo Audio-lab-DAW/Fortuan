@@ -82,10 +82,10 @@ class Turns : public View {
       const float w = utf8::width(ui::labelFont(x.text, s, 10.5f), s);
       ui::labelAt(c, x, s, centre - w / 2, r.height() - 10, 10.5f, col);
     };
-    caption("Sketch", (left + l1) / 2, x.th.mut);
+    caption("Lyrics", (left + l1) / 2, x.th.mut);
     caption("Real voice", (r0 + right) / 2, x.th.lab);
   }
-  std::string describe() const override { return "sketch to real voice"; }
+  std::string describe() const override { return "lyrics to real voice"; }
 };
 
 class Bar : public View {
@@ -130,8 +130,8 @@ class DownloadView : public Box {
     add<Turns>();
     View* words = add<View>();
     words->gap(4).padding(0, 2);
-    words->add<Label>(n.what, 3, Label::Ink, 600);
-    words->add<Label>("Optional. Everything stays on this computer.", 2, Label::Lab);
+    fWhat = words->add<Label>(n.what, 3, Label::Ink, 600);
+    fSay = words->add<Label>("", 2, Label::Lab);
     Label* facts = words->add<Label>(std::to_string(std::lround(n.file.mb)) + " MB · " + n.licence + " · " + n.by, 1, Label::Mut);
     facts->tip = n.link;
 
@@ -146,20 +146,18 @@ class DownloadView : public Box {
     fBar = fStatus->add<Bar>();
 
     fButtons = add<View>();
-    fButtons->row().gap(8).justify(2).alignItems(1);
+    fButtons->row().gap(8).alignItems(1);
     refresh();
   }
   // what the state is now; the buttons are made anew only when it is another kind of state
   void refresh() {
-    const bool can = available(fAi);
     const State st = state(fAi, fId);
     const bool first = !fMade, turned = first || st.phase != fPhase;
     fPhase = st.phase;
     fMade = true;
     const bool busy = st.phase == Stage::Loading || st.phase == Stage::Checking;
     std::string text;
-    if (!can) text = "Not available in this version.";
-    else if (st.phase == Stage::Loading)
+    if (st.phase == Stage::Loading)
       text = st.megabytes > 0 ? std::to_string((long long)st.megabytes) + " of " + std::to_string(std::lround(fMb)) + " MB" : "Connecting…";
     else if (st.phase == Stage::Checking) text = "Checking file…";
     else if (st.phase == Stage::Ready) text = "Ready";
@@ -167,21 +165,26 @@ class DownloadView : public Box {
     if (busy) fBar->set(st.fraction);
     fText->setText(text);
     if (turned) {
+      fWhat->setText(st.phase == Stage::Ready ? "Vocal now sings with a real voice." : netFile(fId)->what);
+      fSay->setText(busy ? "You can close this window." : st.phase == Stage::Ready ? "Everything stays on this computer." : "Optional. Everything stays on this computer.");
+      fWhat->refresh();
+      fSay->refresh();
       fText->refresh();
       fStatus->setHidden(text.empty());
-      fTick->setHidden(st.phase != Stage::Ready || !can);
+      fTick->setHidden(st.phase != Stage::Ready);
       fBar->setHidden(!busy);
       fButtons->clearChildren();
-      if (!can) {
-      } else if (busy) {
+      if (st.phase != Stage::Ready) fButtons->add<View>()->grow();
+      if (busy) {
         button("Stop", [this] { stop(fId); refresh(); });
       } else if (st.phase == Stage::Ready) {
         button("Remove", [this] { askRemove(); });
+        fButtons->add<View>()->grow();
+        button("Done", [this] { window()->closeLayer(this); })->setOn(true);
       } else {
         button("Not now", [this] { window()->closeLayer(this); });
         button(st.phase == Stage::Failed ? "Try again" : "Download", [this] { begin(); })->setOn(true);
       }
-      fButtons->setHidden(!can);
       relayout();
     }
     if (busy && window() && !fWaiting) {
@@ -201,7 +204,7 @@ class DownloadView : public Box {
     ui::Window& w = *window();
     const NetFile* n = netFile(fId);
     std::weak_ptr<int> life = fLife;
-    ui::openAsk(w, winRect(), "Remove " + (n ? n->name : fId) + "?", "Vocal sings with its sketch voice again.", {"Keep", "Remove"},
+    ui::openAsk(w, winRect(), "Remove " + (n ? n->name : fId) + "?", "Lines sung already stay. New ones stay silent.", {"Keep", "Remove"},
                 [this, life, &w](int i) {
                   if (i != 1 || life.expired() || !w.hasLayer(this)) return;
                   const bool gone = remove(fAi, fId);
@@ -235,7 +238,7 @@ class DownloadView : public Box {
   bool fMade = false, fWaiting = false;
   View *fStatus, *fButtons;
   Tick* fTick;
-  Label* fText;
+  Label *fText, *fWhat, *fSay;
   Bar* fBar;
   std::shared_ptr<int> fLife = std::make_shared<int>(0);
 };
@@ -246,6 +249,7 @@ ui::View* openDownload(ai::AiServices& ai, const std::string& id) {
   const NetFile* n = netFile(id);
   if (!n) return nullptr;
   ui::Window& w = ai.win;
+  if (!available(ai)) { w.notify(n->name + ": not available in this version", 2); return nullptr; }
   for (ui::View* l : w.layers())
     if (l->describe() == "download " + id) {
       static_cast<DownloadView*>(l)->refresh();

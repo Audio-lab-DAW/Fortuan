@@ -4,22 +4,35 @@
 #include <cmath>
 #include <cstdio>
 
+#include "../instruments/vox.h"
 #include "../singing/words.h"
 #include "ai/net.h"
 
 namespace fn::singer {
 
 namespace {
-constexpr double kLead = .3, kTail = .3;  // seconds of rest around a line: room for the first consonants and the last breath
+constexpr double kLead = .3, kTail = .5;  // seconds of rest around a line: room for the first consonants, and for the voice to die away
+constexpr double kBreath = .26;           // seconds a singer needs between two lines: the last note gives them
 constexpr double kMost = 18;              // seconds: a longer line is sung in parts (the network's memory and patience)
 double num(const fm::Value& v, double d = 0) { return v.isNum() && std::isfinite(v.num()) ? v.num() : d; }
-bool on(const fm::Value& v) { return v.isBool() ? v.boolean() : num(v) != 0; }
 
 struct Note {
   double a = 0, b = 0, beat = 0, loud = .8;  // seconds of the song, its beat
-  int pitch = 60, line = 0, take = 0, word = 0;  // word: which of `words`
+  int pitch = 60, line = 0, word = 0;        // word: which of `words`
+  uint32_t seed = 1;
   bool first = false;
 };
+// the few settings the choir reads, as the engine holds them
+al::JValue jOf(const fm::Value& v) {
+  al::JValue o;
+  if (v.isBool()) { o.t = al::JValue::Bool; o.b = v.boolean(); }
+  else if (v.isNum() && std::isfinite(v.num())) { o.t = al::JValue::Number; o.n = v.num(); }
+  else if (v.isStr()) { o.t = al::JValue::String; o.s = std::string(v.str()); }
+  else if (v.isArr()) { o.t = al::JValue::Array; for (size_t i = 0; i < v.size(); ++i) o.a.push_back(jOf(v.at(i))); }
+  else if (v.isObj()) { o.t = al::JValue::Object; for (uint32_t i = 0; i < v.obj()->size(); ++i) o.o.emplace_back(fm::keyText(v.obj()->keyAt(i)), jOf(v.obj()->valAt(i))); }
+  else o.t = al::JValue::Null;
+  return o;
+}
 }  // namespace
 
 double Line::seconds() const {
@@ -38,54 +51,42 @@ std::string Line::key(const std::string& network) const {
   return ai::sha256(t.data(), t.size()).substr(0, 32);
 }
 
-std::vector<Line> linesOf(const fm::Value& inst, const song::TempoMap& tempo) {
-  std::vector<Line> out;
-  const fm::Value vs = inst.get("vs"), vox = inst.get("vox"), crew = vox.get("crew");
-  if (!vs.isArr() || !vs.size()) return out;
-  for (size_t i = 0; i < crew.size(); ++i)
-    if (crew.at(i).get("k").str() == "lead" && on(crew.at(i).get("off"))) return out;  // the lead is silent
-  std::string who(vox.get("who").str());
-  if (who.empty()) who = num(inst.get("size"), 16) < 15.6 ? "mira" : "teo";  // nobody chosen: as long a throat as the knob says
-  const int shift = (int)std::lround(num(inst.get("tune")));
-
-  // the melody: the highest note of each moment, with the syllable that is written on any note of it
-  std::vector<fm::Value> E;
-  for (size_t i = 0; i < vs.size(); ++i) if (vs.at(i).size() >= 8) E.push_back(vs.at(i));
-  std::stable_sort(E.begin(), E.end(), [](const fm::Value& a, const fm::Value& b) { return num(a.at(0)) < num(b.at(0)) - 1e-9; });
+namespace {
+void partLines(const al::inst::sung::Part& P, int part, const std::string& who, int shift, const song::TempoMap& tempo, std::vector<Line>& out) {
+  const bool lead = P.role == al::inst::sung::LEAD;
   std::vector<Note> N;
   std::vector<std::string> words;
   int li = -1, wi = -1;
-  for (size_t i = 0; i < E.size();) {
-    size_t j = i, top = i, said = E.size();
-    const double b0 = num(E[i].at(0));
-    for (; j < E.size() && num(E[j].at(0)) < b0 + .02; ++j) {
-      if (num(E[j].at(2)) > num(E[top].at(2))) top = j;
-      if (said == E.size() && !E[j].at(7).str().empty()) said = j;
-    }
-    const fm::Value &m = E[top], &w = said < E.size() ? E[said] : m;
-    const std::string ph(w.at(7).str());
+  uint32_t at = 0;
+  for (size_t i = 0; i < P.n.size(); ++i) {
+    const auto& m = P.n[i];
     Note n;
-    n.beat = b0;
-    n.a = tempo.secOf(b0);
-    n.b = tempo.secOf(b0 + std::max(1e-3, num(m.at(1), .25)));
-    n.pitch = std::clamp((int)std::lround(num(m.at(2), 60)) + shift, 24, 96);
-    n.loud = .42 + .55 * num(m.at(3), .8);
-    n.take = (int)num(m.at(11));
-    i = j;
+    n.beat = m.b;
+    // nobody doubles a voice to the millisecond, and a further take is not the first one again. Counted from the line's first note, so
+    // that a line keeps its take whatever is written before it
+    const bool on = !P.said[i].empty() && m.line != li;
+    at = on || !i ? 0 : at + 1;
+    n.seed = P.seed * 7919u + (uint32_t)m.take * 104729u;
+    const double late = (lead ? 0 : .02 * al::inst::sung::roll(n.seed, at)) + (m.take > 0 ? .016 * al::inst::sung::roll(n.seed + 1, at) : 0);
+    n.a = std::max(0., tempo.secOf(m.b) + late);
+    n.b = std::max(n.a + .02, tempo.secOf(m.e));
+    n.pitch = std::clamp((int)std::lround(m.m) + shift, 24, 96);
+    n.loud = m.loud;
+    const std::string& ph = P.said[i];
     if (ph.empty()) {  // the vowel before goes on
       if (words.empty()) continue;
       n.line = li;
       n.word = (int)words.size() - 1;
     } else {
-      const int l = (int)num(w.at(4)), k = (int)num(w.at(5));
-      const std::string s = [&] { std::string r; for (const std::string& x : al::vox::splitSounds(ph)) r += (r.empty() ? "" : "-") + x; return r; }();
-      if (l != li || k != wi || words.empty()) { words.push_back(s); n.first = true; }
+      std::string s;
+      for (const std::string& x : al::vox::splitSounds(ph)) s += (s.empty() ? "" : "-") + x;
+      if (m.line != li || m.wi != wi || words.empty()) { words.push_back(s); n.first = true; }
       else words.back() += "-" + s;  // a further syllable of the word
-      li = l, wi = k;
-      n.line = l;
+      li = m.line, wi = m.wi;
+      n.line = li;
       n.word = (int)words.size() - 1;
     }
-    if (!N.empty()) N.back().b = std::max(N.back().a + .01, std::min(N.back().b, n.a));
+    if (!N.empty()) { n.a = std::max(n.a, N.back().a + .02); n.b = std::max(n.b, n.a + .02); N.back().b = std::max(N.back().a + .01, std::min(N.back().b, n.a)); }
     N.push_back(n);
   }
 
@@ -110,21 +111,26 @@ std::vector<Line> linesOf(const fm::Value& inst, const song::TempoMap& tempo) {
     cut(cut, a, b);
     a = b;
   }
+  // a breath before the next line: two lines never run into each other
+  for (size_t p = 0; p + 1 < parts.size(); ++p) {
+    Note& last = N[parts[p].second - 1];
+    last.b = std::max(last.a + .55 * (last.b - last.a), std::min(last.b, N[parts[p + 1].first].a - kBreath));
+  }
 
   const double bps = tempo.first() / 60;  // the engine counts beats at the first tempo
-  for (size_t p = 0; p < parts.size(); ++p) {
-    const auto [a, b] = parts[p];
+  for (const auto& [a, b] : parts) {
     Line L;
     L.who = who;
-    L.seed = 1 + (uint32_t)N[a].take * 7919u;
+    L.part = part;
+    L.lead = lead;
+    L.seed = 1 + N[a].seed % 1000003u;
     L.beat = N[a].beat;
     L.end = tempo.beatOf(N[b - 1].b);
-    L.at = tempo.line(N[a].beat) - kLead * bps;
-    // where two lines are close, they meet in the middle of the rest between them; a word's first consonants belong to it
-    const double before = p ? N[a].a - N[parts[p - 1].second - 1].b : 9, after = p + 1 < parts.size() ? N[parts[p + 1].first].a - N[b - 1].b : 9;
-    L.from = tempo.line(N[a].beat) - std::min(kLead, std::max(.05, before * .7)) * bps;
-    L.notes.push_back({kLead, "", 0, 1});
-    double t = kLead;
+    const double before = std::min(kLead, N[a].a);  // a line at the very start of the song has no time before it: its first consonant is sung on the beat
+    L.at = (N[a].a - before) * bps;
+    L.from = N[a].a * bps;
+    double t = 0;
+    if (before > .02) { L.notes.push_back({before, "", 0, 1}); t = before; }
     for (size_t i = a; i < b; ++i) {
       if (i > a) {
         const double rest = N[i].a - N[i - 1].b;
@@ -135,10 +141,26 @@ std::vector<Line> linesOf(const fm::Value& inst, const song::TempoMap& tempo) {
       L.notes.push_back({N[i].b - N[i].a, words[(size_t)N[i].word], N[i].pitch, N[i].first ? 2 : 3});
       t += N[i].b - N[i].a;
     }
-    L.to = L.at + (t + std::min(kTail, std::max(0., after * .3))) * bps;
+    L.to = L.at + t * bps;
     L.notes.push_back({kTail, "", 0, 1});
     out.push_back(std::move(L));
   }
+}
+}  // namespace
+
+std::vector<Line> linesOf(const fm::Value& inst, const song::TempoMap& tempo) {
+  std::vector<Line> out;
+  if (!inst.get("vs").isArr() || !inst.get("vs").size()) return out;
+  al::JValue o;
+  o.t = al::JValue::Object;
+  for (const char* k : {"vs", "vr", "vk", "vox"}) o.o.emplace_back(k, jOf(inst.get(k)));
+  al::inst::sung::Choir C;
+  C.read(o, (int)std::lround(num(inst.get("sing"), 1)));
+  std::string own(inst.get("vox").get("who").str());
+  if (!al::vox::personOf(own)) own = num(inst.get("size"), 16) < 15.6 ? "mira" : "teo";  // nobody chosen: as long a throat as the knob says
+  const int shift = (int)std::lround(num(inst.get("tune")));
+  for (size_t i = 0; i < C.parts.size(); ++i) partLines(C.parts[i], (int)i, C.parts[i].own ? C.parts[i].who.id : own, shift, tempo, out);
+  std::stable_sort(out.begin(), out.end(), [](const Line& a, const Line& b) { return a.at < b.at; });
   return out;
 }
 
