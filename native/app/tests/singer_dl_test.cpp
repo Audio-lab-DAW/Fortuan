@@ -419,7 +419,7 @@ int main(int argc, char** argv) {
     check(leftIn(r) == std::vector<std::string>{"soulx-q8.gguf"}, "one file, under its own name:" + list(leftIn(r)));
     check(singer::have(r.ai().store, "soulx") && fs::exists(fs::u8path(singer::pathOf(r.ai().store, "soulx"))), "have and pathOf");
     check(ready == 1 && changed == 1, "the app is told once (" + std::to_string(ready) + ", " + std::to_string(changed) + ")");
-    check(r.shows("Ready") && r.shows("Remove") && !r.shows("Download"), "Ready, and Remove");
+    check(r.shows("Ready") && r.shows("Vocal now sings with a real voice.") && r.shows("Remove") && r.shows("Done") && !r.shows("Optional") && !r.shows("Download"), "Ready: Done, and Remove");
     r.shot("5-ready");
     int drawn = 0;
     for (int i = 0; i < 120; ++i) { r.now += 1 / 60.0; drawn += r.app->needsFrame(r.now); }
@@ -518,11 +518,9 @@ int main(int argc, char** argv) {
   {
     ai::testHttp = none;
     Rig r((out / "state-web").string(), O);
-    r.open();
-    check(r.shows("Not available in this version.") && !r.shows("Download"), "no network layer: it says so, no button that does nothing");
+    check(!r.open() && !r.layer(), "no network layer: no window that offers what can't be had");
     singer::start(r.ai(), "soulx");
     check(r.state().phase == Stage::Idle, "nothing starts");
-    r.shot("8-not-here");
   }
 
   net = real;
