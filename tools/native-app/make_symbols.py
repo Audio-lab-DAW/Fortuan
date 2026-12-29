@@ -38,7 +38,9 @@ def linux(path):
 def windows(path):
     text = open(path, encoding="utf-8", errors="replace").read()
     base = int(re.search(r"Preferred load address is ([0-9a-fA-F]+)", text)[1], 16)
-    found = [(int(m[2], 16) - base, m[1]) for m in re.finditer(r"^ [0-9a-f]{4}:[0-9a-f]{8}\s+(\S+)\s+([0-9a-f]{16}) f ", text, re.M)]
+    # lld-link writes no "f" beside a function (Microsoft's linker does), so a function is whatever lies in a section of code
+    code = set(re.findall(r"^ ([0-9a-f]{4}):[0-9a-f]{8} [0-9a-f]+H \S+\s+CODE\s*$", text, re.M))
+    found = [(int(m[3], 16) - base, m[2]) for m in re.finditer(r"^ ([0-9a-f]{4}):[0-9a-f]{8}\s+(\S+)\s+([0-9a-f]{16}) ", text, re.M) if m[1] in code]
     tool = shutil.which("llvm-undname") or next((p for p in (r"C:\Program Files\LLVM\bin\llvm-undname.exe",) if os.path.exists(p)), None)
     if not tool:
         print("::warning title=Symbols::no llvm-undname, the names stay as the linker writes them")

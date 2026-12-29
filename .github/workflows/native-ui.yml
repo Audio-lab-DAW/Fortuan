@@ -801,6 +801,7 @@ jobs:
           build/Release/fortuan_native_update_test.exe --out upd-net --net
           build/Release/fortuan_native_update_test.exe --out upd-pkg --package Fortuan-Native-windows-x64.zip
       - name: Names of the functions, for reading crash reports
+        continue-on-error: true   # it holds no update back
         run: |
           V=$(head -n1 native/app/res/daw-version.txt | tr -d '[:space:]')
           export PATH="$PATH:/c/Program Files/LLVM/bin"
