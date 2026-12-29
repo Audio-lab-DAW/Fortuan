@@ -87,11 +87,14 @@ Curve pitchOf(const std::vector<float>& x, const std::vector<Syl>& notes) {
     out[(size_t)f] = std::max(1, (int)std::lround(P[(size_t)at].semi * 100));
     at = from[(size_t)f][(size_t)at];
   }
-  // a single voiced or silent frame is a slip of the measuring
+  // a single silent frame is a slip of the measuring
   for (int f = 1; f + 1 < F; ++f) {
     int &a = out[(size_t)f - 1], &b = out[(size_t)f], &c = out[(size_t)f + 1];
     if (!b && a && c && std::abs(a - c) < 200) b = (a + c) / 2;
-    else if (b && !a && !c) b = 0;
+  }
+  for (int f = 0, g = 0; f < F; f = g) {  // and so are up to 60 ms with silence around them: a breath
+    for (g = f + 1; g < F && !out[(size_t)g] == !out[(size_t)f];) ++g;
+    if (out[(size_t)f] && g - f <= 3) std::fill(out.begin() + f, out.begin() + g, 0);
   }
   return out;
 }

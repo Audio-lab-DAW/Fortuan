@@ -3,6 +3,8 @@
 //   fortuan_native_vocal_window_test --out DIR [--theme ID]
 #include <algorithm>
 #include <cmath>
+#include <thread>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -214,11 +216,13 @@ struct Stand : singer::Network {
 };
 }  // namespace
 
+// --real PROGRAM WEIGHTS: at the end fortuan-singer itself sings, and the window is seen with its pitch (OUT/real-*.png)
 int main(int argc, char** argv) {
-  std::string out = "vocal-window-out", theme;
+  std::string out = "vocal-window-out", theme, program, weights;
   for (int i = 1; i + 1 < argc; ++i) {
     if (std::string(argv[i]) == "--out") out = argv[i + 1];
     if (std::string(argv[i]) == "--theme") theme = argv[i + 1];
+    if (std::string(argv[i]) == "--real" && i + 2 < argc) program = argv[i + 1], weights = argv[i + 2];
   }
   fs::create_directories(out);
   Rig R(out);
@@ -768,6 +772,42 @@ int main(int argc, char** argv) {
   R.resize(1000, 640);
   R.shot("12-small");
   R.resize(1440, 900);
+
+  if (!program.empty()) {
+    auto edited = [&] { R.app->arrangement()->edited(true), R.settle(0.5); };
+    auto sung = [&](const std::string& what) {
+      bool busy = true;
+      for (int i = 0; busy && i < 3000; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        R.settle(0.1);
+        busy = starts(w, "Singing ") || starts(w, "Renewing");
+      }
+      check(!busy && !starts(w, "Not sung"), "the real singer: " + what);
+      R.shot(what);
+    };
+    sv::clearNotes(R.song(), clipId());
+    sv::setText(R.song(), clipId(), "Stay with me until the morning light\nI can hear you breathing in the night");
+    edited();
+    press("Solo");
+    singer::SoulxAt to;
+    to.program = program, to.logs = out, to.threads = 4;
+    to.file = [weights] { return weights; };
+    R.app->dropSinger();
+    R.app->wireSinger(singer::makeSoulx(std::move(to)));
+    R.app->arrangement()->soundChanged(true);
+    R.settle(1.5);
+    sung("real-1-sung");
+    press("Draw pitch");
+    const SkRect a = roll->noteRect(1), b = roll->noteRect(3);
+    const SkPoint from = at(roll, a.centerX(), a.centerY() - 12), end = at(roll, b.centerX(), b.centerY() - 26);
+    R.ptr(PointerEvent::Move, from), R.ptr(PointerEvent::Down, from);
+    for (int i = 1; i <= 12; ++i) R.ptr(PointerEvent::Move, {from.x() + (end.x() - from.x()) * (float)i / 12, from.y() + (end.y() - from.y()) * (float)i / 12 + 8 * std::sin((float)i / 2)});
+    R.ptr(PointerEvent::Up, end);
+    R.settle(1.5);
+    check(sv::changed(clip(), 2), "a stroke over the real line");
+    sung("real-2-drawn");
+    R.app->dropSinger();
+  }
 
   std::printf("%d failed\n", gFails);
   return gFails ? 1 : 0;
