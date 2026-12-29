@@ -1,0 +1,80 @@
+{
+ "_": "The framework map of Fortuan. Change this file in the same pull request that changes how the app is put together, then run: python3 docs/framework-map/build.py  (see README.md). status: built (default), building, planned. about:false = not on the About map. kind = colour: sound, notes, song, screen, work, net.",
+ "columns": [
+  {
+   "title": "You",
+   "items": [
+    {"id": "hands","kind": "notes","icon": "mouse","name": "Mouse and keys","sub": "the computer"},
+    {"id": "midi","kind": "notes","icon": "keys","name": "MIDI controllers","sub": "keyboards, Push, MPE"},
+    {"id": "mic","kind": "sound","icon": "mic","name": "Mic and line in","sub": "recording"},
+    {"id": "files","kind": "song","icon": "file","name": "Your files","sub": ".421 songs, samples"}
+   ]
+  },
+  {
+   "title": "The app",
+   "items": [
+    {"id": "screen","kind": "screen","icon": "screen","name": "Screen","sub": "drawn with Skia","list": ["Arrange","Clip launcher (Live)","Piano roll","Devices","Mixer and 3D room","Automation","Browser"],"code": ["native/app/arrange","native/app/mixer","native/app/pianoroll","native/app/devices"]},
+    {"id": "song","kind": "song","icon": "song","name": "The song","sub": "one model of everything","list": ["Undo and Time Machine","Autosave","Save, open and export"],"code": ["native/model"]}
+   ]
+  },
+  {
+   "title": "Sound engine · 421Thalamus",
+   "items": [
+    {"id": "playback","kind": "sound","icon": "song","name": "Playback","sub": "clips, tempo, warping","code": ["native/engine/thalamus"]},
+    {"id": "instruments","kind": "sound","icon": "piano","name": "Instruments","sub": "49 built in","code": ["native/instruments"]},
+    {"id": "effects","kind": "sound","icon": "fx","name": "Effects and MIDI tools","sub": "100 built in","code": ["native/engine/core"]},
+    {"id": "plugins","kind": "sound","icon": "plug","name": "Your plug-ins","sub": "VST3, CLAP, LV2, with ARA","code": ["native/engine/plug","native/host"],"note": "Run inside the app: one that crashes can take Fortuan down. The first scan runs apart."},
+    {"id": "mixgraph","kind": "sound","icon": "mix","name": "Mixer","sub": "tracks, groups, sends, master","code": ["native/engine/mix"]},
+    {"id": "mod","kind": "notes","icon": "mod","name": "Modulation","sub": "moves any dial"},
+    {"id": "record","kind": "sound","icon": "rec","name": "Recorder","sub": "takes, Capture"}
+   ]
+  },
+  {
+   "title": "You hear",
+   "items": [
+    {"id": "out","kind": "sound","icon": "out","name": "Speakers","sub": "or headphones","list": ["Mac: Core Audio","Windows: WASAPI","Linux: ALSA"],"code": ["native/common"]},
+    {"id": "asio","kind": "sound","icon": "out","name": "ASIO","sub": "Windows, for New Year","status": "planned","about": false}
+   ]
+  }
+ ],
+ "rows": [
+  {
+   "title": "On your computer, in the background",
+   "items": [
+    {"id": "stems","kind": "work","icon": "split","name": "Stem split","sub": "vocals, drums, more","code": ["native/app/ai/stems.h"]},
+    {"id": "mixcheck","kind": "work","icon": "check","name": "Mix check","sub": "levels, clashes"},
+    {"id": "similar","kind": "work","icon": "ear","name": "Similar sounds","sub": "listens to samples","code": ["native/app/similar"]},
+    {"id": "generate","kind": "work","icon": "piano","name": "Generate and Sing","sub": "ideas, hum to notes"}
+   ]
+  },
+  {
+   "title": "Online, only when used",
+   "items": [
+    {"id": "assistant","kind": "net","icon": "chat","name": "Assistant","sub": "the service you choose"},
+    {"id": "updates","kind": "net","icon": "down","name": "Updates","sub": "new versions"},
+    {"id": "splice","kind": "net","icon": "net","name": "Splice","sub": "samples","code": ["native/app/splice"]},
+    {"id": "feedback","kind": "net","icon": "chat","name": "Feedback","sub": "reports to the makers"}
+   ]
+  }
+ ],
+ "wires": [
+  {"from": "hands","to": "screen","kind": "notes"},
+  {"from": "midi","to": "screen","kind": "notes"},
+  {"from": "screen","to": "mod","kind": "notes"},
+  {"from": "mic","to": "record","kind": "sound","lane": 1},
+  {"from": "files","to": "song","kind": "song"},
+  {"from": "screen","to": "song","kind": "song","both": true},
+  {"from": "song","to": "playback","kind": "song"},
+  {"from": "mixgraph","to": "out","kind": "sound"},
+  {"from": "midi","to": "instruments","kind": "notes","status": "planned","about": false,"lane": 0},
+  {"from": "playback","to": "instruments","kind": "sound"},
+  {"from": "instruments","to": "effects","kind": "sound"},
+  {"from": "effects","to": "plugins","kind": "sound"},
+  {"from": "plugins","to": "mixgraph","kind": "sound"}
+ ],
+ "platforms": "Mac, Windows, Linux and Fortuan OS",
+ "next": [
+  {"name": "Direct key path","what": "MIDI and computer keys go straight to the engine. Today they pass the screen first. Proposed, waiting for your yes.","status": "planned"},
+  {"name": "ASIO on Windows","what": "For New Year, well built in.","status": "planned"}
+ ]
+}
