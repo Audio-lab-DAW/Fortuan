@@ -40,15 +40,16 @@ def preset(i, name, **v):
     return {'id': i, 'name': name, 'v': dict(sorted({**BASE, **v}.items()))}
 
 
+# Level: as Ilja heard and marked them in the sound picker (29 Dec 2026), 8 dB up from the first values.
 PRESETS = [
-    preset('slap', 'Start with|Slap', beat=.19, rep=12, lev=-10, room=0, lowc=250, highc=4200, dark=20, width=0, side='Middle'),
-    preset('groove', 'Start with|Groove'),
-    preset('throw', 'Start with|Throw', beat=.5, rep=68, lev=-4, room=35, mach='Worn', lowc=260, highc=3600, dark=30, width=60, feed='ends'),
-    preset('wide', 'Start with|Wide', beat=.25, rep=10, lev=-9, room=30, mach='Clean', lowc=300, highc=7000, dark=0, width=85, side='Wide'),
-    preset('dub', 'Start with|Dub', rep=80, lev=-5, room=45, mach='Oil', lowc=320, highc=2800, dark=45, width=45, feed='ends'),
-    preset('trip', 'More|Triplet space', beat=2 / 3, rep=45, lev=-8, room=60, mach='Bucket', lowc=220, highc=3200, dark=30, width=70),
-    preset('phone', 'More|Old phone answer', beat=.5, rep=30, lev=-5, room=20, mach='Phone', str=80, lowc=300, highc=3400, dark=0, width=80, feed='ends'),
-    preset('gallop', 'More|Dark gallop', beat=.5, rep=60, lev=-9, room=65, mach='Worn', swing=60, lowc=260, highc=2600, dark=50, width=60),
+    preset('slap', 'Start with|Slap', beat=.19, rep=12, lev=-2, room=0, lowc=250, highc=4200, dark=20, width=0, side='Middle'),
+    preset('groove', 'Start with|Groove', lev=1),
+    preset('throw', 'Start with|Throw', beat=.5, rep=68, lev=4, room=35, mach='Worn', lowc=260, highc=3600, dark=30, width=60, feed='ends'),
+    preset('wide', 'Start with|Wide', beat=.25, rep=10, lev=-1, room=30, mach='Clean', lowc=300, highc=7000, dark=0, width=85, side='Wide'),
+    preset('dub', 'Start with|Dub', rep=80, lev=3, room=45, mach='Oil', lowc=320, highc=2800, dark=45, width=45, feed='ends'),
+    preset('trip', 'More|Triplet space', beat=2 / 3, rep=45, lev=0, room=60, mach='Bucket', lowc=220, highc=3200, dark=30, width=70),
+    preset('phone', 'More|Old phone answer', beat=.5, rep=30, lev=3, room=20, mach='Phone', str=80, lowc=300, highc=3400, dark=0, width=80, feed='ends'),
+    preset('gallop', 'More|Dark gallop', beat=.5, rep=60, lev=-1, room=65, mach='Worn', swing=60, lowc=260, highc=2600, dark=50, width=60),
 ]
 
 DEVICE = {'type': 'ech', 'kind': 'fx', 'name': 'Echo', 'group': 'Delay & space', 'color': '#4cc9f0', 'midi': False, 'viz': True,
