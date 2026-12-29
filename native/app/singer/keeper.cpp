@@ -158,7 +158,7 @@ void Keeper::liveDone() {
   std::erase_if(fFailed, [&](auto& e) { return !wanted(e.first); });
   if (!fNow.empty() && !wanted(fNow)) fNet->stop();
   fQuietAt = now() + kSettle;
-  look();
+  if (!fNow.empty() || fAwake || (fNet->here() && next())) look();  // nothing to sing: a song at rest asks for no frames
   if (fHost.shows) fHost.shows();
 }
 
