@@ -1054,7 +1054,8 @@ void ArrangeScreen::reloadEngine() {
   std::filesystem::create_directories(fWorkDir, ec);
   prepareWarps();
   syncLiveTracks();  // before the scene, so the first load already knows them
-  const fm::Value scene = fSong->sceneLive(48000, fWorkDir + "/audio");
+  const fm::Value scene = [&] { const song::SungLive live; return fSong->sceneLive(48000, fWorkDir + "/audio"); }();
+  if (onSceneMade) onSceneMade();
   { auto l = fSong->sendLinks(); fLinks = {l.begin(), l.end()}; }
   fEngine->setTempo(fSong->tempo);
   fSentAtLoad = fLaunch.sent;

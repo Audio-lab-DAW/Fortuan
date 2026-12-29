@@ -1,7 +1,6 @@
 # Words that are sung and rapped (Throat, 28 December 2026)
 
-Wave 1 of the vocals: the song keeps words, the Throat sings them. The window (wave 2), the voice network and the lining up of
-takes come from other parts and use what is here. Nothing here draws, and no look or name is decided here.
+The song keeps words, Vocal sings them. The window and the lining up of takes come from other parts and use what is here. Nothing here draws, and no look or name is decided here.
 
 ## Where things are
 
@@ -42,15 +41,42 @@ Throat without words gets none of the three and runs the old code, bit for bit.
 - The loudness of a vowel changes a lot with the note (its overtones fall beside the mouth's resonances); `Line::level` evens most of it.
 - New clips of a Throat with words go to the engine with the whole scene, not through the quick clip swap, because the score is part of the instrument.
 
-## For a voice network
+## The real voice
 
-`vox.alg` says which one the user chose: both (SoulX leads, Scylla's Band doubles; the first choice), one of them, or the quick sketch.
-While a network is missing the sketch sounds; a menu must not offer what does nothing yet.
+A network sings the lead, the doubles and the harmonies line by line, in the background. Nothing stands in for it: a line that was never
+sung is silent, and a line that was edited goes on in its last version until the new one is there, which is then heard from its next start
+(Ilja, 29 December 2026). The voice the engine makes by itself is a choice of its own, shown as "Robot effect". SoulX-Singer is the first network (few-step weights, four steps; Ilja approved that sound on 28 December 2026).
 
-It gets the same score. `ly`, `voc.takes` and `vox.crew` say all there is: the sounds, the notes, the drawn pitch, which take, who and where.
+| Part | Files, all in `native/app/singer/` unless said |
+| --- | --- |
+| The optional download (722 MB) and its window | `singer_files.*`, `download_window.cpp`; the file comes from the release `singer-models` (`singer-models.yml`) |
+| Every singer's part cut into lines (read by the engine's own `Choir`, so part numbers agree), each with a key made of words, notes, lengths, singer and take | `lines.*` |
+| What is sung next, what is kept, what the engine gets | `keeper.*`, wired in `core/app_sing.cpp` |
+| What a network has to be able to do | `network.h`: sing one line, stop, rest |
+| SoulX behind it | `network_soulx.cpp` starts `fortuan-singer` (`sing_main.cpp`, `soulx.*`), a program of its own beside the app |
+| The six singers' voice samples | `voices/`, made from VocalSet by `tools/soulx-lab/make_voices.py` |
+| Finished lines on their way to the instrument | `native/engine/core/sung_shelf.h`, `Ready` in `native/instruments/vox.h`, scene key `vn` |
+| Checks | `tests/singer_test.cpp` (with `--real PROGRAM WEIGHTS`: a real song), `tests/singer_dl_test.cpp`, `vox_check` |
+
+- Order: the line edited last, then from the playhead on. A line that is changed while it is sung is stopped.
+- It waits while something records and while Energy saver holds background work. Without an Apple Silicon chip it also waits while the song plays.
+- Finished lines stay in `sung/` of the settings folder (600 MB at most), so a song opened again has them at once, also without the network.
+- After a minute without work the program ends and gives its memory back.
+- The lead's lines come before the other singers' at the same place. A double is a take of its own: another seed, and up to 20 ms early or late.
+- A line's last note gives up to about half of itself so that .3 s are free before the next line: without a breath two lines run into each
+  other and swallow the last and the first consonant. A line on the song's very first beat has no time for its first consonant; start at bar 2.
+- Each syllable goes to SoulX as a word of its own. Given the whole word, it sang "until" on the first note and only held the second.
+- Up to 6 % off its tempo a finished line still sounds (it begins on its beat) until it is sung again; further off it is silent.
+- Keys played by hand give a plain soft tone, so one finds the melody without the robot voice.
+- A line that fails twice stays silent. An export with unfinished lines says so.
+- A window reads `AppCore::singer()`: `state(track)`, `lineIs(track, beat)` and `renews(track, beat)`; `openDownload(ai, "soulx")` asks for the download.
+
+`vox.alg` says which one the user chose: `soulx` (a real singer, the first choice) or `sketch` (the robot effect). The scene key `vn` is
+missing for the robot effect, 16 zeros while nothing is finished, and else the name of the set on the shelf.
 
 ## Limits
 
+- The drawn pitch, slide and vibrato and the throat's knobs shape the robot effect only; the network sings the notes its own way.
 - English only. Other languages need a list and sounds of their own.
 - Chance on a sung note is decided once, not each round.
 - Notes without words that overlap a sung clip on the same track are silent there.

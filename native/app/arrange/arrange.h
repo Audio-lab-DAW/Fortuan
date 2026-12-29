@@ -1042,6 +1042,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void(int track, const std::string& fx, std::function<void(bool ok, double db)> done)> onAdded;  // how much louder an effect makes the sound (rest/fair.cpp)
   std::function<void(int track, const std::string& fx)> onFair;  // Alt + click on an effect's on/off (devices, Mixer)
   std::function<void()> onSettle;                   // Stop, an edit, a value, another selected or armed track: what waits for quiet starts to count again (rest/autofreeze.h)
+  std::function<void()> onSceneMade;  // the scene of the song that plays was made anew (Vocal: what is still to sing)
   std::function<void()> onSound;                    // task W1-E: what the song sounds like changed (any edit, the Mixer, undo, the loop)
   std::function<void()> onAutoChanged;              // a line of automation was drawn or taken away: the devices' dials look at their lanes again
   std::function<void()> onSelection;                // other clips are selected (the Groove window follows)

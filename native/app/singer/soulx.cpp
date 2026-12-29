@@ -83,7 +83,7 @@ struct SingerImpl final : Singer {
     if (!main) main = cpu;
     gguf_init_params gp{true, &weights};
     gguf_context* g = gguf_init_from_file(path.c_str(), gp);
-    if (!g) { err = "The voice network could not be read."; return false; }
+    if (!g) { err = "Voice network could not be read."; return false; }
     const int64_t key = gguf_find_key(g, "soulx.meanflow");
     fewStep = key >= 0 && gguf_get_val_bool(g, key);
     weightsBuf = ggml_backend_alloc_ctx_tensors(weights, main);
@@ -105,7 +105,7 @@ struct SingerImpl final : Singer {
     }
     if (f) fclose(f);
     gguf_free(g);
-    if (!ok || basis.empty()) { err = "The voice network file is not complete."; return false; }
+    if (!ok || basis.empty()) { err = "Voice network file is not complete."; return false; }
     ggml_backend_t both[2] = {main, cpu};
     sched = ggml_backend_sched_new(both, nullptr, main == cpu ? 1 : 2, 8192, false, true);
     tm.load = now() - t0;
@@ -291,7 +291,7 @@ struct SingerImpl final : Singer {
   }
 
   bool setVoice(const std::vector<float>& wav, const Score& what, std::string& err) override {
-    if (wav.size() < kFft) { err = "The voice sample is too short."; return false; }
+    if (wav.size() < kFft) { err = "Voice sample is too short."; return false; }
     voiceMel = melOf(wav);
     voice = what;
     const size_t F = std::min(voiceMel.size() / kMels, voice.frame.size());
