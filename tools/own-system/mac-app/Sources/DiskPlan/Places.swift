@@ -105,14 +105,14 @@ public func places(_ inv: Inventory, only: String? = nil, downloaded: Bool = fal
         it.no = insideChecks(inv).first
       }
       else if ours.count > 1 { it.no = "Fortuan is on this disk already." }
-      else if p.content != "Microsoft Basic Data" { it.no = "This part has another format." }
+      else if p.content != "Microsoft Basic Data" && p.content != "Apple_HFS" { it.no = "This part has another format. Erase it in Disk Utility as MS-DOS (FAT)." }
       else if p.size < leastPart { it.no = "Too small: \(gb(leastPart)) at least." }
       else if p.size < leastRoom { it.no = "Too small: \(gb(leastRoom)) at least." }
       else if d.parts.contains(where: isWindows) { it.no = "Windows is on this disk (Boot Camp)." }
       else if d.parts.last?.id != p.id { it.no = "There is another part behind it. Use Disk Utility." }
       else if p.uuid.isEmpty { it.no = "macOS does not know this part well enough. Use Disk Utility." }
-      // made by hand in Disk Utility: it is split where it lies, macOS's part is not touched. Only when it is empty (fill looks)
-      else { it.name = "The part FORTUAN"; it.note = "On this disk already, \(gb(p.size)). It has to be empty"; it.no = insideChecks(inv).first }
+      // made by hand in Disk Utility: it is erased and split where it lies, macOS's part is not touched. The person agrees to that first
+      else { it.name = "The part FORTUAN"; it.note = "On this disk already, \(gb(p.size)), gets erased"; it.loses = ["everything in the part FORTUAN"]; it.no = insideChecks(inv).first }
       out.append(it)
     }
   }
@@ -250,6 +250,27 @@ public func besideProblems(before: Inventory, after: Inventory, _ p: Place, size
   else if zip(new, want).contains(where: { abs($0.size - $1.size) > gigabyte }) { bad.append("The new parts have another size than planned.") }
   if after.bootContainer != before.bootContainer || !Set(box.volumes.map { $0.id }).isSubset(of: after.containers.first(where: { $0.id == box.id })?.volumes.map { $0.id } ?? []) { bad.append("macOS's volumes are not all there.") }
   return bad
+}
+
+/// The first step with a part FORTUAN that somebody made by hand, after the person agreed: it gets a new, empty format, whatever
+/// it had. So nothing has to be looked for in it, and dividing always starts from the same thing.
+public func emptyCommand(_ inv: Inventory, _ p: Place) throws -> [String] {
+  guard p.kind == .part, p.no == nil, !p.loses.isEmpty, case .success(let (d, _, mac)) = insideDisk(inv), let own = d.parts.first(where: { $0.id == p.target }), own.id != mac.id, d.parts.last == own,
+        own.name.uppercased() == partName, ["Microsoft Basic Data", "Apple_HFS"].contains(own.content), !own.uuid.isEmpty, own.size >= leastRoom, d.parts.filter(isFortuan) == [own] else { throw Reason(stringLiteral: p.no ?? "This part cannot be used.") }
+  return ["eraseVolume", "FAT32", partName, own.id]
+}
+/// The part as it is now, if nothing but it has changed. macOS can give it another number (disk0s4 for disk0s3) and a slightly
+/// other size when its kind changes, seen with a Mac OS Extended part: it is the one part that is not among the others.
+public func onlyItChanged(before: Inventory, after: Inventory, _ p: Place) -> Part? {
+  guard case .success(let (a, box, _)) = insideDisk(before), let own = a.parts.first(where: { $0.id == p.target }), let b = after.disk(a.id), b.plugged == a.plugged, b.size == a.size, b.parts.count == a.parts.count,
+        case let others = a.parts.filter({ $0 != own }), others.count == a.parts.count - 1, Array(b.parts.dropLast()) == others, let now = b.parts.last, !others.contains(where: { $0.id == now.id }), abs(now.size - own.size) < gigabyte,
+        after.bootContainer == before.bootContainer, let c = after.containers.first(where: { $0.id == box.id }), c.stores == box.stores, c.size == box.size else { return nil }
+  return now
+}
+/// After it: only that part may have changed. Then the place as it is now, or nil.
+public func emptied(before: Inventory, after: Inventory, _ p: Place) -> Place? {
+  guard let now = onlyItChanged(before: before, after: after, p), now.content == "Microsoft Basic Data", now.name.uppercased() == partName else { return nil }
+  return places(after, downloaded: true).first { $0.kind == .part && $0.target == now.id && $0.no == nil && !$0.loses.isEmpty }
 }
 
 /// A part FORTUAN that somebody made by hand: Apple's own call that divides this one part into the same parts that `beside`
