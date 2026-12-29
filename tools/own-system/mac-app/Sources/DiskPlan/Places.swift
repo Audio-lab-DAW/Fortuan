@@ -259,11 +259,16 @@ public func emptyCommand(_ inv: Inventory, _ p: Place) throws -> [String] {
         own.name.uppercased() == partName, ["Microsoft Basic Data", "Apple_HFS"].contains(own.content), !own.uuid.isEmpty, own.size >= leastRoom, d.parts.filter(isFortuan) == [own] else { throw Reason(stringLiteral: p.no ?? "This part cannot be used.") }
   return ["eraseVolume", "FAT32", partName, own.id]
 }
-/// After it: only that part may have changed, and it lies where it lay. Then the place as it is now, or nil.
-public func emptied(before: Inventory, after: Inventory, _ p: Place) -> Place? {
+/// Only that part has changed, whatever it holds now, and it lies where it lay: then the same call may be made again.
+public func onlyItChanged(before: Inventory, after: Inventory, _ p: Place) -> Part? {
   guard case .success(let (a, box, _)) = insideDisk(before), let own = a.parts.first(where: { $0.id == p.target }), let b = after.disk(a.id), b.plugged == a.plugged, b.size == a.size, b.parts.count == a.parts.count,
-        a.parts.filter({ $0 != own }).allSatisfy({ b.parts.contains($0) }), let now = b.parts.first(where: { $0.id == own.id }), now.size == own.size, now.content == "Microsoft Basic Data", now.name.uppercased() == partName,
+        a.parts.filter({ $0 != own }).allSatisfy({ b.parts.contains($0) }), let now = b.parts.first(where: { $0.id == own.id }), now.size == own.size, b.parts.last == now,
         after.bootContainer == before.bootContainer, let c = after.containers.first(where: { $0.id == box.id }), c.stores == box.stores, c.size == box.size else { return nil }
+  return now
+}
+/// After it: only that part may have changed. Then the place as it is now, or nil.
+public func emptied(before: Inventory, after: Inventory, _ p: Place) -> Place? {
+  guard let now = onlyItChanged(before: before, after: after, p), now.content == "Microsoft Basic Data", now.name.uppercased() == partName else { return nil }
   return places(after, downloaded: true).first { $0.kind == .part && $0.target == p.target && $0.no == nil && !$0.loses.isEmpty }
 }
 

@@ -128,6 +128,12 @@ final class PlacesTests: XCTestCase {
     for change in [{ $0.disks[0].parts[1].size -= 4096 }, { $0.disks[0].parts[2].size -= 4096 }, { $0.disks[0].parts[2].name = "" }, { $0.disks[0].parts[0].uuid = "X" }, { $0.disks[0].plugged = 99 }, { $0.containers[0].size -= 4096 }] as [(inout Inventory) -> Void] {
       var j = i; change(&j); XCTAssertNil(emptied(before: journaled, after: j, q))
     }
+    // it failed on the way, so the part has no name or format: the same call again, but never once anything else has changed
+    XCTAssertNotNil(onlyItChanged(before: journaled, after: i, q))
+    var bare = journaled; bare.disks[0].parts[2].name = ""; bare.disks[0].parts[2].content = ""; XCTAssertEqual(onlyItChanged(before: journaled, after: bare, q)?.id, "disk0s3")
+    for change in [{ $0.disks[0].parts[1].size -= 4096 }, { $0.disks[0].parts[2].size -= 4096 }, { $0.disks[0].parts[0].uuid = "X" }, { $0.disks[0].plugged = 99 }, { $0.containers[0].size -= 4096 }, { $0.disks[0].parts.removeLast() }] as [(inout Inventory) -> Void] {
+      var j = bare; change(&j); XCTAssertNil(onlyItChanged(before: journaled, after: j, q))
+    }
     var kept = p; kept.loses = []; XCTAssertThrowsError(try emptyCommand(i, kept))  // never without the person's yes
     for t in ["disk0", "disk0s1", "disk0s2", "disk1", ""] { XCTAssertThrowsError(try emptyCommand(i, Place(kind: .part, target: t, name: "", note: "", no: nil, loses: ["x"])), t) }
     // macOS's part, the start part, a whole disk: never, also when the place says yes

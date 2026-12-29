@@ -253,7 +253,7 @@ echo "== the same with an ExFAT part"
 given exfat ExFAT; MACS=$(macs); inside fill "$PART" "$ZIP" "$ZS" "$(inside plan part "$PART" 0)" | tail -1; good; drop "$D"
 
 echo "== the same with a Mac OS Extended part that has files in it"
-given journaled JHFS+; MACS=$(macs); echo mine | sudo tee /Volumes/FORTUAN/song.421 >/dev/null; sync; inside fill "$PART" "$ZIP" "$ZS" "$(inside plan part "$PART" 0)" | tail -1; good; drop "$D"
+given journaled JHFS+; MACS=$(macs); echo mine | sudo tee /Volumes/FORTUAN/song.421 >/dev/null; sync; inside fill "$PART" "$ZIP" "$ZS" "$(inside plan part "$PART" 0)" | grep -v "^100\|^[0-9]* Copying" | tail -40; good; drop "$D"
 
 echo "== the same, stopped on the way"
 given stopped FAT32; MACS=$(macs); P=$(inside plan part "$PART" 0)
