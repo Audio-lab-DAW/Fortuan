@@ -17,6 +17,7 @@ struct FitAsk {
   double lo = 60, hi = 180;
   bool bars = false;                 // musts on the first beat of a bar
   double bar = 4;                    // its length in beats
+  double now = 0;                    // the song's tempo: of two that fit as well, the one closer to it is better. 0 = no matter
 };
 struct FitRow {
   double bpm = 120;

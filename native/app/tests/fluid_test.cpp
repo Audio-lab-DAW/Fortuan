@@ -149,12 +149,13 @@ int main(int argc, char** argv) {
   parts.clear(); shown.clear(); late.clear(); worst = 0;
   from = now;
   a->stop();
-  run(5);
-  table("AFTER STOP", 20);
+  run(6);
+  table("AFTER STOP", 24);
   check(rate("Analyser", 0, 6) >= ana * 0.8, "the analyser goes on as smoothly for the second and a half after Stop: " + said(rate("Analyser", 0, 6)) + " pictures a second (it was 4)");
   int rest = 0;
-  for (int i = 16; i < 20; ++i) rest += shown.count(i) ? shown[i] : 0;
-  check(rest <= 4, "four seconds after Stop nothing moves any more: " + std::to_string(rest) + " frames in a second");
+  for (int i = 20; i < 24; ++i) rest += shown.count(i) ? shown[i] : 0;
+  // (the Capture button's tape runs on until the last sound has reached its reel: about 4 seconds)
+  check(rest <= 4, "five seconds after Stop nothing moves any more: " + std::to_string(rest) + " frames in a second");
   w.onInvalid = nullptr;
   std::printf("%s: %d failed\n", gFails ? "FAIL" : "PASS", gFails);
   return gFails ? 1 : 0;

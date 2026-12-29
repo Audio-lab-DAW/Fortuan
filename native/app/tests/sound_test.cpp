@@ -775,10 +775,10 @@ int main(int argc, char** argv) {
     const std::string comp = tip("rail Compressor");
     r.shot(out + "/latency-compressor.png");
     with("limit");
-    const std::string lim = tip("rail Limiter");
+    const std::string lim = tip("rail Classic Limiter");
     r.shot(out + "/latency-limiter.png");
     check(comp.rfind("Compressor \xC2\xB7 No delay\n", 0) == 0 || comp.rfind("No delay\n", 0) == 0, "The Compressor's name says: " + comp);
-    check(lim.rfind("3.0 ms delay (", 0) == 0, "The Limiter's name says: " + lim);
+    check(lim.find("3.0 ms delay (") != std::string::npos, "The Limiter's name says: " + lim);
     const std::string all = A->engine().delayOfAll(S.tracks[t].id);
     check(all.find("ms delay") != std::string::npos, "The whole track: " + all);
 

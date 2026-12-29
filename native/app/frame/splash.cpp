@@ -135,7 +135,8 @@ class SplashView : public View {
 
  private:
   enum Phase { Shown, Loading, Staying, Going, Gone };
-  static constexpr float kCardW = 960, kCardH = 612;  // at most: the wall's pictures are 1920 wide, one to one on a retina screen
+  static constexpr float kCardW = 720, kCardH = 459;  // at most (Ilja, 28 Dec 2026: a little larger than Cubase's and Bitwig's)
+  static constexpr float kDesignW = 960;           // the width the band's measures are given for
   static constexpr double kHold = 1.0;    // it stays this long once everything is loaded (Ilja, 23 Dec 2026)
   static constexpr double kWaking = 2.6;  // seconds the cartouche takes to wake while the loading runs (the clip's pace)
   static constexpr double kHurry = 0.75;  // loaded sooner: it is fully awake this long after, so it is always seen lit
@@ -168,7 +169,7 @@ class SplashView : public View {
   // the wall, and under it a dark band with the name, the version and what is going on. Measures in points of the
   // 960 wide card. The wall has the logo already, so the band has the name alone.
   void drawCard(SkCanvas* c, const SkRect& card, const Ctx& x, const char* status) {
-    const float u = card.width() / kCardW, L = card.left(), R = card.right();
+    const float u = card.width() / kDesignW, L = card.left(), R = card.right();
     const float foot = std::round(card.top() + card.width() / Wall::kAspect);
     const SkColor sand = SkColorSetRGB(0xf0, 0xd9, 0xb4);
     fWall.draw(c, SkRect::MakeLTRB(L, card.top(), R, foot), light());
@@ -181,8 +182,8 @@ class SplashView : public View {
     const SkFont name = x.text.inter(700, 30 * u);
     drawLine(c, name, "Fortuan", L + 28 * u, base, -0.4f * u, SK_ColorWHITE, 0);
     const float nw = name.measureText("Fortuan", 7, SkTextEncoding::kUTF8);
-    drawLine(c, x.text.inter(400, 15 * u), gVersionLine, L + 28 * u + nw + 14 * u, base, 0.6f * u, SkColorSetA(sand, 225), 0);
-    drawLine(c, x.text.inter(400, 13 * u), status, R - 28 * u, base, 0.2f * u, SkColorSetA(sand, 170), 1);
+    drawLine(c, x.text.inter(400, std::max(11.f, 15 * u)), gVersionLine, L + 28 * u + nw + 14 * u, base, 0.6f * u, SkColorSetA(sand, 225), 0);
+    drawLine(c, x.text.inter(400, std::max(11.f, 13 * u)), status, R - 28 * u, base, 0.2f * u, SkColorSetA(sand, 170), 1);
   }
   void startOut(double now) {
     if (fPhase != Staying) return;

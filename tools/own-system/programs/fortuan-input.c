@@ -132,12 +132,12 @@ static void moved(One* o, pev* p) {
   const uint64_t at = libinput_event_pointer_get_time_usec_(p);
   double ms = (at - o->last) / 1000.0, speed = t->speed, gain;
   const int again = !o->last || at < o->last || ms > 100;   // the first movement after a pause
-  if (!(speed >= 0.1 && speed <= 10)) speed = 1;
+  if (!(speed >= 0.02 && speed <= 10)) speed = 1;
   if (again) ms = 10;
   if (ms < 1) ms = 1;
   // 1 = 100 mm a second; evened out over about 15 ms, so that one uneven report does not make the pointer jump
   const double v = __builtin_sqrt(x * x + y * y) / (o->pad ? PAD_PER_MM : MOUSE_PER_MM) / ms * 10, part = again ? 1 : ms / (ms + 15);
-  o->v += (v - o->v) * part;
+  o->v += ((o->pad ? v : v * 4 * speed) - o->v) * part;   // a mouse of many dots an inch only seems quick: the slider evens that out too
   o->last = at;
   now = p;
   if (t->accel == FN_ACCEL_LINUX) { nowX = libinput_event_pointer_get_dx_(p) * speed; nowY = libinput_event_pointer_get_dy_(p) * speed; return; }

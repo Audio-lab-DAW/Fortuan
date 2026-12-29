@@ -94,7 +94,11 @@ int main(void) {
   double slow = goes(&pad, 10), fast = goes(&pad, 300);
   check(fabs(slow - 0.66) < 0.02 && fabs(fast - 2.45) < 0.02, "Mac: slow is fine, fast goes far", slow, fast);
   s->to[FN_PAD].speed = 0.5f;
-  check(fabs(goes(&pad, 10) - slow / 2) < 0.01 && fabs(goes(&mouse, 10) - slow) < 0.02, "the trackpad's speed is the trackpad's alone", goes(&pad, 10), goes(&mouse, 10));
+  check(fabs(goes(&pad, 10) - slow / 2) < 0.01 && fabs(goes(&mouse, 10) - slow / 4) < 0.01, "the trackpad's speed is the trackpad's alone", goes(&pad, 10), goes(&mouse, 10));
+  check(fabs(goes(&mouse, 300) - fast / 4) < 0.02, "a mouse goes further when it is quick", goes(&mouse, 300), fast);
+  s->to[FN_MOUSE].speed = 0.05f;   // the slider's lowest end, for a mouse of 5000 dots an inch: slow stays slow
+  check(fabs(goes(&mouse, 50) - 0.05 * 0.66) < 0.002, "many dots an inch do not count as quick", goes(&mouse, 50), 0.05 * 0.66);
+  s->to[FN_MOUSE].speed = 0.25f;
   s->to[FN_PAD].accel = FN_ACCEL_OFF;
   check(fabs(goes(&pad, 10) - 0.5) < 1e-6 && fabs(goes(&pad, 300) - 0.5) < 1e-6, "acceleration off: the same at every speed", goes(&pad, 10), goes(&pad, 300));
   s->to[FN_PAD].speed = 1; s->to[FN_PAD].accel = FN_ACCEL_LINUX;

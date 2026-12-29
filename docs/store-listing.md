@@ -12,9 +12,9 @@ Free, all markets, no trial.
 
 ## Properties
 - Category: Music.
-- Privacy policy: https://github.com/Fortuan-Audio/Fortuan/blob/main/PRIVACY.md
-- Website: https://github.com/Fortuan-Audio/Fortuan
-- Support: https://github.com/Fortuan-Audio/Fortuan/issues
+- Privacy policy: https://github.com/Fortuan421/Fortuan/blob/main/PRIVACY.md
+- Website: https://github.com/Fortuan421/Fortuan
+- Support: https://github.com/Fortuan421/Fortuan/issues
 - Product declarations: the app uses generative AI (the optional assistant and the AI tools).
 - System needs: Windows 10 version 2004 or later, 64-bit. Microphone and MIDI controller optional.
 
@@ -84,7 +84,7 @@ Product features (one per box): the points of the description.
 
 Search terms (7 at most): `music maker`, `beat maker`, `recording studio`, `DAW`, `music production`, `audio editor`, `synthesizer`
 
-Copyright and licence: the owner's name, then `GPL-3.0-or-later`, https://github.com/Fortuan-Audio/Fortuan/blob/main/LICENSE
+Copyright and licence: the owner's name, then `GPL-3.0-or-later`, https://github.com/Fortuan421/Fortuan/blob/main/LICENSE
 
 ## Pictures
 The copies in `docs/store/` are the current set (1920 x 1080; the Store has them at 3840 x 2160). Screenshots 1 to 10 (submission 3 has nine, without 8); `0-logo-wall.jpg` is the "16:9 Super hero art" (no words may be in it); `logo-square.png` is "1:1 Box art" and `logo-poster.png` is "9:16 Poster art". `social-preview.jpg` (1280 x 640) is for GitHub: repository Settings > General > Social preview.
@@ -102,5 +102,20 @@ Microsoft's guide asks for no added logos or marketing messages in screenshots: 
 >
 > The assistant is off until the user sets up an AI service (their own key, or Ollama on their computer). "Report an answer" in its menu copies the address of our public issue page.
 
-## Each new version
-Always submit the newest release (check it right before). Run `store-package.yml` for it, upload the package to a new submission, write what is new.
+## Automatic updates
+`store-package.yml` runs right after each release is published, and once a day to retry. When the newest release is newer than the Store's copy and no submission is waiting,
+it packs, tests and submits it with Microsoft's `msstore` tool. Listing texts and pictures stay as last submitted. To
+submit at once: Actions, Microsoft Store package, Run workflow on main. A red run says what to do.
+
+The owner is told on the issue "Microsoft Store updates" (GitHub notifies and mails them): the version sent, and later the
+version live (the daily run notices it).
+
+One-time set-up, free (the repository owner):
+1. Partner Center > gear > Account settings > Tenants: associate or create a Microsoft Entra tenant (free).
+2. Account settings > User management > Microsoft Entra applications: create one there, role **Manager**, add a key.
+3. Repository Settings > Secrets and variables > Actions: `STORE_TENANT_ID`, `STORE_CLIENT_ID`, `STORE_CLIENT_SECRET`
+   (the key), `STORE_SELLER_ID` (Account settings > Identifiers).
+
+The key runs out (two years at most): make a new one and replace `STORE_CLIENT_SECRET`.
+
+By hand, if ever needed: run `store-package.yml`, upload the newest `.msix` to a new submission.

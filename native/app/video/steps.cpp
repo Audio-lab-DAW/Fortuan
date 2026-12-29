@@ -19,7 +19,7 @@ namespace {
 const char* kNames[kSteps] = {"Film", "Moments", "Tempo", "Sounds", "Level", "Export"};
 const char* kTips[kSteps] = {"Film and its cuts", "Mark what music has to meet", "Find the tempo whose beats fall on the moments",
                              "Sounds film asks for", "How loud it has to be", "Put mix into film"};
-constexpr float kLineH = 58, kDisc = 32;
+constexpr float kLineH = 44, kDisc = 18, kCut = 110;
 
 // a button with one of our pictures before its word
 class PicButton : public Button {
@@ -53,54 +53,53 @@ class Rule : public View {  // an upright line between two groups
 std::string one(double v, const char* f = "%.1f") { char t[32]; std::snprintf(t, sizeof t, f, v); return t; }
 }  // namespace
 
-// ============================================================================================ the line of steps
+// ============================================================================================ the tabs of the steps
 
 class StepLine : public View {
  public:
   explicit StepLine(Scorer& s) : fS(s) { height(kLineH); shrink(0); outset = 0; }
-  float room() const { return bounds().width() - 110; }  // the new cut stands apart at the right
-  float cell() const { return std::min(150.f, room() / kSteps); }
-  float left() const { return std::round((room() - cell() * kSteps) / 2); }
-  SkPoint mid(int i) const { return {std::round(left() + cell() * ((float)i + 0.5f)), 4 + kDisc / 2}; }
-  SkRect cutRect() const { return SkRect::MakeXYWH(bounds().width() - 104, 15, 94, 26); }
+  float cell() const { return std::round((bounds().width() - kCut) / kSteps); }  // the new cut stands apart at the right
+  SkRect tab(int i) const { return SkRect::MakeXYWH(cell() * (float)i, 0, cell(), kLineH); }
+  SkPoint mid(int i) const { return {tab(i).centerX(), kLineH / 2}; }
+  SkRect cutRect() const { return SkRect::MakeXYWH(bounds().width() - kCut + 8, 9, kCut - 16, 26); }
   int at(SkPoint p) const {
     if (cutRect().contains(p.x(), p.y())) return kSteps;
-    const float q = (p.x() - left()) / cell();
-    return q >= 0 && q < kSteps && std::fabs(p.x() - mid((int)q).x()) < 44 ? (int)q : -1;
+    const int q = (int)(p.x() / cell());
+    return p.x() >= 0 && q < kSteps ? q : -1;
   }
   void paint(SkCanvas* c, const Ctx& x) override {
     const Theme& t = x.th;
     const int now = (int)fS.step;
-    const float y = mid(0).y();
-    c->drawRect(SkRect::MakeLTRB(mid(0).x(), y - 1, mid(kSteps - 1).x(), y + 1), fillP(t.line));
-    c->drawRect(SkRect::MakeLTRB(mid(0).x(), y - 1, mid(now).x(), y + 1), fillP(t.accent));
+    c->drawRect(bounds(), fillP(t.panel));
     for (int i = 0; i < kSteps; ++i) {
-      const SkPoint m = mid(i);
+      const SkRect r = tab(i);
       const StepState s = fS.state((Step)i);
       const bool on = i == now, hot = i == fHot;
-      const SkColor face = on ? t.accentFill : s == StepState::Todo ? t.panel : t.panel2;
-      c->drawCircle(m, kDisc / 2 + 3, fillP(t.panel));  // the line keeps a small distance
-      c->drawCircle(m, kDisc / 2, fillP(hot && !on ? mix(face, t.ink, 0.9f) : face));
-      if (!on) { SkPaint p = lineP(s == StepState::Todo ? t.line : t.mut, 1); p.setAntiAlias(true); c->drawCircle(m, kDisc / 2 - 0.5f, p); }
-      drawIcon(c, (Step)i, SkRect::MakeXYWH(m.x() - 9, m.y() - 9, 18, 18), on ? t.onAccent : s == StepState::Todo && !hot ? t.mut : t.ink);
-      if (s == StepState::Done) {
-        c->drawCircle(m.x() + 12, m.y() + 11, 6.5f, fillP(t.panel));
-        c->drawCircle(m.x() + 12, m.y() + 11, 5.5f, fillP(t.ok));
-        drawIcon(c, Pic::Tick, SkRect::MakeXYWH(m.x() + 8, m.y() + 7, 8, 8), inkOn(t.ok));
-      } else if (s == StepState::Asks) {
-        c->drawCircle(m.x() + 12, m.y() - 11, 5, fillP(t.panel));
-        c->drawCircle(m.x() + 12, m.y() - 11, 3.5f, fillP(t.warn));
-      }
+      if (on || hot) c->drawRect(r, fillP(on ? t.panel2 : mix(t.panel2, t.panel, 0.5f)));
+      c->drawRect(SkRect::MakeXYWH(r.right() - 1, 0, 1, kLineH), fillP(t.line));
+      if (on) c->drawRect(SkRect::MakeXYWH(r.left(), kLineH - 2, r.width() - 1, 2), fillP(t.accent));
+      // its number, or that it is done; a small dot says that something in it still waits
+      const SkPoint m{r.left() + 21, kLineH / 2};
+      const SkColor face = on ? t.accentFill : s == StepState::Done ? t.ok : mix(t.ink, t.panel, 0.14f);
+      c->drawCircle(m, kDisc / 2, fillP(face));
+      if (s == StepState::Done && !on) drawIcon(c, Pic::Tick, SkRect::MakeXYWH(m.x() - 6, m.y() - 6, 12, 12), inkOn(t.ok));
+      else { const std::string n = std::to_string(i + 1); textAt(c, x, n, m.x() - textW(x, n, 11) / 2, m.y() + 4, 11, on ? t.onAccent : t.lab, false, true); }
+      if (s == StepState::Asks) { c->drawCircle(m.x() + 8, m.y() - 8, 4.5f, fillP(on || hot ? t.panel2 : t.panel)); c->drawCircle(m.x() + 8, m.y() - 8, 3.2f, fillP(t.warn)); }
+      else if (s == StepState::Done && on) { c->drawCircle(m.x() + 8, m.y() + 7, 5.5f, fillP(t.panel2)); c->drawCircle(m.x() + 8, m.y() + 7, 4.5f, fillP(t.ok)); drawIcon(c, Pic::Tick, SkRect::MakeXYWH(m.x() + 5, m.y() + 4, 6, 6), inkOn(t.ok)); }
+      drawIcon(c, (Step)i, SkRect::MakeXYWH(r.left() + 38, kLineH / 2 - 8, 16, 16), on ? t.accent : t.lab);
       const std::string n = kNames[i], k = fS.count((Step)i);
-      const float w = textW(x, n, 11), kw = k.empty() ? 0 : textW(x, k, 10) + 5, l = std::round(m.x() - (w + kw) / 2);
-      textAt(c, x, n, l, kLineH - 7, 11, on ? t.ink : t.lab, false, on);
-      if (!k.empty()) textAt(c, x, k, l + w + 5 + (on ? 1.f : 0.f), kLineH - 7, 10, t.mut);
+      const float w = textW(x, n, 12.5f), l = r.left() + 61, kw = textW(x, k, 11);
+      if (l + w + 6 < r.right()) {
+        textAt(c, x, n, l, kLineH / 2 + 4.5f, 12.5f, on ? t.ink : t.lab, false, on);
+        if (!k.empty() && l + w + 12 + kw + 10 < r.right()) textAt(c, x, k, r.right() - 11 - kw, kLineH / 2 + 4, 11, t.mut);
+      }
     }
+    c->drawRect(SkRect::MakeXYWH(cell() * kSteps, kLineH - 1, bounds().width(), 1), fillP(t.line));
     const SkRect r = cutRect();
     const bool can = fS.sc.on && !fS.comparing();
     SkPaint p = lineP(fHot == kSteps && can ? t.mut : t.line, 1);
     p.setAntiAlias(true);
-    c->drawRoundRect(r.makeInset(0.5f, 0.5f), 13, 13, p);
+    c->drawRoundRect(r.makeInset(0.5f, 0.5f), ctlCorner(4), ctlCorner(4), p);
     drawIcon(c, Pic::Scissors, SkRect::MakeXYWH(r.left() + 10, r.top() + 6, 14, 14), can ? t.lab : t.dis);
     textAt(c, x, fS.comparing() ? std::to_string((int)std::lround(fS.compared() * 100)) + " %" : "New cut", r.left() + 30, r.top() + 17, 11, can ? t.lab : t.dis);
   }
@@ -142,7 +141,7 @@ std::string Steps::form() const {
   const Score& sc = fS.sc;
   std::string f = std::to_string((int)fS.step) + (fS.tools ? "t" : "-") + (sc.on ? "f" : "-") + (fS.missing() ? "m" : "-") + (sc.sound ? "s" : "-");
   if (fS.step == Step::Moments) { const int i = sc.moment(fS.picked); f += i < 0 ? "" : fS.picked + (sc.moments[(size_t)i].must ? "!" : "") + kindId(sc.moments[(size_t)i].kind) + sc.moments[(size_t)i].name; f += fS.drawMood ? "d" : ""; }
-  if (fS.step == Step::Sounds) { const int i = sc.need(fS.picked); f += i < 0 ? "" : fS.picked + (sc.needs[(size_t)i].done ? "!" : "") + sc.needs[(size_t)i].name; }
+  if (fS.step == Step::Sounds) { f += sc.room ? "r" : ""; const int i = sc.need(fS.picked); f += i < 0 ? "" : fS.picked + (sc.needs[(size_t)i].done ? "!" : "") + sc.needs[(size_t)i].name; }
   if (fS.step == Step::Level) f += one(sc.lufs);
   if (fS.step == Step::Export) f += fS.exporting() ? "x" : "";
   return f;
@@ -152,6 +151,7 @@ void Steps::refresh() {
   else for (auto& f : fLive) f();
   fLine->invalidate();
   if (fList) fList->invalidate();
+  if (fEach) fEach->invalidate();
 }
 bool Steps::tick(double) {
   if (form() != fForm) build();
@@ -163,10 +163,17 @@ SkRect Steps::stepRect(int i) const {
   return SkRect::MakeXYWH(w.left() + m.x() - 10, w.top() + m.y() - 10, 20, 20);
 }
 
+SkRect Steps::tabRect(int i) const {
+  const SkRect r = fLine->tab(i), w = fLine->winRect();
+  const float k = fLine->winScale();
+  return SkRect::MakeXYWH(w.left() + r.left() * k, w.top() + r.top() * k, r.width() * k, r.height() * k);
+}
+
 void Steps::build() {
   fForm = form();
   fLive.clear();
   fList = nullptr;
+  fEach = nullptr;
   fTools->clearChildren();
   fTools->setHidden(!fS.tools);
   if (!fS.tools) { relayout(); return; }
@@ -182,6 +189,8 @@ void Steps::build() {
   if (!sc.on) {
     row->add<PicButton>(pic(Pic::Film), "Add film…", [s] { s->choose(); });
     say(row, "or drop one on the song. Film stays, music moves.");
+    row->add<Rule>();
+    row->add<PicButton>(pic(Pic::Eye), "Practice film", [s] { s->practice(); })->tip = "16 seconds to try all of it with";
     relayout();
     return;
   }
@@ -271,8 +280,25 @@ void Steps::build() {
         if (!musts) return std::string("Mark moments that must land first");
         return std::to_string(land) + " of " + std::to_string(musts) + (musts == 1 ? " must lands now" : " musts land now");
       });
-      fList = row->add<FitList>(fS);
-      YGNodeStyleSetMinWidth(fList->node(), 300);
+      View* M = row->add<View>();
+      M->grow().gap(6);
+      YGNodeStyleSetMinWidth(M->node(), 300);
+      fList = M->add<FitList>(fS);
+      fEach = M->add<EachList>(fS);
+      View* N = row->add<View>();
+      N->width(268).gap(5).shrink(0);
+      View* h = N->add<View>();
+      h->row().alignItems(1).gap(8);
+      say(h, "For editor", Label::Ink);
+      auto* copy = h->add<Button>("Copy", [s] { s->copyNotes(); });
+      copy->tip = "Frames to move each cut that nearly meets a beat. They are in the cue sheet, too";
+      for (size_t k = 0; k < 3; ++k)
+        live(say(N, ""), [s, k, copy] {
+          const auto L = s->editNotes();
+          if (!k) copy->setHidden(L.empty());
+          if (k < L.size()) return s->say(L[k]);
+          return std::string(k || !L.empty() ? "" : s->sc.cuts.empty() ? "No cuts found yet" : "No cut needs moving");
+        });
       break;
     }
     case Step::Sounds: {
@@ -283,6 +309,10 @@ void Steps::build() {
           row->add<PicButton>(pic((Sound)k), soundName((Sound)k), [s, k] { const double t = std::clamp(s->now(), 0.0, s->sc.dur); s->addNeed((Sound)k, s->sc.shotStart(t), s->sc.shotEnd(t)); }, [k](const Theme& t) { return soundCol(t, (Sound)k); });
         row->add<Rule>();
         row->add<PicButton>(pic(Pic::Lock), "Make tracks", [s] { s->makeTracks(); })->tip = "A track for effects, foley, ambience and speech. Their clips stay with film when the tempo changes";
+        auto* room = row->add<FaceButton>(FaceButton::Tick, "", "Room for speech", nullptr);
+        room->setOn(sc.room);
+        room->onClick = [s] { s->setRoom(!s->sc.room); };
+        room->tip = "Music goes down 4 dB where Speech is marked";
       } else {
         const std::string id = fS.picked;
         say(row, soundName(sc.needs[(size_t)i].kind), Label::Ink);
@@ -329,49 +359,103 @@ void Steps::build() {
 
 // ============================================================================================ the tempos that fit
 
+SkRect FitList::chip(int i) const {
+  const float w = std::min(132.f, std::floor((bounds().width() + 4) / (float)std::max<size_t>(1, fS.fits.size())));
+  return SkRect::MakeXYWH(w * (float)i, 0, w - 4, kLine);
+}
 void FitList::paint(SkCanvas* c, const Ctx& x) {
   const Theme& t = x.th;
-  const float W = bounds().width();
-  c->drawRoundRect(bounds(), ctlCorner(6), ctlCorner(6), fillP(t.display));
-  const Theme& d = t.screen ? *t.screen : t;
   if (fS.fits.empty()) {
-    emptyLine(c, x, fS.sc.moments.empty() ? "Mark moments first" : "Press Find tempo", bounds(), bounds().height() / 2 + 4);
+    emptyLine(c, x, fS.sc.moments.empty() ? "Mark moments first" : "Press Find tempo", bounds(), kLine / 2 + 4);
     return;
   }
   const song::Song* S = fS.app().arrangement()->song();
-  const float dots0 = 176, dots1 = W - 118;
-  for (size_t i = 0; i < fS.fits.size(); ++i) {
-    const FitRow& r = fS.fits[i];
-    const float y = kLine * (float)i, m = y + kLine / 2;
-    const bool now = S && std::fabs(S->bpm - r.bpm) < 0.005 && !S->tempo.on();
-    if (now) c->drawRect(SkRect::MakeXYWH(0, y, W, kLine), fillP(withAlpha(d.accent, 0.26f)));
-    else if (i) c->drawRect(SkRect::MakeXYWH(8, y, W - 16, 1), fillP(withAlpha(d.line, 0.6f)));
-    textAt(c, x, bpmText(r.bpm), 12, m + 4.5f, 13, d.ink, true, now);
-    c->drawRect(SkRect::MakeXYWH(78, m - 3, 80, 6), fillP(withAlpha(d.ink, 0.12f)));
-    c->drawRect(SkRect::MakeXYWH(78, m - 3, 80 * (float)r.fit, 6), fillP(r.land == r.musts ? d.ok : d.warn));
-    if (dots1 > dots0 + 60) {
-      c->drawRect(SkRect::MakeLTRB(dots0, std::round(m), dots1, std::round(m) + 1), fillP(withAlpha(d.ink, 0.22f)));
-      for (size_t k = 0; k < r.off.size() && k < fS.fitHits.size(); ++k) {
-        const int q = fS.fitHits[k];
-        if (q < 0 || q >= (int)fS.sc.moments.size()) continue;
-        const Moment& h = fS.sc.moments[(size_t)q];
-        const float px = dots0 + 5 + (dots1 - dots0 - 10) * float(h.s / std::max(0.01, fS.sc.dur)), py = m - (float)std::clamp(r.off[k], -120.0, 120.0) / 120 * 8;
-        const SkColor col = kindCol(d, h.kind);
-        if (h.must) c->drawCircle(px, py, 4, fillP(col));
-        else { SkPaint p = lineP(col, 1.3f); p.setAntiAlias(true); c->drawCircle(px, py, 3, p); }
-      }
-    }
+  for (int i = 0; i < (int)fS.fits.size(); ++i) {
+    const FitRow& r = fS.fits[(size_t)i];
+    const SkRect q = chip(i);
+    const bool now = S && std::fabs(S->bpm - r.bpm) < 0.005 && !S->tempo.on(), all = r.musts && r.land == r.musts;
+    c->drawRoundRect(q, ctlCorner(4), ctlCorner(4), fillP(now ? t.accentFill : i == fHot ? mix(t.panel2, t.ink, 0.9f) : t.panel2));
+    textAt(c, x, bpmText(r.bpm), q.left() + 9, q.centerY() + 4.5f, 12, now ? t.onAccent : t.ink, true, now);
     if (r.musts) {
-      const std::string s = std::to_string(r.land) + " of " + std::to_string(r.musts) + (r.musts == 1 ? " lands" : " land");
-      textAt(c, x, s, W - 12 - textW(x, s, 11), m + 4, 11, r.land == r.musts ? d.ok : d.lab);
+      const std::string s = std::to_string(r.land) + "/" + std::to_string(r.musts);
+      if (const float w = textW(x, s, 11); q.width() > 74 + w) textAt(c, x, s, q.right() - 8 - w, q.centerY() + 4, 11, now ? t.onAccent : all ? t.ok : t.lab);
     }
   }
 }
 bool FitList::pointer(const PointerEvent& e, SkPoint p) {
+  int at = -1;
+  for (int i = 0; i < (int)fS.fits.size(); ++i) if (chip(i).contains(p.x(), p.y())) at = i;
+  if (e.kind == PointerEvent::Move) { if (at != fHot) { fHot = at; invalidate(); } return true; }
   if (e.kind != PointerEvent::Down || e.button) return false;
-  const int i = (int)(p.y() / kLine);
-  if (i >= 0 && i < (int)fS.fits.size()) fS.take(fS.fits[(size_t)i].bpm);
+  if (at >= 0) fS.take(fS.fits[(size_t)at].bpm);
   return true;
 }
+void FitList::hoverChanged() { if (!hovered() && fHot >= 0) { fHot = -1; invalidate(); } }
+std::string FitList::hintAt(SkPoint) const { return fS.fits.empty() ? "" : "Click a tempo to take it · How many musts land on its beats"; }
+
+// ============================================================================================ how each moment falls
+
+int EachList::cols() const { return std::clamp((int)(bounds().width() / 240), 1, 4); }
+std::vector<int> EachList::shown() const {  // all of them, or when there is no room the musts and what comes closest to a beat
+  const auto& M = fS.sc.moments;
+  std::vector<int> L;
+  for (int i = 0; i < (int)M.size(); ++i) L.push_back(i);
+  const size_t room = (size_t)(cols() * kRows);
+  if (L.size() <= room) return L;
+  std::stable_sort(L.begin(), L.end(), [&](int a, int b) {
+    if (M[(size_t)a].must != M[(size_t)b].must) return M[(size_t)a].must;
+    return std::fabs(fS.offBeat(M[(size_t)a])) < std::fabs(fS.offBeat(M[(size_t)b]));
+  });
+  L.resize(room - 1);  // the last place says how many more there are
+  std::sort(L.begin(), L.end());
+  return L;
+}
+SkRect EachList::cellRect(int n) const {
+  const float w = bounds().width() / (float)cols();
+  return SkRect::MakeXYWH(w * (float)(n % cols()), kLine * (float)(n / cols()), w - 6, kLine - 3);
+}
+void EachList::paint(SkCanvas* c, const Ctx& x) {
+  const Theme& t = x.th;
+  const std::vector<int> L = shown();
+  if (L.empty()) { emptyLine(c, x, "Each moment will show how far it is from a beat", bounds(), kLine / 2 + 4); return; }
+  for (int n = 0; n < (int)L.size(); ++n) {
+    const Moment& m = fS.sc.moments[(size_t)L[(size_t)n]];
+    const SkRect r = cellRect(n);
+    const double off = fS.offBeat(m), a = std::fabs(off);
+    const SkColor how = a <= kLands ? t.ok : a <= kClose ? t.warn : t.over;
+    const bool on = m.id == fS.picked;
+    c->drawRoundRect(r, ctlCorner(4), ctlCorner(4), fillP(on || n == fHot ? mix(t.panel2, t.ink, on ? 0.86f : 0.92f) : t.panel2));
+    if (on) { SkPaint p = lineP(t.accent, 1); p.setAntiAlias(true); c->drawRoundRect(r.makeInset(0.5f, 0.5f), ctlCorner(4), ctlCorner(4), p); }
+    drawIcon(c, m.kind, SkRect::MakeXYWH(r.left() + 7, r.centerY() - 7, 14, 14), kindCol(t, m.kind));
+    char ms[32];
+    std::snprintf(ms, sizeof ms, "%.0f ms %s", a, off > 0 ? "late" : "early");
+    const std::string say = a <= kLands ? "lands" : ms, name = m.name.empty() ? std::string(kindName(m.kind)) + " " + fS.sc.clock(m.s) : m.name;
+    const float sw = 66, sx = r.right() - 6 - sw, bw = std::clamp(r.width() * 0.2f, 30.f, 60.f), bx = sx - 6 - bw, nx = r.left() + 27;
+    c->save();
+    c->clipRect(SkRect::MakeLTRB(nx, r.top(), bx - 5, r.bottom()));
+    textAt(c, x, name, nx, r.centerY() + 4, 11, m.must ? t.ink : t.lab, false, m.must);  // a must is written strong
+    c->restore();
+    // where it falls: the beat is the line in the middle
+    c->drawRect(SkRect::MakeXYWH(bx, r.centerY() - 1.5f, bw, 3), fillP(withAlpha(t.ink, 0.14f)));
+    c->drawRect(SkRect::MakeXYWH(std::round(bx + bw / 2), r.centerY() - 5, 1, 10), fillP(withAlpha(t.ink, 0.4f)));
+    c->drawCircle(bx + bw * (float)std::clamp(0.5 + off / 240, 0.04, 0.96), r.centerY(), m.must ? 4.f : 3.f, fillP(how));
+    textAt(c, x, say, r.right() - 7 - textW(x, say, 10.5f), r.centerY() + 4, 10.5f, how);
+  }
+  if (const size_t more = fS.sc.moments.size() - L.size()) textAt(c, x, "and " + std::to_string(more) + " more on film", cellRect((int)L.size()).left() + 8, cellRect((int)L.size()).centerY() + 4, 11, t.mut);
+}
+bool EachList::pointer(const PointerEvent& e, SkPoint p) {
+  const std::vector<int> L = shown();
+  int at = -1;
+  for (int n = 0; n < (int)L.size(); ++n) if (cellRect(n).contains(p.x(), p.y())) at = n;
+  if (e.kind == PointerEvent::Move) { if (at != fHot) { fHot = at; invalidate(); } return true; }
+  if (e.kind != PointerEvent::Down) return false;
+  if (at < 0) return true;
+  const Moment m = fS.sc.moments[(size_t)L[(size_t)at]];
+  fS.pick(m.id);
+  if (e.button == 1) { openMenu(*window(), fS.menu(m.id), {winRect().left() + p.x(), winRect().top() + p.y()}); return true; }
+  if (!fS.playing()) fS.go(m.s);
+  return true;
+}
+void EachList::hoverChanged() { if (!hovered() && fHot >= 0) { fHot = -1; invalidate(); } }
 
 }  // namespace fn::video

@@ -41,7 +41,7 @@ class Piece : public Button {  // the gear, the full size sign, the X or a windo
     YGNodeStyleSetMinHeight(node(), 0);
     float w = kGlyph;
     if (fKind == Tool && !fT.icon && !fT.square) w = fT.wide > 0 ? fT.wide : 10 + .62f * kFont * (float)fT.name.size() + (fT.arrow ? kArrow : 0);
-    if (fKind == Tool) { width(w).height(kBox); return; }
+    if (fKind == Tool) { width(fT.half ? 21 : w).height(fT.half ? kBox + 3 : kBox); return; }
     width(kSign).height(WinTab::kH);
     hitPad = 3;  // easy to hit
   }
@@ -63,6 +63,14 @@ class Piece : public Button {  // the gear, the full size sign, the X or a windo
     if (fOn && !word) { patch(c, h, face); lit.edge(h, ctlCorner(3), true); }  // off it is a sign without a box: nothing to catch light
     if (hovered()) patch(c, h, withAlpha(fKind == Shut ? kRed : bright, fKind == Shut ? .28f : .1f));
     const float mx = b.centerX(), my = b.centerY();
+    if (fT.half) {  // the frame that makes the two one switch, and the line between them
+      const float k = ctlCorner(3);
+      c->save();
+      c->clipRect(b);
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(b.left() + (fT.half == 2 ? -9 : .5f), b.top() + .5f, b.right() + (fT.half == 1 ? 9 : -.5f), b.bottom() - .5f), k, k), line(th.line, 1));
+      if (fT.half == 2) c->drawLine(b.left(), b.top(), b.left(), b.bottom(), line(th.line, 1));
+      c->restore();
+    }
     if (fKind == Tool && fT.square) {  // only an arrow: down = it opens something under the title, up = it is open
       const bool open = fT.square();
       const float d = open ? -1.f : 1.f;
@@ -676,6 +684,11 @@ float PillButton::wide(const TextKit* text) const {
   return std::ceil(kPad + kNameL + w + (fArrow ? 15 : kNameL) + kPad);
 }
 
+void PillButton::onlyArrow(float w, float h) {
+  fTab = fSized = true;
+  width(w).height(h);
+}
+
 void PillButton::setOpen(bool o) {
   if (o == fOpen) return;
   fOpen = o;
@@ -685,7 +698,7 @@ void PillButton::setOpen(bool o) {
 
 void PillButton::hoverChanged() {
   invalidate();
-  if (!fArrow || !window()) return;
+  if (!fArrow || fTab || !window()) return;
   fLast = now();
   animate();  // only while the arrow turns
 }
@@ -707,6 +720,21 @@ void PillButton::paint(SkCanvas* c, const Ctx& x) {
   }
   const SkRect b = bounds();
   const SkColor bright = th.light ? th.ink : SK_ColorWHITE;
+  if (fTab) {  // grown out of what stands under it: round only at the top, a thin line on three sides (Ilja's pick, 28 Dec 2026)
+    const SkRect r = SkRect::MakeLTRB(.5f, .5f, b.right() - .5f, b.bottom() + 4);
+    SkAutoCanvasRestore keep(c, true);
+    c->clipRect(b);
+    c->drawRRect(SkRRect::MakeRectXY(r, 4, 4), solid(hovered() ? th.strip : th.panel));
+    SkPaint edge = line(th.line, 1);
+    c->drawRRect(SkRRect::MakeRectXY(r, 4, 4), edge);
+    const float d = fOpen ? 1.6f : -1.6f;
+    SkPathBuilder p;
+    p.moveTo(b.centerX() - 3.4f, b.centerY() - d).lineTo(b.centerX(), b.centerY() + d).lineTo(b.centerX() + 3.4f, b.centerY() - d);
+    SkPaint st = line(hovered() ? bright : th.lab, 1.5f);
+    st.setStrokeJoin(SkPaint::kRound_Join);
+    c->drawPath(p.detach(), st);
+    return;
+  }
   if (hovered()) patch(c, b, withAlpha(bright, fPressed ? .16f : .08f));
   const SkColor ink = hovered() ? bright : th.lab;
   utf8::draw(c, labelCase(fName), b.left() + kPad + kNameL, b.centerY() + kPill * .363f, x.text.inter(600, kPill), solid(ink));

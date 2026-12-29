@@ -3,6 +3,7 @@
 #include "dev_comp.h"
 #include "dev_crush.h"
 #include "dev_dynamics.h"
+#include "dev_limiter.h"
 #include "dev_eq.h"
 #include "dev_reverb.h"
 #include "dev_modulation.h"
@@ -11,6 +12,7 @@
 #include "dev_side.h"
 #include "dev_tdelay.h"
 #include "dev_nb.h"
+#include "dev_echo.h"
 #include "dev_echotape.h"
 #include "dev_mb.h"
 #include "dev_md.h"  // task MD native
@@ -66,6 +68,8 @@ void registerCoreDevices() {
     deviceRegistry()["stage"] = mk<stagedev::Place>();       // the Stage's room (the song model puts them into the scene)
     deviceRegistry()["stagetail"] = mk<stagedev::Ring>();
     deviceRegistry()["limit"] = mk<dyn::Lim>();
+    deviceRegistry()["slim"] = mk<SimpleLim>();   // the Simple Limiter, for tracks (dev_limiter.h)
+    deviceRegistry()["mlim"] = mk<MasterLim>();   // the Master Limiter (dev_limiter.h)
     deviceRegistry()["gate"] = mk<dyn::Gate>();
     deviceRegistry()["deess"] = mk<dyn::Dss>();
     deviceRegistry()["crush"] = mk<fx::Crush>();
@@ -91,6 +95,7 @@ void registerCoreDevices() {
     deviceRegistry()["util"] = mk<nb::Util>();
     // task NB H30 (2 Dec): Echo Tape, an effect built only for the native engine (no web version)
     deviceRegistry()["etape"] = mk<et::EchoTape>();
+    deviceRegistry()["ech"] = mk<ech::Echo>();   // the Echo that knows the song (28 Dec 2026)
     // task NB FX run 37 (2 Dec): lane L's SND-3 OTT and Multiband Dynamics, written fresh on the toolkit (dev_mb.h)
     deviceRegistry()["ott"] = mk<mb::Ott>();
     deviceRegistry()["mband"] = mk<mb::Multiband>();

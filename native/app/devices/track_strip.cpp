@@ -1270,7 +1270,7 @@ void TrackStrip::paint(SkCanvas* c, const Ctx& x) {
       const SkRect r = rect((Part)(MonOff + i));
       // the chosen tab: lit while heard; Off, and Auto that waits, only stand out
       const bool sel = mon == i, on = sel && heard;
-      cap(lit, c, x, r, "", sel, hot((Part)(MonOff + i)), false, on ? kMonitor : th.btnTopHi, 10);
+      lit.button(r, {.on = sel, .hot = hot((Part)(MonOff + i)), .onColor = on ? kMonitor : th.btnTopHi, .radius = 2, .waits = sel && !on});
       const SkColor ink = on ? inkOn(litColor(th, kMonitor)) : sel && i == 1 ? litColor(th, kMonitor) : sel ? th.ink : th.lab;
       txt(c, x, names[i], r.centerX(), r.centerY(), 10, ink, kMiddle, r.width() - 2, true);
     }

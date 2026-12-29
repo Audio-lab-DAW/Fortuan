@@ -161,6 +161,8 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     C("mixer.fader", "Fader and meter design", "7", faderDesigns(), "Also: right-click a fader in Mixer", "look cap groove led zones vintage neon"),
     C("mixer.levelShows", "Levels show", "both", {"both|Peak and average", "peak|Peak", "rms|Average", "vu|VU", "ppm|PPM", "k14|K-14", "lufsfast|LUFS fast", "lufsslow|LUFS slow", "truepeak|True peak"},
       "Peak: where it clips. Average: how loud it feels. VU: slow classic needle. PPM: quick up, slow down. K-14: both, with a target mark. LUFS: streaming loudness over 0.4 or 3 seconds. True peak: also between samples", "rms meter level vu ppm k14 loudness lufs momentary short-term true peak"),
+    C("mixer.levelColour", "Level colour", "plain", {"plain|Plain", "heat|Heat", "track|Track colour"},
+      "Plain: the same grey on every channel. Heat: blue when quiet, orange when loud. Over 0 dB is red in both", "meter color heat red clip grey"),
     C("mixer.scaleNumbers", "dB numbers", "faint", {"faint|Faint", "small|Small", "marks|With marks", "three|Only three"}, "Numbers beside each level", "scale"),
     T("mixer.showPan", "Pan", true, "Pan screen above fader"),
     T("mixer.showValue", "Volume number", true, "The fader setting in dB under the fader"),
@@ -232,6 +234,8 @@ void addMoreSettings(std::vector<SettingTab>& t) {
   });
   after(t, "rec.early", C("rec.bits", "Bit depth of recordings", "24", {"16|16", "24|24", "32|32 float"},
     "24: right for every sound card. 16: small files. 32 float: every bit of a floating-point card, much larger files", "bit depth resolution quality record float"));
+  after(t, "look.noteContrast", C("notes.place", "Notes open", "last", {"last|As last time", "clip|In clip", "window|In a window"},
+    "Where a double-click on a clip opens its notes. The switch on the note editor moves them at any moment", "note editor piano roll in clip window opens place"));
   after(t, "look.noteContrast", C("look.middleC", "Middle C is called", "3", {"3|C3", "4|C4"},
     "Only names change, not sound. C3: as in Ableton Live. C4: as in Pro Tools and most music books", "octave note names c3 c4 yamaha roland"));
   // ---- what only a menu or a window had until 25 Dec 2026, when all of Settings was held against the other DAWs' settings

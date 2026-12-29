@@ -6,7 +6,7 @@
 set -euo pipefail
 CACHE="$1"; OUT="$2"
 HERE="$(cd "$(dirname "$0")/../.." && pwd)"
-TESTS="headless arrange_test plugins_test mixer_test pianoroll_test files_test play_test update_test"  # only what the Mac job runs: every program is big, and Linux and Windows build them all
+TESTS="headless arrange_test plugins_test mixer_test pianoroll_test files_test play_test update_test crash_test"  # only what the Mac job runs: every program is big, and Linux and Windows build them all
 HOST=$([ "$(uname -m)" = arm64 ] && echo arm64 || echo x64)   # the test programs are built for the machine they run on
 J=$(sysctl -n hw.ncpu 2>/dev/null || echo 4)
 for A in ${FN_ARCHS:-arm64 x64}; do

@@ -53,7 +53,7 @@ class NoteBar : public View {
   const std::vector<SkRect>& isles() const { return fIsles; }
 
   NoteKey *tool[PianoRoll::kTools] = {}, *capture, *step, *snap, *triplet, *key, *lock, *chord, *foldKey, *quant, *adv, *ghost, *link, *sound,
-      *notes, *audio, *bounce, *how, *more, *window_, *shut;
+      *notes, *audio, *bounce, *how, *more, *inClip, *window_, *shut;
   Slider *strength, *swing;
 
  private:

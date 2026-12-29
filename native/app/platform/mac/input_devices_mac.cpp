@@ -113,6 +113,8 @@ void withReceiver(uint16_t product, const std::function<void(const std::function
   CFRelease(all);
 }
 
+bool europeanKeyboard() { return KBGetLayoutType(LMGetKbdType()) == kKeyboardISO; }
+
 KeyboardInfo connectedKeyboard() {
   KeyboardInfo k;
   const std::vector<MouseDevice> mice = connected(kHIDUsage_GD_Mouse);

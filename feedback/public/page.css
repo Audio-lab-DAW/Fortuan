@@ -55,4 +55,5 @@ footer{color:var(--soft);font-size:15px;padding-block:18px 40px}
 summary{cursor:pointer;min-height:44px;display:flex;align-items:center;text-decoration:underline}
 footer p{max-width:68ch}
 .hide{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.button{display:inline-flex;align-items:center;min-height:52px;padding:10px 34px;border-radius:26px;background:#fff;color:var(--navy);font-weight:700;text-decoration:none}
 @media(max-width:620px){#said li{display:block}#said .chips{margin-top:10px}.pill{border-radius:40px;padding:20px 24px}.cartouche{gap:9px}.cartouche i{width:9px}}

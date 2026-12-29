@@ -21,7 +21,7 @@
 #include "core/sound_page.h"
 #include "frame/settings.h"
 #include "frame/store.h"
-#include "os/dim_button.h"
+#include "core/ui/widgets.h"
 #include "os/folder_watch.h"
 #include "os/system.h"
 #include "os/web.h"
@@ -214,7 +214,10 @@ Outputs::~Outputs() {
 }
 
 void Outputs::changed() {
-  if (fTopDim) fTopDim->setOn(fDim);
+  if (fTop) {  // red while everything is dimmed: with the window closed it says why it is quiet
+    fTop->setOn(fDim);
+    fTop->tip = fDim ? "Outputs: DIM is on, everything is 20 dB quieter" : "Outputs: volume and equalizer of speakers, headphones and sound cards";
+  }
   if (onChange) onChange();
 }
 const Output* Outputs::of(const std::string& id) const {

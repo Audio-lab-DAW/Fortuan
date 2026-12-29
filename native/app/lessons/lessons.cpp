@@ -4,6 +4,7 @@
 
 #include "lessons/guide.h"
 #include "lessons/runner.h"
+#include "video/scorer.h"
 
 namespace fn::lessons {
 
@@ -38,12 +39,13 @@ const std::vector<LessonDef>& all() {
         {"pumpCheck", "Check pump", "Sidechain on, Depth at 30 % or more."}}},
     };
     addMoreLessons(v);
+    addFilmLessons(v);
     return v;
   }();
   return L;
 }
 const std::vector<const char*>& goals() {
-  static const std::vector<const char*> G = {"First steps", "Writing", "Sound", "Arranging", "Automation", "Mixing"};
+  static const std::vector<const char*> G = {"First steps", "Writing", "Sound", "Arranging", "Automation", "Mixing", "Film"};
   return G;
 }
 const LessonDef* find(const std::string& id) {
@@ -67,11 +69,14 @@ const Work* workOf(const std::string& check) {
     std::map<std::string, Work> w;
     addFirstWorks(w);
     addMoreWorks(w);
+    addFilmWorks(w);
     return w;
   }();
   auto it = W.find(check);
   return it == W.end() ? nullptr : &it->second;
 }
+
+bool Runner::filmAdded() const { return !film0 && app.video() && app.video()->sc.on && video::Scorer::practiceFilm(app.video()->sc.path); }
 
 // ---- the course of a tutorial
 void Runner::show() { if (guide) guide->refresh(); }
@@ -157,6 +162,7 @@ bool start(const std::string& id, int at) {
   R->ended = R->finished = R->answered = false;
   R->atStart.clear();
   R->clips0.clear();
+  R->film0 = R->app.video() && R->app.video()->sc.on;
   for (auto& t : R->S()->tracks) { R->atStart.insert(t.id); for (auto& c : t.clips) R->clips0.insert(c.id); }
   Guide::open(*R);
   R->stepIn();
@@ -174,7 +180,7 @@ void end() {
 }
 void close() {
   if (!running()) return;
-  if (!gRun->ended && !gRun->added().empty()) { gRun->leaveStep(); gRun->ended = true; gRun->show(); return; }  // asks what to do with them first
+  if (!gRun->ended && (!gRun->added().empty() || gRun->filmAdded())) { gRun->leaveStep(); gRun->ended = true; gRun->show(); return; }  // asks what to do with them first
   end();
 }
 bool running() { return gRun && gRun->les; }
@@ -214,7 +220,13 @@ void keep(bool yes) {
   if (!yes && R->S()) {
     const size_t before = R->S()->history().undoSteps().size();
     for (auto& id : R->added()) if (const int t = R->trackOf(id); t >= 0) R->S()->deleteTrack(t);
-    R->S()->squashSince(before, "Tutorial: take its tracks away");
+    if (R->filmAdded()) {
+      video::Scorer* V = R->app.video();
+      if (R->num.count("take0")) V->useTake((int)R->num["take0"]);
+      V->close();
+      V->show(false);
+    }
+    R->S()->squashSince(before, "Tutorial: take away what it added");
     R->A()->edited(true);
   }
   R->show();

@@ -1,5 +1,5 @@
 # Installs Fortuan on Windows, without the blue window:
-#   irm https://github.com/Fortuan-Audio/Fortuan/releases/latest/download/install.ps1 | iex
+#   irm https://github.com/Fortuan421/Fortuan/releases/latest/download/install.ps1 | iex
 # Windows stops only files a browser marked as downloads. This one is checked by its checksum instead.
 # fill_lines.py writes the @...@ values for each release.
 & {

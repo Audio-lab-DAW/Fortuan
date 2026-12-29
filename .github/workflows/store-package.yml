@@ -1,10 +1,14 @@
 # The Microsoft Store package of Fortuan (an unsigned .msix; the Store signs it). Takes a Windows app that is already built,
 # packs it, installs the package on a clean Windows with a throwaway certificate, opens it, and removes it again.
-# Nothing is published: the package is an artifact of the run, to upload in Partner Center.
+# Once a day (and by hand on main) it then submits the newest release to the Store, if the Store's copy is older and no
+# submission is waiting there (tools/store/store_due.py). Needs four secrets: docs/store-listing.md, "Automatic updates".
+# Without them, or with from_run, nothing is published: the package is an artifact of the run.
 # The identity from Partner Center is in tools/store/make_msix.ps1.
 name: Microsoft Store package
 
 on:
+  schedule:
+    - cron: '17 3 * * *'   # once a day, not per release: certification takes hours and one submission waits at a time
   push:
     paths:
       - 'tools/store/**'
@@ -20,8 +24,45 @@ permissions:
   contents: read
   actions: read
 
+concurrency:
+  group: store-${{ github.ref }}
+  cancel-in-progress: false   # never cut a submission in half
+
 jobs:
+  # is there something to submit? Only on main, and never for a from_run build (that may not be a release)
+  due:
+    if: ${{ github.event_name != 'push' && github.ref == 'refs/heads/main' && !inputs.from_run }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      publish: ${{ steps.ask.outputs.publish }}
+      tag: ${{ steps.ask.outputs.tag }}
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+      - id: ask
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STORE_TENANT_ID: ${{ secrets.STORE_TENANT_ID }}
+          STORE_CLIENT_ID: ${{ secrets.STORE_CLIENT_ID }}
+          STORE_CLIENT_SECRET: ${{ secrets.STORE_CLIENT_SECRET }}
+        run: |
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          python3 tools/store/store_due.py "$tag"
+      - name: Tell the owner it is live
+        if: ${{ steps.ask.outputs.live != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LIVE: ${{ steps.ask.outputs.live }}
+        run: tools/store/tell.sh "Fortuan $LIVE is live in the Microsoft Store."
+
   msix:
+    needs: due
+    # a daily run with nothing to submit packs nothing
+    if: ${{ !cancelled() && needs.due.result != 'failure' && (github.event_name != 'schedule' || needs.due.outputs.publish == 'yes') }}
     runs-on: windows-2025
     timeout-minutes: 20
     defaults:
@@ -34,6 +75,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           FROM_RUN: ${{ inputs.from_run }}
+          DUE_TAG: ${{ needs.due.outputs.tag }}
         run: |
           $ErrorActionPreference = 'Stop'
           if ($env:FROM_RUN) {
@@ -43,7 +85,8 @@ jobs:
             $v = gh api "repos/$env:GH_REPO/contents/native/app/res/daw-version.txt?ref=$($r.head_sha)" -H 'Accept: application/vnd.github.raw'
             $version = "$(@($v)[0])".Trim()
           } else {
-            $tag = gh api "repos/$env:GH_REPO/releases/latest" --jq .tag_name
+            $tag = $env:DUE_TAG
+            if (!$tag) { $tag = gh api "repos/$env:GH_REPO/releases/latest" --jq .tag_name }
             if ($tag -notmatch '^fortuan-(\d+\.\d+)-build(\d+)$') { throw "unexpected release $tag" }
             $version = $Matches[1]; $build = $Matches[2]
             python tools/native-app/get_zip.py --repo $env:GH_REPO --tag $tag --dir dl win
@@ -105,3 +148,44 @@ jobs:
           path: check/*.png
           if-no-files-found: ignore
           retention-days: 7
+
+  # the package that just passed its test, to the Store; certification follows there by itself
+  submit:
+    needs: [due, msix]
+    if: ${{ !cancelled() && needs.msix.result == 'success' && needs.due.outputs.publish == 'yes' }}
+    runs-on: windows-2025
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+        with:
+          sparse-checkout: tools/store
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: fortuan-store-package
+      - uses: microsoft/microsoft-store-apppublisher@cc9910a8d59f2eb55cbb83df0a3800cf3b5300e0   # v1.4
+      - name: Submit it
+        shell: pwsh
+        env:
+          TENANT: ${{ secrets.STORE_TENANT_ID }}
+          SELLER: ${{ secrets.STORE_SELLER_ID }}
+          CLIENT: ${{ secrets.STORE_CLIENT_ID }}
+          SECRET: ${{ secrets.STORE_CLIENT_SECRET }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          msstore reconfigure --tenantId $env:TENANT --sellerId $env:SELLER --clientId $env:CLIENT --clientSecret $env:SECRET
+          if ($LASTEXITCODE) { throw 'signing in to Partner Center failed (has the client secret run out?)' }
+          $msix = Get-Item Fortuan-Store-*.msix
+          msstore publish $msix.FullName -id 9P05V47HX6KB --replacePackages
+          if ($LASTEXITCODE) { throw 'the submission failed' }
+          "Submitted $($msix.Name) to the Microsoft Store." >> $env:GITHUB_STEP_SUMMARY
+          $null = $msix.BaseName -match '(\d+\.\d+)\.(\d+)$'
+          "VERSION=$($Matches[1])" >> $env:GITHUB_ENV
+          "BUILD=$($Matches[2])" >> $env:GITHUB_ENV
+      - name: Tell the owner
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: tools/store/tell.sh "Fortuan $VERSION.$BUILD was sent to the Microsoft Store. Another note follows once it is live."

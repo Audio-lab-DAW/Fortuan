@@ -115,6 +115,9 @@ public:
     // the same clock in beats, tempo changes counted: the song beat of the block's first frame and the beats a frame lasts.
     // rolling false: the transport stands and only keys played by hand sound (Psy Bass's roll reads it)
     virtual void songBeat(double beat, double beatsPerFrame, bool rolling) { (void)beat; (void)beatsPerFrame; (void)rolling; }
+    // the loop the song goes round, in song beats, said before songBeat (to <= from: none): what must begin before its beat (a
+    // consonant) can begin before the loop's end
+    virtual void songLoop(double from, double to) { (void)from; (void)to; }
     // true: a note that began before a jump, the loop's wrap or an edit and is still held there is started again, so what the
     // instrument plays by itself from a held note goes on (Psy Bass with Roll on)
     virtual bool chases() const { return false; }

@@ -691,7 +691,7 @@ void ArrangeScreen::applyPictures() {
 BarLook* ArrangeScreen::lookOf(const BarControl& k) const {
   if (k.id == "transport.clock") return &fClock->worn;
   if (k.id == "transport.keyboard") return &fKeysLit->worn;
-  return k.button ? &static_cast<WebButton*>(k.button)->worn : nullptr;
+  return k.button && !k.plain ? &static_cast<WebButton*>(k.button)->worn : nullptr;
 }
 
 // Why a picture moves: the pointer is on it, or the reason the button always had (the beat, what plays, what comes in)
@@ -701,7 +701,7 @@ bool ArrangeScreen::pictureMoves(const BarControl& k) const {
   if (id == "transport.keyboard" ? fKeysLit->hovered() : k.view->hovered()) return true;
   if (id == "transport.metronome") return playing() && fMetro && fMetro->onFn && fMetro->onFn();
   if (id == "transport.clock") return playing();
-  if (id == "track.recordAutomation") return playing() && (fRec.active || !fCurvePid.empty());
+  if (id == "track.recordAutomation") return playing() && autoRec != AutoRec::Off;
   if (id == "transport.capture") return fCapture->turns();
   if (id == "transport.latency") return fBolt->ran() >= 0;
   if (id == "transport.assistant") return fAsk->stirs();

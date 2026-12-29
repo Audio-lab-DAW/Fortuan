@@ -830,7 +830,7 @@ int main(int argc, char** argv) {
         {
           double rowMs, rowShare, groupMs, groupShare, appMs, restMs, share;
           A->togglePlay();  // the song rests: only the picker draws
-          settle(3.0);      // (the instrument's picture and the spectrum come to rest)
+          settle(5.0);      // (the instrument's picture, the spectrum and the Capture button's tape come to rest)
           app->pointer({PointerEvent::Move, spot(dev::PresetWheel::Row).x(), spot(dev::PresetWheel::Row).y()});
           settle(0.3);
           const int restOpen = frames(30, restMs, share);

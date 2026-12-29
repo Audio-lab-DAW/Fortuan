@@ -59,7 +59,7 @@ class Updater {
   void setIO(UpdateIO io) { fIO = std::move(io); }
   bool hasIO() const { return bool(fIO.fetch); }
   void setFeeds(std::vector<std::string> urls) { fFeeds = std::move(urls); }  // tried in order (the repo's old names)
-  void setOrigin(std::string prefix, std::string other = {}) { fOrigin = std::move(prefix); fOtherOrigin = std::move(other); }  // downloads come only from these
+  void setOrigin(std::string prefix, std::string other = {}, std::string third = {}) { fOrigin = std::move(prefix); fOtherOrigin = std::move(other); fThirdOrigin = std::move(third); }  // downloads come only from these
   void setBuild(int n) { fBuild = n; }
   bool fromCI() const { return fBuild > 0; }  // a copy built by hand does not look by itself
   // quiet = the app looks by itself: a failure says nothing, and onFound runs when there is something new
@@ -138,9 +138,10 @@ class Updater {
   void start();
   void verify();
   bool fromOrigin(const std::string& url) const {
-    return url.rfind(fOrigin, 0) == 0 || (!fOtherOrigin.empty() && url.rfind(fOtherOrigin, 0) == 0);
+    return url.rfind(fOrigin, 0) == 0 || (!fOtherOrigin.empty() && url.rfind(fOtherOrigin, 0) == 0) ||
+           (!fThirdOrigin.empty() && url.rfind(fThirdOrigin, 0) == 0);
   }
-  std::string fCur, fPlat, fDir, fError, fFile, fPayload, fWait, fOrigin, fOtherOrigin, fOlderFeed, fNewest;
+  std::string fCur, fPlat, fDir, fError, fFile, fPayload, fWait, fOrigin, fOtherOrigin, fThirdOrigin, fOlderFeed, fNewest;
   UpdateIO fIO;
   std::vector<std::string> fFeeds;
   Manifest fMan, fTop;

@@ -80,7 +80,7 @@ final class PlacesTests: XCTestCase {
     i.disks[0].parts.append(Part(id: "disk0s3", content: "Microsoft Basic Data", name: "FORTUAN", size: 60 * gigabyte, uuid: "F"))
     XCTAssertEqual(places(i).map { $0.kind }, [.beside, .part, .remove]); XCTAssertNil(places(i)[1].no); XCTAssertNotNil(places(i)[0].no)
     for small in [11, 14] as [Int64] { i.disks[0].parts[2].size = small * gigabyte; XCTAssertTrue(places(i)[1].no!.hasPrefix("Too small")) }
-    i.disks[0].parts[2].size = 60 * gigabyte; i.disks[0].parts[2].content = "Apple_HFS"; XCTAssertEqual(places(i)[1].no, "This part has another format.")
+    i.disks[0].parts[2].size = 60 * gigabyte; i.disks[0].parts[2].content = "Apple_CoreStorage"; XCTAssertEqual(places(i)[1].no, "This part has another format. Erase it in Disk Utility as MS-DOS (FAT).")
     i.disks[0].parts[2].content = "Microsoft Basic Data"
     // with the small part: Fortuan OS can go in, as often as needed
     i.disks[0].parts.insert(Part(id: "disk0s4", content: "Microsoft Basic Data", name: "FORTUANMAC", size: 2 * gigabyte, uuid: "S"), at: 2)
@@ -107,7 +107,7 @@ final class PlacesTests: XCTestCase {
     let cases: [(String, (inout Inventory) -> Void)] = [
       ("another Mac", { $0.model = "MacBookPro15,1" }), ("battery", { $0.onCharger = false }), ("backup", { $0.backupRunning = nil }), ("FileVault", { $0.encrypting = true }),
       ("outside", { $0.disks[0].isInside = false }), ("failing", { $0.disks[0].isFailing = true }), ("no uuid", { $0.disks[0].parts[2].uuid = "" }), ("another name", { $0.disks[0].parts[2].name = "PHOTOS" }),
-      ("another format", { $0.disks[0].parts[2].content = "Apple_HFS" }), ("too small", { $0.disks[0].parts[2].size = 14 * gigabyte }),
+      ("another format", { $0.disks[0].parts[2].content = "Apple_CoreStorage" }), ("too small", { $0.disks[0].parts[2].size = 14 * gigabyte }),
       ("two of them", { $0.disks[0].parts.append(Part(id: "disk0s4", content: "Microsoft Basic Data", name: "FORTUAN", size: 60 * gigabyte, uuid: "G")) }),
       ("the shared part is there", { $0.disks[0].parts.append(Part(id: "disk0s4", content: "Microsoft Basic Data", name: "FORTUANSWAP", size: 8 * gigabyte, uuid: "G")) }),
       ("Boot Camp", { $0.disks[0].parts.append(Part(id: "disk0s4", content: "Microsoft Basic Data", name: "BOOTCAMP", size: 60 * gigabyte, uuid: "W")) }),
@@ -120,6 +120,24 @@ final class PlacesTests: XCTestCase {
       for q in places(j) where q.kind == .part { XCTAssertThrowsError(try splitCommand(j, q), what) }
       if j.disks != i.disks && what != "failing" { XCTAssertNotEqual(seal(i, p, size: 0), seal(j, p, size: 0), what) }
     }
+    // it is erased first, whatever format it has; afterwards only that part may differ
+    XCTAssertEqual(p.loses, ["everything in the part FORTUAN"]); XCTAssertEqual(try emptyCommand(i, p), ["eraseVolume", "FAT32", "FORTUAN", "disk0s3"])
+    var journaled = i; journaled.disks[0].parts[2].content = "Apple_HFS"; let q = places(journaled)[1]
+    XCTAssertEqual(try emptyCommand(journaled, q), ["eraseVolume", "FAT32", "FORTUAN", "disk0s3"]); XCTAssertThrowsError(try splitCommand(journaled, q))
+    XCTAssertEqual(emptied(before: journaled, after: i, q), p); XCTAssertNil(emptied(before: journaled, after: journaled, q))
+    var moved = i; moved.disks[0].parts[2].id = "disk0s4"; moved.disks[0].parts[2].size += 134217728  // macOS gives it another number
+    XCTAssertEqual(emptied(before: journaled, after: moved, q)?.target, "disk0s4")
+    for change in [{ $0.disks[0].parts[1].size -= 4096 }, { $0.disks[0].parts[2].size -= 2 * gigabyte }, { $0.disks[0].parts[2].id = "disk0s2" }, { $0.disks[0].parts[2].name = "" }, { $0.disks[0].parts[0].uuid = "X" }, { $0.disks[0].plugged = 99 }, { $0.containers[0].size -= 4096 }] as [(inout Inventory) -> Void] {
+      var j = i; change(&j); XCTAssertNil(emptied(before: journaled, after: j, q))
+    }
+    // it failed on the way, so the part has no name or format: the same call again, but never once anything else has changed
+    XCTAssertNotNil(onlyItChanged(before: journaled, after: i, q))
+    var bare = journaled; bare.disks[0].parts[2].name = ""; bare.disks[0].parts[2].content = ""; XCTAssertEqual(onlyItChanged(before: journaled, after: bare, q)?.id, "disk0s3")
+    for change in [{ $0.disks[0].parts[1].size -= 4096 }, { $0.disks[0].parts[2].size -= 2 * gigabyte }, { $0.disks[0].parts[0].uuid = "X" }, { $0.disks[0].plugged = 99 }, { $0.containers[0].size -= 4096 }, { $0.disks[0].parts.removeLast() }] as [(inout Inventory) -> Void] {
+      var j = bare; change(&j); XCTAssertNil(onlyItChanged(before: journaled, after: j, q))
+    }
+    var kept = p; kept.loses = []; XCTAssertThrowsError(try emptyCommand(i, kept))  // never without the person's yes
+    for t in ["disk0", "disk0s1", "disk0s2", "disk1", ""] { XCTAssertThrowsError(try emptyCommand(i, Place(kind: .part, target: t, name: "", note: "", no: nil, loses: ["x"])), t) }
     // macOS's part, the start part, a whole disk: never, also when the place says yes
     for t in ["disk0", "disk0s1", "disk0s2", "disk1", ""] { XCTAssertThrowsError(try splitCommand(i, Place(kind: .part, target: t, name: "", note: "", no: nil)), t) }
   }

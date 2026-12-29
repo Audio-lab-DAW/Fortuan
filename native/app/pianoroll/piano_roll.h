@@ -414,6 +414,8 @@ class PianoRoll : public View {
   // the chord lane changed (here, in the arrangement's chord row): follow tracks rebuild
   void chordLaneChanged();
   int followAll(bool force = false);       // rebuilds every follow track's clip; returns how many were written
+  // where notes open (Settings, "notes.place"): "clip", "window", or "last" = where they were the last time
+  void opensIn(const std::string& where) { fOpens = where; }
   // the piano roll's settings (Prefs "pianoroll.state"): tools, snap, key, quantize, capture, host...
   std::string settingsJson() const;
   void applySettings(const std::string& json);
@@ -534,7 +536,8 @@ class PianoRoll : public View {
   void hostLook();                      // what differs between the two hosts: the pill, the column, shadow room
   void nameWindow(const std::string& track);
   WinTab* fWinTab = nullptr;
-  Button* fInClipBtn = nullptr;
+  std::string fOpens = "last";
+  Button *fInClipBtn = nullptr, *fInWinBtn = nullptr;
   Button* fLiveTitle = nullptr;
   std::vector<MenuItem> winMenu();
   enum class Grab { None, Move, Right, Bottom, Corner } fGrab = Grab::None;

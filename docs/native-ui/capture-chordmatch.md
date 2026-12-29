@@ -174,7 +174,7 @@ Chord Match state (hints, set in use, pins, your own sets) is kept in settings.j
 
 ## Not done
 
-- The Capture button's 72x22 mini clip in the transport bar and its flash. A drop below the last track makes no new track.
+- A drop below the last track makes no new track.
 - Chord strum / note strum timing (the cfg values are kept; notes go out at once), the arpeggiator hand-off, chord store from playing
   (`cmbDetect`), pad looks (colour / effect / brightness per pad, `cmbPadMenu`), the Push sets page and browser drawer (`#cmbd`),
   "Presets on the Push pads" and the rename / pad editor of the big window.

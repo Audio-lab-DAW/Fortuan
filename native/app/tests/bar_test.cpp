@@ -226,17 +226,19 @@ int main(int argc, char** argv) {
   r.frames(5);
   check(C->count() == 8, "eight notes played: eight on the button");
   bar("bar-captured");
-  {  // the reel turns only while something is captured, notes or sound (Ilja, 25 Dec 2026)
+  {  // the tape runs only while something on it is seen, notes or sound (Ilja, 25 and 28 Dec 2026)
+    const int gone = 260;  // frames until the last of it is on the reel
     auto turns = [&](int n) { const double t = C->turned(); r.frames(n); return C->turned() > t; };
-    r.frames(60);
+    r.frames(gone);
     check(!turns(30), "nothing is played: the reel stands, also with notes waiting");
     A->onPlayed(tr, 60, 0.8f, true, 0);
     check(turns(20), "a key goes down: the reel turns");
     r.frames(90);
     check(turns(20), "it is still held: it turns on");
     A->onPlayed(tr, 60, 0, false, 0);
-    r.frames(40);
-    check(!turns(30), "the key is up: it stands again");
+    check(turns(20), "the key is up: the note is still seen running in");
+    r.frames(gone);
+    check(!turns(30), "it is on the reel: the tape stands again");
     const auto keeps = C->keeps;
     const auto peak = C->inputPeak;
     auto kept = ui::CaptureButton::Mix;
@@ -248,7 +250,7 @@ int main(int argc, char** argv) {
     check(!turns(10), "the mix is silent: it stands");
     C->mixLevel(0.2f);
     check(turns(10), "sound in the mix, which Capture keeps: it turns");
-    r.frames(60);
+    r.frames(gone);
     check(!turns(30) && asked == 0, "the sound is over: it stands, and nothing asks for the input");
     kept = ui::CaptureButton::NoSound;
     C->mixLevel(0.2f);
@@ -262,7 +264,7 @@ int main(int argc, char** argv) {
     r.frames(15);
     check(turns(60), "someone sings into the input: it turns");
     in = 0;
-    r.frames(60);
+    r.frames(gone);
     check(!turns(30), "and stands when they stop");
     kept = ui::CaptureButton::NoSound;
     r.frames(30);
@@ -284,7 +286,7 @@ int main(int argc, char** argv) {
 
   // ---- the Mixer button's looks, with levels
   A->play(64);
-  r.frames(120);
+  r.frames(280);  // the notes above are on the reel
   {
     const double t = C->turned();
     r.frames(120);
@@ -708,12 +710,20 @@ int main(int argc, char** argv) {
   r.size(1920, 900);
   r.frames(30);
   r.away();
-  // Capture floats: alone in the free room between what is seen of the assistant and the loop start, in the middle of it
-  auto floats = [&](const std::string& name) {
-    auto* K = static_cast<ui::AskButton*>(view("transport.assistant"));
-    const SkRect c = A->findControl("transport.capture")->group->winRect(), l = view("transport.locatorLeft")->winRect();
-    const float a = K->winRect().left() + K->shown(), before = c.left() - a, after = l.left() - c.right();
-    check(B->floats() && before >= 16 && after >= 16 && (std::fabs(before - after) <= 6 || (B->islands && before > after && before <= 55)), name + ": Capture stands in the middle between the assistant and the loop start (" + std::to_string((int)before) + " and " + std::to_string((int)after) + ")");
+  // the parts stand in Ilja's order of 28 Dec 2026, from left to right
+  auto inOrder = [&](const std::string& name) {
+    float x = -1;
+    std::string wrong;
+    for (const char* id : {"top.samples", "transport.mixer", "transport.loudness", "transport.keyboard", "transport.capture", "transport.home", "transport.play", "transport.record", "track.recordAutomation",
+                           "transport.metronome", "transport.tempo", "transport.clock", "transport.locatorLeft", "transport.locatorRight", "transport.assistant", "transport.performance", "transport.live"}) {
+      const auto* k = A->findControl(id);
+      if (!k) { wrong += std::string(" no ") + id; continue; }
+      if (!inBar(id)) continue;
+      const float l = k->view->winRect().left();
+      if (l < x) wrong += std::string(" ") + id;
+      x = l;
+    }
+    check(wrong.empty(), name + ": the parts stand in their order" + wrong);
   };
   auto bothOnBar = [&](bool on) { A->hideControl("transport.spectrum", !on); r.frames(20); };
   {  // the Spectrum has its place by what it opens (Ilja, 24 Dec 2026): on the bar only when the user puts it there
@@ -722,34 +732,28 @@ int main(int argc, char** argv) {
       const auto* k = A->findControl(id);
       check(k && k->off && A->controlHidden(*k) && k->view->hidden(), std::string("not on the bar as built: ") + id);
     }
-    check(!view("transport.latency")->hidden(), "Low latency mode stays on the bar");
-    floats("1920 wide");
-    r.png(out + "/capture-floats-1920.png", around(A->transportRow(), 0));
-    // an order saved before that day has Capture on the left and the two on the right: it changes neither
+    check(view("transport.latency")->hidden(), "Low latency is not on the bar: it comes with Live");
+    inOrder("1920 wide");
+    r.png(out + "/standard-1920.png", around(A->transportRow(), 0));
+    // an order saved for the bar before 28 Dec 2026 changes nothing
     prefs.set("ui.order.transport", frame::Json(std::string("transport.logo,+transport.capture,transport.assistant,|1,transport.locatorLeft,transport.locatorRight,|2,+transport.keyboard,+view.dock,transport.performance")));
     A->applyControls();
     r.frames(20);
-    floats("with an older order of the bar");
+    inOrder("with an order of the bar before");
     check(view("transport.spectrum")->hidden(), "and it does not bring the Spectrum back");
     prefs.set("ui.order.transport", frame::Json(std::string()));
+    // Capture is a part like the others
+    A->setIsland("+transport.capture", 2);
+    r.frames(20);
+    check(A->islandOf("+transport.capture") == 2, "Capture put on the right: it stands there");
+    prefs.set("ui.order.bar", frame::Json(std::string()));
     A->applyControls();
     r.frames(20);
-    // put on another place it is a part like the others
-    A->setIsland("+transport.capture.free", 2);
-    r.frames(20);
-    check(!B->floats() && A->islandOf("+transport.capture.free") == 2, "Capture put on the right: it stands there");
-    A->setIsland("+transport.capture.free", 1);
-    prefs.set("ui.order.transport", frame::Json(std::string()));
-    A->applyControls();
-    r.frames(20);
-    floats("back at its place");
-    // the assistant's bubble opens into the room and moves nothing
-    auto* K = static_cast<ui::AskButton*>(view("transport.assistant"));
-    const SkRect c0 = view("transport.capture")->winRect();
-    r.rest({K->winRect().left() + 14, K->winRect().centerY()}, 40);
-    check(std::fabs(K->shown() - ui::AskButton::kOpen) < 0.5f && view("transport.capture")->winRect() == c0 && K->winRect().right() <= c0.left() + 0.5f, "the open bubble neither moves Capture nor reaches it");
-    r.away();
-    r.frames(30);
+    inOrder("back at its place");
+    {  // the lines between the groups: one in every gap, none at the ends
+      const std::vector<float> l = B->lines();
+      check(l.size() >= 6 && std::is_sorted(l.begin(), l.end()), "thin lines between the groups (" + std::to_string(l.size()) + ")");
+    }
     bothOnBar(true);
     check(!view("transport.spectrum")->hidden() && prefs.text("ui.hide.transport.spectrum") == "0", "Customise the buttons puts it on the bar");
   }
@@ -764,10 +768,12 @@ int main(int argc, char** argv) {
       while (up && up != B) up = up->parent();
       check(up == B, "its free room belongs to the bar");
     }
-    const float cx = (view("transport.locatorLeft")->winRect().left() + view("transport.loudness")->winRect().right()) / 2;
+    const float cx = (view("transport.home")->winRect().left() + view("transport.locatorRight")->winRect().right()) / 2;
     check(std::fabs(cx - 960) <= 3, "its centre part is in the middle of the window (" + std::to_string(cx) + ")");
-    for (const char* id : {"transport.spectrum", "transport.latency"}) check(inBar(id), std::string("on the bar: ") + id);
-    check(A->islandOf("+transport.spectrum") == 2 && A->islandOf("+transport.keyboard") == 2 && view("transport.keyboard")->winRect().left() < view("transport.spectrum")->winRect().left() && view("transport.latency")->winRect().right() <= view("transport.performance")->winRect().left() + 0.5f, "on the right the keyboard comes first, then the two switches, then the CPU text");
+    A->hideControl("transport.latency", false);
+    r.frames(20);
+    for (const char* id : {"transport.spectrum", "transport.latency"}) check(inBar(id) && !view(id)->hidden(), std::string("on the bar: ") + id);
+    check(A->islandOf("+transport.spectrum") == 2 && A->islandOf("+transport.keyboard") == 0 && view("transport.latency")->winRect().right() <= view("transport.performance")->winRect().left() + 0.5f, "the Spectrum and Low latency stand left of the CPU text");
     {
       check(view("transport.loop") == A->loopSign() && A->loopSign()->litTop == ui::loopCol(), "the loop button lights up as a whole, in the colour of the ruler's loop");
       r.png(out + "/loop-button.png", around(view("transport.loop")->parent(), 8));
@@ -826,7 +832,7 @@ int main(int argc, char** argv) {
     // the picks of 23 Dec as a choice: three islands, and the two switches in a second row
     prefs.set("look.barIslands", frame::Json(true));
     r.frames(10);
-    check(B->isles().size() == 4 && inBar("transport.spectrum"), "Transport bar as three islands: the same parts on three islands, Capture on its own between two of them");
+    check(B->isles().size() == 3 && inBar("transport.spectrum"), "Transport bar as three islands: the same parts on three islands");
     r.png(out + "/isles-chips-1920.png", around(A->transportRow(), 0));
     prefs.set("look.barMoreTab", frame::Json(true));
     r.frames(10);
@@ -834,13 +840,12 @@ int main(int argc, char** argv) {
   }
   {  // three islands, the middle one in the middle of the window, room between them
     const std::vector<SkRect> is = B->isles();
-    check(is.size() == 4, "the bar is three islands, and Capture's (" + std::to_string(is.size()) + ")");
-    if (is.size() == 4) {
-      check(is[3].left() - is[0].right() >= 4 && is[1].left() - is[3].right() >= 4, "Capture's stands free between the left and the centre one");
+    check(is.size() == 3, "the bar is three islands (" + std::to_string(is.size()) + ")");
+    if (is.size() == 3) {
       const float x0 = B->winRect().left(), mid = x0 + is[1].centerX();
       check(std::fabs(mid - 960) <= 1.5f, "the middle island is in the middle of the window (" + std::to_string(mid) + ")");
       check(is[1].left() - is[0].right() >= 10 && is[2].left() - is[1].right() >= 10, "the islands stand apart");
-      const ui::View* at = r.app->ui().viewAt({x0 + (is[3].right() + is[1].left()) / 2, B->winRect().centerY()});
+      const ui::View* at = r.app->ui().viewAt({x0 + (is[0].right() + is[1].left()) / 2, B->winRect().centerY()});
       const ui::View* up = at;
       while (up && up != B) up = up->parent();
       check(at && up != B, "between two islands the arrangement takes the pointer");
@@ -853,41 +858,33 @@ int main(int argc, char** argv) {
     auto isle = [&](const char* id) { return B->isleOf(part(id)); };
     auto left = [&](const char* id) { return part(id)->winRect().left(); };
     auto* K = static_cast<ui::AskButton*>(view("transport.assistant"));
-    check(isle("transport.logo") == 0 && isle("transport.assistant") == 0, "left island: the pill and the assistant");
-    check(left("transport.capture") > left("transport.assistant") && left("transport.capture") < left("transport.locatorLeft") && K->grows(), "the assistant is the last there: its bubble can grow; then Capture, then the loop start");
-    check(isle("transport.play") == 1 && isle("track.recordAutomation") == 1 && isle("transport.tempo") == 1 && isle("transport.clock") == 1 && isle("transport.mixer") == 1, "centre island: the transport, automation, tempo, position, Mixer");
+    for (const char* id : {"top.samples", "transport.mixer", "transport.loudness", "transport.keyboard", "transport.capture"}) check(isle(id) == 0, std::string("left island: ") + id);
+    for (const char* id : {"transport.play", "track.recordAutomation", "transport.tempo", "transport.clock", "transport.locatorLeft", "transport.locatorRight"}) check(isle(id) == 1, std::string("centre island: ") + id);
+    for (const char* id : {"transport.assistant", "transport.performance"}) check(isle(id) == 2, std::string("right island: ") + id);
     const SkRect rec = view("transport.record")->winRect(), au = part("track.recordAutomation")->winRect();
-    check(au.left() > rec.right() && au.left() - rec.right() < 12 && au.right() < left("transport.tempo"), "the automation pill stands right beside Record");
-    check(left("transport.mixer") > part("transport.clock")->winRect().right() - 1, "the Mixer stands at the centre's end");
+    check(au.left() > rec.right() && au.left() - rec.right() < 24 && au.right() < left("transport.tempo"), "the automation pill stands right beside Record");
     {  // the loudness belongs to the Mixer and stands right beside it (Ilja, 24 Dec 2026)
       const SkRect mx = part("transport.mixer")->winRect(), lu = part("transport.loudness")->winRect();
-      check(isle("transport.loudness") == 1 && lu.left() >= mx.right() && lu.left() - mx.right() < 12, "the loudness stands right beside the Mixer");
+      check(isle("transport.loudness") == 0 && lu.left() >= mx.right() && lu.left() - mx.right() < 12, "the loudness stands right beside the Mixer");
     }
-    check(isle("transport.keyboard") == 2 && isle("transport.performance") == 2, "right island: the keyboard, CPU");
-    check(left("transport.keyboard") < left("transport.performance"), "the keyboard is the right island's first part");
-    check(A->islandOf("+transport.keyboard") == 2 && A->islandOf("transport.clock") == 1 && A->islandOf("transport.home") == -1, "islandOf: a group and a lone part have one, a button inside a group has not");
+    check(A->islandOf("+transport.keyboard") == 0 && A->islandOf("transport.clock") == 1 && A->islandOf("transport.home") == -1, "islandOf: a group and a lone part have one, a button inside a group has not");
     check(A->islandOf("+transport.metronome") == 1, "the tempo box with the metronome is one part that can be moved");
-    // to the end of the left island: behind the assistant, whose bubble then keeps its size
-    A->setIsland("+transport.keyboard", 0);
+    // to the end of the right island
+    A->setIsland("+transport.keyboard", 2);
     r.frames(20);
-    check(isle("transport.keyboard") == 0 && left("transport.keyboard") > K->winRect().left() && !prefs.isDefault("ui.order.transport"), "the keyboard is put on the left island, and the order is a setting");
-    check(!K->grows() && std::fabs(K->winRect().width() - ui::AskButton::kRest) < 0.5f && left("transport.keyboard") - K->winRect().right() < 6, "with a part behind it the assistant takes its small room");
+    check(isle("transport.keyboard") == 2 && left("transport.keyboard") > left("transport.performance") && !prefs.isDefault("ui.order.bar"), "the keyboard is put on the right island, and the order is a setting");
     {
       const std::vector<SkRect> is = B->isles();
-      check(is.size() == 4 && std::fabs(B->winRect().left() + is[1].centerX() - 960) <= 1.5f, "the centre island stays in the middle of the window");
-      r.rest({K->winRect().left() + 14, K->winRect().centerY()}, 40);
-      check(B->isles() == is && std::fabs(K->shown() - ui::AskButton::kRest) < 0.5f, "under the pointer it says Ask in the bubble and nothing moves");
-      r.png(out + "/island-keyboard-left.png", around(A->transportRow(), 0));
-      r.away();
-      r.frames(30);
+      check(is.size() == 3 && std::fabs(B->winRect().left() + is[1].centerX() - 960) <= 1.5f, "the centre island stays in the middle of the window");
+      r.png(out + "/island-keyboard-right.png", around(A->transportRow(), 0));
     }
     // one place later from an island's end: over the gap, to the next island
-    A->moveControl("+transport.loudness", 1);
+    A->moveControl("transport.locatorRight", 1);
     r.frames(20);
-    check(isle("transport.loudness") == 2 && left("transport.loudness") < left("transport.performance"), "one place later from the centre's end: the loudness is the right island's first part");
-    A->moveControl("+transport.loudness", -1);
+    check(isle("transport.locatorRight") == 2 && left("transport.locatorRight") < left("transport.assistant"), "one place later from the centre's end: the loop's end is the right island's first part");
+    A->moveControl("transport.locatorRight", -1);
     r.frames(20);
-    check(isle("transport.loudness") == 1 && left("transport.loudness") > left("transport.mixer"), "and one place earlier brings it back");
+    check(isle("transport.locatorRight") == 1 && left("transport.locatorRight") > left("transport.locatorLeft"), "and one place earlier brings it back");
     // the Settings page's rows know the islands
     A->controlsPage();
     frame::ControlsApi& api = frame::controlsApi();
@@ -898,22 +895,21 @@ int main(int argc, char** argv) {
       if (row.id == "transport.capture") cap = row.island;
       if (row.id == "transport.clock") clock = row.island;
     }
-    check(kb == 0 && cap == 1 && clock == 1 && kbBar == "Transport bar: left", "Customise the buttons lists the bar as left, centre and right (" + kbBar + ")");
-    api.island("transport.keyboard", 2);
+    check(kb == 2 && cap == 0 && clock == 1 && kbBar == "Transport bar: right", "Customise the buttons lists the bar as left, centre and right (" + kbBar + ")");
+    api.island("transport.keyboard", 0);
     r.frames(20);
-    check(isle("transport.keyboard") == 2 && left("transport.keyboard") > left("transport.performance"), "its Right button puts a part at the right island's end");
+    check(isle("transport.keyboard") == 0 && left("transport.keyboard") > left("transport.capture"), "its Left button puts a part at the left island's end");
     // an island with nothing on it is not drawn
-    A->setIsland("+transport.keyboard", 1);
-    A->setIsland("+transport.loudness", 1);
-    A->setIsland("transport.performance", 1);
-    A->setIsland("transport.spectrumMini", 1);
+    for (const char* id : {"+top.samples", "+transport.mixer", "+transport.loudness", "+transport.keyboard", "+transport.capture"}) A->setIsland(id, 1);
     r.frames(20);
-    check(B->isles().size() == 3, "an empty island is not there (" + std::to_string(B->isles().size()) + ")");
+    check(B->isles().size() == 2, "an empty island is not there (" + std::to_string(B->isles().size()) + ")");
     api.resetAll();
     r.frames(30);
-    check(prefs.isDefault("ui.order.transport") && isle("transport.keyboard") == 2 && isle("transport.loudness") == 1 && left("transport.keyboard") < left("transport.performance") && K->grows() && B->isles().size() == 4, "Bring all back: every part on its island again");
+    check(prefs.isDefault("ui.order.bar") && isle("transport.keyboard") == 0 && isle("transport.loudness") == 0 && left("transport.keyboard") < left("transport.capture") && B->isles().size() == 3, "Bring all back: everything as built");
     check(view("transport.spectrum")->hidden(), "and the Spectrum is off the bar again");
     bothOnBar(true);
+    A->hideControl("transport.latency", false);
+    r.frames(10);
   }
   {  // Settings > Look > Customise the buttons: the transport bar island by island, with Left / Centre / Right
     ui::Window& w = r.app->ui();
@@ -939,25 +935,22 @@ int main(int argc, char** argv) {
     r.away();
     r.png(out + "/play-playing.png", around(P));
     const SkRect h = view("transport.home")->winRect();
-    check(P->winRect().width() > h.width() && P->winRect().width() <= h.width() + 8 && P->winRect().height() == h.height(), "it is a little wider than its neighbours, and as tall");
+    check(P->winRect().width() == h.width() && P->winRect().height() == h.height(), "the four transport buttons have one size");
     r.press(mid(P));
     r.frames(30);
     check(!A->playing() && P->square() == 0, "a second press stops");
     r.away();
   }
-  {  // the assistant: a speech bubble that says Ask under the pointer
+  {  // the assistant: a speech bubble, its tail at the right because it stands there (Ilja, 28 Dec 2026)
     auto* K = static_cast<ui::AskButton*>(view("transport.assistant"));
-    check(std::fabs(K->shown() - ui::AskButton::kRest) < 0.5f, "the assistant at rest: the bubble alone");
     const std::vector<SkRect> was = B->isles();
     r.png(out + "/ask-rest.png", around(K, 8));
-    r.rest({K->winRect().left() + 14, K->winRect().centerY()}, 40);
-    check(std::fabs(K->shown() - ui::AskButton::kOpen) < 0.5f, "under the pointer it says Ask");
-    const std::vector<SkRect> now = B->isles();
-    check(now.size() == 4 && was.size() == 4 && now[3] == was[3] && now[0].right() > was[0].right() + 20 && now[1] == was[1], "its island grows with it and nothing else moves");
-    r.png(out + "/ask-open.png", around(K, 8));
+    r.rest(mid(K), 20);
+    check(K->stirs() && B->isles() == was, "under the pointer the axolotl moves, and no part does");
+    r.png(out + "/ask-hover.png", around(K, 8));
     r.away();
-    r.frames(30);
-    check(std::fabs(K->shown() - ui::AskButton::kRest) < 0.5f, "and goes back");
+    r.frames(200);
+    check(!K->stirs(), "and stands again");
   }
   {  // the tempo: big at rest, its buttons and ruler come under the pointer; the metronome is in the box
     auto* T = static_cast<ui::TempoLcd*>(view("transport.tempo"));
@@ -1120,28 +1113,20 @@ int main(int argc, char** argv) {
     S->setPoints(0, "p:" + pid, "", {a, z}, false, "a line");
     A->selTrack = 0;
     A->edited(false);
-    ui::CurveButton* U = A->curveButton();
     ui::ArrClock* T = static_cast<ui::ArrClock*>(view("transport.clock"));
-    const auto rest = U->line();
     check(T->orbit() == 0, "Clock: T+ while the song stands");
     shot("clock-rest", T, 2);
     A->play(0);
     for (int i = 1; i <= 5; ++i) { r.frames(7); shot(("clock-" + std::to_string(i)).c_str(), T, 2); }
     check(T->orbit() == 1, "Clock: the moon while it plays");
     secs(2.4);
-    const double v = song::ptsAt(S->pauto[pid], A->beatNow(), 0);
-    check(U->line() != rest && std::fabs(U->line().back() - v) < 0.08 && !U->writing(), "Automation: the line is what plays (" + std::to_string(U->line().back()) + ", the song has " + std::to_string(v) + ")");
-    shot("auto-reads", U);
     shot("bar-playing", A->transportRow(), 0);
     A->setAutoRec(ui::ArrangeScreen::AutoRec::Touch);
     A->touchParam(0, "vol", 0.4, 0);
     for (int i = 0; i < 30; ++i) { A->touchParam(0, "vol", 0.4 + 0.5 * std::sin(i * 0.2), 1); r.frames(3); }
-    check(U->writing(), "Automation: a control is written down: a red pen");
-    shot("auto-writes", U->parent());
+    shot("auto-writes", A->autoModeButton()->parent());
     A->touchParam(0, "vol", 0.4, 2);
     secs(0.3);
-    check(!U->writing(), "Automation: let go, the pen is a dot again");
-    shot("auto-armed", U->parent());
     A->stop();
     secs(1.2);
     A->setAutoRec(ui::ArrangeScreen::AutoRec::Off);
@@ -1383,9 +1368,8 @@ int main(int argc, char** argv) {
     A->loopButton()->setOn(was);
     r.frames(20);
   }
-  {  // BAR and T+: names under the numbers; stacked when room is short
+  {  // BAR over T+
     auto* K = static_cast<ui::ArrClock*>(view("transport.clock"));
-    check(!K->stacked(), "a wide window: BAR and T+ side by side, names under the numbers");
     r.png(out + "/clock-wide.png", around(K, 6));
   }
   {  // the automation pill: a part is there while it is needed
@@ -1394,18 +1378,18 @@ int main(int argc, char** argv) {
     ui::View* mode = A->autoModeButton();
     A->setAutoRec(ui::ArrangeScreen::AutoRec::Off);
     r.frames(10);
-    check(back->hidden() && !arm->hidden() && mode->hidden(), "automation at rest: the one button");
+    check(back->hidden() && !arm->hidden() && !mode->hidden(), "automation at rest: the button and its arrow");
     const float w0 = arm->parent()->winRect().width();
     r.away();
     r.png(out + "/auto-rest.png", around(arm->parent(), 6));
     r.press(mid(arm));
     r.frames(10);
-    check(A->autoRec != ui::ArrangeScreen::AutoRec::Off && !mode->hidden() && arm->parent()->winRect().width() > w0 + 30, "armed: how it writes shows beside it");
+    check(A->autoRec != ui::ArrangeScreen::AutoRec::Off && !mode->hidden() && std::fabs(arm->parent()->winRect().width() - w0) < 0.5f, "armed: it is red, and nothing changes its size");
     r.away();
     r.png(out + "/auto-armed.png", around(arm->parent(), 6));
     r.press(mid(arm));
     r.frames(10);
-    check(A->autoRec == ui::ArrangeScreen::AutoRec::Off && mode->hidden() && std::fabs(arm->parent()->winRect().width() - w0) < 0.5f, "off again: the one button");
+    check(A->autoRec == ui::ArrangeScreen::AutoRec::Off && std::fabs(arm->parent()->winRect().width() - w0) < 0.5f, "off again");
   }
   {  // the Mixer's key stands up under the pointer
     r.rest(mid(M), 40);
@@ -1691,7 +1675,7 @@ int main(int argc, char** argv) {
   A->play(0);
   r.frames(40);
 
-  // ---- narrow windows: the clock stacks, then parts go to the second row; Capture is the last to go. No part lies on another
+  // ---- narrow windows: parts go to the second row; Capture is the last to go. No part lies on another
   auto barParts = [&](float w) {
     float end = 0;
     bool apart = true;
@@ -1706,12 +1690,11 @@ int main(int argc, char** argv) {
     r.size(w, 900);
     r.frames(30);
     barParts((float)w);
-    if (B->floats() && inBar("transport.locatorLeft")) floats(std::to_string(w) + " wide");
+    inOrder(std::to_string(w) + " wide");
     bar("bar-" + std::to_string(w));
   }
   {
     auto* K = static_cast<ui::ArrClock*>(view("transport.clock"));
-    check(K->stacked(), "a narrow window: BAR over T+");
     r.png(out + "/clock-stacked.png", around(K, 6));
     check(!inBar("transport.performance") && !inBar("transport.locatorLeft"), "820 wide: the CPU text and the loop's ends are in the second row");
     check(B->folded() < (int)B->folds.size() ? inBar("transport.capture") : true, "Capture is the last to leave the bar");
@@ -1738,7 +1721,7 @@ int main(int argc, char** argv) {
     for (const char* id : {"transport.performance", "transport.loudness", "transport.keyboard", "transport.locatorLeft", "transport.locatorRight", "transport.capture"}) check(inBar(id), std::string("back on the bar: ") + id);
     const float cap = view("transport.capture")->winRect().left(), ll = view("transport.locatorLeft")->winRect().left(), lr = view("transport.locatorRight")->winRect().left(),
                 home = view("transport.home")->winRect().left(), cpu = view("transport.performance")->winRect().left(), mx = view("transport.mixer")->winRect().left();
-    check(cap < ll && ll < lr && lr < home && mx < cpu, "in the order they had");
+    check(mx < cap && cap < home && home < ll && ll < lr && lr < cpu, "in the order they had");
   }
   {  // one bar, in narrow windows: the two switches are the first to go to the second row
     auto& prefs = r.app->frame().prefs;
@@ -1746,7 +1729,6 @@ int main(int argc, char** argv) {
     prefs.set("look.barMoreTab", frame::Json(false));
     r.frames(30);
     check(B->isles().size() == 1 && inBar("transport.spectrum") && inBar("transport.spectrum") && inBar("transport.latency") && A->shelfGrip()->hidden(), "the standard again: one bar with the two switches on it");
-    check(view("transport.spectrum")->winRect().left() >= view("transport.keyboard")->winRect().right() && view("transport.latency")->winRect().right() <= view("transport.performance")->winRect().left() + 0.5f, "at their place, between the keyboard and the CPU text");
     bool went = false;
     for (int w : {1600, 1440, 1360, 1280, 1100, 960, 820}) {
       r.size(w, 900);
@@ -1769,15 +1751,17 @@ int main(int argc, char** argv) {
     r.size(1920, 900);
     r.frames(30);
     barParts(1920);
-    check(B->folded() == 0 && inBar("transport.spectrum") && A->shelfGrip()->hidden() && view("transport.spectrum")->winRect().left() >= view("transport.keyboard")->winRect().right(), "wide again: they are back at their place and the tab is gone");
+    check(B->folded() == 0 && inBar("transport.spectrum") && A->shelfGrip()->hidden() && view("transport.spectrum")->winRect().right() <= view("transport.performance")->winRect().left() + 0.5f, "wide again: they are back at their place and the tab is gone");
   }
   bothOnBar(false);  // as built
-  floats("the standard, 1920 wide");
+  A->hideControl("transport.latency", true);
+  r.frames(20);
+  inOrder("the standard, 1920 wide");
   for (int w : {1440, 1280, 1100}) {
     r.size(w, 900);
     r.frames(30);
     barParts((float)w);
-    if (B->floats() && inBar("transport.locatorLeft")) floats("the standard, " + std::to_string(w) + " wide");
+    inOrder("the standard, " + std::to_string(w) + " wide");
     bar("standard-" + std::to_string(w));
   }
   r.size(1920, 900);

@@ -359,7 +359,6 @@ FLIES = device(
      ('busy', 'A beat|A busy drummer', {'tog': 100, 'num': 13, 'place': 'back', 'rate': '1/2'}),
      ('live', 'A beat|The same, played by hand', {'tog': 90, 'num': 10, 'diff': 35, 'place': 'back', 'rate': '1/2'}),
      ('heavy', 'A beat|Slow and heavy', {'tog': 100, 'num': 7, 'place': 'back', 'rate': '1 bar'}),
-     ('high', 'Notes|A high figure from five', {'kit': 'notes', 'tog': 100, 'num': 5, 'rate': '1/2', 'place': 'back', 'oct': 1, 'gate': 25, 'vel': 65, 'src': 'fit'}),
      ('bass', 'Notes|A bass from four of them', {'kit': 'notes', 'tog': 100, 'num': 4, 'rate': '1/2', 'place': 'back', 'oct': -1, 'gate': 30, 'src': 'bass'}),
      ('claps', 'Together|One big hit', {'tog': 88, 'num': 16, 'diff': 50, 'place': 'one', 'rate': '1/2'}),
      ('chimes', 'Notes|Wind chimes', {'kit': 'notes', 'tog': 5, 'diff': 100, 'num': 9, 'oct': 1, 'rate': '1/2', 'gate': 200, 'vel': 60}),

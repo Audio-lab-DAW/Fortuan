@@ -99,19 +99,19 @@ std::string ArrangeScreen::orderKey(const View* v) const {
       if (v == w) return name;
   for (auto& s : fSolo) if (s.box == v) return "=" + s.id;
   for (auto& k : fBarControls) {
-    // Capture floats between the two groups since 24 Dec 2026. Under its own name in the order an order saved before that does not
-    // know it, so it takes its new place there too; put anywhere else after that, it stays there.
-    if (k.home == v) return "+" + k.id + (k.id == "transport.capture" ? ".free" : "");
+    if (k.home == v) return "+" + k.id;
     if (k.view == v) return k.id;
   }
   return "";
 }
 
+// The transport bar's order has a name of its own since the bar of 28 Dec 2026: an order saved for the one before (ui.order.transport)
+// would only shuffle it.
 std::vector<ArrangeScreen::Bar> ArrangeScreen::bars() const {
   if (!liveParts)  // the row over the ruler holds only the Arrange / Clips / Live switch, which is put away
-    return {{fTopBar, "ui.order.top", "Top bar"}, {fHeadTools, "ui.order.tracks", "Over tracks"}, {fTools, "ui.order.tools", "Over arrangement"}, {fTransport, "ui.order.transport", "Transport bar"}};
+    return {{fTopBar, "ui.order.top", "Top bar"}, {fHeadTools, "ui.order.tracks", "Over tracks"}, {fTools, "ui.order.tools", "Over arrangement"}, {fTransport, "ui.order.bar", "Transport bar"}};
   return {{fTopBar, "ui.order.top", "Top bar"}, {fModeTools, "ui.order.ruler", "Over time ruler"}, {fHeadTools, "ui.order.tracks", "Over tracks"}, {fTools, "ui.order.tools", "Over arrangement"},
-          {fTransport, "ui.order.transport", "Transport bar"}};
+          {fTransport, "ui.order.bar", "Transport bar"}};
 }
 
 // what the order of a row of buttons is kept under

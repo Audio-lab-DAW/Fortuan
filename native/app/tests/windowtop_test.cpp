@@ -9,6 +9,7 @@
 #include <memory>
 #include <string>
 
+#include "arrange/settings_mark.h"
 #include "arrange/arrange.h"
 #include "core/app_core.h"
 #include "frame/frame.h"
@@ -102,9 +103,9 @@ struct Rig {
     return nullptr;
   }
   SkRect tab() { return place("tab "); }
-  SkRect first() { return place("Browser"); }  // the row begins with the Browser button, the song tabs follow it
-  SkRect place(const char* name) {  // platform points
-    ui::View* t = named(app->arrangement(), name);
+  SkRect first() { return points(app->arrangement()->settingsMark()); }  // the row begins with the Settings button, the song tabs follow it
+  SkRect place(const char* name) { return points(named(app->arrangement(), name)); }
+  SkRect points(ui::View* t) {  // platform points
     if (!t) return SkRect::MakeEmpty();
     const SkRect r = t->winRect();
     const float z = app->ui().zoom();
@@ -163,12 +164,12 @@ int main(int argc, char** argv) {
     const SkRect t = r.tab();
     check(r.host.topH == 27, "Mac: the row keeps its height");
     const SkRect b0 = r.first();
-    check(b0.left() >= 72 && b0.left() < 90, "Mac: the Browser button begins right after the window's buttons (" + std::to_string(b0.left()) + ")");
+    check(b0.left() >= 72 && b0.left() < 90, "Mac: the Settings button begins right after the window's buttons (" + std::to_string(b0.left()) + ")");
     check(t.left() >= b0.right() && t.left() < b0.right() + 16, "and the first tab right after it (" + std::to_string(t.left()) + ")");
     check(r.at(t.centerX()) == WindowPart::None, "a tab does not move the window");
     check(r.at(30) == WindowPart::Drag && r.free() > 200, "the empty places do (" + std::to_string(r.free()) + " points)");
     check(r.app->windowPart(t.centerX(), 60) == WindowPart::None, "below the row nothing does");
-    for (const char* b : {"Browser", "Time Machine", "Help", "Recent notifications", "New project"}) {
+    for (const char* b : {"Settings", "Time Machine", "Help", "Recent notifications", "New project"}) {
       std::function<ui::View*(ui::View*)> by = [&](ui::View* v) -> ui::View* {
         if (v->hidden()) return nullptr;
         if (v->describe().rfind(b, 0) == 0 || v->tip.rfind(b, 0) == 0) return v;

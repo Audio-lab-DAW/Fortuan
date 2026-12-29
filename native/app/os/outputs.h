@@ -12,12 +12,11 @@
 
 #include "frame/json.h"
 
-namespace fn::ui { class View; }
+namespace fn::ui { class Button; }
 namespace fn::os {
 
 class System;
 class FolderWatch;
-class DimButton;
 
 // one filter, as fortuan-eq.h has it: b bell, l low shelf, h high shelf
 struct EqPoint { char kind = 'b'; double f = 1000, g = 0, q = 1; };
@@ -106,7 +105,7 @@ class Outputs {
   void load();
   void save() const;
   void changed();
-  void addTop();                                        // the button and DIM at the top of Fortuan (outputs_window.cpp)
+  void addTop();                                        // the button at the top of Fortuan (outputs_window.cpp)
   System& fSys;
   std::vector<Output> fList;
   mutable Output fWebOut;
@@ -117,8 +116,7 @@ class Outputs {
   std::map<std::string, std::unique_ptr<Tap>> fTaps;
   bool fSending = false, fListen = false, fDim = false, fMono = false, fQuiet = false, fOpen = false, fAsking = false, fAgain = false;
   std::unique_ptr<FolderWatch> fCards, fVolumes;
-  ui::View* fTop = nullptr;
-  DimButton* fTopDim = nullptr;
+  ui::Button* fTop = nullptr;
   mutable double fWroteT = -1;
   std::shared_ptr<int> fHere = std::make_shared<int>(0);
 };

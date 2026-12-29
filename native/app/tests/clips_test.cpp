@@ -1196,7 +1196,7 @@ int main(int argc, char** argv) {
       return std::abs((int)SkColorGetR(a) - (int)SkColorGetR(b)) < 3 && std::abs((int)SkColorGetG(a) - (int)SkColorGetG(b)) < 3 && std::abs((int)SkColorGetB(a) - (int)SkColorGetB(b)) < 3;
     };
     const SkColor full = th.clipCol(S->tracks[(size_t)S->trackIndex(tid[1])].color);
-    check(th.flat && same(pixel(cell.right() - 4, cell.bottom() - 4), ui::mix(full, th.lkLane, th.lkClipA)), "flat: a slot has the body of a clip in the arrangement");
+    check(th.flat && same(pixel(cell.right() - 4, cell.bottom() - 4), th.tone(S->tracks[(size_t)S->trackIndex(tid[1])].color, 0.495f - th.toneL, 0.9f)), "flat: a slot has the body of a clip in the arrangement");
     check(same(pixel(scene.right() - 6, scene.top() + 6), th.strip), "flat: a scene is a plain button face");
     click(winOf(G, G->cellRect(col, row)));
     settle(0.1);

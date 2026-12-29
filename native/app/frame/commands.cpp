@@ -1,4 +1,5 @@
 #include "frame/commands.h"
+#include "crash/crash.h"
 
 #include <algorithm>
 #include <cctype>
@@ -78,6 +79,7 @@ bool Registry::run(const std::string& id) {
   auto f = c->run;  // the command may re-register commands
   const std::string ran = id;  // `id` may live in a command that is replaced meanwhile
   if (onRun) onRun(ran, false);
+  const crash::Doing doing("command " + ran);
   if (!fWin) f();
   else {
     const std::string by = mark(ran);  // before it runs: it may select something else

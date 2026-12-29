@@ -7,6 +7,7 @@
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
 #include "core/safe_text.h"
+#include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
 
 namespace fn::ui {
@@ -37,6 +38,7 @@ void round(SkCanvas* c, const SkRect& r, float rad, SkColor col) {
 
 MixerButton::MixerButton(ArrangeScreen* s, std::function<void()> click) : WebButton("Mixer", nullptr, std::move(click)), fS(s) {
   showText = false;
+  outset = 1;  // it fills its group to the edge (cell)
 }
 
 
@@ -209,58 +211,154 @@ void MixerButton::face(SkCanvas* c, const Ctx& x) {
 
 CaptureButton::CaptureButton(std::function<void()> click) : WebButton("", nullptr, std::move(click)) { showText = false; }
 
+double CaptureButton::time() const { return clock ? clock() : window() ? window()->now() : 0; }
+
+void CaptureButton::came() {
+  fNewest = time();
+  if (!fTurns || std::fabs(fAt - fNewest) > 0.1) fAt = fNewest;
+  if (fTurns) return;
+  fTurns = true;
+  fFrame = -1;
+  animate();
+}
+
+void CaptureButton::heard(float peak) {
+  const double t = time();
+  std::erase_if(fSound, [&](const Level& l) { return t - l.t > (kEnd - kReelX) / kSpeed + 0.5; });
+  const float v = std::pow(std::min(1.f, peak), 0.6f);
+  if (!fSound.empty() && t - fSound.back().t < 0.06) fSound.back().v = std::max(fSound.back().v, v);  // a point and a half of tape
+  else fSound.push_back({t, v, trackNow ? trackNow() : (SkColor)0xffd5d6da});  // colour: no track is chosen
+  came();
+}
+
 void CaptureButton::refresh() {
   if (!read || !window()) return;
   bool held = false;
   std::vector<BarNote> n = read(&held);
-  auto same = [](const BarNote& a, const BarNote& b) { return a.a == b.a && a.b == b.b && a.p == b.p; };
+  auto same = [](const BarNote& a, const BarNote& b) { return a.a == b.a && a.b == b.b && a.p == b.p && a.c == b.c; };
   if (held) came();
-  if (n.size() != fNotes.size() || !std::equal(n.begin(), n.end(), fNotes.begin(), same)) { fNotes = std::move(n); invalidate(); }
+  if (n.size() != fNotes.size() || !std::equal(n.begin(), n.end(), fNotes.begin(), same)) {
+    fNotes = std::move(n);
+    if (!fTurns) {  // notes that were over before this look are still seen running in
+      double end = -1e9;
+      for (const BarNote& k : fNotes) end = std::max(end, k.b);
+      fAt = time();
+      if (fAt - end < (kEnd - kReelX) / kSpeed) { fNewest = std::max(fNewest, end); fTurns = true; fFrame = -1; animate(); }
+    }
+    invalidate();
+  }
   if (held) wakeAt(window()->now() + 0.1);
 }
 
 void CaptureButton::listen() {
   if (fListens || !window() || !keeps || !inputPeak || keeps() != Input) return;
-  if (inputPeak() >= kHeard) came();
+  if (const float v = inputPeak(); v >= kHeard) heard(v);
   fListens = true;
   wakeAt(window()->now() + 0.2);
 }
 
-SkRect CaptureButton::signBox() const {
-  const SkRect b = bounds();
-  return SkRect::MakeXYWH(b.left() + 6, b.centerY() - kSignH / 2, signWidth(Sign::Reel, kSignH), kSignH);
-}
-
 bool CaptureButton::tick(double now) {
-  if (std::exchange(fCame, false)) fUntil = now + kLast;
-  if (now >= fUntil) { fRun.rest(); return fTurns = false; }
-  if (fRun.step(now, true) && !standing()) invalidate(signBox());
+  if (fFrame >= 0) fAt += now - fFrame;  // it runs with the pictures
+  fFrame = now;
+  if (fAt - fNewest > kLast + (kEnd - kReelX) / kSpeed) {  // the last of it is on the reel
+    fRun.rest();
+    fSound.clear();
+    invalidate();
+    return fTurns = false;
+  }
+  if (fRun.step(now, true) && !standing()) invalidate();
   return true;
 }
 
+// a stretch of sound: its loudness round the middle of the tape
+void CaptureButton::paintSound(SkCanvas* c, const SkRect& tape, float strength) const {
+  const float cy = tape.centerY(), h = tape.height();
+  auto at = [&](double t) { return tape.right() - float(fAt - t) * kSpeed; };
+  for (size_t i = 0; i < fSound.size();) {
+    size_t e = i + 1;
+    while (e < fSound.size() && fSound[e].t - fSound[e - 1].t < 0.35 && fSound[e].c == fSound[i].c) ++e;
+    SkPathBuilder p;
+    auto y = [&](size_t k) { return h * (0.04f + fSound[k].v * 0.44f); };
+    p.moveTo(at(fSound[i].t), cy - y(i));
+    for (size_t k = i + 1; k < e; ++k) p.lineTo(at(fSound[k].t), cy - y(k));
+    // it goes on to the next stretch, or to now while it still sounds
+    const float to = at(e < fSound.size() && fSound[e].t - fSound[e - 1].t < 0.35 ? fSound[e].t : std::min(fAt, fSound[e - 1].t + 0.2));
+    p.lineTo(to, cy - y(e - 1)).lineTo(to, cy + y(e - 1));
+    for (size_t k = e; k-- > i;) p.lineTo(at(fSound[k].t), cy + y(k));
+    p.close();
+    SkPaint f = fillP(withAlpha(fSound[i].c, strength));
+    f.setAntiAlias(true);
+    c->drawPath(p.detach(), f);
+    i = e;
+  }
+}
+
+// a cassette's reel: what is wound on it grows with the notes that wait
+void CaptureButton::paintReel(SkCanvas* c, const Ctx&, SkPoint m, bool full) const {
+  const SkColor ink = pageC(full ? 0xffd5d6da : 0xff8a8c94), dark = pageC(0xff0e0f10);
+  SkPaint p = fillP(dark);
+  p.setAntiAlias(true);
+  c->drawCircle(m, kReel, p);
+  const float wound = 1.4f + std::min(1.f, (float)fNotes.size() / 60) * 4.6f;
+  SkPaint s = fillP(pageC(0xff55575c));
+  s.setAntiAlias(true);
+  s.setStroke(true);
+  s.setStrokeWidth(wound);
+  c->drawCircle(m, 5 + 0.4f + wound / 2, s);
+  s.setColor(ink);
+  s.setStrokeWidth(1.3f);
+  c->drawCircle(m, kReel - 0.65f, s);
+  c->drawCircle(m, 5, p);
+  c->drawCircle(m, 5, s);
+  SkPathBuilder teeth;
+  for (int i = 0; i < 6; ++i) {
+    const float a = float(-fRun.turned() * 2.6 + i * 3.14159265 / 3), x = std::cos(a), y = std::sin(a);
+    teeth.moveTo(m.x() + x * 2.7f, m.y() + y * 2.7f).lineTo(m.x() + x * 5, m.y() + y * 5);
+  }
+  c->drawPath(teeth.detach(), s);
+}
+
+// A tape that runs behind its reel (Ilja's pick, 28 Dec 2026): what is played now comes in at the right, notes in their track's
+// colour and the sound behind them
 void CaptureButton::paint(SkCanvas* c, const Ctx& x) {
   listen();  // shown again
   WebButton::paint(c, x);
   const SkRect b = bounds();
-  const SkColor cyan = pageC(0xff4cc9f0);
-  const SkRect sign = signBox();
-  const SkColor signInk = fNotes.empty() ? pageC(0xff8a8e99) : cyan;
-  if (!drawWorn(c, worn, sign, signInk)) drawSign(c, Sign::Reel, {sign.left(), sign.top()}, kSignH, signInk, fRun.turned());
-  const SkRect r = SkRect::MakeLTRB(sign.right() + 5, b.top() + 5, b.right() - 7, b.bottom() - 5);
-  if (fNotes.empty()) {  // nothing waits: a quiet line where the notes will be
-    c->drawLine(r.left(), std::floor(r.centerY()) + 0.5f, r.right(), std::floor(r.centerY()) + 0.5f, lineP(pageC(SkColorSetARGB(38, 255, 255, 255))));
-    return;
+  const float top = b.top(), left = b.left();
+  const SkRect tape = SkRect::MakeLTRB(left + kReelX, top + 2.5f, std::min(b.right() - 2.5f, left + kEnd), top + (words ? 17.5f : 25.5f));
+  const float r = ctlCorner(2);
+  const SkVector round4[4] = {{0, 0}, {r, r}, {r, r}, {0, 0}};
+  SkRRect shape;
+  shape.setRectRadii(tape, round4);
+  SkPaint bed = fillP(x.th.flat ? shaded(x.th.screen ? x.th.screen->display : x.th.display) : pageC(0xff0e0f10));
+  bed.setAntiAlias(true);
+  c->drawRRect(shape, bed);
+  if (fNotes.size() || !fSound.empty()) {
+    SkAutoCanvasRestore keep(c, true);
+    c->clipRRect(shape, true);
+    bool seen = false;
+    for (const BarNote& n : fNotes) seen |= (fAt - n.b) * kSpeed < tape.width();
+    if (!fSound.empty()) paintSound(c, tape, seen ? 0.4f : 0.9f);
+    if (seen) {
+      int lo = 127, hi = 0;
+      for (const BarNote& n : fNotes) { lo = std::min(lo, n.p); hi = std::max(hi, n.p); }
+      const float rows = (float)std::max(12, hi - lo), mid = (lo + hi) / 2.f, h = tape.height() * 0.14f;
+      for (const BarNote& n : fNotes) {
+        const float x1 = tape.right() - float(fAt - std::min(n.b, fAt)) * kSpeed, x0 = tape.right() - float(fAt - n.a) * kSpeed;
+        if (x1 < tape.left() || x0 > tape.right()) continue;
+        const float y = tape.centerY() - (n.p - mid) / rows * tape.height() * 0.76f;
+        round(c, SkRect::MakeLTRB(x0, y - h / 2, std::max(x1, x0 + 1.5f), y + h / 2), 0.75f, n.c);
+      }
+    }
   }
-  double a = fNotes[0].a, z = fNotes[0].b;
-  int lo = 127, hi = 0;
-  for (auto& n : fNotes) { a = std::min(a, n.a); z = std::max(z, n.b); lo = std::min(lo, n.p); hi = std::max(hi, n.p); }
-  const double span = std::max(2.0, z - a);                    // a first short note is not blown up to the full width
-  const int rows = std::max(8, hi - lo + 1);                  // nor two neighbouring keys to the full height
-  const float mid = (lo + hi) / 2.f, rh = r.height() / rows, h = std::clamp(rh, 1.5f, 2.5f);
-  for (auto& n : fNotes) {
-    const float x0 = r.left() + float((n.a - a) / span) * r.width(), x1 = std::max(x0 + 1.5f, r.left() + float((n.b - a) / span) * r.width() - 0.5f);
-    const float y = r.centerY() - (n.p - mid) * rh;
-    round(c, SkRect::MakeLTRB(x0, y - h / 2, std::min(x1, r.right()), y + h / 2), 0.75f, cyan);
+  const SkPoint m{left + kReelX, top + 14};
+  const bool full = !fNotes.empty() || !fSound.empty();
+  if (!drawWorn(c, worn, SkRect::MakeXYWH(m.x() - 11, m.y() - 9, 22, 18), pageC(full ? 0xffd5d6da : 0xff8a8c94))) paintReel(c, x, m, full);
+  if (words) {
+    const SkFont f = x.text.inter(600, 7.5f);
+    const std::string& name = fLabel->text();
+    const std::string t = name.empty() ? "Capture" : name;
+    utf8::draw(c, t, tape.centerX() + kReel / 2 - utf8::width(f, t) / 2, top + 25.3f, f, fillP(x.th.flat ? x.th.lab : pageC(tinyInk)));
   }
 }
 

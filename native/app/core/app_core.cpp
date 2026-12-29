@@ -39,6 +39,7 @@
 #include "ease/key_sets.h"
 #include "pianoroll/piano_roll.h"
 #include "picker/picker.h"
+#include "song/echo_parts.h"
 #include "plugins/pic_keeper.h"
 #include "plugins/preset_keeper.h"
 #include "arrange/float_glass.h"
@@ -61,11 +62,13 @@
 #include "rest/rest.h"
 #include "imports/build.h"
 #include "lessons/lessons.h"
+#include "setup/setup.h"
 #include "feedback/feedback.h"
 #include "tips/tips_window.h"
 #include "workshop/workshop.h"
 #include "include/core/SkCanvas.h"
 #include "frame/settings_playhead.h"
+#include "frame/keyboard_pic.h"
 #include "frame/settings_mouse.h"
 #include "frame/settings_theme.h"
 #include "frame/windows_more.h"  // task NGP settings
@@ -208,6 +211,7 @@ bool keystoneInKey(const fm::Value& f) {
   // Tide: its bands on the song's notes; Tide Notes: its melody
   if (f.get("type").str() == "tide") return !p.get("src").str().empty() && p.get("src").str() != "even";
   if (f.get("type").str() == "ntide") return p.get("src").str() != "held" && p.get("src").str() != "off";
+  if (f.get("type").str() == "ech") return !(p.get("minds").isBool() && !p.get("minds").boolean());  // its echoes keep to the chords
   if (f.get("type").str() != "kstone") return false;
   const auto src = p.get("src").str();
   return p.get("kv").isNum() && p.get("kv").num() == 1 && src != "scale" && src != "learn";
@@ -268,6 +272,24 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (reload && usesProjectKey(*s) && !s->value().get("prKey").isObj()) putKey(*s, fArr->pianoRoll()->root, fArr->pianoRoll()->scaleKey());
     fArr->edited(reload);
   };
+  fDevices->echoView = [this](const std::string& track, const std::string& id, double beat) {
+    song::Song* s = fArr->song();
+    if (!s) return;
+    const double from = song::echoStart(*s, track, beat < 0 ? fArr->beatNow() : beat);
+    static std::map<std::string, std::pair<fm::Value, double>> had;  // what each one shows: read again only when the song or the bars changed
+    auto& h = had[id];
+    if (dev::echoSong(id) && h.first.sameNode(s->value()) && h.second == from) return;
+    if (had.size() > 64) had.clear();
+    had[id] = {s->value(), from};
+    dev::setEchoSong(id, song::echoView(*s, track, from));
+  };
+  fDevices->echoThrow = [this](const std::string& track, const std::string& id, const std::string& what) {
+    song::Song* s = fArr->song();
+    if (!s || !song::echoThrow(*s, track, id, what)) return false;
+    fArr->edited(true);
+    return true;
+  };
+  fDevices->echoHeld = [](const std::string& id) { song::gEchoHeld = id; };
   fDevices->writeEffects = [this](const std::vector<std::pair<int, fm::Value>>& x, const char* label) {
     auto per = x;
     for (auto& p : per) if (isMasterAt(p.first)) p.first = -1;
@@ -665,6 +687,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   br->saveLook = [this](const std::string& t) { fFrame->prefs.set("browser.look", frame::Json(t)); };
   fDevices->setBrowserFloat(fFrame->prefs.text("browser.float"));
   fDevices->saveBrowserFloat = [this](const std::string& t) { fFrame->prefs.set("browser.float", frame::Json(t)); };
+  for (const char* id : {"arrange.toolRight", "arrange.dragMode"}) fFrame->prefs.define(id, frame::Json(std::string()));
   fFrame->prefs.define("browser.place", frame::Json(std::string()));  // left or right of the song, and its width
   fDevices->setBrowserPlace(fFrame->prefs.text("browser.place"));
   fDevices->saveBrowserPlace = [this](const std::string& t) { fFrame->prefs.set("browser.place", frame::Json(t)); };
@@ -750,12 +773,16 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   fFrame->prefs.define("pianoroll.state", frame::Json(std::string()));
   fArr->pianoRoll()->applySettings(fFrame->prefs.text("pianoroll.state"));
+  fArr->pianoRoll()->opensIn(fFrame->prefs.text("notes.place"));
   // the keyboard piano: over the whole window, under menus and dialogs
   fKeys = fUi.root()->add<ui::KeyPiano>(fArr);
   fArr->overNotes = fKeys;
   fFrame->prefs.define("keyboard.state", frame::Json(std::string()));
   fKeys->onSettings = [this] { if (const std::string s = fKeys->settings(); fFrame->prefs.text("keyboard.state") != s) fFrame->prefs.set("keyboard.state", frame::Json(s)); };
   fKeys->onState = [this] { fArr->frameStateChanged(); };
+  fKeys->askKeyboard = [this] { return frame::keyboardInUse(fUi.host(), fFrame->prefs); };
+  fKeys->chooseKeyboard = [this](SkPoint at) { frame::openKeyboardList(fUi, fFrame->prefs, at, fKeys); };
+  fKeys->keyboardChanged();
   fKeys->onSilent = [this](const KeyEvent& e) {
     const frame::CommandDef* c = fFrame->cmds.hit("arrange", e);
     if (!c) c = fFrame->cmds.hit("", e);
@@ -918,8 +945,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   browserStash();
   fArr->onOpenFile = [this] { fFrame->cmds.run("file.open"); };
   fFiles2 = std::make_unique<files::FileServices>(host, fUi, *fFrame, fArr);
-  fFiles2->onSavedAs = [this] { noteTab(); showTabs(); fDevices->endDifference(); };
-  fArr->onSaved = [this] { fDevices->endDifference(); };
+  fFiles2->onSavedAs = [this] { noteTab(); showTabs(); fDevices->endDifference(); fDevices->endEar(); };
+  fArr->onSaved = [this] { fDevices->endDifference(); fDevices->endEar(); };
   fFiles2->front = [this] { return !fInBack; };
   fFiles2->addAudio = [this](std::vector<std::string> p, int track, double beat) { rest::addAudioFiles(*this, std::move(p), track, beat); };
   if (files::VoiceIn* v = fFiles2->voice()) {
@@ -1099,6 +1126,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   rest::install(*this);              // task NGP7: the features behind the last parity commands (rest/)
   fVideo = std::make_unique<video::Scorer>(*this);  // a film and its music
   lessons::install(*this);           // task NGP4: Lessons (help.lessons, lm.*)
+  setup::install(*this);             // the setup of a new app (help.setup)
   feedback::install(*this);          // the Feedback window (help.feedback, help.report)
   wireCloud();                       // the user's own cloud (cloud.open)
   tips::install(*this);              // the Tips window (help.tips)

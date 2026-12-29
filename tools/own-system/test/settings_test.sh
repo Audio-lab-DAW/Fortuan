@@ -21,6 +21,9 @@ $S put BATTERY_CARE off; touch "$W/tools/fortuan-battery.no"; check "$($S put BA
 mkdir -p "$W/sys/module/applespi_tap/parameters"; h=$W/sys/module/applespi_tap/parameters/haptic; echo 1 > "$h"
 $S put TRACKPAD_TAPS off; check "$(line TRACKPAD_TAPS) $(cat "$h")" "off 0" "the trackpad's taps: off at once"
 $S put TRACKPAD_TAPS on; check "$(line TRACKPAD_TAPS) $(cat "$h")" "on 1" "and on"
+p=${h%/*}; for f in strength softness click_pressure; do echo 1 > "$p/haptic_$f"; done; tuned() { echo $(cat "$p"/haptic_{click_pressure,strength,softness}); }
+$S feel; check "$(tuned)" "0 70 64" "a click as it comes: medium"
+$S put TRACKPAD_PRESS soft; $S put TRACKPAD_FEEL hard; check "$(tuned)" "90 150 32" "a light press, a hard tap"
 $S put KEYBOARD ch:fr_mac; check "$(line KEYBOARD) $(line KEYBOARD_VARIANT)" "ch fr_mac" "a keyboard with a variant"
 $S put KEYBOARD be; check "$(line KEYBOARD)|$(line KEYBOARD_VARIANT)" "be|" "and one without"
 for x in 'KEYBOARD us;reboot' 'TIMEZONE ../../etc/shadow' 'DPI 5' 'FANS off' 'TOUCH_GRAB $(id)'; do $S put ${x%% *} "${x#* }" 2>/dev/null; check $? 1 "refused: $x"; done

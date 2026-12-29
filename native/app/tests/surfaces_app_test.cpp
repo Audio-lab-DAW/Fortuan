@@ -96,6 +96,11 @@ int surfacesAppChecks(const std::string& out) {
   auto plug = [&](const std::string& name) { m.plug({"in:" + name, name, "", true, false}, {"out:" + name, name, "", false, false}); wait(); };
   auto send = [&](const std::string& name, Bytes b) { m.inject("in:" + name, std::move(b)); };
   auto got = [&](const Bytes& b) { return std::any_of(m.sent.begin(), m.sent.end(), [&](auto& s) { return s.b == b; }); };
+  // lights go out with a later tick of the real clock: waited for, 2 s at most (a slow machine missed a fixed 50 ms, 28 Dec 2026)
+  auto said = [&](const std::function<bool()>& done) {
+    for (int i = 0; i < 200 && !done(); ++i) wait(10);
+    return done();
+  };
   auto vol = [&](int t) { return A->knobNow("t:" + S->tracks[t].id + ":vol"); };
   auto pan = [&](int t) { return A->knobNow("t:" + S->tracks[t].id + ":pan"); };
   auto rest = [&] { frames(60); };
@@ -220,8 +225,9 @@ int surfacesAppChecks(const std::string& out) {
   const std::string sd = "t:" + S->tracks[0].id + ":sd-" + (Q.returns().empty() ? "" : Q.returns()[0].first);
   m.sent.clear();
   press(41);
-  wait();
-  check(hub.desk.knobs == "send" && got({0x90, 41, 127}) && got({0x90, 42, 0}), "Send: its light goes on, the Pan light off");
+  const bool sendLit = said([&] { return got({0x90, 41, 127}) && got({0x90, 42, 0}); });
+  check(hub.desk.knobs == "send" && sendLit, "Send: its light goes on, the Pan light off (knobs " + hub.desk.knobs + ", " +
+                                             (got({0x90, 41, 127}) ? "Send lit, " : "Send dark, ") + std::to_string(m.sent.size()) + " messages)");
   const double s0 = Q.param(sd).norm;
   for (int i = 0; i < 10; ++i) send(X, {0xB0, 16, (uint8_t)(s0 > .5 ? 0x41 : 1)});
   check(std::fabs(std::fabs(Q.param(sd).norm - s0) - .1) < .03, "and knob 1 turns the first track's send");

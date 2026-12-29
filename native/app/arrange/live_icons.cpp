@@ -332,7 +332,7 @@ void LeafButton::picture(SkCanvas* c, const Ctx& x, const SkRect& r, SkColor ink
 KeysButton::KeysButton(std::function<void()> click) : MovingButton("", nullptr, std::move(click)) { pictured = true; }
 
 uint32_t KeysButton::keyOf(int pitch) {
-  static constexpr int key[12] = {0, 4, 1, 5, 2, 3, 6, 0, 4, 1, 5, 2};  // C C# D D# E F F# G G# A A# B
+  static constexpr int key[12] = {0, 3, 1, 4, 2, 0, 3, 1, 4, 1, 4, 2};  // C C# D D# E F F# G G# A A# B
   return 1u << key[((pitch % 12) + 12) % 12];
 }
 
@@ -349,30 +349,14 @@ void KeysButton::hold(uint32_t keys) {
   if (fShown != was) invalidate();
 }
 
+// three solid white keys, the two black ones are the gaps between them (Ilja's pick, 28 Dec 2026)
 void KeysButton::picture(SkCanvas* c, const Ctx& x, const SkRect& r, SkColor ink) const {
-  constexpr float w = 20, h = 14, key = w / 4, bw = 2.8f, bh = 7.6f;
-  SkAutoCanvasRestore ar(c, true);
-  c->translate(std::round(r.centerX() - w / 2), std::round(r.centerY() - h / 2));
+  Field f(c, r, 24, 0);
+  static const char* const white[3] = {"M1 1h4.200v13h2.300v9H2.200A1.200 1.200 0 0 1 1 21.800z", "M10.300 1h3.400v13h1.800v9h-7v-9h1.800z", "M18.800 1H23v20.800a1.200 1.200 0 0 1-1.200 1.200h-5.300v-9h2.300z"};
   const bool on = onFn ? onFn() : fOn;
-  const SkColor down = on ? ink : x.th.flat ? x.th.accent : pageC(0xff4cc9f0);  // on its lit face the key is filled in the writing's colour
-  const SkRRect frame = SkRRect::MakeRectXY(SkRect::MakeWH(w, h), 1.8f, 1.8f);
-  auto black = [&](int i, float more) { return SkRect::MakeXYWH(key * (i + 1) - bw / 2, 0, bw, bh + ((fShown >> (4 + i)) & 1 ? 1.6f : 0) + more); };
-  {
-    SkAutoCanvasRestore in(c, true);
-    for (int i = 0; i < 3; ++i) c->clipRect(black(i, 1).makeOutset(1, 0), SkClipOp::kDifference, true);
-    for (int i = 0; i < 4; ++i) {
-      if (!((fShown >> i) & 1)) continue;
-      SkRRect k;
-      const float a = i == 0 ? 1.8f : 0.4f, b = i == 3 ? 1.8f : 0.4f;
-      const SkVector rad[4] = {{a, a}, {b, b}, {b, b}, {a, a}};
-      k.setRectRadii(SkRect::MakeXYWH(i * key, 0, key, h), rad);
-      c->drawRRect(k, fillP(down));
-    }
-    const SkPaint line = round(ink, 1.1f);
-    for (int i = 1; i < 4; ++i) c->drawLine(i * key, 0.5f, i * key, h - 0.5f, line);
-  }
-  c->drawRRect(frame, round(ink, 1.3f));
-  for (int i = 0; i < 3; ++i) c->drawRect(black(i, 0), fillP((fShown >> (4 + i)) & 1 ? down : ink));
+  const SkColor down = x.th.flat ? (on ? x.th.ink : x.th.accent) : pageC(0xff4cc9f0);
+  for (int i = 0; i < 3; ++i) c->drawPath(svg(white[i]), fillP((fShown >> i) & 1 ? down : ink));
+  for (int i = 0; i < 2; ++i) if ((fShown >> (3 + i)) & 1) c->drawRect(SkRect::MakeXYWH(i ? 14.9f : 6.4f, 1, 2.7f, 11.8f), fillP(down));
 }
 
 // ============================================================================================ Low latency
@@ -395,56 +379,12 @@ void BoltButton::picture(SkCanvas* c, const Ctx&, const SkRect& r, SkColor ink) 
 
 // ============================================================================================ Record automation
 
-namespace {
-std::vector<float> restLine() {
-  std::vector<float> y((size_t)CurveButton::kN);
-  for (int i = 0; i < CurveButton::kN; ++i) y[(size_t)i] = 0.5f + 0.42f * std::sin(i * 0.36f - 1.2f) * (0.7f + 0.3f * std::sin(i * 0.13f));
-  return y;
-}
-}  // namespace
+AutoButton::AutoButton(std::string text, std::function<void()> click) : WebButton(std::move(text), nullptr, std::move(click)) { pictured = true; }
 
-CurveButton::CurveButton(std::string text, std::function<void()> click) : WebButton(std::move(text), nullptr, std::move(click)), fY(restLine()) { pictured = true; }
-
-void CurveButton::rest() {
-  fY = restLine();
-  fPen = false;
-  fLast = -1;
-  invalidate();
-}
-
-void CurveButton::heard(double now, double v, bool writing) {
-  if (writing != fPen) { fPen = writing; invalidate(); }
-  if (v < 0) return;  // nothing plays: the line stays as it is
-  if (fLast >= 0 && now - fLast < kStep) return;
-  fLast = now;
-  const float y = std::clamp((float)v, 0.f, 1.f);
-  const bool level = std::all_of(fY.begin(), fY.end(), [y](float o) { return std::fabs(o - y) < 0.004f; });
-  if (level) return;  // it holds: the same picture
-  std::move(fY.begin() + 1, fY.end(), fY.begin());
-  fY.back() = y;
-  invalidate();
-}
-
-void CurveButton::picture(SkCanvas* c, const Ctx& x, const SkRect& r, SkColor ink) const {
-  const float left = std::round(r.centerX() - 15), top = r.top() + 4.4f, h = r.height() - 6.6f;
-  auto y = [&](size_t i) { return top + h * (1 - fY[i]); };
-  SkPathBuilder p;
-  p.moveTo(left, y(0));
-  for (size_t i = 1; i < fY.size(); ++i) p.lineTo(left + (float)i, y(i));
-  c->drawPath(p.detach(), round(ink, 1.6f));
-  const SkPoint end{left + (float)fY.size() - 1, y(fY.size() - 1)};
-  const bool on = onFn ? onFn() : fOn;
-  const SkColor red = calmC(pageC(0xffff5a5a));
-  if (fPen) {  // a pen that stands on the line's end
-    SkAutoCanvasRestore ar(c, true);
-    c->translate(end.x(), end.y());
-    c->scale(0.54f, 0.54f);
-    c->drawPath(svg("M0 0L1-5.500L9.500-14L13-10.500L4.500-2z"), fillP(red));
-    return;
-  }
-  SkPaint dot = fillP(red);
-  if (!on) { dot.setStroke(true); dot.setStrokeWidth(1.4f); }
-  c->drawCircle(end.x() + 2.4f, end.y(), on ? 2.9f : 2.3f, dot);
+void AutoButton::picture(SkCanvas* c, const Ctx&, const SkRect& r, SkColor ink) const {
+  Field f(c, r.makeOffset(0, r.height() * 0.235f), 24, r.height() * 0.41f);  // its field is 24 wide and 16 high
+  c->drawPath(svg("M4.800 11.300L9.600 5.700M13.200 5.500l5 4.800"), round(ink, 1.6f));
+  for (const SkPoint& p : {SkPoint{3.6f, 12.6f}, SkPoint{11.4f, 3.8f}, SkPoint{19.7f, 11.8f}}) c->drawCircle(p, 2.1f, round(ink, 1.6f));
 }
 
 // ============================================================================================ the Mixer's sliders

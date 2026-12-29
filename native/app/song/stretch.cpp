@@ -170,9 +170,9 @@ std::map<std::string, Value> Song::stretchedClips(const Stretch& s, double k, bo
   return now;
 }
 
-bool Song::stretchClips(const Stretch& s, double k, bool left, bool live) {
+bool Song::stretchClips(const Stretch& s, double k, bool left, bool live, const char* label) {
   const std::map<std::string, Value> now = stretchedClips(s, stretchBy(s, k, left), left);
-  fm::Tx t = tx("Stretch clips", live);
+  fm::Tx t = tx(label, live);
   bool any = false;
   for (size_t i = 0; i < tracks.size(); ++i)
     for (size_t j = 0; j < tracks[i].clips.size(); ++j) {
@@ -186,6 +186,28 @@ bool Song::stretchClips(const Stretch& s, double k, bool left, bool live) {
   const bool ok = done(t, live);
   fWarpEach = false;
   return ok;
+}
+
+double Song::clipBpm(const Clip& c) {
+  if (!c.warpOn || c.warp.size() < 2) return 0;
+  const double secs = c.warp.back().s - c.warp.front().s, beats = c.warp.back().b - c.warp.front().b;
+  return secs > 0 && beats > 0 ? beats / secs * 60 : 0;
+}
+
+bool Song::setClipBpm(const std::string& clipId, double to, std::vector<std::string>* fresh) {
+  int ti, ci;
+  if (!findClip(clipId, ti, ci) || tracks[ti].clips[ci].midi || !(to >= 20 && to <= 999)) return false;
+  Stretch s;
+  if (!openStretch(warpGroup(clipId), s)) return false;  // (the clips warped with it go along, and all repeats)
+  double from = 0;
+  for (const auto& [id, v] : s.from) if (id == clipId) from = clipBpm(clipFrom(v));
+  if (!(from > 0)) return false;
+  const double k = to / from;  // more beats in the same recording: the clip gets longer on the song's grid
+  if (k < s.least - 1e-9 || k > s.most + 1e-9) return false;
+  if (std::fabs(k - 1) < 1e-9 && tracks[ti].clips[ci].warpOn) return false;
+  if (fresh) *fresh = s.fresh;
+  if (std::fabs(k - 1) < 1e-9) return setWarp(clipId, true, nullptr, false);
+  return stretchClips(s, k, false, false, "Clip BPM");
 }
 
 }  // namespace fn::song

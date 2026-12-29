@@ -15,6 +15,7 @@
 #include <set>
 #include <string>
 
+#include "arrange/hdr_layout.h"
 #include "core/app_core.h"
 #include "core/track_presets.h"
 #include "core/ui/anim.h"
@@ -410,7 +411,7 @@ void testComesBack(const std::string& out) {
     for (auto& e : fs::directory_iterator(dir + "/autosave", ec)) n += e.path().extension() == ".421";
     return n;
   };
-  auto start = [&](Rig& r) { r.fr().prefs.set("general.splash", Json(false)); r.app->newSong(""); r.fr().showStartup(); r.settle(0.2); return r.app->arrangement(); };
+  auto start = [&](Rig& r) { r.fr().prefs.set("setup.done", Json("done")); r.fr().prefs.set("general.splash", Json(false)); r.app->newSong(""); r.fr().showStartup(); r.settle(0.2); return r.app->arrangement(); };
   std::string err;
   {
     Rig r(dir, out);
@@ -496,7 +497,7 @@ void testComesBack(const std::string& out) {
 void testTabs(const std::string& out) {
   const std::string dir = (fs::path(out) / "state" / "tabs").string();
   fs::remove_all(dir);
-  auto start = [&](Rig& r) { r.fr().prefs.set("general.splash", Json(false)); r.app->newSong(""); r.fr().showStartup(); r.settle(0.2); return r.app->arrangement(); };
+  auto start = [&](Rig& r) { r.fr().prefs.set("setup.done", Json("done")); r.fr().prefs.set("general.splash", Json(false)); r.app->newSong(""); r.fr().showStartup(); r.settle(0.2); return r.app->arrangement(); };
   std::string err;
   const std::string one = dir + "/One.421";
   {
@@ -699,6 +700,7 @@ struct Closing {
 };
 
 ui::ArrangeScreen* startApp(Rig& r) {
+  r.fr().prefs.set("setup.done", Json("done"));  // not the first start: no setup card
   r.fr().prefs.set("general.splash", Json(false));
   r.app->newSong("");
   r.fr().showStartup();
@@ -1910,7 +1912,7 @@ void testWindows(const std::string& out) {
     std::vector<std::string> ids;
     for (const char* t : {"Parts of a channel", "Parts of Master"})
       if (auto* m = static_cast<ui::ChannelMap*>(r.findAny(t))) for (auto& q : m->parts()) if (q.id != "pic.on") ids.push_back(q.id);  // (pic.on = mixer.picture, which has its tiles)
-    for (const char* q : {"mixer.meterBallistics", "mixer.peakHold", "mixer.levelWells", "mixer.pinMaster", "mixer.clipFlash", "mixer.groupBand", "mixer.names", "mixer.tileLook", "mixer.picture", "mixer.stereoPicture", "mixer.fader", "mixer.panControl", "mixer.panGhost", "mixer.levelShows", "mixer.scaleNumbers", "mixer.sendMode",
+    for (const char* q : {"mixer.meterBallistics", "mixer.peakHold", "mixer.levelWells", "mixer.pinMaster", "mixer.clipFlash", "mixer.groupBand", "mixer.names", "mixer.tileLook", "mixer.picture", "mixer.stereoPicture", "mixer.fader", "mixer.panControl", "mixer.panGhost", "mixer.levelShows", "mixer.levelColour", "mixer.scaleNumbers", "mixer.sendMode",
                           "mixer.sendsOnOpen", "mixer.stripPx", "mixer.compact", "mixer.masterPx", "mixer.faderPx", "mixer.buttonColours"}) ids.push_back(q);
     for (auto& t : settingsSchema())
       if (t.id == "mixer") for (auto& q : t.rows) if (q.kind != SettingRow::Header) check(std::count(ids.begin(), ids.end(), q.id) == 1, "Mixer page: shows " + q.id);
@@ -2025,6 +2027,31 @@ void testTools(const std::string& out) {
   P.reset("ui.name.transport.capture");
   P.reset("general.tooltips");
   P.set("general.tooltips", Json(false));
+
+  // settings that are made where they are used, and where notes open: in a backup and put back by a reset
+  {
+    ui::HdrLayouts hdr;
+    hdr.hasCompact = true;
+    hdr.compact = ui::HdrLayout::preset("std");
+    const std::vector<std::pair<std::string, Json>> mine = {
+        {"browser.place", Json("right 400")}, {"browser.float", Json("0 900 520")}, {"arrange.toolRight", Json("eraser")},
+        {"arrange.mouseTools", Json("x1=eraser")}, {"arrange.dragMode", Json("xfade")}, {"arrange.hdr.layout", hdr.json()},
+        {"notes.place", Json("window")}};
+    for (auto& [id, v] : mine) P.set(id, v);
+    r.settle(0.2);
+    for (auto& [id, v] : mine) check(!ownData(P, id) && !P.isDefault(id) && P.get(id).dump() == v.dump(), id + " is a setting: " + P.get(id).dump());
+    check(B.keep("with them", 1800000000), "a backup with them");
+    const SettingsBackup with = B.list()[0];
+    for (auto& [id, v] : mine) check(with.values.find(id) != nullptr, id + " is in the backup");
+    B.resetAll(false);
+    r.settle(0.2);
+    for (auto& [id, v] : mine) check(P.isDefault(id), id + ": Reset puts it back: " + P.get(id).dump());
+    B.restore(with);
+    r.settle(0.2);
+    for (auto& [id, v] : mine) check(P.get(id).dump() == v.dump(), id + ": a restore brings it back: " + P.get(id).dump());
+    for (auto& [id, v] : mine) P.reset(id);
+    r.settle(0.2);
+  }
 
   // a file
   P.set("audio.output", Json("card-b"));

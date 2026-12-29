@@ -40,6 +40,7 @@ struct Theme {
   float toneL = 0, toneC = 0;
   bool onTrack = false;          // this theme is one row of the track list, dressed in its track's colour (arrange/track_look.h)
   SkColor plate = 0, plateInk = 0;  // onTrack: the number strip and the number on it (white while the track is selected)
+  SkColor fill = 0, box = 0;     // onTrack, calm colours: a silent track's volume, from its left end to the handle (white: its own colours, 0 = no fill); a grey box
   bool flat = false;             // the flat design language: true in every theme but Classic
   bool safe = false;             // Settings > Look > Theme: colours that stay apart for colour-blind eyes (litColor too)
   std::vector<SkColor> palette;  // colours for new tracks, empty = the usual ones

@@ -190,7 +190,8 @@ int main(int argc, char** argv) {
   auto num = [](double q) { char b[32]; std::snprintf(b, sizeof b, "%.2f", q); return std::string(b); };
   check(worstPlace < 0.3, "every 16th note stands at its place: at most " + num(worstPlace) + " pixels off (notes " + num(atPlace) + " pixels apart)");
   check(worstStrength < 0.12, "every 16th note is as strong as the others: at most " + num(worstStrength * 100) + " % apart (notes " + num(atStrength) + " pixels apart)");
-  check(worstTone < 0.12, "notes closer than two pixels are one even tone: at most " + num(worstTone * 100) + " % apart (notes " + num(atTone) + " pixels apart)");
+  // 14 %: since quiet notes are fainter (NT4, 28 Dec 2026) the ink is weaker, and 8 steps of 255 are a bigger share of it
+  check(worstTone < 0.14, "notes closer than two pixels are one even tone: at most " + num(worstTone * 100) + " % apart (notes " + num(atTone) + " pixels apart)");
 
   // slowly zooming out: a slow hit (every 2 beats) never vanishes and never jumps in strength
   double weakest = 1e9, strongest = 0;
