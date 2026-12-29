@@ -483,15 +483,15 @@ inline void ruleTests(const std::string& out) {
 
   std::printf("---- a damaged folder\n");
   {
-    const std::string box = out + "/bad/box", far = out + "/bad/far";
+    const std::string box = out + "/bad/box", away = out + "/bad/far";
     fs::remove_all(u8(out + "/bad"));
     fs::create_directories(u8(out + "/bad"));
-    Mate a(box, "Ana", "song000001"), b(far, "Ben", "song000001");
+    Mate a(box, "Ana", "song000001"), b(away, "Ben", "song000001");
     a.sounds["akick"] = std::string(5000, 'k');
     a.song.load(J(kSong1));
     a.share->start({"song000001", "Tide", a.s.me, false});
     a.send();
-    const fs::path P = u8(far) / "Fortuan";
+    const fs::path P = u8(away) / "Fortuan";
     check(b.share->look("song000001", b.s.me, {}, 0).answer.kind == Answer::Offline, "no folder: said, nothing done");
     fs::create_directories(P / "people");
     check(b.share->look("song000001", b.s.me, {}, 0).answer.kind == Answer::Missing, "an empty folder is no song without tracks");
@@ -531,28 +531,28 @@ inline void ruleTests(const std::string& out) {
     for (auto& e : fs::recursive_directory_iterator(P)) if (e.is_regular_file()) fs::last_write_time(e.path(), fs::file_time_type::clock::now() + std::chrono::hours(24 * 365));
     a.now = 5; b.now = 1;
     a.setTop("bpm", Value::num(77)); a.send();
-    sync(box, far); b.look(); sync(far, box); a.look();
+    sync(box, away); b.look(); sync(away, box); a.look();
     check(b.song.root().get("bpm").num() == 77 && a.text() == b.text(), "clocks that are wrong by years change nothing");
     // gone and back
-    fs::rename(u8(far), u8(far + " away"));
+    fs::rename(u8(away), u8(away + " away"));
     b.look();
-    check(b.text() == a.text() && !fs::exists(u8(far)), "the folder is gone: the song stays, and no new folder is made");
-    fs::rename(u8(far + " away"), u8(far));
+    check(b.text() == a.text() && !fs::exists(u8(away)), "the folder is gone: the song stays, and no new folder is made");
+    fs::rename(u8(away + " away"), u8(away));
     b.look();
     check(b.text() == a.text(), "and back");
     // the same person on two computers: a copied settings folder
-    Mate c(far, "Ana", "song000001");
+    Mate c(away, "Ana", "song000001");
     c.sounds = a.sounds;
     c.song.load(a.song.root());
     c.s = a.s;
     c.setTop("bpm", Value::num(50));
     a.setTop("bpm", Value::num(60)); a.send(); a.setTop("bpm", Value::num(61)); a.send();
-    sync(box, far);
+    sync(box, away);
     const std::string id = c.s.me;
     c.look();
     check(c.s.me != id && c.s.people.count(id), "a person's file that is newer than this computer knows: it gets a name of its own");
     c.send();
-    for (int i = 0; i < 3; ++i) { sync(box, far); sync(far, box); a.look(); b.look(); c.look(); }
+    for (int i = 0; i < 3; ++i) { sync(box, away); sync(away, box); a.look(); b.look(); c.look(); }
     check(a.text() == b.text() && a.text() == c.text(), "and all three agree in the end");
     const double bpm = a.song.root().get("bpm").num();
     check((bpm == 61 && c.before.back().get("bpm").num() == 50) || (bpm == 50 && a.before.back().get("bpm").num() == 61), "neither change is lost");
@@ -563,11 +563,11 @@ inline void ruleTests(const std::string& out) {
     a.setTop("bpm", Value::num(62.5)); a.send(); a.look();
     n = count();
     a.setTop("bpm", Value::num(62)); a.send();
-    sync(box, far); b.look(); c.look(); sync(far, box); a.look();
+    sync(box, away); b.look(); c.look(); sync(away, box); a.look();
     a.now += 13 * 86400.0;
     a.setTop("bpm", Value::num(63)); a.send();
     check(count() >= n, "pieces nobody names stay two weeks");
-    sync(box, far); b.look(); c.look(); sync(far, box); a.look();
+    sync(box, away); b.look(); c.look(); sync(away, box); a.look();
     a.now += 15 * 86400.0;
     a.setTop("bpm", Value::num(64)); a.send(); a.look();
     a.setTop("bpm", Value::num(65)); a.send(); a.look();
