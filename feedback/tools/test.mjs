@@ -130,3 +130,31 @@ test('every night old contacts, pictures and crashes go', async () => {
   assert.equal((await sql('SELECT contact FROM answers WHERE id = ?', id).first()).contact, '');
   for (const t of ['pictures', 'crashes']) assert.deepEqual((await sql(`SELECT id FROM ${t}`).all()).results, [{ id: 'new' }]);
 });
+
+const vote = (voter, picks) => call('PUT', '/api/ballot', JSON.stringify({ voter, picks }));
+const listed = async () => (await call('GET', '/api/wishes')).json();
+const V = n => `00000000-0000-0000-0000-00000000000${n}`, seed = JSON.parse(readFileSync(new URL('../desk/wishes.json', import.meta.url)));
+test('only the owner writes wishes, and the starter list is a good one', async () => {
+  await refused(await call('PUT', '/api/wishes', JSON.stringify(seed)), 404);
+  await refused(await call('PUT', '/api/wishes', '[{"id":"Bad id","title":"x","state":"open"}]', key), 400);
+  assert.equal((await call('PUT', '/api/wishes', JSON.stringify(seed), key)).status, 200);
+  assert.equal((await listed()).wishes.length, seed.length);
+});
+test('first counts 3, second 2, third 1, and a new top three replaces the old', async () => {
+  await vote(V(1), ['asio', 'score', 'simple']); await vote(V(2), ['score']);
+  let v = await listed();
+  assert.equal(v.voters, 2);
+  assert.deepEqual(v.wishes.slice(0, 3).map(w => [w.id, w.points, w.people]), [['score', 5, 2], ['asio', 3, 1], ['simple', 1, 1]]);
+  await vote(V(1), ['simple']); v = await listed();
+  assert.deepEqual(v.wishes.slice(0, 2).map(w => [w.id, w.points]), [['simple', 3], ['score', 3]]);  // a tie keeps the list's order
+  await vote(V(1), []); assert.equal((await listed()).voters, 1);
+});
+test('a ballot cannot be padded', async () => {
+  const r = await (await vote(V(3), ['asio', 'asio', 'nothing', 'cloud', 'packs', 'oneline'])).json();
+  assert.deepEqual(r.picks, ['asio', 'cloud', 'packs']);
+  await refused(await vote('me', ['asio']), 400);
+  open = false; await refused(await vote(V(4), ['asio']), 429); open = true;
+  await call('PUT', '/api/wishes', JSON.stringify([{ ...seed.find(w => w.id === 'asio'), state: 'hidden' }]), key);
+  assert.ok(!(await listed()).wishes.some(w => w.id === 'asio'));
+  assert.deepEqual((await (await vote(V(3), ['asio', 'cloud'])).json()).picks, ['cloud']);
+});

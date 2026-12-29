@@ -1,0 +1,12 @@
+[
+ {"id":"tutorials","icon":"learn","state":"open","title":"Video lessons","about":"Short videos that finish a real song."},
+ {"id":"asio","icon":"bolt","state":"open","title":"ASIO on Windows","about":"Less delay when you play and record."},
+ {"id":"presets","icon":"wave","state":"open","title":"More great presets","about":"Ready sounds, sorted and easy to find."},
+ {"id":"simple","icon":"eye","state":"open","title":"Simple view","about":"Hide most controls until you need them."},
+ {"id":"score","icon":"note","state":"open","title":"Sheet music view","about":"See and edit notes as a score."},
+ {"id":"language","icon":"globe","state":"open","title":"Your language","about":"Menus and hints in more languages."},
+ {"id":"remote","icon":"phone","state":"open","title":"Phone as remote","about":"Start, stop and record from across the room."},
+ {"id":"oneline","icon":"box","state":"open","title":"One line install","about":"Paste one line in a terminal and it installs."},
+ {"id":"cloud","icon":"cloud","state":"open","title":"Songs on every computer","about":"Carry on where you stopped, if you want to."},
+ {"id":"packs","icon":"grid","state":"open","title":"Free sample packs","about":"Drums and loops one click away."}
+]
