@@ -422,6 +422,7 @@ target_sources(fn_core PRIVATE setup/items.cpp setup/pics.cpp setup/example.cpp 
 target_sources(fn_core PRIVATE lessons/lessons.cpp lessons/guide.cpp lessons/hand.cpp lessons/places.cpp lessons/first_steps.cpp lessons/more_steps.cpp lessons/film_steps.cpp lessons/help_menu.cpp)  # Tutorials and the ? menu
 target_sources(fn_core PRIVATE core/ui/text_area.cpp feedback/feedback.cpp feedback/window.cpp feedback/screenshot.cpp feedback/crash_window.cpp crash/crash.cpp)  # Feedback: the window beside ?, its screenshot; crash reports
 target_sources(fn_core PRIVATE cloud/place.cpp cloud/keeper.cpp cloud/cloud.cpp cloud/window.cpp)  # songs in the user's own cloud
+target_sources(fn_core PRIVATE together/parts.cpp together/folder.cpp together/together.cpp together/window.cpp)  # one song, several people
 target_sources(fn_core PRIVATE tips/tips.cpp tips/stage.cpp tips/demo_song.cpp tips/tips_window.cpp)  # Tips: every function on the real thing
 target_sources(fn_core PRIVATE workshop/workshop.cpp)  # task NGP5: Workshop
 # app frame checks (settings, palette, start screen, updater, crash guard...); not in the browser build
@@ -752,6 +753,13 @@ if(NOT EMSCRIPTEN)
   target_link_libraries(fortuan_native_crash_test PRIVATE fn_core)
   add_executable(fortuan_native_cloud_test tests/cloud_test.cpp)
   target_link_libraries(fortuan_native_cloud_test PRIVATE fn_core)
+  add_executable(fortuan_native_together_test tests/together_test.cpp)
+  if(FN_ENGINE)  # with it, one finished sound comes out of 421Thalamus
+    target_compile_definitions(fortuan_native_together_test PRIVATE FN_WITH_ENGINE=1)
+    target_link_libraries(fortuan_native_together_test PRIVATE fn_engine_check)
+  else()
+    target_link_libraries(fortuan_native_together_test PRIVATE fn_core)
+  endif()
   add_executable(fortuan_native_tips_test tests/tips_test.cpp)
   target_link_libraries(fortuan_native_tips_test PRIVATE fn_core)
   add_executable(fortuan_native_lessons_test tests/lessons_test.cpp)
@@ -974,6 +982,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME master COMMAND fortuan_native_master_test --out ${CMAKE_BINARY_DIR}/master-out)
   add_test(NAME crash COMMAND fortuan_native_crash_test --out ${CMAKE_BINARY_DIR}/crash-out)
   add_test(NAME cloud COMMAND fortuan_native_cloud_test --out ${CMAKE_BINARY_DIR}/cloud-out)
+  add_test(NAME together COMMAND fortuan_native_together_test --out ${CMAKE_BINARY_DIR}/together-out)
   add_test(NAME feedback COMMAND fortuan_native_feedback_test --out ${CMAKE_BINARY_DIR}/feedback-out)
   add_test(NAME tips COMMAND fortuan_native_tips_test --out ${CMAKE_BINARY_DIR}/tips-out)
   foreach(PART words,course,mouse,mouseEmpty,mousePiano look alone0,alone1 alone2,alone3 alone4,alone5)

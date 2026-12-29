@@ -556,6 +556,8 @@ struct Menu {
     const bool ret = t.kind == "return", inst = !t.group && !ret && t.kind != "audio";
     std::vector<MenuItem>& v = r.top;
     v.push_back(head(t.name + (t.group ? " · group" : ret ? " · return track" : inst ? " · instrument track" : " · audio track")));
+    if (const std::string who = A()->holderOf(id); !who.empty())  // somebody else has it (together/)
+      v.push_back(item("Ask " + who + " for it", on(id, [m = *this](int t) { m.select(t); m.ap->frame().cmds.run("together.ask"); }), "Only " + who + " can change it now"));
     v.push_back(item("Rename…", on(id, [m = *this](int t) { m.rename(t); })));
     v.push_back(item(t.note.empty() ? "Add a note…" : "Edit note…", [m = *this, id, where] { m.A()->noteMarks->edit(true, id, where); }, "", "=track.note"));
     MenuItem sw;

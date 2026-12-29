@@ -1,0 +1,173 @@
+// Fortuan Native: several people work on one song through a folder they share anyway (docs/native-ui/together.md). No account, no
+// server: File > Work together. Each track has one holder, who alone changes it. "Send" writes what is new into the folder,
+// with the finished sound of the changed tracks; what others sent comes into the song under its undo steps.
+//   - parts.h: the rules (who has what, which version counts), folder.h: the folder. Here: when it looks, and what the app does.
+//   - It costs nothing while idle: no timer, no watcher. It looks when the app comes to the front, after a Send, and at most every
+//     30 s (120 s with the energy saver) while somebody uses the app; never in Live or while recording.
+//   - Nothing is written over silently: a version that loses stays in Time Machine and is offered in the folder.
+// Commands: together.open, together.send, together.ask, together.give, together.take.
+#pragma once
+#include <functional>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "ai/net.h"
+#include "song/song.h"
+#include "together/folder.h"
+#include "together/parts.h"
+
+namespace fn {
+class AppCore;
+namespace ui { class View; }
+}
+
+namespace fn::together {
+
+enum class Sign { None, InPlace, NotSent, New };  // what the song's tab shows
+
+class Together {
+ public:
+  explicit Together(AppCore& app);
+  ~Together();
+  // ---- from the app
+  void songShown();                   // another song is on screen
+  void saved(const song::Song& s);
+  void touched();                     // somebody uses the app
+  void shown(bool front);
+  void pump();                        // AppCore::engineReady
+  bool holds(std::function<void()> then);  // closing with changes that are not sent: true = a question is open
+  bool mayRecord(const std::string& track);
+  Sign sign() const;                  // of the song on screen
+  std::string signText() const;
+
+  // ---- from the window
+  void open();
+  void openOrTake();                  // the sign in the tab: takes what waits, else opens the window
+  bool on() const { return fT != nullptr; }
+  bool holderIsOther(const std::string& part) const { return fT && !fT->s.holder(part).by.empty() && !fT->s.isMe(fT->s.holder(part).by); }
+  bool copy() const { return fCopy; }  // the song says it is shared, but this is not the file that is tied to the folder
+  void useThisFile();                 // the copy takes the place of the tied one
+  bool busy() const { return fBusy || fSending; }
+  bool needsNewer() const { return fT && fT->newer; }
+  std::string myName() const;
+  void setName(const std::string& n);
+  void start(const std::string& shared);     // the song on screen, into a folder everybody has
+  void join(const std::string& picked, bool sameName = false);  // sameName: "Ana is me too"
+  std::function<void(const std::string& name)> onSameName;      // Join found somebody with my name (the window asks)
+  std::string sameFolder() const { return fSameFolder; }
+  void leave();                       // this song goes on alone; the folder stays
+  void look(bool now);
+  void send(std::function<void()> then = nullptr);
+  void take(const std::string& part);
+  void give(const std::string& part, const std::string& to);  // to: a person, "" = anyone
+  void ask(const std::string& part);
+  void seize(const std::string& part);  // Take anyway
+  void notNow(const std::string& part);
+  void takeIn();                      // what waits, now (also while it plays)
+  const State* state() const { return fT ? &fT->s : nullptr; }
+  std::string folder() const { return fT ? fT->folder : ""; }
+  std::vector<std::string> people() const;  // names, me first
+  std::string partName(const std::string& part) const;
+  std::vector<std::string> unsent() const { return {fUnsent.begin(), fUnsent.end()}; }
+  const Plan& plan() const { return fPlan; }
+  std::string line() const;           // one sentence: what is going on or went wrong
+  bool trouble() const { return fT && !fLast; }
+  void finish();                      // tests: until nothing runs
+  std::string refusal(const std::string& part) const;  // "Ana has Bass. Ask for it"
+
+  // ---- for the tests
+  std::function<double()> now;        // seconds since 1970 (only for old pieces)
+  // finished sound of these tracks: gives (track, FLAC file's bytes) back; null = the export
+  using Sounds = std::vector<std::pair<std::string, std::string>>;
+  std::function<void(const std::vector<std::string>& tracks, std::function<void(bool go, Sounds)>)> render;
+  bool runs() const { return fRuns; }
+
+ private:
+  struct Tied {                       // a song that is worked on together, on this computer
+    std::string folder, path, name;
+    State s;
+    std::map<std::string, Rec> saved;  // the notes that belong to the file as it was last saved
+    int64_t savedAt = 0;
+    bool pending = false;             // my file in the folder is behind
+    bool newer = false;               // somebody uses a newer Fortuan: nothing is taken or sent
+    fm::Value pieces;                 // Share::notes
+  };
+  struct Work {                       // for the worker; one job at a time, the song is cut by either thread
+    std::mutex m;
+    Cutter cutter;
+    std::shared_ptr<Share> share;
+  };
+  struct Snap { fm::Value root; Beside beside; };
+  struct Sound { std::string bytes; std::vector<float> L, R; double sr = 48000; std::vector<double> cuts; };
+  struct Got { std::map<std::string, fm::Value> pieces; std::map<std::string, std::shared_ptr<Sound>> sounds; };
+  struct Out {                        // what my file will name and the folder may not have
+    std::map<std::string, std::string> pieces;  // by hash
+    std::map<std::string, std::string> sounds;  // by sound id: those the saved file does not hold
+  };
+
+  void load();
+  void store();
+  song::Song* song() const;
+  static Snap snapOf(const song::Song& s);
+  const Cuts& cuts();                 // of the song as it is now
+  void run(std::function<std::function<void()>()> f);
+  void detach();
+  void attach(Tied& t, song::Song& s, bool fits);
+  void tie(song::Song& s);            // the song carries the id and how often something was taken in
+  bool quiet() const;
+  bool mayTakeNow(bool asked) const;
+  void arrived(const std::string& id, Look r, std::shared_ptr<Cuts> c);
+  void proceed();
+  bool fetched() const;
+  void fetch();
+  bool takeInNow();
+  void sendNow();
+  void soundsCame(bool go, Sounds s);
+  void publish();
+  void refresh();                     // holders, signs, window
+  void changed();
+  void said(const std::string& part, const char* kind, const std::string& to = "");
+  bool allow(const fm::Value& now, const fm::Value& next);
+  bool mine(const std::string& part) const { return !fLocked.count(part); }
+  void newPerson(Tied& t);
+  void endSend(bool ok);
+  void left();
+  void other();
+  std::string soundHash(const std::string& id);
+  void tellAsks();
+  fm::Value have() const;
+
+  AppCore& fA;
+  std::map<std::string, Tied> fSongs;  // by the song's id
+  bool fLoaded = false;
+  Tied* fT = nullptr;                 // the song on screen
+  song::Song* fSong = nullptr;        // the one whose edits are asked about
+  bool fCopy = false, fHeal = false;
+  std::shared_ptr<Work> fW;
+  Cuts fCuts;
+  Snap fCutOf;
+  uint64_t fCutPlugs = ~0ull;
+  Plan fPlan;
+  Got fGot;
+  Out fOut;
+  Answer fLast;
+  int fWaiting = 0, fHalves = 0;
+  std::string fSaid;
+  std::set<std::string> fLocked, fUnsent, fTold;  // fTold: asks that were said already
+  std::string fNewsTold;
+  bool fRuns = false, fAgain = false, fBusy = false, fSending = false, fRendering = false, fTakeAsked = false, fGo = false, fFetchFailed = false;
+  bool fRefused = false, fLeaving = false;
+  std::string fSameFolder;
+  double fNext = 0, fSaidAt = -100;
+  std::string fSaidText;
+  std::vector<std::function<void()>> fThen;
+  ui::View* fAsk = nullptr;
+  std::map<std::string, std::string> fShas;
+  std::unique_ptr<ai::Jobs> fJobs;    // made with the first use; goes first
+};
+
+}  // namespace fn::together
