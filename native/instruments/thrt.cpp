@@ -284,7 +284,7 @@ protected:
     }
 
 private:
-    double gainT() const { return std::pow(10.0, p("gain") / 20) * .28; }
+    double gainT() const { static const std::string k = "gain"; return std::pow(10.0, p(k) / 20) * .28; }   // read while it plays: no string made each time
     void look() { const double c = std::exp(-now_.ct / (.012 * sr_)); kc_ = 1 - std::exp(-1 / (.01 * sr_)); for (Glide& g : g_) g.go(c); }
     void fill() {
         for (int i = 0; i < kN; i++) now_.v[i] = g_[i].v;

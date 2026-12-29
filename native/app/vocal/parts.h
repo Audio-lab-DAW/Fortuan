@@ -165,7 +165,8 @@ class Ideas : public ui::View {
   struct Idea {
     std::string name, about;
     std::vector<vox::Sung> notes;
-    int on = 0, of = 0;  // main notes on the chord
+    int on = 0, of = 0;  // main notes on the chord; of 0: not counted
+    bool used = false;   // the melody is this one now
   };
   Ideas() = default;
   std::function<void(int i)> onPick, onHover;  // -1 = none under the pointer

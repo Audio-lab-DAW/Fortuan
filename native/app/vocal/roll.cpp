@@ -14,7 +14,8 @@
 namespace fn::vocal {
 
 namespace {
-constexpr float kLeft = 30, kTop = 17, kHandle = 6, kEdge = 7, kDrop = 20, kStep = 7;
+constexpr float kLeft = 30, kTop = 17, kHandle = 6, kEdge = 7, kDrop = 20, kStep = 7, kWordTall = 15;
+float barTall(float row) { return std::clamp(row - 1, 5.f, 16.f); }  // how thick a note is in a row
 SkColor sungInk() { return 0xffffc98a; }  // colour: the sung pitch, orange over the blue notes
 SkColor dotInk() { return 0xffffb35c; }   // colour: the two dots of a picked note
 SkColor ghostInk() { return 0x70ffb35c; }  // colour: an idea under the pointer, seen through
@@ -77,12 +78,29 @@ bool Roll::scroll(const ScrollEvent& e, SkPoint) {
 int Roll::pitchAt(float y) const { return std::clamp(fLo + (int)std::floor((grid().bottom() - y) / std::max(1.f, row())), fLo, fHi); }
 SkPoint Roll::pointAt(double beat, int pitch) const { return {xOf(beat), yOf(pitch)}; }
 
-// the rows in sight: the singer's range (where they talk, for a rap) and every note
+// the rows in sight: those the notes need, an octave at least, with room for a word above the highest and the dots under the
+// lowest; the singer's whole range (where they talk, for a rap) while there are no notes
 void Roll::range() {
-  int lo = M.rap ? (int)M.who->talk - 7 : (int)M.who->lo - 1, hi = M.rap ? (int)M.who->talk + 10 : (int)M.who->hi + 1;
-  for (const vox::Sung& n : M.notes) lo = std::min(lo, (int)n.m - 1), hi = std::max(hi, (int)n.m + 2);
-  fLo = std::max(0, lo);
-  fHi = std::min(127, hi);
+  int lo = 127, hi = 0;
+  for (const auto* list : {&M.notes, &M.ghost})
+    for (const vox::Sung& n : *list) lo = std::min(lo, (int)std::floor(n.m)), hi = std::max(hi, (int)std::ceil(n.m));
+  if (lo > hi) {
+    lo = M.rap ? (int)M.who->talk - 7 : (int)M.who->lo - 1, hi = M.rap ? (int)M.who->talk + 10 : (int)M.who->hi + 1;
+    fLo = std::max(0, lo), fHi = std::min(127, hi);
+    return;
+  }
+  fLo = std::max(0, lo - 1), fHi = std::min(127, hi + 1);
+  for (bool up = true; fHi - fLo < 12; up = !up) {
+    if (up && fHi < 127) ++fHi;
+    else if (!up && fLo > 0) --fLo;
+  }
+  if (grid().height() < 40) return;
+  for (int i = 0; i < 12; ++i) {
+    const float h = row(), over = (fHi - hi) * h + (h - barTall(h)) / 2, under = (lo - fLo) * h + (h - barTall(h)) / 2;
+    if (over < kWordTall + 2 && fHi < 127) ++fHi;
+    else if (under < kDrop + kHandle && fLo > 0) --fLo;
+    else break;
+  }
 }
 
 void Roll::changed() {
@@ -95,7 +113,7 @@ void Roll::changed() {
 SkRect Roll::noteRect(int i) const {
   if (i < 0 || i >= (int)M.notes.size()) return SkRect::MakeEmpty();
   const vox::Sung& n = M.notes[(size_t)i];
-  const float y = yOf(n.m), h = std::max(5.f, row() - 1);
+  const float y = yOf(n.m), h = barTall(row());
   return SkRect::MakeLTRB(xOf(n.b), y - h / 2, std::max(xOf(n.b) + 5, xOf(n.b + n.l) - 1), y + h / 2);
 }
 SkPoint Roll::handleAt(int i, bool vibrato) const {
@@ -122,6 +140,7 @@ int Roll::scalePitch(double beat, int pitch) const {
 
 void Roll::paint(SkCanvas* c, const ui::Ctx& x) {
   useOverlay();
+  if (fG == G::None) range();  // the window's size and an idea under the pointer count too
   const SkRect b = bounds(), g = grid();
   c->drawRRect(SkRRect::MakeRectXY(b, x.th.radius, x.th.radius), fill(x.th.display));
   c->save();
@@ -131,10 +150,14 @@ void Roll::paint(SkCanvas* c, const ui::Ctx& x) {
     if (((p % 12) + 12) % 12 == (M.fits.root >= 0 ? M.fits.root : 0)) say(c, x, std::string(kPitch[p % 12]) + std::to_string(p / 12 - 1), g.left() - 5, yOf(p) + 3.5f, x.th.fs1, x.th.mut, 400, 2);
   c->save();
   c->clipRect(SkRect::MakeLTRB(g.left(), 0, g.right(), b.height()));
+  // the key's own rows stand out; with no key, the white keys of a piano
+  const uint16_t light = (M.fits.scale & 0xFFF) == 0xFFF ? 0xAB5 : M.fits.scale;
+  bool beyond = false;  // some note is out of the singer's range: only then the rows out of it are marked
+  for (const vox::Sung& n : M.notes) beyond |= !M.rap && (n.m < M.who->lo || n.m > M.who->hi);
   for (int p = fLo; p <= fHi; ++p) {
     const SkRect r = SkRect::MakeLTRB(g.left(), yOf(p) - h / 2, g.right(), yOf(p) + h / 2);
-    if (vox::Fits::in(M.fits.scale, p)) c->drawRect(r, fill(ui::withAlpha(x.th.ink, .065f)));  // the key's own rows stand out
-    if (!M.rap && (p < M.who->lo || p > M.who->hi)) c->drawRect(r, fill(ui::withAlpha(x.th.rec, .09f)));
+    if (vox::Fits::in(light, p)) c->drawRect(r, fill(ui::withAlpha(x.th.ink, .07f)));
+    if (beyond && (p < M.who->lo || p > M.who->hi)) c->drawRect(r, fill(ui::withAlpha(x.th.rec, .06f)));
   }
   for (int beat = 0; beat <= (int)std::ceil(M.len); ++beat) {
     const bool bar = std::fabs(std::fmod((double)beat, M.bar)) < 1e-6;
@@ -156,7 +179,7 @@ void Roll::paint(SkCanvas* c, const ui::Ctx& x) {
     if (a.b > 0 && a.b < M.len) chordAt(a.b);
 
   for (const vox::Sung& n : M.ghost) {
-    const float y = yOf(n.m), nh = std::max(5.f, h - 1);
+    const float y = yOf(n.m), nh = barTall(h);
     c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(xOf(n.b), y - nh / 2, xOf(n.b + n.l) - 1, y + nh / 2), 2, 2), fill(ghostInk()));
   }
   const int at = noteAt(M, M.beat);
@@ -165,9 +188,15 @@ void Roll::paint(SkCanvas* c, const ui::Ctx& x) {
     const vox::Sung& n = M.notes[(size_t)i];
     const SkRect r = noteRect(i);
     const bool out = !M.rap && (n.m < M.who->lo || n.m > M.who->hi);
-    c->drawRRect(SkRRect::MakeRectXY(r, 2, 2), fill(out ? ui::mix(x.th.rec, x.th.display, .75f) : i == M.sel || i == at ? bright : blue));
-    if (i == M.sel) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(.5f, .5f), 2, 2), stroke(x.th.ink, 1));
+    c->drawRRect(SkRRect::MakeRectXY(r, 2, 2), fill(out ? ui::mix(x.th.rec, x.th.display, .75f) : i == at ? bright : blue));
   }
+  if (M.sel >= 0 && M.sel < (int)M.notes.size()) {  // the picked one: a bright bar in a light frame, over its neighbours
+    const SkRect r = noteRect(M.sel);
+    c->drawRRect(SkRRect::MakeRectXY(r.makeOutset(4, 4), 5, 5), fill(ui::withAlpha(x.th.accent, .4f)));
+    c->drawRRect(SkRRect::MakeRectXY(r, 2, 2), fill(ui::mix(SK_ColorWHITE, x.th.accent, .3f)));
+    c->drawRRect(SkRRect::MakeRectXY(r.makeOutset(1, 1), 3, 3), stroke(x.th.ink, 2));
+  }
+  std::vector<SkRect> joins;  // where the pitch goes from note to note: words keep off it
   // the pitch as it will be sung: it slides into a note and swings on a long one; a rap has none
   if (!M.rap && !M.notes.empty()) {
     SkPathBuilder line;
@@ -176,13 +205,14 @@ void Roll::paint(SkCanvas* c, const ui::Ctx& x) {
     for (const vox::Sung& n : M.notes) {
       const bool joined = end >= 0 && n.b - end < .05;
       const float y = yOf(n.m), x0 = xOf(n.b), x1 = xOf(n.b + n.l) - 1;
-      const float slide = std::min((x1 - x0) * .4f, (float)(n.scoop * .16 / std::max(1.0, M.len) * g.width()));
+      const float slide = std::min((x1 - x0) * .4f, (float)(n.scoop * .16 / span() * g.width()));
       const float from = joined ? py : y + (float)n.scoop * h * 1.2f;
       if (joined) line.lineTo(x0, from);
       else line.moveTo(x0, from);
+      joins.push_back(SkRect::MakeLTRB(x0 - 1, std::min(from, y) - 1, x0 + slide * .7f + 1, std::max(from, y) + 1));
       line.cubicTo(x0 + slide * .5f, from, x0 + slide * .5f, y, x0 + slide, y);
       if (n.vib > 0 && n.l >= 1) {
-        const float start = x0 + (x1 - x0) * .4f, amp = (float)n.vib * h * .18f, wave = (float)(.36 / std::max(1.0, M.len)) * g.width();
+        const float start = x0 + (x1 - x0) * .4f, amp = (float)n.vib * h * .18f, wave = (float)(.36 / span()) * g.width();
         line.lineTo(start, y);
         for (float u = start; u < x1; u += 2) line.lineTo(u, y + amp * std::sin((u - start) / wave * 6.2831853f) * std::min(1.f, (u - start) / 24));
       }
@@ -195,16 +225,40 @@ void Roll::paint(SkCanvas* c, const ui::Ctx& x) {
     p.setStrokeJoin(SkPaint::kRound_Join);
     c->drawPath(line.detach(), p);
   }
-  float taken = -1e9f, row_ = 0;  // a word that would lie on the one before it is left out
+  // the words, over all: each above its note, or a little beside, under or higher where that place is taken
+  std::vector<SkRect> bars, said;
+  for (int i = 0; i < (int)M.notes.size(); ++i)
+    if (const SkRect r = noteRect(i); r.right() > g.left() - 60 && r.left() < g.right() + 60) bars.push_back(r);
+  if (M.sel >= 0)
+    for (bool vib : {false, true})
+      if (const SkPoint q = handleAt(M.sel, vib); q.x() >= 0) bars.push_back(SkRect::MakeLTRB(q.x() - kHandle, q.y() - kHandle, q.x() + kHandle, q.y() + kHandle));
+  auto shared = [](const std::vector<SkRect>& all, const SkRect& b) {  // how much of b they cover
+    float sum = 0;
+    for (const SkRect& r : all)
+      if (SkRect cut = r; cut.intersect(b)) sum += cut.width() * cut.height();
+    return sum;
+  };
   for (int i = 0; i < (int)M.notes.size(); ++i) {
     const vox::Sung& n = M.notes[(size_t)i];
-    if (n.text.empty()) continue;
     const SkRect r = noteRect(i);
-    if (i != at && i != M.sel && r.left() + 3 < taken && std::fabs(r.top() - row_) < 12) continue;
-    taken = r.left() + 5 + saidWidth(x, n.text, x.th.fs2);
-    row_ = r.top();
-    if (i == at) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(r.left(), r.top() - 15, saidWidth(x, n.text, x.th.fs2) + 6, 14), 3, 3), fill(x.th.accent));
-    say(c, x, n.text, r.left() + 3, r.top() - 4, x.th.fs2, i == at ? x.th.onAccent : x.th.ink);
+    if (n.text.empty() || r.right() <= g.left() || r.left() >= g.right()) continue;
+    const float w = saidWidth(x, n.text, x.th.fs2) + 6;
+    SkRect best = SkRect::MakeEmpty();
+    float least = 1e9f, hidden = 0;
+    const float tops[] = {r.top() - kWordTall - 1, r.bottom() + 1, r.top() - kWordTall * 2 - 1, r.bottom() + kWordTall + 1};
+    for (int up = 0; up < 4; ++up)
+      for (float dx : {0.f, 4.f, 8.f, 12.f, -6.f, -12.f}) {
+        const float left = std::clamp(r.left() + dx, std::min(g.left(), r.left()), std::max(g.left(), g.right() - w));
+        const SkRect b = SkRect::MakeXYWH(left, tops[up], w, kWordTall - 1);
+        const float over = shared(bars, b) + shared(joins, b) * 2 + shared(said, b) * 6;
+        const float off = std::max(0.f, g.top() - b.top()) + std::max(0.f, b.bottom() - g.bottom());
+        const float cost = over + off * 100 + (float)up * 24 + std::fabs(dx) * 1.5f;
+        if (cost < least) least = cost, best = b, hidden = over;
+      }
+    said.push_back(best);
+    if (i == at) c->drawRRect(SkRRect::MakeRectXY(best, 3, 3), fill(x.th.accent));
+    else if (hidden > 0) c->drawRRect(SkRRect::MakeRectXY(best, 3, 3), fill(ui::withAlpha(x.th.display, .8f)));
+    say(c, x, n.text, best.left() + 3, best.bottom() - 3, x.th.fs2, i == at ? x.th.onAccent : x.th.ink);
   }
   if (M.sel >= 0 && M.sel < (int)M.notes.size())
     for (bool vib : {false, true}) {

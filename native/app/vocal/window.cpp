@@ -266,12 +266,12 @@ VocalWindow::VocalWindow(AppCore& app) : Box(Box::Panel2, 8, true), fApp(app) {
   fClear->tip = "Take every note away. Words stay";
   View* melody = fMelodyStep->add<View>();
   melody->row().gap(8).grow();
-  fRoll = melody->add<Roll>(M);
-  fRoll->grow();
-  fRoll->tip = "Double-click: a new note, or a note's word. Drag a note to move it, its end to stretch it";
   fIdeasView = melody->add<Ideas>();
   fIdeasView->width(kIdeasW);
   fIdeasView->setHidden(true);
+  fRoll = melody->add<Roll>(M);
+  fRoll->grow();
+  fRoll->tip = "Double-click: a new note, or a note's word. Drag a note to move it, its end to stretch it";
   fRoll->onSelect = [this](int i) {
     if (M.sel == i) return;
     M.sel = i;
@@ -325,6 +325,7 @@ VocalWindow::VocalWindow(AppCore& app) : Box(Box::Panel2, 8, true), fApp(app) {
   sound->row().gap(12).grow().alignItems(1);
   fStage = sound->add<Stage>(M);
   fStage->width(798).height(110);
+  fChips->tip = "Click an orange word for rhymes. Take: sing this line a new way";
   fStage->tip = "Drag a singer to place it: left, right, near, far. Double-click takes it away";
   fStage->onMove = [this](int id, double x, double y) {
     std::vector<Singer> to = M.crew;
@@ -433,7 +434,8 @@ void VocalWindow::refresh() {
   fPlay->setText(arr()->playing() ? "Stop" : "Play");
   fPlay->setOn(!M.notes.empty() || arr()->playing());
   fPlay->setEnabled(!M.notes.empty() || fDirty || arr()->playing());
-  fMelodyStep->setName(M.rap ? "Flow" : "Melody", M.rap ? 58 : 82);
+  fPlay->tip = !M.notes.empty() || fDirty || arr()->playing() ? "" : "Type words first";
+  fMelodyStep->setName(M.rap ? "Flow" : "Melody", M.rap ? 70 : 82);
   fIdeaB->setText(fOpen ? "Hide ideas" : "Need an idea?");
   fIdeaB->setOn(fOpen);
   fIdeaB->setEnabled(!M.text.empty());
@@ -536,7 +538,10 @@ void VocalWindow::ideas() {
     const Kind& k = M.rap ? kRapped[i] : kSung[i];
     Ideas::Idea d{k.name, k.about, sv::draft(*S(), M.clip, M.rap, i, fSeed, fLike)};
     const auto f = vox::fitOf(d.notes, M.fits);
-    d.on = f.first, d.of = f.second;
+    if (!M.rap) d.on = f.first, d.of = f.second;
+    d.used = d.notes.size() == M.notes.size() && std::equal(d.notes.begin(), d.notes.end(), M.notes.begin(), [](const vox::Sung& a, const vox::Sung& b) {
+      return std::fabs(a.b - b.b) < .002 && std::fabs(a.l - b.l) < .002 && std::fabs(a.m - b.m) < .5;
+    });
     v.push_back(std::move(d));
   }
   const bool chords = std::any_of(M.fits.at.begin(), M.fits.at.end(), [](const vox::Fits::At& a) { return a.chord != 0; });
@@ -555,16 +560,14 @@ std::string VocalWindow::countText() const {
 
 std::string VocalWindow::fitText(bool& bad) {
   bad = false;
-  if (M.notes.empty()) return M.text.empty() ? "Type words, or double-click grid to add a note" : "Double-click grid to add a note";
+  if (M.notes.empty()) return M.text.empty() ? "Type words, or double-click grid to add a note" : "Press Need an idea?, or double-click grid";
   const int wait = M.clip.empty() ? 0 : sv::waiting(S()->clipValue(M.clip), M.said);
   if (wait) return std::to_string(wait) + (wait == 1 ? " syllable waits for a note" : " syllables wait for a note");
   if (M.rap) return std::to_string((int)std::lround(S()->bpm)) + " BPM";
   const std::string name = M.who->name;
   int out = 0;
-  double sum = 0;
   for (const vox::Sung& n : M.notes) {
     out += n.m < M.who->lo || n.m > M.who->hi;
-    sum += n.m;
   }
   if (out) {
     bad = true;
@@ -576,9 +579,6 @@ std::string VocalWindow::fitText(bool& bad) {
   const auto f = vox::fitOf(M.notes, M.fits);
   const bool chords = std::any_of(M.fits.at.begin(), M.fits.at.end(), [](const vox::Fits::At& a) { return a.chord != 0; });
   t += std::to_string(f.first) + " of " + std::to_string(f.second) + (chords ? " main notes on chord" : " main notes in key");
-  const double mean = sum / (double)M.notes.size(), room = M.who->hi - M.who->lo;
-  if (mean > M.who->lo + room * .75) t += ". High for " + name;  // only when it sits near an end of the range
-  else if (mean < M.who->lo + room * .25) t += ". Low for " + name;
   return t;
 }
 

@@ -311,10 +311,13 @@ void Ideas::paint(SkCanvas* c, const ui::Ctx& x) {
   for (int i = 0; i < (int)fIdeas.size(); ++i) {
     const Idea& d = fIdeas[(size_t)i];
     const SkRect r = card(i);
-    c->drawRRect(SkRRect::MakeRectXY(r, x.th.radius, x.th.radius), fill(i == fHot ? ui::mix(x.th.ink, x.th.panel2, .1f) : x.th.panel2));
+    const SkColor ground = d.used ? ui::mix(x.th.accent, x.th.panel2, .4f) : x.th.panel2;
+    c->drawRRect(SkRRect::MakeRectXY(r, x.th.radius, x.th.radius), fill(i == fHot ? ui::mix(x.th.ink, ground, .1f) : ground));
+    // lit: the melody as it is; framed in the preview's colour: the one that shows over the grid
+    if (d.used || i == fHot) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(.5f, .5f), x.th.radius, x.th.radius), stroke(d.used ? x.th.accent : SkColorSetA(ghostInk(), 0xff), 1));
     say(c, x, d.name, r.left() + 8, r.top() + 15, x.th.fs2, x.th.ink, 600);
     say(c, x, d.about, r.left() + 8, r.top() + 29, x.th.fs1, x.th.mut);
-    say(c, x, std::to_string(d.on) + " of " + std::to_string(d.of) + (fChords ? " main notes on chord" : " main notes in key"), r.left() + 8, r.top() + 43, x.th.fs1, x.th.mut);
+    if (d.of) say(c, x, std::to_string(d.on) + " of " + std::to_string(d.of) + (fChords ? " main notes on chord" : " main notes in key"), r.left() + 8, r.top() + 43, x.th.fs1, x.th.mut);
     if (d.notes.empty()) continue;
     // a small picture of its notes at the right of the name
     double lo = 200, hi = 0, end = 0;
