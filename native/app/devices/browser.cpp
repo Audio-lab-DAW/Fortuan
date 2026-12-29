@@ -2086,6 +2086,13 @@ void BrowserDrawer::hearItem(const BrowseItem& it) {
   else if (it.kind != BrowseItem::Saved && it.def && it.def->inst && onHear) onHear(*it.def, it.kind == BrowseItem::Preset ? it.preset : "");
 }
 
+void BrowserDrawer::starKey(const std::string& key, bool on) {
+  fTags.setFav(key, on);
+  if (saveTags) saveTags(fTags.toText());
+  fAll.clear();
+  marksChanged();
+}
+
 void BrowserDrawer::favItem(const BrowseItem& it, bool on) {
   if (it.kind == BrowseItem::Device) { setFavourite(*it.def, on); return; }
   if (it.kind == BrowseItem::Sound) { if (sounds.setFav) sounds.setFav(it.path, on); }

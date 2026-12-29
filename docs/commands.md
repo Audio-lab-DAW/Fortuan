@@ -170,6 +170,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Frequency map of whole song |  | `ni.freqMap` |
 | Kick and bass lab (is the kick in tune with the bass?) |  | `ni.kickBass` |
 | Why is this clipping? (where it clipped) |  | `ni.clipExplain` |
+| Sound Lab |  | `view.soundPicker` |
 | Visualizer |  | `view.visualizer` |
 | Master loudness |  | `view.loudness` |
 | Analyser | Shift+V | `view.spectrum` |
@@ -941,4 +942,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-852 commands.
+853 commands.
