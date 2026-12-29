@@ -303,7 +303,8 @@ void AppFrame::showStartup() {
     fStarted = true;
     if (openProject && !fSafe)
       for (const std::string& p : std::exchange(fOpenFirst, {})) { openProject(p); *reopened = true; }
-    if (!*reopened && !fSafe && firstSetup && firstSetup()) {}
+    if (!fSafe && seeSetupOnce && seeSetupOnce()) {}
+    else if (!*reopened && !fSafe && firstSetup && firstSetup()) {}
     else if (!*reopened && (prefs.flag("general.startScreen") || (noSong && noSong())) && !fSafe) cmds.run("file.start");
     fStarting = false;
     showNews(true);

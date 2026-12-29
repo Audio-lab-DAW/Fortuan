@@ -1,4 +1,4 @@
-// Fortuan Native: the setup of a new app (setup/): it opens once on a first start and never for somebody who has the app, every
+// Fortuan Native: the setup of a new app (setup/): it opens once on a first start, and once for somebody who has the app, every
 // question has its drawings and writes real settings, the app builds up, and "Set up again" keeps or puts back each group.
 //   fortuan_native_setup_test --out DIR      (exit 0 = every check passed; DIR gets the pictures)
 #include <algorithm>
@@ -191,9 +191,20 @@ void testOld() {
   const std::string d = fresh("old");
   fs::create_directories(d);
   { std::FILE* f = std::fopen((d + "/session.json").c_str(), "w"); std::fputs("{}", f); std::fclose(f); }
+  {
   Rig r(d, true);
   r.settle(1);
-  check(!r.S(), "somebody who has the app already is not asked");
+  check(r.S() && !r.S()->first() && r.S()->step() == Setup::kAgain, "somebody who has the app already sees it once, as Set up again");
+  if (!r.S()) return;
+  check(r.P().text("setup.done") == "done", "it counts as seen at once");
+  r.S()->act(Setup::Close);
+  r.settle(1);
+  check(!r.S(), "Cancel leaves everything as it was");
+  r.P().save();
+  }
+  Rig again(d, true);
+  again.settle(1);
+  check(!again.S(), "and it does not come back");
 }
 
 void testNotes() {

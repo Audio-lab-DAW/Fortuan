@@ -760,6 +760,14 @@ void install(AppCore& app) {
     if (View* v = rest::findSheet("first")) ap->ui().raise(v);  // Fortuan OS asks for the keyboard and the place first
     return true;
   };
+  // somebody who has the app already sees it once, as "Set up again": it starts on keeping what they set
+  F.seeSetupOnce = [ap] {
+    frame::Prefs& P = ap->frame().prefs;
+    if (P.text("setup.done") != "" || ap->frame().newcomer()) return false;
+    P.set("setup.done", Json("done"));
+    openSetup(*ap, false);
+    return true;
+  };
 }
 
 }  // namespace fn::setup

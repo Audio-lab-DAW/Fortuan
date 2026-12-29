@@ -71,6 +71,7 @@ class AppFrame {
   std::function<void(const std::string& path)> openProject;     // load a project file
   std::function<void(const Template&)> newProject;
   std::function<bool()> noSong;                                 // the last song tab was closed: nothing is behind the start screen
+  std::function<bool()> seeSetupOnce;                           // an app already in use: the setup, once; true = it opened
   std::function<bool()> firstSetup;                             // the first start: true = the setup opened, so nothing else does
   std::function<void()> freshSong;                              // the app opens with nothing to bring back
   std::function<sk_sp<SkImage>(const std::string& path, int width)> songPicture;  // a song file's own picture (files/song_picture.cpp)
