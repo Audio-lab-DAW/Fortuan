@@ -102,5 +102,17 @@ Microsoft's guide asks for no added logos or marketing messages in screenshots: 
 >
 > The assistant is off until the user sets up an AI service (their own key, or Ollama on their computer). "Report an answer" in its menu copies the address of our public issue page.
 
-## Each new version
-Always submit the newest release (check it right before). Run `store-package.yml` for it, upload the package to a new submission, write what is new.
+## Automatic updates
+`store-package.yml` runs once a day. When the newest release is newer than the Store's copy and no submission is waiting,
+it packs, tests and submits it with Microsoft's `msstore` tool. Listing texts and pictures stay as last submitted. To
+submit at once: Actions, Microsoft Store package, Run workflow on main. A red run says what to do.
+
+One-time set-up, free (the repository owner):
+1. Partner Center > gear > Account settings > Tenants: associate or create a Microsoft Entra tenant (free).
+2. Account settings > User management > Microsoft Entra applications: create one there, role **Manager**, add a key.
+3. Repository Settings > Secrets and variables > Actions: `STORE_TENANT_ID`, `STORE_CLIENT_ID`, `STORE_CLIENT_SECRET`
+   (the key), `STORE_SELLER_ID` (Account settings > Identifiers).
+
+The key runs out (two years at most): make a new one and replace `STORE_CLIENT_SECRET`.
+
+By hand, if ever needed: run `store-package.yml`, upload the newest `.msix` to a new submission.
