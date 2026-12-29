@@ -210,7 +210,7 @@ set_source_files_properties(samples/library.cpp timing/beats.cpp timing/auto_war
   "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/llvm-libc;${CMAKE_CURRENT_SOURCE_DIR}/../third_party/llvm-libc/include"
   COMPILE_DEFINITIONS "LIBC_NAMESPACE=__llvm_libc_al")
 # stage 16: files, export, recording (own line so other stages' source lists do not collide)
-target_sources(fn_core PRIVATE files/audio.cpp files/files.cpp files/note_rec.cpp files/record.cpp files/live_rec.cpp files/slot_sound.cpp files/song_picture.cpp files/sound_keep.cpp files/voice_in.cpp)
+target_sources(fn_core PRIVATE files/audio.cpp files/files.cpp files/improve.cpp files/note_rec.cpp files/record.cpp files/live_rec.cpp files/slot_sound.cpp files/song_picture.cpp files/sound_keep.cpp files/voice_in.cpp)
 target_sources(fn_core PRIVATE files/ogg.cpp files/m4a.cpp files/alac.cpp)
 # what a sound file says about itself: tempo, key, cut points (docs/native-ui/sound-files.md)
 target_sources(fn_core PRIVATE loops/loop_info.cpp loops/rex.cpp loops/sampled.cpp rest/sampled_window.cpp)
@@ -885,6 +885,9 @@ if(NOT EMSCRIPTEN)
     target_link_libraries(fortuan_native_files_test PRIVATE fn_engine_check)
   else()
     target_link_libraries(fortuan_native_files_test PRIVATE fn_core)
+    if(APPLE AND TARGET fn_engine AND FN_LOCAL_ENGINE_TEST)
+      target_link_libraries(fortuan_native_files_test PRIVATE fn_engine)
+    endif()
   endif()
 endif()
 # the toolkit test screens (widget gallery, shapes test, materials demo): only in the test programs, the headless check

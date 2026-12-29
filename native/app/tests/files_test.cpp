@@ -463,6 +463,78 @@ int main(int argc, char** argv) {
           "version numbers count on");
   }
 
+  {  // upsample and add detail: a finished file in, a new one out (improve.cpp)
+    files::Pcm tone;
+    tone.sr = 44100;
+    tone.L.resize(44100);
+    for (size_t i = 0; i < tone.L.size(); ++i) tone.L[i] = (float)(0.999 * std::sin(2 * 3.14159265358979 * 997 * i / 44100.0));
+    tone.R = tone.L;
+    std::string err, note, made;
+    files::WriteOpts wo;
+    wo.bits = 24;
+    const std::string in = out + "/Tone.wav";
+    fs::remove(out + "/Tone (88.2k).wav");
+    check(files::writeAudio(in, tone, wo, err), "a test tone is written");
+    files::ImproveSettings s;
+    check(files::improveFile(in, made, s, note, err), "it is upsampled (" + note + err + ")");
+    files::Pcm up;
+    check(files::readAudio(made, up, err) && up.sr == 88200 && up.frames() == 88200 && fs::path(made).filename() == "Tone (88.2k).wav", "to twice the rate, beside the file: " + fs::path(made).filename().string());
+    double peak = 0, worst = 0;
+    for (size_t i = 0; i < up.L.size(); ++i) peak = std::max(peak, (double)std::fabs(up.L[i]));
+    const double gain = peak / 0.999;  // turned down to leave room under full scale
+    for (size_t i = 2000; i + 2000 < up.L.size(); ++i) worst = std::max(worst, std::fabs(up.L[i] - gain * 0.999 * std::sin(2 * 3.14159265358979 * 997 * i / 88200.0)));
+    check(peak <= std::pow(10.0, -0.2 / 20) + 1e-4 && worst < 3e-5, "the tone is the same tone, below full scale (peak " + fmt(peak) + ", off by " + std::to_string(worst) + ")");
+    std::string again;
+    check(files::improveFile(in, again, s, note, err) && again != made && fs::exists(made), "a second time gets another name, the first file stays");
+    s.rate = "keep";
+    check(!files::improveFile(in, again, s, note, err) && err.find("nothing to do") != std::string::npos, "keeping the rate and adding nothing is refused");
+    files::applyDetailPreset(fr.prefs, "crisp");
+    check(fr.prefs.get("improve.sharpen").num() == 90 && fr.prefs.get("improve.clarity").num() == 70, "a detail preset fills the sliders");
+    fr.prefs.set("improve.air", frame::Json(100.0));
+    check(fr.prefs.text("improve.detail") == "custom", "a slider moved by hand is your own");
+    fr.prefs.set("improve.detail", frame::Json("off"));
+    check(fr.prefs.get("improve.air").num() == 0 && fr.prefs.get("improve.sharpen").num() == 0, "None empties them");
+
+    // 16 bit: Auto shapes the noise, TPDF does not
+    check(files::shapeFor("shaped", files::Format::Wav, 16) == 1 && files::shapeFor("shaped", files::Format::Wav, 24) == 0 && files::shapeFor("strong", files::Format::Mp3, 16) == 0 &&
+          files::shapeFor("strong", files::Format::Flac, 16) == 2 && files::shapeFor("tpdf", files::Format::Wav, 16) == 0, "only 16 bit is noise shaped, never MP3");
+    wo.bits = 16;
+    std::string flat, shaped;
+    files::encodeAudio(tone, wo, flat, err);
+    wo.shape = 1;
+    files::encodeAudio(tone, wo, shaped, err);
+    check(flat.size() == shaped.size() && flat != shaped, "a shaped 16-bit file differs from a plain one");
+
+    // the window
+    fr.prefs.set("improve.rate", frame::Json("x2"));
+    fs::remove(out + "/Tone (88.2k).wav");
+    FS.openImprove(in);
+    settle(0.3);
+    ui::View* make = findAny("Make new file");
+    check(make != nullptr, "the window has its button");
+    shot("improve-window");
+    if (make) click(make);
+    check(FS.improver() && until([&] { return !FS.improver()->busy(); }, 30) && FS.improver()->ok(), "it makes the file (" + (FS.improver() ? FS.improver()->note() : std::string()) + ")");
+    settle(0.3);
+    shot("improve-done");
+    if (ui::View* c = findAny("Close")) click(c);
+    settle(0.3);
+
+    // the Export window says what a high-quality render does
+    fr.prefs.set("export.render", frame::Json("4"));
+    fr.cmds.run("file.export");
+    settle(0.3);
+    check(findAny("Song plays at 192 kHz") != nullptr, "4x at 48 kHz: the song plays at 192 kHz");
+    shot("export-hq");
+    if (ui::View* c = findAny("Close")) click(c);
+    settle(0.3);
+    files::ExportSettings es = files::ExportSettings::fromPrefs(fr.prefs);
+    es.rate = 192000;
+    es.render = 8;
+    check(es.renderRate() == 384000, "never above 384 kHz");
+    fr.prefs.set("export.render", frame::Json("1"));
+  }
+
   // stems: one file per playing track, WAV 24
   fr.prefs.set("export.format", frame::Json("wav"));
   fr.prefs.set("export.bitDepth", frame::Json("24"));
@@ -1418,6 +1490,22 @@ int main(int argc, char** argv) {
         if (!y.ok() || !files::readAudio(out + "/" + name + ".wav", o, err)) std::printf("  (%s %s)\n", y.summary().c_str(), err.c_str());
         return o;
       };
+      {  // a high-quality render: four times the rate inside, the same file rate and length, the same sound
+        auto hq = [&](const char* name, int times) {
+          files::Exporter y(r, *e, dir);
+          files::ExportSettings q;
+          q.limiter = false; q.report = false; q.render = times;
+          y.start(q, out + "/" + name + ".wav", 0, err);
+          for (int i = 0; i < 6000 && y.busy(); ++i) { e->poll(); y.poll(); std::this_thread::sleep_for(std::chrono::milliseconds(10)); }
+          files::Pcm o;
+          if (!y.ok() || !files::readAudio(out + "/" + name + ".wav", o, err)) std::printf("  (%s %s)\n", y.summary().c_str(), err.c_str());
+          return o;
+        };
+        const files::Pcm one = hq("hq-1", 1), four = hq("hq-4", 4);
+        auto rmsOf = [](const files::Pcm& p) { double t = 0; for (float v : p.L) t += (double)v * v; return p.L.empty() ? 0.0 : std::sqrt(t / p.L.size()); };
+        check(four.sr == one.sr && std::llabs((long long)four.frames() - (long long)one.frames()) <= 2 && rmsOf(one) > 0.001 && std::fabs(20 * std::log10(rmsOf(four) / rmsOf(one))) < 1.5,
+              "high-quality render: " + std::to_string(four.frames()) + " samples at " + fmt(four.sr) + " (normal " + std::to_string(one.frames()) + "), level apart " + fmt(20 * std::log10(rmsOf(four) / rmsOf(one))) + " dB");
+      }
       const files::Pcm a1 = render("seed-a"), a2 = render("seed-b");
       double loud = 0;
       for (float v : a1.L) loud = std::max(loud, (double)std::fabs(v));

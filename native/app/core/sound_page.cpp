@@ -124,7 +124,8 @@ void SoundPage::setLive() {
   };
   live("audio.nowRate").value = [this] {
     if (!fNow.open || fNow.rate <= 0) return std::string("–");
-    return num(fNow.rate / 1000) + " kHz, " + std::to_string(fNow.buffer) + " samples (" + num(fNow.buffer / fNow.rate * 1000) + " ms)" + (fNow.low ? ", small while you play or record" : "");
+    return num(fNow.rate / 1000) + " kHz, " + std::to_string(fNow.buffer) + " samples (" + num(fNow.buffer / fNow.rate * 1000) + " ms)" + (fNow.low ? ", small while you play or record" : "") +
+           (fNow.ups > 1 ? ". The sound card runs at " + num(fNow.cardRate / 1000) + " kHz" : "");
   };
   live("audio.nowDelay").value = [this] {
     return fNow.open && fNow.rate > 0 ? num(fNow.latency / fNow.rate * 1000) + " ms" : std::string("–");
@@ -168,6 +169,7 @@ void SoundPage::setLive() {
     return w.empty() ? std::string("Tells you once when sound goes through Bluetooth, a program like eqMac or BlackHole, or a headset in call mode, and offers a better output") : d->name + " " + w;
   };
   live("audio.buffer").hint = [this] { return bufferText(); };
+  live("audio.upsample").hint = [this] { askNow(); return upsampleText(); };
   live("audio.keepRate").hint = [this] { return rateText(); };
   live("audio.deviceVolume").hint = [this] { return volumeText(); };
   live("audio.volumeFull").button = [this] {
@@ -190,7 +192,10 @@ std::string SoundPage::measureHint() const {
 void SoundPage::changed(const std::string& id) {
   auto& p = fFrame.prefs;
   song::Engine& e = fArr.engine();
-  if (id == "audio.output" || id == "audio.sampleRate" || id == "audio.keepRate") fLoose = false;
+  if (id == "audio.output" || id == "audio.sampleRate" || id == "audio.keepRate" || id == "audio.upsample") fLoose = false;
+  const bool paused = fUpPaused;
+  if (id == "audio.output" || id == "audio.sampleRate" || id == "audio.keepRate" || id == "audio.upsample") fUpPaused = false;
+  if (id == "audio.upsample") fKeepT = -100;  // chosen anew: another program's change is set back once more
   if (id == "audio.volumeKeys") {
     if (onKeys) onKeys();
     if (p.flag(id) && keysWanted() && askKeys && keysAllowed && !keysAllowed()) askKeys();
@@ -198,7 +203,7 @@ void SoundPage::changed(const std::string& id) {
   else if (id == "audio.deviceVolume") { if (!fShowing) setDeviceVolume(p.isDefault(id) ? -1 : p.number(id)); }  // a reset: what the device has
   else if (id == "audio.keepRate") {  // on again after another program moved it
     const Device* d = device(outputNow(), true);
-    if (p.flag(id) && wantedRate() > 0 && d && d->rate > 0 && std::fabs(d->rate - wantedRate()) > 0.5) fOpen(false);
+    if (p.flag(id) && wantedRate() > 0 && d && d->rate > 0 && (paused || std::fabs(d->rate - wantedRate() * std::max(1, fNow.ups)) > 0.5)) fOpen(false);
   }
   else if (id == "audio.setup") { if (!fBusy && p.text(id) != fSetup) setup(p.text(id)); }
   else if (id == "audio.outPair") e.send("{\"cmd\":\"outpair\",\"pair\":" + std::to_string(std::atoi(p.text(id).c_str())) + "}", nullptr);
@@ -544,6 +549,10 @@ void SoundPage::askNow(std::function<void()> then) {
       fNow.buffer = (int)j.getNum("buffer"); fNow.low = j.getNum("lowBuffer") > 0; fNow.outs = (int)j.getNum("outChannels", 2); fNow.first = (int)j.getNum("outFirst", 1);
       fNow.drops = (long long)j.getNum("overloads");
       fNow.skips = (long long)j.getNum("deviceSkips");
+      if (const frame::Json* u = j.find("upsample")) {
+        fNow.ups = std::max(1, (int)u->getNum("runs", 1)); fNow.cardRate = u->getNum("deviceRate"); fNow.upsMs = u->getNum("ms");
+        fNow.over = (long long)u->getNum("over"); fNow.upsNote = u->get("note"); fNow.outside = u->find("outside") && u->find("outside")->boolean();
+      }
     }
     if (then) then();
   });
@@ -632,6 +641,7 @@ void SoundPage::event(const std::string& l) {
     findDevices(false, [this] {
       // Linux without a sound server: "default" keeps its name when it goes to another card, and has to be opened again
       if (!fFrame.prefs.text("audio.output").empty() || (outputNow() == fOn && fOn != "default")) return;
+      fUpPaused = false;
       fOpen(false);  // "System default" follows the computer
       if (!fQuiet) fUi.notify("Fortuan plays through " + nameOf(fOn, true) + " now", 0);
       checkOutput();
@@ -667,11 +677,12 @@ void SoundPage::dropped(const frame::Json& j) {
 }
 
 void SoundPage::rateChanged() {
-  if (fUi.now() - fFollowT < 2 && wantedRate() <= 0) return;  // never in a loop with a program that sets it back
+  if (fUi.now() - fFollowT < 2 && wantedRate() <= 0 && wantedUpsample() == 0) return;  // never in a loop with a program that sets it back
   askNow([this] {
     if (!fNow.open || fNow.songRate <= 0) return;
-    for (auto& d : fDevices) if (d.uid == outputNow()) d.rate = fNow.rate;
-    if (std::fabs(fNow.songRate - fNow.rate) < 0.5) return;
+    for (auto& d : fDevices) if (d.uid == outputNow()) d.rate = fNow.rate * fNow.ups;
+    const bool ended = fNow.outside && wantedUpsample() != 0;  // the output was upsampled until then
+    if (std::fabs(fNow.songRate - fNow.rate) < 0.5 && !ended) return;
     fFollowT = fUi.now();
     const double chosen = std::atof(fFrame.prefs.text("audio.sampleRate").c_str());
     if (chosen > 0 && !fLoose) {
@@ -681,6 +692,9 @@ void SoundPage::rateChanged() {
       fKeepT = fUi.now();
       fUi.notify("Another program set sound card to " + num(fNow.rate / 1000) + " kHz. " +
                      (fLoose ? "Fortuan follows it" : "Fortuan set it back to " + num(chosen / 1000) + " kHz"), 0);
+    } else if (ended) {
+      fUpPaused = true;
+      fUi.notify("Another program set sound card to " + num(fNow.rate / 1000) + " kHz. Upsampling pauses until you choose it again in Settings > Audio", 0);
     }
     fOpen(false);
   });
@@ -689,6 +703,26 @@ void SoundPage::rateChanged() {
 // ---- the group "Interface and DAC": the old app's page for sound cards and converters
 
 double SoundPage::wantedRate() const { return fLoose ? 0 : std::atof(fFrame.prefs.text("audio.sampleRate").c_str()); }
+
+int SoundPage::wantedUpsample() const {
+  const std::string s = fFrame.prefs.text("audio.upsample");
+  return fLoose || fUpPaused ? 0 : s == "max" ? -1 : std::atoi(s.c_str());
+}
+
+std::string SoundPage::upsampleText() const {
+  const frame::SettingRow* r = frame::findSetting("audio.upsample");
+  const std::string usual = r ? r->hint : std::string();
+  if (fFrame.prefs.text("audio.upsample") == "off" || !fNow.open || fNow.rate <= 0) return usual;
+  if (fLoose || fUpPaused) return "Paused, because another program set the sound card to " + num(fNow.rate / 1000) + " kHz. To go on, choose Off and then a rate again";
+  if (fNow.ups < 2) return "Off for now: " + (fNow.upsNote.empty() ? "the output has not opened yet" : fNow.upsNote);
+  return num(fNow.rate / 1000) + " kHz in the engine, " + num(fNow.cardRate / 1000) + " kHz to the DAC, adds " + num(fNow.upsMs) + " ms" + (fNow.upsNote.empty() ? "" : ". Note: " + fNow.upsNote) +
+         (fNow.over > 0 ? ". Some peaks between the samples passed full scale and were held there: set Limiter holds peaks at to −1 dBFS" : "");
+}
+
+void SoundPage::sayUpsampling() {
+  if (fFrame.prefs.text("audio.upsample") == "off") { fUi.notify("upsample", "Upsampling is off", 0, {}, 5); return; }
+  askNow([this] { if (fNow.open) fUi.notify("upsample", upsampleText(), fNow.ups > 1 ? 1 : 0, {}, 8); });
+}
 
 const DeviceProfile* SoundPage::known() const {
   const Device* d = device(outputNow(), true);
@@ -765,6 +799,7 @@ std::string SoundPage::bufferText() const {
   const std::string usual = r ? r->hint : std::string();
   const Device* d = device(outputNow(), true);
   const int want = std::atoi(fFrame.prefs.text("audio.buffer").c_str());
+  if (d && fNow.ups > 1) return want <= 0 || d->bufMax <= 0 || want * fNow.ups <= d->bufMax ? usual : "With upsampling " + d->name + " takes up to " + std::to_string(d->bufMax / fNow.ups) + " samples of the engine: it runs with that";
   if (!d || d->bufMax <= 0 || want <= 0 || (want >= d->bufMin && want <= d->bufMax)) return usual;
   return d->name + (d->bufMin == d->bufMax ? " has one size here, " + std::to_string(d->bufMax)
                                            : " takes " + std::to_string(d->bufMin) + " to " + std::to_string(d->bufMax)) +
@@ -892,7 +927,8 @@ std::string SoundPage::bitCheck(std::string* why) const {
   row(on, on ? "Nothing is changed after master." : "Bit-perfect is off, so headroom and limiter are active (switch it on under Listening).");
   const double m = fArr.song() ? fArr.song()->masterDb : 0;
   row(std::fabs(m) < 0.005, std::fabs(m) < 0.005 ? "Master fader is at 0 dB." : "Master fader is at " + num(m) + " dB, set it to 0.");
-  if (fNow.open && fNow.rate > 0) {
+  if (fNow.open && fNow.ups > 1) row(false, "Upsampling is on: sound card gets " + num(fNow.cardRate / 1000) + " kHz made from the song's " + num(fNow.rate / 1000) + " kHz (switch it off under Sound card).");
+  else if (fNow.open && fNow.rate > 0) {
     const bool same = fNow.songRate <= 0 || std::fabs(fNow.rate - fNow.songRate) < 0.5;
     row(same, same ? "Song and sound card both run at " + num(fNow.rate / 1000) + " kHz" + (d && !d->wire.empty() ? " (" + d->wire + ")." : ".") : "Sound card runs at " + num(fNow.rate / 1000) + " kHz, the song at " + num(fNow.songRate / 1000) + ".");
   }

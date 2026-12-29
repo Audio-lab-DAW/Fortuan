@@ -212,6 +212,8 @@
 // alengine 1.91 (27 Dec, Ilja: "multiple sound cards, have a framework that you can sync them up"): {"cmd":"cards"}, {"cmd":"cardstat"},
 //   {"cmd":"cardline"}, {"cmd":"cardlinestop"} (mix/np_cards.h, dsp/al_follow.h): more outputs play the same sound beside the one that is
 //   open. With an empty list nothing changes. Checks: tests/follow_check.cpp, tools/native-lab/np_cards_check.py.
+// alengine 1.94 (29 Dec): 'open' takes "upsample" and "upsampleFilter" (parts/upsample.inc, common/live_rate.h): the engine at its own rate, the
+//   sound card at 2, 4 or 8 times it. 'running' and status say "upsample":{...}. Without them the output is as before. Check: tests/live_rate_check.cpp.
 // alengine 1.92 (27 Dec, Ilja: "a completely custom setup with, for instance, let's say 4 or 5 speakers, or maybe 3 only"): {"cmd":"speakers"},
 //   {"cmd":"speakerstat"}, {"cmd":"speakerfind"}, {"cmd":"speakerline"} (mix/np_cards.h, docs/native-ui/speaker-setups.md): every output of
 //   every card a speaker with its share of the song, level and delay. With an empty list nothing changes. Checks: tests/follow_check.cpp,
@@ -715,6 +717,7 @@ using namespace al;
 #include "parts/out.inc"
 #include "parts/selftest.inc"
 #include "parts/state.inc"
+#include "parts/upsample.inc"
 #include "parts/values.inc"
 #include "parts/clips_live.inc"
 static double framesPerBeat();
@@ -879,9 +882,10 @@ std::string applyScene(const al::SceneDoc& doc, bool fresh) {
     if (exportInWay()) return "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"";
     return ::applyScene(doc, fresh);
 }
-std::string openOutput(const std::string& uid, double rate, int buffer) {
+std::string openOutput(const std::string& uid, double rate, int buffer, int upsample, const std::string& filter) {
     std::lock_guard<std::mutex> l(E.cmdM); RestPoke rp;
     Msg m;
+    if (upsample) { m.v["upsample"] = std::to_string(upsample); m.v["upsampleFilter"] = filter; }
     if (!uid.empty()) m.v["uid"] = uid;
     if (rate > 0) m.v["rate"] = jnum(rate);
     if (buffer > 0) m.v["buffer"] = std::to_string(buffer);
@@ -1079,8 +1083,9 @@ double heardBeat(long long ns) {
     if (!E.playing.load() || pub < 0 || !(fpb > 0) || !(rate > 0)) return NAN;
     return ((double)pub + (double)(ns - at) * 1e-9 * rate - E.outLat.load() - E.graphLead.load()) / fpb;
 }
+double upsampleMs() { return gUp.ms.load(); }
 void latencyRefresh() {
-    const DeviceInfo d = E.dev ? deviceInfo(E.dev) : DeviceInfo();
+    const DeviceInfo d = outInfo();
     E.outLat = (double)(d.latency + d.safetyOffset + d.streamLatency + d.buffer) + NPK.leadFrames() + NPQ.leadFrames();
 }
 }  // namespace thal

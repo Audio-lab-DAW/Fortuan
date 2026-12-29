@@ -90,6 +90,12 @@ jobs:
           build-asan/instruments/grid_verb_check > out/gridverb-asan.txt || { cat out/gridverb-asan.txt; exit 1; }
           build/aldspcheck | tee out/dspcheck.json
           build-asan/aldspcheck > out/dspcheck-asan.json
+          build/alhqsrccheck quick > out/hqsrc.txt || { cat out/hqsrc.txt; exit 1; }; tail -1 out/hqsrc.txt   # upsampling and the high-quality render's filters
+          build/alnoisecheck > out/noiseshape.txt || { cat out/noiseshape.txt; exit 1; }; tail -1 out/noiseshape.txt
+          build-asan/alnoisecheck > out/noiseshape-asan.txt || { cat out/noiseshape-asan.txt; exit 1; }
+          build/aldetailcheck > out/detail.txt || { cat out/detail.txt; exit 1; }; tail -1 out/detail.txt   # clarity, sharpen, new highs
+          build-asan/aldetailcheck > out/detail-asan.txt || { cat out/detail-asan.txt; exit 1; }
+          build/alliveratecheck > out/liverate.txt || { cat out/liverate.txt; exit 1; }; tail -1 out/liverate.txt   # upsampling of the live output
           build/alrollcheck > out/roll.txt || { cat out/roll.txt; exit 1; }; tail -1 out/roll.txt   # Psy Bass's roll
           build-asan/alrollcheck > out/roll-asan.txt || { cat out/roll-asan.txt; exit 1; }
           ETAPE_CPU_SLACK=3 build/aletapecheck > out/etapecheck.txt || { cat out/etapecheck.txt; exit 1; }; tail -1 out/etapecheck.txt   # task NB H30: Echo Tape, the research's test signals
