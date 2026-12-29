@@ -19,7 +19,9 @@
 #include "arrange/warp_bar.h"
 #include "core/app_core.h"
 #include "core/ui/anim.h"
+#include "frame/keyboard_pic.h"
 #include "keyboard/genie.h"
+#include "keyboard/glissando.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -983,7 +985,24 @@ int main(int argc, char** argv) {
     using namespace ui::kp;
     Cfg k;
     auto m = keyMap(k, true);
-    check(m[37] == 0 && m[27] == 1 && m[14] == 12 && m[25] == 31 && m[26] == kNone, "keyboard: Z = C, S = C#, Q = the C above, A plays nothing");
+    check(m[37] == 0 && m[27] == 1 && m[14] == 12 && m[25] == 31 && m[29] == 5, "piano style: Z = C, S = C#, Q = the C above, F the white key beside it");
+    m = keyMap(k, false);
+    check(m[37] == 0 && m[38] == 1 && m[39] == 2 && m[26] == 5 && m[14] == 10 && m[1] == 15, "the keyboard, chromatic: every key a half step on, rows a 4th apart as on a Push");
+    for (bool iso : {false, true}) for (bool lock : {false, true}) for (bool piano : {false, true}) for (int lay = 0; lay < kLayouts; ++lay) for (int sc = 0; sc < (int)scales().size(); ++sc) {
+      Cfg a; a.iso = iso; a.lock = lock; a.scale = sc; a.root = 4; a.layPiano = a.layQwerty = lay;
+      const auto q = keyMap(a, piano);
+      bool plays = true, inKey = true;
+      for (int i = 1; i <= kKeys; ++i) { plays &= q[i] != kNone; inKey &= !lock || inScale(a, q[i]); }
+      if (!plays || !inKey) check(false, std::string("every key plays, in the scale while it is locked: ") + kLayoutNames[lay] + ", " + scales()[sc].name);
+    }
+    { Cfg a; a.layQwerty = 4;
+      std::vector<int> q = keyMap(a, false); q.erase(q.begin()); std::sort(q.begin(), q.end());
+      bool each = true;
+      for (int i = 0; i < kKeys; ++i) each &= q[i] == i - 1;
+      check(each, "one long row: 48 half steps without a gap");
+      a.iso = true;
+      const auto w = keyMap(a, false);
+      check(w[47] == w[36] + 1 && w[14] == w[47] + 1, "a European keyboard: the key after ' goes on there"); }
     k.lock = true; k.root = 9; k.scale = 1;
     m = keyMap(k, true);
     check(m[37] == 9 && m[27] == 11 && m[26] == 7, "scale lock in A minor: Z = A, S = B, A = G");
@@ -998,73 +1017,60 @@ int main(int argc, char** argv) {
 
     ui::KeyPiano* K = app.keyPiano();
     A->selectTrack(pad);
+    check(K->mode == 1, "the user's own keyboard is the standard view");
+    K->mode = 0;
     auto keyUp = [&](Key kk, uint8_t pos = 0) { app.key({false, false, kk, 0, pos}); frame(); };
     auto& eng = A->engine();
     check(!K->active() && K->hidden(), "the keyboard piano starts off");
     app.pointer({PointerEvent::Move, 5, 5, 0, 1, 0}); frame();
-    // the button: "Second appears" (Ilja, 26 Dec 2026), with real clicks
+    // the button and its arrow (Ilja's pick, 28 Dec 2026), with real clicks
     {
       ui::KeysPart* P = A->keysPart();
-      const SkRect main = P->play->winRect(), room = P->winRect();
-      const float px = main.centerX(), y = main.centerY();
-      auto shows = [&] { return !P->win->parent()->hidden() && P->win->winRect().width() > 20; };
-      check(!main.isEmpty() && !shows() && !P->isOpen() && P->face().width() < main.width() + 3, "at rest there is one button");
-      check(A->keysButton() == main, "and it is where the window would go");
+      const SkRect main = P->play->winRect(), arrow = P->win->winRect();
+      const float px = main.centerX(), y = main.centerY(), ax = arrow.centerX();
+      check(main.width() > arrow.width() * 1.5f && arrow.width() >= 14 && std::fabs(arrow.left() - main.right()) < 2.5f, "the button, and a small arrow at its right: " + std::to_string(main.width()) + ", " + std::to_string(arrow.width()) + ", " + std::to_string(arrow.left() - main.right()));
+      check(A->keysButton() == arrow, "the window goes to the arrow");
       shot2("button-off");
       click(px, y);
       check(K->active() && K->hidden(), "a click: the keys play, no window comes");
-      float mid = 0;
-      for (int i = 0; i < 5; ++i) { frame(); if (P->out() > 0 && P->out() < 1) mid = P->out(); if (i == 1) shot2("button-slides"); }
-      check(mid > 0, "the second button slides out");
       settle(0.3);
-      check(shows() && P->out() == 1 && P->win->winRect().left() >= main.right() - 0.5f && P->win->winRect().width() < main.width() && P->win->winRect().right() <= room.right() + 0.5f,
-            "the smaller second button stands at its right");
-      check(P->play->winRect() == main && P->winRect() == room, "the main button has not moved, nor the room on the bar");
-      check(P->play->onFn() && !P->win->onFn(), "the main one is on, the second one off");
+      check(P->play->winRect() == main && P->win->winRect() == arrow, "nothing on the bar has moved");
+      check(P->play->onFn() && !P->win->onFn(), "the button is on, the arrow off");
       app.pointer({PointerEvent::Move, 5, 5, 0, 1, 0}); settle(6);
       const uint64_t drawn = app.ui().stats().framesDrawn;
       settle(1);
       check(app.ui().stats().framesDrawn - drawn <= 1, "standing there it draws nothing");
       shot2("button-playing");
-      const SkRect win = A->keysButton(), wb = P->win->winRect();
-      check(approx(win.left(), wb.left(), 1) && approx(win.right(), wb.right(), 1), "the window goes to the second button now");
-      click(win.centerX(), win.centerY());
-      check(K->active() && !K->hidden() && K->genie()->running() && P->win->onFn(), "the second button: the window comes out of it, with no clip open, and the button is on");
+      click(ax, y);
+      check(K->active() && !K->hidden() && K->genie()->running() && P->win->onFn(), "the arrow: the window comes, with no clip open, and the arrow is on");
       settle(1);
       check(K->frame().width() > 600, "the window has its size");
       app.pointer({PointerEvent::Move, 5, 5, 0, 1, 0}); settle(0.2);
       shot2("button-window"); shot("button-window-all");
-      click(win.centerX(), win.centerY()); settle(1);
-      check(K->active() && K->hidden() && shows() && !P->win->onFn(), "again: the window goes, the keys go on playing");
-      click(win.centerX(), win.centerY()); settle(1);
+      click(ax, y); settle(1);
+      check(K->active() && K->hidden() && !P->win->onFn(), "again: the window goes, the keys go on playing");
+      click(ax, y); settle(1);
       // the window's own Hide
       SkRect hideB = SkRect::MakeEmpty();
       { const SkRect b = K->body()->winRect(); app.pointer({PointerEvent::Move, b.centerX(), b.centerY(), 0, 1, 0}); settle(0.4); }
       for (auto& v : K->head()->children()) if (v->tip.rfind("Hide the window", 0) == 0) hideB = v->winRect();
       click(hideB.centerX(), hideB.centerY()); settle(1);
-      check(!hideB.isEmpty() && K->active() && K->hidden() && shows() && !P->win->onFn(), "the window's own close: only the window goes, the second button stays");
-      click(win.centerX(), win.centerY()); settle(1);
+      check(!hideB.isEmpty() && K->active() && K->hidden() && !P->win->onFn(), "the window's own close: only the window goes");
+      click(ax, y); settle(1);
       click(px, y);
-      check(!K->active() && K->hidden() && K->genie()->running() && A->keysButton() == main, "the main button off: the window goes too, into it");
+      check(!K->active() && K->hidden() && K->genie()->running(), "the button off: the window goes too");
       settle(1);
-      check(!shows() && P->out() == 0 && P->face().width() < main.width() + 3, "and the second button is gone");
       // the other ways
       key(Key::M); settle(0.3);
-      check(K->active() && shows(), "M: the keys play, the second button is there");
+      check(K->active() && K->hidden(), "M: the keys play");
       app.frame().cmds.run("view.keyboard"); settle(0.3);
       check(K->active() && !K->hidden(), "the menu's Keyboard Piano shows the window");
       key(Key::M, kShift); keyUp(Key::M); settle(1);  // M is a note while the keys play (1.862): with Shift it switches them off
-      check(!K->active() && K->hidden() && !shows(), "Shift+M: all of it off");
+      check(!K->active() && K->hidden(), "Shift+M: all of it off");
       app.frame().cmds.run("view.keyboard"); settle(0.3);
-      check(K->active() && K->play && !K->hidden() && shows(), "Keyboard Piano while the keys do not play: both on");
+      check(K->active() && K->play && !K->hidden(), "Keyboard Piano while the keys do not play: both on");
       app.frame().cmds.run("keyboard.play"); settle(1);
-      check(!K->active() && K->hidden() && !shows(), "the command turns both off");
-      ui::Tween::instant = true;
-      app.frame().cmds.run("keyboard.play"); frame(); frame();
-      check(shows() && P->out() == 1, "Fewer animations: the second button is just there");
-      app.frame().cmds.run("keyboard.play"); frame(); frame();
-      check(!shows() && P->out() == 0, "and just gone");
-      ui::Tween::instant = false;
+      check(!K->active() && K->hidden(), "the command turns both off");
       app.frame().cmds.run("view.keyboard");
       check(K->active() && !K->hidden() && K->genie()->running(), "on again, the window comes");
       app.pointer({PointerEvent::Move, 5, 5, 0, 1, 0});
@@ -1179,6 +1185,51 @@ int main(int argc, char** argv) {
     K->rows = 3; K->refresh(); settle(0.1); shot("keys-piano-3-rows");
     K->rows = 2; K->cfg.lock = true; K->cfg.root = 9; K->cfg.scale = 1; K->refresh(); settle(0.1); shot("keys-piano-2-rows-scale");
     K->rows = 1; K->mode = 1; K->refresh(); settle(0.1); shot("keys-qwerty");
+    {  // the user's own keyboard: every key of it plays, from the hand and from the mouse
+      auto& p = app.frame().prefs;
+      p.set("keys.layout", frame::Json(std::string("us")));
+      K->cfg.lock = false; K->setUnit(1000); K->moveTo(100, 100, false); settle(0.2); shot("keys-keyboard");
+      auto all = [&] {
+        int silent = 0;
+        for (int i = 1; i <= ui::kp::kKeys; ++i) {
+          const int n = eng.notesOn;
+          app.key({true, false, keyAtPos((uint8_t)i), 0, (uint8_t)i});
+          if (eng.notesOn != n + 1 || K->lit().size() != 1) ++silent;
+          app.key({false, false, keyAtPos((uint8_t)i), 0, (uint8_t)i});
+        }
+        frame();
+        return silent;
+      };
+      check(all() == 0, "chromatic: no letter, number or sign is silent");
+      K->cfg.lock = true; K->refresh();
+      check(all() == 0, "in A minor: none either");
+      settle(0.1); shot("keys-keyboard-scale");
+      // the mouse: every cap where the picture has it
+      auto caps = [&](bool notes) {
+        int bad = 0;
+        const SkRect b = K->body()->winRect();
+        const float u = b.width() / ui::KeyboardPic::kWide;
+        for (const auto& c : ui::KeyboardPic::capsOf(K->keyboard())) {
+          if ((c.place != 0) != notes || c.key == Key::Up || c.key == Key::Down) continue;
+          const int n = eng.notesOn;
+          click(b.left() + c.r.centerX() * u, b.top() + c.r.centerY() * u);
+          bad += (eng.notesOn - n) != (notes ? 1 : 0);
+        }
+        return bad;
+      };
+      check(caps(true) == 0 && caps(false) == 0, "a click on each key plays its note, on Shift or F1 nothing");
+      const SkRect b = K->body()->winRect();
+      const float u = b.width() / ui::KeyboardPic::kWide;
+      for (const auto& c : ui::KeyboardPic::capsOf(K->keyboard())) if (c.key == Key::Up) click(b.left() + c.r.centerX() * u, b.top() + c.r.centerY() * u);
+      check(K->octave == 4, "a click on the arrow up: an octave higher");
+      K->shiftOctave(-1);
+      p.set("keys.layout", frame::Json(std::string("be"))); settle(0.1); shot("keys-keyboard-belgian");
+      check(K->keyboard().shape == KeyboardInfo::Iso && K->keyName(14) == "A" && K->keyName(48) == "<" && all() == 0 && caps(true) == 0, "a Belgian keyboard: its own shape and letters, all of them play");
+      K->compact = true; K->refresh(); settle(0.1); shot("keys-keyboard-compact"); K->compact = false;
+      p.reset("keys.layout"); settle(0.1);
+      check(K->keyboard().shape == KeyboardInfo::Ansi && K->keyName(14) == "Q", "and back");
+      K->setUnit(760);
+    }
     K->cfg.lock = false; K->mode = 2; K->refresh(); settle(0.1); shot("keys-pads");
     key(Key::X);
     check(K->lit() == std::vector<int>({37}), "Pads: X plays the second drum pad");
@@ -1236,12 +1287,13 @@ int main(int argc, char** argv) {
       K->hide();
       check(K->hidden() && K->genie() && K->genie()->running(), "hiding starts the animation");
       frame();
-      for (int i = 0; i < 5; ++i) { settle(0.09); shot("keys-genie-" + std::to_string(i)); }
+      for (int i = 0; i < 5; ++i) { settle(0.02); shot("keys-genie-" + std::to_string(i)); }
       settle(0.6);
       check(!K->genie()->running(), "it ends");
       K->toggleWindow();
       check(!K->hidden() && K->genie()->running() && K->alpha == 0, "showing: it comes out of the button");
-      settle(0.2); shot("keys-genie-out");
+      for (int i = 0; i < 6; ++i) { settle(0.03); shot("keys-genie-out-" + std::to_string(i)); }
+      check(ui::Glissando::place(0, 0) == 0 && ui::Glissando::place(1, 1) > 0.999f && ui::Glissando::place(0.3f, 0) > ui::Glissando::place(0.3f, 0.5f), "key by key, the nearest first");
       settle(0.6);
       check(!K->genie()->running() && K->alpha == 1, "and stands there");
       K->hide(); settle(0.1); K->toggleWindow(); settle(0.1); K->hide(); settle(1);
@@ -1269,6 +1321,10 @@ int main(int argc, char** argv) {
     K->setPlay(false);
     key(Key::J); keyUp(Key::J);
     check(eng.notesOn == n0 + 1 && K->hidden(), "switched off: keys are shortcuts again, the window goes");
+    K->apply("{\"play\":false,\"mode\":0}");
+    check(K->mode == 1, "a piano kept before 1.869 comes up as the keyboard, once");
+    K->mode = 0; K->apply(K->settings());
+    check(K->mode == 0, "a piano chosen since stays");
     K->apply("{\"play\":false,\"window\":true}");
     check(!K->active() && K->hidden(), "kept as a window that does not play: it comes up as not shown");
     K->apply("{\"play\":true,\"window\":true}");
@@ -1328,6 +1384,47 @@ int main(int argc, char** argv) {
     check(R->settingsJson().find("\"opens\":\"window\"") != std::string::npos, "Window is remembered");
     R->applySettings(R->settingsJson());
     check(!R->inClip, "the remembered Window host comes back");
+    // Settings > "Notes open" (notes.place), and the two halves of the switch: the lit one is where the notes are
+    {
+      // in the window the switch is on the window's tab, in the clip on the clip's bar
+      std::function<ui::Button*(ui::View*, const std::string&)> tabHalf = [&](ui::View* v, const std::string& n) -> ui::Button* {
+        if (v->hidden() || v == R->bar()) return nullptr;
+        if (v->describe() == n) return static_cast<ui::Button*>(v);
+        for (auto& k : v->children()) if (ui::Button* f = tabHalf(k.get(), n)) return f;
+        return nullptr;
+      };
+      auto halves = [&](bool inClipNow, const std::string& when) {
+        bool there, c = false, w = false;
+        if (inClipNow) {
+          auto *a = R->bar()->keyNamed("In clip"), *b = R->bar()->keyNamed("Window");
+          if ((there = a && b)) { c = a->on(); w = b->on(); }
+        } else {
+          ui::Button *a = tabHalf(R, "In clip"), *b = tabHalf(R, "Window");
+          if ((there = a && b)) { c = a->on(); w = b->on(); }
+        }
+        check(there && c == inClipNow && w != inClipNow, when + ": both halves are there, " + (inClipNow ? "In clip" : "Window") + " lit");
+      };
+      auto openedFrom = [&](const char* place, bool before) {
+        app.frame().prefs.set("notes.place", frame::Json(std::string(place)));
+        R->setHost(before);
+        R->close();
+        settle(0.3);
+        const SkRect r = A->timeline()->clipRect(pad, 0), w = A->timeline()->winRect();
+        const float x = w.left() + r.left() + 20, y = w.top() + r.centerY();
+        click(x, y);
+        click(x, y, 0, 0, 2);
+        settle(0.5);
+        check(R->isOpen() && R->clipId == cid, std::string("notes.place ") + place + ": the clip opens");
+        return R->inClip;
+      };
+      check(openedFrom("clip", false), "notes.place = clip: opens in the clip, though the window was used last");
+      halves(true, "in the clip");
+      check(!openedFrom("window", true), "notes.place = window: opens in a window, though the clip was used last");
+      halves(false, "in a window");
+      check(openedFrom("last", true), "notes.place = last: in the clip again when that was last");
+      check(!openedFrom("last", false), "notes.place = last: in a window when that was last");
+      app.frame().prefs.reset("notes.place");
+    }
     R->link = false; R->velLane = true; R->refreshBar();  // the window host's own defaults for the checks below (In clip turned Link on)
     R->canvas()->fit();
   }
@@ -1876,19 +1973,20 @@ int main(int argc, char** argv) {
         click(fx2, fy2, 0, 0, 2);
         settle(0.1);
         check(!R->winFilled() && approx(R->winRect().width(), w3.width(), 1) && approx(R->winRect().top(), w3.top(), 1), "again brings its size and place back");
-        {  // the round buttons: yellow folds it to its first row and opens it again, green fills
-          ui::WinLights* L = R->winTab()->lights;
+        {  // folded to its first row and open again (its menu, then the sign beside the X), and full size
+          ui::WinTab* T = R->winTab();
           auto press = [&](ui::View* v) { const SkRect q = v->winRect(); click(q.centerX(), q.centerY()); settle(0.1); };
           const SkRect w4 = R->winRect();
-          press(L->away);
-          check(R->winRect().height() < 80 && R->winRect().width() == w4.width() && R->winRect().top() == w4.top(), "yellow folds the notes to their first row (" + std::to_string(R->winRect().height()) + ")");
+          T->putAway();
+          settle(0.1);
+          check(R->winRect().height() < 80 && R->winRect().width() == w4.width() && R->winRect().top() == w4.top(), "the notes fold to their first row (" + std::to_string(R->winRect().height()) + ")");
           shot("window-folded");
-          press(L->away);
+          press(T->sizer);
           check(R->winRect() == w4, "and opens them as they were");
-          press(L->full);
-          check(R->winFilled(), "green fills the arrangement");
-          press(L->full);
-          check(!R->winFilled() && R->winRect() == w4, "green again: its own size");
+          press(T->sizer);
+          check(R->winFilled(), "full size fills the arrangement");
+          press(T->sizer);
+          check(!R->winFilled() && R->winRect() == w4, "full size again: its own size");
         }
         R->setWin(SkRect::MakeEmpty(), true);
         settle(0.1);
@@ -2230,6 +2328,22 @@ int main(int argc, char** argv) {
     size_t want = 0;
     for (auto& t : S->tracks) for (auto& c : t.clips) if (c.midi && !c.mute) for (auto& n : S->clipNotes(c.id)) if (!n.m && std::min(n.s + n.l, c.off + c.len) > std::max(n.s, c.off)) ++want;
     check(!mid.empty() && rn.size() == want && approx(bpm, S->bpm, 0.01), "Export MIDI: every note comes back from the file (" + std::to_string(rn.size()) + " of " + std::to_string(want) + ")");
+    {  // notes with their own bend, pressure and slide go through the file as MPE
+      song::Song T = *S;
+      auto ns = T.clipNotes(cid);
+      std::vector<song::Song::ENote> en;
+      for (int i = 0; i < 3; ++i) { song::Song::ENote e; e.s = R->clipOff + i * .25; e.l = 1; e.p = 60 + i * 4; en.push_back(e); }
+      pr::setGlide(en[0], {{0, 0}, {.5, 12}, {1, -3}});
+      en[0].raw = fm::objWith(en[0].raw, fm::key("nex"), fm::objWith(en[0].raw.get("nex"), fm::key("pp"), fm::makeArr({fm::makeArr({fm::Value::num(0), fm::Value::num(.45)}), fm::makeArr({fm::Value::num(1), fm::Value::num(1)})})));
+      pr::setPad(en[1], {{0, 0}, {1, 1}});
+      T.setClipNotes(cid, en, false, "test");
+      auto back = pr::readMidi(pr::midiFile(T, {cid}));
+      std::sort(back.begin(), back.end(), [](auto& a, auto& b) { return a.p < b.p; });
+      auto noteOf = [&](size_t i) { song::Song::ENote e; e.raw = back[i].raw; return e; };
+      bool ok = back.size() == 3 && approx(back[0].len, 1, 1e-3) && !back[2].raw.isObj();
+      for (double t : {0., .25, .5, .8, 1.}) ok = ok && approx(pr::glideAt(pr::glideOf(noteOf(0)), t), pr::glideAt(pr::glideOf(en[0]), t), .15) && approx(pr::padAt(pr::pressOf(noteOf(0)), t), .45 + .55 * t, .04) && approx(pr::padAt(pr::padOf(noteOf(1)), t), t, .04);
+      check(ok && pr::padOf(noteOf(0)).empty() && pr::glideOf(noteOf(1)).empty(), "Export MIDI: one note's bend, pressure and slide come back from the file, a plain note stays plain" + (back.size() == 3 ? " " + fm::json::toText(back[0].raw) + fm::json::toText(back[1].raw) : std::string()));
+    }
     auto one = pr::readMidi(pr::midiFile(*S, {cid}));
     auto cn = S->clipNotes(cid);
     size_t w1 = 0;

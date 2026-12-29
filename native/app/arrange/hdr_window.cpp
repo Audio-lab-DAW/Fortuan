@@ -82,6 +82,12 @@ void ArrangeScreen::hdrReset() {
 }
 
 // the saved layouts; Null = the ones here changed: the tracks follow
+void ArrangeScreen::hdrFrom(const frame::Json& j) {
+  if ((j.isNull() ? ui::HdrLayouts().json() : j).dump() == hdr.json().dump()) return;  // written by itself just now
+  if (j.isNull()) hdr = HdrLayouts();
+  loadHdr(j);
+}
+
 void ArrangeScreen::loadHdr(const frame::Json& j) {
   if (!j.isNull()) hdr.load(j);
   hdr.changed();
@@ -206,7 +212,7 @@ int HdrWindow::partAt(SkPoint p) const {
 std::vector<HdrWindow::Btn> HdrWindow::buttons() const {
   std::vector<Btn> v;
   const HdrLayout L = fS->hdrEdited(fCompact);
-  v.push_back({Per, SkRect::MakeXYWH(kPad + 146, 3, 88, 22), "Per track", fS->hdrPerTrack});
+  v.push_back({Per, SkRect::MakeXYWH(kPad + 92, 3, 88, 22), "Per track", fS->hdrPerTrack});
   const song::Song* S = fS->song();
   if (fS->hdrPerTrack && usable() && S && S->tracks[fS->selTrack].hczd.isObj()) v.push_back({SameAsAll, SkRect::MakeXYWH(kW - kPad - 122, kTitle + 2, 122, 20), "Same as all tracks"});
   const float t = yTabs();

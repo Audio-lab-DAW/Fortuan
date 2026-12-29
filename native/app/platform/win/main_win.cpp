@@ -33,6 +33,7 @@
 #undef small
 #endif
 #include "fn_version.h"
+#include "crash/crash.h"
 #include "bench/b1.h"
 #include "core/app_core.h"
 #include "frame/relaunch.h"
@@ -101,6 +102,8 @@ static uint8_t posOf(LPARAM lp) {
   if (sc >= 0x10 && sc <= 0x1B) return (uint8_t)(14 + sc - 0x10);  // Q row
   if (sc >= 0x1E && sc <= 0x28) return (uint8_t)(26 + sc - 0x1E);  // A row
   if (sc >= 0x2C && sc <= 0x35) return (uint8_t)(37 + sc - 0x2C);  // Z row
+  if (sc == 0x2B) return 47;                                       // the \ key
+  if (sc == 0x56) return 48;                                       // between Shift and Z
   return 0;
 }
 fn::Key keyOf(WPARAM vk) {
@@ -1331,6 +1334,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   if (ww.selftestDir.empty()) fn::song::useThalamus();  // stage 6: 421Thalamus linked in-process (not in the GPU checks)
   #endif
   ww.installed = selftestWindow.empty() && bench.empty();
+  if (ww.installed && fn::frame::swapRunning(ww.settingsDir())) return 0;  // its files are being replaced: the new version opens in a moment
   if (const auto d = WinWindow::displays(); ww.installed && !d.empty()) {  // the self-tests and benchmarks measure a window of a known size
     ww.keepsPlace = true;
     ww.place = fn::placeFrom(fn::readPlace(ww.settingsDir()), d, 640 * s, 400 * s);
@@ -1338,6 +1342,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     SetWindowPos(ww.hwnd, nullptr, (int)b.x, (int)b.y, (int)b.w, (int)b.h, SWP_NOZORDER | SWP_NOACTIVATE);
     ww.resize();
   }
+  if (ww.installed) fn::crash::begin(ww.settingsDir(), FN_DAW_VERSION, FN_BUILD_NUMBER, FN_APP_PLATFORM);
   gGpu.openShaders(ww.settingsDir());  // before AppCore: its crash guard sets the mark this looks for
   ww.core = std::make_unique<fn::AppCore>(ww);  // the window check (--selftest-window) measures the app as it opens
   ww.core->frame().relaunch = fn::frame::relaunchApp;

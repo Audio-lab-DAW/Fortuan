@@ -161,6 +161,8 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     C("mixer.fader", "Fader and meter design", "7", faderDesigns(), "Also: right-click a fader in Mixer", "look cap groove led zones vintage neon"),
     C("mixer.levelShows", "Levels show", "both", {"both|Peak and average", "peak|Peak", "rms|Average", "vu|VU", "ppm|PPM", "k14|K-14", "lufsfast|LUFS fast", "lufsslow|LUFS slow", "truepeak|True peak"},
       "Peak: where it clips. Average: how loud it feels. VU: slow classic needle. PPM: quick up, slow down. K-14: both, with a target mark. LUFS: streaming loudness over 0.4 or 3 seconds. True peak: also between samples", "rms meter level vu ppm k14 loudness lufs momentary short-term true peak"),
+    C("mixer.levelColour", "Level colour", "plain", {"plain|Plain", "heat|Heat", "track|Track colour"},
+      "Plain: the same grey on every channel. Heat: blue when quiet, orange when loud. Over 0 dB is red in both", "meter color heat red clip grey"),
     C("mixer.scaleNumbers", "dB numbers", "faint", {"faint|Faint", "small|Small", "marks|With marks", "three|Only three"}, "Numbers beside each level", "scale"),
     T("mixer.showPan", "Pan", true, "Pan screen above fader"),
     T("mixer.showValue", "Volume number", true, "The fader setting in dB under the fader"),
@@ -232,6 +234,8 @@ void addMoreSettings(std::vector<SettingTab>& t) {
   });
   after(t, "rec.early", C("rec.bits", "Bit depth of recordings", "24", {"16|16", "24|24", "32|32 float"},
     "24: right for every sound card. 16: small files. 32 float: every bit of a floating-point card, much larger files", "bit depth resolution quality record float"));
+  after(t, "look.noteContrast", C("notes.place", "Notes open", "last", {"last|As last time", "clip|In clip", "window|In a window"},
+    "Where a double-click on a clip opens its notes. The switch on the note editor moves them at any moment", "note editor piano roll in clip window opens place"));
   after(t, "look.noteContrast", C("look.middleC", "Middle C is called", "3", {"3|C3", "4|C4"},
     "Only names change, not sound. C3: as in Ableton Live. C4: as in Pro Tools and most music books", "octave note names c3 c4 yamaha roland"));
   // ---- what only a menu or a window had until 25 Dec 2026, when all of Settings was held against the other DAWs' settings
@@ -249,9 +253,14 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     // three switches the menus had, which did nothing until 25 Dec 2026 (ctl/hub.cpp, arrange/frame_bars.cpp)
     after(t, "midi.pushHold", T("view.midiio", "MIDI In / Out lights", true, "Two lights in the transport bar while a MIDI device is on: one for in, one for out", "midi activity display indicator input output monitor"));
     after(t, "midi.pushHold", T("midi.pressure", "Pad and key pressure", true, "Pressing harder on a held pad or key changes its sound", "aftertouch channel polyphonic pressure"));
-    after(t, "midi.pushHold", T("midi.mpe", "MPE input", false, "For keyboards where every finger bends and presses its own note, like Seaboard, LinnStrument or Osmose. Built-in instruments follow every finger; slide is not played yet", "mpe polyphonic expression roli seaboard linnstrument osmose per note bend"));
+    after(t, "midi.pushHold", C("midi.mpe", "MPE input", "auto", {"auto|Automatic", "on|Always", "off|Off"}, "Every finger bends, presses and slides its own note. Automatic: with Seaboard, LinnStrument, Osmose, Push 3 and other keyboards that play MPE or MIDI 2.0. Always: with every keyboard", "mpe polyphonic expression roli seaboard linnstrument osmose per note bend slide midi 2.0 ump"));
     after(t, "ctl.mappings", o);
     after(t, "ctl.mappings", s);
+#ifndef __EMSCRIPTEN__
+    after(t, "ctl.mappings", T("link.startStop", "Ableton Link: start and stop together", true, "Play and Stop reach everyone who has this on", "ableton link transport sync"));
+    after(t, "ctl.mappings", C("link.audio", "Ableton Link Audio", "off", {"off|Disabled", "on|Enabled"}, "Sound to and from the same apps. Choose what in its window. A cable is best on stage", "ableton link audio network sound stream wifi share send receive jam"));
+    after(t, "ctl.mappings", C("link.on", "Ableton Link", "off", {"off|Disabled", "on|Enabled"}, "Same tempo and beat as other music apps on this network. Play waits for the bar", "ableton link sync jam network wifi tempo beat together ipad"));
+#endif
     after(t, "audio.balance", T("browser.listen", "Play a sample when you click it", true, "In the browser, before you put it in the song", "preview audition browser samples listen"));
 #ifndef __EMSCRIPTEN__  // the browser preview cannot run its model
     after(t, "browser.listen", T("samples.soundSearch", "Search samples by sound", false, "Finds samples that sound like what you type. Downloads its model once", "browser samples find audio ai listen clap"));
@@ -271,6 +280,9 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     R tools; tools.kind = R::Action; tools.id = "tool.more"; tools.label = "Mouse tools…"; tools.options = {"Open"};
     tools.hint = "A tool on a held key, the middle button or a side button. As many as you like";
     tools.keywords = "third tool command click middle button scissors marquee pointer eraser left right mouse trackball logitech razer";
+    R pick; pick.kind = R::Action; pick.id = "picker.page"; pick.label = "Tool Picker…"; pick.options = {"Open"};
+    pick.hint = "Hold the wheel button: your tools stand around the pointer. Any button, shape and slots";
+    pick.keywords = "tools at pointer radial pie wheel menu middle button circle grid fan slots map cable macro tool picker";
     R deck; deck.kind = R::Action; deck.id = "deck.page"; deck.label = "Macro devices…"; deck.options = {"Open"};
     deck.hint = "What the keys and dials of your Stream Deck, Loupedeck or other macro device do. Found when you plug it in";
     deck.keywords = "stream deck elgato loupedeck razer stream controller mirabox ajazz logitech mx creative console tourbox contour shuttle x-keys powermate macro pad keypad dial knob";
@@ -285,6 +297,8 @@ void addMoreSettings(std::vector<SettingTab>& t) {
       X("keyboard.keepKeys", "Keys that stay shortcuts", "", "Keyboard piano on: type the keys one after another, such as AF. They do their shortcut and play no note"),
       H("Mouse tools"),  // Settings > Shortcuts > Mouse tools draws them itself (frame/settings_mouse.cpp)
       tools,
+      H("Tool Picker"),  // frame/settings_picker.cpp
+      pick,
       H("Macro devices"),  // frame/settings_decks.cpp
       deck,
     }});

@@ -57,6 +57,11 @@ class WebButton : public Button {
   // an icon with its name in very small text under it (Ilja, 24 Dec 2026: the bar's switches as icons, "maybe with very
   // small text"). The name is the button's text.
   bool stacked = false;
+  // The words (Settings > Look > Words on the bar). Off, as it comes (Ilja, 28 Dec 2026: "no words"): the picture alone, larger, in the
+  // middle. A name the user gave stays in sight.
+  static bool words;
+  bool named = false;
+  float signTall = 17;            // the picture's height without words
   SkColor tinyInk = 0xffa3a7b3;
   const Icon* icon() const { return fIcon; }
   bool pictured = false;          // it draws its picture itself (picture() below; arrange/live_icons.h)
@@ -77,6 +82,9 @@ class WebButton : public Button {
   Ground ground = Own;
   // the flat look: the face while on is a tint of its colour and not the solid colour, so that a red mark on it stays red
   bool tinted = false;
+  // the flat look: a switch or a window that is on shows it in its sign alone, in the accent; the face stays as it is. A solid
+  // block is for what runs or records (Ilja's pick, 28 Dec 2026)
+  bool signLit = false;
   SkColor signOn = 0;  // the flat look: its icon on the solid face (0 = white or black, whichever can be read)
 
  protected:
@@ -133,7 +141,7 @@ class LocatorLcd : public View {
  public:
   LocatorLcd(ArrangeScreen* s, bool end) : fS(s), fEnd(end) { height(28); cursor = Cursor::SizeV; card = 9; themeChanged(); }
   void themeChanged() override { width(flatLook() ? kFlatW : kW); }
-  static constexpr float kW = 124, kFlatW = 92;  // the flat look has no box around it
+  static constexpr float kW = 124, kFlatW = 69;  // the flat look has no box around it
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;  // drag up/down: whole bars
   bool holdsPointer() const override { return true; }
@@ -161,7 +169,7 @@ class TempoLcd : public NumberField {
   // the whole number large, always three decimals behind it, smaller and fainter, and every digit in a place of its own,
   // so nothing moves whatever the tempo is. A drag on the whole number moves whole BPM and leaves the decimals alone, a
   // drag on the decimals moves hundredths; Shift makes either ten times finer.
-  TempoLcd() : NumberField(120, 20, 999, "BPM", kDecimals) { screen = true; width(92); height(32); step = 1; }
+  TempoLcd() : NumberField(120, 20, 999, "BPM", kDecimals) { screen = true; width(92); height(28); step = 1; }
   static constexpr int kDecimals = 3;
   bool boxed = false;  // it stands in a box that draws the screen (with the metronome beside it)
   void paint(SkCanvas* c, const Ctx& x) override;
@@ -193,16 +201,13 @@ class TempoLcd : public NumberField {
 // a time in seconds as the clock shows it: hms 00:01:02.345, ms 1:02.345, tc 00:01:02:10 (30 frames a second)
 std::string clockText(double seconds, const std::string& format);
 
-// BAR position and the time, T+ (Ilja's picks PT4 and PT2, 23 Dec 2026). Wide: two boxes side by side, a small word under
-// every number saying what it counts (bar, beat, 16th, tick; h, min, sec, ms). A window with less room: both stacked in one
-// box, the bars on top. The tick strips at the foot of the boxes scroll with the playhead in both forms.
+// BAR position and the time, T+, stacked in one box: the bars on top, the time under them (Ilja, 28 Dec 2026: this form at every
+// width). The tick strip at the foot scrolls with the playhead.
 class ArrClock : public View {
  public:
-  static constexpr float kBarW = 132, kTimeW = 146, kBetween = 5, kWide = kBarW + kBetween + kTimeW, kStack = 138, kTall = 32;
+  static constexpr float kW = 138, kTall = 28;
   ArrClock();
   BarLook worn;  // the sign before the time
-  void setStacked(bool on);
-  bool stacked() const { return fStacked; }
   std::function<void()> onBar;  // a click on the BAR box
   void set(double beat, const song::Song* song);
   // T+ while the song stands; while it plays a moon goes round its planet, once in four bars, and the one becomes the other
@@ -222,27 +227,21 @@ class ArrClock : public View {
  private:
   std::string fBars, fTime, fFormat = "hms";
   int fSix = 0, fCells = 16, fPer = 4;  // sixteenths in the bar, and in one of its beats
-  // the web app's tick strips under both boxes (10 points a beat, a long tick every bar) scroll with the playhead: they
-  // roll by how far it moved, at most 3 points a frame (bigger steps would look like jitter or like running backwards)
+  // the tick strip (10 points a beat, a long tick every bar) scrolls with the playhead: it rolls by how far it moved, at most 3 points a frame (bigger steps would look like jitter or like running backwards)
   double fPrev = -1, fPend = 0, fPos = 0;
   float stripSpan() const { return std::max(2.5f, fCells * 2.5f); }  // one bar in points
   double fBeat = 0, fNow = 0;
   Glide fOrbit;
   SkRect signRect() const;
-  bool fStacked = false;
   View* fBarBox = nullptr;
-  void stripRects(SkRect& a, SkRect& b) const;
+  SkRect strip() const;
 };
 
 // the native CPU meter (Ilja, 22 Dec: no box, floating text): CPU and one number, refreshed at most once a second by the app
 class CpuMeter : public Button {
  public:
-  bool small = false;  // a narrow window: the number only
-  static constexpr float kArrow = 17, kWide = 64 + kArrow;  // the small arrow at its right end (Ilja, 24 Dec 2026, as in Ableton)
-  std::function<void()> onArrow;  // everything that has to do with the load; a right-click anywhere on it does the same
-  SkRect arrowRect() const { const SkRect b = bounds(); return SkRect::MakeLTRB(b.right() - kArrow, b.top(), b.right(), b.bottom()); }
-  bool pointer(const PointerEvent& e, SkPoint p) override;
-  CpuMeter() : Button("") { width(kWide); height(28); fLabel->setHidden(true); }
+  static constexpr float kW = 62;
+  CpuMeter() : Button("") { width(kW); height(28); fLabel->setHidden(true); }
   void set(double pct) { int v = (int)std::lround(pct); if (v != fV) { fV = v; invalidate(); } }
   int value() const { return fV; }  // -1 = nothing to measure
   // the engine's load, 0..100 (-1 = none); asked at most once a second: while frames are drawn and a few seconds after Stop
@@ -257,7 +256,6 @@ class CpuMeter : public Button {
 
  private:
   int fV = -1, fLeft = 0;
-  bool fOnArrow = false, fHotArrow = false;
   double fAt = -1;
 };
 
@@ -276,6 +274,23 @@ class MidiLights : public Button {
  private:
   double fAt[2] = {-10, -10};
   bool fOn[2] = {false, false};
+};
+
+// Ableton Link: there while it is Enabled. Two dots with a line between them and how many others play along; yellow while Play waits for
+// the bar. Drawn again only when one of these changes.
+class LinkSign : public Button {
+ public:
+  static constexpr float kW = 38;
+  LinkSign() : Button("") { width(kW); height(28); fLabel->setHidden(true); menuMark = false; }
+  void show(int others, bool waits);
+  int others() const { return fOthers; }
+  bool waits() const { return fWaits; }
+  void paint(SkCanvas* c, const Ctx& x) override;
+  std::string describe() const override { return "Ableton Link, " + std::to_string(fOthers) + (fOthers == 1 ? " other" : " others"); }
+
+ private:
+  int fOthers = 0;
+  bool fWaits = false;
 };
 
 }  // namespace fn::ui

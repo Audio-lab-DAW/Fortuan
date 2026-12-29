@@ -36,6 +36,8 @@ Glyph sign(const char* name) {
   if (all.empty())
     for (const auto& [n, d] : std::initializer_list<std::pair<const char*, const char*>>{
              {"laptop", "M3.2 3.4H12.8V10.4H3.2ZM1.6 12.8H14.4"},
+             {"web", "M2.200 8a5.800 5.800 0 1 0 11.600 0a5.800 5.800 0 1 0 -11.600 0M2.200 8H13.800M8 2.200C5 5 5 11 8 13.800M8 2.200C11 5 11 11 8 13.800"},
+             {"into", "M2 8H13M9.600 4.600L13 8L9.600 11.400"},
              {"card", "M1.8 4.2H14.2V11.8H1.8ZM3.7 8a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0 -2.6 0M8 8a1.1 1.1 0 1 0 2.2 0a1.1 1.1 0 1 0 -2.2 0M12.2 6.4V9.6"},
              {"dim", "M1.6 6V10H4L7.4 13V3L4 6ZM11.8 4V11.4M9.6 9.2L11.8 11.4L14 9.2"},
              {"mono", "M2.4 8a5.6 5.6 0 1 0 11.2 0a5.6 5.6 0 1 0 -11.2 0M6.7 8a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0 -2.6 0"},
@@ -69,11 +71,48 @@ class SignButton : public FaceButton {  // a FaceButton with one of these
   std::string fPic;
 };
 
+class TopButton : public SignButton {  // at the top of Fortuan: red while DIM is on
+ public:
+  using SignButton::SignButton;
+  void paint(SkCanvas* c, const Ctx& x) override {
+    if (!fOn) { SignButton::paint(c, x); return; }
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), ctlCorner(3), ctlCorner(3)), fillP(x.th.rec));
+    picture(c, {bounds().left() + 14, bounds().centerY()}, SK_ColorWHITE);
+  }
+};
+
+class SwitchButton : public Button {  // a picture, a word and a small switch: on or off (Ilja's pick SW1, 28 Dec 2026)
+ public:
+  SwitchButton(const char* pic, const std::string& text, float wide, std::function<void()> click) : Button("", std::move(click)), fPic(pic), fText(text) {
+    fLabel->setHidden(true);
+    padding(0);
+    width(wide).height(26).shrink(0);
+    glows = false;
+  }
+  std::string describe() const override { return fText; }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    const Theme& t = x.th;
+    const SkRect b = bounds();
+    const float rad = ctlCorner(3);
+    c->drawRRect(SkRRect::MakeRectXY(b, rad, rad), fillP(hovered() ? mix(t.ink, t.strip, .07f) : t.strip));
+    drawGlyph(c, sign(fPic), {b.left() + 16, b.centerY()}, fOn ? t.ink : t.lab, 15);
+    textAt(c, x, fText, b.left() + 29, b.centerY() + 4.3f, 12, fOn ? t.ink : t.lab);
+    const SkRect s = SkRect::MakeXYWH(b.right() - 34, b.centerY() - 7, 26, 14);
+    c->drawRRect(SkRRect::MakeRectXY(s, 7, 7), fillP(fOn ? t.accentFill : t.display));
+    if (!fOn) c->drawRRect(SkRRect::MakeRectXY(s.makeInset(.5f, .5f), 6.5f, 6.5f), lineP(t.mut));
+    c->drawCircle(fOn ? s.right() - 7 : s.left() + 7, s.centerY(), fOn ? 5 : 4, fillP(fOn ? SK_ColorWHITE : t.lab));
+  }
+
+ private:
+  const char* fPic;
+  std::string fText;
+};
+
 float pos(double db) { return db <= Outputs::kLow + .2 ? 0.f : (float)std::sqrt(std::pow(10, db / 20)); }  // the Mixer's scale, 0 dB at the top: an output only gets quieter
 double dbAt(float p) { return p <= .053f ? Outputs::kLow : 40 * std::log10(std::min(p, 1.f)); }
 std::string dbText(double db) { if (db <= Outputs::kLow + .2) return "Off"; char t[24]; std::snprintf(t, sizeof t, "%.1f dB", std::abs(db) < .05 ? 0.0 : db); return t; }
 std::string hzText(double f) { char t[24]; std::snprintf(t, sizeof t, f < 1000 ? "%.0f Hz" : "%.1f kHz", f < 1000 ? f : f / 1000); return t; }
-const char* pictureOf(const Output& o) { return o.usb ? "card" : o.mac || o.name == "Speakers" ? "laptop" : "phones"; }
+const char* pictureOf(const Output& o) { return o.web ? "web" : o.usb ? "card" : o.mac || o.name == "Speakers" ? "laptop" : "phones"; }
 
 // ------------------------------------------------------------------------------------------------- one output
 class Strip : public View {
@@ -87,12 +126,12 @@ class Strip : public View {
     fMute = add<SignButton>("speaker", "", [this] { fO.setMuted(fId, !fO.muted(fId)); }, "Mute");
   }
   const std::string& id() const { return fId; }
-  std::string describe() const override { const Output* o = fO.of(fId); return "output " + (o ? o->name : fId); }
+  std::string describe() const override { const Output* o = fO.of(fId); return (o && o->web ? "source " : "output ") + (o ? o->name : fId); }
   bool chosen = false;
   void sync() {
     fMute->setOn(fO.muted(fId));
     fMute->setPic(fO.muted(fId) ? "mute" : "speaker");
-    fMute->tip = fO.muted(fId) ? "Sound back on" : "Mute this output";
+    fMute->tip = fO.muted(fId) ? "Sound back on" : fId == Outputs::kWeb ? "Mute web" : "Mute this output";
     invalidate();
   }
   void level(const Outputs::Heard& h) {
@@ -128,7 +167,8 @@ class Strip : public View {
     textAt(c, x, n, b.centerX() - textW(x, n, 11.5f) / 2, 41, 11.5f, t.ink, false, chosen);
     // its curve, small
     const SkRect m = SkRect::MakeXYWH(7, 49, kStripW - 14, 24);
-    c->drawRect(m, fillP(t.display));
+    if (o->web) drawGlyph(c, sign("into"), {m.centerX(), m.centerY()}, t.mut, 16);  // it goes into the outputs beside it
+    else c->drawRect(m, fillP(t.display));
     if (o->eq) {
       const Curve& k = fO.curve(fId);
       SkPathBuilder w;
@@ -182,7 +222,7 @@ class Strip : public View {
   }
   Cursor cursorAt(SkPoint p, uint32_t) const override { return p.y() > lane().top() - 12 && p.y() < lane().bottom() + 12 ? Cursor::SizeV : Cursor::Arrow; }
   bool dragsLayer(SkPoint) const override { return false; }
-  std::string helpAt(SkPoint, SkRect*) const override { const Output* o = fO.of(fId); return o ? o->name + (o->now ? ". Plays now" : "") + (o->eq ? "" : ". This card works without equalizer") : ""; }
+  std::string helpAt(SkPoint, SkRect*) const override { const Output* o = fO.of(fId); if (o && o->web) return "Volume of web's sound. It never gets into a song"; return o ? o->name + (o->now ? ". Plays now" : "") + (o->eq ? "" : ". This card works without equalizer") : ""; }
 
  private:
   static constexpr float kMid = 37, kTop = 90;
@@ -485,6 +525,12 @@ class HelpView : public View {
   }
 };
 
+class Rule : public View {  // between sources and outputs
+ public:
+  Rule() { width(1).height(kTall); }
+  void paint(SkCanvas* c, const Ctx& x) override { c->drawRect(bounds(), fillP(x.th.line)); }
+};
+
 class Limit : public View {  // the limiter's sign
  public:
   Limit() { width(22).height(24); tip = "Limiter: lights up when it holds back a peak"; }
@@ -510,7 +556,7 @@ class OutputsSheet : public rest::Sheet {
     fPlaces = top->add<View>();
     fPlaces->row().alignItems(1).gap(4);
     top->add<View>()->grow();
-    fDim = top->add<DimButton>([this](bool on) { fO.setDim(on); }, true);
+    fDim = top->add<DimButton>([this](bool on) { fO.setDim(on); });
     top->add<View>()->width(14);
     fQuiet = top->add<SignButton>("mute", "", [this] { fO.setQuiet(!fO.quiet()); }, "Mute all outputs");
     fQuiet->tip = "Mute: silence on every output";
@@ -534,8 +580,8 @@ class OutputsSheet : public rest::Sheet {
     fName = h->add<Label>("", 3, Label::Ink, 600);
     fName->oneLine();
     h->add<View>()->width(4);
-    fOn = h->add<SignButton>("curve", "Equalizer", [this] { edit([](Curve& c) { c.on = !c.on; }); });
-    fRoom = h->add<SignButton>("room", "Room Correction", [this] { if (fS.app.room().place()) fS.app.room().setOn(!fS.app.room().on()); else openRoomWindow(fS.app); sync(); });
+    fOn = h->add<SwitchButton>("curve", "Equalizer", 128, [this] { edit([](Curve& c) { c.on = !c.on; }); });
+    fRoom = h->add<SwitchButton>("room", "Room Correction", 174, [this] { if (fS.app.room().place()) fS.app.room().setOn(!fS.app.room().on()); else openRoomWindow(fS.app); sync(); });
     fMeasure = h->add<SignButton>("mic", "", [this] { openRoomWindow(fS.app); }, "Measure room");
     fMeasure->tip = "Measure a room, or choose one";
     fFlat = h->add<SignButton>("back", "", [this] { edit([](Curve& c) { for (EqPoint& p : c.points) p.g = 0; }); }, "Flat");
@@ -596,6 +642,7 @@ class OutputsSheet : public rest::Sheet {
         }
       }
     }
+    if (const Output* w = fO.of(Outputs::kWeb); (w ? w->db : 1) != fWebDb) { fWebDb = w ? w->db : 1; sync(); }  // it came, went, or its fader at the top moved
     if (fO.live() != fLive) { fLive = fO.live(); if (fLive) fO.unlock(false); sync(); }
     if (fS.app.room().on() != fRoom->on()) sync();
     wakeAt(t + (plays ? 1 / 30.0 : .25));
@@ -603,15 +650,20 @@ class OutputsSheet : public rest::Sheet {
 
   void sync() {
     std::vector<std::string> ids;
+    const bool web = fO.of(Outputs::kWeb);
+    if (web) ids.push_back(Outputs::kWeb);  // sources first, a line, then where it all goes
     for (const Output& o : fO.list()) ids.push_back(o.id);
     if (ids != fIds) {
       fIds = ids;
       fList.clear();
       fStrips->clearChildren();
-      if (!fO.of(fSel)) { fSel = ids.empty() ? "" : ids[0]; for (const Output& o : fO.list()) if (o.now) fSel = o.id; }
-      for (const std::string& id : ids) fList.push_back(fStrips->add<Strip>(fO, id, [this](const std::string& i) { pick(i); }, [this](const std::string& i, SkPoint at) { menu(i, at); }));
-      if (ids.empty()) { Label* l = fStrips->add<Label>("No sound card found", 1, Label::Mut); l->width(kStripW); l->lines(3); }
-      width((float)std::max<size_t>(1, ids.size()) * (kStripW + 6) - 6 + kCurveW + 12 + 28);
+      if (!fO.of(fSel)) { fSel = fO.list().empty() ? "" : fO.list()[0].id; for (const Output& o : fO.list()) if (o.now) fSel = o.id; }
+      for (const std::string& id : ids) {
+        fList.push_back(fStrips->add<Strip>(fO, id, [this](const std::string& i) { pick(i); }, [this](const std::string& i, SkPoint at) { menu(i, at); }));
+        if (id == Outputs::kWeb) fStrips->add<Rule>();
+      }
+      if (fO.list().empty()) { Label* l = fStrips->add<Label>("No sound card found", 1, Label::Mut); l->width(kStripW); l->lines(3); }
+      width((float)(std::max<size_t>(1, fO.list().size()) + (web ? 1 : 0)) * (kStripW + 6) + (web ? 7 : 0) - 6 + kCurveW + 12 + 28);
       relayout();
     }
     for (Strip* s : fList) { s->chosen = s->id() == fSel; s->sync(); }
@@ -666,7 +718,7 @@ class OutputsSheet : public rest::Sheet {
   CurveView* curveView() { return fCurve; }
 
  private:
-  void pick(const std::string& id) { if (id == fSel) return; fSel = id; fCurve->sel = 0; fCurve->rest(); fEar.clear(); sync(); }
+  void pick(const std::string& id) { if (id == fSel || id == Outputs::kWeb) return; fSel = id; fCurve->sel = 0; fCurve->rest(); fEar.clear(); sync(); }
   template <class F> void edit(F f) { Curve c = fO.curve(fSel); f(c); fO.setCurve(fSel, c); }
   template <class F> void point(F f) {
     const int i = fCurve->sel;
@@ -688,7 +740,7 @@ class OutputsSheet : public rest::Sheet {
   }
   void menu(const std::string& id, SkPoint at) {
     const Output* o = fO.of(id);
-    if (!o) return;
+    if (!o || o->web) return;
     std::vector<ui::MenuItem> m;
     ui::MenuItem p{"Play Through This Output", [this, id] { fO.play(id); }};
     m.push_back(std::move(p));
@@ -707,14 +759,15 @@ class OutputsSheet : public rest::Sheet {
   std::string fSel;
   View *fPlaces = nullptr, *fStrips = nullptr, *fEq = nullptr, *fRow = nullptr, *fHelp = nullptr;
   DimButton* fDim = nullptr;
-  SignButton *fQuiet = nullptr, *fMono = nullptr, *fMore = nullptr, *fAsk = nullptr, *fOn = nullptr, *fRoom = nullptr, *fMeasure = nullptr, *fFlat = nullptr, *fBin = nullptr, *fKind[3] = {};
+  SwitchButton *fOn = nullptr, *fRoom = nullptr;
+  SignButton *fQuiet = nullptr, *fMono = nullptr, *fMore = nullptr, *fAsk = nullptr, *fMeasure = nullptr, *fFlat = nullptr, *fBin = nullptr, *fKind[3] = {};
   Label *fName = nullptr, *fNo = nullptr;
   NumberField *fHz = nullptr, *fDb = nullptr, *fQ = nullptr;
   CurveView* fCurve = nullptr;
   Limit* fLimit = nullptr;
   std::vector<float> fSpec;
   FeedbackEar fEar;
-  double fNext = 0;
+  double fNext = 0, fWebDb = 1;
   int fAt = -1;
   bool fLive = false;
   std::shared_ptr<int> fHere = std::make_shared<int>(0);
@@ -722,10 +775,10 @@ class OutputsSheet : public rest::Sheet {
 }  // namespace
 
 // ------------------------------------------------------------------------------------------------- DIM
-DimButton::DimButton(std::function<void(bool)> set, bool big) : Button("", nullptr), fSet(std::move(set)), fBig(big) {
+DimButton::DimButton(std::function<void(bool)> set) : Button("", nullptr), fSet(std::move(set)) {
   fLabel->setHidden(true);
   padding(0);
-  width(big ? 138 : 62).height(big ? 38 : 20);
+  width(70).height(28);
   shrink(0);
   glows = false;
   tip = "Dim: everything 20 dB quieter at once. Press again: the sound fades back up";
@@ -747,30 +800,26 @@ bool DimButton::pointer(const PointerEvent& e, SkPoint p) {
 void DimButton::paint(SkCanvas* c, const Ctx& x) {
   const Theme& t = x.th;
   const SkRect b = bounds();
-  const float rad = ctlCorner(3), line = fBig ? 2 : 1.5f;
+  const float rad = ctlCorner(3), line = 1.5f;
   c->drawRRect(SkRRect::MakeRectXY(b, rad, rad), fillP(fOn ? t.rec : mix(t.rec, t.panel, hovered() ? .34f : .2f)));
   SkPaint e = lineP(t.rec, line);
   e.setAntiAlias(true);
   c->drawRRect(SkRRect::MakeRectXY(b.makeInset(line / 2, line / 2), rad, rad), e);
   const SkColor ink = fOn ? SK_ColorWHITE : t.ink;
-  const float size = fBig ? 16 : 11.5f, w = textW(x, "DIM", size), more = fBig && fOn ? 50 : 0, pic = fBig ? 20 : 14;
-  float px = b.centerX() - (pic + 6 + w + more) / 2;
+  const float size = 12.5f, w = textW(x, "DIM", size), pic = 15;
+  float px = b.centerX() - (pic + 6 + w) / 2;
   drawGlyph(c, sign("dim"), {px + pic / 2, b.centerY()}, ink, pic);
   px += pic + 6;
   textAt(c, x, "DIM", px, b.centerY() + size * .36f, size, ink, false, true);
-  if (more > 0) textAt(c, x, "-20 dB", px + w + 9, b.centerY() + 4, 11.5f, ink);
 }
 
 // ------------------------------------------------------------------------------------------------- at the top of Fortuan
 void Outputs::addTop() {
   ArrangeScreen* A = fSys.app.arrangement();
   if (!A || !A->topBar()) return;
-  View* v = fTop = A->topBar()->add<View>();
-  v->row().alignItems(1).gap(6).shrink(0).alignSelf(1);
-  auto* b = v->add<SignButton>("speaker", "Outputs", [this] { openOutputs(fSys); });
-  b->height(20);
-  b->tip = "Outputs: volume and equalizer of speakers, headphones and sound cards";
-  fTopDim = v->add<DimButton>([this](bool on) { setDim(on); }, false);
+  fTop = A->topBar()->add<TopButton>("speaker", "Outputs", [this] { openOutputs(fSys); });
+  fTop->height(20).alignSelf(1).shrink(0);
+  fTop->glows = false;
 }
 
 double ringing() { rest::Sheet* o = rest::findSheet("outputs"); return o ? static_cast<OutputsSheet*>(o)->curveView()->ringing() : 0; }

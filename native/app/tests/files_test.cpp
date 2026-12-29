@@ -28,6 +28,7 @@
 #include "files/voice_in.h"
 #include "json.h"
 #include "value.h"
+#include "imports/build.h"
 #include "pianoroll/midi_file.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
@@ -258,6 +259,12 @@ int main(int argc, char** argv) {
     lim.ceiling = -1;
     files::PostReport r2 = files::postProcess(hot, lim);
     check(r2.after.truePeak <= -0.85 && r2.limitedDb < -3, "true-peak limiter: +3 dBFS comes out at or under -1 dBTP (" + fmt(r2.after.truePeak) + ", " + fmt(r2.limitedDb) + " dB)");
+    files::Pcm held = sine(1000, .8995, 2.0);  // -0.92 dBFS: what a Limiter on the Master at -1 dB may leave
+    const std::vector<float> was = held.L;
+    lim.allow = .15;
+    const bool same = files::postProcess(held, lim).limitedDb == 0 && held.L == was;
+    files::Pcm loud = sine(1000, 1.4, 2.0);
+    check(same && files::postProcess(loud, lim).limitedDb < -3, "a song that the Limiter on the Master holds is not limited twice, one that is too loud still is");
     files::Pcm n = sine(997, 0.5, 2.0);
     files::PostOpts np;
     np.normalizePeak = -0.1;
@@ -481,6 +488,19 @@ int main(int argc, char** argv) {
   }
   if (ui::View* c = findAny("Close")) click(c);
   settle(0.2);
+
+  // Quick export: no window of choices, but it says how far it is, and it ends
+  {
+    host.nextSave = out + "/Quick.wav";
+    fr.cmds.run("file.quickStems");
+    ex = FS.exporter();
+    check(findAny("Cancel") != nullptr, "Quick export shows how far it is");
+    const bool rested = ex && until([&] { return !ex->busy(); }, 60);
+    settle(0.2);
+    int quick = 0;
+    for (auto& e : fs::directory_iterator(out + "/Quick stems", ec)) quick += e.path().extension() == ".wav";
+    check(rested && ex->ok() && quick == playing && fs::exists(out + "/Quick.wav") && !findAny("Cancel"), "it ends with the song and every stem (" + std::to_string(quick) + ")");
+  }
 
   // new audio: placed at the playhead on a new track, kept in the file after a save and a reopen
   {
@@ -1532,6 +1552,62 @@ int main(int argc, char** argv) {
 #else
   if (engine) check(false, "--engine needs a build with FN_ENGINE");
 #endif
+
+  // DAWproject: the window says who opens it and asks for the tracks' own sound; each playing track comes as audio too
+  {
+    song::Song brief;  // short, so that this takes no time
+    std::string e2;
+    fm::Value v;
+    fm::json::read(R"({"bpm":120,"tracks":[{"id":"a","kind":"inst","name":"Lead","inst":{"type":"keys"},"fx":[],"clips":[{"id":"c1","start":0,"len":8,"notes":[{"p":60,"s":0,"l":4,"v":0.9}]}]},
+      {"id":"b","kind":"inst","name":"Bass","inst":{"type":"keys"},"fx":[],"clips":[{"id":"c2","start":4,"len":4,"notes":[{"p":40,"s":0,"l":4,"v":0.9}]}]}]})", v, e2);
+    check(brief.openValue(v, "Small") && brief.saveCopy(out + "/Small.421", e2, false) && app->openSong(out + "/Small.421"), "a small song opens " + e2);
+    settle(0.3);
+    const int playing = 2;
+    host.nextSave = out + "/Swap.dawproject";
+    fr.cmds.run("file.exportDawproject");
+    settle(0.3);
+    shot("daw-ask");
+    ui::View* with = findAny("With Finished Sound");
+    check(with && findAny("Without Sound") && findAny("Cancel"), "Export as DAWproject asks whether finished sound goes along");
+    if (with) click(with);
+    files::Exporter* ex = FS.exporter();
+    shot("daw-render");
+    const bool rested = ex && until([&] { return !ex->busy(); }, 60);
+    check(rested && ex->ok() && fs::exists(host.nextSave), "it renders the tracks and writes the file (" + (ex ? ex->summary() : std::string()) + ")");
+    settle(0.3);
+    shot("daw-left-out");
+    ui::View* fine = findAny("OK");
+    check(fine != nullptr, "a window says what other programs get");
+    if (fine) click(fine);
+    settle(0.2);
+    imports::Project back;  // as the reader gives it: 25 long sounds are not put into a song for this
+    std::string err;
+    check(imports::readForeign(host.nextSave, back, err), "the file opens again " + err);
+    int sounds = 0, loose = 0, group = -1;
+    for (size_t i = 0; i < back.tracks.size(); ++i) if (back.tracks[i].kind == imports::FTrack::Group && back.tracks[i].name == "Finished sound") group = (int)i;
+    for (auto& t : back.tracks) {
+      if (group < 0 || t.parent != group) { loose += t.kind != imports::FTrack::Group && t.kind != imports::FTrack::Return && !t.mute; continue; }
+      if (t.clips.size() != 1 || t.clips[0].start != 0) continue;
+      std::ifstream f(fs::u8path(t.clips[0].file), std::ios::binary);
+      std::vector<char> part(1 << 20);
+      bool heard = false;
+      f.seekg(1024);
+      while (!heard && f.read(part.data(), (std::streamsize)part.size())) heard = std::count(part.begin(), part.end(), '\0') < (long)part.size() / 2;
+      sounds += heard;
+    }
+    std::error_code gone;
+    fs::remove_all(fs::u8path(back.temp), gone);
+    check(sounds == playing && loose == 0, "every playing track is there as sound (" + std::to_string(sounds) + " of " + std::to_string(playing) + "), the others are muted");
+    host.nextSave = out + "/Live.als";
+    { std::ofstream(host.nextSave) << "a set"; }
+    fr.cmds.run("file.exportDawproject");
+    settle(0.2);
+    if (ui::View* g = findAny("Without Sound")) click(g);
+    settle(0.2);
+    check(fs::file_size(host.nextSave) == 5 && fs::exists(host.nextSave + ".dawproject"), "another program's file is never written over");
+    if (ui::View* g = findAny("OK")) click(g);
+    settle(0.2);
+  }
 
   app.reset();
   std::printf("%d failed\n", gFails);

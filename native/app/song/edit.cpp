@@ -996,11 +996,35 @@ bool Song::splitAtHits(const std::string& id, double minGap) {
   int ti, ci;
   if (!findClip(id, ti, ci)) return false;
   const Clip& c = tracks[ti].clips[ci];
+  std::vector<double> cuts;
+  auto split = [&] {
+    if (cuts.empty()) return false;
+    std::string cur = id;
+    for (double at : cuts) {
+      splitClips({cur}, at);
+      // the piece after the cut is the one to cut again: the clip on this track that starts at `at`
+      for (const Clip& k : tracks[ti].clips) if (std::fabs(k.start - at) < 1e-6) cur = k.id;
+    }
+    return true;
+  };
+  if (auto own = audio.find(c.buf); !c.midi && own != audio.end() && !own->second.cuts.empty()) {  // the file says where
+    for (double s : own->second.cuts) {
+      double b = s * bpm / 60;
+      if (c.warpOn && c.warp.size() > 1) {
+        size_t i = 1;
+        while (i + 1 < c.warp.size() && c.warp[i].s < s) ++i;
+        const auto &a = c.warp[i - 1], &z = c.warp[i];
+        b = a.b + (z.b - a.b) * (s - a.s) / std::max(1e-9, z.s - a.s);
+      }
+      b -= c.off;
+      if (b > 1 / 64.0 && b < c.len - 1 / 64.0) cuts.push_back(c.start + b);
+    }
+    if (!cuts.empty()) return split();
+  }
   auto pk = peaks.find(c.buf);
   if (c.midi || pk == peaks.end() || pk->second.n() < 4) return false;
   const Peaks& P = pk->second;
   const double bpb = (P.frames / P.sr / P.n()) * bpm / 60.0;  // beats per peak bin
-  std::vector<double> cuts;
   double last = -1e9, env = 0;
   for (int i = (int)std::floor(c.off / bpb); i < P.n(); ++i) {
     double b = i * bpb - c.off;  // clip beat
@@ -1009,14 +1033,7 @@ bool Song::splitAtHits(const std::string& id, double minGap) {
     if (a > 0.12 && a > env * 2.2 && b - last >= minGap && b > 0.05) { cuts.push_back(c.start + b); last = b; }
     env = std::max(a, env * 0.85);
   }
-  if (cuts.empty()) return false;
-  std::string cur = id;
-  for (double at : cuts) {
-    splitClips({cur}, at);
-    // the piece after the cut is the one to cut again: the clip on this track that starts at `at`
-    for (const Clip& k : tracks[ti].clips) if (std::fabs(k.start - at) < 1e-6) cur = k.id;
-  }
-  return true;
+  return split();
 }
 
 // ---------------------------------------------------------------------------------------------------- tracks
@@ -1580,6 +1597,41 @@ bool Song::setWarpMode(const std::string& clipId, const std::string& mode) {
   return true;
 }
 
+// ---------------------------------------------------------------------------------------------------- room for speech
+
+std::vector<Pt> Song::speechRoom() const {
+  const Value V = value().get("video"), N = V.get("sounds");
+  std::vector<Pt> out;
+  if (!V.isObj() || (V.get("room").isBool() && !V.get("room").boolean())) return out;
+  constexpr double kIn = 0.25, kOut = 0.45;  // seconds: down before the first word, back after the last
+  const double at = V.get("at").num();
+  std::vector<std::pair<double, double>> L;
+  for (size_t i = 0; i < N.size(); ++i) {
+    const Value n = N.at(i);
+    if (text(n.get("kind")) == "speech" && n.get("b").num() > n.get("a").num()) L.push_back({at + n.get("a").num(), at + n.get("b").num()});
+  }
+  std::sort(L.begin(), L.end());
+  for (size_t i = 0; i < L.size();) {
+    double b = L[i].second;
+    size_t j = i + 1;
+    for (; j < L.size() && L[j].first - kIn < b + kOut; ++j) b = std::max(b, L[j].second);  // too close to come back between them
+    auto dot = [&](double s, double v) { Pt p; p.b = tempo.beatOf(std::max(0.0, s)); p.v = v; if (out.empty() || p.b > out.back().b + 1e-6) out.push_back(p); else out.back().v = v; };
+    dot(L[i].first - kIn, 0);
+    dot(L[i].first, 1);
+    dot(b, 1);
+    dot(b + kOut, 0);
+    i = j;
+  }
+  return out;
+}
+
+bool Song::roomRuled(const std::string& pid) const {
+  if (pid.size() < 7 || pid.compare(0, 2, "t:") || pid.compare(pid.size() - 4, 4, ":vol")) return false;
+  const int t = trackIndex(pidTrack(pid));
+  if (t < 0 || tracks[(size_t)t].film || tracks[(size_t)t].bus || tracks[(size_t)t].group) return false;
+  return value().get("video").isObj() && !speechRoom().empty();
+}
+
 // ---------------------------------------------------------------------------------------------------- engine lanes
 
 // Every lane of a knob the engine has (volume, pan, sends, instrument and effect knobs) and every modulator on one. A modulated
@@ -1601,6 +1653,10 @@ std::string Song::autoListJson(const AutoArgs& a) const {
   for (const std::string& id : mod) if (!std::count(ids.begin(), ids.end(), id)) ids.push_back(id);
   const std::vector<std::string> brought = a.parts ? livePids() : std::vector<std::string>();  // Live: what its parts bring (song/part_macros.h)
   for (const std::string& id : brought) if (!std::count(ids.begin(), ids.end(), id)) ids.push_back(id);
+  // the music makes room for the film's speech. A raw part of the song (a track being bounced) has none: it would come twice
+  const std::vector<Pt> talk = a.sections && !a.parts ? speechRoom() : std::vector<Pt>();
+  if (!talk.empty())
+    for (const Track& t : tracks) if (const std::string id = "t:" + t.id + ":vol"; roomRuled(id) && !std::count(ids.begin(), ids.end(), id)) ids.push_back(id);
   auto inHand = [&a](const std::string& id) -> const double* {
     if (a.parts)
       if (const auto m = a.parts->hand.find(id); m != a.parts->hand.end()) return &m->second;  // moved by a macro in the hand
@@ -1656,14 +1712,20 @@ std::string Song::autoListJson(const AutoArgs& a) const {
     std::vector<Pt> pts;
     std::vector<al::RandPt> rnd;
     if (!held && t.read && pa != pauto.end() && !fm::scene::truthy(PO.get(id))) pts = bakeRandom(pa->second, rnd);
+    const bool under = !talk.empty() && !held && k.kind == Knob::Vol && roomRuled(id);
     if (mixes && a.sections && !held) {
-      if (pts.empty() && (!mods.empty() || part)) pts = sectionSteps(id, k);  // (a knob nothing else moves: sectionList below)
+      if (pts.empty() && (!mods.empty() || part || under)) pts = sectionSteps(id, k);  // (a knob nothing else moves: sectionList below)
       if (!part && !heard.empty() && std::count(heard.begin(), heard.end(), 0) > 0) {  // muted in some section
         if (pts.empty()) { Pt p; p.v = k.base(); pts.push_back(p); }
         else if (!rnd.empty()) { pts = bake(pa->second); rnd.clear(); }  // (random dots stand in their middle there)
         pts = mutedLane(pts, heard);
         mods.clear();  // a modulator would open it there
       }
+    }
+    if (under) {
+      if (pts.empty()) { Pt p; p.v = k.base(); pts.push_back(p); }
+      else if (!rnd.empty()) { pts = bake(pa->second); rnd.clear(); }
+      pts = laneThrough(pts, talk, [&](double b, double v) { const double g = k.real(v); return g <= 0 ? v : k.norm(g * std::pow(10, kSpeechRoom * ptsAt(talk, b, 0) / 20)); });
     }
     if (sideFrom < kNoSide) pts = partEdges(pts, rnd, k.base());  // no line runs from the song into a part beside it
     if (part && !held) {
@@ -1731,6 +1793,7 @@ std::string Song::autoListJson(const AutoArgs& a) const {
   for (size_t i = 0; i < tracks.size(); ++i)
     if (kept((int)i))
       if (const std::string c = morphChoices(T, (int)i, tempo.secOf(endBeat), endBeat, dialLane); !c.empty()) o += (o.size() > 1 ? "," : "") + c;
+  if (a.sections) limiterList(a, listed, o);  // before the mixes of the sections, which then leave these dials alone
   sectionList(a, listed, o);
   return o + "]";
 }

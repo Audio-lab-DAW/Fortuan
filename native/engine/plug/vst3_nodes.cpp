@@ -6,6 +6,7 @@
 // The instances live in a cache keyed by the page's key, so loading the project again keeps them (see plug_hooks.h).
 #include "vst3_nodes.h"
 #include "plug_hooks.h"
+#include "fingers.h"
 #include "plug_ui.h"
 #include "plug_snap.h"
 #include "ara_link.h"   // task ARA stage 2
@@ -212,7 +213,13 @@ static void barsOf(ProcessContext& c) {
 class VstInstrument : public inst::Instrument {
 public:
     bool restsExact() const override { return false; }   // a plug-in may play by itself
-    explicit VstInstrument(std::shared_ptr<PluginInstance> p) : p_(std::move(p)) { notes_.reserve(kMaxEvents); }
+    // mpe: what the user chose for this plug-in ("on", "off"); anything else: on when the plug-in can do it
+    VstInstrument(std::shared_ptr<PluginInstance> p, const std::string& mpe) : p_(std::move(p)) {
+        notes_.reserve(kMaxEvents);
+        const int can = p_->perNote(); const bool on = mpe == "on" || (mpe != "off" && (can || mpeByName(p_->info().name)));
+        fingers_.mpe(on); zone_ = can == 2 ? -1 : on ? 15 : mpe == "off" && can == 1 ? 0 : -1;
+    }
+    bool fingers() const override { return true; }
     const std::vector<inst::ParamInfo>& params() const override { static const std::vector<inst::ParamInfo> none; return none; }
     void setJson(const JValue& o) override { set("og", o["og"].num(0)); }   // the device's Gain; the rest is the plug-in's own
     const void* shared() const override { return p_.get(); }
@@ -221,6 +228,7 @@ public:
     void songPos(long frame, double beat0) override { at_ = frame; beat0_ = beat0; song_ = true; }
     // task NB, live notes: controllers go to the plug-in (its IMidiMapping); sustain too, when the plug-in maps it
     bool control(int kind, int num, double v) override {
+        if (FingerCtl::is(kind)) { fingers_.control(kind, v); return true; }
         if (kind < 1 || kind > 3 || notes_.size() >= kMaxEvents) return false;
         if (kind == 1 && num == 64 && !p_->mapsController(64)) return false;
         NoteEvent e; e.offset = 0; e.kind = kind; e.pitch = num & 127; e.velocity = (float)v; notes_.push_back(e);
@@ -228,12 +236,18 @@ public:
     }
 protected:
     void setExtra(const std::string& k, double v) override { if (const long long id = plugParamId(k); id >= 0) p_->automate((uint32_t)id, v); }   // a lane or a modulator (audio thread)
-    void onNoteOn(int pitch, double vel) override { note(true, pitch, vel); }
-    void onNoteOff(int pitch) override { note(false, pitch, 0); }
+    void onNoteOn(int pitch, double vel) override { if (pitch >= 0 && pitch < 128 && !fingers_.noteOn(pitch, vel)) note(true, pitch, vel); }
+    void onNoteOff(int pitch) override { if (pitch >= 0 && pitch < 128 && !fingers_.noteOff(pitch, held_[pitch])) note(false, pitch, 0); }
     void onAllOff() override {
+        fingers_.allOff();
         for (int k = 0; k < 128; k++) if (held_[k]) { note(false, k, 0); }
     }
     void renderSpan(float* L, float* R, int n) override {
+        if (zone_ >= 0 && n > 2 && notes_.empty()) {   // tells a plug-in that hears MIDI how many channels are fingers (MPE Configuration Message)
+            const int m[3][2] = {{101, 0}, {100, 6}, {6, zone_}};
+            for (int i = 0; i < 3; i++) { NoteEvent e; e.offset = i; e.kind = 1; e.pitch = m[i][0]; e.velocity = (float)m[i][1] / 127; notes_.push_back(e); }
+            zone_ = -1;
+        }
         float* out[2] = {L, R};
         ProcessContext c; c.sampleRate = sr_; c.tempo = bpm_; c.offline = npsg::quiet();
         c.playing = RenderContext::rolling() && song_;   // where the song is: a plug-in's own arpeggiator or synced LFO sits on its bars
@@ -253,6 +267,8 @@ private:
     }
     std::shared_ptr<PluginInstance> p_;
     std::vector<NoteEvent> notes_;
+    Fingers<NoteEvent, std::vector<NoteEvent>> fingers_{notes_, kMaxEvents};
+    int zone_ = -1;   // the channels to tell the plug-in about; -1: nothing to say
     bool held_[128] = {};
     int64_t pos_ = 0, at_ = 0;   // frames since it was made; the song's frame
     double beat0_ = 0; bool song_ = false;
@@ -419,7 +435,7 @@ void vst3Install() {
         if (vst3Off.load()) { err = "safe mode: plug-ins are off"; return nullptr; }
         auto p = obtain(spec, sr, true, err);
         if (!p) return nullptr;
-        return std::unique_ptr<inst::Instrument>(new VstInstrument(p));
+        return std::unique_ptr<inst::Instrument>(new VstInstrument(p, spec["mpe"].str()));
     };
     plugHooks().makeFx = [](const JValue& spec, RenderContext& ctx, std::string& err) -> std::unique_ptr<Processor> {
         if (vst3Off.load()) { err = "safe mode: plug-ins are off"; return nullptr; }
@@ -807,5 +823,9 @@ std::string vst3PresetJson(const std::string& key, int index, const std::string&
     return "\"ok\":true,\"key\":" + jstr(key) + (ref.empty() ? ",\"i\":" + std::to_string(index) : ",\"ref\":" + jstr(ref)) + ",\"vals\":" + s;
 }
 void plugUiHand(const std::string& key) { sayHand(key); }
+void plugUiDrag(const std::string& key, double dx, double dy, bool end) {
+    std::function<void(const std::string&)> out; { std::lock_guard<std::mutex> g(vrcOutM); out = vrcOut; }
+    if (out) out("{\"ev\":\"editor\",\"key\":" + jstr(key) + ",\"drag\":" + (end ? "false" : "true") + ",\"dx\":" + jnum(dx) + ",\"dy\":" + jnum(dy) + "}");
+}
 
 }  // namespace al

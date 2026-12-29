@@ -4,21 +4,27 @@
 // limiter, TPDF dither with optional noise shaping). Everything here is plain functions on a stereo float buffer.
 #pragma once
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
+
+#include "loops/loop_info.h"
 
 namespace fn::files {
 
 struct Pcm {
   std::vector<float> L, R;  // R empty = mono
   double sr = 48000;
+  std::shared_ptr<const loops::LoopInfo> loop;  // what the file says about tempo, key and cuts; null = nothing
   size_t frames() const { return L.size(); }
   int channels() const { return R.empty() ? 1 : 2; }
 };
 
-// reading: WAV, FLAC, OGG (stb_vorbis), M4A (FAAD2) or MP3 (dr_mp3), told apart by the file's first bytes
+// reading: WAV, FLAC, OGG (stb_vorbis), M4A and CAF (FAAD2, own Apple Lossless) or MP3 (dr_mp3), told apart by the file's first bytes
 bool readAudio(const std::string& path, Pcm& out, std::string& err);
 bool readAudioBytes(const std::string& bytes, Pcm& out, std::string& err);
+struct WavInfo { double secs = 0, rate = 0; int channels = 0; };
+bool wavInfo(const std::string& path, WavInfo& out);  // from the head of a WAV file, without reading its sound
 
 enum class Format { Wav, Flac, Mp3 };
 struct WriteOpts {
@@ -50,6 +56,7 @@ struct PostOpts {
   double lufsTarget = 0;    // 0 = off, else e.g. -14
   double normalizePeak = 1; // 1 = off, else the peak in dBFS (e.g. -1.0)
   bool limiter = true;      // true-peak safety limiter
+  double allow = 0;         // dB: a file that a Limiter on the Master holds already may be this much over the ceiling and stays as it is
   double ceiling = -1.0;    // dBTP
 };
 struct PostReport {

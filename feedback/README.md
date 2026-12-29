@@ -5,10 +5,11 @@ A page where people say what they would change in Fortuan. `public/` is the page
 - No account, no cookies, no tracking. The IP address is not kept. Contact details are deleted after a year. Everybody can take back an answer right after sending it.
 - `public/choose.js` picks the questions: the ones we know least about come up most, and one with a clear answer is not asked any more.
 - `?from=` in a link says which post somebody came from.
+- The desktop app also sends crash reports (`/api/crashes`) and one picture per answer (JPEG, within 15 minutes of the answer). Taking an answer back deletes its picture. Kept: the newest 5,000 reports for a year, the newest 450 pictures for 180 days. Only the owner can read them.
 
 Try it here: `npm i`, `npm run dev`.
 Put it online: `npx wrangler login`, `npm run deploy`, then once `npx wrangler secret put OWNER_KEY`.
 
-`desk/` and `tools/learn.mjs` group many answers into the main points (`npm run pull`); how that goes is in LEARN.md. Answers land in `data/`, which never goes into the repository. Tests: `npm test`.
+`desk/` and `tools/learn.mjs` group many answers into the main points (`npm run pull`); how that goes is in LEARN.md. `node tools/crashes.mjs pull` and `pictures` fetch crash reports and pictures. All of it lands in `data/`, which never goes into the repository. Tests: `npm test`.
 
 The font is Schibsted Grotesk (SIL Open Font License 1.1).

@@ -15,6 +15,7 @@
 #include <set>
 #include <string>
 
+#include "arrange/hdr_layout.h"
 #include "core/app_core.h"
 #include "core/track_presets.h"
 #include "core/ui/anim.h"
@@ -25,6 +26,7 @@
 #include "midiwin/midiwin.h"
 #include "midiwin/sound.h"
 #include "frame/frame.h"
+#include "frame/changes.h"
 #include "frame/windows_more.h"
 #include "frame/settings_backup.h"
 #include "frame/settings_look.h"
@@ -409,7 +411,7 @@ void testComesBack(const std::string& out) {
     for (auto& e : fs::directory_iterator(dir + "/autosave", ec)) n += e.path().extension() == ".421";
     return n;
   };
-  auto start = [&](Rig& r) { r.fr().prefs.set("general.splash", Json(false)); r.app->newSong(""); r.fr().showStartup(); r.settle(0.2); return r.app->arrangement(); };
+  auto start = [&](Rig& r) { r.fr().prefs.set("setup.done", Json("done")); r.fr().prefs.set("general.splash", Json(false)); r.app->newSong(""); r.fr().showStartup(); r.settle(0.2); return r.app->arrangement(); };
   std::string err;
   {
     Rig r(dir, out);
@@ -495,7 +497,7 @@ void testComesBack(const std::string& out) {
 void testTabs(const std::string& out) {
   const std::string dir = (fs::path(out) / "state" / "tabs").string();
   fs::remove_all(dir);
-  auto start = [&](Rig& r) { r.fr().prefs.set("general.splash", Json(false)); r.app->newSong(""); r.fr().showStartup(); r.settle(0.2); return r.app->arrangement(); };
+  auto start = [&](Rig& r) { r.fr().prefs.set("setup.done", Json("done")); r.fr().prefs.set("general.splash", Json(false)); r.app->newSong(""); r.fr().showStartup(); r.settle(0.2); return r.app->arrangement(); };
   std::string err;
   const std::string one = dir + "/One.421";
   {
@@ -698,6 +700,7 @@ struct Closing {
 };
 
 ui::ArrangeScreen* startApp(Rig& r) {
+  r.fr().prefs.set("setup.done", Json("done"));  // not the first start: no setup card
   r.fr().prefs.set("general.splash", Json(false));
   r.app->newSong("");
   r.fr().showStartup();
@@ -719,7 +722,7 @@ void testAskSave(const std::string& out) {
       A->song()->setBpm(141);
       int swaps = 0;
       UpdateIO io;
-      io.install = [&](const std::string&, const std::string&) { ++swaps; };
+      io.install = [&](const std::string&, const std::string&, bool) { ++swaps; };
       r.fr().updater.setIO(io);
       r.fr().updater.arm();
       r.fr().cmds.run("app.quit");
@@ -849,7 +852,7 @@ void testAskSave(const std::string& out) {
     auto& up = r.fr().updater;
     int swaps = 0;
     UpdateIO io;
-    io.install = [&](const std::string&, const std::string&) { ++swaps; };
+    io.install = [&](const std::string&, const std::string&, bool) { ++swaps; };
     up.setIO(io);
     r.fr().prefs.set("general.restoreSession", Json(false));
     up.arm();
@@ -1670,6 +1673,17 @@ void testNotesAndKeys() {
   check(sorted && !notes.empty() && !notes[0].text.empty() && notes[0].text[0] != ':', "What is new: newest first, 'v1.785 x' and '1.787: x' both read");
   auto p = parseUpdateNotes("v1.2 Old\n\n1.10: Newer\nnot a line\n");
   check(p.size() == 2 && p[0].version == "1.10" && p[0].text == "Newer", "What is new: parser (1.10 after 1.2)");
+  auto q = parseUpdateNotes("v1.3 [new! Mixer] Volume from the button. Drag there.\nv1.3 [fixed Clips] Seams.\nv1.3 [better Tracks] Calmer\nv1.3 [new Clips] Bounce in place. It keeps its notes.\nv1.3 [odd] stays\nv1.2 Old line\n");
+  check(q.size() == 6 && q[0].big && q[0].kind == NoteLine::New && q[0].area == "Mixer" && q[0].title == "Volume from the button" && q[0].detail == "Drag there." &&
+            q[0].text == "Volume from the button. Drag there.", "Change notes: kind, size, part, name and detail");
+  check(q[1].title == "Seams" && q[4].kind == NoteLine::Plain && q[4].text == "[odd] stays" && !q[4].big, "Change notes: a sign that is none stays text");
+  const ChangeOrder o = orderChanges(q);
+  check(o.big.size() == 1 && o.added.size() == 1 && o.better.size() == 1 && o.fixed.size() == 1 && o.plain.size() == 2, "Change notes: big ones apart, then new, better, fixed, and old lines");
+  const auto many = parseUpdateNotes("v2.0 [new Look] A\nv2.0 [new Fortuan OS] B\nv2.0 [new Clips] C\nv2.0 [new Look] D\nv2.0 [new Clips] E\nv2.0 [better Clips] F\n");
+  std::string way;
+  for (auto* n : orderChanges(many).added) way += n->title;
+  check(way == "CEADB", "Change notes: the part with the most new things first, its lines together, Fortuan OS last (" + way + ")");
+  check(notesBetween(q, "1.2", "1.3").size() == 5 && notesBetween(q, "", "1.2").size() == 1, "Change notes: only what is newer than the version before");
   check(snapForArrangement("bar") == "1 bar" && snapForArrangement("off") == "Off" && snapForArrangement("1/8") == "1/8",
         "Snap: setting values in the arrangement's words");
 }
@@ -1804,6 +1818,7 @@ void testWindows(const std::string& out) {
   r.fr().cmds.run("help.whatsNew");
   check(r.layers() == 1 && r.findAny("What is new") != nullptr, "What is new: opens");
   double msNew = r.shot("whats-new");
+  check(r.findAny("Copy") != nullptr && r.findAny("Done") != nullptr && r.findAny("Earlier") != nullptr, "What is new: Copy, Done and the older versions");
   r.closeAll();
 
   // Settings pages with the new rows
@@ -1897,7 +1912,7 @@ void testWindows(const std::string& out) {
     std::vector<std::string> ids;
     for (const char* t : {"Parts of a channel", "Parts of Master"})
       if (auto* m = static_cast<ui::ChannelMap*>(r.findAny(t))) for (auto& q : m->parts()) if (q.id != "pic.on") ids.push_back(q.id);  // (pic.on = mixer.picture, which has its tiles)
-    for (const char* q : {"mixer.meterBallistics", "mixer.peakHold", "mixer.levelWells", "mixer.pinMaster", "mixer.clipFlash", "mixer.groupBand", "mixer.names", "mixer.tileLook", "mixer.picture", "mixer.stereoPicture", "mixer.fader", "mixer.panControl", "mixer.panGhost", "mixer.levelShows", "mixer.scaleNumbers", "mixer.sendMode",
+    for (const char* q : {"mixer.meterBallistics", "mixer.peakHold", "mixer.levelWells", "mixer.pinMaster", "mixer.clipFlash", "mixer.groupBand", "mixer.names", "mixer.tileLook", "mixer.picture", "mixer.stereoPicture", "mixer.fader", "mixer.panControl", "mixer.panGhost", "mixer.levelShows", "mixer.levelColour", "mixer.scaleNumbers", "mixer.sendMode",
                           "mixer.sendsOnOpen", "mixer.stripPx", "mixer.compact", "mixer.masterPx", "mixer.faderPx", "mixer.buttonColours"}) ids.push_back(q);
     for (auto& t : settingsSchema())
       if (t.id == "mixer") for (auto& q : t.rows) if (q.kind != SettingRow::Header) check(std::count(ids.begin(), ids.end(), q.id) == 1, "Mixer page: shows " + q.id);
@@ -2012,6 +2027,31 @@ void testTools(const std::string& out) {
   P.reset("ui.name.transport.capture");
   P.reset("general.tooltips");
   P.set("general.tooltips", Json(false));
+
+  // settings that are made where they are used, and where notes open: in a backup and put back by a reset
+  {
+    ui::HdrLayouts hdr;
+    hdr.hasCompact = true;
+    hdr.compact = ui::HdrLayout::preset("std");
+    const std::vector<std::pair<std::string, Json>> mine = {
+        {"browser.place", Json("right 400")}, {"browser.float", Json("0 900 520")}, {"arrange.toolRight", Json("eraser")},
+        {"arrange.mouseTools", Json("x1=eraser")}, {"arrange.dragMode", Json("xfade")}, {"arrange.hdr.layout", hdr.json()},
+        {"notes.place", Json("window")}};
+    for (auto& [id, v] : mine) P.set(id, v);
+    r.settle(0.2);
+    for (auto& [id, v] : mine) check(!ownData(P, id) && !P.isDefault(id) && P.get(id).dump() == v.dump(), id + " is a setting: " + P.get(id).dump());
+    check(B.keep("with them", 1800000000), "a backup with them");
+    const SettingsBackup with = B.list()[0];
+    for (auto& [id, v] : mine) check(with.values.find(id) != nullptr, id + " is in the backup");
+    B.resetAll(false);
+    r.settle(0.2);
+    for (auto& [id, v] : mine) check(P.isDefault(id), id + ": Reset puts it back: " + P.get(id).dump());
+    B.restore(with);
+    r.settle(0.2);
+    for (auto& [id, v] : mine) check(P.get(id).dump() == v.dump(), id + ": a restore brings it back: " + P.get(id).dump());
+    for (auto& [id, v] : mine) P.reset(id);
+    r.settle(0.2);
+  }
 
   // a file
   P.set("audio.output", Json("card-b"));

@@ -5,10 +5,12 @@
 // check -> available -> download -> checked (size, sha256), unpacked, tried out -> ready -> install.
 // One click does it all (Ilja, 26 Dec 2026): "Update and restart" downloads, and the app closes as soon as it may
 // (AppFrame::updateStep: never while it plays, records or exports, never in Live). Without that click nothing ever restarts.
+// With "Automatic updates" on (Ilja, 27 Dec 2026) the app fetches a new version by itself and puts it in place when the user closes it.
 // Going back takes the same way with an older build out of older-versions.json (tools/native-app/keep_older.py).
 #pragma once
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/ui/widgets.h"
@@ -22,6 +24,7 @@ bool sha256File(const std::string& path, std::string* hex);
 
 struct Manifest {
   std::string version, url, sha256, notes, date;  // date: older versions only
+  std::string changes;  // the notes with their signs (docs/design/change-notes.md); "" = an older manifest
   double size = 0;
   int build = 0;
   bool valid = false;
@@ -45,7 +48,8 @@ struct UpdateIO {
   std::function<std::string()> waitFor;                  // "" = it may close by itself now; else what it waits for ("Restarts when song stops.")
   std::function<void()> beforeInstall;                   // keeps a version of the song
   std::function<void()> quit;                            // asks the app to close, the normal way
-  std::function<void(const std::string& payload, const std::string& label)> install;  // the app is closing: start the swap
+  std::function<void(const std::string& payload, const std::string& label, bool open)> install;  // the app is closing: start the swap; open = the new one opens after it
+  std::function<void(const std::string& payload, const Manifest& m)> keep;  // the computer shuts down: no time for the swap, the next run takes it over
 };
 
 class Updater {
@@ -55,12 +59,23 @@ class Updater {
   void setIO(UpdateIO io) { fIO = std::move(io); }
   bool hasIO() const { return bool(fIO.fetch); }
   void setFeeds(std::vector<std::string> urls) { fFeeds = std::move(urls); }  // tried in order (the repo's old names)
-  void setOrigin(std::string prefix, std::string other = {}) { fOrigin = std::move(prefix); fOtherOrigin = std::move(other); }  // downloads come only from these
+  void setOrigin(std::string prefix, std::string other = {}, std::string third = {}) { fOrigin = std::move(prefix); fOtherOrigin = std::move(other); fThirdOrigin = std::move(third); }  // downloads come only from these
   void setBuild(int n) { fBuild = n; }
   bool fromCI() const { return fBuild > 0; }  // a copy built by hand does not look by itself
   // quiet = the app looks by itself: a failure says nothing, and onFound runs when there is something new
   void check(bool quiet = false);
   void download(bool go = false);  // Available -> Downloading -> Preparing -> Ready; go = and restart by itself then
+  // Automatic updates: the same without a click. Fails without a word, and what follows the download waits while waitFor says something
+  void fetchBySelf();
+  bool bySelf() const { return fSelf; }
+  bool held() const { return fHeld; }
+  void goOn();                     // the held download, once nothing is in its way
+  std::function<void()> onHeld;
+  std::function<void()> onRefused; // what it fetched by itself did not pass the checks: not again by itself
+  std::function<bool()> automatic; // the setting
+  std::function<void(bool)> setAutomatic;
+  bool installsOnClose() const { return fState == Ready && !fBack && automatic && automatic(); }
+  void takeOver(const Manifest& m, const std::string& payload);  // Ready with what the last run had fetched and checked
   bool going() const { return fGoing; }  // the user asked for the restart already
   void stay() { fGoing = false; fWait.clear(); }  // Later: it stays ready, the next click installs it
   std::string waitFor() const { return fIO.waitFor ? fIO.waitFor() : ""; }
@@ -70,7 +85,8 @@ class Updater {
   bool armed() const { return fArmed; }  // the app was asked to close for an update
   void arm();     // the swap runs when the app closes
   void disarm();  // the user did not want to close after all
-  void closing();      // the app is closing for good
+  // the app is closing for good; systemEnds = the computer logs off or shuts down, bySelf = Automatic updates may use the moment
+  void closing(bool bySelf = false, bool systemEnds = false);
   // Revert to older version: the list (newest first, only what is older than this copy), then one of it instead of the newest
   enum OlderState { NotAsked, Asking, Listed, NoAnswer };
   void setOlderFeed(std::string url) { fOlderFeed = std::move(url); }
@@ -110,9 +126,11 @@ class Updater {
  private:
   void set(State s) { fState = s; if (onChange) onChange(); }
   void fail(const std::string& why) {
-    const bool asked = fState == Downloading || fState == Preparing;
+    const bool asked = fState == Downloading || fState == Preparing, self = std::exchange(fSelf, false);
+    if (self && fState == Preparing && onRefused) onRefused();
     stay();
     fError = why;
+    if (self && !view) { fError.clear(); set(Idle); return; }
     set(Failed);
     if (asked && onFail) onFail();
   }
@@ -120,9 +138,10 @@ class Updater {
   void start();
   void verify();
   bool fromOrigin(const std::string& url) const {
-    return url.rfind(fOrigin, 0) == 0 || (!fOtherOrigin.empty() && url.rfind(fOtherOrigin, 0) == 0);
+    return url.rfind(fOrigin, 0) == 0 || (!fOtherOrigin.empty() && url.rfind(fOtherOrigin, 0) == 0) ||
+           (!fThirdOrigin.empty() && url.rfind(fThirdOrigin, 0) == 0);
   }
-  std::string fCur, fPlat, fDir, fError, fFile, fPayload, fWait, fOrigin, fOtherOrigin, fOlderFeed, fNewest;
+  std::string fCur, fPlat, fDir, fError, fFile, fPayload, fWait, fOrigin, fOtherOrigin, fThirdOrigin, fOlderFeed, fNewest;
   UpdateIO fIO;
   std::vector<std::string> fFeeds;
   Manifest fMan, fTop;
@@ -132,11 +151,14 @@ class Updater {
   int fBuild = 0;
   double fShare = 0, fAppSize = 0;
   bool fMeasured = false;
-  bool fQuiet = false, fArmed = false, fBack = false, fGoing = false;
+  bool fQuiet = false, fArmed = false, fBack = false, fGoing = false, fSelf = false, fHeld = false;
 };
 
-// "Updates" window: New update available, three short bullets, Later / Update and restart, the list of older versions; progress; errors in plain words. Opens once.
+// "Updates" window (update_window.cpp): one window for every step, always the same size. Opens once.
 // older = straight to the menu of older versions.
 ui::View* openUpdates(ui::Window& w, Updater& u, bool older = false);
+// The same window with what is new: after an update everything since the version before it (updated = true; since may be ""),
+// from the Help menu this version, and the older ones folded below.
+ui::View* openChanges(ui::Window& w, Updater& u, bool updated = false, const std::string& since = {});
 
 }  // namespace fn::frame

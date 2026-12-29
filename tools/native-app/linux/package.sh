@@ -30,13 +30,13 @@ cat > "$D/DEBIAN/control" <<CONTROL
 Package: fortuan
 Version: $V
 Architecture: amd64
-Maintainer: Fortuan-Audio <360039460+Fortuan-Audio@users.noreply.github.com>
+Maintainer: Fortuan421 <360039460+Fortuan421@users.noreply.github.com>
 Installed-Size: $(du -sk "$D/usr" | cut -f1)
 Depends: libc6 (>= 2.35), libstdc++6 (>= 12), libasound2 | libasound2t64, libfontconfig1, libx11-6, libxext6, libgl1
 Recommends: libcurl4 | libcurl4t64 | libcurl3-gnutls | libcurl3t64-gnutls, libdbus-1-3, libxcursor1, libxfixes3, libxi6, libxrandr2, libxss1, xdg-desktop-portal | zenity, xdg-utils
 Section: sound
 Priority: optional
-Homepage: https://github.com/Fortuan-Audio/Fortuan
+Homepage: https://github.com/Fortuan421/Fortuan
 Description: Music studio: record, make beats and melodies, mix and play live
  Fortuan is an open source music studio, now in alpha.
 CONTROL

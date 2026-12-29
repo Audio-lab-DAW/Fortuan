@@ -2,6 +2,8 @@
 #include "song/auto_trim.h"
 #include "song/arrange_time.h"
 #include "song/song.h"
+
+#include "song/echo_parts.h"
 #include "song/section_mix.h"
 
 #include "song/auto_colours.h"
@@ -284,6 +286,8 @@ bool Song::open(const std::string& p, std::string& err) {
         a.sr = num(r.get("sr"), 48000);
         a.ch = (int)num(r.get("ch"), 1);
         a.len = (int64_t)num(r.get("len"), 0);
+        const Value cuts = r.get("cuts");
+        for (size_t k = 0; k < cuts.size() && k < 1024; ++k) a.cuts.push_back(num(cuts.at(k)));
         if (a.id.empty()) continue;
         audio[a.id] = a;
         std::string pk = text(r.get("peaks"));
@@ -721,6 +725,7 @@ void Song::rebuild() {
   sideFrom = kNoSide;
   if (const Value L = S.get("sections"); L.isArr()) for (size_t i = 0; i < L.size(); ++i) if (truthy(L.at(i).get("side"))) sideFrom = std::min(sideFrom, num(L.at(i).get("start")));
   auto ends = [this](double start, double end) { allEnd = std::max(allEnd, end); if (start < sideFrom - 1e-6) endBeat = std::max(endBeat, end); };
+  if (const Value V = S.get("video"); V.isObj()) allEnd = std::max(allEnd, tempo.beatOf(num(V.get("at"), 0) + num(V.get("dur"), 0)));  // the film may run on
   Value T = S.get("tracks");
   std::unordered_map<std::string, std::string> grpOf;
   std::unordered_map<std::string, std::vector<std::pair<int, int>>> links;  // linked clips by c.link
@@ -735,6 +740,7 @@ void Song::rebuild() {
     k.color = parseColor(t.get("color").str(), 0xff7a8bff);
     k.mute = truthy(t.get("mute"));
     k.solo = truthy(t.get("solo"));
+    k.film = truthy(t.get("film"));
     k.autoArm = truthy(t.get("autoArm"));
     k.clipWrite = truthy(t.get("aw"));
     k.read = !t.find("read") || truthy(t.get("read"));
@@ -931,6 +937,7 @@ bool Song::clearSolos() {
 void Song::setBpm(double b, bool live) {
   fm::Tx t = live && fLive ? fStore.amend() : fStore.begin("Tempo");
   t.set({fm::Seg::key(fm::key("bpm"))}, Value::num(std::clamp(b, 20.0, 999.0)));
+  holdToFilm(t, tempo, tempoOf(t.root(), std::clamp(b, 20.0, 999.0)));
   t.commit();
   if (live) fLive = true;
 }
@@ -1412,7 +1419,7 @@ Value Song::sceneLive(double sr, const std::string& audioDir) const {
   std::vector<Value> out;
   for (size_t i = 0; i < N.size(); ++i) {
     Value n = N.at(i);
-    if (n.get("inst").isObj() && mpeTracks.count(text(n.get("id")))) n = fm::objWith(n, fm::key("npmpe"), Value::num(8));  // the most the engine has
+    if (n.get("inst").isObj() && mpeTracks.count(text(n.get("id")))) n = fm::objWith(n, fm::key("npmpe"), Value::num(12));  // ten fingers and two that still ring
     const double g = fair.empty() && even.empty() ? 1 : fairGain(std::string(n.get("id").str()));
     if (g != 1 && n.get("vol").isNum()) n = fm::objWith(n, fm::key("vol"), Value::num(n.get("vol").num() * g));
     out.push_back(n);
@@ -1604,8 +1611,17 @@ std::string Song::addAudioAs(const std::string& id, const std::vector<float>& L,
   return id;
 }
 
+void Song::setAudioCuts(const std::string& buf, std::vector<double> cuts) {
+  auto it = audio.find(buf);
+  if (it == audio.end()) return;
+  std::vector<Value> v;
+  for (double s : cuts) v.push_back(Value::num(s));
+  for (auto& p : fNewParts) if (text(p.audio.get("id")) == buf) p.audio = fm::objWith(p.audio, fm::key("cuts"), fm::makeArr(std::move(v)));
+  it->second.cuts = std::move(cuts);
+}
+
 Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir, const PlayClips* over, const BouncePart* part) const {
-  Value song = cutAtPageEnd(from);
+  Value song = withPhraseEnds(*this, cutAtPageEnd(from));
   // the launcher's clips in place of the song's own (`over`; with playOnly every other track plays none)
   auto played = [&](const std::string& id) -> const std::vector<Value>* {
     static const std::vector<Value> none;

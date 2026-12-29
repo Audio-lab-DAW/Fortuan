@@ -391,7 +391,7 @@ void testUpdater(const std::string& out) {
   io.appSize = [] { return 212e6; };
   int quits = 0;
   io.quit = [&] { ++quits; };
-  io.install = [&](const std::string&, const std::string&) { installed = true; };
+  io.install = [&](const std::string&, const std::string&, bool) { installed = true; };
   Updater u("1.2", "mac-arm64", d, io);
   u.setFeeds({"https://old-name/m.json", "https://new-name/m.json"});
   u.check();
@@ -558,7 +558,7 @@ void testUpdater(const std::string& out) {
   check(r.findAny("New update available") != nullptr, "Updates window: 'New update available'");
   r.shot("updates");
   check(r.findAny("Installed") != nullptr && r.findAny("99.5") != nullptr && r.findAny("Last checked") != nullptr && r.findAny("Today") != nullptr, "Updates window: installed, newest and last checked stand in their boxes");
-  check(r.findAny("• New window") != nullptr && r.findAny("• Older") == nullptr, "Updates window: short points, only what is newer than this version");
+  check(r.findAny("New window") != nullptr && r.findAny("Older") == nullptr, "Updates window: what is new, only what is newer than this version");
   check(r.findAny("Fortuan is 212 MB on this computer") != nullptr, "Updates window: the size of the app");
   check(r.fr().prefs.number("updates.checked") > 1.6e9, "The time of the last look is kept");
   r.click(r.findAny("Update and restart"));
@@ -594,6 +594,10 @@ void testUpdater(const std::string& out) {
       Rig q(dirFor("updone"), out);
       begin(q);
       check(closed == 0 && q.findAny("Fortuan restarts by itself when done. You can keep working.") != nullptr, "One click: the window says that Fortuan restarts by itself");
+      check(q.findAny("logo at work") != nullptr, "One click: the logo moves while it downloads");
+      q.settle(0.2);
+      q.shot("updates-one-click-start");
+      q.settle(1);
       q.shot("updates-one-click");
       arrive();
       check(closed == 1, "One click: with the window open it restarts as soon as the download is checked");
@@ -661,6 +665,119 @@ void testUpdater(const std::string& out) {
       corrupt = false;
       q.settle(8);
       check(closed == 0 && !q.fr().updater.going() && q.fr().notices.history().size() > said, "One click, window hidden: a damaged download says so and never restarts");
+      q.fr().shutdown();
+    }
+  }
+
+  {  // Automatic updates
+    std::string wait, kept;
+    int closed = 0, swaps = 0, opens = 0, loads = 0;
+    UpdateIO self = io;
+    self.waitFor = [&] { return wait; };
+    self.quit = [&] { ++closed; };
+    self.download = [&, inner = io.download](const std::string& u, const std::string& dest, std::function<void(double)> p, UpdateIO::Done cb) { ++loads; inner(u, dest, p, cb); };
+    self.install = [&](const std::string&, const std::string&, bool open) { ++swaps; opens += open; };
+    self.keep = [&](const std::string&, const Manifest& v) { kept = v.version; };
+    auto begin = [&](Rig& q, bool on) {
+      wait.clear();
+      kept.clear();
+      closed = swaps = opens = loads = 0;
+      q.fr().updater.setIO(self);
+      q.fr().updater.setFeeds({"https://new-name/m.json"});
+      q.fr().updater.setOrigin("");
+      q.fr().updater.setBuild(1);
+      if (on) q.fr().prefs.set("general.autoUpdate", Json(true));
+    };
+    auto shown = [](Rig& q) { return q.findAny("updates") != nullptr; };
+    {
+      Rig q(dirFor("updauto"), out);
+      begin(q, false);
+      check(!q.fr().prefs.flag("general.autoUpdate"), "Automatic updates: off until it is switched on");
+      q.fr().checkUpdatesQuietly();
+      q.settle(0.3);
+      check(shown(q) && loads == 0, "Automatic updates off: a new version is shown, nothing is downloaded");
+      q.click(q.findAny("Later"));
+      q.settle(0.3);
+      q.fr().prefs.set("general.autoUpdate", Json(true));
+      q.settle(0.3);
+      check(loads == 1 && !shown(q) && q.fr().updater.state() == Updater::Ready, "Automatic updates on: fetched at once, without a window, after a Later too");
+      q.settle(20);
+      check(closed == 0 && swaps == 0, "Automatic updates: it never closes the app");
+      q.fr().cmds.run("help.checkUpdates");
+      q.settle(0.3);
+      check(q.findAny("It installs when you close Fortuan. Or restart now.") != nullptr, "Automatic updates: the window says when it installs");
+      q.shot("updates-automatic");
+      q.closeAll();
+      q.fr().shutdown();
+      check(swaps == 1 && opens == 0, "Automatic updates: installed when the app closes, and the app stays closed");
+    }
+    {
+      Rig q(dirFor("updauto2"), out);
+      begin(q, true);
+      check(q.fr().updater.state() == Updater::Ready, "Automatic updates: the switch looks by itself");
+      q.fr().prefs.set("general.autoUpdate", Json(false));
+      q.fr().shutdown();
+      check(swaps == 0, "Automatic updates switched off again: nothing is installed");
+    }
+    {
+      Rig q(dirFor("updauto3"), out);
+      begin(q, true);
+      q.fr().cmds.run("help.checkUpdates");
+      q.settle(0.3);
+      q.click(q.findAny("Restart and update"));
+      q.fr().shutdown();
+      check(closed == 1 && swaps == 1 && opens == 1, "Automatic updates: a click restarts, once, and the app opens again");
+    }
+    {
+      Rig q(dirFor("updauto4"), out);
+      begin(q, true);
+      q.fr().systemEnds = true;
+      q.fr().shutdown();
+      check(swaps == 0 && kept == "99.5", "Automatic updates: no swap while the computer shuts down, the download is kept");
+    }
+    {
+      Rig q(dirFor("updauto5"), out);
+      begin(q, false);
+      std::function<void()> arrive;
+      UpdateIO slow = self;
+      slow.download = [&, inner = io.download](const std::string& u, const std::string& dest, std::function<void(double)> p, UpdateIO::Done cb) { arrive = [=] { inner(u, dest, p, cb); }; };
+      q.fr().updater.setIO(slow);
+      wait = "Restarts when song stops.";
+      q.fr().prefs.set("general.autoUpdate", Json(true));
+      check(!arrive && q.fr().updater.state() == Updater::Available, "Automatic updates: no download starts while the song plays");
+      wait.clear();
+      q.fr().checkUpdatesQuietly();
+      check(bool(arrive), "Automatic updates: it starts the next time the app comes to the front");
+      wait = "Restarts when song stops.";
+      arrive();
+      q.settle(10);
+      check(q.fr().updater.held(), "Automatic updates: what follows the download waits for the song");
+      wait.clear();
+      q.settle(4);
+      check(q.fr().updater.state() == Updater::Ready && !shown(q), "Automatic updates: and goes on once it stops");
+      q.fr().shutdown();
+    }
+    {
+      Rig q(dirFor("updauto6"), out);
+      corrupt = true;
+      begin(q, true);
+      corrupt = false;
+      q.settle(0.3);
+      check(loads == 1 && !shown(q) && q.fr().updater.state() == Updater::Idle, "Automatic updates: a damaged download is dropped without a word");
+      check(q.fr().prefs.text("updates.refused") == "99.5 (build 12)", "Automatic updates: that version is noted");
+      q.fr().updater.check(true);
+      q.settle(0.3);
+      check(loads == 1 && shown(q), "Automatic updates: it is not fetched again and again, the window offers it instead");
+      q.closeAll();
+      q.fr().shutdown();
+      check(swaps == 0, "Automatic updates: nothing is installed then");
+    }
+    {
+      Rig q(dirFor("updauto7"), out);
+      begin(q, false);
+      q.fr().prefs.set("updates.skip", Json("99.5 (build 12)"));
+      q.fr().prefs.set("general.autoUpdate", Json(true));
+      check(loads == 0, "Automatic updates: a version the user went back from does not return");
       q.fr().shutdown();
     }
   }
@@ -745,6 +862,7 @@ void testUpdater(const std::string& out) {
   s.fr().updater.setFeeds({"https://new-name/m.json"});
   s.fr().updater.setOrigin("");
   s.fr().updater.setBuild(1);
+  s.fr().prefs.set("setup.done", Json("done"));  // not the first start: no setup card over the splash
   s.app->appShown(true);
   s.settle(0.5);
   s.app->appShown(true);
@@ -758,6 +876,87 @@ void testUpdater(const std::string& out) {
   check(s.findAny("updates") != nullptr, "After the splash it looks, and the window opens");
   s.closeAll();
   s.fr().shutdown();
+
+  {  // after an update: the same window, once, with what is new
+    Rig q(dirFor("updnews"), out);
+    const std::string cur = q.fr().updater.current();
+    q.fr().updater.setIO(io);
+    q.fr().updater.setBuild(1);
+    q.fr().lookForNews(false);
+    check(!q.fr().hasNews() && q.fr().prefs.text("updates.seen") == cur, "What is new: a first start tells nothing");
+    q.fr().prefs.set("updates.seen", Json("1.866"));
+    q.fr().lookForNews(true);
+    bool plays = true;
+    q.fr().updateBusy = [&] { return plays; };
+    q.fr().checkUpdatesQuietly();
+    check(q.findAny("updates") == nullptr && q.fr().hasNews(), "What is new: not while a song plays");
+    plays = false;
+    q.fr().checkUpdatesQuietly();
+    q.settle(0.3);
+    View* w = q.findAny("updates");
+    check(w && q.findAny("Updated to Fortuan " + cur) != nullptr && q.findAny("Here is what changed since 1.866.") != nullptr && q.findAny("logo") != nullptr,
+          "What is new: after an update the window says so, and the logo stands");
+    q.shot("updates-updated");
+    {  // the sentence comes under the pointer and moves nothing
+      View* list = w;
+      std::vector<View*> rows;
+      std::function<void(View*)> walk = [&](View* v) {
+        if (v->hidden()) return;
+        if (v->describe() == "note row") rows.push_back(v);
+        for (auto& k : v->children()) walk(k.get());
+      };
+      View* row = nullptr;  // the big changes stand above the columns, so scroll until a line of a column is in the middle
+      for (int i = 0; i < 12 && !row; ++i) {
+        q.app->scroll({(float)q.centre(w).x(), (float)q.centre(w).y() + 60, 0, i ? -100.f : -300.f, true});
+        q.settle(0.5);
+        rows.clear();
+        walk(list);
+        q.app->pointer({PointerEvent::Move, w->winRect().left() + 30, w->winRect().top() + 60, 0, 0, 0});
+        q.settle(0.3);
+        for (View* v : rows) if (!row && v->winRect().top() > w->winRect().centerY() - 40 && v->winRect().bottom() < w->winRect().bottom() - 120) row = v;
+      }
+      check(row != nullptr && (!q.findAny("note") || q.findAny("note")->hidden()), "What is new: names in columns, no sentence at first");
+      if (row) {
+        const SkRect last = rows.back()->winRect();
+        q.app->pointer({PointerEvent::Move, row->winRect().centerX(), row->winRect().centerY(), 0, 0, 0});
+        q.settle(0.3);
+        View* box = q.findAny("note");
+        check(box && !box->hidden() && box->winRect().height() > row->winRect().height() + 10 && std::abs(box->winRect().left() - row->winRect().left()) < 1 &&
+                  rows.back()->winRect() == last, "What is new: the sentence comes under the pointer, and no line moves");
+        q.shot("updates-sentence");
+        q.app->pointer({PointerEvent::Move, w->winRect().left() + 30, w->winRect().top() + 60, 0, 0, 0});
+        q.settle(0.3);
+        check(box && box->hidden(), "What is new: the sentence goes with the pointer");
+      }
+      q.app->scroll({(float)q.centre(w).x(), (float)q.centre(w).y() + 60, 0, 3000, true});
+      q.settle(0.5);
+    }
+    for (int i = 1; i <= 3 && w; ++i) {
+      q.app->scroll({(float)q.centre(w).x(), (float)q.centre(w).y() + 60, 0, -300, true});
+      q.shot("updates-updated-" + std::to_string(i));
+    }
+    const SkRect told = w ? w->winRect() : SkRect();
+    q.settle(20);
+    check(q.findAny("updates") != nullptr, "What is new: it does not go away by itself");
+    q.click(q.findAny("Turn on automatic updates"));
+    q.settle(0.3);
+    check(q.fr().prefs.flag("general.autoUpdate") && q.findAny("Automatic updates are on") != nullptr, "The quiet button switches automatic updates on");
+    q.click(q.findAny("Automatic updates are on"));
+    q.settle(0.3);
+    check(!q.fr().prefs.flag("general.autoUpdate"), "A second click switches them off again");
+    q.click(q.findAny("Done"));
+    q.settle(0.3);
+    check(q.findAny("updates") == nullptr && q.fr().prefs.text("updates.seen") == cur, "What is new: Done closes it");
+    q.fr().lookForNews(false);
+    check(!q.fr().hasNews(), "What is new: shown once");
+    q.fr().cmds.run("help.checkUpdates");
+    q.settle(0.3);
+    w = q.findAny("updates");
+    check(w && w->winRect() == told, "Updates window: the same size and place at every step");
+    q.shot("updates-found-real-notes");
+    q.closeAll();
+    q.fr().shutdown();
+  }
 }
 
 #if defined(__linux__)
@@ -778,6 +977,7 @@ void testUpdateAtStart(const std::string& out) {
   fs::create_directories(host.app);
   auto app = std::make_unique<AppCore>(host, 200, true);
   app->frame().updater.setBuild(1);
+  app->frame().prefs.set("setup.done", Json("done"));  // not the first start: no setup card
   auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(1280, 800, SkColorSpace::MakeSRGB()));
   app->appShown(true);
   app->ui().notify("The sound output did not open", 3);  // a line in the corner is no open window
@@ -1045,7 +1245,7 @@ void testSplashLoading(const std::string& out) {
     r.surf->peekPixels(&pm);
     double pill = 0, beside = 0;
     for (int i = -30; i <= 30; i += 3) {
-      const SkColor p = pm.getColor(r.W / 2 - 90 + i, r.H / 2 - 95), b = pm.getColor(r.W / 2 + i, r.H / 2 - 122);
+      const SkColor p = pm.getColor(r.W / 2 - 68 + i, r.H / 2 - 71), b = pm.getColor(r.W / 2 + i, r.H / 2 - 92);
       pill += SkColorGetG(p) / 21.0;
       beside += SkColorGetG(b) / 21.0;
     }
@@ -1087,6 +1287,7 @@ void testStartup(const std::string& out) {
   const std::string lastPath = (fs::temp_directory_path() / "fn_frame_last.421").string();
   {
     Rig r(d, out, true);
+    r.fr().prefs.set("setup.done", Json("done"));  // not the first start: no setup card
     r.settle(0.3);
     // the splash shows first (the start-up work runs under it): Ilja's wall whose cartouche wakes (24 Dec 2026)
     check(r.findAny("Splash") != nullptr && r.findAny("New project") == nullptr, "Start-up: the splash shows first");

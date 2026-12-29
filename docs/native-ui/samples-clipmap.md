@@ -24,6 +24,8 @@ Code: `native/app/samples/` (library.*, cliplog.*, views.*, install.*). Test: `f
   rows (colour, ★, fit dot, name, kind, tempo, key coloured by fit, mini wave), detail side (info, wave, Preview, Similar,
   To a track, favourite, colours, tags), right-click menu (Find similar, same kind, Preview, To a track, favourite, Colour,
   No colour, Show only its folder), Up/Down auditions, Enter adds. Commands also `smp.addFolder`, `smp.rescan`.
+  The folders are also looked through 10 s after each start, on the listening thread (`Library::lookLater`): not while
+  the song plays or Energy saver holds it. A folder that is not there (unplugged drive) keeps its sounds.
 - **Drawer Samples tab**: `BrowserDrawer::setSamplesView()` + `showSamples()` (a hidden "Samples" button appears; the
   page is the same `SampleBrowser`, compact). Tested in the test; the app does not host the BrowserDrawer yet (stage 9
   left it unwired), so whoever mounts the drawer calls `setSamplesView(std::make_unique<smp::SampleBrowser>(lib, host, true))`.

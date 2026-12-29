@@ -115,7 +115,7 @@ void AppCore::wirePlugs(bool atStart) {
   auto choose = [this] {
     auto& p = fFrame->prefs;
     std::set<std::string> f;
-    for (const char* k : {"plugins.vst3", "plugins.clap", "plugins.au"}) {
+    for (const char* k : {"plugins.vst3", "plugins.clap", "plugins.lv2", "plugins.au"}) {
       const std::string name = k + 8;
       const auto here = plug::formatsHere();
       if (std::find(here.begin(), here.end(), name) != here.end() && p.flag(k)) f.insert(name);
@@ -152,7 +152,7 @@ void AppCore::wirePlugs(bool atStart) {
       if (dir.empty()) return done("");
       std::filesystem::path path(std::u8string(dir.begin(), dir.end()));
       const std::u8string ext = path.extension().u8string();
-      if (ext == u8".vst3" || ext == u8".clap") path = path.parent_path();  // a plug-in that is itself a folder: the one it lies in
+      if (ext == u8".vst3" || ext == u8".clap" || ext == u8".lv2") path = path.parent_path();  // a plug-in that is itself a folder: the one it lies in
       const auto u = path.u8string();
       done(std::string(u.begin(), u.end()));
     });

@@ -1,69 +1,137 @@
-v1.868 Every track holds notes and audio together. Audio on an instrument track goes through the same effects.
-v1.868 Bounce turns a clip into audio in its place and keeps the notes behind it. The two arrows on the clip turn it back.
-v1.868 Every audio clip has handles: the line at its top is the gain, the squares are the fades, its lower edge slides the sound.
-v1.868 Double-click an audio clip and everything for it is in one place: fades, warp markers, gain, pitch, slices and the clip's own effects.
-v1.868 Tracks are smaller and calmer. Drag their edge to change the width. Settings > Look > Tracks has the choices.
-v1.868 The Mixer button shows how loud every track is. Drag or scroll over a track to change its volume. The Mixer rises from the bar.
-v1.868 Every window looks closer to the Mac: red closes, yellow folds, green makes the big ones fill the app.
-v1.868 Every mouse tool has its own pointer, with a guide line and a few words beside it.
-v1.868 Room correction is new: measure any spot, see the curve grow, hear before and after. Your phone can be the microphone.
-v1.868 Echo Tape has nine new machines and a Colour tab. Echo delay and Timeless Delay have Swing and Lean.
-v1.868 Loops go round without a click, and exports start exactly on the beat. Moving clips, switching effects and turning dials while the song plays no longer clicks.
-v1.868 Sidechains work inside Racks and on the Master, the Limiter keeps the true peak under its ceiling, and many instruments and effects need less of the computer.
-v1.868 Where two things you can grab lie on top of each other, you get the one that lights up.
-v1.868 Fortuan OS: a System page in Settings, an Outputs window with an equalizer for each output and a DIM button, a web browser, desktops you slide between, pointers to choose from, and a button to remove it again.
-v1.867 The Analyser floats as just its curves, and its buttons come out when you point at it. A small live spectrum in the transport bar, a click on a track's level or Shift+V opens it.
-v1.867 While Live is on you can't miss it: a red Live sign, a red line round the window, a black look with larger parts, and a countdown to the next part. Each can be changed in Settings > Arrange.
-v1.867 Measure your room with a microphone and Fortuan corrects what you hear. Several sound cards can play at once, in step.
-v1.867 Energy saver for laptops in Settings > Performance: on battery, Fortuan draws less and lets the sound engine rest while the song stands.
-v1.867 The speech bubble in the top bar sends us what you would change.
-v1.867 The Touch Bar answers at once. Volume, screen light and key light can be touched or slid, and in Live it counts down to the next part.
-v1.867 On the Mac, a double-click on a song in Finder opens it in Fortuan.
-v1.866 Ableton Live Sets open as a new song, and the Files tab shows their tracks to drag into your song.
-v1.866 The end of a repeated clip follows the pointer on the grid, its first seam sets the length of one repeat, and a cut leaves two repeated clips.
-v1.866 The Map's view box can be sized from its corners, and the rest of the song is a little darker around it.
-v1.866 The Browser button's book comes out and opens, and shows a sound wave while the Browser plays something.
-v1.866 The Touch Bar shows what you are working on, has a Live sign and a lock, and works on MacBooks with macOS too.
-v1.866 FM6 has four new dials that let notes die away like real ones. Nine new presets are in, and ten devices have a new logo that shows how they work.
-v1.866 A song keeps a recording of its plug-in tracks, heard where a plug-in is missing.
-v1.866 New installers for Windows and Mac, and one line for the Terminal that installs Fortuan. After an update, the Dock, the desktop and the taskbar show the current icon.
-v1.866 Fortuan OS has a menu, a Files window, USB and Mac drives, plug-ins and its own updates.
-v1.865 One click on Update and restart downloads the update, installs it and restarts Fortuan. It waits while a song plays, records or exports.
-v1.865 Hints, tooltips, tips and settings texts are shorter and easier to read.
-v1.864 The Browser docks left or right of the song, or stands in its own window. It has a view button everywhere, shows added sample folders as a tree and has a calmer look with compact rows.
-v1.864 The Mixer's levels can also show LUFS fast, LUFS slow or True peak on every channel (Mixer settings, Levels show).
-v1.864 Menus and labels are worded shorter, and menu entries start every word with a capital.
-v1.864 The Windows download gets an installer, and a double-click on a song opens it in Fortuan.
-v1.864 On Fortuan's own system for the 2017 MacBook Pro, the Touch Bar shows the song and moves the playhead.
-v1.863 Tracks have their full colour now, with white writing and controls in darker shades of it. Selected tracks stand out with a white frame, a white number and a short soft light. Settings can show clips in full colour, too.
-v1.863 Closing a song or the app now asks whether to save. What you don't save stays 30 days in File > Unsaved songs.
-v1.863 Menus have a calmer look: a grey highlight, tick boxes, a cap for every key of a shortcut, and smaller grey explanations that wrap.
-v1.863 Press a button again to close what it opened: the assistant, Settings, Capture and nearly every other window, also by key and from the menu.
-v1.863 New synth Rosetta: two whole sounds in one note, sixteen kinds each, and one dial that melts one into the other.
-v1.863 New instrument Electrum: it melts any two of the app's instruments into one. The Grid has eleven new sound modules from Rosetta.
-v1.863 LFO, Random, Steps and Envelope can do more: ten tools that change the wave, five new LFO shapes, envelopes that loop, pitches that move in the song's key, and copies that follow another modulator.
-v1.863 Ballistic's matrix is a table you drag in, its LFOs have a workshop and run as fast as a tone, its envelopes can loop, and each note can have a phaser or a crusher. In Ballistic and Wavetable the unison voices can spread apart or play notes of the song's key.
-v1.863 The Filter has four new models: one dial from low-pass to notch, Crunch, Switched, and a plate that rings in the key of the song. The Auto Filter and the Grid have the one dial too, and the Utility has a Tone dial.
-v1.863 Slide a finger up a pad and only that note changes its tone. Every instrument has its two most important dials first on a Push, a glide can run through the notes of the key, and dice roll a new sound for any instrument.
-v1.863 The ? button opens a small menu with a search, "Point at things" and 14 tutorials that show in your own song where to click.
-v1.863 Draw a marquee and its handles are there at once: pull a side to stretch, a green diamond to slant, an orange one to squeeze, or an end of the blue band to change only the marquee.
-v1.863 The Map can stand at the bottom, at the top, or left or right of the tracks: right-click it and choose Move the Map.
-v1.863 Double-click a device's side strip to fold it, and again to open it. With Alt held, all devices fold.
-v1.863 With "Everything glass" on, the tracks, the devices, the channel strip, the transport bar and the Browser are glass too, and the Browser slides over the song.
-v1.863 A clip's name strip shows a small mark for notes or sound and one block per repeat. Its length and marks for changes show on the selected clip and under the pointer.
-v1.863 Song sections show their name and length in a slim strip, a click on one goes there, and a loop can be kept by name and found again in a list of all named places.
-v1.863 The Automation editor's controls stand in a compact box under the lane. Slide has a track with a handle, Timing, Size, Level and Tilt are small dials, and Flip and Reverse are buttons with their own signs.
-v1.863 Pinching on a trackpad works like a touch screen everywhere: spread two fingers to zoom in, bring them together to zoom out. Settings > Arrange > Zoom and scroll > Reverse the pinch turns it round.
-v1.863 Every button that opens a list shows the same small arrow after its words.
-v1.863 The keyboard piano is one button: click it and your computer's keys play notes, and a small button slides out beside it for the piano window.
-v1.863 A key with a mouse tool is held like a modifier, the tools of the middle and side buttons work on automation too, and nothing stays stuck.
-v1.863 In Settings > Shortcuts > Mouse tools, press any button of your mouse over the picture: it lights up with its name, and a second press opens its tools.
-v1.863 Typed search in the Samples tab can also find samples that sound like the words, whatever their file names. It is off until you turn it on.
-v1.863 After you pause, the levels, the analyser and the other moving pictures finish as smoothly as while the song plays.
-v1.863 Buttons that are on light up the buttons beside them in many places where that was missing.
-v1.863 The hieroglyphs in the app's icon all look at the cartouche, and two dinosaurs hide among them.
-v1.863 Fortuan runs on Linux, too: one download for every Linux, or a .deb or .rpm to install.
-v1.863 Tape Stop's pattern buttons stand right beside its picture.
+v1.870 [better Clips] Colour that tells you more. Quiet notes are fainter, changes show in colour, muted clips are outlines.
+v1.870 [new! Look] New transport bar. One order, one size and one style for every part. Words on it are off at first, in Settings > Look.
+v1.870 [new! Effects] New Limiter for the whole song. See the song from start to end, press Learn, and give each section its own loudness and character.
+v1.870 [new! Effects] Echo that knows your song. See every echo under your notes, pick which ones echo, and let it make room and mind the chords.
+v1.870 [new! Clips] Double a vocal in one click. Or line up your other takes, with every S and T on the lead.
+v1.870 [new Help] First-time setup. Six short questions set up the app, and Help > Set Up Again brings them back.
+v1.870 [new Help] Screenshot in Feedback. Press Screenshot, draw a box, fit it with its handles and take it.
+v1.870 [new Help] Crash reports. After a crash Fortuan sends where it happened and your last steps. Untick to keep it to yourself.
+v1.870 [new Effects] Simple Limiter for tracks. Three dials, clean on bass, light on the computer.
+v1.870 [better Tracks] Calmer track colours. A clean, darker colour that tells what is on, how loud a track is and where it sits.
+v1.870 [better Playing] Every key plays. The keyboard piano plays letters, numbers and signs, and its window shows your own keyboard.
+v1.870 [better Live] Live turns red. It stands at the far right, and Low latency comes on with it.
+v1.870 [better Notes] Capture is a tape. Notes run into the reel in their track's colour, with the sound behind them.
+v1.870 [better Notes] Two buttons for where notes open. In the clip or in a window.
+v1.870 [better Effects] Light from the chosen block. The chosen option of a row shines faintly on the edges near it.
+v1.870 [better Export] Export doesn't limit twice. With a Limiter on Master, it does the work.
+v1.870 [better Mixer] Selected channels and level colour. A white frame shows what is selected, and every level has the same colour, Plain or Heat.
+v1.870 [better Mixer] Stage clear of its buttons. An enlarged room stays clear of the buttons above it.
+v1.870 [better Instruments] Throat is now called Vocal. Its sound is the same, and the effect is now Talk Box.
+v1.870 [better Tracks] Music to film. Tabs, a countdown ring, takes A B C, room for speech, and two tutorials with a practice film.
+v1.870 [better Mouse and keys] Fainter guide line. A hairline shows the time and the height where a tool will land.
+v1.870 [better Help] Tutorials slide. The box and its arrow are one shape that slides to the next step.
+v1.870 [better Browser] New samples show by themselves. Sample folders are checked after each start.
+v1.870 [better Look] Smaller splash. The start picture takes less room.
+v1.870 [better Fortuan OS] Calmer Outputs window. DIM is small, and Equalizer and Room Correction have switches.
+v1.870 [fixed Files] Bitwig note timbre. Songs from Bitwig keep the timbre of their notes.
+v1.870 [fixed Fortuan OS] Pinch zoom. It follows your fingers.
+v1.870 [better Fortuan OS] Mouse and trackpad. A calmer mouse, and you choose how hard to press and how strong the haptic feedback is.
+v1.870 [better Fortuan OS] Start animation. It always plays to its end.
+v1.870 [better Look] Long menus. They stay readable and scroll.
+v1.869 [better! Look] Fortuan's own windows are back. The name on the left, the gear and the X on the right, and plug-in windows move again.
+v1.869 [new! Files] REX, Acid and Apple Loops. They follow the song's tempo and bring their own slices.
+v1.869 [new! Tracks] Music to film. Drop a film on the song: six steps lead from its moments to a tempo that fits and a finished mix in it.
+v1.869 [new! Controllers] Every finger plays its own note. MPE keyboards bend, press and slide each note, in plug-ins too. MIDI 2.0 works on Mac and Linux.
+v1.869 [new Mouse and keys] Tool Picker. Hold the middle button and your tools stand around the pointer. Move and let go to pick one.
+v1.869 [new Tracks] Clip BPM for warp. Set the tempo a recording really has, or halve and double it. The song tempo stays.
+v1.869 [new Instruments] SoundFont and SFZ. They open as a new track with the Sampler.
+v1.869 [new Files] Your own cloud. The same songs on all your computers, through a folder, Nextcloud, a NAS or your own server.
+v1.869 [new Export] DAWproject both ways. Songs go to and from Bitwig Studio, Cubase and Studio One, with plug-ins and their settings.
+v1.869 [new Playing] Ableton Link. Play in time with other music apps on your network, send them sound and record theirs.
+v1.869 [new Plug-ins] LV2 plug-ins. On every system.
+v1.869 [new Updates] Automatic updates. Switch them on in Settings > General. They install when you close Fortuan.
+v1.869 [better Updates] What is new, at a glance. After an update, the biggest changes stand on top.
+v1.869 [better Controllers] Mackie Control and HUI are complete. Levels, sends, EQ, Flip, F1 to F8 and the automation buttons work.
+v1.869 [better Controllers] OSC only for devices you allow. Phones, tablets, lights and visuals get answers back.
+v1.869 [better Effects] Controls you can read at a glance. Marked choices, tick boxes, outlined groups, and one colour each for levels, times and frequencies.
+v1.869 [better Effects] Compressor in three steps. With Compare and Difference along its foot.
+v1.869 [better Effects] More room for the name of a folded device.
+v1.869 [fixed Sound] No bursts when a dial jumps. In Resonant Matter, Timeless Delay and Echo Tape. The physical instruments sound the same at 96 kHz.
+v1.869 [fixed Notes] Canon and Answer follow Chance. Chord plays notes with a slide too.
+v1.869 [fixed Mixer] A muted VCA silences its tracks' sends.
+v1.869 [new Fortuan OS] Take your plug-ins and songs along. File > Take to Fortuan OS shows which plug-ins have a version for it.
+v1.869 [new Fortuan OS] A fader for the web browser. In the Outputs window.
+v1.868 [new! Tracks] Notes and audio on one track. Every track holds both. Audio on an instrument track goes through the same effects.
+v1.868 [new! Sound] Room correction. Measure any spot, see the curve grow, hear before and after. Your phone can be the microphone.
+v1.868 [new! Clips] Everything for an audio clip in one place. Double-click a clip for fades, warp markers, gain, pitch, slices and its own effects.
+v1.868 [better! Sound] No more clicks. Loops, moved clips, switched effects and turned dials stay clean, and exports start exactly on the beat.
+v1.868 [new Clips] Bounce in place. A clip becomes audio and keeps its notes behind it. The two arrows on the clip turn it back.
+v1.868 [new Clips] Handles on every audio clip. The line at the top is the gain, the squares are the fades, the lower edge slides the sound.
+v1.868 [better Tracks] Smaller, calmer tracks. Drag their edge to change the width. Settings > Look > Tracks has the choices.
+v1.868 [new Mixer] Volume from the Mixer button. It shows how loud every track is. Drag or scroll over a track to change it. The Mixer rises from the bar.
+v1.868 [better Look] Windows closer to the Mac. Red closes, yellow folds, green makes the big ones fill the app.
+v1.868 [new Mouse and keys] A pointer for every tool. With a guide line and a few words beside it.
+v1.868 [better Mouse and keys] What lights up is what you get. Also where two things you can grab lie on top of each other.
+v1.868 [new Effects] Nine new machines in Echo Tape. And a Colour tab.
+v1.868 [new Effects] Swing and Lean. In Echo delay and Timeless Delay.
+v1.868 [better Effects] Limiter holds the true peak. It stays under the ceiling.
+v1.868 [fixed Effects] Sidechains in Racks and on the Master.
+v1.868 [better Speed] Lighter instruments and effects. Many need less of the computer.
+v1.868 [new Fortuan OS] Outputs window. An equalizer for each output and a DIM button.
+v1.868 [new Fortuan OS] Web browser.
+v1.868 [new Fortuan OS] Desktops you slide between.
+v1.868 [new Fortuan OS] System page in Settings. With pointers to choose from and a button to remove Fortuan OS again.
+v1.867 [new! Sound] Measure your room. Use a microphone, and Fortuan corrects what you hear.
+v1.867 [better! Live] You can't miss that Live is on. A red sign, a red line round the window, larger parts and a countdown to the next part. Settings > Arrange changes each.
+v1.867 [new Sound] Several sound cards at once. They play in step.
+v1.867 [better Sound] Analyser as just its curves. Its buttons come out when you point at it.
+v1.867 [new Sound] Small live spectrum in the transport bar. A click on a track's level or Shift+V opens it.
+v1.867 [new Speed] Energy saver for laptops. On battery, Fortuan draws less and the sound engine rests while the song stands. Settings > Performance.
+v1.867 [new Help] Send us what you would change. With the speech bubble in the top bar.
+v1.867 [better Controllers] Faster Touch Bar. Touch or slide volume, screen light and key light. In Live it counts down to the next part.
+v1.867 [new Files] Double-click a song in Finder. It opens in Fortuan.
+v1.866 [new! Files] Open Ableton Live Sets. As a new song, or drag their tracks into yours from the Files tab.
+v1.866 [new! Updates] Installers for Windows and Mac. And one line for the Terminal that installs Fortuan.
+v1.866 [better Clips] Repeated clips. Their end follows the pointer on the grid, the first seam sets the length of one repeat, a cut leaves two repeated clips.
+v1.866 [better Map] Size the view box from its corners. The rest of the song is a little darker around it.
+v1.866 [better Browser] Moving book on the Browser button. It opens, and shows a sound wave while the Browser plays something.
+v1.866 [better Controllers] Touch Bar shows what you work on. With a Live sign and a lock, on MacBooks with macOS too.
+v1.866 [new Instruments] Four new dials in FM6. Notes die away like real ones. Nine new presets are in.
+v1.866 [better Effects] New logos on ten devices. They show how each one works.
+v1.866 [new Plug-ins] Songs keep a recording of plug-in tracks. You hear it where a plug-in is missing.
+v1.866 [fixed Updates] Old icon after an update. The Dock, the desktop and the taskbar show the current one.
+v1.866 [new Fortuan OS] Menu, Files window, drives and plug-ins. USB and Mac drives open, and it updates itself.
+v1.865 [better! Updates] Update with one click. Update and restart downloads, installs and restarts. It waits while a song plays, records or exports.
+v1.865 [better Look] Shorter hints, tips and settings texts.
+v1.864 [better! Browser] Browser left, right or in its own window. With a view button everywhere, sample folders as a tree and calmer, compact rows.
+v1.864 [new Mixer] LUFS and True peak on every channel. Mixer settings, Levels show.
+v1.864 [better Look] Shorter menus and labels. Menu entries start every word with a capital.
+v1.864 [new Updates] Installer for Windows. A double-click on a song opens it in Fortuan.
+v1.864 [new Fortuan OS] Touch Bar on the 2017 MacBook Pro. It shows the song and moves the playhead.
+v1.863 [better! Tracks] Tracks in full colour. White writing, darker controls, and a white frame on selected tracks. Settings can show clips in full colour, too.
+v1.863 [new! Instruments] Rosetta. Two whole sounds in one note, sixteen kinds each, and one dial that melts one into the other.
+v1.863 [new! Instruments] Electrum. It melts any two of the app's instruments into one.
+v1.863 [new! Updates] Fortuan for Linux. One download for every Linux, or a .deb or .rpm to install.
+v1.863 [new Files] Closing asks whether to save. What you don't save stays 30 days in File > Unsaved songs.
+v1.863 [better Look] Calmer menus. A grey highlight, tick boxes, a cap for every key and smaller grey explanations.
+v1.863 [better Look] Press a button again to close. For the assistant, Settings, Capture and nearly every other window.
+v1.863 [new Instruments] Eleven new sound modules in the Grid. They come from Rosetta.
+v1.863 [better Automation] More from the modulators. Ten tools that change the wave, five new LFO shapes, looping envelopes, pitches in the song's key, and copies that follow another modulator.
+v1.863 [better Instruments] Ballistic's matrix is a table. Its LFOs have a workshop and run as fast as a tone, its envelopes loop, and each note can have a phaser or a crusher.
+v1.863 [new Instruments] Unison voices spread apart. Or play notes of the song's key, in Ballistic and Wavetable.
+v1.863 [new Effects] Four new Filter models. One dial from low-pass to notch, Crunch, Switched, and a plate that rings in the song's key.
+v1.863 [new Effects] Tone dial in the Utility.
+v1.863 [new Controllers] Slide a finger up a pad. Only that note changes its tone.
+v1.863 [better Controllers] Two most important dials first on a Push. For every instrument.
+v1.863 [new Instruments] Dice roll a new sound. For any instrument. A glide can run through the notes of the key.
+v1.863 [new Help] 14 tutorials in your own song. The ? button opens them, with a search and "Point at things".
+v1.863 [better Mouse and keys] Marquee handles at once. Pull a side to stretch, green to slant, orange to squeeze, an end of the blue band to change only the marquee.
+v1.863 [new Map] Map on any side. Right-click it and choose Move the Map.
+v1.863 [new Effects] Double-click a side strip to fold a device. With Alt held, all devices fold.
+v1.863 [better Look] More glass. "Everything glass" now covers the tracks, devices, channel strip, transport bar and Browser.
+v1.863 [better Clips] Repeats show as blocks. The name strip has a small mark for notes or sound. Length and changes show on the selected clip.
+v1.863 [better Playing] Slim strip for song sections. A click goes there. A loop can be kept by name and found again in a list.
+v1.863 [better Automation] Editor in a compact box. It stands under the lane, with small dials and signs for Flip and Reverse.
+v1.863 [better Mouse and keys] Pinch like on a touch screen. Settings > Arrange > Zoom and scroll > Reverse the pinch turns it round.
+v1.863 [better Look] One arrow on every button with a list.
+v1.863 [better Notes] One button for the keyboard piano. A small one slides out beside it for the piano window.
+v1.863 [better Mouse and keys] Tool keys held like a modifier. Middle and side buttons work on automation too, and nothing stays stuck.
+v1.863 [new Mouse and keys] Press a mouse button to set it up. It lights up on the picture in Settings > Shortcuts > Mouse tools.
+v1.863 [new Browser] Search samples by how they sound. Whatever their file names. It is off until you turn it on.
+v1.863 [better Speed] Smooth after you pause. Levels, analyser and other moving pictures finish as they do while the song plays.
+v1.863 [fixed Look] Light of buttons that are on. It was missing on the buttons beside them in many places.
+v1.863 [better Look] Two dinosaurs in the app icon. They hide among the hieroglyphs, which all look at the cartouche.
+v1.863 [better Effects] Tape Stop's patterns beside its picture.
 v1.862 Pressing Shift while the pointer was over the edge of a clip could close the app. That is fixed.
 v1.862 The app has a new icon: the cartouche with its gold end line over faint hieroglyphs.
 v1.862 The Mixer button is live: its three sliders stand where your faders stand, three small faders come up over it under the pointer, and the Mixer flows out of the button and back into it in a blink.

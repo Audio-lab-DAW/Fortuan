@@ -39,8 +39,12 @@ $cmd = (Get-ItemProperty 'HKCU:\Software\Classes\Fortuan.Song\shell\open\command
 Check 'a .421 opens with the installed program' ($cmd -eq "`"$exe`" `"%1`"")
 Check '.421 names Fortuan' ($null -ne (Get-ItemProperty 'HKCU:\Software\Classes\.421\OpenWithProgids' -ErrorAction SilentlyContinue).'Fortuan.Song')
 "$(Get-Date -Format HH:mm:ss) --- the installed program runs"
-$code = Run $exe @('--selftest', "$Out\gpu") 300
-Check "its own check passes (ended with $code)" ($code -eq 0 -and (Test-Path "$Out\gpu\summary.json"))
+# the short start an update makes before it trusts a new version. Not --selftest: its Direct3D check is made on this same program
+# before it is published (native-ui.yml), and here, right before the next install, it left 6 of 18 of GitHub's Windows machines
+# standing still for good; with this start none of 18 did (trial of 28 Dec 2026)
+$code = Run $exe @('--update-probe', "`"$Out\probe.txt`"") 60
+$said = "$(Get-Content "$Out\probe.txt" -ErrorAction SilentlyContinue)".Trim()
+Check "it starts and names its version: $said (ended with $code)" ($code -eq 0 -and $version -and $said.Split(' ')[0] -eq $version)
 "$(Get-Date -Format HH:mm:ss) --- install again over it (an update by installer)"
 Set-Content (Join-Path $app 'added-by-an-update.txt') 'x'
 Check 'the installer ends with 0' ((Run $Installer ($silent + "/LOG=`"$Out\again.log`"")) -eq 0)

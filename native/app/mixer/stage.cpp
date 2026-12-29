@@ -241,7 +241,7 @@ void StagePane::look() {
   const int v = std::clamp(o.stCam, 0, 2);
   const bool in = v == RoomCam::Inside;
   const SkRect box = in ? SkRect::MakeLTRB(fView.left(), fTop, fView.right(), fView.bottom())
-                        : SkRect::MakeLTRB(fView.left() + 20, fTop + 8, fView.right() - 20, std::max(fTop + 30, fView.bottom() - 26));
+                        : SkRect::MakeLTRB(fView.left() + 20, fTop + 16, fView.right() - 20, std::max(fTop + 38, fView.bottom() - 26));
   fCam.set((RoomCam::View)v, in ? fInYaw : o.stYaw, in ? fInPitch : o.stPitch, o.stZoom, fDimW, fDimD, fDimH, box, world(0, 0, 0));
 }
 

@@ -1,12 +1,13 @@
 #!/bin/sh
 # Installs Fortuan on a Mac or on Linux:
-#   curl -fsSL https://github.com/Fortuan-Audio/Fortuan/releases/latest/download/install.sh | sh
+#   curl -fsSL https://github.com/Fortuan421/Fortuan/releases/latest/download/install.sh | sh
 # A file the Terminal fetches carries no "from the internet" mark, so macOS does not stop it. Its checksum is checked
 # instead. fill_lines.py writes the @...@ values for each release.
 set -eu
 TAG=@TAG@
 VERSION=@VERSION@
 SUM_MAC=@SUM_MAC@
+MAC_URL=@MAC_URL@
 SUM_DEB=@SUM_DEB@
 SUM_RPM=@SUM_RPM@
 SUM_IMG=@SUM_IMG@
@@ -26,17 +27,19 @@ main() {
   esac
 }
 
-fetch() { # name, checksum
+fetch() { # name, checksum, address when it is not on the release's own page
   [ -n "$2" ] || stop "This release has no $1."
+  url=$FROM/$1
+  if [ -n "${3:-}" ] && [ -z "${FORTUAN_FROM:-}" ]; then url=$3; fi
   say "Downloading Fortuan $VERSION"
-  curl -fL --progress-bar -o "$W/$1" "$FROM/$1" || stop "The download did not work. Nothing was changed."
+  curl -fL --progress-bar -o "$W/$1" "$url" || stop "The download did not work. Nothing was changed."
   if command -v sha256sum > /dev/null 2>&1; then got=$(sha256sum "$W/$1"); else got=$(shasum -a 256 "$W/$1"); fi
   [ "${got%% *}" = "$2" ] || stop "The download is damaged. Nothing was changed."
 }
 
 mac() {
   name="Fortuan Native.app"
-  fetch Fortuan-Native-mac-universal.zip "$SUM_MAC"
+  fetch Fortuan-Native-mac-universal.zip "$SUM_MAC" "$MAC_URL"
   ditto -x -k "$W/Fortuan-Native-mac-universal.zip" "$W/new"
   codesign --verify --deep --strict "$W/new/$name" || stop "The download is damaged. Nothing was changed."
   to=/Applications

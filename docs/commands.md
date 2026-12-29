@@ -46,6 +46,11 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Open Ableton Live Set… |  | `file.importAbleton` |
 | Send bundle and notes per bar |  | `file.bundle` |
 | Sign the files I save (on or off) |  | `share.sign` |
+| Open SoundFont or SFZ… |  | `file.importSampled` |
+| Take to Fortuan OS… |  | `plugins.take` |
+| Cloud… |  | `cloud.open` |
+| Send to cloud now |  | `cloud.sendNow` |
+| Keep song out of cloud |  | `cloud.keepOut` |
 | Save as template… |  | `project.saveTemplate` |
 | New song |  | `project.newDefault` |
 | Export settings… |  | `settings.export` |
@@ -152,10 +157,10 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Load a reference song… |  | `ref.add` |
 | Remove reference |  | `ref.remove` |
 | Map: reference song as a line |  | `ref.line` |
+| OSC remote control… |  | `osc.panel` |
 | Energy arc on / off (loudness, tracks playing and brightness) |  | `ni.energyArc` |
 | Draw your energy line |  | `ni.drawArc` |
 | Harmonic ruler on / off (note names along every spectrum view) |  | `ni.harmonicRuler` |
-| OSC remote control… |  | `osc.panel` |
 | Check my mix (levels, clashes, mono, high-pass) |  | `ni.mixCheck` |
 | Gain staging check (tracks too hot or too quiet, the master's headroom) |  | `ni.gainStaging` |
 | Show clashes between tracks |  | `ni.clashes` |
@@ -270,6 +275,9 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Tutorial: Sidechain kick and bass |  | `lm.sidechain` |
 | Tutorial: A build with a filter sweep |  | `lm.filterBuild` |
 | Tutorial: Mixing a drop |  | `lm.mixDrop` |
+| Tutorial: Music to a film |  | `lm.musicToFilm` |
+| Tutorial: Speech, takes and export |  | `lm.finishFilm` |
+| Set up again… |  | `help.setup` |
 | Send feedback… |  | `help.feedback` |
 | Report a problem… |  | `help.report` |
 | Report an assistant answer… |  | `assistant.report` |
@@ -347,6 +355,8 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Colour of selected track… |  | `track.colour` |
 | Marquee tool (time range) | 2 (arrangement) | `tool.range` |
 | More mouse tools… |  | `tool.more` |
+| Tool Picker… |  | `picker.page` |
+| Edit Tool Picker |  | `picker.edit` |
 | Macro devices… |  | `deck.page` |
 | New empty version of track |  | `track.versionNew` |
 | New version of the track as a copy |  | `track.versionCopy` |
@@ -399,10 +409,12 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Random range of selected automation dots |  | `auto.random` |
 | Make tempo follow this clip… |  | `clip.tempoFollow` |
 | Line up with lead… |  | `clip.lineUp` |
+| Double vocal… |  | `clip.vocalDouble` |
 | Warp tool: widen an audio clip in place and drag its hits | Shift+W (arrangement) | `wz.tool` |
 | Fair compare: the selected track's last effect off and on |  | `fx.fair` |
 | Difference: hear only what the last effect changes, or the song again |  | `fx.difference` |
 | End fair compare: switch the compared device back on |  | `fx.fairOff` |
+| Limiter: learn loudness from whole song |  | `limiter.learn` |
 | Pitch tool: retune the notes of an audio clip right on the clip |  | `cpt.tool` |
 | Bounce | Cmd/Ctrl+B (arrangement) | `edit.bounce` |
 | Bounce options… |  | `clip.bounce` |
@@ -554,7 +566,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Add a Carousel track (a turning drum that plucks and bows a ring of strings, bells or wood) |  | `inst.carou.add` |
 | Add a Vocal track (a voice built from a real throat) |  | `inst.thrt.add` |
 | Add a Canvas track (paint sound) |  | `inst.canvs.add` |
-| Add Throat to selected track |  | `fx.thrt.add` |
+| Add Talk Box to selected track |  | `fx.thrt.add` |
 | Add Black Hole to selected track |  | `fx.blackHole.add` |
 | Add Filament to selected track |  | `fx.fila.add` |
 | Add Lattice to selected track |  | `fx.latt.add` |
@@ -646,6 +658,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Next listening mode (stereo, mono, side, sub, small speaker) |  | `ref.mode` |
 | Loop the loudest 8 bars (each reference at its loudest part) |  | `ref.loopLoud` |
 | MIDI clock and time code… |  | `midi.sync` |
+| Ableton Link… |  | `link.panel` |
 | Record computer audio |  | `rec.computer` |
 | Stop all sound (panic) |  | `transport.panic` |
 | Restart audio engine |  | `audio.restart` |
@@ -801,6 +814,29 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 |---|---|---|
 | Fit to headroom (the loudest moments and the tracks behind them) |  | `mix.mfit` |
 
+## Film
+
+| Command | Key | Id |
+|---|---|---|
+| Add film… |  | `video.open` |
+| Film and its steps |  | `video.show` |
+| Film picture |  | `video.picture` |
+| Mark a moment in film here |  | `video.moment` |
+| Find cuts of film |  | `video.cuts` |
+| Find tempo that fits film |  | `video.fit` |
+| Bend tempo so musts land |  | `video.bend` |
+| Add film's sound |  | `video.sound` |
+| Put mix into film… |  | `video.export` |
+| Cue sheet… |  | `video.cueSheet` |
+| Add practice film |  | `video.practice` |
+| Room for speech |  | `video.room` |
+| Copy notes for editor |  | `video.notes` |
+| Music for film: Take A |  | `video.takeA` |
+| Music for film: Take B |  | `video.takeB` |
+| Music for film: Take C |  | `video.takeC` |
+| New cut of film… |  | `video.newCut` |
+| Selected track stays with film |  | `video.lockTrack` |
+
 ## Tracks
 
 | Command | Key | Id |
@@ -905,4 +941,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-821 commands.
+852 commands.

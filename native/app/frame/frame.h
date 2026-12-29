@@ -60,13 +60,19 @@ class AppFrame {
   bool down() const { return fDown; }
   bool crashed() const { return fCrashed; }
   bool safeMode() const { return fSafe; }
+  bool newcomer() const { return fNewcomer; }  // this settings folder had never been used when the app started
   // start again once this run has ended cleanly (Restart Fortuan, Restart in safe mode)
   enum Restart { NoRestart, RestartNormal, RestartSafe } restart = NoRestart;
+  // the question after a crash, with its report (feedback/crash_window.cpp); false = there is no report, the plain question comes
+  std::function<bool(const std::string& body, std::function<void(int)> done)> askCrash;
+  std::function<void()> sendWaiting;  // the start is done: a crash report that could not be sent last time
   std::function<bool()> relaunch;  // starts a second copy that waits for this one to end (frame/relaunch.cpp; tests replace it)
   // hooks the song layer (stage 2/6) and the platform fill in
   std::function<void(const std::string& path)> openProject;     // load a project file
   std::function<void(const Template&)> newProject;
   std::function<bool()> noSong;                                 // the last song tab was closed: nothing is behind the start screen
+  std::function<bool()> seeSetupOnce;                           // an app already in use: the setup, once; true = it opened
+  std::function<bool()> firstSetup;                             // the first start: true = the setup opened, so nothing else does
   std::function<void()> freshSong;                              // the app opens with nothing to bring back
   std::function<sk_sp<SkImage>(const std::string& path, int width)> songPicture;  // a song file's own picture (files/song_picture.cpp)
   std::function<std::vector<Template>()> myTemplates;           // your own templates, for the start screen
@@ -99,7 +105,12 @@ class AppFrame {
   // Looks for a new version after the start and when the app comes to the front, at most every 4 hours; no timer.
   void checkUpdatesQuietly();
   bool starting() const { return fStarting; }
+  // After an update the update window opens once with what is new, at the first quiet moment. swapped = Fortuan replaced itself.
+  void lookForNews(bool swapped);
+  bool hasNews() const { return fNews; }
   std::function<bool()> jobsWait;    // true = the look for a new version nobody asked for waits (Energy saver)
+  bool systemEnds = false;           // the computer logs off or shuts down: no time for anything that can wait
+  bool updateTidy = false;           // the updates folder is being cleaned after the start: no look yet
   std::function<bool()> updateBusy;  // true = no window by itself now (playing, recording, benchmark)
 
  private:
@@ -112,8 +123,11 @@ class AppFrame {
   void updateStep(double now);  // the restart that Update and restart asked for: now, in a few seconds, or once nothing is in its way
   bool fUpdateWaited = false;   // it could not restart at once, so it says so for a few seconds first
   double fUpdateAt = -1;        // when those are over (frame clock)
+  bool fetchUpdate();           // Automatic updates: true = nothing to show, the app does it (or will)
   bool offerUpdate();           // opens the Updates window; false = not now
   double fUpdateLook = -1;
+  bool fNews = false;           // this version runs for the first time
+  bool showNews(bool overStart = false);
   bool fStarting = false;       // the splash is up: no look for updates yet
   bool fStarted = false;        // the last song is back (or a fresh one is there)
   std::vector<std::string> fOpenFirst;  // openFromSystem before that
@@ -130,7 +144,7 @@ class AppFrame {
   double fHueAt = -1;
   int fHueStep = 0;
   std::filesystem::path safeNextFile() const;  // its presence starts the next run in safe mode
-  bool fCrashed = false, fSafe = false, fDown = false, fSplashShown = false;
+  bool fCrashed = false, fSafe = false, fDown = false, fSplashShown = false, fNewcomer = false;
   friend class ClockView;
 };
 

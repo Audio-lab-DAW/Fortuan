@@ -132,7 +132,7 @@ namespace fn::ui {
 using frame::keyAtPlace;
 
 namespace {
-constexpr float kWide = 15, kRowsH = 5.72f, kGap = 0.07f;  // key widths: a keyboard without the number pad
+constexpr float kGap = 0.07f;  // key widths
 constexpr bool kMac = kPrimary == kCmd;
 constexpr uint32_t kSystem = kMac ? kCtrl : kCmd;  // the Mac's Control key, the Windows key elsewhere
 
@@ -160,10 +160,14 @@ void KeyboardPic::setKeyboard(KeyboardInfo k) {
 }
 
 void KeyboardPic::build() {
-  fCaps.clear();
+  fCaps = capsOf(fK);
   fHot = -1;
+}
+
+std::vector<KeyboardPic::Cap> KeyboardPic::capsOf(const KeyboardInfo& fK) {
+  std::vector<Cap> fCaps;
   const bool ansi = fK.shape == KeyboardInfo::Ansi, iso = fK.shape == KeyboardInfo::Iso;
-  float x = 0, y = 0, h = 0.72f;
+  float x = 0, y = 0, h = kTopRow;
   auto put = [&](float w, Cap c) { c.r = SkRect::MakeXYWH(x, y, w, h); x += w; fCaps.push_back(std::move(c)); };
   auto key = [&](float w, Key k, const char* t) { put(w, {{}, k, 0, t}); };
   auto plain = [&](float w, const char* t) { put(w, {{}, Key::Unknown, 0, t, false, true}); };
@@ -171,7 +175,7 @@ void KeyboardPic::build() {
   auto places = [&](int from, int to) {
     for (int i = from; i <= to; ++i) {
       const Key k = keyAtPlace(fK, i);
-      put(1, {{}, k, 0, frame::capText(fK, i), false, k == Key::Unknown});
+      put(1, {{}, k, 0, frame::capText(fK, i), false, k == Key::Unknown, i});
     }
   };
   auto next = [&](float height) { x = 0; y += h; h = height; };
@@ -226,9 +230,27 @@ void KeyboardPic::build() {
   x = left + 1;
   y -= 0.5f;
   key(1, Key::Up, "↑");
+  return fCaps;
 }
 
-float KeyboardPic::heightFor(float w) { return std::round(w / (kWide + 0.5f) * (kRowsH + 0.5f)); }
+void KeyboardPic::drawCap(SkCanvas* c, const SkRect& r, bool tall, float u, SkColor face, SkColor rimC, float rimW) {
+  const float round = std::min(u * 0.13f, 6.f);
+  SkPathBuilder b;  // the European Enter is wider above than below
+  if (tall) {
+    const float in = r.left() + 0.25f * u, mid = r.top() + u, low = r.bottom();
+    b.moveTo(r.left(), r.top()).lineTo(r.right(), r.top()).lineTo(r.right(), low).lineTo(in, low).lineTo(in, mid - kGap * u).lineTo(r.left(), mid - kGap * u).close();
+  } else b.addRRect(SkRRect::MakeRectXY(r, round, round));
+  const SkPath cap = b.detach();
+  SkPaint fill = fillP(face), rim = line(rimC, rimW);
+  if (tall) {
+    fill.setPathEffect(SkCornerPathEffect::Make(round));
+    rim.setPathEffect(SkCornerPathEffect::Make(round));
+  }
+  c->drawPath(cap, fill);
+  c->drawPath(cap, rim);
+}
+
+float KeyboardPic::heightFor(float w) { return std::round(w / (kWide + 0.5f) * (kHigh + 0.5f)); }
 float KeyboardPic::unit() const { return bounds().width() / (kWide + 0.5f); }
 
 SkSize KeyboardPic::measure(float maxW, bool wExact, float, bool) {
@@ -337,7 +359,7 @@ bool KeyboardPic::pointer(const PointerEvent& e, SkPoint p) {
 
 void KeyboardPic::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
-  const float u = unit(), round = std::min(u * 0.13f, 6.f);
+  const float u = unit();
   const SkRect all = SkRect::MakeWH(bounds().width(), bounds().height());
   const SkRRect plate = SkRRect::MakeRectXY(all.makeInset(0.5f, 0.5f), u * 0.2f, u * 0.2f);
   c->drawRRect(plate, fillP(th.well));
@@ -347,22 +369,11 @@ void KeyboardPic::paint(SkCanvas* c, const Ctx& x) {
     const SkRect r = rectOf(k);
     const bool on = k.mod && (mods() & k.mod), sel = !k.mod && k.key != Key::Unknown && k.key == fSel, hot = (int)i == fHot;
     const KeyMark m = k.plain ? KeyMark{} : k.mod ? (modMark ? modMark(k.mod) : KeyMark{}) : mark ? mark(k.key, mods()) : KeyMark{};
-    SkPathBuilder b;  // the cap; the European Enter is wider above than below
-    if (k.tall) {
-      const float in = r.left() + 0.25f * u, mid = r.top() + u;
-      b.moveTo(r.left(), r.top()).lineTo(r.right(), r.top()).lineTo(r.right(), r.bottom()).lineTo(in, r.bottom()).lineTo(in, mid - kGap * u).lineTo(r.left(), mid - kGap * u).close();
-    } else b.addRRect(SkRRect::MakeRectXY(r, round, round));
-    const SkPath cap = b.detach();
     SkColor face = mix(th.ink, th.panel, k.plain ? 0.03f : 0.09f);
     if (m.color) face = mix(m.color, face, m.dim ? 0.14f : 0.34f);
     if (on) face = th.accentFill;
     if (hot) face = shade(face, th.light ? -0.05f : 0.08f);
-    SkPaint fill = fillP(face);
-    if (k.tall) fill.setPathEffect(SkCornerPathEffect::Make(round));
-    c->drawPath(cap, fill);
-    SkPaint rim = line(sel ? th.accent : withAlpha(th.ink, 0.1f), sel ? 2 : 1);
-    if (k.tall) rim.setPathEffect(SkCornerPathEffect::Make(round));
-    c->drawPath(cap, rim);
+    drawCap(c, r, k.tall, u, face, sel ? th.accent : withAlpha(th.ink, 0.1f), sel ? 2 : 1);
     const SkColor ink = on ? th.onAccent : k.plain ? th.dis : th.ink;
     const bool marked = !m.text.empty() || m.icon, low = r.height() < u * 0.8f, half = r.height() < u * 0.5f;
     const float fs = std::clamp(u * (k.mod || k.text.size() > 3 ? 0.27f : 0.33f), 8.f, 15.f) * (low ? 0.82f : 1);

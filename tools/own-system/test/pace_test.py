@@ -67,9 +67,10 @@ def until(want, s=4):
     while time.time() - t < s and limits() != want: time.sleep(0.01)
     return limits() == want
 say('busy'); p = subprocess.Popen([sys.argv[1]], env={'PACE': 'quiet', 'PACE_AFTER': '1'})
-check(until(('25000000', '35000000')) and state() == FULL, 'PACE=quiet: less power, also while it plays', limits())
-say('busy live'); check(until(('45000000', '56250000')), 'but not while Live is on', limits())
-say('busy'); check(until(('25000000', '35000000')), 'and quiet again after it', limits())
+QUIET = ('powersave', 'manual')
+check(until(('25000000', '35000000')) and soon(QUIET) >= 0 and get(epp) == 'balance_performance', 'PACE=quiet: less power, also while it plays', (limits(), state(), get(epp)))
+say('busy live'); check(until(('45000000', '56250000')) and soon(FULL) >= 0, 'but not while Live is on', (limits(), state()))
+say('busy'); check(until(('25000000', '35000000')) and soon(QUIET) >= 0, 'and quiet again after it', limits())
 p.terminate(); p.wait(); p = subprocess.Popen([sys.argv[1]], env={'PACE_AFTER': '1'})
 check(until(('45000000', '56250000')), 'from quiet back to normal without a restart of the computer', limits())
 p.terminate(); p.wait()

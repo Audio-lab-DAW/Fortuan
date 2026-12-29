@@ -10,6 +10,8 @@
 #include "pluginterfaces/vst/ivstcomponent.h"
 #include "pluginterfaces/vst/ivsteditcontroller.h"
 #include "pluginterfaces/vst/ivstevents.h"
+#include "pluginterfaces/vst/ivstnoteexpression.h"   // every finger's note by itself (engine/plug/fingers.h)
+#include "pluginterfaces/vst/ivstphysicalui.h"
 #include "pluginterfaces/vst/ivstmidicontrollers.h"   // task NB, live notes: pitch bend, mod wheel, sustain, pressure
 #include "pluginterfaces/vst/ivstprocesscontext.h"
 #include "pluginterfaces/vst/vstspeaker.h"
@@ -227,6 +229,11 @@ public:
     // (not on the audio thread): index 0..127 the controllers, 128 channel pressure, 129 pitch bend; kNoParamId: none
     ParamID midiMap[130];
     bool midiMapped = false;
+    // the fingers' channels 2 to 16 (plugin_api.h, perNote): their note expressions, else the parameters IMidiMapping has for the channel
+    enum { kBendW, kPressW, kSlideW };
+    ParamID fingerMap[16][3];
+    NoteExpressionTypeID exprId[3] = {kInvalidTypeID, kInvalidTypeID, kInvalidTypeID};
+    struct Finger { int key = -1; int32 id = -1; double v[3] = {0, 0, 64.0 / 127}; } finger[16];   // the note it holds; bend in semitones, pressure, slide
     std::string ctlHow[3];   // task NB P1F: how pitch bend, the mod wheel and pressure reach the plug-in
     ParameterChangeTransfer transfer{512};
     std::mutex transferLock;
@@ -334,6 +341,34 @@ public:
         return b;
     }
 
+    int perNote() const override { return exprId[kBendW] != kInvalidTypeID ? 2 : 0; }
+    void readExpressions() {
+        FUnknownPtr<INoteExpressionController> ne(controller);
+        if (!ne) return;
+        std::set<NoteExpressionTypeID> has;
+        for (int32 i = 0, n = std::min<int32>(ne->getNoteExpressionCount(0, 0), 256); i < n; i++) { NoteExpressionTypeInfo t{}; if (ne->getNoteExpressionInfo(0, 0, i, t) == kResultOk) has.insert(t.typeId); }
+        if (!has.count(kTuningTypeID)) return;
+        exprId[kBendW] = kTuningTypeID;
+        if (has.count(kBrightnessTypeID)) exprId[kSlideW] = kBrightnessTypeID;
+        PhysicalUIMap m[2] = {{kPUIPressure, kInvalidTypeID}, {kPUIYMovement, kInvalidTypeID}}; PhysicalUIMapList l{2, m};   // what the plug-in wants the pressure and the slide to be
+        FUnknownPtr<INoteExpressionPhysicalUIMapping> ui(controller);
+        if (ui && ui->getPhysicalUIMapping(0, 0, l) == kResultOk) for (int i = 0; i < 2; i++) if (has.count(m[i].noteExpressionTypeID) && m[i].noteExpressionTypeID != kTuningTypeID) exprId[i ? kSlideW : kPressW] = m[i].noteExpressionTypeID;
+    }
+    // audio thread: a finger's bend, pressure or slide
+    void express(int ch, int w, int32 at) {
+        const Finger& f = finger[ch]; Event e{}; e.sampleOffset = at; e.flags = Event::kIsLive;
+        if (exprId[w] != kInvalidTypeID) {
+            e.type = Event::kNoteExpressionValueEvent; e.noteExpressionValue.typeId = exprId[w]; e.noteExpressionValue.noteId = f.id;
+            e.noteExpressionValue.value = std::max(0.0, std::min(1.0, w == kBendW ? .5 + f.v[w] / 240 : f.v[w]));
+        } else if (w == kPressW) {
+            e.type = Event::kPolyPressureEvent; e.polyPressure.channel = (int16)ch; e.polyPressure.pitch = (int16)f.key; e.polyPressure.pressure = (float)f.v[w]; e.polyPressure.noteId = f.id;
+        } else { point(fingerMap[ch][w], at, f.v[w]); return; }
+        if (events.addEvent(e) != kResultOk) dRej++;
+    }
+    void point(ParamID id, int32 at, double v) {
+        if (id == kNoParamId) { dRej++; return; }
+        int32 qi = 0; if (IParamValueQueue* q = inChanges.addParameterData(id, qi)) { int32 pi = 0; q->addPoint(at, std::max(0.0, std::min(1.0, v)), pi); }
+    }
     bool mapsController(int c) const override { return c >= 0 && c < 130 && midiMap[c] != kNoParamId; }
     // task ARA stage 2: see plugin_api.h
     const void* araFactory() override {
@@ -361,6 +396,16 @@ public:
         char b[600];
         for (auto& x : midiMap) x = kNoParamId;
         midiMapped = false;
+        for (auto& c : fingerMap) for (auto& x : c) x = kNoParamId;
+        for (auto& x : exprId) x = kInvalidTypeID;
+        for (auto& f : finger) f = Finger();
+        if (controller) {
+            FUnknownPtr<IMidiMapping> mm(controller);
+            static const CtrlNumber kNum[3] = {kPitchBend, kAfterTouch, 74};
+            if (mm) for (int16 ch = 1; ch < 16; ch++) for (int w = 0; w < 3; w++) { ParamID id = kNoParamId; if (mm->getMidiControllerAssignment(0, ch, kNum[w], id) == kResultTrue) fingerMap[ch][w] = id; }
+            readExpressions();
+            if (exprId[kBendW] != kInvalidTypeID) L.push_back(std::string("every finger by itself: note expression, pressure ") + (exprId[kPressW] != kInvalidTypeID ? "too" : "as poly pressure") + (exprId[kSlideW] != kInvalidTypeID ? ", slide too" : ""));
+        }
         if (controller) {   // task NB, live notes
             FUnknownPtr<IMidiMapping> mm(controller);
             if (mm) for (int16 c = 0; c < 130; c++) { ParamID id = kNoParamId; if (mm->getMidiControllerAssignment(0, 0, (CtrlNumber)c, id) == kResultTrue) { midiMap[c] = id; midiMapped = true; } }
@@ -481,6 +526,13 @@ public:
             Event e{};
             int ch = notes[i].channel & 15, pitch = notes[i].pitch & 127;
             e.busIndex = 0; e.sampleOffset = std::max(0, std::min(frames - 1, notes[i].offset)); e.flags = Event::kIsLive;
+            if (ch > 0 && (notes[i].kind >= 2 || (notes[i].kind == 1 && notes[i].pitch == 74))) {   // a finger moves
+                const int w = notes[i].kind == 2 ? kBendW : notes[i].kind == 3 ? kPressW : kSlideW; const double v = notes[i].velocity;
+                if (!perNote()) { point(fingerMap[ch][w], e.sampleOffset, w == kBendW ? (v + 1) / 2 : v); continue; }
+                finger[ch].v[w] = w == kBendW ? v * 48 : v;
+                if (finger[ch].key >= 0) express(ch, w, e.sampleOffset);   // else it waits for the finger's note
+                continue;
+            }
             if (notes[i].kind) {   // task NB, live notes: a controller, as the plug-in's mapped parameter
                 const int k = notes[i].kind == 1 ? (notes[i].pitch & 127) : notes[i].kind == 3 ? (int)kAfterTouch : (int)kPitchBend;
                 const ParamID pid = midiMap[k];
@@ -492,16 +544,19 @@ public:
             }
             if (notes[i].on) {
                 int32 id = -1;
-                if (opt.uniqueNoteIds) { id = nextNoteId++; if (nextNoteId > 0x3fffffff) nextNoteId = 1; liveIds[ch][pitch] = id; }
+                const bool named = opt.uniqueNoteIds || (ch > 0 && perNote());
+                if (named) { id = nextNoteId++; if (nextNoteId > 0x3fffffff) nextNoteId = 1; liveIds[ch][pitch] = id; }
                 e.type = Event::kNoteOnEvent; e.noteOn.channel = (int16)ch; e.noteOn.pitch = (int16)pitch; e.noteOn.velocity = std::max(0.f, std::min(1.f, notes[i].velocity)); e.noteOn.noteId = id; e.noteOn.length = 0; e.noteOn.tuning = 0;
                 dOn++;
             } else {
                 int32 id = -1;
-                if (opt.uniqueNoteIds) { id = liveIds[ch][pitch]; liveIds[ch][pitch] = -1; }
+                id = liveIds[ch][pitch]; liveIds[ch][pitch] = -1;
+                if (ch > 0 && finger[ch].key == pitch) finger[ch].key = -1;
                 e.type = Event::kNoteOffEvent; e.noteOff.channel = (int16)ch; e.noteOff.pitch = (int16)pitch; e.noteOff.velocity = 0; e.noteOff.noteId = id; e.noteOff.tuning = 0;
                 dOff++;
             }
             if (events.addEvent(e) != kResultOk) dRej++;
+            if (notes[i].on && ch > 0 && perNote()) { finger[ch].key = pitch; finger[ch].id = e.noteOn.noteId; for (int w = 0; w < 3; w++) express(ch, w, e.sampleOffset); }
         }
         if (transferLock.try_lock()) { transfer.transferChangesTo(inChanges); unheard = false; transferLock.unlock(); }
         for (int i = 0; i < autoN_; i++) { int32 qi = 0; if (IParamValueQueue* q = inChanges.addParameterData(auto_[i].id, qi)) { int32 pi = 0; q->addPoint(0, auto_[i].v, pi); } }

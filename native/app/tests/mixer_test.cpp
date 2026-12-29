@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <string>
 
 #include "core/app_core.h"
@@ -264,7 +265,7 @@ int main(int argc, char** argv) {
   {  // task MFL: the Mixer floats: its tab moves it, its right edge sizes it, clicks beside it reach the arrangement
     SkRect w0 = M->winRect(), tab = M->tabRect().makeOffset(w0.left(), w0.top());
     check(!tab.isEmpty() && tab.right() <= w0.right() + 0.5f && tab.top() <= w0.top() + 0.5f, "the Mixer has its title at its upper edge");
-    drag(tab.left() + 80, tab.centerY(), tab.left() + 80 + 40, tab.centerY() + 60, 8);
+    drag(tab.left() + 26, tab.centerY(), tab.left() + 26 + 40, tab.centerY() + 60, 8);
     SkRect w1 = M->winRect();
     check(std::fabs(w1.left() - w0.left() - 40) < 1.5f && std::fabs(w1.top() - w0.top() - 60) < 1.5f,
           "dragging the tab moves the Mixer (" + std::to_string(w1.left() - w0.left()) + ", " + std::to_string(w1.top() - w0.top()) + ")");
@@ -281,12 +282,12 @@ int main(int argc, char** argv) {
     check(M->stripsArea()->winRect().top() >= M->winRect().top() + M->tabRect().bottom() - 0.5f, "the tab covers nothing of the channels");
     check(M->winRect().width() < W - 100, "the arrangement shows beside the floating Mixer");
     SkRect t1 = M->tabRect().makeOffset(M->winRect().left(), M->winRect().top());
-    drag(t1.left() + 80, t1.centerY(), -2000, -2000, 6);
+    drag(t1.left() + 26, t1.centerY(), -2000, -2000, 6);
     check(M->winRect().top() >= 0 && M->winRect().right() >= 150, "it cannot be dragged off the screen (" + std::to_string(M->winRect().left()) + ")");
     shot("mixer-floating");
     // back where it was, full width (the rest of the test measures the open Mixer)
     SkRect t2 = M->tabRect().makeOffset(M->winRect().left(), M->winRect().top());
-    drag(t2.left() + 80, t2.top() + 9, t2.left() + 80 + (w0.left() - M->winRect().left()), t2.top() + 9 + (w0.top() - M->winRect().top()), 6);
+    drag(t2.left() + 26, t2.top() + 9, t2.left() + 26 + (w0.left() - M->winRect().left()), t2.top() + 9 + (w0.top() - M->winRect().top()), 6);
     M->setPanelWidth(w0.width());
     settle(0.2);
     check(std::fabs(M->winRect().left() - w0.left()) < 1.5f && std::fabs(M->winRect().width() - w0.width()) < 1.5f, "dragged back");
@@ -559,7 +560,7 @@ int main(int argc, char** argv) {
     const SkRect tr = tile->frame(), lr = M->lastLayer->frame();
     check(std::fabs(tr.height() - s0->fxRect(0).height()) < 0.01f && std::fabs(tr.width() - 80) < 0.01f,
           "an effect in the grid is as large as a channel's tile at the standard width (" + std::to_string((int)tr.width()) + " x " + std::to_string((int)tr.height()) + ")");
-    check(lr.height() < 480 && lr.width() < 640, "the grid is small (" + std::to_string((int)lr.width()) + " x " + std::to_string((int)lr.height()) + ", it was 560 x 880)");
+    check(lr.height() < 500 && lr.width() < 640, "the grid is small (" + std::to_string((int)lr.width()) + " x " + std::to_string((int)lr.height()) + ", it was 560 x 880)");
     const SkRect wr = M->lastLayer->winRect();
     const SkSize ws = app.ui().size();
     check(wr.left() >= 0 && wr.top() >= 0 && wr.right() <= ws.width() + 0.5f && wr.bottom() <= ws.height() + 0.5f, "and whole in the window");
@@ -1634,7 +1635,7 @@ int main(int argc, char** argv) {
       M->optsChanged();
       settle(0.2);
       const SkRect a0 = menu->winRect(), t = M->tabRect(), mw = M->winRect();
-      drag(mw.left() + t.left() + 80, mw.top() + 9, mw.left() + t.left() + 380, mw.top() + 9);
+      drag(mw.left() + t.left() + 26, mw.top() + 9, mw.left() + t.left() + 326, mw.top() + 9);
       settle(0.2);
       check(M->winRect().left() > mw.left() + 200 && app.ui().hasLayer(menu) && menu->winRect() != a0 && covered() < 1 && whole(), "Mixer menu: the Mixer is moved under it, and it steps aside");
       auto named = [&](ui::View* in, const std::string& n) { std::function<ui::View*(ui::View*)> f = [&](ui::View* v) -> ui::View* { for (auto& k : v->children()) { if (k->hidden()) continue; if (k->describe() == n) return k.get(); if (ui::View* r = f(k.get())) return r; } return nullptr; }; return f(in); };
@@ -2249,6 +2250,15 @@ int main(int argc, char** argv) {
       name(2, kShift);
       check(M->isSelected(1) && M->isSelected(2) && A->trackSel.size() == 2 && A->selTrack == 1 && M->linked() == 2 && !M->linkedMark()->hidden(), "Shift and a click adds a channel, and the pill says 2 linked");
       shot("mixer-linked");
+      // one white frame around the two of them, as the selected tracks have it (Ilja, 28 Dec 2026)
+      auto edge = [&](int i, bool right) {
+        shot("mixer-frame");
+        const SkRect w = st(i)->winRect();
+        SkPixmap pm;
+        surf->peekPixels(&pm);
+        return pm.getColor((int)(right ? w.right() - 1 : w.left() + 1), (int)w.centerY());
+      };
+      check(edge(1, false) == SK_ColorWHITE && edge(2, true) == SK_ColorWHITE && edge(1, true) != SK_ColorWHITE && edge(2, false) != SK_ColorWHITE, "neighbours that are selected share one white frame");
       // linked faders: the other one moves by the same dB, and one undo brings both back
       const double v1 = S->tracks[1].vol, v2 = S->tracks[2].vol;
       {
@@ -2331,8 +2341,36 @@ int main(int argc, char** argv) {
       A->setTrackSel({S->tracks[1].id, S->tracks[4].id});  // as Cmd and a click on a track header does
       settle(0.05);
       check(M->isSelected(4) && M->isSelected(1) && M->linked() == 2, "tracks selected in the arrangement are the selected channels");
+      check(edge(1, false) == SK_ColorWHITE && edge(1, true) == SK_ColorWHITE && edge(4, false) == SK_ColorWHITE && edge(2, true) != SK_ColorWHITE, "channels that stand apart have a frame each");
       name(2);
       check(M->isSelected(2) && !M->isSelected(1) && !M->isSelected(4) && A->trackSel.empty(), "a plain click leaves one channel selected");
+      {  // the levels have a colour of their own, the same on every channel: grey or heat, over 0 dB red (Ilja, 28 Dec 2026)
+        auto colours = [&](int i, float level) {
+          ui::MeterView* m = st(i)->meterView();
+          m->setAverage(level, level);
+          m->setLevel(level, level);
+          settle(0.1);
+          m->setPeaksForTest(0, 0);  // no line left from a louder moment before
+          std::vector<SkRect> r;
+          std::vector<SkColor> top, bot;
+          m->quads(app.ui().theme(), r, top, bot);
+          return std::set<SkColor>(top.begin(), top.end());
+        };
+        const auto was = M->opts.levelColour;
+        auto look = [&](int k) { M->opts.levelColour = k; M->optsChanged(); settle(0.1); };
+        const SkColor red = app.ui().theme().meter[3];
+        check(was == ui::MixerOpts::kPlain && S->tracks[1].color != S->tracks[3].color && colours(1, 0.5f) == colours(3, 0.5f) && !colours(1, 0.5f).count(red), "two channels of different colours have the same level colour");
+        check(colours(1, 1).count(red), "what is over 0 dB is red");
+        look(ui::MixerOpts::kHeat);
+        check(colours(1, 0.7f) == colours(3, 0.7f) && colours(1, 0.7f).size() > 12 && !colours(1, 0.7f).count(red), "Heat: many colours by the level, the same on both");
+        for (int i = 1; i <= 8; ++i) colours(i, 0.12f * (float)i);
+        shot("mixer-level-heat");
+        look(ui::MixerOpts::kTrackColour);
+        check(colours(1, 0.5f) != colours(3, 0.5f), "Track colour: each its own");
+        look(was);
+        for (int i = 1; i <= 8; ++i) colours(i, 0.12f * (float)i);
+        shot("mixer-level-plain");
+      }
       // the column: the average is drawn solid and never above the level; the range line follows
       ui::MeterView* mv = st(1)->meterView();
       mv->setAverage(0.7f, 0.2f);

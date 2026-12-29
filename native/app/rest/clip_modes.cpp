@@ -15,6 +15,7 @@
 #include "pianoroll/piano_roll.h"
 #include "rest/analysis.h"
 #include "rest/clip_lanes.h"
+#include "rest/double_bar.h"
 #include "rest/pitch_bar.h"
 #include "rest/rest_util.h"
 #include "spectral/view.h"
@@ -145,6 +146,7 @@ SliceBar::SliceBar(AppCore& app, ArrangeScreen* s) : InClipBar(app, s) {
   fBy = pill("Cut at: Hits", true, "Where the clip is cut. Click a slice: hear it. Double-click: add or remove a cut. Drag: move it. Alt-click: remove it", nullptr);
   fBy->onClick = [this, list, item] {
     std::vector<MenuItem> m;
+    if (!fK.own.empty()) m.push_back(item("Slices of file", fK.mode == "file", [this] { fK.mode = "file"; find(); }));
     for (auto [k, l] : {std::pair{"hits", "Hits"}, {"grid", "Beat grid"}, {"equal", "Equal parts"}}) m.push_back(item(l, fK.mode == k, [this, k = std::string(k)] { fK.mode = k; find(); }));
     list(fBy, m);
   };
@@ -217,8 +219,8 @@ void SliceBar::find() {
 }
 
 void SliceBar::show() {
-  fBy->setText(fK.mode == "hits" ? "Cut at: Hits" : fK.mode == "grid" ? "Cut at: Grid" : "Cut at: Parts");
-  fEvery->setHidden(fK.mode == "hits");
+  fBy->setText(fK.mode == "hits" ? "Cut at: Hits" : fK.mode == "file" ? "Cut at: File" : fK.mode == "grid" ? "Cut at: Grid" : "Cut at: Parts");
+  fEvery->setHidden(fK.mode == "hits" || fK.mode == "file");
   if (fK.mode == "equal") fEvery->setText(std::to_string(fK.parts) + " parts");
   else for (auto [g, l] : {std::pair{.25, "1/16"}, {.5, "1/8"}, {1.0, "1/4"}, {2.0, "1/2"}, {4.0, "1 bar"}}) if (fK.grid == g) fEvery->setText(std::string("Every ") + l);
   fCount->setText(fBusy ? "Listening…" : std::to_string(fK.slices().size()) + " slices");
@@ -395,8 +397,8 @@ void SilenceBar::wake(double) {
 
 // ---------------------------------------------------------------------------------------------- the one bar
 
-ModeBar::ModeBar(AppCore& app, ArrangeScreen* s, PitchBar* pitch, SliceBar* slices, SpectralBar* spectral, SilenceBar* silence)
-    : fApp(app), fS(s), fPitch(pitch), fSlices(slices), fSpectral(spectral), fSilence(silence) {
+ModeBar::ModeBar(AppCore& app, ArrangeScreen* s, PitchBar* pitch, SliceBar* slices, SpectralBar* spectral, SilenceBar* silence, DoubleBar* doubles)
+    : fApp(app), fS(s), fPitch(pitch), fSlices(slices), fSpectral(spectral), fSilence(silence), fDouble(doubles) {
   floating(this);
   auto pill = [this](Ic ic, const char* text, bool drop, const char* tip) {
     PicPill* b = add<PicPill>(ic, text, drop, nullptr);
@@ -411,7 +413,8 @@ ModeBar::ModeBar(AppCore& app, ArrangeScreen* s, PitchBar* pitch, SliceBar* slic
   };
   int i = 0;
   for (auto [n, tp] : {std::pair{"All", "Fades, warp, gain line and pitch together"}, {"Slices", "Cut the clip into slices for drum pads or the Sampler"},
-                       {"Spectrum", "The clip's frequencies: take sounds out, repair, extract"}, {"Silence", "Remove or turn down pauses"}})
+                       {"Spectrum", "The clip's frequencies: take sounds out, repair, extract"}, {"Silence", "Remove or turn down pauses"},
+                       {"Double", "Double a vocal, or line up other takes of it"}})
     pill(Ic::None, n, false, tp)->onClick = [this, m = (Mode)i++] { open(m, clipId()); };
   sep();
   for (int k = 0; k < kSides; ++k) {
@@ -472,7 +475,7 @@ ModeBar::Mode ModeBar::mode() const {
   if (fS->warpBar() && !fS->warpBar()->clipId().empty()) return Warp;
   if (!fS->inClip || fS->inClip->clipId().empty()) return None;
   const InClipEdit* e = fS->inClip;
-  return e == static_cast<InClipEdit*>(fSlices) ? Slices : e == static_cast<InClipEdit*>(fSpectral) ? Spectral : e == static_cast<InClipEdit*>(fSilence) ? Silence : Pitch;
+  return e == static_cast<InClipEdit*>(fSlices) ? Slices : e == static_cast<InClipEdit*>(fSpectral) ? Spectral : e == static_cast<InClipEdit*>(fSilence) ? Silence : e == static_cast<InClipEdit*>(fDouble) ? Double : Pitch;
 }
 
 std::string ModeBar::clipId() const {
@@ -550,7 +553,8 @@ void ModeBar::syncEffects() {
   }
 }
 
-bool ModeBar::open(Mode m, const std::string& id) {
+bool ModeBar::open(Mode m, const std::string& clip) {
+  const std::string id = m == Double && !clip.empty() && fS->song() ? DoubleBar::leadOf(*fS->song(), clip) : clip;  // the lead with its doubles
   if (m == None || id.empty() || (m == mode() && id == clipId())) return false;
   fBusy = true;
   const Mode was = mode();
@@ -582,13 +586,23 @@ bool ModeBar::open(Mode m, const std::string& id) {
     if (was != None) { v.ppb = seen.ppb; v.x0 = seen.x0; }  // stay where the clip is now
     fS->showView(v);
     fHome = home;
-    ok = m == Pitch ? fPitch->open(id) : m == Slices ? fSlices->open(id) : m == Silence ? fSilence->open(id) : fSpectral->open(id);
+    ok = m == Pitch ? fPitch->open(id) : m == Slices ? fSlices->open(id) : m == Silence ? fSilence->open(id) : m == Double ? fDouble->open(id) : fSpectral->open(id);
     if (!ok) { fHome.reset(); fS->showView(home); if (was == All) fS->audioBar()->open(id); }
   }
   fBusy = false;
   sync();
   return ok;
 }
+
+void ModeBar::laidOut() {
+  View::laidOut();
+  const SkRect& f = fS->timeline()->frame();
+  const SkISize size = SkISize::Make((int)f.width(), (int)f.height());
+  if (size == fRoom) return;
+  fRoom = size;
+  if (mode() != None) wakeAt(now());
+}
+void ModeBar::wake(double) { if (mode() != None) fS->rowsChanged(); }
 
 void ModeBar::sync() {
   if (fBusy) return;
@@ -601,10 +615,10 @@ void ModeBar::sync() {
   if (m == All || m == Warp) fHome.reset();
   if (m != Warp) fWarpSteps = -1;
   const int tab = m == Warp || m == Pitch ? All : m;
-  for (int i = 0; i <= Silence; ++i) fPills[(size_t)i]->setOn(i == tab);
+  for (int i = 0; i <= Double; ++i) fPills[(size_t)i]->setOn(i == tab);
   if (m == All) if (Lanes* L = clipLanes()) L->place();
   // while Silence has the clip in parts, these would only get the first of them
-  for (size_t i = Silence + 1; i + 1 < fPills.size(); ++i) fPills[i]->setEnabled(m != Silence);
+  for (size_t i = Double + 1; i + 1 < fPills.size(); ++i) fPills[i]->setEnabled(m != Silence);
   syncSides();
   syncEffects();
   place();
@@ -669,7 +683,7 @@ void installClipModes(AppCore& app, PitchBar* pitch) {
   auto* sp = A->add<SpectralBar>(app, A);
   auto* si = A->add<SilenceBar>(app, A);
   installClipLanes(app);
-  ModeBar* M = gModes = A->add<ModeBar>(app, A, pitch, gSlices, sp, si);
+  ModeBar* M = gModes = A->add<ModeBar>(app, A, pitch, gSlices, sp, si, installDoubleBar(app, A));
   A->onInClip = [M] { M->sync(); };
 }
 

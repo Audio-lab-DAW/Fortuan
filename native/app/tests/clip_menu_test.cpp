@@ -300,7 +300,7 @@ void testMenus(Rig& R) {
   R.A->select({"c1"}, false);
   R.menu("c1");
   sameList(labels(R.app->ui().layers().back()), {"Loop · audio clip", "[Rename]", "[Duplicate]", "[Split]", "[Mute]", "[Delete]", "Lock", "Rotate what is in it", "Chords from this clip → chord lane", "Duplicate as linked copy",
-    "Warp", "Warp markers and quantize", "Groove", "Make tempo follow this clip…", "Line up with lead…", "Split into stems…", "Convert to MIDI…", "Slice…", "Find similar samples", "Edit audio", "Consolidate", "Bounce", "Bounce with options…", "Pitch on clip", "Normalize", "Reverse",
+    "Warp", "Warp markers and quantize", "Groove", "Make tempo follow this clip…", "Line up with lead…", "Double vocal…", "Split into stems…", "Convert to MIDI…", "Slice…", "Find similar samples", "Edit audio", "Consolidate", "Bounce", "Bounce with options…", "Pitch on clip", "Normalize", "Reverse",
     "Remove fades", "Short fades at edges", "Crossfade with next clip", "Crossfade (linear)", "Join with next clip", "Reset clip gain", "Copy", "Cut", "Paste at playhead", "Stash", "Automation editor…", "Lock automation to song", "Show envelope"},
     "the audio clip's menu has every old entry in the old order");
   R.shot("menu_audio");
@@ -311,7 +311,7 @@ void testMenus(Rig& R) {
     if (pic) R.shot(pic);
     return labels(R.app->ui().layers().back());
   };
-  sameList(open("Warp markers and quantize", "menu_warp"), {"Warp in arrangement", "Reset warp markers", "Warp mode", "[Auto]", "[Beats]", "[Complex]", "[Re-Pitch]", "[Tones]", "[Texture]", "[Smooth]",
+  sameList(open("Warp markers and quantize", "menu_warp"), {"Warp in arrangement", "Reset warp markers", "Clip BPM", "Warp mode", "[Auto]", "[Beats]", "[Complex]", "[Re-Pitch]", "[Tones]", "[Texture]", "[Smooth]",
     "Find hits", "Quantize audio: pull the hits onto the grid", "[1/4]", "[1/8]", "[1/16]", "[1/32]", "[1/4 · 50%]", "[1/8 · 50%]", "[1/16 · 50%]"}, "the Warp list");
   sameList(open("Edit audio", "menu_edit"), {"Remove silence…", "Split at hits", "Crop", "Crop to clip", "Crop to selection"}, "the Edit audio list");
   sameList(open("Normalize", nullptr), {"Peak to −1 dBFS", "Peak to 0 dBFS", "Peak to −3 dBFS", "Peak to −6 dBFS"}, "the Normalize list");
@@ -564,6 +564,23 @@ void testAudio(Rig& R) {
     if (!tempo.empty()) R.click(tempo);
     const song::Clip* c = R.clip("c1");
     check(c->warpOn && c->warp.size() == 2 && std::fabs((c->warp[1].b - c->warp[0].b) / (c->warp[1].s - c->warp[0].s) - 2) < .03, "Warp to tempo only: 2 beats a second of the recording");
+  }
+  // Clip BPM: the recording's own tempo, apart from the song's
+  R.fresh();
+  {
+    const double len = R.clip("c1")->len, off = R.clip("c1")->off;
+    check(S->setClipBpm("c1", 90), "Clip BPM on a clip without warp");
+    const song::Clip* c = R.clip("c1");
+    check(c->warpOn && std::fabs(song::Song::clipBpm(*c) - 90) < .01 && S->bpm == 120, "Clip BPM 90: warped from 90, the song stays at 120");
+    check(std::fabs(c->len - len * .75) < 1e-4 && std::fabs(c->off - off * .75) < 1e-4, "the clip keeps the same part of its recording");
+    S->undo();
+    check(!R.clip("c1")->warpOn && R.clip("c1")->len == len, "Clip BPM is one undo step");
+    R.run("c1", "Warp markers and quantize > Find hits");
+    const size_t n = R.clip("c1")->warp.size();
+    const double was = song::Song::clipBpm(*R.clip("c1")), l1 = R.clip("c1")->len;
+    check(S->setClipBpm("c1", was * 2) && R.clip("c1")->warp.size() == n && std::fabs(song::Song::clipBpm(*R.clip("c1")) - was * 2) < .01 &&
+              std::fabs(R.clip("c1")->len - l1 * 2) < 1e-4, "Double: the markers stay on their hits");
+    check(!S->setClipBpm("c1", was * 32) && !S->setClipBpm("c1", 5), "a Clip BPM out of reach is refused");
   }
   R.fresh();
   R.run("c1", "Reverse");
@@ -964,7 +981,7 @@ void testEditor(Rig& R) {
   R.A->loopNow(on, a, b);
   check(on && a == 0 && b == 8 && !S->loopOn, "the loop is on the clip, the song's own loop stays as it was");
   std::string all;
-  for (const char* t : {"All", "Slices", "Spectrum", "Silence", "Bounce", "Turn into", "+ Effect"}) {
+  for (const char* t : {"All", "Slices", "Spectrum", "Silence", "Double", "Bounce", "Turn into", "+ Effect"}) {
     ui::View* v = Rig::find(M, t);
     if (!v || v->winRect().right() > M->winRect().right() || v->winRect().left() < M->winRect().left()) all += std::string(t) + " ";
   }
@@ -3009,7 +3026,8 @@ int main(int argc, char** argv) {
     if (only.empty() || only == "ranges") testRanges(R);
     if (only.empty() || only == "versions") testVersions(R);
     if (only.empty() || only == "slices") testLongSlices(R);
-    if (only.empty() || only == "timing") { testFollow(R); testLineUp(R); testTimingAlone(R); }
+    if (only.empty() || only == "timing") { testFollow(R); testLineUp(R); testTakes(R); testTimingAlone(R); }
+    if (only.empty() || only == "timing" || only == "double") testDoubleTab(R);
     if (only.empty() || only == "key") testKey(R);
     if (only.empty() || only == "voices") testVoices(R);
     if (only.empty() || only == "names") testNames(R);

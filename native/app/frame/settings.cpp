@@ -5,6 +5,7 @@
 #include "frame/settings_playhead.h"
 #include "frame/settings_decks.h"
 #include "frame/settings_mouse.h"
+#include "frame/settings_picker.h"
 #include "frame/settings_keys.h"
 #include "frame/settings_theme.h"
 #include "plugins/settings_page.h"
@@ -96,6 +97,12 @@ std::string settingName(const std::string& id) {
   if (id.rfind("ui.space.", 0) == 0) return "Width of a space on bars: " + id.substr(9);
   if (id.rfind("ui.picture.", 0) == 0) return "Picture of a button: " + id.substr(11);
   if (id == "auto.shapes") return "Your automation shapes";
+  if (id == "browser.place") return "Browser › Side and width";
+  if (id == "browser.float") return "Browser › Own window";
+  if (id == "arrange.toolRight") return "Tools › Right button";
+  if (id == "arrange.mouseTools") return "Tools › Mouse tools";
+  if (id == "arrange.dragMode") return "Tools › Moving clips";
+  if (id == "arrange.hdr.layout") return "Tracks › Track controls";
   if (id.rfind("ui.order.", 0) == 0) return "Order of buttons: " + id.substr(9);
   for (auto& t : settingsSchema()) for (auto& row : t.rows) if (row.id == id) return t.title + " › " + row.label;
   return id;
@@ -108,6 +115,12 @@ std::string settingText(const std::string& id, const Json& v) {
   if (id.rfind("ui.order.", 0) == 0) return v.str().empty() ? "as it came" : "changed";
   if (id == "ui.bars") return v.str().empty() ? "none" : std::to_string(1 + std::count(v.str().begin(), v.str().end(), '\n'));
   if (id.rfind("ui.name.", 0) == 0) return v.str().empty() ? "its own name" : "“" + v.str() + "”";
+  if (id == "arrange.hdr.layout") return v.isNull() ? "as it came" : "changed";
+  if (id == "browser.place") return v.str().rfind("right", 0) == 0 ? "right" : "left";
+  if (id == "browser.float") return v.str().rfind("1", 0) == 0 ? "on" : "off";
+  if (id == "arrange.toolRight") return v.str().empty() ? "menu" : v.str();
+  if (id == "arrange.mouseTools") return v.str().empty() ? "none" : v.str();
+  if (id == "arrange.dragMode") return v.str() == "noover" ? "no overlap" : v.str() == "xfade" ? "X-fade" : v.str() == "shuffle" ? "shuffle" : "overlap";
   const SettingRow* r = findSetting(id);
   std::string s = r ? valueText(*r, v) : v.type == Json::Bool ? (v.b ? "on" : "off") : v.type == Json::Str ? v.s : v.dump();
   if (s.empty()) return "empty";
@@ -344,7 +357,11 @@ class RowView : public View {
     for (auto& s : fSegs) s.second->setOn(s.first == v.str());
     if (fSeg) fSeg->setValue(v.str());
     syncChoice(v);
-    if (fSlider && !fSlider->dragging()) {
+    if (fSlider && fSlider->dragging() && !fSlider->onRelease) {  // the hand has the knob, its number runs along
+      const std::string t = valueText(fRow, v);
+      if (!fValue) fSlider->setRead(t);
+      else if (fValue->text() != t) fValue->setText(t);
+    } else if (fSlider && !fSlider->dragging()) {
       float f = (float)((v.num() - fRow.lo) / (fRow.hi - fRow.lo));
       if (fRow.def.num() < fRow.lo) fSlider->defaultValue = std::clamp(f, 0.f, 1.f);  // a value read from elsewhere has no default
       if (std::fabs(fSlider->value() - f) > 1e-4f) fSlider->setValue(f);
@@ -732,6 +749,7 @@ class SettingsView : public Box {
   void setSearch(const std::string& q) { fSearch->setValue(q); fill(); }
   bool key(const KeyEvent& e) override {
     if (fKeys && fKeys->key(e)) return true;  // a line of the Shortcuts page waits for its new keys, Esc too
+    if (View* f = window()->focused(); f && f != this && window()->keyCapture && f->key(e)) return true;  // a field waits for a key (Tool Picker)
     if (e.key == Key::Escape) { window()->closeLayer(this); return true; }
     return false;
   }
@@ -770,6 +788,7 @@ class SettingsView : public Box {
       const SettingTab& t = settingsSchema()[fTab];
       const auto subs = settingSubPages(t.id);
       if (!fSearch->value().empty()) fInfo->set("Search", "", "Every setting and every shortcut that matches, from all tabs. Clear the field to go back to the tabs");
+      else if (!subs.empty() && subs[std::min<size_t>(fSub, subs.size() - 1)] == "Tool Picker") fInfo->set(t.title + " › Tool Picker", "", "Hold its button: your tools stand around the pointer. Let go on one to take it");
       else fInfo->set(t.title + (subs.empty() ? "" : " › " + subs[std::min<size_t>(fSub, subs.size() - 1)]), "", tabAbout(t.id) + (t.id == "mixer" || t.id == "plugins" || t.id == "chords" ? "" : ". Point at a row to read about it; right-click resets it"));
       return;
     }
@@ -824,6 +843,10 @@ class SettingsView : public Box {
       else if (t.id == "arrange" && fSub < (int)subs.size() && subs[fSub] == "Playhead") addPlayheadPage(c, fPrefs, line);  // the small playhead that shows what its rows do
       else if (t.id == "keys" && fSub < (int)subs.size() && subs[fSub] == "Mouse tools") {
         fPlaced = addMousePage(c, fPrefs);
+        if (window()) std::exchange(fPlaced, nullptr)();
+      }
+      else if (t.id == "keys" && fSub < (int)subs.size() && subs[fSub] == "Tool Picker") {
+        fPlaced = addPickerPage(c, fPrefs);
         if (window()) std::exchange(fPlaced, nullptr)();
       }
       else if (t.id == "keys" && fSub < (int)subs.size() && subs[fSub] == "Macro devices") {

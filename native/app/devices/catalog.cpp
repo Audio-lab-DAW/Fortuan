@@ -12,6 +12,8 @@
 #include "core/note_name.h"
 #include "core/ui/resources.h"
 #include "devices/drum_pads.h"
+#include "devices/echo_song.h"
+#include "devices/inst_pics.h"
 #include "devices/mouth_kit.h"
 #include "frame/json.h"
 #include "json.h"
@@ -71,6 +73,8 @@ std::string ParamDef::format(double v) const {
   auto digits = [&](double x) { x = std::fabs(x); return x >= 99.95 ? 0 : x >= 9.995 ? 1 : 2; };  // 3 significant digits
   // kinds of numbers
   if (count || u == "n") return number(std::round(v), 0);
+  if (u == "beat") return echoTime(v, picTempo());
+  if (u == "echoes") { const int n = echoCount(v); return v >= 99 ? "endless" : n == 8 ? "8 or more" : number(n, 0) + (n > 1 ? " echoes" : " echo"); }
   if (u == "off") return v <= lo + 0.05 ? "off" : number(v, 1) + " dB";
   if (u == "inf") return v >= hi - 0.5 ? "infinite" : number(v, 0) + " %";
   if (u == "pan" || u == "C") return std::fabs(v) < 0.005 ? "C" : number(a * 100, 0) + (v < 0 ? " L" : " R");
@@ -91,6 +95,12 @@ std::string ParamDef::format(double v) const {
   if (u == "deg" || u == "\xC2\xB0") return number(v, 0) + "\xC2\xB0";
   if (u == ":1") return number(v, 1) + ":1";
   if (u == "/s") return number(v, 0) + " /s";
+  if (u == "sty") {  // the Limiter's Style: three sounds, and what lies between two of them
+    static const char* const kNames[3] = {"Clean", "Punch", "Loud"};
+    const double at = std::clamp(v, 0.0, 2.0), part = at - std::floor(at);
+    if (part < .005 || part > .995) return kNames[(int)std::lround(at)];
+    return number(part * 100, 0) + " % " + kNames[(int)at + 1];
+  }
   if (u == "bit") return number(v, 0) + " bit";
   if (u == "bands") return number(v, 0);
   if (u == "stg") return number(v, 0) + " stages";
@@ -134,6 +144,21 @@ std::string ParamDef::format(double v) const {
 }
 
 // the page's short names that are abbreviations, in capitals; whole-number controls that carry no unit
+ui::ValueKind ParamDef::kind() const {
+  using K = ui::ValueKind;
+  auto has = [this](const char* w) { return label.find(w) != std::string::npos; };
+  static const std::set<std::string> kLevel = {"dB", "LUFS", "dBTP"}, kTime = {"beat", "s", "ms", "ms1", "s1", "ph:s", "sdlM"},
+                                     kHz = {"Hz", "Hz1", "hz2", "cx:hz"}, kPitch = {"st", "ct", "vxst", "note", "cx:oct"};
+  if (kLevel.count(unit)) return K::Level;
+  if (kTime.count(unit)) return K::Time;
+  if (kHz.count(unit)) return hi <= 60 && (has("ate") || has("peed")) ? K::Time : K::Freq;  // an LFO's rate is how fast, not how high
+  if (kPitch.count(unit) || (unit == "oct" && label != "Slope")) return K::Freq;
+  // levels that are written in percent
+  static const std::set<std::string> kNames = {"Level", "Gain", "Volume", "Output"};
+  if (kNames.count(label) || (label.size() > 6 && label.compare(label.size() - 6, 6, " level") == 0) || label.rfind("Level ", 0) == 0) return K::Level;
+  return K::Amount;
+}
+
 static std::string shownLabel(std::string l) {
   static const std::pair<const char*, const char*> kWords[] = {{"Rms", "RMS"}, {"Hpf", "HPF"}, {"Lpf", "LPF"}, {"Lfo", "LFO"}, {"Eq", "EQ"}, {"Fm", "FM"},
                                                                 {"A4 reference", "A reference"}};  // the A of 440 Hz, whatever its octave is called
@@ -563,6 +588,11 @@ void Catalog::setPlugins(std::vector<DeviceDef> list, std::vector<DeviceDef> oth
 }
 size_t Catalog::plugins(bool inst) {
   return (size_t)std::count_if(plugs().now.begin(), plugs().now.end(), [inst](const DeviceDef* d) { return d->inst == inst; });
+}
+std::vector<const DeviceDef*> Catalog::installed() {
+  std::vector<const DeviceDef*> v = plugs().now;
+  v.insert(v.end(), plugs().others.begin(), plugs().others.end());
+  return v;
 }
 uint64_t Catalog::pluginsVersion() { return plugs().version; }
 

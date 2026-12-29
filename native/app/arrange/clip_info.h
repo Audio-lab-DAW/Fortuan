@@ -1,5 +1,6 @@
 // Fortuan Native: the facts at the right end of a clip's name strip (Ilja's picks of 26 Dec 2026, TX3 IC2 MO1 LK1 PL0 WN2, and
-// CN2 of 27 Dec): its kind, what was changed on it, how long it is, and how many repeats it has. One quiet line in one size and one ink.
+// CN2 of 27 Dec): its kind, what was changed on it, how long it is, and how many repeats it has. One quiet line in one size and one ink,
+// only what was changed in the colour of its kind on a dark chip (his pick CH2 of 28 Dec 2026).
 #pragma once
 #include <string>
 
@@ -13,7 +14,8 @@ struct ClipInfo {
   double gain = 0;     // dB
   double bars = 0;     // the length of the whole clip
   int repeats = 0;     // how many it has, one that is cut counts too; 0 = not repeated
-  bool open = false;   // selected or under the pointer: the length and the changes show too
+  bool open = false;   // selected or under the pointer: the length shows too
+  bool quiet = false;  // a muted clip: no colour on its changes
 };
 
 std::string clipBarsText(double bars);   // "4 bars", "1 bar", "6.25 bars"

@@ -33,6 +33,7 @@
 #include <string>
 
 #include "fn_version.h"
+#include "crash/crash.h"
 #include "fn_preview.h"
 #include "core/app_core.h"
 #include "core/safe_text.h"
@@ -159,6 +160,11 @@ uint32_t modsOf(NSEventModifierFlags f) {
 static uint8_t posOf(NSEvent* e) {
   static const uint8_t code[46] = {50, 18, 19, 20, 21, 23, 22, 26, 28, 25, 29, 27, 24, 12, 13, 14, 15, 17, 16, 32, 34, 31, 35, 33, 30,
                                    0, 1, 2, 3, 5, 4, 38, 40, 37, 41, 39, 6, 7, 8, 9, 11, 45, 46, 43, 47, 44};
+  if (e.keyCode == 42) return 47;
+  if (e.keyCode == 10 || e.keyCode == 50) {  // on a European keyboard the keys left of 1 and left of Z have changed codes (input_devices_mac.cpp)
+    const bool iso = fn::platform::europeanKeyboard();
+    return (e.keyCode == 50) == iso ? 48 : 1;
+  }
   for (int i = 0; i < 46; ++i) if (code[i] == e.keyCode) return (uint8_t)(i + 1);
   return 0;
 }
@@ -203,7 +209,7 @@ fn::Key keyOf(NSEvent* e) {
   }
   NSString* s = e.charactersIgnoringModifiers.lowercaseString;
   // a dead key, or a character that is no key: what stands there on an American keyboard
-  const fn::Key there = e.keyCode == 42 ? fn::Key::Backslash : fn::keyAtPos(posOf(e));
+  const fn::Key there = e.keyCode == 50 ? fn::Key::Grave : e.keyCode == 10 ? fn::Key::Unknown : fn::keyAtPos(posOf(e));
   if (s.length != 1) return there;
   const unichar ch = [s characterAtIndex:0];
   if (ch == '+' || ch == '=') return fn::Key::Plus;
@@ -1377,12 +1383,14 @@ int main(int argc, const char* argv[]) {
     if (mw.selftestDir.empty()) fn::song::useThalamus(argv[0]);  // stage 6: 421Thalamus linked in-process (not in the GPU checks)
     #endif
     mw.installed = selftestWindow.empty() && bench.empty() && [NSBundle.mainBundle.bundlePath hasSuffix:@".app"];
+    if (mw.installed && fn::frame::swapRunning(mw.settingsDir())) _exit(0);  // its files are being replaced: the new version opens in a moment
     if (mw.installed && !mw.displays().empty()) {  // not in the self-tests and benchmarks, which measure a window of a known size
       mw.keepsPlace = true;
       mw.place = fn::placeFrom(fn::readPlace(mw.settingsDir()), mw.displays(), mw.window.minSize.width, mw.window.minSize.height);
       const fn::Box& b = mw.place.box;
       [mw.window setFrame:NSMakeRect(b.x, b.y, b.w, b.h) display:NO];
     }
+    if (selftestWindow.empty() && bench.empty()) fn::crash::begin(mw.settingsDir(), FN_DAW_VERSION, FN_BUILD_NUMBER, FN_APP_PLATFORM);
     gGpu.openShaders(mw.settingsDir());  // before AppCore: its crash guard sets the mark this looks for
     mw.core = std::make_unique<fn::AppCore>(mw);  // the window check (--selftest-window) measures the app as it opens
     mw.core->frame().relaunch = fn::frame::relaunchApp;

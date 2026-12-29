@@ -27,7 +27,7 @@ bool has(const std::string& s, std::initializer_list<const char*> words) {
 }
 // a device that reacts to how loud its input is
 bool feelsLevel(const std::string& n) {
-  return has(n, {"comp", "ott", "driv", "dist", "satur", "gate", "limit", "clip", "crush", "duck", "tape", "tube", "glue", "maxim", "exciter", "fold", "amp", "side", "dynam", "ess", "transient", "expand"});
+  return has(n, {"comp", "ott", "driv", "dist", "satur", "gate", "limit", "slim", "clip", "crush", "duck", "tape", "tube", "glue", "maxim", "exciter", "fold", "amp", "side", "dynam", "ess", "transient", "expand"});
 }
 }  // namespace
 

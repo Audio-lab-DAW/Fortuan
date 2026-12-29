@@ -88,6 +88,7 @@ double glideAt(const Glide& g, double t) { return at(g, t, 0); }
 
 Glide padOf(const Note& n) { return n.raw.isObj() ? read(ptsOf(n, "pt")) : Glide{}; }
 double padAt(const Glide& g, double t) { return at(g, t, .5); }
+Glide pressOf(const Note& n) { return read(ptsOf(n, "pp")); }
 void setPad(Note& n, Glide g) {
   for (GlidePt& p : g) { p.t = std::clamp(p.t, 0.0, 1.0); p.v = std::clamp(p.v, 0.0, 1.0); }
   if (std::all_of(g.begin(), g.end(), [](const GlidePt& p) { return std::fabs(p.v - .5) < 1e-6; })) g.clear();

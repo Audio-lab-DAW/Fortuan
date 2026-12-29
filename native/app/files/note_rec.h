@@ -26,6 +26,8 @@ struct RecNote {
   std::vector<std::pair<double, float>> bend, press, slide;  // of an MPE finger: song beat, semitones or 0..1
 };
 
+fm::Value exprOf(const RecNote& r);  // {"nex": {…}} of what a finger did, with only the points that matter; none: it did nothing
+
 class NoteRec {
  public:
   bool lanes = false;          // passes and recordings over older notes become takes (arrange/takes.h), not overdub

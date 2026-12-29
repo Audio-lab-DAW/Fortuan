@@ -306,6 +306,32 @@ bool Song::followClip(const FollowAsk& q) {
   return ok;
 }
 
+// ============================================================================================ tracks that stay with the film
+
+// The tempo becomes `to` in this step: the clips and the automation of every track with `film` keep their seconds, warped audio
+// and notes too (docs/native-ui/video.md)
+void Song::holdToFilm(fm::Tx& t, const TempoMap& from, const TempoMap& to) const {
+  if (from == to) return;
+  Move M;
+  M.from = from;
+  M.to = to;
+  M.sec = [](double s) { return s; };
+  for (size_t i = 0; i < tracks.size(); ++i) {
+    if (!tracks[i].film) continue;
+    for (size_t j = 0; j < tracks[i].clips.size(); ++j) {
+      const Value c = t.root().get("tracks").at(i).get("clips").at(j);
+      if (c.isObj()) t.set(clipPath(i, j), moved(c, std::max(.01, recordingLength(tracks[i].clips[j])), M));
+    }
+    const std::string own = "t:" + tracks[i].id + ":";
+    Value P = t.root().get("pauto");
+    if (!P.isObj()) continue;
+    const Value was = P;
+    for (uint32_t k = 0; k < was.obj()->size(); ++k)
+      if (fm::keyText(was.obj()->keyAt(k)).rfind(own, 0) == 0) P = fm::objWith(P, was.obj()->keyAt(k), dots(was.obj()->valAt(k), [&](double b) { return to.beatOf(from.secOf(b)); }));
+    if (!P.sameNode(was)) t.set({Seg::key(fm::key("pauto"))}, P);
+  }
+}
+
 // ============================================================================================ a second voice goes onto the lead
 
 Value Song::linedUp(const Value& was, const std::vector<std::pair<double, double>>& ties, double amount) const {
@@ -333,7 +359,8 @@ bool Song::lineUpClips(const std::vector<LineUp>& list, double amount) {
   for (const LineUp& u : list) {
     int ti, ci;
     if (!findClip(u.id, ti, ci)) continue;
-    const Value now = amount > 1e-6 && !u.ties.empty() ? linedUp(u.was, u.ties, amount) : u.was;
+    Value now = amount > 1e-6 && !u.ties.empty() ? linedUp(u.was, u.ties, amount) : u.was;
+    if (amount > 1e-6 && !u.keep.spots.empty()) { LinedUp k = u.keep; k.tight = amount; now = with(now, "lup", linedUpValue(k)); }
     if (fm::equal(now, clipValue(u.id))) continue;
     t.set(clipPath((size_t)ti, (size_t)ci), now);
     any = true;

@@ -118,7 +118,7 @@ struct Window: View {
       }
     case .ready:
       VStack(alignment: .leading, spacing: 0) {
-        title(w.wipes ? "Erase \(w.chosen?.name ?? "")?" : w.removes ? "\(w.chosen?.loses.isEmpty == false ? "Remove Fortuan OS" : "Give the room back")?" : "Ready")
+        title(w.wipes ? "Erase \(w.chosen?.kind == .part ? partName : w.chosen?.name ?? "")?" : w.removes ? "\(w.chosen?.loses.isEmpty == false ? "Remove Fortuan OS" : "Give the room back")?" : "Ready")
         if w.removes {
           if let l = w.chosen?.loses, !l.isEmpty { words("This is deleted: \(l.joined(separator: ", ")). Copy what you want to keep first.") }
           line("Stays as it is: macOS and your files in it", true)
@@ -126,12 +126,11 @@ struct Window: View {
           words("This can take some minutes. Keep the charger in.")
         } else
         if w.wipes {
-          words("Everything on it is deleted" + ((w.chosen?.loses.isEmpty ?? true) ? "." : ": \(w.chosen!.loses.joined(separator: ", ")).") + " This Mac's own disk is not touched.")
-          Toggle("Erase \(w.chosen?.name ?? ""), \(w.chosen?.note.components(separatedBy: ", ").dropFirst().first ?? "")", isOn: $w.erase).font(.system(size: 13))
+          words("Everything on it is deleted" + ((w.chosen?.loses.isEmpty ?? true) ? "." : ": \(w.chosen!.loses.joined(separator: ", ")).") + (w.chosen?.kind == .part ? " macOS and its files stay as they are." : " This Mac's own disk is not touched."))
+          Toggle("Erase \(w.chosen?.kind == .part ? partName : w.chosen?.name ?? ""), \(w.chosen?.note.components(separatedBy: ", ").dropFirst().first ?? "")", isOn: $w.erase).font(.system(size: 13))
         } else {
-          line(w.chosen?.kind == .beside ? "New: \(Int(w.size)) GB for Fortuan beside macOS" : w.chosen?.name == "Room for Fortuan" ? "Fortuan OS goes into the room made before" : "Fortuan OS goes into the part FORTUAN", true)
+          line(w.chosen?.kind == .beside ? "New: \(Int(w.size)) GB for Fortuan beside macOS" : "Fortuan OS goes into the room made before", true)
           if w.chosen?.note.hasPrefix("Not finished") ?? false { line("Its unfinished parts are erased. If there is a file in one, nothing is changed", true) }
-          if w.chosen?.kind == .part && w.chosen?.name != "Room for Fortuan" { line("The part FORTUAN is erased and divided. If there is a file in it, nothing is changed", true) }
           line("Stays as it is: macOS, your files, every other part", true)
           words("This can take some minutes. Keep the charger in.").padding(.top, 8)
         }

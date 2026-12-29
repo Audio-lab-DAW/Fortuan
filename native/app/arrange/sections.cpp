@@ -1,6 +1,7 @@
 // Fortuan Native (task W1-C): sections and markers on screen (see sections.h) and their menus. The song's side is
 // song/arrange_time.cpp. A block drag only moves a line; the song changes once, on release.
 #include "arrange/sections.h"
+#include "video/film_row.h"
 #include "arrange/tempo_row.h"
 
 #include <algorithm>
@@ -529,7 +530,7 @@ bool ArrSectionRow::pointer(const PointerEvent& e, SkPoint p) {
 
 float ArrangeScreen::rowsAbove() const {
   float h = 0;  // as they are set, also before they are laid out and while the Clips view hides them
-  for (View* r : {(View*)fTempoRow, (View*)sectionRow, (View*)chordRow, arcRow}) if (r && !r->hidden()) h += r == sectionRow ? sectionRow->room() : YGNodeStyleGetHeight(r->node()).value;
+  for (View* r : {(View*)fTempoRow, (View*)sectionRow, (View*)chordRow, arcRow, (View*)filmRow}) if (r && !r->hidden()) h += r == sectionRow ? sectionRow->room() : YGNodeStyleGetHeight(r->node()).value;
   return h;
 }
 

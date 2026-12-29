@@ -43,6 +43,7 @@ class SongModel : public Model {
   void pressArm(int i, bool other) override;
   void newTrack() override;
   CParam param(const std::string& id) override;
+  double place(const std::string& id) override;
   void setParam(const std::string& id, double norm) override;
   void gestureBegin(const std::string& id) override;
   void gestureEnd(const std::string& id) override;
@@ -75,6 +76,7 @@ class SongModel : public Model {
   void setBeat(double b) override;
   double bpm() override;
   double tempoNow() override;
+  double seconds(double b) override;
   BarPos barAt(double b) override;
   void setBpm(double b) override;
   bool metronome() override { return app.on && app.on("transport.metronome"); }
@@ -99,6 +101,8 @@ class SongModel : public Model {
   std::vector<std::string> masterParams() override;
   void showMaster(bool on) override;
   std::string nextAutoMode() override;
+  std::string autoMode() override;
+  void setAutoMode(const std::string& name) override;
   bool autoRecording() override;
   int fixedBars(bool* on) override { return app.fixedBars ? app.fixedBars(on) : Model::fixedBars(on); }
   void setFixedBars(int bars, bool on) override { if (app.setFixedBars) app.setFixedBars(bars, on); }

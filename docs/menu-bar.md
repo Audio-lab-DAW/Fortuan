@@ -16,13 +16,16 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Save (Ctrl+S) `project.save`
 - Save As… (Ctrl+Shift+S) `file.saveAs`
 - Save a Copy… `project.saveCopy`
+- Cloud… `cloud.open`
 - Save as Template… `project.saveTemplate`
 
 - Import
   - Audio File at Playhead… `arr.placeAudio`
   - MIDI File… `file.importMidi`
+  - Film… `video.open`
   - DAWproject (Bitwig, Studio One, Cubase)… `file.importDawproject`
   - Ableton Live Set… `file.importAbleton`
+  - SoundFont or SFZ… `file.importSampled`
   - Projects from Old Fortuan App `file.importElectron`
 - Export
   - Export… (Ctrl+Shift+R) `file.export`
@@ -35,7 +38,9 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - MIDI (Ctrl+Shift+E) `project.exportMidi`
   - Selected Track as a MIDI File `track.exportMidi`
   - DAWproject (Bitwig, Studio One, Cubase)… `file.exportDawproject`
+  - Mix into Film… `video.export`
   - Send Bundle and Notes per Bar `file.bundle`
+  - Take to Fortuan OS… `plugins.take`
   - Mastering Page (Album Sequence)… `album.page`
   - Export Album… `album.export`
   - Export Settings… `settings.export`
@@ -84,6 +89,8 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - 16 Pieces `clip.chop16`
 - Join Clips and Fill Gaps (Ctrl+J) `clip.glue`
 - Bounce (Ctrl+B) `edit.bounce`
+- Bounce Options… `clip.bounce`
+- Turn Clip Around `clip.turn`
 
 - Song Key… `song.key`
 - Time
@@ -205,7 +212,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Ceiba `fx.ceiba.add`
   - Crystal Forest `fx.obsid.add`
   - Serpent `fx.serp.add`
-  - Throat `fx.thrt.add`
+  - Talk Box `fx.thrt.add`
   - Device from a File… `device.import`
 - Effect Rack
   - Put Track's Effects in a Rack `fx.rack`
@@ -232,6 +239,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Simplify Automation `auto.simplify`
   - Lock Automation to Song `auto.stay`
   - Back to Automation `auto.back`
+- Stay with Film `video.lockTrack`
 
 - Colour Tracks with Theme's Colours `track.lookColors`
 
@@ -253,6 +261,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Groove Window `groove.window`
 - Make Tempo Follow This Clip… `clip.tempoFollow`
 - Line Up with Lead… `clip.lineUp`
+- Double Vocal… `clip.vocalDouble`
 - Create Fade or Crossfade (Ctrl+Alt+F) `clip.fade`
 - Delete Fades (Ctrl+Alt+Backspace) `clip.fadesOff`
 - Crossfade Selected Clips `clip.xfade`
@@ -275,7 +284,6 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Slice… `smp.slice`
   - Slice to Drum Pads `clip.toDrumPads`
   - Consolidate… `clip.consolidate`
-  - Bounce in Place… `clip.bounce`
   - Split into Stems… `audio.splitStems`
   - Sing with Another Voice… `audio.voiceAi`
 - Notes
@@ -371,6 +379,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Phrases and DJ Check `arr.phrases`
   - Build Designer… `arr.build`
 
+- Ableton Link… `link.panel`
 - MIDI Clock and Time Code… `midi.sync`
 - Stop All Sound `transport.panic`
 - Restart Audio Engine `audio.restart`
@@ -450,6 +459,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Sections and Markers `view.sections`
   - Tempo and Time Signature Lane `view.tempoLane`
   - Song Overview (Ctrl+Alt+O / Shift+O) `view.overview`
+  - Film `video.show`
   - Song Picture in Map `view.mapOverview`
   - Hide Map `view.mapHide`
   - Energy Arc `ni.energyArc`
@@ -542,6 +552,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Look Around `help.tour`
 - Point at Things (F1) `help.tutorial`
 - Tips… `help.tips`
+- Set Up Again… `help.setup`
 - Learn Push… `push.learn`
 - Assistant `help.assistant`
 

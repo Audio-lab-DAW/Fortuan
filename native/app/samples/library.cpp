@@ -1,6 +1,8 @@
 // Fortuan Native (task NGP samples): the sample library (see library.h).
 #include "samples/library.h"
 
+#include "loops/rex.h"
+
 #include "../../dsp/al_level.h"
 
 #include <algorithm>
@@ -324,7 +326,7 @@ double tempoFromAudio(const float* L, const float* R, size_t n, double sr, doubl
 
 bool isAudioFile(const std::string& path) {
   std::string e = lower(U8(P8(path).extension()));
-  return e == ".wav" || e == ".wave" || e == ".aif" || e == ".aiff" || e == ".aifc" || e == ".flac" || e == ".mp3" || e == ".ogg" || e == ".oga" || e == ".m4a" || e == ".aac";
+  return e == ".wav" || e == ".wave" || e == ".aif" || e == ".aiff" || e == ".aifc" || e == ".flac" || e == ".mp3" || e == ".ogg" || e == ".oga" || e == ".m4a" || e == ".aac" || e == ".caf" || e == ".rx2" || e == ".rex" || e == ".rcy";
 }
 
 bool decodeFile(const std::string& path, Pcm& out, double maxSecs, std::string* err) {
@@ -333,8 +335,21 @@ bool decodeFile(const std::string& path, Pcm& out, double maxSecs, std::string* 
   bool ok = false;
   if (ext == ".flac") {
     ok = readFlac(path, out, maxSecs, e);
-  } else if (ext == ".ogg" || ext == ".oga" || ext == ".m4a" || ext == ".aac") {
-    auto* read = ext[1] == 'o' ? files::readOgg : files::readM4a;
+  } else if (ext == ".rx2" || ext == ".rex" || ext == ".rcy") {
+    std::string b;
+    auto loop = std::make_shared<loops::LoopInfo>();
+    if (!frame::readFile(path, &b)) e = "cannot open";
+    else if (!loops::isRex(b)) e = "not a REX file";
+    else if ((ok = loops::readRex(b, out.L, out.R, out.sr, *loop, e))) {
+      out.frames = (int64_t)out.L.size();
+      const size_t want = (size_t)std::min(1e18, maxSecs * out.sr);
+      if (out.L.size() > want) { out.L.resize(want); if (!out.R.empty()) out.R.resize(want); }
+      out.ch = out.R.empty() ? 1 : 2;
+      if (out.R.empty()) out.R = out.L;
+      out.loop = loop;
+    }
+  } else if (ext == ".ogg" || ext == ".oga" || ext == ".m4a" || ext == ".aac" || ext == ".caf") {
+    auto* read = ext[1] == 'o' ? files::readOgg : ext == ".caf" ? files::readCaf : files::readM4a;
     std::string b;
     double sr = 0;
     if (!frame::readFile(path, &b)) e = "cannot open";
@@ -354,6 +369,7 @@ bool decodeFile(const std::string& path, Pcm& out, double maxSecs, std::string* 
     }
   }
   if (ok && !(out.sr > 0)) ok = false, e = "no sample rate";
+  if (ok && !out.loop) if (const loops::LoopInfo i = loops::infoOfFile(path); i.any()) out.loop = std::make_shared<loops::LoopInfo>(i);
   if (!ok && err) *err = e;
   return ok;
 }
@@ -422,6 +438,11 @@ Info analyse(const Pcm& a, const std::string& name) {
   else if (r.bpm > 0 && r.d <= 40) r.kind = "loop";
   else if (r.d <= 4) r.kind = "one-shot";
   else r.kind = "long";
+  if (a.loop) {  // the file knows better than the ear
+    if (a.loop->oneShot) r.kind = "one-shot", r.bpm = 0;
+    else if (a.loop->bpm > 0) r.kind = "loop", r.bpm = std::round(a.loop->bpm * 100) / 100;
+    if (a.loop->root >= 0) { r.keyRoot = a.loop->root; r.keyConf = 1; if (a.loop->minor >= 0) r.keyMode = a.loop->minor; }
+  }
   struct W { const char* n; double v, t; int dir; };
   std::vector<std::pair<double, std::string>> ws;
   for (W w : {W{"bright", r.br, .62, 1}, W{"dark", r.br, .3, -1}, W{"punchy", r.pu, .6, 1}, W{"soft", r.pu, .22, -1},
@@ -506,11 +527,12 @@ Fit fits(const Info& a, const SongInfo& song) {
 Library::Library(std::string indexPath) : fPath(std::move(indexPath)) {}
 Library::~Library() { stopIdle(); }
 
-int Library::scanFolder(const std::string& dir, std::vector<Sample>& into) const {
+int Library::scanFolder(const std::string& dir, std::vector<Sample>& into, const std::function<bool()>& stop, bool* whole) const {
   std::error_code ec;
   int n = 0;
   fs::recursive_directory_iterator it(P8(dir), fs::directory_options::skip_permission_denied, ec), end;
   for (; !ec && it != end; it.increment(ec)) {
+    if (stop && stop()) break;
     if (!it->is_regular_file(ec)) continue;
     std::string p = U8(it->path());
     if (!isAudioFile(p)) continue;
@@ -524,6 +546,7 @@ int Library::scanFolder(const std::string& dir, std::vector<Sample>& into) const
     into.push_back(std::move(s));
     ++n;
   }
+  if (whole) *whole = !ec;
   return n;
 }
 
@@ -590,26 +613,71 @@ void Library::removeFolder(const std::string& given) {
   changed(true);
 }
 
-int Library::rescan() {
-  std::vector<std::string> fl = folders();
+int Library::rescan() { return lookAgain({}); }
+
+void Library::lookLater(double secs) {
+  using namespace std::chrono;
+  fLookAt = duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count() + (int64_t)(secs * 1000);
+  fCv.notify_all();
+}
+
+int Library::lookAgain(const std::function<bool()>& stop) {
+  std::vector<std::string> read;  // the folders that could be read to their end: only those change
   std::vector<Sample> found;
-  for (auto& d : fl) scanFolder(d, found);
+  for (auto& d : folders()) {
+    std::vector<Sample> in;
+    bool whole = false;
+    scanFolder(d, in, stop, &whole);
+    if (stop && stop()) return -1;
+    if (!whole) continue;
+    read.push_back(d);
+    found.insert(found.end(), std::make_move_iterator(in.begin()), std::make_move_iterator(in.end()));
+  }
+  std::sort(found.begin(), found.end(), byPath);
+  found.erase(std::unique(found.begin(), found.end(), [](const Sample& a, const Sample& b) { return a.path == b.path; }), found.end());  // a folder inside another one of the user's
+  bool differs = false;
+  int n = 0;
   {
     std::lock_guard<std::mutex> g(fM);
-    std::vector<Sample> next;
-    std::sort(found.begin(), found.end(), byPath);
-    found.erase(std::unique(found.begin(), found.end(), [](const Sample& a, const Sample& b) { return a.path == b.path; }), found.end());  // a folder inside another one of the user's
+    auto in = [](const std::vector<std::string>& v, const std::string& d) { return std::find(v.begin(), v.end(), d) != v.end(); };
+    std::vector<Sample> next;  // what stays as it is: folders not read, or added while the others were
+    for (auto& s : fS) if (!in(read, s.folder)) next.push_back(s);
+    std::sort(next.begin(), next.end(), byPath);
+    const size_t stays = next.size();
     for (auto& s : found) {
+      if (!in(fFolders, s.folder)) continue;  // removed meanwhile
+      if (std::binary_search(next.begin(), next.begin() + (ptrdiff_t)stays, s, byPath)) continue;
       const auto it = at(s.path);
-      if (it != fS.end() && it->size == s.size && it->mtime == s.mtime) next.push_back(*it);
-      else if (it != fS.end()) { Sample k = *it; k.size = s.size; k.mtime = s.mtime; k.a = Info(); k.snd.reset(); next.push_back(k); }
-      else next.push_back(s);
+      if (it != fS.end()) {
+        Sample k = *it;
+        if (k.size != s.size || k.mtime != s.mtime) { k.size = s.size; k.mtime = s.mtime; k.a = Info(); k.snd.reset(); differs = true; }
+        next.push_back(std::move(k));
+        continue;
+      }
+      const auto k = std::find_if(fKept.begin(), fKept.end(), [&](const Sample& x) { return x.path == s.path; });
+      if (k != fKept.end()) { s.fav = k->fav; s.color = k->color; s.more = k->more; s.tags = k->tags; fKept.erase(k); }  // it was here before
+      next.push_back(std::move(s));
+      differs = true;
+    }
+    std::sort(next.begin(), next.end(), byPath);
+    for (auto& s : fS) {  // gone: its marks wait for it
+      if (std::binary_search(next.begin(), next.end(), s, byPath)) continue;
+      differs = true;
+      if (!s.fav && !s.color && s.more.empty() && s.tags.empty()) continue;
+      Sample k;
+      k.path = s.path; k.fav = s.fav; k.color = s.color; k.more = s.more; k.tags = s.tags;
+      fKept.erase(std::remove_if(fKept.begin(), fKept.end(), [&](const Sample& x) { return x.path == k.path; }), fKept.end());
+      fKept.push_back(std::move(k));
     }
     fS.swap(next);
+    n = (int)fS.size();
+    if (differs) fDirtySave = true;
   }
-  changed(true);
-  fCv.notify_all();
-  return (int)found.size();
+  if (differs) {
+    changed(true);
+    fCv.notify_all();
+  }
+  return n;
 }
 
 std::vector<std::string> Library::folders() const { std::lock_guard<std::mutex> g(fM); return fFolders; }
@@ -966,6 +1034,13 @@ void Library::idleLoop() {
     return false;
   };
   while (!fStop) {
+    if (const int64_t due = fLookAt; due && !fHold && !(fBusy && fBusy()) &&
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() >= due) {
+      if (lookAgain([this] { return fStop.load() || fHold.load() || (fBusy && fBusy()); }) >= 0) {
+        int64_t was = due;
+        fLookAt.compare_exchange_strong(was, 0);
+      }
+    }
     const bool held = fHold, words = !held && todo() > 0;
     bool sounds = false;
     if (!words && !held) { std::lock_guard<std::mutex> g(fM); sounds = unheard(); }

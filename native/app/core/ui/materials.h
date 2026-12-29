@@ -60,7 +60,9 @@ class LightEngine {
   struct Spec {
     SkRect r;       // the lit button
     SkColor color;
-    bool operator==(const Spec& o) const { return r == o.r && color == o.color; }
+    float k = 1;    // how strong, of a lit button's light
+    float carry = 1;  // how far it reaches, of a lit button's reach; over 1 = the wide light of a chosen block (kLitSkSL)
+    bool operator==(const Spec& o) const { return r == o.r && color == o.color && k == o.k && carry == o.carry; }
   };
   static constexpr float kPower = 1.08f;  // the full strength: 35% more than the .8 of 22 Dec (Ilja, 23 Dec 2026)
   static float power;  // the light of every button lamp; 0 = no light (Settings > Performance > the lightest look)
@@ -102,14 +104,16 @@ class LightEngine {
 class Lit {
  public:
   Lit(View* v, SkCanvas* c, const Ctx& x) : fV(v), fC(c), fX(x) {}
-  void lamp(const SkRect& r, SkColor color) { if (!r.isEmpty()) fOwn.push_back({r, color}); }
-  void dress(const Theme* t) { fDress = t; }  // the buttons from here on stand on a row in its track's colour (null: on the panel)
+  void lamp(const SkRect& r, SkColor color, float k = 1, float carry = 1) { if (!r.isEmpty() && k > 0) fOwn.push_back({r, color, k, carry}); }
+  // the buttons from here on stand on a row in its track's colour (null: on the panel); rim: a lit one has a white edge
+  void dress(const Theme* t, bool rim = true) { fDress = t; fRim = rim; }
   void ready();
   void halo(const SkRect& area, float strength = 1);  // the glow around the view's own lamps; strength < 1 = a quieter place (the Mixer)
   void button(const SkRect& r, Face f);
   // the light on a raised control's edge; on = its face is lit itself (its own light drowns most of what falls on it)
   void edge(const SkRect& r, float radius, bool on = false);
   void screen(const SkRect& r, float radius);  // the light on a sunk-in box's walls
+  void well(const SkRect& r, float radius);    // the same for a box whose lamps stand inside it (a choice row): they light its walls too
   static constexpr float kHalo = 20;           // the room around a lamp that is drawn again with it, points (the glow reached this far)
   // The strengths, each times LightEngine::power (Ilja, 22 Dec 2026). The glow was .88 of the lamp's colour at the button's edge: 80% weaker = .176.
   // Light caught by an edge was .805 at the lamp: 20% weaker = .644. A sunk-in black screen gives back .6 of what a
@@ -118,6 +122,10 @@ class Lit {
   // The edge is the only light left, so it carries a little more: .8 of the lamp where the two buttons almost touch (it was .644 with the glow).
   static constexpr float kGlow = 0, kCast = 0.8f, kScreen = 0.6f, kOnFace = 0.35f;
   static constexpr float kEdge = 1;  // the lit line on an edge: one point wide, sharp on both sides (Ilja, 24 Dec 2026: "only light up the edges", no fade)
+  // The chosen block of a choice row in a device (Ilja's pick, 28 Dec 2026: faint, reaching further, no glow): half the
+  // light of a lit button, 1.6 times as far
+  static constexpr float kChoice = 0.5f, kChoiceReach = 1.6f;
+  static float choice;  // kChoice; tests draw the rows without their light with 0
   static int stale;  // tests: buttons drawn off while named a lamp (a glow that would stay behind); must stay 0
   // tests: buttons drawn on that were not named a lamp, so they shine on nothing (Ilja, 26 Dec 2026: "make sure no buttons
   // are missed"); must stay 0. darkLog: the first of them, as "view class @ left,top" (set darkKeep to collect them)
@@ -127,7 +135,8 @@ class Lit {
 
  private:
   const Theme* fDress = nullptr;
-  void draw(const SkRect& r, float radius, int mode, float reflects);
+  bool fRim = true;
+  void draw(const SkRect& r, float radius, int mode, float reflects, bool inside = false);
   View* fV;
   SkCanvas* fC;
   const Ctx& fX;
@@ -225,6 +234,10 @@ class MeterView : public View {
   // solid over it, what is over 0 dB white, the highest level of the last moment as a tick, and left of the bars a thin
   // line from the quietest to the loudest moment of the last seconds (lead = the room it has, 0 = no line).
   void setColumn(SkColor colour, float lead, float zero = 60.f / 66);
+  // Column without a track's colour (Ilja, 28 Dec 2026): heat = blue where it is quiet to orange below 0 dB; redOver = what
+  // is over 0 dB is red instead of white
+  void setHeat(bool heat, bool redOver) { if (heat != fHeat || redOver != fRedOver) { fHeat = heat; fRedOver = redOver; invalidate(); } }
+  static SkColor heatAt(float share);      // the colour at a share (0..1) of the way up to 0 dB
   void setAverage(float l, float r = -1);  // 0..1, the same scale as setLevel
   float average(int ch = 0) const { return fAvg[ch]; }
   float rangeLow() const { return fLo; }   // tests: the line's ends, 0..1 (low > high = no line yet)
@@ -258,6 +271,7 @@ class MeterView : public View {
   int fTint = Gradient;
   float fPend[2] = {0, 0}, fShown[2] = {0, 0}, fPeak[2] = {0, 0};
   SkColor fColumn = 0xffffffff;
+  bool fHeat = false, fRedOver = false;
   float fZero = 60.f / 66;  // where 0 dB stands on the scale its levels are given in
   float fLead = 0, fAvgPend[2] = {0, 0}, fAvg[2] = {0, 0};
   static constexpr int kSpan = 12;        // quarter seconds the range line looks back

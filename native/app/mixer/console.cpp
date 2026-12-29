@@ -47,9 +47,9 @@ SkColor readable(SkColor c, const Theme& th) {
 // An effect tile's small picture: what kind of effect it is, as one line. 15 x 8 points.
 void fxGlyph(SkCanvas* c, const std::string& ty, const SkRect& r, SkColor ink) {
   static const char* const kCurve[] = {"eq", "filter", "afilt", "comb", "reson", "imager", "spec"};
-  static const char* const kKnee[] = {"comp", "glue", "limit", "ott", "mband", "deess", "loud", "trans"};
+  static const char* const kKnee[] = {"comp", "glue", "mlim", "slim", "limit", "ott", "mband", "deess", "loud", "trans"};
   static const char* const kDip[] = {"side", "duck"};
-  static const char* const kEcho[] = {"delay", "tdelay", "vdelay", "bdelay", "etape", "sdly", "abac", "colib", "pcard", "serp"};
+  static const char* const kEcho[] = {"ech", "delay", "tdelay", "vdelay", "bdelay", "etape", "sdly", "abac", "colib", "pcard", "serp"};
   static const char* const kTail[] = {"reverb", "conv", "hall", "clouds", "bhole", "blur", "tstop", "ceiba"};
   static const char* const kBend[] = {"drive", "clip", "crush", "dbus", "sat", "bsig", "obsid"};
   static const char* const kWave[] = {"chorus", "phaser", "shaper", "fshift", "ftvs", "ftms", "ftsf", "ftrot", "prism", "tide"};
@@ -462,7 +462,6 @@ void MixerStrip::placeConsole() {
   }
   const float top = y + over, bot = std::max(top + 8, bottom - 2);
   if (!fShortMaster) fLevelBlock = SkRect::MakeLTRB(kIn, y, W - kIn, foot2);
-  const SkColor col = master() ? pageC(kMasterKey) : t ? shownCol(t->color) : 0xff888888;
   fCol = SkRect::MakeEmpty();
   fCapW = 0;
   if (const FaderLook* l = look()) {  // a design from the table: its groove, levels and cap in the same place
@@ -474,7 +473,7 @@ void MixerStrip::placeConsole() {
     fLevels = SkRect::MakeLTRB(mx, fFader.top(), mx + l->bars, fFader.bottom());
     placeAt(fMeter, fLevels);
     fMeter->setLook(l->bar, l->segOn, l->segGap, l->tint);
-    fMeter->setColumn(col, 0);
+    dressLevel(60.f / 66);
     fMid = fLevels.centerX();
   } else {
     const int n = fShortMaster ? kColumn : o.fader;
@@ -492,7 +491,7 @@ void MixerStrip::placeConsole() {
     placeAt(fMeter, SkRect::MakeLTRB(fCol.left() + 1, fCol.top(), fCol.right() - 1, fCol.bottom()));
     fMeter->setLook(cs.bar, cs.on, cs.off, MeterView::Column);
     fMeter->roundSteps = n == kDotLamps;
-    fMeter->setColumn(col, 0, faderPos(1.0));  // the level stands on the fader's own scale: the 0 line and the numbers are true for both
+    dressLevel(faderPos(1.0));  // the level stands on the fader's own scale: the 0 line and the numbers are true for both
   }
   if (peak && !beside) fPeak = SkRect::MakeLTRB(fFader.centerX() - 18, top - 12, fFader.centerX() + 18, top - 1);
   if (fOpen) {  // Peak, Average, Range and Comp as numbers beside the level
@@ -507,6 +506,14 @@ void MixerStrip::placeConsole() {
   fRed->bare = !look();  // only the orange bar
   fRed->setHidden(!red || rx + 3 > W - 1);
   if (!fRed->hidden()) placeAt(fRed, SkRect::MakeLTRB(rx, top, rx + 3, top + std::round((bot - top) * (look() ? 1.f : 0.42f))));
+}
+
+// The colour of the level: its own, the same on every channel, unless Settings > Mixer > Level colour says the track's
+void MixerStrip::dressLevel(float zero) {
+  const song::Track* t = trk();
+  const int k = opt().levelColour;
+  fMeter->setHeat(k == MixerOpts::kHeat, k != MixerOpts::kTrackColour);
+  fMeter->setColumn(k == MixerOpts::kTrackColour && t && !master() ? shownCol(t->color) : pageC(kMasterKey), 0, zero);
 }
 
 ColumnInks MixerStrip::columnInks(const Ctx& x) const {
@@ -539,7 +546,8 @@ SkRect MixerStrip::capRect() const {
 // ============================================================================================ drawing
 
 // The name as a solid key in the channel's colour. A selected channel keeps the key solid and sets its number on a chip
-// in a darker shade of the same colour (Ilja, 23 Dec 2026: "like K3, the dark chip, but without the black").
+// in a darker shade of the same colour (Ilja, 23 Dec 2026: "like K3, the dark chip, but without the black"); in the flat
+// look the chip is white, as the number of a selected track.
 void MixerStrip::paintKey(SkCanvas* c, const Ctx& x, bool sel) {
   const song::Track* t = trk();
   const SkColor col = master() ? pageC(kMasterKey) : t ? shownCol(t->color) : x.th.accent;
@@ -569,9 +577,10 @@ void MixerStrip::paintKey(SkCanvas* c, const Ctx& x, bool sel) {
   }
   if (!num.empty()) {
     if (sel) {
+      const bool flat = x.th.flat;
       const SkRect r = SkRect::MakeXYWH(px, fName.centerY() - 7, chip, 14);
-      c->drawRRect(SkRRect::MakeRectXY(r, corner(4, kMarkR), corner(4, kMarkR)), fillP(mix(face, SK_ColorBLACK, 0.66f)));
-      drawTxt(c, x, num, r.centerX(), base - 0.4f, 9, ink, 99, true, true, true);
+      c->drawRRect(SkRRect::MakeRectXY(r, corner(4, kMarkR), corner(4, kMarkR)), fillP(flat ? SK_ColorWHITE : mix(face, SK_ColorBLACK, 0.66f)));
+      drawTxt(c, x, num, r.centerX(), base - 0.4f, 9, flat ? SkColor(0xff101114) : ink, 99, true, true, true);  // colour: dark on the white plate, as the selected tracks
     } else drawTxt(c, x, num, px, base - 0.4f, 9, withAlpha(ink, 0.75f), 99, false, true);
     px += chip + gap;
   }
@@ -885,7 +894,7 @@ void MixerStrip::paintConsole(SkCanvas* c, const Ctx& x, Lit& lit) {
 void MixerStrip::paintConsoleOver(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   const song::Track* t = trk();
-  if (fP->focused(fTrack)) c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(1, 1), corner(5, kBoxR), corner(5, kBoxR)), strokeP(th.accent, 2));
+  if (fP->focused(fTrack)) c->drawRRect(SkRRect::MakeRectXY(edgeBox(), corner(5, kBoxR), corner(5, kBoxR)), strokeP(th.accent, 2));
   // the fader's cap, over the levels
   const SkRect cap = capRect();
   const float yy = cap.centerY();
@@ -918,7 +927,7 @@ void MixerStrip::paintConsoleOver(SkCanvas* c, const Ctx& x) {
     c->drawRect(r, fillP(0xe60b0c10));
     drawTxt(c, x, n, r.centerX(), r.bottom() - 2.7f, 9, 0xffff4b6a, 99, true, true, true);
   }
-  if (fFlashT > 0) c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(1, 1), corner(5.5f, kBoxR), corner(5.5f, kBoxR)), strokeP(calmFlash ? 0x80ff3b3b : 0xffff3b3b, 2));  // it clipped
+  if (fFlashT > 0) c->drawRRect(SkRRect::MakeRectXY(edgeBox(), corner(5.5f, kBoxR), corner(5.5f, kBoxR)), strokeP(calmFlash ? 0x80ff3b3b : 0xffff3b3b, 2));  // it clipped
   if ((fOnGrip || fDrag == Grip) && !gripRect().isEmpty()) c->drawRect(SkRect::MakeLTRB(fW - kIn, 0, fW, fH), fillP(withAlpha(th.accent, fDrag == Grip ? 1.f : 0.7f)));  // the edge that sets the width: beside the controls
 }
 

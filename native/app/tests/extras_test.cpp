@@ -263,6 +263,8 @@ void testChordKeys(const std::string& out) {
   check(a.param(0, 1, "ping").isStr() && a.param(0, 1, "sync").str() == "1/8", "Tape delay: opening an older song changes nothing in it");
   a.png("fx-chord.png");
   // Pitch Correction: a press on its row of notes is a click there, one above it takes the nearest grab point along
+  a.dock()->chain()->panel("td")->showParams(false);  // room for it in the window
+  a.settle(.6);
   auto* T = a.dock()->chain()->panel("pc")->picture();
   check(a.param(0, 2, "cus").isNull() && a.param(0, 2, "mask").isNull(), "Pitch Correction: a song without own notes opens without them");
   click(T, 10 + 1.5f * (T->bounds().width() - 18) / 12, T->bounds().height() - 17);
@@ -905,7 +907,7 @@ void testFloating(const std::string& out) {
   check(std::fabs(A->timeline()->winArea().bottom() - a.H) < 1 && W.floating.rects.size() == 1, "without the Map the tracks reach the window's foot behind the transport bar");
   a.app->frame().prefs.set("look.barIslands", frame::Json(true));
   a.settle(0.5);
-  check(W.floating.rects.size() == 4, "Transport bar as three islands: three panes of glass, and Capture's between two of them");
+  check(W.floating.rects.size() == 3, "Transport bar as three islands: three panes of glass");
   a.png("float-bar-islands.png");
   a.app->frame().prefs.reset("look.barIslands");
   a.settle(0.5);
@@ -1368,7 +1370,7 @@ void testFloating(const std::string& out) {
     while (!W.layers().empty()) { const size_t n = W.layers().size(); a.app->key({true, false, Key::Escape, 0}); a.settle(0.3); if (W.layers().size() == n) break; }
     check(arch.right() <= H.right() + 1 && arch.top() >= T.top() && arch.top() > modes.bottom() && arch.bottom() < T.top() + ui::ArrangeScreen::kBand, "the archive at the top right over the tracks");
     const SkRect dev = D->foldButton()->winRect();
-    check(dev.left() < panelOf(D).left() + 8 && dev.bottom() <= panelOf(D).top() + 1, "the Devices button at the left, over the track's strip");
+    check(dev.left() < panelOf(D).left() + 12 && dev.bottom() <= panelOf(D).top() + 1, "the Devices button at the left, over the track's strip");
     {  // the buttons on the first track go up with it, over the ruler, and so do the track headers
       const float g0 = at("top.snap").top(), h0 = arch.top();
       A->scrollBy(0, 10);

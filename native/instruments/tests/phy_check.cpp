@@ -457,10 +457,28 @@ void highNotes() {
         ok(std::fabs(at) <= t.cents && best > 1e-4, (std::string("in tune: ") + t.name + " (cents)").c_str(), at, 0);
     }
 }
+// a song at 96 kHz sounds as loud as at 48, and Lattice's rattle is as loud where its grid runs at twice the rate (27 Dec 2026)
+double loud(const char* type, const char* p, int note, double sr) {
+    auto I = al::inst::makeInstrument(type); I->prepare(sr); I->setJson(js(p)); I->noteOn(0, note, .8);
+    const int n = (int)sr / 128 * 128; std::vector<float> L(n), R(n); for (int i = 0; i < n; i += 128) I->process(&L[i], &R[i], 128);
+    double e = 0; for (int i = 0; i < n; i++) e += (double)L[i] * L[i] + (double)R[i] * R[i];
+    return 10 * std::log10(e / n + 1e-12);
+}
+void rates() {
+    const struct { const char *name, *type, *p; int note; } T[] = {
+        {"latt mallet", "latt", "{\"grid\":\"12x12\",\"exc\":\"Mallet\"}", 60}, {"mlth object", "mlth", "{\"imp\":80,\"olev\":90,\"mlev\":0,\"otype\":\"Membrane\"}", 48},
+        {"mlth bars", "mlth", "{\"imp\":80,\"olev\":0,\"mlev\":80}", 60}, {"rmat mallet", "rmat", "{\"exc\":\"Mallet\"}", 60}, {"fila mallet, bright", "fila", "{\"exc\":\"Mallet\",\"bright\":70}", 72},
+        {"fila bow", "fila", "{\"exc\":\"Bow\",\"bright\":40}", 72}};
+    for (const auto& t : T) { const double d = loud(t.type, t.p, t.note, 96000) - loud(t.type, t.p, t.note, 48000); ok(std::fabs(d) < 1.5, (std::string("96 against 48 kHz: ") + t.name + " (dB)").c_str(), d, 0); }
+    const char* r = "{\"grid\":\"12x12\",\"gshape\":\"Circle\",\"rattle\":80,\"gap\":2,\"rtype\":\"Snare wires\",\"hard\":80,\"loss\":0.4}"; double was = loud("latt", r, 60, 48000), most = 0;
+    for (int k = 62; k <= 90; k += 2) { const double v = loud("latt", r, k, 48000); most = std::max(most, std::fabs(v - was)); was = v; }
+    ok(most < 3.5, "latt snare wires: no step in level from note to note (dB)", most, 0);
+}
 }  // namespace
 
 int main() {
     highNotes();
+    rates();
     prismChecks();
     rmatChecks();
     { const auto t0 = std::chrono::steady_clock::now(); delete al::inst::phy2MakeFila();

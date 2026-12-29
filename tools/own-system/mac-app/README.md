@@ -1,7 +1,8 @@
 # Fortuan OS, the Mac app
 
 Runs in macOS and finds a place for Fortuan OS: beside macOS, on an outside USB disk, or on a USB stick. `make_app.sh`
-makes `Fortuan-OS-MacBook.pkg` from it.
+makes `Fortuan-OS-MacBook.pkg` from it. Apple's installer (`pkg/`) only puts the app on the Mac: it asks for no disk, says that this
+is step 1 of 2, and opens the app, where the person chooses the place.
 
 | Part | What it does |
 | --- | --- |
@@ -17,8 +18,10 @@ makes `Fortuan-OS-MacBook.pkg` from it.
    first start) and, from 32 GB on, `FORTUANSWAP` (8 GB, files for both systems). No raw writing there, not the Mac's own
    start part (EFI), no start-up settings. macOS keeps 25 GB free. `fortuan/first.txt` is written last: without it nothing
    moves in. If it stops after the parts are made, the window offers "Room for Fortuan", which only puts the files in again.
-   A part `FORTUAN` of 15 GB or more that somebody made by hand in Disk Utility is taken too, when nothing is in it, not even
-   in its Trash: `diskutil splitPartition` divides that one part into the same three. macOS's part is not resized then.
+   A part `FORTUAN` of 15 GB or more that somebody made by hand in Disk Utility is taken too, in
+   the formats MS-DOS (FAT), ExFAT and Mac OS Extended. The window warns once that everything in it is deleted. Then `diskutil
+   eraseVolume` empties that one part and `diskutil splitPartition` divides it into the same three. Nobody has to empty it, and
+   macOS's own hidden files (`.Trashes`, which macOS lets no program read) do not matter. A part that is in use stops it. macOS's part is not resized then.
 3. Raw writing goes only to a whole outside USB disk. Time Machine disks, disks with macOS on them, Mac disks of the older
    format, Thunderbolt disks and sets of disks are refused.
 4. The disk program gets a plan number made from what the person saw. It makes the number again from the disks at that

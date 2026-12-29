@@ -66,6 +66,8 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
   const float w = .5f + .5f * (float)std::sin(t * 9), lin = quiet ? 0 : .3f + .5f * w, cut = quiet ? 0 : -3 - 9 * w;
   if (type == "comp") return {cut, lin};
   if (type == "limit") return {lin * 2, std::min(lin * 2, .98f), quiet ? 1 : 1 - .5f * w};
+  if (type == "slim") return {lin * 2, std::min(lin * 2, .89f), quiet ? 1 : 1 - .5f * w};
+  if (type == "mlim") return {lin * 2, std::min(lin * 2, .89f), quiet ? 1 : .6f, cut / 4, cut / 6, cut / 5, 0, 1.2f, 2.1f};
   if (type == "gate") return {quiet ? -120 : -30 + 26 * w, quiet ? 0 : w, quiet || w < .5f ? 0.f : 1.f};
   if (type == "glue") return {cut / 3, lin, lin * .8f};
   if (type == "deess") return {cut, quiet ? -120 : -40 + 30 * w};
@@ -590,7 +592,7 @@ static void touchPictures(const std::string& out) {
   // Throat stands the other way round (Ilja, 27 Dec 2026): the parameters left, the head right, its mouth towards them
   for (int inst = 0; inst < 2; ++inst) {
     const DeviceDef& d = inst ? *cat.inst("thrt") : *cat.fx("thrt");
-    const std::string tag = inst ? "Vocal" : "Throat (effect)";
+    const std::string tag = inst ? "Vocal" : "Talk Box";
     Rig r(1600, 240);
     DeviceHost host;
     auto* p = r.root->add<DevicePanel>(d, DeviceState::fresh(d, "mirror"), &host);
@@ -1110,6 +1112,7 @@ int main(int argc, char** argv) {
         DeviceHost dev;
         dev.remotesView = [](const std::string&) { return std::pair<bool, int>(false, 0); };
         dev.setRemotesView = [](const std::string&, bool, int) {};
+        dev.fair = dev.difference = [](const std::string&) {};
         auto* p = root->add<DevicePanel>(d, DeviceState::fresh(d, "d1"), &dev);
         win.setRoot(std::move(root));
         for (int i = 1; i < 9; ++i) win.draw(surf->getCanvas(), W * 2, H * 2, 2, i / 60.0, i == 8);
@@ -1152,7 +1155,7 @@ int main(int argc, char** argv) {
     host.drag = [](const std::string&, int, SkPoint, bool) {};
     host.change = host.difference = host.modulators = [](const std::string&) {};
     host.delay = [](const std::string&) { return std::string("no delay"); };
-    const std::pair<const char*, bool> want[] = {{"trans", true}, {"comb", true}, {"reson", true}, {"comp", true}, {"gate", false}, {"clip", false}};  // shortened?
+    const std::pair<const char*, bool> want[] = {{"trans", true}, {"comb", true}, {"reson", true}, {"comp", false}, {"gate", false}, {"clip", false}};  // shortened?
     std::vector<DevicePanel*> ps;
     for (auto& [type, brief] : want) {
       const DeviceDef& d = *cat.fx(type);
@@ -1165,6 +1168,84 @@ int main(int argc, char** argv) {
       check((tip.rfind(name + " \xC2\xB7 no delay\n", 0) == 0) == want[i].second && (tip.rfind("no delay\n", 0) == 0) != want[i].second,
             name + (want[i].second ? ": the short name stands on the rail, the tooltip says the whole one" : ": the whole name fits, nothing is shortened"));
     }
+  }
+  {  // the control language (Ilja, 28 Dec 2026; docs/native-ui/control-language.md)
+    const DeviceDef& d = *cat.fx("comp");
+    const auto kind = [&](const char* k) { return d.param(k)->kind(); };
+    check(kind("threshold") == ui::ValueKind::Level && kind("makeup") == ui::ValueKind::Level && kind("attack") == ui::ValueKind::Time &&
+              kind("release") == ui::ValueKind::Time && kind("hpf") == ui::ValueKind::Freq && kind("mix") == ui::ValueKind::Amount,
+          "value colours: a level, a time, a frequency and an amount are told apart");
+    int steps = 0, foot = 0;
+    for (auto& t : d.tabs) for (auto& s : t.sections) { if (s.step) steps = steps * 10 + s.step; foot += s.foot; }
+    check(steps == 123 && foot == 1, "Compressor: three numbered steps and a listening strip");
+    int fair = 0, diff = 0;
+    DeviceHost host;
+    host.fair = [&](const std::string&) { ++fair; };
+    host.difference = [&](const std::string&) { ++diff; };
+    Rig r(1200, 250);
+    auto* p = r.root->add<DevicePanel>(d, DeviceState::fresh(d, "c1"), &host);
+    r.settle(30);
+    r.png(out + "/control-language-comp.png");
+    auto shown = [&](const std::string& name) {  // the shown button of that name; the strip's button and the rail's are two
+      std::vector<View*> all;
+      std::function<void(View*)> walk = [&](View* v) {
+        if (v->hidden()) return;
+        if (v->tip.rfind(name + ":", 0) == 0) all.push_back(v);
+        for (auto& k : v->children()) walk(k.get());
+      };
+      walk(p);
+      return all;
+    };
+    auto cmp = shown("Compare"), dif = shown("Difference");
+    check(cmp.size() == 1 && dif.size() == 1, "listening strip: Compare and Difference stand there once");
+    if (cmp.size() == 1 && dif.size() == 1) {
+      const SkRect a = cmp[0]->winRect(), b = dif[0]->winRect(), box = p->winRect();
+      check(a.top() == b.top() && a.right() < b.left() && a.top() > box.centerY() && b.bottom() <= box.bottom() - 7, "listening strip: in one row along the foot");
+      r.click(a.center());
+      r.click(b.center());
+      check(fair == 1 && diff == 1, "listening strip: both buttons do their work");
+      p->setDifference(true);
+      check(static_cast<ui::Button*>(dif[0])->on(), "listening strip: Difference is lit while it is heard");
+      p->setDifference(false);
+    }
+    p->showParams(false);
+    r.settle(30);
+    dif = shown("Difference");
+    check(dif.size() == 1 && dif[0]->winRect().left() < p->winRect().left() + 40, "Difference goes back to the rail while the controls are hidden");
+    p->showParams(true);  // this is remembered for every Compressor after it
+  }
+  {  // folded, the same: the whole name where it fits, else the short one (Ilja, 27 Dec 2026). The buttons that say nothing make room
+    Rig r(300, 250);
+    r.root->row().gap(8);
+    DeviceHost host;
+    host.remotesView = [](const std::string&) { return std::pair<bool, int>(false, 0); };
+    host.setRemotesView = [](const std::string&, bool, int) {};
+    host.drag = [](const std::string&, int, SkPoint, bool) {};
+    host.change = host.difference = [](const std::string&) {};
+    host.delay = [](const std::string&) { return std::string("no delay"); };
+    host.modsView = [](const std::string&) { return std::pair<bool, std::string>(false, ""); };
+    host.setModsView = [](const std::string&, bool, const std::string&) {};
+    host.modsTrack = host.modsTracks = [] { return fm::emptyObj(); };
+    const std::pair<const char*, bool> want[] = {{"trans", true}, {"comb", true}, {"reson", true}, {"comp", false}, {"mband", true}, {"gate", false}, {"filter", false}};  // shortened?
+    std::vector<DevicePanel*> ps;
+    for (auto& [type, brief] : want) {
+      ps.push_back(r.root->add<DevicePanel>(*cat.fx(type), DeviceState::fresh(*cat.fx(type), type), &host));
+      ps.back()->setFolded(true);
+    }
+    r.settle(30);
+    r.png(out + "/rail-short-names-folded.png");
+    auto brief = [&](size_t i) { return r.win.tipText(ps[i]->children()[0].get()).rfind(cat.fx(want[i].first)->name + " \xC2\xB7 no delay\n", 0) == 0; };
+    for (size_t i = 0; i < ps.size(); ++i)
+      check(brief(i) == want[i].second, "folded, " + cat.fx(want[i].first)->name + (want[i].second ? ": the short name" : ": the whole name"));
+    View* diff = nullptr;
+    for (auto& k : ps[3]->children()[0]->children()) if (k->describe().rfind("Difference", 0) == 0) diff = k.get();
+    check(diff && diff->hidden(), "folded: no Difference button while it is off");
+    ps[3]->setDifference(true);
+    r.settle(6);
+    check(diff && !diff->hidden() && diff->winRect().height() > 10, "folded: it shows while it plays, so it can be ended there");
+    ps[3]->setDifference(false);
+    r.settle(6);
+    check(diff && diff->hidden(), "folded: and goes again");
   }
   {  // the "+ Add effect" strip (Ilja, 25 Dec 2026): slim, one button, a drawing that is never pulled and has nothing on it
     int off = 0, empty = 0, twice = 0;
@@ -2790,6 +2871,35 @@ int main(int argc, char** argv) {
             if (!in && name == (d.type == "filter2" ? "p4-plate" : "new")) still += " " + d.type;
             if (out) over += " " + d.type + "/" + name;
           }
+        }
+        {  // the Limiter's picture after six seconds of a beat
+          const DeviceDef& d = *Catalog::get().fx("mlim");
+          const InstPic* pic = fxPic("mlim");
+          DeviceState st = DeviceState::fresh(d, "t");
+          for (auto& pr : d.presets) if (pr.id == "smooth") st.apply(d, pr);
+          Heard hd;
+          PicArgs a{d, st, d.color, r.win.theme()};
+          a.text = &r.text;
+          const SkSize z = SkSize::Make(pic->width, 202);
+          auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul((int)z.width() * 2, 404));
+          SkCanvas* c = surf->getCanvas();
+          for (int f = 0; f < 190; ++f) {
+            hd.now += 1 / 30.;
+            const float beat = std::fmod((float)hd.now * 2.4f, 1.f), hit = std::exp(-beat * 7), in = .5f + 1.4f * hit;
+            hd.report = {in, std::min(.89f, in), .5f, -1 - 2 * hit, -2.5f * hit * hit, -3 * hit, 0, 1.4f, 2.2f};
+            c->restoreToCount(1); c->save(); c->clear(0xff17181b); c->scale(2, 2);
+            a.heard = nullptr;
+            pic->paint(c, z, a, PicUi{});
+            a.heard = &hd;
+            pic->move(c, z, a, PicUi{});
+          }
+          std::vector<PicHandle> hs;
+          pic->handles(d, st, z, PicUi{}, hs);
+          paintHandles(c, z, a, hs, "", false);
+          SkFILEWStream f((out + "/limiter-live.png").c_str());
+          SkPixmap pm;
+          surf->peekPixels(&pm);
+          check(SkPngEncoder::Encode(&f, pm, {}) && hs.size() == 2, "Limiter: the sound runs through its picture, with the ceiling and the loudness to pull");
         }
         check(shown >= 42 && mute.empty(), std::to_string(shown) + " effects' pictures move while sound passes and rest without it:" + mute);
         check(still.empty() && over.empty(), "they draw what the engine tells, inside the picture, in every preset and at both ends:" + still + over);

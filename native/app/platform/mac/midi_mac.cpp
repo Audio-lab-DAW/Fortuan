@@ -9,7 +9,7 @@
 #include <memory>
 #include <mutex>
 
-#include "ctl/midi.h"
+#include "ctl/ump.h"
 
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"  // MIDIInputPortCreate / MIDISend: still the simplest path
 
@@ -40,7 +40,7 @@ struct Shared {
 struct Post {
   std::shared_ptr<Shared> sh;
   std::string id;
-  std::vector<uint8_t> b;
+  MidiIn m;
   bool ports = false;
   int64_t at = midiNowNs();
 };
@@ -52,6 +52,7 @@ struct InState {
   uint8_t status = 0;
   std::vector<uint8_t> cur, sx;
   bool inSx = false;
+  UmpReader ump;  // a MIDI 2.0 device
 };
 
 class CoreMidi : public MidiSystem {
@@ -61,11 +62,13 @@ class CoreMidi : public MidiSystem {
     auto* ctx = new std::shared_ptr<Shared>(fSh);  // the notify proc's context (kept for the client's life)
     fErr = MIDIClientCreate(CFSTR("Fortuan Native"), &CoreMidi::notify, ctx, &fClient);
     if (fErr == noErr) fErr = MIDIInputPortCreate(fClient, CFSTR("in"), &CoreMidi::read, nullptr, &fIn);
+    // MIDI 2.0 devices come through a port of their own, whole: 32-bit values and every note's own bend. All others stay on the first
+    if (fErr == noErr) MIDIInputPortCreateWithProtocol(fClient, CFSTR("in 2.0"), kMIDIProtocol_2_0, &fIn2, ^(const MIDIEventList* l, void* c) { readUmp(l, (InState*)c); });
     if (fErr == noErr) fErr = MIDIOutputPortCreate(fClient, CFSTR("out"), &fOut);
   }
   ~CoreMidi() override {
     fSh->sys = nullptr;
-    for (auto& [id, src] : fOpenIn) MIDIPortDisconnectSource(fIn, src.first);
+    for (auto& [id, src] : fOpenIn) { MIDIPortDisconnectSource(fIn, src.first); if (fIn2) MIDIPortDisconnectSource(fIn2, src.first); }
     if (fClient) MIDIClientDispose(fClient);
     for (auto& [id, src] : fOpenIn) delete src.second;
   }
@@ -113,7 +116,10 @@ class CoreMidi : public MidiSystem {
     }
     if (fOpenIn.count(id)) return true;
     auto* st = new InState{id, fSh};
-    if (MIDIPortConnectSource(fIn, e, st) != noErr) { delete st; return false; }
+    SInt32 protocol = 0;
+    MIDIObjectGetIntegerProperty(e, kMIDIPropertyProtocolID, &protocol);
+    const MIDIPortRef port = fIn2 && protocol == kMIDIProtocol_2_0 ? fIn2 : fIn;
+    if (MIDIPortConnectSource(port, e, st) != noErr) { delete st; return false; }
     fOpenIn[id] = {e, st};
     return true;
   }
@@ -121,6 +127,7 @@ class CoreMidi : public MidiSystem {
     auto it = fOpenIn.find(id);
     if (it != fOpenIn.end()) {
       MIDIPortDisconnectSource(fIn, it->second.first);
+      if (fIn2) MIDIPortDisconnectSource(fIn2, it->second.first);
       // the read proc may still be running on its thread with this state: keep it (a few bytes per unplug)
       fOpenIn.erase(it);
     }
@@ -153,20 +160,21 @@ class CoreMidi : public MidiSystem {
     return 0;
   }
 
-  static void deliver(void* c) {  // main queue
+  static void deliver(void* c) {  // main queue (beside MidiSystem's own, which it calls)
     std::unique_ptr<Post> p((Post*)c);  // main thread, like the destructor: no lock needed to read sys
     CoreMidi* s = p->sh->sys;
     if (!s) return;
     if (p->ports) { if (s->onPortsChanged) s->onPortsChanged(); return; }
-    MidiEventTime when(p->at);
-    if (isSyncMessage(p->b.data(), p->b.size())) {
-      if (s->onSync) s->onSync(p->id, p->b.data(), p->b.size());
-    } else if (s->onMessage) {
-      s->onMessage(p->id, p->b.data(), p->b.size());
-    }
+    s->MidiSystem::deliver(p->id, p->m, p->at);
+  }
+  static void readUmp(const MIDIEventList* l, InState* st) {
+    std::vector<MidiIn> got;
+    const MIDIEventPacket* p = &l->packet[0];
+    for (UInt32 k = 0; k < l->numPackets; k++, p = MIDIEventPacketNext(p)) st->ump.read(p->words, p->wordCount, got);
+    for (MidiIn& m : got) dispatch_async_f(dispatch_get_main_queue(), new Post{st->sh, st->id, std::move(m), false}, &CoreMidi::deliver);
   }
   static void post(InState* st, std::vector<uint8_t> b) {
-    auto* p = new Post{st->sh, st->id, std::move(b), false};
+    auto* p = new Post{st->sh, st->id, {std::move(b), {}, {}}, false};
     dispatch_async_f(dispatch_get_main_queue(), p, &CoreMidi::deliver);
   }
   static void notify(const MIDINotification* n, void* ctx) {
@@ -211,7 +219,7 @@ class CoreMidi : public MidiSystem {
   std::shared_ptr<Shared> fSh;
   OSStatus fErr = noErr;
   MIDIClientRef fClient = 0;
-  MIDIPortRef fIn = 0, fOut = 0;
+  MIDIPortRef fIn = 0, fIn2 = 0, fOut = 0;
   std::map<std::string, std::pair<MIDIEndpointRef, InState*>> fOpenIn;
   std::map<std::string, MIDIEndpointRef> fOpenOut;
   std::mutex fOutM;

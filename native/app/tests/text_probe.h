@@ -153,7 +153,8 @@ class TextProbe : public SkNoDrawCanvas {
       for (const ui::View* v = r.v; v; v = v->parent()) sc |= v->scrolls;
       const std::string who = pathOf(r.v);
       SkRect vis = r.vis;
-      if (!vis.intersect(win)) vis = SkRect::MakeXYWH(r.ink.left(), r.ink.top(), 0, 0);
+      // off the window: way by way, so that a row scrolled out below it is not called cut from the side
+      if (!vis.intersect(win)) vis = SkRect::MakeLTRB(std::clamp(vis.left(), 0.f, win.right()), std::clamp(vis.top(), 0.f, win.bottom()), std::clamp(vis.right(), 0.f, win.right()), std::clamp(vis.bottom(), 0.f, win.bottom()));
       const float dx = std::max(vis.left() - r.ink.left(), r.ink.right() - vis.right()) / k;
       const float dy = std::max(vis.top() - r.ink.top(), r.ink.bottom() - vis.bottom()) / k;
       if ((dx > tol && !(sc & 1)) || (dy > tol && !(sc & 2))) out.push_back({"cut", r.s, who, pts(r.ink)});

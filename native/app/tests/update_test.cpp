@@ -16,6 +16,10 @@
 #include "frame/icon_refresh.h"
 #include "frame/update_install.h"
 #include "frame/updater.h"
+#if !defined(_WIN32)
+#include <csignal>
+#include <sys/wait.h>
+#endif
 
 using namespace fn::frame;
 namespace fs = std::filesystem;
@@ -110,7 +114,7 @@ struct Shop {
       *out = findPayload(to);
       return !out->empty() && probeUpdate(*out, m.version, m.build, err);
     };
-    io.install = [this](const std::string& p, const std::string&) { payload = p; };
+    io.install = [this](const std::string& p, const std::string&, bool) { payload = p; };
     u.setIO(io);
     u.setFeeds({"x"});
   }
@@ -156,7 +160,7 @@ int main(int argc, char** argv) {
   if (net) {  // the real network layer against the page the app downloads from (it answers with a redirect)
     auto http = fn::ai::makePlatformHttp();
     if (!http) { std::printf("no network layer on this platform\nPASS\n"); return 0; }
-    const std::string url = "https://github.com/Fortuan-Audio/Fortuan/releases/download/cortex-models/cortex-models.json", file = U(out / "net.json");
+    const std::string url = "https://github.com/Fortuan421/Fortuan/releases/download/cortex-models/cortex-models.json", file = U(out / "net.json");
     bool same = false;
     std::string why;
     for (int i = 0; i < 3 && !same; ++i) {
@@ -251,6 +255,41 @@ int main(int argc, char** argv) {
   check(get(prog) == get(self) && get(app / "bench/song.421") == "new song" && !fs::exists(app / "bench/gone.421"), "the new files are in place");
   check(get(app / "my notes.txt") == "mine", "a file of the user's in the same folder stays");
   check(!leftovers(app), "nothing is left beside them");
+
+  // Automatic updates: the user closed the app, so it stays closed, unless they open it while the files are being replaced
+  {
+    const fs::path set = out / "auto", ups = set / "updates", gone = fs::u8path(opened);
+    const std::string res = U(ups / "result.json");
+    fs::create_directories(ups);
+    fs::remove(gone);
+    check(!swapRunning(U(set)), "no swap: the app starts as always");
+    for (const bool again : {false, true}) {
+      put(prog, "old program");
+      check(startFinish(s.payload, U(app), res, "auto", false), "Automatic updates: the swap starts");  // it waits for this process: see below
+      check(swapRunning(U(set)), "Automatic updates: a start in the middle of it sees it");
+      if (!again) fs::remove(ups / "open");
+      // this test cannot end to let the swap go on, so the waiting one is ended and the same step runs for a process that is gone
+      long long pid = 0;
+      check(wait([&] { std::ifstream(ups / "swap") >> pid; return pid > 0; }, 20), "Automatic updates: the mark names the process at work");
+#if defined(_WIN32)
+      std::system(("taskkill /F /PID " + std::to_string(pid) + " > NUL").c_str());
+#else
+      kill((pid_t)pid, SIGKILL);
+      waitpid((pid_t)pid, nullptr, 0);
+#endif
+      const std::string dead = std::to_string(pid);
+      const char* av[] = {"x", "--update-finish", dead.c_str(), s.payload.c_str(), nullptr, res.c_str(), "auto", "closed", nullptr};
+      const std::string to = U(app);
+      av[4] = to.c_str();
+      int code2 = 1;
+      check(updateChild(8, av, code2) && code2 == 0 && get(prog) == get(self), "Automatic updates: the files are replaced");
+      std::this_thread::sleep_for(std::chrono::milliseconds(600));
+      check(fs::exists(gone) == again, again ? "Automatic updates: opened meanwhile, the new version opens" : "Automatic updates: the app stays closed");
+      check(!fs::exists(ups / "swap") && !fs::exists(ups / "open"), "Automatic updates: no mark is left");
+    }
+    put(ups / "swap", "999999999");
+    check(!swapRunning(U(set)) && !fs::exists(ups / "swap") && !fs::exists(ups / "open"), "a mark that a power cut left does not keep the app shut");
+  }
 
   std::string err;
   // a file that cannot be written: the old app stays whole

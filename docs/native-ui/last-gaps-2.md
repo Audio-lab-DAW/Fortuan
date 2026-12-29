@@ -77,20 +77,16 @@ Every measurement renders through 421Thalamus's offline bounce (`renderAll`: one
 - **Guided tour** (`help.tour`): the tutorial Look around since 26 Dec 2026 ([tutorials.md](tutorials.md)).
 
 ## Part C: files, remote control, Sampler zones, warp tool (rest/files_c.cpp, rest/dawproject.*)
-- **DAWproject** (`file.exportDawproject`, `file.importDawproject`): DAWproject 1.0 ZIP (project.xml, metadata.xml,
-  audio/*.wav). Written: tempo and its changes, time signatures, groups, sends, automation, sections, tracks (instrument = notes, audio = audio; volume, pan, mute, solo, colour), MIDI
-  clips with notes (playStart = the clip's offset), audio clips as Warps (two warp points, so other apps keep them in
-  time). Read: the same into a new song (instrument tracks get Keys; audio from the ZIP; warps give the clip's speed).
-  An unwarped recording gets a warp point on every tempo change, so it plays at its own speed elsewhere too. Not carried: devices, plug-ins. Own small XML reader
+- **DAWproject** (`file.exportDawproject`, `file.importDawproject`): what goes out and comes in, who else reads it and how
+  to check a file is in [docs/imports/README.md](../imports/README.md). Written by `rest/dawproject.*`, read by
+  `imports/daw_read.*` into the neutral project every other program's songs go through. Own small XML reader
   (`parseXml`: attributes, entities, CDATA, comments).
 - **Bundle and notes per bar** (`file.bundle`): S.barNotes [{bar, text}] pinned at the playhead's bar; the bundle is a ZIP
   of the saved .421 (it already holds all its audio), notes.txt and notes.json. The song must be saved first.
 - **Sign the files I save** (`share.sign`, files.sign): every save adds sign/signature.json to the .421: the SHA-256 of
   the song value and an HMAC-SHA256 of it with this computer's own key (settings sign-key.txt, made once). It proves the
   file was saved unchanged by this computer; it is not a public-key signature others can check without the key.
-- **OSC remote control** (`osc.panel`, osc.on, osc.port 9000): UDP on all interfaces while on; /play, /stop, /record,
-  /loop 0|1, /tempo bpm, /track/N/volume 0..1, /track/N/mute, /track/N/solo (bundles too). The receive thread queues
-  messages; the window drains them on the frame clock 20 times a second only while OSC is on.
+- **OSC remote control** (`osc.panel`): rebuilt since, see [osc.md](osc.md).
 - **Add a device from a file** (`device.import`): a JSON device ({"device":{...}} or the device itself): an effect type
   joins the selected track's chain with its "p"; an instrument type replaces the selected instrument track's instrument.
 - **Sampler zones and round robin** (`smp.zones`): t.inst.npz [{f, lo, hi, root, vlo, vhi, name}] and t.inst.zrr

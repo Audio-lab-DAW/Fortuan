@@ -61,6 +61,10 @@ class DevicesDock : public ui::View {
   fm::Value instNow();
   void putInst(const fm::Value& v, const std::string& preset);
   std::function<void(const std::string& what, int dir, SkPoint at)> onSimilar;
+  // the Echo (echo_song.h): the song's bars for its picture, the notes picked for it, the one whose Throw is held ("" = none)
+  std::function<void(const std::string& track, const std::string& id, double beat)> echoView;
+  std::function<bool(const std::string& track, const std::string& id, const std::string& what)> echoThrow;
+  std::function<void(const std::string& id)> echoHeld;
   std::function<bool(int phase)> tryStep;     // as presetStep: the devices tried one after the other are one undo step
   std::function<void(int phase)> changeStep;  // 0 it begins, 1 kept (join the steps), 2 back (take them away again)
   void closeBrowser(bool back = false);  // back: Escape, what was only tried or changed goes; else it stays
@@ -76,6 +80,7 @@ class DevicesDock : public ui::View {
   ModulatorsView* modulatorsView() const { return fMods; }
   bool browserOpen() const { return !fBrowser->hidden(); }
   bool browserFloats() const { return fBrowserWin != nullptr; }
+  void browserFrom(const std::string& place, const std::string& floating);
   void setBrowserFloat(const std::string& s);  // as saveBrowserFloat gave it: "1 900 520"
   std::function<void(const std::string&)> saveBrowserFloat;
   void browserHome();  // the app's shutdown: back into the dock before the windows go
@@ -173,6 +178,11 @@ class DevicesDock : public ui::View {
   // hear only what an effect changes (difference.cpp): the engine's side; at = the effect's place in the scene
   std::function<void(const std::string& track, int at, const std::string& fx, bool on, std::function<void(bool ok)> done)> difference;
   void listenDifference(const std::string& id);  // of the shown track: on, or off when it is this one
+  void limiterDraw();
+  const EarState& ear() const { return fEar; }  // what Match and Dry stand at
+  DevicePanel* limiterPanel(const std::string& id) const { return panelOf(id); }
+  void limiterLooks();                                   // what the Limiter's picture knows of the song is new: draw it, and read the dials again
+  void endEar();                                 // Match and Dry off
   void endDifference();                          // the song plays again
   bool differs(const std::string& track, const std::string& fx) const { return !fDiffFx.empty() && fDiffFx == fx && fDiffTrack == track; }
   bool differs() const { return !fDiffFx.empty(); }
@@ -349,10 +359,18 @@ class DevicesDock : public ui::View {
   };
   std::vector<std::unique_ptr<Float>> fFloats;
   std::string fDiffTrack, fDiffFx;  // the effect whose difference is heard, "" = none
-  int diffSlot() const;             // its place in the scene, -1 = it does not play
+  int slotIn(const std::string& track, const std::string& fx) const;  // an effect's place in the scene, -1 = it does not play
+  int diffSlot() const { return slotIn(fDiffTrack, fDiffFx); }  // its place in the scene, -1 = it does not play
   bool diffFolded(const std::string& track, const std::string& fx) const;  // its group is folded: the button does not show
   void syncDifference();            // ends it when its button is out of sight or the effect off
   void differenceLooks();
+  std::string fEarTrack, fEarFx;    // the Limiter that is listened to with Match or Dry (listen_keys.cpp)
+  EarState fEar;
+  EarState earOf(const std::string& track, const std::string& fx) const;
+  void pressEar(const std::string& id, ListenKeys::Press k);
+  bool sendEar(int mode);
+  void syncEar();
+  void earLooks();
   struct Duck { std::string tid, fid; DuckWindow* win = nullptr; };
   std::vector<Duck> fDucks;
   DiceWindow* fDice = nullptr;
@@ -470,6 +488,7 @@ class DevicesDock : public ui::View {
   // the browser in a window of its own: the same view, moved over; closed, it is back in the dock (hidden)
   BrowserWindow* fBrowserWin = nullptr;
   bool fFloat = false;             // where it opens
+  bool fSaving = false;            // it is writing its own two settings: browserFrom must not read them back half done
   SkSize fFloatSize{0, 0};         // 0 = made to fit
   void showBrowser(bool on);
   void floatBrowser(bool on);

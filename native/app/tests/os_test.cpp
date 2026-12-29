@@ -230,7 +230,7 @@ struct Rig {
 void run(Rig& r) {
   // ---- the ready-made folders
   for (const char* f : {"Songs", "Samples", "Recordings", "Exports", "Plug-ins"}) check(fs::is_directory(r.home / f), std::string("ready-made folder ") + f);
-  check(fs::equivalent(r.home / ".vst3", r.home / "Plug-ins") && fs::equivalent(r.home / ".clap", r.home / "Plug-ins"), "plug-ins are looked for in Plug-ins");
+  check(fs::equivalent(r.home / ".vst3", r.home / "Plug-ins") && fs::equivalent(r.home / ".clap", r.home / "Plug-ins") && fs::equivalent(r.home / ".lv2", r.home / "Plug-ins"), "plug-ins are looked for in Plug-ins");
   put(r.home / "Songs/Night train.421", "song one");
   put(r.home / "Songs/Harbour.421", "song two, longer");
   put(r.home / "Exports/Harbour mix.wav", std::string(4000, 'w'));
@@ -341,6 +341,30 @@ void run(Rig& r) {
   r.press("Free plug-ins…");
   check(r.until([&] { return r.find("QDelay") != nullptr; }), "the shelf is there");
   r.png("8-shelf");
+  // ---- taken along from another computer: a stick with a folder "For Fortuan OS"
+  {
+    const fs::path b = r.media / "FORTUANSWAP/For Fortuan OS";
+    put(b / "Plug-ins/Gain.vst3/Contents/x86_64-linux/Gain.so", "x");
+    put(b / "Songs/Loop idea.421", "song");
+    put(b / "free.json", "[{\"id\":\"a\",\"name\":\"Surge XT\"}]");
+    auto again = [&] { fs::remove(r.state / "drives/nvme0n1p5.json"); r.until([&] { return !r.sys->drives.of((r.media / "FORTUANSWAP").string()); }, 3); r.drive("nvme0n1p5", "FORTUANSWAP", true, true); };
+    again();
+    check(r.says("From your other computer: 1 plug-in, 1 song"), "a card says what was taken along");
+    check(!r.find("Linux version", true), "free ones are not offered: that is off");
+    r.png("8b-bag");
+    r.press("Bring in");
+    check(r.until([&] { return fs::exists(r.home / "Songs/Loop idea.421") && fs::exists(r.home / "Plug-ins/Gain.vst3"); }), "Bring in copies both");
+    again();
+    r.settle(.6);
+    check(!r.find("From your other computer", true), "the same things are not asked about twice");
+    r.press("Offer free ones from my Mac");
+    check(r.says("Surge XT has a free Linux version. Get it?"), "switched on, it asks");
+    r.png("8c-free");
+    r.press("Get");
+    check(r.says("Surge XT is here now"), "and gets it after a yes");
+    fs::remove(r.state / "drives/nvme0n1p5.json");
+    r.until([&] { return !r.sys->drives.of((r.media / "FORTUANSWAP").string()); }, 3);
+  }
   r.press("Get");
   check(r.says("QDelay is here now"), "one is fetched");
   r.sys->openShelf();
@@ -376,7 +400,7 @@ void outputs(const std::string& out, const std::string& theme) {
   check(near_(os::eqDb({'b', 1000, 6, 1}, 1000), 6) && near_(os::eqDb({'l', 200, -4, .7}, 20), -4) && near_(os::eqDb({'h', 4000, 3, .7}, 20000), 3) && near_(os::eqDb({'b', 1000, -12, 14}, 2000), 0), "a bell, both shelves, a notch filter");
   // ---- the window
   const auto top = [&](const char* t) { const SkRect b = r.in(r.app->arrangement()->topBar(), t, false)->winRect(); r.click({b.centerX(), b.centerY()}); };
-  check(r.in(r.app->arrangement()->topBar(), "Outputs", false) && r.in(r.app->arrangement()->topBar(), "DIM at top", false), "its button and DIM at the top of Fortuan");
+  check(r.in(r.app->arrangement()->topBar(), "Outputs", false) && !r.in(r.app->arrangement()->topBar(), "DIM", true), "its button at the top of Fortuan, and no DIM there");
   r.png("os-top");
   top("Outputs");
   check(r.find("outputs window") && r.find("output Speakers") && r.find("output ZOOM AMS-24"), "the button opens it: one strip an output");
@@ -438,10 +462,12 @@ void outputs(const std::string& out, const std::string& theme) {
     r.press("DIM");
     r.press("Mono");
     check(!O.dim() && !O.mono() && !fs::exists(r.base / "fortuan.monitor"), "both off: nothing of it is left");
-    top("DIM at top");
-    check(O.dim(), "the one at the top does the same");
     r.app->frame().cmds.run("os.dim");
-    check(!O.dim(), "and a command, so that a key can have it");
+    auto* b = static_cast<ui::Button*>(r.in(r.app->arrangement()->topBar(), "Outputs", false));
+    check(O.dim() && b && b->on() && b->tip.find("DIM is on") != std::string::npos, "a command, so that a key can have it; Outputs at the top turns red");
+    r.png("os-dim-top");
+    r.app->frame().cmds.run("os.dim");
+    check(!O.dim() && !b->on(), "and off");
   }
   const std::string loud = got(r.base / "sound");
   put(r.base / "sound", std::string(loud).replace(loud.find("false"), 5, "true"));
@@ -503,6 +529,24 @@ void outputs(const std::string& out, const std::string& theme) {
   check(std::fabs(O.curve("PCH").points[1].f - 800) < 12, "and the point moves");
   r.app->arrangement()->livePlay().setOn(false, 0);
   munmap(m, sizeof *m);
+  // ---- the web's own fader: there while it runs, beside the outputs
+  const auto state = [&](const std::string& t) { put(r.base / "fortuan-web/new", t + "\n"); fs::rename(r.base / "fortuan-web/new", r.base / "fortuan-web/state"); };
+  check(!r.find("source Web"), "no web, no fader for it");
+  state("open");
+  check(r.until([&] { r.settle(.3); return r.find("source Web") != nullptr; }), "it runs: a fader");
+  O.setVolume(os::Outputs::kWeb, -12);
+  check(std::fabs(r.app->frame().prefs.number("web.volume") - .501) < .002 && std::fabs(al::WebIn::get().gain - .2512f) < .001f && got(r.base / "told").find("@web") == std::string::npos, "it is the volume at the top, and no card's");
+  r.app->arrangement()->onWebVolume(.8f);
+  r.settle(.4);
+  check(std::fabs(O.of(os::Outputs::kWeb)->db + 3.876) < .01, "and the other way round");
+  O.setMuted(os::Outputs::kWeb, true);
+  check(al::WebIn::get().gain == 0.f && O.muted(os::Outputs::kWeb), "mute");
+  O.setMuted(os::Outputs::kWeb, false);
+  check(std::fabs(al::WebIn::get().gain - .64f) < .001f, "and back");
+  al::WebIn::get().peakL = .3f; al::WebIn::get().peakR = .25f;
+  r.png("os-web");
+  state("none");
+  check(r.until([&] { r.settle(.3); return !r.find("source Web"); }), "it ends: gone");
   // ---- help, and everything kept
   r.press("Help for outputs");
   check(r.find("help for outputs") && !r.find("equalizer curve") && r.find("DIM"), "the question mark explains, and DIM stays in sight");
@@ -526,11 +570,12 @@ void input(const std::string& out, const std::string& theme) {
   check(n.magic == FN_INPUT_MAGIC && n.to[FN_PAD].speed == 1 && n.to[FN_PAD].accel == FN_ACCEL_MAC && n.to[FN_PAD].natural == 1 && !n.fix && !n.grab, "X hears the usual settings");
   check(P.text("sys.layout") == "ch:fr_mac" && P.text("sys.zone") == "Europe/Zurich" && P.isDefault("sys.layout"), "Settings start from what the computer uses");
   P.set("sys.padSpeed", frame::Json(25.0));
-  check(std::fabs(told().to[FN_PAD].speed - 0.5) < 1e-6 && told().to[FN_MOUSE].speed == 1 && told().turn != n.turn, "a slider reaches X at once, the trackpad's alone");
+  check(std::fabs(told().to[FN_PAD].speed - 0.5) < 1e-6 && told().to[FN_MOUSE].speed == 0.25f && told().turn != n.turn, "a slider reaches X at once, the trackpad's alone");
   check(heard("keep"), "and is kept a moment later");
   P.set("sys.grab", frame::Json(true));
   check(told().grab == 1 && heard("put TOUCH_GRAB on"), "three fingers grab, and the desktops hear of it");
   P.set("sys.taps", frame::Json(false)); check(heard("put TRACKPAD_TAPS off"), "the trackpad's taps");
+  P.set("sys.press", frame::Json("soft")); P.set("sys.feel", frame::Json("hard")); check(heard("put TRACKPAD_PRESS soft") && heard("put TRACKPAD_FEEL hard"), "how hard a click is, and how it feels");
   P.set("sys.fans", frame::Json("quiet")); check(heard("put FANS quiet"), "fans");
   P.set("sys.zone", frame::Json("Europe/Brussels")); check(heard("put TIMEZONE Europe/Brussels"), "time zone");
   P.set("sys.repeatRate", frame::Json(40.0)); check(heard("put KEY_REPEAT 400,40"), "key repeat");
@@ -616,6 +661,9 @@ void input(const std::string& out, const std::string& theme) {
   check(b.there && b.percent == 64 && !b.plugged && b.minutes == 120 && os::inHours(130) == "2 h 10 min", "battery: 64 %, two hours left");
   r.battery(80, "Charging"); b = os::readBattery();
   check(b.charging && b.plugged && b.minutes == 68, "and how long until it is full");
+  r.battery(57, "Full"); check(os::readBattery().percent == 100, "a worn battery that is full says 100");
+  r.battery(80, "Charging");
+  check(os::guessFrom("en-GB:252").zone.empty(), "British English alone says nothing of the country");
   check(os::setText(12, 0) == "12 min" && os::setText(12, 45) == "12 / 45 min" && os::setText(48, 45) == "45 min, 3 over", "the set's time in words");
   P.set("sys.setMinutes", frame::Json(45));
   r.settle();
@@ -646,10 +694,12 @@ void input(const std::string& out, const std::string& theme) {
   double w0 = 10;
   float px = 100;
   bool big = false;
-  for (int turn = 0; turn < 6; ++turn) for (int i = 0; i < 8; ++i) big = sh.moved(px += turn % 2 ? -14 : 14, 50, w0 += 0.01);
+  for (int turn = 0; turn < 8; ++turn) for (int i = 0; i < 8; ++i) big = sh.moved(px += turn % 2 ? -20 : 20, 50, w0 += 0.01);
   check(big && sh.left(w0) > 0.3 && !sh.big(w0 + 0.7), "shaking: big for a moment");
   sh = {}; big = false;
   for (int turn = 0; turn < 6; ++turn) for (int i = 0; i < 40; ++i) big |= sh.moved(px += turn % 2 ? -9 : 9, 50, w0 += 0.01);
+  for (int turn = 0; turn < 4; ++turn) for (int i = 0; i < 8; ++i) big |= sh.moved(px += turn % 2 ? -30 : 30, 50, w0 += 0.01);  // a quick mouse, two times there and back
+  for (int turn = 0; turn < 12; ++turn) for (int i = 0; i < 6; ++i) big |= sh.moved(px += turn % 2 ? -15 : 15, 50, w0 += 0.01);
   for (int i = 0; i < 200; ++i) big |= sh.moved(px += 14, 50, w0 += 0.01);
   for (int turn = 0; turn < 12; ++turn) for (int i = 0; i < 6; ++i) big |= sh.moved(px += turn % 2 ? -4 : 4, 50, w0 += 0.01);
   check(!big, "going to and fro, across, or trembling is no shaking");
@@ -671,7 +721,7 @@ void input(const std::string& out, const std::string& theme) {
   rest.moved(10.2);
   check(!rest.hidden(10.3, true, true, false), "moving brings it back");
   // the pointer of other programs
-  check(pointerLook().look == 1, "Fortuan's own pointer from the start");
+  check(pointerLook().look == 7, "the cross from the start (Ilja, 28 Dec 2026)");
   const fs::path icons = r.base / "icons/Fortuan";
   PointerLook look;
   look.look = 5;

@@ -327,6 +327,14 @@ void Toggle::paint(SkCanvas* c, const Ctx& x) {
   drawTick(c, x.th, bounds(), std::clamp(fKnob.at(x.now), 0.f, 1.f), hovered());
 }
 
+void drawChoiceCell(SkCanvas* c, const Theme& t, const SkRect& r, SkColor col, bool on, bool hot) {
+  const float rad = std::min(t.radius, 2.f);
+  if (on) c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fill(mix(col, mix(t.btnTop, t.btnBot, 0.5f), hot ? 0.38f : 0.3f)));
+  else if (hot) c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fill(withAlpha(t.ink, 0.1f)));
+  const float in = r.width() * (on ? 0.12f : 0.3f), h = r.height() < 18 ? 1.5f : 2;
+  c->drawRect(SkRect::MakeLTRB(r.left() + in, r.bottom() - 1 - h, r.right() - in, r.bottom() - 1), fill(on ? col : withAlpha(t.ink, hot ? 0.42f : 0.26f)));
+}
+
 void drawTick(SkCanvas* c, const Theme& t, const SkRect& r, float k, bool hot) {
   const float rad = std::min(t.radius, 3.f);  // the corner of marks
   const SkColor off = fieldBg(t), offEdge = mix(t.lab, t.line, hot ? 0.75f : 0.4f);
@@ -457,6 +465,10 @@ Dial::Dial(std::string name, float size) : fAsked(sizeClass(size)), fSize(fAsked
   fValue->snug().center();
   fName->height(kNameH);  // two tight lines: a dial is as high as the dials before it were, so no device has to be laid out again
   fValue->height(fAsked >= kLead ? kLeadValueH : kValueH);
+  fValue->colorFn = [this](const Theme& t) {  // the number in the colour of what it sets; a lead's and an amount's as before
+    if (kind == ValueKind::None || kind == ValueKind::Amount) return fSize < kStd ? t.lab : t.ink;
+    return enabled() ? kindColor(t, kind) : t.dis;
+  };
   fOn.w.jump(1);
   fOn.to = 1;
   settle();
@@ -694,7 +706,7 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
   const bool lead = fSize >= kLead, hot = hovered() || fDragging;
   // switched off it is grey; the change is a short fade
   const float on = fOn.at(x.now);
-  const SkColor acc = ui::mix(color ? color : t.accent, t.dis, on), ink = ui::mix(t.ink, t.mut, on);
+  const SkColor acc = ui::mix(kind != ValueKind::None ? kindColor(t, kind) : color ? color : t.accent, t.dis, on), ink = ui::mix(t.ink, t.mut, on);
   const SkColor track = line2(t), mark = ui::mix(t.mut, t.dis, on);
   const SkColor mc = ui::mix(fLook.color ? fLook.color : color ? color : t.accent, t.dis, on);  // what moves it
   const SkColor face0 = capFace(t), capCol = hot ? ui::mix(face0, t.light ? SK_ColorBLACK : SK_ColorWHITE, 0.93f) : face0;
@@ -712,6 +724,7 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
   auto cap = [&](float r) {
     c->drawCircle(cx, cy, r * k, fill(capCol));
     c->drawCircle(cx, cy, r * k, stroke(track, 1));
+    if (catchesLight) { const float q = r * k + 0.5f; Lit(this, c, x).edge(SkRect::MakeLTRB(cx - q, cy - q, cx + q, cy + q), q); }
   };
   const float av = 135 + 270 * V, from = bipolar ? 270.f : rev ? 405.f : 135.f;
   // while the change stands inside the cap, the pointer is short and at the rim
@@ -1092,7 +1105,7 @@ void Slider::paint(SkCanvas* c, const Ctx& x) {
   const SkRect r = bounds(), b = bar();
   const bool hot = (hovered() || fDragging) && enabled();
   const float on = fOn.at(x.now), V = fV, rad = barR(t);
-  const SkColor own = color ? color : t.accent, kc = mix(own, t.dis, on), well = wellOf(t);
+  const SkColor own = kind != ValueKind::None ? kindColor(t, kind) : color ? color : t.accent, kc = mix(own, t.dis, on), well = wellOf(t);
   const SkColor full = mix(kc, well, hot ? 0.44f : 0.34f), ink = mix(t.ink, t.dis, on), lab = mix(t.lab, t.dis, on);
   const float l = b.left() + 2, e = b.right() - 2, mid = (l + e) / 2;
   char pc[16];
@@ -1108,6 +1121,7 @@ void Slider::paint(SkCanvas* c, const Ctx& x) {
     return utf8::width(f, s);
   };
   const float base = b.centerY() + vf.getSize() * 0.36f;
+  const SkColor num = kind == ValueKind::None || kind == ValueKind::Amount ? ink : mix(kc, ink, 0.6f);  // the number leans to its kind's colour
 
   if (fLook >= Named && !fName.empty()) {  // the name in front
     fit(nf, fName, b.left() - kNameGap + 2);
@@ -1118,7 +1132,7 @@ void Slider::paint(SkCanvas* c, const Ctx& x) {
     const int n = blocks(), at = std::clamp((int)std::lround(V * (n - 1)), 0, n - 1);
     const bool amount = options.empty();
     const float pos = fStep.pend || fStep.w.running(x.now) ? fStep.at(x.now) : (float)at;
-    for (int k = 0; k < n; ++k) c->drawRRect(SkRRect::MakeRectXY(block(k), rad, rad), fill(well));
+    if (amount) for (int k = 0; k < n; ++k) c->drawRRect(SkRRect::MakeRectXY(block(k), rad, rad), fill(well));
     const SkRect b0 = block(0);
     const float step = b0.width() + 2;
     if (amount) {  // filled up to the value: whole blocks, and the one that is on its way
@@ -1127,18 +1141,28 @@ void Slider::paint(SkCanvas* c, const Ctx& x) {
         if (a > 0) c->drawRRect(SkRRect::MakeRectXY(block(k), rad, rad), fill(mix(full, well, a)));
       }
     } else {
-      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(b0.left() + pos * step, b0.top(), b0.width(), b0.height()), rad, rad), fill(full));
+      // one well with a mark under each option; the chosen one's tint slides to where it was put
+      c->drawRRect(SkRRect::MakeRectXY(b, rad, rad), fill(well));
+      for (int k = 0; k < n; ++k) if (std::fabs((float)k - pos) >= 0.5f) drawChoiceCell(c, t, block(k), kc, false, k == fHot && hot);
+      drawChoiceCell(c, t, SkRect::MakeXYWH(b0.left() + pos * step, b0.top(), b0.width(), b0.height()), kc, true, at == fHot && hot);
       for (int k = 0; k < n; ++k) {
         const SkRect q = block(k);
         SkFont f = vf;
         const float w = fit(f, options[(size_t)k], q.width() - 4);
-        utf8::draw(c, options[(size_t)k], q.centerX() - w / 2, q.centerY() + f.getSize() * 0.36f, f, fill(k == at || (k == fHot && hot) ? ink : lab));
+        utf8::draw(c, options[(size_t)k], q.centerX() - w / 2, q.centerY() - kChoiceLift + f.getSize() * 0.36f, f, fill(k == at || (k == fHot && hot) ? ink : lab));
       }
     }
     if (amount) {
       const float w = fit(vf, read, numberRoom - 4);
-      utf8::draw(c, read, r.right() - w, base, vf, fill(ink));
+      utf8::draw(c, read, r.right() - w, base, vf, fill(num));
       fNumL = r.right() - w, fNumR = r.right();
+    }
+    if (catchesLight) {
+      Lit lit(this, c, x);
+      if (!amount && on <= 0 && alpha >= 1) lit.lamp(SkRect::MakeXYWH(b0.left() + pos * step, b0.top(), b0.width(), b0.height()), kc, Lit::choice, Lit::kChoiceReach);
+      lit.ready();
+      if (amount) for (int k = 0; k < n; ++k) lit.screen(block(k), rad);
+      else lit.well(b, rad);
     }
     sliderMarks(c, t, fMarks, b, l, e, V, kc);
     return;
@@ -1151,7 +1175,7 @@ void Slider::paint(SkCanvas* c, const Ctx& x) {
     if (std::fabs(xv - mid) > 0.5f) c->drawRect(SkRect::MakeLTRB(std::min(xv, mid), y, std::max(xv, mid), y + 2), fill(kc));
     if (hot) c->drawRect(SkRect::MakeLTRB(xv - 0.75f, y - 3, xv + 0.75f, y + 2), fill(ink));  // under the hand: where it stands
     const float w = fit(vf, read, b.width() - 4);
-    utf8::draw(c, read, b.centerX() - w / 2, b.top() + 9.5f, vf, fill(ink));
+    utf8::draw(c, read, b.centerX() - w / 2, b.top() + 9.5f, vf, fill(num));
     fNumL = b.centerX() - w / 2, fNumR = b.centerX() + w / 2;
     sliderMarks(c, t, fMarks, b, l, e, V, kc);
     return;
@@ -1171,15 +1195,28 @@ void Slider::paint(SkCanvas* c, const Ctx& x) {
       const float xs = l + (e - l) * k / (steps - 1);
       c->drawRect(SkRect::MakeLTRB(xs - 0.5f, b.bottom() - 3, xs + 0.5f, b.bottom()), fill(line2(t)));
     }
+  // the handle of a device's slider: one straight line, whatever it sets (Ilja, 28 Dec 2026)
+  if (fLook == Named && !fDragging) {
+    const float h = std::clamp(xv, b.left() + 1, b.right() - 1);
+    const SkPaint line = fill(withAlpha(ink, hot ? 1.f : 0.8f));
+    const float nr = b.right() - 6 - (fMarks.lane ? 5 : 0), nl = nr - vf.measureText(read.c_str(), read.size(), SkTextEncoding::kUTF8);
+    if (h > nl - 3 && h < nr + 3) {  // behind the number only its two ends, so that the number stays readable
+      c->drawRect(SkRect::MakeLTRB(h - 1, b.top(), h + 1, b.top() + 3), line);
+      c->drawRect(SkRect::MakeLTRB(h - 1, b.bottom() - 3, h + 1, b.bottom()), line);
+    } else {
+      c->drawRect(SkRect::MakeLTRB(h - 1, b.top(), h + 1, b.bottom()), line);
+    }
+  }
   if (fDragging) c->drawRect(SkRect::MakeLTRB(std::clamp(xv, b.left() + 0.5f, b.right() - 0.5f) - 0.5f, b.top(), std::clamp(xv, b.left() + 0.5f, b.right() - 0.5f) + 0.5f, b.bottom()), fill(ink));
   c->restore();
+  if (catchesLight && !quiet) Lit(this, c, x).screen(b, rad);
   const bool inside = fLook == Text || fLook == Flat;
   float nx = b.right();  // where the number begins: a name inside is cut there
   if (fLook != Plain || (number && fDragging)) {
     const float px = (fLook == Flat ? 8 : 6) + (fMarks.lane ? 5 : 0);
     const float w = fit(vf, read, b.width() - 2 * px);
     nx = b.right() - px - w;
-    utf8::draw(c, read, nx, base, vf, fill(ink));
+    utf8::draw(c, read, nx, base, vf, fill(num));
     fNumL = nx, fNumR = nx + w;
   }
   if (inside && !fName.empty()) {
@@ -1755,6 +1792,8 @@ class MenuView : public View {
                    fill(SkColorSetARGB(t.light ? 14 : 30, 0, 0, 0)));
     // the controls' grey, a step lighter than the panels under it, and no line around it: the shadow sets it off
     c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fill(t.flat ? t.strip : mix(t.panel2, t.glass, 0.5f)));
+    SkAutoCanvasRestore keep(c, true);
+    if (clips) { c->clipRect(r); c->translate(0, scrollOff.y()); }
     // the highlight of the row in use: one shape that glides from row to row
     if (active >= 0 && active < (int)rows.size() && !rows[active]->item().disabled && !rows[active]->passive() && !rows[active]->cells()) {
       const SkRect f = rows[active]->frame();
@@ -1765,9 +1804,56 @@ class MenuView : public View {
                    fill(rows[active]->item().danger ? withAlpha(0xffe5484d, 0.24f) : withAlpha(t.light ? t.ink : SK_ColorWHITE, t.light ? 0.1f : 0.09f)));  // grey: the accent stays for what is on
     }
   }
+  // A list longer than the window (every keyboard there is) keeps its size and scrolls: it was drawn so small that nobody could
+  // read it (Ilja, 28 Dec 2026). One that is only a little too long is still drawn a little smaller.
+  void fitHeight() {
+    if (!window()) return;
+    YGNodeCalculateLayout(node(), YGUndefined, YGUndefined, YGDirectionLTR);
+    full = YGNodeLayoutGetHeight(node());
+    const float room = window()->size().height() - 16;
+    if (full * kSmallest <= room || room < 100) return;
+    clips = true;
+    scrolls = 2;
+    YGNodeStyleSetOverflow(node(), YGOverflowScroll);
+    YGNodeStyleSetMaxHeight(node(), room);
+    for (MenuRow* r : rows) r->shrink(0);
+    relayout();
+    for (MenuRow* r : rows) if (r->item().check && r->item().checked) { first = r->index; wakeAt(now()); break; }  // it opens where the choice is
+  }
+  static constexpr float kSmallest = 0.85f;
+  float full = 0;
+  int first = -1;
+  void scrollTo(float y) {
+    if (!clips) return;
+    y = std::clamp(y, 0.f, std::max(0.f, full - bounds().height()));
+    if (y == -scrollOff.y()) return;
+    scrollOff.fY = -y;
+    invalidate();
+    relayout();
+  }
+  void showRow(int i) {
+    if (!clips || i < 0 || rows[i]->frame().isEmpty()) return;
+    const SkRect f = rows[i]->frame();
+    const float at = -scrollOff.y(), h = bounds().height();
+    if (f.top() < at + 5) scrollTo(f.top() - 5);
+    else if (f.bottom() > at + h - 5) scrollTo(f.bottom() + 5 - h);
+  }
+  bool scroll(const ScrollEvent& e, SkPoint) override {
+    if (!clips) return false;
+    closeSub();
+    scrollTo(-scrollOff.y() - (e.precise ? e.dy : e.dy * 48));
+    return true;
+  }
+  void paintOver(SkCanvas* c, const Ctx& x) override {
+    const float h = bounds().height();
+    if (!clips || full <= h + 0.5f) return;
+    const float th = std::max(24.f, h * h / full), ty = (h - th) * (-scrollOff.y() / (full - h)), q = markCorner(2);
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(bounds().width() - 5, ty + 2, 3, th - 4), q, q), fill(withAlpha(x.th.mut, 0.6f)));
+  }
   // task VMN: it fades in over a few frames; never from nothing, so it is there at once
   void appear() {
     fitWidth();
+    fitHeight();
     if (Tween::instant) return;
     fade.start(0.35f, 1, now(), 0.085);
     alpha = 0.35f;
@@ -1791,7 +1877,7 @@ class MenuView : public View {
       if (l.size() < typed.size()) continue;
       bool same = true;
       for (size_t i = 0; i < typed.size() && same; ++i) same = (char)std::tolower((unsigned char)l[i]) == typed[i];
-      if (same) { setActive(r->index, false); previewActive(); break; }
+      if (same) { setActive(r->index, false); showRow(r->index); previewActive(); break; }
     }
     return true;
   }
@@ -1854,7 +1940,7 @@ class MenuView : public View {
     auto step = [&](int d) {
       for (int k = 1; k <= n; ++k) {
         int i = ((active < 0 ? (d > 0 ? -1 : 0) : active) + d * k + n * 4) % n;
-        if (!rows[i]->passive() && !rows[i]->item().disabled) { setActive(i, false); return; }
+        if (!rows[i]->passive() && !rows[i]->item().disabled) { setActive(i, false); showRow(i); return; }
       }
     };
     if (e.key == Key::Down) { step(1); previewActive(); return true; }
@@ -1920,6 +2006,10 @@ class MenuView : public View {
     }
   }
   void wake(double) override {
+    if (first >= 0) {
+      if (rows[first]->frame().isEmpty()) { wakeAt(now() + 0.002); return; }
+      scrollTo(rows[std::exchange(first, -1)]->frame().centerY() - bounds().height() / 2);
+    }
     if (startKid < 0 || sub || active < 0) return;
     if (frame().isEmpty()) { wakeAt(now() + 0.002); return; }  // (the next frame, not this one again)
     setActive(active, true);

@@ -25,6 +25,7 @@
 #include "platform/fontmgr.h"
 #include "song/engine.h"
 #include "song/knobs.h"
+#include "song/limiter_sections.h"
 #include "song/section_mix.h"
 #include "song/song.h"
 
@@ -178,6 +179,39 @@ void songSide(const std::string& out) {
   check(eq(R.tracks[0].vol, 0.25), "and shows them");
 }
 
+// a Limiter on the Master with settings of its own for the Drop
+fm::Value limited() {
+  fm::Value v = songValue(), fx;
+  std::string err;
+  check(fm::json::read("[{\"id\":\"m1\",\"type\":\"mlim\",\"on\":true,\"p\":{\"gain\":0,\"ceil\":-1}}]", fx, err), "the Limiter reads " + err);
+  return fm::objWith(v, fm::key("mfx"), fx);
+}
+void limiterSide() {
+  song::Song S;
+  S.openValue(limited(), "limiter");
+  const std::string before = S.autoListJson();
+  check(before.find("@master") == std::string::npos, "a Limiter for the whole song needs no steps");
+  check(S.setLimiterSections(-1, "m1", true) && S.autoListJson() == before, "Per section on, all sections as the whole song: the same sound");
+  check(S.setLimiterSection(-1, "m1", "sB", "gain", fm::Value::num(6)), "the Drop gets its own loudness");
+  std::string l = S.autoListJson();
+  check(l.find("\"n\":\"@master\",\"k\":\"fx\",\"i\":0,\"key\":\"gain\",\"pts\":[0,0,0,7.999999,0,0,8,1,0,15.999999,1,0,16,0,0],\"map\":[0,6]") != std::string::npos, "it steps up on the Drop's first beat and back after it: " + l);
+  check(l.find("\"key\":\"chr\"") == std::string::npos && S.sceneJson(48000, "").find("\"both\"") == std::string::npos, "one character: one way through the device");
+  check(S.setLimiterSection(-1, "m1", "sB", "alg", fm::Value::str("velvet")), "and its own character");
+  l = S.autoListJson();
+  check(l.find("\"key\":\"chr\"") != std::string::npos && S.sceneJson(48000, "").find("\"both\":true") != std::string::npos, "two characters: both ways run");
+  check(S.copyLimiterSection(-1, "m1", "sB", {"sA"}), "copied to the Verse");
+  const fm::Value f = S.value().get("mfx").at(0);
+  check(song::limiterSectionDials(f, "sA").get("gain").num() == 6 && song::limiterSectionDials(f, "sC").get("gain").num() == 0, "the Verse has it, the last section does not");
+  check(S.setLimiterSectionOff(-1, "m1", "sA", true) && song::limiterSectionDials(S.value().get("mfx").at(0), "sA").get("gain").num() == 0, "switched off there it adds nothing");
+  check(S.setLimiterSectionOff(-1, "m1", "sA", false) && song::limiterSectionDials(S.value().get("mfx").at(0), "sA").get("gain").num() == 6, "and on again it has its settings back");
+  check(!S.setLimiterSection(-1, "m1", "sB", "ceil", fm::Value::num(0)), "the ceiling is one for the whole song");
+  S.setSections({{1, 10, 6, "", 0}}, "Move");
+  check(S.autoListJson().find("9.999999") != std::string::npos, "a moved border moves it, too");
+  S.undo();
+  check(S.setLimiterSections(-1, "m1", false) && S.autoListJson() == before, "Per section off: the whole song as before");
+  check(S.undo() && S.autoListJson().find("\"key\":\"chr\"") != std::string::npos, "one undo step brings it back");
+}
+
 #ifdef FN_WITH_ENGINE
 constexpr double kHz[4] = {440, 660, 880, 1210};
 std::string sine(const std::string& dir, int k) {
@@ -283,6 +317,22 @@ void soundSide(const std::string& dir) {
     const Heard q = render(*e, L, dir);
     close1(q.tone(3, 2, 6), own, "a limiter that only plays in the Drop leaves the rest in time");
     close1(q.tone(3, 10, 14), own, "and the Drop too");
+  }
+  {  // the Limiter's own settings per section, as an export has them
+    song::Song L;
+    L.openValue(limited(), "limiter");
+    for (int k = 0; k < 4; ++k) L.setWav("wt" + std::to_string(k + 1), sine(dir, k));
+    const Heard q0 = render(*e, L, dir);
+    L.setLimiterSections(-1, "m1", true);
+    L.setLimiterSection(-1, "m1", "sB", "gain", fm::Value::num(3));
+    const Heard q = render(*e, L, dir);
+    close1(q.tone(0, 2, 6), q0.tone(0, 2, 6), "the Limiter leaves the Verse as it was");
+    close1(q.tone(0, 10, 14), q0.tone(0, 10, 14) * std::pow(10, 3 / 20.0), "is 3 dB louder in the Drop");
+    close1(q.tone(0, 18, 22), q0.tone(0, 18, 22), "and as before after it");
+    L.setLimiterSection(-1, "m1", "sB", "alg", fm::Value::str("velvet"));
+    const Heard w = render(*e, L, dir);
+    close1(w.tone(0, 2, 6), q0.tone(0, 2, 6), "with Velvet in the Drop the Verse stays Neutral");
+    check(w.tone(0, 10, 14) > q0.tone(0, 10, 14) * 1.1, "and the Drop is louder (" + n3(w.tone(0, 10, 14)) + ")");
   }
   // where the playhead stands does not change what an export holds
   S.showMixAt(2);
@@ -506,6 +556,7 @@ int main(int argc, char** argv) {
   for (int i = 1; i + 1 < argc; ++i) if (!std::strcmp(argv[i], "--out")) out = argv[i + 1];
   fs::create_directories(out + "/state");
   out = fs::absolute(out).string();
+  limiterSide();
   songSide(out);
 #ifdef FN_WITH_ENGINE
   soundSide(out);

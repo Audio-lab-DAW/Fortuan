@@ -267,8 +267,12 @@ void installA(AppCore& app, Reg& C) {
       "Half resolution is on from the next start", "Full resolution from next start");
   tog("midi.pressure", "Pad and key pressure on or off", "Edit", "aftertouch pressure pad key", "midi.pressure", true,
       "Pad and key pressure is on: press harder on a held pad or key", "Pad and key pressure is off");
-  tog("midi.mpe", "MPE input on or off", "Edit", "mpe polyphonic expression", "midi.mpe", false,
-      "MPE input is on: every finger bends and presses its own note (channels 2 to 16)", "MPE input is off");
+  P.define("midi.mpe", Json("auto"));  // Settings has "Always" too
+  C("midi.mpe", "MPE input on or off", "Edit", "mpe polyphonic expression midi 2.0", [pp, ap] {
+    const bool on = pp->get("midi.mpe").str("auto") == "off";
+    pp->set("midi.mpe", Json(on ? "auto" : "off"));
+    ap->ui().notify(on ? "MPE input is on: every finger bends, presses and slides its own note" : "MPE input is off", 0);
+  }, [pp] { return pp->get("midi.mpe").str("auto") != "off"; });
   tog("view.midiio", "MIDI In / Out display on or off", "View", "midi in out activity display", "view.midiio", true,
       "MIDI In / Out display is on: two lights in the transport bar while a MIDI device is on", "MIDI In / Out display is off");
   tog("rec.midiTakes", "Loop recording of notes: take lanes or one take", "Edit", "takes loop overdub comp", "midi.takesOverdub", false,

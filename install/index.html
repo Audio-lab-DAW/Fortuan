@@ -37,7 +37,7 @@ nav{display:flex;justify-content:center;gap:18px;flex-wrap:wrap;font-size:14px;c
 <section id="mac" hidden>
   <div class="first">
     <p>Free and open source. For every Mac with macOS 12 or newer.</p>
-    <a class="go" id="macGo" href="https://github.com/Fortuan-Audio/Fortuan/releases/latest/download/Fortuan-macOS.pkg">Install</a>
+    <a class="go" id="macGo" href="https://github.com/Fortuan421/Fortuan/releases/latest/download/Fortuan-macOS.pkg">Install</a>
     <p class="small">macOS asks once. The button for it comes here.</p>
   </div>
   <div class="next" hidden>
@@ -47,7 +47,7 @@ nav{display:flex;justify-content:center;gap:18px;flex-wrap:wrap;font-size:14px;c
         <a class="go" href="x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Security">Open Privacy &amp; Security</a></li>
       <li>Click <b>Open Anyway</b> once more and type your password. Then follow the installer.</li>
     </ol>
-    <p class="small"><a href="https://github.com/Fortuan-Audio/Fortuan/releases/latest/download/Fortuan-macOS.pkg">Download again</a></p>
+    <p class="small"><a href="https://github.com/Fortuan421/Fortuan/releases/latest/download/Fortuan-macOS.pkg">Download again</a></p>
   </div>
 </section>
 
@@ -55,7 +55,7 @@ nav{display:flex;justify-content:center;gap:18px;flex-wrap:wrap;font-size:14px;c
   <div class="first">
     <p>Free and open source. Windows 10 or 11.</p>
     <a class="go" id="winGo" href="https://get.microsoft.com/installer/download/9P05V47HX6KB">Install</a>
-    <p class="small">From the Microsoft Store, signed by Microsoft. <a href="https://github.com/Fortuan-Audio/Fortuan/releases/latest/download/Fortuan-Windows-Setup.exe" id="exeGo">Without the Store</a></p>
+    <p class="small">From the Microsoft Store, signed by Microsoft. <a href="https://github.com/Fortuan421/Fortuan/releases/latest/download/Fortuan-Windows-Setup.exe" id="exeGo">Without the Store</a></p>
   </div>
   <div class="next" hidden>
     <p>Open the download. That is all.</p>
@@ -71,9 +71,9 @@ nav{display:flex;justify-content:center;gap:18px;flex-wrap:wrap;font-size:14px;c
 
 <section id="linux" hidden>
   <p>Free and open source. 64-bit PC.</p>
-  <a class="go" href="https://github.com/Fortuan-Audio/Fortuan/releases/latest/download/Fortuan-Linux.deb">Install on Ubuntu, Debian, Mint</a>
-  <a class="go" href="https://github.com/Fortuan-Audio/Fortuan/releases/latest/download/Fortuan-Linux.rpm">Install on Fedora, openSUSE</a>
-  <p class="small">Any other: <a href="https://github.com/Fortuan-Audio/Fortuan/releases/latest/download/Fortuan-Linux.AppImage">AppImage</a>. Allow it to run as a program, then open it.</p>
+  <a class="go" href="https://github.com/Fortuan421/Fortuan/releases/latest/download/Fortuan-Linux.deb">Install on Ubuntu, Debian, Mint</a>
+  <a class="go" href="https://github.com/Fortuan421/Fortuan/releases/latest/download/Fortuan-Linux.rpm">Install on Fedora, openSUSE</a>
+  <p class="small">Any other: <a href="https://github.com/Fortuan421/Fortuan/releases/latest/download/Fortuan-Linux.AppImage">AppImage</a>. Allow it to run as a program, then open it.</p>
 </section>
 
 <section id="other"><p>Free and open source, for Mac, Windows and Linux. Open this page on the computer you make music on, or choose it here.</p></section>
@@ -83,7 +83,7 @@ nav{display:flex;justify-content:center;gap:18px;flex-wrap:wrap;font-size:14px;c
   <div class="cmd"><code></code><button type="button">Copy</button></div>
 </div>
 
-<nav><a href="#mac">Mac</a><a href="#win">Windows</a><a href="#linux">Linux</a><a href="https://github.com/Fortuan-Audio/Fortuan/releases/latest">All files</a></nav>
+<nav><a href="#mac">Mac</a><a href="#win">Windows</a><a href="#linux">Linux</a><a href="https://github.com/Fortuan421/Fortuan/releases/latest">All files</a></nav>
 </main>
 <script>
 const $ = s => document.querySelector(s), names = ['mac', 'win', 'linux', 'other'];
@@ -95,7 +95,7 @@ const guess = () => {
 const show = () => {
   const h = location.hash.slice(1), now = names.includes(h) ? h : guess();
   for (const n of names) $('#' + n).hidden = n != now;
-  const at = 'https://github.com/Fortuan-Audio/Fortuan/releases/latest/download/', w = now == 'win';
+  const at = 'https://github.com/Fortuan421/Fortuan/releases/latest/download/', w = now == 'win';
   $('#line').hidden = now == 'other';
   $('#prog').textContent = w ? 'PowerShell' : 'Terminal';
   $('#line code').textContent = w ? `irm ${at}install.ps1 | iex` : `curl -fsSL ${at}install.sh | sh`;

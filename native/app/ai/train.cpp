@@ -139,7 +139,7 @@ bool CortexTrainer::ownId(const std::string& id) {
 }
 
 std::vector<std::string> CortexTrainer::releaseUrls() {
-  return {"https://api.github.com/repos/Fortuan-Audio/Fortuan/releases/tags/cortex-train",
+  return {"https://api.github.com/repos/Fortuan421/Fortuan/releases/tags/cortex-train",
           "https://api.github.com/repos/Audio-lab-DAW/Fortuan421/releases/tags/cortex-train"};
 }
 

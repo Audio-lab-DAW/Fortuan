@@ -26,6 +26,7 @@
 #include "json.h"
 #include "mice/mice.h"
 #include "pianoroll/piano_roll.h"
+#include "picker/picker.h"
 #include "platform/fontmgr.h"
 #include "platform/logi_receiver.h"
 #include "arrange/quick.h"
@@ -963,6 +964,11 @@ void laneOn(Rig& R) {
 }
 
 void testMatrix(Rig& R, bool onlyInClip = false) {
+  // the added tools and what a button does without one; the Tool Picker, that has a bare middle button, has its own test
+  const picker::Sets pickers = R.app->picker()->sets();
+  picker::Sets none = pickers;
+  for (picker::Picker& p : none.all) p.on = picker::Picker::noTrigger();
+  R.app->picker()->set(none);
   ui::ArrangeScreen* A = R.A;
   enum Place { Clip, Ground, Lane, InClip, Places };
   static const char* placeName[] = {"a clip", "empty ground", "an automation lane", "an audio clip with an editor open in it"};
@@ -1113,6 +1119,7 @@ void testMatrix(Rig& R, bool onlyInClip = false) {
     A->pianoRoll()->close();
   }
   std::printf("  %d cases\n", cases);
+  R.app->picker()->set(pickers);
   give(R, "");
 }
 

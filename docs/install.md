@@ -1,13 +1,13 @@
 # Installing Fortuan from GitHub
 
-The Windows and Mac downloads on the [Releases page](https://github.com/Fortuan-Audio/Fortuan/releases/latest) are not signed
+The Windows and Mac downloads on the [Releases page](https://github.com/Fortuan421/Fortuan/releases/latest) are not signed
 yet. Signing costs money every year, and Fortuan is free. So Windows and macOS do not know who made the file and ask you
 **once**, before the first start. After that Fortuan opens like any other program, and its own updates do not ask again.
 
 The copy in the [Microsoft Store](https://apps.microsoft.com/detail/9P05V47HX6KB) is signed by Microsoft: it installs without
 any question. Linux does not ask either.
 
-The easiest way is the [install page](https://fortuan-audio.github.io/Fortuan/install/): one button for your computer. On Windows it
+The easiest way is the [install page](https://fortuan421.github.io/Fortuan/install/): one button for your computer. On Windows it
 gives Microsoft's own installer, on a Mac it has a button that opens Privacy & Security. The steps below are for the files.
 
 Only answer these questions for a file you downloaded from this page yourself.
@@ -45,13 +45,13 @@ installs it, so nothing asks. Copy it, open the program, paste, press Enter. Rea
 Mac and Linux, in Terminal:
 
 ```
-curl -fsSL https://github.com/Fortuan-Audio/Fortuan/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/Fortuan421/Fortuan/releases/latest/download/install.sh | sh
 ```
 
 Windows, in PowerShell:
 
 ```
-irm https://github.com/Fortuan-Audio/Fortuan/releases/latest/download/install.ps1 | iex
+irm https://github.com/Fortuan421/Fortuan/releases/latest/download/install.ps1 | iex
 ```
 
 ## Is the file the right one?

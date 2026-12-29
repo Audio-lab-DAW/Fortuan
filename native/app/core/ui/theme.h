@@ -40,6 +40,7 @@ struct Theme {
   float toneL = 0, toneC = 0;
   bool onTrack = false;          // this theme is one row of the track list, dressed in its track's colour (arrange/track_look.h)
   SkColor plate = 0, plateInk = 0;  // onTrack: the number strip and the number on it (white while the track is selected)
+  SkColor fill = 0, box = 0;     // onTrack, calm colours: a silent track's volume, from its left end to the handle (white: its own colours, 0 = no fill); a grey box
   bool flat = false;             // the flat design language: true in every theme but Classic
   bool safe = false;             // Settings > Look > Theme: colours that stay apart for colour-blind eyes (litColor too)
   std::vector<SkColor> palette;  // colours for new tracks, empty = the usual ones
@@ -51,7 +52,7 @@ struct Theme {
   float fs1 = 11, fs2 = 12, fs3 = 13, fs4 = 15;
   float radius = 3;   // buttons (the page's 3px)
   float radiusL = 6;  // menus, panels, dialogs
-  float radiusW = 12; // windows: the Mac's round corners, in every theme (Ilja, 27 Dec 2026, WC1)
+  float radiusW = 13; // windows; the flat look has 4
   float zoom = 1;     // interface size, 0.75 .. 1.5
   // A light theme's dark twin (same accent, same track colours): what a small screen is painted with (View::screen), so a device
   // picture, a read-out or a scope is the same dark screen in every theme and its light writing can be read. Null in a dark theme.
@@ -75,6 +76,10 @@ SkColor shade(SkColor c, float f);            // towards black (f < 0) or white,
 // for colour-blind eyes Mute is a light yellow, Solo (kSoloBlue) a clear blue whatever the accent, and Record a magenta.
 inline constexpr SkColor kSoloBlue = 0xff3b78e0;
 SkColor litColor(const Theme& t, SkColor own);
+// What a value is, told by its colour on every dial and slider (Ilja, 28 Dec 2026; docs/native-ui/control-language.md): a
+// level amber, a time blue, a frequency or pitch violet, any other amount grey. None = the control's own colour (a lead).
+enum class ValueKind : unsigned char { None, Level, Time, Freq, Amount };
+SkColor kindColor(const Theme& t, ValueKind k);
 SkColor inkOn(SkColor face);                  // white or black writing on a solid colour, whichever can be read there
 
 // The bars draw in colours taken from the page, which was made for Orbit night. pageC() is that colour in the theme in use:

@@ -650,7 +650,7 @@ const std::vector<Tip>& all() {
        },
        [](Act& a) {
          auto strip = [](Screen& A) { dev::DevicesDock* D = devicesOf(A); dev::DevicePanel* p = D ? D->chain()->panel("tips-fx") : nullptr; return p ? inWin(p, 14, 130) : A.window()->pointerPos(); };
-         a.wait(0.4).to(strip).down(2).up().wait(1.2).down(2).up().wait(1).down(2).up().wait(0.6);
+         a.wait(0.4).to(strip).down(2).up().wait(1.2).to(strip).down(2).up().wait(1).to(strip).down(2).up().wait(0.6);  // a fold can move the row of devices
        },
        [](Screen& A) { dev::DevicesDock* D = devicesOf(A); dev::DevicePanel* p = D ? D->chain()->panel("tips-fx") : nullptr; return p && p->folded(); }, "view.foldDevice"},
       {"fx.quick", "Tracks", "Add an effect by typing", "Click + Add effect and type a few letters. Enter adds the marked one. A double-click beside the devices opens it too.",
@@ -670,7 +670,7 @@ const std::vector<Tip>& all() {
          for (const char* s : {"l", "li", "lim", "limi"}) a.run(letter(s)).wait(0.18);
          a.wait(0.7).key(Key::Enter, 0, [](Screen& A) { if (auto* D = devicesOf(A)) if (dev::QuickAdd* q = D->quickWindow()) q->use(-1); }).wait(0.8);
        },
-       [](Screen& A) { const fm::Value F = A.song()->trackValue(kDrums).get("fx"); return F.size() > 1 && F.at(F.size() - 1).get("type").str() == "limit"; }},
+       [](Screen& A) { const fm::Value F = A.song()->trackValue(kDrums).get("fx"); return F.size() > 1 && F.at(F.size() - 1).get("type").str() == "mlim"; }},
       {"fx.corner", "Tracks", "Let an effect touch only a part of the sound", "Right-click the Gain in a device's corner. Cut the effect's bass, or let it work on the sides only.",
        {{0, Key::Unknown, "right-click the numbers in the corner"}}, kStage,
        [](Screen& A) {

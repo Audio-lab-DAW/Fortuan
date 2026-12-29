@@ -158,6 +158,12 @@ std::vector<MenuItem> FileServices::inputItems(int ti) {
     m.label = label; m.check = true; m.checked = cur == v; m.run = [this, ti, v] { setTrackInput(ti, v); };
     out.push_back(m);
   };
+  if (fFrame.prefs.text("audio.input") == "link") {  // others on the network: a pair each, by name
+    const auto& from = fArr->engine().linkSoundNow.from;
+    for (size_t k = 0; k < from.size(); ++k) if (!from[k].name.empty()) add(from[k].peer + ": " + from[k].name, std::to_string(2 * k + 1) + "+" + std::to_string(2 * k + 2));
+    if (out.empty()) { MenuItem m; m.label = "Add others in Ableton Link\u2026"; m.run = [this] { fFrame.cmds.run("link.panel"); }; out.push_back(m); }
+    return out;
+  }
   if (n == 1) { add("Input 1", "1+2"); return out; }  // a one-channel microphone: both sides get it
   for (int i = 1; i + 1 <= n; i += 2) add("Inputs " + std::to_string(i) + " + " + std::to_string(i + 1) + " (stereo)", std::to_string(i) + "+" + std::to_string(i + 1));
   out.push_back({"-"});

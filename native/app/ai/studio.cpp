@@ -147,7 +147,7 @@ std::vector<std::string> Studio::find(const Edit& e, const std::string& words, c
       if (r == "reverb" || r == "delay") {
         if (x != "return") continue;
         for (auto& f : listOf(e.tracks[(size_t)i].get("fx")))
-          if (rx(textOf(f.get("type")), r == "reverb" ? "hall|reverb|conv|room" : "delay|echo|etape")) { out.push_back(e.id(i)); break; }
+          if (rx(textOf(f.get("type")), r == "reverb" ? "hall|reverb|conv|room" : "delay|echo|etape|^ech$")) { out.push_back(e.id(i)); break; }
       } else if (x == r || (r == "drums" && isDrumRole(x)) || (r == "bass" && x == "sub")) out.push_back(e.id(i));
     }
     if (!out.empty()) return out;

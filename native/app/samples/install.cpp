@@ -88,7 +88,7 @@ bool ArrangeSampleHost::insert(const Sample& s, std::string* why) {
   const size_t steps = S->history().undoSteps().size();
   const std::string id = S->addAudioClip(fArr->selTrack, buf, fArr->cursor(), s.name, &t);
   if (id.empty()) { if (why) *why = "Clip could not be added"; return false; }
-  if (fArr->autoWarp) timing::warpNewClip(*S, id, p.L.data(), p.ch > 1 ? p.R.data() : nullptr, p.L.size(), p.sr, s.name, steps);
+  timing::settleNewClip(*S, id, fArr->autoWarp, p.loop.get(), p.L.data(), p.ch > 1 ? p.R.data() : nullptr, p.L.size(), p.sr, s.name, steps);
   fArr->selTrack = t;
   fArr->edited(true);
   if (why) *why = s.name + " added to " + (t >= 0 && t < (int)S->tracks.size() ? S->tracks[t].name : std::string("a new track"));
@@ -181,6 +181,7 @@ SamplesFeature::SamplesFeature(frame::AppFrame& f, ui::Window& w, ui::ArrangeScr
     // playing as the meter hook last saw it; a hook that went quiet for 1.5 s means the transport stopped
     return playing.load() && wallNow() - lastTick.load() < 1.5;
   });
+  lib.lookLater(10);  // files put into the folders since the last time (Ilja, 28 Dec 2026)
   f.prefs.define(kSoundSearchPref, frame::Json(false));
   if (f.prefs.flag(kSoundSearchPref) && !(fLater = sound.downloadMb() >= 1)) sound.start();
   f.prefs.observe([this, p = &f.prefs](const std::string& id) {  // the switch in Settings, a reset, a restored backup

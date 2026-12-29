@@ -62,6 +62,12 @@ struct RoomCam {
     s = std::min(box.width() / std::max(1e-6f, x1 - x0), box.height() / std::max(1e-6f, y1 - y0)) * zoom;
     ox = box.centerX() - (x0 + x1) / 2 * s;
     oy = box.centerY() - (y0 + y1) / 2 * s;
+    // Larger than the box: what does not fit goes under the lower edge and not behind the buttons over the picture, as far as
+    // the listener and the wall they face stay in sight (Ilja, 28 Dec 2026)
+    float low = -1e9f;
+    for (const V3& p : {V3{ears.x, 0, ears.z}, V3{0, 0, d / 2}})
+      if (SkPoint q; at(p, q)) low = std::max(low, q.y());
+    oy += std::max(0.f, std::min(box.top() - (y0 * s + oy), box.bottom() - box.height() * 0.12f - low));
   }
 
   V3 cam(V3 p) const { const V3 d = p - C; return {dot(d, R), dot(d, U), dot(d, F)}; }

@@ -96,6 +96,11 @@ int surfacesAppChecks(const std::string& out) {
   auto plug = [&](const std::string& name) { m.plug({"in:" + name, name, "", true, false}, {"out:" + name, name, "", false, false}); wait(); };
   auto send = [&](const std::string& name, Bytes b) { m.inject("in:" + name, std::move(b)); };
   auto got = [&](const Bytes& b) { return std::any_of(m.sent.begin(), m.sent.end(), [&](auto& s) { return s.b == b; }); };
+  // lights go out with a later tick of the real clock: waited for, 2 s at most (a slow machine missed a fixed 50 ms, 28 Dec 2026)
+  auto said = [&](const std::function<bool()>& done) {
+    for (int i = 0; i < 200 && !done(); ++i) wait(10);
+    return done();
+  };
   auto vol = [&](int t) { return A->knobNow("t:" + S->tracks[t].id + ":vol"); };
   auto pan = [&](int t) { return A->knobNow("t:" + S->tracks[t].id + ":pan"); };
   auto rest = [&] { frames(60); };
@@ -211,6 +216,69 @@ int surfacesAppChecks(const std::string& out) {
   check(std::fabs(A->cursor() - 4) < 1e-6, "Rewind: the start of the bar");
   send(X, {0x90, 81, 127});
   frames(2);
+  // the assignment row, Flip, function keys, automation, markers
+  auto press = [&](uint8_t n) { send(X, {0x90, n, 127}); send(X, {0x90, n, 0}); };
+  Model& Q = hub.model();
+  if (Q.returns().empty()) S->addReturn(fm::Value(), -1);
+  A->edited(true);
+  frames(3);
+  const std::string sd = "t:" + S->tracks[0].id + ":sd-" + (Q.returns().empty() ? "" : Q.returns()[0].first);
+  m.sent.clear();
+  press(41);
+  const bool sendLit = said([&] { return got({0x90, 41, 127}) && got({0x90, 42, 0}); });
+  check(hub.desk.knobs == "send" && sendLit, "Send: its light goes on, the Pan light off (knobs " + hub.desk.knobs + ", " +
+                                             (got({0x90, 41, 127}) ? "Send lit, " : "Send dark, ") + std::to_string(m.sent.size()) + " messages)");
+  const double s0 = Q.param(sd).norm;
+  for (int i = 0; i < 10; ++i) send(X, {0xB0, 16, (uint8_t)(s0 > .5 ? 0x41 : 1)});
+  check(std::fabs(std::fabs(Q.param(sd).norm - s0) - .1) < .03, "and knob 1 turns the first track's send");
+  rest();
+  press(50);
+  send(X, {0x90, 104, 127});
+  for (int v : {50, 60, 64}) send(X, {0xE0, 0, (uint8_t)v});
+  const double v0 = vol(0);
+  check(std::fabs(Q.param(sd).norm - 64 * 128 / 16383.) < .01, "Flip: fader 1 is the send");
+  send(X, {0xB0, 47 - 31, 1});
+  check(vol(0) > v0, "and knob 1 is the volume");
+  press(47);  // the bank moves under the hand
+  send(X, {0xE0, 0, 32});
+  check(std::fabs(Q.param(sd).norm - 32 * 128 / 16383.) < .01, "a fader in the hand stays on its track when the bank moves");
+  send(X, {0x90, 104, 0});
+  press(46);
+  press(50);
+  press(42);
+  rest();
+  press(75);
+  wait();
+  check(Q.autoMode() == "Write" && got({0x90, 75, 127}) && got({0x90, 74, 0}), "Write: the automation mode, with its light");
+  press(74);
+  check(Q.autoMode() == "Read", "and Read");
+  S->addSection("One", 0, 8);
+  S->addSection("Two", 8, 8);
+  A->edited(true);
+  frames(2);
+  m.sent.clear();
+  press(55);
+  wait();
+  check(std::fabs(A->cursor() - Q.sections()[1].start) < 1e-6 && got({0x90, 55, 127}), "F2 goes to the second section and lights up");
+  press(17);
+  press(8);
+  wait();
+  check(S->tracks[0].solo && got({0x90, 115, 127}), "a solo lights the Solo sign");
+  press(90);
+  press(17);
+  check(!S->tracks[0].solo, "one button takes every solo off");
+  A->locate(0);
+  press(53);
+  press(101);
+  send(X, {0xB0, 60, 1});
+  check(std::fabs(A->cursor() - 1 / 32.) < 1e-6 && hub.desk.clock, "Scrub: fine steps of the wheel; SMPTE / Beats: the display shows time");
+  press(101);
+  press(53);
+  press(52);
+  wait();
+  check(hub.desk.levels && mc->line(1).find_first_not_of(' ') != std::string::npos, "Name / Value: the levels under the names: " + mc->line(1));
+  press(52);
+  A->locate(0);
   hub.setOn(X, false);
   check(got({0x90, 24, 0}), "switched off: its lights go dark");
 

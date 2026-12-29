@@ -49,6 +49,7 @@
 #include "arrange/master_map.h"
 #include "song/song.h"
 
+namespace fn::video { class FilmRow; class FilmHead; }
 namespace fn::ui {
 
 struct HearOne;
@@ -115,11 +116,13 @@ class ArrRuler;
 struct WaveLook { float white = 0.54f, solid = 0.89f; };
 extern WaveLook waveLook;
 extern bool clipFull;   // clips are filled with their track's full colour (look.clipFill), else only their name strip is
+extern bool clipPure;   // the flat look's clips are the pure light colour of their track (look.clipFill, the usual)
 extern float clipTint;  // the strength of a clip's body colour, 1 = the usual (look.clipAlpha)
 class ArrOverview;
 class SongOverview;
 class ArrClock;
 class MidiLights;
+class LinkSign;
 class HintLine;
 class LiveSigns;
 class LivePlate;
@@ -140,7 +143,6 @@ class LeafButton;
 class MagnetButton;
 class KeysButton;
 class KeysPart;
-class CurveButton;
 class BoltButton;
 class AskButton;
 class AutoEditor;
@@ -153,10 +155,12 @@ struct BarLook;
 struct BarControl {
   std::string id, name, tip, text;
   View* view = nullptr;
+  bool plain = false;   // its button is no WebButton (a meter that can be pressed)
   Button* button = nullptr;
   View* group = nullptr;  // the button group it sits in
   View* home = nullptr;   // the group it was built in (another one, or none, while it stands by itself: bar_plan.cpp)
   float width = 0;      // its share of its button group
+  float wordy = 0;      // the same with words under the signs (0 = the same)
   bool keep = false;    // Fortuan always shows it
   bool rename = true;   // its text is a name (not a state such as "Read")
   bool gone = false;    // not there at all now: the button of a tool that was not added
@@ -177,6 +181,7 @@ struct InClipEdit {
   virtual bool wheel(SkPoint p, float dy) = 0;    // false = not over it
   virtual void paintClip(SkCanvas* c, const Ctx& x) = 0;
   virtual bool press(int phase, SkPoint p, uint32_t mods, int clicks) = 0;
+  virtual std::string hint(SkPoint) const { return {}; }  // the bottom line's words over its clip; "" = the arrangement's own
   virtual void close() = 0;
   virtual View* bar() = 0;                        // its round bar
 };
@@ -227,14 +232,17 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void()> onSongDue;             // Live came to rest for the next song of the set list
   std::function<void(std::unique_ptr<song::Song>)> onPark;  // openSong hands over the song that was shown (else it is gone)
   // the song tabs of the top bar (core/song_tabs.cpp owns the songs)
-  struct TabInfo { std::string name; bool dirty = false; };
-  enum class TabAct { Pick, Close, Rename, Menu, Move };
+  struct TabInfo { std::string name; bool dirty = false; int cloud = 0; std::string cloudText = {}; };  // cloud: cloud::Sign, 0 = no sign
+  enum class TabAct { Pick, Close, Rename, Menu, Move, Cloud };
   void setTabs(const std::vector<TabInfo>& tabs, int shown);
   double tabSignTurned() const;  // seconds the cartouche in the open song's tab has run (tests)
   SkRect tabSignBox() const;     // where it stands, window points; empty = the tab is too narrow for it
+  SkRect tabCloudBox(int tab) const;  // the cloud in a song's tab, window points; empty = none
   std::string tabText() const;  // what the shown song's tab says
   std::function<void(int tab, TabAct act, SkPoint at, int to)> onTab;
   song::Song* song() const { return fSong.get(); }
+  bool hasAutomation(int track) const;            // a line is drawn for one of its controls or devices
+  SkColor volumeLine(const song::Track& t) const;  // the colour of the line that moves its volume now; 0 = none does
   std::vector<song::Meter>& metersForTest() { return fMeters; }  // tests: the levels of the tracks
   song::Engine& engine() { return *fEngine; }
 
@@ -492,7 +500,6 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void()> onLeaf;  // it was clicked: pause, or go on
   MagnetButton* magnetButton() const { return fMagnet; }
   KeysButton* pianoButton() const { return fKeysLit; }
-  CurveButton* curveButton() const { return fCurve; }
   BoltButton* boltButton() const { return fBolt; }
   AskButton* askButton() const { return fAsk; }
   std::function<std::vector<int>()> heldNotes;             // the notes that are held now, from any keyboard (midiwin)
@@ -508,13 +515,17 @@ class ArrangeScreen : public View, public ClipsHost {
   void mixerFader(int track, float pos);                  // a fader moves (track < 0 = the master): the Mixer button shows it
   void captureChanged();                                  // a note came in, or was captured
   CaptureButton* captureButton() const { return fCapture; }
+  SkColor shownColour(const std::string& track) const;  // a track's colour as this look shows it, light if there is none
   void partsMenu(LocatorLcd* l, SkPoint at);
   void shrinkBar(bool on);                                // Settings > Layout > Shrink the transport bar
   void shelfTab(bool on);                                 // Settings > Layout > Bar's hover row
+  void barWords(bool on);                                 // Settings > Look > Words on transport bar
   void barIslands(bool on);                               // Settings > Layout > Bar as three islands
   void midiSeen(int note);                                // a note came in from a keyboard or controller
   void midiLight(bool out);                               // any MIDI message came in (or went out): its light in the transport bar
   void midiThere(bool on);                                // a MIDI device is on: the lights have a place in the bar
+  void linkShow(bool on, int others, bool waits);         // Ableton Link: its sign in the bar, there while it is Enabled
+  LinkSign* linkSign() const { return fLinkSign; }
   MidiLights* midiLights() const { return fMidiLights; }
   std::function<void()> wakeApp;                          // any thread: AppCore looks again soon (Host::wakeFromThread)
   const std::vector<BarExtra*>& extras() const { return fExtras; }
@@ -674,7 +685,12 @@ class ArrangeScreen : public View, public ClipsHost {
   void setToolRight(Tool t);
   int dragMode = 0;                   // a dropped clip on another: 0 Overlap, 1 No overlap, 2 X-fade, 3 Shuffle
   void setDragMode(int m);
+  void toolsFrom(const std::string& right, const std::string& drag);  // the settings changed elsewhere
   void loadTools();                   // right tool, added tools and drag mode from the settings
+  // Which way the bar's tools work (Ilja, 28 Dec 2026): "bar" one for the left and one for the right button, "logic" one for a click
+  // and one for Cmd + click, "click" every click has its own. Each way keeps its own tools (arrange.toolWay.<way>)
+  std::string toolWay() const;
+  void setToolWay(const std::string& way);
   void toolItems(std::vector<MenuItem>& items, bool right);
   void dragModeMenu(View* at);
   bool glueNext(int track, const std::string& id);
@@ -924,6 +940,7 @@ class ArrangeScreen : public View, public ClipsHost {
   ViewState boxBack, boxView;  // before and after a zoom box
   ViewState viewState() const { return {false, fV.x0, fV.ppb, fV.y0, fV.scale, fV.laneH}; }
   void fitSongToggle(const ViewState* before = nullptr);      // the whole song in the view, and back
+  void showBeats(double a, double b);                         // these fill the width, the rows stay
   float trackScale() const { return fV.scale; }
   void setLaneHeight(float h);  // every automation lane (hands.cpp)
   void showInMixer(int track);  // the Mixer, scrolled to this track's channel (-1 = Master)
@@ -1083,6 +1100,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void hdrCopyToCompact();
   void hdrOwnClear();                               // the selected track is like all others again
   void hdrReset();
+  void hdrFrom(const frame::Json& j);               // the setting changed elsewhere (a reset, the setup); null = as it came
   void loadHdr(const frame::Json& j);               // the saved setting
   std::function<void()> onHdrLayout;                // the shared layouts changed: save them
   HdrState hdrState(int track, int part) const;
@@ -1235,6 +1253,12 @@ class ArrangeScreen : public View, public ClipsHost {
   ArrClock* clock() const { return fClock; }
   View* chordRow = nullptr;
   bool chordRowOn = false, chordRowOff = false;  // shown by hand, hidden by hand; neither = shown when the song has chords
+  // music and sound to picture (video/scorer.h fills them): the steps over it all, the film under the ruler and its head
+  View* filmBar = nullptr;
+  video::FilmRow* filmRow = nullptr;
+  video::FilmHead* filmHead = nullptr;
+  void showFilmRow(bool on);
+  std::function<void(double beat)> onHead;  // the playhead moved: every frame while it plays
   View *arcRow = nullptr, *arcHead = nullptr;  // the energy arc's lane under the ruler and its label (rest/song_views.cpp fills them)
   void showArcRow(bool on);
   void updateChordRow();
@@ -1384,6 +1408,7 @@ class ArrangeScreen : public View, public ClipsHost {
   float rowsTop() const;                              // from the row's top to the first track
   bool liveSpan(double& a, double& b) const;          // what goes round in Live now, song beats; false = Live is off
   bool liveSpanOf(int track, double& a, double& b) const;  // the same for this track, which may be held in another part
+  void addLiveLatency(std::vector<MenuItem>& items);  // Low latency alone, and its button
   std::vector<MenuItem> liveItems();                  // when a part takes over, and what the screen does
   void liveMenu(SkPoint at);
   // ---- the macros, the XY pad and the Fill of Live's parts (part_hands.cpp, song/part_macros.h). m: 0..7 a macro, 8 and 9 the
@@ -1522,6 +1547,8 @@ class ArrangeScreen : public View, public ClipsHost {
   void tallFrom(double ppb);             // a height that was changed another way since starts from what is on the screen
   void growRows(double factor, float yContent, float yInView);
   std::vector<song::Meter> fMeters;
+  mutable std::set<std::string> fDrawn;             // hasAutomation(): the tracks with lines, as the song was at fDrawnAt
+  mutable std::pair<const song::Song*, uint64_t> fDrawnAt{nullptr, 0};
   song::Meter fMasterNow;
   bool fSelMaster = false, fSelNone = false;
   int fSelMasterOver = -1;
@@ -1599,17 +1626,13 @@ class ArrangeScreen : public View, public ClipsHost {
   Slider* fWebVolume = nullptr;
   MagnetButton* fMagnet = nullptr;
   KeysButton* fKeysLit = nullptr;
-  CurveButton* fCurve = nullptr;
   BoltButton* fBolt = nullptr;
   AskButton* fAsk = nullptr;
   const void* fSeqOf = nullptr;  // the song and the state of its history the Time Machine's hands were last turned for
   uint64_t fSeqSeen = 0;
-  std::string fCurvePid;         // the automation the Record automation button draws
-  double fCurveLook = -1, fAxolotlDue = 0, fMarkDue = 0, fBoltDue = 0, fBellDue = 0;
+  double fAxolotlDue = 0, fMarkDue = 0, fBoltDue = 0, fBellDue = 0;
   uint32_t fChance = 0x2f6fe6;
   void historySeen();
-  void curveStep(double beat, double now);
-  std::string curvePick(double beat) const;
   song::Launcher fLaunch;
   song::LivePlay fPartPlay;
   LiveRow* fLiveRow = nullptr;
@@ -1920,6 +1943,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void placeMapTab(MapDock& d, bool seen);
   CpuMeter* fCpu = nullptr;
   MidiLights* fMidiLights = nullptr;
+  LinkSign* fLinkSign = nullptr;
   uint64_t fClockSent = 0;
   SettingsMark* fMark = nullptr;
   LoudButton* fLoudBtn = nullptr;
@@ -2046,8 +2070,13 @@ class ArrTimeline : public View {
   static float nameSize(const SkRect& r) { return 8.2f + 1.4f * headShare(r); }
   static void drawClipName(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& name, float left, float end, SkColor ink, SkColor ground, float alpha = 1);
   static float clipFill(const Theme& th, bool dim, bool seld);  // the share of its colour in a clip's body
-  static SkColor clipFace(SkCanvas* c, const Theme& th, const SkRect& r, const song::Track& t, const song::Clip& k, bool seld, float strip = 1);  // body and name strip (strip: how much of it shows); the name's ink
-  static void clipEdge(SkCanvas* c, const Theme& th, const SkRect& r, SkColor base, bool seld);  // the thin line around it, in a look that fills its clips
+  // body and name strip (strip: how much of it shows); the name's ink. frame: also the outline of a muted clip (drawClip draws its own, round all repeats)
+  static SkColor clipFace(SkCanvas* c, const Theme& th, const SkRect& r, const song::Track& t, const song::Clip& k, bool seld, float strip = 1, bool frame = true);
+  static SkColor clipPaint(const Theme& th, const song::Track& t, const song::Clip& k, bool seld);  // the colour of a clip's body (of a theme with its own arrangement)
+  static bool pureLook(const Theme& th) { return clipPure && th.lk && th.flat && !th.lkDarkInk && th.toneL > 0; }  // a light theme keeps its pale clips: no dark bars on it
+  static bool hollow(const Theme& th, const song::Track& t, const song::Clip& k);  // muted, in the flat look: no body, only an outline
+  static SkColor hollowLine(const Theme& th, const song::Track& t);
+  static void clipEdge(SkCanvas* c, const Theme& th, const SkRect& r, SkColor base, bool seld, SkColor line = 0);  // the thin line around it, in a look that fills its clips. line: a muted clip's outline
   static SkColor clipInk(SkColor color, const Theme& th, bool mute);  // the notes and waves in a clip
   static SkColor waveBright(SkColor ink, const Theme& th);            // where a wave's ink goes at a hit: white, or black in a look with dark ink
   static SkColor rowColor(const Theme& th, bool selected);            // a track's row behind its clips
@@ -2356,6 +2385,7 @@ class ArrHeaders : public View {
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void knobSpots(std::vector<KnobSpot>& out) const override;
+  void actionSpots(std::vector<ActionSpot>& out) const override;
   void metersChanged();
   // the highest level of every track since Play, and the red mark of those that went over 0 dB
   void peaksIn();          // from the screen's levels
@@ -2444,6 +2474,8 @@ class ArrHeaders : public View {
   int deviceCount(int track) const;
   SkRect loadRect(int track) const;             // how much of the processor it needs: a line under its picture
   void loadsChanged();                          // a new reading
+  void soundsStep(double now, bool playing);    // calm colours: tracks that play light up a little (track_look.h)
+  int sounding(int track) const;                // 0 .. 4, how far
   // the headers' edge beside the arrangement: dragged, all tracks get wider or narrower
   bool widthAt(SkPoint p) const;
   void themeChanged() override { fS->densityAgain(); }
@@ -2472,6 +2504,9 @@ class ArrHeaders : public View {
   void paintPeak(SkCanvas* c, const Ctx& x);
   std::unordered_map<std::string, float> fTop;  // by track id
   std::set<std::string> fOver;
+  struct Sounds { float v = 0; double last = -9; };
+  std::unordered_map<std::string, Sounds> fSounds;  // by track id
+  double fSoundsAt = 0;
   int fPeakAt = -1;         // the pointer is over this track's level
   std::string fPeakShown;
   void eachCard(const std::function<void(const SkRect& r, float radius)>& f) const;  // on the screen: the tracks, the Master, the buttons between

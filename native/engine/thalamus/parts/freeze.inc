@@ -63,6 +63,13 @@ static bool frzSameTrack(const JValue& a, const JValue& b) {   // the same track
     for (const JValue* x : {&a, &b}) for (auto& kv : x->o) if (!skip(kv.first) && !sameValue(a[kv.first], b[kv.first])) return false;
     return true;
 }
+// an effect that reads notes with Chance or "Plays on": the Canon's melody ("cn"), the starts of a Volume Shaper ("tb"); also in a Rack
+static bool frzRounds(const JValue& p) {
+    if (!p["cn"]["lk"].a.empty()) return true;
+    for (auto& b : p["tb"].a) if (b.t == JValue::Object) return true;
+    for (auto& c : p["ch"].a) for (auto& x : c["fx"].a) if (frzRounds(x["p"])) return true;
+    return false;
+}
 // "" = it can be frozen. Reads what the command thread built; the audio threads swap a track's clips and notes, so those are asked of the scene
 static std::string frzWhy(int ni, const JValue& lanes) {
     BusGraph* g = E.graph; BusNode& nd = g->nodes[(size_t)ni]; const JValue& J = *E.doc.nodes[(size_t)ni];
@@ -73,6 +80,7 @@ static std::string frzWhy(int ni, const JValue& lanes) {
     for (auto& c : nd.in) if (c.aux >= 0) return "tied to another track";
     if (!nd.nx.empty()) return "slides or pressure lanes";
     for (auto& c : J["clips"].a) for (auto& n : c["notes"].a) if (n["ch"].num(1) < 1 || !n["cd"].str().empty()) return "plays differently from round to round";
+    for (auto& x : J["fx"].a) if (frzRounds(x["p"])) return "plays differently from round to round";
     if ((nd.inst && nd.inst->wantsInput())) return "listens to the microphone";
     for (auto& x : J["fx"].a) if (x["type"].str() == "sing") return "listens to the microphone";
     if (E.pgOn) return "modulated";

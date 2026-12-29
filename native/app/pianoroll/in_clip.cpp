@@ -204,9 +204,32 @@ void picIcon(SkCanvas* c, Ic ic, float cx, float cy, SkColor ink) {
       c->drawRoundRect(SkRect::MakeXYWH(L + 1.5f, T + 2.5f, 11, 9), 1.5f, 1.5f, s);
       c->drawLine(P(1.5f, 5.2f), P(12.5f, 5.2f), s);
       break;
+    case Ic::InClip:
+    case Ic::OwnWindow:
+      notePlacePic(c, ic == Ic::InClip, cx, cy, ink, 0.95f);
+      break;
   }
 }
 
+void notePlacePic(SkCanvas* c, bool clip, float cx, float cy, SkColor ink, float k) {
+  c->save();
+  c->translate(cx - 8 * k, cy - 8 * k);
+  c->scale(k, k);
+  const SkPaint s = picStroke(ink), notes = picStroke(ink, 1.7f);
+  if (clip) {  // the clip, and the editor's bar as a filled foot under it
+    c->drawRect(SkRect::MakeLTRB(2.5f, 2.5f, 13.5f, 8.8f), s);
+    SkPaint f;
+    f.setAntiAlias(true);
+    f.setColor(ink);
+    c->drawRect(SkRect::MakeLTRB(1.8f, 10.6f, 14.2f, 14), f);
+  } else {
+    c->drawRoundRect(SkRect::MakeLTRB(2.2f, 2.2f, 13.8f, 13.8f), 1.5f, 1.5f, s);
+    c->drawLine(2.2f, 5.4f, 13.8f, 5.4f, s);
+  }
+  const float y = clip ? 7.1f : 11.4f, d = clip ? 1.5f : 1.8f;
+  for (int i = 0; i < 3; ++i) c->drawLine(4.6f + 2.5f * i, y - d * i, 6.6f + 2.5f * i, y - d * i, notes);
+  c->restore();
+}
 
 namespace {
 std::string barsText(double bars) {
@@ -323,7 +346,7 @@ bool PrCanvas::drawClipBack(SkCanvas* c, const Ctx& x) {  // the clip itself, as
   ArrTimeline::clipFace(c, th, r, S->tracks[t], S->tracks[t].clips[k], true);
   fGround = clipGround(th, S->tracks[t], S->tracks[t].clips[k]);
   if (!th.lk) return th.light;  // a light theme paints clips pale
-  const SkColor body = mix(th.clipCol(S->tracks[t].color), th.lkLane, ArrTimeline::clipFill(th, false, true));
+  const SkColor body = ArrTimeline::clipPaint(th, S->tracks[t], S->tracks[t].clips[k], true);
   return 0.299f * SkColorGetR(body) + 0.587f * SkColorGetG(body) + 0.114f * SkColorGetB(body) > 118;
 }
 

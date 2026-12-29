@@ -235,6 +235,20 @@ void ArrangeScreen::shelfTab(bool on) {
   if (fShelfGrip) fShelfGrip->invalidate();
 }
 
+SkColor ArrangeScreen::shownColour(const std::string& id) const {
+  if (fSong)
+    for (const auto& t : fSong->tracks)
+      if (t.id == id) return pageTheme().flat ? pageTheme().trackCol(t.color) : t.color;
+  return pageC(0xffd5d6da);
+}
+
+void ArrangeScreen::barWords(bool on) {
+  if (on == WebButton::words) return;
+  WebButton::words = on;
+  applyControls();
+  if (fTransport) fTransport->invalidate();
+}
+
 void ArrangeScreen::barIslands(bool on) {
   auto* bar = static_cast<BottomBar*>(fTransport);
   if (!bar || bar->islands == on) return;

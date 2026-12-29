@@ -18,7 +18,7 @@ improved on purpose after the references were made: Transient shaper (eb7a5c3b),
 (a3e73aeb). They were taken out of groupfx, song, song128 and wide, and those four references were rendered again with the
 engine of 4b3b2a8d, which reproduced the web engine's renders of the full scenes bit for bit. The scenes no longer write a
 "delay" for a track: since 1.814 the engine works it out itself (BusGraph::planDelays), so a written one counted twice.
-pdc and pdcgrp still compare with the web engine's own renders.
+pdc and pdcgrp still compared with the web engine's own renders (until 27 Dec 2026, below).
 
 23 Dec 2026 (task SE1): the Chorus reads its delay line with a windowed sinc now (clean treble while it sweeps), on purpose
 a new sound. groupfx, send, song, song128 and wide hold a Chorus; their references were rendered again with the engine of
@@ -27,6 +27,9 @@ Chorus stayed identical.
 
 27 Dec 2026: Frequency Shifter and Tape Stop were written fresh (37f5b8a0), on purpose a new sound. send2 and wide hold one;
 their references were rendered again with the engine of that change (887b1201). Every other routing scene stayed identical.
+The same day the Limiter got a true peak ceiling (0b0e7ddf), on purpose a new sound. groupfx, master, pdc, pdcgrp, song, song128
+and wide hold one; their references, the last two from the web engine among them, were rendered again. With the Limiter
+before that change the engine reproduced all the old ones bit for bit.
 The last line: "ALL PASS (n routing scenes identical, m fresh-device scenes work)" or "NOT ALL PASS".
 """
 import itertools, json, math, os, struct, subprocess, sys

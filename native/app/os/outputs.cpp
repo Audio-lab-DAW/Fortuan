@@ -14,15 +14,17 @@
 #include <iterator>
 #include <numbers>
 
+#include "../common/web_in.h"
 #include "../dsp/al_fft.h"
 #include "arrange/arrange.h"
 #include "core/app_core.h"
 #include "core/sound_page.h"
 #include "frame/settings.h"
 #include "frame/store.h"
-#include "os/dim_button.h"
+#include "core/ui/widgets.h"
 #include "os/folder_watch.h"
 #include "os/system.h"
+#include "os/web.h"
 #include "out-ring.h"
 #include "platform/linux/main_thread.h"
 #include "rest/rest_util.h"
@@ -130,6 +132,12 @@ void Outputs::taps() {
 void Outputs::listen(bool on) { fListen = on; taps(); }
 Outputs::Heard Outputs::heard(const std::string& id) {
   Heard h;
+  if (id == kWeb) {
+    h.l = al::WebIn::get().peakL.exchange(0, std::memory_order_relaxed);
+    h.r = al::WebIn::get().peakR.exchange(0, std::memory_order_relaxed);
+    h.plays = h.l + h.r > 0;
+    return h;
+  }
   const auto it = fTaps.find(id);
   if (it == fTaps.end() || !it->second->m) return h;
   Tap& t = *it->second;
@@ -206,12 +214,22 @@ Outputs::~Outputs() {
 }
 
 void Outputs::changed() {
-  if (fTopDim) fTopDim->setOn(fDim);
+  if (fTop) {  // red while everything is dimmed: with the window closed it says why it is quiet
+    fTop->setOn(fDim);
+    fTop->tip = fDim ? "Outputs: DIM is on, everything is 20 dB quieter" : "Outputs: volume and equalizer of speakers, headphones and sound cards";
+  }
   if (onChange) onChange();
 }
 const Output* Outputs::of(const std::string& id) const {
   for (const Output& o : fList) if (o.id == id) return &o;
-  return nullptr;
+  if (id != kWeb || !fSys.web().runs()) return nullptr;
+  const double v = fSys.web().volume();
+  fWebOut.id = kWeb;
+  fWebOut.name = "Web";
+  fWebOut.web = true;
+  fWebOut.eq = false;
+  fWebOut.db = v < .054 ? kLow : 40 * std::log10(v);  // its gain is v * v (web.cpp)
+  return &fWebOut;
 }
 void Outputs::ask() {
   if (fAsking) { fAgain = true; return; }
@@ -254,6 +272,11 @@ void Outputs::setVolume(const std::string& id, double db) {
   db = std::clamp(db, kLow, 0.0);
   for (Output& o : fList) if (o.id == id) o.db = db;
   fMuted.erase(id);
+  if (id == kWeb) {
+    fSys.web().setVolume(db <= kLow + .2 ? 0 : (float)std::pow(10, db / 40));
+    if (onChange) onChange();
+    return;
+  }
   fWanted[id] = db;
   send(id);
   if (onChange) onChange();
