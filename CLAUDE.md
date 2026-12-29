@@ -26,3 +26,6 @@
 
 ## CPU rules for every new feature (Ilja, 11 Dec 2026, task CPR)
 - Read docs/perf/cpu-rules.md before adding anything that draws, moves, lights up or measures. A new feature joins the shared engine for its kind of work (in the native app: the one frame and dirty rectangles of the view tree, `animate()` only while something moves, no own timers or threads for drawing). The app must stay fluid for live use in front of an audience. "CPU friendly" always also means GPU friendly.
+
+## The framework map (Ilja, 29 Dec 2026)
+- A change that adds, removes or rewires a part of the app, or builds something planned, updates `docs/framework-map/map.json` in the same pull request; then rebuild and republish the map (docs/framework-map/README.md).
