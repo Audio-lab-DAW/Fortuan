@@ -1151,8 +1151,6 @@ jobs:
           echo "Published: https://github.com/$GH_REPO/releases/tag/$T" >> "$GITHUB_STEP_SUMMARY"
           # the installers, short names and the page's text (downloads.yml); a failure there leaves the release as it is
           gh workflow run downloads.yml --repo "$GITHUB_REPOSITORY" --ref main -f tag="$T" || echo "::warning title=Downloads::not started. Start it by hand: Actions, Downloads, Run workflow"
-          # the same release to the Microsoft Store at once (it skips itself while a submission waits there; the daily run retries)
-          gh workflow run store-package.yml --repo "$GITHUB_REPOSITORY" --ref main || echo "::warning title=Microsoft Store::not started. The daily run of store-package.yml sends it"
           # Fortuan OS with this version in it, onto the same release once its checks passed (own-system.yml, about 15 minutes);
           # installed copies then find it under "Update Fortuan"
           [ "${{ needs.linux-packages.result }}" != success ] || gh workflow run own-system.yml --repo "$GITHUB_REPOSITORY" --ref main -f release_tag="$T" -f app_run="${{ github.run_id }}" || echo "::warning title=Fortuan OS::not started. Start it by hand: Actions, Own system, Run workflow, release_tag $T"
