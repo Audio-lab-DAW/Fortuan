@@ -26,6 +26,7 @@ picked clip of a Vocal track, else on the track's clip with words; with no Vocal
 - A melody the window wrote is written anew when the words, the singer or the Fits choice change. A melody changed by hand stays,
   and the new words go over its notes.
 - Echo is the mix of an Echo delay on the track, put there by the dial's first turn. Shine is the instrument's `vair`.
+- Every dial but Echo is a knob of the song (`ArrangeScreen::turnKnob`): a lane, a modulator or a controller moves it too.
 - The real voice in the window (Ilja, 29 Dec: the old sketch voice is not a real voice and never stands in for one). The old
   voice is shown only as **Robot effect**: a card of its own after the six singers. While the network is not on the computer
   the Voice step offers its download (size, Get real voice). The drop-down offers only what can sing now (SoulX). How far the
@@ -36,6 +37,53 @@ picked clip of a Vocal track, else on the track's clip with words; with no Vocal
 - In the melody: silent notes are hollow, with "Being sung" (never sung), or "No voice yet" (network not here; Play then
   points at Get real voice). An edited line keeps its notes and says "Renewing". The top row counts in percent.
 - Test: `native/app/tests/vocal_window_test.cpp` uses every control and saves a picture of each state.
+
+## Quick settings in the Mixer
+
+A Vocal channel has "Singers N" under its instrument. A click opens the channel at its quick settings (`MixerPanel::kSecVocal`), a
+double-click opens the Vocal window on that track. The Stage view's panel shows the same for a picked Vocal. One drawing for both:
+`native/app/mixer/vocal_quick.{h,cpp}`.
+
+- Six dials: Lead, Doubles (rhymes and ad-libs with them), Harmony, Width, Distance, S sounds. They are the knobs
+  `i:<track>:vlead | vdbl | vhar | width | vdist | vess`, so lanes, modulators, controllers and undo work as everywhere. In the hand a dial
+  says its percent; a double-click puts it back. With a real singer (not `song::vocals::robot`) S sounds does nothing, whoever else sings: it is dimmed,
+  "Robot effect only". The same goes for Human, Power, Breath and Tune in the Vocal window.
+- A chip for each singer in its colour: a click silences that one (`vox.crew[].off`), struck out while silent. One more of a
+  kind has its number ("Double 2", `vocal::singerNames`), here, on the stage and in the Vocal window.
+- Edit voice opens the Vocal window.
+- In a low Mixer rows of chips go first, then the second row of dials; the last chip then says how many are left out ("+4").
+- `catalog.json` marks the eight settings `apart`: knobs of the song that the device's own card does not show (`dev::ParamDef::apart`).
+
+## One stage
+
+The Vocal window's Sound step and the Mixer's Stage view show the same singers. There are two places, both in the song: the channel's
+(`t.sp`, metres, as for every channel) and a singer's inside the group (`vox.crew[].x`, `.y`). The rest is worked out, never saved:
+
+1. As heard: `fm::vocals::heardAt` puts Width and Distance on top, the same sum as the engine's. `writtenAt` is the way back.
+2. In the room: `stage::crewArea`, `crewSpot`, `crewFrom` (`mixer/stage_song.h`). Sideways across the line from the listener to the channel, 0.55
+   of its distance (a full pan sits at a loudspeaker, 30 degrees), times the channel's own width in the room; the back is up to 3 m further
+   along that line. Near a wall the area keeps its width: it gets less deep (1 m at least), then comes towards the listener on that line.
+   Balls that would cover each other in the picture stand 1.6 radii apart (`StagePane::spaceCrew`); the song's places stay, and a drag starts where the ball is seen.
+
+- Only a picked Vocal shows its singers, on the floor under its ball, in the outline of the area they can stand in. The ball takes all of them
+  along; a singer dragged alone changes only its own `x`, `y`. The lead finds the middle by itself. Without Width a drag leaves left and right as
+  they are, with all the Distance near and far.
+- In the hand only the engine hears it (`song::vocals::liveSinger`, the keys `vp.<singer>.x` and `.y`): the choir is not built anew, no line starts
+  again. Letting go writes the song once, one undo step. The other window moves along meanwhile (`StagePane::singerMoved`, `MixerPanel::singerHeld`).
+  A drag that ends with nothing written sends the song's place to the engine again (`song::vocals::storedSinger`).
+- What it sounds like: the room, its echoes and the headphone sound belong to the channel as a whole. Left and right of a singer is the Vocal's
+  own stereo picture, near and far its loudness and dullness.
+- A Vocal in a group that is "In the room" as a whole has no ball, so no singers either.
+
+Tests: `vocals_test`, `vocal_window_test`, `mixer_test --only vocal`, and with the engine `mixer_test --only vocalEngine`.
+
+## The rap grid (`vocal/flow.cpp`)
+- In rap mode the Flow step shows `FlowGrid` instead of the melody grid: one bar a row, four in sight (the wheel scrolls, the playing bar comes
+  into sight), quarter-beat steps, or thirds of a beat when the notes are counted in threes (`vox::tripletGrid`, nothing is saved for it).
+- A block is a syllable; its colour is its rhyme, a tall one is accented. Drag moves it by steps between its neighbours (the one before is
+  shortened, one undo step), a click switches the accent (`setAccent`: higher and louder, as a flow writes one), a double-click its word.
+- Kick and snare above come from the first kit track that plays under the clip (`drumMarks`); a bar with other drums shows its own marks on
+  its row. No kit: a plain backbeat, drawn dim.
 
 ## In the song
 
@@ -58,7 +106,7 @@ Throat without words gets none of the three and runs the old code, bit for bit.
 - Knobs and tempo are heard at once: nothing is rendered beforehand.
 - A key played by hand sings: the word that is due, or the next one while the song stands.
 - `vlead`, `vdbl`, `vhar`, `vans`, `vess` (100), `vtune` and `vdist` (0) are live numbers in percent: lead, doubles, harmonies, answers, sharpness of an s, how exactly on the note, how far away.
-  With the knob `width` they are the mixers' six quick settings. A singer also has a level (`vol`) and a place of its own in `vox.crew`.
+  Doubles (`vdbl`) turns the answers too, on top of `vans`. `vlead`, `vdbl`, `vhar`, `vess`, `vdist` and the knob `width` are the Mixer's six quick settings. A singer also has a level (`vol`) and a place of its own in `vox.crew`.
 - The loudness of a vowel changes a lot with the note (its overtones fall beside the mouth's resonances); `Line::level` evens most of it.
 - New clips of a Throat with words go to the engine with the whole scene, not through the quick clip swap, because the score is part of the instrument.
 

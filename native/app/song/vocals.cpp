@@ -3,10 +3,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <map>
 
 #include "core/ui/resources.h"
 #include "scene.h"
+#include "song/knobs.h"
 #include "vocals.h"
 
 namespace fn::song::vocals {
@@ -402,6 +404,18 @@ bool setWord(Song& s, const std::string& clip, int note, const std::string& word
     return true;
   });
 }
+bool setAccent(Song& s, const std::string& clip, int note, bool on) {
+  return s.editClip(clip, "Accent", [&](Value& c) {
+    std::vector<Value> ns = items(c.get("notes"));
+    if (note < 0 || (size_t)note >= ns.size() || wordAt(c, note).accent == on) return false;
+    const Value y = ns[(size_t)note].get("ly");
+    Value n = with(ns[(size_t)note], "ly", on ? with(y.isObj() ? y : fm::emptyObj(), "ac", N(1)) : without(y, "ac"));
+    n = with(n, "p", N(std::clamp(std::round(num(n.get("p"), 60) + (on ? 2.4 : -2.4)), 0.0, 127.0)));
+    ns[(size_t)note] = with(n, "v", N(((on ? .95 : .72) - .42) / .55));  // the loudness of vox::flow's accented and plain syllables
+    c = with(c, "notes", fm::makeArr(std::move(ns)));
+    return true;
+  });
+}
 bool holdVowel(Song& s, const std::string& clip, int note) {
   return s.editClip(clip, "Hold vowel", [&](Value& c) {
     std::vector<Value> ns = items(c.get("notes"));
@@ -562,6 +576,18 @@ bool setCrew(Song& s, int track, const std::vector<Singer>& to, const char* labe
   };
   return s.editTrack(track, label, f, live);
 }
+std::string liveSinger(const std::string& track, int id, double x, double y) {
+  char b[128];
+  std::snprintf(b, sizeof b, "\",\"k\":\"inst\",\"p\":{\"vp.%d.x\":%.4f,\"vp.%d.y\":%.4f}}]", id, std::clamp(x, -1.0, 1.0), id, std::clamp(y, 0.0, 1.0));
+  return "[{\"n\":\"" + track + b;
+}
+bool storedSinger(const Song& s, const std::string& track, int id, double& x, double& y) {
+  const int t = s.trackIndex(track);
+  if (t < 0) return false;
+  for (const Singer& q : crew(s.value().get("tracks").at((size_t)t)))
+    if (q.id == id) return x = q.x, y = q.y, true;
+  return false;
+}
 std::vector<std::string> crewNames(bool rap) { return rap ? std::vector<std::string>{"Solo", "Rhymes doubled", "Double", "Hook"} : std::vector<std::string>{"Solo", "Double", "Pop chorus", "Choir"}; }
 std::vector<Singer> crewNamed(bool rap, const std::string& n) {
   struct Q { const char* k; double x, y; };
@@ -595,6 +621,7 @@ bool setAlgorithm(Song& s, int track, const std::string& id) {
     return true;
   });
 }
+bool robot(const Value& track) { return algorithm(track) == "sketch"; }
 
 vox::Fits fitsAt(const Song& s, const std::string& clip, const std::string& like) {
   vox::Fits F;
@@ -690,6 +717,43 @@ int waiting(const Value& clip, const vox::Said& own) {
   for (const Value& n : items(clip.get("notes")))
     if (n.get("ly").get("ph").isStr()) ++has;
   return std::max(0, want - has);
+}
+
+Drums drumMarks(const Song& s, const std::string& clip) {
+  Drums D;
+  const Value c = s.clipValue(clip);
+  const double start = num(c.get("start")), len = clipLen(c);
+  const Value T = s.value().get("tracks");
+  for (size_t t = 0; t < s.tracks.size() && D.at.empty(); ++t) {
+    const Value tv = T.at(t), inst = tv.get("inst");
+    if (s.tracks[t].mute || !playsAsKit(str(inst.get("preset")), s.tracks[t].name)) continue;
+    // what a note strikes: the kit's own pad kinds; without them the General MIDI places
+    const Value pads = inst.get("pads");
+    auto strikes = [&](int p) {  // 0 kick, 1 snare or clap, -1 something else
+      if (pads.isArr() && pads.size()) {
+        const std::string k = p >= 36 && (size_t)(p - 36) < pads.size() ? str(pads.at((size_t)(p - 36)).get("type")) : std::string();
+        return k == "kick" ? 0 : k == "snare" || k == "clap" ? 1 : -1;
+      }
+      return p == 35 || p == 36 ? 0 : p >= 38 && p <= 40 ? 1 : -1;
+    };
+    for (const Value& d : items(tv.get("clips"))) {
+      const double at = num(d.get("start")), off = num(d.get("off")), dl = clipLen(d);
+      if (fm::vocals::yes(d.get("mute")) || at >= start + len || at + dl <= start) continue;
+      for (const Value& n : items(d.get("notes"))) {
+        const double in = num(n.get("s")) - off, b = at + in - start;
+        const int what = strikes((int)num(n.get("p"), 60));
+        if (what >= 0 && !fm::vocals::yes(n.get("m")) && in >= 0 && in < dl && b > -1e-6 && b < len - 1e-6) D.at.push_back({std::max(0.0, b), what == 1});
+      }
+    }
+  }
+  D.real = !D.at.empty();
+  if (!D.real) {  // one and three, two and four
+    const double bar = std::max(1.0, s.barBeats(0));
+    for (double b = 0; b < len - 1e-6; b += 1) D.at.push_back({b, (std::lround(std::fmod(b, bar)) & 1) != 0});
+  }
+  std::sort(D.at.begin(), D.at.end(), [](const DrumMark& a, const DrumMark& b) { return std::fabs(a.b - b.b) > 1e-3 ? a.b < b.b : a.snare < b.snare; });
+  D.at.erase(std::unique(D.at.begin(), D.at.end(), [](const DrumMark& a, const DrumMark& b) { return a.snare == b.snare && std::fabs(a.b - b.b) <= 1e-3; }), D.at.end());
+  return D;
 }
 
 const vox::Person& singerOf(const Value& track) {

@@ -213,6 +213,7 @@ protected:
     void setExtra(const std::string& key, double v) override {   // how loud the lead, the doubles, the harmonies and the answers are, how sharp an s is, how exactly on the note, how far away all of them, how much air is on top of it all: percent
         static const char* const K[] = {"vlead", "vdbl", "vhar", "vans", "vess", "vtune", "vdist"};
         for (int i = 0; i < 7; i++) if (key == K[i]) mix_[i] = std::max(0.0, std::min(i < 5 ? 200.0 : 100.0, v)) / 100;
+        if (key.size() > 3 && key.compare(0, 3, "vp.") == 0) choir_.move(key.c_str() + 3, v);   // "vp.<singer>.x" and ".y", while the hand places one: the score, and what sounds, stay
         if (key == "vair") air_ = std::max(0.0, std::min(100.0, v)) / 100;
     }
     void onNoteOnLen(int pitch, double vel, long len) override {
@@ -311,7 +312,7 @@ private:
                 for (int i = 0; i < CT; i++) { tone[0] += (float)f; if (tone[0] >= 1) tone[0] -= 1; tone[1] += d; o[i] = tone[1] * (float)(std::sin(dsp::TAU * tone[0]) + .18 * std::sin(2 * dsp::TAU * tone[0])); }
             } else if (l.idle() && s.quiet && (part < 0 || ready_.idle(part))) { l.piece(K, u, bps, o); if (l.idle()) return; } else l.piece(K, u, bps, o);
             if (!real_ && part >= 0 && !ready_.idle(part)) ready_.piece(part, song, bps, sr_, CT, false, o);   // just switched: it fades
-            const sung::Part* p = l.part(); const double d_ = p->away(mix_[6]); const float g = p->gain * p->loudAt(d_) * (float)mix_[p->role], pan = p->pan * (float)(v[WIDTH] / 70), a = (float)dsp::clamp(pan, -1, 1), gl = g * std::sqrt(.5f * (1 - a)) * 1.414f, gr = g * std::sqrt(.5f * (1 + a)) * 1.414f;
+            const sung::Part* p = l.part(); const double d_ = p->away(mix_[6]); const float g = p->gain * p->loudAt(d_) * (float)(p->role == sung::ANSWER ? mix_[1] * mix_[3] : mix_[p->role]), pan = p->pan * (float)(v[WIDTH] / 70), a = (float)dsp::clamp(pan, -1, 1), gl = g * std::sqrt(.5f * (1 - a)) * 1.414f, gr = g * std::sqrt(.5f * (1 + a)) * 1.414f;
             if (s.quiet) { s = Seat(); s.gl = gl; s.gr = gr; } s.quiet = (l.idle() || (real_ && part >= 0)) && !more;
             const double top = std::min(p->topAt(d_), v[CUT]), G = std::tan(dsp::PI * dsp::clamp(top, 60, std::min(20000.0, .42 * sr_)) / sr_), d = 1 / (1 + G * (G + 1.5)); const bool calm = top < 17000; const float dl = (gl - s.gl) / (float)CT, dr = (gr - s.gr) / (float)CT;
             for (int i = 0; i < CT; i++) {

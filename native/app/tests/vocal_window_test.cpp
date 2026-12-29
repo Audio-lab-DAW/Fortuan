@@ -9,6 +9,7 @@
 #include <string>
 
 #include "arrange/arrange.h"
+#include "json.h"
 #include "cmds/more_commands.h"
 #include "core/app_core.h"
 #include "core/ui/text_area.h"
@@ -382,11 +383,73 @@ int main(int argc, char** argv) {
   {
     const vocal::Singer s = crew()[1];
     const SkPoint p = stage->place(s);
+    const size_t steps = R.song().history().undoSteps().size();
     R.drag(at(stage, p.x(), p.y()), at(stage, p.x() + 60, p.y() - 10));
     check(crew()[1].x > s.x + .05, "a drag places a singer");
+    check(R.song().history().undoSteps().size() == steps + 1, "in one step");
+    // Width and Distance move all of them in the picture, and a drag still lands under the hand
+    auto put = [&](const char* k, double v) {
+      ui::ArrangeScreen* A = R.app->arrangement();
+      const std::string pid = "i:" + R.song().tracks[(size_t)vocal()].id + ":" + k;
+      A->holdKnob(pid, true), A->turnKnob(pid, v), A->holdKnob(pid, false);
+      R.settle(0.2);
+    };
+    const SkPoint b0 = stage->place(crew()[2]);
+    put("width", .35), put("vdist", .5);
+    const SkPoint b1 = stage->place(crew()[2]);
+    const float half = stage->bounds().width() / 2;
+    check(std::fabs((b1.x() - half) - (b0.x() - half) / 2) < 1 && b1.y() < b0.y() - 5, "half the Width: half as far out. Distance: further back");
+    R.shot("7-near-and-far");
+    R.drag(at(stage, b1.x(), b1.y()), at(stage, b1.x() - 30, b1.y() - 8));
+    const SkPoint b2 = stage->place(crew()[2]);
+    check(std::fabs(b2.x() - b1.x() + 30) < 1.5f && std::fabs(b2.y() - b1.y() + 8) < 1.5f, "a drag then still lands under the hand");
+    put("width", .7), put("vdist", 0);
     R.twice(at(stage, stage->place(crew()[1]).x(), stage->place(crew()[1]).y()));
     R.settle(0.3);
     check(crew().size() == 6, "a double-click takes a singer away");
+  }
+
+  // ---- names: clear of every singer and of each other, also in a crowd
+  {
+    auto clear_ = [&](const char* what) {
+      const ui::Ctx x{R.win().theme(), R.win().text(), R.now};
+      const std::vector<vocal::Stage::Name> n = stage->names(x);
+      const auto c = crew();
+      int shown = 0;
+      bool ok = n.size() == c.size();
+      for (size_t i = 0; ok && i < n.size(); ++i) {
+        if (n[i].r.isEmpty()) continue;
+        ++shown;
+        for (size_t j = 0; j < n.size(); ++j) {
+          const SkPoint q = stage->place(c[j]);
+          ok = ok && (j == i || !SkRect::Intersects(n[i].r, n[j].r)) && !SkRect::Intersects(n[i].r, SkRect::MakeLTRB(q.x() - 8, q.y() - 8, q.x() + 8, q.y() + 8));
+        }
+      }
+      check(ok && shown >= 4, std::string("no name over a singer or a name: ") + what + " (" + std::to_string(shown) + " of " + std::to_string(n.size()) + " written)");
+      return n;
+    };
+    const auto was = crew();
+    clear_("Pop chorus");
+    std::vector<vocal::Singer> many = sv::crewNamed(false, "Choir");
+    many.push_back({20, "dbl", "", .06, .1}), many.push_back({21, "dn", "", -.06, .1});
+    sv::setCrew(R.song(), vocal(), many);
+    R.app->arrangement()->edited(true);
+    R.settle(0.3);
+    const auto n = clear_("ten singers");
+    check(n[2].text == "Double 2" && n[8].text == "Double 3" && n[1].text == "Double" && n[7].text == "Octave", "one more of a kind has its number");
+    R.shot("7-names");
+    // the track is no Vocal any more while a singer is in the hand: the engine goes back to the song's place
+    const SkPoint q = stage->place(crew()[7]);
+    R.ptr(PointerEvent::Move, at(stage, q.x(), q.y())), R.ptr(PointerEvent::Down, at(stage, q.x(), q.y())), R.ptr(PointerEvent::Move, at(stage, q.x() + 50, q.y()));
+    auto& E = R.app->arrangement()->engine();
+    const std::string home = sv::liveSinger(R.song().tracks[(size_t)vocal()].id, crew()[7].id, crew()[7].x, crew()[7].y), moved = E.lastParams;
+    R.song().editTrack(vocal(), "Other instrument", [](fm::Value& t) { t = fm::objWith(t, fm::key("inst"), fm::objWith(t.get("inst"), fm::key("preset"), fm::Value::str("sub"))); return true; });
+    R.ptr(PointerEvent::Up, at(stage, q.x() + 50, q.y()));
+    check(moved.find("vp.") != std::string::npos && moved != home && E.lastParams == home, "let go with nothing written: the engine has the song's place again");
+    R.song().undo();
+    sv::setCrew(R.song(), vocal(), was);
+    R.app->arrangement()->edited(true);
+    R.settle(0.3);
   }
 
   // ---- dials
@@ -402,6 +465,8 @@ int main(int argc, char** argv) {
       const fm::Value v = R.song().value().get("tracks").at((size_t)vocal()).get("inst").get(k);
       return v.isNum() ? v.num() : -1.0;
     };
+    const auto voice = [&](const char* alg) { sv::setAlgorithm(R.song(), vocal(), alg), R.app->arrangement()->edited(true), R.settle(0.3); };
+    voice("sketch");  // the first four shape the Robot effect only
     if (dials.size() == 7) {
       static const char* const kKey[6] = {"human", "press", "breath", "vtune", "vair", "space"};
       for (int i = 0; i < 6; ++i) {
@@ -409,6 +474,13 @@ int main(int argc, char** argv) {
         const SkPoint p = at(dials[(size_t)i], dials[(size_t)i]->bounds().width() / 2, 24);
         R.drag(p, {p.x(), p.y() - 60});
         check(inst(kKey[i]) > std::max(0.0, was), std::string("the dial turns ") + kKey[i]);
+        if (i == 3 || i == 4) {  // Tune and Shine are knobs of the song too: one turn is one step
+          const double to = inst(kKey[i]);
+          R.song().undo(), R.app->arrangement()->edited(true), R.settle(0.1);
+          check(inst(kKey[i]) == was, std::string("one undo turns it back: ") + kKey[i]);
+          R.song().redo(), R.app->arrangement()->edited(true), R.settle(0.1);
+          check(inst(kKey[i]) == to, "and again");
+        }
       }
       const SkPoint p = at(dials[6], dials[6]->bounds().width() / 2, 24);
       R.drag(p, {p.x(), p.y() - 50});
@@ -417,18 +489,150 @@ int main(int argc, char** argv) {
       R.song().undo(), R.app->arrangement()->edited(true), R.settle(0.2);
       check(R.song().value().get("tracks").at((size_t)vocal()).get("fx").size() == 0, "one undo takes it off again");
     }
+    voice("soulx");
   }
   R.shot("7-sound");
 
-  // ---- rap
+  // ---- rap: the grid stands where the melody was
+  auto* flow = static_cast<vocal::FlowGrid*>(nullptr);
+  check(part("Flow grid") == nullptr, "singing shows the roll, no rap grid");
   press("Rap");
   check(sv::wordsOf(clip()).rap, "Rap");
+  flow = static_cast<vocal::FlowGrid*>(part("Flow grid"));
+  check(flow && !part("Melody grid") && !part("Split") && part("Kick and snare marks"), "rap shows the grid with its drum key, no roll, no Split");
+  if (!flow) return 1;
+  press("Need an idea?");
+  ideas = static_cast<vocal::Ideas*>(part("Melody ideas"));
+  if (ideas) R.click(mid(ideas, ideas->card(0))), R.settle(0.3);
+  R.ptr(PointerEvent::Move, {2, 2});
+  press("Hide ideas");
+  check(flow->steps() == 16, "16 steps a bar");
   R.shot("8-rap");
   press("Need an idea?");
   R.shot("9-rap-ideas");
+  ideas = static_cast<vocal::Ideas*>(part("Melody ideas"));
+  if (ideas) {
+    R.ptr(PointerEvent::Move, mid(ideas, ideas->card(1)));
+    R.settle(0.2);
+    R.shot("flow-idea-hover");
+    R.click(mid(ideas, ideas->card(2)));
+    R.settle(0.3);
+    R.ptr(PointerEvent::Move, {2, 2});
+    check(flow->steps() == 12, "the triplet idea shows 12 steps");
+    R.shot("flow-triplets");
+    R.click(mid(ideas, ideas->card(0)));
+    R.settle(0.3);
+    R.ptr(PointerEvent::Move, {2, 2});
+  }
   press("Hide ideas");
+  {
+    auto steps = [&] { return R.song().history().undoSteps().size(); };
+    auto start = [&](int i) { return note(i, "s"); };
+    // two steps to the right: a note with room behind it
+    int i = -1;
+    for (int k = 1; i < 0 && k + 1 < (int)clip().get("notes").size(); ++k)
+      if (start(k + 1) - start(k) >= .75 - 1e-6 && !flow->blockRect(k).isEmpty()) i = k;
+    check(i > 0, "a note with room behind it");
+    if (i > 0) {
+      const std::string was = fm::json::toText(clip().get("notes"));
+      const double was0 = start(i);
+      const size_t n = steps();
+      const SkRect r = flow->blockRect(i);
+      R.drag(mid(flow, r), at(flow, r.centerX() + 2 * flow->stepWide(), r.centerY()));
+      R.settle(0.2);
+      check(std::fabs(start(i) - was0 - .5) < 1e-6, "a drag moves a block by steps");
+      check(steps() == n + 1, "in one undo step");
+      check(start(i) + note(i, "l") <= start(i + 1) + 1e-6, "its length ends at the next");
+      R.shot("flow-dragged");
+      // far past both neighbours: it stays between them, and the note before ends where it begins
+      const SkRect q = flow->blockRect(i);
+      R.drag(mid(flow, q), at(flow, q.centerX() + 30 * flow->stepWide(), q.centerY()));
+      check(start(i) <= start(i + 1) - .25 + 1e-6 && start(i) > start(i - 1), "it stays before the next one");
+      const SkRect q2 = flow->blockRect(i);
+      R.drag(mid(flow, q2), at(flow, q2.centerX() - 30 * flow->stepWide(), q2.centerY()));
+      check(start(i) >= start(i - 1) + .25 - 1e-6 && start(i - 1) + note(i - 1, "l") <= start(i) + 1e-6, "and behind the one before, which is shortened");
+      R.song().undo(), R.song().undo(), R.song().undo(), R.app->arrangement()->edited(true), R.settle(0.2);
+      check(fm::json::toText(clip().get("notes")) == was, "three undos put all back");
+    }
+    const bool accented = sv::wordAt(clip(), 1).accent;
+    const size_t n = steps();
+    R.click(mid(flow, flow->blockRect(1)));
+    R.settle(0.6);
+    check(sv::wordAt(clip(), 1).accent != accented && steps() == n + 1, "a click switches the accent, one step");
+    R.shot("flow-picked");
+    R.click(mid(flow, flow->blockRect(1)));
+    R.settle(0.6);
+    check(sv::wordAt(clip(), 1).accent == accented, "and back");
+    const std::string before = fm::json::toText(clip().get("notes"));
+    R.twice(mid(flow, flow->blockRect(2)));
+    R.settle(0.3);
+    check(flow->wordField() != nullptr, "a double-click opens the word");
+    check(fm::json::toText(clip().get("notes")) == before, "and leaves the accent as it was");
+    R.shot("flow-word");
+    if (flow->wordField()) {
+      R.type("flame");
+      R.key(Key::Enter);
+      R.settle(0.5);
+      check(sv::wordsOf(clip()).text.find("flame") != std::string::npos, "the typed word is in the text: " + sv::wordsOf(clip()).text);
+      check(box->value() == sv::wordsOf(clip()).text, "the box says the same");
+    }
+  }
+  // four lines, four bars, with rhymes, and the song heard
+  sv::setText(R.song(), clipId(), "City never sleeps so I write it in the dark\nEvery little line is a match to a spark\nCounting every step till the pavement start to glow\nQuiet in the room but I'm loud when I flow");
+  R.app->arrangement()->edited(true);
+  R.settle(0.3);
+  sv::writeFlow(R.song(), clipId(), al::vox::ON_BEAT, 0);
+  R.app->arrangement()->edited(true);
+  R.settle(0.4);
+  R.shot("flow-four-bars");
+  press("Play");
+  R.settle(2.3);
+  R.shot("flow-playing");
+  press("Stop");
+  {  // the song's own kick and snare, six bars: the grid scrolls, and a bar with other drums shows its own
+    const int drums = cmds::addInstrumentTrack(*R.app, "drums");
+    check(drums >= 0, "a drum kit");
+    const std::string k = R.song().addMidiClip(drums, 0, 24);
+    std::vector<song::Song::ENote> ns;
+    auto hit = [&](double at, int p) {
+      song::Song::ENote e;
+      e.s = at, e.l = .2, e.p = p;
+      ns.push_back(e);
+    };
+    for (int b = 0; b < 6; ++b) {
+      for (double at : {0.0, 1.75, 2.5}) hit(b * 4 + at, 36);
+      for (double at : {1.0, 3.0}) hit(b * 4 + at, 38);
+      if (b == 2) hit(b * 4 + 3.5, 38), hit(b * 4 + 3.75, 36);
+    }
+    R.song().setClipNotes(k, ns, false);
+    R.song().editClip(clipId(), "Longer", [](fm::Value& c) {
+      c = fm::objWith(c, fm::key("len"), fm::Value::num(24));
+      return true;
+    });
+    sv::setText(R.song(), clipId(), "City never sleeps so I write it in the dark\nEvery little line is a match to a spark\nCounting every step till the pavement start to glow\nQuiet in the room but I'm loud when I flow\nNobody can tell me where I never will go\nI keep it moving even when the night is slow");
+    sv::writeFlow(R.song(), clipId(), al::vox::ON_BEAT, 0);
+    R.app->arrangement()->select({clipId()}, false);
+    R.app->arrangement()->selectTrack(vocal());
+    R.app->arrangement()->edited(true);
+    R.settle(0.5);
+    check(sv::drumMarks(R.song(), clipId()).real, "the marks are the kit's");
+    check(flow->firstBar() == 0, "the first bar is in sight");
+    R.shot("flow-real-drums");
+    ScrollEvent e;
+    const SkPoint p = mid(flow);
+    e.x = p.x(), e.y = p.y();
+    e.dy = -200;
+    R.app->scroll(e);
+    R.settle(0.2);
+    check(flow->firstBar() == 2, "the wheel scrolls to the last bars");
+    R.shot("flow-scrolled");
+    e.dy = 200;
+    R.app->scroll(e);
+    R.settle(0.2);
+    check(flow->firstBar() == 0, "and back");
+  }
   press("Sing");
-  check(!sv::wordsOf(clip()).rap, "and Sing again");
+  check(!sv::wordsOf(clip()).rap && part("Melody grid") && !part("Flow grid"), "and Sing again, the roll is back");
 
   // ---- the real voice: its download is offered; the old voice is the Robot effect, a card of its own
   {
@@ -467,7 +671,7 @@ int main(int argc, char** argv) {
     auto says = [&](const std::string& begin) { return starts(w, begin) != nullptr; };
     check(!part("Get real voice") && says("Singing "), "a line never sung shows as being sung");
     R.shot("14-first");
-    for (int i = 0; i < 40 && (net->done || says("Singing ")); ++i) net->answer(), R.settle(0.5);
+    for (int i = 0; i < 160 && (net->done || says("Singing ")); ++i) net->answer(), R.settle(0.5);
     check(!says("Singing ") && !says("Renewing"), "all lines are there, and nothing is said");
     R.shot("17-sung-line");
     {  // the pitch by hand: drawn, a dot, and back to what was sung
@@ -498,7 +702,9 @@ int main(int argc, char** argv) {
       check(!sv::changed(clip(), 2), "As sung gives it back to the singer");
       for (int i = 0; i < 20 && (net->done || says("Renewing")); ++i) net->answer(), R.settle(0.5);
     }
-    const SkPoint p = mid(roll, roll->noteRect(2));
+    int wide = 0;  // a long text has narrow notes, all handle: the widest one is taken
+    for (int i = 1; i < (int)clip().get("notes").size(); ++i) if (roll->noteRect(i).width() > roll->noteRect(wide).width() + 1) wide = i;
+    const SkPoint p = mid(roll, roll->noteRect(wide));
     R.ptr(PointerEvent::Move, p), R.ptr(PointerEvent::Down, p), R.ptr(PointerEvent::Move, {p.x(), p.y() - 30}), R.ptr(PointerEvent::Up, {p.x(), p.y() - 30});
     R.settle(1.5);
     check(says("Renewing "), "an edited line is renewed, its last version heard");
@@ -508,6 +714,33 @@ int main(int argc, char** argv) {
     R.app->wireSinger();
     R.app->arrangement()->soundChanged(true);
     R.settle(0.5);
+  }
+
+  // ---- a real singer, alone or with others: the dials of the instrument's own voice are dimmed and say why
+  {
+    const auto was = crew();
+    std::vector<View*> dials;
+    std::function<void(View*)> all = [&](View* v) {
+      if (v->describe() == "dial" && !v->hidden()) dials.push_back(v);
+      for (auto& k : v->children()) all(k.get());
+    };
+    all(w);
+    auto idle = [&] { std::string o; for (View* d : dials) o += d->enabled() ? '1' : d->tip == "Robot effect only" ? '0' : '?'; return o; };
+    check(was.size() > 1 && idle() == "0000111", "a crew of real singers: Human, Power, Breath and Tune are for the Robot effect only (" + idle() + ")");
+    press("Solo");
+    check(idle() == "0000111", "and so for one alone (" + idle() + ")");
+    const fm::Value I = R.song().value().get("tracks").at((size_t)vocal()).get("inst");
+    const SkPoint p = at(dials[0], dials[0]->bounds().width() / 2, 24);
+    R.drag(p, {p.x(), p.y() - 30});
+    check(R.song().value().get("tracks").at((size_t)vocal()).get("inst").sameNode(I), "and do not turn");
+    R.shot("14-solo");
+    R.click(mid(faces, faces->card(6)));
+    R.settle(0.4);
+    check(idle() == "1111111" && dials[0]->tip != "Robot effect only", "the Robot effect alone: they turn");
+    R.song().undo();
+    sv::setCrew(R.song(), vocal(), was);
+    R.app->arrangement()->edited(true);
+    R.settle(0.3);
   }
 
   // ---- Clear

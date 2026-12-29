@@ -19,6 +19,8 @@
 #include "edits.h"
 #include "frame/frame.h"
 #include "ai/ai.h"
+#include "mixer/mixer.h"
+#include "mixer/stage.h"
 #include "singer/keeper.h"
 #include "singer/singer_files.h"
 #include "include/core/SkRRect.h"
@@ -38,6 +40,7 @@ namespace {
 
 constexpr float kW = 1300, kPad = 8, kGap = 8, kRow1 = 172, kRow2 = 262, kRow3 = 158, kVoiceW = 548, kIdeasW = 188;
 constexpr const char* kWinId = "Vocal";
+const char* const kDialTip[7] = {"Small unevenness of a real singer", "How hard voice presses", "Air beside tone", "Pull onto exact note", "Air at top", "Room around voice", "Echo after the voice, an effect on the track"};
 
 bool isVocal(const song::Song& s, int track) {
   return track >= 0 && track < (int)s.tracks.size() && s.value().get("tracks").at((size_t)track).get("inst").get("preset").str() == "thrt";
@@ -134,10 +137,14 @@ class VocalWindow : public ui::Box {
   explicit VocalWindow(AppCore& app);
   ~VocalWindow() override {
     if (fWatched && fWatched == fApp.arrangement()) {
+      putBack();  // closed with a singer in the hand
       fWatched->liveWatch.erase(this);
       fWatched->beatWatch.erase(this);
     }
   }
+  void show(int track);  // opened on this track (from the Mixer)
+  void singerAt(int id, double x, double y);  // one of the crew stands here now, in the hand
+  int track() const { return fTrack; }
   void follow();  // the clip in view, after a change of the song or of what is picked
   std::string describe() const override { return "Vocal window"; }
   void paint(SkCanvas* c, const ui::Ctx& x) override;
@@ -162,7 +169,7 @@ class VocalWindow : public ui::Box {
   void play();
   void pick(const std::string& person);
   void pickRobot();
-  static bool robot(const Value& track);  // the Robot effect sings it
+  void putBack();              // a singer was dragged and nothing was written: engine and pictures go back to the song's place
   void addSinger(const std::string& kind);
   void crewTo(const std::vector<Singer>& to, const char* label, bool live = false);
   void dial(int which, double v);
@@ -180,7 +187,11 @@ class VocalWindow : public ui::Box {
   AppCore& fApp;
   Model M;
   int fTrack = -1;
-  std::string fLike, fAuto, fPending;
+  std::string fLike, fAuto, fPending, fOnly;  // fOnly: a track without a clip that the window was opened on
+  bool fMoved = false;           // a singer was dragged, the song does not know yet
+  std::string fMovedOn;          // on this track
+  int fMovedId = -1;             // this one
+  bool fSpreads = false;         // Width or Distance has a lane or a modulator
   bool fDirty = false, fWithSong = true, fOpen = false, fBusy = false;
   int fIdea = 0, fSeed = 0;
   double fCommitAt = 0;
@@ -200,6 +211,9 @@ class VocalWindow : public ui::Box {
   View* fOffer = nullptr;                    // the download's offer, under the singers
   Label* fReal = nullptr;                   // where the real voice is
   Roll* fRoll;
+  FlowGrid* fFlow;
+  DrumKey* fDrumKey;
+  size_t fAccentSteps = 0;  // the undo steps right after a click switched an accent
   Ideas* fIdeasView;
   Stage* fStage;
   static constexpr int kDials = 7;
@@ -306,6 +320,9 @@ VocalWindow::VocalWindow(AppCore& app) : Box(Box::Panel2, 8, true), fApp(app) {
   fMelodyStep->height(kRow2);
   fFit = fMelodyStep->head->add<Label>("", 2, Label::Mut);
   fFit->oneLine();
+  fDrumKey = fMelodyStep->head->add<DrumKey>(M);
+  fDrumKey->width(112).height(22);
+  fDrumKey->setHidden(true);
   fMelodyStep->head->add<View>()->grow();
   fIdeaB = fMelodyStep->head->add<Button>("Need an idea?", [this] {
     commit();
@@ -377,6 +394,25 @@ VocalWindow::VocalWindow(AppCore& app) : Box(Box::Panel2, 8, true), fApp(app) {
   fRoll->onWord = [this](int i, const std::string& word) {
     if (i < (int)M.notes.size() && sv::setWord(*S(), M.clip, M.notes[(size_t)i].from, word)) changed();
   };
+  fFlow = melody->add<FlowGrid>(M);
+  fFlow->grow();
+  fFlow->setHidden(true);
+  fFlow->tip = "Drag a syllable to move it. Click: accent on or off. Double-click: its word";
+  fFlow->onSelect = fRoll->onSelect;
+  fFlow->onMove = fRoll->onMove;
+  fFlow->onDone = fRoll->onDone;
+  fFlow->onDelete = fRoll->onDelete;
+  fFlow->onWord = fRoll->onWord;
+  fFlow->onAccent = [this](int i) {
+    if (i >= (int)M.notes.size() || !sv::setAccent(*S(), M.clip, M.notes[(size_t)i].from, !M.notes[(size_t)i].acc)) return;
+    fAccentSteps = S()->history().undoSteps().size();
+    changed();
+  };
+  fFlow->onAccentBack = [this] {
+    if (std::exchange(fAccentSteps, 0) != S()->history().undoSteps().size()) return;
+    S()->undo();
+    changed();
+  };
   fIdeasView->onPick = [this](int i) { write(i); };
   fIdeasView->onAgain = [this] {
     ++fSeed;
@@ -385,6 +421,7 @@ VocalWindow::VocalWindow(AppCore& app) : Box(Box::Panel2, 8, true), fApp(app) {
   fIdeasView->onHover = [this](int i) {
     M.ghost = i < 0 || M.clip.empty() ? std::vector<vox::Sung>{} : sv::draft(*S(), M.clip, M.rap, i, fSeed, fLike);
     fRoll->invalidate();
+    fFlow->invalidate();
   };
 
   // ---- 4 sound
@@ -402,14 +439,26 @@ VocalWindow::VocalWindow(AppCore& app) : Box(Box::Panel2, 8, true), fApp(app) {
   fChips->tip = "Click an orange word for rhymes. Take: sing this line a new way";
   fStage->tip = "Drag a singer to place it: left, right, near, far. Double-click takes it away";
   fStage->onMove = [this](int id, double x, double y) {
-    std::vector<Singer> to = M.crew;
-    for (Singer& s : to)
-      if (s.id == id) s.x = x, s.y = y;
-    crewTo(to, "Move singer", true);
+    singerAt(id, x, y);
+    if (fTrack < 0) return;
+    // only the engine and the pictures hear of it on the way: the song would send the whole score at every step
+    const std::string tr = S()->tracks[(size_t)fTrack].id;
+    arr()->engine().params(sv::liveSinger(tr, id, x, y));
+    if (ui::MixerPanel* P = arr()->mixer()) P->stagePane()->singerMoved(fTrack, id, x, y);
+    fMoved = true;
+    fMovedOn = tr;
+    fMovedId = id;
   };
   fStage->onDone = [this] {
-    S()->endGesture();
-    changed();
+    if (!fMoved) return;
+    // another track may have come into view meanwhile: its singers are not these
+    if (fTrack >= 0 && S()->trackIndex(fMovedOn) == fTrack && sv::setCrew(*S(), fTrack, std::vector<Singer>(M.crew), "Move singer")) {
+      fMoved = false;
+      changed();
+      return;
+    }
+    putBack();
+    follow();
   };
   fStage->onRemove = [this](int id) {
     std::vector<Singer> to;
@@ -420,11 +469,10 @@ VocalWindow::VocalWindow(AppCore& app) : Box(Box::Panel2, 8, true), fApp(app) {
   View* dials = sound->add<View>();
   dials->row().grow().justify(3).alignItems(1);
   static const char* const kName[kDials] = {"Human", "Power", "Breath", "Tune", "Shine", "Room", "Echo"};
-  static const char* const kTip[kDials] = {"Small unevenness of a real singer", "How hard voice presses", "Air beside tone", "Pull onto exact note", "Air at top", "Room around voice", "Echo after the voice, an effect on the track"};
   for (int i = 0; i < kDials; ++i) {
     ui::Dial* d = dials->add<ui::Dial>(kName[i], ui::Dial::kLead);
     d->setStyle(ui::Dial::Cap);
-    d->tip = kTip[i];
+    d->tip = kDialTip[i];
     d->format = [](float v) { return std::to_string((int)std::lround(v * 100)) + " %"; };
     d->onPress = [this, i] { dialHold(i, true); };
     d->onRelease = [this, i] { dialHold(i, false); };
@@ -468,16 +516,41 @@ void VocalWindow::follow() {
     if (isVocal(s, arr()->selTrack)) order.push_back(arr()->selTrack);
     for (int k = 0; k < (int)s.tracks.size(); ++k)
       if (isVocal(s, k)) order.push_back(k);
+    if (const int k = fOnly.empty() ? -1 : s.trackIndex(fOnly); isVocal(s, k)) order = {k};
     for (int withWords = 1; withWords >= 0 && clip.empty(); --withWords)
       for (int k : order)
         if (clip.empty() && !(clip = midiClip(k, withWords)).empty()) track = k;
     if (track < 0 && !order.empty()) track = order[0];
   }
+  if (!clip.empty()) fOnly.clear();
   if (clip != M.clip) M.sel = -1, fAuto.clear(), fDirty = false, M.ghost.clear();
   M.clip = clip;
   fTrack = track;
   refresh();
   fBusy = false;
+}
+
+void VocalWindow::singerAt(int id, double x, double y) {
+  for (Singer& s : M.crew)
+    if (s.id == id) {
+      fStage->redraw(s);
+      s.x = x, s.y = y;
+      fStage->redraw(s);
+    }
+}
+
+void VocalWindow::show(int track) {
+  if (!S() || !isVocal(*S(), track)) return;
+  std::string id;
+  for (int words = 1; words >= 0 && id.empty(); --words)
+    for (const song::Clip& c : S()->tracks[(size_t)track].clips)
+      if (id.empty() && c.midi && (!words || !sv::wordsOf(S()->clipValue(c.id)).text.empty())) id = c.id;
+  const std::string tr = S()->tracks[(size_t)track].id;
+  commit();
+  if (id.empty()) M.clip.clear(), fOnly = tr;  // no clip yet: the first words make one there
+  arr()->select(id.empty() ? std::vector<std::string>{} : std::vector<std::string>{id}, false);
+  arr()->selectTrack(track);
+  follow();
 }
 
 // every part takes the model anew from the song
@@ -496,9 +569,11 @@ void VocalWindow::refresh() {
   M.bar = std::max(1.0, s.barBeats(0));
   M.fits = M.clip.empty() ? vox::Fits() : sv::fitsAt(s, M.clip, fLike);
   M.person = fTrack < 0 ? std::string() : sv::person(T);
-  M.robot = fTrack >= 0 && robot(T);
+  M.robot = fTrack >= 0 && sv::robot(T);
   M.who = &sv::singerOf(T);
-  M.crew = sv::crew(T);
+  if (!fStage->holding()) M.crew = sv::crew(T);
+  M.width = 70, M.back = 0;
+  fSpreads = fTrack >= 0 && ui::VocalQuick::spread(arr(), s, fTrack, M.width, M.back);
   if (M.sel >= (int)M.notes.size()) M.sel = -1;
   if (!fDirty) {
     M.text = w.text;
@@ -511,6 +586,15 @@ void VocalWindow::refresh() {
   fPlay->setEnabled(!M.notes.empty() || fDirty || arr()->playing());
   fPlay->tip = !M.notes.empty() || fDirty || arr()->playing() ? "" : "Type words first";
   fMelodyStep->setName(M.rap ? "Flow" : "Melody", M.rap ? 70 : 82);
+  M.drums = M.rap && !M.clip.empty() ? sv::drumMarks(s, M.clip) : sv::Drums{};
+  // a rap has its own grid: no pitches to move, no notes to cut in two
+  if (M.rap) fRoll->endWord(true);
+  else fFlow->endWord(true);
+  fRoll->setHidden(M.rap);
+  fFlow->setHidden(!M.rap);
+  fSplit->setHidden(M.rap);
+  fDrumKey->setHidden(!M.rap);
+  fDrumKey->invalidate();
   fIdeaB->setText(fOpen ? "Hide ideas" : "Need an idea?");
   fIdeaB->setOn(fOpen);
   fIdeaB->setEnabled(!M.text.empty());
@@ -527,12 +611,17 @@ void VocalWindow::refresh() {
   if (bad) fFit->setColor(ui::pageTheme().rec);
   rows();
   ideas();
-  for (int i = 0; i < kDials; ++i)
+  const bool plain = !sv::robot(T);  // the first four shape the instrument's own voice, never a finished line
+  for (int i = 0; i < kDials; ++i) {
     if (!fDial[i]->held()) fDial[i]->setValue((float)dialNow(i));
+    fDial[i]->setEnabled(!(plain && i < 4));
+    fDial[i]->tip = plain && i < 4 ? "Robot effect only" : kDialTip[i];
+  }
   voiceShows();
   fFaces->invalidate();
   fChips->changed();
   fRoll->changed();
+  fFlow->changed();
   fStage->invalidate();
   invalidate();
 }
@@ -639,6 +728,7 @@ std::string VocalWindow::countText() const {
 
 std::string VocalWindow::fitText(bool& bad) {
   bad = false;
+  if (M.notes.empty() && M.rap) return M.text.empty() ? "Type words" : "Press Need an idea?";
   if (M.notes.empty()) return M.text.empty() ? "Type words, or double-click grid to add a note" : "Press Need an idea?, or double-click grid";
   const int wait = M.clip.empty() ? 0 : sv::waiting(S()->clipValue(M.clip), M.said);
   if (wait) return std::to_string(wait) + (wait == 1 ? " syllable waits for a note" : " syllables wait for a note");
@@ -807,6 +897,12 @@ void VocalWindow::play() {
 }
 
 void VocalWindow::beatAt(double beat, bool playing) {
+  if (fSpreads && S() && fTrack >= 0 && fTrack < (int)S()->tracks.size()) {  // a lane moves all of them
+    const double w = M.width, d = M.back;
+    ui::VocalQuick::spread(arr(), *S(), fTrack, M.width, M.back);
+    if (std::fabs(w - M.width) > .25 || std::fabs(d - M.back) > .0025) fStage->invalidate();
+    else M.width = w, M.back = d;
+  }
   int t = 0, i = 0;
   double b = -1;
   if (playing && !M.clip.empty() && S() && S()->findClip(M.clip, t, i)) {
@@ -819,7 +915,8 @@ void VocalWindow::beatAt(double beat, bool playing) {
   if (b == was) return;
   M.beat = b;
   if (noteAt(M, was) != noteAt(M, b)) fChips->invalidate(), fFaces->invalidate();
-  fRoll->beatMoved(was);
+  if (M.rap) fFlow->beatMoved(was);
+  else fRoll->beatMoved(was);
 }
 
 // ---------------------------------------------------------------------------------------------------- the sound
@@ -828,7 +925,7 @@ void VocalWindow::pick(const std::string& person) {
   if (!ensureClip() || fTrack < 0) return;
   const bool mine = untouched() && !M.text.empty() && !M.rap;
   const Value T = S()->value().get("tracks").at((size_t)fTrack);
-  bool did = robot(T) && sv::setAlgorithm(*S(), fTrack, sv::algorithms()[0].id);  // a singer is picked: the Robot effect is off, in the same undo step
+  bool did = sv::robot(T) && sv::setAlgorithm(*S(), fTrack, sv::algorithms()[0].id);  // a singer is picked: the Robot effect is off, in the same undo step
   if (sv::person(T) != person) {
     if (did) S()->amendNext();
     if (sv::setPerson(*S(), fTrack, person)) {
@@ -846,6 +943,13 @@ void VocalWindow::pick(const std::string& person) {
 void VocalWindow::crewTo(const std::vector<Singer>& to, const char* label, bool live) {
   if (fTrack < 0 && (!ensureClip() || fTrack < 0)) return;
   if (sv::setCrew(*S(), fTrack, to, label, live)) changed();
+}
+
+void VocalWindow::putBack() {
+  double x = 0, y = 0;
+  if (!std::exchange(fMoved, false) || !S() || !sv::storedSinger(*S(), fMovedOn, fMovedId, x, y)) return;
+  arr()->engine().params(sv::liveSinger(fMovedOn, fMovedId, x, y));
+  if (ui::MixerPanel* P = arr()->mixer()) P->stagePane()->singerMoved(S()->trackIndex(fMovedOn), fMovedId, x, y);
 }
 
 void VocalWindow::addSinger(const std::string& kind) {
@@ -899,7 +1003,7 @@ void VocalWindow::dialHold(int which, bool on) {
   }
   if (fTrack < 0 || !S()) return;
   const std::string pid = "i:" + S()->tracks[(size_t)fTrack].id + ":" + kKnob[which];
-  if (which == 3 || which == 4 || which == 6) {
+  if (which == 6) {
     if (!on) S()->endGesture(), changed();
     return;
   }
@@ -910,14 +1014,6 @@ void VocalWindow::dial(int which, double v) {
   if (fTrack < 0 && (!ensureClip() || fTrack < 0)) return;
   song::Song& s = *S();
   const double pct = std::round(v * 100);
-  if (which == 3 || which == 4) {
-    s.editTrack(fTrack, which == 3 ? "Tune" : "Shine", [&](Value& t) {
-      t = fm::objWith(t, fm::key("inst"), fm::objWith(t.get("inst"), fm::key(kKnob[which]), Value::num(pct)));
-      return true;
-    }, fDial[which]->held());
-    if (arr()) arr()->edited(true);
-    return;
-  }
   if (which == 6) {
     const int slot = echoSlot(fTrack);
     const dev::DeviceDef* d = dev::Catalog::get().fx("delay");
@@ -959,15 +1055,12 @@ void VocalWindow::paint(SkCanvas* c, const ui::Ctx& x) {
 // ---------------------------------------------------------------------------------------------------- the real voice
 // Only what can sing now is offered (Scylla's Band is not built). The old voice is an effect, a card of its own after
 // the singers, and never stands in for one.
-bool VocalWindow::robot(const Value& track) {
-  return sv::algorithm(track) == "sketch";
-}
 void VocalWindow::voiceShows() {
   if (!S()) return;
   song::Song& s = *S();
   const Value T = fTrack < 0 ? Value() : s.value().get("tracks").at((size_t)fTrack);
   singer::Keeper* K = fApp.singer();
-  const bool effect = fTrack >= 0 && robot(T), have = K && K->network().here();
+  const bool effect = fTrack >= 0 && sv::robot(T), have = K && K->network().here();
   std::string text, why;
   std::vector<uint8_t> sung(M.notes.size(), kHeard);
   if (!effect && !have && fTrack >= 0) sung.assign(M.notes.size(), kNoVoice);
@@ -1065,13 +1158,14 @@ View* fWindow = nullptr;
 
 }  // namespace
 
-View* open(AppCore& app) {
+View* open(AppCore& app, int track) {
   ui::Window& win = app.ui();
   ui::ArrangeScreen* A = app.arrangement();
   if (!A || !A->song()) return nullptr;
   if (fWindow && win.hasLayer(fWindow)) {
     win.raise(fWindow);
-    static_cast<VocalWindow*>(fWindow)->follow();
+    if (track >= 0) static_cast<VocalWindow*>(fWindow)->show(track);
+    else static_cast<VocalWindow*>(fWindow)->follow();
     return fWindow;
   }
   // another clip is picked: the window goes there (chained once for each arrangement screen)
@@ -1085,7 +1179,9 @@ View* open(AppCore& app) {
     };
   }
   const SkSize all = win.size();
-  return fWindow = win.openLayer(std::make_unique<VocalWindow>(app), {(all.width() - kW) / 2, std::max(40.f, (all.height() - 662) / 2)}, false, false);
+  fWindow = win.openLayer(std::make_unique<VocalWindow>(app), {(all.width() - kW) / 2, std::max(40.f, (all.height() - 662) / 2)}, false, false);
+  if (fWindow && track >= 0) static_cast<VocalWindow*>(fWindow)->show(track);
+  return fWindow;
 }
 
 void singerShows(AppCore& app) {
@@ -1103,6 +1199,11 @@ void install(AppCore& app) {
   if (dev::DevicesDock* D = app.devicesDock()) D->vocal = [&app] { open(app); };
   ui::ArrangeScreen* A = app.arrangement();
   if (!A) return;
+  if (A->mixer()) A->mixer()->singerHeld = [&app](int track, int id, double x, double y) {
+    if (fWindow && app.ui().hasLayer(fWindow))
+      if (VocalWindow* w = static_cast<VocalWindow*>(fWindow); w->track() == track) w->singerAt(id, x, y);
+  };
+  if (A->mixer()) A->mixer()->vocal = [&app](int track) { open(app, track); };
   auto before = A->clipMenuExtra;
   A->clipMenuExtra = [before, &app](const std::string& id, std::vector<ui::MenuItem>& items) {
     if (before) before(id, items);

@@ -36,6 +36,17 @@ inline bool sings(const Value& track, std::string_view preset) {
     const Value C = track.get("clips"); for (size_t i = 0; i < C.size(); i++) if (!yes(C.at(i).get("mute")) && sings(C.at(i))) return true;
     return false;
 }
+// Where a singer of the crew is heard from inside the vocal's own stereo picture: Width (percent, 70 = as placed) draws them together or
+// apart, Distance (0..1) takes all of them back. The engine does the same (instruments/thrt.cpp, sung::Part::away).
+struct Heard { double x = 0, y = 0; };   // -1 left .. 1 right, 0 in front .. 1 at the back
+inline Heard heardAt(double x, double y, double width, double back) {
+    return {std::clamp(x * width / 70, -1.0, 1.0), std::clamp(y + (1 - y) * back, 0.0, 1.0)};
+}
+// and back: what the song has to say so that a singer is heard there. Nearly no Width, or all the Distance: then that side of it cannot be
+// told, and stays as it was
+inline Heard writtenAt(Heard at, Heard was, double width, double back) {
+    return {width < 5 ? was.x : std::clamp(at.x * 70 / width, -1.0, 1.0), back > .995 ? was.y : std::clamp((at.y - back) / (1 - back), 0.0, 1.0)};
+}
 // does its crew need the song's chords
 inline bool harmonies(const Value& inst) {
     const Value C = inst.get("vox").get("crew"); for (size_t i = 0; i < C.size(); i++) { const std::string_view k = C.at(i).get("k").str(); if ((k == "up" || k == "dn") && !yes(C.at(i).get("off"))) return true; }

@@ -30,14 +30,14 @@ static std::unique_ptr<Instrument> make(double sr, const std::string& more = "",
     auto I = makeInstrument("thrt"); I->prepare(sr); I->setTempo(bpm); I->setJson(j); return I;
 }
 struct Run { double sr = 48000, bpm = 120, from = 0, to = 10, loop = 0; std::function<int(int)> block = [](int) { return 128; }; std::function<double(double)> tempo; };
-static std::vector<float> sing(Instrument& I, const Run& r) {
+static std::vector<float> sing(Instrument& I, const Run& r, std::vector<float>* right = nullptr) {
     const double secs = (r.to - r.from) * 60 / r.bpm; const long n = (long)(secs * r.sr); std::vector<float> L((size_t)n + 4096), R(L.size()); double u = r.from; int k = 0;
     for (long p = 0; p < n;) {
         const int b = r.block(k++); const double bpf = (r.tempo ? r.tempo(u) : r.bpm) / 60 / r.sr;
         gWatch = true; I.songLoop(0, r.loop > 0 ? r.loop : -1); I.songBeat(u, bpf, true); I.process(&L[(size_t)p], &R[(size_t)p], b); gWatch = false;
         p += b; u += b * bpf; if (r.loop > 0 && u >= r.loop) u -= r.loop;
     }
-    L.resize((size_t)n); return L;
+    L.resize((size_t)n); if (right) { R.resize((size_t)n); *right = std::move(R); } return L;
 }
 static double rms(const std::vector<float>& x, double a, double b, double sr) { double s = 0; long n = 0; for (long i = std::max(0L, (long)(a * sr)); i < (long)(b * sr) && i < (long)x.size(); i++) s += x[(size_t)i] * (double)x[(size_t)i], n++; return std::sqrt(s / std::max(1L, n)); }
 static double hissOf(const std::vector<float>& x, double a, double b, double sr) { double s = 0; long n = 0; for (long i = std::max(1L, (long)(a * sr)); i < (long)(b * sr) && i < (long)x.size(); i++) { const double d = x[(size_t)i] - x[(size_t)i - 1]; s += d * d; n++; } return std::sqrt(s / std::max(1L, n)); }
@@ -73,6 +73,17 @@ int main() {
       auto I = make(sr, crew + S), J = make(sr, S); Run r; const auto x = sing(*I, r), y = sing(*J, r); check(rms(x, .5, 4, sr) > rms(y, .5, 4, sr) * 1.02, "doubles and harmonies join", rms(x, .5, 4, sr), rms(y, .5, 4, sr)); }
     { auto I = make(sr, S), J = make(sr, "\"vdist\":100," + S), K = make(sr, "\"vox\":{\"crew\":[{\"id\":1,\"k\":\"lead\",\"vol\":50}]}," + S); Run r; const auto x = sing(*I, r), y = sing(*J, r), z = sing(*K, r); const double a = rms(x, .5, 4, sr);
       check(rms(y, .5, 4, sr) < a * .6 && hissOf(y, .5, 4, sr) / rms(y, .5, 4, sr) < .8 * hissOf(x, .5, 4, sr) / a, "further away: softer and duller", rms(y, .5, 4, sr), a); check(std::fabs(rms(z, .5, 4, sr) / a - .5) < .02, "a singer's own level", rms(z, .5, 4, sr) / a); }
+    // the quick settings as a lane sets them, while it plays
+    { const std::string one = "\"vox\":{\"crew\":[{\"id\":1,\"k\":\"lead\"}]}," + S, ans = "\"vox\":{\"crew\":[{\"id\":1,\"k\":\"lead\",\"off\":true},{\"id\":2,\"k\":\"adl\"}]}," + S; Run r;
+      auto half = [&](const std::string& song, const char* key) { auto I = make(sr, song), J = make(sr, song); const auto x = sing(*I, r); double lo, hi; check(J->numRef(key, lo, hi) == nullptr, "a quick setting goes by its name"); J->set(key, 50); const auto y = sing(*J, r); return rms(y, .5, 7, sr) / std::max(1e-9, rms(x, .5, 7, sr)); };
+      const double a = half(one, "vlead"), b = half(ans, "vdbl"), c = half(ans, "vlead"), d = half(ans, "vans"); check(std::fabs(a - .5) < .02, "Lead at 50 % halves the lead", a); check(std::fabs(b - .5) < .02, "ad-libs follow Doubles", b);
+      check(std::fabs(c - 1) < .02 && std::fabs(d - .5) < .02, "but not Lead, and they have a level of their own", c, d); }
+    { const std::string two = "\"vox\":{\"crew\":[{\"id\":1,\"k\":\"lead\"},{\"id\":7,\"k\":\"dbl\",\"x\":0,\"y\":0.2}]},\"vlead\":0," + S; Run r;   // a singer in the hand
+      auto I = make(sr, two); std::vector<float> R; sing(*I, r, &R); auto J = make(sr, two); J->set("vp.7.x", -1); J->set("vp.9.x", 1); J->set("vp.7", 1); std::vector<float> R2; const auto y = sing(*J, r, &R2);
+      check(rms(R, .5, 4, sr) > .005 && rms(R2, .5, 4, sr) < rms(R, .5, 4, sr) * .02 && rms(y, .5, 4, sr) > rms(R, .5, 4, sr), "moved to the left, only the left hears it", rms(R, .5, 4, sr), rms(R2, .5, 4, sr));
+      auto K = make(sr, two); K->set("vp.7.y", 1); const auto z = sing(*K, r); check(rms(z, .5, 4, sr) < rms(R, .5, 4, sr) * .6, "moved to the back it is softer", rms(z, .5, 4, sr));
+      const std::string lead = "\"vox\":{\"crew\":[{\"id\":1,\"k\":\"lead\"},{\"id\":7,\"k\":\"dbl\",\"x\":0,\"y\":0.2}]},\"vdbl\":0," + S; auto P = make(sr, lead), Q = make(sr, lead); Run h; h.to = 8; int n = 0; h.block = [&](int) { Q->set("vp.7.x", std::sin(n++ * .05)); return 128; }; Run g; g.to = 8;
+      check(sing(*P, g) == sing(*Q, h), "one is dragged about: the lead sings on, to the bit"); }
     // a line a voice network has finished (sung_shelf.h): with a real singer only such lines are heard
     {
         using namespace al::shelf;
@@ -107,6 +118,24 @@ int main() {
         { const char* two = "\"vox\":{\"crew\":[{\"id\":1,\"k\":\"lead\"},{\"id\":2,\"k\":\"dbl\",\"x\":-1}]},"; auto s2 = std::make_unique<Set>(); s2->id = 5; s2->bps = 2; Line l; l.at = 0; l.to = 4; l.part = 1; auto w = std::make_shared<std::vector<float>>((size_t)(2 * kRate)); for (size_t i = 0; i < w->size(); i++) (*w)[i] = (float)(.3 * std::sin(6.283185307 * 330 * (double)i / kRate)); l.wav = w; s2->lines.push_back(l); Shelf::get().put(std::move(s2));
           auto D = make(sr, two + S + vn(5)); std::vector<float> a((size_t)sr * 2), b(a.size()); for (size_t q = 0; q + 128 <= a.size(); q += 128) { D->songLoop(0, -1); D->songBeat((double)q / sr * 2, 2 / sr, true); D->process(&a[q], &b[q], 128); }
           p = pitchOf(a, 1, sr); check(std::fabs(p - 64.02) < .1 && rms(a, .5, 1.5, sr) > 1.3 * rms(b, .5, 1.5, sr), "a double sings its own line, on its side", rms(a, .5, 1.5, sr), rms(b, .5, 1.5, sr)); }
+        // the quick settings on finished lines: a tone for the lead, a double, a harmony and an ad-lib, each heard by itself
+        { const std::string vk = "\"vk\":{\"kp\":2741,\"kr\":0,\"tl\":[0,594577]},"; const double hz[] = {330, 440, 550, 660};
+          auto song = [&](bool quiet, uint64_t id) { return "\"vox\":{\"crew\":[{\"id\":1,\"k\":\"lead\"},{\"id\":7,\"k\":\"dbl\",\"x\":-0.6,\"y\":0.2" + std::string(quiet ? ",\"off\":true" : "") + "},{\"id\":8,\"k\":\"up\",\"x\":0.6,\"y\":0.2},{\"id\":9,\"k\":\"adl\",\"x\":0.3,\"y\":0.4}]}," + vk + S + vn(id); };
+          auto lines = [&](uint64_t id, std::vector<int> who) { auto s = std::make_unique<Set>(); s->id = id; s->bps = 2; for (size_t q = 0; q < who.size(); q++) { Line l; l.to = 4; l.part = (int)q; auto w = std::make_shared<std::vector<float>>((size_t)(2 * kRate)); for (size_t i = 0; i < w->size(); i++) (*w)[i] = (float)(.2 * std::sin(6.283185307 * hz[who[q]] * (double)i / kRate)); l.wav = w; s->lines.push_back(l); } Shelf::get().put(std::move(s)); };
+          lines(6, {0, 1, 2, 3}); lines(7, {0, 2, 3});   // a silent singer is no part of the choir
+          struct Heard { double l[4], r[4]; std::vector<float> L, R; double all(int q) const { return std::hypot(l[q], r[q]); } };
+          auto hear = [&](const std::string& s, std::vector<std::pair<const char*, double>> set) { auto D = make(sr, s); Heard h; h.L.resize(96000); h.R.resize(96000);
+              for (size_t q = 0; q + 128 <= h.L.size(); q += 128) { if (q == 12800) for (auto& [k, v] : set) D->set(k, v); D->songLoop(0, -1); D->songBeat((double)q / sr * 2, 2 / sr, true); D->process(&h.L[q], &h.R[q], 128); }   // turned while they sing
+              for (int q = 0; q < 4; q++) for (int c = 0; c < 2; c++) { double a = 0, b = 0; for (size_t i = 38400; i < 86400; i++) { const double t = 6.283185307 * hz[q] * (double)i / sr, x = (c ? h.R : h.L)[i]; a += x * std::cos(t); b += x * std::sin(t); } (c ? h.r : h.l)[q] = std::hypot(a, b) / 24000; }
+              return h; };
+          const Heard h0 = hear(song(false, 6), {}); check(std::min({h0.all(0), h0.all(1), h0.all(2), h0.all(3)}) > .003 && h0.l[1] > 1.5 * h0.r[1] && h0.r[2] > 1.5 * h0.l[2], "four finished lines, each at its place", h0.all(1), h0.all(2));
+          auto only = [&](const char* k, double v, std::array<double, 4> want, const char* what) { const Heard h = hear(song(false, 6), {{k, v}}); double off = 0; for (int q = 0; q < 4; q++) off = std::max(off, std::fabs(h.all(q) / h0.all(q) - want[(size_t)q])); check(off < .02, what, off); };
+          only("vlead", 50, {.5, 1, 1, 1}, "finished lines: Lead turns the lead alone"); only("vdbl", 50, {1, .5, 1, .5}, "Doubles the double and the ad-lib"); only("vhar", 50, {1, 1, .5, 1}, "Harmony the harmony");
+          { const Heard h = hear(song(false, 6), {{"width", 0}}); double off = 0; for (int q = 0; q < 4; q++) off = std::max(off, std::fabs(h.l[q] / h.r[q] - 1)); check(off < .02, "without Width all stand in the middle", off); }
+          { const Heard h = hear(song(false, 6), {{"vdist", 100}}); double most = 0; for (int q = 0; q < 4; q++) most = std::max(most, h.all(q) / h0.all(q)); check(most < .6, "with Distance all are softer", most); }
+          { const Heard h = hear(song(false, 6), {{"vp.7.x", 1}, {"vp.7.y", .2}}), b = hear(song(false, 6), {{"vp.7.x", -.6}, {"vp.7.y", 1}}); check(h.l[1] < .02 * h.r[1] && std::fabs(h.all(0) / h0.all(0) - 1) < .01 && std::fabs(h.l[2] / h0.l[2] - 1) < .01, "a double in the hand goes to the right, the others stay", h.l[1], h.r[1]); check(b.all(1) < .5 * h0.all(1), "and to the back it is softer", b.all(1), h0.all(1)); }
+          { const Heard h = hear(song(true, 7), {}); check(h.all(1) < 1e-3 * h0.all(1) + 1e-6 && std::fabs(h.all(0) / h0.all(0) - 1) < .01 && std::fabs(h.all(2) / h0.all(2) - 1) < .01 && std::fabs(h.all(3) / h0.all(3) - 1) < .01, "a double silenced: the others as before", h.all(1), h.all(2)); }
+          bool same = true; for (const char* k : {"human", "press", "breath", "vtune", "vess"}) { const Heard h = hear(song(false, 6), {{k, 90}}); same = same && h.L == h0.L && h.R == h0.R; } check(same, "Human, Power, Breath, Tune and S sounds change no finished line, to the bit"); }
         // keys by hand: a plain tone, no robot
         { auto G = make(sr, S + vn(0)); std::vector<float> a((size_t)sr * 2), c(a.size()); for (size_t q = 0; q + 128 <= a.size(); q += 128) { if (q == 0) G->noteOn(0, 67, .8, -1); if (q == 48000) G->noteOff(0, 67); G->songBeat(0, 2 / sr, false); G->process(&a[q], &c[q], 128); }
           p = pitchOf(a, .6, sr); check(rms(a, .3, .9, sr) > .02 && std::fabs(p - 67) < .5 && rms(a, 1.7, 2, sr) < 1e-3, "a key by hand: a soft tone in tune, and it ends", rms(a, .3, .9, sr), p); }
