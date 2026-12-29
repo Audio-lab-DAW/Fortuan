@@ -174,7 +174,7 @@ void Keeper::look() { soon(.02); }
 const Keeper::Want* Keeper::next() const {
   const Want* best = nullptr;
   uint64_t edit = 0;
-  double far = 0;
+  double apart = 0;
   const double at = fHost.beat ? fHost.beat() : 0;
   for (auto& [id, T] : fTracks)
     for (const Want& w : T.lines) {
@@ -184,7 +184,7 @@ const Keeper::Want* Keeper::next() const {
       const uint64_t n = e == fEdited.end() ? 0 : e->second;
       // from the playhead on; what lies behind it comes after everything before it. A line it stands in is still worth it
       const double d = w.line.end > at ? std::max(0., w.line.beat - at) + (w.line.lead ? 0 : 6) : 1e6 + w.line.beat;
-      if (!best || n > edit || (n == edit && d < far)) { best = &w; edit = n; far = d; }
+      if (!best || n > edit || (n == edit && d < apart)) { best = &w; edit = n; apart = d; }
     }
   return best;
 }

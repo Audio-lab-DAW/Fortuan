@@ -46,7 +46,7 @@ void check(bool ok, const std::string& what) {
   if (!ok || std::getenv("FN_VERBOSE")) std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
   if (!ok) ++gFails;
 }
-bool near(double a, double b, double e = 1e-6) { return std::fabs(a - b) <= e; }
+bool about(double a, double b, double e = 1e-6) { return std::fabs(a - b) <= e; }
 std::string num(double v) { return std::to_string(v); }
 Value parse(const std::string& s) {
   std::string err;
@@ -285,10 +285,10 @@ void lines(const std::string& out) {
     for (int i = 0; i < 3; ++i) {
       const Line& l = L[(size_t)i];
       const auto &a = l.notes.front(), &b = l.notes.back();
-      rests &= near(a.sec, .3) && near(b.sec, .5) && a.word.empty() && b.word.empty() && a.type == 1 && b.type == 1 && !a.pitch && !b.pitch;
+      rests &= about(a.sec, .3) && about(b.sec, .5) && a.word.empty() && b.word.empty() && a.type == 1 && b.type == 1 && !a.pitch && !b.pitch;
       words &= l.notes.size() == 5 && wordsIn(l) == std::vector<std::string>{soundsOf(said[i][0]), soundsOf(said[i][1]), soundsOf(said[i][2])};
       for (size_t k = 1; k + 1 < l.notes.size(); ++k) {
-        pitches &= l.notes[k].pitch == 60 + (int)k - 1 && near(l.notes[k].sec, .5);
+        pitches &= l.notes[k].pitch == 60 + (int)k - 1 && about(l.notes[k].sec, .5);
         types &= l.notes[k].type == 2;
       }
     }
@@ -297,9 +297,9 @@ void lines(const std::string& out) {
     check(pitches, "the notes' pitches and lengths");
     check(types, "each word begins with type 2");
     // at 120 bpm a second is two beats; the clip starts at beat 8
-    check(near(L[0].beat, 8) && near(L[0].at, 8 - .6) && near(L[0].from, 8, 1e-5) && near(L[0].to, 11, 1e-5),
+    check(about(L[0].beat, 8) && about(L[0].at, 8 - .6) && about(L[0].from, 8, 1e-5) && about(L[0].to, 11, 1e-5),
           "constant tempo: at " + num(L[0].at) + " from " + num(L[0].from) + " to " + num(L[0].to));
-    check(near(L[1].beat, 16) && near(L[1].at, 15.4) && near(L[2].beat, 24) && near(L[2].at, 23.4) && L[0].to <= L[1].from + 1e-9 && L[1].to <= L[2].from + 1e-9,
+    check(about(L[1].beat, 16) && about(L[1].at, 15.4) && about(L[2].beat, 24) && about(L[2].at, 23.4) && L[0].to <= L[1].from + 1e-9 && L[1].to <= L[2].from + 1e-9,
           "the other lines stand at their beats, none over the next");
     const std::string first = keys(L);
     r.scene(s);
@@ -361,12 +361,12 @@ void lines(const std::string& out) {
     make(s, {{0, 6}}, "hold me now\nkeep us warm", 120, 8);
     r.scene(s);
     const auto L = r.lines();
-    check(L.size() == 2 && L[0].notes.size() == 5 && near(L[0].notes[3].sec, .275, .02) && near(L[1].from, 11, 1e-5),
+    check(L.size() == 2 && L[0].notes.size() == 5 && about(L[0].notes[3].sec, .275, .02) && about(L[1].from, 11, 1e-5),
           "the last note of a line leaves room for a breath, the next line begins on its beat: " + num(L.size() == 2 ? L[0].notes[3].sec : 0));
     make(s, {{0, 3}}, "hold me now", 120, 0);
     r.scene(s);
     const auto M = r.lines();
-    check(M.size() == 1 && near(M[0].at, 0) && M[0].notes.front().type == 2, "a line on the song's first beat has no rest before it");
+    check(M.size() == 1 && about(M[0].at, 0) && M[0].notes.front().type == 2, "a line on the song's first beat has no rest before it");
   }
   {  // held notes
     song::Song s;
@@ -412,9 +412,9 @@ void tempoChange(const std::string& out) {
   L.erase(std::remove_if(L.begin(), L.end(), [](const Line& l) { return !l.lead; }), L.end());
   check(L.size() == 3, "three lines with a tempo change");
   if (L.size() != 3) return;
-  check(near(L[0].at, at(8) - .6, 1e-5) && near(L[1].beat, 16) && near(L[1].at, at(16) - .6, 1e-5) && near(L[2].at, at(24) - .6, 1e-5),
+  check(about(L[0].at, at(8) - .6, 1e-5) && about(L[1].beat, 16) && about(L[1].at, at(16) - .6, 1e-5) && about(L[2].at, at(24) - .6, 1e-5),
         "tempo change: at " + num(L[1].at) + " for " + num(at(16) - .6));
-  check(near(L[1].from, at(16), 1e-5) && near(L[1].to, at(19), 1e-5) && near(L[1].notes[1].sec, 60. / 90, 1e-5),
+  check(about(L[1].from, at(16), 1e-5) && about(L[1].to, at(19), 1e-5) && about(L[1].notes[1].sec, 60. / 90, 1e-5),
         "tempo change: from " + num(L[1].from) + " to " + num(L[1].to) + ", notes in seconds of the new tempo");
   const std::string vn = r.scene(s);
   Value sc;
@@ -426,15 +426,15 @@ void tempoChange(const std::string& out) {
   check(vn.size() == 16 && b.get("vn").str() == vn, "the engine's node keeps vn");
   bool vs = a.get("vs").size() == 9 && b.get("vs").size() == 9, vr = a.get("vr").size() && b.get("vr").size() == a.get("vr").size();
   for (size_t i = 0; i < b.get("vs").size(); ++i)
-    vs &= near(b.get("vs").at(i).at(0).num(), at(a.get("vs").at(i).at(0).num()), 1e-5);
-  for (size_t i = 0; i < b.get("vr").size(); ++i) vr &= near(b.get("vr").at(i).num(), at(a.get("vr").at(i).num()), 1e-5);
+    vs &= about(b.get("vs").at(i).at(0).num(), at(a.get("vs").at(i).at(0).num()), 1e-5);
+  for (size_t i = 0; i < b.get("vr").size(); ++i) vr &= about(b.get("vr").at(i).num(), at(a.get("vr").at(i).num()), 1e-5);
   check(vs, "vs is on the engine's line");
   check(vr, "vr is on the engine's line");
   const Value tl = a.get("vk").get("tl"), tl2 = b.get("vk").get("tl");
   bool vk = tl.size() > 1 && tl2.size() == tl.size();
-  for (size_t i = 0; vk && i < tl.size(); ++i) vk &= i % 2 ? tl2.at(i).num() == tl.at(i).num() : near(tl2.at(i).num(), at(tl.at(i).num()), 1e-5);
+  for (size_t i = 0; vk && i < tl.size(); ++i) vk &= i % 2 ? tl2.at(i).num() == tl.at(i).num() : about(tl2.at(i).num(), at(tl.at(i).num()), 1e-5);
   check(vk, "vk is on the engine's line");
-  check(b.get("vs").size() > 3 && near(L[1].at + .6, b.get("vs").at(3).at(0).num(), 1e-5), "a line and the score begin its first note at the same beat");
+  check(b.get("vs").size() > 3 && about(L[1].at + .6, b.get("vs").at(3).at(0).num(), 1e-5), "a line and the score begin its first note at the same beat");
 }
 
 // ============================================================================================ 2: the scene and the shelf
@@ -456,10 +456,10 @@ void shelfSet(const std::string& out) {
   check(one.size() == 16 && one.find_first_not_of("0123456789abcdef") == std::string::npos, "then vn, 16 hex: " + one);
   const auto L = r.lines();
   if (const shelf::Set* set = shelf::Shelf::get().take(shelf::idOf(one))) {
-    check(set->lines.size() == 1 && near(set->bps, 2), "its set has the one line, at the song's tempo");
+    check(set->lines.size() == 1 && about(set->bps, 2), "its set has the one line, at the song's tempo");
     if (set->lines.size() == 1 && L.size() == 3) {
       const shelf::Line& l = set->lines[0];
-      check(near(l.at, L[0].at) && near(l.from, L[0].from) && near(l.to, L[0].to) && l.wav && l.wav->size() == (size_t)std::llround(L[0].seconds() * 24000),
+      check(about(l.at, L[0].at) && about(l.from, L[0].from) && about(l.to, L[0].to) && l.wav && l.wav->size() == (size_t)std::llround(L[0].seconds() * 24000),
             "with the right place and sound");
       double t = 0, sum = 0;
       size_t n = 0;
@@ -472,7 +472,7 @@ void shelfSet(const std::string& out) {
         t += y.sec;
       }
       const double rms = n ? std::sqrt(sum / (double)n) : 0;
-      check(near(rms, .5, .03), "sung parts times gain are about .5: " + num(rms));
+      check(about(rms, .5, .03), "sung parts times gain are about .5: " + num(rms));
     }
     shelf::Shelf::give(set);
   } else
@@ -504,7 +504,7 @@ void queue(const std::string& out) {
     check(r.log->asked.size() == 1, "then it begins");
     r.singAll();
     const auto& a = r.log->asked;
-    check(a.size() == 3 && near(a[0].beat, 8) && near(a[1].beat, 16) && near(a[2].beat, 0), "from the playhead on, then what is before it");
+    check(a.size() == 3 && about(a[0].beat, 8) && about(a[1].beat, 16) && about(a[2].beat, 0), "from the playhead on, then what is before it");
   }
   {
     Rig r(out + "/queue-in");
@@ -513,7 +513,7 @@ void queue(const std::string& out) {
     r.beat = 9.5;  // inside the second line
     r.scene(s);
     r.busy();
-    check(!r.log->asked.empty() && near(r.log->asked[0].beat, 8), "the line the playhead stands in comes first");
+    check(!r.log->asked.empty() && about(r.log->asked[0].beat, 8), "the line the playhead stands in comes first");
   }
   {  // the same in a fast and in a slow song
     Rig r(out + "/queue-fast");
@@ -522,7 +522,7 @@ void queue(const std::string& out) {
     r.beat = 3.8;
     r.scene(s);
     r.busy();
-    check(!r.log->asked.empty() && near(r.log->asked[0].beat, 0), "200 bpm: the line the playhead stands in (at its end) comes first: beat " +
+    check(!r.log->asked.empty() && about(r.log->asked[0].beat, 0), "200 bpm: the line the playhead stands in (at its end) comes first: beat " +
                                                                       num(r.log->asked.empty() ? -1 : r.log->asked[0].beat));
   }
   {
@@ -532,7 +532,7 @@ void queue(const std::string& out) {
     r.beat = 7;
     r.scene(s);
     r.busy();
-    check(!r.log->asked.empty() && near(r.log->asked[0].beat, 8), "60 bpm: a line that ended 3 beats ago does not come before the next one: beat " +
+    check(!r.log->asked.empty() && about(r.log->asked[0].beat, 8), "60 bpm: a line that ended 3 beats ago does not come before the next one: beat " +
                                                                       num(r.log->asked.empty() ? -1 : r.log->asked[0].beat));
   }
   {
@@ -541,14 +541,14 @@ void queue(const std::string& out) {
     make(s, kThree, kWords);
     r.scene(s);
     r.busy();
-    check(r.log->asked.size() == 1 && near(r.log->asked[0].beat, 0), "the first line is sung");
+    check(r.log->asked.size() == 1 && about(r.log->asked[0].beat, 0), "the first line is sung");
     check(r.state().singing && r.keeper->lineIs("v", 0) == Keeper::Is::Singing && r.keeper->lineIs("v", 8) == Keeper::Is::Waiting, "state: singing, waiting");
     vocals::setWord(s, clipOf(s), 7, "then");  // in the third line
     r.scene(s);
     check(!r.log->stops, "an edit elsewhere does not stop it");
     r.sing();
     r.busy();
-    check(r.log->asked.size() == 2 && near(r.log->asked[1].beat, 16) && has(r.log->asked[1], "then"), "the line edited last comes first");
+    check(r.log->asked.size() == 2 && about(r.log->asked[1].beat, 16) && has(r.log->asked[1], "then"), "the line edited last comes first");
     vocals::setWord(s, clipOf(s), 7, "so");  // the one that is sung now
     r.scene(s);
     check(r.log->stops == 1, "a line edited while it is sung is stopped: " + num(r.log->stops));
@@ -707,7 +707,7 @@ void failing(const std::string& out) {
     r.scene(s);
     r.sing(way);
     r.busy();
-    check(r.log->asked.size() == 2 && near(r.log->asked[1].beat, 0) && !r.state().failed, "a line that " + what + " once is asked again");
+    check(r.log->asked.size() == 2 && about(r.log->asked[1].beat, 0) && !r.state().failed, "a line that " + what + " once is asked again");
     r.sing(way);
     check(r.state().failed == 1 && r.keeper->lineIs("v", 0) == Keeper::Is::Failed, "a line that " + what + " twice is Failed");
     r.singAll();
