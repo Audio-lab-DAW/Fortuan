@@ -515,6 +515,13 @@ std::string liveSinger(const std::string& track, int id, double x, double y) {
   std::snprintf(b, sizeof b, "\",\"k\":\"inst\",\"p\":{\"vp.%d.x\":%.4f,\"vp.%d.y\":%.4f}}]", id, std::clamp(x, -1.0, 1.0), id, std::clamp(y, 0.0, 1.0));
   return "[{\"n\":\"" + track + b;
 }
+bool storedSinger(const Song& s, const std::string& track, int id, double& x, double& y) {
+  const int t = s.trackIndex(track);
+  if (t < 0) return false;
+  for (const Singer& q : crew(s.value().get("tracks").at((size_t)t)))
+    if (q.id == id) return x = q.x, y = q.y, true;
+  return false;
+}
 std::vector<std::string> crewNames(bool rap) { return rap ? std::vector<std::string>{"Solo", "Rhymes doubled", "Double", "Hook"} : std::vector<std::string>{"Solo", "Double", "Pop chorus", "Choir"}; }
 std::vector<Singer> crewNamed(bool rap, const std::string& n) {
   struct Q { const char* k; double x, y; };
@@ -547,6 +554,14 @@ bool setAlgorithm(Song& s, int track, const std::string& id) {
     t = with(t, "inst", with(I, "vox", with(I.get("vox"), "alg", Value::str(id))));
     return true;
   });
+}
+bool robot(const Value& track) {
+  const std::string alg = algorithm(track);
+  return alg == "sketch" || alg == "scylla";  // Scylla's Band is not built
+}
+bool robotOnly(const Value& track) {
+  const std::vector<Singer> c = crew(track);
+  return !robot(track) && std::all_of(c.begin(), c.end(), [](const Singer& q) { return q.kind == "lead" || q.off; });
 }
 
 vox::Fits fitsAt(const Song& s, const std::string& clip, const std::string& like) {

@@ -342,6 +342,49 @@ int main(int argc, char** argv) {
     check(crew().size() == 6, "a double-click takes a singer away");
   }
 
+  // ---- names: clear of every singer and of each other, also in a crowd
+  {
+    auto clear_ = [&](const char* what) {
+      const ui::Ctx x{R.win().theme(), R.win().text(), R.now};
+      const std::vector<vocal::Stage::Name> n = stage->names(x);
+      const auto c = crew();
+      int shown = 0;
+      bool ok = n.size() == c.size();
+      for (size_t i = 0; ok && i < n.size(); ++i) {
+        if (n[i].r.isEmpty()) continue;
+        ++shown;
+        for (size_t j = 0; j < n.size(); ++j) {
+          const SkPoint q = stage->place(c[j]);
+          ok = ok && (j == i || !SkRect::Intersects(n[i].r, n[j].r)) && !SkRect::Intersects(n[i].r, SkRect::MakeLTRB(q.x() - 8, q.y() - 8, q.x() + 8, q.y() + 8));
+        }
+      }
+      check(ok && shown >= 4, std::string("no name over a singer or a name: ") + what + " (" + std::to_string(shown) + " of " + std::to_string(n.size()) + " written)");
+      return n;
+    };
+    const auto was = crew();
+    clear_("Pop chorus");
+    std::vector<vocal::Singer> many = sv::crewNamed(false, "Choir");
+    many.push_back({20, "dbl", "", .06, .1}), many.push_back({21, "dn", "", -.06, .1});
+    sv::setCrew(R.song(), vocal(), many);
+    R.app->arrangement()->edited(true);
+    R.settle(0.3);
+    const auto n = clear_("ten singers");
+    check(n[2].text == "Double 2" && n[8].text == "Double 3" && n[1].text == "Double" && n[7].text == "Octave", "one more of a kind has its number");
+    R.shot("7-names");
+    // the track is no Vocal any more while a singer is in the hand: the engine goes back to the song's place
+    const SkPoint q = stage->place(crew()[7]);
+    R.ptr(PointerEvent::Move, at(stage, q.x(), q.y())), R.ptr(PointerEvent::Down, at(stage, q.x(), q.y())), R.ptr(PointerEvent::Move, at(stage, q.x() + 50, q.y()));
+    auto& E = R.app->arrangement()->engine();
+    const std::string home = sv::liveSinger(R.song().tracks[(size_t)vocal()].id, crew()[7].id, crew()[7].x, crew()[7].y), moved = E.lastParams;
+    R.song().editTrack(vocal(), "Other instrument", [](fm::Value& t) { t = fm::objWith(t, fm::key("inst"), fm::objWith(t.get("inst"), fm::key("preset"), fm::Value::str("sub"))); return true; });
+    R.ptr(PointerEvent::Up, at(stage, q.x() + 50, q.y()));
+    check(moved.find("vp.") != std::string::npos && moved != home && E.lastParams == home, "let go with nothing written: the engine has the song's place again");
+    R.song().undo();
+    sv::setCrew(R.song(), vocal(), was);
+    R.app->arrangement()->edited(true);
+    R.settle(0.3);
+  }
+
   // ---- dials
   {
     std::vector<View*> dials;
@@ -539,6 +582,33 @@ int main(int argc, char** argv) {
     check(alg() == "sketch", "one undo is the Robot again");
     R.song().undo(), R.app->arrangement()->edited(true), R.settle(0.4);
     check(alg() == "both", "and one more the real voice");
+  }
+
+  // ---- a real singer alone: the dials of the instrument's own voice are dimmed and say why
+  {
+    const auto was = crew();
+    std::vector<View*> dials;
+    std::function<void(View*)> all = [&](View* v) {
+      if (v->describe() == "dial" && !v->hidden()) dials.push_back(v);
+      for (auto& k : v->children()) all(k.get());
+    };
+    all(w);
+    auto idle = [&] { std::string o; for (View* d : dials) o += d->enabled() ? '1' : d->tip == "Robot effect only" ? '0' : '?'; return o; };
+    check(idle() == "1111111", "a crew: every dial is heard");
+    press("Solo");
+    check(idle() == "0000111", "a real singer alone: Human, Power, Breath and Tune are for the Robot effect only (" + idle() + ")");
+    const fm::Value I = R.song().value().get("tracks").at((size_t)vocal()).get("inst");
+    const SkPoint p = at(dials[0], dials[0]->bounds().width() / 2, 24);
+    R.drag(p, {p.x(), p.y() - 30});
+    check(R.song().value().get("tracks").at((size_t)vocal()).get("inst").sameNode(I), "and do not turn");
+    R.shot("14-solo");
+    R.click(mid(faces, faces->card(6)));
+    R.settle(0.4);
+    check(idle() == "1111111" && dials[0]->tip != "Robot effect only", "the Robot effect alone: they turn");
+    R.song().undo();
+    sv::setCrew(R.song(), vocal(), was);
+    R.app->arrangement()->edited(true);
+    R.settle(0.3);
   }
 
   // ---- Clear

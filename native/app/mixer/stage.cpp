@@ -127,10 +127,13 @@ void StagePane::gatherCrew() {
   std::vector<song::vocals::Singer> now = song::vocals::crew(S->trackValue(fPicked));
   std::vector<Dot> was = std::move(fCrew);
   fCrew.clear();
-  for (song::vocals::Singer& q : now) {
+  const std::vector<std::string> names = vocal::singerNames(now);
+  for (size_t i = 0; i < now.size(); ++i) {
+    song::vocals::Singer& q = now[i];
     Dot d;
-    for (const Dot& w : was) if (w.s.id == q.id) { d = w; if (w.s.kind != q.kind) d.textW = 0; if (fDrag.kind == Drag::Singer && fDrag.singer == q.id) q.x = w.s.x, q.y = w.s.y; break; }
+    for (const Dot& w : was) if (w.s.id == q.id) { d = w; if (w.name != names[i]) d.textW = 0; if (fDrag.kind == Drag::Singer && fDrag.singer == q.id) q.x = w.s.x, q.y = w.s.y; break; }
     d.s = std::move(q);
+    d.name = names[i];
     fCrew.push_back(std::move(d));
   }
 }
@@ -321,7 +324,7 @@ void StagePane::project() {
   projectCrew(dirty);
   for (int i = 0; i < (int)fCrew.size(); ++i) {
     Dot& d = fCrew[(size_t)i];
-    if (d.textW <= 0) d.textW = txtW(x, vocal::singerName(d.s.kind), kFs);
+    if (d.textW <= 0) d.textW = txtW(x, d.name, kFs);
     const bool hand = fDrag.kind == Drag::Singer && fDrag.singer == d.s.id;
     if (d.seen) labs.push_back({-1, d.q.x(), d.q.y() + d.rad + 13, d.q.y() - d.rad - 5, d.textW, hand || fHot == Hit{SingerBall, i} ? 1 : 2, d.depth - 100, false, i});
     else if (!d.label.isEmpty()) { join(dirty, d.label); d.label = SkRect::MakeEmpty(); }
@@ -345,7 +348,7 @@ void StagePane::project() {
   for (Lab& l : labs) {
     auto at = [&](float y) { return SkRect::MakeLTRB(l.x - l.w / 2 - 2, y - lh + 3, l.x + l.w / 2 + 2, y + 3); };
     auto taken = [&](float y) { const SkRect r = at(y); for (const SkRect& p : placed) if (SkRect::Intersects(r, p)) return true;
-      if (l.singer >= 0) for (const Dot& d : fCrew) if (d.seen && SkRect::Intersects(r, around(d.q, d.rad))) return true;  // no name over another singer
+      for (const Dot& d : fCrew) if (d.seen && SkRect::Intersects(r, around(d.q, d.rad))) return true;  // no name over a singer
       return false; };
     float y = l.first < 3 && !(l.singer >= 0 && l.first == 2) ? l.y - lh < fTop ? l.alt : l.y : 0;
     for (const float t : {l.y, l.alt, l.y - lh, l.alt + lh}) if (!taken(t) && t - lh > fTop) { y = t; break; }
@@ -380,14 +383,47 @@ void StagePane::projectCrew(SkRect& dirty) {
   const SkRect box = fCam.face(p, fMat) ? p.getBounds().makeOutset(2, 2) : SkRect::MakeEmpty();
   if (box != fMatBox) { join(dirty, fMatBox); join(dirty, box); fMatBox = box; }
   for (Dot& d : fCrew) {
-    const SkRect was = d.box;
     const fm::vocals::Heard h = fm::vocals::heardAt(d.s.x, d.s.y, fCrewWide, fCrewBack);
     d.at = put(h.x, h.y);
     d.seen = fCam.at(d.at, d.q, &d.depth);
     d.rad = d.seen ? std::clamp(fCam.size(K * (d.s.kind == "lead" ? .2f : .17f), d.depth), d.s.kind == "lead" ? 7.5f : 6.f, 15.f) : 0;
+  }
+  spaceCrew();
+  for (Dot& d : fCrew) {
+    const SkRect was = d.box;
     d.box = d.seen ? around(d.q, d.rad + 4) : SkRect::MakeEmpty();
     if (d.box != was) { join(dirty, was); join(dirty, d.box); }
   }
+}
+
+// From where each truly stands, so the same crew always gives the same picture. The lead and the one in the hand stay, the others give way
+void StagePane::spaceCrew() {
+  constexpr float kApart = 1.6f;  // of the larger one's radius, middle to middle
+  auto stays = [&](const Dot& d) { return d.s.kind == "lead" || (fDrag.kind == Drag::Singer && fDrag.moved && fDrag.singer == d.s.id); };
+  for (int pass = 0; pass < 40; ++pass) {
+    bool any = false;
+    for (size_t i = 0; i < fCrew.size(); ++i)
+      for (size_t j = i + 1; j < fCrew.size(); ++j) {
+        Dot &a = fCrew[i], &b = fCrew[j];
+        const float need = kApart * std::max(a.rad, b.rad), wa = stays(a) ? 0.f : 1.f, wb = stays(b) ? 0.f : 1.f;
+        SkPoint v = b.q - a.q;
+        const float len = v.length();
+        if (!a.seen || !b.seen || wa + wb == 0 || len >= need - .05f) continue;
+        v = len > .01f ? v * (1 / len) : SkPoint{1, 0};  // on one spot: side by side
+        const float by = (need - len) / (wa + wb);
+        a.q -= v * (by * wa);
+        b.q += v * (by * wb);
+        any = true;
+      }
+    if (!any) break;
+  }
+}
+
+std::vector<int> StagePane::crewOrder() const {
+  std::vector<int> order(fCrew.size());
+  for (size_t k = 0; k < order.size(); ++k) order[k] = (int)k;
+  std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return fCrew[(size_t)a].depth > fCrew[(size_t)b].depth; });
+  return order;
 }
 
 void StagePane::drawCrew(SkCanvas* c, const Ctx& x) const {
@@ -399,10 +435,7 @@ void StagePane::drawCrew(SkCanvas* c, const Ctx& x) const {
       c->drawPath(p, fillP(withAlpha(b.col, .1f)));
       c->drawPath(p, strokeP(withAlpha(b.col, .6f), 1.2f));
     }
-  std::vector<int> order(fCrew.size());
-  for (size_t k = 0; k < order.size(); ++k) order[k] = (int)k;
-  std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return fCrew[(size_t)a].depth > fCrew[(size_t)b].depth; });
-  for (const int k : order) {
+  for (const int k : crewOrder()) {
     const Dot& d = fCrew[(size_t)k];
     if (!d.seen || c->quickReject(d.box)) continue;
     const bool hand = (fDrag.kind == Drag::Singer && fDrag.singer == d.s.id) || fHot == Hit{SingerBall, k};
@@ -417,7 +450,7 @@ void StagePane::drawCrew(SkCanvas* c, const Ctx& x) const {
 StagePane::SingerSeen StagePane::singer(int i) const {
   if (i < 0 || i >= (int)fCrew.size()) return {};
   const Dot& d = fCrew[(size_t)i];
-  return {d.s.id, d.seen, d.q, d.rad, d.label, d.s.x, d.s.y};
+  return {d.s.id, d.seen, d.q, d.rad, d.label, d.s.x, d.s.y, d.name};
 }
 
 void StagePane::singerMoved(int track, int id, double x, double y) {
@@ -1006,7 +1039,7 @@ void StagePane::paint(SkCanvas* c, const Ctx& x) {
     for (const Dot& d : fCrew) {
       if (!d.seen || d.label.isEmpty() || c->quickReject(d.label)) continue;
       c->drawRect(d.label, fillP(bg));
-      drawTxt(c, x, vocal::singerName(d.s.kind), d.label.left() + 2, d.label.bottom() - 3.5f, kFs, withAlpha(mut, d.s.off ? .5f : 1.f), d.textW + .5f);
+      drawTxt(c, x, d.name, d.label.left() + 2, d.label.bottom() - 3.5f, kFs, withAlpha(mut, d.s.off ? .5f : 1.f), d.textW + .5f);
     }
     if (!fYou.isEmpty()) { c->drawRect(fYou, fillP(bg)); drawTxt(c, x, "you", fYou.left() + 2, fYou.bottom() - 3.5f, kFs, mut); }
     if (fTest && !fTestBox.isEmpty() && !c->quickReject(fTestBox)) {
@@ -1036,7 +1069,9 @@ StagePane::Hit StagePane::hit(SkPoint p) const {
   if (!hits(fView, p)) return {};
   if (fDraw) return {Ground, -1};
   if (fTest && SkPoint::Distance(p, fTestQ) < 11) return {TestBall, -1};
-  if (!fCrew.empty()) {  // a singer, unless the hand is on the channel's own ball: that one takes all of them along
+  if (!fCrew.empty()) {  // as drawn: the singers over the channel's own ball, which takes all of them along; then a hand beside a singer
+    const std::vector<int> order = crewOrder();
+    for (size_t k = order.size(); k-- > 0;) if (const Dot& d = fCrew[(size_t)order[k]]; d.seen && SkPoint::Distance(p, d.q) <= d.rad) return {SingerBall, order[k]};
     const Item& b = fBalls[(size_t)itemOf(fPicked)];
     int near_ = -1;
     float far_ = 1e9f;
@@ -1159,7 +1194,9 @@ bool StagePane::pointer(const PointerEvent& e, SkPoint p) {
     }
     if (h.what == SingerBall) {
       const Dot& d = fCrew[(size_t)h.i];
-      const V3 m = d.at - world(0, 0, 0);
+      V3 m = d.at;
+      if (!fCam.onPlane(d.q, d.at.y, m)) m = d.at;  // from where it is seen: it may stand a little beside its place
+      m = m - world(0, 0, 0);
       fDrag.kind = Drag::Singer;
       fDrag.track = fPicked;
       fDrag.id = fPickedId;
@@ -1335,6 +1372,10 @@ void StagePane::letGo() {
     fDrag = Drag{};
     const int t = S ? S->trackIndex(d.id) : -1;
     if (d.moved && t >= 0 && t == fPicked && song::vocals::setCrew(*S, t, to, "Move singer")) P->commit(true);
+    else if (double x = 0, y = 0; d.moved && S && song::vocals::storedSinger(*S, d.id, d.singer, x, y)) {  // nothing was written: the engine goes back too
+      P->engine().params(song::vocals::liveSinger(d.id, d.singer, x, y));
+      if (P->singerHeld) P->singerHeld(t, d.singer, x, y);
+    }
     sync();
     return;
   }

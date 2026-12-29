@@ -287,12 +287,18 @@ class Stage : public ui::View {
   SkPoint place(const Singer& s) const;
   int picked() const { return fPick; }
   bool holding() const { return fDrag >= 0; }
-  void redraw(const Singer& s);  // where this one stands, and nothing else
+  void redraw(const Singer& s);  // where this one stands, and the names that make room for it
+  void hoverChanged() override;
+  // each singer's name and where it is written: clear of every singer and every other name, empty = no room (the pointer on it shows it)
+  struct Name { std::string text; SkRect r = SkRect::MakeEmpty(); };
+  std::vector<Name> names(const ui::Ctx& x) const;
 
  private:
   int at(SkPoint p) const;
   const Model& M;
-  int fPick = -1, fDrag = -1;
+  void rename();                 // the names again, drawn where one went
+  std::vector<Name> fNames;      // as drawn
+  int fPick = -1, fDrag = -1, fHot = -1;
 };
 
 }  // namespace fn::vocal

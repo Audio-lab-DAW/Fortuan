@@ -96,28 +96,40 @@ double toWall(const al::stage::Room& r, Spot2 p, double ux, double uy) {
   return d;
 }
 
+// Near a wall the area keeps its width: it gives up some of its depth, then comes towards the listener on the same line, so the
+// middle stays in the channel's direction. All of it moves evenly with the channel: nobody jumps while that is dragged
 CrewArea crewArea(const al::stage::Room& r, Spot2 at, double wide) {
+  constexpr double kLeast = 1, kMost = 3, kCome = .65;  // metres deep; how much of the way to the listener it may come
   CrewArea a;
-  a.at = at;
   const double d = std::hypot(at.x, at.y);
   a.away = d > .05 ? Spot2{at.x / d, at.y / d} : Spot2{0, 1};
   a.right = {a.away.y, -a.away.x};
-  a.deep = std::clamp(toWall(r, at, a.away.x, a.away.y), 0.0, 3.0);
   // a sound that is all on one side comes from a loudspeaker, 30 degrees from the middle
-  const Spot2 back{at.x + a.away.x * a.deep, at.y + a.away.y * a.deep};
-  auto reach = [&](double s) { return std::clamp(std::min(toWall(r, at, s * a.right.x, s * a.right.y), toWall(r, back, s * a.right.x, s * a.right.y)), 0.0, .55 * std::max(d, .8) * wide); };
-  a.left = reach(-1);
-  a.rightward = reach(1);
+  const double want = .55 * std::max(d, .8) * wide;
+  auto on = [&](double f) { return Spot2{at.x + a.away.x * f, at.y + a.away.y * f}; };
+  auto free = [&](double f, double deep) {  // to each side, over the whole depth
+    double m = 1e9;
+    for (const Spot2 p : {on(f), on(f + deep)})
+      for (const double s : {-1., 1.}) m = std::min(m, toWall(r, p, s * a.right.x, s * a.right.y));
+    return m;
+  };
+  auto fits = [&](double f, double deep) { return toWall(r, on(f), a.away.x, a.away.y) >= deep && free(f, deep) >= want; };
+  auto edge = [](double yes, double no, auto&& ok) { for (int i = 0; i < 24; ++i) { const double m = (yes + no) / 2; (ok(m) ? yes : no) = m; } return yes; };
+  double f = 0;
+  if (!fits(0, kLeast)) f = fits(-kCome * d, kLeast) ? edge(-kCome * d, 0, [&](double m) { return fits(m, kLeast); }) : -kCome * d;
+  a.at = on(f);
+  a.deep = std::clamp(toWall(r, a.at, a.away.x, a.away.y), 0.0, kMost);
+  if (!fits(f, a.deep)) a.deep = fits(f, kLeast) ? edge(kLeast, a.deep, [&](double m) { return fits(f, m); }) : std::min(a.deep, kLeast);
+  a.half = std::clamp(free(f, a.deep), 0.0, want);
   return a;
 }
 Spot2 crewSpot(const CrewArea& a, double x, double y) {
-  const double s = x * (x < 0 ? a.left : a.rightward), f = y * a.deep;
+  const double s = x * a.half, f = y * a.deep;
   return {a.at.x + a.right.x * s + a.away.x * f, a.at.y + a.right.y * s + a.away.y * f};
 }
 void crewFrom(const CrewArea& a, Spot2 p, double& x, double& y) {
   const double dx = p.x - a.at.x, dy = p.y - a.at.y, s = dx * a.right.x + dy * a.right.y, f = dx * a.away.x + dy * a.away.y;
-  const bool shut = (x > 0 && a.rightward <= .05 && s > -.05) || (x < 0 && a.left <= .05 && s < .05);  // at a wall: that side has no room to show it
-  if (const double w = s < 0 ? a.left : a.rightward; w > .05 && !shut) x = std::clamp(s / w, -1.0, 1.0);
+  if (a.half > .05) x = std::clamp(s / a.half, -1.0, 1.0);
   if (a.deep > .05) y = std::clamp(f / a.deep, 0.0, 1.0);
 }
 

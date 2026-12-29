@@ -368,6 +368,7 @@ bool MixerStrip::voiceDown(const PointerEvent& e, SkPoint p) {
   if (v.what == VocalQuick::Nothing) return true;
   if (v.what == VocalQuick::Chip && fVoice.toggle(*S, tr, v.i)) { P->commit(true); return true; }
   if (v.what != VocalQuick::Dial) { if (P->vocal) P->vocal(tr); return true; }
+  if (fVoice.idle(v.i)) return true;
   const std::string pid = VocalQuick::pid(*S, tr, v.i);
   if (pid.empty() || P->screen()->knobNow(pid) < 0) return true;
   fDialPid = pid;

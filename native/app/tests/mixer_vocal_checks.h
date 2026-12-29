@@ -182,6 +182,32 @@ inline void mixerVocalChecks(MixRig& R) {
   R.settle(0.5);
   check(P->seen(v).in && P->singers() == 6, "Space on: the Vocal stands in the room, its singers around it");
   R.shot("vocal-8-stage-on");
+  auto apart = [&] {  // the nearest two, in radii
+    float least = 99;
+    for (int i = 0; i < P->singers(); ++i)
+      for (int j = i + 1; j < P->singers(); ++j)
+        if (const auto a = P->singer(i), b = P->singer(j); a.seen && b.seen) least = std::min(least, SkPoint::Distance(a.at, b.at) / std::max(a.r, b.r));
+    return least;
+  };
+  auto allHit = [&] {
+    bool all = true;
+    for (int i = 0; i < P->singers(); ++i) if (P->singer(i).seen) all = all && P->hit(P->singer(i).at) == SP::Hit{SP::SingerBall, i};
+    return all;
+  };
+  check(P->singer(1).name == "Double" && P->singer(2).name == "Double 2" && P->singer(4).name == "Higher 2" && Q->voice().names[4] == "Higher 2", "one more of a kind has its number, on its ball and its chip");
+  check(apart() > 1.5f && allHit(), "no singer covers another, and each is taken where it is drawn (" + num(apart()) + " radii apart)");
+  {  // in a corner
+    const auto p0 = S->place(v);
+    const ui::stage::RoomSize z = ui::stage::sizeOf(ui::stage::roomOf(*S));
+    S->movePlace(v, z.w / 2 - .3, z.d / 2 - .3, .1, false);
+    A->edited(true);
+    R.settle(0.4);
+    check(apart() > 1.5f && allHit(), "nor in a corner of the room (" + num(apart()) + ")");
+    R.shot("vocal-8c-stage-corner");
+    S->movePlace(v, p0.x, p0.y, p0.z, false);
+    A->edited(true);
+    R.settle(0.4);
+  }
   P->zoom(1.8f);
   R.settle(0.2);
   R.shot("vocal-8a-stage-zoomed");
@@ -239,6 +265,22 @@ inline void mixerVocalChecks(MixRig& R) {
     const auto p1 = S->place(v);
     check(rest && p1.x == p0.x && p1.y == p0.y && p1.z == p0.z, "the others and the channel stay where they were");
     undoTo(u);
+    // the hand lets go of a singer whose channel is no longer the picked one: nothing is written, the engine goes back
+    {
+      const SkPoint h = dot(k);
+      app.pointer({PointerEvent::Move, h.x(), h.y()});
+      app.pointer({PointerEvent::Down, h.x(), h.y(), 0, 1, 0});
+      app.pointer({PointerEvent::Move, h.x() + 40, h.y(), 0, 1, 0});
+      R.frame();
+      const std::string moved = M->engine().lastParams, home = sv::liveSinger(id, c0[(size_t)k].id, c0[(size_t)k].x, c0[(size_t)k].y);
+      M->selectOnly(0);
+      R.settle(0.1);
+      app.pointer({PointerEvent::Up, h.x() + 40, h.y(), 0, 1, 0});
+      R.settle(0.1);
+      check(moved != home && moved.find("vp.") != std::string::npos && M->engine().lastParams == home && undos() == u, "let go with nothing written: the engine has the song's place again");
+      M->selectOnly(v);
+      R.settle(0.3);
+    }
     // the ball takes all of them along
     const SkPoint d0 = dot(2);
     const SkRect o = P->winRect();
@@ -261,6 +303,27 @@ inline void mixerVocalChecks(MixRig& R) {
     R.shot("vocal-9-stage-narrow");
     undoTo(u);
   }
+  {  // a real singer alone: S sounds does nothing, and says so
+    const size_t u = undos();
+    const std::vector<sv::Singer> was = crew();
+    sv::setCrew(*S, v, sv::crewNamed(false, "Solo"));
+    A->edited(true);
+    R.settle(0.3);
+    SkRect area;
+    const SkRect d = Q->voice().dials[5];
+    const std::string help = Q->helpAt({d.centerX(), d.centerY()}, &area);
+    const double ess = inst("vess", 100);
+    drag(at(Q, d), 0, 40);
+    check(help.find("Robot effect only") != std::string::npos && inst("vess", 100) == ess, "a real singer alone: S sounds is dimmed and stays (" + help + ")");
+    R.shot("vocal-9a-solo");
+    sv::setAlgorithm(*S, v, "sketch");
+    A->edited(true);
+    R.settle(0.3);
+    drag(at(Q, Q->voice().dials[5]), 0, 40);
+    check(inst("vess", 100) < ess && Q->helpAt({d.centerX(), d.centerY()}, &area).find("Robot") == std::string::npos, "with the Robot effect it turns");
+    undoTo(u);
+    check(crew().size() == was.size(), "undone");
+  }
   // ------------------------------------------------------------------------------------------ one stage: both windows
   {
     win = vocal::open(app, v);
@@ -280,6 +343,16 @@ inline void mixerVocalChecks(MixRig& R) {
       R.settle(0.2);
       check(crew()[1].x > c0[1].x + .05 && P->singer(1).x == crew()[1].x, "and stays there");
       R.shot("vocal-10-both");
+      // closed with a singer in the hand: the engine and the room go back to the song's place
+      const sv::Singer q = crew()[1];
+      const SkPoint h = at(W, SkRect::MakeXYWH(W->place(q).x(), W->place(q).y(), 0, 0));
+      app.pointer({PointerEvent::Move, h.x(), h.y()});
+      app.pointer({PointerEvent::Down, h.x(), h.y(), 0, 1, 0});
+      app.pointer({PointerEvent::Move, h.x() - 60, h.y(), 0, 1, 0});
+      const std::string home = sv::liveSinger(id, q.id, q.x, q.y), moved = M->engine().lastParams;
+      closeWin();
+      check(moved != home && M->engine().lastParams == home && P->singer(1).x == q.x, "closed with a singer in the hand: it goes back to where the song has it");
+      app.pointer({PointerEvent::Up, h.x() - 60, h.y(), 0, 1, 0});
     }
     closeWin();
   }

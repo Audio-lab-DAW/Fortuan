@@ -29,8 +29,8 @@ void mixOf(Spot2 p, const RoomSize& r, double& pan, double& gain);  // and back
 // ---- the singers of a Vocal in the room (song/vocals.h). The channel has one place; a singer is heard inside its stereo picture.
 // So they are shown around the channel, as the listener hears them: sideways across the line to it, and away along that line
 struct CrewArea {
-  Spot2 at, away, right;                                        // the channel, metres from the ears; away from the listener, and to the right
-  double left = 0, rightward = 0, deep = 0;                     // how far the picture reaches, metres: all of it is inside the walls
+  Spot2 at, away, right;                                        // the middle of its front, metres from the ears: the channel, or nearer than it by a wall
+  double half = 0, deep = 0;                                    // to each side, and to the back, metres: all of it is inside the walls
 };
 CrewArea crewArea(const al::stage::Room& r, Spot2 channel, double wide);  // wide: the channel's own width in the room, 0..1
 Spot2 crewSpot(const CrewArea& a, double x, double y);           // x, y: where a singer is heard (fm::vocals::heardAt)

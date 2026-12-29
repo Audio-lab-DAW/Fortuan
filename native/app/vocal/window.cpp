@@ -40,6 +40,7 @@ namespace {
 
 constexpr float kW = 1300, kPad = 8, kGap = 8, kRow1 = 172, kRow2 = 262, kRow3 = 158, kVoiceW = 548, kIdeasW = 188;
 constexpr const char* kWinId = "Vocal";
+const char* const kDialTip[7] = {"Small unevenness of a real singer", "How hard voice presses", "Air beside tone", "Pull onto exact note", "Air at top", "Room around voice", "Echo after the voice, an effect on the track"};
 
 bool isVocal(const song::Song& s, int track) {
   return track >= 0 && track < (int)s.tracks.size() && s.value().get("tracks").at((size_t)track).get("inst").get("preset").str() == "thrt";
@@ -105,6 +106,7 @@ class VocalWindow : public ui::Box {
   explicit VocalWindow(AppCore& app);
   ~VocalWindow() override {
     if (fWatched && fWatched == fApp.arrangement()) {
+      putBack();  // closed with a singer in the hand
       fWatched->liveWatch.erase(this);
       fWatched->beatWatch.erase(this);
     }
@@ -136,7 +138,7 @@ class VocalWindow : public ui::Box {
   void play();
   void pick(const std::string& person);
   void pickRobot();
-  static bool robot(const Value& track);  // the Robot effect sings it
+  void putBack();              // a singer was dragged and nothing was written: engine and pictures go back to the song's place
   void addSinger(const std::string& kind);
   void crewTo(const std::vector<Singer>& to, const char* label, bool live = false);
   void dial(int which, double v);
@@ -156,6 +158,8 @@ class VocalWindow : public ui::Box {
   int fTrack = -1;
   std::string fLike, fAuto, fPending, fOnly;  // fOnly: a track without a clip that the window was opened on
   bool fMoved = false;           // a singer was dragged, the song does not know yet
+  std::string fMovedOn;          // on this track
+  int fMovedId = -1;             // this one
   bool fSpreads = false;         // Width or Distance has a lane or a modulator
   bool fDirty = false, fWithSong = true, fOpen = false, fBusy = false;
   int fIdea = 0, fSeed = 0;
@@ -397,9 +401,19 @@ VocalWindow::VocalWindow(AppCore& app) : Box(Box::Panel2, 8, true), fApp(app) {
     arr()->engine().params(sv::liveSinger(tr, id, x, y));
     if (ui::MixerPanel* P = arr()->mixer()) P->stagePane()->singerMoved(fTrack, id, x, y);
     fMoved = true;
+    fMovedOn = tr;
+    fMovedId = id;
   };
   fStage->onDone = [this] {
-    if (std::exchange(fMoved, false)) crewTo(std::vector<Singer>(M.crew), "Move singer");
+    if (!fMoved) return;
+    // another track may have come into view meanwhile: its singers are not these
+    if (fTrack >= 0 && S()->trackIndex(fMovedOn) == fTrack && sv::setCrew(*S(), fTrack, std::vector<Singer>(M.crew), "Move singer")) {
+      fMoved = false;
+      changed();
+      return;
+    }
+    putBack();
+    follow();
   };
   fStage->onRemove = [this](int id) {
     std::vector<Singer> to;
@@ -410,11 +424,10 @@ VocalWindow::VocalWindow(AppCore& app) : Box(Box::Panel2, 8, true), fApp(app) {
   View* dials = sound->add<View>();
   dials->row().grow().justify(3).alignItems(1);
   static const char* const kName[kDials] = {"Human", "Power", "Breath", "Tune", "Shine", "Room", "Echo"};
-  static const char* const kTip[kDials] = {"Small unevenness of a real singer", "How hard voice presses", "Air beside tone", "Pull onto exact note", "Air at top", "Room around voice", "Echo after the voice, an effect on the track"};
   for (int i = 0; i < kDials; ++i) {
     ui::Dial* d = dials->add<ui::Dial>(kName[i], ui::Dial::kLead);
     d->setStyle(ui::Dial::Cap);
-    d->tip = kTip[i];
+    d->tip = kDialTip[i];
     d->format = [](float v) { return std::to_string((int)std::lround(v * 100)) + " %"; };
     d->onPress = [this, i] { dialHold(i, true); };
     d->onRelease = [this, i] { dialHold(i, false); };
@@ -511,7 +524,7 @@ void VocalWindow::refresh() {
   M.bar = std::max(1.0, s.barBeats(0));
   M.fits = M.clip.empty() ? vox::Fits() : sv::fitsAt(s, M.clip, fLike);
   M.person = fTrack < 0 ? std::string() : sv::person(T);
-  M.robot = fTrack >= 0 && robot(T);
+  M.robot = fTrack >= 0 && sv::robot(T);
   M.who = &sv::singerOf(T);
   if (!fStage->holding()) M.crew = sv::crew(T);
   M.width = 70, M.back = 0;
@@ -550,8 +563,12 @@ void VocalWindow::refresh() {
   if (bad) fFit->setColor(ui::pageTheme().rec);
   rows();
   ideas();
-  for (int i = 0; i < kDials; ++i)
+  const bool plain = sv::robotOnly(T);  // the first four shape the instrument's own voice, not a real singer
+  for (int i = 0; i < kDials; ++i) {
     if (!fDial[i]->held()) fDial[i]->setValue((float)dialNow(i));
+    fDial[i]->setEnabled(!(plain && i < 4));
+    fDial[i]->tip = plain && i < 4 ? "Robot effect only" : kDialTip[i];
+  }
   voiceShows();
   fFaces->invalidate();
   fChips->changed();
@@ -859,7 +876,7 @@ void VocalWindow::pick(const std::string& person) {
   if (!ensureClip() || fTrack < 0) return;
   const bool mine = untouched() && !M.text.empty() && !M.rap;
   const Value T = S()->value().get("tracks").at((size_t)fTrack);
-  bool did = robot(T) && sv::setAlgorithm(*S(), fTrack, "both");  // a singer is picked: the Robot effect is off, in the same undo step
+  bool did = sv::robot(T) && sv::setAlgorithm(*S(), fTrack, "both");  // a singer is picked: the Robot effect is off, in the same undo step
   if (sv::person(T) != person) {
     if (did) S()->amendNext();
     if (sv::setPerson(*S(), fTrack, person)) {
@@ -877,6 +894,13 @@ void VocalWindow::pick(const std::string& person) {
 void VocalWindow::crewTo(const std::vector<Singer>& to, const char* label, bool live) {
   if (fTrack < 0 && (!ensureClip() || fTrack < 0)) return;
   if (sv::setCrew(*S(), fTrack, to, label, live)) changed();
+}
+
+void VocalWindow::putBack() {
+  double x = 0, y = 0;
+  if (!std::exchange(fMoved, false) || !S() || !sv::storedSinger(*S(), fMovedOn, fMovedId, x, y)) return;
+  arr()->engine().params(sv::liveSinger(fMovedOn, fMovedId, x, y));
+  if (ui::MixerPanel* P = arr()->mixer()) P->stagePane()->singerMoved(S()->trackIndex(fMovedOn), fMovedId, x, y);
 }
 
 void VocalWindow::addSinger(const std::string& kind) {
@@ -982,15 +1006,11 @@ void VocalWindow::paint(SkCanvas* c, const ui::Ctx& x) {
 // ---------------------------------------------------------------------------------------------------- the real voice
 // Only what can sing now is offered: SoulX (Scylla's Band is not built). The old voice is an effect, a card of its own after
 // the singers, and never stands in for one.
-bool VocalWindow::robot(const Value& track) {
-  const std::string alg = sv::algorithm(track);
-  return alg == "sketch" || alg == "scylla";
-}
 void VocalWindow::voiceShows() {
   if (!S()) return;
   song::Song& s = *S();
   const Value T = fTrack < 0 ? Value() : s.value().get("tracks").at((size_t)fTrack);
-  const bool effect = fTrack >= 0 && robot(T), have = fApp.ai() && singer::have(fApp.ai()->store, "soulx");
+  const bool effect = fTrack >= 0 && sv::robot(T), have = fApp.ai() && singer::have(fApp.ai()->store, "soulx");
   std::string text, why;
   if (!effect && have && fTrack >= 0 && fApp.singer()) {
     const singer::Keeper::State st = fApp.singer()->state(s.tracks[(size_t)fTrack].id);

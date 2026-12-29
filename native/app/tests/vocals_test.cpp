@@ -174,6 +174,19 @@ int main(int argc, char** argv) {
   check(vocals::algorithm(s.value().get("tracks").at(0)) == "both", "both networks are the first choice");
   step(s, "Algorithm", [&] { return vocals::setAlgorithm(s, 0, "sketch"); });
   check(vocals::algorithm(s.value().get("tracks").at(0)) == "sketch" && !vocals::setAlgorithm(s, 0, "none"), "the choice is kept, only a known one");
+  {
+    auto track = [&] { return s.value().get("tracks").at(0); };
+    const auto was = vocals::crew(track());
+    vocals::setCrew(s, 0, vocals::crewNamed(false, "Solo"));
+    check(vocals::robot(track()) && !vocals::robotOnly(track()), "the Robot effect alone: every dial is heard");
+    vocals::setAlgorithm(s, 0, "both");
+    check(!vocals::robot(track()) && vocals::robotOnly(track()), "a real singer alone: some dials are for the Robot effect only");
+    vocals::setCrew(s, 0, was);
+    check(!vocals::robotOnly(track()), "with doubles and harmonies they are heard again");
+    double x = 9, y = 9;
+    check(vocals::storedSinger(s, track().get("id").str().data(), was[1].id, x, y) && x == was[1].x && y == was[1].y && !vocals::storedSinger(s, "nobody", 1, x, y), "the place the song has for a singer");
+    vocals::setAlgorithm(s, 0, "sketch");
+  }
   for (bool rap : {false, true})
     for (const std::string& n : vocals::crewNames(rap)) check(vocals::crewNamed(rap, n).size() == 1 || n != "Solo", "crew " + n);
 
@@ -241,6 +254,23 @@ int main(int argc, char** argv) {
     check(out_ > -1e-6, "none stands in a wall");
     const st::CrewArea front = st::crewArea(st::roomOf(s), {0, 2}, 1);
     check(st::crewSpot(front, 1, 0).x > .5 && st::crewSpot(front, -1, 0).x < -.5 && st::crewSpot(front, 0, 1).y > 2.2, "right is right, and the back is further away");
+    // beside a wall and in a corner the area moves instead of getting narrow, and it moves evenly with the channel
+    const st::RoomSize z = st::sizeOf(st::roomOf(s));
+    double least = 1, jump = 0;
+    st::Spot2 last[3];
+    int step_ = 0;
+    for (double t = -1; t <= 1; t += .005, ++step_) {  // along the right wall, from corner to corner
+      const st::Spot2 at{z.w / 2 - .2, t * (z.d / 2 - .2)};
+      const st::CrewArea a = st::crewArea(st::roomOf(s), at, .7);
+      least = std::min(least, a.half / (.55 * std::hypot(at.x, at.y) * .7));
+      const st::Spot2 now_[3] = {st::crewSpot(a, -1, 0), st::crewSpot(a, 0, .5), st::crewSpot(a, 1, 1)};
+      for (int k = 0; k < 3; ++k) {
+        if (step_) jump = std::max(jump, std::hypot(now_[k].x - last[k].x, now_[k].y - last[k].y));
+        last[k] = now_[k];
+      }
+    }
+    check(least > .98, "at a wall the singers keep their width (" + std::to_string(least) + ")");
+    check(jump < .25, "and none jumps while the channel goes along it (" + std::to_string(jump) + " m a step)");
   }
 
   // ---- the score

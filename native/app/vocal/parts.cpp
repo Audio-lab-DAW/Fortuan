@@ -406,6 +406,14 @@ void Ideas::hoverChanged() {
 const char* singerName(const std::string& k) {
   return k == "lead" ? "Lead" : k == "dbl" ? "Double" : k == "up" ? "Higher" : k == "dn" ? "Lower" : k == "oct" ? "Octave" : k == "spot" ? "Rhymes" : "Ad-lib";
 }
+std::vector<std::string> singerNames(const std::vector<Singer>& crew) {
+  std::vector<std::string> o;
+  for (size_t i = 0; i < crew.size(); ++i) {
+    const auto n = 1 + std::count_if(crew.begin(), crew.begin() + (std::ptrdiff_t)i, [&](const Singer& q) { return q.kind == crew[i].kind; });
+    o.push_back(singerName(crew[i].kind) + (n > 1 ? " " + std::to_string(n) : std::string()));
+  }
+  return o;
+}
 SkColor singerColor(const ui::Theme& t, const std::string& k) {
   if (k == "lead") return t.accent;
   if (k == "dbl") return 0xff7f97bd;                  // colour: a double, grey-blue
@@ -429,7 +437,50 @@ SkPoint Stage::place(const Singer& s) const {
 }
 void Stage::redraw(const Singer& s) {
   const SkPoint q = place(s);
-  invalidate(SkRect::MakeLTRB(q.x() - 34, q.y() - 15, q.x() + 34, q.y() + 28));  // the ball and its name
+  invalidate(SkRect::MakeLTRB(q.x() - 15, q.y() - 15, q.x() + 15, q.y() + 15));
+  rename();
+}
+namespace {
+float ballR(const Singer& s) { return s.kind == "lead" ? 11 : 8.5f; }
+}  // namespace
+std::vector<Stage::Name> Stage::names(const ui::Ctx& x) const {
+  const std::vector<std::string> say_ = singerNames(M.crew);
+  const float size = x.th.fs1, h = bounds().height(), up = size, down = size * .3f;
+  std::vector<Name> o(M.crew.size());
+  std::vector<SkRect> taken{SkRect::MakeLTRB(0, h - 8 - up, 10 + saidWidth(x, "Left", size), h), SkRect::MakeLTRB(bounds().width() - 10 - saidWidth(x, "Right", size), h - 8 - up, bounds().width(), h)};
+  for (const Singer& s : M.crew) {
+    const SkPoint q = place(s);
+    const float r = ballR(s);
+    taken.push_back(SkRect::MakeLTRB(q.x() - r, q.y() - r, q.x() + r, q.y() + r));
+  }
+  std::vector<size_t> order(M.crew.size());
+  for (size_t i = 0; i < order.size(); ++i) order[i] = i;
+  auto first = [&](size_t i) { const Singer& s = M.crew[i]; return s.id == fDrag ? 0 : s.id == fHot ? 1 : s.id == fPick ? 2 : s.kind == "lead" ? 3 : 4; };
+  std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return first(a) < first(b); });
+  for (const size_t i : order) {
+    const SkPoint q = place(M.crew[i]);
+    const float r = ballR(M.crew[i]), w = saidWidth(x, say_[i], size);
+    o[i].text = say_[i];
+    auto at = [&](float left, float base) { return SkRect::MakeLTRB(left, base - up, left + w, base + down); };
+    for (const SkRect& t : {at(q.x() - w / 2, q.y() + r + 12), at(q.x() - w / 2, q.y() - r - 5), at(q.x() + r + 5, q.y() + 4), at(q.x() - r - 5 - w, q.y() + 4)}) {
+      if (!bounds().contains(t) || std::any_of(taken.begin(), taken.end(), [&](const SkRect& z) { return SkRect::Intersects(z, t); })) continue;
+      o[i].r = t;
+      taken.push_back(t);
+      break;
+    }
+  }
+  return o;
+}
+void Stage::rename() {
+  if (!window()) return;
+  std::vector<Name> now_ = names({window()->theme(), window()->text(), now()});
+  if (now_.size() != fNames.size()) { fNames = std::move(now_); invalidate(); return; }
+  for (size_t i = 0; i < now_.size(); ++i)
+    if (now_[i].r != fNames[i].r || now_[i].text != fNames[i].text) invalidate(fNames[i].r.makeOutset(2, 2)), invalidate(now_[i].r.makeOutset(2, 2));
+  fNames = std::move(now_);
+}
+void Stage::hoverChanged() {
+  if (!hovered() && fHot >= 0) fHot = -1, rename();
 }
 int Stage::at(SkPoint p) const {
   for (int i = (int)M.crew.size() - 1; i >= 0; --i) {
@@ -451,16 +502,20 @@ void Stage::paint(SkCanvas* c, const ui::Ctx& x) {
   say(c, x, "Right", b.width() - 8, b.height() - 8, x.th.fs1, x.th.mut, 400, 2);
   for (const Singer& s : M.crew) {
     const SkPoint q = place(s);
-    const float r = s.kind == "lead" ? 11 : 8.5f;
+    const float r = ballR(s);
     SkColor col = singerColor(x.th, s.kind);
     if (s.off) col = ui::mix(col, x.th.display, .35f);
     c->drawCircle(q.x(), q.y(), r, fill(col));
     if (s.id == fPick && focused()) c->drawCircle(q.x(), q.y(), r + 2.5f, stroke(x.th.ink, 1));
-    say(c, x, singerName(s.kind), q.x(), q.y() + r + 12, x.th.fs1, x.th.lab, 400, 1);
   }
+  fNames = names(x);
+  for (const Name& n : fNames)
+    if (!n.r.isEmpty()) say(c, x, n.text, n.r.left(), n.r.bottom() - x.th.fs1 * .3f, x.th.fs1, x.th.lab);
   c->restore();
 }
 bool Stage::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.kind == PointerEvent::Move && fDrag < 0)
+    if (const int h = at(p); h != fHot) fHot = h, rename();
   if (e.kind == PointerEvent::Down && e.button == 0) {
     const int id = at(p);
     fPick = id;
@@ -489,6 +544,7 @@ bool Stage::pointer(const PointerEvent& e, SkPoint p) {
   }
   if (e.kind == PointerEvent::Up && fDrag >= 0) {
     fDrag = -1;
+    rename();
     if (onDone) onDone();
     return true;
   }

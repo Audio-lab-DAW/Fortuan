@@ -405,6 +405,7 @@ bool StagePanel::voicePointer(const PointerEvent& e, SkPoint p) {
   if (e.kind != PointerEvent::Down || e.button != 0 || v.what == VocalQuick::Nothing) return false;
   if (v.what == VocalQuick::Chip && fVoice.toggle(*S, fTrack, v.i)) { fP->commit(true); return true; }
   if (v.what != VocalQuick::Dial) { if (fP->vocal) fP->vocal(fTrack); return true; }
+  if (fVoice.idle(v.i)) return true;
   const std::string pid = VocalQuick::pid(*S, fTrack, v.i);
   if (A->knobNow(pid) < 0) return true;
   fTurn = v.i;

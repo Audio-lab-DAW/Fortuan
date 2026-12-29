@@ -73,6 +73,8 @@ std::vector<Singer> crew(const fm::Value& track);
 bool setCrew(Song& s, int track, const std::vector<Singer>& to, const char* label = "Singers", bool live = false);
 // a singer in the hand: what the engine alone is told (ui engine().params), until setCrew writes the place once
 std::string liveSinger(const std::string& track, int singer, double x, double y);
+// that hand let go and nothing was written: where the song has this singer. false: the track or the singer is gone
+bool storedSinger(const Song& s, const std::string& track, int singer, double& x, double& y);
 std::vector<std::string> crewNames(bool rap);                       // Solo, Double, Pop chorus, Choir; for rap Solo, Rhymes doubled, Double, Hook
 std::vector<Singer> crewNamed(bool rap, const std::string& name);
 
@@ -82,6 +84,9 @@ struct Algorithm { const char *id, *name; };
 const std::vector<Algorithm>& algorithms();  // both (the first choice), soulx, scylla, sketch (shown as Robot effect)
 std::string algorithm(const fm::Value& track);
 bool setAlgorithm(Song& s, int track, const std::string& id);
+bool robot(const fm::Value& track);      // the Robot effect sings it, no real singer
+// a real singer alone: nothing here is made by the instrument's own voice, so Human, Power, Breath, Tune and S sounds do nothing
+bool robotOnly(const fm::Value& track);
 
 // the singer of a track: the chosen person, else the one nearest its mouth's size
 const vox::Person& singerOf(const fm::Value& track);

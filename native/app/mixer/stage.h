@@ -106,7 +106,7 @@ class StagePane : public View {
   struct Seen { int track = -1; bool in = false, moves = false; SkPoint at{0, 0}; float r = 0, level = 0; SkRect label = SkRect::MakeEmpty(); };
   Seen seen(int track) const;            // track -1 = there is no such ball
   // the singers of the picked channel, when it is a Vocal: each a small ball on the floor of the area they can stand in
-  struct SingerSeen { int id = -1; bool seen = false; SkPoint at{0, 0}; float r = 0; SkRect label = SkRect::MakeEmpty(); double x = 0, y = 0; };  // x, y: as the song has it
+  struct SingerSeen { int id = -1; bool seen = false; SkPoint at{0, 0}; float r = 0; SkRect label = SkRect::MakeEmpty(); double x = 0, y = 0; std::string name; };  // x, y: as the song has it
   int singers() const { return (int)fCrew.size(); }
   SingerSeen singer(int i) const;
   SkRect crewRect() const { return fMatBox; }
@@ -153,12 +153,13 @@ class StagePane : public View {
     bool light = false;                  // the engine alone hears it on the way, the song is written when the hand lets go
     std::vector<double> to;              // then: where each of the knobs is meanwhile
     double hx = 0, hy = 0, hz = 0;       // where the hand has it now
-    int singer = -1;                     // Singer: its id; x and y are where it stood on the floor
+    int singer = -1;                     // Singer: its id; x and y are where it was seen on the floor
   };
 
   // one singer of the picked Vocal
   struct Dot {
     song::vocals::Singer s;
+    std::string name;
     V3 at;
     bool seen = false;
     SkPoint q{0, 0};
@@ -168,6 +169,8 @@ class StagePane : public View {
   void gatherCrew();                     // from the song, while a Vocal is picked
   stage::CrewArea area() const;          // where its singers can stand now
   void projectCrew(SkRect& dirty);
+  void spaceCrew();                      // none covers another: those too close stand a little apart in the picture
+  std::vector<int> crewOrder() const;    // as they are drawn, far ones first
   void drawCrew(SkCanvas* c, const Ctx& x) const;
   bool faded(const Item& b) const { return fCrew.size() > 1 && b.track != fPicked; }  // the others step back while a crew shows
   void singerTo(SkPoint p);

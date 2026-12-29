@@ -66,6 +66,8 @@ float VocalQuick::height(int singers, float w, int size) {
 float VocalQuick::lay(const song::Song& s, int track, float x, float y, float w, int size) {
   clear();
   crew = song::vocals::crew(s.trackValue(track));
+  names = vocal::singerNames(crew);
+  plain = song::vocals::robotOnly(s.trackValue(track));
   const float cw = w / 3;
   for (int k = 0; k < 3 * dialRows(size); ++k) dials[k] = SkRect::MakeXYWH(x + (k % 3) * cw, y + (k / 3) * kDialRow, cw, kDialRow - 4);
   y += dialRows(size) * kDialRow;
@@ -88,7 +90,7 @@ SkRect VocalQuick::rect(At a) const {
 }
 std::string VocalQuick::help(At a) const {
   switch (a.what) {
-    case Dial: return tip(a.i);
+    case Dial: return idle(a.i) ? std::string(kD[a.i].name) + "|Robot effect only" : tip(a.i);
     case Chip: return "Singer|Click to silence this singer, again to hear it.";
     case Edit: return "Edit voice|Opens Vocal window: words, melody and where singers stand.";
     default: return {};
@@ -111,13 +113,13 @@ void VocalQuick::paint(SkCanvas* c, const Ctx& x, Lit& lit, const ArrangeScreen*
   for (int k = 0; k < kDials; ++k) {
     const SkRect& r = dials[k];
     if (r.isEmpty() || c->quickReject(r)) continue;
-    const bool in = held == k;
+    const bool in = held == k, idle_ = idle(k);
     const std::string id = pid(s, track, k);
     const double v = in ? n : std::max(0.0, A->knobNow(id));
     std::string name = kD[k].name;
     if (in) if (const song::Knob kn = song::findKnob(song::knobTracks(s.shown(), id), id)) name = kn.text(v);  // in the hand it says where it stands
-    capDial(c, th, {r.centerX(), r.top() + kDialSize / 2}, kDialSize, v, kFrom, kFrom + kSweep, 0, th.accent, in ? pageC(SK_ColorWHITE) : ink);
-    drawFit(c, x, name, r.centerX(), r.top() + kDialSize + 10, 9, 8, in ? ink : lab, r.width() - 1, true, in);
+    capDial(c, th, {r.centerX(), r.top() + kDialSize / 2}, kDialSize, v, kFrom, kFrom + kSweep, 0, idle_ ? th.dis : th.accent, idle_ ? th.dis : in ? pageC(SK_ColorWHITE) : ink);
+    drawFit(c, x, name, r.centerX(), r.top() + kDialSize + 10, 9, 8, idle_ ? th.dis : in ? ink : lab, r.width() - 1, true, in);
   }
   const float rad = corner(4, kCtlR);
   for (size_t i = 0; i < chips.size(); ++i) {
@@ -131,7 +133,7 @@ void VocalQuick::paint(SkCanvas* c, const Ctx& x, Lit& lit, const ArrangeScreen*
     const song::vocals::Singer& q = crew[i];
     const SkColor col = vocal::singerColor(th, q.kind), face = q.off ? pageC(kRow) : mix(col, pageC(kRow), over ? .5f : .38f);
     c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fillP(face));
-    const std::string name = vocal::singerName(q.kind);
+    const std::string& name = names[i];
     const SkColor say = q.off ? (over ? lab : pageC(0xff8a8e9b)) : ink;
     const float tw = std::min(r.width() - 4, txtW(x, name, 9));
     drawFit(c, x, name, r.centerX(), r.centerY() + 3.2f, 9, 8, say, r.width() - 4, true);
