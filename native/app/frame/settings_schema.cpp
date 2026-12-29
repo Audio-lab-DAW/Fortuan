@@ -445,8 +445,11 @@ std::vector<SettingTab> build() {
     T("performance.freeze", "Freeze heavy tracks in background", false, "Tracks nobody edits play from a recording made while nothing plays", "cpu processor load automatic freeze track render cache"),
     H("Measure"),
     A("view.performance", "Performance report…", "CPU of both engines, heaviest tracks, dropouts, Copy report"),
-    A("help.benchmark", "Run benchmark…", "A scripted run with a per-step report"),
+    A("help.benchmark", "Performance test…", "A scripted run with a per-step report", "", "benchmark fps cpu gpu speed"),
+    A("help.benchmarkLight", "Performance test, light only…", "Quick one", "", "benchmark fps cpu gpu speed"),
   }});
+  if (const char* on = std::getenv("FORTUAN_SYSTEM"); on && *on)
+    t.back().rows.push_back(A("help.heatTest", "Heat test, 4 minutes…", "Silent. Which chip gets hot, and how loud the fans have to be", "", "fans hot watts benchmark temperature"));
   // task VMN: Ilja's Chord sets page (14 Dec 2026). The sets themselves are drawn under these rows by midiwin (settingsExtra)
   t.push_back({"chords", "Chord sets", {
     C("cmb.padPage", "Hold Note on Push shows", "groups", {"groups|Groups", "grid|Everything at once"},
@@ -461,10 +464,12 @@ std::vector<SettingTab> build() {
     T("sys.padAccel", "Acceleration", true, "Further when your finger is quick", "trackpad pointer"),
     T("sys.tap", "Tap to click", true, "", "trackpad"),
     T("sys.taps", "Trackpad taps back", true, "You feel each click of a MacBook's own trackpad", "haptic feedback force touch vibrate click"),
+    C("sys.press", "Click needs", "medium", {"soft|Soft press", "medium|Medium press", "hard|Hard press"}, "How hard you press for a click", "trackpad force pressure firm light"),
+    C("sys.feel", "Haptic feedback", "medium", {"soft|Soft", "medium|Medium", "hard|Hard"}, "How strongly you feel it", "trackpad haptic feedback strength loud click"),
     T("sys.grab", "Three fingers grab", false, "Moves windows, clips and text. Desktops then change with four fingers", "trackpad drag gesture"),
     T("sys.palm", "Rests while you type a name", true, "Not while keys play notes", "trackpad palm typing"),
     H("Mouse"),
-    S("sys.mouseSpeed", "Speed", 50, 0, 100, 1, "", "How far pointer goes", "mouse pointer sensitivity tracking"),
+    S("sys.mousePace", "Speed", 50, 0, 100, 1, "", "How far pointer goes", "mouse pointer sensitivity tracking"),
     T("sys.mouseAccel", "Acceleration", true, "Further when your hand is quick", "mouse pointer"),
     T("sys.mouseNatural", "Wheel moves page", false, "Off: wheel moves view", "natural scroll direction reverse"),
     H("Scrolling"),
@@ -484,7 +489,7 @@ std::vector<SettingTab> build() {
     C("sys.accelKind", "Kind", "mac", {"mac|Mac", "linux|Linux", "soft|Soft start", "two|Two speeds", "fine|Fine", "own|Own"}, "", "acceleration curve"),
     C("sys.accelLive", "While Live is on", "two", {"same|The same", "mac|Mac", "linux|Linux", "soft|Soft start", "two|Two speeds", "fine|Fine", "own|Own"}, "Two speeds: exact when slow, across the screen when quick", "acceleration curve stage"),
     H("Keys"),
-    C("sys.layout", "Keyboard", "us", {"us|English (US)"}, "Which letters its keys have", "layout language azerty qwerty qwertz"),
+    C("sys.layout", "Keyboard", "us", {"us|English"}, "Which letters its keys have", "layout language azerty qwerty qwertz"),
     S("sys.repeatWait", "Repeats after", 400, 150, 1000, 10, " ms", "How long a key is held", "key repeat delay"),
     S("sys.repeatRate", "Repeats", 30, 5, 60, 1, " a second", "", "key repeat rate"),
     T("sys.accents", "Hold a letter for é è ë", true, "Only while you type text", "accents umlaut special letters"),

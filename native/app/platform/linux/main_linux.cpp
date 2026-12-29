@@ -856,8 +856,14 @@ class LinuxWindow : public fn::Host {
     float x = 0, y = 0;
     SDL_GetMouseState(&x, &y);
     const fn::Phase p = e.type == SDL_EVENT_PINCH_BEGIN ? fn::Phase::Begin : e.type == SDL_EVENT_PINCH_END ? fn::Phase::End : fn::Phase::Change;
-    core->pinch({toPoints(x), toPoints(y), p == fn::Phase::Change && e.scale > 0 ? e.scale : 1.f, p, mods()});
+    // X11 and Wayland both tell the scale since the fingers came down, not since the last event as SDL's header says: taken as it
+    // came, every step zoomed by the whole pinch again (Ilja, 29 Dec 2026)
+    float step = 1;
+    if (p != fn::Phase::Change) pinched = 1;
+    else if (e.scale > 0) { step = e.scale / pinched; pinched = e.scale; }
+    core->pinch({toPoints(x), toPoints(y), step, p, mods()});
   }
+  float pinched = 1;  // the scale of the pinch so far
   void key(const SDL_KeyboardEvent& e) {
     const uint32_t m = modsOf(e.mod);
     const bool alt = e.scancode == SDL_SCANCODE_LALT;

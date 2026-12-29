@@ -38,7 +38,7 @@ class PowerFiles {
         any = true;
         const std::string is = line(d + "/status");
         draining |= is == "Discharging";
-        if (const std::string c = line(d + "/capacity"); !c.empty()) { sum += std::atof(c.c_str()); ++packs; }
+        if (const std::string c = line(d + "/capacity"); !c.empty()) { sum += is == "Full" ? 100 : std::atof(c.c_str()); ++packs; }
       } else if (type == "Mains" || type.rfind("USB", 0) == 0) {
         plug = true;
         plugged |= line(d + "/online") == "1";
