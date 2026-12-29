@@ -76,7 +76,7 @@ std::vector<Item> make() {
   add("mixbtn", "Mixer button", of("look.mixerButton", {{"skyline", "Skyline"}, {"sliders", "Sliders"}, {"line", "Line"}, {"faders", "Faders"}}), "skyline", "Settings > Layout");
   add("islands", "Transport bar", {O("0", "One bar", {{"look.barIslands", kOff}}), O("1", "Three islands", {{"look.barIslands", kOn}})}, "0", "Settings > Layout");
   add("trackcol", "Track colour", of("look.trackColour", {{"pureLight", "Pure light"}, {"deep", "Deeper"}, {"full", "Full"}}), "pureLight", "Settings > Look");
-  add("clipfill", "Clip colour", of("look.clipFill", {{"pure", "Pure light"}, {"head", "Strong header"}, {"full", "Full colour"}}), "pure", "Settings > Look");
+  add("clipfill", "Clip colour", of("look.clipFill", {{"head", "Strong header"}, {"full", "Full colour"}}), "head", "Settings > Look");
   add("grid", "Grid lines", numbers("look.gridBright", {{10, "Faint"}, {30, "Normal"}, {70, "Bright"}}), "30", "Settings > Look");
   add("snap", "Snap", of("arrange.snap", {{"auto", "Smart"}, {"bar", "Bar"}, {"off", "Off"}}), "auto", "Grid button over tracks", "top.snap");
   add("scroll", "Zoom", of("arrange.zoomStyle", {{"picture", "Like a picture"}, {"wide", "Wider only"}}), "picture", "Settings > Arrange");

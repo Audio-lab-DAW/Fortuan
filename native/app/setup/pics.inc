@@ -51,7 +51,6 @@
     {"trackcol=pureLight", "s|||3a5e9f|||M4 5h24v12h-24Z\ns|||4874c7|||M4 5h2.6v12h-2.6Z\nl|||fff|||M7.5 9H15M7.5 13H12\ns||.8|fff|||M20 7.5h2.6v2.6h-2.6Z\ns||.8|fff|||M23.6 7.5h2.6v2.6h-2.6Z"},
     {"trackcol=deep", "s|||2f4b80|||M4 5h24v12h-24Z\nl|||fff|||M7.5 9H15M7.5 13H12\ns||.8|fff|||M20 7.5h2.6v2.6h-2.6Z\ns||.8|fff|||M23.6 7.5h2.6v2.6h-2.6Z"},
     {"trackcol=full", "s|||4874c7|||M4 5h24v12h-24Z\nl|||fff|||M7.5 9H15M7.5 13H12\ns||.8|fff|||M20 7.5h2.6v2.6h-2.6Z\ns||.8|fff|||M23.6 7.5h2.6v2.6h-2.6Z"},
-    {"clipfill=pure", "s||0.75|45ab88|||M4.5 4h23v14h-23Z\ns||0.9|45ab88|||M4.5 4h23v4h-23Z\nl|1.6||0c2a1f|||M7 15H12M12 12.5H17M17 10.5H23"},
     {"clipfill=head", "s||0.25|45ab88|||M4.5 4h23v14h-23Z\ns|||45ab88|||M4.5 4h23v4h-23Z\nl|1.6||45ab88|||M7 15H12M12 12.5H17M17 10.5H23"},
     {"clipfill=full", "s||1|45ab88|||M4.5 4h23v14h-23Z\ns|||45ab88|||M4.5 4h23v4h-23Z\nl|1.6||0c2a1f|||M7 15H12M12 12.5H17M17 10.5H23"},
     {"grid=10", "q||||||M3 4h26v14h-26Z\nl||0.18||||M7.3 4V18\nl||0.18||||M11.65 4V18\nl||0.18||||M16 4V18\nl||0.18||||M20.35 4V18\nl||0.18||||M24.7 4V18"},

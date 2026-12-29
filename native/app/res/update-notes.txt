@@ -7,7 +7,6 @@ v1.870 [new Help] Screenshot in Feedback. Press Screenshot, draw a box, fit it w
 v1.870 [new Help] Crash reports. After a crash Fortuan sends where it happened and your last steps. Untick to keep it to yourself.
 v1.870 [new Effects] Simple Limiter for tracks. Three dials, clean on bass, light on the computer.
 v1.870 [better Tracks] Calmer track colours. A clean, darker colour that tells what is on, how loud a track is and where it sits.
-v1.870 [better Clips] Colour that tells you more. Quiet notes are fainter, changes show in colour, muted clips are outlines.
 v1.870 [better Playing] Every key plays. The keyboard piano plays letters, numbers and signs, and its window shows your own keyboard.
 v1.870 [better Live] Live turns red. It stands at the far right, and Low latency comes on with it.
 v1.870 [better Notes] Capture is a tape. Notes run into the reel in their track's colour, with the sound behind them.
