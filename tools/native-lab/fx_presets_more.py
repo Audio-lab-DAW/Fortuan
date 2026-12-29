@@ -602,6 +602,13 @@ DRUMS = {
  ],
  'bhole': [
   ('m-hits-three-oct', 'Pitch|Hits thrown up three octaves', dict(trig='Onsets', gsync='Triplet', gnote='1/4', dilate=100, dim=80, glow=30, hold=0, hor=900, mass=115, orbits=4, pfade=6, pgap=42, shift=36, turb=9)),
+  ('m-room-eighths', 'Rhythm|Tight room, eighth echoes', dict(dilate=10, dim=25, hdnote='1/8', hold=0, hor=110, mass=119, tex=55, turb=8)),
+ ],
+ 'filter2': [
+  ('m-bp-growl', 'Crunch|Band-pass growl', dict(drive=98, freq=138, mode='bp', os='1x', out=-3, res=29)),
+ ],
+ 'dbus': [
+  ('m-break-boom', 'Drums|Smashed break with boom', dict(boom=55, comp=True, crunch=42, damp=16000, decay=7, drive=75, freq=54, out=-4, shape='hard', trans=60)),
  ],
 }
 
