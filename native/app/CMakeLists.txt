@@ -394,7 +394,7 @@ target_sources(fn_core PRIVATE cmds/arrange_commands.cpp cmds/live_commands.cpp 
 target_sources(fn_core PRIVATE arrange/track_look.cpp)  # the tracks in full colour
 target_sources(fn_core PRIVATE song/song_key.cpp rest/song_key_window.cpp song/voice_split.cpp rest/voice_window.cpp)  # the song to another key, one track per voice
 target_sources(fn_core PRIVATE song/vocals.cpp ../singing/words.cpp)  # words that are sung or rapped
-target_sources(fn_core PRIVATE singer/singer_files.cpp singer/download_window.cpp singer/soulx_score.cpp singer/lines.cpp singer/keeper.cpp singer/network_soulx.cpp)  # singing networks: download and its window
+target_sources(fn_core PRIVATE singer/singer_files.cpp singer/download_window.cpp singer/soulx_score.cpp singer/lines.cpp singer/pitch.cpp singer/shape.cpp singer/sung_file.cpp singer/keeper.cpp singer/network_soulx.cpp)  # singing networks: download and its window
 target_sources(fn_core PRIVATE arrange/smart_snap.cpp)  # Smart snap, the sums
 target_sources(fn_core PRIVATE rest/link_sync.cpp)  # Ableton Link
 target_sources(fn_core PRIVATE song/section_mix.cpp song/limiter_sections.cpp song/limiter_measure.cpp arrange/section_mixes.cpp)  # a mix of its own for a section
@@ -775,7 +775,7 @@ if(NOT EMSCRIPTEN)
   target_link_libraries(fortuan_native_vocals_test PRIVATE fn_core)
   add_executable(fortuan_native_vocal_window_test tests/vocal_window_test.cpp)  # the Vocal window, used by hand
   target_link_libraries(fortuan_native_vocal_window_test PRIVATE fn_core)
-  add_executable(fortuan_native_singer_test tests/singer_test.cpp)  # Vocal's real voice, line by line (a stand-in network)
+  add_executable(fortuan_native_singer_test tests/singer_test.cpp singer/graft.cpp)  # Vocal's real voice, line by line (a stand-in network)
   target_compile_definitions(fortuan_native_singer_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
   if(FN_ENGINE)  # --real: the lines in a real song, by hand
     target_link_libraries(fortuan_native_singer_test PRIVATE fn_engine_check)

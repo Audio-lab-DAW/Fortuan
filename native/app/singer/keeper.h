@@ -6,6 +6,9 @@
 //             (engine/core/sung_shelf.h), and the scene gets their name. For the song that plays it also notes what is still to sing.
 //   wake()    sings: the line edited last first, then the others from the playhead on. What nobody wants any more is stopped.
 //
+// A line whose pitch someone changed (shape.h) is sung in two steps: freely, as if nothing was changed, and then again along the pitch that
+// was measured in it, with the changes on top. Only the changed stretch of the second is used (graft.h).
+//
 // Finished lines are kept in a folder by what they are (words, notes, lengths, singer, take, network), so nothing is sung twice, also not
 // after opening the song again. A hidden view: its wake-ups are its only clock, and with nothing to do it has none.
 #pragma once
@@ -55,6 +58,11 @@ class Keeper : public ui::View {
   bool renews(const std::string& track, double beat) const;  // and whether its last version is heard meanwhile
   Network& network() { return *fNet; }
 
+  // the pitch of the lead's lines as they are sung (or will be, where a change is not sung yet) between two song beats; a line that was
+  // never sung has none. cents 0 = no pitch there: a consonant, a breath
+  struct Pitch { double beat; int cents; };
+  std::vector<Pitch> pitch(const std::string& track, double from, double to) const;
+
   static constexpr double kRest = 60;    // seconds without work until the network's memory is given back
   static constexpr double kPoll = .2;    // while a line is sung: so often it asks whether it is done
   static constexpr double kSettle = .6;  // so long after an edit it begins: a note that is still dragged is not sung
@@ -64,11 +72,12 @@ class Keeper : public ui::View {
   void wake(double now) override;
 
  private:
-  struct Sound { std::shared_ptr<const std::vector<float>> wav; std::vector<float> level; };  // level: each note's, so that every line is as loud as the others
-  struct Want { Line line; std::string key; bool old = false; };  // old: its last version is heard
-  struct Track { std::vector<Want> lines; std::vector<al::shelf::Line> heard; bool seen = false; };  // heard: what the engine has now
-  const Sound* sound(const std::string& key);  // from memory or the folder; null = not sung yet
+  struct Sound { std::shared_ptr<const std::vector<float>> wav; std::vector<float> level; Curve pitch; };  // level: each note's, so that every line is as loud as the others
+  struct Want { Line line; std::string key, free; bool old = false; };  // free: the key without the changes, the same where there are none. old: its last version is heard
+  struct Track { std::vector<Want> lines; std::vector<al::shelf::Line> heard; song::TempoMap tempo; bool seen = false; };  // heard: what the engine has now
+  const Sound* sound(const std::string& key, const Line& line);  // from memory or the folder; null = not sung yet
   std::string fileOf(const std::string& key) const;
+  bool gaveUp(const Want& w) const;
   const Want* next() const;
   const Want* leadAt(const std::string& track, double beat) const;
   bool wanted(const std::string& key) const;

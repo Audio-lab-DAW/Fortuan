@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 
+#include "singer/shape.h"
 #include "singer/soulx_score.h"
 #include "song/tempo.h"
 #include "value.h"
@@ -22,8 +23,15 @@ struct Line {
   bool lead = true;
   double beat = 0, end = 0; // song beats: its first note, and where the last one stops
   std::vector<std::pair<float, float>> loud;  // seconds, how loud the note there is meant: 0.4 to 1
+  std::vector<Shape> shapes;                  // what someone changed about its pitch; empty = sung freely
+  Swing swing;                                // the singer's own
   double seconds() const;
-  std::string key(const std::string& network) const;  // the same words, notes, lengths, singer and take: the same key
+  // the same words, notes, lengths, singer and take, and the same changes: the same key. free: as if nothing was changed
+  std::string key(const std::string& network, bool free = false) const;
+
+  // given to the network with a changed line (keeper.h): the pitch to follow, and the file of the line as it was sung freely
+  Curve along;
+  std::string first;
 };
 
 // inst: a Vocal of an engine scene, before the tempo changes are put onto the engine's line (song/tempo.h)

@@ -37,13 +37,18 @@ class Soulx : public Network {
     fDone = std::move(done);
     fStopping = false;
     char b[96];
-    std::string l = "sing " + std::to_string(++fJob) + " " + line.who + " 4 " + std::to_string(line.seed) + " " + std::to_string(line.notes.size());
+    std::string l = (line.along.empty() ? "sing " : "follow ") + std::to_string(++fJob) + " " + line.who + " 4 " + std::to_string(line.seed) + " " + std::to_string(line.notes.size());
     for (const Syl& n : line.notes) {
       const long ms = std::lround(n.sec * 1000);  // in whole numbers: a comma from the computer's language never gets in
       std::snprintf(b, sizeof b, " %ld.%03ld %s %d %d", ms / 1000, ms % 1000, n.word.empty() ? "-" : n.word.c_str(), n.pitch, n.type);
       l += b;
     }
+    if (!line.along.empty()) {
+      l += " " + std::to_string(line.along.size());
+      for (int c : line.along) l += " " + std::to_string(c);
+    }
     l += " " + file;
+    if (!line.along.empty()) l += "\t" + line.first;
     if (!fChild && !start()) { fBroken = "the singer did not start"; return finish(false, fBroken); }
     fChild->say(l);
   }

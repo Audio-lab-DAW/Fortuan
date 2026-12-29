@@ -5,6 +5,8 @@
 //   fortuan-singer <network file> <1: on the graphics chip, 0: on the processor> <threads>
 //   <- ready <chip>                                       or   no <why>
 //   -> sing <job> <voice> <steps> <seed> <notes> {<seconds> <sounds, "-" a rest> <pitch> <type>}... <file to write, to the end of the line>
+//   -> follow <the same> {...} <frames> {<MIDI cents, 0 = no pitch>}... <file><tab><its file as it was sung freely>
+//      sings it along this pitch, one number for each 20 ms, and puts what is new of it into the free one: the rest stays as it was
 //   <- done <job> <seconds it took>     stopped <job>     failed <job> <why>
 //   -> stop                                               ends the job that runs, between two looks of the network
 //
@@ -18,7 +20,6 @@
 #include <cstring>
 #include <deque>
 #include <filesystem>
-#include <fstream>
 #include <iostream>
 #include <mutex>
 #include <sstream>
@@ -26,8 +27,11 @@
 #include <thread>
 
 #include "core/ui/resources.h"
+#include "singer/graft.h"
+#include "singer/pitch.h"
 #include "singer/soulx.h"
 #include "singer/soulx_score.h"
+#include "singer/sung_file.h"
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
@@ -65,20 +69,6 @@ bool readVoice(const std::string& id, std::vector<float>& wav, std::vector<Syl>&
     return (int)notes.size() == n && !wav.empty();
   }
   return false;
-}
-
-bool writeWav(const std::string& path, const std::vector<float>& x) {
-  float top = 0;
-  for (float v : x) top = std::max(top, std::fabs(v));
-  const float g = top > .97f ? .97f / top : 1;
-  std::ofstream f(std::filesystem::u8path(path), std::ios::binary);
-  auto u32 = [&](uint32_t v) { f.write((const char*)&v, 4); };
-  auto u16 = [&](uint16_t v) { f.write((const char*)&v, 2); };
-  const uint32_t bytes = (uint32_t)x.size() * 2;
-  f.write("RIFF", 4); u32(36 + bytes); f.write("WAVEfmt ", 8); u32(16); u16(1); u16(1); u32(soulx::kRate); u32(soulx::kRate * 2); u16(2); u16(16); f.write("data", 4); u32(bytes);
-  const size_t edge = 240;  // silent at both ends
-  for (size_t i = 0; i < x.size(); ++i) u16((uint16_t)(int16_t)std::lround(x[i] * g * 32767 * std::min(1.f, (float)std::min(i, x.size() - 1 - i) / edge)));
-  return (bool)f;
 }
 
 struct Inbox {
@@ -133,20 +123,39 @@ int run(const std::string& net, bool gpu, int threads) {
     int n = 0;
     in >> cmd >> job >> who >> o.steps >> o.seed >> n;
     const std::vector<Syl> notes = readNotes(in, n);
+    soulx::Score score = fn::singer::scoreOf(notes);
+    int frames = 0;
+    fn::singer::Curve want;
+    if (cmd == "follow" && in >> frames && frames == (int)score.frame.size())
+      for (int c; (int)want.size() < frames && in >> c;) want.push_back(c), score.f0.push_back(fn::singer::hzOf(c));
     std::getline(in >> std::ws, out);
+    std::vector<float> free;
+    fn::singer::Curve was;
+    if (cmd == "follow") {
+      const size_t tab = out.find('\t');
+      if (tab == std::string::npos || !fn::singer::readSung(out.substr(tab + 1), &free, was) || was.size() != score.f0.size()) score.f0.clear();
+      if (tab != std::string::npos) out.resize(tab);
+    }
     auto done = [&](const std::string& a) { { std::lock_guard<std::mutex> k(box.m); box.jobs.pop_front(); } say(a); };
-    if (cmd != "sing" || (int)notes.size() != n || n < 1 || out.empty() || o.steps < 1) { done("failed " + job + " not a line to sing"); continue; }
+    if ((cmd != "sing" && (cmd != "follow" || score.f0.empty() || score.f0.size() != score.frame.size())) || (int)notes.size() != n || n < 1 || out.empty() || o.steps < 1) { done("failed " + job + " not a line to sing"); continue; }
     if (who != voice) {
       std::vector<float> w;
       std::vector<Syl> v;
-      if (!readVoice(who, w, v) || !s->setVoice(w, fn::singer::scoreOf(v), err)) { voice.clear(); done("failed " + job + " there is no voice " + who); continue; }
+      soulx::Score what;
+      if (readVoice(who, w, v)) {
+        what = fn::singer::scoreOf(v);
+        for (int c : fn::singer::pitchOf(w, v)) what.f0.push_back(fn::singer::hzOf(c));
+      }
+      if (w.empty() || !s->setVoice(w, what, err)) { voice.clear(); done("failed " + job + " there is no voice " + who); continue; }
       voice = who;
     }
     std::vector<float> wav;
     err.clear();
     const auto t0 = std::chrono::steady_clock::now();
-    if (!s->sing(fn::singer::scoreOf(notes), o, wav, err, [] { return !box.stop; })) { done(box.stop ? "stopped " + job : "failed " + job + " " + err); continue; }
-    if (!writeWav(out, wav)) { done("failed " + job + " the file could not be written"); continue; }
+    if (!s->sing(score, o, wav, err, [] { return !box.stop; })) { done(box.stop ? "stopped " + job : "failed " + job + " " + err); continue; }
+    for (size_t i = 0, z = wav.size(); i < std::min<size_t>(240, z); ++i) wav[i] *= (float)i / 240, wav[z - 1 - i] *= (float)i / 240;  // silent at both ends
+    if (!want.empty()) wav = fn::singer::graft(free, wav, was, want);
+    if (!fn::singer::writeSung(out, wav, fn::singer::pitchOf(wav, notes))) { done("failed " + job + " the file could not be written"); continue; }
     char sec[32];
     std::snprintf(sec, sizeof sec, "%.2f", std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
     done("done " + job + " " + sec);

@@ -6,6 +6,7 @@
 
 #include "files/audio.h"
 #include "sha256.h"
+#include "singer/sung_file.h"
 
 namespace fn::singer {
 namespace fs = std::filesystem;
@@ -53,15 +54,26 @@ Keeper::~Keeper() { *fAlive = false; }
 
 std::string Keeper::fileOf(const std::string& key) const { return fFolder + "/" + key + ".wav"; }
 
-const Keeper::Sound* Keeper::sound(const std::string& key) {
+const Keeper::Sound* Keeper::sound(const std::string& key, const Line& line) {
   if (auto i = fSounds.find(key); i != fSounds.end()) return &i->second;
-  return nullptr;
+  if (!fKeeps) return nullptr;  // sung before? then it is in the folder
+  files::Pcm a;
+  std::string err;
+  std::error_code ec;
+  const std::string f = fileOf(key);
+  if (!fs::is_regular_file(P(f), ec) || !files::readAudio(f, a, err) || std::lround(a.sr) != soulx::kRate || a.L.empty()) return nullptr;
+  fs::last_write_time(P(f), fs::file_time_type::clock::now(), ec);  // used today: it stays longest
+  Sound n;
+  n.level = levelsOf(a.L, line);
+  n.wav = std::make_shared<const std::vector<float>>(std::move(a.L));
+  readSung(f, nullptr, n.pitch);
+  return &(fSounds[key] = std::move(n));
 }
 
 std::string Keeper::dress(const std::string& track, const fm::Value& inst, const song::TempoMap& tempo, bool live) {
   if (inst.get("vox").get("alg").str() == "sketch") return "";  // the robot effect is meant
   std::vector<Want> W;
-  for (Line& l : linesOf(inst, tempo)) { std::string k = l.key(fNet->id()); W.push_back({std::move(l), std::move(k)}); }
+  for (Line& l : linesOf(inst, tempo)) { std::string k = l.key(fNet->id()), f = l.shapes.empty() ? k : l.key(fNet->id(), true); W.push_back({std::move(l), std::move(k), std::move(f)}); }
   if (W.empty()) return "";
 
   const double bps = tempo.first() / 60;
@@ -74,21 +86,7 @@ std::string Keeper::dress(const std::string& track, const fm::Value& inst, const
     for (const auto& [t, g] : l.gain) { std::snprintf(b, sizeof b, " %.3f", g); is += b; }
     L.push_back(std::move(l));
   };
-  for (const Want& w : W) {
-    const Sound* s = sound(w.key);
-    if (!s && fKeeps) {  // sung before? then it is in the folder
-      files::Pcm a;
-      std::string err;
-      std::error_code ec;
-      if (fs::is_regular_file(P(fileOf(w.key)), ec) && files::readAudio(fileOf(w.key), a, err) && std::lround(a.sr) == soulx::kRate && !a.L.empty()) {
-        fs::last_write_time(P(fileOf(w.key)), fs::file_time_type::clock::now(), ec);  // used today: it stays longest
-        Sound n;
-        n.level = levelsOf(a.L, w.line);
-        n.wav = std::make_shared<const std::vector<float>>(std::move(a.L));
-        s = &(fSounds[w.key] = std::move(n));
-      }
-    }
-    if (!s) continue;
+  auto lay = [&](const Want& w, const Sound* s, const std::string& key) {
     al::shelf::Line l;
     l.at = w.line.at, l.from = w.line.from, l.to = w.line.to, l.wav = s->wav, l.part = w.line.part, l.bps = bps;
     // the notes' own loudness on top of what the singer made of them, from note to note over 60 ms
@@ -97,7 +95,11 @@ std::string Keeper::dress(const std::string& track, const fm::Value& inst, const
       if (!l.gain.empty()) l.gain.push_back({std::max(l.gain.back().first, t - .06f), l.gain.back().second});
       l.gain.push_back({t, (i < s->level.size() ? s->level[i] : 1.f) * v / .86f});
     }
-    put(std::move(l), w.key);
+    put(std::move(l), key);
+  };
+  for (const Want& w : W) {
+    if (w.free != w.key) sound(w.free, w.line);  // its pitch is shown and needed
+    if (const Sound* s = sound(w.key, w.line)) lay(w, s, w.key);
   }
   // a line that is not there yet: what was heard in its place goes on. Not over a line that is there
   const size_t ready = L.size();
@@ -111,6 +113,8 @@ std::string Keeper::dress(const std::string& track, const fm::Value& inst, const
       if (!at) continue;
       put(o, "old" + std::to_string((uintptr_t)o.wav.get()));
     }
+  for (Want& w : W)  // changed, and nothing of it was heard yet (the song was just opened): without the change
+    if (const auto f = fSounds.find(w.free); f != fSounds.end() && !w.old && !fSounds.count(w.key)) w.old = true, lay(w, &f->second, w.free);
   if (L.size() > ready) std::stable_sort(L.begin(), L.end(), [](const auto& a, const auto& b) { return a.at < b.at; });
 
   if (live) {
@@ -120,6 +124,7 @@ std::string Keeper::dress(const std::string& track, const fm::Value& inst, const
       if (known && std::none_of(T.lines.begin(), T.lines.end(), [&](const Want& o) { return o.key == w.key; })) fEdited[w.key] = ++fEdits;
     T.lines = std::move(W);
     T.heard = L;
+    T.tempo = tempo;
     T.seen = true;
   }
   if (L.empty()) return al::shelf::nameOf(0);
@@ -158,7 +163,7 @@ void Keeper::liveDone() {
 }
 
 bool Keeper::wanted(const std::string& key) const {
-  for (auto& [id, T] : fTracks) for (const Want& w : T.lines) if (w.key == key) return true;
+  for (auto& [id, T] : fTracks) for (const Want& w : T.lines) if (w.key == key || w.free == key) return true;
   return false;
 }
 
@@ -171,6 +176,11 @@ void Keeper::soon(double in) {
 }
 void Keeper::look() { soon(.02); }
 
+bool Keeper::gaveUp(const Want& w) const {
+  for (const std::string* k : {&w.key, &w.free})
+    if (auto f = fFailed.find(*k); f != fFailed.end() && f->second >= 2) return true;
+  return false;
+}
 const Keeper::Want* Keeper::next() const {
   const Want* best = nullptr;
   uint64_t edit = 0;
@@ -179,7 +189,7 @@ const Keeper::Want* Keeper::next() const {
   for (auto& [id, T] : fTracks)
     for (const Want& w : T.lines) {
       if (fSounds.count(w.key)) continue;
-      if (auto f = fFailed.find(w.key); f != fFailed.end() && f->second >= 2) continue;
+      if (gaveUp(w)) continue;
       const auto e = fEdited.find(w.key);
       const uint64_t n = e == fEdited.end() ? 0 : e->second;
       // from the playhead on; what lies behind it comes after everything before it. A line it stands in is still worth it
@@ -212,10 +222,16 @@ void Keeper::wake(double t) {
 void Keeper::begin(const Want& w) {
   std::error_code ec;
   fs::create_directories(P(fFolder), ec);
+  Line line = w.line;
   fNow = w.key;
+  if (w.free != w.key) {
+    const auto f = fSounds.find(w.free);
+    if (f == fSounds.end() || f->second.pitch.empty() || !fs::is_regular_file(P(fileOf(w.free)), ec)) fNow = w.free;  // first as if nothing was changed
+    else line.along = shaped(f->second.pitch, line.shapes, line.swing), line.first = fileOf(w.free);
+  }
   fAwake = true;
   if (fHost.shows) fHost.shows();
-  fNet->sing(w.line, fileOf(w.key) + ".part", [this, alive = std::weak_ptr<bool>(fAlive), key = w.key](bool ok, const std::string& why) {
+  fNet->sing(line, fileOf(fNow) + ".part", [this, alive = std::weak_ptr<bool>(fAlive), key = fNow](bool ok, const std::string& why) {
     if (!alive.expired()) finished(key, ok, why);
   });
   if (!fNow.empty()) soon(kPoll);
@@ -229,7 +245,7 @@ void Keeper::finished(const std::string& key, bool ok, const std::string& why) {
     files::Pcm a;
     std::string err;
     const Line* l = nullptr;
-    for (auto& [id, T] : fTracks) for (const Want& w : T.lines) if (w.key == key) l = &w.line;
+    for (auto& [id, T] : fTracks) for (const Want& w : T.lines) if (w.key == key || w.free == key) l = &w.line;
     ok = files::readAudio(fileOf(key) + ".part", a, err) && !blank(a.L);
     if (ok) {
       fs::rename(part, file, ec);
@@ -240,9 +256,11 @@ void Keeper::finished(const std::string& key, bool ok, const std::string& why) {
       Sound s;
       s.level = levelsOf(a.L, *l);
       s.wav = std::make_shared<const std::vector<float>>(std::move(a.L));
+      readSung(fileOf(key), nullptr, s.pitch);
       fSounds[key] = std::move(s);
     }
     if (ok && l && fHost.changed) fHost.changed();
+    if (ok && l && !l->shapes.empty() && fSounds[key].pitch.empty()) ok = false;  // no pitch in it to put the changes on
     if (!ok) ++fFailed[key];
   } else if (!why.empty()) ++fFailed[key];
   if (!ok) fs::remove(part, ec);
@@ -289,9 +307,9 @@ Keeper::State Keeper::state(const std::string& track) const {
       ++s.lines;
       if (fSounds.count(w.key)) { ++s.ready; continue; }
       s.renewing += w.old;
-      if (auto f = fFailed.find(w.key); f != fFailed.end() && f->second >= 2) ++s.failed;
+      if (gaveUp(w)) ++s.failed;
       else left = true;
-      if (w.key == fNow) s.singing = true;
+      if (w.key == fNow || w.free == fNow) s.singing = true;
     }
   }
   s.broken = fNet->broken();
@@ -321,12 +339,30 @@ bool Keeper::renews(const std::string& track, double beat) const {
   const Want* at = leadAt(track, beat);
   return at && at->old && !fSounds.count(at->key);
 }
+std::vector<Keeper::Pitch> Keeper::pitch(const std::string& track, double from, double to) const {
+  std::vector<Pitch> o;
+  const auto t = fTracks.find(track);
+  if (t == fTracks.end()) return o;
+  const song::TempoMap& tempo = t->second.tempo;
+  for (const Want& w : t->second.lines) {
+    if (!w.line.lead || w.line.end < from || w.line.beat > to) continue;
+    const auto now = fSounds.find(w.key), free = fSounds.find(w.free);
+    Curve c;
+    if (now != fSounds.end()) c = now->second.pitch;
+    else if (free != fSounds.end()) c = shaped(free->second.pitch, w.line.shapes, w.line.swing);
+    if (!c.empty()) c.back() = 0;  // two lines are never joined
+    const double at = w.line.at / (tempo.first() / 60);
+    for (size_t i = 0; i < c.size(); ++i)
+      if (const double b = tempo.beatOf(at + (i + .5) * soulx::kHop / soulx::kRate); b >= from && b <= to) o.push_back({b, c[i]});
+  }
+  return o;
+}
 Keeper::Is Keeper::lineIs(const std::string& track, double beat) const {
   const Want* at = leadAt(track, beat);
   if (!at) return Is::None;
   if (fSounds.count(at->key)) return Is::Ready;
-  if (at->key == fNow) return Is::Singing;
-  if (auto f = fFailed.find(at->key); f != fFailed.end() && f->second >= 2) return Is::Failed;
+  if (at->key == fNow || at->free == fNow) return Is::Singing;
+  if (gaveUp(*at)) return Is::Failed;
   return Is::Waiting;
 }
 

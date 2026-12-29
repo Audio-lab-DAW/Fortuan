@@ -29,6 +29,8 @@ struct Model {
   std::string person;              // the picked one, "" = none
   bool robot = false;              // the Robot effect sings, not a singer
   std::vector<uint8_t> sung;       // per note: kHeard, or why the real singer's line of it is not heard as it stands
+  struct At { double b; int cents; bool operator==(const At&) const = default; };
+  std::vector<At> pitch;           // what the real singer sang, every 20 ms, in clip beats and MIDI cents; 0 = no pitch there. Lines not sung yet have none
   int sel = -1;                    // the picked note (place in `notes`)
   double beat = -1;                // clip beat heard now, -1 = not playing
   std::vector<vox::Sung> ghost;    // an idea under the pointer
@@ -110,7 +112,7 @@ class Chips : public ui::View {
   std::string fLit;
 };
 
-// ---- step 3: the melody: notes, their words, the pitch as it will be sung
+// ---- step 3: the melody: notes, their words, the pitch as it was sung (for a line that is not sung yet, faintly, how it is meant)
 class Roll : public ui::View {
  public:
   explicit Roll(Model& m) : M(m) { clips = true; scrolls = 7; }
@@ -118,6 +120,9 @@ class Roll : public ui::View {
   std::function<void(double at, double len, int pitch)> onAdd;
   std::function<void(int note, double at, double len, int pitch)> onMove;  // live until onDone
   std::function<void(int note, bool vibrato, double v)> onShape;            // live until onDone
+  // a stroke over a note (live until onDone): what was sung there before it, and the stroke; 0..1 of the note, semitones from it
+  std::function<void(int note, const song::vocals::Path& sung, const song::vocals::Path& stroke)> onDraw;
+  bool draws = false;                                                       // the hand draws the pitch, and moves no notes
   std::function<void()> onDone, onDelete;
   std::function<void(int note, const std::string& word)> onWord;
   void changed();
@@ -134,7 +139,7 @@ class Roll : public ui::View {
   void viewTo(double beat);                     // the first beat in sight
   SkRect noteRect(int i) const;                // empty = no such note
   SkPoint handleAt(int i, bool vibrato) const;  // the dot of a picked note; {-1, -1} = it has none
-  SkPoint pointAt(double beat, int pitch) const;
+  SkPoint pointAt(double beat, double pitch) const;
   void editWord(int i);                         // the field over a note
   void endWord(bool keep);
   ui::TextField* wordField() const { return fField; }
@@ -151,14 +156,19 @@ class Roll : public ui::View {
   SkRect thumb() const;   // the bar at the foot, empty when all is in sight
   int hit(SkPoint p) const;
   int scalePitch(double beat, int pitch) const;
+  void drawTo(SkPoint p);
+  void paintPitch(SkCanvas* c, std::vector<SkRect>& joins);
   Model& M;
   int fLo = 55, fHi = 77;
   double fView = 0;
-  enum class G { None, Move, Size, Slide, Vib, Bar } fG = G::None;
+  enum class G { None, Move, Size, Slide, Vib, Bar, Draw } fG = G::None;
   int fAt = -1;
   double fDownB = 0, fB0 = 0, fL0 = 0;
   int fP0 = 0;
   bool fMoved = false;
+  std::vector<Model::At> fSung;                       // the pitch as the stroke found it
+  std::vector<std::pair<double, double>> fStroke;     // clip beats, semitones, in order of time
+  double fLast = 0;
   ui::TextField* fField = nullptr;
   int fFieldNote = -1;
 };

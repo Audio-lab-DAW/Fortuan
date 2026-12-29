@@ -25,8 +25,10 @@
 #include "include/core/SkSurface.h"
 #include "json.h"
 #include "platform/fontmgr.h"
+#include "singer/graft.h"
 #include "singer/keeper.h"
 #include "singer/soulx_score.h"
+#include "singer/sung_file.h"
 #include "song/song.h"
 #include "song/vocals.h"
 
@@ -56,6 +58,21 @@ Value parse(const std::string& s) {
 }
 
 // ---- the stand-in network: what was asked of it, and what the test lets it answer
+// what a stand-in says it sang: the notes, or the pitch it was given, with a swing on long ones
+singer::Curve sungBy(const Line& l) {
+  if (!l.along.empty()) return l.along;
+  singer::Curve c((size_t)(l.seconds() * 50 + 1e-6), 0);
+  double t = 0;
+  for (const singer::Syl& n : l.notes) {
+    if (!n.word.empty())
+      for (size_t f = (size_t)std::lround((t + .04) * 50); f < std::min(c.size(), (size_t)std::lround((t + n.sec) * 50)); ++f) {
+        const double u = f * .02 - t;
+        c[f] = n.pitch * 100 + (u > .2 ? (int)std::lround(30 * std::sin((u - .2) * 2 * 3.14159265358979 * 5.5)) : 0);
+      }
+    t += n.sec;
+  }
+  return c;
+}
 enum class Way { Tone, Silent, Fails };
 struct Log {
   std::vector<Line> asked;
@@ -82,10 +99,7 @@ struct Log {
           a.L[i] = (float)(.1 * std::sqrt(2.) * std::sin(i * 2 * 3.14159265358979 * 200 / 24000));
       t += y.sec;
     }
-    files::WriteOpts o;
-    o.bits = 32;
-    std::string err;
-    if (!files::writeAudio(files.back(), a, o, err)) check(false, "the stand-in writes its file: " + err);
+    check(singer::writeSung(files.back(), a.L, sungBy(l)), "the stand-in writes its file");
   }
   void finish(bool good, const std::string& w) {
     auto d = std::move(done);
@@ -873,6 +887,133 @@ void rows() {
     check(r.frame == frame, k + "frames as SoulX's (" + num((double)r.frame.size()) + " for " + num((double)frame.size()) + ")");
   }
 }
+// ============================================================================================ the pitch: measured, changed, put together
+void pitches() {
+  // a voice made of eight overtones: a rest, C4 with a slide into it, up to G4 with a swing, a rest
+  const std::vector<singer::Syl> N{{.3, "", 0, 1}, {.8, "AA1", 60, 2}, {1, "AA1", 67, 2}, {.4, "", 0, 1}};
+  std::vector<float> x((size_t)(2.5 * 24000), 0.f);
+  auto cents = [](double t) { return t < 1.1 ? 6000 - 150 * std::exp(-(t - .3) / .05) : 6700 + 50 * std::sin((t - 1.1) * 2 * 3.14159265358979 * 5.5); };
+  double ph = 0;
+  for (size_t i = 7200; i < (size_t)(2.1 * 24000); ++i) {
+    ph += 440 * std::exp2((cents(i / 24000.) - 6900) / 1200) / 24000;
+    for (int k = 1; k < 9; ++k) x[i] += (float)(.1 / k * std::sin(2 * 3.14159265358979 * k * ph));
+  }
+  const singer::Curve c = singer::pitchOf(x, N);
+  check(c.size() == 125, "a number for each 20 ms: " + num((double)c.size()));
+  double most = 0;
+  int none = 0, ghost = 0;
+  for (size_t f = 0; f < c.size(); ++f) {
+    const double t = (f + .5) * .02;
+    if (t < .28 || t > 2.12) ghost += c[f] != 0;
+    else if (t > .33 && t < 2.07 && std::fabs(t - 1.1) > .03) c[f] ? most = std::max(most, std::fabs(c[f] - cents(t))) : ++none;
+  }
+  check(!none && !ghost && most < 12, "the pitch is measured: " + num(most) + " cents off at most, " + num(none) + " missing, " + num(ghost) + " in a rest");
+
+  singer::Shape s;
+  s.from = 1.1, s.to = 2.1, s.pitch = 67;
+  const singer::Swing own{.4, 5.5};
+  check(singer::shaped(c, {s}, own) == c, "no change, the same pitch");
+  auto swing = [&](const singer::Curve& q) { int lo = 99999, hi = 0; for (size_t f = 72; f < 98; ++f) lo = std::min(lo, q[f]), hi = std::max(hi, q[f]); return (hi - lo) / 2; };
+  s.vibrato = 0;
+  const singer::Curve calm = singer::shaped(c, {s}, own);
+  s.vibrato = 2;
+  const singer::Curve wide = singer::shaped(c, {s}, own);
+  check(swing(calm) < 15 && swing(c) > 40 && swing(wide) > 85, "vibrato: none " + num(swing(calm)) + ", as sung " + num(swing(c)) + ", twice " + num(swing(wide)));
+  check(std::equal(c.begin(), c.begin() + 55, wide.begin()), "the note before stays as it is");
+  s = {};
+  s.from = .3, s.to = 1.1, s.pitch = 60, s.slide = 0;
+  const singer::Curve straight = singer::shaped(c, {s}, own);
+  check(c[16] < 5950 && std::abs(straight[16] - 6000) < 15, "no slide in: " + num(c[16]) + " is " + num(straight[16]));
+  s.slide = 1, s.drawn = {{0, 0}, {.5f, 3}, {1, 0}};
+  const singer::Curve hill = singer::shaped(c, {s}, own);
+  check(std::abs(hill[35] - 6300) < 20 && hill[5] == 0 && hill[60] == c[60], "a drawn hill: " + num(hill[35]));
+
+  std::vector<float> again = x;
+  for (float& v : again) v *= -1;  // as unlike as can be
+  const std::vector<float> g = singer::graft(x, again, c, calm);
+  size_t first = g.size(), last = 0;
+  float jump = 0;
+  for (size_t i = 1; i < g.size(); ++i) {
+    if (g[i] != x[i]) first = std::min(first, i), last = i;
+    jump = std::max(jump, std::fabs(g[i] - g[i - 1]));
+  }
+  check(first > 1.15 * 24000 && last < 2.25 * 24000 && g[40000] == again[40000], "only the changed note is new: " + num(first / 24000.) + " to " + num(last / 24000.));
+  check(jump < .3f, "without a click: " + num(jump));
+  check(singer::graft(x, again, c, c) == x, "nothing changed, nothing new");
+}
+
+// a change is sung on top of the line as it was sung freely
+void shaping(const std::string& out) {
+  const std::string dir = out + "/shape";
+  song::Song s;
+  make(s, {{0, 3, 2}, {12, 3, 2}}, "hold me now\nkeep us warm");
+  const std::string id = clipOf(s);
+  std::string free;
+  {
+    Rig r(dir);
+    r.scene(s);
+    check(r.keeper->pitch("v", 0, 99).empty(), "a line that was never sung has no pitch to show");
+    r.singAll();
+    free = r.scene(s);
+    const auto P = r.keeper->pitch("v", 0, 99);
+    int on = 0, right = 0;
+    for (const auto& p : P)
+      if (p.cents) ++on, right += std::abs(p.cents - 100 * (60 + (int)(p.beat >= 12 ? (p.beat - 12) / 2 : p.beat / 2))) <= 31;
+    check(on > 200 && right > on * 9 / 10, "the pitch that was sung, at its beats: " + num(right) + " of " + num(on));
+    vocals::NoteWord w = vocals::wordAt(s.clipValue(id), 1);
+    w.vibrato = 0, w.vibratoSet = true;
+    vocals::shapeNote(s, id, 1, w);
+    r.scene(s);
+    const Keeper::State a = r.state();
+    check(a.ready == 1 && a.renewing == 1 && r.keeper->renews("v", 0), "a dot moved: that line is renewed, and heard as it was meanwhile");
+    int swings = 0;
+    for (const auto& p : r.keeper->pitch("v", 2.6, 3.9)) swings = std::max(swings, std::abs(p.cents - 6100));
+    check(swings < 12, "the line on screen follows the hand at once: " + num(swings));
+    const size_t n = r.log->asked.size();
+    r.busy();
+    const Line l = r.log->asked.back();
+    check(r.log->asked.size() == n + 1 && !l.along.empty() && fs::is_regular_file(fs::u8path(l.first)), "it is asked for once, along a pitch and with the free line beside it");
+    singer::Curve was;
+    singer::readSung(l.first, nullptr, was);
+    bool same = was.size() == l.along.size(), other = false;
+    for (size_t f = 0; same && f < was.size(); ++f) {
+      const double t = (f + .5) * .02;
+      if (t < 1 || t > 2) same &= was[f] == l.along[f];
+      else other |= was[f] != l.along[f];
+    }
+    check(same && other, "only the changed note's pitch is another one");
+    r.log->answer();
+    r.run(.5);
+    check(r.state().ready == 2 && r.scene(s) != free, "it is there, and heard");
+    check(!r.log->busy() && r.log->asked.size() == n + 1, "nothing else is sung");
+    s.undo();
+    check(r.scene(s) == free && r.state().ready == 2, "undo: the free line is back at once");
+    vocals::drawPitch(s, id, 0, {{.1, 0}, {.5, .1}, {.9, 0}}, {{.4, 1}, {.6, 2}});
+    const Value ps = s.clipValue(id).get("notes").at(0).get("nex").get("ps");
+    check(ps.size() == 4 && near(ps.at(1).at(0).num(), .4) && near(ps.at(2).at(1).num(), 2), "a stroke takes the place of what lies under it: " + num((double)ps.size()));
+    check(vocals::changed(s.clipValue(id), 0) && !vocals::changed(s.clipValue(id), 1), "the note knows that it was changed");
+    r.scene(s);
+    r.singAll();
+    check(r.state().ready == 2, "the drawn line is sung");
+  }
+  {  // on another computer: only what the song says is known
+    Rig r(out + "/shape2");
+    r.scene(s);
+    r.busy();
+    check(r.log->asked.size() == 1 && r.log->asked[0].along.empty(), "a changed line that was never sung is first sung freely");
+    r.log->answer();
+    r.run(.2);
+    r.scene(s);
+    r.busy();
+    check(r.log->asked.size() == 2 && !r.log->asked[1].along.empty() && r.keeper->renews("v", 0), "then with the change; until then it is heard without");
+    r.singAll();
+    check(r.state().ready == 2 && r.log->asked.size() == 3, "all lines are there: " + num((double)r.log->asked.size()));
+  }
+  check(vocals::asSung(s, id, -1) && !vocals::changed(s.clipValue(id), -1) && !s.clipValue(id).get("notes").at(0).get("nex").isObj(), "As sung takes every change away");
+  Rig r(dir);
+  check(r.scene(s) == free, "and the free lines are heard, without singing");
+}
+
 // ============================================================================================ by hand: the real singer in a real song
 // --real PROGRAM WEIGHTS: fortuan-singer sings the lines of a small song, and 421Thalamus writes it before and after (OUT/real-*.wav)
 #ifdef FN_ENGINE
@@ -934,6 +1075,19 @@ void real(const std::string& out, const std::string& program, const std::string&
     check(k->state().lines > 0 && k->state().ready == k->state().lines, name + ": every line was sung (" + k->state().broken + ")");
     check(r.scene(s).size() == 16, name + ": the scene names the finished lines");
     render("real.wav");
+    {  // the last note with twice the vibrato, the first one bent up and down: only they are new
+      vocals::NoteWord w = vocals::wordAt(s.clipValue(id), 16);
+      w.vibrato = 2, w.vibratoSet = true;
+      vocals::shapeNote(s, id, 16, w);
+      vocals::Path now;
+      for (const auto& q : k->pitch("v", 4, 5.5)) if (q.cents) now.push_back({(q.beat - 4) / 1.5, q.cents / 100. - N[0].p});
+      check(!now.empty() && vocals::drawPitch(s, id, 0, now, {{.4, 0}, {.6, 2}, {.8, -.5}}), name + ": the pitch that was sung is known, and drawn over");
+      r.scene(s);
+      while (k->state().ready < k->state().lines && secs() < 900 && k->state().broken.empty() && !k->state().failed) { r.frame(.05); std::this_thread::sleep_for(std::chrono::milliseconds(50)); }
+      check(k->state().ready == k->state().lines, name + ": the changed lines were sung again");
+      r.scene(s);
+      render("real-changed.wav");
+    }
     k->quit();
   }
 }
@@ -967,6 +1121,8 @@ int main(int argc, char** argv) {
   renewing(O);
   failing(O);
   resting(O);
+  pitches();
+  shaping(O);
   rows();
 
   std::printf("singer_test: %d checks, %d failed\n", gChecks, gFails);

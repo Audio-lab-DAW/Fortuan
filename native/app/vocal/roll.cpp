@@ -1,5 +1,5 @@
-// Fortuan Native: the Vocal window's melody grid (parts.h). Notes stand with their words, the line through them is the pitch as
-// it will be sung, the chords stand at the top. A note is moved and stretched by hand; the two dots of a picked one set how
+// Fortuan Native: the Vocal window's melody grid (parts.h). Notes stand with their words, the line through them is the pitch
+// that was sung, the chords stand at the top. A note is moved and stretched by hand; the two dots of a picked one set how
 // it slides in and how much vibrato it has.
 #include <algorithm>
 #include <cmath>
@@ -15,6 +15,7 @@ namespace fn::vocal {
 
 namespace {
 constexpr float kLeft = 30, kTop = 17, kHandle = 6, kEdge = 7, kDrop = 20, kStep = 7, kWordTall = 15;
+constexpr double kEase = .12;  // beats: from the end of a drawn stroke back to what was sung
 float barTall(float row) { return std::clamp(row - 1, 5.f, 16.f); }  // how thick a note is in a row
 SkColor sungInk() { return 0xffffc98a; }  // colour: the sung pitch, orange over the blue notes
 SkColor dotInk() { return 0xffffb35c; }   // colour: the two dots of a picked note
@@ -76,7 +77,7 @@ bool Roll::scroll(const ScrollEvent& e, SkPoint) {
   return true;
 }
 int Roll::pitchAt(float y) const { return std::clamp(fLo + (int)std::floor((grid().bottom() - y) / std::max(1.f, row())), fLo, fHi); }
-SkPoint Roll::pointAt(double beat, int pitch) const { return {xOf(beat), yOf(pitch)}; }
+SkPoint Roll::pointAt(double beat, double pitch) const { return {xOf(beat), yOf(pitch)}; }
 
 // the rows in sight: those the notes need, an octave at least, with room for a word above the highest and the dots under the
 // lowest; the singer's whole range (where they talk, for a rap) while there are no notes
@@ -136,6 +137,61 @@ int Roll::scalePitch(double beat, int pitch) const {
     for (int q : {pitch + d, pitch - d})
       if (vox::Fits::in(s, q)) return q;
   return pitch;
+}
+
+// the pitch that was sung, frame by frame. A line that is not sung yet, and the Robot effect: how it is meant, a slide into the note and a
+// swing on a long one; for a singer faintly, because they will do it their own way
+void Roll::paintPitch(SkCanvas* c, std::vector<SkRect>& joins) {
+  const SkRect g = grid();
+  const float h = row();
+  auto pen = [](bool sung) {
+    SkPaint p = stroke(sung ? sungInk() : ui::withAlpha(sungInk(), .35f), 1.6f);
+    p.setStrokeCap(SkPaint::kRound_Cap);
+    p.setStrokeJoin(SkPaint::kRound_Join);
+    return p;
+  };
+  if (!M.pitch.empty()) {
+    SkPathBuilder line;
+    bool on = false;
+    for (const Model::At& q : M.pitch) {
+      const float px = xOf(q.b);
+      if (!q.cents || px < g.left() - 20 || px > g.right() + 20) { on = false; continue; }
+      const float y = yOf(q.cents / 100.);
+      if (on) line.lineTo(px, y);
+      else line.moveTo(px, y);
+      on = true;
+    }
+    c->drawPath(line.detach(), pen(true));
+  }
+  if (M.rap || M.notes.empty()) return;
+  size_t at = 0;
+  auto sung = [&](const vox::Sung& n) {
+    while (at < M.pitch.size() && M.pitch[at].b < n.b) ++at;
+    return at < M.pitch.size() && M.pitch[at].b < n.b + n.l;
+  };
+  SkPathBuilder line;
+  double end = -1;
+  float py = 0;
+  for (const vox::Sung& n : M.notes) {
+    if (sung(n)) { end = -1; continue; }
+    const bool joined = end >= 0 && n.b - end < .05;
+    const float y = yOf(n.m), x0 = xOf(n.b), x1 = xOf(n.b + n.l) - 1;
+    const float slide = std::min((x1 - x0) * .4f, (float)(n.scoop * .16 / span() * g.width()));
+    const float from = joined ? py : y + (float)n.scoop * h * 1.2f;
+    if (joined) line.lineTo(x0, from);
+    else line.moveTo(x0, from);
+    joins.push_back(SkRect::MakeLTRB(x0 - 1, std::min(from, y) - 1, x0 + slide * .7f + 1, std::max(from, y) + 1));
+    line.cubicTo(x0 + slide * .5f, from, x0 + slide * .5f, y, x0 + slide, y);
+    if (n.vib > 0 && n.l >= 1) {
+      const float start = x0 + (x1 - x0) * .4f, amp = (float)n.vib * h * .18f, wave = (float)(.36 / span()) * g.width();
+      line.lineTo(start, y);
+      for (float u = start; u < x1; u += 2) line.lineTo(u, y + amp * std::sin((u - start) / wave * 6.2831853f) * std::min(1.f, (u - start) / 24));
+    }
+    line.lineTo(x1, y);
+    end = n.b + n.l;
+    py = y;
+  }
+  c->drawPath(line.detach(), pen(M.robot));
 }
 
 void Roll::paint(SkCanvas* c, const ui::Ctx& x) {
@@ -218,34 +274,7 @@ void Roll::paint(SkCanvas* c, const ui::Ctx& x) {
     c->drawRRect(SkRRect::MakeRectXY(r.makeOutset(1, 1), 3, 3), stroke(x.th.ink, 2));
   }
   std::vector<SkRect> joins;  // where the pitch goes from note to note: words keep off it
-  // the pitch as it will be sung: it slides into a note and swings on a long one; a rap has none
-  if (!M.rap && !M.notes.empty()) {
-    SkPathBuilder line;
-    double end = -1;
-    float py = 0;
-    for (const vox::Sung& n : M.notes) {
-      const bool joined = end >= 0 && n.b - end < .05;
-      const float y = yOf(n.m), x0 = xOf(n.b), x1 = xOf(n.b + n.l) - 1;
-      const float slide = std::min((x1 - x0) * .4f, (float)(n.scoop * .16 / span() * g.width()));
-      const float from = joined ? py : y + (float)n.scoop * h * 1.2f;
-      if (joined) line.lineTo(x0, from);
-      else line.moveTo(x0, from);
-      joins.push_back(SkRect::MakeLTRB(x0 - 1, std::min(from, y) - 1, x0 + slide * .7f + 1, std::max(from, y) + 1));
-      line.cubicTo(x0 + slide * .5f, from, x0 + slide * .5f, y, x0 + slide, y);
-      if (n.vib > 0 && n.l >= 1) {
-        const float start = x0 + (x1 - x0) * .4f, amp = (float)n.vib * h * .18f, wave = (float)(.36 / span()) * g.width();
-        line.lineTo(start, y);
-        for (float u = start; u < x1; u += 2) line.lineTo(u, y + amp * std::sin((u - start) / wave * 6.2831853f) * std::min(1.f, (u - start) / 24));
-      }
-      line.lineTo(x1, y);
-      end = n.b + n.l;
-      py = y;
-    }
-    SkPaint p = stroke(sungInk(), 1.6f);
-    p.setStrokeCap(SkPaint::kRound_Cap);
-    p.setStrokeJoin(SkPaint::kRound_Join);
-    c->drawPath(line.detach(), p);
-  }
+  paintPitch(c, joins);
   // the words, over all: each above its note, or a little beside, under or higher where that place is taken
   std::vector<SkRect> bars, said;
   for (int i = 0; i < (int)M.notes.size(); ++i)
@@ -316,6 +345,7 @@ void Roll::beatMoved(double was) {
 }
 
 Cursor Roll::cursorAt(SkPoint p, uint32_t) const {
+  if (draws) return grid().contains(p.x(), p.y()) ? Cursor::Pen : Cursor::None;
   if (M.sel >= 0)
     for (bool vib : {false, true}) {
       const SkPoint q = handleAt(M.sel, vib);
@@ -337,6 +367,13 @@ bool Roll::pointer(const PointerEvent& e, SkPoint p) {
     if (const SkRect t = thumb(); !t.isEmpty() && p.y() >= t.top() - 3) {  // the bar at the foot: the view is dragged along it
       fG = G::Bar;
       viewTo((p.x() - grid().left()) / grid().width() * M.len - span() / 2);
+      return true;
+    }
+    if (draws) {
+      fG = G::Draw;
+      fSung = M.pitch;
+      fStroke.clear();
+      drawTo(p);
       return true;
     }
     if (M.sel >= 0 && M.sel < (int)M.notes.size())
@@ -377,6 +414,10 @@ bool Roll::pointer(const PointerEvent& e, SkPoint p) {
     viewTo((p.x() - grid().left()) / grid().width() * M.len - span() / 2);
     return true;
   }
+  if (e.kind == PointerEvent::Move && fG == G::Draw) {
+    drawTo(p);
+    return true;
+  }
   if (e.kind == PointerEvent::Move && fG != G::None) {
     if (fAt < 0 || fAt >= (int)M.notes.size()) return true;
     if (fG == G::Slide || fG == G::Vib) {
@@ -408,6 +449,39 @@ bool Roll::pointer(const PointerEvent& e, SkPoint p) {
     return true;
   }
   return fG != G::None;
+}
+
+// the stroke goes on to p: it takes the place of what it drew before at the same beats, and every note under it gets its part
+void Roll::drawTo(SkPoint p) {
+  const double b = std::clamp(beatAt(p.x()), 0.0, M.len), m = std::clamp(fLo - .5 + (grid().bottom() - p.y()) / std::max(1.f, row()), (double)fLo, (double)fHi);
+  if (!fStroke.empty()) std::erase_if(fStroke, [&, last = fLast](const auto& q) { return q.first != last && q.first >= std::min(last, b) && q.first <= std::max(last, b); });
+  std::erase_if(fStroke, [&](const auto& q) { return q.first == b; });
+  fStroke.insert(std::upper_bound(fStroke.begin(), fStroke.end(), std::make_pair(b, 1e9)), {b, m});
+  fLast = b;
+  auto at = [&](double x) {
+    for (size_t i = 1; i < fStroke.size(); ++i)
+      if (x <= fStroke[i].first) return fStroke[i - 1].second + (fStroke[i].second - fStroke[i - 1].second) * (x - fStroke[i - 1].first) / std::max(1e-9, fStroke[i].first - fStroke[i - 1].first);
+    return fStroke.back().second;
+  };
+  const double from = fStroke.front().first, to = fStroke.back().first;
+  if (to - from < 1e-6 || !onDraw) return;
+  const std::vector<vox::Sung> notes = M.notes;  // each call reads the song again
+  for (int i = 0; i < (int)notes.size(); ++i) {
+    const vox::Sung& n = notes[(size_t)i];
+    const double end = i + 1 < (int)notes.size() ? std::min(n.b + n.l, notes[(size_t)i + 1].b) : n.b + n.l, l = end - n.b;
+    const double lo = std::max(from, n.b), hi = std::min(to, end);
+    if (hi - lo < 1e-6 || l <= 0) continue;
+    song::vocals::Path sung, stroke{{(lo - n.b) / l, at(lo) - n.m}};
+    for (const Model::At& q : fSung)
+      if (q.cents && q.b >= n.b && q.b < end) sung.push_back({(q.b - n.b) / l, q.cents / 100. - n.m});
+    if (sung.empty()) continue;  // not sung yet
+    std::erase_if(sung, [&](const auto& q) { return std::max(lo - n.b - q.first * l, q.first * l - (hi - n.b)) < kEase; });  // no jump where the stroke ends
+    for (const auto& [x, y] : fStroke)
+      if (x > lo && x < hi) stroke.push_back({(x - n.b) / l, y - n.m});
+    stroke.push_back({(hi - n.b) / l, at(hi) - n.m});
+    fMoved = true;
+    onDraw(i, sung, stroke);
+  }
 }
 
 bool Roll::key(const KeyEvent& e) {

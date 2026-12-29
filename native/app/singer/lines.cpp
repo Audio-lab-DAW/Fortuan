@@ -20,6 +20,7 @@ struct Note {
   double a = 0, b = 0, beat = 0, loud = .8;  // seconds of the song, its beat
   int pitch = 60, line = 0, word = 0;        // word: which of `words`
   uint32_t seed = 1;
+  size_t from = 0;                           // which of the part's notes
   bool first = false, says = false;          // it begins a word; it says a syllable, and does not hold the one before
 };
 // the few settings the choir reads, as the engine holds them
@@ -41,13 +42,14 @@ double Line::seconds() const {
   return s;
 }
 
-std::string Line::key(const std::string& network) const {
+std::string Line::key(const std::string& network, bool free) const {
   std::string t = network + "|" + who + "|" + std::to_string(seed);
   char b[64];
   for (const Syl& n : notes) {
     std::snprintf(b, sizeof b, "|%ld,%d,%d,", std::lround(n.sec * 1000), n.pitch, n.type);  // to a millisecond
     t += b + n.word;
   }
+  if (!free) for (const Shape& s : shapes) t += "|" + std::to_string(std::lround(s.from * 1000)) + s.text();
   return ai::sha256(t.data(), t.size()).substr(0, 32);
 }
 
@@ -62,6 +64,7 @@ void partLines(const al::inst::sung::Part& P, int part, const std::string& who, 
     const auto& m = P.n[i];
     Note n;
     n.beat = m.b;
+    n.from = i;
     // nobody doubles a voice to the millisecond, and a further take is not the first one again. Counted from the line's first note, so
     // that a line keeps its take whatever is written before it
     const bool on = !P.said[i].empty() && m.line != li;
@@ -126,6 +129,7 @@ void partLines(const al::inst::sung::Part& P, int part, const std::string& who, 
     L.part = part;
     L.lead = lead;
     L.seed = 1 + N[a].seed % 1000003u;
+    if (const al::vox::Person* p = al::vox::personOf(who)) L.swing = {p->vib, p->rate};
     L.beat = N[a].beat;
     L.end = tempo.beatOf(N[b - 1].b);
     const double before = std::min(kLead, N[a].a);  // a line at the very start of the song has no time before it: its first consonant is sung on the beat
@@ -137,10 +141,27 @@ void partLines(const al::inst::sung::Part& P, int part, const std::string& who, 
       if (i > a) {
         const double rest = N[i].a - N[i - 1].b;
         if (rest >= .06) { L.notes.push_back({rest, "", 0, 1}); t += rest; }
-        else if (rest > 0) { L.notes.back().sec += rest; t += rest; }  // too short for a rest: the note lasts
+        else if (rest > 0) {  // too short for a rest: the note lasts
+          if (!L.shapes.empty() && L.shapes.back().to > t - 1e-9) L.shapes.back().to += rest;
+          L.notes.back().sec += rest;
+          t += rest;
+        }
       }
       L.loud.push_back({(float)t, (float)N[i].loud});
       L.notes.push_back({N[i].b - N[i].a, words[(size_t)N[i].word], N[i].pitch, N[i].says ? 2 : 3});
+      const auto& m = P.n[N[i].from];
+      Shape s;
+      s.from = t, s.to = t + N[i].b - N[i].a, s.pitch = N[i].pitch, s.slide = m.askSc, s.vibrato = m.askVb;
+      for (int k = 0; k < m.nps; ++k) {
+        const auto& q = P.pts[(size_t)(m.ps + k)];
+        if (q.eased && k)  // a soft part, as short straight ones
+          for (int j = 1; j < 5; ++j) {
+            const float f = (float)j / 5, x = P.pts[(size_t)(m.ps + k - 1)].t;
+            s.drawn.push_back({x + (q.t - x) * f, P.slide(m, x + (q.t - x) * f)});
+          }
+        s.drawn.push_back({q.t, q.st});
+      }
+      if (s.changes()) L.shapes.push_back(std::move(s));
       t += N[i].b - N[i].a;
     }
     L.to = L.at + t * bps;

@@ -18,7 +18,8 @@ class Network {
   virtual bool here() const = 0;          // its files are on this computer
   virtual bool fast() const = 0;          // it runs beside a playing song without being in its way
   virtual std::string broken() const = 0; // why it can't sing on this computer, "" = it can
-  virtual void sing(const Line& line, const std::string& file, Done done) = 0;  // one line at a time
+  // one line at a time. With line.along: again, along that pitch; only what differs from line.first is new in the file
+  virtual void sing(const Line& line, const std::string& file, Done done) = 0;
   virtual void stop() = 0;                // the line that is sung now is not wanted any more: done() comes soon
   virtual void poll() = 0;                // while a line is sung, a few times a second: this is where done() is called from
   virtual void rest() = 0;                // give the memory and the files back at once; a line that is sung now is dropped

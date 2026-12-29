@@ -15,6 +15,7 @@ The song keeps words, Vocal sings them. The window and the lining up of takes co
 
 The instrument is shown as Vocal (Ilja, 28 December 2026); its type stays `thrt`. The effect of the same type is shown as Talk Box.
 Slide and vibrato of a note are its own once they are set (the window's left and right dot); without `sc` or `vb` the singer decides.
+For a real singer they count from what was sung: 1 = as sung, 0 = none, 2 = twice as much.
 
 ## The window
 
@@ -25,11 +26,13 @@ picked clip of a Vocal track, else on the track's clip with words; with no Vocal
 - A melody the window wrote is written anew when the words, the singer or the Fits choice change. A melody changed by hand stays,
   and the new words go over its notes.
 - Echo is the mix of an Echo delay on the track, put there by the dial's first turn. Shine is the instrument's `vair`.
-- No algorithm menu yet: it shows once a voice network is there.
 - The real voice in the window (Ilja, 29 Dec: the old sketch voice is not a real voice and never stands in for one). The old
   voice is shown only as **Robot effect**: a card of its own after the six singers. While the network is not on the computer
   the Voice step offers its download (size, Get real voice). The drop-down offers only what can sing now (SoulX). How far the
   lines are comes from `Keeper::state`, told through `Host::shows`, `vocal::singerShows`.
+- The orange line in the melody is the pitch that was really sung, measured in the finished line, every 20 ms. A line that is not sung yet
+  has a faint one, how it is meant. The two dots of a picked note and **Draw pitch** change it; the line on screen follows at once, and the
+  voice when it is sung again. **As sung** takes the changes of the picked note away, or all of them when no note is picked.
 - In the melody: silent notes are hollow, with "Being sung" (never sung), or "No voice yet" (network not here; Play then
   points at Get real voice). An edited line keeps its notes and says "Renewing". The top row counts in percent.
 - Test: `native/app/tests/vocal_window_test.cpp` uses every control and saves a picture of each state.
@@ -69,6 +72,9 @@ sung is silent, and a line that was edited goes on in its last version until the
 | --- | --- |
 | The optional download (722 MB) and its window | `singer_files.*`, `download_window.cpp`; the file comes from the release `singer-models` (`singer-models.yml`) |
 | Every singer's part cut into lines (read by the engine's own `Choir`, so part numbers agree), each with a key made of words, notes, lengths, singer and take | `lines.*` |
+| The pitch that was sung, every 20 ms, looked for around the notes | `pitch.*`; it lies in the finished line's file, in a part of its own (`sung_file.*`) |
+| What someone changed, put onto that pitch | `shape.*` |
+| The changed stretch of the second singing, put into the first | `graft.*`, in `fortuan-singer` |
 | What is sung next, what is kept, what the engine gets | `keeper.*`, wired in `core/app_sing.cpp` |
 | What a network has to be able to do | `network.h`: sing one line, stop, rest |
 | SoulX behind it | `network_soulx.cpp` starts `fortuan-singer` (`sing_main.cpp`, `soulx.*`), a program of its own beside the app |
@@ -79,6 +85,12 @@ sung is silent, and a line that was edited goes on in its last version until the
 - Order: the line edited last, then from the playhead on. A line that is changed while it is sung is stopped.
 - It waits while something records and while Energy saver holds background work. Without an Apple Silicon chip it also waits while the song plays.
 - Finished lines stay in `sung/` of the settings folder (600 MB at most), so a song opened again has them at once, also without the network.
+- Sung freely, from the notes alone, is how it sounds best (Ilja, 29 December 2026; made-up curves sounded "a little robotic"). So a line is
+  sung along a pitch only where someone changed one: a dot (`sc`, `vb`) or a drawn pitch (`nex.ps`, also the note editor's slide). It
+  takes two steps: freely, under the key without the changes, then along its own measured pitch with the changes on top. The network gets
+  that pitch in place of the note numbers, and only the changed stretch is used; the rest stays sample for sample as it was.
+- The pitch also tells the network when consonants are due (0 = none there), so silent places are never filled. Measured: its own pitch given
+  back unchanged, all six voices follow it within 4 to 6 cents.
 - After a minute without work the program ends and gives its memory back.
 - The lead's lines come before the other singers' at the same place. A double is a take of its own: another seed, and up to 20 ms early or late.
 - A line's last note gives up to about half of itself so that .3 s are free before the next line: without a breath two lines run into each
@@ -87,14 +99,15 @@ sung is silent, and a line that was edited goes on in its last version until the
 - Up to 6 % off its tempo a finished line still sounds (it begins on its beat) until it is sung again; further off it is silent.
 - Keys played by hand give a plain soft tone, so one finds the melody without the robot voice.
 - A line that fails twice stays silent. An export with unfinished lines says so.
-- A window reads `AppCore::singer()`: `state(track)`, `lineIs(track, beat)` and `renews(track, beat)`; `openDownload(ai, "soulx")` asks for the download.
+- A window reads `AppCore::singer()`: `state(track)`, `lineIs(track, beat)`, `renews(track, beat)` and
+  `pitch(track, from, to)`; `openDownload(ai, "soulx")` asks for the download.
 
 `vox.alg` says which one the user chose: `soulx` (a real singer, the first choice) or `sketch` (the robot effect). The scene key `vn` is
 missing for the robot effect, 16 zeros while nothing is finished, and else the name of the set on the shelf.
 
 ## Limits
 
-- The drawn pitch, slide and vibrato and the throat's knobs shape the robot effect only; the network sings the notes its own way.
+- The throat's knobs shape the robot effect only.
 - English only. Other languages need a list and sounds of their own.
 - Chance on a sung note is decided once, not each round.
 - Notes without words that overlap a sung clip on the same track are silent there.

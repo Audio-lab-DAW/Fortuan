@@ -17,12 +17,14 @@
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
+#include "json.h"
 #include "platform/fontmgr.h"
 #include "song/song.h"
 #include "song/vocals.h"
 #include "files/files.h"
 #include "singer/keeper.h"
 #include "singer/network.h"
+#include "singer/sung_file.h"
 #include "vocal/parts.h"
 #include "vocal/window.h"
 
@@ -158,6 +160,7 @@ View* starts(View* v, const std::string& begin) {
 // a network that answers only when the test says so, with a tone as long as the line
 struct StandIn {
   double seconds = 0;
+  singer::Line line;
   std::string file;
   singer::Network::Done done;
   bool ready = false;
@@ -167,10 +170,21 @@ struct StandIn {
     a.sr = 24000;
     a.L.assign((size_t)std::llround(seconds * 24000), 0.f);
     for (size_t i = 0; i < a.L.size(); ++i) a.L[i] = (float)(.1 * std::sin(i * 2 * 3.14159265358979 * 200 / 24000));
-    files::WriteOpts o;
-    o.bits = 32;
-    std::string err;
-    check(files::writeAudio(file, a, o, err), "the stand-in writes its file " + err);
+    // its pitch: a slide from below into each note, a consonant without pitch, a swing on long ones; or the pitch it was given
+    singer::Curve c = line.along;
+    if (c.empty()) {
+      c.assign((size_t)(seconds * 50 + 1e-6), 0);
+      double t = 0;
+      for (const singer::Syl& n : line.notes) {
+        if (!n.word.empty())
+          for (size_t f = (size_t)std::lround((t + .06) * 50); f < std::min(c.size(), (size_t)std::lround((t + n.sec) * 50)); ++f) {
+            const double u = f * .02 - t;
+            c[f] = (int)std::lround(n.pitch * 100 - 160 * std::exp(-u / .05) + 35 * std::clamp((u - .25) / .2, 0., 1.) * std::sin(u * 2 * 3.14159265358979 * 5.6));
+          }
+        t += n.sec;
+      }
+    }
+    check(singer::writeSung(file, a.L, c), "the stand-in writes its file");
     ready = true;
   }
 };
@@ -182,7 +196,7 @@ struct Stand : singer::Network {
   bool fast() const override { return true; }
   std::string broken() const override { return {}; }
   void sing(const singer::Line& line, const std::string& file, Done done) override {
-    in->seconds = line.seconds(), in->file = file, in->done = std::move(done), in->ready = false;
+    in->line = line, in->seconds = line.seconds(), in->file = file, in->done = std::move(done), in->ready = false;
   }
   void stop() override {
     auto d = std::move(in->done);
@@ -455,6 +469,35 @@ int main(int argc, char** argv) {
     R.shot("14-first");
     for (int i = 0; i < 40 && (net->done || says("Singing ")); ++i) net->answer(), R.settle(0.5);
     check(!says("Singing ") && !says("Renewing"), "all lines are there, and nothing is said");
+    R.shot("17-sung-line");
+    {  // the pitch by hand: drawn, a dot, and back to what was sung
+      const std::string before = fm::json::toText(clip());
+      press("Draw pitch");
+      const SkRect a = roll->noteRect(1), b = roll->noteRect(3);
+      const SkPoint from = at(roll, a.centerX(), a.centerY() - 12), to = at(roll, b.centerX(), b.centerY() - 26);
+      R.ptr(PointerEvent::Move, from), R.ptr(PointerEvent::Down, from);
+      for (int i = 1; i <= 12; ++i) R.ptr(PointerEvent::Move, {from.x() + (to.x() - from.x()) * (float)i / 12, from.y() + (to.y() - from.y()) * (float)i / 12 + 8 * std::sin((float)i)});
+      R.shot("18-drawing");
+      R.ptr(PointerEvent::Up, to);
+      R.settle(0.3);
+      check(sv::changed(clip(), 1) && sv::changed(clip(), 2) && sv::changed(clip(), 3) && !sv::changed(clip(), 4), "a stroke changes the notes under it, and no other");
+      check(note(1, "s") == R.song().clipValue(clipId()).get("notes").at(1).get("s").num(), "and moves none");
+      check(says("Renewing "), "the line is sung again");
+      for (int i = 0; i < 20 && (net->done || says("Renewing")); ++i) net->answer(), R.settle(0.5);
+      check(!net->line.along.empty(), "along the drawn pitch");
+      R.shot("19-drawn");
+      R.song().undo(), R.app->arrangement()->edited(true), R.settle(0.5);
+      check(fm::json::toText(clip()) == before && !says("Renewing"), "one undo takes the stroke away, and the line as sung is back at once");
+      press("Draw pitch");
+      R.click(mid(roll, roll->noteRect(2)));
+      const SkPoint h = roll->handleAt(2, false);
+      R.drag(at(roll, h.x(), h.y()), at(roll, h.x(), h.y() - 14));
+      check(sv::changed(clip(), 2), "a dot changes the picked note");
+      R.settle(0.5);
+      press("As sung");
+      check(!sv::changed(clip(), 2), "As sung gives it back to the singer");
+      for (int i = 0; i < 20 && (net->done || says("Renewing")); ++i) net->answer(), R.settle(0.5);
+    }
     const SkPoint p = mid(roll, roll->noteRect(2));
     R.ptr(PointerEvent::Move, p), R.ptr(PointerEvent::Down, p), R.ptr(PointerEvent::Move, {p.x(), p.y() - 30}), R.ptr(PointerEvent::Up, {p.x(), p.y() - 30});
     R.settle(1.5);

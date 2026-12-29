@@ -48,7 +48,7 @@ std::string signature(const Value& clip) {
   const Value N = clip.get("notes");
   for (size_t i = 0; i < N.size(); ++i) {
     const Value n = N.at(i);
-    o += std::to_string(std::lround(n.get("s").num() * 1000)) + "," + std::to_string(std::lround(n.get("l").num() * 1000)) + "," + std::to_string(std::lround(n.get("p").num())) + ";";
+    o += std::to_string(std::lround(n.get("s").num() * 1000)) + "," + std::to_string(std::lround(n.get("l").num() * 1000)) + "," + std::to_string(std::lround(n.get("p").num())) + (sv::changed(clip, (int)i) ? "~;" : ";");
   }
   return o;
 }
@@ -188,6 +188,7 @@ class VocalWindow : public ui::Box {
   std::string fSeen, fRows;
   ui::ArrangeScreen* fWatched = nullptr;
 
+  Button *fDraw, *fFree;       // the pitch by hand; the changes of the pitch taken away
   Button *fSing, *fRapB, *fPlay, *fMode, *fIdeaB, *fSplit, *fDelete, *fClear;
   View *fFitsRow, *fPresetRow, *fAddRow;
   Step *fVoiceStep, *fWordsStep, *fMelodyStep, *fSoundStep;
@@ -312,6 +313,14 @@ VocalWindow::VocalWindow(AppCore& app) : Box(Box::Panel2, 8, true), fApp(app) {
     M.ghost.clear();
     refresh();
   });
+  fDraw = fMelodyStep->head->add<Button>("Draw pitch", [this] {
+    commit();
+    fRoll->draws = !fRoll->draws;
+    refresh();
+  });
+  fFree = fMelodyStep->head->add<Button>("As sung", [this] {
+    if (sv::asSung(*S(), M.clip, M.sel < 0 ? -1 : M.notes[(size_t)M.sel].from)) changed();
+  });
   fSplit = fMelodyStep->head->add<Button>("Split", [this] {
     if (M.sel >= 0 && sv::splitNote(*S(), M.clip, M.notes[(size_t)M.sel].from)) changed();
   });
@@ -354,6 +363,9 @@ VocalWindow::VocalWindow(AppCore& app) : Box(Box::Panel2, 8, true), fApp(app) {
     (vibrato ? w.vibrato : w.slide) = v;
     (vibrato ? w.vibratoSet : w.slideSet) = true;
     if (sv::shapeNote(*S(), M.clip, note, w, true)) changed();
+  };
+  fRoll->onDraw = [this](int i, const sv::Path& sung, const sv::Path& stroke) {
+    if (i < (int)M.notes.size() && sv::drawPitch(*S(), M.clip, M.notes[(size_t)i].from, sung, stroke, true)) changed();
   };
   fRoll->onDone = [this] {
     S()->endGesture();
@@ -502,6 +514,9 @@ void VocalWindow::refresh() {
   fIdeaB->setText(fOpen ? "Hide ideas" : "Need an idea?");
   fIdeaB->setOn(fOpen);
   fIdeaB->setEnabled(!M.text.empty());
+  const bool any = M.sel < 0 ? sv::changed(c, -1) : sv::changed(c, M.notes[(size_t)M.sel].from);
+  fFree->setEnabled(any);
+  fFree->tip = M.sel < 0 ? "Undo every pitch change. Singer decides again" : "Undo pitch changes of picked note. Singer decides again";
   fSplit->setEnabled(M.sel >= 0);
   fDelete->setEnabled(M.sel >= 0);
   fClear->setEnabled(!M.notes.empty());
@@ -977,6 +992,18 @@ void VocalWindow::voiceShows() {
       else if (is == singer::Keeper::Is::Waiting || is == singer::Keeper::Is::Singing) sung[i] = K->renews(id, beat) ? kRenewing : kFirst;
     }
   }
+  std::vector<Model::At> pitch;
+  if (!effect && K && fTrack >= 0 && !M.clip.empty()) {
+    const double start = s.clipValue(M.clip).get("start").num();
+    const Value tune = T.get("inst").get("tune");
+    const int up = tune.isNum() ? (int)std::lround(tune.num()) * 100 : 0;  // the notes on screen are the written ones
+    for (const auto& q : K->pitch(s.tracks[(size_t)fTrack].id, start, start + M.len)) pitch.push_back({q.beat - start, q.cents ? q.cents - up : 0});
+  }
+  if (M.pitch != pitch) M.pitch = std::move(pitch), fRoll->invalidate();
+  if (M.pitch.empty()) fRoll->draws = false;
+  fDraw->setEnabled(!M.pitch.empty());
+  fDraw->setOn(fRoll->draws);
+  fDraw->tip = M.pitch.empty() ? "Real singer has to sing it first" : "Draw over sung line. Only what you draw is sung again";
   bool moved = false;
   if (M.sung != sung) M.sung = std::move(sung), fRoll->invalidate();
   if (fReal->describe() != text) fReal->setText(text), moved = true;

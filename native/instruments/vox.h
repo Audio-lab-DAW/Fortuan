@@ -75,7 +75,7 @@ struct Phones {
 struct Note {
     double b = 0, e = 1; float m = 60; Phones ph; bool sung = true, stress = true, rap = false;
     float loud = .8f, scoop = 1, vib = 1, bend = 0, late = 0; bool bends = false; uint32_t seed = 1;   // late: seconds this take is behind the beat
-    int line = 0, wi = 0, take = 0; int ps = -1, nps = 0;                                                       // a drawn pitch: points in Part::pts
+    int line = 0, wi = 0, take = 0; int ps = -1, nps = 0; float askSc = 1, askVb = 1;                           // a drawn pitch: points in Part::pts; slide and vibrato as they are set in the song
 };
 enum Role { LEAD, DOUBLE, HARMONY, ANSWER };
 struct Part {
@@ -365,7 +365,7 @@ private:
     static void notes(Part& p, const std::vector<vox::Sung>& N, const JValue& vs) {
         for (size_t i = 0; i < N.size(); i++) {
             const vox::Sung& s = N[i]; Note n; n.b = s.b; n.e = s.b + std::max(1e-3, s.l); if (i + 1 < N.size()) n.e = std::max(n.b + 1e-3, std::min(n.e, N[i + 1].b)); n.m = (float)s.m; n.ph = Phones::of(s.ph); n.sung = s.sung; n.stress = s.stress; n.line = s.line; n.wi = s.wi; n.take = s.take;
-            n.loud = (float)s.loud; n.scoop = (float)s.scoop; n.vib = (float)s.vib; n.bends = s.bends; n.bend = (float)s.bend;
+            n.loud = (float)s.loud; n.scoop = n.askSc = (float)s.scoop; n.vib = n.askVb = (float)s.vib; n.bends = s.bends; n.bend = (float)s.bend;
             const JValue* e = s.from >= 0 ? &vs.a[(size_t)s.from] : nullptr; const int take = s.take; n.rap = s.rap; n.seed = dice((uint32_t)i * 131u + p.seed * 7919u + (uint32_t)take * 104729u);
             if (take > 0) { const float r = roll((uint32_t)take * 917u + p.seed, (uint32_t)(s.line * 7 + (int)i)); n.late = r * .016f * (n.rap ? 1.3f : 1.f); if (n.rap) n.m += r * 1.2f; n.scoop = std::min(4.f, std::max(0.f, n.scoop * (1 + r * .8f))); n.vib = std::min(3.f, std::max(0.f, n.vib * (1 + r * .5f))); }
             if (e && e->a.size() > 12 && e->a[12].t == JValue::Array) { n.ps = (int)p.pts.size(); for (auto& q : e->a[12].a) if (q.a.size() > 1) { p.pts.push_back({(float)q.a[0].num(0), (float)dsp::clamp(q.a[1].num(0), -48, 48), q.a.size() > 2 && q.a[2].num(0) != 0}); n.nps++; } }

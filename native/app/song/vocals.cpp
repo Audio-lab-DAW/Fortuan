@@ -428,6 +428,72 @@ bool shapeNote(Song& s, const std::string& clip, int note, const NoteWord& to, b
     return true;
   }, live);
 }
+namespace {
+Value freed(const Value& note) {
+  Value n = note, x = n.get("nex");
+  if (n.get("ly").isObj()) n = with(n, "ly", without(without(n.get("ly"), "sc"), "vb"));
+  if (x.isObj()) {
+    for (const char* k : {"ps", "sk", "sa"}) x = without(x, k);
+    n = x.obj()->size() ? with(n, "nex", x) : without(n, "nex");
+  }
+  return n;
+}
+// the fewest points of p that stay within `off` of it
+void fewest(const Path& p, size_t a, size_t b, double off, std::vector<char>& keep) {
+  size_t at = 0;
+  double most = off;
+  for (size_t i = a + 1; i < b; ++i) {
+    const double y = p[a].second + (p[b].second - p[a].second) * (p[i].first - p[a].first) / std::max(1e-9, p[b].first - p[a].first), d = std::fabs(p[i].second - y);
+    if (d > most) most = d, at = i;
+  }
+  if (!at) return;
+  keep[at] = 1;
+  fewest(p, a, at, off, keep);
+  fewest(p, at, b, off, keep);
+}
+}  // namespace
+bool drawPitch(Song& s, const std::string& clip, int note, const Path& sung, const Path& stroke, bool live) {
+  if (stroke.empty()) return false;
+  Path q = stroke;
+  std::sort(q.begin(), q.end());
+  const double lo = q.front().first, hi = q.back().first;
+  for (const auto& p : sung)
+    if (p.first < lo || p.first > hi) q.push_back(p);
+  std::sort(q.begin(), q.end());
+  for (auto& [x, y] : q) x = std::clamp(x, 0.0, 1.0), y = std::clamp(y, -24.0, 24.0);
+  std::vector<char> keep(q.size(), 0);
+  keep.front() = keep.back() = 1;
+  fewest(q, 0, q.size() - 1, .04, keep);
+  return s.editClip(clip, "Draw pitch", [&](Value& c) {
+    std::vector<Value> ns = items(c.get("notes")), pts;
+    if (note < 0 || (size_t)note >= ns.size()) return false;
+    for (size_t i = 0; i < q.size(); ++i)
+      if (keep[i]) pts.push_back(fm::makeArr({N(q[i].first), N(q[i].second)}));
+    const Value n = freed(ns[(size_t)note]);
+    ns[(size_t)note] = with(n, "nex", with(n.get("nex"), "ps", fm::makeArr(std::move(pts))));
+    c = with(c, "notes", fm::makeArr(std::move(ns)));
+    return true;
+  }, live);
+}
+bool changed(const Value& clip, int note) {
+  const Value ns = clip.get("notes");
+  for (size_t i = 0; i < ns.size(); ++i) {
+    if (note >= 0 && (size_t)note != i) continue;
+    const Value n = ns.at(i), y = n.get("ly");
+    if (num(y.get("sc"), 1) != 1 || num(y.get("vb"), 1) != 1 || n.get("nex").get("ps").size()) return true;
+  }
+  return false;
+}
+bool asSung(Song& s, const std::string& clip, int note) {
+  return s.editClip(clip, "As sung", [&](Value& c) {
+    if (!changed(c, note)) return false;
+    std::vector<Value> ns = items(c.get("notes"));
+    for (size_t i = 0; i < ns.size(); ++i)
+      if (note < 0 || (size_t)note == i) ns[i] = freed(ns[i]);
+    c = with(c, "notes", fm::makeArr(std::move(ns)));
+    return true;
+  });
+}
 bool setSay(Song& s, const std::string& word, const std::string& sounds) {
   useWordList();
   const std::string w = vox::plainWord(word);
@@ -599,6 +665,7 @@ bool splitNote(Song& s, const std::string& clip, int note) {
     const double l = num(ns[(size_t)note].get("l"), .25);
     if (l < 1.0 / 8 - 1e-6) return false;
     const Value y = ns[(size_t)note].get("ly");
+    ns[(size_t)note] = without(ns[(size_t)note], "nex");  // a drawn pitch does not fit a half
     Value second = with(with(ns[(size_t)note], "s", N(num(ns[(size_t)note].get("s")) + l / 2)), "l", N(l / 2));
     second = without(second, "id");
     if (y.isObj()) second = with(second, "ly", held(y, (int)num(y.get("li"))));

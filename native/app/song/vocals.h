@@ -45,6 +45,12 @@ NoteWord wordAt(const fm::Value& clip, int note);
 bool setWord(Song& s, const std::string& clip, int note, const std::string& word);  // the whole word this note belongs to; the text follows
 bool holdVowel(Song& s, const std::string& clip, int note);                         // no word of its own: the vowel before goes on
 bool shapeNote(Song& s, const std::string& clip, int note, const NoteWord& to, bool live = false);  // slide, vibrato, accent, bend
+// a pitch drawn over a part of a note. sung: what is sung there now, points of 0..1 of the note and semitones from it; the part of it under
+// the stroke is exchanged, and slide and vibrato are in it from then on (nex.ps, the note editor's slide)
+using Path = std::vector<std::pair<double, double>>;
+bool drawPitch(Song& s, const std::string& clip, int note, const Path& sung, const Path& stroke, bool live = false);
+bool changed(const fm::Value& clip, int note);           // does this note have a slide, a vibrato or a pitch of its own; -1 = any note
+bool asSung(Song& s, const std::string& clip, int note);  // take them away: the singer decides again; -1 = all notes
 // how the song says a word from now on, "S IH1 NG"; "" = as in the word list. Every note with this word follows
 bool setSay(Song& s, const std::string& word, const std::string& sounds);
 
@@ -73,7 +79,7 @@ std::vector<std::string> crewNames(bool rap);                       // Solo, Dou
 std::vector<Singer> crewNamed(bool rap, const std::string& name);
 
 // which voice the finished sound comes from (Ilja, 28 Dec 2026): two networks together, one of them, or the voice of the instrument alone.
-// It is only kept here: a network that is not there yet, or not downloaded, leaves the sketch
+// It is only kept here: while a network is not downloaded its lines are silent
 struct Algorithm { const char *id, *name; };
 const std::vector<Algorithm>& algorithms();  // soulx: a real singer, the first choice. sketch: the voice made by the engine, a robot effect and nothing else (Ilja, 29 Dec 2026)
 std::string algorithm(const fm::Value& track);
