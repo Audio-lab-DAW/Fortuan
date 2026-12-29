@@ -18,6 +18,7 @@ constexpr float kLeft = 30, kTop = 17, kHandle = 6, kEdge = 7, kDrop = 20, kStep
 constexpr double kEase = .12;  // beats: from the end of a drawn stroke back to what was sung
 float barTall(float row) { return std::clamp(row - 1, 5.f, 16.f); }  // how thick a note is in a row
 SkColor sungInk() { return 0xffffc98a; }  // colour: the sung pitch, orange over the blue notes
+SkColor drawnInk() { return 0xffffef5c; }  // colour: a pitch changed by hand, bright yellow and thicker
 SkColor dotInk() { return 0xffffb35c; }   // colour: the two dots of a picked note
 SkColor ghostInk() { return 0x70ffb35c; }  // colour: an idea under the pointer, seen through
 const char* const kPitch[12] = {"C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"};
@@ -143,28 +144,36 @@ int Roll::scalePitch(double beat, int pitch) const {
 }
 
 // the pitch that was sung, frame by frame. A line that is not sung yet, and the Robot effect: how it is meant, a slide into the note and a
-// swing on a long one; for a singer faintly, because they will do it their own way
-void Roll::paintPitch(SkCanvas* c, std::vector<SkRect>& joins) {
+// swing on a long one; for a singer faintly, because they will do it their own way. A note changed by hand (what As sung brings back) has a
+// brighter, thicker line. joins: what words keep off; line: the pieces of the sung line from left to right, for the same
+void Roll::paintPitch(SkCanvas* c, std::vector<SkRect>& joins, std::vector<SkRect>& pieces) {
   const SkRect g = grid();
   const float h = row();
-  auto pen = [](bool sung) {
-    SkPaint p = stroke(sung ? sungInk() : ui::withAlpha(sungInk(), .35f), 1.6f);
+  auto pen = [](SkColor ink, float wide) {
+    SkPaint p = stroke(ink, wide);
     p.setStrokeCap(SkPaint::kRound_Cap);
     p.setStrokeJoin(SkPaint::kRound_Join);
     return p;
   };
   if (!M.pitch.empty()) {
-    SkPathBuilder line;
-    bool on = false;
+    SkPathBuilder sung, drawn;
+    size_t note = 0;
+    int was = -1;  // the line before this point: none, sung, drawn
+    SkPoint before{};
     for (const Model::At& q : M.pitch) {
       const float px = xOf(q.b);
-      if (!q.cents || px < g.left() - 20 || px > g.right() + 20) { on = false; continue; }
-      const float y = yOf(q.cents / 100.);
-      if (on) line.lineTo(px, y);
-      else line.moveTo(px, y);
-      on = true;
+      if (!q.cents || px < g.left() - 20 || px > g.right() + 20) { was = -1; continue; }
+      while (note + 1 < M.notes.size() && M.notes[note + 1].b <= q.b) ++note;
+      const int now = note < M.byHand.size() && M.byHand[note];
+      const SkPoint p{px, yOf(q.cents / 100.)};
+      SkPathBuilder& to = now ? drawn : sung;
+      if (was != now) to.moveTo(was < 0 ? p : before);
+      to.lineTo(p);
+      if (was >= 0) pieces.push_back(SkRect::MakeLTRB(before.x(), std::min(before.y(), p.y()) - 1.5f, p.x(), std::max(before.y(), p.y()) + 1.5f));
+      was = now, before = p;
     }
-    c->drawPath(line.detach(), pen(true));
+    c->drawPath(sung.detach(), pen(sungInk(), 1.6f));
+    c->drawPath(drawn.detach(), pen(drawnInk(), 3));
   }
   if (M.rap || M.notes.empty()) return;
   size_t at = 0;
@@ -194,7 +203,7 @@ void Roll::paintPitch(SkCanvas* c, std::vector<SkRect>& joins) {
     end = n.b + n.l;
     py = y;
   }
-  c->drawPath(line.detach(), pen(M.robot));
+  c->drawPath(line.detach(), pen(M.robot ? sungInk() : ui::withAlpha(sungInk(), .35f), 1.6f));
 }
 
 void Roll::paint(SkCanvas* c, const ui::Ctx& x) {
@@ -276,8 +285,8 @@ void Roll::paint(SkCanvas* c, const ui::Ctx& x) {
     c->drawRRect(SkRRect::MakeRectXY(r, 2, 2), fill(ui::mix(SK_ColorWHITE, x.th.accent, .3f)));
     c->drawRRect(SkRRect::MakeRectXY(r.makeOutset(1, 1), 3, 3), stroke(x.th.ink, 2));
   }
-  std::vector<SkRect> joins;  // where the pitch goes from note to note: words keep off it
-  paintPitch(c, joins);
+  std::vector<SkRect> joins, pieces;  // where the pitch goes from note to note, and the sung line: words keep off them
+  paintPitch(c, joins, pieces);
   // the words, over all: each above its note, or a little beside, under or higher where that place is taken
   std::vector<SkRect> bars, said;
   for (int i = 0; i < (int)M.notes.size(); ++i)
@@ -289,6 +298,12 @@ void Roll::paint(SkCanvas* c, const ui::Ctx& x) {
     float sum = 0;
     for (const SkRect& r : all)
       if (SkRect cut = r; cut.intersect(b)) sum += cut.width() * cut.height();
+    return sum;
+  };
+  auto crossed = [&](const SkRect& b) {  // the same for the sung line, only the pieces at b
+    float sum = 0;
+    for (auto p = std::partition_point(pieces.begin(), pieces.end(), [&](const SkRect& r) { return r.right() <= b.left(); }); p != pieces.end() && p->left() < b.right(); ++p)
+      if (SkRect cut = *p; cut.intersect(b)) sum += cut.width() * cut.height();
     return sum;
   };
   for (int i = 0; i < (int)M.notes.size(); ++i) {
@@ -303,7 +318,7 @@ void Roll::paint(SkCanvas* c, const ui::Ctx& x) {
       for (float dx : {0.f, 4.f, 8.f, 12.f, -6.f, -12.f}) {
         const float left = std::clamp(r.left() + dx, std::min(g.left(), r.left()), std::max(g.left(), g.right() - w));
         const SkRect b = SkRect::MakeXYWH(left, tops[up], w, kWordTall - 1);
-        const float over = shared(bars, b) + shared(joins, b) * 2 + shared(said, b) * 6;
+        const float over = shared(bars, b) + shared(joins, b) * 2 + crossed(b) * 3 + shared(said, b) * 6;
         const float off = std::max(0.f, g.top() - b.top()) + std::max(0.f, b.bottom() - g.bottom());
         const float cost = over + off * 100 + (float)up * 24 + std::fabs(dx) * 1.5f;
         if (cost < least) least = cost, best = b, hidden = over;

@@ -33,7 +33,8 @@ picked clip of a Vocal track, else on the track's clip with words; with no Vocal
   lines are comes from `Keeper::state`, told through `Host::shows`, `vocal::singerShows`.
 - The orange line in the melody is the pitch that was really sung, measured in the finished line, every 20 ms. A line that is not sung yet
   has a faint one, how it is meant. The two dots of a picked note and **Draw pitch** change it; the line on screen follows at once, and the
-  voice when it is sung again. **As sung** takes the changes of the picked note away, or all of them when no note is picked.
+  voice when it is sung again. **As sung** takes the changes of the picked note away, or all of them when no note is picked:
+  those notes have a thicker, bright yellow line. Words keep off the line.
 - In the melody: silent notes are hollow, with "Being sung" (never sung), or "No voice yet" (network not here; Play then
   points at Get real voice). An edited line keeps its notes and says "Renewing". The top row counts in percent.
 - Test: `native/app/tests/vocal_window_test.cpp` uses every control and saves a picture of each state.

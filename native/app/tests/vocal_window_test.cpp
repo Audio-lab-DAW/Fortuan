@@ -663,6 +663,11 @@ int main(int argc, char** argv) {
 
   // ---- the real singer at work, with a stand-in network: a line never sung is silent and marked, an edited one is renewed
   {
+    // two lines again, so that the pitch is seen large
+    sv::clearNotes(R.song(), clipId());
+    sv::setText(R.song(), clipId(), "Stay with me until the morning light\nI can hear you breathing in the night");
+    R.app->arrangement()->edited(true);
+    R.settle(0.3);
     auto net = std::make_shared<StandIn>();
     R.app->dropSinger();
     R.app->wireSinger(std::make_unique<Stand>(net));

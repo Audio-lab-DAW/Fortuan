@@ -31,6 +31,7 @@ struct Model {
   std::vector<uint8_t> sung;       // per note: kHeard, or why the real singer's line of it is not heard as it stands
   struct At { double b; int cents; bool operator==(const At&) const = default; };
   std::vector<At> pitch;           // what the real singer sang, every 20 ms, in clip beats and MIDI cents; 0 = no pitch there. Lines not sung yet have none
+  std::vector<uint8_t> byHand;     // per note: its pitch was changed by hand; As sung takes that away
   int sel = -1;                    // the picked note (place in `notes`)
   double beat = -1;                // clip beat heard now, -1 = not playing
   std::vector<vox::Sung> ghost;    // an idea under the pointer
@@ -173,7 +174,7 @@ class Roll : public ui::View {
   int hit(SkPoint p) const;
   int scalePitch(double beat, int pitch) const;
   void drawTo(SkPoint p);
-  void paintPitch(SkCanvas* c, std::vector<SkRect>& joins);
+  void paintPitch(SkCanvas* c, std::vector<SkRect>& joins, std::vector<SkRect>& pieces);
   Model& M;
   int fLo = 55, fHi = 77;
   double fView = 0;

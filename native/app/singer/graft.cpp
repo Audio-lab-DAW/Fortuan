@@ -30,14 +30,14 @@ std::vector<float> graft(const std::vector<float>& x, const std::vector<float>& 
     else parts.push_back({a, b});
   }
   // the best place to go over between two samples: the least that is heard of it. Alike: x and y add up; silent: nothing to hear
-  auto place = [&](int lo, int hi, int near) {
+  auto place = [&](int lo, int hi, int want) {
     lo = std::max(lo, kFade), hi = std::min(hi, n - kFade);
-    int best = std::clamp(near, std::min(kFade, n), std::max(kFade, n - kFade));
+    int best = std::clamp(want, std::min(kFade, n), std::max(kFade, n - kFade));
     double least = 1e18;
     for (int c = lo; c <= hi; c += 12) {
       double d = 0, e = 0;
       for (int i = c - kFade; i < c + kFade; i += 2) d += (x[(size_t)i] - y[(size_t)i]) * (x[(size_t)i] - y[(size_t)i]), e += x[(size_t)i] * x[(size_t)i] + y[(size_t)i] * y[(size_t)i];
-      const double cost = std::sqrt(d) * (.3 + d / (e + 1e-6)) + 1e-3 * std::abs(c - near) / kReach;
+      const double cost = std::sqrt(d) * (.3 + d / (e + 1e-6)) + 1e-3 * std::abs(c - want) / kReach;
       if (cost < least) least = cost, best = c;
     }
     return best;

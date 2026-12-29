@@ -598,6 +598,8 @@ void VocalWindow::refresh() {
   fIdeaB->setText(fOpen ? "Hide ideas" : "Need an idea?");
   fIdeaB->setOn(fOpen);
   fIdeaB->setEnabled(!M.text.empty());
+  M.byHand.assign(M.notes.size(), 0);
+  for (size_t i = 0; i < M.notes.size(); ++i) M.byHand[i] = sv::changed(c, M.notes[i].from);
   const bool any = M.sel < 0 ? sv::changed(c, -1) : sv::changed(c, M.notes[(size_t)M.sel].from);
   fFree->setEnabled(any);
   fFree->tip = M.sel < 0 ? "Undo every pitch change. Singer decides again" : "Undo pitch changes of picked note. Singer decides again";
