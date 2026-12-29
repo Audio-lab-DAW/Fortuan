@@ -145,7 +145,8 @@ struct Computer {
     k->use(place(), "x");
   }
   void restart(const std::string& name) { k = std::make_unique<Keeper>(dir + "/cloud.json"); k->setComputer(name); k->use(place(), "x"); }
-  std::string path(const std::string& n) const { return dir + "/Songs/" + n + ".421"; }
+  // spelled as the program spells it (Windows puts its own stroke before the name)
+  std::string path(const std::string& n) const { return str(u8(dir + "/Songs") / u8(n + ".421")); }
   void save(const std::string& n, const std::string& bytes) { writeAll(path(n), bytes); k->saved(path(n)); }
   Report look(std::set<std::string> busy = {}, bool send = true) {
     Keeper::Rules r;
@@ -500,7 +501,7 @@ int main(int argc, char** argv) {
   shot("4-newer");
   app->frame().cmds.run("project.save");
   done();
-  const std::string both = songs + "/Night bus (MacBook).421";
+  const std::string both = str(u8(songs) / u8("Night bus (MacBook).421"));  // made by the program
   check(A->song()->path == both && A->song()->name == "Night bus (MacBook)" && std::fabs(A->song()->bpm - 90) < 1e-6, "saved: both are kept, the open one goes on under a new name");
   check(app->openSong(mine) && std::fabs(A->song()->bpm - 150) < 1e-6 && app->tabCount() == 2, "the other one has the old name");
   shot("5-both");
@@ -563,7 +564,7 @@ int main(int argc, char** argv) {
   settle(0.2);
   app->reopenLast();
   done();
-  check(app->cloudIf()->on() && app->cloudIf()->sign(songs + "/Salt flats.421") == Sign::InPlace, "after a restart it goes on");
+  check(app->cloudIf()->on() && app->cloudIf()->sign(str(u8(songs) / u8("Salt flats.421"))) == Sign::InPlace, "after a restart it goes on");
   app->cloudIf()->open();
   settle(0.3);
   press("Disconnect");

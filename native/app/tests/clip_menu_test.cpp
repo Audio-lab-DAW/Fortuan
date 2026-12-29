@@ -311,7 +311,7 @@ void testMenus(Rig& R) {
     if (pic) R.shot(pic);
     return labels(R.app->ui().layers().back());
   };
-  sameList(open("Warp markers and quantize", "menu_warp"), {"Warp in arrangement", "Reset warp markers", "Warp mode", "[Auto]", "[Beats]", "[Complex]", "[Re-Pitch]", "[Tones]", "[Texture]", "[Smooth]",
+  sameList(open("Warp markers and quantize", "menu_warp"), {"Warp in arrangement", "Reset warp markers", "Clip BPM", "Warp mode", "[Auto]", "[Beats]", "[Complex]", "[Re-Pitch]", "[Tones]", "[Texture]", "[Smooth]",
     "Find hits", "Quantize audio: pull the hits onto the grid", "[1/4]", "[1/8]", "[1/16]", "[1/32]", "[1/4 · 50%]", "[1/8 · 50%]", "[1/16 · 50%]"}, "the Warp list");
   sameList(open("Edit audio", "menu_edit"), {"Remove silence…", "Split at hits", "Crop", "Crop to clip", "Crop to selection"}, "the Edit audio list");
   sameList(open("Normalize", nullptr), {"Peak to −1 dBFS", "Peak to 0 dBFS", "Peak to −3 dBFS", "Peak to −6 dBFS"}, "the Normalize list");
@@ -564,6 +564,23 @@ void testAudio(Rig& R) {
     if (!tempo.empty()) R.click(tempo);
     const song::Clip* c = R.clip("c1");
     check(c->warpOn && c->warp.size() == 2 && std::fabs((c->warp[1].b - c->warp[0].b) / (c->warp[1].s - c->warp[0].s) - 2) < .03, "Warp to tempo only: 2 beats a second of the recording");
+  }
+  // Clip BPM: the recording's own tempo, apart from the song's
+  R.fresh();
+  {
+    const double len = R.clip("c1")->len, off = R.clip("c1")->off;
+    check(S->setClipBpm("c1", 90), "Clip BPM on a clip without warp");
+    const song::Clip* c = R.clip("c1");
+    check(c->warpOn && std::fabs(song::Song::clipBpm(*c) - 90) < .01 && S->bpm == 120, "Clip BPM 90: warped from 90, the song stays at 120");
+    check(std::fabs(c->len - len * .75) < 1e-4 && std::fabs(c->off - off * .75) < 1e-4, "the clip keeps the same part of its recording");
+    S->undo();
+    check(!R.clip("c1")->warpOn && R.clip("c1")->len == len, "Clip BPM is one undo step");
+    R.run("c1", "Warp markers and quantize > Find hits");
+    const size_t n = R.clip("c1")->warp.size();
+    const double was = song::Song::clipBpm(*R.clip("c1")), l1 = R.clip("c1")->len;
+    check(S->setClipBpm("c1", was * 2) && R.clip("c1")->warp.size() == n && std::fabs(song::Song::clipBpm(*R.clip("c1")) - was * 2) < .01 &&
+              std::fabs(R.clip("c1")->len - l1 * 2) < 1e-4, "Double: the markers stay on their hits");
+    check(!S->setClipBpm("c1", was * 32) && !S->setClipBpm("c1", 5), "a Clip BPM out of reach is refused");
   }
   R.fresh();
   R.run("c1", "Reverse");

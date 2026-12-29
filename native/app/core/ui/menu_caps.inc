@@ -2,6 +2,7 @@
     {"  ·  only this one", "  ·  Only This One"},
     {" (all of it)", " (All of It)"},
     {" (sidechain follower) follows ", " (Sidechain Follower) Follows "},
+    {" BPM, stays", " BPM, Stays"},
     {" again", " Again"},
     {" as a clip", " as a Clip"},
     {" bars", " Bars"},

@@ -576,7 +576,11 @@ class Song {
   bool openStretch(const std::vector<std::string>& ids, Stretch& s, bool chains = true) const;  // with all repeats of each; false = nothing to stretch
   double stretchBy(const Stretch& s, double k, bool left) const;            // k within what these clips allow
   std::map<std::string, fm::Value> stretchedClips(const Stretch& s, double k, bool left) const;  // by id, k as stretchBy gave it
-  bool stretchClips(const Stretch& s, double k, bool left, bool live);      // k times as long as in `was`; left: their end stays
+  bool stretchClips(const Stretch& s, double k, bool left, bool live, const char* label = "Stretch clips");  // k times as long as in `was`; left: their end stays
+  // the recording's own tempo as a warped clip's markers have it (0 = not warped). Setting it warps the clip and leaves the song
+  // tempo alone; the clip keeps playing the same part of its recording. fresh = the clips that had no warp mode yet
+  static double clipBpm(const Clip& c);
+  bool setClipBpm(const std::string& clipId, double bpm, std::vector<std::string>* fresh = nullptr);
   // ---- what is in the clips moves, the clips stay (Shift+Alt-drag, as in Live). from = the clips that have room for it, least
   // and most = how far (beats, + = later): audio stays within its recording, notes go as far as you like
   struct Slip {
