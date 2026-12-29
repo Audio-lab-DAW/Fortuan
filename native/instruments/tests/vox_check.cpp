@@ -29,14 +29,14 @@ static std::unique_ptr<Instrument> make(double sr, const std::string& more = "",
     auto I = makeInstrument("thrt"); I->prepare(sr); I->setTempo(bpm); I->setJson(j); return I;
 }
 struct Run { double sr = 48000, bpm = 120, from = 0, to = 10, loop = 0; std::function<int(int)> block = [](int) { return 128; }; std::function<double(double)> tempo; };
-static std::vector<float> sing(Instrument& I, const Run& r) {
+static std::vector<float> sing(Instrument& I, const Run& r, std::vector<float>* right = nullptr) {
     const double secs = (r.to - r.from) * 60 / r.bpm; const long n = (long)(secs * r.sr); std::vector<float> L((size_t)n + 4096), R(L.size()); double u = r.from; int k = 0;
     for (long p = 0; p < n;) {
         const int b = r.block(k++); const double bpf = (r.tempo ? r.tempo(u) : r.bpm) / 60 / r.sr;
         gWatch = true; I.songLoop(0, r.loop > 0 ? r.loop : -1); I.songBeat(u, bpf, true); I.process(&L[(size_t)p], &R[(size_t)p], b); gWatch = false;
         p += b; u += b * bpf; if (r.loop > 0 && u >= r.loop) u -= r.loop;
     }
-    L.resize((size_t)n); return L;
+    L.resize((size_t)n); if (right) { R.resize((size_t)n); *right = std::move(R); } return L;
 }
 static double rms(const std::vector<float>& x, double a, double b, double sr) { double s = 0; long n = 0; for (long i = std::max(0L, (long)(a * sr)); i < (long)(b * sr) && i < (long)x.size(); i++) s += x[(size_t)i] * (double)x[(size_t)i], n++; return std::sqrt(s / std::max(1L, n)); }
 static double hissOf(const std::vector<float>& x, double a, double b, double sr) { double s = 0; long n = 0; for (long i = std::max(1L, (long)(a * sr)); i < (long)(b * sr) && i < (long)x.size(); i++) { const double d = x[(size_t)i] - x[(size_t)i - 1]; s += d * d; n++; } return std::sqrt(s / std::max(1L, n)); }
@@ -72,5 +72,16 @@ int main() {
       auto I = make(sr, crew + S), J = make(sr, S); Run r; const auto x = sing(*I, r), y = sing(*J, r); check(rms(x, .5, 4, sr) > rms(y, .5, 4, sr) * 1.02, "doubles and harmonies join", rms(x, .5, 4, sr), rms(y, .5, 4, sr)); }
     { auto I = make(sr, S), J = make(sr, "\"vdist\":100," + S), K = make(sr, "\"vox\":{\"crew\":[{\"id\":1,\"k\":\"lead\",\"vol\":50}]}," + S); Run r; const auto x = sing(*I, r), y = sing(*J, r), z = sing(*K, r); const double a = rms(x, .5, 4, sr);
       check(rms(y, .5, 4, sr) < a * .6 && hissOf(y, .5, 4, sr) / rms(y, .5, 4, sr) < .8 * hissOf(x, .5, 4, sr) / a, "further away: softer and duller", rms(y, .5, 4, sr), a); check(std::fabs(rms(z, .5, 4, sr) / a - .5) < .02, "a singer's own level", rms(z, .5, 4, sr) / a); }
+    // the quick settings as a lane sets them, while it plays
+    { const std::string one = "\"vox\":{\"crew\":[{\"id\":1,\"k\":\"lead\"}]}," + S, ans = "\"vox\":{\"crew\":[{\"id\":1,\"k\":\"lead\",\"off\":true},{\"id\":2,\"k\":\"adl\"}]}," + S; Run r;
+      auto half = [&](const std::string& song, const char* key) { auto I = make(sr, song), J = make(sr, song); const auto x = sing(*I, r); double lo, hi; check(J->numRef(key, lo, hi) == nullptr, "a quick setting goes by its name"); J->set(key, 50); const auto y = sing(*J, r); return rms(y, .5, 7, sr) / std::max(1e-9, rms(x, .5, 7, sr)); };
+      const double a = half(one, "vlead"), b = half(ans, "vdbl"), c = half(ans, "vlead"), d = half(ans, "vans"); check(std::fabs(a - .5) < .02, "Lead at 50 % halves the lead", a); check(std::fabs(b - .5) < .02, "ad-libs follow Doubles", b);
+      check(std::fabs(c - 1) < .02 && std::fabs(d - .5) < .02, "but not Lead, and they have a level of their own", c, d); }
+    { const std::string two = "\"vox\":{\"crew\":[{\"id\":1,\"k\":\"lead\"},{\"id\":7,\"k\":\"dbl\",\"x\":0,\"y\":0.2}]},\"vlead\":0," + S; Run r;   // a singer in the hand
+      auto I = make(sr, two); std::vector<float> R; sing(*I, r, &R); auto J = make(sr, two); J->set("vp.7.x", -1); J->set("vp.9.x", 1); J->set("vp.7", 1); std::vector<float> R2; const auto y = sing(*J, r, &R2);
+      check(rms(R, .5, 4, sr) > .005 && rms(R2, .5, 4, sr) < rms(R, .5, 4, sr) * .02 && rms(y, .5, 4, sr) > rms(R, .5, 4, sr), "moved to the left, only the left hears it", rms(R, .5, 4, sr), rms(R2, .5, 4, sr));
+      auto K = make(sr, two); K->set("vp.7.y", 1); const auto z = sing(*K, r); check(rms(z, .5, 4, sr) < rms(R, .5, 4, sr) * .6, "moved to the back it is softer", rms(z, .5, 4, sr));
+      const std::string lead = "\"vox\":{\"crew\":[{\"id\":1,\"k\":\"lead\"},{\"id\":7,\"k\":\"dbl\",\"x\":0,\"y\":0.2}]},\"vdbl\":0," + S; auto P = make(sr, lead), Q = make(sr, lead); Run h; h.to = 8; int n = 0; h.block = [&](int) { Q->set("vp.7.x", std::sin(n++ * .05)); return 128; }; Run g; g.to = 8;
+      check(sing(*P, g) == sing(*Q, h), "one is dragged about: the lead sings on, to the bit"); }
     std::printf("vox_check: %d failed\n", fails); return fails ? 1 : 0;
 }

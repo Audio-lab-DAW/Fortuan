@@ -76,7 +76,7 @@ struct Note {
 enum Role { LEAD, DOUBLE, HARMONY, ANSWER };
 struct Part {
     std::vector<Note> n; struct Pt { float t, st; bool eased; }; std::vector<Pt> pts;
-    Role role = LEAD; float pan = 0, dist = 0, cents = 0, loose = 1, noise = 1; double longer = 1; bool dry = false, own = false; vox::Person who{}; uint32_t seed = 1; float gain = 1;
+    Role role = LEAD; float pan = 0, dist = 0, cents = 0, loose = 1, noise = 1; double longer = 1; bool dry = false, own = false; vox::Person who{}; uint32_t seed = 1; float gain = 1; int id = 0;   // id: the singer's in vox.crew, 0 = none
     // how loud and how bright it is from where it stands. back: the whole vocal further away, 0..1
     double away(double back) const { return dist + (1 - dist) * back; }
     static float loudAt(double d) { return (float)std::pow(1 - .72 * d, 1.5); }
@@ -324,7 +324,7 @@ public:
         }
         vox::Fits F; fits(o["vk"], F); const JValue& V = o["vox"]; const bool rap = !lane[0].empty() && lane[0][0].rap;
         auto put = [&](const std::vector<vox::Sung>& N, Role role, const JValue& c, uint32_t seed) -> Part& {
-            parts.emplace_back(); Part& p = parts.back(); p.role = role; p.seed = seed; p.pan = (float)dsp::clamp(c["x"].num(0), -1, 1); p.dist = (float)dsp::clamp(c["y"].num(0), 0, 1);
+            parts.emplace_back(); Part& p = parts.back(); p.role = role; p.seed = seed; p.id = (int)c["id"].num(0); p.pan = (float)dsp::clamp(c["x"].num(0), -1, 1); p.dist = (float)dsp::clamp(c["y"].num(0), 0, 1);
             if (const vox::Person* w = vox::personOf(c["who"].str())) { p.own = true; p.who = *w; }
             if (role != LEAD) { p.loose = 1.7f; p.noise = .55f; p.cents = std::round(roll(seed, 3) * 8); p.dry = true; p.longer = p.own ? 1 : 1 + .025 * roll(seed, 4); }
             p.gain = (role == LEAD ? 1.f : .62f) * (float)dsp::clamp(c["vol"].num(100), 0, 200) / 100;
@@ -346,6 +346,12 @@ public:
         for (int k = 1; k < 4; k++) if (!lane[k].empty() && parts.size() < kMost) { Part& p = put(lane[k], HARMONY, nil, 40u + (uint32_t)k); p.pan = k == 1 ? .3f : k == 2 ? -.3f : 0.f; }
         for (auto& p : parts) if (p.role == LEAD) { for (auto& n : p.n) if (n.sung) words.push_back(n); break; }
         parts.erase(std::remove_if(parts.begin(), parts.end(), [](const Part& p) { return p.n.empty(); }), parts.end());
+    }
+
+    // a singer in the hand: "3.x" or "3.y" is where the one with this id stands (audio thread; the line glides there)
+    void move(const char* at, double v) {
+        char* end = nullptr; const long id = std::strtol(at, &end, 10); if (id <= 0 || end[0] != '.' || !end[1] || end[2]) return;
+        for (auto& p : parts) if (p.id == id) { if (end[1] == 'x') p.pan = (float)dsp::clamp(v, -1, 1); else if (end[1] == 'y') p.dist = (float)dsp::clamp(v, 0, 1); }
     }
 
 private:
