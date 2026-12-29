@@ -836,8 +836,11 @@ class RenderBox : public Box {
   Label* fStatus;
   ui::SignView* fSign;
 };
-void showRender(ui::Window& w, Exporter& ex, const std::string& title) {
-  static_cast<RenderBox*>(w.openLayer(std::make_unique<RenderBox>(ex, title), {0, 0}, true))->attached();
+// asked: the command that started it must not end it when pressed again, only its own Cancel does
+void showRender(ui::Window& w, Exporter& ex, const std::string& title, bool asked = false) {
+  auto* box = static_cast<RenderBox*>(w.openLayer(std::make_unique<RenderBox>(ex, title), {0, 0}, true));
+  box->question = asked;
+  box->attached();
 }
 
 // an audio file as the song's own: WAV, FLAC, OGG, M4A and MP3 by their bytes, AIFF through the Sample browser's reader. It keeps its
@@ -1080,7 +1083,7 @@ void FileServices::renderTracks(const TrackRender& how, std::function<void(const
     fWin.notify("Could not start export: " + err, 3);
     return done({});
   }
-  showRender(fWin, *ex, "Rendering tracks");
+  showRender(fWin, *ex, "Rendering tracks", true);
 }
 
 void FileServices::saveAs(std::function<void(bool)> done) {
