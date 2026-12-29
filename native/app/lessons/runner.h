@@ -83,6 +83,8 @@ const Work* workOf(const std::string& check);
 void addFirstWorks(std::map<std::string, Work>& W);  // first_steps.cpp: where the first four lessons happen
 void addMoreWorks(std::map<std::string, Work>& W);   // more_steps.cpp: Your first beat, Chords that fit ...
 void addMoreLessons(std::vector<LessonDef>& L);
+void addFilmWorks(std::map<std::string, Work>& W);   // film_steps.cpp: Music to a film ...
+void addFilmLessons(std::vector<LessonDef>& L);
 
 
 class Runner {
@@ -113,6 +115,8 @@ class Runner {
     if (S()) for (auto& t : S()->tracks) if (!atStart.count(t.id)) v.push_back(t.id);
     return v;
   }
+  bool film0 = false;             // the song had a film when it began
+  bool filmAdded() const;         // the practice film came with it
   std::set<std::string> clips0;   // and its clips
   std::map<std::string, std::string> note;  // what steps of the newer lessons remember
   std::map<std::string, double> num;
@@ -764,6 +768,10 @@ class Runner {
     int write = 0;
     std::string clip, preset;
     std::vector<std::string> armed;
+    bool film = false, filmTools = false, filmPicture = false;  // Music to film: shown, its step, the moment in hand, its place
+    int filmStep = 0;
+    double filmAt = 0;
+    std::string filmPicked;
   };
   Look look() const;
   void lookBack(const Look& was);

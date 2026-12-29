@@ -2,8 +2,8 @@
 //   - BottomBar: one row of smoked glass with no outline, with a left, a centre and a right part. As a Settings choice it
 //     shows as three islands; the arrangement then shows and takes the pointer between them.
 //   - PlayStop: Play and Stop in one button; the triangle turns into a square while the song plays.
-//   - AskButton: the assistant as a speech bubble that says "Ask" under the pointer.
-//   - AutoPill: Back to automation, Record automation and how it writes in one pill; a part shows only while it is needed.
+//   - AskButton: the assistant as a speech bubble with its tail at the right.
+//   - AutoPill: Back to automation, Record automation and an arrow for how it writes.
 //   - BarShelf / ShelfGrip: a second row that comes up on demand. It holds the switches that left the bar, and what a narrow
 //     window has no room for.
 //   - MapHandle: a tab grown out of the bar's edge that shows and hides the Map.
@@ -20,29 +20,31 @@
 
 namespace fn::ui {
 
+// the narrow arrow at a button's right that opens what belongs to it, always over the bar: it points up (down on the top row)
+class ArrowButton : public WebButton {
+ public:
+  explicit ArrowButton(std::function<void()> click = {});
+
+ protected:
+  void picture(SkCanvas* c, const Ctx& x, const SkRect& r, SkColor ink) const override;
+};
+
 class BottomBar : public View {
  public:
   static constexpr float kH = 42, kPad = 8, kRadius = 13;
-  static constexpr float kJoin = 18;  // the least room between two islands' parts: the islands stand 10 points apart
+  static constexpr float kJoin = 18, kTight = 9;  // the least room between two islands' parts, and on one bar: as between two groups
+  static constexpr float kApart = 13;             // more room before the first part of a group, for its line
   BottomBar();
   // A window too narrow for everything: these parts take their small form or go to the second row, one after the other,
   // until the bar fits. Nothing is lost.
-  // saves = the points it frees; measure (if set) = what it would free now, asked before it folds
-  struct Fold { float saves; std::function<void(bool)> set; bool on = false; std::function<float()> measure; };
+  // saves = the points it frees; parts = what leaves the bar, so that is what it frees, measured before it folds
+  struct Fold { float saves; std::function<void(bool)> set; std::vector<View*> parts; bool on = false; };
   std::vector<Fold> folds;
   View *gapL = nullptr, *gapR = nullptr;  // the free room between the islands
-  View* stretchy = nullptr;               // a part whose room is wider than what it shows at rest (the assistant)
-  std::function<float()> stretchW;        // how wide it shows now
-  // The stretchy part grows into the free room after its island, so only while it is the island's last part. Told when
-  // that changes (the user moved a part behind it, or away again).
-  std::function<void(bool last)> stretchLast;
-  bool stretchIsLast() const;
-  float stretchRest = 0;                  // how wide it shows at rest
-  // A part that stands alone in the free room between the left part of the bar and the centre, in the middle of it (Capture:
-  // Ilja, 24 Dec 2026, "let's have it floating ... in the middle"). Only while its place is the first after that gap: moved
-  // anywhere else in "Customise the buttons" it is a part like the others.
-  View* floater = nullptr;
-  bool floats() const;
+  // What belongs together (Ilja's pick of 28 Dec 2026): a thin line stands between two neighbours of different groups, wherever the
+  // user put them, and nowhere else.
+  std::vector<std::vector<const View*>> groups;
+  const View *linkA = nullptr, *linkB = nullptr;  // two boxes a short line joins while they stand side by side (Mixer, loudness)
   int isleOf(const View* part) const;     // 0 left, 1 centre, 2 right; -1: not on the bar
   bool mayFold = true;                    // Settings > Look > Shrink the transport bar
   // Settings > Look > Bar as three islands. Off (the standard, Ilja 24 Dec 2026): one bar from edge to edge; its
@@ -50,6 +52,7 @@ class BottomBar : public View {
   bool islands = false;
   void glassPanes(std::vector<SkRRect>& out) const override;
   std::vector<SkRect> isles() const;      // the glass panes, own points: the three islands, or the one bar
+  std::vector<float> lines() const;       // where a line stands between two groups, own points
   int wanted() const;                     // how many folds the bar needs at its width
   int folded() const { int n = 0; for (auto& f : folds) n += f.on; return n; }
   bool tick(double) override;
@@ -59,11 +62,14 @@ class BottomBar : public View {
   bool pointer(const PointerEvent& e, SkPoint p) override;
 
  private:
-  struct Room { float left, after; };  // the left gap, and the room between the floating part and the centre
-  Room wantRoom() const;   // the widths that put the middle island in the middle of the window
+  int groupOf(const View* part) const;
+  float join() const { return islands ? kJoin : kTight; }
+  std::vector<const View*> starts() const;                       // the parts that begin a group right after another one
+  float need(const std::vector<View*>& without = {}) const;      // how wide it has to be for what is on it
+  float wantRoom() const;  // the left gap that puts the middle island in the middle of the window
   bool leftOff() const;    // the left gap is not where it should be
-  Room fRoom{-1, 0};
-  bool fStretchLast = true;
+  float fRoom = -1;
+  std::vector<const View*> fStarts;                              // those that have their room now
 };
 
 // The transport's buttons that can be on (Ilja's picks B4 and W2, 25 Dec 2026). What runs, Play and Record, is a solid block
@@ -143,32 +149,28 @@ class LoopButton : public TransportButton {
   float fFill = 0, fTurn = 0;
 };
 
-// The keyboard piano (Ilja's pick "Second appears", 26 Dec 2026): one button, on = the computer's keys play notes. Only while
-// they do, a smaller one for the window with the keys slides out at its right. The part keeps the room of both, so nothing on
-// the bar moves and the main button stays under the pointer; only its face grows.
-class KeysPart : public WebGroup {
+// Live: a plate with the word, red while it is on. The small bolt beside the word: Low latency acts
+class LiveButton : public TransportButton {
  public:
-  explicit KeysPart(const Icon* window);
-  static constexpr float kMain = 32, kSecond = 24;
-  static constexpr double kSlide = 0.16;
-  KeysButton* play;
-  WebButton* win;
-  bool isOpen() const { return fOut.to > 0; }
-  float out() const { return fE; }     // 0..1 of the way
-  SkRect windowPlace() const;          // the window button's place, or the main one's while the keys do not play; window points
-  SkRect face() const override;
-  bool hitSelf(SkPoint) const override { return false; }
+  explicit LiveButton(std::function<void()> click);
+  std::function<bool()> quick;
   void paint(SkCanvas* c, const Ctx& x) override;
-  bool tick(double now) override;
-  void stilled() override;
 
  private:
-  bool plays() const { return play->onFn && play->onFn(); }
-  void slideTo(float e);
-  Glide fOut;
-  float fE = 0;
-  bool fDrawn = false;                 // the first picture shows the state, without a way there
-  View* fRoom;                         // cuts the second button off while it slides
+  void over(SkCanvas* c, const Ctx& x, bool on) override;
+};
+
+// The keyboard piano (Ilja's pick of 28 Dec 2026): the button makes the computer's keys play notes, and the narrow arrow beside it,
+// always there, opens the window with the keys. Two faces that touch, as at every button with an arrow on the bar.
+class KeysPart : public WebGroup {
+ public:
+  KeysPart();
+  SkRect face() const override { return bounds().makeOutset(1, 1); }  // as high as a group of the bar
+  static constexpr float kMain = 34, kArrow = 15;
+  KeysButton* play;
+  WebButton* win;
+  SkRect windowPlace() const { return win->winRect(); }  // window points
+  bool hitSelf(SkPoint) const override { return false; }
 };
 
 // the metronome at the left end of the tempo box (Ilja's pick BP5): its arm swings in time while it is on and the song plays
@@ -201,39 +203,32 @@ class TempoBox : public View {
 
 class AskButton : public WebButton {
  public:
-  static constexpr float kRest = 40, kOpen = 68;  // its width at rest and under the pointer
+  static constexpr float kW = 34;
   explicit AskButton(std::function<void()> click);
-  float shown() const;  // the width it shows now
-  // The last part of its island: its room is kOpen and the bubble grows into it under the pointer. With a part behind it:
-  // its room is kRest, the bubble keeps its size and the word takes the axolotl's place (no layout, nothing moves).
-  void setGrows(bool on);
-  bool grows() const { return fGrows; }
-  std::function<void()> moved;  // its width changed: the island follows
   void paint(SkCanvas* c, const Ctx& x) override;
   void hoverChanged() override;
   bool tick(double now) override;
-  void stilled() override { fOpen.end(); fMove = fDrawn = -1; fMoves = false; }
-  // the axolotl blinks, looks around and moves its gills once: a few times a minute (Ilja, 25 Dec 2026), never all the time
+  void stilled() override { fHover.end(); fMove = fDrawn = -1; fMoves = false; }
+  // the axolotl blinks, looks around and moves its gills once: a few times a minute (Ilja, 25 Dec 2026) and under the pointer,
+  // never all the time
   void stir();
   bool stirs() const { return fMoves; }
-  bool hitSelf(SkPoint p) const override { return p.x() <= shown() + 2; }
   std::string describe() const override { return "Ask assistant"; }
 
  private:
-  void animal(SkCanvas* c, float cy, SkColor ink) const;
-  Glide fOpen;
+  Glide fHover;
   double fNow = 0, fMove = -1, fDrawn = -1;  // when the move began, and its last picture
   bool fMoves = false;
-  bool fGrows = true;
 };
 
-// Back | arm | mode. Back shows while a lane is off (a knob was moved by hand); the mode shows while it records.
+// Back | arm | arrow. The button that writes automation stays the same button, on or off; the arrow lists how it writes. Back shows
+// while a lane is off (a knob was moved by hand).
 class AutoPill : public WebGroup {
  public:
   AutoPill();
   WebButton *back = nullptr, *arm = nullptr, *mode = nullptr;
   std::function<int()> lanesOff;
-  std::function<bool()> armed;
+  static constexpr float kBack = 28, kArm = 36, kArrow = 15;
   std::function<bool(const char* id)> userHides;  // the user hid this control (ui.hide.<id>)
   std::function<void()> resized;
   void sync(bool force = false);  // shows the parts that are needed now, and is as wide as they are

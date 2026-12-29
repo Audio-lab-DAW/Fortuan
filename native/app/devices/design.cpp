@@ -1,6 +1,7 @@
 // Fortuan Native: the hand-made layouts of the devices (design.h).
 #include "devices/design.h"
 
+#include "devices/echo_cells.h"
 #include "devices/inst_pics.h"
 
 #include <map>
@@ -20,6 +21,11 @@ const Line kLines[] = {
     // ---- dynamics
     {"comp", false,
      "1 Catch: threshold! + ratio* + knee | 2 Shape: attack* ^ release* | 3 Level: makeup* + mix | Side chain: hpf= rms= look= | $Listen: c:@compare c:@diff"},
+    {"mlim", false,
+     "Main > 1 Loudness: gain! + ceil* / c:tp | 2 Character: c:alg | & {alg=own} Its sound: sty= c:aus | & {alg=velvet,glass,ember,flint} Its sound: smo* snp* wrm* bdy* | $Listen: c:@listen c:@diff"
+     " || Stages > Stages on: c:lvl / c:tips / c:pks | Timing: rls= | Left and right: lnk= lnb= | Extra: c:sub / c:live / ease="},
+    {"slim", false,
+     "Limit: gain! + ceil* + rls* / c:tp"},
     {"limit", false,
      "Limit: gain! + ceil* | Style: c:style / c:tp | Timing: rel= look= | ~Output: out"},
     {"gate", false,
@@ -43,6 +49,9 @@ const Line kLines[] = {
     {"reson", false,
      "Suppress: c:mode / depth! + max* | Detail: sel= sharp= | Range: lo [] hi | Times: att ^ rel | ~Output: mix*"},
     // ---- echoes
+    {"ech", false,
+     "Main > Start with: c:@use | &Which notes: c:feed c:@throw | Echo: beat! + rep* lev* / c:@groove | Character: c:@pads / str= | Room: room* | $: c:@lamps"
+     " || More > Tone: lowc [] highc / dark= | Sides: c:side / width= | Groove: swing= lean= | &Chords: c:minds"},
     {"delay", false,
      "Echo: feedback! + time* diff / c:sync | Groove: swing= lean= | Tone: lowcut [] highcut | What comes back: c:part / blo [] bhi / blv | ~Output: mix* / duck / c:ping"},
     {"tdelay", false,
@@ -283,7 +292,7 @@ const Line kLines[] = {
     {"phaser", false,
      "Sweep: rate! + depth* | Colour: fb | ~Output: mix*"},
     {"chorus", false,
-     "Motion: c:sync / rate! + depth* / delay | Mode: c:mode / c:shape | Colour: fb width | Wet tone: lowcut [] highcut | ~Output: mix*"},
+     "Motion: c:sync / rate! + depth* delay | Mode: c:mode / c:shape | Colour: fb width | Wet tone: lowcut [] highcut | ~Output: mix*"},
     {"fshift", false,
      "Mode: c:mode / c:dir | Shift: shift! + fb | LFO: lfoRate lfoDepth | ~Output: mix* / out"},
     {"pshift", false,
@@ -516,16 +525,17 @@ std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<
             else if (!w.empty() && w.back() == '=') { cell.job = 3; w.pop_back(); }  // a one-line slider
             else if (!w.empty() && w.back() == '-') w.pop_back();
             cell.k = w;
-            const bool ear = cell.choice && (w == kCompareCell || w == kDiffCell);
+            const bool ear = cell.choice && (w == kCompareCell || w == kDiffCell || w == kListenCell);
             if (ear && !sec.foot && bad) bad->push_back(d.type + ": '" + w + "' stands outside the listening strip");
-            const bool there = ear ? !d.inst && !d.midi : w == kToolsCell ? hasTools(d) : cell.choice ? d.choice(w) != nullptr : d.param(w) != nullptr;
+            const bool there = ear ? !d.inst && !d.midi : w == kToolsCell ? hasTools(d) : echoCell(w) ? d.type == "ech" : cell.choice ? d.choice(w) != nullptr : d.param(w) != nullptr;
             const std::string id = (cell.choice ? "c:" : "") + w;
             if (!there) { if (bad) bad->push_back(d.type + ": no control '" + id + "'"); continue; }
             if (auto [was, first] = seen.emplace(id, sec.when); !first) {
               const bool never = !sec.when.empty() && !was->second.empty() && ("!" + sec.when == was->second || "!" + was->second == sec.when);
               if (!never) { if (bad) bad->push_back(d.type + ": '" + id + "' stands twice"); continue; }  // twice on screen
             }
-            if (w != kToolsCell && !ear) (cell.choice ? sec.choices : sec.params).push_back(w);
+            if (w != kToolsCell && !ear && !echoCell(w)) (cell.choice ? sec.choices : sec.params).push_back(w);
+            if (w == "@pads") seen.emplace("c:mach", sec.when);  // the six characters and the list of the others are that choice
             row.push_back(cell);
           }
           if (!row.empty()) col.push_back(row);

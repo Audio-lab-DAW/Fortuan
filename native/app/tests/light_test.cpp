@@ -6,11 +6,15 @@
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
+#include <functional>
 #include <string>
+#include <vector>
 
 #include "arrange/arrange.h"
 #include "core/app_core.h"
 #include "core/ui/materials.h"
+#include "core/ui/anim.h"
+#include "devices/choice_strip.h"
 #include "devices/dock.h"
 #include "frame/frame.h"
 #include "mixer/mixer.h"
@@ -246,6 +250,97 @@ int main(int argc, char** argv) {
     check(!isLamp(eq) && change(off, grab(true), part(dev::TrackStrip::B)) <= 2, "= off again: its light is gone");
     A->selectTrack(1);
     settle(8);  // the note about = is gone again
+  }
+
+  // ---- the chosen block of a device's choice row (Ilja's pick, 28 Dec 2026: faint, further, a short fade)
+  {
+    std::vector<dev::ChoiceStrip*> rows;
+    std::function<void(ui::View*)> walk = [&](ui::View* v) {
+      if (v->hidden()) return;
+      if (v->describe().rfind("choice ", 0) == 0) rows.push_back(static_cast<dev::ChoiceStrip*>(v));
+      for (auto& k : v->children()) walk(k.get());
+    };
+    int best = -1;
+    size_t most = 0;
+    const SkRect dock = app.devicesDock()->winRect();
+    auto find = [&] {
+      rows.clear();
+      walk(app.devicesDock());
+      rows.erase(std::remove_if(rows.begin(), rows.end(), [&](dev::ChoiceStrip* q) { return !dock.contains(q->winRect()) || q->winRect().right() > 1430; }), rows.end());
+    };
+    for (int t = 0; t < (int)S->tracks.size(); ++t) {
+      A->selectTrack(t);
+      settle(0.5);
+      find();
+      if (rows.size() > most) { most = rows.size(); best = t; }
+    }
+    check(best >= 0, "a track whose devices show choice rows (" + std::to_string(most) + ")");
+    if (best >= 0) {
+      A->selectTrack(best);
+      settle(8);
+      find();
+      dev::ChoiceStrip* q = rows[0];
+      const std::string was = q->value();
+      auto lamp = [&](SkPoint p) { return app.ui().materials().light.lampAt(p); };
+      const SkPoint here = q->placeOf(was);
+      std::printf("     track %d, %s at %.0f,%.0f\n", best + 1, q->describe().c_str(), q->winRect().left(), q->winRect().top());
+      for (const char* id : {"dark", "classic", "light"}) {
+        app.frame().prefs.set("look.theme", frame::Json(std::string(id)));
+        settle(0.6);
+        const std::string in = std::string(" (") + id + ")";
+        ui::Lit::choice = 0;
+        q->invalidate();
+        settle(0.2);
+        const SkBitmap none = grab(true);
+        shot(std::string("choice-before-") + id);
+        ui::Lit::choice = ui::Lit::kChoice;
+        q->invalidate();
+        settle(0.2);
+        const SkBitmap with = grab(true);
+        shot(std::string("choice-after-") + id);
+        const SkRect r = q->winRect(), well = SkRect::MakeLTRB(r.left(), r.bottom() - 24, r.right(), r.bottom());
+        const int wall = change(none, with, SkRect::MakeXYWH(here.x() - 8, well.bottom() - 1, 16, 1));
+        const int floor = change(none, with, SkRect::MakeXYWH(well.left() + 2, well.top() + 3, well.width() - 4, 18));
+        check(lamp(here) && wall >= 8, "the chosen block lights the wall of its row (" + std::to_string(wall) + ")" + in);
+        int rims = 0;  // what else on the device catches it: rims of dials, walls, buttons
+        const SkRect a = q->parent()->parent()->winRect();
+        rims = std::max({change(none, with, SkRect::MakeLTRB(well.right() + 4, dock.top(), std::min(dock.right(), well.right() + 60), dock.bottom())),
+                         change(none, with, SkRect::MakeLTRB(a.left(), well.bottom() + 1, well.right(), dock.bottom()))});
+        check(rims >= 6, "and edges around it (" + std::to_string(rims) + ")" + in);
+        check(floor <= 1, "without a glow on the row's floor (" + std::to_string(floor) + ")" + in);
+        samePicture("a chosen block" + in);
+      }
+      app.frame().prefs.set("look.theme", frame::Json(look));
+      settle(0.6);
+      idle("a chosen block");
+      // another choice: the light goes over in 120 ms, then nothing is drawn any more
+      SkPoint next = here;
+      const SkRect r = q->winRect();
+      for (float x = r.left() + 6; x < r.right(); x += 6) if (!lamp({x, here.y()})) { next = {x, here.y()}; break; }
+      app.pointer({PointerEvent::Move, next.x(), next.y()});
+      settle(0.2);
+      app.pointer({PointerEvent::Down, next.x(), next.y(), 0, 1, 0});
+      app.pointer({PointerEvent::Up, next.x(), next.y(), 0, 1, 0});
+      frame(); frame(); frame();
+      const bool both = lamp(here) && lamp(next);
+      samePicture("a choice, on its way");
+      settle(0.25);
+      check(q->value() != was && both && !lamp(here) && lamp(next), "another choice: the light goes over to it and leaves the old one");
+      samePicture("another choice");
+      ui::Tween::instant = true;
+      q->setValue(was);
+      settle(0.1);
+      check(lamp(here) && !lamp(next), "fewer animations: it changes at once");
+      ui::Tween::instant = false;
+      ui::LightEngine::power = 0;
+      q->invalidate();
+      settle(0.1);
+      check(!lamp(here), "the lightest look: no light");
+      ui::LightEngine::power = ui::LightEngine::kPower;
+      A->song();
+    }
+    A->selectTrack(1);
+    settle(8);
   }
 
   // ---- the extra buttons of a grid layout (phase, mono, FX off ...) shine as Mute and Solo do

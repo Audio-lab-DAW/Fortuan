@@ -699,7 +699,7 @@ void installMoreCommands(AppCore& app) {
       else ap->ui().notify("Select a track first", 0);
     };
   };
-  C("fx.thrt.add", "Add Throat to selected track", "Insert", "throat talk box mouth vowel formant vocoder copy singer", fxAdd("thrt"));
+  C("fx.thrt.add", "Add Talk Box to selected track", "Insert", "throat talk box mouth vowel formant vocoder copy singer", fxAdd("thrt"));
   C("fx.blackHole.add", "Add Black Hole to selected track", "Insert", "black hole reverb", fxAdd("bhole"));
   C("fx.fila.add", "Add Filament to selected track", "Insert", "filament", fxAdd("fila"));
   C("fx.latt.add", "Add Lattice to selected track", "Insert", "lattice", fxAdd("latt"));

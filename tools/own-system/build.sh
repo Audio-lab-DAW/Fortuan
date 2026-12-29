@@ -74,7 +74,7 @@ NAME="Fortuan OS"
 ID=fortuan
 ID_LIKE="ubuntu debian"
 VERSION_ID="${STAMP%% *}"
-HOME_URL="https://github.com/Fortuan-Audio/Fortuan"
+HOME_URL="https://github.com/Fortuan421/Fortuan"
 O
 ln -s ../usr/lib/os-release "$R/etc/os-release"
 rm -f "$R/etc/lsb-release" "$R/etc/issue" "$R/etc/issue.net" "$R/etc/legal"

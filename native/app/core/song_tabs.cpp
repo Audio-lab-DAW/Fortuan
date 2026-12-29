@@ -77,6 +77,8 @@ void AppCore::lookBack(const SongTab& t, bool place) {
 }
 
 // `open` puts another song into the arrangement: in a tab of its own, or in place of a new song nobody touched
+bool AppCore::openExample(std::unique_ptr<song::Song> s) { return inNewTab([&] { return fArr->openSong(std::move(s)); }, true); }
+
 bool AppCore::inNewTab(const std::function<bool()>& open, bool blank) {
   writeLiveTakes();
   if (fDevices) fDevices->flush();  // a dial moved a moment ago belongs to the song on screen, not to the next one

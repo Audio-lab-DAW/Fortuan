@@ -279,7 +279,7 @@ void MixerButton::skyline(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th.screen ? *x.th.screen : x.th;  // a small screen: dark in a light theme too
   const SkRect b = cell();
   const bool on = onFn ? onFn() : fOn, down = fPressed && hovered();
-  const float g = on ? 0 : std::clamp(fGlow.at(fNow), 0.f, 1.f), word = std::clamp(fGlow.at(fNow), 0.f, 1.f);
+  const float g = on ? 0 : std::clamp(fGlow.at(fNow), 0.f, 1.f);
   const int lit = on ? kNone : over();
   SkColor ground = on ? mix(th.accent, th.well, 0.24f) : mix(SK_ColorWHITE, th.well, 0.045f * g);
   if (down) ground = mix(ground, SK_ColorBLACK, 0.8f);
@@ -358,16 +358,16 @@ void MixerButton::skyline(SkCanvas* c, const Ctx& x) {
       cap.setAntiAlias(true);
       c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(a - 0.4f, y - 1.1f, z + 0.4f, y + 1.1f), 0.7f, 0.7f), cap);
     }
-    if (word > 0.01f) {
+    {  // the name, written out, with or without words on the bar (Ilja, 28 Dec 2026: three sliders beside the Browser's three books looked odd)
       const std::string& name = fLabel->text();
-      const SkFont f8 = x.text.inter(600, 7.5f);
-      SkPaint line = fillP(withAlpha(ground, word));
+      const SkFont f8 = x.text.inter(600, 8);
+      SkPaint line = fillP(ground);  // an edge in the box's own colour keeps it readable over loud levels
       line.setAntiAlias(true);
       line.setStyle(SkPaint::kStroke_Style);
       line.setStrokeWidth(2.4f);
       line.setStrokeJoin(SkPaint::kRound_Join);
-      utf8::draw(c, name, b.left() + 4.2f, b.top() + 9.2f, f8, line);
-      utf8::draw(c, name, b.left() + 4.2f, b.top() + 9.2f, f8, fillP(withAlpha(SK_ColorWHITE, word)));
+      utf8::draw(c, name, b.left() + 4.2f, b.top() + 9.6f, f8, line);
+      utf8::draw(c, name, b.left() + 4.2f, b.top() + 9.6f, f8, fillP(mix(on || hovered() ? (SkColor)SK_ColorWHITE : th.ink, ground, 0.92f)));
     }
   }
   SkPaint edge = fillP(on ? th.accent : withAlpha(SK_ColorWHITE, 0.17f + 0.25f * g));

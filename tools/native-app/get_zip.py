@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fetches a published build's own zips, wherever its manifest says they are.
 
-  get_zip.py --repo Fortuan-Audio/Fortuan [--tag fortuan-1.869-build1730] --dir dist mac win
+  get_zip.py --repo Fortuan421/Fortuan [--tag fortuan-1.869-build1730] --dir dist mac win
 
 Since 1.869 the two zips of the app's own updates are not on the release's page but on the release "Older versions"
 (Ilja's names line of 26 Dec 2026, UZ3). The manifest names their address, for older builds too. They get their plain names

@@ -322,6 +322,7 @@ void AppCore::wireSettings() {
     o.clashMarks = p.flag("mixer.clashMarks");
     o.panKind = ui::MixerOpts::panOf(p.text("mixer.panControl"));
     o.shows = ui::MixerOpts::showsOf(p.text("mixer.levelShows"));
+    o.levelColour = ui::MixerOpts::levelColourOf(p.text("mixer.levelColour"));
     o.numbers = ui::MixerOpts::numbersOf(p.text("mixer.scaleNumbers"));
     o.ghost = ui::MixerOpts::ghostOf(p.text("mixer.panGhost"));
     o.faderH = (float)p.number("mixer.faderPx");
@@ -408,6 +409,7 @@ void AppCore::wireSettings() {
     p.set("mixer.fader", frame::Json(std::to_string(o.fader)));
     p.set("mixer.panControl", frame::Json(std::string(ui::MixerOpts::panId(o.panKind))));
     p.set("mixer.levelShows", frame::Json(std::string(ui::MixerOpts::showsId(o.shows))));
+    p.set("mixer.levelColour", frame::Json(std::string(ui::MixerOpts::levelColourId(o.levelColour))));
     p.set("mixer.scaleNumbers", frame::Json(std::string(ui::MixerOpts::numbersId(o.numbers))));
     p.set("mixer.panGhost", frame::Json(std::string(ui::MixerOpts::ghostId(o.ghost))));
     p.set("mixer.showPeak", frame::Json(o.peak));
@@ -489,8 +491,9 @@ void AppCore::wireSettings() {
     ui::measureLook = {p.flag("look.caliper"), p.flag("look.gridCross"), p.flag("look.waveScale"), p.flag("look.waveTone")};
     fArr->tonesChanged();
     ui::clipTint = (float)p.number("look.clipAlpha") / 60;
-    if (const bool full = p.text("look.clipFill") == "full"; full != ui::clipFull) {
-      ui::clipFull = full;
+    if (const std::string how = p.text("look.clipFill"); (how == "full") != ui::clipFull || (how == "pure") != ui::clipPure) {
+      ui::clipFull = how == "full";
+      ui::clipPure = how == "pure";
       fArr->timeline()->dropPictures();  // waves keep their ink
       fUi.invalidateAll();
     }
@@ -506,10 +509,14 @@ void AppCore::wireSettings() {
     fArr->shrinkBar(p.flag("look.barShrink"));
     fArr->shelfTab(p.flag("look.barMoreTab"));
     fArr->barIslands(p.flag("look.barIslands"));
+    fArr->barWords(p.flag("look.barWords"));
     fArr->mixerLook(p.text("look.mixerButton"));
     {  // Look > Tracks: the colour, its shades, the width and what else a track shows (track_look.h)
       const std::string sh = p.text("look.trackShade");
-      ui::TrackLook::full = p.text("look.trackColour") == "full";
+      const std::string col = p.text("look.trackColour");
+      using T = ui::TrackLook;
+      T::full = col == "full";
+      T::amount = col == "full" || col == "deep" ? T::Off : col == "faint" ? T::Faint : col == "tint" ? T::Tint : col == "pureDark" ? T::PureDark : col == "pure" ? T::Pure : T::PureLight;
       ui::TrackLook::shade = sh == "faint" ? 1 : sh == "soft" ? 2 : sh == "medium" ? 3 : sh == "strong" ? 4 : 0;
       ui::TrackLook::fxOff = p.flag("tracks.fxOff");
       ui::TrackLook::phase = p.flag("tracks.phase");
@@ -606,7 +613,7 @@ void AppCore::wireSettings() {
     fKeys->keepKeys = fFrame->prefs.text("keyboard.keepKeys");
   };
   pianoKeys();
-  p.observe([pianoKeys](const std::string& id) { if (id == "keyboard.shiftKeys" || id == "keyboard.keepKeys") pianoKeys(); });
+  p.observe([this, pianoKeys](const std::string& id) { if (id == "keyboard.shiftKeys" || id == "keyboard.keepKeys") pianoKeys(); else if (id == "keys.layout" && fKeys) fKeys->keyboardChanged(); });
 
   // ---- rows of what only menus and windows had before (25 Dec 2026): the commands and those windows write the same settings
   p.observe([this](const std::string& id) {
@@ -775,6 +782,12 @@ void AppCore::wireSettings() {
   p.observe([this](const std::string& id) {
     if (id.rfind("ui.hide.", 0) == 0 || id.rfind("ui.name.", 0) == 0 || id.rfind("ui.order.", 0) == 0 || id.rfind("ui.space.", 0) == 0 || id.rfind("ui.picture.", 0) == 0 || id == "ui.extras") fArr->applyControls();
     if (id == "arrange.mouseTools") fArr->setMoreTools(ui::readMouseTools(fFrame->prefs.text(id)));
+    // these are set where they are used; a reset, a backup or the setup changes them from here
+    if (id == "arrange.toolRight" || id == "arrange.dragMode") fArr->toolsFrom(fFrame->prefs.text("arrange.toolRight"), fFrame->prefs.text("arrange.dragMode"));
+    if (id == "arrange.toolWay") fArr->setToolRight(fArr->toolRight);  // Logic Style has no button for it
+    if (id == "arrange.hdr.layout") fArr->hdrFrom(fFrame->prefs.get(id));
+    if (id == "browser.place" || id == "browser.float") fDevices->browserFrom(fFrame->prefs.text("browser.place"), fFrame->prefs.text("browser.float"));
+    if (id == "notes.place") fArr->pianoRoll()->opensIn(fFrame->prefs.text(id));
     // the Tutorial button's switch on the General page and "Hide" in the button's own menu are one setting
     auto& p = fFrame->prefs;
     if (id == "general.tourButton" && p.flag(id) == (p.text("ui.hide.top.help") == "1")) fArr->hideControl("top.help", !p.flag(id));

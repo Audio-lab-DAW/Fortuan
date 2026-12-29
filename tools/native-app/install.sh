@@ -1,6 +1,6 @@
 #!/bin/sh
 # Installs Fortuan on a Mac or on Linux:
-#   curl -fsSL https://github.com/Fortuan-Audio/Fortuan/releases/latest/download/install.sh | sh
+#   curl -fsSL https://github.com/Fortuan421/Fortuan/releases/latest/download/install.sh | sh
 # A file the Terminal fetches carries no "from the internet" mark, so macOS does not stop it. Its checksum is checked
 # instead. fill_lines.py writes the @...@ values for each release.
 set -eu

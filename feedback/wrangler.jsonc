@@ -7,7 +7,7 @@
   "d1_databases": [{ "binding": "DB", "database_name": "fortuan-feedback", "migrations_dir": "migrations" }],
   // Ten sends a minute from one address. Cloudflare counts them; the address is never stored by us.
   "ratelimits": [{ "name": "LIMIT", "namespace_id": "4210", "simple": { "limit": 10, "period": 60 } }],
-  // Every night: forget contact details older than a year.
+  // Every night: forget old contact details, pictures and crash reports.
   "triggers": { "crons": ["17 3 * * *"] }
   // Secret to set once: OWNER_KEY (wrangler secret put OWNER_KEY)
 }

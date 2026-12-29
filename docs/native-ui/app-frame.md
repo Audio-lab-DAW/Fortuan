@@ -22,7 +22,8 @@ wakes from the window's frame clock (settings are saved 0.5 s after the last cha
 under it a dark band with "Fortuan", the version and "Starting Fortuan…" / "Ready" (`frame/splash.cpp`). It is the real
 loading screen: the last song opens under it in steps, one a frame. The cartouche wakes in 2.6 s while that runs, or
 within 0.75 s of being ready when the song opens faster; ready, the card stays one second and dives out. `frame/wall.h`
-mixes three pictures of the wall (torch, cartouche, lit signs) in one shader. Another wall: replace the three pictures,
+mixes three pictures of the wall (torch, cartouche, lit signs) in one shader. The card is 720 x 459 at most (Ilja, 28 Dec
+2026: a little larger than Cubase's and Bitwig's; 960 x 612 before). Another wall: replace the three pictures,
 tools/native-app/splash-wall/README.md. The turning axolotl of the earlier splash stays on the Settings card.
 
 ## Updates inside the app (task IAU, 22 Dec 2026)
@@ -88,7 +89,7 @@ tools/native-app/splash-wall/README.md. The turning axolotl of the earlier splas
 
 ## Start-up order (AppCore -> AppFrame)
 `begin()` (crash check, load settings + session, apply theme and Interface size) in the constructor; `showStartup()` on the first drawn frame:
-crash offer (safe mode / start normally) -> else reopen the last project (Settings > General) -> else the start screen. Tests pass `startup=false`.
+crash offer (safe mode / start normally; with a crash report its own window, [crash-reports.md](crash-reports.md)) -> else reopen the last project (Settings > General) -> else the start screen. Tests pass `startup=false`.
 
 ## What the other stages plug in
 - Song layer (stage 2/6): set `openProject`, `newProject`, `snapshotProject`, `restoreProject`, `history` on the frame. Time Machine snapshots are bytes.
@@ -104,6 +105,10 @@ crash offer (safe mode / start normally) -> else reopen the last project (Settin
 - Night, OLED care, Focus (core/comfort.*, Settings > Look): Night and the dimming are one colour filter on the frame's last copy to the screen (`Window::setVeil`), nothing is painted again. Waiting (ten minutes, the hours of the night) is one `Host::callLater`, no frames and no polling. New bright things that never move go through `ui::calmC()` while painting; a new flash looks at `ui::calmFlash`. `Host::reduceMotion` / `dimFlashing` are the computer's own switches (setting `look.systemMotion`).
 - Empty places (`emptyLine()` in arrange/draw_util.h): one quiet line that says what to do first. It must be true: ease_test does what the line says.
 - VoiceOver / UI Automation bridges are not written (the tree and the announce hook exist). Real VoiceOver needs the Mac layer.
+- Settings made where they are used count as settings too (28 Dec 2026): `browser.place`, `browser.float`, `arrange.toolRight`,
+  `arrange.mouseTools`, `arrange.dragMode`, `arrange.hdr.layout`. Reset, backups and "What is changed" have them, and a change
+  from there is applied at once (`AppCore::wireSettings`). A new one of this kind: take it out of `frame::ownData`, give it a
+  name in `settingName`, and observe it.
 - Every Settings row is read by the app (task WLP): most are applied in core/app_settings.cpp, and tests/settings_test.cpp fails for a row whose id no source file names. A save keeps the old file in `song backups`.
 - **Unsaved work is never lost (Ilja, 14 Dec 2026), and closing asks (Ilja, 26 Dec 2026; core/song_keep.cpp, core/save_ask.cpp)**: before anything closes, the song's changes go to `<settings>/autosave/<name> ~<id>.421` with a small `.json` beside it (name, own file, when it was closed); so does autosave, on edits and when the app goes back, never while playing. Then ✕, "Close other tabs" and Quit ask one question for all songs with unsaved work: Cancel, Don't save, Save (a new song asks where; a cancelled file dialog or an error leaves everything open). Don't save only leaves the copy where it is: File > Unsaved songs lists it for 30 days, then it goes to the Trash. When its own file was saved again since then, or is open, it comes back as a song of its own ("(unsaved)"). No question for a restart, an update, a log-off or a kill: the next start brings every song back as it was, from `session.json` (open songs, kept files, play position, zoom, scroll, track). Settings > Project "Ask to save when closing" off = no question at all, everything comes back. Each open song has its own id, so two songs called Untitled do not meet. A save removes the song's kept file. When no copy can be written, a second question says so. A recording is put into a clip before the app closes. Check: `fortuan_native_settings_test --closing 1` (with random edits, closes and power cuts).
 - Safe mode only sets a flag (`safeMode()`) and skips the saved look; plug-ins (stage 13) read the flag.

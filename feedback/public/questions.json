@@ -7,9 +7,9 @@
     {"id": "notes", "name": "Piano roll", "ask": "What does the piano roll you use now do better?"},
     {"id": "mixer", "name": "Mixer", "ask": "What do you need in a mixer before you trust it with a mix?"},
     {"id": "plugins", "name": "Plug-ins", "ask": "Which plug-in, and what happened?"},
-    {"id": "live", "name": "Live and controllers", "ask": "Which controller, and what should it do?"},
-    {"id": "speed", "name": "Speed and crashes", "ask": "What were you doing when it slowed down or stopped? Which computer?"},
-    {"id": "look", "name": "Look and layout", "ask": "What was hard to find, read or understand?"},
+    {"id": "live", "name": "Live", "ask": "Which controller, and what should it do?"},
+    {"id": "speed", "name": "Speed", "ask": "What were you doing when it slowed down or stopped? Which computer?"},
+    {"id": "look", "name": "Look", "ask": "What was hard to find, read or understand?"},
     {"id": "install", "name": "Installing", "ask": "Where did you get stuck, and on which system?"}
   ],
   "statements": [

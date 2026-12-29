@@ -93,7 +93,7 @@ void MixerStrip::placeRow() {
   fMid = mid;
   fMeter->across = true;
   fMeter->setLook(kBand / 2, 0, 0, MeterView::Column);
-  fMeter->setColumn(master() ? pageC(kMasterKey) : t ? shownCol(t->color) : 0xffffffff, 0, faderPos(1.0));
+  dressLevel(faderPos(1.0));
   placeAt(fMeter, fCol);
   // what the channel's effects take away: an orange bar over the level, from its right end
   const std::vector<song::Fx>* fx = !S ? nullptr : master() ? &S->masterFx : t ? &t->fx : nullptr;
@@ -209,12 +209,12 @@ void MixerStrip::paintRow(SkCanvas* c, const Ctx& x, Lit& lit) {
 
 void MixerStrip::paintRowOver(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
-  if (fP->focused(fTrack)) c->drawRect(bounds().makeInset(1, 1), strokeP(th.accent, 2));
+  if (fP->focused(fTrack)) c->drawRect(edgeBox(), strokeP(th.accent, 2));
   const SkRect cap = capRect();
   const SkColor ink = fDrag == Fader || th.light || (selected() && !master()) ? th.accent : pageC(0xfff2f3f7);
   c->drawRect(SkRect::MakeLTRB(cap.centerX() - 1.5f, cap.top(), cap.centerX() + 1.5f, cap.bottom()), fillP(ink));
   if (!fPan.isEmpty()) paintPan(c, x);
-  if (fFlashT > 0) c->drawRect(bounds().makeInset(1, 1), strokeP(calmFlash ? withAlpha(kClipped, 0.5f) : kClipped, 2));  // it clipped
+  if (fFlashT > 0) c->drawRect(edgeBox(), strokeP(calmFlash ? withAlpha(kClipped, 0.5f) : kClipped, 2));  // it clipped
 }
 
 // the names over the columns

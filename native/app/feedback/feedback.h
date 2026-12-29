@@ -39,5 +39,6 @@ struct Answer {
 frame::Json bodyOf(const Answer& a);  // only what is filled in
 
 void install(AppCore& app);
+void installCrash(AppCore& app);  // the question after a crash, and its report (crash_window.cpp)
 
 }  // namespace fn::feedback

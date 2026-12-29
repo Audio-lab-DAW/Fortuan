@@ -516,7 +516,7 @@ void B1Runner::nextSize() {
   fCur.tracks = a->song() ? (int)a->song()->tracks.size() : 0;
   fStage = Loading;
   // it stays for the whole run and does not move, so it costs no frame
-  fApp.ui().notify("bench", size == "heat" ? "Heat test, silent, 4 minutes. Hands off. Esc stops it" : "Performance test, silent. Esc stops it", 0, {{"Stop", [this] { stopRun(); }}});
+  fApp.ui().notify("bench", size == "heat" ? "Heat test, silent, 4 minutes. Hands off. Esc stops it" : "Performance test, silent. Hands off. Esc stops it", 0, {{"Stop", [this] { stopRun(); }}});
 }
 
 void B1Runner::beginStep(double now) {

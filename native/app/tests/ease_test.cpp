@@ -623,17 +623,18 @@ void testDawKeys(Rig& r) {
     tap(Key::A); tap(Key::S);
     const size_t kept = ran.size();
     tap(Key::F);
-    check(kept == 2 && ran.size() == 2 && eng.notesOn == n, "Keys that stay shortcuts: A and S are, F is not (" + std::to_string(kept) + ")");
+    check(kept == 2 && ran.size() == 2 && eng.notesOn == n + 1, "Keys that stay shortcuts: A and S are, F is a note (" + std::to_string(kept) + ")");
     prefs.reset("keyboard.keepKeys");
     prefs.set("keyboard.shiftKeys", frame::Json(true));
     ran.clear();
+    n = eng.notesOn;
     tap(Key::A, kShift); tap(Key::S, kShift);
     const std::vector<std::string> shifted = ran;
     const auto& R = r.app->frame().cmds;
     auto plain = [&](Key k) { const frame::CommandDef* c = R.keyed("arrange", k, 0); return c ? c->id : R.keyed("", k, 0) ? R.keyed("", k, 0)->id : std::string("none"); };
     check(shifted == std::vector<std::string>({plain(Key::A), plain(Key::S)}) && eng.notesOn == n, "Shift + key is a shortcut: Shift+A does what A does, no note");
     tap(Key::A); tap(Key::S);
-    check(ran.size() == 2 && eng.notesOn == n + 1, "and without Shift they are the piano's");
+    check(ran.size() == 2 && eng.notesOn == n + 2, "and without Shift they are the piano's");
     prefs.reset("keyboard.shiftKeys");
     r.app->frame().cmds.onKey = onKey;
     // a tool on a held key: the piano wins, and a tool held when the piano comes on is let go
@@ -763,11 +764,11 @@ void testPointer(Rig& r) {
   A->setTool(Tool::Scissors);
   at(body);
   const ToolAim cut = A->box()->aimed();
-  check(cut.say.find("  Cut") != std::string::npos && std::isdigit((unsigned char)cut.say[0]) && cut.x >= 0 && cut.y < 0, "Pointer: the place and what a click does (" + cut.say + ")");
-  P.set("pointer.guide", frame::Json("both"));
+  check(cut.say.find("  Cut") != std::string::npos && std::isdigit((unsigned char)cut.say[0]) && cut.x >= 0 && cut.y >= 0, "Pointer: the place and what a click does (" + cut.say + ")");
+  P.set("pointer.guide", frame::Json("time"));
   P.set("pointer.text", frame::Json("place"));
   at(body + SkPoint{1, 0});
-  check(A->box()->aimed().y >= 0 && A->box()->aimed().say.find("Cut") == std::string::npos && !A->box()->aimed().say.empty(), "Pointer: the height too, and the place alone");
+  check(A->box()->aimed().x >= 0 && A->box()->aimed().y < 0 && A->box()->aimed().say.find("Cut") == std::string::npos && !A->box()->aimed().say.empty(), "Pointer: the time alone, and the place alone");
   P.set("pointer.guide", frame::Json("off"));
   P.set("pointer.text", frame::Json("off"));
   at(body);
@@ -1059,18 +1060,18 @@ void testSettingsMark(Rig& r) {
   int lit = 0;
   for (SkColor c : rest) lit += SkColorGetR(c) > 150 && SkColorGetB(c) > 150;
   check(lit > 40, "Settings button: the cartouche is drawn");
-  // the pointer: the pill goes a little sideways and the gold line comes out
+  // the gold line stands beside the pill always (Ilja, 28 Dec 2026); under the pointer it bends to the pill and the wave runs
   auto gold = [&](const std::vector<SkColor>& v) { int n = 0; for (SkColor c : v) n += SkColorGetR(c) > 200 && SkColorGetG(c) > 150 && SkColorGetB(c) < 130; return n; };
-  check(gold(rest) == 0, "Settings button: at rest only the pill, no line");
+  check(gold(rest) > 8, "Settings button: the gold line is there at rest (" + std::to_string(gold(rest)) + ")");
   onIt();
-  check(M.lift() == 1 && M.moving(), "Settings button: the pointer brings the line out");
+  check(M.lift() == 1 && M.moving(), "Settings button: the pointer bends the line");
   r.settle(0.06);
   const uint64_t painted = W.stats().framesDrawn;
   const auto early = picture();
   r.settle(0.1);
   check(picture() != early && W.stats().framesDrawn == painted, "Settings button: while it moves nothing under it is painted again");
   r.settle(1.5);
-  check(!M.moving() && M.waves(), "Settings button: the line is out, and the wave runs while the pointer is there");
+  check(!M.moving() && M.waves(), "Settings button: the line is bent, and the wave runs while the pointer is there");
   const auto out = picture();
   check(gold(out) > 8, "Settings button: the gold line is there under the pointer");
   auto leftEdge = [&](const std::vector<SkColor>& v) {
@@ -1078,7 +1079,7 @@ void testSettingsMark(Rig& r) {
     for (int x = 0; x < w; ++x) if (SkColorGetR(v[(size_t)(y * w + x)]) > 150 && SkColorGetB(v[(size_t)(y * w + x)]) > 150) return x;
     return -1;
   };
-  check(leftEdge(rest) >= 0 && leftEdge(rest) <= 2 && leftEdge(out) > leftEdge(rest), "Settings button: the pill stands at the far left and went a little sideways");
+  check(leftEdge(rest) >= 0 && std::abs(leftEdge(out) - leftEdge(rest)) <= 1, "Settings button: the pill has not moved");
   r.shot("settings-button-pointer");
   // a press makes it smaller, the release opens Settings
   r.app->pointer({PointerEvent::Down, at.centerX(), at.centerY(), 0, 1, 0});
@@ -1087,20 +1088,20 @@ void testSettingsMark(Rig& r) {
   r.app->pointer({PointerEvent::Up, at.centerX(), at.centerY(), 0, 1, 0});
   auto isOpen = [&] { for (ui::View* l : W.layers()) if (l->winId == "settings") return true; return false; };
   check(M.squeeze() == 0 && isOpen(), "Settings button: the release opens Settings");
-  // while Settings is open it stays out, also with the pointer away; it goes back when Settings closes
+  // while Settings is open the line goes round the pill, also with the pointer away; it goes back when Settings closes
   away();
   r.settle(1.5);
   {
     int warm = 0;  // Settings dims what is behind it: the line is a darker gold there
     for (SkColor c : picture()) warm += SkColorGetR(c) > 80 && SkColorGetB(c) * 2 < SkColorGetR(c) && SkColorGetG(c) > SkColorGetB(c);
-    check(M.lift() == 1 && warm > 8 && !M.moving(), "Settings button: the line stays out while Settings is open");
+    check(M.lift() == 1 && M.rim() == 1 && warm > 30 && !M.moving(), "Settings button: the line is a rim round the pill while Settings is open");
   }
   r.shot("settings-button-open");
   for (ui::View* l : W.layers()) if (l->winId == "settings") W.closeLayer(l);
   r.settle(0.05);
   check(M.lift() == 0, "Settings button: it goes back when Settings closes");
   r.settle(1.5);
-  check(gold(picture()) == 0 && !M.moving() && !r.app->needsFrame(r.now), "Settings button: at rest again after Settings closed");
+  check(M.rim() == 0 && std::abs(gold(picture()) - gold(rest)) < 6 && !M.moving() && !r.app->needsFrame(r.now), "Settings button: at rest again after Settings closed");
   r.app->frame().cmds.run("view.settings");  // another way in: the command
   r.settle(1);
   check(isOpen() && M.lift() == 1, "Settings button: also out when Settings opens another way");

@@ -93,29 +93,62 @@ SkColor FilmRow::meanOf(double s, const sk_sp<SkImage>& i) {
   return fMean[s] = SkColorSetRGB(U8CPU(r / 16), U8CPU(g / 16), U8CPU(l / 16));
 }
 
+float FilmRow::frameH() const { return scorer && scorer->sc.sound && !scorer->missing() ? kH - kWave : kH; }
+
 void FilmRow::paintStrip(SkCanvas* c, const Ctx& x) {
   Score& sc = scorer->sc;
   Film* film = scorer->film();
   const SkRect a = SkRect::MakeLTRB(area().left(), 0, area().right(), kH);
-  const float px = window() ? pixelScale() : 1, wide = kH * (sc.w > 0 && sc.h > 0 ? std::clamp((float)sc.w / (float)sc.h, 0.4f, 3.f) : 16 / 9.f);
+  const float fh = frameH(), px = window() ? pixelScale() : 1;
+  const float wide = std::max(12.f, std::round((fh - 2) * (sc.w > 0 && sc.h > 0 ? std::clamp((float)sc.w / (float)sc.h, 0.4f, 3.f) : 16 / 9.f)));
   const bool ready = film && film->ready();
   c->save();
   c->clipRect(a);
   for (size_t k = 0; k <= sc.cuts.size(); ++k) {
-    const double s0 = k ? sc.cuts[k - 1] : 0, s1 = k < sc.cuts.size() ? sc.cuts[k] : sc.dur;
+    const double s0 = k ? sc.cuts[k - 1] : 0, s1 = k < sc.cuts.size() ? sc.cuts[k] : sc.dur, half = 0.5 / sc.fps;
     const float l = std::round(xOf(s0)), r = std::round(xOf(s1)) - 1;
     if (r < a.left() || l > a.right()) continue;
-    const SkRect box = SkRect::MakeLTRB(l, 2, std::max(l + 1, r), kH - 2);
+    const SkRect box = SkRect::MakeLTRB(l, 1, std::max(l + 1, r), fh - 1);
     // too narrow to know anything on it: its colour, if it is known, and no frame is asked for
-    const sk_sp<SkImage> i = ready && box.width() >= 6 ? film->thumb(s0 + std::max(0.5 / sc.fps, std::min(0.4, (s1 - s0) / 3)), (int)std::ceil(kH * px)) : nullptr;
-    const SkColor m = meanOf(s0, i);
+    const int h = (int)std::ceil(fh * px);
+    const sk_sp<SkImage> one = ready && box.width() >= 6 ? film->thumb(s0 + half, h) : nullptr;
+    const SkColor m = meanOf(s0, one);
     c->drawRect(box, fillP(m ? mix(m, x.th.display, 0.6f) : x.th.display));
-    if (!i) continue;
-    const float w = std::min(wide, box.width()), iw = (float)i->width(), ih = (float)i->height();
-    // cut from its middle where the shot is shorter than a frame is wide
-    const float part = iw * std::min(1.f, w / wide);
-    c->drawImageRect(i, SkRect::MakeXYWH((iw - part) / 2, 0, part, ih), SkRect::MakeXYWH(box.left(), box.top(), w, box.height()),
-                     SkSamplingOptions(SkFilterMode::kLinear), nullptr, SkCanvas::kStrict_SrcRectConstraint);
+    if (!one) continue;
+    // frame beside frame from the shot's first one on, each as the film is there. On a grid of quarter seconds, so that a zoom
+    // finds most of them again; until one is made the first stands for it
+    for (int n = std::max(0, (int)std::floor((a.left() - box.left()) / wide)); box.left() + wide * (float)n < std::min(box.right(), a.right()); ++n) {
+      const float at = box.left() + wide * (float)n, w = std::min(wide, box.right() - at);
+      sk_sp<SkImage> i = one;
+      if (n) if (const double s = s0 + half + std::floor((secAt(at) - s0) * 4) / 4; s > s0 + half && s < s1 - half) if (auto q = film->thumb(s, h)) i = q;
+      const float iw = (float)i->width(), ih = (float)i->height(), part = iw * w / wide;
+      c->drawImageRect(i, n ? SkRect::MakeWH(part, ih) : SkRect::MakeXYWH((iw - part) / 2, 0, part, ih), SkRect::MakeXYWH(at, box.top(), w, box.height()),
+                       SkSamplingOptions(SkFilterMode::kLinear), nullptr, SkCanvas::kStrict_SrcRectConstraint);
+      if (n) c->drawRect(SkRect::MakeXYWH(at, box.top(), 1, box.height()), fillP(withAlpha(SK_ColorBLACK, 0.35f)));
+    }
+  }
+  // its own sound, as loud as it is there
+  if (const auto wave = ready && fh < kH ? film->wave() : nullptr; wave && !wave->empty()) {
+    const float mid = std::round((fh + kH) / 2), half = kWave / 2 - 2;
+    const float from = std::max(a.left(), xOf(0)), to = std::min(a.right(), xOf(sc.dur));
+    SkPathBuilder up;
+    std::vector<SkPoint> top;
+    double t0 = secAt(from);
+    for (float q = from; q < to; q += 1) {
+      const double t1 = secAt(q + 1);
+      int v = 0;
+      const int i0 = std::max(0, (int)(t0 * Film::kWave)), i1 = std::min((int)wave->size() - 1, std::max(i0, (int)(t1 * Film::kWave)));
+      for (int i = i0, by = std::max(1, (i1 - i0) / 64); i <= i1; i += by) v = std::max(v, (int)(*wave)[(size_t)i]);
+      top.push_back({q, half * std::sqrt((float)v / 255)});  // quiet speech is to be seen beside a hit
+      t0 = t1;
+    }
+    if (top.size() > 1) {
+      up.moveTo(top[0].x(), mid - std::max(0.5f, top[0].y()));
+      for (const SkPoint& p : top) up.lineTo(p.x(), mid - std::max(0.5f, p.y()));
+      for (auto p = top.rbegin(); p != top.rend(); ++p) up.lineTo(p->x(), mid + std::max(0.5f, p->y()));
+      up.close();
+      c->drawPath(up.detach(), fillP(withAlpha(x.th.ink, 0.42f)));
+    }
   }
   // the mood: how full the music wants to be
   if ((!sc.mood.empty() && !scorer->missing()) || scorer->drawMood) {
@@ -230,6 +263,15 @@ void FilmRow::paint(SkCanvas* c, const Ctx& x) {
 
 void FilmRow::paintLines(SkCanvas* c, const Ctx& x, const SkRect& a) const {
   if (!scorer || hidden() || !scorer->sc.on) return;
+  if (scorer->sc.room)  // the music goes down there
+    for (const Need& n : scorer->sc.needs) {
+      if (n.kind != Sound::Speech) continue;
+      const SkRect r = SkRect::MakeLTRB(std::round(xOf(n.a)), a.top(), std::round(xOf(n.b)), a.bottom());
+      if (r.right() < a.left() || r.left() > a.right()) continue;
+      const SkColor col = soundCol(x.th, Sound::Speech);
+      c->drawRect(r, fillP(withAlpha(col, 0.08f)));
+      for (float q : {r.left(), r.right() - 1}) c->drawRect(SkRect::MakeXYWH(q, a.top(), 1, a.height()), fillP(withAlpha(col, 0.25f)));
+    }
   for (const Moment& m : scorer->sc.moments) {
     const float at = std::round(xOf(m.s));
     const SkColor col = kindCol(x.th, m.kind);
@@ -248,6 +290,7 @@ std::string FilmRow::hintAt(SkPoint p) const {
   }
   if (scorer->drawMood) return "Drag mood line · Double-click to add a point · Right-click removes it";
   if (const int i = flagUnder(p); i >= 0) return moment(scorer->sc.moments[(size_t)i]) + " · Drag to move · Alt: Off frames and cuts · Double-click: Must or nice · Right-click for more";
+  if (p.y() > frameH()) return "Film's own sound · Drag to wind film";
   return "Drag to wind film · Double-click to add a moment";
 }
 

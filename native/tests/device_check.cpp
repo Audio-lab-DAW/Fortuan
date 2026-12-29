@@ -2,8 +2,12 @@
 #include "../engine/core/device.h"
 #include "../engine/core/graph.h"
 #include "../engine/core/json_value.h"
+#include "../engine/core/dev_dynamics.h"
+#include "../engine/core/dev_md.h"
+#include "../engine/core/limiter_char.h"
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <functional>
 
 namespace al { void registerCoreDevices(); }
@@ -178,6 +182,154 @@ static void detectors() {
     const double x = top(run("afilt", "{\"drive\":0" + p, low).l, 1, 2), y = top(run("afilt", "{\"drive\":60" + p, low).l, 1, 2);
     check("Auto Filter: Drive leaves the dry side of Mix alone (dB)", std::fabs(dB(y / x)) < .5, dB(y / x));
 }
+// the Master Limiter (`mlim`): ours with every switch, and each algorithm by others. The Limiter and the Clipper stay what they were
+static void limiter() {
+    const double P = 6.283185307179586;
+    Sound beat = make(4, [&](double t) { const double k = std::fmod(t, .5), h = std::fmod(t + .25, .5); return .8 * std::sin(P * 52 * k) * std::exp(-k * 9) + .25 * std::sin(P * 110 * t) + .2 * std::sin(P * 7300 * h) * std::exp(-h * 40); });
+    auto apart = [](const Sound& a, const Sound& b) { double d = 0; for (size_t i = 0; i < a.l.size(); i++) d = std::max(d, (double)std::max(std::fabs(a.l[i] - b.l[i]), std::fabs(a.r[i] - b.r[i]))); return d; };
+    {   // `limit` and `clip` are the devices from before, and a `mode` (a song saved by the trial of 27 Dec) changes nothing in them
+        RenderContext c; c.sampleRate = SR; auto li = deviceRegistry().at("limit")(c); auto cl = deviceRegistry().at("clip")(c);
+        check("Limiter: `limit` is the Limiter from before", dynamic_cast<dyn::Lim*>(li.get()) != nullptr, 0); check("Limiter: `clip` is the Clipper from before", dynamic_cast<md::Clip*>(cl.get()) != nullptr, 0);
+        const std::string si = "\"gain\":6,\"ceil\":-1,\"rel\":120,\"look\":3,\"style\":\"transparent\",\"tp\":true", ci = "\"gain\":6,\"ceil\":-1,\"knee\":25,\"mix\":100,\"out\":0,\"os\":\"4x\",\"ph\":\"lin\",\"tp\":true";
+        double d = apart(run("limit", "{" + si + "}", beat), run("limit", "{\"mode\":\"master\",\"alg\":\"zita\"," + si + "}", beat)); check("Limiter: `limit` hears no mode and no algorithm, to the bit", d == 0, d);
+        d = apart(run("clip", "{" + ci + "}", beat), run("clip", "{\"mode\":\"master\",\"alg\":\"zita\"," + ci + "}", beat)); check("Limiter: `clip` hears no mode and no algorithm, to the bit", d == 0, d);
+    }
+    // one run at any rate: the sound, how late it says it is, what it reports
+    struct Out { std::vector<float> l, r; int late = 0, nums = 0; };
+    auto at = [](double sr, const std::string& p, const std::function<double(double)>& f, double sec) {
+        RenderContext c; c.sampleRate = sr; c.quantum = 128; c.bpm = 120; auto proc = deviceRegistry().at("mlim")(c); proc->init(jv(p)); proc->ready(); Processor* q = proc.get();
+        Out o; o.late = q->lookAhead(); WorkletShell sh(std::move(proc), c, Chain::jumps("mlim")); const size_t n = (size_t)(sec * sr) / 128 * 128; std::vector<float> in(n); o.l.resize(n); o.r.resize(n);
+        for (size_t i = 0; i < n; i++) in[i] = (float)f(i / sr);
+        for (size_t i = 0; i < n; i += 128) { c.currentFrame = (double)i; sh.process(&in[i], &in[i], &o.l[i], &o.r[i], 128); }
+        float d[Processor::DR_MAX]; uint32_t sq; o.nums = q->drRead(d, sq); return o;
+    };
+    auto most = [](const Out& o, size_t from = 0) { double m = 0; for (size_t i = from; i < o.l.size(); i++) m = std::max(m, (double)std::max(std::fabs(o.l[i]), std::fabs(o.r[i]))); return m; };
+    // the highest point between the samples too (8 points, a windowed sinc of 64 samples)
+    auto real = [](const Out& o, size_t from, size_t to) {
+        double m = 0;
+        for (const std::vector<float>* x : {&o.l, &o.r}) for (size_t i = from + 32; i + 33 < to; i++) for (int p = 0; p < 8; p++) {
+            double v = 0; for (int k = -31; k <= 32; k++) { const double t = k - p / 8., w = .5 + .5 * std::cos(3.141592653589793 * t / 32.5); v += (*x)[i + (size_t)(k + 32) - 32] * (std::fabs(t) < 1e-9 ? 1 : std::sin(3.141592653589793 * t) / (3.141592653589793 * t)) * w; }
+            m = std::max(m, std::fabs(v));
+        }
+        return m;
+    };
+    const char* const kinds[] = {"", ",\"live\":true", ",\"lvl\":false", ",\"tips\":false", ",\"pks\":false", ",\"lvl\":false,\"tips\":false,\"pks\":false", ",\"sty\":0", ",\"sty\":2", ",\"tp\":false", ",\"sub\":true",
+        ",\"alg\":\"own\"", ",\"alg\":\"zita\"", ",\"alg\":\"adclip\"", ",\"alg\":\"calf\"", ",\"alg\":\"zita\",\"tp\":false", ",\"alg\":\"adclip\",\"tp\":false",
+        // the characters: as they are meant, live, every dial at its ends, without true peak
+        ",\"alg\":\"velvet\"", ",\"alg\":\"glass\"", ",\"alg\":\"ember\"", ",\"alg\":\"flint\"", ",\"alg\":\"velvet\",\"live\":true", ",\"alg\":\"flint\",\"live\":true",
+        ",\"alg\":\"velvet\",\"smo\":100,\"snp\":100,\"wrm\":100,\"bdy\":100", ",\"alg\":\"flint\",\"smo\":100,\"snp\":100,\"wrm\":100,\"bdy\":100", ",\"alg\":\"ember\",\"smo\":0,\"snp\":0,\"wrm\":0,\"bdy\":0",
+        ",\"alg\":\"glass\",\"tp\":false", ",\"alg\":\"ember\",\"sub\":true", ",\"alg\":\"velvet\",\"rls\":100"};
+    for (const char* kind : kinds) for (double sr : {44100., 48000., 96000.}) {
+        const std::string name = std::string("Master Limiter {") + (kind + (*kind ? 1 : 0)) + "} at " + std::to_string((int)sr) + ": ", p = std::string("{\"ceil\":-1") + kind;
+        const bool tp = !std::strstr(kind, "\"tp\":false"), sub = std::strstr(kind, "sub") != nullptr;
+        // pushed hard: a beat, then a tone at a quarter of the rate whose real height is 1.41 times its samples
+        const Out o = at(sr, p + ",\"gain\":12}", [&](double t) { const double k = std::fmod(t, .5), h = std::fmod(t + .25, .5); return t < 2 ? .8 * std::sin(P * 52 * k) * std::exp(-k * 9) + .25 * std::sin(P * 110 * t) + .2 * std::sin(P * 7300 * h) * std::exp(-h * 40) : .9 * std::sin(P * sr / 4 * t + .785398163397448); }, 3);
+        check(name + "no sample over the ceiling (dB)", dB(most(o)) <= -1 + 1e-6, dB(most(o)));
+        if (tp) { const double v = dB(real(o, (size_t)(1.9 * sr), (size_t)(2.3 * sr))); check(name + "the true peak stays within 0.1 dB of it (dB)", v < -.9, v); }
+        // a wild input: far too loud, a step, a gap
+        const Out w = at(sr, p + ",\"gain\":24}", [&](double t) { return t < .2 ? 300 * std::sin(P * 31 * t) : t < .4 ? 0 : t < .6 ? 50. : -2 * std::sin(P * 9000 * t); }, 1); bool fine = true; for (size_t i = 0; i < w.l.size(); i++) fine = fine && std::isfinite(w.l[i]) && std::isfinite(w.r[i]);
+        check(name + "a wild input leaves numbers, under the ceiling (dB)", fine && dB(most(w)) <= -1 + 1e-6, dB(most(w)));
+        const Out z = at(sr, p + ",\"gain\":12}", [](double) { return 0.; }, .5); check(name + "silence stays silence", most(z) == 0, most(z));
+        const size_t hitAt = (size_t)(.25 * sr); const Out h = at(sr, p + "}", [&](double t) { return (size_t)std::lround(t * sr) == hitAt ? .5 : 0; }, .5);
+        size_t k = 0; for (size_t i = 0; i < h.l.size(); i++) if (std::fabs(h.l[i]) > std::fabs(h.l[k])) k = i;
+        if (!sub) check(name + "as late as it says (frames)", (long)k - (long)hitAt == h.late, (double)k - (double)hitAt - h.late);
+        check(name + "at most 10 ms late (2 ms live)", h.late <= sr * (std::strstr(kind, "live") ? .0021 : .0101), h.late * 1000 / sr);
+        check(name + "reports in, out, gain, four stages, body and snap", h.nums == 10, h.nums);
+    }
+    const std::string ma = "{\"ceil\":-1";
+    for (const char* live : {"false", "true"}) {
+        RenderContext c; c.sampleRate = SR; auto proc = deviceRegistry().at("mlim")(c); proc->init(jv(ma + ",\"live\":" + live + "}")); proc->ready(); const int late = proc->lookAhead();
+        double v = 0; const Sound soft = run("mlim", ma + ",\"live\":" + live + "}", sine(300, .5)); const Sound in = sine(300, .5);
+        for (size_t i = (size_t)(.5 * SR); i < (size_t)(1.5 * SR); i++) v = std::max(v, (double)std::fabs(soft.l[i + (size_t)late] - in.l[i])); check(std::string("Master Limiter") + (live[0] == 't' ? ", live" : "") + ": under the ceiling nothing changes (dB)", dB(v) < -120, dB(v));
+    }
+    // what bass becomes: how much of the third overtone a pushed 50 Hz tone gets
+    const Sound low = run("mlim", ma + ",\"gain\":8,\"sty\":0}", sine(50, .9)); const double dirt = tone(low.l, 150, 1, 1.9) - tone(low.l, 50, 1, 1.9); check("Master Limiter: a pushed bass tone stays clean (dB)", dirt < -90, dirt);
+    // a steady tone stays one: what stands beside a pushed 997 Hz tone (the gain trembling with the waves), Clean
+    const Sound mid = run("mlim", ma + ",\"gain\":6,\"sty\":0}", sine(997, .9)); const double beside = std::max(tone(mid.l, 853, 1, 1.9), tone(mid.l, 1141, 1, 1.9)) - tone(mid.l, 997, 1, 1.9); check("Master Limiter: a pushed steady tone stays a steady tone, Clean (dB beside it)", beside < -95, beside);
+    // a high tone on a low wave: the low wave is not heard in the high tone (7 kHz on 60 Hz, what stands 120 Hz beside it), Clean
+    const Sound two = run("mlim", ma + ",\"gain\":6,\"sty\":0}", make(2, [&](double t) { return .8 * std::sin(P * 60 * t) + .2 * std::sin(P * 7000 * t); })); const double rough = std::max(tone(two.l, 6880, 1, 1.9), tone(two.l, 7120, 1, 1.9)) - tone(two.l, 7000, 1, 1.9); check("Master Limiter: bass is not heard in a high tone, Clean (dB beside it)", rough < -55, rough);
+    {   // how the big one is listened to: Dry is what came in, just as late, Match is as loud as that, and 0 is the limiter again
+        const Sound in = make(6, [&](double t) { return .25 * std::sin(P * 440 * t) * (1 + .5 * std::sin(P * 2 * t)); }); RenderContext c; c.sampleRate = SR; auto proc = deviceRegistry().at("mlim")(c); const std::string m = "{\"gain\":9"; proc->init(jv(m + "}")); proc->ready(); const size_t late = (size_t)proc->lookAhead();
+        auto rms = [&](const std::vector<float>& x, double a, double b) { double e = 0; for (size_t i = (size_t)(a * SR); i < (size_t)(b * SR); i++) e += (double)x[i] * x[i]; return 10 * std::log10(e / ((b - a) * SR) + 1e-30); };
+        const Sound dry = run("mlim", m + ",\"ear\":2}", in), eq = run("mlim", m + ",\"ear\":1}", in), off = run("mlim", m + "}", in), back = run("mlim", m + ",\"ear\":1}", in, "{\"ear\":0}", (size_t)(3 * SR)); double v = 0;
+        for (size_t i = (size_t)SR; i < (size_t)(5 * SR); i++) v = std::max(v, (double)std::fabs(dry.l[i + late] - in.l[i])); check("Limiter, Dry: exactly what came in (dB)", dB(v) < -120, dB(v));
+        check("Limiter, Match: as loud as what came in (dB)", std::fabs(rms(eq.l, 4, 5.5) - rms(in.l, 4, 5.5)) < .5, rms(eq.l, 4, 5.5) - rms(in.l, 4, 5.5)); check("Limiter: it is louder without Match (dB)", rms(off.l, 4, 5.5) - rms(in.l, 4, 5.5) > 5, rms(off.l, 4, 5.5) - rms(in.l, 4, 5.5));
+        v = 0; for (size_t i = (size_t)(5 * SR); i < (size_t)(5.9 * SR); i++) v = std::max(v, (double)std::fabs(back.l[i] - off.l[i])); check("Limiter: after Match it is the same sound again (dB)", dB(v) < -90, dB(v));
+        for (const char* to : {"{\"ear\":2}", "{\"ear\":1}"}) { const double k = dB(hiss(run("mlim", "{\"gain\":6}", sine(110, .3), to, (size_t)SR).l, .99, 1.1)); check(std::string("Limiter: no click on ") + to + " (dB, highs)", k < -46, k); }
+    }
+    {   // the Simple Limiter: the ceiling (between the samples too), nothing under it, clean on bass, light, no click
+        const std::string sl = "{\"ceil\":-1"; RenderContext c; c.sampleRate = SR; auto proc = deviceRegistry().at("slim")(c); proc->init(jv(sl + "}")); proc->ready(); const int late = proc->lookAhead();
+        check("Simple Limiter: 2 ms late (frames)", late > 0 && late <= 96, late);
+        const Sound soft = run("slim", sl + "}", sine(300, .5)), was = sine(300, .5); double v = 0;
+        for (size_t i = (size_t)(.5 * SR); i < (size_t)(1.5 * SR); i++) v = std::max(v, (double)std::fabs(soft.l[i + (size_t)late] - was.l[i])); check("Simple Limiter: under the ceiling nothing changes (dB)", dB(v) < -120, dB(v));
+        const Sound bass = run("slim", sl + ",\"gain\":8}", sine(50, .9)); const double dirt = tone(bass.l, 150, 1, 1.9) - tone(bass.l, 50, 1, 1.9); check("Simple Limiter: a pushed bass tone stays clean (dB)", dirt < -90, dirt);
+        double top = 0; uint32_t z = 5; const Sound noise = run("slim", sl + ",\"gain\":12}", make(2, [&](double t) { z = z * 1664525u + 1013904223u; return .5 * std::sin(P * 11025.3 * t) + .4 * ((double)z / 2147483648. - 1); }));
+        for (float q : noise.l) top = std::max(top, (double)std::fabs(q)); check("Simple Limiter: never above its ceiling (dB)", dB(top) <= -.99999, dB(top));
+        for (const char* to : {"{\"gain\":4}", "{\"ceil\":-6}", "{\"rls\":100}", "{\"tp\":false}"}) { const double k = dB(hiss(run("slim", sl + ",\"gain\":2}", sine(110, .3), to, (size_t)SR).l, .99, 1.1)); check(std::string("Simple Limiter: no click on ") + to + " (dB, highs)", k < -46, k); }
+    }
+    // a switch while it plays: no click
+    const Sound still = sine(110, .3); const std::string from = ma + ",\"gain\":2}";
+    for (const char* to : {"{\"live\":true}", "{\"sub\":true}", "{\"sty\":2,\"gain\":4}", "{\"ease\":-6}", "{\"tp\":false}", "{\"lvl\":false}", "{\"tips\":false}", "{\"pks\":false}", "{\"lvl\":false,\"tips\":false,\"pks\":false}",
+                           "{\"alg\":\"zita\"}", "{\"alg\":\"adclip\"}", "{\"alg\":\"calf\"}", "{\"alg\":\"velvet\"}", "{\"alg\":\"glass\"}", "{\"alg\":\"ember\"}", "{\"alg\":\"flint\"}"}) {
+        const double v = dB(hiss(run("mlim", from, still, to, (size_t)SR).l, .99, 1.1)); check(std::string("Master Limiter: no click on ") + to + " (dB, highs)", v < -46, v);
+    }
+    for (const char* a : {"zita", "adclip", "calf", "velvet", "glass", "ember", "flint"}) {
+        const double v = dB(hiss(run("mlim", ma + ",\"gain\":2,\"alg\":\"" + a + "\"}", still, "{\"alg\":\"own\"}", (size_t)SR).l, .99, 1.1)); check(std::string("Master Limiter: no click from ") + a + " back to ours (dB, highs)", v < -46, v);
+    }
+    // the characters (limiter_char.h): from one to another, a dial thrown from end to end, live on and off
+    const std::string vel = ma + ",\"gain\":2,\"alg\":\"velvet\"";
+    for (const char* to : {"{\"alg\":\"flint\"}", "{\"alg\":\"ember\"}", "{\"alg\":\"glass\"}", "{\"smo\":100}", "{\"smo\":0}", "{\"snp\":100}", "{\"snp\":0}", "{\"wrm\":100}", "{\"wrm\":0}", "{\"bdy\":100}", "{\"bdy\":0}",
+                           "{\"smo\":100,\"snp\":100,\"wrm\":100,\"bdy\":100}", "{\"live\":true}", "{\"sub\":true}", "{\"tp\":false}", "{\"ease\":-6}"}) {
+        const double v = dB(hiss(run("mlim", vel + "}", still, to, (size_t)SR).l, .99, 1.1)); check(std::string("Master Limiter, velvet: no click on ") + to + " (dB, highs)", v < -46, v);
+    }
+    {   // sections with different characters: both run, equally late, and a border does not click
+        const std::string two = ma + ",\"gain\":2,\"both\":true,\"chr\":";
+        for (const char* to : {"{\"chr\":1}", "{\"chr\":4}"}) { const double v = dB(hiss(run("mlim", two + "0}", still, to, (size_t)SR).l, .99, 1.1)); check(std::string("Master Limiter, sections: no click from ours to ") + to + " (dB, highs)", v < -46, v); }
+        const double back = dB(hiss(run("mlim", two + "1}", still, "{\"chr\":0}", (size_t)SR).l, .99, 1.1)); check("Master Limiter, sections: no click back to ours (dB, highs)", back < -46, back);
+        const Sound ours = run("mlim", ma + ",\"gain\":6}", still), same = run("mlim", ma + ",\"gain\":6,\"both\":true,\"chr\":0}", still), vel = run("mlim", ma + ",\"gain\":6,\"alg\":\"velvet\"}", still), num = run("mlim", ma + ",\"gain\":6,\"both\":true,\"chr\":1}", still), one = run("mlim", ma + ",\"gain\":6,\"chr\":1}", still);
+        double a = 0, b = 0, c = 0; RenderContext cx; cx.sampleRate = SR; auto lateOf = [&](const char* q) { auto x = deviceRegistry().at("mlim")(cx); x->init(jv(q)); x->ready(); return (size_t)x->lookAhead(); };
+        const size_t both = lateOf("{\"both\":true,\"chr\":0}"), dA = both - lateOf("{}"), dB_ = both - lateOf("{\"alg\":\"velvet\"}");   // the shorter way waits for the longer one
+        for (size_t i = both; i < std::min(ours.l.size(), vel.l.size()); i++) { a = std::max(a, (double)std::fabs(ours.l[i - dA] - same.l[i])); b = std::max(b, (double)std::fabs(vel.l[i - dB_] - num.l[i])); c = std::max(c, (double)std::fabs(vel.l[i] - one.l[i])); }
+        check("Master Limiter, sections: ours is ours, a character is that character", a < 1e-6 && b < 1e-6 && c == 0, std::max(a, std::max(b, c)));
+    }
+    {   // body and snap add up to the sound itself: with every amount at nothing, what leaves is what came, only later (to -180 dB)
+        for (bool quick : {false, true}) for (double sr : {44100., 48000., 96000.}) {
+            mlim::Char q(sr, quick); mlim::Tone t; const int n = (int)(sr * .5); std::vector<float> a((size_t)n), b((size_t)n), ya((size_t)n), yb((size_t)n), ce((size_t)n, .9f); uint32_t z = 7;
+            for (int i = 0; i < n; i++) { z = z * 1664525u + 1013904223u; const double k = std::fmod(i / sr, .125); a[(size_t)i] = (float)(.5 * std::sin(P * 52 * i / sr) + .3 * std::sin(P * 3100 * k) * std::exp(-k * 300) + ((z >> 8) / 16777216. - .5) * .1); b[(size_t)i] = (float)(.4 * std::sin(P * 440 * i / sr) + .5 * (k < 2 / sr)); }
+            const float* x[2] = {a.data(), b.data()}; float* y[2] = {ya.data(), yb.data()}; q.run(t, x, ce.data(), y, n);
+            double d = 0; for (int i = q.delay; i < n; i++) d = std::max(d, (double)std::max(std::fabs(ya[(size_t)i] - a[(size_t)(i - q.delay)]), std::fabs(yb[(size_t)i] - b[(size_t)(i - q.delay)])));
+            check(std::string("Characters") + (quick ? ", live" : "") + " at " + std::to_string((int)sr) + ": body and snap add up to the sound (the largest difference)", d < 1e-9 && q.share > .9, d);
+        }
+    }
+    {   // what is a snap: a click on a tone is one, a soft one as well; a steady tone, a chord that beats, a bass and a hiss are none
+        auto share = [&](const std::function<double(double)>& f) {
+            mlim::Char q(SR, false); mlim::Tone t; const int n = (int)SR; std::vector<float> a((size_t)n), ya((size_t)n), yb((size_t)n), ce((size_t)n, .9f);
+            for (int i = 0; i < n; i++) a[(size_t)i] = (float)f(i / SR);
+            const float* x[2] = {a.data(), a.data()}; float* y[2] = {ya.data(), yb.data()}; q.run(t, x, ce.data(), y, n / 2); q.share = 0; const float* x2[2] = {a.data() + n / 2, a.data() + n / 2}; q.run(t, x2, ce.data(), y, n - n / 2); return (double)q.share;   // the second half: the start of a sound is new, too
+        };
+        auto click = [&](double t, double lv) { const double k = std::fmod(t, .25); return lv * std::sin(P * 6000 * k) * std::exp(-k * 1500); };
+        uint32_t z = 3; double v = share([&](double t) { return .3 * std::sin(P * 220 * t) + click(t, .3); }); check("Characters: a click on a tone is a snap (share)", v > .9, v);
+        v = share([&](double t) { return .003 * std::sin(P * 220 * t) + click(t, .003); }); check("Characters: a soft click, 40 dB lower, is a snap as well (share)", v > .9, v);
+        v = share([&](double t) { return .5 * std::sin(P * 997 * t); }); check("Characters: a steady tone is no snap (share)", v < .01, v);
+        v = share([&](double t) { return (std::sin(P * 220 * t) + std::sin(P * 277 * t) + std::sin(P * 330 * t)) / 2.6; }); check("Characters: a chord that beats is no snap (share)", v < .01, v);
+        v = share([&](double t) { double s = 0; for (int h = 1; h < 40; h++) s += std::sin(P * 55 * h * t) / h; return .3 * s; }); check("Characters: a buzzing bass is no snap (share)", v < .01, v);
+        v = share([&](double) { z = z * 1664525u + 1013904223u; return ((z >> 8) / 16777216. - .5) * .4; }); check("Characters: a hiss is no snap (share)", v < .05, v);
+    }
+    {   // what each is for, on clicks over a tone under the ceiling: flint lets the clicks through louder than ember, glass adds no overtone, ember does
+        const Sound ticks = make(2, [&](double t) { const double k = std::fmod(t, .25); return .25 * std::sin(P * 110 * t) + .2 * std::sin(P * 6000 * k) * std::exp(-k * 1500); });
+        auto tick = [&](const char* a) { return dB(hiss(run("mlim", ma + ",\"gain\":0,\"alg\":\"" + a + "\"}", ticks).l, 1, 1.9)); };
+        const double fl = tick("flint"), em = tick("ember"); check("Characters: flint lets clicks through louder than ember (dB)", fl - em > 2, fl - em);
+        const Sound low = sine(110, .4); auto over = [&](const char* a, const char* more) { const Sound o = run("mlim", ma + ",\"gain\":0,\"alg\":\"" + a + "\"" + more + "}", low); return std::max(tone(o.l, 220, 1, 1.9), tone(o.l, 330, 1, 1.9)) - tone(o.l, 110, 1, 1.9); };
+        double v = over("glass", ""); check("Characters: glass adds no overtone to a tone under the ceiling (dB)", v < -90, v);
+        v = over("ember", ""); check("Characters: ember adds low overtones (dB)", v > -50 && v < -25, v);
+        v = over("ember", ",\"wrm\":0"); check("Characters: ember with Warmth at 0 adds none (dB)", v < -90, v);
+        // the overtones are the body's: with Warmth full, a click train alone gets none below it
+        const Sound hi = make(2, [&](double t) { const double k = std::fmod(t, .25); return .3 * std::sin(P * 700 * k) * std::exp(-k * 800); });
+        const Sound o = run("mlim", ma + ",\"gain\":0,\"alg\":\"ember\",\"wrm\":100,\"smo\":0,\"bdy\":0,\"snp\":50}", hi), o0 = run("mlim", ma + ",\"gain\":0,\"alg\":\"ember\",\"wrm\":0,\"smo\":0,\"bdy\":0,\"snp\":50}", hi);
+        double d = 0, m = 0; for (size_t i = (size_t)SR; i < (size_t)(1.01 * SR) + 600; i++) { d = std::max(d, (double)std::fabs(o.l[i] - o0.l[i])); m = std::max(m, (double)std::fabs(o0.l[i])); }
+        check("Characters: Warmth leaves the first milliseconds of a hit alone (dB under it)", dB(d / m) < -40, dB(d / m));
+    }
+}
 static void levels() {
     // a tone at a quarter of the rate whose samples all stand at 0.707 of its real height
     const Sound hot = make(1, [](double t) { return 1.4 * std::sin(6.283185307179586 * 12000 * t + .785398163397448); });
@@ -211,9 +363,35 @@ static void jumps() {
     const double q = dB(top(x.l, 2, 2.3) / std::max(top(y.l, 2, 2.3), top(z.l, 2, 2.3))); check("Echo Tape: the type to Press, the echoes on the tape get no louder (dB)", q < 1.5, q);
 }
 
+// The Echo that knows the song (dev_echo.h): four beats a second would be 240; at 120 a beat is half a second
+static void echo() {
+    const std::string base = "{\"beat\":1,\"mach\":\"Clean\",\"str\":0,\"lowc\":20,\"highc\":20000,\"dark\":0,\"rep\":50,\"lev\":0,\"room\":0,\"swing\":0,\"lean\":0,\"side\":\"Middle\",\"width\":0";
+    Sound hit = make(6, [](double t) { const double x = std::fmod(t, 1.); return t < 3 && x < .02 ? .4 * std::sin(6.283185307179586 * 800 * x) * std::sin(3.141592653589793 * x / .02) : 0; });   // at 0, 1 and 2 s: beats 0, 2 and 4
+    auto at = [&](const Sound& o, double t) { return dB(top(o.l, t - .005, t + .03)); };
+    const Sound a = run("ech", base + ",\"feed\":\"all\",\"minds\":0}", hit);
+    const double e1 = at(a, .5), e2 = at(a, 3.) , e3 = at(a, 3.5);
+    check("Echo: the first echo is as loud as the sound at Level 0 (dB)", std::fabs(e1 - dB(.4)) < 1.5, e1 - dB(.4)); check("Echo: Repeats 50 % halves every echo (dB)", std::fabs(e2 - e3 - 6) < 1, e2 - e3);
+    // only the second hit is a throw: the way in is open from beat 2 to beat 4
+    const Sound b = run("ech", base + ",\"feed\":\"own\",\"minds\":0,\"ev\":[-1000000,0,2,1,4,0]}", hit);
+    check("Echo: a note that is no throw leaves no echo (dB)", at(b, .5) < -80, at(b, .5)); check("Echo: a throw echoes (dB)", std::fabs(at(b, 1.5) - e1) < 1, at(b, 1.5) - e1);
+    check("Echo: after the throw the way in is closed (dB)", at(b, 2.5) < at(b, 1.5) - 12, at(b, 2.5) - at(b, 1.5));
+    const Sound h = run("ech", base + ",\"feed\":\"own\",\"minds\":0,\"hold\":1,\"ev\":[-1000000,0]}", hit); check("Echo: Throw held opens it (dB)", std::fabs(at(h, .5) - e1) < 1, at(h, .5) - e1);
+    // the chord changes at beat 2.5 (1.25 s): the hit at 1 s does not fit the next chord, its echo at 1.5 s steps back; one that fits rings on
+    const Sound f = run("ech", base + ",\"feed\":\"all\",\"minds\":1,\"ev\":[-1000000,1,1.5,3,2.5,5]}", hit), g = run("ech", base + ",\"feed\":\"all\",\"minds\":1,\"ev\":[-1000000,1,2.5,5]}", hit), z = run("ech", base + ",\"feed\":\"all\",\"minds\":0,\"ev\":[-1000000,1,2.5,5]}", hit);
+    const double first = dB(top(z.l, 1.495, 1.53)), back = dB(top(f.l, 1.495, 1.53)), on = dB(top(g.l, 1.495, 1.53));
+    check("Echo: a note that is not in the next chord steps back (dB)", back - first < -8 && back - first > -16, back - first); check("Echo: a note that is in it rings on (dB)", std::fabs(on - first) < .5, on - first);
+    // Make room: a steady tone holds its echoes down by 20 dB, after it they come up
+    const Sound tone = make(4, [](double t) { return t < 2 ? .3 * std::sin(6.283185307179586 * 300 * t) : 0; }); double most[2];
+    for (int k = 0; k < 2; k++) { const Sound o = run("ech", base + ",\"feed\":\"all\",\"minds\":0,\"room\":" + (k ? "100}" : "0}"), tone); std::vector<float> w(o.l.size()); for (size_t i = 0; i < w.size(); i++) w[i] = o.l[i] - tone.l[i]; most[k] = dB(top(w, 1.2, 1.9)); if (k) { const double up = dB(top(w, 2.6, 2.95)); check("Echo: with Make room the echoes come up in the gap (dB over before)", up - most[1] > 8, up - most[1]); } }
+    check("Echo: Make room 100 % holds the echoes down by 20 dB", std::fabs(most[1] - most[0] + 20) < 1.5, most[1] - most[0]);
+    // no click: a throw in the middle of a tone, a chord change in the middle of an echo
+    const Sound t2 = make(3, [](double t) { return .3 * std::sin(6.283185307179586 * 110 * t); }); const Sound c1 = run("ech", base + ",\"feed\":\"own\",\"minds\":1,\"ev\":[-1000000,0,1,3,2.6,5,3.3,8]}", t2);
+    const double v = dB(hiss(c1.l, .4, 2.9)); check("Echo: no click when throws open, close and chords change (dB, highs)", v < -46, v);
+}
+
 int main() {
-    registerCoreDevices();
-    timeless(); groove(); sidechain(); proEq(); choices(); modulation(); detectors(); silence(); levels(); jumps();
+    registerCoreDevices(); echo();
+    timeless(); groove(); sidechain(); proEq(); choices(); modulation(); detectors(); silence(); limiter(); levels(); jumps();
     printf("device_check: %d of %d passed\n", total - fails, total);
     return fails ? 1 : 0;
 }

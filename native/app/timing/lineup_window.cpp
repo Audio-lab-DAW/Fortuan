@@ -10,6 +10,7 @@
 #include "arrange/arrange.h"
 #include "include/core/SkCanvas.h"
 #include "rest/analysis.h"
+#include "rest/clip_modes.h"
 #include "timing/lineup.h"
 #include "timing/timing_util.h"
 
@@ -22,7 +23,7 @@ using ui::View;
 
 namespace {
 constexpr float kW = 720, kRow = 92, kGap = 34;
-constexpr double kReach = .5;  // how far apart the same word may be, seconds
+constexpr double kReach = .8;  // how far apart the same word may be, seconds
 
 bool reversed(const Value& c) { const Value v = c.get("cd").get("rev"); return v.isBool() ? v.boolean() : v.isNum() && v.num() != 0; }
 
@@ -116,7 +117,7 @@ class Lineup : public rest::Sheet {
     work(fHooks, [this, me, gen, L = fLeads, R = fSecond, a = fA, z = fZ]() -> std::function<void()> {
       struct Heard { Wave w1, w2; std::vector<Pull> pulls; };
       auto H = std::make_shared<Heard>();
-      H->pulls = lineUp(framesIn(L, a, z), framesIn(R, a, z), kReach);
+      H->pulls = lineUp(framesIn(L, a, z, true), framesIn(R, a, z, true), kReach);
       H->w1 = waveOf(L, a, z);
       H->w2 = waveOf(R, a, z);
       return [this, me, gen, H] {
@@ -157,8 +158,10 @@ class Lineup : public rest::Sheet {
     int words = 0;
     fPulls = pulls;
     for (Pull& p : fPulls) { p.from += fA; p.to += fA; if (p.start) { const double d = std::fabs(p.from - p.to); most = std::max(most, d); sum += d; ++words; } }
-    for (size_t i = 0; i < fList.size(); ++i)
-      for (const Pull& p : fPulls) if (p.from > fSecond[i].a - .02 && p.from < fSecond[i].z + .02) fList[i].ties.push_back({p.from, p.to});
+    for (size_t i = 0; i < fList.size(); ++i) {
+      song::Song::LineUp& u = fList[i];
+      u = tiedTo(u.was, fSecond[i], fLeads, fPulls);
+    }
     if (!words) {
       fHead->setText("Nothing to line up");
       note->setText("No words were found that both recordings have.");
@@ -376,6 +379,8 @@ void openLineUp(AppCore& app, const std::string& id) {
   if (auto w = lineUpWindow(app.arrangement(), id, hooksOf(app))) rest::openSheet(app, "lineUp", std::move(w));
 }
 
+void openDouble(AppCore&, const std::string& id) { if (rest::ModeBar* M = rest::clipModes()) M->open(rest::ModeBar::Double, id); }
+
 void install(AppCore& app, rest::Reg& C) {
   AppCore* ap = &app;
   auto one = [ap](bool audio) -> std::string {  // the picked clip the command means
@@ -393,6 +398,7 @@ void install(AppCore& app, rest::Reg& C) {
   };
   C("clip.tempoFollow", "Make tempo follow this clip…", "Edit", "tempo map follow playing free time beat detect click recording rubato", [ap, one] { if (const std::string id = one(false); !id.empty()) openFollow(*ap, id); });
   C("clip.lineUp", "Line up with lead…", "Edit", "align vocals doubles backing vocalign lead warp tight words di amp", [ap, one] { if (const std::string id = one(true); !id.empty()) openLineUp(*ap, id); });
+  C("clip.vocalDouble", "Double vocal…", "Edit", "double vocal doubling takes adt thicken stack line up align width", [ap, one] { if (const std::string id = one(true); !id.empty()) openDouble(*ap, id); });
 }
 
 }  // namespace fn::timing

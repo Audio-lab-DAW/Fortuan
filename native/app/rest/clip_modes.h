@@ -1,7 +1,7 @@
 // Fortuan Native: the editor of an audio clip opened in place (Ilja's picks ED1 LY3 IN3 AC2 FX1, 27 Dec 2026). One bar under the
-// clip: the tabs All, Slices, Spectrum and Silence, Bounce, Turn into, everything else, and the clip's own effects at the right.
-// Under it stand the tools of the tab. All is the clip with its lanes (arrange/audio_bar, rest/clip_lanes); Slices, Spectrum and
-// Silence take the whole picture and live here. The large warp view (arrange/warp_bar, the Warp tool) and the Pitch tool
+// clip: the tabs All, Slices, Spectrum, Silence and Double, Bounce, Turn into, everything else, and the clip's own effects at the right.
+// Under it stand the tools of the tab. All is the clip with its lanes (arrange/audio_bar, rest/clip_lanes); Slices, Spectrum,
+// Silence and Double (rest/double_bar) take the whole picture. The large warp view (arrange/warp_bar, the Warp tool) and the Pitch tool
 // (rest/pitch_bar) belong to All. The view stays on the clip and goes back when the editor is left.
 #pragma once
 #include <memory>
@@ -122,16 +122,19 @@ class SilenceBar : public InClipBar {
 };
 
 class PitchBar;
+class DoubleBar;  // rest/double_bar.h
 
 class ModeBar : public ui::View {
  public:
-  enum Mode { None = -1, All, Slices, Spectral, Silence, Warp, Pitch };  // the last two: the large views of All
-  ModeBar(AppCore& app, ui::ArrangeScreen* s, PitchBar* pitch, SliceBar* slices, SpectralBar* spectral, SilenceBar* silence);
+  enum Mode { None = -1, All, Slices, Spectral, Silence, Double, Warp, Pitch };  // the last two: the large views of All
+  ModeBar(AppCore& app, ui::ArrangeScreen* s, PitchBar* pitch, SliceBar* slices, SpectralBar* spectral, SilenceBar* silence, DoubleBar* doubles);
   Mode mode() const;
   std::string clipId() const;
   bool open(Mode m, const std::string& clipId);
   void close();
   void sync();  // an editor opened, closed or moved
+  void laidOut() override;       // the window got another size: the tall row and the bars follow at the next frame
+  void wake(double t) override;
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   std::vector<ui::MenuItem> intoMenu();
   std::vector<ui::MenuItem> effectMenu(int i);  // of the clip's effect i
@@ -148,6 +151,7 @@ class ModeBar : public ui::View {
   SliceBar* fSlices;
   SpectralBar* fSpectral;
   SilenceBar* fSilence;
+  DoubleBar* fDouble;
   std::vector<ui::PicPill*> fPills, fTiles;  // all of them; the clip's effects
   static constexpr int kSides = 4;
   ui::PicPill* fSides[kSides] = {};          // what is behind the clip and its audio, only on a bounced one
@@ -160,6 +164,7 @@ class ModeBar : public ui::View {
   std::optional<ui::ArrView> fHome;  // the view to go back to after Pitch, Slices, Spectrum or Silence
   int fWarpSteps = -1;               // Warp turned the clip's warp on: how many undo steps there were
   bool fBusy = false;
+  SkISize fRoom{0, 0};               // the timeline's size when the bars were placed
 };
 
 ModeBar* clipModes();  // the installed one

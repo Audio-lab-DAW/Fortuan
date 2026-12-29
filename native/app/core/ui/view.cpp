@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 4): see view.h.
 #include "core/pointers.h"
+#include "crash/crash.h"
 #include "core/ui/view.h"
 
 #include "include/effects/SkGradientShader.h"
@@ -1500,6 +1501,19 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
   present(target, now);
 }
 
+SkBitmap Window::photo() {
+  SkBitmap b;
+  if (!fBacking) return b;
+  sk_sp<SkSurface> s = fBacking->makeSurface(fBacking->imageInfo());
+  if (!s) return b;
+  fBacking->draw(s->getCanvas(), 0, 0);
+  const auto veil = std::exchange(fVeil, nullptr);  // for the eyes at night, not for somebody else's
+  paintOverlays(s->getCanvas(), Ctx{fTheme, fText, fNow});
+  fVeil = veil;
+  if (!b.tryAllocN32Pixels(s->width(), s->height(), true) || !s->readPixels(b, 0, 0)) b.reset();
+  return b;
+}
+
 sk_sp<SkImage> Window::still() const { return fBacking ? fBacking->makeImageSnapshot() : nullptr; }
 
 // ---- hit testing and input
@@ -2207,6 +2221,7 @@ bool Window::text(const TextEvent& e) {
 
 View* Window::openLayer(std::unique_ptr<View> v, SkPoint at, bool modal, bool closeOutside) {
   View* p = v.get();
+  if (!p->winId.empty()) crash::step("window " + p->winId);
   const SkPoint home = at;
   const bool centred = modal;
   bool moved = false;

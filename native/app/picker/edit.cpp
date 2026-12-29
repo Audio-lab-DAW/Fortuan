@@ -18,7 +18,7 @@ using ui::withAlpha;
 
 namespace {
 constexpr float kChipH = 24, kChipGap = 2, kHeadH = 20, kPad = 8, kTop = 32, kFoot = 34, kText = 11;
-constexpr float kTileW = 60, kTileH = 52, kTab = 24;
+constexpr float kTileW = 60, kTileH = 52, kWordH = 22, kTab = 24;
 constexpr float kPullAt = 4, kOut = 18;  // so far is a drag; so far from the picker a slot let go there is taken away
 constexpr int kLeast = 1, kMost = 18;
 constexpr size_t kUndo = 100;
@@ -169,7 +169,7 @@ void Editor::lay() {
   const TextKit& T = w->text();
   SkPoint at{std::clamp(fAt.x(), 0.f, fRoom.width()), std::clamp(fAt.y(), 0.f, fRoom.height())};  // the window can be smaller now
   for (int turn = 0; turn < 2; ++turn) {
-    fB = Board(fP, A, w->theme(), T, at, fRoom);
+    fB = Board(fP, A, w->theme(), T, at, fRoom, P.sets().feel);
     const SkRect pic = fB.L.bounds();
     bool fits = false;  // more columns, then smaller: at 200 % the window has half the points, and the tray is still easy to read
     for (fZ = 1; !fits; fZ -= fits ? 0 : 0.1f)
@@ -206,8 +206,14 @@ void Editor::lay() {
     float wide = kTileW;
     for (const How& q : fWays) wide = std::max(wide, std::ceil(widthOf(T, q.name, 9.5f)) + 8);
     const float n = (float)fWays.size();
-    const SkRect r = fB.beside(fAsk, {n * wide + (n - 1) * 2 + 8, kTileH + 8}, 7, fTray);
-    for (size_t i = 0; i < fWays.size(); ++i) fTiles.push_back({fWays[i].id, fWays[i].name, SkRect::MakeXYWH(r.left() + 4 + (float)i * (wide + 2), r.top() + 4, wide, kTileH)});
+    if (P.sets().feel.asks == Asks::Words) {  // under each other, as a menu
+      for (const How& q : fWays) wide = std::max(wide, std::ceil(widthOf(T, q.name, kText)) + 20);
+      const SkRect r = fB.beside(fAsk, {wide + 8, n * kWordH + 8}, 7, fTray);
+      for (size_t i = 0; i < fWays.size(); ++i) fTiles.push_back({fWays[i].id, fWays[i].name, SkRect::MakeXYWH(r.left() + 4, r.top() + 4 + (float)i * kWordH, wide, kWordH)});
+    } else {
+      const SkRect r = fB.beside(fAsk, {n * wide + (n - 1) * 2 + 8, kTileH + 8}, 7, fTray);
+      for (size_t i = 0; i < fWays.size(); ++i) fTiles.push_back({fWays[i].id, fWays[i].name, SkRect::MakeXYWH(r.left() + 4 + (float)i * (wide + 2), r.top() + 4, wide, kTileH)});
+    }
   } else if (fSel >= 0) {  // Map, how it works, empty
     const bool full = !fP.slots[(size_t)fSel].empty();
     const std::string way = wayName(fSel);
@@ -430,7 +436,7 @@ void Editor::mapped() {
   put(slot, s);
   fTracks.resize(fP.slots.size());
   fTracks[(size_t)slot] = track;
-  ask(slot);
+  if (P.sets().feel.asks != Asks::Nothing) ask(slot);
 }
 
 // ============================================================================================ the hand
@@ -671,6 +677,7 @@ void Editor::paint(SkCanvas* c, const Ctx& x) {
     const bool on = fHot == Hit{What::Tile, (int)i}, mine = s.how == k.how || (s.how.empty() && i == 0);
     c->drawRRect(box(k.r, round), fillP(on ? th.accentFill : ui::mix(th.ink, th.strip | 0xff000000, mine ? 0.12f : 0.f)));
     const SkColor ink = on ? th.onAccent : th.ink;
+    if (k.r.height() < kTileH) { textAt(c, x, k.name, k.r.left() + 10, k.r.centerY() + 4, kText, ink); continue; }
     drawWay(c, k.how, list, {std::round(k.r.centerX()), k.r.top() + 19}, ink, on ? withAlpha(th.onAccent, 0.7f) : th.mut, tracks, on && own == th.accent ? th.onAccent : own);
     words(c, x, k.name, SkRect::MakeXYWH(k.r.left(), k.r.bottom() - 17, k.r.width(), 14), 9.5f, ink);
   }

@@ -481,20 +481,23 @@ void install(frame::AppFrame& f, ui::Window& w, ui::ArrangeScreen* arr, Hub& h) 
     sink.edited = [arr] { arr->edited(true); };
     h.sink = &sink;
     // the Capture button draws the phrase that waits: the selected track's, else the last one played
-    arr->captureButton()->read = [&h](bool* held) {
+    arr->captureButton()->read = [&h, arr](bool* held) {
       const std::string sel = h.currentTrack();
       const double now = h.now();
       std::vector<ui::BarNote> out;
+      auto add = [&out, arr](const PlayedNote& n) { out.push_back({n.t0, n.t1, n.p, arr->shownColour(n.track)}); };
       for (const std::string& t : {sel, std::string()}) {
-        for (uint64_t id : h.ring.phrase(t, now)) if (const PlayedNote* n = h.ring.note(id)) out.push_back({n->t0, n->t1, n->p});
+        for (uint64_t id : h.ring.phrase(t, now)) if (const PlayedNote* n = h.ring.note(id)) add(*n);
         for (const PlayedNote& n : h.ring.openNotes(now)) {
           *held = true;  // also a key held on another track: it is kept too
-          if (t.empty() || n.track == t) out.push_back({n.t0, n.t1, n.p});
+          if (t.empty() || n.track == t) add(n);
         }
         if (!out.empty()) break;
       }
       return out;
     };
+    arr->captureButton()->clock = [&h] { return h.now(); };
+    arr->captureButton()->trackNow = [&h, arr] { return arr->shownColour(h.currentTrack()); };
     arr->heldNotes = [&h] {
       std::vector<int> v;
       for (const PlayedNote& n : h.ring.openNotes(h.now())) v.push_back(n.p);

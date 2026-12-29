@@ -400,7 +400,7 @@ void outputs(const std::string& out, const std::string& theme) {
   check(near_(os::eqDb({'b', 1000, 6, 1}, 1000), 6) && near_(os::eqDb({'l', 200, -4, .7}, 20), -4) && near_(os::eqDb({'h', 4000, 3, .7}, 20000), 3) && near_(os::eqDb({'b', 1000, -12, 14}, 2000), 0), "a bell, both shelves, a notch filter");
   // ---- the window
   const auto top = [&](const char* t) { const SkRect b = r.in(r.app->arrangement()->topBar(), t, false)->winRect(); r.click({b.centerX(), b.centerY()}); };
-  check(r.in(r.app->arrangement()->topBar(), "Outputs", false) && r.in(r.app->arrangement()->topBar(), "DIM at top", false), "its button and DIM at the top of Fortuan");
+  check(r.in(r.app->arrangement()->topBar(), "Outputs", false) && !r.in(r.app->arrangement()->topBar(), "DIM", true), "its button at the top of Fortuan, and no DIM there");
   r.png("os-top");
   top("Outputs");
   check(r.find("outputs window") && r.find("output Speakers") && r.find("output ZOOM AMS-24"), "the button opens it: one strip an output");
@@ -462,10 +462,12 @@ void outputs(const std::string& out, const std::string& theme) {
     r.press("DIM");
     r.press("Mono");
     check(!O.dim() && !O.mono() && !fs::exists(r.base / "fortuan.monitor"), "both off: nothing of it is left");
-    top("DIM at top");
-    check(O.dim(), "the one at the top does the same");
     r.app->frame().cmds.run("os.dim");
-    check(!O.dim(), "and a command, so that a key can have it");
+    auto* b = static_cast<ui::Button*>(r.in(r.app->arrangement()->topBar(), "Outputs", false));
+    check(O.dim() && b && b->on() && b->tip.find("DIM is on") != std::string::npos, "a command, so that a key can have it; Outputs at the top turns red");
+    r.png("os-dim-top");
+    r.app->frame().cmds.run("os.dim");
+    check(!O.dim() && !b->on(), "and off");
   }
   const std::string loud = got(r.base / "sound");
   put(r.base / "sound", std::string(loud).replace(loud.find("false"), 5, "true"));
@@ -568,11 +570,12 @@ void input(const std::string& out, const std::string& theme) {
   check(n.magic == FN_INPUT_MAGIC && n.to[FN_PAD].speed == 1 && n.to[FN_PAD].accel == FN_ACCEL_MAC && n.to[FN_PAD].natural == 1 && !n.fix && !n.grab, "X hears the usual settings");
   check(P.text("sys.layout") == "ch:fr_mac" && P.text("sys.zone") == "Europe/Zurich" && P.isDefault("sys.layout"), "Settings start from what the computer uses");
   P.set("sys.padSpeed", frame::Json(25.0));
-  check(std::fabs(told().to[FN_PAD].speed - 0.5) < 1e-6 && told().to[FN_MOUSE].speed == 1 && told().turn != n.turn, "a slider reaches X at once, the trackpad's alone");
+  check(std::fabs(told().to[FN_PAD].speed - 0.5) < 1e-6 && told().to[FN_MOUSE].speed == 0.25f && told().turn != n.turn, "a slider reaches X at once, the trackpad's alone");
   check(heard("keep"), "and is kept a moment later");
   P.set("sys.grab", frame::Json(true));
   check(told().grab == 1 && heard("put TOUCH_GRAB on"), "three fingers grab, and the desktops hear of it");
   P.set("sys.taps", frame::Json(false)); check(heard("put TRACKPAD_TAPS off"), "the trackpad's taps");
+  P.set("sys.press", frame::Json("soft")); P.set("sys.feel", frame::Json("hard")); check(heard("put TRACKPAD_PRESS soft") && heard("put TRACKPAD_FEEL hard"), "how hard a click is, and how it feels");
   P.set("sys.fans", frame::Json("quiet")); check(heard("put FANS quiet"), "fans");
   P.set("sys.zone", frame::Json("Europe/Brussels")); check(heard("put TIMEZONE Europe/Brussels"), "time zone");
   P.set("sys.repeatRate", frame::Json(40.0)); check(heard("put KEY_REPEAT 400,40"), "key repeat");
@@ -658,6 +661,9 @@ void input(const std::string& out, const std::string& theme) {
   check(b.there && b.percent == 64 && !b.plugged && b.minutes == 120 && os::inHours(130) == "2 h 10 min", "battery: 64 %, two hours left");
   r.battery(80, "Charging"); b = os::readBattery();
   check(b.charging && b.plugged && b.minutes == 68, "and how long until it is full");
+  r.battery(57, "Full"); check(os::readBattery().percent == 100, "a worn battery that is full says 100");
+  r.battery(80, "Charging");
+  check(os::guessFrom("en-GB:252").zone.empty(), "British English alone says nothing of the country");
   check(os::setText(12, 0) == "12 min" && os::setText(12, 45) == "12 / 45 min" && os::setText(48, 45) == "45 min, 3 over", "the set's time in words");
   P.set("sys.setMinutes", frame::Json(45));
   r.settle();
@@ -688,10 +694,12 @@ void input(const std::string& out, const std::string& theme) {
   double w0 = 10;
   float px = 100;
   bool big = false;
-  for (int turn = 0; turn < 6; ++turn) for (int i = 0; i < 8; ++i) big = sh.moved(px += turn % 2 ? -14 : 14, 50, w0 += 0.01);
+  for (int turn = 0; turn < 8; ++turn) for (int i = 0; i < 8; ++i) big = sh.moved(px += turn % 2 ? -20 : 20, 50, w0 += 0.01);
   check(big && sh.left(w0) > 0.3 && !sh.big(w0 + 0.7), "shaking: big for a moment");
   sh = {}; big = false;
   for (int turn = 0; turn < 6; ++turn) for (int i = 0; i < 40; ++i) big |= sh.moved(px += turn % 2 ? -9 : 9, 50, w0 += 0.01);
+  for (int turn = 0; turn < 4; ++turn) for (int i = 0; i < 8; ++i) big |= sh.moved(px += turn % 2 ? -30 : 30, 50, w0 += 0.01);  // a quick mouse, two times there and back
+  for (int turn = 0; turn < 12; ++turn) for (int i = 0; i < 6; ++i) big |= sh.moved(px += turn % 2 ? -15 : 15, 50, w0 += 0.01);
   for (int i = 0; i < 200; ++i) big |= sh.moved(px += 14, 50, w0 += 0.01);
   for (int turn = 0; turn < 12; ++turn) for (int i = 0; i < 6; ++i) big |= sh.moved(px += turn % 2 ? -4 : 4, 50, w0 += 0.01);
   check(!big, "going to and fro, across, or trembling is no shaking");
@@ -713,7 +721,7 @@ void input(const std::string& out, const std::string& theme) {
   rest.moved(10.2);
   check(!rest.hidden(10.3, true, true, false), "moving brings it back");
   // the pointer of other programs
-  check(pointerLook().look == 1, "Fortuan's own pointer from the start");
+  check(pointerLook().look == 7, "the cross from the start (Ilja, 28 Dec 2026)");
   const fs::path icons = r.base / "icons/Fortuan";
   PointerLook look;
   look.look = 5;

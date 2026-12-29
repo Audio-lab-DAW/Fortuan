@@ -135,10 +135,11 @@ bool PianoRoll::openClips(const std::vector<std::string>& ids) {
   int ti;
   const song::Clip* k = S ? S->anyClip(id, &ti) : nullptr;
   if (!k || !k->midi || ti < 0) return false;
+  if (!isOpen() && !fInClipAfter && fOpens != "last" && inClip != (fOpens == "clip")) setHost(fOpens == "clip");
   slotClip = S->findSlot(id, slotTrack, slotScene);
   if (slotClip && inClip) { setHost(false); fInClipAfter = true; }  // a slot has no clip in the timeline to sit in: the panel below
   else if (!slotClip && fInClipAfter) { fInClipAfter = false; setHost(true); }
-  if (fInClipBtn) fInClipBtn->setHidden(slotClip);
+  for (Button* b : {fInClipBtn, fInWinBtn}) if (b) b->setHidden(slotClip);
   const bool same = id == clipId;
   if (several() || ids.size() > 1) closeSing();  // a take belongs to the clips it began with
   clipId = id;

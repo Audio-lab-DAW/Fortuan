@@ -1,6 +1,6 @@
-# Throat: a plain-language guide
+# Vocal and Talk Box: a plain-language guide
 
-The instrument is called **Vocal** in the app, the effect **Throat**.
+The instrument is called **Vocal** in the app, the effect **Talk Box**.
 
 This is a **voice that is built, not recorded**. Two vocal folds push air into a tube, and a tongue, lips, a soft palate and the size of the throat
 shape it, exactly as in a head. Nothing in it is a sample or a filter with the name of a vowel. There are two of them: an **instrument** that sings what you

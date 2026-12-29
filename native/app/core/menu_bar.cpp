@@ -258,7 +258,7 @@ const BarLine kBar[] = {
     item("Ceiba", "fx.ceiba.add"),  // creative devices, group Ringing and feedback
     item("Crystal Forest", "fx.obsid.add"),
     item("Serpent", "fx.serp.add"),
-    item("Throat", "fx.thrt.add"),  // group G5
+    item("Talk Box", "fx.thrt.add"),  // group G5
     line(),
     item("Device from a File…", "device.import"),
     end(),
@@ -315,6 +315,7 @@ const BarLine kBar[] = {
     item("Groove Window", "groove.window"),
     item("Make Tempo Follow This Clip…", "clip.tempoFollow"),
     item("Line Up with Lead…", "clip.lineUp"),
+    item("Double Vocal…", "clip.vocalDouble"),
     item("Create Fade or Crossfade", "clip.fade"),
     item("Delete Fades", "clip.fadesOff"),
     item("Crossfade Selected Clips", "clip.xfade"),
@@ -660,6 +661,7 @@ const BarLine kBar[] = {
     item("Look Around", "help.tour"),
     item("Point at Things", "help.tutorial"),
     item("Tips…", "help.tips"),
+    item("Set Up Again…", "help.setup"),
     item("Learn Push…", "push.learn"),
     item("Assistant", "help.assistant"),
     line(),

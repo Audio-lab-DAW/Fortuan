@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Task IAU: keeps the builds that a new one replaces, so "Revert to older version" in the app has something to go back to.
 
-  keep_older.py --repo Fortuan-Audio/Fortuan --new fortuan-1.832-build500 [--keep 30]
+  keep_older.py --repo Fortuan421/Fortuan --new fortuan-1.832-build500 [--keep 30]
 
 Run by native-ui.yml after a new release is out. Every older app release (fortuan-<version>-build<n>) moves into ONE release,
 "Older versions" (tag older-versions, a pre-release, so it is never the Latest one), and is deleted from the page. The app

@@ -121,6 +121,9 @@ class Library {
   void removeFolder(const std::string& dir);
   static std::string plain(const std::string& dir);  // a folder as the library spells it: the system's separator, none at the end
   int rescan();                           // all folders again: new files queued, gone files dropped
+  // The same, by itself on the idle thread `secs` from now: not while the transport plays or the listener is held. A
+  // folder that is not there (a drive that is unplugged) keeps what it had.
+  void lookLater(double secs);
   std::vector<std::string> folders() const;
 
   // the samples (copies: the listening thread writes results)
@@ -180,8 +183,10 @@ class Library {
   const std::string& indexPath() const { return fPath; }
 
  private:
-  int scanFolder(const std::string& dir, std::vector<Sample>& into) const;
+  // stop: asked between files, true = give up; whole: false when the folder could not be read to its end
+  int scanFolder(const std::string& dir, std::vector<Sample>& into, const std::function<bool()>& stop = {}, bool* whole = nullptr) const;
   bool listenOne();
+  int lookAgain(const std::function<bool()>& stop);  // rescan(); -1 = stopped half-way, nothing changed
   SoundListener::Heard hearOne();         // Later also when there is nothing to do
   bool saveSounds();
   std::vector<std::pair<Sample, double>> closest(const Sample& to, size_t n, bool sameKind) const;  // fM is held
@@ -200,6 +205,7 @@ class Library {
   std::condition_variable fCv;
   std::atomic<bool> fStop{false}, fHold{false};
   std::atomic<uint64_t> fWaits{0};
+  std::atomic<int64_t> fLookAt{0};  // steady-clock ms of the look lookLater asked for, 0 = none
   std::function<bool()> fBusy;
   bool fDirtySave = false;
   // sounds

@@ -96,6 +96,8 @@ void Input::readSystem() {
   if (!m["WIFI"].empty()) fP.define("sys.wifiStart", Json(m["WIFI"] == "on"));
   if (!m["BATTERY_CARE"].empty()) fP.define("sys.batteryCare", Json(m["BATTERY_CARE"] == "on"));
   if (!m["TRACKPAD_TAPS"].empty()) fP.define("sys.taps", Json(m["TRACKPAD_TAPS"] == "on"));  // a start that ended badly switches it off
+  if (!m["TRACKPAD_PRESS"].empty()) fP.define("sys.press", Json(m["TRACKPAD_PRESS"]));
+  if (!m["TRACKPAD_FEEL"].empty()) fP.define("sys.feel", Json(m["TRACKPAD_FEEL"]));
   if (!m["POINTER"].empty()) fP.define("sys.pointer", Json(m["POINTER"]));
   if (!m["FANS"].empty()) fP.define("sys.fans", Json(m["FANS"]));
 }
@@ -119,7 +121,9 @@ void Input::write() {
   auto times = [this](const char* id) { return (float)std::pow(4.0, std::clamp(fP.number(id), 0.0, 100.0) / 50 - 1); };
   const uint32_t kind = accelOf(livePick());
   m.to[FN_PAD] = {times("sys.padSpeed"), fP.flag("sys.padAccel") ? kind : (uint32_t)FN_ACCEL_OFF, fP.flag("sys.padNatural"), times("sys.scrollSpeed")};
-  m.to[FN_MOUSE] = {times("sys.mouseSpeed"), fP.flag("sys.mouseAccel") ? kind : (uint32_t)FN_ACCEL_OFF, fP.flag("sys.mouseNatural"), 1};
+  // a mouse says no word about its dots an inch (400 to 30000), so its slider reaches further: from a twentieth to one and a
+  // quarter, a quarter in the middle. Another name than before: a 0 from the old slider would hardly move now
+  m.to[FN_MOUSE] = {(float)(0.25 * std::pow(5.0, std::clamp(fP.number("sys.mousePace"), 0.0, 100.0) / 50 - 1)), fP.flag("sys.mouseAccel") ? kind : (uint32_t)FN_ACCEL_OFF, fP.flag("sys.mouseNatural"), 1};
   for (int i = 0; i < FN_OWN_POINTS; ++i) m.own[i] = (float)std::clamp(fP.number("sys.own" + std::to_string(i + 1)), 0.1, 4.0);
   m.tap = fP.flag("sys.tap");
   m.grab = fP.flag("sys.grab");
@@ -151,6 +155,8 @@ void Input::changed(const std::string& id) {
   else if (id == "sys.zone") say("TIMEZONE", fP.text(id));
   else if (id == "sys.wifiStart") say("WIFI", fP.flag(id) ? "on" : "off");
   else if (id == "sys.batteryCare") say("BATTERY_CARE", fP.flag(id) ? "on" : "off");
+  else if (id == "sys.press") say("TRACKPAD_PRESS", fP.text(id));
+  else if (id == "sys.feel") say("TRACKPAD_FEEL", fP.text(id));
   else if (id == "sys.taps") say("TRACKPAD_TAPS", fP.flag(id) ? "on" : "off");
   else if (id == "sys.pointer") say("POINTER", fP.text(id));
   else if (id.rfind("sys.look", 0) == 0) pointerSoon();

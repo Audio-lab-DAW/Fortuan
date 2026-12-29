@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "arrange/arrange.h"
+#include "arrange/track_look.h"
 #include "mixer/mixer.h"
 #include "song/knobs.h"
 #include "song/song.h"
@@ -26,6 +27,11 @@ void ArrangeScreen::flagsChanged(const std::vector<double>& was, const std::vect
   for (int t : tracks) {
     rowLookChanged(t, mute);
     for (int g = fSong->trackIndex(fSong->tracks[t].grp), n = 0; mute && g >= 0 && g != t && n < 12; g = fSong->trackIndex(fSong->tracks[g].grp), ++n) rowLookChanged(g, true);
+  }
+  if (TrackLook::calm() && flatLook()) {  // calm colours: a track that is silent now, or heard again, changes its header too
+    const std::vector<char> heard = fSong->heard();
+    for (size_t i = 0; i < heard.size() && i < wasHeard.size(); ++i)
+      if (heard[i] != wasHeard[i] && std::find(tracks.begin(), tracks.end(), (int)i) == tracks.end()) rowLookChanged((int)i, false);
   }
   refreshButtons();
   if (!fMixer->hidden()) fMixer->valuesChanged();
