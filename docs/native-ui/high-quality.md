@@ -1,29 +1,39 @@
 # High-quality files: render, dither, upsampling, detail
 
-Ilja's request of 29 December 2026. Everything here is off unless picked, except the dither choice "Auto".
+Ilja's request of 29 December 2026. Render, upsampling and detail are all off unless picked. Dither is flat TPDF, as before.
 
 ## High-quality render (Export)
 
-`export.render` (1, 2, 4, 8) and `export.filter`. The engine renders the song at that many times the file's rate (never above 384 kHz) with every device's "clean" switch on (the song key `sq`, without saving it), then `al_hqsrc.h` brings it down to the file's rate before loudness, limiter and dither (`files.cpp`, `Exporter`). Off is the default: it takes longer, and synths, noise and reverbs can sound a little different at a higher rate.
+`export.render` and `export.filter` (`files.cpp`, `Exporter`).
+
+- **Off** (default).
+- **Clean devices**: every device's "clean" switch is on for the export (the song key `sq`, not saved). Same file rate, same mix.
+- **Whole song at 2×, 4× or 8×**: clean devices too, and the engine renders at that many times the file's rate (never above 384 kHz). `al_hqsrc.h` then brings it down to the file's rate, before loudness, limiter and dither. A very long song gets a lower multiple, so the engine's WAV stays under 4 GB.
+
+Whole-song rendering changes how some sounds come out: the engine has not been made rate-independent. Noise is quieter at higher rates, and the linear-phase Pro EQ has a fixed 3,841 taps, so it loses low-end accuracy. Scaling those with the rate is not done.
 
 ## Dither and noise shaping
 
-`export.dither`: auto (default), tpdf, shaped, strong, off. Auto shapes at 16 bit and below, flat TPDF at 24 bit, never for MP3. The shaping filters are our own, computed for the file's rate (`al_noiseshape.h`); no published coefficient tables are copied. Measured at 16 bit: gentle is 10 to 16 dB and strong 16 to 29 dB quieter than TPDF when weighted with the hearing threshold the design uses; on the independent ITU-468 weighting the gain at 44.1 and 48 kHz is only 4 to 5 dB. Do not promise the large numbers in the interface.
+`export.dither`: tpdf (default), shaped (gentle), strong, off. Shaping is used only at 16 bit and below, never for 24 bit, float or MP3. The CD preset picks gentle shaping. The shaping filters are our own, computed for the file's rate (`al_noiseshape.h`); no published coefficient tables are copied. Measured at 16 bit: gentle is 10 to 16 dB and strong 16 to 29 dB quieter than TPDF when weighted with the hearing threshold the design uses. On the independent ITU-468 weighting the gain at 44.1 and 48 kHz is only 4 to 5 dB. Do not promise the large numbers in the interface.
 
 ## Upsampling and detail for a finished file
 
-Menu "Upsample or add detail to a file…" (also a button in the Export window): `files/improve.cpp`. The source file is never changed. Filters are the six presets of `al_hqsrc.h`; detail is `al_detail.h` (clarity, sharpen, new highs, inner detail, warmth; 100 % is the musical range, up to 300 % is for sound design). New highs are invented from what is below them, not recovered. Whole-number files are turned down if their peaks would clip.
+Menu File > Export > Upsample File…, also a button in the Export window (`files/improve.cpp`). The source file is never changed, and no existing file is overwritten. Filters are the six presets of `al_hqsrc.h`; detail is `al_detail.h` (clarity, sharpen, new highs, inner detail, warmth; 100 % is the musical range, up to 300 % is for sound design). New highs are invented from what is below them, not recovered. Whole-number files are turned down if their peaks would clip.
 
 The "extreme" filter has 65,536 taps per source sample: it reaches a million taps only at 16 times the rate.
 
 ## Live upsampling to the DAC
 
-`audio.upsample` and `audio.upsampleFilter` in Settings > Audio, off by default. See the code comments in the device layer.
+`audio.upsample` and `audio.upsampleFilter` in Settings > Audio, off by default. The engine keeps running at the song's rate; the device layer (`common/live_rate.h`) upsamples on the way out. The sound is turned down to leave room for peaks between samples: 1.5 dB with a linear-phase filter, 3 dB intermediate, 4 dB minimum phase.
 
 ## Tests
 
-`alhqsrccheck`, `alnoisecheck`, `aldetailcheck` (native/tests, run by native-ci.yml); the file and export paths in `app/tests/files_test.cpp`.
+`alhqsrccheck`, `alnoisecheck`, `aldetailcheck`, `alliveratecheck` (native/tests, run by native-ci.yml). The file and export paths are in `app/tests/files_test.cpp`, the live path in `app/tests/sound_test.cpp`.
+
+Not tested: a real DAC, Windows and Linux sound cards, listening.
 
 ## Not done
 
-A neural "AI detail" model. Candidates checked on 29 December 2026: Apollo (music restoration, 66 MB, CC BY-SA 4.0, no ONNX export yet), FlashSR by YatharthS (Apache-2.0, ONNX, 16 to 48 kHz only).
+- Noise level and linear-phase EQ length following the sample rate (see above).
+- The filter used when a sample is loaded (`al_resample.h`) is unchanged: it is only 52 dB down at 22.05 kHz.
+- A neural "AI detail" model. Candidates checked on 29 December 2026: Apollo (music restoration, 66 MB, CC BY-SA 4.0, no ONNX export yet), FlashSR by YatharthS (Apache-2.0, ONNX, 16 to 48 kHz only).
