@@ -26,9 +26,10 @@ picked clip of a Vocal track, else on the track's clip with words; with no Vocal
   and the new words go over its notes.
 - Echo is the mix of an Echo delay on the track, put there by the dial's first turn. Shine is the instrument's `vair`.
 - No algorithm menu yet: it shows once a voice network is there.
-- The real voice in the window: a drop-down in step 1 (SoulX or Quick sketch), Get real voice while the network is not there
-  (with "Sketch sings until then"), and beside the top row's buttons how far its lines are (`Keeper::state`, told through
-  `Host::shows`, `vocal::singerShows`). Scylla's Band is not offered until it is built.
+- The real voice in the window (Ilja, 29 Dec: the old sketch voice is not a real voice and never stands in for one). The old
+  voice is shown only as **Robot effect**: a card of its own after the six singers. While the network is not on the computer
+  the Voice step offers its download (size, Get real voice). The drop-down offers only what can sing now (SoulX). How far the
+  lines are comes from `Keeper::state`, told through `Host::shows`, `vocal::singerShows`.
 - Test: `native/app/tests/vocal_window_test.cpp` uses every control and saves a picture of each state.
 
 ## In the song

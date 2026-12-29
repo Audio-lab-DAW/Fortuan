@@ -363,23 +363,24 @@ int main(int argc, char** argv) {
   press("Sing");
   check(!sv::wordsOf(clip()).rap, "and Sing again");
 
-  // ---- the real voice: the drop-down and its download
+  // ---- the real voice: its download is offered; the old voice is the Robot effect, a card of its own
   {
-    View* get = part("Get real voice");
-    check(get && !get->hidden(), "with no network there, its download is offered");
-    check(part("Sketch sings until then") != nullptr, "and it says the sketch sings meanwhile");
-    press("SoulX");
-    View* item = nullptr;
-    for (View* l : R.app->ui().layers())
-      if (!item) item = find(l, "Quick sketch");
-    check(item != nullptr, "the drop-down offers the quick sketch");
-    if (item) R.click(mid(item)), R.settle(0.4);
-    check(sv::algorithm(R.song().value().get("tracks").at((size_t)vocal())) == "sketch", "and it is chosen");
-    get = part("Get real voice");
-    check(!get || get->hidden(), "with the sketch there is nothing to get");
-    R.shot("13-sketch-voice");
+    auto alg = [&] { return sv::algorithm(R.song().value().get("tracks").at((size_t)vocal())); };
+    auto shown = [&](const std::string& n) { return part(n) != nullptr; };
+    check(shown("Get real voice") && shown("SoulX"), "with no network there, the Voice step offers its download");
+    check(!shown("Quick sketch") && !shown("Sketch sings until then"), "no sketch wording");
+    R.click(mid(faces, faces->card(6)));
+    R.settle(0.4);
+    check(alg() == "sketch", "the card after the singers picks the Robot effect");
+    check(!shown("Get real voice") && !shown("SoulX"), "with the Robot there is nothing to get, and no network to pick");
+    R.shot("13-robot");
+    R.click(mid(faces, faces->card(2)));
+    R.settle(0.4);
+    check(alg() == "both" && sv::person(R.song().value().get("tracks").at((size_t)vocal())) == "sol", "a click on a singer is the real voice again");
     R.song().undo(), R.app->arrangement()->edited(true), R.settle(0.4);
-    check(sv::algorithm(R.song().value().get("tracks").at((size_t)vocal())) == "both", "one undo puts the real voice back");
+    check(alg() == "sketch", "one undo is the Robot again");
+    R.song().undo(), R.app->arrangement()->edited(true), R.settle(0.4);
+    check(alg() == "both", "and one more the real voice");
   }
 
   // ---- Clear
