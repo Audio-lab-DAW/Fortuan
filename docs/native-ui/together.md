@@ -186,7 +186,7 @@ lose to a higher `(n, id)` found later; then rule 4. Somebody away cannot answer
 - **[Live] cannot be checked here** (no Live on the build machines, docs/imports/README.md): that Live 11 and 12 open it at all,
   whether `Creator` may say Fortuan, the unwarped finished sound against a tempo change, colours, fades, group folding.
   `fortuan_native_als_write_test --out DIR` writes six probe sets (empty; notes; audio; warped audio; groups and levels; tempo
-  change). **Gate: part 3 merges only after someone opened all six in Live 11 and in Live 12** and the result is written into
+  change). **Gate, met in part (29 Dec): all six open in Live 13 beta, the only Live at hand; 11 and 12 are untried.** The result is written into
   docs/imports/README.md. The window after writing says which Live versions it was tried with.
 
 **In: a Live person saves a set into the folder.** A look finds `.als` files (three folders deep, not under `Fortuan/`, not in

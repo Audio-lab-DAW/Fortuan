@@ -187,9 +187,9 @@ bool projectOf(const std::string& path, imports::Project& p, std::string* sha, b
   std::error_code ec;
   Clean tmp{str(fs::temp_directory_path() / ("fortuan-set-" + newPersonId()))};
   fs::create_directories(u8(tmp.dir), ec);
-  const std::string small = tmp.dir + "/set.dawproject";
-  if (!frame::writeFileAtomic(small, w.bytes())) { err = "cannot be read"; return false; }
-  const bool ok = imports::readDawproject(small, p, err);
+  const std::string packed = tmp.dir + "/set.dawproject";
+  if (!frame::writeFileAtomic(packed, w.bytes())) { err = "cannot be read"; return false; }
+  const bool ok = imports::readDawproject(packed, p, err);
   if (!p.temp.empty()) fs::remove_all(u8(p.temp), ec);
   p.temp.clear();
   if (ours) *ours = p.app.rfind("Fortuan", 0) == 0;
@@ -417,14 +417,14 @@ void Together::writeOthers(std::function<void()> then) {
         return drop->path(rel);
       };
       auto out = std::make_shared<imports::Unbuilt>(imports::unbuild(S, how));
-      std::vector<std::pair<std::string, std::string>> small;  // files with notes and words
+      std::vector<std::pair<std::string, std::string>> texts;  // files with notes and words
       for (auto& t : S.tracks) {
         std::vector<std::string> ids;
         for (auto& c : t.clips) if (c.midi || c.buf.empty()) ids.push_back(c.id);
         if (!t.sound() || ids.empty()) continue;
-        if (std::string m = pr::midiFile(S, ids); !m.empty()) small.push_back({dir + bases[t.id] + ".mid", std::move(m)});
+        if (std::string m = pr::midiFile(S, ids); !m.empty()) texts.push_back({dir + bases[t.id] + ".mid", std::move(m)});
       }
-      if (std::string m = pr::midiFile(S, {}); !m.empty()) small.push_back({dir + "Song.mid", std::move(m)});
+      if (std::string m = pr::midiFile(S, {}); !m.empty()) texts.push_back({dir + "Song.mid", std::move(m)});
       {
         char b[120];
         std::string t = S.name + "\n\n";
@@ -434,13 +434,13 @@ void Together::writeOthers(std::function<void()> then) {
           t += b;
         }
         for (auto& g : S.sigs.list) { std::snprintf(b, sizeof b, "Bar %d: %d/%d\n", g.bar + 1, g.n, g.d); t += b; }
-        small.push_back({dir + "Tempo.txt", t});
+        texts.push_back({dir + "Tempo.txt", t});
       }
       const std::string base = cloud::safeFileName(S.name.empty() ? "Song" : S.name) + " from " + cloud::safeFileName(fT->s.myName.empty() ? "Me" : fT->s.myName);
       auto pack = std::make_shared<rest::DawPack>(rest::buildDawproject(S, nullptr, extra));
       std::set<std::string> uses;  // sounds that sets of others play stay
       for (auto& [f, o] : fT->sets) if (!o.ours) uses.insert(o.uses.begin(), o.uses.end());
-      run([this, w, drop, out, copies, small, base, pack, bases, dir, key, then, made, uses, wavs]() mutable -> std::function<void()> {
+      run([this, w, drop, out, copies, texts, base, pack, bases, dir, key, then, made, uses, wavs]() mutable -> std::function<void()> {
         std::error_code ec;
         bool ok = true;
         std::set<std::string> now;
@@ -457,7 +457,7 @@ void Together::writeOthers(std::function<void()> then) {
           if (!good) fs::remove(part, ec);
           ok &= good;
         }
-        for (auto& [rel, b] : small) { std::string r = rel; ok &= drop->put(r, b); now.insert(r); }
+        for (auto& [rel, b] : texts) { std::string r = rel; ok &= drop->put(r, b); now.insert(r); }
         auto after = [&](const std::string& rel) {  // how it looks to whoever reads it, for comparing later
           now.insert(rel);
           SetRead s;
@@ -702,7 +702,7 @@ void Together::leaveSet(const Offer& o) {
 }
 
 namespace {
-bool near(const Value& a, const Value& b, double def = 0, double tol = 2e-3) { return std::fabs((a.isNum() ? a.num() : def) - (b.isNum() ? b.num() : def)) < tol; }
+bool closeTo(const Value& a, const Value& b, double def = 0, double tol = 2e-3) { return std::fabs((a.isNum() ? a.num() : def) - (b.isNum() ? b.num() : def)) < tol; }
 bool isMidi(const Value& c) { return !c.get("buf").isStr(); }
 bool isOn(const Value& v) { return v.isBool() ? v.boolean() : v.isNum() && v.num() != 0; }
 // a clip that came from a set, with what the song's own clip at that place knows more (glides, chance, edits, envelopes)
@@ -727,7 +727,7 @@ Value merged(const Value& mine, Value c) {
   }
   if (text(mine.get("buf")) != text(c.get("buf"))) return c;
   Value r = mine;
-  for (const char* k : {"off", "gain", "fi", "fo"}) if (!near(mine.get(k), c.get(k), 0, 1e-2)) r = set(r, k, c.get(k));
+  for (const char* k : {"off", "gain", "fi", "fo"}) if (!closeTo(mine.get(k), c.get(k), 0, 1e-2)) r = set(r, k, c.get(k));
   if (isOn(mine.get("mute")) != isOn(c.get("mute"))) r = set(r, "mute", c.get("mute"));
   return r;
 }
@@ -865,7 +865,7 @@ bool Together::layInSet(const Offer& o, const std::map<std::string, Face>& faces
           for (Value& n : clipsOf(c->second)) {
             Value put = n;
             for (size_t q = 0; q < old.size(); ++q)
-              if (!used[q] && isMidi(old[q]) == isMidi(n) && near(old[q].get("start"), n.get("start")) && near(old[q].get("len"), n.get("len"))) { put = merged(old[q], n); used[q] = true; break; }
+              if (!used[q] && isMidi(old[q]) == isMidi(n) && closeTo(old[q].get("start"), n.get("start")) && closeTo(old[q].get("len"), n.get("len"))) { put = merged(old[q], n); used[q] = true; break; }
             keep.push_back(put);
           }
           std::stable_sort(keep.begin(), keep.end(), [](const Value& a, const Value& b) { return a.get("start").num() < b.get("start").num(); });

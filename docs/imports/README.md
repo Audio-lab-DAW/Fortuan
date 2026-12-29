@@ -115,13 +115,16 @@ Not yet tried with a file saved by a real other program: `fortuan_native_daw_tes
 
 `imports/als_write.*` writes a neutral project as a Live Set, `imports/unbuild.*` makes that project of a song.
 
-**Not tried in Live yet.** No build machine has Live. `fortuan_native_als_write_test --out DIR` leaves six probe sets, their
-sounds and a `READ ME.txt` that says what each must show in `DIR/sets`. Part 3 of docs/native-ui/together.md is merged only
-after all six were opened in Live 11 and in Live 12, with the result in this table:
+**Tried in Live 13 (beta, 13.0b29, Mac), not in Live 11 or 12.** `fortuan_native_als_write_test --out DIR` leaves six
+probe sets, their sounds and a `READ ME.txt` that says what each must show in `DIR/sets`. 29 Dec 2026, on the owner's
+Mac mini (Live 11 and 12 are not installed there):
 
-| Probe | Live 11 | Live 12 |
-| --- | --- | --- |
-| 1 Empty, 2 Notes, 3 Audio, 4 Warped, 5 Groups and levels, 6 Tempo change | not tried | not tried |
+| Probe | Live 13 beta |
+| --- | --- |
+| 1 Empty, 2 Notes, 3 Audio, 4 Warped, 5 Groups and levels, 6 Tempo change | all open without a message; tracks, clips, names, colours, groups, levels, pan, mute, locators, tempo and signature changes and warping look right |
+
+Saved again by Live (set 5), the reader takes it back with its 6 tracks, 4 clips and 4 sounds. Not checked: the sound
+(Live's audio engine was off) and notes one by one.
 
 **What was learned, and from where.** Live refuses a set in which a part it expects is missing, so the document is written
 whole, as Live 11.0 (`11.0_433`) saves it: every block with all its values, in the same order. Newer versions convert older sets

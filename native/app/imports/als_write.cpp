@@ -614,7 +614,7 @@ struct Writer {
     v("ViewStateExtendedClipProperties", false);
     v("IsContentSplitterOpen", true);
     v("IsExpressionSplitterOpen", true);
-    auto lane = [&](int n, int type, int size, bool small) { in("ExpressionLane", [&] { v("Type", type); v("Size", size); v("IsMinimized", small); }, id(n)); };
+    auto lane = [&](int n, int type, int size, bool folded) { in("ExpressionLane", [&] { v("Type", type); v("Size", size); v("IsMinimized", folded); }, id(n)); };
     in("ExpressionLanes", [&] { for (int i = 0; i < 4; ++i) lane(i, i, 41, i > 1); });
     in("ContentLanes", [&] { lane(0, 4, 41, false); lane(1, 5, 25, true); });
     v("ViewStateFxSlotCount", 4);

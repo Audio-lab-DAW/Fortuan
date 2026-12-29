@@ -26,7 +26,7 @@ struct Going {
 };
 }  // namespace
 
-std::vector<std::string> liveNote() { return {"Not tried in Live 11 or 12 yet"}; }  // docs/imports/README.md has the table
+std::vector<std::string> liveNote() { return {"Tried in Live 13, not in 11 or 12"}; }  // docs/imports/README.md has the table
 
 void exportLive(AppCore& app) {
   song::Song* S = songOf(app);
