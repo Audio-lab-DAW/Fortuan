@@ -67,7 +67,7 @@ float VocalQuick::lay(const song::Song& s, int track, float x, float y, float w,
   clear();
   crew = song::vocals::crew(s.trackValue(track));
   names = vocal::singerNames(crew);
-  plain = song::vocals::robotOnly(s.trackValue(track));
+  plain = !song::vocals::robot(s.trackValue(track));
   const float cw = w / 3;
   for (int k = 0; k < 3 * dialRows(size); ++k) dials[k] = SkRect::MakeXYWH(x + (k % 3) * cw, y + (k / 3) * kDialRow, cw, kDialRow - 4);
   y += dialRows(size) * kDialRow;

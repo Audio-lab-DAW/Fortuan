@@ -64,6 +64,7 @@ inline void vocalEngineChecks(Host& host, const char* argv0, const std::string& 
   S->setClipNotes(clip, ns, false);
   sv::setText(*S, clip, "la la la la la la la la la la la la la la la la");
   sv::setPerson(*S, v, "sol");
+  sv::setAlgorithm(*S, v, "sketch");  // no network here: a real singer would be silent. Finished lines take the same way out (vox_check)
   sv::setCrew(*S, v, {{1, "lead", "", 0, 0, false}});
   S->setTrackFlag(v, "solo", true);
   A->edited(true);

@@ -17,6 +17,7 @@ namespace vox = al::vox;
 using song::vocals::Singer;
 
 // what the parts show: read again after every change of the song
+enum : uint8_t { kHeard = 0, kFirst, kRenewing, kNotSung };  // kFirst: silent until it is sung; kRenewing: its last version is heard
 struct Model {
   std::string clip;                // "" = no clip yet
   bool rap = false;
@@ -27,6 +28,7 @@ struct Model {
   const vox::Person* who = &vox::people()[0];
   std::string person;              // the picked one, "" = none
   bool robot = false;              // the Robot effect sings, not a singer
+  std::vector<uint8_t> sung;       // per note: kHeard, or why the real singer's line of it is not heard as it stands
   int sel = -1;                    // the picked note (place in `notes`)
   double beat = -1;                // clip beat heard now, -1 = not playing
   std::vector<vox::Sung> ghost;    // an idea under the pointer

@@ -537,7 +537,7 @@ std::vector<Singer> crewNamed(bool rap, const std::string& n) {
 }
 
 const std::vector<Algorithm>& algorithms() {
-  static const std::vector<Algorithm> a{{"both", "SoulX + Scylla's Band"}, {"soulx", "SoulX"}, {"scylla", "Scylla's Band"}, {"sketch", "Robot effect"}};
+  static const std::vector<Algorithm> a{{"soulx", "Real singer"}, {"sketch", "Robot effect"}};
   return a;
 }
 std::string algorithm(const Value& track) {
@@ -555,14 +555,7 @@ bool setAlgorithm(Song& s, int track, const std::string& id) {
     return true;
   });
 }
-bool robot(const Value& track) {
-  const std::string alg = algorithm(track);
-  return alg == "sketch" || alg == "scylla";  // Scylla's Band is not built
-}
-bool robotOnly(const Value& track) {
-  const std::vector<Singer> c = crew(track);
-  return !robot(track) && std::all_of(c.begin(), c.end(), [](const Singer& q) { return q.kind == "lead" || q.off; });
-}
+bool robot(const Value& track) { return algorithm(track) == "sketch"; }
 
 vox::Fits fitsAt(const Song& s, const std::string& clip, const std::string& like) {
   vox::Fits F;

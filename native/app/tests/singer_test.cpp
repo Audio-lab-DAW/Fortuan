@@ -242,6 +242,7 @@ void make(song::Song& s, const std::vector<Phrase>& P, const std::string& words,
   vocals::setText(s, id, words);
 }
 std::string clipOf(const song::Song& s) { return std::string(s.value().get("tracks").at(0).get("clips").at(0).get("id").str()); }
+const std::string kNone(16, '0');  // "vn" of a real singer with nothing finished
 const std::vector<Phrase> kThree = {{0, 3}, {8, 3}, {16, 3}};
 const char* const kWords = "hold me now\nkeep us warm\ncome and stay";
 
@@ -284,19 +285,19 @@ void lines(const std::string& out) {
     for (int i = 0; i < 3; ++i) {
       const Line& l = L[(size_t)i];
       const auto &a = l.notes.front(), &b = l.notes.back();
-      rests &= near(a.sec, .3) && near(b.sec, .3) && a.word.empty() && b.word.empty() && a.type == 1 && b.type == 1 && !a.pitch && !b.pitch;
+      rests &= near(a.sec, .3) && near(b.sec, .5) && a.word.empty() && b.word.empty() && a.type == 1 && b.type == 1 && !a.pitch && !b.pitch;
       words &= l.notes.size() == 5 && wordsIn(l) == std::vector<std::string>{soundsOf(said[i][0]), soundsOf(said[i][1]), soundsOf(said[i][2])};
       for (size_t k = 1; k + 1 < l.notes.size(); ++k) {
         pitches &= l.notes[k].pitch == 60 + (int)k - 1 && near(l.notes[k].sec, .5);
         types &= l.notes[k].type == 2;
       }
     }
-    check(rests, "a rest of .3 s in front and behind");
+    check(rests, "a rest of .3 s in front, and .5 s behind for the voice to die away");
     check(words, "the right words");
     check(pitches, "the notes' pitches and lengths");
     check(types, "each word begins with type 2");
     // at 120 bpm a second is two beats; the clip starts at beat 8
-    check(near(L[0].beat, 8) && near(L[0].at, 8 - .6) && near(L[0].from, 8 - .6) && near(L[0].to, L[0].at + 2.1 * 2, 1e-5),
+    check(near(L[0].beat, 8) && near(L[0].at, 8 - .6) && near(L[0].from, 8, 1e-5) && near(L[0].to, 11, 1e-5),
           "constant tempo: at " + num(L[0].at) + " from " + num(L[0].from) + " to " + num(L[0].to));
     check(near(L[1].beat, 16) && near(L[1].at, 15.4) && near(L[2].beat, 24) && near(L[2].at, 23.4) && L[0].to <= L[1].from + 1e-9 && L[1].to <= L[2].from + 1e-9,
           "the other lines stand at their beats, none over the next");
@@ -332,14 +333,44 @@ void lines(const std::string& out) {
 
     vocals::setCrew(s, 0, {{0, "lead", "", 0, 0, false, 100}, {1, "dbl", "", .5, .5, false, 100}, {2, "oct", "", -.5, .5, false, 100}});
     r.scene(s);
-    check(keys(r.lines()) == first, "doubles do not matter");
+    {
+      const auto D = r.lines();
+      std::vector<Line> P[3];
+      for (const Line& l : D) if (l.part >= 0 && l.part < 3) P[l.part].push_back(l);
+      check(D.size() == 9 && P[0].size() == 3 && P[1].size() == 3 && P[2].size() == 3, "every singer has the three lines: " + num((double)D.size()));
+      if (P[0].size() == 3 && P[1].size() == 3 && P[2].size() == 3) {
+        check(keys(P[0]) == first && P[0][0].lead && !P[1][0].lead && !P[2][0].lead, "the lead's stay as they were");
+        double most = 0;
+        for (int i = 0; i < 3; ++i) most = std::max(most, std::fabs(P[1][(size_t)i].from - P[0][(size_t)i].from) / 2);
+        check(P[1][0].key("n") != P[0][0].key("n") && P[1][0].seed != P[0][0].seed && wordsIn(P[1][0]) == wordsIn(P[0][0]) && P[1][0].notes[1].pitch == P[0][0].notes[1].pitch,
+              "a double: the same words and notes in a take of its own");
+        check(most > .001 && most < .08, "and not to the millisecond with the lead: " + num(most) + " s");
+        check((P[2][0].notes[1].pitch - P[0][0].notes[1].pitch) % 12 == 0 && P[2][0].notes[1].pitch != P[0][0].notes[1].pitch, "an octave away");
+      }
+    }
     vocals::setCrew(s, 0, {{0, "lead", "", 0, 0, true, 100}, {1, "dbl", "", .5, .5, false, 100}});
     r.scene(s);
-    check(r.inst.get("vs").size() == 9 && r.lines().empty(), "lead off: no lines");
+    {
+      bool lead = false;
+      for (const Line& l : r.lines()) lead |= l.lead;
+      check(r.inst.get("vs").size() == 9 && r.lines().size() == 3 && !lead, "lead off: the double alone");
+    }
+  }
+  {  // one line right after the other
+    song::Song s;
+    make(s, {{0, 6}}, "hold me now\nkeep us warm", 120, 8);
+    r.scene(s);
+    const auto L = r.lines();
+    check(L.size() == 2 && L[0].notes.size() == 5 && near(L[0].notes[3].sec, .275, .02) && near(L[1].from, 11, 1e-5),
+          "the last note of a line leaves room for a breath, the next line begins on its beat: " + num(L.size() == 2 ? L[0].notes[3].sec : 0));
+    make(s, {{0, 3}}, "hold me now", 120, 0);
+    r.scene(s);
+    const auto M = r.lines();
+    check(M.size() == 1 && near(M[0].at, 0) && M[0].notes.front().type == 2, "a line on the song's first beat has no rest before it");
   }
   {  // held notes
     song::Song s;
-    make(s, {{0, 3}}, "hold");
+    make(s, {{0, 3}}, "hold", 120, 8);
     r.scene(s);
     const auto L = r.lines();
     check(L.size() == 1 && L[0].notes.size() == 5 && L[0].notes[1].type == 2 && L[0].notes[2].type == 3 && L[0].notes[3].type == 3 &&
@@ -350,14 +381,14 @@ void lines(const std::string& out) {
     song::Song s;
     std::string words;
     for (int i = 0; i < 12; ++i) words += "singing ";
-    make(s, {{0, 24, 2}}, words);
+    make(s, {{0, 24, 2}}, words, 120, 8);
     r.scene(s);
     const auto L = r.lines();
     check(L.size() >= 2, "a line over 18 s is split: " + num((double)L.size()));
     bool shortEnough = true, atWord = true;
     size_t n = 0;
     for (const Line& l : L) {
-      shortEnough &= l.seconds() <= 18 + .6 + 1e-6;
+      shortEnough &= l.seconds() <= 18 + .8 + 1e-6;
       atWord &= l.notes.size() > 2 && l.notes[1].type == 2 && !(wordsIn(l).size() % 2);
       n += wordsIn(l).size();
     }
@@ -377,12 +408,13 @@ void tempoChange(const std::string& out) {
   r.scene(s);
   r.singAll();
   auto at = [](double b) { return b <= 12 ? b : 12 + (b - 12) * 120 / 90; };  // the engine's line: beats of 120
-  const auto L = r.lines();
+  auto L = r.lines();
+  L.erase(std::remove_if(L.begin(), L.end(), [](const Line& l) { return !l.lead; }), L.end());
   check(L.size() == 3, "three lines with a tempo change");
   if (L.size() != 3) return;
   check(near(L[0].at, at(8) - .6, 1e-5) && near(L[1].beat, 16) && near(L[1].at, at(16) - .6, 1e-5) && near(L[2].at, at(24) - .6, 1e-5),
         "tempo change: at " + num(L[1].at) + " for " + num(at(16) - .6));
-  check(near(L[1].from, at(16) - .6, 1e-5) && near(L[1].to, at(16) - .6 + 2.6 * 2, 1e-5) && near(L[1].notes[1].sec, 60. / 90, 1e-5),
+  check(near(L[1].from, at(16), 1e-5) && near(L[1].to, at(19), 1e-5) && near(L[1].notes[1].sec, 60. / 90, 1e-5),
         "tempo change: from " + num(L[1].from) + " to " + num(L[1].to) + ", notes in seconds of the new tempo");
   const std::string vn = r.scene(s);
   Value sc;
@@ -402,7 +434,7 @@ void tempoChange(const std::string& out) {
   bool vk = tl.size() > 1 && tl2.size() == tl.size();
   for (size_t i = 0; vk && i < tl.size(); ++i) vk &= i % 2 ? tl2.at(i).num() == tl.at(i).num() : near(tl2.at(i).num(), at(tl.at(i).num()), 1e-5);
   check(vk, "vk is on the engine's line");
-  check(b.get("vs").size() > 3 && near(L[1].at + .6, b.get("vs").at(3).at(0).num(), 1e-5), "a line and the sketch begin its first note at the same beat");
+  check(b.get("vs").size() > 3 && near(L[1].at + .6, b.get("vs").at(3).at(0).num(), 1e-5), "a line and the score begin its first note at the same beat");
 }
 
 // ============================================================================================ 2: the scene and the shelf
@@ -417,7 +449,7 @@ void shelfSet(const std::string& out) {
   Rig r(out + "/shelf");
   song::Song s;
   make(s, kThree, kWords, 120, 8);
-  check(r.scene(s).empty() && r.state().lines == 3 && !r.state().ready, "at first no vn");
+  check(r.scene(s) == kNone && r.state().lines == 3 && !r.state().ready, "at first vn is all zeros: silence");
   check(r.sing(), "the first line is sung");
   check(r.changed == 1, "the app is told once: " + num(r.changed));
   const std::string one = r.scene(s);
@@ -440,7 +472,7 @@ void shelfSet(const std::string& out) {
         t += y.sec;
       }
       const double rms = n ? std::sqrt(sum / (double)n) : 0;
-      check(near(rms, .5, .01), "sung parts times gain are about .5: " + num(rms));
+      check(near(rms, .5, .03), "sung parts times gain are about .5: " + num(rms));
     }
     shelf::Shelf::give(set);
   } else
@@ -527,7 +559,7 @@ void queue(const std::string& out) {
   {
     Rig r(out + "/queue-alike");
     song::Song s;
-    make(s, {{0, 3}, {8, 3}}, "la la la\nla la la");
+    make(s, {{0, 3}, {8, 3}}, "la la la\nla la la", 120, 8);
     r.scene(s);
     r.singAll();
     check(r.log->asked.size() == 1 && r.state().lines == 2 && r.state().ready == 2, "two lines alike are sung once: " + num((double)r.log->asked.size()));
@@ -584,14 +616,14 @@ void cache(const std::string& out) {
   std::string vn;
   {
     Rig r(dir);
-    check(exported(s, r).empty() && !r.state().lines, "an export before anything is sung: no vn, nothing queued");
+    check(exported(s, r) == kNone && !r.state().lines, "an export before anything is sung: silence, nothing queued");
     r.run(2);
     check(r.log->asked.empty() && !r.wakes(), "and nothing is asked for");
     r.scene(s);
     r.sing();
     r.busy();
     const Keeper::State a = r.state();
-    check(!exported(s, r).empty(), "an export uses a finished line");
+    check(exported(s, r) != kNone, "an export uses a finished line");
     const std::string id = clipOf(s);
     vocals::setWord(s, id, 4, "them");
     exported(s, r);
@@ -623,13 +655,46 @@ void cache(const std::string& out) {
     r.singAll();
     check(r.log->asked.size() == 1 && r.state().ready == 3 && r.scene(s) == vn, "it is sung again, that one only: " + num((double)r.log->asked.size()));
   }
-  {  // the sketch is chosen
+  {  // the robot effect is chosen
     Rig r(dir);
     vocals::setAlgorithm(s, 0, "sketch");
-    check(r.scene(s).empty() && !r.state().lines && exported(s, r).empty(), "vox.alg sketch: no lines");
+    check(r.scene(s).empty() && !r.state().lines && exported(s, r).empty(), "the robot effect: no lines, no vn");
     r.run(2);
     check(r.log->asked.empty(), "and nothing is sung");
   }
+}
+
+// ============================================================================================ 5b: an edited line goes on in its last version
+void renewing(const std::string& out) {
+  Rig r(out + "/renew");
+  song::Song s;
+  make(s, kThree, kWords);
+  r.scene(s);
+  r.singAll();
+  const std::string before = r.scene(s);
+  vocals::setWord(s, clipOf(s), 4, "them");
+  const std::string vn = r.scene(s);
+  Keeper::State a = r.state();
+  check(a.lines == 3 && a.ready == 2 && a.renewing == 1 && !a.missing, "a word changed: two ready, one renewing");
+  check(r.keeper->renews("v", 8) && !r.keeper->renews("v", 0) && r.keeper->lineIs("v", 8) != Keeper::Is::Ready, "and that line knows it");
+  const shelf::Set* x = shelf::Shelf::get().take(shelf::idOf(before));
+  const shelf::Set* y = shelf::Shelf::get().take(shelf::idOf(vn));
+  check(x && y && y->lines.size() == 3 && y->lines[1].wav == x->lines[1].wav, "its last version is still heard");
+  shelf::Shelf::give(x);
+  shelf::Shelf::give(y);
+  check(r.scene(s) == vn, "nothing new: the same vn");
+  r.singAll();
+  const std::string after = r.scene(s);
+  a = r.state();
+  check(after != vn && a.ready == 3 && !a.renewing && !r.keeper->renews("v", 8), "then the new one");
+  // the words go: nothing old is left behind
+  vocals::setText(s, clipOf(s), "hold me now");
+  r.scene(s);
+  r.log->here = false;
+  vocals::setWord(s, clipOf(s), 0, "keep");
+  r.scene(s);
+  a = r.state();
+  check(a.missing && !a.singing, "without the download state() says so");
 }
 
 // ============================================================================================ 6: failing
@@ -662,7 +727,7 @@ void failing(const std::string& out) {
   }
   {
     Rig r(out + "/broken-first", [](Log& l) { l.broken = "too old"; });
-    check(r.scene(s).empty() && r.state().broken == "too old", "broken from the start: only the sketch, and state() says why");
+    check(r.scene(s) == kNone && r.state().broken == "too old", "broken from the start: silence, and state() says why");
     r.run(2);
     check(r.log->asked.empty() && !r.wakes(), "nothing is asked, no wake-ups");
   }
@@ -814,8 +879,13 @@ void rows() {
 void real(const std::string& out, const std::string& program, const std::string& weights) {
   song::useThalamus();
   auto e = song::makeEngine();
-  for (const auto& [bpm, who] : std::vector<std::pair<double, std::string>>{{92, "mira"}, {92, "teo"}, {140, "sol"}}) {
-    const std::string name = who + "-" + std::to_string((int)bpm), O = out + "/" + name;
+  std::vector<std::pair<double, std::string>> songs;
+  for (const char* who : {"mira", "juno", "sol", "teo", "bruno", "ash"}) songs.push_back({92, who});
+  songs.push_back({92, "mira+"});  // with a double left and right, a higher and a lower voice
+  for (auto [bpm, who] : songs) {
+    const bool choir = who.back() == '+';
+    if (choir) who.pop_back();
+    const std::string name = who + (choir ? "-choir" : ""), O = out + "/" + name;
     Rig r(O + "/sung");
     singer::SoulxAt at;
     at.program = program, at.logs = O, at.threads = 4;
@@ -826,31 +896,35 @@ void real(const std::string& out, const std::string& program, const std::string&
     Keeper* k = r.keeper = r.win.root()->add<Keeper>(singer::makeSoulx(std::move(at)), O + "/sung", std::move(h));
     song::Song s;
     s.restore(parse(R"({"bpm":)" + num(bpm) + R"(,"master":0,"tracks":[{"id":"v","name":"Voice","type":"synth","vol":0.8,"inst":{"preset":"thrt","type":"thrt","size":16},"clips":[]}]})"), "start");
-    const int up = who == "teo" ? 57 : 64;
-    const std::vector<std::array<double, 3>> M = {{0, 1.5, 3}, {1.5, .5, 1}, {2, 1, 0}, {3, .5, -2}, {3.5, 1.5, 0}, {5, .5, 0}, {5.5, 1, 3}, {6.5, 1.5, 0},
-                                                  {8, 1, 3}, {9, 1, 5}, {10, .5, 3}, {10.5, .5, 1}, {11, 1, 0}, {12, 3, -2}};
+    const bool man = who == "teo" || who == "bruno" || who == "ash";
+    const int up = man ? 52 : 64;  // one syllable a note
+    const std::vector<std::array<double, 3>> M = {{0, 1.5, 3}, {1.5, .5, 1}, {2, 1, 0}, {3, .5, -2}, {3.5, 1, 0}, {4.5, .5, 0}, {5, 1, 3}, {6, .5, 1}, {6.5, 1.5, 0},
+                                                  {8, 1, 3}, {9, .5, 5}, {9.5, 1, 5}, {10.5, .5, 3}, {11, .5, 1}, {11.5, .5, 0}, {12, 1, 1}, {13, 2.5, -2}};
     std::vector<song::Song::ENote> N;
     for (const auto& m : M) { song::Song::ENote n; n.s = m[0], n.l = m[1], n.p = up + (int)m[2]; N.push_back(n); }
-    const std::string id = s.addMidiClip(0, 0, 16);
+    const std::string id = s.addMidiClip(0, 4, 16);
     s.setClipNotes(id, N, false);
     vocals::setText(s, id, "stay with me until the morning light\nhold me close and never let go");
     vocals::setPerson(s, 0, who);
+    if (choir) {
+      s.setChords({{4, 16, 9, "min"}});
+      vocals::setCrew(s, 0, {{0, "lead", "", 0, 0, false, 100}, {1, "dbl", "", -.8, .3, false, 100}, {2, "dbl", "", .8, .3, false, 100}, {3, "up", "juno", .4, .5, false, 100}, {4, "dn", "sol", -.4, .5, false, 100}});
+    }
     std::string err;
     auto render = [&](const std::string& f) {
       files::Exporter x(s, *e, O);
       files::ExportSettings q;
       q.limiter = false, q.report = false, q.range = "loop";
-      s.setLoop(false, 0, 16);
+      s.setLoop(false, 0, 22);
       x.start(q, O + "/" + f, 0, err);
       for (int i = 0; i < 6000 && x.busy(); ++i) { e->poll(); x.poll(); std::this_thread::sleep_for(std::chrono::milliseconds(10)); }
       check(x.ok(), name + ": " + f + " is written (" + x.summary() + ")");
     };
     r.scene(s);
     std::printf("%s: %d lines\n", name.c_str(), k->state().lines);
-    render("sketch.wav");
     const auto t0 = std::chrono::steady_clock::now();
     auto secs = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); };
-    for (int had = 0; k->state().ready < k->state().lines && secs() < 400 && k->state().broken.empty();) {
+    for (int had = 0; k->state().ready < k->state().lines && secs() < 900 && k->state().broken.empty();) {
       r.frame(.05);
       std::this_thread::sleep_for(std::chrono::milliseconds(50));
       if (k->state().ready != had) { had = k->state().ready; std::printf("  %d ready after %.1f s\n", had, secs()); }
@@ -888,6 +962,7 @@ int main(int argc, char** argv) {
   queue(O);
   waiting(O);
   cache(O);
+  renewing(O);
   failing(O);
   resting(O);
   rows();

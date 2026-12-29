@@ -33,7 +33,7 @@ struct VocalQuick {
   At at(SkPoint p) const;
   SkRect rect(At a) const;
   std::string help(At a) const;
-  bool idle(int k) const { return plain && k == kDials - 1; }  // S sounds, while a real singer alone sings: it does nothing
+  bool idle(int k) const { return plain && k == kDials - 1; }  // S sounds, with a real singer: it does nothing
   // the chip's singer silent or heard again: one undo step. false = the last chip stands for the singers without one ("+3")
   bool toggle(song::Song& s, int track, int chip) const;
   // held: the dial in the hand, which stands at n
@@ -43,7 +43,7 @@ struct VocalQuick {
   std::vector<SkRect> chips;
   std::vector<song::vocals::Singer> crew;
   std::vector<std::string> names;  // of the crew
-  bool plain = false;              // song::vocals::robotOnly
+  bool plain = false;              // a real singer, not song::vocals::robot
   SkRect edit = SkRect::MakeEmpty();
 };
 

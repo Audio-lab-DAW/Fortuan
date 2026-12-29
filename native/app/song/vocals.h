@@ -79,14 +79,13 @@ std::vector<std::string> crewNames(bool rap);                       // Solo, Dou
 std::vector<Singer> crewNamed(bool rap, const std::string& name);
 
 // which voice the finished sound comes from (Ilja, 28 Dec 2026): two networks together, one of them, or the voice of the instrument alone.
-// It is only kept here: a network that is not there yet, or not downloaded, leaves the sketch
+// It is only kept here: without its network a real singer is silent, nothing stands in
 struct Algorithm { const char *id, *name; };
-const std::vector<Algorithm>& algorithms();  // both (the first choice), soulx, scylla, sketch (shown as Robot effect)
+const std::vector<Algorithm>& algorithms();  // soulx: a real singer, the first choice. sketch: the voice made by the engine, a robot effect and nothing else (Ilja, 29 Dec 2026)
 std::string algorithm(const fm::Value& track);
 bool setAlgorithm(Song& s, int track, const std::string& id);
-bool robot(const fm::Value& track);      // the Robot effect sings it, no real singer
-// a real singer alone: nothing here is made by the instrument's own voice, so Human, Power, Breath, Tune and S sounds do nothing
-bool robotOnly(const fm::Value& track);
+// the Robot effect sings it, no real singer. If not, every singer is a finished line, and Human, Power, Breath, Tune and S sounds do nothing
+bool robot(const fm::Value& track);
 
 // the singer of a track: the chosen person, else the one nearest its mouth's size
 const vox::Person& singerOf(const fm::Value& track);

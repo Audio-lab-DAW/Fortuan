@@ -169,11 +169,16 @@ void Roll::paint(SkCanvas* c, const ui::Ctx& x) {
   }
   // the chords, where they change
   uint16_t last = 0;
+  std::vector<SkRect> named;
   auto chordAt = [&](double beat) {
     const uint16_t m = M.fits.chordAt(std::max(0.0, beat));
     if (m && m != last) {
       const std::string name = chordName(m);
-      if (!name.empty()) say(c, x, name, xOf(std::max(0.0, beat)) + 5, 13, x.th.fs3, x.th.ink, 600);
+      if (!name.empty()) {
+        const float at = xOf(std::max(0.0, beat)) + 5;
+        say(c, x, name, at, 13, x.th.fs3, x.th.ink, 600);
+        named.push_back(SkRect::MakeXYWH(at, 0, saidWidth(x, name, x.th.fs3), 16));
+      }
       last = m;
     }
   };
@@ -185,13 +190,29 @@ void Roll::paint(SkCanvas* c, const ui::Ctx& x) {
     const float y = yOf(n.m), nh = barTall(h);
     c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(xOf(n.b), y - nh / 2, xOf(n.b + n.l) - 1, y + nh / 2), 2, 2), fill(ghostInk()));
   }
+  // where the real singer is not there yet: a word over the line's first note, and notes never sung stand hollow
+  auto state = [&](int i) -> uint8_t { return i >= 0 && i < (int)M.sung.size() ? M.sung[(size_t)i] : (uint8_t)kHeard; };
+  for (int i = 0; i < (int)M.notes.size(); ++i) {
+    const uint8_t k = state(i);
+    if (k == kHeard || (state(i - 1) == k && M.notes[(size_t)i].line == M.notes[(size_t)i - 1].line)) continue;
+    const char* t = k == kFirst ? "Being sung" : k == kRenewing ? "Renewing" : "Not sung";
+    float left = xOf(M.notes[(size_t)i].b) + 5;
+    for (const SkRect& r : named)
+      if (left < r.right() + 8 && left + 70 > r.left()) left = r.right() + 8;
+    say(c, x, t, left, 13, x.th.fs2, k == kRenewing ? x.th.mut : k == kNotSung ? x.th.rec : x.th.ink);
+  }
   const int at = noteAt(M, M.beat);
   const SkColor blue = ui::mix(x.th.accent, x.th.display, .75f), bright = ui::mix(SK_ColorWHITE, x.th.accent, .2f);
   for (int i = 0; i < (int)M.notes.size(); ++i) {
     const vox::Sung& n = M.notes[(size_t)i];
     const SkRect r = noteRect(i);
     const bool out = !M.rap && (n.m < M.who->lo || n.m > M.who->hi);
-    c->drawRRect(SkRRect::MakeRectXY(r, 2, 2), fill(out ? ui::mix(x.th.rec, x.th.display, .75f) : i == at ? bright : blue));
+    const SkColor col = out ? ui::mix(x.th.rec, x.th.display, .75f) : i == at ? bright : blue;
+    if (state(i) == kFirst) {
+      c->drawRRect(SkRRect::MakeRectXY(r, 2, 2), fill(ui::withAlpha(col, .2f)));
+      c->drawRRect(SkRRect::MakeRectXY(r.makeInset(.5f, .5f), 2, 2), stroke(col, 1));
+    } else
+      c->drawRRect(SkRRect::MakeRectXY(r, 2, 2), fill(col));
   }
   if (M.sel >= 0 && M.sel < (int)M.notes.size()) {  // the picked one: a bright bar in a light frame, over its neighbours
     const SkRect r = noteRect(M.sel);

@@ -949,7 +949,7 @@ jobs:
           codesign --verify --deep --strict "upd-pkg/Applications/Fortuan Native.app" && echo "the replaced app's signature is valid"
           # the program that sings came with the zip into the updated copy, holds both kinds and starts (without arguments: 2)
           S="upd-pkg/Applications/Fortuan Native.app/Contents/MacOS/fortuan-singer"
-          lipo -info "$S"; lipo "$S" -verify_arch arm64 x86_64
+          lipo -info "$S"; lipo -info "$S" | grep x86_64 | grep -q arm64
           for a in arm64 x86_64; do
             arch -$a /usr/bin/true 2>/dev/null || { echo "$a does not run on this machine"; continue; }
             R=0; arch -$a "$S" || R=$?

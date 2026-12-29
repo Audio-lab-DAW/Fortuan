@@ -340,8 +340,8 @@ int main(int argc, char** argv) {
   ai::testHttp = fake;
   auto& net = singer::netFilesForTests();
   const auto real = net;
-  check(net.size() == 1 && net[0].id == "soulx" && net[0].urls.size() == 2 && net[0].urls[0].find("Fortuan-Audio/Fortuan/releases/download/singer-models/soulx-q8.gguf") != std::string::npos &&
-            net[0].urls[1].find("Audio-lab-DAW/Fortuan421/") != std::string::npos,
+  check(net.size() == 1 && net[0].id == "soulx" && net[0].urls.size() == 2 && net[0].urls[0].find("Fortuan421/Fortuan/releases/download/singer-models/soulx-q8.gguf") != std::string::npos &&
+            net[0].urls[1].find("Fortuan-Audio/Fortuan/") != std::string::npos,
         "one network, two addresses");
   check(std::lround(net[0].file.mb) == 722, "its size: " + std::to_string(net[0].file.mb) + " MB");
   net[0].file.sha256 = ai::sha256(gNet.body.data(), gNet.body.size());
@@ -419,7 +419,7 @@ int main(int argc, char** argv) {
     check(leftIn(r) == std::vector<std::string>{"soulx-q8.gguf"}, "one file, under its own name:" + list(leftIn(r)));
     check(singer::have(r.ai().store, "soulx") && fs::exists(fs::u8path(singer::pathOf(r.ai().store, "soulx"))), "have and pathOf");
     check(ready == 1 && changed == 1, "the app is told once (" + std::to_string(ready) + ", " + std::to_string(changed) + ")");
-    check(r.shows("Ready") && r.shows("Remove") && !r.shows("Download"), "Ready, and Remove");
+    check(r.shows("Ready") && r.shows("Vocal now sings with a real voice.") && r.shows("Remove") && r.shows("Done") && !r.shows("Optional") && !r.shows("Download"), "Ready: Done, and Remove");
     r.shot("5-ready");
     int drawn = 0;
     for (int i = 0; i < 120; ++i) { r.now += 1 / 60.0; drawn += r.app->needsFrame(r.now); }
@@ -518,11 +518,9 @@ int main(int argc, char** argv) {
   {
     ai::testHttp = none;
     Rig r((out / "state-web").string(), O);
-    r.open();
-    check(r.shows("Not available in this version.") && !r.shows("Download"), "no network layer: it says so, no button that does nothing");
+    check(!r.open() && !r.layer(), "no network layer: no window that offers what can't be had");
     singer::start(r.ai(), "soulx");
     check(r.state().phase == Stage::Idle, "nothing starts");
-    r.shot("8-not-here");
   }
 
   net = real;

@@ -171,18 +171,14 @@ int main(int argc, char** argv) {
   check(crew.size() == 6 && crew[0].kind == "lead" && crew[1].x == -.8, "a pop chorus and where they stand");
   step(s, "One singer's level", [&] { auto c = crew; c[1].vol = 60; return vocals::setCrew(s, 0, c, "Level"); });
   check(vocals::crew(s.value().get("tracks").at(0))[1].vol == 60 && vocals::crew(s.value().get("tracks").at(0))[2].vol == 100, "a level of its own for each singer");
-  check(vocals::algorithm(s.value().get("tracks").at(0)) == "both", "both networks are the first choice");
+  check(vocals::algorithm(s.value().get("tracks").at(0)) == "soulx", "a real singer is the first choice");
   step(s, "Algorithm", [&] { return vocals::setAlgorithm(s, 0, "sketch"); });
   check(vocals::algorithm(s.value().get("tracks").at(0)) == "sketch" && !vocals::setAlgorithm(s, 0, "none"), "the choice is kept, only a known one");
   {
     auto track = [&] { return s.value().get("tracks").at(0); };
     const auto was = vocals::crew(track());
-    vocals::setCrew(s, 0, vocals::crewNamed(false, "Solo"));
-    check(vocals::robot(track()) && !vocals::robotOnly(track()), "the Robot effect alone: every dial is heard");
-    vocals::setAlgorithm(s, 0, "both");
-    check(!vocals::robot(track()) && vocals::robotOnly(track()), "a real singer alone: some dials are for the Robot effect only");
-    vocals::setCrew(s, 0, was);
-    check(!vocals::robotOnly(track()), "with doubles and harmonies they are heard again");
+    check(vocals::robot(track()), "the Robot effect sings");
+    check(vocals::setAlgorithm(s, 0, "soulx") && !vocals::robot(track()), "a real singer does");
     double x = 9, y = 9;
     check(vocals::storedSinger(s, track().get("id").str().data(), was[1].id, x, y) && x == was[1].x && y == was[1].y && !vocals::storedSinger(s, "nobody", 1, x, y), "the place the song has for a singer");
     vocals::setAlgorithm(s, 0, "sketch");

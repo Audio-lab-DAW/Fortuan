@@ -21,6 +21,9 @@
 #include "platform/fontmgr.h"
 #include "song/song.h"
 #include "song/vocals.h"
+#include "files/files.h"
+#include "singer/keeper.h"
+#include "singer/network.h"
 #include "vocal/parts.h"
 #include "vocal/window.h"
 
@@ -145,6 +148,56 @@ SkPoint at(View* v, float x, float y) {
 }
 SkPoint mid(View* v) { return at(v, v->bounds().width() / 2, v->bounds().height() / 2); }
 SkPoint mid(View* v, const SkRect& r) { return at(v, r.centerX(), r.centerY()); }
+View* starts(View* v, const std::string& begin) {
+  if (v->hidden()) return nullptr;
+  if (v->describe().rfind(begin, 0) == 0) return v;
+  for (auto& k : v->children())
+    if (View* f = starts(k.get(), begin)) return f;
+  return nullptr;
+}
+
+// a network that answers only when the test says so, with a tone as long as the line
+struct StandIn {
+  double seconds = 0;
+  std::string file;
+  singer::Network::Done done;
+  bool ready = false;
+  void answer() {
+    if (!done) return;
+    files::Pcm a;
+    a.sr = 24000;
+    a.L.assign((size_t)std::llround(seconds * 24000), 0.f);
+    for (size_t i = 0; i < a.L.size(); ++i) a.L[i] = (float)(.1 * std::sin(i * 2 * 3.14159265358979 * 200 / 24000));
+    files::WriteOpts o;
+    o.bits = 32;
+    std::string err;
+    check(files::writeAudio(file, a, o, err), "the stand-in writes its file " + err);
+    ready = true;
+  }
+};
+struct Stand : singer::Network {
+  std::shared_ptr<StandIn> in;
+  explicit Stand(std::shared_ptr<StandIn> i) : in(std::move(i)) {}
+  std::string id() const override { return "stand-in"; }
+  bool here() const override { return true; }
+  bool fast() const override { return true; }
+  std::string broken() const override { return {}; }
+  void sing(const singer::Line& line, const std::string& file, Done done) override {
+    in->seconds = line.seconds(), in->file = file, in->done = std::move(done), in->ready = false;
+  }
+  void stop() override {
+    auto d = std::move(in->done);
+    in->done = nullptr;
+    if (d) d(false, "");
+  }
+  void rest() override { stop(); }
+  void poll() override {
+    if (!in->ready || !in->done) return;
+    auto d = std::move(in->done);
+    in->done = nullptr, in->ready = false;
+    d(true, "");
+  }
+};
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -398,6 +451,8 @@ int main(int argc, char** argv) {
       const fm::Value v = R.song().value().get("tracks").at((size_t)vocal()).get("inst").get(k);
       return v.isNum() ? v.num() : -1.0;
     };
+    const auto voice = [&](const char* alg) { sv::setAlgorithm(R.song(), vocal(), alg), R.app->arrangement()->edited(true), R.settle(0.3); };
+    voice("sketch");  // the first four shape the Robot effect only
     if (dials.size() == 7) {
       static const char* const kKey[6] = {"human", "press", "breath", "vtune", "vair", "space"};
       for (int i = 0; i < 6; ++i) {
@@ -420,6 +475,7 @@ int main(int argc, char** argv) {
       R.song().undo(), R.app->arrangement()->edited(true), R.settle(0.2);
       check(R.song().value().get("tracks").at((size_t)vocal()).get("fx").size() == 0, "one undo takes it off again");
     }
+    voice("soulx");
   }
   R.shot("7-sound");
 
@@ -568,23 +624,49 @@ int main(int argc, char** argv) {
   {
     auto alg = [&] { return sv::algorithm(R.song().value().get("tracks").at((size_t)vocal())); };
     auto shown = [&](const std::string& n) { return part(n) != nullptr; };
-    check(shown("Get real voice") && shown("SoulX"), "with no network there, the Voice step offers its download");
+    check(shown("Get real voice") && shown("Real singer"), "with no network there, the Voice step offers its download");
     check(!shown("Quick sketch") && !shown("Sketch sings until then"), "no sketch wording");
     R.click(mid(faces, faces->card(6)));
     R.settle(0.4);
     check(alg() == "sketch", "the card after the singers picks the Robot effect");
-    check(!shown("Get real voice") && !shown("SoulX"), "with the Robot there is nothing to get, and no network to pick");
+    check(!shown("Get real voice") && !shown("Real singer"), "with the Robot there is nothing to get, and no network to pick");
     R.shot("13-robot");
     R.click(mid(faces, faces->card(2)));
     R.settle(0.4);
-    check(alg() == "both" && sv::person(R.song().value().get("tracks").at((size_t)vocal())) == "sol", "a click on a singer is the real voice again");
+    check(alg() == sv::algorithms()[0].id && sv::person(R.song().value().get("tracks").at((size_t)vocal())) == "sol", "a click on a singer is the real voice again");
     R.song().undo(), R.app->arrangement()->edited(true), R.settle(0.4);
     check(alg() == "sketch", "one undo is the Robot again");
     R.song().undo(), R.app->arrangement()->edited(true), R.settle(0.4);
-    check(alg() == "both", "and one more the real voice");
+    check(alg() == sv::algorithms()[0].id, "and one more the real voice");
   }
 
-  // ---- a real singer alone: the dials of the instrument's own voice are dimmed and say why
+  // ---- the real singer at work, with a stand-in network: a line never sung is silent and marked, an edited one is renewed
+  {
+    auto net = std::make_shared<StandIn>();
+    R.app->dropSinger();
+    R.app->wireSinger(std::make_unique<Stand>(net));
+    R.app->arrangement()->soundChanged(true);
+    R.settle(1.5);
+    auto says = [&](const std::string& begin) { return starts(w, begin) != nullptr; };
+    check(!part("Get real voice") && says("Singing 1 of "), "a line never sung shows as being sung");
+    R.shot("14-first");
+    for (int i = 0; i < 160 && (net->done || says("Singing ")); ++i) net->answer(), R.settle(0.5);
+    check(!says("Singing ") && !says("Renewing"), "all lines are there, and nothing is said");
+    int wide = 0;  // a long text has narrow notes, all handle: the widest one is taken
+    for (int i = 1; i < (int)clip().get("notes").size(); ++i) if (roll->noteRect(i).width() > roll->noteRect(wide).width() + 1) wide = i;
+    const SkPoint p = mid(roll, roll->noteRect(wide));
+    R.ptr(PointerEvent::Move, p), R.ptr(PointerEvent::Down, p), R.ptr(PointerEvent::Move, {p.x(), p.y() - 30}), R.ptr(PointerEvent::Up, {p.x(), p.y() - 30});
+    R.settle(1.5);
+    check(says("Renewing, "), "an edited line is renewed, its last version heard");
+    R.shot("15-renewing");
+    R.song().undo(), R.app->arrangement()->edited(true), R.settle(0.4);
+    R.app->dropSinger();
+    R.app->wireSinger();
+    R.app->arrangement()->soundChanged(true);
+    R.settle(0.5);
+  }
+
+  // ---- a real singer, alone or with others: the dials of the instrument's own voice are dimmed and say why
   {
     const auto was = crew();
     std::vector<View*> dials;
@@ -594,9 +676,9 @@ int main(int argc, char** argv) {
     };
     all(w);
     auto idle = [&] { std::string o; for (View* d : dials) o += d->enabled() ? '1' : d->tip == "Robot effect only" ? '0' : '?'; return o; };
-    check(idle() == "1111111", "a crew: every dial is heard");
+    check(was.size() > 1 && idle() == "0000111", "a crew of real singers: Human, Power, Breath and Tune are for the Robot effect only (" + idle() + ")");
     press("Solo");
-    check(idle() == "0000111", "a real singer alone: Human, Power, Breath and Tune are for the Robot effect only (" + idle() + ")");
+    check(idle() == "0000111", "and so for one alone (" + idle() + ")");
     const fm::Value I = R.song().value().get("tracks").at((size_t)vocal()).get("inst");
     const SkPoint p = at(dials[0], dials[0]->bounds().width() / 2, 24);
     R.drag(p, {p.x(), p.y() - 30});

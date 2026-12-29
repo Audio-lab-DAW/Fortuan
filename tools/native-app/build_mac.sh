@@ -29,7 +29,7 @@ lipo -info "$BIN"
 S="Contents/MacOS/fortuan-singer"
 lipo -create "build-arm64/Fortuan Native.app/$S" "build-x64/Fortuan Native.app/$S" -output "$OUT/Fortuan Native.app/$S"
 lipo -info "$OUT/Fortuan Native.app/$S"
-lipo "$OUT/Fortuan Native.app/$S" -verify_arch arm64 x86_64
+lipo -info "$OUT/Fortuan Native.app/$S" | grep x86_64 | grep -q arm64
 codesign --force --sign - "$OUT/Fortuan Native.app/$S"
 codesign --force --deep --sign - "$OUT/Fortuan Native.app"
 codesign --verify --deep --strict "$OUT/Fortuan Native.app" && echo "signature valid (ad hoc)"

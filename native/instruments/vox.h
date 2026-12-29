@@ -7,7 +7,8 @@
 //   Part      the notes one singer sings, and who and where they are (lead, double, harmony ...)
 //   Line      one singer: plans a note a moment ahead, moves the mouth, bends the pitch like a person, and is the tube that sounds
 //   Choir     the score read from the settings: which singers there are and what each of them sings
-//   Ready     the lead's lines a voice network has sung (engine/core/sung_shelf.h): they take the lead's place as they get finished
+//   Ready     the lines a voice network has sung (engine/core/sung_shelf.h). With a real singer nothing else is heard: a line that
+//             is not sung yet is silent, and a line that was edited goes on in its last version until the new one is there
 //
 // A Line works in pieces of 32 samples (64 at 96 kHz), from the song's own beat, so a tempo change or a turned knob is heard at once.
 // No allocation after read(); nothing is drawn by chance: the same song gives the same take every time.
@@ -27,6 +28,7 @@
 #include "../engine/core/sung_shelf.h"
 #include "../engine/core/tract.h"
 #include "../singing/tune.h"
+#include "inst_dsp.h"
 
 namespace al {
 namespace inst {
@@ -73,11 +75,12 @@ struct Phones {
 struct Note {
     double b = 0, e = 1; float m = 60; Phones ph; bool sung = true, stress = true, rap = false;
     float loud = .8f, scoop = 1, vib = 1, bend = 0, late = 0; bool bends = false; uint32_t seed = 1;   // late: seconds this take is behind the beat
-    int line = 0, wi = 0; int ps = -1, nps = 0;                                                       // a drawn pitch: points in Part::pts
+    int line = 0, wi = 0, take = 0; int ps = -1, nps = 0;                                                       // a drawn pitch: points in Part::pts
 };
 enum Role { LEAD, DOUBLE, HARMONY, ANSWER };
 struct Part {
-    std::vector<Note> n; struct Pt { float t, st; bool eased; }; std::vector<Pt> pts;
+    std::vector<Note> n; std::vector<std::string> said;   // said: the sounds of each note as they are written, for a network
+    struct Pt { float t, st; bool eased; }; std::vector<Pt> pts;
     Role role = LEAD; float pan = 0, dist = 0, cents = 0, loose = 1, noise = 1; double longer = 1; bool dry = false, own = false; vox::Person who{}; uint32_t seed = 1; float gain = 1; int id = 0;   // id: the singer's in vox.crew, 0 = none
     // how loud and how bright it is from where it stands. back: the whole vocal further away, 0..1
     double away(double back) const { return dist + (1 - dist) * back; }
@@ -367,12 +370,12 @@ private:
     }
     static void notes(Part& p, const std::vector<vox::Sung>& N, const JValue& vs) {
         for (size_t i = 0; i < N.size(); i++) {
-            const vox::Sung& s = N[i]; Note n; n.b = s.b; n.e = s.b + std::max(1e-3, s.l); if (i + 1 < N.size()) n.e = std::max(n.b + 1e-3, std::min(n.e, N[i + 1].b)); n.m = (float)s.m; n.ph = Phones::of(s.ph); n.sung = s.sung; n.stress = s.stress; n.line = s.line; n.wi = s.wi;
+            const vox::Sung& s = N[i]; Note n; n.b = s.b; n.e = s.b + std::max(1e-3, s.l); if (i + 1 < N.size()) n.e = std::max(n.b + 1e-3, std::min(n.e, N[i + 1].b)); n.m = (float)s.m; n.ph = Phones::of(s.ph); n.sung = s.sung; n.stress = s.stress; n.line = s.line; n.wi = s.wi; n.take = s.take;
             n.loud = (float)s.loud; n.scoop = (float)s.scoop; n.vib = (float)s.vib; n.bends = s.bends; n.bend = (float)s.bend;
             const JValue* e = s.from >= 0 ? &vs.a[(size_t)s.from] : nullptr; const int take = s.take; n.rap = s.rap; n.seed = dice((uint32_t)i * 131u + p.seed * 7919u + (uint32_t)take * 104729u);
             if (take > 0) { const float r = roll((uint32_t)take * 917u + p.seed, (uint32_t)(s.line * 7 + (int)i)); n.late = r * .016f * (n.rap ? 1.3f : 1.f); if (n.rap) n.m += r * 1.2f; n.scoop = std::min(4.f, std::max(0.f, n.scoop * (1 + r * .8f))); n.vib = std::min(3.f, std::max(0.f, n.vib * (1 + r * .5f))); }
             if (e && e->a.size() > 12 && e->a[12].t == JValue::Array) { n.ps = (int)p.pts.size(); for (auto& q : e->a[12].a) if (q.a.size() > 1) { p.pts.push_back({(float)q.a[0].num(0), (float)dsp::clamp(q.a[1].num(0), -48, 48), q.a.size() > 2 && q.a[2].num(0) != 0}); n.nps++; } }
-            p.n.push_back(n);
+            p.n.push_back(n); p.said.push_back(s.sung ? s.ph : std::string());
         }
     }
     static void fits(const JValue& k, vox::Fits& F) {
@@ -381,37 +384,37 @@ private:
     }
 };
 
-// ---- the lead's finished lines. Nothing here gets memory: it runs on the audio thread
+// ---- the finished lines. Nothing here gets memory: it runs on the audio thread
 class Ready {
 public:
     Ready() = default; Ready(const Ready&) = delete; Ready& operator=(const Ready&) = delete;
-    ~Ready() { shelf::Shelf::give(S); }
-    void take(uint64_t id) {   // another set, also in the middle of a line: what sounds goes on where both have the same line
+    ~Ready() { for (Play& p : play) drop(p); shelf::Shelf::give(S); }
+    // another set, also in the middle of a line: what sounds goes on, to its end, and only then its part sings from the new set
+    void take(uint64_t id) {
         if (S ? S->id == id : !id) return;
         const shelf::Set* n = shelf::Shelf::get().take(id);
-        for (Play& p : play) if (p.on) { const shelf::Line* l = nullptr; if (n) for (auto& q : n->lines) if (q.wav == p.l->wav) l = &q; if (l) p.l = l; else if (p.on) p.on = false; }
+        if (n) for (Play& p : play) if (p.on) for (auto& q : n->lines) if (q.wav == p.l->wav && q.part == p.l->part && std::fabs(q.at - p.l->at) < 1e-3) { shelf::Shelf::hold(n); shelf::Shelf::give(p.s); p.s = n; p.l = &q; break; }
         shelf::Shelf::give(S); S = n;
     }
-    bool any() const { return S && !S->lines.empty(); }
     void stop() { for (Play& p : play) p.to = 0; }
     bool idle() const { for (const Play& p : play) if (p.on) return false; return true; }
+    bool idle(int part) const { for (const Play& p : play) if (p.on && p.l->part == part) return false; return true; }
     // is there a line from the beat b on, within `far` beats
-    bool due(double b, double far) const { if (S) for (auto& l : S->lines) if (l.at < b + far && l.to > b) return true; return false; }
-    // does a finished line stand for the sketch at the beat b
-    bool stands(double b, double bps) const { if (fits(bps)) for (auto& l : S->lines) if (b >= l.from && b < l.to) return true; return false; }
+    bool due(double b, double far) const { if (S) for (auto& l : S->lines) if (l.at < b + far && l.end(rate(*S, l)) > b) return true; return false; }
 
-    // one piece, added to o, where the song is at the beat b
-    void piece(double b, double bps, double sr, int CT, bool rolling, float* o) {
-        const auto& FK = al::dsp::WideKernel::get(); const double step = shelf::kRate / sr;
-        if (rolling && fits(bps)) for (auto& l : S->lines) {
+    // one piece of one part, added to o, where the song is at the beat b
+    void piece(int part, double b, double bps, double sr, int CT, bool rolling, float* o) {
+        const auto& FK = al::dsp::WideKernel::get(); const double step = shelf::kRate / sr; if (idle(part) && !(rolling && S)) return;
+        for (Play& p : play) if (p.on && p.l->part == part && (!rolling || std::fabs(p.at - (b - p.l->at) / bps * shelf::kRate) >= 48)) p.to = 0;   // 2 ms off: the song jumped
+        if (rolling && S) for (auto& l : S->lines) {
+            if (l.part != part || !fits(*S, l, bps)) continue;
             if (b < l.at) break;
             const double at = (b - l.at) / bps * shelf::kRate; if (at >= (double)l.wav->size()) continue;
             Play* free = nullptr; bool has = false;
-            for (Play& p : play) { if (p.on && p.l == &l && p.to > 0) { if (std::fabs(p.at - at) < 48) has = true; else p.to = 0; } if (!p.on) free = &p; }   // 2 ms off: the song jumped
-            if (!has && free) { *free = Play(); free->on = true; free->l = &l; free->at = at; free->to = 1; free->g = at < 24 ? 1.f : 0.f; }
+            for (Play& p : play) { if (p.on && p.to > 0 && p.l->part == part && (p.l == &l || (p.s != S && l.at < p.l->end(bps)))) has = true; if (!p.on) free = &p; }   // its last version sings to the end
+            if (!has && free) { *free = Play(); free->on = true; free->s = S; shelf::Shelf::hold(S); free->l = &l; free->at = at; free->to = 1; free->g = at < 24 ? 1.f : 0.f; }
         }
-        else stop();
-        for (Play& p : play) if (p.on) {
+        for (Play& p : play) if (p.on && p.l->part == part) {
             const std::vector<float>& w = *p.l->wav; const float d = (float)(1 / (.02 * sr)); float lv = loud(*p.l, p.at / shelf::kRate); const float lv1 = loud(*p.l, (p.at + step * CT) / shelf::kRate), dl = (lv1 - lv) / (float)CT;
             for (int i = 0; i < CT; i++) {
                 p.g = p.to > p.g ? std::min(p.to, p.g + d) : std::max(p.to, p.g - d); lv += dl;
@@ -419,14 +422,16 @@ public:
                 if (k >= 0 && k + 32 <= (long)w.size()) std::memcpy(x, &w[(size_t)k], sizeof x); else for (int j = 0; j < 32; j++) x[j] = k + j >= 0 && k + j < (long)w.size() ? w[(size_t)(k + j)] : 0;
                 o[i] += FK.read(x, 31, 31, 16 - f) * p.g * lv; p.at += step;
             }
-            if (p.at > (double)w.size() + 16 || (p.to == 0 && p.g <= 0)) p.on = false;
+            if (p.at > (double)w.size() + 16 || (p.to == 0 && p.g <= 0)) drop(p);
         }
     }
 
 private:
-    struct Play { bool on = false; const shelf::Line* l = nullptr; double at = 0; float g = 0, to = 0; };
-    const shelf::Set* S = nullptr; Play play[6];
-    bool fits(double bps) const { return S && std::fabs(bps / S->bps - 1) < .002; }   // sung at this tempo; at another one the sketch sings until the new take is there
+    struct Play { bool on = false; const shelf::Set* s = nullptr; const shelf::Line* l = nullptr; double at = 0; float g = 0, to = 0; };   // s: held while it sounds
+    const shelf::Set* S = nullptr; Play play[32];
+    static void drop(Play& p) { if (p.on) shelf::Shelf::give(p.s); p = Play(); }
+    static double rate(const shelf::Set& s, const shelf::Line& l) { return l.bps > 0 ? l.bps : s.bps; }
+    static bool fits(const shelf::Set& s, const shelf::Line& l, double bps) { return std::fabs(bps / rate(s, l) - 1) < .06; }   // sung at about this tempo: it begins on its beat, and the new take is on its way
     static float loud(const shelf::Line& l, double t) {
         const auto& G = l.gain; if (G.empty()) return 1; if (t <= G[0].first) return G[0].second;
         for (size_t i = 1; i < G.size(); i++) if (t < G[i].first) return G[i - 1].second + (G[i].second - G[i - 1].second) * (float)((t - G[i - 1].first) / std::max(1e-6f, G[i].first - G[i - 1].first));

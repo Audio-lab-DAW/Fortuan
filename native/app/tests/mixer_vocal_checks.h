@@ -84,6 +84,7 @@ inline void mixerVocalChecks(MixRig& R) {
   static const char* const kKey[6] = {"vlead", "vdbl", "vhar", "width", "vdist", "vess"};
   static const double kRest[6] = {100, 100, 100, 70, 0, 100};
   for (int k = 0; k < 6; ++k) {
+    if (k == 5) sv::setAlgorithm(*S, v, "sketch"), A->edited(true), R.settle(0.3);  // S sounds: the Robot effect's only
     const size_t u = undos();
     drag(at(strip(), strip()->voice().dials[k]), 0, k == 4 ? -40 : 40);
     const double to = inst(kKey[k], kRest[k]);
@@ -91,6 +92,7 @@ inline void mixerVocalChecks(MixRig& R) {
     if (k < 5) undoTo(u);
     check(k == 5 || inst(kKey[k], kRest[k]) == kRest[k], "and one undo turns it back");
   }
+  sv::setAlgorithm(*S, v, "soulx"), A->edited(true), R.settle(0.3);
   {  // held: it says the percent
     const SkPoint p = at(strip(), strip()->voice().dials[0]);
     app.pointer({PointerEvent::Move, p.x(), p.y()});
@@ -303,26 +305,21 @@ inline void mixerVocalChecks(MixRig& R) {
     R.shot("vocal-9-stage-narrow");
     undoTo(u);
   }
-  {  // a real singer alone: S sounds does nothing, and says so
+  {  // real singers: S sounds does nothing, and says so
     const size_t u = undos();
-    const std::vector<sv::Singer> was = crew();
-    sv::setCrew(*S, v, sv::crewNamed(false, "Solo"));
-    A->edited(true);
-    R.settle(0.3);
     SkRect area;
     const SkRect d = Q->voice().dials[5];
     const std::string help = Q->helpAt({d.centerX(), d.centerY()}, &area);
     const double ess = inst("vess", 100);
     drag(at(Q, d), 0, 40);
-    check(help.find("Robot effect only") != std::string::npos && inst("vess", 100) == ess, "a real singer alone: S sounds is dimmed and stays (" + help + ")");
-    R.shot("vocal-9a-solo");
+    check(help.find("Robot effect only") != std::string::npos && crew().size() > 1 && inst("vess", 100) == ess, "real singers: S sounds is dimmed and stays (" + help + ")");
+    R.shot("vocal-9a-real");
     sv::setAlgorithm(*S, v, "sketch");
     A->edited(true);
     R.settle(0.3);
     drag(at(Q, Q->voice().dials[5]), 0, 40);
     check(inst("vess", 100) < ess && Q->helpAt({d.centerX(), d.centerY()}, &area).find("Robot") == std::string::npos, "with the Robot effect it turns");
     undoTo(u);
-    check(crew().size() == was.size(), "undone");
   }
   // ------------------------------------------------------------------------------------------ one stage: both windows
   {
