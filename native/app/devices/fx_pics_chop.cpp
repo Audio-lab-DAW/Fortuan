@@ -16,7 +16,7 @@ using namespace pic;
 
 namespace {
 constexpr int kMostRows = 3;
-constexpr SkColor kRowCol[kMostRows] = {0xffff7eb0, 0xffd67cf5, 0xff9d86ff};
+constexpr SkColor kRowCol[kMostRows] = {0xffff7eb0, 0xffd67cf5, 0xff9d86ff};  // colour: one colour per repeat, on the pictures' dark ground
 constexpr const char* kAfter[8] = {"1/16", "1/8T", "1/8", "1/8d", "1/4", "1/2", "1", "2"};
 
 struct Rows {

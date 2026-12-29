@@ -1210,6 +1210,68 @@ static void plateSheet(const std::string& out) {
   check(SkPngEncoder::Encode(&f, pm, {}), "plate: the page of pictures");
 }
 
+// The Voice's One note and Tape speed and the Rack's way back, each as it stands with them on (28 Dec 2026): a page to look at
+static void extrasPics(const std::string& out) {
+  Rig r(100, 100);
+  constexpr int W = 300, H = 202;
+  std::vector<std::pair<const char*, DeviceState>> looks;
+  const DeviceDef &vo = *Catalog::get().fx("voice"), &ra = *Catalog::get().fx("ftrack");
+  auto voice = [&](std::map<std::string, std::string> s, std::map<std::string, double> v) {
+    DeviceState d = DeviceState::fresh(vo, "v");
+    for (auto& [k, x] : s) d.s[k] = x;
+    for (auto& [k, x] : v) d.v[k] = x;
+    looks.push_back({"voice", d});
+  };
+  voice({{"one", "1"}}, {{"note", 55}});
+  voice({{"one", "1"}, {"keep", "0"}, {"harm", "triad"}, {"scaleN", "minor"}}, {{"note", 48}, {"nv", 6}});
+  voice({{"keep", "0"}}, {{"pitch", -5}});
+  auto rack = [&](int n, double back, double after) {
+    DeviceState d = DeviceState::fresh(ra, "r");
+    std::vector<fm::Value> ch;
+    for (int i = 0; i < n; ++i) {
+      fm::ObjBuilder b;
+      b.set(fm::key("id"), fm::Value::str("c" + std::to_string(i)));
+      b.set(fm::key("n"), fm::Value::str(i ? "Echo" : "Dry"));
+      b.set(fm::key("g"), fm::Value::num(-3. * i));
+      b.set(fm::key("fx"), i ? fm::makeArr({newFx(*Catalog::get().fx("filter"), "f" + std::to_string(i))}) : fm::makeArr({}));
+      ch.push_back(b.build());
+    }
+    d.nest["ch"] = fm::makeArr(std::move(ch));
+    d.v["back"] = back;
+    d.v["after"] = after;
+    looks.push_back({"ftrack", d});
+  };
+  rack(3, 0, 30);
+  rack(3, 40, 30);
+  rack(7, 85, 400);
+  auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(3 * (W + 10) * 2, 2 * (H + 10) * 2, SkColorSpace::MakeSRGB()));
+  SkCanvas* c = surf->getCanvas();
+  c->clear(0xff1b1c1f);
+  c->scale(2, 2);
+  std::vector<std::vector<uint32_t>> seen;
+  for (size_t i = 0; i < looks.size(); ++i) {
+    const DeviceDef& d = *Catalog::get().fx(looks[i].first);
+    PicArgs a{d, looks[i].second, d.color, r.win.theme()};
+    a.text = &r.text;
+    auto one = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H));
+    for (SkCanvas* q : {c, one->getCanvas()}) {
+      q->save();
+      if (q == c) q->translate(5.f + (float)(i % 3) * (W + 10), 5.f + (float)(i / 3) * (H + 10));
+      q->drawRect(SkRect::MakeWH(W, H), SkPaint(SkColor4f::FromColor(0xff07080c)));
+      fxPic(d.type)->paint(q, SkSize::Make(W, H), a, PicUi{});
+      q->restore();
+    }
+    SkPixmap pm;
+    one->peekPixels(&pm);
+    seen.emplace_back(pm.addr32(), pm.addr32() + W * H);
+    for (size_t k = 0; k + 1 < seen.size(); ++k) check(seen[k] != seen.back(), "extras: picture " + std::to_string(i) + " shows its own settings");
+  }
+  SkPixmap pm;
+  surf->peekPixels(&pm);
+  SkFILEWStream f((out + "/voice-rack.png").c_str());
+  check(SkPngEncoder::Encode(&f, pm, {}), "extras: the page of pictures");
+}
+
 int main(int argc, char** argv) {
   std::string out = "devices-out", ids = "";
   for (int i = 1; i + 1 < argc; ++i) {
@@ -1229,6 +1291,7 @@ int main(int argc, char** argv) {
   }
   if (argc > 1 && std::string(argv[argc - 1]) == "--plate") {
     plateSheet(out);
+    extrasPics(out);
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;
   }
@@ -1681,6 +1744,7 @@ int main(int argc, char** argv) {
     padSlideChecks(say);
   }
   plateSheet(out);
+  extrasPics(out);
   touchPictures(out);
   turnWaves(out);
   bothWaves(out);

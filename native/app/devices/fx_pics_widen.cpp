@@ -12,7 +12,7 @@ namespace fn::dev {
 using namespace pic;
 
 namespace {
-constexpr SkColor kSafe = 0xff64c58c;
+constexpr SkColor kSafe = 0xff64c58c;  // colour: what mono keeps, on the pictures' dark ground
 constexpr double kMost = .062;  // seconds at the top
 
 struct Stage {

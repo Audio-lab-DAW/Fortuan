@@ -26,7 +26,7 @@ struct Move : Processor {
     RenderContext& c; const double sr;
     int drv = 0; double note = 1, swing = 0, edge = .7, pat[8]; bool opp = false, first = true, dirty = true;
     dsp::Smoother fil, pha, pan, vol, freq, res, warm, opps;
-    double m = 0, mk = 0, tg = 1, env = 0, top = 1e-4, hf = 0, hs = 0; int hw = 0, at = 0;
+    double m = 0, mk = 0, tg = 1, env = 0, top = 1e-4, hf = 0, hs = 0; int hw = 0, at = 0, hot = 0;   // hot: frames since Warmth began; its filters fill up before it is heard
     struct Lin { double v = 0, s = 0, t = 0; void to(double x, bool snap) { v = t; t = x; if (snap) v = t; s = (t - v) / 16; } double tick() { return v += s; } };
     struct Side { double z[4] = {0, 0, 0, 0}, ap[6] = {0, 0, 0, 0, 0, 0}, fb = 0; Lin g, a; dsp::Half u, d; double ax = 0, aF = 0; dsp::AdaaFlat flat; } ch[2];
     double kF, kS, kL, eA, eR, hA, hR, hB, forget;
@@ -44,7 +44,7 @@ struct Move : Processor {
         for (int i = 0; i < 8; i++) pat[i] = num(K[i], kSteps[i], 0, 100) / 100;
         fil.set(num("fil", 55, 0, 100) / 100); pha.set(num("pha", 0, 0, 100) / 100); pan.set(num("pan", 35, 0, 100) / 100); vol.set(num("vol", 0, 0, 100) / 100);
         freq.set(std::log(num("freq", 1300, 80, 12500))); res.set(num("res", 30, 0, 100) / 100); warm.set(num("warm", 20, 0, 100) / 100); opps.set(p.truthy("opp") ? 1 : 0);
-        if (first) { for (dsp::Smoother* s : {&fil, &pha, &pan, &vol, &freq, &res, &warm, &opps}) s->snap(s->target); for (auto& s : ch) s.aF = sat::FN(0, 0); }
+        if (first) { hot = 1 << 20; for (dsp::Smoother* s : {&fil, &pha, &pan, &vol, &freq, &res, &warm, &opps}) s->snap(s->target); for (auto& s : ch) s.aF = sat::FN(0, 0); }
     }
     double tanAt(double f) const { return std::tan(M_PI * cl(f, 20, sr * .45) / sr); }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
@@ -69,7 +69,7 @@ struct Move : Processor {
                 ch[k].g.to(tanAt(std::exp(fr + f * 3 * mm * sat::LN2)), first); ch[k].a.to((t - 1) / (t + 1), first); if (k) first = false;
             }
             const double kr = 1 / (.55 + rs * rs * 9), mixF = std::min(1.0, f * 8), mixP = .5 * std::min(1.0, ph * 4), lv = 1 - vo * (1 - m) * .5, z = (m * pn + 1) * M_PI / 4, gp[2] = {std::cos(z) * M_SQRT2 * lv, std::sin(z) * M_SQRT2 * lv};
-            const double dr = 1 + wm * 5, back = sat::fN(0, dr * .2) > 0 ? .2 / sat::fN(0, dr * .2) : 1, wmix = std::min(1.0, wm * 20);
+            const double dr = 1 + wm * 5, back = sat::fN(0, dr * .2) > 0 ? .2 / sat::fN(0, dr * .2) : 1, come = wm > 0 ? std::min(1.0, std::max(0, (hot = std::min(hot + 1, 1 << 20)) - 48) / 480.0) : (hot = 0, 0.0), wmix = std::min(1.0, wm * 20) * come * come * (3 - 2 * come);
             for (int k = 0; k < 2; k++) {
                 Side& S = ch[k]; double x = k ? x1 : x0; const double G = S.g.tick(), A = S.a.tick();
                 double y = x; for (int w = 0; w < 2; w++) { double* s = S.z + w * 2; const double kk = w ? kr : 1.2, d = 1 / (1 + G * (G + kk)), v3 = y - s[1], v1 = d * s[0] + G * d * v3, v2 = s[1] + G * v1; s[0] = 2 * v1 - s[0]; s[1] = 2 * v2 - s[1]; y = v2; }

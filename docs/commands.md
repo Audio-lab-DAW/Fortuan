@@ -576,6 +576,10 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Add Colibri to selected track |  | `fx.colib.add` |
 | Add Bad Signal to selected track |  | `fx.bsig.add` |
 | Add Punch Card to selected track |  | `fx.pcard.add` |
+| Add Move to selected track |  | `fx.move.add` |
+| Add Distort to selected track |  | `fx.heat.add` |
+| Add Widen to selected track |  | `fx.widen.add` |
+| Add Chop to selected track |  | `fx.chop.add` |
 | Add Ceiba to selected track |  | `fx.ceiba.add` |
 | Add Crystal Forest to selected track |  | `fx.obsid.add` |
 | Add Serpent to selected track |  | `fx.serp.add` |
@@ -941,4 +945,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-852 commands.
+856 commands.

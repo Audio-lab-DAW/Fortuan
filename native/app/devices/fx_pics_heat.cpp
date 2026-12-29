@@ -15,7 +15,7 @@ using namespace pic;
 
 namespace {
 namespace ht = al::heat;
-constexpr SkColor kBent[6] = {0xff7a4630, 0xffa5532d, 0xffcf6a2c, 0xfff08a36, 0xffffb14a, 0xffffe08a};
+constexpr SkColor kBent[6] = {0xff7a4630, 0xffa5532d, 0xffcf6a2c, 0xfff08a36, 0xffffb14a, 0xffffe08a};  // colour: how much is bent, step by step, on the pictures' dark ground
 constexpr double kSecs = 2;
 
 struct Bar { double t = 0, in = 0, out = 0, held = 0, bent = 0; };  // in, out: peaks; held: dB; bent: 0 to 1

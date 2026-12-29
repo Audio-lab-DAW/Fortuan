@@ -5,7 +5,7 @@
 
 namespace fn::dev::pic {
 namespace num {
-constexpr SkColor kTime = 0xff6aa8ff, kPitch = 0xffb79cf7, kLevel = 0xffe7ba5a, kQuietInk = 0xff8d8e91;
+constexpr SkColor kTime = 0xff6aa8ff, kPitch = 0xffb79cf7, kLevel = 0xffe7ba5a, kQuietInk = 0xff8d8e91;  // colour: the kinds' colours on the pictures' dark ground
 inline SkColor well() { return wellGround(0xff15171b); }
 
 inline std::string db(double d) { return d < -48 ? "silent" : d < -.5 ? fmt("\xE2\x88\x92%.0f dB", -d) : d > .5 ? fmt("+%.0f dB", d) : "0 dB"; }

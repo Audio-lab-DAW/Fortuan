@@ -28,7 +28,7 @@ using namespace pic::fxc;
 namespace {
 constexpr int kRows = 15;
 constexpr SkColor kTeeth = kRod[7];
-constexpr struct { const char* name; SkColor col; } kMetal[5] = {{"Steel", 0}, {"Gold foil", 0xffdcae3e}, {"Tin", 0xffb4c3cd}, {"Bronze", 0xffc77b45}, {"Glass", 0xff8fe0d6}};
+constexpr struct { const char* name; SkColor col; } kMetal[5] = {{"Steel", 0}, {"Gold foil", 0xffdcae3e}, {"Tin", 0xffb4c3cd}, {"Bronze", 0xffc77b45}, {"Glass", 0xff8fe0d6}};  // colour: the metals themselves
 
 struct Sheet {
   float L, R, yF, yB, foot;  // the sheet's front corners, the heights of its front and back edge, the pickups' line

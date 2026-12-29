@@ -18,9 +18,9 @@ using namespace pic;
 
 namespace {
 namespace mv = al::move;
-constexpr SkColor kFilter = 0xffc4adff, kGap = 0xffff7eb0, kSides = 0xff3fd0c0, kWarmth = 0xffff8a3c;
+constexpr SkColor kFilter = 0xffc4adff, kGap = 0xffff7eb0, kSides = 0xff3fd0c0, kWarmth = 0xffff8a3c;  // colour: one per thing that moves, on the pictures' dark ground
 constexpr double kLow = 40, kHigh = 18000;
-constexpr struct { double from; SkColor col; } kStepsOf[6] = {{40, 0xff26407e}, {160, 0xff33489a}, {500, 0xff4a4cb4}, {1500, 0xff6550c4}, {4500, 0xff8255cf}, {11000, 0xffa05cd6}};
+constexpr struct { double from; SkColor col; } kStepsOf[6] = {{40, 0xff26407e}, {160, 0xff33489a}, {500, 0xff4a4cb4}, {1500, 0xff6550c4}, {4500, 0xff8255cf}, {11000, 0xffa05cd6}};  // colour: one per thing that moves, on the pictures' dark ground
 constexpr const char* kStep[8] = {"s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8"};
 
 struct Field {
