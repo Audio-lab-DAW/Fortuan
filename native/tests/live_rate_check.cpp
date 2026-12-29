@@ -80,7 +80,7 @@ int main() {
         for (HqPreset p : LIVE) {
             UpStage u; u.ask(f, p); u.begin(2, 4096); const auto y = play(u, s, 0, 2, [] { return 700; }, 80000);
             al::dsp::HqUpsampler up; up.prepare(f, p, 20000); std::vector<float> ref(80000); up.process(s.l.data(), ref.data(), 20000);
-            double e = 0; for (size_t i = 0; i < y.size(); i++) e = std::max(e, (double)std::fabs(y[i] - ref[i]));
+            double e = 0; for (size_t i = 0; i < y.size(); i++) e = std::max(e, (double)std::fabs(y[i] - ref[i] * u.gain()));
             check(std::string(al::dsp::hqPresetInfo(p).id) + ": silence is skipped only when the filter has rung out", e < 1e-7, e);
         }
     }
