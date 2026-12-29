@@ -1611,6 +1611,16 @@ std::string Song::addAudioAs(const std::string& id, const std::vector<float>& L,
   return id;
 }
 
+std::string Song::soundBytes(const std::string& id) const {
+  auto a = audio.find(id);
+  if (a == audio.end() || a->second.part.empty()) return "";
+  for (auto& p : fNewParts) if (p.name == a->second.part) return p.bytes;
+  fm::zip::Reader z;
+  std::string err, out;
+  if (fFile.bytes.empty() || fFile.isAudiolab || !z.open(fFile.bytes, err) || !z.find(a->second.part) || !z.get(a->second.part, (size_t)4 << 30, out, err)) return "";
+  return out;
+}
+
 void Song::setAudioCuts(const std::string& buf, std::vector<double> cuts) {
   auto it = audio.find(buf);
   if (it == audio.end()) return;

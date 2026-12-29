@@ -477,6 +477,14 @@ class Song {
   static int undoKeep;
   bool saveCopy(const std::string& path, std::string& err, bool history = true) const;  // the same file, but the song stays where and as it is (autosave)
   bool saveCopyOf(const fm::Value& song, const std::string& path, std::string& err, bool history = false) const;  // another state of this song, with its sounds
+  // ---- one song, several people (app/together): what came from the others, laid into the song and all its undo steps. f gets each
+  // state with the song's own clips on the tracks (a Live page that is shown comes back after it) and gives it back changed
+  void layIn(const std::function<fm::Value(const fm::Value&)>& f);
+  void restate(const fm::Value& root);                   // another root without an undo step; a saved song stays saved
+  static fm::Value songView(const fm::Value& root);      // the song's clips on the tracks, whatever was shown
+  static std::vector<std::string> plugKeysOf(const fm::Value& v);         // the plug-ins of a track, or of a list of effects
+  void takePlugStates(const std::map<std::string, std::string>& byKey);   // settings that came: loaded plug-ins get them too
+  std::string soundBytes(const std::string& id) const;                    // a sound as the file keeps it (FLAC or f32z), "" = not here
   void restore(const fm::Value& song, const std::string& label) { commitRoot(song, label.c_str()); }  // one undo step
   static std::function<void(const std::string& path)> beforeSave;  // the file is about to be written over (backups)
   static std::function<void(const Song&)> afterSave;
@@ -1217,6 +1225,8 @@ class Song {
   // Finder / Explorer thumbnail extensions), as {name, png}; set by the app's file services (empty = none)
   static std::function<std::vector<std::pair<std::string, std::string>>(const Song&)> previews;
   void setAudioCuts(const std::string& buf, std::vector<double> cuts);  // kept with the recording, in the song file too
+  bool wasRecorded(const std::string& buf) const { return fRecorded.count(buf) > 0; }  // in this run
+  size_t lostTracks() const { return fFile.lost.size(); }  // tracks of its file that could not be read
   bool hasNewAudio() const { return !fNewParts.empty(); }
   // Decodes the song's audio parts (FLAC, f32z) into WAV files in dir (once per buffer); returns how many are there.
   // want: only these sounds (the tracks taken out of another song need no more), none given = all
@@ -1289,8 +1299,6 @@ class Song {
   void mutesOver();
   std::vector<Pt> partEdges(const std::vector<Pt>& pts, std::vector<al::RandPt>& rnd, double base) const;
   void readLive();
-  void restate(const fm::Value& root);
-  static fm::Value songView(const fm::Value& root);      // the song's clips on the tracks, whatever was shown
   static fm::Value cutAtPageEnd(const fm::Value& root);  // what plays of a shown Live page
   void commitRoot(const fm::Value& R, const char* label);
   bool fAmend = false;

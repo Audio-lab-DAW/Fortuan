@@ -16,6 +16,7 @@
 #include <set>
 
 #include "arrange/arrange.h"
+#include "cmds/track_menu.h"
 #include "clips/clips.h"
 #include "core/ui/live_sign.h"
 #include "core/ui/view.h"
@@ -300,7 +301,8 @@ bool Exporter::start(const ExportSettings& es, const std::string& outPath, doubl
     };
     for (int i = 0; i < (int)fSong.tracks.size(); ++i) {
       const song::Track& t = fSong.tracks[i];
-      if (t.bus || t.mute || !hasStem(fSong, i)) continue;
+      if (!es.only.empty() && std::find(es.only.begin(), es.only.end(), t.id) == es.only.end()) continue;
+      if (t.bus || (t.mute && !es.preFader) || !hasStem(fSong, i)) continue;
       std::string key = es.stemsByGroup ? rootOf(t) : "";
       std::string name = t.name;
       if (!key.empty()) { int gi = fSong.trackIndex(key); name = gi >= 0 ? fSong.tracks[gi].name : key; }
@@ -352,8 +354,21 @@ void Exporter::next() {
   }
   const Job& j = fJobs[fAt];
   song::Engine::BounceJob b;
-  auto lanes = [&](const Job& x) { song::Song::AutoArgs a; a.only = x.only; return fSong.autoListJson(a); };  // a stem: no lane opens a muted track
-  b.scene = j.only.empty() ? fSong.sceneJson(fES.rate, fSong.audioDir()) : fSong.sceneJsonOnly(fES.rate, fSong.audioDir(), j.only);
+  const bool raw = fES.preFader;
+  auto lanes = [&](const Job& x) {
+    if (raw && !x.only.empty()) return cmds::recordingAuto(fSong, fSong.trackIndex(x.only[0]), true);  // the lanes of its devices, not of its fader
+    song::Song::AutoArgs a;
+    a.only = x.only;
+    return fSong.autoListJson(a);  // a stem: no lane opens a muted track
+  };
+  auto scene = [&](const Job& x) {
+    if (!raw) return fSong.sceneJsonOnly(fES.rate, fSong.audioDir(), x.only);
+    song::Song::BouncePart p;
+    p.tracks = x.only;
+    p.level = p.sends = false;
+    return fSong.sceneJsonPart(fES.rate, fSong.audioDir(), p);
+  };
+  b.scene = j.only.empty() ? fSong.sceneJson(fES.rate, fSong.audioDir()) : scene(j);
   b.autoList = lanes(j);
   b.out = bounceFile(0);
   // stems are made side by side, one on each core but one. A plug-in has one copy in the whole app: then one after the other
@@ -362,7 +377,7 @@ void Exporter::next() {
   if (!j.only.empty() && b.scene.find("\"vst3\"") == std::string::npos)
     for (; fN < side && fAt + fN < fJobs.size(); ++fN) {
       const Job& x = fJobs[fAt + fN];
-      b.more.push_back({fSong.sceneJsonOnly(fES.rate, fSong.audioDir(), x.only), bounceFile(fN), lanes(x)});
+      b.more.push_back({scene(x), bounceFile(fN), lanes(x)});
     }
   b.from = fFrom;
   b.to = fTo;
@@ -1015,7 +1030,7 @@ void FileServices::quickExport(bool stems) {
   });
 }
 
-void FileServices::renderTracks(std::function<void(const std::vector<Exporter::Stem>&)> done) {
+void FileServices::renderTracks(const TrackRender& how, std::function<void(const std::vector<Exporter::Stem>&)> done) {
   if (!fArr || !fArr->song()) { fWin.notify("Open a song first", 2); return; }
   if (fExp && fExp->busy()) { fWin.notify("An export is running already", 2); return; }
   if (fArr->playing()) fArr->stop();
@@ -1023,6 +1038,9 @@ void FileServices::renderTracks(std::function<void(const std::vector<Exporter::S
   es.mix = es.report = es.limiter = false;
   es.stems = true;
   es.dither = "off";  // 24 bit; silence stays silence and takes no room
+  es.only = how.only;
+  es.preFader = how.preFader;
+  if (how.flac) es.format = Format::Flac;
   const std::string dir = (fs::temp_directory_path() / ("fortuan-tracks-" + fm::edits::newId())).string();
   std::error_code ec;
   fs::create_directories(dir, ec);
@@ -1037,7 +1055,7 @@ void FileServices::renderTracks(std::function<void(const std::vector<Exporter::S
     fTracksDir.clear();
   };
   std::string err;
-  if (!ex->start(es, (fs::path(dir) / "song.wav").string(), 0, err)) {
+  if (!ex->start(es, (fs::path(dir) / (how.flac ? "song.flac" : "song.wav")).string(), 0, err)) {
     fs::remove_all(dir, ec);
     fWin.notify("Could not start export: " + err, 3);
     return done({});
