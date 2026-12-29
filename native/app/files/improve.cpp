@@ -159,14 +159,21 @@ void Improver::start(const std::string& in, const ImproveSettings& s) {
   fThread = std::thread([this, in, s] {
     std::string out, note, err;
     bool ok = false;
-    try {
-      ok = improveFile(in, out, s, note, err, [this](double v) {
+    auto run = [&] {
+      return improveFile(in, out, s, note, err, [this](double v) {
         fAt = v;
         return !fCancel.load();
       });
+    };
+#if defined(__cpp_exceptions) || defined(_CPPUNWIND)   // the browser build has none
+    try {
+      ok = run();
     } catch (const std::exception&) {
       err = "not enough memory for a file this long";
     }
+#else
+    ok = run();
+#endif
     fOk = ok;
     fNote = ok ? "Made " + fs::path(out).filename().string() + ": " + note : fCancel.load() ? "Cancelled" : "It did not work: " + err;
     fDone = true;

@@ -476,8 +476,12 @@ void Exporter::bounced(bool ok, const std::string& res) {
     std::vector<std::string> errs(js.size());
     auto work = [&] {
       for (size_t k; (k = next++) < js.size();) {
+#if defined(__cpp_exceptions) || defined(_CPPUNWIND)   // the browser build has none
         try { errs[k] = write(k); }
         catch (const std::exception&) { errs[k] = js[k].out + ": not enough memory for a file this long"; }
+#else
+        errs[k] = write(k);
+#endif
       }
     };
     std::vector<std::thread> team;
