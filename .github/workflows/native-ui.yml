@@ -1104,7 +1104,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           # the addresses installed copies are given. They only download from the ones they know (updater.h), so these stay
-          # on the old account name after a rename (GitHub redirects them) until installed copies accept the new one
+          # on an old account name after a rename (GitHub redirects them) until installed copies accept the new one
           LINK_REPO: Audio-lab-DAW/Fortuan421
         run: |
           ls -la dist

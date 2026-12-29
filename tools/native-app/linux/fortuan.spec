@@ -9,7 +9,7 @@ Version: %{fn_version}
 Release: 1
 Summary: Record, make beats and melodies, mix and play live
 License: GPL-3.0-or-later
-URL: https://github.com/Fortuan-Audio/Fortuan
+URL: https://github.com/Fortuan421/Fortuan
 Requires: libGL.so.1()(64bit)
 Recommends: libcurl.so.4()(64bit)
 Recommends: xdg-desktop-portal
