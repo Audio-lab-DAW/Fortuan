@@ -64,7 +64,7 @@ class Keeper : public ui::View {
   void wake(double now) override;
 
  private:
-  struct Sound { std::shared_ptr<const std::vector<float>> wav; float level = 1; };  // level: what makes every line as loud as the others
+  struct Sound { std::shared_ptr<const std::vector<float>> wav; std::vector<float> level; };  // level: each note's, so that every line is as loud as the others
   struct Want { Line line; std::string key; bool old = false; };  // old: its last version is heard
   struct Track { std::vector<Want> lines; std::vector<al::shelf::Line> heard; bool seen = false; };  // heard: what the engine has now
   const Sound* sound(const std::string& key);  // from memory or the folder; null = not sung yet

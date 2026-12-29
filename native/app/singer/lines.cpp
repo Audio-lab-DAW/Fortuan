@@ -12,7 +12,7 @@ namespace fn::singer {
 
 namespace {
 constexpr double kLead = .3, kTail = .5;  // seconds of rest around a line: room for the first consonants, and for the voice to die away
-constexpr double kBreath = .26;           // seconds a singer needs between two lines: the last note gives them
+constexpr double kBreath = .3;            // seconds a singer needs between two lines: the last note gives them
 constexpr double kMost = 18;              // seconds: a longer line is sung in parts (the network's memory and patience)
 double num(const fm::Value& v, double d = 0) { return v.isNum() && std::isfinite(v.num()) ? v.num() : d; }
 
