@@ -30,6 +30,7 @@ struct Model {
   double beat = -1;                // clip beat heard now, -1 = not playing
   std::vector<vox::Sung> ghost;    // an idea under the pointer
   std::vector<Singer> crew;
+  double width = 70, back = 0;     // its Width (percent) and Distance (0..1), as heard now
   std::vector<int> takes;
   vox::Said said;
 };
@@ -191,7 +192,7 @@ class Ideas : public ui::View {
 class Stage : public ui::View {
  public:
   explicit Stage(const Model& m) : M(m) {}
-  std::function<void(int id, double x, double y)> onMove;  // live until onDone
+  std::function<void(int id, double x, double y)> onMove;  // live until onDone; as the song says it
   std::function<void()> onDone;
   std::function<void(int id)> onRemove;
   void paint(SkCanvas* c, const ui::Ctx& x) override;
@@ -202,6 +203,8 @@ class Stage : public ui::View {
   std::string describe() const override { return "Stage of singers"; }
   SkPoint place(const Singer& s) const;
   int picked() const { return fPick; }
+  bool holding() const { return fDrag >= 0; }
+  void redraw(const Singer& s);  // where this one stands, and nothing else
 
  private:
   int at(SkPoint p) const;

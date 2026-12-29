@@ -85,6 +85,42 @@ void mixOf(Spot2 p, const RoomSize& r, double& pan, double& gain) {
   gain = std::pow(10, (kLoud - away * (kLoud - kQuiet)) / 20);
 }
 
+// ============================================================================================ the singers of a Vocal
+
+double toWall(const al::stage::Room& r, Spot2 p, double ux, double uy) {
+  const RoomSize s = sizeOf(r);
+  const double m = r.open ? .5 : .15, ex = p.x + (r.open ? 0 : r.ear.x), ey = p.y + (r.open ? 0 : r.ear.y);
+  double d = 1e9;
+  if (std::fabs(ux) > 1e-9) d = std::min(d, (ux > 0 ? s.w / 2 - m - ex : -s.w / 2 + m - ex) / ux);
+  if (std::fabs(uy) > 1e-9) d = std::min(d, (uy > 0 ? s.d / 2 - m - ey : -s.d / 2 + m - ey) / uy);
+  return d;
+}
+
+CrewArea crewArea(const al::stage::Room& r, Spot2 at, double wide) {
+  CrewArea a;
+  a.at = at;
+  const double d = std::hypot(at.x, at.y);
+  a.away = d > .05 ? Spot2{at.x / d, at.y / d} : Spot2{0, 1};
+  a.right = {a.away.y, -a.away.x};
+  a.deep = std::clamp(toWall(r, at, a.away.x, a.away.y), 0.0, 3.0);
+  // a sound that is all on one side comes from a loudspeaker, 30 degrees from the middle
+  const Spot2 back{at.x + a.away.x * a.deep, at.y + a.away.y * a.deep};
+  auto reach = [&](double s) { return std::clamp(std::min(toWall(r, at, s * a.right.x, s * a.right.y), toWall(r, back, s * a.right.x, s * a.right.y)), 0.0, .55 * std::max(d, .8) * wide); };
+  a.left = reach(-1);
+  a.rightward = reach(1);
+  return a;
+}
+Spot2 crewSpot(const CrewArea& a, double x, double y) {
+  const double s = x * (x < 0 ? a.left : a.rightward), f = y * a.deep;
+  return {a.at.x + a.right.x * s + a.away.x * f, a.at.y + a.right.y * s + a.away.y * f};
+}
+void crewFrom(const CrewArea& a, Spot2 p, double& x, double& y) {
+  const double dx = p.x - a.at.x, dy = p.y - a.at.y, s = dx * a.right.x + dy * a.right.y, f = dx * a.away.x + dy * a.away.y;
+  const bool shut = (x > 0 && a.rightward <= .05 && s > -.05) || (x < 0 && a.left <= .05 && s < .05);  // at a wall: that side has no room to show it
+  if (const double w = s < 0 ? a.left : a.rightward; w > .05 && !shut) x = std::clamp(s / w, -1.0, 1.0);
+  if (a.deep > .05) y = std::clamp(f / a.deep, 0.0, 1.0);
+}
+
 // ============================================================================================ placements
 
 const char* placeName(int p) {

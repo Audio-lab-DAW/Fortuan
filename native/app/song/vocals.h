@@ -69,6 +69,8 @@ std::string person(const fm::Value& track);
 bool setPerson(Song& s, int track, const std::string& who);  // the lead: size, press, breath, rasp and vibrato go with it
 std::vector<Singer> crew(const fm::Value& track);
 bool setCrew(Song& s, int track, const std::vector<Singer>& to, const char* label = "Singers", bool live = false);
+// a singer in the hand: what the engine alone is told (ui engine().params), until setCrew writes the place once
+std::string liveSinger(const std::string& track, int singer, double x, double y);
 std::vector<std::string> crewNames(bool rap);                       // Solo, Double, Pop chorus, Choir; for rap Solo, Rhymes doubled, Double, Hook
 std::vector<Singer> crewNamed(bool rap, const std::string& name);
 

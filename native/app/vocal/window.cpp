@@ -19,6 +19,7 @@
 #include "edits.h"
 #include "frame/frame.h"
 #include "mixer/mixer.h"
+#include "mixer/stage.h"
 #include "include/core/SkRRect.h"
 #include "song/song.h"
 #include "vocal/parts.h"
@@ -106,6 +107,8 @@ class VocalWindow : public ui::Box {
     }
   }
   void show(int track);  // opened on this track (from the Mixer)
+  void singerAt(int id, double x, double y);  // one of the crew stands here now, in the hand
+  int track() const { return fTrack; }
   void follow();  // the clip in view, after a change of the song or of what is picked
   std::string describe() const override { return "Vocal window"; }
   void paint(SkCanvas* c, const ui::Ctx& x) override;
@@ -144,6 +147,8 @@ class VocalWindow : public ui::Box {
   Model M;
   int fTrack = -1;
   std::string fLike, fAuto, fPending, fOnly;  // fOnly: a track without a clip that the window was opened on
+  bool fMoved = false;           // a singer was dragged, the song does not know yet
+  bool fSpreads = false;         // Width or Distance has a lane or a modulator
   bool fDirty = false, fWithSong = true, fOpen = false, fBusy = false;
   int fIdea = 0, fSeed = 0;
   double fCommitAt = 0;
@@ -330,14 +335,16 @@ VocalWindow::VocalWindow(AppCore& app) : Box(Box::Panel2, 8, true), fApp(app) {
   fChips->tip = "Click an orange word for rhymes. Take: sing this line a new way";
   fStage->tip = "Drag a singer to place it: left, right, near, far. Double-click takes it away";
   fStage->onMove = [this](int id, double x, double y) {
-    std::vector<Singer> to = M.crew;
-    for (Singer& s : to)
-      if (s.id == id) s.x = x, s.y = y;
-    crewTo(to, "Move singer", true);
+    singerAt(id, x, y);
+    if (fTrack < 0) return;
+    // only the engine and the pictures hear of it on the way: the song would send the whole score at every step
+    const std::string tr = S()->tracks[(size_t)fTrack].id;
+    arr()->engine().params(sv::liveSinger(tr, id, x, y));
+    if (ui::MixerPanel* P = arr()->mixer()) P->stagePane()->singerMoved(fTrack, id, x, y);
+    fMoved = true;
   };
   fStage->onDone = [this] {
-    S()->endGesture();
-    changed();
+    if (std::exchange(fMoved, false)) crewTo(std::vector<Singer>(M.crew), "Move singer");
   };
   fStage->onRemove = [this](int id) {
     std::vector<Singer> to;
@@ -410,6 +417,15 @@ void VocalWindow::follow() {
   fBusy = false;
 }
 
+void VocalWindow::singerAt(int id, double x, double y) {
+  for (Singer& s : M.crew)
+    if (s.id == id) {
+      fStage->redraw(s);
+      s.x = x, s.y = y;
+      fStage->redraw(s);
+    }
+}
+
 void VocalWindow::show(int track) {
   if (!S() || !isVocal(*S(), track)) return;
   std::string id;
@@ -441,7 +457,9 @@ void VocalWindow::refresh() {
   M.fits = M.clip.empty() ? vox::Fits() : sv::fitsAt(s, M.clip, fLike);
   M.person = fTrack < 0 ? std::string() : sv::person(T);
   M.who = &sv::singerOf(T);
-  M.crew = sv::crew(T);
+  if (!fStage->holding()) M.crew = sv::crew(T);
+  M.width = 70, M.back = 0;
+  fSpreads = fTrack >= 0 && ui::VocalQuick::spread(arr(), s, fTrack, M.width, M.back);
   if (M.sel >= (int)M.notes.size()) M.sel = -1;
   if (!fDirty) {
     M.text = w.text;
@@ -745,6 +763,12 @@ void VocalWindow::play() {
 }
 
 void VocalWindow::beatAt(double beat, bool playing) {
+  if (fSpreads && S() && fTrack >= 0 && fTrack < (int)S()->tracks.size()) {  // a lane moves all of them
+    const double w = M.width, d = M.back;
+    ui::VocalQuick::spread(arr(), *S(), fTrack, M.width, M.back);
+    if (std::fabs(w - M.width) > .25 || std::fabs(d - M.back) > .0025) fStage->invalidate();
+    else M.width = w, M.back = d;
+  }
   int t = 0, i = 0;
   double b = -1;
   if (playing && !M.clip.empty() && S() && S()->findClip(M.clip, t, i)) {
@@ -945,6 +969,10 @@ void install(AppCore& app) {
   if (dev::DevicesDock* D = app.devicesDock()) D->vocal = [&app] { open(app); };
   ui::ArrangeScreen* A = app.arrangement();
   if (!A) return;
+  if (A->mixer()) A->mixer()->singerHeld = [&app](int track, int id, double x, double y) {
+    if (fWindow && app.ui().hasLayer(fWindow))
+      if (VocalWindow* w = static_cast<VocalWindow*>(fWindow); w->track() == track) w->singerAt(id, x, y);
+  };
   if (A->mixer()) A->mixer()->vocal = [&app](int track) { open(app, track); };
   auto before = A->clipMenuExtra;
   A->clipMenuExtra = [before, &app](const std::string& id, std::vector<ui::MenuItem>& items) {

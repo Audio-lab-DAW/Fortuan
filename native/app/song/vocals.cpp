@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <map>
 
 #include "core/ui/resources.h"
@@ -495,6 +496,11 @@ bool setCrew(Song& s, int track, const std::vector<Singer>& to, const char* labe
     return true;
   };
   return s.editTrack(track, label, f, live);
+}
+std::string liveSinger(const std::string& track, int id, double x, double y) {
+  char b[128];
+  std::snprintf(b, sizeof b, "\",\"k\":\"inst\",\"p\":{\"vp.%d.x\":%.4f,\"vp.%d.y\":%.4f}}]", id, std::clamp(x, -1.0, 1.0), id, std::clamp(y, 0.0, 1.0));
+  return "[{\"n\":\"" + track + b;
 }
 std::vector<std::string> crewNames(bool rap) { return rap ? std::vector<std::string>{"Solo", "Rhymes doubled", "Double", "Hook"} : std::vector<std::string>{"Solo", "Double", "Pop chorus", "Choir"}; }
 std::vector<Singer> crewNamed(bool rap, const std::string& n) {

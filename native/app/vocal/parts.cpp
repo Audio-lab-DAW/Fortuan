@@ -12,6 +12,7 @@
 #include "include/core/SkRRect.h"
 #include "include/utils/SkParsePath.h"
 #include "vocal/singer_look.h"
+#include "vocals.h"
 
 namespace fn::vocal {
 
@@ -384,7 +385,12 @@ void micIcon(SkCanvas* c, const SkRect& r, SkColor col) {
 
 SkPoint Stage::place(const Singer& s) const {
   const float w = bounds().width(), h = bounds().height();
-  return {w * (.5f + (float)s.x * .44f), h * (.78f - (float)s.y * .62f)};
+  const fm::vocals::Heard q = fm::vocals::heardAt(s.x, s.y, M.width, M.back);  // where it is heard: Width and Distance move them all
+  return {w * (.5f + (float)q.x * .44f), h * (.78f - (float)q.y * .62f)};
+}
+void Stage::redraw(const Singer& s) {
+  const SkPoint q = place(s);
+  invalidate(SkRect::MakeLTRB(q.x() - 34, q.y() - 15, q.x() + 34, q.y() + 28));  // the ball and its name
 }
 int Stage::at(SkPoint p) const {
   for (int i = (int)M.crew.size() - 1; i >= 0; --i) {
@@ -432,7 +438,14 @@ bool Stage::pointer(const PointerEvent& e, SkPoint p) {
   }
   if (e.kind == PointerEvent::Move && fDrag >= 0) {
     const float w = bounds().width(), h = bounds().height();
-    if (onMove) onMove(fDrag, std::clamp((p.x() / w - .5f) / .44f, -1.f, 1.f), std::clamp((.78f - p.y() / h) / .62f, 0.f, 1.f));
+    for (const Singer& s : M.crew) {
+      if (s.id != fDrag) continue;
+      const fm::vocals::Heard to{std::clamp((p.x() / w - .5f) / .44f, -1.f, 1.f), std::clamp((.78f - p.y() / h) / .62f, 0.f, 1.f)};
+      fm::vocals::Heard v = fm::vocals::writtenAt(to, {s.x, s.y}, M.width, M.back);
+      if (s.kind == "lead" && std::fabs(v.x) < .05) v.x = 0;  // the lead finds the middle by itself
+      if (onMove && (v.x != s.x || v.y != s.y)) onMove(fDrag, v.x, v.y);
+      break;
+    }
     return true;
   }
   if (e.kind == PointerEvent::Up && fDrag >= 0) {

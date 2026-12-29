@@ -10,8 +10,11 @@
 #include <string>
 
 #include "json.h"
+#include "mixer/stage_song.h"
 #include "scene.h"
+#include "song/knobs.h"
 #include "song/vocals.h"
+#include "vocals.h"
 
 namespace fs = std::filesystem;
 using namespace fn::song;
@@ -173,6 +176,72 @@ int main(int argc, char** argv) {
   check(vocals::algorithm(s.value().get("tracks").at(0)) == "sketch" && !vocals::setAlgorithm(s, 0, "none"), "the choice is kept, only a known one");
   for (bool rap : {false, true})
     for (const std::string& n : vocals::crewNames(rap)) check(vocals::crewNamed(rap, n).size() == 1 || n != "Solo", "crew " + n);
+
+  // ---- the quick settings are knobs like any other: found by their ids, with a lane that reaches the engine
+  {
+    bool all = true;
+    for (const char* k : {"vlead", "vdbl", "vhar", "width", "vdist", "vess", "vans", "vtune", "vair"}) {
+      const Knob n = findKnob(s.shown().get("tracks"), std::string("i:v:") + k);
+      all = all && n && n.def && n.text(n.base()).find('%') != std::string::npos;
+      if (!n) check(false, std::string("no knob ") + k);
+    }
+    check(all, "every quick setting is a knob, shown in percent");
+    const Knob d = findKnob(s.shown().get("tracks"), "i:v:vdbl");
+    check(d.value == 100 && std::fabs(d.base() - .5) < 1e-9 && d.real(1) == 200, "Doubles stands at 100 of 200 %");
+    Pt a, b;
+    a.b = 0, a.v = .5, b.b = 16, b.v = .1;
+    step(s, "A lane on Doubles", [&] { return s.setPoints(0, "p:i:v:vdbl", "", {a, b}, false, "Lane"); });
+    const std::string scene = s.autoListJson();
+    const size_t at = scene.find("\"vdbl\"");
+    check(at != std::string::npos, "reaches the engine: " + (at == std::string::npos ? std::string("no") : scene.substr(at > 60 ? at - 60 : 0, 140)));
+    s.undo();
+  }
+
+  // ---- where the singers are heard, and where they show in the Mixer's room
+  {
+    bool same = true, back = true;
+    for (double w : {5.0, 35.0, 70.0, 100.0})
+      for (double d : {0.0, .4, .9})
+        for (double x : {-1.0, -.4, 0.0, .7})
+          for (double y : {0.0, .3, 1.0}) {
+            const fm::vocals::Heard h = fm::vocals::heardAt(x, y, w, d);
+            same = same && std::fabs(y + (1 - y) * d - h.y) < 1e-9 && std::fabs(std::clamp(x * (w / 70), -1.0, 1.0) - h.x) < 1e-9;  // as sung::Part::away and thrt.cpp's pan
+            const fm::vocals::Heard r = fm::vocals::writtenAt(h, {x, y}, w, d);
+            back = back && (std::fabs(x * w / 70) > 1 || std::fabs(r.x - x) < 1e-9) && std::fabs(r.y - y) < 1e-9;
+          }
+    check(same, "a singer is heard where the engine's sum puts it, for every Width and Distance");
+    check(back, "and back again to what the song says");
+    const fm::vocals::Heard k = fm::vocals::writtenAt({.8, .9}, {-.3, .2}, 2, 1);
+    check(k.x == -.3 && k.y == .2, "without Width, or with all the Distance, a drag leaves that side as it was");
+    namespace st = fn::ui::stage;
+    int rooms = 0, tried = 0;
+    const auto* R = al::stage::rooms(rooms);
+    double worst = 0, out_ = 0;
+    for (int r = 0; r < rooms; ++r) {
+      al::stage::Room room;
+      room.make(r, 0, 1, 1);
+      const st::RoomSize z = st::sizeOf(room);
+      for (double cx : {-.45, -.1, 0.0, .3, .47})
+        for (double cy : {-.4, .05, .3, .48})
+          for (double wide : {.2, 1.0})
+            for (double x : {-1.0, -.35, 0.0, .8})
+              for (double y : {0.0, .5, 1.0}) {
+                const st::CrewArea a = st::crewArea(room, {cx * z.w, cy * z.d}, wide);
+                const st::Spot2 p = st::crewSpot(a, x, y);
+                double x1 = x, y1 = y;
+                st::crewFrom(a, p, x1, y1);
+                worst = std::max({worst, std::fabs(x1 - x), std::fabs(y1 - y)});
+                if (st::toWall(room, {cx * z.w, cy * z.d}, 1, 0) > 0 && st::toWall(room, {cx * z.w, cy * z.d}, -1, 0) > 0 && st::toWall(room, {cx * z.w, cy * z.d}, 0, 1) > 0 && st::toWall(room, {cx * z.w, cy * z.d}, 0, -1) > 0)
+                  for (int q = 0; q < 4; ++q) out_ = std::min(out_, st::toWall(room, p, q == 0 ? 1 : q == 1 ? -1 : 0, q == 2 ? 1 : q == 3 ? -1 : 0));
+                ++tried;
+              }
+    }
+    (void)R;
+    check(tried > 500 && worst < 1e-6, "from the room and back a singer stands where it stood, in " + std::to_string(rooms) + " rooms");
+    check(out_ > -1e-6, "none stands in a wall");
+    const st::CrewArea front = st::crewArea(st::roomOf(s), {0, 2}, 1);
+    check(st::crewSpot(front, 1, 0).x > .5 && st::crewSpot(front, -1, 0).x < -.5 && st::crewSpot(front, 0, 1).y > 2.2, "right is right, and the back is further away");
+  }
 
   // ---- the score
   const Value I = instOf(s.sceneLive(48000, out), "thrt");

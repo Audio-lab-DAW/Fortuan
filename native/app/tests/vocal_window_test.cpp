@@ -315,8 +315,27 @@ int main(int argc, char** argv) {
   {
     const vocal::Singer s = crew()[1];
     const SkPoint p = stage->place(s);
+    const size_t steps = R.song().history().undoSteps().size();
     R.drag(at(stage, p.x(), p.y()), at(stage, p.x() + 60, p.y() - 10));
     check(crew()[1].x > s.x + .05, "a drag places a singer");
+    check(R.song().history().undoSteps().size() == steps + 1, "in one step");
+    // Width and Distance move all of them in the picture, and a drag still lands under the hand
+    auto put = [&](const char* k, double v) {
+      ui::ArrangeScreen* A = R.app->arrangement();
+      const std::string pid = "i:" + R.song().tracks[(size_t)vocal()].id + ":" + k;
+      A->holdKnob(pid, true), A->turnKnob(pid, v), A->holdKnob(pid, false);
+      R.settle(0.2);
+    };
+    const SkPoint b0 = stage->place(crew()[2]);
+    put("width", .35), put("vdist", .5);
+    const SkPoint b1 = stage->place(crew()[2]);
+    const float half = stage->bounds().width() / 2;
+    check(std::fabs((b1.x() - half) - (b0.x() - half) / 2) < 1 && b1.y() < b0.y() - 5, "half the Width: half as far out. Distance: further back");
+    R.shot("7-near-and-far");
+    R.drag(at(stage, b1.x(), b1.y()), at(stage, b1.x() - 30, b1.y() - 8));
+    const SkPoint b2 = stage->place(crew()[2]);
+    check(std::fabs(b2.x() - b1.x() + 30) < 1.5f && std::fabs(b2.y() - b1.y() + 8) < 1.5f, "a drag then still lands under the hand");
+    put("width", .7), put("vdist", 0);
     R.twice(at(stage, stage->place(crew()[1]).x(), stage->place(crew()[1]).y()));
     R.settle(0.3);
     check(crew().size() == 6, "a double-click takes a singer away");
@@ -342,6 +361,13 @@ int main(int argc, char** argv) {
         const SkPoint p = at(dials[(size_t)i], dials[(size_t)i]->bounds().width() / 2, 24);
         R.drag(p, {p.x(), p.y() - 60});
         check(inst(kKey[i]) > std::max(0.0, was), std::string("the dial turns ") + kKey[i]);
+        if (i == 3 || i == 4) {  // Tune and Shine are knobs of the song too: one turn is one step
+          const double to = inst(kKey[i]);
+          R.song().undo(), R.app->arrangement()->edited(true), R.settle(0.1);
+          check(inst(kKey[i]) == was, std::string("one undo turns it back: ") + kKey[i]);
+          R.song().redo(), R.app->arrangement()->edited(true), R.settle(0.1);
+          check(inst(kKey[i]) == to, "and again");
+        }
       }
       const SkPoint p = at(dials[6], dials[6]->bounds().width() / 2, 24);
       R.drag(p, {p.x(), p.y() - 50});

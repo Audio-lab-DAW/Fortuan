@@ -17,6 +17,7 @@
 #include "include/core/SkPicture.h"
 #include "mixer/room_cam.h"
 #include "mixer/stage_song.h"
+#include "mixer/vocal_quick.h"
 #include "song/engine.h"
 #include "song/knobs.h"
 
@@ -94,7 +95,7 @@ class StagePane : public View {
   void themeChanged() override;
 
   // the parts one can press. i: which one of its row (a room, a wall, ...), a ball's place in the list, a lane
-  enum What { Nothing = 0, SpaceSw, RoomB, CamB, ZoomB, WallB, PlaceB, EchoSw, TestB, TestPick, RoundSw, Lane, Ball, TestBall, Ground };
+  enum What { Nothing = 0, SpaceSw, RoomB, CamB, ZoomB, WallB, PlaceB, EchoSw, TestB, TestPick, RoundSw, Lane, Ball, TestBall, Ground, SingerBall };
   struct Hit { What what = Nothing; int i = -1; bool operator==(const Hit& o) const { return what == o.what && i == o.i; } };
   Hit hit(SkPoint p) const;
 
@@ -104,6 +105,12 @@ class StagePane : public View {
   SkRect lanesRect() const { return fLanes; }
   struct Seen { int track = -1; bool in = false, moves = false; SkPoint at{0, 0}; float r = 0, level = 0; SkRect label = SkRect::MakeEmpty(); };
   Seen seen(int track) const;            // track -1 = there is no such ball
+  // the singers of the picked channel, when it is a Vocal: each a small ball on the floor of the area they can stand in
+  struct SingerSeen { int id = -1; bool seen = false; SkPoint at{0, 0}; float r = 0; SkRect label = SkRect::MakeEmpty(); double x = 0, y = 0; };  // x, y: as the song has it
+  int singers() const { return (int)fCrew.size(); }
+  SingerSeen singer(int i) const;
+  SkRect crewRect() const { return fMatBox; }
+  void singerMoved(int track, int id, double x, double y);  // the Vocal window has it in the hand
   int sounds() const { return (int)fBalls.size(); }
   SkPoint youAt() const { SkPoint q{0, 0}; fCam.at(world(0, 0, 0), q); return q; }  // the listener
   const RoomCam& cam() const { return fCam; }
@@ -134,7 +141,7 @@ class StagePane : public View {
   };
   struct Part { What what; int i; SkRect r; std::string text; enum Kind { Block, Tick, Chip, Word } kind = Block; };
   struct Drag {
-    enum Kind { None, Sound, Take, Path, Turn, Test } kind = None;
+    enum Kind { None, Sound, Take, Path, Turn, Test, Singer } kind = None;
     int track = -1;
     std::string id;
     SkPoint down{0, 0};
@@ -146,8 +153,24 @@ class StagePane : public View {
     bool light = false;                  // the engine alone hears it on the way, the song is written when the hand lets go
     std::vector<double> to;              // then: where each of the knobs is meanwhile
     double hx = 0, hy = 0, hz = 0;       // where the hand has it now
+    int singer = -1;                     // Singer: its id; x and y are where it stood on the floor
   };
 
+  // one singer of the picked Vocal
+  struct Dot {
+    song::vocals::Singer s;
+    V3 at;
+    bool seen = false;
+    SkPoint q{0, 0};
+    float rad = 0, depth = 0, textW = 0;
+    SkRect box = SkRect::MakeEmpty(), label = SkRect::MakeEmpty();
+  };
+  void gatherCrew();                     // from the song, while a Vocal is picked
+  stage::CrewArea area() const;          // where its singers can stand now
+  void projectCrew(SkRect& dirty);
+  void drawCrew(SkCanvas* c, const Ctx& x) const;
+  bool faded(const Item& b) const { return fCrew.size() > 1 && b.track != fPicked; }  // the others step back while a crew shows
+  void singerTo(SkPoint p);
   void gather();                         // the channels that have a ball, from the song
   void aim(bool glide);                  // where each of them stands now
   V3 standAt(const Item& b) const;
@@ -191,6 +214,11 @@ class StagePane : public View {
   std::string fPickedId;
   fm::Value fSpaceOf, fTracksOf;         // what the last sync read
   std::vector<Item> fBalls;
+  std::vector<Dot> fCrew;                // empty: no Vocal is picked
+  double fCrewWide = 70, fCrewBack = 0;  // its Width and Distance now
+  bool fCrewMoves = false;               // one of them has a lane or a modulator
+  std::vector<V3> fMat;                  // the edge of the area, on the floor
+  SkRect fMatBox = SkRect::MakeEmpty();
   std::vector<int> fOrder;               // far ones first
   std::vector<int> fOfTrack;             // a track's place in fBalls
   // ---- the picture

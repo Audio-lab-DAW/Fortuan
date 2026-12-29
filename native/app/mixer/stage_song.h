@@ -26,6 +26,17 @@ constexpr double kUse = 0.88;                                  // how much of th
 Spot2 mixSpot(double pan, double gain, const RoomSize& r);
 void mixOf(Spot2 p, const RoomSize& r, double& pan, double& gain);  // and back
 
+// ---- the singers of a Vocal in the room (song/vocals.h). The channel has one place; a singer is heard inside its stereo picture.
+// So they are shown around the channel, as the listener hears them: sideways across the line to it, and away along that line
+struct CrewArea {
+  Spot2 at, away, right;                                        // the channel, metres from the ears; away from the listener, and to the right
+  double left = 0, rightward = 0, deep = 0;                     // how far the picture reaches, metres: all of it is inside the walls
+};
+CrewArea crewArea(const al::stage::Room& r, Spot2 channel, double wide);  // wide: the channel's own width in the room, 0..1
+Spot2 crewSpot(const CrewArea& a, double x, double y);           // x, y: where a singer is heard (fm::vocals::heardAt)
+void crewFrom(const CrewArea& a, Spot2 p, double& x, double& y);  // and back; what cannot be told there stays as it is
+double toWall(const al::stage::Room& r, Spot2 from, double ux, double uy);  // how far it is from there to 15 cm in front of a wall
+
 // ---- ready-made placements
 enum Place { kAsMixed = 0, kAround, kOnStage, kWall, kWide, kPlaces };
 const char* placeName(int p);

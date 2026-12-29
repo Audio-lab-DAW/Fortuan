@@ -499,16 +499,6 @@ void StagePanel::knobSpots(std::vector<KnobSpot>& out) const {
 
 namespace {
 constexpr float kEdge = 5, kGapMaster = 6, kPaneTop = 8.5f;  // the Mixer's edge, the room around the Master, the outlines' top (mixer.cpp)
-
-// how far a sound can stand in a direction before it meets a wall (metres from the ears, 15 cm in front of it)
-double toWall(const al::stage::Room& r, double ux, double uy) {
-  const RoomSize s = sizeOf(r);
-  const double m = r.open ? .5 : .15, ex = r.open ? 0 : r.ear.x, ey = r.open ? 0 : r.ear.y;
-  double d = 1e9;
-  if (std::fabs(ux) > 1e-9) d = std::min(d, ((ux > 0 ? s.w / 2 - m - ex : -s.w / 2 + m - ex)) / ux);
-  if (std::fabs(uy) > 1e-9) d = std::min(d, ((uy > 0 ? s.d / 2 - m - ey : -s.d / 2 + m - ey)) / uy);
-  return d;
-}
 }  // namespace
 
 int MixerPanel::pickedSound() const {
@@ -613,7 +603,7 @@ void MixerPanel::along(int track, double gain, double pan, int how) {
     if (pan > -2) { ux = std::clamp(pan, -1.0, 1.0); uy = (a.y < 0 ? -1 : 1) * std::sqrt(std::max(0.0, 1 - ux * ux)); }
     if (gain > -2 && a.vol) d = a.k / std::max(gain, 1e-3);
     const double want = d;
-    d = std::min(std::max(d, std::min(d0, .5)), toWall(r, ux, uy));
+    d = std::min(std::max(d, std::min(d0, .5)), toWall(r, {}, ux, uy));
     const bool moves = pan > -2 || (gain > -2 && a.vol), stop = std::fabs(d - want) > 1e-3 || a.stop;
     a.x1 = moves ? ux * d : a.x;
     a.y1 = moves ? uy * d : a.y;
