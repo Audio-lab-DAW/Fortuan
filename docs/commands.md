@@ -42,6 +42,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Mastering page (album sequence)… |  | `album.page` |
 | Export album… |  | `album.export` |
 | Export as DAWproject (for Bitwig, Studio One, Cubase and other apps)… |  | `file.exportDawproject` |
+| Save for Live (Ableton Live Set)… |  | `file.exportAbleton` |
 | Open a DAWproject (from Bitwig, Studio One, Cubase and other apps)… |  | `file.importDawproject` |
 | Open Ableton Live Set… |  | `file.importAbleton` |
 | Send bundle and notes per bar |  | `file.bundle` |

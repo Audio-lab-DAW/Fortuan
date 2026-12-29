@@ -73,6 +73,7 @@ const BarLine kBar[] = {
     line(),
     item("MIDI", "project.exportMidi"),
     item("Selected Track as a MIDI File", "track.exportMidi"),
+    item("Ableton Live Set…", "file.exportAbleton"),
     item("DAWproject (Bitwig, Studio One, Cubase)…", "file.exportDawproject"),
     item("Mix into Film…", "video.export"),
     item("Send Bundle and Notes per Bar", "file.bundle"),

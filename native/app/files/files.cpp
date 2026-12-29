@@ -23,6 +23,7 @@
 #include "core/ui/widgets.h"
 #include "frame/frame.h"
 #include "frame/settings.h"
+#include "imports/unbuild.h"
 #include "include/codec/SkCodec.h"
 #include "include/codec/SkJpegDecoder.h"
 #include "include/codec/SkPngDecoder.h"
@@ -285,7 +286,7 @@ bool Exporter::start(const ExportSettings& es, const std::string& outPath, doubl
   const size_t first = fJobs.size();
   if (es.stems) {
     fs::path base(main);
-    const std::string dir = (base.parent_path() / (base.stem().string() + " stems")).string();
+    const std::string dir = es.stemDir.empty() ? (base.parent_path() / (base.stem().string() + " stems")).string() : es.stemDir;
     std::error_code ec;
     fs::create_directories(dir, ec);
     // which tracks each stem keeps: one per playing track, or one per top-level group (its members) and loose track
@@ -301,6 +302,12 @@ bool Exporter::start(const ExportSettings& es, const std::string& outPath, doubl
     };
     for (int i = 0; i < (int)fSong.tracks.size(); ++i) {
       const song::Track& t = fSong.tracks[i];
+      if (std::find(es.returns.begin(), es.returns.end(), t.id) != es.returns.end()) {
+        stems.push_back({t.id, {t.id}});
+        fJobs.push_back({t.name, "", {}, true});
+        continue;
+      }
+      if (es.only.empty() && !es.returns.empty()) continue;
       if (!es.only.empty() && std::find(es.only.begin(), es.only.end(), t.id) == es.only.end()) continue;
       if (t.bus || (t.mute && !es.preFader) || !hasStem(fSong, i)) continue;
       std::string key = es.stemsByGroup ? rootOf(t) : "";
@@ -356,12 +363,18 @@ void Exporter::next() {
   song::Engine::BounceJob b;
   const bool raw = fES.preFader;
   auto lanes = [&](const Job& x) {
+    if (x.ret) {
+      song::Song::AutoArgs a;
+      for (auto& t : fSong.tracks) a.only.push_back(t.id);
+      return fSong.autoListJson(a);
+    }
     if (raw && !x.only.empty()) return cmds::recordingAuto(fSong, fSong.trackIndex(x.only[0]), true);  // the lanes of its devices, not of its fader
     song::Song::AutoArgs a;
     a.only = x.only;
     return fSong.autoListJson(a);  // a stem: no lane opens a muted track
   };
   auto scene = [&](const Job& x) {
+    if (x.ret) return imports::returnScene(fSong, fES.rate, fSong.audioDir(), x.only[0]);
     if (!raw) return fSong.sceneJsonOnly(fES.rate, fSong.audioDir(), x.only);
     song::Song::BouncePart p;
     p.tracks = x.only;
@@ -401,8 +414,10 @@ void Exporter::bounced(bool ok, const std::string& res) {
   for (size_t k = 0; k < fN; ++k) srcs.push_back(bounceFile(k));
   const ExportSettings es = fES;
   const long long seed = fSong.exportSeed();
+  std::vector<imports::Level> levels;
+  for (const Job& j : js) levels.push_back(es.level && es.preFader && !j.only.empty() && !j.ret ? imports::levelOf(fSong, j.only[0]) : imports::Level());
   const double allow = heldByMaster(fSong, fES.ceiling) ? .15 : 0;
-  fWorker = std::thread([this, js, es, srcs, seed, allow] {
+  fWorker = std::thread([this, js, es, srcs, seed, allow, levels] {
     // one file: read, finished and written; "" = done, else what went wrong
     auto write = [&](size_t k) -> std::string {
       const Job& j = js[k];
@@ -414,6 +429,7 @@ void Exporter::bounced(bool ok, const std::string& res) {
       std::error_code ec;
       fs::remove(src, ec);
       if (ok) {
+        imports::applyLevel(levels[k], pcm);
         PostOpts po;
         // the loudness target and normalise act on the song only: stems keep their share of the mix
         po.lufsTarget = mainFile ? es.lufs : 0;
@@ -1040,7 +1056,11 @@ void FileServices::renderTracks(const TrackRender& how, std::function<void(const
   es.dither = "off";  // 24 bit; silence stays silence and takes no room
   es.only = how.only;
   es.preFader = how.preFader;
+  es.returns = how.returns;
+  es.level = how.level;
+  es.stemDir = how.dir;
   if (how.flac) es.format = Format::Flac;
+  else if (how.level) es.bits = 32;  // a loud track is not cut
   const std::string dir = (fs::temp_directory_path() / ("fortuan-tracks-" + fm::edits::newId())).string();
   std::error_code ec;
   fs::create_directories(dir, ec);
@@ -1068,7 +1088,7 @@ void FileServices::saveAs(std::function<void(bool)> done) {
   song::Song& s = *fArr->song();
   std::string name = (s.name.empty() ? std::string("Song") : s.name) + ".421";
   std::string dir = s.path.empty() ? fFrame.prefs.text("project.folder") : fs::path(s.path).parent_path().string();
-  fHost.saveFileDialog(dir.empty() ? name : (fs::path(dir) / name).string(), [this, done](std::string p) {
+  auto save = [this, done](std::string p) {
     if (p.empty() || !fArr->song()) { if (done) done(false); return; }
     if (fs::path(p).extension() != ".421") p += ".421";
     std::string err;
@@ -1080,6 +1100,17 @@ void FileServices::saveAs(std::function<void(bool)> done) {
     fFrame.session.addRecent(p);
     fWin.notify("Saved " + fm::pf::baseOf(p), 1);
     if (done) done(true);
+  };
+  const std::string at = dir.empty() ? name : (fs::path(dir) / name).string();
+  if (done || !saveOther) return fHost.saveFileDialog(at, save);  // somebody waits for the song itself
+  const std::vector<Host::SaveKind> kinds = {{"Fortuan Song", "421"}, {"Save for Live (.als)", "als"}, {"DAWproject", "dawproject"}};
+  fHost.saveFileDialog(at, kinds, [this, save, kinds](std::string p, int kind) {
+    if (p.empty() || kind <= 0 || kind >= (int)kinds.size()) return save(std::move(p));
+    const std::string& ext = kinds[(size_t)kind].ext;
+    fs::path to(p);
+    if (to.extension() == ".421") to.replace_extension();
+    if (to.extension() != "." + ext) to += "." + ext;
+    saveOther(to.string(), ext);  // the song stays the one it is
   });
 }
 

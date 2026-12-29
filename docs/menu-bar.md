@@ -37,6 +37,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Stems by Group… `export.groupStems`
   - MIDI (Ctrl+Shift+E) `project.exportMidi`
   - Selected Track as a MIDI File `track.exportMidi`
+  - Ableton Live Set… `file.exportAbleton`
   - DAWproject (Bitwig, Studio One, Cubase)… `file.exportDawproject`
   - Mix into Film… `video.export`
   - Send Bundle and Notes per Bar `file.bundle`
