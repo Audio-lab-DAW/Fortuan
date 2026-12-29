@@ -65,6 +65,7 @@ sung is silent, and a line that was edited goes on in its last version until the
 - The lead's lines come before the other singers' at the same place. A double is a take of its own: another seed, and up to 20 ms early or late.
 - A line's last note gives up to about half of itself so that .3 s are free before the next line: without a breath two lines run into each
   other and swallow the last and the first consonant. A line on the song's very first beat has no time for its first consonant; start at bar 2.
+- Each syllable goes to SoulX as a word of its own. Given the whole word, it sang "until" on the first note and only held the second.
 - Up to 6 % off its tempo a finished line still sounds (it begins on its beat) until it is sung again; further off it is silent.
 - Keys played by hand give a plain soft tone, so one finds the melody without the robot voice.
 - A line that fails twice stays silent. An export with unfinished lines says so.

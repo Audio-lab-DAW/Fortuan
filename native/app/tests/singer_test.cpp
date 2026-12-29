@@ -882,7 +882,9 @@ void real(const std::string& out, const std::string& program, const std::string&
   std::vector<std::pair<double, std::string>> songs;
   for (const char* who : {"mira", "juno", "sol", "teo", "bruno", "ash"}) songs.push_back({92, who});
   songs.push_back({92, "mira+"});  // with a double left and right, a higher and a lower voice
+  const char* only = std::getenv("FN_ONLY");  // "sol": that singer alone
   for (auto [bpm, who] : songs) {
+    if (only && who != only) continue;
     const bool choir = who.back() == '+';
     if (choir) who.pop_back();
     const std::string name = who + (choir ? "-choir" : ""), O = out + "/" + name;
