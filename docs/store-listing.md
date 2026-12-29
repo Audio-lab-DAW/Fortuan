@@ -107,6 +107,9 @@ Microsoft's guide asks for no added logos or marketing messages in screenshots: 
 it packs, tests and submits it with Microsoft's `msstore` tool. Listing texts and pictures stay as last submitted. To
 submit at once: Actions, Microsoft Store package, Run workflow on main. A red run says what to do.
 
+The owner is told on the issue "Microsoft Store updates" (GitHub notifies and mails them): the version sent, and later the
+version live (the daily run notices it).
+
 One-time set-up, free (the repository owner):
 1. Partner Center > gear > Account settings > Tenants: associate or create a Microsoft Entra tenant (free).
 2. Account settings > User management > Microsoft Entra applications: create one there, role **Manager**, add a key.
