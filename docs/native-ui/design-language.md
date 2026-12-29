@@ -276,7 +276,7 @@ As in the drawing Ilja picked from. Everything below is `Theme::flat` only; ever
   are label grey, words are in the text colour. The Master's level is a solid bar in the accent's fill.
 - **One blue:** `litColor()` turns every blue that a part names itself into the accent's fill, in `flatFace` and in the light
   of `Lit`. The old blues (`#3b6fd8`, `#4c6fd8`, `#4c7fe0`) looked violet on the Mac's screen.
-- **Clips:** a body in the pure light colour of the track, a header a step darker than its tone (Settings > Look > Clip colour: the looks before), and a line of the ground's grey just inside the edge
+- **Clips:** a body of 36 % colour, a header in exactly the track's colour (Settings > Look > Clip colour: all of the clip in it), and a line of the ground's grey just inside the edge
   (`ArrTimeline::clipEdge`). A selected clip has its light header and no frame. A group's row in the song has 10 % of its
   colour, and the bars in it are solid.
 
