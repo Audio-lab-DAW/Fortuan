@@ -1,0 +1,30 @@
+# Temporary: why the Limiter app test fails on Windows only (1.870). Delete the branch afterwards.
+name: Diag limiter
+on:
+  push:
+    branches: [diag-limiter]
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+      - uses: actions/cache@v4
+        with:
+          path: ~/skia
+          key: skia-${{ runner.os }}-${{ hashFiles('native/app/skia.lock') }}
+      - name: Build one test
+        env:
+          RUSTFLAGS: '-C target-feature=+crt-static'
+        run: |
+          set -o pipefail
+          SK=$(tools/native-app/fetch_skia.sh windows-Release-x64 ~/skia)
+          git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk"
+          . tools/native-lab/win_cmake.sh
+          al_win_cmake native/app build cmake.txt -DSKIA_DIR="$(cygpath -m "$SK")" -DVST3_SDK_ROOT="$(cygpath -m "$RUNNER_TEMP/vst3sdk")" -DAL_SDK_EXAMPLES=OFF || exit 1
+          cmake --build build --config Release --parallel 4 --target fortuan_native_limiter_app_test > build.txt 2>&1 || { grep -E ' error |error:|LNK[0-9]+' build.txt | head -60; tail -30 build.txt; exit 1; }
+      - name: Run it
+        run: FN_LIMDBG=1 build/Release/fortuan_native_limiter_app_test.exe --out nui-out/limiter-app --engine

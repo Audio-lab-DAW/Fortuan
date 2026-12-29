@@ -4,6 +4,8 @@
 // The song in front of the Limiter is rendered once, when somebody asks for it (Learn, Fix, a click on the empty map); from then
 // on every move of its dials is worked out from that sound, a moment after the hand rests (song/limiter_measure.h, on a thread of
 // its own). When the song itself changes the picture says so and waits: nothing is rendered by itself, that would cost too much.
+#include <cstdio>
+#include <cstdlib>
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -208,6 +210,16 @@ void scan(AppCore& app, const std::string& fx, std::function<void()> then) {
       ai::Audio a;
       std::shared_ptr<lim::Input> in;
       if (loadWav(path, a)) in = lim::read(a.ch[0], a.ch.size() > 1 ? a.ch[1] : a.ch[0], a.sr);
+      if (std::getenv("FN_LIMDBG")) {
+        const size_t n = in ? in->L.size() : 0;
+        std::printf("LIMDBG frames %zu sr %.0f lufs %.2f\n", n, in ? in->sr : 0.0, in ? in->lufs : 0.0);
+        for (int q = 0; in && q < 16; ++q) {
+          double pk = 0, e = 0, pr = 0;
+          for (size_t k = n * q / 16; k < n * (q + 1) / 16; ++k) { pk = std::max<double>(pk, std::fabs(in->L[k])); pr = std::max<double>(pr, std::fabs(in->R[k])); e += (double)in->L[k] * in->L[k]; }
+          std::printf("LIMDBG %2d peakL %.4f peakR %.4f rms %.4f\n", q, pk, pr, std::sqrt(e / std::max<size_t>(1, n / 16)));
+        }
+        std::fflush(stdout);
+      }
       std::error_code ec;
       if (!path.empty()) std::filesystem::remove(path, ec);
       return [ap, S, fx, made, then, in] {
