@@ -74,7 +74,7 @@
  ],
  "platforms": "Mac, Windows, Linux and Fortuan OS",
  "next": [
-  {"name": "Direct key path","what": "MIDI and computer keys go straight to the engine. Today they pass the screen first. Proposed, waiting for your yes.","status": "planned"},
+  {"name": "Direct key path","what": "MIDI and computer keys go straight to the engine. Today they pass the screen first. Wanted for New Year, not built yet.","status": "planned"},
   {"name": "ASIO on Windows","what": "For New Year, well built in.","status": "planned"}
  ]
 }
