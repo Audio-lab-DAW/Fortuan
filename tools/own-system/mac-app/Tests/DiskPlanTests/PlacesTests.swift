@@ -125,13 +125,15 @@ final class PlacesTests: XCTestCase {
     var journaled = i; journaled.disks[0].parts[2].content = "Apple_HFS"; let q = places(journaled)[1]
     XCTAssertEqual(try emptyCommand(journaled, q), ["eraseVolume", "FAT32", "FORTUAN", "disk0s3"]); XCTAssertThrowsError(try splitCommand(journaled, q))
     XCTAssertEqual(emptied(before: journaled, after: i, q), p); XCTAssertNil(emptied(before: journaled, after: journaled, q))
-    for change in [{ $0.disks[0].parts[1].size -= 4096 }, { $0.disks[0].parts[2].size -= 4096 }, { $0.disks[0].parts[2].name = "" }, { $0.disks[0].parts[0].uuid = "X" }, { $0.disks[0].plugged = 99 }, { $0.containers[0].size -= 4096 }] as [(inout Inventory) -> Void] {
+    var moved = i; moved.disks[0].parts[2].id = "disk0s4"; moved.disks[0].parts[2].size += 134217728  // macOS gives it another number
+    XCTAssertEqual(emptied(before: journaled, after: moved, q)?.target, "disk0s4")
+    for change in [{ $0.disks[0].parts[1].size -= 4096 }, { $0.disks[0].parts[2].size -= 2 * gigabyte }, { $0.disks[0].parts[2].id = "disk0s2" }, { $0.disks[0].parts[2].name = "" }, { $0.disks[0].parts[0].uuid = "X" }, { $0.disks[0].plugged = 99 }, { $0.containers[0].size -= 4096 }] as [(inout Inventory) -> Void] {
       var j = i; change(&j); XCTAssertNil(emptied(before: journaled, after: j, q))
     }
     // it failed on the way, so the part has no name or format: the same call again, but never once anything else has changed
     XCTAssertNotNil(onlyItChanged(before: journaled, after: i, q))
     var bare = journaled; bare.disks[0].parts[2].name = ""; bare.disks[0].parts[2].content = ""; XCTAssertEqual(onlyItChanged(before: journaled, after: bare, q)?.id, "disk0s3")
-    for change in [{ $0.disks[0].parts[1].size -= 4096 }, { $0.disks[0].parts[2].size -= 4096 }, { $0.disks[0].parts[0].uuid = "X" }, { $0.disks[0].plugged = 99 }, { $0.containers[0].size -= 4096 }, { $0.disks[0].parts.removeLast() }] as [(inout Inventory) -> Void] {
+    for change in [{ $0.disks[0].parts[1].size -= 4096 }, { $0.disks[0].parts[2].size -= 2 * gigabyte }, { $0.disks[0].parts[0].uuid = "X" }, { $0.disks[0].plugged = 99 }, { $0.containers[0].size -= 4096 }, { $0.disks[0].parts.removeLast() }] as [(inout Inventory) -> Void] {
       var j = bare; change(&j); XCTAssertNil(onlyItChanged(before: journaled, after: j, q))
     }
     var kept = p; kept.loses = []; XCTAssertThrowsError(try emptyCommand(i, kept))  // never without the person's yes

@@ -259,17 +259,18 @@ public func emptyCommand(_ inv: Inventory, _ p: Place) throws -> [String] {
         own.name.uppercased() == partName, ["Microsoft Basic Data", "Apple_HFS"].contains(own.content), !own.uuid.isEmpty, own.size >= leastRoom, d.parts.filter(isFortuan) == [own] else { throw Reason(stringLiteral: p.no ?? "This part cannot be used.") }
   return ["eraseVolume", "FAT32", partName, own.id]
 }
-/// Only that part has changed, whatever it holds now, and it lies where it lay: then the same call may be made again.
+/// The part as it is now, if nothing but it has changed. macOS can give it another number (disk0s4 for disk0s3) and a slightly
+/// other size when its kind changes, seen with a Mac OS Extended part: it is the one part that is not among the others.
 public func onlyItChanged(before: Inventory, after: Inventory, _ p: Place) -> Part? {
   guard case .success(let (a, box, _)) = insideDisk(before), let own = a.parts.first(where: { $0.id == p.target }), let b = after.disk(a.id), b.plugged == a.plugged, b.size == a.size, b.parts.count == a.parts.count,
-        a.parts.filter({ $0 != own }).allSatisfy({ b.parts.contains($0) }), let now = b.parts.first(where: { $0.id == own.id }), now.size == own.size, b.parts.last == now,
+        case let others = a.parts.filter({ $0 != own }), others.count == a.parts.count - 1, Array(b.parts.dropLast()) == others, let now = b.parts.last, !others.contains(where: { $0.id == now.id }), abs(now.size - own.size) < gigabyte,
         after.bootContainer == before.bootContainer, let c = after.containers.first(where: { $0.id == box.id }), c.stores == box.stores, c.size == box.size else { return nil }
   return now
 }
 /// After it: only that part may have changed. Then the place as it is now, or nil.
 public func emptied(before: Inventory, after: Inventory, _ p: Place) -> Place? {
   guard let now = onlyItChanged(before: before, after: after, p), now.content == "Microsoft Basic Data", now.name.uppercased() == partName else { return nil }
-  return places(after, downloaded: true).first { $0.kind == .part && $0.target == p.target && $0.no == nil && !$0.loses.isEmpty }
+  return places(after, downloaded: true).first { $0.kind == .part && $0.target == now.id && $0.no == nil && !$0.loses.isEmpty }
 }
 
 /// A part FORTUAN that somebody made by hand: Apple's own call that divides this one part into the same parts that `beside`

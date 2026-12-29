@@ -241,7 +241,7 @@ do {
     say("Erasing the part FORTUAN", 0.3)
     guard shut(old, force: false) else { throw Reason(stringLiteral: "Something in the part FORTUAN is open. Close it and try again. Nothing was changed.") }
     let (was, chosen) = try confirmed([.part], a[1], 0, a[4])
-    let erase = try emptyCommand(was, chosen)
+    var erase = try emptyCommand(was, chosen), target = p.target  // its number can be another one afterwards
     var plan = "", said = ""
     // "File system formatter failed": seen once at GitHub with a Mac OS Extended part, which has no name and no format after it.
     // The same call again, as long as nothing but this part has changed
@@ -249,23 +249,25 @@ do {
       if go > 0 {
         sleep(5)
         guard let i = (try? disks())?.0, let now = onlyItChanged(before: was, after: i, chosen), shut(now, force: true) else { break }
+        erase[erase.count - 1] = now.id
         print("erasing it again, number \(go + 1)")
       }
       let (wiped, words) = run(erase)
       said = words; print(said); print("diskutil ended with \(wiped)")
       for turn in 0..<(wiped == 0 ? 10 : 1) where plan.isEmpty {
         if turn > 0 { sleep(3) }
-        if wiped == 0, let i = (try? disks())?.0, let q = emptied(before: was, after: i, chosen) { plan = number(seal(i, q, size: 0)) }
+        if wiped == 0, let i = (try? disks())?.0, let q = emptied(before: was, after: i, chosen) { plan = number(seal(i, q, size: 0)); target = q.target }
       }
+      if plan.isEmpty { print("as macOS shows it: \((try? disks())?.0.disk(home.id)?.parts ?? [])") }
     }
-    guard !plan.isEmpty, let fresh = (try disks()).0.disk(home.id), let own = fresh.parts.first(where: { $0.id == p.target }) else {
+    guard !plan.isEmpty, let fresh = (try disks()).0.disk(home.id), let own = fresh.parts.first(where: { $0.id == target }) else {
       throw Reason(stringLiteral: "macOS could not erase the part FORTUAN. Erase it in Disk Utility as MS-DOS (FAT) with the name FORTUAN, then try again. macOS and your other files are as they were. \(said.split(separator: "\n").last(where: { $0.contains("rror") }).map(String.init) ?? "")")
     }
     say("Looking whether the part is empty", 0.35)
     var ready: (Inventory, Place, [String])?
     for _ in 0..<3 where ready == nil {
       try mustBeEmpty(own)
-      let (i, q) = try confirmed([.part], a[1], 0, plan)
+      let (i, q) = try confirmed([.part], target, 0, plan)
       let c = try splitCommand(i, q)
       if isShut(own) { ready = (i, q, c) }  // else somebody opened it meanwhile: look again
     }
