@@ -177,12 +177,12 @@ public:
         else if (key == "once") once_ = v == "once";
         else if (key == "tsync") { wordB_ = 0; for (int i = 0; i < 8; i++) if (v == kDiv[i]) wordB_ = kDivB[i]; }
         else if (key == "play") mono_ = v == "mono";
-        else if (key == "vn") ready_.take(shelf::idOf(v));
+        else if (key == "vn") real(v);
     }
     bool liveText(const std::string& key, const std::string&) const override { return key == "word" || key == "once" || key == "tsync" || key == "play" || key == "vn"; }
     // ---- words (vox.h)
     void setJson(const JValue& o) override {
-        Instrument::setJson(o); choir_.read(o, (int)std::lround(p("sing"))); placed_ = false; ready_.take(shelf::idOf(o["vn"].str()));
+        Instrument::setJson(o); choir_.read(o, (int)std::lround(p("sing"))); placed_ = false; real(o["vn"].str());
         for (size_t i = 0; i < lines_.size(); i++) { lines_[i].take(i < choir_.parts.size() ? &choir_.parts[i] : nullptr); seat_[i] = Seat(); }
         for (size_t i = 0; i < keys_.size(); i++) { keys_[i].take(choir_.any() ? &choir_.parts[0] : nullptr, true); seat_[lines_.size() + i] = Seat(); }
     }
@@ -196,7 +196,7 @@ public:
         if (!placed_) { turn_ = 0; placed_ = true; for (auto& l : lines_) l.place(beat, loopA_, loopB_); }
         u_ = beat + turn_;
         if (!ready_.idle() || ready_.due(beat, 2 * bpf * sr_)) stir();
-        for (auto& l : lines_) if (!l.idle() || l.nextBeat() - u_ < 2 * bpf * sr_) { stir(); break; }   // awake two seconds before a word
+        for (size_t i = 0; i < drawn(); i++) if (!lines_[i].idle() || lines_[i].nextBeat() - u_ < 2 * bpf * sr_) { stir(); break; }   // awake two seconds before a word
     }
     int drRead(float* o, uint32_t& seq) const override { if (!seq_) return 0; seq = seq_; std::memcpy(o, dr_, sizeof dr_); return kSay; }
 
@@ -252,7 +252,7 @@ protected:
         double send[CMAX], ret[CMAX]; const int CT = now_.ct; const bool words = choir_.any();
         for (int i = 0; i < n;) {
             bool any = false; for (Voice& v : v_) any |= v.on || v.pos < CMAX;
-            if (words && !any) { any = wPos_ < CMAX || !ready_.idle() || (rolling_ && ready_.due(u_ - turn_ + (double)done_ * bpf_, 2 * bpf_ * sr_)); for (auto& l : lines_) any |= !l.idle() || (rolling_ && l.nextBeat() - (u_ + (double)done_ * bpf_) < 2 * bpf_ * sr_); for (auto& l : keys_) any |= !l.idle(); }
+            if (words && !any) { any = wPos_ < CMAX || !ready_.idle() || (rolling_ && ready_.due(u_ - turn_ + (double)done_ * bpf_, 2 * bpf_ * sr_)); for (size_t k = 0; k < drawn(); k++) any |= !lines_[k].idle() || (rolling_ && lines_[k].nextBeat() - (u_ + (double)done_ * bpf_) < 2 * bpf_ * sr_); for (auto& l : keys_) any |= !l.idle(); }
             if (!any && !room_.ringing()) { for (int q = i; q < n; q++) { L[q] = R[q] = 0; pitchMod(sr_); } left_ = 0; pmSt_ = 0; for (Glide& g : g_) g.v = g.t; done_ += n - i; return; }
             if (left_ <= 0) { look(); left_ = CT; }
             int m = std::min(n - i, left_);
@@ -291,15 +291,19 @@ private:
         K.tune = mix_[5]; K.hiss = mix_[4]; K.voice = v[VOICE] / 100; K.shift = v[TUNE] + v[FINE] / 100 + now_.pmSt;
         const double hc = std::exp(-dsp::TAU * 85 / sr_); float o[CMAX];
         const double bps = bpf_ * sr_, song = u - turn_;
-        auto one = [&](sung::Line& l, Seat& s, double u, bool lead = false) {
+        auto one = [&](sung::Line& l, Seat& s, double u, int part, float* tone = nullptr) {
             bool more = false;
-            if (lead && (ready_.any() || !ready_.idle() || sketch_ < 1)) {   // the lead: its finished lines, and between them the sketch
-                const float to = rolling_ && ready_.stands(song, bps) ? 0.f : 1.f, was = sketch_, d = (float)(CT / (.03 * sr_)); sketch_ = to > was ? std::min(to, was + d) : std::max(to, was - d);
-                l.piece(K, u, bps, o, was == 0 && sketch_ == 0); for (int i = 0; i < CT; i++) o[i] *= was + (sketch_ - was) * (float)(i + 1) / (float)CT;
-                ready_.piece(song, bps, sr_, CT, rolling_, o); more = !ready_.idle(); if (l.idle() && s.quiet && !more) return;
-            } else if (l.idle() && s.quiet) { l.piece(K, u, bps, o); if (l.idle()) return; } else l.piece(K, u, bps, o);
+            if (real_ && part >= 0) {   // a real singer: its finished lines and nothing else. The lead's mouth goes on for the picture
+                if (part < (int)drawn()) l.piece(K, u, bps, o, true); else std::memset(o, 0, sizeof(float) * (size_t)CT);
+                ready_.piece(part, song, bps, sr_, CT, rolling_, o); more = !ready_.idle(part); if (s.quiet && !more) return;
+            } else if (real_) {   // a key by hand: a plain soft tone to find the melody with
+                if (l.idle() && s.quiet) return;
+                l.piece(K, u, bps, o, true); const double f = 440 * std::exp2((l.pitch() + K.shift - 69) / 12) / sr_; const float to = l.idle() ? 0.f : (float)std::min(.45, l.loud() * 1.2), d = (to - tone[1]) / (float)CT;
+                for (int i = 0; i < CT; i++) { tone[0] += (float)f; if (tone[0] >= 1) tone[0] -= 1; tone[1] += d; o[i] = tone[1] * (float)(std::sin(dsp::TAU * tone[0]) + .18 * std::sin(2 * dsp::TAU * tone[0])); }
+            } else if (l.idle() && s.quiet && (part < 0 || ready_.idle(part))) { l.piece(K, u, bps, o); if (l.idle()) return; } else l.piece(K, u, bps, o);
+            if (!real_ && part >= 0 && !ready_.idle(part)) ready_.piece(part, song, bps, sr_, CT, false, o);   // just switched: it fades
             const sung::Part* p = l.part(); const double d_ = p->away(mix_[6]); const float g = p->gain * p->loudAt(d_) * (float)mix_[p->role], pan = p->pan * (float)(v[WIDTH] / 70), a = (float)dsp::clamp(pan, -1, 1), gl = g * std::sqrt(.5f * (1 - a)) * 1.414f, gr = g * std::sqrt(.5f * (1 + a)) * 1.414f;
-            if (s.quiet) { s = Seat(); s.gl = gl; s.gr = gr; } s.quiet = l.idle() && !more;
+            if (s.quiet) { s = Seat(); s.gl = gl; s.gr = gr; } s.quiet = (l.idle() || (real_ && part >= 0)) && !more;
             const double top = std::min(p->topAt(d_), v[CUT]), G = std::tan(dsp::PI * dsp::clamp(top, 60, std::min(20000.0, .42 * sr_)) / sr_), d = 1 / (1 + G * (G + 1.5)); const bool calm = top < 17000; const float dl = (gl - s.gl) / (float)CT, dr = (gr - s.gr) / (float)CT;
             for (int i = 0; i < CT; i++) {
                 s.z2 = hc * (s.z2 + o[i] - s.z1); s.z1 = o[i]; double x = s.z2; const double v3 = x - s.s2, v1 = d * (s.s1 + G * v3), v2 = s.s2 + G * v1; s.s1 = 2 * v1 - s.s1; s.s2 = 2 * v2 - s.s2; if (calm) x = v2;
@@ -307,8 +311,8 @@ private:
             }
             s.s1 = dsp::flush(s.s1); s.s2 = dsp::flush(s.s2); s.z2 = dsp::flush(s.z2);
         };
-        for (size_t i = 0; i < choir_.parts.size(); i++) one(lines_[i], seat_[i], u, choir_.parts[i].role == sung::LEAD);
-        for (size_t i = 0; i < keys_.size(); i++) one(keys_[i], seat_[lines_.size() + i], hand_ + (double)done_ * bpf_);
+        for (size_t i = 0; i < choir_.parts.size(); i++) one(lines_[i], seat_[i], u, (int)i);
+        for (size_t i = 0; i < keys_.size(); i++) one(keys_[i], seat_[lines_.size() + i], hand_ + (double)done_ * bpf_, -1, tone_[i]);
     }
     // for the picture: the newest voice's loudness, the mouth as it stands, the size, the folds' pitch
     void tell(int m) {
@@ -328,7 +332,9 @@ private:
     Voice v_[NV]; std::array<Glide, kN> g_; Now now_{}; SpaceRoom room_;
     double gain_ = 1, space_ = 0, wet_ = 0, kc_ = .01, pmSt_ = 0, lastNote_ = -1, wordB_ = 0; long say_ = 0; int left_ = 0, nh_ = 0, held_[32] = {};
     struct Seat { double z1 = 0, z2 = 0, s1 = 0, s2 = 0; float gl = 0, gr = 0; bool quiet = true; };   // where a line stands: its low cut, its distance, left and right
-    sung::Ready ready_; float sketch_ = 1;   // the lead's finished lines; how much of the sketch is heard
+    sung::Ready ready_; bool real_ = false; float tone_[sung::Choir::kKeys][2] = {};   // the finished lines of a real singer; the keys' tone: where it is, how loud
+    void real(const std::string& vn) { real_ = vn.size() == 16; ready_.take(shelf::idOf(vn)); if (!real_) ready_.stop(); }   // no "vn": the voice made here, the robot effect
+    size_t drawn() const { return real_ ? std::min<size_t>(1, choir_.parts.size()) : lines_.size(); }   // whose mouth moves
     sung::Choir choir_; std::array<sung::Line, sung::Choir::kMost> lines_; std::array<sung::Line, sung::Choir::kKeys> keys_; std::array<Seat, sung::Choir::kMost + sung::Choir::kKeys> seat_;
     double mix_[7] = {1, 1, 1, 1, 1, 0, 0}, u_ = 0, bpf_ = 1 / 24000.0, turn_ = 0, loopA_ = -1, loopB_ = -1, hand_ = 0;   // hand_: beats that go on when the song stands, for the keys
     long done_ = 0; bool rolling_ = false, placed_ = false; int wPos_ = CMAX; float wL_[CMAX] = {}, wR_[CMAX] = {}; size_t word2_ = 0;

@@ -1,5 +1,5 @@
-// Fortuan Native: what a Vocal's lead has to sing, cut into lines for a singing network (28 Dec 2026, wave 2 of the vocals). Made from the
-// score the engine gets (model/vocals.h, "vs"), so a network sings exactly the notes the sketch sings. Nothing here knows which network it is.
+// Fortuan Native: what a Vocal's singers (the lead, doubles, harmonies, answers) have to sing, cut into lines for a singing network (28 Dec 2026, wave 2 of the vocals). Made from the
+// score the engine gets (model/vocals.h, "vs") by the engine's own reader (instruments/vox.h, Choir), so a part here is a part there. Nothing here knows which network it is.
 #pragma once
 #include <cstdint>
 #include <string>
@@ -17,7 +17,9 @@ struct Line {
   uint32_t seed = 1;        // another take is another number
   std::vector<Syl> notes;   // with a rest in front and behind
   double at = 0;            // engine beat of its first sample
-  double from = 0, to = 0;  // engine beats where it stands for the sketch
+  double from = 0, to = 0;  // engine beats: its first note, and where its last one stops
+  int part = 0;             // which singer (Choir::parts)
+  bool lead = true;
   double beat = 0, end = 0; // song beats: its first note, and where the last one stops
   std::vector<std::pair<float, float>> loud;  // seconds, how loud the note there is meant: 0.4 to 1
   double seconds() const;

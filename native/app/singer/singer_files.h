@@ -1,5 +1,5 @@
-// Fortuan Native: the singing networks the user may download, and the window that asks. Vocal sings with its quick sketch
-// voice at once; a network makes it sound like a real singer. Nothing is fetched until the user presses Download.
+// Fortuan Native: the singing networks the user may download, and the window that asks. Vocal needs one
+// to sing with a real voice; without it only the robot effect sings. Nothing is fetched until the user presses Download.
 // One download state for each network, kept while the app runs: closing the window does not stop it.
 // All calls on the UI thread.
 #pragma once

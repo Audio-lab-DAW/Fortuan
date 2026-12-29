@@ -502,7 +502,7 @@ std::vector<Singer> crewNamed(bool rap, const std::string& n) {
 }
 
 const std::vector<Algorithm>& algorithms() {
-  static const std::vector<Algorithm> a{{"both", "SoulX + Scylla's Band"}, {"soulx", "SoulX"}, {"scylla", "Scylla's Band"}, {"sketch", "Quick sketch"}};
+  static const std::vector<Algorithm> a{{"soulx", "Real singer"}, {"sketch", "Robot effect"}};
   return a;
 }
 std::string algorithm(const Value& track) {

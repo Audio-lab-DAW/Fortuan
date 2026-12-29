@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Lines of singing that a voice network has finished (28 Dec 2026, wave 2 of the vocals), on their way from the app to the Vocal that plays
-// them (native/instruments/vox.h, Ready). The app and the engine are one program: the app puts a set of lines on the shelf under a number,
-// the scene names the number ("vn", 16 hex digits), the instrument takes the set and gives it back when it gets another one.
+// them (native/instruments/vox.h, Ready), for the lead and for every double and harmony. The app and the engine are one program: the app puts a set of lines on the shelf under a number,
+// the scene names the number ("vn", 16 hex digits; all 0 = nothing is finished yet), the instrument takes the set and gives it back when it gets another one.
 //
 // take() and give() run on the audio thread: no lock, no memory. put(), keep() and sweep() run on the app's thread; only sweep() frees.
 #pragma once
@@ -20,10 +20,12 @@ constexpr double kRate = 24000;
 
 struct Line {
     double at = 0;             // the engine beat of its first sample
-    double from = 0, to = 0;   // the beats where it takes the place of the sketch
+    double from = 0, to = 0;   // the beats it sings
+    int part = 0;              // which singer of the choir (vox.h, Choir::parts)
+    double bps = 0;            // beats a second it was sung at, 0 = the set's
     std::shared_ptr<const std::vector<float>> wav;       // 24 kHz, silent at both ends
     std::vector<std::pair<float, float>> gain;           // seconds of it, how loud: straight between two of them
-    double end(double bps) const { return at + (double)wav->size() / kRate * bps; }
+    double end(double b) const { return at + (double)wav->size() / kRate * b; }
 };
 struct Set {
     uint64_t id = 0; double bps = 2;   // beats a second it was sung at
@@ -41,6 +43,7 @@ public:
         for (auto& p : at_) if (const Set* s = p.load(); s && s->id == id) { s->users.fetch_add(1); r = s; break; }
         looking_.fetch_sub(1); return r;
     }
+    static void hold(const Set* s) { if (s) s->users.fetch_add(1); }   // once more, by one that holds it already
     static void give(const Set* s) { if (s) s->users.fetch_sub(1); }
 
     // ---- the app's thread

@@ -43,13 +43,14 @@ Throat without words gets none of the three and runs the old code, bit for bit.
 
 ## The real voice
 
-The sketch sings at once. Behind it a network sings the lead line by line, and a finished line takes the sketch's place with a short
-crossfade. SoulX-Singer is the first network (few-step weights, four steps; Ilja approved that sound on 28 December 2026).
+A network sings the lead, the doubles and the harmonies line by line, in the background. Nothing stands in for it: a line that was never
+sung is silent, and a line that was edited goes on in its last version until the new one is there, which is then heard from its next start
+(Ilja, 29 December 2026). The voice the engine makes by itself is a choice of its own, shown as "Robot effect". SoulX-Singer is the first network (few-step weights, four steps; Ilja approved that sound on 28 December 2026).
 
 | Part | Files, all in `native/app/singer/` unless said |
 | --- | --- |
 | The optional download (722 MB) and its window | `singer_files.*`, `download_window.cpp`; the file comes from the release `singer-models` (`singer-models.yml`) |
-| The score cut into lines, each with a key made of words, notes, lengths, singer and take | `lines.*` |
+| Every singer's part cut into lines (read by the engine's own `Choir`, so part numbers agree), each with a key made of words, notes, lengths, singer and take | `lines.*` |
 | What is sung next, what is kept, what the engine gets | `keeper.*`, wired in `core/app_sing.cpp` |
 | What a network has to be able to do | `network.h`: sing one line, stop, rest |
 | SoulX behind it | `network_soulx.cpp` starts `fortuan-singer` (`sing_main.cpp`, `soulx.*`), a program of its own beside the app |
@@ -61,15 +62,20 @@ crossfade. SoulX-Singer is the first network (few-step weights, four steps; Ilja
 - It waits while something records and while Energy saver holds background work. Without an Apple Silicon chip it also waits while the song plays.
 - Finished lines stay in `sung/` of the settings folder (600 MB at most), so a song opened again has them at once, also without the network.
 - After a minute without work the program ends and gives its memory back.
-- A line that fails twice keeps the sketch. An export with lines in the sketch voice says so.
-- A window reads `AppCore::singer()`: `state(track)` and `lineIs(track, beat)`; `openDownload(ai, "soulx")` asks for the download.
+- The lead's lines come before the other singers' at the same place. A double is a take of its own: another seed, and up to 20 ms early or late.
+- A line's last note gives up to about half of itself so that .26 s are free before the next line: without a breath two lines run into each
+  other and swallow the last and the first consonant. A line on the song's very first beat has no time for its first consonant; start at bar 2.
+- Up to 6 % off its tempo a finished line still sounds (it begins on its beat) until it is sung again; further off it is silent.
+- Keys played by hand give a plain soft tone, so one finds the melody without the robot voice.
+- A line that fails twice stays silent. An export with unfinished lines says so.
+- A window reads `AppCore::singer()`: `state(track)`, `lineIs(track, beat)` and `renews(track, beat)`; `openDownload(ai, "soulx")` asks for the download.
 
-`vox.alg` says which one the user chose: both (SoulX leads, Scylla's Band doubles; the first choice), one of them, or the quick sketch.
-A menu must not offer what does nothing yet: Scylla's Band is not built, so doubles and harmonies are the sketch.
+`vox.alg` says which one the user chose: `soulx` (a real singer, the first choice) or `sketch` (the robot effect). The scene key `vn` is
+missing for the robot effect, 16 zeros while nothing is finished, and else the name of the set on the shelf.
 
 ## Limits
 
-- The drawn pitch, slide and vibrato and the throat's knobs shape the sketch only; the network sings the notes its own way.
+- The drawn pitch, slide and vibrato and the throat's knobs shape the robot effect only; the network sings the notes its own way.
 - English only. Other languages need a list and sounds of their own.
 - Chance on a sung note is decided once, not each round.
 - Notes without words that overlap a sung clip on the same track are silent there.

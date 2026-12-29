@@ -1685,7 +1685,7 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
     }
     sc = fm::objWith(sc, fm::key("nodes"), fm::makeArr(std::move(out)));
   }
-  if (gSung) {  // Vocal: lines a singing network has finished take the sketch's place
+  if (gSung) {  // Vocal: the lines a singing network has finished
     const Value nodes = sc.get("nodes");
     std::vector<Value> out;
     bool any = false;

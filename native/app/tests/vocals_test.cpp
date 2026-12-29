@@ -168,7 +168,7 @@ int main(int argc, char** argv) {
   check(crew.size() == 6 && crew[0].kind == "lead" && crew[1].x == -.8, "a pop chorus and where they stand");
   step(s, "One singer's level", [&] { auto c = crew; c[1].vol = 60; return vocals::setCrew(s, 0, c, "Level"); });
   check(vocals::crew(s.value().get("tracks").at(0))[1].vol == 60 && vocals::crew(s.value().get("tracks").at(0))[2].vol == 100, "a level of its own for each singer");
-  check(vocals::algorithm(s.value().get("tracks").at(0)) == "both", "both networks are the first choice");
+  check(vocals::algorithm(s.value().get("tracks").at(0)) == "soulx", "a real singer is the first choice");
   step(s, "Algorithm", [&] { return vocals::setAlgorithm(s, 0, "sketch"); });
   check(vocals::algorithm(s.value().get("tracks").at(0)) == "sketch" && !vocals::setAlgorithm(s, 0, "none"), "the choice is kept, only a known one");
   for (bool rap : {false, true})

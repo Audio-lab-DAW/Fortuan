@@ -73,7 +73,7 @@ int main() {
       auto I = make(sr, crew + S), J = make(sr, S); Run r; const auto x = sing(*I, r), y = sing(*J, r); check(rms(x, .5, 4, sr) > rms(y, .5, 4, sr) * 1.02, "doubles and harmonies join", rms(x, .5, 4, sr), rms(y, .5, 4, sr)); }
     { auto I = make(sr, S), J = make(sr, "\"vdist\":100," + S), K = make(sr, "\"vox\":{\"crew\":[{\"id\":1,\"k\":\"lead\",\"vol\":50}]}," + S); Run r; const auto x = sing(*I, r), y = sing(*J, r), z = sing(*K, r); const double a = rms(x, .5, 4, sr);
       check(rms(y, .5, 4, sr) < a * .6 && hissOf(y, .5, 4, sr) / rms(y, .5, 4, sr) < .8 * hissOf(x, .5, 4, sr) / a, "further away: softer and duller", rms(y, .5, 4, sr), a); check(std::fabs(rms(z, .5, 4, sr) / a - .5) < .02, "a singer's own level", rms(z, .5, 4, sr) / a); }
-    // a line a voice network has finished (sung_shelf.h): it takes the lead's place, from the beat its sound starts at
+    // a line a voice network has finished (sung_shelf.h): with a real singer only such lines are heard
     {
         using namespace al::shelf;
         auto put = [](uint64_t id, double hz, double bpm, float gain) {
@@ -84,12 +84,13 @@ int main() {
         put(1, 440, 120, 1); put(2, 440, 120, .5f); put(3, 440, 100, 1); const auto vn = [](uint64_t id) { return ",\"vn\":\"" + nameOf(id) + "\""; };
         check(idOf(nameOf(0xfedcba9876543210ull)) == 0xfedcba9876543210ull && !idOf("xyz"), "a set's name and back");
         Run r; r.to = 10; auto I = make(sr, S + vn(1)); const auto x = sing(*I, r); auto P = make(sr, S); const auto plain = sing(*P, r);
-        double p = pitchOf(x, 1.0, sr); check(std::fabs(p - 69) < .03, "the finished line sounds in place of the sketch", p, 69);
+        double p = pitchOf(x, 1.0, sr); check(std::fabs(p - 69) < .03, "the finished line sounds", p, 69);
         double res = 0, all = 0; for (size_t i = (size_t)(.5 * sr); i < (size_t)(1.9 * sr); i++) { const double c = 2 * std::cos(6.283185307 * 440 / sr), e = x[i + 1] - c * x[i] + x[i - 1]; res += e * e; all += x[i] * (double)x[i]; }
-        check(std::sqrt(res / all) < 2e-3, "nothing of the sketch under it, and it is clean", std::sqrt(res / all));
-        check(rms(x, 2.5, 3.4, sr) > .4 * rms(plain, 2.5, 3.4, sr), "the next line is the sketch again", rms(x, 2.5, 3.4, sr), rms(plain, 2.5, 3.4, sr));
+        check(std::sqrt(res / all) < 2e-3, "nothing else under it, and it is clean", std::sqrt(res / all));
+        check(rms(x, 2.5, 3.4, sr) < 1e-5 && rms(plain, 2.5, 3.4, sr) > .03, "a line that is not sung yet is silent", rms(x, 2.5, 3.4, sr), rms(plain, 2.5, 3.4, sr));
+        { auto Z = make(sr, S + vn(0)); const auto z = sing(*Z, r); check(rms(z, .1, 4.5, sr) < 1e-6, "nothing is sung yet: silence", rms(z, .1, 4.5, sr)); }
         auto H = make(sr, S + vn(2)); const auto h = sing(*H, r); check(std::fabs(rms(h, .5, 1.9, sr) / rms(x, .5, 1.9, sr) - .5) < .01, "as loud as it is told", rms(h, .5, 1.9, sr), rms(x, .5, 1.9, sr));
-        auto T = make(sr, S + vn(3)); const auto t = sing(*T, r); p = pitchOf(t, 1.3, sr); check(t == plain, "sung at another tempo: the sketch", p);
+        auto T = make(sr, S + vn(3)); const auto t = sing(*T, r); check(rms(t, .1, 4.5, sr) < 1e-5, "sung at quite another tempo: silence", rms(t, .1, 4.5, sr));
         // it arrives while the song plays, and goes again
         auto V = make(sr, S); std::vector<float> L(48000 * 4), R(L.size()); double jump = 0; long k = 0; const std::string on = nameOf(1), off; gMade = 0;
         for (size_t q = 0; q + 128 <= L.size(); q += 128, k++) { gWatch = true; if (k == 300) V->setText("vn", on); if (k == 560) V->setText("vn", off); V->songLoop(0, -1); V->songBeat((double)q / sr * 2, 2 / sr, true); V->process(&L[q], &R[q], 128); gWatch = false; }
@@ -97,6 +98,19 @@ int main() {
         p = pitchOf(L, 1.2, sr); check(gMade == 0 && std::fabs(p - 69) < .1 && V->liveText("vn", on), "it comes in while the song plays, without memory", p, (double)gMade);
         // round a loop of two beats: the line starts again at every turn
         auto O = make(sr, S + vn(1)); Run lp; lp.to = 12; lp.loop = 2; const auto o = sing(*O, lp); p = pitchOf(o, 4.5, sr); check(std::fabs(p - 69) < .05 && rms(o, 4.2, 4.8, sr) > .8 * rms(o, .2, .8, sr), "round the loop", p, rms(o, 4.2, 4.8, sr));
+        // a new version of a line that sounds: the old one sings to its end, and round the next turn the new one is heard
+        put(4, 660, 120, 1); { auto W = make(sr, S + vn(1)); std::vector<float> L2(48000 * 5), R2(L2.size()); k = 0; jump = 0; const std::string nu = nameOf(4); gMade = 0;
+          for (size_t q = 0; q + 128 <= L2.size(); q += 128, k++) { gWatch = true; if (k == 300) W->setText("vn", nu); const double u = (double)q / sr * 2; W->songLoop(0, 5); W->songBeat(u < 5 ? u : u - 5, 2 / sr, true); W->process(&L2[q], &R2[q], 128); gWatch = false; }
+          for (size_t i = (size_t)(.7 * sr); i < (size_t)(1.9 * sr); i++) jump = std::max(jump, (double)std::fabs(L2[i] - L2[i - 1]));
+          check(gMade == 0 && std::fabs(pitchOf(L2, 1.6, sr) - 69) < .1 && jump < .02, "a line that sounds goes on when its new version comes", pitchOf(L2, 1.6, sr), jump); p = pitchOf(L2, 3.6, sr); check(std::fabs(p - 76.02) < .1, "and the next time the new one is sung", p, 76.02); }
+        // a double sings its own finished line, at its own place
+        { const char* two = "\"vox\":{\"crew\":[{\"id\":1,\"k\":\"lead\"},{\"id\":2,\"k\":\"dbl\",\"x\":-1}]},"; auto s2 = std::make_unique<Set>(); s2->id = 5; s2->bps = 2; Line l; l.at = 0; l.to = 4; l.part = 1; auto w = std::make_shared<std::vector<float>>((size_t)(2 * kRate)); for (size_t i = 0; i < w->size(); i++) (*w)[i] = (float)(.3 * std::sin(6.283185307 * 330 * (double)i / kRate)); l.wav = w; s2->lines.push_back(l); Shelf::get().put(std::move(s2));
+          auto D = make(sr, two + S + vn(5)); std::vector<float> a((size_t)sr * 2), b(a.size()); for (size_t q = 0; q + 128 <= a.size(); q += 128) { D->songLoop(0, -1); D->songBeat((double)q / sr * 2, 2 / sr, true); D->process(&a[q], &b[q], 128); }
+          p = pitchOf(a, 1, sr); check(std::fabs(p - 64.02) < .1 && rms(a, .5, 1.5, sr) > 1.3 * rms(b, .5, 1.5, sr), "a double sings its own line, on its side", rms(a, .5, 1.5, sr), rms(b, .5, 1.5, sr)); }
+        // keys by hand: a plain tone, no robot
+        { auto G = make(sr, S + vn(0)); std::vector<float> a((size_t)sr * 2), c(a.size()); for (size_t q = 0; q + 128 <= a.size(); q += 128) { if (q == 0) G->noteOn(0, 67, .8, -1); if (q == 48000) G->noteOff(0, 67); G->songBeat(0, 2 / sr, false); G->process(&a[q], &c[q], 128); }
+          p = pitchOf(a, .6, sr); check(rms(a, .3, .9, sr) > .02 && std::fabs(p - 67) < .5 && rms(a, 1.7, 2, sr) < 1e-3, "a key by hand: a soft tone in tune, and it ends", rms(a, .3, .9, sr), p); }
+        Shelf::get().sweep({1, 2, 3});
         check(Shelf::get().count() == 3, "three sets lie there"); Shelf::get().sweep({}); check(Shelf::get().has(1) && Shelf::get().has(2) && Shelf::get().has(3), "a set that an instrument holds stays");
         I.reset(); O.reset(); V.reset(); H.reset(); T.reset(); Shelf::get().sweep({2}); check(Shelf::get().count() == 1 && Shelf::get().has(2), "the others are freed", Shelf::get().count());
     }

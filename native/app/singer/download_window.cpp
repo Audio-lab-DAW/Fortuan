@@ -82,10 +82,10 @@ class Turns : public View {
       const float w = utf8::width(ui::labelFont(x.text, s, 10.5f), s);
       ui::labelAt(c, x, s, centre - w / 2, r.height() - 10, 10.5f, col);
     };
-    caption("Sketch", (left + l1) / 2, x.th.mut);
+    caption("Lyrics", (left + l1) / 2, x.th.mut);
     caption("Real voice", (r0 + right) / 2, x.th.lab);
   }
-  std::string describe() const override { return "sketch to real voice"; }
+  std::string describe() const override { return "lyrics to real voice"; }
 };
 
 class Bar : public View {
@@ -204,7 +204,7 @@ class DownloadView : public Box {
     ui::Window& w = *window();
     const NetFile* n = netFile(fId);
     std::weak_ptr<int> life = fLife;
-    ui::openAsk(w, winRect(), "Remove " + (n ? n->name : fId) + "?", "Lines sung already stay. New ones get the sketch voice.", {"Keep", "Remove"},
+    ui::openAsk(w, winRect(), "Remove " + (n ? n->name : fId) + "?", "Lines sung already stay. New ones stay silent.", {"Keep", "Remove"},
                 [this, life, &w](int i) {
                   if (i != 1 || life.expired() || !w.hasLayer(this)) return;
                   const bool gone = remove(fAi, fId);

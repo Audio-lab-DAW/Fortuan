@@ -66,7 +66,7 @@ std::vector<Singer> crewNamed(bool rap, const std::string& name);
 // which voice the finished sound comes from (Ilja, 28 Dec 2026): two networks together, one of them, or the voice of the instrument alone.
 // It is only kept here: a network that is not there yet, or not downloaded, leaves the sketch
 struct Algorithm { const char *id, *name; };
-const std::vector<Algorithm>& algorithms();  // both (the first choice), soulx, scylla, sketch
+const std::vector<Algorithm>& algorithms();  // soulx: a real singer, the first choice. sketch: the voice made by the engine, a robot effect and nothing else (Ilja, 29 Dec 2026)
 std::string algorithm(const fm::Value& track);
 bool setAlgorithm(Song& s, int track, const std::string& id);
 
