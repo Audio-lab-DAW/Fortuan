@@ -103,7 +103,7 @@ Microsoft's guide asks for no added logos or marketing messages in screenshots: 
 > The assistant is off until the user sets up an AI service (their own key, or Ollama on their computer). "Report an answer" in its menu copies the address of our public issue page.
 
 ## Automatic updates
-`store-package.yml` runs once a day. When the newest release is newer than the Store's copy and no submission is waiting,
+`store-package.yml` runs right after each release is published, and once a day to retry. When the newest release is newer than the Store's copy and no submission is waiting,
 it packs, tests and submits it with Microsoft's `msstore` tool. Listing texts and pictures stay as last submitted. To
 submit at once: Actions, Microsoft Store package, Run workflow on main. A red run says what to do.
 
