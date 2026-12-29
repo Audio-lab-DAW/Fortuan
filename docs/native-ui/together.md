@@ -1,7 +1,8 @@
 # Working together, stage 1: one song in a shared folder (design)
 
-Design step, 29 Dec 2026. **Part 1 (turns in a folder) is built** (`native/app/together/`, test `fortuan_native_together_test`); parts 2
-and 3 are not. What was decided otherwise while building: section 13, which counts where it differs. Marks: [checked] = read in the repo, [design] = decided here, [check] = the builder looks
+Design step, 29 Dec 2026. **Parts 1 (turns in a folder) and 2 (offers, stand-in,
+shared only) are built** (`native/app/together/`, `native/app/song/finished.cpp`, test `fortuan_native_together_test`); part 3 is not.
+What was decided otherwise while building: sections 13 and 14, which count where they differ. Marks: [checked] = read in the repo, [design] = decided here, [check] = the builder looks
 first, [Live] = cannot be known without Ableton Live. The owner's picks are fixed: a folder they already share, no account, no
 server; turns by track (default) or send and accept (per song); finished sound with every track; "only what we both have"; a
 person on Live installs nothing. Not here: real-time editing, the helper plug-in (room is left: section 9).
@@ -281,3 +282,38 @@ Somebody with a newer Fortuan, or in offers mode: nothing is sent or taken, "Upd
 
 **Window.** Extra: "Leave…" (own tracks get free, the copy stays), "Look again", "Take in". The folder's name is shown; there is no "Show folder"
 (hosts open web addresses only). Mode, "Shared only" and "Other programs" come with their parts. Plug-in base states (`plugs[key].b`) don't travel.
+
+## 14. Built otherwise (part 2)
+
+**Leave it** makes no new version. Each person keeps which versions they left (part key `left`): an offer shows while its version is
+newer than, or apart from, mine and not among those. "Ana kept own version" is read from the other's list. So two people who leave
+each other's versions don't answer each other for ever.
+
+**Send and accept.** Nothing is locked and a look never changes the song; only Take it does. A deleted track is a part with a
+`rev` and no piece, an offer like any other. The order of tracks goes with "Song". Take it replaces the track under the undo steps,
+not as one: the way back is the `before` version. What I had before I took another one counts as left, so it isn't offered back.
+
+**Turns.** A version that lost is offered to whoever has the track now. Take it makes it their own change, which goes with Send.
+
+**Mode.** Each computer says what it wants with a number; the highest counts. Back to turns asks first: whoever spoke last about a
+track has it, versions that differ wait as offers. A person with part 1 only gets "Update to go on" in send and accept.
+
+**Stand-in.** No derived song with `frz`: the last step of `Song::sceneFrom` changes the track's node (`song/finished.cpp`), so the song
+value, its file, undo, hashes and everything recorded out of the track never see it. Effects that are left out keep their place in
+the list as a type no engine knows. Volume, pan, sends, Width and the Stage go on working. It plays for any track with something
+missing, also one I have. Exports of the mix have it; Send makes no new sound of such a track, and Freeze and Bounce refuse, as
+they would write it into the song. The copies lie in `<settings>/together/<sha256>`, not in the song (`tog.sound`): it plays
+without the folder, and the song's file is not touched. Copies no song needs go.
+
+**Play finished sound** (track menu, right click on a row in the window) is there when the sound was made of this very version, at this
+tempo, and the track has no launcher clips. The first edit of it plays it live again; fader, pan, name and sends don't count as one. The
+choice is kept on this computer. Keys played by hand are not heard on it. It never changes in Live or while recording.
+
+**Sounds.** A part says the tempo its sound was made at (`tempo`). A change of only name, fader, pan or sends keeps the sound and renders
+nothing. After another tempo, Send makes a sound again only for tracks somebody lacks something of.
+
+**Shared only** is one filter in `dev::Catalog::groups()`, so the Browser, the menus and controllers all follow. It is kept on this
+computer per song and is off in every other song. A person whose plug-ins were not looked for yet hides none.
+
+**Left out.** Groups and returns have no finished sound: it holds everything fed into them, so each edit of any of their tracks
+would make it old, and the tracks would have to be silenced while it plays. Their offers have no Listen.

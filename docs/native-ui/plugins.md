@@ -246,7 +246,8 @@ What it costs on the 2017 MacBook Pro is not measured yet.
 Setting `plugins.standby`. While nothing plays, every track with a plug-in is rendered into the song's file
 (`standby/<track>.flac`, 16 bits, 15 to 25 MB for five minutes); view value `standby` says what it was made of. Heard when a
 plug-in is not on this computer, and on Fortuan OS from the moment one fails until it is back. Only while the song plays:
-notes played by hand have no recording. Groups, returns and the master have none.
+notes played by hand have no recording. Groups, returns and the master have none. In a song several people work on, the finished
+sound that came with the track goes before it (together.md, section 14).
 
 ## Checks
 - `build/fortuan_native_play_test --plugins-apart build/VST3/Release` (Linux): the same sound as inside, a killed process, back,
