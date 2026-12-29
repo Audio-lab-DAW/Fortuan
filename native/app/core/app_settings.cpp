@@ -491,8 +491,9 @@ void AppCore::wireSettings() {
     ui::measureLook = {p.flag("look.caliper"), p.flag("look.gridCross"), p.flag("look.waveScale"), p.flag("look.waveTone")};
     fArr->tonesChanged();
     ui::clipTint = (float)p.number("look.clipAlpha") / 60;
-    if (const bool full = p.text("look.clipFill") == "full"; full != ui::clipFull) {
-      ui::clipFull = full;
+    if (const std::string how = p.text("look.clipFill"); (how == "full") != ui::clipFull || (how == "pure") != ui::clipPure) {
+      ui::clipFull = how == "full";
+      ui::clipPure = how == "pure";
       fArr->timeline()->dropPictures();  // waves keep their ink
       fUi.invalidateAll();
     }
