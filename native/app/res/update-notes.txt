@@ -1,3 +1,4 @@
+v1.870 [better Clips] Colour that tells you more. Quiet notes are fainter, changes show in colour, muted clips are outlines.
 v1.870 [new! Look] New transport bar. One order, one size and one style for every part. Words on it are off at first, in Settings > Look.
 v1.870 [new! Effects] New Limiter for the whole song. See the song from start to end, press Learn, and give each section its own loudness and character.
 v1.870 [new! Effects] Echo that knows your song. See every echo under your notes, pick which ones echo, and let it make room and mind the chords.
