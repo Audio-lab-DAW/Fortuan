@@ -98,6 +98,8 @@ struct Rig {
     SkPngEncoder::Encode(&f, cut, {});
   }
   void next() { S()->act(Setup::Next); settle(.8); }
+  // a second in which nothing happens is laid out and drawn (nearly) never: until 1.870 the open setup drew without end
+  bool rests() { const auto was = app->ui().stats().layouts; settle(1); return app->ui().stats().layouts - was <= 2; }
   int tracks() { return app->arrangement()->song() ? (int)app->arrangement()->song()->tracks.size() : -1; }
 };
 
@@ -157,6 +159,7 @@ void testFirst(int w, int h, const std::string& tag) {
       SkRect card = r.S()->cardRect();
       const SkRect p = r.S()->part();
       if (w >= 1200) check(p.isEmpty() || !card.intersect(p), name + ": the card is beside its part");
+      check(r.rests(), name + ": it comes to rest");
       r.shot(name);
       if (!setup::moreOf(*r.app, r.S()->now()).empty()) {
         r.S()->act(Setup::More);
