@@ -92,6 +92,8 @@ struct Sheet {
   }
   double sag(double t, double v) const { return pressed(t) * 17 * (.55 + .45 * std::sin(3.1416 * v)); }
   // ---- its crests
+  static constexpr float kWide = 28;                // points of the width line for 100 %, on each side
+  double wideMid() const { return R - 72; }         // its middle: right of "Low, from 700 Hz", also at 200 %
   double gap() const { return 15 * size * std::sqrt(al::hall::sheet(metal).span); }  // points from crest to crest on the front edge
   double bend(double v, double phase = 0) const {
     const double turns = .5 + 2.5 * std::log(rate / .05) / std::log(60.);
@@ -244,7 +246,7 @@ void sheetPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   text(c, a, S.lowcut > 25 ? "Low, from " + num::hz(S.lowcut) : std::string("Low"), S.at(0, 0) - 10, S.foot + 3, num::kPitch, 9);
   if (!S.frozen) text(c, a, "High", S.at(1, 1) + 1, S.yB - 4, num::kPitch, 9, 2);
   // the two pickups
-  const float m = (S.L + S.R) / 2, w = 52 * (float)S.width;
+  const float m = (float)S.wideMid(), w = S.kWide * (float)S.width;
   c->drawLine(m - w, S.foot, m + w, S.foot, stroke(white(.25f), 1));
   for (int side : {-1, 1}) c->drawCircle(m + side * w, S.foot, 3.2f, fill(white(.8f)));
   if (w > 12) { text(c, a, "L", m - w - 7, S.foot + 3, white(.5f), 8, 2); text(c, a, "R", m + w + 9, S.foot + 3, white(.5f), 8); }
@@ -308,7 +310,7 @@ void sheetHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicU
   put("hi", S.at(1, vd), S.ground(vd), kTone, "Damping " + hzText(S.damp / top), "damp", [pitch, top](SkPoint p) { return pitch(p) / top; });
   put("shim", S.at(.74, 1), S.yB - 4 - 28 * S.shim, kTeeth, "Shimmer " + pct(S.shim * 100), "shim", [S](SkPoint p) { return 100 * (S.yB - 4 - p.y()) / 28; });
   put("duck", S.at(0, front) + 12, S.ground(front) + 2 + 17 * S.duck, kAmber, "Duck " + pct(S.duck * 100), "duck", [S, front](SkPoint p) { return 100 * (p.y() - S.ground(front) - 2) / 17; });
-  put("width", (S.L + S.R) / 2 + 52 * S.width, S.foot, SK_ColorWHITE, "Width " + pct(S.width * 100), "width", [S](SkPoint p) { return 100 * (p.x() - (S.L + S.R) / 2) / 52; });
+  put("width", S.wideMid() + S.kWide * S.width, S.foot, SK_ColorWHITE, "Width " + pct(S.width * 100), "width", [S](SkPoint p) { return 100 * (p.x() - S.wideMid()) / S.kWide; });
 }
 }  // namespace
 
