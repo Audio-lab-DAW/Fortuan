@@ -187,14 +187,15 @@ void Together::playFinished(const std::string& id, bool on) {
 
 // ---------------------------------------------------------------- listening to an offer
 void Together::listen(const Offer& o) {
-  if (!fT || !fSong || o.gone || o.what.sound.empty()) return;
-  const bool again = fListen && fListen->part == o.part && fListen->what.rev == o.what.rev;
+  if (!fT || !fSong || o.gone || (o.what.sound.empty() && o.wav.empty())) return;
+  const bool again = listens(o);
   if (fListen) stopListening();
   if (again) return;
   if (quiet()) return fA.fUi.notify("Stop recording or Live first", 2);
   if (fSong->liveOn) return fA.fUi.notify("Leave Live page first", 2);
   fListen = o;
   fListenPlays = false;
+  if (!o.set.empty()) { listenWav(*fListen); return changed(); }
   auto go = [this, sha = o.what.sound] {
     const Stand* s = fListen && fListen->what.sound == sha && fSong ? heard(sha) : nullptr;
     if (!s) return;

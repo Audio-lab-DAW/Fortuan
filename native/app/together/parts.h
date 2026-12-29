@@ -55,6 +55,7 @@ struct Person {
   std::vector<std::string> order;
   std::map<std::string, Part> parts;
   std::map<std::string, Part> offers;  // versions of this person that somebody else's went over (nothing is dropped)
+  std::vector<std::string> wrote;  // SHA-256 of the sets for other programs it put into the folder: those are no news
   fm::Value have;             // plug-ins and devices of that computer
   std::set<std::string> pieces() const;  // every piece it names
 };
@@ -191,6 +192,9 @@ struct Offer {
   std::vector<std::string> by;                   // the people who have it so
   Part what;
   bool gone = false, fresh = false;              // the track was deleted there; it is not here
+  // of a set another program saved (outside.h): its file, which of its tracks, what is otherwise, a WAV beside it
+  std::string set, name, say, wav, mark;         // mark: another one for each state of it
+  std::vector<std::string> keys;
 };
 // Send and accept: whatever others have that this song has not seen. Turns: versions that lost, for whoever has the track now
 std::vector<Offer> offersOf(const State& s, const Cuts& now);

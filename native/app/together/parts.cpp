@@ -259,7 +259,9 @@ std::string personText(const Person& p) {
   list("parts", p.parts);
   if (!p.offers.empty()) list("offers", p.offers);
   if (p.have.isObj()) o.set(fm::key("have"), p.have);
-  o.set(fm::key("wrote"), fm::emptyArr());
+  std::vector<Value> wrote;
+  for (auto& h : p.wrote) wrote.push_back(Value::str(h));
+  o.set(fm::key("wrote"), fm::makeArr(std::move(wrote)));
   o.set(fm::key("ok"), num(1));
   return fm::json::toText(o.build());
 }
@@ -280,6 +282,7 @@ bool readPerson(const std::string& t, Person& p) {
   if (!personId(p.song) || !personId(p.id) || p.seq < 1 || p.name.empty()) return false;
   const Value order = v.get("order");
   for (size_t i = 0; i < order.size() && i < 5000; ++i) if (const std::string id = text(order.at(i)); partId(id)) p.order.push_back(id);
+  for (size_t i = 0; i < v.get("wrote").size() && i < 200; ++i) if (const std::string h = text(v.get("wrote").at(i)); pieceName(h)) p.wrote.push_back(h);
   bool ok = v.get("parts").isObj();
   auto list = [&](const char* k, std::map<std::string, Part>& L) {
     each(v.get(k), [&](const std::string& id, const Value& x) { Part q; if (!partId(id) || !readPart(x, q)) ok = false; else L[id] = std::move(q); });

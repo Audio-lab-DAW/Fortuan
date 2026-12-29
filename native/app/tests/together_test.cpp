@@ -1,12 +1,15 @@
 // Fortuan Native: one song, several people (docs/native-ui/together.md): the rules, damaged folders, a thousand random steps with
 // a sync program between three people, and the whole app on two computers.
-//   fortuan_native_together_test --out DIR [--rounds N] [--seeds N] [--only rules|offers]      (exit 0 = every check passed)
+//   fortuan_native_together_test --out DIR [--rounds N] [--seeds N] [--only rules|offers|others]      (exit 0 = every check passed)
 #include <cmath>
 
 #include "arrange/arrange.h"
 #include "cmds/track_menu.h"
 #include "core/app_core.h"
 #include "devices/catalog.h"
+#include "als_fixture.h"
+#include "imports/als_read.h"
+#include "imports/build.h"
 #include "json.h"
 #include "core/ui/widgets.h"
 #include "frame/frame.h"
@@ -719,6 +722,222 @@ void theOffers(const std::string& out) {
   ben.stop();
 }
 
+// a set as Live leaves it after somebody worked in it: the text changed and packed again
+struct LiveSet {
+  std::string xml;
+  bool read(const std::string& p) { std::string err; return imports::abletonXml(p, xml, err); }
+  void save(const std::string& p) const { fs::create_directories(u8(p).parent_path()); alsfix::writeGzip(u8(p), xml); }
+  size_t track(const std::string& info) const {  // where its track begins
+    const size_t at = xml.find("\"" + info + "\"");
+    if (at == std::string::npos) return at;
+    return std::max(xml.rfind("<MidiTrack ", at) == std::string::npos ? 0 : xml.rfind("<MidiTrack ", at), xml.rfind("<AudioTrack ", at) == std::string::npos ? 0 : xml.rfind("<AudioTrack ", at));
+  }
+  bool set(const std::string& info, const std::string& after, const std::string& tag, const std::string& value) {  // the first <tag Value=> behind `after` in that track
+    size_t at = info.empty() ? 0 : track(info);
+    if (at == std::string::npos) return false;
+    if (!after.empty()) at = xml.find(after, at);
+    if (at == std::string::npos || (at = xml.find("<" + tag + " Value=\"", at)) == std::string::npos) return false;
+    at += tag.size() + 9;
+    xml.replace(at, xml.find('"', at) - at, value);
+    return true;
+  }
+  bool copyTrack(const std::string& info, const std::string& as) {  // duplicated in Live, and renamed; the info text comes along
+    const size_t a = track(info);
+    const bool midi = a != std::string::npos && xml.compare(a, 11, "<MidiTrack ") == 0;
+    const std::string end = midi ? "</MidiTrack>" : "</AudioTrack>";
+    const size_t b = xml.find(end, a);
+    if (b == std::string::npos) return false;
+    std::string t = xml.substr(a, b + end.size() - a);
+    const size_t id = t.find("Id=\"") + 4;
+    t.replace(id, t.find('"', id) - id, "9001");
+    for (const char* k : {"<EffectiveName Value=\"", "<UserName Value=\""}) if (size_t n = t.find(k); n != std::string::npos) { n += std::strlen(k); t.replace(n, t.find('"', n) - n, as); }
+    xml.insert(b + end.size(), "\n" + t);
+    return true;
+  }
+};
+
+void theOthers(const std::string& out0) {
+  std::printf("---- somebody with Ableton Live\n");
+  const std::string out = out0 + "/others";
+  Desk ana(out, "Ana"), ben(out, "Ben");
+  ana.pics = ben.pics = out0;
+  ana.real = ben.real = true;
+  ana.start();
+  ana.app->newSong("");
+  ana.settle(0.3);
+  std::string err;
+  {
+    song::Song* s = ana.S();
+    fm::Value v;
+    fm::json::read(R"({"name":"Tide","bpm":120,"tracks":[
+      {"id":"tbass","name":"Bass","kind":"inst","vol":0.8,"inst":{"type":"keys","preset":"keys"},"sends":{"tverb":0.4},"clips":[{"id":"c1","name":"Line","start":0,"len":8,"notes":[{"p":40,"s":0,"l":1,"v":0.8},{"p":43,"s":2,"l":1,"v":0.6,"ch":0.5}]}]},
+      {"id":"tgtr","name":"Guitar","kind":"audio","vol":0.5,"clips":[]},
+      {"id":"tverb","name":"Hall","kind":"return","vol":1,"clips":[]}],"sections":[{"id":"s1","name":"Verse","start":0,"len":8}]})", v, err);
+    s->restate(v);
+    const auto a = tone(220, 96000);
+    s->addAudioClip(s->trackIndex("tgtr"), s->addAudio(a, a, 48000, err), 0, "Riff");
+    ana.A()->edited(true);
+    check(s->tracks.size() == 3 && s->save(ana.songs + "/Tide.421", err), "a song with notes, a recording and a return " + err);
+    s->name = "Tide";
+  }
+  ana.T()->start(ana.drop);
+  ana.done();
+  const std::string box = ana.drop + "/Tide Together", mine = box + "/Tide from Ana.als", sounds = box + "/Sounds and Notes/Ana/";
+  auto there = [&](const std::string& p) { std::error_code ec; return fs::exists(u8(p), ec); };
+  check(ana.T()->on() && ana.T()->others() && there(mine) && there(box + "/Tide from Ana.dawproject"), "Send also writes a Live Set and a DAWproject");
+  check(there(sounds + "01 Bass.wav") && there(sounds + "02 Guitar.wav") && there(sounds + "03 Hall.wav") && there(sounds + "01 Bass.mid") && there(sounds + "Song.mid") && there(sounds + "Tempo.txt"), "and Sounds and Notes");
+  {
+    files::Pcm p;
+    imports::Project q;
+    float peak = 0;
+    if (files::readAudio(sounds + "02 Guitar.wav", p, err)) for (float v : p.L) peak = std::max(peak, std::fabs(v));
+    check(std::fabs(peak - 0.4f * 0.5f) < 0.01, "a WAV has the track's level (" + std::to_string(peak) + ")");
+    std::string names;
+    int missing = 0;
+    if (imports::readForeign(mine, q, err)) for (auto& t : q.tracks) { names += t.name + "|"; for (auto& c : t.clips) missing += !c.midi && c.file.empty(); }
+    check(names == "Bass|Bass notes|Guitar|Hall|" && !missing, "the set has every track, with sounds that are there: " + names);
+    imports::Project d;
+    if (imports::readForeign(box + "/Tide from Ana.dawproject", d, err)) { int n = 0; for (auto& t : d.tracks) n += t.parent >= 0 && d.tracks[(size_t)t.parent].name == "Finished sound"; check(n == 3, "the DAWproject has the same finished sounds"); }
+    std::error_code ec;
+    fs::remove_all(u8(d.temp), ec);
+  }
+  check(ana.T()->offers().empty() && ana.T()->sets().empty() && ana.T()->sign() == Sign::InPlace, "its own files are no news");
+  if (!rest::findSheet("together")) ana.app->frame().cmds.run("together.open");
+  ana.shot("o1-other-programs");
+  check(ana.named("What they get…") != nullptr && !ana.T()->leftOut().empty(), "the window says what other programs do not get");
+  {
+    const std::string a = slurp(u8(mine));
+    const auto t = fs::last_write_time(u8(mine));
+    const int n = ana.renders;
+    ana.send();
+    check(slurp(u8(mine)) == a && fs::last_write_time(u8(mine)) == t && ana.renders == n, "Send again: nothing is written or rendered again");
+  }
+
+  // ---- Cem works in Live and saves his own set into the folder
+  LiveSet cem;
+  check(cem.read(mine), "Cem opens the set");
+  check(cem.set("fortuan:tbass:notes", "<KeyTracks>", "MidiKey", "45") && cem.set("fortuan:tgtr", "<Volume>", "Manual", "0.25") && cem.copyTrack("fortuan:tbass:notes", "Lead"), "a note, a level, a track of his own");
+  cem.save(box + "/Live Project/Mix 3.als");
+  ana.look();
+  auto offer = [&](Desk& d, const std::string& name) -> const together::Offer* { for (auto& o : d.T()->offers()) if ((o.name.empty() ? d.T()->partName(o.part) : o.name) == name) return &o; return nullptr; };
+  auto list = [&](Desk& d) { std::string s; for (auto& o : d.T()->offers()) s += d.T()->who(o) + " " + (o.name.empty() ? d.T()->partName(o.part) : o.name) + ": " + d.T()->words(o) + "|"; return s; };
+  check(ana.T()->offers().size() == 3 && offer(ana, "Bass") && offer(ana, "Bass")->say == "notes" && offer(ana, "Guitar") && offer(ana, "Guitar")->say == "mix" && offer(ana, "Lead") && offer(ana, "Lead")->fresh, "what he did is offered: " + list(ana));
+  check(ana.T()->sets().size() == 1 && ana.T()->sets()[0].name == "Live Set “Mix 3”" && ana.T()->sign() == Sign::New, "the set is somebody: " + ana.T()->signText());
+  ana.settle(0.3);
+  ana.shot("o2-live-set");
+  check(ana.named("Open Set") != nullptr, "it can be opened as a song");
+  ana.T()->nameSet(ana.T()->sets()[0].file, "Cem");
+  ana.done();
+  check(!ana.T()->offers().empty() && ana.T()->who(ana.T()->offers()[0]) == "Cem", "and gets a name");
+
+  // Take it: the notes, never the instrument
+  {
+    const fm::Value inst = ana.S()->trackValue(ana.track("Bass")).get("inst");
+    if (auto* o = offer(ana, "Bass")) ana.T()->takeOffer(*o);
+    ana.done();
+    const auto N = song::Song::notesFrom(ana.S()->trackValue(ana.track("Bass")).get("clips").at(0).get("notes"));
+    int p45 = 0, chance = 0;
+    for (auto& n : N) { p45 += n.p == 45; chance += n.raw.get("ch").num() == 0.5; }
+    check(N.size() == 2 && p45 == 1 && ana.S()->trackValue(ana.track("Bass")).get("inst").sameNode(inst) && ana.vol("Bass") == 0.8, "Bass has his note, and its own instrument and level");
+    check(chance == 1 && ana.versions("before") == 1, "the other note keeps its chance; Time Machine has the song as it was");
+    check(!offer(ana, "Bass") && ana.T()->offers().size() == 2, "that offer is done: " + list(ana));
+    ana.S()->undo();
+    ana.A()->edited(true);
+    const auto M = song::Song::notesFrom(ana.S()->trackValue(ana.track("Bass")).get("clips").at(0).get("notes"));
+    check(std::none_of(M.begin(), M.end(), [](auto& n) { return n.p == 45; }), "Undo takes it back");
+    ana.S()->redo();
+    ana.A()->edited(true);
+  }
+  if (auto* o = offer(ana, "Guitar")) ana.T()->takeOffer(*o);
+  ana.done();
+  check(std::fabs(ana.vol("Guitar") - 0.25) < 1e-3 && ana.S()->tracks[(size_t)ana.track("Guitar")].clips.size() == 1 && ana.S()->audio.size() == 1, "the level alone: the recording is not taken twice");
+  if (auto* o = offer(ana, "Lead")) ana.T()->takeOffer(*o);
+  ana.done();
+  check(ana.track("Lead") >= 0 && ana.S()->tracks[(size_t)ana.track("Lead")].clips.size() == 1 && ana.S()->tracks.back().kind == "return", "the new track comes in whole, before the returns");
+  check(ana.T()->offers().empty(), "nothing is left: " + list(ana));
+  ana.look();
+  check(ana.T()->offers().empty() && ana.T()->unsent().size() == 3, "nor after another look; three tracks are Ana's changes now");
+  ana.send();
+  ana.look();
+  check(ana.T()->offers().empty() && ana.T()->sign() == Sign::InPlace, "nor after Send: " + list(ana));
+
+  // ---- he saves again: only what is new since then
+  check(cem.set("fortuan:tbass:notes", "<KeyTracks>", "MidiKey", "47"), "another note");
+  cem.save(box + "/Live Project/Mix 3.als");
+  ana.look();
+  check(ana.T()->offers().size() == 1 && offer(ana, "Bass"), "his next save offers only what he did since: " + list(ana));
+  {
+    const auto v = tone(300, 48000);
+    song::writeSound(box + "/Live Project/Mix 3 Bass notes.wav", v, v, 48000);
+    cem.xml += "\n";
+    cem.save(box + "/Live Project/Mix 3.als");
+    ana.look();
+    const auto* o = offer(ana, "Bass");
+    check(o && !o->wav.empty(), "tracks he exported beside the set can be listened to");
+    if (o) ana.T()->listen(*o);
+    ana.done();
+    check(ana.S()->listenTo && ana.S()->listenTo->track == ana.id("Bass"), "Listen plays it in place of Bass");
+    ana.T()->stopListening();
+  }
+  if (auto* o = offer(ana, "Bass")) ana.T()->leaveOffer(*o);
+  ana.done();
+  ana.look();
+  check(ana.T()->offers().empty(), "Leave it: not asked again");
+
+  // ---- he saves over the set Fortuan wrote: that one is his now
+  LiveSet over;
+  over.read(mine);
+  over.set("", "<Tempo>", "Manual", "126");
+  over.save(mine);
+  const std::string his = slurp(u8(mine));
+  ana.look();
+  check(offer(ana, "Song") && ana.T()->offers().size() == 1, "a tempo is an offer on Song: " + list(ana));
+  ana.setVol("Bass", 0.6);
+  ana.send();
+  check(slurp(u8(mine)) == his && there(box + "/Tide from Ana 2.als"), "Send never writes over it: the next one is called 2");
+  if (auto* o = offer(ana, "Song")) ana.T()->takeOffer(*o);
+  ana.done();
+  check(std::fabs(ana.S()->bpm - 126) < 1e-6 && ana.track("Bass") >= 0, "Song takes the tempo and nothing else");
+  ana.send();
+  check(slurp(u8(mine)) == his && !there(box + "/Tide from Ana 3.als"), "and its own set is written again");
+
+  // ---- a set made by hand, without a word about the song: tracks are found by their names, a broken one is left alone
+  alsfix::writeTone(u8(box + "/tone.wav"), 1);
+  LiveSet hand;
+  hand.xml = alsfix::theSet("tone.wav");
+  for (size_t at; (at = hand.xml.find("\"Keys\"")) != std::string::npos;) hand.xml.replace(at, 6, "\"Bass\"");
+  hand.save(box + "/By Hand.als");
+  std::ofstream(u8(box + "/Half.als"), std::ios::binary) << "\x1f\x8b\x08 half";
+  ana.look();
+  check(offer(ana, "Bass") && offer(ana, "Bass")->say.find("notes") != std::string::npos && ana.T()->sets().size() == 3, "found by name: " + list(ana));
+  ana.shot("o3-by-hand");
+
+  // ---- two people: Ben sees them too, but only for tracks he has
+  ana.send();
+  ana.stop();
+  sync(ana, ben);
+  ben.start();
+  ben.T()->join(ben.drop);
+  ben.done();
+  check(ben.T()->on() && !offer(ben, "Bass") && ben.T()->offers().size() == 1, "Ana has Bass, so its offer is hers. A track only that set has is offered to both: " + list(ben));
+  check(ben.T()->sets().size() == 3, "Ben sees whose sets lie there, and that Ana's are Fortuan's");
+  ben.T()->setOthers(false);
+  ben.done();
+  check(ben.T()->sets().empty() && ben.T()->offers().empty(), "Other programs off: they are not looked at");
+  ben.send();
+  check(!there(ben.drop + "/Tide Together/Tide from Ben.als"), "and nothing is written");
+  // idle: no frame, no job
+  if (ui::View* w = rest::findSheet("together")) static_cast<rest::Sheet*>(w)->close();
+  ben.T()->setOthers(true);
+  ben.done();
+  ben.settle(12);
+  ben.host.frames = 0;
+  int jobs = 0;
+  for (int i = 0; i < 60; ++i) { ben.settle(0.5); jobs += ben.T()->runs(); }
+  check(jobs == 0 && !ben.app->needsFrame(ben.now + 0.1), "idle: no job, no frame");
+  ben.stop();
+}
+
 #ifdef FN_WITH_ENGINE
 void theEngine(const std::string& out) {
   std::printf("---- a finished sound from 421Thalamus\n");
@@ -782,6 +1001,58 @@ void theEngine(const std::string& out) {
   auto db = [](double a, double b) { return 10 * std::log10(std::max(a, 1e-12) / std::max(b, 1e-12)); };
   check(a0 && a1 && l0 > 1 && std::fabs(db(l1, l0)) < 0.1 && std::fabs(db(r1, r0)) < 0.1, "as loud as its devices, left and right (" + std::to_string(db(l1, l0)) + ", " + std::to_string(db(r1, r0)) + " dB)");
   check(L.size() > 90000 && peak > 0.2 && peak < 0.7, "as loud as before the fader (" + std::to_string(peak) + ", " + std::to_string(L.size()) + " samples)");
+  // what other programs get: level and pan worked in afterwards are the engine's, a return is what is sent to it and nothing else
+  d.app->newSong("");
+  d.settle(0.3);
+  {
+    fm::Value v;
+    fm::json::read(R"({"bpm":120,"tracks":[
+      {"id":"a","kind":"audio","name":"Left","vol":0.5,"pan":-0.6,"sends":{"r":0.5},"clips":[]},
+      {"id":"q","kind":"audio","name":"Other","vol":0.6,"pan":0.4,"clips":[]},
+      {"id":"p","kind":"audio","name":"Wide","vol":0.7,"pan":-0.6,"clips":[]},
+      {"id":"r","kind":"return","name":"Hall","vol":0.8,"pan":0.3,"clips":[]}]})", v, err);
+    d.S()->restate(v);
+    const auto x = tone(220, 96000), y = tone(330, 96000);
+    const std::string b1 = d.S()->addAudio(x, y, 48000, err), b2 = d.S()->addAudio(y, y, 48000, err);
+    d.S()->addAudioClip(0, b1, 0, "x");
+    d.S()->addAudioClip(1, b2, 0, "y");
+    d.S()->addAudioClip(2, b1, 0, "z");
+    d.A()->edited(true);
+  }
+  using Levels = std::map<std::string, std::pair<double, double>>;
+  auto rendered = [&](const files::FileServices::TrackRender& how) {
+    Levels r;
+    bool over = false;
+    d.app->fileServices().renderTracks(how, [&](const std::vector<files::Exporter::Stem>& f) {
+      over = true;
+      for (auto& s : f) {
+        files::Pcm p;
+        std::string e;
+        if (!files::readAudio(s.file, p, e)) continue;
+        double l = 0, q = 0;
+        for (size_t i = 0; i < p.L.size(); ++i) { l += p.L[i] * p.L[i]; q += p.R.empty() ? p.L[i] * p.L[i] : p.R[i] * p.R[i]; }
+        r[s.track] = {l, q};
+      }
+    });
+    for (int i = 0; i < 1500 && !over; ++i) { d.settle(0.03); std::this_thread::sleep_for(std::chrono::milliseconds(10)); }
+    return r;
+  };
+  files::FileServices::TrackRender after, before, back;
+  after.only = {"p", "q"};
+  before = after;
+  before.only.push_back("a");
+  before.preFader = before.level = true;
+  back.preFader = back.level = true;
+  back.returns = {"r"};
+  Levels A = rendered(after), B = rendered(before), C = rendered(back);
+  check(A.size() == 2 && B.size() == 3 && C.size() == 1, "tracks and a return are rendered");
+  for (const char* t : {"p", "q"}) {
+    const double l = db(A[t].first, B[t].first) + 6, r = db(A[t].second, B[t].second) + 6;  // (the scene's Master keeps 6 dB of headroom)
+    check(std::fabs(l) < 0.01 && std::fabs(r) < 0.01, std::string("level and pan of ") + t + " are the engine's (" + std::to_string(l) + ", " + std::to_string(r) + " dB off)");
+  }
+  // Hall: Left at 0.5 * 0.8, then its own pan of 0.3 (its left is carried over a little)
+  const double turned = db(C["r"].first, B["a"].first) - 20 * std::log10(0.5 * 0.8 * std::cos(0.3 * 3.14159265 / 2));
+  check(std::fabs(turned) < 0.05, "a return is what is sent to it, with its level and pan (" + std::to_string(turned) + " dB off)");
 }
 #endif
 }  // namespace
@@ -800,14 +1071,15 @@ int main(int argc, char** argv) {
   out = str(fs::absolute(u8(out)));
   fs::remove_all(u8(out));
   fs::create_directories(u8(out));
-  if (only != "offers") {
+  if (only != "offers" && only != "others") {
   rules::ruleTests(out);
   rules::offerTests(out);
   for (int how = 0; how < 3; ++how) for (int i = 1; i <= seeds; ++i) rules::fuzz(out, rounds, (unsigned)i, how);
   }
   if (only == "rules") { std::printf("%d failed\n", rules::gFails); return rules::gFails ? 1 : 0; }
-  if (only != "offers") theApp(out);
-  theOffers(out);
+  if (only.empty()) theApp(out);
+  if (only.empty() || only == "offers") theOffers(out);
+  if (only.empty() || only == "others") theOthers(out);
 #ifdef FN_WITH_ENGINE
   theEngine(out);
 #endif

@@ -1,8 +1,9 @@
 # Working together, stage 1: one song in a shared folder (design)
 
-Design step, 29 Dec 2026. **Parts 1 (turns in a folder) and 2 (offers, stand-in,
-shared only) are built** (`native/app/together/`, `native/app/song/finished.cpp`, test `fortuan_native_together_test`); part 3 is not.
-What was decided otherwise while building: sections 13 and 14, which count where they differ. Marks: [checked] = read in the repo, [design] = decided here, [check] = the builder looks
+Design step, 29 Dec 2026. **All three parts are built** (`native/app/together/`, `native/app/song/finished.cpp`,
+`native/app/imports/als_write.cpp`, tests `fortuan_native_together_test`, `fortuan_native_als_write_test`). **Part 3 waits for its gate:
+nobody has opened its sets in Live yet** (section 8, docs/imports/README.md).
+What was decided otherwise while building: sections 13 to 15, which count where they differ. Marks: [checked] = read in the repo, [design] = decided here, [check] = the builder looks
 first, [Live] = cannot be known without Ableton Live. The owner's picks are fixed: a folder they already share, no account, no
 server; turns by track (default) or send and accept (per song); finished sound with every track; "only what we both have"; a
 person on Live installs nothing. Not here: real-time editing, the helper plug-in (room is left: section 9).
@@ -317,3 +318,35 @@ computer per song and is off in every other song. A person whose plug-ins were n
 
 **Left out.** Groups and returns have no finished sound: it holds everything fed into them, so each edit of any of their tracks
 would make it old, and the tracks would have to be silenced while it plays. Their offers have no Listen.
+
+## 15. Built otherwise (part 3)
+
+**The probe sets are not tried in Live.** `docs/imports/README.md` has the table. The window that lists what stays behind says so
+until `rest::liveNote()` is changed.
+
+**Never over somebody's file.** Every file goes through `Drop` (`together/outside.h`): it is replaced only while it lies there exactly
+as this computer wrote it (size and time, else its SHA-256). Else the next free name is taken, "Song from Ana 2.als". From the menus nothing
+is ever replaced, also when the system's window asked: the next free name, and a notice says so.
+
+**Which sets are ours.** The set's note holds a sum of the document, so any Fortuan sees that nobody saved it since, also before the
+person file with `wrote` has arrived. An untouched DAWproject is known by its `Application`. Such sets are read once and kept
+(the last 12, on this computer) as what a friend may have started from: a set is compared with the one it differs least from, so
+what others sent since does not look like the friend's work.
+
+**Finished sound.** The WAVs are made of the FLAC pieces of Send with level, pan, VCA and their lanes worked in by the engine's formulas
+(`imports::applyLevel`), so other people's tracks are there too. Not in them: Width and Stage behind the devices, and the groups:
+those keep their level in the set. Returns are rendered for this alone, only when something changed. A track whose sound was made at
+another tempo is left out. Pieces are 24 bit, so a track that is louder than 0 dB before its fader is cut there; from the menus it is not.
+The 6 dB of headroom 421Thalamus keeps before the Master is not in a set: the same song is 6 dB louder in Live, and can clip there
+until the Master is turned down.
+
+**Offers of sets** go to whoever may change the track (turns), and to everybody (send and accept). Take it is one undo step, after a
+`before` version. Clips that are the same keep what a set cannot hold (glides, chance, edits, envelopes); a recording the song has is not
+taken twice. A new track gets an id made of the set and its number, so two people who take it have one track, not two. When
+somebody cut up a finished sound, that is offered as a new track. What was deleted in Live is not offered. An offer goes by itself when the song
+has it already.
+
+**Links.** Info text first. When no track of a set has one: the number and name it had when it left, then its name.
+
+**Window.** A row for each set: "Whose set is this?", Open Set. "What they get…" lists what stayed behind with the last Send.
+Nothing opens by itself at Send.

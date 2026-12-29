@@ -22,6 +22,7 @@
 #include "ai/net.h"
 #include "song/song.h"
 #include "together/folder.h"
+#include "together/outside.h"
 #include "together/parts.h"
 
 namespace fn {
@@ -102,7 +103,7 @@ class Together {
   // ---- sound.cpp
   void listen(const Offer& o);                      // the same one again: stops
   void stopListening();
-  bool listens(const Offer& o) const { return fListen && fListen->part == o.part && fListen->what.rev == o.what.rev; }
+  bool listens(const Offer& o) const { return fListen && fListen->part == o.part && fListen->what.rev == o.what.rev && fListen->set == o.set; }
   bool finishedOf(const std::string& part) const;   // it plays its finished sound now
   bool missingHere(const std::string& part) const;  // because a plug-in or a device of it is not here
   bool hasSound(const std::string& part) const;
@@ -111,6 +112,14 @@ class Together {
   bool playsFinished(const std::string& part) const;  // chosen by hand
   void playFinished(const std::string& part, bool on);
   void settled();                                   // Stop, an edit, a value
+  // ---- outside.cpp: Save for Live, DAWproject, Sounds and Notes at Send; sets other programs saved into the folder
+  bool others() const { return fT && fT->others; }
+  void setOthers(bool on);
+  struct SetRow { std::string file, name, who; };   // who: "" = nobody said whose it is
+  std::vector<SetRow> sets() const;
+  void nameSet(const std::string& file, const std::string& who);
+  void openSet(const std::string& file);            // as a song of its own
+  const std::vector<std::string>& leftOut() const { return fOutLeft; }  // of the last Send: what other programs do not get
   // ---- have.cpp
   std::string lacking(const std::string& part) const;  // "Ben lacks Serum"
   bool sharedOnly() const;
@@ -130,6 +139,12 @@ class Together {
     std::map<std::string, std::string> play;  // tracks set to their finished sound by hand -> Cut::toneHash
     std::set<std::string> kept;       // the sounds this computer keeps a copy of
     std::string haveSha;              // of the list of plug-ins the folder has from me
+    bool others = true;               // "Other programs"
+    std::map<std::string, std::string> files, bases, made;  // Drop::known; track -> "03 Bass"; track -> what its WAV was made of
+    std::string outKey;               // of what was written last for other programs
+    std::vector<std::string> wrote;   // Person::wrote
+    std::vector<Faces> froms;         // sets as they left a Fortuan, the newest last
+    std::map<std::string, Outside> sets;
   };
   struct Work {                       // for the worker; one job at a time, the song is cut by either thread
     std::mutex m;
@@ -185,6 +200,28 @@ class Together {
   const Stand* heard(const std::string& sha) const;
   void stand();
   void sweep();
+  struct SetsCame {
+    struct One { std::string file, tag; bool ok = false; SetRead read; };
+    bool looked = false;
+    std::set<std::string> there;
+    std::vector<One> came;
+  };
+  std::string outKey();
+  std::vector<std::string> returnsToRender();
+  void writeOthers(std::function<void()> then);
+  void remember(Faces f);
+  std::function<SetsCame()> looksForSets() const;   // for the worker; null = not wanted
+  void setsCame(SetsCame r);
+  std::string setName(const Outside& o) const;
+  const Faces* basis(const Outside& o) const;
+  const Faces& songFaces();
+  void readSets();
+  void accept(const Offer& o);
+  void takeSet(const Offer& o);
+  void leaveSet(const Offer& o);
+  bool layInSet(const Offer& o, const std::map<std::string, Face>& faces, const std::string& file, const fm::Value& tempo,
+                const std::map<int, std::vector<std::pair<double, std::string>>>& tokens);
+  void listenWav(const Offer& o);
 
   AppCore& fA;
   std::map<std::string, Tied> fSongs;  // by the song's id
@@ -223,6 +260,12 @@ class Together {
   int fExtra = 0;                                 // reads on the side (words, sounds)
   std::map<std::string, std::set<std::string>> fTheirs;
   std::shared_ptr<std::map<std::string, std::set<std::string>>> fShared;  // what the lists are cut down to now
+  std::map<std::string, std::string> fReturns;    // rendered for this Send, for other programs alone
+  std::map<std::string, std::string> fBadSets;    // sets that could not be read, as they were
+  std::vector<std::string> fOutLeft;
+  Faces fFaces;                                   // of the song, as a set would have it
+  fm::Value fFacesOf;
+  bool fSetTaking = false;
   std::unique_ptr<ai::Jobs> fJobs;    // made with the first use; goes first
 };
 

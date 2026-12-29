@@ -5,6 +5,7 @@
 #include "arrange/arrange.h"
 #include "core/app_core.h"
 #include "frame/frame.h"
+#include "rest/rest.h"
 #include "rest/rest_util.h"
 #include "together/together.h"
 
@@ -36,9 +37,12 @@ class TogetherWindow : public rest::Sheet {
     if (const State* s = fT.state()) {
       for (const std::string& n : fT.people()) state += "|" + n;
       for (const std::string& id : rows()) state += "|" + id + fT.partName(id) + s->holder(id).by + std::to_string(s->asking(id).size()) + (s->holds(id) ? "m" : "") + fT.otherwise(id) + sound(id) + fT.lacking(id);
-      for (const Offer& o : fT.offers()) state += "|" + o.part + fT.partName(o.part) + fT.who(o) + fT.words(o) + (o.what.sound.empty() ? "" : "s") + (fT.listens(o) ? "l" : "");
+      for (const Offer& o : fT.offers()) state += "|" + o.part + fT.partName(o.part) + fT.who(o) + fT.words(o) + o.name + (o.what.sound.empty() && o.wav.empty() ? "" : "s") + (fT.listens(o) ? "l" : "");
       state += fT.free() ? "|free" : "";
       state += fT.sharedOnly() ? "|shared" : "";
+      state += fT.others() ? "|others" : "";
+      for (auto& x : fT.sets()) state += "|" + x.file + ":" + x.who;
+      state += fT.leftOut().empty() ? "" : "|left";
       state += "|" + std::to_string(fT.unsent().size()) + (fT.plan().any() ? "new" : "") + (fT.needsNewer() ? "old" : "");
     }
     if (state == fState && !again) return;
@@ -103,6 +107,7 @@ class TogetherWindow : public rest::Sheet {
     const State& s = *fT.state();
     std::string who;
     for (const std::string& n : fT.people()) who += (who.empty() ? "" : ", ") + n;
+    for (auto& x : fT.sets()) who += ", " + (x.who.empty() ? x.name : x.who);
     View* top = body->add<View>();
     top->row().alignItems(1).gap(8);
     View* t = top->add<View>();
@@ -137,6 +142,19 @@ class TogetherWindow : public rest::Sheet {
     Toggle* only = way->add<Toggle>(fT.sharedOnly(), [this](bool on) { fT.setSharedOnly(on); });
     only->tip = "Browser and menus show only what everybody has";
     way->add<Label>("Shared only", 1, Label::Lab);
+
+    View* out = body->add<View>();
+    out->row().alignItems(1).gap(6);
+    Toggle* others = out->add<Toggle>(fT.others(), [this](bool on) { fT.setOthers(on); });
+    others->tip = "Send also writes an Ableton Live Set, a DAWproject, sounds and notes";
+    out->add<Label>("Other programs", 1, Label::Lab);
+    out->add<View>()->grow();
+    if (fT.others() && !fT.leftOut().empty()) {
+      Button* b = out->add<Button>("What they get…", [this] { rest::showLeftOut(fA, "What Other Programs Get", fT.leftOut()); });
+      b->quiet = true;
+      b->tip = "What stayed behind with last Send";
+    }
+    for (auto& x : fT.sets()) set(x);
 
     if (!fT.offers().empty()) {
       body->add<Label>("Offers", 2, Label::Ink, 600);
@@ -174,6 +192,23 @@ class TogetherWindow : public rest::Sheet {
     off->quiet = true;
     off->setEnabled(!fT.busy());
   }
+  void set(const Together::SetRow& x) {  // a set somebody saved into the folder with another program
+    View* r = body->add<View>();
+    r->row().alignItems(1).gap(8).height(28);
+    r->tip = x.file;
+    Label* l = r->add<Label>(x.name, 2, Label::Ink, 500);
+    l->oneLine();
+    l->shrink(1);
+    if (x.who.empty()) {
+      r->add<Label>("Whose set is this?", 1, Label::Mut)->oneLine();
+      auto* name = r->add<TextField>("", "Name", 130);
+      name->onEnter = [this, f = x.file](const std::string& t) { if (!t.empty()) fT.nameSet(f, t); };
+    } else r->add<Label>(x.who, 1, Label::Mut)->oneLine();
+    r->add<View>()->grow();
+    Button* b = r->add<Button>("Open Set", [this, f = x.file] { fT.openSet(f); });
+    b->shrink(0);
+    b->tip = "As a song of its own. The set is not changed";
+  }
   void turn(bool free) {
     if (fT.free() == free) return;
     if (free) return fT.setMode(true);
@@ -186,7 +221,7 @@ class TogetherWindow : public rest::Sheet {
     dot(r, o.part);
     View* t = r->add<View>();
     t->row().alignItems(1).grow().shrink(1).gap(8);
-    t->add<Label>(fT.partName(o.part), 2, Label::Ink, 500)->oneLine();
+    t->add<Label>(o.name.empty() ? fT.partName(o.part) : o.name, 2, Label::Ink, 500)->oneLine();
     const std::string w = fT.words(o);
     t->add<Label>(fT.who(o) + (w.empty() ? "" : ": " + w), 1, Label::Mut)->oneLine();
     auto button = [&](const char* name, std::function<void()> f, const char* tip) {
@@ -198,9 +233,10 @@ class TogetherWindow : public rest::Sheet {
     };
     if (!o.gone && o.part != kSong) {
       const bool on = fT.listens(o);
-      Button* b = button(on ? "Stop" : "Listen", [this, o] { fT.listen(o); }, o.what.sound.empty() ? "It came without a finished sound" : "Heard in place of yours until Stop. Changes nothing");
+      const bool silent = o.what.sound.empty() && o.wav.empty();
+      Button* b = button(on ? "Stop" : "Listen", [this, o] { fT.listen(o); }, silent ? "It came without a finished sound" : "Heard in place of yours until Stop. Changes nothing");
       b->setOn(on);
-      if (o.what.sound.empty()) b->setEnabled(false);
+      if (silent) b->setEnabled(false);
     }
     button("Take it", [this, o] { fT.takeOffer(o); }, o.gone ? "Deletes it here too. Time Machine keeps it" : "Yours stays in Time Machine");
     button("Leave it", [this, o] { fT.leaveOffer(o); }, "Yours stays. You are not asked again");

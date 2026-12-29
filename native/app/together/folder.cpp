@@ -22,7 +22,8 @@ const char* const kReadMe =
     "Several people make this song together with Fortuan 421 (fortuan.net).\r\n"
     "Open it: File > Work Together > Join, and pick this folder.\r\n"
     "Leave the folder \"Fortuan\" as it is: the song is in there.\r\n"
-    "Everything else in here is yours to use.\r\n";
+    "Ableton Live: open the .als. Save yours in here under a name of its own, and the others get your changes.\r\n"
+    "Bitwig, Studio One, Cubase: open the .dawproject. Everything else: \"Sounds and Notes\".\r\n";
 }  // namespace
 
 Share::Share(std::string folder) : fFolder(std::move(folder)), fP(cloud::plainPlace(str(u8(fFolder) / "Fortuan"))) {}
