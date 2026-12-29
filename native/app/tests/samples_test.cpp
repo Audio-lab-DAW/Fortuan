@@ -349,6 +349,40 @@ int main(int argc, char** argv) {
     lib2.rescan();
     check(lib2.size() == 12 && lib2.todo() == 0, "rescan keeps unchanged files listened");
   }
+  {  // the look after the start: by itself, on the idle thread, not while the song plays
+    namespace fs = std::filesystem;
+    const std::string dir = out + "/later", away = out + "/later-away";
+    fs::remove_all(dir);
+    fs::remove_all(away);
+    fs::create_directories(dir);
+    const std::vector<float> x(4800, 0.1f);
+    writeWav(dir + "/a.wav", x, x, 48000);
+    Library l;
+    check(l.addFolder(dir) == 1, "look later: one sound to begin with");
+    std::string a = l.all()[0].path;
+    l.setFav(a, true);
+    writeWav(dir + "/b.wav", x, x, 48000);
+    std::atomic<bool> playing{true};
+    l.startIdle([&] { return playing.load(); });
+    auto until = [&](auto f) { for (int i = 0; i < 1200 && !f(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10)); return f(); };
+    l.lookLater(0);
+    std::this_thread::sleep_for(std::chrono::milliseconds(600));
+    check(l.size() == 1, "look later: waits while the song plays");
+    playing = false;
+    check(until([&] { return l.size() == 2; }), "look later: the new sound is there");
+    l.stopIdle();
+    fs::rename(dir, away);
+    l.rescan();
+    check(l.size() == 2, "a folder that is not there keeps what it had");
+    fs::rename(away, dir);
+    fs::rename(dir + "/a.wav", dir + "/a.off");
+    l.rescan();
+    check(l.size() == 1, "a gone file is dropped");
+    fs::rename(dir + "/a.off", dir + "/a.wav");
+    l.rescan();
+    Sample back;
+    check(l.get(a, &back) && back.fav, "back again, it is a favourite still");
+  }
 
   // ---- clip log
   ClipLog log;

@@ -16,6 +16,9 @@ struct JValue {
     std::vector<JValue> a;
     std::vector<std::pair<std::string, JValue>> o;  // keeps the order
 
+    // made and unmade out of line: in C++20 (the app) clang wants the pair above complete for these
+    JValue(); ~JValue(); JValue(const JValue&); JValue(JValue&&) noexcept; JValue& operator=(const JValue&); JValue& operator=(JValue&&) noexcept;
+
     const JValue* get(const std::string& k) const {
         for (auto& kv : o) if (kv.first == k) return &kv.second;
         return nullptr;
@@ -28,6 +31,13 @@ struct JValue {
     std::string str(const std::string& def = "") const { return t == String ? s : def; }
     double num(double def = 0) const { return t == Number ? n : def; }
 };
+
+inline JValue::JValue() = default;
+inline JValue::~JValue() = default;
+inline JValue::JValue(const JValue&) = default;
+inline JValue::JValue(JValue&&) noexcept = default;
+inline JValue& JValue::operator=(const JValue&) = default;
+inline JValue& JValue::operator=(JValue&&) noexcept = default;
 
 struct JParser {
     const std::string& s;

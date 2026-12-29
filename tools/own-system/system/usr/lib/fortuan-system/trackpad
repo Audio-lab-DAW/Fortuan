@@ -37,7 +37,7 @@ start)
   both 50 || { say "normal: keyboard and trackpad are not there"; ready; exit 0; }
   mark || { say "normal: the disk cannot be written"; ready; exit 0; }
   if modprobe -r applespi && modprobe applespi-tap && both 50; then
-    say "taps"; ready
+    "$L/settings" feel; say "taps"; ready
   else
     normal && say "normal: the driver with taps did not bring up keyboard and trackpad" || say "neither driver brings up keyboard and trackpad"
     "$L/settings" put TRACKPAD_TAPS off; done_; ready; exit 0

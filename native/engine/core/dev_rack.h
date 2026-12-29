@@ -22,6 +22,7 @@
 #include "graph.h"
 #include "delay_ring.h"
 #include "dev_midifx.h"
+#include "../../dsp/al_dsp.h"
 #include "../../dsp/al_mix.h"
 
 namespace al {
@@ -93,24 +94,26 @@ inline std::string shape(const JValue& rp) {
 struct BackIn {
     std::vector<float> L, R; size_t mask = 0; long long now = 0;
     double sr = 48000, amt = 0, amtTo = 0, late = 0, next = 0, fade = 1, step = 0;   // late: the time heard, next: the one it fades to
-    double top = 0, peak = 0, g = 1, loL = 0, loR = 0, cAmt = 0, cG = 0, cLow = 0, fallTop = 0, fallPeak = 0; bool runs = false; long long still = 0;
+    static constexpr int kPiece = 128;
+    double topAt[kPiece] = {}, born = 0;   // the level at each frame of this piece; what goes round fades in when the way back opens
+    double top = 0, peak = 0, g = 1, loL = 0, loR = 0, cAmt = 0, cG = 0, cLow = 0, fallTop = 0, fallPeak = 0; bool runs = false;
     void make(double rate) {
         sr = rate; size_t z = 1; while (z < (size_t)(sr * .52) + 64) z <<= 1;
         L.assign(z, 0.f); R.assign(z, 0.f); mask = z - 1; step = 1 / (.02 * sr);
-        cAmt = 1 - std::exp(-1 / (.015 * sr)); cG = 1 - std::exp(-1 / (.001 * sr)); cLow = 1 - std::exp(-kTau * 25 / sr);
+        cAmt = 1 - std::exp(-1 / (.015 * sr)); cG = 1 - std::exp(-1 / (.001 * sr)); cLow = 1 - std::exp(-dsp::kTau * 25 / sr);
         fallTop = std::exp(-1 / (3 * sr)); fallPeak = std::exp(-1 / (.12 * sr));
     }
     void want(double pct, double ms) {
-        const bool fresh = !runs; amtTo = clampd(pct, 0, 100) / 100; next = std::floor(clampd(ms, 5, 500) * .001 * sr);
-        if (amtTo > 0 && !runs && !L.empty()) { runs = true; still = 0; std::fill(L.begin(), L.end(), 0.f); std::fill(R.begin(), R.end(), 0.f); amt = top = peak = loL = loR = 0; g = 1; }
+        const bool fresh = !runs; amtTo = dsp::clampd(pct, 0, 100) / 100; next = std::floor(dsp::clampd(ms, 5, 500) * .001 * sr);
+        if (amtTo > 0 && !runs && !L.empty()) { runs = true; std::fill(L.begin(), L.end(), 0.f); std::fill(R.begin(), R.end(), 0.f); amt = born = top = peak = loL = loR = 0; g = 1; }
         if (fresh || late <= 0) { late = next; fade = 1; goal = next; }
     }
     double goal = 0;
-    int most() const { return (int)std::max(64., std::min({late, goal, next})); }   // so many frames can be worked out before the loop needs them
+    int most() const { return (int)std::max(64., std::min({late, goal, next, double(kPiece)})); }   // so many frames can be worked out before the loop needs them
     // adds what comes round to the n frames that go in
     void in(float* l, float* r, int n) {
         for (int i = 0; i < n; i++) {
-            const double e = std::max(std::fabs(l[i]), std::fabs(r[i])); top = std::max(e, top * fallTop);
+            const double e = std::max(std::fabs(l[i]), std::fabs(r[i])); topAt[i] = top = std::max(e, top * fallTop);
             if (fade >= 1 && goal != next) { goal = next; fade = 0; }
             const long long t = now + i; double a = L[(size_t)(t - (long long)late) & mask], b = R[(size_t)(t - (long long)late) & mask];
             if (fade < 1) {
@@ -122,20 +125,19 @@ struct BackIn {
     }
     // keeps what came out of the chains, without what lies under 25 Hz and held at the level that was played
     void out(const float* l, const float* r, int n) {
-        double most = 0;
         for (int i = 0; i < n; i++) {
             loL += (l[i] - loL) * cLow; loR += (r[i] - loR) * cLow; const double a = l[i] - loL, b = r[i] - loR;
-            peak = std::max({std::fabs(a), std::fabs(b), peak * fallPeak}); const double to = peak > top ? top / peak : 1; g += (to - g) * cG;
-            const double x = held(a * g), y = held(b * g); const size_t k = (size_t)(now + i) & mask; L[k] = (float)x; R[k] = (float)y; most = std::max({most, std::fabs(x), std::fabs(y)});
+            peak = std::max({std::fabs(a), std::fabs(b), peak * fallPeak}); const double to = peak > topAt[i] ? topAt[i] / peak : 1; if (born < 1) born = std::min(1., born + step); g += (to - g) * cG;
+            const double x = held(a * g, topAt[i]) * born, y = held(b * g, topAt[i]) * born; const size_t k = (size_t)(now + i) & mask; L[k] = (float)x; R[k] = (float)y;
         }
-        now += n; still = most < 1e-7 ? still + n : 0;
+        now += n;
         if (std::fabs(loL) < 1e-20) loL = 0;
         if (std::fabs(loR) < 1e-20) loR = 0;
         if (peak < 1e-20) peak = 0;
         if (top < 1e-12) top = 0;
         if (amtTo == 0 && amt < 1e-5) runs = false;
     }
-    double held(double v) const { const double a = std::fabs(v); return a <= top ? v : std::copysign(top + .25 * top * std::tanh(top > 0 ? (a - top) / (.25 * top) : 0), v); }
+    static double held(double v, double top) { const double a = std::fabs(v); return a <= top ? v : std::copysign(top + .25 * top * std::tanh(top > 0 ? (a - top) / (.25 * top) : 0), v); }
 };
 
 struct Rack : Processor {
@@ -187,7 +189,7 @@ struct Rack : Processor {
                 b.L.assign(kMaxBlock, 0.f); b.R.assign(kMaxBlock, 0.f);
                 br.push_back(std::move(b));
             }
-        loop.make(ctx.sampleRate); levels(); pads(); findTurns();
+        loop.make(ctx.sampleRate); levels(); outWas = outG; pads(); findTurns();
         if (br.size() > 1) {   // room for the look-ahead knobs and linear-phase switches of the devices in it
             int room = lookAhead() + (int)(ctx.sampleRate * .03);
             for (auto& b : br) for (size_t k = 0; k < b.chain->size(); k++) if (b.chain->slot(k).type == "eq") room += 2048;

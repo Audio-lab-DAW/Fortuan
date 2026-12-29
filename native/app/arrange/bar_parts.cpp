@@ -20,14 +20,13 @@ namespace fn::ui {
 
 namespace {
 constexpr float kRowGap = 4;  // between two parts of the bar
-constexpr float kFloat = 14;  // the least room between the floating part and the centre
 float smooth(float t) { t = std::clamp(t, 0.f, 1.f); return t * t * (3 - 2 * t); }
 SkColor blend(SkColor a, SkColor b, float t) {
   auto m = [t](int x, int y) { return (int)std::lround(x + (y - x) * t); };
   return SkColorSetARGB(m(SkColorGetA(a), SkColorGetA(b)), m(SkColorGetR(a), SkColorGetR(b)), m(SkColorGetG(a), SkColorGetG(b)), m(SkColorGetB(a), SkColorGetB(b)));
 }
 // a chevron that points up (dir -1) or down (dir 1), its middle at (cx, cy)
-void chevron(SkCanvas* c, float cx, float cy, float half, float tall, int dir, SkColor col, float width = 1.5f) {
+void angle(SkCanvas* c, float cx, float cy, float half, float tall, int dir, SkColor col, float width = 1.5f) {
   SkPaint p;
   p.setAntiAlias(true);
   p.setColor(col);
@@ -56,17 +55,13 @@ std::vector<SkRect> BottomBar::isles() const {
   if (!islands) return {SkRect::MakeWH(bounds().width(), bounds().height())};
   SkRect r[3] = {SkRect::MakeEmpty(), SkRect::MakeEmpty(), SkRect::MakeEmpty()};
   int at = 0;
-  const bool alone = floats();
   for (auto& k : children()) {
     if (k.get() == gapL || k.get() == gapR) { at = std::min(at + 1, 2); continue; }
-    if (k->hidden() || k->frame().width() < 0.5f || (alone && k.get() == floater)) continue;
-    SkRect f = k->frame();
-    if (k.get() == stretchy && stretchW) f.fRight = f.fLeft + stretchW();
-    if (r[at].isEmpty()) r[at] = f; else r[at].join(f);
+    if (k->hidden() || k->frame().width() < 0.5f) continue;
+    if (r[at].isEmpty()) r[at] = k->frame(); else r[at].join(k->frame());
   }
   std::vector<SkRect> out;
   for (const SkRect& q : r) if (!q.isEmpty()) out.push_back(SkRect::MakeLTRB(q.left() - kPad, 0, q.right() + kPad, bounds().height()));
-  if (alone) out.push_back(SkRect::MakeLTRB(floater->frame().left() - kPad, 0, floater->frame().right() + kPad, bounds().height()));  // its own, after the three
   return out;
 }
 
@@ -79,77 +74,94 @@ int BottomBar::isleOf(const View* part) const {
   return -1;
 }
 
-bool BottomBar::floats() const {
-  if (!floater || floater->parent() != this || floater->hidden()) return false;
-  for (size_t i = 1; i < children().size(); ++i) if (children()[i].get() == floater) return children()[i - 1].get() == gapL;
-  return false;
+int BottomBar::groupOf(const View* part) const {
+  for (size_t i = 0; i < groups.size(); ++i) if (std::find(groups[i].begin(), groups[i].end(), part) != groups[i].end()) return (int)i;
+  return -1;  // one the user made or took out of its group: those stand together
 }
 
-bool BottomBar::stretchIsLast() const {
-  bool after = false;
+std::vector<const View*> BottomBar::starts() const {
+  std::vector<const View*> out;
+  const View* last = nullptr;
   for (auto& k : children()) {
-    if (k.get() == stretchy) { after = true; continue; }
-    if (!after) continue;
-    if (k.get() == gapL || k.get() == gapR) return true;
-    if (!k->hidden()) return false;
+    if (k.get() == gapL || k.get() == gapR) { last = nullptr; continue; }
+    if (k->hidden()) continue;
+    if (last && groupOf(last) != groupOf(k.get())) out.push_back(k.get());
+    last = k.get();
   }
-  return true;
+  return out;
+}
+
+std::vector<float> BottomBar::lines() const {
+  std::vector<float> out;
+  const View* last = nullptr;
+  bool gap = false;
+  for (auto& k : children()) {
+    if (k.get() == gapL || k.get() == gapR) { gap = true; continue; }
+    if (k->hidden() || k->frame().width() < 0.5f) continue;
+    if (last && (gap ? !islands : groupOf(last) != groupOf(k.get()))) out.push_back(k->frame().left() - 9);
+    last = k.get();
+    gap = false;
+  }
+  return out;
+}
+
+float BottomBar::need(const std::vector<View*>& without) const {
+  float w = 2 * kPad;
+  int n = 0;
+  const View* last = nullptr;
+  for (auto& k : children()) {
+    if (k->hidden() || std::find(without.begin(), without.end(), k.get()) != without.end()) continue;
+    ++n;
+    if (k.get() == gapL || k.get() == gapR) { w += join(); last = nullptr; continue; }
+    if (last && groupOf(last) != groupOf(k.get())) w += kApart;
+    w += k->frame().width();
+    last = k.get();
+  }
+  return w + kRowGap * std::max(0, n - 1);
 }
 
 int BottomBar::wanted() const {
   if (!mayFold) return 0;
-  float need = 2 * kPad;
-  int n = 0;
-  for (auto& k : children()) {
-    if (k->hidden()) continue;
-    ++n;
-    need += k.get() == gapL || k.get() == gapR ? kJoin : k->frame().width();
-  }
-  need += kRowGap * std::max(0, n - 1);
-  if (floats()) need += kFloat;
-  for (auto& f : folds) if (f.on) need += f.saves;
+  float room = need();
+  for (auto& f : folds) if (f.on) room += f.saves;
+  std::vector<View*> gone;
+  float was = need();
   int c = 0;
-  for (; c < (int)folds.size() && need > frame().width() + 0.5f; ++c) {
+  for (; c < (int)folds.size() && room > frame().width() + 0.5f; ++c) {
     const Fold& f = folds[(size_t)c];
-    need -= f.on || !f.measure ? f.saves : f.measure();
+    if (f.on || f.parts.empty()) { room -= f.saves; continue; }
+    gone.insert(gone.end(), f.parts.begin(), f.parts.end());
+    const float now = need(gone);
+    room -= was - now;
+    was = now;
   }
   return c;
 }
 
 // The middle island stands in the middle of the window while there is room for that: the left gap is given its width, the
-// right one takes the rest. A part that floats stands in the middle of the left room, between what is seen on both sides of
-// it: the assistant's bubble counts as wide as it is at rest, but the room it opens into stays free.
-BottomBar::Room BottomBar::wantRoom() const {
-  const bool alone = floats();
+// right one takes the rest.
+float BottomBar::wantRoom() const {
   float w[3] = {0, 0, 0};
-  int n[3] = {0, 0, 0}, at = 0;
+  int at = 0;
+  const View* last = nullptr;
   for (auto& k : children()) {
-    if (k.get() == gapL || k.get() == gapR) { at = std::min(at + 1, 2); continue; }
-    if (k->hidden() || (alone && k.get() == floater)) continue;
+    if (k.get() == gapL || k.get() == gapR) { at = std::min(at + 1, 2); last = nullptr; continue; }
+    if (k->hidden()) continue;
+    if (last) w[at] += kRowGap + (groupOf(last) != groupOf(k.get()) ? kApart : 0);
     w[at] += k->frame().width();
-    ++n[at];
+    last = k.get();
   }
-  for (int i = 0; i < 3; ++i) if (n[i] > 1) w[i] += kRowGap * (n[i] - 1);
-  const float own = alone ? floater->frame().width() + kRowGap : 0, after = alone ? kFloat : 0;
   // the room it has, not the wider one it is laid out in while it is drawn smaller as a whole: with that one the gap kept the
   // width that made it too wide, and the bar stayed small after the window was wide enough again
-  const float W = frame().width(), free = W - 2 * kPad - w[0] - w[1] - w[2] - own - 4 * kRowGap;
-  const bool tight = free <= 2 * kJoin + after;  // the least room; a part that floats stands in the middle of that too
-  const float room = tight ? kJoin + after : std::clamp((W - w[1]) / 2 - kPad - w[0] - own - 2 * kRowGap, kJoin + after, free - kJoin);
-  if (!alone) return {room, 0};
-  const float slack = stretchy && stretchRest > 0 && stretchIsLast() ? std::max(0.f, stretchy->frame().width() - stretchRest) : 0;
-  // in one bar the open bubble may come close to it; two panes of glass keep apart
-  const float left = std::clamp((room - slack) / 2, islands ? kJoin : 0.f, room - after);
-  return {left, room - left};
+  const float W = frame().width(), free = W - 2 * kPad - w[0] - w[1] - w[2] - 4 * kRowGap;
+  if (free <= 2 * join()) return join();
+  return std::clamp((W - w[1]) / 2 - kPad - w[0] - 2 * kRowGap, join(), free - join());
 }
 
 // The gap moves only when it is off by more than a pixel's rounding can make it. At an interface size that is no whole
 // number of pixels (185 %) the islands' widths change by a pixel with the gap, the wish with them, and a gap that followed
 // every half point went back and forth for ever: a window layout and a redraw of the bar in every frame (24 Dec 2026).
-bool BottomBar::leftOff() const {
-  const Room r = wantRoom();
-  return std::fabs(r.left - fRoom.left) > 1.5f || std::fabs(r.after - fRoom.after) > 1.5f;
-}
+bool BottomBar::leftOff() const { return std::fabs(wantRoom() - fRoom) > 1.5f; }
 
 bool BottomBar::tick(double) {
   const int n = wanted();
@@ -158,41 +170,46 @@ bool BottomBar::tick(double) {
   for (int i = 0; i < n; ++i) {
     Fold& f = folds[(size_t)i];
     if (f.on) continue;
-    if (f.measure) f.saves = f.measure();
+    if (!f.parts.empty()) f.saves = need() - need(f.parts);
     f.on = true;
     f.set(true);
     changed = true;
   }
-  if (stretchy && stretchLast && stretchIsLast() != fStretchLast) {
-    fStretchLast = !fStretchLast;
-    stretchLast(fStretchLast);
+  if (std::vector<const View*> s = starts(); s != fStarts) {
+    fStarts = std::move(s);
+    for (auto& k : children()) YGNodeStyleSetMargin(k->node(), YGEdgeLeft, std::find(fStarts.begin(), fStarts.end(), k.get()) != fStarts.end() ? kApart : 0);
     changed = true;
   }
   if (gapL && leftOff()) {
-    const Room r = wantRoom();
-    fRoom = {std::round(r.left), std::round(r.after)};
-    gapL->width(fRoom.left);
-    if (floater) YGNodeStyleSetMargin(floater->node(), YGEdgeRight, fRoom.after);
+    fRoom = std::round(wantRoom());
+    gapL->width(fRoom);
+    gapR->minWidth(join());
     changed = true;
   }
   if (changed) relayout();
   return false;
 }
 
-void BottomBar::paint(SkCanvas* c, const Ctx&) {
+void BottomBar::paint(SkCanvas* c, const Ctx& x) {
   // sizes change on the next frame, never while drawing
-  if (wanted() != folded() || (gapL && leftOff()) || (stretchy && stretchLast && stretchIsLast() != fStretchLast)) animate();
-  if (!glassBody && FloatHolder::behind(this)) return;  // the holder paints the pane
-  // not floating (under the Map, or the lightest look's plain bar): solid islands, still no outline; in the flat look the
-  // same pane the holder paints, the theme's panel grey with one thin line
-  const float rad = cardCorner(kRadius);
-  for (const SkRect& r : isles()) {
-    c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fillP(cardBody(pageC(0xff1b1c20))));
-    if (!flatLook()) continue;
-    SkPaint edge = lineP(cardEdge(0), 1);
-    edge.setAntiAlias(true);
-    c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad), edge);
+  if (wanted() != folded() || (gapL && leftOff()) || starts() != fStarts) animate();
+  if (glassBody || !FloatHolder::behind(this)) {  // else the holder paints the pane
+    // not floating (under the Map, or the lightest look's plain bar): solid islands, still no outline; in the flat look the
+    // same pane the holder paints, the theme's panel grey with one thin line
+    const float rad = cardCorner(kRadius);
+    for (const SkRect& r : isles()) {
+      c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fillP(cardBody(pageC(0xff1b1c20))));
+      if (!flatLook()) continue;
+      SkPaint edge = lineP(cardEdge(0), 1);
+      edge.setAntiAlias(true);
+      c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad), edge);
+    }
   }
+  const float cy = std::round(bounds().centerY());
+  const SkPaint line = fillP(x.th.flat ? shaded(x.th.line) : pageC(SkColorSetARGB(38, 255, 255, 255)));
+  for (float at : lines()) c->drawRect(SkRect::MakeXYWH(at, cy - 10, 1, 20), line);
+  if (!linkA || !linkB || linkA->hidden() || linkB->hidden() || linkA->parent() != this || linkB->parent() != this) return;
+  if (const float a = linkA->frame().right(), b = linkB->frame().left(); b > a && b - a < 8) c->drawRect(SkRect::MakeLTRB(a, cy, b, cy + 1), line);
 }
 
 void BottomBar::glassPanes(std::vector<SkRRect>& out) const {
@@ -215,59 +232,26 @@ bool BottomBar::pointer(const PointerEvent& e, SkPoint) {
 
 // ============================================================================================ the keyboard piano
 
-KeysPart::KeysPart(const Icon* window) : WebGroup(false) {
+KeysPart::KeysPart() : WebGroup(false) {
   padding(0);
   play = add<KeysButton>(nullptr);
   play->first = true;
   play->width(kMain);
-  fRoom = add<View>();
-  fRoom->row();
-  fRoom->width(kSecond + 1);
-  YGNodeRef n = fRoom->node();
-  YGNodeStyleSetPositionType(n, YGPositionTypeAbsolute);  // a point more than the button on the three sides its face reaches over
-  YGNodeStyleSetPosition(n, YGEdgeLeft, kMain);
-  YGNodeStyleSetPosition(n, YGEdgeTop, -1);
-  YGNodeStyleSetPosition(n, YGEdgeBottom, -1);
-  YGNodeStyleSetPadding(n, YGEdgeVertical, 1);
-  win = fRoom->add<WebButton>("", window);
-  win->width(kSecond);
+  play->outset = 1;
+  win = add<ArrowButton>();
+  win->width(kArrow);
   win->outset = 1;
-  slideTo(0);
 }
 
-SkRect KeysPart::face() const { return SkRect::MakeLTRB(-1, -1, kMain + (kSecond + 1) * fE, bounds().height() + 1); }
-
-SkRect KeysPart::windowPlace() const {
-  const SkRect r = play->winRect();
-  return plays() ? SkRect::MakeXYWH(r.right(), r.top(), r.width() * kSecond / kMain, r.height()) : r;
+ArrowButton::ArrowButton(std::function<void()> click) : WebButton("", nullptr, std::move(click)) {
+  pictured = true;
+  menuMark = false;
 }
 
-void KeysPart::slideTo(float e) {
-  fE = e;
-  fRoom->setHidden(e <= 0);
-  fRoom->clips = e < 1;
-  fRoom->alpha = e;
-  fRoom->scrollOff = {(e - 1) * kSecond, 0};
-  invalidate();
-}
-
-void KeysPart::paint(SkCanvas* c, const Ctx& x) {
-  if (plays() != isOpen()) animate();  // told by nobody: every change of the state paints the bar
-  else fDrawn = true;
-  WebGroup::paint(c, x);
-}
-
-bool KeysPart::tick(double now) {
-  fOut.aim(plays() ? 1.f : 0.f, fDrawn ? kSlide : 0);
-  fDrawn = true;
-  const bool run = fOut.step(now);
-  slideTo(fOut.at(now));
-  return run;
-}
-
-void KeysPart::stilled() {
-  fOut.end();
-  slideTo(fOut.to);
+void ArrowButton::picture(SkCanvas* c, const Ctx& x, const SkRect&, SkColor ink) const {
+  const SkRect b = bounds();
+  const bool on = onFn && onFn();
+  angle(c, b.centerX(), b.centerY(), 3, 3, window() && winRect().centerY() < window()->size().height() / 2 ? 1 : -1, on || hovered() || !x.th.flat ? ink : x.th.mut);
 }
 
 // ============================================================================================ Play and Stop in one
@@ -412,6 +396,37 @@ void RecordButton::over(SkCanvas* c, const Ctx& x, bool on) {  // how loud it is
   strip(c, x, 0, fLevel, true);
 }
 
+// ============================================================================================ Live
+
+LiveButton::LiveButton(std::function<void()> click) : TransportButton("Live", nullptr, std::move(click)) {
+  showText = menuMark = false;
+  outset = 1;  // its face is a point bigger than its place, as its neighbours'
+}
+
+void LiveButton::paint(SkCanvas* c, const Ctx& x) {
+  litTop = x.th.flat ? (x.th.safe ? 0xffd8404a : x.th.rec) : 0xffd8404a;  // colour: as Record
+  TransportButton::paint(c, x);
+}
+
+void LiveButton::over(SkCanvas* c, const Ctx& x, bool on) {
+  const SkFont f = x.text.inter(700, 11);
+  const SkColor dark = 0xff0b0c0f;  // colour: dark on red in every theme, as on Play
+  const SkColor ink = on ? dark : x.th.flat ? x.th.ink : pageC(0xffdcdee6);
+  const bool bolt = quick && quick();
+  const float space = 0.9f, bw = bolt ? 10 : 0, w = utf8::width(f, "LIVE") + 3 * space;
+  const SkRect b = bounds();
+  float at = std::round(b.centerX() - (w + bw) / 2);
+  if (bolt) {
+    const SkPoint z[6] = {{at + 4.4f, b.centerY() - 5}, {at + 0.4f, b.centerY() + 0.8f}, {at + 3.1f, b.centerY() + 0.8f}, {at + 2.5f, b.centerY() + 5}, {at + 6.6f, b.centerY() - 1.1f}, {at + 3.9f, b.centerY() - 1.1f}};
+    c->drawPath(SkPath::Polygon({z, 6}, true), fillP(on ? dark : x.th.accent));
+    at += bw;
+  }
+  for (const char* ch : {"L", "I", "V", "E"}) {
+    utf8::draw(c, ch, at, b.centerY() + 4, f, fillP(ink));
+    at += utf8::width(f, ch) + space;
+  }
+}
+
 // ============================================================================================ the loop
 
 namespace {
@@ -543,8 +558,11 @@ void MetroButton::paint(SkCanvas* c, const Ctx& x) {
   const bool on = onFn ? onFn() : fOn, hot = hovered() && enabled();
   const bool flat = x.th.flat;
   if (flat && (on || hot)) {  // no face of its own at rest; on, a solid block in the box
-    const SkRect r = b.makeInset(2, 2);
-    c->drawRRect(SkRRect::MakeRectXY(r, markCorner(9), markCorner(9)), fillP(on ? x.th.accentFill : shaded(x.th.strip)));
+    const float q = ctlCorner(4);
+    const SkVector rad[4] = {{q, q}, {0, 0}, {0, 0}, {q, q}};
+    SkRRect face;
+    face.setRectRadii(b, rad);
+    c->drawRRect(face, fillP(on ? x.th.accentFill : shaded(x.th.strip)));
   }
   // its face is the left end of the box
   SkRRect rr;
@@ -583,7 +601,7 @@ void MetroButton::paint(SkCanvas* c, const Ctx& x) {
 TempoBox::TempoBox() {
   screen = true;
   row();
-  height(32);
+  height(28);
   card = 9;
   outset = 0;
 }
@@ -594,25 +612,17 @@ void TempoBox::paint(SkCanvas* c, const Ctx&) { drawLcd(c, bounds()); }
 
 AskButton::AskButton(std::function<void()> click) : WebButton("Ask", nullptr, std::move(click)) {
   showText = false;
-  width(kOpen);
-}
-
-float AskButton::shown() const { return fGrows ? kRest + (kOpen - kRest) * smooth(fOpen.at(fNow)) : kRest; }
-
-void AskButton::setGrows(bool on) {
-  if (on == fGrows) return;
-  fGrows = on;
-  width(on ? kOpen : kRest);
-  invalidate();
+  width(kW);
 }
 
 void AskButton::hoverChanged() {
-  if (fOpen.aim(hovered() ? 1.f : 0.f, hovered() ? 0.18 : 0.24)) animate();
+  if (fHover.aim(hovered() ? 1.f : 0.f, 0.12)) animate();
+  if (hovered()) stir();
   invalidate();
 }
 
 void AskButton::stir() {
-  if (standing() || fMoves || !window() || hovered()) return;
+  if (standing() || Tween::instant || fMoves || !window()) return;
   fMoves = true;
   fMove = fDrawn = -1;
   animate();
@@ -620,56 +630,49 @@ void AskButton::stir() {
 
 bool AskButton::tick(double now) {
   fNow = now;
-  const bool opens = fOpen.pend || fOpen.w.dur > 0, run = fOpen.step(now);
-  if (!run) fOpen.w.dur = 0;
+  const bool fades = fHover.pend || fHover.w.dur > 0, run = fHover.step(now);
+  if (!run) fHover.w.dur = 0;
   if (fMoves) {
     if (fMove < 0) fMove = now;
     if (now - fMove >= kAxolotlMove) { fMoves = false; fMove = -1; invalidate(); }
-    else if (fDrawn < 0 || now - fDrawn >= 0.030) { fDrawn = now; invalidate(SkRect::MakeXYWH((kRest - 23) / 2, 0, 23, bounds().height())); }
+    else if (fDrawn < 0 || now - fDrawn >= 0.030) { fDrawn = now; invalidate(); }
   }
-  if (opens) {
-    invalidate();
-    if (moved && fGrows) moved();  // only a bubble that grows changes its island
-  }
+  if (fades) invalidate();
   return run || fMoves;
 }
 
-void AskButton::animal(SkCanvas* c, float cy, SkColor ink) const {  // its drawing sits a little low in its box
-  if (drawWorn(c, worn, SkRect::MakeXYWH((kRest - 28) / 2, cy - 9, 28, 18), ink)) return;
-  drawAxolotl(c, SkRect::MakeXYWH((kRest - 23) / 2, cy - 12, 23, 23), ink, fMoves && fMove >= 0 ? (float)(fNow - fMove) : -1);
-}
-
+// One speech bubble, mirrored since it stands at the right (Ilja's pick, 28 Dec 2026): three round corners, a square one and the
+// tail under it. A solid shape, so nothing shows through where the two meet.
 void AskButton::paint(SkCanvas* c, const Ctx& x) {
-  const SkRect b = bounds();
-  const float t = smooth(fOpen.at(fNow)), w = shown();
-  const bool down = fPressed && hovered();
-  // the bubble: three round corners, a square one and a tail under it, where the one who speaks stands
-  const float top = 3 - 1.5f * t, bottom = b.height() - 6 - 1.5f * t;
-  SkRRect rr;
-  const SkVector rad[4] = {{10, 10}, {10, 10}, {10, 10}, {3, 3}};
-  rr.setRectRadii(SkRect::MakeLTRB(0, top, w, bottom), rad);
+  const float t = smooth(fHover.at(fNow)), bottom = words ? 15 : 23, top = words ? 0 : 3, r = words ? 7 : 9;
+  const bool down = fPressed && hovered(), on = onFn && onFn();
+  SkPathBuilder p;
+  p.moveTo(r, top);
+  p.lineTo(kW - r, top);
+  p.arcTo(SkRect::MakeLTRB(kW - 2 * r, top, kW, top + 2 * r), -90, 90, false);
+  p.lineTo(kW, bottom - 2.5f);
+  p.arcTo(SkRect::MakeLTRB(kW - 5, bottom - 5, kW, bottom), 0, 90, false);
+  p.lineTo(kW - 2.5f, bottom + 5);
+  p.lineTo(kW - 9.5f, bottom);
+  p.lineTo(r, bottom);
+  p.arcTo(SkRect::MakeLTRB(0, bottom - 2 * r, 2 * r, bottom), 90, 90, false);
+  p.lineTo(0, top + r);
+  p.arcTo(SkRect::MakeLTRB(0, top, 2 * r, top + 2 * r), 180, 90, false);
+  p.close();
   SkColor face = x.th.flat ? shaded(down ? x.th.panel2 : blend(x.th.strip, mix(x.th.strip, SK_ColorWHITE, 0.92f), t)) : pageC(down ? 0xff24262c : blend(0xff2a2c33, 0xff363944, t));
-  if (onFn && onFn()) face = mix(x.th.accent, face, down ? 0.24f : 0.34f);  // its window is open: a press closes it
-  c->drawRRect(rr, fillP(face));
-  const SkPoint tail[3] = {{2.5f, bottom - 1}, {2.5f, bottom + 5}, {10, bottom - 1}};
-  c->drawPath(SkPath::Polygon({tail, 3}, true), fillP(face));
-  SkColor ink = calmC(pageC(blend(0xffaab0c0, 0xfff4f6ff, t)));
+  if (on) face = mix(x.th.accent, face, down ? 0.24f : 0.34f);  // its window is open: a press closes it
+  c->drawPath(p.detach(), fillP(face));
+  SkColor ink = x.th.flat ? x.th.ink : calmC(pageC(blend(0xffaab0c0, 0xfff4f6ff, t)));  // white (Ilja, 24 Dec 2026), the theme's writing colour: dark on a light theme
+  if (on) ink = mix(x.th.accent, ink, 0.3f);
   if (!enabled()) ink = withAlpha(ink, 0.4f);
-  const SkColor white = x.th.flat && enabled() ? x.th.ink : ink;  // white (Ilja, 24 Dec 2026), the theme's writing colour: dark on a light theme
   const float cy = (top + bottom) / 2;
-  const SkFont f = x.text.inter(600, 11.5f);
-  if (!fGrows) {  // the word takes the axolotl's place
-    if (t < 0.98f) animal(c, cy, withAlpha(white, 1 - t));
-    if (t > 0.02f) utf8::draw(c, "Ask", std::round((kRest - utf8::width(f, "Ask")) / 2), cy + 4, f, fillP(withAlpha(pageC(0xfff4f6ff), t)));
-    return;
+  const float size = words ? 17 : 22;
+  if (words) {
+    const SkFont f = x.text.inter(600, 7.5f);
+    utf8::draw(c, "Ask", std::round(kW / 2 - utf8::width(f, "Ask") / 2) - 3, 26.5f, f, fillP(x.th.flat ? x.th.lab : calmC(pageC(tinyInk))));
   }
-  animal(c, cy, white);
-  if (t > 0.02f) {
-    c->save();
-    c->clipRect(SkRect::MakeLTRB(0, top, w - 4, bottom));
-    utf8::draw(c, "Ask", kRest - 5, cy + 4, f, fillP(withAlpha(pageC(0xfff4f6ff), t)));
-    c->restore();
-  }
+  if (!drawWorn(c, worn, SkRect::MakeXYWH((kW - 28) / 2, cy - 9, 28, 18), ink))  // its drawing sits a little low in its box
+    drawAxolotl(c, SkRect::MakeXYWH((kW - size) / 2, cy - size * 0.52f, size, size), ink, fMoves && fMove >= 0 ? (float)(fNow - fMove) : -1);
 }
 
 // ============================================================================================ the automation pill
@@ -678,9 +681,8 @@ AutoPill::AutoPill() : WebGroup(false) { height(28); }
 
 void AutoPill::sync(bool force) {
   const int off = lanesOff ? lanesOff() : 0;
-  const bool on = armed && armed();
   auto hid = [&](const char* id) { return userHides && userHides(id); };
-  const bool b = off > 0 && !hid("top.backToAutomation"), a = !hid("track.recordAutomation"), m = on && a;
+  const bool b = off > 0 && !hid("top.backToAutomation"), a = !hid("track.recordAutomation");
   if (back) back->setText(off > 1 ? "Back " + std::to_string(off) : "Back");
   float w = 0;
   bool first = true;
@@ -693,9 +695,9 @@ void AutoPill::sync(bool force) {
     first = false;
     w += pw;
   };
-  part(back, b, 42);
-  part(arm, a, 46);
-  part(mode, m, 42);
+  part(back, b, WebButton::words ? 42 : kBack);
+  part(arm, a, kArm);
+  part(mode, a, kArrow);
   if (w != fW || force) {
     fW = w;
     setHidden(w <= 0);
@@ -859,7 +861,7 @@ void MapHandle::paint(SkCanvas* c, const Ctx&) {
   // the arrow says where the Map goes on a click; under the pointer it nods that way
   const int dir = (open && !keeps ? 1 : -1) * (leading(side) ? -1 : 1);
   const float nod = hot && fT0 >= 0 ? (float)(0.5 - 0.5 * std::cos((fNow - fT0) * 2 * 3.14159265 * 1.4)) * 1.6f : 0;
-  chevron(c, b.centerX(), b.centerY() + dir * (nod * 0.7f - 0.2f), 3.6f, 2.4f, dir, withAlpha(pageC(0xffffffff), s), hot ? 1.4f : 1.2f);
+  angle(c, b.centerX(), b.centerY() + dir * (nod * 0.7f - 0.2f), 3.6f, 2.4f, dir, withAlpha(pageC(0xffffffff), s), hot ? 1.4f : 1.2f);
 }
 
 // It only clicks (pick MR1): a press that slips a little is still a click, and never changes the Map's height.

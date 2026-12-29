@@ -60,7 +60,7 @@ int ArrangeScreen::homeBar(const std::string& id) const {
 // the read-outs, the assistant, Capture and the Mixer have a drawing of their own that needs the height of the transport bar
 bool ArrangeScreen::fitsTopRow(const std::string& id) const {
   if (id.rfind("transport.extra.", 0) == 0 || homeBar(id) != 1) return true;
-  static const char* const small[] = {"transport.home", "transport.loop", "transport.play", "transport.record", "transport.metronome", "transport.latency", "transport.spectrum", "transport.live"};
+  static const char* const small[] = {"transport.home", "transport.loop", "transport.play", "transport.record", "transport.metronome", "transport.latency", "transport.spectrum", "transport.live", "top.samples"};
   return std::any_of(std::begin(small), std::end(small), [&](const char* s) { return id == s; });
 }
 

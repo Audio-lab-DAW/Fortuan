@@ -97,6 +97,12 @@ std::string settingName(const std::string& id) {
   if (id.rfind("ui.space.", 0) == 0) return "Width of a space on bars: " + id.substr(9);
   if (id.rfind("ui.picture.", 0) == 0) return "Picture of a button: " + id.substr(11);
   if (id == "auto.shapes") return "Your automation shapes";
+  if (id == "browser.place") return "Browser › Side and width";
+  if (id == "browser.float") return "Browser › Own window";
+  if (id == "arrange.toolRight") return "Tools › Right button";
+  if (id == "arrange.mouseTools") return "Tools › Mouse tools";
+  if (id == "arrange.dragMode") return "Tools › Moving clips";
+  if (id == "arrange.hdr.layout") return "Tracks › Track controls";
   if (id.rfind("ui.order.", 0) == 0) return "Order of buttons: " + id.substr(9);
   for (auto& t : settingsSchema()) for (auto& row : t.rows) if (row.id == id) return t.title + " › " + row.label;
   return id;
@@ -109,6 +115,12 @@ std::string settingText(const std::string& id, const Json& v) {
   if (id.rfind("ui.order.", 0) == 0) return v.str().empty() ? "as it came" : "changed";
   if (id == "ui.bars") return v.str().empty() ? "none" : std::to_string(1 + std::count(v.str().begin(), v.str().end(), '\n'));
   if (id.rfind("ui.name.", 0) == 0) return v.str().empty() ? "its own name" : "“" + v.str() + "”";
+  if (id == "arrange.hdr.layout") return v.isNull() ? "as it came" : "changed";
+  if (id == "browser.place") return v.str().rfind("right", 0) == 0 ? "right" : "left";
+  if (id == "browser.float") return v.str().rfind("1", 0) == 0 ? "on" : "off";
+  if (id == "arrange.toolRight") return v.str().empty() ? "menu" : v.str();
+  if (id == "arrange.mouseTools") return v.str().empty() ? "none" : v.str();
+  if (id == "arrange.dragMode") return v.str() == "noover" ? "no overlap" : v.str() == "xfade" ? "X-fade" : v.str() == "shuffle" ? "shuffle" : "overlap";
   const SettingRow* r = findSetting(id);
   std::string s = r ? valueText(*r, v) : v.type == Json::Bool ? (v.b ? "on" : "off") : v.type == Json::Str ? v.s : v.dump();
   if (s.empty()) return "empty";
@@ -345,7 +357,11 @@ class RowView : public View {
     for (auto& s : fSegs) s.second->setOn(s.first == v.str());
     if (fSeg) fSeg->setValue(v.str());
     syncChoice(v);
-    if (fSlider && !fSlider->dragging()) {
+    if (fSlider && fSlider->dragging() && !fSlider->onRelease) {  // the hand has the knob, its number runs along
+      const std::string t = valueText(fRow, v);
+      if (!fValue) fSlider->setRead(t);
+      else if (fValue->text() != t) fValue->setText(t);
+    } else if (fSlider && !fSlider->dragging()) {
       float f = (float)((v.num() - fRow.lo) / (fRow.hi - fRow.lo));
       if (fRow.def.num() < fRow.lo) fSlider->defaultValue = std::clamp(f, 0.f, 1.f);  // a value read from elsewhere has no default
       if (std::fabs(fSlider->value() - f) > 1e-4f) fSlider->setValue(f);

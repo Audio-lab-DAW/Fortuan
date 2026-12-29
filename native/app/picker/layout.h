@@ -57,6 +57,7 @@ struct Layout {
   int hit(SkPoint p, bool hold) const;
   int flick(SkPoint p) const;  // the same for a move from the press before anything is seen
   bool still(SkPoint p) const { return SkPoint::Distance(p, at) <= dead; }
+  bool past(int i, SkPoint p) const;  // the hand has gone out through this slot's outer edge
   SkRect area(int i) const;    // all that is drawn of a slot
   SkRect bounds() const;       // all slots
   bool inside(SkSize window, float margin = 0) const;

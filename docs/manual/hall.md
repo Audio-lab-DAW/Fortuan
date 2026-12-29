@@ -32,11 +32,14 @@ With **Type** on **Plate** the picture is the metal sheet itself, with the wave 
 | **Shimmer** | violet teeth that climb towards the high notes |
 | **Duck** | the dent the hit presses into the sheet |
 | **Width** | how far apart the pickups L and R stand |
+| **Sheet** | the colour of the metal: **Steel**, **Gold foil**, **Tin**, **Bronze**, **Glass**, each with its own ring and tone |
+| **Swell** | the wave rises first: its highest crest comes later |
+| **Step aside** | the amber line: how far the tail goes down while you play |
 | **Mix** | the white post (the dry sound) against the wave |
 | **Output** | how high all of it stands |
 | **Freeze** | the wave runs on to the end without falling |
 
-Pull the shapes themselves for Mix, Pre-delay, Decay, Size, Low cut, Damping, Shimmer, Duck and Width. The dotted line shows where each pitch has died away.
+Pull the shapes themselves for Mix, Pre-delay, Decay, Size, Low cut, Damping, Shimmer, Duck, Width, Swell and Step aside. The numbers at the top say how loud it goes in and how fast it dies away right now. The dotted line shows where each pitch has died away.
 
 While sound passes, the sheet itself moves: every hit runs down it as loud as it was, the crests sway as fast as **Mod rate** says, **Duck** presses as hard as it does at that moment, and the free end swings as far as the reverb is loud. When the sound has gone, the wave of the settings is back.
 

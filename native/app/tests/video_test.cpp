@@ -22,6 +22,7 @@
 #include "platform/fontmgr.h"
 #include "song/engine.h"
 #include "song/song.h"
+#include "song/shape.h"
 #include "video/film_row.h"
 #include "video/fit.h"
 #include "video/mix_in.h"
@@ -168,6 +169,7 @@ void sums() {
   const auto rows = fitTempos(q);
   check(!rows.empty() && rows[0].land == 5 && rows[0].musts == 5, "a tempo is found on which all five musts land");
   check(!rows.empty() && std::any_of(rows.begin(), rows.end(), [](const FitRow& r) { return std::fabs(r.bpm - 128) < 1; }), "128 is among them");
+  { FitAsk one; one.hits = {{6.32, true}}; one.now = 128; const auto L = fitTempos(one); check(!L.empty() && L[0].land == 1 && std::fabs(L[0].bpm - 128) < 6, "of tempos that fit as well, the one closest to the song's comes first"); }
   q.hits[2].sec += 0.12;
   const Bend b = bendTempo(q, 128);
   song::TempoMap m;
@@ -182,7 +184,9 @@ void sums() {
   s.needs = {{newId(), "Wind", Sound::Ambience, 0, 4, true}};
   s.mood = {{0, .2}, {10, .9}};
   s.sort();
+  s.room = false;
   const Score r = Score::of(s.value());
+  check(!r.room && Score::of(Score{}.value()).room, "no room for speech is kept too");
   check(r.on && r.path == s.path && r.at == 1.5 && r.lufs == -23 && r.moments.size() == 2 && r.moments[0].kind == Kind::Silence && r.moments[0].len == 1.5 && r.moments[1].must && r.moments[1].name == "Door" &&
             r.needs.size() == 1 && r.needs[0].done && r.cuts == s.cuts && r.mood.size() == 2, "what the song keeps reads back the same");
   check(r.clock(12 + 8 / 24.0) == "01:00:12:08", "the film's own time code: " + r.clock(12 + 8 / 24.0));
@@ -205,6 +209,85 @@ void song_(Rig& R) {
   check(is(R.sec("f1"), door, 1e-6) && is(R.sec("a1"), hit, 1e-6), "undo puts it all back");
 }
 
+// what the engine is told about a track's volume at a second of the song, as a gain beside its own (1 = no change)
+double heard(Rig& R, const char* id, double sec, song::Song::AutoArgs a = {}) {
+  Value L;
+  std::string err;
+  if (!fm::json::read(R.S->autoListJson(a), L, err)) return -1;
+  for (size_t i = 0; i < L.size(); ++i) {
+    const Value e = L.at(i);
+    if (std::string(e.get("n").isStr() ? e.get("n").str() : "") != id || std::string(e.get("k").isStr() ? e.get("k").str() : "") != "vol") continue;
+    const Value P = e.get("pts"), M = e.get("map");
+    std::vector<song::Pt> pts;
+    for (size_t k = 0; k + 2 < P.size(); k += 3) { song::Pt p; p.b = P.at(k).num(); p.v = P.at(k + 1).num(); p.c = P.at(k + 2).num(); pts.push_back(p); }
+    const double y = song::ptsAt(pts, R.S->tempo.beatOf(sec), 0) * (double)(M.size() - 1);
+    const size_t j = std::min(M.size() - 2, (size_t)y);
+    return (M.at(j).num() + (M.at(j + 1).num() - M.at(j).num()) * (y - (double)j)) / 0.8;
+  }
+  return 1;
+}
+
+Value volLine(const std::vector<std::pair<double, double>>& dots) {  // a volume line on the first track
+  std::vector<song::Pt> pts;
+  for (const auto& [b, v] : dots) { song::Pt p; p.b = b; p.v = v; pts.push_back(p); }
+  fm::ObjBuilder o;
+  o.set(fm::key("t:t1:vol"), song::ptsValue(pts));
+  return o.build();
+}
+std::string tracksText(Rig& R) {  // no lanes and an empty list of lanes are the same
+  std::string t = fm::json::toText(R.S->value().get("tracks"));
+  for (size_t at; (at = t.find(",\"lanes\":[]")) != std::string::npos;) t.erase(at, 11);
+  return t;
+}
+
+void takes(Rig& R) {
+  std::printf("\n-- takes: other music for the same film\n");
+  R.fresh();
+  const std::string was = tracksText(R);
+  const double door = R.sec("f1");
+  check(R.S->take() == 0 && !R.S->takeUsed(1), "a song is in take A");
+  check(R.S->useTake(1) && R.S->take() == 1 && R.S->tracks[0].clips.size() == 1 && R.S->tracks[0].clips[0].id != "n1", "B begins as a copy, with clips of its own");
+  R.S->setBpm(93);
+  R.S->deleteClips({R.S->tracks[1].clips[0].id});
+  R.S->setSongKey("pauto", volLine({{0, .5}}), "x");
+  R.A->edited(true);
+  check(is(R.sec("f1"), door, 1e-3) && R.S->tracks[1].clips.empty(), "its tempo and clips are changed, the door stays with the film");
+  const size_t steps = R.S->history().undoSteps().size();
+  check(R.S->useTake(0) && R.S->history().undoSteps().size() == steps + 1, "back to A is one step");
+  check(tracksText(R) == was && is(R.S->bpm, 120) && !R.S->pauto.count("t:t1:vol"), "A is as it was, to the letter");
+  check(R.S->useTake(1) && is(R.S->bpm, 93) && R.S->tracks[1].clips.empty() && R.S->pauto.count("t:t1:vol") && is(R.sec("f1"), door, 1e-3), "and B as it was left");
+  // saved in B, opened again: A's clips and the sound only they use are still there
+  std::string err;
+  const std::string file = R.dir + "/takes.421";
+  check(R.S->save(file, err), "saved " + err);
+  auto s = std::make_unique<Song>();
+  check(s->open(file, err) && s->take() == 1 && is(s->bpm, 93), "it opens in B " + err);
+  check(s->useTake(0) && is(s->bpm, 120) && s->tracks[1].clips.size() == 1 && s->tracks[1].clips[0].id == "a1", "A comes back from the file");
+  check(s->dropTake(1) && !s->takeUsed(1) && !s->dropTake(0), "a waiting take can be emptied");
+  while (R.S->history().undoSteps().size()) R.S->undo();
+  check(tracksText(R) == was && R.S->take() == 0, "undo takes all of it back");
+}
+
+void speech(Rig& R) {
+  std::printf("\n-- room for speech\n");
+  R.fresh();
+  const std::string before = R.S->autoListJson();
+  Score sc;
+  sc.on = true; sc.dur = 16; sc.at = 1; sc.path = "x.mp4";
+  sc.needs = {{"n1", "", Sound::Speech, 4, 6, false}, {"n2", "", Sound::Speech, 6.4, 8, false}, {"n3", "", Sound::Effect, 10, 12, false}};
+  keep(*R.S, sc, "x");
+  const double down = std::pow(10, -4 / 20.0);
+  check(is(heard(R, "t1", 3), 1, .01) && is(heard(R, "t1", 6), down, .01) && is(heard(R, "t1", 7.2), down, .01) && is(heard(R, "t1", 9.8), 1, .01) && is(heard(R, "t1", 12), 1, .01), "music goes down 4 dB under speech, and stays down over a short gap");
+  check(is(heard(R, "t3", 6), 1, .01), "what stays with the film does not");
+  { song::Song::AutoArgs a; a.only = {"t1"}; a.sections = false; check(is(heard(R, "t1", 6, a), 1, .01), "a track that is bounced has none, or it would come twice"); }
+  R.S->setSongKey("pauto", volLine({{0, song::gainPos(.4)}, {40, song::gainPos(.4)}}), "x");
+  check(is(heard(R, "t1", 3), .5, .01) && is(heard(R, "t1", 6), .5 * down, .01), "a volume line keeps its shape and goes down with it");
+  R.S->undo();
+  sc.room = false;
+  keep(*R.S, sc, "x");
+  check(R.S->autoListJson() == before, "switched off, nothing of it is left");
+}
+
 void app_(Rig& R) {
   std::printf("\n-- the way through, in the app\n");
   R.fresh();
@@ -215,6 +298,13 @@ void app_(Rig& R) {
   R.settle();
   check(!R.A->filmBar->hidden() && R.findTop("Add film…"), "the steps open and ask for a film");
   R.shot("0-empty");
+  R.click("Practice film");
+  check(V.sc.on && Scorer::practiceFilm(V.sc.path) && V.sc.cuts.size() == 3 && !V.missing(), "the practice film is in the song at once");
+  check(R.until([&] { return V.film() && V.film()->ready(); }) && is(V.film()->info().dur, V.sc.dur, .05) && is(V.film()->info().fps, V.sc.fps) && V.film()->info().sound, "and what is written about it is so");
+  R.S->undo();
+  R.A->edited(true);
+  R.settle(.1);
+  check(!V.sc.on && R.findTop("Practice film"), "undo takes it away");
   R.host.pick = film;
   R.click("Add film…");
   check(R.until([&] { return V.sc.on; }), "the film is in the song");
@@ -275,9 +365,10 @@ void app_(Rig& R) {
   check(!V.fits.empty() && V.fits[0].land == 3, "Tempo finds tempos on which the three musts land");
   check(V.state(Step::Tempo) != StepState::Todo && !V.count(Step::Tempo).empty(), "the step says how it stands");
   R.shot("4-tempo");
+  { const auto* E = static_cast<Steps*>(R.A->filmBar->children()[0].get())->each(); const SkRect w = E->winRect(), q = E->cellRect(1); check(E->shown().size() == 5, "every moment says how it lands"); R.clickAt(w.left() + q.left() + 40, w.top() + q.centerY()); check(V.picked == V.sc.moments[1].id && is(V.now(), V.sc.moments[1].s, .01), "a click goes there"); V.pick(""); R.settle(.1); }
   const double door = R.sec("f1");
   const double want = V.fits[1].bpm;
-  { const SkRect l = static_cast<Steps*>(R.A->filmBar->children()[0].get())->list()->winRect(); R.clickAt(l.left() + 60, l.top() + FitList::kLine * 1.5f); }
+  { const SkRect l = static_cast<Steps*>(R.A->filmBar->children()[0].get())->list()->winRect(); const SkRect q = static_cast<Steps*>(R.A->filmBar->children()[0].get())->list()->chip(1); R.clickAt(l.left() + q.centerX(), l.top() + q.centerY()); }
   check(is(R.S->bpm, want, 1e-6) && !R.S->tempo.on(), "a click takes the second");
   check(is(R.sec("f1"), door, 1e-3), "the door stays where it was in the film");
   R.S->setBpm(120); R.A->edited(true); R.settle(.1);
@@ -307,6 +398,9 @@ void app_(Rig& R) {
   R.shot("6-sounds");
   V.riser(V.sc.moments[1].id, 8);
   { double end = -1; for (auto& t : R.S->tracks) if (t.name == "Risers") for (auto& c : t.clips) end = R.S->tempo.secOf(c.start + c.len); check(is(end, 12, .01), "a riser ends on the title: " + std::to_string(end)); }
+  { const double at = V.sc.moments[1].s; V.go(at - 1); R.settle(.1); const Moment* m = nullptr; check(is(V.picture()->screen()->ring(&m), .5, .05) && m && m->id == V.sc.moments[1].id, "a second before a moment its ring is half full"); R.shot("6b-ring"); }
+  check(R.until([&] { return V.film()->wave() && V.film()->wave()->size() > 2300; }), "the film's sound is read for its wave");
+  { const double bpm = R.S->bpm; R.click("B"); check(V.take() == 1, "B in the picture's title"); R.S->setBpm(100); R.A->edited(true); V.go(10); R.settle(.1); R.click("A"); check(V.take() == 0 && is(R.S->bpm, bpm) && is(V.now(), 10, .01), "A again, and the film stays where it was"); }
   R.step(Step::Film);
   R.click("Add film's sound");
   check(R.until([&] { return std::any_of(R.S->tracks.begin(), R.S->tracks.end(), [](const song::Track& t) { return t.name == "Film sound" && t.film && t.clips.size() == 1; }); }), "the film's own sound is on a track");
@@ -438,6 +532,8 @@ int main(int argc, char** argv) {
     films(dir);
     Rig R(dir);
     song_(R);
+    takes(R);
+    speech(R);
     if (gFfmpeg) app_(R);
     else std::printf("no ffmpeg here: the part with a film is left out\n");
   } else {

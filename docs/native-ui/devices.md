@@ -54,7 +54,7 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   reach lights up; a drag moves its keys and shows the value; places are frozen at the press. Types without one keep `touchPair`.
 - Effects' own pictures with grab points (`fxPic(type)`): `fx_pics.cpp` (Compressor, Delay, Tape Echo, the reverbs, Clipper, Saturate)
   and `fx_pics2.cpp` (Low-pass filter, Auto Filter, Filter: a dot on the response curve, left and right the cutoff, up and down the
-  resonance, the Auto Filter also a ring for the LFO's sweep; Limiter, Gate, Glue Compressor: level in against level out with the
+  resonance, the Auto Filter also a ring for the LFO's sweep; Classic Limiter, Gate, Glue Compressor: level in against level out with the
   ceiling, gain, threshold, floor or ratio, hysteresis and make-up on the line; Drive: the bend with drive and bias; Chorus, Phaser:
   the moving wave with depth on its first crest and rate at the end of its first wave; Bitcrusher: one wave on its steps, up and
   down the bit depth, left and right the downsampling; De-Esser: the dip at its band with cutoff, most reduction and band width;
@@ -200,7 +200,7 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   (four or eight flights at once, `Pack`), shared by the sound and the picture, which draws the flight from the same start places. The leash
   pulls every cycle back with a crossfade that is a function of the note's phase, never of the sample grid: that keeps it clean. `drRead` tells the
   loudness, path, turns, heat, place and the state one cycle began with. The ear (View) goes round by the bottom of the picture.
-  **Throat** (`thrt`, `native/instruments/thrt.cpp`; the effect of the same type is `native/engine/core/dev_thrt.h`): the wave in a tube of 44 or 88
+  **Throat** (`thrt`, `native/instruments/thrt.cpp`, shown as Vocal since 28 Dec 2026; the effect of the same type is `native/engine/core/dev_thrt.h`): the wave in a tube of 44 or 88
   pieces (`tract.h`, with the clock of its own that makes every length exact), the folds (`glottis.h`), words and the weight of the tongue
   (`mouth_words.h`), a singer's mouth read from their sound (`singer_ear.h`, used by the effect; the singer's track is its Sidechain). The picture of
   both is `throatPaint`: it draws the widths of the tube that sounds. The whole device is mirrored (Ilja, 27 Dec 2026): parameters left, head right, looking left at them
@@ -333,8 +333,8 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 
 Ilja asked for a better place for the Browser button and picked BR2 and BR7 (drawings: `/mnt/project-files/browser-place/`).
 
-- The button (bar control `top.samples`, `ArrangeScreen::buildTopBar`) stands left of the song tabs, a picture without its name, blue
-  while the Browser is open. It never moves with the tabs. A clip dropped on it goes to the Stash.
+- The button (bar control `top.samples`, `ArrangeScreen::buildBottom`) stands at the left end of the transport bar (28 Dec 2026), books without a
+  button face, in line under the small arrow over the devices; blue while the Browser is open. A clip dropped on it goes to the Stash.
 - The Browser has three places (Ilja, 26 Dec: "only be in the docked mode on the left or the right, or as a window"): a panel left of
   the song, the same panel right of it, or a window of its own. The panel goes down to the transport bar. The tracks, the devices
   and the Mixer move over by its width; nothing is covered. It stands on its own: the devices may be hidden, and nothing of the song
@@ -378,7 +378,7 @@ Ilja asked for a better place for the Browser button and picked BR2 and BR7 (dra
 
 ## Browser drawer (`browser.h`)
 - A search also looks at the other kind: "synapse" in Instruments says that it is an effect, with a button that shows it there (`otherKind`).
-- The Browser button at the top left (`ArrangeScreen::onSamples`, bar control id `top.samples`) opens it at the tab it was left at
+- The Browser button at the left end of the transport bar (`ArrangeScreen::onSamples`, bar control id `top.samples`) opens it at the tab it was left at
   (pref `browser.tab`). Plain tabs: Instruments | Effects | Presets | Samples. After a line, as round pills in their own colours,
   the user's own tabs: Favourites and all eight colour tags, renamed in their place by a double-click (Ilja, 23 Dec 2026). Where
   the tags don't fit beside the other tabs with their names, they get a row of their own (`placeTags`). All = everything together.
@@ -522,8 +522,8 @@ better name than parked." The name Stash and everything below is our choice.
 - Tab `Stash` (number 10), given with `setStashView` like the Files page. The data is the song's own:
   `Song::shelf` (key `shelf`; an entry: `id`, `c` = the clip, `tk` = its track, `at` = the beat it stood at, `rep` = its repeats).
   Clips parked by older versions have no `at`: they show, and "Put back where it was" is grey for them.
-- In: drag clips out of the song onto the page, onto the tab (the Browser shows the Stash at once) or onto the Browser button in
-  the top row (held there it opens the Browser on the Stash; let go there works too). Several picked clips go together. While they
+- In: drag clips out of the song onto the page, onto the tab (the Browser shows the Stash at once) or onto the Browser button on
+  the transport bar (held there it opens the Browser on the Stash; let go there works too). Several picked clips go together. While they
   are over the Stash they wait at home (`ArrTimeline::carryOut`, `ArrangeScreen::onCarryOut`). Also "Stash" in a clip's menu, the
   command `clip.stash`; both work with the Browser shut. A clip with its repeats is one entry. Locked clips stay.
 - Out: drag a clip onto a track of its kind, double-click or Enter (at the playhead), "Put back where it was". It leaves the Stash.
@@ -972,6 +972,41 @@ device goes to another track.
 - Controls and presets: `tools/native-lab/meld_filters.py` (catalog.json), `meld_grid.py` (three Grid presets). After a conflict take the
   other side's file and run them again. Checks: `alfiltcheck`, `grid_verb_check`.
 
+## Limiter (type `mlim`, `fx_pics_limiter.cpp`, `rest/limiter_scan.cpp`, 28 Dec 2026)
+- A device of its own: no limiter is a mode of another one (Ilja's pick, 28 Dec 2026). The Clipper (`clip`) stays apart. Engine:
+  `engine/core/dev_limiter.h`, the four stages in `limiter_core.h`, the characters Velvet, Glass, Ember and Flint in
+  `limiter_char.h`, Zita, ADClip and Calf in `limiter_algos.h`. Dials and presets: `tools/native-lab/limiter_catalog.py`
+  writes them into `catalog.json`. Layout: `design.cpp` (tabs Main and Stages).
+- The picture (`fx_pics_limiter.cpp`): Colours, Map, Wall, Marks and Per section; the song's sections; the song map; the wall
+  (last six seconds); the stage bar; Learn, four meters (Transients, Low end, Distortion, Pumping) and Fix. How it is looked
+  at (`lims::Look`) is one for all Limiters and is not saved. What it knows of the song is `limiter_song.h`.
+- Nothing renders by itself. The song in front of the Limiter is rendered only for Learn, Fix or a click on the empty map,
+  and only while the song is stopped, for a Limiter on the Master or on a track (not a bus or group). When that sound changes,
+  the map says so and waits. Dials, sections and presets need no new render: the map is worked out again from the kept sound
+  about 0.6 s after a dial rests, on a thread of its own, with the engine's own device (`song/limiter_measure.h`).
+- Learn sets Loudness (and Style, for Neutral with Auto on) as high as it stays clean, per section when Per section is on,
+  for the chosen section only when one is chosen. Fix turns down only the worst place. With one setting for the whole song
+  it first switches Per section on. A hand on Style switches Auto off (`dock.cpp`).
+- Saved: the dials in `fx.p`, the sections' own in `fx.sec = {on, by: {<section id>: {off, p}}}` (`song/limiter_sections.h`).
+  A section can have its own Loudness, Style, Character, Smooth, Snap, Warmth and Body. Ceiling, True peak, Release and the
+  rest are one for the whole song. The map and Match and Dry are not saved.
+- The dials of a chosen section go through `lims::overlay` (to show) and `lims::apart` (to write), so the song's own dials
+  stay. The engine gets the sections as steps in its automation list (`Song::limiterList`), so playing and export are the
+  same; an automation lane wins. The character is the number `chr` there; `model/scene.h` sets `both` when Neutral and a
+  character are heard in turn.
+- Listening keys (`listen_keys.h`, design cell `@listen`): Match, and Dry with its `=`. The engine hears only a live number
+  (`ear`), so no song, export or undo step holds them. One Limiter at a time is listened to.
+- Export does not limit twice: when the last device on the Master (meters aside) is this Limiter, on, with True peak and a
+  Ceiling at or under the export's, the export's safety limiter leaves a file that is at most 0.15 dB over as it is
+  (`heldByMaster` in `files/files.cpp`), unless the export also changes the level.
+
+## Simple Limiter (type `slim`, 28 Dec 2026)
+- A device of its own. The Limiter of older songs (`limit`) is another one, named Classic Limiter. It keeps its type, dials and engine (`dev_dynamics.h`), so old songs sound as before.
+- `SimpleLim` in `dev_limiter.h`: the Peaks and Ceiling stages of the big one (its quick version), 2 ms late. Loudness,
+  Ceiling, Release and True peak; six presets under Tracks. Saved like any effect.
+- The picture is the wall alone (`fx_pics_limiter.cpp`): one colour for what is taken, "takes N dB", a dot for Loudness and
+  one for Ceiling. No map, no sections, no stage bar and no listening keys.
+
 ## Not done yet
 - The Tuner has no pitch from the engine yet (needle = balance).
 
@@ -1029,7 +1064,7 @@ A cast is a recorded sound as a wavetable that keeps how it moves: single cycles
   times shape between them, `hpf [] lpf` the band two cuts leave; the second cut fills its arc from its far end, so the
   two face each other. The picture is drawn from where the two dials stand (`PairMark` in panel.cpp) and follows them,
   also when a lane moves one. It costs 22 pt of width.
-- The pattern, shown on Compressor, Limiter, Gate, Glue Compressor and Resonance Suppressor: one lead (`!`) first; what
+- The pattern, shown on Compressor, Classic Limiter, Gate, Glue Compressor and Resonance Suppressor: one lead (`!`) first; what
   is played is a dial (five in a group at most), what is set once is a one-line slider (`=`) in a group of its own, so
   the packer can stand it under another group; times and cuts are pairs; Output floats last, Mix under it as a needle.
 - A choice of few short names (`ChoiceStrip`) is a row of flat blocks on one well, the chosen one filled in the
@@ -1048,6 +1083,20 @@ A cast is a recorded sound as a wavetable that keeps how it moves: single cycles
 - `fHeadMore`: buttons a device adds to its presets row must be counted there (Drum kit, the kick's Pitch, Amp, Draw,
   Reset), or the packer leaves the room under them empty.
 
+### Move, Distort, Widen, Chop, the plate's sheets, One note, Back in (28 Dec 2026)
+- Engine `dev_move.h`, `dev_heat.h` (Distort), `dev_widen.h`, `dev_chop.h`; the formulas the pictures share with it stand in
+  `move_plan.h`, `heat_curves.h`, `chop_plan.h`, `hall_sheets.h`. Change a formula there and both change. Dials, choices and
+  presets: `tools/native-lab/five_effects.py` writes them into catalog.json (run it again after a conflict).
+- Pictures `fx_pics_move.cpp`, `fx_pics_heat.cpp`, `fx_pics_widen.cpp`, `fx_pics_chop.cpp`, the plate in `fx_pics_plate.cpp`.
+  Nothing in them is decoration: every control has a shape, a colour or a movement of its own, and live numbers (`num_kit.h`) say
+  what the device does right now. They read `drRead`: the slots 0 and 1 are always the wet and the input level, a device's own
+  numbers begin with the third (`thalamus/parts/render.inc`).
+- A choice that is on or off in the song but has two names in the catalog (`chk` with two `o`) is shown as a choice of these two
+  (`ChoiceDef::tick`): Voice's Size, which is `keep`.
+- Voice `one` and `note`: every voiced sound goes to that note. Between two grains that stand apart it is silent (`Grains::norm`).
+- Rack `back` and `after`: `BackIn` in `dev_rack.h`. The chains run in pieces of at most 128 frames while it is on; what goes round
+  is held at the level that was played, and that level sinks over 3 s. At 0 the Rack takes its old way, sample for sample.
+
 ### Tide and Tide Notes (25 Dec 2026, `fx_pics10.cpp`)
 - One law for all of them: `engine/core/water.h` (`Swell`: waves that are back at their start after every cycle; `Stones`: rings that run to
   the banks and back). The effect (`dev_tide.h`), the note effect (`dev_notefx4.h`, its rule in `water_plan.h`) and both pictures ask it, so
@@ -1057,3 +1106,12 @@ A cast is a recorded sound as a wavetable that keeps how it moves: single cycles
 - `src` (key, chords, track) gets `kp` and `tl` from the scene builder like Keystone (`keystoneKey`), read by `engine/core/key_line.h`.
 - Presets and controls: `tools/native-lab/water_devices.py` writes both catalog entries. After a conflict in catalog.json run it before
   `fx_preset_loudness.py --apply`.
+
+## The Echo (`ech`, 28 Dec 2026)
+- Sound: `native/engine/core/dev_echo.h` (three EchoTape units). The scene gives it `ev`, which notes echo and which of them the next
+  chord does not hold (`echoLine` in `native/model/scene.h`). A picked note has `"th": 1`; a sound clip has `"th": [[from, length], ...]`.
+- App: `song/echo_parts.*` (words in a recording, the bars for the picture, `echoThrow` = pick notes, one undo step), `devices/echo_song.h`
+  (what the picture reads), `fx_pics_echo.cpp` (the rows), `echo_cells.*` (the buttons, named `c:@use`, `c:@pads`, `c:@groove`, `c:@throw`,
+  `c:@lamps` in the design line), `echo_panel.cpp` (what they do).
+- While Throw is held, `hold` goes to the engine only; it is never in the song (`song::gEchoHeld` puts it into a scene built meanwhile).
+- Catalog entry: `tools/native-lab/echo_device.py`, run again after a conflict in catalog.json. Test: `fortuan_native_echo_test`.

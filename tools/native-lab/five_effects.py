@@ -64,7 +64,7 @@ HEAT = device(
     [choice('rel', 'Lets go', [('fast', 'Fast'), ('slow', 'Slow')], 'fast'),
      choice('metal', 'Metal', [('clay', 'Clay'), ('iron', 'Iron'), ('copper', 'Copper'), ('glass', 'Glass'), ('coal', 'Coal')], 'clay'),
      tick('lows', 'Keep lows clean', False, 'Nothing below 130 Hz is bent or squashed')],
-    [('warm', 'Warm|Warm hands', dict(squash=20, heat=30, low=1, high=1.5)),
+    [('warm', 'Warm|Warm hands', dict(squash=35, heat=55, low=1.5, high=2, out=-1.5)),
      ('desk', 'Warm|Old copper desk', dict(squash=30, rel='slow', heat=55, metal='copper', low=1.5, mid=-.7, high=1)),
      ('blanket', 'Warm|Under a wool blanket', dict(squash=25, rel='slow', heat=45, low=2, high=-5)),
      ('voice', 'Voice|Voice in front', dict(squash=55, rel='slow', heat=35, metal='iron', low=-1.5, mid=1.5, high=2.4, mix=80)),
@@ -74,10 +74,10 @@ HEAT = device(
      ('snap', 'Drums|Louder sticks', dict(squash=45, heat=30, metal='glass', lows='1', mid=2, high=3, mix=70)),
      ('brick', 'Drums|Pressed into a brick', dict(squash=80, heat=45, metal='iron', lows='1', mix=75, out=-.5)),
      ('edge', 'Whole song|Bright edge', dict(squash=25, heat=50, metal='glass', lows='1', high=2, mix=45)),
-     ('dust', 'Whole song|A little dust', dict(squash=10, heat=25, metal='copper', mix=60)),
+     ('dust', 'Whole song|A little dust', dict(squash=15, heat=55, metal='copper', high=1.5, mix=80)),
      ('growl', 'Bass|Growl above the bass', dict(squash=35, heat=70, metal='coal', lows='1', mid=3, high=-4, out=-1.5)),
      ('fuzz', 'Bass|Everything burns', dict(squash=40, heat=100, metal='coal', low=2, high=-6)),
-     ('clean', 'Clean|Only the squash', dict(squash=50, rel='slow', heat=0, out=1))],
+     ('clean', 'Clean|Only the squash', dict(squash=65, rel='slow', heat=0, out=-1))],
     'warm')
 
 # -------------------------------------------------------------------------------------------- Widen (dev_widen.h)
@@ -88,7 +88,7 @@ WIDEN = device(
     [choice('how', 'They move', [('steady', 'Steady'), ('drift', 'Drift'), ('hits', 'Each hit')], 'steady'),
      tick('safe', 'Safe in mono', True, 'In mono the two copies cancel each other out: only your own sound is left')],
     [('voice', 'Voice|Wide voice', dict(width=55)),
-     ('lead', 'Voice|A thin halo', dict(width=40, cents=6, gap=10, above=900)),
+     ('lead', 'Voice|A thin halo', dict(width=65, cents=6, gap=10, above=600)),
      ('choir', 'Voice|Two more singers', dict(width=80, cents=16, gap=28, above=200, how='drift')),
      ('guitars', 'Chords|Three guitars', dict(width=55, cents=13, gap=26, above=160, how='drift')),
      ('keys', 'Chords|Keys with wide arms', dict(width=70, cents=8, gap=12, above=220)),

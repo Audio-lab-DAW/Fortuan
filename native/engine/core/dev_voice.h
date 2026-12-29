@@ -129,7 +129,8 @@ struct Grains {
         }
         return w2;
     }
-    void norm(double w2, double& o, double al) { ws += al * (w2 - ws); const double g = w2 > 1e-3 ? std::sqrt(std::max(ws, .25)) / w2 : 0; o *= g; }
+    // open: between two grains that stand apart (a high voice on a low note) it is silent, as between two pulses of a low voice
+    void norm(double w2, double& o, double al, bool open) { ws += al * (w2 - ws); const double lv = std::sqrt(std::max(ws, .25)); o *= w2 <= 1e-3 ? 0 : open && ws < 1 ? 1 / (lv * std::max(w2, 1.0)) : lv / (open ? std::max(w2, 1.0) : w2); }
 };
 
 struct Voice : Processor {
@@ -317,7 +318,7 @@ struct Voice : Processor {
                 Q.r = Q.sn + (Q.r - Q.sn) * gC; if (std::fabs(Q.r - Q.sn) < 1e-9) Q.r = Q.sn;
                 const double t = (double)(n - 1 - D - Q.dv);
                 if (t >= gx.due) gx.feed(t, MK, [&](int64_t k, double& rr2, double& F) { par(Q, k, rr2, F); });
-                const double ws = gx.tick(t, X.data(), XM, o); gx.norm(ws, o, .002);
+                const double ws = gx.tick(t, X.data(), XM, o); gx.norm(ws, o, .002, one);
                 const double s = o * Q.gv; sL += s * Q.l; sR += s * Q.r;
             }
             const double m = mix * wv;

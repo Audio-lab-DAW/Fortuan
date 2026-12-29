@@ -13,7 +13,7 @@ enum { FN_ACCEL_OFF, FN_ACCEL_MAC, FN_ACCEL_LINUX, FN_ACCEL_SOFT, FN_ACCEL_TWO, 
 #define FN_OWN_STEP 0.75 /* the own curve's points stand at 0, 75, 150 and 225 mm a second */
 
 typedef struct {
-  float speed;       /* 1 = as it is, 0.25 to 4 */
+  float speed;       /* 1 = as it is; trackpad 0.25 to 4, mouse 0.05 to 1.25 */
   uint32_t accel;    /* FN_ACCEL_ */
   uint32_t natural;  /* the page follows the fingers */
   float scroll;      /* 1 = as it is */
@@ -38,7 +38,7 @@ static inline void fnInputUsual(FnInput* s) {
   int k;
   *s = z;
   s->magic = FN_INPUT_MAGIC;
-  for (k = 0; k < 2; ++k) { s->to[k].speed = 1; s->to[k].accel = FN_ACCEL_MAC; s->to[k].scroll = 1; }
+  for (k = 0; k < 2; ++k) { s->to[k].speed = k == FN_MOUSE ? 0.25f : 1; s->to[k].accel = FN_ACCEL_MAC; s->to[k].scroll = 1; }
   s->to[FN_PAD].natural = 1;
   s->own[0] = 0.5f; s->own[1] = 0.7f; s->own[2] = 1.3f; s->own[3] = 2.1f;
   s->tap = 1;

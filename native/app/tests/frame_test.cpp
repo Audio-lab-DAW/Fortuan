@@ -862,6 +862,7 @@ void testUpdater(const std::string& out) {
   s.fr().updater.setFeeds({"https://new-name/m.json"});
   s.fr().updater.setOrigin("");
   s.fr().updater.setBuild(1);
+  s.fr().prefs.set("setup.done", Json("done"));  // not the first start: no setup card over the splash
   s.app->appShown(true);
   s.settle(0.5);
   s.app->appShown(true);
@@ -976,6 +977,7 @@ void testUpdateAtStart(const std::string& out) {
   fs::create_directories(host.app);
   auto app = std::make_unique<AppCore>(host, 200, true);
   app->frame().updater.setBuild(1);
+  app->frame().prefs.set("setup.done", Json("done"));  // not the first start: no setup card
   auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(1280, 800, SkColorSpace::MakeSRGB()));
   app->appShown(true);
   app->ui().notify("The sound output did not open", 3);  // a line in the corner is no open window
@@ -1243,7 +1245,7 @@ void testSplashLoading(const std::string& out) {
     r.surf->peekPixels(&pm);
     double pill = 0, beside = 0;
     for (int i = -30; i <= 30; i += 3) {
-      const SkColor p = pm.getColor(r.W / 2 - 90 + i, r.H / 2 - 95), b = pm.getColor(r.W / 2 + i, r.H / 2 - 122);
+      const SkColor p = pm.getColor(r.W / 2 - 68 + i, r.H / 2 - 71), b = pm.getColor(r.W / 2 + i, r.H / 2 - 92);
       pill += SkColorGetG(p) / 21.0;
       beside += SkColorGetG(b) / 21.0;
     }
@@ -1285,6 +1287,7 @@ void testStartup(const std::string& out) {
   const std::string lastPath = (fs::temp_directory_path() / "fn_frame_last.421").string();
   {
     Rig r(d, out, true);
+    r.fr().prefs.set("setup.done", Json("done"));  // not the first start: no setup card
     r.settle(0.3);
     // the splash shows first (the start-up work runs under it): Ilja's wall whose cartouche wakes (24 Dec 2026)
     check(r.findAny("Splash") != nullptr && r.findAny("New project") == nullptr, "Start-up: the splash shows first");

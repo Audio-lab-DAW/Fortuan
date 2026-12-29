@@ -136,6 +136,14 @@ const char* kSong = R"({"bpm":120,"master":0,"mfx":[{"id":"mm","type":"spec","on
 
 // every family by itself: each type exists, every way from mode to mode keeps the knobs both have, and back is as it was
 void pure() {
+  {  // the Limiter, mode Master, as the engine reads it: its switches are true and false, its character a word
+    const Value p = dev::newFx(*dev::Catalog::get().fx("mlim"), "x1").get("p");
+    check(p.get("tp").isBool() && p.get("tp").boolean() && p.get("lvl").boolean() && p.get("live").isBool() && !p.get("live").boolean() && p.get("alg").str() == "own" && p.get("ceil").num() == -1,
+          "Limiter: true peak and its stages on, live off, in the song's own form");
+    bool apart = true;  // Ilja's pick, 28 Dec 2026: no limiter is a mode of another one
+    for (const char* t : {"mlim", "slim", "limit", "clip"}) apart = apart && dev::Catalog::get().fx(t) && !dev::familyOfType(t, false);
+    check(apart, "Limiter, Simple Limiter, Classic Limiter and Clipper are four devices, none a mode of another");
+  }
   const dev::Catalog& cat = dev::Catalog::get();
   int ways = 0;
   bool types = true, kept = true, slot = true, back = true, once = true;
@@ -342,13 +350,13 @@ void inApp(const std::string& out) {
 
   // from the menus, a track the dock does not show, and the Master
   auto items = a.dock()->modeItemsOn(1, "g1");
-  check(items.size() == 4 && items[0].checked, "the Mixer's slot menu has the modes of another track's effect");
-  if (items.size() == 4) items[1].run();
+  check(items.size() == 5 && items[1].checked, "the Mixer's slot menu has the modes of another track's effect");
+  if (items.size() == 5) items[2].run();
   a.settle();
   check(T(a, 1).get("fx").at(0).get("type").str() == "tdelay" && nearly(T(a, 1).get("fx").at(0).get("p").get("time").num(), .5) && a.dock()->track() == 0, "the Tape echo keeps the time");
   // the echo machines count the time in milliseconds and call the feedback Repeats
   items = a.dock()->modeItemsOn(1, "g1");
-  if (items.size() == 4) items[2].run();
+  if (items.size() == 5) items[3].run();
   a.settle();
   {
     const Value e = T(a, 1).get("fx").at(0);
@@ -356,17 +364,17 @@ void inApp(const std::string& out) {
           "the echo machines keep the half second (500 ms) and the feedback as Repeats");
   }
   items = a.dock()->modeItemsOn(1, "g1");
-  if (items.size() == 4) items[3].run();
+  if (items.size() == 5) items[4].run();
   a.settle();
   check(T(a, 1).get("fx").at(0).get("type").str() == "bdelay" && nearly(T(a, 1).get("fx").at(0).get("p").get("time").num(), 500) && nearly(T(a, 1).get("fx").at(0).get("p").get("fb").num(), 60),
         "the bouncing echo keeps both too");
   items = a.dock()->modeItemsOn(1, "g1");
-  if (items.size() == 4) items[0].run();
+  if (items.size() == 5) items[1].run();
   a.settle();
   check(T(a, 1).get("fx").at(0).get("type").str() == "delay" && nearly(T(a, 1).get("fx").at(0).get("p").get("time").num(), .5) && nearly(T(a, 1).get("fx").at(0).get("p").get("feedback").num(), 60),
         "back to the clean echo: half a second again");
   items = a.dock()->modeItemsOn(1, "g1");
-  if (items.size() == 4) items[1].run();  // the Tape echo, as the checks after this expect
+  if (items.size() == 5) items[2].run();  // the Tape echo, as the checks after this expect
   a.settle();
   items = a.dock()->modeItemsOn(-1, "mm");
   if (items.size() == 3) items[0].run();

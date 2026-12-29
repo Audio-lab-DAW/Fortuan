@@ -13,6 +13,7 @@
 #include "arrange/arrange.h"
 #include "arrange/notes_mark.h"
 #include "arrange/rename_many.h"
+#include "arrange/warp_bar.h"
 #include "clipfx/panel.h"
 #include "clipfx/tools.h"
 #include "cmds/track_menu.h"
@@ -676,6 +677,9 @@ Menu warpMenu(AppCore* ap, const std::string& id) {
   Menu m;
   m.add("Warp in arrangement", [ap, id] { openWarp(*ap, id); }, "Open the warp view inside the clip: drag the hits, quantize, find hits", "W");
   m.add("Reset warp markers", [ap, id] { warpReset(*ap, id); }, "Only first and last marker stay").disabled = !on;
+  MenuItem& bpm = m.sub("Clip BPM", Menu{ui::clipBpmItems(A, id)});
+  bpm.value = ui::clipBpmText(A, id);
+  bpm.tip = "The recording's own tempo. The song tempo stays";
   m.head("Warp mode");
   std::vector<MenuItem> modes{chip("Auto", au, [ap, id] { warpAuto(*ap, id); })};
   for (auto [k, l] : {std::pair{"beats", "Beats"}, {"cx", "Complex"}, {"pitch", "Re-Pitch"}, {"ton", "Tones"}, {"tex", "Texture"}, {"", "Smooth"}})
@@ -864,6 +868,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
     m.sub("Groove", Menu{grooveMenu(ap, id, sel)}).tip = kGrooveTip;
     m.add("Make tempo follow this clip…", [ap, id] { timing::openFollow(*ap, id); }, "Finds the beats of a free recording and moves the song's bars onto them", "=clip.tempoFollow");
     m.add("Line up with lead…", [ap, id] { timing::openLineUp(*ap, id); }, "Moves this clip's words onto the lead's; the lead stays as it is", "=clip.lineUp");
+    m.add("Double vocal…", [ap, id] { timing::openDouble(*ap, id); }, "Two doubles from this take, or its other takes lined up", "=clip.vocalDouble");
     m.sep();
     m.add("Split into stems…", [ap, id] {
       const song::Clip* c = clipOf(songOf(*ap), id);

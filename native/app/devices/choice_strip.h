@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/ui/anim.h"
 #include "core/ui/view.h"
 #include "include/core/SkColor.h"
 
@@ -22,6 +23,7 @@ class ChoiceStrip : public ui::View {
   std::function<void(SkPoint at)> onMenu;  // right click, window coordinates: the same choice as a list
   static bool fits(const std::vector<std::pair<std::string, std::string>>& opts);  // few and short enough to stand side by side
   void paint(SkCanvas* c, const ui::Ctx& x) override;
+  bool tick(double now) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void hoverChanged() override { fHot = -1; invalidate(); }
@@ -29,17 +31,25 @@ class ChoiceStrip : public ui::View {
   SkPoint placeOf(const std::string& v) const;  // the middle of that choice, window points
   std::string describe() const override { return "choice " + fName; }
 
+  // the chosen block shines on the edges near it (Lit::kChoice), and its light takes this long to go over to the next one
+  static constexpr double kFade = 0.12;
+
  private:
   int at(SkPoint p) const;
+  int chosen() const;  // its place in the list
+  void openPics();     // the list with pictures
+  void choose(const std::string& v, bool byHand);  // the light goes over to the new block
   float title() const;  // the room its name takes
   SkRect cell(int i) const;
   std::string fName, fValue;
   std::vector<std::pair<std::string, std::string>> fOpts;
   std::vector<float> fW;
   SkColor fColor;
-  bool fWaves = false, fBare = false, fTiles = false;
+  bool fWaves = false, fBare = false, fPics = false;
   int fHot = -1;
   float fAcc = 0;
+  int fFrom = -1;     // the block the light leaves (-1: none)
+  ui::Glide fGo;      // 0 = on fFrom, 1 = on the chosen one
 };
 
 }  // namespace fn::dev

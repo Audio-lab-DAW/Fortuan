@@ -7,25 +7,22 @@ namespace fn::picker {
 using frame::Json;
 
 namespace {
-template <class T, size_t N>
-T byName(const std::string& s, const std::pair<const char*, T> (&list)[N], T usual) {
-  for (auto& [n, v] : list) if (s == n) return v;
-  return usual;
-}
-template <class T, size_t N>
-const char* nameOf(T v, const std::pair<const char*, T> (&list)[N]) {
-  for (auto& [n, x] : list) if (x == v) return n;
-  return list[0].first;
-}
-constexpr std::pair<const char*, Labels> kLabels[] = {{"mix", Labels::Mix}, {"icons", Labels::Icons}, {"text", Labels::Text}, {"both", Labels::Both}};
-constexpr std::pair<const char*, Look> kLooks[] = {{"joined", Look::Joined}, {"boxes", Look::Boxes}};
-
 std::vector<Slot> slotsOf(std::initializer_list<const char*> ids) {
   std::vector<Slot> v;
   for (const char* id : ids) v.push_back({id, "", "", ""});
   return v;
 }
 }  // namespace
+
+const std::vector<Word<Look>> kLooks{{Look::Joined, "joined", "Wedges"}, {Look::Boxes, "boxes", "Buttons"}, {Look::Plate, "plate", "One plate"}, {Look::Bare, "bare", "No ground"}};
+const std::vector<Word<Labels>> kLabels{{Labels::Mix, "mix", "Smart mix"}, {Labels::Icons, "icons", "Icons"}, {Labels::Text, "text", "Words"}, {Labels::Both, "both", "Both"}};
+const std::vector<Word<Place>> kPlaces{{Place::Any, "any", "Everywhere"}, {Place::Arrange, "arrange", "Tracks"}, {Place::Notes, "notes", "Notes"}, {Place::Mixer, "mixer", "Mixer"}};
+const std::vector<Word<Motion>> kMotions{{Motion::Spring, "spring", "Spring out"}, {Motion::Unfold, "unfold", "Unfold"}, {Motion::Pop, "pop", "Pop"}, {Motion::Each, "each", "One by one"}, {Motion::None, "none", "None"}};
+const std::vector<Word<Pointing>> kPointings{{Pointing::Lift, "lift", "Lift"}, {Pointing::Fill, "fill", "Fill"}, {Pointing::Line, "line", "Line"}, {Pointing::Edge, "edge", "Edge"}};
+const std::vector<Word<Middle>> kMiddles{{Middle::Name, "name", "Name"}, {Middle::Dot, "dot", "Dot"}, {Middle::Tool, "tool", "Tool"}, {Middle::Cross, "cross", "Cross"}};
+const std::vector<Word<By>> kBys{{By::Both, "both", "Both"}, {By::LetGo, "letgo", "Let go"}, {By::Click, "click", "Click"}, {By::Through, "through", "Pass through"}};
+const std::vector<Word<Tracks>> kTracks{{Tracks::List, "list", "List"}, {Tracks::Fan, "fan", "Fan"}, {Tracks::Columns, "columns", "Columns"}};
+const std::vector<Word<Asks>> kAsks{{Asks::Pictures, "pictures", "Drawings"}, {Asks::Words, "words", "Words"}, {Asks::Nothing, "nothing", "Nothing"}};
 
 const std::vector<ShapeInfo>& shapes() {
   static const std::vector<ShapeInfo> v{
@@ -61,7 +58,20 @@ Sets defaults() {
   mine.name = "My buttons";
   mine.shape = Shape::Circle;
   mine.slots.resize(8);
-  s.all = {std::move(tools), std::move(edit), std::move(mine)};
+  // the same button, other slots where other things are done. What both have keeps its direction
+  Picker notes;
+  notes.id = "notes";
+  notes.name = "Notes";
+  notes.on = {0, 2};
+  notes.place = Place::Notes;
+  notes.slots = slotsOf({"tool:scissors", "tool:pencil", "tool:pointer", "tool:mute", "tool:eraser"});
+  Picker mixer;
+  mixer.id = "mixer";
+  mixer.name = "Mixer";
+  mixer.on = {0, 2};
+  mixer.place = Place::Mixer;
+  mixer.slots = slotsOf({"smart:solo", "smart:mute", "turn:vol", "smart:arm", "cmd:edit.undo"});
+  s.all = {std::move(tools), std::move(edit), std::move(mine), std::move(notes), std::move(mixer)};
   return s;
 }
 
@@ -86,8 +96,8 @@ Json toJson(const Sets& s) {
   Json list = Json::array();
   for (const Picker& p : s.all) {
     Json j = Json::object();
-    j.set("id", p.id).set("name", p.name).set("on", p.hasTrigger() ? ui::writeTrigger(p.on) : "").set("shape", shapeInfo(p.shape).id);
-    j.set("labels", nameOf(p.labels, kLabels)).set("look", nameOf(p.look, kLooks)).set("size", (double)std::round(p.size * 100) / 100).set("delay", p.delay);
+    j.set("id", p.id).set("name", p.name).set("on", p.hasTrigger() ? ui::writeTrigger(p.on) : "").set("place", idOf(kPlaces, p.place)).set("shape", shapeInfo(p.shape).id);
+    j.set("labels", idOf(kLabels, p.labels)).set("look", idOf(kLooks, p.look)).set("size", (double)std::round(p.size * 100) / 100).set("delay", p.delay);
     Json slots = Json::array();
     for (const Slot& k : p.slots) {
       Json o = Json::object();
@@ -100,13 +110,21 @@ Json toJson(const Sets& s) {
     j.set("slots", std::move(slots));
     list.push(std::move(j));
   }
-  return Json::object().set("v", 1).set("pickers", std::move(list));
+  Json f = Json::object();
+  f.set("motion", idOf(kMotions, s.feel.motion)).set("pointing", idOf(kPointings, s.feel.pointing)).set("middle", idOf(kMiddles, s.feel.middle)).set("by", idOf(kBys, s.feel.by));
+  f.set("tracks", idOf(kTracks, s.feel.tracks)).set("asks", idOf(kAsks, s.feel.asks)).set("last", s.feel.last);
+  return Json::object().set("v", 1).set("feel", std::move(f)).set("pickers", std::move(list));
 }
 
 Sets fromJson(const Json& j) {
   const Json* list = j.find("pickers");
   if (!list || list->type != Json::Arr) return defaults();
   Sets s;
+  if (const Json* f = j.find("feel"); f && f->type == Json::Obj) {
+    s.feel = {wordOf(kMotions, f->get("motion")), wordOf(kPointings, f->get("pointing")), wordOf(kMiddles, f->get("middle")), wordOf(kBys, f->get("by")),
+              wordOf(kTracks, f->get("tracks")), wordOf(kAsks, f->get("asks")), true};
+    if (const Json* l = f->find("last"); l && l->type == Json::Bool) s.feel.last = l->b;
+  }
   for (const Json& o : list->a) {
     if (o.type != Json::Obj || (int)s.all.size() >= kMostPickers) continue;
     Picker p;
@@ -116,10 +134,11 @@ Sets fromJson(const Json& j) {
     if (ui::MouseTrigger t; ui::readTrigger(o.get("on"), t)) p.on = t;
     const std::string shape = o.get("shape");
     for (const ShapeInfo& i : shapes()) if (shape == i.id) p.shape = i.shape;
-    p.labels = byName(o.get("labels"), kLabels, Labels::Mix);
-    p.look = byName(o.get("look"), kLooks, Look::Joined);
-    const double size = o.getNum("size", 1), delay = o.getNum("delay", 0);
-    p.size = std::isfinite(size) ? (float)std::clamp(size, 0.75, 1.6) : 1;
+    p.place = wordOf(kPlaces, o.get("place"));
+    p.labels = wordOf(kLabels, o.get("labels"));
+    p.look = wordOf(kLooks, o.get("look"));
+    const double size = o.getNum("size", 0.82), delay = o.getNum("delay", 0);
+    p.size = std::isfinite(size) ? (float)std::clamp(size, 0.75, 1.6) : 0.82f;
     p.delay = std::isfinite(delay) ? std::clamp(delay, 0.0, 1.0) : 0;
     if (const Json* v = o.find("slots"); v && v->type == Json::Arr)
       for (const Json& k : v->a) {

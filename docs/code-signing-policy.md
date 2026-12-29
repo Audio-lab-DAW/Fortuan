@@ -13,9 +13,9 @@ programs for free. Once it is accepted, this applies to every signed release:
 ## Who does what
 | Role | Who |
 | --- | --- |
-| Authors (may change the source) | [Audio-lab-DAW](https://github.com/Audio-lab-DAW) |
-| Reviewers (check changes sent in by others) | [Audio-lab-DAW](https://github.com/Audio-lab-DAW) |
-| Approvers (approve each release for signing) | [Audio-lab-DAW](https://github.com/Audio-lab-DAW) |
+| Authors (may change the source) | [Fortuan421](https://github.com/Fortuan421) |
+| Reviewers (check changes sent in by others) | [Fortuan421](https://github.com/Fortuan421) |
+| Approvers (approve each release for signing) | [Fortuan421](https://github.com/Fortuan421) |
 
 Everyone with one of these roles must use multi-factor authentication for GitHub and for SignPath. Every release is approved by hand before it is signed.
 
@@ -23,4 +23,4 @@ Everyone with one of these roles must use multi-factor authentication for GitHub
 See the [privacy policy](../PRIVACY.md).
 
 ## Reporting a problem
-If a signed file looks wrong, open an [issue](https://github.com/Fortuan-Audio/Fortuan/issues), or write to SignPath at support@signpath.io.
+If a signed file looks wrong, open an [issue](https://github.com/Fortuan421/Fortuan/issues), or write to SignPath at support@signpath.io.

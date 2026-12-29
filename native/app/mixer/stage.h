@@ -75,6 +75,7 @@ class StagePane : public View {
 
   void setCam(int view);                 // RoomCam::View
   void zoom(float by);
+  void moveAll();                        // everything in the picture moves: the camera turned, the room changed
   void resetCam();
   bool holding(int track) const { return fDrag.track == track && (fDrag.kind == Drag::Sound || fDrag.kind == Drag::Take); }
 
@@ -156,7 +157,6 @@ class StagePane : public View {
   void look();                           // the camera for this size and room
   void project();                        // the balls on the screen, their labels, and what of it has to be drawn again
   void layBars();
-  void moveAll();                        // everything in the picture moves: the camera turned, the room changed
   void drop(const Hit& h);               // the menu of a drop-down
   void press(const Hit& h);
   void hot(const Hit& h);

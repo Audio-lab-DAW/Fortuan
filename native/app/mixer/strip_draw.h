@@ -27,7 +27,11 @@ inline SkColor fxBlock() { return pageC(0xff1f222a); }
 inline SkColor levelBlock() { return pageC(0xff23262f); }
 inline SkColor channelLine() { return pageC(0xff2b2e37); }
 inline SkColor tileFace(bool sel) { return pageC(sel ? 0xff383d49 : 0xff2d313a); }
-inline SkColor selectedGround() { return mix(pageC(kRow), pageC(kSlate), 0.65f); }
+inline SkColor selectedGround() { return pageC(0xff2b2f39); }
+inline SkColor inkC();
+// The frame around the selected channels, white as the selected tracks have it (Ilja, 28 Dec 2026: "much clearer")
+inline constexpr float kPickW = 2;
+inline SkColor pickC() { return pageTheme().light ? inkC() : SK_ColorWHITE; }
 inline SkColor masterGround() { return pageC(0xff24272f); }
 inline SkColor masterLine() { return pageC(0xff515765); }
 inline constexpr SkColor kKeyInk = 0xff0b0c0f, kSelLamp = 0xfff5c84c, kMasterKey = 0xffa9adb8;

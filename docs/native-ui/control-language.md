@@ -36,6 +36,8 @@ device's own colour. A plug-in's dials have no kind. A slider's handle is one st
 - The strip is for a device with more to listen with than Difference. Difference then leaves the side rail; it comes back
   there while the parameters are hidden, so that what is heard can always be ended.
 - `@compare` is Alt + click on the power button (off at the same loudness), `@diff` is Difference.
+- `@listen` is the Limiter's own cell: Match, and Dry with its `=` joined to it by a line. Only heard, never saved or
+  exported (`devices/listen_keys.h`).
 - The Compressor is the model: `1 Catch | 2 Shape | 3 Level | Side chain | $Listen`.
 
 ## Not built yet

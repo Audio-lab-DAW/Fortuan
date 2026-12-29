@@ -166,7 +166,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Resonant Matter `inst.rmat.add`
   - Starlings `inst.starl.add`
   - Butterfly `inst.bfly.add`
-  - Throat `inst.thrt.add`
+  - Vocal `inst.thrt.add`
   - Canvas `inst.canvs.add`
   - Carousel `inst.carou.add`
   - Rosetta `inst.meldo.add`
@@ -212,7 +212,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Ceiba `fx.ceiba.add`
   - Crystal Forest `fx.obsid.add`
   - Serpent `fx.serp.add`
-  - Throat `fx.thrt.add`
+  - Talk Box `fx.thrt.add`
   - Device from a File… `device.import`
 - Effect Rack
   - Put Track's Effects in a Rack `fx.rack`
@@ -261,6 +261,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Groove Window `groove.window`
 - Make Tempo Follow This Clip… `clip.tempoFollow`
 - Line Up with Lead… `clip.lineUp`
+- Double Vocal… `clip.vocalDouble`
 - Create Fade or Crossfade (Ctrl+Alt+F) `clip.fade`
 - Delete Fades (Ctrl+Alt+Backspace) `clip.fadesOff`
 - Crossfade Selected Clips `clip.xfade`
@@ -551,6 +552,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Look Around `help.tour`
 - Point at Things (F1) `help.tutorial`
 - Tips… `help.tips`
+- Set Up Again… `help.setup`
 - Learn Push… `push.learn`
 - Assistant `help.assistant`
 

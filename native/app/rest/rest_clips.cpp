@@ -652,6 +652,7 @@ void install(AppCore& app) {
   installC(app, C);
   installMix(app, C);
   installFair(app, C);
+  installLimiter(app, C);
   installRacks(app, C);
   installSampled(app, C);
   installPitch(app, C);

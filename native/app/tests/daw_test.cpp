@@ -119,6 +119,23 @@ void write(const fs::path& to, const std::string& xml, const std::string& wav, c
   std::ofstream(to, std::ios::binary) << b;
 }
 
+// Bitwig writes a note's timbre as -1 .. 1, the middle 0; here it is 0 .. 1
+void bitwigTimbre(const fs::path& to) {
+  fm::zip::Writer z;
+  z.add("project.xml", R"(<Project version="1.0"><Application name="Bitwig Studio" version="6.0"/>
+<Structure><Track contentType="notes" name="Lead" id="t1"><Channel role="regular" id="c1"/></Track></Structure>
+<Arrangement id="ar"><Lanes timeUnit="beats" id="l0"><Lanes track="t1" id="l1"><Clips id="k1"><Clip time="0" duration="4"><Notes id="n1"><Note time="0" duration="4" key="60">
+<Lanes id="nl"><Points unit="linear" id="p1"><Target expression="timbre"/><RealPoint time="0" value="-1"/><RealPoint time="1" value="0"/><RealPoint time="2" value="1"/></Points></Lanes>
+</Note></Notes></Clip></Clips></Lanes></Lanes></Arrangement></Project>)", true);
+  z.finish();
+  std::ofstream(to, std::ios::binary) << z.bytes();
+  imports::Project p;
+  std::string err;
+  const bool ok = imports::readForeign(to.string(), p, err, false) && p.tracks.size() == 1 && p.tracks[0].clips.size() == 1 && p.tracks[0].clips[0].notes.size() == 1;
+  const std::vector<imports::FPt> t = ok ? p.tracks[0].clips[0].notes[0].timbre : std::vector<imports::FPt>{};
+  check(t.size() == 3 && nearly(t[0].v, 0) && nearly(t[1].v, 0.5) && nearly(t[2].v, 1), "Bitwig's timbre, its middle stays the middle " + err);
+}
+
 const song::SlotClip* slotNamed(const song::Song& s, const std::string& track, const char* scene) {
   for (auto& sc : s.ses.scenes) if (sc.name == scene) return s.ses.slot(track, sc.id);
   return nullptr;
@@ -220,6 +237,8 @@ int main(int argc, char** argv) {
   }
   write(out / "other.dawproject", theProject(), wav, imports::vstPreset(kId, sound, "WINDOW"));
   check(imports::isForeign(file) && imports::foreignKind(file) == "DAWproject", "the app knows the file by its name");
+
+  bitwigTimbre(out / "bitwig.dawproject");
 
   std::string err;
   imports::Project peek;

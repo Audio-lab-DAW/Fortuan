@@ -25,6 +25,7 @@
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
 #include "json.h"
+#include "mixer/mixer.h"
 #include "pianoroll/piano_roll.h"
 #include "picker/picker.h"
 #include "platform/fontmgr.h"
@@ -224,6 +225,9 @@ void testJson() {
   s.all[1].delay = 0.15;
   s.all[0].slots[1] = {"smart:solo", "My solo", "eye", "this:t2"};
   s.all[2].slots[4] = {"cmd:edit.undo", "", "", ""};
+  s.all[2].look = Look::Plate;
+  s.all[2].place = Place::Mixer;
+  s.feel = {Motion::Each, Pointing::Edge, Middle::Cross, By::Through, Tracks::Columns, Asks::Nothing, false};
   bool ok = false;
   const Sets b = fromJson(frame::Json::parse(toJson(s).dump(), &ok));
   check(ok && b == s, "Kept and read again: the same");
@@ -286,7 +290,11 @@ void testGesture(Rig& R) {
   check(o && !R.P().open() && R.A->tool == T::Pointer && !R.app->ui().menuOpen(R.app->ui().root()), "A right click closes it, and opens no menu");
   o = keptOpen();
   R.dn(c); R.up(c);
-  check(o && !R.P().open(), "The button once more in the middle closes it");
+  check(o && !R.P().open() && R.A->tool == T::Eraser, "The button once more in the middle: the tool before this one");
+  o = keptOpen();
+  check(R.P().layer() && R.P().layer()->board().rest == "Back to Eraser", "And the middle says so");
+  R.dn(c, 0); R.up(c, 0);
+  check(o && !R.P().open() && R.A->tool == T::Eraser, "A click there does the same");
   o = keptOpen();
   R.dn(c + SkPoint{0, 120}, 0); R.up(c + SkPoint{0, 120}, 0);
   check(o && !R.P().open() && R.A->tool == T::Pointer, "A click where there is no slot closes it");
@@ -573,6 +581,170 @@ void testNeighbours(Rig& R) {
   check(!frame::ownData(R.app->frame().prefs, picker::kPref) && !frame::ownData(R.app->frame().prefs, picker::kWheel), "The pickers are in the settings backups");
 }
 
+// every choice of "All pickers", and the places
+void testFeel(Rig& R) {
+  using namespace picker;
+  R.fresh();
+  const SkPoint c = R.middle();
+  auto with = [&](const std::function<void(Feel&)>& f, const std::function<void(Sets&)>& g = {}) {
+    R.clean();
+    R.give([&](Sets& s) { f(s.feel); if (g) g(s); });
+    R.A->setTool(T::Pointer);
+  };
+  with([](Feel& f) { f.by = By::LetGo; });
+  R.A->setTool(T::Mute); R.hold(c); R.up(R.slot(1)); R.settle();
+  R.dn(c); R.up(c);
+  check(!R.P().open() && R.A->tool == T::Mute, "Let go: a tap in the middle is the tool before this one");
+  R.settle(); R.hold(c); R.mv(R.slot(1)); R.frame(); R.mv(c); R.up(c);
+  check(!R.P().open() && R.A->tool == T::Mute, "Let go: out and back closes it, nothing changed");
+  R.settle(); R.hold(c); R.up(R.slot(0));
+  check(R.A->tool == T::Scissors, "Let go: on a slot it picks");
+
+  with([](Feel& f) { f.by = By::Click; });
+  R.hold(c); R.up(R.slot(1)); R.settle(.2);
+  check(R.P().open() && R.A->tool == T::Pointer, "Click: letting go on a slot picks nothing, it stays");
+  R.dn(R.slot(1), 0); R.up(R.slot(1), 0);
+  check(!R.P().open() && R.A->tool == T::Pencil, "Click: a click does");
+
+  with([](Feel& f) { f.by = By::Through; });
+  R.hold(c); R.mv(R.slot(1)); R.frame();
+  check(R.P().held(), "Pass through: on the slot it waits");
+  const SkPoint way = R.slot(1) - c;
+  R.mv(c + way * 3);
+  check(!R.P().open() && R.A->tool == T::Pencil, "Pass through: out of its edge it is picked, the button still down");
+  const double x0 = R.A->view().x0;
+  R.mv(c + way * 4); R.up(c + way * 4); R.settle();
+  check(R.A->view().x0 == x0 && !R.app->ui().captured() && R.A->tool == T::Pencil, "And its release reaches nothing");
+  with([](Feel& f) { f.by = By::Through; }, [](Sets& s) { s.all[0].slots[1] = kSolo; });
+  R.hold(c); R.mv(c + way * 3); R.frame();
+  check(R.P().held(), "Pass through: a slot that opens more does not go by itself");
+
+  // it comes to rest the same way whatever the motion, and asks for no more frames
+  for (const auto& w : kMotions) {
+    with([&](Feel& f) { f.motion = w.v; });
+    R.mv(c); R.frame(); R.dn(c); R.frame(); R.frame(); R.frame(); R.frame();
+    R.shot(std::string("motion-") + w.id, SkRect::MakeXYWH(c.x() - 130, c.y() - 110, 260, 180));
+    R.settle(.8);
+    const int d = R.drawn;
+    R.settle(.3);
+    check(R.drawn == d && R.P().held(), std::string("Opening, ") + w.name + ": it comes to rest");
+    R.up(R.slot(1)); R.settle();
+    check(R.A->tool == T::Pencil && R.app->ui().layers().empty(), std::string("Opening, ") + w.name + ": it picks and goes");
+  }
+  // what a pointed slot leaves behind must be gone: the picture after a round trip is the one before
+  auto copy = [&](SkRect q) {
+    SkPixmap pm, cut;
+    R.surf->peekPixels(&pm);
+    std::vector<uint32_t> v;
+    if (pm.extractSubset(&cut, SkRect::MakeLTRB(q.left() * 2, q.top() * 2, q.right() * 2, q.bottom() * 2).round()))
+      for (int y = 0; y < cut.height(); ++y) v.insert(v.end(), cut.addr32(0, y), cut.addr32(0, y) + cut.width());
+    return v;
+  };
+  const SkRect around = SkRect::MakeXYWH(c.x() - 220, c.y() - 180, 440, 340);
+  for (const auto& w : kPointings)
+    for (const auto& k : kLooks) for (const Shape sh : {Shape::Half, Shape::Grid, Shape::Honey, Shape::Column}) {
+      with([&](Feel& f) { f.pointing = w.v; f.last = false; }, [&](Sets& s) { s.all[0].look = k.v; setShape(s.all[0], sh); });
+      R.hold(c); R.settle(.4);
+      const auto before = copy(around);
+      R.mv(R.slot(1)); R.settle(.4);
+      const auto on = copy(around);
+      if (sh == Shape::Half) R.shot(std::string("point-") + w.id + "-" + k.id, SkRect::MakeXYWH(c.x() - 130, c.y() - 110, 260, 180));
+      R.mv(c); R.settle(.5);
+      if (on == before || copy(around) != before) check(false, std::string("Pointing leaves nothing behind: ") + w.name + ", " + k.name + ", " + shapeInfo(sh).name);
+    }
+  check(true, "Pointing: four ways on four looks and four shapes");
+  for (const auto& w : kMiddles) {
+    with([&](Feel& f) { f.middle = w.v; });
+    R.A->setTool(T::Pencil); R.P().actions().noteTool();
+    R.hold(c); R.up(c); R.settle(.3);
+    R.shot(std::string("middle-") + w.id, SkRect::MakeXYWH(c.x() - 130, c.y() - 110, 260, 180));
+    R.dn(c, 0); R.up(c, 0);
+    check(!R.P().open() && (R.A->tool == T::Pencil) == (w.v == Middle::Cross), std::string("Middle, ") + w.name + ": a click there " + (w.v == Middle::Cross ? "closes" : "brings the last tool"));
+  }
+
+  // the tracks as a fan and as columns
+  auto solos = [&] { std::string s; for (auto& t : R.S()->tracks) s += t.solo ? '1' : '0'; return s; };
+  for (const Tracks form : {Tracks::Fan, Tracks::Columns}) {
+    const std::string name = form == Tracks::Fan ? "Fan" : "Columns";
+    with([&](Feel& f) { f.tracks = form; }, [](Sets& s) { s.all[0].slots[0] = kSolo; });
+    R.hold(c); R.mv(R.slot(0)); R.settle(.4);
+    const ListBox* l = R.P().layer() ? R.P().layer()->list() : nullptr;
+    check(l && l->form == form && R.rows() == 4, name + ": the tracks");
+    if (!l) continue;
+    bool ok = true;
+    for (int i = 0; i < 4; ++i) {
+      const SkRect q = l->row(i);
+      ok &= l->at({q.centerX(), q.centerY()}) == i && q.left() >= 4 && q.top() >= 4 && q.right() <= 1436 && q.bottom() <= 896;
+      for (const Spot& s : R.P().layer()->board().L.spots) ok &= !SkRect::Intersects(q, s.r);
+    }
+    check(ok, name + ": each on the screen, over no slot, and hit in its middle");
+    R.mv(R.row(2)); R.settle(.2); R.shot("tracks-" + std::string(form == Tracks::Fan ? "fan" : "columns"));
+    check(R.P().layer()->list() && R.P().layer()->row() == 2, name + ": the hand gets there");
+    R.up(R.row(2)); R.settle();
+    check(solos() == "0010", name + ": let go on one: solo");
+    R.hold(c); R.up(R.slot(0)); R.settle(.3);
+    R.mv(R.row(0)); R.dn(R.row(0), 0); R.mv(R.row(1)); R.up(R.row(1), 0); R.settle(.2);
+    check(solos().substr(0, 2) == "11" && R.P().open(), name + ": slid over two");
+    if (R.P().layer() && R.P().layer()->list()) { const SkRect k = R.P().layer()->list()->clear(); R.dn({k.centerX(), k.centerY()}, 0); R.up({k.centerX(), k.centerY()}, 0); }
+    check(solos() == "0000", name + ": Clear");
+    R.A->clearSolos();
+  }
+  with([](Feel& f) { f.tracks = Tracks::Fan; }, [](Sets& s) { setShape(s.all[0], Shape::Grid); s.all[0].slots[0] = kSolo; });
+  R.hold(c); R.mv(R.slot(0)); R.settle(.4);
+  check(R.P().layer()->list() && R.P().layer()->list()->form == Tracks::List, "Fan beside a grid: a list");
+
+  // the place under the pointer
+  with([](Feel&) {});
+  R.app->frame().cmds.run("view.mixer"); R.settle(.8);
+  const SkRect m = R.A->mixer()->winRect();
+  const SkPoint in{m.centerX(), m.centerY()};
+  R.hold(in);
+  check(R.P().held() && R.P().layer()->board().p.id == "mixer", "Over the Mixer: its own slots");
+  R.shot("place-mixer");
+  R.clean();
+  R.give([](Sets& s) { s.all[4].on = Picker::noTrigger(); });
+  R.hold(in);
+  check(R.P().held() && R.P().layer()->board().p.id == "tools", "Without them: the one for everywhere");
+  R.clean();
+  R.app->frame().cmds.run("view.mixer"); R.settle(.8);
+  R.give([](Sets& s) { s.all[1].on = {0, 2}; s.all[1].place = Place::Notes; });
+  check(R.P().clash(R.P().sets().all[1]).empty() && !R.P().clash(R.P().sets().all[3]).empty(), "Two for one place clash, two places do not");
+  R.give([](Sets&) {});
+  R.clean();
+}
+
+// Tool Bar, Logic Style, Click Tools
+void testWays(Rig& R) {
+  R.fresh();
+  auto tools = [&] { return ui::writeMouseTools(R.A->moreTools()); };
+  auto seen = [&](const char* id) { const ui::BarControl* k = R.A->findControl(id); return k && k->view && !k->view->hidden(); };
+  R.A->setMoreTools(ui::readMouseTools("middle=mute"));
+  R.A->setToolRight(T::Eraser);
+  check(R.A->toolWay() == "bar" && seen("top.toolRight"), "Tool Bar is the usual way");
+  R.A->setToolWay("logic"); R.settle(.2);
+  check(R.A->moreTools().size() == 2 && R.A->moreTools()[0].on == ui::MouseTrigger{kPrimary, 0} && R.A->moreTools()[0].tool == T::Marquee && R.A->toolRight == T::Menu && !seen("top.toolRight") && seen("top.tool3"),
+        "Logic Style: a click and Cmd + click, the user's own tools stay: " + tools());
+  R.A->setMoreTools(ui::readMouseTools("mod+left=glue"));
+  R.A->setToolWay("click"); R.settle(.2);
+  check(R.A->moreTools().size() == 4 && R.A->toolRight == T::Eraser && seen("top.toolRight"), "Click Tools: every click has its own: " + tools());
+  const SkRect lanes = R.A->timeline()->winRect();
+  SkPoint at{0, 0};  // the middle of the clip with notes
+  for (float y = lanes.top() + 4; y < lanes.bottom() && at.y() == 0; y += 6)
+    for (float x = lanes.left() + 4; x < lanes.right() && at.y() == 0; x += 6)
+      if (R.A->timeline()->hitAt({x - lanes.left(), y - lanes.top()}).clipId == "m1") at = {x + 120, y + 24};
+  const size_t had = R.S()->tracks[1].clips.size();
+  R.mv(at, kPrimary); R.dn(at, 1, kPrimary); R.up(at, 1, kPrimary); R.settle(.2);
+  check(R.S()->tracks[1].clips.size() == had + 1 && R.A->tool == T::Pointer, "And it works: Cmd + right click cuts: " + std::to_string(had) + " to " + std::to_string(R.S()->tracks[1].clips.size()) + ", at " + std::to_string(at.x()) + " " + std::to_string(at.y()));
+  R.A->setToolWay("logic");
+  check(tools() == "mod+left=glue", "Each way keeps its own tools");
+  R.A->setToolWay("bar"); R.settle(.2);
+  check(tools() == "middle=mute" && R.A->toolRight == T::Eraser && seen("top.toolRight"), "And Tool Bar is as it was: " + tools() + ", right " + ui::toolInfo(R.A->toolRight).id + (seen("top.toolRight") ? "" : ", no button"));
+  R.A->setToolRight(T::Menu);
+  R.A->setMoreTools({});
+  for (const char* id : {"arrange.toolWay.bar", "arrange.toolWay.logic", "arrange.toolWay.click"}) R.app->frame().prefs.reset(id);
+  R.clean();
+}
+
 void testIdle(Rig& R) {
   R.fresh();
   const SkPoint c = R.middle();
@@ -581,7 +753,7 @@ void testIdle(Rig& R) {
   check(frames(1) == 0, "Closed: no frame is asked for");
   auto pixel = [&](SkPoint p) { SkPixmap pm; R.surf->peekPixels(&pm); return pm.getColor((int)(p.x() * 2), (int)(p.y() * 2)); };
   const picker::Layout L0 = picker::Board(R.P().sets().all[0], R.P().actions(), R.app->ui().theme(), R.app->ui().text(), c, R.app->ui().size()).L;
-  const SkPoint spot{L0.spots[0].r.left() + 5, L0.spots[0].r.top() + 5};
+  const SkPoint spot{L0.spots[0].r.left() + 2, L0.spots[0].r.top() + 2};
   const SkColor before = pixel(spot);
   R.hold(c); R.settle(.6);
   check(pixel(spot) != before && pixel(spot) == (R.app->ui().theme().strip | 0xff000000), "It is drawn without a move of the pointer");
@@ -893,6 +1065,31 @@ void testPage(Rig& R) {
   check(P0(0).look == picker::Look::Boxes, "Look");
   click(R, mid(frame::pickerChoiceRect(L, "size", "1.23")));
   check(P0(0).size > 1.1f, "Size");
+  // what is the same for all of them
+  auto choose = [&](const char* of, const char* v) {
+    ui::View* s = nullptr;
+    std::function<void(ui::View*)> walk = [&](ui::View* k) { if (k->describe() == std::string("Drawings: ") + of) s = k; for (auto& q : k->children()) walk(q.get()); };
+    walk(L);
+    for (ui::View* q = s; q; q = q->parent())
+      if (q->scrolls == 2 || q->scrolls == 3) {
+        auto* roll = static_cast<ui::ScrollView*>(q);
+        roll->scrollTo(std::max(0.f, roll->offset() + s->winRect().top() - q->winRect().top() - 60));
+        break;
+      }
+    R.settle(.4);
+    click(R, mid(frame::pickerChoiceRect(L, of, v)));
+  };
+  for (const auto& w : picker::kMotions) { choose("motion", w.id); if (R.P().sets().feel.motion != w.v) check(false, std::string("Opening: ") + w.name); }
+  for (const auto& w : picker::kPointings) { choose("pointing", w.id); if (R.P().sets().feel.pointing != w.v) check(false, std::string("Pointing: ") + w.name); }
+  for (const auto& w : picker::kMiddles) { choose("middle", w.id); if (R.P().sets().feel.middle != w.v) check(false, std::string("Middle: ") + w.name); }
+  for (const auto& w : picker::kBys) { choose("by", w.id); if (R.P().sets().feel.by != w.v) check(false, std::string("Pick by: ") + w.name); }
+  for (const auto& w : picker::kTracks) { choose("tracks", w.id); if (R.P().sets().feel.tracks != w.v) check(false, std::string("Track list: ") + w.name); }
+  for (const auto& w : picker::kAsks) { choose("asks", w.id); if (R.P().sets().feel.asks != w.v) check(false, std::string("Map asks: ") + w.name); }
+  for (const char* w : {"logic", "click", "bar"}) { choose("way", w); if (R.A->toolWay() != w) check(false, std::string("Tools in bar: ") + w); }
+  check(true, "All pickers: every choice of the page is taken");
+  R.A->setMoreTools({});
+  { picker::Sets s = R.P().sets(); s.feel = {}; R.P().set(s); R.settle(.2); }
+  choose("shape", "circle");
   click(R, mid(named(L, "Reset")));
   check(P0(0) == picker::defaults().all[0], "Reset: as it came");
   // its button
@@ -921,10 +1118,15 @@ void testPage(Rig& R) {
   check(R.P().clash(P0(0)).empty() && R.app->frame().prefs.text("arrange.mouseTools").find("middle") == std::string::npos && named(L, "Use it here").isEmpty(), "Use it here: the button is the picker's now");
   R.app->frame().prefs.reset("arrange.mouseTools");
   // the wheel, another picker, its slots
-  click(R, mid(frame::pickerChoiceRect(L, "wheel", "move")));
+  choose("wheel", "move");
   check(R.app->frame().prefs.text(picker::kWheel) == "move", "The wheel, dragged: it moves the view");
   R.settle(.2);
-  click(R, mid(frame::pickerChoiceRect(L, "wheel", "picker")));
+  choose("wheel", "picker");
+  auto top = [&] {
+    std::function<void(ui::View*)> walk = [&](ui::View* k) { if (k->scrolls == 2 || k->scrolls == 3) static_cast<ui::ScrollView*>(k)->scrollTo(0); for (auto& q : k->children()) walk(q.get()); };
+    walk(L); R.settle(.4);
+  };
+  top();
   const size_t many = R.P().sets().all.size();
   click(R, mid(frame::pickerCardRect(L, ""))); R.key(Key::Down, true); R.key(Key::Enter, true); R.settle(.4);
   check(R.P().sets().all.size() == many + 1 && frame::pickerChosen() == R.P().sets().all.back().id, "+: another picker, and it is the chosen one");
@@ -1070,6 +1272,9 @@ void pictures(Rig& R) {
     if (ui::View* L = pageOf(R)) {
       click(R, mid(frame::pickerCardRect(L, R.P().sets().all[1].id))); R.settle(.3);
       R.shot("page-second" + tag);
+      std::function<void(ui::View*)> down = [&](ui::View* k) { if (k->scrolls == 2 || k->scrolls == 3) static_cast<ui::ScrollView*>(k)->scrollTo(560); for (auto& q : k->children()) down(q.get()); };
+      down(L); R.settle(.4);
+      R.shot("page-all" + tag);
       R.app->ui().closeLayer(L);
     }
     R.settle(.3);
@@ -1104,6 +1309,8 @@ int main(int argc, char** argv) {
       testLists(R);
       testNotes(R);
       testNeighbours(R);
+      testFeel(R);
+      testWays(R);
       testEdit(R);
       testMap(R);
       testPage(R);

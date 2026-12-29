@@ -66,6 +66,8 @@
     fx("bnotes", "grav", "fric");
     fx("spec", "slope", "smooth");
     fx("loud", "target", "");
+    fx("mlim", "gain", "ceil");
+    fx("slim", "gain", "ceil");
     fx("limit", "ceil", "rel");
     fx("clip", "ceil", "knee");
     fx("afilt", "freq", "env");
@@ -124,6 +126,7 @@
     fx("voice", "fm", "pitch");
     fx("duck", "amt", "rl");
     fx("etape", "time", "rep");
+    fx("ech", "beat", "rep");
     fx("bhole", "mass", "hor");
     fx("prism", "amt", "spread");
     fx("rmat", "size", "bright");

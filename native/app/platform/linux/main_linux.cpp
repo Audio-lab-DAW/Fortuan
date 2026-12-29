@@ -31,6 +31,7 @@
 #include <vector>
 
 #include "fn_version.h"
+#include "crash/crash.h"
 #include "bench/b1.h"
 #include "core/app_core.h"
 #include "core/desktops.h"
@@ -109,7 +110,8 @@ uint8_t posOf(SDL_Scancode s) {  // fn::KeyEvent::pos
       SDL_SCANCODE_9, SDL_SCANCODE_0, SDL_SCANCODE_MINUS, SDL_SCANCODE_EQUALS, SDL_SCANCODE_Q, SDL_SCANCODE_W, SDL_SCANCODE_E, SDL_SCANCODE_R, SDL_SCANCODE_T, SDL_SCANCODE_Y,
       SDL_SCANCODE_U, SDL_SCANCODE_I, SDL_SCANCODE_O, SDL_SCANCODE_P, SDL_SCANCODE_LEFTBRACKET, SDL_SCANCODE_RIGHTBRACKET, SDL_SCANCODE_A, SDL_SCANCODE_S, SDL_SCANCODE_D,
       SDL_SCANCODE_F, SDL_SCANCODE_G, SDL_SCANCODE_H, SDL_SCANCODE_J, SDL_SCANCODE_K, SDL_SCANCODE_L, SDL_SCANCODE_SEMICOLON, SDL_SCANCODE_APOSTROPHE, SDL_SCANCODE_Z,
-      SDL_SCANCODE_X, SDL_SCANCODE_C, SDL_SCANCODE_V, SDL_SCANCODE_B, SDL_SCANCODE_N, SDL_SCANCODE_M, SDL_SCANCODE_COMMA, SDL_SCANCODE_PERIOD, SDL_SCANCODE_SLASH};
+      SDL_SCANCODE_X, SDL_SCANCODE_C, SDL_SCANCODE_V, SDL_SCANCODE_B, SDL_SCANCODE_N, SDL_SCANCODE_M, SDL_SCANCODE_COMMA, SDL_SCANCODE_PERIOD, SDL_SCANCODE_SLASH, SDL_SCANCODE_BACKSLASH, SDL_SCANCODE_NONUSBACKSLASH};
+  if (s == SDL_SCANCODE_NONUSHASH) return 47;  // some European keyboards call it that
   for (size_t i = 0; i < std::size(K); ++i) if (K[i] == s) return (uint8_t)(i + 1);
   return 0;
 }
@@ -856,8 +858,14 @@ class LinuxWindow : public fn::Host {
     float x = 0, y = 0;
     SDL_GetMouseState(&x, &y);
     const fn::Phase p = e.type == SDL_EVENT_PINCH_BEGIN ? fn::Phase::Begin : e.type == SDL_EVENT_PINCH_END ? fn::Phase::End : fn::Phase::Change;
-    core->pinch({toPoints(x), toPoints(y), p == fn::Phase::Change && e.scale > 0 ? e.scale : 1.f, p, mods()});
+    // X11 and Wayland both tell the scale since the fingers came down, not since the last event as SDL's header says: taken as it
+    // came, every step zoomed by the whole pinch again (Ilja, 29 Dec 2026)
+    float step = 1;
+    if (p != fn::Phase::Change) pinched = 1;
+    else if (e.scale > 0) { step = e.scale / pinched; pinched = e.scale; }
+    core->pinch({toPoints(x), toPoints(y), step, p, mods()});
   }
+  float pinched = 1;  // the scale of the pinch so far
   void key(const SDL_KeyboardEvent& e) {
     const uint32_t m = modsOf(e.mod);
     const bool alt = e.scancode == SDL_SCANCODE_LALT;
@@ -1110,6 +1118,7 @@ int main(int argc, char** argv) {
     SDL_SetWindowSize(w.win, (int)b.w, (int)b.h);
     SDL_SetWindowPosition(w.win, (int)b.x, (int)b.y);
   }
+  if (installed) fn::crash::begin(w.settingsDir(), FN_DAW_VERSION, FN_BUILD_NUMBER, FN_APP_PLATFORM);
   gGpu.openShaders(w.settingsDir());  // before AppCore: its crash guard sets the mark this looks for
   w.core = std::make_unique<fn::AppCore>(w);  // the window check (--selftest-window) measures the app as it opens
   if (envText("FLATPAK_ID").empty()) w.core->frame().relaunch = fn::frame::relaunchApp;  // a Flatpak's programs all end with the app

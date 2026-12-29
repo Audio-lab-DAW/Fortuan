@@ -1,4 +1,5 @@
 #include "frame/frame.h"
+#include "crash/crash.h"
 #include "frame/settings_keys.h"
 
 #include <algorithm>
@@ -109,6 +110,7 @@ void AppFrame::begin() {
   offerThemes();
   bool found = false;
   session = loadSession(host().settingsDir(), &found);
+  fNewcomer = !found && !prefs.changedCount();
   perf.setDisplayHz(fHost.displayHz());
   if (fSafe) fWin.setTheme(Theme::kDefault);
   else applyLook();
@@ -132,10 +134,10 @@ void AppFrame::begin() {
   });
   if (fWin.root() && !fClock) fClock = fWin.root()->add<ClockView>(*this);
   cmds.install(fWin);
-  updater.setFeeds({"https://github.com/Fortuan-Audio/Fortuan/releases/latest/download/fortuan-native-manifest.json",
+  updater.setFeeds({"https://github.com/Fortuan421/Fortuan/releases/latest/download/fortuan-native-manifest.json",
                     "https://github.com/Audio-lab-DAW/Fortuan421/releases/latest/download/fortuan-native-manifest.json"});  // and the name before the rename
-  updater.setOlderFeed("https://github.com/Fortuan-Audio/Fortuan/releases/download/older-versions/older-versions.json");
-  updater.setOrigin("https://github.com/Audio-lab-DAW/", "https://github.com/Fortuan-Audio/");  // the account before and after its rename
+  updater.setOlderFeed("https://github.com/Fortuan421/Fortuan/releases/download/older-versions/older-versions.json");
+  updater.setOrigin("https://github.com/Audio-lab-DAW/", "https://github.com/Fortuan-Audio/", "https://github.com/Fortuan421/");  // every name the account has had
   updater.onFound = [this] {
     const std::string v = updater.manifest().label();
     if (saidLater(v) || fetchUpdate()) return;
@@ -265,15 +267,16 @@ void AppFrame::openFromSystem(const std::string& path) {
 }
 
 void AppFrame::showStartup() {
-  if (fCrashed) {
+  if (fCrashed || crash::last()) {  // a crash while closing: the guard had finished already
     std::string body = "Fortuan did not close properly last time.";
     if (fSafe) body += " It has happened " + std::to_string(guard.consecutiveCrashes()) + " times in a row, so it started in safe mode: the default look and no plug-ins.";
     else body += " Start normally, or in safe mode: default look, no plug-ins.";
-    openDialog(fWin, "Start in safe mode?", body, {"Safe mode", "Start normally"}, [this](int i) {
+    auto go = [this](int i) {
       if (i == 0) { fSafe = true; notices.post("Safe mode: default look, plug-ins off", 2, Notices::Loud); }
       else { fSafe = false; applyLook(); }
       if (!fSafe) showStartup();  // the normal start continues
-    });
+    };
+    if (!askCrash || !askCrash(body, go)) openDialog(fWin, "Start in safe mode?", body, {"Safe mode", "Start normally"}, go);
     fCrashed = false;  // asked once
     return;
   }
@@ -300,10 +303,13 @@ void AppFrame::showStartup() {
     fStarted = true;
     if (openProject && !fSafe)
       for (const std::string& p : std::exchange(fOpenFirst, {})) { openProject(p); *reopened = true; }
-    if (!*reopened && (prefs.flag("general.startScreen") || (noSong && noSong())) && !fSafe) cmds.run("file.start");
+    if (!fSafe && seeSetupOnce && seeSetupOnce()) {}
+    else if (!*reopened && !fSafe && firstSetup && firstSetup()) {}
+    else if (!*reopened && (prefs.flag("general.startScreen") || (noSong && noSong())) && !fSafe) cmds.run("file.start");
     fStarting = false;
     showNews(true);
     checkUpdatesQuietly();
+    if (sendWaiting) sendWaiting();
   };
   // task SPN: the splash is the loading screen: it shows first, the project opens under it, the start screen follows it
   if (!fSplashShown && prefs.flag("general.splash")) {
@@ -407,6 +413,7 @@ void AppFrame::shutdown() {
   for (auto& id : cmds.recent()) last.push(Json(id));
   session.extra.set("recentCommands", last);
   fn::frame::saveSession(fHost.settingsDir(), session);
+  crash::end();
   guard.finish();
   // the user clicked Update and restart, or Automatic updates has one ready: the swap waits until this process is gone
   updater.closing(restart == NoRestart, systemEnds);

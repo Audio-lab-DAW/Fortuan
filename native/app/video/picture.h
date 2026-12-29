@@ -1,6 +1,7 @@
 // Fortuan Native: the film's picture in a window of its own (docs/native-ui/video.md). It shows the frame at the playhead, also
-// while the film is wound or a moment is moved. A bar crosses it from the left before every moment (a streamer, as conductors
-// of film music have it) and a round flash marks a must; at its foot stands what comes next and in how many beats.
+// while the film is wound or a moment is moved. Before every moment a ring with its picture fills at the top right (Ilja's pick
+// CD3, in place of the bar that crosses the picture for conductors of film music) and a round flash marks a must; at its foot
+// stands what comes next and in how many beats. A, B and C in its title are takes: other music for the same film.
 #pragma once
 #include <memory>
 #include <string>
@@ -22,12 +23,14 @@ class Picture : public ui::Box {
   void refresh();
   void size(float w);                     // of the picture, points
   Screen* screen() const { return fScreen; }
+  ui::Button* takeButton(int i) const { return fTakes[i]; }  // A, B, C in its title
   std::string describe() const override { return "Film picture"; }
 
  private:
   std::vector<ui::MenuItem> own();
   Scorer& fS;
   Screen* fScreen = nullptr;
+  ui::Button* fTakes[3] = {};
 };
 
 class Screen : public ui::View {
@@ -41,9 +44,9 @@ class Screen : public ui::View {
   void playhead();
   void themeChanged() override { invalidate(); }
   const Moment* coming(double* in = nullptr) const;  // the next moment, and in how many seconds
-  float streamer() const;                 // where the bar stands, 0..1, -1 = none
+  float ring(const Moment** of = nullptr) const;  // how far the ring is filled, 0..1, -1 = none
   bool punch() const;
-  bool bars = true, flash = true, words = true;
+  bool rings = true, flash = true, words = true;
 
  private:
   void useful() { tip.clear(); }

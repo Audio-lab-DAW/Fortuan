@@ -1,5 +1,5 @@
-// Fortuan Native: the film over the tracks (docs/native-ui/video.md): one frame for every shot, on it the moments as flags and
-// the mood line, under it the sounds the film asks for, a row for each kind. It lies in seconds: when the tempo changes the
+// Fortuan Native: the film over the tracks (docs/native-ui/video.md): its frames side by side, each shot from its first one on,
+// and under them the film's own sound. On it the moments as flags and the mood line, under it the sounds the film asks for, a row for each kind. It lies in seconds: when the tempo changes the
 // music moves under it. A drag on the frames winds the film; a double-click adds a moment.
 #pragma once
 #include <map>
@@ -14,7 +14,7 @@ namespace fn::video {
 
 class FilmRow : public ui::View {
  public:
-  static constexpr float kH = 56, kRow = 15, kFlag = 20;
+  static constexpr float kH = 56, kRow = 15, kFlag = 20, kWave = 20;
   explicit FilmRow(ui::ArrangeScreen* s) : fS(s) { height(kH); clips = true; outset = 0; scrolls = 1; }
   Scorer* scorer = nullptr;
   void sync();                              // its height: the sounds show in their step
@@ -25,6 +25,7 @@ class FilmRow : public ui::View {
   std::string hintAt(SkPoint p) const override;
   void paintLines(SkCanvas* c, const ui::Ctx& x, const SkRect& area) const;  // the moments through the tracks (ArrTimeline)
   void otherFilm() { fMean.clear(); }
+  float frameH() const;                     // of the frames: the film's own sound takes the rest
   bool rows() const { return fRows; }
   float xOf(double s) const;
   double secAt(float px) const;

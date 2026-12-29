@@ -11,7 +11,7 @@ namespace fn::dev {
 using fm::Value;
 
 namespace {
-enum class Unit { None, Ms, Sec, Hz };
+enum class Unit { None, Ms, Sec, Hz, Beat };
 
 Unit unitOf(const ParamDef& q) {
   if (q.count) return Unit::None;
@@ -20,6 +20,7 @@ Unit unitOf(const ParamDef& q) {
   if (const size_t c = u.find(':'); c != std::string::npos && c > 0) u = u.substr(c + 1);  // as ParamDef::format reads it
   if (u == "ms" || u == "ms1" || u == "vxsp") return Unit::Ms;
   if (u == "s" || u == "s1") return Unit::Sec;
+  if (u == "beat") return Unit::Beat;
   if (u == "Hz" || u == "Hz1" || u == "hz" || u == "hz2") return Unit::Hz;
   return Unit::None;
 }
@@ -137,6 +138,7 @@ double noteValue(const ParamDef& q, double beats, double bpm) {
   switch (unitOf(q)) {
     case Unit::Ms: return q.unit == "sdlM" ? std::round(sec * 1e5) / 100 : sec * 1000;  // the Sample Delay counts in 0.01 ms
     case Unit::Sec: return sec;
+    case Unit::Beat: return beats;
     case Unit::Hz: return 1 / sec;
     default: return 0;
   }

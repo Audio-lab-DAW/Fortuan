@@ -40,6 +40,8 @@ class Scorer {
 
   // ---- the film
   void choose();                              // asks for a file
+  void practice();                            // the short film that comes with the app, for the tutorial and for a try
+  static bool practiceFilm(const std::string& path);  // it is that one
   void open(const std::string& path);
   void close();                               // the song forgets it
   void addSound();                            // the film's own sound on a track of its own that stays with it
@@ -80,10 +82,20 @@ class Scorer {
   void take(double bpm);                      // the song's tempo from here on, straight
   void bend();
   void straight();
+  // for the editor of the film: cuts that nobody marked as a must and that miss a beat by a little
+  struct EditNote { double s = 0; int frames = 0; bool earlier = false; };
+  std::vector<EditNote> editNotes(size_t most = 3) const;
+  std::string say(const EditNote& n) const;   // "Cut at 0:12:08: 2 frames earlier would land"
+  void copyNotes();
+
+  // ---- takes: other music for the same film (Song::useTake)
+  int take() const;
+  void useTake(int i);
 
   // ---- sounds
   std::string addNeed(Sound k, double a, double b);
   void setNeed(const Need& n, const char* label);
+  void setRoom(bool on);                      // the music goes down under speech
   void makeTracks();                          // a track for each kind of sound, staying with the film
 
   // ---- level and export
@@ -107,6 +119,7 @@ class Scorer {
   void showPicture(bool on);
   bool pictureShown() const { return fPicture != nullptr; }
   Picture* picture() const { return fPicture; }
+  Steps* steps() const { return fSteps; }
 
   void playhead(double beat);                 // from the arrangement, every frame while it plays
   void songChanged();

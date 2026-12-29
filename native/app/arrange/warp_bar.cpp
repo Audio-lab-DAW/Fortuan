@@ -8,15 +8,92 @@
 
 #include "arrange/arrange.h"
 #include "arrange/audio_bar.h"
+#include "clips/clips.h"
 #include "pianoroll/pic_look.h"
 #include "yoga/Yoga.h"
 
 namespace fn::ui {
 
 namespace {
-constexpr float kBarH = 30, kSlide = 46, kAmountW = 46, kSensW = 60, kHitsW = 158, kHitsTight = 84;
+constexpr float kBarH = 30, kSlide = 46, kAmountW = 46, kSensW = 60, kAmountTight = 28, kSensTight = 32, kHitsW = 158, kHitsTight = 84;
 constexpr std::pair<double, const char*> kGrids[] = {{0, "Off"}, {1, "1/4"}, {0.5, "1/8"}, {0.25, "1/16"}, {0.125, "1/32"},
                                                      {2 / 3.0, "1/4 triplets"}, {1 / 3.0, "1/8 triplets"}, {1 / 6.0, "1/16 triplets"}};
+
+std::string tempoText(double bpm) {
+  char t[32];
+  std::snprintf(t, sizeof t, "%.2f", bpm);
+  std::string s = t;
+  s.erase(s.find_last_not_of('0') + 1);
+  if (s.back() == '.') s.pop_back();
+  return s;
+}
+// the song's tempo where the clip starts; 0 = no such clip
+double songTempoAt(const song::Song& S, const std::string& id) {
+  for (const song::Track& t : S.tracks)
+    for (const song::Clip& c : t.clips) if (c.id == id) return S.tempo.on() ? S.tempo.bpmAt(c.start) : S.bpm;
+  return 0;
+}
+
+void setClipBpm(ArrangeScreen* A, const std::string& id, double bpm) {
+  song::Song* S = A->song();
+  int ti, ci;
+  if (!S || !S->findClip(id, ti, ci)) return;
+  const size_t steps = S->history().undoSteps().size();
+  std::vector<std::string> fresh;
+  if (!S->setClipBpm(id, bpm, &fresh)) {
+    if (std::fabs(song::Song::clipBpm(S->tracks[ti].clips[ci]) - bpm) > 1e-3 && A->window())
+      A->window()->notify("This Clip BPM is too far from the clip's own (8 times at most)", 1);
+    return;
+  }
+  if (!fresh.empty() && A->onStretched) {  // a clip that had no warp mode gets one by what is in it
+    A->onStretched(fresh);
+    if (S->history().undoSteps().size() > steps + 1) S->squashSince(steps, "Clip BPM");
+  }
+  A->edited(true);
+}
+}  // namespace
+
+std::string clipBpmText(ArrangeScreen* A, const std::string& id) {
+  song::Song* S = A->song();
+  int ti, ci;
+  if (!S || !S->findClip(id, ti, ci)) return "";
+  const double v = song::Song::clipBpm(S->tracks[ti].clips[ci]);
+  return v > 0 ? tempoText(v) : "";
+}
+
+std::vector<MenuItem> clipBpmItems(ArrangeScreen* A, const std::string& id) {
+  std::vector<MenuItem> items;
+  song::Song* S = A->song();
+  int ti, ci;
+  if (!S || !S->findClip(id, ti, ci)) return items;
+  const double now = song::Song::clipBpm(S->tracks[ti].clips[ci]);
+  MenuItem h;
+  h.label = "Song: " + tempoText(songTempoAt(*S, id)) + " BPM, stays";
+  h.disabled = true;
+  items.push_back(h);
+  MenuItem type;
+  type.label = "Type Clip BPM\xE2\x80\xA6";
+  type.tip = "The recording's own tempo. The clip is stretched from it to the song's";
+  type.run = [A, id, now] {
+    song::Song* S = A->song();
+    if (!S || !A->window()) return;
+    askText(*A->window(), "Clip BPM", tempoText(now > 0 ? now : songTempoAt(*S, id)), [A, id](const std::string& v) {
+      std::string s = v;
+      std::replace(s.begin(), s.end(), ',', '.');
+      const double bpm = std::strtod(s.c_str(), nullptr);
+      if (bpm >= 20 && bpm <= 999) setClipBpm(A, id, bpm);
+      else if (A->window()) A->window()->notify("Clip BPM goes from 20 to 999", 1);
+    });
+  };
+  items.push_back(type);
+  for (auto [name, k] : {std::pair{"Half", .5}, std::pair{"Double", 2.0}}) {
+    if (!(now > 0) || now * k < 20 || now * k > 999) continue;
+    MenuItem m;
+    m.label = std::string(name) + " (" + tempoText(now * k) + ")";
+    m.run = [A, id, bpm = now * k] { setClipBpm(A, id, bpm); };
+    items.push_back(m);
+  }
+  return items;
 }
 
 WarpBar::WarpBar(ArrangeScreen* s) : fS(s) {
@@ -51,6 +128,11 @@ WarpBar::WarpBar(ArrangeScreen* s) : fS(s) {
     SkRect r = fMode->winRect();
     if (window()) openMenu(*window(), items, {r.left(), r.bottom() + 4});
   };
+  fBpm = pill(Ic::None, "Clip BPM", true, nullptr, "Clip BPM: the recording's own tempo. The song tempo stays");
+  fBpm->onClick = [this] {
+    SkRect r = fBpm->winRect();
+    if (window() && !fId.empty()) openMenu(*window(), clipBpmItems(fS, fId), {r.left(), r.bottom() + 4});
+  };
   fLink = pill(Ic::None, "Linked: 2", true, [this] { linkMenu(); },
                "These clips warp together: move a marker in one and it moves in all. Cmd-click a clip right above or below to add or remove it");
   fLink->setHidden(true);
@@ -74,8 +156,9 @@ WarpBar::WarpBar(ArrangeScreen* s) : fS(s) {
   pill(Ic::None, "Reset", false, [this] { if (!reset() && window()) window()->notify("Nothing to reset: the clip is as it was when you opened the warp view.", 0); },
        "Put the clip back to when you opened the warp view (undo with Cmd+Z)");
   add<PicSep>();
-  auto slide = [this](const char* name, float w, double v, const char* tip, void (WarpBar::*set)(double, bool)) {
-    add<Label>(name, 1, Label::Mut)->width(w);
+  auto slide = [this](Label*& label, const char* name, float w, double v, const char* tip, void (WarpBar::*set)(double, bool)) {
+    label = add<Label>(name, 1, Label::Mut);
+    label->width(w);
     Slider* s = add<Slider>(kSlide);
     s->tip = tip;
     s->defaultValue = (float)v;
@@ -86,8 +169,8 @@ WarpBar::WarpBar(ArrangeScreen* s) : fS(s) {
     s->onDone = [this] { settled(); };
     return s;
   };
-  fAmount = slide("Amount", kAmountW, fS->wzAmount, "How far Quantize pulls markers to the grid (100% = onto it). They follow while you slide", &WarpBar::setAmount);
-  fSens = slide("Sensitivity", kSensW, fS->wzSens, "Higher finds quieter hits too. The hit markers follow while you slide", &WarpBar::setSensitivity);
+  fAmount = slide(fAmountName, "Amount", kAmountW, fS->wzAmount, "How far Quantize pulls markers to the grid (100% = onto it). They follow while you slide", &WarpBar::setAmount);
+  fSens = slide(fSensName, "Sensitivity", kSensW, fS->wzSens, "Higher finds quieter hits too. The hit markers follow while you slide", &WarpBar::setSensitivity);
   fShutSep = add<PicSep>();
   auto* x = static_cast<PicPill*>(pill(Ic::Close, "", false, [this] { fS->setTool(ArrangeScreen::Tool::Pointer); }, "Leave warp view (Shift+W)"));
   x->danger = true;
@@ -170,6 +253,10 @@ void WarpBar::fit() {
     fTight = tight;
     const float w = tight ? kHitsTight : kHitsW;  // the hits' text grows while the slider beside it moves: its width stays
     if (fHits->minW != w) { fHits->minW = w; YGNodeStyleSetMinWidth(fHits->node(), w); }
+    fAmountName->setText(tight ? "Amt" : "Amount");
+    fAmountName->width(tight ? kAmountTight : kAmountW);
+    fSensName->setText(tight ? "Sens" : "Sensitivity");
+    fSensName->width(tight ? kSensTight : kSensW);
     syncSnap();
     syncTools();
     if (barWidth() <= fFitW - 8) break;
@@ -186,6 +273,8 @@ void WarpBar::syncTools() {
   fMode->setText(std::string(fTight ? "" : "Mode: ") + (m == "beats" ? "Beats" : m == "pitch" ? "Re-Pitch" : m == "cx" ? "Complex" : m == "ton" ? "Tones" : m == "tex" ? "Texture" : "Smooth"));
   if (!fAmount->dragging()) fAmount->setValue((float)fS->wzAmount);
   if (!fSens->dragging()) fSens->setValue((float)fS->wzSens);
+  const std::string own = clipBpmText(fS, fId);
+  fBpm->setText(own.empty() ? (fTight ? "BPM" : "Clip BPM") : fTight ? own : "Clip: " + own + " BPM");
   std::string q = "Off";
   for (auto [v, l] : kGrids) if (std::fabs(c.warpGrid - v) < 1e-9 && v > 0) q = l;
   if (c.groove) q = "Groove";
@@ -268,7 +357,7 @@ void WarpBar::setTools(double amount, double sensitivity) {
   fSens->setValue((float)fS->wzSens);
 }
 
-float WarpBar::barWidth() const { return picBarWidth(fPills, 3) + kAmountW + kSensW + 2 * kSlide + 4 * 4; }
+float WarpBar::barWidth() const { return picBarWidth(fPills, 3) + (fTight ? kAmountTight + kSensTight : kAmountW + kSensW) + 2 * kSlide + 4 * 4; }
 
 bool WarpBar::span(float& top, float& bottom) const {
   if (fId.empty() || fTrack < 0) return false;

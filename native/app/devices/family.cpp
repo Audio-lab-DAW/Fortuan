@@ -3,7 +3,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
+#include "devices/inst_pics.h"
 #include "devices/song_link.h"
 #include "devices/track_pick.h"
 
@@ -31,6 +33,7 @@ const std::vector<DeviceFamily>& families() {
           {"ott", "OTT", "Three bands squashed from above and below at once"},
           {"mband", "Three compressors", "A compressor each for lows, mids and highs, or middle and sides"}}},
       {"Echo", false, {
+          {"ech", "Musical", "Shows every echo under your notes: pick which ones echo, it makes room by itself"},
           {"delay", "Clean", "Repeats that stay as they are"},
           {"tdelay", "Tape", "Repeats that wobble and wear like tape"},
           {"etape", "Machines", "Sixteen tape and analogue echo machines, each with its own character"},
@@ -89,13 +92,13 @@ const std::vector<std::vector<std::string>> kSame = {
     {"reverb.predelay", "hall.pdl", "conv.pdel", "kstone.pdly"},
     {"reverb.lowcut", "hall.lowcut", "conv.lowcut", "kstone.lo"},
     {"hall.shim", "kstone.shimmer"},
-    {"delay.feedback", "tdelay.feedback", "etape.rep", "bdelay.fb"},
+    {"delay.feedback", "tdelay.feedback", "etape.rep", "bdelay.fb", "ech.rep"},
     {"delay.mix", "tdelay.mix", "etape.blend", "bdelay.mix"},
-    {"delay.lowcut", "tdelay.lowcut", "etape.lowc"},
-    {"delay.highcut", "tdelay.highcut", "etape.highc"},
+    {"delay.lowcut", "tdelay.lowcut", "etape.lowc", "ech.lowc"},
+    {"delay.highcut", "tdelay.highcut", "etape.highc", "ech.highc"},
     {"tdelay.wow", "etape.drag"},
     {"tdelay.rate", "etape.drate"},
-    {"tdelay.width", "etape.spread"},
+    {"tdelay.width", "etape.spread", "ech.width"},
     {"ott.lo", "mband.g1"},
     {"ott.mid", "mband.g2"},
     {"ott.hi", "mband.g3"},
@@ -124,6 +127,21 @@ double unitStep(const ParamDef& a, const ParamDef& b) {
   static const char* kMeasures[] = {"s", "ms", "Hz", "dB", "%", "st", "ct", "x"};
   const auto known = [](const std::string& u) { return std::find_if(std::begin(kMeasures), std::end(kMeasures), [&](const char* m) { return u == m; }) != std::end(kMeasures); };
   return known(ua) && known(ub) ? 0 : 1;
+}
+// The time of the Echo's modes in beats: the first counts in beats, the others have a time of their own and a note length beside it.
+double echoBeats(const DeviceDef& d, const DeviceState& s) {
+  if (s.type == "ech") return s.get(d, "beat");
+  auto text = [&](const char* k) { const auto it = s.s.find(k); return it == s.s.end() ? std::string() : it->second; };
+  const std::string sync = text("sync");
+  if (s.type == "etape" && !sync.empty() && sync != "free") {
+    const std::string n = text("note");
+    return 4 / std::max(1.0, n.size() > 2 ? std::atof(n.c_str() + 2) : 4) * (sync == "dotted" ? 1.5 : sync == "triplet" ? 2. / 3 : 1);
+  }
+  if (const size_t at = sync.find('/'); at != std::string::npos)
+    return 4 / std::max(1.0, std::atof(sync.c_str() + at + 1)) * (sync.find("dotted") != std::string::npos ? 1.5 : sync.find("triplet") != std::string::npos ? 2. / 3 : 1);
+  if (sync == "1 bar" || sync == "2 bars") return sync == "1 bar" ? 4 : 8;
+  const ParamDef* p = d.param("time");
+  return p ? s.get(d, "time") * (p->unit == "s" ? 1 : .001) * picTempo() / 60 : 0;
 }
 }  // namespace
 
@@ -200,6 +218,18 @@ fm::Value inMode(const fm::Value& old, const DeviceFamily& f, int mode, const fm
     const auto it = o.s.find(q.key);
     if (it == o.s.end()) continue;
     if (const auto mine = s.s.find(q.key); mine == s.s.end() || mine->second != it->second) { s.s[q.key] = it->second; s.preset.clear(); }
+  }
+  if (familyOfType(o.type, false) == familyOfType("ech", false) && (o.type == "ech") != (m.type == "ech")) {
+    const double was = echoBeats(*od, o);
+    if (was > 0 && std::fabs(echoBeats(*d, s) - was) > 1e-4) {
+      if (m.type == "ech") { const ParamDef* p = d->param("beat"); s.v["beat"] = std::clamp(was, p->lo, p->hi); }
+      else {
+        const ParamDef* p = d->param("time");
+        s.v["time"] = std::clamp(was * 60 / picTempo() * (p->unit == "s" ? 1 : 1000), p->lo, p->hi);
+        s.s["sync"] = "free";
+      }
+      s.preset.clear();
+    }
   }
   // the Drive's curve is that of all three bands of Saturate, and comes back from the middle one
   if (const bool one = o.type == "drive" && m.type == "sat"; one || (o.type == "sat" && m.type == "drive")) {

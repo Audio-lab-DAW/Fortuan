@@ -14,6 +14,7 @@
 #include <thread>
 #include <tuple>
 
+#include "arrange/live_icons.h"
 #include "arrange/arrange.h"
 #include "core/app_core.h"
 #include "core/ui/menu_icons.h"
@@ -455,11 +456,9 @@ void whole(const std::string& out) {
   std::string favName, blueName;
   {
     App a(out, file);
-    // ---- the button at the top left
-    ui::View* top = nullptr;
-    std::function<void(ui::View*)> go = [&](ui::View* v) { if (v->hidden() || top) return; if (v->describe() == "Browser") { top = v; return; } for (auto& k : v->children()) go(k.get()); };
-    go(a.app->arrangement());
-    check(top != nullptr, "the Browser button is at the top left");
+    // ---- the button at the left end of the transport bar
+    ui::View* top = a.app->arrangement()->browserButton();
+    check(top && !top->hidden() && top->describe() == "Browser" && top->winRect().left() < 100, "the Browser button is at the left end of the transport bar");
     if (top) a.click({top->winRect().centerX(), top->winRect().centerY()});
     check(a.dock()->browserOpen(), "a click opens the Browser");
     check(a.B()->hasSamples() && a.in(a.B(), "Samples"), "Samples is a tab in it");
@@ -722,7 +721,11 @@ void side(const std::string& out) {
   BrowserDrawer* B = a.B();
   const ui::View* btn = A->findControl("top.samples")->view;
   const float at = btn->winRect().left();
-  check(at < 100, "the Browser button stands at the left end of the top row: " + std::to_string((int)at));
+  check(at < 100 && A->transportRow()->winRect().contains(btn->winRect().centerX(), btn->winRect().centerY()), "the Browser button stands at the left end of the transport bar: " + std::to_string((int)at));
+  {  // in line with the small arrow over the devices (Ilja, 28 Dec 2026)
+    const ui::View* arrow = D->foldButton();
+    check(arrow && std::fabs(arrow->winRect().left() - btn->winRect().left()) < 1.5f && std::fabs(arrow->winRect().width() - btn->winRect().width()) < 1.5f, "in line with the arrow over the devices: " + std::to_string(arrow->winRect().left()) + " and " + std::to_string(btn->winRect().left()));
+  }
   auto head = [&] { return A->headers()->winRect(); };
   const SkRect head0 = head(), dev0 = D->winRect(), bar0 = A->transportRow()->winRect();
   a.png("40-side-closed.png");
@@ -882,7 +885,7 @@ void right(const std::string& out) {
   check(std::fabs(A->headers()->winRect().left() - head0.left()) < 1 && std::fabs(A->timeline()->winRect().right() - time0.right() + p.width()) < 2, "the tracks end where it begins, their headers did not move");
   check(D->winRect().right() <= p.left() + 1 && D->winRect().left() <= dev0.left() + 1, "so do the devices");
   check(std::fabs(A->transportRow()->winRect().width() - bar0.width()) < 1, "the transport bar keeps the whole width");
-  check(A->findControl("top.samples")->view->winRect().left() < 100, "its button stays at the top left");
+  check(A->findControl("top.samples")->view->winRect().left() < 100, "its button stays at the left");
   check(pref() == "right 312", "the side is kept: " + pref());
   a.png("71-right.png");
   // ---- the grip is on its left edge
@@ -924,7 +927,7 @@ void right(const std::string& out) {
   a.press("Browser menu");
   a.pick("Left");
   a.settle();
-  check(B->winRect().left() < 2 && std::fabs(A->timeline()->winRect().right() - time0.right()) < 1 && pref() == "left 312", "and back at the left");
+  check(B->winRect().left() < 2 && std::fabs(A->timeline()->winRect().right() - time0.right()) < 1 && pref().empty(), "and back at the left");
   // ---- its own window, and docked again by hand
   a.press("Browser menu");
   a.pick("Own window");
@@ -1264,13 +1267,13 @@ void quick(const std::string& out) {
   check(q.left() < s.centerX() && q.right() > s.centerX() - 40 && q.right() <= 1280 && q.bottom() <= 940, "right at the pointer, whole on the screen");
   check(a.app->ui().focused() == Q->searchField() && Q->list()->count() > 40, "it is ready to type, with all effects under it: " + std::to_string(Q->list()->count()));
   type(a, "limi");
-  check(Q->list()->selected() == 0 && Q->list()->at(0)->def->type == "limit", "typed: the best one is marked: " + Q->list()->at(0)->name);
+  check(Q->list()->selected() == 0 && Q->list()->at(0)->def->type == "mlim", "typed: the best one is marked: " + Q->list()->at(0)->name);
   a.png("51-quick-typed.png");
   key(a, Key::Down);
   check(Q->list()->selected() == 1, "the arrows mark the next");
   key(a, Key::Up);
   key(a, Key::Enter);
-  check(!D->quickWindow() && types(a, 0) == was + (was.empty() ? "" : " ") + "limit", "Enter adds it at the end and closes the window: " + types(a, 0) + " (before: " + was + ")");
+  check(!D->quickWindow() && types(a, 0) == was + (was.empty() ? "" : " ") + "mlim", "Enter adds it at the end and closes the window: " + types(a, 0) + " (before: " + was + ")");
   // ---- between two devices
   D->showDevice("");
   a.settle(.6);
@@ -1338,7 +1341,7 @@ void quick(const std::string& out) {
   type(a, "limi");
   a.png("54-mixer-add.png");
   key(a, Key::Enter);
-  check(types(a, 0) == before + " limit", "the Mixer's Add effect takes typing and Enter too: " + types(a, 0));
+  check(types(a, 0) == before + " mlim", "the Mixer's Add effect takes typing and Enter too: " + types(a, 0));
 }
 
 // one click on a preset gives a sound, with the real engine
@@ -1438,13 +1441,13 @@ void live(const std::string& out) {
   auto last = [&] { const Value F = a.track(0).get("fx"); return F.at(F.size() - 1); };
   a.app->showBrowserTab(BrowserDrawer::Effects);
   a.settle();
-  tap("limit");
-  check(types(a, 0) == more + "limit" && D->browserOpen(), "one click adds the effect");
+  tap("mlim");
+  check(types(a, 0) == more + "mlim" && D->browserOpen(), "one click adds the effect");
   const std::string k = turn(std::string(last().get("id").str()), .7);
   const std::string lim = text(last());
   tap("comp");
   check(types(a, 0) == more + "comp", "the next click takes its place: " + types(a, 0));
-  tap("limit");
+  tap("mlim");
   check(text(last()) == lim, "and back with its settings (" + k + ")");
   key(a, Key::Escape);
   a.settle();
@@ -1463,18 +1466,18 @@ void live(const std::string& out) {
   a.app->pointer({PointerEvent::Up, at.x(), at.y() + 40, 0, 1, 0});
   a.settle();
   check(types(a, 0) == before && D->browserOpen(), "a drag back into the Browser adds nothing");
-  tap("limit", 2);
-  check(types(a, 0) == before + " limit" && !D->browserOpen(), "a double-click adds one, once: " + types(a, 0));
+  tap("mlim", 2);
+  check(types(a, 0) == before + " mlim" && !D->browserOpen(), "a double-click adds one, once: " + types(a, 0));
   a.app->showBrowserTab(BrowserDrawer::Effects);
   tap("delay");
-  check(types(a, 0) == before + " limit delay", "the next visit adds beside the kept one: " + types(a, 0));
+  check(types(a, 0) == before + " mlim delay", "the next visit adds beside the kept one: " + types(a, 0));
   a.song()->undo();
   a.app->arrangement()->edited(true);
   a.settle(.4);
   tap("comp");
-  check(types(a, 0) == before + " limit comp", "after an Undo a click begins anew: " + types(a, 0));
+  check(types(a, 0) == before + " mlim comp", "after an Undo a click begins anew: " + types(a, 0));
   key(a, Key::Escape);
-  check(types(a, 0) == before + " limit", "Escape takes only that one away: " + types(a, 0));
+  check(types(a, 0) == before + " mlim", "Escape takes only that one away: " + types(a, 0));
   // ---- Change in a device's side rail: the settings stay there too
   const std::string id(last().get("id").str());
   turn(id, .3);
@@ -1485,7 +1488,7 @@ void live(const std::string& out) {
   check(types(a, 0) == before + " comp" && D->changing(), "Change: one click swaps this device");
   turn(std::string(last().get("id").str()), .6);
   const std::string comp = text(last());
-  tap("limit");
+  tap("mlim");
   check(text(last()) == mine, "back to the first one, as it was");
   tap("comp");
   check(text(last()) == comp, "and to the second one, as it was turned");

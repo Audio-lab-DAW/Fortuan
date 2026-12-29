@@ -3,6 +3,7 @@
 #   settings put <key> <value>   one line of data/settings.env, and what it changes happens at once
 #   settings keep                the trackpad's, mice's and keys' settings (/run/fortuan/input, input_shared.h) stay for the next start
 #   settings fresh               the next start has everything as it came: these settings, networks, Bluetooth devices. Songs stay
+#   settings feel                how hard a click has to be and how strongly the trackpad taps back, told to its driver
 #   settings start               from `prepare`: puts both in place
 # D, RUN and ETC can be other folders for the check (test/settings_test.sh).
 set -u
@@ -14,7 +15,17 @@ keepline() {  # <key> <value>: the file is whole at every moment, also when the 
   { grep -v "^$1=" "$f" 2>/dev/null; echo "$1=$2"; } > "$f.new" && sync "$f.new" && chmod 644 "$f.new" && mv "$f.new" "$f"
 }
 zone() { [ -n "$1" ] && [ -f "/usr/share/zoneinfo/$1" ] && ln -sfn "/usr/share/zoneinfo/$1" "$ETC/localtime.new" && mv -T "$ETC/localtime.new" "$ETC/localtime"; }
+# The driver's numbers (applespi-haptic, 0 to 255). Pressure: 90 is light, 0 leaves it to the trackpad, about 128, and 200 is firm.
+# Strength and softness: "hard" is what the driver comes with, which was much louder than macOS (Ilja, 28 Dec 2026); the other two are a guess
+feel() {
+  local at=${FORTUAN_SYS:-/sys}/module/applespi_tap/parameters press=0 tap="70 64"
+  [ -e "$at/haptic_strength" ] || return 0
+  case "$(sed -n 's/^TRACKPAD_PRESS=//p' "$D/settings.env" 2>/dev/null | tail -1)" in soft) press=90 ;; hard) press=200 ;; esac
+  case "$(sed -n 's/^TRACKPAD_FEEL=//p' "$D/settings.env" 2>/dev/null | tail -1)" in soft) tap="35 96" ;; hard) tap="150 32" ;; esac
+  echo $press > "$at/haptic_click_pressure"; echo "${tap% *}" > "$at/haptic_strength"; echo "${tap#* }" > "$at/haptic_softness"
+}
 case "${1:-}" in
+feel) feel; exit 0 ;;
 put)
   k=${2:-} v=${3-}
   case "$k" in
@@ -22,6 +33,7 @@ put)
     KEY_REPEAT) [[ "$v" =~ ^[0-9]{2,4},[0-9]{1,3}$ ]] || no "No such speed" ;;
     TOUCH_GRAB) [[ "$v" =~ ^(on|off)$ ]] || no "on or off" ;;
     POINTER) [[ "$v" =~ ^(100|150|200|300)$ ]] || no "100, 150, 200 or 300" ;;
+    TRACKPAD_PRESS|TRACKPAD_FEEL) [[ "$v" =~ ^(soft|medium|hard)$ ]] || no "soft, medium or hard" ;;
     FANS) [[ "$v" =~ ^(quiet|normal|high)$ ]] || no "quiet, normal or high" ;;
     WIFI|BLUETOOTH|BATTERY_CARE|TRACKPAD_TAPS) [[ "$v" =~ ^(on|off)$ ]] || no "on or off" ;;   # what the next start does (session, radio, trackpad)
     TIMEZONE) [[ "$v" =~ ^[A-Za-z0-9_+/-]{1,60}$ ]] && [ -f "/usr/share/zoneinfo/$v" ] || no "No such place" ;;
@@ -37,6 +49,7 @@ put)
   case "$k" in
     # at once where the driver with taps runs already; otherwise the next start changes over (trackpad)
     TRACKPAD_TAPS) h=${FORTUAN_SYS:-/sys}/module/applespi_tap/parameters/haptic; [ ! -e "$h" ] || { [ "$v" = on ] && echo 1 || echo 0; } > "$h" ;;
+    TRACKPAD_PRESS|TRACKPAD_FEEL) feel ;;
     TIMEZONE) zone "$v" ;;
     FANS)   # quiet is also a cooler processor (fortuan-pace, docs/native-ui/own-system-settings.md); PACE=full, set by hand, stays
       pace=$(sed -n 's/^PACE=//p' "$D/settings.env" | tail -1)
@@ -57,5 +70,5 @@ start)
   if [ "$(stat -c %s "$D/input" 2>/dev/null)" = "$size" ]; then cp "$D/input" "$RUN/input"; else "$L/fortuan-input-usual" > "$RUN/input"; fi
   chown fortuan: "$RUN/input" 2>/dev/null; chmod 600 "$RUN/input"
   zone "$(sed -n 's/^TIMEZONE=//p' "$D/settings.env" 2>/dev/null | tail -1)"; exit 0 ;;
-*) no "settings put|keep|fresh|start" ;;
+*) no "settings put|keep|fresh|feel|start" ;;
 esac

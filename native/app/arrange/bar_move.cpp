@@ -758,7 +758,7 @@ void BarMover::tile(SkCanvas* c, const Ctx& x, const Tile& t, const SkRect& r, b
   } else {
     const BarControl* k = fS->findControl(t.id);
     const auto& pics = barPictures(t.id);
-    const WebButton* web = k && k->button ? static_cast<const WebButton*>(k->button) : nullptr;
+    const WebButton* web = k && k->button && !k->plain ? static_cast<const WebButton*>(k->button) : nullptr;
     if (!pics.empty()) drawBarPicture(c, pics[0], SkRect::MakeXYWH(cx - 16, cy - 10, 32, 20), th.ink, 0);
     else if (web && (web->icon() || web->pictured)) web->drawPicture(c, x, SkRect::MakeXYWH(cx - 8, cy - 8, 16, 16), th.ink);
     else textAt(c, x, "+", cx - textW(x, "+", 16) / 2, cy + 5, 16, th.lab);
