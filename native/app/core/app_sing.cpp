@@ -13,7 +13,8 @@
 
 namespace fn {
 
-void AppCore::wireSinger() {
+void AppCore::wireSinger() { wireSinger(nullptr); }
+void AppCore::wireSinger(std::unique_ptr<singer::Network> net) {
   const std::string dir = fHost.settingsDir();
   singer::SoulxAt at;
   at.program = singer::singerProgram();
@@ -28,7 +29,8 @@ void AppCore::wireSinger() {
   h.why = [this] { return std::string(fEnergy.jobsWait() ? "power" : "the recording"); };
   h.changed = [this] { fArr->soundChanged(true); };
   h.shows = [this] { vocal::singerShows(*this); };
-  fSinger = fUi.root()->add<singer::Keeper>(singer::makeSoulx(std::move(at)), dir + "/sung", std::move(h));
+  if (!net) net = singer::makeSoulx(std::move(at));
+  fSinger = fUi.root()->add<singer::Keeper>(std::move(net), dir + "/sung", std::move(h));
   song::setSungLines([this](const std::string& track, const fm::Value& inst, const song::TempoMap& tempo, bool live) { return fSinger->dress(track, inst, tempo, live); });
   fArr->onSceneMade = [this] { fSinger->liveDone(); };
   if (fFiles2) fFiles2->exportNote = [this] { return fSinger ? fSinger->exportNote() : std::string(); };

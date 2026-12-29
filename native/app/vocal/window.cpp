@@ -215,7 +215,7 @@ VocalWindow::VocalWindow(AppCore& app) : Box(Box::Panel2, 8, true), fApp(app) {
   fVoiceStep = top->add<Step>(1, "Voice");
   fVoiceStep->width(kVoiceW);
   fVoiceStep->head->add<View>()->grow();
-  fAlg = fVoiceStep->head->add<Button>("SoulX", [this] { voiceMenu(); });
+  fAlg = fVoiceStep->head->add<Button>(sv::algorithms()[0].name, [this] { voiceMenu(); });
   fAlg->drop();
   fAlg->tip = "Network that sings singers";
   fFaces = fVoiceStep->add<Faces>(M);
@@ -779,7 +779,7 @@ void VocalWindow::pick(const std::string& person) {
   if (!ensureClip() || fTrack < 0) return;
   const bool mine = untouched() && !M.text.empty() && !M.rap;
   const Value T = S()->value().get("tracks").at((size_t)fTrack);
-  bool did = robot(T) && sv::setAlgorithm(*S(), fTrack, "both");  // a singer is picked: the Robot effect is off, in the same undo step
+  bool did = robot(T) && sv::setAlgorithm(*S(), fTrack, sv::algorithms()[0].id);  // a singer is picked: the Robot effect is off, in the same undo step
   if (sv::person(T) != person) {
     if (did) S()->amendNext();
     if (sv::setPerson(*S(), fTrack, person)) {
@@ -908,30 +908,44 @@ void VocalWindow::paint(SkCanvas* c, const ui::Ctx& x) {
 }
 
 // ---------------------------------------------------------------------------------------------------- the real voice
-// Only what can sing now is offered: SoulX (Scylla's Band is not built). The old voice is an effect, a card of its own after
+// Only what can sing now is offered (Scylla's Band is not built). The old voice is an effect, a card of its own after
 // the singers, and never stands in for one.
 bool VocalWindow::robot(const Value& track) {
-  const std::string alg = sv::algorithm(track);
-  return alg == "sketch" || alg == "scylla";
+  return sv::algorithm(track) == "sketch";
 }
 void VocalWindow::voiceShows() {
   if (!S()) return;
   song::Song& s = *S();
   const Value T = fTrack < 0 ? Value() : s.value().get("tracks").at((size_t)fTrack);
-  const bool effect = fTrack >= 0 && robot(T), have = fApp.ai() && singer::have(fApp.ai()->store, "soulx");
+  singer::Keeper* K = fApp.singer();
+  const bool effect = fTrack >= 0 && robot(T), have = K && K->network().here();
   std::string text, why;
-  if (!effect && have && fTrack >= 0 && fApp.singer()) {
-    const singer::Keeper::State st = fApp.singer()->state(s.tracks[(size_t)fTrack].id);
+  std::vector<uint8_t> sung(M.notes.size(), kHeard);
+  if (!effect && have && fTrack >= 0) {
+    const std::string id = s.tracks[(size_t)fTrack].id;
+    const singer::Keeper::State st = K->state(id);
+    const int left = st.lines - st.ready - st.failed;  // takes of all singers not sung as they stand now
     if (!st.broken.empty()) text = "Real voice not working", why = st.broken;
-    else if (!st.waits.empty())
+    else if (left > 0 && !st.waits.empty())
       text = st.waits == "power" ? "Real voice waits to save power" : st.waits == "Stop" ? "Real voice sings after Stop" : "Real voice waits for recording";
-    else if (st.lines && st.ready + st.failed < st.lines)
-      text = "Singing line " + std::to_string(st.ready + st.failed + 1) + " of " + std::to_string(st.lines);
-    else if (st.failed) text = std::to_string(st.failed) + (st.failed == 1 ? " line not sung" : " lines not sung");
+    else if (left > st.renewing)
+      text = "Singing " + std::to_string(st.ready + st.failed + 1) + " of " + std::to_string(st.lines);
+    else if (left > 0) text = "Renewing, " + std::to_string(left) + " to go";
+    else if (st.failed) text = std::to_string(st.failed) + " not sung";
+    const double start = M.clip.empty() ? 0 : s.clipValue(M.clip).get("start").num();
+    for (size_t i = 0; i < M.notes.size(); ++i) {
+      const double beat = start + M.notes[i].b + M.notes[i].l / 2;
+      const singer::Keeper::Is is = K->lineIs(id, beat);
+      if (is == singer::Keeper::Is::Failed) sung[i] = kNotSung;
+      else if (is == singer::Keeper::Is::Waiting || is == singer::Keeper::Is::Singing) sung[i] = K->renews(id, beat) ? kRenewing : kFirst;
+    }
   }
   bool moved = false;
+  if (M.sung != sung) M.sung = std::move(sung), fRoll->invalidate();
   if (fReal->describe() != text) fReal->setText(text), moved = true;
   fReal->tip = why;
+  const std::string name = sv::algorithms()[0].name;
+  if (fAlg->describe() != name) fAlg->setText(name), moved = true;
   if (fAlg->hidden() != effect) fAlg->setHidden(effect), moved = true;
   if (fOffer->hidden() != (effect || have)) fOffer->setHidden(effect || have), moved = true;
   if (moved) relayout(), invalidate(), fFaces->invalidate();
@@ -940,10 +954,10 @@ void VocalWindow::voiceShows() {
 void VocalWindow::voiceMenu() {
   if (!S() || !window()) return;
   ui::MenuItem it;
-  it.label = "SoulX";
+  it.label = sv::algorithms()[0].name;
   it.check = it.checked = true;
   it.run = [this] {
-    if (fApp.ai() && !singer::have(fApp.ai()->store, "soulx")) getVoice();
+    if (fApp.singer() && !fApp.singer()->network().here()) getVoice();
   };
   ui::openMenu(*window(), {it}, {fAlg->winRect().left(), fAlg->winRect().bottom() + 2});
 }
