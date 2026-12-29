@@ -35,7 +35,7 @@ final class Work: NSObject, ObservableObject, URLSessionDownloadDelegate {
 
   override init() { super.init(); session = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: nil) }
 
-  var wipes: Bool { chosen?.kind == .stick || chosen?.kind == .disk }
+  var wipes: Bool { chosen?.kind == .stick || chosen?.kind == .disk || (chosen?.kind == .part && chosen?.loses.isEmpty == false) }
   var removes: Bool { chosen?.kind == .remove }
   var rightMac: Bool { inventory.model == theModel }
   var bytes: Int64 { chosen?.kind == .beside ? Int64(size) * gigabyte : 0 }
@@ -129,7 +129,7 @@ final class Work: NSObject, ObservableObject, URLSessionDownloadDelegate {
       ("11-where-given", set(.place) {
         var j = i; j.disks[0].parts[1].size = 399 * gigabyte; j.disks[0].parts.append(Part(id: "disk0s3", content: "Microsoft Basic Data", name: "FORTUAN", size: 100 * gigabyte, uuid: "F"))
         w.inventory = j; w.places = DiskPlan.places(j); w.choose(w.places[1])
-      }), ("12-ready-given", set(.ready)),
+      }), ("12-ready-given", set(.ready) { w.erase = true }),
       ("13-where-again", set(.place) {
         var j = i; j.disks[0].parts[1].size = 435 * gigabyte
         j.disks[0].parts += [Part(id: "disk0s3", content: "EFI", name: "FORTUANMAC", size: 2 * gigabyte, uuid: "S", label: "FORTUAN-START"),
@@ -148,7 +148,7 @@ final class Work: NSObject, ObservableObject, URLSessionDownloadDelegate {
     plan = String(SHA256.hash(data: Data(s.utf8)).map { String(format: "%02x", $0) }.joined().prefix(24))
     failed = nil; page = .work; step = "Starting"; part = 0
     if p.kind == .remove { return run(["remove", p.target, plan]) }
-    download(wipes ? Work.image : Work.files) { [weak self] r in
+    download(chosen?.kind == .stick || chosen?.kind == .disk ? Work.image : Work.files) { [weak self] r in
       guard let self = self else { return }
       switch r {
       case .failure(let e): self.fail("The download stopped. \(e.localizedDescription) Nothing was changed.")

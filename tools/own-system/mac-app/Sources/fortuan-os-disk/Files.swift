@@ -98,17 +98,18 @@ private func cleared(_ p: Part) {
 /// Files that somebody put into a part made for Fortuan OS; what macOS leaves in every part by itself does not count.
 private func files(in p: Part) throws -> [String] { try files(at: opened(p, force: false, look: true)) }
 private func files(at folder: String) throws -> [String] {
-  let macs: Set = [".fseventsd", ".Spotlight-V100", ".Trashes", ".TemporaryItems", ".DS_Store", ".DocumentRevisions-V100", ".com.apple.timemachine.donotpresent"]
+  let macs: Set = [".fseventsd", ".Spotlight-V100", ".Trashes", ".TemporaryItems", ".DS_Store", ".DocumentRevisions-V100", ".com.apple.timemachine.donotpresent", ".PKInstallSandboxManager", ".PKInstallSandboxManager-SystemSoftware"]
   return try FileManager.default.contentsOfDirectory(atPath: folder).filter { !macs.contains($0) && !$0.hasPrefix("._") }
 }
-/// What lies in the Trash of a part: .Trashes/501/...; a Trash that cannot be read stops it.
-private func trash(at folder: String) throws -> [String] {
+/// What lies in the Trash of a part: .Trashes/501/...; macOS lets no program look into it without "Full Disk Access", not even
+/// root, and makes that folder itself in every part it opens. So one that cannot be read counts as empty: it is only the Trash.
+private func trash(at folder: String) -> [String] {
   let bin = folder + "/.Trashes"
   func isFolder(_ at: String) -> Bool { var f: ObjCBool = false; return FileManager.default.fileExists(atPath: at, isDirectory: &f) && f.boolValue }
   var there: [String] = []
   if isFolder(bin) {
-    for user in try FileManager.default.contentsOfDirectory(atPath: bin) where isFolder(bin + "/" + user) {
-      there += try FileManager.default.contentsOfDirectory(atPath: bin + "/" + user).filter { $0 != ".DS_Store" && !$0.hasPrefix("._") }
+    for user in (try? FileManager.default.contentsOfDirectory(atPath: bin)) ?? [] where isFolder(bin + "/" + user) {
+      there += ((try? FileManager.default.contentsOfDirectory(atPath: bin + "/" + user)) ?? []).filter { $0 != ".DS_Store" && !$0.hasPrefix("._") }
     }
   }
   return there
@@ -122,7 +123,7 @@ func mustBeEmpty(_ p: Part) throws {
   }
   there = try files(in: p)
   if there.isEmpty {
-    there = try trash(at: statusFolder + "/private/" + p.id)
+    there = trash(at: statusFolder + "/private/" + p.id)
     if let one = there.first { throw Reason(stringLiteral: "The Trash holds files of the part \(p.name), such as \(one). Empty the Trash first. Nothing was changed.") }
   }
   if let one = there.first { throw Reason(stringLiteral: "There are files in the part \(p.name), such as \(one). Move them away first. Nothing was changed.") }
