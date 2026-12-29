@@ -195,10 +195,10 @@ void Roll::paint(SkCanvas* c, const ui::Ctx& x) {
   for (int i = 0; i < (int)M.notes.size(); ++i) {
     const uint8_t k = state(i);
     if (k == kHeard || (state(i - 1) == k && M.notes[(size_t)i].line == M.notes[(size_t)i - 1].line)) continue;
-    const char* t = k == kFirst ? "Being sung" : k == kRenewing ? "Renewing" : "Not sung";
+    const char* t = k == kFirst ? "Being sung" : k == kRenewing ? "Renewing" : k == kNoVoice ? "No voice yet" : "Not sung";
     float left = xOf(M.notes[(size_t)i].b) + 5;
     for (const SkRect& r : named)
-      if (left < r.right() + 8 && left + 70 > r.left()) left = r.right() + 8;
+      if (left < r.right() + 8 && left + saidWidth(x, t, x.th.fs2) > r.left()) left = r.right() + 8;
     say(c, x, t, left, 13, x.th.fs2, k == kRenewing ? x.th.mut : k == kNotSung ? x.th.rec : x.th.ink);
   }
   const int at = noteAt(M, M.beat);
@@ -208,7 +208,7 @@ void Roll::paint(SkCanvas* c, const ui::Ctx& x) {
     const SkRect r = noteRect(i);
     const bool out = !M.rap && (n.m < M.who->lo || n.m > M.who->hi);
     const SkColor col = out ? ui::mix(x.th.rec, x.th.display, .75f) : i == at ? bright : blue;
-    if (state(i) == kFirst) {
+    if (state(i) == kFirst || state(i) == kNoVoice) {  // silent: hollow
       c->drawRRect(SkRRect::MakeRectXY(r, 2, 2), fill(ui::withAlpha(col, .2f)));
       c->drawRRect(SkRRect::MakeRectXY(r.makeInset(.5f, .5f), 2, 2), stroke(col, 1));
     } else

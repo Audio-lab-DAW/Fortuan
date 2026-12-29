@@ -101,6 +101,37 @@ class WordsBox : public ui::TextArea {
   bool had = false;
 };
 
+// the download's offer under the singers. point(): Play was pressed and no singer is there yet, so a ring beats twice round the button
+class Offer : public View {
+ public:
+  Button* get = nullptr;
+  void point() {
+    fFrom = -1, fOn = true;
+    animate();
+    invalidate();
+  }
+  std::string describe() const override { return fOn ? "Offer, pointed at" : "Offer"; }
+  bool tick(double now) override {
+    if (!fOn) return false;
+    if (fFrom < 0) fFrom = now;
+    fAt = now - fFrom;
+    fOn = fAt < 1.2;
+    invalidate();
+    return fOn;
+  }
+  void stilled() override { fOn = false; }
+  void paintOver(SkCanvas* c, const ui::Ctx& x) override {
+    if (!fOn || !get) return;
+    const float beat = (float)std::fabs(std::sin(fAt / .6 * 3.14159265));
+    const SkRect r = get->frame().makeOutset(2, 2);
+    c->drawRRect(SkRRect::MakeRectXY(r, x.th.radius + 2, x.th.radius + 2), stroke(ui::withAlpha(x.th.ink, .35f + .65f * beat), 2));
+  }
+
+ private:
+  double fFrom = -1, fAt = 0;
+  bool fOn = false;
+};
+
 class VocalWindow : public ui::Box {
  public:
   explicit VocalWindow(AppCore& app);
@@ -236,8 +267,9 @@ VocalWindow::VocalWindow(AppCore& app) : Box(Box::Panel2, 8, true), fApp(app) {
   fFaces->grow();
   fFaces->onPick = [this](const std::string& id) { pick(id); };
   fFaces->onRobot = [this] { pickRobot(); };
-  fOffer = fVoiceStep->add<View>();
-  fOffer->row().gap(8).height(26);
+  Offer* offer = fVoiceStep->add<Offer>();
+  fOffer = offer;
+  offer->row().gap(8).height(28);
   {
     const singer::NetFile* n = singer::netFile("soulx");
     fOffer->add<Label>("Real singers: " + std::to_string(n ? std::lround(n->file.mb) : 0) + " MB download", 2, Label::Mut)->oneLine();
@@ -245,6 +277,7 @@ VocalWindow::VocalWindow(AppCore& app) : Box(Box::Panel2, 8, true), fApp(app) {
   fOffer->add<View>()->grow();
   fGet = fOffer->add<Button>("Get real voice", [this] { getVoice(); });
   fGet->setOn(true);
+  offer->get = fGet;
   fGet->tip = "Download a network that sings like a person. Once";
   fWordsStep = top->add<Step>(2, "Words");
   fWordsStep->grow();
@@ -832,6 +865,7 @@ void VocalWindow::setLike(const std::string& like) {
 }
 
 void VocalWindow::play() {
+  if (fOffer && !fOffer->hidden() && arr() && !arr()->playing()) static_cast<Offer*>(fOffer)->point();  // no voice yet: the silence has a reason
   if (!arr() || !S()) return;
   if (arr()->playing()) {
     arr()->stop();
@@ -1014,16 +1048,19 @@ void VocalWindow::voiceShows() {
   const bool effect = fTrack >= 0 && sv::robot(T), have = K && K->network().here();
   std::string text, why;
   std::vector<uint8_t> sung(M.notes.size(), kHeard);
+  if (!effect && !have && fTrack >= 0) sung.assign(M.notes.size(), kNoVoice);
   if (!effect && have && fTrack >= 0) {
     const std::string id = s.tracks[(size_t)fTrack].id;
     const singer::Keeper::State st = K->state(id);
     const int left = st.lines - st.ready - st.failed;  // takes of all singers not sung as they stand now
+    // one number for all of them: how much of it stands as it is now (lines on screen and takes of doubles are not the same)
+    const std::string done = " " + std::to_string(st.lines ? std::min(99, (st.ready + st.failed) * 100 / st.lines) : 0) + " %";
     if (!st.broken.empty()) text = "Real voice not working", why = st.broken;
     else if (left > 0 && !st.waits.empty())
       text = st.waits == "power" ? "Real voice waits to save power" : st.waits == "Stop" ? "Real voice sings after Stop" : "Real voice waits for recording";
     else if (left > st.renewing)
-      text = "Singing " + std::to_string(st.ready + st.failed + 1) + " of " + std::to_string(st.lines);
-    else if (left > 0) text = "Renewing, " + std::to_string(left) + " to go";
+      text = "Singing" + done;
+    else if (left > 0) text = "Renewing" + done;
     else if (st.failed) text = std::to_string(st.failed) + " not sung";
     const double start = M.clip.empty() ? 0 : s.clipValue(M.clip).get("start").num();
     for (size_t i = 0; i < M.notes.size(); ++i) {

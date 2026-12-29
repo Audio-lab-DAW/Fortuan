@@ -625,6 +625,13 @@ int main(int argc, char** argv) {
     auto alg = [&] { return sv::algorithm(R.song().value().get("tracks").at((size_t)vocal())); };
     auto shown = [&](const std::string& n) { return part(n) != nullptr; };
     check(shown("Get real voice") && shown("Real singer"), "with no network there, the Voice step offers its download");
+    press("Play");
+    R.settle(0.2);
+    check(shown("Offer, pointed at"), "Play points at the download");
+    R.shot("16-point");
+    press("Stop");
+    R.settle(1.5);
+    check(!shown("Offer, pointed at"), "and the pointing ends");
     check(!shown("Quick sketch") && !shown("Sketch sings until then"), "no sketch wording");
     R.click(mid(faces, faces->card(6)));
     R.settle(0.4);
@@ -648,7 +655,7 @@ int main(int argc, char** argv) {
     R.app->arrangement()->soundChanged(true);
     R.settle(1.5);
     auto says = [&](const std::string& begin) { return starts(w, begin) != nullptr; };
-    check(!part("Get real voice") && says("Singing 1 of "), "a line never sung shows as being sung");
+    check(!part("Get real voice") && says("Singing "), "a line never sung shows as being sung");
     R.shot("14-first");
     for (int i = 0; i < 160 && (net->done || says("Singing ")); ++i) net->answer(), R.settle(0.5);
     check(!says("Singing ") && !says("Renewing"), "all lines are there, and nothing is said");
@@ -657,7 +664,7 @@ int main(int argc, char** argv) {
     const SkPoint p = mid(roll, roll->noteRect(wide));
     R.ptr(PointerEvent::Move, p), R.ptr(PointerEvent::Down, p), R.ptr(PointerEvent::Move, {p.x(), p.y() - 30}), R.ptr(PointerEvent::Up, {p.x(), p.y() - 30});
     R.settle(1.5);
-    check(says("Renewing, "), "an edited line is renewed, its last version heard");
+    check(says("Renewing "), "an edited line is renewed, its last version heard");
     R.shot("15-renewing");
     R.song().undo(), R.app->arrangement()->edited(true), R.settle(0.4);
     R.app->dropSinger();

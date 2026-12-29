@@ -17,7 +17,7 @@ namespace vox = al::vox;
 using song::vocals::Singer;
 
 // what the parts show: read again after every change of the song
-enum : uint8_t { kHeard = 0, kFirst, kRenewing, kNotSung };  // kFirst: silent until it is sung; kRenewing: its last version is heard
+enum : uint8_t { kHeard = 0, kFirst, kRenewing, kNotSung, kNoVoice };  // kFirst: silent until it is sung; kRenewing: its last version is heard; kNoVoice: the network is not here
 struct Model {
   std::string clip;                // "" = no clip yet
   bool rap = false;

@@ -12,7 +12,7 @@ namespace fn::singer {
 
 namespace {
 constexpr double kLead = .3, kTail = .5;  // seconds of rest around a line: room for the first consonants, and for the voice to die away
-constexpr double kBreath = .26;           // seconds a singer needs between two lines: the last note gives them
+constexpr double kBreath = .3;            // seconds a singer needs between two lines: the last note gives them
 constexpr double kMost = 18;              // seconds: a longer line is sung in parts (the network's memory and patience)
 double num(const fm::Value& v, double d = 0) { return v.isNum() && std::isfinite(v.num()) ? v.num() : d; }
 
@@ -20,7 +20,7 @@ struct Note {
   double a = 0, b = 0, beat = 0, loud = .8;  // seconds of the song, its beat
   int pitch = 60, line = 0, word = 0;        // word: which of `words`
   uint32_t seed = 1;
-  bool first = false;
+  bool first = false, says = false;          // it begins a word; it says a syllable, and does not hold the one before
 };
 // the few settings the choir reads, as the engine holds them
 al::JValue jOf(const fm::Value& v) {
@@ -80,8 +80,10 @@ void partLines(const al::inst::sung::Part& P, int part, const std::string& who, 
     } else {
       std::string s;
       for (const std::string& x : al::vox::splitSounds(ph)) s += (s.empty() ? "" : "-") + x;
-      if (m.line != li || m.wi != wi || words.empty()) { words.push_back(s); n.first = true; }
-      else words.back() += "-" + s;  // a further syllable of the word
+      // each syllable goes to the network as a word of its own: given whole, "until" is sung on its first note and only held on the second
+      n.first = m.line != li || m.wi != wi || words.empty();
+      n.says = true;
+      words.push_back(s);
       li = m.line, wi = m.wi;
       n.line = li;
       n.word = (int)words.size() - 1;
@@ -138,7 +140,7 @@ void partLines(const al::inst::sung::Part& P, int part, const std::string& who, 
         else if (rest > 0) { L.notes.back().sec += rest; t += rest; }  // too short for a rest: the note lasts
       }
       L.loud.push_back({(float)t, (float)N[i].loud});
-      L.notes.push_back({N[i].b - N[i].a, words[(size_t)N[i].word], N[i].pitch, N[i].first ? 2 : 3});
+      L.notes.push_back({N[i].b - N[i].a, words[(size_t)N[i].word], N[i].pitch, N[i].says ? 2 : 3});
       t += N[i].b - N[i].a;
     }
     L.to = L.at + t * bps;
