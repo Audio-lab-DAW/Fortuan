@@ -127,6 +127,12 @@ inline std::vector<Sung> lineEnds(const std::vector<Sung>& N) {
     int w = -1; for (auto& n : N) { if (n.sung) w = n.line * 4096 + n.wi; if (w >= 0 && w == n.line * 4096 + last(n.line)) o.push_back(n); }
     return o;
 }
+// are these notes counted in threes: more of them start a third of a beat in than a quarter or a half
+inline bool tripletGrid(const std::vector<Sung>& N) {
+    int three = 0, four = 0;
+    for (const Sung& n : N) { const double r = n.b - std::floor(n.b + .02); auto at = [r](double x) { return std::fabs(r - x) < .02; }; three += at(1. / 3) || at(2. / 3); four += at(.25) || at(.5) || at(.75); }
+    return three > four;
+}
 // an answer: the last word once more in the gap behind its line, where there is room. end: where the last line's room ends
 inline std::vector<Sung> answers(const std::vector<Sung>& N, double up, double end) {
     std::vector<Sung> out; const std::vector<Sung> E = lineEnds(N);

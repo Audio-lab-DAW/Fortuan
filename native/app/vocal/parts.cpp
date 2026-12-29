@@ -125,12 +125,13 @@ bool Faces::key(const KeyEvent& e) {
 // =================================================================================================== the words
 namespace {
 constexpr float kLineH = 24, kWordGap = 6, kPadW = 4, kSep = 7, kTakeW = 52;
-SkColor tint(int group) {
+}  // namespace
+
+SkColor rhymeTint(int group) {
   // colour: rhymes share one of six colours, readable on the dark and the light panel
   static const SkColor kT[6] = {0xffffb35c, 0xff6cc8ff, 0xffc79bff, 0xff8fdc8a, 0xffff8fa8, 0xffe8dc6a};  // colour: the six rhyme colours
   return kT[group % 6];
 }
-}  // namespace
 
 void Chips::changed() {
   fLines = vox::linesOf(M.text, &M.said);
@@ -228,7 +229,7 @@ void Chips::paint(SkCanvas* c, const ui::Ctx& x) {
       const bool lit = at >= 0 && M.notes[(size_t)at].line == h.line && M.notes[(size_t)at].wi == h.word && M.notes[(size_t)at].text == s.text;
       const float w = saidWidth(x, t, size);
       if (lit) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(cx - 2, h.r.top() + 1, w + 4, h.r.height() - 2), 3, 3), fill(x.th.accent));
-      say(c, x, t, cx, h.r.centerY() + 4.5f, size, lit ? x.th.onAccent : group >= 0 ? tint(group) : x.th.ink);
+      say(c, x, t, cx, h.r.centerY() + 4.5f, size, lit ? x.th.onAccent : group >= 0 ? rhymeTint(group) : x.th.ink);
       cx += w + kSep;
       first = false;
     }

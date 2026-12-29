@@ -274,6 +274,43 @@ int main(int argc, char** argv) {
     for (size_t i = 0; i < N.size(); ++i) end = std::max(end, N.at(i).get("s").num() + N.at(i).get("l").num());
     check(end <= 16.01, "four lines in four bars");
   }
+  // ---- the rap grid's three calls: the steps of a flow, an accent by hand, kick and snare under the clip
+  {
+    for (auto idea : {vox::ON_BEAT, vox::OFF_BEAT, vox::TRIPLETS}) {
+      vocals::writeFlow(s, id2, idea, 0);
+      check(vox::tripletGrid(vocals::sungNotes(s.clipValue(id2))) == (idea == vox::TRIPLETS), "flow " + std::to_string((int)idea) + " is counted in " + (idea == vox::TRIPLETS ? "threes" : "fours"));
+    }
+    check(!vox::tripletGrid({}), "no notes: fours");
+    vocals::writeFlow(s, id2, vox::ON_BEAT, 0);
+    for (const bool stressed : {true, false}) {
+      int i = 0;
+      while (i + 1 < (int)s.clipValue(id2).get("notes").size() && vocals::wordAt(s.clipValue(id2), i).accent != stressed) ++i;
+      const std::string was = text(s.clipValue(id2).get("notes"));
+      const Value n = s.clipValue(id2).get("notes").at((size_t)i);
+      step(s, "Accent", [&] { return vocals::setAccent(s, id2, i, !stressed); });
+      const Value m = s.clipValue(id2).get("notes").at((size_t)i);
+      const double up = stressed ? -2 : 2;
+      check(m.get("p").num() == n.get("p").num() + up && (stressed ? m.get("v").num() < n.get("v").num() : m.get("v").num() > n.get("v").num()) && vocals::wordAt(s.clipValue(id2), i).accent != stressed, "an accent is higher and louder, without one lower and softer");
+      check(!vocals::setAccent(s, id2, i, !stressed), "as it is already: nothing to do");
+      vocals::setAccent(s, id2, i, stressed);
+      check(text(s.clipValue(id2).get("notes")) == was, "switched twice gives the note back");
+    }
+    // no kit: a plain backbeat
+    const vocals::Drums plain = vocals::drumMarks(s, id2);
+    check(!plain.real && plain.at.size() == (size_t)s.clipValue(id2).get("len").num() && plain.at[0].b == 0 && !plain.at[0].snare && plain.at[1].b == 1 && plain.at[1].snare, "no kit plays: one and three kick, two and four snare");
+    Song d;
+    d.restore(parse(R"({"bpm":120,"tracks":[
+      {"id":"v","name":"Voice","type":"synth","inst":{"preset":"thrt","type":"thrt"},"clips":[]},
+      {"id":"k","name":"Drums","type":"synth","inst":{"preset":"drums","type":"drums"},"clips":[]}]})"), "start");
+    const std::string v = d.addMidiClip(0, 8, 8), k = d.addMidiClip(1, 4, 8);
+    d.setClipNotes(k, enotes({{0, .2, 36}, {4, .2, 36}, {4, .2, 42}, {5, .2, 38}, {5.75, .2, 36}, {7, .2, 39}}), false);
+    const vocals::Drums m = vocals::drumMarks(d, v);
+    std::string got;
+    for (const vocals::DrumMark& q : m.at) got += (q.snare ? "s" : "k") + std::to_string((int)std::lround(q.b * 4)) + " ";
+    check(m.real && got == "k0 s4 k7 s12 ", "the kit's kick, snare and clap under the clip, in its beats: " + got);
+    d.editTrack(1, "Mute", [](Value& t) { t = fm::objWith(t, fm::key("mute"), Value::boolean(true)); return true; });
+    check(!vocals::drumMarks(d, v).real, "a muted kit is not heard");
+  }
   step(s, "Sing", [&] { return vocals::setRap(s, id2, false); });
 
   // the chords of one track alone

@@ -34,25 +34,28 @@ std::string chordName(uint16_t m) {
   return {};
 }
 
-class WordField : public ui::TextField {
- public:
-  WordField(const std::string& text) : TextField(text, "Word", 126) {}
-  std::function<void(bool keep)> done;
-  bool key(const KeyEvent& e) override {
-    if (e.down && e.key == Key::Escape) {
-      if (done) done(false);
-      return true;
-    }
-    return TextField::key(e);
-  }
-  void focusChanged() override {
-    TextField::focusChanged();
-    if (focused()) had = true;
-    else if (had && done) done(true);
-  }
-  bool had = false;
-};
 }  // namespace
+
+bool WordField::key(const KeyEvent& e) {
+  if (e.down && e.key == Key::Escape) {
+    if (done) done(false);
+    return true;
+  }
+  return TextField::key(e);
+}
+void WordField::focusChanged() {
+  TextField::focusChanged();
+  if (focused()) had = true;
+  else if (had && done) done(true);
+}
+std::string wordOf(const Model& m, int i) {
+  if (i < 0 || i >= (int)m.notes.size()) return {};
+  const vox::Sung& n = m.notes[(size_t)i];
+  std::string word;
+  for (const vox::Sung& q : m.notes)
+    if (q.sung && n.sung && q.line == n.line && q.wi == n.wi) word += q.text;
+  return word;
+}
 
 SkRect Roll::grid() const { return SkRect::MakeLTRB(kLeft, kTop, bounds().width() - 2, bounds().height()); }
 float Roll::row() const { return grid().height() / (float)(fHi - fLo + 1); }
@@ -424,12 +427,7 @@ void Roll::editWord(int i) {
   for (size_t k = children().size(); k-- > 0;)  // the field of the time before
     removeChild(children()[k].get());
   if (onSelect) onSelect(i);
-  // the whole word of this note
-  const vox::Sung& n = M.notes[(size_t)i];
-  std::string word;
-  for (const vox::Sung& q : M.notes)
-    if (q.sung && n.sung && q.line == n.line && q.wi == n.wi) word += q.text;
-  auto* f = add<WordField>(word);
+  auto* f = add<WordField>(wordOf(M, i));
   const SkRect r = noteRect(i);
   f->placeNow(SkRect::MakeXYWH(std::clamp(r.left(), 0.f, std::max(0.f, bounds().width() - 126)), std::max(0.f, r.top() - 28), 126, 26));
   fField = f;

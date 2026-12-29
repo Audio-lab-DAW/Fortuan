@@ -9,6 +9,7 @@
 #include <string>
 
 #include "arrange/arrange.h"
+#include "json.h"
 #include "cmds/more_commands.h"
 #include "core/app_core.h"
 #include "core/ui/text_area.h"
@@ -379,15 +380,146 @@ int main(int argc, char** argv) {
   }
   R.shot("7-sound");
 
-  // ---- rap
+  // ---- rap: the grid stands where the melody was
+  auto* flow = static_cast<vocal::FlowGrid*>(nullptr);
+  check(part("Flow grid") == nullptr, "singing shows the roll, no rap grid");
   press("Rap");
   check(sv::wordsOf(clip()).rap, "Rap");
+  flow = static_cast<vocal::FlowGrid*>(part("Flow grid"));
+  check(flow && !part("Melody grid") && !part("Split") && part("Kick and snare marks"), "rap shows the grid with its drum key, no roll, no Split");
+  if (!flow) return 1;
+  press("Need an idea?");
+  ideas = static_cast<vocal::Ideas*>(part("Melody ideas"));
+  if (ideas) R.click(mid(ideas, ideas->card(0))), R.settle(0.3);
+  R.ptr(PointerEvent::Move, {2, 2});
+  press("Hide ideas");
+  check(flow->steps() == 16, "16 steps a bar");
   R.shot("8-rap");
   press("Need an idea?");
   R.shot("9-rap-ideas");
+  ideas = static_cast<vocal::Ideas*>(part("Melody ideas"));
+  if (ideas) {
+    R.ptr(PointerEvent::Move, mid(ideas, ideas->card(1)));
+    R.settle(0.2);
+    R.shot("flow-idea-hover");
+    R.click(mid(ideas, ideas->card(2)));
+    R.settle(0.3);
+    R.ptr(PointerEvent::Move, {2, 2});
+    check(flow->steps() == 12, "the triplet idea shows 12 steps");
+    R.shot("flow-triplets");
+    R.click(mid(ideas, ideas->card(0)));
+    R.settle(0.3);
+    R.ptr(PointerEvent::Move, {2, 2});
+  }
   press("Hide ideas");
+  {
+    auto steps = [&] { return R.song().history().undoSteps().size(); };
+    auto start = [&](int i) { return note(i, "s"); };
+    // two steps to the right: a note with room behind it
+    int i = -1;
+    for (int k = 1; i < 0 && k + 1 < (int)clip().get("notes").size(); ++k)
+      if (start(k + 1) - start(k) >= .75 - 1e-6 && !flow->blockRect(k).isEmpty()) i = k;
+    check(i > 0, "a note with room behind it");
+    if (i > 0) {
+      const std::string was = fm::json::toText(clip().get("notes"));
+      const double was0 = start(i);
+      const size_t n = steps();
+      const SkRect r = flow->blockRect(i);
+      R.drag(mid(flow, r), at(flow, r.centerX() + 2 * flow->stepWide(), r.centerY()));
+      R.settle(0.2);
+      check(std::fabs(start(i) - was0 - .5) < 1e-6, "a drag moves a block by steps");
+      check(steps() == n + 1, "in one undo step");
+      check(start(i) + note(i, "l") <= start(i + 1) + 1e-6, "its length ends at the next");
+      R.shot("flow-dragged");
+      // far past both neighbours: it stays between them, and the note before ends where it begins
+      const SkRect q = flow->blockRect(i);
+      R.drag(mid(flow, q), at(flow, q.centerX() + 30 * flow->stepWide(), q.centerY()));
+      check(start(i) <= start(i + 1) - .25 + 1e-6 && start(i) > start(i - 1), "it stays before the next one");
+      const SkRect q2 = flow->blockRect(i);
+      R.drag(mid(flow, q2), at(flow, q2.centerX() - 30 * flow->stepWide(), q2.centerY()));
+      check(start(i) >= start(i - 1) + .25 - 1e-6 && start(i - 1) + note(i - 1, "l") <= start(i) + 1e-6, "and behind the one before, which is shortened");
+      R.song().undo(), R.song().undo(), R.song().undo(), R.app->arrangement()->edited(true), R.settle(0.2);
+      check(fm::json::toText(clip().get("notes")) == was, "three undos put all back");
+    }
+    const bool accented = sv::wordAt(clip(), 1).accent;
+    const size_t n = steps();
+    R.click(mid(flow, flow->blockRect(1)));
+    R.settle(0.6);
+    check(sv::wordAt(clip(), 1).accent != accented && steps() == n + 1, "a click switches the accent, one step");
+    R.shot("flow-picked");
+    R.click(mid(flow, flow->blockRect(1)));
+    R.settle(0.6);
+    check(sv::wordAt(clip(), 1).accent == accented, "and back");
+    const std::string before = fm::json::toText(clip().get("notes"));
+    R.twice(mid(flow, flow->blockRect(2)));
+    R.settle(0.3);
+    check(flow->wordField() != nullptr, "a double-click opens the word");
+    check(fm::json::toText(clip().get("notes")) == before, "and leaves the accent as it was");
+    R.shot("flow-word");
+    if (flow->wordField()) {
+      R.type("flame");
+      R.key(Key::Enter);
+      R.settle(0.5);
+      check(sv::wordsOf(clip()).text.find("flame") != std::string::npos, "the typed word is in the text: " + sv::wordsOf(clip()).text);
+      check(box->value() == sv::wordsOf(clip()).text, "the box says the same");
+    }
+  }
+  // four lines, four bars, with rhymes, and the song heard
+  sv::setText(R.song(), clipId(), "City never sleeps so I write it in the dark\nEvery little line is a match to a spark\nCounting every step till the pavement start to glow\nQuiet in the room but I'm loud when I flow");
+  R.app->arrangement()->edited(true);
+  R.settle(0.3);
+  sv::writeFlow(R.song(), clipId(), al::vox::ON_BEAT, 0);
+  R.app->arrangement()->edited(true);
+  R.settle(0.4);
+  R.shot("flow-four-bars");
+  press("Play");
+  R.settle(2.3);
+  R.shot("flow-playing");
+  press("Stop");
+  {  // the song's own kick and snare, six bars: the grid scrolls, and a bar with other drums shows its own
+    const int drums = cmds::addInstrumentTrack(*R.app, "drums");
+    check(drums >= 0, "a drum kit");
+    const std::string k = R.song().addMidiClip(drums, 0, 24);
+    std::vector<song::Song::ENote> ns;
+    auto hit = [&](double at, int p) {
+      song::Song::ENote e;
+      e.s = at, e.l = .2, e.p = p;
+      ns.push_back(e);
+    };
+    for (int b = 0; b < 6; ++b) {
+      for (double at : {0.0, 1.75, 2.5}) hit(b * 4 + at, 36);
+      for (double at : {1.0, 3.0}) hit(b * 4 + at, 38);
+      if (b == 2) hit(b * 4 + 3.5, 38), hit(b * 4 + 3.75, 36);
+    }
+    R.song().setClipNotes(k, ns, false);
+    R.song().editClip(clipId(), "Longer", [](fm::Value& c) {
+      c = fm::objWith(c, fm::key("len"), fm::Value::num(24));
+      return true;
+    });
+    sv::setText(R.song(), clipId(), "City never sleeps so I write it in the dark\nEvery little line is a match to a spark\nCounting every step till the pavement start to glow\nQuiet in the room but I'm loud when I flow\nNobody can tell me where I never will go\nI keep it moving even when the night is slow");
+    sv::writeFlow(R.song(), clipId(), al::vox::ON_BEAT, 0);
+    R.app->arrangement()->select({clipId()}, false);
+    R.app->arrangement()->selectTrack(vocal());
+    R.app->arrangement()->edited(true);
+    R.settle(0.5);
+    check(sv::drumMarks(R.song(), clipId()).real, "the marks are the kit's");
+    check(flow->firstBar() == 0, "the first bar is in sight");
+    R.shot("flow-real-drums");
+    ScrollEvent e;
+    const SkPoint p = mid(flow);
+    e.x = p.x(), e.y = p.y();
+    e.dy = -200;
+    R.app->scroll(e);
+    R.settle(0.2);
+    check(flow->firstBar() == 2, "the wheel scrolls to the last bars");
+    R.shot("flow-scrolled");
+    e.dy = 200;
+    R.app->scroll(e);
+    R.settle(0.2);
+    check(flow->firstBar() == 0, "and back");
+  }
   press("Sing");
-  check(!sv::wordsOf(clip()).rap, "and Sing again");
+  check(!sv::wordsOf(clip()).rap && part("Melody grid") && !part("Flow grid"), "and Sing again, the roll is back");
 
   // ---- Clear
   press("Clear");

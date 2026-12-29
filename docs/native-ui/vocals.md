@@ -65,6 +65,14 @@ The Vocal window's Sound step and the Mixer's Stage view show the same singers. 
 
 Tests: `vocals_test`, `vocal_window_test`, `mixer_test --only vocal`, and with the engine `mixer_test --only vocalEngine`.
 
+## The rap grid (`vocal/flow.cpp`)
+- In rap mode the Flow step shows `FlowGrid` instead of the melody grid: one bar a row, four in sight (the wheel scrolls, the playing bar comes
+  into sight), quarter-beat steps, or thirds of a beat when the notes are counted in threes (`vox::tripletGrid`, nothing is saved for it).
+- A block is a syllable; its colour is its rhyme, a tall one is accented. Drag moves it by steps between its neighbours (the one before is
+  shortened, one undo step), a click switches the accent (`setAccent`: higher and louder, as a flow writes one), a double-click its word.
+- Kick and snare above come from the first kit track that plays under the clip (`drumMarks`); a bar with other drums shows its own marks on
+  its row. No kit: a plain backbeat, drawn dim.
+
 ## In the song
 
 A clip has `voc` (the text, sing or rap, the take of each line), a note has `ly` (its letters, its sounds, line, word, slide, vibrato,

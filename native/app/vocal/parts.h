@@ -33,7 +33,12 @@ struct Model {
   double width = 70, back = 0;     // its Width (percent) and Distance (0..1), as heard now
   std::vector<int> takes;
   vox::Said said;
+  song::vocals::Drums drums;       // rap: kick and snare under the clip
 };
+// the colour of rhyme group `group` (words and the rap grid)
+SkColor rhymeTint(int group);
+// the whole word the note at `i` belongs to
+std::string wordOf(const Model& m, int i);
 // the note that sounds at this beat, -1 = none
 int noteAt(const Model& m, double beat);
 
@@ -53,6 +58,16 @@ inline SkPaint stroke(SkColor c, float w) {
 // text with its left edge (align 0), middle (1) or right edge (2) at x, the baseline at y
 void say(SkCanvas* c, const ui::Ctx& x, const std::string& s, float left, float base, float size, SkColor color, int weight = 400, int align = 0);
 float saidWidth(const ui::Ctx& x, const std::string& s, float size, int weight = 400);
+
+// the field a word is typed into, over its note: Enter or a click beside it keeps, Escape leaves
+class WordField : public ui::TextField {
+ public:
+  WordField(const std::string& text) : TextField(text, "Word", 126) {}
+  std::function<void(bool keep)> done;
+  bool key(const KeyEvent& e) override;
+  void focusChanged() override;
+  bool had = false;
+};
 
 // ---- step 1: the six singers as cards with faces
 class Faces : public ui::View {
@@ -159,6 +174,72 @@ class Roll : public ui::View {
   ui::TextField* fField = nullptr;
   int fFieldNote = -1;
 };
+
+// ---- step 3 of a rap: one bar a row, four in sight, the syllables as blocks; rhymes share a colour, an accent stands tall
+class FlowGrid : public ui::View {
+ public:
+  static constexpr int kRows = 4;
+  explicit FlowGrid(Model& m) : M(m) { clips = true; scrolls = 2; }
+  std::function<void(int note)> onSelect, onAccent;  // onAccent: switched over
+  std::function<void()> onAccentBack;                // the click before was the first of two
+  std::function<void(int note, double at, double len, int pitch)> onMove;  // live until onDone
+  std::function<void()> onDone, onDelete;
+  std::function<void(int note, const std::string& word)> onWord;
+  void changed();
+  void beatMoved(double was);
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  void paintOverlay(SkCanvas* c, const ui::Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool key(const KeyEvent& e) override;
+  bool scroll(const ScrollEvent& e, SkPoint p) override;
+  bool canFocus() const override { return true; }
+  Cursor cursorAt(SkPoint p, uint32_t) const override;
+  std::string describe() const override { return "Flow grid"; }
+  int steps() const;                    // of one bar
+  int firstBar() const { return fFirst; }
+  void showBar(int first);              // the first bar in sight
+  SkRect blockRect(int i) const;        // empty = no such note in sight
+  float stepWide() const;
+  void editWord(int i);
+  void endWord(bool keep);
+  ui::TextField* wordField() const { return fField; }
+
+ private:
+  struct Hold {  // a note in the hand, as it was when pressed
+    int note = -1;
+    double b = 0, l = 0, prevL = 0;
+  };
+  int bars() const;
+  int barOf(double beat) const;
+  float xOf(double inBar) const;
+  float rowTall() const;
+  float rowTop(int bar) const;
+  int hit(SkPoint p) const;
+  Hold hold(int i) const;
+  bool slide(const Hold& h, int by);    // `by` steps from where it was, between its neighbours
+  Model& M;
+  std::vector<float> fWide;             // of each syllable, measured once
+  std::vector<int> fGroup;              // its rhyme group, -1 = none
+  bool fLaid = false, fTriplet = false, fMoved = false, fEdited = false;
+  Hold fHold;
+  float fDownX = 0, fWheel = 0;
+  int fFirst = 0, fTapped = -1;
+  ui::TextField* fField = nullptr;
+  int fFieldNote = -1;
+};
+
+// ---- beside its name: which mark is the kick and which the snare
+class DrumKey : public ui::View {
+ public:
+  explicit DrumKey(const Model& m) : M(m) {}
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  std::string describe() const override { return "Kick and snare marks"; }
+
+ private:
+  const Model& M;
+};
+// the two marks: a kick is round, a snare square
+void drumMark(SkCanvas* c, bool snare, float left, float middle, float size, SkColor color);
 
 // ---- the melody ideas beside the grid
 class Ideas : public ui::View {

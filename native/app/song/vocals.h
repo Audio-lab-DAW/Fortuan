@@ -43,6 +43,8 @@ struct NoteWord {
 };
 NoteWord wordAt(const fm::Value& clip, int note);
 bool setWord(Song& s, const std::string& clip, int note, const std::string& word);  // the whole word this note belongs to; the text follows
+// a rapped accent on or off, as a flow writes one: a few steps up and louder, so it is heard. false: it is so already
+bool setAccent(Song& s, const std::string& clip, int note, bool on);
 bool holdVowel(Song& s, const std::string& clip, int note);                         // no word of its own: the vowel before goes on
 bool shapeNote(Song& s, const std::string& clip, int note, const NoteWord& to, bool live = false);  // slide, vibrato, accent, bend
 // how the song says a word from now on, "S IH1 NG"; "" = as in the word list. Every note with this word follows
@@ -85,6 +87,18 @@ bool setAlgorithm(Song& s, int track, const std::string& id);
 const vox::Person& singerOf(const fm::Value& track);
 // what writeMelody / writeFlow would write for this text, in clip beats, without writing it (the window's ideas)
 std::vector<vox::Sung> draft(const Song& s, const std::string& clip, bool rap, int idea, int seed = 0, const std::string& like = "");
+
+// ---- the kick and snare under a clip, in its own beats: of the first kit track that plays there. real = false: no kit plays,
+// a plain backbeat stands in
+struct DrumMark {
+  double b = 0;
+  bool snare = false;
+};
+struct Drums {
+  std::vector<DrumMark> at;  // in time, a kick before a snare of the same beat
+  bool real = false;
+};
+Drums drumMarks(const Song& s, const std::string& clip);
 
 // ---- what fits: the chords and the key at a clip, in clip beats
 vox::Fits fitsAt(const Song& s, const std::string& clip, const std::string& like = "");

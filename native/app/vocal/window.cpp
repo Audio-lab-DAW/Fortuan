@@ -164,6 +164,9 @@ class VocalWindow : public ui::Box {
   WordsBox* fBox;
   Chips* fChips;
   Roll* fRoll;
+  FlowGrid* fFlow;
+  DrumKey* fDrumKey;
+  size_t fAccentSteps = 0;  // the undo steps right after a click switched an accent
   Ideas* fIdeasView;
   Stage* fStage;
   static constexpr int kDials = 7;
@@ -250,6 +253,9 @@ VocalWindow::VocalWindow(AppCore& app) : Box(Box::Panel2, 8, true), fApp(app) {
   fMelodyStep->height(kRow2);
   fFit = fMelodyStep->head->add<Label>("", 2, Label::Mut);
   fFit->oneLine();
+  fDrumKey = fMelodyStep->head->add<DrumKey>(M);
+  fDrumKey->width(112).height(22);
+  fDrumKey->setHidden(true);
   fMelodyStep->head->add<View>()->grow();
   fIdeaB = fMelodyStep->head->add<Button>("Need an idea?", [this] {
     commit();
@@ -310,6 +316,25 @@ VocalWindow::VocalWindow(AppCore& app) : Box(Box::Panel2, 8, true), fApp(app) {
   fRoll->onWord = [this](int i, const std::string& word) {
     if (i < (int)M.notes.size() && sv::setWord(*S(), M.clip, M.notes[(size_t)i].from, word)) changed();
   };
+  fFlow = melody->add<FlowGrid>(M);
+  fFlow->grow();
+  fFlow->setHidden(true);
+  fFlow->tip = "Drag a syllable to move it. Click: accent on or off. Double-click: its word";
+  fFlow->onSelect = fRoll->onSelect;
+  fFlow->onMove = fRoll->onMove;
+  fFlow->onDone = fRoll->onDone;
+  fFlow->onDelete = fRoll->onDelete;
+  fFlow->onWord = fRoll->onWord;
+  fFlow->onAccent = [this](int i) {
+    if (i >= (int)M.notes.size() || !sv::setAccent(*S(), M.clip, M.notes[(size_t)i].from, !M.notes[(size_t)i].acc)) return;
+    fAccentSteps = S()->history().undoSteps().size();
+    changed();
+  };
+  fFlow->onAccentBack = [this] {
+    if (std::exchange(fAccentSteps, 0) != S()->history().undoSteps().size()) return;
+    S()->undo();
+    changed();
+  };
   fIdeasView->onPick = [this](int i) { write(i); };
   fIdeasView->onAgain = [this] {
     ++fSeed;
@@ -318,6 +343,7 @@ VocalWindow::VocalWindow(AppCore& app) : Box(Box::Panel2, 8, true), fApp(app) {
   fIdeasView->onHover = [this](int i) {
     M.ghost = i < 0 || M.clip.empty() ? std::vector<vox::Sung>{} : sv::draft(*S(), M.clip, M.rap, i, fSeed, fLike);
     fRoll->invalidate();
+    fFlow->invalidate();
   };
 
   // ---- 4 sound
@@ -472,6 +498,15 @@ void VocalWindow::refresh() {
   fPlay->setEnabled(!M.notes.empty() || fDirty || arr()->playing());
   fPlay->tip = !M.notes.empty() || fDirty || arr()->playing() ? "" : "Type words first";
   fMelodyStep->setName(M.rap ? "Flow" : "Melody", M.rap ? 70 : 82);
+  M.drums = M.rap && !M.clip.empty() ? sv::drumMarks(s, M.clip) : sv::Drums{};
+  // a rap has its own grid: no pitches to move, no notes to cut in two
+  if (M.rap) fRoll->endWord(true);
+  else fFlow->endWord(true);
+  fRoll->setHidden(M.rap);
+  fFlow->setHidden(!M.rap);
+  fSplit->setHidden(M.rap);
+  fDrumKey->setHidden(!M.rap);
+  fDrumKey->invalidate();
   fIdeaB->setText(fOpen ? "Hide ideas" : "Need an idea?");
   fIdeaB->setOn(fOpen);
   fIdeaB->setEnabled(!M.text.empty());
@@ -490,6 +525,7 @@ void VocalWindow::refresh() {
   fFaces->invalidate();
   fChips->changed();
   fRoll->changed();
+  fFlow->changed();
   fStage->invalidate();
   invalidate();
 }
@@ -596,6 +632,7 @@ std::string VocalWindow::countText() const {
 
 std::string VocalWindow::fitText(bool& bad) {
   bad = false;
+  if (M.notes.empty() && M.rap) return M.text.empty() ? "Type words" : "Press Need an idea?";
   if (M.notes.empty()) return M.text.empty() ? "Type words, or double-click grid to add a note" : "Press Need an idea?, or double-click grid";
   const int wait = M.clip.empty() ? 0 : sv::waiting(S()->clipValue(M.clip), M.said);
   if (wait) return std::to_string(wait) + (wait == 1 ? " syllable waits for a note" : " syllables wait for a note");
@@ -781,7 +818,8 @@ void VocalWindow::beatAt(double beat, bool playing) {
   if (b == was) return;
   M.beat = b;
   if (noteAt(M, was) != noteAt(M, b)) fChips->invalidate(), fFaces->invalidate();
-  fRoll->beatMoved(was);
+  if (M.rap) fFlow->beatMoved(was);
+  else fRoll->beatMoved(was);
 }
 
 // ---------------------------------------------------------------------------------------------------- the sound
