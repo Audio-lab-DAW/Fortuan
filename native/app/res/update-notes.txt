@@ -27,7 +27,7 @@ v1.870 [fixed Files] Bitwig note timbre. Songs from Bitwig keep the timbre of th
 v1.870 [fixed Fortuan OS] Pinch zoom. It follows your fingers.
 v1.870 [better Fortuan OS] Mouse and trackpad. A calmer mouse, and you choose how hard to press and how strong the haptic feedback is.
 v1.870 [better Fortuan OS] Start animation. It always plays to its end.
-v1.870 [better Settings] Long menus. They stay readable and scroll.
+v1.870 [better Look] Long menus. They stay readable and scroll.
 v1.869 [better! Look] Fortuan's own windows are back. The name on the left, the gear and the X on the right, and plug-in windows move again.
 v1.869 [new! Files] REX, Acid and Apple Loops. They follow the song's tempo and bring their own slices.
 v1.869 [new! Tracks] Music to film. Drop a film on the song: six steps lead from its moments to a tempo that fits and a finished mix in it.
