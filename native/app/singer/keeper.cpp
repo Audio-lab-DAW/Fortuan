@@ -13,17 +13,26 @@ namespace fs = std::filesystem;
 namespace {
 fs::path P(const std::string& s) { return fs::u8path(s); }
 
-// how much louder a finished line has to be: every line gets the same level in its sung parts, the one the instrument is made for (instruments/vox.h, level())
-float levelOf(const std::vector<float>& x, const Line& l) {
+// each note's level: what brings the line to the common one, and on top half of what a soft low note lacks beside the others, as a
+// producer would even a voice out
+std::vector<float> levelsOf(const std::vector<float>& x, const Line& l) {
   double t = 0, s = 0;
   size_t n = 0;
+  std::vector<double> rms;
   for (const Syl& y : l.notes) {
     const size_t a = (size_t)((t + .05) * soulx::kRate), b = std::min(x.size(), (size_t)((t + y.sec) * soulx::kRate));
-    if (!y.word.empty()) for (size_t i = a; i < b; ++i) { s += (double)x[i] * x[i]; ++n; }
+    if (!y.word.empty()) {
+      double q = 0;
+      for (size_t i = a; i < b; ++i) q += (double)x[i] * x[i];
+      if (b > a) s += q, n += b - a;
+      rms.push_back(b > a ? std::sqrt(q / (double)(b - a)) : 0);
+    }
     t += y.sec;
   }
-  const double rms = n ? std::sqrt(s / (double)n) : 0;
-  return rms > 1e-4 ? (float)std::min(12., .5 / rms) : 1;
+  const double all = n ? std::sqrt(s / (double)n) : 0, line = all > 1e-4 ? std::min(12., .5 / all) : 1;
+  std::vector<float> o;
+  for (double r : rms) o.push_back((float)(line * (r > 1e-4 && all > 1e-4 ? std::clamp(std::sqrt(all / r), .75, 1.9) : 1)));
+  return o;
 }
 bool blank(const std::vector<float>& x) {
   for (float v : x) if (std::fabs(v) > .003f) return false;
@@ -74,7 +83,7 @@ std::string Keeper::dress(const std::string& track, const fm::Value& inst, const
       if (fs::is_regular_file(P(fileOf(w.key)), ec) && files::readAudio(fileOf(w.key), a, err) && std::lround(a.sr) == soulx::kRate && !a.L.empty()) {
         fs::last_write_time(P(fileOf(w.key)), fs::file_time_type::clock::now(), ec);  // used today: it stays longest
         Sound n;
-        n.level = levelOf(a.L, w.line);
+        n.level = levelsOf(a.L, w.line);
         n.wav = std::make_shared<const std::vector<float>>(std::move(a.L));
         s = &(fSounds[w.key] = std::move(n));
       }
@@ -82,10 +91,11 @@ std::string Keeper::dress(const std::string& track, const fm::Value& inst, const
     if (!s) continue;
     al::shelf::Line l;
     l.at = w.line.at, l.from = w.line.from, l.to = w.line.to, l.wav = s->wav, l.part = w.line.part, l.bps = bps;
-    // the notes' own loudness on top of what the singer made of them, over 30 ms
-    for (const auto& [t, v] : w.line.loud) {
-      if (!l.gain.empty()) l.gain.push_back({std::max(l.gain.back().first, t - .03f), l.gain.back().second});
-      l.gain.push_back({t, s->level * v / .86f});
+    // the notes' own loudness on top of what the singer made of them, from note to note over 60 ms
+    for (size_t i = 0; i < w.line.loud.size(); ++i) {
+      const auto& [t, v] = w.line.loud[i];
+      if (!l.gain.empty()) l.gain.push_back({std::max(l.gain.back().first, t - .06f), l.gain.back().second});
+      l.gain.push_back({t, (i < s->level.size() ? s->level[i] : 1.f) * v / .86f});
     }
     put(std::move(l), w.key);
   }
@@ -228,7 +238,7 @@ void Keeper::finished(const std::string& key, bool ok, const std::string& why) {
     }
     if (ok && l) {  // still wanted: dress() finds it
       Sound s;
-      s.level = levelOf(a.L, *l);
+      s.level = levelsOf(a.L, *l);
       s.wav = std::make_shared<const std::vector<float>>(std::move(a.L));
       fSounds[key] = std::move(s);
     }
