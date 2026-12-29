@@ -67,6 +67,8 @@ const Pic kPics[] = {
     {"target", Family::Sound, "M2.5 8a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0M6 8a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"},
     {"lock", Family::Plain, "M4.5 7.5H11.5V13H4.5ZM6 7.5V5.5a2 2 0 0 1 4 0V7.5"},
     {"cross2", Family::Time, "M2.5 12.5C7 12.5 9 3.5 13.5 3.5M2.5 3.5C7 3.5 9 12.5 13.5 12.5"},
+    {"rankup", Family::Plain, "M4 10L8 6L12 10"},
+    {"rankdown", Family::Plain, "M4 6L8 10L12 6"},
     {"down", Family::Plain, "M8 2.5V10M5.2 7.4L8 10.2L10.8 7.4M3 13H13"},
     {"fit", Family::View, "M2.5 2.5V13.5M13.5 2.5V13.5M5 8H11M6.8 6.2L5 8L6.8 9.8M9.2 6.2L11 8L9.2 9.8"},
     {"fill", Family::Add, "M2.5 4H13.5V12H2.5ZM5 6.5H11M5 9.5H9"},

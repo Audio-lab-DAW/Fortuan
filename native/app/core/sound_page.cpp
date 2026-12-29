@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <initializer_list>
 #include <sstream>
+#include <utility>
 
 #include "arrange/arrange.h"
 #include "frame/frame.h"
@@ -66,6 +67,11 @@ SoundPage::SoundPage(ui::ArrangeScreen& a, frame::AppFrame& f, ui::Window& w, st
   for (auto& [id, name] : deviceProfiles()) prof.push_back(id + "|" + name);
   frame::settingChoices()["audio.profile"] = prof;
   fArr.engine().onDevice = [this](const std::string& l) { event(l); };
+  command("audio.byRank", "Connect main device by itself: on or off", "rank priority automatic switch sound card microphone", [this] {
+    setByRank(!byRank());
+    fUi.notify(byRank() ? "Main device connects by itself. Rank devices in Settings > Audio" : "Devices stay as chosen", 1);
+  });
+  frame::settingsTop()["audio/0"] = [this](ui::View* page) { addRankBox(page, *this); };
   command("audio.refresh", "Look for sound cards again", "device output input refresh", [this] { findDevices(true); });
   command("audio.panic", "Stop all sound", "panic hanging note silence tail", [this] { panic(); });
   command("audio.restartEngine", "Restart audio engine", "sound reset crackle", [this] { restart(); });
@@ -93,6 +99,7 @@ SoundPage::SoundPage(ui::ArrangeScreen& a, frame::AppFrame& f, ui::Window& w, st
     fOn = outputNow();
     if (fFrame.prefs.text("state.audio.known").empty()) for (auto& d : fDevices) if (d.outs > 0) heardBefore(d.uid);
     heardBefore(fOn);
+    applyRanks(false, false);
     if (const double v = keptLevel(fOn); v < 0.995) ownLevel(v, 0.05);  // as loud as it was left
     // the Recording setup an armed track chose last time, with nothing armed now
     if (!fArmed && fSetup == "rec" && fFrame.prefs.flag("state.audio.byArming")) setup("listen", true, false);
@@ -106,6 +113,7 @@ SoundPage::SoundPage(ui::ArrangeScreen& a, frame::AppFrame& f, ui::Window& w, st
 SoundPage::~SoundPage() {
   for (auto& id : fLive) frame::settingLive()[id] = {};
   frame::settingsClosed() = nullptr;
+  frame::settingsTop().erase("audio/0");
 }
 
 void SoundPage::command(const char* id, const char* title, const char* keywords, std::function<void()> run) {
@@ -306,7 +314,9 @@ void SoundPage::findDevices(bool say, std::function<void()> then) {
       frame::settingChoices()["audio.sampleRate"] = c;
       showVolume(o ? o->volume : -1);
     }
+    if (byRank()) mergeLists();
     if (then) then();
+    if (onRanks) onRanks();
     if (onVolume) onVolume();
     if (onKeys) onKeys();
   });
@@ -381,11 +391,16 @@ void SoundPage::setup(const std::string& mode, bool byArming, bool say) {
   if (mode != fSetup && fSetup != "rec") store("listen", now);
   const Pair to = mode == "rec" ? recording() : stored("listen");
   fSetup = mode;
+  Pair use = to;  // a setup whose device is not here takes the best ranked one instead
+  if (byRank()) {
+    if (!use.out.empty() && !device(use.out, true)) if (const std::string b = bestRank(parseRanks(p.text("state.audio.rankOut")), present(true)); !b.empty()) use.out = b;
+    if (!use.in.empty() && use.in != "link" && !device(use.in, false)) if (const std::string b = bestRank(parseRanks(p.text("state.audio.rankIn")), present(false)); !b.empty()) use.in = b;
+  }
   fBusy = true;
   p.set("audio.setup", frame::Json(mode));
   p.set("state.audio.byArming", frame::Json(byArming && mode == "rec"));
-  if (to.in != now.in) p.set("audio.input", frame::Json(to.in));
-  if (to.out != now.out) p.set("audio.output", frame::Json(to.out));
+  if (use.in != now.in) p.set("audio.input", frame::Json(use.in));
+  if (use.out != now.out) p.set("audio.output", frame::Json(use.out));
   fBusy = false;
   if (mode != "rec") fUi.dropNote("setup");
   if (!say || (byArming && to.in == now.in && to.out == now.out)) return;
@@ -400,6 +415,100 @@ void SoundPage::armed(bool any) {
   fArmed = any;
   if (any && !was && fSetup != "rec") setup("rec", true);
   else if (!any && fSetup == "rec" && fFrame.prefs.flag("state.audio.byArming")) setup("listen", true);
+}
+
+// ---- the main device by rank
+
+bool SoundPage::byRank() const { return fFrame.prefs.flag("state.audio.byRank"); }
+
+void SoundPage::setByRank(bool on) {
+  fFrame.prefs.set("state.audio.byRank", frame::Json(on));
+  fBestOut.clear();
+  fBestIn.clear();
+  if (on) findDevices(false, [this] { applyRanks(true, true); });
+  if (onRanks) onRanks();
+}
+
+std::vector<PresentDevice> SoundPage::present(bool out) const {
+  std::vector<PresentDevice> here;
+  for (auto& d : fDevices)  // Bluetooth and programs in between start unticked
+    if ((out ? d.outs : d.ins) > 0) here.push_back({d.uid, d.name, d.pretend || !(bluetooth(d.transport, d.name) || passesOn(d.transport, d.name))});
+  return here;
+}
+
+void SoundPage::mergeLists() {
+  auto& p = fFrame.prefs;
+  for (const bool out : {true, false}) {
+    const std::string key = out ? "state.audio.rankOut" : "state.audio.rankIn", was = p.text(key);
+    std::vector<PresentDevice> here = present(out);
+    std::vector<RankedDevice> list = parseRanks(was);
+    if (list.empty()) {  // a new list starts with what is in use now, so ticking the box changes nothing
+      const std::string cur = p.text(out ? "audio.output" : "audio.input");
+      const Device* d = device(cur, out);
+      if (d) for (size_t i = 0; i < here.size(); ++i) if (here[i].uid == d->uid) {
+        here[i].on = true;
+        std::rotate(here.begin(), here.begin() + (long)i, here.begin() + (long)i + 1);
+        break;
+      }
+    }
+    mergeRanks(list, here);
+    if (const std::string now = ranksText(list); now != was) p.set(key, frame::Json(now));
+  }
+}
+
+void SoundPage::applyRanks(bool forceOut, bool forceIn) {
+  if (!byRank()) return;
+  auto& p = fFrame.prefs;
+  for (const bool out : {true, false}) {
+    const std::string id = out ? "audio.output" : "audio.input", cur = p.text(id);
+    if (!out && cur == "link") continue;  // others on the network: chosen on purpose
+    std::string& best = out ? fBestOut : fBestIn;
+    const std::string b = bestRank(parseRanks(p.text(out ? "state.audio.rankOut" : "state.audio.rankIn")), present(out));
+    const bool here = cur.empty() || device(cur, out);
+    if (b.empty()) { best.clear(); continue; }
+    if (!(out ? forceOut : forceIn) && b == best && here) continue;  // a device picked by hand stays
+    if (b != cur && !cur.empty() && here && taking && taking()) continue;  // not in the middle of a take
+    best = b;
+    if (b == cur) continue;
+    const bool busy = fBusy;
+    fBusy = true;  // not a choice made by hand: the setups keep theirs, and the line below says it
+    p.set(id, frame::Json(b));
+    fBusy = busy;
+    fUi.notify(out ? "rankOut" : "rankIn", (out ? "Plays through " : "Records from ") + nameOf(b, out), 1, {}, 4);
+  }
+}
+
+void SoundPage::rankMove(bool out, const std::string& uid, int by) {
+  const std::string key = out ? "state.audio.rankOut" : "state.audio.rankIn";
+  std::vector<RankedDevice> list = parseRanks(fFrame.prefs.text(key));
+  for (int i = 0; i < (int)list.size(); ++i)
+    if (list[(size_t)i].uid == uid && i + by >= 0 && i + by < (int)list.size()) {
+      std::swap(list[(size_t)i], list[(size_t)(i + by)]);
+      break;
+    }
+  fFrame.prefs.set(key, frame::Json(ranksText(list)));
+  applyRanks(out, !out);
+  if (onRanks) onRanks();
+}
+
+void SoundPage::rankOn(bool out, const std::string& uid, bool on) {
+  const std::string key = out ? "state.audio.rankOut" : "state.audio.rankIn";
+  std::vector<RankedDevice> list = parseRanks(fFrame.prefs.text(key));
+  for (auto& d : list) if (d.uid == uid) d.on = on;
+  fFrame.prefs.set(key, frame::Json(ranksText(list)));
+  applyRanks(out, !out);
+  if (onRanks) onRanks();
+}
+
+std::vector<SoundPage::RankRow> SoundPage::ranks(bool out) const {
+  const std::string cur = fFrame.prefs.text(out ? "audio.output" : "audio.input");
+  const Device* used = device(cur, out);
+  std::vector<RankRow> rows;
+  for (auto& d : parseRanks(fFrame.prefs.text(out ? "state.audio.rankOut" : "state.audio.rankIn"))) {
+    const bool here = device(d.uid, out) != nullptr && !d.uid.empty();
+    rows.push_back({d.uid, d.name, d.on, here, used && used->uid == d.uid});
+  }
+  return rows;
 }
 
 // ---- the input test: its level for 8 seconds, read while the page is on screen
@@ -622,6 +731,7 @@ void SoundPage::event(const std::string& l) {
   } else if (ev == "devices") {
     if (const Device* d = device(fOn, true)) fGoneName = d->name;  // its name, while the list still has it
     findDevices(false, [this] {
+      applyRanks(false, false);  // first: with a next one in the list, nothing stops
       const std::string chosen = fFrame.prefs.text("audio.output");
       if (chosen.empty()) return;  // the system default follows the computer
       const bool here = device(chosen, true) != nullptr;

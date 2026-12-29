@@ -847,6 +847,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 
 | Command | Key | Id |
 |---|---|---|
+| Connect main device by itself: on or off |  | `audio.byRank` |
 | Look for sound cards again |  | `audio.refresh` |
 | Stop all sound |  | `audio.panic` |
 | Restart audio engine |  | `audio.restartEngine` |
@@ -941,4 +942,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-852 commands.
+853 commands.

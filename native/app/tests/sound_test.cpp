@@ -215,6 +215,64 @@ void bluetoothChecks(Rig& r, const std::string& out) {
 }
 }  // namespace
 
+// The main device by rank (core/sound_rank.h): the lists, then an output pulled and put back.
+void rankChecks(Rig& r, const std::string& out) {
+  {
+    std::vector<RankedDevice> L = parseRanks("1\ta\tZoom\n0\tb\tSpeakers\n");
+    check(ranksText(L) == "1\ta\tZoom\n0\tb\tSpeakers\n", "Ranks: a list is kept as it was");
+    mergeRanks(L, {{"a2", "Zoom", true}, {"c", "New", false}});
+    check(L.size() == 3 && L[0].uid == "a2" && L[2].uid == "c" && !L[2].on, "Ranks: another port keeps its place, a new one goes to the end");
+    check(bestRank(L, {{"b", "Speakers", true}, {"c", "New", true}}).empty() && bestRank(L, {{"a2", "Zoom", true}}) == "a2", "Ranks: unticked ones are passed over");
+  }
+  Prefs& P = r.app->frame().prefs;
+  SoundPage* S = r.app->sound();
+  auto playing = [&] { return r.ask("{\"cmd\":\"running\"}").get("uid"); };
+  auto pull = [&](const char* what, int id) { r.ask("{\"cmd\":\"null\",\"change\":\"" + std::string(what) + "\",\"id\":" + std::to_string(id) + "}"); };
+  P.set("audio.output", Json("al-null-1"));
+  r.run(1);
+  S->setByRank(true);
+  check(r.until(5, [&] { return S->ranks(true).size() == 2; }) && S->ranks(true)[0].uid == "al-null-1" && S->ranks(true)[0].now && P.text("audio.output") == "al-null-1",
+        "Ranks: ticking the box puts the output in use first and changes nothing");
+  const std::string two = S->ranks(true)[1].uid;  // an earlier check moved it to another port
+  pull("unplug", 1);
+  check(r.until(5, [&] { return P.text("audio.output") == two && playing() == two; }), "Ranks: main output pulled, the next one plays");
+  check(!S->ranks(true)[0].here, "Ranks: the pulled one stays in the list");
+  pull("plug", 1);
+  check(r.until(5, [&] { return P.text("audio.output") == "al-null-1" && playing() == "al-null-1"; }), "Ranks: main output back, it plays again by itself");
+  P.set("audio.output", Json(two));
+  r.run(1.5);
+  check(P.text("audio.output") == two, "Ranks: a device picked by hand stays");
+  S->rankOn(true, "al-null-1", false);
+  S->rankOn(true, "al-null-1", true);
+  check(r.until(3, [&] { return P.text("audio.output") == "al-null-1"; }), "Ranks: ticking in the list takes the best one again");
+  S->rankOn(true, "al-null-1", false);
+  check(r.until(3, [&] { return P.text("audio.output") == two; }), "Ranks: unticking the main one goes to the next");
+  S->rankOn(true, "al-null-1", true);
+  S->rankMove(true, two, -1);
+  check(S->ranks(true)[0].uid == two && P.text("audio.output") == two, "Ranks: ranked higher, it is the one used");
+  S->rankMove(true, "al-null-1", -1);
+  r.run(1);
+  openSettings(r.app->ui(), P, [&](const std::string& id) { r.app->frame().cmds.run(id); }, "audio");
+  r.run(1.2);
+  check(r.named("Connect main device by itself") != nullptr, "Ranks: the box is on the Sound card page");
+  View* q = r.named("?");
+  check(q != nullptr, "Ranks: it has its question mark");
+  r.shot(out + "/rank.png");
+  if (q) {
+    const SkRect b = q->winRect();
+    r.app->pointer({PointerEvent::Move, b.centerX(), b.centerY()});
+    r.run(1.2);
+    r.shot(out + "/rank-help.png");
+    check(r.app->ui().tooltip() != nullptr, "Ranks: pointing at it explains");
+  }
+  check(r.click(r.named("Connect main device by itself")) && !S->byRank(), "Ranks: a click switches it off");
+  r.run(0.5);
+  check(!r.named("Rank " + S->ranks(true)[0].name + " lower"), "Ranks: off, the lists are gone");
+  r.app->ui().closeLayer(r.app->ui().layers().back());
+  P.reset("audio.output");
+  r.run(1);
+}
+
 int main(int argc, char** argv) {
   std::string out = "sound-out";
   bool bt = false;
@@ -856,6 +914,8 @@ int main(int argc, char** argv) {
     r.run(0.3);
     check(!E.resting() && live["energy.engineRest"].hint().find("rests now") == std::string::npos, "off again: awake");
   }
+
+  rankChecks(r, out);
 
   r.app->frame().cmds.run("audio.panic");
   r.run(0.3);
