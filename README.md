@@ -11,6 +11,8 @@ F O R T U A N   -   A L P H A
 
 **[Get it from the Microsoft Store](https://apps.microsoft.com/detail/9P05V47HX6KB)** · [Releases for Windows, Mac and Linux](https://github.com/Fortuan421/Fortuan/releases/latest) · [Manual](docs/manual/index.md)
 
+**Ideas and wishes:** [Vote on the wish list](https://fortuan-feedback.fortuan421.workers.dev/wishes) · [Suggest something](https://fortuan-feedback.fortuan421.workers.dev/?from=github). No account needed.
+
 ## Features
 
 **Arrange and record**
