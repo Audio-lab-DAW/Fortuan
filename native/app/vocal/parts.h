@@ -26,6 +26,7 @@ struct Model {
   vox::Fits fits;
   const vox::Person* who = &vox::people()[0];
   std::string person;              // the picked one, "" = none
+  bool robot = false;              // the Robot effect sings, not a singer
   int sel = -1;                    // the picked note (place in `notes`)
   double beat = -1;                // clip beat heard now, -1 = not playing
   std::vector<vox::Sung> ghost;    // an idea under the pointer
@@ -69,11 +70,12 @@ class WordField : public ui::TextField {
   bool had = false;
 };
 
-// ---- step 1: the six singers as cards with faces
+// ---- step 1: the six singers as cards with faces, and after them, set apart, the Robot effect
 class Faces : public ui::View {
  public:
   explicit Faces(const Model& m) : M(m) {}
   std::function<void(const std::string& id)> onPick;
+  std::function<void()> onRobot;
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool key(const KeyEvent& e) override;

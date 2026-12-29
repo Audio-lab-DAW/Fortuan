@@ -140,6 +140,7 @@ class FileServices {
   void renderTracks(std::function<void(const std::vector<Exporter::Stem>& files)> done);
   void exportAgain();  // the last export of this song once more, with the choices of now, under the next version number
   void saveAs(std::function<void(bool saved)> done = nullptr);
+  std::function<std::string()> exportNote;  // something the finished export should say too, "" = nothing (Vocal: lines still in the sketch voice)
   std::function<void()> onSavedAs;  // the song has a new name and place (its tab says so)
   void importAudio();
   // "Load a file" of the Sampler: the file becomes the song's own audio, done gets its id (not called when nothing was loaded)

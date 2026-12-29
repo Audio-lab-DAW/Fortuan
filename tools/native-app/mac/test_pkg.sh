@@ -17,6 +17,8 @@ echo "      owner: $(stat -f %Su "$APP" 2>/dev/null), me: $(id -un)"
 check "the app belongs to the person who installed it, not to root" "test \"\$(stat -f %Su '$APP')\" = \"\$(id -un)\" && test \"\$(stat -f %Su '$BIN')\" = \"\$(id -un)\""
 check "its own folder can be written without a password (the updater needs that)" "touch '$APP/Contents/.w' && rm '$APP/Contents/.w'"
 check "the seal is whole" "codesign --verify --deep --strict '$APP'"
+S="$APP/Contents/MacOS/fortuan-singer"   # builds from before it have none
+[ -e "$S" ] && check "the program that sings holds both kinds and starts (without arguments: 2)" "lipo '$S' -verify_arch arm64 x86_64 && { '$S'; test \$? -eq 2; }"
 check "no download mark on it" "! xattr -r '$APP' | grep -q com.apple.quarantine"
 check "macOS knows the package" "pkgutil --pkg-info com.fortuan.421.native"
 echo "--- the installed app runs"

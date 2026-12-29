@@ -7,6 +7,7 @@
 //   Part      the notes one singer sings, and who and where they are (lead, double, harmony ...)
 //   Line      one singer: plans a note a moment ahead, moves the mouth, bends the pitch like a person, and is the tube that sounds
 //   Choir     the score read from the settings: which singers there are and what each of them sings
+//   Ready     the lead's lines a voice network has sung (engine/core/sung_shelf.h): they take the lead's place as they get finished
 //
 // A Line works in pieces of 32 samples (64 at 96 kHz), from the song's own beat, so a tempo change or a turned knob is heard at once.
 // No allocation after read(); nothing is drawn by chance: the same song gives the same take every time.
@@ -23,6 +24,7 @@
 #include "../engine/core/glottis.h"
 #include "../engine/core/json_value.h"
 #include "../engine/core/song_notes.h"
+#include "../engine/core/sung_shelf.h"
 #include "../engine/core/tract.h"
 #include "../singing/tune.h"
 
@@ -118,8 +120,9 @@ public:
     void keyUp(double u) { if (!isLive || !open) return; live.e = u; finish(live, nullptr, 0, u); open = false; }
     int key = -1; unsigned long born = 0;
 
-    // one piece: CT samples to o. u: the song beat it starts at, bps: beats a second
-    void piece(const Knobs& K, double u, double bps, float* o) {
+    // one piece: CT samples to o. u: the song beat it starts at, bps: beats a second. mute: a finished line sounds in its place; only the
+    // mouth and the pitch go on, for the picture and for the moment it is needed again
+    void piece(const Knobs& K, double u, double bps, float* o, bool mute = false) {
         const int CT = K.ct; const double dt = CT / K.sr; kSec = std::max(.05, bps); human = K.human;
         if (P && !hand) plan(u);
         if (!awake) { std::memset(o, 0, sizeof(float) * (size_t)CT); return; }
@@ -127,8 +130,9 @@ public:
         while (nEv && ev[0].t <= u) { std::memcpy(goal, ev[0].x, sizeof goal); tau = ev[0].tau; std::memmove(ev, ev + 1, sizeof(Ev) * (size_t)--nEv); }
         for (int j = 0; j < 10; j++) { const float q = j >= 6 && j <= 8 ? std::min(tau, .012f) : j == 9 ? .018f : tau; at[j] += (goal[j] - at[j]) * (float)(1 - std::exp(-dt / q)); }
         const double f = bend(K, u, dt);
-        sound(K, f, o); level(K, dt, o);
-        double pk = 0; for (int i = 0; i < CT; i++) pk = std::max(pk, (double)std::fabs(o[i])); heard = heard * .9 + pk * .1;
+        if (mute) { std::memset(o, 0, sizeof(float) * (size_t)CT); sect = 0; a0 = 0; inc = 0; hiss = 0; heard = heard * .9 + .035 * at[9]; }
+        else { sound(K, f, o); level(K, dt, o); }
+        if (!mute) { double pk = 0; for (int i = 0; i < CT; i++) pk = std::max(pk, (double)std::fabs(o[i])); heard = heard * .9 + pk * .1; }
         if (!nEv && !open && goal[9] == 0 && at[9] < 1e-4 && (rest += dt) > .12) { awake = false; heard = 0; sung = nullptr; isLive = false; } else if (goal[9] > 0) rest = 0;
     }
 
@@ -374,6 +378,59 @@ private:
     static void fits(const JValue& k, vox::Fits& F) {
         if (k.t != JValue::Object) return;
         Params q; q.v = k; SongNotes s; s.read(q); F.scale = s.base; F.root = s.root; for (int i = 0; i < s.n; i++) F.at.push_back({s.b[i], s.m[i] ? s.m[i] : s.base, s.ch[i] ? s.ch[i] : (uint16_t)0});
+    }
+};
+
+// ---- the lead's finished lines. Nothing here gets memory: it runs on the audio thread
+class Ready {
+public:
+    Ready() = default; Ready(const Ready&) = delete; Ready& operator=(const Ready&) = delete;
+    ~Ready() { shelf::Shelf::give(S); }
+    void take(uint64_t id) {   // another set, also in the middle of a line: what sounds goes on where both have the same line
+        if (S ? S->id == id : !id) return;
+        const shelf::Set* n = shelf::Shelf::get().take(id);
+        for (Play& p : play) if (p.on) { const shelf::Line* l = nullptr; if (n) for (auto& q : n->lines) if (q.wav == p.l->wav) l = &q; if (l) p.l = l; else if (p.on) p.on = false; }
+        shelf::Shelf::give(S); S = n;
+    }
+    bool any() const { return S && !S->lines.empty(); }
+    void stop() { for (Play& p : play) p.to = 0; }
+    bool idle() const { for (const Play& p : play) if (p.on) return false; return true; }
+    // is there a line from the beat b on, within `far` beats
+    bool due(double b, double far) const { if (S) for (auto& l : S->lines) if (l.at < b + far && l.to > b) return true; return false; }
+    // does a finished line stand for the sketch at the beat b
+    bool stands(double b, double bps) const { if (fits(bps)) for (auto& l : S->lines) if (b >= l.from && b < l.to) return true; return false; }
+
+    // one piece, added to o, where the song is at the beat b
+    void piece(double b, double bps, double sr, int CT, bool rolling, float* o) {
+        const auto& FK = al::dsp::WideKernel::get(); const double step = shelf::kRate / sr;
+        if (rolling && fits(bps)) for (auto& l : S->lines) {
+            if (b < l.at) break;
+            const double at = (b - l.at) / bps * shelf::kRate; if (at >= (double)l.wav->size()) continue;
+            Play* free = nullptr; bool has = false;
+            for (Play& p : play) { if (p.on && p.l == &l && p.to > 0) { if (std::fabs(p.at - at) < 48) has = true; else p.to = 0; } if (!p.on) free = &p; }   // 2 ms off: the song jumped
+            if (!has && free) { *free = Play(); free->on = true; free->l = &l; free->at = at; free->to = 1; free->g = at < 24 ? 1.f : 0.f; }
+        }
+        else stop();
+        for (Play& p : play) if (p.on) {
+            const std::vector<float>& w = *p.l->wav; const float d = (float)(1 / (.02 * sr)); float lv = loud(*p.l, p.at / shelf::kRate); const float lv1 = loud(*p.l, (p.at + step * CT) / shelf::kRate), dl = (lv1 - lv) / (float)CT;
+            for (int i = 0; i < CT; i++) {
+                p.g = p.to > p.g ? std::min(p.to, p.g + d) : std::max(p.to, p.g - d); lv += dl;
+                float x[32]; const long k = (long)p.at - 15; const double f = p.at - std::floor(p.at);
+                if (k >= 0 && k + 32 <= (long)w.size()) std::memcpy(x, &w[(size_t)k], sizeof x); else for (int j = 0; j < 32; j++) x[j] = k + j >= 0 && k + j < (long)w.size() ? w[(size_t)(k + j)] : 0;
+                o[i] += FK.read(x, 31, 31, 16 - f) * p.g * lv; p.at += step;
+            }
+            if (p.at > (double)w.size() + 16 || (p.to == 0 && p.g <= 0)) p.on = false;
+        }
+    }
+
+private:
+    struct Play { bool on = false; const shelf::Line* l = nullptr; double at = 0; float g = 0, to = 0; };
+    const shelf::Set* S = nullptr; Play play[6];
+    bool fits(double bps) const { return S && std::fabs(bps / S->bps - 1) < .002; }   // sung at this tempo; at another one the sketch sings until the new take is there
+    static float loud(const shelf::Line& l, double t) {
+        const auto& G = l.gain; if (G.empty()) return 1; if (t <= G[0].first) return G[0].second;
+        for (size_t i = 1; i < G.size(); i++) if (t < G[i].first) return G[i - 1].second + (G[i].second - G[i - 1].second) * (float)((t - G[i - 1].first) / std::max(1e-6f, G[i].first - G[i - 1].first));
+        return G.back().second;
     }
 };
 

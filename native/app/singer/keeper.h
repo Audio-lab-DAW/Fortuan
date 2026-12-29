@@ -1,0 +1,87 @@
+// Fortuan Native: Vocal's real voice, line by line (28 Dec 2026, wave 2 of the vocals). The quick sketch sings at once; behind it a network
+// (network.h) sings the song's lines one after the other, and each one takes the sketch's place as soon as it is there.
+//
+//   dress()   called while a scene is made (song/song.h, setSungLines): the lines of one Vocal that are finished lie on the engine's shelf
+//             (engine/core/sung_shelf.h), and the scene gets their name. For the song that plays it also notes what is still to sing.
+//   wake()    sings: the line edited last first, then the others from the playhead on. What nobody wants any more is stopped.
+//
+// Finished lines are kept in a folder by what they are (words, notes, lengths, singer, take, network), so nothing is sung twice, also not
+// after opening the song again. A hidden view: its wake-ups are its only clock, and with nothing to do it has none.
+#pragma once
+#include <functional>
+#include <map>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "core/ui/view.h"
+#include "singer/network.h"
+#include "song/tempo.h"
+#include "value.h"
+
+namespace fn::singer {
+
+class Keeper : public ui::View {
+ public:
+  struct Host {                          // what it needs to know from the app
+    std::function<double()> beat;        // where the playhead is
+    std::function<bool()> playing;
+    std::function<bool()> waits;         // recording, saving energy: nothing is sung now
+    std::function<std::string()> why;    // of waits(): "power" ..., for the text
+    std::function<void()> changed;       // a line is there: the engine gets the song again
+    std::function<void()> shows;         // state() says something else
+  };
+  Keeper(std::unique_ptr<Network> net, std::string folder, Host host);
+  ~Keeper() override;
+
+  std::string dress(const std::string& track, const fm::Value& inst, const song::TempoMap& tempo, bool live);  // the name for "vn", "" = only the sketch
+  void liveDone();                       // a scene of the playing song is complete: tracks that were not in it have nothing to sing
+  void look();                           // something changed that it may wait for (Stop, power, a download)
+  void letGo();                          // the network's file goes away
+  void quit();                           // the app ends: nobody is called any more
+
+  struct State { int lines = 0, ready = 0, failed = 0; bool singing = false; std::string waits, broken; };  // of one Vocal, or of all of them ("")
+  State state(const std::string& track = "") const;
+  std::string exportNote() const;        // "" = every line is there, or there is no network
+  enum class Is { Sketch, Waiting, Singing, Ready, Failed };
+  Is lineIs(const std::string& track, double beat) const;  // the line that is sung at this song beat
+  Network& network() { return *fNet; }
+
+  static constexpr double kRest = 60;    // seconds without work until the network's memory is given back
+  static constexpr double kPoll = .2;    // while a line is sung: so often it asks whether it is done
+  static constexpr double kSettle = .6;  // so long after an edit it begins: a note that is still dragged is not sung
+  static constexpr uint64_t kFolderMB = 600;
+
+ protected:
+  void wake(double now) override;
+
+ private:
+  struct Sound { std::shared_ptr<const std::vector<float>> wav; float level = 1; };  // level: what makes it as loud as the sketch
+  struct Want { Line line; std::string key; };
+  struct Track { std::vector<Want> lines; bool seen = false; };
+  const Sound* sound(const std::string& key);  // from memory or the folder; null = not sung yet
+  std::string fileOf(const std::string& key) const;
+  const Want* next() const;
+  bool wanted(const std::string& key) const;
+  void begin(const Want& w);
+  void finished(const std::string& key, bool ok, const std::string& why);
+  void trim();
+  void soon(double in);
+
+  std::unique_ptr<Network> fNet;
+  std::string fFolder;
+  Host fHost;
+  std::map<std::string, Track> fTracks;
+  std::unordered_map<std::string, Sound> fSounds;
+  std::unordered_map<std::string, int> fFailed;        // how often
+  std::unordered_map<std::string, uint64_t> fEdited;   // lines that came through an edit: the higher, the later
+  std::vector<uint64_t> fSets;                         // names given to scenes lately, the newest last
+  std::string fNow;                                    // the line that is sung
+  uint64_t fEdits = 0;
+  double fQuietAt = 0, fIdleAt = -1, fDue = -1;
+  bool fQuit = false, fAwake = false, fKeeps = false;                 // the network may hold memory; the folder has something
+  std::shared_ptr<bool> fAlive = std::make_shared<bool>(true);
+};
+
+}  // namespace fn::singer

@@ -73,12 +73,31 @@ void face(SkCanvas* c, int i, const SkRect& r, bool singing) {
 }
 }  // namespace
 
+namespace {
+constexpr float kRobotW = 62, kApart = 19;  // the Robot's card, and the room with the line before it
+// a small robot head: an effect, not a person
+void robot(SkCanvas* c, const ui::Ctx& x, const SkRect& r, SkColor ink) {
+  const float u = r.width() / 24, cx = r.centerX(), t = r.top();
+  const SkPaint line = stroke(ink, 1.6f);
+  c->drawLine(cx, t + 2 * u, cx, t + 6 * u, line);
+  c->drawCircle(cx, t + 2 * u, 1.6f * u, fill(ink));
+  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(cx - 9 * u, t + 6 * u, cx + 9 * u, t + 21 * u), 4 * u, 4 * u), line);
+  c->drawCircle(cx - 4 * u, t + 12 * u, 2 * u, fill(ink));
+  c->drawCircle(cx + 4 * u, t + 12 * u, 2 * u, fill(ink));
+  c->drawLine(cx - 4 * u, t + 17 * u, cx + 4 * u, t + 17 * u, line);
+  c->drawLine(cx - 11 * u, t + 11 * u, cx - 11 * u, t + 16 * u, line);
+  c->drawLine(cx + 11 * u, t + 11 * u, cx + 11 * u, t + 16 * u, line);
+}
+}  // namespace
+// card 0 to 5: the singers; card 6: the Robot
 SkRect Faces::card(int i) const {
-  const float n = (float)vox::people().size(), gap = 6, w = (bounds().width() - gap * (n - 1)) / n;
+  const int n = (int)vox::people().size();
+  const float gap = 6, w = (bounds().width() - gap * (float)(n - 1) - kApart - kRobotW) / (float)n;
+  if (i >= n) return SkRect::MakeXYWH(bounds().width() - kRobotW, 0, kRobotW, bounds().height());
   return SkRect::MakeXYWH((float)i * (w + gap), 0, w, bounds().height());
 }
 int Faces::at(SkPoint p) const {
-  for (int i = 0; i < (int)vox::people().size(); ++i)
+  for (int i = 0; i <= (int)vox::people().size(); ++i)
     if (card(i).contains(p.x(), p.y())) return i;
   return -1;
 }
@@ -86,39 +105,58 @@ Cursor Faces::cursorAt(SkPoint p, uint32_t) const { return at(p) >= 0 ? Cursor::
 void Faces::paint(SkCanvas* c, const ui::Ctx& x) {
   const auto& P = vox::people();
   const bool sounds = noteAt(M, M.beat) >= 0;
-  for (int i = 0; i < (int)P.size(); ++i) {
-    const SkRect r = card(i);
-    const bool on = M.person == P[(size_t)i].id;
+  auto frame = [&](const SkRect& r, bool on) {
     c->drawRRect(SkRRect::MakeRectXY(r, x.th.radius, x.th.radius), fill(on ? ui::mix(x.th.accent, x.th.panel, .4f) : x.th.panel2));
     if (on) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(.5f, .5f), x.th.radius, x.th.radius), stroke(x.th.accent, 1));
-    const float fw = std::min(44.f, r.width() - 12), fh = fw * 62 / 52;
-    face(c, i, SkRect::MakeXYWH(r.centerX() - fw / 2, r.top() + 5, fw, fh), on && sounds);
-    say(c, x, P[(size_t)i].name, r.centerX(), r.top() + fh + 19, x.th.fs3, x.th.ink, 600, 1);
+  };
+  auto about = [&](const std::string& t, const SkRect& r, float top, bool on) {
     TextStyle st;
     st.size = x.th.fs1;
     st.color = on ? x.th.ink : x.th.mut;
     st.align = 1;
     st.maxLines = 2;
-    auto para = x.text.layout(P[(size_t)i].about, st, r.width() - 6);
+    auto para = x.text.layout(t, st, r.width() - 6);
     para->layout(r.width() - 6);
-    para->paint(c, r.left() + 3, r.top() + fh + 23);
+    para->paint(c, r.left() + 3, top);
+  };
+  // the face gives way when the card is low (the download's offer stands under the cards)
+  auto faceW = [&](const SkRect& r) { return std::min({44.f, r.width() - 12, std::max(20.f, (r.height() - 52) * 52 / 62)}); };
+  for (int i = 0; i < (int)P.size(); ++i) {
+    const SkRect r = card(i);
+    const bool on = !M.robot && M.person == P[(size_t)i].id;
+    frame(r, on);
+    const float fw = faceW(r), fh = fw * 62 / 52;
+    face(c, i, SkRect::MakeXYWH(r.centerX() - fw / 2, r.top() + 5, fw, fh), on && sounds);
+    say(c, x, P[(size_t)i].name, r.centerX(), r.top() + fh + 19, x.th.fs3, x.th.ink, 600, 1);
+    about(P[(size_t)i].about, r, r.top() + fh + 23, on);
   }
+  const SkRect r = card((int)P.size());
+  c->drawLine(r.left() - kApart / 2, r.top() + 4, r.left() - kApart / 2, r.bottom() - 4, stroke(x.th.line, 1));
+  frame(r, M.robot);
+  const float fw = faceW(r), fh = fw * 62 / 52;
+  robot(c, x, SkRect::MakeXYWH(r.centerX() - fw / 2, r.top() + 5 + (fh - fw) / 2, fw, fw), M.robot ? x.th.ink : x.th.mut);
+  say(c, x, "Robot", r.centerX(), r.top() + fh + 19, x.th.fs3, x.th.ink, 600, 1);
+  about("Effect", r, r.top() + fh + 23, M.robot);
 }
 bool Faces::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind != PointerEvent::Down || e.button != 0) return e.kind != PointerEvent::Down;
   const int i = at(p);
   if (i < 0) return false;
-  if (onPick) onPick(vox::people()[(size_t)i].id);
+  if (i < (int)vox::people().size()) { if (onPick) onPick(vox::people()[(size_t)i].id); }
+  else if (onRobot) onRobot();
   return true;
 }
 bool Faces::key(const KeyEvent& e) {
   if (!e.down || (e.key != Key::Left && e.key != Key::Right)) return false;
   const auto& P = vox::people();
+  const int n = (int)P.size();
   int i = 0;
-  for (int k = 0; k < (int)P.size(); ++k)
+  for (int k = 0; k < n; ++k)
     if (M.person == P[(size_t)k].id) i = k;
-  i = std::clamp(i + (e.key == Key::Right ? 1 : -1), 0, (int)P.size() - 1);
-  if (onPick) onPick(P[(size_t)i].id);
+  if (M.robot) i = n;
+  i = std::clamp(i + (e.key == Key::Right ? 1 : -1), 0, n);
+  if (i < n) { if (onPick) onPick(P[(size_t)i].id); }
+  else if (onRobot) onRobot();
   return true;
 }
 

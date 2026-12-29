@@ -50,7 +50,9 @@ struct Run {
   const Sink& sink;
   const std::atomic<bool>& stop;
   std::vector<std::pair<std::string, std::string>>* headers;
+  const std::atomic<bool>* cancel;
   bool refused = false;
+  bool halted() const { return stop || (cancel && *cancel); }
 };
 size_t onBody(char* p, size_t one, size_t n, void* u) {
   auto& r = *(Run*)u;
@@ -68,16 +70,18 @@ size_t onHeader(char* p, size_t one, size_t n, void* u) {
   else if (const size_t c = s.find(':'); c != std::string::npos) r.headers->push_back({s.substr(0, c), s.substr(std::min(s.size(), s.find_first_not_of(' ', c + 1)))});
   return one * n;
 }
-int onProgress(void* u, curl_off_t, curl_off_t, curl_off_t, curl_off_t) { return ((Run*)u)->stop ? 1 : 0; }
+// libcurl calls this about once a second also while nothing arrives: that is how long a stop takes at most
+int onProgress(void* u, curl_off_t, curl_off_t, curl_off_t, curl_off_t) { return ((Run*)u)->halted() ? 1 : 0; }
 
 // returns the status (0 = failed, err says why)
-int run(const HttpRequest& r, const Sink& sink, const std::atomic<bool>& stop, std::string& err, std::vector<std::pair<std::string, std::string>>* headers) {
+int run(const HttpRequest& r, const Sink& sink, const std::atomic<bool>& stop, std::string& err, std::vector<std::pair<std::string, std::string>>* headers,
+        const std::atomic<bool>* cancel = nullptr) {
   const Curl& C = curl();
   if (!C.ok) { err = "Fortuan needs libcurl to go online. Install it with your software store"; return 0; }
   CURL* c = C.init();
   if (!c) { err = "network not available"; return 0; }
   std::vector<std::pair<std::string, std::string>> none;
-  Run ctx{c, sink, stop, headers ? headers : &none};
+  Run ctx{c, sink, stop, headers ? headers : &none, cancel};
   curl_slist* list = nullptr;
   bool expect = false;
   for (auto& [k, v] : r.headers) { list = C.append(list, (k + ": " + v).c_str()); expect |= k == "Expect"; }
@@ -107,7 +111,7 @@ int run(const HttpRequest& r, const Sink& sink, const std::atomic<bool>& stop, s
   const CURLcode e = C.perform(c);
   long status = 0;
   if (e == CURLE_OK) C.info(c, CURLINFO_RESPONSE_CODE, &status);
-  else err = ctx.refused ? "could not write" : std::string("no answer (") + C.text(e) + ")";
+  else err = ctx.halted() ? "stopped" : ctx.refused ? "could not write" : std::string("no answer (") + C.text(e) + ")";
   C.freeAll(list);
   C.cleanup(c);
   return (int)status;
@@ -120,8 +124,11 @@ class CurlHttp : public Http {
     out.status = run(r, [&](const char* p, size_t n, int64_t) { out.body.append(p, n); return !stop; }, stop, out.err, &out.headers);
     return out;
   }
-  HttpResponse download(const std::string& url, const std::string& path, const std::function<void(int64_t, int64_t)>& progress) override {
+  HttpResponse download(const std::string& url, const std::string& path, const std::function<void(int64_t, int64_t)>& progress,
+                        const std::atomic<bool>* cancel) override {
     HttpResponse out;
+    auto halted = [&] { return stop || (cancel && *cancel); };
+    if (halted()) { out.err = "stopped"; return out; }
     const std::string part = path + ".part";
     FILE* f = std::fopen(part.c_str(), "wb");
     if (!f) { out.err = "could not write " + part; return out; }
@@ -132,8 +139,8 @@ class CurlHttp : public Http {
     out.status = run(r, [&](const char* p, size_t n, int64_t total) {
       got += (int64_t)n;
       if (progress) progress(got, total);
-      return !stop && std::fwrite(p, 1, n, f) == n;
-    }, stop, out.err, nullptr);
+      return !halted() && std::fwrite(p, 1, n, f) == n;
+    }, stop, out.err, nullptr, cancel);
     if (std::fclose(f) != 0 && out.status) { out.status = 0; out.err = "could not write"; }
     std::error_code ec;
     if (out.status / 100 == 2) {

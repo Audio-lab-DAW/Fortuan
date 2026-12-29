@@ -1360,6 +1360,8 @@ int Song::writeAudio(const std::string& dir, std::string& err, const std::functi
 namespace {
 std::function<bool(const std::string&, const std::string&)> gAra;
 std::function<std::string(const std::string&, const Value&)> gCortex;
+std::function<std::string(const std::string&, const Value&, const TempoMap&, bool)> gSung;
+bool gSungLive = false;
 bool absPath(const std::string& f) { return !f.empty() && (f[0] == '/' || f[0] == '\\' || (f.size() > 2 && f[1] == ':')); }
 }  // namespace
 namespace { double gHeadroom = -6; }
@@ -1367,6 +1369,9 @@ void setHeadroomDb(double db) { gHeadroom = std::clamp(db, -24.0, 0.0); }
 double headroomDb() { return gHeadroom; }
 double masterGainAt(double db) { return db <= -60 ? 0 : std::pow(10, gHeadroom / 20) * std::pow(10, db / 20); }
 void setCortexFiles(std::function<std::string(const std::string&, const Value&)> file) { gCortex = std::move(file); }
+void setSungLines(std::function<std::string(const std::string&, const Value&, const TempoMap&, bool)> lines) { gSung = std::move(lines); }
+SungLive::SungLive() { gSungLive = true; }
+SungLive::~SungLive() { gSungLive = false; }
 void setAraFilter(std::function<bool(const std::string& path, const std::string& uid)> ok) { gAra = std::move(ok); }
 
 std::string Song::wavPath(const std::string& buf) const {
@@ -1679,6 +1684,22 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
       out.push_back(n);
     }
     sc = fm::objWith(sc, fm::key("nodes"), fm::makeArr(std::move(out)));
+  }
+  if (gSung) {  // Vocal: lines a singing network has finished take the sketch's place
+    const Value nodes = sc.get("nodes");
+    std::vector<Value> out;
+    bool any = false;
+    for (size_t i = 0; i < nodes.size(); ++i) {
+      Value n = nodes.at(i);
+      const Value inst = n.get("inst");
+      if (inst.isObj() && text(inst.get("preset")) == "thrt")
+        if (const std::string vn = gSung(text(n.get("id")), inst, tempo, gSungLive); !vn.empty()) {
+          n = fm::objWith(n, fm::key("inst"), fm::objWith(inst, fm::key("vn"), Value::str(vn)));
+          any = true;
+        }
+      out.push_back(n);
+    }
+    if (any) sc = fm::objWith(sc, fm::key("nodes"), fm::makeArr(std::move(out)));
   }
   // a clip's envelopes as the engine reads them: {"vol": [[beat, value, bend], ...], ...} (engine/mix/clip_env.h)
   // a track on the launcher (or a page played in a take) plays other clips than its own: their envelopes, worked out the same way

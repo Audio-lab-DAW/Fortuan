@@ -521,6 +521,26 @@ int main(int argc, char** argv) {
   press("Sing");
   check(!sv::wordsOf(clip()).rap && part("Melody grid") && !part("Flow grid"), "and Sing again, the roll is back");
 
+  // ---- the real voice: its download is offered; the old voice is the Robot effect, a card of its own
+  {
+    auto alg = [&] { return sv::algorithm(R.song().value().get("tracks").at((size_t)vocal())); };
+    auto shown = [&](const std::string& n) { return part(n) != nullptr; };
+    check(shown("Get real voice") && shown("SoulX"), "with no network there, the Voice step offers its download");
+    check(!shown("Quick sketch") && !shown("Sketch sings until then"), "no sketch wording");
+    R.click(mid(faces, faces->card(6)));
+    R.settle(0.4);
+    check(alg() == "sketch", "the card after the singers picks the Robot effect");
+    check(!shown("Get real voice") && !shown("SoulX"), "with the Robot there is nothing to get, and no network to pick");
+    R.shot("13-robot");
+    R.click(mid(faces, faces->card(2)));
+    R.settle(0.4);
+    check(alg() == "both" && sv::person(R.song().value().get("tracks").at((size_t)vocal())) == "sol", "a click on a singer is the real voice again");
+    R.song().undo(), R.app->arrangement()->edited(true), R.settle(0.4);
+    check(alg() == "sketch", "one undo is the Robot again");
+    R.song().undo(), R.app->arrangement()->edited(true), R.settle(0.4);
+    check(alg() == "both", "and one more the real voice");
+  }
+
   // ---- Clear
   press("Clear");
   check(clip().get("notes").size() == 0 && !sv::wordsOf(clip()).text.empty(), "Clear takes notes, words stay");
