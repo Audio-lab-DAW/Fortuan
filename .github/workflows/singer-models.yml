@@ -12,7 +12,11 @@ on:
       - 'native/app/singer/singer_files.cpp'
       - 'tools/soulx-lab/convert.py'
       - '.github/workflows/singer-models.yml'
-concurrency: { group: singer-models, cancel-in-progress: false }
+  pull_request:   # converts and checks the checksum, publishes nothing
+    paths:
+      - 'tools/soulx-lab/convert.py'
+      - '.github/workflows/singer-models.yml'
+concurrency: { group: 'singer-models-${{ github.event_name }}', cancel-in-progress: false }
 permissions:
   contents: read
 env:
@@ -58,7 +62,7 @@ jobs:
           echo "SHA-256 $GOT, $SIZE bytes"
           [ "$GOT" = "$WANT" ] || { echo "::error title=singer model::the file's SHA-256 is $GOT, singer_files.cpp says $WANT: not published"; exit 1; }
       - name: Publish on the fixed release 'singer-models'
-        if: steps.have.outputs.there != 'yes'
+        if: steps.have.outputs.there != 'yes' && github.event_name != 'pull_request'
         run: |
           {
             echo "The singing network Fortuan offers to download. Optional. Not an app update."

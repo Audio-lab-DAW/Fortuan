@@ -275,6 +275,13 @@ Keeper::State Keeper::state(const std::string& track) const {
   return s;
 }
 
+std::string Keeper::exportNote() const {
+  const State s = state();
+  const int n = s.lines - s.ready;
+  if (n <= 0 || !fNet->here()) return "";
+  return n == 1 ? "1 vocal line still has the sketch voice" : std::to_string(n) + " vocal lines still have the sketch voice";
+}
+
 Keeper::Is Keeper::lineIs(const std::string& track, double beat) const {
   const auto t = fTracks.find(track);
   if (t == fTracks.end()) return Is::Sketch;

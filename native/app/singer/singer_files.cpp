@@ -37,8 +37,8 @@ std::vector<NetFile> makeList() {
   s.file.sha256 = kSoulxSha256;
   s.file.mb = kSoulxBytes / 1048576.0;
   s.file.licence = s.licence;
-  s.urls = {"https://github.com/Fortuan-Audio/Fortuan/releases/download/singer-models/soulx-q8.gguf",
-            "https://github.com/Audio-lab-DAW/Fortuan421/releases/download/singer-models/soulx-q8.gguf"};
+  s.urls = {"https://github.com/Fortuan421/Fortuan/releases/download/singer-models/soulx-q8.gguf",
+            "https://github.com/Fortuan-Audio/Fortuan/releases/download/singer-models/soulx-q8.gguf"};
   return {s};
 }
 std::vector<NetFile>& list() {

@@ -5,7 +5,7 @@
 #include "ai/ai.h"
 #include "arrange/arrange.h"
 #include "core/app_core.h"
-#include "devices/dock.h"
+#include "files/files.h"
 #include "singer/keeper.h"
 #include "singer/singer_files.h"
 #include "song/song.h"
@@ -29,6 +29,7 @@ void AppCore::wireSinger() {
   fSinger = fUi.root()->add<singer::Keeper>(singer::makeSoulx(std::move(at)), dir + "/sung", std::move(h));
   song::setSungLines([this](const std::string& track, const fm::Value& inst, const song::TempoMap& tempo, bool live) { return fSinger->dress(track, inst, tempo, live); });
   fArr->onSceneMade = [this] { fSinger->liveDone(); };
+  if (fFiles2) fFiles2->exportNote = [this] { return fSinger ? fSinger->exportNote() : std::string(); };
   // it has arrived: the lines of the open song are looked up again and sung
   singer::onReady(*fAi, [this](const std::string& id) { if (id == "soulx" && fSinger && fArr->song()) fArr->soundChanged(true); });
   singer::onRemove(*fAi, [this](const std::string& id) { if (id == "soulx" && fSinger) fSinger->letGo(); });

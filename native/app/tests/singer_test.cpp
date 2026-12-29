@@ -5,6 +5,8 @@
 // The lines a song is cut into, their places and keys; the scene's "vn" and the set on the shelf; the queue; waiting;
 // the folder that keeps what was sung; failing; an export; rest and quit; the score's rows against SoulX's own.
 #include <algorithm>
+#include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -12,11 +14,13 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <thread>
 
 #include "../engine/core/sung_shelf.h"
 #include "core/text.h"
 #include "core/ui/view.h"
 #include "files/audio.h"
+#include "files/files.h"
 #include "include/core/SkColorSpace.h"
 #include "include/core/SkSurface.h"
 #include "json.h"
@@ -804,6 +808,60 @@ void rows() {
     check(r.frame == frame, k + "frames as SoulX's (" + num((double)r.frame.size()) + " for " + num((double)frame.size()) + ")");
   }
 }
+// ============================================================================================ by hand: the real singer in a real song
+// --real PROGRAM WEIGHTS: fortuan-singer sings the lines of a small song, and 421Thalamus writes it before and after (OUT/real-*.wav)
+#ifdef FN_ENGINE
+void real(const std::string& out, const std::string& program, const std::string& weights) {
+  song::useThalamus();
+  auto e = song::makeEngine();
+  for (const auto& [bpm, who] : std::vector<std::pair<double, std::string>>{{92, "mira"}, {92, "teo"}, {140, "sol"}}) {
+    const std::string name = who + "-" + std::to_string((int)bpm), O = out + "/" + name;
+    Rig r(O + "/sung");
+    singer::SoulxAt at;
+    at.program = program, at.logs = O, at.threads = 4;
+    at.file = [weights] { return weights; };
+    r.win.setRoot(std::make_unique<ui::View>());
+    Keeper::Host h;
+    h.changed = [&r] { ++r.changed; };
+    Keeper* k = r.keeper = r.win.root()->add<Keeper>(singer::makeSoulx(std::move(at)), O + "/sung", std::move(h));
+    song::Song s;
+    s.restore(parse(R"({"bpm":)" + num(bpm) + R"(,"master":0,"tracks":[{"id":"v","name":"Voice","type":"synth","vol":0.8,"inst":{"preset":"thrt","type":"thrt","size":16},"clips":[]}]})"), "start");
+    const int up = who == "teo" ? 57 : 64;
+    const std::vector<std::array<double, 3>> M = {{0, 1.5, 3}, {1.5, .5, 1}, {2, 1, 0}, {3, .5, -2}, {3.5, 1.5, 0}, {5, .5, 0}, {5.5, 1, 3}, {6.5, 1.5, 0},
+                                                  {8, 1, 3}, {9, 1, 5}, {10, .5, 3}, {10.5, .5, 1}, {11, 1, 0}, {12, 3, -2}};
+    std::vector<song::Song::ENote> N;
+    for (const auto& m : M) { song::Song::ENote n; n.s = m[0], n.l = m[1], n.p = up + (int)m[2]; N.push_back(n); }
+    const std::string id = s.addMidiClip(0, 0, 16);
+    s.setClipNotes(id, N, false);
+    vocals::setText(s, id, "stay with me until the morning light\nhold me close and never let go");
+    vocals::setPerson(s, 0, who);
+    std::string err;
+    auto render = [&](const std::string& f) {
+      files::Exporter x(s, *e, O);
+      files::ExportSettings q;
+      q.limiter = false, q.report = false, q.range = "loop";
+      s.setLoop(false, 0, 16);
+      x.start(q, O + "/" + f, 0, err);
+      for (int i = 0; i < 6000 && x.busy(); ++i) { e->poll(); x.poll(); std::this_thread::sleep_for(std::chrono::milliseconds(10)); }
+      check(x.ok(), name + ": " + f + " is written (" + x.summary() + ")");
+    };
+    r.scene(s);
+    std::printf("%s: %d lines\n", name.c_str(), k->state().lines);
+    render("sketch.wav");
+    const auto t0 = std::chrono::steady_clock::now();
+    auto secs = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); };
+    for (int had = 0; k->state().ready < k->state().lines && secs() < 400 && k->state().broken.empty();) {
+      r.frame(.05);
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+      if (k->state().ready != had) { had = k->state().ready; std::printf("  %d ready after %.1f s\n", had, secs()); }
+    }
+    check(k->state().lines > 0 && k->state().ready == k->state().lines, name + ": every line was sung (" + k->state().broken + ")");
+    check(r.scene(s).size() == 16, name + ": the scene names the finished lines");
+    render("real.wav");
+    k->quit();
+  }
+}
+#endif
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -816,6 +874,13 @@ int main(int argc, char** argv) {
   fs::create_directories(out, ec);
   const std::string O = out.string();
   vocals::useWordList();
+#ifdef FN_ENGINE
+  for (int i = 1; i + 2 < argc; ++i)
+    if (std::string(argv[i]) == "--real") {
+      real(O, argv[i + 1], argv[i + 2]);
+      return gFails ? 1 : 0;
+    }
+#endif
 
   lines(O);
   tempoChange(O);

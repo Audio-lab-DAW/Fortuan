@@ -775,7 +775,11 @@ if(NOT EMSCRIPTEN)
   target_link_libraries(fortuan_native_vocals_test PRIVATE fn_core)
   add_executable(fortuan_native_singer_test tests/singer_test.cpp)  # Vocal's real voice, line by line (a stand-in network)
   target_compile_definitions(fortuan_native_singer_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
-  target_link_libraries(fortuan_native_singer_test PRIVATE fn_core)
+  if(FN_ENGINE)  # --real: the lines in a real song, by hand
+    target_link_libraries(fortuan_native_singer_test PRIVATE fn_engine_check)
+  else()
+    target_link_libraries(fortuan_native_singer_test PRIVATE fn_core)
+  endif()
   add_executable(fortuan_native_singer_dl_test tests/singer_dl_test.cpp)  # singing networks: download and its window
   target_link_libraries(fortuan_native_singer_dl_test PRIVATE fn_core)
   if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)  # Linux: the real libcurl layer in place of the headless one, so its stop is checked too

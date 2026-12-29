@@ -43,6 +43,7 @@ class Keeper : public ui::View {
 
   struct State { int lines = 0, ready = 0, failed = 0; bool singing = false; std::string waits, broken; };  // of one Vocal, or of all of them ("")
   State state(const std::string& track = "") const;
+  std::string exportNote() const;        // "" = every line is there, or there is no network
   enum class Is { Sketch, Waiting, Singing, Ready, Failed };
   Is lineIs(const std::string& track, double beat) const;  // the line that is sung at this song beat
   Network& network() { return *fNet; }
