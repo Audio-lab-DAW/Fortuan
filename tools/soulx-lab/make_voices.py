@@ -5,7 +5,7 @@ import sys
 import librosa
 import numpy as np
 SRC, OUT = sys.argv[1:3]
-WHO = {'mira': 'f3', 'juno': 'f6', 'sol': 'f7', 'teo': 'm9', 'bruno': 'm6', 'ash': 'm5'}
+WHO = {'mira': 'f5', 'juno': 'f9', 'sol': 'f1', 'teo': 'm9', 'bruno': 'm6', 'ash': 'm4'}  # picked of 19 by measuring a sung test line: clean and light, most air, strongest ring, high, darkest, roughest
 if len(sys.argv) > 3: WHO = {w: w for w in sys.argv[3].split(',')}  # singers of VocalSet to try
 W = ['R-OW1'] * 3 + ['Y-AO1-R', 'B-OW1-T', 'JH-EH1-N-T-L-IY0', 'JH-EH1-N-T-L-IY0', 'D-AW1-N', 'DH-AH0', 'S-T-R-IY1-M']
 T = [2, 2, 2, 2, 2, 2, 3, 2, 2, 2]

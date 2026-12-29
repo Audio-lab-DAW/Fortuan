@@ -1,0 +1,290 @@
+#include "singer/keeper.h"
+
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+
+#include "../engine/core/sung_shelf.h"
+#include "files/audio.h"
+#include "sha256.h"
+
+namespace fn::singer {
+namespace fs = std::filesystem;
+
+namespace {
+fs::path P(const std::string& s) { return fs::u8path(s); }
+
+// how much louder a finished line has to be: its sung parts get the level the sketch keeps to (instruments/vox.h, level())
+float levelOf(const std::vector<float>& x, const Line& l) {
+  double t = 0, s = 0;
+  size_t n = 0;
+  for (const Syl& y : l.notes) {
+    const size_t a = (size_t)((t + .05) * soulx::kRate), b = std::min(x.size(), (size_t)((t + y.sec) * soulx::kRate));
+    if (!y.word.empty()) for (size_t i = a; i < b; ++i) { s += (double)x[i] * x[i]; ++n; }
+    t += y.sec;
+  }
+  const double rms = n ? std::sqrt(s / (double)n) : 0;
+  return rms > 1e-4 ? (float)std::min(12., .5 / rms) : 1;
+}
+bool blank(const std::vector<float>& x) {
+  for (float v : x) if (std::fabs(v) > .003f) return false;
+  return true;
+}
+}  // namespace
+
+Keeper::Keeper(std::unique_ptr<Network> net, std::string folder, Host host) : fNet(std::move(net)), fFolder(std::move(folder)), fHost(std::move(host)) {
+  setHidden(true);
+  std::error_code ec;
+  for (fs::directory_iterator i(P(fFolder), ec), e; !ec && i != e; i.increment(ec)) {
+    if (i->path().extension() == ".part") { std::error_code no; fs::remove(i->path(), no); }  // an earlier run ended in the middle of a line
+    else fKeeps = true;
+  }
+  trim();
+}
+Keeper::~Keeper() { *fAlive = false; }
+
+std::string Keeper::fileOf(const std::string& key) const { return fFolder + "/" + key + ".wav"; }
+
+const Keeper::Sound* Keeper::sound(const std::string& key) {
+  if (auto i = fSounds.find(key); i != fSounds.end()) return &i->second;
+  return nullptr;
+}
+
+std::string Keeper::dress(const std::string& track, const fm::Value& inst, const song::TempoMap& tempo, bool live) {
+  const std::string_view alg = inst.get("vox").get("alg").str();
+  const bool can = fKeeps || (fNet->here() && fNet->broken().empty());
+  std::vector<Want> W;
+  if (can && alg != "sketch" && alg != "scylla")
+    for (Line& l : linesOf(inst, tempo)) { std::string k = l.key(fNet->id()); W.push_back({std::move(l), std::move(k)}); }
+
+  auto set = std::make_unique<al::shelf::Set>();
+  set->bps = tempo.first() / 60;
+  std::string is;
+  for (const Want& w : W) {
+    const Sound* s = sound(w.key);
+    if (!s) {  // sung before? then it is in the folder
+      files::Pcm a;
+      std::string err;
+      std::error_code ec;
+      if (fs::is_regular_file(P(fileOf(w.key)), ec) && files::readAudio(fileOf(w.key), a, err) && std::lround(a.sr) == soulx::kRate && !a.L.empty()) {
+        fs::last_write_time(P(fileOf(w.key)), fs::file_time_type::clock::now(), ec);  // used today: it stays longest
+        Sound n;
+        n.level = levelOf(a.L, w.line);
+        n.wav = std::make_shared<const std::vector<float>>(std::move(a.L));
+        s = &(fSounds[w.key] = std::move(n));
+      }
+    }
+    if (!s) continue;
+    al::shelf::Line l;
+    l.at = w.line.at, l.from = w.line.from, l.to = w.line.to, l.wav = s->wav;
+    char b[160];
+    std::snprintf(b, sizeof b, "|%.6f %.6f %.6f %.4f", l.at, l.from, l.to, s->level);
+    is += w.key + b;
+    // the notes' own loudness on top of what the singer made of them, over 30 ms
+    for (const auto& [t, v] : w.line.loud) {
+      const float g = s->level * v / .86f;
+      if (!l.gain.empty()) l.gain.push_back({std::max(l.gain.back().first, t - .03f), l.gain.back().second});
+      l.gain.push_back({t, g});
+      std::snprintf(b, sizeof b, " %.3f", g);
+      is += b;
+    }
+    set->lines.push_back(std::move(l));
+  }
+
+  if (live) {
+    Track& T = fTracks[track];
+    const bool known = T.seen || !T.lines.empty();
+    for (const Want& w : W)
+      if (known && std::none_of(T.lines.begin(), T.lines.end(), [&](const Want& o) { return o.key == w.key; })) fEdited[w.key] = ++fEdits;
+    T.lines = std::move(W);
+    T.seen = true;
+  }
+  if (set->lines.empty()) return "";
+  is += "|" + std::to_string(set->bps);
+  set->id = std::stoull(fm::Sha256::hex(is).substr(0, 16), nullptr, 16) | 1;
+  const uint64_t id = set->id;
+  auto& shelf = al::shelf::Shelf::get();
+  if (!shelf.has(id)) {
+    if (shelf.count() > 200) shelf.sweep({fSets.end() - (long)std::min<size_t>(16, fSets.size()), fSets.end()});
+    if (!shelf.put(std::move(set))) return "";
+  }
+  fSets.erase(std::remove(fSets.begin(), fSets.end(), id), fSets.end());
+  fSets.push_back(id);
+  return al::shelf::nameOf(id);
+}
+
+void Keeper::liveDone() {
+  for (auto i = fTracks.begin(); i != fTracks.end();) {
+    if (!i->second.seen) i = fTracks.erase(i);
+    else { i->second.seen = false; ++i; }
+  }
+  if (fSets.size() > 64) fSets.erase(fSets.begin(), fSets.end() - 64);  // scenes on their way, renders, a few steps back
+  al::shelf::Shelf::get().sweep(fSets);
+  size_t held = 0;
+  for (auto& [k, s] : fSounds) held += s.wav->size() * 4;
+  if (held > 96u << 20) std::erase_if(fSounds, [&](auto& s) { return !wanted(s.first); });
+  std::erase_if(fEdited, [&](auto& e) { return !wanted(e.first); });
+  std::erase_if(fFailed, [&](auto& e) { return !wanted(e.first); });
+  if (!fNow.empty() && !wanted(fNow)) fNet->stop();
+  fQuietAt = now() + kSettle;
+  look();
+  if (fHost.shows) fHost.shows();
+}
+
+bool Keeper::wanted(const std::string& key) const {
+  for (auto& [id, T] : fTracks) for (const Want& w : T.lines) if (w.key == key) return true;
+  return false;
+}
+
+void Keeper::soon(double in) {
+  if (fQuit) return;
+  const double t = now() + in;
+  if (fDue >= 0 && fDue <= t && fDue > now()) return;  // it wakes before that anyway
+  fDue = t;
+  wakeAt(t);
+}
+void Keeper::look() { soon(.02); }
+
+const Keeper::Want* Keeper::next() const {
+  const Want* best = nullptr;
+  uint64_t edit = 0;
+  double far = 0;
+  const double at = fHost.beat ? fHost.beat() : 0;
+  for (auto& [id, T] : fTracks)
+    for (const Want& w : T.lines) {
+      if (fSounds.count(w.key)) continue;
+      if (auto f = fFailed.find(w.key); f != fFailed.end() && f->second >= 2) continue;
+      const auto e = fEdited.find(w.key);
+      const uint64_t n = e == fEdited.end() ? 0 : e->second;
+      // from the playhead on; what lies behind it comes after everything before it. A line it stands in is still worth it
+      const double d = w.line.end > at ? std::max(0., w.line.beat - at) : 1e6 + w.line.beat;
+      if (!best || n > edit || (n == edit && d < far)) { best = &w; edit = n; far = d; }
+    }
+  return best;
+}
+
+void Keeper::wake(double t) {
+  fDue = -1;
+  if (fQuit) return;
+  if (!fNow.empty()) {
+    fNet->poll();  // finished() goes on
+    if (!fNow.empty()) soon(kPoll);
+    return;
+  }
+  if (t < fQuietAt - 1e-3) return soon(fQuietAt - t);
+  const Want* w = fNet->here() && fNet->broken().empty() ? next() : nullptr;
+  const bool wait = w && ((fHost.waits && fHost.waits()) || (!fNet->fast() && fHost.playing && fHost.playing()));  // Stop or power: look() is called
+  if (w && !wait) { fIdleAt = -1; return begin(*w); }
+  if (!fAwake) return;
+  if (fIdleAt < 0) fIdleAt = t + kRest;
+  if (t < fIdleAt) return soon(fIdleAt - t);
+  fNet->rest();
+  fAwake = false;
+  fIdleAt = -1;
+}
+
+void Keeper::begin(const Want& w) {
+  std::error_code ec;
+  fs::create_directories(P(fFolder), ec);
+  fNow = w.key;
+  fAwake = true;
+  if (fHost.shows) fHost.shows();
+  fNet->sing(w.line, fileOf(w.key) + ".part", [this, alive = std::weak_ptr<bool>(fAlive), key = w.key](bool ok, const std::string& why) {
+    if (!alive.expired()) finished(key, ok, why);
+  });
+  if (!fNow.empty()) soon(kPoll);
+}
+
+void Keeper::finished(const std::string& key, bool ok, const std::string& why) {
+  fNow.clear();
+  std::error_code ec;
+  const fs::path part = P(fileOf(key) + ".part"), file = P(fileOf(key));
+  if (ok) {
+    files::Pcm a;
+    std::string err;
+    const Line* l = nullptr;
+    for (auto& [id, T] : fTracks) for (const Want& w : T.lines) if (w.key == key) l = &w.line;
+    ok = files::readAudio(fileOf(key) + ".part", a, err) && !blank(a.L);
+    if (ok) {
+      fs::rename(part, file, ec);
+      ok = !ec;
+      fKeeps = true;
+    }
+    if (ok && l) {  // still wanted: dress() finds it
+      Sound s;
+      s.level = levelOf(a.L, *l);
+      s.wav = std::make_shared<const std::vector<float>>(std::move(a.L));
+      fSounds[key] = std::move(s);
+    }
+    if (ok && l && fHost.changed) fHost.changed();
+    if (!ok) ++fFailed[key];
+  } else if (!why.empty()) ++fFailed[key];
+  if (!ok) fs::remove(part, ec);
+  if (fHost.shows) fHost.shows();
+  look();
+}
+
+void Keeper::letGo() {
+  fNet->rest();
+  fAwake = false;
+}
+void Keeper::quit() {
+  fQuit = true;
+  fHost = {};
+  letGo();
+}
+
+// the folder keeps what was used last
+void Keeper::trim() {
+  struct F { fs::path p; fs::file_time_type t; uintmax_t n; };
+  std::vector<F> all;
+  uintmax_t sum = 0;
+  std::error_code ec;
+  for (fs::directory_iterator i(P(fFolder), ec), e; !ec && i != e; i.increment(ec)) {
+    std::error_code no;
+    if (i->path().extension() != ".wav") continue;
+    all.push_back({i->path(), i->last_write_time(no), i->file_size(no)});
+    sum += all.back().n;
+  }
+  if (sum <= kFolderMB << 20) return;
+  std::sort(all.begin(), all.end(), [](const F& a, const F& b) { return a.t < b.t; });
+  for (const F& f : all) {
+    if (sum <= (kFolderMB << 20) * 3 / 4) break;
+    if (fs::remove(f.p, ec)) sum -= f.n;
+  }
+}
+
+Keeper::State Keeper::state(const std::string& track) const {
+  State s;
+  bool left = false;
+  for (auto& [id, T] : fTracks) {
+    if (!track.empty() && id != track) continue;
+    for (const Want& w : T.lines) {
+      ++s.lines;
+      if (fSounds.count(w.key)) ++s.ready;
+      else if (auto f = fFailed.find(w.key); f != fFailed.end() && f->second >= 2) ++s.failed;
+      else left = true;
+      if (w.key == fNow) s.singing = true;
+    }
+  }
+  s.broken = fNet->broken();
+  if (left && fNow.empty() && s.broken.empty()) {
+    if (fHost.waits && fHost.waits()) s.waits = fHost.why ? fHost.why() : "";
+    else if (!fNet->fast() && fHost.playing && fHost.playing()) s.waits = "Stop";
+  }
+  return s;
+}
+
+Keeper::Is Keeper::lineIs(const std::string& track, double beat) const {
+  const auto t = fTracks.find(track);
+  if (t == fTracks.end()) return Is::Sketch;
+  const Want* at = nullptr;
+  for (const Want& w : t->second.lines) if (w.line.beat <= beat + 1e-6) at = &w;
+  if (!at) return Is::Sketch;
+  if (fSounds.count(at->key)) return Is::Ready;
+  if (at->key == fNow) return Is::Singing;
+  if (auto f = fFailed.find(at->key); f != fFailed.end() && f->second >= 2) return Is::Failed;
+  return Is::Waiting;
+}
+
+}  // namespace fn::singer

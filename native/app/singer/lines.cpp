@@ -118,6 +118,7 @@ std::vector<Line> linesOf(const fm::Value& inst, const song::TempoMap& tempo) {
     L.who = who;
     L.seed = 1 + (uint32_t)N[a].take * 7919u;
     L.beat = N[a].beat;
+    L.end = tempo.beatOf(N[b - 1].b);
     L.at = tempo.line(N[a].beat) - kLead * bps;
     // where two lines are close, they meet in the middle of the rest between them; a word's first consonants belong to it
     const double before = p ? N[a].a - N[parts[p - 1].second - 1].b : 9, after = p + 1 < parts.size() ? N[parts[p + 1].first].a - N[b - 1].b : 9;

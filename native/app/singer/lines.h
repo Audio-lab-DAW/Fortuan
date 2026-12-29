@@ -18,7 +18,7 @@ struct Line {
   std::vector<Syl> notes;   // with a rest in front and behind
   double at = 0;            // engine beat of its first sample
   double from = 0, to = 0;  // engine beats where it stands for the sketch
-  double beat = 0;          // song beat of its first note
+  double beat = 0, end = 0; // song beats: its first note, and where the last one stops
   std::vector<std::pair<float, float>> loud;  // seconds, how loud the note there is meant: 0.4 to 1
   double seconds() const;
   std::string key(const std::string& network) const;  // the same words, notes, lengths, singer and take: the same key

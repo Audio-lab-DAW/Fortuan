@@ -154,7 +154,7 @@ add_library(fn_core STATIC
   song/vector_map.cpp devices/vector_map.cpp
   song/sigil.cpp song/weather.cpp song/web.cpp song/morph.cpp song/mod_dials.cpp devices/sigil.cpp devices/weather.cpp devices/web.cpp devices/morph.cpp devices/mods_move.cpp song/tide_mod.cpp devices/tide_mod.cpp devices/mods_tide.cpp
   devices/pic_controls.cpp
-  devices/wave_table.cpp devices/cast.cpp devices/cast_sounds.cpp devices/train_box.cpp core/app_train.cpp
+  devices/wave_table.cpp devices/cast.cpp devices/cast_sounds.cpp devices/train_box.cpp core/app_train.cpp core/app_sing.cpp
   devices/heard.cpp
   plugins/plugins.cpp
   plugins/settings_page.cpp
@@ -394,7 +394,7 @@ target_sources(fn_core PRIVATE cmds/arrange_commands.cpp cmds/live_commands.cpp 
 target_sources(fn_core PRIVATE arrange/track_look.cpp)  # the tracks in full colour
 target_sources(fn_core PRIVATE song/song_key.cpp rest/song_key_window.cpp song/voice_split.cpp rest/voice_window.cpp)  # the song to another key, one track per voice
 target_sources(fn_core PRIVATE song/vocals.cpp ../singing/words.cpp)  # words that are sung or rapped
-target_sources(fn_core PRIVATE singer/singer_files.cpp singer/download_window.cpp)  # singing networks: download and its window
+target_sources(fn_core PRIVATE singer/singer_files.cpp singer/download_window.cpp singer/soulx_score.cpp singer/lines.cpp singer/keeper.cpp singer/network_soulx.cpp)  # singing networks: download and its window
 target_sources(fn_core PRIVATE arrange/smart_snap.cpp)  # Smart snap, the sums
 target_sources(fn_core PRIVATE rest/link_sync.cpp)  # Ableton Link
 target_sources(fn_core PRIVATE song/section_mix.cpp song/limiter_sections.cpp song/limiter_measure.cpp arrange/section_mixes.cpp)  # a mix of its own for a section
@@ -773,6 +773,9 @@ if(NOT EMSCRIPTEN)
   endif()
   add_executable(fortuan_native_vocals_test tests/vocals_test.cpp)  # words that are sung or rapped
   target_link_libraries(fortuan_native_vocals_test PRIVATE fn_core)
+  add_executable(fortuan_native_singer_test tests/singer_test.cpp)  # Vocal's real voice, line by line (a stand-in network)
+  target_compile_definitions(fortuan_native_singer_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+  target_link_libraries(fortuan_native_singer_test PRIVATE fn_core)
   add_executable(fortuan_native_singer_dl_test tests/singer_dl_test.cpp)  # singing networks: download and its window
   target_link_libraries(fortuan_native_singer_dl_test PRIVATE fn_core)
   if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)  # Linux: the real libcurl layer in place of the headless one, so its stop is checked too
@@ -971,6 +974,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME keysets COMMAND fortuan_native_keysets_test --out ${CMAKE_BINARY_DIR}/keysets-out)
   add_test(NAME mix COMMAND fortuan_native_mix_test --out ${CMAKE_BINARY_DIR}/mix-out)
   add_test(NAME vocals COMMAND fortuan_native_vocals_test --out ${CMAKE_BINARY_DIR}/vocals-out)
+  add_test(NAME singer COMMAND fortuan_native_singer_test --out ${CMAKE_BINARY_DIR}/singer-out)
   add_test(NAME singer_dl COMMAND fortuan_native_singer_dl_test --out ${CMAKE_BINARY_DIR}/singer-dl-out)
   add_test(NAME ngp7 COMMAND fortuan_native_ngp7_test --out ${CMAKE_BINARY_DIR}/ngp7-out)
   if(FN_ENGINE)
