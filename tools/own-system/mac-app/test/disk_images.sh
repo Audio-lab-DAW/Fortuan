@@ -236,7 +236,10 @@ blank "${D}s4"; blank "${D}s5"; sudo tee "$NOTE" >/dev/null <<<"$N"; again later
 fi
 drop "$D"
 if [ "${ONLY:-blank}" = blank ]; then
-given old FAT32; KIND=msdos; nameless "$PART" newfs_msdos -F 32; diskutil info "$PART" | grep "Volume Name"; note | sudo tee "$NOTE" >/dev/null; inside look; go_on
+given old FAT32; KIND=msdos; nameless "$PART" newfs_msdos -F 32; diskutil info "$PART" | grep "Volume Name"; note | sudo tee "$NOTE" >/dev/null
+# until the Mac starts again macOS still calls it FORTUAN: then it is a part like any other, and it is erased only after the window said so
+has "the window says that it is erased" "$(inside look)" "gets erased"
+again old; is "after a restart it is not offered" "$(inside look | grep -c "gets erased")" 0; go_on
 is "an old note beside a full part without a name: the song stays" "$(song_in "$PART")" mine
 sudo rm -f "$NOTE"; drop "$D"
 fi
