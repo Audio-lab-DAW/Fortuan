@@ -63,7 +63,7 @@ jobs:
       - name: Update notes - every line has its sign and a short name (docs/design/change-notes.md)
         run: python3 tools/native-app/check_notes.py
       - name: Tools
-        run: sudo apt-get update -q && sudo apt-get install -y -q ninja-build libfontconfig1-dev fonts-dejavu-core > /dev/null
+        run: sudo apt-get update -q && sudo apt-get install -y -q ninja-build libfontconfig1-dev libcurl4-openssl-dev fonts-dejavu-core > /dev/null
       - uses: actions/cache@v4
         with:
           path: ~/skia
@@ -368,6 +368,8 @@ jobs:
           set -o pipefail
           build/fortuan_native_vocals_test --out nui-out/vocals
           build/fortuan_native_vocal_window_test --out nui-out/vocal-window
+          build/fortuan_native_singer_test --out nui-out/singer
+          build/fortuan_native_singer_dl_test --out nui-out/singer-dl
           build/fortuan_native_ngp7_test --out nui-out/ngp7 | tee ngp7.txt
           { echo "### Linux last commands"; echo; echo '```'; grep -v '^ok' ngp7.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Racks, Pitch tool, MIDI clock, computer sound (engine and app; task NGP8)
@@ -556,6 +558,9 @@ jobs:
         run: |
           tools/native-app/linux/package.sh build dist
           cp build/fortuan_linux_devices_test dist/ && tar -C dist -czf dist/tree.tgz tree fortuan_linux_devices_test
+          # the program that sings is in the packages' tree and starts: without arguments it says how it is used and ends with 2
+          R=0; dist/tree/usr/lib/fortuan/fortuan-singer || R=$?
+          [ "$R" = 2 ] || { echo "::error title=fortuan-singer::Linux package tree: exit $R, not 2"; exit 1; }
       - name: GPU and window check (Mesa's software driver)
         run: |
           mkdir -p nui-out/window
@@ -626,12 +631,19 @@ jobs:
           try() { local n=$1; shift; mkdir -p ~/fnout/$n; xvfb-run -a -s "-screen 0 1600x1000x24" timeout 120 "$@" --selftest-window ~/fnout/$n || true
                   echo "$n: $(cat ~/fnout/$n/window.json 2>/dev/null || echo 'did not start')" | tee -a out/packages.txt
                   grep -q '"fps"' ~/fnout/$n/window.json 2>/dev/null || bad="$bad $n"; }
-          sudo apt-get install -y -q "$D/Fortuan-Native-linux-x64.deb" > /dev/null; try deb fortuan; sudo apt-get remove -y -q fortuan > /dev/null
+          # the program that sings, out of each package: without arguments it ends with 2
+          singer() { local n=$1 R=0; shift; "$@" || R=$?; echo "$n singer: exit $R" | tee -a out/packages.txt; [ $R = 2 ] || bad="$bad $n-singer"; }
+          sudo apt-get install -y -q "$D/Fortuan-Native-linux-x64.deb" > /dev/null; try deb fortuan; singer deb /usr/lib/fortuan/fortuan-singer; sudo apt-get remove -y -q fortuan > /dev/null
           try appimage env APPIMAGE_EXTRACT_AND_RUN=1 "$D/Fortuan-Native-linux-x64.AppImage"
+          (cd "$RUNNER_TEMP" && "$D/Fortuan-Native-linux-x64.AppImage" --appimage-extract > /dev/null) || true
+          singer appimage "$RUNNER_TEMP/squashfs-root/usr/lib/fortuan/fortuan-singer"
           flatpak install --user -y --noninteractive "$D/Fortuan-Native-linux-x64.flatpak" > /dev/null; try flatpak flatpak run com.fortuan.Fortuan
+          singer flatpak flatpak run --command=/app/lib/fortuan/fortuan-singer com.fortuan.Fortuan
           sudo snap install --dangerous "$D/Fortuan-Native-linux-x64.snap"; try snap snap run fortuan
-          docker run --rm -v "$D:/d:ro" fedora:43 bash -c 'dnf install -y -q /d/Fortuan-Native-linux-x64.rpm xorg-x11-server-Xvfb mesa-dri-drivers > /dev/null 2>&1; mkdir /o; Xvfb :9 -screen 0 1600x1000x24 & sleep 3; DISPLAY=:9 timeout 120 fortuan --selftest-window /o >&2; cat /o/window.json' > rpm.json || true
+          singer snap /snap/fortuan/current/usr/lib/fortuan/fortuan-singer
+          docker run --rm -v "$D:/d:ro" fedora:43 bash -c 'dnf install -y -q /d/Fortuan-Native-linux-x64.rpm xorg-x11-server-Xvfb mesa-dri-drivers > /dev/null 2>&1; mkdir /o; Xvfb :9 -screen 0 1600x1000x24 & sleep 3; DISPLAY=:9 timeout 120 fortuan --selftest-window /o >&2; cat /o/window.json; R=0; /usr/lib/fortuan/fortuan-singer || R=$?; echo; echo "singer=$R"' > rpm.json || true
           echo "rpm: $(cat rpm.json)" | tee -a out/packages.txt; grep -q '"fps"' rpm.json || bad="$bad rpm"
+          grep -qx 'singer=2' rpm.json || bad="$bad rpm-singer"
           { echo "### Linux packages"; echo; echo '```'; cat out/packages.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           [ -z "$bad" ] || { echo "::error title=Linux packages::did not start:$bad"; exit 1; }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
@@ -728,6 +740,8 @@ jobs:
           build/Release/fortuan_native_keysets_test.exe --out nui-out/keysets || bad="$bad keysets"
           build/Release/fortuan_native_vocals_test.exe --out nui-out/vocals || bad="$bad vocals"
           build/Release/fortuan_native_vocal_window_test.exe --out nui-out/vocal-window || bad="$bad vocal-window"
+          build/Release/fortuan_native_singer_test.exe --out nui-out/singer || bad="$bad singer"
+          build/Release/fortuan_native_singer_dl_test.exe --out nui-out/singer-dl || bad="$bad singer_dl"
           build/Release/fortuan_native_ngp7_test.exe --out nui-out/ngp7 || bad="$bad ngp7"
           build/Release/fortuan_native_ngp8_test.exe --out nui-out/ngp8 || bad="$bad ngp8"
           build/Release/fortuan_native_mix_test.exe --out nui-out/mix || bad="$bad mix"
@@ -795,6 +809,7 @@ jobs:
           mkdir -p pkg/"Fortuan Native"
           cp "build/Release/Fortuan Native.exe" build/Release/icudtl.dat build/Release/*-OFL.txt pkg/"Fortuan Native"/
           cp -r build/Release/bench pkg/"Fortuan Native"/   # task NBM: the benchmark B1 songs
+          cp build/Release/fortuan-singer.exe pkg/"Fortuan Native"/   # Vocal's real singers: the app looks for it beside itself
           (cd pkg && 7z a -bd -tzip ../Fortuan-Native-windows-x64.zip "Fortuan Native" > /dev/null)
           ls -la Fortuan-Native-windows-x64.zip
       - name: Update check (task IAU) - real processes, then the packaged zip takes the place of an older copy
@@ -802,6 +817,9 @@ jobs:
           build/Release/fortuan_native_update_test.exe --out upd
           build/Release/fortuan_native_update_test.exe --out upd-net --net
           build/Release/fortuan_native_update_test.exe --out upd-pkg --package Fortuan-Native-windows-x64.zip
+          # the program that sings came with the zip into the updated copy and starts: without arguments it ends with 2
+          R=0; "upd-pkg/Applications/Fortuan Native/fortuan-singer.exe" || R=$?
+          [ "$R" = 2 ] || { echo "::error title=fortuan-singer::Windows package: exit $R, not 2"; exit 1; }
       - name: Names of the functions, for reading crash reports
         continue-on-error: true   # it holds no update back
         run: |
@@ -929,6 +947,14 @@ jobs:
           $TB/fortuan_native_update_test --out upd-net --net
           $TB/fortuan_native_update_test --out upd-pkg --package Fortuan-Native-mac-universal.zip
           codesign --verify --deep --strict "upd-pkg/Applications/Fortuan Native.app" && echo "the replaced app's signature is valid"
+          # the program that sings came with the zip into the updated copy, holds both kinds and starts (without arguments: 2)
+          S="upd-pkg/Applications/Fortuan Native.app/Contents/MacOS/fortuan-singer"
+          lipo -info "$S"; lipo "$S" -verify_arch arm64 x86_64
+          for a in arm64 x86_64; do
+            arch -$a /usr/bin/true 2>/dev/null || { echo "$a does not run on this machine"; continue; }
+            R=0; arch -$a "$S" || R=$?
+            [ "$R" = 2 ] || { echo "::error title=fortuan-singer::Mac package, $a: exit $R, not 2"; exit 1; }
+          done
       - name: Names of the functions, for reading crash reports
         run: |
           V=$(head -n1 native/app/res/daw-version.txt | tr -d '[:space:]')

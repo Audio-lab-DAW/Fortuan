@@ -1,0 +1,30 @@
+// Fortuan Native: what a Vocal's lead has to sing, cut into lines for a singing network (28 Dec 2026, wave 2 of the vocals). Made from the
+// score the engine gets (model/vocals.h, "vs"), so a network sings exactly the notes the sketch sings. Nothing here knows which network it is.
+#pragma once
+#include <cstdint>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "singer/soulx_score.h"
+#include "song/tempo.h"
+#include "value.h"
+
+namespace fn::singer {
+
+struct Line {
+  std::string who;          // a person of singing/tune.h
+  uint32_t seed = 1;        // another take is another number
+  std::vector<Syl> notes;   // with a rest in front and behind
+  double at = 0;            // engine beat of its first sample
+  double from = 0, to = 0;  // engine beats where it stands for the sketch
+  double beat = 0, end = 0; // song beats: its first note, and where the last one stops
+  std::vector<std::pair<float, float>> loud;  // seconds, how loud the note there is meant: 0.4 to 1
+  double seconds() const;
+  std::string key(const std::string& network) const;  // the same words, notes, lengths, singer and take: the same key
+};
+
+// inst: a Vocal of an engine scene, before the tempo changes are put onto the engine's line (song/tempo.h)
+std::vector<Line> linesOf(const fm::Value& inst, const song::TempoMap& tempo);
+
+}  // namespace fn::singer
