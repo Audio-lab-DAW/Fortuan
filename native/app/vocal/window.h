@@ -12,5 +12,6 @@ namespace fn::vocal {
 
 ui::View* open(AppCore& app);   // opens it, or brings it to the front
 void install(AppCore& app);     // its command and the entry in a Vocal clip's menu
+void singerShows(AppCore& app); // the real voice (singer/keeper.h) says something else
 
 }  // namespace fn::vocal

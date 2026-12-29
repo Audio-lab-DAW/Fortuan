@@ -18,6 +18,9 @@
 #include "devices/song_link.h"
 #include "edits.h"
 #include "frame/frame.h"
+#include "ai/ai.h"
+#include "singer/keeper.h"
+#include "singer/singer_files.h"
 #include "include/core/SkRRect.h"
 #include "song/song.h"
 #include "vocal/parts.h"
@@ -110,8 +113,11 @@ class VocalWindow : public ui::Box {
   void wake(double now) override;
   void paintOver(SkCanvas* c, const ui::Ctx& x) override;
   bool key(const KeyEvent& e) override;
+  void voiceShows();  // which voice sings, and how far the real one is
 
  private:
+  void voiceMenu();
+  void getVoice();
   ui::ArrangeScreen* arr() { return fApp.arrangement(); }
   song::Song* S() { return arr() ? arr()->song() : nullptr; }
   void changed();              // after an edit of ours: the app and the engine read the song again
@@ -156,6 +162,8 @@ class VocalWindow : public ui::Box {
   Faces* fFaces;
   WordsBox* fBox;
   Chips* fChips;
+  Button *fAlg = nullptr, *fGet = nullptr;  // the voice's drop-down; the download of the real one
+  Label* fReal = nullptr;                   // where the real voice is
   Roll* fRoll;
   Ideas* fIdeasView;
   Stage* fStage;
@@ -190,6 +198,11 @@ VocalWindow::VocalWindow(AppCore& app) : Box(Box::Panel2, 8, true), fApp(app) {
     fMode->setText(fWithSong ? "With song" : "Voice only");
   });
   fMode->tip = "Play with the rest of the song, or the voice alone";
+  head->add<View>()->grow();
+  fReal = head->add<Label>("", 2, Label::Mut);
+  fReal->oneLine();
+  fGet = head->add<Button>("Get real voice", [this] { getVoice(); });
+  fGet->tip = "Download a network that sings like a person";
   ui::addWinTab(this, head, "Vocal", [this] {
     commit();
     if (window()) window()->closeLayer(this);
@@ -200,6 +213,10 @@ VocalWindow::VocalWindow(AppCore& app) : Box(Box::Panel2, 8, true), fApp(app) {
   top->row().gap(kGap).height(kRow1);
   fVoiceStep = top->add<Step>(1, "Voice");
   fVoiceStep->width(kVoiceW);
+  fVoiceStep->head->add<View>()->grow();
+  fAlg = fVoiceStep->head->add<Button>("SoulX", [this] { voiceMenu(); });
+  fAlg->drop();
+  fAlg->tip = "Who sings: a real voice network, or the quick sketch";
   fFaces = fVoiceStep->add<Faces>(M);
   fFaces->grow();
   fFaces->onPick = [this](const std::string& id) { pick(id); };
@@ -451,6 +468,7 @@ void VocalWindow::refresh() {
   ideas();
   for (int i = 0; i < kDials; ++i)
     if (!fDial[i]->held()) fDial[i]->setValue((float)dialNow(i));
+  voiceShows();
   fFaces->invalidate();
   fChips->changed();
   fRoll->changed();
@@ -869,6 +887,60 @@ void VocalWindow::paint(SkCanvas* c, const ui::Ctx& x) {
   c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(.5f, .5f), r, r), stroke(x.th.tipEdge, 1));
 }
 
+// ---------------------------------------------------------------------------------------------------- the real voice
+// Only SoulX and the sketch are offered: a choice that does nothing yet is not shown (Scylla's Band is not built).
+void VocalWindow::voiceShows() {
+  if (!S()) return;
+  song::Song& s = *S();
+  const Value T = fTrack < 0 ? Value() : s.value().get("tracks").at((size_t)fTrack);
+  const std::string alg = fTrack < 0 ? "both" : sv::algorithm(T);
+  const bool sketch = alg == "sketch" || alg == "scylla", have = fApp.ai() && singer::have(fApp.ai()->store, "soulx");
+  std::string text, why;
+  if (!sketch && have && fTrack >= 0 && fApp.singer()) {
+    const singer::Keeper::State st = fApp.singer()->state(s.tracks[(size_t)fTrack].id);
+    if (!st.broken.empty()) text = "Real voice not working", why = st.broken;
+    else if (!st.waits.empty())
+      text = st.waits == "power" ? "Real voice waits to save power" : st.waits == "Stop" ? "Real voice sings after Stop" : "Real voice waits for recording";
+    else if (st.lines && st.ready + st.failed < st.lines)
+      text = "Sketch now, real voice follows (" + std::to_string(st.ready) + " of " + std::to_string(st.lines) + ")";
+    else if (st.failed) text = "Sketch sings " + std::to_string(st.failed) + (st.failed == 1 ? " line" : " lines");
+    else if (st.lines) text = "Real voice";
+  }
+  const std::string name = sketch ? "Quick sketch" : "SoulX";
+  const bool get = !sketch && !have;
+  if (get) text = "Sketch sings until then";  // the drop-down says SoulX: not to be taken for what sounds
+  bool moved = false;
+  if (fAlg->describe() != name) fAlg->setText(name), moved = true;
+  if (fReal->describe() != text) fReal->setText(text), moved = true;
+  fReal->tip = why;
+  if (fGet->hidden() == get) fGet->setHidden(!get), moved = true;
+  if (moved) relayout(), invalidate();
+}
+
+void VocalWindow::voiceMenu() {
+  if (!S() || !window()) return;
+  const std::string now = fAlg->describe();
+  std::vector<ui::MenuItem> m;
+  for (const auto& [id, name] : {std::pair<const char*, const char*>{"soulx", "SoulX"}, {"sketch", "Quick sketch"}}) {
+    ui::MenuItem it;
+    it.label = name;
+    it.check = true;
+    it.checked = now == name;
+    it.run = [this, id = std::string(id)] {
+      if (!ensureClip()) return;
+      if (sv::setAlgorithm(*S(), fTrack, id)) changed();
+      if (id == "soulx" && fApp.ai() && !singer::have(fApp.ai()->store, "soulx")) getVoice();
+      voiceShows();
+    };
+    m.push_back(it);
+  }
+  ui::openMenu(*window(), m, {fAlg->winRect().left(), fAlg->winRect().bottom() + 2});
+}
+
+void VocalWindow::getVoice() {
+  if (fApp.ai()) singer::openDownload(*fApp.ai(), "soulx");
+}
+
 // the small arrows between the four steps
 void VocalWindow::paintOver(SkCanvas* c, const ui::Ctx& x) {
   Box::paintOver(c, x);
@@ -919,6 +991,10 @@ View* open(AppCore& app) {
   }
   const SkSize all = win.size();
   return fWindow = win.openLayer(std::make_unique<VocalWindow>(app), {(all.width() - kW) / 2, std::max(40.f, (all.height() - 662) / 2)}, false, false);
+}
+
+void singerShows(AppCore& app) {
+  if (fWindow && app.ui().hasLayer(fWindow)) static_cast<VocalWindow*>(fWindow)->voiceShows();
 }
 
 void install(AppCore& app) {

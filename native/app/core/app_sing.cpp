@@ -9,6 +9,7 @@
 #include "singer/keeper.h"
 #include "singer/singer_files.h"
 #include "song/song.h"
+#include "vocal/window.h"
 
 namespace fn {
 
@@ -26,6 +27,7 @@ void AppCore::wireSinger() {
   h.waits = [this] { return fArr->recording() || fEnergy.jobsWait(); };
   h.why = [this] { return std::string(fEnergy.jobsWait() ? "power" : "the recording"); };
   h.changed = [this] { fArr->soundChanged(true); };
+  h.shows = [this] { vocal::singerShows(*this); };
   fSinger = fUi.root()->add<singer::Keeper>(singer::makeSoulx(std::move(at)), dir + "/sung", std::move(h));
   song::setSungLines([this](const std::string& track, const fm::Value& inst, const song::TempoMap& tempo, bool live) { return fSinger->dress(track, inst, tempo, live); });
   fArr->onSceneMade = [this] { fSinger->liveDone(); };

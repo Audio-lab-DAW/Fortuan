@@ -363,6 +363,25 @@ int main(int argc, char** argv) {
   press("Sing");
   check(!sv::wordsOf(clip()).rap, "and Sing again");
 
+  // ---- the real voice: the drop-down and its download
+  {
+    View* get = part("Get real voice");
+    check(get && !get->hidden(), "with no network there, its download is offered");
+    check(part("Sketch sings until then") != nullptr, "and it says the sketch sings meanwhile");
+    press("SoulX");
+    View* item = nullptr;
+    for (View* l : R.app->ui().layers())
+      if (!item) item = find(l, "Quick sketch");
+    check(item != nullptr, "the drop-down offers the quick sketch");
+    if (item) R.click(mid(item)), R.settle(0.4);
+    check(sv::algorithm(R.song().value().get("tracks").at((size_t)vocal())) == "sketch", "and it is chosen");
+    get = part("Get real voice");
+    check(!get || get->hidden(), "with the sketch there is nothing to get");
+    R.shot("13-sketch-voice");
+    R.song().undo(), R.app->arrangement()->edited(true), R.settle(0.4);
+    check(sv::algorithm(R.song().value().get("tracks").at((size_t)vocal())) == "both", "one undo puts the real voice back");
+  }
+
   // ---- Clear
   press("Clear");
   check(clip().get("notes").size() == 0 && !sv::wordsOf(clip()).text.empty(), "Clear takes notes, words stay");
