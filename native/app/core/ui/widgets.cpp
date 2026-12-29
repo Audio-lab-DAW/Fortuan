@@ -1792,6 +1792,8 @@ class MenuView : public View {
                    fill(SkColorSetARGB(t.light ? 14 : 30, 0, 0, 0)));
     // the controls' grey, a step lighter than the panels under it, and no line around it: the shadow sets it off
     c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fill(t.flat ? t.strip : mix(t.panel2, t.glass, 0.5f)));
+    SkAutoCanvasRestore keep(c, true);
+    if (clips) { c->clipRect(r); c->translate(0, scrollOff.y()); }
     // the highlight of the row in use: one shape that glides from row to row
     if (active >= 0 && active < (int)rows.size() && !rows[active]->item().disabled && !rows[active]->passive() && !rows[active]->cells()) {
       const SkRect f = rows[active]->frame();
@@ -1802,9 +1804,56 @@ class MenuView : public View {
                    fill(rows[active]->item().danger ? withAlpha(0xffe5484d, 0.24f) : withAlpha(t.light ? t.ink : SK_ColorWHITE, t.light ? 0.1f : 0.09f)));  // grey: the accent stays for what is on
     }
   }
+  // A list longer than the window (every keyboard there is) keeps its size and scrolls: it was drawn so small that nobody could
+  // read it (Ilja, 28 Dec 2026). One that is only a little too long is still drawn a little smaller.
+  void fitHeight() {
+    if (!window()) return;
+    YGNodeCalculateLayout(node(), YGUndefined, YGUndefined, YGDirectionLTR);
+    full = YGNodeLayoutGetHeight(node());
+    const float room = window()->size().height() - 16;
+    if (full * kSmallest <= room || room < 100) return;
+    clips = true;
+    scrolls = 2;
+    YGNodeStyleSetOverflow(node(), YGOverflowScroll);
+    YGNodeStyleSetMaxHeight(node(), room);
+    for (MenuRow* r : rows) r->shrink(0);
+    relayout();
+    for (MenuRow* r : rows) if (r->item().check && r->item().checked) { first = r->index; wakeAt(now()); break; }  // it opens where the choice is
+  }
+  static constexpr float kSmallest = 0.85f;
+  float full = 0;
+  int first = -1;
+  void scrollTo(float y) {
+    if (!clips) return;
+    y = std::clamp(y, 0.f, std::max(0.f, full - bounds().height()));
+    if (y == -scrollOff.y()) return;
+    scrollOff.fY = -y;
+    invalidate();
+    relayout();
+  }
+  void showRow(int i) {
+    if (!clips || i < 0 || rows[i]->frame().isEmpty()) return;
+    const SkRect f = rows[i]->frame();
+    const float at = -scrollOff.y(), h = bounds().height();
+    if (f.top() < at + 5) scrollTo(f.top() - 5);
+    else if (f.bottom() > at + h - 5) scrollTo(f.bottom() + 5 - h);
+  }
+  bool scroll(const ScrollEvent& e, SkPoint) override {
+    if (!clips) return false;
+    closeSub();
+    scrollTo(-scrollOff.y() - (e.precise ? e.dy : e.dy * 48));
+    return true;
+  }
+  void paintOver(SkCanvas* c, const Ctx& x) override {
+    const float h = bounds().height();
+    if (!clips || full <= h + 0.5f) return;
+    const float th = std::max(24.f, h * h / full), ty = (h - th) * (-scrollOff.y() / (full - h)), q = markCorner(2);
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(bounds().width() - 5, ty + 2, 3, th - 4), q, q), fill(withAlpha(x.th.mut, 0.6f)));
+  }
   // task VMN: it fades in over a few frames; never from nothing, so it is there at once
   void appear() {
     fitWidth();
+    fitHeight();
     if (Tween::instant) return;
     fade.start(0.35f, 1, now(), 0.085);
     alpha = 0.35f;
@@ -1828,7 +1877,7 @@ class MenuView : public View {
       if (l.size() < typed.size()) continue;
       bool same = true;
       for (size_t i = 0; i < typed.size() && same; ++i) same = (char)std::tolower((unsigned char)l[i]) == typed[i];
-      if (same) { setActive(r->index, false); previewActive(); break; }
+      if (same) { setActive(r->index, false); showRow(r->index); previewActive(); break; }
     }
     return true;
   }
@@ -1891,7 +1940,7 @@ class MenuView : public View {
     auto step = [&](int d) {
       for (int k = 1; k <= n; ++k) {
         int i = ((active < 0 ? (d > 0 ? -1 : 0) : active) + d * k + n * 4) % n;
-        if (!rows[i]->passive() && !rows[i]->item().disabled) { setActive(i, false); return; }
+        if (!rows[i]->passive() && !rows[i]->item().disabled) { setActive(i, false); showRow(i); return; }
       }
     };
     if (e.key == Key::Down) { step(1); previewActive(); return true; }
@@ -1957,6 +2006,10 @@ class MenuView : public View {
     }
   }
   void wake(double) override {
+    if (first >= 0) {
+      if (rows[first]->frame().isEmpty()) { wakeAt(now() + 0.002); return; }
+      scrollTo(rows[std::exchange(first, -1)]->frame().centerY() - bounds().height() / 2);
+    }
     if (startKid < 0 || sub || active < 0) return;
     if (frame().isEmpty()) { wakeAt(now() + 0.002); return; }  // (the next frame, not this one again)
     setActive(active, true);

@@ -48,7 +48,7 @@ fun refresh() {   // 50 times a second, only while the computer starts
   global.creep += (1 - global.creep) * 0.008;            // between two messages it goes on, ever slower
   goal = (global.lines + global.creep * 0.8) / steps; if (goal > 0.94) goal = 0.94;
   speed = 0.05;
-  if (global.ready) { goal = 1; speed = 0.16; }
+  if (global.ready) { goal = 1; speed = 0.09; }                // to the end in a second, whatever was missing: starting waits for it
   if (goal > global.at) global.at += (goal - global.at) * speed;
   f = Math.Int(global.at * (frames - 1) + 0.5);
   if (f != global.shown) { global.shown = f; logo.SetImage(wave[f]); }

@@ -570,11 +570,12 @@ void input(const std::string& out, const std::string& theme) {
   check(n.magic == FN_INPUT_MAGIC && n.to[FN_PAD].speed == 1 && n.to[FN_PAD].accel == FN_ACCEL_MAC && n.to[FN_PAD].natural == 1 && !n.fix && !n.grab, "X hears the usual settings");
   check(P.text("sys.layout") == "ch:fr_mac" && P.text("sys.zone") == "Europe/Zurich" && P.isDefault("sys.layout"), "Settings start from what the computer uses");
   P.set("sys.padSpeed", frame::Json(25.0));
-  check(std::fabs(told().to[FN_PAD].speed - 0.5) < 1e-6 && told().to[FN_MOUSE].speed == 1 && told().turn != n.turn, "a slider reaches X at once, the trackpad's alone");
+  check(std::fabs(told().to[FN_PAD].speed - 0.5) < 1e-6 && told().to[FN_MOUSE].speed == 0.25f && told().turn != n.turn, "a slider reaches X at once, the trackpad's alone");
   check(heard("keep"), "and is kept a moment later");
   P.set("sys.grab", frame::Json(true));
   check(told().grab == 1 && heard("put TOUCH_GRAB on"), "three fingers grab, and the desktops hear of it");
   P.set("sys.taps", frame::Json(false)); check(heard("put TRACKPAD_TAPS off"), "the trackpad's taps");
+  P.set("sys.press", frame::Json("soft")); P.set("sys.feel", frame::Json("hard")); check(heard("put TRACKPAD_PRESS soft") && heard("put TRACKPAD_FEEL hard"), "how hard a click is, and how it feels");
   P.set("sys.fans", frame::Json("quiet")); check(heard("put FANS quiet"), "fans");
   P.set("sys.zone", frame::Json("Europe/Brussels")); check(heard("put TIMEZONE Europe/Brussels"), "time zone");
   P.set("sys.repeatRate", frame::Json(40.0)); check(heard("put KEY_REPEAT 400,40"), "key repeat");
@@ -660,6 +661,9 @@ void input(const std::string& out, const std::string& theme) {
   check(b.there && b.percent == 64 && !b.plugged && b.minutes == 120 && os::inHours(130) == "2 h 10 min", "battery: 64 %, two hours left");
   r.battery(80, "Charging"); b = os::readBattery();
   check(b.charging && b.plugged && b.minutes == 68, "and how long until it is full");
+  r.battery(57, "Full"); check(os::readBattery().percent == 100, "a worn battery that is full says 100");
+  r.battery(80, "Charging");
+  check(os::guessFrom("en-GB:252").zone.empty(), "British English alone says nothing of the country");
   check(os::setText(12, 0) == "12 min" && os::setText(12, 45) == "12 / 45 min" && os::setText(48, 45) == "45 min, 3 over", "the set's time in words");
   P.set("sys.setMinutes", frame::Json(45));
   r.settle();
@@ -690,10 +694,12 @@ void input(const std::string& out, const std::string& theme) {
   double w0 = 10;
   float px = 100;
   bool big = false;
-  for (int turn = 0; turn < 6; ++turn) for (int i = 0; i < 8; ++i) big = sh.moved(px += turn % 2 ? -14 : 14, 50, w0 += 0.01);
+  for (int turn = 0; turn < 8; ++turn) for (int i = 0; i < 8; ++i) big = sh.moved(px += turn % 2 ? -20 : 20, 50, w0 += 0.01);
   check(big && sh.left(w0) > 0.3 && !sh.big(w0 + 0.7), "shaking: big for a moment");
   sh = {}; big = false;
   for (int turn = 0; turn < 6; ++turn) for (int i = 0; i < 40; ++i) big |= sh.moved(px += turn % 2 ? -9 : 9, 50, w0 += 0.01);
+  for (int turn = 0; turn < 4; ++turn) for (int i = 0; i < 8; ++i) big |= sh.moved(px += turn % 2 ? -30 : 30, 50, w0 += 0.01);  // a quick mouse, two times there and back
+  for (int turn = 0; turn < 12; ++turn) for (int i = 0; i < 6; ++i) big |= sh.moved(px += turn % 2 ? -15 : 15, 50, w0 += 0.01);
   for (int i = 0; i < 200; ++i) big |= sh.moved(px += 14, 50, w0 += 0.01);
   for (int turn = 0; turn < 12; ++turn) for (int i = 0; i < 6; ++i) big |= sh.moved(px += turn % 2 ? -4 : 4, 50, w0 += 0.01);
   check(!big, "going to and fro, across, or trembling is no shaking");

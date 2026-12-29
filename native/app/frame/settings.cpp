@@ -357,7 +357,11 @@ class RowView : public View {
     for (auto& s : fSegs) s.second->setOn(s.first == v.str());
     if (fSeg) fSeg->setValue(v.str());
     syncChoice(v);
-    if (fSlider && !fSlider->dragging()) {
+    if (fSlider && fSlider->dragging() && !fSlider->onRelease) {  // the hand has the knob, its number runs along
+      const std::string t = valueText(fRow, v);
+      if (!fValue) fSlider->setRead(t);
+      else if (fValue->text() != t) fValue->setText(t);
+    } else if (fSlider && !fSlider->dragging()) {
       float f = (float)((v.num() - fRow.lo) / (fRow.hi - fRow.lo));
       if (fRow.def.num() < fRow.lo) fSlider->defaultValue = std::clamp(f, 0.f, 1.f);  // a value read from elsewhere has no default
       if (std::fabs(fSlider->value() - f) > 1e-4f) fSlider->setValue(f);

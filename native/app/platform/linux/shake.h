@@ -14,11 +14,11 @@ class Shake {
     if (dx == 0 || std::fabs(dx) < std::fabs(dy) * 0.6f) return big(t);
     if ((dx > 0) == (fWay > 0)) fWay += dx;
     else {
-      if (std::fabs(fWay) > 45) {  // a real stroke ended
-        if (!fTurns || t - fTurned > 0.28) { fTurns = 0; }
+      if (std::fabs(fWay) > 140) {  // a wide stroke ended (45 and four of them came up by accident with a quick mouse: Ilja, 28 Dec 2026)
+        if (!fTurns || t - fTurned > 0.25) { fTurns = 0; }
         ++fTurns;
         fTurned = t;
-        if (fTurns >= 4) fUntil = t + 0.6;
+        if (fTurns >= 6) fUntil = t + 0.6;
       }
       fWay = dx;
     }

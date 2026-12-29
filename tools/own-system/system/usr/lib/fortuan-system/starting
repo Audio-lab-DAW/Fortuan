@@ -24,7 +24,7 @@ keys() {
 if [ "$1" = last ]; then
   processor; graphics; sound; keys last
   say songs "$(find /home/fortuan -maxdepth 5 -name '*.421' 2>/dev/null | wc -l) found"
-  say fortuan "$(dpkg-query -W -f='opening Fortuan ${Version}' fortuan 2>/dev/null || echo 'opening')" && sleep 0.5
+  say fortuan "$(dpkg-query -W -f='opening Fortuan ${Version}' fortuan 2>/dev/null || echo 'opening')" && sleep 1.6   # fortuan.script needs 1.4 s from wherever it is to its last picture
   exit 0
 fi
 processor

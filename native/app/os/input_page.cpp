@@ -181,7 +181,7 @@ class LookView : public View {
   int fObs = 0;
 };
 
-// "us|English (US)" for every keyboard X knows, a Mac's own of a country under it as "ch:fr_mac|French (Switzerland, Macintosh)"
+// "us|English" for every keyboard X knows, a Mac's own of a country under it as "ch:fr_mac|French (Switzerland, Macintosh)"
 std::vector<std::string> keyboards() {
   std::ifstream f("/usr/share/X11/xkb/rules/evdev.lst");
   std::vector<std::pair<std::string, std::string>> v;  // name, value
@@ -193,13 +193,15 @@ std::vector<std::string> keyboards() {
     in >> id;
     std::getline(in >> std::ws, rest);
     if (id.empty() || rest.empty()) continue;
+    // plain "English", first in the list (Ilja, 28 Dec 2026): these are the letters on every English Mac keyboard but the British one
+    if (part == "layout" && id == "us") { v.push_back({" English", id}); continue; }
     if (part == "layout" && id != "custom") v.push_back({rest, id});
     if (part == "variant" && rest.find("Macintosh") != std::string::npos)  // "  mac  de: German (Macintosh)"
       if (const size_t c = rest.find(": "); c != std::string::npos) v.push_back({rest.substr(c + 2), rest.substr(0, c) + ":" + id});
   }
   std::sort(v.begin(), v.end());
   std::vector<std::string> o;
-  for (auto& [name, id] : v) o.push_back(id + "|" + name);
+  for (auto& [name, id] : v) o.push_back(id + "|" + (name[0] == ' ' ? name.substr(1) : name));
   return o;
 }
 // "Europe/Brussels|Brussels"; the same name twice keeps its part of the world behind it
