@@ -431,6 +431,8 @@ int main(int argc, char** argv) {
   if (!cw) return 1;
   auto in = [&](const std::string& t) { return findIn(cw, [&](View* v) { return v != cw && v->describe() == t; }); };
   shot("crash-window");
+  check(!prefs.flag("crash.send"), "the tick starts off: nothing goes without it");
+  click(findIn(cw, [](View* v) { return v->describe() == "Send crash report"; })->parent()->children()[0].get());
   click(in("Show report"));
   settle(0.3);
   shot("crash-window-report");

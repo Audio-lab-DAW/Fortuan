@@ -14,7 +14,7 @@ person wrote. No memory, no files, no songs. PRIVACY.md says the same: change bo
 - Mac and Linux: signals, on a stack of their own. Windows: the unhandled-exception filter and `abort`.
 - The next start reads the file. A crash is `crash`; a run that was ended from outside in the middle of a command is `froze`. Any other
   unclean end (power cut, killed while idle) is no report: the plain question "Start in safe mode?" comes.
-- `feedback/crash_window.cpp` asks: one press goes on and sends it while "Send crash report" is ticked (it is at first;
+- `feedback/crash_window.cpp` asks: one press goes on and sends it while "Send crash report" is ticked (it starts off, since a tick set for someone is not consent;
   setting `crash.send`). "Show report" shows all of it. Without a connection it waits in `crash-unsent.json` for the next start.
 - Never in tests, self-tests and helpers: only the three `main_*` files call `begin()`.
 
