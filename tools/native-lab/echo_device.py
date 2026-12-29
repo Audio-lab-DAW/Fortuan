@@ -12,17 +12,18 @@ def dial(k, label, lo, hi, start, unit, log, tip):
 
 
 P = [
-    dial('beat', 'Time', .05, 4, .75, 'beat', 1, 'From one echo to the next. It holds on to note lengths and follows the tempo'),
-    dial('rep', 'Repeats', 0, 100, 50, 'echoes', 0, 'How many echoes are heard'),
-    dial('lev', 'Level', -30, 6, -7, 'dB', 0, 'How loud the first echo is'),
-    dial('room', 'Make room', 0, 100, 55, '%', 0, 'Echoes go down while the sound plays and come up in its gaps'),
-    dial('str', 'Strength', 0, 100, 45, '%', 0, 'How strongly the character colours the echoes'),
-    dial('lowc', 'Low cut', 20, 1000, 180, 'Hz', 1, 'Takes the lows out of the echoes'),
-    dial('highc', 'High cut', 1000, 20000, 5200, 'Hz', 1, 'Takes the highs out of the echoes'),
-    dial('dark', 'Darker each', 0, 100, 35, '%', 0, 'Every echo loses more highs than the one before'),
-    dial('width', 'Width', 0, 100, 55, '%', 0, 'How far the echoes go to the sides'),
+    dial('beat', 'Echo time', .05, 4, .75, 'beat', 1, 'From one echo to the next. It holds on to note lengths and follows the tempo'),
+    dial('rep', 'Echo count', 0, 100, 50, 'echoes', 0, 'How many echoes are heard'),
+    dial('lev', 'Echo volume', -30, 6, -7, 'dB', 0, 'How loud the first echo is'),
+    dial('room', 'Duck echoes', 0, 100, 55, '%', 0, 'Echoes go down while the sound plays and come up in its gaps'),
+    dial('str', 'Wobble', 0, 100, 45, '%', 0, 'How much the machine makes the echoes waver'),
+    dial('drive', 'Distortion', 0, 100, 45, '%', 0, 'How hard the machine is driven: loud echoes get dirty'),
+    dial('lowc', 'Cut lows', 20, 1000, 180, 'Hz', 1, 'Takes the lows out of the echoes'),
+    dial('highc', 'Cut highs', 1000, 20000, 5200, 'Hz', 1, 'Takes the highs out of the echoes'),
+    dial('dark', 'Darken repeats', 0, 100, 35, '%', 0, 'Every echo loses more highs than the one before'),
+    dial('width', 'Stereo width', 0, 100, 55, '%', 0, 'How far the echoes go to the sides'),
     dial('swing', 'Swing', -100, 100, 0, '%', 0, 'Every second echo comes later or earlier'),
-    dial('lean', 'Lean', -100, 100, 0, '%', 0, 'All echoes come a little later or earlier'),
+    dial('lean', 'Early/late', -100, 100, 0, '%', 0, 'All echoes come a little later or earlier'),
 ]
 
 MACHINES = ['Clean', 'Reel', 'Worn', 'Bucket', 'Phone', 'Oil', 'Loop', 'Grit', 'Haze', 'Ensemble', 'Drum', 'Portable', 'Radio', 'Press', 'Burnt', 'Rack']
@@ -37,7 +38,9 @@ BASE = {'feed': 'all', 'mach': 'Reel', 'side': 'Bounce', 'minds': True, 'beat': 
 
 
 def preset(i, name, **v):
-    return {'id': i, 'name': name, 'v': dict(sorted({**BASE, **v}.items()))}
+    d = {**BASE, **v}
+    d.setdefault('drive', d['str'])   # as it sounded when Strength set both
+    return {'id': i, 'name': name, 'v': dict(sorted(d.items()))}
 
 
 # Level: as Ilja heard and marked them in the sound picker (29 Dec 2026), 8 dB up from the first values.
