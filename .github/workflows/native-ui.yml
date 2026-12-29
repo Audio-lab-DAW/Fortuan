@@ -342,6 +342,11 @@ jobs:
           python3 tools/own-server/test_server.py
           build/fortuan_native_cloud_test --out nui-out/cloud | tee cloud.txt
           { echo "### Linux cloud"; echo; echo '```'; grep -v '^ok' cloud.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Together (one song, several people, one shared folder)
+        run: |
+          set -o pipefail
+          build/fortuan_native_together_test --out nui-out/together | tee together.txt
+          { echo "### Linux together"; echo; echo '```'; grep -v '^ok' together.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Tips (every tip played on the real arrangement, with its proof)
         run: |
           set -o pipefail
@@ -721,6 +726,7 @@ jobs:
           build/Release/fortuan_native_feedback_test.exe --out nui-out/feedback || bad="$bad feedback"
           build/Release/fortuan_native_crash_test.exe --out nui-out/crash || bad="$bad crash"
           build/Release/fortuan_native_cloud_test.exe --out nui-out/cloud || bad="$bad cloud"
+          build/Release/fortuan_native_together_test.exe --out nui-out/together || bad="$bad together"
           build/Release/fortuan_native_tips_test.exe --out nui-out/tips || bad="$bad tips"
           build/Release/fortuan_native_workshop_test.exe --out nui-out/workshop || bad="$bad workshop"
           build/Release/fortuan_native_ease_test.exe --out nui-out/ease || bad="$bad ease"

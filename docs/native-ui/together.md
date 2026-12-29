@@ -1,6 +1,7 @@
 # Working together, stage 1: one song in a shared folder (design)
 
-Design step, 29 Dec 2026. Not built yet. Marks: [checked] = read in the repo, [design] = decided here, [check] = the builder looks
+Design step, 29 Dec 2026. **Part 1 (turns in a folder) is built** (`native/app/together/`, test `fortuan_native_together_test`); parts 2
+and 3 are not. What was decided otherwise while building: section 13, which counts where it differs. Marks: [checked] = read in the repo, [design] = decided here, [check] = the builder looks
 first, [Live] = cannot be known without Ableton Live. The owner's picks are fixed: a folder they already share, no account, no
 server; turns by track (default) or send and accept (per song); finished sound with every track; "only what we both have"; a
 person on Live installs nothing. Not here: real-time editing, the helper plug-in (room is left: section 9).
@@ -35,7 +36,8 @@ and `<settings>/together.json` (folder, what was sent and taken, `left`) tie it 
 **A part** is what is held and merged as one: each track (group and return tracks too), and `song` = the meta piece without
 `tracks`, without the local keys and without `pauto*` entries that begin `t:<id>:`. A track's part is two pieces: the `.421`'s own
 track piece (`solo` set false) and `auto` = its `pauto*` entries as one object. Tempo, signatures, sections, master and its
-devices, chords, launcher scenes are in `song`. [check] other meta keys with a track id in them: move them to the track the same way.
+devices, chords, launcher scenes are in `song`. Other meta keys with a track
+id in them [checked]: `pauto`, `pautoL`, `pautoOff`, `pautoT`, `pautoTrim` (`t:<id>:…`), `acol` (`p:t:<id>:…`), `ses.sl[<id>]` (launcher clips): all go with the track.
 
 **A person file** (canonical `fm::json`, last key `"ok":1`; one without it is half-written and read again later):
 
@@ -63,7 +65,8 @@ it" can be shown. `time` and `on` are shown only; no rule reads a clock.
   elsewhere: this computer makes a new id and carries on.
 - Writing: `~<id>.part` in the same folder, flush, rename. Pieces first, the person file last.
 - A piece counts only when its SHA-256 is its name. A person file is taken in only when every piece it names is there and right;
-  until then "Still arriving". iCloud placeholders count as not there. [check] ask macOS to download them (`startDownloadingUbiquitousItem`).
+  until then "Still arriving". iCloud placeholders count as not there. [checked] macOS could be asked
+  with `startDownloadingUbiquitousItem`, a small Mac-only call; not built (needs a Mac to try), so Finder has to download the folder.
 - Pieces no person file names and that are over 14 days old are removed, by whoever looks. Other files are never removed, except
   a person's own `Sounds and Notes/<Name>/` files that it replaces.
 - Not encrypted, no protection: whoever can write the folder can do everything (as cloud.md).
@@ -84,7 +87,8 @@ it" can be shown. `time` and `on` are shown only; no rule reads a clock.
 - **Turns (default):** only the holder changes a part. The guard: `fm::Store` gets `allow(oldRoot, newRoot, why&)`, called in
   `commit`, undo and redo; `Together` compares track pointers and the non-local meta keys; a change to a part not held aborts
   the step with the notice "Ana has Bass. Ask for it." `solo` and local keys pass. New tracks pass. A knob drag (gesture) on a
-  part not held is refused at its start by the same test. [check] `Store::gesture`.
+  part not held is refused at its start by the same test. [checked] There is no `Store::gesture`: a drag is one commit that is amended, so
+  every step is asked and refused; what the hand moved goes back when it lets go.
 - **An offer** is any version of a part that is not simply the holder's newer one: (a) offers mode: every newer or apart
   version from anyone; (b) turns mode: a version from somebody who is not the holder (two took a free track while offline; a
   holder who kept working after "Take anyway"); (c) a track from another program (section 8). So nothing is ever dropped: the
@@ -102,7 +106,7 @@ finished sound takes time and `renderTracks` stops playback [checked].
 2. Finished sound for each changed track that is mine (turns: held; offers: changed by me): `renderTracks` gets
    `TrackRender{only: ids, preFader: true}`: after the track's devices, before its fader, pan and sends, from the song's start,
    FLAC 24 bit. Then the receiver's own fader, sends and groups keep working on it, exactly as with a frozen track.
-   [check] if `Exporter` can only bounce after the fader: use that, and the stand-in (section 6) plays at 0 dB, centre, sends off.
+   [checked] `Exporter` can bounce before the fader (`ExportSettings::preFader`, `only`).
    A return or group track's sound is its output with everything fed in. `soundOf` = the track piece it was made from.
 3. On a worker (`ai::Jobs`, as cloud.cpp): pieces, sounds and finished sounds not yet in `pieces/`, then the person file.
    Folder not there (NAS off, drive unplugged): the tab sign says "Not sent"; it goes at the next look.
@@ -131,8 +135,8 @@ lose to a higher `(n, id)` found later; then rule 4. Somebody away cannot answer
 
 - **Stand-in:** a track I do not hold whose plug-in is not found here (`Plugins::find`) or whose device type this app does not
   know plays its finished sound. The sound is stored in my song (`tog.sound`), and the engine's scene is built from a derived
-  root in which that track has a one-clip `frz` (the song itself, its pieces and hashes are untouched). [check] where
-  `song/engine.cpp` hands the root to `scene.h`. The row's menu has "Play finished sound" to choose it by hand (saves CPU).
+  root in which that track has a one-clip `frz` (the song itself, its pieces and hashes are untouched). [checked] The
+  root goes to `fm::scene::build` in `Song::sceneFrom` (`song/song.cpp`). The row's menu has "Play finished sound" to choose it by hand (saves CPU).
 - A stand-in older than its track (`soundOf` differs, or the tempo changed since) shows "Sound is older". **Listen** on an
   offer: the same overlay with the offer's sound, until Stop. No song change, no undo step.
 - **Have list:** `have.plugs` from the plug-in scan, `have.devices` = this build's device types. "Shared only" (window switch, kept
@@ -247,3 +251,33 @@ for missing plug-ins and devices, "Shared only". Useful alone: people with diffe
 4. Send is a button, not every save: finished sound takes seconds to minutes and stops playback.
 5. With "Other programs" on, the folder holds each finished sound up to three times (FLAC, WAV, inside the DAWproject).
 6. In send and accept, people can hold different versions until each has taken.
+
+## 13. Built otherwise (part 1)
+
+**Data.** `auto` also holds what else belongs to a track: launcher clips (`slots`), plug-in settings (`plugs`), what its sounds are
+(`snd`), and entries of the song's lists it uses (`lib`: `casts`, `wtu`, `crxModels`). An `ask` keeps the word before it as `was`, so a
+Give is not forgotten. Versions that lost stand in the person file as `offers` already (shown in part 2). A deleted track keeps its
+`rev` there: others see which versions the deletion was about. `tog` is `{song, at}`, `at` = how often something was taken in: a
+file that is older than the notes (crash, old backup) is seen by it, and others' parts are laid in again.
+
+**Whose version counts.** Of the versions no other has seen: the one of whoever spoke last about the part, then one that came after
+it, then the holder's. A song that lost its notes counts least. A part whose holder's file has not arrived is locked, not free.
+
+**Guard.** Asked in `Store::commitTx`, undo and redo; about 25 µs in a song of 300 tracks, nothing in a song of one person.
+What was just recorded always goes in, whoever has the track, and counts as changed here; no recording can start on another's track.
+Deleting an own return may take the sends to it out of others' tracks. Clips on a Live page need `song`.
+
+**Take in.** Laid under all undo steps, not a step of its own: Undo never brings back others' old work. The way back is the
+`before` version; if Time Machine can't be written, nothing is taken in. It waits while the song plays, records, is Live, shows a
+Live page, or a pointer is held; a click on the tab's sign takes it while playing. A person's file is also written after a take-in.
+A deleted track that comes back brings the sends to it back. Only the order of tracks both have is compared.
+
+**Send** looks and takes in first. Give with changes that are not sent asks "Send and give". Groups and returns have no finished sound yet.
+
+**Files.** A piece nobody names goes 14 days after this computer first saw it so, and only when all person files can be read.
+Somebody with a newer Fortuan, or in offers mode: nothing is sent or taken, "Update to go on".
+
+**A copy.** Save As moves the tie to the new file. The old file, or a copy, goes on alone; "Use this file" in the window ties it again.
+
+**Window.** Extra: "Leave…" (own tracks get free, the copy stays), "Look again", "Take in". The folder's name is shown; there is no "Show folder"
+(hosts open web addresses only). Mode, "Shared only" and "Other programs" come with their parts. Plug-in base states (`plugs[key].b`) don't travel.

@@ -63,6 +63,7 @@ Stage briefs: `/mnt/project-files/cpp-ui/stage-briefs.md` in the project (COMMON
 - [tutorials.md](tutorials.md): the ? menu, pointing at things and the 14 tutorials. Read before adding a tutorial.
 - [desktops.md](desktops.md): Fortuan OS: the song, the Mixer and other programs side by side, sliding with the fingers.
 - [cloud.md](cloud.md): songs in a folder, on Nextcloud or an own server, the same on every computer, without an account.
+- [together.md](together.md): one song, several people, in a folder they share (part 1 of 3 is built).
 - [feedback.md](feedback.md): the Feedback window beside ?, what it sends and when.
 - [crash-reports.md](crash-reports.md): what is kept while the app runs, what a crash report holds and who reads it.
 - [tips.md](tips.md): the Tips window, which plays every shortcut on a small real Fortuan. A new gesture or shortcut gets a tip there.
