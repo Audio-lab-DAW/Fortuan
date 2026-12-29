@@ -11,6 +11,7 @@
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
 #include "include/utils/SkParsePath.h"
+#include "vocal/singer_look.h"
 
 namespace fn::vocal {
 
@@ -362,18 +363,24 @@ void Ideas::hoverChanged() {
 }
 
 // =================================================================================================== the stage
-namespace {
-const char* kindName(const std::string& k) {
+const char* singerName(const std::string& k) {
   return k == "lead" ? "Lead" : k == "dbl" ? "Double" : k == "up" ? "Higher" : k == "dn" ? "Lower" : k == "oct" ? "Octave" : k == "spot" ? "Rhymes" : "Ad-lib";
 }
-SkColor kindColor(const ui::Theme& t, const std::string& k) {
+SkColor singerColor(const ui::Theme& t, const std::string& k) {
   if (k == "lead") return t.accent;
   if (k == "dbl") return 0xff7f97bd;                  // colour: a double, grey-blue
   if (k == "up" || k == "dn") return 0xffc99bff;      // colour: a harmony, violet
   if (k == "oct") return 0xff8fdc8a;                  // colour: the octave, green
   return 0xffffb35c;                                  // colour: rhymes and ad-libs, orange
 }
-}  // namespace
+void micIcon(SkCanvas* c, const SkRect& r, SkColor col) {
+  const float u = r.width() / 12, cx = r.centerX();
+  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(cx - 2 * u, r.top() + .5f * u, cx + 2 * u, r.top() + 7 * u), 2 * u, 2 * u), fill(col));
+  SkPaint p = stroke(col, 1.2f * u);
+  p.setStrokeCap(SkPaint::kRound_Cap);
+  c->drawArc(SkRect::MakeLTRB(cx - 3.8f * u, r.top() + 1.4f * u, cx + 3.8f * u, r.top() + 9 * u), 0, 180, false, p);
+  c->drawLine(cx, r.top() + 9 * u, cx, r.top() + 11.2f * u, p);
+}
 
 SkPoint Stage::place(const Singer& s) const {
   const float w = bounds().width(), h = bounds().height();
@@ -400,11 +407,11 @@ void Stage::paint(SkCanvas* c, const ui::Ctx& x) {
   for (const Singer& s : M.crew) {
     const SkPoint q = place(s);
     const float r = s.kind == "lead" ? 11 : 8.5f;
-    SkColor col = kindColor(x.th, s.kind);
+    SkColor col = singerColor(x.th, s.kind);
     if (s.off) col = ui::mix(col, x.th.display, .35f);
     c->drawCircle(q.x(), q.y(), r, fill(col));
     if (s.id == fPick && focused()) c->drawCircle(q.x(), q.y(), r + 2.5f, stroke(x.th.ink, 1));
-    say(c, x, kindName(s.kind), q.x(), q.y() + r + 12, x.th.fs1, x.th.lab, 400, 1);
+    say(c, x, singerName(s.kind), q.x(), q.y() + r + 12, x.th.fs1, x.th.lab, 400, 1);
   }
   c->restore();
 }

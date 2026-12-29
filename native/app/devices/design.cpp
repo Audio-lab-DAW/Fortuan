@@ -551,7 +551,7 @@ std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<
   more.name = "More";
   std::vector<Cell> dials, picks;
   for (auto& p : d.params)
-    if (!seen.count(p.k)) { dials.push_back({p.k, 2, false, 0}); more.params.push_back(p.k); if (bad) bad->push_back(d.type + ": '" + p.k + "' has no place"); }
+    if (!p.apart && !seen.count(p.k)) { dials.push_back({p.k, 2, false, 0}); more.params.push_back(p.k); if (bad) bad->push_back(d.type + ": '" + p.k + "' has no place"); }
   for (auto& c : d.choices) {
     if (c.presets()) continue;  // the instrument's preset list: the presets button at the card's top left is that list
     // Vector FM and Orbit: the catalog lists Carrier and Mod a second time under their tip text as the key, which

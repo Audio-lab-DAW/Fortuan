@@ -249,6 +249,7 @@ class StagePanel : public View {
   Slider* trimSlider() const { return fTrim; }
   Slider* amountSlider() const { return fAmount; }
   Slider* tailSlider() const { return fTail; }
+  const VocalQuick& voice() const { return fVoice; }             // a picked Vocal's quick settings
   const std::string& factText(int i) const { return fFact[i]; }  // distance, direction, room sound
 
  private:
@@ -268,6 +269,12 @@ class StagePanel : public View {
   std::vector<std::string> fSay;  // what stands there instead of the controls
   Slider *fHeight = nullptr, *fWidth = nullptr, *fTrim = nullptr, *fAmount = nullptr, *fTail = nullptr;
   What fHotW = Nothing;
+  VocalQuick fVoice;
+  VocalQuick::At fVoiceHot;
+  int fTurn = -1;                              // the dial of it in the hand
+  double fTurnN = 0, fTurnFrom = 0;
+  float fTurnY = 0;
+  bool voicePointer(const PointerEvent& e, SkPoint p);
   double fStepT = -1;
 };
 

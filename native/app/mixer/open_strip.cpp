@@ -6,6 +6,7 @@
 //                     that was clicked comes first when the room is short
 //   a send's name     every send as a dial with its amount, and Before / After the fader as a word
 //   the level's numbers   a mark every 6 dB
+//   a Vocal's singers     its quick settings: six dials, a chip for each singer, the Vocal window (mixer/vocal_quick.h)
 // Whatever is opened, the level keeps its size and stands at the left, with Peak, Average, Range and Comp as numbers
 // beside it. One channel is open at a time; the same click again closes it. An opened channel only looks wider: it is
 // selected and deselected like any other.
@@ -55,11 +56,14 @@ void MixerPanel::openSection(int track, int sec, int fx) {
     fOpenFxAt = fx;
     fOpenAt = track;
     openReveal = true;
-    if (sec == kSecFx && window()) fOpenedT = now();
+    if ((sec == kSecFx || sec == kSecVocal) && window()) fOpenedT = now();
   }
   placeAll();
   fitWidth();  // the window follows the wider channel
-  if (fOpenAt >= 0) showStrips(fOpenAt, fOpenAt);
+  if (fOpenAt >= 0) {
+    if (window()) window()->layoutNow();  // at its new width: the last channel would stay half under the Master
+    showStrips(fOpenAt, fOpenAt);
+  }
 }
 
 void MixerPanel::openLater(int track, int sec, int fx) {
@@ -179,6 +183,15 @@ bool MixerStrip::scrollOpen(float dy) {
 float MixerStrip::openFxHeight(int dialed) { return layOpenFx(0, dialed, false); }
 float MixerStrip::openSendsHeight(int rows) const { return 2 * kPad + rows * kSendRow + kAddH + 2; }
 
+float MixerStrip::openVoiceHeight(int size) const { return 2 * kPad + kHeadH + 3 + VocalQuick::height(fSingers, fW - 2 * (kIn + kPad), size); }
+float MixerStrip::layOpenVoice(float y, int size) {
+  const float x0 = kIn + kPad, w = fW - 2 * (kIn + kPad);
+  fVoiceHead = SkRect::MakeXYWH(x0, y + kPad, w, kHeadH);
+  const float b = fVoice.lay(*fP->song(), fTrack, x0, fVoiceHead.bottom() + 3, w, size) + kPad;
+  fMore = SkRect::MakeLTRB(kIn, y, fW - kIn, b);
+  return b;
+}
+
 float MixerStrip::placeOpen(float y, int n) {
   if (fOpen == MixerPanel::kSecFx) return layOpenFx(y, n, true);
   const float x0 = kIn + kPad, w = fW - 2 * (kIn + kPad), top = y;  // the sends
@@ -209,6 +222,10 @@ SkRect MixerStrip::sendDialRect(int i) const {
 MixerStrip::MoreAt MixerStrip::moreAt(SkPoint p) const {
   auto in = [&](const SkRect& r) { return !r.isEmpty() && r.contains(p.x(), p.y()); };
   if (fMore.isEmpty() || !in(fMore)) return {};
+  if (fOpen == MixerPanel::kSecVocal) {
+    const VocalQuick::At v = fVoice.at(p);
+    return in(fVoiceHead) ? MoreAt{MoreAt::Head, -1, -1} : v.what ? MoreAt{MoreAt::Voice, v.what, v.i} : MoreAt{};
+  }
   if (fOpen == MixerPanel::kSecFx) {
     if (in(fOpenAdd)) return {MoreAt::AddFx, -1, -1};
     if (!in(fOpenList)) return {};
@@ -268,6 +285,7 @@ void MixerStrip::paintOpen(SkCanvas* c, const Ctx& x, Lit& lit) {
   const SkColor lab = labC(), mut = pageC(0xff8a8e9b), ink = inkC();
   c->drawRRect(SkRRect::MakeRectXY(fMore, corner(6, kBoxR), corner(6, kBoxR)), fillP(pageC(kOpenBg)));
   c->drawRRect(SkRRect::MakeRectXY(fMore.makeInset(.5f, .5f), corner(5.5f, kBoxR), corner(5.5f, kBoxR)), strokeP(pageC(kOpenLine)));
+  if (fOpen == MixerPanel::kSecVocal) { paintVoice(c, x, lit); return; }
   ArrangeScreen* A = fP->screen();
   if (fOpen == MixerPanel::kSecFx) {
     const bool scrolls = openScrollMax() > 0;
@@ -276,7 +294,7 @@ void MixerStrip::paintOpen(SkCanvas* c, const Ctx& x, Lit& lit) {
     if (!fOpenInst.isEmpty()) {
       c->drawRRect(SkRRect::MakeRectXY(fOpenInst, corner(4, kCtlR), corner(4, kCtlR)), fillP(shownCol(t->color)));
       const float l = (0.299f * SkColorGetR(shownCol(t->color)) + 0.587f * SkColorGetG(shownCol(t->color)) + 0.114f * SkColorGetB(shownCol(t->color))) / 255;
-      drawTxt(c, x, fxShortName(fInst), fOpenInst.left() + 6, fOpenInst.centerY() + 3.6f, 10, l < 0.28f ? 0xffeceef2 : kKeyInk, fOpenInst.width() - 9, false, false, true);
+      drawTxt(c, x, instShortName(fInst), fOpenInst.left() + 6, fOpenInst.centerY() + 3.6f, 10, l < 0.28f ? 0xffeceef2 : kKeyInk, fOpenInst.width() - 9, false, false, true);
     }
     for (int i = 0; i < (int)fOpenFx.size() && i < (int)t->fx.size(); ++i) {
       const song::Fx& f = t->fx[i];
@@ -324,6 +342,53 @@ void MixerStrip::paintOpen(SkCanvas* c, const Ctx& x, Lit& lit) {
     drawTxt(c, x, pre ? "Before" : "After", pr.centerX(), pr.centerY() + 3.2f, 9, pre ? th.onAccent : lab, pr.width() - 4, true);
   }
   drawTxt(c, x, "+ send to a new return", fOpenAdd.left() + 4, fOpenAdd.centerY() + 3.4f, 9, lab, fOpenAdd.width() - 6);
+}
+
+// A Vocal's quick settings: "Singers N" as its first line, then what every place shows of them (vocal_quick.cpp)
+void MixerStrip::paintVoice(SkCanvas* c, const Ctx& x, Lit& lit) {
+  const SkRect h = fVoiceHead;
+  singersIcon(c, SkRect::MakeXYWH(h.left() + 2, h.centerY() - 6, 12, 12), labC());
+  drawTxt(c, x, "Singers " + std::to_string(fSingers), h.left() + 18, h.centerY() + 3.8f, 10.5f, inkC(), h.width() - 20, false, false, true);
+  fVoice.paint(c, x, lit, fP->screen(), *fP->song(), fTrack, fDrag == More ? fDialK : -1, fDialN, fVoiceHot);
+}
+
+void MixerStrip::voiceHover(SkPoint p) {
+  const VocalQuick::At v = fVoice.shown() && p.x() >= 0 ? fVoice.at(p) : VocalQuick::At{};
+  if (v == fVoiceHot) return;
+  for (const VocalQuick::At& a : {fVoiceHot, v}) if (a.what > VocalQuick::Dial) invalidate(fVoice.rect(a));
+  fVoiceHot = v;
+}
+
+// A press in them: the dials turn like an opened effect's
+bool MixerStrip::voiceDown(const PointerEvent& e, SkPoint p) {
+  song::Song* S = fP->song();
+  const VocalQuick::At v = fVoice.at(p);
+  MixerPanel* P = fP;
+  const int tr = fTrack;
+  if (v.what == VocalQuick::Nothing) return true;
+  if (v.what == VocalQuick::Chip && fVoice.toggle(*S, tr, v.i)) { P->commit(true); return true; }
+  if (v.what != VocalQuick::Dial) { if (P->vocal) P->vocal(tr); return true; }
+  const std::string pid = VocalQuick::pid(*S, tr, v.i);
+  if (pid.empty() || P->screen()->knobNow(pid) < 0) return true;
+  fDialPid = pid;
+  fDialFx = -1;
+  fDialK = v.i;
+  P->screen()->noteKnob(pid);
+  P->screen()->holdKnob(pid, true);
+  fDrag = More;
+  fGrab = p.y();
+  fDialN = fStartV = (float)std::max(0.0, P->screen()->knobNow(pid));
+  if (e.clicks >= 2) {  // back to where it rests
+    const song::Knob kn = song::findKnob(song::knobTracks(S->shown(), pid), pid);
+    if (kn && kn.def) {
+      fDialN = fStartV = (float)kn.norm(kn.def->def);
+      P->holdStrips = true;
+      P->screen()->turnKnob(pid, fDialN);
+      P->holdStrips = false;
+    }
+  }
+  invalidate(fMore);
+  return true;
 }
 
 // Peak, Average, Range and Comp beside the level, from the values as shown (they are drawn again only when one changes)
@@ -396,6 +461,10 @@ bool MixerStrip::moreDown(const PointerEvent& e, SkPoint p) {
     else if (!P->isSelected(tr)) { P->selectOnly(tr); P->screen()->trackMenu(tr, at); }
     else P->screen()->trackMenu(tr, at);
     return true;
+  }
+  if (fOpen == MixerPanel::kSecVocal) {
+    if (m.kind == MoreAt::Head) P->openLater(tr, MixerPanel::kSecVocal);  // closed again
+    return m.kind == MoreAt::Voice ? voiceDown(e, p) : true;
   }
   switch (m.kind) {
     case MoreAt::Inst:

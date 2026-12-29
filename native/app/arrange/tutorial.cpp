@@ -333,6 +333,10 @@ std::string MixerStrip::helpAt(SkPoint p, SkRect* area) const {
     case Name: return "Track name|Click it to pick track.";
     case FxSlot: return "Effect|One of the effects of this track. Click it to open it.";
     case FxAdd: return "Add an effect|Puts an effect on this track.";
+    case Singers: return "Singers|Click for lead, doubles, harmony, width and each singer. Double-click opens Vocal window.";
+    case More:
+      if (const VocalQuick::At v = fVoice.at(p); v.what) { *area = fVoice.rect(v); return fVoice.help(v); }
+      break;
     case Send: return "Send|How much of this track goes to a return.";
     case SendPre: return "Pre or post fader|Pre: the send does not follow the track's fader.";
     case Out: return "Output|Where this track's sound goes.";

@@ -10,7 +10,7 @@ class AppCore;
 
 namespace fn::vocal {
 
-ui::View* open(AppCore& app);   // opens it, or brings it to the front
+ui::View* open(AppCore& app, int track = -1);   // opens it, or brings it to the front; track: on this Vocal track
 void install(AppCore& app);     // its command and the entry in a Vocal clip's menu
 
 }  // namespace fn::vocal

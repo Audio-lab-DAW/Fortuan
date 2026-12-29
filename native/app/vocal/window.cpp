@@ -18,6 +18,7 @@
 #include "devices/song_link.h"
 #include "edits.h"
 #include "frame/frame.h"
+#include "mixer/mixer.h"
 #include "include/core/SkRRect.h"
 #include "song/song.h"
 #include "vocal/parts.h"
@@ -104,6 +105,7 @@ class VocalWindow : public ui::Box {
       fWatched->beatWatch.erase(this);
     }
   }
+  void show(int track);  // opened on this track (from the Mixer)
   void follow();  // the clip in view, after a change of the song or of what is picked
   std::string describe() const override { return "Vocal window"; }
   void paint(SkCanvas* c, const ui::Ctx& x) override;
@@ -141,7 +143,7 @@ class VocalWindow : public ui::Box {
   AppCore& fApp;
   Model M;
   int fTrack = -1;
-  std::string fLike, fAuto, fPending;
+  std::string fLike, fAuto, fPending, fOnly;  // fOnly: a track without a clip that the window was opened on
   bool fDirty = false, fWithSong = true, fOpen = false, fBusy = false;
   int fIdea = 0, fSeed = 0;
   double fCommitAt = 0;
@@ -394,16 +396,32 @@ void VocalWindow::follow() {
     if (isVocal(s, arr()->selTrack)) order.push_back(arr()->selTrack);
     for (int k = 0; k < (int)s.tracks.size(); ++k)
       if (isVocal(s, k)) order.push_back(k);
+    if (const int k = fOnly.empty() ? -1 : s.trackIndex(fOnly); isVocal(s, k)) order = {k};
     for (int withWords = 1; withWords >= 0 && clip.empty(); --withWords)
       for (int k : order)
         if (clip.empty() && !(clip = midiClip(k, withWords)).empty()) track = k;
     if (track < 0 && !order.empty()) track = order[0];
   }
+  if (!clip.empty()) fOnly.clear();
   if (clip != M.clip) M.sel = -1, fAuto.clear(), fDirty = false, M.ghost.clear();
   M.clip = clip;
   fTrack = track;
   refresh();
   fBusy = false;
+}
+
+void VocalWindow::show(int track) {
+  if (!S() || !isVocal(*S(), track)) return;
+  std::string id;
+  for (int words = 1; words >= 0 && id.empty(); --words)
+    for (const song::Clip& c : S()->tracks[(size_t)track].clips)
+      if (id.empty() && c.midi && (!words || !sv::wordsOf(S()->clipValue(c.id)).text.empty())) id = c.id;
+  const std::string tr = S()->tracks[(size_t)track].id;
+  commit();
+  if (id.empty()) M.clip.clear(), fOnly = tr;  // no clip yet: the first words make one there
+  arr()->select(id.empty() ? std::vector<std::string>{} : std::vector<std::string>{id}, false);
+  arr()->selectTrack(track);
+  follow();
 }
 
 // every part takes the model anew from the song
@@ -812,7 +830,7 @@ void VocalWindow::dialHold(int which, bool on) {
   }
   if (fTrack < 0 || !S()) return;
   const std::string pid = "i:" + S()->tracks[(size_t)fTrack].id + ":" + kKnob[which];
-  if (which == 3 || which == 4 || which == 6) {
+  if (which == 6) {
     if (!on) S()->endGesture(), changed();
     return;
   }
@@ -823,14 +841,6 @@ void VocalWindow::dial(int which, double v) {
   if (fTrack < 0 && (!ensureClip() || fTrack < 0)) return;
   song::Song& s = *S();
   const double pct = std::round(v * 100);
-  if (which == 3 || which == 4) {
-    s.editTrack(fTrack, which == 3 ? "Tune" : "Shine", [&](Value& t) {
-      t = fm::objWith(t, fm::key("inst"), fm::objWith(t.get("inst"), fm::key(kKnob[which]), Value::num(pct)));
-      return true;
-    }, fDial[which]->held());
-    if (arr()) arr()->edited(true);
-    return;
-  }
   if (which == 6) {
     const int slot = echoSlot(fTrack);
     const dev::DeviceDef* d = dev::Catalog::get().fx("delay");
@@ -898,13 +908,14 @@ View* fWindow = nullptr;
 
 }  // namespace
 
-View* open(AppCore& app) {
+View* open(AppCore& app, int track) {
   ui::Window& win = app.ui();
   ui::ArrangeScreen* A = app.arrangement();
   if (!A || !A->song()) return nullptr;
   if (fWindow && win.hasLayer(fWindow)) {
     win.raise(fWindow);
-    static_cast<VocalWindow*>(fWindow)->follow();
+    if (track >= 0) static_cast<VocalWindow*>(fWindow)->show(track);
+    else static_cast<VocalWindow*>(fWindow)->follow();
     return fWindow;
   }
   // another clip is picked: the window goes there (chained once for each arrangement screen)
@@ -918,7 +929,9 @@ View* open(AppCore& app) {
     };
   }
   const SkSize all = win.size();
-  return fWindow = win.openLayer(std::make_unique<VocalWindow>(app), {(all.width() - kW) / 2, std::max(40.f, (all.height() - 662) / 2)}, false, false);
+  fWindow = win.openLayer(std::make_unique<VocalWindow>(app), {(all.width() - kW) / 2, std::max(40.f, (all.height() - 662) / 2)}, false, false);
+  if (fWindow && track >= 0) static_cast<VocalWindow*>(fWindow)->show(track);
+  return fWindow;
 }
 
 void install(AppCore& app) {
@@ -932,6 +945,7 @@ void install(AppCore& app) {
   if (dev::DevicesDock* D = app.devicesDock()) D->vocal = [&app] { open(app); };
   ui::ArrangeScreen* A = app.arrangement();
   if (!A) return;
+  if (A->mixer()) A->mixer()->vocal = [&app](int track) { open(app, track); };
   auto before = A->clipMenuExtra;
   A->clipMenuExtra = [before, &app](const std::string& id, std::vector<ui::MenuItem>& items) {
     if (before) before(id, items);

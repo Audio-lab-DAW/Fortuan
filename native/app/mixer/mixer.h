@@ -23,6 +23,7 @@
 #include "core/ui/widgets.h"
 #include "devices/catalog.h"
 #include "mixer/pic_view.h"
+#include "mixer/vocal_quick.h"
 #include "include/core/SkPath.h"
 #include "song/engine.h"
 #include "song/song.h"
@@ -140,6 +141,7 @@ struct FxInfo {
 const std::vector<FxInfo>& fxCatalogue();
 const FxInfo* fxInfo(const std::string& type);
 std::string fxShortName(const std::string& type);  // the mixer's short name (SDL_FX), max 7 characters
+std::string instShortName(const std::string& type);  // the same for an instrument (the Vocal has its type from the Talk Box effect)
 std::string fxBrief(const std::string& type);  // the same, "" for a device without one (a plug-in)
 std::vector<std::pair<std::string, std::vector<std::string>>> fxCategories();
 
@@ -202,6 +204,7 @@ class MixerStrip : public View {
               Throw,    // a return: hold it to send the selected track into it
               Note,     // the note under the name (Settings > Mixer > Notes)
               Scale,    // the dB numbers beside the level: a click opens the level
+              Singers,  // a Vocal: who sings (a click opens its quick settings, mixer/vocal_quick.h)
               Impact_,  // the performance impact (mixer/impact.cpp): a click lists what in the channel needs how much
               More };   // the opened section's own controls (index: MixerStrip::moreAt)
   struct Hit { Part part = None; int index = -1; };
@@ -245,8 +248,10 @@ class MixerStrip : public View {
   int openSec() const { return fOpen; }             // MixerPanel::Sec, 0 = this channel is not the opened one
   SkRect moreRect() const { return fMore; }         // the opened section's box (effects, sends), empty = none
   SkRect levelReadsRect() const { return fOpenReads; }  // Peak, Average, Range, Comp beside the level of an opened channel
-  struct MoreAt { enum Kind { Nothing, Inst, Head, Dot, Dial, SendDial, SendPre, AddFx, AddSend } kind = Nothing; int index = -1, dial = -1; };
+  struct MoreAt { enum Kind { Nothing, Inst, Head, Dot, Dial, SendDial, SendPre, AddFx, AddSend, Voice } kind = Nothing; int index = -1, dial = -1; };
   MoreAt moreAt(SkPoint p) const;
+  SkRect singersRect() const;                       // a Vocal's "Singers N", empty = none
+  const VocalQuick& voice() const { return fVoice; }  // its opened quick settings
   SkRect headRect(int fx) const;                    // an effect's name row in the opened effects
   // the part of an opened channel's effects box that scrolls when they do not all fit, empty = the channel's effects are not
   // opened; how far it is scrolled, and how far it can be (0 = all of them fit)
@@ -343,6 +348,16 @@ class MixerStrip : public View {
   float layOpenFx(float y, int dialed, bool apply);  // apply false: the height with every row, true: its bottom, no higher than fOpenBoxMax
   float openFxHeight(int dialed);                   // the effects' box with that many effects showing dials
   float openSendsHeight(int rows) const;
+  VocalQuick fVoice;
+  SkRect fVoiceHead{0, 0, 0, 0};                    // its first line, "Singers N": a click closes it
+  int fSingerRow = -1;                              // the row of "Singers N" among the tiles, -1 = none
+  int fSingers = 0;                                 // how many sing, 0 = not a Vocal
+  VocalQuick::At fVoiceHot;
+  float openVoiceHeight(int size) const;
+  float layOpenVoice(float y, int size);
+  void paintVoice(SkCanvas* c, const Ctx& x, class Lit& lit);
+  bool voiceDown(const PointerEvent& e, SkPoint p);
+  void voiceHover(SkPoint p);
   float placeOpen(float y, int n);                  // lays the opened section's box out from y (n: effects with dials, or sends); its bottom
   void dialMove(const PointerEvent& e, SkPoint p);
   void dialUp();
@@ -511,6 +526,9 @@ class MixerPanel : public View {
   std::function<void(const std::string&)> runCmd;  // AppCore: runs a registry command (the Master's Fit to headroom)
   std::function<std::vector<ui::MenuItem>(int track, const std::string& fxId)> modeItems;  // AppCore: a merged device's modes
   std::function<void(int track, const std::string& fxId)> goDevice;  // AppCore: shows a track's devices, at one of them
+  // a singer of a Vocal in the hand: the Stage tells the Vocal window (singerHeld), the window the Stage (StagePane::singerMoved)
+  std::function<void(int track, int singer, double x, double y)> singerHeld;
+  std::function<void(int track)> vocal;  // the Vocal window on this track (vocal/window.cpp)
   std::function<void(const std::string& trackId, const std::string& fxId)> openDuck;  // AppCore: a Ducker's sidechain window
   // the Master's checks (AppCore: they change what is heard, never the song or the export)
   std::function<bool(MixerStrip::Part)> checkOn;
@@ -644,7 +662,7 @@ class MixerPanel : public View {
   bool alongAt(int track, double& x, double& y) const;       // where it is meanwhile (metres from the ears)
   void clashCheck();                                         // the picture in the panel changed: who measures, who fights whom
   // one opened channel: its section shows more (mixer/open_strip.cpp)
-  enum Sec { kSecNone = 0, kSecPic, kSecFx, kSecSends, kSecLevel };
+  enum Sec { kSecNone = 0, kSecPic, kSecFx, kSecSends, kSecLevel, kSecVocal };
   void openSection(int track, int sec, int fx = -1);  // the same again, or sec 0, closes it; fx = the effect that was clicked
   int openTrack() const { return view() == MixerOpts::kConsole || stageView() ? fOpenAt : -1; }  // -1 = none
   int openSec() const { return openTrack() < 0 ? 0 : fOpenSec; }

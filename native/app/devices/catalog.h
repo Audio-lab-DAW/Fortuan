@@ -27,6 +27,7 @@ struct ParamDef {
   bool log = false, dial = true;
   bool count = false;  // whole numbers only (voices, steps ...)
   std::string tip;     // one line on what it does, for the tip (catalog.json: "t"); empty: its name says it all
+  bool apart = false;  // a knob like any other, but not on the device's card: other windows show it (catalog.json: "apart"; the Vocal's quick settings)
   std::string says() const { return tip.empty() ? label : label + ": " + tip; }
   double toNorm(double v) const;    // real value -> 0..1 (log scale where the page uses one)
   double fromNorm(double t) const;  // 0..1 -> real value

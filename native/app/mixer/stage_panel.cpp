@@ -215,6 +215,14 @@ void StagePanel::layout() {
   auto slide = [&](Slider* s, float y) { placeAt(s, SkRect::MakeXYWH(L, y + 2, w, 18)); shown.push_back(s); };
   float y = 38, bottom = B;
   auto btn = [&](What k, float x, float yy, float ww) { fR[k] = SkRect::MakeXYWH(x, yy, ww, kBtn); };
+  fVoice.clear();
+  if (const song::Song* S = fP->song(); S && VocalQuick::vocal(*S, fTrack)) {  // a Vocal: its quick settings under its name, as much as leaves room for its place
+    const int n = (int)song::vocals::crew(S->trackValue(fTrack)).size();
+    const float keep = fSpace ? 2 * kTick + kStep + 10 : 18 + 3 * 15 + 8 + kBtn;
+    int size = 0;
+    while (size < VocalQuick::kLeast && y + VocalQuick::height(n, w, size) + 14 + keep > B) ++size;
+    if (y + VocalQuick::height(n, w, size) <= B) y = fVoice.lay(*S, fTrack, L, y, w, size) + 14;
+  }
   if (!fSpace) {
     fTextY = y + 18;
     if (y + 80 + kBtn <= B) btn(SpaceOn, L, y + 18 + 3 * 15 + 8, Slider::nameRoom("Turn Space on") + 18);
@@ -313,6 +321,10 @@ void StagePanel::paint(SkCanvas* c, const Ctx& x) {
   button(SpaceOn, "Turn Space on", false);
   tick(In, "In the room", fIn);
   tick(Follow, "Fader moves it", fTrack >= 0 && follows(*S, fTrack));
+  if (fVoice.shown()) {
+    fVoice.paint(c, x, lit, fP->screen(), *S, fTrack, fTurn, fTurnN, fVoiceHot);
+    if (fVoice.edit.bottom() + 20 < b.bottom()) c->drawRect(SkRect::MakeLTRB(L, fVoice.edit.bottom() + 7, R, fVoice.edit.bottom() + 8), fillP(pageC(kSlateLine)));
+  }
   if (fTextY > 0) for (size_t i = 0; i < fSay.size(); ++i) drawTxt(c, x, fSay[i], L, fTextY + (float)i * 15, kFs, lab, R - L);
   if (fFactsY > 0) {
     static const char* const kNames[3] = {"Distance", "Direction", "Room sound"};
@@ -349,13 +361,65 @@ StagePanel::What StagePanel::hit(SkPoint p) const {
   return Nothing;
 }
 void StagePanel::hoverChanged() {
+  if (!hovered() && fVoiceHot.what) { invalidate(fVoice.rect(fVoiceHot)); fVoiceHot = {}; }
   if (hovered() || fHotW == Nothing) return;
   invalidate(fR[fHotW]);
   fHotW = Nothing;
 }
-Cursor StagePanel::cursorAt(SkPoint p, uint32_t) const { return hit(p) == Nothing ? Cursor::None : Cursor::Point; }
+Cursor StagePanel::cursorAt(SkPoint p, uint32_t) const { return hit(p) == Nothing && fVoice.at(p).what <= VocalQuick::Dial ? Cursor::None : Cursor::Point; }
+
+// A picked Vocal's quick settings: the dials turn up and down (Shift = fine, a double-click puts one back), a chip silences
+bool StagePanel::voicePointer(const PointerEvent& e, SkPoint p) {
+  song::Song* S = fP->song();
+  ArrangeScreen* A = fP->screen();
+  if (!S) return false;
+  const std::string id = VocalQuick::pid(*S, fTrack, fTurn);
+  auto turn = [&](const std::string& pid, double n) {
+    fTurnN = std::clamp(n, 0.0, 1.0);
+    fP->holdStrips = true;
+    A->turnKnob(pid, fTurnN);
+    fP->holdStrips = false;
+    invalidate(fVoice.dials[fTurn]);
+  };
+  if (e.kind == PointerEvent::Move && fTurn >= 0) {
+    turn(id, fTurnFrom + (fTurnY - p.y()) / 140.0 * (e.mods & kShift ? 0.1 : 1.0));
+    return true;
+  }
+  if (e.kind == PointerEvent::Up && fTurn >= 0) {
+    invalidate(fVoice.dials[fTurn]);
+    fTurn = -1;
+    fP->holdStrips = true;
+    A->holdKnob(id, false);
+    fP->holdStrips = false;
+    fP->noteStep();
+    return true;
+  }
+  const VocalQuick::At v = fVoice.at(p);
+  if (e.kind == PointerEvent::Move) {
+    if (!(v == fVoiceHot)) {
+      for (const VocalQuick::At& a : {fVoiceHot, v}) if (a.what > VocalQuick::Dial) invalidate(fVoice.rect(a));
+      fVoiceHot = v;
+    }
+    return false;
+  }
+  if (e.kind != PointerEvent::Down || e.button != 0 || v.what == VocalQuick::Nothing) return false;
+  if (v.what == VocalQuick::Chip && fVoice.toggle(*S, fTrack, v.i)) { fP->commit(true); return true; }
+  if (v.what != VocalQuick::Dial) { if (fP->vocal) fP->vocal(fTrack); return true; }
+  const std::string pid = VocalQuick::pid(*S, fTrack, v.i);
+  if (A->knobNow(pid) < 0) return true;
+  fTurn = v.i;
+  fTurnY = p.y();
+  A->noteKnob(pid);
+  A->holdKnob(pid, true);
+  fTurnN = fTurnFrom = std::max(0.0, A->knobNow(pid));
+  if (e.clicks >= 2)
+    if (const song::Knob kn = song::findKnob(song::knobTracks(S->shown(), pid), pid); kn && kn.def) turn(pid, kn.norm(kn.def->def)), fTurnFrom = fTurnN;
+  invalidate(fVoice.dials[fTurn]);
+  return true;
+}
 
 bool StagePanel::pointer(const PointerEvent& e, SkPoint p) {
+  if (voicePointer(e, p)) return true;
   const What w = hit(p);
   if (e.kind == PointerEvent::Move) {
     if (w != fHotW) { if (fHotW != Nothing) invalidate(fR[fHotW]); fHotW = w; if (w != Nothing) invalidate(fR[w]); }
@@ -403,6 +467,7 @@ std::string StagePanel::hintAt(SkPoint p) const {
 }
 
 std::string StagePanel::helpAt(SkPoint p, SkRect* area) const {
+  if (const VocalQuick::At v = fVoice.at(p); v.what) { *area = fVoice.rect(v); return fVoice.help(v); }
   const What w = hit(p);
   if (w != Nothing) *area = fR[w];
   switch (w) {
@@ -422,6 +487,8 @@ std::string StagePanel::helpAt(SkPoint p, SkRect* area) const {
 
 void StagePanel::knobSpots(std::vector<KnobSpot>& out) const {
   song::Song* S = fP->song();
+  if (S && fVoice.shown())
+    for (int k = 0; k < VocalQuick::kDials; ++k) if (!fVoice.dials[k].isEmpty()) out.push_back({VocalQuick::pid(*S, fTrack, k), fVoice.dials[k]});
   if (!S || fHeight->hidden() || fTrack < 0 || fTrack >= (int)S->tracks.size()) return;
   const SkRect w = winRect(), r = fHeight->winRect().makeOffset(-w.left(), -w.top());
   const float s = std::max(.01f, winScale());
