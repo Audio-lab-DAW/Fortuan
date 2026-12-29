@@ -174,6 +174,7 @@ std::string songText() {
 }  // namespace
 
 int main(int argc, char** argv) {
+  std::setvbuf(stdout, nullptr, _IONBF, 0);  // diag: a crash must not eat the lines before it
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   std::string out = "limiter-app-out", err;
   for (int i = 1; i < argc; ++i) {
