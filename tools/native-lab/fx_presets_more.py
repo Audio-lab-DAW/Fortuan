@@ -585,6 +585,7 @@ DRUMS = {
  'crk': [
   ('m-gate-tight', 'Trance gate|Swung gate, very short', dict(ns=4, l1=100, l2=55, l3=85, l4=65, len=26, shp=35, sm=2.5, sw=62, rl=0, rt=0)),
   ('m-gate-sides', 'Trance gate|Eight-step gate, side to side', dict(ns=8, l1=100, l3=100, l6=20, l7=20, len=45, shp=50, sm=1, spr=80, sw=40)),
+  ('m-gate-six-fade', 'Trance gate|Six-step gate, fading', {'l1': 100, 'l2': 20, 'l3': 45, 'l4': 0, 'l6': 0, 'l8': 0, 'len': 45, 'ns': 6, 'shp': 25, 'sm': 1, 'sw': 40}),
  ],
  'latt': [
   ('m-metal-short', 'Plates|Metal room, short', dict(edge='Free', grid='16x16', gshape='Rectangle 2:1', knote='D2', loss=.6, hiloss=25, stiff=80, mix=40, gain=-4)),
@@ -592,6 +593,7 @@ DRUMS = {
   ('m-chain-tight', 'Rattles|Short chain on a skin', dict(gshape='Circle', knote='G2', loss=.35, hiloss=30, rtype='Chain', rattle=85, gap=15, stiff=15, mix=50, gain=-1)),
   ('m-chain-plate', 'Rattles|Chain on a hanging plate', dict(edge='Free', gain=0, gap=35, knote='C4', loss=3.168, mix=40, rattle=65, rtype='Chain', stiff=65, tens=20)),
   ('m-plate-buzz', 'Rattles|Loose plate, buzzing low', dict(gain=0, gap=28, knote='C2', loss=1, mix=40, px=97, rattle=68, stiff=22)),
+  ('m-chain-room', 'Rattles|Tight chain in a metal room', {'edge': 'Free', 'gain': 0, 'grid': '16x16', 'gshape': 'Rectangle 2:1', 'hiloss': 30, 'knote': 'A1', 'loss': 0.124, 'mix': 50, 'rattle': 45, 'rtype': 'Chain', 'stiff': 38}),
  ],
  'prism': [
   ('m-laser-boing', 'Lasers|Boing on eighths, laser tail', dict(amt=256, band='All', dir='Down', fb=15, mix=65, pitch=365, sdepth=3, spread=29, sync='1/8', tone=14000, trans=0, xhi=3000, xlo=150)),
@@ -603,12 +605,16 @@ DRUMS = {
  'bhole': [
   ('m-hits-three-oct', 'Pitch|Hits thrown up three octaves', dict(trig='Onsets', gsync='Triplet', gnote='1/4', dilate=100, dim=80, glow=30, hold=0, hor=900, mass=115, orbits=4, pfade=6, pgap=42, shift=36, turb=9)),
   ('m-room-eighths', 'Rhythm|Tight room, eighth echoes', dict(dilate=10, dim=25, hdnote='1/8', hold=0, hor=110, mass=119, tex=55, turb=8)),
+  ('m-chop-triplet', 'Rhythm|Triplet chop with ringing attacks', dict(trig='Grid', gsync='Triplet', gnote='1/8', glow=65, hor=90, mass=110, orbits=3, pfade=5, pgap=35, level=-1)),
  ],
  'filter2': [
   ('m-bp-growl', 'Crunch|Band-pass growl', dict(drive=98, freq=138, mode='bp', os='1x', out=-3, res=29)),
  ],
  'dbus': [
   ('m-break-boom', 'Drums|Smashed break with boom', dict(boom=55, comp=True, crunch=42, damp=16000, decay=7, drive=75, freq=54, out=-4, shape='hard', trans=60)),
+ ],
+ 'ftms': [
+  ('m-broken-crush', 'Combined|Broken crush and filter', {'on_crs': True, 'pts_crs': [{'c': 0, 'x': 0.0, 'y': 0}, {'c': 0, 'x': 0.125, 'y': 0}, {'c': 0, 'x': 0.125, 'y': 0.728}, {'c': 0, 'x': 0.1875, 'y': 0.728}, {'c': 0, 'x': 0.1875, 'y': 0}, {'c': 0, 'x': 0.3125, 'y': 0}, {'c': 0, 'x': 0.3125, 'y': 0.728}, {'c': 0, 'x': 0.375, 'y': 0.728}, {'c': 0, 'x': 0.375, 'y': 0}, {'c': 0, 'x': 0.625, 'y': 0}, {'c': 0, 'x': 0.625, 'y': 0.728}, {'c': 0, 'x': 0.6875, 'y': 0.728}, {'c': 0, 'x': 0.6875, 'y': 0}, {'c': 0, 'x': 0.8125, 'y': 0}, {'c': 0, 'x': 0.8125, 'y': 0.728}, {'c': 0, 'x': 0.9375, 'y': 0.728}, {'c': 0, 'x': 0.9375, 'y': 0.546}, {'c': 0, 'x': 1.0, 'y': 0.546}], 'pts_flt': [{'c': 0, 'x': 0.0, 'y': 0.334}, {'c': 0, 'x': 0.125, 'y': 0.334}, {'c': 0, 'x': 0.125, 'y': 1}, {'c': 0, 'x': 0.1875, 'y': 1}, {'c': 0, 'x': 0.1875, 'y': 0.334}, {'c': 0, 'x': 0.3125, 'y': 0.334}, {'c': 0, 'x': 0.3125, 'y': 1}, {'c': 0, 'x': 0.375, 'y': 1}, {'c': 0, 'x': 0.375, 'y': 0.454}, {'c': 0, 'x': 0.4375, 'y': 0.454}, {'c': 0, 'x': 0.4375, 'y': 0.334}, {'c': 0, 'x': 0.5, 'y': 0.334}, {'c': 0, 'x': 0.5, 'y': 0.454}, {'c': 0, 'x': 0.5625, 'y': 0.454}, {'c': 0, 'x': 0.5625, 'y': 0.334}, {'c': 0, 'x': 0.625, 'y': 0.334}, {'c': 0, 'x': 0.625, 'y': 1}, {'c': 0, 'x': 0.6875, 'y': 1}, {'c': 0, 'x': 0.6875, 'y': 0.454}, {'c': 0, 'x': 0.75, 'y': 0.454}, {'c': 0, 'x': 0.75, 'y': 0.334}, {'c': 0, 'x': 0.8125, 'y': 0.334}, {'c': 0, 'x': 0.8125, 'y': 1}, {'c': 0, 'x': 1.0, 'y': 1}], 'res': 1.5, 'smooth': False, 'soft': 4, 'tg': 'crs'}),
  ],
 }
 
