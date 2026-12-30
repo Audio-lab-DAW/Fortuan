@@ -48,6 +48,7 @@
 #include "include/gpu/ganesh/d3d/GrD3DBackendContext.h"
 #include "include/gpu/ganesh/d3d/GrD3DTypes.h"
 #include "platform/fontmgr.h"
+#include "ai/unmix.h"
 #include "frame/update_install.h"
 #include "platform/gpu_selftest.h"
 #include "platform/input_devices.h"
@@ -1251,6 +1252,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   {  // task IAU: the new version is this same program: it says its version, and swaps the files once the old app is closed
     int code = 0;
     if (fn::frame::updateChild(__argc, av.data(), code)) return code;
+    if (fn::ai::splitChild(__argc, av.data(), code)) return code;  // a stem split works beside the app, never in it
   }
   #ifdef FN_ENGINE
   {  // task NUI13: the VST3 scan loads each plug-in bundle in a child process that is this same program

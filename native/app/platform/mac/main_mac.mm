@@ -53,6 +53,7 @@
 #include "include/gpu/ganesh/mtl/GrMtlDirectContext.h"
 #include "include/gpu/ganesh/mtl/GrMtlTypes.h"
 #include "platform/fontmgr.h"
+#include "ai/unmix.h"
 #include "frame/update_install.h"
 #include "bench/b1.h"
 #include "platform/gpu_selftest.h"
@@ -1306,6 +1307,7 @@ int main(int argc, const char* argv[]) {
   {  // task IAU: the new version is this same program: it says its version, and swaps the files once the old app is closed
     int code = 0;
     if (fn::frame::updateChild(argc, argv, code)) return code;
+    if (fn::ai::splitChild(argc, argv, code)) return code;  // a stem split works beside the app, never in it
   }
   #ifdef FN_ENGINE
   {  // task NUI13: the VST3 scan loads each plug-in bundle in a child process that is this same program

@@ -38,6 +38,7 @@
 #include "core/shader_cache.h"
 #include "core/ui/widgets.h"
 #include "frame/relaunch.h"
+#include "ai/unmix.h"
 #include "frame/update_install.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkColorSpace.h"
@@ -1043,6 +1044,7 @@ int main(int argc, char** argv) {
   {  // task IAU: a new version says its version, and swaps the files once the old app is closed
     int code = 0;
     if (fn::frame::updateChild(argc, argv, code)) return code;
+    if (fn::ai::splitChild(argc, argv, code)) return code;  // a stem split works beside the app, never in it
 #ifdef FN_ENGINE
     // task NUI13: the VST3 scan loads each plug-in bundle in a child process that is this same program
     if (fn::song::pluginScannerChild(argc, argv, code)) return code;

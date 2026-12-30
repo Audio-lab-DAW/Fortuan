@@ -35,7 +35,8 @@ class OnnxRuntime {
   static OnnxRuntime* loaded();
   virtual ~OnnxRuntime() = default;
   virtual std::string version() const = 0;
-  virtual std::unique_ptr<OnnxSession> open(const std::string& modelPath, int threads, std::string& err) = 0;
+  // lean: gives memory back after every step of the graph instead of keeping it for the next run
+  virtual std::unique_ptr<OnnxSession> open(const std::string& modelPath, int threads, std::string& err, bool lean = false) = 0;
 };
 
 // half <-> float (IEEE 754 binary16)

@@ -1,0 +1,308 @@
+// Fortuan Native: Unmix and splits in a program of their own (unmix.h).
+#include "ai/unmix.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <mutex>
+#include <set>
+#include <thread>
+
+#include "ai/child.h"
+#include "ai/limits.h"
+#include "core/ui/resources.h"
+#include "frame/json.h"
+#include "miniz/miniz.h"
+
+namespace fn::ai {
+
+namespace fs = std::filesystem;
+using frame::Json;
+
+namespace {
+fs::path P(const std::string& s) { return fs::u8path(s); }
+std::string U(const fs::path& p) { auto u = p.u8string(); return std::string(u.begin(), u.end()); }
+std::string readAll(const fs::path& p) {
+  std::ifstream f(p, std::ios::binary);
+  return {std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
+}
+bool writeAll(const fs::path& p, const std::string& d) {  // whole or not at all
+  fs::path part = p;
+  part += ".part";
+  {
+    std::ofstream f(part, std::ios::binary);
+    f.write(d.data(), (std::streamsize)d.size());
+    if (!f.flush()) return false;
+  }
+  std::error_code ec;
+  fs::rename(part, p, ec);
+  return !ec;
+}
+bool wants(const std::vector<bool>& keep, int part) { return keep.empty() || (part < (int)keep.size() && keep[(size_t)part]); }
+
+// the wind model's weights: 699 half-precision tensors, the first 451 are the shared part, the others its last layer
+constexpr int kWindShared = 451, kWindAll = 699;
+constexpr size_t kWindSharedBytes = 52657544, kWindHeadBytes = 24729616;
+const char* const kWindFiles[4] = {"trunk.bin", "head.bin", "trunk.onnx", "head.onnx"};
+
+bool unzipped(const char* name, std::string& out) {  // a .gz that comes with the app (written by gzip -n: a header of 10 bytes)
+  const res::Blob* b = res::find(name);
+  if (!b || b->size < 18) return false;
+  size_t n = 0;
+  void* p = tinfl_decompress_mem_to_heap(b->data + 10, b->size - 18, &n, 0);
+  if (!p) return false;
+  out.assign((const char*)p, n);
+  mz_free(p);
+  return true;
+}
+
+int stemOf(const StemModel& m, int part) {  // where a model has this part
+  const auto& names = stemModel("um")->stems;
+  for (size_t i = 0; i < m.stems.size(); ++i) if (m.stems[i] == names[(size_t)part]) return (int)i;
+  return -1;
+}
+}  // namespace
+
+std::vector<UnmixStep> unmixPlan(const std::vector<bool>& keep, int quality, bool hornsFirst) {
+  std::vector<UnmixStep> v;
+  const std::vector<int> all{kVocals, kDrums, kBass, kGuitar, kPiano};
+  std::vector<int> band;
+  for (int p : all) if (wants(keep, p)) band.push_back(p);
+  const std::string six = quality > 0 ? "sw6" : "n6";
+  auto horns = [&] { v.push_back({"wind", {kHorns}, quality > 0 ? .5 : .75}); };
+  auto theBand = [&] {
+    if (band.empty()) return;
+    v.push_back({six, band});
+    if (quality > 1 && band[0] == kVocals) v.push_back({"vox", {kVocals}, .75, true});
+  };
+  if (!wants(keep, kHorns)) theBand();
+  else if (hornsFirst) { horns(); theBand(); }
+  else {
+    v.push_back({six, all});
+    horns();
+    if (quality > 1) theBand();  // again, now that the horns are gone
+  }
+  return v;
+}
+
+std::vector<int> unmixOrder(int quality, bool hornsFirst) {
+  std::vector<int> o;
+  for (auto& s : unmixPlan({}, quality, hornsFirst))
+    for (int p : s.parts) if (std::find(o.begin(), o.end(), p) == o.end()) o.push_back(p);
+  o.push_back(kOther);
+  return o;
+}
+
+std::vector<const StemModel*> modelsFor(const SplitWant& w) {
+  std::vector<const StemModel*> v;
+  const StemModel* m = stemModel(w.key);
+  if (!m || m->family == 0) return v;
+  if (w.key != "um") return {m};
+  for (auto& s : unmixPlan(w.keep, w.quality, w.hornsFirst))
+    if (auto* q = stemModel(s.model); std::find(v.begin(), v.end(), q) == v.end()) v.push_back(q);
+  return v;
+}
+
+bool haveModel(const ModelStore& store, const StemModel& m) {
+  if (!m.wind) return m.family == 0 || store.installed(m.file);
+  const fs::path dir = P(store.pathOf(m.file)).parent_path();
+  std::error_code ec;
+  for (const char* f : kWindFiles) if (!fs::is_regular_file(dir / f, ec)) return false;
+  return fs::file_size(dir / kWindFiles[0], ec) == kWindSharedBytes && fs::file_size(dir / kWindFiles[1], ec) == kWindHeadBytes;
+}
+
+bool unpackWind(const std::string& ckpt, const std::string& dir, std::string& err) {
+  std::string trunk, head, bin[2];
+  if (!unzipped("ai/bsr53-trunk.onnx.gz", trunk) || !unzipped("ai/bsr53-head.onnx.gz", head)) { err = "the Sax & Brass graphs are damaged"; return false; }
+  {
+    const std::string arc = readAll(P(ckpt));
+    std::string one;
+    for (int i = 0; i < kWindAll; ++i) {
+      if (!extractMember(arc, "bs_mega_53stem_wind_mvsep/data/" + std::to_string(i), one, err)) return false;
+      bin[i >= kWindShared] += one;
+    }
+  }
+  if (bin[0].size() != kWindSharedBytes || bin[1].size() != kWindHeadBytes) { err = "the Sax & Brass model has an unexpected size"; return false; }
+  const std::string* all[4] = {&bin[0], &bin[1], &trunk, &head};
+  for (int i = 0; i < 4; ++i) if (!writeAll(P(dir) / kWindFiles[i], *all[i])) { err = "could not write the Sax & Brass model"; return false; }
+  std::error_code ec;
+  fs::remove(P(ckpt), ec);
+  return true;
+}
+
+bool runSplit(const SplitWant& w, const Audio& in, const ModelOpen& open, std::vector<Audio>& out, const StepSay& say,
+              const std::atomic<bool>& cancel, std::string& err) {
+  // one model over `a`: only one is in memory at a time
+  auto run = [&](const StemModel& m, const Audio& a, const std::vector<bool>& keep, std::vector<Audio>& o, double step,
+                 const std::function<void(double)>& p) {
+    const ModelRun r = open(m, err);
+    if (!r) return false;
+    return m.family == 1 ? StemSplitter::demucs(m, r, a, keep, o, p, cancel, err) : StemSplitter::roformer(m, r, a, keep, o, p, cancel, err, step);
+  };
+  const StemModel* top = stemModel(w.key);
+  if (!top) { err = "unknown model " + w.key; return false; }
+  if (w.key != "um") return run(*top, in, w.keep, out, .75, [&](double f) { say(0, 1, f); });
+
+  const auto plan = unmixPlan(w.keep, w.quality, w.hornsFirst);
+  out.assign(kUnmixParts, Audio{});
+  auto add = [](Audio& to, const Audio& a, float by) {
+    for (size_t c = 0; c < 2; ++c) for (size_t j = 0; j < a.ch[c].size(); ++j) to.ch[c][j] += by * a.ch[c][j];
+  };
+  for (size_t k = 0; k < plan.size(); ++k) {
+    const UnmixStep& s = plan[k];
+    const StemModel& m = *stemModel(s.model);
+    std::vector<bool> keep(m.stems.size(), false);
+    for (int p : s.parts) keep[(size_t)stemOf(m, p)] = true;
+    Audio rest = in;  // the horns' model hears the song without the band, the band's models hear it without the horns
+    for (int p = 0; p < kOther; ++p)
+      if ((p == kHorns) != (s.parts[0] == kHorns) && !out[(size_t)p].ch.empty()) add(rest, out[(size_t)p], -1);
+    std::vector<Audio> o;
+    if (!run(m, rest, keep, o, s.step, [&](double f) { say((int)k, (int)plan.size(), f); })) return false;
+    for (int p : s.parts) {
+      Audio& a = o[(size_t)stemOf(m, p)];
+      Audio& to = out[(size_t)p];
+      if (s.mean && !to.ch.empty()) {
+        for (auto& c : to.ch) for (float& x : c) x *= .5f;
+        add(to, a, .5f);
+      } else to = std::move(a);
+    }
+  }
+  for (int p = 0; p < kOther; ++p) if (!wants(w.keep, p)) out[(size_t)p] = Audio{};  // taken for the horns' sake: back into Other
+  return true;
+}
+
+// ---- beside the app
+bool runSplitApart(const std::string& program, const std::string& folder, const SplitWant& w, const SplitFiles& f, const Audio& in,
+                   std::vector<Audio>& out, const StepSay& say, const std::atomic<bool>& cancel, std::string& err) {
+  const fs::path dir = P(folder);
+  std::error_code ec;
+  for (auto& e : fs::directory_iterator(dir.parent_path(), ec)) {  // what a run that never ended left behind, a day or more ago
+    std::error_code e2;
+    if (U(e.path().filename()).rfind("split-work-", 0) == 0 && fs::file_time_type::clock::now() - fs::last_write_time(e.path(), e2) > std::chrono::hours(24) && !e2)
+      fs::remove_all(e.path(), e2);
+  }
+  struct Gone { fs::path d; ~Gone() { std::error_code e; fs::remove_all(d, e); } } gone{dir};
+  fs::create_directories(dir, ec);
+  const size_t stems = stemModel(w.key)->stems.size();
+  const uint64_t room = (uint64_t)in.frames() * 8 * (stems + 1) + (500ull << 20);
+  const auto space = fs::space(dir, ec);
+  if (!ec && space.available < room) { err = "not enough free disk space"; return false; }
+  const uint64_t ram = physicalMemory();
+  if (tooMuch(0, freeMemory(), ram)) { err = "too little free memory. Close other programs first"; return false; }
+
+  Json j = Json::object(), keep = Json::array(), models = Json::object();
+  for (bool k : w.keep) keep.push(k);
+  for (auto& [k, p] : f.models) models.set(k, p);
+  j.set("key", w.key).set("keep", keep).set("quality", w.quality).set("hornsFirst", w.hornsFirst).set("runtime", f.runtime).set("models", models);
+  if (!writeAll(dir / "work.json", j.dump()) || !writeWav(U(dir / "in.wav"), in, err)) { if (err.empty()) err = "could not write to disk"; return false; }
+
+  std::mutex m;
+  std::string bad;
+  std::atomic<bool> ok{false}, ended{false};
+  Child c;
+  const bool on = c.start({program, "--split-work", folder}, U(dir / "errors.txt"), [&](const std::string& l) {
+    int k = 0, n = 1;
+    double p = 0;
+    if (std::sscanf(l.c_str(), "step %d %d %lf", &k, &n, &p) == 3) say(k, n, p);
+    else if (l == "ok") ok = true;
+    else if (l.rfind("error ", 0) == 0) { std::lock_guard<std::mutex> g(m); bad = l.substr(6); }
+  }, [&](int) { ended = true; });
+  if (!on) { err = "could not start the split"; return false; }
+  bool heavy = false;
+  while (!ended) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    if (cancel || ok) break;  // ok = everything is written
+    if (tooMuch(memoryOf(c.id()), freeMemory(), ram)) { heavy = true; break; }
+  }
+  if (!ended) c.kill();
+  while (!ended) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  if (cancel) { err = "stopped"; return false; }
+  if (heavy) { err = "stopped to keep memory free for everything else. Close other programs, or pick Fast"; return false; }
+  if (!ok) {
+    std::lock_guard<std::mutex> g(m);
+    err = bad.empty() ? "it ended by itself. Fortuan and your song are fine" : bad;
+    return false;
+  }
+  out.assign(stems, Audio{});
+  for (size_t i = 0; i < stems; ++i) {
+    const fs::path p = dir / ("stem-" + std::to_string(i) + ".wav");
+    if (fs::is_regular_file(p, ec) && !readWav(U(p), out[i], err)) return false;
+  }
+  return true;
+}
+
+namespace {
+int splitWork(const std::string& folder) {
+  const fs::path dir = P(folder);
+  std::thread([] {  // the app has gone: so does this
+    char b[64];
+    while (std::cin.read(b, sizeof b)) {}
+    std::_Exit(3);
+  }).detach();
+  auto line = [](const std::string& s) { std::fputs((s + "\n").c_str(), stdout); std::fflush(stdout); };
+  auto fail = [&](const std::string& s) { line("error " + s); return 1; };
+  const Json j = Json::parse(readAll(dir / "work.json"));
+  SplitWant w;
+  w.key = j.get("key");
+  w.quality = (int)j.getNum("quality");
+  if (auto* h = j.find("hornsFirst")) w.hornsFirst = h->boolean();
+  if (auto* k = j.find("keep")) for (auto& b : k->a) w.keep.push_back(b.boolean());
+  const Json* models = j.find("models");
+  if (!stemModel(w.key) || !models) return fail("the split's order is damaged");
+  std::string err;
+  Audio in;
+  if (!readWav(U(dir / "in.wav"), in, err)) return fail(err);
+  in = stereo(in);
+  if (!OnnxRuntime::load(j.get("runtime"), err)) return fail(err);
+  int threads = std::clamp((int)std::thread::hardware_concurrency() - 2, 1, 8);  // two stay with the app and its sound
+  if (const char* t = std::getenv("FN_SPLIT_THREADS")) threads = std::max(1, std::atoi(t));  // measuring
+
+  std::unique_ptr<OnnxSession> a, b;
+  const ModelOpen open = [&](const StemModel& m, std::string& e) -> ModelRun {
+    const std::string path = models->get(m.key);
+    a.reset();
+    b.reset();
+    a = OnnxRuntime::loaded()->open(m.wind ? path + "/trunk.onnx" : path, threads, e, true);
+    if (a && m.wind) b = OnnxRuntime::loaded()->open(path + "/head.onnx", threads, e, true);
+    if (!a || (m.wind && !b)) return {};
+    if (m.wind)
+      return [&](const std::vector<std::pair<std::string, const Tensor*>>& x, std::vector<Tensor>& o, std::string& e) {
+        Tensor spec = *x[0].second;
+        spec.shape = {spec.shape[1], spec.shape[2]};
+        std::vector<Tensor> mid;
+        return a->run({{"spec", &spec}}, {"x"}, mid, e) && b->run({{"x", &mid[0]}}, {"mask"}, o, e);
+      };
+    return [&, &m = m](const std::vector<std::pair<std::string, const Tensor*>>& x, std::vector<Tensor>& o, std::string& e) {
+      if (!m.kara && m.family != 1) return a->run(x, {"out_spec_real", "out_spec_imag"}, o, e);
+      return a->run({{a->inputs().at(0), x[0].second}}, {a->outputs().at(0)}, o, e);  // the graph's first ones, whatever their names
+    };
+  };
+  std::vector<Audio> out;
+  const std::atomic<bool> never{false};
+  try {
+    if (!runSplit(w, in, open, out, [&](int k, int n, double p) {
+          char t[64];
+          std::snprintf(t, sizeof t, "step %d %d %.4f", k, n, p);
+          line(t);
+        }, never, err)) return fail(err);
+  } catch (const std::bad_alloc&) { return fail("not enough memory. Close other programs, or pick Fast"); }
+  for (size_t i = 0; i < out.size(); ++i)
+    if (!out[i].ch.empty() && !writeWav(U(dir / ("stem-" + std::to_string(i) + ".wav")), out[i], err)) return fail(err);
+  line("ok");
+  return 0;
+}
+}  // namespace
+
+bool splitChild(int argc, const char* const* argv, int& code) {
+  if (argc < 3 || std::string(argv[1]) != "--split-work") return false;
+  code = splitWork(argv[2]);
+  std::fflush(stdout);
+  std::_Exit(code);  // not exit(): it waits for the thread that reads stdin, for ever
+}
+
+}  // namespace fn::ai
