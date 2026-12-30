@@ -184,6 +184,21 @@ SongPads::Pad SongPads::pad(int i, double sinceHit) const {
   return k.ring && k.ring <= fDeck->open() ? Pad{Says::Variation, 1, stem} : Pad{};
 }
 
+int SongPads::dialOf(perform::Macro m) const {
+  for (int d = 0; d < perform::kMacroDials; d++) if (slot(d, (int)m & 1) == m) return d;
+  return 0;
+}
+void SongPads::put(int dial, int row, perform::Macro m) {
+  const auto was = slot(dial, row);
+  if (was == m || ((int)m & 1) != row) return;
+  auto& x = fDeck->macros();
+  const bool a = x.on(was), b = x.on(m);
+  fSlot[(size_t)dialOf(m)][(size_t)row] = was;
+  fSlot[(size_t)dial][(size_t)row] = m;
+  x.on(m, a);
+  x.on(was, b);
+}
+
 const char* SongPads::dialName(int i) { static const char* n[] = {"Follow", "Vary", "Backing", "Takeover"}; return n[i & 3]; }
 std::string SongPads::dialText(int i) const {
   switch (i) {

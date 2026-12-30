@@ -19,6 +19,8 @@
 #include "ctl/push_editor.h"
 #include "ctl/push_learn.h"
 #include "ctl/push_view.h"
+#include "ctl/shapeshift_view.h"
+#include "ctl/song_pads.h"
 #include "core/live_setup.h"
 #include "core/set_list.h"
 #include "arrange/live_stage.h"
@@ -383,6 +385,63 @@ int pushWindowChecks(const std::string& out) {
     const SkRect r = V->winRect();
     check(r.left() >= 0 && r.top() >= 0 && r.right() <= w && r.bottom() <= h, "the window fits " + std::to_string(w) + " x " + std::to_string(h) + " (" + std::to_string((int)r.width()) + " x " + std::to_string((int)r.height()) + ")");
     closeAll();
+  }
+  // the player's window in 3D (ctl/shapeshift_view.h), on the made song of the song pads' checks (FN_PAD_SONG: a real loop)
+  app->frame().prefs.set("look.theme", frame::Json(""));
+  {
+    Hub& hub = app->controllers()->hub();
+    ShapeshiftView* W3 = openShapeshift(*app->controllers());
+    frames(3);
+    Push1* q = hub.push();
+    check(q && q->songOn(), "Shapeshift window: the pads are the song's while it is open");
+    ShapeshiftScene* sc = W3->scene();
+    SongPads& songs = hub.songPads();
+    const char* own = std::getenv("FN_PAD_WINDOW_SONG");  // to look at the window with a real loop
+    songs.open(own ? own : (out + "/../made song").c_str());
+    until([&] { songs.tick(); return !songs.loading(); });
+    if (q && songs.ready()) {
+      auto& d = songs.deck();
+      const auto& loop = *d.loop();
+      const double fpb = loop.stems->rate * 60 / loop.song.bpm;
+      std::vector<float> l(64), r(64);
+      d.play(true);
+      static const int hand[] = {0, 1, 8, 9, 18, 19, 20, 21, 40, 49, 58};
+      size_t k = 0;
+      for (int i = 0; i < (int)(loop.song.len * fpb * 2); i += 64) {
+        if (k < 64 && i >= (int)((double)k * .5 * fpb)) q->mirrorPad(hand[k % 11], true), q->mirrorPad(hand[k % 11], false), ++k;
+        std::fill(l.begin(), l.end(), 0.f); r = l;
+        d.mix(l.data(), r.data(), 64, loop.stems->rate, 0);
+      }
+      songs.tick();
+      d.learn(false);
+      frames(4);
+      wait(.2);
+      shot("shapeshift-line.png");
+      wait(.8);
+      shot("shapeshift.png");
+      check(!d.learned().shapes.empty(), "shapes are found: " + std::to_string(d.learned().shapes.size()));
+    }
+    const SkPoint near0 = sc->where(kPushW / 2, kPushH), grab{8 * sc->bounds().width() / kPushW, sc->bounds().height() * .5f};
+    at(sc, grab, PointerEvent::Move); at(sc, grab, PointerEvent::Down);
+    at(sc, {grab.x() + 120, grab.y() + 60}, PointerEvent::Move);
+    at(sc, {grab.x() + 120, grab.y() + 60}, PointerEvent::Up);
+    frames(3);
+    check(sc->camera().turn < -5 && sc->camera().tilt == 0 && sc->where(kPushW / 2, kPushH).x() > near0.x(), "a drag to the right takes the near side to the right (not mirrored)");
+    at(sc, grab, PointerEvent::Move); at(sc, grab, PointerEvent::Down);
+    at(sc, {grab.x(), grab.y() - 200}, PointerEvent::Move);
+    at(sc, {grab.x(), grab.y() - 200}, PointerEvent::Up);
+    frames(3);
+    check(sc->camera().tilt > 15, "a drag up leans it");
+    shot("shapeshift-turned.png");
+    const SkRect pr = sc->presetRect(0);
+    click(sc, {pr.centerX(), pr.centerY()});
+    wait(.8);
+    check(sc->camera().tilt == 0 && sc->camera().turn == 0, "the first tilt: straight from above again");
+    sc->look(3); wait(.8);
+    shot("shapeshift-chair.png");
+    closeAll();
+    frames(2);
+    check(!hub.practising() || !hub.push()->songOn(), "closing it gives back what it switched on");
   }
   return gFails;
 }

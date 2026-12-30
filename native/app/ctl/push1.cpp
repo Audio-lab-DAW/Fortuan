@@ -718,6 +718,7 @@ void Push1::touch(int note, bool on) {
     if (on) fStripDown = true, fStripAt = -1; else stripLeft();
     return;
   }
+  if (songOn()) { if (note <= 7) songTouch(note, on); return; }
   if (fView == View::Help) {
     if (on) fHelpId = note < 8 ? "enc" + std::to_string(note) : note == 8 ? "encM" : note == 9 ? "encS" : "encT";
     return;
@@ -1549,7 +1550,7 @@ void Push1::stepChords(double now) {
 double Push1::period() const {
   double p = 0;
   auto take = [&](double v) { if (p == 0 || v < p) p = v; };
-  if (songOn()) { take(fHub.songPads().deck().playing() && fSongMacro >= 0 ? 0.02 : fHub.songPads().deck().playing() || fHub.songPads().loading() ? 0.04 : 0.2); return p; }
+  if (songOn()) { take((fSongTouch >= 0 && fSongPick < 0) || (fHub.songPads().deck().playing() && fSongPick >= 0) || (fHub.songPads().deck().playing() && fSongMacro >= 0) ? 0.02 : fHub.songPads().deck().playing() || fHub.songPads().loading() ? 0.04 : 0.2); return p; }
   if (fMode == Mode::Mixer) take(0.04);
   if (fFlashT >= 0) take(0.05);
   if (buttonsMove()) take(0.02);

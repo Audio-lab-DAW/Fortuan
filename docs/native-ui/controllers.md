@@ -152,14 +152,21 @@ Brought back from the old app (commit `8264f85b`), with the same timings.
   yours); Shift + dial 2 how far the other pads go (0 to 100 % in five steps), 3 the rest of the song, 4 whether the song fills in for a
   pad you leave alone (off at first). The pads beside yours vary first; after every 8 bars in which you play, a ring further out opens.
   The dials turn sixteen effects (`native/perform/macros.*`), two each, and the two thin rows switch them, several at once: Stutter /
-  Filter, Gate / Echo, Pump / Reverb, Slow / Reverse, Swing / Pitch, Drive / Crush, Vary / Width, Build / Freeze (upper / lower). They work
+  Filter, Gate / Echo, Pump / Reverb, Slow / Reverse, Swing / Pitch, Drive / Crush, Vary / Width, Build / Freeze (upper / lower). A dial held still for a third of a second (not turned) shows the eight effects of one
+  row in the pads under it, the top pad first: a hit there puts that effect on the dial's thin button (it changes places with the one
+  that stood there; a thin button of that dial chooses upper or lower), and is not played. The effects work
   on the whole song; switched on with a pad held, on that pad's part only. All off: not one sample is touched. Their light and their
   sound read the same beat (`macroLight`), so a thin button does what the effect does; off = dim and still. The upper row has only red,
   amber, yellow and green: amber, and green for the dial in your hand; the lower one an effect's own colour in three strengths (`push_macro_light.h`). With both of a dial on, it turns the one switched on last.
   A hit lights its whole shape. A known pad stands brighter the surer the song is of it; a pad that can become a variation is dark on the Push and has a dashed frame
   in the app's windows, a known one a thin line in its colour, and a frame that grows from a beat before it is due. The screen lists the shapes; while a dial or thin button is touched, the effects.
   A hit goes from the MIDI thread to the sound thread (`DirectRoute::song`), never through the app's. The look of a pad is made in
-  `push_song_light.h` only. Loops are private folders in `Push songs` in the settings folder: song.json, variations.json, WAV files.
+  `push_song_light.h` only.
+  **The window** (`shapeshift_view.*`, the command and menu entry "Shapeshift window"; the older Push window stays): the Push in 3D,
+  straight from above; a drag turns it gently, never mirrored; four small tilts bottom right. A found shape draws its line round
+  itself, then its gaps fill up and it rises. Without a Push it opens a practice one. The player's name is `kSongPadsName`, its sign
+  `shapeshift_sign.h`: each is written once. Not done: the shapes as small pads on the Push's display (its half-block signs are not
+  checked on a real one). Loops are private folders in `Push songs` in the settings folder: song.json, variations.json, WAV files.
   Tests: `macros_test.cpp` (the effects alone, needs nothing else) and `song_pads_test.cpp`, part of `fortuan_native_ctl_test`; `FN_PAD_SONG=<folder>` runs it with a real loop.
 - **Live on the Push** (`push1_live.cpp`; the parts: [live-engine.md](live-engine.md), [live-screen.md](live-screen.md)): Session = Live on and
   its page, again = Live off and back to the notes. The upper buttons under the display are the parts of the song, their names stand above

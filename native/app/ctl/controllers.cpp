@@ -14,6 +14,7 @@
 #include "ctl/push_editor.h"
 #include "ctl/push_list.h"
 #include "ctl/push_view.h"
+#include "ctl/shapeshift_view.h"
 #include "frame/frame.h"
 
 namespace fn::ctl {
@@ -131,6 +132,7 @@ Controllers::Controllers(frame::AppFrame& fr, ui::Window& w, Model& model, std::
            if (Push1* p = fHub->push()) p->showSong(!p->songOn());
            else fWin.notify("No Push 1 is on");
          }});
+  R.add({"push.window3d", std::string(kSongPadsName) + " window: the Push in 3D", "View", "ableton push 1 3d shapes live perform", Key::Unknown, 0, [this] { openShapeshift(*this); }});
   R.add({"push.lightCheck", "Push: light check", "View", "ableton push 1 pads brightness steps", Key::Unknown, 0, [this] { openPush()->learn("light"); }});
   R.add({"ctl.pushEditor", "Push editor (what the buttons do and how they light)", "View", "ableton push 1 buttons colours lights remap", Key::Unknown, 0, [this] { openPushEditor(); }});
   R.add({"ctl.chordMatchPush", "Chord Match on the Push pads (Shift + Note)", "View", "chord match push pads chords", Key::Unknown, 0, [this] {
@@ -148,7 +150,7 @@ Controllers::Controllers(frame::AppFrame& fr, ui::Window& w, Model& model, std::
 Controllers::~Controllers() {
   fFr.prefs.unobserve(fObs);
   for (ui::View* l : fWin.layers())
-    if (l->describe() == "Push 1" || l->describe() == "Controllers" || l->describe() == "Push editor" || l->describe() == "Push list") fWin.closeLayer(l);
+    if (l->describe() == "Push 1" || l->describe() == "Controllers" || l->describe() == "Push editor" || l->describe() == "Push list" || l->describe() == "Shapeshift window") fWin.closeLayer(l);
   fWin.freeClosedLayers();  // they still know the hub
   fOsc->onChanged = nullptr;
   fOsc.reset();
