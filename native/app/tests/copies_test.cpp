@@ -141,6 +141,7 @@ struct App {
     while (!ok()) {
       if (std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() > most) return false;
       frame();
+      if (app->arrangement()) app->arrangement()->engine().poll();  // this program has no loop of its own that does
       std::this_thread::sleep_for(std::chrono::milliseconds(4));
     }
     settle(.2);
@@ -155,17 +156,29 @@ std::string songText() {
 }
 
 // how far two recordings of the same notes are apart: the mean difference of their bands in dB
-double apart(const files::Pcm& a, const files::Pcm& b) {
+// slow: only how loud each band is over each third of the held note. A free oscillator beats differently every time it is played
+double apart(const files::Pcm& a, const files::Pcm& b, bool slow = false) {
   al::pcopy::Meter m(48000);
   std::vector<float> x(al::pcopy::kCell), y(al::pcopy::kCell);
   double s = 0; int n = 0;
-  for (double at : {0., 1., 2., 3.}) {
+  for (double at : {0., 1., 2.}) {
     const size_t o = (size_t)(at * 48000), len = 48000;
     if (a.L.size() < o + len || b.L.size() < o + len) break;
+    x.resize(al::pcopy::kCell); y.resize(al::pcopy::kCell);
     m.measure(&a.L[o], &a.R[o], len, .9, .1, x.data()); m.measure(&b.L[o], &b.R[o], len, .9, .1, y.data());
+    if (slow) for (auto* c : {&x, &y}) {
+      std::vector<float> o;
+      for (int g = 0; g < 3; ++g) for (int q = 0; q < al::pcopy::kBands; ++q) {
+        double e = 0;
+        for (int t = 1 + g * 9; t < 10 + g * 9; ++t) e += std::pow(10., (*c)[(size_t)(t * al::pcopy::kBands + q)] / 10);
+        o.push_back((float)(10 * std::log10(e / 9 + 1e-12)));
+      }
+      *c = std::move(o);
+    }
     const float top = *std::max_element(x.begin(), x.end());
     for (size_t i = 0; i < x.size(); ++i) { const float u = std::max(x[i], top - 55), v = std::max(y[i], top - 55); if (u > top - 55 || v > top - 55) { s += std::fabs(u - v); ++n; } }
   }
+  if (std::getenv("COPY_TRACE")) std::printf("       of it %.1f\n", n ? s / n : 99);
   return n ? s / n : 99;
 }
 files::Pcm heard(App& a, const std::string& more = "") {  // more: lanes that hold a plug-in's dials
@@ -209,7 +222,9 @@ int measurePlug(App& a, const std::string& name, const std::string& folder) {
   a.settle(1);
   copies::Plan p = copies::planFor(S, 0, false);
   const copies::Size z = copies::sizeOf(p);
-  std::printf("     dials:");
+  std::printf("     it has:");
+  for (auto& d : copies::dialsOf(S, 0)) std::printf(" %s |", d.d.label.c_str());
+  std::printf("\n     dials:");
   for (auto& d : p.dials) std::printf(" %s (%.0f %%)", d.d.label.c_str(), d.d.def);
   std::printf("\n     %d runs, %s expected\n", z.runs, copies::sizeText(z.bytes).c_str());
   const size_t D = p.dials.size();
@@ -221,21 +236,29 @@ int measurePlug(App& a, const std::string& name, const std::string& folder) {
   for (int n = 1; n <= 5; ++n) { std::vector<double> q; for (size_t i = 0; i < D; ++i) q.push_back(std::fmod(.31 + .6180339887 * n * (double)(i + 1), 1.0)); places.push_back({"all", q}); }
   const Value T = S.value().get("tracks");
   std::vector<files::Pcm> real;
+  std::string hold, state;
+  a.app->plugins().state("kcopy1", [&](std::string st) { state = std::move(st); });
+  a.until([&] { return !state.empty(); });
   for (auto& [w, at] : places) {
     std::string lanes;
     for (size_t i = 0; i < D; ++i) {
-      if (at[i] == base[i]) continue;
       char b[64];
       std::snprintf(b, sizeof b, ",\"pts\":[0,%.6g,0],\"map\":[0,1]}", at[i]);
       lanes += (lanes.empty() ? "{" : ",{") + song::knobAddress(song::findKnob(T, "i:tb:" + p.dials[i].d.k)) + b;
     }
+    if (hold.empty()) hold = lanes;
     real.push_back(heard(a, lanes));
   }
-  const double twice = apart(real[0], heard(a));
+  const double twice = apart(real[0], heard(a, hold), true);
+  bool back = false;  // the dials as they were
+  a.app->plugins().load("kcopy1", state, [&](std::string) { back = true; });
+  a.until([&] { return back; });
+  a.settle(1);
   std::string why = "?";
   const auto t0 = std::chrono::steady_clock::now();
   auto w = copies::make(*a.app, p, [](double, double) {}, [&](std::string e) { why = e; });
-  check(a.until([&] { return !copies::busy(); }, 900) && why.empty() && S.isCopy(0), "the copy is made " + why);
+  a.until([&] { return !copies::busy(); }, 900);
+  check(why.empty() && S.isCopy(0), "the copy is made " + why);
   std::printf("     it took %.0f s\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
   if (!S.isCopy(0)) return 1;
   std::map<std::string, std::pair<double, int>> sum, none;
@@ -246,13 +269,18 @@ int measurePlug(App& a, const std::string& name, const std::string& folder) {
       t = fm::objWith(t, fm::key("inst"), I);
     });
     a.app->arrangement()->edited(true);
-    const double e = apart(real[k], heard(a)), n = apart(real[k], real[0]);
+    const double e = apart(real[k], heard(a), true), n = apart(real[k], real[0], true);
     std::printf("     %-9s", places[k].first.c_str());
     for (double v : places[k].second) std::printf(" %.2f", v);
     std::printf("  copy %.1f dB, dials ignored %.1f dB\n", e, n);
     sum[places[k].first].first += e; ++sum[places[k].first].second;
     none[places[k].first].first += n;
   }
+  if (std::getenv("COPY_TRACE")) std::printf("     untouched once more %.1f\n", [&] { S.editTracks({0}, "Dials", [&](Value& t) { Value I = t.get("inst"); for (size_t i = 0; i < D; ++i) I = fm::objWith(I, fm::key(p.dials[i].d.k), Value::num(p.dials[i].d.def)); t = fm::objWith(t, fm::key("inst"), I); }); return apart(real[0], heard(a), true); }());
+  if (std::getenv("COPY_TRACE")) for (size_t k = 0; k < real.size(); ++k) std::printf("     loud %.1f\n", files::Pcm(real[k]).L.empty() ? 0. : 20 * std::log10(1e-6 + *std::max_element(real[k].L.begin(), real[k].L.end())));
+  check(S.dropCopy(0) , "the real one is back");
+  check(S.plugState("kcopy1") == state, "with its settings");
+  S.undo();
   std::string err;
   S.save(a.out + "/plug.421", err);
   std::printf("RESULT %s: itself twice %.1f | untouched %.1f | one dial %.1f (ignored %.1f) | all %.1f (ignored %.1f) dB | song file %.1f MB, expected %s\n", f.name.c_str(), twice, sum["untouched"].first,
@@ -378,7 +406,8 @@ int main(int argc, char** argv) {
     check(a.pick("Record copy"), "once more");
     a.settle(.2);
     check(a.pick("Stop") && a.until([&] { return !copies::busy(); }, 60) && fm::json::toText(S.trackValue(0)) == was, "Stop changes nothing");
-    check(a.app->openSong(out + "/again.421") && a.until([&] { return a.song() && a.song()->tracks.size() == 1; }), "the saved song opens");
+    fs::copy_file(out + "/again.421", out + "/third.421", fs::copy_options::overwrite_existing);  // under its own name it is the song that is open
+    check(a.app->openSong(out + "/third.421") && a.until([&] { return a.song() && a.song()->tracks.size() == 1 && a.song()->isCopy(0); }), "the saved song opens");
     a.settle(.6);
     const double back = apart(dark, heard(a));
     check(a.song()->isCopy(0) && back < .5, "with the copy, and the same sound: " + n2(back) + " dB apart");

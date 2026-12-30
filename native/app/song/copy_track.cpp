@@ -65,6 +65,10 @@ bool Song::dropCopy(int ti, std::string* plug, std::vector<std::pair<std::string
   if (!o.isObj() || !dev::readCopyType(std::string(I.get("preset").str()), f)) return false;
   const Value p = dev::songPlug(o);
   if (p.isObj() && plug) *plug = std::string(p.get("key").str());
+  if (p.isObj() && plugPlace) {  // the song may have come from another computer since
+    const PlugPlace at = plugPlace(std::string(p.get("path").str()), std::string(p.get("uid").str()), std::string(p.get("name").str()));
+    if (!at.path.empty() && at.path != p.get("path").str()) o = with(o, "vst3", with(p, "path", Value::str(at.path)));
+  }
   for (const dev::CopyDial& d : f.dials) {
     const Value v = I.get(d.k);
     if (!v.isNum() || std::fabs(v.num() - d.def) <= 1e-6 * (d.hi - d.lo)) continue;  // not touched

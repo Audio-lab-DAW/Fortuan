@@ -37,10 +37,11 @@ Mean difference of the bands to the real instrument, in dB; in brackets with the
 | Instrument | Untouched | One dial | All four at once |
 | --- | --- | --- | --- |
 | Analog | 0.4 | 2.3 | 5.1 (12.8) |
-| Wavetable | 0.1 | 3.2 | 7.7, Full 6.5 (23.3) |
-| FM | 0.1 | 1.8 | 8.7, Full 7.6 (14.6) |
+| Wavetable | 0.1 | 3.0 | 6.4 (23.3) |
+| FM | 0.1 | 1.8, Full 1.1 | 7.6 (14.6) |
 
 So a copy is the sound as recorded, close with one dial, and only like it with all dials far away. FM is the weakest.
+Full is hardly closer than Small: its map is the same, only fewer bands have to be bent.
 Ten held notes cost 1 % of a core untouched and 3.4 % with dials moved.
 
 ## Not in it

@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <map>
 #include <set>
 
 #include "../instruments/pcopy_map.h"
@@ -62,7 +63,7 @@ Dial dialOf(const dev::ParamDef& q, double now, bool plug) {
 // not worth a recording: they only say how loud or how high, or the copy has its own
 bool dull(const std::string& label) {
   const std::string s = lower(label);
-  for (const char* w : {"bypass", "output", "volume", "gain", "level", "pan", "tune", "pitch", "transpose", "bend", "midi", "polyphony", "voices", "octave", "semi"}) if (s.find(w) != std::string::npos) return true;
+  for (const char* w : {"bypass", "output", "volume", "gain", "level", "pan", "tune", "pitch", "transpose", "bend", "midi", "polyphony", "voices", "octave", "semi", "preset", "program"}) if (s.find(w) != std::string::npos) return true;
   return false;
 }
 }  // namespace
@@ -141,26 +142,33 @@ std::vector<Dial> dialsOf(const Song& S, int ti) {
     for (const Recipe& r : kRecipes)
       if (words.empty() && name.find(r.plug) != std::string::npos)
         for (std::string s = r.dials; !s.empty();) { const size_t e = s.find('|'); words.push_back(s.substr(0, e)); s = e == std::string::npos ? "" : s.substr(e + 1); }
-    if (words.empty()) words = {"cutoff", "macro 1", "filter freq", "attack", "release", "macro 2", "macro 3", "resonance", "mix"};
+    if (words.empty()) words = {"cutoff", "vcf freq", "filter freq", "flt freq", "macro 1", "macro 2", "macro 3", "macro 4", "attack", "env att", "release", "env rel", "resonance", "vcf reso", "brightness", "tone", "shape"};
   }
   const dev::MainDials& M = dev::mainDials(*def);
   const std::vector<std::string> mod = song::modulatedPids(T);
+  std::map<std::string, std::string> part;  // a plug-in's dials are named without the part they are in
+  if (plug)
+    for (const dev::Tab& t : def->tabs)
+      if (t.name.rfind("Main", 0) != 0) for (const dev::Section& c : t.sections) for (const std::string& k : c.params) part[k] = t.name;
   int at = 0;
   for (const dev::ParamDef& q : def->params) {
     ++at;
     if (q.hi <= q.lo || q.k == "og") continue;
+    const std::string g = part.count(q.k) ? part[q.k] : "";
+    const std::string full = !g.empty() && lower(q.label).find(lower(g)) == std::string::npos ? g + " " + q.label : q.label;  // "VCF Freq", not "Freq"
     const std::string pid = "i:" + id + ":" + q.k;
     const song::Knob k = song::findKnob(T, pid);
     if (!k) continue;
     int rank = 1000 + at;
     const auto lane = S.pauto.find(pid);
     if ((lane != S.pauto.end() && !lane->second.empty()) || std::count(mod.begin(), mod.end(), pid)) rank = at;
-    else if (dull(q.label)) rank = 5000 + at;
-    else if (plug) { const std::string l = lower(q.label); for (size_t w = 0; w < words.size(); ++w) if (l.find(words[w]) != std::string::npos) { rank = 100 + (int)w * 10; break; } }
+    else if (dull(full)) rank = 5000 + at;
+    else if (plug) { const std::string l = lower(full); for (size_t w = 0; w < words.size(); ++w) if (l.find(words[w]) != std::string::npos) { rank = 100 + (int)w * 10; break; } }
     else if (q.k == M.a) rank = 100;
     else if (q.k == M.b) rank = 101;
     else { const std::string l = lower(q.label); if (l == "attack") rank = 110; else if (l == "release") rank = 111; else if (l == "resonance") rank = 112; }
     all.push_back({rank, dialOf(q, plug ? (k.known ? k.value : q.def) : k.value, plug)});
+    all.back().second.d.label = full;
   }
   std::stable_sort(all.begin(), all.end(), [](auto& a, auto& b) { return a.first < b.first; });
   for (auto& [r, d] : all) out.push_back(std::move(d));
@@ -222,6 +230,8 @@ struct Work {
   bool stopped = false, ended = false;
   std::string wrong;
   double began = 0;
+  bool warm = false;                         // a plug-in has played once: some take their settings only while they play
+  std::string state;                         // a plug-in as it was: recording turns the one that is in the song
   struct Out { std::vector<float> map; std::shared_ptr<files::Pcm> pcm; std::string flac; double gain = 1; std::vector<double> loops; };
   std::vector<Out> out;
 };
@@ -233,6 +243,11 @@ void finish(AppCore& app, const std::shared_ptr<Work>& w, std::string why) {
   w->ended = true;
   gBusy = false;
   if (app.arrangement()) app.arrangement()->making("");
+  if (!w->state.empty()) {
+    Song* S = rest::songOf(app);
+    if (S) S->setPlugState(w->p.plug, w->state, true);
+    if (!why.empty()) app.plugins().load(w->p.plug, w->state, [](std::string) {});
+  }
   w->end(why);
 }
 
@@ -354,6 +369,9 @@ void nextRuns(AppCore& app, const std::shared_ptr<Work>& w) {
   j.to = S->tempo.beatOf(kLead + (double)p.notes.size() * slot(p));
   static int no = 0;
   std::vector<std::string> outs;
+  if (p.plug.empty()) w->warm = true;
+  const bool only = !w->warm;                // this time nothing is kept
+  w->warm = true;
   const size_t first = w->next, many = p.plug.empty() ? 4 : 1;  // one plug-in is one plug-in; our own play side by side
   for (size_t k = 0; k < many && w->next < w->runs.size(); ++k, ++w->next) {
     const Run& r = w->runs[w->next];
@@ -376,12 +394,14 @@ void nextRuns(AppCore& app, const std::shared_ptr<Work>& w) {
     if (k == 0) { j.scene = scene; j.out = out; j.autoList = lanes + "]"; }
     else j.more.push_back({scene, out, lanes + "]"});
   }
+  if (only) w->next = first;
   if (app.arrangement()->playing()) app.arrangement()->stop();
   AppCore* ap = &app;
   rest::bouncePending(app, 1);
-  app.arrangement()->engine().bounce(j, rest::renderDir(), [ap, w, outs, first](bool ok, std::string res) {
+  app.arrangement()->engine().bounce(j, rest::renderDir(), [ap, w, outs, first, only](bool ok, std::string res) {
     rest::bouncePending(*ap, -1);
     if (!ok) { if (!w->stopped) w->wrong = res.substr(0, 160); nextRuns(*ap, w); return; }
+    if (only) { std::error_code ec; fs::remove(outs[0], ec); nextRuns(*ap, w); return; }
     rest::background(*ap, [ap, w, outs, first]() -> std::function<void()> {
       auto err = std::make_shared<std::string>();
       auto got = std::make_shared<std::vector<Work::Out>>(outs.size());
@@ -415,12 +435,20 @@ std::shared_ptr<Work> make(AppCore& app, Plan p, std::function<void(double, doub
   gBusy = true;
   w->began = nowSec();
   app.arrangement()->making(w->p.track, ui::Sign::Crystal);
-  nextRuns(app, w);
+  if (w->p.plug.empty()) { nextRuns(app, w); return w; }
+  AppCore* ap = &app;
+  app.plugins().state(w->p.plug, [ap, w](std::string st) {
+    if (w->ended) return;
+    w->state = std::move(st);
+    if (w->state.empty()) { finish(*ap, w, "the plug-in does not tell its settings"); return; }
+    nextRuns(*ap, w);
+  });
   return w;
 }
 void stop(AppCore& app, const std::shared_ptr<Work>& w) {
   if (!w || w->ended) return;
   w->stopped = true;
+  if (w->next == 0 && !w->warm) { finish(app, w, "stopped"); return; }
   app.arrangement()->engine().cancelBounce();
 }
 
