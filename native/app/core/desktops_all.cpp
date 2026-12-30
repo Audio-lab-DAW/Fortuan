@@ -78,13 +78,13 @@ void Desktops::choose(int k) {
 }
 
 void Desktops::allFrame(double now) {
-  if (fORest) {
+  if (fORest && !fDrop) {
     if (fOT0 < 0) fOT0 = now - 1 / 120.0;
     const double t = now - fOT0, off = (fOD + (fOV + kSpring * fOD) * t) * std::exp(-kSpring * t);
     fO = std::clamp(fOTo + off, 0.0, 1.0);
     if (std::fabs(off) < 0.0004) {
       fO = fOTo;
-      fORest = false;
+      fORest = fO == 0;  // still moving until close()
       if (fO == 0) {  // it fills the screen: the desktop itself takes the picture's place
         fTo = fPick;
         fX = fTo;
@@ -147,7 +147,7 @@ void Desktops::allDraw(SkCanvas* c) {
       const std::string say = d == kSong ? "Song" : d == kMixer ? "Mixer" : fSys->name(d);
       c->save();
       c->scale(k, k);
-      ui::lookText(c, x, say, r.left() / k, r.bottom() / k + 24, 14, ui::withAlpha(SK_ColorWHITE, (o - 0.4f) / 0.6f * 0.9f), r.width() / k, true);
+      ui::lookText(c, x, say, r.centerX() / k, r.bottom() / k + 24, 14, ui::withAlpha(SK_ColorWHITE, (o - 0.4f) / 0.6f * 0.9f), r.width() / k, true);
       c->restore();
     }
   }
