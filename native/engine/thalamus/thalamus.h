@@ -86,6 +86,8 @@ void pluginsOff(bool off);
 void pluginsApart(bool on);
 void start();               // threads (formats, pending output, device watcher, meters, latency), then the "ready" line
 bool command(const std::string& line);   // one protocol line; false after "quit" (then call shutdown)
+// A key down or up for a track, from any thread: straight into the live queue, past the commands (which may be busy).
+void liveNote(const std::string& trackId, bool on, int pitch, float vel);
 bool pingLine(const std::string& line);  // any thread, never waits on a command: answers a {"cmd":"ping"} line; false if not one
 void shutdown();            // every engine thread ends, the device closes, every line said so far reaches the sink
 int selftest();             // the checks that need no sound card; says its line; 0 = all passed

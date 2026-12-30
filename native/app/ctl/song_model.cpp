@@ -231,10 +231,14 @@ std::vector<CDevice> SongModel::devices(int track) {
   return r;
 }
 
+std::function<void(const std::string&, bool, int, float)> SongModel::noteSink() { return fArr.engine().directNotes(); }
+
 void SongModel::note(int track, bool on, int pitch, float vel) {
   const std::string id = idOf(track);
   if (id.empty()) return;
-  fArr.engine().live(id, on ? "on" : "off", pitch, vel);
+  const MidiSounded* s = midiSounded();  // the MIDI thread may have played it here already
+  if (!s || s->on != on || s->pitch != pitch || std::find(s->tracks.begin(), s->tracks.end(), id) == s->tracks.end())
+    fArr.engine().live(id, on ? "on" : "off", pitch, vel);
   if (!on && fPress.count(id) && fPress[id].count(pitch)) pressure(track, pitch, 0);  // a pad that was let go presses no more
   if (on) fArr.midiSeen(pitch);  // the transport bar's MIDI light
   fArr.played(id, pitch, vel, on, midiEventAge());  // Capture and Record hear it too
