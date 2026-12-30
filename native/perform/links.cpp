@@ -3,10 +3,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <set>
 #include <tuple>
+#include <utility>
 
 namespace fn::perform {
 namespace {

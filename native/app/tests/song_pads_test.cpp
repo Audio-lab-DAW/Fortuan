@@ -1,5 +1,6 @@
 // Fortuan Native: a song played from the Push (ctl/song_pads.h, ctl/push1_song.cpp): from the MIDI message to the samples, with a
 // made-up loop. FN_PAD_SONG=<folder> runs the same with a real one (private audio, never in the repository).
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -8,6 +9,7 @@
 #include <map>
 #include <string>
 #include <thread>
+#include <utility>
 
 #include "clipfx/audio.h"
 #include "ctl/hub.h"
