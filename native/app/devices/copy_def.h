@@ -23,6 +23,8 @@ struct CopyFace {
 bool isCopy(std::string_view type);  // "pcopy~..."
 std::string copyType(const CopyFace& f);
 bool readCopyType(const std::string& type, CopyFace& f);
+struct InstPic;
+const InstPic* copyPic(const std::string& type);  // the pad between its versions (inst_pics_copy.cpp); null: it has none
 const DeviceDef* copyDef(const std::string& type);  // made once per type and kept; null: no copy
 
 }  // namespace fn::dev

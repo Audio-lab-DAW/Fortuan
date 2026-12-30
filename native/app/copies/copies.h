@@ -27,12 +27,13 @@ struct Dial {
   double place(double v) const;   // 0..1
   double value(double at) const;
 };
-struct Version { std::string name; fm::Value inst; std::vector<double> at; };  // another setting of the instrument; at: where its dials stand, 0..1
+struct Version { std::string name; fm::Value inst; };  // another setting of the instrument
 struct Plan {
   std::string track, name;
   SkColor color = 0;
   fm::Value inst;            // the instrument as it was when the plan was made
   std::string plug;          // a plug-in: its key
+  std::string first;         // a plug-in: the settings to start from; empty = as it stands now
   std::vector<Dial> dials;   // chosen
   std::vector<Version> versions;
   std::vector<int> notes;

@@ -95,8 +95,7 @@ std::vector<Run> runsOf(const Plan& p) {
     }
   for (size_t v = 0; v < p.versions.size(); ++v) {
     Run r = base;
-    for (size_t i = 0; i < D && i < p.versions[v].at.size(); ++i) r.at[i] = p.versions[v].at[i];
-    r.version = (int)v + 1;
+    r.version = (int)v + 1;  // it stands where the kept dials stand: turning them goes on from it
     out.push_back(r);
   }
   // several dials at once, spread evenly: a dial does something else when the others stand elsewhere
@@ -256,7 +255,9 @@ struct Work {
   std::string wrong;
   double began = 0;
   bool warm = false;                         // a plug-in has played once: some take their settings only while they play
-  std::string state;                         // a plug-in as it was: recording turns the one that is in the song
+  std::string state;                         // the plug-in's settings that are copied: recording turns the one that is in the song
+  fm::Value stands;                          // the track's instrument while it records: a version may stand there, not the sound it starts from
+  std::string was;                           // and as it stood when the recording began: back to that when nothing comes of it
   struct Out { std::vector<float> map; std::shared_ptr<files::Pcm> pcm; std::string flac; double gain = 1; std::vector<double> loops; };
   std::vector<Out> out;
 };
@@ -274,7 +275,7 @@ void finish(AppCore& app, const std::shared_ptr<Work>& w, std::string why) {
   w->ended = true;
   gBusy = false;
   if (app.arrangement()) app.arrangement()->making("");
-  if (!why.empty()) asItWas(app, w);
+  if (!why.empty()) { w->state = w->was; asItWas(app, w); }
   w->end(why);
 }
 
@@ -318,7 +319,7 @@ void place(AppCore& app, const std::shared_ptr<Work>& w) {  // everything is mea
   Song* S = rest::songOf(app);
   const int ti = S ? S->trackIndex(w->p.track) : -1;
   if (ti < 0) { finish(app, w, "the track is gone"); return; }
-  if (!S->trackValue(ti).get("inst").sameNode(w->p.inst)) { finish(app, w, "the instrument changed meanwhile"); return; }
+  if (!S->trackValue(ti).get("inst").sameNode(w->stands)) { finish(app, w, "the instrument changed meanwhile"); return; }
   const Plan& p = w->p;
   std::string err;
   std::vector<Value> runs;
@@ -463,13 +464,18 @@ std::shared_ptr<Work> make(AppCore& app, Plan p, std::function<void(double, doub
   gBusy = true;
   w->began = nowSec();
   app.arrangement()->making(w->p.track, ui::Sign::Crystal);
-  if (w->p.plug.empty()) { nextRuns(app, w); return w; }
+  auto go = [w](AppCore& a) {
+    if (Song* S = rest::songOf(a)) if (const int ti = S->trackIndex(w->p.track); ti >= 0) w->stands = S->trackValue(ti).get("inst");
+    nextRuns(a, w);
+  };
+  if (w->p.plug.empty()) { go(app); return w; }
   AppCore* ap = &app;
-  app.plugins().state(w->p.plug, [ap, w](std::string st) {
+  app.plugins().state(w->p.plug, [ap, w, go](std::string st) {
     if (w->ended) return;
-    w->state = std::move(st);
+    w->state = w->was = std::move(st);
     if (w->state.empty()) { finish(*ap, w, "the plug-in does not tell its settings"); return; }
-    nextRuns(*ap, w);
+    if (!w->p.first.empty()) { w->state = w->p.first; asItWas(*ap, w); }
+    go(*ap);
   });
   return w;
 }

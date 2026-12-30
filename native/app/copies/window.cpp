@@ -79,6 +79,10 @@ class KeepSheet : public Sheet {
     song::Song& S = *rest::songOf(app);
     fAll = dialsOf(S, ti);
     fP = planFor(S, ti, app.frame().prefs.text("copies.size") == "full");
+    if (!fP.plug.empty() && dev::plugSettings) {
+      if (const dev::PlugFace* f = dev::plugFace(fP.plug)) fFirstAt = f->v;
+      dev::plugSettings(fP.plug, [this, alive = fAlive](std::string st) { if (*alive) fFirst = std::move(st); });
+    }
     body->gap(8);
     body->add<Label>(fP.name + " is recorded in steps. Then it needs almost no computer power, and these dials still turn. Clips and effects stay as they are.", 2, Label::Mut);
     fRows = body->add<View>();
@@ -118,7 +122,7 @@ class KeepSheet : public Sheet {
       auto* dots = r->add<Dots>(d, [this, i](int n) { fP.dials[i].steps = n; size(); });
       dots->setEnabled(!fWork);
       r->add<View>()->grow();
-      auto* x = r->add<ui::Button>("Remove", [this, i] { fP.dials.erase(fP.dials.begin() + (long)i); for (Version& v : fP.versions) v.at = placesOf(v.inst); show(); });
+      auto* x = r->add<ui::Button>("Remove", [this, i] { fP.dials.erase(fP.dials.begin() + (long)i); show(); });
       x->setEnabled(!fWork && fP.dials.size() + fP.versions.size() > 1);
     }
     if (fP.dials.size() < kDials && fAll.size() > fP.dials.size()) {
@@ -164,7 +168,7 @@ class KeepSheet : public Sheet {
       it.run = [this, alive = fAlive, i, d] {
         if (!*alive) return;
         if (i < fP.dials.size()) fP.dials[i] = d; else fP.dials.push_back(d);
-        for (Version& v : fP.versions) v.at = placesOf(v.inst);
+       
         show();
       };
       m.push_back(std::move(it));
@@ -173,22 +177,9 @@ class KeepSheet : public Sheet {
     const SkRect r = (i < fP.dials.size() ? fRows->children()[i].get() : (View*)fMore)->winRect();
     if (window()) ui::openMenu(*window(), std::move(m), {r.left(), r.bottom() + 2});
   }
-  // where the kept dials stand in another setting of the instrument
-  std::vector<double> placesOf(const Value& inst) const {
-    std::vector<double> v;
-    const auto at = fPlugAt.find(std::string(inst.get("cpat").str()));
-    for (const Dial& d : fP.dials) {
-      double x = d.d.def;
-      if (fP.plug.empty()) { if (const Value n = inst.get(d.d.k); n.isNum()) x = n.num(); }
-      else if (at != fPlugAt.end()) if (const auto it = at->second.find(d.d.k); it != at->second.end()) x = it->second * 100;
-      v.push_back(d.place(x));
-    }
-    return v;
-  }
   void add(Value inst) {
     Version v;
     v.name = "Version " + std::to_string(fP.versions.size() + 2);
-    v.at = placesOf(inst);
     v.inst = std::move(inst);
     fP.versions.push_back(std::move(v));
     show();
@@ -207,28 +198,40 @@ class KeepSheet : public Sheet {
     if (!dev::plugSettings) return;
     std::map<std::string, double> at;
     if (const dev::PlugFace* f = dev::plugFace(fP.plug)) at = f->v;
+    if (fAsked) return;
+    fAsked = true;
     dev::plugSettings(fP.plug, [this, alive = fAlive, I, at](std::string st) {  // a plug-in of its own for the recording, with these settings
-      if (!*alive || st.empty()) return;
+      if (!*alive) return;
+      fAsked = false;
+      const bool on = fGoes;
+      fGoes = false;
+      if (st.empty()) { note->setText("Plug-in does not tell its settings"); return; }
       const std::string key = "cpv" + std::to_string(++fNo);
       fPlugAt[key] = at;
       Value p = fm::objWith(fm::objWith(dev::songPlug(I), fm::key("key"), Value::str(fP.plug + key)), fm::key("state"), Value::str(st));
       add(fm::objWith(fm::objWith(I, fm::key("vst3"), p), fm::key("cpat"), Value::str(key)));
+      if (on) go();
     });
   }
   void go() {
     if (fWork) { stop(fA, fWork); return; }
+    if (fAsked) { fGoes = true; return; }  // as soon as the version is in
     song::Song* S = rest::songOf(fA);
     const int ti = S ? S->trackIndex(fP.track) : -1;
     if (ti < 0) { close(); return; }
     const Value I = S->trackValue(ti).get("inst");
-    if (fP.plug.empty() && !I.sameNode(fP.inst)) {  // set differently since (for a version): the copy starts from how it stands now
+    const bool there = std::any_of(fP.versions.begin(), fP.versions.end(), [&](const Version& v) { return I.sameNode(v.inst); });
+    if (fP.plug.empty() && !I.sameNode(fP.inst) && !there) {  // set differently since: the copy starts from how it stands now. Where that is a version already, from the sound the window opened with
       const Plan now = planFor(*S, ti, fP.full);
       for (Dial& d : fP.dials) if (const Value n = I.get(d.d.k); n.isNum()) d.d.def = std::clamp(n.num(), d.d.lo, d.d.hi);
       fP.inst = now.inst;
     }
-    if (!fP.plug.empty())
-      if (const dev::PlugFace* f = dev::plugFace(fP.plug))
-        for (Dial& d : fP.dials) if (const auto it = f->v.find(d.d.k); it != f->v.end()) d.d.def = std::clamp(it->second * 100, 0.0, 100.0);
+    if (const dev::PlugFace* f = fP.plug.empty() ? nullptr : dev::plugFace(fP.plug)) {
+      const bool same = !fFirst.empty() && std::any_of(fP.versions.begin(), fP.versions.end(), [&](const Version& v) { const auto at = fPlugAt.find(std::string(v.inst.get("cpat").str())); return at != fPlugAt.end() && at->second == f->v; });
+      fP.first = same ? fFirst : "";
+      const std::map<std::string, double>& now = same ? fFirstAt : f->v;
+      for (Dial& d : fP.dials) if (const auto it = now.find(d.d.k); it != now.end()) d.d.def = std::clamp(it->second * 100, 0.0, 100.0);
+    }
     AppCore* ap = &fA;
     note->setText("");
     const std::string name = fP.name;
@@ -256,6 +259,9 @@ class KeepSheet : public Sheet {
   std::shared_ptr<Work> fWork;
   std::shared_ptr<bool> fAlive = std::make_shared<bool>(true);
   std::map<std::string, std::map<std::string, double>> fPlugAt;  // a plug-in's dials when a version was added
+  std::string fFirst;  // a plug-in as the window opened, for when versions were added since
+  std::map<std::string, double> fFirstAt;
+  bool fAsked = false, fGoes = false;  // a plug-in is telling its settings for a version; Record was pressed meanwhile
   int fNo = 0;
   View *fRows, *fVers, *fMore = nullptr;
   ui::FaceButton *fSmall, *fFull, *fGo;
