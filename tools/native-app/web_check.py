@@ -50,9 +50,12 @@ def main():
         time.sleep(1.5)
         s0 = stats()
         # the start-up splash holds about 1.4 s, then dives out (0.8 s): wait for it to end
-        t_end = time.time() + 15
+        t_end = time.time() + 20
+        # the first start then opens the setup over the arrangement (since 1.870), with moving pictures: Escape skips it, as a person does
         while s0.get('looping', True) and time.time() < t_end:
-            time.sleep(0.25)
+            time.sleep(0.5)
+            pg.keyboard.press('Escape')
+            time.sleep(0.5)
             s0 = stats()
         check(s0.get('frames', 0) >= 1 and not s0.get('looping', True),
               'the widget gallery draws, then the frame loop rests (%s)' % s0)
