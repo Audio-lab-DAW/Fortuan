@@ -47,11 +47,11 @@ static bool news(const char* w) { std::lock_guard<std::mutex> g(gM); return gNew
 static void noNews() { std::lock_guard<std::mutex> g(gM); gNews.clear(); }
 
 // plays a numbered signal: sample i is (i mod 2^20 + 1) / 2^23 left, the same negative right: exact in 24 bits and in float
-struct Play { std::atomic<bool> alive{true}; std::atomic<int> after{0}; std::atomic<uint64_t> n{0}; std::atomic<int> slowMs{0}; bool small = false; };
-static float value(uint64_t i, bool small) { return small ? (float)(i % 30000 + 1) / 32768.f : (float)(i % 1048576 + 1) / 8388608.f; }
+struct Play { std::atomic<bool> alive{true}; std::atomic<int> after{0}; std::atomic<uint64_t> n{0}; std::atomic<int> slowMs{0}; bool smallest = false; };
+static float value(uint64_t i, bool smallest) { return smallest ? (float)(i % 30000 + 1) / 32768.f : (float)(i % 1048576 + 1) / 8388608.f; }
 static void fill(void* u, float** o, int, int frames) {
     Play* p = (Play*)u; if (!p->alive) p->after++;
-    uint64_t i = p->n; for (int k = 0; k < frames; k++, i++) { o[0][k] = value(i, p->small); o[1][k] = -o[0][k]; } p->n = i;
+    uint64_t i = p->n; for (int k = 0; k < frames; k++, i++) { o[0][k] = value(i, p->smallest); o[1][k] = -o[0][k]; } p->n = i;
     if (p->slowMs) nap(p->slowMs);
 }
 // listens to it: how many samples ago what comes in was played
@@ -60,7 +60,7 @@ static void hear(void* u, const float* const* in, int ch, int frames) {   // cal
     Hear* h = (Hear*)u; h->blocks++; h->channels = ch; if (ch < 1) return;
     for (int k = 0; k < frames; k++) {
         if (in[0][k] <= 0) continue;
-        const int64_t v = std::llround((double)in[0][k] * (h->p->small ? 32768 : 8388608)) - 1, d = (int64_t)((h->p->n + (uint64_t)k) % (h->p->small ? 30000 : 1048576)) - v;
+        const int64_t v = std::llround((double)in[0][k] * (h->p->smallest ? 32768 : 8388608)) - 1, d = (int64_t)((h->p->n + (uint64_t)k) % (h->p->smallest ? 30000 : 1048576)) - v;
         if (h->delay >= 0 && d != h->delay && d > 0) h->bad++;
         h->delay = d;
     }
@@ -129,11 +129,11 @@ int main(int argc, char** argv) {
     // every sample format, bit for bit
     for (int t : {16, 17, 18, 19, 20, 27, 2}) {
         A.type = t; { std::lock_guard<std::mutex> g(A.m); A.heard[0].clear(); A.heard[1].clear(); }
-        Play q; q.small = t == 16; setDeviceBuffer(a, 128, now, err);
+        Play q; q.smallest = t == 16; setDeviceBuffer(a, 128, now, err);
         Hear h{&q}; InputStream in; const bool on = o.start(a, fill, &q, err) && in.start(a, hear, &h, err);
         nap(300); in.stop(); o.stop();
         std::lock_guard<std::mutex> g(A.m); const size_t B1 = t == 16 ? 2 : t == 17 ? 3 : t == 20 ? 8 : 4, n = std::min<size_t>(A.heard[0].size() / B1, q.n);   // after the stop comes silence
-        size_t wrong = 0; for (size_t i = 0; i < n; i++) if (sampleOf(&A.heard[0][i * B1], t) != value(i, q.small) || sampleOf(&A.heard[1][i * B1], t) != -value(i, q.small)) wrong++;
+        size_t wrong = 0; for (size_t i = 0; i < n; i++) if (sampleOf(&A.heard[0][i * B1], t) != value(i, q.smallest) || sampleOf(&A.heard[1][i * B1], t) != -value(i, q.smallest)) wrong++;
         check(on && n > 5000 && wrong == 0 && h.delay > 0 && h.bad == 0, "format " + std::to_string(t) + " (" + deviceInfo(a).physicalFormat + "): " + std::to_string(n) + " samples, " + std::to_string(wrong) + " wrong; in again " + (h.bad ? "wrong" : "right"));
     }
     A.type = 18; check(until(5000, [&] { return A.live == 0; }), "a driver that nobody uses is given back after a moment");
