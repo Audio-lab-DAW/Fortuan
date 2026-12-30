@@ -286,7 +286,13 @@ int measurePlug(App& a, const std::string& name, const std::string& folder) {
   if (std::getenv("COPY_TRACE")) std::printf("     untouched once more %.1f\n", [&] { S.editTracks({0}, "Dials", [&](Value& t) { Value I = t.get("inst"); for (size_t i = 0; i < D; ++i) I = fm::objWith(I, fm::key(p.dials[i].d.k), Value::num(p.dials[i].d.def)); t = fm::objWith(t, fm::key("inst"), I); }); return apart(real[0], heard(a), true); }());
   if (std::getenv("COPY_TRACE")) for (size_t k = 0; k < real.size(); ++k) std::printf("     loud %.1f\n", files::Pcm(real[k]).L.empty() ? 0. : 20 * std::log10(1e-6 + *std::max_element(real[k].L.begin(), real[k].L.end())));
   check(S.dropCopy(0) , "the real one is back");
-  check(S.plugState("kcopy1") == state, "with its settings");
+  if (S.plugState("kcopy1") != state) {  // some plug-ins write the same settings another way each time: then the sound says it
+    std::printf("     its saved settings are written another way (%zu and %zu bytes)\n", state.size(), S.plugState("kcopy1").size());
+    a.app->arrangement()->edited(true);
+    heard(a);  // the first after its settings came in is not to be trusted (copies.cpp)
+    const double e = apart(real[0], heard(a), true);
+    check(e <= std::max(1., twice * 1.5), "with its sound as before: " + std::to_string(e) + " dB");
+  }
   S.undo();
   std::string err;
   S.save(a.out + "/plug.421", err);

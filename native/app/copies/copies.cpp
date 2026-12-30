@@ -153,16 +153,34 @@ std::vector<Dial> dialsOf(const Song& S, int ti) {
       if (t.name.rfind("Main", 0) != 0) {
         std::string g = t.name;  // "Filter 1 2" is the second page of "Filter 1"
         const size_t n = g.size();
-        if (n > 4 && g[n - 2] == ' ' && isdigit((unsigned char)g[n - 1]) && isdigit((unsigned char)g[n - 3])) g.resize(n - 2);
+        if (n > 3 && g[n - 2] == ' ' && isdigit((unsigned char)g[n - 1]) && isdigit((unsigned char)g[n - 3])) g.resize(n - 2);
         for (const dev::Section& c : t.sections) for (const std::string& k : c.params) part[k] = g;
       }
-  std::set<size_t> taken;
+  // "Filter 1" + "2 Freq" is Filter 2 Freq: such a tab holds several of its kind, and the dial says which
+  const auto named = [&](const dev::ParamDef& q) {
+    std::string g = part.count(q.k) ? part[q.k] : "";
+    if (g.empty() || lower(q.label).find(lower(g)) != std::string::npos) return q.label;
+    const size_t n = g.size();
+    if (n > 2 && g[n - 2] == ' ' && isdigit((unsigned char)g[n - 1]) && isdigit((unsigned char)q.label.c_str()[0])) g.resize(n - 2);
+    return g + " " + q.label;  // "VCF Freq", not "Freq"
+  };
+  std::map<std::string, size_t> first;  // the best dial for each word, not four attacks: "Filter 1 Freq" before "Delay 1 Filter 1 Freq"
+  if (plug)
+    for (size_t w = 0; w < words.size(); ++w) {
+      std::pair<size_t, const dev::ParamDef*> best{1u << 30, nullptr};
+      for (const dev::ParamDef& q : def->params) {
+        const std::string l = lower(named(q));
+        const size_t f = l.find(words[w]);
+        if (f == std::string::npos || dull(l) || first.count(q.k)) continue;
+        if (const size_t s = l.size() + (f ? 1000 : 0); s < best.first) best = {s, &q};
+      }
+      if (best.second) first[best.second->k] = w;
+    }
   int at = 0;
   for (const dev::ParamDef& q : def->params) {
     ++at;
     if (q.hi <= q.lo || q.k == "og") continue;
-    const std::string g = part.count(q.k) ? part[q.k] : "";
-    const std::string full = !g.empty() && lower(q.label).find(lower(g)) == std::string::npos ? g + " " + q.label : q.label;  // "VCF Freq", not "Freq"
+    const std::string full = named(q);
     const std::string pid = "i:" + id + ":" + q.k;
     const song::Knob k = song::findKnob(T, pid);
     if (!k) continue;
@@ -170,7 +188,7 @@ std::vector<Dial> dialsOf(const Song& S, int ti) {
     const auto lane = S.pauto.find(pid);
     if ((lane != S.pauto.end() && !lane->second.empty()) || std::count(mod.begin(), mod.end(), pid)) rank = at;
     else if (dull(full)) rank = 5000 + at;
-    else if (plug) { const std::string l = lower(full); for (size_t w = 0; w < words.size(); ++w) if (l.find(words[w]) != std::string::npos) { rank = (taken.insert(w).second ? 100 : 700) + (int)w * 10; break; } }  // one dial a word: not four attacks
+    else if (plug) { if (const auto f = first.find(q.k); f != first.end()) rank = 100 + (int)f->second; }
     else if (q.k == M.a) rank = 100;
     else if (q.k == M.b) rank = 101;
     else { const std::string l = lower(q.label); if (l == "attack") rank = 110; else if (l == "release") rank = 111; else if (l == "resonance") rank = 112; }
