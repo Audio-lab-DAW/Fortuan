@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <ctime>
 #include <filesystem>
+#include <thread>
 
 #include "arrange/frame_bars.h"
 #include "arrange/loudness.h"
@@ -100,7 +101,41 @@ bool backup(const std::string& path, int keep, const std::string& appDir, const 
   return ok;
 }
 
+// The second backup folder, best on another drive: a copy of what was just saved. On its own thread, so that a slow or
+// sleeping disk never holds the screen. A copy is whole or not there.
+void copyTo(const std::string& path, const fs::path& dir, int keep) {
+  try {
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    const fs::path src = u8(path);
+    const std::time_t t = std::time(nullptr);
+    char d[32];
+    std::strftime(d, sizeof d, "%Y-%m-%d %H.%M.%S", std::localtime(&t));
+    const std::string stem = str(src.stem()) + " backup ";
+    fs::path to = dir / u8(stem + d + str(src.extension()));
+    for (int n = 2; fs::exists(to, ec) && n < 1000; ++n) to = dir / u8(stem + d + "_" + std::to_string(n) + str(src.extension()));
+    const fs::path part = dir / u8("." + str(to.filename()) + ".part");
+    if (fs::copy_file(src, part, fs::copy_options::overwrite_existing, ec) && !ec) {
+      fs::rename(part, to, ec);
+      if (!ec) pruneFiles(dir, stem, keep);
+    }
+    fs::remove(part, ec);
+  } catch (const std::exception&) {}  // the drive went away in the middle
+}
+
 }  // namespace
+
+void AppCore::copyBackup(const std::string& path) {
+  const std::string root = fFrame->prefs.text("project.backupCopy");
+  if (root.empty() || path.empty()) return;
+  std::error_code ec;
+  if (!fs::is_directory(u8(root), ec)) {  // never made here: an unplugged drive must not turn into a folder on this one
+    fUi.notify("Second backup folder is not there, so this save has no copy in it", 3);
+    return;
+  }
+  const fs::path dir = u8(root) / u8(backupFolder(path)).filename();
+  std::thread(copyTo, path, dir, std::max(1, (int)fFrame->prefs.number("project.backups"))).detach();
+}
 
 // the app's own place for a song's backups: one folder per song file
 std::string AppCore::backupFolder(const std::string& path) const {
@@ -829,6 +864,7 @@ void AppCore::wireSettings() {
   };
   song::Song::afterSave = [this](const song::Song& s) {
     dropKept(s);  // the song's own file is newer now
+    copyBackup(s.path);
     if (fCloud) fCloud->saved(s.path);
     togetherSaved(s);
     if (fFrame->prefs.flag("project.pngNext"))

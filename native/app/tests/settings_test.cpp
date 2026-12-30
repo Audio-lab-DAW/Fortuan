@@ -2,6 +2,7 @@
 //   fortuan_native_settings_test --out DIR   (exit code 0 = every check passed; PNGs of each window go to DIR)
 // Schema has the page's rows, every row round-trips through Prefs (save + load), search finds sample rows, Snap and Follow
 // reach the arrangement, keyboard shortcuts / CPU box / What is new open and are drawn (UI ms per window printed).
+#include <thread>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -1232,6 +1233,19 @@ void testTemplates(const std::string& out) {
       const std::string dir = r.app->backupFolder(q->path);
       check(q->save("", err) && fs::exists(fs::path(dir)) && !fs::is_empty(fs::path(dir)), "Backups go into the app's folder when it is on");
       p.set("project.backupsInApp", Json(false));
+      {
+        const fs::path second = fs::path(dir).parent_path() / "second drive";
+        fs::create_directories(second);
+        p.set("project.backupCopy", Json(second.string()));
+        check(q->save("", err), "a save with a second backup folder");
+        const fs::path in = second / fs::path(dir).filename();
+        auto copies = [&] { int n = 0; std::error_code ec; for (auto& e : fs::directory_iterator(in, ec)) n += e.path().extension() == ".421"; return n; };
+        for (int i = 0; i < 100 && !copies(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        check(copies() == 1, "Backups: the saved song is copied into the second folder");
+        p.set("project.backupCopy", Json((second / "gone").string()));
+        check(q->save("", err) && !fs::exists(second / "gone"), "Backups: a second folder that is not there is left alone");
+        p.set("project.backupCopy", Json(std::string()));
+      }
       auto has = [&](const char* part) { std::string b; fm::zip::Reader z; return readFile(q->path, &b) && z.open(b, err) && z.find(part) != nullptr; };
       check(has("preview/wide.png"), "The song's picture is in its file");
       p.set("project.pictures", Json(false));

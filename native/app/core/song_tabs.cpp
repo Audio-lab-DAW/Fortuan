@@ -11,6 +11,7 @@
 #include "clips/clips.h"
 #include "cloud/cloud.h"
 #include "core/app_core.h"
+#include "samples/install.h"
 #include "core/set_list.h"
 #include "core/templates.h"
 #include "together/together.h"
@@ -551,6 +552,13 @@ void AppCore::wireTabs() {
   };
   C("project.saveCopy", "Save a copy…", "file 421", [this] { saveACopy(); });
   C("project.openBackup", "Open a backup…", "earlier save file", [this] { openBackupMenu(); });
+  C("project.backupCopyPick", "Choose second backup folder…", "backup copy external disk drive", [this] {
+    fSamples->sampleHost.pickFolder([this](const std::string& dir) {
+      if (dir.empty()) return;
+      fFrame->prefs.set("project.backupCopy", frame::Json(dir));
+      fUi.notify("Each save is now copied there too", 1);
+    });
+  });
   C("project.checkFile", "Check file…", "damaged checksum repair", [this] { checkFile(); });
   C("project.songInfo", "Song info…", "title artist album key tags notes", [this] { openSongInfo(); });
   C("project.collectSamples", "Collect all samples", "embed inside file send", [this] { collectSamples(); });

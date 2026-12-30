@@ -40,7 +40,8 @@ class Prefs {
   int observe(std::function<void(const std::string&)> f);
   void unobserve(int token);
   bool save();   // writes settings.json when something changed since the last save
-  bool load();   // reads it; a damaged file is moved aside to settings.json.bad and defaults are used
+  bool load();   // reads it; a damaged file is moved aside to settings.json.bad and the last good copy (.good) is used, else defaults
+  bool recovered = false;  // load() had to use the last good copy
   bool dirty() const { return fDirty; }
   // view state of this run, never saved and gone with these settings (the Settings page looked at last)
   std::map<std::string, int> run;
