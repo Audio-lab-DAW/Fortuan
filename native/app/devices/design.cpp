@@ -23,19 +23,19 @@ const Line kLines[] = {
      "1 Catch: threshold! + ratio* + knee | 2 Shape: attack* ^ release* | 3 Level: makeup* + mix | Side chain: hpf= rms= look= | $Listen: c:@compare c:@diff"},
     {"mlim", false,
      "Main > 1 Loudness: gain! + ceil* / c:tp | 2 Character: c:alg | & {alg=own} Its sound: sty= c:aus | & {alg=velvet,glass,ember,flint} Its sound: smo* snp* wrm* bdy* | $Listen: c:@listen c:@diff"
-     " || Stages > Stages on: c:lvl / c:tips / c:pks | Timing: rls= | Left and right: lnk= lnb= | Extra: c:sub / c:live / ease="},
+     " || Stages > Stages on: c:lvl / c:tips / c:pks | Timing: rls= | Left and right: lnk= | Extra: c:sub / c:live / ease="},
     {"slim", false,
      "Limit: gain! + ceil* + rls* / c:tp"},
     {"limit", false,
-     "Limit: gain! + ceil* | Style: c:style / c:tp | Timing: rel= look= | ~Output: out"},
+     "Limit: gain! + ceil* | Style: c:style / c:tp | Timing: rel= look= | ~Volume: out"},
     {"gate", false,
      "Gate: c:mode / thr! + floor* | Detail: ratio= hyst= | Times: att ^ rel | Hold: hold= look= | Key filter: c:listen / hpf [] lpf"},
     {"glue", false,
      "Squeeze: thr! + range* | Character: c:ratio / c:att / c:rel | Detector: c:clip / hpf= | ~Output: makeup* / mix"},
     {"ott", false,
-     "Amount: depth! + time | Direction: up* down* | Bands: lo= mid= hi= | Detail: look= | ~Output: out"},
+     "Amount: depth! + time | Direction: up* down* | Bands: lo= mid= hi= | Detail: look= | ~Volume: out"},
     {"mband", false,
-     "Bands: c:mode / c:solo / x1= x2= | Low: t1* r1 / a1 ^ l1 | Mid: t2* r2 / a2 ^ l2 | High: t3* r3 / a3 ^ l3 | Gains: g1= g2= g3= | Detail: look= | ~Output: out"},
+     "Bands: c:mode / c:solo / x1= x2= | Low: t1* r1 / a1 ^ l1 | Mid: t2* r2 / a2 ^ l2 | High: t3* r3 / a3 ^ l3 | Gains: g1= g2= g3= | Detail: look= | ~Volume: out"},
     {"trans", false,
      "Shape: attack! + sustain! | Detection: c:focus / speed= sens= look= | Times: atime= rtime= | Bands: c:bands / c:bl c:bm c:bh / x1= x2= | ~Output: c:clip / mix* out"},
     {"deess", false,
@@ -50,7 +50,7 @@ const Line kLines[] = {
      "Suppress: c:mode / depth! + max* | Detail: sel= sharp= | Range: lo [] hi | Times: att ^ rel | ~Output: mix*"},
     // ---- echoes
     {"ech", false,
-     "Main > Start with: c:@use | &Which notes: c:feed c:@throw | Echo: beat! + rep* lev* / c:@groove | Character: c:@pads / str= | Room: room* | $: c:@lamps"
+     "Main > Start with: c:@use | &Which notes: c:feed c:@throw | Echo: beat! + rep* lev* / c:@groove | Character: c:@pads / str= drive= | Room: room* | $: c:@lamps"
      " || More > Tone: lowc [] highc / dark= | Sides: c:side / width= | Groove: swing= lean= | &Chords: c:minds"},
     {"delay", false,
      "Echo: feedback! + time* diff / c:sync | Groove: swing= lean= | Tone: lowcut [] highcut | What comes back: c:part / blo [] bhi / blv | ~Output: mix* / duck / c:ping"},
@@ -79,7 +79,7 @@ const Line kLines[] = {
      " || Orbit > Orbit: c:osync / c:onote / cap* oper | Loop: odec= insp= loop="
      " || Space > Place: c:place / c:shold c:smute | Room: sp! + curve exp | Light delay: c:pdsync / c:pdnote / pdel | Tone: lo= hi= res= | Drift: drift drate"},
     {"voice", false,
-     "Voice > Character: c:ch / c:rg | Tune: c:key / c:scaleN / corr! + spd* | Shift: c:keep / pitch* fm* | ~Output: mix*"
+     "Voice > Character: c:ch / c:rg | Tune: c:key / c:scaleN / corr! + spd* | One note: c:one / note* | Shift: c:keep / pitch* fm* | ~Output: mix*"
      " || Choir > Choir: c:harm / nv* dbl* | Detail: tune= spr= det= fsp= wd="},
     {"crk", false,
      "Steps > Pattern: c:md / spd! + ns* len* | Levels: l1 l2 l3 l4 / l5 l6 l7 l8 | Feel: shp= sm= sw= | Chance: rl= rt= seed= | ~Output: mix*"
@@ -140,7 +140,7 @@ const Line kLines[] = {
     {"latt", true,
      "Surface > Grid: c:grid / c:gshape / c:edge | Material: tens! / stiff + loss* / hiloss | Rattle: c:rtype / rattle* gap"
      " || Play > Exciter: c:exc / hard* noise bpres bspd | Strike: sx= sy= | Pick-up: px= py= pwid="
-     " || Keys > Voices and tune: c:hifi / voices= tune= fine= | Pitch: c:ksrc / c:knote / c:ksrcT | ~Output: mix* / gain"},
+     " || Keys > Voices and tune: c:hifi / c:high / voices= tune= fine= | Pitch: c:ksrc / c:knote / c:ksrcT | ~Output: mix* / gain"},
     // ---- group G5, the creative instruments (tools/native-lab/creative_g5.py)
     {"starl", true,
      "Flock > Flight: c:sky / tog! + rest* rng | Landing: c:lsync / c:start / land* glide | Birds: birds* oct / det vib | Chord: c:src / c:play / c:root c:scale c:srcT | ~Output: gain*"
@@ -170,7 +170,7 @@ const Line kLines[] = {
      " || Places > Places: c:fill | One to six: s1 s2 s3 / s4 s5 s6 | Seven to twelve: s7 s8 s9 / s10 s11 s12 | Room: space! + width* whirl | Tune: tune= fine="},
     {"thrt", true,
      "Mouth > Tongue: front! open* / tip nose | Lips: lips* / sqz | Throat: size! / walls keyf | ~Output: gain*"
-     " || Words > Word: c:word c:tsync / c:once / talk! trate | Way: slide*"
+     " || Words > Lyrics: c:lyr | Word: c:word c:tsync / c:once / talk! trate | Way: slide*"
      " || Voice > Folds: press! / voice rasp | Breath: breath* human | Vibrato: vib* / vrate vdel | Choir: sing* spread / width seed="
      " || Play > Envelope: att ^ dec / sus rel | Keys: c:play / glide* scoop= / vsens | Sound: cut sub | Room: space! | Tune: tune= fine="},
     {"canvs", true,
@@ -208,7 +208,7 @@ const Line kLines[] = {
     {"nvel", false,
      "Curve: drive! + rnd | In: lo [] hi | Out: olo [] ohi | Outside: c:mode"},
     {"nfilt", false,
-     "Keys: lo* [] hi* | Velocity: vlo [] vhi | Keep: c:mode"},
+     "Notes: c:scale / c:root | Keys: lo* [] hi* | Velocity: vlo [] vhi | Action: c:mode / c:out"},
     {"nstrum", false,
      "Order: c:dir | Strum: c:sync / ms! + tilt* | Detail: grace="},
     {"nlen", false,
@@ -264,12 +264,12 @@ const Line kLines[] = {
     {"loud", false,
      "Target: target! + tpmax"},
     {"ftrack", false,
-     "Macros: m1* m2* m3* m4* | ~Output: out"},
+     "Macros: m1* m2* m3* m4* | Split: c:split | Output: out | & {split=two,three}At: x1 | & {split=three}And at: x2 | & {split=hits}Hits: sens len | Back in: back* after="},
     // ---- rooms
     {"reverb", false,
      "Space: decay! + predelay c:psync | Tone: lowcut [] damp | ~Output: mix* / duck"},
     {"hall", false,
-     "Type: c:mode / c:freeze | Space: decay! + size* | Tone: lowcut [] damp | Detail: pdl= diff= duck= | Motion: mod* shim rate | ~Output: mix* + width= out="},
+     "Type: c:mode / c:freeze | Space: decay! + size* | Plate's sheet: c:sheet / swell= aside= | Tone: lowcut [] damp | Detail: pdl= diff= duck= | Motion: mod* shim rate | ~Output: mix* + width= out="},
     {"conv", false,
      "Space: c:type / c:ts | Time: decay! + size* | Tone: lowcut [] damp | Detail: pdel= width= | ~Output: mix* / out"},
     // ---- filters
@@ -307,7 +307,7 @@ const Line kLines[] = {
      "Pattern: c:@tools | Effect: c:fx / c:hold | ~Stop: stop! | Step size: c:rate | Stutter size: c:slen | Reverse: c:curve / hit="},
     // ---- stereo and tools
     {"imager", false,
-     "Width: w1* w2* w3* w4* | Splits: x1= x2= x3= | Mid and side: mg= sg= | Listen: c:bmono / c:solo | ~Output: out"},
+     "Width: w1* w2* w3* w4* | Splits: x1= x2= x3= | Mid and side: mg= sg= | Listen: c:bmono / c:solo | ~Volume: out"},
     {"util", false,
      "Level: gain! + pan* width* | Tone: tone* | Sides: c:bmf / c:mono / c:phl / c:phr"},
     {"ftrot", false,
@@ -395,11 +395,11 @@ const Line kLines[] = {
      "Source > Sample: c:buf / c:mode / c:zones | Range: c:rev c:loop / start [] end | Filter: c:ftype / cut! + res* fenv* | Envelope: a ^ d / s r | LFO: lfor / lfoa | ~Output: gain* / tune"
      " || Grains > Grains: pos! + size* dens* | Motion: scan* | Scatter: spray / prand"},
     {"bball", true,
-     "Ball > Ball: c:bmode / c:hold / grav! + fric* | Motion: speed* life / mass rdir | Rhythm: c:sync / c:ivl / c:auto | Height: vh"
+     "Ball > Ball: c:bmode / c:hold / speed! + fric* | Motion: life / mass rdir | Rhythm: c:sync / c:ivl / c:auto | Height: vh"
      " || Sound > Material: c:mat / hard! + bfol* | Ring: dec* dmp / clk dyn | Pitch: tune= fine= spr= | & Voices: voices seed"},
     {"emit", true,
-     "Emitter 1 > Emitter: c:on1 / c:bip1 c:ym1 / ang1* wid1 | Force: frc1* fri1 | Flow: rate1* bur1 / spr1 grn1 | Grain: life1* pit1 / gl1 blur1 | Filter: fw1 / fq1 | Level: lv1*"
-     " || Emitter 2 > Emitter: c:on2 / c:bip2 c:ym2 / ang2* wid2 | Force: frc2* fri2 | Flow: rate2* bur2 / spr2 grn2 | Grain: life2* pit2 / gl2 blur2 | Filter: fw2 / fq2 | Level: lv2*"
+     "Emitter 1 > Emitter: c:on1 / c:bip1 c:ym1 / ang1* wid1 | Force: frc1* fri1 | Flow: rate1* bur1 / spr1 grn1 | Grain: life1* pit1 / gl1 blur1 | Filter: fw1 / fq1 | Volume: lv1*"
+     " || Emitter 2 > Emitter: c:on2 / c:bip2 c:ym2 / ang2* wid2 | Force: frc2* fri2 | Flow: rate2* bur2 / spr2 grn2 | Grain: life2* pit2 / gl2 blur2 | Filter: fw2 / fq2 | Volume: lv2*"
      " || Movement > Movement 1: c:ms1 / c:mt1 / c:me1 | Amount 1: mr1* ma1* | Movement 2: c:ms2 / c:mt2 / c:me2 | Amount 2: mr2* ma2*"
      " || Field > Sample: c:buf / c:kf | Edges: c:edx / c:edy | Cloud: seed= | ~Output: gain*"},
     {"vgrain", true,
@@ -436,6 +436,18 @@ const Line kLines[] = {
     {"bsig", false,
      "Crusher > Crusher: c:kind c:dith / crush! clock! | Sound: c:edge / ride low | Time: c:comes / hop flips | ~Output: mix*"
      " || Faults > Faults: squeeze! lost! jump! recep! | Chance: c:when c:turn / seed hold"},
+    {"move", false,
+     "Main > 1 Mover: c:drv / c:rate / edge= swing= | 2 What moves: fil= pha= pan= vol= | 3 Tone: freq! + res= warm= / c:opp"
+     " || Steps > Steps: s1* s2* s3* s4* s5* s6* s7* s8*"},
+    {"heat", false,
+     "1 Squash: squash! / c:rel | 2 Heat: heat! + soft* / c:metal / c:lows | 3 Tone: low* mid* high* | ~Output: mix* / out | $Listen: c:@compare c:@diff"},
+    {"widen", false,
+     "1 Copies: width! / c:how | 2 How different: cents* gap* | 3 Where: c:safe / above= | $Listen: c:@compare c:@diff"},
+    {"chop", false,
+     "1 Cut: c:cut / soft= / c:dir | 2 Lay: rep! + pitch* / c:after / scat= | 3 Room: room= / c:sides | ~Output: mix* | $Listen: c:@compare c:@diff"},
+    {"catch", false,
+     "Sound > Sounds: c:@snda c:@sndb / blend* bright* width* attack* release* glide* follow* touch* | Add notes: c:@harm / hlev oct sub | ~Output: mix*"
+     " || Playing > Notes: c:hold / c:up2 / bend= | Hearing: c:time / sens= | Key: c:snap / c:src c:srcT / c:root c:scale"},
     {"colib", false,
      "Birds > Flight: c:sip c:stay / birds! + oct* rev* | Garden: c:how c:when / lo width seed | ~Output: mix*"
      " || Held > Each bird stays on: p1= p2= p3= p4="},
@@ -527,7 +539,7 @@ std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<
             cell.k = w;
             const bool ear = cell.choice && (w == kCompareCell || w == kDiffCell || w == kListenCell);
             if (ear && !sec.foot && bad) bad->push_back(d.type + ": '" + w + "' stands outside the listening strip");
-            const bool there = ear ? !d.inst && !d.midi : w == kToolsCell ? hasTools(d) : echoCell(w) ? d.type == "ech" : cell.choice ? d.choice(w) != nullptr : d.param(w) != nullptr;
+            const bool there = ear ? !d.inst && !d.midi : w == kToolsCell ? hasTools(d) : echoCell(w) ? d.type == (catchCell(w) ? "catch" : "ech") : cell.choice ? d.choice(w) != nullptr : d.param(w) != nullptr;
             const std::string id = (cell.choice ? "c:" : "") + w;
             if (!there) { if (bad) bad->push_back(d.type + ": no control '" + id + "'"); continue; }
             if (auto [was, first] = seen.emplace(id, sec.when); !first) {
@@ -535,6 +547,7 @@ std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<
               if (!never) { if (bad) bad->push_back(d.type + ": '" + id + "' stands twice"); continue; }  // twice on screen
             }
             if (w != kToolsCell && !ear && !echoCell(w)) (cell.choice ? sec.choices : sec.params).push_back(w);
+            if (catchCell(w)) seen.emplace(w == "@snda" ? "c:snd" : w == "@sndb" ? "c:snd2" : "c:harm", sec.when);
             if (w == "@pads") seen.emplace("c:mach", sec.when);  // the six characters and the list of the others are that choice
             row.push_back(cell);
           }
@@ -551,7 +564,7 @@ std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<
   more.name = "More";
   std::vector<Cell> dials, picks;
   for (auto& p : d.params)
-    if (!seen.count(p.k)) { dials.push_back({p.k, 2, false, 0}); more.params.push_back(p.k); if (bad) bad->push_back(d.type + ": '" + p.k + "' has no place"); }
+    if (!p.apart && !seen.count(p.k)) { dials.push_back({p.k, 2, false, 0}); more.params.push_back(p.k); if (bad) bad->push_back(d.type + ": '" + p.k + "' has no place"); }
   for (auto& c : d.choices) {
     if (c.presets()) continue;  // the instrument's preset list: the presets button at the card's top left is that list
     // Vector FM and Orbit: the catalog lists Carrier and Mod a second time under their tip text as the key, which

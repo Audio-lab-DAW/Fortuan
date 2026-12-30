@@ -10,6 +10,9 @@
 
 namespace fn::timing {
 
+// the warp a recording was given before, by its sound (rest/warp_menu.cpp): c.warp, null = none kept
+extern std::function<fm::Value(const float* L, size_t n)> keptWarp;
+
 struct NewWarp {
   double bpm = 0;                  // the recording's tempo, 0 = no steady beat: leave it alone
   std::vector<song::WarpPt> pts;   // its warp markers, beats from the recording's start

@@ -4,6 +4,7 @@
 #include "loops/rex.h"
 #include "../../dsp/al_level.h"
 #include "../../dsp/al_loudness.h"
+#include "../../dsp/al_noiseshape.h"
 
 #include <algorithm>
 #include <cmath>
@@ -53,22 +54,23 @@ void put16(std::string& o, uint16_t v) { o += (char)v; o += (char)(v >> 8); }
 struct Rng {
   uint32_t s;
   explicit Rng(uint32_t seed) : s(seed ? seed : 1) {}
-  double uni() { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return (s >> 8) * (1.0 / 16777216.0); }  // [0, 1)
+  uint32_t next() { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return s; }
+  double uni() { return (next() >> 8) * (1.0 / 16777216.0); }  // [0, 1)
 };
 
-// float -> integer samples (one channel), with TPDF dither and optional first-order shaping
-void quantize(const std::vector<float>& in, int bits, bool dither, bool shape, Rng& rng, std::vector<int32_t>& out) {
+// float -> integer samples (one channel): TPDF dither, or with `shape` the psychoacoustic shaper for this rate
+void quantize(const std::vector<float>& in, int bits, bool dither, int shape, double sr, Rng& rng, std::vector<int32_t>& out) {
   const double scale = std::ldexp(1.0, bits - 1), lo = -scale, hi = scale - 1;
   out.resize(in.size());
-  double err = 0;
+  if (dither && shape > 0) {
+    al::dsp::NoiseShaper ns;
+    ns.prepare(shape > 1 ? al::dsp::DitherMode::Strong : al::dsp::DitherMode::Gentle, bits, sr, 1, rng.next());
+    ns.process(0, in.data(), out.data(), (int)in.size());
+    return;
+  }
   for (size_t i = 0; i < in.size(); ++i) {
-    double x = (double)in[i] * scale;
-    if (shape) x -= err;
-    double d = dither ? rng.uni() - rng.uni() : 0;
-    double q = std::floor(x + d + 0.5);
-    q = std::clamp(q, lo, hi);
-    if (shape) err = q - x;
-    out[i] = (int32_t)q;
+    const double d = dither ? rng.uni() - rng.uni() : 0;
+    out[i] = (int32_t)std::clamp(std::floor((double)in[i] * scale + d + 0.5), lo, hi);
   }
 }
 
@@ -193,8 +195,8 @@ std::string encodeFlac(const Pcm& in, const WriteOpts& o) {
   const uint32_t block = 4096;
   Rng rng(o.seed);
   std::vector<int32_t> q[2];
-  quantize(in.L, bits, o.dither, o.shape, rng, q[0]);
-  if (ch == 2) quantize(in.R, bits, o.dither, o.shape, rng, q[1]);
+  quantize(in.L, bits, o.dither, o.shape, in.sr, rng, q[0]);
+  if (ch == 2) quantize(in.R, bits, o.dither, o.shape, in.sr, rng, q[1]);
   const int parts = o.flacBest ? 6 : 0;
   std::vector<int32_t> mid, side;
   Bits b;
@@ -385,7 +387,18 @@ bool readAudio(const std::string& path, Pcm& out, std::string& err) {
   return readAudioBytes(s, out, err);
 }
 
+int shapeFor(const std::string& dither, Format format, int bits) {
+  if (format == Format::Mp3) return 0;
+  if (bits > 16) return 0;  // at 24 bit the noise is far below hearing: plain TPDF
+  return dither == "strong" ? 2 : dither == "shaped" ? 1 : 0;
+}
+
 std::string formatExt(Format f) { return f == Format::Flac ? ".flac" : f == Format::Mp3 ? ".mp3" : ".wav"; }
+
+bool wavFits(size_t frames, int channels, int bits) {
+  const uint64_t each = (uint64_t)channels * (bits >= 32 ? 4 : bits <= 16 ? 2 : 3);
+  return each == 0 || frames <= (0xffffffffull - 36) / each;
+}
 
 bool encodeAudio(const Pcm& in, const WriteOpts& o, std::string& b, std::string& err) {
   b.clear();
@@ -408,8 +421,8 @@ bool encodeAudio(const Pcm& in, const WriteOpts& o, std::string& b, std::string&
     // shine writes everything 9/8 (1.02 dB) too loud, at every pitch, level and bitrate: taken off here, so the MP3 has the
     // level and the true peak the export measured
     auto level = [](std::vector<float> v) { for (float& x : v) x *= 8.f / 9; return v; };
-    quantize(level(in.L), 16, o.dither, o.shape, rng, qL);
-    if (ch == 2) quantize(level(in.R), 16, o.dither, o.shape, rng, qR);
+    quantize(level(in.L), 16, o.dither, 0, in.sr, rng, qL);  // never shaped: the encoder would spend its bits on the moved noise
+    if (ch == 2) quantize(level(in.R), 16, o.dither, 0, in.sr, rng, qR);
     const int per = shine_samples_per_pass(s);
     std::vector<int16_t> buf((size_t)per * ch);
     for (size_t at = 0; at < n; at += per) {
@@ -431,6 +444,7 @@ bool encodeAudio(const Pcm& in, const WriteOpts& o, std::string& b, std::string&
   // WAV
   const bool flt = o.bits >= 32;
   const int bits = flt ? 32 : o.bits <= 16 ? 16 : 24;
+  if (!wavFits(n, (int)ch, bits)) { err = "WAV cannot hold over 4 GB. Export FLAC or a shorter stretch"; return false; }
   const uint32_t bps = (uint32_t)bits / 8, dl = (uint32_t)(n * ch * bps);
   b.reserve(44 + dl);
   b += "RIFF";
@@ -455,8 +469,8 @@ bool encodeAudio(const Pcm& in, const WriteOpts& o, std::string& b, std::string&
   }
   Rng rng(o.seed);
   std::vector<int32_t> qL, qR;
-  quantize(in.L, bits, o.dither, o.shape, rng, qL);
-  if (ch == 2) quantize(in.R, bits, o.dither, o.shape, rng, qR);
+  quantize(in.L, bits, o.dither, o.shape, in.sr, rng, qL);
+  if (ch == 2) quantize(in.R, bits, o.dither, o.shape, in.sr, rng, qR);
   for (size_t i = 0; i < n; ++i)
     for (int c = 0; c < ch; ++c) {
       uint32_t v = (uint32_t)(c ? qR[i] : qL[i]);

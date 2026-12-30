@@ -12,6 +12,7 @@ void MidiSystem::deliver(const std::string& id, const MidiIn& m, int64_t at) {
     return;
   }
   MidiFineValue fine(m.fine);
+  MidiSoundedBy sounded(m.sounded.get());
   const auto& f = isSyncMessage(m.b.data(), m.b.size()) ? onSync : onMessage;
   if (f) f(id, m.b.data(), m.b.size());
 }

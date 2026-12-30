@@ -67,7 +67,7 @@ static int stDevices(Chain& oc, Chain& nc, const std::vector<int>& slot, int nod
         if (!b.gate.used && a.gate.used) { std::swap(a.gate, b.gate); b.gate.now = 1.f; }   // it gets a switch: it was on until now
         else if (b.gate.used) b.gate.goal = a.gate.used ? a.gate.goal : 1.f;
         if (diff && !none) { Eng::ParMsg m; m.node = node; m.kind = PK_FX; m.slot = (int)k; m.p = b.params; msgs.push_back(std::move(m)); }
-        Processor& pr = b.dev->proc(); pr.keyL = nullptr; pr.keyR = nullptr;   // the old graph's sidechain sound; this graph sets its own each quantum
+        Processor& pr = b.dev->proc(); al::dropKeys(pr);   // the old graph's sidechain sound; this graph sets its own each quantum
         pr.auxL = nullptr; pr.auxR = nullptr;
         if (w == slot[k]) { nc.watchIn.store(oc.watchIn.load()); nc.watchOut.store(oc.watchOut.load()); nc.watch.store((int)k); }
         did++;
@@ -85,7 +85,7 @@ static void stFades(Chain* oc, Chain* nc, const std::vector<int>& slot, bool sam
     if (oc) for (size_t j = 0; j < oc->size(); j++) {
         if (std::find(slot.begin(), slot.end(), (int)j) != slot.end() || !fades(oc->slot(j))) continue;
         size_t at = 0; for (size_t k = 0; k < slot.size(); k++) if (slot[k] >= 0 && slot[k] < (int)j) at = k + 1;   // behind the last one that stood before it
-        ChainSlot& s = oc->slot(j); Processor& pr = s.dev->proc(); pr.keyL = pr.keyR = nullptr; pr.auxL = pr.auxR = nullptr;
+        ChainSlot& s = oc->slot(j); Processor& pr = s.dev->proc(); al::dropKeys(pr); pr.auxL = pr.auxR = nullptr;
         if (!s.hold) s.hold = std::static_pointer_cast<void>(ghost);
         nc->leave(s, at);
     }

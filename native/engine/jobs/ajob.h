@@ -71,7 +71,7 @@ inline bool readPlanar(const std::string& path, std::vector<std::vector<float>>&
         uint8_t c[8]; if (fread(c, 1, 8, f) != 8) { err = "no data in WAV file"; return false; }
         uint32_t len; memcpy(&len, c + 4, 4);
         if (!memcmp(c, "fmt ", 4)) {
-            if (len < 16) { err = "the WAV file's format chunk is too short"; return false; }
+            if (len < 16 || len > 65536) { err = "the WAV file's format chunk has a wrong size"; return false; }
             std::vector<uint8_t> b(len + (len & 1)); if (fread(b.data(), 1, b.size(), f) != b.size()) { err = "short WAV file"; return false; }
             uint32_t r; memcpy(&fmt, &b[0], 2); memcpy(&ch, &b[2], 2); memcpy(&r, &b[4], 4); memcpy(&bits, &b[14], 2); sr = (int)r;
         } else if (!memcmp(c, "data", 4)) {
@@ -124,7 +124,7 @@ inline std::string run(const Msg& m) {
     } else if (kind == "listen") {   // stage 2: sbxFeat, sbxChroma, ftsbChroma; "len" = the whole buffer's frames (only its start is sent)
         const size_t full = (size_t)std::max<double>((double)len, m.num("len", 0)); const float* X1 = nc > 1 ? chs[1] : nullptr;
         res = "{";
-        if (m.flag("feat", true)) { const Feat F = feat(chs[0], X1, full, sr);
+        if (m.flag("feat", true)) { const Feat F = feat(chs[0], X1, std::min(len, full), sr);
             res += "\"feat\":" + (F.ok ? "{\"br\":" + jn(F.br) + ",\"pu\":" + jn(F.pu) + ",\"nz\":" + jn(F.nz) + ",\"lo\":" + jn(F.lo) + ",\"tn\":" + jn(F.tn) + ",\"ai\":" + jn(F.ai) + ",\"fp\":" + jarr(F.fp) + "}" : std::string("null")) + ","; }
         if (m.flag("chroma", true)) { const std::vector<double> c = chroma(chs[0], std::min(len, full), sr); res += "\"chroma\":" + (c.empty() ? std::string("null") : jarr(c)) + ","; }
         if (m.flag("key", true)) { const Key K = key(chs[0], X1, std::min(len, full), sr);
@@ -140,7 +140,13 @@ inline std::string run(const Msg& m) {
         const std::vector<double> pv = numList(m.str("pts"));
         if (pv.size() < 4 || pv.size() % 2 || !(pv[pv.size() - 1] * sr < 2147483647.0) || pv[pv.size() - 1] < 0) return "\"ok\":false,\"error\":\"pts\"";
         std::vector<Pt> pts; for (size_t i = 0; i + 1 < pv.size(); i += 2) pts.push_back({pv[i], pv[i + 1]});
-        const Chs W = stretch(chs, len, sr, pts, m.str("mode"), m.str("q"));
+        How h; h.mode = m.str("mode"); h.q = m.str("q"); h.gap = m.str("gap"); h.env = m.num("env", 100); h.grain = m.num("grain", 60); h.flux = m.num("flux", .25);
+        h.tones = m.num("tones", 1); h.tight = m.num("tight", 0); h.add = numList(m.str("ha")); h.cut = numList(m.str("hc"));
+        const std::string all = m.str("kinds");
+        for (size_t at = 0; at < all.size();) {   // "0:beats,1.5:cx": from this second of the recording on
+            const size_t e = std::min(all.find(',', at), all.size()), c = all.find(':', at); if (c < e) h.kinds.push_back({strtod(all.c_str() + at, nullptr), all.substr(c + 1, e - c - 1)}); at = e + 1;
+        }
+        const Chs W = stretch(chs, len, sr, pts, h);
         for (size_t c = 0; c < W.size(); c++) o.add("O" + std::to_string(c), W[c]);
     } else if (kind == "warp") {   // stage 3: Smooth / Tones / Texture, Beats, Re-Pitch renders (mode "", "beats", "pitch"; pts "s,t,s,t,...")
         const std::vector<double> pv = numList(m.str("pts"));

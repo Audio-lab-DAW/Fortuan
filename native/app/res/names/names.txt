@@ -1,0 +1,264 @@
+wordplay	Shame And Self Loathing In Las Vegas			
+absurd	Snail Legs		animal	1
+sentence	I'm Dead Inside, You're Dead Outside		death	
+sentence	I'm Growing My Nails So I Can Play Guitar From A Distance			
+sentence	I Like My Cocoon Wet, I Was Born A Moth		animal	
+sentence	A Baby Elephant Is Trying To Steal My Sugarcane		animal	
+sentence	I Like Gravity To Be At An Angle When I'm Sitting			
+wordplay	Fleetwood Macaroni	Rock band meets pasta aisle		1
+sentence	Nobody Told The Pigeons About The Meeting	Important information missed its audience		1
+sentence	We Keep The Spare Moon In Storage	Celestial admin, handled quietly		1
+sentence	I Keep My Spiders In Jars To Hear Them Think	Jars for thinking spiders	animal	1
+sentence	I Apologise To Doors I Accidentally Closed	Apologises to property		1
+sentence	My Toaster Writes Better Poetry Than Me	Appliance outwrites human poet		1
+sentence	I Water Plants With Coffee, They Thrive	Caffeine fuels botanical growth		1
+sentence	We Ordered Silence, But The Waiter Delivered Noise	Ironic restaurant service		1
+wordplay	You're Mom		family	
+dutch	Ik Kleef Voor Jou			
+dark	Kneel Factory	Submission produced on an assembly line		1
+sentence	My Landlord Is A Very Patient Rock	A calm landlord who is a stone	office	1
+serious	Harbour Ghost	A brooding, timeless name	death	1
+wordplay	Jurassic Pork	Prehistoric blockbuster takes a butcher's turn		1
+absurd	Cabbage Lawyer	Greens with an excellent courtroom manner	office	1
+sentence	I Left My Coat In The Aquarium	A small mistake with damp consequences		1
+sentence	This Chair Has Been Expecting You	Furniture with suspiciously good manners		1
+serious	North Meridian	A clear line across uncertain ground		1
+serious	Slow Architecture	Patient, deliberate sound built to last		1
+genre	Riff Butcher	Doom metal, blunt and heavy		1
+wordplay	Breaking Dad	Breaking Bad, but for dads		1
+sentence	My Toaster Has Started Charging Rent	Toaster demands rent		1
+sentence	The Goldfish Remembers Everything I Have Ever Forgotten	Goldfish holds grudges		1
+absurd	Marble Sneeze	Stone dust triggers sneezes		1
+sentence	I Count Sheep Until They Unionize	Deadpan logic about livestock		1
+genre	Techno Foundry	Techno: rhythm hammers steel		1
+wordplay	Response Abilities			1
+wordplay	Crop Sla Land		food	
+absurd	Female Women			1
+absurd	Human Woman (AI)			
+absurd	Smelly Sniffy			
+absurd	Monster Jesus		church	
+absurd	Alien Jesus		church	
+cheeky	Gob Glob Your Kum			
+sentence	Didn't Dumbledore Dumbledie?			
+sentence	I Like Snails		animal	
+sentence	Do You Like Skiball?			
+dutch	Blokje Warm Vlees		food	1
+dutch	Plankpot 5			1
+dutch	Telefoneer Me Niet			
+dutch	Tapijt Int Thais Is Thaipijt			
+dutch	Haggetje Baggetje			1
+wordplay	Machiavelcro	Machiavelli, but he sticks to you		1
+wordplay	Girl With A Pearl Herring	Vermeer's painting now smells of fish	food animal	1
+absurd	Pigeon Notary	A street bird with legal authority	animal office	1
+absurd	Butter Helmet	Protection that melts when you need it	food	1
+absurd	Trampoline Widow	Tragedy and bouncing in two words	death	1
+sentence	I Returned The Lake And Kept The Receipt	Shop logic applied to a landscape	office	1
+sentence	Please Stop Feeding The Man In My Garden	Polite sign, alarming situation		1
+sentence	My Other Grandmother Is Also A Submarine	The word "also" does the damage	family	1
+dutch	Frituur Verdriet	Heartbreak at the Belgian chip shop	food	1
+dutch	Nonkel Karton	Flemish uncle made of cardboard	family	1
+dutch	Zatte Mossel	A drunk mussel, pure Flemish seaside	food animal	1
+dutch	Efkes Geen Goesting	Flemish shrug: not in the mood now		1
+cheeky	Thirst Communion	First communion, but everyone is thirsty	church	1
+cheeky	Strip Chess	Slow, clever way to get naked		1
+cheeky	Wet Signature	Real office term that sounds filthy	office	1
+dark	Ossuary Shift	Clocking in for work among bones	death	1
+serious	Halmara	Soft, strong, sounds like a distant coast		1
+serious	Tolvane	Two firm syllables, looks great in capitals		1
+serious	Rook Alder	Bird and tree, short and solid	animal	1
+mystery	Who Fed Martin	A question nobody wants answered		1
+mystery	Ask For Hendrik	Password whispered at an unmarked door		1
+mystery	Second Lighthouse Keeper	So what happened to the first?		1
+genre	Kassa Kapot	Gabber: broken till, hammering Dutch K sounds		1
+genre	Gravel Sermon	Doom metal: slow preaching through rubble	church	1
+wordplay	Tinnitus Turner	Tina Turner, but your ears ring		1
+wordplay	The Wizard of Ov	Oz hatches from an egg		1
+absurd	Gravy Lawyer	Sunday sauce takes you to court	food office	1
+absurd	Ferret Mortgage	Small animal, thirty years of debt	animal office	1
+absurd	Trampoline Bishop	Holy man, unholy amount of bounce	church	1
+absurd	Soup Parachute	Lunch that saves lives, badly	food	1
+sentence	My Dentist Knows Where I Live	Friendly fact, sounds like a threat		1
+sentence	The Neighbours Have Started Clapping Along	Loud rehearsal, unexpected victory		1
+sentence	I Brought A Ladder Just In Case	Overprepared for a perfectly flat party		1
+sentence	Nobody Told The Goose It Was Over	One guest still raving hard	animal	1
+dutch	Natte Boterham	Soggy sandwich, deeply unglamorous	food	1
+dutch	Tante Frietketel	Auntie deep fryer, smells like Friday	family	1
+dutch	Kousenvoeten	Sneaking around in your socks		1
+dutch	Bompa Turbo	Grandpa, but dangerously fast	family	1
+cheeky	Consenting Furniture	The table said yes		1
+cheeky	Second Base Camp	Mountaineering meets heavy petting		1
+cheeky	Lost Property Knickers	Someone went home lighter		1
+cheeky	Slow Puncture Romeo	Lover who deflates halfway		1
+dark	Ossuary Clerk	Office job, filing bones	office death	1
+dark	Kiln Widow	Fire took him, she keeps firing	death	1
+dark	Gallows Orchard	Fruit trees with a second use	death	1
+serious	Saltworks	Industrial, plain, ages well		1
+serious	Ilse Ferro	Soft first name, iron surname		1
+mystery	Room Nine Is Occupied	Who is in there		1
+mystery	The Second Keyholder	Who holds the first one		1
+mystery	Mrs Abernathy's Other Son	What happened to this one	family	1
+mystery	Unsent Telegram	Urgent news that never arrived	office	1
+genre	Rewind Constable	Jungle: polices the crowd's pull-ups		1
+wordplay	Mona Laser	Mona Lisa with a laser		1
+wordplay	Star Warts	Star Wars with skin trouble		1
+absurd	Kettle Tundra	A boiling kettle in an icy wasteland		1
+absurd	Gravy Cathedral	A church built entirely out of sauce	food church	1
+absurd	Parking Mercy	Kindness handed out in a car park		1
+absurd	Lukewarm Harpoon	A weapon that has given up halfway		1
+sentence	I Parked My Feelings In A Loading Zone	Emotional admission told as a parking fine		1
+sentence	Nobody Told The Toaster About Tuesday	A household appliance kept in the dark		1
+sentence	I Only Eat Soup When The Radiator Is Watching	A private habit with a strange witness	food	1
+dutch	Tante Truus Draait Door	Aunt Truus keeps spinning	family	1
+dutch	Zeurpiet Op Vakantie	A whiner on holiday		1
+dutch	Frietkot Na Middernacht	The chip stand after midnight	food	1
+dutch	Dikke Pannenkoek Deluxe	A fat pancake with ridiculous ambition	food	1
+cheeky	Parents Are Reading This Set	A warning that dares the parents to listen		1
+cheeky	Pillow Talk Techno	Intimate chat set to a hard beat		1
+cheeky	Your Ex's Favourite DJ	A petty flex aimed at a former partner		1
+cheeky	Borrowed Sunglasses Sessions	Stolen style, proudly admitted		1
+dark	Grave Roulette	Risky and morbid, for a hard set	death	1
+dark	Ashes In The Ballroom	A grand dance floor after the fire	death	1
+dark	Sirens Under Concrete	Industrial alarms buried in a bunker		1
+mystery	The Unlisted Hour	A time no one can find on a timetable		1
+mystery	Nine Doors Ferry	A ferry that only stops at hidden doors		1
+mystery	Room Nineteen	A locked story behind one room		1
+genre	Kick Drum Cathedral	Hardstyle: a huge kick for a church crowd	church	1
+genre	Dub Plate Monastery	Dub: slow, echoing, reverent	church	1
+absurd	Teapot Orchard	Kitchenware growing where fruit should be		1
+absurd	Velvet Turnip	Soft texture, stubborn vegetable		1
+absurd	Luggage Choir	Suitcases singing at baggage claim		1
+dutch	Stoofvlees Met Bijbedoelingen	Flemish comfort food with a hidden agenda		1
+dutch	Frigo Op Vakantie	The fridge has taken leave		1
+dutch	Koffiekoek Voor Later	A pastry saved for uncertain plans		1
+dutch	Boterham Met Getuigen	A sandwich with people who saw everything	food	1
+cheeky	Kiss My Alibi	Flirtation with a plausible escape route		1
+cheeky	Naughty By Nature Reserve	Wildlife conservation with questionable intentions		1
+cheeky	Lip Service Charge	Flattery, itemised on the bill		1
+cheeky	Saucy Little Secret	A private joke with good timing		1
+dark	Furnace Psalm	A hymn forged in heavy heat		1
+dark	Iron Reliquary	Sacred remains behind industrial doors		1
+dark	Cinder Doctrine	Faith reduced to ash and rules		1
+mystery	The Unclaimed Key	A key without an explanation		1
+mystery	Room Number Seven	A place with something left unsaid		1
+genre	Kick Drum Orchard	Hard techno, mechanical and unruly		1
+genre	Banjo Funeral	Bluegrass with a procession built in		1
+wordplay	Supperman	Superman bent: a man who sups		1
+wordplay	Scar Wars	Star Wars with scars		1
+absurd	Pigeon Accountant	Pigeon meets numbers	animal	1
+absurd	Spoon Exorcist	Cutlery casts out demons		1
+absurd	Turnip Surgeon	Vegetable with a scalpel		1
+absurd	Waffle Taxidermist	Breakfast stuffs animals		1
+dutch	Houtworm	Woodworm		1
+cheeky	Undercoat	Paint layer, underwear pun		1
+cheeky	High Gloss	Paint finish, lip gloss		1
+cheeky	Nice Pair	Two, but naughtier		1
+mystery	Flat 3B	Flat with a history		1
+mystery	Third Basement	One floor below the basement		1
+absurd	Cactus Telegraph	Prickly plant sends messages		1
+absurd	Toaster Ballet	Kitchen appliance dances gracefully		1
+sentence	The Cat Judges My Life Choices Silently	Feline silently critiques existence		1
+dutch	Patatje Oorlog	Fries with "war" sauces		1
+dutch	Stoemp Met Worst	Mash and sausage, pure comfort		1
+dark	Obsidian Altar	Black stone worships silence		1
+dark	Gallows Choir	Hangmen sing funeral hymns	death	1
+dark	Soot Sanctum	Ash filled refuge breathes gloom		1
+serious	Orinth	Strong mysterious lasting presence		1
+serious	Kaleidox	Vivid shifting identity stays		1
+mystery	Cipher Garden	Hidden codes bloom secretly		1
+mystery	Silent Ledger	Quiet records keep secrets		1
+mystery	Hollow Vault	Empty lock opens questions		1
+mystery	Veiled Archive	Covered files hide truth		1
+wordplay	Mona Liss	Mona Lisa, shortened		1
+wordplay	Tesla Coilz	Tesla coil with a z		1
+absurd	Cactus Umbrella	Desert plant protects rainstorm guests		1
+absurd	Sofa Radar	Couch detects invisible visitors		1
+absurd	Toast Lantern	Burnt bread lights dark rooms		1
+sentence	I Forgot The Sun, It's Still Rising	Deadpan optimism about missing sunlight		1
+sentence	My Fridge Sings Better Than My Roommate Sings	Fridge outperforms noisy roommate		1
+sentence	I Taught My Shadow To Drive	It still refuses to park	person	
+sentence	The Fridge Hums Because It Knows	A kitchen with secrets	home	
+sentence	I Was Raised By A Very Tall Lamp	A bright childhood	family	
+sentence	My Dentist Calls Me By My Teeth	On first name terms	body	
+sentence	We Buried The Piano And It Kept Playing	Nobody dug it up	death	
+sentence	I Rent My Left Knee To A Family Of Four	Quiet people	body	
+sentence	The Moon Owes My Uncle Eleven Euro	He keeps the receipt	family	
+sentence	I Only Sleep In Other People's Dreams	The rent is lower	person	
+sentence	My Umbrella Is Afraid Of The Ceiling	An indoor storm	home	
+sentence	There Is A Smaller Me Behind The Oven	He is doing well	home	
+sentence	I Put My Voice In The Washing Machine	It came out smaller	machine	
+sentence	The Cows Voted And I Lost	A fair election	animal	
+sentence	I Married A Staircase For The View	Going up in the world	home	
+sentence	My Socks Have Been Talking To A Lawyer	They want to be equal	office	
+sentence	Somebody Sold Me My Own Nose	A fair price though	body	
+sentence	I Iron My Thoughts Before I Speak	No creases	home	
+sentence	The Elevator Asked Me How I Was Doing	First one in years	machine	
+sentence	I Was A Spoon For Most Of The Nineties	A quiet decade	home	
+sentence	Our Neighbour Is Three Ducks And A Radio	Nice people	animal	
+sentence	I Keep A Spare Tuesday In My Coat	Just in case	person	
+sentence	My Bath Is Deeper Than It Used To Be	Something moved	home	
+sentence	The Horse Read My Email Out Loud	To the whole field	animal	
+sentence	I Lost A Staring Contest With A Potato	It cheated	food	
+sentence	We Named The Hole And Now It Follows Us	It answers to Kevin	place	
+sentence	My Reflection Left Early Tonight	Without its coat	person	
+sentence	I Feed The Printer So It Lets Me Live	It prefers blue	machine	
+sentence	Every Pigeon Here Has Met My Father	They won't say more	animal	
+sentence	I Have A Very Small Orchestra In My Ear	They rehearse at night	body	
+sentence	The Soup Looked At Me First	I had no choice	food	
+sentence	I Knit Sweaters For Cold Buildings	The church said thanks	home	
+sentence	My Bones Are On Loan From A Museum	Due back in spring	body	
+sentence	I Speak Fluent Door	Mostly hinges	home	
+sentence	They Found My Laugh In A Field	Still warm	place	
+sentence	I Tried To Return The Ocean Without A Receipt	Store credit only	office	
+sentence	The Spider And I Have An Agreement	In writing	animal	
+sentence	I Grew A Second Elbow Out Of Spite	Very useful	body	
+sentence	My House Goes For A Walk When I Sleep	It is back by six	home	
+sentence	Please Do Not Water The Accountant	He grows	office	
+wordplay	Ziggy Mustard	Bowie on a hot dog	food	
+wordplay	Edgar Allan Poke	One finger, evermore	person	
+wordplay	Salvador Dolly	Melting sheep	animal	
+wordplay	Fear And Clothing	A laundry nightmare	home	
+wordplay	Bread Zeppelin	Heavy and well risen	food	
+wordplay	Honey, I Shrunk The Kick	A very small drop	machine	
+wordplay	The Silence Of The Yams	A quiet dinner	food	
+wordplay	Pulp Friction	Rubbing the film the wrong way	person	
+wordplay	Snailed It	Slow success	animal	
+wordplay	Ludwig Van Bakehoven	A symphony of rolls	food	
+wordplay	Requiem For A Bream	A sad fish	animal	
+wordplay	Apocalypse Cow	She smells napalm	animal	
+absurd	Butter Trombone	Slides very well	food	
+absurd	Moth Accountant	Adds up near the light	animal	
+absurd	Gravel Pudding	Crunchy to the end	food	
+absurd	Seventeen Knees	Hard to sit down	body	
+absurd	Whale Elevator	Going down	animal	
+absurd	Polite Volcano	It knocks first	place	
+absurd	Tooth Orchard	Ripe in autumn	body	
+absurd	Reluctant Lasagna	Layers of doubt	food	
+genre	Kick Drum Butcher	Hard techno, cut to order	person	
+genre	Bassline Janitor	House, clean low end	person	
+genre	Goa Constrictor	Psytrance that will not let go	animal	
+genre	Acid Plumber	Acid house, always leaking	person	
+dutch	Mijn Oma Is Een Tram	Mijn grootmoeder rijdt op tijd	family	
+dutch	De Koelkast Weet Alles	The fridge knows everything	home	
+dutch	Ik Slaap In Een Soepkom	Ruim genoeg	food	
+dutch	Vergeten Paraplu	Left on the bus again	home	
+wordplay	David Hog		animal	1
+wordplay	Lakoff Selfestheem			1
+absurd	Snake Dentist		animal	1
+absurd	Flog Fog			1
+mystery	The Semiterrarium, The Terrarium For Ghost Spiders		animal death	
+sentence	The Horse Knew My Name Before I Told Him	Calm report of something deeply wrong	animal	1
+dark	Gallows Milk	Something innocent from a terrible place	death	1
+dark	Bone Tariff	A border tax paid in skeleton	office death	1
+mystery	Seat 14 Was Empty	First line of an unsolved case		1
+genre	Ferric Acre	Dub techno: wide field of tape hiss		1
+genre	Sunday Linen	Deep house: warm, clean, windows open	food	1
+genre	Acid Lighthouse	Acid house: squelchy lines guiding the floor		1
+genre	Halftime Hangover	Halftime dubstep: slow, heavy, after-party drag		1
+wordplay	Vincent Van Goat	A painter traded for a stubborn farm animal		1
+mystery	House With No Bell	A quiet address nobody can enter		1
+mystery	Room 114	Door number, no explanation		1
+absurd	Pillow Lantern	Soft cushion glows nightly		1
+dutch	Broodje Kaas	Cheese sandwich sounds silly		1
+genre	Industrial Soot	Industrial: textures grind raw		1
+genre	Trance Gateway	Trance: melodies transport listeners		1
+sentence	She Turned The Lights Off, Still Saw Everything	Paradoxical sight without illumination		1

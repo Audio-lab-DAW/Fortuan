@@ -216,8 +216,7 @@ struct Export {
 
   struct Param { std::string id, unit; std::function<double(double)> out; };  // out: a lane's 0 .. 1 -> the file's number
   std::map<std::string, Param> params;  // knob id -> what stands in the file
-  struct File { std::string name, disk, bytes; };
-  std::vector<File> files;
+  std::vector<DawPack::Sound> files;
   std::vector<std::string> trackIds, chanIds;
   std::unordered_map<std::string, size_t> byId;
   // what stays behind
@@ -437,7 +436,7 @@ struct Export {
     if (wav.empty() || !fs::exists(fs::u8path(wav)) || au == s.audio.end()) { ++missing; return; }
     const Value cd = v.get("cd");
     const double st = cd.get("st").isNum() ? cd.get("st").num() : 0, ct = cd.get("ct").isNum() ? cd.get("ct").num() : 0, pitch = st + ct / 100;
-    for (const char* k : {"rev", "pe", "sp", "fx", "gl", "fm", "mono", "swap", "pol"})
+    for (const char* k : {"rev", "pe", "sp", "fx", "gl", "pl", "fm", "mono", "swap", "pol"})
       if (const Value q = cd.get(k); q.isObj() ? q.size() > 0 : q.isArr() ? q.size() > 0 : on(q)) { ++edited; break; }
     std::string zn = "audio/" + c.buf + ".wav";
     for (char& ch : zn) if (!(std::isalnum((unsigned char)ch) || ch == '/' || ch == '.' || ch == '_' || ch == '-')) ch = '_';
@@ -500,7 +499,7 @@ struct Export {
 
 void Export::write() {
   const std::string tempoId = id(), sigId = id(), master = id(), masterTrack = id();
-  const bool finished = !extra.stems.empty();
+  const bool finished = !extra.stems.empty(), mastered = finished && !extra.beforeMaster;
   auto whole = [](const Value& v, int def) { return v.isNum() && v.num() >= 1 && v.num() <= 64 ? (int)v.num() : def; };
   x << "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Project version=\"1.0\">\n";
   x << "  <Application name=\"Fortuan\" version=\"" FN_APP_VERSION "\"/>\n";
@@ -563,7 +562,7 @@ void Export::write() {
       stemIds.push_back(id());
       const song::Track& t = s.tracks[(size_t)q.track];
       x << "      <Track contentType=\"audio\" loaded=\"true\" id=\"" << stemIds.back() << "\" name=\"" << xmlEsc(t.name) << " (sound)\" color=\"" << hexColor(t.color)
-        << "\">\n        <Channel audioChannels=\"2\" destination=\"" << bus << "\" role=\"regular\" solo=\"false\" id=\"" << id() << "\">\n          " << real("Volume", "linear", 1, 0, 2)
+        << "\">\n        <Channel audioChannels=\"2\" destination=\"" << bus << "\" role=\"regular\" solo=\"false\" id=\"" << id() << "\">\n          " << (q.mute ? "<Mute value=\"true\" id=\"" + id() + "\" name=\"Mute\"/>\n          " : "") << real("Volume", "linear", q.vol, 0, 2)
         << "\n        </Channel>\n      </Track>\n";
     }
     x << "    </Track>\n";
@@ -571,8 +570,8 @@ void Export::write() {
   // the Master; its work is in the finished sound already
   x << "    <Track contentType=\"audio notes\" loaded=\"true\" id=\"" << masterTrack << "\" name=\"Master\">\n      <Channel audioChannels=\"2\" role=\"master\" solo=\"false\" id=\"" << master << "\">\n";
   const Value all = dev::tracksAndMaster(S);
-  if (all.size() && dev::isMaster(all.at(all.size() - 1))) chain(all.at(all.size() - 1), "        ", finished);
-  x << "        " << real("Volume", "linear", finished ? 1 : std::pow(10, s.masterDb / 20), 0, 2) << "\n      </Channel>\n    </Track>\n  </Structure>\n";
+  if (all.size() && dev::isMaster(all.at(all.size() - 1))) chain(all.at(all.size() - 1), "        ", mastered);
+  x << "        " << real("Volume", "linear", mastered ? 1 : std::pow(10, s.masterDb / 20), 0, 2) << "\n      </Channel>\n    </Track>\n  </Structure>\n";
 
   x << "  <Arrangement id=\"" << id() << "\">\n    <Lanes timeUnit=\"beats\" id=\"" << id() << "\">\n";
   auto lanesOf = [&](const std::string& tid) {
@@ -593,7 +592,7 @@ void Export::write() {
     for (auto& pid : lanes) lane(pid, "        ");
     x << "      </Lanes>\n";
   }
-  if (const std::vector<std::string> lanes = lanesOf(dev::kMasterId); !lanes.empty() && !finished) {
+  if (const std::vector<std::string> lanes = lanesOf(dev::kMasterId); !lanes.empty() && !mastered) {
     x << "      <Lanes track=\"" << masterTrack << "\" id=\"" << id() << "\">\n";
     for (auto& pid : lanes) lane(pid, "        ");
     x << "      </Lanes>\n";
@@ -679,10 +678,21 @@ void Export::leftOut(std::vector<std::string>& left) {
 }
 }  // namespace
 
-bool exportDawproject(const song::Song& s, const std::string& path, std::string& err, std::vector<std::string>* left, const DawExtra& extra) {
+DawPack buildDawproject(const song::Song& s, std::vector<std::string>* left, const DawExtra& extra) {
   Export e(s, extra);
   e.write();
-  const std::string meta = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<MetaData>\n  <Title>" + xmlEsc(s.name) +
+  if (left) e.leftOut(*left);
+  return {e.x.str(), s.name, std::move(e.files)};
+}
+bool exportDawproject(const song::Song& s, const std::string& path, std::string& err, std::vector<std::string>* left, const DawExtra& extra) {
+  std::vector<std::string> out;
+  if (!packDawproject(buildDawproject(s, &out, extra), path, err)) return false;
+  if (left) left->insert(left->end(), out.begin(), out.end());
+  return true;
+}
+
+bool packDawproject(const DawPack& p, const std::string& path, std::string& err) {
+  const std::string meta = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<MetaData>\n  <Title>" + xmlEsc(p.title) +
                            "</Title>\n  <Comment>Exported from Fortuan</Comment>\n</MetaData>\n";
   // piece by piece into a file beside it, which takes its place at the end: a song with many sounds never stands in memory whole
   const fs::path to = fs::u8path(path), part = fs::u8path(path + ".part");
@@ -691,10 +701,10 @@ bool exportDawproject(const song::Song& s, const std::string& path, std::string&
   auto fail = [&](const std::string& why) { o.close(); fs::remove(part, ec); err = why; return false; };
   fm::zip::Writer w;
   auto flush = [&] { const std::string b = w.take(); o.write(b.data(), (std::streamsize)b.size()); return (bool)o; };
-  if (!w.add("project.xml", e.x.str(), true) || !w.add("metadata.xml", meta, true)) return fail("cannot pack the project");
+  if (!w.add("project.xml", p.xml, true) || !w.add("metadata.xml", meta, true)) return fail("cannot pack the project");
   if (!flush()) return fail("cannot write " + path);
-  for (auto& f : e.files) {
-    std::string b = std::move(f.bytes);
+  for (auto& f : p.sounds) {
+    std::string b = f.bytes;
     if (!f.disk.empty()) {
       std::ifstream in(fs::u8path(f.disk), std::ios::binary);
       b.assign((std::istreambuf_iterator<char>(in)), {});
@@ -710,7 +720,6 @@ bool exportDawproject(const song::Song& s, const std::string& path, std::string&
   o.close();
   fs::rename(part, to, ec);
   if (ec) return fail("cannot write " + path);
-  if (left) e.leftOut(*left);
   return true;
 }
 

@@ -70,7 +70,7 @@ struct Dune : Processor {
     double sift = 0, trails = 0, wind = 0, slide = 0, drift = 0, damp = 0, hit = 0, mix = 1; bool hold = false; int lastPv = -1;
     double windS = 0, slideS = 0, siftS = 0, mixS = 1, hitS = 0, sm = 0; double apart = 0, level = 1, eIn = 0, eOut = 0, sec = 0, inPk = 0, cap = 1, capTo = 1, capStep = 0; float hopPk[8] = {};   // as loud as what comes in, in the long run
     dsp::Biquad kA[4], kB[4];
-    float ear[4100] = {}; float rep[64] = {}; uint32_t rs = 0; double pkO = 0;
+    std::vector<float> ear; float rep[64] = {}; uint32_t rs = 0; double pkO = 0;
 
     explicit Dune(RenderContext& c) : ctx(c), sr(c.sampleRate) {}
     static double num(const Params& p, const char* k, double d) { const double x = p.num(k); return std::isfinite(x) ? x : d; }
@@ -88,6 +88,7 @@ struct Dune : Processor {
         M = 1; while (M < lat + 2 * V + 4096) M <<= 1; for (auto* v : {&inL, &inR, &oL_, &oR_}) v->assign((size_t)M, 0.f);
         g.resize((size_t)(kMax + kTrail)); was = g; order.resize(g.size()); byF = order; places.resize(g.size());
         hitF.init(sr); for (Hit& h : hits) h = {-1000000000, 0}; sm = 1 - std::exp(-1 / (.02 * sr)); for (dsp::Biquad* k : {kA, kA + 2, kB, kB + 2}) dsp::kWeighting(sr, k[0], k[1]);
+        ear.assign((size_t)NV + 8, 0.f);   // NV grows with the rate: 16384 bins of half a frame at 176.4 and 192 kHz
         for (int k = 0; k <= NV; k++) { const double f = std::max(1.0, k * sr / V), q = f * f; const double w = 148693636.0 * q * q / ((q + 424.36) * std::sqrt((q + 11599.29) * (q + 544496.41)) * (q + 148693636.0)); ear[k] = (float)std::sqrt(w + .02); }   // the ear's weight, a gentle one
         tmp.assign((size_t)H, 0.f); attack = (float)(1 / (.0015 * sr)); apply(true);
     }

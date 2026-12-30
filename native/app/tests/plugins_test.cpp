@@ -1219,6 +1219,32 @@ int main(int argc, char** argv) {
     r.settle(30);
     check(window() != nullptr, "window: it opens by itself on its plug-in's track");
     r.shot("plugin-door-open");
+    {  // its CPU stands before the gear (Ilja, 29 Dec 2026)
+      ui::Impact& im = r.app->arrangement()->mixer()->impact;
+      const auto keep = im.read;
+      im.read = [](std::map<std::string, ui::Impact::Load>& o) {
+        ui::Impact::Load l;
+        l.step = 10; l.fx = {{"f1", 23}}; l.fxTop = {2.5}; l.pct = 23;
+        o["t1"] = l;
+        return true;
+      };
+      for (int i = 0; i < 400; ++i) { r.frame(); r.app->frameDone({2.0, -1, 16.7}); }
+      EditorFrame* ed = window();
+      check(ed && ed->loadMeter() && ed->load().state == ui::DeviceLoad::Heavy && ed->load().number() == "23%", "window: its CPU shows in its title" + (ed ? ": " + ed->load().number() + " " + ed->load().word() : ""));
+      if (ed && ed->loadMeter()) {
+        r.shot("plugin-cpu");
+        const SkRect m = ed->loadMeter()->winRect();
+        check(m.width() > 40 && ed->winRect().contains(m), "window: the meter stands inside its title (" + std::to_string(m.width()) + " wide)");
+        r.click(ed->loadMeter());
+        r.settle(10);
+        View* top = r.win().topLayer();
+        check(top && top->describe() == "device cpu card", "window: a click on it opens the card");
+        r.shot("plugin-cpu-card");
+        if (top && top->describe() == "device cpu card") r.win().closeLayer(top);
+      }
+      im.read = keep;
+      r.settle(5);
+    }
     {  // a window the app opened by itself is no hand on the plug-in, until a click goes into the plug-in's own view
       const std::string end = R"({"ev":"plug","key":"k1","k":"end","id":106)";
       check(S().save(out + "/hand.421", err) && !S().dirty(), "hand: a saved song, its plug-in's window open by itself");

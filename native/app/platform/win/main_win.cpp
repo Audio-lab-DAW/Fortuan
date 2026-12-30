@@ -48,6 +48,7 @@
 #include "include/gpu/ganesh/d3d/GrD3DBackendContext.h"
 #include "include/gpu/ganesh/d3d/GrD3DTypes.h"
 #include "platform/fontmgr.h"
+#include "ai/unmix.h"
 #include "frame/update_install.h"
 #include "platform/gpu_selftest.h"
 #include "platform/input_devices.h"
@@ -264,6 +265,8 @@ class WinWindow : public fn::Host {
   sk_sp<SkFontMgr> fm = fn::makeSystemFontMgr();
   gr_cp<IDXGISwapChain3> swap;
   HANDLE waitable = nullptr;
+  bool freeRun = false;  // Frame limit "No limit": a frame does not wait for the display
+  void freeFrames(bool on) override { freeRun = on; }
   gr_cp<ID3D12Resource> buffers[kBuffers];
   sk_sp<SkSurface> surfaces[kBuffers];
   gr_cp<ID3D12Fence> fence;
@@ -507,6 +510,25 @@ class WinWindow : public fn::Host {
     ofn.lpstrFilter = L"All files\0*.*\0\0";
     ofn.Flags = OFN_EXPLORER | OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST;
     done(GetSaveFileNameW(&ofn) ? toUtf8(buf.data()) : std::string());
+  }
+  void saveFileDialog(const std::string& suggested, const std::vector<SaveKind>& kinds, std::function<void(std::string, int)> done) override {
+    std::vector<wchar_t> buf(32768, 0);
+    std::wstring w = toWide(suggested), list;
+    for (wchar_t& c : w) if (c == L'/') c = L'\\';
+    std::copy(w.begin(), w.begin() + (long)std::min(w.size(), buf.size() - 1), buf.begin());
+    for (auto& k : kinds) { list += toWide(k.name); list += L'\0'; list += L"*." + toWide(k.ext); list += L'\0'; }
+    list += L'\0';
+    const std::wstring ext = kinds.empty() ? L"" : toWide(kinds[0].ext);
+    OPENFILENAMEW ofn = {sizeof(ofn)};
+    ofn.hwndOwner = hwnd;
+    ofn.lpstrFile = buf.data();
+    ofn.nMaxFile = (DWORD)buf.size();
+    ofn.lpstrFilter = list.c_str();
+    ofn.nFilterIndex = 1;
+    ofn.lpstrDefExt = ext.c_str();  // with one given, the dialog puts the picked kind's own ending on the name
+    ofn.Flags = OFN_EXPLORER | OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST;
+    const bool ok = GetSaveFileNameW(&ofn);
+    done(ok ? toUtf8(buf.data()) : std::string(), ok ? std::max(0, (int)ofn.nFilterIndex - 1) : 0);
   }
   HMENU (*buildMenu)(const std::vector<fn::Menu>&) = nullptr;
   void menusChanged() override {
@@ -868,7 +890,7 @@ class WinWindow : public fn::Host {
     stamp(idx, true);
     gGpu.ctx->submit();
     stamp(idx, false);
-    swap->Present(1, 0);
+    swap->Present(freeRun ? 0 : 1, 0);
     gGpu.queue->Signal(fence.get(), ++fenceVal);
     bufferFence[idx] = fenceVal;
     gGpu.ctx->checkAsyncWorkCompletion();
@@ -1277,6 +1299,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   {  // task IAU: the new version is this same program: it says its version, and swaps the files once the old app is closed
     int code = 0;
     if (fn::frame::updateChild(__argc, av.data(), code)) return code;
+    if (fn::ai::splitChild(__argc, av.data(), code)) return code;  // a stem split works beside the app, never in it
   }
   #ifdef FN_ENGINE
   {  // task NUI13: the VST3 scan loads each plug-in bundle in a child process that is this same program

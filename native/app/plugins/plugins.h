@@ -149,6 +149,11 @@ class PluginHost {
   void quietWindow(const std::string& key) { if (fWindows.count(key)) fQuiet.insert(key); }
   std::function<int(const std::string& key)> onOf;                  // its device in the song: 1 on, 0 off, -1 none
   std::function<void(const std::string& key, bool on)> setOn;
+  // its CPU (core/load_feed.cpp): how heavy it is now, its last 30 seconds, the card, and that the hand changed something in it
+  std::function<ui::DeviceLoad(const std::string& key)> loadOf;
+  std::function<const ui::LoadBook::Trace*(const std::string& key)> loadTrace;
+  std::function<void(const std::string& key, SkRect from)> openLoad;
+  std::function<void(const std::string& key)> turnedIn;
   std::function<Json(const std::string& name)> lookOf;
   std::function<void(const std::string& name, const Json& look)> keepLook;
   void state(const std::string& key, std::function<void(std::string)> done);  // "" = could not be read
@@ -314,6 +319,9 @@ class EditorFrame : public ui::View {
   void hideAway();                    // it goes without a word: its track is not shown now
   std::function<void()> onClosed;
   std::function<void()> onShut;
+  void loadsIn();                     // new numbers for its CPU meter
+  const ui::DeviceLoad& load() const { return fLoad; }
+  ui::Button* loadMeter() const { return fMeter; }
   bool follows = false;               // opened from its device: it comes and goes with its track
   void fly(bool on);                  // while the opening animation runs the plug-in's own view waits
   void paint(SkCanvas* c, const ui::Ctx& x) override;
@@ -333,6 +341,10 @@ class EditorFrame : public ui::View {
   void keepLook();
   dev::PlugCover* fCover = nullptr;   // while it is stopped
   void layCover();
+  void addMeter();
+  float barNeeds() const;
+  ui::DeviceLoad fLoad;
+  ui::Button* fMeter = nullptr;
   bool addPresets();   // the preset arrows in the pill, once the plug-in is read and has presets
   void stepPreset(int d);
   int fPresetTries = 0;

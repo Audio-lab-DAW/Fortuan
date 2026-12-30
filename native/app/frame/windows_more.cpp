@@ -133,13 +133,15 @@ void installMore(AppFrame& f, MoreHooks h) {
                  [F] { return F->engineLines ? F->engineLines() : std::vector<std::string>{}; },
                  [F] {
                    std::string b = F->prefs.text("audio.buffer"), r = F->prefs.text("audio.sampleRate");
-                   if (b == "auto") return std::string("automatic buffer");
+                   std::string more;
+                   if (const double ms = F->upsampleMs ? F->upsampleMs() : 0; ms > 0) { char u[48]; std::snprintf(u, sizeof u, " + %.1f ms upsampling", ms); more = u; }
+                   if (b == "auto") return "automatic buffer" + more;
                    double rate = r == "auto" ? 48000 : std::atof(r.c_str());
                    int n = std::atoi(b.c_str());
                    if (const int real = F->engineBlock ? F->engineBlock() : 0; real > 0) n = real;  // the card may not take the chosen size
                    char t[64];
                    std::snprintf(t, sizeof t, "%.1f ms (%d samples)", 1000.0 * n / (rate > 0 ? rate : 48000), n);
-                   return std::string(t);
+                   return t + more;
                  },
                  [F] { F->cmds.run("view.performance"); });
     }, "cpu load fps dropped performance");

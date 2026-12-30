@@ -78,7 +78,7 @@ struct DeviceHost {
   std::function<std::vector<std::pair<std::string, std::string>>()> models;
   std::function<void(const DeviceState&, const std::string& key, const std::string& id)> useModel;
   // the Sampler's Zones window; the editor of the song's own wavetables, and their names (number, name)
-  std::function<void()> zones, tablesEditor;
+  std::function<void()> zones, tablesEditor, vocal;
   std::function<void(const std::string& id)> rackWindow;  // the Rack window of this Rack
   std::function<std::vector<std::pair<std::string, std::string>>()> tables;
   // Ballistic's casts (cast.h): the song's, the newest last (number, name); what the list asks for oscillator osc:
@@ -109,6 +109,7 @@ struct DeviceHost {
   std::function<bool(const std::string& id)> fairHere;       // false: not here (the Master's effects have no fair compare); empty = everywhere
   std::function<void(const std::string& id, std::function<void(bool ok, double db)> done)> match;  // how much louder this effect makes the sound
   std::function<void(DevicePanel& p, SkRect corner)> openCorner;  // the card of the corner's numbers
+  std::function<void(const std::string& id, SkRect from)> openLoad;  // the card of its CPU (load_meter.h)
   std::function<void(const std::string& id)> cornerSync;          // that device changed: the open card follows
   std::function<void(const std::string& id)> difference;     // hear only what this effect changes, or the song again (difference.cpp)
   std::function<void(const std::string& id, ListenKeys::Press k)> ear;  // Match and Dry (listen_keys.h)
@@ -409,6 +410,7 @@ class DevicePanel : public ui::View {
   CornerValue* gain() const;
   void openCorner();                                // the card of their right click
   void setCommon(const std::string& k, double v);   // Gain, Mix, the cuts, Works on: the app's own, so the preset keeps its name
+  void setLoad(const ui::DeviceLoad& l);            // how much of the processor it needs
   void cornerBack();                                // all of them as they were, one undo step
   void matchLevel();
   void matched(bool ok, double db, double was);     // it made the sound db louder with its Gain at `was`
@@ -492,10 +494,12 @@ class DevicePanel : public ui::View {
   // the Echo's own controls (echo_cells.h, echo_panel.cpp)
   void addEchoCell(ui::View* to, const std::string& k);
   void syncEcho();
+  void addCatchCell(ui::View* to, const std::string& k);  // catch_panel.cpp
+  void syncCatch();
   void echoHeld(bool down);
   void echoFix(int lamp, float value);
   void echoBeat(double beat);
-  class EchoStrip *fEchoUse = nullptr, *fEchoPads = nullptr, *fEchoGroove = nullptr;
+  class EchoStrip *fEchoUse = nullptr, *fEchoPads = nullptr, *fEchoGroove = nullptr, *fCatch[3] = {nullptr, nullptr, nullptr};  // fCatch: sound A, sound B, harmony
   class EchoLamps* fEchoLamps = nullptr;
   bool fEchoHeld = false;
   double fEchoAt = 0;

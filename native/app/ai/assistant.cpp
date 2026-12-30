@@ -364,13 +364,13 @@ Json Assistant::requestBody() const {
   return b;
 }
 
-void Assistant::request() {
+HttpRequest Assistant::post(const std::string& body, std::string& key) const {
   const Provider* p = provider(settings.provider);
   HttpRequest r;
   r.method = "POST";
-  r.body = requestBody().dump();
+  r.body = body;
   r.timeoutS = 600;  // a long answer comes in one piece
-  const std::string key = fKeys ? fKeys->get(settings.provider + "-api-key") : "";
+  key = fKeys ? fKeys->get(settings.provider + "-api-key") : "";
   r.headers.push_back({"content-type", "application/json"});
   if (!p || p->kind == "anthropic") {
     r.url = "https://api.anthropic.com/v1/messages";
@@ -382,6 +382,61 @@ void Assistant::request() {
     r.url = base + "/chat/completions";
     if (!key.empty()) r.headers.push_back({"Authorization", "Bearer " + key});
   }
+  return r;
+}
+
+bool Assistant::ask(const std::string& text, std::function<void(std::string, std::string)> done) {
+  loadUsage();
+  const char* no = !fHttp ? "This copy of Fortuan cannot go online" : !hasKey() ? "Set up an AI in assistant first"
+                 : fMonthUsd >= settings.stopUsd ? "Monthly stop is reached. Raise it in assistant" : nullptr;
+  if (no) { done("", no); return false; }
+  const Provider* p = provider(settings.provider);
+  const bool anth = !p || p->kind == "anthropic", free = p && p->free;
+  const std::string model = currentModel();
+  Json t = Json::object(), m = Json::object(), c = Json::array(), msgs = Json::array(), b = Json::object();
+  if (anth) {
+    t.set("type", "text").set("text", text);
+    c.push(t);
+    m.set("role", "user").set("content", c);
+  } else m.set("role", "user").set("content", text);
+  msgs.push(m);
+  b.set("model", model).set("max_tokens", anth ? 16000 : std::max(settings.maxTokens, 4000)).set("messages", msgs);
+  std::string key;
+  const HttpRequest r = post(b.dump(), key);
+  fJobs.run([this, http = fHttp, r, key, anth, free, model, done](Jobs::Cancel) -> std::function<void()> {
+    const HttpResponse res = http->send(r);
+    return [this, res, key, anth, free, model, done] {
+      if (res.status == 0) { done("", "No connection"); return; }
+      bool ok = false;
+      const Json j = Json::parse(res.body, &ok);
+      if (res.status / 100 != 2) {
+        std::string msg;
+        if (const Json* e = j.find("error")) msg = e->type == Json::Obj ? e->get("message") : e->str();
+        done("", res.status == 401 ? "Key was not accepted. Check it in assistant" : res.status == 429 ? "Too many requests. Try again in a minute"
+                 : redact("AI answered " + std::to_string(res.status) + (msg.empty() ? "" : ": " + msg), key));
+        return;
+      }
+      std::string say;
+      double in = 0, out = 0;
+      if (const Json* u = j.find("usage")) {
+        in = anth ? u->getNum("input_tokens") : u->getNum("prompt_tokens");
+        out = anth ? u->getNum("output_tokens") : u->getNum("completion_tokens");
+      }
+      addUsage(free ? 0 : costUsd(model, in, out));
+      if (anth) {
+        if (const Json* bl = j.find("content")) for (auto& x : bl->a) if (x.get("type") == "text") say += x.get("text");
+      } else if (const Json* ch = j.find("choices"); ch && !ch->a.empty())
+        if (const Json* msg = ch->a[0].find("message")) say = msg->get("content");
+      if (say.empty()) done("", j.get("stop_reason") == "refusal" ? "AI declined to answer" : "AI gave an empty answer");
+      else done(say, "");
+    };
+  });
+  return true;
+}
+
+void Assistant::request() {
+  std::string key;
+  const HttpRequest r = post(requestBody().dump(), key);
   Http* http = fHttp;
   fJobs.run([this, http, r, key](Jobs::Cancel) -> std::function<void()> {
     HttpResponse res = http->send(r);

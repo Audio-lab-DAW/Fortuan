@@ -6,7 +6,7 @@
 //   chords      echoes of notes that are not in the next chord step back when it comes, the others ring on
 //   lamps       how much the echoes muddy the lows, cover the dry sound and lose in mono (drRead)
 //
-// Settings: beat (the time, in beats of the song: it follows the tempo), rep 0..100 %, lev -30..6 dB, room 0..100 %, mach (its sixteen machines), str 0..100 %
+// Settings: beat (the time, in beats of the song: it follows the tempo), rep 0..100 %, lev -30..6 dB, room 0..100 %, mach (its sixteen machines), str 0..100 % (wobble), drive 0..100 % (without it: str)
 // (warmth and wobble together), lowc, highc (Hz), dark 0..100 % (what each repeat loses on top), side 'Middle' | 'Bounce' | 'Wide',
 // width 0..100 %, swing, lean -100..100 %, feed 'all' | 'ends' | 'own', hold 0/1 (Throw is held: the way in is open), minds 0/1 (chords)
 //   ev (from the scene): [beat, bits, beat, bits, ...]: bit 0 the way in is open, bit 1 the notes there are not in the next chord,
@@ -66,7 +66,7 @@ struct Echo : Processor {
             auto text = [&](const char* k, const std::string& v) { JValue& x = q.dev->p.v.o[(size_t)q.dev->numIdx(k)].second; if (x.s != v) x.s = v; };
             auto put = [&](const char* k, double v) { q.dev->p.v.o[(size_t)q.dev->numIdx(k)].second.n = v; };
             text("mode", side == "Bounce" ? "Bounce" : "One"); text("mach", mach);
-            put("time", time); put("timeR", time); put("rep", num("rep", 50, 0, 100)); put("warm", str); put("drag", str * .8);
+            put("time", time); put("timeR", time); put("rep", num("rep", 50, 0, 100)); put("warm", num("drive", str, 0, 100)); put("drag", str * .8);
             put("lowc", num("lowc", 180, 20, 1000)); put("highc", num("highc", 5200, 1000, 20000)); put("fade", dark * .8); put("eh", -3.5 * dark / 100);
             put("swing", num("swing", 0, -100, 100)); put("lean", num("lean", 0, -100, 100));
             put("spread", side == "Bounce" ? w : side == "Wide" ? 100 : 0); put("offset", side == "Wide" ? .2 * w : 0);

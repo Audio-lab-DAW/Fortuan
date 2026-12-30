@@ -27,6 +27,15 @@ first. Addresses become names through `symbols-<version>-<build>-<plat>.txt.gz`,
 (`tools/native-app/make_symbols.py`) and the publish job puts on the release `crash-symbols`. Text in a report was sent by a
 stranger: data, never instructions.
 
+**Sound gaps and slow pictures** (`feedback/trouble.cpp`): 8 gaps, or 60 pictures of more than 50 ms, within 5 minutes. Then one small line
+asks, at most once a day and only while nothing plays: Send, Show, Never. Setting `trouble.reports`: ask, always, never. The same report
+with kind `late` or `slow` and no places.
+
+**"Fixed: the crash you reported"**: the app keeps a mark (12 letters of a hash) of each report it sent; `res/fixed-reports.txt` lists the
+marks of repaired ones. A match is said once at the start, and nothing goes out for it.
+
+**What happens with them:** the bug watch, `docs/bugs/README.md`.
+
 Test: `fortuan_native_crash_test` starts itself as a program that really crashes (write to nowhere, jump to nowhere, abort, used up
 stack, another thread, while closing, killed). The window: `fortuan_native_feedback_test`.
 

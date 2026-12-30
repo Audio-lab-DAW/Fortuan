@@ -9,6 +9,8 @@
 #include <vector>
 
 #include "arrange/frame_bars.h"
+#include "devices/dock.h"
+#include "devices/load_meter.h"
 #include "mixer/strip_draw.h"
 #include "mixer_compare_checks.h"
 
@@ -46,6 +48,9 @@ inline void mixerImpactChecks(MixRig& R) {
     return nullptr;
   };
   auto pic = [&](const std::string& n, ui::View* v) { impactShot(app, R.out + "/" + n + ".png", v ? v->winRect().makeOutset(10, 10) : SkRect::MakeSize(app.ui().size()), app.ui().now()); R.shot("impact-1x"); };  // (then the test's own surface is up to date again)
+  const bool dock = app.devicesDock()->shows();
+  app.showDevices(false);  // the devices read the same times (deviceLoadChecks)
+  R.settle(.3);
   const ui::MixerOpts keep = M->opts;
   const auto keepRead = M->impact.read;
   const auto keepGaps = M->impact.gaps;
@@ -107,7 +112,7 @@ inline void mixerImpactChecks(MixRig& R) {
   ui::View* menu = cpuMenu();
   check(menu && find(menu, "CPU: 41%") && find(menu, "Heaviest tracks") && find(menu, S->tracks[(size_t)a].name), "right-click on CPU opens a menu with the load and the heaviest tracks");
   bool every = menu != nullptr;
-  for (const char* n : {"Performance impact in Mixer", "Buffer", "Processing threads", "Low latency mode", "Freeze heavy tracks", "Frame limit", "Mixer levels", "Lightest look", "CPU and frame box", "CPU per track", "Performance settings"})
+  for (const char* n : {"Performance impact in Mixer", "Buffer", "Processing threads", "Low latency mode", "Freeze heavy tracks", "Frame limit", "Mixer motion", "Lightest look", "CPU and frame box", "CPU per track", "Performance settings"})
     if (!find(menu, n)) { every = false; std::printf("     missing: %s\n", n); }
   check(every, "and every setting that matters for it");
   pic("impact-cpu-menu", nullptr);
@@ -222,6 +227,132 @@ inline void mixerImpactChecks(MixRig& R) {
   M->impact.read = keepRead;
   M->impact.gaps = keepGaps;
   cpu->read = keepCpu;
+  app.showDevices(dock);
+  R.settle(.3);
+}
+
+// The CPU of every device (mixer/device_load.h, core/load_feed.cpp): the meter in the corner of a device, its warnings, and the
+// card of the right click, over made-up times.
+inline void deviceLoadChecks(MixRig& R) {
+  using Load = ui::Impact::Load;
+  using DL = ui::DeviceLoad;
+  AppCore& app = R.app;
+  ui::ArrangeScreen* A = R.A;
+  ui::MixerPanel* M = R.M;
+  song::Song* S = R.S;
+  auto check = R.check;
+  int a = -1;
+  for (size_t i = 0; i < S->tracks.size() && a < 0; ++i) {
+    const song::Track& t = S->tracks[i];
+    if (!t.group && !t.bus && !t.hidden && !t.frozen && t.kind != "audio" && t.fx.size() >= 2 && t.fx[0].on && t.fx[1].on) a = (int)i;
+  }
+  check(a >= 0, "device cpu: a track with an instrument and two effects");
+  if (a < 0) return;
+  const std::string tid = S->tracks[(size_t)a].id, f0 = S->tracks[(size_t)a].fx[0].id, f1 = S->tracks[(size_t)a].fx[1].id;
+  const auto keepRead = M->impact.read;
+  const auto keepGaps = M->impact.gaps;
+  double inst = 3, p0 = 4, p1 = 1, top0 = 0.15;
+  bool rendered = true;
+  int asked = 0;
+  long long gaps = 0;
+  M->impact = ui::Impact();
+  M->impact.gaps = [&] { return gaps; };
+  M->impact.read = [&](std::map<std::string, Load>& out) {
+    ++asked;
+    if (!rendered) return false;
+    Load l;
+    l.step = 10; l.inst = inst; l.instTop = 0.4; l.rest = 0.1; l.pct = inst + .1 + p0 + p1;
+    l.fx = {{f0, p0}, {f1, p1}};
+    l.fxTop = {top0, p1 > 0 ? 0.12 : 0};
+    out[tid] = l;
+    return true;
+  };
+  if (!M->hidden()) A->toggleMixer();
+  A->selectTrack(a);
+  app.showDevices(true);
+  A->play(0);
+  R.settle(2);
+  dev::DevicesDock* D = app.devicesDock();
+  auto panel = [&](const std::string& id) { return D->chain()->panel(id); };
+  auto meter = [&](const std::string& id) { dev::DevicePanel* p = panel(id); return p && p->corner() ? p->corner()->load() : nullptr; };
+  auto pic = [&](const std::string& n) { impactShot(app, R.out + "/" + n + ".png", D->winRect(), app.ui().now()); R.shot("load-1x"); };
+  auto now = [&](const std::string& id) { return app.loadOf(tid, id); };
+  D->showDevice(f0);  // (the chain scrolls to it)
+  R.settle(1);
+  check(meter(f0) && meter(f1) && meter("inst"), "device cpu: the instrument and every effect have a meter");
+  if (!meter(f0) || !meter(f1) || !meter("inst")) return;
+  check(meter(f0)->load().state == DL::Light && meter(f0)->shown() == "4.0%" && meter("inst")->shown() == "3.0%", "device cpu: light devices show their number: " + meter(f0)->shown() + ", " + meter("inst")->shown());
+  check(meter(f0)->winRect().right() <= panel(f0)->corner()->gain()->winRect().left() + 1, "device cpu: it stands left of Gain");
+  pic("load-light");
+  asked = 0;
+  R.settle(3);
+  check(asked >= 5 && asked <= 7, "device cpu: read twice a second (" + std::to_string(asked) + " in 3 s)");
+  p0 = 22;
+  R.settle(5);
+  check(meter(f0)->load().state == DL::Heavy && meter(f0)->load().heat == 1, "device cpu: over 15 % it is yellow");
+  p0 = 47;
+  R.settle(5);
+  check(meter(f0)->load().state == DL::Heavy && meter(f0)->load().heat == 2 && meter(f0)->shown() == "47%", "device cpu: over 40 % it is red");
+  p1 = 0;
+  inst = 20;
+  R.settle(6);
+  check(meter(f1)->load().state == DL::Asleep, "device cpu: one that is not worked out sleeps");
+  pic("load-heavy");
+  p0 = 4;
+  p1 = 1;
+  top0 = 6;  // 6 ms of a 10 ms step, 4 % on average
+  R.settle(8);
+  check(now(f0).state == DL::Spikes && meter(f0)->shown() == "Spikes" && now(f1).state == DL::Light, "device cpu: light, with jumps: it says so");
+  ++gaps;
+  R.settle(1.2);
+  check(now(f0).state == DL::Gaps && now(f0).gaps == 1 && now(f1).state == DL::Light && now("inst").state != DL::Gaps, "device cpu: the sound came too late: only the one that took the longest is told");
+  pic("load-gaps");
+  // ---- the card
+  auto open = [&](const std::string& id, int button) { const SkRect r = meter(id)->winRect(); R.click(r.centerX(), r.centerY(), 1, button); R.settle(.3); return app.ui().topLayer(); };
+  auto* card = static_cast<dev::LoadCard*>(open(f0, 1));
+  check(card && card->describe() == "device cpu card", "device cpu: a right-click opens the card" + (card ? ": " + ((ui::View*)card)->describe() : ""));
+  if (!card || card->describe() != "device cpu card") return;
+  check(card->says().find("too late once") != std::string::npos && card->button("freeze") && card->button("power"), "device cpu: it says what is wrong and offers what helps: " + card->says());
+  impactShot(app, R.out + "/load-card.png", card->winRect().makeOutset(16, 16), app.ui().now());
+  R.shot("load-1x");
+  top0 = .15;
+  p0 = 9;
+  app.loadBook().changed(tid, f0, app.ui().now());
+  R.settle(5);
+  check(app.ui().hasLayer(card) && card->button("power"), "device cpu: the card stays and follows");
+  impactShot(app, R.out + "/load-card-since.png", card->winRect().makeOutset(16, 16), app.ui().now());
+  R.shot("load-1x");
+  const SkRect pw = card->button("power")->winRect();
+  R.click(pw.centerX(), pw.centerY(), 1, 0);
+  R.settle(1);
+  check(!S->tracks[(size_t)a].fx[0].on && now(f0).state == DL::Off, "device cpu: Switch Off works from the card");
+  S->undo();
+  A->onSongChanged();
+  for (int i = 0; i < 4 && app.ui().topLayer(); ++i) { app.key({true, false, Key::Escape, 0}); R.settle(.1); }
+  R.settle(12);
+  check(S->tracks[(size_t)a].fx[0].on && now(f0).state == DL::Light, "device cpu: and undo brings it back, the gap forgotten");
+  // ---- nothing plays, nobody looks
+  rendered = false;
+  A->stop();
+  R.settle(4);
+  check(meter(f0)->load().state == DL::Idle && meter(f0)->shown() == "0%", "device cpu: a standing song needs nothing: " + meter(f0)->shown());
+  asked = 0;
+  R.settle(5);
+  check(asked <= 1, "device cpu: and nothing is read then (" + std::to_string(asked) + ")");
+  app.showDevices(false);
+  rendered = true;
+  A->play(0);
+  R.settle(1);
+  asked = 0;
+  R.settle(2);
+  check(asked == 0, "device cpu: no device in sight, nothing is read (" + std::to_string(asked) + ")");
+  A->stop();
+  app.showDevices(true);
+  M->impact = ui::Impact();
+  M->impact.read = keepRead;
+  M->impact.gaps = keepGaps;
+  A->toggleMixer();
+  R.settle(.5);
 }
 
 }  // namespace fn

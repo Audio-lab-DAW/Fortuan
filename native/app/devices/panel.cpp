@@ -1077,7 +1077,7 @@ std::string shortChoiceName(const std::string& label) {
 // a balance between two names: 1 = dry and wet (a mix), 2 = left and right (a pan); 0 = an amount
 int balanceParam(const ParamDef& q) {
   // the names a balance of dry and wet goes by (Keystone and Drum Bus write "Dry/wet", Echo Tape "Blend")
-  if (q.label == "Mix" || q.label == "Wet" || q.label == "Dry/Wet" || q.label == "Dry/wet" || q.label == "Blend") return 1;
+  if (q.label == "Effect amount" || q.label == "Mix" || q.label == "Wet" || q.label == "Dry/Wet" || q.label == "Dry/wet" || q.label == "Blend") return 1;
   if ((q.label == "Pan" || q.label == "Balance") && q.lo < 0 && q.hi > 0) return 2;
   return 0;
 }
@@ -1343,7 +1343,7 @@ void DevicePanel::wireSlider(Slider* s, const ParamDef* q) {
 namespace {
 bool hearsOnly(const ChoiceDef& ch) { return ch.check && (ch.k == "listen" || ch.k == "ls" || ch.label == "Hear what is cut"); }
 bool ticks(const ChoiceDef& ch, const std::vector<Cell>& row) {
-  if (!ch.check || hearsOnly(ch)) return false;
+  if (!ch.tick() || hearsOnly(ch)) return false;
   for (auto& c : row) if (c.k != ch.k && c.job == 3) return false;
   return true;
 }
@@ -1354,7 +1354,7 @@ void DevicePanel::addChoice(View* cr, const ChoiceDef* ch, bool tick) {
   Button* b = tick ? cr->add<ui::FaceButton>(ui::FaceButton::Tick, "", ch->label, std::function<void()>()) : cr->add<Button>(ch->label);
   if (tick) YGNodeStyleSetMargin(b->node(), YGEdgeLeft, -5);  // its box begins where the other controls of the group begin
   b->tip = ch->says();
-  if (ch->check) {
+  if (ch->tick()) {
     b->toggles();
     b->onClick = [this, ch, b] {
       fS.s[ch->k] = b->on() ? "1" : "0";
@@ -1480,7 +1480,7 @@ View* DevicePanel::buildGroup(View* page, const Section& s, bool title) {
       return;
     }
     if (castChoice(ch->k)) { addCast(picks, ch); return; }
-    if (!ch->check && !ch->action() && !ch->presets() && !tableChoice(ch->k) && !modelChoice(ch->k) && ChoiceStrip::fits(ch->opts)) {
+    if (!ch->tick() && !ch->action() && !ch->presets() && !tableChoice(ch->k) && !modelChoice(ch->k) && ChoiceStrip::fits(ch->opts)) {
       auto* st = picks->add<ChoiceStrip>(shortChoiceName(ch->label), ch->opts, fD.color);
       if (title && ch->label == s.name) st->bare();
       st->onPick = [this, ch](const std::string& v) {
@@ -1493,7 +1493,7 @@ View* DevicePanel::buildGroup(View* page, const Section& s, bool title) {
       st->onMenu = [this, ch](SkPoint at) { choiceMenu(ch, at); };
       fStrips.push_back({ch->k, st});
     } else {
-      const bool own = std::any_of(row.begin(), row.end(), [&](const Cell& c) { const ChoiceDef* o = c.choice ? fD.choice(c.k) : nullptr; return o && !o->check; });
+      const bool own = std::any_of(row.begin(), row.end(), [&](const Cell& c) { const ChoiceDef* o = c.choice ? fD.choice(c.k) : nullptr; return o && !o->tick(); });
       addChoice(picks, ch, ticks(*ch, row) && !own);
     }
   };
@@ -1672,9 +1672,9 @@ void DevicePanel::buildFoot(View* side, const Section& s) {
 // them. devices_test finds the ones that need it ("cover no control in any tab").
 static float cornerRoom(const DeviceDef& d, int tab) {
   static const struct { const char* type; bool inst; int tab; float room; } k[] = {
-      {"crush", false, 0, 34}, {"pshift", false, 0, 56}, {"prism", false, 0, 18}, {"tala", false, 0, 22}, {"sdly", false, 0, 44},
-      {"pcorr", false, 0, 18}, {"bball", true, 1, 16},
-      {"acen", true, 7, 50}, {"meldo", true, 1, 12}, {"meldo", true, 2, 12}};
+      {"crush", false, 0, 86}, {"pshift", false, 0, 90}, {"prism", false, 0, 70}, {"tala", false, 0, 70}, {"sdly", false, 0, 94},
+      {"pcorr", false, 0, 18}, {"spec", false, 0, 38}, {"ftrack", false, 0, 57}, {"bball", true, 1, 64},
+      {"acen", true, 7, 108}, {"meldo", true, 1, 62}, {"meldo", true, 2, 62}};
   for (auto& q : k) if (d.type == q.type && d.inst == q.inst && tab == q.tab) return q.room;
   return 0;
 }
@@ -1710,7 +1710,7 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
           if (cell.choice) {
             const ChoiceDef* ch = fD.choice(cell.k);
             if (!ch) continue;
-            const bool strip = !ch->check && !ch->action() && !ch->presets() && !tableChoice(ch->k) && !modelChoice(ch->k) && ChoiceStrip::fits(ch->opts);
+            const bool strip = !ch->tick() && !ch->action() && !ch->presets() && !tableChoice(ch->k) && !modelChoice(ch->k) && ChoiceStrip::fits(ch->opts);
             float cw = 18;
             if (strip) { for (auto& o : ch->opts) cw += 6.4f * o.second.size() + 14; }
             else cw = choiceRoom(*ch) + (ticks(*ch, cells) ? 18 : 0);  // the box of a tick
@@ -1776,7 +1776,7 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
     switchW = 6.8f * (float)(fam->name.size() + 2 + longest) + 34;
   }
   // the same for the corner's numbers, where the narrowest way would reach far under them (cornerRoom has the narrow cases)
-  const bool numbers = !fD.inst && (fD.type == "tstop" || fD.type == "duck" || fD.type == "limit" || fD.type == "imager");
+  const bool numbers = !fD.inst && (fD.type == "tstop" || fD.type == "duck" || fD.type == "limit" || fD.type == "imager" || fD.type == "ftrack");
   if (numbers) switchW = std::max(switchW, DeviceCorner::widest(fD) + 10);
   std::vector<int> cut(n, 0), best;  // before group i: 0 beside, 1 a new shelf, 2 a new column
   float bestW = 1e9f;
@@ -2147,7 +2147,7 @@ void DevicePanel::build() {
         } else {
           cr = dialsCol->add<View>();
           cr->row().wrap().gap(4);
-          if (fD.type == "eq") { dialsCol->alignItems(0); cr->width(215); }  // two short rows
+          if (fD.type == "eq") { dialsCol->alignItems(0); cr->width(fBig ? 215 : 264); }  // two short rows, clear of the corner's numbers
         }
         for (auto& k : s.choices) {
           const ChoiceDef* ch = fD.choice(k);
@@ -2216,6 +2216,16 @@ void DevicePanel::build() {
     if (!fBig && fHost && fHost->floatDevice && fS.pad < 0) {
       auto* w = b->parent()->add<Button>("Window", [this] { fHost->floatDevice(fS.id); });
       w->tip = "Open this EQ in its own large window. It stays while you work on other tracks";
+      // always two rows, however long the Analyser's text is: the switches of the graph, then the phase with the two windows
+      View* row = b->parent();
+      View* br = row->add<View>();
+      br->height(0);
+      YGNodeStyleSetWidthPercent(br->node(), 100);
+      View* lin = nullptr;
+      for (auto& [k, v] : fChoices) if (k == "lin") lin = v;
+      std::vector<View*> order;
+      for (const auto& k : row->children()) if (k.get() != br) { if (k.get() == lin) order.push_back(br); order.push_back(k.get()); }
+      if (lin) row->orderChildren(order); else br->setHidden(true);
     }
   }
   selectTab(0);
@@ -2674,6 +2684,8 @@ void DevicePanel::act(const ChoiceDef& ch) {
     sync();
     fPic->invalidate();
     emit("c:swap");
+  } else if (what == "@vocal") {  // the Vocal window
+    if (fHost && fHost->vocal) fHost->vocal();
   } else if (what == "@zones") {
     if (fHost && fHost->zones) fHost->zones();
   } else if (what == "@tables") {
@@ -3156,7 +3168,7 @@ void DevicePanel::sync() {
       continue;
     }
     std::string v = ch->presets() ? fS.preset : fS.s.count(k) ? fS.s.at(k) : "";
-    if (ch->check) b->setOn(v == "1" || v == "true");
+    if (ch->tick()) b->setOn(v == "1" || v == "true");
     else {
       // "Name: choice". The page describes some choices in whole sentences: those go in the tip, the button gets a short
       // name or only the choice (task CTX: never a text that stops in the middle)
@@ -3256,6 +3268,7 @@ void DevicePanel::sync() {
   }
   voiceChanged();
   if (fD.type == "ech") syncEcho();
+  if (fD.type == "catch") syncCatch();
   if (fPresetLabel) fPresetLabel->setText(presetText());
   syncRemotes();
   if (fCompare) fCompare->setOn(!fS.on);
@@ -3291,7 +3304,12 @@ void DevicePanel::buildCorner(View* to) {
     v->onMenu = [this](SkPoint) { openCorner(); };
   }
   fCorner->onMatch = [this] { matchLevel(); };
+  LoadMeter* m = fCorner->load();
+  if (!fHost || !fHost->openLoad || fHost->placed || fS.pad >= 0) { m->setHidden(true); return; }  // the engine times whole devices of a track
+  m->onOpen = [this, m] { if (fHost && fHost->openLoad) fHost->openLoad(fS.id, m->winRect()); };
 }
+
+void DevicePanel::setLoad(const ui::DeviceLoad& l) { if (fCorner) fCorner->load()->set(l); }
 
 CornerValue* DevicePanel::gain() const { return fCorner ? fCorner->gain() : nullptr; }
 
