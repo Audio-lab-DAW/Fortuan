@@ -138,7 +138,7 @@ struct Rig {
   }
   void go(const ScreenInfo& s) { host.screen = s; app->screenMaybeChanged(); }
 };
-bool near(double a, double b) { return std::fabs(a - b) < 1e-6; }
+bool alike(double a, double b) { return std::fabs(a - b) < 1e-6; }
 
 void inTheApp(const std::string& out) {
   for (const char* d : {"a", "b", "c", "none"}) fs::remove_all(out + "/" + d);
@@ -150,13 +150,13 @@ void inTheApp(const std::string& out) {
     r.go(book());
     const double mm = 1.875 / 5.47, z = r.zoom();
     check(std::fabs(z * 2 / 8.9 - mm * 0.92) < 1 / 16.0 / 8.9 + 1e-6, "on the MacBook everything has the same real size, a little smaller for a laptop: " + std::to_string(z));
-    check(near(std::round(z * 16), z * 16), "in a step of whole eighths of a pixel");
+    check(alike(std::round(z * 16), z * 16), "in a step of whole eighths of a pixel");
     check(ui::screenProfile.dots == ScreenDots::Stripe && ui::hairline() == 2, "an LCD there, lines two pixels");
     r.app->frame().prefs.set("look.zoom", frame::Json(1.25));
     r.go(desk());
-    check(near(r.zoom(), 1.875) && ui::hairline() == 1, "back on the desk its own size again");
+    check(alike(r.zoom(), 1.875) && ui::hairline() == 1, "back on the desk its own size again");
     r.go(book());
-    check(near(r.zoom(), 1.25), "and the MacBook kept the one picked there");
+    check(alike(r.zoom(), 1.25), "and the MacBook kept the one picked there");
     ScreenInfo s = book();
     s.resampled = true;
     r.go(s);
@@ -171,7 +171,7 @@ void inTheApp(const std::string& out) {
     check(ui::screenProfile.dots == ScreenDots::Triangle && r.app->frame().prefs.text("screen.kind") == "auto", "for that screen only");
     r.go(odd());
     check(ui::screenProfile.dots == ScreenDots::White, "and is kept for it");
-    check(near(r.zoom(), 1), "a usual screen keeps the usual size");
+    check(alike(r.zoom(), 1), "a usual screen keeps the usual size");
   }
   {
     Rig r(out + "/b", desk());
@@ -179,13 +179,13 @@ void inTheApp(const std::string& out) {
   }
   {
     Rig r(out + "/b", odd());  // started on the other screen: the size the dense one got by itself was no pick
-    check(near(r.zoom(), 1) && ui::screenProfile.dots == ScreenDots::White, "started again elsewhere, each still has its own");
+    check(alike(r.zoom(), 1) && ui::screenProfile.dots == ScreenDots::White, "started again elsewhere, each still has its own");
   }
   {
     fs::create_directories(out + "/c");
     { Rig r(out + "/c", {}); r.app->frame().prefs.set("look.zoom", frame::Json(1.85)); }
     Rig r(out + "/c", desk());
-    check(near(r.zoom(), 1.85), "a size picked before this stays as it was");
+    check(alike(r.zoom(), 1.85), "a size picked before this stays as it was");
   }
   for (const char* d : {"p1", "p2"}) fs::remove_all(out + "/" + d);
   auto told = [](Rig& r) { const frame::Json o = r.app->frame().prefs.get("screen.own"), *me = o.find(r.host.screen.id), *t = me ? me->find("told") : nullptr; return t ? t->str() : std::string(); };
@@ -206,7 +206,7 @@ void inTheApp(const std::string& out) {
   }
   {
     Rig r(out + "/none", {});
-    check(near(r.zoom(), 1) && ui::screenProfile == ui::ScreenProfile{} && !r.app->frame().screens.asks(), "a computer that tells nothing: all as before");
+    check(alike(r.zoom(), 1) && ui::screenProfile == ui::ScreenProfile{} && !r.app->frame().screens.asks(), "a computer that tells nothing: all as before");
   }
 }
 
