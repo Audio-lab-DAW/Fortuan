@@ -709,6 +709,7 @@ void installMoreCommands(AppCore& app) {
   C("fx.abac.add", "Add Abacus to selected track", "Insert", "abacus bands echo groove", fxAdd("abac"));
   C("fx.colib.add", "Add Colibri to selected track", "Insert", "colibri hummingbird loops grains", fxAdd("colib"));
   C("fx.bsig.add", "Add Bad Signal to selected track", "Insert", "bad signal bit crusher dither codec mp3 packet loss cd skip radio lo-fi glitch", fxAdd("bsig"));
+  C("fx.loopr.add", "Add Looper to selected track", "Insert", "looper loop pedal record overdub live layers foot switch", fxAdd("loopr"));
   C("fx.pcard.add", "Add Punch Card to selected track", "Insert", "punch card beat repeat reverse half speed stutter roll glitch permute", fxAdd("pcard"));
   C("fx.ceiba.add", "Add Ceiba to selected track", "Insert", "ceiba tree ring resonator", fxAdd("ceiba"));
   C("fx.obsid.add", "Add Crystal Forest to selected track", "Insert", "crystal obsidian glass crack shatter distortion", fxAdd("obsid"));

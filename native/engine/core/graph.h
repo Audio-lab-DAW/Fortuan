@@ -320,7 +320,7 @@ public:
     }
     // the effects that add a sound of their own to what goes in, so that all wet means none of the untouched sound
     static bool adds(const std::string& type) {
-        static const char* const k[] = {"ech", "bhole", "kstone", "abac", "serp", "colib", "pcard", "rmat", "fila", "latt", "ceiba"};
+        static const char* const k[] = {"ech", "bhole", "kstone", "abac", "serp", "colib", "pcard", "rmat", "fila", "latt", "ceiba", "loopr"};
         for (const char* t : k) if (type == t) return true;
         return addsSound(type);
     }
