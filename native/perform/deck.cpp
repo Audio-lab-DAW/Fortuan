@@ -145,7 +145,7 @@ void Deck::mix(float* l, float* r, int frames, double rate, int64_t ns) {
   if (!fBack.load(std::memory_order_acquire))  // the slot back is free: the next one may come in
     if (Turn* t = fNext.exchange(nullptr, std::memory_order_acq_rel)) {
       const bool same = fTurn && fTurn->loop == t->loop;
-      if (t->fresh || !same) { fStage.start(t->set.get()); fGain = 1; fStart = fSaid.load(std::memory_order_relaxed); }
+      if (t->fresh || !same) { fStage.start(t->set.get()); fGain = 1; fPart = -1; fOpen.store(1, std::memory_order_relaxed); fStart = fSaid.load(std::memory_order_relaxed); }
       else { fStage.swap(t->set.get()); std::swap(t->rate, fTurn->rate); }  // its frames go on
       fBack.store(fTurn, std::memory_order_release);
       fTurn = t;
@@ -165,7 +165,12 @@ void Deck::mix(float* l, float* r, int frames, double rate, int64_t ns) {
   Finger f;
   while (fIn.take(f)) {  // as soon as it can sound; the place it is judged by is where the finger came down
     const double ago = ns && f.ns ? std::clamp((double)(ns - f.ns) * 1e-9, 0., .05) : 0;
+    fStage.open(fOpen.load(std::memory_order_relaxed));
     const auto s = fStage.hit(f.pad, 0, ago);
+    if (const auto part = (long long)std::floor(fStage.beat() / OPENS); s.kind != Plays::Nothing && part != fPart) {
+      if (fPart >= 0) fOpen.fetch_add(1, std::memory_order_relaxed);
+      fPart = part;
+    }
     Told t;
     t.h = {f.pad, f.vel, fStage.beat() - ago * fStage.bpm() / 60, s.kind, s.slice, s.vary};
     t.start = fStart;

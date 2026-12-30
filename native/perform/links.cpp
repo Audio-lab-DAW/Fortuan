@@ -265,6 +265,29 @@ Learned learn(const Section& s, const std::vector<Hit>& hits, int cols, int rows
   return out;
 }
 
+std::vector<Free> freePads(const Learned& l, int cols, int rows) {
+  std::vector<Free> out;
+  std::vector<char> inside((size_t)(cols * rows));
+  for (auto& s : l.shapes) for (int p : s.holes) if (p >= 0 && p < cols * rows) inside[(size_t)p] = 1;
+  for (int b = 0; b < cols * rows; ++b) {
+    if (l.of(b)) continue;
+    double best = 1e9;
+    Free f{b, -1, 1, 0};
+    for (auto& k : l.links) {
+      if (k.pad < 0 || k.pad >= cols * rows || k.stem < 0) continue;
+      const int dx = std::abs(k.pad % cols - b % cols), dy = k.pad / cols - b / cols;
+      const double dist = std::hypot(dx, dy) + (dy > 0 ? .01 : 0);
+      if (dist < best) best = dist, f.lead = k.pad, f.ring = std::max(dx, std::abs(dy));
+    }
+    if (f.lead < 0) break;
+    const bool in = inside[(size_t)b];
+    if (in) f.ring = 1;
+    f.amount = (float)std::min(1., (in ? .15 : .5) + .2 * (best - 1));
+    out.push_back(f);
+  }
+  return out;
+}
+
 Table::Table(const Section& s, const Learned& l, const std::vector<Vary>& v, int cols, int rows) : fLen(s.len) {
   std::map<int, const Slice*> byId;
   for (auto& x : s.slices) byId[x.id] = &x;
@@ -302,23 +325,14 @@ Table::Table(const Section& s, const Learned& l, const std::vector<Vary>& v, int
   }
   for (auto& x : s.slices) if (!taken.count(x.id)) fBacking.push_back(x.id);
 
-  // free pads in and round a shape: variations of the nearest linked pad, the further away the further from the song
-  for (auto& sh : l.shapes)
-    for (int ring = 0; ring < 2; ++ring)
-      for (int b : ring ? sh.around : sh.holes) {
-        if (b < 0 || b >= PADS || fPad[(size_t)b].voices) continue;
-        double best = 1e9;
-        for (int a : sh.pads) {
-          if (a >= PADS || !fPad[(size_t)a].voices) continue;
-          const double dx = a % cols - b % cols, dy = a / cols - b / cols, dist = std::hypot(dx, dy) + (dy > 0 ? .01 : 0);
-          if (dist < best) best = dist, fPad[(size_t)b].lead = a;
-        }
-        if (best < 1e9) fPad[(size_t)b].amount = (float)std::min(1., (ring ? .5 : .15) + .2 * (best - 1));
-      }
-  (void)rows;
+  for (auto& f : freePads(l, cols, rows)) {
+    if (f.pad >= PADS || f.lead >= PADS || fPad[(size_t)f.pad].voices || !fPad[(size_t)f.lead].voices) continue;
+    Pad& p = fPad[(size_t)f.pad];
+    p.lead = f.lead; p.ring = f.ring; p.amount = f.amount;
+  }
 }
 
-Plays Table::hit(int pad, double beat, float you, float reach) {
+Plays Table::hit(int pad, double beat, float you, float reach, int open) {
   Plays out;
   if (pad < 0 || pad >= PADS || !std::isfinite(beat)) return out;
   const Pad& p = fPad[(size_t)pad];
@@ -345,7 +359,7 @@ Plays Table::hit(int pad, double beat, float you, float reach) {
     }
   }
   const Pad& from = p.lead >= 0 ? fPad[(size_t)p.lead] : p;
-  if (!from.voices) return out;
+  if (!from.voices || (p.lead >= 0 && p.ring > open)) return out;
   // what its sound does at this place of the song: the one that began last
   const auto b = fVoice.begin() + from.voice0, end = b + from.voices;
   auto it = std::upper_bound(b, end, x + 1. / 3, [](double t, const Voice& v) { return t < v.at; });

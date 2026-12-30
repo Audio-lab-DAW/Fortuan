@@ -63,6 +63,8 @@ class Deck {
   void reach(float x) { fReach.store(x, std::memory_order_relaxed); }
   void band(bool on) { fBand.store(on, std::memory_order_relaxed); }
   void rescue(bool on) { fRescue.store(on, std::memory_order_relaxed); }
+  // free pads open up while you play: those beside yours first, a ring more after every 8 bars in which you played
+  int open() const { return fOpen.load(std::memory_order_relaxed); }
   double beat() const { return fBeat.load(std::memory_order_relaxed); }   // of the song, goes on over the loop's end
   double bpm() const { return fBpm.load(std::memory_order_relaxed); }
   int lost() const { return fLost.load(std::memory_order_relaxed); }
@@ -105,13 +107,15 @@ class Deck {
   std::atomic<float> fFollow{1}, fReach{.5f};
   std::atomic<double> fBeat{0}, fBpm{0};
   std::atomic<uint32_t> fSaid{0};
-  std::atomic<int> fLost{0};
+  std::atomic<int> fLost{0}, fOpen{1};
 
   // the sound thread
   Turn* fTurn = nullptr;
   Stage fStage;
   float fGain = 0;
   uint32_t fStart = 0;
+  static constexpr double OPENS = 32;  // beats
+  long long fPart = -1;               // of OPENS beats, the last one with a hit
 };
 
 }  // namespace fn::perform

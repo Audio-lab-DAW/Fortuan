@@ -239,6 +239,18 @@ static void replay(int songs) {
     for (double b = 0; b < 16; b += .37) { const Plays y = t.hit(pad, b); bad += y.kind != Plays::Variation || y.play[0].vary / 10 != y.play[0].slice; }
   }
   ok(led >= 10 && !bad, std::to_string(led) + " free pads beside the shapes play variations");
+  int none = 0, far = 0, wrong = 0, known = 0;
+  float near = 0, most = 0;
+  for (int pad = 0; pad < 64; ++pad) known += l.of(pad) != nullptr;
+  const auto free = freePads(l, 8, 8);
+  for (auto& f : free) {
+    none += t.hit(f.pad, 3.3, 0, .5f, f.ring - 1).kind != Plays::Nothing;
+    wrong += t.hit(f.pad, 3.3, 0, .5f, f.ring).kind != Plays::Variation;
+    far = std::max(far, f.ring);
+    if (f.ring == 1) near = std::max(near, f.amount); else most = std::max(most, f.amount);
+  }
+  ok((int)free.size() + known == 64 && !none && !wrong && far > 1, "every other pad has a variation, silent until its ring opens (" + std::to_string(far) + " rings)");
+  ok(most > near, "further away is further from the song");
   const auto t0 = std::chrono::steady_clock::now();
   int sum = 0;
   for (int i = 0; i < 1000000; ++i) sum += t.hit(i % 64, i * .013, .5f).n;
@@ -762,6 +774,18 @@ static void deck() {
     int n = 0;
     for (int i = (int)fpb; i < turn - 200; ++i) n += l[(size_t)i] != wantL[(size_t)i];
     ok(n == 0, "pulled to the song, hits 15 ms early in blocks of any size: " + std::to_string(n) + " samples differ after the first beat");
+  }
+  ok(d.open() == 1, "the pads beside yours first");
+  {
+    std::vector<std::pair<double, int>> on;
+    const int parts = 3, turns = (int)std::ceil(parts * 32 / m.s.len);
+    for (int i = 0; i < turns; ++i) for (auto& x : at) on.push_back({x.first + i * m.s.len, x.second});
+    d.play(false); run(d, 1000, m.a->rate, {}, 0, l, r); d.play(true);
+    run(d, (int)(parts * 32 * fpb - .5 * fpb), m.a->rate, on, 0, l, r);
+    const int after = d.open();
+    d.play(false); run(d, 1000, m.a->rate, {}, 0, l, r); d.play(true);
+    run(d, (int)(parts * 32 * fpb), m.a->rate, {}, 0, l, r);
+    ok(after == parts && d.open() == 1, "a ring more after every 8 bars you play (" + std::to_string(after) + "), none while you do not");
   }
   d.forget();
   ok(d.learning() && d.learned().links.empty() && d.hits() == 0, "forgotten: it learns again");

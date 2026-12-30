@@ -60,6 +60,7 @@ class Stage {
   void push(double bpm) { fClock.speed(bpm); }  // another speed by hand
   void band(bool on) { fBand = on; }     // off: only what the pads play is heard
   void reach(float x) { fReach = x; }    // how far the free pads go from the song: 0 near, .5 as the pad lies, 1 far
+  void open(int ring) { fOpen = ring; }  // free pads up to this ring sound (Free::ring)
   void rescue(bool on) { fRescue = on; }  // a part whose pad is left alone for a while is played by the song again, until the next hit
   void strict(bool on) { fStrict = on; }  // a linked pad away from its moments: nothing
   struct Said { Plays::Kind kind = Plays::Nothing; double beat = 0; int slice = -1, vary = -1; };
@@ -107,6 +108,7 @@ class Stage {
   Set* fSet = nullptr;
   FollowYou fClock;
   float fYou = 0, fReach = .5f;
+  int fOpen = Table::PADS;
   bool fBand = true, fRescue = false, fStrict = false;
   std::array<double, Table::PADS> fLast{};  // the beat of each pad's last hit
   double fSpeed = 1;

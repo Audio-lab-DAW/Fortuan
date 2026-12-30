@@ -47,7 +47,7 @@ class SongPads {
 
   // what a pad is, for its light. Meaning only: the look is made in push_song_light.h
   enum class Says : uint8_t { Empty, Heard, Learning, Linked, Next, Now, Variation, OffSong };
-  struct Pad { Says says = Says::Empty; float level = 0; int stem = -1; };
+  struct Pad { Says says = Says::Empty; float level = 0; int stem = -1; };  // Next: level .5 a beat before, 1 half a beat before
   Pad pad(int i, double sinceHit) const;
 
  private:
@@ -58,8 +58,9 @@ class SongPads {
   bool fOn = false, fTold = false;
   int fAt = 0;
   float fFollow = 1, fReach = .5f;
-  bool fBand = true, fRescue = true;
-  struct Known { int stem = -1; float sure = 0; bool linked = false, free = false; std::vector<double> at; };
+  bool fBand = true, fRescue = false;  // Ilja, 30 Dec 2026: a part you leave stays silent
+  int fClicks = 0;
+  struct Known { int stem = -1; float sure = 0; bool linked = false; int ring = 0; std::vector<double> at; };
   std::array<Known, 64> fKnown;
   std::array<perform::Deck::Heard, 64> fSaid;
 };

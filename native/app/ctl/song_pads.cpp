@@ -139,11 +139,9 @@ void SongPads::learned() {
       if (to.stem < 0) to.stem = s.stem;
     }
   }
-  for (auto& s : l.shapes) {
-    int stem = -1;
-    for (int p : s.pads) if (p >= 0 && p < 64 && stem < 0) stem = fKnown[(size_t)p].stem;
-    for (auto* v : {&s.holes, &s.around})
-      for (int p : *v) if (p >= 0 && p < 64 && !fKnown[(size_t)p].linked && !fKnown[(size_t)p].free) { fKnown[(size_t)p].free = true; fKnown[(size_t)p].stem = stem; }
+  for (auto& f : perform::freePads(l, 8, 8)) {
+    Known& to = fKnown[(size_t)f.pad];
+    to.ring = f.ring; to.stem = fKnown[(size_t)f.lead].stem;
   }
 }
 
@@ -174,19 +172,22 @@ SongPads::Pad SongPads::pad(int i, double sinceHit) const {
   if (fDeck->learning()) return k.linked ? Pad{Says::Learning, k.sure, stem} : sinceHit < 8 ? Pad{Says::Heard, 1, -1} : Pad{};
   if (k.linked) {
     if (fDeck->playing()) {
-      const double len = loop->song.len, from = std::fmod(std::floor(fDeck->beat() * 2) / 2 + .5, len);  // the half beat that comes
-      for (double x : k.at) if (x >= from - 1e-6 && x < from + .5 - 1e-6) return {Says::Next, 1, stem};
+      const double len = loop->song.len, now = std::floor(fDeck->beat() * 2) / 2;
+      for (int ahead = 1; ahead < 3; ++ahead) {  // the half beat that comes, and the one after it
+        const double from = std::fmod(now + .5 * ahead, len);
+        for (double x : k.at) if (x >= from - 1e-6 && x < from + .5 - 1e-6) return {Says::Next, 1.f / (float)ahead, stem};
+      }
     }
     return {Says::Linked, k.sure, stem};
   }
-  return k.free ? Pad{Says::Variation, 1, stem} : Pad{};
+  return k.ring && k.ring <= fDeck->open() ? Pad{Says::Variation, 1, stem} : Pad{};
 }
 
 const char* SongPads::dialName(int i) { static const char* n[] = {"Follow", "Vary", "Rest", "Fill in"}; return n[i & 3]; }
 std::string SongPads::dialText(int i) const {
   switch (i) {
     case 0: return fFollow < .005f ? "Song" : std::fabs(fFollow - 1) < .005f ? "You" : std::to_string((int)std::lround(fFollow * 100)) + "%";
-    case 1: return std::to_string((int)std::lround(fReach * 100)) + "%";
+    case 1: { static const char* n[] = {"Close", "Near", "By pad", "Far", "Wild"}; return n[std::clamp((int)std::lround(fReach * 4), 0, 4)]; }
     case 2: return fBand ? "On" : "Off";
     default: return fRescue ? "On" : "Off";
   }
@@ -194,7 +195,10 @@ std::string SongPads::dialText(int i) const {
 void SongPads::follow(float f) { fFollow = std::clamp(f, 0.f, 2.f); fDeck->follow(fFollow); }
 void SongPads::turn(int i, int c) {
   if (i == 0) follow(fFollow + .02f * (float)c);
-  if (i == 1) { fReach = std::clamp(fReach + .01f * (float)c, 0.f, 1.f); fDeck->reach(fReach); }
+  if (i == 1) {  // five steps
+    fClicks += c;
+    if (const int go = fClicks / 6) { fClicks -= go * 6; fReach = std::clamp(fReach + .25f * (float)go, 0.f, 1.f); fDeck->reach(fReach); }
+  }
   if (i == 2) { fBand = c > 0; fDeck->band(fBand); }
   if (i == 3) { fRescue = c > 0; fDeck->rescue(fRescue); }
 }

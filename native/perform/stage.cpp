@@ -167,7 +167,7 @@ Stage::Said Stage::hit(int pad, int at, double ago) {
   if (!fSet) return said;
   at = std::max(0, at);
   const double sec = at / fSet->stems->rate, fpb = fSet->fpb, beat = fClock.beat() + sec * fClock.bpm() / 60;
-  const Plays p = fSet->table.hit(pad, beat - ago * fClock.bpm() / 60, fYou, fReach);
+  const Plays p = fSet->table.hit(pad, beat - ago * fClock.bpm() / 60, fYou, fReach, fOpen);
   if (pad >= 0 && pad < Table::PADS) fLast[(size_t)pad] = beat;
   if (fStrict && p.kind == Plays::Variation && fSet->table.leads(pad) < 0) return said;
   said.kind = p.kind; said.beat = beat;

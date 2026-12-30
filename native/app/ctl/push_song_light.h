@@ -25,7 +25,7 @@ inline PadLight songLight(const SongPads::Pad& p, uint32_t rgb, const PadLevels&
     case S::Heard: return at(0xffffff, 1);                                           // hit, not known yet
     case S::Learning: return at(rgb, std::max(2, (int)std::lround(p.level * lv.info)));  // the surer, the brighter
     case S::Linked: return at(rgb, lv.rest);
-    case S::Next: return at(rgb, lv.info);
+    case S::Next: return at(rgb, p.level < 1 ? (lv.rest + lv.info + 1) / 2 : lv.info);  // it grows until it is time
     case S::Now: return at(0xffffff, lv.flash);
     case S::Variation: return at(rgb, 1);
     case S::OffSong: return at(0xffffff, 2);
