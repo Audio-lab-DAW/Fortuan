@@ -846,6 +846,10 @@ void pluginsOff(bool off) {
 }
 void start() { startEngine(); }
 bool command(const std::string& line) { return commandLine(line); }
+void liveNote(const std::string& id, bool on, int pitch, float vel) {
+    if (id.empty() || id.size() >= sizeof(Eng::LiveEv::id)) return;
+    pushLive(id, on ? LV_ON : LV_OFF, pitch, on ? vel : 0.f);
+}
 bool pingLine(const std::string& line) {
     if (line.find("\"ping\"") == std::string::npos) return false;
     Msg m; std::string rq;

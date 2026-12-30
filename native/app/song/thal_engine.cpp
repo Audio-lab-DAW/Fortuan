@@ -143,13 +143,18 @@ class ThalEngine : public Engine {
     if (j.size() < 2) return;
     postOf([q = "{\"cmd\":\"autobase\"," + j.substr(1)] { thal::command(q); });
   }
-  void liveNote(const std::string& track, bool on, int p, float v) override {
-    std::string id;
-    for (char ch : track) if (ch != '"' && ch != '\\') id += ch;
-    char b[64];
-    std::snprintf(b, sizeof b, "\",\"p\":%d,\"v\":%.3f}", p, on ? v : 0.f);
-    std::string cmd = std::string("{\"cmd\":\"live\",\"t\":\"") + (on ? "on" : "off") + "\",\"n\":\"" + id + b;
-    post([cmd] { thal::command(cmd); });
+  void liveNote(const std::string& track, bool on, int p, float v) override { noteNow(track, on, p, v); }
+  // A key, without the engine thread's queue while that has nothing to do. With work waiting it goes behind it, so that a
+  // track just added is there when its first note comes.
+  void noteNow(const std::string& track, bool on, int p, float v) {
+    {
+      std::lock_guard<std::mutex> g(fQM);
+      if (fQ.empty() && !fWorking) { thal::liveNote(track, on, p, v); return; }
+    }
+    post([track, on, p, v] { thal::liveNote(track, on, p, v); });
+  }
+  std::function<void(const std::string&, bool, int, float)> directNotes() override {  // a MIDI thread's way in
+    return [](const std::string& track, bool on, int p, float v) { thal::liveNote(track, on, p, v); };
   }
   // task NGP2: the preview voice (lock-free hand-over in the engine, never the command lock: straight from the UI thread)
   void playPreview(const std::vector<float>& L, const std::vector<float>& R, double rate, float gain) override { thal::previewPlay(L, R, rate, gain); }
@@ -308,6 +313,8 @@ class ThalEngine : public Engine {
     return true;
   }
   void live(const std::string& id, const char* kind, int p, double v) override {
+    const bool on = std::strcmp(kind, "on") == 0;
+    if (on || std::strcmp(kind, "off") == 0) { noteNow(id, on, p, (float)v); return; }
     std::string q;  // a track id is plain text (letters, digits, '-', '_'); quotes and backslashes are dropped
     for (char c : id) if (c != '"' && c != '\\') q += c;
     char b[64];
@@ -895,8 +902,10 @@ class ThalEngine : public Engine {
         if (fQ.empty()) return;
         f = std::move(fQ.front());
         fQ.pop_front();
+        fWorking = true;
       }
       f();
+      { std::lock_guard<std::mutex> g(fQM); fWorking = false; }
       if (fNextId) watchNext();
     }
   }
@@ -1046,6 +1055,7 @@ class ThalEngine : public Engine {
   std::mutex fQM;
   std::condition_variable fQC;
   std::deque<std::function<void()>> fQ;
+  bool fWorking = false;  // under fQM: the engine thread is in a job
   std::shared_ptr<std::string> fKnobs;  // under fQM: the values of the last job in fQ, when that is one of params()
   bool fQuit = false;
   std::string fReportOf;        // under fM: the watched track, its instrument's last report
