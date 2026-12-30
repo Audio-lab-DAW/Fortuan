@@ -2540,11 +2540,26 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
   }
   // an empty song: what to do first (task EASE), under the last track, else in the middle of the rows
   emptyHint.clear();
+  emptyPlus = SkRect::MakeEmpty();
   if (!S->liveOn && !fS->recording() && !fS->recordingAudio && std::none_of(S->tracks.begin(), S->tracks.end(), [](const song::Track& t) { return !t.clips.empty(); })) {
     const SkRect room = SkRect::MakeLTRB(std::max(0.f, xOf(0)), 0, bounds().width(), std::min(bounds().height(), fS->masterTop() - v.y0));
     const float end = fS->fRowY[S->tracks.size()] - v.y0;
+    // one big plus (Ilja's pick EM1, 30 Dec 2026), under the Master, where it lies on no track; else one line
+    const float under = std::max(0.f, std::max(fS->contentHeight(), fS->masterTop() + fS->fV.masterH) - v.y0), free = bounds().height() - under;
+    if (room.width() >= 240 && free >= 170) {
+      const float cy = under + std::min(free / 2, 180.f);
+      emptyPlus = SkRect::MakeXYWH(std::round(room.centerX() - 100), std::round(cy - 75), 200, 150);
+      c->drawRRect(SkRRect::MakeRectXY(emptyPlus, 3, 3), fillP(th.panel));
+      c->drawRRect(SkRRect::MakeRectXY(emptyPlus.makeInset(0.5f, 0.5f), 3, 3), lineP(th.line));
+      const float px = emptyPlus.centerX(), py = emptyPlus.top() + 58;
+      c->drawRect(SkRect::MakeLTRB(px - 26, py - 2, px + 26, py + 2), fillP(th.ink));
+      c->drawRect(SkRect::MakeLTRB(px - 2, py - 26, px + 2, py + 26), fillP(th.ink));
+      emptyHint = S->tracks.empty() ? "Add a track" : "Drop a sound here";
+      textAt(c, x, emptyHint, std::round(px - textW(x, emptyHint, 15) / 2), emptyPlus.top() + 122, 15, th.ink);
+    }
     const std::string say = S->tracks.empty() ? "Right-click here to add a track" : "Double-click an instrument track for a clip, or drop a sound on a track";
-    if (emptyLine(c, x, say, room, end + 40) || emptyLine(c, x, say, room, room.centerY())) emptyHint = say;
+    if (!emptyPlus.isEmpty()) {}
+    else if (emptyLine(c, x, say, room, end + 40) || emptyLine(c, x, say, room, room.centerY())) emptyHint = say;
   }
   // the Automation editor on a lane: what is above and under it a little darker, in the same way
   if (const SkRect slot = fS->autoSlot(); !slot.isEmpty()) {
