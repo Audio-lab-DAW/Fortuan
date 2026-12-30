@@ -2942,6 +2942,38 @@ int main(int argc, char** argv) {
           check(lit == "1--2", "Echo: the first repeat lights up half a second after the hit, the second after a second (" + lit + ")");
           check(on && calm > 0 && !v->moving() && q.host.frames - after < 3, "Echo: its picture waits for the next repeat and then rests (" + std::to_string(calm) + " frames)");
         }
+        {  // Strip: every chain has a picture of its own, and what it lets you take hold of moves one dial
+          const DeviceDef& st = *Catalog::get().fx("dbus");
+          const InstPic* pic = fxPic("dbus");
+          const SkSize z = SkSize::Make(pic->width, 202);
+          auto page = SkSurfaces::Raster(SkImageInfo::MakeN32Premul((int)z.width() * 6, 404, SkColorSpace::MakeSRGB()));
+          page->getCanvas()->scale(2, 2);
+          int k = 0;
+          for (const char* job : {"drums", "vocal", "master"}) {
+            DeviceState m = DeviceState::fresh(st, "t");
+            m.s["job"] = job;
+            for (const char* q : {"clean", "ess", "even", "body", "air", "low", "tilt", "glue", "warm", "wide", "loud"}) m.v[q] = 50;
+            std::vector<PicHandle> hs;
+            pic->handles(st, m, z, PicUi{}, hs);
+            check(!hs.empty(), std::string("Strip, ") + job + ": " + std::to_string(hs.size()) + " things to take hold of");
+            for (auto& h : hs) {
+              DeviceState n = m;
+              h.set(n, {h.x + 12, h.y - 12}, {12, -12});
+              check(h.x > 0 && h.x < z.width() && h.y > 14 && h.y < z.height() && n.v != m.v, std::string("Strip, ") + job + ": " + h.id + " moves");
+            }
+            PicArgs a{st, m, st.color, r.win.theme()};
+            a.text = &r.text;
+            page->getCanvas()->save();
+            page->getCanvas()->translate(z.width() * k++, 0);
+            page->getCanvas()->drawRect(SkRect::MakeSize(z), SkPaint(SkColor4f::FromColor(0xff07080c)));
+            pic->paint(page->getCanvas(), z, a, PicUi{});
+            page->getCanvas()->restore();
+          }
+          SkPixmap pm;
+          page->peekPixels(&pm);
+          SkFILEWStream f((out + "/strip.png").c_str());
+          check(SkPngEncoder::Encode(&f, pm, {}), "Strip: its pictures");
+        }
         // the Drive's picture bends its wave through the curve the engine uses
         const DeviceDef& dr = *Catalog::get().fx("drive");
         DeviceState s = DeviceState::fresh(dr, "t");
