@@ -1083,6 +1083,26 @@ A cast is a recorded sound as a wavetable that keeps how it moves: single cycles
 - `fHeadMore`: buttons a device adds to its presets row must be counted there (Drum kit, the kick's Pitch, Amp, Draw,
   Reset), or the packer leaves the room under them empty.
 
+### Move, Distort, Widen, Chop, the plate's sheets, One note, Back in (28 Dec 2026)
+- Engine `dev_move.h`, `dev_heat.h` (Distort), `dev_widen.h`, `dev_chop.h`; the formulas the pictures share with it stand in
+  `move_plan.h`, `heat_curves.h`, `chop_plan.h`, `hall_sheets.h`. Change a formula there and both change. Dials, choices and
+  presets: `tools/native-lab/five_effects.py` writes them into catalog.json (run it again after a conflict).
+- Pictures `fx_pics_move.cpp`, `fx_pics_heat.cpp`, `fx_pics_widen.cpp`, `fx_pics_chop.cpp`, the plate in `fx_pics_plate.cpp`.
+  Nothing in them is decoration: every control has a shape, a colour or a movement of its own, and live numbers (`num_kit.h`) say
+  what the device does right now. They read `drRead`: the slots 0 and 1 are always the wet and the input level, a device's own
+  numbers begin with the third (`thalamus/parts/render.inc`).
+- A choice that is on or off in the song but has two names in the catalog (`chk` with two `o`) is shown as a choice of these two
+  (`ChoiceDef::tick`): Voice's Size, which is `keep`.
+- Distort `soft` (30 Dec, Ilja: "softer, but at the same time harder"): two followers compare what lies above 3.5 kHz before and after, a
+  shelf holds the difference down (`softAllow`, `softFloor` in heat_curves.h). Judge a new preset with the highs at or below the dry ones.
+- Voice `one` and `note`: every voiced sound goes to that note. Between two grains that stand apart it is silent (`Grains::norm`).
+- Rack `back` and `after`: `BackIn` in `dev_rack.h`. The chains run in pieces of at most 128 frames while it is on; what goes round
+  is held at the level that was played, and that level sinks over 3 s. At 0 the Rack takes its old way, sample for sample.
+- Rack `split` (30 Dec 2026, `rack_split.h`): `off two three ms lr hits`, with `x1 x2 sens len`. A chain's `to` is `"1"` to `"3"` or `"all"`;
+  without it the chains take the parts in turn, so take a chain out only after `racks::pinned` (`rack_parts.h`). A part no chain hears
+  passes, a muted chain keeps its part. `split` and the number of chains are part of the Rack's shape (the picture tells `"chains"`, not
+  `"ch"`, when it adds one); `to` and the dials are live. The parts' levels are the Rack's report (`drRead`).
+
 ### Tide and Tide Notes (25 Dec 2026, `fx_pics10.cpp`)
 - One law for all of them: `engine/core/water.h` (`Swell`: waves that are back at their start after every cycle; `Stones`: rings that run to
   the banks and back). The effect (`dev_tide.h`), the note effect (`dev_notefx4.h`, its rule in `water_plan.h`) and both pictures ask it, so

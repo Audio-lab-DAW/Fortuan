@@ -137,8 +137,9 @@ add_library(fn_core STATIC
   song/devices_edit.cpp song/fx_groups.cpp song/double_clip.cpp song/join.cpp song/knobs.cpp song/pad_slide.cpp song/plugs.cpp song/standby.cpp song/finished.cpp devices/song_link.cpp devices/note_lengths.cpp devices/own_presets.cpp devices/macros.cpp arrange/macro_turn.cpp devices/track_pick.cpp devices/dock.cpp devices/dock_groups.cpp devices/mods.cpp devices/track_strip.cpp  # stage 9 part 2
   devices/family.cpp devices/drag.cpp devices/quick_add.cpp devices/sketch_picker.cpp  # task W2-A
   ctl/ump.cpp  # MIDI 2.0
-  devices/design.cpp devices/fx_pics.cpp devices/fx_pics2.cpp devices/fx_pics3.cpp devices/fx_pics4.cpp devices/fx_pics5.cpp devices/fx_pics6.cpp devices/fx_pics7.cpp devices/fx_pics8.cpp devices/fx_pics9.cpp devices/fx_pics10.cpp devices/gauge.cpp devices/choice_strip.cpp devices/vol_shape.cpp devices/pic_tools.cpp  # the redesigned devices
+  devices/design.cpp devices/fx_pics.cpp devices/fx_pics2.cpp devices/fx_pics3.cpp devices/fx_pics4.cpp devices/fx_pics5.cpp devices/fx_pics6.cpp devices/fx_pics7.cpp devices/fx_pics8.cpp devices/fx_pics9.cpp devices/fx_pics10.cpp devices/fx_pics_plate.cpp devices/gauge.cpp devices/choice_strip.cpp devices/vol_shape.cpp devices/pic_tools.cpp  # the redesigned devices
   devices/fx_pics_abac.cpp devices/fx_pics_colib.cpp devices/fx_pics_bsig.cpp devices/fx_pics_pcard.cpp  # creative devices, group Time
+  devices/fx_pics_move.cpp devices/fx_pics_heat.cpp devices/fx_pics_widen.cpp devices/fx_pics_chop.cpp  # Move, Distort, Widen, Chop
   devices/fx_pics_play.cpp devices/fx_pics_own.cpp  # creative devices, the notes
   devices/fx_pics_tala.cpp devices/fx_pics_chim.cpp devices/fx_pics_dune.cpp  # creative devices, group Spectrum
   devices/fx_pics_ceiba.cpp devices/fx_pics_obsid.cpp devices/fx_pics_serp.cpp devices/fx_pics_limiter.cpp rest/serpent.cpp  # group Ringing and feedback

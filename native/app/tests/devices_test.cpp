@@ -76,6 +76,7 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
   if (type == "drive") return {lin * 45, 1, lin * 45};  // into the curve: the Drive raises it first
   if (type == "sat") return {lin * 45, 1, lin * 45, lin * 9, lin * .6f};
   if (type == "side") return {quiet ? 1 : .2f + .7f * w};
+  if (type == "ftrack") return {lin, lin * .7f, lin * .4f};
   if (type == "reson") return {cut, cut / 4};
   if (type == "pcorr") return {quiet ? 0 : 220 * std::pow(2.f, (.6f * w - .3f) / 12), 57, std::pow(2.f, (.3f - .6f * w) / 12)};
   if (type == "dbus") return {lin, lin, lin * w, w * 3, 0, cut / 3};
@@ -136,6 +137,10 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     r[40] = w; r[41] = 6; r[42] = 2; r[43] = -1; r[44] = 0x6c8c;
     return r;
   }
+  if (type == "move") return {(float)std::sin(t * 6), lin * .8f, lin, (float)(t * 2)};           // the mover, how loud it comes out and went in, the song's beat
+  if (type == "heat") return {lin, lin * .8f, quiet ? 0.f : .6f * w, lin * 9, quiet ? 0.f : .5f * w};   // in, out, how far held back, how deep into the curve, how far the highs are held down
+  if (type == "widen") return {lin, lin * .5f, lin * .4f, 9 + 5 * w, -8 - 5 * w, 15 + 20 * w, 21 + 24 * w};  // the sound, two copies, their cents, their ms
+  if (type == "chop") return {lin, lin * .7f, 1 - .5f * w, (float)(t * 2)};                       // the sound, the pieces, how far they step back, the song's beat
   if (type == "colib") {  // 32 flowers, the sixteenth the song is at, then a flower, a speed and a level for each of four birds
     std::vector<float> r(45, 0.f);
     for (size_t i = 0; i < 32; ++i) r[i] = quiet ? 0.f : .05f + .3f * std::fabs((float)std::sin((double)i));
@@ -1076,6 +1081,203 @@ void sketchChecks(const std::string&) {
 
 #include "sound_dials_checks.h"
 
+// The plate reverb's sheet (fx_pics_plate.cpp; Ilja, 28 Dec 2026): every control has a shape of its own on it, and pulling a
+// grab point where it stands changes nothing
+static void plateSheet(const std::string& out) {
+  const DeviceDef& d = *Catalog::get().fx("hall");
+  const InstPic& pic = *fxPic("hall");
+  Rig r(100, 100);
+  constexpr int W = 300, H = 236;
+  const auto start = [&] {
+    DeviceState s = DeviceState::fresh(d, "plate");
+    for (auto& [k, v] : std::map<std::string, double>{{"decay", 2}, {"size", 1.2}, {"pdl", 20}, {"damp", 7000}, {"lowcut", 80}, {"diff", 70}, {"mod", 35}, {"rate", .6}, {"shim", 0}, {"duck", 0}, {"width", 100}, {"mix", 40}, {"out", 0}}) s.v[k] = v;
+    s.s["mode"] = "plate";
+    s.s["freeze"] = "";
+    return s;
+  };
+  struct Look { std::string name; DeviceState s; };
+  std::vector<Look> looks{{"start", start()}};
+  for (auto& [k, v] : std::vector<std::pair<std::string, double>>{{"decay", .4}, {"decay", 12}, {"pdl", 0}, {"pdl", 250}, {"damp", 1200}, {"damp", 20000}, {"lowcut", 20}, {"lowcut", 700}, {"size", .5}, {"size", 2}, {"diff", 100},
+                                                                  {"mod", 0}, {"mod", 100}, {"rate", .05}, {"rate", 3}, {"shim", 40}, {"shim", 100}, {"duck", 50}, {"duck", 100}, {"width", 0}, {"width", 200}, {"mix", 10}, {"mix", 100}, {"out", -12}, {"out", 12}}) {
+    DeviceState s = start();
+    s.v[k] = v;
+    looks.push_back({d.param(k)->label + " " + std::to_string((int)v), s});
+  }
+  { DeviceState s = start(); s.s["freeze"] = "1"; looks.push_back({"Freeze", s}); }
+  auto draw = [&](SkCanvas* c, const DeviceState& s) {
+    PicArgs a{d, s, d.color, r.win.theme()};
+    a.text = &r.text;
+    c->drawRect(SkRect::MakeWH(W, H), SkPaint(SkColor4f::FromColor(0xff07080c)));
+    pic.paint(c, SkSize::Make(W, H), a, PicUi{});
+  };
+  auto bits = [&](const DeviceState& s) {
+    auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H));
+    draw(surf->getCanvas(), s);
+    SkPixmap pm;
+    surf->peekPixels(&pm);
+    return std::vector<uint32_t>(pm.addr32(), pm.addr32() + W * H);
+  };
+  const auto base = bits(looks[0].s);
+  for (auto& l : looks) {
+    if (l.name == "start") continue;
+    const auto now = bits(l.s);
+    int other = 0;
+    for (int y = 18; y < H; ++y) for (int x = 0; x < W; ++x) other += base[(size_t)(y * W + x)] != now[(size_t)(y * W + x)];  // the numbers at the top do not count
+    check(other > 60, "plate: " + l.name + " shows on the sheet (" + std::to_string(other) + " points)");
+  }
+  // the grab points stand where their values are: taking one without moving it changes nothing, pulling it does
+  std::vector<PicHandle> hs;
+  const DeviceState s0 = [&] { DeviceState s = start(); s.v["shim"] = 50; s.v["duck"] = 50; return s; }();
+  pic.handles(d, s0, SkSize::Make(W, H), PicUi{}, hs);
+  check(hs.size() == 11, "plate: eleven grab points");
+  for (auto& h : hs) {
+    const std::string k = h.keys[0];
+    DeviceState s = s0;
+    h.set(s, {h.x, h.y}, {0, 0});
+    const double span = d.param(k)->hi - d.param(k)->lo, was = s0.v.at(k);
+    check(std::fabs(s.v[k] - was) < std::max(.03 * was, .012 * span) || k == "size", "plate: " + h.id + " stands at its value (" + std::to_string(was) + ", " + std::to_string(s.v[k]) + ")");
+    bool moves = false;
+    for (SkPoint to : {SkPoint{-14, 14}, SkPoint{14, -14}}) { DeviceState t = s0; h.set(t, {h.x + to.x(), h.y + to.y()}, to); moves = moves || std::fabs(t.v[k] - was) > .01 * span; }
+    check(moves && h.x >= 0 && h.x <= W && h.y >= 0 && h.y <= H, "plate: pulling " + h.id + " moves it, inside the picture");
+  }
+  // a short hit while it is looked at: its wave runs down the sheet, and is gone when the sound is
+  {
+    auto live = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W * 4 * 2, 202 * 2, SkColorSpace::MakeSRGB()));
+    SkCanvas* c = live->getCanvas();
+    c->clear(0xff07080c);
+    c->scale(2, 2);
+    const DeviceState s = start();
+    Heard h;
+    PicArgs a{d, s, d.color, r.win.theme()};
+    a.text = &r.text;
+    a.heard = &h;
+    a.under = true;
+    int shot = 0;
+    double slowest = 0;
+    std::vector<int> lit;
+    std::vector<std::vector<uint32_t>> frames;
+    for (int i = 0; i < 100; ++i) {
+      h.now = i / 30.;
+      const float in = i < 3 ? .8f : 0;
+      h.report = {in / 3, in};
+      auto one = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, 202));
+      one->getCanvas()->clear(SK_ColorTRANSPARENT);
+      const auto t0 = std::chrono::steady_clock::now();
+      pic.move(one->getCanvas(), SkSize::Make(W, 202), a, PicUi{});
+      slowest = std::max(slowest, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+      if (i == 2 || i == 8 || i == 25 || i == 90 || i == 99) {
+        SkPixmap pm;
+        one->peekPixels(&pm);
+        frames.emplace_back(pm.addr32(), pm.addr32() + W * 202);
+        if (i == 99) continue;
+        c->save();
+        c->translate((float)(W * shot++), 0);
+        pic.paint(c, SkSize::Make(W, 202), a, PicUi{});
+        pic.move(c, SkSize::Make(W, 202), a, PicUi{});
+        c->restore();
+      }
+    }
+    for (int k = 0; k < 4; ++k) {  // against the sheet long after it: the wave of the settings, still
+      int n = 0;
+      for (size_t q = 0; q < frames[4].size(); ++q) n += frames[(size_t)k][q] != frames[4][q];
+      lit.push_back(n);
+    }
+    check(lit[0] > 50 && lit[1] > 50 && lit[2] > 50 && lit[3] == 0, "plate: a hit moves the sheet, then it is still again (" + std::to_string(lit[0]) + ", " + std::to_string(lit[1]) + ", " + std::to_string(lit[2]) + ", " + std::to_string(lit[3]) + " points)");
+    std::printf("     plate: slowest live frame %.2f ms\n", slowest);
+    SkPixmap pm;
+    live->peekPixels(&pm);
+    SkFILEWStream f((out + "/plate-live.png").c_str());
+    SkPngEncoder::Encode(&f, pm, {});
+  }
+  // for the eye: all of them on one page
+  const int cols = 5, rows = ((int)looks.size() + cols - 1) / cols;
+  auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(cols * (W + 10) * 2, rows * (H + 30) * 2, SkColorSpace::MakeSRGB()));
+  SkCanvas* c = surf->getCanvas();
+  c->clear(0xff1b1c1f);
+  c->scale(2, 2);
+  for (size_t i = 0; i < looks.size(); ++i) {
+    c->save();
+    c->translate(5.f + (float)(i % cols) * (W + 10), 22.f + (float)(i / cols) * (H + 30));
+    fn::TextStyle st;
+    st.size = 12;
+    st.color = SK_ColorWHITE;
+    r.text.layout(looks[i].name, st, 300)->paint(c, 2, -18);
+    draw(c, looks[i].s);
+    c->restore();
+  }
+  SkPixmap pm;
+  surf->peekPixels(&pm);
+  SkFILEWStream f((out + "/plate-sheet.png").c_str());
+  check(SkPngEncoder::Encode(&f, pm, {}), "plate: the page of pictures");
+}
+
+// The Voice's One note and Tape speed and the Rack's way back, each as it stands with them on (28 Dec 2026): a page to look at
+static void extrasPics(const std::string& out) {
+  Rig r(100, 100);
+  constexpr int W = 300, H = 202;
+  std::vector<std::pair<const char*, DeviceState>> looks;
+  const DeviceDef &vo = *Catalog::get().fx("voice"), &ra = *Catalog::get().fx("ftrack");
+  auto voice = [&](std::map<std::string, std::string> s, std::map<std::string, double> v) {
+    DeviceState d = DeviceState::fresh(vo, "v");
+    for (auto& [k, x] : s) d.s[k] = x;
+    for (auto& [k, x] : v) d.v[k] = x;
+    looks.push_back({"voice", d});
+  };
+  voice({{"one", "1"}}, {{"note", 55}});
+  voice({{"one", "1"}, {"keep", "0"}, {"harm", "triad"}, {"scaleN", "minor"}}, {{"note", 48}, {"nv", 6}});
+  voice({{"keep", "0"}}, {{"pitch", -5}});
+  auto rack = [&](int n, double back, double after) {
+    DeviceState d = DeviceState::fresh(ra, "r");
+    std::vector<fm::Value> ch;
+    for (int i = 0; i < n; ++i) {
+      fm::ObjBuilder b;
+      b.set(fm::key("id"), fm::Value::str("c" + std::to_string(i)));
+      b.set(fm::key("n"), fm::Value::str(i ? "Echo" : "Dry"));
+      b.set(fm::key("g"), fm::Value::num(-3. * i));
+      b.set(fm::key("fx"), i ? fm::makeArr({newFx(*Catalog::get().fx("filter"), "f" + std::to_string(i))}) : fm::makeArr({}));
+      ch.push_back(b.build());
+    }
+    d.nest["ch"] = fm::makeArr(std::move(ch));
+    d.v["back"] = back;
+    d.v["after"] = after;
+    looks.push_back({"ftrack", d});
+  };
+  rack(3, 0, 30);
+  rack(3, 40, 30);
+  rack(7, 85, 400);
+  const auto split = [&](const char* how, int n) { rack(n, 0, 30); looks.back().second.s["split"] = how; };
+  split("three", 3);
+  split("hits", 1);
+  split("ms", 0);
+  split("two", 6);
+  auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(3 * (W + 10) * 2, (int)((looks.size() + 2) / 3) * (H + 10) * 2, SkColorSpace::MakeSRGB()));
+  SkCanvas* c = surf->getCanvas();
+  c->clear(0xff1b1c1f);
+  c->scale(2, 2);
+  std::vector<std::vector<uint32_t>> seen;
+  for (size_t i = 0; i < looks.size(); ++i) {
+    const DeviceDef& d = *Catalog::get().fx(looks[i].first);
+    PicArgs a{d, looks[i].second, d.color, r.win.theme()};
+    a.text = &r.text;
+    auto one = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H));
+    for (SkCanvas* q : {c, one->getCanvas()}) {
+      q->save();
+      if (q == c) q->translate(5.f + (float)(i % 3) * (W + 10), 5.f + (float)(i / 3) * (H + 10));
+      q->drawRect(SkRect::MakeWH(W, H), SkPaint(SkColor4f::FromColor(0xff07080c)));
+      fxPic(d.type)->paint(q, SkSize::Make(W, H), a, PicUi{});
+      q->restore();
+    }
+    SkPixmap pm;
+    one->peekPixels(&pm);
+    seen.emplace_back(pm.addr32(), pm.addr32() + W * H);
+    for (size_t k = 0; k + 1 < seen.size(); ++k) check(seen[k] != seen.back(), "extras: picture " + std::to_string(i) + " shows its own settings");
+  }
+  SkPixmap pm;
+  surf->peekPixels(&pm);
+  SkFILEWStream f((out + "/voice-rack.png").c_str());
+  check(SkPngEncoder::Encode(&f, pm, {}), "extras: the page of pictures");
+}
+
 int main(int argc, char** argv) {
   std::string out = "devices-out", ids = "";
   for (int i = 1; i + 1 < argc; ++i) {
@@ -1090,6 +1292,12 @@ int main(int argc, char** argv) {
     turnWaves(out);
     bothWaves(out);
     ballisticMoves(out);
+    std::printf("%d checks, %d failed\n", gChecks, gFails);
+    return gFails ? 1 : 0;
+  }
+  if (argc > 1 && std::string(argv[argc - 1]) == "--plate") {
+    plateSheet(out);
+    extrasPics(out);
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;
   }
@@ -1541,6 +1749,8 @@ int main(int argc, char** argv) {
     diceChecks(say);
     padSlideChecks(say);
   }
+  plateSheet(out);
+  extrasPics(out);
   touchPictures(out);
   turnWaves(out);
   bothWaves(out);
@@ -2723,9 +2933,9 @@ int main(int argc, char** argv) {
           bool all = true;
           for (size_t n : {1, 2, 4, 7, 9}) {
             t.nest["ch"] = fm::makeArr(std::vector<fm::Value>(xs.begin(), xs.begin() + (long)n));
-            all = grabs(ra, t, (std::to_string(n) + " chains").c_str()) == (int)std::min<size_t>(n, 7) * 2 && all;
+            all = grabs(ra, t, (std::to_string(n) + " chains").c_str()) == (int)std::min<size_t>(n, 7) * 2 + 1 && all;
           }
-          check(all, "Rack: every chain has its level and its place to take hold of");
+          check(all, "Rack: every chain has its level and its place to take hold of, and the way back its amount");
           t.nest["ch"] = fm::makeArr({xs[2], xs[3]});
           const std::optional<PicHandle> g1 = has(ra, t, "g1");
           DeviceState u = t;
@@ -2739,6 +2949,35 @@ int main(int argc, char** argv) {
           tr.set(fm::key("fx"), fm::makeArr({fxValue(fm::Value(), u)}));
           const auto back = devicesOfTrack(tr.build());
           check(back.size() == 1 && fm::equal(back[0].nest.at("ch"), u.nest["ch"]), "Rack: the song keeps the chains");
+          // split: the parts above the chains, a word beside each chain, a click on a free part gives it a chain
+          DeviceState w = DeviceState::fresh(ra, "w");
+          ks2.clear();
+          w.s["split"] = "three";
+          check(grabs(ra, w, "split, no chains") == 2, "Rack: three parts have two borders to drag");
+          for (int k = 0; k < 3; ++k) {
+            const double at[3] = {30, 120, 270};
+            ks2.clear();
+            check(rack->tap(ra, w, box, {(float)at[k], 35}, ks2) && ks2 == std::vector<std::string>{"chains"} && w.nest["ch"].size() == (size_t)k + 1, "Rack: a click on a free part adds its chain");
+          }
+          check(w.nest["ch"].at(0).get("to").str() == "1" && w.nest["ch"].at(1).get("to").str() == "2" && w.nest["ch"].at(2).get("to").str() == "3" && w.nest["ch"].at(2).get("n").str() == "Highs", "Rack: each part has a chain with its name");
+          check(!liveText(w, "chains") && paramsEntry("t1", 0, w, "x1").find("\"x1\"") != std::string::npos, "Rack: a new chain builds it anew, a border moves live");
+          ks2.clear();
+          check(rack->tap(ra, w, box, {30, 35}, ks2) && ks2 == std::vector<std::string>{"menu:split"} && ra.choice("split"), "Rack: a click on a part that has a chain opens the ways to split");
+          const std::optional<PicHandle> b1 = has(ra, w, "x1"), b2 = has(ra, w, "x2");
+          DeviceState m = w;
+          if (b1) b1->set(m, {b2 ? b2->x + 40 : 200, b1->y}, {0, 0});
+          check(b1 && b2 && m.v["x1"] * 1.2 < w.v["x2"], "Rack: the lower border stays under the upper one");
+          bool cycled = false;
+          for (float y = 56; y < 110 && !cycled; y += 4) {
+            DeviceState q = w;
+            ks2.clear();
+            cycled = rack->tap(ra, q, box, {140, y}, ks2) && ks2 == std::vector<std::string>{"ch"} && q.nest["ch"].at(0).get("to").str() == "2";
+          }
+          check(cycled, "Rack: a click on a chain's part gives it the next one");
+          for (const char* how : {"two", "ms", "lr", "hits"}) {
+            w.s["split"] = how;
+            check(grabs(ra, w, how) == 7 + (std::string(how) == "two" || std::string(how) == "hits"), std::string("Rack: split by ") + how);
+          }
         }
         // ---- Sing: the picture of a made-up voice, and what the engine gets to stay in key
         const DeviceDef& si = *Catalog::get().fx("sing");
@@ -2857,6 +3096,7 @@ int main(int argc, char** argv) {
           ++shown;
           if (pic->told({}) || pic->told(madeReport(d.type, 0, true)) || !pic->told(madeReport(d.type, .1))) mute += " " + d.type;
           std::vector<std::pair<std::string, DeviceState>> S = {{"new", DeviceState::fresh(d, "t")}};
+          if (d.type == "ftrack") S[0].second.s["split"] = "three";  // a Rack that splits nothing has no parts to light
           for (auto& pr : d.presets) { S.push_back({pr.id, S[0].second}); S.back().second.apply(d, pr); }
           for (double e : {0., 1.}) { S.push_back({e ? "all up" : "all down", S[0].second}); for (auto& q : d.params) S.back().second.v[q.k] = e ? q.hi : q.lo; }
           constexpr int kRim = 30;

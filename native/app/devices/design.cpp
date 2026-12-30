@@ -79,7 +79,7 @@ const Line kLines[] = {
      " || Orbit > Orbit: c:osync / c:onote / cap* oper | Loop: odec= insp= loop="
      " || Space > Place: c:place / c:shold c:smute | Room: sp! + curve exp | Light delay: c:pdsync / c:pdnote / pdel | Tone: lo= hi= res= | Drift: drift drate"},
     {"voice", false,
-     "Voice > Character: c:ch / c:rg | Tune: c:key / c:scaleN / corr! + spd* | Shift: c:keep / pitch* fm* | ~Output: mix*"
+     "Voice > Character: c:ch / c:rg | Tune: c:key / c:scaleN / corr! + spd* | One note: c:one / note* | Shift: c:keep / pitch* fm* | ~Output: mix*"
      " || Choir > Choir: c:harm / nv* dbl* | Detail: tune= spr= det= fsp= wd="},
     {"crk", false,
      "Steps > Pattern: c:md / spd! + ns* len* | Levels: l1 l2 l3 l4 / l5 l6 l7 l8 | Feel: shp= sm= sw= | Chance: rl= rt= seed= | ~Output: mix*"
@@ -264,12 +264,12 @@ const Line kLines[] = {
     {"loud", false,
      "Target: target! + tpmax"},
     {"ftrack", false,
-     "Macros: m1* m2* m3* m4* | ~Output: out"},
+     "Macros: m1* m2* m3* m4* | Split: c:split | & {split=two,three}At: x1 | & {split=three}And at: x2 | & {split=hits}Hits: sens len | Back in: back* after= | ~Output: out"},
     // ---- rooms
     {"reverb", false,
      "Space: decay! + predelay c:psync | Tone: lowcut [] damp | ~Output: mix* / duck"},
     {"hall", false,
-     "Type: c:mode / c:freeze | Space: decay! + size* | Tone: lowcut [] damp | Detail: pdl= diff= duck= | Motion: mod* shim rate | ~Output: mix* + width= out="},
+     "Type: c:mode / c:freeze | Space: decay! + size* | Plate's sheet: c:sheet / swell= aside= | Tone: lowcut [] damp | Detail: pdl= diff= duck= | Motion: mod* shim rate | ~Output: mix* + width= out="},
     {"conv", false,
      "Space: c:type / c:ts | Time: decay! + size* | Tone: lowcut [] damp | Detail: pdel= width= | ~Output: mix* / out"},
     // ---- filters
@@ -436,6 +436,15 @@ const Line kLines[] = {
     {"bsig", false,
      "Crusher > Crusher: c:kind c:dith / crush! clock! | Sound: c:edge / ride low | Time: c:comes / hop flips | ~Output: mix*"
      " || Faults > Faults: squeeze! lost! jump! recep! | Chance: c:when c:turn / seed hold"},
+    {"move", false,
+     "Main > 1 Mover: c:drv / c:rate / edge= swing= | 2 What moves: fil= pha= pan= vol= | 3 Tone: freq! + res= warm= / c:opp"
+     " || Steps > Steps: s1* s2* s3* s4* s5* s6* s7* s8*"},
+    {"heat", false,
+     "1 Squash: squash! / c:rel | 2 Heat: heat! + soft* / c:metal / c:lows | 3 Tone: low* mid* high* | ~Output: mix* / out | $Listen: c:@compare c:@diff"},
+    {"widen", false,
+     "1 Copies: width! / c:how | 2 How different: cents* gap* | 3 Where: c:safe / above= | $Listen: c:@compare c:@diff"},
+    {"chop", false,
+     "1 Cut: c:cut / soft= / c:dir | 2 Lay: rep! + pitch* / c:after / scat= | 3 Room: room= / c:sides | ~Output: mix* | $Listen: c:@compare c:@diff"},
     {"colib", false,
      "Birds > Flight: c:sip c:stay / birds! + oct* rev* | Garden: c:how c:when / lo width seed | ~Output: mix*"
      " || Held > Each bird stays on: p1= p2= p3= p4="},

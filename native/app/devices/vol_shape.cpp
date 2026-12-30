@@ -180,6 +180,15 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
       return true;
     }
   }
+  if (type == "move") {
+    const std::string by = text(s, "drv", "wave");
+    if (key.size() == 2 && key[0] == 's') return by != "steps";
+    if (key == "rate" || key == "swing") return by == "loud" || by == "hits";
+    if (key == "freq" || key == "res" || key == "opp") return value(s, "fil", 55) <= 0 && (key != "opp" || value(s, "pha", 0) <= 0);
+  }
+  if (type == "heat" && key == "rel") return value(s, "squash", 20) <= 0;
+  if (type == "heat" && (key == "metal" || key == "lows")) return value(s, "heat", 40) <= 0 && (key == "metal" || value(s, "squash", 20) <= 0);
+  if (type == "hall" && key == "sheet") return text(s, "mode", "hall") != "plate";
   if (type == "colib" && key.size() == 2 && key[0] == 'p' && key[1] >= '1' && key[1] <= '4') return key[1] - '0' > (int)std::lround(value(s, "birds", 2));  // a bird that is not there
   if (type == "abac" && (key == "slide" || key == "rep" || key == "width")) {  // nothing is late, or only the bass, which stays in the middle
     for (int k = key == "width" ? 2 : 0; k < 8; ++k) if (value(s, ("b" + std::to_string(k)).c_str(), 0) > 0) return false;
