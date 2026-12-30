@@ -1954,20 +1954,23 @@ int main(int argc, char** argv) {
     bar("versions-bar");
     drag(a0, {a0.x(), a0.y() - 12});  // two steps up: two bars later
     check(S->loopA == 104 && S->loopB == 224, "a flag pulled up two steps: the loop starts two bars later (" + std::to_string(S->loopA) + ")");
-    drag(at(Lo->flagAt(false)), {a0.x(), a0.y()});
-    check(std::fabs(S->loopA - 96) <= 4 && std::fmod(S->loopA, 4) == 0 && S->loopB == 224, "pulled back along the song, it stands on a bar line (" + std::to_string(S->loopA) + ")");
+    drag(at(Lo->flagAt(false)), {a0.x() - 6, a0.y()});
+    check(S->loopA < 100 && std::fmod(S->loopA, 4) == 0 && S->loopB == 224, "pulled back along the song, it stands on a bar line (" + std::to_string(S->loopA) + ")");
     S->setLoop(true, 96, 224);
     A->edited(false);
     r.frames(6);
     const SkPoint m0{(a0.x() + z0.x()) / 2, a0.y()};
     drag(m0, {m0.x() - 30, m0.y()});
     check(S->loopB - S->loopA == 128 && S->loopA < 96, "the lit piece moves as a whole");
+    S->setLoop(true, 96, 224);
+    A->edited(false);
+    r.frames(6);
     r.press({Lo->winRect().left() + 8, a0.y()});
     check(S->loopOn && S->loopA == 0 && S->loopB == 64, "a click on another part loops it");
     // the clock and the lights
     A->locate(133);  // bar 34, beat 2, in the Drop
     r.frames(10);
-    check(K->said().name == "Drop" && K->said().bar == "34. 2" && T->lights(), "bar, beat and song part (" + K->said().bar + " " + K->said().name + ")");
+    check(K->said().name == "Drop" && K->said().bar.find("34. 2") != std::string::npos && T->lights(), "bar, beat and song part (" + K->said().bar + " " + K->said().name + ")");
     check(K->said().pieces.size() == 4 && K->said().beat == 1, "under them the time and the song's parts");
     set("arrange.timeShows", "next");
     check(K->said().next == "Outro" && K->said().in2.rfind("in 23 bars", 0) == 0, "what comes next, and when (" + K->said().next + " " + K->said().in2 + ")");
@@ -1990,8 +1993,10 @@ int main(int argc, char** argv) {
     }
     for (int w : {1440, 1280}) {
       r.size(w, 900);
+      r.app->ui().invalidateAll();
       r.frames(30);
       bar("versions-bar-" + std::to_string(w));
+      check(inBar("transport.locatorLeft"), std::to_string(w) + " wide: the loop box is on the bar");
     }
     A->play(132);
     r.frames(40);

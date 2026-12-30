@@ -140,8 +140,8 @@ void drawLcd(SkCanvas* c, const SkRect& r, float radius = 9);
 class LocatorLcd : public View {
  public:
   LocatorLcd(ArrangeScreen* s, bool end) : fS(s), fEnd(end) { height(28); cursor = Cursor::SizeV; card = 9; themeChanged(); }
-  void themeChanged() override { width(fBoth ? kBothW : flatLook() ? kFlatW : kW); }
-  static constexpr float kW = 124, kBothW = 196, kFlatW = 69;  // the flat look has no box around it
+  void themeChanged() override { width(fBoth ? (fNarrow ? kBothSmall : kBothW) : flatLook() ? kFlatW : kW); }
+  static constexpr float kW = 124, kBothW = 196, kBothSmall = 150, kFlatW = 69;  // the flat look has no box around it
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;  // drag up/down: whole bars
   bool holdsPointer() const override { return true; }
@@ -150,6 +150,7 @@ class LocatorLcd : public View {
   // one box with the whole song, the loop lit in it (Ilja's picks LP 3 and LE 2, 30 Dec 2026); the right locator is put away
   void setBoth(bool on);
   bool both() const { return fBoth; }
+  void setNarrow(bool on) { if (fNarrow != on) { fNarrow = on; themeChanged(); invalidate(); } }  // a narrow window: a shorter song before it is put away
   SkPoint flagAt(bool end) const;  // the middle of an end's flag, local points
   double beat() const;
   const song::Section* part() const;  // the part of the song (section) it lies in, null = none
@@ -165,7 +166,7 @@ class LocatorLcd : public View {
   int hitBoth(SkPoint p) const;  // 1 / 2 = its start / end, 3 = the lit piece, 0 = beside it
   SkRect songRect() const;
   double span() const;
-  bool fBoth = false, fMoved = false;
+  bool fBoth = false, fNarrow = false, fMoved = false;
   int fHot = 0, fGrab = 0;
   double fA0 = 0, fZ0 = 0, fEnd0 = 0;
   SkPoint fDown{0, 0};

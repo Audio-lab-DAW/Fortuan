@@ -2066,7 +2066,7 @@ void ArrangeScreen::buildBottom() {
   auto* mh = fMapHandle = newDock(nullptr).tab;
   mh->cmd = "view.map";
   // ---- a narrow window: these take their small form or go to the second row, one after the other, until the bar fits
-  const size_t mixFold = 3;
+  const size_t mixFold = 4;  // its place in the list below
   auto fit = [bar, mx, gx, mixFold] {
     gx->width(mx->room() + 2);
     if (mixFold < bar->folds.size()) bar->folds[mixFold].saves = mx->room(false) - mx->room(true);  // each look has its own width
@@ -2094,6 +2094,8 @@ void ArrangeScreen::buildBottom() {
   away({fLinkSign});
   bar->folds.push_back({0, [mx, fit](bool on) { mx->small = on; fit(); }});
   fit();
+  fLoopFold = bar->folds.size();
+  bar->folds.push_back({0, [this](bool on) { fLocL->setNarrow(on); }});
   away({fLocL, fLocR});
   away({fCpu});
   away({gl});

@@ -7,6 +7,7 @@
 
 #include "arrange/arrange.h"
 #include "arrange/bar_buttons.h"
+#include "arrange/bar_parts.h"
 #include "arrange/draw_util.h"
 #include "arrange/live_row.h"
 #include "arrange/loop_hand.h"
@@ -385,6 +386,7 @@ void ArrangeScreen::barShows(const std::string& id, const std::string& v) {
   if (id == "arrange.loopShows") {
     const bool both = v != "boxes";
     fLocL->setBoth(both);
+    if (auto* b = static_cast<BottomBar*>(fTransport); b && fLoopFold < b->folds.size()) b->folds[fLoopFold].saves = both ? LocatorLcd::kBothW - LocatorLcd::kBothSmall : 0;
     fLocL->tip = both ? "Loop in the song. Drag a flag: loop start or end. Drag the lit piece: move the loop. Click a part: loop it. Right-click: song parts" : "Loop start, and its song part. Drag up or down: whole bars. Right-click: loop a part of the song";
     for (auto& k : fBarControls) {
       if (k.id == "transport.locatorLeft") { k.width = both ? LocatorLcd::kBothW : LocatorLcd::kFlatW; k.name = both ? "loop box" : "left locator"; k.tip = fLocL->tip; }

@@ -1561,9 +1561,10 @@ int main(int argc, char** argv) {
       A->moveControl("transport.home", -1);
       settle(0.2);
       check(x("transport.home") == home0 && app.frame().prefs.isDefault("ui.order.home") && app.frame().prefs.isDefault("ui.order.transport.home"), "moved back: nothing is kept");
+      const int isle0 = A->islandOf("+transport.home");
       A->moveControl("+transport.home", -1);
       settle(0.2);
-      check(x("transport.home") != home0, "a whole group moves in its bar");
+      check(A->islandOf("+transport.home") == isle0 - 1, "a whole group moves in its bar: over the gap to the left island (" + std::to_string(isle0) + ", " + std::to_string(A->islandOf("+transport.home")) + ")");  // where the gap is at its smallest its place stays the same
       for (int i = 0; i < 40; ++i) A->moveControl("transport.clock", 1);  // over the free space, to the right end and no further
       settle(0.3);
       check(x("transport.clock") > clock0 + 200 && A->findControl("transport.clock")->view->winRect().right() < app.ui().size().width(), "a control goes to the other end of the bar");

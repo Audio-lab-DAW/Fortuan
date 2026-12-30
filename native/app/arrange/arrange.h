@@ -1283,6 +1283,7 @@ class ArrangeScreen : public View, public ClipsHost {
   bool recordingAudio = false;                       // nothing is skipped while audio records
   void setClockFormat(const std::string& f);         // hms | ms | tc
   void barShows(const std::string& id, const std::string& v);  // which version of a read-out the bar shows (bar_versions.cpp)
+  size_t fLoopFold = 0;  // the bar's fold that makes the one loop box shorter
   std::string fBarShows = "all", fTimeShows = "played";
   std::function<void(const std::string&)> onClockFormat;
   ArrClock* clock() const { return fClock; }
