@@ -839,7 +839,7 @@ colours, in our own shapes. `mixer.like` (Settings > Mixer > Mixer like; `kMixLi
 program: the fader design, the order of Mute, Solo, record and route, whether they stand in a column beside the fader
 (REAPER, Cubase, Pro Tools) or in a row under it, the Mute and Solo colours, and for Live and FL a Mute button that is lit
 while the channel sounds. Choosing one also sets its fader. In the setup, the program picked for shortcuts brings its
-colour theme and its mixer too ("Its look and mixer too", on by default). A channel too narrow or short for a column puts
+colour theme and its mixer too ("Its look and mixer too"; on unless a theme of your own is set, which then stays). A channel too narrow or short for a column puts
 the buttons in the row. The route button (every look) is three strokes: plays, sends, receives; a click lists outputs,
 "Sends To" and "Receives From".
 
