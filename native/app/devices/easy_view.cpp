@@ -136,6 +136,7 @@ void DevicePanel::buildEasy() {
     const ParamDef* q = fD.param(key);
     if (!q) continue;
     Dial* d = standIn(row, key, q, kEasyDial);
+    d->capPic = capPicOf(fD, *q);  // the living picture in its cap, as on the full panel
     d->width(kEasyCell);
     d->tip = q->label;
     d->onMenu = [this, key](SkPoint at) {

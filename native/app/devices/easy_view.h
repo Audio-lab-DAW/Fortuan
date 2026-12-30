@@ -5,10 +5,12 @@
 #include <string>
 #include <vector>
 
+#include "core/ui/dial_cap.h"
 #include "devices/catalog.h"
 
 namespace fn::dev {
 // its large dials, the one that changes the sound the most first; none: a small device, one face is enough
 const std::vector<std::string>& easyDials(const DeviceDef& d);
+ui::CapPic capPicOf(const DeviceDef& d, const ParamDef& q);  // panel.cpp: which living picture a dial has in its cap
 constexpr int kEasyBit = 16;  // in the shown bits a device keeps (DeviceHost::shownView): 1 picture, 2 parameters, 4 and 8 before it was folded
 }  // namespace fn::dev

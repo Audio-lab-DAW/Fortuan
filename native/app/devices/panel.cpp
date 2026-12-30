@@ -1340,7 +1340,7 @@ static std::pair<const char*, const char*> hearWords(const DeviceDef& d, const P
 
 // What the big dial draws in its cap (Ilja's pick, 30 Dec 2026). Only where the picture is true whatever the sound is: a filter
 // that can be of several types, or a dial that steers many things at once, keeps the plain hand.
-static CapPic capPicOf(const DeviceDef& d, const ParamDef& q) {
+ui::CapPic capPicOf(const DeviceDef& d, const ParamDef& q) {
   const std::string &l = q.label, &u = q.unit, &t = d.type;
   if (d.plug() || t == "vst3") return CapPic::None;
   if (l == "Threshold" || l == "Ceiling") return t == "gate" ? CapPic::Open : CapPic::Cut;
