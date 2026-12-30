@@ -1537,6 +1537,8 @@ class ArrangeScreen : public View, public ClipsHost {
   std::unique_ptr<song::Engine> fEngine;
   std::unique_ptr<song::Song> fSong;
   ArrView fV;
+  double fRestX = 0;  // beats and points the view is away from where it was sent: under one screen pixel
+  float fRestY = 0;
   std::vector<float> fRowY;
   ViewState fFitBack;
   struct Tall { float shown = 0; double raw = 0; } fTallRow, fTallLane;  // picture zoom: the heights without their limits

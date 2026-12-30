@@ -1135,6 +1135,15 @@ void ArrangeScreen::viewChanged() {
   fRoam = fRoamY = fRoamTop = false;
   fV.x0 = std::clamp(fV.x0, lo, (fSong ? fSong->allEnd : 64) + kPastEnd);
   fV.y0 = std::clamp(fV.y0, loY, hiY);
+  // the song moves by whole screen pixels, so lines, clips and waves keep the same pixels and never shift against each other
+  // (Ilja, 30 Dec 2026). What is left over counts in the next scroll or zoom
+  if (const double k = fTimeline->pixelScale(); k > 0 && fV.ppb > 0) {
+    const double x = fV.x0, y = fV.y0;
+    fV.x0 = std::round(x * fV.ppb * k) / (fV.ppb * k);
+    fV.y0 = float(std::round(y * k) / k);
+    fRestX = x - fV.x0;
+    fRestY = float(y - fV.y0);
+  }
   fRoamLo = std::min(top, fV.y0);
   fRoamHi = std::max(maxY, fV.y0);
   if (fSong && fSong->liveOn) clampLive();
@@ -1191,10 +1200,10 @@ void ArrangeScreen::scrollBy(double beats, float dy) {
   fSongOv->land();
   if (beats != 0 && playing() && follow) { fUserScrollT = now(); if (!followResume) fFollowHeld = true; }
   if (dy != 0) endNameEdit();
-  fV.x0 += beats;
+  fV.x0 += beats + fRestX;
   if (beats != 0) roam();
   if (dy != 0) roamTop();
-  fV.y0 += dy;
+  fV.y0 += dy + fRestY;
   viewChanged();
 }
 
@@ -1233,6 +1242,9 @@ void ArrangeScreen::zoomTo(double f, double beat, float y, bool tall) {
   fSongOv->land();
   if (playing() && follow) { fUserScrollT = now(); if (!followResume) fFollowHeld = true; }
   if (editingAudio()) f = fAudioBar->zoom(f);
+  fV.x0 += fRestX, beat += fRestX;
+  fV.y0 += fRestY, y += fRestY;
+  fRestX = 0, fRestY = 0;
   const double p0 = fV.ppb;
   const bool over = canOverview();  // zooming out ends where the song overview begins
   if (tall && !collapsed) tallFrom(p0);
