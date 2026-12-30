@@ -211,7 +211,7 @@ set_source_files_properties(samples/library.cpp timing/beats.cpp timing/auto_war
   "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/llvm-libc;${CMAKE_CURRENT_SOURCE_DIR}/../third_party/llvm-libc/include"
   COMPILE_DEFINITIONS "LIBC_NAMESPACE=__llvm_libc_al")
 # stage 16: files, export, recording (own line so other stages' source lists do not collide)
-target_sources(fn_core PRIVATE files/audio.cpp files/files.cpp files/note_rec.cpp files/record.cpp files/live_rec.cpp files/slot_sound.cpp files/song_picture.cpp files/sound_keep.cpp files/voice_in.cpp)
+target_sources(fn_core PRIVATE files/audio.cpp files/files.cpp files/note_rec.cpp files/record.cpp files/live_rec.cpp files/slot_sound.cpp files/song_picture.cpp files/sound_keep.cpp files/take_safe.cpp files/take_back.cpp files/voice_in.cpp)
 target_sources(fn_core PRIVATE files/ogg.cpp files/m4a.cpp files/alac.cpp)
 # what a sound file says about itself: tempo, key, cut points (docs/native-ui/sound-files.md)
 target_sources(fn_core PRIVATE loops/loop_info.cpp loops/rex.cpp loops/sampled.cpp rest/sampled_window.cpp)
@@ -877,6 +877,9 @@ if(NOT EMSCRIPTEN)
   if(FN_ENGINE)
     add_executable(fortuan_native_sound_test tests/sound_test.cpp)
     target_link_libraries(fortuan_native_sound_test PRIVATE fn_engine_check)
+    # the sound card pulled out, the app killed while it records
+    add_executable(fortuan_native_stage_safe_test tests/stage_safe_test.cpp)
+    target_link_libraries(fortuan_native_stage_safe_test PRIVATE fn_engine_check)
   endif()
   # recordings that start before Record, and hearing only what an effect changes (test clock)
   add_executable(fortuan_native_early_test tests/early_test.cpp)

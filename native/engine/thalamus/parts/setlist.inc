@@ -20,7 +20,7 @@ static void cbGone() { for (int i = 0; i < 4000 && E.inRender.load(); i++) std::
 static void headFree() { SongHead* h = BRG.on.load(); if (h && !h->g && BRG.left() <= 0) { BRG.on.store(nullptr); cbGone(); delete h; } }
 // a load or a second change of songs while the head still sounds: the graph stands still until it is over
 static void headWait() {
-    for (int i = 0; i < 4000 && E.playing.load() && E.isOpen.load() && (E.lvJoin || BRG.left() > 0) && BRG.on.load() && !BRG.on.load()->g; i++) std::this_thread::sleep_for(std::chrono::microseconds(500));
+    for (int i = 0; i < 4000 && E.playing.load() && (E.isOpen.load() || E.standing.load()) && (E.lvJoin || BRG.left() > 0) && BRG.on.load() && !BRG.on.load()->g; i++) std::this_thread::sleep_for(std::chrono::microseconds(500));
 }
 static void tailEnd() {   // the song before the one before stops ringing: 5 ms
     if (SongBridge::Tail* t = BRG.tail.load()) { t->hush = true; for (int i = 0; i < 60 && t->g1.load() > 0 && t->who.load() != 2; i++) std::this_thread::sleep_for(std::chrono::milliseconds(1)); }

@@ -353,6 +353,7 @@ static void renderProject(float* L, float* R, int frames) {
 }
 
 static void render(void*, float** out, int, int frames) {
+    AL_RT_SCOPE;
     NPK.begin();   // speakers (np_cards.h): a callback that ends early is silent on every output
     { const int64_t ns = steadyNs(); E.cbInNs.store(ns, std::memory_order_relaxed); E.cbAtNs.store(ns, std::memory_order_relaxed); E.cbFrames.store(frames, std::memory_order_relaxed); }   // task OVS: the watchdog's 'ping' sees a callback that never ends
     E.inRender.store(1);

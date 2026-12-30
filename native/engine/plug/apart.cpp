@@ -1,4 +1,5 @@
 // Plug-ins in processes of their own: see apart.h.
+#include "plug_helpers.h"
 #include "apart.h"
 #include "plug_ui.h"
 #include "../../host/live_tools.h"
@@ -545,6 +546,7 @@ bool apartChild(int argc, char** argv, int& code) {
     rlimit none{0, 0}; setrlimit(RLIMIT_CORE, &none);
     fcntl(kSock, F_SETFD, FD_CLOEXEC);
     static Child c;   // never taken apart: many plug-ins crash while they are unloaded
+    plugHelpersOn();
     setPluginMainPost([](std::function<void()> f) { c.post(std::move(f)); });
     plugUiAttach();   // (X11's error messages do not end this process)
     std::thread([] { for (;;) { pollfd f{kSock, POLLRDHUP, 0}; if (poll(&f, 1, -1) > 0 && (f.revents & (POLLRDHUP | POLLHUP | POLLERR | POLLNVAL))) { std::this_thread::sleep_for(std::chrono::milliseconds(300)); _exit(0); } } }).detach();   // the app is gone, whatever a plug-in is doing

@@ -1,0 +1,40 @@
+# Safe on stage (30 Dec 2026)
+
+What keeps the sound going and the work safe when something outside goes wrong. Read it before touching the sound thread, the
+unplugged card, recording files or any code that reads a file.
+
+## The sound thread never waits
+- Rule: nothing between a call for sound and its answer takes or gives back memory, waits for a lock, opens a file or sleeps.
+- `native/common/rt_check.h` marks the stretches (`AL_RT_SCOPE`): `render()`, the input, the thread that plays ahead, the workers.
+  `AL_RT_REST` marks a place that may wait, with its reason beside it.
+- Check: `tools/native-lab/rt_check.py` on a build with `-DAL_RTSAN=ON` (clang 20). native-ci.yml, job `rtsan`, fails with the place.
+- What helps: `Params::Give` (a list that arrives changes places with the old one), `Processor::bring` (big things are made on the
+  sending thread), `Instrument::places` (room for every number).
+
+## Damaged files
+- `native/fuzz`: every reader (songs, zip, JSON, MIDI, sound files, SoundFont, SFZ, Ableton and DAWproject sets) gets millions of
+  damaged files, with AddressSanitizer. Check: `tools/native-lab/fuzz_check.py`, native-ci.yml, job `broken-files`.
+- A file that broke a reader stays in `native/fuzz/found/<reader>/` and is tried again first each time.
+- A new reader gets a line in `native/fuzz/readers.cpp`.
+
+## The sound card is pulled out
+- `audio.unplug`, "Go on silently until it is back" (the default): the engine's own clock calls the same `render()` into nothing
+  (`parts/standin.inc`), from the moment of the last real call, so the song is where it would have been when the card is back.
+- A recording stops, because nothing comes in. What was recorded stays.
+
+## Recordings survive a power cut
+- A take is written into `<settings folder>/takes/<run>/<n>/` while it is recorded. `parts/recsync.inc` asks the disk every 2 s, on a
+  thread of its own, to really keep it. A power cut costs at most those 2 seconds.
+- Beside it `song.info` says which song and where (`files/take_safe.h`). At the next start, or when that song is opened, the take goes
+  back to its track (`files/take_back.cpp`). The length in the file's head is repaired from its size. After three tries it is left alone.
+- A saved song has its recordings in it, so its takes are removed then.
+
+## The signal path
+- Settings > Audio, `audio.path` (`SoundPage::pathText`): rate, exclusive or shared, converted by the system or not, the measured delay.
+
+## Windows and CLAP
+- `native/common/win_steady.h`: the program and its plug-in processes tell Windows not to slow them down when they are in the background.
+- `clap.thread-pool` (`host/clap_format.cpp`): a plug-in may compute on up to 4 threads of Fortuan, one plug-in at a time. It is refused
+  where the system gives no sound priority. Check: `tools/native-lab/clap_pool_check.py`.
+
+Test of the app side: `fortuan_native_stage_safe_test` (pulls the card, kills a recording app and starts it again).

@@ -1,6 +1,6 @@
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone (task NUI1).
 static void closeDeviceLocked(bool releaseHog);
-static void closeDevice(bool releaseHog) { std::lock_guard<std::mutex> g(E.devLock); closeDeviceLocked(releaseHog); NPK.place(0); }
+static void closeDevice(bool releaseHog) { std::lock_guard<std::mutex> g(E.devLock); STAND.stop(); closeDeviceLocked(releaseHog); NPK.place(0); }
 static void closeDeviceLocked(bool releaseHog) {
     if (E.isOpen) { E.stream.stop(); E.isOpen = false; }
     if (releaseHog && E.hog && E.dev) { int o; std::string e; setHog(E.dev, false, o, e); E.hog = false; }
@@ -113,6 +113,7 @@ static std::string openDevice(const Msg& m) {
     E.dev = want; E.devGone = false; E.fallback = m.flag("fallback", true);
     DeviceInfo before = deviceInfo(want);
     if (before.outChannels < 1) return "\"ok\":false,\"error\":\"this device has no outputs\"";
+    const bool stood = STAND.stop();   // from here to the start of the stream nothing calls render(), as ever
     if (m.flag("exclusive") && !E.hog) { int owner = -1; std::string e; bool ok = setHog(want, true, owner, e); E.hog = ok; if (!ok) notes += "exclusive use not taken (" + (e.empty() ? "held by process " + std::to_string(owner) : e) + "); "; }
     double rate = m.num("rate", 0);
     if (rate > 0 && rate != before.rate) { double now = 0; std::string e; if (!setDeviceRate(want, rate, now, e)) notes += "rate not set, the device runs " + jnum(now) + " Hz" + (e.empty() ? "" : " (" + e + ")") + "; "; }
@@ -134,8 +135,10 @@ static std::string openDevice(const Msg& m) {
     { double v0 = -1; if (getVolume(want, v0)) { std::lock_guard<std::mutex> g(E.ceilLock); if (!E.ceiling.count(want)) E.ceiling[want] = v0; } }
     E.stream.dither16 = m.flag("dither", false);   // task NB-R4 (review C7): off unless asked for
     E.nonFinite = 0; E.clipped = 0;
+    if (stood) STAND.catchUp();
     E.stream.each = leaderChannel; bool ok = E.stream.start(want, render, nullptr, err);
     E.isOpen = ok;
+    if (stood && !ok) { E.devGone = true; if (E.source.load() == 4) STAND.start(); }
     NPK.place(ok ? want : 0);
     E.watcher.watchDevice(want);
     { std::lock_guard<std::mutex> g(E.watchM); E.volSaid = -2; E.muteSaid = -1; E.bufSaid = deviceBuffer(want); }   // task VKS: a new device says its first real change
@@ -259,6 +262,7 @@ static void watched(const std::string& w) {
     else if (w == "devices" || w == "alive") {
         const bool here = deviceThere(E.dev);
         E.devGone = !here && E.dev != 0;
+        if (E.devGone.load() && E.playing.load()) standIn();
         say(std::string("{\"ev\":\"devices\",\"ourDeviceStillThere\":") + tf(here || !E.dev) + "}");
     }
 }

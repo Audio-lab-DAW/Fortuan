@@ -4,6 +4,7 @@
 // (no silence rule, no tiny-value guard, its own float state). Both report the plug-in's latency, which the bus graph's
 // delay compensation already reads (inst->latency(), maxAddedLatency()).
 // The instances live in a cache keyed by the page's key, so loading the project again keeps them (see plug_hooks.h).
+#include "plug_helpers.h"
 #include "vst3_nodes.h"
 #include "plug_hooks.h"
 #include "fingers.h"
@@ -426,6 +427,7 @@ void vst3AraShutdown() {
 // ---- end task ARA ----
 
 void vst3Install() {
+    plugHelpersOn();
     setPluginMainPost([](std::function<void()> f) { plugUiPost(std::move(f)); });
     // task ARA: the song's tempo map and bar signature for ARA plug-ins (kept until a track's clips are handed over)
     plugHooks().araContext = [](const std::vector<AraTempo>& tempo, int num, int den) {

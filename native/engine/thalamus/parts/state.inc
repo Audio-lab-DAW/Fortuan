@@ -48,7 +48,7 @@ struct Eng {
     // transport reaches the device's thread through atomics, read in render in the order play, seek, stop.
     BusGraph* graph = nullptr; std::string projPath; std::map<std::string, SceneOpts::Buf> audioCache;
     std::atomic<bool> hushReq{false}; bool hushPend = false; std::atomic<uint64_t> hushes{0};   // task VKS: Stop pressed again: every sound ends now (see renderProject)
-    std::atomic<bool> playing{false}, stopReq{false}, devGone{false}; std::atomic<long long> seekReq{-1}, waitFrames{0};
+    std::atomic<bool> playing{false}, stopReq{false}, devGone{false}, standing{false}; std::atomic<long long> seekReq{-1}, waitFrames{0};
     std::atomic<long long> loopA{-1}, loopB{-1};
     std::atomic<long long> playFrame{0};    // the graph's next frame to render (device's thread)
     std::vector<float> qL, qR; int qRead = 0, qFill = 0, fade = 0;
@@ -312,6 +312,7 @@ static inline void devLatCheck(BusGraph* g, int node) {
 }
 // one message into the sound; false: its place is gone
 static bool parApply(BusGraph* g, Eng::ParMsg& m) {
+    Params::Give done;   // what the message brought changes places with what was there (core/params.h), and goes with the message
     if (m.kind == PK_MASTER) { g->master = (float)m.v; return true; }
     if (m.kind == PK_FX && m.node == -2) { Chain* c = g->masterChain.get(); if (c && m.slot >= 0 && m.slot < (int)c->size()) { c->slot(m.slot).take(m.p); devLatCheck(g, -2); return true; } return false; }
     if (m.node < 0 || m.node >= (int)g->nodes.size()) return false;
@@ -369,6 +370,10 @@ static void parSend(std::vector<Eng::ParMsg>& q, uint64_t seq) {
     std::lock_guard<std::mutex> l(E.parM);
     done.swap(E.parBin);
     if (q.empty() && seq > E.parDone) E.parDone = seq;
+    if (BusGraph* g = E.graph) for (auto& x : q) if (x.kind == PK_FX) {
+        Chain* c = x.node == -2 ? g->masterChain.get() : x.node >= 0 && x.node < (int)g->nodes.size() ? g->nodes[(size_t)x.node].chain.get() : nullptr;
+        if (c && x.slot >= 0 && x.slot < (int)c->size()) c->slot(x.slot).dev->proc().bring(x.p);
+    }
     for (auto& x : q) { x.gen = E.gen; x.seq = seq; E.parQ.push_back(std::move(x)); }
     E.parBin.reserve(E.parQ.size());
 }

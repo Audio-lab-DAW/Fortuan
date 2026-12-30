@@ -27,7 +27,8 @@
 #include <memory>
 #include <algorithm>
 #include <cmath>
-#include <set>
+#include <atomic>
+#include <cstdio>
 #include <string>
 #include <vector>
 #include "../../dsp/al_biquad.h"
@@ -219,11 +220,11 @@ inline double jnum(const JValue& x) { return Params::toNumber(x); }
 struct ProEQ : Processor {
     double sr;
     std::vector<Band> bands;
-    std::set<int> keep;
-    std::string sig;
+    std::vector<uint8_t> keep;   // by band: it was used once
+    std::string sig, sigNew;
     bool ms = false;
     std::vector<Stage> stages;
-    std::vector<Det> dets;   // the dynamic bands' detectors (kept across rebuilds by band and chain)
+    std::vector<Det> dets, dets2;   // the dynamic bands' detectors (kept across rebuilds by band and chain)
     float outGain = 1.f;
     double ogCur = 1; bool ogOn = false;   // task NB knob glides
     double autoDb = 0;
@@ -237,7 +238,7 @@ struct ProEQ : Processor {
     // task EQS S1 (alengine 0.80): the live spectrum. The playing project's EQ with its page id (p._nbid) gets a ring (eqs_spec.h);
     // while the page shows its display, process() copies its input and output there (reads only: the sound is the same)
     RenderContext* eqsC = nullptr; std::shared_ptr<eqs::Ring> eqsR; eqs::Writer eqsW;
-    void ready() override { if (!eqsC || !eqsC->taps || eqsR) return; const JValue& id = p.at("_nbid"); if (id.t == JValue::String && !id.s.empty()) eqsR = eqs::attach(id.s); }
+    void ready() override { room(); if (Params::truthy(p.at("lin"))) bring(p.v); if (!eqsC || !eqsC->taps || eqsR) return; const JValue& id = p.at("_nbid"); if (id.t == JValue::String && !id.s.empty()) eqsR = eqs::attach(id.s); }
     bool worklet() const override { return false; }
     // linear phase is 2048 frames late: the graph lines the other tracks up with it (the web page used to send that delay)
     int addedLatency() const override { return Params::truthy(p.at("lin")) ? 2048 : 0; }
@@ -277,13 +278,47 @@ struct ProEQ : Processor {
     // the new one while they are crossfaded, so nothing clicks
     std::vector<Stage> was; bool wasMs = false; int xf = 0;   // the set before, and how many frames of the fade are left
     int fadeLen() const { return (int)(.02 * sr); }
+    // Bands come and go while the sound plays, on the sound thread: what a stage needs waits here and comes back here.
+    static constexpr size_t kSpare = 48;
+    std::vector<std::unique_ptr<Matched>> spare; std::vector<std::vector<double>> spareLm; std::vector<int> act;
+    bool kept(size_t i) const { return i < keep.size() && keep[i]; }
+    std::unique_ptr<Matched> matched() { if (spare.empty()) return std::unique_ptr<Matched>(new Matched()); auto q = std::move(spare.back()); spare.pop_back(); *q = Matched(); return q; }
+    void drop(std::vector<Stage>& s) {
+        for (Stage& x : s) {
+            if (spare.size() < spare.capacity()) spare.push_back(std::move(x.q));
+            if (x.lm.capacity() && spareLm.size() < spareLm.capacity()) spareLm.push_back(std::move(x.lm));
+        }
+        s.clear();
+    }
+    void room() {
+        keep.reserve(64); bands.reserve(32); stages.reserve(kSpare); was.reserve(kSpare); act.reserve(64); sig.reserve(1024); sigNew.reserve(1024); dets.reserve(32); dets2.reserve(32);
+        spare.reserve(kSpare); while (spare.size() < kSpare) spare.emplace_back(new Matched());
+        for (auto* v : {buf_, old_, xin_, xii_}) for (int c = 0; c < 2; c++) v[c].resize((size_t)std::max(128, eqsC ? eqsC->quantum : 128));
+    }
+    // linear phase: its filters are big, so they are made before the switch arrives
+    struct Lin { std::unique_ptr<LinFir> fir[3]; std::vector<std::vector<double>> lm; };
+    std::atomic<Lin*> brought{nullptr}; bool sentLin = false;   // sentLin: the sending thread's
+    static Lin* makeLin() { Lin* l = new Lin(); for (auto& f : l->fir) f.reset(new LinFir()); l->lm.assign(16, std::vector<double>(LinFir::NB)); return l; }
+    void bring(const JValue& np) override {
+        if (sentLin || !Params::truthy(np["lin"])) return;
+        sentLin = true; delete brought.exchange(makeLin(), std::memory_order_acq_rel);
+    }
+    ~ProEQ() override { delete brought.load(); delete hold; }
+    Lin* hold = nullptr;   // the emptied box: let go with the device
+    void takeLin() {
+        if (hold || lfir[0]) return;
+        hold = brought.exchange(nullptr, std::memory_order_acq_rel);
+        if (!hold) return;
+        for (int i = 0; i < 3; i++) lfir[i] = std::move(hold->fir[i]);
+        spareLm.swap(hold->lm);
+    }
     void build() {
-        was.swap(stages); wasMs = ms; stages.clear();
+        drop(was); was.swap(stages); wasMs = ms;
         const int solo = soloIndex();
-        std::vector<int> act;
+        act.clear();
         for (size_t i = 0; i < bands.size(); i++) {
             const Band& b = bands[i];
-            if (b.on && (solo < 0 || (int)i == solo) && (solo == (int)i || !idle(b) || keep.count((int)i))) act.push_back((int)i);
+            if (b.on && (solo < 0 || (int)i == solo) && (solo == (int)i || !idle(b) || kept(i))) act.push_back((int)i);
         }
         ms = false;
         for (int i : act) if (bands[i].pl != "st") ms = true;
@@ -295,23 +330,24 @@ struct ProEQ : Processor {
                 const int n = solo == i ? 1 : stagesOf(b);
                 for (int k = 0; k < n; k++) {
                     if ((int)std::count_if(stages.begin(), stages.end(), [&](const Stage& x) { return x.ch == ch; }) >= 64) break;
-                    stages.push_back(Stage{i, k, n, ch, std::unique_ptr<Matched>(new Matched())});
+                    stages.push_back(Stage{i, k, n, ch, matched()});
                 }
             }
         };
         if (!ms) chain('t'); else { chain('m'); chain('s'); }
         for (Stage& a : stages) for (const Stage& b : was) if (a.bi == b.bi && a.k == b.k && a.n == b.n && a.ch == b.ch) *a.q = *b.q;
         xf = applied && !lin ? fadeLen() : 0;
-        if (!xf) was.clear();
+        if (!xf) drop(was);
     }
 
     void apply() {
         readBands();
-        for (size_t i = 0; i < bands.size(); i++) if (bands[i].on && !idle(bands[i])) keep.insert((int)i);
-        std::string s;
+        for (size_t i = 0; i < bands.size(); i++) if (bands[i].on && !idle(bands[i])) { if (keep.size() <= i) keep.resize(i + 1, 0); keep[i] = 1; }
+        std::string& s = sigNew; s.clear(); char num[32];
         for (size_t i = 0; i < bands.size(); i++) {
             const Band& b = bands[i];
-            s += (b.on ? "1" : "0") + b.t + "|" + std::to_string(b.sl) + "|" + b.pl + (b.dyn ? "D" : "d") + (b.solo ? "S" : "s") + (keep.count((int)i) ? "K" : "k") + ";";
+            std::snprintf(num, sizeof num, "|%.6g|", b.sl);
+            s += b.on ? "1" : "0"; s += b.t; s += num; s += b.pl; s += b.dyn ? "D" : "d"; s += b.solo ? "S" : "s"; s += kept(i) ? "K;" : "k;";
         }
         if (s != sig) { sig = s; build(); }
         const double ny = sr / 2 - 60, gs = p.nnNum("gs", 100) / 100;
@@ -333,7 +369,7 @@ struct ProEQ : Processor {
             st.t = t; st.f = fr; st.qq = qq; st.g = isShelfPeak(b.t) ? gg : 0;
         }
         // the detectors: one per dynamic band and chain; an existing one keeps its level
-        std::vector<Det> nd;
+        std::vector<Det>& nd = dets2; nd.clear();
         for (const Stage& st : stages) {
             if (!st.dyn) continue;
             bool seen = false; for (const Det& d : nd) if (d.bi == st.bi && d.ch == st.ch) seen = true;
@@ -363,7 +399,7 @@ struct ProEQ : Processor {
         const bool lv = Params::truthy(p.at("lin"));
         if (lv != lin) {
             lin = lv; swK = applied ? 0 : SW;   // the first settings: no fade (a song that starts in linear phase)
-            if (lin) { for (auto& f : lfir) { if (!f) f.reset(new LinFir()); else f->clear(); } }
+            if (lin) { takeLin(); for (auto& f : lfir) { if (!f) f.reset(new LinFir()); else f->clear(); } }
             else for (Stage& st : stages) { Matched& q = *st.q; std::copy(q.nt, q.nt + 5, q.c); q.ramp = false; for (auto& r : q.z) r[0] = r[1] = 0; }
         }
         applied = true;
@@ -407,7 +443,7 @@ struct ProEQ : Processor {
             if (st.ch != ch) continue;
             Matched& q = *st.q;
             if ((int)st.lm.size() == LinFir::NB && st.lk[0] == q.kt && st.lk[1] == q.kf && st.lk[2] == q.kg && st.lk[3] == q.kq) continue;
-            st.lk[0] = q.kt; st.lk[1] = q.kf; st.lk[2] = q.kg; st.lk[3] = q.kq; st.lm.resize(LinFir::NB);
+            st.lk[0] = q.kt; st.lk[1] = q.kf; st.lk[2] = q.kg; st.lk[3] = q.kq; if (st.lm.empty() && !spareLm.empty()) { st.lm = std::move(spareLm.back()); spareLm.pop_back(); } st.lm.resize(LinFir::NB);
             for (int j = 0; j < LinFir::NB; j++) st.lm[j] = std::log(q.mag(sr, j * sr / LinFir::N) + 1e-12);
             ch_ = true;
         }
@@ -460,7 +496,7 @@ struct ProEQ : Processor {
         if (fade) {
             const float len = (float)fadeLen(); const float* o[2] = {old_[0].data(), old_[1].data()}; float* y[2] = {oL, oR};
             for (int c = 0; c < (monoOut ? 1 : 2); c++) for (int i = 0; i < fade; i++) { const float u = (xf - i) / len; y[c][i] += (o[c][i] - y[c][i]) * u * u * (3 - 2 * u); }
-            if ((xf -= fade) <= 0) { xf = 0; was.clear(); }
+            if ((xf -= fade) <= 0) { xf = 0; drop(was); }
         }
         // GainNode at exactly 1 copies (measured: tiny values pass it untouched, where a multiply under the
         // flushing state would make them zero); any other value multiplies

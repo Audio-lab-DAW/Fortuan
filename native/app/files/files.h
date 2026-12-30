@@ -17,6 +17,7 @@
 #include "files/audio.h"
 #include "files/live_rec.h"
 #include "files/note_rec.h"
+#include "files/take_safe.h"
 #include "files/voice_in.h"
 #include "midiwin/sound.h"
 #include "include/core/SkRect.h"
@@ -175,6 +176,11 @@ class FileServices {
   void keepPlayed();                      // what the armed tracks just heard becomes clips
   int earlySeconds() const;               // the setting rec.early, 0 = off
   std::string earlyLine() const { return fEarlySent; }  // tests
+  // ---- a crash or a power cut leaves nothing behind (take_safe.h)
+  TakeSafe safe;
+  int putBack(const LostTakes& l, std::string& err);         // take_back.cpp
+  std::string takesFolder();                                 // where a recording that begins now is written
+  std::function<void(song::Song&)> nameSong;                 // gives the song its name in the autosave folder
   const NoteRec& noteTake() const { return fNotes; }
   std::string monitorLine() const { return fMonSent; }  // tests
   // tests: what the input would say, 0..1; below 0 = ask the engine

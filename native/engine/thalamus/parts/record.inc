@@ -82,6 +82,7 @@ static al::link::NetIn NETIN;                                       // sound fro
 static double inLate() { return NETIN.on() ? NETIN.lateFrames() : (double)E.input.latencyFrames; }
 static void inStop() { NETIN.stop(); E.input.stop(); }
 static void onInput(void*, const float* const* in, int ch, int frames) {
+    AL_RT_SCOPE;
     const int64_t nowNs = steadyNs();
     if (E.inHoldNs.load(std::memory_order_relaxed) > nowNs) return;   // alengine 0.16: a test holds the input back (a stall)
     const int64_t lastNs = E.inLastNs.exchange(nowNs);
@@ -158,11 +159,11 @@ static void onInput(void*, const float* const* in, int ch, int frames) {
 // a 32-bit float stereo WAV written as it comes; the sizes are filled in when it closes
 struct RecFile { FILE* f = nullptr; std::string path, id, name; int c0 = 0, c1 = 0, n = 0; uint64_t frames = 0, pre = 0; double beat = 0; float bpk = 0; int bn = 0; uint64_t b0 = 0, bDone = 0; std::string pk; bool bad = false; };
 // alengine 0.16 (R1): the sidecar that lets the shell put back a take after a crash
-static void recSide(const RecFile& f, uint32_t sr, bool open) {
+static void recSide(const RecFile& f, uint32_t sr, bool open, RecSync* sync = nullptr) {
     FILE* j = fopen((f.path.substr(0, f.path.size() - 4) + ".json").c_str(), "wb"); if (!j) return;
     std::string proj; { std::lock_guard<std::mutex> g(E.recM); proj = E.recProject; }
     const std::string t = "{\"id\":" + jstr(f.id) + ",\"name\":" + jstr(f.name) + ",\"project\":" + jstr(proj) + ",\"wav\":" + jstr(f.path) + ",\"beat\":" + jnum(f.beat) + ",\"rate\":" + std::to_string(sr) + ",\"take\":" + std::to_string(f.n) + ",\"open\":" + (open ? "true" : "false") + ",\"frames\":" + std::to_string(f.frames) + ",\"pre\":" + std::to_string(f.pre) + ",\"time\":" + std::to_string((long long)time(nullptr)) + "}\n";
-    fwrite(t.data(), 1, t.size(), j); fclose(j);
+    fwrite(t.data(), 1, t.size(), j); fflush(j); if (sync) sync->once(j); fclose(j);
 }
 static void recHeader(FILE* f, uint32_t sr, uint64_t frames) {
     const uint32_t dl = (uint32_t)std::min<uint64_t>(frames * 8, 0xffffffffull - 36), riff = 36 + dl, fmtLen = 16, byteRate = sr * 8; const uint16_t fmt = 3, ch = 2, align = 8, bits = 32;
@@ -184,6 +185,7 @@ static void recEarlyWrite(RecFile& f, uint64_t end) {
 // end of the recording would. The writer does it between two pieces, so the files are never read half written.
 static std::atomic<int> gRecAsk{0}, gRecTold{0}; static std::string gRecNow;   // gRecNow: under E.recM
 static void recWriter() {
+    RecSync sync;
     std::vector<RecFile> open; std::vector<float> st; bool firstTake = true; uint64_t dropBase = E.stream.overloads.load();
     const uint32_t sr = (uint32_t)std::llround(E.input.rate > 0 ? E.input.rate : E.rate.load());
     auto lastSay = std::chrono::steady_clock::now(), lastHdr = lastSay; uint64_t stallFlag = 0;
@@ -206,6 +208,7 @@ static void recWriter() {
             E.takesJson += std::string(E.takesJson.empty() ? "" : ",") + "{\"id\":" + jstr(f.id) + ",\"path\":" + jstr(f.path) + ",\"beat\":" + jnum(f.beat) + ",\"frames\":" + std::to_string(f.frames) + ",\"pre\":" + std::to_string(f.pre) + ",\"rate\":" + std::to_string(sr) + "}";
             E.takesDone++;
         }
+        sync.done();
         open.clear();
     };
     for (;;) {
@@ -243,7 +246,8 @@ static void recWriter() {
                     f.f = fopen(f.path.c_str(), "wb");
                     if (f.f) recHeader(f.f, sr, 0); else E.recDisk++;
                     if (f.f && early && t.early) recEarlyWrite(f, ev.early);
-                    recSide(f, sr, true);
+                    recSide(f, sr, true, &sync);
+                    if (f.f) sync.add(f.f, dir);
                     open.push_back(f);
                 }
             } else closeAll();

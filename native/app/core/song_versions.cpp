@@ -75,6 +75,7 @@ void AppCore::songOpened(bool back) {
   fSnapT = fVersionDue = -1;
   fSeenSeq = fSaveSeq = ~0ull;
   fVersionsOf.clear();
+  if (fFiles2 && !fFiles2->safe.lost().empty()) { fTakesDue = true; fHost.callLater(0.1); }
   dev::gauges().clear();  // the measuring devices start again with the song
   fArr->engine().measureReset("*");
   if (!s || s->empty() || !fFrame->prefs.flag("project.timeMachine")) return;

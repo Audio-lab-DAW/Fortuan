@@ -19,6 +19,7 @@
 #include <thread>
 #include <utility>
 #include <vector>
+#include "../../common/rt_check.h"
 #if defined(_WIN32)
 extern "C" {   // as <windows.h> declares them (not included: its macros near, far, min and max)
 struct _SECURITY_ATTRIBUTES;
@@ -149,7 +150,7 @@ public:
         while (left_.load(std::memory_order_acquire) > 0) {
             if (one(0)) spins = 0;
             else if (++spins < 2000) cpuRelax();
-            else std::this_thread::yield();   // a thread with one of our jobs was put aside by the system: give it the core
+            else { AL_RT_REST; std::this_thread::yield(); }   // a thread with one of our jobs was put aside by the system: give it the core
         }
     }
 

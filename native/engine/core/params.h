@@ -6,6 +6,7 @@
 #pragma once
 #include <cmath>
 #include <string>
+#include <utility>
 #include "json_value.h"
 
 namespace al {
@@ -47,11 +48,16 @@ struct Params {
     bool is(const char* k, const char* s) const { const JValue& x = at(k); return x.t == JValue::String && x.s == s; }  // p.k==='s'
     std::string orStr(const char* k, const char* d) const { const JValue& x = at(k); return truthy(x) ? (x.t == JValue::String ? x.s : std::string("?")) : d; }
     // Object.assign(this.p, d.p): later settings override, missing ones stay.
+    // giving (Give g; for its life, on this thread): the sender is done with o, so a list or a text changes places with the old one,
+    // which goes back in the message: the sound thread takes no memory and lets none go.
+    static bool& giving() { static thread_local bool on = false; return on; }
+    struct Give { Give() { giving() = true; } ~Give() { giving() = false; } };
     void assign(const JValue& o) {
         if (v.t != JValue::Object) v.t = JValue::Object;
+        const bool give = giving();
         for (auto& kv : o.o) {
             bool found = false;
-            for (auto& mine : v.o) if (mine.first == kv.first) { mine.second = kv.second; found = true; break; }
+            for (auto& mine : v.o) if (mine.first == kv.first) { if (give) std::swap(mine.second, const_cast<JValue&>(kv.second)); else mine.second = kv.second; found = true; break; }
             if (!found) v.o.push_back(kv);
         }
     }

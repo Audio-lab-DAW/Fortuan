@@ -28,6 +28,7 @@ class SoundPage {
   void normalLevel();
   void armed(bool any);        // a track that asks for the Recording setup is armed, or none is any more
   void testInput(bool on);
+  std::function<bool()> recordsNow;  // a take is being recorded
   std::function<bool()> inputInUse;  // a track plays or records the input: the test leaves it open
   // the volume a player's own knob would have: the device's, or Fortuan's own level before it for a device with a fixed level
   // and for a Bluetooth one (each volume command makes such a speaker lose about 50 ms of sound, so none is sent)
@@ -52,7 +53,7 @@ class SoundPage {
   bool measuring() const { return fMeasuring; }
 
  private:
-  struct Now { bool known = false, open = false; std::string device, wire; double rate = 0, songRate = 0, latency = 0; bool low = false; int buffer = 0, outs = 2, first = 1; long long drops = 0, skips = 0; };
+  struct Now { bool known = false, open = false; std::string device, wire, sent; bool exclusive = false, standin = false; double rate = 0, songRate = 0, latency = 0; bool low = false; int buffer = 0, outs = 2, first = 1; long long drops = 0, skips = 0; };
   struct Device { std::string uid, name, transport; int outs = 0, ins = 0; bool defOut = false, defIn = false, pretend = false; double rate = 0, delayMs = 0; int bufMin = 0, bufMax = 0;
                   std::vector<double> rates; bool rateSettable = false, volumeSettable = false; double volume = -1; int owner = -1; std::string wire; };
   struct Pair { std::string out, in; };             // of a setup: "" = the system default
@@ -66,6 +67,8 @@ class SoundPage {
   void lost();
   std::string inputHint();     // of the input test; asks for the next level while it runs
   void cameBack();
+  std::string pathText() const;  // the way of the sound in one line: rate, format, exclusive or shared, converted or not, delay
+  double fTrip = 0;              // the measured way out and back in, ms
   void checkOutput();
   static std::string trouble(const Device& d, bool brief);  // why an output is not ideal for listening, "" = it is fine
   // the group "Interface and DAC": about the output in use

@@ -122,6 +122,7 @@ void SoundPage::setLive() {
     if (!fNow.open) return std::string("Nothing: no output is open");
     return fNow.device + (fNow.outs > 2 ? ", outputs " + std::to_string(fNow.first) + " + " + std::to_string(fNow.first + 1) : "");
   };
+  live("audio.path").value = [this] { return pathText(); };
   live("audio.nowRate").value = [this] {
     if (!fNow.open || fNow.rate <= 0) return std::string("–");
     return num(fNow.rate / 1000) + " kHz, " + std::to_string(fNow.buffer) + " samples (" + num(fNow.buffer / fNow.rate * 1000) + " ms)" + (fNow.low ? ", small while you play or record" : "");
@@ -478,18 +479,44 @@ void SoundPage::normalLevel() {
   if (onVolume) onVolume();
 }
 
+std::string SoundPage::pathText() const {
+  if (!fNow.known) return "–";
+  if (fNow.standin) return "Silent until " + (fGoneName.empty() ? std::string("the sound card") : fGoneName) + " is back";
+  if (!fNow.open || fNow.rate <= 0) return "Nothing: no output is open";
+  // the format on the cable is the one that counts; a system that does not tell it names the one it takes from Fortuan
+  std::string f = fNow.wire.empty() ? fNow.sent : fNow.wire;
+  f = f.substr(0, f.find(','));
+  const Device* d = device(outputNow(), true);
+  const bool same = fNow.songRate <= 0 || std::fabs(fNow.rate - fNow.songRate) < 0.5;
+  std::string way = same ? "not converted" : "converted from " + num(fNow.songRate / 1000) + " kHz";
+  if (d && bluetooth(d->transport, d->name)) way = "compressed for Bluetooth";
+  else if (d && !d->pretend && passesOn(d->transport, d->name)) way = "goes on through other software";
+  std::string t = num(fNow.rate / 1000) + " kHz" + (f.empty() ? "" : ", " + f) + "  ·  " + (fNow.exclusive ? "exclusive" : "shared") + "  ·  " + way +
+                  "  ·  " + num(fNow.latency / fNow.rate * 1000) + " ms";
+  return fHeard ? t + ", measured " + num(fTrip) + " ms out and in" : t;
+}
+
 void SoundPage::lost() {
   auto& p = fFrame.prefs;
   const std::string mode = p.text("audio.unplug");
   fGone = fOn;
   if (mode == "keep") { fOpen(false); return; }  // the default output, brought in softly; it says so itself
-  if (fArr.playing()) fArr.stop();
+  // the engine keeps the song's time by itself (parts/standin.inc): Live, the lights and the notes go on. A recording ends,
+  // so that its take is kept
+  const bool goesOn = mode == "hold" && fArr.playing() && !(recordsNow && recordsNow());
+  if (fArr.playing() && !goesOn) fArr.stop();
   const Device* next = device("", true);
   if (!next) for (auto& d : fDevices) if (d.outs > 0) { next = &d; break; }
   std::vector<ui::Window::NoteButton> b;
+  if (goesOn) {
+    if (next) b.push_back({"Play through " + next->name, [this, uid = next->uid] { fFrame.prefs.set("audio.output", frame::Json(uid)); }});
+    b.push_back({"Stop", [this] { if (fArr.playing()) fArr.stop(); }});
+    fUi.notify("unplug", fGoneName + " was unplugged. Song goes on silently until it is back", 2, std::move(b), 0);
+    return;
+  }
   const std::string t = fGoneName + " was unplugged. Playback stopped";
   if (next) b.push_back({"Play through " + next->name, [this, uid = next->uid] { fFrame.prefs.set("audio.output", frame::Json(uid)); }});
-  if (mode == "ask") b.push_back({"Wait for it", nullptr});
+  if (mode != "wait") b.push_back({"Wait for it", nullptr});
   fUi.notify("unplug", mode == "wait" ? t + " until it is back" : t, 2, std::move(b), mode == "wait" ? 10 : 0);  // "ask" is a question: it stays
 }
 
@@ -537,9 +564,11 @@ void SoundPage::askNow(std::function<void()> then) {
     frame::Json j = frame::Json::parse(a, &ok);
     fNow = {};
     fNow.known = true;
+    if (ok && j.find("standin")) fNow.standin = j.find("standin")->boolean();
     if (ok && j.find("open") && j.find("open")->boolean()) {
       fNow.open = true;
-      fNow.device = j.get("device");
+      fNow.device = j.get("device"); fNow.wire = j.get("onTheWire"); fNow.sent = j.get("handedToUs");
+      fNow.exclusive = j.find("exclusive") && j.find("exclusive")->boolean();
       fNow.rate = j.getNum("rate"); fNow.songRate = j.getNum("songRate"); fNow.latency = j.getNum("latencyFrames");
       fNow.buffer = (int)j.getNum("buffer"); fNow.low = j.getNum("lowBuffer") > 0; fNow.outs = (int)j.getNum("outChannels", 2); fNow.first = (int)j.getNum("outFirst", 1);
       fNow.drops = (long long)j.getNum("overloads");
@@ -613,6 +642,7 @@ void SoundPage::event(const std::string& l) {
     if (j.find("ok") && j.find("ok")->boolean()) {
       fHeard = true;
       fExtra = j.getNum("extraMs");
+      fTrip = j.getNum("ms");
       fMeasured = "Out and back in: " + num(j.getNum("ms")) + " ms. The sound card reports " + num(j.getNum("deviceMs")) + " ms of it, so " + num(fExtra) + " ms is left for the recording delay";
     } else if (j.getNum("level") < 1e-4) {
       fTrouble = "Nothing came in. Check the input device, its cable or microphone, and Fortuan's microphone permission";

@@ -26,7 +26,7 @@
     {"id": "plugins","kind": "sound","icon": "plug","name": "Your plug-ins","sub": "VST3, CLAP, LV2, with ARA","code": ["native/engine/plug","native/host"],"note": "Run inside the app: one that crashes can take Fortuan down. The first scan runs apart."},
     {"id": "mixgraph","kind": "sound","icon": "mix","name": "Mixer","sub": "tracks, groups, sends, master","code": ["native/engine/mix"]},
     {"id": "mod","kind": "notes","icon": "mod","name": "Modulation","sub": "moves any dial"},
-    {"id": "record","kind": "sound","icon": "rec","name": "Recorder","sub": "takes, Capture"}
+    {"id": "record","kind": "sound","icon": "rec","name": "Recorder","sub": "takes, Capture, kept through a power cut"}
    ]
   },
   {

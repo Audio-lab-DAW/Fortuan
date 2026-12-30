@@ -129,6 +129,9 @@ struct Processor {
     virtual void ready() {}
     // port.onmessage {p}: Object.assign(this.p, d.p); this.pv++
     virtual void set(const JValue& np) { p.assign(np); pv++; }
+    // np is on its way to set(), and this is the thread that sends it: what the device has to make for it (memory, tables) is made
+    // here and left where set() finds it. The device plays meanwhile: hand over with an atomic, touch nothing else.
+    virtual void bring(const JValue& np) { (void)np; }
     // ---- task VE3 (alengine 1.42): one number by its place in the settings, for the parameter table (param_table.h). The audio
     // thread that owns the device finds the place once (numIdx) and then writes the number where it is: no text, no merge, no
     // allocation. A device with its own set() (a dirty flag, new coefficients) is told through that same set() with an empty

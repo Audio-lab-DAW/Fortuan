@@ -1745,6 +1745,7 @@ void AppCore::timeUp() {
   if (fDecks) fDecks->timeUp();
   if (fPicker) fPicker->timeUp();
   if (fFiles2) fFiles2->hearLater();
+  if (std::exchange(fTakesDue, false)) takesBack(false);
   cloudTimeUp();
 }
 

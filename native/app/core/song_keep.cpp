@@ -100,14 +100,15 @@ std::string AppCore::giveKeepId(song::Song& s) {
 bool AppCore::keepSong(song::Song& song) {
   song::Song* s = &song;
   if (s == fArr->song()) settlePlugs();
-  if (s->empty() || !s->dirty()) return true;
+  auto held = [&] { if (fFiles2 && !fFiles2->recording()) fFiles2->safe.onDisk(*s); return true; };  // the files of its recordings are not needed any more
+  if (s->empty() || !s->dirty()) return held();
   std::error_code ec;
   const fs::path dir = u8(fHost.settingsDir()) / "autosave";
   fs::create_directories(dir, ec);
   const uint64_t seq = s->keepMark();
   if (giveKeepId(*s); s->keepSeq == seq && fs::exists(dir / u8(s->keepId + ".421"), ec)) {
     noteSession();
-    return true;
+    return held();
   }
   std::string err;
   const fs::path file = dir / u8(s->keepId + ".421");
@@ -130,7 +131,57 @@ bool AppCore::keepSong(song::Song& song) {
   fSessionLive = true;
   sweepKept();
   noteSession();
-  return true;
+  return held();
+}
+
+// A recording that a crash or a power cut left behind (files/take_safe.h): into its song when that song is on screen. At
+// the start also those whose song is not open: never saved = a new song with the recording in it.
+void AppCore::takesBack(bool start) {
+  if (!fFiles2 || fReading || fFrame->safeMode() || fFiles2->recording()) return;
+  std::vector<files::LostTakes>& L = fFiles2->safe.lost();
+  auto place = [&](size_t i) {
+    files::LostTakes l = std::move(L[i]);
+    L.erase(L.begin() + (long)i);
+    std::string err;
+    fFiles2->safe.tried(l);  // on the disk first: if it is what ends the app, it is left alone after the third time
+    const int n = fFiles2->putBack(l, err);
+    if (!n) { fUi.notify("A recording of “" + l.name + "” could not be brought back: " + err, ui::kMustSee); return; }
+    fFiles2->safe.back(l, *fArr->song());
+    const int sec = (int)std::lround(l.seconds());
+    char len[24];
+    std::snprintf(len, sizeof len, "%d:%02d", sec / 60, sec % 60);
+    fUi.notify("Recording is back: " + std::to_string(n) + (n == 1 ? " take, " : " takes, ") + len + ". Fortuan had stopped before the song was kept.", ui::kMustSee);
+  };
+  auto same = [](const files::LostTakes& l, const std::string& path, const std::string& kept) {
+    return (!l.path.empty() && l.path == path) || (!l.kept.empty() && l.kept == kept);
+  };
+  for (size_t i = 0; i < L.size();) {
+    const song::Song* s = fNoSong ? nullptr : fArr->song();
+    if (L[i].tries < 3 && s && same(L[i], s->path, s->keepId)) place(i); else ++i;
+  }
+  if (!start) return;
+  noteTab();
+  std::error_code ec;
+  for (size_t i = 0; i < L.size();) {
+    const files::LostTakes& l = L[i];
+    bool waits = l.tries >= 3;
+    for (auto& t : fTabs) waits |= same(l, t.path, t.kept);  // its song is open behind another tab: when that one is shown
+    if (!waits && !l.path.empty() && fs::exists(u8(l.path), ec)) {
+      fUi.notify("A recording of “" + l.name + "” is safe. It comes back when you open that song.", ui::kMustSee);
+      waits = true;
+    }
+    if (waits) { ++i; continue; }
+    const std::string name = l.name;
+    const double bpm = l.bpm;
+    const song::Song* s = fArr->song();
+    if (fNoSong || !s || !s->empty() || s->dirty() || !s->path.empty()) { if (!newSong("", bpm)) return; }
+    else fArr->song()->setBpm(bpm);
+    if (!name.empty()) fArr->song()->name = name;
+    fSessionLive = true;
+    place(i);
+    noteTab();
+    showTabs();
+  }
 }
 
 void AppCore::noteSession() {
@@ -163,6 +214,7 @@ void AppCore::noteSession() {
 }
 
 void AppCore::dropKept(const song::Song& s) {
+  if (fFiles2 && !fFiles2->recording()) fFiles2->safe.onDisk(s);
   if (!fArr->song() || &s != fArr->song()) return;
   if (!s.keepId.empty()) removeKept(u8(fHost.settingsDir()) / "autosave" / u8(s.keepId + ".421"));
   fArr->song()->keepId.clear();
@@ -359,6 +411,9 @@ void AppCore::wireKeep() {
   wireTabs();
   wireLiveTakes();
   wireNoSong();
+  fFiles2->nameSong = [this](song::Song& s) { giveKeepId(s); };
+  fFiles2->safe.open(fHost.settingsDir());
+  fFrame->started = [this] { takesBack(true); };
   fFrame->reopenLast = [this] { return reopenLast(); };
   fFrame->reopenStep = [this] { return reopenStep(); };
   fFrame->freshSong = [this] {  // nothing to bring back: the grey window it was left with, or the template you picked for new songs
@@ -376,6 +431,7 @@ void AppCore::songTick(bool leaving) {
   if (!fLiveTakes.empty() && (leaving || !fArr->playing())) writeLiveTakes();
   song::Song* s = fArr->song();
   if (!s || s->empty()) return;
+  if (!s->dirty() && fFiles2 && !fFiles2->recording()) fFiles2->safe.onDisk(*s);
   if (leaving) {
     if (!fArr->playing()) settlePlugs();
     versionLeave();

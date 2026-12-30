@@ -144,9 +144,7 @@ void LiveRecorder::begin(bool take, bool layers) {
     song::Engine& e = fArr.engine();
     std::string list;
     for (const std::string& id : audio) list += std::string(list.empty() ? "" : ",") + "{\"id\":" + quoted(id) + ",\"ch\":" + inputChannels(fF.trackInput(s->trackIndex(id))) + "}";
-    const std::string dir = (s->audioDir().empty() ? fs::temp_directory_path().string() : fs::path(s->audioDir()).parent_path().string()) + "/takes";
-    std::error_code ec;
-    fs::create_directories(dir, ec);
+    const std::string dir = fF.takesFolder();
     fStarting = true;
     e.refreshLatency();
     e.recordInput = fFrame.prefs.text("audio.input");
@@ -603,6 +601,7 @@ void LiveRecorder::ended() {
   if (fDrop) fWin.notify("New song was thrown away", 0);
   if (take && fHeard) finishTake(fOwnSound);
   fOwnSound.clear();
+  fF.safe.ended();
   fTake = fLayers = fEnding = fOwn = fBusy = fDrop = false;
   fRound.clear();
   fPlayed.clear();

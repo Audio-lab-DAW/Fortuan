@@ -126,6 +126,7 @@ class AppCore {
 
   // the platform's quit button or menu: true = close now (nothing is asked: the song comes back at the next start)
   bool closeAsked(bool system = false) { return mayQuit(system); }  // system: the computer logs off or shuts down, so nothing is asked
+  void takesBack(bool start);  // recordings a crash or a power cut left behind go back into their songs
   bool reopenLast();  // the song as it was at the last quit, never-saved work included; false = there is none
   // the same in steps, for the splash: the file is read on another thread while the window goes on drawing.
   // 0 = still reading (call again on a later frame), 1 = the song is back, -1 = there is none
@@ -394,6 +395,7 @@ class AppCore {
   void takeFileVersions(song::Song& s);  // the versions in the song's file join the Time Machine's list (once per file)
   bool versionsForFile(const song::Song& s, bool saving, fm::pf::History& h);
   void versionsOutOfFile();
+  bool fTakesDue = false;                 // a song was opened, and there are recordings to bring back
   std::string giveKeepId(song::Song& s);  // its name in the autosave folder
   std::string fSaveNode;  // the version the save under way writes into the file
   double fSaveTime = 0;

@@ -32,6 +32,7 @@
 #ifdef small  // rpcndr.h: #define small char (a field name in the device pictures)
 #undef small
 #endif
+#include "../../../common/win_steady.h"
 #include "fn_version.h"
 #include "crash/crash.h"
 #include "bench/b1.h"
@@ -1243,6 +1244,7 @@ static std::wstring songArgument() {
 }
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
+  al::steadyProcess();  // Windows 11 must not slow the sound down
   std::vector<std::string> a8;
   for (int i = 0; i < __argc; ++i) a8.push_back(toUtf8(__wargv[i]));
   std::vector<char*> av;

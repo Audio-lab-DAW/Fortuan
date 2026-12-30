@@ -218,6 +218,9 @@ std::vector<PluginFormat*> pluginFormats();        // those of this system, the 
 PluginFormat* formatOf(const std::string& path);   // by the path: ".clap", ".lv2", "au:...", else VST3
 // a plug-in may ask for a call on the main thread: how such a call gets there (returns at once)
 void setPluginMainPost(std::function<void(std::function<void()>)> post);
+// Threads that work for a plug-in inside its audio call (clap.thread-pool): `enter` makes the calling thread as urgent as the
+// audio thread, on the system's own way, and says if it is now. Without it no plug-in gets such threads.
+void setPluginHelper(std::function<bool()> enter, std::function<void()> leave);
 void postPluginMain(std::function<void()> f);      // such a call; nothing happens while nobody has said how
 bool isLv2(const std::string& path);               // a folder that ends in .lv2, or a manifest.ttl in one that does not
 std::vector<std::string> findPluginFiles(const std::vector<std::string>& folders, const std::string& extension);

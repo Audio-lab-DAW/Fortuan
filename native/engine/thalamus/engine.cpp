@@ -599,6 +599,7 @@
 //   the quantum; the page keeps a send whose lane has points (lane C's FX throws, t:<track>:sd-<return>) even at level 0.
 // alengine 0.38 (task NB FX run 42): the Bounce Delay and the Vector Delay (core/dev_dly2.h, written fresh on the toolkit).
 #include "../../common/json.h"
+#include "../../common/rt_check.h"
 #include "../../common/wav.h"
 #include "../minijson.h"
 #include "../ring.h"
@@ -697,6 +698,12 @@ static SyncOutRing NPS;
 #include "../plug/plug_ui.h"      // task NB, VST3 part 3: the plug-ins' windows
 #endif
 #include <climits>
+#ifdef _WIN32
+#include <io.h>        // recsync.inc
+#else
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 #include <cstdlib>
 #include "../../common/coreaudio.h"   // on the Mac Core Audio; elsewhere the null device (common/nulldevice.cpp, task NB-R2)
 #ifndef __APPLE__
@@ -740,10 +747,12 @@ static void renderProject(float* L, float* R, int frames);
 #include "parts/setlist.inc"
 #include "parts/socket.inc"
 #include "parts/device_args.inc"
+#include "parts/recsync.inc"   // recordings reach the disk itself every two seconds
 #include "parts/record.inc"
 #include "parts/low_buffer.inc"
 #include "parts/early.inc"
 #include "parts/status.inc"
+#include "parts/standin.inc"   // the song keeps its time while the sound card is gone
 #include "parts/device.inc"
 #include "parts/commands.inc"
 
