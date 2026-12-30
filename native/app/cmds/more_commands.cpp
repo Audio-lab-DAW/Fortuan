@@ -920,7 +920,7 @@ void installMoreCommands(AppCore& app) {
   // ---- the frame's own windows under the page's ids
   C("view.settings", "Settings (open or close)", "View", "settings preferences", run("app.settings"));
   C("help.palette", "Command palette (every command, and Assistant)", "Help", "palette commands search", run("app.palette"));
-  C("help.keySheet", "Keyboard shortcuts", "Help", "keys shortcuts sheet", run("help.shortcuts"));
+  C("help.keySheet", "Key sheet (every shortcut at a glance)", "Help", "keys shortcuts sheet", run("help.shortcuts"));
   C("view.lightMode", "Light mode on / off", "View", "light dark theme", [ap] {
       auto& p = ap->frame().prefs;
       const bool light = ap->ui().theme().light;

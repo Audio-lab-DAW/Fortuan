@@ -1476,6 +1476,16 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
   if (!S) return e.kind == PointerEvent::Down;
   if (e.kind == PointerEvent::Down || e.kind == PointerEvent::Up) { fHeld = e.kind == PointerEvent::Down; waveTargets(); }
   const bool free = e.mods & kAlt;  // no snap while it is held
+  // the empty song's three big buttons (roast r1-empty)
+  if (e.kind == PointerEvent::Move && fG == G::None) {
+    if (const int hot = emptyAt(p); hot != emptyHot) { emptyHot = hot; invalidate(); }
+  } else if (e.kind == PointerEvent::Down && e.button == 0) {
+    if (const int hit = emptyAt(p); hit >= 0 && fS->runCmd) {
+      static const char* cmd[3] = {"transport.record", "arr.placeAudio", "track.newInstrument"};
+      fS->runCmd(cmd[hit]);
+      return true;
+    }
+  }
   if (!fMark.empty()) {  // the press was on a clip's two arrows: it turns around when they are let go there
     if (e.kind != PointerEvent::Up) return true;
     const std::string id = std::exchange(fMark, {});

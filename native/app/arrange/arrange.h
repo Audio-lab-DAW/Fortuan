@@ -2142,6 +2142,10 @@ class ArrTimeline : public View {
   float xOf(double beat) const { return float((beat - fS->fV.x0) * fS->fV.ppb); }
   double beatAt(float x) const { return fS->fV.x0 + x / fS->fV.ppb; }
   std::string emptyHint;  // the line an empty song shows now
+  // an empty song's three big picture buttons: record, drop a sound, pick an instrument (roast r1-empty)
+  SkRect emptyBtn[3] = {SkRect::MakeEmpty(), SkRect::MakeEmpty(), SkRect::MakeEmpty()};
+  int emptyHot = -1;
+  int emptyAt(SkPoint p) const { for (int i = 0; i < 3; ++i) if (emptyBtn[i].contains(p.x(), p.y())) return i; return -1; }
   int picturesBuilt = 0, clipsDrawn = 0, warpMarks = 0;  // counted for the checks
   void paintPads(SkCanvas* c, const Ctx& x, const std::function<float(double beat)>& at);  // a Live page's pad slots
   SongEdge edge;                  // the space outside the song (song_edge.h)
