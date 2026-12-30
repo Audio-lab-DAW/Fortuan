@@ -1,3 +1,7 @@
+v1.872 [new Live] Stage look. While Live is on, tracks, parts, automation and dials stand large and clear. Each has its own switch.
+v1.872 [new Live] Dark, light or amber on stage. Choose in Live's menu, or under How Live shows.
+v1.872 [new Live] Big countdown. Bars left and next part, very large. The waiting part blinks and counts down.
+v1.872 [new Live] Large warnings. A warning stays in the middle until pressed. A recording is a red striped clip.
 v1.872 [better Live] Clear grid on stage. While Live is on the grid shows bars only, drawn clear, with no beat lines.
 v1.871 [new Files] Open Bitwig and REAPER projects. Tracks, notes, recordings, automation and plug-ins come along.
 v1.871 [new Sound] Main device connects itself. Rank sound cards in Settings > Audio, and the next one takes over when one goes.
