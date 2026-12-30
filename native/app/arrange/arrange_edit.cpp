@@ -2859,7 +2859,9 @@ void ArrHeaders::paintRow(SkCanvas* c, const Ctx& page, int i, Lit& lit) {
     c->clipRRect(rr, true);
     c->drawRect(SkRect::MakeLTRB(face.left(), face.top(), face.right(), std::min(face.bottom(), bandTop(i))), fillP(withAlpha(th.panel, see)));
     if (const float at = bandTop(i); at < face.bottom()) c->drawRect(SkRect::MakeLTRB(face.left(), at, face.right(), face.bottom()), fillP(withAlpha(th.panel2, see)));
-    if (!grid) c->drawRect(stripRect(i), fillP(th.plate));
+    // the number strip lights softly with the track's sound (roast r1-lights); silent tracks stay as they are
+    const int lamp = silent ? 0 : sounding(i);
+    if (!grid) c->drawRect(stripRect(i), fillP(lamp ? mix(th.plate, SK_ColorWHITE, 0.06f * lamp) : th.plate));
   } else {
     c->drawRect(row, fillP(rowGround(th, tc, grp)));  // groups tinted with their colour, tracks dark
   }

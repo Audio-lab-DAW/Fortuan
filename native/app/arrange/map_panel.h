@@ -38,7 +38,7 @@ class MapChips : public View {
   bool shown() const { return fOn; }
   // How clear its switches are drawn: kRest while the pointer is elsewhere (Ilja, 25 Dec 2026: "faint as to know that there
   // are buttons there"), 1 near them. They mix it into their own colours: no see-through layer over a picture that moves.
-  static constexpr float kRest = 0.38f;
+  static constexpr float kRest = 0.66f;  // 4.5 to 1 against the Map (roast r1-dim)
   float strength() const { return fClear; }
   void setRest(float v) { if (v != fRest) { fRest = v; if (!fOn) fClear = v; invalidate(); } }  // a Map too low for a row of its own: 0, the switches come over the picture when the pointer is near
   static float of(const View* chip) { return static_cast<const MapChips*>(chip->parent())->fClear; }
