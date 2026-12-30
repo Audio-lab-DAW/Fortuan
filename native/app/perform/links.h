@@ -1,0 +1,71 @@
+// Push live performer: what each pad stands for in the song. The player plays along; every pad's hits are compared with everything that
+// sounds, both ways (does the sound come when the pad is hit, is the pad hit when the sound comes), the player's own lateness taken out.
+// The result is a table made ahead (Table), so a hit is only a look-up: nothing is worked out between the finger and the sound.
+//   The same pads at the same places give the song back: every slice of what the pads took over sounds once, in its place.
+//   What no pad took over plays on by itself. Other pads, or other moments, are variations.
+// Times are beats from the start of the section; the section goes round, so hits of several rounds count on (at >= len).
+#pragma once
+#include <array>
+#include <cstdint>
+#include <vector>
+
+#include "perform/shapes.h"
+
+namespace fn::perform {
+
+struct Slice { int id = 0, stem = 0, kind = 0, note = -1; double at = 0, len = 0; float gain = 1; };
+struct Hit { int pad = 0; double at = 0; float vel = 1; };
+struct Vary { int id = 0, of = 0; float amount = 0; };  // a variation of a slice, made ahead
+struct Section { double len = 16, bpm = 120; std::vector<Slice> slices; };
+
+struct Link {
+  int pad = 0;
+  int stem = -1, kind = -1, note = -1;  // -1: more than one, or none (stem)
+  float sure = 0;                       // 0..1
+  std::vector<int> slices;              // that it plays when the same is played again
+};
+
+struct Learned {
+  std::vector<Link> links;
+  std::vector<Shape> shapes;  // split where touching pads turned out to be different instruments
+  double late = 0;            // seconds the player is behind the song (below 0: ahead)
+  const Link* of(int pad) const { for (auto& l : links) if (l.pad == pad) return &l; return nullptr; }
+};
+Learned learn(const Section& s, const std::vector<Hit>& hits, int cols, int rows);
+
+// What a hit does. Fixed size, no memory taken while playing.
+struct Play { int slice = -1, vary = -1; double after = 0; };  // after: beats from the hit until it sounds
+struct Plays {
+  static constexpr int MAX = 32;
+  enum Kind : uint8_t { Nothing, Song, Variation } kind = Nothing;
+  int n = 0;
+  double place = 0;  // Song: the beat in the song that was meant, for the clock that follows the player (follow_you.h)
+  std::array<Play, MAX> play;
+};
+
+class Table {
+ public:
+  static constexpr int PADS = 128;
+  Table() = default;
+  Table(const Section& s, const Learned& l, const std::vector<Vary>& v, int cols, int rows);
+  // you: 0..1, how much the player is pulled to the song: an early hit waits for its place, a late one sounds at once
+  Plays hit(int pad, double beat, float you = 0);
+  const std::vector<int>& backing() const { return fBacking; }  // slices that no pad took over: they play on by themselves
+  int leads(int pad) const { return pad >= 0 && pad < PADS ? fPad[(size_t)pad].lead : -1; }  // a variation pad: the linked pad it comes from
+  void restart() { for (auto& e : fEvents) e.round = -1; }
+
+ private:
+  struct Event { double at = 0, early = 0, late = 0; int first = 0, n = 0; long long round = -1; };  // a taken moment and what follows it (fRun)
+  struct Run { int slice = 0; double after = 0; };
+  struct Voice { double at = 0; int slice = 0; };
+  struct Pad { int first = 0, n = 0; int voice0 = 0, voices = 0; int lead = -1; float amount = 0; };
+  std::array<Pad, PADS> fPad{};
+  std::vector<Event> fEvents;
+  std::vector<Run> fRun;
+  std::vector<Voice> fVoice;
+  std::vector<Vary> fVary;  // by slice, then amount
+  std::vector<int> fBacking;
+  double fLen = 16;
+};
+
+}  // namespace fn::perform

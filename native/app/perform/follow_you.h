@@ -1,0 +1,90 @@
+// Push live performer: the song follows the player ("reverse quantizing"). Two estimates run side by side: where the player is and how
+// fast (a Kalman filter over the hits whose place in the song is known), and where the song is, whose speed is steered to the player.
+// The song never jumps: only its speed changes. One fader, 0..2:
+//   0 the song keeps its own time, the player is pulled to it    1 as played, the song goes with the player
+//   between: shared    above 1: what is human in the playing grows; who plays perfectly gets a little sway
+// It splits in two: song (0..2) and you (0..1, given to Table::hit). No memory is taken, nothing waits: safe on the sound thread.
+#pragma once
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+
+namespace fn::perform {
+
+class FollowYou {
+ public:
+  struct Fader { float song = 1, you = 0; };
+  static Fader joined(float f) { f = std::clamp(f, 0.f, 2.f); return {f, std::max(0.f, 1 - f)}; }
+
+  void start(double beat, double bpm) {
+    fNominal = fRate = fSong = fSlow = bpm / 60;
+    fAt = fPlayer = beat;
+    fPp = 1e-3; fPr = sq(.04 * fNominal); fPpr = 0;
+    fSince = 0; fRun = 0; fLast = false; fA = fB = 0;
+  }
+  void fader(float song) { fFollow = std::clamp(song, 0.f, 2.f); }
+
+  // the song goes on by dt seconds
+  void go(double dt) {
+    if (!(dt > 0)) return;
+    fSince += dt;
+    fPlayer += fRate * dt;
+    // a player drifts: speed by about 0.5 % in a second, place by about 2 ms (more when it shows, see hit)
+    const double qr = sq(.005 * fNominal) * dt, qp = sq(.002 * fNominal) * dt;
+    fPp += 2 * fPpr * dt + fPr * dt * dt + qp; fPpr += fPr * dt; fPr += qr;
+    fPr = std::min(fPr, sq(.15 * fNominal)); fPp = std::min(fPp, sq(.25));
+    fSlow += (fRate - fSlow) * std::min(1., dt / 4);
+
+    const double g = std::min(1.f, fFollow), more = std::max(0.f, fFollow - 1);
+    double r = fNominal + g * (fRate - fNominal) + g * std::clamp((fPlayer - fAt) * kPull, -.12 * fNominal, .12 * fNominal);
+    if (more > 0) {  // two slow waves that never line up, a random walk in each, and the player's own leaning made larger
+      fA += -fA * dt / 1.7 + noise() * std::sqrt(dt / 1.7); fB += -fB * dt / .45 + noise() * std::sqrt(dt / .45);
+      r += more * fNominal * std::clamp(1.5 * (fRate / fSlow - 1) + .016 * fA + .013 * fB, -.08, .08);
+    }
+    r = std::clamp(r, .4 * fNominal, 2.2 * fNominal);
+    fSong += (r - fSong) * std::min(1., dt / .03);  // no step in the speed
+    fAt += fSong * dt;
+  }
+
+  // a hit whose place in the song is known. sure: 0..1; late: seconds the player always is behind (Learned::late)
+  // ago: seconds since the finger came down (a block is handled at its end)
+  void hit(double place, double sure = 1, double late = 0, double ago = 0) {
+    const double z = place + (late + ago) * fRate - fPlayer;
+    if (std::fabs(z) > .6 || sure <= 0) return;  // another place in the song: not a matter of speed
+    if (fSince < .025 && fLast) return;          // fingers of one stroke
+    const double R = sq(.016 * fNominal) / sq(std::max(.2, sure));
+    // three or more on one side by more than chance: the speed really changes, believe it sooner
+    const double far = z / std::sqrt(fPp + R);
+    fRun = far > .8 ? std::max(1, fRun + 1) : far < -.8 ? std::min(-1, fRun - 1) : 0;
+    if (std::abs(fRun) >= 3) { fPr += sq(.03 * fNominal); fPp += sq(.01 * fNominal); }
+    const double S = fPp + R, kp = fPp / S, kr = fPpr / S;
+    fPlayer += kp * z;
+    fRate = std::clamp(fRate + kr * z, .45 * fNominal, 2. * fNominal);
+    const double pp = fPp, ppr = fPpr;
+    fPp = (1 - kp) * pp; fPpr = (1 - kp) * ppr; fPr = std::max(1e-9, fPr - kr * ppr);
+    fSince = 0; fLast = true;
+  }
+
+  double beat() const { return fAt; }               // of the song
+  double bpm() const { return fSong * 60; }
+  double playerBpm() const { return fRate * 60; }
+  double ahead() const { return (fPlayer - fAt) / fSong; }  // seconds the player is before the song
+
+ private:
+  static constexpr double kPull = 3;  // 1/s: how fast the song closes up
+  static double sq(double x) { return x * x; }
+  double noise() {  // about normal, the same each time
+    double s = 0;
+    for (int i = 0; i < 4; ++i) { fSeed ^= fSeed << 13; fSeed ^= fSeed >> 7; fSeed ^= fSeed << 17; s += (double)(fSeed >> 40) / (double)(1 << 24) - .5; }
+    return s * 1.732;
+  }
+  double fNominal = 2, fRate = 2, fSong = 2, fSlow = 2, fAt = 0, fPlayer = 0;
+  double fPp = 1e-3, fPr = 1e-3, fPpr = 0;  // how unsure place and speed are
+  double fSince = 0, fA = 0, fB = 0;
+  int fRun = 0;
+  bool fLast = false;
+  float fFollow = 1;
+  uint64_t fSeed = 0x9E3779B97F4A7C15ull;
+};
+
+}  // namespace fn::perform
