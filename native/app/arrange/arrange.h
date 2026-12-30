@@ -429,6 +429,7 @@ class ArrangeScreen : public View, public ClipsHost {
   CpuMeter* cpuMeter() const { return fCpu; }
   SettingsMark* settingsMark() const { return fMark; }
   void frameStateChanged();  // on/off looks of the bars follow (commands' checked states, loop, tool, follow)
+  std::function<bool(bool fold)> foldDevices;           // set by AppCore: folds or unfolds the devices panel; true = that changed it
   std::function<float()> devicesHeight;                 // set by AppCore: the devices panel's height, also while it is hidden
   std::function<void(const std::string&)> runCmd;        // set by AppCore: runs a command of the app's registry
   std::function<bool(const std::string&)> cmdOn;         // a command's checked state
@@ -785,6 +786,8 @@ class ArrangeScreen : public View, public ClipsHost {
   void autoFollow(const std::string& track, const std::string& key, double a, double b);
   void autoSeen(double a, double b);                          // the range was set in numbers: it stays in view
   void autoPlace();                                           // the timeline may have another size
+  void autoMakeRoom();          // folds the devices panel where the window is too low for the editor
+  bool fAutoFolded = false;     // the editor folded it: it comes back when the editor closes
   void setAutoTall(float h);                                  // the open lane's height, dragged at its header
   bool autoLane(int t, int l) const { return t == fAutoT && l == fAutoL && t >= 0 && fAutoRoom.k > 0; }
   SkRect autoSlot() const;                                    // the lane with the controls, in the timeline's points; empty = none

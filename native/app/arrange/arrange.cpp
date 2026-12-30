@@ -728,6 +728,7 @@ void ArrangeScreen::picLand() {
   updateRows();
   roam();
   viewChanged();
+  autoPlace();  // the box grew or the timeline shrank on the way there: it could not be measured then
 }
 
 float ArrangeScreen::picShade() const {

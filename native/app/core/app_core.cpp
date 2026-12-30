@@ -572,6 +572,11 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   fArr->engine().onNote = [this] { fArr->animate(); };  // a key played while the song stands: the pictures look at once
   // stage 9b: the dock follows the selected track (header and clip clicks), not only song changes
+  fArr->foldDevices = [this](bool fold) {
+    if (!fDevices || fDevices->hidden() || fDevices->folded() == fold || (fold && fDevices->choosing())) return false;
+    fDevices->setFolded(fold);
+    return true;
+  };
   fArr->devicesHeight = [this] { const float h = fDevices ? fDevices->frame().height() : 0; return h > 40 ? h : 242.f; };
   fArr->onEditTrack = [this](int) { showDevices(true); fDevices->showClip(false); };  // task WLP2: the header's e button
   fArr->onLiveOn = [this](bool on) { fFrame->partsLive(on); };
