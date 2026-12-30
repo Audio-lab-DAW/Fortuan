@@ -284,9 +284,9 @@ int oscAppChecks(const std::string& out) {
   for (int k = 0; k < 400 && O.nextDue() >= 0; ++k) { std::this_thread::sleep_for(std::chrono::milliseconds(10)); O.tick(); listen(); }
   M.setMute(2, !S->tracks[2].mute);
   A->edited(true);
-  wait(250);
-  listen();
-  const bool first = has["/track/3/mute"].num == (S->tracks[2].mute ? 1 : 0);
+  auto told = [&] { listen(); return has["/track/3/mute"].num == (S->tracks[2].mute ? 1 : 0); };
+  bool first = false;  // a round over 104 tracks takes a third to half a second, by the computer's speed; the second time comes a second later
+  for (int k = 0; k < 16 && !(first = told()); ++k) wait(50);
   has.clear();
   wait(1500);
   listen();
