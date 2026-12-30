@@ -185,6 +185,11 @@ DevicesDock::DevicesDock() {
     const std::string t = trackId();
     if (loadSample) loadSample([this, t, done = std::move(done)](const std::string& id) { if (trackId() == t) done(id); });
   };
+  fHost.toneSongs = [this] { return toneSongs ? toneSongs() : std::vector<std::pair<std::string, std::string>>(); };
+  fHost.toneMatch = [this](const std::string& id, const std::string& path, std::function<void(const std::vector<Band>&, const std::string&)> done) {
+    flush();
+    if (toneMatch) toneMatch(trackId(), id, path, std::move(done)); else done({}, "");
+  };
   fHost.loadPicture = [this](std::function<void(const std::string&)> done) {
     const std::string t = trackId();
     if (loadPicture) loadPicture([this, t, done = std::move(done)](const std::string& sheet) { if (trackId() == t) done(sheet); });
@@ -2942,6 +2947,7 @@ DeviceHost* DevicesDock::floatHost(const std::string& tid) {
   h->modeItems = within(tid, fHost.modeItems);
   h->panelOf = within(tid, fHost.panelOf);
   h->match = within(tid, fHost.match);
+  h->toneMatch = within(tid, fHost.toneMatch);
   h->openCorner = within(tid, fHost.openCorner);
   h->cornerSync = within(tid, fHost.cornerSync);
   h->trackId = within(tid, fHost.trackId);

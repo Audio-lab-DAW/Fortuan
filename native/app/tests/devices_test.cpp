@@ -28,6 +28,7 @@
 #include "devices/heard.h"
 #include "devices/inst_pics.h"
 #include "devices/dock.h"
+#include "devices/eq_match.h"
 #include "devices/quick_add.h"
 #include "devices/mods.h"
 #include "devices/song_link.h"
@@ -3304,6 +3305,39 @@ int main(int argc, char** argv) {
       double at = 0;
       for (auto& b : p->state().bands) at += b.db(3200);
       check(p->state().bands.size() == 4 && std::fabs(at - 2.5) < 1.0, "eq: Vocal clarity bands, +" + std::to_string(at).substr(0, 4) + " dB at 3.2 kHz");
+    }
+    {  // Match: a tone that differs by a known curve is met within a decibel or so, level alone moves nothing, a sound without lows keeps its lows
+      MatchTone now{}, louder{}, to{}, thin{};
+      const std::vector<Band> know{{"lowshelf", 100, .7, 5}, {"peaking", 400, .9, -4}, {"peaking", 2500, 1.2, 3}, {"highshelf", 9000, .7, -5}};
+      for (int k = 0; k < kMatchThirds; ++k) {
+        now[(size_t)k] = -30 - k * .8 + 2 * std::sin(k * 1.7);
+        louder[(size_t)k] = now[(size_t)k] + 11;
+        to[(size_t)k] = now[(size_t)k] - 6;
+        for (const Band& b : know) to[(size_t)k] += b.db(matchHz(k));
+        thin[(size_t)k] = k < 9 ? -120 : now[(size_t)k];
+      }
+      auto sum = [](const std::vector<Band>& b, double hz) { double y = 0; for (auto& q : b) y += q.db(hz); return y; };
+      const MatchTone want = matchWant(now, to);
+      const auto b = matchBands(want), none = matchBands(matchWant(now, louder)), low = matchBands(matchWant(thin, to));
+      double far_ = 0, mean = 0;
+      for (int k = 1; k + 1 < kMatchThirds; ++k) { far_ = std::max(far_, std::fabs(sum(b, matchHz(k)) - want[(size_t)k])); mean += std::fabs(sum(b, matchHz(k)) - want[(size_t)k]) / (kMatchThirds - 2); }
+      check(!b.empty() && b.size() <= 8 && far_ < 1.5 && mean < .5, "Match: the bands follow the difference (" + std::to_string(b.size()) + " bands, " + std::to_string(mean).substr(0, 4) + " dB off, " + std::to_string(far_).substr(0, 4) + " at most)");
+      check(none.empty(), "Match: louder is not another tone");
+      check(std::fabs(sum(low, 40)) < 2.5, "Match: lows that are not there are not lifted");
+      host.toneSongs = [] { return std::vector<std::pair<std::string, std::string>>{{"/a.wav", "A song"}}; };
+      std::string asked;
+      host.toneMatch = [&](const std::string& id, const std::string& path, std::function<void(const std::vector<Band>&, const std::string&)> done) { asked = id + path; done(b, ""); };
+      DevicePanel* seen = nullptr;
+      const auto before = host.panelOf;
+      host.panelOf = [&](const std::string&) { return seen; };
+      seen = r.root->add<DevicePanel>(*d, DeviceState::fresh(*d, "e9"), &host);
+      r.settle();
+      seen->eqMatchTo("/a.wav");
+      r.settle();
+      check(asked == "e9/a.wav" && seen->state().bands == b, "Match: the bands are in the EQ");
+      r.root->removeChild(seen);
+      host.panelOf = before;
+      host.toneMatch = nullptr;
     }
     Band one{"peaking", 1000, 1, 6, true};
     check(std::fabs(one.db(1000) - 6) < 0.05 && std::fabs(one.db(100)) < 0.3, "eq: bell maths (6 dB at its frequency, flat far away)");
