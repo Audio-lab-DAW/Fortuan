@@ -5,7 +5,7 @@ static const FxCat kFxCats[] = {
   {"Space & time", {"ech", "delay", "tdelay", "reverb", "conv", "blur"}},
   {"Colour & distortion", {"drive", "clip", "crush", "dbus", "sat", "heat"}},
   {"Modulation", {"chorus", "phaser", "shaper", "fshift", "ftvs", "ftms", "ftsf", "move"}},
-  {"Pitch & voice", {"pshift", "pcorr", "tuner", "vocoder"}},
+  {"Pitch & voice", {"pshift", "pcorr", "catch", "tuner", "vocoder"}},
   {"MIDI", {"chord", "arp", "mutil", "bnotes", "nrep", "nstrum", "nlatch", "nlen", "nquant", "nvel", "nfilt", "nmono", "nrand", "nacc", "ndelay", "nharm", "nseq", "nbend", "nlfo", "ntide", "ncan", "colny", "nhab", "nmet", "nffl", "nans"}},
   {"Utility", {"util", "imager", "spec"}},
   {"Delay & space", {"hall", "clouds", "vdelay", "bdelay", "etape", "bhole"}},
@@ -21,6 +21,7 @@ static const FxCat kFxCats[] = {
 static const FxDef kFxDefs[] = {
   {"abac", "Abacus", "Abacus", {}},  // creative devices, group Time
   {"colib", "Colibri", "Colibri", {}},
+  {"catch", "Catch", "Catch", {}},
   {"bsig", "Bad Signal", "BadSig", {}},
   {"pcard", "Punch Card", "Punch", {}},
   {"thrt", "Talk Box", "Talk Box", {}},  // group G5

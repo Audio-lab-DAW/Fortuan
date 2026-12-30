@@ -51,6 +51,7 @@
 // ---- creative devices, group Time ----
 #include "dev_abac.h"    // Abacus
 #include "dev_colib.h"   // Colibri
+#include "dev_catch.h"   // Catch
 #include "dev_bsig.h"    // Bad Signal
 #include "dev_pcard.h"   // Punch Card
 #include "dev_thrt.h"    // Throat
@@ -192,6 +193,7 @@ void registerCoreDevices() {
     // ---- creative devices, group Time ----
     deviceRegistry()["abac"] = mk<abac::Abacus>();
     deviceRegistry()["colib"] = mk<colib::Colibri>();
+    deviceRegistry()["catch"] = mk<catchn::Catch>();
     deviceRegistry()["bsig"] = mk<bsig::BadSignal>();
     deviceRegistry()["pcard"] = mk<pcard::PunchCard>();
     // ---- end group Time ----

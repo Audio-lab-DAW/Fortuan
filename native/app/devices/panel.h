@@ -487,10 +487,12 @@ class DevicePanel : public ui::View {
   // the Echo's own controls (echo_cells.h, echo_panel.cpp)
   void addEchoCell(ui::View* to, const std::string& k);
   void syncEcho();
+  void addCatchCell(ui::View* to, const std::string& k);  // catch_panel.cpp
+  void syncCatch();
   void echoHeld(bool down);
   void echoFix(int lamp, float value);
   void echoBeat(double beat);
-  class EchoStrip *fEchoUse = nullptr, *fEchoPads = nullptr, *fEchoGroove = nullptr;
+  class EchoStrip *fEchoUse = nullptr, *fEchoPads = nullptr, *fEchoGroove = nullptr, *fCatch[3] = {nullptr, nullptr, nullptr};  // fCatch: sound A, sound B, harmony
   class EchoLamps* fEchoLamps = nullptr;
   bool fEchoHeld = false;
   double fEchoAt = 0;

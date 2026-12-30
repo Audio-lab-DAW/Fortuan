@@ -151,6 +151,7 @@
     fx("heat", "heat", "squash");
     fx("widen", "width", "cents");
     fx("chop", "rep", "pitch");
+    fx("catch", "blend", "bright");
     fx("bsig", "clock", "crush");
     fx("pcard", "skip", "tears");
     fx("thrt", "size", "breath");

@@ -23,6 +23,7 @@ void DevicePanel::addEchoCell(ui::View* to, const std::string& k) {
     sync();
     for (auto& q : keys) emit(q);
   };
+  if (catchCell(k)) { addCatchCell(to, k); return; }
   if (k == "@use") {
     fEchoUse = to->add<EchoStrip>("Start with", std::vector<EchoStrip::Cell>{{"", "Slap", "one short echo that thickens a voice"}, {"", "Groove", "a dotted echo that dances around the notes"},
         {"", "Throw", "only the end of a phrase echoes"}, {"", "Wide", "a short echo to both sides"}, {"", "Dub", "long, dark echoes from the end of a phrase"}}, 5, fD.color);

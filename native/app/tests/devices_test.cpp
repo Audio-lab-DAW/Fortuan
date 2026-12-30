@@ -141,6 +141,13 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
   if (type == "heat") return {lin, lin * .8f, quiet ? 0.f : .6f * w, lin * 9, quiet ? 0.f : .5f * w};   // in, out, how far held back, how deep into the curve, how far the highs are held down
   if (type == "widen") return {lin, lin * .5f, lin * .4f, 9 + 5 * w, -8 - 5 * w, 15 + 20 * w, 21 + 24 * w};  // the sound, two copies, their cents, their ms
   if (type == "chop") return {lin, lin * .7f, 1 - .5f * w, (float)(t * 2)};                       // the sound, the pieces, how far they step back, the song's beat
+  if (type == "catch") {  // two levels, how many notes, how many ring on; then eight notes: number, heard, played, loudness, two harmony notes
+    std::vector<float> r(52, 0.f);
+    if (quiet) return r;
+    r[0] = lin; r[1] = lin; r[2] = 3;
+    for (size_t i = 0; i < 3; ++i) { const float p = (float)(52 + 4 * i + 5 * ((int)(t * 2) % 3)), b = (float)(.3 * std::sin(t * 30)); const float q[6] = {(float)(1 + 3 * (int)(t * 2) + (int)i), p + b, p + 12 + b, lin * .6f, p + 16 + b, 0}; std::copy(q, q + 6, r.begin() + 4 + 6 * (long)i); }
+    return r;
+  }
   if (type == "colib") {  // 32 flowers, the sixteenth the song is at, then a flower, a speed and a level for each of four birds
     std::vector<float> r(45, 0.f);
     for (size_t i = 0; i < 32; ++i) r[i] = quiet ? 0.f : .05f + .3f * std::fabs((float)std::sin((double)i));
