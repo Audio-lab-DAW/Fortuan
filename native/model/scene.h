@@ -384,6 +384,7 @@ public:
             const Value f = S_.get("bmono").get("f");
             sc.set(key("masterBmono"), Value::num(f.isNum() && f.num() > 0 ? f.num() : 120));
         }
+        if (S_.get("panLaw").isArr()) sc.set(key("panLaw"), S_.get("panLaw"));   // a song of another program pans as it does there
         if (nudgeLead > 0) sc.set(key("nudgeLeadUs"), Value::num(nudgeLead));
         sc.set(key("nodes"), makeArr(std::move(nodes)));
         ObjBuilder in;
