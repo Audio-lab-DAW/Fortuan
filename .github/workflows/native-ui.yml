@@ -160,6 +160,7 @@ jobs:
           build/fortuan_native_play_test --reductions
           build/fortuan_native_play_test --stop nui-out/Fractals.421
           build/fortuan_native_play_test --pads nui-out/Fractals.421
+          build/fortuan_native_play_test --pads new
           grep -q '"audioClips":10' play.txt || { echo "::error title=play test::the vocals did not reach the engine"; exit 1; }
           build/fortuan_native_edits_test nui-out/Fractals.421 > edits.txt || { cat edits.txt; echo "::error title=edits test::an edit while playing loads the whole song again"; exit 1; }
           { echo "### Linux 421Thalamus in-process"; echo; echo '```'; cut -c1-600 play.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

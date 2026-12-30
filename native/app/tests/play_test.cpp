@@ -1,7 +1,7 @@
 // Fortuan Native (task NUI stage 6): a song through the linked 421Thalamus (the window app's engine link), headless.
 //   fortuan_native_play_test <song.421|.audiolab> [seconds=2]
 //   fortuan_native_play_test --reductions   (what the gain reduction bars read, one effect after the other)
-//   fortuan_native_play_test --pads <song>  (Shapeshift: a loop from the pads through the real engine, also out of its rest)
+//   fortuan_native_play_test --pads <song, or new>  (new: the empty song the app starts with; Shapeshift: a loop from the pads through the real engine, also out of its rest)
 //   fortuan_native_play_test --ara <folder with an ARA VST3>        (task ARA: the app's ARA host with the real engine;
 //                            then --ara-again <folder>: the saved song in a new run)
 //   fortuan_native_play_test --plugins <folder with VST3 bundles>   (task NUI13: scan, load one, its parameters/presets)
@@ -29,6 +29,7 @@
 #include <fstream>
 #include <iterator>
 
+#include "core/templates.h"
 #include "ctl/song_pads.h"
 #include "perform/deck.h"
 #include "plugins/ara_host.h"
@@ -824,7 +825,7 @@ int padsCheck(const std::string& path) {
   need(loop != nullptr, "the loop is there " + err);
   if (!loop) return 1;
   fn::song::Song s;
-  need(s.open(path, err), "the song opens " + err);
+  need(path == "new" ? s.openValue(fn::tpl::builtin("", 120), "Untitled") : s.open(path, err), "the song opens " + err);
   s.writeAudio(dir + "/audio", err);
   fn::song::useThalamus();
   auto e = fn::song::makeEngine();
