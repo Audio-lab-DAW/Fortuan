@@ -172,18 +172,24 @@ static void applyLiveOne(BusGraph* g, int ni, const Eng::LiveEv& e, int64_t now)
 }
 // task NB, live notes: the command thread's side ({"cmd":"live","n":"<track id>","t":"on"|"off"|"cc"|"bend"|"press"|"panic",
 // "p":pitch or controller number,"v":velocity or value}); answered only when it carries "req" (the page sends without)
+// into the live queue, from any thread; false: the queue is full. It never waits for a command.
+static bool pushLive(const std::string& id, int kind, int a, float v) {
+    std::lock_guard<std::mutex> push(E.lvPushM);
+    const uint64_t w = E.lvW.load(std::memory_order_relaxed);
+    if (w - E.lvR.load(std::memory_order_acquire) >= Eng::LIVEN) { E.liveDropped++; return false; }
+    Eng::LiveEv& e = E.liveQ[w % Eng::LIVEN];
+    std::memcpy(e.id, id.c_str(), id.size() + 1); e.kind = kind; e.a = a; e.v = v;
+    e.ns = (int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    E.liveLastNs.store(steadyNs(), std::memory_order_relaxed); E.lvW.store(w + 1, std::memory_order_release); E.liveIn++;
+    return true;
+}
 static std::string queueLive(const Msg& m) {
     static const char* kinds[] = {"on", "off", "cc", "bend", "press", "panic"};
     const std::string t = m.str("t"), id = m.str("n");
     int k = -1; for (int i = 0; i < 6; i++) if (t == kinds[i]) k = i;
     if (k < 0) return "\"ok\":false,\"error\":\"t must be on, off, cc, bend, press or panic\"";
     if (id.empty() || id.size() >= sizeof(Eng::LiveEv::id)) return "\"ok\":false,\"error\":\"n must name a track\"";
-    const uint64_t w = E.lvW.load(std::memory_order_relaxed);
-    if (w - E.lvR.load(std::memory_order_acquire) >= Eng::LIVEN) { E.liveDropped++; return "\"ok\":false,\"error\":\"too many live events\""; }
-    Eng::LiveEv& e = E.liveQ[w % Eng::LIVEN];
-    std::memcpy(e.id, id.c_str(), id.size() + 1); e.kind = k; e.a = (int)m.num("p", 60); e.v = (float)m.num("v", k == LV_ON ? 0.8 : 0);
-    e.ns = (int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-    E.liveLastNs.store(steadyNs(), std::memory_order_relaxed); E.lvW.store(w + 1, std::memory_order_release); E.liveIn++;
+    if (!pushLive(id, k, (int)m.num("p", 60), (float)m.num("v", k == LV_ON ? 0.8 : 0))) return "\"ok\":false,\"error\":\"too many live events\"";
     return "\"ok\":true";
 }
 // task NP 23 (alengine 0.77): live MPE, the command thread's side ({"cmd":"mpe","n":"<track id>","t":"on"|"off"|"bend"|"press"|"slide",
@@ -197,6 +203,7 @@ static std::string queueMpe(const Msg& m) {
     const double c = m.num("c", -1), p = m.num("p", 60), v = m.num("v", k == 0 ? 0.8 : 0);
     if (!std::isfinite(c) || c < 0 || c > 15) return "\"ok\":false,\"error\":\"c is the channel, 0 to 15\"";
     if (!std::isfinite(p) || !std::isfinite(v)) return "\"ok\":false,\"error\":\"p and v must be numbers\"";
+    std::lock_guard<std::mutex> push(E.lvPushM);
     const uint64_t w = E.lvW.load(std::memory_order_relaxed);
     if (w - E.lvR.load(std::memory_order_acquire) >= Eng::LIVEN) { E.liveDropped++; return "\"ok\":false,\"error\":\"too many live events\""; }
     Eng::LiveEv& e = E.liveQ[w % Eng::LIVEN];

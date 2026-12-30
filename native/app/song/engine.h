@@ -517,6 +517,8 @@ class Engine {
   virtual void recordStop(std::function<void(bool, std::string)> done) { done(false, "not recording"); }
   // A note played live by a controller (stage 12): kind "on" | "off" | "press" | "bend" | "cc"; the engine's live queue.
   virtual void live(const std::string& trackId, const char* kind, int p, double v) { (void)trackId; (void)kind; (void)p; (void)v; }
+  // A way to sound a key from a MIDI system's own thread, before the app's thread hears of it; empty = there is none.
+  virtual std::function<void(const std::string&, bool, int, float)> directNotes() { return {}; }
   // One finger of an MPE controller: channel 0..15, kind "on" | "off" | "bend" (semitones) | "press" (0..1). The finger's note
   // moves alone on a track of Song::mpeTracks; on any other track it plays without the bend.
   virtual void mpe(const std::string& trackId, const char* kind, int channel, int p, double v) { (void)trackId; (void)kind; (void)channel; (void)p; (void)v; }

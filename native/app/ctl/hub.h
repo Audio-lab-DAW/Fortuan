@@ -40,6 +40,7 @@ class Surface {
   virtual bool saysAgain() const { return false; }   // the box may still be starting up at attach(): sayAgain() a few times after it
   virtual void sayAgain() {}                         // everything once more
   virtual void refresh() {}                          // the app changed: repaint what differs
+  virtual std::vector<int> plainTracks() { return {}; }  // tracks its keys play as they are, note for note (none: they mean more)
 };
 
 struct Device {
@@ -87,7 +88,8 @@ class Hub {
   void tick();
   double nextDue() const;
   std::function<void(double due)> wakeAt;  // ask for one tick at hub time `due`
-  void rewake();                            // a surface's next due time may have moved
+  void rewake();
+  void routeKeys();  // tells the MIDI thread which keys it may play by itself (DirectNotes)                            // a surface's next due time may have moved
 
   void appChanged();  // the song or a selection changed: controllers repaint (only what differs is sent)
 
