@@ -518,7 +518,7 @@ const BarLine kBar[] = {
     item("Thin Line in Map", "ref.line"),
     item("Loop Loudest 8 Bars", "ref.loopLoud"),
     end(),
-    item("Difference: Only What Last Effect Changes", "fx.difference"),
+    item("Delta: Only What Last Effect Changes", "fx.difference"),
     sub("Fair Compare"),
     item("Track's Last Effect Off and On", "fx.fair"),
     item("End Fair Compare", "fx.fairOff"),

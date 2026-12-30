@@ -43,6 +43,9 @@ class DeviceCard : public ui::View {
   std::function<void(DeviceCard*, int phase, SkPoint win)> onDrag;  // held and moved: 1 it moves, 2 let go
   std::function<void(DeviceCard*)> onStar;  // the star at its right end: a favourite or not
   std::function<void(DeviceCard*, SkPoint at)> onDot, onMenu;  // the dots beside it: its tags; a right-click (window points)
+  // what it is in a few words, the line under its name (Ilja's pick, 30 Dec 2026); "" = its name says it all
+  static std::string shortLine(const DeviceDef& d);
+  static constexpr float kLine = 14;  // how much higher a card with that line is
   SkRect star() const;
   SkRect dot() const;
   void paint(SkCanvas* c, const ui::Ctx& x) override;
