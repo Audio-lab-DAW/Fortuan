@@ -62,7 +62,7 @@
 #include "platform/window_place.h"
 
 #ifdef FN_PREVIEW  // the live preview app (tools/native-app/preview_mac.sh): beside the installed Fortuan, never mixed with it
-#define FN_APP_NAME "Fortuan Preview"
+#define FN_APP_NAME FN_PREVIEW_NAME
 #else
 #define FN_APP_NAME "Fortuan Native"
 #endif

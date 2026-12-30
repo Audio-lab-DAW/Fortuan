@@ -1,0 +1,58 @@
+# "Fortuan Push.app": a preview of the song played from the Push's pads, for trying on a real Push. Apple Silicon only, beside the
+# installed Fortuan with a name and settings folder of its own. The song that is played is private and never comes here.
+# Runs only for the branch push-live-preview; nothing is published.
+name: Fortuan Push preview
+
+on:
+  push:
+    branches: [push-live-preview]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: push-live-preview
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+      - uses: actions/cache@v4
+        with:
+          path: ~/skia
+          key: skia-${{ runner.os }}-${{ hashFiles('native/app/skia.lock') }}
+      - name: Build
+        run: |
+          set -euo pipefail
+          for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
+          SK=$(tools/native-app/fetch_skia.sh macos-Release-arm64 "$HOME/skia")
+          cmake -S native/app -B build -DSKIA_DIR="$SK" -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_BUILD_TYPE=Release \
+            -DVST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" -DAL_SDK_EXAMPLES=OFF -DFN_BUILD_NUMBER="${{ github.run_number }}" \
+            -DFN_PREVIEW=ON -DFN_PREVIEW_NAME="Fortuan Push" -DFN_PREVIEW_LABEL="(${GITHUB_SHA::8})" > cmake.txt 2>&1 || { tail -40 cmake.txt; exit 1; }
+          cmake --build build --target fortuan_native -j "$(sysctl -n hw.ncpu)" > build.txt 2>&1 || { grep -E 'error|Undefined|ld:' build.txt | head -60; tail -20 build.txt; exit 1; }
+      - name: Sign, look, start
+        run: |
+          set -euo pipefail
+          A="build/Fortuan Push.app"; B="$A/Contents/MacOS/Fortuan Push"
+          codesign --force --deep --sign - "$A"; codesign --verify --deep --strict "$A"
+          plutil -p "$A/Contents/Info.plist" | grep -E 'Identifier|BundleName'
+          "$B" --selftest out/gpu || { cat out/gpu/summary.json; grep -q 'no GPU context' out/gpu/summary.json; }
+          mkdir -p out/window
+          "$B" --selftest-window "$PWD/out/window" & P=$!; sleep 25; kill $P 2>/dev/null || true; R=0; wait $P || R=$?
+          echo "window ended with $R"; cat out/window/window.json || true
+          case $R in 132|133|134|136|138|139) exit 1;; esac
+          ditto -c -k --keepParent "$A" Fortuan-Push-mac-arm64.zip; shasum -a 256 Fortuan-Push-mac-arm64.zip
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: fortuan-push-mac-arm64
+          path: Fortuan-Push-mac-arm64.zip
+          retention-days: 14
+      - name: The Push's checks on a Mac (a made-up song, a virtual Push)
+        run: |
+          set -euo pipefail
+          cmake --build build --target fortuan_native_ctl_test -j "$(sysctl -n hw.ncpu)" > test-build.txt 2>&1 || { tail -30 test-build.txt; exit 1; }
+          R=0; "$(find build -name fortuan_native_ctl_test -type f -perm +111 | head -1)" --out ctl-out > ctl.txt 2>&1 || R=$?
+          grep '^FAIL' ctl.txt || true; tail -3 ctl.txt; exit $R
