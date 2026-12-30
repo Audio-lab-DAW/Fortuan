@@ -158,7 +158,7 @@ class SoundCheck : public Box {
    public:
     explicit Mark(bool ok) : fOk(ok) { width(16).height(16); }
     void paint(SkCanvas* c, const Ctx& x) override {
-      const SkColor col = fOk ? SkColorSetRGB(0x3c, 0xc4, 0x6e) : SkColorSetRGB(0xf0, 0xa8, 0x30);
+      const SkColor col = fOk ? x.th.ok : x.th.warn;
       c->drawCircle(8, 8, 7.5f, fillOf(withAlpha(col, .22f)));
       const SkPaint p = lineOf(col, 1.8f);
       if (fOk) { c->drawLine(4.5f, 8.2f, 7, 10.6f, p); c->drawLine(7, 10.6f, 11.6f, 5.6f, p); }
