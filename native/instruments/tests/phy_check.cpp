@@ -470,6 +470,10 @@ void rates() {
         {"mlth bars", "mlth", "{\"imp\":80,\"olev\":0,\"mlev\":80}", 60}, {"rmat mallet", "rmat", "{\"exc\":\"Mallet\"}", 60}, {"fila mallet, bright", "fila", "{\"exc\":\"Mallet\",\"bright\":70}", 72},
         {"fila bow", "fila", "{\"exc\":\"Bow\",\"bright\":40}", 72}};
     for (const auto& t : T) { const double d = loud(t.type, t.p, t.note, 96000) - loud(t.type, t.p, t.note, 48000); ok(std::fabs(d) < 1.5, (std::string("96 against 48 kHz: ") + t.name + " (dB)").c_str(), d, 0); }
+    // Lattice's High notes "Lowered" (the preset Sheet cymbal, 30 Dec 2026): notes above the grid's range all ring as low as the grid needs
+    const std::string cym = "{\"grid\":\"24x24\",\"gshape\":\"Rectangle 2:1\",\"edge\":\"Free\",\"tens\":70,\"stiff\":100,\"loss\":5,\"hiloss\":5,\"hard\":100,\"tune\":12,\"high\":\"", low = cym + "Lowered\"}", up = cym + "In tune\"}";
+    const double a = loud("latt", low.c_str(), 60, 48000), b = loud("latt", low.c_str(), 84, 48000), c = loud("latt", up.c_str(), 60, 48000);
+    ok(std::fabs(a - b) < .2 && a - c > 3, "latt High notes, Lowered: C3 and C5 are equally loud, louder than in tune (dB)", a - b, a - c);
     const char* r = "{\"grid\":\"12x12\",\"gshape\":\"Circle\",\"rattle\":80,\"gap\":2,\"rtype\":\"Snare wires\",\"hard\":80,\"loss\":0.4}"; double was = loud("latt", r, 60, 48000), most = 0;
     for (int k = 62; k <= 90; k += 2) { const double v = loud("latt", r, k, 48000); most = std::max(most, std::fabs(v - was)); was = v; }
     ok(most < 3.5, "latt snare wires: no step in level from note to note (dB)", most, 0);

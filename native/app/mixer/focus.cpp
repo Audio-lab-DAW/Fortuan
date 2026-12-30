@@ -52,7 +52,7 @@ float dialRoom(const song::Knob& k) {
   return std::clamp(std::ceil(w * 1.1f), kDialW, 90.f);
 }
 
-bool isMix(const std::string& label) { return label == "Mix" || label == "Wet" || label == "Dry/Wet"; }
+bool isMix(const std::string& label) { return label == "Effect amount" || label == "Mix" || label == "Wet" || label == "Dry/Wet"; }
 }  // namespace
 
 FocusPane::FocusPane(MixerPanel* p) : fP(p) {

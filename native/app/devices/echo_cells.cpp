@@ -18,13 +18,14 @@ namespace fn::dev {
 using ui::cornered;
 
 namespace {
-constexpr float kPad = 2, kWordW = 47, kWordH = 20, kSignW = 45, kSignH = 32, kLampW = 74, kLampH = 19;
+constexpr float kLeadW = 16, kPad = 2, kWordW = 47, kWordH = 20, kSignW = 45, kSignH = 32, kLampW = 74, kLampH = 19;
 constexpr SkColor kFault = 0xffffb02e;  // colour: a warning is amber in every theme, as on the meters
 SkPaint fill(SkColor c) { SkPaint p; p.setAntiAlias(true); p.setColor(c); return p; }
 SkColor wellOf(const ui::Theme& t) { return t.light ? ui::shade(t.line, -0.06f) : t.display; }
 
 // the six characters, 22 x 12 around the middle
 void drawSign(SkCanvas* c, const std::string& s, SkPoint m, SkColor col) {
+  if (drawCatchSign(c, s, m, col)) return;
   SkPaint p = fill(col);
   p.setStyle(SkPaint::kStroke_Style);
   p.setStrokeWidth(1.3f);
@@ -60,6 +61,8 @@ bool echoCell(const std::string& k) { return std::any_of(std::begin(kEchoCells),
 SkSize echoCellSize(const std::string& k) {
   if (k == "@use") return {5 * kWordW + 2 * kPad, kWordH + 2 * kPad};
   if (k == "@groove") return {4 * (kWordW + 3) + 2 * kPad, kWordH + 2 * kPad};
+  if (k == "@snda" || k == "@sndb") return {5 * kSignW + 2 * kPad + kLeadW, 2 * kSignH + 2 * kPad};
+  if (k == "@harm") return {4 * kSignW + 2 * kPad, 2 * kSignH + 2 * kPad};
   if (k == "@pads") return {4 * kSignW + 2 * kPad, 2 * kSignH + 2 * kPad};
   if (k == "@throw") return {58, 24};
   return {3 * kLampW + 2 * 4, kLampH};
@@ -77,19 +80,24 @@ EchoStrip::EchoStrip(std::string what, std::vector<Cell> cells, int perRow, SkCo
 SkRect EchoStrip::cell(int i) const {
   int at = 0;
   for (int k = 0; k < i; ++k) at += fCells[(size_t)k].wide;
-  const float w = (bounds().width() - 2 * kPad) / (float)fPer, h = fSigns ? kSignH : kWordH;
-  return SkRect::MakeXYWH(kPad + w * (float)(at % fPer), kPad + h * (float)(at / fPer), w * (float)fCells[(size_t)i].wide, h);
+  const float w = (bounds().width() - 2 * kPad - fIn) / (float)fPer, h = fSigns ? kSignH : kWordH;
+  return SkRect::MakeXYWH(kPad + fIn + w * (float)(at % fPer), kPad + h * (float)(at / fPer), w * (float)fCells[(size_t)i].wide, h);
 }
 int EchoStrip::at(SkPoint p) const {
   for (int i = 0; i < count(); ++i) if (cell(i).contains(p.x(), p.y())) return i;
   return -1;
 }
+void EchoStrip::lead(const std::string& s) { fLead = s; fIn = kLeadW; width(echoCellSize("@snda").width()); }
 void EchoStrip::set(int on) { if (on != fOn) { fOn = on; invalidate(); } }
 void EchoStrip::rename(int i, const std::string& name) { if (fCells[(size_t)i].name != name) { fCells[(size_t)i].name = name; invalidate(); } }
 std::string EchoStrip::hintAt(SkPoint p) const { const int i = at(p); return i < 0 ? fWhat : fCells[(size_t)i].tip.empty() ? fCells[(size_t)i].name : fCells[(size_t)i].name + ": " + fCells[(size_t)i].tip; }
 
 void EchoStrip::paint(SkCanvas* c, const ui::Ctx& x) {
   c->drawRRect(cornered(bounds(), 2), fill(wellOf(x.th)));
+  if (!fLead.empty()) {
+    auto t = x.text.paragraph(fLead, 13, fColor, 400, true);
+    t->paint(c, kPad + fIn / 2 - t->getMaxIntrinsicWidth() / 2, bounds().centerY() - t->getHeight() / 2);
+  }
   for (int i = 0; i < count(); ++i) {
     const SkRect r = cell(i);
     const bool on = i == fOn, hot = i == fHot && hovered();
@@ -102,7 +110,7 @@ void EchoStrip::paint(SkCanvas* c, const ui::Ctx& x) {
       drawSign(c, "more", {r.centerX() + w / 2 + 3, r.centerY() - ui::kChoiceLift}, ink);
       continue;
     }
-    if (fSigns) drawSign(c, fCells[(size_t)i].sign, {r.centerX(), r.top() + 9.5f}, on ? ui::mix(fColor, SK_ColorWHITE, .55f) : ink);
+    if (fSigns) drawSign(c, fCells[(size_t)i].sign, {r.centerX(), r.top() + 9.5f}, on && !x.th.light ? ui::mix(fColor, SK_ColorWHITE, .55f) : ink);
     t->paint(c, r.centerX() - w / 2, fSigns ? r.bottom() - 4 - t->getHeight() : r.centerY() - ui::kChoiceLift - t->getHeight() / 2);
   }
 }

@@ -71,6 +71,7 @@ Value devices(Value c, const To& beats, const To& secs) {
   Value cd = c.get("cd");
   if (!cd.isObj()) return c;
   if (cd.get("gl").isArr()) cd = with(cd, "gl", each(cd.get("gl"), [&](const Value& q) { return at(q, {"x"}, beats); }));
+  if (cd.get("pl").isArr()) cd = with(cd, "pl", each(cd.get("pl"), [&](const Value& q) { return at(q, {"x"}, beats); }));
   if (const Value sp = cd.get("sp"); sp.get("edits").isArr()) cd = with(cd, "sp", with(sp, "edits", each(sp.get("edits"), [&](const Value& e) { return shape(e, beats); })));
   if (const Value pe = cd.get("pe"); secs && pe.get("n").isArr()) cd = with(cd, "pe", with(pe, "n", each(pe.get("n"), [&](const Value& q) { return at(q, {"s", "e", "t"}, secs); })));
   return with(c, "cd", cd);

@@ -17,6 +17,8 @@
 #include "mixer/mixer.h"
 #include "mixer/strip_draw.h"
 #include "song/shape.h"
+#include "vocal/singer_look.h"
+#include "vocals.h"
 
 namespace fn::ui {
 using namespace strip;
@@ -115,6 +117,31 @@ void StagePane::gather() {
     fOfTrack[(size_t)i] = (int)fBalls.size();
     fBalls.push_back(std::move(b));
   }
+}
+
+// The singers of the picked channel, when it is a Vocal with a ball of its own (docs/native-ui/vocals.md, "One stage")
+void StagePane::gatherCrew() {
+  song::Song* S = fP->song();
+  if (!S || itemOf(fPicked) < 0 || !VocalQuick::vocal(*S, fPicked)) { fCrew.clear(); fMat.clear(); fMatBox = SkRect::MakeEmpty(); return; }
+  fCrewMoves = VocalQuick::spread(fP->screen(), *S, fPicked, fCrewWide, fCrewBack);
+  std::vector<song::vocals::Singer> now = song::vocals::crew(S->trackValue(fPicked));
+  std::vector<Dot> was = std::move(fCrew);
+  fCrew.clear();
+  const std::vector<std::string> names = vocal::singerNames(now);
+  for (size_t i = 0; i < now.size(); ++i) {
+    song::vocals::Singer& q = now[i];
+    Dot d;
+    for (const Dot& w : was) if (w.s.id == q.id) { d = w; if (w.name != names[i]) d.textW = 0; if (fDrag.kind == Drag::Singer && fDrag.singer == q.id) q.x = w.s.x, q.y = w.s.y; break; }
+    d.s = std::move(q);
+    d.name = names[i];
+    fCrew.push_back(std::move(d));
+  }
+}
+
+stage::CrewArea StagePane::area() const {
+  const Item& b = fBalls[(size_t)itemOf(fPicked)];
+  const V3 m = b.at - world(0, 0, 0);
+  return crewArea(fRoom, {m.x, m.z}, b.in ? b.wide : 1);
 }
 
 double StagePane::axis(int track, int a) const {
@@ -222,6 +249,7 @@ void StagePane::sync() {
   const bool glide = std::exchange(fWantGlide, false);
   const bool other = space != fSpace || room != fRoom.room || wall != fRoom.wall;
   if (other) fBack = nullptr;
+  gatherCrew();
   aim(glide || (room != fRoom.room && space == fSpace));
   range(fLaneA, fLaneB);
   for (Item& b : fBalls) b.path = b.moves ? wayOf(*S, b.track, fLaneA, fLaneB, [&](double x, double y) { return world(x, y, .02 - al::stage::kEar); }) : std::vector<V3>{};
@@ -264,7 +292,7 @@ void StagePane::project() {
     SkPath p;
     return fCam.face(p, RoomCam::ring(c, r, 16)) ? p.getBounds() : SkRect::MakeEmpty();
   };
-  struct Lab { int i; float x, y, alt, w; int first; float dist; bool you; };
+  struct Lab { int i; float x, y, alt, w; int first; float dist; bool you; int singer = -1; };
   std::vector<Lab> labs;
   for (int i = 0; i < (int)fBalls.size(); ++i) {
     Item& b = fBalls[(size_t)i];
@@ -293,6 +321,14 @@ void StagePane::project() {
     }
     if (q0 != b.q || rad0 != b.rad || box0 != b.box) { join(dirty, box0); join(dirty, disc0); join(dirty, b.box); join(dirty, b.disc); }
   }
+  projectCrew(dirty);
+  for (int i = 0; i < (int)fCrew.size(); ++i) {
+    Dot& d = fCrew[(size_t)i];
+    if (d.textW <= 0) d.textW = txtW(x, d.name, kFs);
+    const bool hand = fDrag.kind == Drag::Singer && fDrag.singer == d.s.id;
+    if (d.seen) labs.push_back({-1, d.q.x(), d.q.y() + d.rad + 13, d.q.y() - d.rad - 5, d.textW, hand || fHot == Hit{SingerBall, i} ? 1 : 2, d.depth - 100, false, i});
+    else if (!d.label.isEmpty()) { join(dirty, d.label); d.label = SkRect::MakeEmpty(); }
+  }
   fOrder.resize(fBalls.size());
   for (size_t i = 0; i < fOrder.size(); ++i) fOrder[i] = (int)i;
   std::stable_sort(fOrder.begin(), fOrder.end(), [&](int a, int b) { return fBalls[(size_t)a].depth > fBalls[(size_t)b].depth; });
@@ -311,12 +347,15 @@ void StagePane::project() {
   std::vector<SkRect> placed;
   for (Lab& l : labs) {
     auto at = [&](float y) { return SkRect::MakeLTRB(l.x - l.w / 2 - 2, y - lh + 3, l.x + l.w / 2 + 2, y + 3); };
-    auto taken = [&](float y) { const SkRect r = at(y); for (const SkRect& p : placed) if (SkRect::Intersects(r, p)) return true; return false; };
-    float y = l.first < 3 ? l.y - lh < fTop ? l.alt : l.y : 0;
+    auto taken = [&](float y) { const SkRect r = at(y); for (const SkRect& p : placed) if (SkRect::Intersects(r, p)) return true;
+      for (const Dot& d : fCrew) if (d.seen && SkRect::Intersects(r, around(d.q, d.rad))) return true;  // no name over a singer
+      return false; };
+    float y = l.first < 3 && !(l.singer >= 0 && l.first == 2) ? l.y - lh < fTop ? l.alt : l.y : 0;
     for (const float t : {l.y, l.alt, l.y - lh, l.alt + lh}) if (!taken(t) && t - lh > fTop) { y = t; break; }
     const SkRect r = y > 0 ? at(y) : SkRect::MakeEmpty();
     if (y > 0) placed.push_back(r);
     if (l.you) { fYou = r; continue; }
+    if (l.singer >= 0) { Dot& d = fCrew[(size_t)l.singer]; if (d.label != r) { join(dirty, d.label); join(dirty, r); d.label = r; } continue; }
     Item& b = fBalls[(size_t)l.i];
     if (b.label != r) { join(dirty, b.label); join(dirty, r); b.label = r; }
   }
@@ -324,6 +363,99 @@ void StagePane::project() {
   echoes(dirty);
   testMoved();
   if (!dirty.isEmpty() && dirty.intersect(fView)) invalidate(dirty);
+}
+
+// The singers and the edge of their area. One in the hand changes only itself: the edge is where all of them can stand
+void StagePane::projectCrew(SkRect& dirty) {
+  if (fCrew.empty() || itemOf(fPicked) < 0) return;
+  const float K = k();
+  const CrewArea a = area();
+  auto put = [&](double x, double y) { const Spot2 p = crewSpot(a, x, y); return world(p.x, p.y, .015 - al::stage::kEar); };
+  fMat.clear();
+  for (int i = 0; i < 48; ++i) {  // a rectangle with round corners, a hand's width larger than the places in it
+    const double t = i * 6.283185307 / 48, c = std::cos(t), s = std::sin(t);
+    auto soft = [](double v) { return (v < 0 ? -1 : 1) * std::sqrt(std::fabs(v)); };
+    const V3 v = put(soft(c), .5 + .5 * soft(s));
+    const double r = .14 * soft(c), f = .14 * soft(s);
+    fMat.push_back(v + V3{(float)(a.right.x * r + a.away.x * f), 0, (float)(a.right.y * r + a.away.y * f)});
+  }
+  SkPath p;
+  const SkRect box = fCam.face(p, fMat) ? p.getBounds().makeOutset(2, 2) : SkRect::MakeEmpty();
+  if (box != fMatBox) { join(dirty, fMatBox); join(dirty, box); fMatBox = box; }
+  for (Dot& d : fCrew) {
+    const fm::vocals::Heard h = fm::vocals::heardAt(d.s.x, d.s.y, fCrewWide, fCrewBack);
+    d.at = put(h.x, h.y);
+    d.seen = fCam.at(d.at, d.q, &d.depth);
+    d.rad = d.seen ? std::clamp(fCam.size(K * (d.s.kind == "lead" ? .2f : .17f), d.depth), d.s.kind == "lead" ? 7.5f : 6.f, 15.f) : 0;
+  }
+  spaceCrew();
+  for (Dot& d : fCrew) {
+    const SkRect was = d.box;
+    d.box = d.seen ? around(d.q, d.rad + 4) : SkRect::MakeEmpty();
+    if (d.box != was) { join(dirty, was); join(dirty, d.box); }
+  }
+}
+
+// From where each truly stands, so the same crew always gives the same picture. The lead and the one in the hand stay, the others give way
+void StagePane::spaceCrew() {
+  constexpr float kApart = 1.6f;  // of the larger one's radius, middle to middle
+  auto stays = [&](const Dot& d) { return d.s.kind == "lead" || (fDrag.kind == Drag::Singer && fDrag.moved && fDrag.singer == d.s.id); };
+  for (int pass = 0; pass < 40; ++pass) {
+    bool any = false;
+    for (size_t i = 0; i < fCrew.size(); ++i)
+      for (size_t j = i + 1; j < fCrew.size(); ++j) {
+        Dot &a = fCrew[i], &b = fCrew[j];
+        const float need = kApart * std::max(a.rad, b.rad), wa = stays(a) ? 0.f : 1.f, wb = stays(b) ? 0.f : 1.f;
+        SkPoint v = b.q - a.q;
+        const float len = v.length();
+        if (!a.seen || !b.seen || wa + wb == 0 || len >= need - .05f) continue;
+        v = len > .01f ? v * (1 / len) : SkPoint{1, 0};  // on one spot: side by side
+        const float by = (need - len) / (wa + wb);
+        a.q -= v * (by * wa);
+        b.q += v * (by * wb);
+        any = true;
+      }
+    if (!any) break;
+  }
+}
+
+std::vector<int> StagePane::crewOrder() const {
+  std::vector<int> order(fCrew.size());
+  for (size_t k = 0; k < order.size(); ++k) order[k] = (int)k;
+  std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return fCrew[(size_t)a].depth > fCrew[(size_t)b].depth; });
+  return order;
+}
+
+void StagePane::drawCrew(SkCanvas* c, const Ctx& x) const {
+  const int i = itemOf(fPicked);
+  if (fCrew.empty() || i < 0) return;
+  const Item& b = fBalls[(size_t)i];
+  if (!c->quickReject(fMatBox))
+    if (SkPath p; fCam.face(p, fMat)) {
+      c->drawPath(p, fillP(withAlpha(b.col, .1f)));
+      c->drawPath(p, strokeP(withAlpha(b.col, .6f), 1.2f));
+    }
+  for (const int k : crewOrder()) {
+    const Dot& d = fCrew[(size_t)k];
+    if (!d.seen || c->quickReject(d.box)) continue;
+    const bool hand = (fDrag.kind == Drag::Singer && fDrag.singer == d.s.id) || fHot == Hit{SingerBall, k};
+    const SkColor col = vocal::singerColor(x.th, d.s.kind);
+    c->drawCircle(d.q, d.rad + 1.5f, fillP(withAlpha(pageC(kBg), .8f)));
+    if (d.s.off) c->drawCircle(d.q, d.rad - .5f, strokeP(withAlpha(col, .55f), 1.4f));  // silent: only its edge
+    else c->drawCircle(d.q, d.rad, fillP(withAlpha(col, b.dim ? .4f : 1.f)));
+    if (hand) c->drawCircle(d.q, d.rad + 2.8f, strokeP(pageC(kInk), 1.3f));
+  }
+}
+
+StagePane::SingerSeen StagePane::singer(int i) const {
+  if (i < 0 || i >= (int)fCrew.size()) return {};
+  const Dot& d = fCrew[(size_t)i];
+  return {d.s.id, d.seen, d.q, d.rad, d.label, d.s.x, d.s.y, d.name};
+}
+
+void StagePane::singerMoved(int track, int id, double x, double y) {
+  if (hidden() || track != fPicked || fGlide) return;
+  for (Dot& d : fCrew) if (d.s.id == id && (d.s.x != x || d.s.y != y)) { d.s.x = x; d.s.y = y; project(); return; }
 }
 
 // The first echoes of the picked sound: from it to the wall and on to the ears
@@ -438,6 +570,7 @@ void StagePane::layBars() {
 SkRect StagePane::partRect(What w, int i) const {
   if (w == Lane) return fLanes.isEmpty() || i < 0 || i > 2 ? SkRect::MakeEmpty() : SkRect::MakeXYWH(fLanes.left(), fLanes.top() + 3 + i * kLaneRow, fLanes.width(), kLaneRow);
   if (w == TestBall) return fTestBox;
+  if (w == SingerBall) return i >= 0 && i < (int)fCrew.size() ? fCrew[(size_t)i].box : SkRect::MakeEmpty();
   if (w == Ball) return i >= 0 && i < (int)fBalls.size() ? around(fBalls[(size_t)i].q, fBalls[(size_t)i].rad + 7) : SkRect::MakeEmpty();
   for (const Part& p : fParts) if (p.what == w && p.i == i) return p.r;
   return SkRect::MakeEmpty();
@@ -503,6 +636,11 @@ bool StagePane::step() {
       const V3 p = standAt(b);
       if (length(p - b.at) > .004f) { b.at = p; moved = true; }
     }
+  }
+  if (fCrewMoves && plays && !fGlide && !fCrew.empty()) {  // a lane on Width or Distance
+    double w = fCrewWide, d = fCrewBack;
+    VocalQuick::spread(fP->screen(), *fP->song(), fPicked, w, d);
+    if (std::fabs(w - fCrewWide) > .25 || std::fabs(d - fCrewBack) > .0025) { fCrewWide = w; fCrewBack = d; moved = true; }
   }
   if (moved) { project(); if (const SkRect r = radar(); !r.isEmpty()) invalidate(r); }
   playheadMoved();
@@ -624,7 +762,7 @@ void StagePane::drawBall(SkCanvas* c, const Ctx& x, const Item& b) const {
   SkRect all = b.box;
   join(all, b.disc);
   if (c->quickReject(all)) return;
-  const float K = k(), al = b.dim ? .28f : 1.f, lv = b.dim ? 0 : b.shown;
+  const float K = k(), al = (b.dim ? .28f : 1.f) * (faded(b) ? .3f : 1.f), lv = b.dim || faded(b) ? 0 : b.shown;
   const bool picked = b.track == fPicked;
   if (!b.in) {
     SkPath p;
@@ -634,12 +772,17 @@ void StagePane::drawBall(SkCanvas* c, const Ctx& x, const Item& b) const {
     }
     if (picked) if (SkPath r; fCam.face(r, RoomCam::ring(b.at, .62f * K, 32))) c->drawPath(r, strokeP(x.th.accent, 1.6f));
   } else {
-    if (SkPath s; fCam.face(s, RoomCam::ring({b.at.x, .01f, b.at.z}, .3f * K, 24))) c->drawPath(s, fillP(withAlpha(SK_ColorBLACK, .4f)));
+    if (SkPath s; fCam.face(s, RoomCam::ring({b.at.x, .01f, b.at.z}, .3f * K, 24))) c->drawPath(s, fillP(withAlpha(SK_ColorBLACK, faded(b) ? .15f : .4f)));
     if (b.footSeen) c->drawLine(b.foot, b.q, strokeP(withAlpha(b.col, .7f * al)));
-    if (!b.dim) c->drawCircle(b.q, b.rad * (1.2f + lv * .55f), fillP(withAlpha(b.col, .1f + .16f * lv)));
+    if (!b.dim && !faded(b)) c->drawCircle(b.q, b.rad * (1.2f + lv * .55f), fillP(withAlpha(b.col, .1f + .16f * lv)));
     // two flat tones: the ball, and the part of it that looks up
-    c->drawCircle(b.q, b.rad, fillP(withAlpha(mix(b.col, SK_ColorBLACK, .72f), al)));
-    c->drawCircle(b.q.x() - b.rad * .1f, b.q.y() - b.rad * .14f, b.rad * .82f, fillP(withAlpha(b.col, al)));
+    if (picked && fCrew.size() > 1) {  // open: one sees through it to its singers
+      c->drawCircle(b.q, b.rad, fillP(withAlpha(b.col, .22f)));
+      c->drawCircle(b.q, b.rad - .8f, strokeP(b.col, 1.6f));
+    } else {
+      c->drawCircle(b.q, b.rad, fillP(withAlpha(mix(b.col, SK_ColorBLACK, .72f), al)));
+      c->drawCircle(b.q.x() - b.rad * .1f, b.q.y() - b.rad * .14f, b.rad * .82f, fillP(withAlpha(b.col, al)));
+    }
     if (picked) c->drawCircle(b.q, b.rad + 5, strokeP(x.th.accent, 1.6f));
   }
   if (b.arm) c->drawCircle(b.q, b.rad + 2, strokeP(kRecRed, 1.4f));
@@ -848,7 +991,7 @@ void StagePane::paint(SkCanvas* c, const Ctx& x) {
     if (fSpace)
       for (const Item& i : fBalls)
         if (i.in && i.seen && !c->quickReject(i.box))
-          for (const auto& p : kPools) if (SkPath q; fCam.face(q, RoomCam::ring({i.at.x, .01f, i.at.z}, p[0] * K, 24))) c->drawPath(q, fillP(withAlpha(i.col, p[1] * (i.dim ? .4f : 1.f))));
+          for (const auto& p : kPools) if (SkPath q; fCam.face(q, RoomCam::ring({i.at.x, .01f, i.at.z}, p[0] * K, 24))) c->drawPath(q, fillP(withAlpha(i.col, p[1] * (i.dim || faded(i) ? .4f : 1.f))));
     for (const Item& i : fBalls) {
       if (i.path.size() < 2) continue;
       SkPath q;
@@ -878,15 +1021,25 @@ void StagePane::paint(SkCanvas* c, const Ctx& x) {
       if (i >= (int)fBalls.size() || !fBalls[(size_t)i].seen) continue;
       const Item& it = fBalls[(size_t)i];
       if (!head && it.depth < ez) { drawHead(c, x); head = true; }
+      if (!fCrew.empty() && it.track == fPicked) continue;  // over all others, its singers with it
       drawBall(c, x, it);
     }
     if (!head) drawHead(c, x);
+    if (const int i = itemOf(fPicked); !fCrew.empty() && i >= 0) {
+      if (fBalls[(size_t)i].seen) drawBall(c, x, fBalls[(size_t)i]);
+      drawCrew(c, x);
+    }
     const SkColor bg = withAlpha(pageC(kBg), .55f), mut = pageC(0xffb9bcc8);
     for (const Item& i : fBalls) {
       if (!i.seen || i.label.isEmpty() || c->quickReject(i.label)) continue;
       const bool picked = i.track == fPicked;
       c->drawRect(i.label, fillP(bg));
-      drawTxt(c, x, i.name, i.label.left() + 2, i.label.bottom() - 3.5f, kFs, withAlpha(picked ? pageC(kInk) : mut, i.dim ? .5f : 1.f), i.textW + .5f);
+      drawTxt(c, x, i.name, i.label.left() + 2, i.label.bottom() - 3.5f, kFs, withAlpha(picked ? pageC(kInk) : mut, i.dim || faded(i) ? .5f : 1.f), i.textW + .5f);
+    }
+    for (const Dot& d : fCrew) {
+      if (!d.seen || d.label.isEmpty() || c->quickReject(d.label)) continue;
+      c->drawRect(d.label, fillP(bg));
+      drawTxt(c, x, d.name, d.label.left() + 2, d.label.bottom() - 3.5f, kFs, withAlpha(mut, d.s.off ? .5f : 1.f), d.textW + .5f);
     }
     if (!fYou.isEmpty()) { c->drawRect(fYou, fillP(bg)); drawTxt(c, x, "you", fYou.left() + 2, fYou.bottom() - 3.5f, kFs, mut); }
     if (fTest && !fTestBox.isEmpty() && !c->quickReject(fTestBox)) {
@@ -916,6 +1069,18 @@ StagePane::Hit StagePane::hit(SkPoint p) const {
   if (!hits(fView, p)) return {};
   if (fDraw) return {Ground, -1};
   if (fTest && SkPoint::Distance(p, fTestQ) < 11) return {TestBall, -1};
+  if (!fCrew.empty()) {  // as drawn: the singers over the channel's own ball, which takes all of them along; then a hand beside a singer
+    const std::vector<int> order = crewOrder();
+    for (size_t k = order.size(); k-- > 0;) if (const Dot& d = fCrew[(size_t)order[k]]; d.seen && SkPoint::Distance(p, d.q) <= d.rad) return {SingerBall, order[k]};
+    const Item& b = fBalls[(size_t)itemOf(fPicked)];
+    int near_ = -1;
+    float far_ = 1e9f;
+    if (!b.seen || SkPoint::Distance(p, b.q) > (b.in ? b.rad : std::min(b.disc.width(), b.disc.height()) * .4f))
+      for (int i = 0; i < (int)fCrew.size(); ++i)
+        if (const float d = SkPoint::Distance(p, fCrew[(size_t)i].q); fCrew[(size_t)i].seen && d < fCrew[(size_t)i].rad + 5 && d < far_) near_ = i, far_ = d;
+    if (near_ >= 0) return {SingerBall, near_};
+    if (b.seen && SkPoint::Distance(p, b.q) < b.rad) return {Ball, itemOf(fPicked)};  // it is drawn over the others
+  }
   int best = -1;
   for (int i = 0; i < (int)fBalls.size(); ++i) {
     const Item& b = fBalls[(size_t)i];
@@ -929,7 +1094,8 @@ StagePane::Hit StagePane::hit(SkPoint p) const {
 void StagePane::hot(const Hit& h) {
   if (h == fHot) return;
   auto dirty = [&](const Hit& q) { if (q.what != Nothing && q.what < Ball) if (const SkRect r = partRect(q.what, q.i); !r.isEmpty()) invalidate(r); };
-  const bool names = fHot.what == Ball || h.what == Ball;
+  const bool names = fHot.what == Ball || h.what == Ball || fHot.what == SingerBall || h.what == SingerBall;
+  for (const Hit& q : {fHot, h}) if (q.what == SingerBall && q.i < (int)fCrew.size()) invalidate(fCrew[(size_t)q.i].box);
   dirty(fHot);
   fHot = h;
   dirty(fHot);
@@ -938,11 +1104,11 @@ void StagePane::hot(const Hit& h) {
 void StagePane::hoverChanged() { if (!hovered() && fDrag.kind == Drag::None) hot({}); }
 
 Cursor StagePane::cursorAt(SkPoint p, uint32_t) const {
-  if (fDrag.kind == Drag::Sound || fDrag.kind == Drag::Take || fDrag.kind == Drag::Test || fDrag.kind == Drag::Turn) return Cursor::Grabbing;
+  if (fDrag.kind == Drag::Sound || fDrag.kind == Drag::Take || fDrag.kind == Drag::Test || fDrag.kind == Drag::Turn || fDrag.kind == Drag::Singer) return Cursor::Grabbing;
   switch (hit(p).what) {
     case Nothing: return Cursor::None;
     case Ground: return fDraw ? Cursor::Cross : fP->opts.stCam == RoomCam::Top ? Cursor::None : Cursor::Move;
-    case Ball: case TestBall: return Cursor::Grab;
+    case Ball: case TestBall: case SingerBall: return Cursor::Grab;
     default: return Cursor::Point;
   }
 }
@@ -979,8 +1145,8 @@ bool StagePane::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind == PointerEvent::Down && fDrag.kind == Drag::None) {
     const Hit h = hit(p);
     if (e.button == 1) {
-      if (h.what != Ball) return false;
-      const int t = fBalls[(size_t)h.i].track;
+      if (h.what != Ball && h.what != SingerBall) return false;
+      const int t = h.what == Ball ? fBalls[(size_t)h.i].track : fPicked;
       fP->selectOnly(t);
       const SkRect w = winRect();
       A->trackMenu(t, {w.left() + p.x() * winScale(), w.top() + p.y() * winScale()});
@@ -1024,6 +1190,19 @@ bool StagePane::pointer(const PointerEvent& e, SkPoint p) {
         takeStep();
       }
       sync();
+      return true;
+    }
+    if (h.what == SingerBall) {
+      const Dot& d = fCrew[(size_t)h.i];
+      V3 m = d.at;
+      if (!fCam.onPlane(d.q, d.at.y, m)) m = d.at;  // from where it is seen: it may stand a little beside its place
+      m = m - world(0, 0, 0);
+      fDrag.kind = Drag::Singer;
+      fDrag.track = fPicked;
+      fDrag.id = fPickedId;
+      fDrag.singer = d.s.id;
+      fDrag.x = m.x;
+      fDrag.y = m.z;
       return true;
     }
     if (h.what == TestBall) { fDrag.kind = Drag::Test; fDrag.x = fTestX; fDrag.y = fTestY; fDrag.z = fTestZ; return true; }
@@ -1087,6 +1266,7 @@ void StagePane::dragTo(SkPoint p, uint32_t mods) {
   }
   if (!fDrag.moved && std::hypot(dx, dy) < 3) return;
   fDrag.moved = true;
+  if (fDrag.kind == Drag::Singer) { singerTo(p); return; }
   const bool test = fDrag.kind == Drag::Test, flat = !test && !fDrag.in;
   double x = fDrag.hx, y = fDrag.hy, z = fDrag.hz;
   if (test) { x = fTestX; y = fTestY; z = fTestZ; }
@@ -1150,6 +1330,32 @@ void StagePane::dragTo(SkPoint p, uint32_t mods) {
   fP->stageFacts();
 }
 
+// A singer in the hand goes over the floor. Only the engine and the pictures hear of it on the way: the song would send the
+// whole score at every step, and every line would start anew
+void StagePane::singerTo(SkPoint p) {
+  song::Song* S = fP->song();
+  const int i = itemOf(fPicked);
+  if (!S || i < 0 || fPicked != fDrag.track) return;
+  const V3 from = world(fDrag.x, fDrag.y, .015 - al::stage::kEar), e = world(0, 0, 0);
+  SkPoint q;
+  V3 at;
+  if (!fCam.at(from, q) || !fCam.onPlane(q + (p - fDrag.down), from.y, at)) return;
+  for (Dot& d : fCrew) {
+    if (d.s.id != fDrag.singer) continue;
+    fm::vocals::Heard h = fm::vocals::heardAt(d.s.x, d.s.y, fCrewWide, fCrewBack);
+    crewFrom(area(), {at.x - e.x, at.z - e.z}, h.x, h.y);
+    fm::vocals::Heard w = fm::vocals::writtenAt(h, {d.s.x, d.s.y}, fCrewWide, fCrewBack);
+    if (d.s.kind == "lead" && std::fabs(w.x) < .05) w.x = 0;
+    if (w.x == d.s.x && w.y == d.s.y) return;
+    d.s.x = w.x;
+    d.s.y = w.y;
+    fP->engine().params(song::vocals::liveSinger(fDrag.id, d.s.id, w.x, w.y));
+    project();
+    if (fP->singerHeld) fP->singerHeld(fPicked, d.s.id, w.x, w.y);
+    return;
+  }
+}
+
 void StagePane::letGo() {
   song::Song* S = fP->song();
   ArrangeScreen* A = fP->screen();
@@ -1158,6 +1364,19 @@ void StagePane::letGo() {
   if (d.kind == Drag::Turn) {
     fDrag = Drag{};
     if (d.moved && P->onOpts) P->onOpts(P->opts);
+    return;
+  }
+  if (d.kind == Drag::Singer) {
+    std::vector<song::vocals::Singer> to;
+    for (const Dot& q : fCrew) to.push_back(q.s);
+    fDrag = Drag{};
+    const int t = S ? S->trackIndex(d.id) : -1;
+    if (d.moved && t >= 0 && t == fPicked && song::vocals::setCrew(*S, t, to, "Move singer")) P->commit(true);
+    else if (double x = 0, y = 0; d.moved && S && song::vocals::storedSinger(*S, d.id, d.singer, x, y)) {  // nothing was written: the engine goes back too
+      P->engine().params(song::vocals::liveSinger(d.id, d.singer, x, y));
+      if (P->singerHeld) P->singerHeld(t, d.singer, x, y);
+    }
+    sync();
     return;
   }
   if (d.kind == Drag::Path) {
@@ -1308,6 +1527,7 @@ std::string StagePane::hintAt(SkPoint p) const {
   const Hit h = hit(p);
   switch (h.what) {
     case Ball: return fBalls[(size_t)h.i].in ? "Sound \xC2\xB7 Drag: move it \xC2\xB7 Alt-drag: higher or lower \xC2\xB7 Right-click: menu" : "Sound \xC2\xB7 Drag: pan and volume \xC2\xB7 Right-click: menu";
+    case SingerBall: return "Singer \xC2\xB7 Drag: left, right, nearer, further";
     case Ground: return fDraw ? "Draw path of picked sound" : "Room \xC2\xB7 Drag: turn it \xC2\xB7 Wheel: larger or smaller \xC2\xB7 Double-click: as it was";
     case TestBall: return "Test sound \xC2\xB7 Drag: hear it from there";
     case Lane: return "Click: this lane in arrangement";
@@ -1317,7 +1537,7 @@ std::string StagePane::hintAt(SkPoint p) const {
 
 std::string StagePane::helpAt(SkPoint p, SkRect* area) const {
   const Hit h = hit(p);
-  if (const SkRect r = h.what == Ball || h.what == TestBall || h.what < Ball ? partRect(h.what, h.i) : SkRect::MakeEmpty(); !r.isEmpty()) *area = r;
+  if (const SkRect r = h.what == Ball || h.what == TestBall || h.what == SingerBall || h.what < Ball ? partRect(h.what, h.i) : SkRect::MakeEmpty(); !r.isEmpty()) *area = r;
   switch (h.what) {
     case SpaceSw: return "Space|Puts the song into a room, with its echoes. Off: the picture shows only pan and level.";
     case RoomB: return "Room|How large the room is. The sounds keep their place in it.";
@@ -1327,6 +1547,7 @@ std::string StagePane::helpAt(SkPoint p, SkRect* area) const {
     case ZoomB: return "Zoom|Larger or smaller. The mouse wheel does it too.";
     case EchoSw: return "Echoes|Shows where the first echoes of the picked sound meet the walls.";
     case TestB: case TestPick: case TestBall: return "Test sound|Hear the room without your song. Drag the marker nearer or further away.";
+    case SingerBall: return "Singer|One voice of the picked Vocal. Drag it to place it; the large ball takes all of them along.";
     case RoundSw: return "Goes round|The test sound goes round you.";
     case Lane: return "Lanes|The picked sound's place over the loop or these bars. Click one to see it in the arrangement.";
     case Ball: return "Sound|A channel, where it is heard from. The circle round it is its level.";

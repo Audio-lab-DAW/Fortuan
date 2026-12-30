@@ -9,7 +9,7 @@ Windows piece is a new file or an `if(WIN32)` / `process.platform === 'win32'` b
 |---|---|---|
 | Sound out and in | `native/common/coreaudio.cpp` (Core Audio: devices, rates, buffer, hog mode, volume, watcher, `OutputStream`, `recordInput`) | a new `native/common/wasapi.cpp` with the same `coreaudio.h` interface (the functions and structs stay; `uint32_t dev` becomes an index into a table of endpoint ids) |
 | Exclusive use of the device | hog mode (`setHog`) | WASAPI exclusive (event driven, `AUDCLNT_SHAREMODE_EXCLUSIVE`, the device's own format); shared mode is the default, like the Mac |
-| Pro interfaces | Core Audio drivers | ASIO (part W5): Steinberg's ASIO SDK is free but not open source; it is downloaded at build time like the VST3 SDK, never committed |
+| Pro interfaces | Core Audio drivers | ASIO (part W5, `native/common/asio_host.cpp`): the SDK is GPLv3 or Steinberg's own licence since 2025; its headers are in `native/third_party/asio/` |
 | Real-time priority | the audio workgroup (`os_workgroup`) | MMCSS: `AvSetMmThreadCharacteristicsW(L"Pro Audio")` on the render thread, and on each worker thread of the parallel mix |
 | The sound socket (page to engine) | `AF_UNIX` socket in `engine_main.cpp` | a named pipe `\\.\pipe\alengine-<pid>` (Node's `net` speaks named pipes; Windows' own `AF_UNIX` works too, but Node does not use it) |
 | Plug-in scan in a child process | `fork` + `execl` in `native/host/scan.cpp` | `CreateProcessW` of the same exe with `--al-scan-one` |
@@ -93,7 +93,7 @@ publish job. A Windows failure never blocks the Mac build (separate job; publish
   as in the browser), Control-W closes the window, keys typed into a Win32 text field stay with the plug-in. Still to do:
   the content scale for plug-ins at 150 % or 200 % (IPlugViewContentScaleSupport), JUCE text fields (not Win32 edits),
   the real test (W8).
-- **W5** ASIO: devices, buffer sizes, the driver's own panel button; built only when the ASIO SDK download succeeds.
+- **W5 (30 Dec 2026)** ASIO: see docs/native-ui/asio.md. Never tried with a real driver yet (W8).
 - **W6** The Windows Native Test app: shell changes, NSIS installer, headless self-check, `windows` job in native-app.yml, release asset.
   Part 1 (4 Dec): the shell finds `alengine.exe` and lets 421Brain run on Windows (only the Windows Native Test build carries
   it); `make_native_test_pkg.js` adds the Native Test NSIS installer (per user, choose the folder, `bin/alengine.exe` and its
@@ -105,7 +105,7 @@ publish job. A Windows failure never blocks the Mac build (separate job; publish
   after linux-packaged, beside the Mac job) that builds alengine.exe with VST3, packages the installer, runs that check and
   keeps the installer; the publish job adds it to the pre-release as a second asset and one line in its notes. A failed
   Windows job never holds up the Mac release (published with the zip alone); the updater's feed stays the Mac's until W7.
-  native-ci's `windows` job runs the same check for information. W5 (ASIO) waits for the user's yes on the SDK licence (below).
+  native-ci's `windows` job runs the same check for information. W5 (ASIO) is built.
 - **W7** The updater's `win` entry and a full update by installer. Done 4 Dec: the publish job adds `win` ({ platform, file, size,
   sha256, url } of the Setup.exe) to native-test-manifest.json (`native_manifest.js --win`); desktop/native-update.js on Windows reads
   only `win`, skips up to four newest releases without a Windows build, checks size and sha256, and after the click and the app's quit
@@ -139,7 +139,6 @@ If a step fails: a phone photo of the screen, the step number, and the Performan
 
 ## Choices for the user (nothing changes without his yes)
 - Whether to buy a code-signing certificate later (removes the SmartScreen warning; about 200 to 400 EUR a year).
-- Whether the ASIO SDK's licence terms are fine for him (Steinberg's free licence; it asks for a credit line in the About box).
 
 ## Task RN (5 December 2026): the names on Windows
 The installer is `Fortuan-4-2-1-Alpha-Setup-<version>.exe`; it installs "Fortuan 4:2:1 Alpha" (Apps list) with the Start menu and desktop shortcuts

@@ -62,13 +62,16 @@ Stage briefs: `/mnt/project-files/cpp-ui/stage-briefs.md` in the project (COMMON
 - [names-notes-screens.md](names-notes-screens.md): rename several, notes on tracks and clips, the screens on Alt+1 to 9, "do that again".
 - [tutorials.md](tutorials.md): the ? menu, pointing at things and the 14 tutorials. Read before adding a tutorial.
 - [desktops.md](desktops.md): Fortuan OS: the song, the Mixer and other programs side by side, sliding with the fingers.
+- [soon.md](soon.md): how something planned but not built looks ("Soon"), and what is marked now. Read when you plan or finish a feature.
 - [cloud.md](cloud.md): songs in a folder, on Nextcloud or an own server, the same on every computer, without an account.
+- [together.md](together.md): one song, several people, in a folder they share (all 3 parts are built; Save for Live waits for a check in Live).
 - [feedback.md](feedback.md): the Feedback window beside ?, what it sends and when.
 - [crash-reports.md](crash-reports.md): what is kept while the app runs, what a crash report holds and who reads it.
 - [tips.md](tips.md): the Tips window, which plays every shortcut on a small real Fortuan. A new gesture or shortcut gets a tip there.
 - [stage-safety.md](stage-safety.md): the sound thread never waits, damaged files, the card pulled out, recordings after a power cut.
 - [energy-saver.md](energy-saver.md): Energy saver: what it switches, and the class every feature that costs energy asks.
 - [ableton-link.md](ableton-link.md): Ableton Link: tempo, beat, start and stop together with other apps on the network.
+- [changeable-copies.md](changeable-copies.md): Freeze that keeps dials: a recorded copy of an instrument that still turns.
 - [parity.md](parity.md): the parity list, one checkbox per line, grouped by stage, then the switch audit. Each stage thread starts
   with its own section.
 - [parity.json](parity.json): the same lines with ids, stage, area, source and `done`; switches with status and plan.

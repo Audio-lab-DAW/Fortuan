@@ -1,3 +1,77 @@
+v1.871 [new Sound] Main device connects itself. Rank sound cards in Settings > Audio, and the next one takes over when one goes.
+v1.871 [new Look] Blue start picture. The wave draws itself inside the logo, between two real sentences in hieroglyphs.
+v1.871 [new Help] Fortuan asks before it reports. After sound gaps or slow pictures: Send, Show or Never. Fixed crashes you reported are announced.
+v1.871 [better Effects] One name for one job. Volume, Pitch, Effect amount and more are now called the same on every device.
+v1.871 [better Effects] Fewer dials that do the same. Limiter has one Stereo link, Bounce one Speed.
+v1.871 [better Effects] New from your ratings. Ten rebuilt sounds, and twenty-three effects for drums.
+v1.871 [fixed Speed] Setup rests. Fortuan no longer draws nonstop while the setup is open.
+v1.871 [new Effects] Rack splits the sound. Lows and highs, middle and sides or hits and tails, each with its own effects.
+v1.871 [new Instruments] Sung pitch. See the pitch your singer really sang, and draw it your way.
+v1.871 [new! Instruments] Real singer for Vocal. An optional download sings your words with a realistic voice, line by line, doubles and harmonies too.
+v1.871 [new Instruments] Vocal window. Write words, pick a singer and shape the melody and doubles in one window.
+v1.871 [new Mixer] Vocal singers on stage. Move each singer in the 3D Mixer, with six quick dials.
+v1.871 [new Instruments] Rap flow grid. Rhymes in colour, accents tall, kick and snare above.
+v1.871 [new Help] Wish list in Feedback. Vote for what comes next.
+v1.871 [fixed Sound] No more crashes at high sample rates. Dune and Vocal.
+v1.871 [new Export] High-quality render. Clean devices, or the whole song at 2, 4 or 8 times.
+v1.871 [new Export] Noise shaping for 16-bit files. Pick it under Dither.
+v1.871 [new Sound] Upsampling to your DAC. Off at first, in Settings > Audio.
+v1.871 [new Files] Upsample File. A higher rate, clarity, sharpening and new highs.
+v1.871 [new Files] Save for Ableton Live. Open your song in Live, and get their changes back.
+v1.871 [new Files] Send and accept, with finished sound. Listen to a change before you take it. Missing plug-ins still sound.
+v1.871 [new! Files] Work on one song together. Take turns by track in a folder you already share.
+v1.871 [better Effects] Echo presets. Echo's own presets are louder, and eight liked echoes are new presets.
+v1.871 [better Effects] Echo dials. A Distortion dial of its own, and clearer dial names.
+v1.871 [new Browser] Sound Lab. Rate presets one key each, in rounds, with a choice of four key layouts.
+v1.871 [new Fortuan OS] All desktops at once. Swipe up with the fingers that change desktops, then click one.
+v1.871 [better Fortuan OS] Pointer and scrolling like a Mac. Speed, acceleration and glide use a MacBook's own numbers.
+v1.871 [new Fortuan OS] Setup on the first start. Keyboard, time zone, Wi-Fi and pointer speed on four short pages.
+v1.871 [new Fortuan OS] Window buttons left or right. For the web window, in Settings > System.
+v1.871 [better Notes] Pick notes in Note Filter. One note, a scale or the song's key.
+v1.871 [better Look] Song tabs drag like a browser's. The tab follows you, the others slide aside, and an outline shows where it lands.
+v1.871 [new Speed] Frame limit 240 and No limit. Frame limit and Mixer motion each have their own drawing.
+v1.871 [new Files] Artist Name Lab. Find a funny or serious artist name, take it, and let AI write more in your taste.
+v1.871 [new Files] Song Name Ideas. Names that fit your song's tempo and mood, beside its title in Song info.
+v1.871 [better Effects] Bad Signal and Colibri. Five weaker presets are gone.
+v1.871 [new Clips] Smart loop. Press L and the best bars at the playhead go round without a gap; right-click the loop button for length and start.
+v1.871 [new Effects] Catch. Hears the notes in any sound, chords too, and plays them with strings, organ, bells or its own sound, with harmony in key.
+v1.871 [new! Clips] Unmix a song into seven parts. Sax and brass too. It works beside Fortuan, so a heavy split can't take it down.
+v1.871 [new Sound] ASIO on Windows. Your sound card's own driver, straight from Fortuan to the card.
+v1.871 [new Look] See what is coming. Things not ready yet have a dashed line and say Soon.
+v1.871 [better Effects] Sheet cymbal rings long again. Lattice's old sound, with a High notes choice.
+v1.871 [better Sound] Keys sound without waiting for the screen.
+v1.871 [fixed Files] Unreadable track. You are told, and a copy of the file is kept before a save can drop the track.
+v1.871 [fixed Files] Two quick saves. Both earlier states stay in the backups.
+v1.871 [fixed Files] Damaged song file. A wrong position inside it no longer crashes opening.
+v1.871 [fixed Files] Take files. A new take or kept sound no longer writes over one from an earlier day.
+v1.871 [fixed Export] Very long WAV. Over 4 GB you get a message instead of a broken file.
+v1.871 [fixed Effects] Sidechain in a Rack. Editing the song while it plays no longer leaves it reading freed memory.
+v1.871 [fixed Effects] Rack macros. Moving one right after removing a device no longer reads past the list.
+v1.871 [fixed Effects] Saturation. A broken number from a plug-in no longer stays in the sound.
+v1.871 [fixed Instruments] Note flood. All Notes Off still gets through.
+v1.871 [fixed Sound] No crash when a playing sound changes.
+v1.871 [fixed Sound] Closing while it fades in no longer crashes.
+v1.871 [fixed Sound] A damaged timing filter no longer crashes.
+v1.871 [fixed Sound] Damaged WAV. A wrong header is refused instead of crashing.
+v1.871 [fixed Sound] Sound analysis. It no longer reads past a short piece of sound.
+v1.871 [better Help] Tutorials in pictures. Fewer steps, listed at the side, each action with a small moving picture.
+v1.871 [new Speed] CPU on every device. It warns when a plug-in is too heavy or causes gaps. Click it for more.
+v1.871 [new! Clips] Warp each piece its own way. Drums, voice or full mix, each with its own settings, shown on your clip.
+v1.871 [new Clips] Draw pitch on an audio clip. Dots snap to the song key; arrow keys transpose.
+v1.871 [new Clips] A clip can lead the song tempo. Move its markers and the tempo goes along.
+v1.871 [better Clips] Hits and markers you can fix. They stay with the recording in every song.
+v1.871 [new Tracks] Freeze that keeps your dials. Four dials go on working while the plug-in rests.
+v1.871 [new Effects] Move, Distort, Widen and Chop. Four new effects whose pictures show what happens to the sound, with live numbers. Drag in the picture to change them.
+v1.871 [new Effects] A plate you can see swing. Hall's plate is a sheet that shows its size, damping and length; new Swell and Step aside.
+v1.871 [new Effects] One note and Tape speed in Voice. Hold a voice on a single note, or let its size follow the pitch like tape.
+v1.871 [new Effects] Back in for the Rack. Sends a Rack's sound round through its effects again.
+v1.871 [fixed Look] Words on transport bar. The switch works at once.
+v1.871 [new Updates] What is new shows how. Steps with icons and a Show me button for big changes.
+v1.871 [better Help] Help search reads what you mean. No tutorial? One press asks the makers for it.
+v1.871 [better Look] Sharper at every size. Icons, dials and the scrolling song sit on whole screen pixels.
+v1.871 [new Look] Scaling Lab. A real ruler, and picks you see on your own screen.
+v1.871 [fixed Automation] Editor controls no longer hide behind devices.
+v1.871 [fixed Look] Undo and Reset arrows. The head sits on the end of the line.
 v1.870 [better Clips] Colour that tells you more. Quiet notes are fainter, changes show in colour, muted clips are outlines.
 v1.870 [new! Look] New transport bar. One order, one size and one style for every part. Words on it are off at first, in Settings > Layout.
 v1.870 [new! Effects] New Limiter for the whole song. See the song from start to end, press Learn, and give each section its own loudness and character.

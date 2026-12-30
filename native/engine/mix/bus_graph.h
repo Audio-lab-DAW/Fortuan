@@ -539,11 +539,16 @@ struct BusGraph {
     // (timeCosts, set by loadProject; exports and checks never do); the times never touch a sample. Per node, one writer at a
     // time (the device's thread or the playback path's thread), read by the command thread's status. ----
     static constexpr size_t kCostDevs = 48;
-    struct CostAcc { std::atomic<uint64_t> inst{0}, rest{0}, frames{0}, full{0}, fullFrames{0}; std::atomic<uint64_t> dev[kCostDevs]; CostAcc() { for (auto& d : dev) d.store(0, std::memory_order_relaxed); } };
+    struct CostAcc {
+        std::atomic<uint64_t> inst{0}, rest{0}, frames{0}, full{0}, fullFrames{0}; std::atomic<uint64_t> dev[kCostDevs];
+        std::atomic<uint64_t> instTop{0}, devTop[kCostDevs];   // the longest single quantum since the last reading (trackCosts sets it back to 0)
+        CostAcc() { for (auto& d : dev) d.store(0, std::memory_order_relaxed); for (auto& d : devTop) d.store(0, std::memory_order_relaxed); }
+    };
     bool timeCosts = false; std::unique_ptr<CostAcc[]> costs; size_t costN = 0;
     CostAcc masterCost; std::vector<uint64_t> masterNs;   // the master's own devices (Mixer > Performance impact)
     static uint64_t costNow() { return (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
     static void costAdd(std::atomic<uint64_t>& a, uint64_t v) { a.store(a.load(std::memory_order_relaxed) + v, std::memory_order_relaxed); }
+    static void costTop(std::atomic<uint64_t>& a, uint64_t v) { if (v > a.load(std::memory_order_relaxed)) a.store(v, std::memory_order_relaxed); }
     void costsInit() {   // after prepare(), before the graph plays (loadProject)
         lowSay.reset(new std::atomic<uint8_t>[nodes.size() + 1]); for (size_t i = 0; i <= nodes.size(); i++) lowSay[i].store(0);
         costN = nodes.size(); costs.reset(new CostAcc[costN ? costN : 1]);
@@ -1438,7 +1443,7 @@ struct BusGraph {
         }
         if (tc) {   // task NB costs: the rest (source, sums, delay, fader, pan) and the frames timed
             CostAcc& ca = costs[ni]; const uint64_t all = costNow() - tc0;
-            costAdd(ca.inst, tcI); costAdd(ca.rest, all > tcI + tcD ? all - tcI - tcD : 0); costAdd(ca.frames, (uint64_t)Q);
+            costAdd(ca.inst, tcI); costTop(ca.instTop, tcI); costAdd(ca.rest, all > tcI + tcD ? all - tcI - tcD : 0); costAdd(ca.frames, (uint64_t)Q);
             if (full && !liveOnly) { costAdd(ca.full, all); costAdd(ca.fullFrames, (uint64_t)Q); }   // what the track costs when it is not played from a recording
         }
         if (meter) {   // task NB, meters: after the fader and the pan, where the page's track meters listen
@@ -1608,7 +1613,7 @@ struct BusGraph {
                     for (size_t k = 0; k < m; k++) ns[k] = 0;
                     nd.chain->process(L, R, Q, &mono, ns, m);
                     CostAcc& ca = costs[ni];
-                    for (size_t k = 0; k < m; k++) if (ns[k]) { costAdd(ca.dev[k], ns[k]); tcD += ns[k]; }
+                    for (size_t k = 0; k < m; k++) if (ns[k]) { costAdd(ca.dev[k], ns[k]); costTop(ca.devTop[k], ns[k]); tcD += ns[k]; }
                 } else
                 nd.chain->process(L, R, Q, &mono);   // a worklet device gives two channels, the Pro EQ keeps one
                 nd.chain->addL = nd.chain->addR = nullptr;
@@ -1703,7 +1708,7 @@ struct BusGraph {
             if (timeCosts && !masterNs.empty()) {   // each master device's time, as for the tracks
                 std::fill(masterNs.begin(), masterNs.end(), 0);
                 masterChain->process(L, R, Q, nullptr, masterNs.data(), masterNs.size());
-                for (size_t k = 0; k < masterNs.size(); k++) if (masterNs[k]) costAdd(masterCost.dev[k], masterNs[k]);
+                for (size_t k = 0; k < masterNs.size(); k++) if (masterNs[k]) { costAdd(masterCost.dev[k], masterNs[k]); costTop(masterCost.devTop[k], masterNs[k]); }
             } else masterChain->process(L, R, Q);
         }
         masterOutSeam.run(L, R, Q, mono, sr);

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "core/device_profiles.h"
+#include "core/sound_rank.h"
 
 namespace fn {
 namespace ui { class ArrangeScreen; class Window; }
@@ -28,7 +29,19 @@ class SoundPage {
   void normalLevel();
   void armed(bool any);        // a track that asks for the Recording setup is armed, or none is any more
   void testInput(bool on);
-  std::function<bool()> recordsNow;  // a take is being recorded
+  // the main device by rank (core/sound_rank.h)
+  struct RankRow { std::string uid, name; bool on = true, here = false, now = false; };
+  bool byRank() const;
+  void setByRank(bool on);
+  std::vector<RankRow> ranks(bool out) const;
+  void rankMove(bool out, const std::string& uid, int by);
+  void rankOn(bool out, const std::string& uid, bool on);
+  // ASIO (Windows): what its box in Settings > Audio says and does
+  struct Asio { bool any = false; std::string text, button; };
+  Asio asio() const;
+  void asioGo();                     // the driver's own window, or change to the ASIO driver of the card in use
+  std::function<void()> onRanks;     // the lists or what is connected changed
+  std::function<bool()> taking;      // while it says true, a device that is still there is not swapped
   std::function<bool()> inputInUse;  // a track plays or records the input: the test leaves it open
   // the volume a player's own knob would have: the device's, or Fortuan's own level before it for a device with a fixed level
   // and for a Bluetooth one (each volume command makes such a speaker lose about 50 ms of sound, so none is sent)
@@ -50,10 +63,13 @@ class SoundPage {
   bool quietStart() const { return fLow; }
   bool tone() const { return fTone; }
   double wantedRate() const;   // to open the output with; 0 = the rate the sound card has
+  int wantedUpsample() const;  // and how many times that the card runs at: 0 = as the engine, -1 = the highest it takes
+  void sayUpsampling();        // what came of it, once the output is open
   bool measuring() const { return fMeasuring; }
 
  private:
-  struct Now { bool known = false, open = false; std::string device, wire, sent; bool exclusive = false, standin = false; double rate = 0, songRate = 0, latency = 0; bool low = false; int buffer = 0, outs = 2, first = 1; long long drops = 0, skips = 0; };
+  struct Now { bool known = false, open = false; std::string device, wire, sent; bool exclusive = false, standin = false; double rate = 0, songRate = 0, latency = 0; bool low = false; int buffer = 0, outs = 2, first = 1; long long drops = 0, skips = 0;
+               int ups = 1; double cardRate = 0, upsMs = 0; long long over = 0; bool outside = false; std::string upsNote; };  // rate, buffer and latency are the engine's; cardRate is what the card runs at
   struct Device { std::string uid, name, transport; int outs = 0, ins = 0; bool defOut = false, defIn = false, pretend = false; double rate = 0, delayMs = 0; int bufMin = 0, bufMax = 0;
                   std::vector<double> rates; bool rateSettable = false, volumeSettable = false; double volume = -1; int owner = -1; std::string wire; };
   struct Pair { std::string out, in; };             // of a setup: "" = the system default
@@ -65,6 +81,12 @@ class SoundPage {
   void keepChoice();                                // the output and input chosen by hand belong to the setup in use
   std::string sameCard(const std::string& input) const;  // the output of the card an input belongs to
   void lost();
+  std::vector<PresentDevice> present(bool out) const;
+  void mergeLists();                                // what is connected goes into the two ranked lists
+  void applyRanks(bool forceOut, bool forceIn);     // to the best of each list, when the best one changed
+  std::string fBestOut, fBestIn;
+  const Device* asioFor() const;                    // the ASIO driver of the card that plays through Windows now
+  void oneAsio(bool outLeads);                      // one ASIO card at a time: the other side comes along
   std::string inputHint();     // of the input test; asks for the next level while it runs
   void cameBack();
   std::string pathText() const;  // the way of the sound in one line: rate, format, exclusive or shared, converted or not, delay
@@ -74,7 +96,7 @@ class SoundPage {
   // the group "Interface and DAC": about the output in use
   const DeviceProfile* known() const;               // its profile, or null for a model that is not in the list
   bool interfaceMode() const;
-  std::string whatItIs() const, tipsText() const, modeText() const, recommendedText() const, rateText() const, volumeText() const, bufferText() const;
+  std::string whatItIs() const, tipsText() const, modeText() const, recommendedText() const, rateText() const, volumeText() const, bufferText() const, upsampleText() const;
   std::string bitCheck(std::string* why) const;     // the verdict, and what it is made of
   void recommended();
   void setDeviceVolume(double percent);
@@ -109,6 +131,7 @@ class SoundPage {
   mutable std::string fKnownFor = "?";
   mutable DeviceProfile fKnown;
   mutable bool fIsKnown = false;
+  bool fUpPaused = false;  // another program changed the card's rate: no upsampling until the user chooses again
   bool fShowing = false, fLoose = false;  // the slider is being set from the device; the chosen rate is not asked for (keepRate off)
   double fLookT = 0, fKeepT = -100;
   std::string fDropWho;              // the heaviest track at the last dropout, and its share

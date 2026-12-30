@@ -62,7 +62,7 @@ class WarpBar : public View {
   WinTab* fPill = nullptr;
   std::string fId;
   int fTrack = -1;
-  Button *fBpm = nullptr, *fMode = nullptr, *fQ = nullptr, *fA = nullptr, *fB = nullptr, *fSnap = nullptr;
+  Button *fBpm = nullptr, *fMode = nullptr, *fPitch = nullptr, *fQ = nullptr, *fA = nullptr, *fB = nullptr, *fSnap = nullptr;
   PicPill *fHits = nullptr, *fClear = nullptr, *fLink = nullptr;
   View* fShutSep = nullptr;
   Slider *fAmount = nullptr, *fSens = nullptr;
@@ -76,7 +76,7 @@ class WarpBar : public View {
   size_t warped();                        // the clip's warp on, before a command that needs it; how many undo steps there were
   void step(size_t steps, const char* label);  // with that, one undo step
   void fit();
-  bool fTight = false;
+  bool fTight = false, fBare = false;
   PicPill* fShut = nullptr;
   float fFitW = 0;                        // the timeline's width the texts were fitted to
   void quantizeMenu();

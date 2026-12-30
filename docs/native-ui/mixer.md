@@ -200,8 +200,8 @@ Ilja: the settings stand next to the Mixer when there is room, so everything one
 Ilja: "the way the mixer updates, it should probably be at maximum frame rate, unless you want it lower ... a different menu where
 you can pick 120 or 60 or 30 ... and it should be more hidden."
 - `ui::MixerRate::hz` (core/ui/materials.h): 0 = with every frame the screen shows (the window's frame limit still applies), else
-  times a second. One drop-down, Settings > Performance > Drawing > "Mixer levels and pictures" (`performance.mixerRate`: As fast
-  as the screen, 120, 60, 30). The 10 to 60 slider `performance.meterRate` and the "Updates" slider of the ⚙ menu are gone; a value
+  times a second. One drop-down, Settings > Performance > Drawing > "Mixer motion" (`performance.mixerRate`: As fast
+  as the screen, 240, 120, 60, 30). The 10 to 60 slider `performance.meterRate` and the "Updates" slider of the ⚙ menu are gone; a value
   stored for the old row is not read. Lightest look: 15 a second; resting in the back: 8.
 - It governs the Mixer's own views only: the strips' meters, gain reduction bars and stereo dots (`MeterView::mixer`), the
   scrolling pictures (`HistoryView::mixer`) and `PicView`. Every other meter keeps 30 a second on the window's beat
@@ -465,6 +465,8 @@ section's larger controls. One channel at a time with one section (`MixerPanel::
   return". A click on a send's name used to set it to 0; that is gone.
 - **Level** (a click on the dB numbers beside the fader): Peak, Average, Range and, with a compressor on the channel, Comp
   as numbers beside the level (also shown with the other sections), and finer dB ticks. The level keeps its width.
+- **Singers** (a Vocal's "Singers N" tile): its six quick settings, a chip for each singer and Edit voice
+  ([vocals.md](vocals.md), "Quick settings in the Mixer"; `mixer/vocal_quick.cpp`). A double-click opens the Vocal window.
 - Opening is done after the click (`openLater`, in `wake`), because the widths change under the pointer. The Level meters
   view opens nothing.
 
@@ -685,6 +687,9 @@ hears it, the song is written when the hand lets go (`StagePane::turn`, `Drag::l
 goes through the song at every step, because the lane has to be switched off. A drag on the ground turns the room, the wheel
 zooms, a double-click puts the camera back. A room larger than the picture goes on under its lower edge and not behind the buttons,
 as far as the listener and the wall they face stay in sight (`RoomCam::set`, Ilja, 28 Dec 2026).
+
+**A Vocal's singers** show while it is picked: small balls on the floor under its own, each to be dragged by itself, one stage with the Vocal
+window ([vocals.md](vocals.md), "One stage"). The panel has the Vocal's quick settings on top.
 
 **The other way round** (`MixerPanel::along...`): a volume or a pan moved anywhere in the app (any Mixer view, linked
 channels, a controller, a device's strip) moves the place in the same undo step. Distance times volume stays the same, a

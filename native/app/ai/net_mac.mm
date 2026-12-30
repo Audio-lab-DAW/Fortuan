@@ -42,8 +42,9 @@ class MacHttp : public Http {
     return out;
   }
   HttpResponse download(const std::string& url, const std::string& path,
-                        const std::function<void(int64_t, int64_t)>& progress) override {
+                        const std::function<void(int64_t, int64_t)>& progress, const std::atomic<bool>* cancel) override {
     HttpResponse out;
+    if (stop || (cancel && *cancel)) { out.err = "stopped"; return out; }
     @autoreleasepool {
       NSURLRequest* q = [NSURLRequest requestWithURL:[NSURL URLWithString:ns(url)]
                                          cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:3600];
@@ -69,7 +70,7 @@ class MacHttp : public Http {
       [t resume];
       // progress while it runs: the task's own counters, read every 0.3 s on this (worker) thread
       while (dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, 300 * NSEC_PER_MSEC)) != 0)
-        if (stop) [t cancel];
+        if (stop || (cancel && *cancel)) [t cancel];  // the system removes its own temporary file
         else if (progress) progress(t.countOfBytesReceived, t.countOfBytesExpectedToReceive);
     }
     return out;

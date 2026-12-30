@@ -25,6 +25,7 @@ Desktops::~Desktops() {
 }
 
 bool Desktops::open(bool fingers) {
+  if (fOn && fAll) return false;
   if (fOn) {  // caught before it came to rest: it goes on from where it is
     fStart = fRest ? fTo : fStart;
     fRest = fDrop = false;
@@ -68,11 +69,23 @@ double Desktops::held(double raw) const {
 
 void Desktops::swipeMove(float dx, float dy, double t) {
   if (!fFingers) return;
+  if (fMine && fAll) { allMove(dx, dy, t); return; }
   if (!fMine) {
     fSumX += dx;
     fSumY += dy;
     if (std::hypot(fSumX, fSumY) < 1.5f) return;
-    if (std::fabs(fSumY) > std::fabs(fSumX) || !open(true)) { fFingers = false; return; }
+    if (fOn && fAll) { fMine = true; fORest = false; fORaw = fO; fAcross = 0; return; }  // down again, or to another one
+    if (std::fabs(fSumY) > std::fabs(fSumX)) {
+      if (fSumY > 0 || fOn || !open(true)) { fFingers = false; return; }
+      fMine = fAll = true;
+      fO = fORaw = 0;
+      fORest = false;
+      fPick = fStart;
+      fHot = -1;
+      fAcross = 0;
+      return;
+    }
+    if (!open(true)) { fFingers = false; return; }
     fMine = true;
     fRaw = fX;
     dx = 0;
@@ -90,6 +103,7 @@ void Desktops::swipeEnd(double t, bool cancelled) {
   const bool mine = fMine;
   fFingers = fMine = false;
   if (!mine || !fOn) return;
+  if (fAll) { allEnd(t, cancelled); return; }
   double v = 0;  // desktops a second; fingers that rested before they were lifted have none
   if (!cancelled && fPath.size() > 1 && t - fPath.back().t < 0.06 && fPath.back().t - fPath.front().t > 0.004)
     v = (fPath.back().x - fPath.front().x) / (fPath.back().t - fPath.front().t);
@@ -111,6 +125,7 @@ void Desktops::settle(int to, double v) {
 
 bool Desktops::step(int by) {
   if (fFingers && fMine) return false;
+  if (fOn && fAll) { const int was = fPick; fPick = std::clamp(fPick + by, 0, (int)fDesks.size() - 1); fA.ui().presentNext(); return fPick != was; }
   double v = 0;
   if (fOn && fRest && fT0 >= 0) v = (fV - kSpring * (fV + kSpring * fD) * (fNow - fT0)) * std::exp(-kSpring * (fNow - fT0));
   if (!open(false)) return false;
@@ -122,6 +137,7 @@ bool Desktops::step(int by) {
 }
 
 bool Desktops::leaveMixer() {
+  if (fOn && fAll) return true;
   if (!fOn && !step(-1)) fA.arrangement()->mixerDesk(false);
   return true;
 }
@@ -144,6 +160,7 @@ void Desktops::frame(double now) {
   const double before = fNow;
   fNow = now;
   if (fDrop) { close(); return; }  // the last picture was shown at its place
+  if (fAll) { allFrame(now); return; }
   if (fRest) {
     if (fT0 < 0) fT0 = now - std::clamp(now - before, 0.0, 1 / 60.0);
     const double t = now - fT0, e = std::exp(-kSpring * t);
@@ -161,7 +178,8 @@ void Desktops::frame(double now) {
 
 void Desktops::close() {
   const uint64_t at = fDesks[fTo];
-  fOn = fRest = fDrop = false;
+  fOn = fRest = fDrop = fAll = fORest = false;
+  fO = 0;
   fX = fTo;
   fStill.clear();
   fCovered = !tree(at);
@@ -171,6 +189,7 @@ void Desktops::close() {
 
 bool Desktops::draw(SkCanvas* c, const std::function<void(float)>& live) {
   if (!fOn) return false;
+  if (fAll && !fDrop) { allDraw(c); return true; }
   const SkISize sz = c->getBaseLayerSize();
   const float gap = std::round(20 * fA.lastScale()), wide = sz.width() + gap;
   c->clear(0xff050507);  // colour: the gap between two desktops, nearly black in every theme

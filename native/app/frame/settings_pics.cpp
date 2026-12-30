@@ -376,6 +376,25 @@ void plug(const P& p, float X, float Y, SkColor col) {
   p.line(X + 2, Y - 3, X + 2, Y - 7, col, 1.5f);
   p.line(X, Y + 4, X, Y + 9, col, 1.5f);
 }
+// a filter's answer to one click: how long it rings before and after (0 = not at all)
+void click(const P& p, float before, float after) {
+  SkPathBuilder b;
+  for (int i = -72; i <= 72; ++i) {
+    const float x = i / 4.f, side = x < 0 ? before : after, t = x * 3.14159265f / 3.2f;
+    const float v = i == 0 ? 1 : side <= 0 ? 0 : std::sin(t) / t * std::exp(-std::fabs(x) / side);
+    if (i == -72) b.moveTo(p.cx + x, p.cy + 4 - 15 * v); else b.lineTo(p.cx + x, p.cy + 4 - 15 * v);
+  }
+  p.c->drawPath(b.detach(), p.pen(p.acc, 1.3f));
+}
+// the same stretch of a wave in one, two, four or eight times as many steps
+void steps(const P& p, int n) {
+  const int count = 5 * n;
+  const float w = 36.f / count;
+  for (int i = 0; i < count; ++i) {
+    const float h = 9 * std::sin((i + .5f) / count * 6.2831853f);
+    p.box(-18 + i * w, std::min(0.f, -h), std::max(0.7f, w - (n < 4 ? 0.8f : 0.2f)), std::fabs(h), p.acc, 0);
+  }
+}
 void limited(const P& p) {  // a wave that stops at a ceiling
   p.line(-20, -8, 20, -8, p.org, 1.3f);
   p.c->save();
@@ -396,6 +415,23 @@ void skylinePic(const P& p, SkColor low, SkColor warm, SkColor hot) {
   static constexpr float kH[7] = {5, 14, 8, 11, 4, 9, 6};
   for (int i = 0; i < 7; ++i) p.box(-17 + i * 3.8f, 8 - kH[i], 3.8f, kH[i], p.dim(kH[i] > 12 ? hot : kH[i] > 10 ? warm : low, 1), 0);
   for (int i = 0; i < 2; ++i) p.box(12 + i * 3.2f, -3 + i, 2.4f, 11.f - i, p.dim(warm, 1), 0);
+}
+
+// the two frame rows say at a glance which part they limit: a screen = all of it, faders = the Mixer
+void screenRate(const P& p, const char* rate) {
+  p.frame(-18, -13, 36, 21, p.hi, 2.5f, 1.4f);
+  p.line(-7, 12, 7, 12, p.hi, 1.6f);
+  p.line(0, 8, 0, 12, p.hi, 1.6f);
+  p.text(rate, 0, 2.5f, 11, p.ok, true, 30);
+}
+void mixerRate(const P& p, const char* rate) {
+  static const float cap[3] = {3, -7, -2};
+  for (int i = 0; i < 3; ++i) {
+    const float x = -20 + i * 7.0f;
+    p.line(x, -11, x, 11, p.lo, 1.4f);
+    p.box(x - 2.5f, cap[i], 5, 4, p.hi, 1);
+  }
+  p.text(rate, 11, 4, 11, p.ok, true, 22);
 }
 
 const std::map<std::string, Entry>& table() {
@@ -482,6 +518,16 @@ const std::map<std::string, Entry>& table() {
       {"audio.sampleRate=44100", {"", [](const P& p) { p.num("44.1", "kHz"); }}},
       {"audio.sampleRate=48000", {"", [](const P& p) { p.num("48", "kHz"); }}},
       {"audio.sampleRate=96000", {"", [](const P& p) { p.num("96", "kHz"); }}},
+      {"audio.upsample=off", {"Off", [](const P& p) { steps(p, 1); }}},
+      {"audio.upsample=2", {"2 × the rate", [](const P& p) { steps(p, 2); }}},
+      {"audio.upsample=4", {"4 × the rate", [](const P& p) { steps(p, 4); }}},
+      {"audio.upsample=8", {"8 × the rate", [](const P& p) { steps(p, 8); }}},
+      {"audio.upsample=max", {"Highest it takes", [](const P& p) { p.wave(-18, 18, 0, 9, 1, p.acc, 1.8f); }}},
+      {"audio.upsampleFilter=reference", {"Reference", [](const P& p) { click(p, 7.0f, 7.0f); }}},
+      {"audio.upsampleFilter=apodizing", {"Apodizing", [](const P& p) { click(p, 4.5f, 4.5f); }}},
+      {"audio.upsampleFilter=intermediate", {"Intermediate phase", [](const P& p) { click(p, 2.0f, 10.0f); }}},
+      {"audio.upsampleFilter=minimum", {"Minimum phase", [](const P& p) { click(p, 0.0f, 11.0f); }}},
+      {"audio.upsampleFilter=gentle", {"Gentle", [](const P& p) { click(p, 2.0f, 2.0f); }}},
       {"audio.buffer=auto", {"", [](const P& p) { p.num("Auto"); }}},
       {"audio.buffer=32", {"", [](const P& p) { p.num("32", "samples"); }}},
       {"audio.buffer=64", {"", [](const P& p) { p.num("64", "samples"); }}},
@@ -724,8 +770,26 @@ const std::map<std::string, Entry>& table() {
       {"export.ceiling=-2", {"", [](const P& p) { p.num("−2.0", "dBTP"); }}},
       {"export.ceiling=-0.5", {"", [](const P& p) { p.num("−0.5", "dBTP"); }}},
       {"export.dither=tpdf", {"TPDF", [](const P& p) { p.noise(-18, 18, 0, 5, 5, p.hi); }}},
-      {"export.dither=shaped", {"Noise shaping", [](const P& p) { p.noise(-18, 18, 0, 1.5f, 10, p.hi); }}},
+      {"export.dither=shaped", {"Gentle shaping", [](const P& p) { p.noise(-18, 18, 0, 1.5f, 8, p.hi); }}},
+      {"export.dither=strong", {"Strong shaping", [](const P& p) { p.noise(-18, 18, 0, 0.6f, 12, p.hi); }}},
       {"export.dither=off", {"Off", [](const P& p) { p.poly({{-18, 8}, {-10, 8}, {-10, 2}, {-2, 2}, {-2, -4}, {6, -4}, {6, -9}, {16, -9}}, p.lo, 1.6f); }}},
+      {"export.filter=reference", {"Reference", [](const P& p) { click(p, 7.0f, 7.0f); }}},
+      {"export.filter=extreme", {"Extreme", [](const P& p) { click(p, 30.0f, 30.0f); }}},
+      {"export.filter=apodizing", {"Apodizing", [](const P& p) { click(p, 4.5f, 4.5f); }}},
+      {"export.filter=intermediate", {"Intermediate phase", [](const P& p) { click(p, 2.0f, 10.0f); }}},
+      {"export.filter=minimum", {"Minimum phase", [](const P& p) { click(p, 0.0f, 11.0f); }}},
+      {"export.filter=gentle", {"Gentle", [](const P& p) { click(p, 2.0f, 2.0f); }}},
+      {"improve.filter=reference", {"Reference", [](const P& p) { click(p, 7.0f, 7.0f); }}},
+      {"improve.filter=extreme", {"Extreme", [](const P& p) { click(p, 30.0f, 30.0f); }}},
+      {"improve.filter=apodizing", {"Apodizing", [](const P& p) { click(p, 4.5f, 4.5f); }}},
+      {"improve.filter=intermediate", {"Intermediate phase", [](const P& p) { click(p, 2.0f, 10.0f); }}},
+      {"improve.filter=minimum", {"Minimum phase", [](const P& p) { click(p, 0.0f, 11.0f); }}},
+      {"improve.filter=gentle", {"Gentle", [](const P& p) { click(p, 2.0f, 2.0f); }}},
+      {"export.render=1", {"Off", [](const P& p) { steps(p, 1); }}},
+      {"export.render=clean", {"Clean devices", [](const P& p) { steps(p, 2); }}},
+      {"export.render=2", {"2×", [](const P& p) { steps(p, 2); }}},
+      {"export.render=4", {"4×", [](const P& p) { steps(p, 4); }}},
+      {"export.render=8", {"8×", [](const P& p) { steps(p, 8); }}},
       {"export.seedOn", {"Fixed seed", [](const P& p) { p.box(-9, -9, 18, 18, p.face, 4); p.dot(-4, -4, 1.8f, p.hi); p.dot(4, 4, 1.8f, p.hi); p.dot(0, 0, 1.8f, p.hi); p.dot(4, -4, 1.8f, p.hi); p.dot(-4, 4, 1.8f, p.hi); }}},
       {"export.report", {"Loudness report", [](const P& p) { p.sheet(-9, -11, 18, 22); for (int i = 0; i < 4; ++i) p.box(-6 + i * 3.4f, 6 - (3 + (i * 5) % 9), 2.2f, 3 + (i * 5) % 9, p.ok, 1); }}},
       {"export.midi", {"MIDI file too", [](const P& p) { p.sheet(-9, -11, 18, 22); for (int i = 0; i < 3; ++i) p.box(-6 + i * 4, -1 + ((i * 2) % 3) * 3, 5, 2.4f, p.org, 1.2f); }}},
@@ -743,14 +807,17 @@ const std::map<std::string, Entry>& table() {
       {"energy.jobs", {"Jobs wait", [](const P& p) { p.box(-16, -5, 16, 10, p.face, 3); p.line(-10, -9, -10, -5, p.hi, 1.6f); p.line(-5, -9, -5, -5, p.hi, 1.6f); p.line(0, 0, 8, 0, p.acc, 1.6f); p.ring(13, 0, 4, p.acc, 1.5f); }}},
       {"energy.lowBattery", {"Under 20 %", [](const P& p) { p.poly({{-15, -7}, {12, -7}, {12, 7}, {-15, 7}, {-15, -7}}, p.hi, 1.5f); p.box(13.5f, -3, 2.5f, 6, p.hi, 1); p.box(-13, -5, 5, 10, p.org, 1); }}},
       {"energy.sign", {"Sign", [](const P& p) { p.poly({{-9, 8}, {-7, -3}, {2, -8}, {10, -9}, {8, 0}, {2, 7}, {-9, 8}}, p.ok, 1.6f); p.line(-12, 11, 3, -3, p.ok, 1.6f); }}},
-      {"performance.frameLimit=display", {"", [](const P& p) { p.num("Max", "as the screen"); }}},
-      {"performance.frameLimit=120", {"", [](const P& p) { p.num("120", "a second"); }}},
-      {"performance.frameLimit=60", {"", [](const P& p) { p.num("60", "a second"); }}},
-      {"performance.frameLimit=30", {"", [](const P& p) { p.num("30", "a second"); }}},
-      {"performance.mixerRate=display", {"", [](const P& p) { p.num("Max", "as the screen"); }}},
-      {"performance.mixerRate=120", {"", [](const P& p) { p.num("120", "a second"); }}},
-      {"performance.mixerRate=60", {"", [](const P& p) { p.num("60", "a second"); }}},
-      {"performance.mixerRate=30", {"", [](const P& p) { p.num("30", "a second"); }}},
+      {"performance.frameLimit=display", {"", [](const P& p) { screenRate(p, "Hz"); }}},
+      {"performance.frameLimit=none", {"", [](const P& p) { screenRate(p, "\xE2\x88\x9E"); }}},
+      {"performance.frameLimit=240", {"", [](const P& p) { screenRate(p, "240"); }}},
+      {"performance.frameLimit=120", {"", [](const P& p) { screenRate(p, "120"); }}},
+      {"performance.frameLimit=60", {"", [](const P& p) { screenRate(p, "60"); }}},
+      {"performance.frameLimit=30", {"", [](const P& p) { screenRate(p, "30"); }}},
+      {"performance.mixerRate=display", {"", [](const P& p) { mixerRate(p, "Hz"); }}},
+      {"performance.mixerRate=240", {"", [](const P& p) { mixerRate(p, "240"); }}},
+      {"performance.mixerRate=120", {"", [](const P& p) { mixerRate(p, "120"); }}},
+      {"performance.mixerRate=60", {"", [](const P& p) { mixerRate(p, "60"); }}},
+      {"performance.mixerRate=30", {"", [](const P& p) { mixerRate(p, "30"); }}},
       {"performance.hud", {"Frame rate", [](const P& p) { p.win(); p.box(2, -6, 16, 9, p.dsp, 2); p.text("60", 10, 1, 7.5f, p.ok, true); }}},
       {"performance.hudStyle=simple", {"Frame rate only", [](const P& p) { p.box(-12, -7, 24, 14, p.dsp, 3); p.text("60", 0, 4, 11, p.ok, true); }}},
       {"performance.hudStyle=full", {"Everything", [](const P& p) { p.box(-19, -11, 38, 22, p.dsp, 3); p.text("60", -10, -1, 9, p.ok, true); p.noise(-16, 16, 6, 2, 2, p.ok); p.line(2, -7, 15, -7, p.lo, 1.4f); p.line(2, -3, 11, -3, p.lo, 1.4f); }}},
@@ -868,6 +935,7 @@ const std::map<std::string, Entry>& table() {
       {"look.nightTheme", {"", [](const P& p) { p.moon(0, 0, 8.5f, p.hi); }}},
       {"comfort.nightFrom", {"", [](const P& p) { p.moon(-6, 0, 8, p.hi); p.arrow(6, 0, 16, 0, p.acc, 3.4f, 1.6f); }}},
       {"comfort.nightTo", {"", [](const P& p) { p.arrow(-17, 0, -7, 0, p.acc, 3.4f, 1.6f); p.moon(5, 0, 8, p.hi); }}},
+      {"copies.size", {"Size", [](const P& p) { p.ring(0, 0, 9, p.hi, 1.5f); for (int i = 0; i < 5; ++i) { const float a = 2.36f + (float)i * 1.18f; p.box(std::cos(a) * 13 - 1.5f, std::sin(a) * 13 - 1.5f, 3, 3, p.acc, 1.5f); } }}},
       {"plugins.standby", {"Keep recordings", [](const P& p) { p.ring(0, 0, 9, p.hi, 1.5f); p.ring(0, 0, 3.5f, p.acc, 3); }}},
       {"plugins.apart", {"Keep apart", [](const P& p) { p.ring(-8, 0, 6, p.hi, 1.5f); p.ring(8, 0, 6, p.acc, 1.5f); }}},
       {"plugins.scanAtStart", {"Look at each start", [](const P& p) { p.magnifier(-6, -2, 7, p.hi); p.turn(11, -3, 5, p.acc); }}},

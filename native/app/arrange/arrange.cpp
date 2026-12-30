@@ -729,6 +729,7 @@ void ArrangeScreen::picLand() {
   updateRows();
   roam();
   viewChanged();
+  autoPlace();  // the box grew or the timeline shrank on the way there: it could not be measured then
 }
 
 float ArrangeScreen::picShade() const {
@@ -864,7 +865,7 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s, const Adopted* now) 
   if (fSong && onSongLeaves) onSongLeaves();
   fSongOv->drop();
   if (scrubbing().on) scrubEnd();
-  if (fSong) fSong->hearClip.clear();
+  if (fSong) { fSong->hearClip.clear(); fSong->listenTo.reset(); }
   *fHear = HearOne();
   *fScrub = ScrubSound();
   boxBack.on = false;
@@ -972,14 +973,15 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s, const Adopted* now) 
 }
 
 void ArrangeScreen::measureTones() {
-  if (!fSong || fTone || !measureLook.tone) return;
+  if (!fSong || fTone || !(measureLook.tone || fSmart.pitches)) return;
   auto j = std::make_unique<ToneJob>();
   for (auto& [id, P] : fSong->peaks) {
-    if (P.n() == 0 || (int)P.tone.size() == P.n() || fToneTried.count(id)) continue;
+    const bool wave = measureLook.tone && (int)P.tone.size() != P.n();
+    if (P.n() == 0 || !(wave || P.pitches.empty()) || fToneTried.count(id)) continue;
     const std::string wav = fSong->wavPath(id);
     if (wav.empty()) continue;
-    fToneTried.insert(id);
-    j->items.push_back({id, wav, P.n(), {}});
+    if (wave == measureLook.tone) fToneTried.insert(id);
+    j->items.push_back({id, wav, P.n(), {}, {}, wave});
   }
   if (j->items.empty()) return;
   j->song = fSong.get();
@@ -988,7 +990,9 @@ void ArrangeScreen::measureTones() {
       files::Pcm p;
       std::string err;
       if (j->stop) break;
-      if (files::readAudio(it.wav, p, err)) it.tone = song::toneOf(p.L, p.R, p.sr, it.n, &j->stop);
+      if (!files::readAudio(it.wav, p, err)) continue;
+      if (it.wave) it.tone = song::toneOf(p.L, p.R, p.sr, it.n, &j->stop);
+      it.pitches = song::pitchesOf(p.L, p.R, p.sr, &j->stop);
     }
     j->done = true;
   });
@@ -1010,6 +1014,7 @@ void ArrangeScreen::takeTones() {
   if (fSong && j->song == fSong.get())
     for (auto& it : j->items) {
       auto p = fSong->peaks.find(it.buf);
+      if (p != fSong->peaks.end() && !it.pitches.empty()) p->second.pitches = std::move(it.pitches);
       if (p != fSong->peaks.end() && !it.tone.empty() && p->second.n() == (int)it.tone.size()) { p->second.tone = std::move(it.tone); any = true; }
     }
   if (any) { fTimeline->dropPictures(); fTimeline->invalidate(); }
@@ -1055,7 +1060,8 @@ void ArrangeScreen::reloadEngine() {
   std::filesystem::create_directories(fWorkDir, ec);
   prepareWarps();
   syncLiveTracks();  // before the scene, so the first load already knows them
-  const fm::Value scene = fSong->sceneLive(48000, fWorkDir + "/audio");
+  const fm::Value scene = [&] { const song::SungLive live; return fSong->sceneLive(48000, fWorkDir + "/audio"); }();
+  if (onSceneMade) onSceneMade();
   { auto l = fSong->sendLinks(); fLinks = {l.begin(), l.end()}; }
   fEngine->setTempo(fSong->tempo);
   fSentAtLoad = fLaunch.sent;
@@ -1452,6 +1458,7 @@ void ArrangeScreen::locate(double b) {
   fTimeline->stopGlide();
   const double from = fBeat;
   fCursor = std::max(0.0, b);
+  if (!fPhHeld) smartLeave(fCursor);
   if (fRuler && phLook.streak && !fPhHeld && !Tween::instant && window() && fSong && !fSong->liveOn && std::fabs((fCursor - from) * fV.ppb) >= 36) {
     phFx.jumpFrom = from;  // a jump leaves a short streak from the old place (not while it is dragged)
     phFx.jumpTo = fCursor;
@@ -1528,6 +1535,7 @@ void ArrangeScreen::dragPlayhead(double b, bool free) { locate(std::max(0.0, sna
 void ArrangeScreen::dropPlayhead() {
   if (!fPhHeld) return;
   fPhHeld = false;
+  smartLeave(fCursor);
   if (fPhWas) play(fCursor);
   fPhWas = false;
 }
@@ -1754,6 +1762,7 @@ bool ArrangeScreen::tick(double now) {
       if (stageWin) stageWin->beatTo(b);
     }
     fPiano->playheadTo(b);
+    for (auto& [who, told] : beatWatch) told(b, pl);
     // task SPB: the numbers (clock, the lanes' values in the headers) go with the meters, 30 a second: the frames between
     // only move the playhead
     const bool numbers = !pl || (now - fLastMeterT >= MeterView::gapNow() && onBeat);
@@ -1907,7 +1916,10 @@ bool ArrangeScreen::tick(double now) {
     if (changed) { ++stats.meterUpdates; fHeaders->peaksIn(); }
     fHeaders->soundsStep(now, pl);
     // the load line under a track's picture (Settings > Look > Tracks): the Mixer's reading, twice a second, only while the song plays
-    if (TrackLook::load && pl && flatLook() && fMixer->impact.step(now)) fHeaders->loadsChanged();
+    if (TrackLook::load && pl && flatLook()) {
+      fMixer->impact.step(now);
+      if (std::exchange(fHeaders->loadSeen, fMixer->impact.serial) != fMixer->impact.serial) fHeaders->loadsChanged();
+    }
     if (fSongOv->isOpen()) fHeaders->metersBehind |= changed;
     else if (changed || fHeaders->metersBehind) fHeaders->metersChanged();
     if (onMeters) onMeters(fBeat, pl, lines && !m.empty() ? &m : nullptr);  // task NGP: clip log, idle listening
@@ -2007,6 +2019,10 @@ bool ArrangeScreen::key(const KeyEvent& e) {
   fTimeline->stopGlide();
   if (fTimeline->hand().key(e)) return true;  // selected automation dots or envelopes
   // the keys that run a command (copy, split, the tools ...) are in the registry: one table, own keys work here too
+  if ((e.key == Key::Up || e.key == Key::Down) && !(e.mods & (kPrimary | kAlt)) && fSong && fWarpBar && !fWarpBar->clipId().empty()) {  // the warp view and the clip editor: transpose
+    if (fSong->transposeClips(fWarpBar->clips(), (e.key == Key::Up ? 1 : -1) * ((e.mods & kShift) ? 12 : 1))) edited();
+    return true;
+  }
   if (areaKey && areaKey(e)) return true;
   if (e.mods & kPrimary) return false;
   const bool alt = e.mods & kAlt;
@@ -2023,6 +2039,7 @@ bool ArrangeScreen::key(const KeyEvent& e) {
       if (clipDrawEnd && clipDrawEnd()) return true;
       if (inClip && inClip->escape()) return true;
       if (editingAudio()) { fAudioBar->close(); return true; }
+      if (tool == Tool::Warp && (pitchDraw || !warpPieces.empty())) { pitchDraw = false; warpPieces.clear(); fWarpBar->sync(); fTimeline->invalidate(); return true; }
       if (tool == Tool::Warp && warpPicks.size() > 1) { warpPicks.clear(); fTimeline->invalidate(); return true; }  // the picked markers first
       setTool(Tool::Pointer); setRange({}); select({}, false); return true;
     case Key::Left:
@@ -2291,6 +2308,8 @@ sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float
     for (const song::TempoPt& q : tm.pts) { std::snprintf(kb, sizeof kb, "|%.4f,%.3f%s", q.b, q.bpm, q.ramp ? "r" : ""); key += kb; }
   }
   if (W) for (const song::WarpPt& q : *W) key.append((const char*)&q.s, sizeof q.s).append((const char*)&q.b, sizeof q.b);
+  const auto tints = back ? std::vector<std::pair<SkRect, SkColor>>() : wavePieces(c);
+  for (const auto& [at, tint] : tints) key += "|" + std::to_string(tint);
   if (w.pic && w.key == key) return w.pic;
   SkPictureRecorder rec;
   SkCanvas* pc = rec.beginRecording(SkRect::MakeWH((float)c.len, 1));
@@ -2353,7 +2372,14 @@ sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float
     SkPaint solid = fillP(ink);
     solid.setAntiAlias(!crisp);  // Ilja's pick WV1 (30 Dec 2026): the wave ends on whole pixels
     if (fade) solid.setShader(loudShade(xs, loud, i0, i1));
-    pc->drawPath(path, solid);
+    if (tints.empty()) pc->drawPath(path, solid);
+    else for (const auto& [at, tint] : tints) {  // the warp view: each piece in the colour of how far it is stretched
+      solid.setColor(tint ? mix(SkColorSetA(tint, 0xff), ink, SkColorGetA(tint) / 255.f) : ink);
+      pc->save();
+      pc->clipRect(at);
+      pc->drawPath(path, solid);
+      pc->restore();
+    }
   }
   w.key = std::move(key);
   w.pic = rec.finishRecordingAsPicture();

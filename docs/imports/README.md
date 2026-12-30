@@ -4,7 +4,7 @@ Fortuan opens the project files of other music programs as a new song. Ableton L
 ask), DAWproject the second: it brings songs from Bitwig Studio, Cubase, Studio One and others, and takes Fortuan's to
 them. The frame below is made so the next ones (FL Studio, REAPER) only add a reader.
 
-Code: `native/app/imports/`. Tests: `tests/imports_test.cpp`, `tests/daw_test.cpp`, the Files tab part in `tests/places_test.cpp`.
+Code: `native/app/imports/`. Tests: `tests/imports_test.cpp`, `tests/daw_test.cpp`, `tests/als_write_test.cpp`, the Files tab part in `tests/places_test.cpp`.
 
 ## What the user gets
 
@@ -111,6 +111,46 @@ Checking what was written against the format's own rules: `Project.xsd` from its
 `xmllint --noout --schema Project.xsd project.xml` for the files `fortuan_native_daw_test --out DIR` leaves in DIR.
 Not yet tried with a file saved by a real other program: `fortuan_native_daw_test --files DIR` opens every one in a folder.
 
+## Save for Live: writing an `.als` (29 Dec 2026)
+
+`imports/als_write.*` writes a neutral project as a Live Set, `imports/unbuild.*` makes that project of a song.
+
+**Tried in Live 13 (beta, 13.0b29, Mac), not in Live 11 or 12.** `fortuan_native_als_write_test --out DIR` leaves six
+probe sets, their sounds and a `READ ME.txt` that says what each must show in `DIR/sets`. 29 Dec 2026, on the owner's
+Mac mini (Live 11 and 12 are not installed there):
+
+| Probe | Live 13 beta |
+| --- | --- |
+| 1 Empty, 2 Notes, 3 Audio, 4 Warped, 5 Groups and levels, 6 Tempo change | all open without a message; tracks, clips, names, colours, groups, levels, pan, mute, locators, tempo and signature changes and warping look right |
+
+Saved again by Live (set 5), the reader takes it back with its 6 tracks, 4 clips and 4 sounds. Not checked: the sound
+(Live's audio engine was off) and notes one by one.
+
+**What was learned, and from where.** Live refuses a set in which a part it expects is missing, so the document is written
+whole, as Live 11.0 (`11.0_433`) saves it: every block with all its values, in the same order. Newer versions convert older sets
+when they open them. The structure (element names, order, kinds of values, which numbers must be unique) was read out of public
+sets saved by Live 11.0 to 12.4 and compared with what other open source writers do: DawVert (GPL-3), logic2ableton (MIT, whose sets
+were opened in Live 12.4.3), AlsSurgeon. No code or table was ported from them, and no file, template or sound of Ableton's or of
+anybody's set is in this repository.
+
+- Tracks, and everything automation can point at, share one row of numbers, each used once; `NextPointeeId` stands above all.
+- The header is that of Live 11.0 (`Creator`, `Revision`), as Live reads the version there. The set's own note says
+  "Written by Fortuan" and holds a sum of the document, so a set Live saved since is told from an untouched one.
+- Sounds are named relative to the set (`RelativePathType` 1) and with their full path. The folder can move as a whole.
+- A sound that is not warped has its times in seconds; one that is warped has them in beats, with its markers.
+- A jump of the tempo is two dots at one place. A change of the time signature is an event of the Master.
+- A track's info text says `fortuan:<track>`: that is how a set that comes back is understood.
+
+| In it | Stays behind (the window after writing says so) |
+| --- | --- |
+| Tempo and time signature with changes, sections as locators | Instruments, effects, plug-ins: their finished sound is there |
+| Tracks, groups, names, colours, level, pan, mute | Sends (a return goes as its sound), automation but the tempo |
+| Notes with velocity, muted notes | Slides, pressure, note chance, launcher clips |
+| Recordings: offset, gain, fades, transpose, warp markers and mode | Edits inside a clip (they are in the finished sound) |
+
+A track without devices goes as itself. Any other goes as two: "Bass" plays its finished sound as one clip, "Bass notes" holds its
+notes, or "Bass dry" (off) its recordings. **A file that is there already is never written over.**
+
 ## How a rule is matched by ear (the plan for "closest sounding")
 
 A rule is only "Close" on paper until it is measured. The check for one device:
@@ -140,8 +180,7 @@ no rule has been matched by ear yet: the formulas come from the file's units and
 7. **Drum Rack in full**: more than 16 pads, each pad's own effects, choke groups.
 9. **Next readers**: FL Studio (`.flp`, binary, documented by PyFLP), REAPER (`.rpp`, text), Bitwig (through
     DAWproject), Logic and Cubase (through DAWproject or AAF: their own files are closed).
-10. **The way back**: write an `.als` from a Fortuan song (tracks, clips, notes, audio, automation), so a song can go
-    to a collaborator who works in Live.
+10. **More of the way back** (Save for Live, above): sends, level and pan automation, MPE, launcher clips.
 
 ## Adding a reader for another program
 

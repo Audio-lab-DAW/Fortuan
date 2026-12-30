@@ -52,7 +52,7 @@ static std::string statusFull() {
     { int low = 0; if (BusGraph* g = E.graph) for (size_t i = 0; i < g->nodes.size(); i++) low += g->isLow((int)i); pl += ",\"low\":" + std::to_string(low); }   // tracks that are heard at once now
     { const uint64_t oq = E.ovsQuanta.load(); pl += ",\"standing\":{\"quanta\":" + std::to_string(oq) + ",\"nodesAvg\":" + jnum(oq ? std::round(E.ovsNodes.load() * 10.0 / oq) / 10 : 0) + ",\"full\":" + std::to_string(E.ovsFull.load()) + ",\"off\":" + tf(E.ovsOff) + ",\"pings\":" + std::to_string(E.pings.load()) + "}"; }   // task OVS   // task NB H29: the page's played tracks found in the project
     std::lock_guard<std::mutex> g(E.devLock);
-    pl += ",\"costs\":" + costsJson(E.dev ? deviceInfo(E.dev).buffer : 0);   // task NB costs (UF, FT-F37)
+    pl += ",\"costs\":" + costsJson(E.dev ? outInfo().buffer : 0);   // task NB costs (UF, FT-F37)
     return statusJson() + pl;
 }
 static void startEngine() {
@@ -150,6 +150,13 @@ static bool commandLine(const std::string& line) {
     else if (c == "formats") { double x = 0; std::string e; if (m.has("id") && !m.has("uid") && !numArg(m, "id", 1, 4294967295.0, true, x, e)) { say(re + "\"ok\":false,\"error\":" + jstr(e) + "}"); return true; }
         uint32_t d = m.has("uid") ? deviceByUid(m.str("uid")) : m.has("id") ? (uint32_t)x : E.dev.load(); say(re + "\"formats\":" + formatsJson(d) + "}"); }
     else if (c == "open") say(re + openDevice(m) + "}");
+    else if (c == "asiopanel") {   // the ASIO driver's own window; Windows only
+        std::string e = "this is not an ASIO device"; bool ok = false;
+#ifdef AL_WASAPI
+        const uint32_t d = m.has("uid") ? deviceByUid(m.str("uid")) : E.dev.load(); if (asio::owns(d)) ok = asio::panel(d, e);
+#endif
+        say(re + "\"ok\":" + tf(ok) + (ok ? "" : ",\"error\":" + jstr(e)) + "}");
+    }
     else if (c == "close") { { std::lock_guard<std::mutex> g(E.pendLock); E.pending = false; E.pendGen++; } closeDevice(true); say(re + "\"ok\":true}"); }   // task NB 1.03: ends a wait
     else if (c == "volume") {
         // task NB-R4 (review C6): a ramp, never a jump; louder than the device has been only with "confirm":true
@@ -284,7 +291,7 @@ static bool commandLine(const std::string& line) {
         size_t nb = S ? S->b.size() : 0; if (S) PWK.hand(S);
         say(re + "\"ok\":true,\"clicks\":" + std::to_string(nb) + ",\"sets\":" + std::to_string(PWK.sets.load()) + ",\"taken\":" + std::to_string(PWK.taken.load()) + ",\"fired\":" + std::to_string(PWK.fired.load()) + ",\"gain\":" + jnum(PWK.gain.load()) + "}"); }
     else if (c == "where") {   // task NP 22 (alengine 0.73): the song's second heard now, for MIDI clock and time code sent by the page
-        const DeviceInfo d = E.dev ? deviceInfo(E.dev) : DeviceInfo();
+        const DeviceInfo d = outInfo();
         const long long lat = (long long)(d.latency + d.safetyOffset + d.streamLatency + d.buffer), pub = E.outPub.load();
         const double rate = E.rate.load(); const bool pl = E.playing.load();
         const double age = pub >= 0 ? (double)(steadyNs() - E.outPubNs.load()) * 1e-9 : 0;
@@ -319,8 +326,8 @@ static bool commandLine(const std::string& line) {
         else { al::outPair() = (int)p; const int n = E.dev ? deviceInfo(E.dev).outChannels : 0; say(re + "\"ok\":true,\"pair\":" + std::to_string((int)p) + ",\"there\":" + tf(((int)p + 1) * 2 <= n || p == 0) + ",\"channels\":" + std::to_string(n) + "}"); } }
     else if (c == "listenstate") say(re + "\"ok\":true,\"word\":" + std::to_string(NPL.want.load()) + ",\"ceil\":" + std::to_string(NPL.ceilWant.load()) + ",\"trim\":" + std::to_string(NPL.trimWant.load()) + "}");   // what the listening stage was told last (checks)
     else if (c == "running") {   // Settings > Audio, "Running now": the device part of 'status' only, cheap enough for twice a second
-        std::lock_guard<std::mutex> g(E.devLock); const DeviceInfo d = E.dev ? deviceInfo(E.dev) : DeviceInfo(); const int f = al::outFirst(d.outChannels);
-        say(re + "\"ok\":true,\"open\":" + tf(E.isOpen.load()) + ",\"device\":" + jstr(d.name) + ",\"uid\":" + jstr(d.uid) + ",\"rate\":" + jnum(d.rate) + ",\"songRate\":" + jnum(E.graph ? E.graph->sr : 0) + ",\"buffer\":" + std::to_string(d.buffer) + ",\"lowBuffer\":" + std::to_string(gLowB.set)
+        std::lock_guard<std::mutex> g(E.devLock); const DeviceInfo d = outInfo(); const int f = al::outFirst(d.outChannels);
+        say(re + "\"ok\":true,\"open\":" + tf(E.isOpen.load()) + "," + upJson() + ",\"device\":" + jstr(d.name) + ",\"uid\":" + jstr(d.uid) + ",\"rate\":" + jnum(d.rate) + ",\"songRate\":" + jnum(E.graph ? E.graph->sr : 0) + ",\"buffer\":" + std::to_string(d.buffer) + ",\"lowBuffer\":" + std::to_string(gLowB.set)
             + ",\"latencyFrames\":" + std::to_string(d.latency + d.safetyOffset + d.streamLatency + d.buffer) + ",\"outChannels\":" + std::to_string(d.outChannels) + ",\"outFirst\":" + std::to_string(f + 1)
             + ",\"overloads\":" + std::to_string(E.stream.overloads.load()) + ",\"deviceSkips\":" + std::to_string(E.stream.clockSkips.load()) + ",\"onTheWire\":" + jstr(d.physicalFormat)
             + ",\"exclusive\":" + tf(d.hogPid == (int)getpid()) + ",\"handedToUs\":" + jstr(E.stream.formatText) + ",\"standin\":" + tf(E.standing.load()) + "}"); }

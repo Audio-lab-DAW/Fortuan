@@ -434,6 +434,7 @@ struct Reader {
     t.id = n.attr("Id");
     const XmlNode* nm = n.child("Name");
     t.name = val(nm, "EffectiveName", val(nm, "UserName"));
+    t.info = val(nm, "Annotation");
     t.color = colorOf(&n);
     const XmlNode* dc = n.child("DeviceChain");
     std::unordered_map<std::string, std::string> targets;

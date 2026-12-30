@@ -55,7 +55,7 @@ struct SwipeReader::In {
 
   void grab() {
     const Window root = DefaultRootWindow(d);
-    for (const KeySym k : {XK_Left, XK_Right})
+    for (const KeySym k : {XK_Left, XK_Right, XK_Up})
       for (const unsigned lock : {0u, (unsigned)LockMask, (unsigned)Mod2Mask, (unsigned)(LockMask | Mod2Mask)})
         XGrabKey(d, XKeysymToKeycode(d, k), Mod4Mask | lock, root, False, GrabModeAsync, GrabModeAsync);
 #ifdef XI_GestureSwipeBegin
@@ -84,7 +84,7 @@ struct SwipeReader::In {
       if (e.type == KeyPress) {
         const KeySym k = XLookupKeysym(&e.xkey, 0);
         flush();
-        if (k == XK_Left || k == XK_Right) got({k == XK_Left ? Swipe::Left : Swipe::Right, 0, 0, e.xkey.time / 1000.0});
+        if (k == XK_Left || k == XK_Right || k == XK_Up) got({k == XK_Left ? Swipe::Left : k == XK_Right ? Swipe::Right : Swipe::Up, 0, 0, e.xkey.time / 1000.0});
         continue;
       }
 #ifdef XI_GestureSwipeBegin
@@ -229,7 +229,20 @@ class Desks final : public DeskSystem {
     Pic& p = it->second;
     SkPaint paint;
     paint.setBlendMode(SkBlendMode::kSrc);
-    if (sk_sp<SkImage> pic = alive(c, p)) c->drawImage(pic.get(), x, 0, SkSamplingOptions(), &paint);
+    if (sk_sp<SkImage> pic = alive(c, p)) c->drawImage(pic.get(), x, 0, smooth(c), &paint);
+  }
+  std::string name(uint64_t w) override {
+    for (const Atom type : {XInternAtom(fD, "UTF8_STRING", False), (Atom)XA_STRING}) {
+      Atom got = 0;
+      int format = 0;
+      unsigned long n = 0, left = 0;
+      unsigned char* v = nullptr;
+      std::string s;
+      if (XGetWindowProperty(fD, w, type == XA_STRING ? (Atom)XA_WM_NAME : XInternAtom(fD, "_NET_WM_NAME", False), 0, 64, False, type, &got, &format, &n, &left, &v) == Success && v && format == 8) s.assign((char*)v, n);
+      if (v) XFree(v);
+      if (!s.empty()) return s;
+    }
+    return "Program";
   }
   void windows(SkCanvas* c, uint64_t desk, float x) override {
     for (const Small& s : fSmall) {
@@ -239,7 +252,7 @@ class Desks final : public DeskSystem {
       paint.setBlendMode(SkBlendMode::kSrc);
       c->save();
       c->clipRect(SkRect::MakeXYWH(x, 0, (float)c->getBaseLayerSize().width(), (float)c->getBaseLayerSize().height()));  // one that hangs over the edge
-      if (sk_sp<SkImage> pic = alive(c, it->second)) c->drawImage(pic.get(), x + s.x, (float)s.y, SkSamplingOptions(), &paint);
+      if (sk_sp<SkImage> pic = alive(c, it->second)) c->drawImage(pic.get(), x + s.x, (float)s.y, smooth(c), &paint);
       c->restore();
     }
   }
@@ -265,6 +278,7 @@ class Desks final : public DeskSystem {
   }
 
  private:
+  static SkSamplingOptions smooth(SkCanvas* c) { return c->getTotalMatrix().getScaleX() == 1 ? SkSamplingOptions() : SkSamplingOptions(SkFilterMode::kLinear); }  // small, while all desktops are shown
   struct Pic {
     Pixmap pix = 0;
     GLXPixmap glx = 0;

@@ -97,7 +97,16 @@ struct Fake : Model {
     for (auto* n : names) d.params.push_back("fx:" + ts[t].id + ":0:" + n);
     return {tr, d};
   }
-  void note(int t, bool on, int p, float v) override { notes.push_back({t, on, p, v}); }
+  // the direct way of a keyboard's notes: what the MIDI thread played, and whether the app's thread was told it was played
+  std::vector<std::string> direct;
+  bool engine = false;  // the direct way exists
+  int saidAlready = 0;
+  std::string soundId(int t) override { return engine ? ts[(size_t)t].id : std::string(); }
+  std::function<void(const std::string&, bool, int, float)> noteSink() override {
+    if (!engine) return {};
+    return [this](const std::string& t, bool on, int p, float) { direct.push_back(t + (on ? " on " : " off ") + std::to_string(p)); };
+  }
+  void note(int t, bool on, int p, float v) override { notes.push_back({t, on, p, v}); saidAlready += midiSounded() != nullptr; }
   void pressure(int t, int p, float v) override { press.push_back({p, v}); }
   void bend(int t, float v) override { bent = v; }
   void mpe(int t, const char* k, int ch, int p, float v) override { fingers.push_back({k, t, ch, p, v}); }
@@ -549,6 +558,44 @@ void meterChecks(const std::string& out) {
 }
 int miniPushAppChecks(const std::string& out);
 int midiAppChecks(const std::string& out);  // tests/midi_app_test.cpp
+
+// ---- a keyboard's keys go to the engine from the MIDI thread; the app's thread only hears of them
+void directKeyChecks() {
+  Fake model;
+  model.engine = true;
+  model.ts[3].arm = model.ts[4].arm = true;
+  auto vm = std::make_unique<VirtualMidi>();
+  VirtualMidi& m = *vm;
+  m.plug({"in:kb", "Keystation 49 MIDI In", "M-Audio", true, false}, {});
+  Hub hub(std::move(vm), model, nullptr, [] { return 1.0; });
+  using V = std::vector<std::string>;
+  auto send = [&](std::vector<uint8_t> b) { model.direct.clear(); model.notes.clear(); model.saidAlready = 0; m.inject("in:kb", b); };
+  send({0x90, 60, 100});
+  check(model.direct == V{"t3 on 60", "t4 on 60"} && model.notes.size() == 2 && model.saidAlready == 2,
+        "a key: the engine hears it first, on every armed track, then the app, which is told it sounded");
+  model.ts[3].arm = false;
+  model.ts[4].arm = false;
+  model.sel = 7;
+  hub.appChanged();
+  send({0x80, 60, 0});
+  check(model.direct == V{"t3 off 60", "t4 off 60"}, "it lets go where it went down, whatever was armed since");
+  check(model.notes.size() == 2 && !model.notes[0].on && !model.notes[1].on, "and the app releases both tracks too");
+  send({0x90, 62, 90});
+  check(model.direct == V{"t7 on 62"}, "no track armed: the selected one, at once after the change");
+  send({0x90, 62, 0});
+  check(model.direct == V{"t7 off 62"}, "velocity 0 is a release");
+  hub.maps().learnMode(true);
+  send({0x90, 64, 90});
+  check(model.direct.empty(), "MIDI learn: the key is not played past the app");
+  send({0x80, 64, 0});
+  hub.maps().learnMode(false);
+  send({0x90, 65, 90});
+  check(model.direct == V{"t7 on 65"}, "learn off: straight again");
+  hub.stopAll(true);
+  send({0x90, 66, 90});
+  check(model.direct.empty(), "controllers stopped: nothing sounds");
+  model.direct.clear();
+}
 
 int main(int argc, char** argv) {
   setvbuf(stdout, nullptr, _IOLBF, 1 << 16);
@@ -1617,6 +1664,7 @@ int main(int argc, char** argv) {
   check(asked >= 0, "the hub asked the frame clock for wakes (no timers of its own)");
 
   switchOnChecks();
+  directKeyChecks();
   mpeChecks(out);
   gFails += pushAppChecks(out + "/app");
   gFails += pushWindowChecks(out + "/app");

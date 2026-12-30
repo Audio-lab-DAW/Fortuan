@@ -215,6 +215,95 @@ void bluetoothChecks(Rig& r, const std::string& out) {
 }
 }  // namespace
 
+// The main device by rank (core/sound_rank.h): the lists, then an output pulled and put back.
+void rankChecks(Rig& r, const std::string& out) {
+  {
+    std::vector<RankedDevice> L = parseRanks("1\ta\tZoom\n0\tb\tSpeakers\n");
+    check(ranksText(L) == "1\ta\tZoom\n0\tb\tSpeakers\n", "Ranks: a list is kept as it was");
+    mergeRanks(L, {{"a2", "Zoom", true}, {"c", "New", false}});
+    check(L.size() == 3 && L[0].uid == "a2" && L[2].uid == "c" && !L[2].on, "Ranks: another port keeps its place, a new one goes to the end");
+    check(bestRank(L, {{"b", "Speakers", true}, {"c", "New", true}}).empty() && bestRank(L, {{"a2", "Zoom", true}}) == "a2", "Ranks: unticked ones are passed over");
+  }
+  Prefs& P = r.app->frame().prefs;
+  SoundPage* S = r.app->sound();
+  auto playing = [&] { return r.ask("{\"cmd\":\"running\"}").get("uid"); };
+  auto pull = [&](const char* what, int id) { r.ask("{\"cmd\":\"null\",\"change\":\"" + std::string(what) + "\",\"id\":" + std::to_string(id) + "}"); };
+  P.set("audio.output", Json("al-null-1"));
+  r.run(1);
+  S->setByRank(true);
+  check(r.until(5, [&] { return S->ranks(true).size() == 2; }) && S->ranks(true)[0].uid == "al-null-1" && S->ranks(true)[0].now && P.text("audio.output") == "al-null-1",
+        "Ranks: ticking the box puts the output in use first and changes nothing");
+  const std::string two = S->ranks(true)[1].uid;  // an earlier check moved it to another port
+  pull("unplug", 1);
+  check(r.until(5, [&] { return P.text("audio.output") == two && playing() == two; }), "Ranks: main output pulled, the next one plays");
+  check(!S->ranks(true)[0].here, "Ranks: the pulled one stays in the list");
+  pull("plug", 1);
+  check(r.until(5, [&] { return P.text("audio.output") == "al-null-1" && playing() == "al-null-1"; }), "Ranks: main output back, it plays again by itself");
+  P.set("audio.output", Json(two));
+  r.run(1.5);
+  check(P.text("audio.output") == two, "Ranks: a device picked by hand stays");
+  S->rankOn(true, "al-null-1", false);
+  S->rankOn(true, "al-null-1", true);
+  check(r.until(3, [&] { return P.text("audio.output") == "al-null-1"; }), "Ranks: ticking in the list takes the best one again");
+  S->rankOn(true, "al-null-1", false);
+  check(r.until(3, [&] { return P.text("audio.output") == two; }), "Ranks: unticking the main one goes to the next");
+  S->rankOn(true, "al-null-1", true);
+  S->rankMove(true, two, -1);
+  check(S->ranks(true)[0].uid == two && P.text("audio.output") == two, "Ranks: ranked higher, it is the one used");
+  S->rankMove(true, "al-null-1", -1);
+  r.run(1);
+  openSettings(r.app->ui(), P, [&](const std::string& id) { r.app->frame().cmds.run(id); }, "audio");
+  r.run(1.2);
+  check(r.named("Connect main device by itself") != nullptr, "Ranks: the box is on the Sound card page");
+  View* q = r.named("?");
+  check(q != nullptr, "Ranks: it has its question mark");
+  r.shot(out + "/rank.png");
+  if (q) {
+    const SkRect b = q->winRect();
+    r.app->pointer({PointerEvent::Move, b.centerX(), b.centerY()});
+    r.run(1.2);
+    r.shot(out + "/rank-help.png");
+    check(r.app->ui().tooltip() != nullptr, "Ranks: pointing at it explains");
+  }
+  check(r.click(r.named("Connect main device by itself")) && !S->byRank(), "Ranks: a click switches it off");
+  r.run(0.5);
+  check(!r.named("Rank " + S->ranks(true)[0].name + " lower"), "Ranks: off, the lists are gone");
+  r.app->ui().closeLayer(r.app->ui().layers().back());
+  P.reset("audio.output");
+  r.run(1);
+}
+
+// the second pretend card says that it is an ASIO driver
+void asioChecks(Rig& r, const std::string& out) {
+  check(sameMaker("Speakers (Focusrite USB Audio)", "Focusrite USB ASIO") && !sameMaker("Speakers (USB Audio Device)", "Yamaha Steinberg USB ASIO") && !sameMaker("Speakers (High Definition Audio)", "RME ASIO"), "ASIO: a card and its driver are matched by the maker's name");
+  check(passesAsioOn("ASIO4ALL v2") && passesAsioOn("FL Studio ASIO") && !passesAsioOn("ASIO Fireface USB") && !passesAsioOn("Focusrite USB ASIO"), "ASIO: drivers that go through Windows are known");
+  Prefs& P = r.app->frame().prefs;
+  SoundPage* S = r.app->sound();
+  auto open = [&] { openSettings(r.app->ui(), P, [&](const std::string& id) { r.app->frame().cmds.run(id); }, "audio"); r.run(1.2); };
+  auto shut = [&] { r.app->ui().closeLayer(r.app->ui().layers().back()); r.run(0.3); };
+  P.set("audio.output", Json("al-null-1"));
+  r.run(1);
+  check(!S->asio().any, "ASIO: no driver, nothing said");
+  std::string two, name;
+  for (auto& x : S->ranks(true)) if (x.uid != "al-null-1") { two = x.uid; name = x.name; }
+  open();
+  check(!r.named("ASIO is a registered trademark of Steinberg Media Technologies GmbH"), "ASIO: no driver, no box");
+  shut();
+  r.ask("{\"cmd\":\"null\",\"change\":\"asio\",\"id\":2,\"value\":1}");
+  check(r.until(5, [&] { return S->asio().any; }), "ASIO: a driver is seen");
+  check(P.text("audio.output") == "al-null-1", "ASIO: a new driver does not take the output");
+  open();
+  check(r.named("ASIO is a registered trademark of Steinberg Media Technologies GmbH") != nullptr, "ASIO: the box is on the Sound card page");
+  r.shot(out + "/asio-offer.png");
+  check(r.click(r.named("Use ASIO")) && P.text("audio.output") == two && S->ranks(true)[0].uid == two && S->ranks(true)[0].on, "ASIO: Use ASIO takes the card's own driver and ranks it first");
+  check(r.until(4, [&] { return r.named("Driver settings") != nullptr; }), "ASIO: in use, its own window is one press away");
+  r.shot(out + "/asio.png");
+  shut();
+  r.ask("{\"cmd\":\"null\",\"change\":\"asio\",\"id\":2,\"value\":0}");
+  P.reset("audio.output");
+  r.run(1);
+}
+
 int main(int argc, char** argv) {
   std::string out = "sound-out";
   bool bt = false;
@@ -522,6 +611,53 @@ int main(int argc, char** argv) {
   check(rate() == 96000 && songRate() == 96000, "Keep the rate, off: the song follows the other program");
   P.set("audio.keepRate", Json(true));
   check(r.until(5, [&] { return rate() == 44100 && songRate() == 44100; }), "Keep rate, on again: the chosen rate is back");
+  {  // the sound card at a multiple of the engine's rate (29 Dec 2026)
+    auto up = [&](const char* k) { const Json j = r.ask("{\"cmd\":\"running\"}"); const Json* u = j.find("upsample"); return u ? u->getNum(k, -9) : -9; };
+    auto runs = [&](int n, double card, double engine) { return r.until(5, [&] { return up("runs") == n && up("deviceRate") == card && rate() == engine; }); };
+    auto hint = [&](const std::string& s) { return r.until(3, [&] { return live["audio.upsample"].hint().find(s) != std::string::npos; }); };
+    const std::string row = findSetting("audio.upsample")->hint;
+    P.set("audio.sampleRate", Json("48000"));
+    check(P.text("audio.upsample") == "off" && runs(1, 48000, 48000) && live["audio.upsample"].hint() == row, "Upsampling is off as it comes");
+    r.run(2.2);
+    P.set("audio.upsample", Json("4"));
+    check(runs(4, 192000, 48000) && songRate() == 48000 && r.ask("{\"cmd\":\"running\"}").getNum("buffer") == 128, "Upsampling 4x: the card runs at 192 kHz, the engine and the song at 48 kHz, 128 samples of the engine");
+    check(hint("48 kHz in the engine, 192 kHz to the DAC, adds 5.3 ms"), "Upsampling: the row says what runs: " + live["audio.upsample"].hint());
+    check(text("audio.nowRate").find("192 kHz") != std::string::npos && std::atof(text("audio.nowDelay").c_str()) > 7.9, "Running now: " + text("audio.nowRate") + "; delay " + text("audio.nowDelay"));
+    check(text("audio.bitCheck") == "No" && live["audio.bitCheck"].hint().find("Upsampling is on") != std::string::npos, "Bit-perfect check with upsampling: " + live["audio.bitCheck"].hint());
+    P.set("audio.upsampleFilter", Json("minimum"));
+    check(r.until(5, [&] { return up("runs") == 4 && up("ms") > 0.5 && up("ms") < 1.2; }), "Upsampling, minimum phase: " + std::to_string(up("ms")) + " ms");
+    P.set("audio.upsample", Json("max"));
+    check(runs(8, 384000, 48000), "Upsampling, the highest: 384 kHz");
+    r.page();
+    r.shot(out + "/upsampling.png");
+    r.run(2.2);
+    r.ask(to96);
+    r.run(1.5);
+    check(runs(8, 384000, 48000), "Upsampling: another program's 96 kHz is set back");
+    r.ask(to96);
+    r.run(1.5);
+    check(runs(1, 96000, 96000) && songRate() == 96000 && hint("Paused"), "Upsampling: a program that insists ends it: " + live["audio.upsample"].hint());
+    P.set("audio.upsample", Json("2"));
+    check(runs(2, 96000, 48000) && songRate() == 48000, "Upsampling: a new choice counts again");
+    P.set("audio.sampleRate", Json("auto"));
+    check(runs(2, 192000, 96000) && songRate() == 96000, "Upsampling, the rate follows the card: the 96 kHz the other program left it at is the engine's");
+    r.run(2.2);
+    r.ask("{\"cmd\":\"null\",\"change\":\"rate\",\"value\":44100,\"id\":1}");
+    r.run(1.5);
+    check(runs(1, 44100, 44100) && songRate() == 44100 && hint("Paused"), "Upsampling, the rate follows the card: paused when another program sets it");
+    P.set("audio.output", Json("al-null-2-port5"));
+    P.set("audio.sampleRate", Json("48000"));
+    P.set("audio.upsample", Json("8"));
+    check(runs(2, 96000, 48000) && hint("goes up to 96 kHz, so 2"), "Upsampling: a card that takes less gets the most it takes: " + live["audio.upsample"].hint());
+    P.set("audio.sampleRate", Json("96000"));
+    check(runs(1, 96000, 96000) && hint("Off for now: "), "Upsampling: a card that takes no more plays as without it: " + live["audio.upsample"].hint());
+    P.set("audio.output", Json("al-null-1"));
+    P.set("audio.sampleRate", Json("44100"));
+    P.set("audio.upsample", Json("off"));
+    P.reset("audio.upsampleFilter");
+    check(runs(1, 44100, 44100) && live["audio.upsample"].hint() == row, "Upsampling off: the card is back at the engine's rate");
+    r.run(1);
+  }
   // the card's own volume
   auto volume = [&] { const Json j = r.ask("{\"cmd\":\"devices\"}"); return j.find("devices")->a[0].getNum("volume"); };
   const double v0 = volume();
@@ -857,6 +993,9 @@ int main(int argc, char** argv) {
     r.run(0.3);
     check(!E.resting() && live["energy.engineRest"].hint().find("rests now") == std::string::npos, "off again: awake");
   }
+
+  rankChecks(r, out);
+  asioChecks(r, out);
 
   r.app->frame().cmds.run("audio.panic");
   r.run(0.3);
