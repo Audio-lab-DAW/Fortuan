@@ -580,6 +580,67 @@ int main(int argc, char** argv) {
     const double back = apart(dark, heard(a));
     check(a.song()->isCopy(0) && back < .5, "with the copy, and the same sound: " + n2(back) + " dB apart");
   }
+  {  // a copy that rests beside a plug-in, without the plug-in itself: the song's side, and the question before it leaves
+    check(a.app->openSong(file) && a.until([&] { return a.song() && a.song()->tracks.size() == 1; }), "the test song once more");
+    song::Song& O = *a.song();
+    bool here = true;
+    const auto place = song::Song::plugPlace;
+    song::Song::plugPlace = [&here](const std::string& path, const std::string&, const std::string&) { song::PlugPlace x; x.path = path; x.here = here; return x; };
+    dev::CopyFace f;
+    f.name = "Omnisphere";
+    f.dials = {{"p1", "Cutoff", "%", 0, 100, 40, false}, {"p2", "Decay", "%", 0, 100, 50, false}};
+    fm::ObjBuilder c, p, I;
+    c.set(fm::key("preset"), Value::str(dev::copyType(f)));
+    c.set(fm::key("cp"), fm::emptyObj());
+    c.set(fm::key("p1"), Value::num(40));
+    c.set(fm::key("p2"), Value::num(50));
+    const Value copy = c.build();
+    p.set(fm::key("name"), Value::str("Omnisphere")); p.set(fm::key("key"), Value::str("kgone")); p.set(fm::key("path"), Value::str("/none/Omnisphere.vst3")); p.set(fm::key("uid"), Value::str("AB12"));
+    I.set(fm::key("preset"), Value::str("vst3")); I.set(fm::key("vst3"), p.build());
+    O.editTracks({0}, "Plug-in", [&](Value& t) { t = fm::objWith(t, fm::key("inst"), I.build()); });
+    a.app->arrangement()->edited(true);
+    check(O.keepSpare(0, copy, {{"p1", .4}, {"p2", .5}, {"p9", .1}}) && O.hasSpare(0) && !O.isCopy(0) && !O.spareOld(0), "a copy rests beside the plug-in");
+    O.followSpare(0, {{"p1", .8}, {"p2", .5}, {"p9", .1}});
+    check(!O.spareOld(0), "a kept dial moves it along");
+    O.followSpare(0, {{"p1", .8}, {"p2", .5}, {"p9", .3}});
+    check(O.spareOld(0), "another one makes it old");
+    O.followSpare(0, {{"p1", .8}, {"p2", .5}, {"p9", .1}});
+    // the question
+    int went = 0, stayed = 0;
+    auto leave = [&] { copies::leave(*a.app, [&](bool go) { ++(go ? went : stayed); }); a.settle(.3); };
+    leave();
+    a.png("8-leaves.png");
+    check(!went && !stayed && a.pick("Cancel") && stayed == 1 && O.hasSpare(0), "before it leaves the user is asked; Cancel stops it");
+    a.settle(.3);
+    leave();
+    check(a.pick("Send copies") && went == 1 && O.hasSpare(0), "Send copies lets it go");
+    a.settle(.3);
+    leave();
+    check(went == 2, "and is not asked again for this plug-in");
+    O.setViewValue("copiesGo", fm::emptyObj(), false);
+    leave();
+    check(a.pick("Without copies") && went == 3 && !O.hasSpare(0), "Without copies takes them out first");
+    a.settle(.3);
+    leave();
+    check(went == 4, "a song without copies leaves without a question");
+    check(O.undo() && O.hasSpare(0), "undo brings the copy back");
+    // a computer without the plug-in, and back
+    here = false;
+    check(copies::stepIn(*a.app, true).find("Omnisphere is not on this computer") == 0 && O.spareIn(0) && std::fabs(O.trackValue(0).get("inst").get("p1").num() - 80) < .01, "where it is missing the copy steps in, dials as they were left");
+    check(copies::stepIn(*a.app, true).empty(), "once");
+    leave();
+    check(went == 5, "somebody else's copy may go back");
+    O.editTracks({0}, "Dial", [&](Value& t) { t = fm::objWith(t, fm::key("inst"), fm::objWith(t.get("inst"), fm::key("p2"), Value::num(20))); });
+    here = true;
+    check(copies::stepIn(*a.app, false).find("Omnisphere plays again") == 0 && !O.isCopy(0) && O.hasSpare(0), "the plug-in is back and takes over");
+    check(std::fabs(O.trackValue(0).get("inst").get("spare").get("p2").num() - 20) < .01, "its copy keeps the turned dial");
+    check(O.dropSpare(0) && !O.hasSpare(0), "and can be removed");
+    copies::openAll(*a.app);
+    a.settle(.4);
+    a.png("9-all.png");
+    check(rest::findSheet("plug-copies") != nullptr, "the window for all plug-ins opens");
+    song::Song::plugPlace = place;
+  }
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return gFails ? 1 : 0;
 }
