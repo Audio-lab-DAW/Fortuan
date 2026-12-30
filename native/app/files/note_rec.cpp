@@ -18,6 +18,7 @@ void NoteRec::begin(double from, bool loop, double a, double b) {
   fPunch = false;
   fWritten = fTakes = 0;
   fMine = false;
+  fStyleTrack.clear();
 }
 
 void NoteRec::punch(double a, double b) {
@@ -112,6 +113,58 @@ fm::Value exprOf(const RecNote& r) {
 bool NoteRec::pending() const {
   for (auto& n : fNotes) if (!n.open) return true;
   return false;
+}
+
+// The group a play style is written to (task PS1). A slow line stays on its own track.
+static const char* groupOf(style::Style st) {
+  switch (st) {
+    case style::Style::Run:
+    case style::Style::Repeat: return "Runs";
+    case style::Style::Chord:
+    case style::Style::Stab: return "Chords";
+    case style::Style::Pad: return "Pads";
+    case style::Style::Line: break;
+  }
+  return "";
+}
+
+std::string NoteRec::styleTrack(song::Song& s, const std::string& from, const char* group) {
+  const std::string key = from + "/" + group;
+  if (auto it = fStyleTrack.find(key); it != fStyleTrack.end() && s.trackIndex(it->second) >= 0) return it->second;
+  const int ti = s.trackIndex(from);
+  if (ti < 0) return "";
+  const std::string base = s.tracks[(size_t)ti].name;
+  const std::string name = (base.empty() ? "" : base + " ") + group;
+  for (auto& t : s.tracks)  // a group made by an earlier recording is kept and used again
+    if (t.name == name) { fStyleTrack[key] = t.id; return t.id; }
+  joinUndo(s);
+  const auto ids = s.duplicateTracks({ti});  // a copy with the instrument; its clips go, the new notes are its own
+  if (ids.empty()) return "";
+  const int ni = s.trackIndex(ids[0]);
+  if (ni < 0) return "";
+  s.editTracks({ni}, "Split by play style", [](fm::Value& t) { t = fm::objWith(t, fm::key("clips"), fm::makeArr({})); });
+  s.renameTrack(ni, name);
+  wrote(s);
+  fStyleTrack[key] = ids[0];
+  return ids[0];
+}
+
+// Each finished note goes to the track of its play style. The player's limits are read from the same notes.
+void NoteRec::splitByStyle(song::Song& s, std::map<std::string, std::vector<RecNote>>& by) {
+  std::map<std::string, std::vector<RecNote>> out;
+  for (auto& [id, list] : by) {
+    if (s.trackIndex(id) < 0 || list.empty()) { out[id].insert(out[id].end(), list.begin(), list.end()); continue; }
+    std::vector<style::Hit> hits;
+    for (auto& r : list) hits.push_back({r.s, r.e, r.p, r.v});
+    const std::vector<style::Style> st = style::classify(hits, styles.profile());
+    styles.add(hits);
+    for (size_t i = 0; i < list.size(); ++i) {
+      const char* g = groupOf(st[i]);
+      const std::string target = *g ? styleTrack(s, id, g) : std::string();
+      out[target.empty() ? id : target].push_back(list[i]);
+    }
+  }
+  by = std::move(out);
 }
 
 std::string NoteRec::clipFor(song::Song& s, int ti, double beat) {
@@ -254,6 +307,7 @@ std::vector<std::string> NoteRec::write(song::Song& s, bool final, double beat, 
   std::vector<RecNote> keep;
   for (auto& n : fNotes) (n.open ? keep : by[n.track]).push_back(n);
   fNotes = std::move(keep);
+  if (splitStyles) splitByStyle(s, by);
   std::vector<std::string> changed;
   for (auto& [id, list] : by) {
     const int ti = s.trackIndex(id);
