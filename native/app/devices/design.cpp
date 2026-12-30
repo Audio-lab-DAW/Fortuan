@@ -27,15 +27,15 @@ const Line kLines[] = {
     {"slim", false,
      "Limit: gain! + ceil* + rls* / c:tp"},
     {"limit", false,
-     "Limit: gain! + ceil* | Style: c:style / c:tp | Timing: rel= look= | ~Output: out"},
+     "Limit: gain! + ceil* | Style: c:style / c:tp | Timing: rel= look= | ~Volume: out"},
     {"gate", false,
      "Gate: c:mode / thr! + floor* | Detail: ratio= hyst= | Times: att ^ rel | Hold: hold= look= | Key filter: c:listen / hpf [] lpf"},
     {"glue", false,
      "Squeeze: thr! + range* | Character: c:ratio / c:att / c:rel | Detector: c:clip / hpf= | ~Output: makeup* / mix"},
     {"ott", false,
-     "Amount: depth! + time | Direction: up* down* | Bands: lo= mid= hi= | Detail: look= | ~Output: out"},
+     "Amount: depth! + time | Direction: up* down* | Bands: lo= mid= hi= | Detail: look= | ~Volume: out"},
     {"mband", false,
-     "Bands: c:mode / c:solo / x1= x2= | Low: t1* r1 / a1 ^ l1 | Mid: t2* r2 / a2 ^ l2 | High: t3* r3 / a3 ^ l3 | Gains: g1= g2= g3= | Detail: look= | ~Output: out"},
+     "Bands: c:mode / c:solo / x1= x2= | Low: t1* r1 / a1 ^ l1 | Mid: t2* r2 / a2 ^ l2 | High: t3* r3 / a3 ^ l3 | Gains: g1= g2= g3= | Detail: look= | ~Volume: out"},
     {"trans", false,
      "Shape: attack! + sustain! | Detection: c:focus / speed= sens= look= | Times: atime= rtime= | Bands: c:bands / c:bl c:bm c:bh / x1= x2= | ~Output: c:clip / mix* out"},
     {"deess", false,
@@ -264,7 +264,7 @@ const Line kLines[] = {
     {"loud", false,
      "Target: target! + tpmax"},
     {"ftrack", false,
-     "Macros: m1* m2* m3* m4* | ~Output: out"},
+     "Macros: m1* m2* m3* m4* / out"},
     // ---- rooms
     {"reverb", false,
      "Space: decay! + predelay c:psync | Tone: lowcut [] damp | ~Output: mix* / duck"},
@@ -307,7 +307,7 @@ const Line kLines[] = {
      "Pattern: c:@tools | Effect: c:fx / c:hold | ~Stop: stop! | Step size: c:rate | Stutter size: c:slen | Reverse: c:curve / hit="},
     // ---- stereo and tools
     {"imager", false,
-     "Width: w1* w2* w3* w4* | Splits: x1= x2= x3= | Mid and side: mg= sg= | Listen: c:bmono / c:solo | ~Output: out"},
+     "Width: w1* w2* w3* w4* | Splits: x1= x2= x3= | Mid and side: mg= sg= | Listen: c:bmono / c:solo | ~Volume: out"},
     {"util", false,
      "Level: gain! + pan* width* | Tone: tone* | Sides: c:bmf / c:mono / c:phl / c:phr"},
     {"ftrot", false,
@@ -398,8 +398,8 @@ const Line kLines[] = {
      "Ball > Ball: c:bmode / c:hold / speed! + fric* | Motion: life / mass rdir | Rhythm: c:sync / c:ivl / c:auto | Height: vh"
      " || Sound > Material: c:mat / hard! + bfol* | Ring: dec* dmp / clk dyn | Pitch: tune= fine= spr= | & Voices: voices seed"},
     {"emit", true,
-     "Emitter 1 > Emitter: c:on1 / c:bip1 c:ym1 / ang1* wid1 | Force: frc1* fri1 | Flow: rate1* bur1 / spr1 grn1 | Grain: life1* pit1 / gl1 blur1 | Filter: fw1 / fq1 | Level: lv1*"
-     " || Emitter 2 > Emitter: c:on2 / c:bip2 c:ym2 / ang2* wid2 | Force: frc2* fri2 | Flow: rate2* bur2 / spr2 grn2 | Grain: life2* pit2 / gl2 blur2 | Filter: fw2 / fq2 | Level: lv2*"
+     "Emitter 1 > Emitter: c:on1 / c:bip1 c:ym1 / ang1* wid1 | Force: frc1* fri1 | Flow: rate1* bur1 / spr1 grn1 | Grain: life1* pit1 / gl1 blur1 | Filter: fw1 / fq1 | Volume: lv1*"
+     " || Emitter 2 > Emitter: c:on2 / c:bip2 c:ym2 / ang2* wid2 | Force: frc2* fri2 | Flow: rate2* bur2 / spr2 grn2 | Grain: life2* pit2 / gl2 blur2 | Filter: fw2 / fq2 | Volume: lv2*"
      " || Movement > Movement 1: c:ms1 / c:mt1 / c:me1 | Amount 1: mr1* ma1* | Movement 2: c:ms2 / c:mt2 / c:me2 | Amount 2: mr2* ma2*"
      " || Field > Sample: c:buf / c:kf | Edges: c:edx / c:edy | Cloud: seed= | ~Output: gain*"},
     {"vgrain", true,
