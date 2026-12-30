@@ -42,7 +42,11 @@ FULL, REST = ('performance', 'auto'), ('powersave', 'manual')
 p = subprocess.Popen([sys.argv[1]], env={'PACE_AFTER': '2'}, stdout=subprocess.PIPE, text=True)
 check(soon(FULL) >= 0, 'it starts at full speed', state())
 check(get(f'{R}/constraint_0_power_limit_uw') == '45000000' and get(f'{R}/constraint_1_power_limit_uw') == '56250000', "the processor's limit is the one it was made for, a quarter more for short work", get(f'{R}/constraint_0_power_limit_uw'))
-check(soon(REST, 12) >= 0 and get(epp) == 'balance_power' and get(clock) == '0', 'left alone it rests: the chip chooses its speed, the graphics clock is low', state())
+rested = soon(REST, 12) >= 0
+for _ in range(100):   # the clock is written just after the level: a look in between is too early
+    if get(clock) == '0': break
+    time.sleep(0.01)
+check(rested and get(epp) == 'balance_power' and get(clock) == '0', 'left alone it rests: the chip chooses its speed, the graphics clock is low', state())
 os.write(key, b'x' * 24); t = soon(FULL)
 check(0 <= t < 0.1, 'one key: full speed at once', f'{t * 1000:.0f} ms')
 check(soon(REST, 12) >= 0, 'and it rests again', state())

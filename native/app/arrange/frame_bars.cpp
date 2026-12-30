@@ -1163,6 +1163,10 @@ void ArrClock::paint(SkCanvas* c, const Ctx& x) {
   utf8::draw(c, "BAR", 7, 10.3f, lab, fillP(amber));
   if (!drawWorn(c, worn, SkRect::MakeXYWH(6, 12.5f, 20, 11), ink)) drawTimeSign(c, x, {{12.5f, 18.3f}, {14.1f, 18.3f}, 2.9f, 7.5f}, fOrbit.at(fNow), turn, amber, ink);
   utf8::drawDigits(c, fBars, kW - 8 - utf8::digitsWidth(num, fBars), 11.5f, num, fillP(ink));
+  // one dot a beat of the bar, the one that sounds lit while the song plays (Ilja's pick, 30 Dec 2026)
+  const int inBar = std::clamp(fCells / std::max(1, fPer), 1, 8), sounds = standing() ? -1 : fSix / std::max(1, fPer);
+  const float apart = std::min(7.5f, 30.f / inBar);  // under BAR, between the sign and the time
+  for (int i = 0; i < inBar; ++i) c->drawCircle(32 + i * apart, 18, i == sounds ? 2.6f : 2.1f, fillP(i == sounds ? ink : flat ? x.th.dis : pageC(0xff4a4c50)));
   utf8::drawDigits(c, fTime, kW - 8 - utf8::digitsWidth(tf, fTime), 21.3f, tf, fillP(flat ? x.th.lab : pageC(0xffa9bdd6)));
   // the scrolling tick strip at the foot (a long tick = a bar, a short one = a beat)
   const SkRect r = strip();
