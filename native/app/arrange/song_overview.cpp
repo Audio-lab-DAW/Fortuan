@@ -255,7 +255,7 @@ void SongOverview::pushed(double f, float x, float y, bool tall, bool arrived) {
   layRows();
   fRh = fInRow;
   fX0 = beatAt(tl.left() - me.left()) - fX0;  // beats from the plot's edge to the timeline's
-  fX0 = v.x0 + fS->fRestX - fX0;  // where the zoom really is, not the screen pixel the arrangement stands on: it grows on the way back in
+  fX0 = v.x0 + fS->fRestX - fX0;  // with the part of a pixel the view is short of: zoomed in again it would be many
   fSy = fRows.empty() ? 0 : kTop - (tl.top() - me.top() + fS->rowTop(fRows[0].track) - v.y0 - fS->fRestY);
   // out until all tracks fit, and then some
   fMinPpb = bandEnd() * std::min(0.6, 0.95 * (tracksB() - kTop) / std::max(1.0, fTops.back() * fRh * std::exp(-kBand)));
@@ -316,6 +316,7 @@ void SongOverview::begin() {
   if (window()) window()->layoutNow();  // its place is needed before the next frame
   fOn = true;
   fHome = fS->view();
+  fHomeRest = {fS->fRestX, fS->fRestY};
   fPanned = false;
   build();
   if (window()) fS->overviewOpened();
@@ -398,7 +399,7 @@ void SongOverview::leave() {
   if (!fOn) return;
   if (fBand) { fGo = 0; fGoT = -1; animate(); return; }
   if (fTimed) { fOn = false; run(0); fS->frameStateChanged(); return; }
-  fS->overviewBack(fHome);
+  fS->overviewBack(fHome, fHomeRest.first, fHomeRest.second);
   close();
 }
 
@@ -535,7 +536,7 @@ void SongOverview::zoomBy(double f, float x, float y) {
     const int r = rowUnder(ly, in);
     if (fBandB <= fLeaveAt * (1 + 1e-9) && goesHome(beatAt(lx), r)) {  // back to exactly where it was: one zoom around the point that both pictures share
       fBandB = fLeaveAt;
-      fS->overviewBack(fHome);
+      fS->overviewBack(fHome, fHomeRest.first, fHomeRest.second);
       const float q = float(fPpb / fLeaveAt), ax = tl.left() - me.left(), ay = tl.top() - me.top();
       const float y0 = fRows.empty() ? 0 : ay + fS->rowTop(fRows[0].track) - fHome.y0;
       if (q < 0.999f) fAt = {(xOf(0) - q * (ax - float(fHome.x0 * fHome.ppb))) / (1 - q), fTall ? (kTop - fSy - q * y0) / (1 - q) : ly};
@@ -1022,8 +1023,10 @@ void ArrangeScreen::playheadShown() {
   sectionRow->overlayMoved();
 }
 
-void ArrangeScreen::overviewBack(const ArrView& v) {
+void ArrangeScreen::overviewBack(const ArrView& v, double restX, float restY) {
   fV = v;
+  fRestX = 0, fRestY = 0;
+  fV.x0 += restX, fV.y0 += restY;  // the next viewChanged puts it on the same whole pixels, with the same left over
   updateRows();
   roamAll();
 }
