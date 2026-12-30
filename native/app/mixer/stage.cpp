@@ -292,6 +292,30 @@ void StagePane::project() {
     SkPath p;
     return fCam.face(p, RoomCam::ring(c, r, 16)) ? p.getBounds() : SkRect::MakeEmpty();
   };
+  // sounds that stand on each other are moved apart a little on the screen (their feet stay where they are), so each can be
+  // seen and caught (roast r3-stage)
+  std::vector<SkPoint> off(fBalls.size(), {0, 0}), at(fBalls.size());
+  std::vector<float> rads(fBalls.size(), 0);
+  for (size_t i = 0; i < fBalls.size(); ++i) {
+    const Item& b = fBalls[i];
+    float depth;
+    if (b.in && fCam.at(b.at, at[i], &depth)) rads[i] = std::clamp(fCam.size(Ks * (.24f + b.wide * .26f), depth), kBallLo, kBallHi);
+  }
+  for (int turn = 0; turn < 12; ++turn)
+    for (size_t i = 0; i < fBalls.size(); ++i)
+      for (size_t j = i + 1; j < fBalls.size(); ++j) {
+        if (rads[i] <= 0 || rads[j] <= 0) continue;
+        SkPoint d = (at[j] + off[j]) - (at[i] + off[i]);
+        const float near = (rads[i] + rads[j]) * .9f, len = d.length();
+        if (len >= near) continue;
+        if (len < .5f) d = {std::cos((float)j * 2.4f), std::sin((float)j * 2.4f)};  // on one spot: each its own way
+        else d.scale(1 / len);
+        d.scale((near - len) * .5f);
+        off[i] -= d;
+        off[j] += d;
+      }
+  for (size_t i = 0; i < off.size(); ++i)
+    if (const float l = off[i].length(), most = rads[i] * 2.5f; l > most) off[i].scale(most / l);
   struct Lab { int i; float x, y, alt, w; int first; float dist; bool you; int singer = -1; };
   std::vector<Lab> labs;
   for (int i = 0; i < (int)fBalls.size(); ++i) {
@@ -303,6 +327,7 @@ void StagePane::project() {
     b.box = b.disc = SkRect::MakeEmpty();
     b.seen = fCam.at(b.at, b.q, &b.depth);
     if (b.seen) {
+      b.q += off[(size_t)i];
       b.footSeen = fCam.at({b.at.x, 0, b.at.z}, b.foot);
       if (!b.in) {
         b.rad = std::clamp(fCam.size(K * .34f, b.depth), kBallLo, kBallHi);
@@ -1041,6 +1066,14 @@ void StagePane::paint(SkCanvas* c, const Ctx& x) {
       c->drawRect(d.label, fillP(bg));
       drawTxt(c, x, d.name, d.label.left() + 2, d.label.bottom() - 3.5f, kFs, withAlpha(mut, d.s.off ? .5f : 1.f), d.textW + .5f);
     }
+    // the name of the one the pointer is on comes forward, over the others
+    if (fHot.what == Ball && fHot.i >= 0 && fHot.i < (int)fBalls.size())
+      if (const Item& i = fBalls[(size_t)fHot.i]; i.seen && !i.label.isEmpty()) {
+        const SkRect r = i.label.makeOutset(2, 1);
+        c->drawRect(r, fillP(pageC(kBg)));
+        c->drawRect(r, strokeP(i.col, 1));
+        drawTxt(c, x, i.name, i.label.left() + 2, i.label.bottom() - 3.5f, kFs, pageC(kInk), i.textW + .5f);
+      }
     if (!fYou.isEmpty()) { c->drawRect(fYou, fillP(bg)); drawTxt(c, x, "you", fYou.left() + 2, fYou.bottom() - 3.5f, kFs, mut); }
     if (fTest && !fTestBox.isEmpty() && !c->quickReject(fTestBox)) {
       c->drawCircle(fTestQ, 7, fillP(pageC(kInk)));
