@@ -62,6 +62,12 @@ double Screens::natural() const {
   return step(mm * (fInfo.laptop ? kLaptop : 1) * fInfo.pxPerMm / fInfo.scale);
 }
 
+// before any pick the usual size, unless it would be tiny here
+double Screens::normal() const {
+  const double z = natural();
+  return fPrefs.get(kOwn).find("last") || z > step(1) * 1.2 ? z : step(1);
+}
+
 void Screens::begin() {
   fPrefs.observe([this](const std::string& id) { changed(id); });
   look();
@@ -99,10 +105,9 @@ void Screens::look() {
     fSwitching = false;
   } else if (first && all.o.empty() && !fPrefs.isDefault("look.zoom")) {
     changed("look.zoom");  // a size from before every screen had its own: it was picked here
-  } else {  // the same real size as elsewhere; before any pick the usual size, unless it would be tiny here
-    const double z = natural();
+  } else {
     fSwitching = true;
-    fPrefs.set("look.zoom", Json(all.find("last") || z > step(1) * 1.2 ? z : step(1)));
+    fPrefs.set("look.zoom", Json(normal()));
     fSwitching = false;
   }
   if (!o.find("seen")) keep("seen", Json(true));
@@ -129,17 +134,22 @@ void Screens::apply() {
   fTell = !o.find("told") || o.find("told")->str() != now;
 }
 
+void Screens::told() {
+  const ui::ScreenProfile& p = ui::screenProfile;
+  keep("told", Json(fPrefs.text("screen.kind") + (p.resampled ? "/rescaled" : p.verified ? "/verified" : "/unknown")));
+}
+
 void Screens::tell() {
   fTell = false;
   const ui::ScreenProfile& p = ui::screenProfile;
   const std::string name = p.name.empty() ? "This screen" : p.name;
   if (p.resampled) fNotes.post(name + ": the computer rescales the picture, so pixels cannot be exact. Its own resolution is sharpest.", 0, Notices::Loud);
-  else if (p.verified) fNotes.post(name + " verified: " + wordOf(p.dots) + ". Every line sits on whole pixels.", 1, Notices::Loud);
+  else if (p.verified) fNotes.post(name + " verified: " + wordOf(p.dots) + ". Lines sit on whole pixels.", 1, Notices::Loud);
   else if (fPrefs.text("screen.kind") == "auto") {
     auto pick = [this](const char* k) { return [this, k] { fPrefs.set("screen.kind", Json(k)); }; };
     fWin.notify("screen.kind", "Which kind of screen is this?", 0, {{"LCD", pick("lcd")}, {"QD-OLED", pick("qdoled")}, {"LG OLED", pick("lgoled")}});
   }
-  keep("told", Json(fPrefs.text("screen.kind") + (p.resampled ? "/rescaled" : p.verified ? "/verified" : "/unknown")));
+  told();
 }
 
 std::string Screens::line() const {

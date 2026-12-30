@@ -20,6 +20,7 @@
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
 #include "platform/fontmgr.h"
+#include "setup/setup.h"
 
 namespace fs = std::filesystem;
 using namespace fn;
@@ -116,21 +117,20 @@ void lines() {
 struct Rig {
   TestHost host;
   std::unique_ptr<AppCore> app;
-  Rig(const std::string& d, const ScreenInfo& s) {
+  Rig(const std::string& d, const ScreenInfo& s, bool startup = false) {
     fs::create_directories(d);
     host.dir = d;
     host.screen = s;
     ui::screenProfile = {};
-    app = std::make_unique<AppCore>(host, 50, false);
+    app = std::make_unique<AppCore>(host, 50, startup);
+    app->frame().prefs.set("general.splash", frame::Json(false));
   }
   ~Rig() { app->frame().shutdown(); }
   double zoom() { return app->frame().prefs.number("look.zoom"); }
+  sk_sp<SkSurface> surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(1440, 900, SkColorSpace::MakeSRGB()));
+  double now = 0;
   void shot(const std::string& file) {  // two seconds of the app, then a picture of it
-    auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(1440, 900, SkColorSpace::MakeSRGB()));
-    app->frame().prefs.set("general.splash", frame::Json(false));
-    app->showArrangement(true);
-    app->newSong("");
-    for (int i = 1; i <= 120; ++i) { app->draw(surf->getCanvas(), 1440, 900, 1, i / 60.0, i == 120); app->frameDone({2.0, -1, 16.7}); }
+    for (int i = 1; i <= 120; ++i) { now += 1 / 60.0; app->draw(surf->getCanvas(), 1440, 900, 1, now, i == 120); app->frameDone({2.0, -1, 16.7}); }
     SkPixmap pm;
     surf->peekPixels(&pm);
     SkFILEWStream f(file.c_str());
@@ -188,8 +188,22 @@ void inTheApp(const std::string& out) {
     check(near(r.zoom(), 1.85), "a size picked before this stays as it was");
   }
   for (const char* d : {"p1", "p2"}) fs::remove_all(out + "/" + d);
-  { Rig r(out + "/p1", desk()); r.shot(out + "/known.png"); }
-  { Rig r(out + "/p2", odd()); r.shot(out + "/unknown.png"); }
+  auto told = [](Rig& r) { const frame::Json o = r.app->frame().prefs.get("screen.own"), *me = o.find(r.host.screen.id), *t = me ? me->find("told") : nullptr; return t ? t->str() : std::string(); };
+  {
+    Rig r(out + "/p1", desk(), true);
+    r.shot(out + "/known-start.png");
+    if (setup::current()) setup::current()->act(setup::Setup::Close);
+    r.shot(out + "/known.png");
+    check(told(r) == "auto/verified", "a known screen: the note was shown");
+  }
+  {
+    Rig r(out + "/p2", odd(), true);
+    r.shot(out + "/unknown-start.png");
+    check(setup::current() && told(r).empty(), "an unknown one at the first start: the setup is open, no note over it");
+    if (setup::current()) { setup::current()->go(1); r.shot(out + "/unknown-setup.png"); setup::current()->act(setup::Setup::Close); }
+    r.shot(out + "/unknown.png");
+    check(told(r) == "auto/unknown", "closed early: a note asks instead");
+  }
   {
     Rig r(out + "/none", {});
     check(near(r.zoom(), 1) && ui::screenProfile == ui::ScreenProfile{} && !r.app->frame().screens.asks(), "a computer that tells nothing: all as before");

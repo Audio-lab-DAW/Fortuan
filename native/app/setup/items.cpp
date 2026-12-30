@@ -199,7 +199,7 @@ std::vector<Option> optionsOf(AppCore& app, const Item& i) {
   if (i.id == "zoom" && !app.frame().screens.info().id.empty()) {  // small, normal and large for this screen
     const frame::Screens& S = app.frame().screens;
     std::vector<Option> o = i.options;
-    for (auto& q : o) for (auto& [id, v] : q.writes) v = Json(S.step(v.num() * S.natural()));
+    for (auto& q : o) for (auto& [id, v] : q.writes) v = Json(S.step(v.num() * S.normal()));
     return o;
   }
   if (i.id != "output" && i.id != "input") return i.options;
