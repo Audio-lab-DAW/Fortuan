@@ -1,6 +1,8 @@
 // Fortuan Native (task NGP samples): app wiring (see install.h).
 #include "samples/install.h"
 
+#include <set>
+
 #include "frame/settings.h"
 
 #include "mixer/mixer.h"
@@ -41,6 +43,32 @@ SongInfo ArrangeSampleHost::song() {
       if (c.midi && !c.mute)
         for (auto& n : c.notes) notes.push_back({n.p, n.l});
   return songKeyFromNotes(notes, S->bpm);
+}
+
+std::vector<Sample> ArrangeSampleHost::songSounds() {
+  std::vector<Sample> out;
+  song::Song* S = fArr ? fArr->song() : nullptr;
+  if (!S) return out;
+  std::set<std::string> seen;
+  for (auto& t : S->tracks)
+    for (auto& c : t.clips) {
+      if (c.midi || out.size() >= 40 || !seen.insert(c.buf).second) continue;
+      Sample s;
+      s.path = S->wavPath(c.buf);
+      s.name = c.name.empty() ? t.name : c.name;
+      s.folder = "In this song";
+      Pcm p;
+      if (s.path.empty() || !decodeFile(s.path, p, 30) || p.L.empty()) continue;
+      s.a.d = p.L.size() / (double)p.sr;
+      for (int k = 0; k < 48; ++k) {  // the small waveform of its row
+        float m = 0;
+        for (size_t i = p.L.size() * k / 48; i < p.L.size() * (k + 1) / 48; i += 8) m = std::max(m, std::fabs(p.L[i]));
+        const int v = std::clamp((int)std::lround(std::sqrt(m) * 35), 0, 35);
+        s.a.peaks += v < 10 ? char('0' + v) : char('a' + v - 10);
+      }
+      out.push_back(std::move(s));
+    }
+  return out;
 }
 
 bool ArrangeSampleHost::preview(const Sample& s, double rate, std::string* why) {

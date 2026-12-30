@@ -661,9 +661,19 @@ void SampleBrowser::rebuildList() {
     if (!fSounds.empty()) fList->add<SoundHead>(soundsLike(fWords));
     for (auto& m : fSounds) put(m.s, true);
   }
+  bool own = false;
+  if (fLib.size() == 0 && !similarMode() && fQuery.empty() && fKind.empty() && !fFav && !fFits) {  // not an empty room (roast r4-samples)
+    const std::vector<Sample> mine = fHost.songSounds();
+    if (!mine.empty()) {
+      own = true;
+      fList->add<Label>("In This Song", 1, Label::Mut);
+      for (const Sample& s : mine) fRows.push_back(fList->add<SampleRow>(s, this, -1, fits(s.a, song), fCompact));
+      fList->add<Label>("Add a folder of samples with + Folder.", 2, Label::Mut);
+    }
+  }
   for (auto* r : fRows) r->selected = r->sample().path == fSel;
   footer();
-  if (tree) {}
+  if (tree || own) {}
   else if (fRows.empty() && fLib.size() == 0) fList->add<Label>("Add a folder of samples with + Folder.", 2, Label::Mut);
   else if (fRows.empty() && !waiting) fList->add<Label>("Nothing matches.", 2, Label::Mut);
   showViews();
