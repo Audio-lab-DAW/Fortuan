@@ -118,6 +118,7 @@ int main(int argc, char** argv) {
   settle(0.3);
   check(app.arrangement()->hidden(), "the gallery shows until a song is opened");
   check(app.openSong(songPath), "Fractals opens (" + songPath + ")");
+  app.frame().prefs.set("arrange.menuAll", frame::Json("on"));  // the checks use the whole clip menu (its short form has its own check)
   ui::ArrangeScreen* A = app.arrangement();
   check(!A->hidden(), "opening a song shows the arrangement");
   settle(0.6);
@@ -969,9 +970,12 @@ int main(int argc, char** argv) {
       std::vector<size_t> n0;
       for (const auto& t : S->tracks) n0.push_back(t.lanes.size());
       clickAt(A->headers()->masterRect(9));
-      bool all = true;
-      for (const auto& t : S->tracks) all &= !t.lanes.empty();
-      check(all && A->allLanesOn(), "the Lanes button opens the automation lanes of every track");
+      bool all = true, any = false;
+      for (size_t i = 0; i < S->tracks.size(); ++i) {
+        all &= S->drawnLanes((int)i).empty() || !S->tracks[i].lanes.empty();
+        any |= !S->tracks[i].lanes.empty();
+      }
+      check(all && any && A->allLanesOn(), "the Lanes button opens every lane with movement, and one empty lane where the song has none");
       A->view().y0 = std::max(0.f, A->masterTop() - 200);
       settle(0.1);
       clickAt(A->headers()->masterRect(9));

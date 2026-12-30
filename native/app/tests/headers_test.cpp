@@ -628,10 +628,10 @@ int main(int argc, char** argv) {
     tap(a);  // again before it ended
     check(std::fabs(drawn(b) - half) < 1 && A->lanesLeaving.empty(), "opened again on the way: it turns round where it is");
     settle(0.4);
-    S->undo();
-    A->edited(false);
+    const size_t steps = S->history().undoSteps().size();
+    tap(a);
     frame();
-    check(S->tracks[a].lanes.empty() && A->laneSlide, "undo slides too");
+    check(S->tracks[a].lanes.empty() && A->laneSlide && S->history().undoSteps().size() == steps, "closed again, with a slide, and no undo step for it");
     settle(0.4);
     check(!A->laneSlide && A->rowShift.empty() && A->lanesLeaving.empty() && std::fabs(drawn(b) - y0) < 1 && std::fabs(A->masterTop() - m) < 1, "and everything is back");
 

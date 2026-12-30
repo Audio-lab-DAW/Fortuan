@@ -991,7 +991,11 @@ void ArrangeScreen::allLanes(bool hide) {
       std::vector<std::string>& k = to[fSong->tracks[i].id];
       if (hide) { k.clear(); continue; }
       for (const std::string& d : fSong->drawnLanes((int)i)) if (std::find(k.begin(), k.end(), d) == k.end()) k.push_back(d);
-      if (k.empty()) k.push_back("p:t:" + fSong->tracks[i].id + ":vol");
+    }
+    // only lanes with movement open; a song without any gets one empty lane, on the picked track (roast r3-lanes)
+    if (!hide && std::all_of(to.begin(), to.end(), [](const auto& m) { return m.second.empty(); }) && !fSong->tracks.empty()) {
+      const std::string& id = fSong->tracks[(size_t)std::clamp(selTrack, 0, (int)fSong->tracks.size() - 1)].id;
+      to[id].push_back("p:t:" + id + ":vol");
     }
   }
   (hide ? fLanesPrev : fLanesHid).clear();
