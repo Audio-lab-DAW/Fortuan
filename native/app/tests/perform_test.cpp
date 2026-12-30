@@ -612,7 +612,7 @@ static void sound() {
   for (float x : b.l) bt2 = std::max(bt2, std::fabs(x));
   bool same = true;
   for (size_t i = 44100 * 4; i < 44100 * 8; ++i) same &= b.l[i] == big->stem[0].l[i];
-  ok(bt2 <= 1.0001f && same, "six times too loud: never over full scale, later exactly the original again");
+  ok(bt2 <= 1.0001f && same, "six times too loud: never over full scale, and exactly the original again");
   ok(!Set::make(nullptr, m.s, none, {}, 8, 8) && !Set::make(std::make_shared<Stems>(), m.s, none, {}, 8, 8), "stems that do not fit are refused");
 }
 

@@ -109,7 +109,7 @@ class Stage {
   float fYou = 0, fReach = .5f;
   bool fBand = true, fRescue = false, fStrict = false;
   std::array<double, Table::PADS> fLast{};  // the beat of each pad's last hit
-  double fSpeed = 1, fGain = 1, fBack = .0003;
+  double fSpeed = 1;
   long long fFrame = 0;                 // rendered since start
   std::array<Lane, STEMS> fLane;
   long long fSplices = 0, fHolds = 0, fLost = 0;
