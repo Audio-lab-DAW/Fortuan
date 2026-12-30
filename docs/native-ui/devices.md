@@ -138,7 +138,8 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   too, and plays them with another sound. The picture: lines of pitch that flow to the left, white what is heard, in colour what is
   played, thickness is loudness, note names where they sound now. At rest three example notes carry the grab points Octave, Attack,
   Release and Glide; under them sound A, sound B and the wave A to B makes of them, drawn from the engine's own overtones
-  (`catch_sounds.h`); a click on a sound opens its list. Its report: level in, level out, notes heard, notes ringing on, then for
+  (`catch_sounds.h`); a click on a sound opens its list. The ten sounds (A and B)
+  and the harmonies stand in the panel as tiles with their own small picture (`catch_panel.cpp`, cells `@snda`, `@sndb`, `@harm`). Its report: level in, level out, notes heard, notes ringing on, then for
   each of eight notes its number (0: none), the pitch heard, the pitch played, its loudness and two harmony notes. The network it
   hears with is `tools/catch-lab/catch.net`; how it is taught and measured: `tools/catch-lab/README.md`.
 - The creative devices, group Time (25 Dec 2026; engine in `native/engine/core/dev_*.h`, entries and presets made by

@@ -3242,6 +3242,7 @@ void DevicePanel::sync() {
   }
   voiceChanged();
   if (fD.type == "ech") syncEcho();
+  if (fD.type == "catch") syncCatch();
   if (fPresetLabel) fPresetLabel->setText(presetText());
   syncRemotes();
   if (fCompare) fCompare->setOn(!fS.on);

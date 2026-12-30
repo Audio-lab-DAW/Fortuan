@@ -31,7 +31,7 @@ struct Said {                         // a line of the engine's report (dev_catc
 };
 
 struct Room {
-  float L = 9, R, T = 27, B, foot0, foot1;
+  float L = 9, R, T = 13, B, foot0, foot1;
   double lo = 50, hi = 76;            // the pitches from bottom to top
   explicit Room(SkSize z) {
     R = z.width() - 34;
@@ -39,8 +39,8 @@ struct Room {
     foot0 = B + 8;
     foot1 = z.height() - 7;
   }
-  float y(double pitch) const { return B - 14 - (B - T - 20) * (float)((pitch - lo) / (hi - lo)); }
-  double pitch(float py) const { return lo + (hi - lo) * (B - 14 - py) / (B - T - 20); }
+  float y(double pitch) const { return B - 14 - (B - T - 34) * (float)((pitch - lo) / (hi - lo)); }
+  double pitch(float py) const { return lo + (hi - lo) * (B - 14 - py) / (B - T - 34); }
   void fit(double a, double b) {
     if (b - a < 20) { const double m = (a + b) / 2; a = m - 10; b = m + 10; }
     lo = a - 1.5;
@@ -189,26 +189,38 @@ void sounds(SkCanvas* c, const Room& G, const PicArgs& a) {
   c->drawLine(S.mid.left(), S.bar, S.mid.left() + S.mid.width() * t, S.bar, stroke(a.col, 2));
 }
 
-void key(SkCanvas* c, const PicArgs& a, const Example& E) {  // what the colours say
-  float x = 9;
-  auto say = [&](const char* s, SkColor col) { c->drawRect(SkRect::MakeXYWH(x, 12, 9, 3), fill(col)); x += 13 + text(c, a, s, x + 13, 17, white(.6f), 9, 0) + 10; };
+// what the lines are, written at the example's first note; while sound passes, one line of words on top
+void words(SkCanvas* c, const Room& G, const PicArgs& a, const Example& E) {
+  const float x = G.L + (G.R - G.L) * (float)Example::kFrom[0] + 1;
+  int up = 0, low = 0;
+  for (int k = 0; k < E.harms; ++k) { up = std::max(up, E.harm[k]); low = std::min(low, E.harm[k]); }
+  const double at = Example::kNote[0], play = at + 12 * E.oct;
+  const bool shown = E.harms && E.hlev > 0, over = shown && low < 0;   // the harmony lies below: the words go over their lines
+  auto line = [&](double p, bool top) { return G.y(p) + (top ? -7.f : 14.f); };
+  const float w = text(c, a, "heard", x, line(at, over), white(kHeard), 9.5f, 0);
+  text(c, a, "played", E.oct == 0 ? x + w + 8 : x, line(play, over), playedCol(a), 9.5f, 0);
+  if (shown) text(c, a, "added", x, line(play + (over ? low : up), !over), kHarm, 9.5f, 0);
+  if (E.sub > 0) text(c, a, "sub", G.R + 24, G.B - 8, kAmber, 9.5f, 2);
+}
+void key(SkCanvas* c, const Room& G, const PicArgs& a, const Example& E) {
+  float x = G.L + 3;
+  auto say = [&](const char* s, SkColor col) { x += text(c, a, s, x, G.T + 8, col, 9.5f, 0) + 9; };
   say("heard", white(kHeard));
   say("played", playedCol(a));
-  if (E.harms) say("harmony", kHarm);
-  if (E.sub > 0) say("sub", kAmber);
+  if (E.harms && E.hlev > 0) say("added", kHarm);
 }
 
 void catchPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   Room G(z);
   V v{a.d, a.s};
   const Example E(a.d, a.s);
-  key(c, a, E);
   c->drawRRect(cornered(SkRect::MakeLTRB(G.L - 3, G.T - 4, G.R + 28, G.B + 2), 5), fill(white(.03f)));
   sounds(c, G, a);
-  if (a.under) return;
+  if (a.under) { key(c, G, a, E); return; }
   E.range(G);
-  text(c, a, v.text("time", "live") == "clip" ? "exact" : "about 20 ms", G.R - 2, G.T + 7, white(.6f), 9, 2);
+  text(c, a, v.text("time", "live") == "clip" ? "no delay" : "20 ms delay", G.L + 3, G.T + 8, white(.6f), 9, 0);
   example(c, G, a, E, (float)clampd(v("mix", 100) / 100, 0, 1));
+  words(c, G, a, E);
 }
 
 // ---- while sound passes

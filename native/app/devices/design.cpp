@@ -437,9 +437,8 @@ const Line kLines[] = {
      "Crusher > Crusher: c:kind c:dith / crush! clock! | Sound: c:edge / ride low | Time: c:comes / hop flips | ~Output: mix*"
      " || Faults > Faults: squeeze! lost! jump! recep! | Chance: c:when c:turn / seed hold"},
     {"catch", false,
-     "Sound > Sounds: c:snd c:snd2 c:up2 / blend! bright* | Harmony: c:harm / hlev oct sub | ~Output: width mix*"
-     " || Playing > Shape: c:hold / attack* release* glide* | Follow: follow* bend* touch* | Hearing: c:time / sens*"
-     " || Key > Key: c:snap / c:src c:srcT / c:root c:scale"},
+     "Sound > Sounds: c:@snda c:@sndb / blend* bright* width* attack* release* glide* follow* touch* | Add notes: c:@harm / hlev* oct* sub* | ~Output: mix*"
+     " || Playing > Notes: c:hold / c:up2 / bend= | Hearing: c:time / sens= | Key: c:snap / c:src c:srcT / c:root c:scale"},
     {"colib", false,
      "Birds > Flight: c:sip c:stay / birds! + oct* rev* | Garden: c:how c:when / lo width seed | ~Output: mix*"
      " || Held > Each bird stays on: p1= p2= p3= p4="},
@@ -531,7 +530,7 @@ std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<
             cell.k = w;
             const bool ear = cell.choice && (w == kCompareCell || w == kDiffCell || w == kListenCell);
             if (ear && !sec.foot && bad) bad->push_back(d.type + ": '" + w + "' stands outside the listening strip");
-            const bool there = ear ? !d.inst && !d.midi : w == kToolsCell ? hasTools(d) : echoCell(w) ? d.type == "ech" : cell.choice ? d.choice(w) != nullptr : d.param(w) != nullptr;
+            const bool there = ear ? !d.inst && !d.midi : w == kToolsCell ? hasTools(d) : echoCell(w) ? d.type == (catchCell(w) ? "catch" : "ech") : cell.choice ? d.choice(w) != nullptr : d.param(w) != nullptr;
             const std::string id = (cell.choice ? "c:" : "") + w;
             if (!there) { if (bad) bad->push_back(d.type + ": no control '" + id + "'"); continue; }
             if (auto [was, first] = seen.emplace(id, sec.when); !first) {
@@ -539,6 +538,7 @@ std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<
               if (!never) { if (bad) bad->push_back(d.type + ": '" + id + "' stands twice"); continue; }  // twice on screen
             }
             if (w != kToolsCell && !ear && !echoCell(w)) (cell.choice ? sec.choices : sec.params).push_back(w);
+            if (catchCell(w)) seen.emplace(w == "@snda" ? "c:snd" : w == "@sndb" ? "c:snd2" : "c:harm", sec.when);
             if (w == "@pads") seen.emplace("c:mach", sec.when);  // the six characters and the list of the others are that choice
             row.push_back(cell);
           }
