@@ -75,6 +75,9 @@ endforeach()
 list(APPEND _embed "notes/update-notes.txt" "${CMAKE_CURRENT_SOURCE_DIR}/res/update-notes.txt")  # task NGP: What is new
 list(APPEND _embed "notes/update-guides.txt" "${CMAKE_CURRENT_SOURCE_DIR}/res/update-guides.txt")  # how each big change works
 list(APPEND _embed "feedback/questions.json" "${CMAKE_CURRENT_SOURCE_DIR}/../../feedback/public/questions.json")  # the feedback page's topics and statements
+foreach(_n names name_fit songs song_fit)  # Artist Name Lab (rest/name_bank.h)
+  list(APPEND _embed "names/${_n}.txt" "${CMAKE_CURRENT_SOURCE_DIR}/res/names/${_n}.txt")
+endforeach()
 list(APPEND _embed "plugins/plug_catalog.txt" "${CMAKE_CURRENT_SOURCE_DIR}/plugins/plug_catalog.txt")  # well-known plug-ins and what they do (devices/plug_marks.h)
 list(APPEND _embed "plugins/os_ways.txt" "${CMAKE_CURRENT_SOURCE_DIR}/plugins/os_ways.txt")  # how well-known plug-ins come along to Fortuan OS (plugins/os_ways.h)
 list(APPEND _embed "singing/words.bin" "${CMAKE_CURRENT_SOURCE_DIR}/../singing/words.bin")  # English words and their sounds (singing/words.h)
@@ -389,7 +392,7 @@ target_sources(fn_core PRIVATE frame/settings_more.cpp frame/windows_more.cpp)
 target_sources(fn_core PRIVATE cmds/more_commands.cpp cmds/metronome.cpp cmds/track_menu.cpp rest/spectrum_overlay.cpp)
 target_sources(fn_core PRIVATE picker/model.cpp picker/layout.cpp picker/control_at.cpp picker/actions.cpp picker/layer.cpp picker/edit.cpp picker/picker.cpp)  # the Tool Picker at the pointer
 target_sources(fn_core PRIVATE ease/keys.cpp ease/holds.cpp ease/daw_keys.cpp ease/key_sets.cpp ease/set_commands.cpp ease/cursors.cpp ease/hints.cpp ease/again.cpp ease/screens.cpp)  # task EASE
-target_sources(fn_core PRIVATE rest/rest_a.cpp rest/rest_clips.cpp rest/clip_menu.cpp rest/bounce.cpp rest/bounce_box.cpp rest/clip_windows.cpp rest/slice_cuts.cpp rest/clip_modes.cpp rest/double_bar.cpp rest/clip_lanes.cpp rest/groove_window.cpp rest/add_audio.cpp rest/audio_notes.cpp rest/analysis.cpp rest/listen.cpp rest/preset_listen.cpp rest/sound_picker.cpp rest/song_views.cpp rest/dawproject.cpp rest/live_set.cpp rest/osc_window.cpp rest/files_c.cpp rest/racks.cpp rest/pitch_tool.cpp rest/midi_sync.cpp)
+target_sources(fn_core PRIVATE rest/rest_a.cpp rest/rest_clips.cpp rest/clip_menu.cpp rest/bounce.cpp rest/bounce_box.cpp rest/clip_windows.cpp rest/slice_cuts.cpp rest/clip_modes.cpp rest/double_bar.cpp rest/clip_lanes.cpp rest/groove_window.cpp rest/add_audio.cpp rest/audio_notes.cpp rest/analysis.cpp rest/listen.cpp rest/preset_listen.cpp rest/sound_picker.cpp rest/name_bank.cpp rest/name_lab.cpp rest/song_views.cpp rest/dawproject.cpp rest/live_set.cpp rest/osc_window.cpp rest/files_c.cpp rest/racks.cpp rest/pitch_tool.cpp rest/midi_sync.cpp)
 # projects of other programs (Ableton Live first): read into one neutral model, translated device by device, built as a song
 target_sources(fn_core PRIVATE imports/als_read.cpp imports/daw_read.cpp imports/translate.cpp imports/build.cpp imports/als_write.cpp imports/unbuild.cpp)
 target_sources(fn_core PRIVATE cmds/arrange_commands.cpp cmds/live_commands.cpp song/arrange_time.cpp arrange/sections.cpp arrange/swatches.cpp arrange/track_name.cpp song/arrange_range.cpp song/range_shape.cpp arrange/range.cpp arrange/range_box.cpp arrange/marquee_draw.cpp arrange/range_stretch.cpp arrange/snap.cpp arrange/loop_hand.cpp arrange/kept_loops.cpp arrange/places.cpp song/kept_loops.cpp arrange/live_row.cpp arrange/live_screen.cpp arrange/live_signs.cpp arrange/live_paint.cpp song/links.cpp song/warp_group.cpp song/groove.cpp song/stretch.cpp song/turn.cpp song/echo_parts.cpp devices/echo_cells.cpp devices/echo_panel.cpp devices/fx_pics_echo.cpp song/lane_carry.cpp song/auto_trim.cpp song/try_clips.cpp song/clip_hold.cpp song/clip_group.cpp song/blend.cpp song/rotate.cpp arrange/clip_marks.cpp arrange/clip_blend.cpp song/pieces.cpp song/repeats.cpp arrange/clip_repeats.cpp song/track_versions.cpp arrange/track_versions.cpp arrange/rename_many.cpp arrange/notes_mark.cpp arrange/turn_mark.cpp arrange/tool_aim.cpp)
@@ -680,6 +683,9 @@ if(NOT EMSCRIPTEN)
   else()
     target_link_libraries(fortuan_native_soundpicker_test PRIVATE fn_core)
   endif()
+  # Artist Name Lab: marks, taste, taking a name, names from a fake AI
+  add_executable(fortuan_native_namelab_test tests/name_lab_test.cpp)
+  target_link_libraries(fortuan_native_namelab_test PRIVATE fn_core)
   # devices picked and grouped in the chain, the user's library, in the whole app
   add_executable(fortuan_native_groups_test tests/groups_test.cpp)
   target_link_libraries(fortuan_native_groups_test PRIVATE fn_core)
@@ -953,6 +959,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME link COMMAND fortuan_native_link_test --out ${CMAKE_BINARY_DIR}/link-out)
   add_test(NAME energy COMMAND fortuan_native_energy_test --out ${CMAKE_BINARY_DIR}/energy-out)
   add_test(NAME soundpicker COMMAND fortuan_native_soundpicker_test --out ${CMAKE_BINARY_DIR}/soundpicker-out)
+  add_test(NAME namelab COMMAND fortuan_native_namelab_test --out ${CMAKE_BINARY_DIR}/namelab-out)
   add_test(NAME settings COMMAND fortuan_native_settings_test --out ${CMAKE_BINARY_DIR}/settings-out)
   add_test(NAME ctl COMMAND fortuan_native_ctl_test --out ${CMAKE_BINARY_DIR}/ctl-out)
   add_test(NAME devices COMMAND fortuan_native_devices_test --out ${CMAKE_BINARY_DIR}/devices-out)

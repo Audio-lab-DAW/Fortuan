@@ -13,7 +13,7 @@
   {
    "title": "The app",
    "items": [
-    {"id": "screen", "kind": "screen", "icon": "screen", "name": "Screen", "sub": "drawn with Skia", "list": ["Arrange", "Clip launcher (Live)", "Piano roll", "Vocal window: words to singing, rap flow grid", "Devices", "Mixer and 3D room, with each singer", "Automation", "Browser", "Sound Lab"], "code": ["native/app/arrange", "native/app/mixer", "native/app/pianoroll", "native/app/vocal", "native/app/devices"]},
+    {"id": "screen", "kind": "screen", "icon": "screen", "name": "Screen", "sub": "drawn with Skia", "list": ["Arrange", "Clip launcher (Live)", "Piano roll", "Vocal window: words to singing, rap flow grid", "Devices", "Mixer and 3D room, with each singer", "Automation", "Browser", "Sound Lab", "Artist Name Lab, with names for songs"], "code": ["native/app/arrange", "native/app/mixer", "native/app/pianoroll", "native/app/vocal", "native/app/devices"]},
     {"id": "song", "kind": "song", "icon": "song", "name": "The song", "sub": "one model of everything", "list": ["Undo and Time Machine", "Autosave", "Save, open and export", "High-quality render", "Upsample File"], "code": ["native/model"]}
    ]
   },
