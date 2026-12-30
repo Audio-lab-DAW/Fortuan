@@ -6,6 +6,7 @@
 add: Add Vocal to a track and write words
 click: Get the singer, a one-time download
 play: Press play to hear your words sung
+show: vocal.window
 
 == Work on one song together
 menu: Choose File > Work Together
