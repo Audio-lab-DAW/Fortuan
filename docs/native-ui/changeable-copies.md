@@ -42,6 +42,18 @@ Mean difference of the bands to the real instrument, in dB; in brackets with the
 
 So a copy is the sound as recorded, close with one dial, and only like it with all dials far away. FM is the weakest.
 Full is hardly closer than Small: its map is the same, only fewer bands have to be bent.
+
+Real plug-ins on Ilja's Mac mini (`--plug`, start patch, the four dials it proposes; "itself" = the plug-in against itself, played twice):
+
+| Plug-in | Itself | Untouched | One dial | All four | In the song |
+| --- | --- | --- | --- | --- | --- |
+| Pigments | 0.3 | 0.5 | 2.7 (10.1) | 6.9 (17.4) | 2.1 MB |
+| Serum 2 | 0.9 | 0.2 | 2.8 (3.6) | 4.8 (7.2) | 5.5 MB |
+| Twin 3 | 2.0 | 1.5 | 2.1 (3.3) | 2.8 (6.4) | 4.2 MB |
+
+Weakest: the first step away from an end of a dial that changes everything there (Serum's wavetable place at 0.12: 13.6). More steps on
+that dial help. In Serum's start patch the filter is off, so its dials hardly say anything there.
+
 Ten held notes cost 1 % of a core untouched and 3.4 % with dials moved.
 
 ## Not in it
