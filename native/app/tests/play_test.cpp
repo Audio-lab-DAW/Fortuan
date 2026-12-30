@@ -753,6 +753,43 @@ int reductionsCheck() {
 }
 }  // namespace
 
+// Stop is heard at once, also while the same song is being loaded again
+int stopCheck(const std::string& path) {
+  using Clock = std::chrono::steady_clock;
+  fn::song::Song s;
+  std::string err, dir = (std::filesystem::temp_directory_path() / "fn-stop-test").string();
+  std::filesystem::create_directories(dir);
+  if (!s.open(path, err)) { std::printf("{\"ok\":false,\"why\":\"open\"}\n"); return 1; }
+  s.writeAudio(dir + "/audio", err);
+  fn::song::useThalamus();
+  auto e = fn::song::makeEngine();
+  const std::string scene = s.sceneJson(48000, dir + "/audio");
+  auto until = [&](auto f, double sec) { const auto t = Clock::now(); while (!f() && std::chrono::duration<double>(Clock::now() - t).count() < sec) { e->poll(); std::this_thread::sleep_for(std::chrono::microseconds(100)); } return std::chrono::duration<double, std::milli>(Clock::now() - t).count(); };
+  int loads = 0;
+  e->load(scene, dir, [&](bool, std::string) { ++loads; });
+  until([&] { return loads == 1; }, 60);
+  double worst = 0, load = 0;
+  bool played = true, stays = true;
+  for (int i = 0; i < 5; ++i) {
+    e->play(0);
+    played &= until([&] { return e->playing(); }, 5) < 5000;
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    const int before = loads;
+    const auto t = Clock::now();
+    e->load(scene, dir, [&](bool, std::string) { ++loads; });
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    e->stop();
+    worst = std::max(worst, until([&] { return !e->playing(); }, 10));
+    until([&] { return loads > before; }, 60);
+    load = std::max(load, std::chrono::duration<double, std::milli>(Clock::now() - t).count());
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    stays &= !e->playing();
+  }
+  const bool ok = played && stays && worst < 40;
+  std::printf("{\"ok\":%s,\"stopMs\":%.1f,\"loadMs\":%.0f}\n", ok ? "true" : "false", worst, load);
+  return ok ? 0 : 1;
+}
+
 int main(int argc, char** argv) {
   {
     int code = 0;
@@ -765,6 +802,7 @@ int main(int argc, char** argv) {
 #endif
   if (argc > 2 && std::string(argv[1]) == "--plugins") return pluginsCheck(argv[0], argv[2]);
   if (argc > 1 && std::string(argv[1]) == "--reductions") return reductionsCheck();
+  if (argc > 2 && std::string(argv[1]) == "--stop") return stopCheck(argv[2]);
   if (argc < 2) { std::fprintf(stderr, "usage: fortuan_native_play_test <song> [seconds]\n"); return 2; }
   const double secs = argc > 2 ? std::atof(argv[2]) : 2;
   fn::song::Song s;

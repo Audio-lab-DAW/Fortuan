@@ -910,6 +910,11 @@ std::string play(double beat, double inMs) {
     return playAt(beat, inMs);
 }
 void stop(bool hush) { std::lock_guard<std::mutex> l(E.cmdM); RestPoke rp; stopNow(hush); }
+void stopAtOnce(bool hush) {   // only the flags the device's thread reads; an unplugged device needs stop()
+    if (E.devGone.load()) return;
+    RestPoke rp;
+    if (hush) E.hushReq = true; else if (E.playing.load()) E.stopReq = true;
+}
 void setRest(bool on) { RST.want.store(on); }
 bool resting() { return RST.now.load(std::memory_order_relaxed); }
 bool loop(bool on, double aBeat, double bBeat) {

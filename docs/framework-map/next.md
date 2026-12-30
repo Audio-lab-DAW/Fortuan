@@ -16,8 +16,9 @@ The order that everything follows: what is played goes to the engine first, the 
 ## Next, in this order
 1. Measure computer keys on a real Mac, Windows and Fortuan OS computer: `quickKeys().first` counts the presses that came the short way,
    `late` the ones that the window had first. If the Mac's stays 0, the way left is Input Monitoring, a permission: ask Ilja first.
-2. Play, Stop and dials wait behind a part of the song that is being loaded (`ThalEngine::post`, the engine's `cmdM`). Usually nothing, a
-   heavy edit makes it noticeable. Dials: straight into the parameter queue for tracks the engine has. Stop: ahead of the queue.
+2. Play and dials wait behind a part of the song that is being loaded (`ThalEngine::post`, the engine's `cmdM`): 10 to 17 ms for a whole
+   small song on Linux, 190 ms for a very heavy one, nothing otherwise. Straight in, a dial would have to reach the old song and the new one that is being made.
+   (Stop no longer waits: `thal::stopAtOnce`.)
 3. Commands as JSON text (`thal::command`, about 20 places): none of them is a note. Turn the ones used while playing (automation,
    clips) into plain calls, one at a time.
 4. Fortuan OS: a processor core for sound, then blocks of 64 (1.3 ms, not 2.7).

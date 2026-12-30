@@ -108,6 +108,7 @@ std::string openOutput(const std::string& uid, double rate = 0, int buffer = 0);
 void closeOutput();                                       // as {"cmd":"close"}
 std::string play(double beat = 0, double inMs = 0);       // as {"cmd":"play"}
 void stop(bool hush = false);                              // as {"cmd":"stop"}
+void stopAtOnce(bool hush = false);                        // the same from any thread, also while a song is loading: it waits for nothing. stop() still has to follow, for a play that is on its way
 // Energy saver (parts/rest.inc): the engine may sleep while the song stands; it wakes in the callback that finds something to do, so
 // nothing starts later. resting(): it sleeps now. Atomics: any thread, any time.
 void setRest(bool on);

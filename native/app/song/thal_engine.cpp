@@ -217,8 +217,8 @@ class ThalEngine : public Engine {
   void linkTempo(double bpm) override { thal::linkTempo(bpm); }
   void play(double beat) override { postOf([beat = fMap.line(beat)] { thal::play(std::max(0.0, beat)); }); restartPass(); }
   void playIn(double beat, double inMs) override { lastCountInMs = inMs; postOf([beat = fMap.line(beat), inMs] { thal::play(std::max(0.0, beat), std::max(0.0, inMs)); }); restartPass(); }
-  void stop() override { post([] { thal::stop(); }); }
-  void hush() override { ++hushes; post([] { thal::stop(true); }); }
+  void stop() override { thal::stopAtOnce(); post([] { thal::stop(); }); }  // now, and again behind a play that may still wait in the queue
+  void hush() override { ++hushes; thal::stopAtOnce(true); post([] { thal::stop(); }); }
   void setLoop(bool on, double a, double b) override { fLoop = on && b > a; fLoopA = a; fLoopB = b; postOf([on = on && b > a, a = fMap.line(a), b = fMap.line(b)] { thal::loop(on && b > a, a, b); }); }
   void setParts(const LiveSet& s) override {
     fParts = s.on;
