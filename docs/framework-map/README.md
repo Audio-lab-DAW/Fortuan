@@ -13,3 +13,6 @@ Then:
    and `about.html` to the About preview: https://claude.ai/artifact/LTarkbjeMeD5byqZWJPgwQ
 
 "Being built" is read from the open pull requests each time the page is built. Plans (`next`, `status: planned`) are written by hand.
+
+The page has a fixed plan, so that lines never cross: what you play, the engine and what you hear on one line; your files, the song and the screen on
+the line under it. `wires` say where a part goes when it is tapped. An item added to a column shows up in its group by itself.

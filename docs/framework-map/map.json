@@ -4,8 +4,8 @@
   {
    "title": "You",
    "items": [
-    {"id": "hands","kind": "notes","icon": "mouse","name": "Mouse and keys","sub": "the computer", "now": "Computer keys pass the screen part. From 1.871 they skip the engine's waiting line.","goal": "Heard as fast as a MIDI key.","next": "Fortuan OS reads the keyboard beside the screen."},
-    {"id": "midi","kind": "notes","icon": "keys","name": "MIDI controllers","sub": "keyboards, Push, MPE", "now": "Built for 1.871: keys go to the engine before the screen hears of them. 0.03 ms typical on the Mac mini.","goal": "Under 0.1 ms, also with a busy screen.","next": "Time it with your own keyboard. Then bend and pressure the same way.","step": 1},
+    {"id": "hands","kind": "notes","icon": "mouse","name": "Computer keys and mouse","sub": "straight in from 1.872", "now": "Built for 1.872: the keyboard is read beside the screen, so a busy picture cannot hold a note back. A click on the drawn piano goes straight in too, but the screen has to see the click first.","goal": "Heard as fast as a MIDI key.","next": "Time it on a Mac, on Windows and on Fortuan OS."},
+    {"id": "midi","kind": "notes","icon": "keys","name": "MIDI controllers","sub": "keyboards, Push, MPE", "now": "Straight to the engine, then to the screen. Notes in 1.871, 0.03 ms typical on the Mac mini. Bend, wheels, pressure and pads in 1.872.","goal": "Under 0.1 ms, also with a busy screen.","next": "Time it with your own keyboard.","step": 1},
     {"id": "mic","kind": "sound","icon": "mic","name": "Mic and line in","sub": "recording"},
     {"id": "files","kind": "song","icon": "file","name": "Your files","sub": ".421 songs, samples"}
    ]
@@ -33,7 +33,7 @@
    "title": "You hear",
    "items": [
     {"id": "out","kind": "sound","icon": "out","name": "Speakers","sub": "or headphones","list": ["Mac: Core Audio","Windows: WASAPI","Linux: ALSA"],"code": ["native/common"], "now": "No end-to-end time measured yet.","goal": "Key to sound under 3 ms on Fortuan OS with a fast sound card.","next": "Measure it with a cable from the output back to the input.","step": 2},
-    {"id": "asio","kind": "sound","icon": "out","name": "ASIO","sub": "Windows, for New Year","status": "planned", "now": "Missing.","goal": "The shortest way to the sound card on Windows.","next": "Build it for New Year."}
+    {"id": "asio","kind": "sound","icon": "out","name": "ASIO","sub": "Windows","status": "building", "now": "Built, comes with 1.871.","goal": "The shortest way to the sound card on Windows.","next": "Try it with a real sound card."}
    ]
   }
  ],
@@ -58,22 +58,22 @@
   }
  ],
  "goals": [
-    {"big": "0.1 ms", "what": "Key to sound engine, also with a busy screen", "now": "0.03 ms typical, 0.07 ms in 99 of 100", "how": "Mac mini, test keyboard. In 1.871, not out yet.", "measured": true},
+    {"big": "0.1 ms", "what": "Key to sound engine, also with a busy screen", "now": "0.03 ms typical, 0.07 ms in 99 of 100", "how": "Mac mini, a test program as the keyboard. In 1.871.", "measured": true},
     {"big": "3 ms", "what": "Key to sound, Fortuan OS with a fast card", "now": "Not measured", "how": "Needs 64 samples or fewer: 128 alone is 2.7 ms."},
     {"big": "0", "what": "Lost or stuck notes in 1 million", "now": "Not measured"},
     {"big": "240", "what": "Pictures a second, none dropped", "now": "Not measured"},
     {"big": "1,000 h", "what": "Without a crash", "now": "Not measured"}
   ],
   "wires": [
-  {"from": "hands","to": "screen","kind": "notes"},
-  {"from": "midi","to": "screen","kind": "notes"},
+  {"from": "hands","to": "instruments","kind": "notes"},
+  {"from": "midi","to": "instruments","kind": "notes"},
+  {"from": "instruments","to": "song","kind": "notes"},
   {"from": "screen","to": "mod","kind": "notes"},
-  {"from": "mic","to": "record","kind": "sound","lane": 1},
+  {"from": "mic","to": "record","kind": "sound"},
   {"from": "files","to": "song","kind": "song"},
   {"from": "screen","to": "song","kind": "song","both": true},
   {"from": "song","to": "playback","kind": "song"},
   {"from": "mixgraph","to": "out","kind": "sound"},
-  {"from": "midi","to": "instruments","kind": "notes","status": "building","about": false,"lane": 0},
   {"from": "playback","to": "instruments","kind": "sound"},
   {"from": "instruments","to": "effects","kind": "sound"},
   {"from": "effects","to": "plugins","kind": "sound"},
@@ -81,6 +81,7 @@
  ],
  "platforms": "Mac, Windows, Linux and Fortuan OS",
  "next": [
-    {"name": "ASIO on Windows", "what": "For New Year, well built in.", "status": "planned"}
+    {"name": "Fortuan OS: a processor core only for sound", "what": "Then 64 samples at a time in place of 128: 1.3 ms, not 2.7."},
+    {"name": "Notes counted", "what": "A test that plays a million notes and finds every lost or stuck one."}
   ]
 }
