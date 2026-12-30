@@ -39,7 +39,8 @@ class Glide {
   // seconds until step() has something to do; < 0 = nothing goes on
   double next(double t, double frame) const { return !fOn ? -1 : fGliding ? std::max(0.0, fLast + frame - t) : kLook; }
   struct Step { double dx, dy; bool begins, ends; };
-  std::optional<Step> step(double t, double frame, const Fingers& f = {}) {
+  std::optional<Step> step(double t, double frame) { return step(t, frame, Fingers()); }
+  std::optional<Step> step(double t, double frame, const Fingers& f) {
     if (!fOn) return std::nullopt;
     if (!fGliding) {
       double vx, vy;
