@@ -6,6 +6,7 @@
 
 #include <functional>
 #include <string>
+#include <vector>
 
 #include "core/ui/anim.h"
 #include "core/ui/widgets.h"
@@ -17,7 +18,7 @@ struct DeviceHost;
 class DevicePanel;
 
 // what the engine tells of a device's level while it is in sight (song::Engine::DeviceLevel)
-struct LevelNow { float peak = 0, louder = 0, in = -120, out = -120; };  // peak: 0..1 and over; louder, in, out: dB
+struct LevelNow { float peak = 0, louder = 0, in = -120, out = -120; std::vector<float> sound = {}; };  // peak: 0..1 and over; louder, in, out: dB; sound: devices/sound_view.h
 float levelPlace(float peak);  // a peak on the level line, 0..1
 
 class CornerValue : public ui::ValueView {

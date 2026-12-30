@@ -32,6 +32,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <set>
 #include <map>
 #include <set>
 #include <tuple>
@@ -154,6 +155,18 @@ void IconButton::paint(SkCanvas* c, const Ctx& x) {
       }
       SkPaint q = line(on ? x.th.onAccent : ink, 1.5f);
       q.setStrokeJoin(SkPaint::kRound_Join);
+      c->drawPath(a.detach(), q);
+      break;
+    }
+    case Sound: {  // a small filled wave; lit while the sound picture shows
+      static const float kH[] = {.1f, .45f, .25f, 1, .55f, .8f, .2f, .5f, .1f};
+      SkPathBuilder a;
+      a.moveTo(r.left(), r.centerY());
+      for (int i = 0; i < 9; ++i) a.lineTo(r.left() + r.width() * i / 8, r.centerY() - kH[i] * r.height() / 2);
+      for (int i = 8; i >= 0; --i) a.lineTo(r.left() + r.width() * i / 8, r.centerY() + kH[i] * r.height() / 2);
+      a.close();
+      SkPaint q = line(on ? x.th.accentFill : ink, 1);
+      q.setStyle(SkPaint::kStrokeAndFill_Style);
       c->drawPath(a.detach(), q);
       break;
     }
@@ -293,6 +306,9 @@ bool IconButton::pointer(const PointerEvent& e, SkPoint p) {
 }
 
 // ------------------------------------------------------------------------------------------------- PictureView
+namespace {
+std::set<std::string>& soundKept() { static std::set<std::string> ids; return ids; }  // the devices whose sound picture shows
+}  // namespace
 PictureView::PictureView(const DeviceDef& d, DeviceState& s, float w, float h) : fD(d), fS(s), fPair(touchPair(d)) {
   screen = true;
   width(w).height(h);
@@ -345,8 +361,21 @@ void PictureView::told(const std::vector<float>& report) {
   animate();
 }
 
+void PictureView::soundTold(const std::vector<float>& report, float louder) {
+  if (!fSoundOn || !window()) return;
+  fLouder = louder;
+  if (fSound.feed(report) && Heard::motion) View::invalidate();
+}
+
 void PictureView::paint(SkCanvas* c, const Ctx& x) {
   PicArgs args{fD, fS, fD.color, x.th, false, voice ? voice() : nullptr, &x.text, fEq.get(), fDuck.get()};
+  if (fSoundOn) {
+    c->save();
+    c->clipRRect(x.th.flat ? SkRRect::MakeRect(bounds()) : SkRRect::MakeRectXY(bounds(), 6, 6), !x.th.flat);
+    fSound.paint(c, bounds(), args, fDelta, fLouder);
+    c->restore();
+    return;
+  }
   fUi.mic = args.voice && args.voice->on;
   args.from = from.c_str();
   if (fInst) {
@@ -514,6 +543,7 @@ const char* PictureView::turnsAt(SkPoint p) const {
 }
 
 std::string PictureView::hintAt(SkPoint p) const {
+  if (fSoundOn) return "Sound at this device, newest at right";
   if (const char* t = slidesAt(p)) return t;
   if (fInst && fInst->says) { const char* t = fInst->says(fS, SkSize::Make(bounds().width(), bounds().height()), p); return t ? t : ""; }
   if (const char* t = fDrag ? nullptr : turnsAt(p)) return t;
@@ -656,6 +686,7 @@ bool PictureView::handlePointer(const PointerEvent& e, SkPoint p) {
 }
 
 bool PictureView::pointer(const PointerEvent& e, SkPoint p) {
+  if (fSoundOn) return false;
   if (fD.type == "arp" && fS.steps.size() == 16) {  // the lower half is drawn with the pointer, the grab points are the touch engine's
     const bool press = e.kind == PointerEvent::Down && e.button == 0;
     if (fStep >= 0 || (press && p.y() >= stepmap::inner(bounds()).top() && handleAt(handles(), p) < 0)) return stepPointer(e, p);
@@ -1725,6 +1756,11 @@ void DevicePanel::buildFoot(View* side, const Section& s) {
       fDiffFoot = button("difference", "Delta", "Delta: hear only what this effect adds and takes away. Click again for the song. Never saved or exported",
                          [this] { fHost->difference(fS.id); });
       fDiffFoot->setOn(fDiffBtn->on);
+      if (fSoundBtn) {
+        fSoundFoot = button("wave", "Sound", "Sound: what goes in and comes out, in place of device picture. Click again for picture",
+                            [this] { showSound(!fSoundBtn->on); });
+        fSoundFoot->setOn(fSoundBtn->on);
+      }
     } else if (const ChoiceDef* ch = cell.choice ? fD.choice(cell.k) : nullptr) {
       addChoice(foot, ch, false);
       fChoices.back().second->height(20);
@@ -1956,6 +1992,10 @@ void DevicePanel::build() {
                                      "Delta: hear only what this effect adds and takes away. Click again for the song. Never saved or exported");
     fDiffBtn->width(22).height(20);
     fDiffBtn->on = fHost->differs && fHost->differs(fS.id);
+    fSoundBtn = rail->add<IconButton>(IconButton::Sound, [this] { showSound(!fSoundBtn->on); },
+                                      "Sound: what goes in and comes out. Click again for device picture");
+    fSoundBtn->width(22).height(20);
+    fSoundBtn->on = soundKept().count(fS.id) > 0;
   }
   if (fHost && fHost->remotesView) {
     fRcBtn = rail->add<IconButton>(IconButton::Remotes, [this] { showRemotes(!fRcOpen); }, "Remote Controls");
@@ -2010,6 +2050,7 @@ void DevicePanel::build() {
   if (fBig) fBody->wrap().width(bigEq.width() + 2 * kPad);  // the graph takes the first line, the controls the second
   fPic = fBody->add<PictureView>(fD, fS, picWidth(), picHeight());
   if (fD.type == "grid" && fD.inst) buildGrid();
+  if (fSoundBtn) { fPic->showSound(fSoundBtn->on); fPic->soundDelta(fDiffBtn->on); }
   fPic->onTouch = [this](const std::string& k) {
     if (k.rfind("menu:", 0) == 0) {
       const SkRect r = fPic->winRect();
@@ -3143,6 +3184,7 @@ void DevicePanel::stripButtons() {
   // Difference: folded it shows only while it is on (the right-click menu has it, too); where the listening strip shows, it stands there
   if (fDiffBtn) fDiffBtn->setHidden(fFolded ? !fDiffBtn->on : fDiffFoot && fShowPar);
   if (fRcBtn) fRcBtn->setHidden(fFolded);
+  if (fSoundBtn) fSoundBtn->setHidden(fFolded || (fSoundFoot && fShowPar));  // the listening strip has it, as with Delta
   if (fChangeBtn) fChangeBtn->setHidden(fFolded);
   if (fMods) fModsBtn->setHidden(fFolded && !fModsOpen && !fMods->count());
 }
@@ -3339,8 +3381,20 @@ void DevicePanel::sync() {
   if (fCtl) fCtl->changed();
 }
 
+void DevicePanel::showSound(bool on) {
+  if (!fSoundBtn || !fPic) return;
+  if (on) soundKept().insert(fS.id);
+  else soundKept().erase(fS.id);
+  fSoundBtn->on = on;
+  fSoundBtn->invalidate();
+  if (fSoundFoot) fSoundFoot->setOn(on);
+  fPic->showSound(on);
+  if (on && !fShowVis) showVisual(true);
+}
+
 void DevicePanel::setDifference(bool on) {
   if (fDiffFoot) fDiffFoot->setOn(on);
+  if (fPic && fSoundBtn) fPic->soundDelta(on);
   if (!fDiffBtn || fDiffBtn->on == on) return;
   fDiffBtn->on = on;
   fDiffBtn->invalidate();
@@ -3389,6 +3443,7 @@ void DevicePanel::cornerBack() {
 
 void DevicePanel::setLevel(const LevelNow& l) {
   fLevelNow = l;
+  if (fPic && fSoundBtn && !fPic->hidden()) fPic->soundTold(l.sound, l.louder);
   if (fCorner && fShowPar && !fFolded) fCorner->setLevel(l);
 }
 

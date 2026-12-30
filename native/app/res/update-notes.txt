@@ -1,3 +1,4 @@
+v1.872 [new Effects] Sound picture on every effect. Press Sound beside Delta: grey stays, blue is added, amber is taken away.
 v1.872 [new Playing] Beat dots at the top. One dot a beat beside the bar number.
 v1.872 [better Playing] Count-in in four big blocks. One numbered block a beat, along the foot of the tracks.
 v1.871 [new Files] Open Bitwig and REAPER projects. Tracks, notes, recordings, automation and plug-ins come along.

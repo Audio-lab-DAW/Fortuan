@@ -1188,6 +1188,12 @@ int main(int argc, char** argv) {
       listen();
       auto of = [&](const char* id) { for (auto& l : last) if (l.id == id) return l; return song::Engine::DeviceLevel{}; };
       check(last.size() == 3 && of("inst").peak > 0.005 && of("f2").peak > 0.005 && std::fabs(of("f2").louder - 6) < 0.2 && of("f1").louder < 0, "the level at each device: 6 dB louder at the one with that Gain (" + std::to_string(last.size()) + ", " + std::to_string(of("f2").louder) + ", " + std::to_string(of("f1").louder) + ")");
+      {  // the sound picture that comes with it (devices/sound_view.h)
+        const std::vector<float> v = of("f2").sound;
+        float in = 0, out = 0;
+        for (size_t i = 1; i + 3 < v.size(); i += 4) { in = std::max({in, -v[i], v[i + 1]}); out = std::max({out, -v[i + 2], v[i + 3]}); }
+        check(v.size() == 61 && v[0] > 15 && in > .002f && std::fabs(20 * std::log10(out / in) - 6) < .6, "the sound picture: what goes in and, 6 dB higher, what comes out (" + std::to_string(v.size()) + ", " + std::to_string(in) + ", " + std::to_string(out) + ")");
+      }
       e->showLevels("");
       listen();
       listen();
