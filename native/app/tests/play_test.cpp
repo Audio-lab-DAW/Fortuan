@@ -249,6 +249,12 @@ int pluginsCheck(const char* argv0, const std::string& folder) {
 // recording that takes over. The folder: an instrument that sounds (al-strict-synth).
 int pluginsApart(const char* argv0, const std::string& folder) {
   using namespace fn::plug;
+  std::thread([] {  // it runs on the Mac mini that others wait for: it never hangs there
+    std::this_thread::sleep_for(std::chrono::seconds(180));
+    std::printf("FAIL it hangs\n");
+    std::fflush(stdout);
+    std::_Exit(3);
+  }).detach();
   fn::song::useThalamus(argv0);
   auto e = fn::song::makeEngine();
   PluginHost h(*e);
@@ -262,7 +268,7 @@ int pluginsApart(const char* argv0, const std::string& folder) {
       e->poll();
       if (e->meters(m)) for (auto& [id, v] : m) if (id == "t1") top = std::max(top, std::max(v.l, v.r));
       if (until && until()) return true;
-      std::this_thread::sleep_for(std::chrono::milliseconds(8));
+      e->waitFor([] { return false; }, 0.006);  // (the plug-ins' calls for the main thread run in there)
     }
     return !until;
   };
