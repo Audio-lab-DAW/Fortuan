@@ -542,6 +542,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - OSC Remote Control… `osc.panel`
 
 - Notifications… `view.notifications`
+- Scaling Lab… `view.scaleLab`
 - Workshop: Every Setting by Its Id `view.workshop`
 - Workshop: Commands, Macros and My Toolbar `view.commandsTab`
 - What Is Changed `view.whatIsChanged`

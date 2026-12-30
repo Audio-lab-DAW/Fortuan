@@ -535,7 +535,7 @@ class Builder {
         x->tip = std::string(out ? "Fade out: " : "Fade in: ") + names[q];
         sync([d, x, out, q, v] {
           const ClipJob& j = d->job();
-          const bool S = out ? j.fos : j.fis;
+          const bool S = bool(out ? j.fos : j.fis);
           x->setOn(q == 3 ? S : !S && (out ? j.foc : j.fic) == v);
         });
       }
