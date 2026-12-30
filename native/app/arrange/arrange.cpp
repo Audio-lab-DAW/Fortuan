@@ -1145,11 +1145,13 @@ void ArrangeScreen::viewChanged() {
   // the song moves by whole screen pixels, so lines, clips and waves keep the same pixels and never shift against each other
   // (Ilja, 30 Dec 2026). What is left over counts in the next scroll or zoom
   if (const double k = fTimeline->pixelScale(); sharp.scroll && k > 0 && fV.ppb > 0) {
-    const double x = fV.x0, y = fV.y0;
+    // a view that was not moved since keeps what was left over
+    const double x = fV.x0 + (fV.x0 == fSnapX && fV.ppb == fSnapPpb ? fRestX : 0), y = fV.y0 + (fV.y0 == fSnapY ? fRestY : 0);
     fV.x0 = std::round(x * fV.ppb * k) / (fV.ppb * k);
     fV.y0 = float(std::round(y * k) / k);
     fRestX = x - fV.x0;
     fRestY = float(y - fV.y0);
+    fSnapX = fV.x0, fSnapY = fV.y0, fSnapPpb = fV.ppb;
   } else {
     fRestX = 0, fRestY = 0;
   }
@@ -1213,6 +1215,7 @@ void ArrangeScreen::scrollBy(double beats, float dy) {
   if (beats != 0) roam();
   if (dy != 0) roamTop();
   fV.y0 += dy + fRestY;
+  fRestX = 0, fRestY = 0;
   viewChanged();
 }
 
@@ -1251,6 +1254,8 @@ void ArrangeScreen::zoomTo(double f, double beat, float y, bool tall) {
   fSongOv->land();
   if (playing() && follow) { fUserScrollT = now(); if (!followResume) fFollowHeld = true; }
   if (editingAudio()) f = fAudioBar->zoom(f);
+  const double x0 = fV.x0, restX = fRestX;
+  const float y0 = fV.y0, restY = fRestY;
   fV.x0 += fRestX, beat += fRestX;
   fV.y0 += fRestY, y += fRestY;
   fRestX = 0, fRestY = 0;
@@ -1267,7 +1272,12 @@ void ArrangeScreen::zoomTo(double f, double beat, float y, bool tall) {
   const double r = p / p0;
   const bool inSong = fV.x0 >= 0;
   const float inX = float((beat - fV.x0) * p0), inY = y - fV.y0;
-  if (std::fabs(std::log(r)) < (past < 1 ? 1e-5 : 1e-9)) { if (past < 1) fSongOv->pushed(past, inX, inY, tall && !collapsed, false); return; }
+  if (std::fabs(std::log(r)) < (past < 1 ? 1e-5 : 1e-9)) {  // nothing to zoom: the view stays on its whole pixels
+    fV.x0 = x0, fRestX = restX;
+    fV.y0 = y0, fRestY = restY;
+    if (past < 1) fSongOv->pushed(past, inX, inY, tall && !collapsed, false);
+    return;
+  }
   const float w = timelineWidth(), h = std::max(1.f, fTimeline->frame().height());
   const double fx = std::clamp((beat - fV.x0) * p0 / w, 0.0, 1.0);
   const float fy = std::clamp((y - fV.y0) / h, 0.f, 1.f);

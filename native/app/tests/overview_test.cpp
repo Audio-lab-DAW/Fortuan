@@ -192,7 +192,7 @@ int main(int argc, char** argv) {
     for (int i = 0; i < 200; ++i) { wheel(m, -20); frame(); }
     check(!O->isOpen() && A->view().ppb <= O->farEnd() * 1.0001, "one long zoom out never goes into the overview");
     settle(0.5);
-    A->overviewBack([&] { auto v = A->view(); v.ppb = was.ppb; v.x0 = was.x0; v.y0 = was.y0; return v; }());
+    A->overviewBack([&] { auto v = A->view(); v.ppb = was.ppb; v.x0 = was.x0; v.y0 = was.y0; return v; }(), 0, 0);
     A->viewChanged();
     push();
     settle(0.6);
@@ -232,7 +232,7 @@ int main(int argc, char** argv) {
     double p1 = 0;
     for (int i = 0; i < 200 && O->isOpen(); ++i) { wheel(m, 1.5f); frame(); if (O->shown() == 1) p1 = O->ppb(); }
     check(!O->isOpen() && p1 > left * 1.25 && A->view().ppb > p1, "after a while in it the way out takes a little more zoom (" + std::to_string(p1 / left) + ")");
-    A->overviewBack([&] { auto v = A->view(); v.ppb = was.ppb; v.x0 = was.x0; v.y0 = was.y0; v.scale = was.scale; return v; }());
+    A->overviewBack([&] { auto v = A->view(); v.ppb = was.ppb; v.x0 = was.x0; v.y0 = was.y0; v.scale = was.scale; return v; }(), 0, 0);
     A->viewChanged();
     settle(0.6);
     for (int i = 0; i < 40 && A->view().ppb > O->farEnd() * 1.0001; ++i) { wheel(m, -2); settle(0.1); }
@@ -243,7 +243,7 @@ int main(int argc, char** argv) {
     int steps = 0;
     for (; steps < 200 && O->isOpen(); ++steps) { wheel(m, 3); frame(); }
     check(in && steps < 45 && std::fabs(A->view().ppb / end - 1) < 0.3, "in it by accident: straight out again (" + std::to_string(steps) + " steps)");
-    A->overviewBack([&] { auto v = A->view(); v.ppb = was.ppb; v.x0 = was.x0; v.y0 = was.y0; v.scale = was.scale; return v; }());
+    A->overviewBack([&] { auto v = A->view(); v.ppb = was.ppb; v.x0 = was.x0; v.y0 = was.y0; v.scale = was.scale; return v; }(), 0, 0);
     A->viewChanged();
     settle(0.8);
     for (int i = 0; i < 40 && A->view().ppb > O->farEnd() * 1.0001; ++i) { wheel(m, -2); settle(0.1); }
@@ -289,7 +289,7 @@ int main(int argc, char** argv) {
   settle(0.5);
   for (int i = 0; i < 80 && A->view().ppb > O->farEnd() * 1.0001; ++i) { wheel(m, -3); settle(0.05); }
   settle(0.8);
-  A->overviewBack([&] { auto v = A->view(); v.ppb = was.ppb; v.x0 = was.x0; v.y0 = was.y0; return v; }());
+  A->overviewBack([&] { auto v = A->view(); v.ppb = was.ppb; v.x0 = was.x0; v.y0 = was.y0; return v; }(), 0, 0);
   A->viewChanged();
   settle(0.6);
   wheel(m, -1);
