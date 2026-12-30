@@ -694,6 +694,8 @@ class WinWindow : public fn::Host {
   std::string backendName() override { return gGpu.name; }
   std::vector<fn::MouseDevice> mice() override { return fn::platform::connectedMice(); }
   fn::KeyboardInfo keyboard() override { return fn::platform::connectedKeyboard(); }
+  std::vector<fn::MouseDevice> keyboards() override { return fn::platform::connectedKeyboards(); }
+  std::vector<fn::MouseDevice> gamepads() override { return fn::platform::connectedGamepads(); }
   int systemDark() override {
     DWORD v = 1, n = sizeof(v);
     if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme",

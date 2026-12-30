@@ -25,6 +25,7 @@ class Controllers {
   ui::Window& window() { return fWin; }
   ui::View* openWindow();      // the Controllers window (devices on/off, mappings)
   class PushView* openPush();  // the Push window
+  std::function<void(ui::View*)> addConnected;  // puts the list of what is connected (ctl/connected.h: it needs the whole app)
   std::function<std::unique_ptr<ui::View>()> livePage;  // its page Live setup (core/live_setup.cpp makes it: it needs the whole app)
   void syncPushList();         // the Presets window opens, follows and closes with the list on the Push
   ui::View* openPushEditor(const std::string& control = "");  // what the Push's buttons do and how they light

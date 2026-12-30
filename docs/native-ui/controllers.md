@@ -76,13 +76,20 @@ Three switches the menus had and nothing followed. Their rows: Settings > Record
 - `learn_view.*`: MIDI learn on the screen (Cmd/Ctrl+L, Esc): click a knob, move a control; Shift-click = this project only, Alt-click =
   remove. A view that shows song knobs answers `View::knobSpots()` (track headers, Mixer strips, the devices dock); a new one with
   knobs should too. The outlines look 8 times a second where the knobs are, only while MIDI learn is on.
-- `ctl_panel.*`: the Controllers window. "Control surface" per device (Prefs `midi.surfaces`): only those get values back, at most 30 a second.
+- `connected.*`: everything connected in one list (Ilja, 30 Dec 2026), in the Controllers window and under the audio devices of
+  the setup: MIDI devices, macro devices, computer keyboard, gaming keypads, game controllers, trackpad and mice. Green lamp =
+  works, and it lights when the device sends. One list per device with ready layouts (none for the Push). Keyboards with a
+  known template: Instrument, Mixer levels, Mixer pans, Live control, Keys only (Prefs `midi.layout`). Macro devices:
+  Standard, Tracks first, Editing first, and the user's own keys kept (Prefs `deck.own`). It looks again every 1.5 s while shown.
+  Keypads type ordinary keys, so they cannot be told apart from the keyboard yet: buttons of their own are Soon.
+- `ctl_panel.*`: the Controllers window. "Send Values Back" per device (Prefs `midi.surfaces`): only those get values back, at
+  most 30 a second. On from the start for a surface or grid known by its name.
 - `follow.*`: targets that follow the app: `@dev:0-7` (the selected track's device), `@vol:` / `@pan:0-7` (a bank of 8 tracks), `@ms`, `@pad:0-15`
   (drum kit), `@cmd:play` and the other buttons. Links, templates and surfaces share it (`Hub::follow()`).
 - `templates.*`: ready sets for MPK mini, MiniLab, Launchkey, KeyLab, Komplete Kontrol and "any controller", own ones (Prefs `midi.templates`),
   and set up by moving. A known keyboard gets its set the first time it is plugged in (`midi.templatesSeen`). Transport messages (MMC) work.
 - `mackie.*` (Mackie Control, HUI) and `grid.*` (Launchpad, APC): `Surface` profiles. A device gets one when its name says so AND the user turned
-  Control surface on, or when the user picked it under the device (Prefs `midi.worksAs`). Grids show the clip launcher (the old app: sections).
+  Send Values Back is on (from the start), or when the user picked it in the device's list (Prefs `midi.worksAs`). Grids show the clip launcher (the old app: sections).
 - The hub's guard: what we sent and read back within 50 ms is dropped; a device that loops or floods (1500 messages a second) is stopped with
   a line to the user. Stop all controllers is remembered (`midi.stopAll`).
 - Tests on the whole app: `tests/push_app_test.cpp` (the Push), `tests/learn_app_test.cpp` (links, pictures `app/controllers.png`), `tests/surfaces_app_test.cpp` (templates, Mackie, HUI, Launchpad X, APC40).

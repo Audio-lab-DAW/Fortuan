@@ -8,5 +8,7 @@
 namespace fn::platform {
 std::vector<MouseDevice> connectedMice();
 KeyboardInfo connectedKeyboard();
+std::vector<MouseDevice> connectedKeyboards();
+std::vector<MouseDevice> connectedGamepads();
 bool europeanKeyboard();  // Mac only: the one typed on last has the key between Shift and Z
 }  // namespace fn::platform

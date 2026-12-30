@@ -71,6 +71,7 @@
 #include "frame/settings_playhead.h"
 #include "frame/keyboard_pic.h"
 #include "frame/settings_mouse.h"
+#include "ctl/connected.h"
 #include "frame/settings_theme.h"
 #include "frame/windows_more.h"  // task NGP settings
 #include "frame/axolotl.h"
@@ -897,6 +898,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fCtl = std::make_unique<ctl::Controllers>(*fFrame, fUi, *fCtlModel, startup ? ctl::makePlatformMidi() : nullptr,
                                              [this] { fHost.wakeFromThread(); });
   fCtl->livePage = [this] { return makeLiveSetup(*this); };
+  fCtl->addConnected = [this](ui::View* into) { into->add<ctl::Connected>(*this); };
   fKeys->setHub(&fCtl->hub());
   fCtl->padsShown = [this] { return fKeys && fKeys->visible(); };
   fCtlModel->app.run = [this](const std::string& id) { fFrame->cmds.run(id); };

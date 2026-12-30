@@ -444,10 +444,6 @@ void Hub::startSurface(Device& d) {
   } else {
     d.s = std::make_unique<Generic>(*this, d.name);
     fTemplates.greet(d.name);
-    const std::string looks = looksLike(d.name);
-    if (!looks.empty() && worksAs(d.name).empty() && fHinted.insert(d.name).second)
-      tell(d.name + " looks like " + (looks == "mcu" ? "a Mackie Control" : looks == "hui" ? "a HUI" : "a Launchpad or APC") +
-           ". To let it control Fortuan, open Controllers and turn on Control surface.");
   }
   d.on = true;
   d.startedOut = d.outId;
@@ -561,7 +557,8 @@ bool Hub::surface(const std::string& name) const {
   if (!as.empty() && as != "generic") return true;
   const frame::Json sw = fPrefs->get("midi.surfaces");
   const frame::Json* j = sw.find(name);
-  return j && j->boolean();
+  // a surface or grid known by its name works at once (Ilja, 30 Dec 2026: controllers are not a set-up); the user can say no
+  return j ? j->boolean() : !looksLike(name).empty();
 }
 void Hub::setSurface(const std::string& name, bool on) {
   if (!fPrefs) return;
@@ -672,6 +669,7 @@ void Hub::message(const std::string& inId, const uint8_t* b, size_t n) {
       const char type = c == 0xB0 ? 'c' : c == 0xE0 ? 'p' : c == 0x90 || c == 0x80 ? 'n' : 'a';
       last = {d->name, type, b[0] & 15, c == 0xE0 ? 0 : b[1], c == 0xE0 ? (d2 << 7) | b[1] : d2};
       if (onActivity) onActivity();
+      for (auto& [who, f] : heard) f(d->name);
       if (onMidi) onMidi(false);
       // the touch notes of a Push knob say nothing to MIDI learn: the turn does
       // (nor a motor fader's, nor how a HUI numbers its buttons)

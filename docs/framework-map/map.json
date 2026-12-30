@@ -5,7 +5,7 @@
    "title": "You",
    "items": [
     {"id": "hands", "kind": "notes", "icon": "mouse", "name": "Mouse and keys", "sub": "the computer", "now": "Computer keys pass the screen part. From 1.871 they skip the engine's waiting line.", "goal": "Heard as fast as a MIDI key.", "next": "Fortuan OS reads the keyboard beside the screen."},
-    {"id": "midi", "kind": "notes", "icon": "keys", "name": "MIDI controllers", "sub": "keyboards, Push, MPE", "now": "Built for 1.871: keys go to the engine before the screen hears of them. 0.03 ms typical on the Mac mini.", "goal": "Under 0.1 ms, also with a busy screen.", "next": "Time it with your own keyboard. Then bend and pressure the same way.", "step": 1},
+    {"id": "midi", "kind": "notes", "icon": "keys", "name": "MIDI controllers", "sub": "keyboards, Push, MPE, ready layouts", "now": "Built for 1.871: keys go to the engine before the screen hears of them. 0.03 ms typical on the Mac mini.", "goal": "Under 0.1 ms, also with a busy screen.", "next": "Time it with your own keyboard. Then bend and pressure the same way.", "step": 1},
     {"id": "mic", "kind": "sound", "icon": "mic", "name": "Mic and line in", "sub": "recording"},
     {"id": "files", "kind": "song", "icon": "file", "name": "Your files", "sub": ".421 songs, samples"}
    ]
