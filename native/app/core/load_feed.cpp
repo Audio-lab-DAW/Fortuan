@@ -71,7 +71,7 @@ ui::DeviceLoad AppCore::loadOf(const std::string& track, const std::string& id) 
     if (T.at(i).get("id").str() == track) {
       const fm::Value d = deviceIn(T.at(i), id);
       const std::string key = d.isObj() ? plugKeyOf(d) : std::string();
-      return fLoads.of(track, id, isOn(d), !key.empty() && fPlug && (fPlug->gone().count(key) || fPlugDown.count(key)));
+      return fLoads.of(track, id, isOn(d), !key.empty() && fPlug && (fPlug->down(key).state == dev::PlugDown::Off || fPlugDown.count(key)));
     }
   return {};
 }

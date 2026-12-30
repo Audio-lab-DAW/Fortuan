@@ -284,19 +284,23 @@ int pluginsApart(const char* argv0, const std::string& folder) {
   const std::string dir = (std::filesystem::temp_directory_path() / "fn-apart").string();
   std::filesystem::create_directories(dir);
   std::string key = "k1";
+  auto inJson = [](std::string p) {  // (a Windows path)
+    for (size_t at = 0; (at = p.find('\\', at)) != std::string::npos; at += 2) p.insert(at, 1, '\\');
+    return p;
+  };
   auto song = [&](const std::string& rec) {
     std::string notes;
     for (int i = 0; i < 64; ++i) notes += std::string(i ? "," : "") + "{\"p\":" + std::to_string(48 + i % 12) + ",\"s\":" + std::to_string(i) + ",\"l\":0.9,\"v\":0.9}";
     fm::Value v;
     std::string er;
-    fm::json::read("{\"bpm\":120,\"tracks\":[{\"id\":\"t1\",\"name\":\"A\",\"kind\":\"inst\",\"vol\":0.8,\"pan\":0,\"fx\":[],\"inst\":{\"preset\":\"vst3\",\"vst3\":{\"path\":\"" + f->path + "\",\"uid\":\"" + f->uid + "\",\"name\":\"" + f->name +
+    fm::json::read("{\"bpm\":120,\"tracks\":[{\"id\":\"t1\",\"name\":\"A\",\"kind\":\"inst\",\"vol\":0.8,\"pan\":0,\"fx\":[],\"inst\":{\"preset\":\"vst3\",\"vst3\":{\"path\":\"" + inJson(f->path) + "\",\"uid\":\"" + f->uid + "\",\"name\":\"" + f->name +
                        "\",\"key\":\"" + key + "\"}},\"clips\":[{\"id\":\"c\",\"name\":\"C\",\"start\":0,\"len\":64,\"off\":0,\"notes\":[" + notes + "]}]}]}", v, er);
     fn::song::Song s;
     s.openValue(v, "Apart");
     std::string sc = s.sceneJsonOf(v, 48000, dir);
     if (!rec.empty()) {
       const size_t at = sc.find("\"id\":\"t1\"");
-      if (at != std::string::npos) sc.insert(at, "\"rec\":{\"f\":\"" + rec + "\",\"g\":1,\"n\":0},");
+      if (at != std::string::npos) sc.insert(at, "\"rec\":{\"f\":\"" + inJson(rec) + "\",\"g\":1,\"n\":0},");
     }
     return sc;
   };
